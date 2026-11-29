@@ -61,6 +61,9 @@ const EDITS = {
       ''
     ].join('\n'),
     to: fragment('v684-paste.fragment.js')
+  }, {
+    from: 'return { typed: true, content: text, rewrittenContent: shouldRewriteContentEachRun }\n',
+    to: 'return { typed: true, content: text, rewrittenContent: shouldRewriteContentEachRun, pasteCheck: vars.facebookPasteCheck || null }\n'
   }],
   click: [{
     from: [
@@ -71,6 +74,12 @@ const EDITS = {
       ''
     ].join('\n'),
     to: fragment('v684-click-post.fragment.js')
+  }, {
+    from: '      return { ok: true, posted: true, submitClosed: true, publishTimeoutMs }\n',
+    to: '      return { ok: true, posted: true, submitClosed: true, publishTimeoutMs, postClicks }\n'
+  }, {
+    from: 'return { posted: true }\n',
+    to: 'return { posted: true, postClicks }\n'
   }]
 }
 
@@ -130,7 +139,7 @@ ${allBlocks.map(([, b]) => `  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WH
 END $pre$;
 
 ${allBlocks.map(([key, b]) => EDITS[key].map(e => `UPDATE public.auto_blocks SET code = replace(code, ${dq(e.from)}, ${dq(e.to)}), updated_at = now()
- WHERE id = ${b.id} AND md5(code) = '${b.oldMd5}';`).join('\n')).join('\n')}
+ WHERE id = ${b.id} AND strpos(code, ${dq(e.to)}) = 0;`).join('\n')).join('\n')}
 UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = '${BLOCKS.click.newMd5}', updated_at = now()
  WHERE id IN (${STEP_IDS.join(', ')}) AND block_id = ${BLOCKS.click.id} AND reviewed_code_md5 = '${BLOCKS.click.oldMd5}';
 

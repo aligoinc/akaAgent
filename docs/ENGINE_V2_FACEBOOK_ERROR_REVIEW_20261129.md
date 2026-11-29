@@ -117,6 +117,24 @@ Kiểm trước khi apply: trang giả có nút khoá trong lúc tải ảnh (co
 
 Sửa triệt để là sửa ba chỗ này, không chỉ từng mã.
 
+## 7. Đợt sửa theo bằng chứng (29/11, V684, chưa apply)
+
+Anh chốt 29/11: lỗi chưa có ảnh + DOM thì chưa xử lý; lỗi đã có ảnh + DOM ở nhiều lượt mà đủ để thấy nguyên nhân thì sửa.
+
+| Lỗi | Bằng chứng | Trang thật cho thấy | Sửa trong V684 |
+|---|---|---|---|
+| 1. FB42 đăng nhóm "Form đăng bài chưa đóng" | Yêu cầu 46: 4 ảnh + DOM, 28/11 | 60 / 180 giây sau cú bấm, hộp Tạo bài viết còn nguyên nội dung và ảnh, nút Đăng bấm được (không `aria-disabled`), không chữ nào của Facebook, không "Đang đăng", không vòng tải trong hộp: Facebook không nhận cú bấm | Block 2847: chờ nút hết khoá / hộp hết tải rồi mới bấm (trần 15 giây + 3 giây mỗi tệp, tối đa 60 giây; có video 120 giây; quá trần vẫn bấm như cũ). Sau mỗi cú bấm chờ tối đa 8 giây: hộp đóng, nút khoá, có vòng tải hoặc chữ trong hộp đổi thì coi là Facebook đã nhận; không gì đổi thì bấm lại, tối đa 3 cú bấm |
+| Bài trang cá nhân "waitForSelector timeout: {fb_post_button}" (12 lượt / 2 tổ chức / 14 ngày) | Yêu cầu 47: 3 ảnh + DOM, 28/11 | Sau nút Tiếp, bảng "Cài đặt bài viết" còn khung xám lúc hết 2 + 10 giây chờ; ở 1 lượt bảng vừa tải xong, đã có nút Đăng | Block 2847: đã bấm Tiếp thì chờ nút Đăng 45 giây (trước 10 giây) |
+| 8. FB44 "Facebook không nhận nội dung HTML đã paste" | Yêu cầu 23 / 24: 2 ảnh + DOM, 2 tổ chức | Nội dung đã vào ô, lặp đôi (block dán lần hai) | Block 2845: lần dán bị báo lỗi thì chờ tối đa 8 giây xem nội dung đã vào ô chưa; đã vào thì không dán lại; trước khi báo lỗi lần hai cũng kiểm lại |
+
+Chưa sửa vì chưa đủ bằng chứng: nhóm hiện nút "Gửi" thay "Đăng" khi bật sẵn chế độ ẩn danh dù chiến dịch không bật (yêu cầu 34: 1 ảnh + DOM, 5 lượt / 1 tài khoản); lỗi 7 Messenger "Tiếp tục" (có ảnh + DOM nhưng chưa biết vì sao trang không đổi); FB42 kiểu vòng quay "Đang đăng" quá hạn (ảnh 20/11, không DOM); các lỗi còn lại của mục 6.2 không có ảnh.
+
+Chỉ dữ liệu DB (2 block "[engine]" + md5 của dòng danh mục bước 2 / 3), bộ cũ 28 / 30 không đổi, có hiệu lực mọi bản app chạy engine. Sinh bằng `node scripts/build-v684-sql.cjs` (nguồn kiểm `scripts/fixtures/engine-v2-facebook/v684-live-20261129.json`, code mới ở `scripts/engine-v2-facebook/v684-*.fragment.js`). Kiểm: `CHAT_REPO=<thư mục có pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v684-smoke.cjs` 25/25. Phần SQL chạy trên PostgreSQL cục bộ: apply, không apply lại được, bản gỡ trả về như cũ. Phần Chromium chạy code block đang chạy và bản V684 trên hộp giả dựng theo DOM thật:
+- bản đang chạy hỏng ở 9 ca: cú bấm bị bỏ qua, bấm lúc nút khoá, bấm lúc hộp đang tải, bảng Cài đặt tải 20 giây, dán chậm 1,5 / 4 giây;
+- bản V684 không lần nào bấm khi Facebook đã nhận bài.
+
+Giả định chưa kiểm trên Facebook thật: khi đã nhận cú bấm, Facebook đổi hộp trong vòng 8 giây ("Đang đăng", khoá nút hoặc đóng). Ảnh 20/11 và DOM yêu cầu 27 / 31 (nút `aria-disabled` cùng "Đang đăng") khớp giả định này. Sau khi apply phải theo dõi đăng trùng: `auto_run_steps` node `click_post` (workflow 321 / 328) có `output->>'postClicks'` (số cú bấm), node `type_content` có `output->>'pasteCheck'` (`arrived_late` = lần dán đầu vào ô muộn, không dán lại; `pasted_twice` / `pasted_twice_arrived_late` = phải dán lần hai). Lượt `postClicks` > 1 thì đối chiếu số bài trên nhóm của vài lượt đó. `helpers.log` của block không được lưu ở lượt chạy thật nên không đếm bằng log được.
+
 ## 5. Câu đo lại
 
 Chạy lại bảng mục 2 bằng câu gom `auto_engine_outcomes` theo `error_code`, `action_code`, bước và câu lỗi đã bỏ số, đếm `count(distinct organization_id)`; lọc tài khoản `flatform_type = 'facebook'` và `started_at` trong kỳ.
