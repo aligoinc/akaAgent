@@ -73,6 +73,50 @@ Số đo là 14 ngày: lượt / tổ chức / lần dừng chiến dịch.
 5. Nhắc cập nhật: nhiều tổ chức còn chạy 10.6–10.8 nên chưa nhận phần sửa trong Desktop.
 6. Giới hạn mặc định thấp cho tài khoản mới thêm, cảnh báo khi khách đặt số quá cao.
 
+## 6. Kiểm lại bằng chứng (29/11, sau khi có phương án)
+
+Mục này thay phần "Đợt 1" của mục 4 ở những chỗ khác nhau.
+
+### 6.1. Lỗi 1 (FB42 đăng nhóm): đã thấy trang thật
+
+- 7 ngày có 186 lượt, 179 lượt có ảnh lưu trên máy khách, mới 4 ảnh + DOM được lấy về (yêu cầu ngày 28/11; cả 4 thuộc một tài khoản chạy bằng Page, 3 nhóm, 3 ngày).
+- Cả 4: hộp "Tạo bài viết" còn nguyên nội dung và 2–3 ảnh, nút Đăng không bị khoá (`aria-disabled` không có), không có dòng chữ nào của Facebook, không có vòng quay "Đang đăng".
+- Mã đang chạy (workflow 321): block 2846 đưa tệp vào form rồi nghỉ 2 giây, node `sleep2` nghỉ 5 giây, block 2847 chờ nút Đăng có mặt rồi bấm đúng một lần. Không bước nào xét nút đã bật chưa (nút bị khoá trong lúc ảnh đang tải lên), không bước nào kiểm cú bấm có tác dụng. Block 2871 sau đó chỉ chờ form đóng 60 / 180 giây.
+- Số đo 14 ngày khớp với "bấm khi ảnh chưa tải xong": tỉ lệ FB42 theo số ảnh của chiến dịch là 0,12% (không ảnh), 0,34% (1 ảnh), 0,24% (2–3), 0,37% (4–6), 0,71% (từ 7 ảnh), 0,61% (video). 68 / 78 tài khoản gặp lỗi ở dưới 10% lượt. Sau một lượt lỗi, data kế tiếp của cùng tài khoản đăng được 156 lần (81 lần trong vòng 2 phút), lỗi tiếp 110 lần.
+- Chưa chứng minh trực tiếp (chưa có ảnh ngay lúc bấm) và 4 ảnh thuộc một tài khoản. Ảnh 20/11 (6 ảnh, tổ chức khác) còn một tình huống thứ hai: vòng quay "Đang đăng" kéo dài quá hạn chờ.
+
+Bản sửa đúng thực tế (chỉ dữ liệu DB, block 2847 + 2871):
+
+1. Trước khi bấm: chờ nút Đăng hết khoá (trần theo số tệp và có video hay không), quá trần thì báo FB49 "không tải được ảnh hoặc video" (data về hàng đợi), không bấm.
+2. Sau khi bấm: trong vài giây phải thấy một trong ba dấu hiệu (form đóng, nút bị khoá, "Đang đăng"). Không thấy mà nút vẫn bấm được và form còn nguyên thì bấm lại, tối đa 2 lần. Bấm lại an toàn vì Facebook khoá nút khi đã nhận bài.
+3. Đang "Đang đăng" lúc hết hạn: chờ thêm theo số tệp; vẫn chưa xong thì báo mã riêng (anh quyết: tính là không rõ đã đăng hay thất bại).
+4. Hết các nhánh trên mới còn "Form đăng bài chưa đóng", kèm trạng thái nút và chữ trong hộp.
+
+Kiểm trước khi apply: trang giả có nút khoá trong lúc tải ảnh (code cũ phải hỏng), rồi đăng thật 10 ảnh vào nhóm thử.
+
+### 6.2. Các lỗi khác, xếp theo mức đã biết nguyên nhân
+
+| Lỗi | Nguyên nhân thật | Bằng chứng | Sửa ở đâu |
+|---|---|---|---|
+| 2. Block không tìm thấy | Đọc block lỗi (mạng / quá 3 giây) bị coi là không có block | Mã `blockRepository.getBlock` | Luật tín hiệu DB đưa câu này về NET01 khi chưa gửi (ngay, mọi bản); app thử lại (build) |
+| 3. `take_content_index` fetch failed | Lỗi mạng tạm thời | Câu lỗi | Như lỗi 2 |
+| 4. Comment seeding theo vị trí | Bước chọn bài và bước comment đếm hai danh sách khác nhau | Mã block + tỉ lệ lỗi theo vị trí; chưa có ảnh | Block 2851 (DB), thử thật trước |
+| 8. Dán nội dung định dạng | Bước kiểm sau khi dán chờ 750 ms rồi báo sai; nội dung đã vào ô, dán lần hai thành lặp đôi | 2 ảnh + DOM | Block 2845 (DB): ô đã có nội dung thì không dán lại; `pageController` (build) |
+| 10a. "Body iteration lỗi" | Dòng SYS99 thừa của node vòng lặp khi comment đã có kết quả riêng | Vết 4 lượt | `campaignScheduler.ts` (build). Không sửa được bằng DB |
+| 11. FB07 | Hạn 45 giây hết lúc máy ngủ | Đã sửa, đã kiểm | Merge + build |
+| 7. Messenger "Tiếp tục" | Đoạn chat cũ trước mã hoá đầu cuối; nút khớp XPath nhưng 20 giây sau trang không đổi. Chưa biết block có bấm không, hay bấm mà Facebook không nhận, hay cần mã PIN | 2 ảnh + 1 DOM | Chưa sửa được cho đúng. Trước mắt mã riêng không cộng chuỗi (DB); cần thử trên một đoạn chat thật loại này |
+| 9. UNK01 chia sẻ kèm | Nhóm chia sẻ kèm chốt theo bài chính FB02 | Vết | Cần anh quyết cách tính |
+| 5. FB41 bài vừa đăng; 10b. hộp thư Page; FB40 lúc được lúc không; FB23 | Chưa biết | Không có ảnh vì block tự báo mã | Lấy bằng chứng trước |
+| 6. Lượt bỏ dở trên Windows | Chưa biết | Không có | Ghi lý do ở máy khách (build) |
+
+### 6.3. Vì sao lỗi lặt vặt còn mãi
+
+1. Bước chạy "mù": nghỉ cố định rồi bấm một lần, không kiểm kết quả (lỗi 1, 4, 7, 8).
+2. Gặp tình huống lạ thì ra mã chung và bằng chứng nằm lại máy khách (179 ảnh có, 4 ảnh về).
+3. Lỗi mạng / DB bị xử lý như lỗi của data (lỗi 2, 3).
+
+Sửa triệt để là sửa ba chỗ này, không chỉ từng mã.
+
 ## 5. Câu đo lại
 
 Chạy lại bảng mục 2 bằng câu gom `auto_engine_outcomes` theo `error_code`, `action_code`, bước và câu lỗi đã bỏ số, đếm `count(distinct organization_id)`; lọc tài khoản `flatform_type = 'facebook'` và `started_at` trong kỳ.
