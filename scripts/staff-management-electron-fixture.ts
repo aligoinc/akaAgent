@@ -59,7 +59,7 @@ Object.assign(globalThis, { staffSmokeClient: { rpc(_name: string, args: any) { 
 } } } } })
 app.whenReady().then(async () => {
   setCurrentUser(user); setCurrentUserCredentials({ username:'9.admin', password:'fixture-actor-password' })
-  const window = new BrowserWindow({ show:false, width:1530, height:980, webPreferences: { preload:join(directory,'preload.cjs'), contextIsolation:true, sandbox:true, nodeIntegration:false } })
+  const window = new BrowserWindow({ show:process.env.STAFF_FIXTURE_SHOW === '1', width:1530, height:980, webPreferences: { preload:join(directory,'preload.cjs'), contextIsolation:true, sandbox:true, nodeIntegration:false } })
   registerStaffManagementHandlers(window)
   Object.assign(globalThis, { staffSmoke: { calls, expiryMode:(value:boolean)=>{useStaffExpiration=value}, state:()=>({rows,groups}), delay:(value:boolean)=>{delay=value}, fail:(value:string)=>{fail=value}, loseResponse:()=>{failAfterCommit=true}, revoke:()=>{setCurrentUser({...user,isAdmin:false});window.webContents.send(IPC_EVENTS.AUTH_USER_UPDATED,getCurrentUser())}, restore:()=>{setCurrentUser(user);window.webContents.send(IPC_EVENTS.AUTH_USER_UPDATED,user)}, addPage:()=>{rows = Array.from({length:105},(_,i)=>({...rows[1],id:1000+i,name:`Nhân viên ${i+1}`}))} } })
   await window.loadURL(`${process.env.STAFF_FIXTURE_URL}/staff-fixture`)

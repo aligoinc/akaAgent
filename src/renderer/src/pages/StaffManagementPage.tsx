@@ -1,6 +1,6 @@
 import { AppAccessToggle } from '../components/AppAccessToggle'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Clock3, FolderTree, Info, LockKeyhole, Monitor, Pencil, Plus, RefreshCw, Search, ShieldCheck, UserRound, X } from 'lucide-react'
+import { Building2, Check, ChevronLeft, ChevronRight, Clock3, Copy, FolderTree, Info, Lock, LockKeyhole, LockOpen, Monitor, Pencil, Plus, RefreshCw, Search, ShieldCheck, UserRound, X } from 'lucide-react'
 import { canManageStaff, staffErrorMessage, type ManagedStaff, type StaffDevice, type StaffGroup, type StaffPage, type StaffQuery } from '../../../shared/staffManagement'
 import { useAuthStore } from '../stores/authStore'
 import '../components/StaffManagement/staffManagement.css'
@@ -10,11 +10,7 @@ const statusLabels = { active: 'Đang hoạt động', locked: 'Tạm khóa', ex
 const date = (value: string | null) => value ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value)) : '—'
 const versionTargets = (rows: ManagedStaff[]) => rows.map(row => ({ id: row.id, expectedVersion: row.version }))
 const groupName = (row: StaffGroup, organizationName: string) => row.parentId === null ? organizationName : row.name
-const parentName = (row: StaffGroup, data: StaffPage) => {
-  const parent = data.groups.find(group => group.id === row.parentId)
-  return parent ? groupName(parent, data.organization.name) : '—'
-}
-type Editor = { kind: 'group'; row?: StaffGroup } | { kind: 'staff'; row?: ManagedStaff } | { kind: 'status' | 'device'; rows: ManagedStaff[] }
+type Editor = { kind: 'group'; row?: StaffGroup; parentId?: number } | { kind: 'staff'; row?: ManagedStaff; groupId?: number } | { kind: 'status' | 'device'; rows: ManagedStaff[] }
 
 function orderedGroups(groups: StaffGroup[]): { row: StaffGroup; depth: number }[] {
   const result: { row: StaffGroup; depth: number }[] = []
@@ -65,9 +61,10 @@ function StaffEditor({ editor, data, onClose, onSaved }: { editor: Editor; data:
   const [name, setName] = useState(editor.kind === 'staff' || editor.kind === 'group' ? editor.row?.name || '' : '')
   const [phone, setPhone] = useState(editor.kind === 'staff' ? editor.row?.phone || '' : '')
   const [group, setGroup] = useState(editor.kind === 'staff'
-    ? String(editor.row?.groupIds[0] ?? groups[0]?.row.id ?? '')
-    : editor.kind === 'group' ? String(editor.row?.parentId ?? root?.id ?? '') : '')
-  const [isActive, setIsActive] = useState(true)
+    ? String(editor.row?.groupIds[0] ?? editor.groupId ?? groups[0]?.row.id ?? '')
+    : editor.kind === 'group' ? String(editor.row?.parentId ?? editor.parentId ?? root?.id ?? '') : '')
+  // Một người hoặc cả nhóm cùng trạng thái thì chọn sẵn trạng thái ngược lại (thao tác hay gặp nhất là khóa / mở khóa).
+  const [isActive, setIsActive] = useState(editor.kind === 'status' && editor.rows.length > 0 && editor.rows.every(row => row.isActive) ? false : true)
   const [isDepartmentManager, setIsDepartmentManager] = useState(editor.kind === 'staff'
     && !!editor.row?.managerGroupIds?.includes(editor.row.groupIds[0]))
   const [devices, setDevices] = useState<StaffDevice[] | null>(null)
@@ -173,7 +170,7 @@ function StaffEditor({ editor, data, onClose, onSaved }: { editor: Editor; data:
             <div className="sm-form-grid">
               <div><label>Tên đăng nhập
                 <input readOnly className="sm-mono" aria-describedby="sm-username-help" value={existingStaff?.username || `${data.organization.id}.${phone.replace(/[^\d+]/g, '').replace(/^\+?84/, '0')}`} />
-              </label><p id="sm-username-help" className="sm-field-help">{existingStaff ? 'Không thay đổi khi sửa số điện thoại' : 'id tổ chức [.] số điện thoại'}</p></div>
+              </label><p id="sm-username-help" className="sm-field-help">{existingStaff ? 'Không thay đổi khi sửa số điện thoại' : 'Mã tổ chức, dấu chấm, rồi số điện thoại'}</p></div>
               <div><label>Mật khẩu
                 <input readOnly className="sm-mono" aria-describedby="sm-password-help" value={existingStaff ? '••••••' : '123456'} />
               </label><p id="sm-password-help" className="sm-field-help">{existingStaff ? 'Giữ nguyên mật khẩu hiện tại' : 'Mặc định, nhân viên tự đổi sau khi đăng nhập'}</p></div>
@@ -227,6 +224,15 @@ function StaffEditor({ editor, data, onClose, onSaved }: { editor: Editor; data:
   </Dialog>
 }
 
+const PAGE_SIZE = 100
+const statusFilters = ['all', 'active', 'locked', 'expired'] as const
+
+function expiryLine(row: ManagedStaff): { text: string; tone: '' | 'sm-soon' | 'sm-expired' } {
+  if (row.status === 'expired') return { text: 'Đã hết hạn', tone: 'sm-expired' }
+  if (row.daysRemaining === null) return { text: '', tone: '' }
+  return { text: `Còn ${row.daysRemaining} ngày`, tone: row.daysRemaining <= 15 ? 'sm-soon' : '' }
+}
+
 export default function StaffManagementPage() {
   const user = useAuthStore(state => state.user)
   const allowed = canManageStaff(user)
@@ -238,7 +244,6 @@ export default function StaffManagementPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [focusedId, setFocusedId] = useState<number | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [secrets, setSecrets] = useState<Record<number, string>>({})
   const [revealing, setRevealing] = useState<Set<number>>(new Set())
@@ -283,124 +288,170 @@ export default function StaffManagementPage() {
     } catch (reason) { if (current === generation.current && secretRequests.current.get(row.id) === token) setError(staffErrorMessage(reason)) }
     finally { if (current === generation.current && secretRequests.current.get(row.id) === token) { secretRequests.current.delete(row.id); setRevealing(previous => { const next = new Set(previous); next.delete(row.id); return next }) } }
   }
+  const copy = async (value: string, label: string) => {
+    try { await navigator.clipboard.writeText(value); setNotice(`Đã chép ${label}.`) }
+    catch { setError(`Không chép được ${label}. Hãy bôi đen rồi chép bằng tay.`) }
+  }
   if (!allowed) return null
   const rows = data?.items || []
   const selectedRows = rows.filter(row => selected.has(row.id))
-  const focusedRow = rows.find(row => row.id === focusedId) || rows[0]
-  const actionRows = selectedRows.length ? selectedRows : focusedRow ? [focusedRow] : []
-  const selectedGroup = data?.groups.find(row => row.id === query.groupId)
-  const quotaFull = !!data && (data.organization.appAccessSeparate ? data.organization.appAccessQuotas?.akaAgent.remaining === 0 : data.organization.staffCount >= data.organization.maxStaff)
-  const editRow = actionRows.length === 1 ? actionRows[0] : undefined
-  const pickGroup = (id: number) => { if (!loading) changeQuery({ groupId: id }) }
+  const organization = data?.organization
+  const selectedGroup = data?.groups.find(row => row.id === query.groupId && row.parentId !== null)
+  const quotaFull = !!organization && (organization.appAccessSeparate ? organization.appAccessQuotas?.akaAgent.remaining === 0 : organization.staffCount >= organization.maxStaff)
+  const openEditor = (value: Editor) => { setNotice(''); setEditor(value) }
+  const pickGroup = (id: number | null) => { if (!loading) changeQuery({ groupId: id }) }
+  const page = query.page || 0
+  const total = data?.total || 0
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const filtered = !!query.search || query.status !== 'all' || !!selectedGroup
+  const departments = data ? orderedGroups(data.groups) : []
+  const rootGroup = data?.groups.find(row => row.parentId === null)
+  const departmentCount = data?.groups.filter(row => row.parentId !== null).length || 0
+  const columnCount = organization?.appAccessSeparate ? 8 : 7
+  const clearFilters = () => { setSearch(''); changeQuery({ search: '', status: 'all', groupId: null }) }
+  const toggleRow = (id: number, checked: boolean) => setSelected(previous => { const next = new Set(previous); if (checked) next.add(id); else next.delete(id); return next })
   return <main className="staff-management" aria-label="Quản lý nhân viên">
     <div className="sm-page-heading">
       <div className="sm-page-identity">
         <h1>Quản lý nhân viên</h1>
-        <p>{data ? `${data.organization.name} · id tổ chức ${data.organization.id} · số ngày sử dụng mặc định ${data.organization.staffDurationDays}` : 'Đang tải thông tin tổ chức…'}</p>
+        <p>{organization ? `${organization.name} · mã tổ chức ${organization.id}` : 'Đang tải thông tin tổ chức…'}</p>
       </div>
-      {data && <>
-        {!data.organization.appAccessSeparate && <div className="sm-summary-card"><span>Nhân viên</span><strong>{data.organization.staffCount} / {data.organization.maxStaff}</strong><i /><span className={`sm-badge ${quotaFull ? 'sm-badge-red' : 'sm-badge-green'}`}>{quotaFull ? 'Đã đầy' : `Còn ${data.organization.maxStaff - data.organization.staffCount} chỗ`}</span></div>}
-        <div className="sm-summary-card"><span>Hạn dùng tính theo</span><strong className="sm-mode-badge">{!data.organization.useStaffExpiration ? `Hạn của tổ chức · ${date(data.organization.expirationDate)}` : 'Hạn của nhân viên'}</strong></div>
-      </>}
-      {data?.organization.appAccessSeparate && data.organization.appAccessQuotas && <div className="sm-summary-card">
-        {(['akaAgent', 'akaChat'] as const).map(app => { const quota = data.organization.appAccessQuotas![app]; return <span key={app}>
-          {app}: {quota.used} / {quota.limit ?? 'Không giới hạn'}{quota.overLimit ? ' · Vượt mức' : ''}
-        </span> })}
+      {organization && <div className="sm-summary">
+        {!organization.appAccessSeparate && <div className="sm-summary-card"><span>Nhân viên</span><strong>{organization.staffCount} / {organization.maxStaff}</strong><i /><span className={`sm-badge ${quotaFull ? 'sm-badge-red' : 'sm-badge-green'}`}>{quotaFull ? 'Đã đầy' : `Còn ${organization.maxStaff - organization.staffCount} chỗ`}</span></div>}
+        {organization.appAccessSeparate && (['akaAgent', 'akaChat'] as const).map(app => {
+          const quota = organization.appAccessQuotas?.[app]
+          return <div className="sm-summary-card" key={app}><span>{app}</span><strong>{quota?.used ?? 0} / {quota?.limit ?? '∞'}</strong>{quota?.overLimit && <span className="sm-badge sm-badge-red">Vượt mức</span>}</div>
+        })}
+        <div className="sm-summary-card"><span>Hạn dùng tính theo</span><strong className="sm-mode-badge">{!organization.useStaffExpiration ? `Hạn của tổ chức · ${date(organization.expirationDate)}` : 'Hạn của nhân viên'}</strong></div>
       </div>}
       <button className="sm-reload" aria-label="Tải lại" title="Tải lại" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={16} /></button>
     </div>
-    {error && <div className="sm-error" role="alert">{error}<button onClick={() => setRevision(value => value + 1)}>Thử lại</button></div>}
+    {error && <div className="sm-error" role="alert"><span>{error}</span><button className="sm-error-retry" onClick={() => setRevision(value => value + 1)}>Thử lại</button></div>}
     {notice && <div className="sm-success" role="status"><Check size={16} />{notice}<button className="sm-icon" aria-label="Ẩn thông báo" onClick={() => setNotice('')}><X size={14} /></button></div>}
-    <section className="sm-panel sm-departments" aria-labelledby="sm-department-title">
-      <div className="sm-panel-title">
-        <h2 id="sm-department-title"><span className="sm-step">1</span>Danh sách phòng ban</h2>
-        <span className="sm-count">{data?.groups.filter(row => row.parentId !== null).length || 0} phòng ban</span>
-        <div className="sm-heading-actions">
-          <button className="sm-primary" disabled={!data || loading} onClick={() => setEditor({ kind: 'group' })}><Plus size={14} />Thêm phòng ban</button>
-          <button disabled={!selectedGroup || selectedGroup.parentId === null || loading} title={selectedGroup?.parentId === null ? 'Dòng tổ chức không chỉnh sửa tại đây' : undefined} aria-label={selectedGroup ? `Sửa phòng ban ${selectedGroup.name}` : 'Sửa phòng ban'} onClick={() => selectedGroup && selectedGroup.parentId !== null && setEditor({ kind: 'group', row: selectedGroup })}><Pencil size={14} />Sửa</button>
+    <div className="sm-layout">
+      <aside className="sm-panel sm-departments" aria-labelledby="sm-department-title">
+        <div className="sm-panel-title">
+          <h2 id="sm-department-title">Phòng ban</h2>
+          <span className="sm-count">{departmentCount}</span>
+          <button className="sm-add-department" disabled={!data || loading} aria-label="Thêm phòng ban" title="Thêm phòng ban" onClick={() => openEditor({ kind: 'group', parentId: selectedGroup?.id })}><Plus size={14} />Thêm</button>
         </div>
-      </div>
-      <div className="sm-table-scroll sm-group-scroll">
-        <table>
-          <caption className="sm-sr-only">Chọn phòng ban để lọc cả nhân viên thuộc phòng ban con.</caption>
-          <thead><tr><th className="sm-number" scope="col">STT</th><th scope="col">Tên phòng ban</th><th scope="col">Phòng ban cấp trên</th><th className="sm-group-staff-count" scope="col">Nhân viên</th></tr></thead>
-          <tbody>
-            {data && orderedGroups(data.groups).map(({ row, depth }, index) => <tr key={row.id} tabIndex={loading ? -1 : 0} aria-selected={query.groupId === row.id} className={`sm-pick-row ${query.groupId === row.id ? 'sm-selected-row' : ''}`} onClick={() => pickGroup(row.id)} onKeyDown={event => {
-              if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); pickGroup(row.id) }
-            }}>
-              <td className="sm-number sm-muted">{row.parentId === null ? '—' : index}</td>
-              <td><span className="sm-department-name" style={{ paddingLeft: depth ? (depth - 1) * 16 : 0 }}>{depth > 0 && <i />}{groupName(row, data.organization.name)}{row.parentId === null && <span className="sm-badge sm-badge-green">Tổ chức</span>}</span>
-                {!!row.managers?.length && <span className="sm-department-manager" style={{ paddingLeft: depth ? (depth - 1) * 16 : 0 }}><UserRound size={12} />Trưởng phòng: {row.managers.map(manager => manager.name).join(', ')}</span>}
-              </td>
-              <td className="sm-muted">{parentName(row, data)}</td>
-              <td className="sm-group-staff-count">{row.staffCount}</td>
-            </tr>)}
-            {!data?.groups.length && <tr><td colSpan={4} className="sm-empty">{loading ? 'Đang tải phòng ban…' : 'Chưa có phòng ban. Thêm phòng ban để phân công nhân viên.'}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </section>
-    <section className="sm-panel sm-staff" aria-labelledby="sm-staff-title" aria-busy={loading}>
-      <div className="sm-panel-title">
-        <h2 id="sm-staff-title"><span className="sm-step">2</span>Danh sách nhân viên</h2>
-        <span className="sm-staff-scope" title={selectedGroup ? `${selectedGroup.name} và các phòng ban con` : 'Toàn tổ chức'}>{selectedGroup ? `đang lọc theo: ${selectedGroup.name}` : 'Toàn tổ chức'}{selectedGroup && <button className="sm-icon" aria-label="Xem toàn tổ chức" disabled={loading} onClick={() => changeQuery({ groupId: null })}><X size={13} /></button>}</span>
-        <div className="sm-heading-actions">
-          <label className="sm-search"><Search size={14} /><input aria-label="Tìm nhân viên" placeholder="Tìm tên, SĐT, username…" value={search} maxLength={200} onChange={event => { setSecrets({}); secretRequests.current.clear(); setSearch(event.target.value) }} /></label>
-          <button className="sm-primary" disabled={!data || loading || quotaFull || !data.groups.length} title={quotaFull ? 'Đã sử dụng hết số lượng nhân viên' : !data?.groups.length ? 'Hãy thêm phòng ban trước' : undefined} onClick={() => setEditor({ kind: 'staff' })}><Plus size={14} />Thêm nhân viên</button>
+        <ul className="sm-department-list" aria-label="Lọc nhân viên theo phòng ban">
+          {organization && <li className={!selectedGroup ? 'sm-department-current' : undefined}>
+            <button className="sm-department-pick" aria-pressed={!selectedGroup} disabled={loading} onClick={() => pickGroup(null)}>
+              <Building2 size={15} className="sm-department-icon" />
+              <span className="sm-department-text"><span className="sm-department-label">Toàn tổ chức</span><small>{organization.name}</small>
+                {!!rootGroup?.managers?.length && <small className="sm-department-manager"><UserRound size={11} />Trưởng phòng: {rootGroup.managers.map(manager => manager.name).join(', ')}</small>}</span>
+              <span className="sm-department-count" aria-label={`${organization.staffCount} nhân viên`}>{organization.staffCount}</span>
+            </button>
+          </li>}
+          {departments.filter(({ row }) => row.parentId !== null).map(({ row, depth }) => {
+            const current = selectedGroup?.id === row.id
+            return <li key={row.id} className={current ? 'sm-department-current' : undefined} style={{ ['--sm-depth' as string]: Math.max(0, depth - 1) }}>
+              <button className="sm-department-pick" aria-pressed={current} disabled={loading} onClick={() => pickGroup(row.id)}>
+                <span className="sm-department-branch" aria-hidden="true" />
+                <span className="sm-department-text">
+                  <span className="sm-department-label">{row.name}</span>
+                  {!!row.managers?.length && <small className="sm-department-manager"><UserRound size={11} />Trưởng phòng: {row.managers.map(manager => manager.name).join(', ')}</small>}
+                </span>
+                <span className="sm-department-count" aria-label={`${row.staffCount} nhân viên`}>{row.staffCount}</span>
+              </button>
+              <button className="sm-icon sm-department-edit" aria-label={`Sửa phòng ban ${row.name}`} title="Sửa phòng ban" disabled={loading} onClick={() => openEditor({ kind: 'group', row })}><Pencil size={13} /></button>
+            </li>
+          })}
+          {data && !departmentCount && <li className="sm-department-empty">Chưa có phòng ban nào. Thêm phòng ban để chia nhóm và chọn trưởng phòng.</li>}
+          {!data && <li className="sm-department-empty">{loading ? 'Đang tải phòng ban…' : 'Chưa tải được phòng ban.'}</li>}
+        </ul>
+      </aside>
+      <section className="sm-panel sm-staff" aria-labelledby="sm-staff-title" aria-busy={loading}>
+        <div className="sm-panel-title">
+          <h2 id="sm-staff-title">{selectedGroup ? selectedGroup.name : 'Nhân viên'}</h2>
+          <span className="sm-staff-scope">{selectedGroup
+            ? <>gồm cả phòng ban con<button className="sm-icon" aria-label="Xem toàn tổ chức" title="Xem toàn tổ chức" disabled={loading} onClick={() => pickGroup(null)}><X size={13} /></button></>
+            : 'Toàn tổ chức'}</span>
+          <div className="sm-heading-actions">
+            <label className="sm-search"><Search size={14} /><input aria-label="Tìm nhân viên" placeholder="Tìm tên, số điện thoại, tên đăng nhập…" value={search} maxLength={200} onChange={event => { setSecrets({}); secretRequests.current.clear(); setSearch(event.target.value) }} />
+              {search && <button type="button" className="sm-icon sm-search-clear" aria-label="Xóa ô tìm" onClick={() => setSearch('')}><X size={13} /></button>}
+            </label>
+            <button className="sm-primary" disabled={!data || loading || quotaFull || !data.groups.length} title={quotaFull ? 'Đã dùng hết số lượng nhân viên' : !data?.groups.length ? 'Hãy thêm phòng ban trước' : undefined} onClick={() => openEditor({ kind: 'staff', groupId: selectedGroup?.id })}><Plus size={14} />Thêm nhân viên</button>
+          </div>
         </div>
-      </div>
-      <div className="sm-toolbar">
-        <div className="sm-filter-chips" role="group" aria-label="Lọc trạng thái">
-          {(['all', 'active', 'locked', 'expired'] as const).map(status => <button key={status} className="sm-chip" aria-pressed={query.status === status} onClick={() => changeQuery({ status })}>{status === 'all' ? 'Tất cả' : statusLabels[status]}</button>)}
+        <div className={`sm-toolbar ${selectedRows.length ? 'sm-toolbar-bulk' : ''}`}>
+          {selectedRows.length ? <>
+            <span className="sm-selection" role="status">Đã chọn <b>{selectedRows.length}</b> nhân viên</span>
+            <div className="sm-row-actions">
+              <button className="sm-chip" disabled={loading} onClick={() => openEditor({ kind: 'status', rows: selectedRows })}><RefreshCw size={13} />Đổi trạng thái</button>
+              <button className="sm-chip" disabled={loading} onClick={() => openEditor({ kind: 'device', rows: selectedRows })}><Monitor size={13} />Đổi máy</button>
+              <button className="sm-text-button sm-clear-selection" onClick={() => setSelected(new Set())}>Bỏ chọn</button>
+            </div>
+          </> : <div className="sm-filter-chips" role="group" aria-label="Lọc trạng thái">
+            {statusFilters.map(status => <button key={status} className="sm-chip" aria-pressed={query.status === status} onClick={() => changeQuery({ status })}>{status === 'all' ? 'Tất cả' : statusLabels[status]}</button>)}
+          </div>}
         </div>
-        <div className="sm-row-actions">
-          <span className="sm-selection">{selectedRows.length ? `Đã chọn ${selectedRows.length} nhân viên` : focusedRow ? `Đang chọn: ${focusedRow.name}` : 'Chưa chọn nhân viên'}</span>
-          <button className="sm-chip" disabled={loading || !actionRows.length} onClick={() => setEditor({ kind: 'device', rows: actionRows })}><Monitor size={13} />Đổi máy</button>
-          <button className="sm-chip" disabled={loading || !actionRows.length} onClick={() => setEditor({ kind: 'status', rows: actionRows })}><RefreshCw size={13} />Đổi trạng thái</button>
-          <button className="sm-chip" disabled={loading || !editRow} aria-label={editRow ? `Sửa nhân viên ${editRow.name}` : 'Sửa nhân viên'} title={actionRows.length > 1 ? 'Sửa chỉ áp dụng cho 1 nhân viên' : undefined} onClick={() => editRow && setEditor({ kind: 'staff', row: editRow })}><Pencil size={13} />Sửa</button>
-          {selected.size > 0 && <button className="sm-text-button sm-clear-selection" onClick={() => setSelected(new Set())}>Bỏ chọn</button>}
+        <div className="sm-table-scroll">
+          <table className="sm-staff-table">
+            <caption className="sm-sr-only">Danh sách nhân viên. Dùng các nút ở cuối dòng để sửa, khóa hoặc đổi máy; đánh dấu nhiều dòng để thao tác cùng lúc.</caption>
+            <thead><tr>
+              <th className="sm-check-cell" scope="col"><label className="sm-cell-check"><input ref={selectAll} aria-label="Chọn tất cả nhân viên trên trang" type="checkbox" disabled={loading || !rows.length} checked={rows.length > 0 && selected.size === rows.length} onChange={event => setSelected(new Set(event.target.checked ? rows.map(row => row.id) : []))} /></label></th>
+              <th scope="col">Nhân viên</th>
+              <th scope="col">Trạng thái</th>
+              {organization?.appAccessSeparate && <th scope="col">Ứng dụng</th>}
+              <th scope="col">Đăng nhập</th>
+              <th scope="col">Phòng ban</th>
+              <th scope="col">Hạn sử dụng</th>
+              <th className="sm-actions-cell" scope="col"><span className="sm-sr-only">Thao tác</span></th>
+            </tr></thead>
+            <tbody>
+              {!loading && rows.map(row => {
+                const shown = secrets[row.id] !== undefined || revealing.has(row.id)
+                const expiry = expiryLine(row)
+                return <tr key={row.id} className={selected.has(row.id) ? 'sm-selected-row' : undefined}>
+                  <td className="sm-check-cell"><label className="sm-cell-check"><input type="checkbox" aria-label={`Chọn ${row.name}`} checked={selected.has(row.id)} onChange={event => toggleRow(row.id, event.target.checked)} /></label></td>
+                  <td className="sm-person-cell">
+                    <span className="sm-name">{row.name}{row.isAdmin && <span className="sm-admin-tag" title="Quản trị viên tổ chức"><ShieldCheck size={12} aria-hidden="true" />Quản trị</span>}</span>
+                    <span className="sm-mono sm-muted sm-phone">{row.phone}</span>
+                  </td>
+                  <td data-label="Trạng thái"><span className={`sm-status sm-status-${row.status}`}><i className="sm-status-dot" />{statusLabels[row.status]}</span></td>
+                  {organization?.appAccessSeparate && <td data-label="Ứng dụng"><div className="sm-app-access">{(['akaAgent', 'akaChat'] as const).map(app => <AppAccessToggle key={app}
+                    targetType="staff" targetId={row.id} app={app} enabled={(app === 'akaAgent' ? row.appAccess?.isAkaAgentEnabled : row.appAccess?.isAkachatEnabled) === true}
+                    stopping={app === 'akaAgent' && row.appAccess?.stopping} quota={organization.appAccessQuotas?.[app]} onChanged={() => setRevision(value => value + 1)} />)}</div></td>}
+                  <td data-label="Đăng nhập" className="sm-login-cell">
+                    <span className="sm-copyable"><span className="sm-mono">{row.username}</span>
+                      <button className="sm-icon sm-copy" aria-label={`Chép tên đăng nhập ${row.name}`} title="Chép tên đăng nhập" onClick={() => void copy(row.username, 'tên đăng nhập')}><Copy size={12} /></button></span>
+                    <span className="sm-password">
+                      <span className="sm-mono">{secrets[row.id] !== undefined ? secrets[row.id] : revealing.has(row.id) ? '…' : '••••••'}</span>
+                      <button className="sm-text-button" aria-label={`${shown ? 'Ẩn' : 'Hiện'} mật khẩu ${row.name}`} onClick={() => void reveal(row)}>{shown ? 'Ẩn' : 'Hiện'}</button>
+                      {secrets[row.id] !== undefined && <button className="sm-icon sm-copy" aria-label={`Chép mật khẩu ${row.name}`} title="Chép mật khẩu" onClick={() => void copy(secrets[row.id], 'mật khẩu')}><Copy size={12} /></button>}
+                    </span>
+                  </td>
+                  <td data-label="Phòng ban" className="sm-muted"><span className="sm-staff-departments">{row.groupNames.length ? row.groupNames.map((name, groupIndex) => {
+                    const manager = row.managerGroupIds?.includes(row.groupIds[groupIndex])
+                    return <span key={`${row.groupIds[groupIndex]}-${groupIndex}`} className={manager ? 'sm-manager-role' : undefined}>
+                      {manager && <UserRound size={13} aria-label="Trưởng phòng" />}<span title={manager ? 'Trưởng phòng' : undefined}>{name}</span>
+                    </span>
+                  }) : '—'}</span></td>
+                  <td data-label="Hạn sử dụng" title={`Ngày tạo: ${date(row.createdAt)}. Hạn nhân viên: ${date(row.expirationDate)}; tính theo ${row.expirySource === 'staff' ? 'hạn nhân viên, giới hạn bởi gói' : 'hạn tổ chức'}.`}>
+                    <span className="sm-expiry"><span>{date(row.effectiveExpirationDate)}</span>{expiry.text && <small className={`sm-days ${expiry.tone}`}>{expiry.text}</small>}</span>
+                  </td>
+                  <td className="sm-actions-cell"><div className="sm-actions">
+                    <button className="sm-icon" aria-label={`Sửa nhân viên ${row.name}`} title="Sửa thông tin" disabled={loading} onClick={() => openEditor({ kind: 'staff', row })}><Pencil size={14} /></button>
+                    <button className="sm-icon" aria-label={`${row.isActive ? 'Khóa' : 'Mở khóa'} ${row.name}`} title={row.isActive ? 'Tạm khóa' : 'Mở khóa'} disabled={loading} onClick={() => openEditor({ kind: 'status', rows: [row] })}>{row.isActive ? <Lock size={14} /> : <LockOpen size={14} />}</button>
+                    <button className="sm-icon" aria-label={`Đổi máy ${row.name}`} title="Đổi máy" disabled={loading} onClick={() => openEditor({ kind: 'device', rows: [row] })}><Monitor size={14} /></button>
+                  </div></td>
+                </tr>
+              })}
+              {(loading || !rows.length) && <tr className="sm-empty-row"><td colSpan={columnCount} className="sm-empty" role="status">{loading ? 'Đang tải nhân viên…' : filtered
+                ? <><span>Không có nhân viên phù hợp.</span><button className="sm-text-button" onClick={clearFilters}>Xóa tìm kiếm và bộ lọc</button></>
+                : <span>Chưa có nhân viên nào. Bấm “Thêm nhân viên” để tạo tài khoản đăng nhập.</span>}</td></tr>}
+            </tbody>
+          </table>
         </div>
-      </div>
-      <div className="sm-table-scroll">
-        <table className="sm-staff-table">
-          <caption className="sm-sr-only">Danh sách nhân viên. Chọn dòng để sửa, đổi máy hoặc đổi trạng thái; đánh dấu để thao tác nhiều người.</caption>
-          <thead><tr>
-            <th className="sm-check-cell" scope="col"><input ref={selectAll} aria-label="Chọn tất cả nhân viên trên trang" type="checkbox" disabled={loading || !rows.length} checked={rows.length > 0 && selected.size === rows.length} onChange={event => setSelected(new Set(event.target.checked ? rows.map(row => row.id) : []))} /></th>
-            {['STT', 'Trạng thái', 'Tên', ...(data?.organization.appAccessSeparate ? ['Ứng dụng'] : []), 'SĐT', 'Username', 'Mật khẩu', 'Ngày tạo', 'Hạn sử dụng', 'Còn lại', 'Phòng ban'].map(label => <th key={label} scope="col">{label}</th>)}
-          </tr></thead>
-          <tbody>
-            {!loading && rows.map((row, index) => <tr key={row.id} tabIndex={0} aria-selected={focusedRow?.id === row.id || selected.has(row.id)} className={`sm-pick-row ${focusedRow?.id === row.id || selected.has(row.id) ? 'sm-selected-row' : ''}`} onClick={() => setFocusedId(row.id)} onKeyDown={event => {
-              if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setFocusedId(row.id) }
-            }}>
-              <td className="sm-check-cell"><input type="checkbox" aria-label={`Chọn ${row.name}`} checked={selected.has(row.id)} onClick={event => event.stopPropagation()} onChange={event => setSelected(previous => { const next = new Set(previous); if (event.target.checked) next.add(row.id); else next.delete(row.id); return next })} /></td>
-              <td className="sm-muted">{(query.page || 0) * 100 + index + 1}</td>
-              <td><span className={`sm-status sm-status-${row.status}`}><i className="sm-status-dot" />{statusLabels[row.status]}</span></td>
-              <td><span className="sm-name">{row.name}{row.isAdmin && <ShieldCheck size={13} aria-label="Admin" />}</span></td>
-              {data?.organization.appAccessSeparate && <td><AppAccessToggle targetType="staff" targetId={row.id} app="akaAgent"
-                enabled={row.appAccess?.isAkaAgentEnabled === true} stopping={row.appAccess?.stopping} quota={data.organization.appAccessQuotas?.akaAgent}
-                onChanged={() => setRevision(value => value + 1)} /><AppAccessToggle targetType="staff" targetId={row.id} app="akaChat"
-                enabled={row.appAccess?.isAkachatEnabled === true} quota={data.organization.appAccessQuotas?.akaChat}
-                onChanged={() => setRevision(value => value + 1)} /></td>}
-              <td className="sm-mono">{row.phone}</td><td className="sm-mono">{row.username}</td>
-              <td><div className="sm-password"><span>{secrets[row.id] !== undefined ? secrets[row.id] : '••••••'}</span><button className="sm-text-button" aria-label={`${secrets[row.id] !== undefined || revealing.has(row.id) ? 'Ẩn' : 'Hiện'} mật khẩu ${row.name}`} onClick={event => { event.stopPropagation(); void reveal(row) }}>{secrets[row.id] !== undefined || revealing.has(row.id) ? 'Ẩn' : 'Hiện'}</button></div></td>
-              <td className="sm-muted">{date(row.createdAt)}</td>
-              <td className="sm-muted" title={`Hạn nhân viên: ${date(row.expirationDate)}; nguồn: ${row.expirySource === 'staff' ? 'nhân viên, giới hạn bởi gói' : 'tổ chức'}`}>{date(row.effectiveExpirationDate)}</td>
-              <td><span className={`sm-days ${row.status === 'expired' ? 'sm-expired' : row.daysRemaining !== null && row.daysRemaining <= 15 ? 'sm-soon' : ''}`}>{row.daysRemaining === null ? '—' : row.status === 'expired' ? 'Hết hạn' : `${row.daysRemaining} ngày`}</span></td>
-              <td className="sm-muted"><span className="sm-staff-departments">{row.groupNames.length ? row.groupNames.map((name, groupIndex) => <span key={`${row.groupIds[groupIndex]}-${groupIndex}`} className={row.managerGroupIds?.includes(row.groupIds[groupIndex]) ? 'sm-manager-role' : undefined}>
-                {row.managerGroupIds?.includes(row.groupIds[groupIndex]) && <UserRound size={13} aria-label="Trưởng phòng" />}<span>{name}</span>
-              </span>) : '—'}</span></td>
-            </tr>)}
-            {(loading || !rows.length) && <tr><td colSpan={data?.organization.appAccessSeparate ? 12 : 11} className="sm-empty" role="status">{loading ? 'Đang tải nhân viên…' : 'Không có nhân viên phù hợp.'}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <div className="sm-pagination">
-        <span>{data?.total ? `${(query.page || 0) * 100 + 1}–${Math.min(((query.page || 0) + 1) * 100, data.total)} / ${data.total} nhân viên` : '0 nhân viên'} · 100 người/trang</span>
-        <div className="sm-pagination-controls"><button className="sm-icon" aria-label="Trang trước" disabled={loading || !query.page} onClick={() => changeQuery({ page: (query.page || 0) - 1 })}><ChevronLeft size={16} /></button><span>Trang {(query.page || 0) + 1}</span><button className="sm-icon" aria-label="Trang sau" disabled={loading || ((query.page || 0) + 1) * 100 >= (data?.total || 0)} onClick={() => changeQuery({ page: (query.page || 0) + 1 })}><ChevronRight size={16} /></button></div>
-        <span className="sm-login-rule">Mật khẩu mặc định <b>123456</b> · Username = <b>{data?.organization.id ?? 'ID tổ chức'}.SĐT</b></span>
-      </div>
-    </section>
-    {data && <div className="sm-expiry-note"><Info size={14} /><span>{!data.organization.useStaffExpiration ? 'Nhân viên dùng hạn tổ chức.' : 'Dùng hạn nhân viên; chưa có hạn riêng thì dùng hạn tổ chức.'} Luôn cần gói sản phẩm còn hiệu lực. Hạn tổ chức: <strong>{date(data.organization.expirationDate)}</strong>.</span></div>}
+        <div className="sm-pagination">
+          <span>{total ? `${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, total)} / ${total} nhân viên` : '0 nhân viên'}</span>
+          {pageCount > 1 && <div className="sm-pagination-controls"><button className="sm-icon" aria-label="Trang trước" disabled={loading || !page} onClick={() => changeQuery({ page: page - 1 })}><ChevronLeft size={16} /></button><span>Trang {page + 1}</span><span className="sm-muted">/ {pageCount}</span><button className="sm-icon" aria-label="Trang sau" disabled={loading || page + 1 >= pageCount} onClick={() => changeQuery({ page: page + 1 })}><ChevronRight size={16} /></button></div>}
+        </div>
+      </section>
+    </div>
+    {organization && <div className="sm-expiry-note"><Info size={14} /><span>{!organization.useStaffExpiration ? 'Nhân viên dùng hạn tổ chức.' : 'Dùng hạn nhân viên; chưa có hạn riêng thì dùng hạn tổ chức.'} Luôn cần gói sản phẩm còn hiệu lực. Hạn tổ chức: <strong>{date(organization.expirationDate)}</strong>. Nhân viên mới dùng được {organization.staffDurationDays} ngày, đăng nhập bằng <strong>{organization.id}.số điện thoại</strong>, mật khẩu ban đầu <strong>123456</strong>.</span></div>}
     {editor && data && <StaffEditor editor={editor} data={data} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setNotice('Đã lưu thay đổi.'); setRevision(value => value + 1) }} />}
   </main>
 }
