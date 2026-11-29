@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Sinh migration V685 (anh chốt 29/11/2026 sau khi xem ảnh + DOM; docs/ENGINE_V2_FACEBOOK_ERROR_REVIEW_20261129.md mục 8). Chỉ dữ liệu, không
 // DDL, chỉ bản "[engine]" của block (bộ cũ 30 / 38 / 2624 không đổi). Dựng trên V684: phải apply V684 trước (block 2847 lấy bản V684 làm gốc).
-//   * Đăng nhóm, nút "Gửi" (ảnh + DOM yêu cầu 34): nhóm tự bật "Đăng ẩn danh" (Facebook nhớ lựa chọn cũ), nút Đăng thành "Gửi". Anh chốt nút
+//   * Đăng nhóm, nút "Gửi" (ảnh + DOM yêu cầu 34): hộp mở ra với công tắc "Đăng ẩn danh" đã bật (không rõ vì sao), nút Đăng thành "Gửi". Anh chốt nút
 //     Gửi và nút Đăng là một: element fb_post_button / GroupPostSubmitButtonAfterClick nhận thêm nút "Gửi" trong hộp có công tắc ẩn danh; block
 //     2847 tắt công tắc khi chiến dịch không bật ẩn danh, không tắt được thì vẫn bấm.
-//   * Nhắn tin, đoạn chat cũ có nút "Tiếp tục" (ảnh + DOM yêu cầu 17 / 18): block 2855 bấm "Tiếp tục" trong suốt lúc chờ ô nhập tin. Hộp đòi mã
-//     PIN không đóng được → FB56 tạm dừng chiến dịch. Bấm rồi mà nút vẫn còn → FB55, bỏ qua người này, không cộng chuỗi lỗi.
+//   * Nhắn tin, đoạn chat cũ có nút "Tiếp tục" (ảnh + DOM yêu cầu 17 / 18): block 2855 bấm "Tiếp tục" trong suốt lúc chờ ô nhập tin. Bấm rồi mà
+//     nút vẫn còn → FB55, bỏ qua người này, không cộng chuỗi lỗi. Trường hợp Facebook đòi mã PIN chưa có ảnh / DOM nên chưa nhận diện, chưa có mã.
 //   * Đăng nhóm "Không thể tải file" (ảnh + DOM yêu cầu 27–31): giữ FB49 như cũ (anh chốt giữ cơ chế 4 data lỗi liền thì tạm dừng). Riêng khi còn
-//     vòng quay "Đang đăng" (2/5 ảnh) Facebook đã nhận bài: FB57, data đóng, không đăng lại (tránh đăng trùng), vẫn cộng chuỗi như FB49.
+//     vòng quay "Đang đăng" (2/5 ảnh) Facebook đã nhận bài: FB56, data đóng, không đăng lại (tránh đăng trùng), vẫn cộng chuỗi như FB49.
 //   node scripts/build-v685-sql.cjs            ghi migration + bản gỡ
 //   node scripts/build-v685-sql.cjs --check    chỉ kiểm file đang có khớp bộ sinh
 'use strict'
@@ -34,14 +34,10 @@ const liveBlock = id => {
 const FB55 = { code: 'err_fb_messenger_old_chat_not_opened', pub: 'FB55', cls: 'target_permanent', help: null,
   title: 'Không mở được đoạn chat cũ để gửi tin cho người này',
   scope: 'Nhắn tin: đoạn chat cũ trước mã hoá đầu cuối, đã bấm "Tiếp tục" mà không có ô nhập tin.' }
-const FB56 = { code: 'err_fb_messenger_pin_required', pub: 'FB56', cls: 'account_restricted',
-  title: 'Facebook yêu cầu nhập mã PIN của Messenger',
-  help: 'Mở tab Trình duyệt của tài khoản, nhập mã PIN của Messenger rồi bấm Tiếp tục chiến dịch.',
-  scope: 'Nhắn tin: Facebook hiện hộp đòi mã PIN của Messenger, không đóng được, không có ô nhập tin.' }
-const FB57 = { code: 'err_fb_group_post_upload_failed_while_posting', pub: 'FB57', cls: 'transient', help: null,
+const FB56 = { code: 'err_fb_group_post_upload_failed_while_posting', pub: 'FB56', cls: 'transient', help: null,
   title: 'Facebook không tải được ảnh lên khi đang đăng, bài có thể đã lên nhóm',
   scope: 'Đăng nhóm: hộp Tạo bài viết chưa đóng, Facebook ghi "Không thể tải file của bạn lên" và còn vòng quay "Đang đăng".' }
-const NEW_CODES = [FB55, FB56, FB57]
+const NEW_CODES = [FB55, FB56]
 const FB49 = 'err_fb_group_post_upload_failed'
 const FB19 = 'err_fb_messenger_recipient_cannot_access_chat'
 const note = c => c.help ? `${c.title} (${c.pub}). ${c.help}` : `${c.title} (${c.pub}).`
@@ -74,13 +70,7 @@ const ELEMENTS = [
     description: 'V685: vòng quay "Đang đăng" trong hộp Tạo bài viết (DOM yêu cầu 27 / 31: <div role="alert">). Còn hiện lúc hết giờ là Facebook đã nhận bài.' },
   { name: 'FbMessengerContinueButton',
     xpath: "//*[@role='button' and (@aria-label='Tiếp tục' or @aria-label='Continue' or normalize-space(.)='Tiếp tục')][not(ancestor::*[@role='dialog'])]",
-    description: 'V685: nút "Tiếp tục" ở đoạn chat cũ trước mã hoá đầu cuối (DOM yêu cầu 17: <div aria-label="Tiếp tục" role="button">).' },
-  { name: 'FbMessengerPinDialog',
-    xpath: "//*[@role='dialog'][.//text()[contains(., 'mã PIN') or contains(., 'PIN code')]]",
-    description: 'V685: hộp nổi của Messenger đòi mã PIN (chưa có ảnh; khung "Thiếu lịch sử chat" ở cột trái nằm trong role=navigation, không khớp).' },
-  { name: 'FbMessengerPinDialogClose',
-    xpath: "//*[@role='dialog'][.//text()[contains(., 'mã PIN') or contains(., 'PIN code')]]//*[@role='button' and (@aria-label='Đóng' or @aria-label='Close')] | //*[@role='button' and @aria-label='Không khôi phục tin nhắn']",
-    description: 'V685: nút đóng hộp đòi mã PIN và nút "Không khôi phục tin nhắn".' }
+    description: 'V685: nút "Tiếp tục" ở đoạn chat cũ trước mã hoá đầu cuối (DOM yêu cầu 17: <div aria-label="Tiếp tục" role="button">).' }
 ]
 for (const e of ELEMENTS) if (LIVE.elements.some(x => x.name === e.name)) throw new Error(`Element ${e.name} đã có`)
 
@@ -145,10 +135,10 @@ const EDITS = {
   }, {
     from: "    message = 'Facebook không tải được ảnh hoặc video lên';\n",
     to: [
-      '    // V685: còn vòng quay "Đang đăng" là Facebook đã nhận bài, bài có thể đã lên nhóm (ảnh + DOM yêu cầu 27 / 31): câu riêng (FB57) để data',
+      '    // V685: còn vòng quay "Đang đăng" là Facebook đã nhận bài, bài có thể đã lên nhóm (ảnh + DOM yêu cầu 27 / 31): câu riêng (FB56) để data',
       '    // không về hàng đợi đăng lại. Không còn vòng quay thì như V597 (FB49).',
       '    message = await hasVisibleElement(postingNotice)',
-      `      ? '${FB57.title}'`,
+      `      ? '${FB56.title}'`,
       "      : 'Facebook không tải được ảnh hoặc video lên';",
       ''
     ].join('\n')
@@ -177,8 +167,7 @@ const SIGNS_BEFORE = JSON.parse(SIGNS_BEFORE_JSON)
 if (JSON.stringify(SIGNS_BEFORE) !== SIGNS_BEFORE_JSON) throw new Error('Dòng dấu hiệu không phải JSON gọn')
 const NEW_SIGNS = [
   { code: FB55.code, source: 'message', actions: MESSENGER_ACTIONS.map(a => a.code), phases: [], replaces: [], texts: [FB55.title] },
-  { code: FB56.code, source: 'message', actions: MESSENGER_ACTIONS.map(a => a.code), phases: [], replaces: [], texts: [FB56.title] },
-  { code: FB57.code, source: 'message', actions: [GROUP_ACTION.code], phases: [], replaces: [], texts: [FB57.title] }
+  { code: FB56.code, source: 'message', actions: [GROUP_ACTION.code], phases: [], replaces: [], texts: [FB56.title] }
 ]
 for (const s of SIGNS_BEFORE) {
   if (NEW_CODES.some(c => c.code === s.code)) throw new Error(`Đã có dấu hiệu ${s.code}`)
@@ -212,14 +201,10 @@ const POLICIES = [
     campaign_note_template: note(FB55), quota_effect: 'no_count', target_streak_effect: 'ignore', target_effect: 'complete', remaining_steps: 'continue',
     run_effect: 'continue', pace_mode: 'full', campaign_effect: 'none',
     description: '[anh chốt 29/11] FB55 nhắn tin: đoạn chat cũ, bấm "Tiếp tục" mà không mở được ô nhập tin; như FB19 (data đóng, thất bại, không tính lượt, không cộng chuỗi, chạy tiếp).' })),
-  ...MESSENGER_ACTIONS.map(a => ({ ...BASE, error_code: FB56.code, action_code: a.code, detail_status_id: 21, detail_mode: 'write', log_template: FB56.title,
-    campaign_note_template: note(FB56), quota_effect: 'no_count', target_streak_effect: 'ignore', target_effect: 'requeue', remaining_steps: 'skip',
-    run_effect: 'end_unit', pace_mode: 'none', campaign_effect: 'pause',
-    description: '[anh chốt 29/11] FB56 nhắn tin: Facebook đòi mã PIN của Messenger; tạm dừng chiến dịch ngay, data về hàng đợi, không tính lượt, không cộng chuỗi.' })),
-  { ...BASE, error_code: FB57.code, action_code: GROUP_ACTION.code, detail_status_id: 21, detail_mode: 'write', log_template: '{message}',
+  { ...BASE, error_code: FB56.code, action_code: GROUP_ACTION.code, detail_status_id: 21, detail_mode: 'write', log_template: '{message}',
     campaign_note_template: null, quota_effect: 'count', target_streak_effect: 'increment', target_effect: 'complete', remaining_steps: 'skip',
     run_effect: 'continue', pace_mode: 'full', campaign_effect: 'none',
-    description: '[anh chốt 29/11] FB57 đăng nhóm: không tải được tệp lên khi đang "Đang đăng"; như FB49 (cộng chuỗi, 4 data liền thì tạm dừng) nhưng data đóng, không đăng lại (tránh đăng trùng), tính lượt.' }
+    description: '[anh chốt 29/11] FB56 đăng nhóm: không tải được tệp lên khi đang "Đang đăng"; như FB49 (cộng chuỗi, 4 data liền thì tạm dừng) nhưng data đóng, không đăng lại (tránh đăng trùng), tính lượt.' }
 ]
 const policyValues = POLICIES.map(p => `  (${POLICY_COLUMNS.map(col => {
   const v = p[col]
@@ -234,9 +219,7 @@ const resolveSql = (code, action, campaignAction, phase) =>
 const EXPECT = [
   ...MESSENGER_ACTIONS.map(a => [FB55.code, a, { target_effect: 'complete', target_streak_effect: 'ignore', campaign_effect: 'none', quota_effect: 'no_count',
     detail_status_id: '21', run_effect: 'continue', remaining_steps: 'continue', log_template: FB55.title, campaign_note_template: note(FB55) }]),
-  ...MESSENGER_ACTIONS.map(a => [FB56.code, a, { target_effect: 'requeue', target_streak_effect: 'ignore', campaign_effect: 'pause', quota_effect: 'no_count',
-    detail_status_id: '21', run_effect: 'end_unit', remaining_steps: 'skip', log_template: FB56.title, campaign_note_template: note(FB56) }]),
-  [FB57.code, GROUP_ACTION, { target_effect: 'complete', target_streak_effect: 'increment', campaign_effect: 'none', quota_effect: 'count',
+  [FB56.code, GROUP_ACTION, { target_effect: 'complete', target_streak_effect: 'increment', campaign_effect: 'none', quota_effect: 'count',
     detail_status_id: '21', run_effect: 'continue', remaining_steps: 'skip', log_template: '{message}', streak_threshold: null }]
 ]
 const policyChecks = EXPECT.flatMap(([code, a, fields]) => PHASES.map(phase => `
@@ -245,8 +228,8 @@ const policyChecks = EXPECT.flatMap(([code, a, fields]) => PHASES.map(phase => `
       RAISE EXCEPTION 'V685 postflight: chính sách % / % (%) ra %', ${lit(code)}, ${lit(a.code)}, ${lit(phase)}, v_p;
     END IF;`)).join('')
 const CLASSIFY = [
-  ...MESSENGER_ACTIONS.flatMap(a => [FB55, FB56].map(c => [c.code, a.code, { kind: 'block', code: c.code, errorCode: c.code, message: `Lỗi nhắn tin đến Khách Thử: ${c.title}` }])),
-  [FB57.code, GROUP_ACTION.code, { kind: 'block', code: FB57.code, errorCode: FB57.code, message: `Đăng bài thất bại vào Nhóm A: ${FB57.title}` }]
+  ...MESSENGER_ACTIONS.flatMap(a => [FB55].map(c => [c.code, a.code, { kind: 'block', code: c.code, errorCode: c.code, message: `Lỗi nhắn tin đến Khách Thử: ${c.title}` }])),
+  [FB56.code, GROUP_ACTION.code, { kind: 'block', code: FB56.code, errorCode: FB56.code, message: `Đăng bài thất bại vào Nhóm A: ${FB56.title}` }]
 ]
 const classifyChecks = CLASSIFY.map(([code, action, signal]) => `
     SELECT c.error_code INTO v_text FROM public.aka_agent_engine_classify_signal('facebook', ${lit(action)}, 'before_send', ${lit(JSON.stringify(signal))}::jsonb) c;
@@ -275,8 +258,8 @@ const migration = `-- ${NAME}: ba lỗi Facebook anh chốt 29/11/2026 sau khi x
 --   * Đăng nhóm, nút "Gửi" (yêu cầu 34): element fb_post_button / GroupPostSubmitButtonAfterClick nhận thêm nút "Gửi" trong hộp có công tắc ẩn danh;
 --     block ${BLOCKS.click.id} tắt công tắc ẩn danh khi chiến dịch không bật ẩn danh (không tắt được thì vẫn bấm "Gửi").
 --   * Nhắn tin, nút "Tiếp tục" (yêu cầu 17 / 18): block ${BLOCKS.message.id} bấm "Tiếp tục" trong lúc chờ ô nhập tin; FB55 "${FB55.title}" (bỏ qua người
---     này, không cộng chuỗi); FB56 "${FB56.title}" (tạm dừng chiến dịch).
---   * Đăng nhóm "Không thể tải file" (yêu cầu 27–31): FB49 giữ nguyên; còn vòng quay "Đang đăng" thì FB57 "${FB57.title}" (data đóng, không đăng lại,
+--     này, không cộng chuỗi). Facebook đòi mã PIN: chưa có ảnh / DOM, chưa nhận diện.
+--   * Đăng nhóm "Không thể tải file" (yêu cầu 27–31): FB49 giữ nguyên; còn vòng quay "Đang đăng" thì FB56 "${FB56.title}" (data đóng, không đăng lại,
 --     tính lượt, cộng chuỗi như FB49).
 -- Gỡ: ${ROLLBACK_NAME}.sql.
 BEGIN;
@@ -317,7 +300,7 @@ ${ELEMENT_UPDATES.map(u => `  IF NOT EXISTS (SELECT 1 FROM public.auto_elements 
     RAISE EXCEPTION 'V685: dòng facebook.error_signs đã đổi';
   END IF;
   IF EXISTS (SELECT 1 FROM public.auto_error WHERE error_code IN (${newCodeList}) OR public_code IN (${newPubList})) THEN
-    RAISE EXCEPTION 'V685: đã có mã FB55 / FB56 / FB57';
+    RAISE EXCEPTION 'V685: đã có mã FB55 / FB56';
   END IF;
   IF EXISTS (SELECT 1 FROM public.auto_outcome_policies WHERE source = ${lit(SOURCE)} OR error_code IN (${newCodeList})) THEN
     RAISE EXCEPTION 'V685: đã có chính sách nguồn ${SOURCE} hoặc của mã mới';
@@ -375,7 +358,7 @@ COMMIT;
 `
 
 const rollback = `-- Gỡ ${NAME}: trả block ${allBlocks.map(([, b]) => b.id).join(' / ')}, dòng danh mục bước, hai element đã sửa và dòng facebook.error_signs về bản
--- trước V685; tắt ba mã FB55 / FB56 / FB57 và các dòng chính sách nguồn ${SOURCE} (không xoá: auto_engine_outcomes có thể đã giữ mã); xoá element
+-- trước V685; tắt hai mã FB55 / FB56 và các dòng chính sách nguồn ${SOURCE} (không xoá: auto_engine_outcomes có thể đã giữ mã); xoá element
 -- mới. Chỉ chạy khi block và dòng dấu hiệu đang đúng bản V685 (đã ai sửa sau V685 thì dừng). Sinh bằng scripts/build-v685-sql.cjs.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
@@ -429,5 +412,5 @@ if (require.main === module) {
   for (const [, b] of allBlocks) console.log(`block ${b.id}: ${b.oldMd5} -> ${b.newMd5}`)
 }
 
-module.exports = { NAME, ROLLBACK_NAME, SOURCE, LIVE, BLOCKS, EDITS, ELEMENTS, ELEMENT_UPDATES, NEW_CODES, FB55, FB56, FB57, MESSENGER_ACTIONS, GROUP_ACTION,
+module.exports = { NAME, ROLLBACK_NAME, SOURCE, LIVE, BLOCKS, EDITS, ELEMENTS, ELEMENT_UPDATES, NEW_CODES, FB55, FB56, MESSENGER_ACTIONS, GROUP_ACTION,
   POLICIES, PHASES, SIGNS_BEFORE_JSON, SIGNS_BEFORE_MD5, SIGNS_AFTER_JSON, SIGNS_AFTER_MD5, CODES_POLICIES_SQL, migration, rollback }

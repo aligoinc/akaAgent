@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kiểm V685 (29/11/2026: nút "Gửi" khi nhóm tự bật đăng ẩn danh; Messenger "Tiếp tục" / mã PIN; "Không thể tải file" lúc còn "Đang đăng"),
+// Kiểm V685 (29/11/2026: nút "Gửi" khi nhóm tự bật đăng ẩn danh; Messenger "Tiếp tục"; "Không thể tải file" lúc còn "Đang đăng"),
 // không chạm DB thật:
 //   CHAT_REPO=<thư mục có node_modules/pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v685-smoke.cjs
 // 1. PostgreSQL cục bộ: DB engine như production (bootstrap + V556–V559, V563, V575, V591, V597, V603, V684) cộng block / element / dòng dấu hiệu
@@ -139,7 +139,7 @@ async function sqlChecks() {
     const after = await dump(db)
     const gridAfter = await policyGrid(db)
 
-    await check('apply: chỉ ba mã mới đổi quyết định chính sách, mọi mã khác giữ nguyên (gồm FB49, FB19, FB42)', async () => {
+    await check('apply: chỉ hai mã mới đổi quyết định chính sách, mọi mã khác giữ nguyên (gồm FB49, FB19, FB42)', async () => {
       const changed = []
       for (const [key, p] of gridAfter) {
         if (!gridBefore.has(key) || JSON.stringify(p) !== JSON.stringify(gridBefore.get(key))) changed.push(key)
@@ -156,17 +156,17 @@ async function sqlChecks() {
           }
         }
       }
-      // FB57 như FB49 về chuỗi lỗi và ngưỡng (anh chốt giữ cơ chế 4 data lỗi liền thì tạm dừng), khác ở data đóng và tính lượt.
+      // FB56 như FB49 về chuỗi lỗi và ngưỡng (anh chốt giữ cơ chế 4 data lỗi liền thì tạm dừng), khác ở data đóng và tính lượt.
       for (const ph of V.PHASES) {
         const p49 = gridAfter.get(`err_fb_group_post_upload_failed|fb_post_group|${ph}`)
-        const p57 = gridAfter.get(`${V.FB57.code}|fb_post_group|${ph}`)
+        const p57 = gridAfter.get(`${V.FB56.code}|fb_post_group|${ph}`)
         assert.equal(p57.target_streak_effect, p49.target_streak_effect)
         assert.equal(p57.streak_threshold ?? null, p49.streak_threshold ?? null)
         assert.equal(p49.target_effect, 'requeue'); assert.equal(p57.target_effect, 'complete')
       }
     })
 
-    await check('apply: dữ liệu đổi đúng chỗ (4 element mới, 2 XPath sửa, 3 block, dòng bước 2 / 3 / 4 / 15 / 16, dấu hiệu, 3 mã, 5 chính sách)', async () => {
+    await check('apply: dữ liệu đổi đúng chỗ (2 element mới, 2 XPath sửa, 3 block, dòng bước 2 / 3 / 4 / 15 / 16, dấu hiệu, 2 mã, 3 chính sách)', async () => {
       const newNames = new Set(V.ELEMENTS.map(e => e.name))
       const updated = new Map(V.ELEMENT_UPDATES.map(u => [u.name, u.to]))
       assert.deepEqual(after.auto_elements.filter(e => newNames.has(e.name)).map(e => e.xpath).sort(), V.ELEMENTS.map(e => e.xpath).sort())
@@ -194,8 +194,8 @@ async function sqlChecks() {
 
     await check('dòng lịch sử khách thấy ra đúng mã mới', async () => {
       const cases = [
-        ...V.MESSENGER_ACTIONS.flatMap(a => [V.FB55, V.FB56].map(c => [a.code, c, `Lỗi nhắn tin đến Khách Thử: ${c.title}`])),
-        ['fb_post_group', V.FB57, `Đăng bài thất bại vào Nhóm A: ${V.FB57.title}`]
+        ...V.MESSENGER_ACTIONS.flatMap(a => [V.FB55].map(c => [a.code, c, `Lỗi nhắn tin đến Khách Thử: ${c.title}`])),
+        ['fb_post_group', V.FB56, `Đăng bài thất bại vào Nhóm A: ${V.FB56.title}`]
       ]
       for (const [action, c, message] of cases) {
         const signal = { kind: 'block', code: c.code, errorCode: c.code, message }
@@ -220,7 +220,7 @@ async function sqlChecks() {
       assert.deepEqual(restored.signs, before.signs)
       assert.deepEqual(restored.auto_elements, before.auto_elements)
       assert.deepEqual(restored.auto_error.filter(e => before.auto_error.some(b => b.id === e.id)), before.auto_error)
-      assert.deepEqual(restored.auto_error.filter(e => !before.auto_error.some(b => b.id === e.id)).map(e => e.is_active), [false, false, false])
+      assert.deepEqual(restored.auto_error.filter(e => !before.auto_error.some(b => b.id === e.id)).map(e => e.is_active), V.NEW_CODES.map(() => false))
       assert.deepEqual(restored.auto_outcome_policies.slice(before.auto_outcome_policies.length).map(p => p.is_active), V.POLICIES.map(() => false))
       const gridRestored = await policyGrid(db)
       for (const [key, p] of gridBefore) assert.deepEqual(gridRestored.get(key), p, key)
@@ -370,8 +370,8 @@ function verifyModel(o) {
 }
 const FB49_MESSAGE = 'Facebook không tải được ảnh hoặc video lên'
 const VERIFY_CASES = [
-  { id: 'yêu cầu 27 / 31: "Không thể tải file" + vòng quay "Đang đăng" → bản cũ FB49 (data về hàng đợi, có thể đăng trùng), V685 câu FB57',
-    m: { upload: true, posting: true, disabled: true }, old: FB49_MESSAGE, neu: V.FB57.title, posted: false },
+  { id: 'yêu cầu 27 / 31: "Không thể tải file" + vòng quay "Đang đăng" → bản cũ FB49 (data về hàng đợi, có thể đăng trùng), V685 câu FB56',
+    m: { upload: true, posting: true, disabled: true }, old: FB49_MESSAGE, neu: V.FB56.title, posted: false },
   { id: 'yêu cầu 28–30: "Không thể tải file", không vòng quay → cả hai FB49 (giữ nguyên)',
     m: { upload: true, disabled: true }, old: FB49_MESSAGE, neu: FB49_MESSAGE, posted: false },
   { id: 'chỉ vòng quay "Đang đăng" quá hạn, không chữ đỏ → cả hai như cũ (Form đăng bài chưa đóng)',
@@ -395,39 +395,36 @@ async function verifyChecks(pw) {
 
 // ---------------------------------------------------------------- 2c. block 2855: Messenger "Tiếp tục" (DOM yêu cầu 17)
 // Trang theo DOM yêu cầu 17: cột trái role=navigation có khung "Thiếu lịch sử chat – Nhập mã PIN" (có nút đóng aria-label="Đóng"); khung chat
-// role=main có câu tin nhắn cũ trước mã hoá đầu cuối và <div aria-label="Tiếp tục" role="button">. Bấm "Tiếp tục" thì (tuỳ ca) hiện ô nhập tin,
-// không đổi, hoặc hiện hộp đòi mã PIN.
+// role=main có câu tin nhắn cũ trước mã hoá đầu cuối và <div aria-label="Tiếp tục" role="button">. Thanh đầu trang có khung Messenger
+// (role=dialog aria-label="Messenger") chứa "Nhập mã PIN để khôi phục lịch sử chat" như các DOM thật trên trang nhóm (yêu cầu 27, 34, …).
+// Bấm "Tiếp tục" thì (tuỳ ca) hiện ô nhập tin hoặc không đổi.
 const OLD_CONTINUE = '//*[@role="button" and .="Tiếp tục"]'
 const GLOBAL_CLOSE = '[aria-label="Đóng"], [aria-label="Close"]'
 function messengerModel(o) {
-  const m = { banner: true, continueClicks: 0, pin: false, pinCloses: 0, open: Boolean(o.openAtStart), sent: false }
+  const m = { banner: true, continueClicks: 0, open: Boolean(o.openAtStart), sent: false }
   m.kindOf = sel => {
     if (sel === OLD_CONTINUE || sel === ELEMENTS.get('FbMessengerContinueButton')) return 'continue'
-    if (sel === GLOBAL_CLOSE) return m.pin ? 'pin-close' : 'banner-close'
-    if (sel === ELEMENTS.get('FbMessengerPinDialogClose')) return 'pin-close'
+    if (sel === GLOBAL_CLOSE) return 'banner-close'
     return 'other'
   }
   m.html = now => {
-    const continueShown = !m.open && !m.pin && now >= (o.continueAppearsAt ?? 0)
+    const continueShown = !m.open && now >= (o.continueAppearsAt ?? 0)
     const banner = m.banner ? `<div><span>Thiếu lịch sử chat</span><span>Hãy nhập mã PIN để xem tin nhắn chưa tải được trên thiết bị này.</span>
       <div role="button" aria-label="Đóng" style="width:20px;height:20px">x</div><div role="button" style="width:80px;height:20px">Nhập mã PIN</div></div>` : ''
+    const header = o.headerPinPanel ? `<div role="banner"><div role="dialog" aria-label="Messenger"><span>Đoạn chat</span>
+      <span>Nhập mã PIN để khôi phục lịch sử chat.</span><input aria-label="Mã PIN"><span>Quên mã PIN?</span>
+      <div role="button" aria-label="Đóng thông báo khôi phục lịch sử chat" style="width:20px;height:20px">x</div></div></div>` : ''
     const chat = m.open
       ? '<div role="textbox" contenteditable="true" style="width:300px;height:30px"></div>'
       : (continueShown ? `<span>Những tin nhắn này được gửi trước khi đoạn chat được bảo mật bằng tính năng mã hóa đầu cuối.</span>
         <div aria-label="Tiếp tục" role="button" tabindex="0" style="width:200px;height:30px"><div role="none"><span dir="auto"><span>Tiếp tục</span></span></div></div>` : '')
-    const pin = m.pin ? `<div role="dialog" aria-label="Khôi phục"><span>Nhập mã PIN để mở đoạn chat được mã hoá đầu cuối</span>
-      <div role="button" aria-label="Đóng" style="width:20px;height:20px">x</div></div>` : ''
-    return `<!doctype html><html><head><meta charset="utf-8"></head><body><div role="navigation">${banner}</div><div role="main">${chat}</div>${pin}</body></html>`
+    return `<!doctype html><html><head><meta charset="utf-8"></head><body>${header}<div role="navigation">${banner}</div><div role="main">${chat}</div></body></html>`
   }
   m.click = kind => {
     if (kind === 'banner-close') m.banner = false
     else if (kind === 'continue') {
       m.continueClicks++
-      if (o.continue === 'pin') m.pin = true
-      else if (o.continue === 'open' && m.continueClicks >= (o.clicksNeeded ?? 1)) m.open = true
-    } else if (kind === 'pin-close') {
-      m.pinCloses++
-      if (o.pinClosable) { m.pin = false; m.open = true }
+      if (o.continue === 'open' && m.continueClicks >= (o.clicksNeeded ?? 1)) m.open = true
     } else if (kind === 'enter' && m.open) m.sent = true
   }
   return m
@@ -442,11 +439,9 @@ const MSG_CASES = [
     m: { continue: 'open', clicksNeeded: 2 }, old: { sent: false, result: `returned:${TIMEOUT_MESSAGE}` }, neu: { sent: true, result: 'ok', clicks: 2 } },
   { id: 'yêu cầu 17 / 18: bấm "Tiếp tục" mà không đổi → bản cũ FB42 (cộng chuỗi), V685 FB55 (bỏ qua người này)',
     m: { continue: 'none' }, old: { sent: false, result: `returned:${TIMEOUT_MESSAGE}` }, neu: { sent: false, result: `returned:${V.FB55.title}`, clicks: 3 } },
-  { id: 'bấm "Tiếp tục" thì Facebook đòi mã PIN, không đóng được → V685 FB56 (tạm dừng chiến dịch)',
-    m: { continue: 'pin' }, old: { sent: false, result: `returned:${TIMEOUT_MESSAGE}` }, neu: { sent: false, result: `returned:${V.FB56.title}`, clicks: 1 } },
-  { id: 'hộp đòi mã PIN đóng được → V685 đóng rồi gửi, không dừng chiến dịch',
-    m: { continue: 'pin', pinClosable: true }, old: { sent: false, result: `returned:${TIMEOUT_MESSAGE}` }, neu: { sent: true, result: 'ok', clicks: 1 } },
-  { id: 'chỉ có khung "Nhập mã PIN" ở cột trái, chat không mở được, không có nút "Tiếp tục" → không báo FB56 (giữ lỗi hết giờ như cũ)',
+  { id: 'thanh đầu trang có khung Messenger "Nhập mã PIN để khôi phục lịch sử chat" (như DOM thật trên trang nhóm) → V685 vẫn bấm "Tiếp tục" và gửi, không bấm gì trong khung đó',
+    m: { continue: 'open', headerPinPanel: true }, old: { sent: true }, neu: { sent: true, result: 'ok', clicks: 1 } },
+  { id: 'chỉ có khung "Nhập mã PIN" ở cột trái, chat không mở được, không có nút "Tiếp tục" → không báo FB55 (giữ lỗi hết giờ như cũ)',
     m: { continue: 'none', continueAppearsAt: 1e9 }, old: { sent: false, result: `returned:${TIMEOUT_MESSAGE}` },
     neu: { sent: false, result: `returned:${TIMEOUT_MESSAGE}`, clicks: 0 } }
 ]
