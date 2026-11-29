@@ -86,7 +86,7 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
         if (!campaign) return null
         const account = useCampaignStore.getState().accounts.find(row => row.id === campaign.accountId)
         const type = account?.flatformType
-        const platform = type === 'zalo' ? (account?.isZaloServer && !account.isZaloShowWeb ? 'zalo' : 'zalo-desktop') : type === 'sms' || type === 'facebook' ? type : null
+        const platform = type === 'zalo' ? (account?.isZaloServer && !account.isZaloShowWeb ? 'zalo' : 'zalo-desktop') : type === 'sms' || type === 'facebook' || type === 'email' ? type : null
         return { status: campaign.status, platform }
       },
       supports: kind => kind === 'tiep_tuc' || kind === 'tam_dung_chien_dich_khac' || (!!onDiagnosticAction && kind in ACTIONS),

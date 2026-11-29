@@ -12,7 +12,7 @@
 /** Nơi khách hỏi (`thread.source`). `api` là nhân viên CSKH hỏi hộ: không có điều khiển. */
 export type AiChatGuideSource = 'web' | 'ios' | 'desktop' | 'api'
 /** Nền tảng tài khoản của chiến dịch như `/data/campaign` trả (`account.platform`). */
-export type AiChatGuidePlatform = 'zalo' | 'zalo-desktop' | 'sms' | 'facebook'
+export type AiChatGuidePlatform = 'zalo' | 'zalo-desktop' | 'sms' | 'facebook' | 'email'
 
 export const AI_CHAT_GUIDE_CONTROL_KINDS = [
   'dang_nhap_lai', 'tiep_tuc', 'chay_ngay', 'lich_chay', 'gioi_han', 'trang_thai_hanh_dong', 'tam_dung_chien_dich_khac',
@@ -129,7 +129,8 @@ const int = (value: unknown, min: number, max: number): value is number => typeo
 
 /**
  * Điều khiển nào làm được ở đâu. Chiến dịch Facebook chỉ sửa trên app Desktop (V476); đăng nhập Zalo quét QR, Zalo trình duyệt và
- * Facebook chỉ làm được trên app Desktop; nhân viên CSKH hỏi hộ (`api`) không có điều khiển.
+ * Facebook chỉ làm được trên app Desktop; chiến dịch Email chạy và sửa trên app Desktop như Facebook; nhân viên CSKH hỏi hộ (`api`)
+ * không có điều khiển.
  */
 export function aiChatGuideControlAvailable(kind: AiChatGuideControlKind, source: AiChatGuideSource | null, platform: AiChatGuidePlatform | null): boolean {
   if (source === null || source === 'api') return false
@@ -138,7 +139,7 @@ export function aiChatGuideControlAvailable(kind: AiChatGuideControlKind, source
   if (kind === 'dang_nhap_lai') return source === 'desktop' ? platform !== 'sms' : platform === 'zalo'
   if (kind === 'xuat_excel') return true
   // Sửa lịch, giới hạn, nội dung, thêm người nhận, nhân bản.
-  return source === 'desktop' || platform !== 'facebook'
+  return source === 'desktop' || (platform !== 'facebook' && platform !== 'email')
 }
 
 /** Lỗi dạng của một điều khiển (null khi đúng dạng). Chỉ kiểm dạng; luật của form được kiểm lại khi khách bấm Lưu. */
@@ -201,9 +202,13 @@ export function aiChatGuideVideo(answerJson: unknown): AiChatGuideVideo | null {
   return /^https:\/\/www\.youtube\.com\/(watch\?v=|shorts\/)[\w-]{11}$/.test(url) && title ? { tieu_de: title, url } : null
 }
 
-/** Điều khiển còn bấm được không: trong hạn và chiến dịch còn đúng trạng thái lúc trả lời. */
+/**
+ * Điều khiển còn bấm được không: trong hạn và chiến dịch còn đúng trạng thái lúc trả lời. `campaignStatus` null = app không biết
+ * trạng thái hiện tại (iOS trong màn hội thoại): chỉ xét hạn, máy chủ kiểm lại khi khách bấm.
+ */
 export function aiChatGuideControlLive(kind: AiChatGuideControlKind, answeredAtMs: number, nowMs: number, campaignStatus: string | null): boolean {
   if (nowMs - answeredAtMs > AI_CHAT_GUIDE_CONTROL_TTL_MS) return false
+  if (campaignStatus === null) return true
   if (kind === 'tiep_tuc') return campaignStatus === 'tạm dừng'
   if (kind === 'chay_ngay') return campaignStatus === 'chờ xử lý' || campaignStatus === 'tạm dừng'
   return true
@@ -212,6 +217,16 @@ export function aiChatGuideControlLive(kind: AiChatGuideControlKind, answeredAtM
 /** Câu trả lời theo khuôn "khách tự xử lý" (có `ma_nguyen_nhan`): app hiện điều khiển, video và câu "Đã xử lý được chưa?". */
 export function isAiChatGuideAnswer(answerJson: unknown): boolean {
   return isRow(answerJson) && typeof answerJson.ma_nguyen_nhan === 'string' && answerJson.ma_nguyen_nhan.trim() !== ''
+}
+
+/**
+ * Câu trả lời có việc khách cần làm không (có bước hoặc có nút). Không có (chiến dịch dừng / chờ đúng như hệ thống quy định, chỉ
+ * thông báo, chốt 29/11/2026) thì app không hỏi "Đã xử lý được chưa?" mà chỉ để hai nút đánh giá như câu thường.
+ */
+export function aiChatGuideNeedsAction(answerJson: unknown): boolean {
+  if (!isRow(answerJson)) return false
+  const steps = Array.isArray(answerJson.cach_xu_ly) ? answerJson.cach_xu_ly.filter(step => typeof step === 'string' && step.trim()) : []
+  return steps.length > 0 || aiChatGuideControls(answerJson).length > 0
 }
 
 /** Giờ chiến dịch tự chạy lại (`HH:MM DD/MM/YYYY`, giờ Việt Nam); null khi không có hoặc sai dạng. */
