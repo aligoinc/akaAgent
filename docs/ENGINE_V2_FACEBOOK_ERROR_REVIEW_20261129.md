@@ -147,7 +147,7 @@ Anh xem ảnh ba lỗi còn lại rồi chốt 29/11. Ảnh + DOM: yêu cầu 34
 
 Câu cho khách của FB55 / FB56 theo đề xuất (anh: "Làm theo ý bạn"); V684 apply 23:06:57 VN, V685 23:09:54 VN 29/11, biên nhận `migrations/snapshots/engine-facebook-v684-v685/apply-receipt.json`. Kiểm `CHAT_REPO=<thư mục có pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v685-smoke.cjs` 24/24: SQL trên DB dựng như production (V603, V684 chạy nguyên văn) chỉ hai mã mới đổi quyết định chính sách, không apply lại được, thiếu V684 thì dừng, bản gỡ về như cũ; Chromium chạy nguyên code ba block trên trang giả theo DOM thật (bản đang chạy hỏng 8 ca; thêm ca khung Messenger "Nhập mã PIN" ở thanh đầu trang). Các XPath mới đã thử trên 11 DOM thật lưu được (khớp đúng chỗ, không khớp nhầm). Sau khi apply theo dõi `auto_run_steps.output` `anonymousSwitchOff` (node `click_post`) và `continueClicks` (block 2855), và số lượt FB55 / FB56.
 
-## 9. Kiểm thử lặp V684 + V685 (30/11, V686 viết xong, chưa apply)
+## 9. Kiểm thử lặp V684 + V685 (30/11, V686 đã apply 00:24:49 VN 30/11)
 
 Anh yêu cầu kiểm thử lặp tới khi 3 vòng liền không còn vấn đề. Bộ kiểm `scripts/engine-v2-facebook/v684-v685-fuzz.cjs` chạy nguyên code block
 đang chạy production (2845, 2847, 2855, 2871) trong Chromium với đồng hồ ảo, mỗi vòng một hạt giống:
