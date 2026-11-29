@@ -1,0 +1,52 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "anh trả lời \"Làm theo ý bạn\" (29/11/2026) sau đề xuất \"apply V684 trước, V685 sau\"; câu FB55 / FB56 theo đề xuất",
+  "preflight_23_06_vn": {
+    "ledger_top": "aka_chatbot_akachat (20261129061310); V683 đã apply 13:11 VN cùng ngày (phiên khác), V684 / V685 chưa có",
+    "v683_overlap": "V683 đổi block 2871 thành 2b1b231c… và error_signs thành 0d3968a2…, đúng bản gốc mà V685 sinh từ đó",
+    "blocks_md5": {"28": "d6c5e9a5…", "30": "4389c339…", "38": "fb11e928…", "2624": "e433ac1a…", "2845": "d6c5e9a5…", "2847": "4389c339…", "2855": "9585b3ce…", "2871": "2b1b231c…"},
+    "error_signs_md5": "0d3968a27dd9f47b87fb75731a4f950f",
+    "codes_FB55_FB56": "chưa có"
+  },
+  "v684": {
+    "migration": "migration_v684_engine_facebook_post_click_paste_verify",
+    "file_md5": "e41a5c58ac485d2e772124b34c1a7538",
+    "rollback_file": "migrations/rollback_v684_engine_facebook_post_click_paste_verify.sql",
+    "method": "MCP apply_migration, nguyên văn tệp",
+    "ledger_version": "20261129160657",
+    "at_vn": "2026-11-29 23:06:57",
+    "ledger_statements_md5": "e41a5c58ac485d2e772124b34c1a7538",
+    "after": {"2845": "cddbe17babe1a5cc3b63d346f6469246", "2847": "0d5615795ce6239de2634c4c287971de", "steps_2_3": "0d5615795ce6239de2634c4c287971de", "28_30": "không đổi"},
+    "do_not_reapply": true
+  },
+  "v685": {
+    "migration": "migration_v685_engine_facebook_send_button_messenger_continue",
+    "file_md5": "90bdb779afda3eca66b02a56bf9407ed",
+    "rollback_file": "migrations/rollback_v685_engine_facebook_send_button_messenger_continue.sql",
+    "rollback_md5": "229046cf208dffa3c59d695dfed76536",
+    "method": "MCP apply_migration, nguyên văn tệp",
+    "ledger_version": "20261129160954",
+    "at_vn": "2026-11-29 23:09:54",
+    "ledger_statements_md5": "90bdb779afda3eca66b02a56bf9407ed",
+    "after": {
+      "2847": "0394ac6695215fee0b03f55fec958a9f",
+      "2855": "decc659ed0597810fa91f00e47e0d2de",
+      "2871": "1a6f21c17e0b8dad59e1bf221798a951",
+      "error_signs_md5": "a2a3221d43391e079faaadf6933071d4",
+      "auto_error": {"199": "FB55 err_fb_messenger_old_chat_not_opened", "200": "FB56 err_fb_group_post_upload_failed_while_posting"},
+      "auto_outcome_policies": [535, 536, 537],
+      "auto_elements": {"1825": "GroupPostPostingNotice", "1826": "FbMessengerContinueButton"},
+      "30_38_2624": "không đổi"
+    },
+    "do_not_reapply": true
+  },
+  "after_apply": {
+    "edge_logs_16_00_16_10_utc": "~11.000 request/phút, 0 lỗi 5xx, 0 lỗi 503, p50 45–48 ms (chỉ dữ liệu, không nạp lại schema)"
+  },
+  "watch": [
+    "auto_run_steps.output của block 2847: postClicks, anonymousSwitchOff; 2845: pasteCheck; 2855: continueClicks",
+    "auto_engine_outcomes theo error_code err_fb_messenger_old_chat_not_opened (FB55) / err_fb_group_post_upload_failed_while_posting (FB56)",
+    "FB42 'Form đăng bài chưa đóng' và FB44 dán nội dung có giảm không",
+    "Desktop nạp workflow / dấu hiệu lúc mở unit: lượt mở trước 23:09 VN dùng dấu hiệu cũ tới khi mở unit mới"
+  ]
+}

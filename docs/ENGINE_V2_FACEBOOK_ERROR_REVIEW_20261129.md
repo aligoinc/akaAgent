@@ -117,7 +117,7 @@ Kiểm trước khi apply: trang giả có nút khoá trong lúc tải ảnh (co
 
 Sửa triệt để là sửa ba chỗ này, không chỉ từng mã.
 
-## 7. Đợt sửa theo bằng chứng (29/11, V684, chưa apply)
+## 7. Đợt sửa theo bằng chứng (29/11, V684, đã apply 23:06:57 VN 29/11)
 
 Anh chốt 29/11: lỗi chưa có ảnh + DOM thì chưa xử lý; lỗi đã có ảnh + DOM ở nhiều lượt mà đủ để thấy nguyên nhân thì sửa.
 
@@ -135,7 +135,7 @@ Chỉ dữ liệu DB (2 block "[engine]" + md5 của dòng danh mục bước 2 
 
 Giả định chưa kiểm trên Facebook thật: khi đã nhận cú bấm, Facebook đổi hộp trong vòng 8 giây ("Đang đăng", khoá nút hoặc đóng). Ảnh 20/11 và DOM yêu cầu 27 / 31 (nút `aria-disabled` cùng "Đang đăng") khớp giả định này. Sau khi apply phải theo dõi đăng trùng: `auto_run_steps` node `click_post` (workflow 321 / 328) có `output->>'postClicks'` (số cú bấm), node `type_content` có `output->>'pasteCheck'` (`arrived_late` = lần dán đầu vào ô muộn, không dán lại; `pasted_twice` / `pasted_twice_arrived_late` = phải dán lần hai). Lượt `postClicks` > 1 thì đối chiếu số bài trên nhóm của vài lượt đó. `helpers.log` của block không được lưu ở lượt chạy thật nên không đếm bằng log được.
 
-## 8. Đợt sửa thứ hai theo bằng chứng (29/11, V685, chưa apply, phải apply sau V684)
+## 8. Đợt sửa thứ hai theo bằng chứng (29/11, V685, đã apply 23:09:54 VN 29/11 sau V684)
 
 Anh xem ảnh ba lỗi còn lại rồi chốt 29/11. Ảnh + DOM: yêu cầu 34 (nút "Gửi"), 17 / 18 (Messenger), 27–31 ("Không thể tải file").
 
@@ -145,7 +145,7 @@ Anh xem ảnh ba lỗi còn lại rồi chốt 29/11. Ảnh + DOM: yêu cầu 34
 | Messenger đoạn chat cũ, nút "Tiếp tục" (30 ngày tới 29/11: 125 lượt hết giờ chờ ô nhập tin / 6 tài khoản, 109 ở hai tài khoản 12526 và 6968) | Không có ô nhập tin, có câu "tin nhắn được gửi trước khi đoạn chat được bảo mật…" và `<div aria-label="Tiếp tục" role="button">`. Block 2855 cũ chỉ tìm nút 2 giây rồi bấm một lần; XPath cũ khớp nút trong DOM, nhưng không lưu được vết nên không biết nút hiện muộn hơn 2 giây hay đã bấm mà Facebook không đổi. Lỗi xen giữa các tin gửi được (6968: 714 gửi được / 51 lỗi, không lần nào quá 2 data liền), tức theo từng đoạn chat, không theo tài khoản; không người nhận nào bị thử lại nên chưa biết thử lại có được không. Khung "Thiếu lịch sử chat – Nhập mã PIN" ở cột trái (`role=navigation`) có cả ở tài khoản vẫn gửi được (6968: 824 tin OK / 14 ngày) | Bấm "Tiếp tục"; phải nhập mã thì tạm dừng chiến dịch, báo đúng cho khách | Block 2855 bấm "Tiếp tục" trong suốt 20 giây chờ ô nhập tin (tối đa 3 lần, cách 4 giây). Đã bấm mà nút vẫn còn thì FB55 "Không mở được đoạn chat cũ để gửi tin cho người này" (như FB19: data đóng, không cộng chuỗi, chạy tiếp). Kết quả bước có `continueClicks`. **Trường hợp phải nhập mã: chưa làm.** Chưa có ảnh / DOM nào cho thấy Facebook đòi mã khi mở đoạn chat. Bản V685 đầu nhận "hộp đòi mã" theo `role=dialog` có chữ "mã PIN": kiểm lại trên DOM thật thì khớp nhầm khung xổ xuống "Messenger" ở thanh đầu trang ("Nhập mã PIN để khôi phục lịch sử chat"), có trong 5 DOM kể cả trang nhóm của tài khoản vẫn hoạt động, và bản đó còn tự bấm nút "Không khôi phục tin nhắn". Đã bỏ cả hai cùng mã đòi mã PIN. Khi có ảnh / DOM thật thì thêm mã |
 | "Không thể tải file của bạn lên" (45 lượt / 16 tổ chức) | 5/5 ảnh có chữ đỏ, nút Đăng xám; 2/5 còn vòng quay `<div role="alert">Đang đăng</div>`. 42/45 lần bài kế tiếp cùng tài khoản đăng được trong 30 phút | Giữ cơ chế 4 data lỗi liền thì tạm dừng | FB49 giữ nguyên. Còn vòng quay "Đang đăng" thì FB56 "Facebook không tải được ảnh lên khi đang đăng, bài có thể đã lên nhóm": data đóng, không đăng lại (tránh đăng trùng), tính lượt, cộng chuỗi như FB49 |
 
-Câu cho khách của FB55 / FB56 chờ anh duyệt (sửa ở `scripts/build-v685-sql.cjs` rồi sinh lại). Kiểm `CHAT_REPO=<thư mục có pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v685-smoke.cjs` 24/24: SQL trên DB dựng như production (V603, V684 chạy nguyên văn) chỉ hai mã mới đổi quyết định chính sách, không apply lại được, thiếu V684 thì dừng, bản gỡ về như cũ; Chromium chạy nguyên code ba block trên trang giả theo DOM thật (bản đang chạy hỏng 8 ca; thêm ca khung Messenger "Nhập mã PIN" ở thanh đầu trang). Các XPath mới đã thử trên 11 DOM thật lưu được (khớp đúng chỗ, không khớp nhầm). Sau khi apply theo dõi `auto_run_steps.output` `anonymousSwitchOff` (node `click_post`) và `continueClicks` (block 2855), và số lượt FB55 / FB56.
+Câu cho khách của FB55 / FB56 theo đề xuất (anh: "Làm theo ý bạn"); V684 apply 23:06:57 VN, V685 23:09:54 VN 29/11, biên nhận `migrations/snapshots/engine-facebook-v684-v685/apply-receipt.json`. Kiểm `CHAT_REPO=<thư mục có pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v685-smoke.cjs` 24/24: SQL trên DB dựng như production (V603, V684 chạy nguyên văn) chỉ hai mã mới đổi quyết định chính sách, không apply lại được, thiếu V684 thì dừng, bản gỡ về như cũ; Chromium chạy nguyên code ba block trên trang giả theo DOM thật (bản đang chạy hỏng 8 ca; thêm ca khung Messenger "Nhập mã PIN" ở thanh đầu trang). Các XPath mới đã thử trên 11 DOM thật lưu được (khớp đúng chỗ, không khớp nhầm). Sau khi apply theo dõi `auto_run_steps.output` `anonymousSwitchOff` (node `click_post`) và `continueClicks` (block 2855), và số lượt FB55 / FB56.
 
 ## 5. Câu đo lại
 
