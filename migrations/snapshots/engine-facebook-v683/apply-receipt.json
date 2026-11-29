@@ -1,0 +1,49 @@
+{
+  "migration": "migration_v683_engine_facebook_group_member_post_limited",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "Apply V683 (29/11/2026, sau khi duyệt mã FB54 / câu / chính sách qua hộp chọn và \"Commit + mở PR\"; câu 11742 của hộp thư lỗi)",
+  "applied_at_vn": "2026-11-29 13:11:41",
+  "ledger_version": "20261129061141",
+  "how": "node scripts/make-migration-ledger-apply.cjs (dòng sổ ghi trong cùng giao dịch) rồi supabase db query --linked --workdir <repo chính> -f <file bọc>; chạy 2 giây, rc 0",
+  "file_md5": "5a3937151ef1e4ceacdd8cdbb47e32c2",
+  "ledger_statements_md5": "5a3937151ef1e4ceacdd8cdbb47e32c2",
+  "preflight_live_13_11_32": {
+    "ledger_v683_rows": 0,
+    "max_migration": "migration_v682_delivery_cooldown_history_by_input",
+    "block_2871_md5": "2ce23f2d9453593e9527065ba5a9b4c5",
+    "block_2624_md5": "e433ac1a58ac08535c53010fdc5e9ba7",
+    "step_4": {
+      "reviewed_code_md5": "2ce23f2d9453593e9527065ba5a9b4c5",
+      "commit_level": 1,
+      "send_ops": []
+    },
+    "steps_of_block_2871": 1,
+    "signs_md5": "3c9abdeca0782d4caf0f159637074d91",
+    "element_GroupMemberPostLimitNotice": 0,
+    "fb54_codes": 0,
+    "policies_v683": 0,
+    "fb48_items_24h": 8
+  },
+  "postflight_live": {
+    "block_2871_md5": "2b1b231c9a1d978c427590168c102415",
+    "legacy_block_2624_md5_unchanged": "e433ac1a58ac08535c53010fdc5e9ba7",
+    "step_4_reviewed_code_md5": "2b1b231c9a1d978c427590168c102415",
+    "signs_md5": "0d3968a27dd9f47b87fb75731a4f950f",
+    "element_GroupMemberPostLimitNotice_id": 1824,
+    "element_xpath_md5_matches_generator": "bebb0a39ecdb1e8af7d59b10741bcd0f",
+    "auto_error_FB54_id": 198,
+    "policy_v683_id": 534,
+    "resolved_fb54_after_send": "target_effect complete, detail_status_id 21, quota_effect no_count, target_streak_effect ignore, campaign_effect none, account_effect none, run_effect continue, log_template {message}",
+    "classify_signal_after_send": "câu FB54 ra err_fb_group_member_post_limited; câu FB48 vẫn ra err_fb_group_post_request_failed"
+  },
+  "logs_06_09_to_06_15_utc": "edge_logs: 1 lỗi 5xx (06:11:52, 555 ở rpc aka_agent_engine_heartbeat_v1, 9 giây sau khi giao dịch xong; hàm không đọc / ghi bảng nào V683 đổi; 19.500–23.300 req/phút); postgres_logs: 3 dòng ERROR không do V683 (06:10:24 P0001 facebook_access_denied trước lúc apply; 06:11:52 / 06:11:54 42501 permission denied ở aka_order / org_organization_product)",
+  "schema_reload": "không (chỉ dữ liệu)",
+  "smoke_before_apply": "CHROMIUM_PATH=<Chrome> CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/engine-v2-facebook/v683-smoke.cjs: 20/20 (có DOM thật yêu cầu 42); FB_DESKTOP_ONLY=V683 desktop-fb-smoke 3/3, V597 6/6; hai typecheck sạch",
+  "baseline_before": "FB48 (khoá câu 11742): 8 lượt / 24 giờ, 0 lần dừng chiến dịch, Desktop 10.9.0; 47 lượt từ 21/11, mọi lượt cùng một tổ chức",
+  "rollback": "migrations/rollback_v683_engine_facebook_group_member_post_limited.sql (chỉ chạy khi block 2871 và dòng dấu hiệu còn đúng bản V683)",
+  "not_verified": [
+    "Chưa có lượt thật nào chạy bản block mới (Desktop nhận block / element mới ở unit mở sau lúc apply).",
+    "Băng có được tính là 'đang hiện' với CSS thật của Facebook: kiểm trên DOM thật không có CSS; ảnh lỗi cho thấy băng hiển thị. Sai thì vẫn ra FB48 như trước.",
+    "Chưa có bản tiếng Anh của câu băng; tài khoản giao diện tiếng Anh vẫn ra FB48."
+  ]
+}

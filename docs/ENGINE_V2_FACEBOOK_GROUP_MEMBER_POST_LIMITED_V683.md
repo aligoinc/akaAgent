@@ -6,7 +6,7 @@ Câu 11742 của hộp thư lỗi (bộ kiểm lỗi chiến dịch Facebook, en
 [rollback](../migrations/rollback_v683_engine_facebook_group_member_post_limited.sql). Chỉ dữ liệu, **không cần build / phát hành Desktop**
 (Desktop ≥ 9.9.0 có dấu hiệu theo câu block và tự nạp lại element khi gặp tên mới, như V597 / V673).
 
-**Chưa apply.** Nhánh `claude/fb-error-11742-fb54`, PR [#841](https://github.com/aligoinc/akaAgent/pull/841) vào `dev_3` (mở 29/11 theo yêu cầu "Commit + mở PR"), chưa merge.
+**Đã apply akachat 13:11:41 VN 29/11/2026** theo yêu cầu ("Apply V683"): sổ `20261129061141`, md5 sổ = file `5a393715…`, 2 giây, chỉ dữ liệu; block 2871 `2ce23f2d…` → `2b1b231c…`, bước 4 cùng md5, dấu hiệu `3c9abdec…` → `0d3968a2…`, element 1824, mã FB54 id 198, chính sách 534; không lỗi do V683 quanh phút apply. [Biên nhận](../migrations/snapshots/engine-facebook-v683/apply-receipt.json). Nhánh `claude/fb-error-11742-fb54`, PR [#841](https://github.com/aligoinc/akaAgent/pull/841) vào `dev_3` (mở 29/11 theo yêu cầu "Commit + mở PR"), chưa merge.
 
 ## Ca lỗi
 
