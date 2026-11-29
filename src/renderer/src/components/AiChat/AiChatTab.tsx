@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/aiChat'
 import { AiChatAttachmentList, AiChatImageButton, AiChatMessageImages, useAiChatAttachments } from './AiChatImages'
 import { aiChatTransport } from './aiChatTransport'
-import { isAiChatGuideAnswer } from '../../../../shared/aiChatGuide'
+import { aiChatGuideNeedsAction, isAiChatGuideAnswer } from '../../../../shared/aiChatGuide'
 import { AI_CHAT_GUIDE_NOT_SOLVED, AI_CHAT_GUIDE_RECHECK, AiChatGuideControls, AiChatGuideResume, AiChatGuideSolved, AiChatGuideVideoLink, type AiChatGuideHost } from './AiChatGuide'
 import { useAiChatImageLimit, useAiChatThread } from './aiChatStore'
 import '../../styles/aiChat.css'
@@ -146,6 +146,8 @@ function MessageItem({ message, last, state, now, guide, onCancel, onRetry, onRa
 }) {
   const pending = isAiChatStatusActive(message.status)
   const guideAnswer = isAiChatGuideAnswer(message.answerJson)
+  // Câu chỉ thông báo (không bước, không nút) thì không hỏi "Đã xử lý được chưa?".
+  const needsAction = aiChatGuideNeedsAction(message.answerJson)
   return <div className="ai-chat-turn">
     <div className="assistant-message user"><div className="assistant-message-content">{message.question}</div></div>
     <AiChatMessageImages images={message.images} />
@@ -157,9 +159,9 @@ function MessageItem({ message, last, state, now, guide, onCancel, onRetry, onRa
           <AiChatGuideVideoLink message={message} />
           {last && guide && state.thread && <AiChatGuideControls message={message} thread={state.thread} host={guide} disabled={state.busy}
             onRecheck={() => onFollowUp(AI_CHAT_GUIDE_RECHECK)} />}
-          <AiChatGuideSolved message={message} last={last} disabled={state.busy} onRate={onRate} onNotSolved={onNotSolved} />
+          {needsAction && <AiChatGuideSolved message={message} last={last} disabled={state.busy} onRate={onRate} onNotSolved={onNotSolved} />}
         </>}
-        {!guideAnswer && <div className="ai-chat-rating" aria-label="Đánh giá câu trả lời">
+        {!(guideAnswer && needsAction) && <div className="ai-chat-rating" aria-label="Đánh giá câu trả lời">
           <button type="button" className={message.rating === 1 ? 'active' : ''} disabled={state.busy} title="Hữu ích" aria-pressed={message.rating === 1}
             onClick={() => onRate(message.rating === 1 ? null : 1)}><ThumbsUp size={13} /></button>
           <button type="button" className={message.rating === -1 ? 'active down' : ''} disabled={state.busy} title="Chưa hữu ích" aria-pressed={message.rating === -1}

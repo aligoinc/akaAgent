@@ -49,8 +49,9 @@ check('giờ tự chạy lại và video đúng dạng', guide.aiChatGuideResume
 
 const tab = fs.readFileSync(path.join(root, 'src/renderer/src/components/AiChat/AiChatTab.tsx'), 'utf8')
 const panel = fs.readFileSync(path.join(root, 'src/renderer/src/components/CampaignPanels/LogPanel.tsx'), 'utf8')
-check('khung hỏi đáp dùng phần khách tự xử lý cho khuôn mới, giữ hai nút đánh giá cho khuôn cũ',
-  tab.includes('isAiChatGuideAnswer(message.answerJson)') && tab.includes('{!guideAnswer && <div className="ai-chat-rating"') && tab.includes('<AiChatGuideSolved'))
+check('khung hỏi đáp dùng phần khách tự xử lý cho khuôn mới, giữ hai nút đánh giá cho khuôn cũ và câu chỉ thông báo',
+  tab.includes('isAiChatGuideAnswer(message.answerJson)') && tab.includes('aiChatGuideNeedsAction(message.answerJson)')
+    && tab.includes('{!(guideAnswer && needsAction) && <div className="ai-chat-rating"') && tab.includes('{needsAction && <AiChatGuideSolved'))
 check('LogPanel nối điều khiển vào lệnh sẵn có', panel.includes('guide={guideHost}') && panel.includes("dang_nhap_lai: 'login'") && panel.includes("updateCampaign(id, { status })"))
 
 if (failed) { console.error(`\n${failed} bước hỏng`); process.exit(1) }
