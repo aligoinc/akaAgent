@@ -147,6 +147,43 @@ Anh xem ảnh ba lỗi còn lại rồi chốt 29/11. Ảnh + DOM: yêu cầu 34
 
 Câu cho khách của FB55 / FB56 theo đề xuất (anh: "Làm theo ý bạn"); V684 apply 23:06:57 VN, V685 23:09:54 VN 29/11, biên nhận `migrations/snapshots/engine-facebook-v684-v685/apply-receipt.json`. Kiểm `CHAT_REPO=<thư mục có pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v685-smoke.cjs` 24/24: SQL trên DB dựng như production (V603, V684 chạy nguyên văn) chỉ hai mã mới đổi quyết định chính sách, không apply lại được, thiếu V684 thì dừng, bản gỡ về như cũ; Chromium chạy nguyên code ba block trên trang giả theo DOM thật (bản đang chạy hỏng 8 ca; thêm ca khung Messenger "Nhập mã PIN" ở thanh đầu trang). Các XPath mới đã thử trên 11 DOM thật lưu được (khớp đúng chỗ, không khớp nhầm). Sau khi apply theo dõi `auto_run_steps.output` `anonymousSwitchOff` (node `click_post`) và `continueClicks` (block 2855), và số lượt FB55 / FB56.
 
+## 9. Kiểm thử lặp V684 + V685 (30/11, V686 viết xong, chưa apply)
+
+Anh yêu cầu kiểm thử lặp tới khi 3 vòng liền không còn vấn đề. Bộ kiểm `scripts/engine-v2-facebook/v684-v685-fuzz.cjs` chạy nguyên code block
+đang chạy production (2845, 2847, 2855, 2871) trong Chromium với đồng hồ ảo, mỗi vòng một hạt giống:
+
+- dữ liệu nội bộ: 29 DOM lỗi thật (`auto_desktop_diagnostic_doms`, cả 34 dòng, 5 dòng rỗng), mỗi vòng lấy ngẫu nhiên ~60%, có vòng sửa DOM
+  (bật / tắt công tắc ẩn danh, thêm nút "Gửi" vào khung Messenger, ẩn nút Đăng); block 2871 chạy trên DOM thật phải ra đúng mã production đã
+  ghi cho lượt đó (FB49 / FB56 / FB48 / FB54 / FB50 / giới hạn tần suất / FB42); 112 nội dung bài thật có định dạng (chiến dịch đăng nhóm /
+  trang cá nhân, lấy ngẫu nhiên) cho bước dán;
+- dữ liệu mô phỏng: mô hình Facebook ngẫu nhiên (ảnh / video đang tải, nút khoá, bỏ qua cú bấm, phản ứng chậm, bảng Cài đặt tải chậm, công
+  tắc ẩn danh kẹt, nội dung vào ô muộn / thành hai phần / đổi dạng chữ, nút "Tiếp tục" hiện muộn / tự mất / trong hộp thoại);
+- dữ liệu sai cố ý: nội dung rỗng, chỉ emoji, chỉ dấu câu, chữ dạng tổ hợp (NFD), ký tự điều khiển, thẻ `<script>`, 20.000 ký tự; ô soạn ẩn
+  của hộp khác đứng trước; ô đã có sẵn bản nháp cùng nội dung; bộ đếm % chạy trong hộp.
+
+Tìm ra 4 chỗ (cộng vài lỗi trong chính bộ kiểm, đã sửa). Không DOM thật nào trong 29 DOM gặp các trường hợp này, nên đây là gia cố, chưa thấy
+xảy ra ở production:
+
+| Block | Trường hợp | Bản đang chạy | V686 |
+|---|---|---|---|
+| 2845 | Ô soạn ẩn của hộp khác đứng trước ô thật trong DOM | đọc ô ẩn, không thấy nội dung đã vào, dán lần hai (lặp đôi) | đọc ô đang hiện như `page.paste` |
+| 2845 | Chữ dạng tổ hợp (NFD) / dựng sẵn (NFC) lệch giữa nội dung và ô | khoá so không khớp, dán lần hai | khoá so `normalize('NFKD')` |
+| 2845 | Nội dung chỉ có emoji / ký hiệu | khoá rỗng, luôn dán lần hai | so theo mọi ký tự không phải khoảng trắng |
+| 2845 | Ô có sẵn bản nháp cùng nội dung | coi là chưa vào, dán lần hai | đếm số lần trước / sau lần dán |
+| 2847 | Hộp có chữ số đổi liên tục (vd "Đang tải 37%") | coi là Facebook đã nhận, không bấm lại | so chữ bỏ chữ số |
+| element | Hộp khác (vd khung Messenger) có công tắc bất kỳ và nút "Gửi", đứng trước hộp Tạo bài viết | bấm nút "Gửi" của hộp đó | nhánh "Gửi" đòi đúng công tắc "Đăng ẩn danh" |
+
+Kết quả 3 vòng cuối (hạt giống 9, 10, 11; mỗi vòng 400 ca cho mỗi block + 16–22 DOM thật + 10 lần chạy block 2871 trên DOM thật):
+bản đang chạy 120 / 156 / 130 vi phạm, bản V686 0 / 0 / 0. Số vi phạm phụ thuộc tỉ lệ ca sai cố ý trong bộ sinh, không phải tần suất thật.
+Ca cũ của V684 (20) và V685 (16) đều đạt với code V686 (`V686_CODE=1`). Giới hạn đã biết, không tính vi phạm: Facebook nhận cú bấm mà hộp
+không đổi gì quá 8 giây thì block bấm lại (thiết kế V684 anh chốt), 9–20 ca mỗi vòng.
+
+[Migration](../migrations/migration_v686_engine_facebook_paste_click_fuzz_fixes.sql) sinh bằng `node scripts/build-v686-sql.cjs` từ
+`scripts/engine-v2-facebook/v686-fix.cjs` (bộ kiểm dùng đúng file đó với `--code fixed`), chỉ dữ liệu, kiểm md5 bản production đọc 30/11
+trước khi ghi. Kiểm SQL `CHAT_REPO=… LC_ALL=C node scripts/engine-v2-facebook/v686-smoke.cjs` 5/5. Chạy một vòng:
+`CHROMIUM_PATH=<Chrome> node scripts/engine-v2-facebook/v684-v685-fuzz.cjs --seed N --n 400 --code live|fixed --doms <thư mục DOM> --labels <labels.json> --contents <contents.json>`
+(DOM / nội dung thật để ngoài repo; `labels.json` = mã lỗi production theo 8 ký tự đầu mã ảnh).
+
 ## 5. Câu đo lại
 
 Chạy lại bảng mục 2 bằng câu gom `auto_engine_outcomes` theo `error_code`, `action_code`, bước và câu lỗi đã bỏ số, đếm `count(distinct organization_id)`; lọc tài khoản `flatform_type = 'facebook'` và `started_at` trong kỳ.

@@ -14,6 +14,13 @@ const path = require('node:path')
 const { startCluster } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 const { buildFacebookFixture, applyFacebookMigrations, FACEBOOK_POLICY_MIGRATIONS, applyV563, applyV575, applyV591, applyV597, readMigration } = require('./fixture.cjs')
 const V = require('../build-v685-sql.cjs')
+// V686_CODE=1: chạy phần Chromium với code / element bản V686 (scripts/engine-v2-facebook/v686-fix.cjs) để kiểm bản sửa không làm hỏng ca cũ.
+if (process.env.V686_CODE) {
+  const FIX = require('./v686-fix.cjs')
+  if (V.BLOCKS.paste) V.BLOCKS.paste.newCode = FIX.applyEdits(V.BLOCKS.paste.newCode, FIX.EDITS.paste, 'paste')
+  V.BLOCKS.click.newCode = FIX.applyEdits(V.BLOCKS.click.newCode, FIX.EDITS.click, 'click')
+  for (const u of V.ELEMENT_UPDATES || []) u.to = FIX.applyXPath(u.name, u.to)
+}
 const V684 = require('../build-v684-sql.cjs')
 const V603 = require('../build-v603-sql.cjs')
 
