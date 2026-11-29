@@ -1,0 +1,261 @@
+{
+ "_readAt": "2026-11-29 13:05 VN",
+ "_how": "Đọc chỉ đọc production akachat 29/11/2026 (supabase db query --linked): code block 2871 \"[engine] fb_verify_group_post_form_closed\" (= bản V673, md5 2ce23f2d…), md5 block bộ cũ 2624, sổ chép và dòng danh mục bước của block, dòng facebook.error_signs, mã FB48 và chính sách FB48 (dòng + chính sách gộp ở đăng nhóm từng pha), các element GroupPost*, node dùng block 2871, số FB lớn nhất, migration lớn nhất trong sổ. Dùng cho scripts/build-v683-sql.cjs và scripts/engine-v2-facebook/v683-smoke.cjs.",
+ "block": {
+  "code": "\nconst submitButton = await helpers.element('GroupPostSubmitButtonAfterClick');\nconst frequencyLimitError = await helpers.element('GroupPostFrequencyLimitError');\nconst requestFailedNotice = await helpers.element('GroupPostRequestFailedNotice');\nconst uploadFailedNotice = await helpers.element('GroupPostUploadFailedNotice');\nconst accountAccessLimitedNotice = await helpers.element('GroupPostAccountAccessLimitedNotice');\nconst frequencyLimitNotice = await helpers.element('GroupPostFrequencyLimitNotice');\nconst publishMedia = Array.isArray(vars.images) ? vars.images : []\nconst publishHasVideo = publishMedia.some(path => /^data:video\\//i.test(String(path || '')) || /\\.(3g2|3gp|avi|m2ts|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)(?:[?#].*)?$/i.test(String(path || '')))\nconst publishTimeoutMs = publishHasVideo ? 180000 : 60000\nconst publishStarted = Number(vars.facebookPostPublishStartedAt) || Date.now();\nlet posted = false;\nlet message = '';\nlet frequencyLimitSeen = 0;\n\nasync function hasVisibleElement(selector) {\n  return await page.evaluate(`\n    const selector = __args[0];\n\n    function isVisible(el) {\n      if (!el) return false;\n      const style = window.getComputedStyle(el);\n      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;\n      const rect = el.getBoundingClientRect();\n      return rect.width > 0 && rect.height > 0;\n    }\n\n    function xpathAll(xpath) {\n      const out = [];\n      if (!xpath) return out;\n      try {\n        const result = document.evaluate(xpath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n        for (let i = 0; i < result.snapshotLength; i++) {\n          const item = result.snapshotItem(i);\n          if (item) out.push(item);\n        }\n      } catch {}\n      return out;\n    }\n\n    return xpathAll(selector).some(isVisible);\n  `, selector);\n}\n\nwhile (true) {\n  if (signal.aborted) throw new Error('Đã dừng chờ xác nhận đăng bài');\n  if (!await hasVisibleElement(submitButton)) {\n    posted = true;\n    message = 'Form đăng bài đã đóng';\n    break;\n  }\n  // V673: chữ giới hạn tần suất trong hộp Tạo bài viết là Facebook đã từ chối bài (nút Đăng vẫn bấm được, không còn \"Đang đăng\"; ảnh + DOM\n  // yêu cầu 44 / 45 ngày 27/11). Thấy 2 vòng liền thì báo ngay như khi hết giờ, không chờ đủ 60 / 180 giây.\n  frequencyLimitSeen = await hasVisibleElement(frequencyLimitNotice) ? frequencyLimitSeen + 1 : 0;\n  if (frequencyLimitSeen >= 2) {\n    message = 'Facebook báo giới hạn tần suất bạn đăng bài';\n    vars.groupPostSubmitted = false;\n    vars.groupPostFrequencyLimitError = true;\n    helpers.log(message);\n    throw new Error(message);\n  }\n  const remainingMs = publishTimeoutMs - (Date.now() - publishStarted);\n  if (remainingMs <= 0) break;\n  await helpers.sleep(Math.min(500, remainingMs), signal);\n}\nif (!posted) {\n  const hasFrequencyLimitError = await hasVisibleElement(frequencyLimitError);\n  if (hasFrequencyLimitError) {\n    message = 'Facebook báo giới hạn tần suất bạn đăng bài';\n    vars.groupPostSubmitted = false;\n    vars.groupPostFrequencyLimitError = true;\n    helpers.log(message);\n    throw new Error(message);\n  }\n  // V597: Facebook ghi lý do bằng chữ đỏ trong hộp Tạo bài viết. Nhận theo chữ có mặt (element ở auto_elements), không thấy thì như cũ.\n  if (await hasVisibleElement(accountAccessLimitedNotice)) {\n    message = 'Facebook đang giới hạn quyền truy cập của tài khoản';\n  } else if (await hasVisibleElement(uploadFailedNotice)) {\n    message = 'Facebook không tải được ảnh hoặc video lên';\n  } else if (await hasVisibleElement(requestFailedNotice)) {\n    message = 'Facebook báo gặp sự cố khi đăng bài';\n  } else {\n    message = 'Form đăng bài chưa đóng sau ' + (publishTimeoutMs / 1000) + ' giây';\n  }\n}\n\nvars.groupPostSubmitted = posted;\nif (!posted) helpers.log(message);\n\nreturn {\n  ok: posted,\n  posted,\n  submitClosed: posted,\n  publishTimeoutMs,\n  message\n};\n",
+  "id": 2871,
+  "md5": "2ce23f2d9453593e9527065ba5a9b4c5",
+  "name": "[engine] fb_verify_group_post_form_closed"
+ },
+ "sourceBlock": {
+  "id": 2624,
+  "md5": "e433ac1a58ac08535c53010fdc5e9ba7",
+  "name": "fb_verify_group_post_form_closed"
+ },
+ "copy": {
+  "copied_at": "2026-11-17T09:32:47.201372+00:00",
+  "engine_block_id": 2871,
+  "engine_md5_at_copy": "e433ac1a58ac08535c53010fdc5e9ba7",
+  "source_block_id": 2624,
+  "source_md5_at_copy": "e433ac1a58ac08535c53010fdc5e9ba7"
+ },
+ "step": {
+  "action_code": null,
+  "action_code_from": null,
+  "block_id": 2871,
+  "commit_level": 1,
+  "id": 4,
+  "is_active": true,
+  "legacy_milestone": null,
+  "node_id": null,
+  "note": "V560: Chờ form đăng bài đóng sau cú bấm Đăng.",
+  "result_mode": "action_result",
+  "reviewed_code_md5": "2ce23f2d9453593e9527065ba5a9b4c5",
+  "send_ops": [],
+  "step_kind": "result",
+  "workflow_id": null
+ },
+ "stepCount": 1,
+ "signs": {
+  "md5": "3c9abdeca0782d4caf0f159637074d91",
+  "value": "[{\"code\":\"err_fb_page_inbox_customer_not_found\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Không tìm thấy khách hàng trong inbox page\"]},{\"code\":\"err_fb_page_inbox_wrong_conversation\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Không tìm thấy đúng khách hàng trong inbox page\"]},{\"code\":\"err_fb_upload_form_changed\",\"source\":\"message\",\"actions\":[],\"phases\":[\"before_send\"],\"replaces\":[],\"texts\":[\"Cần đúng 1 input file trong form đăng bài, tìm thấy 0\",\"Input trong form không nhận ảnh/video\"]},{\"code\":\"err_fb_group_cannot_post_unavailable\",\"source\":\"page\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[\"err_fb_group_composer_editor_not_found\"],\"texts\":[\"Bạn hiện không xem được nội dung này\",\"This content isn't available right now\"]},{\"code\":\"err_fb_group_cannot_post_not_member\",\"source\":\"page\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[\"err_fb_group_composer_editor_not_found\"],\"texts\":[\"Tham gia nhóm\",\"Join group\"]},{\"code\":\"err_fb_comment_box_not_found\",\"source\":\"message\",\"actions\":[\"fb_comment\"],\"phases\":[],\"replaces\":[],\"texts\":[\"waitForSelector timeout\"]},{\"code\":\"err_fb_page_inbox_identity_required\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[\"err_undefined\"],\"texts\":[\"Facebook yêu cầu xác nhận danh tính trước khi Page gửi tin\"]},{\"code\":\"err_fb_page_inbox_cannot_reply_blocked_by_user\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[\"err_undefined\"],\"texts\":[\"Page không gửi được tin cho người này nữa\"]},{\"code\":\"err_fb_page_inbox_message_box_not_found\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[\"err_undefined\"],\"texts\":[\"Không tìm thấy ô để nhập tin nhắn\"]},{\"code\":\"err_fb_group_post_request_failed\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook báo gặp sự cố khi đăng bài\"]},{\"code\":\"err_fb_group_post_upload_failed\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook không tải được ảnh hoặc video lên\"]},{\"code\":\"err_fb_account_access_limited\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook đang giới hạn quyền truy cập của tài khoản\"]},{\"code\":\"err_fb_messenger_recipient_cannot_access_chat\",\"source\":\"message\",\"actions\":[\"fb_message_friend\",\"fb_message_stranger\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Người này chưa đăng nhập Messenger nên chưa nhận được tin\"]},{\"code\":\"err_fb_messenger_unavailable_target_not_messageable\",\"source\":\"message\",\"actions\":[\"fb_message_friend\",\"fb_message_stranger\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook chỉ cho nhắn tin khi đã kết bạn với người này\"]},{\"code\":\"err_fb_ai_filter_unavailable\",\"source\":\"message\",\"actions\":[],\"phases\":[],\"replaces\":[],\"texts\":[\"AI lọc bài tạm thời không dùng được\"]}]"
+ },
+ "errors": {
+  "FB48": {
+   "count_consecutive_errors": null,
+   "counts_toward_bad_target": false,
+   "counts_toward_limit": false,
+   "customer_help": null,
+   "customer_title": "Facebook báo gặp sự cố khi đăng bài",
+   "detail_mode": null,
+   "detail_status": null,
+   "detail_status_id": null,
+   "disable_action_codes": [],
+   "disable_action_days": null,
+   "disable_action_mode": "fixed_minutes",
+   "disable_action_time": null,
+   "error_class": "target_permanent",
+   "error_code": "err_fb_group_post_request_failed",
+   "error_desc": "V597 (engine v2): Đăng nhóm: hộp Tạo bài viết chưa đóng và Facebook ghi \"Chúng tôi gặp sự cố khi hoàn tất yêu cầu của bạn\".",
+   "error_element": null,
+   "error_name": "Facebook báo gặp sự cố khi đăng bài",
+   "error_type": "engine v2",
+   "id": 174,
+   "input_effect": null,
+   "is_active": true,
+   "is_delete": false,
+   "noti_campaign": null,
+   "noti_running_process": null,
+   "public_code": "FB48",
+   "time_disable_actions": null,
+   "update_login_status": null,
+   "update_status_account": null,
+   "update_status_campaign": null,
+   "zalo_action_codes": [],
+   "zalo_error_codes": []
+  }
+ },
+ "maxFb": 53,
+ "policiesFB48": [
+  {
+   "account_effect": "none",
+   "action_code": "fb_post_group",
+   "campaign_action_id": null,
+   "campaign_effect": "none",
+   "campaign_hold_minutes": null,
+   "campaign_note_template": null,
+   "description": "[anh chốt 20/11, câu 585] FB48 đăng nhóm: Facebook ghi gặp sự cố khi hoàn tất yêu cầu; xử lý như FB42 hôm nay (ghi thất bại, tính lượt, cộng chuỗi, data đóng).",
+   "detail_mode": "inherit",
+   "detail_status_id": 21,
+   "error_class": null,
+   "error_code": "err_fb_group_post_request_failed",
+   "id": 432,
+   "is_active": true,
+   "is_delete": false,
+   "lock_action_codes": [],
+   "lock_days": null,
+   "lock_minutes": null,
+   "lock_mode": "fixed_minutes",
+   "lock_time": null,
+   "log_template": "{message}",
+   "login_effect": "none",
+   "pace_mode": "full",
+   "pace_seconds": null,
+   "quota_effect": "count",
+   "remaining_steps": "continue",
+   "requeue_after_minutes": null,
+   "revision": 1,
+   "run_effect": "continue",
+   "runtime_target": null,
+   "source": "v597",
+   "status_id": null,
+   "streak_after_delivery": null,
+   "streak_threshold": null,
+   "sub_status_id": null,
+   "target_check_days": null,
+   "target_check_enabled": null,
+   "target_effect": "complete",
+   "target_streak_effect": "increment"
+  }
+ ],
+ "resolved": {
+  "FB48": {
+   "after_send": {
+    "account_effect": "none",
+    "campaign_effect": "none",
+    "detail_mode": "inherit",
+    "detail_status_id": 21,
+    "error_class": "target_permanent",
+    "lock_action_codes": [],
+    "lock_mode": "fixed_minutes",
+    "log_template": "{message}",
+    "login_effect": "none",
+    "pace_mode": "full",
+    "quota_effect": "count",
+    "remaining_steps": "continue",
+    "run_effect": "continue",
+    "target_effect": "complete",
+    "target_streak_effect": "increment"
+   },
+   "before_send": {
+    "account_effect": "none",
+    "campaign_effect": "none",
+    "detail_mode": "inherit",
+    "detail_status_id": 21,
+    "error_class": "target_permanent",
+    "lock_action_codes": [],
+    "lock_mode": "fixed_minutes",
+    "log_template": "{message}",
+    "login_effect": "none",
+    "pace_mode": "full",
+    "quota_effect": "count",
+    "remaining_steps": "continue",
+    "run_effect": "continue",
+    "target_effect": "complete",
+    "target_streak_effect": "increment"
+   },
+   "in_flight": {
+    "account_effect": "none",
+    "campaign_effect": "none",
+    "detail_mode": "inherit",
+    "detail_status_id": 21,
+    "error_class": "target_permanent",
+    "lock_action_codes": [],
+    "lock_mode": "fixed_minutes",
+    "log_template": "{message}",
+    "login_effect": "none",
+    "pace_mode": "full",
+    "quota_effect": "count",
+    "remaining_steps": "continue",
+    "run_effect": "continue",
+    "target_effect": "complete",
+    "target_streak_effect": "increment"
+   }
+  }
+ },
+ "elements": [
+  {
+   "category": "facebook",
+   "description": "Nút Post/Đăng trong form group sau khi click đăng; biến mất nghĩa là form đã đóng",
+   "id": 1526,
+   "is_builtin": true,
+   "name": "GroupPostSubmitButtonAfterClick",
+   "xpath": "//*[not(@aria-hidden)]/form//*[@role='button' and (contains(.,'Post') or .='Đăng')]"
+  },
+  {
+   "category": "facebook",
+   "description": "Raw link đầu tiên của bài vừa đăng trong group trước khi Facebook render permalink thật",
+   "id": 1527,
+   "is_builtin": true,
+   "name": "GroupPostRawPostLink",
+   "xpath": "//*[@role='main']//a[not(ancestor::*[@role='feed']) and @target='_blank' and contains(@href, '?__cft__[0]=')]"
+  },
+  {
+   "category": "facebook",
+   "description": "Permalink bài vừa đăng trong group sau khi focusin raw link",
+   "id": 1528,
+   "is_builtin": true,
+   "name": "GroupPostPostLink",
+   "xpath": "//*[@role='main']//a[not(ancestor::*[@role='feed']) and (contains(@href, '/pending_posts/') or contains(@href, '/posts/') or contains(@href, 'story_fbid='))]"
+  },
+  {
+   "category": "facebook",
+   "description": "Popup/CTA cần đóng hoặc chọn Dùng Trang trong luồng đăng bài group",
+   "id": 1529,
+   "is_builtin": true,
+   "name": "GroupPostDismissDialogOrUsePageButton",
+   "xpath": "//*[@role='dialog']//*[@role='button' and @aria-label='Đóng']|//*[@role='button' and .='Dùng Trang']"
+  },
+  {
+   "category": "facebook",
+   "description": "Thông báo Facebook giới hạn tần suất đăng bài/comment",
+   "id": 1710,
+   "is_builtin": true,
+   "name": "GroupPostFrequencyLimitError",
+   "xpath": "//*[contains(.,'giới hạn tần suất bạn đăng bài')]"
+  },
+  {
+   "category": "facebook",
+   "description": "V597: chữ đỏ Facebook ghi trong hộp Tạo bài viết khi không hoàn tất được yêu cầu đăng bài (FB48). Thêm bản tiếng Anh bằng | khi có mẫu.",
+   "id": 1808,
+   "is_builtin": true,
+   "name": "GroupPostRequestFailedNotice",
+   "xpath": "//*[@role='dialog' or self::form]//text()[contains(., 'gặp sự cố khi hoàn tất yêu cầu')][not(ancestor::*[@contenteditable='true'])]/.."
+  },
+  {
+   "category": "facebook",
+   "description": "V597: chữ đỏ Facebook ghi trong hộp Tạo bài viết khi không tải được tệp của bài lên (FB49). Thêm bản tiếng Anh bằng | khi có mẫu.",
+   "id": 1809,
+   "is_builtin": true,
+   "name": "GroupPostUploadFailedNotice",
+   "xpath": "//*[@role='dialog' or self::form]//text()[contains(., 'Không thể tải file của bạn lên')][not(ancestor::*[@contenteditable='true'])]/.."
+  },
+  {
+   "category": "facebook",
+   "description": "V597: chữ đỏ Facebook ghi trong hộp Tạo bài viết khi tài khoản bị giới hạn quyền truy cập vì lý do bảo mật (FB50). Thêm bản tiếng Anh bằng | khi có mẫu.",
+   "id": 1810,
+   "is_builtin": true,
+   "name": "GroupPostAccountAccessLimitedNotice",
+   "xpath": "//*[@role='dialog' or self::form]//text()[contains(., 'tài khoản của bạn đã giới hạn quyền truy cập')][not(ancestor::*[@contenteditable='true'])]/.."
+  },
+  {
+   "category": "facebook",
+   "description": "V673: chữ đỏ Facebook ghi trong hộp Tạo bài viết khi giới hạn tần suất đăng bài (FB02); block 2871 dò trong lúc chờ form đóng. Chỉ trong hộp, bỏ ô soạn; GroupPostFrequencyLimitError (cả trang) vẫn dùng khi hết giờ. Thêm bản tiếng Anh bằng | khi có mẫu.",
+   "id": 1823,
+   "is_builtin": true,
+   "name": "GroupPostFrequencyLimitNotice",
+   "xpath": "//*[@role='dialog' or self::form]//text()[contains(., 'giới hạn tần suất bạn đăng bài')][not(ancestor::*[@contenteditable='true'])]/.."
+  }
+ ],
+ "nodes": [
+  {
+   "node": "verify_submit",
+   "wf": 321
+  }
+ ],
+ "statuses": {
+  "21": "thất bại",
+  "22": "lỗi"
+ },
+ "maxMigration": "migration_v682_delivery_cooldown_history_by_input"
+}
