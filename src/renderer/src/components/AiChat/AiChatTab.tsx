@@ -7,6 +7,8 @@ import {
 } from '../../../../shared/aiChat'
 import { AiChatAttachmentList, AiChatImageButton, AiChatMessageImages, useAiChatAttachments } from './AiChatImages'
 import { aiChatTransport } from './aiChatTransport'
+import { isAiChatGuideAnswer } from '../../../../shared/aiChatGuide'
+import { AI_CHAT_GUIDE_NOT_SOLVED, AI_CHAT_GUIDE_RECHECK, AiChatGuideControls, AiChatGuideResume, AiChatGuideSolved, AiChatGuideVideoLink, type AiChatGuideHost } from './AiChatGuide'
 import { useAiChatImageLimit, useAiChatThread } from './aiChatStore'
 import '../../styles/aiChat.css'
 
@@ -23,6 +25,8 @@ interface AiChatTabProps {
   /** Tab Trợ lý đang hiện. Ẩn tab thì vẫn giữ hội thoại và hỏi lại thưa hơn. */
   active: boolean
   onThreadChange?(thread: AiChatThread | null): void
+  /** Trang Chiến dịch: làm các điều khiển của câu trả lời (tiếp tục chạy, đăng nhập lại, mở form…). Vắng thì không hiện nút. */
+  guide?: AiChatGuideHost
 }
 
 function useNow(running: boolean): number {
@@ -37,7 +41,9 @@ function useNow(running: boolean): number {
 }
 
 function Answer({ message }: { message: AiChatMessage }) {
-  const sections = aiChatAnswerSections(message)
+  // Khuôn "khách tự xử lý" không còn khối chuyển chuyên viên (không ai nhận); câu cũ có khối đó vẫn hiện như trước.
+  const guide = isAiChatGuideAnswer(message.answerJson)
+  const sections = aiChatAnswerSections(message).filter(section => !(guide && section.kind === 'escalate'))
   return <div className="ai-chat-answer">
     {sections.map((section, index) => {
       if (section.kind === 'summary') return <p key={index} className="ai-chat-answer-summary">{section.text}</p>
@@ -124,28 +130,41 @@ function ThreadList({ active, onOpen }: { active: boolean; onOpen(thread: AiChat
   </div>
 }
 
-function MessageItem({ message, last, state, now, onCancel, onRetry, onRate }: {
+function MessageItem({ message, last, state, now, guide, onCancel, onRetry, onRate, onFollowUp, onNotSolved }: {
   message: AiChatMessage
   last: boolean
   state: AiChatControllerState
   now: number
+  guide?: AiChatGuideHost
   onCancel(): void
   onRetry(): void
   onRate(rating: 1 | -1 | null): void
+  /** Gửi luôn một câu hỏi nối (khách bấm "Kiểm tra lại"). */
+  onFollowUp(question: string): void
+  /** Khách bấm "Chưa": ghi đánh giá rồi gửi luôn câu hỏi nối. */
+  onNotSolved(): void
 }) {
   const pending = isAiChatStatusActive(message.status)
+  const guideAnswer = isAiChatGuideAnswer(message.answerJson)
   return <div className="ai-chat-turn">
     <div className="assistant-message user"><div className="assistant-message-content">{message.question}</div></div>
     <AiChatMessageImages images={message.images} />
     {message.status === 'hoàn thành' && <div className="assistant-message assistant">
       <div className="assistant-message-content ai-chat-answer-content">
         <Answer message={message} />
-        <div className="ai-chat-rating" aria-label="Đánh giá câu trả lời">
+        {guideAnswer && <>
+          <AiChatGuideResume message={message} />
+          <AiChatGuideVideoLink message={message} />
+          {last && guide && state.thread && <AiChatGuideControls message={message} thread={state.thread} host={guide} disabled={state.busy}
+            onRecheck={() => onFollowUp(AI_CHAT_GUIDE_RECHECK)} />}
+          <AiChatGuideSolved message={message} last={last} disabled={state.busy} onRate={onRate} onNotSolved={onNotSolved} />
+        </>}
+        {!guideAnswer && <div className="ai-chat-rating" aria-label="Đánh giá câu trả lời">
           <button type="button" className={message.rating === 1 ? 'active' : ''} disabled={state.busy} title="Hữu ích" aria-pressed={message.rating === 1}
             onClick={() => onRate(message.rating === 1 ? null : 1)}><ThumbsUp size={13} /></button>
           <button type="button" className={message.rating === -1 ? 'active down' : ''} disabled={state.busy} title="Chưa hữu ích" aria-pressed={message.rating === -1}
             onClick={() => onRate(message.rating === -1 ? null : -1)}><ThumbsDown size={13} /></button>
-        </div>
+        </div>}
       </div>
     </div>}
     {pending && <div className="ai-chat-status" role="status" aria-live="polite">
@@ -173,7 +192,7 @@ function MessageItem({ message, last, state, now, onCancel, onRetry, onRate }: {
  * Tab Hỏi đáp AI. Toàn bộ việc chờ/đồng bộ do `AiChatThreadController` (dùng chung với Desktop/mobile) đảm nhiệm;
  * component này chỉ hiển thị trạng thái từ server và khóa ô nhập khi câu cuối còn đang được xử lý.
  */
-export function AiChatTab({ request, active, onThreadChange }: AiChatTabProps) {
+export function AiChatTab({ request, active, onThreadChange, guide }: AiChatTabProps) {
   const { controller, state } = useAiChatThread(active)
   const [view, setView] = useState<'thread' | 'list'>(request ? 'thread' : 'list')
   const [draft, setDraft] = useState('')
@@ -252,6 +271,8 @@ export function AiChatTab({ request, active, onThreadChange }: AiChatTabProps) {
       <div className="assistant-messages" ref={messagesRef}>
         {state.hasMore && <button type="button" className="assistant-reset-btn ai-chat-load-more" onClick={() => void controller.loadOlder()}>Xem các câu hỏi trước</button>}
         {state.messages.map(message => <MessageItem key={message.id} message={message} last={message.id === last?.id} state={state} now={now}
+          guide={guide} onFollowUp={question => { if (canAsk) void controller.ask(question, []) }}
+          onNotSolved={() => { void (async () => { await controller.rate(message.id, -1); await controller.ask(AI_CHAT_GUIDE_NOT_SOLVED, []) })() }}
           onCancel={() => void controller.cancel()} onRetry={() => void controller.retry()} onRate={rating => void controller.rate(message.id, rating)} />)}
       </div>
       {state.actionError && <div className="assistant-inline-error ai-chat-action-error" role="alert"><AlertTriangle size={14} /><span>{state.actionError}</span></div>}
