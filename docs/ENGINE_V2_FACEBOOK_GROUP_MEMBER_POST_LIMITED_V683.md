@@ -6,7 +6,7 @@ Câu 11742 của hộp thư lỗi (bộ kiểm lỗi chiến dịch Facebook, en
 [rollback](../migrations/rollback_v683_engine_facebook_group_member_post_limited.sql). Chỉ dữ liệu, **không cần build / phát hành Desktop**
 (Desktop ≥ 9.9.0 có dấu hiệu theo câu block và tự nạp lại element khi gặp tên mới, như V597 / V673).
 
-**Chưa apply, chưa commit** (nhánh `claude/fb-error-11742-fb54`).
+**Chưa apply.** Nhánh `claude/fb-error-11742-fb54`, PR [#841](https://github.com/aligoinc/akaAgent/pull/841) vào `dev_3` (mở 29/11 theo yêu cầu "Commit + mở PR"), chưa merge.
 
 ## Ca lỗi
 
