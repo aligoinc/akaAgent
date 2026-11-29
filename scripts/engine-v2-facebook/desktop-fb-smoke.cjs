@@ -2048,13 +2048,31 @@ return { ok: true, operation: mode }` }
     await check('FB06 câu 611: app thôi nhận việc khi bước chuyển Page vừa xong (chưa vào data) → RUN01, chiến dịch không tạm dừng', async () => {
       try {
         const before = globalThis.__fbTest.runSteps.length
-        const { out, camp, data } = await identityRun(null, { onEvaluate: stopAcceptingAt('switchError') })
+        const { entry, out, camp, data } = await identityRun(null, { onEvaluate: stopAcceptingAt('switchError') })
         assert.deepEqual(out.map(o => o.error_code), ['err_engine_cancelled'], JSON.stringify(out))
         assert.notEqual(camp.status, 'tạm dừng', JSON.stringify(camp))
         assert.equal(data[0].status, 'chờ xử lý')
-        // Đã chuyển sang Page rồi mới bị dừng: lúc đóng lượt vẫn chạy nhánh chuyển về danh tính ban đầu (như lượt thường).
+        // 29/11/2026: app thôi nhận việc ở đây là bộ giữ lúc máy sắp ngủ. Đã chuyển sang Page rồi mới bị dừng: lúc đóng lượt KHÔNG chuyển về
+        // (bước chuyển về sẽ bị cắt ngang khi máy ngủ), dấu trên máy giữ nguyên cho lượt kế tiếp.
         const steps = globalThis.__fbTest.runSteps.slice(before)
-        assert.ok(steps.some(s => s.nodeId === 'page_identity_restored' && s.status === 'success'), JSON.stringify(steps.map(s => [s.nodeId, s.status])))
+        assert.ok(!steps.some(s => s.nodeId === 'page_identity_restore'), JSON.stringify(steps.map(s => [s.nodeId, s.status])))
+        const markerFile = path.join(userData, 'local-data', 'engine-facebook-identity', `${entry.account.id}.json`)
+        const marker = JSON.parse(fs.readFileSync(markerFile, 'utf8'))
+        assert.equal(marker.campaignId, entry.campaign.id)
+        assert.equal(marker.originalIdentityName, 'Tài khoản gốc')
+        // Máy thức lại: lượt kế tiếp của tài khoản chuyển về theo dấu trước khi nhận data, xoá dấu, rồi chạy data bằng Page như thường.
+        gateOpen = true
+        const beforeRuns = globalThis.__fbTest.runs.length
+        const workflows = globalThis.__fbTest.workflows
+        const plain = workflows.get(UID_WORKFLOW_ID)
+        workflows.set(UID_WORKFLOW_ID, withPageIdentity(uidWorkflow(), 'send', 'send'))
+        try { await run(entry) } finally { workflows.set(UID_WORKFLOW_ID, plain) }
+        const runs = globalThis.__fbTest.runs.slice(beforeRuns)
+        assert.equal(runs[0]?.variables?.pageIdentityRestoreOnly, true, 'lượt đầu tiên là chuyển về theo dấu: ' + JSON.stringify({ runs: runs.map(r => [r.campaignId, r.variables?.pageIdentityRestoreOnly, r.status]), progress }))
+        assert.equal(runs[0].variables.originalIdentityName, 'Tài khoản gốc')
+        assert.ok(progress.some(line => /về danh tính ban đầu sau lượt chạy bị gián đoạn/.test(line)), JSON.stringify(progress))
+        assert.equal(fs.existsSync(markerFile), false, 'chuyển về xong thì xoá dấu')
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
       } finally { gateOpen = true }
     })
 
@@ -2108,7 +2126,9 @@ return { ok: true, operation: mode }` }
         assert.equal(restoreRuns.length, 1, 'đóng lượt có đúng một lượt chuyển về')
         assert.equal(restoreRuns[0].variables.originalIdentityIsPage, isPage)
         assert.equal(restoreRuns[0].variables.originalIdentityName, 'Tài khoản gốc')
-        assert.ok(markers.length >= 1 && markers.every(m => m.originalIdentityIsPage === isPage), JSON.stringify(markers))
+        // Dấu của các bài trước (lượt hoãn chuyển về khi máy sắp ngủ) còn trong thư mục: chỉ xét dấu của chiến dịch này.
+        const own = markers.filter(m => m.campaignId === restoreRuns[0].campaignId)
+        assert.ok(own.length >= 1 && own.every(m => m.originalIdentityIsPage === isPage), JSON.stringify(markers))
       })
     }
 
