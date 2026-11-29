@@ -26,6 +26,7 @@ const V597 = require('../build-v597-sql.cjs')
 const V603 = require('../build-v603-sql.cjs')
 const V616 = require('../build-v616-sql.cjs')
 const V617 = require('../build-v617-sql.cjs')
+const V683 = require('../build-v683-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -1656,6 +1657,40 @@ return { commented: true, position: vars.loopIndex + 1, text: 'Bình luận ' + 
       assert.ok(String(r.campaign.note).includes(`${V597.FB50.title} (FB50).`), r.campaign.note)
       assert.ok(!/Tiếp tục/.test(String(r.campaign.note)), `không có bước tiếp theo: ${r.campaign.note}`)
       assert.equal(r.quota, 0); assert.equal(r.streak, 0); assert.equal(r.clicks, 1)
+    })
+
+    // V683 (anh chốt 29/11/2026, câu 11742): đăng nhóm bị Facebook từ chối (chữ đỏ FB48) mà trang nhóm có băng "Quản trị viên đã giới hạn để
+    // bạn…" thì block 2871 trả câu FB54; dấu hiệu "message" đổi dòng lịch sử không mã ra FB54, chính sách như FB48 nhưng không tính lượt, không
+    // cộng chuỗi. Mã + chính sách đúng câu trong migration, dấu hiệu nạp như Desktop đọc facebook.error_signs.
+    await db.query(`BEGIN;\n${V683.CODES_POLICIES_SQL}\nCOMMIT;`)
+    const v683Signs = [...v597Signs, ...normalizeSigns([V683.NEW_SIGN])]
+
+    await check('V683: FB54 "quản trị viên hạn chế" → ghi thất bại, data đóng, không tính lượt, không cộng chuỗi, chiến dịch chạy tiếp', async () => {
+      const r = await v597Run({ verifyMessage: V683.FB54.title, signs: v683Signs, targets: 2 })
+      assert.deepEqual(r.out, Array.from({ length: 2 }, () => ['fb_post_group', 'after_send', V683.FB54.code, 'not_delivered']))
+      assert.deepEqual(r.rows.map(row => [row[1], row[2]]), [1, 2].map(i => ['thất bại', `Đăng bài thất bại vào Nhóm ${i}: ${V683.FB54.title} (FB54)`]))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành'], 'data đóng, không thử lại nhóm đó')
+      assert.deepEqual(r.marks, ['not_delivered', 'not_delivered'])
+      assert.equal(r.quota, 0, 'không tính lượt (trả lượt đã giữ chỗ)')
+      assert.equal(r.streak, 0, 'không cộng chuỗi data lỗi')
+      assert.equal(r.clicks, 2)
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+    })
+
+    await check('V683: 5 data liền FB54 (quá ngưỡng chuỗi chung 4) → chạy hết cả 5, không tạm dừng chiến dịch, không tính lượt', async () => {
+      const r = await v597Run({ verifyMessage: V683.FB54.title, signs: v683Signs, targets: 5 })
+      assert.deepEqual(r.out, Array.from({ length: 5 }, () => ['fb_post_group', 'after_send', V683.FB54.code, 'not_delivered']))
+      assert.deepEqual(r.inputs, Array.from({ length: 5 }, () => 'hoàn thành'))
+      assert.equal(r.quota, 0); assert.equal(r.streak, 0)
+      assert.notEqual(r.campaign.status, 'tạm dừng', r.campaign.note)
+    })
+
+    await check('V683: dòng dấu hiệu mới không đổi FB48 (không có băng → vẫn tính lượt, cộng chuỗi, data đóng như V597)', async () => {
+      const r = await v597Run({ verifyMessage: V597.FB48.title, signs: v683Signs })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', V597.FB48.code, 'not_delivered']])
+      assert.deepEqual(r.rows, rowOf(V597.FB48.title, 'FB48'))
+      assert.deepEqual(r.inputs, ['hoàn thành'])
+      assert.equal(r.quota, 1); assert.equal(r.streak, 1)
     })
 
     // V603 (anh chốt 20/11/2026, câu 570): nhắn tin hết giờ chờ ô nhập tin Messenger, block 2855 trả câu riêng khi thấy chữ Facebook ở chỗ ô

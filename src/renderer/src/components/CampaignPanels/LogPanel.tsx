@@ -10,6 +10,8 @@ import type { DiagnosticAction } from '../../../../shared/campaignDiagnostics'
 import { useUiStore } from '../../stores/uiStore'
 import { aiChatUnreadCount, type AiChatThread } from '../../../../shared/aiChat'
 import { AiChatTab } from '../AiChat/AiChatTab'
+import type { AiChatGuideHost } from '../AiChat/AiChatGuide'
+import type { AiChatGuideControlKind } from '../../../../shared/aiChatGuide'
 import { useAiChatAttention } from '../AiChat/aiChatStore'
 
 interface LogPanelProps {
@@ -67,6 +69,49 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
       : null,
     [assistantCampaignId, campaigns, assistantCampaignSnapshot]
   )
+  // Điều khiển của Hỏi đáp chiến dịch: dùng lại đúng các lệnh sẵn có (tiếp tục / tạm dừng qua store, mở form qua onDiagnosticAction).
+  // Sửa chiến dịch, nhân bản và tạo chiến dịch hủy lời mời chưa nối trên Desktop: khách làm theo các bước bằng chữ.
+  const guideHost = useMemo<AiChatGuideHost>(() => {
+    const ACTIONS: Partial<Record<AiChatGuideControlKind, DiagnosticAction>> = {
+      dang_nhap_lai: 'login', lich_chay: 'schedule', chay_ngay: 'schedule', gioi_han: 'limits', trang_thai_hanh_dong: 'accountActions', them_data: 'importData', xuat_excel: 'results'
+    }
+    const find = (id: number | null) => id === null ? null : useCampaignStore.getState().campaigns.find(row => row.id === id) ?? null
+    const setStatus = async (id: number, status: 'chờ xử lý' | 'tạm dừng') => {
+      try { await useCampaignStore.getState().updateCampaign(id, { status }) }
+      catch { useUiStore.getState().showAlert(status === 'tạm dừng' ? 'Không thể tạm dừng chiến dịch. Vui lòng thử lại.' : 'Không thể tiếp tục chiến dịch. Vui lòng thử lại.', 'error') }
+    }
+    return {
+      campaign: thread => {
+        const campaign = find(thread.campaignId)
+        if (!campaign) return null
+        const account = useCampaignStore.getState().accounts.find(row => row.id === campaign.accountId)
+        const type = account?.flatformType
+        const platform = type === 'zalo' ? (account?.isZaloServer && !account.isZaloShowWeb ? 'zalo' : 'zalo-desktop') : type === 'sms' || type === 'facebook' || type === 'email' ? type : null
+        return { status: campaign.status, platform }
+      },
+      supports: kind => kind === 'tiep_tuc' || kind === 'tam_dung_chien_dich_khac' || (!!onDiagnosticAction && kind in ACTIONS),
+      run: (control, thread) => {
+        const campaign = find(thread.campaignId)
+        if (!campaign) { useUiStore.getState().showAlert('Không còn thấy chiến dịch này trong danh sách.', 'info'); return }
+        if (control.loai === 'tiep_tuc') {
+          if (campaign.status === 'tạm dừng') void setStatus(campaign.id, 'chờ xử lý')
+          return
+        }
+        if (control.loai === 'tam_dung_chien_dich_khac') {
+          const other = find(control.gia_tri.chien_dich_id)
+          if (!other || other.accountId !== campaign.accountId || !['chờ xử lý', 'đang chạy'].includes(other.status)) {
+            useUiStore.getState().showAlert('Chiến dịch đang giữ tài khoản không còn chạy hoặc không có trong danh sách.', 'info')
+            return
+          }
+          useUiStore.getState().showConfirm(`Tạm dừng chiến dịch "${other.name}" để tài khoản chạy chiến dịch "${campaign.name}"?`, () => setStatus(other.id, 'tạm dừng'),
+            { title: 'Tạm dừng chiến dịch đang giữ tài khoản', confirmText: 'Tạm dừng' })
+          return
+        }
+        const action = ACTIONS[control.loai]
+        if (action) onDiagnosticAction?.(campaign, action)
+      }
+    }
+  }, [onDiagnosticAction])
   const diagnosticAccount = accounts.find(account => account.id === assistantCampaign?.accountId)
   const diagnosticCampaignStatus = campaigns.find(campaign => campaign.id === assistantCampaignId)?.status
   const handleDiagnosticResume = async () => {
@@ -294,7 +339,7 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
           : <CampaignAssistantTab key={assistantCampaignId} campaign={assistantCampaign} />
       )}
       {showAiChat && <div className="ai-chat-host" hidden={activeTab !== 'assistant'}>
-        <AiChatTab request={aiChatRequest} active={isActive && activeTab === 'assistant'} onThreadChange={setAiChatThread} />
+        <AiChatTab request={aiChatRequest} active={isActive && activeTab === 'assistant'} onThreadChange={setAiChatThread} guide={guideHost} />
       </div>}
       {assistantMode === 'diagnostics' && !showAiChat && <div className="campaign-diagnostics-panel" hidden={activeTab !== 'assistant'}>
         {assistantCampaign && /^(facebook|zalo|email)_/.test(assistantCampaign.actionId)
