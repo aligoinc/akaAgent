@@ -49,6 +49,85 @@ export function assertPageIdentityWorkflow(workflow: WorkflowDef | null): assert
   }
 }
 
+/**
+ * Thời gian tối đa cho một lần chuyển về danh tính ban đầu, tính theo lúc máy THỨC (29/11/2026, khách 2538 trên Mac):
+ *  - Hạn cũ 45 giây đo bằng setTimeout: máy đi ngủ giữa lúc chuyển về thì lúc thức dậy hạn đã hết từ lâu, lần chuyển về bị huỷ ngay
+ *    ("Block bị huỷ trước khi sleep" sau 100–900 giây), tài khoản nằm lại ở Page.
+ *  - Block chuyển danh tính từ V663 chờ từng phần tử (menu 10 giây, mục tên 8 giây, đọc lại sau khi chọn): lúc Facebook tải chậm một lần
+ *    chuyển về mất 40–60 giây khi máy vẫn thức, quá hạn 45 giây (đo 28–29/11: lần đạt 14–28 giây, lần hỏng bị cắt ở 37–46 giây).
+ */
+export const PAGE_IDENTITY_RESTORE_BUDGET_MS = 120_000
+/** App đang thoát / bộ lập lịch đã dừng: giữ hạn ngắn như trước để không kéo dài lúc thoát (dấu trên máy lo phần chuyển về ở lần mở sau). */
+export const PAGE_IDENTITY_RESTORE_SHUTDOWN_BUDGET_MS = 45_000
+export const PAGE_IDENTITY_RESTORE_TIMEOUT_MESSAGE = 'Facebook phản hồi quá chậm.'
+const AWAKE_TICK_MS = 1_000
+/** Nhịp đếm trễ hơn mức này là máy vừa ngủ / đứng: khoảng đó không tính là thời gian đã chạy. */
+const AWAKE_TICK_CAP_MS = 2_000
+
+export interface PageIdentityRestoreOptions {
+  /** Hạn một lần thử, tính theo thời gian máy thức. */
+  budgetMs?: number
+  /** Số lần thử (mặc định 1). Lượt khôi phục từ dấu lúc mở lượt thử 2 lần trước khi báo FB07. */
+  attempts?: number
+  /** Đồng hồ đơn điệu (kiểm thử truyền đồng hồ giả). */
+  now?: () => number
+}
+
+/**
+ * Hẹn giờ theo thời gian máy thức: cộng dồn từng nhịp 1 giây, nhịp bị trễ (máy ngủ, tiến trình đứng) chỉ tính tối đa AWAKE_TICK_CAP_MS.
+ * Trả hàm huỷ hẹn giờ.
+ */
+export function startAwakeTimer(budgetMs: number, onExpire: () => void, now: () => number = () => performance.now()): () => void {
+  let used = 0
+  let last = now()
+  let done = false
+  const timer = setInterval(() => {
+    if (done) return
+    const current = now()
+    used += Math.min(Math.max(0, current - last), AWAKE_TICK_CAP_MS)
+    last = current
+    if (used < budgetMs) return
+    done = true
+    clearInterval(timer)
+    onExpire()
+  }, AWAKE_TICK_MS)
+  return () => { done = true; clearInterval(timer) }
+}
+
+/**
+ * Bọc trang để kết thúc được lời gọi đang chờ: navigate (loadURL chờ mọi tài nguyên) và evaluate (chờ trang hết "đang tải") không nghe
+ * tín hiệu huỷ, block chỉ thấy tín hiệu ở lần helpers.sleep kế tiếp nên lần chuyển về từng treo tới 15 phút sau khi hết hạn.
+ */
+function abandonablePage(page: PageController): { page: PageController; abandon(error: Error): void } {
+  const pending = new Set<(error: Error) => void>()
+  let abandoned: Error | null = null
+  const proxy = new Proxy(page, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver)
+      if (typeof value !== 'function') return value
+      return (...args: unknown[]) => {
+        const result = (value as (...input: unknown[]) => unknown).apply(target, args)
+        if (!result || typeof (result as Promise<unknown>).then !== 'function') return result
+        const call = result as Promise<unknown>
+        if (abandoned) { call.catch(() => undefined); return Promise.reject(abandoned) }
+        return new Promise<unknown>((resolve, reject) => {
+          pending.add(reject)
+          call.then(resolve, reject).finally(() => pending.delete(reject))
+        })
+      }
+    }
+  })
+  return {
+    page: proxy,
+    abandon(error: Error): void {
+      abandoned = error
+      const rejects = [...pending]
+      pending.clear()
+      for (const reject of rejects) reject(error)
+    }
+  }
+}
+
 /** Per-execution state only. All Facebook interactions run in the saved workflow. */
 export class FacebookCampaignPageIdentity {
   originalIdentityName = ''
@@ -97,13 +176,22 @@ export class FacebookCampaignPageIdentity {
     }
   }
 
+  /**
+   * Lượt này đã chuyển sang Page, chưa chuyển về và chưa bắt đầu chuyển về: nơi gọi có thể hoãn việc chuyển về (máy sắp ngủ) và để dấu
+   * trên máy cho lượt kế tiếp của tài khoản lo.
+   */
+  get restoreDeferrable(): boolean {
+    return this.switchAttempted && !this.restored && !this.restorePromise && !!this.originalIdentityName
+  }
+
   restore(
     run: (workflow: WorkflowDef, variables: Record<string, unknown>, page: PageController, context: RunContext) => Promise<RunResult>,
-    context: RunContext
+    context: RunContext,
+    options: PageIdentityRestoreOptions = {}
   ): Promise<void> {
     if (this.restorePromise) return this.restorePromise
     if (!this.switchAttempted || this.restored) return Promise.resolve()
-    this.restorePromise = this.performRestore(run, context).catch(error => {
+    this.restorePromise = this.performRestore(run, context, options).catch(error => {
       this.restoreError = error instanceof Error ? error : new Error(String(error))
       throw this.restoreError
     })
@@ -112,23 +200,51 @@ export class FacebookCampaignPageIdentity {
 
   private async performRestore(
     run: (workflow: WorkflowDef, variables: Record<string, unknown>, page: PageController, context: RunContext) => Promise<RunResult>,
-    context: RunContext
+    context: RunContext,
+    options: PageIdentityRestoreOptions
   ): Promise<void> {
     if (!this.originalIdentityName) throw new Error('Không còn tên danh tính ban đầu để chuyển về.')
-    if (!this.page?.isConnected()) throw new Error('Trình duyệt đã đóng, không chuyển về được danh tính ban đầu.')
+    const attempts = Math.max(1, Math.floor(options.attempts ?? 1))
+    let lastError: unknown = null
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      if (!this.page?.isConnected()) throw new Error('Trình duyệt đã đóng, không chuyển về được danh tính ban đầu.')
+      try {
+        await this.restoreOnce(run, context, this.page, options)
+        return
+      } catch (error) {
+        lastError = error
+      }
+    }
+    throw lastError
+  }
+
+  private async restoreOnce(
+    run: (workflow: WorkflowDef, variables: Record<string, unknown>, page: PageController, context: RunContext) => Promise<RunResult>,
+    context: RunContext,
+    page: PageController,
+    options: PageIdentityRestoreOptions
+  ): Promise<void> {
     const cleanup = new AbortController()
+    const guarded = abandonablePage(page)
     // Never race a still-running block against resource release. The fresh
     // signal bounds sleeps/navigation retries while the awaited engine drains.
-    const timer = setTimeout(() => cleanup.abort(), 45_000)
+    // Hết hạn: bật tín hiệu huỷ rồi kết thúc lời gọi đang chờ trên trang, block ném lại lỗi (tín hiệu đã bật) và lượt kết thúc ngay.
+    const budgetMs = typeof options.budgetMs === 'number' && options.budgetMs > 0 ? options.budgetMs : PAGE_IDENTITY_RESTORE_BUDGET_MS
+    const stopTimer = startAwakeTimer(budgetMs, () => {
+      cleanup.abort()
+      guarded.abandon(new Error(PAGE_IDENTITY_RESTORE_TIMEOUT_MESSAGE))
+    }, typeof options.now === 'function' ? options.now : undefined)
     try {
-      const result = await run(this.workflow, { ...this.variables(), pageIdentityRestoreOnly: true }, this.page, {
+      const result = await run(this.workflow, { ...this.variables(), pageIdentityRestoreOnly: true }, guarded.page, {
         ...context, signal: cleanup.signal,
         onStepProgress: step => { this.observe(step); context.onStepProgress?.(step) }
       })
       if (result.status !== 'completed' || !this.restored) {
+        // Hết hạn: câu của block lúc bị huỷ ("Block bị huỷ trước khi sleep"…) không nói gì với khách.
+        if (cleanup.signal.aborted) throw new Error(PAGE_IDENTITY_RESTORE_TIMEOUT_MESSAGE)
         const failed = result.steps.find(step => step.status === 'error')
         throw new Error(failed?.error || result.error || 'Không chuyển về được danh tính ban đầu.')
       }
-    } finally { clearTimeout(timer) }
+    } finally { stopTimer() }
   }
 }

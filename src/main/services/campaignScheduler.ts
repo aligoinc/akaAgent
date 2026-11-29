@@ -27,7 +27,10 @@ import { callSendExclusionRuntime } from '../data/repositories/campaignSendExclu
 import { readZaloApiFriendStatus, resolveZaloAccountTagSettings, isZaloLabelSkipResult } from '../../shared/zaloAuxiliaryActions'
 import { recordAccountLog, recordAccountState, recordCampaignState, clearAccountCampaignLogContext } from './accountLogService'
 import { accountOperationRegistry } from './accountOperationRegistry'
-import { FacebookCampaignPageIdentity, PAGE_IDENTITY_NODE_PREFIX } from './facebookCampaignPageIdentity'
+import {
+  FacebookCampaignPageIdentity, PAGE_IDENTITY_NODE_PREFIX, PAGE_IDENTITY_RESTORE_BUDGET_MS, PAGE_IDENTITY_RESTORE_SHUTDOWN_BUDGET_MS,
+  type PageIdentityRestoreOptions
+} from './facebookCampaignPageIdentity'
 import { validateCampaignPageIdentity } from '../data/repositories/facebookPageIdentityRepository'
 import { getWorkflow, getWorkflowByName } from '../data/repositories/workflowV2Repository'
 import { WebEnrichmentService } from './webEnrichmentService'
@@ -121,7 +124,10 @@ import { ENGINE_STALE_STATUS_PROBE_MS, staleRunningEngineCampaigns } from './sta
 import { resolveEngineStep, type ResolvedEngineStep } from '../engineAdapters/facebook/stepCatalog'
 import { blockFailureOutcome, detailInputOutcome, facebookPageStateSignal, interruptedOutcome, FACEBOOK_STATUS_VALUES, type MilestoneOutcome } from '../engineAdapters/facebook/milestoneOutcomes'
 import { hasPageSigns, pickFacebookErrorSign, PAGE_SIGN_TEXTS_SCRIPT, PAGE_SIGN_TIMEOUT_MS, rewriteFacebookSignMessage, type FacebookErrorSign } from '../engineAdapters/facebook/errorSigns'
-import { clearFacebookIdentityMarker, readFacebookIdentityMarker, writeFacebookIdentityMarker, type FacebookIdentityMarker } from '../engineAdapters/facebook/identityMarker'
+import {
+  clearFacebookIdentityMarker, readFacebookIdentityMarker, recordFacebookIdentityRestoreFailure, writeFacebookIdentityMarker,
+  type FacebookIdentityMarker
+} from '../engineAdapters/facebook/identityMarker'
 import { parseNavigationError } from '../engineAdapters/facebook/navigationError'
 import { cleanupScreenshots, findErrorScreenshots, gzipErrorDom, PAGE_DOM_MAX_CHARS, PAGE_DOM_SCRIPT, PAGE_DOM_TIMEOUT_MS, readErrorScreenshotDataUrl,
   saveErrorEvidence, screenshotAllowed } from '../engineAdapters/facebook/errorScreenshots'
@@ -6377,6 +6383,8 @@ export class CampaignScheduler {
     if (pendingRestore && issues.length === 0) {
       const restored = await this.restoreAbandonedFacebookIdentity(account, pendingRestore).catch(error => error as Error)
       if (restored instanceof Error) {
+        // Giữ dấu cho lượt kế (khách bấm chạy lại là app tự chuyển về); hỏng đủ số lượt thì bỏ dấu để tài khoản không kẹt mãi ở FB07.
+        recordFacebookIdentityRestoreFailure(account.id, pendingRestore)
         issue('err_fb_identity_restore_failed', 'FB07', `Không chuyển về được danh tính ban đầu của tài khoản: ${restored.message}`, 'identity')
       }
     }
@@ -6524,9 +6532,23 @@ export class CampaignScheduler {
     unit.closed = true
     const { account, campaign } = unit
     try {
-      if (unit.pageIdentity) {
-        await this.restoreFacebookPageIdentity(campaign.id).then(() => clearFacebookIdentityMarker(account.id))
-          .catch(error => console.error('[CampaignEngine] Facebook identity restore failed:', error))
+      const identity = unit.pageIdentity
+      if (identity) {
+        if (identity.restoreDeferrable && this.running && this.startWorkGate?.() === false) {
+          // Lượt dừng vì máy sắp ngủ / đang ngủ (bộ giữ systemSleepGuard, 29/11/2026): chuyển về lúc này sẽ bị cắt ngang giữa chừng (Mac
+          // của khách 2538: 100–900 giây rồi hỏng, tài khoản nằm lại ở Page). Không chuyển về bây giờ; dấu trên máy còn nguyên nên lượt kế
+          // tiếp của tài khoản, khi máy đã thức hẳn, chuyển về trước khi nhận data (restoreAbandonedFacebookIdentity).
+          writeFacebookIdentityMarker(account.id, { campaignId: campaign.id, workflowId: identity.workflow.id,
+            originalIdentityName: identity.originalIdentityName, originalIdentityIsPage: identity.originalIdentityIsPage })
+          console.info('[CampaignEngine] Hoãn chuyển về danh tính ban đầu vì máy sắp ngủ:', { accountId: account.id, campaignId: campaign.id })
+        } else {
+          // Chỉ xoá dấu khi chính lượt này đã chuyển sang Page và đã chuyển về xong. Lượt chưa chuyển gì (ví dụ lượt vừa báo FB07 vì không
+          // chuyển về được danh tính của lượt trước) không được xoá dấu của lượt trước: mất dấu là mất tên danh tính ban đầu, lượt sau đọc
+          // Page thành "danh tính ban đầu" và tài khoản ở lại Page.
+          await this.restoreFacebookPageIdentity(campaign.id)
+            .then(() => { if (identity.switchAttempted) clearFacebookIdentityMarker(account.id) })
+            .catch(error => console.error('[CampaignEngine] Facebook identity restore failed:', error))
+        }
       }
       // Nghỉ / lướt FB trước khi chờ hạn mức giờ (browseFacebookBeforeHourlyWait của bộ cũ): lượt dừng vì hết lượt trong giờ.
       const wait = (result?.detail?.claim as { wait?: { gate?: string; errorCode?: string | null } } | undefined)?.wait
@@ -6624,9 +6646,11 @@ export class CampaignScheduler {
     identity.originalIdentityIsPage = marker.originalIdentityIsPage ?? null
     identity.switchAttempted = true
     identity.page = (await this.getAutomationPage(account, campaign.id)).page
+    // Thử 2 lần trước khi báo FB07 (tạm dừng tài khoản, khách phải tự đổi tay): lần đầu ngay sau khi máy thức dậy hay hỏng vì mạng /
+    // Facebook chưa kịp tải (28–29/11/2026: cả hai lần tài khoản của khách 2538 bị tạm dừng đều là lần chuyển về này bị cắt ở 45 giây).
     await identity.restore((wf, variables, page, context) => this.engineV2.run(wf, variables, page, context), {
       accountId: account.id, campaignId: campaign.id, organizationId: campaign.organizationId, persist: true
-    })
+    }, { ...this.pageIdentityRestoreOptions(), attempts: 2 })
     clearFacebookIdentityMarker(account.id)
     await this.logCampaignProgress(campaign, `ℹ️ Đã chuyển tài khoản "${account.name}" về danh tính ban đầu sau lượt chạy bị gián đoạn`, { engine: true })
   }
@@ -20234,6 +20258,11 @@ export class CampaignScheduler {
     await this.releaseRunningAccount(account.id)
   }
 
+  /** Hạn một lần chuyển về danh tính ban đầu (tính theo thời gian máy thức); app đang thoát thì giữ hạn ngắn. */
+  private pageIdentityRestoreOptions(): PageIdentityRestoreOptions {
+    return { budgetMs: this.running ? PAGE_IDENTITY_RESTORE_BUDGET_MS : PAGE_IDENTITY_RESTORE_SHUTDOWN_BUDGET_MS }
+  }
+
   private async restoreFacebookPageIdentity(campaignId: number): Promise<void> {
     const identity = this.facebookPageIdentities?.get(campaignId)
     if (!identity) return
@@ -20252,7 +20281,7 @@ export class CampaignScheduler {
         onStepProgress: step => {
           try { this.mainWindow.webContents.send(IPC_EVENTS_V2.RUN_PROGRESS, { runKey: `campaign-${campaignId}`, step }) } catch {}
         }
-      })
+      }, this.pageIdentityRestoreOptions())
     } catch (error) {
       if (!this.facebookPageRestoreFailures.has(campaignId)) {
         this.facebookPageRestoreFailures.add(campaignId)
