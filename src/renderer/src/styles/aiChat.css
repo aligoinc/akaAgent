@@ -131,3 +131,28 @@
 .ai-chat-message-images { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .ai-chat-message-images a { display: block; overflow: hidden; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-tertiary); line-height: 0; }
 .ai-chat-message-images img { max-width: 132px; height: 88px; display: block; object-fit: cover; }
+
+/* Hỏi đáp chiến dịch, khuôn "khách tự xử lý": giờ tự chạy lại, link video, nút điều khiển, "Đã xử lý được chưa?". */
+.ai-chat-guide-resume { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--text-secondary); font-size: var(--fs-xs); }
+.ai-chat-guide-resume svg { color: var(--accent-primary-text); flex-shrink: 0; }
+.ai-chat-guide-video-link {
+  display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 8px 10px; color: var(--text-primary); font-size: var(--fs-xs); text-decoration: none;
+  border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-secondary);
+}
+.ai-chat-guide-video-link:hover { border-color: var(--accent-primary); }
+.ai-chat-guide-video-link span { flex: 1; min-width: 0; }
+.ai-chat-guide-video-link svg { flex-shrink: 0; color: var(--accent-primary-text); }
+.ai-chat-guide-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ai-chat-guide-controls.expired { align-items: center; color: var(--text-tertiary); font-size: var(--fs-xs); }
+.ai-chat-guide-solved {
+  display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-default);
+  color: var(--text-secondary); font-size: var(--fs-xs);
+}
+.ai-chat-guide-solved > span { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; }
+.ai-chat-guide-solved button {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 44px; height: 24px; padding: 0 10px; justify-content: center; color: var(--text-secondary);
+  border: 1px solid var(--border-default); border-radius: 12px; background: transparent; cursor: pointer; font-size: var(--fs-xs);
+}
+.ai-chat-guide-solved button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-tertiary); }
+.ai-chat-guide-solved button.active { color: var(--accent-primary-text); border-color: var(--accent-primary); background: rgba(99, 102, 241, .1); }
+.ai-chat-guide-solved button.active.down { color: var(--accent-error-text); border-color: var(--accent-error); background: rgba(244, 63, 94, .08); }
