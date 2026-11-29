@@ -1,0 +1,120 @@
+{
+ "nodes": [
+  {
+   "wf": 321,
+   "node": "click_post",
+   "config": {
+    "screenshotCaptureOn": "failure",
+    "screenshotCaptureTiming": "after"
+   },
+   "blockId": "2847"
+  },
+  {
+   "wf": 321,
+   "node": "type_content",
+   "config": {},
+   "blockId": "2845"
+  },
+  {
+   "wf": 328,
+   "node": "click_post",
+   "config": {
+    "screenshotCaptureOn": "failure",
+    "verifyPostAfterClick": true,
+    "screenshotCaptureTiming": "after"
+   },
+   "blockId": "2847"
+  },
+  {
+   "wf": 328,
+   "node": "type_content",
+   "config": {},
+   "blockId": "2845"
+  }
+ ],
+ "steps": [
+  {
+   "id": 2,
+   "note": "V560: Bấm Đăng (cú gửi cuối: click fb_post_button).",
+   "node_id": null,
+   "block_id": 2847,
+   "send_ops": [
+    "click:fb_post_button"
+   ],
+   "is_active": true,
+   "step_kind": "delivery",
+   "action_code": "fb_post_group",
+   "result_mode": "action_result",
+   "workflow_id": 321,
+   "commit_level": 2,
+   "action_code_from": null,
+   "legacy_milestone": null,
+   "reviewed_code_md5": "4389c339487296b488aa010edb3ddcef"
+  },
+  {
+   "id": 3,
+   "note": "V560: Bấm Đăng (cú gửi cuối: click fb_post_button).",
+   "node_id": null,
+   "block_id": 2847,
+   "send_ops": [
+    "click:fb_post_button"
+   ],
+   "is_active": true,
+   "step_kind": "delivery",
+   "action_code": "fb_post_my_profile",
+   "result_mode": "action_result",
+   "workflow_id": 328,
+   "commit_level": 2,
+   "action_code_from": null,
+   "legacy_milestone": null,
+   "reviewed_code_md5": "4389c339487296b488aa010edb3ddcef"
+  }
+ ],
+ "blocks": [
+  {
+   "id": 2845,
+   "md5": "d6c5e9a59ac466b0ba8101bf3f74d4a2",
+   "code": "// Centralized AI rewrite via ai_using.\nconst __aiRewriteUsingCode = \"fb_type_post_content_rewrite\";\nconst __extractAIText = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'string') return value.trim();\n  if (typeof value === 'number' || typeof value === 'boolean') return String(value).trim();\n  if (Array.isArray(value)) return value.map(__extractAIText).filter(Boolean).join('\\n').trim();\n  if (typeof value === 'object') {\n    const data = value;\n    const direct = data.content ?? data.data ?? data.Data ?? data.text ?? data.output ?? data.response ?? data.message ?? data.Message ?? data.answer ?? data.result;\n    if (direct !== undefined && direct !== null && direct !== value) {\n      const directText = __extractAIText(direct);\n      if (directText) return directText;\n    }\n    try { return JSON.stringify(value); } catch { return String(value); }\n  }\n  return String(value || '').trim();\n};\nconst __callCentralAI = async (usingCode, payload) => {\n  if (!usingCode) throw new Error('Thiếu mã cấu hình AI');\n  if (typeof helpers.callAIUsing !== 'function') throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  const result = await helpers.callAIUsing(usingCode, payload || {});\n  if (result && result.unsupported) throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  if (!result || result.ok !== true) throw new Error(String(result && result.error ? result.error : 'AI lỗi'));\n  return result;\n};\nconst __callAIText = async (usingCode, payload) => {\n  const result = await __callCentralAI(usingCode, payload);\n  return __extractAIText(result && (result.content ?? result.data ?? result.text ?? result.output ?? result.response ?? result.rawResponse ?? result));\n};\nconst __callAIRewriteContent = async (content) => {\n  const text = String(content || '');\n  return await __callAIText(__aiRewriteUsingCode, {\n    content: text,\n    question: text,\n    source: 'aka_agent'\n  });\n};\n\nconst formattedContentEnabled = vars.formattedContentEnabled === true\nconst shouldRewriteContentEachRun = vars.rewriteContentEachRun === true && !formattedContentEnabled\nconst escapeHtml = (value) => String(value || '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;')\n\nconst formatTemplateDate = (dayKey, formatKey) => {\n  const d = new Date()\n  const key = String(dayKey || 'TODAY').toUpperCase()\n  if (key === 'TOMORROW') d.setDate(d.getDate() + 1)\n  if (key === 'YESTERDAY') d.setDate(d.getDate() - 1)\n\n  const dd = String(d.getDate()).padStart(2, '0')\n  const mm = String(d.getMonth() + 1).padStart(2, '0')\n  const yyyy = String(d.getFullYear())\n  const format = String(formatKey || 'DD/MM/YYYY').toUpperCase()\n  return format === 'MM/DD/YYYY'\n    ? mm + '/' + dd + '/' + yyyy\n    : dd + '/' + mm + '/' + yyyy\n}\n\nconst renderContentTemplate = async (raw, options = {}) => {\n  let rendered = String(raw || '')\n\n  if (/#\\{\\s*FULL_NAME\\s*\\}/i.test(rendered)) {\n    let fullName = String(vars.campaignInputDataName || vars.inputDataName || '').trim()\n    if (!fullName && options.resolveFullNameFromPage) {\n      const nameXpath = \"//*[contains(@class,'xxymvpz x1dyh7pn')]\"\n      try {\n        const found = await page.waitForSelector(nameXpath, { timeout: 3000 }).catch(() => false)\n        if (found) fullName = String(await page.getText(nameXpath).catch(() => '') || '').trim()\n      } catch (e) {\n        fullName = ''\n      }\n    }\n    rendered = rendered.replace(\n      /#\\{\\s*FULL_NAME\\s*\\}/gi,\n      formattedContentEnabled ? escapeHtml(fullName) : fullName\n    )\n  }\n\n  rendered = rendered.replace(\n    /#\\{\\s*(TODAY|TOMORROW|YESTERDAY)\\s*(?:\\(\\s*(DD\\/MM\\/YYYY|MM\\/DD\\/YYYY)\\s*\\))?\\s*\\}/gi,\n    (_match, dayKey, formatKey) => formatTemplateDate(dayKey, formatKey)\n  )\n\n  return rendered\n}\n\nconst rewriteContentForRun = async (raw) => {\n  const original = String(raw || '')\n  const content = original.trim()\n  if (!shouldRewriteContentEachRun || !content) return original\n\n  try {\n    const rewritten = await __callAIRewriteContent(content)\n    if (!rewritten) throw new Error('AI trả về nội dung không hợp lệ.')\n    helpers.log('Đã viết lại nội dung bằng AI')\n    return rewritten\n  } catch (e) {\n    const message = e && e.message ? String(e.message) : String(e)\n    helpers.log('AI viết lại nội dung lỗi, dùng nội dung gốc: ' + message)\n    return original\n  }\n}\n\nlet text\nif (typeof helpers.prepareCampaignContent === 'function') {\n  const prepared = await helpers.prepareCampaignContent({\n    rewriteCode: __aiRewriteUsingCode,\n    sourceText: vars.campaignSourceText || '',\n    sourceMedia: vars.campaignSourceMedia || []\n  })\n  text = prepared.content\n  vars.campaignContent = prepared.content\n  vars.images = prepared.media\n  vars.contentVariantIndex = prepared.variantIndex\n} else {\n  text = String(input.content || vars.campaignContent || '')\n  text = await renderContentTemplate(text)\n  text = await rewriteContentForRun(text)\n}\n\nconst backgroundButtonSelector = await helpers.element('FbComposerBackgroundButton')\nconst backgroundOptionSelector = await helpers.element('FbComposerBackgroundOption')\n\nasync function rawClick(selector, options) {\n  return await page.evaluate(`\n    const selector = __args[0];\n    const options = __args[1] || {};\n    function xpathAll(xpath) {\n      const out = [];\n      try {\n        const result = document.evaluate(xpath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n        for (let i = 0; i < result.snapshotLength; i++) {\n          const item = result.snapshotItem(i);\n          if (item) out.push(item);\n        }\n      } catch {}\n      return out;\n    }\n    function clickSynthetic(el) {\n      try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch {}\n      const init = { bubbles: true, cancelable: true, view: window };\n      const p = Object.assign({}, init, { pointerId: 1, pointerType: 'mouse', isPrimary: true });\n      try { el.dispatchEvent(new PointerEvent('pointerdown', p)); } catch {}\n      try { el.dispatchEvent(new MouseEvent('mousedown', init)); } catch {}\n      try { el.dispatchEvent(new PointerEvent('pointerup', p)); } catch {}\n      try { el.dispatchEvent(new MouseEvent('mouseup', init)); } catch {}\n      try { el.click(); } catch {}\n    }\n    const arr = xpathAll(selector);\n    let el = null;\n    if (options.last === true) el = arr[arr.length - 1] || null;\n    else if (typeof options.index === 'number') el = arr[options.index] || null;\n    else el = arr[0] || null;\n    if (!el) return { clicked: false, count: arr.length, label: '' };\n    const label = el.getAttribute('aria-label') || String(el.innerText || el.textContent || '').trim();\n    clickSynthetic(el);\n    return { clicked: true, count: arr.length, label };\n  `, selector, options || {})\n}\n\nasync function rawCount(selector) {\n  return await page.evaluate(`\n    const selector = __args[0];\n    try {\n      const result = document.evaluate(selector, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n      return result.snapshotLength;\n    } catch {\n      return 0;\n    }\n  `, selector)\n}\n\nconst dialog = await helpers.element('fb_composer_dialog')\nawait page.waitForSelector(dialog, { timeout: 10000 })\nif (!formattedContentEnabled) await helpers.sleep(800, signal)\nif (!formattedContentEnabled && vars.postWithBackground === true && String(text || '').trim()) {\n  try {\n    helpers.log('Đang chọn phông nền bài viết')\n    const showBackgroundSelectBtn = await rawClick(backgroundButtonSelector)\n    if (showBackgroundSelectBtn && showBackgroundSelectBtn.clicked === true) {\n      await helpers.sleep(Number(vars.facebookStepMs || 1000) + 1000, signal)\n      const backgroundCount = await rawCount(backgroundOptionSelector)\n      if (backgroundCount > 0) {\n        const iBg = Math.floor(Math.random() * backgroundCount)\n        await rawClick(backgroundOptionSelector, { index: iBg })\n        await helpers.sleep(Number(vars.facebookStepMs || 1000) + 1000, signal)\n      }\n    }\n  } catch (e) {\n    const errMessage = e && e.message ? String(e.message) : String(e)\n    helpers.log('Chọn phông nền lỗi, tiếp tục đăng bài: ' + errMessage)\n  }\n}\nif (formattedContentEnabled) {\n  text = String(text || '')\n  await page.focus(dialog)\n  await helpers.sleep(Number(vars.facebookStepMs || input.facebookStepMs || 1000), signal)\n  try {\n    await page.paste(dialog, text, { mimeType: 'text/html' })\n  } catch (e) {\n    if (signal && signal.aborted) throw e\n    await page.paste(dialog, text, { mimeType: 'text/html' })\n  }\n  await page.insertText(' ')\n} else {\n  await page.fill(dialog, text)\n}\nreturn { typed: true, content: text, rewrittenContent: shouldRewriteContentEachRun }\n",
+   "name": "[engine] fb_type_post_content"
+  },
+  {
+   "id": 2847,
+   "md5": "4389c339487296b488aa010edb3ddcef",
+   "code": "\nlet nextClicked = false\ntry {\n  const nextSelector = await helpers.element('FbComposerNextButton')\n  const nextButton = await page.$(nextSelector)\n  if (nextButton) {\n    await page.click(nextSelector)\n    nextClicked = true\n  }\n} catch {}\n\nif (nextClicked) await helpers.sleep(2000, signal)\n\nconst publishMedia = Array.isArray(vars.images) ? vars.images : []\nconst publishHasVideo = publishMedia.some(path => /^data:video\\//i.test(String(path || '')) || /\\.(3g2|3gp|avi|m2ts|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)(?:[?#].*)?$/i.test(String(path || '')))\nconst publishTimeoutMs = publishHasVideo ? 180000 : 60000\n// Match the existing Group visibility check; a disabled button still exists.\nasync function postSubmitButtonIsVisible(selector) {\n  return await page.evaluate(`\n    const result = document.evaluate(__args[0], document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < result.snapshotLength; i++) {\n      const el = result.snapshotItem(i);\n      const style = window.getComputedStyle(el);\n      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;\n      const rect = el.getBoundingClientRect();\n      if (rect.width > 0 && rect.height > 0) return true;\n    }\n    return false;\n  `, selector);\n}\n\nconst btn = await helpers.element('fb_post_button')\nawait page.waitForSelector(btn, { timeout: 10000 })\nawait page.click(btn)\nvars.facebookPostPublishStartedAt = Date.now()\nif (input.verifyPostAfterClick === true) {\n  while (true) {\n    if (signal.aborted) throw new Error('Đã dừng chờ xác nhận đăng bài')\n    if (!await postSubmitButtonIsVisible(btn)) {\n      return { ok: true, posted: true, submitClosed: true, publishTimeoutMs }\n    }\n    const remainingMs = publishTimeoutMs - (Date.now() - vars.facebookPostPublishStartedAt)\n    if (remainingMs <= 0) throw new Error('Form đăng bài chưa đóng sau ' + (publishTimeoutMs / 1000) + ' giây')\n    await helpers.sleep(Math.min(500, remainingMs), signal)\n  }\n}\n// Group retains its separate verify block and frequency-limit policy.\nawait helpers.sleep(3000, signal)\nreturn { posted: true }\n",
+   "name": "[engine] fb_click_post_button"
+  }
+ ],
+ "readAt": "2026-11-29T09:18:19.866267+00:00",
+ "elements": [
+  {
+   "name": "fb_composer_dialog",
+   "xpath": "//*[@role='dialog']//*[@contenteditable='true'] | //form[@method='POST']//*[contains(@class,'notranslate')]"
+  },
+  {
+   "name": "fb_post_button",
+   "xpath": "//*[@role='dialog']//*[(@aria-label='Đăng' or @aria-label='Post') and @role='button'] | //*[not(@aria-hidden)]/form//*[@role='button' and (contains(.,'Post') or .='Đăng')]"
+  },
+  {
+   "name": "FbComposerForm",
+   "xpath": "//*[@role='dialog']//form[@method='POST']"
+  },
+  {
+   "name": "FbComposerNextButton",
+   "xpath": "//*[@role='button' and (contains(.,'Next') or contains(.,'Tiếp'))]"
+  },
+  {
+   "name": "GroupPostSubmitButtonAfterClick",
+   "xpath": "//*[not(@aria-hidden)]/form//*[@role='button' and (contains(.,'Post') or .='Đăng')]"
+  }
+ ],
+ "sourceBlocks": [
+  {
+   "id": 28,
+   "md5": "d6c5e9a59ac466b0ba8101bf3f74d4a2"
+  },
+  {
+   "id": 30,
+   "md5": "4389c339487296b488aa010edb3ddcef"
+  }
+ ]
+}
