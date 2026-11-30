@@ -85,7 +85,7 @@ import { parseZaloShareRepeatMinutes, supportsZaloShareRepeat } from '../../shar
 import { CAMPAIGN_REPEAT_NO_DATA_ACTIONS, campaignRepeatUnits } from '../../shared/campaignRepeat'
 import { BlockResult, IPC_EVENTS_V2, RunStepV2 } from '../../shared/v2Types'
 import { PageController, PageControllerRegistry } from '../v2/runtime/pageController'
-import { BlockScreenshotCaptureRequest, WorkflowBlocksUnavailableError, WorkflowEngineV2, type RunResult, type WorkflowNodeHookInfo } from '../v2/runtime/workflowEngine'
+import { BlockScreenshotCaptureRequest, WorkflowBlocksUnavailableError, WorkflowEngineV2, waitOrAbort, type RunResult, type WorkflowNodeHookInfo } from '../v2/runtime/workflowEngine'
 import type { BlockRuntimeHelpers, BlockRuntimeMetadata, GroupPendingContentCheckOptions, GroupPendingContentCheckResult } from '../v2/runtime/blockHelpers'
 import { BackgroundPageManager } from '../v2/runtime/backgroundPageManager'
 import {
@@ -107,7 +107,7 @@ import { getCurrentUser } from '../data/currentUser'
 import { DesktopEngineRunner } from '../engineAdapters/desktopEngineRunner'
 import { serverEngineGate } from '../engineAdapters/serverEngineGate'
 import { ENGINE_OBSERVATION_TTL_MS, engineWaitMessage, isEngineWaitingReason, type EngineClaimObservation } from '../engineAdapters/engineWaitReason'
-import { takeEngineContentIndex } from '../engineAdapters/desktopEngineData'
+import { ContentIndexRefusedError, takeEngineContentIndex } from '../engineAdapters/desktopEngineData'
 import type { DesktopFacebookHost, FacebookUnitSession } from '../engineAdapters/facebook/desktopFacebookRunner'
 import type { DesktopWebHost, WebUnitSession } from '../engineAdapters/web/desktopWebRunner'
 import { webScanSleepSeconds } from '../engineAdapters/web/desktopWebRunner'
@@ -842,6 +842,8 @@ const COMMENT_SEEDING_POST_ACTION_ID = 'facebook_comment_seeding_post'
 const MESSAGE_FRIEND_ACTION_ID = 'facebook_message_friend'
 const MESSAGE_UID_ACTION_ID = 'facebook_message_uid'
 const PAGE_INBOX_MESSAGE_ACTION_ID = 'facebook_page_to_message'
+/** Lấy vị trí câu nội dung (xoay vòng) hỏng vì mạng: lấy lại sau các khoảng này rồi mới báo lỗi. */
+const CONTENT_INDEX_RETRY_MS = [1_000, 3_000] as const
 const PAGE_POST_ACTION_ID = 'facebook_page_post'
 const NEWSFEED_INTERACTION_ACTION_ID = 'facebook_newsfeed_interaction'
 const FACEBOOK_JOIN_GROUP_ACTION_ID = 'facebook_join_group'
@@ -6735,8 +6737,19 @@ export class CampaignScheduler {
     const mediaTempPaths: string[] = []
     this.campaignContentMediaPaths.set(campaign.id, mediaTempPaths)
     // Nội dung xoay vòng kiểu mới (campaignContentPreparationVersion = 1): lấy vị trí theo lease engine thay cho token bộ cũ.
-    this.engineContentIndexTakers.set(campaign.id, (actionCode, variantCount) =>
-      takeEngineContentIndex(api.targetRunId, api.leaseToken, actionCode, variantCount, { signal: api.signal, timeoutMs: 20_000 }))
+    // Lời gọi hỏng (mạng, quá giờ, phiên vừa hết hạn) thì lấy lại (chưa gõ, chưa gửi gì); lấy lại sau khi DB đã ghi mà mất câu trả lời thì chỉ
+    // lệch một câu xoay vòng.
+    this.engineContentIndexTakers.set(campaign.id, async (actionCode, variantCount) => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await takeEngineContentIndex(api.targetRunId, api.leaseToken, actionCode, variantCount, { signal: api.signal, timeoutMs: 20_000 })
+        } catch (error) {
+          const signal = this.activeV2Aborts.get(campaign.id)?.signal ?? api.signal
+          if (attempt >= CONTENT_INDEX_RETRY_MS.length || api.signal.aborted || error instanceof ContentIndexRefusedError
+            || !await waitOrAbort(CONTENT_INDEX_RETRY_MS[attempt], signal)) throw error
+        }
+      }
+    })
     const rotation = await this.resolveFacebookEngineContentRotation(unit, detail)
     let page: PageController | null = null
     const trace = new PageTrace()
