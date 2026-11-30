@@ -187,13 +187,6 @@ export default function TopBar({
           ? <FacebookMessagesNavTooltip id="app-sidebar-fb-messages-tooltip" summary={facebookUnread} />
           : undefined
       }] : []),
-      ...(canOpenKeywordBot ? [{
-        key: 'keyword-bot',
-        label: 'Bot từ khoá',
-        icon: <MessageSquareReply size={18} />,
-        active: activePage === 'keyword-bot',
-        onClick: () => onPageChange('keyword-bot')
-      }] : []),
       {
         key: 'data-scan',
         label: 'Quét data',
@@ -219,6 +212,13 @@ export default function TopBar({
         icon: <Bot size={18} />,
         active: activePage === 'event-bot',
         onClick: () => onPageChange('event-bot')
+      }] : []),
+      ...(canOpenKeywordBot ? [{
+        key: 'keyword-bot',
+        label: 'Bot từ khoá',
+        icon: <MessageSquareReply size={18} />,
+        active: activePage === 'keyword-bot',
+        onClick: () => onPageChange('keyword-bot')
       }] : []),
       {
         key: 'content-templates',
@@ -248,7 +248,7 @@ export default function TopBar({
       }
     ]
 
-    const afterBrowserIndex = 2 + (canOpenFacebookMessages ? 1 : 0) + (canOpenKeywordBot ? 1 : 0)
+    const afterBrowserIndex = canOpenFacebookMessages ? 3 : 2
     if (canOpenChat) {
       items.splice(afterBrowserIndex, 0, {
         key: 'chat', label: 'akaChat', icon: <MessageSquare size={18} />,

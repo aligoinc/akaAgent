@@ -33,10 +33,11 @@ async function main() {
     await db.query(FIXTURE)
     await db.query(UP)
     await db.query("UPDATE public.auto_system_settings SET value = '{\"channels\":{\"facebook_messenger\":{\"audience\":\"all\"}}}' WHERE key = 'keyword_bot'")
+    const rpcDb = await cluster.connect() // lời gọi của trang đổi vai trong giao dịch, bài đọc database bằng kết nối khác
     let queue = Promise.resolve()
     const rpc = (action, payload) => {
       const run = queue.then(async () => {
-        try { return await callRpc(db, 4, action, payload) } catch (e) { return { ok: false, code: 'network', message: 'Không kết nối được máy chủ. Vui lòng thử lại.', detail: String(e.message) } }
+        try { return await callRpc(rpcDb, 4, action, payload) } catch (e) { return { ok: false, code: 'network', message: 'Không kết nối được máy chủ. Vui lòng thử lại.', detail: String(e.message) } }
       })
       queue = run.catch(() => {})
       return run
@@ -76,10 +77,12 @@ async function main() {
     const saveButton = page.locator('.kw-savebar').getByRole('button', { name: 'Lưu thay đổi' })
     const menu = page.locator('.app-sidebar-nav-item').filter({ hasText: 'Bot từ khoá' })
 
-    await test('menu ngay dưới "Tin nhắn Facebook"; tắt tính năng thì mất menu, bật lại thì có', async () => {
+    await test('menu ngay dưới "Bot sự kiện"; tắt tính năng thì mất menu, bật lại thì có', async () => {
       await menu.waitFor()
-      const labels = await page.locator('.app-sidebar-nav-item').evaluateAll(nodes => nodes.map(n => (n.textContent || '').trim()))
-      assert.equal(labels.indexOf('Bot từ khoá'), labels.indexOf('Tin nhắn Facebook') + 1, labels.join('|'))
+      const labels = () => page.locator('.app-sidebar-nav-item').evaluateAll(nodes => nodes.map(n => (n.textContent || '').trim()))
+      const under = async name => { const list = await labels(); assert.ok(list.includes(name), list.join('|')); assert.equal(list.indexOf('Bot từ khoá'), list.indexOf(name) + 1, list.join('|')); assert.equal(list[list.indexOf('Tin nhắn Facebook') + 1], 'CRM', list.join('|')) }
+      await under('Tự động hóa') // chỉ có gói Facebook: không có "Bot sự kiện"
+      await smoke('zalo', true); await page.locator('.app-sidebar-nav-item').filter({ hasText: 'Bot sự kiện' }).waitFor(); await under('Bot sự kiện'); await smoke('zalo', false)
       await smoke('states', { ready: true, enabled: false, items: [] }); await menu.waitFor({ state: 'detached' })
       await smoke('states', { ready: true, enabled: true, items: [] }); await menu.waitFor()
     })

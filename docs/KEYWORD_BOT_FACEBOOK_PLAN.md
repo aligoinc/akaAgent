@@ -180,7 +180,7 @@ không làm gì; mở công tắc có hiệu lực khi nhân viên đăng nhập
 
 ## 6. Trang (chỉ trong app Desktop)
 
-- Mục menu "Bot từ khoá" ngay dưới "Tin nhắn Facebook", chỉ hiện khi có gói Facebook và công tắc mở. Trang React của
+- Mục menu "Bot từ khoá" ngay dưới "Bot sự kiện" (anh chuyển 30/11; tổ chức không có gói Zalo thì không có "Bot sự kiện", mục này nằm dưới "Tự động hóa"), chỉ hiện khi có gói Facebook và công tắc mở. Trang React của
   renderer: danh sách bot, tạo bot ba bước, trong bot ba tab Quy tắc / Tài khoản áp dụng / Nhật ký chạy như Chat Web, ô thử
   với tin mẫu.
 - Chọn ảnh bằng thư viện ảnh có sẵn (`MediaLibraryModal`, bảng `auto_media_files`).
