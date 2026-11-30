@@ -20,7 +20,7 @@ const esbuild = require('esbuild')
 const { startCluster, requireFrom } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 requireFrom('pg').types.setTypeParser(20, Number)
 const { FIXTURE, UP, callRpc } = require('./db-fixture.cjs')
-const { BLOCKS, ELEMENTS } = require('../build-v693-sql.cjs')
+const { BLOCKS, ELEMENTS } = require('../build-v695-sql.cjs')
 // Element dùng lại: XPath production đọc chỉ đọc 30/11/2026.
 globalThis.__xpaths = Object.assign(Object.fromEntries(ELEMENTS.map(e => [e.name, e.xpath])), {
   fb_messenger_textbox: '[role="textbox"][contenteditable="true"]',
@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
         const inner = new ElectronMessengerSession(target.accountId, { blocks, isSessionPrepared: () => true })
         return {
           identity: () => inner.identity(), openListener: () => inner.openListener(), isListenerOpen: () => inner.isListenerOpen(), probe: () => inner.probe(),
-          closeListener: () => inner.closeListener(), closeIdleSender: ms => inner.closeIdleSender(ms), destroy: () => inner.destroy(),
+          closeListener: () => inner.closeListener(), captureListener: (c, m) => inner.captureListener(c, m), closeIdleSender: ms => inner.closeIdleSender(ms), destroy: () => inner.destroy(),
           async drain() { const d = await inner.drain(); packets += d.items.length; others += d.items.filter(i => i.uid !== customerUid).length; return { ...d, items: d.items.filter(i => i.uid === customerUid) } },
           send(input, signal) { if (input.uid !== customerUid) throw new Error('CHẶN: không phải tài khoản khách thử'); return inner.send(input, signal) }
         }
@@ -100,22 +100,32 @@ app.whenReady().then(async () => {
       await page.waitForSelector(globalThis.__xpaths.fb_messenger_textbox, { timeout: 30000 })
       await page.click(globalThis.__xpaths.fb_messenger_textbox); await page.fill(globalThis.__xpaths.fb_messenger_textbox, text); await sleep(800); await page.press('Enter'); log('khách nhắn:', text)
     }
-    const runs = async () => (await db.query('SELECT id, status, reason_code, rule_name, question_text, customer_name, steps FROM public.auto_keyword_bot_runs ORDER BY id')).rows
+    const runs = async () => (await db.query('SELECT id, status, reason_code, rule_name, question_text, customer_name, steps, data FROM public.auto_keyword_bot_runs ORDER BY id')).rows
     const waitRun = async (n, seconds = 120) => { for (let i = 0; i < seconds; i += 1) { const r = await runs(); if (r.length >= n && r[n - 1].status !== 'sending') return r[n - 1]; await sleep(1000) } return (await runs())[n - 1] ?? null }
     const check = (name, value, detail) => { log(value ? 'ĐẠT' : 'HỎNG', name, detail ?? ''); if (!value) failures.push(name) }
     for (let i = 0; i < 90 && runtime.states().items[0]?.state !== 'running'; i += 1) await sleep(1000)
     check('mở trang nghe', runtime.states().items[0]?.state === 'running', JSON.stringify(runtime.states()))
     await sleep(5000)
 
+    // --pending: khách là người lạ (tin nhắn chờ). Câu không khớp phải để yên tin chờ; câu khớp mới bấm Chấp nhận rồi trả lời.
+    const pending = process.argv.includes('--pending'); let base = 0
+    if (pending) {
+      await customer('chào buổi tối nha')
+      log('khách thấy đoạn chat:', JSON.stringify((await page.evaluate("return (document.querySelector('[role=\"main\"]')||document.body).innerText").catch(() => '')).normalize('NFC').replace(/\n+/g, ' | ').slice(0, 500)))
+      const first = await waitRun(1, 60); check('người lạ nhắn câu không khớp: chỉ ghi nhật ký, không chấp nhận', first?.status === 'no_match', JSON.stringify(first))
+      const still = await page.evaluate("return Array.from(document.querySelectorAll('[role=\"main\"] img')).some(n => /đã xem/i.test((n.alt || '').normalize('NFC')))").catch(() => null); check('khách chưa thấy "Đã xem"', still === false, String(still))
+      base = 1
+    }
     await customer('giá bao nhiêu vậy shop')
-    let run = await waitRun(1); check('chữ, tên, ngày, hai dòng', run?.status === 'sent', JSON.stringify(run))
+    let run = await waitRun(base + 1); if (pending) check('đã bấm Chấp nhận tin chờ', run?.data?.accepted === true, JSON.stringify(run?.data))
+    check('chữ, tên, ngày, hai dòng', run?.status === 'sent', JSON.stringify(run))
     await sleep(3000)
     await customer('shop ơi'); await sleep(3000); await customer('cho mình xem mẫu')
-    run = await waitRun(2); check('gom hai tin, trả lời chữ + 2 ảnh', run?.status === 'sent' && run.question_text === 'shop ơi\ncho mình xem mẫu' && run.steps.length === 3, JSON.stringify(run))
+    run = await waitRun(base + 2); check('gom hai tin, trả lời chữ + 2 ảnh', run?.status === 'sent' && run.question_text === 'shop ơi\ncho mình xem mẫu' && run.steps.length === 3, JSON.stringify(run))
     await customer('icon thôi'); await sleep(1000)
-    run = await waitRun(3); check('câu trả lời chỉ có emoji', run?.status === 'sent', JSON.stringify(run))
+    run = await waitRun(base + 3); check('câu trả lời chỉ có emoji', run?.status === 'sent', JSON.stringify(run))
     await customer('chào buổi sáng')
-    run = await waitRun(4, 60); check('không khớp: chỉ ghi nhật ký', run?.status === 'no_match', JSON.stringify(run))
+    run = await waitRun(base + 4, 60); check('không khớp: chỉ ghi nhật ký', run?.status === 'no_match', JSON.stringify(run))
     const seen = await page.evaluate("return Array.from(document.querySelectorAll('[role=\"main\"] span, [role=\"main\"] img')).some(n => /đã xem/i.test(n.getAttribute('alt') || n.getAttribute('title') || ''))").catch(() => null)
     log('khách thấy "Đã xem" ở tin không khớp:', seen)
     for (const r of await runs()) log('lượt', r.id, r.status, r.reason_code ?? '', JSON.stringify(r.steps))

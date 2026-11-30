@@ -289,8 +289,8 @@ trả lời) qua hộp chọn; các câu còn lại lấy nguyên của Chat Web
 | Database | [V692](../migrations/migration_v692_keyword_bot.sql) + gỡ, [hợp đồng](KEYWORD_BOT_DB_V692.md) | `v692-smoke.cjs` 28/28 (PG17); `rpc-fuzz.cjs` (payload rác, mã của nhân viên khác, 10 kết nối cùng lúc, chữ lạ, tài khoản chuyển nhân viên); `rpc-scale.cjs` (600.000 lượt) |
 | Block, element | [V693](../migrations/migration_v693_keyword_bot_blocks.sql) + gỡ, sinh bằng `node scripts/build-v693-sql.cjs` từ `scripts/keyword-bot/*.page.js`, `fb-messenger-reply.block.js` | `v693-smoke.cjs` 5/5 |
 | Bộ so khớp | `src/shared/keywordBotMatch.ts` | `match-golden.cjs` 200/200 ca của Chat Web; `match-fuzz.cjs` so với đúng code Chat Web trên 450.000 tin giả lập, 112.500 quy tắc: khớp hoàn toàn |
-| Bộ chạy | `src/main/services/keywordBot/` | `runtime-smoke.cjs` 41/41; `e2e-fuzz.cjs` bộ chạy thật + RPC thật + Messenger mô phỏng có chèn lỗi (120 hạt sạch); `runtime-soak.cjs` 24 giờ mô phỏng × 5 tài khoản; `host-smoke.cjs` 5/5 (kênh IPC, lớp gọi RPC) |
-| Cửa sổ Messenger ẩn | `messengerSession.ts` + code block V693 | `messenger-electron-smoke.cjs` 19/19 (Electron thật, trang giả) |
+| Bộ chạy | `src/main/services/keywordBot/` | `runtime-smoke.cjs` 43/43; `e2e-fuzz.cjs` bộ chạy thật + RPC thật + Messenger mô phỏng có chèn lỗi (120 hạt sạch); `runtime-soak.cjs` 24 giờ mô phỏng × 5 tài khoản; `host-smoke.cjs` 5/5 (kênh IPC, lớp gọi RPC) |
+| Cửa sổ Messenger ẩn | `messengerSession.ts` + code block V693 | `messenger-electron-smoke.cjs` 27/27 (Electron thật, trang giả) |
 | Trang trong app | `src/renderer/src/pages/KeywordBotPage.tsx`, `components/KeywordBot/` | `run-keyword-bot-ui-smoke.cjs` 21/21 (Chrome thật nối RPC V692 thật); `run-keyword-bot-ui-stress.cjs` 6/6 (50 bot, 50 quy tắc, 2.000 lượt, chữ lạ, bấm ngẫu nhiên) |
 | Đầu-cuối | bộ chạy + cửa sổ ẩn Electron + RPC thật, Messenger giả có lịch sử (`fake-messenger-live.html`) | `shop-day-electron.cjs`: 4 tài khoản, nhiều khách nhắn cùng lúc, nhân viên chen, trang sập, mất mạng, sửa quy tắc, mở lại app |
 
@@ -330,6 +330,32 @@ Thử trọn đường trong app thật, 14:50–15:15 VN 30/11 theo yêu cầu 
 12 dòng nhật ký (7 đã gửi, 2 không khớp, 3 không gửi), đều của fb MH; bot thử đã xoá (xoá mềm). fb LD mở đoạn chat fb MH theo UID luôn gặp nút "Tiếp tục" nên các lượt gửi cũng đã qua bước đó.
 Sửa sau lần thử: nút chat tròn của app che nút "Lưu thay đổi"; chữ dính nhau trong chi tiết nhật ký; dòng không gửi của khách đã biết tên vẫn hiện "Khách" (bộ chạy nay nhớ tên đọc được lúc trả lời, `runtime-smoke` 41/41). Chạy lại sau khi sửa: `messenger-electron-smoke` 19/19, `shop-day-electron` hạt 41 sạch (máy tải 30+, lâu nhất 197 giây; bài nay đợi hàng đợi chạy hết rồi mới kết luận), các bài khác ở bảng trên đều đạt.
 
+Thử tin chờ của người lạ, 16:08–16:11 VN 30/11 theo yêu cầu ("dùng tài khoản MH gửi cho tài khoản QN đó"; fb MH nhắn fb QN, chưa kết bạn, chưa từng nhắn nhau; `live-check.cjs --pending`, RPC trên PostgreSQL cục bộ):
+
+| Ca | Kết quả |
+|---|---|
+| Người lạ nhắn câu không khớp | chỉ ghi nhật ký, không bấm Chấp nhận, khách không thấy "Đã xem" |
+| Người lạ hỏi câu khớp (code V693) | **hỏng**: bấm "Tiếp tục" rồi "Chấp nhận" được, nhưng trang không tự hiện ô nhập trong 20 giây còn lại, lượt ghi `no_textbox`, câu hỏi bị bỏ |
+| Câu sau của khách đó (mở lại đoạn chat) | trả lời được chữ + 2 ảnh, emoji |
+
+Sửa ở [V695](../migrations/migration_v695_keyword_bot_accept_request.sql) (chỉ code block `[bot] fb_messenger_reply`, md5 `614996dd…` → `bb422f20…`, sinh bằng `node scripts/build-v695-sql.cjs`; V693 đóng băng ở `scripts/keyword-bot/v693/`; V694 đã ở nhánh của dung688; đã apply akachat 16:34:21 VN 30/11 theo yêu cầu ("Apply đi"; sổ `20261130093420`, không apply lại, md5 sổ = file `e6a0d4a1…`, chỉ dữ liệu)): nút Chấp nhận còn hiện sau 4 giây thì bấm lại (tối đa 3), 6 giây chưa có ô nhập thì mở lại đoạn chat (tối đa 3, chưa gõ gì nên không gửi trùng), chờ tới 45 giây kể từ lúc chấp nhận; `route.trace` ghi vết các bước vào `data` của lượt. Trang giả có ba ca mới (mở lại, bấm lại, mãi không có ô nhập): `messenger-electron-smoke` 20/20, `v695-smoke` 5/5, `shop-day-electron` hạt 43 sạch. **Chưa thử lại trên Messenger thật** vì fb MH và fb QN không còn là người lạ, cần một tài khoản khác.
+
+### Ảnh + DOM lúc lỗi (30/11/2026, theo yêu cầu "nhưng mà có đủ log để khi lỗi còn xem ảnh đọc dom để fix chưa?", "Làm đi"; không đổi database)
+
+[keywordBotEvidence.ts](../src/main/services/keywordBot/keywordBotEvidence.ts) chụp JPEG (rộng ≤ 1.280) và DOM cả trang (bỏ script, style, giá trị ô ẩn), lưu chung kho với ảnh lỗi chiến dịch
+Facebook (`userData/local-data/engine-screenshots`, giữ 14 ngày / 1 GB, `source: 'keyword_bot'`). Chỉ nằm trên máy khách, gửi về khi có yêu cầu chẩn đoán. Ảnh và DOM có danh sách chat và nội dung đoạn chat đang mở.
+
+| Lúc chụp | Tìm lại bằng |
+|---|---|
+| Lượt trả lời lỗi, gửi một phần, không rõ đã gửi, quá 150 giây (không chụp khi gửi được, nhân viên đã trả lời, dừng app) | `auto_keyword_bot_runs.data->>'screenshotId'` |
+| Trang nghe không mở được / đọc không được / sang trang lạ (lần 1 và 3 của một đợt lỗi), bị đẩy sang trang xác minh hoặc đăng nhập (một lần lúc vừa chuyển), kênh im (lần 1 và 2) | khoảng giờ `from` / `to` (`stepKey` `keyword-bot:listen`) |
+
+Trần 5 lần mỗi tài khoản mỗi lý do mỗi giờ; ảnh chờ ≤ 3 giây, DOM ≤ 2 giây, chụp không được thì bỏ, kết quả lượt không đổi. Lấy về như ảnh chiến dịch (máy phải đang mở app):
+`select aka_agent_desktop_diagnostic_request_v1(<staff>, '{"imageIds":["<mã>"]}', '<người xin>')`, hoặc `'{"from":"…","to":"…"}'`; ghi production nên hỏi anh từng lần.
+Lúc chụp cửa sổ gửi còn mở thêm vài giây, nên trang đưa cho block bị khoá lại ngay khi lượt đã chốt kết quả: block chạy dở không bấm gửi được nữa (bỏ khoá thì bài kiểm bắt được đúng một cú Enter sau khi đã báo "chưa gửi").
+Thử trên Messenger thật 16:58 VN (fb LD, không gửi tin): trang nghe 51 ms và không bị ảnh hưởng, ảnh 42–53 KB, DOM gzip 34–43 KB; DOM không có cookie phiên, mã `EAA…`, `fb_dtsg`, `lsd`, mã đăng xuất, script.
+Chưa thử lấy ảnh về từ máy khách qua production (đường gửi là đường có sẵn của engine Facebook, `screenshots-smoke.cjs` 10/10).
+
 Khác với phương án:
 
 1. **Hai cửa sổ thay vì một**: cửa sổ nghe không bao giờ điều hướng (điều hướng là mất tin đang tới), cửa sổ gửi mở khi cần, rảnh 90 giây thì đóng.
@@ -357,7 +383,7 @@ Giới hạn thấy khi giả lập cửa hàng (4 tài khoản, 14 khách mỗi
 thì chỉ xét được **tin cuối** của mỗi đoạn chat (Messenger chỉ phát lại tin cuối), nên khách hỏi giá rồi nhắn thêm "alo" trong lúc app tắt, hoặc đang xếp hàng lúc app mở lại, thì câu hỏi trước bị bỏ, không
 có dòng nhật ký.
 
-Chưa thử: tin chờ của người lạ trên Messenger thật với code này (fb MH đã được chấp nhận từ lần thử trước), Windows, giao diện tiếng Anh, tài khoản đang dùng Page thật, hộp PIN thật, chạy nhiều giờ và nhiều tài khoản cùng lúc trên Messenger thật.
+Chưa thử: bản sửa tin chờ (V695) trên Messenger thật, Windows, giao diện tiếng Anh, tài khoản đang dùng Page thật, hộp PIN thật, chạy nhiều giờ và nhiều tài khoản cùng lúc trên Messenger thật.
 
 Thứ tự đưa lên: apply V692 (công tắc mặc định tắt) → V693 → thử thật ở tổ chức 1 (`keyword_bot` = `{"channels":{"facebook_messenger":{"audience":"orgs","organizationIds":[1]}}}`) →
-build Desktop → mở cho mọi gói Facebook (`"audience":"all"`).
+build Desktop → mở cho mọi gói Facebook (`"audience":"all"`). Anh yêu cầu mở trước: `all` từ 16:06:59 VN 30/11, khách thấy khi có bản Desktop chứa phần này.

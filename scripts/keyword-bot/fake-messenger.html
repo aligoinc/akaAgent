@@ -3,6 +3,8 @@
 <body>
 <div role="navigation" id="list"></div>
 <div role="main" id="main"></div>
+<form><input type="hidden" name="h" value="MA_DANG_XUAT_GIA"></form>
+<script>window.__phien = { fb_dtsg: 'MA_PHIEN_GIA' }</script>
 <script>
 // Trang Messenger giả theo DOM đã xem trên Messenger thật 30/11/2026 (không chép code Facebook).
 // Kịch bản theo UID: xem SCENARIOS. Cookie c_user / i_user do bài kiểm đặt ở phiên.
@@ -106,6 +108,13 @@
     '10024': () => { window.history.replaceState(null, '', '/messages/e2ee/t/555'); history2('An', [['c', 'Giá bao nhiêu?']]); box('An') },
     '10025': () => { window.history.replaceState(null, '', '/messages/e2ee/t/556'); history2('Người Khác', [['c', 'chuyện khác']]); box('Người Khác') },
     '10026': () => { history2('An', [['c', q]]); const t = box('An'); new MutationObserver(() => window.history.replaceState(null, '', '/messages/t/777')).observe(t, { childList: true, characterData: true, subtree: true }) },
+    '10027': () => { // tin chờ: chấp nhận xong trang không tự hiện ô nhập, mở lại mới có (Messenger thật 30/11/2026: có nút Tiếp tục trước)
+      if (localStorage.getItem('kb-10027') === '1') { const b = button('Tiếp tục', () => { b.remove(); history2('Lạ', [['c', q]]); box('Người Lạ') }); return }
+      const c = button('Tiếp tục', () => { c.remove(); history2('Lạ', [['c', q]]); const x = button('Chặn', () => { document.title = 'BLOCKED' }); const b = button('Chấp nhận', () => { localStorage.setItem('kb-10027', '1'); b.remove(); x.remove() }) }) },
+    '10028': () => { // tin chờ: cú bấm Chấp nhận đầu chưa ăn
+      history2('Lạ', [['c', q]]); let n = 0; const x = button('Chặn', () => { document.title = 'BLOCKED' }); const b = button('Chấp nhận', () => { n += 1; if (n < 2) return; b.remove(); x.remove(); setTimeout(() => box('Người Lạ'), 500) }) },
+    '10029': () => { // tin chờ: chấp nhận rồi mà không bao giờ có ô nhập
+      localStorage.setItem('kb-10029', String(Number(localStorage.getItem('kb-10029') || 0) + 1)); history2('Lạ', [['c', q]]); if (localStorage.getItem('kb-10029') === '1') { const b = button('Chấp nhận', () => b.remove()) } },
     '10023': () => { history2('An', [['c', q], ['me', null], ['c', 'x']]); box('An') }
   }
   ;(SCENARIOS[uid] || (() => { history2('Khách', [['c', q]]); box('Khách') }))()

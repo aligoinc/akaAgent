@@ -23,5 +23,6 @@
   "postgrest": "nạp lại schema một lần (V692): nhận lệnh 14:43:09, schema cache queried 5406,6 ms, xong 14:43:17 VN; 14:43:00–14:43:30 có 334 request REST quá 1 giây, 0 lỗi 5xx, 0 lỗi 503; V693 chỉ dữ liệu, không nạp lại",
   "after": "14:44–14:47 VN REST p50 46–47 ms như trước apply (45–48), 0 lỗi 5xx; job 141 lượt đầu 14:48:00 thành công, 10 ms; 14:48 công tắc vẫn off, 0 bot; chạy lại sau đổi số: run-keyword-bot-ui-smoke 21/21, ui-stress 6/6, e2e-fuzz / rpc-fuzz sạch, rpc-scale đạt",
   "switch": "14:49:56 VN 30/11 theo yêu cầu (\"Bật và thử\"): {\"channels\":{\"facebook_messenger\":{\"audience\":\"orgs\",\"organizationIds\":[1]}}}; tắt: audience off",
+  "switch_all": "16:06:59 VN 30/11 theo yêu cầu (\"mở cho mọi tổ chức trước đi rồi tôi phát hành app sau\"): {\"channels\":{\"facebook_messenger\":{\"audience\":\"all\",\"organizationIds\":[]}}}; kiểm bằng phiên Desktop trong giao dịch huỷ: nhân viên tổ chức khác có gói Facebook (2604) mở được, tổ chức chỉ có Zalo (2603) không mở; lúc đó chưa bản app nào phát hành có code này",
   "rollback": "rollback_v693_keyword_bot_blocks.sql trước, rollback_v692_keyword_bot.sql sau (xoá bot và nhật ký); tắt nhanh không DDL: audience = off"
 }

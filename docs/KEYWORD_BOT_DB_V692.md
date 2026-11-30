@@ -1,6 +1,6 @@
 # Bot từ khoá: database (V692) và block (V693)
 
-[Phương án](KEYWORD_BOT_FACEBOOK_PLAN.md). **V692 đã apply akachat 14:43:10 VN, V693 lúc 14:43:22 VN 30/11 theo yêu cầu ("Apply đi"; sổ `20261130074308` / `20261130074321`, không apply lại, md5 sổ = file `ee6b7bcf…` / `fdd5d7e5…`; công tắc `keyword_bot` lúc apply off, tổ chức 1 từ 14:49:56 VN; PostgREST nạp lại schema 5,4 s, 0 lỗi 5xx; [biên nhận](../migrations/snapshots/keyword-bot-v692/apply-receipt.json)).** Mọi bảng bật RLS và thu hồi quyền; app chỉ đi qua một RPC theo phiên Desktop.
+[Phương án](KEYWORD_BOT_FACEBOOK_PLAN.md). **V692 đã apply akachat 14:43:10 VN, V693 lúc 14:43:22 VN 30/11 theo yêu cầu ("Apply đi"; sổ `20261130074308` / `20261130074321`, không apply lại, md5 sổ = file `ee6b7bcf…` / `fdd5d7e5…`; công tắc `keyword_bot` lúc apply off, tổ chức 1 từ 14:49:56 VN, mọi tổ chức có gói Facebook từ 16:06:59 VN; PostgREST nạp lại schema 5,4 s, 0 lỗi 5xx; [biên nhận](../migrations/snapshots/keyword-bot-v692/apply-receipt.json)).** Mọi bảng bật RLS và thu hồi quyền; app chỉ đi qua một RPC theo phiên Desktop.
 
 ## Bảng
 
@@ -38,6 +38,10 @@ Chỉ `aka_agent_desktop`; nhân viên lấy từ phiên. Trả `{ok:true,data}`
 `[bot] fb_messenger_listen` trả `{version, url, install, drain, probe}` (đoạn nghe chạy trong trang), `[bot] fb_messenger_reply` mở đoạn chat rồi gửi. Facebook đổi giao diện / kênh thì sửa hai block này và
 element `FbMessengerAcceptRequestButton`, `FbMessengerRestoreDialogClose`, `FbMessengerRestoreDialogSkip`, `FbMessengerWaitingLimitNotice` trong database, không phát hành app (app đọc lại sau 10 phút).
 Dùng lại `fb_messenger_textbox`, `FbMessengerContinueButton`, `FbMessengerCannotAccessChatNotice`, `FbMessengerFriendsOnlyNotice`.
+
+## V695 (chỉ dữ liệu; đã apply akachat 16:34:21 VN 30/11 theo yêu cầu ("Apply đi"; sổ `20261130093420`, không apply lại, md5 sổ = file `e6a0d4a1…`, chỉ dữ liệu)
+
+Sửa code block `[bot] fb_messenger_reply` cho tin chờ của người lạ (mục 12 của phương án). Kiểm `CHAT_REPO=… LC_ALL=C node scripts/keyword-bot/v695-smoke.cjs`. Từ đây sửa block thì sửa `scripts/keyword-bot/*.js` và viết migration mới; `scripts/keyword-bot/v693/` là bản đóng băng của V693.
 
 ## Apply, gỡ
 

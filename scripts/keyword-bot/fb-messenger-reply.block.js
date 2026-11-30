@@ -3,7 +3,7 @@
 // vars.phase cho biết đang ở đâu khi bị ngắt: opening | ready | text_commit | text_done | image_commit | done. Từ *_commit trở đi có thể đã gửi.
 // Trả { outcome: 'sent'|'partial'|'failed'|'unknown'|'staff_answered', reason, customerName, steps, route }.
 vars.phase = 'opening'
-const result = { outcome: 'failed', reason: null, customerName: null, steps: [], route: { accepted: false, continueClicks: 0 } }
+const result = { outcome: 'failed', reason: null, customerName: null, steps: [], route: { accepted: false, continueClicks: 0, trace: [] } }
 // App đọc vars.result khi block bị ngắt giữa chừng.
 vars.result = result
 const finish = (outcome, reason) => { result.outcome = outcome; result.reason = reason || null; return result }
@@ -71,31 +71,53 @@ const limitNotice = await helpers.element('FbMessengerWaitingLimitNotice')
 const cannotAccessNotice = await helpers.element('FbMessengerCannotAccessChatNotice')
 const friendsOnlyNotice = await helpers.element('FbMessengerFriendsOnlyNotice')
 
-await page.navigate('https://www.facebook.com/messages/t/' + encodeURIComponent(String(input.uid)))
+const openChat = async () => await page.navigate('https://www.facebook.com/messages/t/' + encodeURIComponent(String(input.uid)))
+await openChat()
 
 let ready = null
 let lastContinueAt = 0
+let continueLimit = 3
+let acceptedAt = 0
+let acceptClicks = 0
+let reopens = 0
+// Vết ngắn để biết trang đi qua bước nào khi không tới được ô nhập (giây kể từ lúc mở đoạn chat).
 const openedAt = Date.now()
-while (Date.now() - openedAt < 30000) {
+let deadline = openedAt + 30000
+const mark = step => { if (result.route.trace.length < 20) result.route.trace.push(Math.round((Date.now() - openedAt) / 1000) + ' ' + step) }
+while (Date.now() < deadline) {
   if (signal.aborted) throw new Error('Block bị huỷ')
   const now = await readState().catch(() => null)
-  if (now && now.box) { ready = now; break }
+  if (now && now.box) { ready = now; mark('box'); break }
   if (await visible(restoreClose)) {
+    mark('restore')
     await page.click(restoreClose)
     await helpers.sleep(1500, signal)
     if (await visible(restoreSkip)) { await page.click(restoreSkip); await helpers.sleep(1500, signal) }
-  } else if (!result.route.accepted && await visible(acceptButton)) {
+  } else if (acceptClicks < 3 && Date.now() - acceptedAt >= 4000 && await visible(acceptButton)) {
+    // Tin chờ của người lạ. Nút còn hiện sau 4 giây là cú bấm trước chưa ăn: bấm lại.
+    mark('accept')
     await page.click(acceptButton)
+    acceptClicks += 1
     result.route.accepted = true
+    if (!acceptedAt) deadline = Date.now() + 45000
+    acceptedAt = Date.now()
     await helpers.sleep(1000, signal)
-  } else if (result.route.continueClicks < 3 && Date.now() - lastContinueAt >= 4000 && await visible(continueButton)) {
+  } else if (result.route.continueClicks < continueLimit && Date.now() - lastContinueAt >= 4000 && await visible(continueButton)) {
+    mark('continue')
     await page.click(continueButton)
     result.route.continueClicks += 1
     lastContinueAt = Date.now()
+  } else if (acceptedAt && reopens < 3 && Date.now() - acceptedAt >= 6000 + reopens * 12000 && Date.now() - lastContinueAt >= 6000) {
+    // Đã chấp nhận mà trang không tự hiện ô nhập (gặp trên Messenger thật 30/11/2026): mở lại đoạn chat. Chưa gõ gì nên không thể gửi trùng.
+    mark('reopen')
+    reopens += 1
+    continueLimit += 2
+    await openChat().catch(() => null)
   }
   await helpers.sleep(500, signal)
 }
 if (!ready) {
+  mark('timeout ' + String(await page.evaluate('return location.pathname').catch(() => '?')).slice(0, 60))
   if (await visible(limitNotice)) return finish('failed', 'request_limit')
   if (await visible(cannotAccessNotice)) return finish('failed', 'recipient_cannot_access')
   if (await visible(friendsOnlyNotice)) return finish('failed', 'friends_only')

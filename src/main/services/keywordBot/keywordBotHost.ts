@@ -14,6 +14,7 @@ import {
 } from '../../../shared/keywordBot'
 import { cleanupCampaignMediaTempFiles, downloadCampaignMediaUrl } from '../campaignMediaSource'
 import type { ProxyRuntimeService } from '../proxyRuntimeService'
+import { captureKeywordBotEvidence } from './keywordBotEvidence'
 import { KeywordBotRuntime } from './keywordBotRuntime'
 import { ElectronMessengerSession, MESSENGER_LISTEN_BLOCK, MESSENGER_REPLY_BLOCK, readMessengerScripts, type MessengerBlockSource, type MessengerScripts } from './messengerSession'
 import type { LoadedKeywordBotMedia } from './keywordBotTypes'
@@ -91,7 +92,8 @@ export function createDesktopKeywordBot(options: {
     isRpcMissing: isKeywordBotRpcMissing,
     createSession: (target: KeywordBotRunnerTarget) => new ElectronMessengerSession(target.accountId, {
       blocks,
-      isSessionPrepared: () => options.proxyRuntime.isAccountSessionPrepared({ id: target.accountId, proxyId: target.proxyId ?? undefined })
+      isSessionPrepared: () => options.proxyRuntime.isAccountSessionPrepared({ id: target.accountId, proxyId: target.proxyId ?? undefined }),
+      evidence: captureKeywordBotEvidence
     }),
     loadMedia: loadKeywordBotMedia,
     newRequestKey: () => randomUUID(),
