@@ -18,8 +18,25 @@ Tab Zalo có thể vẫn đăng nhập dù app mất bootstrap để dựng API.
 
 `Network.enable`, đọc cookie phục vụ xác minh và `fetchAccountInfo` có hạn chờ 30 giây. Hạn HTTP bao gồm body và truyền AbortSignal xuống `session.fetch`; không áp hạn này lên upload/tác vụ campaign. Claim và ghi DB vẫn dùng cơ chế ownership/drain hiện có, không bỏ ngang mutation rồi giải phóng khóa bằng timer. Không thêm timer định kỳ, SQL pool, connection hoặc truy vấn Supabase định kỳ; chỉ khi có lượt phục hồi mới claim/release và lưu kết quả xác minh. Các lượt xác minh bootstrap có giới hạn trước đây được giữ nguyên.
 
+## Đăng ký lại tab
+
+Trang Trình duyệt gọi `webview:register` cho mọi tab mỗi lần vẽ lại (React gọi lại ref viết thẳng trong JSX), tức mỗi dòng tiến trình chiến dịch một lần. Hợp đồng:
+
+- `attachWebSession` chỉ đọc tài khoản ở lần **gắn**: tab mở lần đầu, tab có webContents khác, sau `detach`, `clearAll` hoặc đổi loại. Tab đang gắn đúng webContents và đang ở một trang thật (kể cả vừa đăng xuất, vì đăng xuất không gỡ tab) thì lượt đăng ký lại không đọc DB.
+- Tab ở trang trống (`about:blank` hoặc chưa có địa chỉ) vẫn đọc ở mọi lượt, đừng bỏ. Đăng xuất và đổi loại (`clearPersistentSession`) đưa tab về `about:blank` rồi mới xoá dữ liệu phiên; trang thấy `about:blank` thì tự mở lại Zalo ngay khi lượt đăng ký được trả lời. Trả lời trong vài mili giây thì lệnh mở đó cắt ngang `about:blank`: đăng xuất báo `ERR_ABORTED` và cookie phiên còn nguyên (đo trên Electron thật 30/11/2026: 18/30 lần). Khoảng cách này hiện chỉ do lượt đọc DB tạo ra. Khe còn lại: lượt đăng ký vừa được trả lời ngay trước khi `about:blank` bắt đầu tải; với dòng tiến trình dồn dập (16 dòng mỗi giây) 1/360 lần đăng xuất hỏng kiểu này, trước bản sửa là 7/120.
+- Giữ lượt đăng ký lại ở trang và lời gọi `webRuntime.attach` ở mọi lượt: đó là đường bật lại CDP khi CDP bị ngắt hoặc tab sập, và gắn lại tab sau `clearAll` giữa phiên (mất gói, chuyển giao runtime).
+- Lần gắn mà đọc tài khoản lỗi hoặc tài khoản không hợp lệ thì tab bị gỡ khỏi sổ như trước. Lượt đăng ký lại của tab đang gắn không đọc nên lỗi DB lúc đó không gỡ tab.
+- Tài khoản bị xoá, mất gói hoặc đổi loại ở nơi khác thì tab còn trong sổ tới khi trang tải lại danh sách tài khoản. Không bộ chạy nào dùng sổ này để kiểm quyền: bộ lập lịch đọc lại tài khoản mỗi lượt quét, engine nhận data ở DB, `ensureApi` đọc lại tài khoản trước lệnh Zalo.
+
+Trước bản này (từ `d69df713`, 17/07/2026) lượt đăng ký nào cũng đọc `auto_accounts`: máy 46 tài khoản Zalo trình duyệt đang chạy chiến dịch gửi khoảng 80 lượt đọc mỗi giây (đo 30/11/2026).
+
 ## Kiểm chứng
 
 `node scripts/zalo-web-session-recovery-smoke-test.cjs` chạy code service/check/poller với Electron/API/DB giả lập: dữ liệu đến muộn, mất bootstrap, reload một lần, retry thủ công, cookie mất/tạm thiếu khi navigation, CDP ngắt/crash, timeout headers/body, claim bận/thất bại, producer lỗi và giới hạn số request DB. Các ca hồi quy giữ claim/cleanup pending để kiểm tra Facebook và account Zalo khác vẫn được kiểm tra, đổi lifecycle không chạy producer cũ, API mới chỉ gọi profile một lần và chỉ trả lượt phục hồi sau thành công trọn vẹn. Không dùng tài khoản hay DB production.
+
+Đăng ký lại tab, thêm `--ref <git ref>` để chạy đối chứng trên mã khác:
+
+- `node scripts/zalo-web-attach-smoke.cjs`: 20 ca trên dịch vụ và handler thật, tab và DB giả.
+- `node scripts/zalo-web-attach-electron-smoke.cjs`: 10 bước trên Electron thật với trang Trình duyệt, webview, CDP và cookie thật (có đăng xuất, đổi loại); trang https cục bộ, không ra mạng, không đọc DB.
 
 Chạy thêm hai typecheck và production build. Khi kiểm tra với tài khoản thật: mở tab đang đăng nhập → Kiểm tra đăng nhập phải thành công; khi phải phục hồi chỉ reload một lần; đăng xuất thật không được tự báo đã đăng nhập; tài khoản đang chạy tác vụ không bị reload nền.
