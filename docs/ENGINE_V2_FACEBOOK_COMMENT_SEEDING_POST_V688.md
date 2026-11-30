@@ -1,6 +1,6 @@
 # V688: comment seeding comment đúng bài đã chọn (câu 17364 của bộ kiểm lỗi)
 
-Trạng thái 30/11/2026: nhánh `claude/fb-error-17364-seeding-post-id`, [PR #852](https://github.com/aligoinc/akaAgent/pull/852) vào `dev_3` (chưa merge); **đã apply akachat
+Trạng thái 30/11/2026: đã merge `dev_3` qua [PR #852](https://github.com/aligoinc/akaAgent/pull/852) theo yêu cầu ("Merge PR #852"); **đã apply akachat
 11:27:57 VN 30/11 theo yêu cầu ("PR rồi apply"; sổ `20261130042756`, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v688/apply-receipt.json))**. Chỉ dữ liệu: block
 "[engine] fb_comment_at_position" (2851) + md5 đã duyệt của danh mục bước 6. Bộ cũ (block 34) và vòng comment của đăng nhóm không đổi. Không cần build app.
 
