@@ -470,11 +470,18 @@ export class ZaloRuntimeService {
   }
 
   async attachWebSession(accountId: number, webContents: WebContents): Promise<void> {
-    const account = await this.supabase.getAccountForZaloRuntime(accountId)
-    if (!account || account.flatformType !== 'zalo') {
-      throw new Error('Không tìm thấy tài khoản Zalo')
+    // Trang Trình duyệt đăng ký lại mọi tab mỗi lần vẽ lại (mỗi dòng tiến trình một lần), nên chỉ kiểm tài khoản ở lần gắn;
+    // tab đã gắn thì lượt đăng ký lại chỉ bật lại CDP khi nó bị ngắt, không đọc DB.
+    // Tab đang ở trang trống thì vẫn kiểm: đăng ký xong là trang mở lại Zalo ngay, trả lời sớm sẽ cắt ngang lượt xoá phiên
+    // của đăng xuất / đổi loại (clearPersistentSession đang tải about:blank) và để lại cookie đăng nhập.
+    const url = webContents.getURL()
+    if (!url || url === 'about:blank' || !this.webRuntime.isAttachedTo(accountId, webContents)) {
+      const account = await this.supabase.getAccountForZaloRuntime(accountId)
+      if (!account || account.flatformType !== 'zalo') {
+        throw new Error('Không tìm thấy tài khoản Zalo')
+      }
+      if (!account.isZaloShowWeb) throw new Error('Tài khoản Zalo này không dùng trình duyệt')
     }
-    if (!account.isZaloShowWeb) throw new Error('Tài khoản Zalo này không dùng trình duyệt')
     await this.webRuntime.attach(accountId, webContents)
   }
 

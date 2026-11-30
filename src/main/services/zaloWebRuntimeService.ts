@@ -340,6 +340,11 @@ export class ZaloWebRuntimeService {
     }
   }
 
+  /** Tài khoản đang gắn với đúng webContents này; tab tạo lại hoặc đã detach thì không. */
+  isAttachedTo(accountId: number, wc: WebContents): boolean {
+    return this.entries.get(accountId)?.wcId === wc.id
+  }
+
   detach(accountId: number): void {
     const entry = this.entries.get(accountId)
     if (!entry) return
