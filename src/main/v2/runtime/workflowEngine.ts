@@ -74,7 +74,7 @@ export interface WorkflowNodeHookInfo {
 }
 
 /** true khi đã chờ đủ; false khi tín hiệu huỷ bật trước đó. */
-function waitOrAbort(ms: number, signal?: AbortSignal): Promise<boolean> {
+export function waitOrAbort(ms: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false)
   return new Promise(resolve => {
     const done = (value: boolean): void => {

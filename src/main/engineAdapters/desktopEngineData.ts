@@ -87,6 +87,9 @@ export async function engineSmsPush(targetRunId: number, leaseToken: string, pay
     ...(typeof item.error === 'string' ? { error: item.error } : {}) }))
 }
 
+/** DB đã trả lời là không cho lấy nội dung (mất quyền lượt, lượt đã đóng…): lấy lại không đổi gì. Lỗi của lời gọi (mạng, quá giờ) không phải loại này. */
+export class ContentIndexRefusedError extends Error {}
+
 /** Vị trí nội dung xoay vòng của data (như aka_agent_take_campaign_content_index, xác thực bằng lease engine). */
 export async function takeEngineContentIndex(targetRunId: number, leaseToken: string, actionCode: string, variantCount: number,
   opts: CallOptions): Promise<number> {
@@ -94,7 +97,7 @@ export async function takeEngineContentIndex(targetRunId: number, leaseToken: st
     { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_action_code: actionCode, p_variant_count: variantCount }, opts)
   const index = Number(result.index)
   if (result.ok !== true || !Number.isSafeInteger(index)) {
-    throw new Error(`Không lấy được nội dung xoay vòng: ${result.reason || 'không rõ'}`)
+    throw new ContentIndexRefusedError(`Không lấy được nội dung xoay vòng: ${result.reason || 'không rõ'}`)
   }
   return index
 }
