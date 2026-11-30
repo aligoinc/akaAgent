@@ -12,6 +12,9 @@ import { classifyEmailSendFailure, EmailSendError } from './emailSendFailure'
 
 const EMAIL_SMTP_PROBE_PORT = 25
 const EMAIL_SMTP_PROBE_TIMEOUT_MS = 4000
+const EMAIL_SMTP_CONNECTION_TIMEOUT_MS = 30_000
+const EMAIL_SMTP_GREETING_TIMEOUT_MS = 30_000
+const EMAIL_SMTP_SOCKET_TIMEOUT_MS = 120_000
 const EMAIL_SMTP_PROBE_MAX_HOSTS = 2
 const EMAIL_SMTP_PROBE_UNAVAILABLE_CACHE_MS = 10 * 60 * 1000
 const SMTP_RCPT_ACCEPT_CODES = new Set([250, 251, 252])
@@ -93,6 +96,11 @@ export class EmailRuntimeService {
       port: config.port,
       secure: config.secure === true,
       auth: config.user ? { user: config.user, pass: config.pass } : undefined,
+      // Mặc định của nodemailer chờ tới 2 phút để nối, 10 phút khi máy chủ im lặng giữa chừng: một máy chủ treo giữ
+      // tài khoản đứng cả chục phút mỗi lá. socketTimeout tính theo lúc im lặng, không theo tổng thời gian gửi tệp lớn.
+      connectionTimeout: EMAIL_SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: EMAIL_SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: EMAIL_SMTP_SOCKET_TIMEOUT_MS,
       // Chỉ để biết lệnh DATA đã được gửi: từ đó kết nối đứt thì không biết thư đã đi hay chưa
       // (xem emailSendFailure.ts). Không ghi log ra đâu cả; nội dung thư không đi qua đây (chỉ khi `debug`).
       ...(phase ? { transactionLog: true, logger: this.createSendPhaseLogger(phase) } : {})

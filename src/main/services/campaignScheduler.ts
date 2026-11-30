@@ -4191,8 +4191,8 @@ export class CampaignScheduler {
 
   /**
    * A steady preclaim block (note already current) is recomputed every tick by
-   * ~10 reads that cannot change the outcome before retryAfter. Zalo only:
-   * Facebook queues also drive web enrichment from each executeCampaign return.
+   * ~10 reads that cannot change the outcome before retryAfter. Zalo and email
+   * only: Facebook queues also drive web enrichment from each executeCampaign return.
    * A note that shows the remaining minutes is rechecked when that minute
    * changes, so the note and its run-log line still update every minute.
    */
@@ -4202,7 +4202,8 @@ export class CampaignScheduler {
     limitStatus: AccountActionLimitStatus,
     showsRemainingMinutes = false
   ): void {
-    if (String(account.flatformType || '').trim().toLowerCase() !== 'zalo' || !campaign.updatedAt) return
+    const platform = String(account.flatformType || '').trim().toLowerCase()
+    if ((platform !== 'zalo' && platform !== 'email') || !campaign.updatedAt) return
     const retryAfterMs = limitStatus.retryAfterMs
     if (typeof retryAfterMs === 'number' && !(retryAfterMs > 0)) return
     let waitMs = typeof retryAfterMs === 'number'

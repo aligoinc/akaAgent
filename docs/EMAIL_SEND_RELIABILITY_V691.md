@@ -96,3 +96,21 @@ vài giây đầu rồi người đọc mở lại sau 60 giây (lần sau vẫn
 - V691 **chưa apply**. DDL nên apply ngoài giờ cao điểm; kiểm lại sổ migration ngay trước khi apply (số chung mọi repo;
   30/11 sổ đã có V692 / V693 của phiên khác, V691 vẫn trống). Đã chạy thử bản mới trên production trong giao dịch tự huỷ
   30/11: kiểm tra đầu qua, trigger tạo được và ghi mốc, quyền hàm trigger ra `{postgres=X/postgres}`.
+
+## Chạy nhiều tài khoản, gửi khối lượng lớn (30/11/2026)
+
+Anh hỏi: khách thêm hàng trăm tài khoản, gửi hàng triệu email có ổn không, app có tốn RAM / đứng / giật không.
+
+- Đo bằng `node --expose-gc scripts/email-send-fuzz/runtime-stress.cjs <số lá> <số tài khoản song song>` (EmailRuntimeService
+  thật, máy chủ SMTP giả cục bộ trả lẫn thành công / 550 / 421 / đứt sau DATA / hết hạn mức, 1/50 lá kèm tệp 8 MB):
+  20.000 lá, 400 tài khoản song song: heap 25 MB trước và sau (không rò), RSS +83 MB lúc chạy, độ trễ vòng sự kiện p99
+  14 ms / lớn nhất 51 ms, 0 kết nối / handle còn mở sau khi xong; nội dung thư không qua `transactionLog` (chỉ khi `debug`).
+- Sửa: máy chủ thư treo từng giữ một lá tới 10 phút (mặc định nodemailer). Nay nối 30 giây, chào 30 giây, im lặng 120 giây
+  (`EMAIL_SMTP_*_TIMEOUT_MS`); treo trước DATA → `transient` (về hàng đợi), treo sau DATA → `unknown_delivery` (không gửi lại).
+- Sửa: chiến dịch email chạm giới hạn ngày được nhớ trong RAM như Zalo (`rememberPreclaimLimitSkip`), không đọc lại ~10
+  lượt DB mỗi tick tới 00:00. Kiểm ở `scripts/server-rest-request-reduction-smoke.cjs` (bài này hỏng sẵn vì bản giả thiếu
+  hàm, đã vá: 19/19).
+- Giới hạn còn lại: mỗi lá vẫn tốn nhiều lượt gọi DB (theo dõi mở, ghi kết quả, log, cập nhật data, kiểm danh sách từ chối);
+  hàng triệu lá / ngày sẽ là tải DB đáng kể. Trần gửi thật nằm ở nhà cung cấp thư (Gmail ~500 lá / ngày / tài khoản,
+  Workspace ~2.000). Nhập data tối đa 10.000 dòng mỗi lần. Hệ thống 30/11 mới có 44 tài khoản email, nhiều nhất 10 / nhân viên,
+  141 lá / tài khoản / ngày: chưa từng chạy ở quy mô hàng trăm tài khoản thật.
