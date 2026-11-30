@@ -6,6 +6,14 @@ muốn có. Lên phương án. Chưa code."
 **Tình trạng:** phương án, chưa code, chưa đổi gì trên production. Số liệu ở mục 1 đọc chỉ đọc trên akachat ngày 30/11/2026.
 Các câu cần anh chốt ở mục 9.
 
+**Anh chốt 30/11/2026 (sau bản đầu):**
+
+1. **Không làm Zalo OA.**
+2. **Người không có chiến dịch vẫn nhận Chào ngày mới.** Bỏ ý ngừng gửi ở bản đầu; thay bằng làm tin sáng của nhóm này có ích hơn
+   (mục 3.1, B4).
+3. **Trợ lý aka ưu tiên tối ưu cho iOS.** Thiết kế, thứ tự làm và kiểm thử lấy iPhone làm chuẩn (mục 3.5); Web dùng chung phần
+   lõi, Desktop làm sau.
+
 Tài liệu nền: akaAgentWebApp `docs/AKA_ASSISTANT.md` (Trợ lý aka đã làm), [NOTIFICATION_ASSISTANT_INBOX_PLAN.md](NOTIFICATION_ASSISTANT_INBOX_PLAN.md)
 (thông báo vào hộp Trợ lý aka, V624), [NOTIFICATION_DEFAULT_REPORTS_PLAN.md](NOTIFICATION_DEFAULT_REPORTS_PLAN.md) (Chào ngày mới).
 
@@ -70,9 +78,22 @@ Việc đang kẹt mà không ai nhắc tiếp:
 ### 1.5. Kết luận từ số đo
 
 1. "Chủ động" không phải là gửi thêm tin. Hôm nay đã gửi khoảng 2.400 tin mỗi ngày và 94% tin sáng không được đọc.
+   Tin sáng vẫn gửi cho mọi người (anh chốt), nên việc cần làm là đổi nội dung để nó đáng đọc.
 2. Thứ khách muốn có nhất là biết sớm chiến dịch bị kẹt và cách gỡ (73% số người từng hỏi là hỏi câu này), rồi tới ai vừa
    phản hồi.
 3. Phải mở kênh trước: đẩy iPhone mới 5 người, Desktop chưa có trợ lý.
+4. Người dùng iPhone là nhóm đọc nhiều nhất (mục 1.6), nên làm iOS trước là đúng chỗ, nhưng nhóm này mới có 52 người.
+
+### 1.6. iPhone hôm nay
+
+- 7 ngày có **52 người** dùng app iOS (30 ngày: 61). 45 người trong đó có chiến dịch đang chạy, 32 người dùng cả Desktop,
+  28 người dùng cả Web. Tức iPhone là máy khách cầm theo trong lúc chiến dịch chạy ở máy tính hoặc máy chủ.
+- **29 / 52 người (56%) đã đọc Chào ngày mới** trong 7 ngày, so với 6% tính trên mọi người nhận. 7 người gõ chuyện với trợ lý.
+- Chỉ **6 máy của 5 người** nhận thông báo đẩy. App chỉ xin quyền khi khách bấm lời mời trong Trợ lý aka hoặc tự bật ở Cài đặt.
+- Nhiều máy còn chạy bản cũ (build 14–20, trước khi có Trợ lý aka đầy đủ); bản mới nhất là 1.1.0 (26).
+- Thông báo đẩy hôm nay chỉ có tiêu đề, thân, tiếng, số trên biểu tượng, gom theo `thread-id`. Chưa có nút trên thông báo,
+  chưa phân mức ưu tiên (tin sáng và việc gấp rung như nhau). Mục thông báo trong hộp Trợ lý aka chỉ có một nút "Xem chi tiết".
+- App là Expo (React Native), chưa có phần gốc nào ngoài app chính: chưa có widget, chưa có Live Activity.
 
 ## 2. Trợ lý chủ động nghĩa là gì
 
@@ -129,8 +150,18 @@ Mỗi tín hiệu là một luật cố định đọc dữ liệu đã có. Dan
 | B1 Khách phản hồi | Có khách trả lời tin chiến dịch. Gom theo đợt (đề xuất 11:30 và 17:00), không báo từng người | `auto_campaign_detail_zalo_engagement.responded_at` | Xem danh sách · Đưa vào Nhóm data |
 | B2 Bạn mới | Có người đồng ý kết bạn trong ngày | `friended_at` cùng bảng | Tạo chiến dịch nhắn bạn mới |
 | B3 Chiến dịch xong, kết quả khác thường | Chiến dịch hoàn thành và tỉ lệ thất bại gấp đôi mức thường của chính khách, hoặc là chiến dịch lớn nhất tuần | `auto_campaign_details`, báo cáo hiệu quả (V462) | Xem lý do thất bại · Gửi lại người chưa nhận |
-| B4 Chào ngày mới bản riêng | Thay tin sáng hiện nay: chỉ gửi khi hôm nay có chiến dịch hoặc có việc nhóm A. Ba dòng: hôm nay chạy gì, cần anh/chị làm gì, hôm qua ra sao | Ảnh chụp `report.morning` | Các nút của việc nhóm A đang mở |
+| B4 Chào ngày mới bản riêng | Vẫn gửi cho mọi người mỗi sáng (anh chốt). Nội dung theo tình trạng của từng người, xem bảng dưới | Ảnh chụp `report.morning`, tín hiệu nhóm A và B đang mở | Theo từng dạng |
 | B5 Tổng kết tuần | Thứ Hai, cho người có chiến dịch chạy trong tuần: 3 con số và tối đa 3 gợi ý | Gợi ý sẵn có của Báo cáo hiệu quả (`campaignEffectiveness.ts`) | Làm theo gợi ý (mở form đã điền) |
+
+Ba dạng Chào ngày mới (B4). Mỗi sáng mỗi người vẫn đúng một tin:
+
+| Người nhận | Nội dung | Nút |
+| --- | --- | --- |
+| Hôm nay có chiến dịch | Ba dòng: hôm nay chạy gì, cần anh/chị làm gì trước giờ chạy, hôm qua ra sao | Các nút của việc nhóm A đang mở |
+| Không có chiến dịch nhưng có điều đáng biết | Điều đó lên đầu: hôm qua có N khách phản hồi, N bạn mới chưa nhắn, gói còn N ngày | Xem danh sách · Tạo chiến dịch nhắn bạn mới · Gia hạn |
+| Không có chiến dịch, không có gì mới | Lời chào và đúng một gợi ý việc nên làm hôm nay: chạy lại chiến dịch gần nhất, hoặc video hướng dẫn tạo chiến dịch đầu tiên cho người chưa tạo lần nào | Chạy lại chiến dịch "…" · Xem hướng dẫn |
+
+Gợi ý của dạng thứ ba xoay vòng, không lặp một câu quá 2 ngày liền. Trên iPhone tin sáng gửi ở mức "lặng" (mục 3.5).
 
 **Nhóm C. Theo yêu cầu và thói quen của từng người**
 
@@ -151,7 +182,8 @@ nút Hoàn tác.
 
 Tín hiệu không đi thẳng tới khách. Một hàm DB quyết định cho từng người:
 
-- **Trần:** tối đa 3 tin chủ động mỗi ngày mỗi người. Việc kẹt (A1, A2) được thêm tối đa 2 tin ngoài trần.
+- **Trần:** tối đa 3 tin chủ động mỗi ngày mỗi người, không tính Chào ngày mới. Việc kẹt (A1, A2) được thêm tối đa 2 tin
+  ngoài trần.
 - **Không lặp:** một (tín hiệu, đối tượng) chỉ một tin trong 24 giờ; nhắc lại tối đa một lần.
 - **Gom:** nhiều việc cùng lúc thành một tin "3 việc cần anh/chị làm". Mười chiến dịch cùng dừng vì một tài khoản là một tin.
 - **Ưu tiên:** việc kẹt, rồi điều muốn biết, rồi gợi ý. Hết trần thì gợi ý bị bỏ, không dồn sang hôm sau.
@@ -161,7 +193,7 @@ Tín hiệu không đi thẳng tới khách. Một hàm DB quyết định cho t
 - **Học theo từng người, từng loại:** đếm đã gửi / đã đọc / đã bấm / bấm "đừng báo". Năm tin liền không đọc thì loại đó chỉ
   còn xuất hiện trong tin sáng. Bấm "Đừng báo loại này" thì tắt hẳn, bật lại ở Cài đặt.
 - **Không gửi hai bản:** tin chủ động thay cho thông báo cũ cùng nội dung (A1 thay thông báo "chiến dịch tạm dừng" hiện nay,
-  B4 thay Chào ngày mới), không gửi thêm bên cạnh.
+  B4 thay nội dung Chào ngày mới), không gửi thêm bên cạnh.
 
 ### 3.3. Tin chủ động trong hộp Trợ lý aka
 
@@ -183,12 +215,60 @@ Tín hiệu không đi thẳng tới khách. Một hàm DB quyết định cho t
 
 | Kênh | Việc cần làm | Đợt |
 | --- | --- | --- |
-| Hộp Trợ lý aka (Web, iOS) | Nút hành động và phản hồi trên mục thông báo | 1 |
-| Desktop | Nhúng trang Trợ lý aka của Web (`?embed=desktop`, như Quy trình và Bot sự kiện đã làm) và cho loại mới vào thông báo nổi | 1 |
-| Đẩy iPhone | Đã có. Thêm lời mời bật đúng lúc tin kẹt đầu tiên xuất hiện ("Bật thông báo để tôi báo ngay khi chiến dịch dừng") | 1 |
-| Email | Chỉ cho việc kẹt quá 24 giờ chưa đọc ở kênh nào, và tổng kết tuần. Giữ trần 20 lá mỗi giờ, link hủy nhận đã có | 1 |
-| Đẩy trên trình duyệt (Web Push) | Khoá VAPID, bảng đăng ký, kênh gửi mới. 551 người dùng Web / PWA | 2 |
-| Zalo của chính khách | Nhắn Zalo cho khách từ Zalo OA của akaBiz. Tới được nhiều người nhất nhưng cần OA và tính phí theo tin | Hỏi anh (Q5) |
+| iPhone: hộp Trợ lý aka và thông báo đẩy | Kênh chính, làm trước và làm kỹ nhất (mục 3.5) | 1 |
+| Web: hộp Trợ lý aka | Dùng chung hợp đồng và phần lõi với iOS nên có nút hành động cùng đợt; phần trau chuốt làm sau iOS | 1 |
+| Email | Việc kẹt quá 24 giờ chưa đọc ở kênh nào, và tổng kết tuần. Chào ngày mới qua email giữ như hiện nay. Giữ trần 20 lá mỗi giờ, link hủy nhận đã có | 1 |
+| Desktop | Đợt 1 chỉ cho loại mới vào chuông và thông báo nổi, kèm lời mời cài app iPhone. Nhúng trang Trợ lý aka của Web (`?embed=desktop`) ở đợt 2 | 1, 2 |
+| Đẩy trên trình duyệt (Web Push) | Khoá VAPID, bảng đăng ký, kênh gửi mới. 551 người dùng Web / PWA | 3 |
+| Zalo OA | **Không làm** (anh chốt 30/11) | |
+
+### 3.5. iOS trước
+
+Mọi màn hình và câu chữ thiết kế cho iPhone trước, rồi mới chuyển sang Web. Mỗi đợt ứng với một bản App Store.
+
+**a. Thêm máy nhận thông báo (hôm nay 6 máy / 52 người)**
+
+| Việc | Chi tiết |
+| --- | --- |
+| Quyền "giao lặng" của iOS | iOS cho app nhận thông báo vào Trung tâm thông báo mà không hiện hộp hỏi quyền (provisional); ở thông báo đầu tiên iPhone tự hỏi khách "Giữ" hay "Tắt". App xin quyền này ngay sau khi đăng nhập và đăng ký máy. App đã nhận biết trạng thái này (`pushModel.ts`), chỉ chưa xin. Cần anh chốt (Q5) |
+| Mời nâng lên "báo có tiếng" đúng lúc | Khi tin việc kẹt đầu tiên xuất hiện: "Bật thông báo để tôi báo ngay khi chiến dịch dừng". Giữ luật mời lại sau 7 ngày |
+| Nhắc cập nhật app | Máy chạy bản chưa có tính năng thấy một thẻ nhắc cập nhật trong Trợ lý aka (API biết bản app của máy) |
+| Kéo người dùng Desktop / Web cài app | 842 người có chiến dịch chạy nhưng mới 52 người có app. Thẻ "Cài app để Trợ lý aka báo ngay trên điện thoại" kèm mã QR ở Desktop và Web, và một dòng trong email Chào ngày mới |
+
+**b. Thông báo đẩy làm đúng kiểu iOS**
+
+| Việc | Chi tiết |
+| --- | --- |
+| Ba mức ưu tiên | Việc kẹt (A1, A2, A4) gửi mức "khẩn theo giờ" (time-sensitive): hiện cả khi máy đang ở chế độ Tập trung. Điều muốn biết (B1–B3) gửi mức thường. Chào ngày mới, tổng kết tuần, gợi ý gửi mức "lặng": vào Trung tâm thông báo, không rung, không sáng màn hình. Bộ gửi APNs của trung tâm thông báo hiện chưa gửi mức nào; quyền time-sensitive đã có cờ build (`IOS_TIME_SENSITIVE_NOTIFICATIONS`, Chat đang dùng) |
+| Nút ngay trên thông báo | Nhấn giữ thông báo ra nút của tin đó: "Tiếp tục chiến dịch", "Xem 14 người", "Để mai". Bản đầu: nút mở app tới đúng hộp xác nhận. Làm xong việc mà không mở app thì phải thử trên máy thật với Expo trước khi hứa |
+| Gom nhóm | `thread-id` theo nhóm việc ("Việc cần làm", "Khách phản hồi", "Tin sáng") để màn hình khoá xếp gọn; tin mới của cùng đối tượng thay tin cũ (`apns-collapse-id` đã có) |
+| Câu chữ cho màn hình khoá | Tiêu đề tối đa 40 ký tự và nêu việc; thân tối đa hai dòng, có số; không có tên hay số điện thoại khách của khách |
+| Số trên biểu tượng app | Đếm việc cần làm còn mở cộng tin chưa đọc; việc tự hết thì số tự giảm ở lần đẩy kế |
+
+**c. Màn Trợ lý aka trên iPhone**
+
+| Việc | Chi tiết |
+| --- | --- |
+| Thẻ "Cần anh/chị làm" ghim trên đầu | Các việc nhóm A còn mở nằm ở một dải ghim, không trôi theo tin. Xong việc thì thẻ tự biến mất. Tab giữa có chấm đỏ khi dải này còn việc |
+| Mục có nút | Nút cao 44pt, tối đa hai nút mỗi mục; lệnh ghi mở bảng xác nhận trượt từ dưới lên, có rung nhẹ khi xong; bấm xong mục chuyển "đã xử lý" |
+| Phản hồi nhanh | Vuốt mục sang trái: "Đừng báo loại này"; nhấn giữ: "Hữu ích" |
+| Gợi ý theo tình trạng | Hộp rỗng và hàng gợi ý trên ô nhập lấy theo việc đang có của khách ("Vì sao chiến dịch … dừng?", "Ai vừa trả lời tin?") thay cho bảy câu cố định hiện nay |
+| Mở đúng chỗ | Bấm thông báo mở thẳng mục đó (`/aka?item=`, đã có); nút "Đăng nhập lại" mở màn quét QR Zalo Server ngay trong app |
+| iPad | Dùng bố cục theo bề rộng đã có, không làm màn riêng |
+
+**d. Ngoài app (đợt sau, cần thử kỹ thuật trước)**
+
+| Việc | Ghi chú |
+| --- | --- |
+| Widget màn hình chính và màn hình khoá | "Hôm nay: 5 chiến dịch · 2 việc cần làm · 14 khách phản hồi". Cần thêm phần gốc WidgetKit vào dự án Expo (chưa có phần gốc nào); phải dựng thử bằng EAS trước khi nhận |
+| Live Activity cho chiến dịch đang chạy | Tiến độ trên màn hình khoá và Dynamic Island. Cùng điều kiện với widget, thêm một kiểu đẩy riêng của APNs |
+
+**e. Điều phải nhớ khi làm iOS trước**
+
+- Mỗi bản phải qua Apple duyệt (1–3 ngày). Vì vậy phần DB và API đưa lên trước ở chế độ chỉ ghi (`shadow`), bản iOS ra thì bật.
+- Bản iOS cũ không vẽ được nút: API chỉ trả nút khi máy báo bản đủ mới (như `AI_ASSISTANT_NOTICE_MIN_IOS_VERSION` đang làm);
+  bản cũ thấy tin như thông báo thường.
+- Kiểm thử đẩy phải làm trên iPhone thật (trình giả lập không nhận đủ mức ưu tiên và nút).
 
 ## 4. Dữ liệu và chỗ chạy
 
@@ -213,24 +293,25 @@ Phát hiện:
 Chi phí:
 
 - AI: phát hiện và soạn tin 0 lượt. Chỉ nút kiểu 3 tốn một lượt Sonnet, như khách tự gõ, tính vào hạn mức 300 lượt mỗi ngày.
-- Số tin dự kiến sau đợt 0–2: Chào ngày mới còn khoảng 830 mỗi ngày (từ 1.970), cộng 500–700 tin chủ động. Tổng thấp hơn hôm nay.
+- Số tin dự kiến sau đợt 2: Chào ngày mới giữ khoảng 1.970 mỗi ngày (vẫn gửi cho mọi người), cộng 500–700 tin chủ động, trừ
+  khoảng 300 thông báo chiến dịch / tài khoản được thay bằng tin chủ động. Tổng khoảng 2.700–2.900 mỗi ngày.
 - App: không thêm nhịp đọc. Hộp Trợ lý aka đã đọc mục mới theo số chưa đọc của chuông.
 
 ## 5. Các đợt
 
 | Đợt | Nội dung | Repo | Kết quả khách thấy |
 | --- | --- | --- | --- |
-| 0. Dọn nền | Chào ngày mới chỉ gửi khi có việc (`skipWhenIdle`), thêm bảng đếm đọc theo loại để có mốc so sánh | DB (một thiết lập + gieo lại) | 1.486 người không hoạt động thôi nhận tin mỗi sáng |
-| 1. Việc đang kẹt | A1–A4, bộ chọn (trần, không lặp, gom, giờ yên lặng, học), mục có nút trong hộp, Desktop nhúng Trợ lý aka, lời mời bật đẩy, email cho việc kẹt quá 24 giờ | akaAgent (migration, Desktop), akaAgentWebApp (API, Web, iOS) | Chiến dịch dừng là được báo kèm lý do và nút gỡ |
-| 2. Điều muốn biết | B1–B5, A5, Web Push | như trên | Biết ai vừa phản hồi, tin sáng riêng, tổng kết tuần |
-| 3. Theo từng người | C1–C4: theo dõi theo điều kiện, hỏi một lần, ghi nhớ, thói quen | như trên + prompt điều phối | "Báo tôi khi…" và trợ lý nhớ điều đã nói |
-| 4. Làm hộ | Nhóm D | như trên | Trợ lý tự làm việc đã được cho phép, có Hoàn tác |
+| 0. Mốc đo | Bảng đếm gửi / đọc / bấm theo loại tin và theo kênh, để có mốc so sánh. Không đổi gì với khách | DB | (không) |
+| 1. Việc đang kẹt, iOS trước | DB: A1–A4, bộ chọn, loại tin mới. iOS (mục 3.5 a, b, c): mục có nút, dải ghim, ba mức ưu tiên, nút trên thông báo, quyền giao lặng và lời mời đúng lúc, gợi ý theo tình trạng. Web: mục có nút. Desktop: thông báo nổi và lời mời cài app. Email cho việc kẹt quá 24 giờ | akaAgent (migration, Desktop), akaAgentWebApp (API, iOS, Web) | Chiến dịch dừng là iPhone báo ngay, kèm lý do và nút gỡ |
+| 2. Điều muốn biết | B1–B5 (Chào ngày mới ba dạng), A5; Desktop nhúng Trợ lý aka | như trên | Biết ai vừa phản hồi, tin sáng riêng từng người, tổng kết tuần |
+| 3. Theo từng người | C1–C4: theo dõi theo điều kiện, hỏi một lần, ghi nhớ, thói quen; Web Push | như trên + prompt điều phối | "Báo tôi khi…" và trợ lý nhớ điều đã nói |
+| 4. Làm hộ và ngoài app | Nhóm D; widget và Live Activity nếu bản dựng thử đạt | như trên | Trợ lý tự làm việc đã được cho phép; xem tình hình không cần mở app |
 
 Mỗi tín hiệu đi qua ba bước trước khi tới mọi khách: `shadow` 3 ngày (chỉ ghi, đọc tay 50 mẫu xem có báo sai không), rồi
 `admin_akabiz`, rồi `all`. Mỗi bước chờ anh yêu cầu.
 
-Thứ tự đưa lên của đợt 1: migration (tối, phút lẻ) → deploy API / Web → `shadow` → Desktop và iOS theo bản phát hành kế →
-bật dần.
+Thứ tự đưa lên của đợt 1: migration (tối, phút lẻ) → deploy API / Web → `shadow` → gửi bản iOS cho Apple duyệt → bản iOS ra
+thì bật `admin_akabiz`, thử trên iPhone thật → `all`. Desktop theo bản phát hành kế.
 
 ## 6. Đo hiệu quả
 
@@ -240,7 +321,9 @@ bật dần.
 | Chiến dịch bị dừng còn dừng sau 24 giờ | 76% (416 / 545) | dưới 40% |
 | Câu "vì sao không chạy" mỗi 30 ngày | 158 câu / 91 người | giảm một nửa |
 | Người gõ chuyện với trợ lý trong 14 ngày | 21 | từ 150 |
-| Máy bật đẩy iPhone | 6 | từ 30 (trên 52 người dùng iOS) |
+| Máy iPhone nhận thông báo | 6 / 52 người | từ 45 nếu dùng quyền giao lặng; từ 30 nếu chỉ mời |
+| Người dùng app iOS trong 7 ngày | 52 | từ 150 (kéo từ 842 người đang chạy chiến dịch) |
+| Tỉ lệ đọc Chào ngày mới | 6% mọi người; 56% trên iPhone | từ 20% mọi người |
 | Tỉ lệ bấm "Đừng báo loại này" | chưa có | dưới 5% mỗi loại; loại nào vượt thì sửa hoặc gỡ |
 
 Một câu chỉ đọc xuất bảng này theo từng tín hiệu, chạy tay hằng tuần.
@@ -263,17 +346,20 @@ Một câu chỉ đọc xuất bảng này theo từng tín hiệu, chạy tay h
 - Trợ lý tự gửi tin cho khách của khách mà không qua chiến dịch.
 - Dùng AI để phát hiện tín hiệu hoặc viết từng tin chủ động.
 - Android (chưa có app).
+- Zalo OA (anh chốt không làm).
 
 ## 9. Câu cần anh chốt
 
 | # | Câu hỏi | Đề xuất |
 | --- | --- | --- |
 | Q1 | Đợt 1 làm nhóm nào trước | Nhóm A (việc đang kẹt): đây là câu 73% người hỏi, và 416 chiến dịch đang dừng quá 24 giờ |
-| Q2 | Chào ngày mới với người không có chiến dịch | Ngừng gửi hằng ngày. Người ngừng hoạt động nhận tối đa một tin mỗi tuần, hoặc không nhận gì |
+| Q2 | Chào ngày mới với người không có chiến dịch | **Đã chốt 30/11: vẫn gửi.** Còn hỏi: nội dung ba dạng ở mục 3.1 có đúng ý anh không |
 | Q3 | Trần và giờ yên lặng | 3 tin mỗi ngày (việc kẹt thêm tối đa 2), yên lặng 21:00–07:00 |
-| Q4 | Desktop | Nhúng Trợ lý aka của Web vào Desktop. 298 người đang chạy chiến dịch chỉ dùng Desktop |
-| Q5 | Kênh ngoài app | Web Push ở đợt 2. Zalo OA: anh có muốn làm không, vì cần OA và tính phí theo tin |
+| Q4 | Desktop | iOS trước (anh chốt). Desktop đợt 1 chỉ có thông báo nổi và lời mời cài app; nhúng Trợ lý aka ở đợt 2. 298 người đang chạy chiến dịch chỉ dùng Desktop |
+| Q5 | Quyền "giao lặng" trên iPhone | Xin ngay sau khi đăng nhập, không hiện hộp hỏi; iPhone tự hỏi khách Giữ / Tắt ở thông báo đầu tiên. Không dùng thì chỉ còn cách mời, số máy sẽ tăng chậm. Zalo OA: **đã chốt không làm** |
 | Q6 | Ghi nhớ về khách (câu 14 cũ) | Cho lưu tối đa 30 dòng mỗi người, khách xem và xoá được, làm ở đợt 3 |
 | Q7 | Trợ lý tự làm hộ | Đợt 1–3 chỉ có nút, khách bấm mới làm. Tự làm để đợt 4 |
 | Q8 | Khách phản hồi (B1) báo kiểu nào | Gom hai đợt mỗi ngày (11:30, 17:00), không báo từng người |
-| Q9 | Câu chữ | Em soạn mẫu cho từng tín hiệu và vẽ bản thiết kế mục có nút, anh duyệt trước khi code |
+| Q9 | Câu chữ và thiết kế | Em soạn mẫu cho từng tín hiệu và vẽ bản thiết kế iPhone (thông báo trên màn hình khoá, dải ghim, mục có nút, ba dạng tin sáng), anh duyệt trước khi code |
+| Q10 | Kéo người dùng cài app iPhone | Thẻ mời kèm mã QR ở Desktop và Web, một dòng trong email Chào ngày mới |
+| Q11 | Widget và Live Activity | Dựng thử ở đợt 4; chỉ nhận làm khi bản dựng thử bằng EAS đạt |
