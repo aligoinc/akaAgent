@@ -1,0 +1,17 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "pr và mege dev 3 / run v (30/11/2026)",
+  "method": "Supabase MCP apply_migration, nguyên văn file",
+  "merged_pr": {"number": 860, "base": "dev_3", "merge_sha": "eebdb635e3bc1735d65210e308eec442619b41a1"},
+  "ledger_check_before": "30/11 17:16 VN: sổ có V690, V692, V693, V695; V691 và V694 trống",
+  "migrations": [
+    {"name": "migration_v691_email_tracking_ignore_prefetch", "version": "20261130101802", "applied_at_vn": "2026-11-30 17:18:02",
+     "file_md5": "b83b0152229469514bb12d8b404d4292", "ledger_md5": "b83b0152229469514bb12d8b404d4292",
+     "postcheck": {"aka_agent_mark_email_open_prosrc_md5": "f0d753d0da404f5d72700f66ad4fbdca", "aka_agent_mark_email_click_prosrc_md5": "f5f99afd81ec96286aa2b04959cc6ad2", "trigger": "trg_aka_agent_email_tracking_sent_confirmed"}},
+    {"name": "migration_v694_email_suppressions", "version": "20261130101902", "applied_at_vn": "2026-11-30 17:19:02",
+     "file_md5": "8c37f4e66d215525409959703356aee9", "ledger_md5": "8c37f4e66d215525409959703356aee9",
+     "postcheck": {"suppression_rows": 235, "organizations": 12, "by_reason": {"not_found": 178, "no_domain": 57}, "aka_agent_desktop_execute": true, "anon_execute": false, "trigger": "trg_aka_agent_capture_email_suppression"}}
+  ],
+  "edge_logs_10_15_to_10_20_utc": {"http_503": 0, "http_5xx": 2, "note": "mỗi phút ~24-26 nghìn request, 1 lỗi 5xx lẻ lúc 10:15 trước khi apply và 1 lúc 10:19; số request quá 1 giây 25-35 / phút trong 2 phút apply (bình thường 1-5)"},
+  "rollback": ["migrations/rollback_v694_email_suppressions.sql", "migrations/rollback_v691_email_tracking_ignore_prefetch.sql"]
+}

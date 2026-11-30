@@ -37,8 +37,9 @@ lịch sử (bước kiểm trước khi gửi bắt hết), 11 data đang chờ
 
 ## Tình trạng
 
-- Code ở nhánh `claude/inspiring-sagan-4be0ez`, chưa merge, chưa build Desktop.
-- V694 **chưa apply** (sổ 30/11 có tới V693; kiểm lại trước khi apply). Apply trước thì bảng đã ghi email sai ngay
-  (mọi bản app), nhưng chỉ bản Desktop mới mới bỏ qua khi gửi.
+- Code đã merge `dev_3` qua [#860](https://github.com/aligoinc/akaAgent/pull/860) ngày 30/11, chưa build Desktop.
+- V694 **đã apply akachat 17:19:02 VN 30/11** theo yêu cầu ("run v"; sổ `20261130101902`, md5 sổ = file `8c37f4e6…`, không apply lại;
+  nạp 235 email / 12 tổ chức: 178 `not_found`, 57 `no_domain`; [biên nhận](../migrations/snapshots/email-v691-v694/apply-receipt.json)).
+  Bảng đã ghi email sai ngay (mọi bản app), nhưng chỉ bản Desktop mới mới bỏ qua khi gửi.
 - Gỡ: `migrations/rollback_v694_email_suppressions.sql` (danh sách mất theo).
 - Web chưa có màn này (email chỉ chạy trên Desktop).

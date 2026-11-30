@@ -92,10 +92,10 @@ vài giây đầu rồi người đọc mở lại sau 60 giây (lần sau vẫn
 
 ## Tình trạng
 
-- Code ở nhánh `claude/inspiring-sagan-4be0ez`, chưa merge, chưa build Desktop.
-- V691 **chưa apply**. DDL nên apply ngoài giờ cao điểm; kiểm lại sổ migration ngay trước khi apply (số chung mọi repo;
-  30/11 sổ đã có V692 / V693 của phiên khác, V691 vẫn trống). Đã chạy thử bản mới trên production trong giao dịch tự huỷ
-  30/11: kiểm tra đầu qua, trigger tạo được và ghi mốc, quyền hàm trigger ra `{postgres=X/postgres}`.
+- Code đã merge `dev_3` qua [#860](https://github.com/aligoinc/akaAgent/pull/860) ngày 30/11 theo yêu cầu ("pr và mege dev 3"; `eebdb635`), chưa build Desktop.
+- V691 **đã apply akachat 17:18:02 VN 30/11** theo yêu cầu ("run v"; sổ `20261130101802`, md5 sổ = file `b83b0152…`, không apply lại;
+  thân `aka_agent_mark_email_open` / `_click` = `f0d753d0…` / `f5f99afd…`; 0 lỗi 503;
+  [biên nhận](../migrations/snapshots/email-v691-v694/apply-receipt.json)). Có hiệu lực ngay với mọi bản app vì chỉ đổi hàm DB.
 
 ## Chạy nhiều tài khoản, gửi khối lượng lớn (30/11/2026)
 
