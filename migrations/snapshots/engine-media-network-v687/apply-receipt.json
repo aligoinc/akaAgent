@@ -1,0 +1,55 @@
+{
+  "migration": "migration_v687_engine_media_network",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"Làm bản sửa\", rồi \"Apply ngay\" (30/11/2026)",
+  "functions": [
+    "public.aka_agent_engine_classify_signal(text,text,text,jsonb)",
+    "public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)"
+  ],
+  "file": "migrations/migration_v687_engine_media_network.sql",
+  "file_md5": "bb55679a1ebef3477e4f462edebe2589",
+  "generator": "node scripts/build-v687-sql.cjs",
+  "rollback_file": "migrations/rollback_v687_engine_media_network.sql",
+  "rollback_md5": "05cb6aeaca41b30e58b98d7201aadb8e",
+  "checks_before": {
+    "smoke": "scripts/engine-v2-media-network-v687-smoke.cjs: 19 nhóm đạt",
+    "fb_desktop": "scripts/engine-v2-facebook/desktop-fb-smoke.cjs: 83/83",
+    "scenarios": "SCENARIO_V687=1: 6 lượt, 8.410 lượt data, 0 vi phạm mới",
+    "replay": "303.176 lượt lỗi thật 7 ngày: 161 đổi; 530 lượt tệp 30 ngày: 222 đổi; 0 ngoài dự kiến"
+  },
+  "preflight_10_07_vn": {
+    "ledger_v687_v689": [],
+    "ledger_top": [
+      "20261130090000 chat_zalo_message_gom_defaults",
+      "migration_v686_engine_facebook_paste_click_fuzz_fixes"
+    ],
+    "other_branches_with_v687": "không có (git fetch --all akaAgent)",
+    "classify_md5": "eeff92f6a8a2620bc486fe8ace0b7b0d",
+    "report_md5": "014a3d036874e3ea6cfbee02f4aa9441 (kiểm trong migration)",
+    "active_client_backends": 4,
+    "lock_waiters": 0
+  },
+  "dry_run_10_08_vn": "nguyên file trong giao dịch rồi ROLLBACK: 386 ms, hai md5 đúng bản sinh, 23 dòng chính sách, mã vào knownCodes; huỷ xong md5 cũ, sổ không có V687",
+  "apply": {
+    "at_vn": "2026-11-30 10:08:15 – 10:08:17",
+    "method": "node scripts/make-migration-ledger-apply.cjs (dòng sổ chèn trước COMMIT, cùng giao dịch) rồi supabase db query --linked --workdir <akaAgent> -f",
+    "ledger_version": "20261130030815",
+    "ledger_statements_md5": "bb55679a1ebef3477e4f462edebe2589",
+    "ledger_created_by": null,
+    "do_not_reapply": true
+  },
+  "post_checks": {
+    "classify_md5": "bf0f2090bf4a413851990538f164769c",
+    "report_md5": "48f8cf8115c8b712634329b61e332461",
+    "owner_acl": "như trước (classify: postgres, service_role; report_v1: thêm aka_agent_chat_api, aka_agent_desktop, security definer)",
+    "auto_error_id": 202,
+    "policies_v687": 23,
+    "known_codes": "err_engine_media_unreachable ở cuối danh sách, 28 mã cũ giữ nguyên",
+    "classify_samples": "fetch failed / quá 60 giây / terminated / HTTP 429 ra err_engine_media_unreachable; HTTP 404 / 403 ra err_media_file_missing",
+    "error_5xx_10_08_10_to_10_13": "6 lỗi 500 (3 engine_report_v1 hết giờ 3–4,6 giây lúc 10:08:16–10:08:29, 1 contacts, 2 aka_app_settings lúc 10:08:40), 0 lỗi 503",
+    "postgrest": "nạp lại schema 10:08:16, truy vấn 8.157 ms, xong 10:08:31",
+    "slow_requests": "10:08:10–10:08:30 VN: 916 request quá 1 giây; từ 10:09:00 p50 về 50–55 ms",
+    "engine": "10:09 VN 759 kết quả / phút như trước apply (701–817); 0 lượt stale trong 30 phút; tới 10:10:46 VN không chiến dịch nào bị tạm dừng kèm ghi chú sau apply"
+  },
+  "first_real_outcome": "tới 10:11 VN chưa có lượt không tải được tệp nào (trung bình 7 lượt / ngày)"
+}

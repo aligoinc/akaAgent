@@ -20,6 +20,7 @@ const { build } = require('esbuild')
 const { startCluster } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 const { buildFacebookFixture, applyFacebookMigrations, FACEBOOK_POLICY_MIGRATIONS, applyV563SignsOnly, applyV575 } = require('./fixture.cjs')
 const V659 = require('../build-v659-sql.cjs')
+const V687 = require('../build-v687-sql.cjs')
 const V563 = require('../build-v563-sql.cjs')
 const V575 = require('../build-v575-sql.cjs')
 const V597 = require('../build-v597-sql.cjs')
@@ -1987,6 +1988,63 @@ COMMIT;`)
         assert.ok(progress.some(p => /^⚠️ .+: Proxy của tài khoản không kết nối được, tạm ngưng tài khoản tới .+ \(NET02\)$/u.test(p)), progress.join('\n'))
       } finally {
         globalThis.__fbTest.blocks.set(27, block27)
+      }
+    })
+
+    // V687: tệp của chiến dịch không tải được từ kho vì mạng → thử lại như NET01, 4 lần không được mới dừng bằng câu CFG01. DB thử không giống
+    // production từng dòng nên nạp phần dữ liệu + hàm phân loại nguyên văn và vá đúng đoạn câu dừng của report_v1, xong trả lại thân cũ.
+    await check('V687: đăng nhóm không tải được ảnh từ kho (fetch failed thật) → NET01, data về hàng đợi, khoá 5 phút, lượt sau chờ; lần thứ 4 tạm dừng với câu chọn lại ảnh; kho có lại thì đăng được', async () => {
+      const fnDef = async sig => (await one(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [sig])).d
+      const before = [await fnDef(V687.SIG), await fnDef(V687.REPORT_SIG)]
+      assert.equal(before[1].split("        || coalesce(v_note, 'Lỗi không xác định')").length, 2)
+      const insertError = V687.migration.slice(V687.migration.indexOf('INSERT INTO public.auto_error'), V687.migration.indexOf('CREATE OR REPLACE FUNCTION'))
+      await db.query(insertError)
+      await db.query(V687.NEW)
+      await db.query(before[1].replace("        || coalesce(v_note, 'Lỗi không xác định')", () => V687.REPORT_TO.replace(/;\s*$/, '')))
+      const http = require('node:http')
+      let up = false, hits = 0
+      const server = http.createServer((req, res) => { hits++; if (!up) return req.socket.destroy(); res.writeHead(200, { 'content-type': 'image/jpeg' }); res.end(Buffer.from('ffd8ffe000104a46494600ffd9', 'hex')) })
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+      const images = [{ name: 'anh.jpg', cloudUrl: `http://127.0.0.1:${server.address().port}/anh.jpg` }]
+      try {
+        const entry = await makeCampaign({ targets: 2 })
+        await db.query('UPDATE public.auto_campaigns SET images = $2 WHERE id = $1', [entry.campaign.id, JSON.stringify(images)])
+        const go = async () => run({ ...entry, campaign: await facade.getCampaign(entry.campaign.id) })
+        for (let i = 1; i <= 4; i++) {
+          progress.length = 0
+          const { page: fake } = await go()
+          assert.equal(fake.clicks.length, 0, 'không bấm gì')
+          assert.deepEqual((await outcomes(entry.campaign.id)).map(o => [o.error_code, o.phase]), Array(i).fill([V687.RETRY, 'before_send']))
+          assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'chờ xử lý'))
+          assert.equal((await details(entry.campaign.id)).length, 0)
+          assert.ok(progress.some(p => /^⚠️ .+"Nhóm 1": Kết nối mạng bị gián đoạn, tạm ngưng tài khoản tới \d{2}:\d{2} \d{2}\/\d{2} \(NET01\)$/u.test(p)), progress.join('\n'))
+          const locks = await lockRows(entry.account.id)
+          assert.ok(['fb_post_group', 'fb_comment', 'fb_add_friend'].every(code => locks.some(l => l.action_code === code)), JSON.stringify(locks))
+          const camp = await campaignRow(entry.campaign.id)
+          if (i < 4) {
+            assert.notEqual(camp.status, 'tạm dừng', `lần ${i}`)
+            assert.ok(!progress.some(p => /CFG01|⏸/.test(p)), progress.join('\n'))
+            const again = await go()
+            assert.equal(again.result.reason, 'wait', JSON.stringify(again.result))
+            assert.match(String((await campaignRow(entry.campaign.id)).note), /^⏳ Kết nối mạng bị gián đoạn, chạy tiếp lúc .+ \(NET01\)$/u)
+          } else {
+            assert.equal(camp.status, 'tạm dừng')
+            assert.equal(camp.note, 'Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Không tải được ảnh, video hoặc tệp của chiến dịch (CFG01). Mở chiến dịch, chọn lại ảnh, video hoặc tệp rồi bấm Tiếp tục chiến dịch.')
+            assert.ok(progress.includes('⏸ Chiến dịch "Đăng nhóm Desktop" đã được tạm dừng.'), progress.join('\n'))
+          }
+          await unlock(entry.account.id)
+        }
+        assert.equal(hits, 4, 'mỗi lượt tải một lần')
+        up = true
+        await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý', note = NULL WHERE id = $1`, [entry.campaign.id])
+        const { page: fake } = await go()
+        assert.ok(fake.clicks.length > 0, 'kho có lại: bấm đăng')
+        assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'hoàn thành'), JSON.stringify(await inputs(entry.campaign.id)))
+        assert.equal(hits, 4 + 2, 'mỗi data tải lại ảnh một lần')
+      } finally {
+        server.close()
+        await db.query(before[0]); await db.query(before[1])
+        await db.query(`DELETE FROM public.auto_outcome_policies WHERE source = 'v687'`)
       }
     })
 
