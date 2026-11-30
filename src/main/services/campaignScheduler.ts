@@ -167,6 +167,7 @@ import { ZaloRuntimeService, type ZaloForwardMessageResult, type ZaloForwardMess
 import { convertHtmlToZaloMessage } from './zaloFormattedContent'
 import { EmailRuntimeService, type EmailRecipientCheckResult } from './emailRuntimeService'
 import { classifyEmailSendFailure, isEmailSenderSideFailure, planEmailSenderFailure, type EmailSendFailure } from './emailSendFailure'
+import { emailSuppressionReasonLabel, normalizeEmailSuppressionAddress, type EmailSuppressionMatch } from '../../shared/emailSuppressions'
 import * as campaignRunEventRepo from '../data/repositories/campaignRunEventRepository'
 import type { ZaloGroupContactInput, ZaloUserContactInput } from '../data/repositories/accountContactRepository'
 import {
@@ -19186,6 +19187,30 @@ export class CampaignScheduler {
       }
     }
 
+    // Email đã ghi là không nhận được thư trong tổ chức (V694): không kiểm lại, không gửi. Đọc lỗi thì gửi như cũ.
+    const suppressed = await this.findEmailSuppression(to)
+    if (suppressed) {
+      return {
+        ok: false,
+        skipped: true,
+        detail: {
+          createDetail: true,
+          actionCode,
+          actionName,
+          status: 'không tồn tại',
+          errorCode: EMAIL_RECIPIENT_NOT_FOUND_ERROR_CODE,
+          log: `Bỏ qua ${to}: email này không nhận được thư (${emailSuppressionReasonLabel(suppressed.reason).toLowerCase()}), đã có trong danh sách từ chối nhận tin`,
+          data: {
+            to,
+            subject: String(options.subject || ''),
+            emailSuppression: { reason: suppressed.reason, firstSeenAt: suppressed.firstSeenAt }
+          },
+          countsTowardLimit: false,
+          countsTowardBadTarget: false
+        }
+      }
+    }
+
     const recipientCheck: EmailRecipientCheckResult = await this.emailRuntime
       .checkRecipientExists(account.id, to)
       .catch(err => ({
@@ -19293,6 +19318,17 @@ export class CampaignScheduler {
           countsTowardBadTarget: true
         }
       }
+    }
+  }
+
+  private async findEmailSuppression(to: string): Promise<EmailSuppressionMatch | null> {
+    const email = normalizeEmailSuppressionAddress(to)
+    if (!email) return null
+    try {
+      return (await this.supabase.checkEmailSuppressions([email])).get(email) || null
+    } catch (err) {
+      console.warn('[EmailRuntime] failed to read email suppressions, sending as usual:', err)
+      return null
     }
   }
 

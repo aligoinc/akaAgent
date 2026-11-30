@@ -37,7 +37,8 @@ function makeScheduler(sendImpl) {
   }
   scheduler.supabase = {
     getRuntimeClock: async () => ({ dbNow: '2026-11-30T03:00:00.000Z', vietnamDateKey: '2026-11-30', nextVietnamMidnight: '2026-11-30T17:00:00.000Z' }),
-    disableAccountActions: async (...args) => { calls.disable.push(args) }
+    disableAccountActions: async (...args) => { calls.disable.push(args) },
+    checkEmailSuppressions: async () => new Map()
   }
   scheduler.updateCampaignAndBroadcast = async (id, updates) => { calls.campaignUpdates.push({ id, ...updates }) }
   scheduler.getTemplateBusinessNow = async () => new Date('2026-11-30T03:00:00Z')

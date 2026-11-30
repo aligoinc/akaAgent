@@ -18,6 +18,7 @@ run "DB V691 giờ giả" node scripts/email-send-fuzz/tracking-db-fuzz.cjs --se
 run "smoke gửi email" node scripts/email-send-failure-smoke.cjs
 run "smoke bộ lập lịch" node scripts/email-sender-failure-scheduler-smoke.cjs
 run "smoke V691" bash scripts/email-tracking-v691-smoke.sh
+run "V694 danh sách email" node scripts/email-suppressions-v694-smoke.cjs --fuzz 3000 --seed "$SEED"
 run "typecheck node" npx tsc --noEmit -p tsconfig.node.json
 run "typecheck web" npx tsc --noEmit -p tsconfig.web.json
 if [ $FAIL -eq 0 ]; then echo "VÒNG $SEED SẠCH"; else echo "VÒNG $SEED CÓ LỖI"; exit 1; fi

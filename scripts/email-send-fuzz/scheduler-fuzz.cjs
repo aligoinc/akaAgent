@@ -30,7 +30,8 @@ const OUTCOMES = [
   ['daily_limit', 8], ['transient', 18], ['sender_config:auth', 4], ['sender_config:certificate', 1],
   ['sender_config:not_configured', 1], ['sender_config:server_refused', 2], ['sender_config:sender_refused', 2],
   ['recipient', 6], ['rejected', 4], ['unknown_delivery', 6], ['raw_error', 3], ['weird_kind', 1],
-  ['recipient_not_found', 4], ['prepare_throws', 2], ['empty_to', 1]
+  ['recipient_not_found', 4], ['prepare_throws', 2], ['empty_to', 1],
+  ['suppressed', 5], ['suppression_read_fails', 2]
 ]
 const totalWeight = OUTCOMES.reduce((sum, [, w]) => sum + w, 0)
 function pickOutcome() {
@@ -58,10 +59,14 @@ async function main() {
   scheduler.campaignContentPreparationRuns = new Set()
   scheduler.mainWindow = { webContents: { send: () => {} } }
   scheduler.emailRuntime = {
-    checkRecipientExists: async () => current.outcome === 'recipient_not_found' ? { status: 'not_found', reason: 'x' } : { status: chance(0.5) ? 'valid' : 'unknown' },
+    checkRecipientExists: async () => {
+      current.recipientChecked = true
+      return current.outcome === 'recipient_not_found' ? { status: 'not_found', reason: 'x' } : { status: chance(0.5) ? 'valid' : 'unknown' }
+    },
     sendEmail: async () => {
+      current.sent = true
       const o = current.outcome
-      if (o === 'sent') return { ok: true, messageId: '<m>' }
+      if (o === 'sent' || o === 'suppression_read_fails') return { ok: true, messageId: '<m>' }
       if (o === 'raw_error') throw new Error('socket hang up')
       if (o === 'weird_kind') throw new EmailSendError('?', { kind: 'nonsense' })
       const [kind, configReason] = o.split(':')
@@ -73,7 +78,13 @@ async function main() {
       if (chaos.clock) throw new Error('Failed to load DB runtime clock: TypeError: fetch failed')
       return { dbNow: new Date(now).toISOString(), vietnamDateKey: '2026-11-30', nextVietnamMidnight: '2026-11-30T17:00:00.000Z' }
     },
-    disableAccountActions: async (...a) => { if (chaos.disable) throw new Error('fetch failed'); calls.disable.push(a) }
+    disableAccountActions: async (...a) => { if (chaos.disable) throw new Error('fetch failed'); calls.disable.push(a) },
+    checkEmailSuppressions: async emails => {
+      current.suppressionEmails = emails
+      if (current.outcome === 'suppression_read_fails') throw new Error('email_suppressions_failed: fetch failed')
+      if (current.outcome === 'suppressed') return new Map(emails.map(e => [e, { email: e, reason: 'not_found', firstSeenAt: '2026-11-01T00:00:00Z', sourceCampaignName: 'C' }]))
+      return new Map()
+    }
   }
   scheduler.updateCampaignAndBroadcast = async (id, updates) => { if (chaos.update) throw new Error('fetch failed'); calls.updates.push({ id, ...updates }) }
   scheduler.getTemplateBusinessNow = async () => { if (current.outcome === 'prepare_throws') throw new Error('fetch failed'); return new Date(now) }
@@ -149,7 +160,16 @@ async function main() {
 
     if (calls.disable.length !== disableBefore || calls.updates.length !== updatesBefore) bad('lỗi không phải phía người gửi mà vẫn khoá / tạm dừng')
     if (summary.resetInputToPending) bad('người nhận về hàng đợi dù có thể đã gửi / lỗi người nhận')
-    if (outcome === 'sent') {
+    if (outcome !== 'empty_to' && JSON.stringify(current.suppressionEmails) !== '["khach@example.com"]') bad(`hỏi danh sách sai email ${JSON.stringify(current.suppressionEmails)}`)
+    if (outcome === 'suppressed') {
+      if (current.sent || current.recipientChecked) bad('email trong danh sách mà vẫn kiểm / gửi')
+      if (d.status !== 'không tồn tại' || d.countsTowardLimit !== false || d.countsTowardBadTarget !== false) bad('bỏ qua email trong danh sách sai trạng thái / tính lượt')
+      if (!d.data || !d.data.emailSuppression) bad('thiếu đánh dấu emailSuppression (trigger sẽ ghi lại)')
+      if (!/danh sách từ chối nhận tin/.test(d.log || '')) bad(`câu tiến trình: ${d.log}`)
+      continue
+    }
+    if (outcome === 'sent' || outcome === 'suppression_read_fails') {
+      if (!current.sent) bad('đọc danh sách lỗi mà không gửi như cũ')
       if (d.status !== 'thành công' || d.countsTowardLimit !== true) bad('gửi được mà không ghi thành công / không tính lượt')
       model.set(campaign.id, 0)
     } else if (outcome === 'recipient_not_found') {
