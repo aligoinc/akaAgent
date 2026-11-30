@@ -172,6 +172,15 @@ thời gian (`v663-smoke`) hỏng khi máy chạy song song `npm run verify` c�
 `set -u` (V672) hỏng trên bash 3.2: chép vào `bash32/`. Anh có thể phát hành ngay sau khi build, trước khi bộ kiểm xong (27/11: 17:46 VN):
 kiểm feed trước khi ghi "chưa phát hành" vào biên nhận.
 
+**Build 11.0.0 (30/11/2026, chỉ Desktop, cùng đợt deploy ChatApi + Web).** `dist/build-11.0.0-work/`, script sinh từ 10.9.0 (đổi worktree, số
+bản, `(11<<16)+0`, `server-graph.cjs` so với `1e2690fb`); đối chứng là main / renderer lấy từ `app.asar` Mac ARM64 còn trong worktree
+`release-10.9.0` (so sha256 dmg với feed trước). `WEBAPP_REPO` là `git archive` cả repo (có `scripts/`, nên `schedule-end-ui-fuzz` đạt). Bộ kiểm
+chạy bằng `nohup` tách khỏi phiên nên không bị dừng giữa chừng (231 bước, 90 phút khi máy tải nặng). Gọi đúng hai bài Bot từ khoá:
+`node_modules/.bin/electron scripts/keyword-bot/messenger-electron-smoke.cjs`, và `match-fuzz.cjs` với `CHAT_REPO` là **checkout git** của ChatApi
+(bài chạy `git archive origin/dev`). Bài giao diện có hạn chờ 8–10 giây (`upgrade-portal-ui`, `data-scan-browser-help`) và bài so thời điểm
+(`v663`, `v684`) hỏng khi máy chạy VMware: chạy lại lúc rảnh. `facebook-page-identity-smoke-test.cjs` hỏng từ trước (harness thiếu
+`isNativeGroupPostShare`). `campaign-schedule-ai-ui-smoke-patched` trong `run-reruns.sh` nay trỏ vào `patched-schedule-ai-clock/`.
+
 **Mẹo hậu kiểm trên máy Mac.** Thử SQLite trong app đóng gói:
 `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/akaAgent probe.js` và require
 `Resources/app.asar/node_modules/better-sqlite3` (đường `app.asar.unpacked` lỗi `Cannot find module
