@@ -23,20 +23,33 @@ Tab Zalo có thể vẫn đăng nhập dù app mất bootstrap để dựng API.
 Trang Trình duyệt gọi `webview:register` cho mọi tab mỗi lần vẽ lại (React gọi lại ref viết thẳng trong JSX), tức mỗi dòng tiến trình chiến dịch một lần. Hợp đồng:
 
 - `attachWebSession` chỉ đọc tài khoản ở lần **gắn**: tab mở lần đầu, tab có webContents khác, sau `detach`, `clearAll` hoặc đổi loại. Tab đang gắn đúng webContents và đang ở một trang thật (kể cả vừa đăng xuất, vì đăng xuất không gỡ tab) thì lượt đăng ký lại không đọc DB.
-- Tab ở trang trống (`about:blank` hoặc chưa có địa chỉ) vẫn đọc ở mọi lượt, đừng bỏ. Đăng xuất và đổi loại (`clearPersistentSession`) đưa tab về `about:blank` rồi mới xoá dữ liệu phiên; trang thấy `about:blank` thì tự mở lại Zalo ngay khi lượt đăng ký được trả lời. Trả lời trong vài mili giây thì lệnh mở đó cắt ngang `about:blank`: đăng xuất báo `ERR_ABORTED` và cookie phiên còn nguyên (đo trên Electron thật 30/11/2026: 18/30 lần). Khoảng cách này hiện chỉ do lượt đọc DB tạo ra. Khe còn lại: lượt đăng ký vừa được trả lời ngay trước khi `about:blank` bắt đầu tải; với dòng tiến trình dồn dập (16 dòng mỗi giây) 1/360 lần đăng xuất hỏng kiểu này, trước bản sửa là 7/120.
+- Tab ở trang trống (`about:blank` hoặc chưa có địa chỉ) vẫn đọc ở mọi lượt, đừng bỏ. Đăng xuất và đổi loại (`clearPersistentSession`) đưa tab về `about:blank` rồi mới xoá dữ liệu phiên; trang thấy `about:blank` thì tự mở lại Zalo ngay khi lượt đăng ký được trả lời. Trả lời trong vài mili giây thì lệnh mở đó cắt ngang `about:blank`: đăng xuất báo `ERR_ABORTED` và cookie phiên còn nguyên (đo trên Electron thật 30/11/2026: 18/30 lần). Khoảng cách này hiện chỉ do lượt đọc DB tạo ra. Khe còn lại: lượt đăng ký vừa được trả lời ngay trước khi `about:blank` bắt đầu tải; với dòng tiến trình dồn dập (16 dòng mỗi giây) 1/360 lần bước về trang trống bị cắt ngang kiểu này (trước bản sửa là 7/120), nay bước đó mở lại (mục Đăng xuất).
 - Giữ lượt đăng ký lại ở trang và lời gọi `webRuntime.attach` ở mọi lượt: đó là đường bật lại CDP khi CDP bị ngắt hoặc tab sập, và gắn lại tab sau `clearAll` giữa phiên (mất gói, chuyển giao runtime).
 - Lần gắn mà đọc tài khoản lỗi hoặc tài khoản không hợp lệ thì tab bị gỡ khỏi sổ như trước. Lượt đăng ký lại của tab đang gắn không đọc nên lỗi DB lúc đó không gỡ tab.
 - Tài khoản bị xoá, mất gói hoặc đổi loại ở nơi khác thì tab còn trong sổ tới khi trang tải lại danh sách tài khoản. Không bộ chạy nào dùng sổ này để kiểm quyền: bộ lập lịch đọc lại tài khoản mỗi lượt quét, engine nhận data ở DB, `ensureApi` đọc lại tài khoản trước lệnh Zalo.
 
 Trước bản này (từ `d69df713`, 17/07/2026) lượt đăng ký nào cũng đọc `auto_accounts`: máy 46 tài khoản Zalo trình duyệt đang chạy chiến dịch gửi khoảng 80 lượt đọc mỗi giây (đo 30/11/2026).
 
+## Đăng xuất
+
+`logout` chạy ba bước: đưa tab về `about:blank` rồi xoá phiên (`clearForLogout`), ghi DB, mở lại trang đăng nhập (`loadLoginPage`). Đổi loại tài khoản (`clearForAccountTypeChange`) dùng chung bước đầu.
+
+Cả hai lượt `loadURL` đều có thể bị Electron báo `errno` -3 (`code` trống hoặc `ERR_ABORTED`) dù trang cần mở vẫn mở được: lượt tải trước đã mở ra mà còn tải tiếp thì bị cắt, và lượt sau nhận nhầm lỗi đó. `ConfirmModal` không bắt lỗi nên lệnh hỏng là khách không thấy thông báo nào.
+
+- **Về trang trống (`loadBlankPage`)**: tab còn đang tải lúc bấm đăng xuất thì lượt này báo -3. Trước bản sửa lệnh dừng ở đó, phiên chưa xoá, khách tưởng đã đăng xuất. Giờ mở lại tối đa 3 lần, vẫn hỏng thì báo lỗi và không xoá khi trang còn sống.
+  - Không gọi `loadURL` lần nữa ngay trong `catch`: lời hứa bị từ chối bên trong sự kiện điều hướng của Chromium, mở tiếp tại chỗ làm sập cả app (SIGSEGV ở `CrBrowserMain`, 4/8 lần chạy 30 lượt vừa tải vừa có dòng tiến trình). Phải ra khỏi sự kiện bằng `setTimeout(0)`; sau đó 0/360 lượt.
+  - Không chờ lâu hơn: trang Trình duyệt tự mở lại Zalo ngay khi lượt đăng ký ở trang trống được trả lời, chờ 25 ms thì DB trả lời trong 20 ms trở xuống làm hỏng 19–29/30 lượt.
+- **Mở lại trang đăng nhập (`loadLoginPage`)**: chỉ để hiện trang, phiên và DB đã xoá xong trước đó. Trang Trình duyệt cũng tự mở lại Zalo nên hai lượt hay đè nhau; bỏ qua đúng -3, lỗi khác (mạng, proxy) vẫn ném. Giữ lượt mở này: nó chắc chắn chạy sau khi xoá xong, còn lượt của trang có thể bắt đầu khi đang xoá.
+
+Đo 30/11/2026 trên trang Zalo thật lúc chưa đăng nhập: mở lại trang đăng nhập hỏng 38/80 lần đăng xuất, đăng xuất lúc tab đang tải sót phiên 4/40, đổi loại lúc tab đang tải sót phiên 8/25; sau bản sửa 0/182 ở mọi kiểu (đang tải, dòng tiến trình dồn dập, kho dữ liệu 40 MB, mạng chậm). Trang giả trả về tức thì không lộ các lỗi này: phải là trang đã mở mà còn đang tải tiếp.
+
 ## Kiểm chứng
 
 `node scripts/zalo-web-session-recovery-smoke-test.cjs` chạy code service/check/poller với Electron/API/DB giả lập: dữ liệu đến muộn, mất bootstrap, reload một lần, retry thủ công, cookie mất/tạm thiếu khi navigation, CDP ngắt/crash, timeout headers/body, claim bận/thất bại, producer lỗi và giới hạn số request DB. Các ca hồi quy giữ claim/cleanup pending để kiểm tra Facebook và account Zalo khác vẫn được kiểm tra, đổi lifecycle không chạy producer cũ, API mới chỉ gọi profile một lần và chỉ trả lượt phục hồi sau thành công trọn vẹn. Không dùng tài khoản hay DB production.
 
-Đăng ký lại tab, thêm `--ref <git ref>` để chạy đối chứng trên mã khác:
+Đăng ký lại tab và đăng xuất, thêm `--ref <git ref>` để chạy đối chứng trên mã khác:
 
-- `node scripts/zalo-web-attach-smoke.cjs`: 20 ca trên dịch vụ và handler thật, tab và DB giả.
-- `node scripts/zalo-web-attach-electron-smoke.cjs`: 10 bước trên Electron thật với trang Trình duyệt, webview, CDP và cookie thật (có đăng xuất, đổi loại); trang https cục bộ, không ra mạng, không đọc DB.
+- `node scripts/zalo-web-attach-smoke.cjs`: 29 ca trên dịch vụ và handler thật, tab và DB giả.
+- `node scripts/zalo-web-attach-electron-smoke.cjs`: 12 bước trên Electron thật với trang Trình duyệt, webview, CDP và cookie thật (có đăng xuất, đăng xuất khi trang mở chậm, đăng xuất / đổi loại lúc tab đang tải kèm dòng tiến trình dồn dập, đổi loại); trang https cục bộ, không ra mạng, không đọc DB.
 
 Chạy thêm hai typecheck và production build. Khi kiểm tra với tài khoản thật: mở tab đang đăng nhập → Kiểm tra đăng nhập phải thành công; khi phải phục hồi chỉ reload một lần; đăng xuất thật không được tự báo đã đăng nhập; tài khoản đang chạy tác vụ không bị reload nền.
