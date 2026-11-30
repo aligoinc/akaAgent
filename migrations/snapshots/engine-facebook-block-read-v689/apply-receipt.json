@@ -1,0 +1,39 @@
+{
+  "migration": "migration_v689_engine_facebook_block_read",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"thôi xử lý cái block ko tìm thấy trước đi\", rồi \"Apply ngay\" (30/11/2026)",
+  "file": "migrations/migration_v689_engine_facebook_block_read.sql",
+  "file_md5": "cdfa16216ca9bd1d85692bd8acbd114a",
+  "generator": "node scripts/build-v689-sql.cjs",
+  "rollback_file": "migrations/rollback_v689_engine_facebook_block_read.sql",
+  "rollback_md5": "1adea7f852f9a29664dcc6098c529f4e",
+  "numbering": "viết là V688, đổi số vì worktree zalo-users-global-id-426088 (nhánh claude/fb-error-17364-seeding-post-id) đang giữ migration_v688_engine_facebook_comment_seeding_post (chưa apply)",
+  "checks_before": {
+    "smoke": "scripts/engine-v2-facebook/block-read-v689-smoke.cjs: 11 nhóm đạt, phát lại 87 kết quả thật",
+    "fb_desktop": "desktop-fb-smoke.cjs 86/86 (3 ca V689)"
+  },
+  "preflight_10_46_vn": {
+    "ledger_v687_v699": [
+      "20261130030815 migration_v687_engine_media_network"
+    ],
+    "signal_rules": 159,
+    "rules_v689": 0,
+    "classify_md5": "bf0f2090bf4a413851990538f164769c",
+    "lock_waiters": 0
+  },
+  "dry_run_10_46_vn": "nguyên file trong giao dịch rồi ROLLBACK: 80 ms, 11 luật; huỷ xong 0 luật",
+  "apply": {
+    "at_vn": "2026-11-30 10:46:16 – 10:46:18",
+    "method": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked --workdir <akaAgent> -f",
+    "ledger_version": "20261130034616",
+    "ledger_statements_md5": "cdfa16216ca9bd1d85692bd8acbd114a",
+    "ledger_created_by": null,
+    "do_not_reapply": true
+  },
+  "post_checks": {
+    "rules": "11 luật id 206–216, tổng 170 luật",
+    "samples": "fb_post_group / fb_join_group / fb_comment before_send ra err_network_offline; in_flight và không gắn thao tác giữ err_undefined",
+    "schema_reload": "không",
+    "first_real_outcome": "tới 10:46:19 VN chưa có kết quả \"Block không tìm thấy\" nào (trung bình 6 mỗi ngày)"
+  }
+}

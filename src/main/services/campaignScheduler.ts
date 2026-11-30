@@ -85,7 +85,7 @@ import { parseZaloShareRepeatMinutes, supportsZaloShareRepeat } from '../../shar
 import { CAMPAIGN_REPEAT_NO_DATA_ACTIONS, campaignRepeatUnits } from '../../shared/campaignRepeat'
 import { BlockResult, IPC_EVENTS_V2, RunStepV2 } from '../../shared/v2Types'
 import { PageController, PageControllerRegistry } from '../v2/runtime/pageController'
-import { BlockScreenshotCaptureRequest, WorkflowEngineV2, type RunResult, type WorkflowNodeHookInfo } from '../v2/runtime/workflowEngine'
+import { BlockScreenshotCaptureRequest, WorkflowBlocksUnavailableError, WorkflowEngineV2, type RunResult, type WorkflowNodeHookInfo } from '../v2/runtime/workflowEngine'
 import type { BlockRuntimeHelpers, BlockRuntimeMetadata, GroupPendingContentCheckOptions, GroupPendingContentCheckResult } from '../v2/runtime/blockHelpers'
 import { BackgroundPageManager } from '../v2/runtime/backgroundPageManager'
 import {
@@ -7060,6 +7060,7 @@ export class CampaignScheduler {
           campaignInputDataId: detail?.id,
           signal: abort.signal,
           persist: true,
+          requireBlocks: true,
           runtimeHelpers,
           beforeNode,
           afterNode,
@@ -7080,6 +7081,12 @@ export class CampaignScheduler {
             try { this.mainWindow.webContents.send(IPC_EVENTS_V2.RUN_LOG, { runKey: `campaign-${campaign.id}`, ...entry }) } catch { /* đóng */ }
           }
         })
+      } catch (error) {
+        if (!(error instanceof WorkflowBlocksUnavailableError)) throw error
+        // Không đọc được block (mạng, quá giờ), chưa bước nào chạy: NET01 (data về hàng đợi, thử lại sau 5 phút) thay vì đóng data bằng lỗi chung.
+        await report('__blocks', firstAction, { ok: false, ...(abort.signal.aborted ? interruptedOutcome('before_send')
+          : { phase: 'before_send' as const, signal: { kind: 'engine', code: 'blocks_unavailable', errorCode: 'err_network_offline', message: error.detail } }) })
+        return state.stopped ?? { done: true }
       } finally {
         api.signal.removeEventListener('abort', onAbort)
         if (this.activeV2Aborts.get(campaign.id) === abort) this.activeV2Aborts.delete(campaign.id)
