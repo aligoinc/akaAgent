@@ -119,6 +119,24 @@ check "thêm data: chiến dịch người khác" "select public.aka_agent_contr
 
 check "quyền: anon/desktop không gọi được" "select not has_function_privilege('anon','public.aka_agent_control_facebook_campaign_create(bigint,bigint,text,jsonb,jsonb,text)','EXECUTE') and not has_function_privilege('aka_agent_desktop','public.aka_agent_control_facebook_campaign_update(bigint,bigint,bigint,timestamptz,jsonb)','EXECUTE') and has_function_privilege('service_role','public.aka_agent_control_facebook_campaign_append(bigint,bigint,bigint,text,jsonb)','EXECUTE') and not has_function_privilege('service_role','private.aka_agent_web_facebook_form_access(bigint,bigint)','EXECUTE')"
 
+# Bản ghi thật của hàm dựng form Web (akaAgentWebApp scripts/facebook-form/builder-sql-cases.mts), nếu có.
+if [ -n "${BUILDER_CASES:-}" ]; then
+  n=0
+  while IFS= read -r line; do
+    n=$((n+1))
+    cat > "$DIR/case.sql" <<'CASESQL'
+select public.aka_agent_control_facebook_campaign_create(10,1,:'key',(:'item'::jsonb)->'campaign',(:'item'::jsonb)->'inputs','tạm dừng') as r \gset
+select (:'r'::jsonb->>'created')::boolean and (:'r'::jsonb->>'input_count')::int = jsonb_array_length((:'item'::jsonb)->'inputs')
+  and c.extra_settings = (:'item'::jsonb)->'campaign'->'extraSettings' and c.action_id = (:'item'::jsonb)->'campaign'->>'actionId'
+  and c.content = (:'item'::jsonb)->'campaign'->>'content' and c.images = (:'item'::jsonb)->'campaign'->'images' and c.status = 'tạm dừng'
+  and (select count(*) from auto_campaign_input_data d where d.campaign_id = c.id) = jsonb_array_length((:'item'::jsonb)->'inputs')
+from auto_campaigns c where c.id = (:'r'::jsonb->>'campaign_id')::bigint;
+CASESQL
+    out=$($PSQL -tA -v item="$line" -v key="b$n" -f "$DIR/case.sql") || fail "hàm dựng ca $n (lỗi SQL)"
+    [ "$out" = "t" ] || fail "hàm dựng ca $n (được: $out)"; pass=$((pass+1)); echo "PASS hàm dựng Web ca $n ($(echo "$line" | python3 -c 'import json,sys; print(json.load(sys.stdin)["campaign"]["actionId"])'))"
+  done < "$BUILDER_CASES"
+fi
+
 $PSQL -c "insert into supabase_migrations.schema_migrations values ('1','migration_v696_web_facebook_campaign_form', null)"
 expect_error "apply lại bị chặn" "đã có trong sổ" "\\i $ROOT/migrations/migration_v696_web_facebook_campaign_form.sql"
 $PSQL -f "$ROOT/migrations/rollback_v696_web_facebook_campaign_form.sql"

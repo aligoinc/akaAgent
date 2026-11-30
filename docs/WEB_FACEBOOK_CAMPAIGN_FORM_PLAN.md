@@ -3,7 +3,7 @@
 Ngày 30/11/2026. Yêu cầu của anh: "Lên phương án tạo chiến dịch facebook từ webapp, y hệt như desktop app. Tạo form
 facebook riêng cho các chiến dịch facebook, tương ứng với menu mới. Lên phương án, chưa code."
 
-**Trạng thái: mới là phương án. Chưa code, chưa đổi DB, chưa đổi cài đặt nào.** Mọi số đo dưới đây đọc chỉ đọc ngày 30/11/2026.
+**Trạng thái (cập nhật 30/11/2026 tối): đã code đợt 0 + đợt 1 theo yêu cầu ("Tạo nhánh mới từ dev 1, rồi thực thi cho xong"):** DB [V696](WEB_FACEBOOK_CAMPAIGN_FORM_V696.md) (chưa apply), API + Web ở akaAgentWebApp nhánh `claude/web-facebook-campaign-form` (chưa deploy, công tắc `web.facebook_campaign_form` mặc định tắt). Các câu ở mục 10 lấy theo đề xuất. Mọi số đo dưới đây đọc chỉ đọc ngày 30/11/2026.
 
 **Anh chốt 30/11 sau khi xem bản đầu: "Không cần y hệt. Tối ưu UI."** Từ đó: giao diện form thiết kế lại cho Web (mục 4),
 không bám bố cục, thứ tự phần hay câu chữ của form Desktop. Điều giữ nguyên là phần máy: bản ghi Web tạo ra phải chạy đúng
