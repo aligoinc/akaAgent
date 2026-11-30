@@ -1481,6 +1481,64 @@ return { commented: true, position: vars.loopIndex + 1, text: 'Bình luận ' + 
       }
     })
 
+    // V688 (30/11/2026, câu 17364): comment seeding mở thẳng link bài đã chọn khi không bấm được ô đúng bài. Block thật kiểm ở v688-smoke.cjs; ở đây
+    // kiểm bộ lập lịch với đúng hình dạng kết quả của block: FB04 chưa gửi ở trang xác minh, FB41 như hôm nay, trường theo dõi thêm trong kết quả bước.
+    const SEEDING_V688_COMMENT = `
+const item = vars.loopItem || {}
+if (item.go === 'link') {
+  await page.navigate(item.postUrl)
+  const message = 'Facebook yêu cầu xác minh tài khoản (checkpoint)'
+  return { commented: false, commentFailed: true, position: item.position, text: 'x', imageCount: 0, error: message,
+    actionResult: { actionCode: 'fb_comment', statusCode: 'campaign_detail_error', errorCode: 'err_fb_checkpoint', inputDataId: vars.inputDataId ?? null,
+      operationState: 'not_committed', message, data: { reason: 'checkpoint', url: '', source: 'fb_comment_at_position' } } }
+}
+if (item.go === 'missing') return { commented: false, commentFailed: true, position: item.position, text: 'x', imageCount: 0,
+  error: "waitForSelector timeout: //*[@role='dialog']//*[@role='textbox']", rewrittenContent: false }
+await page.press('Enter')
+return { commented: true, commentUrl: '', position: item.position, text: 'Bình luận', imageCount: 0, commentPostId: '111', commentTarget: 'feed' }`
+    const runSeedingV688 = async (iterations, scenario = {}) => {
+      const blocks = globalThis.__fbTest.blocks
+      const originalComment = blocks.get(34)
+      blocks.set(34, { ...originalComment, code: SEEDING_V688_COMMENT })
+      globalThis.__fbTest.runtimeSettings = { errorSigns: v575Signs }
+      let entry
+      try {
+        await withSeedingWorkflow(`return { commentIterations: ${JSON.stringify(iterations)}, scannedCount: 9, matchedCount: ${iterations.length} }`, async () => {
+          entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+          await run(entry, scenario)
+        })
+      } finally {
+        blocks.set(34, originalComment)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+      return { entry, outs: await outcomes(entry.campaign.id), rows: await details(entry.campaign.id), data: await inputs(entry.campaign.id), login: await loginStatus(entry.account.id) }
+    }
+    const POST_LINK = 'https://www.facebook.com/groups/1/posts/111/'
+
+    await check('V688: mở link bài ra trang xác minh khi chưa comment bài nào: FB04, data về hàng đợi, tài khoản checkpoint, không dòng lịch sử', async () => {
+      const r = await runSeedingV688([{ position: 3, postUrl: POST_LINK, go: 'link' }], { redirectTo: CHECKPOINT_PAGE })
+      assert.deepEqual(r.outs.map(o => [o.action_code, o.phase, o.error_code]), [['fb_comment', 'before_send', 'err_fb_checkpoint']], JSON.stringify(r.outs))
+      assert.deepEqual(r.rows, [])
+      assert.equal(r.data[0].status, 'chờ xử lý')
+      assert.equal(r.login, 'checkpoint')
+    })
+
+    await check('V688: đã comment bài đầu rồi mở link bài sau ra trang xác minh: giữ dòng thành công, data không chạy lại (không comment trùng), tài khoản checkpoint', async () => {
+      const r = await runSeedingV688([{ position: 1, postUrl: POST_LINK }, { position: 4, postUrl: POST_LINK, go: 'link' }], { redirectTo: CHECKPOINT_PAGE })
+      assert.deepEqual(r.rows.map(d => [d.action_code, d.status]), [['fb_comment', 'thành công']], JSON.stringify(r.rows))
+      assert.notEqual(r.data[0].status, 'chờ xử lý', JSON.stringify(r.data))
+      assert.equal(r.login, 'checkpoint')
+    })
+
+    await check('V688: bài sau không ra đúng bài: FB41 như hôm nay, câu không có XPath, bài đầu vẫn thành công, data hoàn thành', async () => {
+      const r = await runSeedingV688([{ position: 1, postUrl: POST_LINK }, { position: 4, postUrl: POST_LINK, go: 'missing' }])
+      assert.deepEqual(r.outs.map(o => [o.action_code, o.ok, o.error_code]).sort(), [['fb_comment', false, 'err_fb_comment_box_not_found'], ['fb_comment', true, null]].sort(),
+        JSON.stringify(r.outs))
+      assert.ok(r.rows.some(d => d.log.includes('không thấy ô bình luận') && !d.log.includes('waitForSelector')), JSON.stringify(r.rows))
+      assert.equal(r.data[0].status, 'hoàn thành')
+      assert.equal(r.login, 'đã đăng nhập')
+    })
+
     await check('V575 mục 7c: tệp chỉ có trên máy mà không còn → CFG20, không tải được → CFG01; dừng chiến dịch ngay, data giữ lại, không lịch sử', async () => {
       const missingFile = path.join(userData, 'khong-co', 'anh.jpg')
       const cases = [

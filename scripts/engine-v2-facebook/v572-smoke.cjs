@@ -20,6 +20,8 @@ const B = require('../build-v563-sql.cjs')
 const V = require('../build-v572-sql.cjs')
 
 const PORT = Number(process.env.FB_V572_TEST_PORT || 55570)
+// V572_CODE=v688: chạy mọi ca đăng nhóm trên code block sau V688 (comment seeding), chỉ phần Chromium.
+const NOW_CODE = process.env.V572_CODE === 'v688' ? require('../build-v688-sql.cjs').NEW_CODE : V.NEW_CODE
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 let checks = 0, failed = 0
 async function check(name, fn) {
@@ -88,7 +90,7 @@ async function chromiumChecks() {
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] } : {})
   const both = async (cfg, vars, positions) => ({
     old: await runLoop(browser, B.COMMENT.newCode, cfg, vars, positions),
-    now: await runLoop(browser, V.NEW_CODE, cfg, vars, positions)
+    now: await runLoop(browser, NOW_CODE, cfg, vars, positions)
   })
   const show = r => `V563 [${names(r.old).join(', ')}] / V572 [${names(r.now).join(', ')}]`
   try {
@@ -192,6 +194,7 @@ async function main() {
   })
 
   await chromiumChecks()
+  if (process.env.V572_CODE) { console.log(`\n${checks} nhóm kiểm tra đạt${failed ? `, ${failed} lỗi` : ''}`); process.exit(failed ? 1 : 0) }
 
   // ---------------------------------------------------------------------------------------------- SQL trên PG17
   const cluster = startCluster({ port: PORT, label: 'aka-fb-v572-', timeoutMs: 600_000 })

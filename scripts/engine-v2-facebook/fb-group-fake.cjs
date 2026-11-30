@@ -27,6 +27,8 @@ function pageScript(cfg) {
   performance.now = () => realNow() + window.__akaClock;
   const byId = Object.fromEntries(CFG.posts.concat(CFG.own ? [CFG.own] : []).concat(CFG.featured || []).concat([CFG.foreign]).map(p => [p.id, p]));
   const token = id => 'TOK' + id;
+  // Chữ bài: mặc định "Nội dung <mã>"; text = '' là bài chỉ có ảnh.
+  const textOf = p => p.text === undefined ? 'Nội dung ' + p.id : p.text;
   const record = rec => { try { window.__akaRecordComment(rec) } catch (e) {} };
   function postHtml(p, { area = 'feed', hidden = false } = {}) {
     const real = (p.foreign ? '/' + p.page + '/posts/' : '/groups/${GROUP}/posts/') + p.id + '/?__cft__[0]=' + token(p.id);
@@ -35,12 +37,12 @@ function pageScript(cfg) {
     for (let i = 0; i < (p.comments || 0); i++) comments += '<div role="article"><a href="/groups/${GROUP}/posts/' + p.id + '/?comment_id=' + (500 + i) + '&__cft__[0]=' + token(p.id) + '">Bình luận cũ</a></div>';
     return '<div class="post" data-post="' + p.id + '" data-area="' + area + '" style="min-height:420px;' + (hidden ? 'display:none;' : '') + '">'
       + '<h3><a href="/groups/${GROUP}/user/' + p.id + '/?__cft__[0]=' + token(p.id) + '">' + p.author + '</a></h3>'
-      + '<a class="ts" href="' + ts + '" data-real="' + real + '">5 giờ</a><p>Nội dung ' + p.id + '</p>' + comments
+      + '<a class="ts" href="' + ts + '" data-real="' + real + '">5 giờ</a><p data-ad-rendering-role="story_message">' + textOf(p) + '</p>' + comments
       + '<div role="button" tabindex="0" aria-label="Bình luận về bài viết của ' + p.author + '">Bình luận</div></div>';
   }
   function dialogInner(p) {
     return '<h2>Bài viết của ' + p.author + '</h2><a class="grp" href="/groups/${GROUP}/?__cft__[0]=' + token(p.id) + '">Nhóm thử</a>'
-      + '<p class="body">Nội dung ' + p.id + '</p><div class="clist"></div>'
+      + '<p class="body" data-ad-rendering-role="story_message">' + ((CFG.dialogText || {})[p.id] || textOf(p)) + '</p><div class="clist"></div>'
       + '<div role="button" tabindex="0" aria-label="Bình luận về bài viết của ' + p.author + '">Bình luận</div>';
   }
   function makeInput(p) {
@@ -93,16 +95,33 @@ function pageScript(cfg) {
   }
   // Feed nạp dần: mountedFrom..mountedTo (bài ngoài khoảng là khung trống cùng chiều cao); cuộn xuống thì nạp thêm, gỡ bài trôi xa phía trên.
   let mountedFrom = 0, mountedTo = Math.min(CFG.initialMounted, CFG.posts.length) - 1;
+  // Comment seeding (thử Facebook thật 30/11/2026): khung bài có sẵn nhưng bài lướt qua nhanh chưa hiện nội dung; cuộn tới khung thì nội dung hiện.
+  const mountedSet = new Set(CFG.mounted || CFG.posts.map((p, i) => i));
+  if (CFG.seeding) {
+    const realScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (...args) {
+      realScrollIntoView.apply(this, args);
+      const slot = this.closest && this.closest('[data-slot]');
+      if (!slot || (frozen && CFG.frozenRender === false)) return;
+      const i = Number(slot.getAttribute('data-slot'));
+      if (CFG.posts[i] && (CFG.neverMount || []).includes(CFG.posts[i].id)) return;
+      setTimeout(() => {
+        mountedSet.add(i);
+        while (mountedSet.size > CFG.maxMounted) mountedSet.delete([...mountedSet].find(x => x !== i));
+        renderFeed();
+      }, 60);
+    };
+  }
   // Chỉ đổi khung có thay đổi (bài đang hiện giữ nguyên phần tử, như Facebook).
   function renderFeed() {
     const feed = document.querySelector('[role=feed]');
     if (!feed) return;
     if (!feed.children.length) {
-      feed.innerHTML = CFG.posts.map((p, i) => '<div class="slot" data-slot="' + i + '"></div>').join('') + '<div class="loading" style="height:60px">Đang tải…</div>';
+      feed.innerHTML = CFG.posts.map((p, i) => '<div class="' + (CFG.seeding ? 'x1yztbdb x1n2onr6 xh8yej3 x1ja2u2z' : 'slot') + '" data-slot="' + i + '"></div>').join('') + '<div class="loading" style="height:60px">Đang tải…</div>';
     }
     CFG.posts.forEach((p, i) => {
       const slot = feed.querySelector('[data-slot="' + i + '"]');
-      const want = i >= mountedFrom && i <= mountedTo;
+      const want = CFG.seeding ? mountedSet.has(i) : i >= mountedFrom && i <= mountedTo;
       const has = !!slot.querySelector('[data-post]');
       if (want && !has) slot.innerHTML = postHtml(p);
       if (!want && has) slot.innerHTML = '<div class="placeholder" style="height:420px"></div>';
@@ -111,7 +130,7 @@ function pageScript(cfg) {
   }
   let lastY = 0;
   window.addEventListener('scroll', () => {
-    if (frozen || !document.querySelector('[role=feed]')) return;
+    if (CFG.seeding || frozen || !document.querySelector('[role=feed]')) return;
     if (window.scrollY - lastY < 300) return;
     lastY = window.scrollY;
     if (mountedTo < CFG.posts.length - 1) mountedTo++;
@@ -132,8 +151,9 @@ function pageScript(cfg) {
     if (p.foreign) { history.pushState({}, '', '/' + p.page + '/posts/' + id + '/'); if (dialog) switchDialog(id); else openDialog(id); return; }
     if (performance.now() < CFG.readyMs) { location.href = '/groups/${GROUP}/permalink/' + id; return; }
     if (dialog && shownId === id && !swapTimer) return;
-    history.pushState({}, '', '/groups/${GROUP}/permalink/' + id + '/');
-    if (dialog) switchDialog(id); else openDialog(id);
+    if (!(CFG.urlStays || []).includes(id)) history.pushState({}, '', '/groups/${GROUP}/permalink/' + id + '/');
+    const shows = (CFG.dialogShows || {})[id] || id;
+    if (dialog) switchDialog(shows); else openDialog(shows);
   }, true);
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && dialog) { closeDialog(); return; }
@@ -181,7 +201,7 @@ function render(html, cfg, replacements) {
     let comments = ''
     for (let i = 0; i < (p.comments || 0); i++) comments += `<div role="article"><a href="/groups/${GROUP}/posts/${p.id}/?comment_id=${500 + i}&__cft__[0]=${tok}">Bình luận cũ</a></div>`
     return `<div class="post" data-post="${p.id}" style="min-height:420px;${hidden ? 'display:none;' : ''}"><h3><a href="/groups/${GROUP}/user/${p.id}/?__cft__[0]=${tok}">${p.author}</a></h3>`
-      + `<a class="ts" href="${ts}" data-real="${real}">5 giờ</a><p>Nội dung ${p.id}</p>${comments}`
+      + `<a class="ts" href="${ts}" data-real="${real}">5 giờ</a><p data-ad-rendering-role="story_message">${p.text === undefined ? `Nội dung ${p.id}` : p.text}</p>${comments}`
       + `<div role="button" tabindex="0" aria-label="Bình luận về bài viết của ${p.author}">Bình luận</div></div>`
   }
   let out = html
@@ -205,9 +225,17 @@ async function openFakeGroup(browser, cfg) {
   await context.route(`${BASE}/**`, route => {
     const url = new URL(route.request().url())
     const permalink = url.pathname.match(new RegExp(`^/groups/${GROUP}/permalink/(\\d+)/?$`))
+    // Mở thẳng link bài (/posts/<mã>/): Facebook mở bài trong hộp thoại, không có trang nhóm phía sau (thử thật 30/11). deadLinks: link không mở được;
+    // linkGoes: link nhảy sang trang khác (trang xác minh, bài khác).
+    const direct = url.pathname.match(new RegExp(`^/groups/${GROUP}/posts/(\\d+)/?$`))
     let body
-    if (permalink) {
-      const id = permalink[1]
+    if (/^\/(checkpoint|login)\//.test(url.pathname) || (direct && (full.deadLinks || []).includes(direct[1]))) {
+      body = '<!doctype html><html><body><div role="main"><span>Bạn hiện không xem được nội dung này</span></div></body></html>'
+    } else if (direct && (full.linkGoes || {})[direct[1]]) {
+      // Nhảy bằng script: Playwright không chặn request sau mã 302 nên sẽ ra Facebook thật.
+      body = `<!doctype html><script>location.replace(${JSON.stringify(full.linkGoes[direct[1]])})</script>`
+    } else if (permalink || direct) {
+      const id = (permalink || direct)[1]
       const post = full.posts.concat(full.own ? [full.own] : []).concat(full.featured).find(p => p.id === id)
       body = render(permalinkHtml(full, id), full, { FOREIGN: [{ post: full.foreign }], HIDDEN_COPY: post ? [{ post, hidden: true }] : [] })
     } else {
