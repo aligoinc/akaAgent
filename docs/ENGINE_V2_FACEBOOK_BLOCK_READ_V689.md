@@ -1,6 +1,6 @@
 # Facebook: "Block không tìm thấy" làm đóng data chưa chạy (V689 + bản Desktop, 30/11/2026)
 
-Trạng thái: **V689 đã apply akachat 10:46:18 VN 30/11/2026** theo yêu cầu ("Apply ngay"; sổ `20261130034616`, md5 sổ = file `cdfa1621…`, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-block-read-v689/apply-receipt.json)). Code ở nhánh `claude/fb-block-read-retry`, chưa commit, Desktop chưa build. Anh yêu cầu 30/11 ("xử lý cái block ko tìm thấy trước đi").
+Trạng thái: **V689 đã apply akachat 10:46:18 VN 30/11/2026** theo yêu cầu ("Apply ngay"; sổ `20261130034616`, md5 sổ = file `cdfa1621…`, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-block-read-v689/apply-receipt.json)). Code ở nhánh `claude/fb-block-read-retry`, đã merge `dev_3` qua [#850](https://github.com/aligoinc/akaAgent/pull/850) ngày 30/11 theo yêu cầu ("Mở PR và merge"), Desktop chưa build. Anh yêu cầu 30/11 ("xử lý cái block ko tìm thấy trước đi").
 
 ## Nguyên nhân
 
