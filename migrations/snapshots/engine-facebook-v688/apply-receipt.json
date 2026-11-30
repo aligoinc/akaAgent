@@ -1,0 +1,27 @@
+{
+  "migration": "migration_v688_engine_facebook_comment_seeding_post",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "\"PR rồi apply\" (30/11/2026, sau \"Viết bản sửa\" và \"Gửi comment thử\"; câu 17364 của hộp thư lỗi)",
+  "pr": "https://github.com/aligoinc/akaAgent/pull/852 (vào dev_3, chưa merge lúc apply)",
+  "applied_at_vn": "2026-11-30 11:27:57",
+  "ledger_version": "20261130042756",
+  "how": "node scripts/make-migration-ledger-apply.cjs (dòng sổ ghi trong cùng giao dịch) rồi supabase db query --linked --workdir <repo chính> -f <file bọc>, rc 0; chạy thử cùng file kết thúc bằng ROLLBACK ngay trước đó (15 ms, huỷ xong production giữ nguyên)",
+  "file_md5": "ba27857041104026a0214ba143eefc36",
+  "ledger_statements_md5": "ba27857041104026a0214ba143eefc36",
+  "preflight_live_11_26": {
+    "ledger_v688_rows": 0,
+    "block_2851_md5": "16e51c5de52e79d246e87058a65e63eb",
+    "legacy_block_34_md5": "30126bae87ff755164c80dbffda9d263",
+    "step_6": { "reviewed_code_md5": "16e51c5de52e79d246e87058a65e63eb", "commit_level": 2, "send_ops": ["press:Enter"] }
+  },
+  "postflight_live_11_28": {
+    "block_2851_md5": "32b177e7cd962c298d56dd680d921690",
+    "block_2851_length": 34205,
+    "legacy_block_34_md5_unchanged": "30126bae87ff755164c80dbffda9d263",
+    "step_6": { "reviewed_code_md5": "32b177e7cd962c298d56dd680d921690", "commit_level": 2, "send_ops": ["press:Enter"], "is_active": true }
+  },
+  "schema_reload": "không (chỉ dữ liệu)",
+  "smoke_before_apply": "v688-smoke 28/28 (chạy lại 11:26), V572_CODE=v688 v572-smoke 13/13, v572-smoke 17/17, desktop-fb-smoke 86/86, hai typecheck sạch; comment thật 5/5 đúng bài (Cốc Cốc, nhóm thử)",
+  "baseline_before": "26–30/11: 999 comment so được mã bài, 210 rơi vào bài khác (812: 169/235); 261 FB41 comment_at_pos",
+  "rollback": "migrations/rollback_v688_engine_facebook_comment_seeding_post.sql (chỉ chạy khi block 2851 còn đúng bản V688)"
+}
