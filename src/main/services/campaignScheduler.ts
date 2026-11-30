@@ -166,6 +166,7 @@ import { ZaloApiError } from 'zca-js'
 import { ZaloRuntimeService, type ZaloForwardMessageResult, type ZaloForwardMessageTargetResult, type ZaloFoundUser, type ZaloFriendRecommendationProfile, type ZaloJoinGroupLinkResult, type ZaloMessageSendResult, type ZaloOutgoingText, type ZaloSentFriendRequestProfile } from './zaloRuntimeService'
 import { convertHtmlToZaloMessage } from './zaloFormattedContent'
 import { EmailRuntimeService, type EmailRecipientCheckResult } from './emailRuntimeService'
+import { classifyEmailSendFailure, isEmailSenderSideFailure, planEmailSenderFailure, type EmailSendFailure } from './emailSendFailure'
 import * as campaignRunEventRepo from '../data/repositories/campaignRunEventRepository'
 import type { ZaloGroupContactInput, ZaloUserContactInput } from '../data/repositories/accountContactRepository'
 import {
@@ -1114,6 +1115,8 @@ export class CampaignScheduler {
   private activeCampaignRunUnits = new Map<number, CampaignRunUnitLease>()
   private failedCampaignRuns = new Map<number, FailedCampaignRun>()
   private attemptedRunErrorPolicies = new Set<number>()
+  /** Số lỗi kết nối máy chủ thư liên tiếp theo chiến dịch email (chỉ trong RAM; gửi được một lá thì về 0). */
+  private emailTransientFailureStreaks = new Map<number, number>()
   private failedRunErrorPolicies = new Map<number, unknown>()
   private sendExclusionProfileErrors = new WeakMap<ZaloResolvedTarget, unknown>()
   private sendExclusionRuns = new Map<number, SendExclusionSnapshot>()
@@ -13657,6 +13660,9 @@ export class CampaignScheduler {
       const actionDetail = this.getZaloActionDetailFromStep(step)
       if (!actionDetail) continue
 
+      // Lỗi phía người gửi (mạng, hạn mức ngày, sai đăng nhập): trả người nhận về hàng đợi và dừng lượt.
+      this.applyHelperMilestoneControls(summary, actionDetail)
+
       if ((!managesActionResult(campaign.id) || !actionDetail.actionCode) && (actionDetail.createDetail === false || !actionDetail.status)) {
         await this.logHelperMilestoneProgress(campaign, actionDetail, null)
         continue
@@ -19239,6 +19245,7 @@ export class CampaignScheduler {
           enableClickTracking: options.enableClickTracking === true
         }
       })
+      this.emailTransientFailureStreaks.delete(campaign.id)
       return {
         ok: true,
         emailTrackingMessageId: result.trackingMessageId,
@@ -19259,6 +19266,12 @@ export class CampaignScheduler {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
+      // sendEmail luôn ném EmailSendError đã phân loại; lỗi lạ thì coi như không rõ đã gửi hay chưa (giữ cách cũ).
+      const failure = classifyEmailSendFailure(err, true)
+      if (isEmailSenderSideFailure(failure)) {
+        return this.handleEmailSenderSideFailure(account, campaign, to, failure, message)
+      }
+      this.emailTransientFailureStreaks.delete(campaign.id)
       return {
         ok: false,
         detail: {
@@ -19267,10 +19280,73 @@ export class CampaignScheduler {
           actionName,
           status: 'thất bại',
           log: `Gửi email thất bại đến ${to}: ${message}`,
-          data: { to, error: message },
-          countsTowardLimit: true,
+          data: { to, error: message, failureKind: failure.kind },
+          // Máy chủ thư từ chối lá thư (dung lượng, nội dung) thì thư chưa đi: không tính lượt.
+          countsTowardLimit: failure.kind !== 'rejected',
           countsTowardBadTarget: true
         }
+      }
+    }
+  }
+
+  /**
+   * Lỗi phía người gửi mà chắc chắn chưa có thư nào đi (mạng, hạn mức ngày của máy chủ thư, sai đăng nhập):
+   * không ghi "thất bại", không tính lượt; người nhận về lại hàng đợi. Lỗi tự hết được thì khoá thao tác
+   * "Gửi email" của tài khoản một lúc rồi app tự chạy tiếp; lỗi cần người sửa thì tạm dừng chiến dịch.
+   */
+  private async handleEmailSenderSideFailure(
+    account: AutoAccount,
+    campaign: Campaign,
+    to: string,
+    failure: EmailSendFailure,
+    rawMessage: string
+  ): Promise<EmailActionHelperResult> {
+    const actionCode = 'email_send'
+    const actionName = 'Gửi email'
+    const streak = failure.kind === 'transient'
+      ? (this.emailTransientFailureStreaks.get(campaign.id) || 0) + 1
+      : 0
+    if (failure.kind === 'transient') this.emailTransientFailureStreaks.set(campaign.id, streak)
+    const plan = planEmailSenderFailure(failure, streak)
+    console.warn('[EmailRuntime] sender-side send failure:', {
+      campaignId: campaign.id, accountId: account.id, kind: failure.kind, responseCode: failure.responseCode, message: rawMessage
+    })
+
+    const note = await this.runCampaignErrorPolicy(campaign.id, async () => {
+      if (plan.pauseCampaign) {
+        const pauseNote = plan.note()
+        this.emailTransientFailureStreaks.delete(campaign.id)
+        await this.updateErrorPolicyCampaign(campaign, { status: 'tạm dừng', note: pauseNote })
+        return pauseNote
+      }
+      const clock = await this.supabase.getRuntimeClock()
+      const until = new Date(new Date(clock.dbNow).getTime() + (plan.lockMinutes || 0) * 60_000)
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
+      }).formatToParts(until).map(part => [part.type, part.value]))
+      const untilLabel = `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`
+      const lockNote = plan.note(untilLabel)
+      await this.supabase.disableAccountActions(account.id, [actionCode], plan.lockMinutes, {
+        reason: lockNote,
+        dateEnable: until.toISOString()
+      })
+      try { this.mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED) } catch {}
+      return lockNote
+    })
+
+    return {
+      ok: false,
+      detail: {
+        createDetail: false,
+        actionCode,
+        actionName,
+        log: `Chưa gửi được email đến ${to}: ${plan.shortReason}`,
+        data: { to, error: rawMessage, failureKind: failure.kind },
+        countsTowardLimit: false,
+        countsTowardBadTarget: false,
+        resetInputToPending: true,
+        pendingNote: note,
+        stopAfterTarget: true
       }
     }
   }

@@ -7,6 +7,7 @@ import type { Transporter } from 'nodemailer'
 import { EmailAccountConfig, isValidEmailInputDataValue, normalizeEmailInputDataValue } from '../../shared/types'
 import { SupabaseService } from './supabase'
 import { getSupabaseUrl } from '../data/supabaseClient'
+import { classifyEmailSendFailure, EmailSendError } from './emailSendFailure'
 
 const EMAIL_SMTP_PROBE_PORT = 25
 const EMAIL_SMTP_PROBE_TIMEOUT_MS = 4000
@@ -64,6 +65,11 @@ interface PreparedEmailBody {
   trackingMessageId?: number
 }
 
+/** Trạng thái của MỘT lần gửi; xem buildTransporter. */
+interface EmailSendPhase {
+  envelopeStarted: boolean
+}
+
 interface PendingLinkRewrite {
   placeholder: string
   originalUrl: string
@@ -76,31 +82,35 @@ interface PendingLinkRewrite {
  * campaignScheduler gọi qua block helper emailSendMessage.
  */
 export class EmailRuntimeService {
-  private transporters = new Map<number, { signature: string; transporter: Transporter }>()
   private smtpProbeUnavailableUntilByDomain = new Map<string, number>()
 
   constructor(private readonly supabase: SupabaseService) {}
 
-  private signatureOf(config: EmailAccountConfig): string {
-    return [config.host, config.port, config.secure, config.user, config.pass].join('|')
-  }
-
-  private buildTransporter(config: EmailAccountConfig): Transporter {
+  private buildTransporter(config: EmailAccountConfig, phase?: EmailSendPhase): Transporter {
     return nodemailer.createTransport({
       host: config.host,
       port: config.port,
       secure: config.secure === true,
-      auth: config.user ? { user: config.user, pass: config.pass } : undefined
+      auth: config.user ? { user: config.user, pass: config.pass } : undefined,
+      // Chỉ để biết lệnh DATA đã được gửi: từ đó kết nối đứt thì không biết thư đã đi hay chưa
+      // (xem emailSendFailure.ts). Không ghi log ra đâu cả; nội dung thư không đi qua đây (chỉ khi `debug`).
+      ...(phase ? { transactionLog: true, logger: this.createSendPhaseLogger(phase) } : {})
     })
   }
 
-  private getTransporter(accountId: number, config: EmailAccountConfig): Transporter {
-    const signature = this.signatureOf(config)
-    const cached = this.transporters.get(accountId)
-    if (cached && cached.signature === signature) return cached.transporter
-    const transporter = this.buildTransporter(config)
-    this.transporters.set(accountId, { signature, transporter })
-    return transporter
+  private createSendPhaseLogger(phase: EmailSendPhase) {
+    const ignore = () => undefined
+    return {
+      level: ignore,
+      trace: ignore,
+      info: ignore,
+      warn: ignore,
+      error: ignore,
+      fatal: ignore,
+      debug: (entry: { tnx?: string } | undefined, message?: unknown) => {
+        if (entry?.tnx === 'client' && /^DATA\b/i.test(String(message ?? ''))) phase.envelopeStarted = true
+      }
+    }
   }
 
   async ensureConfig(accountId: number): Promise<EmailAccountConfig> {
@@ -741,9 +751,26 @@ export class EmailRuntimeService {
       .trim()
   }
 
+  /**
+   * Lỗi luôn là `EmailSendError` kèm phân loại: bên gọi dựa vào đó để biết người nhận có được gửi lại hay không.
+   */
   async sendEmail(accountId: number, input: EmailSendInput): Promise<EmailSendResult> {
+    const phase: EmailSendPhase = { envelopeStarted: false }
+    try {
+      return await this.sendEmailOnce(accountId, input, phase)
+    } catch (err) {
+      if (err instanceof EmailSendError) throw err
+      const message = err instanceof Error ? err.message : String(err)
+      throw new EmailSendError(message, classifyEmailSendFailure(err, phase.envelopeStarted),
+        err && typeof err === 'object' ? err as Record<string, unknown> : undefined)
+    }
+  }
+
+  private async sendEmailOnce(accountId: number, input: EmailSendInput, phase: EmailSendPhase): Promise<EmailSendResult> {
     const config = await this.ensureConfig(accountId)
-    const transporter = this.getTransporter(accountId, config)
+    // Mỗi lần gửi một transporter riêng (không dùng pool nên vẫn là một kết nối mỗi lá như trước) để theo dõi
+    // giai đoạn gửi của đúng lần này.
+    const transporter = this.buildTransporter(config, phase)
     const filenameCounts = new Map<string, number>()
     const attachments = (Array.isArray(input.attachments) ? input.attachments : [])
       .map(item => String(item || '').trim())
@@ -793,11 +820,8 @@ export class EmailRuntimeService {
     }
   }
 
-  invalidateAccount(accountId: number): void {
-    this.transporters.delete(accountId)
-  }
+  /** Không còn giữ transporter giữa các lần gửi (mỗi lần gửi tạo riêng); giữ hàm cho nơi gọi cũ. */
+  invalidateAccount(_accountId: number): void {}
 
-  clearAll(): void {
-    this.transporters.clear()
-  }
+  clearAll(): void {}
 }
