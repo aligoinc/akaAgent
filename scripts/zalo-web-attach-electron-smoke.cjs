@@ -2,7 +2,8 @@
 // Code thật: trang Trình duyệt (BrowserPage + campaignStore), browserHandlers, WebviewRegistry, PageControllerRegistry, ZaloRuntimeService,
 // ZaloWebRuntimeService; <webview>, webContents, CDP và cookie thật. Chỉ giả lượt đọc / ghi tài khoản và nội dung trang (https trả
 // trang rỗng cục bộ, không chạm mạng, không DB). Có đăng xuất / đổi loại: hai lệnh đưa tab về about:blank rồi mới xoá dữ liệu, lượt
-// đăng ký lại được trả lời quá sớm thì trang mở lại Zalo cắt ngang (ERR_ABORTED) và cookie phiên còn nguyên.
+// đăng ký lại được trả lời quá sớm thì trang mở lại Zalo cắt ngang (ERR_ABORTED) và cookie phiên còn nguyên. Có cả trang mở chậm:
+// trang Trình duyệt và lệnh đăng xuất cùng mở lại Zalo, hai lượt đè nhau.
 //   node scripts/zalo-web-attach-electron-smoke.cjs                    # Linux không màn hình: ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a …
 //   node scripts/zalo-web-attach-electron-smoke.cjs --ref <git ref>    # đối chứng: dựng từ nguyên cây mã của commit đó
 'use strict'
@@ -29,7 +30,7 @@ import { PageControllerRegistry } from '${source}/src/main/v2/runtime/pageContro
 import { registerBrowserHandlers } from '${source}/src/main/ipc/handlers/browserHandlers'
 const dir = process.env.SMOKE_DIR as string
 app.setPath('userData', dir + '/userData')
-const db = { reads: 0, mode: 'ok', qr: new Set<number>() }
+const db = { reads: 0, mode: 'ok', qr: new Set<number>(), pageDelay: 0 }
 let registers = 0
 const supabase = {
   getAccountForZaloRuntime: async (id: number) => {
@@ -57,7 +58,12 @@ registerBrowserHandlers(registry, pages, {
 ipcMain.handle('smoke:prepare', (_event, id: number) => {
   const part = session.fromPartition('persist:account_' + id)
   if (!part.protocol.isProtocolHandled('https'))
-    part.protocol.handle('https', () => new Response('<!doctype html><title>tab</title>ok', { headers: { 'content-type': 'text/html' } }))
+    part.protocol.handle('https', async request => {
+      // Trang thật mở ra ngay rồi còn tải tiếp một lúc: lượt mở khác chen vào lúc đó thì Electron báo lượt đang tải bị cắt (-3).
+      if (new URL(request.url).pathname === '/cham') await new Promise(done => setTimeout(done, db.pageDelay))
+      const slow = db.pageDelay ? '<img src="/cham">' : ''
+      return new Response('<!doctype html><title>tab</title>ok' + slow, { headers: { 'content-type': 'text/html' } })
+    })
 })
 const entries = () => ((zalo as any).webRuntime.entries as Map<number, any>)
 const partition = (id: number) => session.fromPartition('persist:account_' + id)
@@ -76,6 +82,14 @@ const clearSession = async (id: number, kind: string) => {
 ;(globalThis as any).smoke = {
   db, registry, zalo, entries,
   logout: (id: number) => clearSession(id, 'logout'), resetType: (id: number) => clearSession(id, 'type'),
+  // Tải lại tab, trả lời lúc trang đã mở ra mà còn đang tải tiếp.
+  reload: async (id: number) => {
+    const wc = webContents.fromId(registry.getWebContentsId(id) as number) as any
+    const opened = new Promise<void>(done => wc.once('did-navigate', () => done()))
+    wc.reload()
+    await opened
+    return wc.isLoading()
+  },
   url: (id: number) => { const wcId = registry.getWebContentsId(id); const wc = wcId ? webContents.fromId(wcId) : null; return wc && !wc.isDestroyed() ? wc.getURL() : null },
   take: () => { const out = { reads: db.reads, registers }; db.reads = 0; registers = 0; return out },
   state: (id: number) => ({
@@ -224,6 +238,47 @@ async function main() {
       await until(allReady, 'mọi tab còn gắn sau khi đăng xuất')
       for (const id of zaloIds) assert.match(String(await smoke('url', id)), /^https:\/\/chat\.zalo\.me/)
       assert.equal((await smoke('take')).reads > 0, true)
+      await line()
+      assert.equal((await smoke('take')).reads, 0)
+    })
+    await step('đăng xuất khi trang Zalo mở chậm như mạng thật, lượt mở của trang và của app đè nhau: lệnh vẫn xong, hết cookie, tab về trang Zalo và còn gắn', async () => {
+      const ids = zaloIds.slice(0, 4)
+      const results = []
+      for (const delay of [250, 800]) {
+        await app.evaluate((_, ms) => { globalThis.smoke.db.pageDelay = ms }, delay)
+        for (const id of ids) results.push(await smoke('logout', id))
+      }
+      await main(() => { globalThis.smoke.db.pageDelay = 0 })
+      assert.deepEqual(results, [...ids, ...ids].map(() => ({ before: 1, error: null, after: 0 })))
+      await line()
+      await until(allReady, 'mọi tab còn gắn sau khi đăng xuất')
+      for (const id of ids) {
+        await until(async () => /^https:\/\/chat\.zalo\.me/.test(String(await smoke('url', id))), 'tab về trang Zalo')
+      }
+      await smoke('take')
+      await line()
+      assert.equal((await smoke('take')).reads, 0)
+    })
+    await step('đăng xuất / đổi loại lúc tab còn đang tải, dòng tiến trình dồn dập: lệnh xong, hết cookie, app không sập, tab về trang Zalo và còn gắn', async () => {
+      const ids = zaloIds.slice(0, 5)
+      await app.evaluate((_, ms) => { globalThis.smoke.db.pageDelay = ms }, 600)
+      await page.evaluate(() => { window.noise = setInterval(() => window.page.log('dòng tiến trình'), 60) })
+      const results = []
+      for (let round = 0; round < 5; round += 1) {
+        for (const id of ids) {
+          assert.equal(await smoke('reload', id), true, 'tab phải đang tải')
+          results.push(await smoke(id === ids[4] ? 'resetType' : 'logout', id))
+        }
+      }
+      await page.evaluate(() => clearInterval(window.noise))
+      await main(() => { globalThis.smoke.db.pageDelay = 0 })
+      assert.deepEqual(results, results.map(() => ({ before: 1, error: null, after: 0 })))
+      await line()
+      await until(allReady, 'mọi tab còn gắn')
+      for (const id of ids) {
+        await until(async () => /^https:\/\/chat\.zalo\.me/.test(String(await smoke('url', id))), 'tab về trang Zalo')
+      }
+      await smoke('take')
       await line()
       assert.equal((await smoke('take')).reads, 0)
     })

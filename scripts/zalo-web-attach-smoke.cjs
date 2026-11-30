@@ -2,6 +2,8 @@
 // Trang Trình duyệt đăng ký lại mọi tab mỗi lần vẽ lại, tức mỗi dòng tiến trình một lần: máy có 46 tài khoản Zalo trình duyệt
 // từng đọc auto_accounts 46 lượt mỗi dòng (30/11/2026, 251 nghìn lượt trong 3 giờ).
 // Tab ở trang trống thì vẫn phải đọc: trang tự mở lại Zalo ngay sau lượt đăng ký, trả lời sớm là hỏng đăng xuất / đổi loại.
+// Đăng xuất: mở lại trang đăng nhập bị lượt mở của trang Trình duyệt đè (ERR_ABORTED) vẫn là đăng xuất xong; tab còn đang tải thì
+// mở lại trang trống rồi mới xoá phiên.
 // Chạy code thật: attachWebSession / detachWebSession, zaloWebRuntimeService.ts, browserHandlers.ts, webviewController.ts; chỉ giả
 // tab (webContents + CDP) và lượt đọc tài khoản.
 //   node scripts/zalo-web-attach-smoke.cjs
@@ -89,7 +91,7 @@ function fixture() {
     onUnregister: accountId => zalo.detachWebSession(accountId)
   })
   const tab = id => {
-    const state = { crashed: false, destroyed: false, commandError: null, url: 'https://chat.zalo.me/', cleared: 0, loadGate: null }
+    const state = { crashed: false, destroyed: false, commandError: null, url: 'https://chat.zalo.me/', cleared: 0, loadGate: null, loads: [], loadErrors: [], order: [] }
     let attached = false
     const cdp = Object.assign(new EventEmitter(), {
       attaches: 0,
@@ -102,8 +104,15 @@ function fixture() {
     const wc = Object.assign(new EventEmitter(), {
       id, state, debugger: cdp, setBackgroundThrottling() {},
       isDestroyed: () => state.destroyed, isCrashed: () => state.crashed, getURL: () => state.url, stop() {},
-      loadURL: async url => { state.url = url; if (state.loadGate) await state.loadGate },
-      session: { clearStorageData: async () => { state.cleared += 1 }, clearCache: async () => undefined }
+      loadURL: async url => {
+        state.url = url
+        state.loads.push(url)
+        if (state.loadGate) await state.loadGate
+        const failure = state.loadErrors.shift()
+        if (failure) throw failure
+        state.order.push('mở ' + url)
+      },
+      session: { clearStorageData: async () => { state.cleared += 1; state.order.push('xoá') }, clearCache: async () => undefined }
     })
     live.set(id, wc)
     return wc
@@ -117,7 +126,7 @@ function fixture() {
     }
   }
   return {
-    db, tab, register, webRuntime, zalo, account,
+    db, tab, register, webRuntime, zalo, account, electron,
     unregister: (accountId = 1) => handlers.get('unregister')({}, accountId),
     inRegistry: (accountId = 1) => registry.isRegistered(accountId) && pages.has(accountId),
     attached: (accountId = 1) => webRuntime.entries.has(accountId),
@@ -328,6 +337,92 @@ const cases = {
     assert.equal(f.takeReads(), 0)
     assert.equal(f.attached(3), false)
     assert.equal(f.inRegistry(3), true)
+  },
+  'đăng xuất / đổi loại lúc tab còn đang tải: lượt mở trang trống bị báo cắt thì mở lại, tab về trang trống rồi mới xoá phiên': async () => {
+    const aborted = code => Object.assign(new Error(`${code} (-3) loading 'https://chat.zalo.me/'`), { errno: -3, code })
+    const failed = Object.assign(new Error("ERR_FAILED (-2) loading 'about:blank'"), { errno: -2, code: 'ERR_FAILED' })
+    for (const errors of [[aborted('')], [aborted('ERR_ABORTED')], [failed], [aborted(''), aborted('ERR_ABORTED')]]) {
+      for (const kind of ['clearForLogout', 'clearForAccountTypeChange']) {
+        const { f, wc } = await attachedFixture()
+        wc.state.loadErrors = [...errors]
+        await f.webRuntime[kind](1)
+        assert.deepEqual(wc.state.loads, Array(errors.length + 1).fill('about:blank'))
+        assert.deepEqual(wc.state.order, ['mở about:blank', 'xoá'])
+        assert.equal(f.attached(), kind === 'clearForLogout')
+      }
+    }
+  },
+  'đăng xuất: mở lại trang trống chỉ sau khi ra khỏi sự kiện điều hướng (mở tại chỗ làm sập app)': async () => {
+    const { f, wc } = await attachedFixture()
+    wc.state.loadErrors = [Object.assign(new Error("ERR_ABORTED (-3) loading 'about:blank'"), { errno: -3, code: 'ERR_ABORTED' })]
+    const logout = f.webRuntime.clearForLogout(1)
+    for (let i = 0; i < 50; i += 1) await Promise.resolve()
+    assert.equal(wc.state.loads.length, 1)
+    await logout
+    assert.equal(wc.state.loads.length, 2)
+  },
+  'đăng xuất / đổi loại: trang trống hỏng cả 3 lần thì báo lỗi, không xoá khi trang còn sống': async () => {
+    for (const kind of ['clearForLogout', 'clearForAccountTypeChange']) {
+      const { f, wc } = await attachedFixture()
+      wc.state.loadErrors = Array.from({ length: 5 }, () => Object.assign(new Error(' (-3) loading'), { errno: -3, code: '' }))
+      await assert.rejects(f.webRuntime[kind](1), /\(-3\) loading/)
+      assert.equal(wc.state.loads.length, 3)
+      assert.equal(wc.state.cleared, 0)
+      assert.equal(f.attached(), true)
+    }
+  },
+  'đăng xuất: tab bị đóng giữa lúc về trang trống thì báo lỗi ngay, không mở lại': async () => {
+    const { f, wc } = await attachedFixture()
+    wc.state.loadErrors = [Object.assign(new Error("ERR_FAILED (-2) loading 'about:blank'"), { errno: -2, code: 'ERR_FAILED' })]
+    wc.state.loadGate = Promise.resolve().then(() => { wc.state.destroyed = true })
+    await assert.rejects(f.webRuntime.clearForLogout(1), /ERR_FAILED/)
+    assert.equal(wc.state.loads.length, 1)
+    assert.equal(wc.state.cleared, 0)
+  },
+  'đăng xuất: không có tab thì vẫn xoá được dữ liệu phiên đã lưu': async () => {
+    const f = fixture()
+    const cleared = []
+    f.electron.session.fromPartition = name => ({ clearStorageData: async () => { cleared.push(name) }, clearCache: async () => undefined })
+    assert.equal(await f.webRuntime.clearForLogout(9), null)
+    assert.deepEqual(cleared, ['persist:account_9'])
+  },
+  'đăng xuất: lượt mở trang đăng nhập bị lượt mở của trang Trình duyệt đè vẫn là đăng xuất xong': async () => {
+    const f = fixture()
+    // Electron 33: bị lượt khác đè thì errno -3; code trống (lượt trước bị cắt) hoặc ERR_ABORTED (lượt sau mở chồng lên).
+    for (const code of ['', 'ERR_ABORTED']) {
+      const opened = []
+      const wc = {
+        isDestroyed: () => false,
+        loadURL: async url => {
+          opened.push(url)
+          throw Object.assign(new Error(`${code} (-3) loading 'https://chat.zalo.me/'`), { errno: -3, code, url })
+        }
+      }
+      await f.webRuntime.loadLoginPage(wc)
+      assert.deepEqual(opened, ['https://chat.zalo.me'])
+    }
+  },
+  'đăng xuất: mở trang đăng nhập hỏng vì mạng, proxy hay lỗi khác thì vẫn báo lỗi': async () => {
+    const f = fixture()
+    const failures = [[-105, 'ERR_NAME_NOT_RESOLVED'], [-106, 'ERR_INTERNET_DISCONNECTED'], [-118, 'ERR_CONNECTION_TIMED_OUT'],
+      [-130, 'ERR_PROXY_CONNECTION_FAILED'], [-2, 'ERR_FAILED'], [undefined, undefined]]
+    for (const [errno, code] of failures) {
+      const wc = { isDestroyed: () => false, loadURL: async () => { throw Object.assign(new Error(`${code} (${errno})`), { errno, code }) } }
+      await assert.rejects(f.webRuntime.loadLoginPage(wc), new RegExp(`^Error: ${code} \\(${errno}\\)$`))
+    }
+  },
+  'đăng xuất: không còn tab hoặc tab đã đóng thì không mở trang': async () => {
+    const f = fixture()
+    let opened = 0
+    await f.webRuntime.loadLoginPage(null)
+    await f.webRuntime.loadLoginPage({ isDestroyed: () => true, loadURL: async () => { opened += 1 } })
+    assert.equal(opened, 0)
+  },
+  'đăng xuất: mở trang đăng nhập bình thường thì chờ mở xong': async () => {
+    const f = fixture()
+    let done = false
+    await f.webRuntime.loadLoginPage({ isDestroyed: () => false, loadURL: async () => { await new Promise(next => setTimeout(next, 30)); done = true } })
+    assert.equal(done, true)
   }
 }
 
