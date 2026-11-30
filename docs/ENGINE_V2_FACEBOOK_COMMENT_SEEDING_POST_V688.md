@@ -30,7 +30,7 @@ Kết quả bước thêm `commentPostId` (mã bài) và `commentTarget` (`feed`
 ## Kiểm
 
 - `CHROMIUM_PATH=<Chrome> CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/engine-v2-facebook/v688-smoke.cjs` 28/28: code block thật trên trang giả
-  (20 ca Chromium + 3 ca giữ nguyên) và PG17; `--live` in kết quả bản đang chạy (sai 12 ca). Bỏ từng chỗ kiểm (mã bài, chờ hộp thoại, so chữ, mã bài
+  (19 ca Chromium, 3 ca giữ nguyên) và PG17; `--live` in kết quả bản đang chạy (sai 14 ca). Bỏ từng chỗ kiểm (mã bài, chờ hộp thoại, so chữ, mã bài
   của link) thì bài kiểm hỏng đúng ca.
 - `V572_CODE=v688 … v572-smoke.cjs` 13/13: mọi ca đăng nhóm của V572 chạy trên code V688; `v572-smoke.cjs` 17/17.
 - `FB_DESKTOP_ONLY=V688 … desktop-fb-smoke.cjs` 3 ca (FB04 chưa gửi, data đã comment không chạy lại, FB41 như hôm nay); cả bài 86/86.
