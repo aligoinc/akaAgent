@@ -9,7 +9,7 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const ROOT = path.resolve(__dirname, '../..')
 const esbuild = require('esbuild')
-const { BLOCKS, ELEMENTS } = require('../build-v693-sql.cjs')
+const { BLOCKS, ELEMENTS } = require('../build-v695-sql.cjs')
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'kb-electron-')))
 app.on('window-all-closed', () => {})
 
@@ -24,7 +24,8 @@ Object.assign(XPATHS, {
 globalThis.__xpaths = XPATHS
 async function loadSession() {
   const out = await esbuild.build({
-    entryPoints: [path.join(ROOT, 'src/main/services/keywordBot/messengerSession.ts')], bundle: true, format: 'cjs', platform: 'node', write: false, target: 'es2022', external: ['electron'],
+    stdin: { resolveDir: ROOT, contents: ['src/main/services/keywordBot/messengerSession', 'src/main/services/keywordBot/keywordBotEvidence', 'src/main/engineAdapters/facebook/errorScreenshots'].map(f => `export * from './${f}'`).join('\n') },
+    bundle: true, format: 'cjs', platform: 'node', write: false, target: 'es2022', external: ['electron'],
     plugins: [{
       name: 'stub-elements',
       setup(build) {
@@ -49,7 +50,7 @@ async function test(name, fn) {
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 app.whenReady().then(async () => {
-  const { ElectronMessengerSession, readMessengerScripts, interruptedOutput } = await loadSession()
+  const { ElectronMessengerSession, readMessengerScripts, interruptedOutput, captureKeywordBotEvidence, findErrorEvidence } = await loadSession()
   const html = fs.readFileSync(path.join(__dirname, 'fake-messenger.html'))
   const partition = 'persist:account_777'
   const ses = session.fromPartition(partition)
@@ -120,6 +121,12 @@ app.whenReady().then(async () => {
     r = await send('10004'); assert.equal(r.outcome, 'sent'); assert.equal(r.route.accepted, true); assert.ok(!BrowserWindow.getAllWindows().some(w => w.getTitle() === 'BLOCKED'))
     r = await send('10005'); assert.equal(r.outcome, 'sent')
   })
+  await test('tin chờ: chấp nhận xong trang không hiện ô nhập thì mở lại đoạn chat; nút chưa ăn thì bấm lại; mãi không có thì báo lỗi, không bấm Chặn', async () => {
+    let r = await send('10027'); assert.equal(r.outcome, 'sent', JSON.stringify(r)); assert.equal(r.route.accepted, true); assert.match(JSON.stringify(r.route.trace), /accept.*reopen.*continue.*box/)
+    r = await send('10028'); assert.equal(r.outcome, 'sent', JSON.stringify(r)); assert.equal(JSON.stringify(r.route.trace).match(/accept/g).length, 2)
+    r = await send('10029'); assert.deepEqual([r.outcome, r.reason, r.steps.length], ['failed', 'no_textbox', 0], JSON.stringify(r)); assert.equal(JSON.stringify(r.route.trace).match(/reopen/g).length, 3); assert.match(r.route.trace.at(-1), /timeout/)
+    assert.ok(!BrowserWindow.getAllWindows().some(w => w.getTitle() === 'BLOCKED'))
+  })
   await test('gửi chữ + 2 ảnh; chỉ ảnh', async () => {
     let r = await send('10001', { files: [png, png2] }); assert.equal(r.outcome, 'sent'); assert.deepEqual(r.steps.map(x => [x.kind, x.status]), [['text', 'sent'], ['image', 'sent'], ['image', 'sent']])
     r = await send('10001', { files: [png], render: () => '' }); assert.equal(r.outcome, 'sent'); assert.deepEqual(r.steps.map(x => x.kind), ['image'])
@@ -174,6 +181,69 @@ app.whenReady().then(async () => {
   })
   await test('trang nghe bị sập: coi là đã đóng, mở lại được', async () => {
     await s.openListener(); listenerWin().webContents.forcefullyCrashRenderer(); await sleep(800); assert.equal(s.isListenerOpen(), false); await s.openListener(); assert.equal(s.isListenerOpen(), true)
+  })
+  // ---- Ảnh + DOM lúc lỗi (dùng kho ảnh lỗi thật errorScreenshots.ts) ----
+  const zlib = require('node:zlib')
+  const withEvidence = (account, replyCode, evidence = captureKeywordBotEvidence) => {
+    const t = new ElectronMessengerSession(account, { blocks: { ...blocks, ...(replyCode ? { replyCode: async () => replyCode } : {}) }, isSessionPrepared: () => true, evidence })
+    if (account !== 777) session.fromPartition('persist:account_' + account).protocol.handle('https', () => new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }))
+    return t
+  }
+  const stored = filter => findErrorEvidence(filter ?? {}, 100)
+  await test('lượt lỗi: có ảnh JPEG + DOM, mã ảnh trong kết quả lượt; DOM không có script, mã phiên, giá trị ô ẩn; đủ mô tả để tìm', async () => {
+    const t = withEvidence(777); const from = new Date().toISOString(); const r = await send('10007', {}, undefined, t)
+    assert.deepEqual([r.outcome, r.reason], ['failed', 'recipient_cannot_access']); assert.match(r.route.screenshotId, /^[0-9a-f-]{36}$/); assert.ok(JSON.stringify(r.route).length < 2000)
+    const [e] = stored({ imageIds: [r.route.screenshotId] }); const jpeg = fs.readFileSync(e.jpegPath); assert.equal(jpeg.subarray(0, 2).toString('hex'), 'ffd8'); assert.ok(jpeg.length > 3000)
+    const dom = zlib.gunzipSync(fs.readFileSync(e.domPath)).toString(); assert.match(dom, /role="main"/); assert.match(dom, /chưa thể truy cập/); assert.doesNotMatch(dom, /<script|MA_PHIEN_GIA|MA_DANG_XUAT_GIA/)
+    assert.deepEqual([e.meta.source, e.meta.accountId, e.meta.campaignId, e.meta.targetRunId, e.meta.stepKey, e.meta.code, e.meta.blockName], ['keyword_bot', 777, 0, 0, 'keyword-bot:reply', 'recipient_cannot_access', '[bot] fb_messenger_reply'])
+    assert.match(e.meta.url, /^https:\/\/www\.facebook\.com\/messages\/t\/10007$/); assert.match(e.meta.message, /timeout/); assert.equal(stored({ from }).length, 1); assert.equal(stored({ campaignId: 5 }).length, 0); t.destroy()
+  })
+  await test('gửi được / nhân viên đã trả lời / dừng app: không chụp', async () => {
+    let calls = 0; const t = withEvidence(777, null, async () => { calls += 1; return 'x' })
+    assert.equal((await send('10001', {}, undefined, t)).route.screenshotId, undefined); assert.equal((await send('10010', {}, undefined, t)).outcome, 'staff_answered')
+    const c = new AbortController(); const p = send('10009', {}, c.signal, t); setTimeout(() => c.abort(), 1500); assert.equal((await p).reason, 'app_stopped'); assert.equal(calls, 0)
+    assert.equal((await send('10013', {}, undefined, t)).route.screenshotId, 'x'); assert.equal(calls, 1, 'không rõ đã gửi thì chụp'); t.destroy()
+  })
+  await test('block hỏng: chụp rồi mới đóng cửa sổ; cùng lý do tối đa 5 lần mỗi giờ; lý do khác / tài khoản khác tính riêng', async () => {
+    const t = withEvidence(777, "await page.navigate('https://www.facebook.com/messages/t/10001'); throw new Error('hỏng')"); const ids = []
+    for (let i = 0; i < 6; i += 1) { const r = await send('10001', {}, undefined, t); assert.equal(r.reason, 'send_failed'); ids.push(r.route?.screenshotId ?? null) }
+    assert.equal(ids.filter(Boolean).length, 5); assert.equal(ids[5], null); assert.equal(new Set(ids.filter(Boolean)).size, 5); t.destroy()
+    assert.equal(stored({ imageIds: [ids[0]] })[0].meta.message, 'hỏng')
+    const u = withEvidence(778, "await page.navigate('https://www.facebook.com/messages/t/10001'); throw new Error('hỏng')"); assert.ok((await send('10001', {}, undefined, u)).route.screenshotId); u.destroy()
+    const v = withEvidence(777, "await page.navigate('https://www.facebook.com/messages/t/10001'); return { outcome: 'failed', reason: 'no_textbox' }"); assert.ok((await send('10001', {}, undefined, v)).route.screenshotId); v.destroy()
+  })
+  await test('chụp lỗi / cửa sổ đã sập: kết quả lượt không đổi', async () => {
+    const t = withEvidence(777, "await page.navigate('https://www.facebook.com/messages/t/10001'); return { outcome: 'failed', reason: 'no_textbox' }", async () => { throw new Error('đĩa đầy') })
+    assert.deepEqual([(await send('10001', {}, undefined, t)).reason], ['no_textbox']); t.destroy()
+    const c = withEvidence(779, "await page.navigate('https://www.facebook.com/messages/t/10001'); await page.evaluate('setTimeout(() => {}, 0)'); throw new Error('x')", async wc => { wc.forcefullyCrashRenderer(); await sleep(300); return captureKeywordBotEvidence(wc, { accountId: 779, step: 'reply', code: 'x', message: null, blockName: 'b' }) })
+    const r = await send('10001', {}, undefined, c); assert.equal(r.outcome, 'failed'); assert.equal(r.route?.screenshotId, undefined); c.destroy()
+  })
+  await test('trang treo cứng: chụp bỏ cuộc sau khoảng 3 giây, không kẹt', async () => {
+    const t = withEvidence(780, "await page.navigate('https://www.facebook.com/messages/t/10001'); page.evaluate('while (true) {}').catch(() => {}); await helpers.sleep(500, signal); throw new Error('treo')")
+    const at = Date.now(); const r = await send('10001', {}, undefined, t); assert.equal(r.reason, 'send_failed'); assert.ok(Date.now() - at < 12_000, String(Date.now() - at)); t.destroy()
+  })
+  await test('hết giờ giữa lượt: trong lúc chụp block không bấm gửi thêm (báo chưa gửi thì đúng là chưa gửi)', async () => {
+    const seen = []
+    for (let ms = 200; ms <= 4600; ms += 200) {
+      let enters = null
+      const t = withEvidence(777, null, async wc => { await sleep(2500); enters = await wc.mainFrame.executeJavaScript('window.fakeEnters || 0'); return 'anh' })
+      const c = new AbortController(); const p = send('10001', {}, c.signal, t); setTimeout(() => c.abort('timeout'), ms); const r = await p; t.destroy()
+      if (r.outcome === 'sent') { assert.equal(enters, null); continue }
+      seen.push(r.outcome); assert.equal(r.route.screenshotId, 'anh'); if (r.outcome === 'failed') assert.equal(enters, 0, `${ms} ms: báo chưa gửi mà đã bấm`); else assert.ok(enters <= 1)
+    }
+    assert.ok(seen.includes('failed') && seen.includes('unknown'), seen.join())
+    // Đúng khe hở: trang đang trả lời chậm ngay trước cú bấm gửi lúc hết giờ.
+    let enters = null
+    const slow = withEvidence(777, `const box = '//*[@role="textbox"]'; await page.navigate('https://www.facebook.com/messages/t/10001'); await page.waitForSelector(box, { timeout: 8000 }); await page.click(box); await page.fill(box, 'chữ'); vars.phase = 'ready'; await page.evaluate('document.title = "SAP_GUI"; await new Promise(r => setTimeout(r, 2500))'); vars.phase = 'text_commit'; await page.press('Enter'); return { outcome: 'sent' }`,
+      async wc => { await sleep(4000); enters = await wc.mainFrame.executeJavaScript('window.fakeEnters || 0'); return 'anh' })
+    const c = new AbortController(); const p = send('10001', {}, c.signal, slow)
+    for (let i = 0; i < 100 && !BrowserWindow.getAllWindows().some(w => w.getTitle() === 'SAP_GUI'); i += 1) await sleep(50)
+    c.abort('timeout'); const r = await p; assert.deepEqual([r.outcome, r.reason, enters], ['failed', 'send_failed', 0]); slow.destroy()
+  })
+  await test('trang nghe lỗi: mở không được / bị đẩy sang trang xác minh đều chụp được rồi mới đóng', async () => {
+    const t = withEvidence(777); const from = new Date().toISOString(); offline = true; await assert.rejects(t.openListener()); offline = false; assert.equal(t.isListenerOpen(), false)
+    await t.captureListener('open_failed', 'ERR_FAILED'); t.closeListener(); checkpoint = true; await t.openListener(); await t.captureListener('checkpoint', '/checkpoint/1/'); checkpoint = false; t.closeListener(); await t.captureListener('open_failed', 'đã đóng')
+    const found = stored({ from }).map(e => [e.meta.stepKey, e.meta.code, e.meta.message, Boolean(e.jpegPath || e.domPath)]); assert.deepEqual(found.sort((a, b) => a[1].localeCompare(b[1])), [['keyword-bot:listen', 'checkpoint', '/checkpoint/1/', true], ['keyword-bot:listen', 'open_failed', 'ERR_FAILED', true]]); t.destroy()
   })
   await test('đóng hết: không còn cửa sổ nào', async () => { s.destroy(); await sleep(200); assert.equal(BrowserWindow.getAllWindows().length, 0); await assert.rejects(s.openListener()) })
 

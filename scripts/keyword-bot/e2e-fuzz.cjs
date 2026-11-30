@@ -99,6 +99,7 @@ class World {
       async drain() { if (!s.open) throw new Error('đóng'); const items = s.items.splice(0); return { href: 'https://www.facebook.com/messages/', ready: 'complete', installed: true, packets: 1, items } },
       async probe() { return { threads: 0, unread: [] } },
       closeListener() { s.open = false; s.items = [] },
+      async captureListener() {},
       closeIdleSender() {},
       destroy() { s.destroyed = true; s.open = false; world.sessions.delete(s) },
       send: (input, signal) => world.send(target, input, signal, alive)

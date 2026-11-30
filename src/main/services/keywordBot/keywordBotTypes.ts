@@ -42,11 +42,14 @@ export interface MessengerSendOutput {
 /** Trang Messenger của một tài khoản: một cửa sổ nghe (không điều hướng) và một cửa sổ gửi mở khi cần. */
 export interface MessengerSession {
   identity(): Promise<MessengerIdentity>
+  /** Lỗi thì ném; cửa sổ còn để nơi gọi chụp rồi `closeListener`. */
   openListener(): Promise<void>
   isListenerOpen(): boolean
   drain(): Promise<MessengerDrain>
   probe(): Promise<MessengerProbe | null>
   closeListener(): void
+  /** Chụp trang nghe lúc lỗi, gọi trước khi đóng trang. Không ném lỗi. */
+  captureListener(code: string, message: string | null): Promise<void>
   send(input: MessengerSendInput, signal: AbortSignal): Promise<MessengerSendOutput>
   /** Đóng cửa sổ gửi đã rảnh quá `idleMs`. */
   closeIdleSender(idleMs: number): void

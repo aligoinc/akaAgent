@@ -15,6 +15,7 @@ import { PageController } from '../../v2/runtime/pageController'
 import { monotonicNow } from '../../../shared/monotonicNow'
 import { keywordDbText, type KeywordBotLogStep } from '../../../shared/keywordBot'
 import type { MessengerDrain, MessengerIdentity, MessengerProbe, MessengerSendInput, MessengerSendOutput, MessengerSession } from './keywordBotTypes'
+import type { KeywordBotEvidenceInput } from './keywordBotEvidence'
 import type { MessengerRawItem } from './keywordBotGather'
 
 export const MESSENGER_LISTEN_BLOCK = '[bot] fb_messenger_listen'
@@ -76,6 +77,20 @@ function createHiddenWindow(partition: string): BrowserWindow {
   return win
 }
 
+/** Trang đưa cho block, khoá lại được: lượt đã chốt kết quả thì block chạy dở không bấm thêm gì. */
+function gatedPage(page: PageController, gate: { stopped: boolean }): PageController {
+  return new Proxy(page, {
+    get(target, prop) {
+      const value: unknown = Reflect.get(target, prop, target)
+      if (typeof value !== 'function') return value
+      return (...args: unknown[]): unknown => {
+        if (gate.stopped) throw new Error('Block bị huỷ')
+        return value.apply(target, args)
+      }
+    }
+  })
+}
+
 function destroyWindow(win: BrowserWindow | null): void {
   if (!win || win.isDestroyed()) return
   try { win.destroy() } catch { /* đã đóng */ }
@@ -97,6 +112,8 @@ export class ElectronMessengerSession implements MessengerSession {
     private readonly options: {
       blocks: MessengerBlockSource
       isSessionPrepared: () => boolean
+      /** Chụp ảnh + DOM trang lúc lỗi, trả mã ảnh. */
+      evidence?: (wc: Electron.WebContents, input: KeywordBotEvidenceInput) => Promise<string | null>
     }
   ) {
     this.partition = `persist:account_${accountId}`
@@ -128,12 +145,7 @@ export class ElectronMessengerSession implements MessengerSession {
     })
     // Gắn ngay khi DOM xong (cả khi trang tự tải lại) để không sót gói phát lại lúc mở trang.
     win.webContents.on('dom-ready', () => { void this.run(win, scripts.install).catch(() => undefined) })
-    try {
-      await new PageController(win.webContents).open(scripts.url, 45_000)
-    } catch (error) {
-      if (this.listener === win) this.closeListener()
-      throw error
-    }
+    await new PageController(win.webContents).open(scripts.url, 45_000)
     if (this.listener !== win) throw new Error('Cửa sổ Messenger đã đóng')
     this.listenerReady = true
   }
@@ -182,6 +194,26 @@ export class ElectronMessengerSession implements MessengerSession {
     destroyWindow(win)
   }
 
+  async captureListener(code: string, message: string | null): Promise<void> {
+    await this.capture(this.listener, { accountId: this.accountId, step: 'listen', code, message, blockName: MESSENGER_LISTEN_BLOCK })
+  }
+
+  private async capture(win: BrowserWindow | null, input: KeywordBotEvidenceInput): Promise<string | null> {
+    if (!this.options.evidence || !win || win.isDestroyed()) return null
+    return this.options.evidence(win.webContents, input).catch(() => null)
+  }
+
+  /** Lượt trả lời lỗi: chụp trang đang mở, mã ảnh đi kèm kết quả lượt. */
+  private async withEvidence(output: MessengerSendOutput): Promise<MessengerSendOutput> {
+    if (output.outcome === 'sent' || output.outcome === 'staff_answered' || output.reason === 'app_stopped') return output
+    const trace = Array.isArray(output.route?.trace) ? Array.from(output.route.trace as unknown[]).map(String).join(' > ') : ''
+    const screenshotId = await this.capture(this.sender, {
+      accountId: this.accountId, step: 'reply', code: output.reason ?? output.outcome,
+      message: [output.errorMessage, trace].filter(Boolean).join(' | ') || null, blockName: MESSENGER_REPLY_BLOCK
+    })
+    return screenshotId ? { ...output, route: { ...output.route, screenshotId } } : output
+  }
+
   private openSender(): PageController {
     if (this.sender && !this.sender.isDestroyed() && this.senderPage) return this.senderPage
     const win = createHiddenWindow(this.partition)
@@ -208,22 +240,23 @@ export class ElectronMessengerSession implements MessengerSession {
     const code = await this.options.blocks.replyCode()
     this.senderBusy = true
     try {
-      const page = this.openSender()
+      const gate = { stopped: false }
+      const page = gatedPage(this.openSender(), gate)
       const aborted = new Promise<'aborted'>(resolve => signal.addEventListener('abort', () => resolve('aborted'), { once: true }))
       const execution = new BlockExecutor().execute({ code, blockName: MESSENGER_REPLY_BLOCK }, {
         input: { ...input }, page, vars: vars as Record<string, unknown>, signal
       })
       const raced = await Promise.race([execution, aborted])
-      if (raced === 'aborted') {
+      // Từ đây block không chạm trang được nữa, kể cả trong lúc chụp ảnh lỗi: kết quả chốt theo bước đang đứng.
+      gate.stopped = true
+      const output = raced === 'aborted' ? null : raced.output as Partial<MessengerSendOutput>
+      if (raced !== 'aborted' && raced.success && output?.outcome) return await this.withEvidence(normalizeOutput(output))
+      const message = raced === 'aborted' ? 'Dừng giữa lúc gửi' : raced.error ?? 'Đoạn gửi trả kết quả lạ'
+      try {
+        return await this.withEvidence(interruptedOutput(vars, signal, message))
+      } finally {
         this.closeSender()
-        return interruptedOutput(vars, signal, 'Dừng giữa lúc gửi')
       }
-      const output = raced.output as Partial<MessengerSendOutput>
-      if (!raced.success || !output.outcome) {
-        this.closeSender()
-        return interruptedOutput(vars, signal, raced.error ?? 'Đoạn gửi trả kết quả lạ')
-      }
-      return normalizeOutput(output)
     } finally {
       this.senderBusy = false
       this.senderIdleAt = monotonicNow()

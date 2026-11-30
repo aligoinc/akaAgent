@@ -11,7 +11,7 @@ const esbuild = require('esbuild')
 const { startCluster, requireFrom } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 requireFrom('pg').types.setTypeParser(20, Number)
 const { FIXTURE, UP, callRpc } = require('./db-fixture.cjs')
-const { BLOCKS, ELEMENTS } = require('../build-v693-sql.cjs')
+const { BLOCKS, ELEMENTS } = require('../build-v695-sql.cjs')
 const arg = (name, fallback) => { const i = process.argv.indexOf('--' + name); return i > 0 ? Number(process.argv[i + 1]) : fallback }
 const SEED = arg('seed', 1); const MINUTES = arg('minutes', 5); const CUSTOMERS = arg('customers', 16)
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'kb-day-')))

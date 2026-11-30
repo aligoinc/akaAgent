@@ -5,7 +5,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const ROOT = path.resolve(__dirname, '..')
-const read = file => fs.readFileSync(path.join(ROOT, 'scripts/keyword-bot', file), 'utf8').trim() + '\n'
+// Đã apply 30/11/2026: đọc bản đóng băng. Sửa block thì sửa scripts/keyword-bot/*.js và viết migration mới (V695 trở đi).
+const read = file => fs.readFileSync(path.join(ROOT, 'scripts/keyword-bot/v693', file), 'utf8').trim() + '\n'
 const md5 = value => crypto.createHash('md5').update(value).digest('hex')
 
 const LISTEN_CODE = [

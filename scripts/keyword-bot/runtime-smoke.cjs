@@ -74,6 +74,7 @@ class World {
       async drain() { if (s.drainError) throw s.drainError; const items = s.items.splice(0); return { href: s.href, ready: 'complete', installed: true, packets: s.packets, items } },
       async probe() { return { threads: s.probeRows.length, unread: s.probeRows.map(r => ({ ...r })) } },
       closeListener() { if (s.open) s.closes += 1; s.open = false },
+      captures: [], async captureListener(code, message) { s.captures.push([code, message, s.open || Boolean(s.openError)]); if (world.captureImpl) await world.captureImpl(s) },
       async send(input, signal) { s.sends.push(input); return world.sendImpl(input, signal, s) },
       closeIdleSender() {},
       destroy() { s.destroyed = true; s.open = false }
@@ -269,11 +270,26 @@ async function main() {
   await test('đọc trang treo / lỗi 5 lần liền thì mở lại', async () => {
     const w = new World(); await w.tick(2); w.s.drainError = new Error('gone'); await w.tick(6); assert.equal(w.state(), 'open_failed'); w.s.drainError = null; await w.tick(40); assert.equal(w.state(), 'running')
   })
+  await test('ảnh lỗi trang nghe: chụp trước khi đóng; mở lỗi chụp lần 1 và 3; xác minh / đăng nhập chụp một lần lúc vừa chuyển; chạy tốt thì không chụp', async () => {
+    let w = new World({ openError: new Error('ERR_INTERNET_DISCONNECTED') }); await w.tick(400)
+    assert.ok(w.s.opens >= 4); assert.deepEqual(w.s.captures.map(c => c.slice(0, 2)), [['open_failed', 'ERR_INTERNET_DISCONNECTED'], ['open_failed', 'ERR_INTERNET_DISCONNECTED']])
+    w = new World(); await w.tick(2); w.customer('100100', 'giá'); await w.tick(120); assert.equal(w.s.captures.length, 0)
+    w.s.drainError = new Error('treo'); await w.tick(6); assert.deepEqual(w.s.captures, [['open_failed', 'treo', true]])
+    w = new World(); await w.tick(2); w.s.href = 'https://www.facebook.com/checkpoint/123?next=secret'; await w.tick(1000)
+    assert.ok(w.s.opens >= 3); assert.deepEqual(w.s.captures, [['checkpoint', '/checkpoint/123', true]])
+    w = new World(); await w.tick(2); w.s.href = 'https://www.facebook.com/login/?next=x'; await w.tick(400); assert.deepEqual(w.s.captures, [['not_logged_in', '/login/', true]])
+    w = new World(); await w.tick(2); w.s.href = 'https://example.com/'; await w.tick(25); assert.equal(w.s.captures[0][0], 'open_failed'); assert.match(w.s.captures[0][1], /example\.com/)
+  })
+  await test('đang chụp mà bot bị tắt: không mở lại trang, không treo', async () => {
+    const w = new World(); await w.tick(2); let release; w.captureImpl = () => new Promise(r => { release = r })
+    w.s.drainError = new Error('treo'); await w.tick(4); w.now += 1000; const tick = w.runtime.tick(); await flush(); assert.equal(w.s.captures.length, 1)
+    const opens = w.s.opens; const stop = w.runtime.stop(); await flush(); release(); await tick; await stop; assert.equal(w.s.destroyed, true); await w.tick(60); assert.equal(w.s.opens, opens)
+  })
   await test('kênh hỏng: đoạn chat chuyển chưa đọc mà kênh im lặng hai lần thì tải lại, vẫn vậy thì báo không nghe được; nghe lại được thì hết', async () => {
     const w = new World(); await w.tick(25)
     const row = (p, h) => { w.s.probeRows = [...w.s.probeRows.filter(r => r.path !== p), { path: p, hash: h }] }
     row('/a', '1'); await w.tick(12); assert.equal(w.s.closes, 0, 'kênh vừa có gói gần đây? không; một lần hụt chưa tải lại'); row('/b', '1'); await w.tick(16); assert.equal(w.s.closes, 1)
-    await w.tick(30); row('/c', '1'); await w.tick(16); row('/d', '1'); await w.tick(16); assert.equal(w.state(), 'not_hearing')
+    await w.tick(30); row('/c', '1'); await w.tick(16); row('/d', '1'); await w.tick(16); assert.equal(w.state(), 'not_hearing'); assert.deepEqual(w.s.captures, [['channel_silent', 'Lần 1', true], ['channel_silent', 'Lần 2', true]])
     await w.tick(90); assert.equal(w.state(), 'not_hearing'); w.customer('100100', 'xin chào'); await w.tick(2); assert.equal(w.state(), 'running')
     const closes = w.s.closes; w.customer('100200', 'chào'); row('/e', '9'); await w.tick(30); assert.equal(w.s.closes, closes, 'có gói quanh lúc đó thì không tính hụt')
   })

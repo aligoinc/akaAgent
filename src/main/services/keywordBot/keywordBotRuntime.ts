@@ -124,6 +124,7 @@ class TargetRunner {
   private openedAt = -Infinity
   private nextOpenAt = -Infinity
   private openFailures = 0
+  private leftTo: 'checkpoint' | 'not_logged_in' | null = null
   private drainFailures = 0
   private probeAt = -Infinity
   private probeSeen: Map<string, string> | null = null
@@ -214,7 +215,7 @@ class TargetRunner {
         await this.session.openListener()
       } catch (error) {
         if (this.closed) return
-        this.failOpen(now, String((error as Error)?.message ?? error))
+        await this.failOpen(now, String((error as Error)?.message ?? error))
         return
       }
       if (this.closed) return
@@ -247,8 +248,11 @@ class TargetRunner {
     this.nextOpenAt = this.deps.mono() + delayMs
   }
 
-  private failOpen(now: number, message: string): void {
+  private async failOpen(now: number, message: string): Promise<void> {
     this.openFailures += 1
+    // Lần đầu và lần thứ ba của một đợt lỗi: đủ để xem, mà mất mạng cả ngày không chụp liên tục.
+    if (this.openFailures === 1 || this.openFailures === 3) await this.session.captureListener('open_failed', message)
+    if (this.closed) return
     this.session.closeListener()
     this.gather.clear()
     this.nextOpenAt = now + Math.min(300_000, 30_000 * 2 ** Math.min(4, this.openFailures - 1))
@@ -264,7 +268,7 @@ class TargetRunner {
     } catch (error) {
       if (this.closed) return
       this.drainFailures += 1
-      if (this.drainFailures >= 5) this.failOpen(now, String((error as Error)?.message ?? error))
+      if (this.drainFailures >= 5) await this.failOpen(now, String((error as Error)?.message ?? error))
       return
     }
     if (this.closed) return
@@ -273,20 +277,21 @@ class TargetRunner {
     try { url = new URL(drained.href) } catch { url = null }
     const path = url?.pathname ?? ''
     if (/^\/checkpoint/.test(path)) {
-      this.setState('checkpoint')
+      await this.leavePage('checkpoint', path)
       this.reload(5 * 60_000)
       return
     }
     if (/^\/(login|recover)/.test(path)) {
-      this.setState('not_logged_in')
+      await this.leavePage('not_logged_in', path)
       this.reload(60_000)
       return
     }
     if (!url || !/(^|\.)facebook\.com$/.test(url.hostname) || !path.startsWith('/messages')) {
-      if (now - this.openedAt > 20_000) this.failOpen(now, `Trang đang ở ${drained.href.slice(0, 120)}`)
+      if (now - this.openedAt > 20_000) await this.failOpen(now, `Trang đang ở ${drained.href.slice(0, 120)}`)
       return
     }
     this.openFailures = 0
+    this.leftTo = null
 
     if (drained.packets !== this.lastPackets) {
       this.lastPackets = drained.packets
@@ -304,15 +309,23 @@ class TargetRunner {
     if (now - this.openedAt >= KEYWORD_BOT_TIMING.probeAfterOpenMs && now - this.probeAt >= KEYWORD_BOT_TIMING.probeEveryMs) {
       this.probeAt = now
       const probe = await withTimeout(this.session.probe(), KEYWORD_BOT_TIMING.drainTimeoutMs, 'Đối chiếu danh sách chat').catch(() => null)
-      if (probe && !this.closed) this.checkHearing(probe, now)
+      if (probe && !this.closed) await this.checkHearing(probe, now)
     }
+  }
+
+  /** Facebook đẩy trang nghe sang trang xác minh / đăng nhập: chụp một lần lúc vừa chuyển. */
+  private async leavePage(state: 'checkpoint' | 'not_logged_in', path: string): Promise<void> {
+    const first = this.leftTo !== state
+    this.leftTo = state
+    this.setState(state)
+    if (first) await this.session.captureListener(state, path.slice(0, 120))
   }
 
   /**
    * Danh sách chat chỉ dùng để biết kênh còn nghe được không: đoạn chat 1-1 mã hoá vừa chuyển sang chưa đọc (hoặc đổi dòng xem trước) mà
    * kênh không báo gói nào quanh lúc đó thì là một lần hụt. Hai lần hụt liền thì tải lại trang; tải lại vẫn hụt thì báo không nghe được.
    */
-  private checkHearing(probe: MessengerProbe, now: number): void {
+  private async checkHearing(probe: MessengerProbe, now: number): Promise<void> {
     const current = new Map(probe.unread.map(row => [row.path, row.hash]))
     if (this.probeSeen) {
       for (const [path, hash] of current) {
@@ -334,6 +347,8 @@ class TargetRunner {
     this.reloadsForMiss += 1
     this.deps.warn?.('channel_silent', { accountId: this.target.accountId, reloads: this.reloadsForMiss })
     if (this.reloadsForMiss >= 2) this.setState('not_hearing')
+    if (this.reloadsForMiss <= 2) await this.session.captureListener('channel_silent', `Lần ${this.reloadsForMiss}`)
+    if (this.closed) return
     this.reload(this.reloadsForMiss >= 2 ? 60_000 : 0)
   }
 
