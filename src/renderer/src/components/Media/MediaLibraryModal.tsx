@@ -99,6 +99,8 @@ interface MediaLibraryModalProps {
   pickerMode?: MediaPickerMode
   maxSelect?: number
   onConfirm?: (items: CampaignMediaSnapshot[]) => void
+  /** Nơi cần mã tệp trong thư viện (bot từ khoá) nhận tệp thay cho bản chụp của chiến dịch. */
+  onConfirmFiles?: (files: MediaFile[]) => void
 }
 
 const EMPTY_SETTINGS: MediaStorageSettings = {
@@ -342,7 +344,8 @@ export default function MediaLibraryModal({
   onClose,
   pickerMode,
   maxSelect,
-  onConfirm
+  onConfirm,
+  onConfirmFiles
 }: MediaLibraryModalProps) {
   const user = useAuthStore(s => s.user)
   const showAlert = useUiStore(s => s.showAlert)
@@ -398,7 +401,7 @@ export default function MediaLibraryModal({
   const [groupManagePage, setGroupManagePage] = useState(1)
 
   const pickerLimit = Math.max(1, maxSelect ?? Number.MAX_SAFE_INTEGER)
-  const isPicker = !!onConfirm
+  const isPicker = !!onConfirm || !!onConfirmFiles
   const isSingleSelectPicker = isPicker && pickerLimit === 1
   const pickerMediaLabel = getPickerMediaLabel(pickerMode)
   const activeMediaCount = files.length
@@ -608,26 +611,27 @@ export default function MediaLibraryModal({
     })
   }, [files])
 
-  const selectedGroupSnapshots = useMemo(() => {
+  const selectedGroupFiles = useMemo(() => {
     if (!selectedGroupId) return []
     return files
       .filter(file => groupFileIds.has(file.id))
       .filter(file => mediaFileMatchesPickerMode(file, pickerMode))
       .sort((a, b) => (groupFileOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (groupFileOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id - b.id)
-      .map(fileToSnapshot)
   }, [files, groupFileIds, groupFileOrder, pickerMode, selectedGroupId])
+  const selectedGroupSnapshots = useMemo(() => selectedGroupFiles.map(fileToSnapshot), [selectedGroupFiles])
 
-  const selectedSnapshots = useMemo(() => {
+  const selectedFiles = useMemo(() => {
     const filesByKey = new Map(files.map(file => [getSnapshotKey(fileToSnapshot(file)), file]))
     return Array.from(selectedKeys)
       .map(key => {
         const file = filesByKey.get(key)
         if (!file) return null
         if (!mediaFileMatchesPickerMode(file, pickerMode)) return null
-        return fileToSnapshot(file)
+        return file
       })
-      .filter((item): item is CampaignMediaSnapshot => !!item)
+      .filter((item): item is MediaFile => !!item)
   }, [files, pickerMode, selectedKeys])
+  const selectedSnapshots = useMemo(() => selectedFiles.map(fileToSnapshot), [selectedFiles])
 
   const groupManageFiles = useMemo(() => {
     if (!selectedGroupId) return []
@@ -1193,13 +1197,14 @@ export default function MediaLibraryModal({
   }
 
   const handleConfirm = () => {
-    if (!onConfirm) return
-    onConfirm(selectedSnapshots)
+    if (!isPicker) return
+    if (onConfirmFiles) onConfirmFiles(selectedFiles)
+    else onConfirm?.(selectedSnapshots)
     onClose()
   }
 
   const handleConfirmGroup = () => {
-    if (!onConfirm || !selectedGroupId || isSingleSelectPicker) return
+    if (!isPicker || !selectedGroupId || isSingleSelectPicker) return
     if (selectedGroupSnapshots.length === 0) {
       showAlert(`Thư mục này không có ${pickerMediaLabel} hợp lệ.`, 'error')
       return
@@ -1208,7 +1213,8 @@ export default function MediaLibraryModal({
       showAlert(`Chỉ có thể chọn tối đa ${pickerLimit} media.`, 'error')
       return
     }
-    onConfirm(selectedGroupSnapshots)
+    if (onConfirmFiles) onConfirmFiles(selectedGroupFiles)
+    else onConfirm?.(selectedGroupSnapshots)
     onClose()
   }
 

@@ -8,7 +8,8 @@ const PLATFORM_URLS: Record<string, string> = {
   instagram: 'https://www.instagram.com'
 }
 
-const DEFAULT_USER_AGENT =
+/** UA của cửa sổ ẩn Facebook (chiến dịch, quét data, bot từ khoá). */
+export const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 interface BackgroundPageEntry {

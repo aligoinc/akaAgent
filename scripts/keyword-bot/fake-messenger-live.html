@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Messenger giả (có lịch sử)</title></head>
+<body>
+<div role="navigation" id="list"></div>
+<div role="main" id="main"></div>
+<script>
+// Messenger giả có lịch sử: dữ liệu đoạn chat nằm ở tiến trình chính của bài thử (shop-day-electron.cjs), trang hỏi qua /__fake/*.
+// DOM và gói BroadcastChannel theo Messenger thật đã xem 30/11/2026 (không chép code Facebook).
+(() => {
+  const channel = new BroadcastChannel('maw_cache_service_broadcast')
+  const ME = '999'
+  const get = async url => { const r = await fetch(url, { cache: 'no-store' }); return r.json() }
+  const emit = (e, source) => channel.postMessage({ namespace: 'snippets', source, cache: [[e.uid + '@msgr', { value: { snippet: { snippetSenderContactId: e.who === 'c' ? e.uid : ME, snippetType: (e.who === 'c' ? 'participantSend' : 'currentUserSend') + (e.image ? 'Image' : 'Text'), snippetParams: { strings: e.image ? [] : [e.text] } }, snippetMsgId: e.id } }]] })
+  const el = (tag, attrs, text) => { const n = document.createElement(tag); for (const k in attrs || {}) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; return n }
+  const main = document.getElementById('main'); const list = document.getElementById('list')
+  const uid = (location.pathname.match(/\/t\/(\d+)/) || [])[1]
+  let since = 0; let thread = null; let shown = new Set()
+  const row = e => {
+    if (shown.has(e.id)) return
+    shown.add(e.id)
+    const n = el('div', { 'aria-label': ('Lúc ' + e.time + ', ' + (e.who === 'c' ? thread.shortName : 'Bạn') + (e.image ? '' : ': ' + e.text)).normalize('NFD') })
+    n.appendChild(e.image ? el('img', { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', alt: '' }) : el('span', {}, e.text))
+    main.appendChild(n)
+  }
+  const status = text => { main.querySelectorAll('[data-status]').forEach(n => n.remove()); if (text) main.appendChild(el('span', { 'data-status': '1' }, text)) }
+  const listRow = t => {
+    const href = '/messages/e2ee/t/' + t.threadId + '/'
+    const a = el('a', { href, 'aria-label': t.name })
+    for (const text of [t.name, ...(t.unread ? ['Tin nhắn chưa đọc:'] : []), t.preview || '', '·', '1 phút']) a.appendChild(el('span', {}, text))
+    const old = list.querySelector('a[href="' + href + '"]'); if (old) old.replaceWith(a); else list.prepend(a)
+  }
+  const composer = () => {
+    const t = el('div', { role: 'textbox', contenteditable: 'true', 'aria-label': 'Viết cho ' + thread.name })
+    t.style.cssText = 'width:400px;min-height:30px;white-space:pre-wrap'
+    if (thread.draft) t.textContent = thread.draft
+    const files = []
+    t.addEventListener('drop', e => { e.preventDefault(); for (const f of e.dataTransfer.files) files.push(f.name) })
+    t.addEventListener('dragover', e => e.preventDefault())
+    t.addEventListener('keydown', async e => {
+      if (e.key !== 'Enter') return
+      e.preventDefault()
+      const text = Array.from(t.childNodes).length && t.querySelector('img') ? t.textContent + Array.from(t.querySelectorAll('img')).map(i => i.alt).join('') : t.innerText.trim()
+      if (!text && !files.length) return
+      const images = files.splice(0)
+      t.textContent = ''
+      const r = await (await fetch('/__fake/send', { method: 'POST', body: JSON.stringify({ uid, text, images }) })).json()
+      for (const x of r.rows) row(x)
+      status('Đang gửi')
+      setTimeout(() => status(r.failed ? 'Không gửi được' : r.hang ? 'Đang gửi' : 'Đã gửi'), 300 + Math.random() * 900)
+    })
+    if (thread.emojiImages) new MutationObserver(() => {
+      // Messenger dựng emoji trong ô nhập bằng ảnh có nhãn.
+      for (const node of Array.from(t.childNodes)) if (node.nodeType === 3 && /^[\s\p{Extended_Pictographic}‍️]+$/u.test(node.data) && node.data.trim()) { const i = el('img', { alt: node.data, src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }); node.replaceWith(i) }
+    }).observe(t, { childList: true, characterData: true, subtree: true })
+    document.body.appendChild(t)
+  }
+  const button = (label, onClick) => { const b = el('div', { role: 'button', tabindex: '0', 'aria-label': label }, label); b.style.cssText = 'width:120px;height:30px'; b.addEventListener('click', onClick); document.body.appendChild(b); return b }
+  const poll = async () => {
+    try {
+      const r = await get('/__fake/events?since=' + since + '&uid=' + (uid || ''))
+      since = r.seq
+      for (const e of r.events) { emit(e, 'realtime-update'); if (thread && e.uid === uid) row(e); if (!uid) listRow(e.thread) }
+    } catch (_error) { /* mất mạng: hỏi lại */ }
+    setTimeout(poll, 250)
+  }
+  ;(async () => {
+    const boot = await get('/__fake/boot?uid=' + (uid || ''))
+    since = boot.seq
+    if (!uid) {
+      for (const t of boot.threads) listRow(t)
+      // Trang vừa mở phát lại tin cuối của từng đoạn chat.
+      setTimeout(() => { for (const t of boot.threads) if (t.last) emit(t.last, 'cache-invalidation') }, 400)
+    } else {
+      thread = boot.thread
+      const open = () => {
+        if (thread.redirect) window.history.replaceState(null, '', '/messages/e2ee/t/' + thread.threadId)
+        setTimeout(async () => { const h = await get('/__fake/history?uid=' + uid); for (const e of h.rows) row(e); if (h.rows.length && h.rows[h.rows.length - 1].who === 'me') status('Đã gửi') }, thread.historyMs)
+        setTimeout(composer, thread.boxMs)
+      }
+      if (thread.quirk === 'continue') { let n = 0; const b = button('Tiếp tục', () => { n += 1; if (n >= thread.quirkClicks) { b.remove(); fetch('/__fake/quirk?uid=' + uid); open() } }) }
+      else if (thread.quirk === 'accept') { const x = button('Chặn', () => fetch('/__fake/blocked?uid=' + uid)); const b = button('Chấp nhận', () => { b.remove(); x.remove(); fetch('/__fake/quirk?uid=' + uid); open() }) }
+      else if (thread.quirk === 'none') { /* không bao giờ có ô nhập */ }
+      else open()
+    }
+    setTimeout(poll, 100)
+  })()
+})()
+</script>
+</body></html>

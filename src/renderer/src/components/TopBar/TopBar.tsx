@@ -20,6 +20,7 @@ import {
   Monitor,
   MessageCircle,
   MessageSquare,
+  MessageSquareReply,
   Moon,
   PackagePlus,
   RefreshCw,
@@ -47,11 +48,12 @@ import { useUpgradePortalStore } from '../../stores/upgradePortalStore'
 import { ENGINE_ERROR_REVIEW_MENU_LABEL } from '../../../../shared/engineErrorReview'
 import { facebookUnreadMenuLabel, formatFacebookUnreadBadge } from '../../../../shared/facebookMessages'
 import { useFacebookMessagesUnreadStore } from '../../stores/facebookMessagesUnreadStore'
+import { useKeywordBotStore } from '../../stores/keywordBotStore'
 import FacebookMessagesNavTooltip from '../FacebookMessages/FacebookMessagesNavTooltip'
 
 const appIconUrl = new URL('../../assets/app-icon.png', import.meta.url).href
 
-export type AppPage = 'campaigns' | 'automations' | 'event-bot' | 'workflow-editor' | 'browsers' | 'fb-messages' | 'content-templates' | 'reports' | 'chat' | 'crm' | 'admin' | 'staff-management' | 'notifications'
+export type AppPage = 'campaigns' | 'automations' | 'event-bot' | 'workflow-editor' | 'browsers' | 'fb-messages' | 'keyword-bot' | 'content-templates' | 'reports' | 'chat' | 'crm' | 'admin' | 'staff-management' | 'notifications'
 
 interface TopBarProps {
   activePage: AppPage
@@ -125,6 +127,8 @@ export default function TopBar({
   const canOpenCrm = user?.organizationId === 1
   const canOpenAdmin = canAccessAdmin(user)
   const canOpenFacebookMessages = canUsePlatform('facebook', user?.entitlements)
+  // Bộ chạy bot từ khoá báo tính năng được mở (V692) thì mới có mục này.
+  const canOpenKeywordBot = useKeywordBotStore(state => state.states?.enabled === true) && canOpenFacebookMessages
   // Bot sự kiện chỉ gửi tin Zalo: hiện khi có gói Zalo (công tắc event_bot do trang Web kiểm).
   const canOpenEventBot = canUsePlatform('zalo', user?.entitlements)
   const facebookUnread = useFacebookMessagesUnreadStore(state => state.summary)
@@ -183,6 +187,13 @@ export default function TopBar({
           ? <FacebookMessagesNavTooltip id="app-sidebar-fb-messages-tooltip" summary={facebookUnread} />
           : undefined
       }] : []),
+      ...(canOpenKeywordBot ? [{
+        key: 'keyword-bot',
+        label: 'Bot từ khoá',
+        icon: <MessageSquareReply size={18} />,
+        active: activePage === 'keyword-bot',
+        onClick: () => onPageChange('keyword-bot')
+      }] : []),
       {
         key: 'data-scan',
         label: 'Quét data',
@@ -237,7 +248,7 @@ export default function TopBar({
       }
     ]
 
-    const afterBrowserIndex = canOpenFacebookMessages ? 3 : 2
+    const afterBrowserIndex = 2 + (canOpenFacebookMessages ? 1 : 0) + (canOpenKeywordBot ? 1 : 0)
     if (canOpenChat) {
       items.splice(afterBrowserIndex, 0, {
         key: 'chat', label: 'akaChat', icon: <MessageSquare size={18} />,
@@ -271,6 +282,7 @@ export default function TopBar({
     activePage,
     canOpenAdmin,
     canOpenFacebookMessages,
+    canOpenKeywordBot,
     canOpenEventBot,
     facebookUnread,
     canOpenWorkflowEditor,
