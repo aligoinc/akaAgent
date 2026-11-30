@@ -82,6 +82,7 @@ import { registerCampaignTypeVisibilityHandlers } from './handlers/campaignTypeV
 import { registerNotificationCenterHandlers } from './handlers/notificationCenterHandlers'
 import { registerAffPartnerHandlers } from './handlers/affPartnerHandlers'
 import { registerEmailPromptHandlers } from './handlers/emailPromptHandlers'
+import { registerKeywordBotHandlers } from './handlers/keywordBotHandlers'
 import { registerCampaignSheetSyncHandlers } from './handlers/campaignSheetSyncHandlers'
 import { registerEngineErrorReviewHandlers } from './handlers/engineErrorReviewHandlers'
 import { registerAiChatHandlers } from './handlers/aiChatHandlers'
@@ -445,6 +446,7 @@ export function registerIpcHandlers(
   eventBotRuntime = createDesktopEventBot(zaloRuntime, { canStartWork: () => sleepGuard.canStartWork() })
   const desktopEventBot = eventBotRuntime
   desktopRuntimeSnapshot.attachEventBot(() => desktopEventBot.snapshot())
+  const keywordBot = registerKeywordBotHandlers(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
 
   let restartRequiredActivation: Promise<void> | null = null
   let desktopZaloOwnershipRelinquished = false
@@ -887,6 +889,7 @@ export function registerIpcHandlers(
     cancelLocalHandoffRetry()
     cancelDesktopHandoffAckRetry()
     try {
+      await keywordBot.runtime.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
@@ -1014,6 +1017,7 @@ export function registerIpcHandlers(
           startZaloRemoteClients(updatedUser, runtimeCredentials.username, runtimeCredentials.password)
         }
         syncZaloBackgroundForCurrentUser(`${reason}-entitlement-refresh`)
+        keywordBot.sync()
         notifyRendererUserUpdated(updatedUser)
       } else {
         setCurrentUser(updatedUser)
@@ -1319,6 +1323,7 @@ export function registerIpcHandlers(
     // Cả lần thức tạm: chỉ kiểm nhịp; bộ lập lịch bên dưới tự đứng yên khi còn đang giữ.
     sleepGuard.noteResume()
     if (!getCurrentUser()) return
+    keywordBot.runtime.onResume()
     void (async () => {
       try {
         await runScheduleMaintenance('resume')
@@ -1370,6 +1375,7 @@ export function registerIpcHandlers(
         clearSessionExpiryTimer()
         cancelLocalHandoffRetry()
         cancelDesktopHandoffAckRetry()
+        await keywordBot.runtime.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop()
@@ -1494,6 +1500,7 @@ export function registerIpcHandlers(
         accountPollerController?.resetZaloClaims()
         startZaloRemoteClients(user, username, password)
         syncZaloBackgroundForCurrentUser('login')
+        keywordBot.sync()
         facebookLogin.startSession()
         void refreshSleepGuardSwitch()
         campaignScheduler.start({ initialDelayMs: CAMPAIGN_SCHEDULER_START_DELAY_MS })
@@ -1508,6 +1515,7 @@ export function registerIpcHandlers(
         await facebookStopped
         cancelLocalHandoffRetry()
         cancelDesktopHandoffAckRetry()
+        await keywordBot.runtime.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop().catch(() => {})
@@ -1549,6 +1557,7 @@ export function registerIpcHandlers(
       clearSessionExpiryTimer()
       cancelLocalHandoffRetry()
       cancelDesktopHandoffAckRetry()
+      await keywordBot.runtime.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
