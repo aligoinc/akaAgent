@@ -1,0 +1,28 @@
+{
+  "migrations": ["migration_v692_keyword_bot", "migration_v693_keyword_bot_blocks"],
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "Apply đi (30/11/2026, trả lời câu hỏi: Apply V691 và V692 (công tắc tắt) để thử trong app thật?)",
+  "renumbered": "Viết là V691 / V692; đổi thành V692 / V693 ngay trước khi apply vì nhánh claude/inspiring-sagan-4be0ez (dung688, đẩy 14:15 VN 30/11) đã giữ migration_v691_email_tracking_ignore_prefetch (chưa apply). Nội dung chỉ khác con số, md5 code block giữ nguyên; chạy lại v692-smoke 28/28, v693-smoke 5/5, runtime-smoke 40/40, host-smoke 5/5, match-golden 200/200, hai typecheck 0 lỗi.",
+  "how": "node scripts/make-migration-ledger-apply.cjs (dòng sổ ghi trong cùng giao dịch) rồi supabase db query --linked --workdir <repo chính> -f <file bọc>",
+  "dry_run": "14:42:53 VN: cả hai trong một giao dịch rồi ROLLBACK; gọi RPC bằng vai aka_agent_desktop của nhân viên 4: công tắc off trả channels rỗng, orgs [1] tạo được bot và liệt kê đúng tài khoản; kiểm sau ROLLBACK 0 bảng / block / thiết lập / job",
+  "applied": [
+    { "name": "migration_v692_keyword_bot", "ledger_version": "20261130074308", "at_vn": "2026-11-30 14:43:08–14:43:10", "file_md5": "ee6b7bcfd23a6ab13a3344f59df4b82f", "ledger_statements_md5": "ee6b7bcfd23a6ab13a3344f59df4b82f" },
+    { "name": "migration_v693_keyword_bot_blocks", "ledger_version": "20261130074321", "at_vn": "2026-11-30 14:43:21–14:43:23", "file_md5": "fdd5d7e515794072770f2377851c5d75", "ledger_statements_md5": "fdd5d7e515794072770f2377851c5d75" }
+  ],
+  "postflight_live_14_43_24": {
+    "tables": "6 bảng auto_keyword_bot*, RLS bật, chỉ postgres có quyền",
+    "functions": 26,
+    "functions_executable_by_anon_authenticated_service_role": 0,
+    "rpc_acl": "{postgres=X/postgres,aka_agent_desktop=X/postgres}",
+    "setting": { "id": 237, "key": "keyword_bot", "value": "{\"channels\":{\"facebook_messenger\":{\"audience\":\"off\",\"organizationIds\":[]}}}" },
+    "job": { "id": 141, "name": "aka-agent-keyword-bot-maintenance", "schedule": "3-59/5 * * * *" },
+    "blocks": { "2936": "[bot] fb_messenger_listen 4fa65e389704d4ee0e0ccfc9b42bdcab", "2937": "[bot] fb_messenger_reply 614996ddd9497de91c19441f69c017de" },
+    "elements": { "1835": "FbMessengerAcceptRequestButton", "1836": "FbMessengerRestoreDialogClose", "1837": "FbMessengerRestoreDialogSkip", "1838": "FbMessengerWaitingLimitNotice" },
+    "rows": 0
+  },
+  "postgrest": "nạp lại schema một lần (V692): nhận lệnh 14:43:09, schema cache queried 5406,6 ms, xong 14:43:17 VN; 14:43:00–14:43:30 có 334 request REST quá 1 giây, 0 lỗi 5xx, 0 lỗi 503; V693 chỉ dữ liệu, không nạp lại",
+  "after": "14:44–14:47 VN REST p50 46–47 ms như trước apply (45–48), 0 lỗi 5xx; job 141 lượt đầu 14:48:00 thành công, 10 ms; 14:48 công tắc vẫn off, 0 bot; chạy lại sau đổi số: run-keyword-bot-ui-smoke 21/21, ui-stress 6/6, e2e-fuzz / rpc-fuzz sạch, rpc-scale đạt",
+  "switch": "14:49:56 VN 30/11 theo yêu cầu (\"Bật và thử\"): {\"channels\":{\"facebook_messenger\":{\"audience\":\"orgs\",\"organizationIds\":[1]}}}; tắt: audience off",
+  "switch_all": "16:06:59 VN 30/11 theo yêu cầu (\"mở cho mọi tổ chức trước đi rồi tôi phát hành app sau\"): {\"channels\":{\"facebook_messenger\":{\"audience\":\"all\",\"organizationIds\":[]}}}; kiểm bằng phiên Desktop trong giao dịch huỷ: nhân viên tổ chức khác có gói Facebook (2604) mở được, tổ chức chỉ có Zalo (2603) không mở; lúc đó chưa bản app nào phát hành có code này",
+  "rollback": "rollback_v693_keyword_bot_blocks.sql trước, rollback_v692_keyword_bot.sql sau (xoá bot và nhật ký); tắt nhanh không DDL: audience = off"
+}

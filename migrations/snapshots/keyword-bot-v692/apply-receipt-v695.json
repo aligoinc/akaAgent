@@ -1,0 +1,14 @@
+{
+  "migration": "migration_v695_keyword_bot_accept_request",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "Apply đi (30/11/2026, trả lời câu hỏi: Apply V695 lên production?)",
+  "applied_at_vn": "2026-11-30 16:34:21",
+  "ledger_version": "20261130093420",
+  "file_md5": "e6a0d4a13f124aa8c2fb4cac8b79d4bc",
+  "ledger_statements_md5": "e6a0d4a13f124aa8c2fb4cac8b79d4bc",
+  "how": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked --workdir <repo chính> -f <file bọc>; một dòng auto_blocks, không DDL nên PostgREST không nạp lại schema",
+  "before": { "block_2937_md5": "614996ddd9497de91c19441f69c017de", "ledger": ["migration_v692_keyword_bot", "migration_v693_keyword_bot_blocks"], "branches_with_v695": 0 },
+  "after": { "block_2937_md5": "bb422f2011b824a42863208f328289b2", "listen_2936_md5_unchanged": "4fa65e389704d4ee0e0ccfc9b42bdcab", "keyword_bot_setting": "audience all (không đổi)", "bots": 0 },
+  "not_done": "Chưa thử lại tin chờ của người lạ trên Messenger thật",
+  "rollback": "rollback_v695_keyword_bot_accept_request.sql"
+}

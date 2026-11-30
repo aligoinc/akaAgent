@@ -9,6 +9,7 @@ import EffectivenessReportsHub from './components/EffectivenessReports/Effective
 import type { EffectivenessNavigation } from './components/EffectivenessReports/effectivenessApi'
 import AutomationHub from './pages/AutomationHub'
 import EventBotPage from './pages/EventBotPage'
+import KeywordBotPage from './pages/KeywordBotPage'
 import { useAutomationNavStore } from './stores/automationNavStore'
 import ContentTemplatePage from './pages/ContentTemplatePage'
 import LoginPage from './pages/LoginPage'
@@ -48,6 +49,8 @@ import { canAccessAdmin } from '../../shared/admin'
 import { canManageStaff } from '../../shared/staffManagement'
 import FacebookMessagesPage from './pages/FacebookMessagesPage'
 import { canUsePlatform } from './utils/entitlements'
+import { useKeywordBotStatesSubscription } from './components/KeywordBot/keywordBotApi'
+import { useKeywordBotStore } from './stores/keywordBotStore'
 import { useBrowserOpenStore } from './stores/browserOpenStore'
 
 const ChatPage = lazy(() => import('./pages/ChatPage'))
@@ -312,6 +315,15 @@ export default function App() {
   useEffect(() => {
     if (!facebookMessagesKey && activePage === 'fb-messages') setActivePage('campaigns')
   }, [facebookMessagesKey, activePage])
+
+  // Bot từ khoá: chỉ hiện khi bộ chạy trong app báo tính năng được mở cho nhân viên này (V692).
+  const keywordBotSession = user && canUsePlatform('facebook', user.entitlements) ? `${user.organizationId}:${user.staffId}` : null
+  useKeywordBotStatesSubscription(keywordBotSession)
+  const keywordBotEnabled = useKeywordBotStore(state => state.states?.enabled === true)
+  const keywordBotKey = keywordBotSession && keywordBotEnabled ? keywordBotSession : null
+  useEffect(() => {
+    if (!keywordBotKey && activePage === 'keyword-bot') setActivePage('campaigns')
+  }, [keywordBotKey, activePage])
 
   const canOpenEventBot = Boolean(user && canUsePlatform('zalo', user.entitlements))
   useEffect(() => {
@@ -637,6 +649,12 @@ export default function App() {
                 isActive={activePage === 'fb-messages'}
                 onOpenInBrowser={(accountId) => requestOpenBrowser({ accountId })}
               />
+            </div>
+          )}
+
+          {keywordBotKey && (
+            <div style={{ display: activePage === 'keyword-bot' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <KeywordBotPage key={keywordBotKey} isActive={activePage === 'keyword-bot'} />
             </div>
           )}
 

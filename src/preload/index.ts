@@ -69,6 +69,7 @@ import type { AiChatImageUpload } from '../shared/aiChat'
 import { AFF_PARTNER_IPC, type AffPartnerIpcResult, type AffPartnerOpenPortalResult } from '../shared/affPartnerDesktop'
 import type { AffPartnerResponse } from '../shared/affPartner'
 import { CAMPAIGN_SHEET_SYNC_IPC, type CampaignSheetSyncRequest, type CampaignSheetSyncResult } from '../shared/campaignSheetSync'
+import { KEYWORD_BOT_IPC_CALL, KEYWORD_BOT_IPC_STATE, type KeywordBotCallResult, type KeywordBotStates, type KeywordBotUiAction } from '../shared/keywordBot'
 import { EMAIL_PROMPT_IPC, type EmailPromptAction, type EmailPromptIpcResult, type EmailPromptSaveRequest } from '../shared/emailPromptDesktop'
 import {
   ENGINE_ERROR_REVIEW_IPC,
@@ -305,6 +306,15 @@ const electronAPI = {
   // Đồng bộ Google Sheet vào data chiến dịch (V662): một kênh, tiến trình chính gọi RPC bằng phiên Desktop.
   campaignSheetSyncCall: <T = unknown>(request: CampaignSheetSyncRequest): Promise<CampaignSheetSyncResult<T>> =>
     ipcRenderer.invoke(CAMPAIGN_SHEET_SYNC_IPC, request),
+
+  // Bot từ khoá (V692): một kênh cho trang cài đặt, tiến trình chính gọi RPC bằng phiên Desktop; trạng thái tài khoản do bộ chạy báo.
+  keywordBotCall: <T = unknown>(action: KeywordBotUiAction, payload?: Record<string, unknown>): Promise<KeywordBotCallResult<T>> =>
+    ipcRenderer.invoke(KEYWORD_BOT_IPC_CALL, { action, payload }),
+  onKeywordBotStates: (callback: (states: KeywordBotStates) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, states: KeywordBotStates): void => callback(states)
+    ipcRenderer.on(KEYWORD_BOT_IPC_STATE, handler)
+    return () => ipcRenderer.removeListener(KEYWORD_BOT_IPC_STATE, handler)
+  },
 
   // Form xin email sau khi đăng nhập (V652): một kênh, tiến trình chính gắn `client: 'desktop'` rồi gọi RPC.
   emailPromptCall: <A extends EmailPromptAction>(action: A, payload?: A extends 'save' ? EmailPromptSaveRequest : undefined): Promise<EmailPromptIpcResult<A>> =>

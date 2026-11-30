@@ -16,6 +16,8 @@ import { gzip } from 'node:zlib'
 export interface ErrorScreenshotMeta {
   id: string
   at: string
+  /** Nơi chụp khi không phải chiến dịch (campaignId, targetRunId = 0). */
+  source?: 'keyword_bot'
   campaignId: number
   accountId: number
   inputDataId: number | null
@@ -79,15 +81,19 @@ function root(name: 'engine-screenshots' | 'block-screenshots'): string {
   return path.join(app.getPath('userData'), 'local-data', name)
 }
 
-/** Còn được chụp cho lượt data / mã lỗi này không (trần mục 12.2); gọi là trừ một lượt. */
-export function screenshotAllowed(targetRunId: number, campaignId: number, code: string | null, now = Date.now()): boolean {
-  const used = perTarget.get(targetRunId) ?? 0
-  if (used >= PER_TARGET) return false
-  const key = `${campaignId}:${code ?? 'unknown'}`
+/** Còn được chụp cho loại lỗi này trong giờ qua không (5 lần mỗi giờ); gọi là trừ một lượt. */
+export function evidenceAllowed(key: string, now = Date.now()): boolean {
   const recent = (perCodeHour.get(key) ?? []).filter(at => now - at < 60 * 60_000)
   if (recent.length >= PER_CODE_HOUR) { perCodeHour.set(key, recent); return false }
   recent.push(now)
   perCodeHour.set(key, recent)
+  return true
+}
+
+/** Còn được chụp cho lượt data / mã lỗi này không (trần mục 12.2); gọi là trừ một lượt. */
+export function screenshotAllowed(targetRunId: number, campaignId: number, code: string | null, now = Date.now()): boolean {
+  const used = perTarget.get(targetRunId) ?? 0
+  if (used >= PER_TARGET || !evidenceAllowed(`${campaignId}:${code ?? 'unknown'}`, now)) return false
   perTarget.set(targetRunId, used + 1)
   if (perTarget.size > 5000) perTarget.clear()
   return true
