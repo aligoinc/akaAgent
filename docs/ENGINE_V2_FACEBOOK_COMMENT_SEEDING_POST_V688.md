@@ -37,7 +37,11 @@ Kết quả bước thêm `commentPostId` (mã bài) và `commentTarget` (`feed`
 - Facebook thật (Cốc Cốc, tài khoản thử, 30/11, chỉ bấm mở bài, không gõ / gửi): 44 lần bấm bài khác ở 4 nhóm, link trang luôn đổi sau 0–6 ms, hộp thoại đổi
   sau 0,15–0,9 giây và luôn khớp bài đã bấm; code mở bài của bản này 25/25 lần mở đúng bài ngay trên trang nhóm (11 lần code nguyên văn, 14 lần bản rút gọn
   cùng các bước kiểm), 3 lần đưa sai mã đều từ chối; bài chưa có ô thì cuộn tới là hiện sau ~0,3 giây, cả khi hộp thoại đang mở; mở thẳng link 3/3 đúng bài.
-- Chưa thử: comment thật trong app (cần anh cho phép), cửa sổ chạy ngầm của app, tài khoản của khách.
+- Comment thật (Cốc Cốc, tài khoản thử, "Nhóm private 1", 30/11, anh cho phép "Gửi comment thử"): chạy nguyên code block V688 (bỏ nhánh đăng nhóm, gõ / dán /
+  Enter chép từ `pageController`), gửi 5 comment chữ: 4 từ trang nhóm (vị trí 4, 6, 1, 8, hộp thoại bài trước còn mở), 1 qua link bài. Mở lại từng bài bằng trang tải
+  mới: 5/5 nằm đúng bài đã chọn. `commentTarget` = `feed` (đọc được ở 3 trong 4 lần: lần đầu cách thử tự báo giới hạn tần suất vì thẻ mã nạp vào trang chứa sẵn
+  câu đó) và `link`.
+- Chưa thử: chạy trong app (cửa sổ chạy ngầm, Chromium 130), comment kèm ảnh, tài khoản của khách.
 
 ## Đưa lên, theo dõi, gỡ
 
