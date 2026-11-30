@@ -157,6 +157,18 @@ async function bootstrap(db, notes) {
     await db.query(require('../build-v681-sql.cjs').migration)
     notes.push('V681 (release / close_stale theo luật dấu bộ cũ của bước nhận lượt, dọn một lần): đã apply')
   }
+  // V687 (không tải được tệp của chiến dịch vì mạng thì thử lại như NET01): SCENARIO_V687=1 nạp phần dữ liệu + hàm phân loại nguyên văn và vá
+  // đoạn câu dừng của report_v1 đang có; port.cjs tiêm lỗi tải tệp thật (SCENARIO_MEDIA_FAIL, mặc định 0,15 mỗi lần tải).
+  if (process.env.SCENARIO_V687 === '1') {
+    const V687 = require('../build-v687-sql.cjs')
+    const report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V687.REPORT_SIG])).rows[0].d
+    const at = "        || coalesce(v_note, 'Lỗi không xác định')"
+    if (report.split(at).length !== 2) throw new Error('V687: không thấy đúng một đoạn câu dừng trong report_v1')
+    await db.query(V687.migration.slice(V687.migration.indexOf('INSERT INTO public.auto_error'), V687.migration.indexOf('CREATE OR REPLACE FUNCTION')))
+    await db.query(V687.NEW)
+    await db.query(report.replace(at, () => V687.REPORT_TO.replace(/;\s*$/, '')))
+    notes.push('V687 (không tải được tệp vì mạng → thử lại như NET01): đã apply')
+  }
 }
 
 module.exports = { bootstrap }

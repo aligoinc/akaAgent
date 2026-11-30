@@ -1,6 +1,9 @@
 // Cổng Zalo giả của bộ kịch bản engine v2: cài đủ ZaloCampaignPort (mọi loại chiến dịch) cộng phần cấp chiến dịch (chia sẻ, lấy
 // data đầu lượt). Kết quả theo mô hình của world.cjs; mọi lần giao tới người nhận được ghi vào log.sends để kiểm không gửi trùng.
 'use strict'
+// Lỗi tải tệp của chiến dịch tiêm vào (kiểu câu thật của Desktop / App Server / Fly); chỉ khi chạy kèm V687.
+const MEDIA_FAIL = process.env.SCENARIO_V687 ? Number(process.env.SCENARIO_MEDIA_FAIL ?? 0.15) : 0
+const MEDIA_REASONS = ['fetch failed', 'The operation was aborted due to timeout', 'terminated', 'HTTP 429', 'HTTP 503', 'HTTP 404']
 const crypto = require('node:crypto')
 const W = require('./world.cjs')
 
@@ -168,6 +171,11 @@ function makePort(opts) {
     prepareMedia: async (ctx, items) => {
       if (rt === 'fly' && items.length > 10) throw E.mediaUnavailableError('Mỗi lượt gửi Zalo Server chỉ hỗ trợ tối đa 10 tệp.')
       if (!opts.forceOk && callRandom() < 0.01) throw E.mediaUnavailableError('Không tải được tệp media của chiến dịch')
+      if (!opts.forceOk && MEDIA_FAIL && callRandom() < MEDIA_FAIL) {
+        const reason = MEDIA_REASONS[Math.floor(callRandom() * MEDIA_REASONS.length)]
+        throw E.mediaUnavailableError(rt === 'fly' ? `Không tải được media chiến dịch anh.jpg: ${reason}`
+          : `Không dùng được media "anh.jpg": local path không tồn tại, cloud URL không tải được (${reason})`)
+      }
       return items.map(item => ({ name: E.campaignMediaName(item) || 'media.jpg', ref: item }))
     },
     sendText: async (ctx, uid, message, threadType = 'user') => sendOp(ctx, 'text', messageAction, String(uid), () => {
