@@ -1,9 +1,13 @@
-# Phương án: tạo chiến dịch Facebook từ Web, form Facebook riêng, y hệt Desktop
+# Phương án: tạo chiến dịch Facebook từ Web bằng form Facebook riêng, giao diện tối ưu cho Web
 
 Ngày 30/11/2026. Yêu cầu của anh: "Lên phương án tạo chiến dịch facebook từ webapp, y hệt như desktop app. Tạo form
 facebook riêng cho các chiến dịch facebook, tương ứng với menu mới. Lên phương án, chưa code."
 
 **Trạng thái: mới là phương án. Chưa code, chưa đổi DB, chưa đổi cài đặt nào.** Mọi số đo dưới đây đọc chỉ đọc ngày 30/11/2026.
+
+**Anh chốt 30/11 sau khi xem bản đầu: "Không cần y hệt. Tối ưu UI."** Từ đó: giao diện form thiết kế lại cho Web (mục 4),
+không bám bố cục, thứ tự phần hay câu chữ của form Desktop. Điều giữ nguyên là phần máy: bản ghi Web tạo ra phải chạy đúng
+trên bộ chạy Desktop (mục 6). Bản thiết kế 5 màn: https://claude.ai/artifact/QxzYdWtsSGXkZ12GRvZRGj (chưa duyệt).
 
 "Menu mới" em hiểu là: nút "Thêm chiến dịch ▾" ở trang Chiến dịch của Web có thêm mục **"Thêm chiến dịch Facebook"**,
 mở form Facebook riêng (không dùng Form 1 / Form 2 của Zalo, SMS). Nếu anh muốn một mục riêng ở thanh bên trái thì xem
@@ -108,11 +112,12 @@ Những điều về cách Desktop lưu, quyết định cách làm trên Web:
 ## 2. Nguyên tắc
 
 1. **Desktop vẫn là nơi chạy duy nhất.** Web chỉ tạo và sửa bản ghi; bộ chạy Desktop không đổi.
-2. **"Y hệt" đo bằng dữ liệu, không bằng mắt.** Bản ghi Web tạo ra phải trùng bản ghi Desktop tạo ra với cùng lựa chọn:
-   cùng cột, cùng khối `extra_settings` (đủ khoá, đúng kiểu, đúng các chỗ ép theo loại), cùng hình dạng dòng data. Có bộ so
-   tự động trên chiến dịch thật (mục 6).
-3. **Cùng phần, cùng thứ tự, cùng chữ, cùng câu báo lỗi** như form Desktop. Chỗ nào Web không làm được như Desktop thì nói
-   rõ ngay tại chỗ đó và chỉ cách làm (mục 4), không lặng lẽ bỏ.
+2. **Giao diện tối ưu cho Web, không chép Desktop.** Form hỏi theo việc khách muốn làm, chỉ hiện những gì việc đó cần,
+   phần còn lại có giá trị mặc định và gấp lại. Đủ chức năng của Desktop cho từng loại, nhưng cách bày khác (mục 4).
+3. **Phần máy phải khớp bộ chạy.** Bản ghi Web tạo ra phải cho bộ chạy Desktop cùng hành vi như bản ghi Desktop tạo với cùng
+   lựa chọn: đúng mọi khoá bộ chạy đọc, đúng các chỗ ép theo loại, đúng hình dạng dòng data. Không cần trùng từng khoá của
+   khối 190 khoá; khoá bộ chạy không đọc thì không ghi. Form Desktop phải mở và sửa được chiến dịch Web tạo (mục 6).
+   Chỗ nào Web không làm được như Desktop thì nói rõ ngay tại chỗ đó và chỉ cách làm (mục 4.3).
 4. **Form riêng, mã riêng.** Không nhét Facebook vào `CAMPAIGN_ACTIONS` hay Form 1 / Form 2: danh mục đó dùng chung với iOS
    và Agent, thêm vào là iOS hiện loại Facebook mà không có form.
 5. **Kiểm ở máy chủ.** API và hàm DB kiểm lại mọi thứ Desktop đang kiểm ở tiến trình chính. Bản Web / iOS cũ không khai báo
@@ -137,20 +142,47 @@ Những điều về cách Desktop lưu, quyết định cách làm trên Web:
 
 ## 4. Form Facebook trên Web
 
-Bố cục: một trang, các phần xếp dọc theo đúng thứ tự Desktop, có dải bước bên cạnh; bước đầu chọn loại (13 loại, xếp theo
-tên như Desktop, theo "Hiển thị loại chiến dịch" và gói). Em sẽ làm bản thiết kế giao diện để anh duyệt trước khi code.
+Bản thiết kế: https://claude.ai/artifact/QxzYdWtsSGXkZ12GRvZRGj (5 màn: chọn việc, form Đăng bài vào group, chọn group, sau
+khi lưu, điện thoại). Số liệu, tên tài khoản và tên group trong bản thiết kế là dữ liệu mẫu.
 
-### 4.1 Phần làm y như Desktop, không vướng gì
+### 4.1 Cách bày, khác Desktop ở đâu
 
-Cài đặt chung (tên, loại, tài khoản, tài khoản phụ, chia đều data), Tuỳ chọn hành động, Cấu hình tìm kiếm, Điều kiện chạy,
-Cài đặt newsfeed, Điều kiện tìm kiếm bài post, Phương thức đăng, Nội dung (cơ bản, nâng cao, biến thể `|`, nội dung từ bài
-viết nguồn, Reels, phông nền), Kiêm comment, Kiêm up tin, Lịch chạy (ngày / tuần / tháng, nhiều khung giờ, lặp lại sau khi
-chạy xong, ngày kết thúc), Giới hạn hành động, Kiêm nghỉ và lướt Facebook, Kiểm tra trùng lặp, Cài đặt thêm (ẩn danh, xáo
-trộn group, bỏ qua group cần duyệt, rời group khi chờ duyệt, like bài khi comment), Sau khi chạy: đưa vào nhóm (API Web đã
-có sẵn cho Desktop gọi), đồng bộ Google Sheet (hợp đồng đã có 8 loại Facebook), kiểm cú pháp nội dung (đã có kênh
-`facebook`).
+| Desktop hôm nay | Web đề xuất | Vì sao |
+|---|---|---|
+| Chọn loại trong danh sách thả xuống 13 tên dài, xếp theo tên | Màn "Bạn muốn làm gì trên Facebook?": 4 nhóm việc (Đăng bài, Tương tác, Nhắn tin, Tìm data), mỗi việc một thẻ có một dòng giải thích; hàng "Dùng gần đây" và bản nháp đang dở ở trên cùng | 5 loại chiếm 85% số chiến dịch; khách chọn theo việc, không theo tên kỹ thuật |
+| Tới 12 phần xếp dọc cho Đăng bài vào group, phần nào cũng mở | 4 khối đánh số: Tài khoản đăng → Đăng vào đâu → Nội dung → Khi nào chạy. Mọi thứ khác nằm ở "Cài đặt thêm", gấp lại, mỗi dòng ghi giá trị đang dùng | Khách điền 4 khối là tạo được; phần ít đổi không chắn đường |
+| Kiêm comment, Kiêm up tin, chia sẻ là ba phần riêng | Gom vào khối Nội dung dưới tiêu đề "Sau khi đăng xong mỗi bài", mỗi việc một công tắc, bật mới hiện ô của nó | Ba việc này cùng trả lời một câu: đăng xong thì làm gì |
+| Giới hạn hành động: nhiều ô số theo từng mã thao tác | "Tốc độ đăng": Chậm / Vừa (mặc định) / Tự đặt; Tự đặt mới hiện đủ ô số như Desktop | Phần lớn khách dùng mặc định; số cụ thể của hai mức sẵn chốt lúc code theo mặc định Desktop và trần gói |
+| Không có tóm tắt | Cột phải luôn hiện: bài sẽ trông thế nào (theo từng mẫu), chiến dịch sẽ làm gì (số tài khoản × số group, giờ bắt đầu, dự kiến xong) | Khách thấy hậu quả của lựa chọn trước khi lưu |
+| Lưu xong mới biết chiến dịch không chạy vì chưa mở tab | Khung "Sẵn sàng chạy chưa" trong form và màn sau khi lưu: app Desktop bật chưa, từng tài khoản đã đăng nhập và mở tab chưa, cần làm gì | Chiến dịch Web tạo chỉ chạy khi Desktop sẵn sàng; phải nói trước |
+| Group cần duyệt bài: một ô chọn trong Cài đặt thêm | Ngay dưới danh sách group: "6 group cần quản trị viên duyệt bài" kèm ô "Bỏ qua 6 group này" | Quyết định nằm cạnh dữ liệu nó áp vào |
+| Chọn group qua cửa sổ Quét data nhiều tab | Bảng chọn group: tab theo tài khoản và "group cả hai cùng tham gia", tìm theo tên, lọc "Đăng được ngay" / "Cần duyệt bài", ghi ngày đăng gần nhất, ghi ngày danh sách được cập nhật | Web chỉ đọc danh sách đã quét nên phải cho lọc nhanh và nói rõ độ mới |
+| Báo lỗi bằng hộp thoại lúc bấm Lưu | Báo ngay tại ô; lúc lưu gom các chỗ còn thiếu thành danh sách bấm để tới | Bớt vòng lưu rồi sửa |
+| Một bố cục cho màn hình rộng | Điện thoại: từng bước một màn (4 bước), thanh nút dính đáy, dòng tóm tắt các bước trước bấm để sửa | Web và PWA dùng nhiều trên điện thoại |
 
-### 4.2 Chỗ Web khác Desktop và cách xử lý
+Mỗi loại dùng chung khung 4 khối, khối nào không áp dụng thì không hiện:
+
+| Loại | Khối hiện | Khác biệt chính |
+|---|---|---|
+| Đăng trang cá nhân | Tài khoản, Nội dung, Khi nào chạy | Không có khối "Đăng vào đâu"; có Reels, phông nền |
+| Đăng fanpage | Tài khoản, Chọn page, Nội dung, Khi nào chạy | Chọn trong danh sách page đã quét |
+| Đăng bài vào group | Đủ 4 khối | Có "Sau khi đăng xong mỗi bài" |
+| Comment vào bài viết | Tài khoản, Danh sách link bài, Nội dung comment, Khi nào chạy | Dán link hoặc Nhóm data |
+| Comment trong group, page, trang cá nhân | Tài khoản, Danh sách nơi comment + điều kiện chọn bài, Nội dung comment, Khi nào chạy | Điều kiện chọn bài (từ khoá, AI) nằm trong khối 2 |
+| Lướt newsfeed | Tài khoản, Làm gì khi lướt, Khi nào chạy | Không có data |
+| Tham gia group, Mời vào group | Tài khoản, Danh sách, Khi nào chạy | Không có nội dung |
+| Nhắn tin UID, Nhắn tin bạn bè | Tài khoản, Gửi cho ai, Nội dung (tin nhắn, kết bạn), Khi nào chạy | UID: có "Đề xuất của Facebook" |
+| Tìm data trong group / bằng từ khoá | Tài khoản, Tìm ở đâu, Lấy gì và lọc thế nào, Kết quả đưa đi đâu, Khi nào chạy | Khối "Kết quả đưa đi đâu" thay cho Nội dung |
+
+### 4.2 Phần giữ đủ chức năng như Desktop
+
+Mọi cài đặt Desktop có cho một loại thì form Web của loại đó cũng đặt được, chỉ khác chỗ nằm: nội dung nâng cao, biến thể,
+nội dung từ bài viết nguồn, Reels, phông nền, Chạy bằng Page, tài khoản phụ, chia đều data, nhiều khung giờ, lặp lại sau khi
+chạy xong, ngày kết thúc, nghỉ và lướt Facebook, kiểm tra trùng lặp, ẩn danh, xáo trộn group, rời group khi chờ duyệt, like
+bài khi comment, Sau khi chạy: đưa vào nhóm (API Web đã có sẵn cho Desktop gọi), đồng bộ Google Sheet (hợp đồng đã có 8 loại
+Facebook), kiểm cú pháp nội dung (đã có kênh `facebook`). Câu báo lỗi viết lại cho gọn, không bắt buộc trùng chữ Desktop.
+
+### 4.3 Chỗ Web không làm được như Desktop và cách xử lý
 
 | Việc trên Desktop | Vì sao Web không làm y vậy | Cách làm trên Web |
 |---|---|---|
@@ -168,7 +200,7 @@ có sẵn cho Desktop gọi), đồng bộ Google Sheet (hợp đồng đã có 
 | Lưu nháp | Bảng nháp dùng chung Desktop / Web / iOS | Nháp Facebook của Web lưu vào bảng đó với dấu riêng; iOS và bản Web cũ không thấy (API đã lọc theo danh mục). Desktop có mở được nháp Web hay không: kiểm ở đợt 0, mặc định là không hiện chéo. |
 | Tài khoản "chạy ngẫu nhiên" | Bộ chạy tự chọn thứ tự và số lượng, không theo lịch chiến dịch | Form cảnh báo ngay khi chọn tài khoản đó, như Desktop đang xử lý. |
 
-### 4.3 Sau khi lưu
+### 4.4 Sau khi lưu
 
 - Thông báo lưu xong kèm tình trạng thật: app Desktop đang tắt, tài khoản chưa đăng nhập, checkpoint hoặc chưa mở tab thì
   nói rõ chiến dịch sẽ chờ tới khi nào. Dữ liệu lấy từ ảnh chụp bộ chạy đã có, không thêm lượt đọc định kỳ.
@@ -179,8 +211,8 @@ có sẵn cho Desktop gọi), đồng bộ Google Sheet (hợp đồng đã có 
 ### 5.1 Gói dùng chung (akaAgentWebApp)
 
 - `packages/control-api/src/facebookCampaignForm.ts` (hợp đồng) và `packages/campaign-core/src/facebook/` (luật thuần):
-  - ma trận phần theo loại, mặc định từng ô, các chỗ ép theo loại, câu báo lỗi nguyên văn Desktop;
-  - `buildFacebookCampaignSave(model)` → cột chiến dịch + `extra_settings` đủ khoá như Desktop + dòng data
+  - khối nào hiện theo loại, mặc định từng ô, các chỗ ép theo loại;
+  - `buildFacebookCampaignSave(model)` → cột chiến dịch + `extra_settings` gồm mọi khoá bộ chạy đọc cho loại đó + dòng data
     (ví dụ từ khoá nằm ở `uid`, link fanpage nằm ở cột `email`, `multiDailyTimeSlots` là chuỗi `08:00,09:00`,
     `enableMessage` luôn ghi rõ);
   - `facebookFormFromCampaign(config)` cho sửa / nhân bản; khoá không thuộc form (con trỏ của bộ chạy, khoá ẩn được giữ)
@@ -188,8 +220,7 @@ có sẵn cho Desktop gọi), đồng bộ Google Sheet (hợp đồng đã có 
 - Nguồn chép là hàm dựng của Desktop (`buildCampaignSaveBundleItems`) và các module `src/shared` liên quan
   (`facebookGroupPostShare`, `facebookRestBrowse`, `campaignDeliveryCooldown`, `campaignActionDescriptors`…). Module nào
   Desktop đã tách ở `src/shared` thì chép nguyên văn như các hợp đồng dùng chung khác.
-- **Không sửa form Desktop trong dự án này.** Form Desktop là chuẩn; độ khớp giữ bằng bộ so ở mục 6. Tách form Desktop
-  sang dùng chung một module là việc riêng, làm sau nếu anh muốn.
+- **Không sửa form Desktop trong dự án này.** Chuẩn để so là bộ chạy Desktop (mục 6), không phải bố cục form Desktop.
 - `CampaignActionCode`, `CAMPAIGN_ACTIONS`, `isEditableCampaign` giữ nguyên nghĩa cho iOS; thêm kiểu và hàm kiểm riêng cho
   form Facebook.
 
@@ -230,25 +261,26 @@ Module mới cạnh `aka-agent-control`, cùng cổng phiên, chỉ mở khi req
   thì hàm tạo từ chối theo bản app của máy đang gắn với nhân viên (cách V666 đã làm).
 - Đợt 3 (cần phát hành Desktop): đưa danh sách khách inbox Page lên máy chủ; nhận yêu cầu quét data từ Web.
 
-## 6. Bảo đảm "y hệt Desktop"
+## 6. Bảo đảm chiến dịch Web tạo chạy đúng trên Desktop
 
 1. **So trên chiến dịch thật (chỉ đọc).** Lấy mẫu chiến dịch Desktop tạo gần đây cho từng loại, đưa qua
-   `facebookFormFromCampaign` rồi `buildFacebookCampaignSave`, kết quả phải trùng bản gốc: mọi khoá bộ chạy đọc phải bằng
-   nhau, toàn khối chỉ được khác ở các con trỏ bộ chạy tự ghi. Mẫu mới mỗi vòng, tới khi ba vòng liền không lệch.
-2. **So ma trận phần.** Bảng phần theo loại và danh sách khoá của Web sinh ra so với bảng trích từ mã Desktop; Desktop đổi
-   form thì bài kiểm đỏ.
-3. **Chạy bằng bộ lập lịch Desktop thật.** Bản ghi do hàm tạo của Web sinh ra (Postgres cục bộ, hàm thật) cho chạy qua bộ
+   `facebookFormFromCampaign` rồi `buildFacebookCampaignSave`: mọi khoá bộ chạy đọc (danh sách ở bản kiểm kê bộ chạy) phải
+   bằng bản gốc. Khoá bộ chạy không đọc được phép vắng. Mẫu mới mỗi vòng, tới khi ba vòng liền không lệch.
+2. **Chạy bằng bộ lập lịch Desktop thật.** Bản ghi do hàm tạo của Web sinh ra (Postgres cục bộ, hàm thật) cho chạy qua bộ
    lập lịch Desktop thật với trang Facebook giả (bộ `scripts/engine-v2-facebook/`): dòng lịch sử và tiến trình phải giống
    bản ghi Desktop tạo với cùng lựa chọn.
-4. **Thử thật** trên tài khoản thử của tổ chức 1, từng loại, trước khi mở cho khách: tạo trên Web, chạy trên app Desktop,
-   so với một chiến dịch tạo bằng form Desktop.
-5. Giao diện: Playwright với API giả cho từng loại (máy tính và điện thoại), so câu chữ với Desktop.
+3. **Form Desktop mở được chiến dịch Web tạo.** Mở bằng form sửa của Desktop, lưu lại không đổi gì, bộ chạy vẫn cho cùng
+   kết quả (kiểm việc Desktop điền mặc định cho khoá vắng). Ngược lại, form Web mở chiến dịch Desktop tạo và lưu lại thì
+   không mất khoá nào.
+4. **Thử thật** trên tài khoản thử của tổ chức 1, từng loại, trước khi mở cho khách: tạo trên Web, chạy trên app Desktop.
+5. **Giao diện:** Playwright với API giả cho từng loại, máy tính và điện thoại; thử với vài khách dùng Facebook nhiều trước
+   khi mở rộng.
 
 ## 7. Các đợt
 
 | Đợt | Nội dung | Phát hành |
 |---|---|---|
-| 0. Nền | Bản thiết kế giao diện để anh duyệt. Migration (hàm tạo / sửa / thêm data, chính sách). API đọc cho form, tài khoản, danh bạ. Hàm dựng dùng chung + bộ so trên chiến dịch thật. | Khách chưa thấy gì. |
+| 0. Nền | Anh duyệt bản thiết kế (đã có 5 màn cho Đăng bài vào group; các loại khác vẽ theo cùng khung). Migration (hàm tạo / sửa / thêm data, chính sách). API đọc cho form, tài khoản, danh bạ. Hàm dựng dùng chung + bộ so trên chiến dịch thật. | Khách chưa thấy gì. |
 | 1. Năm loại dùng nhiều nhất | Đăng bài vào group (cả Kiêm comment, Kiêm up tin, chia sẻ, ẩn danh, Chạy bằng Page), Comment seeding bài post, Đăng trang cá nhân, Comment seeding group/page/profile, Tham gia group. Tạo, sửa, nhân bản, Thêm data, nháp. Mục menu. | 2.943 / 3.479 chiến dịch tạo trong 30 ngày (85%). Deploy API rồi Web. Mở cho admin akaBiz, rồi vài tổ chức, rồi mọi tổ chức. |
 | 2. Các loại còn lại không cần sửa Desktop | Đăng fanpage, Lướt newsfeed, Nhắn tin & Kết bạn UID, Nhắn tin bạn bè, Mời vào group, Tìm data trong group, Tìm data bằng search (cả đẩy data sang chiến dịch / Nhóm data, form lồng). Nhóm data loại Facebook trong form. | Deploy API rồi Web. |
 | 3. Phần cần Desktop và phần mở rộng | Gửi tin khách inbox Page (Desktop đưa danh sách lên máy chủ). Quét data theo yêu cầu từ Web. AI năm box Facebook. Tuỳ anh chốt: form Facebook trên iOS, tạo chiến dịch Facebook bằng Agent / Trợ lý aka. | Cần bản Desktop mới cho hai mục đầu. |
@@ -271,7 +303,8 @@ thật từng loại → `orgs` (vài tổ chức có cả Facebook và Zalo, đ
 
 | Rủi ro | Cách chặn |
 |---|---|
-| Bản ghi Web khác bản ghi Desktop ở một khoá nào đó, bộ chạy hành xử khác | Bộ so ở mục 6, chạy lại mỗi khi Desktop đổi form |
+| Bản ghi Web thiếu hoặc sai một khoá bộ chạy đọc, bộ chạy hành xử khác | Bộ so và bài chạy thật ở mục 6, chạy lại mỗi khi bộ chạy Desktop đổi |
+| Form Web gọn hơn làm khách quen Desktop không tìm thấy cài đặt | "Cài đặt thêm" có đủ mọi mục, mỗi dòng ghi giá trị đang dùng; ô tìm cài đặt nếu thử với khách thấy cần |
 | Khách tạo trên Web rồi không thấy chạy vì Desktop tắt / chưa mở tab | Báo tình trạng ngay lúc lưu và trên danh sách (đã có gợi ý từ app Desktop) |
 | Sửa trong lúc Desktop đang chạy, bộ chạy ghi đè | Chỉ sửa khi "tạm dừng" và không còn lượt nào giữ chiến dịch |
 | Mất ảnh trên máy khi sửa chiến dịch Desktop | Máy chủ giữ nguyên tệp trên máy từ bản đang lưu |
