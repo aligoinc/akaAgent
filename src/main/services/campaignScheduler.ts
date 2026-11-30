@@ -19224,10 +19224,17 @@ export class CampaignScheduler {
       const renderedBody = this.renderZaloTemplate(variant.content, options.inputData, undefined, false, businessNow)
       return { subject, content: await this.rewriteEmailPlainTextBodyForRun(account, campaign, options, renderedBody), media: variant.media }
     }
-    const prepared = this.campaignContentPreparationRuns.has(campaign.id)
-      ? await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null, prepareEmail)
-      : await prepareEmail({ content: String(options.body || ''), subject: String(options.subject || ''),
-          media: (options.attachments || []).map(item => String(item || '').trim()).filter(Boolean) })
+    let prepared: { subject?: string; content: string; media?: string[] }
+    try {
+      prepared = this.campaignContentPreparationRuns.has(campaign.id)
+        ? await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null, prepareEmail)
+        : await prepareEmail({ content: String(options.body || ''), subject: String(options.subject || ''),
+            media: (options.attachments || []).map(item => String(item || '').trim()).filter(Boolean) })
+    } catch (err) {
+      // Lấy nội dung / giờ DB lỗi (thường do mạng) trước khi gửi: chưa có thư nào đi, người nhận về hàng đợi.
+      return this.handleEmailSenderSideFailure(account, campaign, to, { kind: 'transient' },
+        err instanceof Error ? err.message : String(err))
+    }
     const subject = prepared.subject || ''
     const body = prepared.content
     const attachments = prepared.media
@@ -19306,32 +19313,50 @@ export class CampaignScheduler {
     const streak = failure.kind === 'transient'
       ? (this.emailTransientFailureStreaks.get(campaign.id) || 0) + 1
       : 0
+    // Chuỗi chỉ đếm lỗi kết nối liên tiếp; máy chủ đã trả lời (hết hạn mức, sai cấu hình) thì đếm lại từ đầu.
     if (failure.kind === 'transient') this.emailTransientFailureStreaks.set(campaign.id, streak)
+    else this.emailTransientFailureStreaks.delete(campaign.id)
     const plan = planEmailSenderFailure(failure, streak)
     console.warn('[EmailRuntime] sender-side send failure:', {
       campaignId: campaign.id, accountId: account.id, kind: failure.kind, responseCode: failure.responseCode, message: rawMessage
     })
 
+    // Không ném lỗi ra ngoài: ném ở đây thì lượt chạy hỏng và bước dọn lượt đánh người nhận "hoàn thành" dù thư chưa đi.
+    // Ghi khoá / tạm dừng không được (thường cùng lúc mất mạng) thì người nhận vẫn về hàng đợi, lượt sau thử lại.
     const note = await this.runCampaignErrorPolicy(campaign.id, async () => {
       if (plan.pauseCampaign) {
         const pauseNote = plan.note()
-        this.emailTransientFailureStreaks.delete(campaign.id)
-        await this.updateErrorPolicyCampaign(campaign, { status: 'tạm dừng', note: pauseNote })
+        try {
+          await this.updateErrorPolicyCampaign(campaign, { status: 'tạm dừng', note: pauseNote })
+          this.emailTransientFailureStreaks.delete(campaign.id)
+        } catch (err) {
+          console.warn('[EmailRuntime] failed to pause campaign after sender-side failure:', err)
+        }
         return pauseNote
       }
-      const clock = await this.supabase.getRuntimeClock()
-      const until = new Date(new Date(clock.dbNow).getTime() + (plan.lockMinutes || 0) * 60_000)
+      let nowMs = Date.now()
+      try {
+        const dbNowMs = new Date((await this.supabase.getRuntimeClock()).dbNow).getTime()
+        if (Number.isFinite(dbNowMs)) nowMs = dbNowMs
+      } catch (err) {
+        console.warn('[EmailRuntime] failed to read DB clock for email lock:', err)
+      }
+      const until = new Date(nowMs + (plan.lockMinutes || 0) * 60_000)
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
       }).formatToParts(until).map(part => [part.type, part.value]))
-      const untilLabel = `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`
-      const lockNote = plan.note(untilLabel)
-      await this.supabase.disableAccountActions(account.id, [actionCode], plan.lockMinutes, {
-        reason: lockNote,
-        dateEnable: until.toISOString()
-      })
-      try { this.mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED) } catch {}
-      return lockNote
+      const lockNote = plan.note(`${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`)
+      try {
+        await this.supabase.disableAccountActions(account.id, [actionCode], plan.lockMinutes, {
+          reason: lockNote,
+          dateEnable: until.toISOString()
+        })
+        try { this.mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED) } catch {}
+        return lockNote
+      } catch (err) {
+        console.warn('[EmailRuntime] failed to lock email sending after sender-side failure:', err)
+        return plan.note()
+      }
     })
 
     return {

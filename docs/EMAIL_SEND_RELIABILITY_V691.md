@@ -24,7 +24,15 @@ Từ bản này:
   - lỗi kết nối: khoá 5 phút; lần thứ 4 liên tiếp (đếm trong RAM theo chiến dịch, gửi được một lá thì về 0) thì
     tạm dừng chiến dịch;
   - sai đăng nhập / chứng chỉ / chưa cài SMTP: tạm dừng chiến dịch kèm hướng dẫn, chờ khách sửa rồi bấm Tiếp tục.
+- Máy chủ trả mã 5xx khi chào / EHLO / STARTTLS (chặn IP) → `sender_config` `server_refused`; 5xx ở MAIL FROM
+  (không cho gửi bằng địa chỉ này) → `sender_config` `sender_refused`; cả hai tạm dừng chiến dịch kèm hướng dẫn.
+  4xx ở mọi bước, kể cả lúc đăng nhập ("454 4.7.0 Too many login attempts"), là `transient`.
+  Hạn mức ngày nhận thêm câu của Outlook (`SubmissionQuotaExceeded`) và Zoho ("Unusual sending activity").
 - `rejected` (máy chủ từ chối lá thư, ví dụ quá dung lượng): vẫn "thất bại" nhưng không tính lượt.
+- Có cc mà máy chủ từ chối đúng người nhận chính (thư chỉ tới cc): `recipient`, "thất bại" (trước đây ghi "thành công").
+- Lấy nội dung / giờ DB lỗi trước khi gửi, hay ghi khoá / tạm dừng lỗi (thường cùng lúc mất mạng): người nhận vẫn về
+  hàng đợi, không ném lỗi ra ngoài (ném ra thì bước dọn lượt đánh người nhận "hoàn thành" dù thư chưa đi).
+- Chuỗi lỗi kết nối chỉ đếm lỗi `transient` liên tiếp; hết hạn mức / sai cấu hình (máy chủ đã trả lời) thì đếm lại.
 
 Kiểm: `node scripts/email-send-failure-smoke.cjs` (21 ca, nodemailer thật + máy chủ SMTP giả),
 `node scripts/email-sender-failure-scheduler-smoke.cjs` (11 khẳng định, bộ lập lịch thật).
@@ -35,15 +43,56 @@ Kiểm: `node scripts/email-send-failure-smoke.cjs` (21 ca, nodemailer thật + 
 `Chrome/42.0.2311.135 … Edge/12.246` và chỉ tải một lần.
 
 [V691](../migrations/migration_v691_email_tracking_ignore_prefetch.sql) (sinh bằng `node scripts/build-v691-sql.cjs`
-từ thân V368 = production; md5 thân open `c2a7fb94…` → `8f335ee1…`, click `73e94921…` → `bee67928…`):
-lượt mở / bấm khi thư chưa được app đánh dấu gửi xong, trong 60 giây đầu sau `sent_at`, hoặc bằng chuỗi nhận dạng trên
-chỉ cộng vào cột mới `prefetch_open_count` / `prefetch_click_count`; trạng thái phụ và `open_count` / `click_count`
-không đổi. Bấm link vẫn chuyển hướng. Dữ liệu cũ không sửa.
+từ thân V368 = production; md5 thân open `c2a7fb94…` → `f0d753d0…`, click `73e94921…` → `f5f99afd…`; file `b83b0152…`):
+lượt mở / bấm khi thư chưa được báo gửi xong, trong 60 giây đầu sau mốc gửi, bằng chuỗi nhận dạng trên (kể cả bản đuôi
+`Gmail-content-sampling`) hoặc `HeadlessChrome` chỉ cộng vào cột mới `prefetch_open_count` / `prefetch_click_count`;
+trạng thái phụ và `open_count` / `click_count` không đổi. Bấm link vẫn chuyển hướng. Dữ liệu cũ không sửa.
+
+Mốc gửi là cột mới `sent_confirmed_at`: trigger `trg_aka_agent_email_tracking_sent_confirmed` ghi giờ DB lần đầu app
+báo đã gửi (`sent_at`) hoặc liên kết dòng lịch sử; Desktop không có quyền ghi cột này. Không dùng `sent_at` vì đó là giờ
+máy khách (`markEmailMessageTrackingSent` ghi `new Date()`): đo 30/11 có máy nhanh tới 58 giây so với DB, và máy lệch
+nhiều giờ (có trong CLAUDE.md) sẽ bỏ mọi lượt mở thật trong suốt khoảng lệch. Dòng tạo trước V691 dùng `sent_at` như cũ.
+Hàm trigger chỉ còn quyền của `postgres` (Supabase tự cấp cho anon / authenticated / service_role, migration thu lại).
 
 Kiểm: `bash scripts/email-tracking-v691-smoke.sh` (31 khẳng định, PG16, có gỡ và apply lại).
 Chạy thử trên production trong giao dịch tự huỷ 30/11 14:14 VN: kiểm tra đầu qua, thêm cột không chờ khoá, hàm dựng được.
 
+## Kiểm thử lặp (30/11/2026, theo yêu cầu "lặp tới khi ít nhất 3 vòng không còn vấn đề")
+
+Một vòng: `bash scripts/email-send-fuzz/round.sh <hạt giống> [<mẫu dòng thật ngoài repo>]`, gồm:
+
+- `classifier-fuzz.cjs`: 20.000 lỗi dựng theo đúng hình dạng nodemailer từ câu lỗi production, cộng biến thể sai cố ý
+  (mã trả lời là chuỗi / NaN / 99999 / 421.7, lỗi là chuỗi / số / null, câu hoa thường, mã lỗi lạ).
+- `smtp-fuzz.cjs`: 300 lần gửi qua `EmailRuntimeService` + nodemailer thật tới máy chủ SMTP giả (thường, STARTTLS như
+  Gmail 587, TLS ngay), hỏng ngẫu nhiên ở một hai bước bằng câu trả lời thật của Gmail / Outlook / Yahoo / Zoho
+  (`smtp-corpus.cjs`), đóng kết nối, treo, trả rác, chứng chỉ tự ký, cc, người nhận sai. Máy chủ ghi sự thật (đã nhận
+  lệnh DATA, đã nhận trọn lá thư, đã nhận thư) để so: không bao giờ trả về hàng đợi khi máy chủ đã nhận trọn lá thư.
+- `scheduler-fuzz.cjs`: 3.000 lượt qua bộ lập lịch thật, 1–4 chiến dịch xen kẽ, DB lỗi cố ý khi đọc giờ / ghi khoá /
+  ghi tạm dừng / lấy nội dung, so với mô hình chuỗi lỗi, khoá, tạm dừng.
+- `tracking-db-fuzz.cjs`: PostgreSQL 16 với giờ giả (libfaketime), V368 + V691 thật, 400 thư sinh ngẫu nhiên + dòng
+  thật phát lại (lệch giờ máy, lần mở đầu / cuối, loại User-Agent, lấy chỉ đọc từ production mỗi vòng một mẫu khác),
+  vai trò Desktop với đúng quyền cột production, dữ liệu sai (token rác, dòng đã xoá, gửi / liên kết lỗi, Desktop cố
+  ghi `sent_confirmed_at`, User-Agent rỗng / quá dài). Đối chứng: `--mutate client-clock` (bản V691 đầu) và
+  `--mutate no-headless` đều bị bắt.
+- ba bài kiểm cũ, hai typecheck.
+
+Tìm ra và đã sửa ở các vòng đầu (hạt giống 1–7 của từng bộ thử, theo thứ tự): máy chủ chặn IP / không nhận địa chỉ người gửi bị coi là lỗi người
+nhận; 454 lúc đăng nhập bị tạm dừng như sai mật khẩu; hạn mức Outlook / Zoho không nhận ra; trả lời rác sau lá thư bị
+coi là "bị từ chối" (nay "không rõ đã gửi"); câu trả lời rác ở MAIL FROM / RCPT TO bị coi là thư bị từ chối (nay lỗi
+tạm thời); người nhận chính bị từ chối mà thư tới cc bị ghi "thành công"; ghi khoá / tạm dừng lỗi và lấy nội dung lỗi làm
+người nhận bị đốt; chuỗi lỗi kết nối không đếm lại khi máy chủ đã trả lời; mã trả lời không hợp lệ (99999, 421.7) được
+tin; sau lệnh DATA vẫn có thể ra "sai đăng nhập" / "chứng chỉ" theo câu lỗi (nay luôn "không rõ đã gửi");
+V691 so mốc 60 giây bằng giờ máy khách (nay `sent_confirmed_at`); `HeadlessChrome` chưa bị bỏ qua.
+Sau đó 4 vòng đầy đủ liền sạch (hạt giống 21, 22, 23, 24; mẫu thật vòng 21 / 22 / 23 lấy riêng, vòng 24 dùng lại mẫu vòng 21; thêm bộ thử DB hạt giống 25 và vòng đầy đủ 26 sau khi thu quyền hàm trigger, đều sạch). Phát lại mẫu thật: 21/59, 61/99 thư có
+lượt mở còn "đã xem" sau V691 (phần còn lại chỉ có lượt tải tự động).
+
+Giới hạn đã biết: người đọc mở trong 60 giây đầu sau khi thư đi thì không tính; Gmail đôi khi tải ảnh qua proxy trong
+vài giây đầu rồi người đọc mở lại sau 60 giây (lần sau vẫn tính). Hết hạn mức ngày không bao giờ tạm dừng chiến dịch
+(cứ 3 giờ thử lại một lần).
+
 ## Tình trạng
 
 - Code ở nhánh `claude/inspiring-sagan-4be0ez`, chưa merge, chưa build Desktop.
-- V691 **chưa apply**. DDL nên apply ngoài giờ cao điểm; kiểm lại sổ migration ngay trước khi apply (số chung mọi repo).
+- V691 **chưa apply**. DDL nên apply ngoài giờ cao điểm; kiểm lại sổ migration ngay trước khi apply (số chung mọi repo;
+  30/11 sổ đã có V692 / V693 của phiên khác, V691 vẫn trống). Đã chạy thử bản mới trên production trong giao dịch tự huỷ
+  30/11: kiểm tra đầu qua, trigger tạo được và ghi mốc, quyền hàm trigger ra `{postgres=X/postgres}`.

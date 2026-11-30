@@ -48,12 +48,18 @@ for (const key of Object.keys(OLD)) {
  *  - thư chưa được app đánh dấu đã gửi xong (sent_at NULL), hoặc
  *  - trong 60 giây đầu sau sent_at, hoặc
  *  - chuỗi nhận dạng Chrome 42 + Edge 12 (bộ tải ảnh tự động; đo 30/11/2026: 6.490 lượt, 99,95% chỉ tải một lần,
- *    97% trong 30 giây đầu).
+ *    97% trong 30 giây đầu; có cả bản đuôi "Gmail-content-sampling"), hoặc HeadlessChrome (trình duyệt không giao diện
+ *    của bộ quét, không phải ứng dụng đọc thư).
  * Đếm riêng ở cột prefetch_* để còn đối chiếu; trạng thái và open_count / click_count không đổi.
  */
-const PREFETCH_CONDITION = `v_message.sent_at IS NULL
-     OR v_now < v_message.sent_at + interval '60 seconds'
-     OR (v_user_agent LIKE '%Chrome/42.0.2311.135%' AND v_user_agent LIKE '%Edge/12.246%')`
+// Mốc "đã gửi" lấy theo giờ DB (sent_confirmed_at do trigger ghi lúc app báo đã gửi / liên kết dòng lịch sử), không
+// theo sent_at: sent_at do máy khách ghi bằng giờ máy (đo 30/11/2026: có máy nhanh tới 58 giây, CLAUDE.md có máy lệch
+// nhiều giờ). Dòng tạo trước V691 chưa có sent_confirmed_at thì dùng sent_at như cũ.
+// Chưa báo đã gửi mà đã liên kết dòng lịch sử (đánh dấu gửi lỗi, chỉ ở dòng cũ) thì coi như đã gửi từ lâu.
+const PREFETCH_CONDITION = `(COALESCE(v_message.sent_confirmed_at, v_message.sent_at) IS NULL AND v_message.campaign_detail_id IS NULL)
+     OR v_now < COALESCE(v_message.sent_confirmed_at, v_message.sent_at) + interval '60 seconds'
+     OR (v_user_agent LIKE '%Chrome/42.0.2311.135%' AND v_user_agent LIKE '%Edge/12.246%')
+     OR v_user_agent LIKE '%HeadlessChrome/%'`
 
 const NEW = {}
 NEW.open = replaceOnce(OLD.open, `  UPDATE public.auto_email_message_trackings AS message_tracking
@@ -147,7 +153,8 @@ const migration = `-- V691: email chiến dịch không tính lượt tải ản
 -- Từ V691, lượt mở / bấm trong 60 giây đầu sau khi thư đi (hoặc trước khi app đánh dấu gửi xong, hoặc bằng chuỗi
 -- nhận dạng trên) chỉ được đếm ở cột prefetch_*; trạng thái phụ "đã xem" / "đã click" và open_count / click_count
 -- chỉ đổi theo lượt sau đó. Bấm link vẫn được chuyển hướng như cũ.
--- Dữ liệu cũ không sửa. Không đổi chữ ký, quyền, trigger.
+-- Mốc "đã gửi" theo giờ DB: cột sent_confirmed_at do trigger mới ghi (sent_at là giờ máy khách, có máy lệch giờ).
+-- Dữ liệu cũ không sửa. Không đổi chữ ký, quyền của hai hàm; trigger V366 giữ nguyên.
 -- Sinh bằng: node scripts/build-v691-sql.cjs (thân cũ lấy từ migration_v368_email_status_observations.sql).
 -- DDL (thêm cột + thay thân hàm) làm PostgREST nạp lại schema: apply ngoài giờ cao điểm.
 
@@ -163,6 +170,11 @@ ${guardSql('V691 preflight', EXPECTED_OLD_MD5)}
   IF to_regclass('public.auto_email_message_trackings') IS NULL THEN
     RAISE EXCEPTION 'V691 preflight: thiếu bảng auto_email_message_trackings';
   END IF;
+  IF to_regprocedure('public.aka_agent_email_tracking_stamp_sent_confirmed()') IS NOT NULL
+     OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+       AND table_name = 'auto_email_message_trackings' AND column_name = 'sent_confirmed_at') THEN
+    RAISE EXCEPTION 'V691 preflight: đã có sent_confirmed_at / hàm trigger, không chạy lại';
+  END IF;
 END
 $preflight$;
 
@@ -171,7 +183,40 @@ ALTER TABLE public.auto_email_message_trackings
   ADD COLUMN IF NOT EXISTS prefetch_open_count integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS last_prefetch_open_at timestamptz,
   ADD COLUMN IF NOT EXISTS last_prefetch_open_user_agent text,
-  ADD COLUMN IF NOT EXISTS prefetch_click_count integer NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS prefetch_click_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS sent_confirmed_at timestamptz;
+
+COMMENT ON COLUMN public.auto_email_message_trackings.sent_confirmed_at IS
+  'V691: giờ DB lúc app báo thư đã gửi (sent_at) hoặc liên kết dòng lịch sử, lần đầu. Do trigger ghi; app không ghi được.';
+
+CREATE FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF NEW.sent_confirmed_at IS NULL AND (NEW.sent_at IS NOT NULL OR NEW.campaign_detail_id IS NOT NULL) THEN
+    NEW.sent_confirmed_at := clock_timestamp();
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed() FROM PUBLIC;
+DO $revoke$
+DECLARE r text;
+BEGIN
+  -- Supabase tự cấp EXECUTE cho anon / authenticated / service_role khi tạo hàm trong public; hàm trigger không cần.
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'aka_agent_desktop', 'aka_agent_chat_api'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed() FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$revoke$;
+
+CREATE TRIGGER trg_aka_agent_email_tracking_sent_confirmed
+  BEFORE INSERT OR UPDATE OF sent_at, campaign_detail_id ON public.auto_email_message_trackings
+  FOR EACH ROW EXECUTE FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed();
 
 COMMENT ON COLUMN public.auto_email_message_trackings.prefetch_open_count IS
   'V691: lượt tải ảnh theo dõi bị bỏ qua vì đến ngay khi thư vừa tới (máy chủ thư tự tải), không tính là đã xem.';
@@ -184,13 +229,21 @@ DO $postflight$
 BEGIN
 ${guardSql('V691 postflight', NEW_MD5)}
 ${aclCheckSql('V691 postflight')}
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_aka_agent_email_tracking_sent_confirmed'
+    AND tgrelid = 'public.auto_email_message_trackings'::regclass) THEN
+    RAISE EXCEPTION 'V691 postflight: thiếu trigger sent_confirmed_at';
+  END IF;
+  IF (SELECT proacl::text FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_email_tracking_stamp_sent_confirmed()'))
+     IS DISTINCT FROM '{postgres=X/postgres}' THEN
+    RAISE EXCEPTION 'V691 postflight: quyền hàm trigger khác {postgres=X/postgres}';
+  END IF;
 END
 $postflight$;
 
 COMMIT;
 `
 
-const rollback = `-- Gỡ V691: trả hai hàm về thân V368 rồi bỏ các cột prefetch_* (số lượt đã bỏ qua mất theo).
+const rollback = `-- Gỡ V691: trả hai hàm về thân V368, bỏ trigger sent_confirmed_at, bỏ các cột prefetch_* / sent_confirmed_at.
 -- Sinh bằng: node scripts/build-v691-sql.cjs
 
 BEGIN;
@@ -205,7 +258,10 @@ $preflight$;
 ${aclSnapshotSql()}
 ${functionSql('open', OLD.open)}
 ${functionSql('click', OLD.click)}
+DROP TRIGGER IF EXISTS trg_aka_agent_email_tracking_sent_confirmed ON public.auto_email_message_trackings;
+DROP FUNCTION IF EXISTS public.aka_agent_email_tracking_stamp_sent_confirmed();
 ALTER TABLE public.auto_email_message_trackings
+  DROP COLUMN IF EXISTS sent_confirmed_at,
   DROP COLUMN IF EXISTS prefetch_open_count,
   DROP COLUMN IF EXISTS last_prefetch_open_at,
   DROP COLUMN IF EXISTS last_prefetch_open_user_agent,

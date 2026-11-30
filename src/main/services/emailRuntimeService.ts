@@ -3,6 +3,7 @@ import { basename, extname } from 'path'
 import { resolve4, resolve6, resolveMx } from 'dns/promises'
 import { Socket } from 'net'
 import nodemailer from 'nodemailer'
+import addressparser from 'nodemailer/lib/addressparser'
 import type { Transporter } from 'nodemailer'
 import { EmailAccountConfig, isValidEmailInputDataValue, normalizeEmailInputDataValue } from '../../shared/types'
 import { SupabaseService } from './supabase'
@@ -786,7 +787,7 @@ export class EmailRuntimeService {
       })
 
     const preparedBody = await this.prepareEmailBody(accountId, input)
-    let info: { messageId?: string }
+    let info: { messageId?: string; rejected?: unknown[]; rejectedErrors?: Array<{ response?: unknown; responseCode?: unknown }> }
     try {
       info = await transporter.sendMail({
         from: this.buildFrom(config),
@@ -797,7 +798,10 @@ export class EmailRuntimeService {
         ...(config.replyTo ? { replyTo: config.replyTo } : {}),
         ...(config.cc ? { cc: config.cc } : {}),
         attachments
-      }) as { messageId?: string }
+      }) as { messageId?: string; rejected?: unknown[]; rejectedErrors?: Array<{ response?: unknown; responseCode?: unknown }> }
+      // Có cc mà máy chủ từ chối đúng người nhận chính: thư chỉ tới cc, người nhận chính không nhận được.
+      const rejectedPrimary = this.rejectedPrimaryRecipient(input.to, info)
+      if (rejectedPrimary) throw rejectedPrimary
     } catch (err) {
       if (preparedBody.trackingMessageId) {
         await this.supabase.softDeleteEmailMessageTracking(preparedBody.trackingMessageId).catch(cleanupErr => {
@@ -818,6 +822,27 @@ export class EmailRuntimeService {
       messageId: info.messageId,
       trackingMessageId: preparedBody.trackingMessageId
     }
+  }
+
+  /** Lỗi "người nhận" khi mọi địa chỉ trong `to` nằm trong danh sách máy chủ từ chối (thư vẫn đi tới cc). */
+  private rejectedPrimaryRecipient(
+    to: string,
+    info: { rejected?: unknown[]; rejectedErrors?: Array<{ response?: unknown; responseCode?: unknown }> }
+  ): EmailSendError | null {
+    const rejected = new Set((Array.isArray(info.rejected) ? info.rejected : [])
+      .map(item => String(typeof item === 'object' && item ? (item as { address?: unknown }).address ?? '' : item).trim().toLowerCase())
+      .filter(Boolean))
+    if (rejected.size === 0) return null
+    const primary = addressparser(String(to || ''), { flatten: true })
+      .map(item => String(item.address || '').trim().toLowerCase())
+      .filter(Boolean)
+    if (primary.length === 0 || !primary.every(address => rejected.has(address))) return null
+    const detail = (Array.isArray(info.rejectedErrors) ? info.rejectedErrors : [])
+      .find(item => typeof item?.response === 'string')
+    const responseCode = typeof detail?.responseCode === 'number' ? detail.responseCode : undefined
+    const response = typeof detail?.response === 'string' ? detail.response : ''
+    return new EmailSendError(`Recipient rejected${response ? `: ${response}` : ''}`,
+      { kind: 'recipient', ...(responseCode !== undefined ? { responseCode } : {}) })
   }
 
   /** Không còn giữ transporter giữa các lần gửi (mỗi lần gửi tạo riêng); giữ hàm cho nơi gọi cũ. */

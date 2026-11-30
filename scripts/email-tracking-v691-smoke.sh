@@ -77,11 +77,17 @@ SELECT g, 1, 'email_send', 'thành công', 1, '{"operationState":"committed"}' F
 INSERT INTO public.auto_email_message_trackings (id, open_token, campaign_detail_id, campaign_id, sent_at) VALUES
  (1, '11111111-1111-1111-1111-111111111111', 1, 1, now() - interval '10 minutes'),
  (2, '22222222-2222-2222-2222-222222222222', 2, 1, now() - interval '5 seconds'),
- (3, '33333333-3333-3333-3333-333333333333', 3, 1, NULL),
+ (3, '33333333-3333-3333-3333-333333333333', NULL, 1, NULL),
  (4, '44444444-4444-4444-4444-444444444444', 4, 1, now() - interval '10 minutes');
 INSERT INTO public.auto_email_link_trackings (id, message_tracking_id, link_index, original_url, click_token) VALUES
  (1, 1, 0, 'https://example.com/a', 'aaaaaaaa-1111-1111-1111-111111111111'),
  (2, 2, 0, 'https://example.com/b', 'aaaaaaaa-2222-2222-2222-222222222222');
+-- Sau V691 trigger ghi sent_confirmed_at = giờ chèn; đặt lại theo sent_at để mô phỏng thư đã gửi từ trước.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'auto_email_message_trackings' AND column_name = 'sent_confirmed_at') THEN
+    EXECUTE 'UPDATE public.auto_email_message_trackings SET sent_confirmed_at = sent_at';
+  END IF;
+END $$;
 SQL
 }
 
@@ -120,7 +126,7 @@ run_cases() {
     "SELECT m.click_count = 1 AND d.sub_status_id = 3 FROM public.auto_email_message_trackings m
      JOIN public.auto_campaign_details d ON d.id = m.campaign_detail_id WHERE m.id = 1"
   # Sau 60 giây người đọc mở lại thư đã bị bỏ qua lần đầu → đã xem.
-  "${PSQL[@]}" -c "UPDATE public.auto_email_message_trackings SET sent_at = now() - interval '2 minutes' WHERE id = 2"
+  "${PSQL[@]}" -c "UPDATE public.auto_email_message_trackings SET sent_at = now() - interval '2 minutes', sent_confirmed_at = now() - interval '2 minutes' WHERE id = 2"
   "${PSQL[@]}" -c "SELECT public.aka_agent_mark_email_open('22222222-2222-2222-2222-222222222222', '$real_ua')" >/dev/null
   check "$label: mở lại sau 60 giây → đã xem, giữ số lượt bỏ qua" \
     "SELECT m.open_count = 1 AND m.prefetch_open_count = 1 AND d.sub_status_id = 2
@@ -153,8 +159,10 @@ else PASS=$((PASS + 1)); echo "PASS apply lại bị từ chối"; fi
 "${PSQL[@]}" -f "$ROOT/migrations/rollback_v691_email_tracking_ignore_prefetch.sql"
 check "Gỡ: thân hàm về V368" \
   "SELECT bool_and(md5(prosrc) IN ('c2a7fb945f665c64b9d1929b46a4c018','73e94921ea3b83c249e9943a2ec5de69')) FROM pg_proc WHERE proname IN ('aka_agent_mark_email_open','aka_agent_mark_email_click')"
-check "Gỡ: bỏ cột prefetch_*" \
-  "SELECT count(*) = 0 FROM information_schema.columns WHERE table_name = 'auto_email_message_trackings' AND column_name LIKE '%prefetch%'"
+check "Gỡ: bỏ cột prefetch_* / sent_confirmed_at, trigger, hàm trigger" \
+  "SELECT (SELECT count(*) FROM information_schema.columns WHERE table_name = 'auto_email_message_trackings' AND (column_name LIKE '%prefetch%' OR column_name = 'sent_confirmed_at')) = 0
+     AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_aka_agent_email_tracking_sent_confirmed')
+     AND to_regprocedure('public.aka_agent_email_tracking_stamp_sent_confirmed()') IS NULL"
 seed
 "${PSQL[@]}" -c "SELECT public.aka_agent_mark_email_open('22222222-2222-2222-2222-222222222222', 'x')" >/dev/null
 check "Gỡ: hành vi cũ (mở 5 giây sau vẫn đã xem)" \

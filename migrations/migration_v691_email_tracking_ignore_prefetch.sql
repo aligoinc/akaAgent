@@ -5,7 +5,8 @@
 -- Từ V691, lượt mở / bấm trong 60 giây đầu sau khi thư đi (hoặc trước khi app đánh dấu gửi xong, hoặc bằng chuỗi
 -- nhận dạng trên) chỉ được đếm ở cột prefetch_*; trạng thái phụ "đã xem" / "đã click" và open_count / click_count
 -- chỉ đổi theo lượt sau đó. Bấm link vẫn được chuyển hướng như cũ.
--- Dữ liệu cũ không sửa. Không đổi chữ ký, quyền, trigger.
+-- Mốc "đã gửi" theo giờ DB: cột sent_confirmed_at do trigger mới ghi (sent_at là giờ máy khách, có máy lệch giờ).
+-- Dữ liệu cũ không sửa. Không đổi chữ ký, quyền của hai hàm; trigger V366 giữ nguyên.
 -- Sinh bằng: node scripts/build-v691-sql.cjs (thân cũ lấy từ migration_v368_email_status_observations.sql).
 -- DDL (thêm cột + thay thân hàm) làm PostgREST nạp lại schema: apply ngoài giờ cao điểm.
 
@@ -38,6 +39,11 @@ BEGIN
   IF to_regclass('public.auto_email_message_trackings') IS NULL THEN
     RAISE EXCEPTION 'V691 preflight: thiếu bảng auto_email_message_trackings';
   END IF;
+  IF to_regprocedure('public.aka_agent_email_tracking_stamp_sent_confirmed()') IS NOT NULL
+     OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+       AND table_name = 'auto_email_message_trackings' AND column_name = 'sent_confirmed_at') THEN
+    RAISE EXCEPTION 'V691 preflight: đã có sent_confirmed_at / hàm trigger, không chạy lại';
+  END IF;
 END
 $preflight$;
 
@@ -50,7 +56,40 @@ ALTER TABLE public.auto_email_message_trackings
   ADD COLUMN IF NOT EXISTS prefetch_open_count integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS last_prefetch_open_at timestamptz,
   ADD COLUMN IF NOT EXISTS last_prefetch_open_user_agent text,
-  ADD COLUMN IF NOT EXISTS prefetch_click_count integer NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS prefetch_click_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS sent_confirmed_at timestamptz;
+
+COMMENT ON COLUMN public.auto_email_message_trackings.sent_confirmed_at IS
+  'V691: giờ DB lúc app báo thư đã gửi (sent_at) hoặc liên kết dòng lịch sử, lần đầu. Do trigger ghi; app không ghi được.';
+
+CREATE FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF NEW.sent_confirmed_at IS NULL AND (NEW.sent_at IS NOT NULL OR NEW.campaign_detail_id IS NOT NULL) THEN
+    NEW.sent_confirmed_at := clock_timestamp();
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed() FROM PUBLIC;
+DO $revoke$
+DECLARE r text;
+BEGIN
+  -- Supabase tự cấp EXECUTE cho anon / authenticated / service_role khi tạo hàm trong public; hàm trigger không cần.
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'aka_agent_desktop', 'aka_agent_chat_api'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed() FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$revoke$;
+
+CREATE TRIGGER trg_aka_agent_email_tracking_sent_confirmed
+  BEFORE INSERT OR UPDATE OF sent_at, campaign_detail_id ON public.auto_email_message_trackings
+  FOR EACH ROW EXECUTE FUNCTION public.aka_agent_email_tracking_stamp_sent_confirmed();
 
 COMMENT ON COLUMN public.auto_email_message_trackings.prefetch_open_count IS
   'V691: lượt tải ảnh theo dõi bị bỏ qua vì đến ngay khi thư vừa tới (máy chủ thư tự tải), không tính là đã xem.';
@@ -90,9 +129,10 @@ BEGIN
   END IF;
 
   -- Thư vừa tới mà ảnh theo dõi đã được tải: máy chủ thư tự tải hoặc quét, không phải người đọc.
-  IF v_message.sent_at IS NULL
-     OR v_now < v_message.sent_at + interval '60 seconds'
-     OR (v_user_agent LIKE '%Chrome/42.0.2311.135%' AND v_user_agent LIKE '%Edge/12.246%') THEN
+  IF (COALESCE(v_message.sent_confirmed_at, v_message.sent_at) IS NULL AND v_message.campaign_detail_id IS NULL)
+     OR v_now < COALESCE(v_message.sent_confirmed_at, v_message.sent_at) + interval '60 seconds'
+     OR (v_user_agent LIKE '%Chrome/42.0.2311.135%' AND v_user_agent LIKE '%Edge/12.246%')
+     OR v_user_agent LIKE '%HeadlessChrome/%' THEN
     UPDATE public.auto_email_message_trackings AS message_tracking
     SET prefetch_open_count = message_tracking.prefetch_open_count + 1,
         last_prefetch_open_at = v_now,
@@ -182,9 +222,10 @@ BEGIN
   END IF;
 
   -- Link bị mở ngay khi thư vừa tới: bộ quét link của máy chủ thư. Vẫn chuyển hướng, không ghi "đã click".
-  IF v_message.sent_at IS NULL
-     OR v_now < v_message.sent_at + interval '60 seconds'
-     OR (v_user_agent LIKE '%Chrome/42.0.2311.135%' AND v_user_agent LIKE '%Edge/12.246%') THEN
+  IF (COALESCE(v_message.sent_confirmed_at, v_message.sent_at) IS NULL AND v_message.campaign_detail_id IS NULL)
+     OR v_now < COALESCE(v_message.sent_confirmed_at, v_message.sent_at) + interval '60 seconds'
+     OR (v_user_agent LIKE '%Chrome/42.0.2311.135%' AND v_user_agent LIKE '%Edge/12.246%')
+     OR v_user_agent LIKE '%HeadlessChrome/%' THEN
     UPDATE public.auto_email_message_trackings AS message_tracking
     SET prefetch_click_count = message_tracking.prefetch_click_count + 1,
         updated_at = v_now
@@ -241,7 +282,7 @@ $function$;
 DO $postflight$
 BEGIN
   IF to_regprocedure('public.aka_agent_mark_email_open(text,text)') IS NULL
-     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_open(text,text)')) <> '8f335ee117b83798ba4836e0b98497ba' THEN
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_open(text,text)')) <> 'f0d753d0da404f5d72700f66ad4fbdca' THEN
     RAISE EXCEPTION 'V691 postflight: thân public.aka_agent_mark_email_open(text,text) khác bản đã kiểm';
   END IF;
   IF (SELECT jsonb_build_object('owner', pg_get_userbyid(proowner), 'secdef', prosecdef, 'config', proconfig)
@@ -250,7 +291,7 @@ BEGIN
     RAISE EXCEPTION 'V691 postflight: thuộc tính public.aka_agent_mark_email_open(text,text) khác bản đã kiểm';
   END IF;
   IF to_regprocedure('public.aka_agent_mark_email_click(text,text)') IS NULL
-     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_click(text,text)')) <> 'bee67928b2e0e2f4c7ff3a7f1acb9020' THEN
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_click(text,text)')) <> 'f5f99afd81ec96286aa2b04959cc6ad2' THEN
     RAISE EXCEPTION 'V691 postflight: thân public.aka_agent_mark_email_click(text,text) khác bản đã kiểm';
   END IF;
   IF (SELECT jsonb_build_object('owner', pg_get_userbyid(proowner), 'secdef', prosecdef, 'config', proconfig)
@@ -263,6 +304,14 @@ BEGIN
     WHERE p.proacl::text IS DISTINCT FROM a.acl
   ) THEN
     RAISE EXCEPTION 'V691 postflight: quyền EXECUTE của hàm bị đổi';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_aka_agent_email_tracking_sent_confirmed'
+    AND tgrelid = 'public.auto_email_message_trackings'::regclass) THEN
+    RAISE EXCEPTION 'V691 postflight: thiếu trigger sent_confirmed_at';
+  END IF;
+  IF (SELECT proacl::text FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_email_tracking_stamp_sent_confirmed()'))
+     IS DISTINCT FROM '{postgres=X/postgres}' THEN
+    RAISE EXCEPTION 'V691 postflight: quyền hàm trigger khác {postgres=X/postgres}';
   END IF;
 END
 $postflight$;

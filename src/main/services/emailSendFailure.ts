@@ -20,7 +20,12 @@ export type EmailSendFailureKind =
   /** Kết nối đứt sau khi đã bắt đầu gửi: không rõ thư đã đi hay chưa. */
   | 'unknown_delivery'
 
-export type EmailSenderConfigReason = 'auth' | 'certificate' | 'not_configured'
+/**
+ * auth: sai đăng nhập; certificate: chứng chỉ TLS không hợp lệ; not_configured: chưa cài SMTP;
+ * server_refused: máy chủ thư từ chối kết nối của app (chặn IP, không nhận EHLO / STARTTLS);
+ * sender_refused: máy chủ không cho gửi bằng địa chỉ người gửi này (MAIL FROM bị từ chối).
+ */
+export type EmailSenderConfigReason = 'auth' | 'certificate' | 'not_configured' | 'server_refused' | 'sender_refused'
 
 export interface EmailSendFailure {
   kind: EmailSendFailureKind
@@ -53,7 +58,9 @@ export class EmailSendError extends Error {
   }
 }
 
-const DAILY_LIMIT_PATTERN = /\b5\.4\.5\b|daily (user )?sending (limit|quota)|sending limit exceeded|daily (sending )?quota exceeded|exceeded (the )?(daily|maximum).{0,40}(limit|quota)/i
+const DAILY_LIMIT_PATTERN = /\b5\.4\.5\b|daily (user )?sending (limit|quota)|sending limit exceeded|daily (sending )?quota exceeded|exceeded (the )?(daily|maximum).{0,40}(limit|quota)|SubmissionQuotaExceeded|unusual sending activity/i
+/** Bước trước khi bắt đầu lá thư (kết nối, chào, EHLO / HELO, STARTTLS). */
+const CONNECTION_COMMANDS = new Set(['CONN', 'EHLO', 'HELO', 'LHLO', 'STARTTLS'])
 const CERTIFICATE_PATTERN = /self[- ]signed certificate|unable to verify the first certificate|certificate has expired|unable to get (local )?issuer certificate|hostname\/ip does not match|altnames|DEPTH_ZERO_SELF_SIGNED_CERT|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID/i
 const NOT_CONFIGURED_PATTERN = /chưa được cấu hình SMTP|Không tìm thấy tài khoản email/i
 
@@ -63,8 +70,8 @@ function text(value: unknown): string {
 
 /**
  * @param err lỗi gốc (nodemailer hoặc lỗi của bước chuẩn bị)
- * @param envelopeStarted true khi lần gửi này đã qua bước đăng nhập và bắt đầu gửi lá thư (MAIL FROM trở đi).
- *   Từ thời điểm đó, kết nối đứt mà không có trả lời của máy chủ thì không biết thư đã đi hay chưa.
+ * @param envelopeStarted true khi app đã gửi lệnh DATA của lá thư. Từ thời điểm đó, kết nối đứt mà máy chủ không trả
+ *   lời bằng mã SMTP thì không biết thư đã đi hay chưa. Không rõ thì truyền true (an toàn: không gửi lại).
  */
 export function classifyEmailSendFailure(err: unknown, envelopeStarted: boolean): EmailSendFailure {
   if (err instanceof EmailSendError) return err.failure
@@ -73,7 +80,9 @@ export function classifyEmailSendFailure(err: unknown, envelopeStarted: boolean)
   const code = text(shape.code)
   const command = text(shape.command)
   const response = text(shape.response)
-  const responseCode = typeof shape.responseCode === 'number' && Number.isFinite(shape.responseCode)
+  // Chỉ tin mã trả lời SMTP thật (số nguyên 100–599); giá trị khác coi như máy chủ chưa trả lời.
+  const responseCode = typeof shape.responseCode === 'number' && Number.isInteger(shape.responseCode)
+    && shape.responseCode >= 100 && shape.responseCode <= 599
     ? shape.responseCode
     : undefined
   const combined = `${message}\n${response}`
@@ -81,24 +90,37 @@ export function classifyEmailSendFailure(err: unknown, envelopeStarted: boolean)
   // Máy chủ thư đã trả lời bằng mã SMTP: chắc chắn lá thư không được nhận.
   if (responseCode !== undefined && responseCode >= 400) {
     if (DAILY_LIMIT_PATTERN.test(combined)) return { kind: 'daily_limit', responseCode }
+    // 4xx là lỗi tạm thời ở mọi bước, kể cả đăng nhập ("454 4.7.0 Too many login attempts, please try again later").
+    if (responseCode < 500) return { kind: 'transient', responseCode }
     if (code === 'EAUTH' || /^AUTH\b/.test(command) || [530, 534, 535].includes(responseCode)) {
       return { kind: 'sender_config', configReason: 'auth', responseCode }
     }
-    if (responseCode < 500) return { kind: 'transient', responseCode }
     if (command === 'RCPT TO') return { kind: 'recipient', responseCode }
+    if (CONNECTION_COMMANDS.has(command)) return { kind: 'sender_config', configReason: 'server_refused', responseCode }
+    if (command === 'MAIL FROM') return { kind: 'sender_config', configReason: 'sender_refused', responseCode }
     return { kind: 'rejected', responseCode }
+  }
+
+  // Đã gửi lệnh DATA mà máy chủ không trả lời bằng mã: không biết thư đã đi hay chưa, bất kể câu lỗi nói gì.
+  if (envelopeStarted) {
+    if (code === 'ESTREAM') return { kind: 'rejected' }
+    return { kind: 'unknown_delivery' }
   }
 
   if (code === 'EAUTH') return { kind: 'sender_config', configReason: 'auth' }
   if (CERTIFICATE_PATTERN.test(combined)) return { kind: 'sender_config', configReason: 'certificate' }
   if (NOT_CONFIGURED_PATTERN.test(message)) return { kind: 'sender_config', configReason: 'not_configured' }
 
-  // Thư viện tự từ chối lá thư (người nhận sai định dạng, tệp đính kèm đọc lỗi…): chưa gửi, gửi lại cũng vậy.
-  if (code === 'EENVELOPE' || code === 'EMESSAGE' || code === 'ESTREAM') return { kind: 'rejected' }
+  // Thư viện tự từ chối lá thư trước khi gửi (không có người nhận, địa chỉ sai định dạng, thư rỗng, quá dung lượng):
+  // chưa gửi, gửi lại cũng vậy.
+  if (code === 'EENVELOPE' && command === 'API') return { kind: 'rejected' }
+  if (code === 'EMESSAGE' && (command === 'API' || command === 'MAIL FROM')) return { kind: 'rejected' }
+  // Tệp đính kèm đọc lỗi giữa chừng: lá thư không có dấu kết thúc nên máy chủ không nhận; gửi lại cũng hỏng.
+  if (code === 'ESTREAM') return { kind: 'rejected' }
 
-  // Không có trả lời của máy chủ. Chỉ coi là "chưa gửi" khi lỗi xảy ra trước lúc bắt đầu gửi lá thư
-  // (đọc cấu hình, tạo dòng theo dõi, kết nối, TLS, đăng nhập).
-  return { kind: envelopeStarted ? 'unknown_delivery' : 'transient' }
+  // Không có trả lời của máy chủ, lỗi xảy ra trước lúc gửi lệnh DATA (đọc cấu hình, tạo dòng theo dõi, kết nối, TLS,
+  // đăng nhập, MAIL FROM, RCPT TO): chưa gửi.
+  return { kind: 'transient' }
 }
 
 /** Lỗi phía người gửi mà chắc chắn chưa có thư nào đi: người nhận được trả về hàng đợi. */
@@ -112,6 +134,29 @@ export const EMAIL_DAILY_LIMIT_RETRY_MINUTES = 180
 export const EMAIL_TRANSIENT_RETRY_MINUTES = 5
 /** Lỗi kết nối liên tiếp tới lần thứ mấy thì tạm dừng chiến dịch. */
 export const EMAIL_TRANSIENT_PAUSE_THRESHOLD = 4
+
+const SENDER_CONFIG_TEXTS: Record<EmailSenderConfigReason, { shortReason: string; note: string }> = {
+  auth: {
+    shortReason: 'máy chủ thư từ chối đăng nhập',
+    note: 'Máy chủ thư từ chối đăng nhập tài khoản email. Vui lòng kiểm tra lại mật khẩu (Gmail cần mật khẩu ứng dụng) rồi bấm Tiếp tục.'
+  },
+  certificate: {
+    shortReason: 'chứng chỉ bảo mật của máy chủ thư không hợp lệ',
+    note: 'Máy chủ thư dùng chứng chỉ bảo mật không hợp lệ nên app không kết nối. Vui lòng kiểm tra lại máy chủ và cổng trong cài đặt tài khoản email rồi bấm Tiếp tục.'
+  },
+  not_configured: {
+    shortReason: 'tài khoản email chưa có cài đặt máy chủ gửi thư',
+    note: 'Tài khoản email chưa có cài đặt máy chủ gửi thư. Vui lòng cài đặt lại tài khoản email rồi bấm Tiếp tục.'
+  },
+  server_refused: {
+    shortReason: 'máy chủ thư từ chối kết nối của app',
+    note: 'Máy chủ thư từ chối kết nối của app. Vui lòng kiểm tra lại máy chủ, cổng và mạng trong cài đặt tài khoản email rồi bấm Tiếp tục.'
+  },
+  sender_refused: {
+    shortReason: 'máy chủ thư không cho gửi bằng địa chỉ người gửi này',
+    note: 'Máy chủ thư không cho gửi bằng địa chỉ người gửi của tài khoản email. Vui lòng kiểm tra lại email người gửi trong cài đặt tài khoản email rồi bấm Tiếp tục.'
+  }
+}
 
 export interface EmailSenderFailurePlan {
   /** Khoá thao tác "Gửi email" của tài khoản bao nhiêu phút; undefined = không khoá. */
@@ -139,20 +184,8 @@ export function planEmailSenderFailure(failure: EmailSendFailure, consecutiveTra
     }
   }
   if (failure.kind === 'sender_config') {
-    const note = failure.configReason === 'certificate'
-      ? 'Máy chủ thư dùng chứng chỉ bảo mật không hợp lệ nên app không kết nối. Vui lòng kiểm tra lại máy chủ và cổng trong cài đặt tài khoản email rồi bấm Tiếp tục.'
-      : failure.configReason === 'not_configured'
-        ? 'Tài khoản email chưa có cài đặt máy chủ gửi thư. Vui lòng cài đặt lại tài khoản email rồi bấm Tiếp tục.'
-        : 'Máy chủ thư từ chối đăng nhập tài khoản email. Vui lòng kiểm tra lại mật khẩu (Gmail cần mật khẩu ứng dụng) rồi bấm Tiếp tục.'
-    return {
-      pauseCampaign: true,
-      shortReason: failure.configReason === 'certificate'
-        ? 'chứng chỉ bảo mật của máy chủ thư không hợp lệ'
-        : failure.configReason === 'not_configured'
-          ? 'tài khoản email chưa có cài đặt máy chủ gửi thư'
-          : 'máy chủ thư từ chối đăng nhập',
-      note: () => note
-    }
+    const texts = SENDER_CONFIG_TEXTS[failure.configReason ?? 'auth'] ?? SENDER_CONFIG_TEXTS.auth
+    return { pauseCampaign: true, shortReason: texts.shortReason, note: () => texts.note }
   }
   if (consecutiveTransient >= EMAIL_TRANSIENT_PAUSE_THRESHOLD) {
     return {

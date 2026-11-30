@@ -1,4 +1,4 @@
--- Gỡ V691: trả hai hàm về thân V368 rồi bỏ các cột prefetch_* (số lượt đã bỏ qua mất theo).
+-- Gỡ V691: trả hai hàm về thân V368, bỏ trigger sent_confirmed_at, bỏ các cột prefetch_* / sent_confirmed_at.
 -- Sinh bằng: node scripts/build-v691-sql.cjs
 
 BEGIN;
@@ -7,7 +7,7 @@ SET LOCAL lock_timeout = '3s';
 DO $preflight$
 BEGIN
   IF to_regprocedure('public.aka_agent_mark_email_open(text,text)') IS NULL
-     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_open(text,text)')) <> '8f335ee117b83798ba4836e0b98497ba' THEN
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_open(text,text)')) <> 'f0d753d0da404f5d72700f66ad4fbdca' THEN
     RAISE EXCEPTION 'Gỡ V691 preflight: thân public.aka_agent_mark_email_open(text,text) khác bản đã kiểm';
   END IF;
   IF (SELECT jsonb_build_object('owner', pg_get_userbyid(proowner), 'secdef', prosecdef, 'config', proconfig)
@@ -16,7 +16,7 @@ BEGIN
     RAISE EXCEPTION 'Gỡ V691 preflight: thuộc tính public.aka_agent_mark_email_open(text,text) khác bản đã kiểm';
   END IF;
   IF to_regprocedure('public.aka_agent_mark_email_click(text,text)') IS NULL
-     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_click(text,text)')) <> 'bee67928b2e0e2f4c7ff3a7f1acb9020' THEN
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('public.aka_agent_mark_email_click(text,text)')) <> 'f5f99afd81ec96286aa2b04959cc6ad2' THEN
     RAISE EXCEPTION 'Gỡ V691 preflight: thân public.aka_agent_mark_email_click(text,text) khác bản đã kiểm';
   END IF;
   IF (SELECT jsonb_build_object('owner', pg_get_userbyid(proowner), 'secdef', prosecdef, 'config', proconfig)
@@ -187,7 +187,10 @@ BEGIN
 END;
 $function$;
 
+DROP TRIGGER IF EXISTS trg_aka_agent_email_tracking_sent_confirmed ON public.auto_email_message_trackings;
+DROP FUNCTION IF EXISTS public.aka_agent_email_tracking_stamp_sent_confirmed();
 ALTER TABLE public.auto_email_message_trackings
+  DROP COLUMN IF EXISTS sent_confirmed_at,
   DROP COLUMN IF EXISTS prefetch_open_count,
   DROP COLUMN IF EXISTS last_prefetch_open_at,
   DROP COLUMN IF EXISTS last_prefetch_open_user_agent,
