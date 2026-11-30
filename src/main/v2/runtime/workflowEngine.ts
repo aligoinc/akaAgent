@@ -39,6 +39,22 @@ export interface RunContext {
   beforeNode?: (info: WorkflowNodeHookInfo) => Promise<'run' | 'stop'>
   /** Engine v2 (Facebook): hook có await sau khi block JS có kết quả (trước khi ghi bước). Ném lỗi thì workflow dừng. */
   afterNode?: (info: WorkflowNodeHookInfo & { result: BlockResult }) => Promise<void>
+  /**
+   * Engine v2 (Facebook): đọc block hỏng (mạng, quá giờ) sau các lần thử lại thì run() ném WorkflowBlocksUnavailableError trước khi chạy bước
+   * nào. Không đặt (bộ cũ, quét data, trình sửa workflow): vẫn chạy, tới bước thiếu block mới lỗi như cũ.
+   */
+  requireBlocks?: boolean
+}
+
+/** Chờ trước mỗi lần đọc lại một block hỏng. */
+export const BLOCK_READ_RETRY_MS: readonly number[] = [1_000, 3_000]
+
+/** Không đọc được block của workflow từ cơ sở dữ liệu (mạng, quá giờ): chưa bước nào chạy. */
+export class WorkflowBlocksUnavailableError extends Error {
+  constructor(readonly detail: string) {
+    super('Kết nối mạng bị gián đoạn')
+    this.name = 'WorkflowBlocksUnavailableError'
+  }
 }
 
 export interface WorkflowNodeHookInfo {
@@ -55,6 +71,21 @@ export interface WorkflowNodeHookInfo {
   blockCode?: string
   runId?: number
   runStepId?: number
+}
+
+/** true khi đã chờ đủ; false khi tín hiệu huỷ bật trước đó. */
+function waitOrAbort(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false)
+  return new Promise(resolve => {
+    const done = (value: boolean): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      resolve(value)
+    }
+    const onAbort = (): void => done(false)
+    const timer = setTimeout(() => done(true), ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 /** Khoá mốc ổn định trong một lượt: nodeId (+ #chỉ số vòng lặp). */
@@ -164,7 +195,7 @@ export class WorkflowEngineV2 {
 
     // Pre-load tất cả block definitions cần thiết để tránh round-trip DB trong vòng lặp
     const blockMap = ctx.persist === false && ctx.preparedBlocks
-      ? new Map(ctx.preparedBlocks) : await this.loadBlocks(workflow.nodes)
+      ? new Map(ctx.preparedBlocks) : await this.loadBlocks(workflow.nodes, ctx)
 
     // Tạo run record
     const persist = ctx.persist ?? true
@@ -360,7 +391,8 @@ export class WorkflowEngineV2 {
       } else {
         // JS block
         if (!block) {
-          throw new Error(`Block không tìm thấy: blockId=${node.blockId} blockName="${node.blockName}"`)
+          // requireBlocks: mọi yêu cầu đọc đã thành công nên block thật sự không có; câu khác câu dưới để luật "đọc hỏng" của DB (V689) không bắt.
+          throw new Error(`${ctx.requireBlocks ? 'Block không tồn tại' : 'Block không tìm thấy'}: blockId=${node.blockId} blockName="${node.blockName}"`)
         }
         // Engine v2: ghi dấu "sắp gửi" / dừng ở ranh giới mốc trước khi block bắt đầu. Hook lỗi thì không chạy block.
         let decision: 'run' | 'stop' = 'run'
@@ -729,12 +761,29 @@ export class WorkflowEngineV2 {
 
   // =========== HELPERS ===========
 
-  private async loadBlocks(nodes: WorkflowNode[]): Promise<Map<number, BlockDef>> {
+  /**
+   * Đọc block của workflow. Đọc hỏng (mạng, quá giờ) thì đọc lại theo BLOCK_READ_RETRY_MS; vẫn hỏng thì ném lỗi khi ctx.requireBlocks, còn không
+   * thì bỏ block đó như trước và không chờ đọc lại cho các block sau (mất mạng thì block nào cũng hỏng).
+   */
+  private async loadBlocks(nodes: WorkflowNode[], ctx: RunContext): Promise<Map<number, BlockDef>> {
     const ids = Array.from(new Set(nodes.map(n => n.blockId).filter(Boolean)))
     const map = new Map<number, BlockDef>()
+    let retry = true
     for (const id of ids) {
-      const b = await blockRepo.getBlock(id)
-      if (b) map.set(id, b)
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const b = await blockRepo.getBlock(id, { throwOnError: true })
+          if (b) map.set(id, b)
+          break
+        } catch (err) {
+          const detail = `Không đọc được block ${id}: ${err instanceof Error ? err.message : String(err)}`
+          if (retry && attempt < BLOCK_READ_RETRY_MS.length && await waitOrAbort(BLOCK_READ_RETRY_MS[attempt], ctx.signal)) continue
+          if (ctx.requireBlocks) throw new WorkflowBlocksUnavailableError(detail)
+          console.warn('[engineV2]', detail)
+          retry = false
+          break
+        }
+      }
     }
     return map
   }
