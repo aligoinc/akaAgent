@@ -92,6 +92,22 @@ async function main() {
     })
   }
 
+  // 1b. Máy chủ gửi thư (SendGrid) giới hạn số thư theo giờ: khoá 60 phút, không tạm dừng.
+  {
+    const { scheduler, calls } = makeScheduler(throwing("Can't send mail - all recipients were rejected: 452 Too many recipients received this hour (throttled)", { kind: 'rate_limit', responseCode: 452 }))
+    const res = await scheduler.emailSendMessage(account, campaign, options)
+    const summary = summaryAfter(scheduler, res.detail)
+    ok('Giới hạn theo giờ: không ghi dòng lịch sử, người nhận về hàng đợi, khoá 60 phút', () => {
+      assert.equal(res.detail.createDetail, false)
+      assert.equal(summary.resetInputToPending, true)
+      assert.equal(calls.disable.length, 1)
+      assert.equal(calls.disable[0][2], 60)
+      assert.equal(calls.disable[0][3].dateEnable, '2026-11-30T04:00:00.000Z')
+      assert.equal(calls.campaignUpdates.length, 0)
+      assert.match(summary.pendingNote, /quá số thư cho phép trong giờ\. App sẽ tự gửi tiếp lúc 11:00 30\/11/)
+    })
+  }
+
   // 2. Sai đăng nhập: tạm dừng chiến dịch, không khoá.
   {
     const { scheduler, calls } = makeScheduler(throwing('Invalid login: 534-5.7.9 Please log in with your web browser', { kind: 'sender_config', configReason: 'auth', responseCode: 534 }))

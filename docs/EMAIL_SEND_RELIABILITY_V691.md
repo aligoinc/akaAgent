@@ -114,3 +114,35 @@ Anh hỏi: khách thêm hàng trăm tài khoản, gửi hàng triệu email có 
   hàng triệu lá / ngày sẽ là tải DB đáng kể. Trần gửi thật nằm ở nhà cung cấp thư (Gmail ~500 lá / ngày / tài khoản,
   Workspace ~2.000). Nhập data tối đa 10.000 dòng mỗi lần. Hệ thống 30/11 mới có 44 tài khoản email, nhiều nhất 10 / nhân viên,
   141 lá / tài khoản / ngày: chưa từng chạy ở quy mô hàng trăm tài khoản thật.
+
+## Tài khoản dùng máy chủ gửi thư không phải Gmail (SendGrid…) (30/11/2026)
+
+Anh yêu cầu thử trường hợp khách không dùng Gmail mà thêm máy chủ gửi thư như SendGrid. Máy này không nối được tới
+SendGrid thật (mọi cổng SMTP bị chặn), nên kiểm bằng máy chủ giả làm đúng như SendGrid: STARTTLS ở cổng 587 / 2525, TLS ở
+cổng 465, đăng nhập bằng Username `apikey` + Password là API key, các câu lỗi lấy từ tài liệu công khai của SendGrid
+(twilio.com/docs/sendgrid/for-developers/sending-email/smtp-errors-and-troubleshooting). Code gửi thật của app
+(`EmailRuntimeService`, nodemailer) chạy qua máy chủ đó: `node scripts/email-send-fuzz/sendgrid-sim.cjs` (cần openssl;
+`SG_FAILURE_MODULE=<emailSendFailure.ts khác>` để so với bản khác).
+
+Form tài khoản đã cho Username khác Email gửi và đổi cổng, nên cài SendGrid được: Server `smtp.sendgrid.net`, cổng 587
+(không tích SSL) hoặc 465 (tích SSL), Username `apikey`, Password = API key, Email gửi = địa chỉ đã xác minh trên SendGrid.
+
+Bản phân loại lỗi trước đó xử lý sai 5 câu của SendGrid (15 ca, bản trước hỏng 7, 2 ca chỉ thiếu câu hướng dẫn):
+
+| Câu SendGrid | Trước | Nay |
+|---|---|---|
+| `451 Authentication failed: Maximum credits exceeded` (hết credit) | lỗi kết nối: thử 4 lần mỗi 5 phút rồi tạm dừng với câu "không kết nối được" | hết hạn mức: khoá "Gửi email" 180 phút, không tạm dừng |
+| `550 The from address does not match a verified Sender Identity` sau khi gửi thư | thư bị từ chối: ghi "thất bại" cho từng người nhận, đốt cả danh sách | lỗi người gửi: tạm dừng, nhắc xác minh trong Sender Authentication |
+| `403 You are not authorized to send from that email address` | lỗi kết nối (thử 4 lần) | lỗi người gửi: tạm dừng |
+| `452 Too many recipients received this hour (throttled)` | lỗi kết nối: 4 lần rồi tạm dừng | loại mới `rate_limit`: khoá 60 phút, không tạm dừng |
+| `550 You are temporarily blocked from sending emails due to repeated bad requests.` ở RCPT TO | ghi "thất bại" cho người nhận | lỗi kết nối: thử lại sau 5 phút |
+
+Câu tạm dừng khi sai đăng nhập nay nhắc "SendGrid dùng Username là apikey, Password là API key"; khi sai người gửi nhắc
+xác minh trong Sender Authentication. Nhận các câu trên theo nội dung, bước nào cũng vậy ([emailSendFailure.ts](../src/main/services/emailSendFailure.ts)).
+
+Giới hạn (không sửa được ở app): SendGrid nhận mọi người nhận (trả `250`) rồi mới trả lại thư sau, và tự bỏ qua địa chỉ
+nằm trong danh sách chặn của SendGrid. App vì vậy ghi "thành công" cả với email không có thật, danh sách "Email không
+nhận được thư" (V694) không học được từ các lần trả lại này. Muốn biết phải nhận webhook sự kiện của SendGrid. "Đã xem" /
+"đã bấm" của app vẫn chạy; SendGrid có thể bọc thêm link theo dõi của nó nếu khách bật Click Tracking trên SendGrid.
+Cấu hình sai cổng / SSL: tích SSL ở cổng 587 báo lỗi ngay (người nhận về hàng đợi, 4 lần thì tạm dừng); cổng 465 không
+tích SSL chờ 30 giây rồi báo lỗi kết nối.

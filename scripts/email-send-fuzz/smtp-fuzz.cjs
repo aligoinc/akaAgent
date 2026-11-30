@@ -174,7 +174,15 @@ function makeScenario(id) {
 
 // ---------- Mô hình độc lập: phân loại mong đợi ----------
 const code = text => Number(String(text).slice(0, 3))
-const DAILY = /\b5\.4\.5\b|daily (user )?sending (limit|quota)|sending limit exceeded|daily (sending )?quota exceeded|SubmissionQuotaExceeded|unusual sending activity|exceeded (the )?(daily|maximum).{0,40}(limit|quota)/i
+const DAILY = /\b5\.4\.5\b|daily (user )?sending (limit|quota)|sending limit exceeded|daily (sending )?quota exceeded|SubmissionQuotaExceeded|unusual sending activity|exceeded (the )?(daily|maximum).{0,40}(limit|quota)|maximum credits exceeded/i
+
+// Câu của máy chủ gửi thư (SendGrid) nói rõ lỗi thuộc tài khoản gửi, bất kể bước nào.
+function providerKind(t) {
+  if (/verified sender identity|not authorized to send from (that|this) (email )?address|unauthenticated senders? not allowed/i.test(t)) return 'sender_config'
+  if (/too many recipients received this hour|\(throttled\)|hourly (sending )?(limit|quota)/i.test(t)) return 'rate_limit'
+  if (/temporarily blocked from sending/i.test(t)) return 'transient'
+  return null
+}
 
 /** Tập phân loại chấp nhận được, đi theo đúng thứ tự client gặp các bước. */
 function expectKinds(sc) {
@@ -195,6 +203,7 @@ function expectKinds(sc) {
         const c = code(p.text)
         if (c < 400) continue
         if (DAILY.test(p.text)) return ['daily_limit']
+        if (providerKind(p.text)) return [providerKind(p.text)]
         return c < 500 ? ['transient'] : ['rejected']
       }
       return ['unknown_delivery'] // đã gửi trọn / một phần lá thư rồi mất trả lời
@@ -204,6 +213,7 @@ function expectKinds(sc) {
         const c = code(p.text)
         if (c >= 200 && c < 400) continue
         if (DAILY.test(p.text)) return ['daily_limit']
+        if (providerKind(p.text)) return [providerKind(p.text)]
         return c < 500 ? ['transient'] : ['rejected']
       }
       return ['unknown_delivery'] // máy chủ đã đọc lệnh DATA rồi mới đóng / treo / trả rác: chọn cách an toàn
@@ -221,6 +231,7 @@ function expectKinds(sc) {
     if (stage.startsWith('rcpt') && stage !== 'rcpt0') continue // cc bị từ chối không làm hỏng lá thư
     if (stage === 'rcpt0' && sc.cc) { primaryRejected = true; continue } // người nhận chính bị từ chối, thư vẫn tới cc: không gửi lại
     if (DAILY.test(p.text) && c >= 400) return ['daily_limit']
+    if (providerKind(p.text)) return [providerKind(p.text)]
     if (c < 500) return ['transient']
     if (stage === 'rcpt0') return ['recipient']
     // Máy chủ từ chối kết nối, đăng nhập hay địa chỉ người gửi: lỗi phía người gửi, không phải của người nhận.
@@ -299,7 +310,7 @@ async function main() {
 
     const problems = []
     const expected = expectKinds(sc)
-    const senderSide = ['daily_limit', 'transient', 'sender_config'].includes(got)
+    const senderSide = ['daily_limit', 'rate_limit', 'transient', 'sender_config'].includes(got)
     const accepted = truth.dot && truth.dotReply !== null && truth.dotReply >= 200 && truth.dotReply < 300
     if (senderSide && accepted) problems.push('S1 trả về hàng đợi dù máy chủ đã nhận thư')
     if (senderSide && truth.dot && truth.dotReply === null) problems.push('S1 trả về hàng đợi dù đã gửi trọn lá thư, không rõ đã nhận')

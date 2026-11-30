@@ -11,7 +11,7 @@
  *   C2 chưa gửi lệnh DATA thì không bao giờ là "không rõ đã gửi"
  *   C3 đã gửi lệnh DATA mà không có mã trả lời SMTP hợp lệ (100–599) thì không bao giờ trả người nhận về hàng đợi
  *   C4 mã 2xx / 3xx không bao giờ ra lỗi phía người gửi
- *   C5 kế hoạch xử lý luôn có câu không rỗng, không lộ "undefined" / "NaN", khoá 5 hoặc 180 phút hoặc tạm dừng
+ *   C5 kế hoạch xử lý luôn có câu không rỗng, không lộ "undefined" / "NaN", khoá 5, 60 hoặc 180 phút hoặc tạm dừng
  *   C6 câu lỗi production phân loại đúng như kỳ vọng ghi kèm
  */
 'use strict'
@@ -30,7 +30,7 @@ const chance = p => rand() < p
 
 const mod = createLoader()(path.join(root, 'src/main/services/emailSendFailure.ts'))
 const { classifyEmailSendFailure, planEmailSenderFailure, isEmailSenderSideFailure, EmailSendError } = mod
-const KINDS = new Set(['daily_limit', 'transient', 'sender_config', 'recipient', 'rejected', 'unknown_delivery'])
+const KINDS = new Set(['daily_limit', 'rate_limit', 'transient', 'sender_config', 'recipient', 'rejected', 'unknown_delivery'])
 const REASONS = new Set(['auth', 'certificate', 'not_configured', 'server_refused', 'sender_refused'])
 const corpus = require('./smtp-corpus.cjs')
 
@@ -63,7 +63,16 @@ const PRODUCTION = [
   { n: 1, err: () => nmError('Invalid greeting. response=554 5.7.1 blocked', 'EPROTOCOL', '554 5.7.1 blocked', 'CONN'), envelope: false, want: 'sender_config' },
   { n: 1, err: () => nmError('Mail command failed', 'EENVELOPE', '553 5.7.1 Sender address rejected', 'MAIL FROM'), envelope: false, want: 'sender_config' },
   { n: 1, err: () => nmError('Invalid login', 'EAUTH', '454 4.7.0 Too many login attempts, please try again later.', 'AUTH LOGIN'), envelope: false, want: 'transient' },
-  { n: 1, err: () => nmError('Message failed', 'EMESSAGE', corpus.OUTLOOK_QUOTA, 'DATA'), envelope: true, want: 'daily_limit' }
+  { n: 1, err: () => nmError('Message failed', 'EMESSAGE', corpus.OUTLOOK_QUOTA, 'DATA'), envelope: true, want: 'daily_limit' },
+  // SendGrid: câu công khai của SendGrid, không có trên production (khách chưa dùng). Bước gửi là bước SendGrid hay trả.
+  { n: 0, err: () => nmError('Mail command failed', 'EENVELOPE', corpus.SG_IDENTITY, 'MAIL FROM'), envelope: false, want: 'sender_config' },
+  { n: 0, err: () => nmError('Message failed', 'EMESSAGE', corpus.SG_IDENTITY, 'DATA'), envelope: true, want: 'sender_config' },
+  { n: 0, err: () => nmError('Mail command failed', 'EENVELOPE', corpus.SG_NOT_AUTHORIZED, 'MAIL FROM'), envelope: false, want: 'sender_config' },
+  { n: 0, err: () => nmError('Invalid login', 'EAUTH', corpus.SG_CREDITS, 'AUTH PLAIN'), envelope: false, want: 'daily_limit' },
+  { n: 0, err: () => nmError('Invalid login', 'EAUTH', corpus.SG_BAD_LOGIN, 'AUTH PLAIN'), envelope: false, want: 'sender_config' },
+  { n: 0, err: () => nmError('Can\'t send mail - all recipients were rejected', 'EENVELOPE', corpus.SG_THROTTLED, 'RCPT TO'), envelope: false, want: 'rate_limit' },
+  { n: 0, err: () => nmError('Can\'t send mail - all recipients were rejected', 'EENVELOPE', corpus.SG_BLOCKED, 'RCPT TO'), envelope: false, want: 'transient' },
+  { n: 0, err: () => nmError('Mail command failed', 'EENVELOPE', corpus.SG_UNAUTH, 'MAIL FROM'), envelope: false, want: 'sender_config' }
 ]
 
 function mutate(err) {
@@ -114,7 +123,7 @@ for (let i = 0; i < N; i++) {
       const note = plan.note(chance(0.5) ? '10:00 01/12' : undefined)
       assert.ok(note && !/undefined|NaN|\[object/.test(note), `note ${note}`)
       assert.ok(plan.shortReason && !/undefined/.test(plan.shortReason))
-      assert.ok(plan.pauseCampaign ? plan.lockMinutes === undefined : [5, 180].includes(plan.lockMinutes), `lock ${plan.lockMinutes}`)
+      assert.ok(plan.pauseCampaign ? plan.lockMinutes === undefined : [5, 60, 180].includes(plan.lockMinutes), `lock ${plan.lockMinutes}`)
     })
   }
   // EmailSendError đã phân loại thì giữ nguyên.

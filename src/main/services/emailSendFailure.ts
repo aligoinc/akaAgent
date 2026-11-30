@@ -9,6 +9,8 @@
 export type EmailSendFailureKind =
   /** Máy chủ thư báo hết hạn mức gửi trong ngày: chưa gửi, thử lại sau vài giờ. */
   | 'daily_limit'
+  /** Máy chủ thư báo gửi quá nhanh / quá nhiều trong giờ (SendGrid "throttled"): chưa gửi, thử lại sau 1 giờ. */
+  | 'rate_limit'
   /** Mạng / máy chủ thư / DB lỗi thoáng qua trước khi thư đi: chưa gửi, thử lại sau vài phút. */
   | 'transient'
   /** Sai đăng nhập hoặc cấu hình tài khoản gửi: chưa gửi, phải có người sửa. */
@@ -58,7 +60,15 @@ export class EmailSendError extends Error {
   }
 }
 
-const DAILY_LIMIT_PATTERN = /\b5\.4\.5\b|daily (user )?sending (limit|quota)|sending limit exceeded|daily (sending )?quota exceeded|exceeded (the )?(daily|maximum).{0,40}(limit|quota)|SubmissionQuotaExceeded|unusual sending activity/i
+const DAILY_LIMIT_PATTERN = /\b5\.4\.5\b|daily (user )?sending (limit|quota)|sending limit exceeded|daily (sending )?quota exceeded|exceeded (the )?(daily|maximum).{0,40}(limit|quota)|SubmissionQuotaExceeded|unusual sending activity|maximum credits exceeded/i
+/** Máy chủ gửi thư (SendGrid, Mailgun…) giới hạn số thư theo giờ. */
+const RATE_LIMIT_PATTERN = /too many recipients received this hour|\(throttled\)|hourly (sending )?(limit|quota)/i
+/** SendGrid khoá vài phút sau nhiều lệnh lỗi liên tiếp: lỗi của tài khoản gửi, không phải của người nhận. */
+const TEMPORARY_BLOCK_PATTERN = /temporarily blocked from sending/i
+/** Địa chỉ người gửi chưa được máy chủ gửi thư cho phép (SendGrid: chưa xác minh người gửi / tên miền). */
+const SENDER_IDENTITY_PATTERN = /verified sender identity|not authorized to send from (that|this) (email )?address/i
+/** Gửi mà chưa đăng nhập (SendGrid: Username / Password trống hoặc sai kiểu). */
+const UNAUTHENTICATED_PATTERN = /unauthenticated senders? not allowed/i
 /** Bước trước khi bắt đầu lá thư (kết nối, chào, EHLO / HELO, STARTTLS). */
 const CONNECTION_COMMANDS = new Set(['CONN', 'EHLO', 'HELO', 'LHLO', 'STARTTLS'])
 const CERTIFICATE_PATTERN = /self[- ]signed certificate|unable to verify the first certificate|certificate has expired|unable to get (local )?issuer certificate|hostname\/ip does not match|altnames|DEPTH_ZERO_SELF_SIGNED_CERT|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID/i
@@ -90,6 +100,12 @@ export function classifyEmailSendFailure(err: unknown, envelopeStarted: boolean)
   // Máy chủ thư đã trả lời bằng mã SMTP: chắc chắn lá thư không được nhận.
   if (responseCode !== undefined && responseCode >= 400) {
     if (DAILY_LIMIT_PATTERN.test(combined)) return { kind: 'daily_limit', responseCode }
+    // Câu của máy chủ gửi thư nói rõ lỗi thuộc tài khoản gửi, ở bước nào và mã gì cũng vậy (SendGrid trả 403 / 550
+    // cho người gửi chưa xác minh, 550 cho khoá tạm): xét trước để không ghi "thất bại" cho người nhận.
+    if (SENDER_IDENTITY_PATTERN.test(combined)) return { kind: 'sender_config', configReason: 'sender_refused', responseCode }
+    if (UNAUTHENTICATED_PATTERN.test(combined)) return { kind: 'sender_config', configReason: 'auth', responseCode }
+    if (RATE_LIMIT_PATTERN.test(combined)) return { kind: 'rate_limit', responseCode }
+    if (TEMPORARY_BLOCK_PATTERN.test(combined)) return { kind: 'transient', responseCode }
     // 4xx là lỗi tạm thời ở mọi bước, kể cả đăng nhập ("454 4.7.0 Too many login attempts, please try again later").
     if (responseCode < 500) return { kind: 'transient', responseCode }
     if (code === 'EAUTH' || /^AUTH\b/.test(command) || [530, 534, 535].includes(responseCode)) {
@@ -125,11 +141,14 @@ export function classifyEmailSendFailure(err: unknown, envelopeStarted: boolean)
 
 /** Lỗi phía người gửi mà chắc chắn chưa có thư nào đi: người nhận được trả về hàng đợi. */
 export function isEmailSenderSideFailure(failure: EmailSendFailure): boolean {
-  return failure.kind === 'daily_limit' || failure.kind === 'transient' || failure.kind === 'sender_config'
+  return failure.kind === 'daily_limit' || failure.kind === 'rate_limit' || failure.kind === 'transient'
+    || failure.kind === 'sender_config'
 }
 
 /** Hết hạn mức ngày của máy chủ thư: thử lại sau 3 giờ (hạn mức của Gmail tính cuốn chiếu 24 giờ, không theo ngày lịch). */
 export const EMAIL_DAILY_LIMIT_RETRY_MINUTES = 180
+/** Máy chủ gửi thư giới hạn số thư trong giờ: thử lại sau 60 phút. */
+export const EMAIL_RATE_LIMIT_RETRY_MINUTES = 60
 /** Lỗi kết nối thoáng qua: thử lại sau 5 phút. */
 export const EMAIL_TRANSIENT_RETRY_MINUTES = 5
 /** Lỗi kết nối liên tiếp tới lần thứ mấy thì tạm dừng chiến dịch. */
@@ -138,7 +157,7 @@ export const EMAIL_TRANSIENT_PAUSE_THRESHOLD = 4
 const SENDER_CONFIG_TEXTS: Record<EmailSenderConfigReason, { shortReason: string; note: string }> = {
   auth: {
     shortReason: 'máy chủ thư từ chối đăng nhập',
-    note: 'Máy chủ thư từ chối đăng nhập tài khoản email. Vui lòng kiểm tra lại mật khẩu (Gmail cần mật khẩu ứng dụng) rồi bấm Tiếp tục.'
+    note: 'Máy chủ thư từ chối đăng nhập tài khoản email. Vui lòng kiểm tra lại Username và Password (Gmail cần mật khẩu ứng dụng; SendGrid dùng Username là apikey, Password là API key) rồi bấm Tiếp tục.'
   },
   certificate: {
     shortReason: 'chứng chỉ bảo mật của máy chủ thư không hợp lệ',
@@ -154,7 +173,7 @@ const SENDER_CONFIG_TEXTS: Record<EmailSenderConfigReason, { shortReason: string
   },
   sender_refused: {
     shortReason: 'máy chủ thư không cho gửi bằng địa chỉ người gửi này',
-    note: 'Máy chủ thư không cho gửi bằng địa chỉ người gửi của tài khoản email. Vui lòng kiểm tra lại email người gửi trong cài đặt tài khoản email rồi bấm Tiếp tục.'
+    note: 'Máy chủ thư không cho gửi bằng địa chỉ người gửi của tài khoản email. Vui lòng kiểm tra lại email người gửi trong cài đặt tài khoản email (SendGrid: email gửi phải được xác minh trong mục Sender Authentication) rồi bấm Tiếp tục.'
   }
 }
 
@@ -181,6 +200,14 @@ export function planEmailSenderFailure(failure: EmailSendFailure, consecutiveTra
       pauseCampaign: false,
       shortReason: 'máy chủ thư báo tài khoản đã hết hạn mức gửi trong ngày',
       note: until => `Máy chủ thư báo tài khoản đã hết hạn mức gửi trong ngày. App sẽ tự gửi tiếp${until ? ` lúc ${until}` : ' sau'}.`
+    }
+  }
+  if (failure.kind === 'rate_limit') {
+    return {
+      lockMinutes: EMAIL_RATE_LIMIT_RETRY_MINUTES,
+      pauseCampaign: false,
+      shortReason: 'máy chủ thư báo tài khoản đã gửi quá số thư cho phép trong giờ',
+      note: until => `Máy chủ thư báo tài khoản đã gửi quá số thư cho phép trong giờ. App sẽ tự gửi tiếp${until ? ` lúc ${until}` : ' sau'}.`
     }
   }
   if (failure.kind === 'sender_config') {

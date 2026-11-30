@@ -16,6 +16,15 @@ const RATE_421 = ml('421-4.7.0 Try again later, closing connection. This usually
 const UNSOLICITED_421 = ml('421-4.7.28 Gmail has detected an unusual rate of unsolicited mail originating from your',
   '421 4.7.28 IP address. To protect our users from spam, mail sent from your IP address has been temporarily rate limited. - gsmtp')
 
+// SendGrid (twilio.com/docs/sendgrid/for-developers/sending-email/smtp-errors-and-troubleshooting, đọc 30/11/2026).
+const SG_IDENTITY = '550 The from address does not match a verified Sender Identity. Mail cannot be sent until this error is resolved. Visit https://sendgrid.com/docs/for-developers/sending-email/sender-identity/ to see the Sender Identity requirements'
+const SG_NOT_AUTHORIZED = '403 You are not authorized to send from that email address'
+const SG_CREDITS = '451 Authentication failed: Maximum credits exceeded'
+const SG_THROTTLED = '452 Too many recipients received this hour (throttled)'
+const SG_BLOCKED = '550 You are temporarily blocked from sending emails due to repeated bad requests.'
+const SG_UNAUTH = '550 Unauthenticated senders not allowed'
+const SG_BAD_LOGIN = '535 Authentication failed: Bad username / password'
+
 const GREETING = [
   '421 4.3.2 Service not available, closing transmission channel',
   '554 5.7.1 Service unavailable; Client host [127.0.0.1] blocked using zen.spamhaus.org',
@@ -35,7 +44,10 @@ const AUTH = [
   '454 4.7.0 Too many login attempts, please try again later. - gsmtp',
   '454 4.7.0 Cannot authenticate due to a temporary system problem. Try again later.',
   '530 5.7.57 Client not authenticated to send mail',
-  GMAIL_DAILY
+  GMAIL_DAILY,
+  SG_CREDITS,
+  SG_BAD_LOGIN,
+  '451 Authentication failed: Could not authenticate'
 ]
 const MAIL = [
   ml('530-5.7.0 Authentication Required. For more information, go to', '530 5.7.0  https://support.google.com/mail/?p=WantAuthError - gsmtp'),
@@ -48,7 +60,12 @@ const MAIL = [
   '421 4.7.0 Temporary System Problem.  Try again later (10). - gsmtp',
   RATE_421,
   GMAIL_DAILY,
-  OUTLOOK_QUOTA
+  OUTLOOK_QUOTA,
+  SG_IDENTITY,
+  SG_NOT_AUTHORIZED,
+  SG_UNAUTH,
+  SG_BLOCKED,
+  '450 too frequent connects from 127.0.0.1, please try again later.'
 ]
 const RCPT = [
   ml('550-5.1.1 The email account that you tried to reach does not exist. Please try', '550-5.1.1 double-checking the recipient\'s email address for typos or',
@@ -60,7 +77,10 @@ const RCPT = [
   '452 4.5.3 Your message has too many recipients. - gsmtp',
   '451 4.7.1 Greylisted, please try again in 300 seconds',
   '550 5.7.1 Relaying denied',
-  GMAIL_DAILY_WS
+  GMAIL_DAILY_WS,
+  SG_THROTTLED,
+  SG_BLOCKED,
+  '421 Message from (127.0.0.1) temporarily deferred'
 ]
 const DATA = [
   '354 Go ahead',
@@ -81,6 +101,10 @@ const DATA_END = [
   UNSOLICITED_421,
   RATE_421,
   '451 4.4.2 Timeout waiting for data from client.',
+  SG_IDENTITY,
+  SG_NOT_AUTHORIZED,
+  '554 ERROR: Mail refused',
+  '451 Temporary local problem - please try later',
   '250 2.0.0 OK  1701234567 a1-2 - gsmtp'
 ]
 
@@ -95,4 +119,4 @@ function forStage(stage) {
   return DATA_END
 }
 
-module.exports = { forStage, GMAIL_DAILY, OUTLOOK_QUOTA }
+module.exports = { forStage, GMAIL_DAILY, OUTLOOK_QUOTA, SG_IDENTITY, SG_NOT_AUTHORIZED, SG_CREDITS, SG_THROTTLED, SG_BLOCKED, SG_UNAUTH, SG_BAD_LOGIN }
