@@ -81,6 +81,7 @@ function App() {
   calls: () => calls.splice(0),
   states: (states: unknown) => stateListeners.forEach(cb => cb(states)),
   fail: (action: string, result: unknown) => { failNext = { action, result } },
-  delay: (ms: number) => { delayMs = ms }
+  delay: (ms: number) => { delayMs = ms },
+  zalo: (on: boolean) => useAuthStore.setState({ user: { ...user, entitlements: { ...user.entitlements, zalo: on, zaloQr: on } } as any })
 }
 createRoot(document.getElementById('root')!).render(<App />)
