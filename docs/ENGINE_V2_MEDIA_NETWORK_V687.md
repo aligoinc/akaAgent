@@ -1,6 +1,6 @@
 # V687: không tải được tệp của chiến dịch thì thử lại thay vì dừng ngay (30/11/2026)
 
-Trạng thái: **đã apply akachat 10:08:17 VN 30/11/2026** theo yêu cầu ("Apply ngay"; sổ `20261130030815`, md5 sổ = file `bb55679a…`, không apply lại; [biên nhận](../migrations/snapshots/engine-media-network-v687/apply-receipt.json)). Code ở nhánh `claude/media-network-retry`, chưa commit. Anh chọn "Làm bản sửa" ngày 30/11/2026 và chốt cùng ngày: còn thử lại thì báo lỗi mạng, thử mãi không được phải dừng chiến dịch thì mới báo lỗi ảnh (lỗi mạng thì phải tự thử lại được, đã dừng nghĩa là thử lại cũng không được nữa).
+Trạng thái: **đã apply akachat 10:08:17 VN 30/11/2026** theo yêu cầu ("Apply ngay"; sổ `20261130030815`, md5 sổ = file `bb55679a…`, không apply lại; [biên nhận](../migrations/snapshots/engine-media-network-v687/apply-receipt.json)). Code ở nhánh `claude/media-network-retry`, đã merge `dev_3` qua [#849](https://github.com/aligoinc/akaAgent/pull/849) ngày 30/11 theo yêu cầu ("Mở PR và merge"). Anh chọn "Làm bản sửa" ngày 30/11/2026 và chốt cùng ngày: còn thử lại thì báo lỗi mạng, thử mãi không được phải dừng chiến dịch thì mới báo lỗi ảnh (lỗi mạng thì phải tự thử lại được, đã dừng nghĩa là thử lại cũng không được nữa).
 
 ## Vì sao
 
