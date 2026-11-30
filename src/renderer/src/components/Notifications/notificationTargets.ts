@@ -60,6 +60,13 @@ export function notificationTarget(item: TargetSource, renewalState?: RenewalRem
     const id = entityId(item, 'account', item.accountId)
     return id ? { kind: 'account', id } : null
   }
+  if ((item.eventType as string) === 'assistant.proactive') {
+    // Tin chủ động (V697): tin một việc có cột chiến dịch / tài khoản; tin gom nhiều việc thì không có nút mở nhanh.
+    const campaignId = positiveId(item.campaignId)
+    if (campaignId) return { kind: 'campaign', id: campaignId }
+    const accountId = positiveId(item.accountId)
+    return accountId ? { kind: 'account', id: accountId } : null
+  }
   if (item.eventType === 'data_group.membership_changed') {
     const id = entityId(item, 'group', item.dataGroupId)
     return id ? { kind: 'dataGroup', id } : null

@@ -1,4 +1,4 @@
--- V696 behaviour checks (Trợ lý aka chủ động, đợt 1). Chạy sau scripts/assistant-proactive/pgbase.sh + V696 (smoke_v696.sh).
+-- V697 behaviour checks (Trợ lý aka chủ động, đợt 1). Chạy sau scripts/assistant-proactive/pgbase.sh + V697 (smoke_v697.sh).
 \set ON_ERROR_STOP 1
 \set QUIET 1
 CREATE OR REPLACE FUNCTION public.fixture_assert(p_ok boolean, p_message text) RETURNS text LANGUAGE plpgsql AS $$

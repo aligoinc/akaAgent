@@ -3,7 +3,7 @@
 Yêu cầu (30/11/2026): "Biến trợ lý aka thành một trợ lý cá nhân chủ động. Nó sẽ nhắn thông báo cho người dùng trước những thứ họ
 muốn có. Lên phương án. Chưa code."
 
-**Tình trạng:** phương án, chưa code, chưa đổi gì trên production. Số liệu ở mục 1 đọc chỉ đọc trên akachat ngày 30/11/2026.
+**Tình trạng (30/11/2026 tối, anh: "Thực thi"):** đợt 1 "việc đang kẹt" đã code trên nhánh `claude/proactive-personal-assistant-rzh774` ở akaAgent (DB [V697](../migrations/migration_v697_aka_assistant_proactive.sql) + Desktop) và akaAgentWebApp (API, Web, iOS; `docs/AKA_ASSISTANT_PROACTIVE.md`). **Chưa apply V697, chưa deploy, chưa phát hành, chưa mở PR.** Câu mục 9 lấy theo đề xuất. Viết là V696, đổi sang V697 vì nhánh `claude/laughing-darwin-r02f51` đã đẩy V696 trước. Thiết lập `ai_assistant.proactive` V697 đặt `{"mode":"off"}`. Thứ tự: apply V697 (tối) → deploy API/Web → `shadow` vài ngày → phát hành iOS → `admin_akabiz` → `all`; Desktop theo bản kế. Chưa làm: lời mời cài app trên Web và trong email Chào ngày mới, nhúng Trợ lý aka trên Desktop (đợt 2). Số liệu ở mục 1 đọc chỉ đọc trên akachat ngày 30/11/2026.
 Các câu cần anh chốt ở mục 9.
 
 **Anh chốt 30/11/2026 (sau bản đầu):**

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nền thử V696: nền thông báo (pgenv.sh) + V621 + V622 + nền Trợ lý aka (fixture_assistant.sql) + V624, ràng buộc loại thông báo
+# Nền thử V697: nền thông báo (pgenv.sh) + V621 + V622 + nền Trợ lý aka (fixture_assistant.sql) + V624, ràng buộc loại thông báo
 # như production 30/11/2026, cộng các cột production mà nền cũ thiếu (auto_campaigns, auto_staff_device_presence).
 # Dùng: source scripts/assistant-proactive/pgbase.sh; base
 export NOTIFY_PG_PORT="${NOTIFY_PG_PORT:-55696}"

@@ -1,9 +1,9 @@
--- V696: Trợ lý aka chủ động, đợt 1 "việc đang kẹt" (docs/AKA_ASSISTANT_PROACTIVE_PLAN.md mục 3, 4, 5).
+-- V697: Trợ lý aka chủ động, đợt 1 "việc đang kẹt" (docs/AKA_ASSISTANT_PROACTIVE_PLAN.md mục 3, 4, 5).
 --
 -- Chỉ thêm đối tượng mới, không sửa hàm hay trigger đang có:
 --   * loại thông báo hiển thị mới `assistant.proactive` (thêm vào ràng buộc event_type của auto_notifications);
 --   * private.auto_assistant_signals (hàng tín hiệu) và private.auto_assistant_signal_prefs (cài đặt + bộ đếm theo người, theo mã);
---   * thiết lập `ai_assistant.proactive` (V696 đặt {"mode":"off"}: không ghi, không gửi gì);
+--   * thiết lập `ai_assistant.proactive` (V697 đặt {"mode":"off"}: không ghi, không gửi gì);
 --   * trigger BEFORE INSERT trên auto_notifications (~2–3 nghìn dòng/ngày, không phải bảng nóng) nhận ra bốn việc kẹt từ thông báo
 --     mà hai trigger capture đang có vừa tạo: A1 chiến dịch bị hệ thống tạm dừng, A2 tài khoản mất đăng nhập / checkpoint,
 --     A3 chiến dịch chạy hết data khi lịch còn ngày. Ở chế độ gửi, thông báo cũ bị thay bằng tin chủ động (không gửi hai bản);
@@ -17,7 +17,7 @@
 --
 -- Phát hiện không dùng AI; câu chữ là mẫu cố định điền số. Không đọc bảng nóng theo kiểu quét: A1–A3 đọc dòng chiến dịch / tài
 -- khoản theo khoá chính, A4 đọc chiến dịch theo staff_id (auto_campaigns_staff_id_idx) chỉ cho nhân viên Desktop đang tắt app.
--- Gỡ: migrations/rollback_v696_aka_assistant_proactive.sql (xoá cả thông báo assistant.proactive và mục hộp Trợ lý aka của nó).
+-- Gỡ: migrations/rollback_v697_aka_assistant_proactive.sql (xoá cả thông báo assistant.proactive và mục hộp Trợ lý aka của nó).
 
 BEGIN;
 SET LOCAL lock_timeout = '3s';
@@ -25,26 +25,26 @@ SET LOCAL statement_timeout = '60s';
 
 DO $pre$
 BEGIN
-  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v696_%') THEN
-    RAISE EXCEPTION 'V696: sổ migration đã có V696, không chạy lại';
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v697_%') THEN
+    RAISE EXCEPTION 'V697: sổ migration đã có V697, không chạy lại';
   END IF;
   IF to_regclass('private.auto_assistant_signals') IS NOT NULL OR to_regclass('private.auto_assistant_signal_prefs') IS NOT NULL THEN
-    RAISE EXCEPTION 'V696: bảng tín hiệu đã có';
+    RAISE EXCEPTION 'V697: bảng tín hiệu đã có';
   END IF;
   IF (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
        WHERE c.conrelid = 'public.auto_notifications'::regclass AND c.conname = 'auto_notifications_event_type_check')
      IS DISTINCT FROM 'CHECK ((event_type = ANY (ARRAY[''campaign.status_changed''::text, ''account.status_changed''::text, ''report.scheduled''::text, ''data_group.membership_changed''::text, ''system.test''::text, ''system.verify_email''::text, ''package.expiring''::text, ''assistant.result''::text, ''report.morning''::text])))' THEN
-    RAISE EXCEPTION 'V696: danh sách loại thông báo khác bản đọc 30/11/2026';
+    RAISE EXCEPTION 'V697: danh sách loại thông báo khác bản đọc 30/11/2026';
   END IF;
   IF to_regprocedure('private.aka_agent_notification_refresh_channel_state(bigint,text)') IS NULL
      OR to_regprocedure('private.aka_agent_notification_setting(text,text)') IS NULL
      OR to_regprocedure('private.aka_agent_notification_enabled()') IS NULL
      OR to_regprocedure('private.aka_agent_ai_assistant_notice_allowed(bigint,bigint)') IS NULL
      OR to_regprocedure('public.aka_agent_app_access_staff_allowed(bigint,text)') IS NULL THEN
-    RAISE EXCEPTION 'V696: thiếu hàm nền (trung tâm thông báo V457, hộp Trợ lý aka V624)';
+    RAISE EXCEPTION 'V697: thiếu hàm nền (trung tâm thông báo V457, hộp Trợ lý aka V624)';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.auto_notifications'::regclass AND tgname = 'trg_aka_agent_proactive_divert') THEN
-    RAISE EXCEPTION 'V696: trigger đã có';
+    RAISE EXCEPTION 'V697: trigger đã có';
   END IF;
 END
 $pre$;
@@ -59,7 +59,7 @@ ALTER TABLE public.auto_notifications ADD CONSTRAINT auto_notifications_event_ty
 -- 2. Thiết lập (tắt) ----------------------------------------------------------------------------------------------------------
 INSERT INTO public.auto_system_settings (key, value, description, is_secret, is_active)
 VALUES ('ai_assistant.proactive', '{"mode":"off"}',
-        'Trợ lý aka chủ động (V696). mode: off | shadow (chỉ ghi tín hiệu) | admin_akabiz | orgs (+organizationIds) | all. '
+        'Trợ lý aka chủ động (V697). mode: off | shadow (chỉ ghi tín hiệu) | admin_akabiz | orgs (+organizationIds) | all. '
         || 'Người ngoài nhóm gửi được ghi như shadow. Tuỳ chọn: signals {"A1":true,...}, dailyCap (3), stuckExtra (2), '
         || 'quietStart ("21:00"), quietEnd ("07:00"), holdSeconds (60), remindHours (24), push (true), email (true).',
         false, true)
@@ -91,7 +91,7 @@ CREATE TABLE private.auto_assistant_signals (
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 COMMENT ON TABLE private.auto_assistant_signals IS
-  'V696 Trợ lý aka chủ động: mỗi dòng là một việc cần khách biết (A1 chiến dịch bị dừng, A2 tài khoản mất đăng nhập, A3 hết data, A4 app máy tính chưa mở). Giữ 30 ngày.';
+  'V697 Trợ lý aka chủ động: mỗi dòng là một việc cần khách biết (A1 chiến dịch bị dừng, A2 tài khoản mất đăng nhập, A3 hết data, A4 app máy tính chưa mở). Giữ 30 ngày.';
 -- Mỗi (người, mã, đối tượng) chỉ một tín hiệu đang mở.
 CREATE UNIQUE INDEX uq_auto_assistant_signals_open ON private.auto_assistant_signals (staff_id, code, subject_key)
   WHERE status IN ('pending', 'shadow', 'sent');
@@ -112,7 +112,7 @@ CREATE TABLE private.auto_assistant_signal_prefs (
   PRIMARY KEY (staff_id, code)
 );
 COMMENT ON TABLE private.auto_assistant_signal_prefs IS
-  'V696: mỗi (người, mã tín hiệu) bật / tắt ("Đừng báo loại này") và bộ đếm gửi / bấm nút / hữu ích.';
+  'V697: mỗi (người, mã tín hiệu) bật / tắt ("Đừng báo loại này") và bộ đếm gửi / bấm nút / hữu ích.';
 
 ALTER TABLE private.auto_assistant_signals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.auto_assistant_signal_prefs ENABLE ROW LEVEL SECURITY;
@@ -735,11 +735,11 @@ $cron$;
 DO $post$
 BEGIN
   IF (SELECT value FROM public.auto_system_settings WHERE key = 'ai_assistant.proactive') IS NULL THEN
-    RAISE EXCEPTION 'V696: thiếu thiết lập ai_assistant.proactive';
+    RAISE EXCEPTION 'V697: thiếu thiết lập ai_assistant.proactive';
   END IF;
   IF has_function_privilege('anon', 'public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)', 'EXECUTE')
      OR has_function_privilege('aka_agent_desktop', 'public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'V696: RPC lộ quyền';
+    RAISE EXCEPTION 'V697: RPC lộ quyền';
   END IF;
 END
 $post$;

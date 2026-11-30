@@ -1,4 +1,4 @@
--- Gỡ V696 (Trợ lý aka chủ động, đợt 1). Xoá tin `assistant.proactive` (mục hộp Trợ lý aka của nó xoá theo khoá ngoại), bảng tín hiệu,
+-- Gỡ V697 (Trợ lý aka chủ động, đợt 1). Xoá tin `assistant.proactive` (mục hộp Trợ lý aka của nó xoá theo khoá ngoại), bảng tín hiệu,
 -- trigger, hàm, job, thiết lập; trả ràng buộc loại thông báo về bản 30/11/2026. Thông báo cũ (chiến dịch / tài khoản) đã bị thay
 -- bằng tin chủ động trong lúc bật thì không tạo lại.
 BEGIN;
