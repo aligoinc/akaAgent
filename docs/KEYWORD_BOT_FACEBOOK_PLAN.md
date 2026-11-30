@@ -2,7 +2,7 @@
 
 > **Trạng thái:** phương án bản 7 (30/11/2026), đã thử trên Messenger thật 10:32–11:06 VN (mục 8). **Anh bảo "code đi" 30/11/2026: đã code xong phần
 > database (V692), block + element (V693), bộ chạy và trang trong app ở worktree `.claude/worktrees/keyword-bot-facebook`, nhánh
-> `claude/keyword-bot-facebook`; chưa commit, chưa build; V692 / V693 đã apply 14:43 VN 30/11 (công tắc off).** Tình trạng, khác biệt so với phương án và cách kiểm ở mục 12.
+> `claude/keyword-bot-facebook`; [PR #857](https://github.com/aligoinc/akaAgent/pull/857) vào `dev_3` (mở 30/11 theo yêu cầu "Commit, mở PR"), chưa merge, chưa build Desktop; V692 / V693 đã apply 14:43 VN 30/11 (công tắc off).** Tình trạng, khác biệt so với phương án và cách kiểm ở mục 12.
 > Số liệu lấy bằng truy vấn chỉ đọc trên `akachat` và đọc code `dev_3` `beb9cab5`, ChatApi `dev` `32cc526`,
 > Chat Web `dev_1` `f6ab53b`, WebApp `dev_1` ngày 30/11/2026.
 >
