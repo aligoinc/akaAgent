@@ -23,3 +23,11 @@
 .message-opt-out-success { color: var(--success, #22a06b); font-size: 12px; }
 .message-opt-out-pagination, .message-opt-out-pagination > div { display: flex; align-items: center; gap: 12px; }
 .message-opt-out-pagination { justify-content: space-between; color: var(--text-secondary); font-size: 13px; }
+.message-opt-out-tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-primary); }
+.message-opt-out-tabs button { border: 0; background: transparent; color: var(--text-secondary); padding: 6px 12px; border-radius: var(--radius-sm); font-size: 13px; cursor: pointer; }
+.message-opt-out-tabs button.active { background: var(--bg-elevated); color: var(--text-primary); font-weight: 600; }
+.message-opt-out-subheading { margin-top: -6px; }
+.email-suppression-hint { margin: 0; color: var(--text-secondary); font-size: 13px; }
+.email-suppression-error { color: var(--danger, #d64545); font-size: 13px; }
+.email-suppression-table { min-width: 860px; }
+.email-suppression-table th:nth-child(2), .email-suppression-table td:nth-child(2) { text-align: left; }

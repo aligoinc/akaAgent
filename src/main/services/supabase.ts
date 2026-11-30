@@ -22,6 +22,7 @@ import * as zaloApiErrorLogRepo from '../data/repositories/zaloApiErrorLogReposi
 import * as systemSettingsRepo from '../data/repositories/systemSettingsRepository'
 import * as zaloPhoneCheckRepo from '../data/repositories/zaloPhoneCheckRepository'
 import * as emailTrackingRepo from '../data/repositories/emailTrackingRepository'
+import * as emailSuppressionRepo from '../data/repositories/emailSuppressionRepository'
 import * as dataGroupRepo from '../data/repositories/dataGroupRepository'
 import * as runtimeClockRepo from '../data/repositories/runtimeClockRepository'
 import * as findDataPushRepo from '../data/repositories/findDataPushRepository'
@@ -444,6 +445,7 @@ export class SupabaseService {
   listCampaignDetailsPage(query: CampaignDetailPageQuery) { return campaignRepo.listCampaignDetailsPage(query) }
   createCampaignDetail(action: CreateCampaignDetailInput) { return campaignRepo.createCampaignDetail(action) }
   deleteCampaignDetail(id: number) { return campaignRepo.deleteCampaignDetail(id) }
+  checkEmailSuppressions(emails: string[]) { return emailSuppressionRepo.checkEmailSuppressions(emails) }
   createEmailMessageTracking(input: emailTrackingRepo.CreateEmailMessageTrackingInput) {
     return emailTrackingRepo.createEmailMessageTracking(input)
   }

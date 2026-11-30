@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, RefreshCw, Search, UserRound } from 'lucide-react'
 import type { MessageOptOutCustomerPage } from '../../../../shared/messageOptOutCustomers'
 import './messageOptOutCustomers.css'
+import EmailSuppressionsSettings from './EmailSuppressionsSettings'
 
 const dateFormat = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
 })
 
-function formatDate(value: string | null): string {
+export function formatOptOutDate(value: string | null): string {
   if (!value || !Number.isFinite(Date.parse(value))) return '—'
   const parts = dateFormat.formatToParts(new Date(value))
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)?.value || ''
@@ -25,6 +26,27 @@ function CustomerAvatar({ url }: { url: string | null }) {
 }
 
 export default function MessageOptOutCustomersSettings() {
+  const [tab, setTab] = useState<'zalo' | 'email'>('zalo')
+  const [emailRevision, setEmailRevision] = useState(0)
+  const heading = <div className="message-opt-out-heading">
+    <h3>Khách hàng từ chối nhận tin</h3>
+    <div className="message-opt-out-tabs" role="tablist" aria-label="Loại danh sách">
+      <button type="button" role="tab" aria-selected={tab === 'zalo'} className={tab === 'zalo' ? 'active' : ''} onClick={() => setTab('zalo')}>Zalo</button>
+      <button type="button" role="tab" aria-selected={tab === 'email'} className={tab === 'email' ? 'active' : ''} onClick={() => setTab('email')}>Email không nhận được thư</button>
+    </div>
+  </div>
+  if (tab === 'email') return <div className="message-opt-out-settings">
+    {heading}
+    <div className="message-opt-out-heading message-opt-out-subheading">
+      <span />
+      <button type="button" className="btn btn-secondary" onClick={() => setEmailRevision(value => value + 1)}><RefreshCw size={14} /> Tải lại</button>
+    </div>
+    <EmailSuppressionsSettings revision={emailRevision} />
+  </div>
+  return <ZaloOptOutCustomers heading={heading} />
+}
+
+function ZaloOptOutCustomers({ heading }: { heading: ReactNode }) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
@@ -49,8 +71,9 @@ export default function MessageOptOutCustomersSettings() {
   const totalPages = Math.max(1, Math.ceil((result?.total || 0) / (result?.pageSize || 50)))
   const reload = () => setRevision(value => value + 1)
   return <div className="message-opt-out-settings">
-    <div className="message-opt-out-heading">
-      <h3>Khách hàng từ chối nhận tin</h3>
+    {heading}
+    <div className="message-opt-out-heading message-opt-out-subheading">
+      <span />
       <button type="button" className="btn btn-secondary" onClick={reload} disabled={loading}>
         <RefreshCw size={14} /> Tải lại
       </button>
@@ -78,11 +101,11 @@ export default function MessageOptOutCustomersSettings() {
                   <td className="message-opt-out-nowrap">{item.phone || '—'}</td>
                   <td>{item.email || '—'}</td>
                   <td>{item.zaloGlobalId || '—'}</td>
-                  <td className="message-opt-out-nowrap">{formatDate(item.confirmedAt)}</td>
+                  <td className="message-opt-out-nowrap">{formatOptOutDate(item.confirmedAt)}</td>
                   <td>{item.sourceCampaignName || '—'}</td>
                   <td>{item.sourceDetailId ? <div className="message-opt-out-detail">
                     <span>{item.sourceActionName || '—'}</span>
-                    <span>{formatDate(item.sourceSentAt)}</span>
+                    <span>{formatOptOutDate(item.sourceSentAt)}</span>
                     <span className="message-opt-out-success">{item.sourceStatus || '—'}</span>
                   </div> : '—'}</td>
                 </tr>)}

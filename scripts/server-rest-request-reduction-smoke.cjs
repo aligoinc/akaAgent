@@ -212,6 +212,10 @@ module.exports = Scheduler`, { Date: fake.Date })
     scheduler.rememberPreclaimLimitSkip(zaloAccount(), blocked({ id: 11 }), { ok: false, retryAfterMs: 0 })
     scheduler.rememberPreclaimLimitSkip(zaloAccount(), blocked({ id: 12, updatedAt: undefined }), { ok: false, retryAfterMs: 3_600_000 })
     assert.equal(scheduler.preclaimLimitSkips.size, 0)
+    // Email cũng nhớ như Zalo: tài khoản email chạm giới hạn ngày thì không đọc lại ~10 lượt DB mỗi tick tới 00:00.
+    scheduler.rememberPreclaimLimitSkip(zaloAccount({ flatformType: 'email' }), blocked({ id: 14 }), { ok: false, retryAfterMs: 3_600_000 })
+    assert.equal(scheduler.shouldSkipPreclaimLimitedCampaign(zaloAccount({ flatformType: 'email' }), blocked({ id: 14 })), true)
+    scheduler.preclaimLimitSkips.delete(14)
     scheduler.rememberPreclaimLimitSkip(zaloAccount(), blocked({ id: 13 }), { ok: false, isActionDisabled: true })
     fake.clock.now += 5 * 60_000 - 1
     assert.equal(scheduler.shouldSkipPreclaimLimitedCampaign(zaloAccount(), blocked({ id: 13 })), true)
@@ -310,7 +314,7 @@ class Scheduler {
   ${method('shouldSkipPreclaimLimitedCampaign')}
   ${method('runAccountCampaignQueue')}
 }
-module.exports = Scheduler`, { Date: fake.Date })
+module.exports = Scheduler`, { Date: fake.Date, isWebAccountPlatform: platform => platform === 'web' })
     const reads = []
     const executed = []
     const rows = new Map([[10, blocked({ status: 'chờ xử lý' })], [11, { id: 11, accountId: 2, status: 'chờ xử lý', updatedAt: 'u2' }]])
@@ -325,6 +329,8 @@ module.exports = Scheduler`, { Date: fake.Date })
       isRealtimeCampaignDisabledForRuntime: () => false,
       isWithinCampaignDispatchSchedule: () => true,
       hasFailedAccountRun: () => false,
+      hasActiveLaneRun: () => false,
+      legacyRunAccounts: new Set(),
       executeCampaign: async (_account, campaign) => { executed.push(campaign.id) },
       supabase: { getCampaign: async id => { reads.push(id); return { ...rows.get(id), isDelete: false } } }
     })

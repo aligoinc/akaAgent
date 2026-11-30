@@ -166,6 +166,8 @@ import { ZaloApiError } from 'zca-js'
 import { ZaloRuntimeService, type ZaloForwardMessageResult, type ZaloForwardMessageTargetResult, type ZaloFoundUser, type ZaloFriendRecommendationProfile, type ZaloJoinGroupLinkResult, type ZaloMessageSendResult, type ZaloOutgoingText, type ZaloSentFriendRequestProfile } from './zaloRuntimeService'
 import { convertHtmlToZaloMessage } from './zaloFormattedContent'
 import { EmailRuntimeService, type EmailRecipientCheckResult } from './emailRuntimeService'
+import { classifyEmailSendFailure, isEmailSenderSideFailure, planEmailSenderFailure, type EmailSendFailure } from './emailSendFailure'
+import { emailSuppressionReasonLabel, normalizeEmailSuppressionAddress, type EmailSuppressionMatch } from '../../shared/emailSuppressions'
 import * as campaignRunEventRepo from '../data/repositories/campaignRunEventRepository'
 import type { ZaloGroupContactInput, ZaloUserContactInput } from '../data/repositories/accountContactRepository'
 import {
@@ -1114,6 +1116,8 @@ export class CampaignScheduler {
   private activeCampaignRunUnits = new Map<number, CampaignRunUnitLease>()
   private failedCampaignRuns = new Map<number, FailedCampaignRun>()
   private attemptedRunErrorPolicies = new Set<number>()
+  /** Số lỗi kết nối máy chủ thư liên tiếp theo chiến dịch email (chỉ trong RAM; gửi được một lá thì về 0). */
+  private emailTransientFailureStreaks = new Map<number, number>()
   private failedRunErrorPolicies = new Map<number, unknown>()
   private sendExclusionProfileErrors = new WeakMap<ZaloResolvedTarget, unknown>()
   private sendExclusionRuns = new Map<number, SendExclusionSnapshot>()
@@ -4187,8 +4191,8 @@ export class CampaignScheduler {
 
   /**
    * A steady preclaim block (note already current) is recomputed every tick by
-   * ~10 reads that cannot change the outcome before retryAfter. Zalo only:
-   * Facebook queues also drive web enrichment from each executeCampaign return.
+   * ~10 reads that cannot change the outcome before retryAfter. Zalo and email
+   * only: Facebook queues also drive web enrichment from each executeCampaign return.
    * A note that shows the remaining minutes is rechecked when that minute
    * changes, so the note and its run-log line still update every minute.
    */
@@ -4198,7 +4202,8 @@ export class CampaignScheduler {
     limitStatus: AccountActionLimitStatus,
     showsRemainingMinutes = false
   ): void {
-    if (String(account.flatformType || '').trim().toLowerCase() !== 'zalo' || !campaign.updatedAt) return
+    const platform = String(account.flatformType || '').trim().toLowerCase()
+    if ((platform !== 'zalo' && platform !== 'email') || !campaign.updatedAt) return
     const retryAfterMs = limitStatus.retryAfterMs
     if (typeof retryAfterMs === 'number' && !(retryAfterMs > 0)) return
     let waitMs = typeof retryAfterMs === 'number'
@@ -13657,6 +13662,9 @@ export class CampaignScheduler {
       const actionDetail = this.getZaloActionDetailFromStep(step)
       if (!actionDetail) continue
 
+      // Lỗi phía người gửi (mạng, hạn mức ngày, sai đăng nhập): trả người nhận về hàng đợi và dừng lượt.
+      this.applyHelperMilestoneControls(summary, actionDetail)
+
       if ((!managesActionResult(campaign.id) || !actionDetail.actionCode) && (actionDetail.createDetail === false || !actionDetail.status)) {
         await this.logHelperMilestoneProgress(campaign, actionDetail, null)
         continue
@@ -19180,6 +19188,30 @@ export class CampaignScheduler {
       }
     }
 
+    // Email đã ghi là không nhận được thư trong tổ chức (V694): không kiểm lại, không gửi. Đọc lỗi thì gửi như cũ.
+    const suppressed = await this.findEmailSuppression(to)
+    if (suppressed) {
+      return {
+        ok: false,
+        skipped: true,
+        detail: {
+          createDetail: true,
+          actionCode,
+          actionName,
+          status: 'không tồn tại',
+          errorCode: EMAIL_RECIPIENT_NOT_FOUND_ERROR_CODE,
+          log: `Bỏ qua ${to}: email này không nhận được thư (${emailSuppressionReasonLabel(suppressed.reason).toLowerCase()}), đã có trong danh sách từ chối nhận tin`,
+          data: {
+            to,
+            subject: String(options.subject || ''),
+            emailSuppression: { reason: suppressed.reason, firstSeenAt: suppressed.firstSeenAt }
+          },
+          countsTowardLimit: false,
+          countsTowardBadTarget: false
+        }
+      }
+    }
+
     const recipientCheck: EmailRecipientCheckResult = await this.emailRuntime
       .checkRecipientExists(account.id, to)
       .catch(err => ({
@@ -19218,10 +19250,17 @@ export class CampaignScheduler {
       const renderedBody = this.renderZaloTemplate(variant.content, options.inputData, undefined, false, businessNow)
       return { subject, content: await this.rewriteEmailPlainTextBodyForRun(account, campaign, options, renderedBody), media: variant.media }
     }
-    const prepared = this.campaignContentPreparationRuns.has(campaign.id)
-      ? await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null, prepareEmail)
-      : await prepareEmail({ content: String(options.body || ''), subject: String(options.subject || ''),
-          media: (options.attachments || []).map(item => String(item || '').trim()).filter(Boolean) })
+    let prepared: { subject?: string; content: string; media?: string[] }
+    try {
+      prepared = this.campaignContentPreparationRuns.has(campaign.id)
+        ? await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null, prepareEmail)
+        : await prepareEmail({ content: String(options.body || ''), subject: String(options.subject || ''),
+            media: (options.attachments || []).map(item => String(item || '').trim()).filter(Boolean) })
+    } catch (err) {
+      // Lấy nội dung / giờ DB lỗi (thường do mạng) trước khi gửi: chưa có thư nào đi, người nhận về hàng đợi.
+      return this.handleEmailSenderSideFailure(account, campaign, to, { kind: 'transient' },
+        err instanceof Error ? err.message : String(err))
+    }
     const subject = prepared.subject || ''
     const body = prepared.content
     const attachments = prepared.media
@@ -19239,6 +19278,7 @@ export class CampaignScheduler {
           enableClickTracking: options.enableClickTracking === true
         }
       })
+      this.emailTransientFailureStreaks.delete(campaign.id)
       return {
         ok: true,
         emailTrackingMessageId: result.trackingMessageId,
@@ -19259,6 +19299,12 @@ export class CampaignScheduler {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
+      // sendEmail luôn ném EmailSendError đã phân loại; lỗi lạ thì coi như không rõ đã gửi hay chưa (giữ cách cũ).
+      const failure = classifyEmailSendFailure(err, true)
+      if (isEmailSenderSideFailure(failure)) {
+        return this.handleEmailSenderSideFailure(account, campaign, to, failure, message)
+      }
+      this.emailTransientFailureStreaks.delete(campaign.id)
       return {
         ok: false,
         detail: {
@@ -19267,10 +19313,102 @@ export class CampaignScheduler {
           actionName,
           status: 'thất bại',
           log: `Gửi email thất bại đến ${to}: ${message}`,
-          data: { to, error: message },
-          countsTowardLimit: true,
+          data: { to, error: message, failureKind: failure.kind },
+          // Máy chủ thư từ chối lá thư (dung lượng, nội dung) thì thư chưa đi: không tính lượt.
+          countsTowardLimit: failure.kind !== 'rejected',
           countsTowardBadTarget: true
         }
+      }
+    }
+  }
+
+  private async findEmailSuppression(to: string): Promise<EmailSuppressionMatch | null> {
+    const email = normalizeEmailSuppressionAddress(to)
+    if (!email) return null
+    try {
+      return (await this.supabase.checkEmailSuppressions([email])).get(email) || null
+    } catch (err) {
+      console.warn('[EmailRuntime] failed to read email suppressions, sending as usual:', err)
+      return null
+    }
+  }
+
+  /**
+   * Lỗi phía người gửi mà chắc chắn chưa có thư nào đi (mạng, hạn mức ngày của máy chủ thư, sai đăng nhập):
+   * không ghi "thất bại", không tính lượt; người nhận về lại hàng đợi. Lỗi tự hết được thì khoá thao tác
+   * "Gửi email" của tài khoản một lúc rồi app tự chạy tiếp; lỗi cần người sửa thì tạm dừng chiến dịch.
+   */
+  private async handleEmailSenderSideFailure(
+    account: AutoAccount,
+    campaign: Campaign,
+    to: string,
+    failure: EmailSendFailure,
+    rawMessage: string
+  ): Promise<EmailActionHelperResult> {
+    const actionCode = 'email_send'
+    const actionName = 'Gửi email'
+    const streak = failure.kind === 'transient'
+      ? (this.emailTransientFailureStreaks.get(campaign.id) || 0) + 1
+      : 0
+    // Chuỗi chỉ đếm lỗi kết nối liên tiếp; máy chủ đã trả lời (hết hạn mức, sai cấu hình) thì đếm lại từ đầu.
+    if (failure.kind === 'transient') this.emailTransientFailureStreaks.set(campaign.id, streak)
+    else this.emailTransientFailureStreaks.delete(campaign.id)
+    const plan = planEmailSenderFailure(failure, streak)
+    console.warn('[EmailRuntime] sender-side send failure:', {
+      campaignId: campaign.id, accountId: account.id, kind: failure.kind, responseCode: failure.responseCode, message: rawMessage
+    })
+
+    // Không ném lỗi ra ngoài: ném ở đây thì lượt chạy hỏng và bước dọn lượt đánh người nhận "hoàn thành" dù thư chưa đi.
+    // Ghi khoá / tạm dừng không được (thường cùng lúc mất mạng) thì người nhận vẫn về hàng đợi, lượt sau thử lại.
+    const note = await this.runCampaignErrorPolicy(campaign.id, async () => {
+      if (plan.pauseCampaign) {
+        const pauseNote = plan.note()
+        try {
+          await this.updateErrorPolicyCampaign(campaign, { status: 'tạm dừng', note: pauseNote })
+          this.emailTransientFailureStreaks.delete(campaign.id)
+        } catch (err) {
+          console.warn('[EmailRuntime] failed to pause campaign after sender-side failure:', err)
+        }
+        return pauseNote
+      }
+      let nowMs = Date.now()
+      try {
+        const dbNowMs = new Date((await this.supabase.getRuntimeClock()).dbNow).getTime()
+        if (Number.isFinite(dbNowMs)) nowMs = dbNowMs
+      } catch (err) {
+        console.warn('[EmailRuntime] failed to read DB clock for email lock:', err)
+      }
+      const until = new Date(nowMs + (plan.lockMinutes || 0) * 60_000)
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
+      }).formatToParts(until).map(part => [part.type, part.value]))
+      const lockNote = plan.note(`${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`)
+      try {
+        await this.supabase.disableAccountActions(account.id, [actionCode], plan.lockMinutes, {
+          reason: lockNote,
+          dateEnable: until.toISOString()
+        })
+        try { this.mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED) } catch {}
+        return lockNote
+      } catch (err) {
+        console.warn('[EmailRuntime] failed to lock email sending after sender-side failure:', err)
+        return plan.note()
+      }
+    })
+
+    return {
+      ok: false,
+      detail: {
+        createDetail: false,
+        actionCode,
+        actionName,
+        log: `Chưa gửi được email đến ${to}: ${plan.shortReason}`,
+        data: { to, error: rawMessage, failureKind: failure.kind },
+        countsTowardLimit: false,
+        countsTowardBadTarget: false,
+        resetInputToPending: true,
+        pendingNote: note,
+        stopAfterTarget: true
       }
     }
   }

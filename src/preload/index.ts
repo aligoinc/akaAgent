@@ -51,6 +51,7 @@ import { DESKTOP_UI_IPC, type DesktopPollingSettings, type DesktopCampaignPageQu
 import type { AuthRenewalRecheckResult, AuthRenewalRequired, ChatWebState, CrmWebDescriptor, LoginScreenContent, RenewalWebDescriptor, RenewalWebState } from '../shared/types'
 import { FACEBOOK_LOGIN_IPC, type FacebookImportInput, type FacebookImportState, type FacebookLoginMetadata, type FacebookCredentialUpdate } from '../shared/facebookLogin'
 import { MESSAGE_OPT_OUT_CUSTOMERS_IPC, type MessageOptOutCustomerQuery, type MessageOptOutCustomerPage } from '../shared/messageOptOutCustomers'
+import { EMAIL_SUPPRESSIONS_LIST_IPC, EMAIL_SUPPRESSIONS_REMOVE_IPC, type EmailSuppressionQuery, type EmailSuppressionPage } from '../shared/emailSuppressions'
 import { BROWSER_RUN_LIMITS_IPC, type BrowserRunLimits, type SaveBrowserRunLimitsResult } from '../shared/browserRunLimits'
 import { CAMPAIGN_TYPE_VISIBILITY_IPC, type CampaignTypeVisibilityResult, type CampaignVisibilityChange } from '../shared/campaignTypeVisibility'
 import { RENEWAL_REMINDER_IPC, type RenewalReminderExternalResult, type RenewalReminderOpenResult } from '../shared/renewalReminderDesktop'
@@ -122,6 +123,8 @@ const electronAPI = {
     }
   },
   listMessageOptOutCustomers: (query?: MessageOptOutCustomerQuery): Promise<MessageOptOutCustomerPage> => ipcRenderer.invoke(MESSAGE_OPT_OUT_CUSTOMERS_IPC, query),
+  listEmailSuppressions: (query?: EmailSuppressionQuery): Promise<EmailSuppressionPage> => ipcRenderer.invoke(EMAIL_SUPPRESSIONS_LIST_IPC, query),
+  removeEmailSuppression: (id: number): Promise<void> => ipcRenderer.invoke(EMAIL_SUPPRESSIONS_REMOVE_IPC, id),
   admin: adminAPI,
   staffManagement: staffManagementAPI,
   appAccess: appAccessAPI,
