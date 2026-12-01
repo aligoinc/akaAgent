@@ -40,9 +40,22 @@
   },
   "switch": {
     "key": "ai_assistant.sales_today",
-    "value": {"audience": "admin_akabiz"},
+    "value": {
+      "audience": "admin_akabiz"
+    },
     "effect": "Chỉ admin akaBiz: hàm /data/today và tin nhắc A5 (aka_agent_sales_today_allowed). Mở cho mọi khách: {\"audience\":\"all\"}; tắt riêng khối Chào ngày mới: thêm \"morning\": false; tắt hẳn: {\"audience\":\"off\"}."
   },
   "pending": "Bảng tạm public.ops_migration_stage_20261201 (id 697, 700, 701) chưa xoá: chỉ chứa nội dung tệp migration, RLS bật, chỉ service_role.",
-  "rollback": ["migrations/rollback_v701_aka_assistant_reply_waiting.sql", "migrations/rollback_v700_aka_assistant_sales_today.sql (sau V701)"]
+  "rollback": [
+    "migrations/rollback_v701_aka_assistant_reply_waiting.sql",
+    "migrations/rollback_v700_aka_assistant_sales_today.sql (sau V701)"
+  ],
+  "first_run": {
+    "job_143_at_vn": "2026-12-01 18:13:00",
+    "status": "succeeded",
+    "took": "1,7 s",
+    "a5_signals": 0,
+    "note": "0 tín hiệu là đúng: công tắc admin_akabiz (3 nhân viên) và không ai có khách đang chờ trong Chat lúc đó",
+    "job_142_after_apply": "chạy mỗi phút 11:02–11:13 UTC, 23–310 ms, không lỗi"
+  }
 }
