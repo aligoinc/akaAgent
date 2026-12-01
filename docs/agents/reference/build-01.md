@@ -181,6 +181,12 @@ chạy bằng `nohup` tách khỏi phiên nên không bị dừng giữa chừng
 (`v663`, `v684`) hỏng khi máy chạy VMware: chạy lại lúc rảnh. `facebook-page-identity-smoke-test.cjs` hỏng từ trước (harness thiếu
 `isNativeGroupPostShare`). `campaign-schedule-ai-ui-smoke-patched` trong `run-reruns.sh` nay trỏ vào `patched-schedule-ai-clock/`.
 
+**Bản Windows riêng gửi một khách (01/12/2026, 11.0.0 + bản sửa form Quản lý proxy).** Worktree tách rời (`git worktree add --detach`) từ
+đúng commit đã phát hành (`234b16d8`) rồi `git apply` bản vá, không lấy `dev_3` mới; giữ nguyên số bản để khách nhận bản phát hành kế tiếp qua
+bộ cập nhật (bản đó phải có bản sửa, không thì khách mất). Hậu kiểm bằng cách so `app.asar` với bộ cài đã phát hành: `out/main`, preload, thư viện
+phải trùng; đổi một file giao diện làm đổi tên mọi chunk import nó, nên so nội dung sau khi bỏ mã băm trong tên. Script `dist/build-11.0.0-proxy-work/`,
+bộ cài + zip `dist/build-11.0.0-proxy/`.
+
 **Mẹo hậu kiểm trên máy Mac.** Thử SQLite trong app đóng gói:
 `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/akaAgent probe.js` và require
 `Resources/app.asar/node_modules/better-sqlite3` (đường `app.asar.unpacked` lỗi `Cannot find module

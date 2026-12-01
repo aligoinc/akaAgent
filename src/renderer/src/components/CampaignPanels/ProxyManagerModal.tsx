@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Plus, Save, TestTube2, Trash2, X } from 'lucide-react'
 import { AutoAccount, AutoProxy, ProxyProtocol, ProxyTestResult } from '../../../../shared/types'
 import { useAuthStore } from '../../stores/authStore'
@@ -84,6 +84,8 @@ export default function ProxyManagerModal({
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const testResultRef = useRef<HTMLDivElement>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
 
   const selectedProxy = useMemo(
     () => proxies.find(proxy => proxy.id === selectedProxyId) || null,
@@ -132,6 +134,15 @@ export default function ProxyManagerModal({
     setTestResult(null)
     setError(null)
   }, [selectedProxy])
+
+  // Cửa sổ thấp thì phần nhập phải cuộn: kết quả kiểm tra / câu lỗi nằm cuối nên tự đưa vào tầm nhìn.
+  useEffect(() => {
+    if (testResult) testResultRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [testResult])
+
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
 
   const buildPayload = (): Partial<AutoProxy> => {
     const payload: Partial<AutoProxy> = {
@@ -392,7 +403,7 @@ export default function ProxyManagerModal({
                 </button>
               </div>
               {testResult && (
-                <div className={`proxy-test-result ${testResult.ok ? 'is-ok' : 'is-fail'}`}>
+                <div ref={testResultRef} className={`proxy-test-result ${testResult.ok ? 'is-ok' : 'is-fail'}`}>
                   <strong>{testResult.ok ? 'Kết nối thành công' : 'Kết nối thất bại'}</strong>
                   <span>{testResult.testUrl} - {testResult.latencyMs}ms{testResult.ip ? ` - IP ${testResult.ip}` : ''}</span>
                   {testResult.error && <em>{testResult.error}</em>}
@@ -400,7 +411,7 @@ export default function ProxyManagerModal({
               )}
             </div>
 
-            {error && <div className="account-info-error">{error}</div>}
+            {error && <div ref={errorRef} className="account-info-error">{error}</div>}
           </div>
         </div>
 
