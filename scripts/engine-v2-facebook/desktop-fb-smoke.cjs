@@ -30,6 +30,7 @@ const V603 = require('../build-v603-sql.cjs')
 const V616 = require('../build-v616-sql.cjs')
 const V617 = require('../build-v617-sql.cjs')
 const V683 = require('../build-v683-sql.cjs')
+const V703 = require('../build-v703-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -1775,6 +1776,62 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
       assert.deepEqual(r.rows, rowOf(V597.FB48.title, 'FB48'))
       assert.deepEqual(r.inputs, ['hoàn thành'])
       assert.equal(r.quota, 1); assert.equal(r.streak, 1)
+    })
+
+    // V703 (anh chốt 01/12/2026, câu 11890): block 2871 chờ tiếp khi Facebook còn "Đang đăng" (tối đa 5 phút); hết giờ vẫn "Đang đăng" hoặc Facebook
+    // ghi "Network request timed out" thì trả câu FB30, Facebook ghi "Bạn tạm thời bị chặn thực hiện thao tác này" thì trả câu FB05. Dấu hiệu
+    // "message" đổi dòng lịch sử không mã ra mã có sẵn; chính sách riêng ở đăng nhóm: FB30 như FB42, FB05 như FB50.
+    await db.query(`BEGIN;\n${V703.POLICIES_SQL}\nCOMMIT;`)
+    const v703Signs = [...v683Signs, ...normalizeSigns(V703.NEW_SIGNS)]
+
+    await check('V703: FB30 "chưa xác nhận được bài" → xử lý y FB42 (thất bại, tính lượt, data đóng, cộng chuỗi, chạy tiếp), dòng tiến trình ⚠️ vì chưa rõ bài lên chưa', async () => {
+      if (!fb42) fb42 = await v597Run()
+      const r = await v597Run({ verifyMessage: V703.FB30.title, signs: v703Signs })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', V703.FB30.code, 'unknown']])
+      assert.deepEqual(r.rows, rowOf(V703.FB30.title, 'FB30'))
+      assert.deepEqual([r.inputs, r.quota, r.streak, r.campaign.status, r.clicks], [fb42.inputs, fb42.quota, fb42.streak, fb42.campaign.status, fb42.clicks])
+      assert.deepEqual(r.marks, ['unknown'], 'dấu gửi ghi chưa rõ đã giao')
+      assert.ok(progress.some(p => p.startsWith('⚠️') && p.includes(`${V703.FB30.title} (FB30)`)), progress.join('\n'))
+      assert.ok(!progress.some(p => p.includes('FB42')), progress.join('\n'))
+    })
+
+    await check('V703: FB30 4 data liền → chạm ngưỡng chuỗi chung thì tạm dừng như FB42, data không chạy lại (tránh đăng trùng)', async () => {
+      const r = await v597Run({ verifyMessage: V703.FB30.title, signs: v703Signs, targets: 5 })
+      assert.deepEqual(r.out, Array.from({ length: 4 }, () => ['fb_post_group', 'after_send', V703.FB30.code, 'unknown']))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành', 'hoàn thành', 'chờ xử lý'])
+      assert.equal(r.quota, 4); assert.equal(r.streak, 4)
+      assert.equal(r.campaign.status, 'tạm dừng')
+      assert.match(String(r.campaign.note), /^Dừng sau 4 data lỗi\/thất bại liên tiếp \(ngưỡng 4\): /u)
+      assert.ok(String(r.campaign.note).includes(`${V703.FB30.title} (FB30)`), r.campaign.note)
+      console.log(`     ghi chú dừng: ${r.campaign.note}`)
+    })
+
+    await check('V703: FB05 "tạm chặn" → tạm dừng chiến dịch ngay, data về hàng đợi, không tính lượt, không cộng chuỗi (như FB50)', async () => {
+      const r = await v597Run({ verifyMessage: V703.FB05.title, signs: v703Signs, targets: 2 })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', V703.FB05.code, 'not_delivered']], 'dừng sau data đầu')
+      assert.deepEqual(r.rows, rowOf(V703.FB05.title, 'FB05'))
+      assert.deepEqual(r.inputs, ['chờ xử lý', 'chờ xử lý'])
+      assert.deepEqual(r.marks, ['not_delivered'])
+      assert.equal(r.campaign.status, 'tạm dừng')
+      assert.ok(String(r.campaign.note).includes(V703.FB05_NOTE), r.campaign.note)
+      assert.equal(r.quota, 0); assert.equal(r.streak, 0); assert.equal(r.clicks, 1)
+    })
+
+    await check('V703: máy còn giữ dấu hiệu cũ lúc apply (unit mở trước) → hai câu mới ra FB42 như hôm nay, không dừng oan', async () => {
+      for (const c of V703.CODES) {
+        const r = await v597Run({ verifyMessage: c.title, signs: v683Signs })
+        assert.deepEqual(r.out, [['fb_post_group', 'after_send', V703.FB42.code, 'not_delivered']])
+        assert.deepEqual(r.rows, rowOf(c.title, 'FB42'))
+        assert.deepEqual([r.inputs, r.quota, r.streak], [['hoàn thành'], 1, 1])
+      }
+    })
+
+    await check('V703: dấu hiệu mới không đổi FB48 / FB50 / FB54 và câu "Form đăng bài chưa đóng" (vẫn FB42)', async () => {
+      for (const [message, code] of [[V597.FB48.title, V597.FB48.code], [V597.FB50.title, V597.FB50.code], [V683.FB54.title, V683.FB54.code],
+        ['Form đăng bài chưa đóng sau 76 giây', V703.FB42.code]]) {
+        const r = await v597Run({ verifyMessage: message, signs: v703Signs })
+        assert.deepEqual(r.out, [['fb_post_group', 'after_send', code, 'not_delivered']], message)
+      }
     })
 
     // V603 (anh chốt 20/11/2026, câu 570): nhắn tin hết giờ chờ ô nhập tin Messenger, block 2855 trả câu riêng khi thấy chữ Facebook ở chỗ ô
