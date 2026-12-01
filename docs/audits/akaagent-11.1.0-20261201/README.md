@@ -30,6 +30,8 @@ nội bộ từ `dev_3` mới nhất. Số liệu đầy đủ ở [build-receip
 - Hai typecheck sạch. Hậu kiểm ba bộ cài Desktop và App Server đạt; #870 chỉ đổi CSS nên kiểm bằng cách tìm luật mới trong CSS đã đóng gói.
 - Bộ kiểm 242 bước: 213 đạt, 29 hỏng đã giải thích (28 như 11.0.0; `assistant-proactive-v697-sql` hỏng trên bash 3.2 của Mac, bản chép đạt 72 ca).
   24 bước chạy lại đều đạt.
+- Chạy lại bằng bộ kiểm rút gọn `scripts/release-checks/` (làm sau build, theo yêu cầu "Rút gọn"): 214 bài 7,3 phút, đủ bộ 233 bài 17,1 phút; 0 bài hỏng
+  chưa giải thích, 4 bài hỏng từ trước.
 
 ## Deploy cùng đợt
 
