@@ -51,9 +51,12 @@ async function variablesFor(row, seed) {
 }
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // Một mẫu nội dung có thể có ngoặc xoay vòng {a|b}: bộ chạy được chọn một nhánh.
+// Dấu \| (thoát) bộ chạy trả về thành | khi gửi.
 function matchesVariant(text, variant) {
-  if (text.trim() === variant.trim()) return true
-  const pattern = variant.trim().split(/(\{[^{}]*\})/).map(part => /^\{[^{}]*\}$/.test(part) ? `(?:${part.slice(1, -1).split('|').map(esc).join('|')})` : esc(part)).join('')
+  if (text.trim() === variant.trim() || text.trim() === String(spin.unescapeContentSpin(variant)).trim()) return true
+  const PIPE = '\u0000'
+  const pattern = variant.trim().replace(/\\\|/g, PIPE).split(/(\{[^{}]*\})/)
+    .map(part => /^\{[^{}]*\}$/.test(part) ? `(?:${part.slice(1, -1).split('|').map(esc).join('|')})` : esc(part)).join('').split(PIPE).join('\\|')
   try { return new RegExp(`^${pattern}$`, 's').test(text.trim()) } catch { return false }
 }
 function inVariants(text, raw) {
