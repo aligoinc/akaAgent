@@ -135,6 +135,18 @@ CASESQL
     out=$($PSQL -tA -v item="$line" -v key="b$n" -f "$DIR/case.sql") || fail "hàm dựng ca $n (lỗi SQL)"
     [ "$out" = "t" ] || fail "hàm dựng ca $n (được: $out)"; pass=$((pass+1)); echo "PASS hàm dựng Web ca $n ($(echo "$line" | python3 -c 'import json,sys; print(json.load(sys.stdin)["campaign"]["actionId"])'))"
   done < "$BUILDER_CASES"
+  # DUMP_ROWS=<tệp>: in các hàng auto_campaigns hàm dựng Web vừa tạo (mỗi dòng một JSON) cho
+  # scripts/web-facebook-form/runner-parity.cjs --fresh (bộ chạy Desktop thật đọc hàng do Web ghi).
+  if [ -n "${DUMP_ROWS:-}" ]; then
+    $PSQL -tA -c "select row_to_json(c) from auto_campaigns c where c.control_idempotency_key like 'b%' order by c.id" > "$DUMP_ROWS"
+  fi
+fi
+
+# AFTER_SETUP='<lệnh>': chạy lệnh trên DB đã có V696 (PG_SOCKET / PG_PORT), ví dụ bài service API thật của WebApp
+# (scripts/facebook-form/api-db-contract.mts); lệnh lỗi thì cả bài hỏng.
+if [ -n "${AFTER_SETUP:-}" ]; then
+  PG_SOCKET="$DIR" PG_PORT="$PORT" bash -c "$AFTER_SETUP" || fail "AFTER_SETUP"
+  pass=$((pass+1))
 fi
 
 $PSQL -c "insert into supabase_migrations.schema_migrations values ('1','migration_v696_web_facebook_campaign_form', null)"

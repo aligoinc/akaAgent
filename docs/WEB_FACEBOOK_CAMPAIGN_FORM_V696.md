@@ -30,3 +30,14 @@ Desktop không đổi gì: bản ghi Web tạo có cùng khoá bộ chạy đọ
 `bash scripts/web-facebook-form/test_v696.sh` (PG16 cục bộ, 43 ca: quyền, từng mã lỗi, gọi lặp, sửa khi đang chạy, thêm data,
 gỡ, apply lại). Kèm bản ghi thật của hàm dựng Web: `BUILDER_CASES=<cases.jsonl> bash …` (48 ca; tạo file bằng akaAgentWebApp
 `npx tsx scripts/facebook-form/builder-sql-cases.mts`).
+
+Thêm (kiểm thử 01/12/2026, anh: "Kiểm thử"):
+- `DUMP_ROWS=<tệp>` in các hàng `auto_campaigns` hàm dựng Web vừa ghi; `AFTER_SETUP='<lệnh>'` chạy lệnh trên DB đã có V696
+  (`PG_SOCKET`, `PG_PORT`), dùng cho service API thật của WebApp (`scripts/facebook-form/api-db-contract.mts`).
+- `node scripts/web-facebook-form/runner-parity.cjs <pairs.jsonl>` nạp nguyên `CampaignScheduler` và so biến workflow
+  (`buildVariablesV2`), mã + hạn mức từng thao tác (`campaignQuotaCodes`, `resolveCampaignActionQuotaLimit`) và thời gian nghỉ giữa
+  2 data của bản ghi trước / sau khi qua form Web; `--fresh <rows.jsonl>` cho hàng Web tạo mới. Không gọi DB / Facebook (tải media,
+  cài đặt Facebook là bản giả cố định, trần comment 20).
+- Kết quả và 7 lỗi đã sửa ở phía WebApp: akaAgentWebApp `docs/WEB_FACEBOOK_CAMPAIGN_FORM.md` mục "Kiểm thử 01/12/2026". 485/485
+  (hàm dùng chung) và 437/437 (qua API → DB) chiến dịch Desktop thật giữ nguyên mọi giá trị bộ chạy dùng; 48 bị từ chối khi sửa vì
+  lịch sai mà Desktop cũng chặn. V696 không đổi.
