@@ -7,6 +7,7 @@ import { getSupabaseClient } from '../data/supabaseClient'
 import { peekDatabaseRuntimeClock } from '../data/repositories/runtimeClockRepository'
 import { ENGAGEMENT_KEYS, EngagementConfigCache, EngagementWatchCache, normalizeEngagementEvent,
   type EngagementConfig, type EngagementConfigReadEvent, type EngagementEvent, type EngagementWatch, type ZaloEngagementSource } from '../../shared/zaloCampaignEngagement'
+import { engagementFollowupItems, type EngagementFollowupItem } from '../../shared/zaloEngagementFollowup'
 import { subscribe } from 'node:diagnostics_channel'
 
 // Intervals only (bounds, busy writer). Every Electron process has performance;
@@ -187,7 +188,7 @@ type Registration = { detailId: string; source: ZaloEngagementSource; accountId?
 type Hold = { accountId: string; accountZaloUid: string; targetZaloUid: string }
 type Recovery = Hold & { campaignId: string; source: ZaloEngagementSource; detailInsertStarted?: boolean }
 type OperationResult = { operationId: string; status: 'found' | 'missing' | 'invalid'; detailId?: string; source?: ZaloEngagementSource }
-interface Item { id: string; revision: string; at: number; receivedAt?: string; retry: number; next: number; mode: 'register' | 'record' | 'recover' | 'hold' | 'waiting_config'; payload: Registration | EngagementEvent | Hold | Recovery; waitingFor?: string[]; delivered?: boolean; recoveryExpiresAt?: number }
+interface Item { id: string; revision: string; at: number; receivedAt?: string; retry: number; next: number; mode: 'register' | 'record' | 'recover' | 'hold' | 'waiting_config' | 'followup'; payload: Registration | EngagementEvent | Hold | Recovery | EngagementFollowupItem; waitingFor?: string[]; delivered?: boolean; recoveryExpiresAt?: number }
 type CatalogCursor = { from: string; until: string; id: string }
 interface Scope {
   catalogRevision: string; catalogPending: boolean; catalogCursor?: CatalogCursor
@@ -195,7 +196,7 @@ interface Scope {
   key: string; staffId: number; organizationId: number; credentials?: ProcessAuthCredentials
   items: Item[]; ready: Promise<void>; saving?: Promise<void>; version: number; bytes: number; waiters: Array<{ version: number; resolve: () => void }>
   active: () => boolean;
-  lastAccount: string; lastMode: 'register' | 'record' | 'recover';
+  lastAccount: string; lastMode: 'register' | 'record' | 'recover' | 'followup';
   recovery: boolean; recoveryCursor?: { afterId: string; throughId: string }; recoveringAfterRestart: Set<string>; keys: Set<string>
 }
 export interface EngagementSendContext { revision: string; sentAt: string; accountZaloUid?: string; operationId?: string }
@@ -302,7 +303,7 @@ function getScope(explicitOwner?: ServerOwner): Scope | undefined {
       if (info.size>JOURNAL_MAX_BYTES || !hasCapacity(info.size)) { engagementMetrics.overflow++; warn('journal_capacity'); return }
       const restored: unknown=JSON.parse(await readFile(file(scope),'utf8'))
       if (Array.isArray(restored)) for (const item of restored as Item[]) {
-        if (!item?.id || (!item.revision && item.mode!=='waiting_config') || !['register','record','recover','hold','waiting_config'].includes(item.mode) || !item.payload || !Number.isFinite(item.at)) continue
+        if (!item?.id || (!item.revision && item.mode!=='waiting_config') || !['register','record','recover','hold','waiting_config','followup'].includes(item.mode) || !item.payload || !Number.isFinite(item.at)) continue
         if (!hasCapacity(bytes(item))) { engagementMetrics.overflow++; continue }
         scope.items.push(item); scope.bytes+=bytes(item)
         if (item.mode==='hold') scope.recoveringAfterRestart.add(item.id)
@@ -400,7 +401,7 @@ function expireRecoveries(scope: Scope): void {
 function retry(item: Item): void {
   item.next=Date.now()+[1000,5000,15000,60000][Math.min(item.retry++,3)]; engagementMetrics.retry++
 }
-async function request(scope: Scope, settings: EngagementConfig, mode: 'register'|'read'|'record', items: unknown[]): Promise<{ enabled: boolean; updated: number; items: EngagementWatch[]; pending?: Registration[]; operations?: OperationResult[]; recoveryCursor?: { afterId: string; throughId: string }; recoveryDone?: boolean; catalogDone?: boolean; catalogCursor?: CatalogCursor }> {
+async function request(scope: Scope, settings: EngagementConfig, mode: 'register'|'read'|'record'|'followup', items: unknown[]): Promise<{ enabled: boolean; updated: number; items: EngagementWatch[]; pending?: Registration[]; operations?: OperationResult[]; recoveryCursor?: { afterId: string; throughId: string }; recoveryDone?: boolean; catalogDone?: boolean; catalogCursor?: CatalogCursor }> {
   if (!scope.active()) throw new Error('engagement_owner_changed')
   const generation=scope.generation
   const serverOwner=serverOwners.get(scope.key)
@@ -441,6 +442,36 @@ async function request(scope: Scope, settings: EngagementConfig, mode: 'register
   for (const watch of data?.items || []) watches.put(watch)
   engagementMetrics.updated+=Number(data?.updated || 0)
   return data
+}
+// Hàm DB chưa có (trước V700) thì ngừng gửi mục followup một thời gian, rồi thử lại khi có tin mới.
+const FOLLOWUP_UNSUPPORTED_RECHECK_MS = 6 * 60 * 60_000
+let followupUnsupportedUntil = 0
+function missingFollowupRpc(error: unknown): boolean {
+  const value = error as { code?: unknown; message?: unknown } | null
+  const code = String(value?.code || '')
+  return code === 'PGRST202' || code === '42883' ||
+    (typeof value?.message === 'string' && value.message.includes('aka_agent_followup_campaign_engagement') && /could not find|does not exist/i.test(value.message))
+}
+// Không gửi một mục cho mỗi tin: loại câu trả lời mỗi người tối đa một lần / 6 giờ (DB chỉ giữ câu đầu tiên), "đã nhắn lại"
+// một lần / 10 phút và mở lại ngay khi người đó nhắn tới (DB chỉ ghi khi đã có trả lời trước tin nhắn lại).
+const FOLLOWUP_REPEAT_MS = { followup: 10 * 60_000, reply: 6 * 60 * 60_000 } as const
+const FOLLOWUP_SEEN_MAX = 20_000
+const followupSeen = new Map<string, number>()
+const followupKey = (kind: EngagementFollowupItem['kind'], item: EngagementFollowupItem): string =>
+  JSON.stringify([kind, item.accountId, item.accountZaloUid, item.targetZaloUid])
+function admitFollowup(item: EngagementFollowupItem): boolean {
+  if (item.kind === 'reply') followupSeen.delete(followupKey('followup', item))
+  const key = followupKey(item.kind, item), last = followupSeen.get(key)
+  if (last !== undefined && Date.now() - last >= 0 && Date.now() - last < FOLLOWUP_REPEAT_MS[item.kind]) return false
+  followupSeen.delete(key); followupSeen.set(key, Date.now())
+  while (followupSeen.size > FOLLOWUP_SEEN_MAX) followupSeen.delete(followupSeen.keys().next().value!)
+  return true
+}
+/** Mục followup chỉ đi khi tài khoản đang được theo dõi đúng người đó (lượt tin nhắn hoặc lời mời kết bạn còn hạn). */
+function followupMayMatch(item: EngagementFollowupItem): boolean {
+  const base={ accountId:item.accountId,accountZaloUid:item.accountZaloUid,targetZaloUid:item.targetZaloUid,occurredAt:item.at,messageIds:[] as string[] }
+  if (watches.mayMatch({ ...base,kind:'message' })) return true
+  return item.kind==='followup' && !!watches.mayMatch({ ...base,kind:'friend' })
 }
 function noteBusyWriter(): void {
   if (writerBusyLogged || engagementMonotonic()-writerStartedAt<WRITER_BUSY_LOG_MS) return
@@ -518,7 +549,7 @@ async function flush(): Promise<void> {
     expireRecoveries(scope)
     const accountKey=(item: Item): string => item.mode==='register'
       ? (item.payload as Registration).source.accountZaloUid : (item.payload as EngagementEvent).accountZaloUid
-    const eligible=scope.items.filter(i=>(i.mode==='register' || i.mode==='record' || i.mode==='recover') && i.revision===settings.revision && i.next<=Date.now() && !held(scope,i))
+    const eligible=scope.items.filter(i=>(i.mode==='register' || i.mode==='record' || i.mode==='recover' || i.mode==='followup') && i.revision===settings.revision && i.next<=Date.now() && !held(scope,i))
     const first=eligible.find(item=>item.mode!==scope.lastMode) || eligible[0]
     if (!first) return
     const byAccount=new Map<string,Item[]>()
@@ -563,6 +594,16 @@ async function flush(): Promise<void> {
             releaseOperation(scope,item.id,false); scope.items=scope.items.filter(value=>value!==item)
           } else retry(item) // Unknown outcome may retry only within its fixed recovery budget.
         }
+      } else if (first.mode==='followup') {
+        // "Đã nhắn lại" / loại câu trả lời (V700). DB chưa có hàm thì bỏ hẳn các mục này, không thử lại.
+        try {
+          if (!(await request(scope,settings,'followup',batch.map(i=>i.payload))).enabled) return
+        } catch (error) {
+          if (!missingFollowupRpc(error)) throw error
+          followupUnsupportedUntil=Date.now()+FOLLOWUP_UNSUPPORTED_RECHECK_MS
+          engagementMetrics.filtered+=batch.length
+        }
+        scope.items=scope.items.filter(item=>!batch.includes(item))
       } else {
         let incomplete=false
         const unknown=batch.map(i=>i.payload as EngagementEvent).filter(e=>!watches.mayMatch(e))
@@ -702,7 +743,9 @@ export function receiveCampaignEngagement(type: string, payload: unknown, accoun
   // A local send hold covers the short interval before its successful registration.
   const events=normalizeEngagementEvent(type,payload,String(accountId),ownUid,receivedAt).filter(event=>
     watches.mayMatch(event) || pendingSendMatches(scope,accountId,ownUid,event.targetZaloUid))
-  if (!events.length) { engagementMetrics.filtered++; return }
+  // Best effort: không giữ chờ cấu hình, không đọc DB để biết người này có đang được theo dõi hay không.
+  const followups=Date.now()<followupUnsupportedUntil ? [] : engagementFollowupItems(type,payload,String(accountId),ownUid,receivedAt).filter(followupMayMatch)
+  if (!events.length && !followups.length) { engagementMetrics.filtered++; return }
   const value=config.currentOrRefresh()
   if (!value) {
     // A quiet recipient's first reply often triggers the lazy config refresh.
@@ -718,6 +761,7 @@ export function receiveCampaignEngagement(type: string, payload: unknown, accoun
   if (!value.enabled || Date.parse(value.revision)>Date.parse(receivedAt)) return
   // Queue timers still use their own local time domain, not the DB epoch.
   for (const event of events) enqueue(scope,value.revision,'record',event,randomUUID(),queuedAt)
+  for (const item of followups) if (admitFollowup(item)) enqueue(scope,value.revision,'followup',item,randomUUID(),queuedAt)
 }
 
 /** Legacy Server has autonomous staff runtimes, not a Desktop login. Its existing

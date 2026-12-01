@@ -35,7 +35,7 @@ async function run(mode, { stuckBeforeFetch = false } = {}) {
     '../data/currentUser': { getCurrentUser: () => ({ staffId: 1, organizationId: 1 }), getCurrentUserCredentials: () => undefined },
     '../data/supabaseClient': { getSupabaseClient: () => client },
     '../data/repositories/runtimeClockRepository': { peekDatabaseRuntimeClock: () => ({ dbNow: new Date().toISOString() }) },
-    '../../shared/zaloCampaignEngagement': shared
+    '../../shared/zaloEngagementFollowup':require('./lib/engagement-followup-module.cjs')(),'../../shared/zaloCampaignEngagement': shared
   })
   const before = warnings.length
   api.campaignEngagementEnabled()

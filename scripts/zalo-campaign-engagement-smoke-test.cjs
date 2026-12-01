@@ -54,7 +54,7 @@ async function main(){
   const client={from:()=>({select:()=>({in:()=>({abortSignal:async()=>{configReads++;return{data:settings,error:null}}})})}),rpc:(name,args)=>({abortSignal:async()=>{calls.push({name,args});if(rpcFail)return{error:Error('offline')};return{data:{enabled:settings[0].value==='true',items:name.includes('register')?[watch]:[],pending:[],updated:1}}}})}
   class Clock extends Date{constructor(...args){super(...(args.length?args:[now]))}static now(){return now}}
   const coordinator=load(path.resolve('src/main/services/zaloCampaignEngagement.ts'),{
-   electron:{app:{getPath:()=>dir}},'../data/currentUser':{getCurrentUser:()=>user,getCurrentUserCredentials:()=>credentials},'../data/supabaseClient':{getSupabaseClient:()=>client},'../data/repositories/runtimeClockRepository':{peekDatabaseRuntimeClock:()=>({dbNow:new Date(now).toISOString()})},'../../shared/zaloCampaignEngagement':api
+   electron:{app:{getPath:()=>dir}},'../data/currentUser':{getCurrentUser:()=>user,getCurrentUserCredentials:()=>credentials},'../data/supabaseClient':{getSupabaseClient:()=>client},'../data/repositories/runtimeClockRepository':{peekDatabaseRuntimeClock:()=>({dbNow:new Date(now).toISOString()})},'../../shared/zaloEngagementFollowup':require('./lib/engagement-followup-module.cjs')(),'../../shared/zaloCampaignEngagement':api
   },{Date:Clock,setTimeout:(fn,ms)=>{const timer={fn,at:now+ms,unref(){}};timers.push(timer);return timer},clearTimeout:t=>{timers=timers.filter(v=>v!==t)}})
   const settle=async()=>{for(let i=0;i<15;i++) await new Promise(r=>setTimeout(r,5))}
   const tick=async(ms)=>{now+=ms;const due=timers.filter(t=>t.at<=now);timers=timers.filter(t=>t.at>now);for(const t of due)t.fn();await settle()}

@@ -45,6 +45,32 @@ export interface DesktopEventBotPayload {
   lastClaimAt: string | null
 }
 
+/**
+ * Số đoạn chat Messenger chưa đọc theo tài khoản Facebook, do trang Tin nhắn Facebook đếm (V700: Trợ lý aka nhắc "có khách nhắn
+ * Messenger chưa trả lời"). `at` là lúc trang đếm. Chỉ tài khoản đã đếm được; đứng cuối payload, Web bỏ qua khoá lạ.
+ */
+export interface DesktopFacebookUnreadEntry {
+  accountId: number
+  count: number
+  at: string
+}
+export const MAX_DESKTOP_FACEBOOK_UNREAD = 50
+/** Ràng buộc DB: runtime_state <= 32 768 byte; quá thì DB giữ bản cũ, nên bỏ phần Messenger trước khi chạm trần. */
+const RUNTIME_STATE_SOFT_LIMIT_BYTES = 30_000
+
+export function normalizeFacebookUnreadReport(rows: unknown, at: string): DesktopFacebookUnreadEntry[] {
+  if (!Array.isArray(rows)) return []
+  const out = new Map<number, DesktopFacebookUnreadEntry>()
+  for (const row of rows) {
+    const value = row && typeof row === 'object' ? row as { accountId?: unknown; count?: unknown } : {}
+    const accountId = Number(value.accountId), count = Number(value.count)
+    if (!Number.isSafeInteger(accountId) || accountId <= 0 || !Number.isSafeInteger(count) || count < 0 || count > 100_000) continue
+    out.set(accountId, { accountId, count, at })
+    if (out.size >= MAX_DESKTOP_FACEBOOK_UNREAD) break
+  }
+  return [...out.values()]
+}
+
 export interface DesktopRuntimeSnapshotPayload {
   v: 1
   scheduler: { state: DesktopSchedulerState; since: string }
@@ -61,6 +87,8 @@ export interface DesktopRuntimeSnapshotPayload {
   }>
   /** Chỉ có khi app đã nối bot sự kiện (attachEventBot). */
   eventBot?: DesktopEventBotPayload
+  /** Chỉ có khi trang Tin nhắn Facebook đã đếm được ít nhất một tài khoản trong phiên đăng nhập này. */
+  facebookUnread?: DesktopFacebookUnreadEntry[]
 }
 
 /** RPC giới hạn 32 KB; 200 tài khoản ~20 KB. */
@@ -100,6 +128,7 @@ export class DesktopRuntimeSnapshot {
   private sleepReleaseSource: (() => DesktopSleepReleasePayload | null) | null = null
   private eventBotSource: (() => DesktopEventBotPayload | null) | null = null
   private maintenanceWaitingSince: string | null = null
+  private facebookUnread: DesktopFacebookUnreadEntry[] = []
   private lastState: DesktopSchedulerState | null = null
   private lastStateSince: string | null = null
 
@@ -129,7 +158,19 @@ export class DesktopRuntimeSnapshot {
     this.maintenanceWaitingSince = waiting ? this.maintenanceWaitingSince ?? this.now().toISOString() : null
   }
 
+  /** Bảng mới thay bảng cũ (trang báo lại khi số đổi); mảng rỗng / sai khuôn thì bỏ phần Messenger. */
+  setFacebookUnread(rows: unknown): void {
+    const at = this.now().toISOString()
+    const previous = new Map(this.facebookUnread.map(entry => [entry.accountId, entry]))
+    // Giữ mốc của tài khoản có số không đổi: mốc là lúc số đó được đếm, không phải lúc báo lại.
+    this.facebookUnread = normalizeFacebookUnreadReport(rows, at).map(entry => {
+      const old = previous.get(entry.accountId)
+      return old && old.count === entry.count ? old : entry
+    })
+  }
+
   reset(): void {
+    this.facebookUnread = []
     this.maintenanceWaitingSince = null
     this.lastState = null
     this.lastStateSince = null
@@ -157,7 +198,7 @@ export class DesktopRuntimeSnapshot {
     try { sleepRelease = this.sleepReleaseSource?.() ?? null } catch { sleepRelease = null }
     let eventBot: DesktopEventBotPayload | null = null
     try { eventBot = this.eventBotSource?.() ?? null } catch { eventBot = null }
-    return {
+    const payload: DesktopRuntimeSnapshotPayload = {
       v: 1,
       scheduler: { state, since: this.lastStateSince || this.now().toISOString() },
       ...(sleepHold ? { sleepHold: { since: sleepHold.since, reason: sleepHold.reason } } : {}),
@@ -176,6 +217,12 @@ export class DesktopRuntimeSnapshot {
       ...(eventBot ? { eventBot: { state: eventBot.state, accounts: eventBot.accounts.slice(0, MAX_DESKTOP_RUNTIME_ACCOUNTS),
         lastClaimAt: eventBot.lastClaimAt } } : {})
     }
+    if (this.facebookUnread.length) {
+      const withUnread = { ...payload, facebookUnread: this.facebookUnread.map(entry => ({ ...entry })) }
+      // Payload chỉ có số, mã lý do và giờ ISO (ASCII) nên độ dài chuỗi bằng số byte.
+      if (JSON.stringify(withUnread).length <= RUNTIME_STATE_SOFT_LIMIT_BYTES) return withUnread
+    }
+    return payload
   }
 }
 

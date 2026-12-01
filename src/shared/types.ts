@@ -3475,6 +3475,8 @@ export const IPC_EVENTS = {
   APP_GET_STARTUP_SETTING: 'app:get-startup-setting',
   APP_SET_STARTUP_SETTING: 'app:set-startup-setting',
   APP_QUIT: 'app:quit',
+  // Số đoạn chat Messenger chưa đọc (trang Tin nhắn Facebook) gửi kèm heartbeat cho Trợ lý aka; một chiều, không trả lời.
+  FACEBOOK_MESSAGES_UNREAD_REPORT: 'facebook-messages:unread-report',
   APP_GET_VERSION: 'app:get-version',
   APP_READ_BLOCK_SCREENSHOT: 'app:read-block-screenshot',
   APP_READ_CAMPAIGN_PREVIEW_FILE: 'app:read-campaign-preview-file',
