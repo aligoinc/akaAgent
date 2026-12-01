@@ -26,19 +26,23 @@ const control = fn('aka_agent_control_assistant_proactive')
 if (md5(item.body) !== EXPECTED.item || md5(control.body) !== EXPECTED.control) throw new Error('V697 trong repo khác bản production đã kiểm')
 
 const A5_BRANCH = `  ELSIF s.code = 'A5' THEN
-    -- V701: khách trả lời tin chiến dịch, hỏi giá / hỏi thông tin, quá 2 giờ chưa được nhắn lại (tổ chức có Chat).
+    -- V701: khách trả lời tin chiến dịch, hỏi giá / hỏi thông tin, quá 2 giờ chưa được nhắn lại. Thấy qua Chat (source chat) hoặc
+    -- qua app máy tính / App Server ghi "đã nhắn lại" (V700, source app): app chỉ thấy khi đang mở nên nói "chưa thấy".
     v_held := CASE WHEN coalesce(d ->> 'count', '') ~ '^[0-9]{1,6}$' THEN greatest((d ->> 'count')::integer, 1) ELSE 1 END;
     v_name := coalesce(nullif(private.aka_agent_proactive_mask(d -> 'people' -> 0 ->> 'name', 40), ''), 'Một khách');
     v_title := CASE WHEN v_held > 1 THEN format('%s khách đang chờ bạn trả lời', v_held) ELSE 'Khách đang chờ bạn trả lời' END;
     v_line := CASE WHEN v_held > 1
-      THEN format('%s và %s người khác hỏi giá, hỏi thông tin từ %s mà chưa được nhắn lại.', v_name, v_held - 1,
+      THEN format('%s và %s người khác hỏi giá, hỏi thông tin từ %s', v_name, v_held - 1,
                   private.aka_agent_proactive_clock((d ->> 'firstAt')::timestamptz))
-      ELSE format('%s hỏi giá, hỏi thông tin lúc %s mà chưa được nhắn lại.', v_name,
-                  private.aka_agent_proactive_clock((d ->> 'firstAt')::timestamptz)) END;
+      ELSE format('%s hỏi giá, hỏi thông tin lúc %s', v_name, private.aka_agent_proactive_clock((d ->> 'firstAt')::timestamptz)) END
+      || CASE WHEN coalesce(d ->> 'source', 'chat') = 'chat' THEN ' mà chưa được nhắn lại.' ELSE ', trợ lý chưa thấy bạn nhắn lại.' END;
     IF coalesce(d -> 'people' -> 0 ->> 'conversationId', '') ~ '^[A-Za-z0-9_-]{10,40}$' THEN
       v_actions := jsonb_build_array(jsonb_build_object('kind', 'open_chat',
         'label', CASE WHEN v_held > 1 THEN 'Trả lời người đầu tiên' ELSE 'Trả lời khách' END,
         'conversationId', d -> 'people' -> 0 ->> 'conversationId', 'chatConversationId', d -> 'people' -> 0 -> 'chatConversationId'));
+    ELSIF coalesce(d -> 'people' -> 0 ->> 'campaignId', '') ~ '^[1-9][0-9]{0,17}$' THEN
+      v_actions := jsonb_build_array(jsonb_build_object('kind', 'open_campaign', 'label', 'Xem chiến dịch',
+        'campaignId', (d -> 'people' -> 0 ->> 'campaignId')::bigint));
     END IF;
     v_level := 'active';
   ELSE
@@ -98,9 +102,12 @@ BEGIN
     RETURN jsonb_build_object('mode', c ->> 'mode', 'closed', v_closed, 'outside', true);
   END IF;
 
-  -- Một câu cho cả hệ thống (đo 01/12/2026 trên production: 317 nhân viên có Chat, 2,5 giây): người trả lời tin chiến dịch từ
-  -- 2 tới 24 giờ trước, có trong Chat, tin đầu tiên là hỏi giá / hỏi thông tin (cùng luật private.aka_agent_reply_kind của V700),
-  -- và tài khoản chưa nhắn lại họ sau lúc đó.
+  -- Một câu cho cả hệ thống: người trả lời tin chiến dịch từ 2 tới 24 giờ trước, hỏi giá / hỏi thông tin, chưa được nhắn lại.
+  --  * Tài khoản có Chat (đo 01/12/2026 trên production: 317 nhân viên): đọc tin đầu tiên của khách trong Chat (cùng luật
+  --    private.aka_agent_reply_kind của V700) và tin tài khoản gửi sau lúc đó.
+  --  * Tài khoản không Chat (QR / Server, không phải Zalo trình duyệt): loại câu trả lời và mốc "đã nhắn lại" do app máy tính /
+  --    App Server ghi (V700 reply_kind / followed_up_at). Chỉ lấy lượt app đã phân loại là hỏi giá (app cũ không ghi gì nên không
+  --    bị nhắc nhầm); app chỉ thấy tin khi đang mở nên câu nói "trợ lý chưa thấy bạn nhắn lại".
   FOR r IN
     WITH staffs AS MATERIALIZED (
       SELECT a.staff_id, a.organization_id, array_agg(DISTINCT a.id) AS ids
@@ -139,15 +146,41 @@ BEGIN
                               AND m.zalo_sent_at >= o.sent_at AND m.zalo_sent_at <= o.at + interval '60 seconds'
                               AND m.message_type NOT IN ('chat.ecard', 'chat.delete', 'chat.undo')
                             ORDER BY m.zalo_sent_at, m.id LIMIT 1) fi ON true
+    ), app_staffs AS MATERIALIZED (
+      SELECT a.staff_id, a.organization_id, array_agg(a.id) AS ids
+        FROM public.auto_accounts a
+       WHERE a.is_delete IS NOT TRUE AND a.flatform_type = 'zalo' AND a.staff_id IS NOT NULL AND coalesce(a.is_zalo_show_web, false) = false
+         AND NOT EXISTS (SELECT 1 FROM public.chat_zalo_account_organization o
+                          WHERE o.auto_account_id = a.id AND o.organization_id = a.organization_id AND o.is_active IS NOT FALSE)
+       GROUP BY a.staff_id, a.organization_id
+    ), app AS MATERIALIZED (
+      SELECT s.staff_id, s.organization_id, x.campaign_detail_id, x.account_id, x.at
+        FROM app_staffs s
+       CROSS JOIN LATERAL (
+         SELECT DISTINCT ON (y.account_id, y.target_zalo_uid) y.*
+           FROM (SELECT e.campaign_detail_id, e.account_id, e.target_zalo_uid, e.responded_at AS at, e.reply_kind, e.followed_up_at
+                   FROM public.auto_campaign_detail_zalo_engagement e
+                  WHERE e.organization_id = s.organization_id AND e.staff_id = s.staff_id AND e.responded_at IS NOT NULL
+                    AND e.responded_at > p_now - interval '24 hours' AND e.responded_at <= p_now - make_interval(mins => v_wait)
+                    AND e.account_id = ANY (s.ids) AND e.action_type = 'message'
+                  ORDER BY e.responded_at DESC LIMIT 100) y
+          ORDER BY y.account_id, y.target_zalo_uid, y.at DESC) x
+       WHERE x.reply_kind = 'interest' AND x.followed_up_at IS NULL
     ), waiting AS MATERIALIZED (
-      SELECT ch.*, d.input_data_id, d.campaign_id
-        FROM chat ch
+      SELECT u.*, d.input_data_id, d.campaign_id
+        FROM (SELECT ch.staff_id, ch.organization_id, ch.campaign_detail_id, ch.account_id, ch.at, ch.public_id, ch.conversation_id,
+                     'chat' AS source
+                FROM chat ch
+               WHERE ch.first_type IS NOT NULL AND NOT ch.followed
+                 AND private.aka_agent_reply_kind(ch.first_type, ch.first_text) = 'interest'
+              UNION ALL
+              SELECT ap.staff_id, ap.organization_id, ap.campaign_detail_id, ap.account_id, ap.at, NULL::uuid, NULL::bigint, 'app'
+                FROM app ap) u
         LEFT JOIN LATERAL (SELECT x.input_data_id, x.campaign_id FROM public.auto_campaign_details x
-                            WHERE x.id = ch.campaign_detail_id LIMIT 1) d ON true
-       WHERE ch.first_type IS NOT NULL AND NOT ch.followed
-         AND private.aka_agent_reply_kind(ch.first_type, ch.first_text) = 'interest'
+                            WHERE x.id = u.campaign_detail_id LIMIT 1) d ON true
     )
     SELECT w.staff_id, w.organization_id, count(*)::integer AS n, min(w.at) AS first_at,
+           CASE WHEN bool_and(w.source = 'chat') THEN 'chat' WHEN bool_and(w.source = 'app') THEN 'app' ELSE 'mixed' END AS source,
            jsonb_agg(jsonb_build_object('name', nullif(btrim(i.name), ''), 'accountId', w.account_id, 'campaignId', w.campaign_id,
                                         'conversationId', w.public_id, 'chatConversationId', w.conversation_id, 'at', w.at)
                      ORDER BY w.at) AS people
@@ -164,7 +197,7 @@ BEGIN
     v_route := private.aka_agent_proactive_route(r.staff_id, r.organization_id, 'A5');
     CONTINUE WHEN v_route = 'off';
     PERFORM private.aka_agent_proactive_record(r.staff_id, r.organization_id, 'A5', v_subject, NULL, NULL,
-        jsonb_build_object('count', r.n, 'firstAt', r.first_at, 'waitMinutes', v_wait,
+        jsonb_build_object('count', r.n, 'firstAt', r.first_at, 'waitMinutes', v_wait, 'source', r.source,
                            'people', (SELECT jsonb_agg(p) FROM (SELECT p FROM jsonb_array_elements(r.people) p LIMIT 5) t)),
         v_route, NULL);
     v_recorded := v_recorded + 1;
@@ -198,11 +231,12 @@ const migration = `-- V701 Trợ lý aka chủ động: A5 "khách hỏi giá ch
 --  1. Mã tín hiệu A5 trong hai ràng buộc của bảng tín hiệu / cài đặt từng loại (V697).
 --  2. private.aka_agent_sales_today_allowed: công tắc ai_assistant.sales_today (cùng luật hàm V700).
 --  3. private.aka_agent_proactive_detect_replies (job pg_cron 10 phút một lần, 08:00–20:00): người trả lời tin chiến dịch 2–24 giờ
---     trước, hỏi giá / hỏi thông tin, chưa được nhắn lại trong Chat ⇒ một tín hiệu A5 mỗi người mỗi nửa ngày; bộ chọn V697 gửi
---     như mọi tin chủ động (giờ yên lặng, trần mỗi ngày, gom). Đã nhắn lại hết thì tự đóng.
+--     trước, hỏi giá / hỏi thông tin, chưa được nhắn lại (Chat; tổ chức không Chat theo mốc app máy tính / App Server ghi ở V700)
+--     ⇒ một tín hiệu A5 mỗi người mỗi nửa ngày; bộ chọn V697 gửi như mọi tin chủ động (giờ yên lặng, trần mỗi ngày, gom). Đã nhắn
+--     lại hết thì tự đóng.
 --  4. aka_agent_proactive_item: câu và nút "Trả lời khách" (open_chat) cho A5. aka_agent_control_assistant_proactive: A5 trong
 --     bật / tắt từng loại và dải "Cần bạn xử lý". Thân hàm = V697 + đúng các đoạn đó (md5 kiểm trước / sau).
--- Cần V697 và V700 (private.aka_agent_reply_kind). CREATE FUNCTION làm PostgREST nạp lại schema: apply ngoài giờ cao điểm.
+-- Cần V697, V700 và chỉ mục V700 _index.sql. CREATE FUNCTION làm PostgREST nạp lại schema: apply ngoài giờ cao điểm.
 -- Gỡ: migrations/rollback_v701_aka_assistant_reply_waiting.sql. Tắt riêng A5 không cần DDL: thêm "A5": false vào
 -- ai_assistant.proactive.signals.
 BEGIN;
@@ -219,6 +253,11 @@ BEGIN
   END IF;
   IF to_regprocedure('private.aka_agent_reply_kind(text,text)') IS NULL THEN
     RAISE EXCEPTION 'V701: cần V700 trước (private.aka_agent_reply_kind)';
+  END IF;
+  -- Job 10 phút một lần tra theo nhân viên + giờ trả lời: cần chỉ mục của V700 (_index.sql, CONCURRENTLY).
+  IF NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indexrelid = to_regclass('public.auto_campaign_engagement_responded_v700')
+                    AND i.indisvalid AND i.indisready) THEN
+    RAISE EXCEPTION 'V701: cần chỉ mục auto_campaign_engagement_responded_v700 (V700 _index.sql) trước';
   END IF;
   IF ${proSrcMd5(ITEM_SIG)} IS DISTINCT FROM '${EXPECTED.item}' THEN
     RAISE EXCEPTION 'V701: aka_agent_proactive_item khác bản V697 đã kiểm';

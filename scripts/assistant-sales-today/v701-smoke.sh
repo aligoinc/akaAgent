@@ -13,6 +13,10 @@ psql_ -c "INSERT INTO supabase_migrations.schema_migrations VALUES ('20261201002
 psql_ -f "$DIR/v701-fixture.sql" >/dev/null
 psql_ -f "$ROOT/migrations/migration_v700_aka_assistant_sales_today.sql" >/dev/null
 psql_ -c "INSERT INTO supabase_migrations.schema_migrations VALUES ('20261201090000', 'migration_v700_aka_assistant_sales_today', '{}')" >/dev/null
+if psql_ -f "$ROOT/migrations/migration_v701_aka_assistant_reply_waiting.sql" >/dev/null 2>&1; then echo "FAIL: V701 chạy khi chưa có chỉ mục V700"; exit 1; fi
+echo "ok  - V701 từ chối khi chưa có chỉ mục V700"
+grep -E '^CREATE INDEX' -A2 "$ROOT/migrations/migration_v700_aka_assistant_sales_today_index.sql" | grep -v '^--$' | paste -sd' ' | sed 's/; /;\n/g' \
+  | while IFS= read -r stmt; do [ -n "$stmt" ] && psql_ -c "$stmt" >/dev/null; done
 fp() { psql_ -At -c "SELECT md5(p.prosrc) FROM pg_proc p WHERE p.oid = to_regprocedure('$1')"; }
 ITEM='private.aka_agent_proactive_item(private.auto_assistant_signals)'
 CONTROL='public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)'

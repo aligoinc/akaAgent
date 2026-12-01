@@ -1,6 +1,6 @@
 import { isPackageExpiringNotification } from '../../../../shared/notificationCenter'
 import { renewalReminderTexts, type RenewalReminderState } from '../../../../shared/renewalReminder'
-import type { NotificationListItem } from '../../../../shared/types'
+import type { NotificationContent, NotificationListItem } from '../../../../shared/types'
 
 /**
  * Đích "Mở nhanh" của một thông báo trong Desktop, cùng quy tắc `notificationTargetPath()` của
@@ -14,6 +14,8 @@ export type NotificationTarget =
   | { kind: NotificationEntityTargetKind; id: number }
   /** Mở cửa sổ "Gia hạn gói"; `label` là chữ trên nút Gia hạn của lời nhắc hiện tại. */
   | { kind: 'renewal'; label: string }
+  /** Mở hội thoại ở trang Chat (tin nhắc khách đang chờ, V701); `conversationId` là mã công khai của Chat Web. */
+  | { kind: 'chat'; conversationId: string }
 
 export const NOTIFICATION_TARGET_LABELS: Record<NotificationEntityTargetKind, string> = {
   campaign: 'Mở chiến dịch',
@@ -22,7 +24,41 @@ export const NOTIFICATION_TARGET_LABELS: Record<NotificationEntityTargetKind, st
 }
 
 export function notificationTargetLabel(target: NotificationTarget): string {
-  return target.kind === 'renewal' ? target.label : NOTIFICATION_TARGET_LABELS[target.kind]
+  if (target.kind === 'renewal') return target.label
+  if (target.kind === 'chat') return 'Trả lời khách'
+  return NOTIFICATION_TARGET_LABELS[target.kind]
+}
+
+/**
+ * Nút của tin chủ động Trợ lý aka (`content.actions`) trên Desktop: chỉ các việc mở. "Tiếp tục chạy" / "Thêm data" mở chiến dịch
+ * (Desktop không làm lệnh ghi từ thông báo); "Đăng nhập lại" mở tài khoản; "Trả lời khách" mở hội thoại ở trang Chat, chỉ khi
+ * nhân viên có trang Chat (`chatAvailable`). Trùng đích thì giữ nút đầu.
+ */
+export function notificationActionTargets(content: Pick<NotificationContent, 'actions'> | null | undefined,
+  chatAvailable: boolean): Array<{ target: NotificationTarget; label: string }> {
+  const out: Array<{ target: NotificationTarget; label: string }> = []
+  const seen = new Set<string>()
+  for (const action of content?.actions ?? []) {
+    let target: NotificationTarget | null = null
+    let label = action.label
+    if (action.kind === 'open_chat') {
+      if (chatAvailable && action.conversationId) target = { kind: 'chat', conversationId: action.conversationId }
+    } else if (action.kind === 'relogin_account') {
+      if (action.accountId) { target = { kind: 'account', id: action.accountId }; label = NOTIFICATION_TARGET_LABELS.account }
+    } else {
+      const id = action.campaignId ?? action.campaignIds[0] ?? null
+      if (id) {
+        target = { kind: 'campaign', id }
+        if (action.kind === 'resume_campaign' || action.kind === 'add_data') label = NOTIFICATION_TARGET_LABELS.campaign
+      }
+    }
+    if (!target) continue
+    const key = target.kind === 'chat' ? `chat:${target.conversationId}` : `${target.kind}:${target.id}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ target, label })
+  }
+  return out
 }
 
 /**

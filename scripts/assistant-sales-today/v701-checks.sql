@@ -31,18 +31,23 @@ BEGIN
 END $$;
 
 -- Nhân viên 501 (admin akaBiz, tổ chức 5001, Chat), 502 (tổ chức 5002, Chat, không phải admin), 503 (tổ chức 5003, không Chat).
-INSERT INTO public.org_organization (id, name) OVERRIDING SYSTEM VALUE VALUES (5001, 'Tổ chức A'), (5002, 'Tổ chức B'), (5003, 'Tổ chức C');
+INSERT INTO public.org_organization (id, name) OVERRIDING SYSTEM VALUE VALUES (5001, 'Tổ chức A'), (5002, 'Tổ chức B'), (5003, 'Tổ chức C'), (5004, 'Tổ chức D');
 INSERT INTO public.org_staff (id, organization_id, name, username, password, is_active, is_admin_akabiz) OVERRIDING SYSTEM VALUE VALUES
-  (501, 5001, 'NV A', 'a5', 'x', true, true), (502, 5002, 'NV B', 'b5', 'x', true, false), (503, 5003, 'NV C', 'c5', 'x', true, true);
+  (501, 5001, 'NV A', 'a5', 'x', true, true), (502, 5002, 'NV B', 'b5', 'x', true, false), (503, 5003, 'NV C', 'c5', 'x', true, true),
+  (504, 5004, 'NV D', 'd5', 'x', true, true);
 INSERT INTO public.auto_accounts (id, name, flatform_type, login_status, is_delete, staff_id, organization_id, is_zalo_server) OVERRIDING SYSTEM VALUE
 VALUES (5100, 'Zalo A', 'zalo', 'đã đăng nhập', false, 501, 5001, true), (5200, 'Zalo B', 'zalo', 'đã đăng nhập', false, 502, 5002, true),
-       (5300, 'Zalo C', 'zalo', 'đã đăng nhập', false, 503, 5003, true);
+       (5300, 'Zalo C', 'zalo', 'đã đăng nhập', false, 503, 5003, true),
+       (5400, 'Zalo QR D', 'zalo', 'đã đăng nhập', false, 504, 5004, false);
+INSERT INTO public.auto_accounts (id, name, flatform_type, login_status, is_delete, staff_id, organization_id, is_zalo_server, is_zalo_show_web)
+OVERRIDING SYSTEM VALUE VALUES (5401, 'Zalo trình duyệt D', 'zalo', 'đã đăng nhập', false, 504, 5004, false, true);
 INSERT INTO public.chat_zalo_account_organization (id, auto_account_id, chat_zalo_account_id, organization_id, is_active) OVERRIDING SYSTEM VALUE
 VALUES (95100, 5100, 95100, 5001, true), (95200, 5200, 95200, 5002, true);
 INSERT INTO public.auto_campaigns (id, name, action_id, account_id, status, is_delete, staff_id, organization_id) OVERRIDING SYSTEM VALUE
 VALUES (7501, 'Nhắn SĐT', 'zalo_message_phone', 5100, 'hoàn thành', false, 501, 5001),
        (7502, 'Nhắn SĐT', 'zalo_message_phone', 5200, 'hoàn thành', false, 502, 5002),
-       (7503, 'Nhắn SĐT', 'zalo_message_phone', 5300, 'hoàn thành', false, 503, 5003);
+       (7503, 'Nhắn SĐT', 'zalo_message_phone', 5300, 'hoàn thành', false, 503, 5003),
+       (7504, 'Nhắn SĐT', 'zalo_message_phone', 5400, 'hoàn thành', false, 504, 5004);
 
 SELECT public.fx_reply(51001, 501, 5001, 5100, 95100, 'u1', 'Lan Anh', fx_at('07:00'), 'webchat', 'Giá căn 2 phòng ngủ bao nhiêu vậy em?');
 SELECT public.fx_reply(51002, 501, 5001, 5100, 95100, 'u2', 'Đã Gửi Lại', fx_at('05:00'), 'webchat', 'Cho mình xin thông tin');
@@ -55,7 +60,24 @@ INSERT INTO public.chat_zalo_message OVERRIDING SYSTEM VALUE VALUES (510061, 500
 SELECT public.fx_reply(51007, 501, 5001, 5100, 95100, 'g7', 'Nhóm', fx_at('07:00'), 'webchat', 'giá bao nhiêu', 'group');
 SELECT public.fx_reply(51008, 501, 5001, 5100, 95100, 'u8', 'Cảm Ơn', fx_at('07:10'), 'webchat', 'ok');
 SELECT public.fx_reply(52001, 502, 5002, 5200, 95200, 'v1', 'Khách B', fx_at('07:00'), 'webchat', 'còn hàng không shop');
--- 503 không có liên kết Chat: không tìm được hội thoại.
+-- 504 không Chat (Zalo QR): app máy tính ghi loại câu trả lời / mốc nhắn lại (V700). n1 hỏi giá chưa nhắn lại, n2 đã nhắn lại,
+-- n3 app cũ chưa phân loại, n4 từ chối, z1 Zalo trình duyệt (không theo dõi).
+CREATE OR REPLACE FUNCTION public.fx_app_reply(p_id bigint, p_account bigint, p_uid text, p_name text, p_at timestamptz, p_kind text,
+  p_followed timestamptz) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO public.auto_campaign_input_data (id, campaign_id, status, is_delete, name) OVERRIDING SYSTEM VALUE VALUES (p_id, 7504, 'hoàn thành', false, p_name);
+  INSERT INTO public.auto_campaign_details (id, campaign_id, action_code, status, is_delete, created_at, account_id, input_data_id)
+  OVERRIDING SYSTEM VALUE VALUES (p_id, 7504, 'zalo_message_stranger', 'thành công', false, p_at - interval '1 hour', p_account, p_id);
+  INSERT INTO public.auto_campaign_detail_zalo_engagement (campaign_detail_id, organization_id, staff_id, account_id, account_zalo_uid,
+      target_zalo_uid, action_type, sent_at, tracking_until, responded_at, reply_kind, followed_up_at)
+  OVERRIDING SYSTEM VALUE VALUES (p_id, 5004, 504, p_account, 'own4', p_uid, 'message', p_at - interval '1 hour', p_at + interval '6 days', p_at, p_kind, p_followed);
+END $$;
+SELECT public.fx_app_reply(54001, 5400, 'n1', 'Khách Máy Tính', fx_at('07:00'), 'interest', NULL);
+SELECT public.fx_app_reply(54002, 5400, 'n2', 'Đã Nhắn', fx_at('06:00'), 'interest', fx_at('06:30'));
+SELECT public.fx_app_reply(54003, 5400, 'n3', 'App Cũ', fx_at('07:30'), NULL, NULL);
+SELECT public.fx_app_reply(54004, 5400, 'n4', 'Không Cần', fx_at('07:00'), 'refusal', NULL);
+SELECT public.fx_app_reply(54005, 5401, 'z1', 'Trình Duyệt', fx_at('07:00'), 'interest', NULL);
+-- 503 không có liên kết Chat, app chưa phân loại: không tìm được hội thoại.
 INSERT INTO public.auto_campaign_detail_zalo_engagement (campaign_detail_id, organization_id, staff_id, account_id, account_zalo_uid,
     target_zalo_uid, action_type, sent_at, tracking_until, responded_at) OVERRIDING SYSTEM VALUE
 VALUES (53001, 5003, 503, 5300, 'own', 'w1', 'message', fx_at('06:00'), fx_at('06:00') + interval '6 days', fx_at('07:00'));
@@ -74,9 +96,20 @@ SELECT fixture_assert((private.aka_agent_proactive_detect_replies(fx_at('10:00')
 UPDATE public.auto_system_settings SET value = '{"mode":"all"}' WHERE key = 'ai_assistant.proactive';
 
 -- 2. Dò lúc 10:00 (công tắc bán hàng V700 mặc định admin_akabiz).
-SELECT fixture_assert((private.aka_agent_proactive_detect_replies(fx_at('10:00')) ->> 'recorded')::integer = 1, 'chỉ 501 được ghi (502 không phải admin, 503 không Chat)');
+SELECT fixture_assert((private.aka_agent_proactive_detect_replies(fx_at('10:00')) ->> 'recorded')::integer = 2,
+  'ghi 501 (Chat) và 504 (app máy tính); 502 không phải admin, 503 không có dữ liệu');
 SELECT fixture_assert((SELECT count(*) FROM fx_a5(501)) = 1 AND (SELECT count(*) FROM fx_a5(502)) = 0 AND (SELECT count(*) FROM fx_a5(503)) = 0,
   'một tín hiệu A5 cho 501');
+SELECT fixture_assert((SELECT (data ->> 'count')::integer = 1 AND data ->> 'source' = 'app' AND data -> 'people' -> 0 ->> 'name' = 'Khách Máy Tính'
+  FROM fx_a5(504)), 'không Chat: chỉ lượt app đã phân loại hỏi giá, chưa nhắn lại (bỏ: đã nhắn lại, app cũ, từ chối, Zalo trình duyệt)');
+SELECT fixture_assert((SELECT x ->> 'line' LIKE 'Khách Máy Tính hỏi giá, hỏi thông tin lúc %, trợ lý chưa thấy bạn nhắn lại.'
+  AND x -> 'actions' -> 0 ->> 'kind' = 'open_campaign' AND (x -> 'actions' -> 0 ->> 'campaignId')::bigint = 7504
+  FROM (SELECT private.aka_agent_proactive_item(s) x FROM fx_a5(504) s) t), 'không Chat: câu "chưa thấy" và nút Xem chiến dịch');
+SELECT fixture_assert((SELECT data ->> 'source' = 'chat' AND private.aka_agent_proactive_item(s) ->> 'line' LIKE '%mà chưa được nhắn lại.'
+  FROM fx_a5(501) s), 'có Chat: câu "chưa được nhắn lại"');
+UPDATE public.auto_campaign_detail_zalo_engagement SET followed_up_at = fx_at('10:02') WHERE campaign_detail_id = 54001;
+SELECT private.aka_agent_proactive_detect_replies(fx_at('10:03'));
+SELECT fixture_assert((SELECT status = 'dropped' AND reason = 'answered' FROM fx_a5(504)), 'không Chat: app ghi đã nhắn lại thì tin nhắc đóng');
 SELECT fixture_assert((SELECT status = 'pending' AND subject_key = 'staff:' || (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date || ':am'
   FROM fx_a5(501)), 'tín hiệu chờ gửi, chủ đề nửa ngày sáng');
 SELECT fixture_assert((SELECT (data ->> 'count')::integer = 2 FROM fx_a5(501)),
