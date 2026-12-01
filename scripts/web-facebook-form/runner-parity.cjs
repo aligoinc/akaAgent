@@ -105,6 +105,7 @@ const norm = v => JSON.stringify(v, (k, val) => val instanceof Set ? [...val] : 
     process.exit(ok === lines.length ? 0 : 1)
   }
   const counts = new Map()
+  const knownDesktop = []
   let same = 0, failed = 0
   for (const pair of lines) {
     let a, b
@@ -114,12 +115,20 @@ const norm = v => JSON.stringify(v, (k, val) => val instanceof Set ? [...val] : 
     const la = limitView(pair.before, pair.dailyLimitCap ?? null), lb = limitView(pair.after, pair.dailyLimitCap ?? null)
     for (const [k, v] of Object.entries(la)) a[`limit.${k}`] = v
     for (const [k, v] of Object.entries(lb)) b[`limit.${k}`] = v
-    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => norm(a[k]) !== norm(b[k]))
+    let keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => norm(a[k]) !== norm(b[k]))
+    // Bản gốc không có actionLimits: bộ chạy nghỉ 0 giây; form Desktop (initialSleepBetweenActions) cũng như form Web hiện nghỉ mặc định
+    // và lưu là ghi số đó. Giống Desktop, không tính là Web làm lệch; vẫn in ra.
+    const baseLimits = pair.before?.extra_settings?.actionLimits
+    if (keys.includes('limit.sleep') && (!baseLimits || typeof baseLimits !== 'object')) {
+      knownDesktop.push(`${pair.id} ${pair.actionId} limit.sleep: ${norm(a['limit.sleep'])} → ${norm(b['limit.sleep'])} (bản gốc không có actionLimits)`)
+      keys = keys.filter(k => k !== 'limit.sleep')
+    }
     if (!keys.length) { same++; continue }
     for (const k of keys) counts.set(`${pair.actionId}.${k}`, (counts.get(`${pair.actionId}.${k}`) ?? 0) + 1)
     if (verbose) console.log(pair.id, pair.actionId, keys.map(k => `${k}: ${norm(a[k])?.slice(0, 160)} → ${norm(b[k])?.slice(0, 160)}`).join(' | '))
   }
   console.log(`Biến bộ chạy giống hệt: ${same}/${lines.length}${failed ? `, lỗi ${failed}` : ''}`)
+  for (const line of knownDesktop) console.log(`  giống Desktop (không tính): ${line}`)
   for (const [k, c] of [...counts].sort((x, y) => y[1] - x[1])) console.log(`  khác ${k}: ${c}`)
   process.exit(same === lines.length ? 0 : 1)
 })()
