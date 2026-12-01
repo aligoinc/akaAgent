@@ -41,4 +41,17 @@ echo "ok  - gỡ: thân hàm, ràng buộc như V697, không còn hàm / tín hi
 psql_ -c "DELETE FROM supabase_migrations.schema_migrations WHERE name = 'migration_v701_aka_assistant_reply_waiting'" >/dev/null
 psql_ -f "$ROOT/migrations/migration_v701_aka_assistant_reply_waiting.sql" >/dev/null
 echo "ok  - apply lại sau khi gỡ"
+# Gỡ V700: từ chối khi V701 còn; gỡ V701 rồi V700 thì hết hàm / bảng / cột / công tắc; apply lại V700 sau đó được.
+if psql_ -f "$ROOT/migrations/rollback_v700_aka_assistant_sales_today.sql" >/dev/null 2>&1; then echo "FAIL: gỡ V700 khi V701 còn"; exit 1; fi
+psql_ -f "$ROOT/migrations/rollback_v701_aka_assistant_reply_waiting.sql" >/dev/null
+psql_ -f "$ROOT/migrations/rollback_v700_aka_assistant_sales_today.sql" >/dev/null
+psql_ -c "DROP INDEX CONCURRENTLY IF EXISTS public.auto_campaign_engagement_responded_v700" >/dev/null
+psql_ -c "DROP INDEX CONCURRENTLY IF EXISTS public.auto_campaign_engagement_friended_v700" >/dev/null
+[ "$(psql_ -At -c "SELECT count(*) FROM pg_proc WHERE proname IN ('aka_agent_assistant_sales_today_v1', 'aka_agent_assistant_business_profile_v1', 'aka_agent_followup_campaign_engagement', 'aka_agent_reply_kind')")" = 0 ] \
+  && [ "$(psql_ -At -c "SELECT count(*) FROM pg_attribute WHERE attrelid = 'public.auto_campaign_detail_zalo_engagement'::regclass AND attname IN ('followed_up_at', 'reply_kind') AND NOT attisdropped")" = 0 ] \
+  && [ "$(psql_ -At -c "SELECT to_regclass('private.auto_assistant_business_profiles') IS NULL AND NOT EXISTS (SELECT 1 FROM auto_system_settings WHERE key = 'ai_assistant.sales_today')")" = t ] \
+  || { echo "FAIL: gỡ V700 còn sót"; exit 1; }
+psql_ -c "DELETE FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v70%'" >/dev/null
+psql_ -f "$ROOT/migrations/migration_v700_aka_assistant_sales_today.sql" >/dev/null
+echo "ok  - gỡ V700 sau V701, apply lại V700"
 echo PASS

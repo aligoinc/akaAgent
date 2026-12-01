@@ -1,0 +1,48 @@
+{
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh: \"Áp đi\" (01/12/2026, sau báo cáo thứ tự đưa lên)",
+  "method": "Nội dung tệp đưa lên bảng tạm public.ops_migration_stage_20261201 qua REST (id 700, 701; không chép tay), so md5 = tệp, chạy phần giữa BEGIN/COMMIT bằng EXECUTE và ghi sổ trong cùng một khối DO. Chỉ mục chạy riêng từng lệnh CONCURRENTLY.",
+  "preflight": "sổ tới V698 + V702 (phiên khác, 17:43 VN, không đụng hàm của V700/V701); V699/V700/V701 chưa có; edge_logs 10:57–11:05 UTC p50 45 ms, 0 lỗi 5xx",
+  "migrations": [
+    {
+      "name": "migration_v700_aka_assistant_sales_today",
+      "applied_at_vn": "2026-12-01 18:06:54",
+      "ledger_version": "20261201110654",
+      "file_md5": "8c28eb6d762ed4aebd767cbe00b1880a",
+      "ledger_md5": "8c28eb6d762ed4aebd767cbe00b1880a",
+      "postflight": "cột followed_up_at / reply_kind; 4 hàm; bảng private.auto_assistant_business_profiles; ai_assistant.sales_today = {\"audience\":\"admin_akabiz\"}; anon không EXECUTE hàm sales_today, aka_agent_desktop EXECUTE hàm followup"
+    },
+    {
+      "name": "migration_v700_aka_assistant_sales_today_index (không ghi sổ, CONCURRENTLY)",
+      "applied_at_vn": "2026-12-01 18:07",
+      "indexes": {
+        "auto_campaign_engagement_responded_v700": "valid, 1088 kB",
+        "auto_campaign_engagement_friended_v700": "valid, 504 kB"
+      }
+    },
+    {
+      "name": "migration_v701_aka_assistant_reply_waiting",
+      "applied_at_vn": "2026-12-01 18:07:30",
+      "ledger_version": "20261201110730",
+      "file_md5": "137861e14c99df7e8af9eb05d6e9f255",
+      "ledger_md5": "137861e14c99df7e8af9eb05d6e9f255",
+      "postflight": "prosrc aka_agent_proactive_item 71ceb644…, aka_agent_control_assistant_proactive a07a7096…; ràng buộc mã tín hiệu A1–A5 ở hai bảng; job pg_cron 143 aka-agent-assistant-replies '3,13,23,33,43,53 * * * *'"
+    }
+  ],
+  "impact": {
+    "postgrest_schema_reload": "V700 4,7 s (11:06:59 UTC), V701 1,2 s (11:07:32 UTC)",
+    "edge_logs_11:06_utc": "77 request quá 1 giây, 3 lỗi 500 PATCH /rest/v1/contacts (gateway chat cũ hết trần 3 giây lúc nạp lại schema), 0 lỗi 503",
+    "edge_logs_11:07_utc": "14 request quá 1 giây, 0 lỗi 5xx"
+  },
+  "not_applied": {
+    "hotfix_sales_today_20261201.sql (akaAgentWebApp)": "chờ deploy API/Web: quy tắc chỉ bộ trả lời gọi /data/today mà API đang chạy chưa có",
+    "migration_v699_zalo_engagement_reply_backfill": "chờ Desktop / App Server có bộ đọc mới (isZaloNonReplyMessage)"
+  },
+  "switch": {
+    "key": "ai_assistant.sales_today",
+    "value": {"audience": "admin_akabiz"},
+    "effect": "Chỉ admin akaBiz: hàm /data/today và tin nhắc A5 (aka_agent_sales_today_allowed). Mở cho mọi khách: {\"audience\":\"all\"}; tắt riêng khối Chào ngày mới: thêm \"morning\": false; tắt hẳn: {\"audience\":\"off\"}."
+  },
+  "pending": "Bảng tạm public.ops_migration_stage_20261201 (id 697, 700, 701) chưa xoá: chỉ chứa nội dung tệp migration, RLS bật, chỉ service_role.",
+  "rollback": ["migrations/rollback_v701_aka_assistant_reply_waiting.sql", "migrations/rollback_v700_aka_assistant_sales_today.sql (sau V701)"]
+}
