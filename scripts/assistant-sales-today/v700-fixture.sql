@@ -2,7 +2,7 @@
 create role service_role; create role aka_agent_desktop; create role aka_agent_chat_api; create role anon; create role authenticated;
 create schema private; create schema supabase_migrations;
 create table supabase_migrations.schema_migrations(version text primary key, name text, statements text[]);
-create table public.org_staff(id bigint primary key, organization_id bigint, is_active boolean default true, username text, password text);
+create table public.org_staff(id bigint primary key, organization_id bigint, is_active boolean default true, username text, password text, is_admin_akabiz boolean default false);
 create function public.auto_assert_automation_identity(p_staff bigint, p_org bigint, u text, pw text) returns void language plpgsql as $$
 begin if u is distinct from 'ok' then raise exception 'automation_auth_invalid'; end if; end $$;
 create table public.auto_system_settings(id serial, key text unique, value text, description text, is_active boolean, is_secret boolean, updated_at timestamptz default now());

@@ -10,6 +10,8 @@ select pg_temp.ok(private.aka_agent_reply_kind('webchat','ok em')='short','phân
 select pg_temp.ok(private.aka_agent_reply_kind('chat.ecard',null)='system','phân loại: thẻ hệ thống');
 select pg_temp.ok(private.aka_agent_reply_kind('chat.sticker','')='media','phân loại: ảnh / nhãn dán');
 -- Việc hôm nay, nhân viên 1 (có Chat).
+select pg_temp.ok((select value from auto_system_settings where key='ai_assistant.sales_today')='{"audience":"admin_akabiz"}','công tắc ghi sẵn admin_akabiz');
+update auto_system_settings set value='{"audience":"all"}' where key='ai_assistant.sales_today';
 create temp table r as select public.aka_agent_assistant_sales_today_v1(1,10) j;
 select pg_temp.ok((select (j->'coverage'->>'chat')::boolean from r),'coverage chat');
 select pg_temp.ok((select (j->'waiting'->'counts'->>'systemSkipped')::int from r)=1,'bỏ thẻ kết bạn');
@@ -65,4 +67,16 @@ select pg_temp.ok((public.aka_agent_assistant_business_profile_v1('get',1,20)->>
 select pg_temp.ok(not has_function_privilege('anon','public.aka_agent_assistant_sales_today_v1(bigint,bigint)','execute'),'anon không gọi được');
 select pg_temp.ok(has_function_privilege('aka_agent_desktop','public.aka_agent_followup_campaign_engagement(bigint,bigint,text,jsonb,text,text)','execute'),'Desktop gọi được ghi nhắn lại');
 select pg_temp.ok(not has_function_privilege('aka_agent_desktop','public.aka_agent_assistant_business_profile_v1(text,bigint,bigint,jsonb)','execute'),'Desktop không gọi hồ sơ');
-select pg_temp.ok((select value from auto_system_settings where key='ai_assistant.sales_today')='{"audience":"all"}','công tắc');
+update auto_system_settings set value='{"audience":"admin_akabiz"}' where key='ai_assistant.sales_today';
+select pg_temp.ok((public.aka_agent_assistant_sales_today_v1(1,10)->>'enabled')::boolean=false,'admin_akabiz: nhân viên thường không thấy');
+update auto_system_settings set value='{"audience":"all"}' where key='ai_assistant.sales_today';
+select pg_temp.ok((public.aka_agent_assistant_sales_today_v1(1,10)->>'enabled')::boolean,'công tắc all: bật');
+update auto_system_settings set value='{"audience":"admin_akabiz"}' where key='ai_assistant.sales_today';
+update org_staff set is_admin_akabiz=true where id=1;
+select pg_temp.ok((public.aka_agent_assistant_sales_today_v1(1,10)->>'enabled')::boolean,'admin_akabiz: admin thấy');
+update auto_system_settings set value='{"audience":"off"}' where key='ai_assistant.sales_today';
+select pg_temp.ok((public.aka_agent_assistant_sales_today_v1(1,10)->>'enabled')::boolean=false,'công tắc off');
+update auto_system_settings set value='{hỏng' where key='ai_assistant.sales_today';
+select pg_temp.ok((public.aka_agent_assistant_sales_today_v1(1,10)->>'enabled')::boolean=false,'giá trị hỏng = tắt');
+delete from auto_system_settings where key='ai_assistant.sales_today';
+select pg_temp.ok((public.aka_agent_assistant_sales_today_v1(1,10)->>'enabled')::boolean,'không có dòng = bật');

@@ -7,7 +7,8 @@
 --     aka_agent_record_campaign_engagement.
 --  3. private.auto_assistant_business_profiles + aka_agent_assistant_business_profile_v1 (service_role): hồ sơ kinh doanh.
 --  4. aka_agent_assistant_sales_today_v1 (service_role, chỉ đọc): gom dữ liệu cho bộ trả lời (`/data/today` của API việc).
---  5. auto_system_settings ai_assistant.sales_today = {"audience":"all"} (off / admin_akabiz / all; API đọc mỗi lượt).
+--  5. auto_system_settings ai_assistant.sales_today = {"audience":"admin_akabiz"} (off / admin_akabiz / all; chính hàm đọc mỗi lượt). Bật cho mọi khách
+--     sau khi anh đọc 10 câu trả lời của admin akaBiz (docs/AKA_ASSISTANT_SALES_TODAY_PLAN.md mục 10): {"audience":"all"}.
 -- Hai chỉ mục một phần cho hàm (4) ở migration_v700_aka_assistant_sales_today_index.sql (CONCURRENTLY, chạy riêng, sau tệp này).
 -- CREATE FUNCTION làm PostgREST nạp lại schema: apply ngoài giờ cao điểm.
 BEGIN;
@@ -205,16 +206,33 @@ LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path TO 'pg_catalog', 'public', 'private'
-SET statement_timeout TO '10s'
+SET statement_timeout TO '20s'
 AS $function$
 DECLARE
   v_accounts bigint[]; v_zalo bigint[]; v_zalo_web bigint[]; v_fb bigint[]; v_chat bigint[];
   v_waiting jsonb; v_past jsonb; v_sourcing jsonb; v_ready jsonb; v_facebook jsonb; v_coverage jsonb; v_profile jsonb;
   v_tracked boolean; v_has_campaigns boolean; v_ran14 boolean; v_fb_campaigns bigint[];
+  v_switch text; v_audience text;
 BEGIN
   IF p_staff_id IS NULL OR p_organization_id IS NULL OR NOT EXISTS (
     SELECT 1 FROM public.org_staff WHERE id = p_staff_id AND organization_id = p_organization_id) THEN
     RETURN jsonb_build_object('error', 'staff_not_found');
+  END IF;
+
+  -- Công tắc ai_assistant.sales_today: audience off / admin_akabiz / all. Không có dòng = all; giá trị hỏng = off.
+  SELECT s.value INTO v_switch FROM public.auto_system_settings s
+   WHERE s.key = 'ai_assistant.sales_today' AND s.is_active LIMIT 1;
+  v_audience := CASE
+    WHEN v_switch IS NULL THEN 'all'
+    WHEN NOT pg_input_is_valid(v_switch, 'jsonb') THEN 'off'
+    WHEN jsonb_typeof(v_switch::jsonb) = 'object' THEN coalesce(v_switch::jsonb->>'audience', 'off')
+    ELSE 'off' END;
+  IF v_audience = 'admin_akabiz' AND NOT EXISTS (
+    SELECT 1 FROM public.org_staff WHERE id = p_staff_id AND coalesce(is_admin_akabiz, false)) THEN
+    v_audience := 'off';
+  END IF;
+  IF v_audience NOT IN ('all', 'admin_akabiz') THEN
+    RETURN jsonb_build_object('version', 1, 'enabled', false);
   END IF;
 
   SELECT coalesce(array_agg(a.id), '{}'),
@@ -440,7 +458,7 @@ BEGIN
     FROM (SELECT c.id, c.last_run_at FROM public.auto_campaigns c
            WHERE c.staff_id = p_staff_id AND c.organization_id = p_organization_id AND c.action_id = 'facebook_group_post'
              AND c.last_run_at > now() - interval '14 days' AND NOT c.is_delete
-           ORDER BY c.last_run_at DESC LIMIT 40) c;
+           ORDER BY c.last_run_at DESC LIMIT 30) c;
   IF cardinality(v_fb_campaigns) > 0 OR cardinality(v_fb) > 0 THEN
     WITH d AS MATERIALIZED (
       SELECT x.campaign_id, x.account_id, x.status, x.pend, x.code, x.stage, x.g
@@ -451,7 +469,7 @@ BEGIN
                  lower(coalesce(d.data->>'groupUrl', d.data->>'sourceUrl', 'in:' || d.input_data_id::text)) AS g
             FROM public.auto_campaign_details d
            WHERE d.campaign_id = cid.id AND d.created_at > now() - interval '14 days' AND d.action_code = 'fb_post_group'
-           LIMIT 300) x
+           LIMIT 200) x
     ), cls AS (
       SELECT *, CASE
           WHEN status = 'thành công' AND pend = 'false' THEN 'ok'
@@ -512,6 +530,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'version', 1,
+    'enabled', true,
     'generatedAt', now(),
     'coverage', v_coverage,
     'waiting', v_waiting,
@@ -527,7 +546,7 @@ GRANT EXECUTE ON FUNCTION public.aka_agent_assistant_sales_today_v1(bigint,bigin
 
 -- 5. Công tắc.
 INSERT INTO public.auto_system_settings (key, value, description, is_active, is_secret)
-VALUES ('ai_assistant.sales_today', '{"audience":"all"}',
+VALUES ('ai_assistant.sales_today', '{"audience":"admin_akabiz"}',
         'V700: Trợ lý aka trả lời "việc bán hàng hôm nay" (/data/today). audience: off / admin_akabiz / all.', true, false)
 ON CONFLICT (key) DO NOTHING;
 
