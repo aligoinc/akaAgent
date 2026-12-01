@@ -66,5 +66,14 @@ Kết quả bước `verify_submit` (block 2871) có thêm `waitMs`, `postingWai
     giây 60 trong mọi ca "Đang đăng".
   - `V703_DOMS=<thư mục DOM lỗi thật>` (không đưa vào repo) 25 DOM: 10 "Đang đăng" → chờ, đóng ở giây 95 thì thành công, không đóng thì FB30 ở giây 300;
     3 "bị chặn" → FB05; 2 "Network…" → FB30; FB49 / FB56 / FB42 và DOM đã đóng giữ nguyên.
-- `FB_DESKTOP_ONLY=V703 … desktop-fb-smoke.cjs` (bộ lập lịch Desktop thật, 5 ca): FB30 như FB42, 4 lần liền thì dừng và data không chạy lại; FB05 dừng ngay,
-  data về hàng đợi, không tính lượt; máy còn dấu hiệu cũ vẫn FB42; FB48 / FB50 / FB54 không đổi.
+- `FB_DESKTOP_ONLY=V703 … desktop-fb-smoke.cjs` (bộ lập lịch Desktop thật, 9 ca): FB30 như FB42, 4 lần liền thì dừng và data không chạy lại; FB05 dừng ngay,
+  data về hàng đợi, không tính lượt; máy còn dấu hiệu cũ vẫn FB42; FB48 / FB50 / FB54 không đổi. Bốn ca chạy đúng code block V703 (chỉ
+  rút ngắn hạn chờ): quá hạn rồi hộp đóng → dòng "thành công" (code đang chạy ra FB42), FB30 / FB05, 3 data liền có data 2 đăng chậm, thoát app lúc đang
+  chờ thêm → SYS02 (data đóng, không đăng lại, không cộng chuỗi).
+- `node scripts/engine-v2-facebook/v703-electron-smoke.cjs` (Electron thật, `BlockExecutor` + `PageController` + `PageTrace`, cửa sổ chạy ngầm ẩn như app,
+  giờ thật, hơn 5 phút): 10/10. Hạn 5 phút mặc định của `BlockExecutor` không cắt block (FB30 ở giây 300,3), khoảng đứng không thao tác dài nhất 0,53 giây
+  (bộ canh block treo là 10 phút), thoát app / đóng cửa sổ giữa lúc chờ thì block thoát ngay.
+
+Chưa kiểm được: Facebook thật (không ép được một bài treo "Đang đăng" quá 60 giây; lượt đầu tiên chạy thật là lượt của khách sau apply). Giới hạn có sẵn:
+block coi hộp biến mất là đã đăng, nên Facebook đẩy tài khoản sang trang khác (xác minh, đăng nhập) đúng lúc đang chờ thì cũng ra "thành công"; V703 làm
+khoảng chờ dài hơn nên khi đo sau apply phải xem lượt cứu được có link bài không.

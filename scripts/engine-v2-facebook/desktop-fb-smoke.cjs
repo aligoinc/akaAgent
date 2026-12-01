@@ -190,9 +190,13 @@ class FakePage {
   }
   async captureJpeg() { return Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]) }
   async press(key) { this.clicks.push('press:' + key) }
-  async evaluate(code) {
+  async evaluate(code, ...args) {
     if (this.destroyed) throw new Error('Browser page is not connected')
     this.scenario.onEvaluate?.(code)
+    // V703: code block 2871 thật (hasVisibleElement): kịch bản trả trạng thái trang theo tên phần tử.
+    if (this.scenario.visible && String(code).includes('xpathAll(selector).some(isVisible)')) {
+      return this.scenario.visible(String(args[0]).replace('//missing-', '')) === true
+    }
     // V616: block đọc trạng thái công tắc "Đăng ẩn danh" (missing / off / on) bằng XPath trong trang.
     if (String(code).includes("getAttribute('aria-checked')")) return this.scenario.anon?.state ?? 'missing'
     // Thời gian block chờ (helpers.sleep có tín hiệu huỷ) trước khi làm tiếp: ca lượt bị ngắt từ ngoài khi block đang chờ.
@@ -1832,6 +1836,76 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
         const r = await v597Run({ verifyMessage: message, signs: v703Signs })
         assert.deepEqual(r.out, [['fb_post_group', 'after_send', code, 'not_delivered']], message)
       }
+    })
+
+    // Đúng code block 2871 bản V703 chạy qua bộ lập lịch thật, chỉ rút ngắn hạn chờ (60 giây → 0,6; 5 phút → 3 giây). Trang giả đổi trạng thái theo giờ.
+    const V703_REAL_CODE = [['180000 : 60000', '1800 : 600'], ['postingMaxMs = 300000', 'postingMaxMs = 3000'],
+      ['Math.min(500, remainingMs) : 500', 'Math.min(50, remainingMs) : 50']]
+      .reduce((code, [from, to]) => { assert.equal(code.split(from).length, 2, from); return code.replace(from, to) }, V703.NEW_CODE)
+    const v703Real = async ({ code = V703_REAL_CODE, state, targets = 1, onClick }) => {
+      const { blocks, workflows } = globalThis.__fbTest
+      const blockBefore = blocks.get(2626)
+      const workflowBefore = workflows.get(WORKFLOW_ID)
+      blocks.set(2626, { ...blockBefore, code })
+      workflows.set(WORKFLOW_ID, v597Workflow())
+      globalThis.__fbTest.runtimeSettings = { errorSigns: v703Signs }
+      let clickedAt = 0
+      let endedAt = 0
+      try {
+        const entry = await makeCampaign({ targets, extra: { enableComment: false } })
+        await run(entry, {
+          onClick: sel => { if (sel === ELEMENTS.fb_post_button) { clickedAt = Date.now(); onClick?.() } },
+          visible: name => { endedAt = Date.now(); return Boolean(state(Date.now() - clickedAt)[name]) }
+        })
+        return { entry, rows: (await details(entry.campaign.id)).map(r => [r.action_code, r.status, r.log]),
+          out: (await outcomes(entry.campaign.id)).map(o => [o.action_code, o.phase, o.ok, o.error_code, o.delivery_state]),
+          inputs: (await inputs(entry.campaign.id)).map(r => r.status), marks: (await marks(entry.campaign.id)).map(m => m.state),
+          campaign: await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id]), ms: endedAt - clickedAt }
+      } finally {
+        blocks.set(2626, blockBefore)
+        workflows.set(WORKFLOW_ID, workflowBefore)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+    }
+    const POSTING_PAGE = { GroupPostSubmitButtonAfterClick: true, GroupPostPostingNotice: true }
+
+    await check('V703 code thật: còn "Đang đăng" quá hạn rồi hộp đóng → dòng "thành công", data xong, không lỗi (code đang chạy: FB42)', async () => {
+      const state = ms => ms < 1_500 ? POSTING_PAGE : {}
+      const r = await v703Real({ state })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', true, null, 'delivered']], JSON.stringify(r.out))
+      assert.equal(r.rows.length, 1); assert.equal(r.rows[0][1], 'thành công', JSON.stringify(r.rows))
+      assert.deepEqual([r.inputs, r.marks], [['hoàn thành'], ['delivered']])
+      assert.ok(r.ms >= 1_450 && r.ms < 2_900, `${r.ms}`)
+      const before = await v703Real({ state, code: V703.LIVE.block.code.replace('180000 : 60000', '1800 : 600') })
+      assert.deepEqual(before.out, [['fb_post_group', 'after_send', false, V703.FB42.code, 'not_delivered']])
+    })
+
+    await check('V703 code thật: "Đang đăng" mãi → FB30 sau hạn chờ thêm; chữ "tạm chặn" → FB05 dừng chiến dịch, data về hàng đợi; "Network…" → FB30', async () => {
+      const stuck = await v703Real({ state: () => POSTING_PAGE })
+      assert.deepEqual(stuck.out, [['fb_post_group', 'after_send', false, V703.FB30.code, 'unknown']])
+      assert.ok(stuck.ms >= 2_950, `${stuck.ms}`)
+      const blocked = await v703Real({ targets: 2,
+        state: ms => ms < 1_000 ? POSTING_PAGE : { GroupPostSubmitButtonAfterClick: true, GroupPostTemporarilyBlockedNotice: true } })
+      assert.deepEqual(blocked.out, [['fb_post_group', 'after_send', false, V703.FB05.code, 'not_delivered']])
+      assert.deepEqual([blocked.inputs, blocked.campaign.status], [['chờ xử lý', 'chờ xử lý'], 'tạm dừng'])
+      const network = await v703Real({ state: () => ({ GroupPostSubmitButtonAfterClick: true, GroupPostNetworkTimeoutNotice: true }) })
+      assert.deepEqual(network.out, [['fb_post_group', 'after_send', false, V703.FB30.code, 'unknown']])
+    })
+
+    await check('V703 code thật: 3 data, data 2 còn "Đang đăng" lâu rồi lên → cả 3 thành công, data sau chỉ chạy khi data trước xong', async () => {
+      let n = 0
+      const r = await v703Real({ targets: 3, onClick: () => { n++ }, state: ms => ms < (n === 2 ? 2_000 : 200) ? POSTING_PAGE : {} })
+      assert.deepEqual(r.out.map(o => [o[2], o[4]]), Array.from({ length: 3 }, () => [true, 'delivered']), JSON.stringify(r.out))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành'])
+    })
+
+    await check('V703 code thật: bị ngắt (thoát app) lúc đang chờ thêm → SYS02, data đóng không đăng lại, không cộng chuỗi, không dừng chiến dịch', async () => {
+      const r = await v703Real({ state: () => POSTING_PAGE, targets: 2, onClick: () => setTimeout(() => scheduler.engineRunner.abortAll(), 1_200) })
+      assert.deepEqual(r.out.map(o => o[3]), ['err_engine_interrupted_while_sending'], JSON.stringify(r.out))
+      assert.ok(r.ms < 2_000, `thoát ngay: ${r.ms}`)
+      assert.deepEqual(r.inputs, ['hoàn thành', 'chờ xử lý'])
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+      for (const o of await streakOf(r.entry.campaign.id)) assert.notEqual(o.streak, 'increment', JSON.stringify(o))
     })
 
     // V603 (anh chốt 20/11/2026, câu 570): nhắn tin hết giờ chờ ô nhập tin Messenger, block 2855 trả câu riêng khi thấy chữ Facebook ở chỗ ô
