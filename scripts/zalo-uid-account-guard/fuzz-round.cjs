@@ -35,6 +35,9 @@ const userPauseNote = note => {
   return t === '' || t === 'Chờ data phù hợp' || t === 'Chờ data mới' || t.startsWith('Đang chờ tạm dừng')
 }
 const UID_ACTIONS = new Set(['zalo_message_group_member', 'zalo_message_friend', 'zalo_message_remarketing_customer', 'zalo_cancel_sent_friend_request'])
+// --v698: nạp thêm danh sách loại của V698 (thêm "Thêm thành viên vào group"); mặc định như V679.
+const V698 = args.includes('--v698') ? require('../build-v698-sql.cjs') : null
+if (V698) UID_ACTIONS.add(V698.ADD_MEMBER)
 
 const failures = []
 let checks = 0
@@ -89,7 +92,7 @@ function buildWorld() {
   }
   W.allUids = allUids
   // chiến dịch + data
-  const actions = [...UID_ACTIONS, 'zalo_message_phone', 'zalo_message_group']
+  const actions = [...UID_ACTIONS, 'zalo_message_phone', 'zalo_message_group', 'zalo_join_group']
   for (let c = 0; c < ri(12, 25); c++) {
     const st = pick(W.staff)
     const accs = W.accounts.filter(a => a.staff_id === st.id)
@@ -664,6 +667,7 @@ async function partRollback(db) {
   try {
     await db.query(fs.readFileSync(path.join(ROOT, 'migrations/migration_v679_zalo_uid_account_guard.sql'), 'utf8'))
     await db.query(fs.readFileSync(path.join(ROOT, 'migrations/migration_v680_notification_campaign_pause_default.sql'), 'utf8'))
+    if (V698) await db.query(V698.GUARD_NEW)
     checks++
   } catch (e) { checks++; fail('reapply', { err: e.message }) }
   // migration đã có trong sổ thì từ chối chạy lại
@@ -683,6 +687,7 @@ async function partRollback(db) {
     await db.query(fs.readFileSync(path.join(__dirname, 'fixture.sql'), 'utf8'))
     await db.query(fs.readFileSync(path.join(ROOT, 'migrations/migration_v679_zalo_uid_account_guard.sql'), 'utf8'))
     await db.query(fs.readFileSync(path.join(ROOT, 'migrations/migration_v680_notification_campaign_pause_default.sql'), 'utf8'))
+    if (V698) await db.query(V698.GUARD_NEW)
     const W = buildWorld()
     await load(db, W)
     console.log(`seed ${SEED}: ${W.accounts.length} tài khoản, ${W.users.length} dòng zalo_users, ${W.campaigns.length} chiến dịch, ${W.rows.length} data`)
