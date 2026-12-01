@@ -1,6 +1,6 @@
 # Chia sẻ bài viết nguồn vào nhóm — 23/10/2026
 
-Bản engine (block 2920) làm lại khi hộp chia sẻ tự đóng: [V702](ENGINE_V2_FACEBOOK_SHARE_PICKER_RETRY_V702.md) (01/12/2026, chưa apply).
+Bản engine (block 2920) làm lại khi hộp chia sẻ tự đóng: [V702](ENGINE_V2_FACEBOOK_SHARE_PICKER_RETRY_V702.md) (01/12/2026, đã apply akachat 17:43 VN).
 
 ## XPath Chia sẻ bài viết và Reel — live 03/11, đồng bộ source 04/11/2026
 

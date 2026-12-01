@@ -1,6 +1,7 @@
 # V702: chia sẻ bài nguồn vào nhóm, hộp chia sẻ tự đóng thì làm lại (câu 17235, 01/12/2026)
 
-**Trạng thái:** viết ở nhánh `claude/fb-error-17235-share-picker-retry` theo yêu cầu (anh chốt "sau 3 giây rồi sau 10 giây"); **chưa PR, chưa apply.**
+**Trạng thái:** viết ở nhánh `claude/fb-error-17235-share-picker-retry` theo yêu cầu (anh chốt "sau 3 giây rồi sau 10 giây"); 
+[PR #871](https://github.com/aligoinc/akaAgent/pull/871) vào `dev_3` (mở 01/12, chưa merge); **đã apply akachat 17:43:15 VN 01/12 theo yêu cầu ("PR rồi apply"; sổ `20261201104314`, không apply lại, md5 sổ = file `8bf8038d…`, chỉ dữ liệu; [biên nhận](../migrations/snapshots/engine-facebook-v702/apply-receipt.json)).**
 Chỉ dữ liệu (một block engine), không cần build Desktop.
 
 ## Lỗi
