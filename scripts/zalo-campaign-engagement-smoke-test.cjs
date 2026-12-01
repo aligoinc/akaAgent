@@ -16,6 +16,10 @@ async function main(){
  const event=api.normalizeEngagementEvent('message',message,'1','own',new Date(now).toISOString())[0]
  assert.equal(event.kind,'message');assert.equal(event.targetZaloUid,'target')
  for(const bad of [{...message,type:1},{...message,isSelf:true},{...message,data:{...message.data,uidFrom:'own'}}]) assert.equal(api.normalizeEngagementEvent('message',bad,'1','own',new Date(now).toISOString()).length,0)
+ // 01/12/2026: Zalo's friendship system card (msgType chat.ecard) is not a reply; normal chat types still are.
+ for(const msgType of ['chat.ecard','CHAT.ECARD','chat.delete','chat.undo']) assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType}},'1','own',new Date(now).toISOString()).length,0)
+ assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType:'webchat',content:{action:'msginfo.actionlist'}}},'1','own',new Date(now).toISOString()).length,0)
+ for(const msgType of ['webchat','chat.photo','chat.sticker','chat.recommended','chat.voice']) assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType,content:'chào'}},'1','own',new Date(now).toISOString())[0].kind,'message')
  const reaction={isGroup:false,isSelf:false,data:{uidFrom:'target',msgId:'reaction-id',content:{rIcon:'/-heart',rMsg:[{gMsgID:'campaign-message',cMsgID:'client-id'}]}}}
  assert.equal(api.normalizeEngagementEvent('reaction',reaction,'1','own',new Date(now).toISOString())[0].messageIds[0],'campaign-message')
  assert.equal(api.normalizeEngagementEvent('reaction',{...reaction,data:{...reaction.data,content:{rIcon:'',rMsg:[{gMsgID:'campaign-message'}]}}},'1','own',new Date(now).toISOString()).length,0)
