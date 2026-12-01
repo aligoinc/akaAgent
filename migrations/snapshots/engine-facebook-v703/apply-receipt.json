@@ -1,0 +1,21 @@
+{
+  "migration": "migration_v703_engine_facebook_group_post_posting_wait",
+  "project": "akachat (cgjbsmqtfhqvttudyjzq)",
+  "requestedBy": "anh nhutlq, 01/12/2026: \"Apply V703\"",
+  "appliedAtVn": "2026-12-01 18:27:01–18:27:02",
+  "ledger": { "version": "20261201112701", "statementsMd5": "9e8eb3b3222e1bc62c6d613b49832566", "fileMd5": "9e8eb3b3222e1bc62c6d613b49832566" },
+  "how": "supabase db query --linked -f <file bọc sổ của scripts/make-migration-ledger-apply.cjs>; chạy thử cùng file trong một giao dịch rồi ROLLBACK trước đó (1,7 giây, dữ liệu production y như trước). Chỉ dữ liệu, không nạp lại schema PostgREST.",
+  "before": { "block2871": "1a6f21c17e0b8dad59e1bf221798a951", "errorSigns": "a2a3221d43391e079faaadf6933071d4", "step4": "1a6f21c17e0b8dad59e1bf221798a951" },
+  "after": {
+    "block2871": "9345a22bb8817271980987dbc9225aaf",
+    "block2624BoCu": "e433ac1a58ac08535c53010fdc5e9ba7",
+    "block2920": "d020e96c885e816a11c4d71cac95237f (không đổi bởi V703)",
+    "step4": "9345a22bb8817271980987dbc9225aaf",
+    "errorSigns": "232a73c1ec0ae61329c945fe7f297ba0",
+    "elements": { "GroupPostTemporarilyBlockedNotice": 1841, "GroupPostNetworkTimeoutNotice": 1842 },
+    "policies": { "err_fb_post_not_confirmed": 590, "err_fb_feature_blocked": 591 },
+    "policyLintRows": 4
+  },
+  "postCheck": "18:31:15 VN: 16 lượt verify_submit đầu tiên bằng block mới (có waitMs) đều đăng thành công, 0 lượt phải chờ thêm, 0 lỗi do V703.",
+  "rollback": "migrations/rollback_v703_engine_facebook_group_post_posting_wait.sql"
+}
