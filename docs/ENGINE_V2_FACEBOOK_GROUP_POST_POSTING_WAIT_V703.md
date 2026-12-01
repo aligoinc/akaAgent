@@ -5,7 +5,7 @@ Câu 11890 của hộp thư lỗi (bộ kiểm lỗi chiến dịch Facebook, en
 [`v703-live-20261201.json`](../scripts/fixtures/engine-v2-facebook/v703-live-20261201.json)), gỡ bằng
 [rollback](../migrations/rollback_v703_engine_facebook_group_post_posting_wait.sql). Chỉ dữ liệu, **không cần build / phát hành Desktop**.
 
-**Đã apply akachat 18:27:01 VN 01/12/2026** theo yêu cầu ("Apply V703"): sổ `20261201112701`, md5 sổ = file `9e8eb3b3…`, không apply lại; chạy thử trong giao dịch huỷ trước đó; block 2871 `1a6f21c1…` → `9345a22b…`, dấu hiệu `a2a3221d…` → `232a73c1…`, element 1841–1842, chính sách 590–591; 4 phút đầu 16 lượt chạy block mới đều đăng được, chưa lượt nào phải chờ thêm. [Biên nhận](../migrations/snapshots/engine-facebook-v703/apply-receipt.json). Nhánh `claude/fb-error-11890-posting-wait`, [PR #872](https://github.com/aligoinc/akaAgent/pull/872) vào `dev_3` (mở 01/12 theo yêu cầu "Mở PR").
+**Đã apply akachat 18:27:01 VN 01/12/2026** theo yêu cầu ("Apply V703"): sổ `20261201112701`, md5 sổ = file `9e8eb3b3…`, không apply lại; chạy thử trong giao dịch huỷ trước đó; block 2871 `1a6f21c1…` → `9345a22b…`, dấu hiệu `a2a3221d…` → `232a73c1…`, element 1841–1842, chính sách 590–591; 4 phút đầu 16 lượt chạy block mới đều đăng được, chưa lượt nào phải chờ thêm. [Biên nhận](../migrations/snapshots/engine-facebook-v703/apply-receipt.json). Nhánh `claude/fb-error-11890-posting-wait`, [PR #872](https://github.com/aligoinc/akaAgent/pull/872) đã merge `dev_3` 01/12 theo yêu cầu ("merge đi").
 
 ## Ca lỗi
 
