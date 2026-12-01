@@ -139,6 +139,7 @@ async function main() {
     assert.deepEqual(await s.opened(), [102], '"Để sau" không mở gì')
     ok('Chào ngày mới: tiêu đề trống thì hiện "Chào ngày mới"; "Để sau" chỉ đóng thẻ')
 
+
     // 6. Loại không nổi (hết hạn gói, tài khoản) và thông báo quá 3 giờ: không hiện
     now = await s.now()
     await s.push(item(104, 'account.status_changed', now, 'Tài khoản "Zalo Hà" đã đăng xuất', null))
@@ -185,6 +186,21 @@ async function main() {
     await toast(p).locator('.nc-toast-close').click()
     assert.equal(await toast(p).count(), 0)
     ok('cửa sổ ẩn: để dành, hiện lại thì đọc danh sách và nổi thẻ; nút X đóng thẻ')
+
+    // 8b. Tin chủ động của Trợ lý aka (V697): nổi lên với nút "Xem việc cần làm", bấm mở đúng thông báo
+    now = await s.now()
+    await s.push({ ...item(109, 'assistant.proactive', now, 'Chiến dịch đã tạm dừng', '"Chăm khách" dừng lúc 10:20: Dừng sau 4 data lỗi liên tiếp.'),
+      severity: 'critical', campaignId: 77 })
+    await s.set('unread', 9)
+    await s.refresh(); await p.clock.runFor(50)
+    await toast(p).waitFor()
+    assert.match(await toast(p).innerText(), /Chiến dịch đã tạm dừng/)
+    assert.equal(await toast(p).getByRole('button', { name: 'Xem việc cần làm' }).count(), 1)
+    await shot(p, 'viec-can-lam')
+    await toast(p).getByRole('button', { name: 'Xem việc cần làm' }).click()
+    assert.equal(await toast(p).count(), 0)
+    assert.deepEqual(await s.opened(), [102, 109])
+    ok('tin chủ động (việc cần làm): nổi lên, nút "Xem việc cần làm", bấm mở đúng thông báo')
 
     // 9. Mở lại app (đổi phiên rồi quay lại): không hiện lại thông báo đã hiện
     const listScope = await s.count('list')

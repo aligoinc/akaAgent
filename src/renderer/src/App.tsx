@@ -607,6 +607,7 @@ export default function App() {
                 key={`${user.organizationId}:${user.staffId}`}
                 selectRequest={notificationSelectRequest}
                 onOpenTarget={openNotificationTarget}
+                scope={`${user.organizationId}:${user.staffId}`}
               />
             </div>
           )}

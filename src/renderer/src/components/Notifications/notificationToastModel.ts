@@ -6,7 +6,7 @@ import type { NotificationListItem } from '../../../../shared/types'
  * (akaAgentWebApp apps/web/src/lib/notificationToast.ts). Không có hẹn giờ đọc DB theo nhịp: chỉ đọc danh sách khi số chưa đọc
  * của chuông tăng, và hỏi số chưa đọc đúng lúc có báo cáo theo lịch (mốc `nextRunAt` của cài đặt thông báo).
  */
-export const NOTIFICATION_TOAST_TYPES: readonly string[] = ['report.morning', 'report.scheduled', 'campaign.status_changed']
+export const NOTIFICATION_TOAST_TYPES: readonly string[] = ['report.morning', 'report.scheduled', 'campaign.status_changed', 'assistant.proactive']
 /** Thông báo cũ hơn mốc này không nổi lên nữa (mở app muộn thì xem trong chuông). */
 export const NOTIFICATION_TOAST_MAX_AGE_MS = 3 * 60 * 60_000
 export const NOTIFICATION_TOAST_DURATION_MS = 12_000
@@ -30,6 +30,7 @@ export function pickToastNotification(items: readonly NotificationListItem[], la
 }
 
 export function toastActionLabel(item: Pick<NotificationListItem, 'eventType'>): string {
+  if ((item.eventType as string) === 'assistant.proactive') return 'Xem việc cần làm'
   return item.eventType === 'campaign.status_changed' ? 'Xem chiến dịch' : 'Xem báo cáo'
 }
 
