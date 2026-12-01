@@ -7,10 +7,12 @@ const path = require('node:path')
 const { loadScheduler, createLoader, root } = require('../find-data-push/load-scheduler.cjs')
 
 const [file, outFile] = process.argv.slice(2)
+// Trần của ca (dòng mang maxComments / dailyLimitCap): bộ chạy production đọc cùng trần đó.
+let runtime = { maxComments: 20 }
 const overrides = {
   '../data/repositories/facebookEngineRepository': {
-    cachedFacebookRuntimeSettings: () => ({ maxComments: 20 }),
-    loadFacebookRuntimeSettings: async () => ({ maxComments: 20 }),
+    cachedFacebookRuntimeSettings: () => runtime,
+    loadFacebookRuntimeSettings: async () => runtime,
     loadFacebookEngineCatalog: async () => null
   }
 }
@@ -69,8 +71,9 @@ function inVariants(text, raw) {
   const problems = []
   const report = (id, kind, detail) => problems.push({ id, kind, detail })
   let ok = 0
-  for (const [index, { caseId, row, expect }] of lines.entries()) {
+  for (const [index, { caseId, row, expect, maxComments, dailyLimitCap }] of lines.entries()) {
     const before = problems.length
+    runtime = { maxComments: maxComments ?? 20 }
     try {
       for (const seed of [3, 11]) {
         const { campaign, vars } = await variablesFor(row, seed + index)
@@ -92,7 +95,7 @@ function inVariants(text, raw) {
         const codes = [...diagnostics.campaignQuotaCodes(campaign, null, false)]
         for (const [code, want] of Object.entries(expect.limits)) {
           if (!codes.includes(code)) { report(caseId, 'runner-limit-code-missing', { code, codes }); continue }
-          const r = diagnostics.resolveCampaignActionQuotaLimit(code, limits, undefined, null)
+          const r = diagnostics.resolveCampaignActionQuotaLimit(code, limits, undefined, dailyLimitCap ?? null)
           const got = [r.dailyLimit, r.rateLimitCount, r.rateLimitMinutes]
           if (JSON.stringify(got) !== JSON.stringify(want)) report(caseId, 'runner-limit', { code, runner: got, chose: want })
         }
