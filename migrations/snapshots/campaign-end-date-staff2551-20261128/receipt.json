@@ -1,0 +1,40 @@
+{
+  "what": "Xoá ngày kết thúc (schedule_end_date = NULL) của 3 chiến dịch Fly lịch Hàng ngày của nhân viên 2551 (tổ chức 2325)",
+  "requestedBy": "anh, trả lời \"Xoá ngay\" (28/11/2026, khoảng 01:35 VN)",
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "appliedAtVn": "2026-11-28 01:37:36",
+  "via": "supabase db query --linked (một giao dịch, lock_timeout 3s, statement_timeout 15s)",
+  "why": [
+    "62772 / 62774 / 62775 (\"Nhắn tin thành viên nhóm\", Zalo Server trên Fly) được tạo ngày 26/11 bằng \"Đồng bộ từ akaBiz\" (akabiz_import_sql_zalo_web_v1, nguồn akabiz_main_sql), mang theo ngày kết thúc 2026-09-18 17:00 UTC (19/09 VN) của chiến dịch akaBiz gốc; form lịch Hàng ngày không hiện ô này nên khách không thấy.",
+    "Từ V674 (27/11), bảo trì đóng chiến dịch quá ngày kết thúc và đóng luôn data chưa gửi: 1.179 dòng của 3 chiến dịch đã bị đóng (675 dòng của 62775 ở lần dọn 10:10 VN 27/11, 504 dòng lúc 00:00:21 VN 28/11).",
+    "Khách bấm \"Thêm data\" trên Web lúc 00:14–00:21 VN 28/11 (rpc/add_control_campaign_input_rows) nên chiến dịch mở lại và chạy; nếu giữ ngày kết thúc thì 00:00 VN 29/11 data chưa gửi sẽ bị đóng lần nữa."
+  ],
+  "statement": "update public.auto_campaigns set schedule_end_date = null where id in (62772, 62774, 62775) and staff_id = 2551 and organization_id = 2325 and is_delete = false and schedule_type = 'daily' and schedule_end_date = timestamptz '2026-09-18 17:00:00+00' returning id, status, schedule_end_date;",
+  "preCheck": {
+    "campaigns": [
+      { "id": 62772, "status": "đang chạy", "scheduleEndDate": "2026-09-18 17:00:00+00", "pendingData": 380 },
+      { "id": 62774, "status": "đang chạy", "scheduleEndDate": "2026-09-18 17:00:00+00", "pendingData": 338 },
+      { "id": 62775, "status": "đang chạy", "scheduleEndDate": "2026-09-18 17:00:00+00", "pendingData": 364 }
+    ],
+    "triggersOnScheduleEndDate": {
+      "aaa_desktop_parent_ownership": "chỉ chặn phiên Desktop (staff scope NULL thì cho qua)",
+      "trg_aka_agent_close_terminal_campaign_data_group_source": "chỉ chạy với data_target_source_mode = data_group; 3 chiến dịch là direct",
+      "trg_auto_table_log": "ghi auto_table_logs"
+    }
+  },
+  "result": {
+    "rowsUpdated": 3,
+    "after": [
+      { "id": 62772, "status": "đang chạy", "scheduleEndDate": null },
+      { "id": 62774, "status": "đang chạy", "scheduleEndDate": null },
+      { "id": 62775, "status": "đang chạy", "scheduleEndDate": null }
+    ],
+    "auditRows": "auto_table_logs có 1 dòng UPDATE mỗi chiến dịch lúc 01:37:36 VN, schedule_end_date 2026-09-18T17:00:00+00:00 -> null",
+    "engineRunsAfter": "chiến dịch vẫn \"đang chạy\", lượt engine Fly gần nhất 01:35–01:37 VN"
+  },
+  "notChanged": [
+    "1.179 data đã bị đóng với ghi chú \"Chưa gửi vì chiến dịch đã hết ngày kết thúc\" giữ nguyên (khách đã thêm data mới sau đó).",
+    "Không đổi trạng thái, lịch, data hay chiến dịch nào khác."
+  ],
+  "rollback": "update public.auto_campaigns set schedule_end_date = timestamptz '2026-09-18 17:00:00+00' where id in (62772, 62774, 62775) and schedule_end_date is null;"
+}
