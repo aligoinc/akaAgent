@@ -1,7 +1,7 @@
 # V698: ba chỗ engine Zalo xử lý sai nguyên nhân (01/12/2026)
 
 Anh yêu cầu "Làm bản sửa" sau lần kiểm sức khoẻ sáng 01/12; hành vi và câu cho khách anh chọn từng mục qua hộp chọn.
-Tình trạng: code ở nhánh `claude/zalo-wrong-cause-fixes` của akaAgent, akaAgentChatApi, akaAgentWebApp; **V698 đã apply akachat 10:13 VN 01/12 theo yêu cầu ("Apply ngay"; sổ `20261201031258`, không apply lại, md5 sổ = file; [biên nhận](../migrations/snapshots/engine-zalo-wrong-cause-v698/apply-receipt.json)); code chưa commit, chưa deploy / build**.
+Tình trạng: code đã merge 01/12 theo yêu cầu ("Mở PR và merge"): akaAgent `dev_3` qua [#867](https://github.com/aligoinc/akaAgent/pull/867), ChatApi `dev` qua [aligoinc/akaAgentChatApi#215](https://github.com/aligoinc/akaAgentChatApi/pull/215), WebApp `dev_1` qua [aligoinc/akaAgentWebApp#361](https://github.com/aligoinc/akaAgentWebApp/pull/361); **V698 đã apply akachat 10:13 VN 01/12 theo yêu cầu ("Apply ngay"; sổ `20261201031258`, không apply lại, md5 sổ = file; [biên nhận](../migrations/snapshots/engine-zalo-wrong-cause-v698/apply-receipt.json)); chưa deploy / build**.
 
 ## 1. "Thêm thành viên vào group" ra Z114 "Tham số không hợp lệ"
 
