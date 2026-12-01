@@ -7,13 +7,18 @@
  * - thêm vào group cấu hình trong chiến dịch (zaloAddGroupMember): đã là thành viên → "đã là thành viên", không tính lượt; gửi link
  *   group (zaloAddGroupMemberUseShareMethod) → `Gửi lời mời thành công đến … qua link group …`; còn lại `${message} cho … vào group …`.
  * Không có cổng từ chối nhận tin, chống gửi lặp, nội dung, tag Zalo / đổi tên.
+ *
+ * Z114 "Tham số không hợp lệ" của loại này có ba nguyên nhân (đo 01/12/2026 trên 819 lượt), mỗi nguyên nhân một mã:
+ * - data là chính tài khoản đang chạy (danh sách thành viên group có cả mình; luôn lẻ một data): DAT03, không gọi Zalo;
+ * - UID quét bằng tài khoản Zalo khác (hỏng cả danh sách): DAT04 như nhắn tin theo UID;
+ * - không lấy được link của group đích vì tài khoản không ở trong group (hỏng mọi data, không tự hết): CFG21, dừng chiến dịch, giữ data.
  */
-import type { ClaimContext } from '../contracts.js'
+import type { ClaimContext, RawOutcome } from '../contracts.js'
 import type { EngineStep, StepContext } from '../runUnit.js'
 import { DeadlineError, errorMessage } from '../boundary.js'
-import { firstString, mergeZaloProfileTarget, zaloFailure, zaloTargetFromInput, zaloTargetLabel, type ZaloResolvedTarget } from './common.js'
+import { ZaloPortError, firstString, mergeZaloProfileTarget, zaloFailure, zaloTargetFromInput, zaloTargetLabel, type ZaloResolvedTarget } from './common.js'
 import { buildAkaBizTagStep } from './auxiliary.js'
-import { FIND_PHONE, buildZaloPhoneLookupStep, type V2Support, type ZaloMessagePhoneCampaign, type ZaloMessagePhonePort } from './messagePhone.js'
+import { FIND_PHONE, buildZaloPhoneLookupStep, sameZaloUid, type V2Support, type ZaloMessagePhoneCampaign, type ZaloMessagePhonePort } from './messagePhone.js'
 
 export const ZALO_ADD_GROUP_MEMBER = 'zalo_add_group_member'
 const NAME_ADD_MEMBER = 'Thêm thành viên vào group'
@@ -41,6 +46,18 @@ export interface ZaloAddGroupMemberResult {
 export interface ZaloAddGroupMemberPort {
   /** Thêm / mời một UID vào group (addMemberToGroup của Desktop; Fly: lệnh add_group_member). Lỗi Zalo: ZaloPortError (thao tác gửi). */
   addGroupMember(ctx: StepContext, input: { groupId: string; memberId: string; useShareMethod: boolean }): Promise<ZaloAddGroupMemberResult>
+}
+
+/**
+ * Zalo trả 114 ở bước lấy link của group đích (chưa gửi cho ai): cổng của từng nơi chạy dựng lỗi này khi biết chắc lỗi ở bước đó. Tín hiệu
+ * engine add_member_group_link (DB đổi ra CFG21); mã Zalo gốc ghi ở evidence.
+ */
+export function zaloGroupLinkUnavailable(message: string): ZaloPortError {
+  return new ZaloPortError(message, {
+    code: '114', phase: 'before_send',
+    signal: { kind: 'engine', code: 'add_member_group_link', message },
+    evidence: { zaloCode: '114', zaloMessage: message }
+  })
 }
 
 /** Group đích trong cấu hình: bỏ tiền tố "g" như Desktop; tên mặc định là ID. */
@@ -75,6 +92,25 @@ export function buildZaloAddGroupMemberSteps(campaign: ZaloMessagePhoneCampaign,
     return target?.uid ? target : null
   }
 
+  /** Zalo trả 114 cho người cần thêm mà UID thuộc danh bạ của tài khoản Zalo khác cùng tổ chức: DAT04 (như nhắn tin theo UID). */
+  const otherAccountOutcome = async (ctx: StepContext, uid: string, outcome: RawOutcome): Promise<RawOutcome> => {
+    if (outcome.ok || !port.uidBelongsToOtherAccount) return outcome
+    if (outcome.signal.kind !== 'zalo_code' || String(outcome.signal.code ?? '') !== '114') return outcome
+    let other = false
+    try {
+      other = await port.uidBelongsToOtherAccount(ctx, uid) === true
+    } catch (error) {
+      if (ctx.signal.aborted) throw error
+      port.trace?.({ type: 'uid_other_account_lookup_failed', inputDataId: ctx.target.id, error: errorMessage(error) })
+    }
+    if (!other) return outcome
+    return {
+      ...outcome,
+      signal: { kind: 'engine', code: 'uid_other_account', message: 'UID được quét bằng tài khoản Zalo khác' },
+      evidence: { ...(outcome.evidence ?? {}), zaloCode: '114', ...(outcome.signal.message ? { zaloMessage: outcome.signal.message } : {}) }
+    }
+  }
+
   const resolve: EngineStep = {
     key: 'resolve',
     actionCode: ZALO_ADD_GROUP_MEMBER,
@@ -84,6 +120,20 @@ export function buildZaloAddGroupMemberSteps(campaign: ZaloMessagePhoneCampaign,
     run: async ctx => {
       const uid = uidOf(ctx)
       if (uid) {
+        // Data là chính tài khoản đang chạy: Zalo trả 114, không gọi Zalo (DAT03, như nhắn tin theo UID).
+        if (port.ownZaloUid) {
+          let own: string | null = null
+          try {
+            own = await port.ownZaloUid(ctx)
+          } catch (error) {
+            if (ctx.signal.aborted) throw error
+            port.trace?.({ type: 'own_zalo_uid_failed', inputDataId: ctx.target.id, error: errorMessage(error) })
+          }
+          if (own && sameZaloUid(own, uid)) {
+            return { ok: false, phase: 'before_send',
+              signal: { kind: 'engine', code: 'target_is_self', message: 'Không gửi cho chính tài khoản đang gửi' }, data: { uid } }
+          }
+        }
         // Như zaloResolveAddGroupMemberTarget: mục tiêu từ data (nguồn zalo_add_group_member, không phải bạn bè) ghép hồ sơ đọc theo
         // UID; đọc lỗi thì giữ mục tiêu từ data; lưu danh bạ khi có hồ sơ. Lỗi ghi DB không đổi kết quả (F1).
         let target = zaloTargetFromInput(uid, ctx.target as unknown as JsonObject, { source: ZALO_ADD_GROUP_MEMBER }, false)
@@ -135,7 +185,8 @@ export function buildZaloAddGroupMemberSteps(campaign: ZaloMessagePhoneCampaign,
         result = await port.addGroupMember(ctx, { groupId: group.id, memberId: target.uid, useShareMethod })
       } catch (error) {
         if (ctx.signal.aborted) throw error
-        return zaloFailure(error, 'after_send', { target, targetGroup: { id: group.id, name: group.name }, useShareMethod })
+        const outcome = zaloFailure(error, 'after_send', { target, targetGroup: { id: group.id, name: group.name }, useShareMethod })
+        return uidOf(ctx) ? otherAccountOutcome(ctx, target.uid, outcome) : outcome
       }
       const targetLabel = zaloTargetLabel(target)
       const groupLabel = firstString(result.groupName, group.name, result.groupId) ?? ''
