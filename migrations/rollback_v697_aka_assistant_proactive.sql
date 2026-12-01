@@ -15,15 +15,20 @@ BEGIN
 END
 $cron$;
 DROP TRIGGER IF EXISTS trg_aka_agent_proactive_divert ON public.auto_notifications;
+DROP TRIGGER IF EXISTS trg_aka_agent_proactive_campaign ON public.auto_campaigns;
+DROP TRIGGER IF EXISTS trg_aka_agent_proactive_account ON public.auto_accounts;
+DROP FUNCTION IF EXISTS private.aka_agent_proactive_campaign_changed();
+DROP FUNCTION IF EXISTS private.aka_agent_proactive_account_changed();
 DROP FUNCTION IF EXISTS public.aka_agent_control_assistant_proactive(bigint, bigint, text, jsonb);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_tick(timestamptz);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_quiet(timestamptz, jsonb);
-DROP FUNCTION IF EXISTS private.aka_agent_proactive_emit(bigint, bigint, bigint[], text, boolean, boolean);
+DROP FUNCTION IF EXISTS private.aka_agent_proactive_emit(bigint, bigint, bigint[], text, boolean, boolean, timestamptz);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_item(private.auto_assistant_signals);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_clock(timestamptz);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_mask(text, integer);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_detect_desktop(timestamptz, integer);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_divert();
+DROP FUNCTION IF EXISTS private.aka_agent_proactive_account_held(bigint, bigint);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_a3_campaign(public.auto_campaigns, timestamptz);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_record(bigint, bigint, text, text, bigint, bigint, jsonb, text, bigint);
 DROP FUNCTION IF EXISTS private.aka_agent_proactive_route(bigint, bigint, text);

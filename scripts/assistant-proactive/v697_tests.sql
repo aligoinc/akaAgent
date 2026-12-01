@@ -84,7 +84,7 @@ SELECT fixture_assert((SELECT value = '{"mode":"off"}' FROM auto_system_settings
 SELECT fixture_assert(has_function_privilege('service_role', 'public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)', 'EXECUTE')
                       AND NOT has_function_privilege('anon', 'public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)', 'EXECUTE')
                       AND NOT has_function_privilege('aka_agent_desktop', 'private.aka_agent_proactive_tick(timestamptz)', 'EXECUTE')
-                      AND NOT has_function_privilege('service_role', 'private.aka_agent_proactive_emit(bigint,bigint,bigint[],text,boolean,boolean)', 'EXECUTE'),
+                      AND NOT has_function_privilege('service_role', 'private.aka_agent_proactive_emit(bigint,bigint,bigint[],text,boolean,boolean,timestamptz)', 'EXECUTE'),
                       'RPC chỉ service_role, hàm nội bộ không ai gọi được');
 
 \echo '== off: không ghi, thông báo cũ đi như trước'
@@ -171,21 +171,75 @@ SELECT fixture_assert(fx_count('assistant.proactive') = 1 AND NOT EXISTS (SELECT
                        WHERE n.event_type = 'assistant.proactive'), 'hết trần: vào hộp, không đẩy');
 SELECT fx_mode('{"mode":"all"}');
 
-\echo '== A2 tài khoản mất đăng nhập'
+\echo '== A2 tài khoản mất đăng nhập (qua trigger capture production, người có đăng ký thông báo tài khoản)'
+UPDATE auto_accounts SET login_status = 'đã đăng nhập' WHERE id = 502;
 SELECT fx_reset();
-SELECT fixture_assert(fx_account_notice(502, 'logout') = 0, 'đăng xuất: thông báo cũ bị thay');
+INSERT INTO auto_notification_subscriptions (staff_id, organization_id, event_type, scope, is_enabled)
+VALUES (1, 1, 'account.status_changed', 'own', true);
+UPDATE auto_accounts SET login_status = 'chưa đăng nhập' WHERE id = 502;
+SELECT fixture_assert(fx_count('account.status_changed') = 0 AND (SELECT status = 'pending' FROM private.auto_assistant_signals WHERE code = 'A2'),
+                      'đăng xuất: thông báo cũ bị thay, có tín hiệu A2');
 SELECT fx_age('5 minutes'); SELECT private.aka_agent_proactive_tick(fx_noon());
 SELECT fixture_assert((SELECT app_title = 'Tài khoản mất đăng nhập' AND app_body LIKE '%giữ 1 chiến dịch%' AND app_body NOT LIKE '%0912345678%'
                          AND payload -> 'actions' -> 0 ->> 'kind' = 'relogin_account' AND (payload -> 'actions' -> 0 ->> 'accountId')::bigint = 502
                        FROM auto_notifications WHERE event_type = 'assistant.proactive'), 'tin A2: nút đăng nhập lại, che số điện thoại, đếm chiến dịch bị giữ');
 UPDATE auto_accounts SET login_status = 'đã đăng nhập' WHERE id = 502;
-SELECT fixture_assert(fx_account_notice(502, 'login') = 1, 'đăng nhập lại sau khi đã báo: thông báo đăng nhập vẫn đi');
+SELECT fixture_assert(fx_count('account.status_changed') = 1, 'đăng nhập lại sau khi đã báo: thông báo đăng nhập vẫn đi');
 SELECT fixture_assert((SELECT status = 'resolved' FROM private.auto_assistant_signals WHERE code = 'A2'), 'A2 tự hết khi đăng nhập lại');
-SELECT fx_reset(); UPDATE auto_accounts SET login_status = 'chưa đăng nhập' WHERE id = 502;
-SELECT fx_account_notice(502, 'checkpoint');
+SELECT fx_reset();
+UPDATE auto_accounts SET login_status = 'chưa đăng nhập' WHERE id = 502;
+UPDATE auto_accounts SET login_status = 'checkpoint' WHERE id = 502;
+SELECT fixture_assert((SELECT count(*) = 1 AND bool_and(data ->> 'event' = 'checkpoint') FROM private.auto_assistant_signals WHERE code = 'A2'),
+                      'đăng xuất rồi checkpoint: một tín hiệu, cập nhật lý do');
 UPDATE auto_accounts SET login_status = 'đã đăng nhập' WHERE id = 502;
-SELECT fixture_assert(fx_account_notice(502, 'login') = 0, 'đăng nhập lại khi tin chưa gửi: bỏ thông báo đăng nhập');
+SELECT fixture_assert(fx_count('account.status_changed') = 0, 'đăng nhập lại khi tin chưa gửi: bỏ thông báo đăng nhập');
 SELECT fixture_assert((SELECT status = 'dropped' FROM private.auto_assistant_signals WHERE code = 'A2'), 'và bỏ tín hiệu');
+
+\echo '== A2 với người chưa bật thông báo tài khoản (trigger trên auto_accounts)'
+SELECT fx_reset(); DELETE FROM auto_notification_subscriptions WHERE event_type = 'account.status_changed';
+UPDATE auto_accounts SET login_status = 'checkpoint' WHERE id = 502;
+SELECT fixture_assert((SELECT status = 'pending' AND data ->> 'event' = 'checkpoint' AND account_id = 502 FROM private.auto_assistant_signals WHERE code = 'A2'),
+                      'không đăng ký thông báo: vẫn có tín hiệu A2');
+SELECT fx_age('5 minutes'); SELECT private.aka_agent_proactive_tick(fx_noon());
+SELECT fixture_assert((SELECT app_title = 'Tài khoản cần xác minh' FROM auto_notifications WHERE event_type = 'assistant.proactive'), 'tin A2 checkpoint');
+UPDATE auto_accounts SET login_status = 'đã đăng nhập' WHERE id = 502;
+SELECT fixture_assert((SELECT status = 'resolved' FROM private.auto_assistant_signals WHERE code = 'A2'), 'đăng nhập lại: tự hết');
+SELECT fx_reset();
+INSERT INTO auto_accounts (id, name, flatform_type, login_status, staff_id, organization_id) VALUES (504, 'FB rảnh', 'facebook', 'đã đăng nhập', 1, 1);
+UPDATE auto_accounts SET login_status = 'chưa đăng nhập' WHERE id = 504;
+SELECT fixture_assert(NOT EXISTS (SELECT 1 FROM private.auto_assistant_signals), 'tài khoản không giữ chiến dịch nào: không báo');
+INSERT INTO auto_notification_subscriptions (staff_id, organization_id, event_type, scope, is_enabled)
+VALUES (1, 1, 'account.status_changed', 'own', true);
+UPDATE auto_accounts SET login_status = 'đã đăng nhập' WHERE id = 504;
+UPDATE auto_accounts SET login_status = 'chưa đăng nhập' WHERE id = 504;
+SELECT fixture_assert((SELECT count(*) = 1 FROM auto_notifications WHERE event_type = 'account.status_changed' AND payload ->> 'event' = 'logout')
+                      AND NOT EXISTS (SELECT 1 FROM private.auto_assistant_signals), 'không giữ chiến dịch, có đăng ký: thông báo cũ đi như trước');
+DELETE FROM auto_notification_subscriptions WHERE event_type = 'account.status_changed';
+SELECT fx_reset(); UPDATE auto_accounts SET is_delete = true WHERE id = 504;
+
+\echo '== A1 / A3 với người chưa bật loại đó (trigger trên auto_campaigns)'
+SELECT fx_reset(); UPDATE auto_campaigns SET status = 'đang chạy' WHERE id = 603;
+UPDATE auto_campaigns SET status = 'tạm dừng', note = 'Dừng sau 4 data lỗi liên tiếp' WHERE id = 603;
+SELECT fixture_assert(fx_count('campaign.status_changed') = 0 AND (SELECT code = 'A1' AND status = 'pending' AND data ->> 'note' = 'Dừng sau 4 data lỗi liên tiếp'
+                         FROM private.auto_assistant_signals), 'hệ thống tạm dừng: có A1 dù không bật thông báo tạm dừng');
+UPDATE auto_campaigns SET status = 'đang chạy' WHERE id = 603;
+SELECT private.aka_agent_proactive_tick(fx_noon());
+SELECT fx_reset();
+UPDATE auto_campaigns SET status = 'tạm dừng', note = NULL WHERE id = 603;
+UPDATE auto_campaigns SET status = 'đang chạy' WHERE id = 603;
+UPDATE auto_campaigns SET status = 'tạm dừng', note = 'Đang chờ tạm dừng sau data hiện tại' WHERE id = 603;
+SELECT fixture_assert(NOT EXISTS (SELECT 1 FROM private.auto_assistant_signals), 'khách tự tạm dừng (ghi chú trống / câu chờ): không A1');
+UPDATE auto_campaigns SET status = 'đang chạy' WHERE id = 605;
+UPDATE auto_campaigns SET status = 'hoàn thành' WHERE id = 605;
+SELECT fixture_assert((SELECT code = 'A3' FROM private.auto_assistant_signals), 'chạy hết data: A3 qua trigger chiến dịch');
+UPDATE auto_campaigns SET status = 'đang chạy' WHERE id = 606;
+UPDATE auto_campaigns SET status = 'hoàn thành' WHERE id = 606;
+SELECT fixture_assert((SELECT count(*) = 1 FROM private.auto_assistant_signals), 'làm mới data: không A3');
+SELECT fx_mode('{"mode":"off"}');
+UPDATE auto_campaigns SET status = 'đang chạy' WHERE id = 602; UPDATE auto_campaigns SET status = 'tạm dừng' WHERE id = 602;
+SELECT fixture_assert((SELECT count(*) = 1 FROM private.auto_assistant_signals), 'off: trigger chiến dịch không ghi');
+SELECT fx_mode('{"mode":"all"}');
+UPDATE auto_campaigns SET status = 'tạm dừng', note = 'Dừng sau 4 data lỗi liên tiếp' WHERE id = 603;
 
 \echo '== A3 hết data khi lịch còn ngày'
 SELECT fx_reset();
@@ -204,8 +258,10 @@ VALUES (gen_random_uuid(), 1, 1, 'Windows', '11.0.0', now() - interval '2 days',
 UPDATE auto_campaigns SET schedule = fx_noon() - interval '1 hour' WHERE id = 604;
 SELECT fixture_assert((private.aka_agent_proactive_tick(fx_noon()) ->> 'detected')::integer = 1, 'dò thấy một người');
 SELECT fx_age('5 minutes'); SELECT private.aka_agent_proactive_tick(fx_noon() + interval '5 minutes');
-SELECT fixture_assert((SELECT app_title = 'App máy tính chưa mở' AND app_body LIKE '%Đăng nhóm%' FROM auto_notifications WHERE event_type = 'assistant.proactive'),
-                      'tin A4');
+SELECT fixture_assert((SELECT app_title = 'App máy tính chưa mở' AND app_body LIKE '%Đăng nhóm%'
+                         AND payload -> 'actions' -> 0 ->> 'kind' = 'open_campaign' AND (payload -> 'actions' -> 0 ->> 'campaignId')::bigint = 604
+                         AND payload ->> 'category' = 'aka.proactive.open_campaign'
+                       FROM auto_notifications WHERE event_type = 'assistant.proactive'), 'tin A4: nút xem chiến dịch');
 SELECT fixture_assert((private.aka_agent_proactive_tick(fx_noon() + interval '10 minutes') ->> 'detected')::integer = 0, 'không báo lại trong ngày');
 INSERT INTO auto_staff_device_presence (instance_id, staff_id, organization_id, device_label, app_version, started_at, last_seen_at)
 VALUES (gen_random_uuid(), 1, 1, 'Windows', '11.0.0', fx_noon() + interval '11 minutes', fx_noon() + interval '12 minutes');

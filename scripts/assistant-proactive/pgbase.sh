@@ -25,4 +25,6 @@ CREATE INDEX IF NOT EXISTS auto_campaigns_staff_id_idx ON public.auto_campaigns 
 ALTER TABLE public.auto_staff_device_presence ADD COLUMN IF NOT EXISTS organization_id bigint, ADD COLUMN IF NOT EXISTS started_at timestamptz;
 UPDATE public.auto_system_settings SET value = '{"audience":"all"}' WHERE key = 'notifications.assistant_inbox';
 SQL
+  # Trigger capture chiến dịch / tài khoản và hàm lọc "khách tự tạm dừng" đúng bản production 30/11/2026.
+  psql_ -f "$ROOT/scripts/assistant-proactive/live_capture_20261130.sql" >/dev/null
 }

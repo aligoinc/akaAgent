@@ -23,7 +23,7 @@ psql_ -f "$ROOT/migrations/rollback_v697_aka_assistant_proactive.sql" >/dev/null
   || { echo "FAIL: gỡ không trả đúng ràng buộc"; exit 1; }
 [ "$(psql_ -At -c "SELECT count(*) FROM pg_proc WHERE proname LIKE 'aka_agent_proactive%' OR proname = 'aka_agent_control_assistant_proactive'")" = 0 ] \
   || { echo "FAIL: còn hàm"; exit 1; }
-[ "$(psql_ -At -c "SELECT (to_regclass('private.auto_assistant_signals') IS NULL)::text || (SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_aka_agent_proactive_divert')")" = "true0" ] \
+[ "$(psql_ -At -c "SELECT (to_regclass('private.auto_assistant_signals') IS NULL)::text || (SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'trg_aka_agent_proactive%')")" = "true0" ] \
   || { echo "FAIL: còn bảng / trigger"; exit 1; }
 [ "$(psql_ -At -c "SELECT count(*) FROM auto_notifications WHERE event_type NOT IN ('campaign.status_changed','account.status_changed','report.scheduled','data_group.membership_changed','system.test','system.verify_email','package.expiring','assistant.result','report.morning')")" = 0 ] \
   || { echo "FAIL: còn thông báo loại mới"; exit 1; }

@@ -4,10 +4,12 @@
 --   * loại thông báo hiển thị mới `assistant.proactive` (thêm vào ràng buộc event_type của auto_notifications);
 --   * private.auto_assistant_signals (hàng tín hiệu) và private.auto_assistant_signal_prefs (cài đặt + bộ đếm theo người, theo mã);
 --   * thiết lập `ai_assistant.proactive` (V697 đặt {"mode":"off"}: không ghi, không gửi gì);
---   * trigger BEFORE INSERT trên auto_notifications (~2–3 nghìn dòng/ngày, không phải bảng nóng) nhận ra bốn việc kẹt từ thông báo
---     mà hai trigger capture đang có vừa tạo: A1 chiến dịch bị hệ thống tạm dừng, A2 tài khoản mất đăng nhập / checkpoint,
---     A3 chiến dịch chạy hết data khi lịch còn ngày. Ở chế độ gửi, thông báo cũ bị thay bằng tin chủ động (không gửi hai bản);
---     ở chế độ `shadow` chỉ ghi tín hiệu, thông báo cũ đi như trước;
+--   * A1 chiến dịch bị hệ thống tạm dừng, A2 tài khoản đang giữ chiến dịch mất đăng nhập / checkpoint, A3 chiến dịch chạy hết data
+--     khi lịch còn ngày: hai trigger AFTER UPDATE mới trên auto_campaigns (chỉ khi trạng thái đổi sang "tạm dừng" / "hoàn thành")
+--     và auto_accounts (chỉ khi login_status đổi). Không dựa vào thông báo cũ vì thông báo cũ chỉ tạo cho người đã bật loại đó
+--     (đo 30/11/2026: 105 / 832 người đang chạy chiến dịch có đăng ký thông báo tài khoản, 131 người bật "hoàn thành");
+--   * trigger BEFORE INSERT trên auto_notifications (~2–3 nghìn dòng/ngày, không phải bảng nóng): ở chế độ gửi, thông báo cũ của
+--     cùng việc bị thay bằng tin chủ động (không gửi hai bản); ở chế độ `shadow` chỉ ghi tín hiệu, thông báo cũ đi như trước;
 --   * A4 (chiến dịch chạy trên máy tính đã tới giờ mà app Desktop chưa mở) do job dò, 5 phút một lần, 07:00–20:30;
 --   * bộ chọn private.aka_agent_proactive_tick (job pg_cron mỗi phút): kiểm lại điều kiện, giờ yên lặng, gom theo người, trần mỗi
 --     ngày, nhắc lại một lần sau 24 giờ (kèm email), rồi chèn thông báo `assistant.proactive` đã sẵn sàng. Trigger V624 chép nó
@@ -40,10 +42,15 @@ BEGIN
      OR to_regprocedure('private.aka_agent_notification_setting(text,text)') IS NULL
      OR to_regprocedure('private.aka_agent_notification_enabled()') IS NULL
      OR to_regprocedure('private.aka_agent_ai_assistant_notice_allowed(bigint,bigint)') IS NULL
-     OR to_regprocedure('public.aka_agent_app_access_staff_allowed(bigint,text)') IS NULL THEN
+     OR to_regprocedure('public.aka_agent_app_access_staff_allowed(bigint,text)') IS NULL
+     OR to_regprocedure('private.aka_agent_notification_user_pause_note(text)') IS NULL
+     OR to_regprocedure('private.aka_agent_notification_staff_org(bigint,bigint)') IS NULL THEN
     RAISE EXCEPTION 'V697: thiếu hàm nền (trung tâm thông báo V457, hộp Trợ lý aka V624)';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.auto_notifications'::regclass AND tgname = 'trg_aka_agent_proactive_divert') THEN
+    RAISE EXCEPTION 'V697: trigger đã có';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname IN ('trg_aka_agent_proactive_campaign', 'trg_aka_agent_proactive_account')) THEN
     RAISE EXCEPTION 'V697: trigger đã có';
   END IF;
 END
@@ -203,6 +210,13 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $fn$
      AND c.action_id IS DISTINCT FROM 'zalo_message_group_realtime'
 $fn$;
 
+-- Số chiến dịch chưa xong đang dùng tài khoản (đọc theo staff_id: auto_campaigns không có chỉ mục account_id thường).
+CREATE FUNCTION private.aka_agent_proactive_account_held(p_staff_id bigint, p_account_id bigint)
+RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+  SELECT count(*)::integer FROM public.auto_campaigns c
+   WHERE c.staff_id = p_staff_id AND c.account_id = p_account_id AND c.is_delete IS NOT TRUE AND c.status IN ('chờ xử lý', 'đang chạy')
+$fn$;
+
 -- 5. Trigger: thông báo chiến dịch / tài khoản vừa tạo → tín hiệu -------------------------------------------------------------
 CREATE FUNCTION private.aka_agent_proactive_divert()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
@@ -228,6 +242,8 @@ BEGIN
     v_subject := 'campaign:' || NEW.campaign_id;
   ELSIF NEW.event_type = 'account.status_changed' AND NEW.account_id IS NOT NULL THEN
     IF NEW.payload ->> 'kind' = 'login' AND NEW.payload ->> 'event' IN ('logout', 'checkpoint') THEN
+      -- Tài khoản không giữ chiến dịch nào: không phải việc kẹt, thông báo cũ đi như trước.
+      IF private.aka_agent_proactive_account_held(NEW.staff_id, NEW.account_id) = 0 THEN RETURN NEW; END IF;
       v_code := 'A2';
       v_subject := 'account:' || NEW.account_id;
       v_data := jsonb_build_object('accountName', NEW.payload ->> 'accountName', 'platform', NEW.payload ->> 'platform',
@@ -269,6 +285,79 @@ CREATE TRIGGER trg_aka_agent_proactive_divert
   BEFORE INSERT ON public.auto_notifications
   FOR EACH ROW WHEN (NEW.event_type IN ('campaign.status_changed', 'account.status_changed'))
   EXECUTE FUNCTION private.aka_agent_proactive_divert();
+
+-- 5b. Trigger trên chiến dịch / tài khoản: ghi tín hiệu cho mọi người, kể cả người chưa bật thông báo cũ. Chạy sau trigger capture
+-- (tên xếp sau "trg_aka_agent_notify_*"), nên với người có thông báo cũ thì tín hiệu đã có và lần ghi này chỉ gộp.
+CREATE FUNCTION private.aka_agent_proactive_campaign_changed()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+DECLARE v_now timestamptz := clock_timestamp(); v_org bigint; v_code text; v_route text; v_data jsonb;
+BEGIN
+  IF NEW.status = 'tạm dừng' THEN
+    -- Khách tự bấm Tạm dừng (ghi chú trống / câu chờ): không phải việc kẹt (cùng luật với thông báo "tạm dừng", V680).
+    IF private.aka_agent_notification_user_pause_note(NEW.note) THEN RETURN NULL; END IF;
+    v_code := 'A1';
+    v_data := jsonb_build_object('campaignName', NEW.name, 'actionId', NEW.action_id, 'accountId', NEW.account_id,
+                                 'note', NEW.note, 'pausedAt', v_now);
+  ELSIF NEW.status = 'hoàn thành' THEN
+    IF NOT private.aka_agent_proactive_a3_campaign(NEW, v_now) THEN RETURN NULL; END IF;
+    v_code := 'A3';
+    v_data := jsonb_build_object('campaignName', NEW.name, 'actionId', NEW.action_id, 'accountId', NEW.account_id,
+                                 'completedAt', v_now, 'endDate', (NEW.schedule_end_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date);
+  ELSE
+    RETURN NULL;
+  END IF;
+  v_org := private.aka_agent_notification_staff_org(NEW.staff_id, NEW.organization_id);
+  v_route := private.aka_agent_proactive_route(NEW.staff_id, v_org, v_code);
+  IF v_route = 'off' THEN RETURN NULL; END IF;
+  -- Đã có tín hiệu mở (trigger thông báo cũ vừa ghi): giữ mốc của nó, không ghi đè.
+  PERFORM private.aka_agent_proactive_record(NEW.staff_id, v_org, v_code, 'campaign:' || NEW.id, NEW.id, NEW.account_id,
+      CASE WHEN EXISTS (SELECT 1 FROM private.auto_assistant_signals s WHERE s.staff_id = NEW.staff_id AND s.code = v_code
+                          AND s.subject_key = 'campaign:' || NEW.id AND s.status IN ('pending', 'shadow', 'sent'))
+           THEN '{}'::jsonb ELSE v_data END, v_route, NULL);
+  RETURN NULL;
+EXCEPTION WHEN others THEN
+  -- Không bao giờ làm hỏng lệnh đổi trạng thái chiến dịch.
+  RAISE WARNING 'aka_agent_proactive_campaign_changed (%): % %', NEW.id, SQLSTATE, SQLERRM;
+  RETURN NULL;
+END
+$fn$;
+
+CREATE TRIGGER trg_aka_agent_proactive_campaign
+  AFTER UPDATE OF status ON public.auto_campaigns
+  FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status AND NEW.status IN ('tạm dừng', 'hoàn thành')
+                     AND NEW.is_delete IS NOT TRUE AND NEW.staff_id IS NOT NULL)
+  EXECUTE FUNCTION private.aka_agent_proactive_campaign_changed();
+
+CREATE FUNCTION private.aka_agent_proactive_account_changed()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+DECLARE v_now timestamptz := clock_timestamp(); v_org bigint; v_route text; v_event text;
+BEGIN
+  IF NEW.login_status = 'đã đăng nhập' THEN
+    -- Đăng nhập lại: việc chưa gửi thì bỏ, đã gửi thì "đã tự hết".
+    UPDATE private.auto_assistant_signals s
+       SET status = CASE WHEN s.status = 'sent' THEN 'resolved' ELSE 'dropped' END, reason = 'logged_in', resolved_at = v_now, updated_at = v_now
+     WHERE s.staff_id = NEW.staff_id AND s.code = 'A2' AND s.subject_key = 'account:' || NEW.id AND s.status IN ('pending', 'shadow', 'sent');
+    RETURN NULL;
+  END IF;
+  IF NEW.is_delete IS TRUE OR NEW.login_status NOT IN ('chưa đăng nhập', 'checkpoint') THEN RETURN NULL; END IF;
+  v_org := private.aka_agent_notification_staff_org(NEW.staff_id, NEW.organization_id);
+  v_route := private.aka_agent_proactive_route(NEW.staff_id, v_org, 'A2');
+  IF v_route = 'off' THEN RETURN NULL; END IF;
+  IF private.aka_agent_proactive_account_held(NEW.staff_id, NEW.id) = 0 THEN RETURN NULL; END IF;
+  v_event := CASE WHEN NEW.login_status = 'checkpoint' THEN 'checkpoint' ELSE 'logout' END;
+  PERFORM private.aka_agent_proactive_record(NEW.staff_id, v_org, 'A2', 'account:' || NEW.id, NULL, NEW.id,
+      jsonb_build_object('accountName', NEW.name, 'platform', NEW.flatform_type, 'event', v_event, 'changedAt', v_now), v_route, NULL);
+  RETURN NULL;
+EXCEPTION WHEN others THEN
+  RAISE WARNING 'aka_agent_proactive_account_changed (%): % %', NEW.id, SQLSTATE, SQLERRM;
+  RETURN NULL;
+END
+$fn$;
+
+CREATE TRIGGER trg_aka_agent_proactive_account
+  AFTER UPDATE OF login_status ON public.auto_accounts
+  FOR EACH ROW WHEN (OLD.login_status IS DISTINCT FROM NEW.login_status AND NEW.staff_id IS NOT NULL)
+  EXECUTE FUNCTION private.aka_agent_proactive_account_changed();
 
 -- 6. A4: chiến dịch chạy trên máy tính tới giờ mà app chưa mở -----------------------------------------------------------------
 CREATE FUNCTION private.aka_agent_proactive_detect_desktop(p_now timestamptz, p_budget_ms integer DEFAULT 4000)
@@ -366,6 +455,12 @@ BEGIN
               || CASE WHEN coalesce(d ->> 'firstCampaignName', '') <> ''
                       THEN format(' Gồm "%s"%s.', private.aka_agent_proactive_mask(d ->> 'firstCampaignName', 80),
                                   CASE WHEN (d ->> 'count')::integer > 1 THEN ' và chiến dịch khác' ELSE '' END) ELSE '' END;
+    IF jsonb_typeof(d -> 'campaignIds') = 'array' AND jsonb_array_length(d -> 'campaignIds') = 1 THEN
+      v_actions := jsonb_build_array(jsonb_build_object('kind', 'open_campaign', 'label', 'Xem chiến dịch', 'campaignId', d -> 'campaignIds' -> 0));
+    ELSIF jsonb_typeof(d -> 'campaignIds') = 'array' AND jsonb_array_length(d -> 'campaignIds') > 1 THEN
+      v_actions := jsonb_build_array(jsonb_build_object('kind', 'open_campaigns',
+        'label', format('Xem %s chiến dịch', jsonb_array_length(d -> 'campaignIds')), 'campaignIds', d -> 'campaignIds'));
+    END IF;
   END IF;
   RETURN jsonb_build_object('signalId', s.id, 'code', s.code, 'title', v_title, 'line', v_line, 'actions', v_actions,
                             'level', v_level, 'campaignId', s.campaign_id, 'accountId', s.account_id, 'detectedAt', s.detected_at);
@@ -374,10 +469,10 @@ $fn$;
 
 -- 8. Dựng và gửi một tin chủ động cho một người ------------------------------------------------------------------------------
 CREATE FUNCTION private.aka_agent_proactive_emit(p_staff_id bigint, p_organization_id bigint, p_signal_ids bigint[], p_kind text,
-  p_push boolean, p_email boolean)
+  p_push boolean, p_email boolean, p_now timestamptz DEFAULT clock_timestamp())
 RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
 DECLARE
-  v_now timestamptz := clock_timestamp(); v_items jsonb := '[]'::jsonb; s private.auto_assistant_signals%ROWTYPE; v_item jsonb;
+  v_now timestamptz := coalesce(p_now, clock_timestamp()); v_items jsonb := '[]'::jsonb; s private.auto_assistant_signals%ROWTYPE; v_item jsonb;
   v_title text; v_body text; v_headline text; v_level text := 'active'; v_actions jsonb; v_codes text[] := '{}'; v_id bigint;
   v_rows jsonb := '[]'::jsonb; v_count integer; v_live boolean; v_allowed boolean; es public.auto_email_notification_settings%ROWTYPE;
   v_cap integer; v_recent integer; v_emails text[]; v_campaign_ids jsonb; v_severity text := 'warning';
@@ -598,25 +693,31 @@ BEGIN
                                   AND o.id <> s.id AND o.sent_at > p_now - interval '24 hours'))
         INTO v_repeat FROM private.auto_assistant_signals s WHERE s.id = ANY (v_ids);
       IF v_repeat THEN v_push := false; END IF;
-      PERFORM private.aka_agent_proactive_emit(r.staff_id, r.organization_id, v_ids, 'new', v_push, false);
+      PERFORM private.aka_agent_proactive_emit(r.staff_id, r.organization_id, v_ids, 'new', v_push, false, p_now);
       v_sent := v_sent + 1;
     END LOOP;
 
-    -- d. Nhắc lại đúng một lần: việc kẹt (A1, A2) còn mở sau remindHours mà tin chưa đọc. Kèm email.
+    -- d. Nhắc lại đúng một lần: việc kẹt (A1, A2) còn mở sau remindHours mà tin chưa đọc, chưa bấm nút. Các việc cùng một tin gốc
+    -- nhắc chung một tin. Kèm email; đẩy theo trần mỗi ngày như tin mới.
     FOR r IN
-      SELECT s.id, s.staff_id, s.organization_id
+      SELECT s.staff_id, max(s.organization_id) AS organization_id, s.notification_id, array_agg(s.id ORDER BY s.detected_at) AS ids
         FROM private.auto_assistant_signals s
         JOIN public.auto_notifications n ON n.id = s.notification_id
        WHERE s.status = 'sent' AND s.code IN ('A1', 'A2') AND s.reminded_at IS NULL
          AND s.sent_at <= p_now - make_interval(hours => coalesce((c ->> 'remindHours')::integer, 24))
          AND n.read_at IS NULL AND s.acted_at IS NULL
-       ORDER BY s.sent_at LIMIT 100
+       GROUP BY s.staff_id, s.notification_id
+       ORDER BY min(s.sent_at) LIMIT 100
     LOOP
       EXIT WHEN clock_timestamp() - v_start > interval '40 seconds';
-      CONTINUE WHEN private.aka_agent_proactive_route(r.staff_id, r.organization_id,
-                    (SELECT code FROM private.auto_assistant_signals WHERE id = r.id)) <> 'send';
-      PERFORM private.aka_agent_proactive_emit(r.staff_id, r.organization_id, ARRAY[r.id], 'remind',
-              coalesce((c ->> 'push')::boolean, true), coalesce((c ->> 'email')::boolean, true));
+      SELECT array_agg(s.id ORDER BY s.detected_at) INTO v_ids FROM private.auto_assistant_signals s
+       WHERE s.id = ANY (r.ids) AND private.aka_agent_proactive_route(s.staff_id, s.organization_id, s.code) = 'send';
+      CONTINUE WHEN v_ids IS NULL;
+      SELECT count(*) INTO v_today FROM public.auto_notifications n
+       WHERE n.staff_id = r.staff_id AND n.event_type = 'assistant.proactive' AND n.deliver_after >= v_day_start;
+      v_cap := coalesce((c ->> 'dailyCap')::integer, 3) + coalesce((c ->> 'stuckExtra')::integer, 2);
+      PERFORM private.aka_agent_proactive_emit(r.staff_id, r.organization_id, v_ids, 'remind',
+              coalesce((c ->> 'push')::boolean, true) AND v_today < v_cap, coalesce((c ->> 'email')::boolean, true), p_now);
       v_reminded := v_reminded + 1;
     END LOOP;
   END IF;
@@ -711,9 +812,11 @@ $fn$;
 REVOKE ALL ON FUNCTION private.aka_agent_proactive_config(), private.aka_agent_proactive_route(bigint, bigint, text),
   private.aka_agent_proactive_record(bigint, bigint, text, text, bigint, bigint, jsonb, text, bigint),
   private.aka_agent_proactive_a3_campaign(public.auto_campaigns, timestamptz), private.aka_agent_proactive_divert(),
+  private.aka_agent_proactive_account_held(bigint, bigint), private.aka_agent_proactive_campaign_changed(),
+  private.aka_agent_proactive_account_changed(),
   private.aka_agent_proactive_detect_desktop(timestamptz, integer), private.aka_agent_proactive_mask(text, integer),
   private.aka_agent_proactive_clock(timestamptz), private.aka_agent_proactive_item(private.auto_assistant_signals),
-  private.aka_agent_proactive_emit(bigint, bigint, bigint[], text, boolean, boolean),
+  private.aka_agent_proactive_emit(bigint, bigint, bigint[], text, boolean, boolean, timestamptz),
   private.aka_agent_proactive_quiet(timestamptz, jsonb), private.aka_agent_proactive_tick(timestamptz)
   FROM PUBLIC, anon, authenticated, aka_agent_desktop, aka_agent_chat_api;
 REVOKE ALL ON FUNCTION public.aka_agent_control_assistant_proactive(bigint, bigint, text, jsonb) FROM PUBLIC, anon, authenticated, aka_agent_desktop, aka_agent_chat_api;
@@ -740,6 +843,10 @@ BEGIN
   IF has_function_privilege('anon', 'public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)', 'EXECUTE')
      OR has_function_privilege('aka_agent_desktop', 'public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'V697: RPC lộ quyền';
+  END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgname IN ('trg_aka_agent_proactive_divert', 'trg_aka_agent_proactive_campaign',
+        'trg_aka_agent_proactive_account')) <> 3 THEN
+    RAISE EXCEPTION 'V697: thiếu trigger';
   END IF;
 END
 $post$;
