@@ -9,12 +9,37 @@
   "method": "Nội dung file đưa lên bảng tạm public.ops_migration_stage_20261201 qua REST (không chép tay), so md5 = file, chạy phần giữa BEGIN/COMMIT bằng EXECUTE và ghi sổ trong cùng một khối DO.",
   "preflight": "sổ tới V695 (V696 của nhánh laughing-darwin chưa apply), ràng buộc loại thông báo đúng bản 30/11, hàm nền đủ, chưa có trigger / bảng V697",
   "postflight": {
-    "triggers": ["trg_aka_agent_proactive_account", "trg_aka_agent_proactive_campaign", "trg_aka_agent_proactive_divert"],
+    "triggers": [
+      "trg_aka_agent_proactive_account",
+      "trg_aka_agent_proactive_campaign",
+      "trg_aka_agent_proactive_divert"
+    ],
     "setting": "{\"mode\":\"off\"}",
-    "cron_job": {"id": 142, "name": "aka-agent-assistant-proactive", "schedule": "* * * * *"},
+    "cron_job": {
+      "id": 142,
+      "name": "aka-agent-assistant-proactive",
+      "schedule": "* * * * *"
+    },
     "edge_logs_00:15-00:24_utc": "0 lỗi 5xx, 0 lỗi 503, request quá 1 giây 0–2 / phút như trước",
     "postgres_logs_00:19-00:24_utc": "job 142 chạy mỗi phút, không WARNING / ERROR nào từ trigger V697"
   },
   "pending": "Bảng tạm public.ops_migration_stage_20261201 chưa xoá: lệnh DROP cần anh xác nhận trên hộp hỏi của Supabase MCP và hộp hết hạn. Không chứa gì nhạy cảm (chỉ nội dung file migration), RLS bật, chỉ service_role.",
-  "rollback": "migrations/rollback_v697_aka_assistant_proactive.sql"
+  "rollback": "migrations/rollback_v697_aka_assistant_proactive.sql",
+  "enabled": {
+    "at_vn": "2026-12-01 08:04:43",
+    "request": "Bạn hãy bật luôn đi vì đây là tính năng cơ bản của phần mềm.",
+    "setting_id": 238,
+    "value": {
+      "mode": "all"
+    },
+    "note": "Bỏ bước shadow / admin_akabiz theo yêu cầu. API/Web chưa deploy, iOS / Desktop chưa phát hành: bản đang chạy hiện tin assistant.proactive như thông báo thường (không nút, không dải việc cần làm).",
+    "first_send": {
+      "at_vn": "2026-12-01 08:07:00",
+      "notifications": "41511-41515",
+      "signals": "5 x A4, 5 nhân viên",
+      "assistant_inbox": "5/5 có ai_message",
+      "push_deliveries": 0
+    },
+    "disable": "update auto_system_settings set value='{\"mode\":\"off\"}' where id=238"
+  }
 }
