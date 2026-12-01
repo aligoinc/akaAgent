@@ -187,6 +187,11 @@ bộ cập nhật (bản đó phải có bản sửa, không thì khách mất).
 phải trùng; đổi một file giao diện làm đổi tên mọi chunk import nó, nên so nội dung sau khi bỏ mã băm trong tên. Script `dist/build-11.0.0-proxy-work/`,
 bộ cài + zip `dist/build-11.0.0-proxy/`.
 
+**Build 11.1.0 (01/12/2026, Desktop + App Server, cùng đợt deploy ChatApi + Chat Web + Web).** `dist/build-11.1.0-work/`, script sinh từ 11.0.0,
+`run-builds.sh` lấy từ 10.9.0 (có App Server). Đối chứng là main / renderer từ `app.asar` Mac ARM64 của worktree `release-11.0.0`. PR chỉ đổi CSS
+(#870) không có dấu trong main / renderer: tìm luật mới trong `out/renderer/assets/index-*.css`. Trên macOS `cp -R <thư mục>/` chép nội dung chứ
+không chép thư mục (bỏ dấu `/` cuối), nên thư mục work lần này có vài tệp thừa ở gốc. Bài SQL của #863 hỏng trên bash 3.2: `bash32/smoke_v697.sh`.
+
 **Mẹo hậu kiểm trên máy Mac.** Thử SQLite trong app đóng gói:
 `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/akaAgent probe.js` và require
 `Resources/app.asar/node_modules/better-sqlite3` (đường `app.asar.unpacked` lỗi `Cannot find module
