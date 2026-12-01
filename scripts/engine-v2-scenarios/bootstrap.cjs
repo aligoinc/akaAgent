@@ -169,6 +169,19 @@ async function bootstrap(db, notes) {
     await db.query(report.replace(at, () => V687.REPORT_TO.replace(/;\s*$/, '')))
     notes.push('V687 (không tải được tệp vì mạng → thử lại như NET01): đã apply')
   }
+  // V698 (ba chỗ xử lý sai nguyên nhân): SCENARIO_V698=1 (kèm SCENARIO_V687=1) nạp phần dữ liệu + hàm phân loại nguyên văn và vá bốn chỗ của report_v1.
+  if (process.env.SCENARIO_V698 === '1') {
+    const V698 = require('../build-v698-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V698.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V698.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V698: không thấy đúng một đoạn "${label}" trong report_v1`)
+      report = report.replace(from, () => to)
+    }
+    await db.query(V698.migration.slice(V698.migration.indexOf('INSERT INTO public.auto_error'), V698.migration.indexOf('CREATE OR REPLACE FUNCTION')))
+    await db.query(V698.NEW)
+    await db.query(report)
+    notes.push('V698 (CFG21 / DAT04 thêm thành viên, câu có giờ khi gửi chia sẻ, hết phiên lúc đọc hồ sơ → Z600): đã apply')
+  }
 }
 
 module.exports = { bootstrap }

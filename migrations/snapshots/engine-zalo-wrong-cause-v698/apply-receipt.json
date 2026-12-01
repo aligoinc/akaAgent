@@ -1,0 +1,60 @@
+{
+  "migration": "migration_v698_engine_zalo_wrong_cause",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"Làm bản sửa\", rồi \"Apply ngay\" (01/12/2026)",
+  "functions": [
+    "public.aka_agent_engine_classify_signal(text,text,text,jsonb)",
+    "public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)",
+    "private.aka_agent_uid_guard_action(text)"
+  ],
+  "file": "migrations/migration_v698_engine_zalo_wrong_cause.sql",
+  "file_md5": "e1eb4ee4750124bf81d6a2ee3352cda8",
+  "generator": "node scripts/build-v698-sql.cjs",
+  "rollback_file": "migrations/rollback_v698_engine_zalo_wrong_cause.sql",
+  "rollback_md5": "a4a78577514784aa3aadc3f41e9146f0",
+  "checks_before": {
+    "smoke": "scripts/engine-v2-wrong-cause-v698-smoke.cjs: 18 nhóm (19 khi phát lại chuỗi thật)",
+    "diff": "engine-v2-wrong-cause-v698-diff.cjs: 5.070 / 5.100 ca, 0 khác trạng thái, 72 câu thiếu giờ được sửa",
+    "scenarios": "SCENARIO_V687=1 SCENARIO_V698=1: 620 lượt, 0 vi phạm mới",
+    "guard_fuzz": "fuzz-round.cjs --v698: 8 vòng sạch",
+    "chatapi": "npm run verify 3.467 đạt",
+    "webapp": "302 bài liên quan đạt"
+  },
+  "preflight_10_12_vn": {
+    "ledger_v698": [],
+    "other_branches_with_v698": "không có",
+    "preflight_block": "chạy chỉ đọc, đạt",
+    "md5": "ba hàm đúng bản đã đọc (kiểm trong migration)"
+  },
+  "dry_run_10_12_vn": "nguyên file trong giao dịch rồi ROLLBACK: 18,4 giây (phần so mọi chính sách trước / sau), md5 đúng bản sinh, 2 dòng chính sách, lint 4 (không thêm); request lúc đó không chậm, 0 lỗi 5xx",
+  "apply": {
+    "at_vn": "2026-12-01 10:12:58 – 10:13:18",
+    "method": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked --workdir <akaAgent> -f",
+    "ledger_version": "20261201031258",
+    "ledger_statements_md5": "e1eb4ee4750124bf81d6a2ee3352cda8",
+    "ledger_created_by": null,
+    "do_not_reapply": true
+  },
+  "post": {
+    "classify_md5": "e9942d850f7ac3b5d42992bdc0123a42",
+    "report_md5": "1b890b6bc9784eaf1531d7915de650cc",
+    "guard_md5": "a6fd35c2f3b2430546233a3c1d96d37f",
+    "acl": "giữ nguyên",
+    "auto_error": "CFG21 id 204",
+    "policies": [
+      586,
+      587
+    ],
+    "signal_rule": 240,
+    "lint": 4,
+    "sample": "profile_unavailable + zpw_sek → err_zalo_session_invalid"
+  },
+  "impact": {
+    "postgrest": "nạp lại schema 10:13:17, câu truy vấn 6,5 giây",
+    "slow_over_1s": "270 request trong 10:13:10–10:13:30, hồi lại 10:13:30",
+    "http_5xx": "3: một report_v1 Desktop hết 3 giây (lõi tự gọi lại), hai HEAD auto_account_contacts của API Web hết 8 giây",
+    "http_503": 0,
+    "engine_after": "1.338 kết quả trong ~1,5 phút, 0 chiến dịch bị tạm dừng kèm ghi chú, 0 câu thiếu giờ"
+  },
+  "rollback": "migrations/rollback_v698_engine_zalo_wrong_cause.sql (lấy lõi về bản trước thì không cần gỡ DB; gỡ DB khi lõi mới đang chạy thì tín hiệu mới rơi vào luật chung)"
+}

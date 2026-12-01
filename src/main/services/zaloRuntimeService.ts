@@ -18,6 +18,7 @@ import { ZaloWebRuntimeService } from './zaloWebRuntimeService'
 import { MISSING_ACCOUNT_PROXY_MESSAGE } from '../../shared/proxyRuntime'
 import { observeProxyConnectRejections, zaloQrProxyRejectedMessage } from './zaloProxyConnectObserver'
 import { markZaloPreCallError, zaloPreCall } from './zaloPreCallError'
+import { zaloGroupLinkCall } from './zaloGroupLinkError'
 import { startZaloListenerGuarded, stopZaloListenerGuarded } from './zaloListenerStopGuard'
 import { mapZaloGroupMemberProfile } from './zaloGroupMemberMapping'
 
@@ -1759,7 +1760,7 @@ export class ZaloRuntimeService {
     const groupType = nullableNumber(groupInfo.type)
 
     if (options.useShareMethod === true) {
-      const linkDetail = await api.getGroupLinkDetail(groupId)
+      const linkDetail = await zaloGroupLinkCall(() => api.getGroupLinkDetail(groupId))
       const groupLink = firstString(linkDetail.link)
       if (!groupLink) throw new Error('Không lấy được link group Zalo')
       const linkEnabled = nullableNumber(linkDetail.enabled)

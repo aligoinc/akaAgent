@@ -1,0 +1,27 @@
+{
+  "migration": "migration_v696_web_facebook_campaign_form",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-12-01 08:45:15",
+  "ledger_version": "20261201014515",
+  "ledger_statements_md5": "b16b285410bee18956cfe6b4395873af",
+  "file_md5": "b16b285410bee18956cfe6b4395873af",
+  "method": "MCP apply_migration, nguyên văn tệp (26.134 byte)",
+  "requested_by": "anh yêu cầu \"Hãy làm 1 và 2\" (01/12/2026; bước 2 = apply V696)",
+  "preflight_read_only": "sổ có V694 / V695 / V697, chưa có v696 (phiên Trợ lý aka đã đổi sang V697); 6 hàm V696 chưa tồn tại; mọi cột hàm dùng có trên production (auto_campaigns.control_idempotency_key / provisioning_state / data_target_source_mode / original_schedule, auto_campaign_input_data.control_append_*, auto_engine_leases.campaign_id); chạy thử trong giao dịch tự huỷ: công tắc off ⇒ nhân viên 4 bị đóng, admin_akabiz ⇒ mở đủ 5 loại",
+  "after": {
+    "setting_web.facebook_campaign_form": "{\"audience\":\"off\", ...} (khách chưa thấy gì)",
+    "functions_md5_pg_get_functiondef": {
+      "private.aka_agent_web_facebook_form_access": "613351b912c4e70cf9c7e8fd22097031",
+      "private.aka_agent_web_facebook_validate_campaign": "4293d751920831498fb51a2afbf6460d",
+      "public.aka_agent_control_facebook_form_access": "b91c24c08cd88593abb7870012237dbf",
+      "public.aka_agent_control_facebook_campaign_create": "cd2ac5169810952aea5d7c1789d7d5ba",
+      "public.aka_agent_control_facebook_campaign_update": "4370cc7f4b617292a8f4c5c960e47b34",
+      "public.aka_agent_control_facebook_campaign_append": "f711695b95cd238578f5806564f006e2"
+    },
+    "acl": "hàm public: postgres + service_role; hàm private: chỉ postgres"
+  },
+  "postgrest": "nạp lại schema lúc 08:45:15, truy vấn schema 5,7 s",
+  "edge_logs_01_43_to_01_46_utc": "0 lỗi 503; phút 08:45 VN 0 lỗi 5xx, p50 47 ms, 37 request quá 1 giây (phút trước 6)",
+  "rollback": "migrations/rollback_v696_web_facebook_campaign_form.sql",
+  "note": "Công tắc đang off; API/Web chưa deploy nên chưa có lời gọi nào. Không apply lại."
+}

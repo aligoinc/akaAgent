@@ -26,6 +26,7 @@ export const UID_ACCOUNT_GUARD_ACTIONS: readonly string[] = [
   'zalo_message_friend',
   'zalo_message_remarketing_customer',
   'zalo_cancel_sent_friend_request',
+  'zalo_add_group_member',
 ]
 
 /** Chiến dịch chạy bằng Nhóm data không kiểm (nhóm đã gắn tài khoản). */
