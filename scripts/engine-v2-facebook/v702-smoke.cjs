@@ -5,6 +5,7 @@
 // 1. Chromium: chạy nguyên code block (bản đang chạy và V702) trên trang chia sẻ giả dựng theo Facebook thật đo 01/12 (hộp chia sẻ giữ nguyên phần tử khi sang
 //    hộp chọn nhóm; truy vấn danh sách nhóm lỗi thì hộp đóng sau ~0,6 giây, câu báo lỗi hiện ~3 giây; lỗi mạng thì đóng sau ~4,1 giây; hộp "Messenger" không
 //    có aria-modal). Đồng hồ ảo: helpers.sleep và vòng chờ đẩy giờ, không chờ thật. resolveSelector lấy nguyên văn từ pageController.ts.
+//    V702_FUZZ=<số ca> V702_SEED=<hạt giống>: thêm giả lập ngẫu nhiên so với mô hình độc lập. V702_ONLY=chromium | sql: chỉ chạy một phần.
 // 2. PostgreSQL 17 cục bộ: migration chỉ đổi block 2920, bộ cũ 2835 / bước / workflow / mã lỗi / chính sách giữ nguyên; câu lỗi vẫn ra FB44; không apply lại; bản gỡ.
 'use strict'
 const assert = require('node:assert/strict')
@@ -207,9 +208,65 @@ async function chromiumChecks() {
         console.log(`     đang chạy: ${before.kind.slice(0, 40)} (${(before.ms / 1000).toFixed(1)} s) → V702: ${now.kind.slice(0, 40)} (${(now.ms / 1000).toFixed(1)} s, ${now.sourceNavs} lần mở bài)`)
       })
     }
+    const rounds = Number(process.env.V702_FUZZ || 0)
+    if (rounds) await fuzz(pw, rounds, Number(process.env.V702_SEED || 1))
   } finally {
     await browser.close()
   }
+}
+
+// Giả lập ngẫu nhiên (V702_FUZZ=<số ca> V702_SEED=<hạt giống>): thời điểm mở / đóng hộp, câu báo lỗi, vẽ lại hộp < 0,4 giây, hộp Messenger, Reel / bài thường đều
+// ngẫu nhiên; so với mô hình độc lập (lần nào mở được, lần nào đóng, lần nào hộp mở mãi) và với code đang chạy.
+async function fuzz(pw, rounds, seed) {
+  let state = seed >>> 0
+  const rnd = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296 }
+  const pick = (a, b) => Math.round(a + rnd() * (b - a))
+  const tally = {}
+  await check(`giả lập ngẫu nhiên ${rounds} ca, hạt giống ${seed}`, async () => {
+    for (let n = 0; n < rounds; n++) {
+      const kind = rnd() < 0.4 ? 'reel' : undefined
+      const model = []
+      const plan = []
+      for (let i = 0; i < 3; i++) {
+        const r = rnd()
+        // Tránh vùng quanh mốc 10 giây (9,3–10,9 giây): hai bên đều có thể đúng tùy nhịp 200 ms.
+        const type = r < 0.45 ? 'open' : r < 0.9 ? 'closed' : 'stuck'
+        const at = pick(50, 9300)
+        const events = []
+        if (rnd() < 0.25) events.push([pick(0, 9000), 'messenger'])
+        // Vẽ lại hộp (mất dưới 0,4 giây) trước thời điểm chính.
+        if (at > 1500 && rnd() < 0.3) events.push([pick(100, at - 1000), rnd() < 0.5 ? 'replace' : 'close'])
+        const blink = events.find(e => e[1] === 'close')
+        if (blink) events.push([blink[0] + pick(50, 350), 'reopen'])
+        if (type === 'open') events.push([at, 'open'])
+        if (type === 'closed') { events.push([at, 'close']); if (rnd() < 0.7) events.push([at + 50, 'toast'], [at + 3000, 'untoast']) }
+        plan.push(events.sort((a, b) => a[0] - b[0]))
+        model.push(type)
+      }
+      const results = rnd() < 0.2 ? RESULT('khac') : undefined
+      const kase = { kind, plan, results, messenger: rnd() < 0.3 }
+      const first = model.findIndex(t => t !== 'closed')
+      const attempts = first < 0 ? 3 : first + 1
+      const want = first >= 0 && model[first] === 'open' ? (results ? 'skipped' : 'selected') : OLD_TIMEOUT
+      const wantOld = model[0] === 'open' ? (results ? 'skipped' : 'selected') : OLD_TIMEOUT
+      const label = JSON.stringify({ n, model, plan, kind, messenger: kase.messenger, results: !!results })
+      const before = await runBlock(pw, V.OLD_CODE, kase)
+      const now = await runBlock(pw, V.NEW_CODE, kase)
+      assert.equal(before.kind, wantOld, `bản đang chạy ${label}`)
+      assert.equal(now.kind, want, `V702 ${label}`)
+      assert.equal(now.sourceNavs, attempts, `số lần mở bài ${label}`)
+      assert.deepEqual(now.rests, [3000, 10000].slice(0, attempts - 1), `khoảng nghỉ ${label}`)
+      assert.equal(now.count.share, attempts, label)
+      assert.equal(now.count.group, attempts, label)
+      assert.equal(now.count.selected, want === 'selected' ? 1 : 0, label)
+      assert.equal(now.out?.pickerRetries?.length ?? 0, now.out ? attempts - 1 : 0, label)
+      assert.ok(now.ms <= 100_000, `quá lâu ${now.ms} ${label}`)
+      if (model[0] === 'open') assert.deepEqual(now.out, before.out, label)
+      const key = `${wantOld.slice(0, 8)} → ${want.slice(0, 8)} (${attempts} lần)`
+      tally[key] = (tally[key] || 0) + 1
+    }
+  })
+  for (const [key, n] of Object.entries(tally).sort()) console.log(`     ${key}: ${n}`)
 }
 
 // ---------------------------------------------------------------- PostgreSQL

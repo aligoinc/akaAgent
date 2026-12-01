@@ -35,6 +35,10 @@ Cái giá: mỗi lần làm lại thêm ~10–18 giây, hỏng cả 3 lần thê
 - `node scripts/engine-v2-facebook/v702-electron-smoke.cjs`: 6 ca Electron thật (BlockExecutor + PageController + PageTrace, cửa sổ ẩn như app).
 - 25 ca DOM của `scripts/facebook-native-group-share-dom-smoke.cjs` và 7 ca React đạt với code mới (bài gốc hỏng sẵn ở phần React từ #724 vì thiếu `monotonicNow`;
   chạy bằng bản chép tạm).
+- Giả lập ngẫu nhiên `V702_FUZZ=600 V702_SEED=<n>` (so với mô hình độc lập và code đang chạy): 4 vòng × 600 ca sạch. Sửa sai cố ý 9 kiểu: 8 kiểu bài kiểm báo lỗi, 1 kiểu
+  (nuốt mọi lỗi chờ) làm bài kiểm chạy mãi không xong.
+- Bộ lập lịch Desktop thật + DB thử (bản chép tạm của `desktop-fb-smoke.cjs`, 6 ca): mở ngay, đóng 2 lần rồi được, đóng cả 3 lần, hộp mở mãi, không tìm thấy nhóm: lịch sử,
+  kết quả engine, data, hạn mức, chuỗi lỗi, tiến trình giống hệt code đang chạy ở cùng kết cục; 5 data hỏng hết vẫn dừng sau data 4, 5 data đóng một lần rồi được thì chạy hết.
 - Facebook thật 01/12 (tài khoản thử, chỉ mở hộp): nguyên đoạn code mới, cho truy vấn lỗi 2 lần rồi được ở bài thường (đóng 674 / 620 ms, đọc được câu báo lỗi, lần 3 mở),
   Reel lỗi 1 lần rồi tải chậm 6 giây (không hiểu nhầm là đóng). Chưa thử trên máy khách.
 
