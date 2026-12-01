@@ -495,16 +495,16 @@ BEGIN
     v_actions := v_items -> 0 -> 'actions';
   ELSIF v_codes = ARRAY['A1'] THEN
     v_title := v_count || ' chiến dịch đã tạm dừng';
-    v_body := (SELECT string_agg(x ->> 'line', E'\n') FROM (SELECT x FROM jsonb_array_elements(v_items) x LIMIT 3) t)
-              || CASE WHEN v_count > 3 THEN format(E'\nVà %s chiến dịch khác.', v_count - 3) ELSE '' END;
+    v_body := (SELECT string_agg(x ->> 'line', chr(10)) FROM (SELECT x FROM jsonb_array_elements(v_items) x LIMIT 3) t)
+              || CASE WHEN v_count > 3 THEN format(chr(10) || 'Và %s chiến dịch khác.', v_count - 3) ELSE '' END;
     SELECT jsonb_agg(x -> 'campaignId') INTO v_campaign_ids FROM jsonb_array_elements(v_items) x;
     v_actions := jsonb_build_array(jsonb_build_object('kind', 'open_campaigns', 'label', format('Xem %s chiến dịch', v_count),
                                                       'campaignIds', v_campaign_ids));
   ELSE
     v_title := v_count || ' việc cần bạn xử lý';
-    v_body := (SELECT string_agg('• ' || (x ->> 'title') || ': ' || (x ->> 'line'), E'\n')
+    v_body := (SELECT string_agg('• ' || (x ->> 'title') || ': ' || (x ->> 'line'), chr(10))
                  FROM (SELECT x FROM jsonb_array_elements(v_items) x LIMIT 4) t)
-              || CASE WHEN v_count > 4 THEN format(E'\nVà %s việc khác.', v_count - 4) ELSE '' END;
+              || CASE WHEN v_count > 4 THEN format(chr(10) || 'Và %s việc khác.', v_count - 4) ELSE '' END;
     v_actions := v_items -> 0 -> 'actions';
   END IF;
   IF p_kind = 'remind' THEN v_title := 'Vẫn chưa xử lý: ' || lower(left(v_title, 1)) || substr(v_title, 2); END IF;
