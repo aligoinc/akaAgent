@@ -54,3 +54,12 @@
   .nc-page-list, .nc-page-detail { overflow: visible; }
   .nc-page-scroll, .nc-page-detail-body { overflow: visible; }
 }
+
+/* Lời mời cài app iPhone (Trợ lý aka chủ động, V697). */
+.nc-ios-invite { position: relative; display: flex; gap: 12px; align-items: flex-start; margin: 10px 14px 0; padding: 10px 34px 10px 10px; }
+.nc-ios-invite img { flex: 0 0 auto; border-radius: 6px; background: #ffffff; padding: 3px; }
+.nc-ios-invite-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; align-items: flex-start; }
+.nc-ios-invite-text strong { display: flex; gap: 6px; align-items: center; font-size: 13px; line-height: 1.35; color: var(--text-primary); }
+.nc-ios-invite-text p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.nc-ios-invite-text a { text-decoration: none; }
+.nc-ios-invite-close { position: absolute; top: 6px; right: 6px; }

@@ -53,6 +53,10 @@ ok('chỉ kiểm khi số chưa đọc tăng hoặc lần đầu > 0', () => {
 ok('nhãn nút', () => {
   assert.equal(model.toastActionLabel({ eventType: 'campaign.status_changed' }), 'Xem chiến dịch')
   assert.equal(model.toastActionLabel({ eventType: 'report.morning' }), 'Xem báo cáo')
+  assert.equal(model.toastActionLabel({ eventType: 'assistant.proactive' }), 'Xem việc cần làm')
+})
+ok('tin chủ động của Trợ lý aka (V697) cũng nổi lên', () => {
+  assert.equal(model.pickToastNotification([item(10, 'assistant.proactive', 1)], 9, now).id, 10)
 })
 ok('hẹn hỏi số chưa đọc ở mốc + 1 và + 5 phút, bỏ mốc đã qua và mốc quá xa', () => {
   const in10 = new Date(now + 10 * 60_000).toISOString()
@@ -90,6 +94,7 @@ ok('cài đặt: đọc mốc nextRunAt của mọi đăng ký, kể cả Chào 
 ok('nhãn loại Chào ngày mới, Trợ lý aka', () => {
   assert.equal(center.notificationEventLabel('report.morning'), 'Chào ngày mới')
   assert.equal(center.notificationEventLabel('assistant.result'), 'Trợ lý aka')
+  assert.equal(center.notificationEventLabel('assistant.proactive'), 'Việc cần làm')
   assert.equal(center.notificationEventLabel('nope'), 'Thông báo')
 })
 ok('nội dung: giữ display tiles và loại assistant', () => {

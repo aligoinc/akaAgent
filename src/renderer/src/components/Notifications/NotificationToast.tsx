@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BarChart3, CheckCircle2, Sun, X } from 'lucide-react'
+import { AlertCircle, BarChart3, CheckCircle2, Sun, X } from 'lucide-react'
 import type { NotificationListItem } from '../../../../shared/types'
 import { useNotificationCenterStore } from '../../stores/notificationCenterStore'
 import { useCampaignStore } from '../../stores/campaignStore'
@@ -29,6 +29,7 @@ interface Props {
 
 function ToastIcon({ eventType }: { eventType: string }) {
   if (eventType === 'report.morning') return <Sun size={18} />
+  if (eventType === 'assistant.proactive') return <AlertCircle size={18} />
   if (eventType === 'campaign.status_changed') return <CheckCircle2 size={18} />
   return <BarChart3 size={18} />
 }

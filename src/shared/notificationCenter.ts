@@ -125,7 +125,9 @@ export const NOTIFICATION_DISPLAY_ONLY_LABELS: Readonly<Record<string, string>> 
   [NOTIFICATION_PACKAGE_EXPIRING]: 'Gói dịch vụ',
   // Chào ngày mới (V621): Desktop chưa có nút lọc riêng cho loại này, chỉ hiện nhãn.
   'report.morning': 'Chào ngày mới',
-  'assistant.result': 'Trợ lý aka'
+  'assistant.result': 'Trợ lý aka',
+  // Tin chủ động của Trợ lý aka (V697): việc đang kẹt cần khách xử lý.
+  'assistant.proactive': 'Việc cần làm'
 }
 
 /** Nhãn loại thông báo; loại máy chủ thêm sau mà bản app chưa biết thì hiện nhãn chung. */

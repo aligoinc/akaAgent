@@ -9,6 +9,7 @@ import {
   notificationEventLabel
 } from '../../../shared/notificationCenter'
 import { useUiStore } from '../stores/uiStore'
+import IphoneAppInvite from '../components/Notifications/IphoneAppInvite'
 import { useNotificationCenterStore } from '../stores/notificationCenterStore'
 import { createNotificationTimeFormat } from '../components/Settings/notificationTimeFormat'
 import {
@@ -45,6 +46,8 @@ interface NotificationsPageProps {
   /** Mở sẵn một thông báo (bấm từ chuông). */
   selectRequest: NotificationSelectRequest | null
   onOpenTarget: (target: NotificationTarget) => void
+  /** `${organizationId}:${staffId}`: nhớ lựa chọn ẩn lời mời cài app iPhone theo phiên. */
+  scope: string
 }
 
 interface Selection {
@@ -63,7 +66,7 @@ function mergeItems(previous: NotificationListItem[], next: NotificationListItem
  * chỉ chưa đọc, tải thêm theo con trỏ, đánh dấu đã đọc tất cả, xem chi tiết và mở nhanh đối tượng.
  * Chỉ tải khi trang mở hoặc khi người dùng thao tác; không poll.
  */
-export default function NotificationsPage({ selectRequest, onOpenTarget }: NotificationsPageProps) {
+export default function NotificationsPage({ selectRequest, onOpenTarget, scope }: NotificationsPageProps) {
   const showAlert = useUiStore(state => state.showAlert)
   const format = useMemo(() => createNotificationTimeFormat(NOTIFICATION_DEFAULT_TIMEZONE), [])
   const [typeFilter, setTypeFilter] = useState<NotificationEventType | null>(null)
@@ -228,6 +231,7 @@ export default function NotificationsPage({ selectRequest, onOpenTarget }: Notif
             </button>
           </div>
         </div>
+        <IphoneAppInvite scope={scope} />
         <div className="nc-page-filters">
           <div className="nc-chip-row" role="group" aria-label="Lọc theo loại thông báo">
             <button type="button" className={`nc-filter-chip ${typeFilter === null ? 'is-on' : ''}`} aria-pressed={typeFilter === null}
