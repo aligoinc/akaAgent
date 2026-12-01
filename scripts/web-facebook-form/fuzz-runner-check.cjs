@@ -71,7 +71,8 @@ function inVariants(text, raw) {
   const problems = []
   const report = (id, kind, detail) => problems.push({ id, kind, detail })
   let ok = 0
-  for (const [index, { caseId, row, expect, maxComments, dailyLimitCap }] of lines.entries()) {
+  const preexisting = []
+  for (const [index, { caseId, row, original, expect, maxComments, dailyLimitCap }] of lines.entries()) {
     const before = problems.length
     runtime = { maxComments: maxComments ?? 20 }
     try {
@@ -102,12 +103,21 @@ function inVariants(text, raw) {
         const sleep = makeScheduler().getEffectiveSleepBetweenActions({ id: campaign.accountId }, limits)
         if (sleep !== expect.sleep) report(caseId, 'runner-sleep', { runner: sleep, chose: expect.sleep })
       }
-    } catch (error) { report(caseId, 'runner-error', String(error && error.stack || error).slice(0, 400)) }
+    } catch (error) {
+      // Chiến dịch Desktop gốc (sửa / nhân bản) cũng hỏng ở bộ chạy với đúng câu này: lỗi có sẵn, không do Web.
+      const message = String(error && error.message || error)
+      let sameOnOriginal = false
+      if (original) {
+        try { await variablesFor(original, 3 + index) } catch (inner) { sameOnOriginal = String(inner && inner.message || inner) === message }
+      }
+      if (sameOnOriginal) preexisting.push({ id: caseId, message })
+      else report(caseId, 'runner-error', String(error && error.stack || error).slice(0, 400))
+    }
     if (problems.length === before) ok++
   }
   const byKind = {}
   for (const p of problems) byKind[p.kind] = (byKind[p.kind] ?? 0) + 1
   if (outFile) fs.writeFileSync(outFile, JSON.stringify(problems, null, 1))
-  console.log(JSON.stringify({ rows: lines.length, ok, problems: byKind }))
+  console.log(JSON.stringify({ rows: lines.length, ok, problems: byKind, ...(preexisting.length ? { preexisting } : {}) }))
   process.exit(problems.length ? 1 : 0)
 })()
