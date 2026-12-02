@@ -133,13 +133,13 @@ const vnDate = value => value ? new Date(new Date(value).getTime() + 7 * 3_600_0
         if (e.postTexts) {
           const text = String(vars.campaignContent ?? '')
           const okText = e.postPlain
-            ? e.postTexts.some(t => plain(t) === plain(text))
+            ? e.postTexts.some(t => plain(t) === plain(text) || matchesVariant(plain(text), plain(t)))
             : e.postTexts.some(t => (extra.advancedContentEnabled === true ? inItem : inVariants)(text, t))
           if (!okText) report(id, 'post-content', { runner: text.slice(0, 160), chose: e.postTexts.map(t => t.slice(0, 80)), detailIndex })
           // Nội dung nâng cao xoay theo thứ tự đã soạn (selectAdvancedContentItem).
           if (extra.advancedContentEnabled === true && e.postTexts.length > 1) {
             const want = e.postTexts[detailIndex % e.postTexts.length]
-            const same = e.postPlain ? plain(want) === plain(text) : inItem(text, want)
+            const same = e.postPlain ? (plain(want) === plain(text) || matchesVariant(plain(text), plain(want))) : inItem(text, want)
             if (!same && !e.postTexts.some((t, i) => i !== detailIndex % e.postTexts.length && (e.postPlain ? plain(t) === plain(want) : t === want))) {
               report(id, 'advanced-rotation', { runner: text.slice(0, 80), want: want.slice(0, 80), detailIndex })
             }
