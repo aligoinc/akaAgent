@@ -1,0 +1,25 @@
+{
+  "migration": "migration_v707_web_facebook_form_data_group",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-12-02 21:14:08",
+  "ledger_version": "20261202141408",
+  "requested_by": "anh: \"mege và apply\"",
+  "method": "MCP apply_migration, nguyên văn file",
+  "file_md5": "e769a43059ecde3cb0b1c19ed573df63",
+  "ledger_statement_md5": "e769a43059ecde3cb0b1c19ed573df63",
+  "preflight_live": {
+    "create": "cd2ac5169810952aea5d7c1789d7d5ba",
+    "update": "4370cc7f4b617292a8f4c5c960e47b34",
+    "append": "f711695b95cd238578f5806564f006e2",
+    "bind_campaign_data_group_source_6args": true
+  },
+  "postflight_live": {
+    "create": "834ff25bd8e073a3767f22b9465580a1",
+    "update": "1161661e5cb9a62f5cfef49485a14b4d",
+    "append": "312afa20c159b2be7e4e76ab8154a8a1",
+    "execute_acl": "postgres,service_role"
+  },
+  "edge_logs_14_12_to_14_14_utc": { "5xx": 0, "503": 0 },
+  "merged_before_apply": { "WebApp #366": "e7c09661 (dev_1)", "akaAgent #887": "4bf70269 (dev_3)" },
+  "not_done": "Chưa deploy API / Web. Không apply lại. Gỡ: migrations/rollback_v707_web_facebook_form_data_group.sql"
+}
