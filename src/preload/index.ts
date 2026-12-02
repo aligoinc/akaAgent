@@ -20,10 +20,15 @@ import { CAMPAIGN_RUN_REPORT_IPC, type CampaignRunReportIpcRequest, type Campaig
 import {
   CAMPAIGN_RESULT_ACTIONS_IPC, type CampaignResultActionsIpcRequest, type CampaignResultActionsIpcResponses, type CampaignResultActionsIpcResult
 } from '../shared/campaignResultActionsIpc'
+import { CAMPAIGN_UID_ACCOUNT_GUARD_IPC, type UidAccountGuardIpcRequest, type UidAccountGuardIpcResult } from '../shared/campaignUidAccountGuardIpc'
 import {
   CAMPAIGN_INPUT_DUPLICATES_IPC, type CampaignInputDuplicatesIpcRequest, type CampaignInputDuplicatesIpcResponses,
   type CampaignInputDuplicatesIpcResult
 } from '../shared/campaignInputDuplicatesIpc'
+import { JOURNEY_WEB_IPC, type JourneyWebOutside, type JourneyWebState, type JourneyWebTheme, type JourneyWebView } from '../shared/journeyWebDesktop'
+import {
+  CAMPAIGN_RESULT_GROUPS_IPC, type CampaignResultGroupsDesktopAction, type CampaignResultGroupsIpcResult
+} from '../shared/campaignResultGroupsDesktop'
 import { CAMPAIGN_ADD_DATA_PREVIEW_IPC, type CampaignAddDataPreviewRequest, type CampaignAddDataPreviewResponse } from '../shared/campaignAppendData'
 import {
   DATA_GROUP_MEMBER_MATCHES_IPC, type DataGroupMemberMatchesIpcRequest, type DataGroupMemberMatchesIpcResponses,
@@ -38,10 +43,15 @@ import { FACEBOOK_RANDOM_RUN_IPC, type FacebookRandomConfig, type FacebookRandom
 import { WEB_ENRICHMENT_IPC, WEB_ENRICHMENT_STATE, type WebEnrichmentSettings, type WebEnrichmentState } from '../shared/facebookWebEnrichment'
 import type { BrowserPreview } from '../shared/browserPreview'
 import { SEND_EXCLUSION_IPC, type SaveSendExclusionGroup, type SendExclusionGroup, type SendExclusionPage } from '../shared/campaignSendExclusion'
+import {
+  SEND_EXCLUSION_V2_IPC, type SaveSendExclusionGroupV2, type SendExclusionAccountOptions, type SendExclusionGroupV2,
+  type SendExclusionLists, type SendExclusionListsQuery, type SendExclusionPreview, type SendExclusionPreviewQuery, type SendExclusionV2Page
+} from '../shared/campaignSendExclusionMulti'
 import { DESKTOP_UI_IPC, type DesktopPollingSettings, type DesktopCampaignPageQuery, type DesktopCampaignPage, type DesktopCampaignPageReadOptions, type DesktopCampaignSelectionQuery, type DesktopCampaignSelection, type DesktopAccountSnapshot, type DesktopUiAttention } from '../shared/desktopUiReads'
 import type { AuthRenewalRecheckResult, AuthRenewalRequired, ChatWebState, CrmWebDescriptor, LoginScreenContent, RenewalWebDescriptor, RenewalWebState } from '../shared/types'
 import { FACEBOOK_LOGIN_IPC, type FacebookImportInput, type FacebookImportState, type FacebookLoginMetadata, type FacebookCredentialUpdate } from '../shared/facebookLogin'
 import { MESSAGE_OPT_OUT_CUSTOMERS_IPC, type MessageOptOutCustomerQuery, type MessageOptOutCustomerPage } from '../shared/messageOptOutCustomers'
+import { EMAIL_SUPPRESSIONS_LIST_IPC, EMAIL_SUPPRESSIONS_REMOVE_IPC, type EmailSuppressionQuery, type EmailSuppressionPage } from '../shared/emailSuppressions'
 import { BROWSER_RUN_LIMITS_IPC, type BrowserRunLimits, type SaveBrowserRunLimitsResult } from '../shared/browserRunLimits'
 import { CAMPAIGN_TYPE_VISIBILITY_IPC, type CampaignTypeVisibilityResult, type CampaignVisibilityChange } from '../shared/campaignTypeVisibility'
 import { RENEWAL_REMINDER_IPC, type RenewalReminderExternalResult, type RenewalReminderOpenResult } from '../shared/renewalReminderDesktop'
@@ -58,6 +68,9 @@ import { AI_CHAT_IPC, type AiChatDesktopAction, type AiChatIpcResult } from '../
 import type { AiChatImageUpload } from '../shared/aiChat'
 import { AFF_PARTNER_IPC, type AffPartnerIpcResult, type AffPartnerOpenPortalResult } from '../shared/affPartnerDesktop'
 import type { AffPartnerResponse } from '../shared/affPartner'
+import { CAMPAIGN_SHEET_SYNC_IPC, type CampaignSheetSyncRequest, type CampaignSheetSyncResult } from '../shared/campaignSheetSync'
+import { KEYWORD_BOT_IPC_CALL, KEYWORD_BOT_IPC_STATE, type KeywordBotCallResult, type KeywordBotStates, type KeywordBotUiAction } from '../shared/keywordBot'
+import { EMAIL_PROMPT_IPC, type EmailPromptAction, type EmailPromptIpcResult, type EmailPromptSaveRequest } from '../shared/emailPromptDesktop'
 import {
   ENGINE_ERROR_REVIEW_IPC,
   type EngineErrorCaseResponse, type EngineErrorDecision, type EngineErrorList, type EngineErrorListQuery, type EngineErrorReviewIpcResult
@@ -69,6 +82,7 @@ import { CAMPAIGN_DRAFT_IPC, type CampaignDraft, type CampaignDraftPage, type Sa
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { PageInboxScanOptions, PageInboxScanInfo } from '../shared/types'
 import { existsSync } from 'fs'
+import { AKABIZ_AUTO_SYNC_IPC, type AkaBizAutoSyncConnectResult, type AkaBizAutoSyncProgress, type AkaBizAutoSyncReport, type AkaBizAutoSyncResult, type AkaBizAutoSyncSettings } from '../shared/akaBizAutoSync'
 import { IPC_EVENTS, ZaloFriendBlocklistPageQuery, ZaloFriendBlocklistPage, ZaloFriendBlocklistMutationResult, AccountContactListQuery, AutoAccount, AutoAccountGroup, AutoProxy, ProxyTestRequest, ProxyTestResult, Campaign, CampaignConfig, CampaignUpdate, CampaignListItem, CampaignLogSnapshot, CampaignSummaryRefreshSignal, CampaignAction, CampaignInput, CampaignInputData, CampaignInputDataPageQuery, CampaignInputDataPageResult, CampaignInputDataWriteProgress, CampaignDetail, CampaignDetailPageQuery, CampaignDetailPageResult, CampaignRelationSummary, CampaignRunEvent, CampaignRunEventListOptions, CampaignLogEntry, AutoAccountContact, AutoAccountContactDataset, AutoAccountContactGroup, ContactDatasetListQuery, ContactGroupMutationResult, ContactType, ContactLoadResult, ContactLoadCompleted, ContactLoadProgress, AuthBootstrapResult, AuthSessionExpiredPayload, AuthUser, ZaloRuntimeRestartRequiredPayload, AccountActionOverview, AutoAccountAction, DeviceLockResetResult, LoginPreferences, AuthLocalState, StartupSettingResult, AiRewriteContentRequest, AiWriteMultiOtherContentRequest, AiGenerateCampaignNameRequest, CampaignAssistantChatRequest, CampaignAssistantChatResponse, CampaignAssistantContextResult, CampaignImportDataRow, CampaignImportImageRequest, CampaignImportSheetRequest, AkaBizCampaignListItem, AkaBizCampaignListKind, AkaBizIntegrationKind, AkaBizIntegrations, AkaBizStaffBasic, AkaBizSmsShopListItem, AkaBizDesktopPathValidationResult, AkaBizContactTag, ContentTemplate, ContentTemplateContentType, ContentTemplateGroup, CreateContentTemplateGroupInput, CreateContentTemplateInput, UpdateContentTemplateGroupInput, UpdateContentTemplateInput, ContactListResult, PageInboxContactListQuery, SaveUploadDatasetRequest, SaveUploadDatasetResult, ZaloGroupMemberContactListQuery, ZaloGroupMemberScanRequest, ZaloRemarketingCustomerListQuery, EmailNotificationSettings, AppNotification, AccountActionReportDetailQuery, AccountActionReportDetailResult, AccountActionReportQuery, AccountActionReportResult, AddCampaignInputDataRowsRequest, AddCampaignInputDataRowsResult, AddCampaignInputDataToCampaignRequest, AddCampaignInputDataToCampaignResult, BulkDeleteCampaignInputDataResult, BulkUpdateCampaignInputDataStatusResult, CampaignInputStatus, ZaloLabelOption, ZaloLoginQrEvent, ZaloLoginQrStartResult, ZaloSessionCheckResult, EmailAccountConfig, EmailCampaignLinkTrackingSummary, MediaClipboardImageInput, MediaDownloadResult, MediaFile, MediaGroup, MediaGroupMembership, MediaStorageSettings, MediaUploadResult, CustomerFeedbackSubmitRequest, CustomerFeedbackSubmitResult, Automation, AutomationExecutionListQuery, AutomationExecutionListResult, AutomationInput, AutomationListQuery, AutomationListResult, AutomationOptions, AutomationUpdatedEvent, CampaignAutomationExecutionListQuery, CampaignAutomationExecutionListResult, BindCampaignDataGroupSourceRequest, CampaignCreationBundle, CampaignDataGroupChangePreflight, CampaignDataGroupSource, CreateCampaignBundleRequest, CreateDataGroupRequest, DataGroupAccountOptionsQuery, DataGroupAccountOption, DataGroup, DataGroupCampaignTargetPreview, DataGroupCampaignTargetPreviewRequest, DataGroupDataset, DataGroupDynamicFilterConfig, DataGroupIngestRequest, DataGroupIngestResult, DataGroupLatestIngestStats, DataGroupListQuery, DataGroupListResult, DataGroupMember, DataGroupMemberIdListResult, DataGroupMemberListQuery, DataGroupMemberListResult, DataGroupMemberMutationRequest, DataGroupMutationResult, DataGroupNoteUpdateResult, DataGroupPanelData, DataTypeCategoryItem, MoveDataGroupMembersRequest, SaveDataGroupDynamicFilterRequest, SnapshotDataGroupToCampaignRequest, SnapshotDataGroupToCampaignResult, UpdateDataGroupRequest } from '../shared/types'
 import { IPC_EVENTS_V2, BlockDef, WorkflowDef, ElementDef, RunStepV2, BlockResult } from '../shared/v2Types'
 import type { ZaloServerOperationStateSnapshot } from '../shared/zaloServerProtocol'
@@ -88,6 +102,11 @@ const electronAPI = {
   saveBrowserRunLimits: (settings: BrowserRunLimits): Promise<SaveBrowserRunLimitsResult> => ipcRenderer.invoke(BROWSER_RUN_LIMITS_IPC.save, settings),
   listSendExclusionGroups: (accountId: number): Promise<SendExclusionPage> => ipcRenderer.invoke(SEND_EXCLUSION_IPC.page, accountId),
   saveSendExclusionGroup: (group: SaveSendExclusionGroup): Promise<SendExclusionGroup> => ipcRenderer.invoke(SEND_EXCLUSION_IPC.save, group),
+  getSendExclusionV2Page: (): Promise<SendExclusionV2Page> => ipcRenderer.invoke(SEND_EXCLUSION_V2_IPC.page),
+  getSendExclusionV2Options: (accountId: number): Promise<SendExclusionAccountOptions> => ipcRenderer.invoke(SEND_EXCLUSION_V2_IPC.options, accountId),
+  getSendExclusionV2Lists: (query: SendExclusionListsQuery): Promise<SendExclusionLists> => ipcRenderer.invoke(SEND_EXCLUSION_V2_IPC.lists, query),
+  getSendExclusionV2Preview: (query: SendExclusionPreviewQuery): Promise<SendExclusionPreview> => ipcRenderer.invoke(SEND_EXCLUSION_V2_IPC.preview, query),
+  saveSendExclusionGroupV2: (group: SaveSendExclusionGroupV2): Promise<SendExclusionGroupV2> => ipcRenderer.invoke(SEND_EXCLUSION_V2_IPC.save, group),
   facebookLogin: {
     preview: (input: FacebookImportInput): Promise<FacebookImportState> => ipcRenderer.invoke(FACEBOOK_LOGIN_IPC.preview, input),
     start: (id: string): Promise<FacebookImportState> => ipcRenderer.invoke(FACEBOOK_LOGIN_IPC.start, id),
@@ -104,6 +123,8 @@ const electronAPI = {
     }
   },
   listMessageOptOutCustomers: (query?: MessageOptOutCustomerQuery): Promise<MessageOptOutCustomerPage> => ipcRenderer.invoke(MESSAGE_OPT_OUT_CUSTOMERS_IPC, query),
+  listEmailSuppressions: (query?: EmailSuppressionQuery): Promise<EmailSuppressionPage> => ipcRenderer.invoke(EMAIL_SUPPRESSIONS_LIST_IPC, query),
+  removeEmailSuppression: (id: number): Promise<void> => ipcRenderer.invoke(EMAIL_SUPPRESSIONS_REMOVE_IPC, id),
   admin: adminAPI,
   staffManagement: staffManagementAPI,
   appAccess: appAccessAPI,
@@ -120,6 +141,21 @@ const electronAPI = {
 
   prepareChatWeb: (): Promise<ChatWebState> => ipcRenderer.invoke(IPC_EVENTS.CHAT_WEB_PREPARE),
   reloadChatWeb: (): Promise<ChatWebState> => ipcRenderer.invoke(IPC_EVENTS.CHAT_WEB_RELOAD),
+  // Tự động hóa › Quy trình: trang Web nhúng; main đăng nhập và đặt cookie phiên trong phân vùng riêng.
+  // Bot sự kiện dùng cùng dịch vụ nhúng với `view: 'eventBot'` (đường /automation/event-bot).
+  journeyWebPrepare: (theme: JourneyWebTheme, path?: string | null, view?: JourneyWebView): Promise<JourneyWebState> =>
+    ipcRenderer.invoke(JOURNEY_WEB_IPC.prepare, theme, path ?? null, view ?? 'automation'),
+  journeyWebReload: (view?: JourneyWebView): Promise<JourneyWebState> => ipcRenderer.invoke(JOURNEY_WEB_IPC.reload, view ?? 'automation'),
+  onJourneyWebState: (callback: (state: JourneyWebState) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: JourneyWebState) => callback(state)
+    ipcRenderer.on(JOURNEY_WEB_IPC.state, handler)
+    return () => ipcRenderer.removeListener(JOURNEY_WEB_IPC.state, handler)
+  },
+  onJourneyWebNavigateOut: (callback: (target: JourneyWebOutside) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, target: JourneyWebOutside) => callback(target)
+    ipcRenderer.on(JOURNEY_WEB_IPC.navigateOut, handler)
+    return () => ipcRenderer.removeListener(JOURNEY_WEB_IPC.navigateOut, handler)
+  },
   onChatWebState: (callback: (state: ChatWebState) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, state: ChatWebState) => callback(state)
     ipcRenderer.on(IPC_EVENTS.CHAT_WEB_STATE, handler)
@@ -234,6 +270,11 @@ const electronAPI = {
     ipcRenderer.send(IPC_EVENTS.APP_QUIT)
   },
 
+  /** Số đoạn chat Messenger chưa đọc theo tài khoản; main chỉ giữ trong RAM để gửi kèm heartbeat có sẵn. */
+  reportFacebookUnread: (rows: Array<{ accountId: number; count: number }>): void => {
+    ipcRenderer.send(IPC_EVENTS.FACEBOOK_MESSAGES_UNREAD_REPORT, rows)
+  },
+
   // AI content tools
   rewriteContentWithAI: (data: AiRewriteContentRequest): Promise<string> =>
     ipcRenderer.invoke(IPC_EVENTS.AI_REWRITE_CONTENT, data),
@@ -257,11 +298,32 @@ const electronAPI = {
   aiChatUploadImage: (image: AiChatImageUpload): Promise<AiChatIpcResult> =>
     ipcRenderer.invoke(AI_CHAT_IPC.uploadImage, image),
 
+  // Khung "Sau khi chạy: đưa khách vào nhóm" và Tự động hóa › Từ chiến dịch: tiến trình chính gọi API Web bằng token phiên.
+  campaignResultGroupsCall: (action: CampaignResultGroupsDesktopAction, payload?: Record<string, unknown>): Promise<CampaignResultGroupsIpcResult> =>
+    ipcRenderer.invoke(CAMPAIGN_RESULT_GROUPS_IPC, action, payload),
+
   // Giới thiệu nhận hoa hồng (docs/AFF_PARTNER_DESKTOP.md): đọc DB chỉ khi mở hộp thoại / bấm mở trang quản lý.
   affPartnerSummary: (): Promise<AffPartnerIpcResult<AffPartnerResponse>> =>
     ipcRenderer.invoke(AFF_PARTNER_IPC.summary),
   affPartnerOpenPortal: (): Promise<AffPartnerIpcResult<AffPartnerOpenPortalResult>> =>
     ipcRenderer.invoke(AFF_PARTNER_IPC.openPortal),
+
+  // Đồng bộ Google Sheet vào data chiến dịch (V662): một kênh, tiến trình chính gọi RPC bằng phiên Desktop.
+  campaignSheetSyncCall: <T = unknown>(request: CampaignSheetSyncRequest): Promise<CampaignSheetSyncResult<T>> =>
+    ipcRenderer.invoke(CAMPAIGN_SHEET_SYNC_IPC, request),
+
+  // Bot từ khoá (V692): một kênh cho trang cài đặt, tiến trình chính gọi RPC bằng phiên Desktop; trạng thái tài khoản do bộ chạy báo.
+  keywordBotCall: <T = unknown>(action: KeywordBotUiAction, payload?: Record<string, unknown>): Promise<KeywordBotCallResult<T>> =>
+    ipcRenderer.invoke(KEYWORD_BOT_IPC_CALL, { action, payload }),
+  onKeywordBotStates: (callback: (states: KeywordBotStates) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, states: KeywordBotStates): void => callback(states)
+    ipcRenderer.on(KEYWORD_BOT_IPC_STATE, handler)
+    return () => ipcRenderer.removeListener(KEYWORD_BOT_IPC_STATE, handler)
+  },
+
+  // Form xin email sau khi đăng nhập (V652): một kênh, tiến trình chính gắn `client: 'desktop'` rồi gọi RPC.
+  emailPromptCall: <A extends EmailPromptAction>(action: A, payload?: A extends 'save' ? EmailPromptSaveRequest : undefined): Promise<EmailPromptIpcResult<A>> =>
+    ipcRenderer.invoke(EMAIL_PROMPT_IPC, { action, payload }),
 
   // Tab "Lỗi không xác định" (V588, admin akaBiz): đọc / duyệt ca lỗi của bộ kiểm lỗi chiến dịch Facebook. Chỉ gọi khi admin mở tab hoặc bấm nút.
   engineErrorReviewList: (query?: EngineErrorListQuery): Promise<EngineErrorReviewIpcResult<EngineErrorList>> =>
@@ -320,6 +382,23 @@ const electronAPI = {
 
   validateAkaBizDesktopInstallPath: (installPath: string): Promise<AkaBizDesktopPathValidationResult> =>
     ipcRenderer.invoke(IPC_EVENTS.AKABIZ_DESKTOP_INSTALL_PATH_VALIDATE, installPath),
+
+  // Đồng bộ akaBiz Auto → akaAgent (docs/AKABIZ_AUTO_SYNC_DESKTOP.md). Mật khẩu chỉ đi một chiều vào tiến trình chính.
+  akaBizAutoSyncConnect: (password: string): Promise<AkaBizAutoSyncResult<AkaBizAutoSyncConnectResult>> =>
+    ipcRenderer.invoke(AKABIZ_AUTO_SYNC_IPC.connect, password),
+
+  akaBizAutoSyncRun: (settings: AkaBizAutoSyncSettings, dryRun: boolean): Promise<AkaBizAutoSyncResult<AkaBizAutoSyncReport>> =>
+    ipcRenderer.invoke(AKABIZ_AUTO_SYNC_IPC.run, settings, dryRun),
+
+  akaBizAutoSyncCancel: (): Promise<AkaBizAutoSyncResult<null>> => ipcRenderer.invoke(AKABIZ_AUTO_SYNC_IPC.cancel),
+
+  akaBizAutoSyncClose: (): Promise<AkaBizAutoSyncResult<null>> => ipcRenderer.invoke(AKABIZ_AUTO_SYNC_IPC.close),
+
+  onAkaBizAutoSyncProgress: (callback: (progress: AkaBizAutoSyncProgress) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, progress: AkaBizAutoSyncProgress) => callback(progress)
+    ipcRenderer.on(AKABIZ_AUTO_SYNC_IPC.progress, handler)
+    return () => { ipcRenderer.removeListener(AKABIZ_AUTO_SYNC_IPC.progress, handler) }
+  },
 
   // Webview registration (embedded browser tabs)
   registerWebview: (accountId: number, webContentsId: number, platformType?: string): Promise<{ success: boolean }> =>
@@ -761,6 +840,9 @@ const electronAPI = {
   campaignResultActions: <R extends CampaignResultActionsIpcRequest>(request: R): Promise<CampaignResultActionsIpcResult<CampaignResultActionsIpcResponses[R['kind']]>> =>
     ipcRenderer.invoke(CAMPAIGN_RESULT_ACTIONS_IPC, request),
 
+  // Danh sách người nhận quét bằng tài khoản Zalo khác (DAT04, V679): kiểm trước khi lưu; không ném lỗi.
+  campaignUidAccountGuard: (request: UidAccountGuardIpcRequest): Promise<UidAccountGuardIpcResult> =>
+    ipcRenderer.invoke(CAMPAIGN_UID_ACCOUNT_GUARD_IPC, request),
   // Upload dữ liệu → "Lọc trùng dữ liệu" (V491/V493): công tắc và một lượt đối chiếu ≤ 2.000 SĐT; không ném lỗi.
   campaignInputDuplicates: <R extends CampaignInputDuplicatesIpcRequest>(request: R): Promise<CampaignInputDuplicatesIpcResult<CampaignInputDuplicatesIpcResponses[R['kind']]>> =>
     ipcRenderer.invoke(CAMPAIGN_INPUT_DUPLICATES_IPC, request),
@@ -875,6 +957,9 @@ const electronAPI = {
 
   getCampaignAccountActionSnapshot: (scopes: CampaignAccountActionScope[]): Promise<CampaignAccountActionSnapshot> =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_CAMPAIGN_ACTION_SNAPSHOT, scopes),
+
+  setCampaignZaloTagAutoAdd: (campaignId: number, enabled: boolean) =>
+    ipcRenderer.invoke('campaign:zalo-tag-auto-add:set', campaignId, enabled),
 
   enableAccountActionNow: (accountId: number, actionCode: string) =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_ACTION_ENABLE_NOW, accountId, actionCode),

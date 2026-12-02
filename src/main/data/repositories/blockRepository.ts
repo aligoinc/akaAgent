@@ -80,12 +80,14 @@ export async function listBlocks(): Promise<BlockDef[]> {
   return (data || []).map(mapFromDB)
 }
 
-export async function getBlock(id: number): Promise<BlockDef | null> {
+/** throwOnError: yêu cầu đọc hỏng (mạng, quá giờ) thì ném lỗi; mặc định trả null như không có block. */
+export async function getBlock(id: number, options: { throwOnError?: boolean } = {}): Promise<BlockDef | null> {
   const { data, error } = await client()
     .from('auto_blocks')
     .select('*')
     .eq('id', id)
     .maybeSingle()
+  if (error && options.throwOnError) throw new Error(error.message || 'Không đọc được block')
   if (error || !data) return null
   return mapFromDB(data)
 }

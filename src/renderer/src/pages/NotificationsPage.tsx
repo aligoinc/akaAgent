@@ -9,6 +9,7 @@ import {
   notificationEventLabel
 } from '../../../shared/notificationCenter'
 import { useUiStore } from '../stores/uiStore'
+import IphoneAppInvite from '../components/Notifications/IphoneAppInvite'
 import { useNotificationCenterStore } from '../stores/notificationCenterStore'
 import { createNotificationTimeFormat } from '../components/Settings/notificationTimeFormat'
 import {
@@ -20,6 +21,7 @@ import {
   type NotificationReadHandler
 } from '../components/Notifications/NotificationDetailView'
 import {
+  notificationActionTargets,
   notificationTarget,
   notificationTargetLabel,
   type NotificationTarget
@@ -45,6 +47,10 @@ interface NotificationsPageProps {
   /** Mở sẵn một thông báo (bấm từ chuông). */
   selectRequest: NotificationSelectRequest | null
   onOpenTarget: (target: NotificationTarget) => void
+  /** `${organizationId}:${staffId}`: nhớ lựa chọn ẩn lời mời cài app iPhone theo phiên. */
+  scope: string
+  /** Nhân viên có trang Chat: nút "Trả lời khách" của tin chủ động mở hội thoại ở đó. */
+  chatAvailable?: boolean
 }
 
 interface Selection {
@@ -63,7 +69,7 @@ function mergeItems(previous: NotificationListItem[], next: NotificationListItem
  * chỉ chưa đọc, tải thêm theo con trỏ, đánh dấu đã đọc tất cả, xem chi tiết và mở nhanh đối tượng.
  * Chỉ tải khi trang mở hoặc khi người dùng thao tác; không poll.
  */
-export default function NotificationsPage({ selectRequest, onOpenTarget }: NotificationsPageProps) {
+export default function NotificationsPage({ selectRequest, onOpenTarget, scope, chatAvailable = false }: NotificationsPageProps) {
   const showAlert = useUiStore(state => state.showAlert)
   const format = useMemo(() => createNotificationTimeFormat(NOTIFICATION_DEFAULT_TIMEZONE), [])
   const [typeFilter, setTypeFilter] = useState<NotificationEventType | null>(null)
@@ -228,6 +234,7 @@ export default function NotificationsPage({ selectRequest, onOpenTarget }: Notif
             </button>
           </div>
         </div>
+        <IphoneAppInvite scope={scope} />
         <div className="nc-page-filters">
           <div className="nc-chip-row" role="group" aria-label="Lọc theo loại thông báo">
             <button type="button" className={`nc-filter-chip ${typeFilter === null ? 'is-on' : ''}`} aria-pressed={typeFilter === null}
@@ -291,7 +298,8 @@ export default function NotificationsPage({ selectRequest, onOpenTarget }: Notif
 
       <section className="nc-card nc-page-detail" aria-label="Chi tiết thông báo">
         {selection ? (
-          <NotificationDetailPanel key={selection.id} selection={selection} format={format} onRead={handleRead} onOpenTarget={onOpenTarget} />
+          <NotificationDetailPanel key={selection.id} selection={selection} format={format} onRead={handleRead} onOpenTarget={onOpenTarget}
+            chatAvailable={chatAvailable} />
         ) : (
           <p className="nc-empty nc-page-placeholder">Chọn một thông báo để xem chi tiết.</p>
         )}
@@ -300,18 +308,21 @@ export default function NotificationsPage({ selectRequest, onOpenTarget }: Notif
   )
 }
 
-function NotificationDetailPanel({ selection, format, onRead, onOpenTarget }: {
+function NotificationDetailPanel({ selection, format, onRead, onOpenTarget, chatAvailable }: {
   selection: Selection
   format: ReturnType<typeof createNotificationTimeFormat>
   onRead: NotificationReadHandler
   onOpenTarget: (target: NotificationTarget) => void
+  chatAvailable: boolean
 }) {
   const { detail, loading, error, reload } = useNotificationDetail(selection.id, onRead)
   const title = notificationDisplayTitle(selection.item, detail)
   const source = detail ?? selection.item
   // "Gói sắp hết hạn": nút Gia hạn chỉ khi đang có lời nhắc gia hạn (trạng thái do tiến trình chính tính).
   const renewalState = useRenewalReminderStore(store => store.state)
-  const target = source ? notificationTarget(source, renewalState) : null
+  // Tin chủ động Trợ lý aka có nút riêng (content.actions); có thì dùng thay nút mở nhanh theo cột.
+  const actionTargets = notificationActionTargets(detail?.content, chatAvailable)
+  const target = !actionTargets.length && source ? notificationTarget(source, renewalState) : null
 
   // Bấm mở nhanh trước khi chi tiết tải xong thì lượt đánh dấu trong lúc tải bị hủy theo trang;
   // đánh dấu đã đọc ngay tại đây, kết quả cập nhật số trên chuông kể cả khi đã rời trang.
@@ -337,6 +348,13 @@ function NotificationDetailPanel({ selection, format, onRead, onOpenTarget }: {
             <span>{notificationTargetLabel(target)}</span>
           </button>
         )}
+        {actionTargets.map((action, index) => (
+          <button key={index} type="button" className={`btn ${index === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm nc-open-target`}
+            onClick={() => openTarget(action.target)}>
+            <ArrowUpRight size={14} />
+            <span>{action.label}</span>
+          </button>
+        ))}
       </div>
       <div className="nc-page-detail-body">
         <NotificationDetailBody detail={detail} loading={loading} error={error} format={format} title={title} onRetry={reload} />

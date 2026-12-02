@@ -1,4 +1,8 @@
+import { ZaloTagAutoAddBanner } from './ZaloTagAutoAddBanner'
 import { useCampaignTypeVisibility } from '../../stores/campaignTypeVisibilityStore'
+import { CampaignSheetSyncCard } from '../CampaignSheetSync/CampaignSheetSyncCard'
+import { supportsCampaignSheetSync, campaignSheetSyncErrorMessage } from '../../../../shared/campaignSheetSync'
+import { useCampaignSheetSyncList } from '../CampaignSheetSync/useCampaignSheetSyncList'
 import { isCampaignTypeVisible } from '../../../../shared/campaignTypeVisibility'
 import { displayHistoryEntry } from '../../../../shared/campaignHistory'
 import { campaignEdit, useCampaignEditSession } from './campaignEdit'
@@ -13,7 +17,7 @@ import { useCampaignPendingReasons } from '../../hooks/useCampaignPendingReasons
 import { useCampaignLimitProgress, useServerClock } from '../../hooks/useCampaignLimitProgress'
 import { canCheckCampaignPendingReason } from '../../../../shared/campaignPendingReason'
 import type { DesktopCampaignFilters, DesktopCampaignSelection } from '../../../../shared/desktopUiReads'
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown } from 'lucide-react'
 import { loadSelectedCampaignInputData } from '../../../../shared/campaignInputDataSelection'
@@ -53,11 +57,13 @@ import type { CampaignDraftSummary } from '../../../../shared/campaignDrafts'
 import { getVietnamMobileCarrier, getVietnamMobileCarrierLabel } from '../../../../shared/phone'
 import { utils, writeFile } from 'xlsx'
 import {
-  applyFacebookGroupCard, applyFacebookGroupCards, buildFoundDataWorkbook, describeFacebookGroup, needsFacebookGroupCard,
-  needsFacebookGroupCards, toFacebookGroupList,
+  applyFacebookGroupCard, applyFacebookGroupCards, buildFoundDataWorkbook, buildFoundGroupAdminList, buildFoundGroupAdminWorkbook,
+  describeFacebookGroup, needsFacebookGroupCard, needsFacebookGroupCards, toFacebookGroupList,
   type FacebookGroupDisplay, type FoundDataExportItem, type FoundDataKind, type FoundFacebookGroup
 } from './foundDataExport'
 import { useFoundFacebookGroupCards } from './useFoundFacebookGroupCards'
+import { buildWebScanWorkbook, collectWebScanRecords, webScanFieldColumns } from './webScanFoundData'
+import { getWebScanSite, isWebFindDataAction, normalizeWebScanCampaignSettings, WEB_SCAN_SITE_LABELS } from '../../../../shared/webScan'
 import { facebookGroupUrlKey } from '../../../../shared/facebookSearchGroupCard'
 import { appendFacebookGroupExportColumns, canExportFacebookGroupMetadata } from '../../../../shared/facebookGroupExport'
 import CampaignFormModal from './CampaignFormModal'
@@ -99,6 +105,8 @@ import { canUsePlatform } from '../../utils/entitlements'
 import { isZaloWebAccount } from '../../utils/accountLabels'
 import { createDataGroupRequestId } from '../DataGroups/dataGroupApi'
 import AddDataToCurrentCampaignModal, { isAddDataSupportedForCampaign } from './AddDataToCurrentCampaignModal'
+import { uidAccountGuardApplies } from '../../../../shared/campaignUidAccountGuard'
+import { checkUidAccountGuard, showUidAccountGuard } from '../../lib/uidAccountGuardPrompt'
 
 export interface CampaignDiagnosticActionRequest {
   campaign: CampaignListItem
@@ -577,6 +585,9 @@ const foundDataGroupAdmins = (group: FacebookGroupDisplay) => {
   })
 }
 
+// Bảng quản trị viên chỉ vẽ ngần này dòng đầu (chiến dịch tìm group có thể có hàng chục nghìn quản trị viên); file Excel luôn đủ.
+const FOUND_GROUP_ADMIN_TABLE_LIMIT = 1000
+
 const FOUND_DATA_EXPORT_OPTIONS: { kind: FoundDataKind; label: string }[] = [
   { kind: 'phone', label: 'SĐT' },
   { kind: 'uid', label: 'UID' },
@@ -724,7 +735,8 @@ const CAMPAIGN_PLATFORM_SORT_ORDER = new Map<string, number>([
   ['facebook', 0],
   ['zalo', 1],
   ['email', 2],
-  ['sms', 3]
+  ['sms', 3],
+  ['web', 4]
 ])
 
 const DETAIL_DOCK_MIN_HEIGHT = 220
@@ -1391,6 +1403,7 @@ const inferCampaignPlatformFromActionId = (actionId: string) => {
   if (normalized.startsWith('zalo_')) return 'zalo'
   if (normalized.startsWith('sms_')) return 'sms'
   if (normalized.startsWith('email_')) return 'email'
+  if (normalized.startsWith('web_')) return 'web'
   return ''
 }
 
@@ -1896,6 +1909,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [foundDataExportKinds, setFoundDataExportKinds] = useState<Set<FoundDataKind>>(
     () => new Set(FOUND_DATA_EXPORT_OPTIONS.map(option => option.kind))
   )
+  // Tab Data tìm được của chiến dịch tìm group bằng search: xem theo group (mặc định) hoặc theo quản trị viên; đổi chiến dịch thì về group.
+  const [foundDataView, setFoundDataView] = useState<'groups' | 'admins'>('groups')
   const defaultTimeRange = useMemo(() => getCampaignDateRange(DEFAULT_CAMPAIGN_TIME_PRESET), [])
   const [timePreset, setTimePreset] = useState<CampaignTimePreset>(DEFAULT_CAMPAIGN_TIME_PRESET)
   const [dateFrom, setDateFrom] = useState(defaultTimeRange.fromDate)
@@ -2016,6 +2031,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (detailTab === 'randomRun' && !randomRunAccount) setDetailTab('info')
   }, [detailTab, randomRunAccount])
   const selectedCampaignConfig = selectedCampaignId ? campaignConfigs[selectedCampaignId] : undefined
+  useEffect(() => { setFoundDataView('groups') }, [selectedCampaignId])
   const selectedContentPreview = useMemo(
     () => selectedCampaignConfig ? buildCampaignContentPreview(selectedCampaignConfig) : null,
     [selectedCampaignConfig]
@@ -2027,13 +2043,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const request = dataGroupCampaignRequest
     if (!request || handledNavigationRequestRef.current === request.requestId) return
 
-    if (request.mode === 'create' && request.group) {
+    // Tạo chiến dịch: từ Nhóm data (kèm nhóm) hoặc từ Tự động hóa (form trống).
+    if (request.mode === 'create') {
       handledNavigationRequestRef.current = request.requestId
       setEditingCampaign(null)
       setCloneFromId(undefined)
       setCampaignFormInitialActionId(undefined)
       setCampaignFormInitialDetails(undefined)
-      setCampaignFormInitialDataGroup(request.group)
+      setCampaignFormInitialDataGroup(request.group ?? undefined)
       setCampaignFormModalZIndex(3800)
       setShowForm(true)
       onDataGroupCampaignRequestHandled?.(request.requestId)
@@ -2169,6 +2186,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       }
     })
   }, [zaloLoginAccount?.id, loadAccounts, loadCampaigns, showAlert, onDiagnosticsChanged])
+
+  // V660: dải tự thêm người được gắn tag cần cài đặt của chiến dịch nhắn tin bạn bè.
+  useEffect(() => {
+    if (!isActive || !detailDockOpen || !selectedCampaignId || selectedCampaignSummary?.actionId !== 'zalo_message_friend') return
+    if (selectedCampaignConfig) return
+    void loadCampaignConfig(selectedCampaignId).catch(() => {})
+  }, [isActive, detailDockOpen, loadCampaignConfig, selectedCampaignSummary?.actionId, selectedCampaignConfig, selectedCampaignId])
 
   useEffect(() => {
     if (!isActive || !detailDockOpen || !selectedCampaignId || (detailTab !== 'info' && detailTab !== 'contentPreview')) return
@@ -2825,6 +2849,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       showAlert('Chỉ có thể tiếp tục chiến dịch khi trạng thái là "tạm dừng".', 'info')
       return false
     }
+    // Danh sách người nhận quét bằng tài khoản Zalo khác (DAT04, V679): không cho chạy tiếp (tiến trình chính kiểm lại lúc lưu).
+    if (uidAccountGuardApplies(campaign.actionId, campaign.dataTargetSourceMode)) {
+      const blockedMessage = await checkUidAccountGuard({ action: 'check-resume', campaignId: campaign.id })
+      if (blockedMessage) {
+        showUidAccountGuard({ showAlert }, blockedMessage)
+        return false
+      }
+    }
     try {
       await updateCampaign(campaign.id, { status: 'chờ xử lý' })
       return true
@@ -3411,6 +3443,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     ? accounts.find(account => account.id === addDataCampaign.accountId) || null
     : null
   const isSelectedFindDataCampaign = !!selectedCampaignSummary && FIND_DATA_ACTION_IDS.has(selectedCampaignSummary.actionId)
+  // Quét data website (V618): tab "Data tìm được" riêng, đọc data.webRecords của các dòng lịch sử.
+  const isSelectedWebFindDataCampaign = !!selectedCampaignSummary && isWebFindDataAction(selectedCampaignSummary.actionId)
+  const selectedWebScanSite = selectedCampaignSummary ? getWebScanSite(selectedCampaignSummary.actionId) : null
   const isSelectedEmailCampaign = selectedCampaignSummary?.actionId === EMAIL_SEND_ACTION_ID
   const isSelectedSmsCampaign = selectedCampaignSummary?.actionId === SMS_SEND_ACTION_ID
   const isSelectedVoiceCallCampaign = selectedCampaignSummary?.actionId === VOICE_CALL_ACTION_ID
@@ -3561,6 +3596,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     return map
   }, [runLogScreenshotEvents])
 
+  const webFoundRecords = useMemo(
+    () => isSelectedWebFindDataCampaign ? collectWebScanRecords(campaignDetails) : [],
+    [isSelectedWebFindDataCampaign, campaignDetails]
+  )
+  const webFoundColumns = useMemo(
+    () => selectedWebScanSite ? webScanFieldColumns(selectedWebScanSite, webFoundRecords) : [],
+    [selectedWebScanSite, webFoundRecords]
+  )
   const foundDataItems = useMemo<FoundDataItem[]>(() => {
     return campaignDetails.flatMap(detail => {
       const payload = getFindDataPayload(detail)
@@ -3755,6 +3798,75 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     )
   }), [detailTab, foundDataRows, foundDataShowsGroupColumns, foundDataShowsAdminColumn, foundDataShowsProfileColumns, foundDataAccountNameById])
 
+  // Cách xem "Danh sách quản trị viên": chỉ chiến dịch tìm bằng search có lấy quản trị viên (cài đặt bật, hoặc kết quả đã có quản trị viên).
+  const foundDataAdminViewAvailable = isSelectedFindDataSearchCampaign && (
+    foundDataShowsAdminColumn || selectedCampaignConfig?.extraSettings?.isFindFacebookGroupAdmins === true
+  )
+  const foundDataShowsViewPicker = isSelectedFindDataSearchCampaign && (
+    foundDataAdminViewAvailable || foundDataShowsGroupColumns || selectedCampaignConfig?.extraSettings?.isFindFacebookGroup === true
+  )
+  const foundDataAdminView = foundDataAdminViewAvailable && foundDataView === 'admins'
+  const toFoundDataExportItem = useCallback((item: FoundDataItem, facebookGroup = item.facebookGroup): FoundDataExportItem => {
+    const accountName = item.accountId ? foundDataAccountNameById.get(item.accountId) : undefined
+    return {
+      kind: item.kind,
+      value: item.value,
+      name: item.name,
+      facebookGroup,
+      keywords: item.kind === 'facebookGroup' && item.groupUrl && item.groupUrl !== '-' ? [item.groupUrl] : [],
+      accountNames: accountName ? [accountName] : [],
+      foundAt: item.createdAt
+    }
+  }, [foundDataAccountNameById])
+  const foundGroupAdmins = useMemo(() => {
+    if (detailTab !== 'foundData' || !foundDataAdminView) return null
+    return buildFoundGroupAdminList(foundDataItems
+      .filter(item => item.kind === 'facebookGroup' && item.facebookGroup)
+      .map(item => toFoundDataExportItem(item,
+        applyFacebookGroupCard(item.facebookGroup!, foundGroupCards?.byKey.get(facebookGroupUrlKey(item.value))))))
+  }, [detailTab, foundDataAdminView, foundDataItems, foundGroupCards, toFoundDataExportItem])
+  const foundGroupAdminTableRows = useMemo(() => !foundGroupAdmins ? [] : foundGroupAdmins.rows.slice(0, FOUND_GROUP_ADMIN_TABLE_LIMIT).map(row => {
+    const { admin, group } = row
+    const foundAtLabel = formatDisplayDateTime(row.foundAt)
+    return (
+      <tr key={row.key}>
+        <td className="find-data-name-cell" title={admin.url}>
+          <a className="find-data-log-link" href={admin.url} target="_blank" rel="noreferrer">{admin.name || admin.url}</a>
+        </td>
+        <td className="find-data-nowrap-cell">{foundDataText(admin.uid)}</td>
+        <td className="find-data-contact-cell">{admin.phones.length > 0 ? admin.phones.map(phone => <div key={phone}>{phone}</div>) : FOUND_DATA_EMPTY}</td>
+        <td className="find-data-contact-cell">{admin.emails.length > 0 ? admin.emails.map(email => <div key={email}>{email}</div>) : FOUND_DATA_EMPTY}</td>
+        <td className="find-data-nowrap-cell" title="Đã mở được trang cá nhân để đọc thông tin liên hệ chưa">
+          {admin.profileRead === true ? 'Đã đọc' : admin.profileRead === false ? <span className="find-data-unread">Chưa đọc được</span> : FOUND_DATA_EMPTY}
+        </td>
+        <td className="find-data-admin-group-cell" title={row.groupUrl}>
+          <div>{row.groupName || '-'}</div>
+          <a className="find-data-log-link" href={row.groupUrl} target="_blank" rel="noreferrer">{row.groupUrl}</a>
+        </td>
+        <td className="find-data-number-cell">{foundDataCount(group.memberCount)}</td>
+        <td className="find-data-number-cell">{group.postsText || foundDataCount(group.postsPerDay)}</td>
+        <td className="find-data-nowrap-cell">{foundDataText(group.privacy)}</td>
+        <td className={`find-data-nowrap-cell${group.joinState === 'Đã tham gia' ? ' find-data-joined' : ''}`}>{foundDataText(group.joinState)}</td>
+        <td className="find-data-group-cell" title={row.keywords}>{foundDataText(row.keywords)}</td>
+        <td className="find-data-nowrap-cell" title={row.accountNames}>{foundDataText(row.accountNames)}</td>
+        <td title={foundAtLabel} style={{ whiteSpace: 'nowrap' }}>{foundAtLabel}</td>
+      </tr>
+    )
+  }), [foundGroupAdmins])
+  const foundGroupAdminNote = useMemo(() => {
+    if (!foundGroupAdmins) return ''
+    const parts = [
+      foundGroupAdmins.groupsNotListed > 0
+        ? `${foundGroupAdmins.groupsNotListed} group Facebook không hiện quản trị viên (group riêng tư mà tài khoản chưa tham gia)` : '',
+      foundGroupAdmins.groupsFailed > 0 ? `${foundGroupAdmins.groupsFailed} group chưa đọc được trang quản trị viên` : ''
+    ].filter(Boolean)
+    const missing = parts.length > 0 ? `Không có trong danh sách: ${parts.join('; ')}.` : ''
+    const truncated = foundGroupAdmins.rows.length > FOUND_GROUP_ADMIN_TABLE_LIMIT
+      ? `Bảng hiện ${FOUND_GROUP_ADMIN_TABLE_LIMIT.toLocaleString('vi-VN')} dòng đầu trong ${foundGroupAdmins.rows.length.toLocaleString('vi-VN')} dòng; file Excel có đủ.`
+      : ''
+    return [missing, truncated].filter(Boolean).join(' ')
+  }, [foundGroupAdmins])
+
   const findDataLogRows = useMemo(() => (
     campaignRunEvents.map(buildFindDataLogRow)
   ), [campaignRunEvents])
@@ -3778,7 +3890,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   )
 
   useEffect(() => {
-    if (detailTab === 'foundData' && !isSelectedFindDataCampaign) {
+    if (detailTab === 'foundData' && !isSelectedFindDataCampaign && !isSelectedWebFindDataCampaign) {
       setDetailTab('actions')
       return
     }
@@ -3801,7 +3913,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (detailTab === 'sourceCampaigns' && linkedFindDataTargetCampaignIds.length === 0) {
       setDetailTab('info')
     }
-  }, [detailTab, isSelectedFindDataCampaign, isSelectedEmailClickTrackingCampaign, isSelectedCommentSeedingFeedCampaign, linkedFindDataSourceCampaignIds.length, linkedFindDataTargetCampaignIds.length])
+  }, [detailTab, isSelectedFindDataCampaign, isSelectedWebFindDataCampaign, isSelectedEmailClickTrackingCampaign, isSelectedCommentSeedingFeedCampaign, linkedFindDataSourceCampaignIds.length, linkedFindDataTargetCampaignIds.length])
 
   useEffect(() => {
     if (!selectedCampaignId) return
@@ -4229,6 +4341,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           'Chi tiết': detail.log || '',
           'Link bài viết': detail.postUrl || '',
           ...(selectedCampaignAccount?.flatformType === 'zalo' ? {
+            'Đã nhận lúc': detail.zaloEngagement?.delivered_at || '',
             'Đã xem lúc': detail.zaloEngagement?.seen_at || '',
           'Đã phản hồi lúc': detail.zaloEngagement?.responded_at || '',
             'Đã thả cảm xúc lúc': detail.zaloEngagement?.reacted_at || '',
@@ -4286,29 +4399,27 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       showAlert('Vui lòng chọn chiến dịch trước.', 'error')
       return
     }
-    if (foundDataExportKinds.size === 0) {
+    const adminMode = foundDataAdminView
+    if (adminMode) {
+      if (!foundGroupAdmins || foundGroupAdmins.rows.length === 0) {
+        showAlert('Chưa có quản trị viên nào để xuất.', 'info')
+        return
+      }
+    } else if (foundDataExportKinds.size === 0) {
       showAlert('Vui lòng chọn ít nhất một loại data để xuất.', 'error')
       return
-    }
-    if (selectedFoundDataItems.length === 0) {
+    } else if (selectedFoundDataItems.length === 0) {
       showAlert('Không có data phù hợp với tuỳ chọn xuất.', 'info')
       return
     }
     if (exportingFoundData) return
 
     const campaign = selectedCampaign
-    let items: FoundDataExportItem[] = selectedFoundDataItems.map(item => {
-      const accountName = item.accountId ? foundDataAccountNameById.get(item.accountId) : undefined
-      return {
-        kind: item.kind,
-        value: item.value,
-        name: item.name,
-        facebookGroup: item.facebookGroup,
-        keywords: item.kind === 'facebookGroup' && item.groupUrl && item.groupUrl !== '-' ? [item.groupUrl] : [],
-        accountNames: accountName ? [accountName] : [],
-        foundAt: item.createdAt
-      }
-    })
+    // Xem theo quản trị viên: xuất toàn bộ quản trị viên của mọi group, không theo các ô chọn loại data.
+    let items: FoundDataExportItem[] = (adminMode
+      ? foundDataItems.filter(item => item.kind === 'facebookGroup' && item.facebookGroup)
+      : selectedFoundDataItems
+    ).map(item => toFoundDataExportItem(item))
     setExportingFoundData(true)
     try {
       // Chiến dịch tìm bằng search: dùng thẻ nhóm trong log chạy (đã đọc khi mở tab, quá cũ thì đọc lại) để file đủ
@@ -4323,15 +4434,33 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           note = ' Chưa đọc được log chạy nên một số cột thêm của nhóm có thể trống.'
         }
       }
-      const workbook = buildFoundDataWorkbook(items, campaign.actionId)
+      const workbook = adminMode ? buildFoundGroupAdminWorkbook(items) : buildFoundDataWorkbook(items, campaign.actionId)
       const name = sanitizeFileSegment(campaign.name || `campaign-${campaign.id}`)
-      writeFile(workbook, `found-data-${campaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
-      showAlert(`Đã xuất data tìm được ra Excel.${note}`, note ? 'info' : 'success')
+      writeFile(workbook, `${adminMode ? 'found-group-admins' : 'found-data'}-${campaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
+      showAlert(`${adminMode ? 'Đã xuất danh sách quản trị viên ra Excel.' : 'Đã xuất data tìm được ra Excel.'}${note}`, note ? 'info' : 'success')
     } catch (err) {
       console.error('Failed to export found data:', err)
       showAlert('Không thể xuất file Excel data tìm được.', 'error')
     } finally {
       setExportingFoundData(false)
+    }
+  }
+
+  const handleExportWebFoundData = () => {
+    if (!selectedCampaign || !selectedWebScanSite) return
+    if (webFoundRecords.length === 0) {
+      showAlert('Chưa có data để xuất.', 'info')
+      return
+    }
+    try {
+      const settings = normalizeWebScanCampaignSettings(selectedCampaignConfig?.extraSettings?.webScan, selectedWebScanSite)
+      const workbook = buildWebScanWorkbook(selectedWebScanSite, webFoundRecords, settings.infoMap)
+      const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
+      writeFile(workbook, `found-data-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
+      showAlert('Đã xuất data tìm được ra Excel.', 'success')
+    } catch (err) {
+      console.error('Failed to export web scan data:', err)
+      showAlert('Không thể xuất file Excel data tìm được.', 'error')
     }
   }
 
@@ -5007,6 +5136,24 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return row ? [row] : []
     })
   }, [filteredCampaigns, filteredCampaignDrafts, showCampaignTableLoading, campaignPage, campaignPageError])
+  // Đồng bộ Google Sheet (V662): biểu tượng cạnh tên + mục "Tắt đồng bộ Google Sheet" trong menu Hành động.
+  const sheetSyncList = useCampaignSheetSyncList(useMemo(() => campaignTableRows.flatMap(row => row.kind === 'campaign'
+    ? [{ id: row.item.id, actionId: row.item.actionId }] : []), [campaignTableRows]))
+  const handleStopCampaignSheetSync = (campaign: { id: number; name?: string }) => {
+    const item = sheetSyncList.items.get(campaign.id)
+    setOpenCampaignActionMenuId(null)
+    if (!item) return
+    useUiStore.getState().showConfirm(
+      `Dòng mới trong Sheet sẽ không được thêm vào chiến dịch "${campaign.name || campaign.id}" nữa. Data đã thêm vẫn giữ nguyên và chiến dịch vẫn chạy.`,
+      async () => {
+        const result = await window.electronAPI.campaignSheetSyncCall({ action: 'stop', syncId: item.syncId, campaignId: campaign.id })
+        if (!result.ok) { showAlert(result.message || campaignSheetSyncErrorMessage(result.code), 'error'); return }
+        showAlert('Đã tắt đồng bộ. Data đã thêm vẫn được giữ.', 'success')
+        sheetSyncList.refresh()
+      },
+      { title: 'Tắt đồng bộ Google Sheet?', confirmText: 'Tắt đồng bộ', cancelText: 'Giữ đồng bộ', variant: 'danger' }
+    )
+  }
   // Cột "Giới hạn lượt" (V502): đọc sau lượt danh sách tải xong (tối đa 1 lượt/60 giây cho cùng tập chiến dịch), chỉ
   // cho chiến dịch chưa hoàn thành đang hiện và chiến dịch đang mở chi tiết. Số "trong giờ" tự giảm theo đồng hồ.
   // Theo trang đã tải (không theo bảng đang hiện): lúc bảng chờ truy vấn mới (đổi chọn/lọc) tập id giữ nguyên, không đọc thừa.
@@ -5935,7 +6082,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         />
                       </div>
                       <div className="campaign-main-cell">
-                        <div className="campaign-name-line">{campaign.name}</div>
+                        <div className="campaign-name-line">{campaign.name}{sheetSyncList.items.has(campaign.id) && (() => {
+                          const sync = sheetSyncList.items.get(campaign.id)!
+                          const failed = sync.status === 'error' || sync.status === 'retry'
+                          return <span className={`campaign-sheet-sync-icon${failed ? ' danger' : ''}`} style={{ marginLeft: 6, verticalAlign: 'middle' }}
+                            role="img" aria-label={failed ? 'Đồng bộ Google Sheet đang lỗi' : `Đồng bộ Google Sheet mỗi ${sync.everyHours} giờ`}
+                            title={failed ? 'Đồng bộ Google Sheet đang lỗi. Mở chi tiết chiến dịch, tab Data để xem.' : `Đồng bộ Google Sheet mỗi ${sync.everyHours} giờ`}>
+                            <RefreshCw size={13} aria-hidden="true" /></span>
+                        })()}</div>
                         <div className="campaign-meta-line">{actionLabel}</div>
                         {displayedNote ? <div className="campaign-note-line">{displayedNote}</div> : canCheckCampaignPendingReason(campaign) && (
                           <button
@@ -6101,6 +6255,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                               <FileText size={14} />
                               <span>Cập nhật nội dung + media</span>
                             </button>
+                            {sheetSyncList.items.get(campaign.id)?.isEnabled && (
+                              <button
+                                type="button"
+                                className="campaign-action-menu-item"
+                                onClick={() => handleStopCampaignSheetSync(campaign)}
+                                role="menuitem"
+                              >
+                                <RefreshCw size={14} />
+                                <span>Tắt đồng bộ Google Sheet</span>
+                              </button>
+                            )}
                             {campaign.dataTargetSourceMode !== 'data_group' ? (
                               <button
                                 type="button"
@@ -6357,6 +6522,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               ) : (
                 <>
               {/* Tabs */}
+              <ZaloTagAutoAddBanner
+                campaign={selectedCampaignConfig}
+                onChanged={() => {
+                  if (!selectedCampaignId) return
+                  void loadCampaignConfig(selectedCampaignId, { force: true }).catch(() => {})
+                  void loadCampaigns({ silent: true })
+                }}
+              />
               <div className="detail-dock-tabs">
                 {selectedCampaignSummary && (
                   <button
@@ -6441,7 +6614,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     Link email
                   </button>
                 )}
-                {isSelectedFindDataCampaign && (
+                {(isSelectedFindDataCampaign || isSelectedWebFindDataCampaign) && (
                   <button
                     className={`detail-dock-tab ${detailTab === 'foundData' ? 'active' : ''}`}
                     onClick={() => {
@@ -6449,7 +6622,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       if (selectedCampaignId) loadCampaignDetails(selectedCampaignId)
                     }}
                   >
-                    Data tìm được ({foundDataItems.length})
+                    Data tìm được ({isSelectedWebFindDataCampaign ? webFoundRecords.length : foundDataItems.length})
                   </button>
                 )}
                 {linkedFindDataSourceCampaignIds.length > 0 && (
@@ -6552,6 +6725,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               {/* Tab: Campaign Input Data */}
               {detailTab === 'data' && (
                 <>
+                  {selectedCampaign && supportsCampaignSheetSync(selectedCampaign.actionId) && (
+                    <CampaignSheetSyncCard key={selectedCampaign.id} campaignId={selectedCampaign.id} campaignName={selectedCampaign.name} onChanged={sheetSyncList.refresh} />
+                  )}
                   <div className="detail-export-bar detail-filter-bar campaign-data-filter-bar">
                     <div className="campaign-data-filter-fields">
                       {renderDetailFilters(
@@ -6845,7 +7021,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       {selectedCampaignAccount?.flatformType === 'zalo' && <label className="report-dropdown-field detail-filter-dropdown-field" style={{ width: 180 }}>
                         <span>Tương tác Zalo</span>
                         <select className="report-filter-button detail-filter-button" aria-label="Tương tác Zalo" value={actionDetailFilters.engagementFilter || 'all'} onChange={event => setActionDetailFilters(prev => ({ ...prev, engagementFilter: event.target.value as EngagementFilter }))}>
-                          <option value="all">Tất cả</option><option value="seen">Đã xem</option><option value="responded">Đã phản hồi</option><option value="reacted">Đã thả cảm xúc</option><option value="friended">Đã kết bạn</option><option value="none">Chưa ghi nhận</option>
+                          <option value="all">Tất cả</option><option value="received">Đã nhận</option><option value="seen">Đã xem</option><option value="responded">Đã phản hồi</option><option value="reacted">Đã thả cảm xúc</option><option value="friended">Đã kết bạn</option><option value="none">Chưa ghi nhận</option>
                         </select>
                       </label>}
                       <label className="campaign-input-data-search">
@@ -7717,10 +7893,112 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 />
               )}
 
-              {/* Tab: Found data extracted by facebook_find_data_group */}
-              {detailTab === 'foundData' && (
+              {/* Tab: Data tìm được của chiến dịch quét data website (SĐT hiện đầy đủ, anh chốt 21/11/2026) */}
+              {detailTab === 'foundData' && isSelectedWebFindDataCampaign && selectedWebScanSite && (
                 <>
                   <div className="find-data-export-bar">
+                    <div className="find-data-export-options">
+                      <span>{webFoundRecords.length.toLocaleString('vi-VN')} SĐT từ {WEB_SCAN_SITE_LABELS[selectedWebScanSite]}</span>
+                    </div>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      disabled={loadingCampaignDetails || webFoundRecords.length === 0}
+                      onClick={handleExportWebFoundData}
+                    >
+                      Xuất Excel
+                    </button>
+                  </div>
+                  {loadingCampaignDetails ? (
+                    <div className="empty-state-text">Đang tải data...</div>
+                  ) : webFoundRecords.length === 0 ? (
+                    <div className="empty-state-text">Chưa có data nào.</div>
+                  ) : (
+                    <div className="stepper-grid-container">
+                      <table className="campaign-grid">
+                        <thead>
+                          <tr>
+                            <th className="campaign-grid-index-col">STT</th>
+                            <th>SĐT</th>
+                            <th>{selectedWebScanSite === 'yellowpages' ? 'Tên doanh nghiệp' : 'Tên người đăng'}</th>
+                            {webFoundColumns.map(column => <th key={column.key}>{column.label}</th>)}
+                            <th>Từ khoá</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {webFoundRecords.slice(0, 1000).map((record, index) => (
+                            <tr key={record.phone}>
+                              <td className="campaign-grid-index-col">{index + 1}</td>
+                              <td>{record.phone}</td>
+                              <td>{record.name || '-'}</td>
+                              {webFoundColumns.map(column => (
+                                <td key={column.key} title={record.fields[column.key] || ''}>
+                                  {column.key === 'link' && record.fields.link
+                                    ? <a href={record.fields.link} target="_blank" rel="noreferrer">{record.fields.link}</a>
+                                    : (record.fields[column.key] || '-').slice(0, 200)}
+                                </td>
+                              ))}
+                              <td>{record.keyword || '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {webFoundRecords.length > 1000 && (
+                        <div className="schedule-hint">Đang hiện 1.000 SĐT đầu tiên; bấm Xuất Excel để lấy đủ {webFoundRecords.length.toLocaleString('vi-VN')} SĐT.</div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Tab: Found data extracted by facebook_find_data_group */}
+              {detailTab === 'foundData' && !isSelectedWebFindDataCampaign && (
+                <>
+                  {foundDataShowsViewPicker && (
+                    <fieldset className="find-data-view-picker">
+                      <legend>Hiển thị</legend>
+                      <label className={`find-data-view-option${!foundDataAdminView ? ' active' : ''}`}>
+                        <input
+                          type="radio"
+                          name="found-data-view"
+                          value="groups"
+                          checked={!foundDataAdminView}
+                          onChange={() => setFoundDataView('groups')}
+                        />
+                        <span>Danh sách group</span>
+                      </label>
+                      <label
+                        className={`find-data-view-option${foundDataAdminView ? ' active' : ''}${foundDataAdminViewAvailable ? '' : ' disabled'}`}
+                        title={foundDataAdminViewAvailable ? undefined : 'Chiến dịch không bật "Lấy thông tin quản trị viên của group"'}
+                      >
+                        <input
+                          type="radio"
+                          name="found-data-view"
+                          value="admins"
+                          checked={foundDataAdminView}
+                          disabled={!foundDataAdminViewAvailable}
+                          onChange={() => setFoundDataView('admins')}
+                        />
+                        <span>Danh sách quản trị viên</span>
+                      </label>
+                      {!foundDataAdminViewAvailable && (
+                        <span className="find-data-view-hint">Chiến dịch không bật "Lấy thông tin quản trị viên của group".</span>
+                      )}
+                    </fieldset>
+                  )}
+                  <div className="find-data-export-bar">
+                    {foundDataAdminView ? (
+                      <div className="find-data-admin-summary" role="status">
+                        {foundGroupAdmins && foundGroupAdmins.rows.length > 0 ? (
+                          <>
+                            <span><b>{foundGroupAdmins.rows.length.toLocaleString('vi-VN')}</b> dòng</span>
+                            <span><b>{foundGroupAdmins.people.toLocaleString('vi-VN')}</b> quản trị viên</span>
+                            <span><b>{foundGroupAdmins.peopleWithPhone.toLocaleString('vi-VN')}</b> người có SĐT</span>
+                            <span><b>{foundGroupAdmins.peopleWithEmail.toLocaleString('vi-VN')}</b> người có email</span>
+                            <span>từ <b>{foundGroupAdmins.groupsListed.toLocaleString('vi-VN')}</b>/{foundGroupAdmins.groupsScanned.toLocaleString('vi-VN')} group</span>
+                          </>
+                        ) : null}
+                      </div>
+                    ) : (
                     <div className="find-data-export-options">
                       {FOUND_DATA_EXPORT_OPTIONS.map(option => (
                         <label key={option.kind} className="schedule-checkbox-label">
@@ -7734,13 +8012,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         </label>
                       ))}
                     </div>
+                    )}
                     <button
                       className="btn btn-secondary"
                       onClick={() => { void handleExportFoundData() }}
-                      disabled={loadingCampaignDetails || exportingFoundData || selectedFoundDataItems.length === 0}
-                      title="Xuất data tìm được ra Excel"
+                      disabled={loadingCampaignDetails || exportingFoundData || (foundDataAdminView
+                        ? !foundGroupAdmins || foundGroupAdmins.rows.length === 0
+                        : selectedFoundDataItems.length === 0)}
+                      title={foundDataAdminView ? 'Xuất toàn bộ quản trị viên ra Excel' : 'Xuất data tìm được ra Excel'}
                     >
-                      <Download size={14} /> {exportingFoundData ? 'Đang xuất...' : 'Xuất Excel'}
+                      <Download size={14} /> {exportingFoundData ? 'Đang xuất...' : foundDataAdminView ? 'Xuất Excel danh sách quản trị viên' : 'Xuất Excel'}
                     </button>
                   </div>
                   {!loadingCampaignDetails && foundGroupCardKeys.length > 0 && (
@@ -7761,6 +8042,38 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   )}
                   {loadingCampaignDetails ? (
                     <div className="text-center text-secondary" style={{ padding: 16 }}>Đang tải...</div>
+                  ) : foundDataAdminView ? (
+                    <>
+                      {foundGroupAdminNote && <div className="find-data-cards-note">{foundGroupAdminNote}</div>}
+                      {!foundGroupAdmins || foundGroupAdmins.rows.length === 0 ? (
+                        <div className="text-center text-muted" style={{ padding: 16, fontSize: 12 }}>Chưa có quản trị viên nào</div>
+                      ) : (
+                        <div className="find-data-result-table-wrap">
+                          <table className="campaign-grid find-data-result-grid find-data-result-grid-wide find-data-admin-grid" style={{ fontSize: 12 }}>
+                            <thead>
+                              <tr>
+                                <th>Quản trị viên</th>
+                                <th>UID</th>
+                                <th>Số điện thoại</th>
+                                <th>Email</th>
+                                <th title="Đã mở được trang cá nhân để đọc thông tin liên hệ chưa">Trang cá nhân</th>
+                                <th>Group</th>
+                                <th className="find-data-number-cell" title="Số thành viên của nhóm">Thành viên</th>
+                                <th className="find-data-number-cell" title="Số bài viết mỗi ngày Facebook hiển thị">Bài/ngày</th>
+                                <th title="Nhóm công khai hay riêng tư">Riêng tư</th>
+                                <th title="Tài khoản tìm đã tham gia nhóm chưa">Tham gia</th>
+                                <th>Từ khóa</th>
+                                <th>Tài khoản</th>
+                                <th>Thời gian</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {foundGroupAdminTableRows}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </>
                   ) : foundDataItems.length === 0 ? (
                     <div className="text-center text-muted" style={{ padding: 16, fontSize: 12 }}>Chưa tìm thấy data nào</div>
                   ) : (

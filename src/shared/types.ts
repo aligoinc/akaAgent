@@ -388,6 +388,8 @@ export interface CampaignAction {
   showStaffDeliveryCooldown?: boolean
   // Candidate action codes for daily/window quota checks, not for action-disable enforcement.
   limitCheckActionCodes: string[]
+  /** "Chạy cùng lúc" (V670): akaBiz bật cho loại này (auto_campaign_actions.allow_parallel_run); khách không sửa. DB chưa có cột thì false. */
+  allowParallelRun?: boolean
   /** Semantic target/source types accepted by this action. */
   dataTypes?: CampaignActionDataType[]
   isDelete: boolean
@@ -550,6 +552,9 @@ export type FindDataOutputKind =
   | 'post_link'
   | 'facebook_group'
 
+/** Nơi nhận Nhóm data của chiến dịch tìm data: các loại kết quả, cộng hai loại quản trị viên group (chỉ Nhóm data, src/shared/findDataGroupAdminRows.ts). */
+export type FindDataGroupDestinationKind = FindDataOutputKind | 'facebook_group_admin_uid' | 'facebook_group_admin_phone'
+
 export interface FindDataTargetDataGroup {
   groupId: number
   groupName: string
@@ -562,6 +567,8 @@ export interface NewsfeedMessageRequestRule {
 }
 
 export interface CampaignExtraSettings {
+  /** Quét data website (V618, docs/WEB_DATA_SCAN_PLAN.md): cài đặt của ba loại chiến dịch Tìm data website. */
+  webScan?: import('./webScan').WebScanCampaignSettings
   facebookRestBrowse?: import('./facebookRestBrowse').FacebookRestBrowseSettings
   zaloSendExclusionsByAccountId?: SendExclusionsByAccount
   runAsPage?: boolean             // Facebook: một Page quản lý cho toàn bộ lượt chạy
@@ -638,6 +645,7 @@ export interface CampaignExtraSettings {
   shuffleGroupList?: boolean               // Xáo trộn danh sách group trước khi chạy chiến dịch
   skipPostIfGroupRequiresApproval?: boolean // Không đăng bài vào group đã biết cần duyệt bài; vẫn có thể kiêm comment
   groupPostShareFromPost?: boolean // Native share of one source post into the current group
+  groupPostAnonymous?: boolean // Đăng bài vào nhóm dưới dạng ẩn danh (anh chốt 21/11/2026): không comment, không up tin, không đăng kèm chia sẻ
   groupPostShareCaption?: string // Optional plain-text caption for native group share
   enableGroupPostShareToJoinedGroups?: boolean // Đăng bài group dạng chia sẻ thêm vào tối đa 3 nhóm khác trong campaign
   enablePostBump?: boolean                 // Sau khi đăng group thành công, thêm link bài vào campaign comment-post để up tin
@@ -674,6 +682,8 @@ export interface CampaignExtraSettings {
   zaloAliasTemplate?: string
   zaloFriendTargetMode?: 'selected' | 'all_friends' | 'tagged_friends'
   zaloFriendSourceTagIds?: Array<number | string>
+  /** V660: tự thêm người vừa được gắn tag nguồn vào chiến dịch (chỉ chế độ theo tag). */
+  zaloFriendTagAutoAddEnabled?: boolean
   zaloFriendSourceTagNames?: string[]
   zaloFriendDataMaterializedAt?: string | null
   zaloFriendMaterializedCount?: number
@@ -758,7 +768,7 @@ export interface CampaignExtraSettings {
   findZaloGroupLinkJoinTargetCampaignIds?: number[] // Khi tìm link group Zalo, đẩy sang campaign Zalo tham gia group nội bộ đã chọn
   findPhoneAkaBizDesktopTargetCampaignIds?: number[] // Khi tìm SĐT, đẩy sang campaign akaBiz Desktop đã chọn
   findZaloGroupLinkAkaBizDesktopTargetCampaignIds?: number[] // Khi tìm link group Zalo, đẩy sang campaign akaBiz Desktop đã chọn
-  findDataTargetDataGroups?: Partial<Record<FindDataOutputKind, FindDataTargetDataGroup>> // Nhóm data nhận từng loại kết quả tìm kiếm
+  findDataTargetDataGroups?: Partial<Record<FindDataGroupDestinationKind, FindDataTargetDataGroup>> // Nhóm data nhận từng loại kết quả tìm kiếm
   // Tìm kiếm data bằng Facebook Search — UI/config phase
   countSearchPostFindData?: number
   countSearchGroupFindData?: number
@@ -800,6 +810,11 @@ export interface Campaign {
   scheduleWeekDays?: string      // comma-separated weekday numbers e.g. "2,3,5" (2=Mon..8=Sun)
   continueNextDay?: boolean      // daily: continue at scheduled time next day if not finished
   refreshData?: boolean          // weekly/monthly: reset data to pending when all done
+  /**
+   * "Chạy cùng lúc" (V670): khách tích (auto_campaigns.parallel_run_enabled). Chỉ có hiệu lực khi loại có allowParallelRun và chiến dịch
+   * chạy bằng engine v2 trên tài khoản Zalo. Đọc theo bản ghi đầy đủ; DB chưa có cột thì false.
+   */
+  parallelRunEnabled?: boolean
   log: string
   note?: string | null
   content?: string
@@ -993,6 +1008,8 @@ export interface CampaignInputData {
   createdAt?: string
   /** Per-campaign immutable delivery identity. Information can be enriched without changing the target. */
   canonicalTargetKey?: string | null
+  /** Khoá chống thêm trùng của dòng thêm tự động; `zalotag:` = DB thêm vì người đó vừa được gắn tag Zalo (V660). */
+  controlAppendIdempotencyKey?: string | null
   /** Immutable semantic type snapshot. Legacy rows may intentionally remain NULL. */
   dataTypeCategoryItemId?: number | null
   dataTypeCode?: DataTypeCategoryCode | null
@@ -2888,6 +2905,11 @@ export interface NotificationSettings {
     push: { enabled: boolean; devices: NotificationDevice[] }
   }
   subscriptions: NotificationSubscriptions
+  /**
+   * Mốc gửi kế tiếp của các thông báo theo lịch (báo cáo 12:00 / 18:00, Chào ngày mới; V621), để Desktop hỏi số chưa đọc đúng lúc
+   * có báo cáo mới (thông báo nổi). Chỉ đọc, không gửi lại khi lưu. Máy chủ cũ không có thì rỗng.
+   */
+  upcomingRunAts?: string[]
 }
 
 export interface SaveNotificationSettingsRequest {
@@ -2950,17 +2972,34 @@ export interface NotificationContentSection {
   title: string
   tone?: 'activity' | 'result' | 'issue' | 'info'
   rows?: Array<{ label: string; value: string; tone?: 'ok' | 'warn' | 'bad' | 'muted' }>
+  /** `tiles`: các hàng vẽ thành ô số (Chào ngày mới, báo cáo; WebApp hợp đồng V621). Thiếu: danh sách nhãn – giá trị. */
+  display?: 'tiles'
   table?: { columns: string[]; rows: string[][] }
   note?: string
 }
 
+/**
+ * Nút của tin chủ động Trợ lý aka (`content.actions`, akaAgent V697 / V701). Desktop chỉ làm việc mở (chiến dịch, tài khoản,
+ * hội thoại Chat), không làm lệnh ghi (tiếp tục chạy, thêm data) từ thông báo.
+ */
+export interface NotificationContentAction {
+  kind: 'open_campaign' | 'open_campaigns' | 'resume_campaign' | 'add_data' | 'relogin_account' | 'open_chat'
+  label: string
+  campaignId: number | null
+  campaignIds: number[]
+  accountId: number | null
+  /** Mã công khai hội thoại Chat Web (`chat.akabiz.biz/c/<mã>`). */
+  conversationId: string | null
+}
+
 /** Dữ liệu đã chốt lúc dựng (contentSnapshot); email và chi tiết trong app cùng dùng. */
 export interface NotificationContent {
-  kind: 'campaign' | 'account' | 'report' | 'data_group' | 'test' | 'verify_email' | 'package'
+  kind: 'campaign' | 'account' | 'report' | 'data_group' | 'test' | 'verify_email' | 'package' | 'assistant'
   headline: string
   countedAt?: string | null
   sections: NotificationContentSection[]
   links?: Array<{ label: string; url: string }>
+  actions?: NotificationContentAction[]
 }
 
 export interface NotificationDetail extends Omit<NotificationListItem, 'body' | 'title'> {
@@ -3119,8 +3158,10 @@ export interface AuthUser {
    */
   zaloServerOnFly?: boolean
   /**
-   * V513: tổ chức bật cờ engine v2 (`org_organization.use_new_zalo_runtime`, cùng cờ chọn bộ mới cho tài khoản Server trên Fly).
-   * Chốt lúc đăng nhập; chỉ khi true bản Desktop này mới chạy bộ mới cho tài khoản Zalo QR/Web, còn lại chạy bộ cũ.
+   * V513: tổ chức bật cờ engine v2 (`org_organization.use_new_zalo_runtime`, cùng cờ chọn bộ mới cho tài khoản Server trên Fly), hoặc
+   * V667: cờ tắt mà tổ chức có trong công tắc `engine.zalo_server_vps` (tài khoản Server chạy engine v2 trên App Server).
+   * Chốt lúc đăng nhập; chỉ khi true bản Desktop này mới chạy bộ mới cho tài khoản Zalo QR/Web, còn lại chạy bộ cũ. Không dùng để chọn
+   * nơi chạy tài khoản Zalo Server (`zaloServerOnFly` chỉ theo cờ).
    */
   campaignEngineV2?: boolean
   /**
@@ -3129,6 +3170,13 @@ export interface AuthUser {
    * Tắt khẩn cấp có hiệu lực ở lần nhận lượt kế tiếp nhờ claim kiểm lại (not_enabled → bộ cũ tới hết phiên).
    */
   facebookEngineV2?: boolean
+  /**
+   * V618: tổ chức nằm trong web_scan.campaigns (quét data website: tài khoản "Website" + 3 loại chiến dịch Tìm data). Chốt lúc đăng nhập;
+   * claim kiểm lại mỗi lượt nên tắt có hiệu lực ngay cho việc chạy.
+   */
+  webScanEnabled?: boolean
+  /** V618: mặc định / trần giới hạn ngày và thời gian nghỉ của quét data website (web_scan.campaigns.limits). */
+  webScanLimits?: import('./webScan').WebScanLimits
   /** Desktop Chat menu snapshot, fixed until the next authenticated app session. */
   chatWebEnabledAtLogin?: boolean
   /** Opaque desktop login generation; never a Chat authentication token. */
@@ -3442,6 +3490,8 @@ export const IPC_EVENTS = {
   APP_GET_STARTUP_SETTING: 'app:get-startup-setting',
   APP_SET_STARTUP_SETTING: 'app:set-startup-setting',
   APP_QUIT: 'app:quit',
+  // Số đoạn chat Messenger chưa đọc (trang Tin nhắn Facebook) gửi kèm heartbeat cho Trợ lý aka; một chiều, không trả lời.
+  FACEBOOK_MESSAGES_UNREAD_REPORT: 'facebook-messages:unread-report',
   APP_GET_VERSION: 'app:get-version',
   APP_READ_BLOCK_SCREENSHOT: 'app:read-block-screenshot',
   APP_READ_CAMPAIGN_PREVIEW_FILE: 'app:read-campaign-preview-file',

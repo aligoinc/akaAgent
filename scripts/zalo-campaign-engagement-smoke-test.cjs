@@ -16,11 +16,22 @@ async function main(){
  const event=api.normalizeEngagementEvent('message',message,'1','own',new Date(now).toISOString())[0]
  assert.equal(event.kind,'message');assert.equal(event.targetZaloUid,'target')
  for(const bad of [{...message,type:1},{...message,isSelf:true},{...message,data:{...message.data,uidFrom:'own'}}]) assert.equal(api.normalizeEngagementEvent('message',bad,'1','own',new Date(now).toISOString()).length,0)
+ // 01/12/2026: Zalo's friendship system card (msgType chat.ecard) is not a reply; normal chat types still are.
+ for(const msgType of ['chat.ecard','CHAT.ECARD','chat.delete','chat.undo']) assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType}},'1','own',new Date(now).toISOString()).length,0)
+ assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType:'webchat',content:{action:'msginfo.actionlist'}}},'1','own',new Date(now).toISOString()).length,0)
+ for(const msgType of ['webchat','chat.photo','chat.sticker','chat.recommended','chat.voice']) assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType,content:'chào'}},'1','own',new Date(now).toISOString())[0].kind,'message')
  const reaction={isGroup:false,isSelf:false,data:{uidFrom:'target',msgId:'reaction-id',content:{rIcon:'/-heart',rMsg:[{gMsgID:'campaign-message',cMsgID:'client-id'}]}}}
  assert.equal(api.normalizeEngagementEvent('reaction',reaction,'1','own',new Date(now).toISOString())[0].messageIds[0],'campaign-message')
  assert.equal(api.normalizeEngagementEvent('reaction',{...reaction,data:{...reaction.data,content:{rIcon:'',rMsg:[{gMsgID:'campaign-message'}]}}},'1','own',new Date(now).toISOString()).length,0)
  assert.equal(api.normalizeEngagementEvent('friend_event',{type:0,data:'target',isSelf:false},'1','own',new Date(now).toISOString())[0].kind,'friend')
  assert.equal(api.normalizeEngagementEvent('friend_event',{type:1,data:'target'},'1','own',new Date(now).toISOString()).length,0)
+ // V615: Zalo "reject" keeps the request direction (fromUid = requester), so the SDK flags a rejection of our own request as isSelf.
+ const rejected={type:4,isSelf:true,threadId:'target',data:{fromUid:'own',toUid:'target'}}
+ const rejectedEvent=api.normalizeEngagementEvent('friend_event',rejected,'1','own',new Date(now).toISOString())[0]
+ assert.equal(rejectedEvent.kind,'friend_rejected');assert.equal(rejectedEvent.targetZaloUid,'target');assert.equal(rejectedEvent.occurredAt,new Date(now).toISOString())
+ for(const bad of [{...rejected,data:{fromUid:'target',toUid:'own'}},{...rejected,data:{fromUid:'own',toUid:'own'}},{...rejected,type:3},{...rejected,type:2},{...rejected,isGroup:true}]) assert.equal(api.normalizeEngagementEvent('friend_event',bad,'1','own',new Date(now).toISOString()).length,0)
+ assert.equal(api.normalizeEngagementEvent('friend_event',{type:0,data:'target',isSelf:true},'1','own',new Date(now).toISOString()).length,0)
+ assert.equal(api.isFriendEngagementKind('friend_rejected'),true);assert.equal(api.isFriendEngagementKind('friend'),true);assert.equal(api.isFriendEngagementKind('message'),false)
  assert.equal(JSON.stringify(api.engagementMessageIds({mediaResponse:{attachment:[{msgId:'a'}]},contentResponse:{message:{msgId:'b'}},content:{msgId:'ignore'},cliMsgId:'ignore'})),JSON.stringify(['a','b']))
  const seen={type:0,isSelf:false,threadId:'target',data:{idTo:'target',msgId:'campaign-message',realMsgId:'do-not-use'}}
  assert.equal(api.normalizeEngagementEvent('seen_messages',[seen],'1','own',new Date(now).toISOString())[0].messageIds[0],'campaign-message')
@@ -31,6 +42,10 @@ async function main(){
  const lru=new api.EngagementWatchCache(1,10000);lru.put(watch);assert.equal(lru.mayMatch(event),true)
  lru.put({...watch,campaign_detail_id:2,target_zalo_uid:'other'});assert.equal(lru.mayMatch(event),undefined)
  assert.equal(lru.mayMatch({...event,accountZaloUid:'old-session'}),undefined)
+ const friendWatch={...watch,campaign_detail_id:3,action_type:'friend_request',message_ids:[]}
+ const friendLru=new api.EngagementWatchCache(10,10000);friendLru.put(friendWatch);assert.equal(friendLru.mayMatch(rejectedEvent),true)
+ const messageLru=new api.EngagementWatchCache(10,10000);messageLru.put(watch);assert.equal(messageLru.mayMatch(rejectedEvent),undefined)
+ assert.match(api.engagementDisplay({...friendWatch,rejected_at:'2026-10-02T01:00:00Z'},true),/^Đã từ chối kết bạn: /)
  assert.equal(api.engagementDisplay(watch,true),'')
  assert.equal(api.engagementDisplay({...watch,tracking_until:'2000-01-01T00:00:00Z'},true),'')
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'engagement-journal-'))
@@ -39,7 +54,7 @@ async function main(){
   const client={from:()=>({select:()=>({in:()=>({abortSignal:async()=>{configReads++;return{data:settings,error:null}}})})}),rpc:(name,args)=>({abortSignal:async()=>{calls.push({name,args});if(rpcFail)return{error:Error('offline')};return{data:{enabled:settings[0].value==='true',items:name.includes('register')?[watch]:[],pending:[],updated:1}}}})}
   class Clock extends Date{constructor(...args){super(...(args.length?args:[now]))}static now(){return now}}
   const coordinator=load(path.resolve('src/main/services/zaloCampaignEngagement.ts'),{
-   electron:{app:{getPath:()=>dir}},'../data/currentUser':{getCurrentUser:()=>user,getCurrentUserCredentials:()=>credentials},'../data/supabaseClient':{getSupabaseClient:()=>client},'../data/repositories/runtimeClockRepository':{peekDatabaseRuntimeClock:()=>({dbNow:new Date(now).toISOString()})},'../../shared/zaloCampaignEngagement':api
+   electron:{app:{getPath:()=>dir}},'../data/currentUser':{getCurrentUser:()=>user,getCurrentUserCredentials:()=>credentials},'../data/supabaseClient':{getSupabaseClient:()=>client},'../data/repositories/runtimeClockRepository':{peekDatabaseRuntimeClock:()=>({dbNow:new Date(now).toISOString()})},'../../shared/zaloEngagementFollowup':require('./lib/engagement-followup-module.cjs')(),'../../shared/zaloCampaignEngagement':api
   },{Date:Clock,setTimeout:(fn,ms)=>{const timer={fn,at:now+ms,unref(){}};timers.push(timer);return timer},clearTimeout:t=>{timers=timers.filter(v=>v!==t)}})
   const settle=async()=>{for(let i=0;i<15;i++) await new Promise(r=>setTimeout(r,5))}
   const tick=async(ms)=>{now+=ms;const due=timers.filter(t=>t.at<=now);timers=timers.filter(t=>t.at>now);for(const t of due)t.fn();await settle()}

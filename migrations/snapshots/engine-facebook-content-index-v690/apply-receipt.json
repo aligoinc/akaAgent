@@ -1,0 +1,44 @@
+{
+  "migration": "migration_v690_engine_facebook_content_index",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"Sửa tiếp\", \"có cần test thêm ko\", rồi \"Apply ngay\" (30/11/2026)",
+  "file": "migrations/migration_v690_engine_facebook_content_index.sql",
+  "file_md5": "d7fa75115e200d3d148918e053a7039b",
+  "generator": "node scripts/build-v690-sql.cjs",
+  "rollback_file": "migrations/rollback_v690_engine_facebook_content_index.sql",
+  "rollback_md5": "8760577d548cc75c393de04dfe8c1750",
+  "checks_before": {
+    "smoke": "scripts/engine-v2-facebook/content-index-v690-smoke.cjs: 8 nhóm đạt, phát lại 35 kết quả thật",
+    "fb_desktop": "desktop-fb-smoke.cjs 106/106 (15 ca V690)"
+  },
+  "preflight_11_44_vn": {
+    "ledger_after_v689": [
+      "chat_zalo_message_gom_defaults",
+      "migration_v688_engine_facebook_comment_seeding_post"
+    ],
+    "block_2885_md5": "d7657b8e27bd1ea4fa2671a99c08101d",
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "step_20_md5": "d7657b8e27bd1ea4fa2671a99c08101d",
+    "classify_before": "err_undefined",
+    "net01_fb_policies": 11
+  },
+  "dry_run_11_44_27_vn": "nguyên file trong giao dịch rồi ROLLBACK: 11 luật, block 060031f3…; huỷ xong về d7657b8e…",
+  "apply": {
+    "at_vn": "2026-11-30 11:44:37 – 11:44:39",
+    "method": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked --workdir <akaAgent> -f",
+    "ledger_version": "20261130044437",
+    "ledger_statements_md5": "d7fa75115e200d3d148918e053a7039b",
+    "ledger_created_by": null,
+    "do_not_reapply": true
+  },
+  "post_checks": {
+    "rules": "11 luật nguồn v690, đang bật",
+    "block_2885_md5": "060031f3fb3c622b00db614169865a56",
+    "step_20_md5": "060031f3fb3c622b00db614169865a56",
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "classify_after": "err_network_offline",
+    "schema_reload": "không",
+    "first_real_runs": "11:44:39–11:46:31 VN: nhắn khách inbox Page 5 thành công + 1 FB26 (2 chiến dịch), đăng nhóm 15 thành công, không có SYS99",
+    "rest_5xx": "sau apply (11:44:39–11:47 VN): 1 lỗi 500 lúc 11:45:47 ở /rest/v1/contacts (quá 3 giây, không liên quan); 11 lỗi 500 lúc 11:43:23–11:43:40 VN (contacts, chat_zalo_account_user, 1 claim) có trước cả lúc chạy thử 11:44:27"
+  }
+}

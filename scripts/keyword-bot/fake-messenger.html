@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Messenger giả</title></head>
+<body>
+<div role="navigation" id="list"></div>
+<div role="main" id="main"></div>
+<form><input type="hidden" name="h" value="MA_DANG_XUAT_GIA"></form>
+<script>window.__phien = { fb_dtsg: 'MA_PHIEN_GIA' }</script>
+<script>
+// Trang Messenger giả theo DOM đã xem trên Messenger thật 30/11/2026 (không chép code Facebook).
+// Kịch bản theo UID: xem SCENARIOS. Cookie c_user / i_user do bài kiểm đặt ở phiên.
+(() => {
+  const path = location.pathname
+  const main = document.getElementById('main')
+  const list = document.getElementById('list')
+  const channel = new BroadcastChannel('maw_cache_service_broadcast')
+  const me = '999'
+  window.fakeSend = (uid, type, text, atMs, source) => {
+    const id = uid + '@msgr.' + ((BigInt(atMs) << 22n) + BigInt(Math.floor(Math.random() * 4000000)))
+    const own = type.startsWith('currentUser')
+    channel.postMessage({ namespace: 'snippets', source: source || 'realtime-update', cache: [[uid + '@msgr', { value: { snippet: { snippetSenderContactId: own ? me : uid, snippetType: type, snippetParams: { strings: text ? [text] : [] } }, snippetMsgId: id } }]] })
+    return id
+  }
+  window.fakeNoise = () => {
+    channel.postMessage({ namespace: 'threads', cache: [['x', {}]] })
+    channel.postMessage({ namespace: 'snippets', cache: [['123@g.us', { value: { snippet: {}, snippetMsgId: 'x' } }], null, ['5@msgr', null]] })
+    channel.postMessage(null)
+    channel.postMessage('chuỗi')
+  }
+  window.fakeRow = (thread, name, preview, unread) => {
+    const a = document.createElement('a')
+    a.href = '/messages/e2ee/t/' + thread + '/'
+    a.setAttribute('aria-label', name)
+    for (const text of [name, ...(unread ? ['Tin nhắn chưa đọc:'] : []), preview, '·', '1 phút']) { const s = document.createElement('span'); s.textContent = text; a.appendChild(s) }
+    const old = list.querySelector('a[href="/messages/e2ee/t/' + thread + '/"]')
+    if (old) old.replaceWith(a); else list.prepend(a)
+  }
+  const el = (tag, attrs, text) => { const n = document.createElement(tag); for (const k in attrs || {}) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; return n }
+  let clock = 0
+  const row = (from, text) => {
+    const n = el('div', { 'aria-label': ('Lúc 10:' + String(40 + (clock++ % 19)) + ', ' + from + (text === null ? '' : ': ' + text)).normalize('NFD') })
+    n.appendChild(text === null ? el('img', { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', alt: '' }) : el('span', {}, text))
+    main.appendChild(n)
+    return n
+  }
+  const status = text => { main.querySelectorAll('[data-status]').forEach(n => n.remove()); if (text === null) return; main.appendChild(text.startsWith('img:') ? el('img', { 'data-status': '1', alt: text.slice(4), src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }) : el('span', { 'data-status': '1' }, text)) }
+  const button = (label, onClick) => { const b = el('div', { role: 'button', tabindex: '0', 'aria-label': label }, label); b.style.cssText = 'width:120px;height:30px'; b.addEventListener('click', onClick); document.body.appendChild(b); return b }
+  const box = (name, options = {}) => {
+    const holder = el('div'); holder.id = 'composer'
+    const t = el('div', { role: 'textbox', contenteditable: 'true', 'aria-label': options.label || ('Viết cho ' + name) })
+    t.style.cssText = 'width:400px;min-height:30px;white-space:pre-wrap'
+    holder.appendChild(t); document.body.appendChild(holder)
+    const files = []
+    t.addEventListener('drop', e => { e.preventDefault(); for (const f of e.dataTransfer.files) files.push(f.name) })
+    t.addEventListener('dragover', e => e.preventDefault())
+    t.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return
+      e.preventDefault()
+      const text = t.innerText.trim()
+      if (!text && !files.length) return
+      window.fakeEnters = (window.fakeEnters || 0) + 1
+      if (options.ignoreEnter) return
+      const images = files.splice(0)
+      t.textContent = ''
+      document.title = 'sent:' + JSON.stringify({ text, images })
+      if (options.vanish) return
+      if (text) row('Bạn', text.replace(/\n+/g, '\n'))
+      for (const _ of images) row('Bạn', null)
+      status('Đang gửi')
+      window.fakeSend(window.fakeUid, images.length ? 'currentUserSendImage' : 'currentUserSendText', text, Date.now())
+      setTimeout(() => status(options.finalStatus === undefined ? 'Đã gửi' : options.finalStatus), options.sendMs || 500)
+      if (options.thenCustomer) setTimeout(() => { status(null); row(options.thenCustomer, 'cảm ơn') }, 900)
+    })
+    return t
+  }
+  const history2 = (name, items) => { for (const [from, text] of items) row(from === 'me' ? 'Bạn' : name, text) }
+
+  if (/^\/messages\/?$/.test(path)) return
+  const uid = (path.match(/\/t\/(\d+)/) || [])[1]
+  window.fakeUid = uid
+  const q = 'giá bao nhiêu'
+  const SCENARIOS = {
+    '10001': () => { history2('Quang Nhựt', [['c', q]]); box('Quang Nhựt Lê') },
+    '10002': () => { setTimeout(() => { history2('My', [['me', 'cũ'], ['c', 'chào'], ['c', q]]) }, 2500); setTimeout(() => box('My Hu'), 300) },
+    '10003': () => { // đoạn chat cũ: nút Tiếp tục, bấm lần 2 mới sang
+      let n = 0; const b = button('Tiếp tục', () => { n += 1; if (n < 2) return; b.remove(); history2('An', [['c', q]]); box('An Nguyễn') }) },
+    '10004': () => { // tin chờ
+      history2('Lạ', [['c', q]]); const x = button('Chặn', () => { document.title = 'BLOCKED' }); const b = button('Chấp nhận', () => { b.remove(); x.remove(); setTimeout(() => box('Người Lạ'), 800) }) },
+    '10005': () => { // hộp khôi phục đoạn chat
+      const d = el('div', { role: 'dialog' }); const c = el('div', { role: 'button', tabindex: '0', 'aria-label': 'Đóng' }, 'x'); c.style.cssText = 'width:30px;height:30px'; d.appendChild(c); document.body.appendChild(d)
+      c.addEventListener('click', () => { c.remove(); const s = el('div', { role: 'button', tabindex: '0', 'aria-label': 'Không khôi phục tin nhắn' }, 'Không khôi phục tin nhắn'); s.style.cssText = 'width:200px;height:30px'; d.appendChild(s); s.addEventListener('click', () => { d.remove(); history2('Bi', [['c', q]]); box('Bi') }) }) },
+    '10006': () => { history2('An', [['c', q]]); const s = el('span'); s.appendChild(el('span', {}, 'Bạn đã đạt giới hạn về số tin nhắn đang chờ')); s.style.cssText = 'display:block;height:20px'; main.appendChild(s) },
+    '10007': () => { main.appendChild(el('div', {}, 'An chưa thể truy cập vào đoạn chat này')) },
+    '10008': () => { main.appendChild(el('div', {}, 'Bạn không thể nhắn tin cho tài khoản này. Kết bạn để nhắn.')) },
+    '10009': () => { history2('An', [['c', q]]) },
+    '10010': () => { history2('An', [['c', q], ['me', 'dạ 100k ạ']]); box('An') },
+    '10011': () => { history2('An', [['c', q], ['me', 'Dạ câu bot']]); box('An') },
+    '10012': () => { history2('An', [['me', 'x'], ['c', q], ['c', 'alo']]); box('An', { finalStatus: 'Không gửi được' }) },
+    '10013': () => { history2('An', [['c', q]]); box('An', { sendMs: 10 ** 6 }) },
+    '10014': () => { history2('An', [['c', q]]); box('An', { ignoreEnter: true }) },
+    '10015': () => { history2('An', [['c', q]]); box('An', { finalStatus: 'img:An đã xem' }) },
+    '10016': () => { history2('An', [['c', q]]); box('An', { sendMs: 10 ** 6, thenCustomer: 'An' }) },
+    '10017': () => { history2('An', [['c', 'Đã gửi 500k cho shop'], ['c', 'Đã gửi'], ['c', q]]); box('An', { sendMs: 10 ** 6 }) },
+    '10018': () => { history2('An', [['c', q]]); box('An', { vanish: true }) },
+    '10019': () => { history2('An', [['me', 'Không gửi được'], ['c', q]]); status('Không gửi được'); box('An') },
+    '10020': () => { location.href = '/login/?next=x' },
+    '10021': () => { /* không có ô nhập, nút Tiếp tục không bao giờ sang */ button('Tiếp tục', () => {}) },
+    '10022': () => { history2('An', [['c', q]]); setTimeout(() => { document.cookie = 'i_user=5;path=/'; box('An') }, 300) },
+    '10024': () => { window.history.replaceState(null, '', '/messages/e2ee/t/555'); history2('An', [['c', 'Giá bao nhiêu?']]); box('An') },
+    '10025': () => { window.history.replaceState(null, '', '/messages/e2ee/t/556'); history2('Người Khác', [['c', 'chuyện khác']]); box('Người Khác') },
+    '10026': () => { history2('An', [['c', q]]); const t = box('An'); new MutationObserver(() => window.history.replaceState(null, '', '/messages/t/777')).observe(t, { childList: true, characterData: true, subtree: true }) },
+    '10027': () => { // tin chờ: chấp nhận xong trang không tự hiện ô nhập, mở lại mới có (Messenger thật 30/11/2026: có nút Tiếp tục trước)
+      if (localStorage.getItem('kb-10027') === '1') { const b = button('Tiếp tục', () => { b.remove(); history2('Lạ', [['c', q]]); box('Người Lạ') }); return }
+      const c = button('Tiếp tục', () => { c.remove(); history2('Lạ', [['c', q]]); const x = button('Chặn', () => { document.title = 'BLOCKED' }); const b = button('Chấp nhận', () => { localStorage.setItem('kb-10027', '1'); b.remove(); x.remove() }) }) },
+    '10028': () => { // tin chờ: cú bấm Chấp nhận đầu chưa ăn
+      history2('Lạ', [['c', q]]); let n = 0; const x = button('Chặn', () => { document.title = 'BLOCKED' }); const b = button('Chấp nhận', () => { n += 1; if (n < 2) return; b.remove(); x.remove(); setTimeout(() => box('Người Lạ'), 500) }) },
+    '10029': () => { // tin chờ: chấp nhận rồi mà không bao giờ có ô nhập
+      localStorage.setItem('kb-10029', String(Number(localStorage.getItem('kb-10029') || 0) + 1)); history2('Lạ', [['c', q]]); if (localStorage.getItem('kb-10029') === '1') { const b = button('Chấp nhận', () => b.remove()) } },
+    '10023': () => { history2('An', [['c', q], ['me', null], ['c', 'x']]); box('An') }
+  }
+  ;(SCENARIOS[uid] || (() => { history2('Khách', [['c', q]]); box('Khách') }))()
+})()
+</script>
+</body></html>

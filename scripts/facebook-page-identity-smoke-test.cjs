@@ -23,8 +23,10 @@ const compile = (relative, mocks = {}) => {
   }, module, module.exports)
   return module.exports
 }
+const monotonic = compile('src/shared/monotonicNow.ts')
 const { BlockExecutor } = compile('src/main/v2/runtime/blockExecutor.ts', {
-  './blockHelpers': { createBlockHelpers: (log, runtime) => ({ log, ...runtime }) }
+  './blockHelpers': { createBlockHelpers: (log, runtime) => ({ log, ...runtime }) },
+  '../../../shared/monotonicNow': monotonic
 })
 let blockMap = new Map()
 const { WorkflowEngineV2 } = compile('src/main/v2/runtime/workflowEngine.ts', {

@@ -1,6 +1,8 @@
 /** Shared metadata contract. This module must never call a Zalo API. */
-export type EngagementKind = 'message' | 'reaction' | 'friend' | 'seen'
-export type EngagementFilter = 'all' | 'responded' | 'reacted' | 'friended' | 'seen' | 'none'
+export type EngagementKind = 'message' | 'reaction' | 'friend' | 'friend_rejected' | 'seen'
+/** Kết bạn: đồng ý (`friend`) hoặc người nhận từ chối lời mời (`friend_rejected`, V615); cả hai chỉ khớp lượt gửi lời mời. */
+export const isFriendEngagementKind = (kind: EngagementKind): boolean => kind === 'friend' || kind === 'friend_rejected'
+export type EngagementFilter = 'all' | 'received' | 'responded' | 'reacted' | 'friended' | 'seen' | 'none'
 export interface ZaloEngagementSource {
   version: 1
   operationId?: string
@@ -18,6 +20,10 @@ export interface ZaloEngagement {
   responded_at: string | null
   reacted_at: string | null
   friended_at: string | null
+  /** Người nhận từ chối lời mời kết bạn (V615). DB chưa có V615 thì không có trường này. */
+  rejected_at?: string | null
+  /** Biên nhận "đã nhận" của đồng bộ trạng thái tin nhắn Zalo (V525, đọc qua V653); chỉ có khi lượt gửi được tính năng đó theo dõi. */
+  delivered_at?: string | null
 }
 export interface EngagementEvent {
   accountId: string
@@ -48,31 +54,85 @@ export function parseEngagementConfig(rows: Array<{ key: string; value: unknown;
   return { enabled: enabled?.value === 'true' && !!revision, revision,
     flushIntervalSeconds: integer(1, 5, 60), batchSize: integer(2, 100, 500), trackingWindowHours: integer(3, 48, 720) }
 }
+export type EngagementConfigRows = Parameters<typeof parseEngagementConfig>[0]
+/** Diagnostics only. `stalled`: the read had not settled when the cache gave
+ * up on it; `late`: such a read settled afterwards (it is never applied). */
+export interface EngagementConfigReadEvent {
+  type: 'failed' | 'stalled' | 'late'
+  elapsedMs: number
+  error?: unknown
+  outcome?: 'resolved' | 'rejected'
+}
+export const ENGAGEMENT_CONFIG_TTL_MS = 60_000
+/** A read normally ends by its own abort (5s). This is the bound when it does
+ * not: production App Server 18/11/2026 kept one read pending for days, which
+ * silently disabled tracking for the whole process. */
+export const ENGAGEMENT_CONFIG_READ_MAX_MS = 30_000
+/** How long past its TTL a config may still be used while a refresh is due.
+ * Every DB write (register/record/read) rechecks the live enabled flag and
+ * revision, so this only keeps capture going; it never authorizes a write.
+ * A day, not minutes: Desktop sends are sparse (20/11/2026: 4.9% of the gaps
+ * between sends exceed 3 minutes, 0.01% exceed 6 hours), and every first send
+ * after such a gap would otherwise be untracked. */
+export const ENGAGEMENT_CONFIG_STALE_MS = 24 * 3_600_000
+// Every runtime of this module has performance; the Date fallback is only for
+// script harnesses that evaluate the file in a bare VM context.
+const engagementMonotonicNow = (): number => typeof performance === 'undefined' ? Date.now() : performance.now()
 export class EngagementConfigCache {
   private cached: { at: number; value: EngagementConfig } | undefined
   private pending: Promise<EngagementConfig> | undefined
   private failedUntil = 0
-  constructor(private readonly read: () => Promise<Parameters<typeof parseEngagementConfig>[0]>, private readonly now = Date.now) {}
+  // TTL and retry wait are intervals, so they use a monotonic clock: a host
+  // clock moved forward then back must not push the next read days away.
+  constructor(private readonly read: () => Promise<EngagementConfigRows>, private readonly now: () => number = engagementMonotonicNow,
+    private readonly options: { maxReadMs?: number; onReadEvent?: (event: EngagementConfigReadEvent) => void } = {}) {}
   get(): Promise<EngagementConfig> {
-    if (this.cached && this.now() - this.cached.at < 60_000) return Promise.resolve(this.cached.value)
+    if (this.cached && this.now() - this.cached.at < ENGAGEMENT_CONFIG_TTL_MS) return Promise.resolve(this.cached.value)
     if (this.pending) return this.pending
     if (this.now() < this.failedUntil) return Promise.reject(new Error("engagement_config_unavailable"))
-    this.pending = Promise.resolve().then(this.read).then(rows => {
+    const startedAt=this.now(), elapsed=(): number => Math.max(0, Math.round(this.now()-startedAt))
+    let stalled=false
+    const reading=Promise.resolve().then(this.read)
+    const bounded=new Promise<EngagementConfigRows>((resolve,reject) => {
+      // Every caller (and the writer awaiting this promise) gets an answer
+      // within the bound, whatever the read is stuck on.
+      const timer=setTimeout(() => {
+        stalled=true
+        this.report({ type:'stalled',elapsedMs:elapsed() })
+        reject(new Error('engagement_config_read_stalled'))
+      },this.options.maxReadMs ?? ENGAGEMENT_CONFIG_READ_MAX_MS)
+      ;(timer as { unref?: () => void }).unref?.()
+      reading.then(rows => { clearTimeout(timer); resolve(rows) },error => { clearTimeout(timer); reject(error) })
+    })
+    reading.then(() => { if (stalled) this.report({ type:'late',outcome:'resolved',elapsedMs:elapsed() }) },
+      error => { if (stalled) this.report({ type:'late',outcome:'rejected',elapsedMs:elapsed(),error }) })
+    this.pending = bounded.then(rows => {
       const value = parseEngagementConfig(rows)
       this.cached = { at: this.now(), value }
       return value
-    }).catch(error => { this.failedUntil = this.now()+60_000; throw error }).finally(() => { this.pending = undefined })
+    }).catch(error => {
+      this.failedUntil = this.now()+ENGAGEMENT_CONFIG_TTL_MS
+      if (!stalled) this.report({ type:'failed',elapsedMs:elapsed(),error })
+      throw error
+    }).finally(() => { this.pending = undefined })
     return this.pending
   }
-  /** Optional tracking must never make a campaign wait for configuration IO. */
+  /** Optional tracking must never make a campaign wait for configuration IO.
+   * Once the TTL passes, the refresh starts and the just-expired value is kept
+   * for up to ENGAGEMENT_CONFIG_STALE_MS: returning nothing made the first send
+   * after every expiry untracked (Desktop lost ~1/3 of sends, Fly 3.4%). */
   currentOrRefresh(): EngagementConfig | undefined {
-    const current = this.cached && this.now() - this.cached.at < 60_000 ? this.cached.value : undefined
-    if (!current) void this.get().catch(() => undefined)
-    return current
+    const age = this.cached ? this.now() - this.cached.at : Number.POSITIVE_INFINITY
+    if (age < ENGAGEMENT_CONFIG_TTL_MS) return this.cached!.value
+    void this.get().catch(() => undefined)
+    return age < ENGAGEMENT_CONFIG_TTL_MS + ENGAGEMENT_CONFIG_STALE_MS ? this.cached!.value : undefined
   }
   /** Only for fencing deferred metadata; never authorizes work with stale settings. */
   lastKnown(): EngagementConfig | undefined { return this.cached?.value }
   invalidate(): void { this.cached = undefined }
+  private report(event: EngagementConfigReadEvent): void {
+    try { this.options.onReadEvent?.(event) } catch { /* Diagnostics never affect tracking. */ }
+  }
 }
 export const engagementRecord = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
 const id = (v: unknown): string => typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : ''
@@ -99,19 +159,36 @@ function eventTime(value: unknown, receivedAt: string): string {
   const ms = Number.isFinite(n) ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(value))
   return Number.isFinite(new Date(ms).getTime()) ? new Date(ms).toISOString() : receivedAt
 }
+/**
+ * Messages that are not something the person typed: Zalo system cards ("chat.ecard", e.g. "… đã đồng ý kết bạn"), Zalo's system
+ * action list ("webchat" + content.action "msginfo.actionlist"), and delete / recall notices ("chat.delete", "chat.undo").
+ * Same classification as the message-status reader (`messageStatusReplyKind`, V525); calls and stickers still count as replies.
+ */
+export function isZaloNonReplyMessage(data: Record<string, unknown>): boolean {
+  const type = typeof data.msgType === 'string' ? data.msgType.trim().toLowerCase() : ''
+  if (type === 'chat.ecard' || type === 'chat.delete' || type === 'chat.undo') return true
+  const content = engagementRecord(data.content)
+  return type === 'webchat' && typeof content.action === 'string' && content.action.trim().toLowerCase() === 'msginfo.actionlist'
+}
 export function normalizeEngagementEvent(type: string, payload: unknown, accountId: string, ownUid: string, receivedAt: string): EngagementEvent[] {
   if ((type === 'seen_messages' || type === 'delivered_messages') && Array.isArray(payload)) {
     return payload.flatMap(item => normalizeEngagementEvent(type,item,accountId,ownUid,receivedAt))
   }
   const row = engagementRecord(payload)
   const data = engagementRecord(row.data)
-  if (!accountId || !ownUid || row.isSelf === true || row.isGroup === true) return []
+  // Zalo's "reject" friend event keeps the request's direction (fromUid = the requester), so the SDK flags a rejection of
+  // this account's own request as isSelf although the recipient acted. It is the only self-flagged event kept here.
+  const rejectedRequest = type === 'friend_event' && row.type === 4
+  if (!accountId || !ownUid || (row.isSelf === true && !rejectedRequest) || row.isGroup === true) return []
   let kind: EngagementKind
   let target: string
   let messageIds: string[] = []
   let at: unknown = data.ts
   if (type === 'message') {
     if (row.type !== 0 && row.type !== 'user') return []
+    // Zalo system cards ("… đã đồng ý kết bạn") arrive as messages from the target with msgType "chat.ecard"; they are not
+    // replies (8% of "Đã phản hồi" at Chat organizations, đo 01/12/2026). The acceptance is recorded by the friend_event.
+    if (isZaloNonReplyMessage(data)) return []
     kind = 'message'; target = id(data.uidFrom)
     if (id(data.idTo) && id(data.idTo) !== ownUid) return []
   } else if (type === 'reaction') {
@@ -133,8 +210,14 @@ export function normalizeEngagementEvent(type: string, payload: unknown, account
     kind = 'seen'; messageIds = [messageId]
     // The SDK's seen receipt has no timestamp: retain the first arrival time.
   } else if (type === 'friend_event') {
-    if (row.type !== 0) return [] // ADD only; SDK isSelf cannot identify who accepted.
-    kind = 'friend'; target = id(row.data) || id(row.threadId); at = row.ts
+    if (rejectedRequest) {
+      // REJECT_REQUEST of a request this account sent: the recipient (toUid) declined it.
+      if (id(data.fromUid) !== ownUid) return []
+      kind = 'friend_rejected'; target = id(data.toUid); at = row.ts
+    } else {
+      if (row.type !== 0) return [] // ADD only; SDK isSelf cannot identify who accepted.
+      kind = 'friend'; target = id(row.data) || id(row.threadId); at = row.ts
+    }
   } else return []
   if (!target || target === ownUid || target === '0') return []
   return [{ accountId, accountZaloUid: ownUid, targetZaloUid: target, kind, occurredAt: eventTime(at, receivedAt), messageIds }]
@@ -146,8 +229,9 @@ export function makeEngagementSource(ownUid: string | undefined | null, targetUi
 }
 export function engagementDisplay(value: ZaloEngagement | null | undefined, applicable: boolean): string {
   if (!applicable || !value) return ''
-  const marks = [[value.seen_at, 'Đã xem'], [value.responded_at, 'Đã phản hồi'], [value.reacted_at, 'Đã thả cảm xúc'], [value.friended_at, 'Đã kết bạn']]
-    .filter(([at]) => at).map(([at, label]) => `${label}: ${new Date(at!).toLocaleString('vi-VN')}`)
+  const marks = [[value.delivered_at, 'Đã nhận'], [value.seen_at, 'Đã xem'], [value.responded_at, 'Đã phản hồi'], [value.reacted_at, 'Đã thả cảm xúc'], [value.friended_at, 'Đã kết bạn'], [value.rejected_at, 'Đã từ chối kết bạn']]
+    // Giờ không đọc được (dữ liệu hỏng) thì bỏ, không hiện "Invalid Date".
+    .filter(([at]) => at && Number.isFinite(Date.parse(at))).map(([at, label]) => `${label}: ${new Date(at!).toLocaleString('vi-VN')}`)
   return marks.join('\n')
 }
 export const engagementApplicable = (actionCode?: string | null): boolean => ['zalo_message_friend', 'zalo_message_stranger', 'zalo_add_friend'].includes(actionCode || '')
@@ -195,7 +279,7 @@ export class EngagementWatchCache {
     for (const id of Array.from(ids || [])) {
       const item=this.rows.get(id)!, row=item.row
       if (at<Date.parse(row.sent_at) || at>Date.parse(row.tracking_until)) continue
-      if (event.kind==='friend' ? row.action_type!=='friend_request' : row.action_type!=='message') continue
+      if (isFriendEngagementKind(event.kind) ? row.action_type!=='friend_request' : row.action_type!=='message') continue
       if ((event.kind==='reaction' || event.kind==='seen') && !row.message_ids.some(id=>event.messageIds.includes(id))) continue
       this.rows.delete(id); this.rows.set(id,item)
       return true

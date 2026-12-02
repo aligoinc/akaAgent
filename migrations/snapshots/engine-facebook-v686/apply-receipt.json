@@ -1,0 +1,22 @@
+{
+  "migration": "migration_v686_engine_facebook_paste_click_fuzz_fixes",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-11-30 00:24:49",
+  "ledger_version": "20261129172449",
+  "ledger_statements_md5": "b3fc2cecfc052d2c9fc9f0180d6e4c4e",
+  "file_md5": "b3fc2cecfc052d2c9fc9f0180d6e4c4e",
+  "method": "MCP apply_migration, nguyên văn tệp (11.689 byte)",
+  "requested_by": "anh yêu cầu \"apply V686\" (30/11/2026)",
+  "preflight_read_only": "sổ chưa có v686 / v687; 2845 = cddbe17b…, 2847 = 0394ac66…, 28 = d6c5e9a5…, 30 = 4389c339…, fb_post_button = 563a21b3…, GroupPostSubmitButtonAfterClick = 39f5c603…, bước 2 / 3 = 0394ac66…",
+  "after": {
+    "block_2845": "a4567f7f8ab5afc92a6eb739fb5d5ab1",
+    "block_2847": "115315d194b0a4700076fef6f98d8a5e",
+    "block_28_30": "không đổi",
+    "fb_post_button": "3ad72e600cb7a356d2c9d252c9665242",
+    "GroupPostSubmitButtonAfterClick": "54f9161b12ab5f64ff9f8e41c08da813",
+    "steps_2_3_reviewed_code_md5": "115315d194b0a4700076fef6f98d8a5e"
+  },
+  "edge_logs_17_20_to_17_25_utc": "0 lỗi 5xx, p50 43–47 ms (chỉ dữ liệu, không nạp lại schema)",
+  "rollback": "migrations/rollback_v686_engine_facebook_paste_click_fuzz_fixes.sql",
+  "note": "Desktop nạp workflow / element khi mở lượt chạy: lượt mở trước 00:24 VN 30/11 vẫn chạy code cũ tới hết lượt."
+}

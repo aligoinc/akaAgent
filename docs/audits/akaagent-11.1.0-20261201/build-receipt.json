@@ -1,0 +1,2186 @@
+{
+  "version": "11.1.0",
+  "request": "Anh: \"Deploy + build hết\" (01/12/2026): deploy ChatApi (api, worker), Chat Web, Web, rồi build Desktop Windows x64, macOS ARM64, macOS Intel và App Server nội bộ từ dev_3 mới nhất.",
+  "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.1.0",
+  "worktree_used": true,
+  "source_branch": "codex/release-11.1.0",
+  "source_commit": "367808f62718a0ddc11e3d129589f4ac6fd195de",
+  "source_base_commit": "aadd5750cccadeba56a039b9ad848d98cb70b76d",
+  "source_base_ref": "origin/dev_3 (sau PR #872)",
+  "version_commit_files": [
+    "package.json",
+    "package-lock.json",
+    "version.txt"
+  ],
+  "version_note": "Commit 367808f6 chỉ đổi version 11.0.0 → 11.1.0.",
+  "new_since_1100": [
+    "#863 / #864 / #868 / #869 Trợ lý aka chủ động (V697; Desktop: loại assistant.proactive ở chuông + thông báo nổi, thẻ mời cài app iPhone)",
+    "#866 V696 form chiến dịch Facebook trên Web (chỉ DB)",
+    "#867 ba chỗ engine Zalo xử lý sai nguyên nhân (V698; lõi + cổng Desktop / App Server + chặn lúc lưu)",
+    "#870 form Quản lý proxy: nút Tạo / Lưu không bị khuất khi cửa sổ thấp",
+    "#871 V702, #872 V703 (chỉ dữ liệu)"
+  ],
+  "dependencies": "npm ci trong worktree 01/12 (exit 0, 01-npm-ci.log); better-sqlite3 dựng lại cho Electron arm64, checksum ced697fcad5f7ba0…",
+  "build_window_vn": "2026-12-01 19:07:21 - 19:11:39",
+  "build_input_manifest": {
+    "files": 2291,
+    "scope": "file Git theo dõi dưới src/, scripts/, build/, packages/ và 9 file cấu hình gốc",
+    "sha256_before": "b272f92def3d5b987b89f2f521bf089b8540b06c7a60ea3a1f69c7a2c6bd395c",
+    "sha256_after": "b272f92def3d5b987b89f2f521bf089b8540b06c7a60ea3a1f69c7a2c6bd395c",
+    "identical": true
+  },
+  "checks_summary": {
+    "steps": 242,
+    "passed": 213,
+    "failed_explained": 29,
+    "same_as_1100": 28,
+    "note": "Chạy liền 19:13-20:14 VN, tách khỏi phiên (nohup), sau khi mọi build xong."
+  },
+  "checks_passed": [
+    "typecheck-node",
+    "typecheck-web",
+    "snapshot-smoke",
+    "idle-reads-smoke",
+    "server-rest-smoke",
+    "listener-stop-smoke",
+    "media-timeout-smoke",
+    "engine-desktop-smoke",
+    "renewal-reminder-smoke",
+    "member-matches-smoke",
+    "zalo-server-on-fly-login-smoke",
+    "account-snapshot-chat-sync-smoke",
+    "result-actions-service-smoke",
+    "result-actions-ui-smoke",
+    "aff-partner-smoke",
+    "engine-check-all",
+    "repeat-v561-smoke",
+    "repeat-ui-smoke",
+    "fb-sql-smoke",
+    "fb-copy-smoke",
+    "fb-core-smoke",
+    "fb-error-signs-smoke",
+    "fb-policy-parity-smoke",
+    "fb-legacy-catalog-smoke",
+    "fb-v563-smoke",
+    "fb-desktop-fb-smoke",
+    "fb-workflow-hooks-smoke",
+    "fb-page-trace-smoke",
+    "fb-screenshots-smoke",
+    "fb-autocheck-smoke",
+    "fb-wait-reason-smoke",
+    "fb-scenarios",
+    "engine-scenarios-fb-repeat",
+    "fb-v564-smoke",
+    "zalo-qr-proxy-reject-smoke",
+    "sleep-guard-smoke",
+    "fb-v575-smoke",
+    "fb-progress-format-smoke",
+    "fb-electron-real-smoke",
+    "fb-scenarios-prod-db",
+    "fb-search-admins-smoke",
+    "fb-search-export-logic-smoke",
+    "found-data-export-ui-smoke",
+    "fb-search-card-parser-smoke",
+    "fb-search-card-service-smoke",
+    "engine-scenarios-prod-db",
+    "target-check-v571-smoke",
+    "fb-v572-smoke",
+    "send-exclusion-v573-smoke",
+    "fb-error-watch-smoke",
+    "fb-error-watch-agent-smoke",
+    "orphan-runs-v576-smoke",
+    "v581-smoke",
+    "fb-business-token-v589-smoke",
+    "ai-chat-desktop-image-smoke",
+    "ai-chat-edge-image-smoke",
+    "ai-chat-images-ui-smoke",
+    "fb-clock-rollback-smoke",
+    "multi-slot-v585-smoke",
+    "repeat-v561-with-v585-smoke",
+    "error-review-v588-smoke",
+    "engine-error-review-ui-smoke",
+    "upgrade-portal-ui-smoke",
+    "fb-v591-smoke",
+    "fb-scenarios-interrupt",
+    "error-watch-v593-smoke",
+    "error-watch-v594-smoke",
+    "error-watch-v599-smoke",
+    "error-watch-v602-smoke",
+    "fb-v598-smoke",
+    "fb-v597-smoke",
+    "fb-v603-smoke",
+    "facebook-messages-smoke",
+    "data-scan-browser-help-smoke",
+    "engine-v601-smoke",
+    "facebook-tab-login-probe-smoke",
+    "fb-v607-smoke",
+    "find-data-app-smoke",
+    "find-data-v608-test",
+    "find-data-group-admin-smoke",
+    "find-data-form-bundle-ui-smoke",
+    "find-data-form-group-admin-ui-smoke",
+    "account-actions-smoke",
+    "limit-progress-smoke",
+    "engagement-config-bound-smoke",
+    "engagement-config-bound-real-fetch",
+    "engagement-chaos-sim",
+    "engagement-v615-smoke",
+    "fb-v616-smoke",
+    "fb-v617-smoke",
+    "web-scan-v618-smoke",
+    "web-scan-runner-smoke",
+    "web-scan-push-smoke",
+    "web-scan-form-ui-smoke",
+    "server-rest-smoke-patched",
+    "post-bump-fixes-smoke-patched",
+    "post-bump-rotation-smoke-patched",
+    "upgrade-portal-smoke-patched",
+    "akabiz-auto-sync-desktop-smoke",
+    "akabiz-auto-sync-ui-smoke",
+    "notification-toast-smoke",
+    "notification-toast-ui-smoke",
+    "notification-v621-smoke",
+    "notification-v622-smoke",
+    "notification-v624-smoke",
+    "campaign-result-groups-desktop-smoke",
+    "campaign-result-groups-ui-smoke",
+    "journey-web-embed-electron-smoke",
+    "fb-ai-filter-form-helpers-smoke",
+    "fb-ai-filter-v641-blocks-smoke",
+    "fb-ai-filter-v643-schema-check",
+    "zalo-partial-send-log-smoke",
+    "zalo-stranger-media-pacing-smoke",
+    "zalo-stranger-media-pacing-ui-smoke",
+    "content-syntax-desktop-smoke",
+    "content-syntax-fuzz",
+    "campaign-schedule-fixes-smoke",
+    "recurring-refresh-v650-smoke",
+    "schedule-fixes-sim",
+    "email-prompt-desktop-smoke",
+    "email-prompt-v652-sql",
+    "zalo-received-marks-smoke",
+    "send-exclusion-multi-zalo-smoke",
+    "send-exclusion-v654-smoke",
+    "send-exclusion-v655-smoke",
+    "send-exclusion-v657-smoke",
+    "fb-v658-smoke",
+    "fb-v659-smoke",
+    "error-watch-v661-smoke",
+    "zalo-tag-runtime-smoke",
+    "zalo-tag-runtime-fuzz",
+    "zalo-tag-fly-fuzz",
+    "sheet-sync-rows-smoke",
+    "sheet-sync-test-v662",
+    "sheet-sync-test-v664",
+    "proxy-shared-desktop-smoke",
+    "proxy-v665-sql",
+    "fb-v663-smoke",
+    "fb-v663-electron-smoke",
+    "send-exclusion-v666-smoke",
+    "send-exclusion-v657-with-v666",
+    "send-exclusion-runtime-smoke",
+    "send-exclusion-smoke-test",
+    "engine-v504-smoke",
+    "server-runtime-v667-smoke",
+    "server-runtime-runner-smoke",
+    "server-runtime-scheduler-smoke",
+    "zalo-group-member-gid-smoke",
+    "send-exclusion-gid-trust-smoke",
+    "parallel-run-v670-smoke",
+    "parallel-run-v670-apply-smoke",
+    "parallel-run-desktop-smoke",
+    "parallel-run-desktop-runner-smoke",
+    "parallel-run-ui-smoke",
+    "parallel-run-scenarios",
+    "zalo-tag-cach-a-engine-fuzz",
+    "zalo-tag-cach-a-policy-fuzz",
+    "engine-v671-smoke",
+    "engine-desktop-smoke-r2",
+    "facebook-messages-menu-ui-smoke",
+    "fb-v673-smoke",
+    "end-date-v674-smoke",
+    "v675-sequence-grants",
+    "schedule-end-smoke",
+    "schedule-end-ui-smoke",
+    "schedule-end-ui-fuzz",
+    "event-bot-desktop-runtime-smoke",
+    "send-exclusion-v676-smoke",
+    "send-exclusion-v657-with-v676",
+    "server-health-monitor-smoke",
+    "account-hold-v681-smoke",
+    "stale-running-account-smoke",
+    "engine-scenarios-account-hold",
+    "uid-account-guard-desktop-smoke",
+    "uid-account-guard-fuzz",
+    "delivery-cooldown-v682-smoke",
+    "fb-v683-smoke",
+    "fb-v684-smoke",
+    "fb-v685-smoke",
+    "fb-v686-smoke",
+    "fb-page-identity-restore-smoke",
+    "ai-chat-guide-contract-smoke",
+    "staff-management-smoke",
+    "media-network-v687-smoke",
+    "fb-block-read-v689-smoke",
+    "fb-content-index-v690-smoke",
+    "fb-v688-smoke",
+    "zalo-web-attach-smoke",
+    "zalo-web-attach-electron-smoke",
+    "keyword-bot-match-golden",
+    "keyword-bot-match-fuzz",
+    "keyword-bot-v692-smoke",
+    "keyword-bot-v693-smoke",
+    "keyword-bot-v695-smoke",
+    "keyword-bot-host-smoke",
+    "keyword-bot-runtime-smoke",
+    "keyword-bot-ui-smoke",
+    "keyword-bot-messenger-electron-smoke",
+    "keyword-bot-e2e-fuzz",
+    "email-send-failure-smoke",
+    "email-sender-failure-scheduler-smoke",
+    "email-suppressions-v694-smoke",
+    "email-tracking-v691-smoke",
+    "iphone-invite-ui-smoke",
+    "web-facebook-form-v696-sql",
+    "wrong-cause-v698-smoke",
+    "engine-scenarios-v698",
+    "uid-account-guard-fuzz-v698",
+    "proxy-manager-ui-smoke",
+    "fb-v702-smoke",
+    "fb-v702-electron-smoke",
+    "fb-v703-smoke",
+    "fb-v703-electron-smoke"
+  ],
+  "checks_failed_explained": {
+    "share-repeat-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-share-repeat-smoke.log).",
+    "session-clock-skew-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-session-clock-skew-smoke.log).",
+    "message-status-sync-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-message-status-sync-smoke.log).",
+    "repeat-scheduler-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-repeat-scheduler-smoke.log).",
+    "repeat-runtime-e2e": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-repeat-runtime-e2e.log).",
+    "fb-replay": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-replay.log).",
+    "fb-replay-20261118": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-replay-20261118.log).",
+    "post-bump-fixes-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-post-bump-fixes-smoke.log).",
+    "post-bump-rotation-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-post-bump-rotation-smoke.log).",
+    "post-bump-rotation-replay": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-post-bump-rotation-replay.log).",
+    "upgrade-portal-desktop-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-upgrade-portal-desktop-smoke.log).",
+    "pending-reason-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-pending-reason-smoke.log).",
+    "engagement-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-engagement-smoke.log).",
+    "post-bump-rotation-replay-patched": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-post-bump-rotation-replay-patched.log).",
+    "fb-ai-filter-test-v641": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-ai-filter-test-v641.log).",
+    "fb-ai-filter-test-v641_paste": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-ai-filter-test-v641_paste.log).",
+    "fb-ai-filter-test-v643": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-ai-filter-test-v643.log).",
+    "fb-ai-filter-test-v644": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-ai-filter-test-v644.log).",
+    "fb-ai-filter-test-v645": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-ai-filter-test-v645.log).",
+    "fb-ai-filter-test-v646": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-ai-filter-test-v646.log).",
+    "campaign-schedule-ai-ui-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-campaign-schedule-ai-ui-smoke.log).",
+    "email-prompt-ui-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-email-prompt-ui-smoke.log).",
+    "zalo-received-marks-fuzz": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-zalo-received-marks-fuzz.log).",
+    "send-exclusion-card-ui-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-send-exclusion-card-ui-smoke.log).",
+    "zalo-tag-v660-sql": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-zalo-tag-v660-sql.log).",
+    "sheet-sync-ui-smoke": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-sheet-sync-ui-smoke.log).",
+    "event-bot-v672-sql": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-event-bot-v672-sql.log).",
+    "fb-page-identity-smoke-test": "Như 11.0.0 (dòng lỗi đầu tiên giống hệt sau khi bỏ đường dẫn tạm; so dist/build-11.0.0-work/03-fb-page-identity-smoke-test.log).",
+    "assistant-proactive-v697-sql": "Bài mới (#863). pgenv.sh dùng \"${AS[@]}\" rỗng dưới set -u, hỏng trên bash 3.2 của Mac; bản chép bash32/smoke_v697.sh đạt 72 ca (03r-assistant-proactive-v697-bash32.log)."
+  },
+  "reruns_outside_run_checks": [
+    {
+      "label": "share-repeat-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-repeat/zalo-share-repeat-smoke-test.cjs (bản chép: thêm hàm giả handleRecurringRefreshAfterCompletion)",
+      "time_vn": "20:14:34-20:14:34",
+      "result": "exit=0"
+    },
+    {
+      "label": "repeat-scheduler-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-repeat/campaign-repeat-scheduler-smoke.cjs (bản chép: thêm hàm giả handleRecurringRefreshAfterCompletion)",
+      "time_vn": "20:14:34-20:14:35",
+      "result": "exit=0"
+    },
+    {
+      "label": "repeat-runtime-e2e-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-repeat/campaign-repeat-runtime-e2e.cjs (bản chép: thêm hàm giả handleRecurringRefreshAfterCompletion)",
+      "time_vn": "20:14:35-20:14:38",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-test-v641-pguser",
+      "command": "env LC_ALL=C PGUSER=postgres PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v641.py (PGUSER=postgres: initdb tạo user postgres, psql mặc định dùng user của máy)",
+      "time_vn": "20:14:38-20:14:40",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-test-v641_paste-pguser",
+      "command": "env LC_ALL=C PGUSER=postgres PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v641_paste.py (PGUSER=postgres: initdb tạo user postgres, psql mặc định dùng user của máy)",
+      "time_vn": "20:14:40-20:14:41",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-test-v643-pguser",
+      "command": "env LC_ALL=C PGUSER=postgres PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v643.py (PGUSER=postgres: initdb tạo user postgres, psql mặc định dùng user của máy)",
+      "time_vn": "20:14:41-20:14:42",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-test-v644-pguser",
+      "command": "env LC_ALL=C PGUSER=postgres PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v644.py (PGUSER=postgres: initdb tạo user postgres, psql mặc định dùng user của máy)",
+      "time_vn": "20:14:42-20:14:43",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-test-v645-pguser",
+      "command": "env LC_ALL=C PGUSER=postgres PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v645.py (PGUSER=postgres: initdb tạo user postgres, psql mặc định dùng user của máy)",
+      "time_vn": "20:14:43-20:14:45",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-test-v646-pguser",
+      "command": "env LC_ALL=C PGUSER=postgres PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v646.py (PGUSER=postgres: initdb tạo user postgres, psql mặc định dùng user của máy)",
+      "time_vn": "20:14:45-20:14:46",
+      "result": "exit=0"
+    },
+    {
+      "label": "campaign-schedule-ai-ui-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-schedule-ai-clock/run-campaign-schedule-ai-ui-smoke.cjs (bản chép: đồng hồ trang thử về 14/10/2026, bỏ ca xoá ngày kết thúc)",
+      "time_vn": "20:14:46-20:15:56",
+      "result": "exit=0"
+    },
+    {
+      "label": "email-prompt-ui-smoke-chrome",
+      "command": "env EMAIL_PROMPT_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/staff-email-prompt/run-email-prompt-ui-smoke.cjs (Chrome của máy qua EMAIL_PROMPT_UI_CHROMIUM (máy không có Chromium riêng của Playwright))",
+      "time_vn": "20:15:56-20:16:43",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-card-ui-smoke-chrome",
+      "command": "env SX_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-send-exclusion-card-ui-smoke.cjs (Chrome của máy qua SX_UI_CHROMIUM)",
+      "time_vn": "20:16:43-20:16:48",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-received-marks-fuzz-pg17",
+      "command": "env LC_ALL=C node scripts/zalo-received-marks/fuzz-loop.cjs --rounds 1 --seed 1 --webapp /private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/dep1201/web-img --pgbin /opt/homebrew/opt/postgresql@17/bin (--pgbin PG17 Homebrew (mặc định /usr/lib/postgresql/16/bin))",
+      "time_vn": "20:16:48-20:16:50",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-tag-v660-sql-bash32",
+      "command": "env PGBIN=/opt/homebrew/opt/postgresql@17/bin bash /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/bash32/v660-smoke.sh (bản chép cho bash 3.2: mảng RUN rỗng dưới set -u)",
+      "time_vn": "20:16:50-20:16:51",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-tag-fly-fuzz-chat-dev",
+      "command": "node scripts/zalo-tag-sync/fly-tag-sync-fuzz.cjs (CHAT_REPO = bản ChatApi dev d82d9c35 đã npm ci)",
+      "time_vn": "20:16:51-20:16:51",
+      "result": "exit=0"
+    },
+    {
+      "label": "session-clock-skew-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-session/scripts/desktop-session-rls/session-clock-skew-smoke.cjs (bản chép: giả module ../../shared/campaignSendExclusion mà supabaseClient.ts (#804) import thêm)",
+      "time_vn": "20:16:51-20:16:52",
+      "result": "exit=0"
+    },
+    {
+      "label": "notification-v622-smoke-short-offsets",
+      "command": "env LC_ALL=C NOTIFY_PG_BIN=/opt/homebrew/opt/postgresql@17/bin bash /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-v622/smoke_v622_short_offsets.sh (bản chép mốc +20/+40 phút: bài gốc hỏng theo giờ chạy từ 21:00 VN)",
+      "time_vn": "20:16:52-20:16:53",
+      "result": "exit=0"
+    },
+    {
+      "label": "sheet-sync-ui-smoke-chrome",
+      "command": "env NODE_PATH=/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.1.0/node_modules SHEET_SYNC_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-sheet-sync/run-campaign-sheet-sync-ui-smoke.cjs (bản chép: Chrome của máy qua SHEET_SYNC_UI_CHROMIUM (bài gốc chỉ nhận /opt/pw-browsers/chromium hoặc Chromium riêng của Playwright))",
+      "time_vn": "20:16:53-20:16:56",
+      "result": "exit=0"
+    },
+    {
+      "label": "event-bot-v672-sql-bash32",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin bash /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/bash32/v672-smoke.sh (bản chép cho bash 3.2: mảng RUN rỗng dưới set -u)",
+      "time_vn": "20:16:56-20:16:59",
+      "result": "exit=0"
+    },
+    {
+      "label": "schedule-end-ui-fuzz-webapp-scripts",
+      "command": "env SCHEDULE_END_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/campaign-schedule-end-ui-fuzz.cjs 1 (WEBAPP_REPO có thêm scripts/campaign-schedule-end-fuzz của 3cd551b2)",
+      "time_vn": "20:16:59-20:17:55",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v663-smoke-idle",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v663-smoke.cjs (chạy lại khi máy không chạy bài nặng khác)",
+      "time_vn": "20:17:55-20:18:45",
+      "result": "exit=0"
+    },
+    {
+      "label": "upgrade-portal-ui-smoke-idle",
+      "command": "env UPGRADE_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-upgrade-portal-ui-smoke.cjs (chạy lại khi máy rảnh hơn)",
+      "time_vn": "20:18:45-20:18:48",
+      "result": "exit=0"
+    },
+    {
+      "label": "data-scan-browser-help-smoke-idle",
+      "command": "node scripts/data-scan-browser-help-smoke.cjs (chạy lại khi máy rảnh hơn)",
+      "time_vn": "20:18:48-20:19:35",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v684-smoke-idle",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v684-smoke.cjs (chạy lại khi máy rảnh hơn)",
+      "time_vn": "20:19:35-20:20:44",
+      "result": "exit=0"
+    }
+  ],
+  "reruns_note": "Mọi bước chạy lại đều đạt. V697 SQL chạy lại ngoài run-reruns.sh (03r-assistant-proactive-v697-bash32.log).",
+  "desktop": {
+    "checks": {
+      "typecheck_node": "passed",
+      "typecheck_renderer": "passed",
+      "packaged_output_parity": "passed",
+      "desktop_secret_absence": "passed",
+      "source_markers": "passed",
+      "existing_installers_preserved": 20,
+      "host_native_restored": true
+    },
+    "source_markers_kept": "Dấu giữ từ 9.9.0 (ghi cứng trong verify-build.cjs) + dấu mới của 10.8.0 (hai lần), 10.9.0 và 11.0.0",
+    "markers_prev_files_missing": [
+      "dist/build-10.0.0-work/markers-new.json",
+      "dist/build-10.1.0-work/markers-new.json",
+      "dist/build-10.2.0-work/markers-new.json",
+      "dist/build-10.3.0-work/markers-new.json",
+      "dist/build-10.4.0-work/markers-new.json",
+      "dist/build-10.5.0-work/markers-new.json",
+      "dist/build-10.6.0-work/markers-new.json",
+      "dist/build-10.7.0-work/markers-new.json"
+    ],
+    "source_markers_new": [
+      {
+        "where": "renderer",
+        "marker": "https://apps.apple.com/vn/app/akabiz-agent/id6814697156",
+        "pr": "#863 Trợ lý aka chủ động (V697)"
+      },
+      {
+        "where": "renderer",
+        "marker": "Mã QR tải app akaBiz Agent trên App Store",
+        "pr": "#863 Trợ lý aka chủ động (V697)"
+      },
+      {
+        "where": "renderer",
+        "marker": "Cài app akaBiz Agent trên iPhone",
+        "pr": "#863 Trợ lý aka chủ động (V697)"
+      },
+      {
+        "where": "main",
+        "marker": "aka-agent.zalo.groupLink",
+        "pr": "#867 Thêm thành viên / gửi chia sẻ / hết phiên (V698)"
+      },
+      {
+        "where": "main",
+        "marker": "add_member_group_link",
+        "pr": "#867 Thêm thành viên / gửi chia sẻ / hết phiên (V698)"
+      }
+    ],
+    "baseline": "out/main/index.js và .js của out/renderer giải nén từ app.asar Mac ARM64 của worktree release-11.0.0 (cùng lần build với akaAgent.dmg 6ebd0124… trên feed)",
+    "artifacts": [
+      {
+        "id": "win",
+        "platform": "Windows x64",
+        "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.1.0/dist/akaAgent-Setup-11.1.0.exe",
+        "version": "11.1.0",
+        "resource_version": "11.1.0",
+        "main": "./out/main/index.js",
+        "packaged_output_files": 108,
+        "credential_scan_files": 627,
+        "credential_checks": {
+          "server_private_resource_absent": true,
+          "service_role_jwt_absent": true,
+          "supabase_secret_token_absent": true,
+          "previous_anon_absent": true
+        },
+        "source_markers_checked": 52,
+        "new_markers_absent_in_1050": true,
+        "windows_execution_tested": false,
+        "pe_versions": {
+          "installer": {
+            "version": "11.1.0",
+            "file_version_ms": 720897,
+            "string_file_version": [
+              "11.1.0"
+            ],
+            "string_product_version": [
+              "11.1.0"
+            ],
+            "machine": "14c",
+            "authenticode_present": false
+          },
+          "app": {
+            "version": "11.1.0",
+            "file_version_ms": 720897,
+            "string_file_version": [
+              "11.1.0"
+            ],
+            "string_product_version": [
+              "11.1.0.0"
+            ],
+            "machine": "8664",
+            "authenticode_present": false
+          }
+        },
+        "installer_payload_parity": true,
+        "bytes": 153800320,
+        "sha256": "0dd6565880098f2852c72b12b50e867ad3fafe7bf251213bdb4d6792f2a74781",
+        "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0/akaAgent-Setup-11.1.0.exe"
+      },
+      {
+        "id": "arm",
+        "platform": "macOS ARM64",
+        "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.1.0/dist/akaAgent.dmg",
+        "version": "11.1.0",
+        "resource_version": "11.1.0",
+        "main": "./out/main/index.js",
+        "packaged_output_files": 108,
+        "credential_scan_files": 631,
+        "credential_checks": {
+          "server_private_resource_absent": true,
+          "service_role_jwt_absent": true,
+          "supabase_secret_token_absent": true,
+          "previous_anon_absent": true
+        },
+        "source_markers_checked": 52,
+        "new_markers_absent_in_1050": true,
+        "windows_execution_tested": false,
+        "native_modules_checked": 2,
+        "mac_checks": {
+          "architecture": "arm64",
+          "bundle_short_version": "11.1.0",
+          "bundle_version": "11.1.0",
+          "signature": "ad-hoc verified",
+          "native_sqlite_load": true,
+          "dmg_checksum": true,
+          "mounted_payload_parity": true,
+          "apple_notarized": false
+        },
+        "bytes": 183348523,
+        "sha256": "5e34475929aca5e605ca7813b0a275bbb47af42475873204bc6d447d7f9aed82",
+        "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0/akaAgent.dmg"
+      },
+      {
+        "id": "intel",
+        "platform": "macOS Intel x64",
+        "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.1.0/dist/akaAgentIntel.dmg",
+        "version": "11.1.0",
+        "resource_version": "11.1.0",
+        "main": "./out/main/index.js",
+        "packaged_output_files": 108,
+        "credential_scan_files": 631,
+        "credential_checks": {
+          "server_private_resource_absent": true,
+          "service_role_jwt_absent": true,
+          "supabase_secret_token_absent": true,
+          "previous_anon_absent": true
+        },
+        "source_markers_checked": 52,
+        "new_markers_absent_in_1050": true,
+        "windows_execution_tested": false,
+        "native_modules_checked": 2,
+        "mac_checks": {
+          "architecture": "x86_64",
+          "bundle_short_version": "11.1.0",
+          "bundle_version": "11.1.0",
+          "signature": "ad-hoc verified",
+          "native_sqlite_load": true,
+          "dmg_checksum": true,
+          "mounted_payload_parity": true,
+          "apple_notarized": false
+        },
+        "bytes": 190506407,
+        "sha256": "e5160b9b7ccc1490be31a9576139afc36705245fd627a7c7f3b1aaef4129ac08",
+        "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0/akaAgentIntel.dmg"
+      }
+    ]
+  },
+  "app_server": {
+    "built": true,
+    "file": "dist-server/akaAgent-Zalo-Server-Internal-Setup-11.1.0.exe",
+    "bytes": 140689847,
+    "sha256": "af49a2772e781ba80da1254415ca0598755fba14fbd07468d62c9057b216bafe",
+    "private_evidence": "dist-server/private/2026-12-01T12-10-47-346Z",
+    "previous_server": {
+      "version": "10.9.0",
+      "source_commit": "1e2690fb",
+      "installed_on_vps": "khoảng 17:48 VN 27/11"
+    },
+    "graph_files": 279,
+    "changed_since_server_1090": [
+      "packages/campaign-engine/src/zalo/addGroupMember.ts",
+      "src/main/data/repositories/blockRepository.ts",
+      "src/main/data/repositories/emailSuppressionRepository.ts",
+      "src/main/engineAdapters/desktopEngineData.ts",
+      "src/main/engineAdapters/desktopZaloPort.ts",
+      "src/main/engineAdapters/facebook/errorScreenshots.ts",
+      "src/main/engineAdapters/facebook/identityMarker.ts",
+      "src/main/services/campaignScheduler.ts",
+      "src/main/services/emailSendFailure.ts",
+      "src/main/services/facebookCampaignPageIdentity.ts",
+      "src/main/services/supabase.ts",
+      "src/main/services/zaloGroupLinkError.ts",
+      "src/main/services/zaloRuntimeService.ts",
+      "src/main/services/zaloWebRuntimeService.ts",
+      "src/main/v2/runtime/backgroundPageManager.ts",
+      "src/main/v2/runtime/workflowEngine.ts",
+      "src/shared/emailSuppressions.ts"
+    ],
+    "checks": {
+      "windows_x64": true,
+      "installer_payload_parity": true,
+      "clean_host_credential_loading": true,
+      "server_main_parity": true,
+      "credential_absent_from_source_desktop_and_js": true,
+      "source_and_output_files_scanned": 5818,
+      "git_ignored": true,
+      "existing_server_installers_unchanged": true,
+      "host_native_restored": true
+    },
+    "installed_on_vps": false,
+    "note": "Bộ cài App Server có sẵn khoá backend: chỉ cài lên VPS, không phát hành."
+  },
+  "existing_installers": {
+    "checked_unchanged": 20,
+    "note": "Bộ cài .exe/.dmg còn trong dist/ và dist-server/ của repo chính giữ nguyên checksum sau build"
+  },
+  "main_checkout": {
+    "note": "Không sửa code, không commit, không đổi nhánh checkout chính.",
+    "before": {
+      "head": "aadd5750cccadeba56a039b9ad848d98cb70b76d",
+      "branch": "dev_3",
+      "claude_md_sha256": "de7e7631ae82619ad9d3deb5db562ce61fc297692dede38b983dfedcf561a76a",
+      "status_short": "M CLAUDE.md"
+    },
+    "after": {
+      "head": "aadd5750cccadeba56a039b9ad848d98cb70b76d",
+      "branch": "dev_3",
+      "claude_md_sha256": "23bab4104d274902acec68557eb65d86090023a69379cf004b33f13b9016618e",
+      "status_short": "M CLAUDE.md"
+    }
+  },
+  "commands": [
+    {
+      "label": "typecheck-node",
+      "command": "npx tsc --noEmit -p tsconfig.node.json",
+      "time_vn": "19:12:59-19:13:01",
+      "result": "exit=0"
+    },
+    {
+      "label": "typecheck-web",
+      "command": "npx tsc --noEmit -p tsconfig.web.json",
+      "time_vn": "19:13:01-19:13:03",
+      "result": "exit=0"
+    },
+    {
+      "label": "snapshot-smoke",
+      "command": "node scripts/desktop-runtime-snapshot-smoke.cjs",
+      "time_vn": "19:13:03-19:13:03",
+      "result": "exit=0"
+    },
+    {
+      "label": "idle-reads-smoke",
+      "command": "node scripts/desktop-ui-idle-reads-logic-smoke.cjs",
+      "time_vn": "19:13:03-19:13:03",
+      "result": "exit=0"
+    },
+    {
+      "label": "share-repeat-smoke",
+      "command": "node scripts/zalo-share-repeat-smoke-test.cjs",
+      "time_vn": "19:13:03-19:13:04",
+      "result": "exit=1"
+    },
+    {
+      "label": "server-rest-smoke",
+      "command": "node scripts/server-rest-request-reduction-smoke.cjs",
+      "time_vn": "19:13:04-19:13:04",
+      "result": "exit=0"
+    },
+    {
+      "label": "listener-stop-smoke",
+      "command": "node scripts/zalo-listener-stop-retry-smoke.cjs",
+      "time_vn": "19:13:04-19:13:15",
+      "result": "exit=0"
+    },
+    {
+      "label": "session-clock-skew-smoke",
+      "command": "node scripts/desktop-session-rls/session-clock-skew-smoke.cjs",
+      "time_vn": "19:13:15-19:13:15",
+      "result": "exit=1"
+    },
+    {
+      "label": "media-timeout-smoke",
+      "command": "node scripts/campaign-media-timeout-smoke-test.cjs",
+      "time_vn": "19:13:15-19:13:16",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-desktop-smoke",
+      "command": "node scripts/campaign-engine-desktop-smoke.cjs",
+      "time_vn": "19:13:16-19:13:23",
+      "result": "exit=0"
+    },
+    {
+      "label": "renewal-reminder-smoke",
+      "command": "node scripts/renewal-reminder-desktop-smoke.cjs",
+      "time_vn": "19:13:23-19:13:23",
+      "result": "exit=0"
+    },
+    {
+      "label": "member-matches-smoke",
+      "command": "node scripts/data-group-member-matches-service-smoke.cjs",
+      "time_vn": "19:13:23-19:13:23",
+      "result": "exit=0"
+    },
+    {
+      "label": "message-status-sync-smoke",
+      "command": "node scripts/zalo-message-status-sync-smoke.cjs",
+      "time_vn": "19:13:23-19:13:24",
+      "result": "exit=1"
+    },
+    {
+      "label": "zalo-server-on-fly-login-smoke",
+      "command": "node scripts/zalo-server-on-fly-login-smoke.cjs",
+      "time_vn": "19:13:24-19:13:24",
+      "result": "exit=0"
+    },
+    {
+      "label": "account-snapshot-chat-sync-smoke",
+      "command": "node scripts/desktop-account-snapshot-chat-sync-smoke.cjs",
+      "time_vn": "19:13:24-19:13:24",
+      "result": "exit=0"
+    },
+    {
+      "label": "result-actions-service-smoke",
+      "command": "node scripts/campaign-result-actions-service-smoke.cjs",
+      "time_vn": "19:13:24-19:13:24",
+      "result": "exit=0"
+    },
+    {
+      "label": "result-actions-ui-smoke",
+      "command": "node scripts/run-campaign-result-actions-ui-smoke.cjs",
+      "time_vn": "19:13:24-19:13:32",
+      "result": "exit=0"
+    },
+    {
+      "label": "aff-partner-smoke",
+      "command": "node scripts/aff-partner-desktop-smoke.cjs",
+      "time_vn": "19:13:32-19:13:32",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-check-all",
+      "command": "node scripts/campaign-outcome-engine-check-all.cjs",
+      "time_vn": "19:13:32-19:15:02",
+      "result": "exit=0"
+    },
+    {
+      "label": "repeat-scheduler-smoke",
+      "command": "node scripts/campaign-repeat-scheduler-smoke.cjs",
+      "time_vn": "19:15:02-19:15:02",
+      "result": "exit=1"
+    },
+    {
+      "label": "repeat-v561-smoke",
+      "command": "node scripts/campaign-repeat-v561-smoke.cjs",
+      "time_vn": "19:15:02-19:15:06",
+      "result": "exit=0"
+    },
+    {
+      "label": "repeat-ui-smoke",
+      "command": "node scripts/run-campaign-repeat-ui-smoke.cjs",
+      "time_vn": "19:15:06-19:15:12",
+      "result": "exit=0"
+    },
+    {
+      "label": "repeat-runtime-e2e",
+      "command": "node scripts/campaign-repeat-runtime-e2e.cjs",
+      "time_vn": "19:15:12-19:15:15",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-sql-smoke",
+      "command": "node scripts/engine-v2-facebook/sql-smoke.cjs",
+      "time_vn": "19:15:15-19:15:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-copy-smoke",
+      "command": "node scripts/engine-v2-facebook/copy-smoke.cjs",
+      "time_vn": "19:15:18-19:15:21",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-core-smoke",
+      "command": "node scripts/engine-v2-facebook/core-smoke.cjs",
+      "time_vn": "19:15:21-19:15:25",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-error-signs-smoke",
+      "command": "node scripts/engine-v2-facebook/error-signs-smoke.cjs",
+      "time_vn": "19:15:25-19:15:25",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-policy-parity-smoke",
+      "command": "node scripts/engine-v2-facebook/policy-parity-smoke.cjs",
+      "time_vn": "19:15:25-19:15:32",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-legacy-catalog-smoke",
+      "command": "node scripts/engine-v2-facebook/legacy-catalog-smoke.cjs",
+      "time_vn": "19:15:32-19:15:36",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v563-smoke",
+      "command": "node scripts/engine-v2-facebook/v563-smoke.cjs",
+      "time_vn": "19:15:36-19:15:49",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-desktop-fb-smoke",
+      "command": "node scripts/engine-v2-facebook/desktop-fb-smoke.cjs",
+      "time_vn": "19:15:49-19:19:35",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-workflow-hooks-smoke",
+      "command": "node scripts/engine-v2-facebook/workflow-hooks-smoke.cjs",
+      "time_vn": "19:19:35-19:19:35",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-page-trace-smoke",
+      "command": "node scripts/engine-v2-facebook/page-trace-smoke.cjs",
+      "time_vn": "19:19:35-19:19:35",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-screenshots-smoke",
+      "command": "node scripts/engine-v2-facebook/screenshots-smoke.cjs",
+      "time_vn": "19:19:35-19:19:38",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-autocheck-smoke",
+      "command": "node scripts/engine-v2-facebook/autocheck-smoke.cjs",
+      "time_vn": "19:19:38-19:19:38",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-wait-reason-smoke",
+      "command": "node scripts/engine-v2-facebook/wait-reason-smoke.cjs",
+      "time_vn": "19:19:38-19:19:38",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-replay",
+      "command": "node scripts/engine-v2-facebook/replay.cjs /private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/replay-inputs/engine-v2-fb-replay-2026-11-16.json",
+      "time_vn": "19:19:38-19:19:38",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-scenarios",
+      "command": "node scripts/engine-v2-facebook/scenarios.cjs",
+      "time_vn": "19:19:38-19:20:08",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-scenarios-fb-repeat",
+      "command": "env SCENARIO_FACEBOOK_MIGRATIONS=1 SCENARIO_CAMPAIGN_REPEAT=1 node scripts/engine-v2-scenarios/run.cjs --skip-general",
+      "time_vn": "19:20:08-19:20:15",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v564-smoke",
+      "command": "node scripts/engine-v2-facebook/v564-smoke.cjs",
+      "time_vn": "19:20:15-19:20:20",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-qr-proxy-reject-smoke",
+      "command": "node scripts/zalo-qr-proxy-reject-smoke.cjs",
+      "time_vn": "19:20:20-19:20:20",
+      "result": "exit=0"
+    },
+    {
+      "label": "sleep-guard-smoke",
+      "command": "node scripts/desktop-sleep-guard-smoke.cjs",
+      "time_vn": "19:20:20-19:20:20",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v575-smoke",
+      "command": "node scripts/engine-v2-facebook/v575-smoke.cjs",
+      "time_vn": "19:20:20-19:20:31",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-progress-format-smoke",
+      "command": "node scripts/engine-v2-facebook/progress-format-smoke.cjs",
+      "time_vn": "19:20:31-19:20:32",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-electron-real-smoke",
+      "command": "node scripts/engine-v2-facebook/electron-real-smoke.cjs",
+      "time_vn": "19:20:32-19:21:16",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-replay-20261118",
+      "command": "node scripts/engine-v2-facebook/replay.cjs /private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/replay-inputs/engine-v2-fb-replay-2026-11-18.json",
+      "time_vn": "19:21:16-19:21:16",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-scenarios-prod-db",
+      "command": "env FB_SCENARIO_ORPHAN_RUNS=1 node scripts/engine-v2-facebook/scenarios.cjs --seeds 20 --crash 0.08 --dbchaos 0.05",
+      "time_vn": "19:21:16-19:25:09",
+      "result": "exit=0"
+    },
+    {
+      "label": "post-bump-fixes-smoke",
+      "command": "node scripts/post-bump-fixes-smoke.cjs",
+      "time_vn": "19:25:09-19:25:09",
+      "result": "exit=1"
+    },
+    {
+      "label": "post-bump-rotation-smoke",
+      "command": "node scripts/post-bump-content-rotation-smoke.cjs",
+      "time_vn": "19:25:09-19:25:12",
+      "result": "exit=1"
+    },
+    {
+      "label": "post-bump-rotation-replay",
+      "command": "node scripts/post-bump-content-rotation-replay.cjs /private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/replay-inputs/post-bump-20261118.json --out /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/post-bump-rotation-replay.json",
+      "time_vn": "19:25:12-19:25:12",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-search-admins-smoke",
+      "command": "env LC_ALL=C node scripts/facebook-search-groups/admins-smoke.cjs",
+      "time_vn": "19:25:12-19:25:59",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-search-export-logic-smoke",
+      "command": "node scripts/facebook-search-groups/export-logic-smoke.cjs",
+      "time_vn": "19:25:59-19:26:00",
+      "result": "exit=0"
+    },
+    {
+      "label": "found-data-export-ui-smoke",
+      "command": "node scripts/run-campaign-found-data-export-ui-smoke.cjs",
+      "time_vn": "19:26:00-19:26:07",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-search-card-parser-smoke",
+      "command": "node scripts/facebook-search-groups/card-parser-smoke.cjs",
+      "time_vn": "19:26:07-19:26:07",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-search-card-service-smoke",
+      "command": "node scripts/facebook-search-groups/card-service-smoke.cjs",
+      "time_vn": "19:26:07-19:26:09",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-scenarios-prod-db",
+      "command": "env SCENARIO_FACEBOOK_MIGRATIONS=1 SCENARIO_CAMPAIGN_REPEAT=1 SCENARIO_TARGET_CHECK=1 SCENARIO_V575=1 SCENARIO_V581=1 SCENARIO_ORPHAN_RUNS=1 SCENARIO_MULTI_SLOT_ARRAY=1 node scripts/engine-v2-scenarios/run.cjs",
+      "time_vn": "19:26:09-19:26:25",
+      "result": "exit=0"
+    },
+    {
+      "label": "target-check-v571-smoke",
+      "command": "node scripts/engine-v2-target-check-v571-smoke.cjs",
+      "time_vn": "19:26:25-19:26:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v572-smoke",
+      "command": "node scripts/engine-v2-facebook/v572-smoke.cjs",
+      "time_vn": "19:26:28-19:27:20",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-v573-smoke",
+      "command": "node scripts/send-exclusion-v573-smoke.cjs",
+      "time_vn": "19:27:20-19:27:21",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-error-watch-smoke",
+      "command": "node scripts/engine-v2-facebook/error-watch-smoke.cjs",
+      "time_vn": "19:27:21-19:27:24",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-error-watch-agent-smoke",
+      "command": "node scripts/engine-v2-facebook/error-watch-agent-smoke.cjs",
+      "time_vn": "19:27:24-19:27:27",
+      "result": "exit=0"
+    },
+    {
+      "label": "orphan-runs-v576-smoke",
+      "command": "node scripts/engine-v2-orphan-runs-v576-smoke.cjs",
+      "time_vn": "19:27:27-19:27:52",
+      "result": "exit=0"
+    },
+    {
+      "label": "v581-smoke",
+      "command": "env LC_ALL=C node scripts/campaign-outcome-engine-v581-smoke.cjs",
+      "time_vn": "19:27:52-19:27:59",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-business-token-v589-smoke",
+      "command": "env LC_ALL=C node scripts/facebook-business-token-v589-smoke.cjs",
+      "time_vn": "19:27:59-19:28:00",
+      "result": "exit=0"
+    },
+    {
+      "label": "ai-chat-desktop-image-smoke",
+      "command": "bash scripts/ai-chat/desktop_image_smoke.sh",
+      "time_vn": "19:28:00-19:28:00",
+      "result": "exit=0"
+    },
+    {
+      "label": "ai-chat-edge-image-smoke",
+      "command": "node scripts/ai-chat/edge_agent_image_smoke.mjs",
+      "time_vn": "19:28:00-19:28:00",
+      "result": "exit=0"
+    },
+    {
+      "label": "ai-chat-images-ui-smoke",
+      "command": "env AI_CHAT_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-ai-chat-images-ui-smoke.cjs",
+      "time_vn": "19:28:00-19:28:06",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-clock-rollback-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/clock-rollback-smoke.cjs",
+      "time_vn": "19:28:06-19:28:08",
+      "result": "exit=0"
+    },
+    {
+      "label": "multi-slot-v585-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-multi-slot-array-v585-smoke.cjs",
+      "time_vn": "19:28:08-19:28:11",
+      "result": "exit=0"
+    },
+    {
+      "label": "repeat-v561-with-v585-smoke",
+      "command": "env WITH_V585=1 LC_ALL=C node scripts/campaign-repeat-v561-smoke.cjs",
+      "time_vn": "19:28:11-19:28:14",
+      "result": "exit=0"
+    },
+    {
+      "label": "error-review-v588-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/error-review-v588-smoke.cjs",
+      "time_vn": "19:28:14-19:28:17",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-error-review-ui-smoke",
+      "command": "node scripts/run-engine-error-review-ui-smoke.cjs",
+      "time_vn": "19:28:17-19:28:19",
+      "result": "exit=0"
+    },
+    {
+      "label": "upgrade-portal-desktop-smoke",
+      "command": "node scripts/upgrade-portal-desktop-smoke.cjs",
+      "time_vn": "19:28:19-19:28:19",
+      "result": "exit=1"
+    },
+    {
+      "label": "upgrade-portal-ui-smoke",
+      "command": "env UPGRADE_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-upgrade-portal-ui-smoke.cjs",
+      "time_vn": "19:28:19-19:28:22",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v591-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v591-smoke.cjs",
+      "time_vn": "19:28:22-19:28:31",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-scenarios-interrupt",
+      "command": "node scripts/engine-v2-facebook/scenarios.cjs --seeds 12 --interrupt 0.08 --pages 3",
+      "time_vn": "19:28:31-19:30:03",
+      "result": "exit=0"
+    },
+    {
+      "label": "error-watch-v593-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/error-watch-v593-smoke.cjs",
+      "time_vn": "19:30:03-19:30:07",
+      "result": "exit=0"
+    },
+    {
+      "label": "error-watch-v594-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/error-watch-v594-smoke.cjs",
+      "time_vn": "19:30:07-19:30:10",
+      "result": "exit=0"
+    },
+    {
+      "label": "error-watch-v599-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/error-watch-v599-smoke.cjs",
+      "time_vn": "19:30:10-19:30:14",
+      "result": "exit=0"
+    },
+    {
+      "label": "error-watch-v602-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/error-watch-v602-smoke.cjs",
+      "time_vn": "19:30:14-19:30:16",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v598-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v598-smoke.cjs",
+      "time_vn": "19:30:16-19:30:35",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v597-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v597-smoke.cjs",
+      "time_vn": "19:30:35-19:30:42",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v603-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v603-smoke.cjs",
+      "time_vn": "19:30:42-19:30:56",
+      "result": "exit=0"
+    },
+    {
+      "label": "facebook-messages-smoke",
+      "command": "node scripts/facebook-messages-smoke.cjs",
+      "time_vn": "19:30:56-19:30:57",
+      "result": "exit=0"
+    },
+    {
+      "label": "data-scan-browser-help-smoke",
+      "command": "node scripts/data-scan-browser-help-smoke.cjs",
+      "time_vn": "19:30:57-19:31:43",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-v601-smoke",
+      "command": "env LC_ALL=C node scripts/campaign-outcome-engine-v601-smoke.cjs",
+      "time_vn": "19:31:43-19:31:45",
+      "result": "exit=0"
+    },
+    {
+      "label": "facebook-tab-login-probe-smoke",
+      "command": "node scripts/facebook-tab-login-probe-smoke.cjs",
+      "time_vn": "19:31:45-19:31:46",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v607-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v607-smoke.cjs",
+      "time_vn": "19:31:46-19:32:07",
+      "result": "exit=0"
+    },
+    {
+      "label": "find-data-app-smoke",
+      "command": "env PGBIN=/opt/homebrew/opt/postgresql@17/bin LC_ALL=C node scripts/find-data-push/app-smoke.cjs",
+      "time_vn": "19:32:07-19:32:10",
+      "result": "exit=0"
+    },
+    {
+      "label": "find-data-v608-test",
+      "command": "env PGBIN=/opt/homebrew/opt/postgresql@17/bin LC_ALL=C bash scripts/find-data-push/test_v608.sh",
+      "time_vn": "19:32:10-19:32:15",
+      "result": "exit=0"
+    },
+    {
+      "label": "find-data-group-admin-smoke",
+      "command": "node scripts/find-data-push/group-admin-data-groups-smoke.cjs",
+      "time_vn": "19:32:15-19:32:17",
+      "result": "exit=0"
+    },
+    {
+      "label": "find-data-form-bundle-ui-smoke",
+      "command": "node scripts/find-data-push/run-form-bundle-ui-smoke.cjs",
+      "time_vn": "19:32:17-19:32:25",
+      "result": "exit=0"
+    },
+    {
+      "label": "find-data-form-group-admin-ui-smoke",
+      "command": "node scripts/find-data-push/run-form-group-admin-ui-smoke.cjs",
+      "time_vn": "19:32:25-19:32:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "account-actions-smoke",
+      "command": "node scripts/campaign-account-actions-smoke.cjs",
+      "time_vn": "19:32:28-19:32:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "limit-progress-smoke",
+      "command": "node scripts/campaign-limit-progress-smoke.cjs",
+      "time_vn": "19:32:29-19:32:29",
+      "result": "exit=0"
+    },
+    {
+      "label": "pending-reason-smoke",
+      "command": "node scripts/campaign-pending-reason-smoke.cjs",
+      "time_vn": "19:32:29-19:32:29",
+      "result": "exit=1"
+    },
+    {
+      "label": "engagement-smoke",
+      "command": "node scripts/zalo-campaign-engagement-smoke-test.cjs",
+      "time_vn": "19:32:29-19:32:31",
+      "result": "exit=1"
+    },
+    {
+      "label": "engagement-config-bound-smoke",
+      "command": "node scripts/zalo-campaign-engagement-config-bound-smoke.cjs",
+      "time_vn": "19:32:31-19:32:36",
+      "result": "exit=0"
+    },
+    {
+      "label": "engagement-config-bound-real-fetch",
+      "command": "env ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/zalo-campaign-engagement-config-bound-real-fetch.cjs",
+      "time_vn": "19:32:36-19:32:58",
+      "result": "exit=0"
+    },
+    {
+      "label": "engagement-chaos-sim",
+      "command": "node scripts/zalo-campaign-engagement-chaos-sim.cjs --seeds 1",
+      "time_vn": "19:32:58-19:38:17",
+      "result": "exit=0"
+    },
+    {
+      "label": "engagement-v615-smoke",
+      "command": "env LC_ALL=C node scripts/run-zalo-engagement-v615-smoke.cjs",
+      "time_vn": "19:38:17-19:38:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v616-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v616-smoke.cjs",
+      "time_vn": "19:38:18-19:39:09",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v617-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v617-smoke.cjs",
+      "time_vn": "19:39:09-19:40:00",
+      "result": "exit=0"
+    },
+    {
+      "label": "web-scan-v618-smoke",
+      "command": "env LC_ALL=C node scripts/web-scan/v618-smoke.cjs",
+      "time_vn": "19:40:00-19:40:02",
+      "result": "exit=0"
+    },
+    {
+      "label": "web-scan-runner-smoke",
+      "command": "node scripts/web-scan/runner-smoke.cjs",
+      "time_vn": "19:40:02-19:40:02",
+      "result": "exit=0"
+    },
+    {
+      "label": "web-scan-push-smoke",
+      "command": "env LC_ALL=C node scripts/web-scan/push-smoke.cjs",
+      "time_vn": "19:40:02-19:40:05",
+      "result": "exit=0"
+    },
+    {
+      "label": "web-scan-form-ui-smoke",
+      "command": "node scripts/web-scan/form-ui-smoke.cjs",
+      "time_vn": "19:40:05-19:40:12",
+      "result": "exit=0"
+    },
+    {
+      "label": "server-rest-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/server-rest-smoke-webplatform.cjs",
+      "time_vn": "19:40:12-19:40:13",
+      "result": "exit=0"
+    },
+    {
+      "label": "post-bump-fixes-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-post-bump/scripts/post-bump-fixes-smoke.cjs",
+      "time_vn": "19:40:13-19:40:13",
+      "result": "exit=0"
+    },
+    {
+      "label": "post-bump-rotation-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-post-bump/scripts/post-bump-content-rotation-smoke.cjs",
+      "time_vn": "19:40:13-19:40:15",
+      "result": "exit=0"
+    },
+    {
+      "label": "post-bump-rotation-replay-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/patched-post-bump/scripts/post-bump-content-rotation-replay.cjs /private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/replay-inputs/post-bump-20261118.json --out /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/post-bump-rotation-replay.json",
+      "time_vn": "19:40:15-19:40:15",
+      "result": "exit=1"
+    },
+    {
+      "label": "upgrade-portal-smoke-patched",
+      "command": "node /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/upgrade-portal-smoke-extraaction.cjs",
+      "time_vn": "19:40:15-19:40:16",
+      "result": "exit=0"
+    },
+    {
+      "label": "akabiz-auto-sync-desktop-smoke",
+      "command": "env ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/akabiz-auto-sync-desktop-smoke.cjs",
+      "time_vn": "19:40:16-19:40:16",
+      "result": "exit=0"
+    },
+    {
+      "label": "akabiz-auto-sync-ui-smoke",
+      "command": "env AKABIZ_AUTO_SYNC_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-akabiz-auto-sync-ui-smoke.cjs",
+      "time_vn": "19:40:16-19:40:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "notification-toast-smoke",
+      "command": "node scripts/notification-toast-desktop/smoke.cjs",
+      "time_vn": "19:40:18-19:40:19",
+      "result": "exit=0"
+    },
+    {
+      "label": "notification-toast-ui-smoke",
+      "command": "env TOAST_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/notification-toast-desktop/run-toast-ui-smoke.cjs",
+      "time_vn": "19:40:19-19:40:21",
+      "result": "exit=0"
+    },
+    {
+      "label": "notification-v621-smoke",
+      "command": "env LC_ALL=C NOTIFY_PG_BIN=/opt/homebrew/opt/postgresql@17/bin bash /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/bash32/smoke_v621.sh",
+      "time_vn": "19:40:21-19:40:27",
+      "result": "exit=0"
+    },
+    {
+      "label": "notification-v622-smoke",
+      "command": "env LC_ALL=C NOTIFY_PG_BIN=/opt/homebrew/opt/postgresql@17/bin bash /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/bash32/smoke_v622.sh",
+      "time_vn": "19:40:27-19:40:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "notification-v624-smoke",
+      "command": "env LC_ALL=C NOTIFY_PG_BIN=/opt/homebrew/opt/postgresql@17/bin bash /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/bash32/smoke_v624.sh",
+      "time_vn": "19:40:28-19:40:31",
+      "result": "exit=0"
+    },
+    {
+      "label": "campaign-result-groups-desktop-smoke",
+      "command": "node scripts/campaign-result-groups-desktop-smoke.cjs",
+      "time_vn": "19:40:31-19:40:32",
+      "result": "exit=0"
+    },
+    {
+      "label": "campaign-result-groups-ui-smoke",
+      "command": "env CRG_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-campaign-result-groups-ui-smoke.cjs",
+      "time_vn": "19:40:32-19:40:34",
+      "result": "exit=0"
+    },
+    {
+      "label": "journey-web-embed-electron-smoke",
+      "command": "node scripts/journey-web-embed-electron-smoke.cjs",
+      "time_vn": "19:40:34-19:40:36",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-form-helpers-smoke",
+      "command": "node scripts/fb-ai-filter/form-helpers-smoke.cjs",
+      "time_vn": "19:40:36-19:40:36",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-v641-blocks-smoke",
+      "command": "node scripts/fb-ai-filter/v641-blocks-smoke.cjs",
+      "time_vn": "19:40:36-19:40:36",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-v643-schema-check",
+      "command": "node scripts/fb-ai-filter/v643-schema-check.cjs",
+      "time_vn": "19:40:36-19:40:36",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-ai-filter-test-v641",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v641.py",
+      "time_vn": "19:40:36-19:40:37",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-ai-filter-test-v641_paste",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v641_paste.py",
+      "time_vn": "19:40:37-19:40:38",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-ai-filter-test-v643",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v643.py",
+      "time_vn": "19:40:38-19:40:38",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-ai-filter-test-v644",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v644.py",
+      "time_vn": "19:40:39-19:40:39",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-ai-filter-test-v645",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v645.py",
+      "time_vn": "19:40:39-19:40:40",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-ai-filter-test-v646",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/fb-ai-filter/test_v646.py",
+      "time_vn": "19:40:40-19:40:41",
+      "result": "exit=1"
+    },
+    {
+      "label": "campaign-schedule-ai-ui-smoke",
+      "command": "env AKA_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-campaign-schedule-ai-ui-smoke.cjs",
+      "time_vn": "19:40:41-19:40:55",
+      "result": "exit=1"
+    },
+    {
+      "label": "zalo-partial-send-log-smoke",
+      "command": "node scripts/zalo-partial-send-log-smoke-test.cjs",
+      "time_vn": "19:40:55-19:40:56",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-stranger-media-pacing-smoke",
+      "command": "node scripts/zalo-stranger-media-pacing-smoke.cjs",
+      "time_vn": "19:40:56-19:40:56",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-stranger-media-pacing-ui-smoke",
+      "command": "node scripts/run-zalo-stranger-media-pacing-ui-smoke.cjs",
+      "time_vn": "19:40:56-19:41:02",
+      "result": "exit=0"
+    },
+    {
+      "label": "content-syntax-desktop-smoke",
+      "command": "node scripts/content-syntax/desktop-smoke.cjs",
+      "time_vn": "19:41:02-19:41:02",
+      "result": "exit=0"
+    },
+    {
+      "label": "content-syntax-fuzz",
+      "command": "node scripts/content-syntax/fuzz-loop.cjs --seed 1 --cases 3000",
+      "time_vn": "19:41:03-19:41:45",
+      "result": "exit=0"
+    },
+    {
+      "label": "campaign-schedule-fixes-smoke",
+      "command": "node scripts/campaign-schedule-fixes-smoke.cjs",
+      "time_vn": "19:41:45-19:41:45",
+      "result": "exit=0"
+    },
+    {
+      "label": "recurring-refresh-v650-smoke",
+      "command": "env LC_ALL=C PG17_BIN=/opt/homebrew/opt/postgresql@17/bin node scripts/engine-v2-recurring-refresh-v650-smoke.cjs",
+      "time_vn": "19:41:45-19:41:48",
+      "result": "exit=0"
+    },
+    {
+      "label": "schedule-fixes-sim",
+      "command": "env SIM_SEED=1 SIM_PROD=0 SIM_CHATAPI=0 LC_ALL=C PG17_BIN=/opt/homebrew/opt/postgresql@17/bin node scripts/schedule-fixes-sim/run.cjs --out /Users/lequangnhut/Repos/akaAgent/dist/build-11.1.0-work/schedule-fixes-sim",
+      "time_vn": "19:41:49-19:43:16",
+      "result": "exit=0"
+    },
+    {
+      "label": "email-prompt-desktop-smoke",
+      "command": "node scripts/staff-email-prompt/desktop-email-prompt-smoke.cjs",
+      "time_vn": "19:43:16-19:43:16",
+      "result": "exit=0"
+    },
+    {
+      "label": "email-prompt-ui-smoke",
+      "command": "env CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/staff-email-prompt/run-email-prompt-ui-smoke.cjs",
+      "time_vn": "19:43:16-19:43:17",
+      "result": "exit=1"
+    },
+    {
+      "label": "email-prompt-v652-sql",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin bash scripts/staff-email-prompt/test_v652.sh",
+      "time_vn": "19:43:17-19:43:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-received-marks-smoke",
+      "command": "node scripts/zalo-received-marks-smoke.cjs",
+      "time_vn": "19:43:18-19:43:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-received-marks-fuzz",
+      "command": "node scripts/zalo-received-marks/fuzz-loop.cjs --rounds 1 --seed 1 --webapp /private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/dep1201/web-img",
+      "time_vn": "19:43:18-19:43:18",
+      "result": "exit=2"
+    },
+    {
+      "label": "send-exclusion-multi-zalo-smoke",
+      "command": "node scripts/send-exclusion-multi-zalo-smoke.cjs",
+      "time_vn": "19:43:18-19:43:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-v654-smoke",
+      "command": "env LC_ALL=C PG_BIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/send-exclusion-v654-smoke.cjs",
+      "time_vn": "19:43:18-19:43:19",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-v655-smoke",
+      "command": "env LC_ALL=C PG_BIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/send-exclusion-v655-smoke.cjs",
+      "time_vn": "19:43:19-19:43:20",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-v657-smoke",
+      "command": "env LC_ALL=C PG_BIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/send-exclusion-v657-smoke.cjs",
+      "time_vn": "19:43:20-19:43:27",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-card-ui-smoke",
+      "command": "env CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-send-exclusion-card-ui-smoke.cjs",
+      "time_vn": "19:43:27-19:43:28",
+      "result": "exit=1"
+    },
+    {
+      "label": "fb-v658-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v658-smoke.cjs",
+      "time_vn": "19:43:28-19:43:44",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v659-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v659-smoke.cjs",
+      "time_vn": "19:43:44-19:44:00",
+      "result": "exit=0"
+    },
+    {
+      "label": "error-watch-v661-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/error-watch-v661-smoke.cjs",
+      "time_vn": "19:44:00-19:44:17",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-tag-v660-sql",
+      "command": "env PGBIN=/opt/homebrew/opt/postgresql@17/bin bash scripts/zalo-tag-sync/v660-smoke.sh",
+      "time_vn": "19:44:17-19:44:17",
+      "result": "exit=1"
+    },
+    {
+      "label": "zalo-tag-runtime-smoke",
+      "command": "node scripts/zalo-tag-sync/runtime-smoke.cjs",
+      "time_vn": "19:44:17-19:44:17",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-tag-runtime-fuzz",
+      "command": "node scripts/zalo-tag-sync/runtime-fuzz.cjs",
+      "time_vn": "19:44:17-19:44:17",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-tag-fly-fuzz",
+      "command": "node scripts/zalo-tag-sync/fly-tag-sync-fuzz.cjs",
+      "time_vn": "19:44:17-19:44:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "sheet-sync-rows-smoke",
+      "command": "node scripts/campaign-sheet-sync/rows-smoke.cjs",
+      "time_vn": "19:44:18-19:44:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "sheet-sync-ui-smoke",
+      "command": "env CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-campaign-sheet-sync-ui-smoke.cjs",
+      "time_vn": "19:44:18-19:44:19",
+      "result": "exit=1"
+    },
+    {
+      "label": "sheet-sync-test-v662",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/campaign-sheet-sync/test_v662.py",
+      "time_vn": "19:44:19-19:44:25",
+      "result": "exit=0"
+    },
+    {
+      "label": "sheet-sync-test-v664",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin python3 scripts/campaign-sheet-sync/test_v664.py",
+      "time_vn": "19:44:25-19:45:10",
+      "result": "exit=0"
+    },
+    {
+      "label": "proxy-shared-desktop-smoke",
+      "command": "node scripts/proxy-shared-desktop-smoke.cjs",
+      "time_vn": "19:45:10-19:45:12",
+      "result": "exit=0"
+    },
+    {
+      "label": "proxy-v665-sql",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin bash scripts/test-v665-proxy-shared-runtime.sh",
+      "time_vn": "19:45:12-19:45:15",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v663-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v663-smoke.cjs",
+      "time_vn": "19:45:15-19:46:04",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v663-electron-smoke",
+      "command": "node scripts/engine-v2-facebook/v663-electron-smoke.cjs",
+      "time_vn": "19:46:04-19:47:19",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-v666-smoke",
+      "command": "env LC_ALL=C PG_BIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/send-exclusion-v666-smoke.cjs",
+      "time_vn": "19:47:19-19:47:23",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-v657-with-v666",
+      "command": "env SX_WITH_V666=1 LC_ALL=C PG_BIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/send-exclusion-v657-smoke.cjs",
+      "time_vn": "19:47:23-19:47:27",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-runtime-smoke",
+      "command": "node scripts/send-exclusion-runtime-smoke.cjs",
+      "time_vn": "19:47:27-19:47:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-smoke-test",
+      "command": "node scripts/send-exclusion-smoke-test.cjs",
+      "time_vn": "19:47:28-19:47:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-v504-smoke",
+      "command": "env LC_ALL=C node scripts/campaign-outcome-engine-v504-smoke.cjs",
+      "time_vn": "19:47:28-19:47:30",
+      "result": "exit=0"
+    },
+    {
+      "label": "server-runtime-v667-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-server-runtime-v667-smoke.cjs",
+      "time_vn": "19:47:30-19:47:33",
+      "result": "exit=0"
+    },
+    {
+      "label": "server-runtime-runner-smoke",
+      "command": "node scripts/engine-v2-server-runtime-runner-smoke.cjs",
+      "time_vn": "19:47:33-19:47:37",
+      "result": "exit=0"
+    },
+    {
+      "label": "server-runtime-scheduler-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-server-runtime-scheduler-smoke.cjs",
+      "time_vn": "19:47:37-19:47:41",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-group-member-gid-smoke",
+      "command": "node scripts/zalo-group-member-global-id-smoke.cjs",
+      "time_vn": "19:47:41-19:47:42",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-gid-trust-smoke",
+      "command": "env LC_ALL=C PG_BIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/send-exclusion-gid-trust-smoke.cjs",
+      "time_vn": "19:47:42-19:47:48",
+      "result": "exit=0"
+    },
+    {
+      "label": "parallel-run-v670-smoke",
+      "command": "env LC_ALL=C node scripts/campaign-parallel-run-v670-smoke.cjs",
+      "time_vn": "19:47:48-19:47:51",
+      "result": "exit=0"
+    },
+    {
+      "label": "parallel-run-v670-apply-smoke",
+      "command": "env LC_ALL=C node scripts/campaign-parallel-run-v670-apply-smoke.cjs",
+      "time_vn": "19:47:51-19:47:54",
+      "result": "exit=0"
+    },
+    {
+      "label": "parallel-run-desktop-smoke",
+      "command": "node scripts/campaign-parallel-run-desktop-smoke.cjs",
+      "time_vn": "19:47:54-19:47:57",
+      "result": "exit=0"
+    },
+    {
+      "label": "parallel-run-desktop-runner-smoke",
+      "command": "node scripts/campaign-parallel-run-desktop-runner-smoke.cjs",
+      "time_vn": "19:47:57-19:50:00",
+      "result": "exit=0"
+    },
+    {
+      "label": "parallel-run-ui-smoke",
+      "command": "env CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-campaign-parallel-run-ui-smoke.cjs",
+      "time_vn": "19:50:00-19:50:07",
+      "result": "exit=0"
+    },
+    {
+      "label": "parallel-run-scenarios",
+      "command": "env LC_ALL=C node scripts/engine-v2-scenarios/parallel-run.cjs",
+      "time_vn": "19:50:07-19:50:22",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-tag-cach-a-engine-fuzz",
+      "command": "env LC_ALL=C node scripts/zalo-tag-sync/cach-a-engine-fuzz.cjs --seed 1",
+      "time_vn": "19:50:22-19:50:25",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-tag-cach-a-policy-fuzz",
+      "command": "env LC_ALL=C node scripts/zalo-tag-sync/cach-a-policy-fuzz.cjs --seed 1",
+      "time_vn": "19:50:25-19:50:50",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-v671-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-lock-keep/v671-smoke.cjs",
+      "time_vn": "19:50:50-19:50:52",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-desktop-smoke-r2",
+      "command": "node scripts/campaign-engine-desktop-smoke.cjs",
+      "time_vn": "19:50:52-19:50:57",
+      "result": "exit=0"
+    },
+    {
+      "label": "facebook-messages-menu-ui-smoke",
+      "command": "env FB_MENU_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-facebook-messages-menu-ui-smoke.cjs",
+      "time_vn": "19:50:57-19:51:02",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v673-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v673-smoke.cjs",
+      "time_vn": "19:51:02-19:51:08",
+      "result": "exit=0"
+    },
+    {
+      "label": "end-date-v674-smoke",
+      "command": "env LC_ALL=C node scripts/campaign-end-date-v674-smoke.cjs",
+      "time_vn": "19:51:08-19:51:09",
+      "result": "exit=0"
+    },
+    {
+      "label": "v675-sequence-grants",
+      "command": "env LC_ALL=C PG_TEST_BINDIR=/opt/homebrew/opt/postgresql@17/bin bash scripts/test-v675-zalo-api-error-logs-sequence-grants.sh",
+      "time_vn": "19:51:09-19:51:21",
+      "result": "exit=0"
+    },
+    {
+      "label": "schedule-end-smoke",
+      "command": "node scripts/campaign-schedule-end-smoke.cjs",
+      "time_vn": "19:51:21-19:51:22",
+      "result": "exit=0"
+    },
+    {
+      "label": "schedule-end-ui-smoke",
+      "command": "env SCHEDULE_END_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-campaign-schedule-end-ui-smoke.cjs",
+      "time_vn": "19:51:22-19:51:29",
+      "result": "exit=0"
+    },
+    {
+      "label": "schedule-end-ui-fuzz",
+      "command": "env SCHEDULE_END_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/campaign-schedule-end-ui-fuzz.cjs 1",
+      "time_vn": "19:51:29-19:52:26",
+      "result": "exit=0"
+    },
+    {
+      "label": "event-bot-desktop-runtime-smoke",
+      "command": "node scripts/event-bot/desktop/runtime-smoke.cjs",
+      "time_vn": "19:52:26-19:52:26",
+      "result": "exit=0"
+    },
+    {
+      "label": "event-bot-v672-sql",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin bash scripts/event-bot/db/v672-smoke.sh",
+      "time_vn": "19:52:26-19:52:26",
+      "result": "exit=1"
+    },
+    {
+      "label": "send-exclusion-v676-smoke",
+      "command": "env LC_ALL=C PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/send-exclusion-v676-smoke.cjs",
+      "time_vn": "19:52:26-19:52:29",
+      "result": "exit=0"
+    },
+    {
+      "label": "send-exclusion-v657-with-v676",
+      "command": "env LC_ALL=C PG_BIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node -r ./scripts/send-exclusion-v676-preload.cjs scripts/send-exclusion-v657-smoke.cjs",
+      "time_vn": "19:52:29-19:52:35",
+      "result": "exit=0"
+    },
+    {
+      "label": "server-health-monitor-smoke",
+      "command": "env ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/server-health-monitor-smoke.cjs",
+      "time_vn": "19:52:35-19:52:43",
+      "result": "exit=0"
+    },
+    {
+      "label": "account-hold-v681-smoke",
+      "command": "env LC_ALL=C node scripts/engine-account-hold-rule-v681-smoke.cjs",
+      "time_vn": "19:52:43-19:52:47",
+      "result": "exit=0"
+    },
+    {
+      "label": "stale-running-account-smoke",
+      "command": "node scripts/stale-running-account-smoke.cjs",
+      "time_vn": "19:52:47-19:52:47",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-scenarios-account-hold",
+      "command": "env SCENARIO_ACCOUNT_HOLD=1 SCENARIO_PARALLEL_RUN=1 SCENARIO_ORPHAN_RUNS=1 SCENARIO_FACEBOOK_MIGRATIONS=1 SCENARIO_TARGET_CHECK=1 node scripts/engine-v2-scenarios/run.cjs --skip-general",
+      "time_vn": "19:52:47-19:52:54",
+      "result": "exit=0"
+    },
+    {
+      "label": "uid-account-guard-desktop-smoke",
+      "command": "node scripts/zalo-uid-account-guard/desktop-guard-smoke.cjs",
+      "time_vn": "19:52:54-19:52:55",
+      "result": "exit=0"
+    },
+    {
+      "label": "uid-account-guard-fuzz",
+      "command": "env LC_ALL=C PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/zalo-uid-account-guard/fuzz-round.cjs --seed 1",
+      "time_vn": "19:52:55-19:52:57",
+      "result": "exit=0"
+    },
+    {
+      "label": "delivery-cooldown-v682-smoke",
+      "command": "env LC_ALL=C node scripts/delivery-cooldown-v682-smoke.cjs",
+      "time_vn": "19:52:57-19:53:01",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v683-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v683-smoke.cjs",
+      "time_vn": "19:53:01-19:53:09",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v684-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v684-smoke.cjs",
+      "time_vn": "19:53:09-19:54:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v685-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v685-smoke.cjs",
+      "time_vn": "19:54:18-19:54:27",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v686-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v686-smoke.cjs",
+      "time_vn": "19:54:27-19:54:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-page-identity-restore-smoke",
+      "command": "node scripts/facebook-page-identity-restore-smoke.cjs",
+      "time_vn": "19:54:28-19:54:37",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-page-identity-smoke-test",
+      "command": "node scripts/facebook-page-identity-smoke-test.cjs",
+      "time_vn": "19:54:37-19:54:38",
+      "result": "exit=1"
+    },
+    {
+      "label": "ai-chat-guide-contract-smoke",
+      "command": "node scripts/ai-chat/guide_contract_smoke.cjs",
+      "time_vn": "19:54:38-19:54:39",
+      "result": "exit=0"
+    },
+    {
+      "label": "staff-management-smoke",
+      "command": "node scripts/run-staff-management-smoke-test.cjs",
+      "time_vn": "19:54:39-19:54:50",
+      "result": "exit=0"
+    },
+    {
+      "label": "media-network-v687-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-media-network-v687-smoke.cjs",
+      "time_vn": "19:54:50-19:54:57",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-block-read-v689-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/block-read-v689-smoke.cjs",
+      "time_vn": "19:54:57-19:55:11",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-content-index-v690-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/content-index-v690-smoke.cjs",
+      "time_vn": "19:55:11-19:55:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v688-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v688-smoke.cjs",
+      "time_vn": "19:55:18-19:56:39",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-web-attach-smoke",
+      "command": "node scripts/zalo-web-attach-smoke.cjs",
+      "time_vn": "19:56:39-19:56:40",
+      "result": "exit=0"
+    },
+    {
+      "label": "zalo-web-attach-electron-smoke",
+      "command": "node scripts/zalo-web-attach-electron-smoke.cjs",
+      "time_vn": "19:56:40-19:57:21",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-match-golden",
+      "command": "node scripts/keyword-bot/match-golden.cjs",
+      "time_vn": "19:57:21-19:57:21",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-match-fuzz",
+      "command": "env CHAT_REPO=/Users/lequangnhut/Repos/akaAgentChatApi node scripts/keyword-bot/match-fuzz.cjs",
+      "time_vn": "19:57:21-19:57:30",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-v692-smoke",
+      "command": "env LC_ALL=C node scripts/keyword-bot/v692-smoke.cjs",
+      "time_vn": "19:57:30-19:57:32",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-v693-smoke",
+      "command": "env LC_ALL=C node scripts/keyword-bot/v693-smoke.cjs",
+      "time_vn": "19:57:32-19:57:33",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-v695-smoke",
+      "command": "env LC_ALL=C node scripts/keyword-bot/v695-smoke.cjs",
+      "time_vn": "19:57:33-19:57:34",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-host-smoke",
+      "command": "node scripts/keyword-bot/host-smoke.cjs",
+      "time_vn": "19:57:34-19:57:37",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-runtime-smoke",
+      "command": "env LC_ALL=C node scripts/keyword-bot/runtime-smoke.cjs",
+      "time_vn": "19:57:37-19:57:38",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-ui-smoke",
+      "command": "env LC_ALL=C KEYWORD_BOT_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/keyword-bot/run-keyword-bot-ui-smoke.cjs",
+      "time_vn": "19:57:38-19:57:49",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-messenger-electron-smoke",
+      "command": "env LC_ALL=C node_modules/.bin/electron scripts/keyword-bot/messenger-electron-smoke.cjs",
+      "time_vn": "19:57:49-20:06:51",
+      "result": "exit=0"
+    },
+    {
+      "label": "keyword-bot-e2e-fuzz",
+      "command": "env LC_ALL=C node scripts/keyword-bot/e2e-fuzz.cjs",
+      "time_vn": "20:06:51-20:06:55",
+      "result": "exit=0"
+    },
+    {
+      "label": "email-send-failure-smoke",
+      "command": "node scripts/email-send-failure-smoke.cjs",
+      "time_vn": "20:06:55-20:06:55",
+      "result": "exit=0"
+    },
+    {
+      "label": "email-sender-failure-scheduler-smoke",
+      "command": "node scripts/email-sender-failure-scheduler-smoke.cjs",
+      "time_vn": "20:06:55-20:06:56",
+      "result": "exit=0"
+    },
+    {
+      "label": "email-suppressions-v694-smoke",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin PG_MODULE=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac/node_modules/pg node scripts/email-suppressions-v694-smoke.cjs",
+      "time_vn": "20:06:56-20:06:57",
+      "result": "exit=0"
+    },
+    {
+      "label": "email-tracking-v691-smoke",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin bash scripts/email-tracking-v691-smoke.sh",
+      "time_vn": "20:06:57-20:06:57",
+      "result": "exit=0"
+    },
+    {
+      "label": "assistant-proactive-v697-sql",
+      "command": "env LC_ALL=C NOTIFY_PG_BIN=/opt/homebrew/opt/postgresql@17/bin bash scripts/assistant-proactive/smoke_v697.sh",
+      "time_vn": "20:06:57-20:06:57",
+      "result": "exit=1"
+    },
+    {
+      "label": "iphone-invite-ui-smoke",
+      "command": "node scripts/notification-toast-desktop/run-iphone-invite-ui-smoke.cjs",
+      "time_vn": "20:06:57-20:07:01",
+      "result": "exit=0"
+    },
+    {
+      "label": "web-facebook-form-v696-sql",
+      "command": "env LC_ALL=C PGBIN=/opt/homebrew/opt/postgresql@17/bin bash scripts/web-facebook-form/test_v696.sh",
+      "time_vn": "20:07:01-20:07:03",
+      "result": "exit=0"
+    },
+    {
+      "label": "wrong-cause-v698-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-wrong-cause-v698-smoke.cjs",
+      "time_vn": "20:07:03-20:07:27",
+      "result": "exit=0"
+    },
+    {
+      "label": "engine-scenarios-v698",
+      "command": "env SCENARIO_V687=1 SCENARIO_V698=1 node scripts/engine-v2-scenarios/run.cjs --skip-general",
+      "time_vn": "20:07:27-20:07:36",
+      "result": "exit=0"
+    },
+    {
+      "label": "uid-account-guard-fuzz-v698",
+      "command": "env LC_ALL=C PG_MODULE_DIR=/private/tmp/claude-501/-Users-lequangnhut-Repos-akaAgent/1e845c83-a952-40b7-a7e1-7548968a006a/scratchpad/chatapi-f5b48ac node scripts/zalo-uid-account-guard/fuzz-round.cjs --seed 2 --v698",
+      "time_vn": "20:07:36-20:07:38",
+      "result": "exit=0"
+    },
+    {
+      "label": "proxy-manager-ui-smoke",
+      "command": "env PROXY_UI_CHROMIUM=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome node scripts/run-proxy-manager-ui-smoke.cjs",
+      "time_vn": "20:07:38-20:07:47",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v702-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v702-smoke.cjs",
+      "time_vn": "20:07:47-20:07:52",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v702-electron-smoke",
+      "command": "node scripts/engine-v2-facebook/v702-electron-smoke.cjs",
+      "time_vn": "20:07:52-20:09:02",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v703-smoke",
+      "command": "env LC_ALL=C node scripts/engine-v2-facebook/v703-smoke.cjs",
+      "time_vn": "20:09:02-20:09:28",
+      "result": "exit=0"
+    },
+    {
+      "label": "fb-v703-electron-smoke",
+      "command": "node scripts/engine-v2-facebook/v703-electron-smoke.cjs",
+      "time_vn": "20:09:28-20:14:29",
+      "result": "exit=0"
+    },
+    {
+      "label": "win",
+      "command": "npm run build:win",
+      "time_vn": "2026-12-01 19:07:21 - 2026-12-01 19:08:50",
+      "result": "exit=0"
+    },
+    {
+      "label": "arm",
+      "command": "npm run build:mac",
+      "time_vn": "2026-12-01 19:08:50 - 2026-12-01 19:09:49",
+      "result": "exit=0"
+    },
+    {
+      "label": "intel",
+      "command": "npm run build:mac:intel",
+      "time_vn": "2026-12-01 19:09:49 - 2026-12-01 19:10:47",
+      "result": "exit=0"
+    },
+    {
+      "label": "server",
+      "command": "npm run build:server:win:private",
+      "time_vn": "2026-12-01 19:10:47 - 2026-12-01 19:11:39",
+      "result": "exit=0"
+    }
+  ],
+  "uploaded": false,
+  "published": {
+    "by": null,
+    "feed_version": "11.0.0",
+    "checked_at_vn": "2026-12-01 18:45"
+  },
+  "database_changed": false,
+  "services_deployed_same_request": {
+    "chat_api": {
+      "commit": "f5b48ac",
+      "image": "dev-f5b48ac-20261201@sha256:1a653f952fdd206da3783d989947dc94430953ba51dfb19579c450f070df2a94",
+      "groups": [
+        "api",
+        "worker"
+      ],
+      "zalo_runtime": "giữ dev-972e138-20261126, phải khởi động lại",
+      "verify": "CI của dev f5b48ac đạt",
+      "order_vn": "18:50:10 SIGTERM worker, 18:50:15-18:50:30 api, 18:50:41 worker; runtime không nhận được danh sách tài khoản trong 30 giây (663 tài khoản) nên nối lại liên tục; 18:52:54 gỡ api về e90527d không khỏi; 18:57:13-18:57:39 dừng worker, dừng runtime, đổi api sang f5b48ac, bật runtime; 18:59:39 runtime ready; 19:00:39 bật worker; 19:03:07 chiến dịch Fly chạy lại",
+      "impact": "Chiến dịch Fly ngừng khoảng 13 phút; 10 lượt UNK01 (data đóng, không gửi lại), 14 lượt NET03 + 7 lượt NET01 về hàng đợi, 1 lượt RUN01; 0 chiến dịch tạm dừng; tài khoản đăng nhập 516 trước / 519 lúc 20:14; khoảng 1.300 sự kiện Zalo runtime đang giữ trong RAM bị mất (tin Zalo của tổ chức có akaChat 18:51-18:57); 20.645 sự kiện dồn ở worker, xả xong trước 19:23",
+      "rollback": "api và worker: dev-e90527d-20261130@sha256:5b0105fc8dd26160c3f24977db4ac93699a66c2c8e2701788ca9cbf6590a771e (phải dừng runtime trước khi đổi api)"
+    },
+    "chat_web": {
+      "release": "v171",
+      "commit": "6830fd5",
+      "image": "chatweb-6830fd5-20261201@sha256:2fff46b2a39e93f668f6fea18e3845ebc6ed38af9091321250bb920d896c17e2",
+      "done_at_vn": "2026-12-01 19:05:07",
+      "rollback": "registry.fly.io/aka-agent-chat-web@sha256:0595acf4680d21c9562644d5dff78e823112ae5668e9451cd62d8c8ce83400f2 (07983d2)"
+    },
+    "web": {
+      "release": "v159",
+      "commit": "8323a51e",
+      "image": "web-8323a51e-20261201@sha256:8ab17858403e7f193dd37f3532c83c53052c0f7b5ddfa7f712401e76f2b0fa29",
+      "done_at_vn": "2026-12-01 19:05:44",
+      "rollback": "registry.fly.io/aka-agent-web-app:dev1-f5f188eac-20261201@sha256:fe405792c40878933c7e211f1f5a03a3da9ea80ecb14cae90f41e12c419616ba (v158)"
+    },
+    "not_deployed": [
+      "CRM (tài khoản Fly khác đã deploy 18:32 VN)"
+    ]
+  },
+  "limitations": [
+    "Windows chưa ký Authenticode, chưa cài / chạy trên Windows thật. Mac ký ad-hoc, chưa notarize.",
+    "Chưa chạy luồng đăng nhập, chiến dịch hay Facebook / Zalo thật trên bộ cài.",
+    "Ba bài phát lại dữ liệu thật (fb-replay, fb-replay-20261118, post-bump-rotation-replay) không chạy được vì tệp dữ liệu đã bị dọn, như 11.0.0.",
+    "Bài DB V621 / V622 / V624 / V660 / V672 / V697 chạy bản chép cho bash 3.2 của Mac."
+  ]
+}

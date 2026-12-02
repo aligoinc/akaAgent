@@ -1,3 +1,5 @@
+import { CONTENT_SYNTAX_SETTING_KEY } from '../../../shared/contentSyntax'
+import { setContentSyntaxGuardMode } from '../../services/contentSyntaxGuard'
 import { CAMPAIGN_REPEAT_SETTING_KEY, parseCampaignRepeatAudience } from '../../../shared/campaignRepeat'
 import { getSupabaseClient } from '../supabaseClient'
 import { requireCurrentUser, requireCurrentUserCredentials } from '../currentUser'
@@ -16,6 +18,7 @@ import { ZALO_SHARE_REPEAT_SETTING_KEY, parseZaloShareRepeatSetting } from '../.
 import { RENEWAL_REMINDER_SETTING_KEY, parseRenewalReminderSettings } from '../../../shared/renewalReminder'
 import { serverAccountsUseChatApi } from '../../../shared/zaloServerOnFly'
 import { AFF_PARTNER_SETTING_KEY, parseAffPartnerAudience } from '../../../shared/affPartner'
+import { SEND_EXCLUSION_MULTI_SETTING_KEY, parseSendExclusionMultiAudience } from '../../../shared/campaignSendExclusionMulti'
 
 async function scope() {
   const user = requireCurrentUser()
@@ -27,7 +30,8 @@ async function scope() {
     // `chatSync` chỉ dùng ở `aka_agent_desktop_account_snapshot` để tính `hasZaloSession` của tài khoản Server: true thì theo
     // `login_status` (phiên nằm ở ChatApi), false thì theo `auto_accounts.zalo_session` (phiên App Server). Tài khoản Server của
     // tổ chức chạy trên Fly theo cờ cũng giữ phiên ở ChatApi, nên dùng cùng điều kiện với `mapAccountFromDB`.
-    p_access: { ...entitlements, ...loadCurrentUserZaloAccountCapabilities(), chatSync: serverAccountsUseChatApi(user) }
+    // `webScan`: tài khoản Website (quét data website, V618) hiện khi tổ chức bật web_scan.campaigns (chốt lúc đăng nhập); khoá `web` là Zalo Web.
+    p_access: { ...entitlements, ...loadCurrentUserZaloAccountCapabilities(), chatSync: serverAccountsUseChatApi(user), webScan: user.webScanEnabled === true }
   }
 }
 
@@ -35,7 +39,7 @@ export async function getDesktopPollingSettings(): Promise<DesktopPollingSetting
   requireCurrentUser()
   try {
     const { data, error } = await getSupabaseClient().from('auto_system_settings')
-      .select('key,value').in('key', [...Object.values(DESKTOP_POLL_KEYS), ...Object.values(DESKTOP_UI_TUNING_KEYS), ZALO_SHARE_REPEAT_SETTING_KEY, CAMPAIGN_REPEAT_SETTING_KEY, RENEWAL_REMINDER_SETTING_KEY, AFF_PARTNER_SETTING_KEY, FACEBOOK_MAX_COMMENTS_KEY])
+      .select('key,value').in('key', [...Object.values(DESKTOP_POLL_KEYS), ...Object.values(DESKTOP_UI_TUNING_KEYS), ZALO_SHARE_REPEAT_SETTING_KEY, CAMPAIGN_REPEAT_SETTING_KEY, RENEWAL_REMINDER_SETTING_KEY, AFF_PARTNER_SETTING_KEY, FACEBOOK_MAX_COMMENTS_KEY, CONTENT_SYNTAX_SETTING_KEY, SEND_EXCLUSION_MULTI_SETTING_KEY])
       .eq('is_active', true).eq('is_secret', false).abortSignal(AbortSignal.timeout(5_000))
     if (error) return { ...DEFAULT_DESKTOP_POLLING }
     const values = new Map((data || []).map(row => [row.key, row.value]))
@@ -54,7 +58,11 @@ export async function getDesktopPollingSettings(): Promise<DesktopPollingSetting
       // Nhắc gia hạn: cùng câu đọc, thiếu dòng/sai định dạng = tắt (docs/RENEWAL_REMINDER_DESKTOP.md).
       renewalReminder: parseRenewalReminderSettings(values.get(RENEWAL_REMINDER_SETTING_KEY)),
       // Giới thiệu nhận hoa hồng: cùng câu đọc, thiếu dòng/sai JSON = ẩn mục menu (docs/AFF_PARTNER_DESKTOP.md).
-      affPartnerAudience: parseAffPartnerAudience(values.get(AFF_PARTNER_SETTING_KEY))
+      affPartnerAudience: parseAffPartnerAudience(values.get(AFF_PARTNER_SETTING_KEY)),
+      // Form loại trừ gửi nhiều Zalo (V654): cùng câu đọc, thiếu dòng = off = form cũ.
+      sendExclusionMultiAudience: parseSendExclusionMultiAudience(values.get(SEND_EXCLUSION_MULTI_SETTING_KEY)),
+      // Chặn lưu nội dung sai cú pháp: cùng câu đọc, thiếu dòng = chặn. Tiến trình chính dùng mức này ở đường lưu.
+      contentSyntaxGuard: setContentSyntaxGuardMode(values.get(CONTENT_SYNTAX_SETTING_KEY))
     }
   } catch { return { ...DEFAULT_DESKTOP_POLLING } }
 }

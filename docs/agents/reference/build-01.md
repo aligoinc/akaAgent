@@ -87,6 +87,135 @@ Build lại lần 2 cùng ngày vì #726 merge sau khi cắt nhánh: nhánh `cod
 (version chưa merge), cất bộ cài / bằng chứng lần 1 như 10.0.0. Chạy lại smoke bằng script lấy từ commit khác phải `git fetch` trước:
 `git show <sha>:<file> > tệp` với commit chưa có trên máy cho tệp rỗng, và node chạy tệp rỗng vẫn thoát 0.
 
+**Build 10.2.0 (20/11/2026).** `dist/build-10.2.0-work/` của repo chính, script sinh từ 10.1.0 (đổi worktree, số bản, `(10<<16)+2`, bỏ phần
+đối chiếu lần 1). Bản đối chứng là main / renderer giải nén bằng `7za` từ bộ cài 10.1.0 lần 2 đang trên feed; dấu của 10.0.0 và 10.1.0 đều phải
+còn. Hai bài kiểm hỏng vì chính bài kiểm, không phải app: `upgrade-portal-desktop-smoke` (#732) so nguyên đối tượng thông báo của `uiStore` bằng
+`assert.deepEqual`, nên vỡ khi #749 thêm khoá `extraAction` (bản chép bỏ khoá đó khỏi phép so: 22/22 đạt); `campaign-repeat-v561-smoke` có nhánh
+theo giờ chạy coi từ 22:00 VN là "quá giờ trong ngày", nhưng chiến dịch thử dừng 23:59 và chạy lại sau 1 giờ nên 22:00–22:59 hàm DB vẫn hẹn chạy lại
+(đúng V558): chạy bộ kiểm trước 22:00 hoặc sau 23:00. Smoke mới cần Chrome: `run-upgrade-portal-ui-smoke.cjs` qua `UPGRADE_UI_CHROMIUM`,
+`v591/v597/v598/v603-smoke` và `facebook-messages-smoke` qua `CHROMIUM_PATH`. Giả lập dừng app: `scenarios.cjs --seeds 12 --interrupt 0.08 --pages 3`.
+
+**Build 10.3.0 (21/11/2026, Desktop + App Server).** `dist/build-10.3.0-work/` của repo chính, script sinh từ 10.2.0 (đổi worktree, số bản,
+`(10<<16)+3`); đối chứng là main / renderer giải nén từ bộ cài 10.2.0 đang trên feed. **Không chạy bộ kiểm song song với build:** `build:win`,
+`build:mac:intel` và `build:server:win:private` thay `node_modules/better-sqlite3` của worktree bằng bản Windows / x64 trong lúc đóng gói (dựng lại
+khi xong), nên các bài dùng SQLite cùng lúc lỗi `dlopen` hoặc báo đạt mà không chạy gì (phát lại Facebook ra 0 dòng khớp, thoát 0). Build trước
+thì xong mọi build rồi mới chạy toàn bộ bộ kiểm. Bài kiểm dựng hàm của bộ lập lịch trong VM / harness phải được thêm hàm import mới mỗi khi PR thêm
+lời gọi vào hàm được dựng (10.3.0: `isWebAccountPlatform` trong `server-rest-request-reduction-smoke`, `isGroupPostAnonymous` trong harness
+`post-bump-content-rotation`); bài dò mã nguồn theo cửa sổ ký tự cố định vỡ khi hàm dài ra (`post-bump-fixes-smoke`, cửa sổ 6.000). Nhánh theo giờ
+chạy của `campaign-repeat-v561-smoke` còn hỏng ở khoảng 23:3x VN (gửi lặp lại x phút sang ngày mới): chạy bộ kiểm trước 22:00 hoặc sau 00:00.
+`zalo-campaign-engagement-smoke-test` và `campaign-pending-reason-smoke` hỏng sẵn trên `dev_3` (cũng hỏng trên `37efb347`). App Server: chụp
+`dist-server/private/verification-before.json` (mọi `.exe` dưới `dist-server/` + module gốc, đường dẫn tương đối gốc worktree) ngay trước build,
+bản build tự lấy khoá backend bằng `supabase projects api-keys` của phiên đã đăng nhập.
+
+**Build 10.4.0 (22/11/2026, chỉ Desktop).** `dist/build-10.4.0-work/` của repo chính, script sinh từ 10.3.0 (đổi worktree, số bản,
+`(10<<16)+4`); đối chứng là main / renderer giải nén từ bộ cài 10.3.0 đang trên feed. Typecheck trước build, build xong cả ba bản rồi mới chạy
+toàn bộ bộ kiểm. Bản chép đã vá của các bài kiểm hỏng ở 10.3.0 (`server-rest`, `post-bump-*`, `upgrade-portal`) chạy luôn trong `run-checks.sh`
+dưới tên `*-patched`, khỏi chạy lại riêng. Bài kiểm DB dùng `scripts/notification-daily-reports/pgenv.sh` (V621 / V622 / V624) không chạy được
+trên bash 3.2 của Mac (`"${AS[@]}"` rỗng dưới `set -u`, `declare -A`): dùng bản chép `dist/build-10.4.0-work/bash32/`. Ngoài
+`campaign-repeat-v561-smoke` (22:00–22:59 VN), bài kiểm V621 / V622 cũng hỏng theo giờ chạy từ 23:00 VN (fixture đặt lịch `now() + 1 giờ`):
+chạy bộ kiểm trước 22:00 hoặc từ 00:02 (lúc 00:00:44 `campaign-repeat-v561-smoke` còn hỏng ở nhóm engine kết thúc lượt, 00:01:13 thì đạt). `akabiz-auto-sync-desktop-smoke` cần `better-sqlite3` cho Node: chạy bằng
+`ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron …` thay vì `npm rebuild` (rebuild đổi module của worktree mà build đang dùng).
+
+**Build 10.5.0 (23/11/2026, chỉ Desktop).** `dist/build-10.5.0-work/` của repo chính, script sinh từ 10.4.0 (đổi worktree, số bản,
+`(10<<16)+5`); đối chứng là main / renderer giải nén từ bộ cài 10.4.0 đang trên feed. Ba bài DB V621 / V622 / V624 chạy thẳng bằng bản chép
+`bash32/` trong `run-checks.sh`. Đính chính 10.4.0: `smoke_v622` hỏng theo giờ chạy từ **21:00 VN**, không phải 23:00 (`v622_tests.sql` đặt
+chiến dịch đăng fanpage ở `now() + 3 giờ`); V621 vẫn từ 23:00. Muốn chạy V622 sau 21:00 thì dùng bản chép `dist/build-10.5.0-work/patched-v622/`
+(chỉ đổi hai khoảng thành + 20 / + 40 phút). Bộ kiểm chạy 20:57–21:33 VN (~36 phút cho 122 bước), nên bắt đầu trước 21:00 thì mọi bài theo giờ đều qua
+trừ V622.
+
+**Build 10.6.0 (25/11/2026, Desktop + App Server).** `dist/build-10.6.0-work/` của repo chính; `run-builds.sh` nay chạy luôn App Server sau ba
+bản Desktop (chụp `dist-server/private/verification-before.json` → `build:server:win:private` → `verify-private-server-build.cjs`). Bài kiểm dựng
+lại hàm của bộ lập lịch theo danh sách tên (zalo-share-repeat, campaign-repeat-scheduler / runtime-e2e, run-campaign-schedule-ai-ui) vỡ mỗi khi PR
+thêm lời gọi / hằng mới vào hàm được dựng (10.6.0: `handleRecurringRefreshAfterCompletion`, `SCHEDULE_DAY_TOKEN` của #784); bản chép đã vá ở
+`patched-repeat/`, `patched-schedule-ai/`, và bản chép nằm ngoài `scripts/` thì phải đổi `require('./…')` sang đường tuyệt đối.
+`engine-v2-multi-slot-array-v585-smoke` hỏng trước 08:00 VN (ca 6 hẹn 08:00 hôm nay). Bài Python `scripts/fb-ai-filter/test_*.py` trên Mac cần
+`PGUSER=postgres`. `WEBAPP_REPO` nên là bản `git archive origin/dev_1 packages apps` (đủ `apps/web`). Tệp phát lại dữ liệu thật ở scratchpad
+(`replay-inputs/`) có thể bị dọn giữa hai lần build (25/11 00:04 VN): mất thì ba bài phát lại không chạy được, ghi rõ trong biên nhận.
+
+**Build 10.7.0 (26/11/2026, Desktop + App Server).** `dist/build-10.7.0-work/` của repo chính, script sinh từ 10.6.0 (đổi worktree, số bản,
+`(10<<16)+7`, `server-graph.cjs` so với `dc3ca157`); đối chứng là main / renderer giải nén từ bộ cài 10.6.0 đang trên feed. Bài mới của
+#789–#797 trên Mac cần môi trường riêng (chạy lại trong `run-reruns.sh`): bài giao diện dùng Chromium riêng của Playwright nên phải đặt
+`EMAIL_PROMPT_UI_CHROMIUM` / `SX_UI_CHROMIUM` là Chrome của máy; `zalo-received-marks/fuzz-loop.cjs` cần `--pgbin <PG17>`;
+`zalo-tag-sync/v660-smoke.sh` hỏng trên bash 3.2 (mảng `RUN` rỗng dưới `set -u`): dùng bản chép `bash32/v660-smoke.sh`;
+`zalo-tag-sync/fly-tag-sync-fuzz.cjs` cần `CHAT_REPO` là bản ChatApi có `packages/zalo-zca-adapter/src/tagSync.ts` (checkout ChatApi chính
+có thể đang ở nhánh cũ). `staff-email-prompt/run-email-prompt-ui-smoke.cjs` hỏng ở bước 7 từ #789 là lỗi bài kiểm (điền vào form cũ đang bị gỡ khi đổi scope), sửa ở #800.
+`WEBAPP_REPO` = `git archive origin/dev_1 packages apps` (đủ `apps/web`) thì `campaign-result-groups-desktop-smoke` đạt.
+
+**Build 10.8.0 (26/11/2026 tối, Desktop + App Server, cùng đợt deploy ChatApi + Web).** `dist/build-10.8.0-work/`, script sinh từ 10.7.0
+(đổi worktree, số bản, `(10<<16)+8`, `server-graph.cjs` so với `3832c81d`). Đối chứng là `out/main/index.js` và mọi `.js` của `out/renderer`
+lấy từ `app.asar` Mac ARM64 còn trong worktree `release-10.7.0` (cùng lần build với `akaAgent.dmg` trên feed, so sha256 trước khi dùng);
+dấu mới chọn bằng cách lấy chuỗi trong các dòng `src/` thêm từ `3832c81d`, giữ chuỗi có trong bundle mới mà vắng trong bundle cũ.
+`CHAT_REPO` của bộ kiểm trỏ vào `git archive origin/dev` của ChatApi đã `npm ci` (checkout ChatApi chính còn ở `dev` 19/11).
+`desktop-session-rls/session-clock-skew-smoke.cjs` hỏng từ #804 vì `supabaseClient.ts` import thêm `../../shared/campaignSendExclusion` mà
+bài chưa giả module này: bản chép `patched-session/` thêm mock thì 15/15 đạt. Kiểm WebApp trên `git archive`: phải
+`npm run build -w @aka-agent/control-api` trước `npm run typecheck` / `npm test`, không thì mọi workspace báo thiếu `@aka-agent/control-api`.
+Trước khi deploy Web, so source map của bản đang chạy với git (bản trên máy có thể do tài khoản Fly khác deploy, 26/11: v145 / v146).
+
+**Build lại 10.8.0 lần 2 (27/11/2026, chỉ Desktop, đã phát hành lần 1).** Bản đã phát hành mà build lại cùng số thì máy đang chạy số đó
+không nhận qua bộ cập nhật: hỏi anh giữ số hay tăng số trước khi build (27/11 anh chốt giữ 10.8.0). Làm như 10.0.0 lần 2: nhánh
+`codex/release-<ver>-r2` từ `dev_3`, cất `dist/build-<ver>` thành `dist/build-<ver>-r1-<nền>` và bằng chứng vào `<work>/r1-<nền>/`; đối chứng là
+bundle lần 1 giải nén từ app.asar của worktree lần 1 (so sha256 dmg với SHA256SUMS lần 1). **Bản chép bài kiểm (`patched-*`, `bash32/`,
+`server-rest-smoke-webplatform.cjs`, `upgrade-portal-smoke-extraaction.cjs`, `patched-v585/make.py`) ghi cứng đường dẫn worktree và thư mục work:**
+chép sang lượt mới phải sửa cả các tệp này (`grep -rlE "worktrees/release-<ver>([^-]|$)"`), không thì chúng kiểm code của worktree cũ mà vẫn
+báo đạt. `server-rest-smoke-webplatform.cjs` cần thêm hàm giả `hasActiveLaneRun` và `legacyRunAccounts` (#805 / #810) cho ca
+`runAccountCampaignQueue`. 27/11 các thư mục `dist/build-9.x … 10.7.0` và `dist/build-10.x-work` của repo chính đã bị xoá (không rõ ai, giữa
+21:31 VN 26/11 và 06:14 VN 27/11): `verify-build.cjs` của lần 2 bỏ qua `markers-new.json` không còn và ghi danh sách vào biên nhận. Chọn dấu mới:
+`dist/build-10.8.0-work/gen-markers.cjs`; PR chỉ xoá code thì thêm chuỗi bị xoá vào `MARKERS_ABSENT`.
+
+**Build 10.9.0 (27/11/2026 tối, Desktop + App Server, cùng đợt deploy ChatApi + Chat Web + Web).** `dist/build-10.9.0-work/`, script sinh từ
+10.8.0 lần 2 (đối chứng dấu nguồn là bundle 10.8.0 lần 2). Bộ kiểm chạy trong một phiên nền mà phiên đó kết thúc giữa chừng: tách phần còn lại
+thành `run-checks-rest.sh` (đầu `run-checks.sh` + các bước từ chỗ dừng), ghi nối vào cùng `03-checks-summary.log`. So lỗi với lần trước bằng
+dòng lỗi đầu tiên sau khi thay tên worktree / thư mục work (`compare-failures.cjs` so đuôi log nên báo khác chỉ vì đường dẫn đổi). Bài kiểm có ngày
+cố định hỏng khi tính năng mới chặn ngày đã qua (#825: `run-campaign-schedule-ai-ui-smoke.cjs` có ngày kết thúc 21/10/2026): bản chép
+`patched-schedule-ai-clock/` dựng một entry mới import `date-shim.ts` trước tệp gốc để đặt `Date` của trang thử về ngày dữ liệu mẫu. Bài theo
+thời gian (`v663-smoke`) hỏng khi máy chạy song song `npm run verify` của ChatApi: chạy lại lúc máy rảnh. Bài DB mới dùng `"${ARR[@]}"` rỗng dưới
+`set -u` (V672) hỏng trên bash 3.2: chép vào `bash32/`. Anh có thể phát hành ngay sau khi build, trước khi bộ kiểm xong (27/11: 17:46 VN):
+kiểm feed trước khi ghi "chưa phát hành" vào biên nhận.
+
+**Build 11.0.0 (30/11/2026, chỉ Desktop, cùng đợt deploy ChatApi + Web).** `dist/build-11.0.0-work/`, script sinh từ 10.9.0 (đổi worktree, số
+bản, `(11<<16)+0`, `server-graph.cjs` so với `1e2690fb`); đối chứng là main / renderer lấy từ `app.asar` Mac ARM64 còn trong worktree
+`release-10.9.0` (so sha256 dmg với feed trước). `WEBAPP_REPO` là `git archive` cả repo (có `scripts/`, nên `schedule-end-ui-fuzz` đạt). Bộ kiểm
+chạy bằng `nohup` tách khỏi phiên nên không bị dừng giữa chừng (231 bước, 90 phút khi máy tải nặng). Gọi đúng hai bài Bot từ khoá:
+`node_modules/.bin/electron scripts/keyword-bot/messenger-electron-smoke.cjs`, và `match-fuzz.cjs` với `CHAT_REPO` là **checkout git** của ChatApi
+(bài chạy `git archive origin/dev`). Bài giao diện có hạn chờ 8–10 giây (`upgrade-portal-ui`, `data-scan-browser-help`) và bài so thời điểm
+(`v663`, `v684`) hỏng khi máy chạy VMware: chạy lại lúc rảnh. `facebook-page-identity-smoke-test.cjs` hỏng từ trước (harness thiếu
+`isNativeGroupPostShare`). `campaign-schedule-ai-ui-smoke-patched` trong `run-reruns.sh` nay trỏ vào `patched-schedule-ai-clock/`.
+
+**Bản Windows riêng gửi một khách (01/12/2026, 11.0.0 + bản sửa form Quản lý proxy).** Worktree tách rời (`git worktree add --detach`) từ
+đúng commit đã phát hành (`234b16d8`) rồi `git apply` bản vá, không lấy `dev_3` mới; giữ nguyên số bản để khách nhận bản phát hành kế tiếp qua
+bộ cập nhật (bản đó phải có bản sửa, không thì khách mất). Hậu kiểm bằng cách so `app.asar` với bộ cài đã phát hành: `out/main`, preload, thư viện
+phải trùng; đổi một file giao diện làm đổi tên mọi chunk import nó, nên so nội dung sau khi bỏ mã băm trong tên. Script `dist/build-11.0.0-proxy-work/`,
+bộ cài + zip `dist/build-11.0.0-proxy/`.
+
+**Build 11.1.0 (01/12/2026, Desktop + App Server, cùng đợt deploy ChatApi + Chat Web + Web).** `dist/build-11.1.0-work/`, script sinh từ 11.0.0,
+`run-builds.sh` lấy từ 10.9.0 (có App Server). Đối chứng là main / renderer từ `app.asar` Mac ARM64 của worktree `release-11.0.0`. PR chỉ đổi CSS
+(#870) không có dấu trong main / renderer: tìm luật mới trong `out/renderer/assets/index-*.css`. Trên macOS `cp -R <thư mục>/` chép nội dung chứ
+không chép thư mục (bỏ dấu `/` cuối), nên thư mục work lần này có vài tệp thừa ở gốc. Bài SQL của #863 hỏng trên bash 3.2: `bash32/smoke_v697.sh`.
+
+**Build App Server 11.1.1 (02/12/2026, chỉ App Server, sau #877).** `dist/build-server-11.1.1-work/`: `snapshot.cjs` / `server-graph.cjs` sinh từ
+11.1.0 (đổi worktree, nền đồ thị `367808f6`), `run-server-build.sh` là phần App Server của `run-builds.sh`; bộ kiểm rút gọn chạy sau khi giao
+bộ cài, `--base 367808f6`. Desktop giữ 11.1.0. [Biên nhận](../../audits/akaagent-server-11.1.1-20261202/README.md).
+
+**Bộ kiểm rút gọn (từ bản sau 11.1.0, theo yêu cầu 01/12/2026).** Thay `run-checks.sh` + `run-reruns.sh` trong thư mục work:
+
+```bash
+node scripts/release-checks/run.cjs --work <dist/build-<ver>-work> --base <commit bản phát hành trước> \
+  --chat-repo <git archive ChatApi đã npm ci + build> --chat-git <checkout git ChatApi> --webapp-repo <git archive akaAgentWebApp>
+```
+
+- Thứ tự: build hết → hậu kiểm → **giao bộ cài + checksum ngay** → chạy bộ kiểm → báo kết quả; còn bài hỏng chưa giải thích thì báo ngay.
+  Vẫn không chạy bộ kiểm song song với build.
+- 5 bài cùng lúc (`--jobs`). Bài dài (từ khoảng 20 giây, bảng `LONG` trong `checks.cjs`) chỉ chạy khi bản build đổi phần nó kiểm hoặc đổi chính
+  bài kiểm; bài ngắn luôn chạy. Bản `x.0.0`, đổi thư viện trong `package.json`, hoặc `--full` thì chạy đủ. `--dry-run` in trước bài nào chạy / bỏ.
+- `campaign-schedule-ai-ui-smoke` ghi đè ảnh trong `docs/audits/ai-form-configs-v416/limits/`: bộ chạy liệt kê tệp bị đổi, trả lại bằng `git checkout --`.
+- Bài hỏng lúc chạy song song tự chạy lại một mình ở cuối (giữ cả hai log). Bài hỏng sẵn (`KNOWN`) chỉ được bỏ qua khi log có đúng dấu đã ghi.
+  Mã thoát 1 = còn bài hỏng chưa giải thích. Kết quả: `03-checks-summary.log`, `03-checks-result.json` (có cả bài bỏ qua kèm lý do: ghi vào biên nhận).
+- PR có bài kiểm mới: thêm một dòng vào `CHECKS`; bài dài thì thêm điều kiện vào `LONG`. Bài gốc hỏng vì bài kiểm cũ / bash 3.2 thì để bản chép
+  trong `scripts/release-checks/patched/` (`__ROOT__`, `__PATCHED__` được thay lúc chạy), sửa bài gốc xong thì bỏ bản chép.
+- Đo trên 11.1.0 (so với `07fff1a4`): 214 bài trong 7,3 phút (cách cũ 242 bước, 61 phút, chưa tính 6 phút chạy lại), bài chạy ở cả hai lần cho
+  cùng kết quả và cùng số dòng đạt; bỏ 19 bài dài vì bản không đổi phần đó, 3 bài thiếu dữ liệu phát lại. `--full`: 233 bài, 17,1 phút;
+  `keyword-bot-ui-smoke` và `data-scan-browser-help-smoke` hỏng lúc song song, đạt khi chạy một mình (bài sau nay luôn chạy một mình).
+
 **Mẹo hậu kiểm trên máy Mac.** Thử SQLite trong app đóng gói:
 `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/akaAgent probe.js` và require
 `Resources/app.asar/node_modules/better-sqlite3` (đường `app.asar.unpacked` lỗi `Cannot find module

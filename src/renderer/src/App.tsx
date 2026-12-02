@@ -7,7 +7,10 @@ import CampaignPage from './pages/CampaignPage'
 import BrowserPage, { type BrowserOpenRequest } from './pages/BrowserPage'
 import EffectivenessReportsHub from './components/EffectivenessReports/EffectivenessReportsHub'
 import type { EffectivenessNavigation } from './components/EffectivenessReports/effectivenessApi'
-import AutomationPage from './pages/AutomationPage'
+import AutomationHub from './pages/AutomationHub'
+import EventBotPage from './pages/EventBotPage'
+import KeywordBotPage from './pages/KeywordBotPage'
+import { useAutomationNavStore } from './stores/automationNavStore'
 import ContentTemplatePage from './pages/ContentTemplatePage'
 import LoginPage from './pages/LoginPage'
 import RenewalPage from './pages/RenewalPage'
@@ -34,16 +37,21 @@ import ZaloRuntimeRestartRequiredModal from './components/ZaloRuntimeRestartRequ
 import AppNotificationBar from './components/AppNotificationBar/AppNotificationBar'
 import RenewalReminderBanner from './components/RenewalReminder/RenewalReminderBanner'
 import RenewalReminderHost from './components/RenewalReminder/RenewalReminderHost'
+import EmailPromptHost from './components/EmailPrompt/EmailPromptHost'
 import UpgradePortalHost from './components/UpgradePortal/UpgradePortalHost'
 import { useRenewalReminderStore } from './stores/renewalReminderStore'
 import NotificationsPage, { type NotificationSelectRequest } from './pages/NotificationsPage'
 import type { NotificationTarget } from './components/Notifications/notificationTargets'
 import { useNotificationUnreadSync } from './stores/notificationCenterStore'
+import NotificationToast from './components/Notifications/NotificationToast'
 import type { ContentTemplateChannelName, DataGroupCampaignNavigationRequest } from '../../shared/types'
 import { canAccessAdmin } from '../../shared/admin'
 import { canManageStaff } from '../../shared/staffManagement'
 import FacebookMessagesPage from './pages/FacebookMessagesPage'
 import { canUsePlatform } from './utils/entitlements'
+import { useKeywordBotStatesSubscription } from './components/KeywordBot/keywordBotApi'
+import { useKeywordBotStore } from './stores/keywordBotStore'
+import { useBrowserOpenStore } from './stores/browserOpenStore'
 
 const ChatPage = lazy(() => import('./pages/ChatPage'))
 const CrmPage = lazy(() => import('./pages/CrmPage'))
@@ -90,6 +98,9 @@ export default function App() {
   // Default to campaigns; workflow-editor is only available for akaBiz admin staff.
   const [activePage, setActivePage] = useState<AppPage>('campaigns')
   const [chatOpenedSessionId, setChatOpenedSessionId] = useState<string | null>(null)
+  // "Trả lời khách" của tin nhắc Trợ lý aka (V701): mở hội thoại Chat Web ở trang Chat.
+  const [chatOpenRequest, setChatOpenRequest] = useState<{ conversationId: string; requestId: number } | null>(null)
+  const chatOpenRequestSeq = useRef(0)
   const [crmOpenedStaffKey, setCrmOpenedStaffKey] = useState<string | null>(null)
   const chatSessionId = user?.chatWebEnabledAtLogin ? user.chatWebSessionId : undefined
   const crmStaffKey = user?.organizationId === 1 ? `${user.organizationId}:${user.staffId}` : undefined
@@ -183,6 +194,13 @@ export default function App() {
       useRenewalReminderStore.getState().openWindow()
       return
     }
+    if (target.kind === 'chat') {
+      if (!chatSessionId) return
+      setChatOpenedSessionId(chatSessionId)
+      setChatOpenRequest({ conversationId: target.conversationId, requestId: ++chatOpenRequestSeq.current })
+      setActivePage('chat')
+      return
+    }
     if (target.kind === 'campaign') {
       setActivePage('campaigns')
       setDataGroupCampaignRequest({ requestId: ++dataGroupCampaignRequestSeq.current, mode: 'open', campaignId: target.id })
@@ -195,7 +213,7 @@ export default function App() {
     }
     setDataGroupInitialId(target.id)
     setShowDataGroups(true)
-  }, [])
+  }, [chatSessionId])
 
   // Nút trong Báo cáo hiệu quả: mở chiến dịch, Quét data (kiểm tra SĐT), Nhóm data hoặc Mẫu nội dung.
   const navigateFromReport = useCallback((target: EffectivenessNavigation) => {
@@ -212,6 +230,44 @@ export default function App() {
     }
     setActivePage(target.kind === 'contentTemplates' ? 'content-templates' : 'campaigns')
   }, [])
+
+  // Tự động hóa: nút "Thêm chiến dịch" mở form trống ở trang Chiến dịch.
+  const openNewCampaignForm = useCallback(() => {
+    setActivePage('campaigns')
+    setDataGroupCampaignRequest({ requestId: ++dataGroupCampaignRequestSeq.current, mode: 'create' })
+  }, [])
+
+  // Link "Tự động hóa › Từ chiến dịch" / "Xem tự động hóa" ở form chiến dịch và dòng nhóm.
+  useEffect(() => {
+    useAutomationNavStore.getState().setShowPage(() => setActivePage('automations'))
+    return () => useAutomationNavStore.getState().setShowPage(null)
+  }, [])
+
+  // Trang Quy trình nhúng (Web) bấm link ra ngoài Tự động hóa: mở màn tương ứng của Desktop.
+  useEffect(() => {
+    const subscribe = window.electronAPI?.onJourneyWebNavigateOut
+    if (!subscribe) return
+    return subscribe(target => {
+      if (target.kind === 'campaign') {
+        setActivePage('campaigns')
+        setDataGroupCampaignRequest({ requestId: ++dataGroupCampaignRequestSeq.current, mode: 'open', campaignId: target.campaignId, openFormIfEditable: target.edit })
+      } else if (target.kind === 'newCampaign') {
+        openNewCampaignForm()
+      } else if (target.kind === 'campaigns') {
+        setActivePage('campaigns')
+      } else if (target.kind === 'dataGroup') {
+        setDataGroupInitialId(target.groupId)
+        setShowDataGroups(true)
+      } else if (target.kind === 'account') {
+        setActivePage('campaigns')
+        setAccountOpenRequest({ accountId: target.accountId, requestId: ++accountOpenRequestSeq.current })
+      } else if (target.kind === 'accounts') {
+        setActivePage('campaigns')
+      } else if (target.kind === 'fromCampaigns') {
+        useAutomationNavStore.getState().open('campaigns')
+      }
+    })
+  }, [openNewCampaignForm])
 
   useEffect(() => {
     const handleDataGroupCampaignNavigation = (event: Event) => {
@@ -269,6 +325,20 @@ export default function App() {
   useEffect(() => {
     if (!facebookMessagesKey && activePage === 'fb-messages') setActivePage('campaigns')
   }, [facebookMessagesKey, activePage])
+
+  // Bot từ khoá: chỉ hiện khi bộ chạy trong app báo tính năng được mở cho nhân viên này (V692).
+  const keywordBotSession = user && canUsePlatform('facebook', user.entitlements) ? `${user.organizationId}:${user.staffId}` : null
+  useKeywordBotStatesSubscription(keywordBotSession)
+  const keywordBotEnabled = useKeywordBotStore(state => state.states?.enabled === true)
+  const keywordBotKey = keywordBotSession && keywordBotEnabled ? keywordBotSession : null
+  useEffect(() => {
+    if (!keywordBotKey && activePage === 'keyword-bot') setActivePage('campaigns')
+  }, [keywordBotKey, activePage])
+
+  const canOpenEventBot = Boolean(user && canUsePlatform('zalo', user.entitlements))
+  useEffect(() => {
+    if (!canOpenEventBot && activePage === 'event-bot') setActivePage('campaigns')
+  }, [canOpenEventBot, activePage])
 
   // Snap workflow-editor -> campaigns if user loses workflow access (e.g. after switching account).
   useEffect(() => {
@@ -381,7 +451,7 @@ export default function App() {
     setShowProxyManager(true)
   }
 
-  const requestOpenBrowser = useCallback((request: { accountId: number; reloadAfterOpen?: boolean; openUrl?: string }) => {
+  const requestOpenBrowser = useCallback((request: { accountId: number; reloadAfterOpen?: boolean; openUrl?: string; showPage?: boolean }) => {
     browserOpenRequestSeq.current += 1
     setBrowserOpenRequest({
       requestId: browserOpenRequestSeq.current,
@@ -389,8 +459,21 @@ export default function App() {
       reloadAfterOpen: request.reloadAfterOpen === true,
       openUrl: request.openUrl
     })
-    setActivePage('browsers')
+    // showPage false: trang Trình duyệt (đang ẩn bằng visibility) vẫn xử lý yêu cầu, tab tải trang ở phía sau.
+    if (request.showPage !== false) setActivePage('browsers')
   }, [])
+
+  // Cửa sổ con (Quét data trong form chiến dịch, Nhóm data) mở tab trình duyệt của tài khoản qua store này.
+  useEffect(() => {
+    useBrowserOpenStore.getState().setHandler({ open: requestOpenBrowser, showPage: () => setActivePage('browsers') })
+    return () => useBrowserOpenStore.getState().setHandler(null)
+  }, [requestOpenBrowser])
+
+  // Form chiến dịch và Nhóm data nằm trên document.body, đổi trang không ẩn chúng. Khi đang ở trang Trình duyệt
+  // (chỉ tới được từ các cửa sổ đó bằng nút "Mở trình duyệt") CSS ẩn chúng, quay lại trang khác thì hiện như cũ.
+  useEffect(() => {
+    document.body.dataset.activePage = activePage
+  }, [activePage])
 
   // Listen for realtime campaign status updates (scheduler → renderer)
   useEffect(() => {
@@ -524,7 +607,7 @@ export default function App() {
           {chatSessionId && chatOpenedSessionId === chatSessionId && (
             <div style={{ display: activePage === 'chat' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <Suspense fallback={<div className="empty-state" role="status">Đang mở Chat…</div>}>
-                <ChatPage key={chatSessionId} sessionId={chatSessionId} isActive={activePage === 'chat'} />
+                <ChatPage key={chatSessionId} sessionId={chatSessionId} isActive={activePage === 'chat'} openRequest={chatOpenRequest} />
               </Suspense>
             </div>
           )}
@@ -534,6 +617,8 @@ export default function App() {
                 key={`${user.organizationId}:${user.staffId}`}
                 selectRequest={notificationSelectRequest}
                 onOpenTarget={openNotificationTarget}
+                scope={`${user.organizationId}:${user.staffId}`}
+                chatAvailable={!!chatSessionId}
               />
             </div>
           )}
@@ -579,12 +664,22 @@ export default function App() {
             </div>
           )}
 
+          {keywordBotKey && (
+            <div style={{ display: activePage === 'keyword-bot' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <KeywordBotPage key={keywordBotKey} isActive={activePage === 'keyword-bot'} />
+            </div>
+          )}
+
           <div style={{ display: activePage === 'reports' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
             <EffectivenessReportsHub isActive={activePage === 'reports'} onNavigate={navigateFromReport} />
           </div>
 
           <div style={{ display: activePage === 'automations' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <AutomationPage isActive={activePage === 'automations'} />
+            <AutomationHub isActive={activePage === 'automations'} onNewCampaign={openNewCampaignForm} />
+          </div>
+
+          <div style={{ display: activePage === 'event-bot' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <EventBotPage isActive={activePage === 'event-bot'} />
           </div>
 
           <div style={{ display: activePage === 'content-templates' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
@@ -683,6 +778,12 @@ export default function App() {
       )}
       <CustomerFeedbackLauncher />
       <RenewalReminderHost scope={`${user.organizationId}:${user.staffId}`} />
+      <EmailPromptHost scope={`${user.organizationId}:${user.staffId}`} />
+      <NotificationToast
+        scope={`${user.organizationId}:${user.staffId}`}
+        suppressed={activePage === 'notifications'}
+        onOpen={openNotifications}
+      />
       <UpgradePortalHost scope={`${user.organizationId}:${user.staffId}`} />
     </div>
   )

@@ -1,5 +1,20 @@
 # Trạng thái đã xác nhận — cập nhật 14/11/2026
 
+[App Server 11.1.1 trên VPS](../audits/akaagent-server-11.1.1-20261202/README.md):
+**Đã build 12:45:54–12:46:43 VN và anh cài lên VPS 103.153.72.222, chạy từ 12:53:16 VN, 02/12/2026** (kiểm 12:55 VN: `version.txt`
+11.1.1, `server.log` đã xoay vòng, `[ServerHealth]` có `dbActive` / `dbQueued`, 0 lỗi 4xx / 5xx theo `edge_logs`). Chỉ App Server
+(Desktop vẫn 11.1.0), nguồn `claude/release-server-11.1.1` `11a95157` = `dev_3` `a6a0c897` (#877) + commit version. Bộ cài
+`akaAgent-Zalo-Server-Internal-Setup-11.1.1.exe` `8e863685…`, không phát hành. Chưa qua giờ cao điểm.
+
+[Quyền sequence nhật ký lỗi Zalo API (V675)](../../migrations/migration_v675_zalo_api_error_logs_sequence_grants.sql):
+**V675 đã apply akachat 27/11/2026 10:32:16 VN** (`20261127033216`, md5 sổ = tệp `35b43d22…`, không apply lại;
+[biên nhận](../../migrations/snapshots/zalo-api-error-logs-seq-v675/apply-receipt.json)). Trả lại quyền trên
+`public.auto_zalo_api_error_logs_id_seq` mà khối `$grants$` của V525 thu nhầm (mẫu `auto\_zalo\_%` quét cả `public`):
+`service_role` SELECT / UPDATE / USAGE, `aka_agent_desktop` USAGE, `aka_agent_chat_api` SELECT / USAGE. Từ 18:42:15 VN 25/11 tới lúc
+apply, mọi lần ghi nhật ký lỗi Zalo API (Desktop / App Server qua PostgREST và ChatApi) báo `permission denied for sequence`, mất khoảng
+42 nghìn dòng (không lấy lại được); chiến dịch không bị ảnh hưởng vì cả hai nơi gọi bắt lỗi. Hậu kiểm: 0 lỗi sequence sau apply, Desktop ghi
+lại từ 10:32:21 VN, ChatApi từ 10:38:30 VN, PostgREST không nạp lại schema.
+
 [Bộ lọc Hành động và "Gộp hành động vào một dòng" ở tab Kết quả chạy (V539/V540)](../CAMPAIGN_RESULT_ACTION_FILTER_DESKTOP_V540.md):
 Mã Desktop đã merge `dev_3` qua PR #684, **có trong bản build 9.8.0 (16/11/2026), chưa phát hành**. Hai hàm chỉ đọc
 `aka_agent_list_campaign_details_page_v3` và `aka_agent_read_campaign_result_recipients` **đã có trên akachat** từ tối 14/11/2026 (người dùng
@@ -21,6 +36,10 @@ khoản Zalo Server của tổ chức chưa bật cờ sẽ đứng khi bật c�
 `dev_3` qua #674 (02:05 VN, trước khi apply). [Receipt](../../migrations/snapshots/engine-claim-stale-legacy-token-v527/apply-receipt.json).
 
 [Đồng bộ trạng thái tin nhắn Zalo, phần của chương trình gửi](../ZALO_MESSAGE_STATUS_SYNC.md):
+**Cập nhật 27/11/2026 (đọc production): V525 / V526 ĐÃ apply akachat 25/11/2026 18:42:12 / 18:42:25 VN** (`20261125114212` /
+`20261125114225`, md5 sổ = tệp `1250bb56…` / `342d5840…`); `zalo.message_status_sync.enabled` = `true` từ 19:12:58 VN 25/11,
+`organization_ids` = `all`. Phần "CHƯA apply" và "chưa có dòng thiết lập" bên dưới là trạng thái 13/11, không còn đúng. Khối `$grants$` của
+V525 thu nhầm quyền sequence `auto_zalo_api_error_logs_id_seq`, đã sửa bằng V675 (mục trên cùng).
 **Mã đã merge `dev_3` qua #672 (13/11/2026; WebApp `dev_1` qua #226), chưa build/phát hành,
 App Server chưa cài VPS. `migration_v525_zalo_message_status_sync.sql` và `migration_v526_zalo_message_status_statuses.sql`
 CHƯA apply** (ban đầu giữ 522/523, đổi thành 525/526 trước khi merge vì sổ DB thật nhận `migration_v522_data_group_member_matches_desktop` lúc 22:23:07 VN và V524 lúc 22:23:57 VN 13/11; lúc đổi (22:57 VN) số lớn nhất trong sổ và trên mọi nhánh là 524; kiểm lại sổ trước khi apply). Chưa có dòng
@@ -45,6 +64,50 @@ md5 sổ = md5 tệp `2e561485…`; không apply lại). Chỉ thêm hàm đọc
 nhóm 9.878 thành viên: 500/500 số đã có được báo, 0/500 số bịa, 1.000 giá trị 139 ms; 0 lỗi 5xx/503 quanh phút apply.
 Caller là API akaAgentWebApp (nhánh `dev_1`), **chưa deploy**, nên chưa có lượt gọi thật. Desktop và iOS chưa dùng.
 [Receipt](../../migrations/snapshots/data-group-member-matches-v519/apply-receipt.json).
+
+[Build akaAgent Desktop + App Server 10.6.0](../audits/akaagent-10.6.0-20261125/README.md):
+**Đã build Desktop Windows x64, Mac ARM64, Mac Intel x64 lúc 00:59:38–01:03:12 VN và App Server nội bộ 01:03:12–01:04:03 VN, 25/11/2026. Đã phát
+hành Desktop: feed ba nền tảng trả 10.6.0, bộ cài tải lên 01:07 VN 25/11, cùng số byte với bản build (kiểm 02:07 VN); App Server chưa rõ đã cài VPS.** Nguồn worktree `release-10.6.0`, nhánh `codex/release-10.6.0` `dc3ca157` (chỉ
+đổi version) trên `origin/dev_3` `5f0f20e3` sau PR #786. Mới so với 10.5.0: AI lọc bài / comment Facebook phần Desktop (#780), câu Z127 + cảnh báo
+nghỉ 300 giây (#781), kiểm cú pháp nội dung ở đường lưu (#783, công tắc chưa có dòng = chặn), ba lỗi hẹn giờ (#784 / #786). Trước khi build theo
+cùng yêu cầu: V650 apply 00:52 VN, ChatApi `worker` deploy 00:56 VN (`dev-1a808cb-20261125`); Web đã có phần của các PR (v143). 117/140 bước kiểm
+đạt, 23 lỗi đã giải thích (bài kiểm chưa theo code mới, hỏng sẵn, theo giờ chạy, môi trường; ba bài phát lại không chạy được vì mất tệp đầu vào).
+[Receipt](../audits/akaagent-10.6.0-20261125/build-receipt.json).
+
+[Build akaAgent Desktop 10.5.0](../audits/akaagent-10.5.0-20261123/README.md):
+**Đã build Desktop Windows x64, Mac ARM64, Mac Intel x64 lúc 20:52:56–20:56:25 VN, 23/11/2026. Đã phát hành: feed ba nền tảng trả 10.5.0,
+bộ cài tải lên 21:10 VN 23/11, cùng số byte với bản build (kiểm 00:36 VN 25/11). Không có #780–#784 (merge 24/11). Không build App Server** (#778 không đổi file nào của gói Server). Nguồn worktree `release-10.5.0`, nhánh `codex/release-10.5.0`
+`dd4395ed` (chỉ đổi version) trên `origin/dev_3` `3d63c453` sau PR #779. Mới so với 10.4.0: khung "Sau khi chạy: đưa khách vào nhóm" trong form
+chiến dịch và trang Tự động hóa ba thẻ (Quy trình = trang Web nhúng, Từ chiến dịch, Quy tắc cũ) (#778, V627); API / Web đang chạy đã có phần
+của #778 (đọc 20:54 VN 23/11). 112/122 bước kiểm đạt, 10 lỗi đã giải thích (bài kiểm chưa theo code mới, hỏng sẵn, V622 theo giờ chạy; bản chép
+V622 đạt). Không DB/deploy service trong bước build. [Receipt](../audits/akaagent-10.5.0-20261123/build-receipt.json).
+
+[Build akaAgent Desktop 10.4.0](../audits/akaagent-10.4.0-20261122/README.md):
+**Đã build Desktop Windows x64, Mac ARM64, Mac Intel x64 lúc 22:23:07–22:28:49 VN, 22/11/2026. Đã phát hành: feed ba nền tảng trả 10.4.0,
+bộ cài trên akabiz.net tải lên 23:14–23:15 VN 22/11, cùng số byte với bản build (kiểm 20:51 VN 23/11). Không build App Server** (sau 10.3.0 gói Server chỉ đổi kiểu ở `src/shared/types.ts`). Nguồn worktree `release-10.4.0`, nhánh
+`codex/release-10.4.0` `4621949a` (chỉ đổi version) trên `origin/dev_3` `993b5b9f` sau PR #777. Mới so với 10.3.0: đồng bộ akaBiz Auto sang
+akaAgent (#775, V623 / V625; API WebApp chưa deploy nên nút Đồng bộ báo máy chủ chưa hỗ trợ), thông báo nổi Desktop và nhãn Chào ngày mới
+(#776, V624). 105/119 bước kiểm đạt, 14 lỗi đã giải thích (bài kiểm chưa theo code mới, hỏng sẵn, theo giờ chạy, hoặc bash 3.2 của Mac).
+Không DB/deploy service trong bước build. [Receipt](../audits/akaagent-10.4.0-20261122/build-receipt.json).
+
+[Build akaAgent Desktop + App Server 10.3.0](../audits/akaagent-10.3.0-20261121/README.md):
+**Đã build Desktop Windows x64, Mac ARM64, Mac Intel x64 lúc 23:26:35–23:30:28 VN và App Server nội bộ 23:34:00–23:35:05 VN, 21/11/2026. Chưa
+upload/phát hành/feed (anh tự phát hành); App Server chưa cài VPS.** Nguồn worktree `release-10.3.0`, nhánh `codex/release-10.3.0` `120d54a7` (chỉ
+đổi version) trên `origin/dev_3` `3a08a107` sau PR #771. Mới so với 10.2.0: quét data Nhà Tốt / Batdongsan / Trang Vàng (#770, V618, chỉ tổ chức 1),
+đăng bài nhóm ẩn danh (#765, #768, V616 / V617), "Đã từ chối kết bạn" (#764, V615), theo dõi tương tác có hạn đọc cấu hình và dùng tạm cấu hình vừa
+hết hạn (#762, #766), trang xác minh / đăng nhập ra FB04 / FB43 (#760, V607), tìm data đẩy qua DB và quản trị viên group vào Nhóm data (#761, #763,
+#767, #769). App Server build lại vì gói Server có `campaignScheduler.ts` và theo dõi tương tác đổi (29/255 file sau 10.2.0). 96/107 bước kiểm đạt,
+11 lỗi đã giải thích (bài kiểm chưa theo code mới, theo giờ chạy, hoặc hỏng sẵn). Không DB/deploy service trong bước build.
+[Receipt](../audits/akaagent-10.3.0-20261121/build-receipt.json).
+
+[Build akaAgent Desktop 10.2.0](../audits/akaagent-10.2.0-20261120/README.md):
+**Đã build Windows x64, Mac ARM64, Mac Intel x64 lúc 22:51:02–22:54:20 VN, 20/11/2026. Chưa upload/phát hành/feed (anh tự phát hành). Không
+build App Server** (10/247 file trong gói Server đổi sau 10.1.0, đều là engine v2 / Facebook mà App Server không chạy, kiểu dữ liệu, hoặc bộ giữ máy
+ngủ tắt mặc định trên Windows). Nguồn worktree `release-10.2.0`, nhánh `codex/release-10.2.0` `19e0cdde` (chỉ đổi version) trên `origin/dev_3`
+`37efb347` sau PR #757. Mới so với 10.1.0: "Nâng cấp và mua gói" (#732), trang "Tin nhắn Facebook" (#746), câu lỗi Quét data + nút "Mở trình
+duyệt" (#749, #756), AutoCheck không hạ tài khoản ở trang lỗi (#754), lượt engine FB bị ngắt ra RUN01 / SYS02 (#734), DOM kèm ảnh lỗi (#739,
+V595), bộ giữ máy ngủ chờ thức liền 60 giây (#735), dòng "⏸ Dừng gửi" (#750, V601). 82/87 bước kiểm đạt, 5 bước lỗi đã giải thích (2 hỏng sẵn,
+3 do chính bài kiểm). Không DB/deploy service trong bước build. [Receipt](../audits/akaagent-10.2.0-20261120/build-receipt.json).
 
 [Build akaAgent Desktop 10.1.0](../audits/akaagent-10.1.0-20261119/README.md):
 **Đã build lại lần 2 Windows x64, Mac ARM64, Mac Intel x64 lúc 20:54:28–20:57:39 VN, 19/11/2026, vì #726 (mục "Lỗi không xác định"

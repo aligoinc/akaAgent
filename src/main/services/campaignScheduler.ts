@@ -1,6 +1,6 @@
 import type { DesktopRuntimeSnapshotSource } from './desktopRuntimeSnapshot'
 import {
-  isNativeGroupPostShare, validateGroupPostShareLinks, GROUP_POST_SHARE_WORKFLOW_VERSION
+  isNativeGroupPostShare, isGroupPostAnonymous, validateGroupPostShareLinks, GROUP_POST_SHARE_WORKFLOW_VERSION
 } from '../../shared/facebookGroupPostShare'
 import * as randomRuns from '../data/repositories/facebookRandomRunRepository'
 import { chooseRandomRound, isAiRandomConfig, randomRemaining, type FacebookRandomTurn } from '../../shared/facebookRandomRun'
@@ -22,12 +22,15 @@ import { inspectPendingCampaign } from './campaignPendingReasonService'
 import type { CampaignPendingReasonResult } from '../../shared/campaignPendingReason'
 import { makeEngagementSource } from '../../shared/zaloCampaignEngagement'
 import { beginZaloMessageStatusSend, type ZaloMessageStatusSend } from './zaloMessageStatusSync'
-import { CampaignLabelContext, evaluateSendExclusion, hasSendExclusions, zaloProfileFacts, readFriendship, ruleDefinition, supportsSendExclusion, validateExclusionGroup, type ExclusionFacts, type SendExclusionSnapshot } from '../../shared/campaignSendExclusion'
+import { CampaignLabelContext, evaluateSendExclusionWithRemote, hasSendExclusionPrecheck, SEND_EXCLUSION_CLIENT_VERSION, type SendExclusionRemoteFacts, hasSendExclusions, zaloProfileFacts, readFriendship, ruleDefinition, supportsSendExclusion, validateExclusionGroup, type ExclusionFacts, type SendExclusionSnapshot } from '../../shared/campaignSendExclusion'
 import { callSendExclusionRuntime } from '../data/repositories/campaignSendExclusionRepository'
 import { readZaloApiFriendStatus, resolveZaloAccountTagSettings, isZaloLabelSkipResult } from '../../shared/zaloAuxiliaryActions'
 import { recordAccountLog, recordAccountState, recordCampaignState, clearAccountCampaignLogContext } from './accountLogService'
 import { accountOperationRegistry } from './accountOperationRegistry'
-import { FacebookCampaignPageIdentity } from './facebookCampaignPageIdentity'
+import {
+  FacebookCampaignPageIdentity, PAGE_IDENTITY_NODE_PREFIX, PAGE_IDENTITY_RESTORE_BUDGET_MS, PAGE_IDENTITY_RESTORE_SHUTDOWN_BUDGET_MS,
+  type PageIdentityRestoreOptions
+} from './facebookCampaignPageIdentity'
 import { validateCampaignPageIdentity } from '../data/repositories/facebookPageIdentityRepository'
 import { getWorkflow, getWorkflowByName } from '../data/repositories/workflowV2Repository'
 import { WebEnrichmentService } from './webEnrichmentService'
@@ -50,6 +53,7 @@ import { AccountActionLimitStatus, ActionLimitConfig, AkaBizIntegrationInfo, Aut
 import { formatCampaignLogMessage } from '../../shared/campaignLogFormat'
 import { readFacebookSearchGroupCardFields, type FacebookSearchGroupCardFields } from '../../shared/facebookSearchGroupCard'
 import { formatFacebookGroupAdminsLine, readFacebookGroupAdminFields, type FacebookGroupAdminFields } from '../../shared/facebookGroupAdmins'
+import { buildFindDataGroupAdminRows } from '../../shared/findDataGroupAdminRows'
 import { normalizeVietnamMobilePhone as normalizeSharedVietnamMobilePhone } from '../../shared/phone'
 import {
   getRuntimeMediaDownloadExtensionForMimeType,
@@ -75,12 +79,13 @@ import {
   selectAdvancedContentItem
 } from '../../shared/advancedContent'
 import { MAX_SMS_ADVANCED_CONTENT_ITEMS } from '../../shared/smsContent'
+import { isRecurringRefreshCampaign } from '../../shared/campaignRecurringPass'
 import { isRecentDeliveryCooldownEnabled } from '../../shared/campaignDeliveryCooldown'
 import { parseZaloShareRepeatMinutes, supportsZaloShareRepeat } from '../../shared/zaloShareRepeat'
 import { CAMPAIGN_REPEAT_NO_DATA_ACTIONS, campaignRepeatUnits } from '../../shared/campaignRepeat'
 import { BlockResult, IPC_EVENTS_V2, RunStepV2 } from '../../shared/v2Types'
 import { PageController, PageControllerRegistry } from '../v2/runtime/pageController'
-import { BlockScreenshotCaptureRequest, WorkflowEngineV2, type RunResult, type WorkflowNodeHookInfo } from '../v2/runtime/workflowEngine'
+import { BlockScreenshotCaptureRequest, WorkflowBlocksUnavailableError, WorkflowEngineV2, waitOrAbort, type RunResult, type WorkflowNodeHookInfo } from '../v2/runtime/workflowEngine'
 import type { BlockRuntimeHelpers, BlockRuntimeMetadata, GroupPendingContentCheckOptions, GroupPendingContentCheckResult } from '../v2/runtime/blockHelpers'
 import { BackgroundPageManager } from '../v2/runtime/backgroundPageManager'
 import {
@@ -100,15 +105,30 @@ import {
 import { getAkaBizIntegrationsForStaff } from '../data/repositories/staffIntegrationRepository'
 import { getCurrentUser } from '../data/currentUser'
 import { DesktopEngineRunner } from '../engineAdapters/desktopEngineRunner'
+import { serverEngineGate } from '../engineAdapters/serverEngineGate'
 import { ENGINE_OBSERVATION_TTL_MS, engineWaitMessage, isEngineWaitingReason, type EngineClaimObservation } from '../engineAdapters/engineWaitReason'
-import { takeEngineContentIndex } from '../engineAdapters/desktopEngineData'
+import { ContentIndexRefusedError, takeEngineContentIndex } from '../engineAdapters/desktopEngineData'
 import type { DesktopFacebookHost, FacebookUnitSession } from '../engineAdapters/facebook/desktopFacebookRunner'
+import type { DesktopWebHost, WebUnitSession } from '../engineAdapters/web/desktopWebRunner'
+import { webScanSleepSeconds } from '../engineAdapters/web/desktopWebRunner'
+import { runWebScanTarget, WEB_SCAN_BLOCK_NAMES, type WebBlockRun } from '../engineAdapters/web/webScanTarget'
+import { loadWebScanBlocks, loadWebScanSeen, recordWebScanSeen } from '../data/repositories/webScanRepository'
+import {
+  WEB_SCAN_DEFAULT_LIMITS, getWebScanSite, isWebAccountPlatform, isWebFindDataAction, normalizeWebScanCampaignSettings, webScanInfoValues,
+  type WebScanCampaignSettings, type WebScanRecord, type WebScanSite
+} from '../../shared/webScan'
+import { BlockExecutor } from '../v2/runtime/blockExecutor'
 import { PageTrace, tracePage } from '../engineAdapters/facebook/pageTrace'
 import { monotonicNow } from '../../shared/monotonicNow'
+import { ENGINE_STALE_STATUS_PROBE_MS, staleRunningEngineCampaigns } from './staleRunningAccount'
 import { resolveEngineStep, type ResolvedEngineStep } from '../engineAdapters/facebook/stepCatalog'
 import { blockFailureOutcome, detailInputOutcome, facebookPageStateSignal, interruptedOutcome, FACEBOOK_STATUS_VALUES, type MilestoneOutcome } from '../engineAdapters/facebook/milestoneOutcomes'
 import { hasPageSigns, pickFacebookErrorSign, PAGE_SIGN_TEXTS_SCRIPT, PAGE_SIGN_TIMEOUT_MS, rewriteFacebookSignMessage, type FacebookErrorSign } from '../engineAdapters/facebook/errorSigns'
-import { clearFacebookIdentityMarker, readFacebookIdentityMarker, writeFacebookIdentityMarker, type FacebookIdentityMarker } from '../engineAdapters/facebook/identityMarker'
+import {
+  clearFacebookIdentityMarker, readFacebookIdentityMarker, recordFacebookIdentityRestoreFailure, writeFacebookIdentityMarker,
+  type FacebookIdentityMarker
+} from '../engineAdapters/facebook/identityMarker'
+import { parseNavigationError } from '../engineAdapters/facebook/navigationError'
 import { cleanupScreenshots, findErrorScreenshots, gzipErrorDom, PAGE_DOM_MAX_CHARS, PAGE_DOM_SCRIPT, PAGE_DOM_TIMEOUT_MS, readErrorScreenshotDataUrl,
   saveErrorEvidence, screenshotAllowed } from '../engineAdapters/facebook/errorScreenshots'
 import { cachedFacebookRuntimeSettings, loadFacebookEngineCatalog, loadFacebookRuntimeSettings, type FacebookEngineCatalog, type FacebookRuntimeSettings } from '../data/repositories/facebookEngineRepository'
@@ -116,6 +136,11 @@ import { mapCampaignInputDataFromDB } from '../data/mappers'
 import type { ConfigIssue, DeliveryState, Phase, PrepareTargetsApi, PrepareTargetsResult, RawOutcome, ReportSuccess, Signal, UnitResult, WorkflowStop,
   WorkflowTargetApi, WorkflowTargetEnd } from '../../../packages/campaign-engine/src/index'
 import { FACEBOOK_FIND_DATA_RESULT_NAME, facebookDefaultActionCodes, facebookResultName } from '../../../packages/campaign-engine/src/facebook/registry'
+import { PARALLEL_RUN_MAIN_LANE, campaignRunLane } from '../../../packages/campaign-engine/src/parallelRun'
+import { zaloClaimActionCodes } from '../../../packages/campaign-engine/src/zalo/registry'
+import { campaignParallelWaitReasonText } from '../../shared/campaignParallelRun'
+import { getAccountActionName } from '../../shared/campaignActionDescriptors'
+import { readCampaignParallelWait } from '../data/repositories/campaignPendingReasonRepository'
 import {
   CampaignMediaResolveError, campaignMediaErrorCode, cleanupCampaignMediaTempFiles, downloadCampaignMediaUrl, getCampaignMediaName,
   getMediaDownloadExtension, hasDeclaredMediaSource, resolveCampaignMediaSource
@@ -141,8 +166,20 @@ import { ZaloApiError } from 'zca-js'
 import { ZaloRuntimeService, type ZaloForwardMessageResult, type ZaloForwardMessageTargetResult, type ZaloFoundUser, type ZaloFriendRecommendationProfile, type ZaloJoinGroupLinkResult, type ZaloMessageSendResult, type ZaloOutgoingText, type ZaloSentFriendRequestProfile } from './zaloRuntimeService'
 import { convertHtmlToZaloMessage } from './zaloFormattedContent'
 import { EmailRuntimeService, type EmailRecipientCheckResult } from './emailRuntimeService'
+import { classifyEmailSendFailure, isEmailSenderSideFailure, planEmailSenderFailure, type EmailSendFailure } from './emailSendFailure'
+import { emailSuppressionReasonLabel, normalizeEmailSuppressionAddress, type EmailSuppressionMatch } from '../../shared/emailSuppressions'
 import * as campaignRunEventRepo from '../data/repositories/campaignRunEventRepository'
 import type { ZaloGroupContactInput, ZaloUserContactInput } from '../data/repositories/accountContactRepository'
+import {
+  FIND_DATA_PUSH_MAX_ITEMS,
+  FIND_DATA_PUSH_TARGET_ACTION_IDS,
+  formatFindDataPushBlockReason,
+  type FindDataPushBlockReason,
+  type FindDataPushItem,
+  type FindDataPushResponse
+} from '../../shared/findDataPush'
+import type { FindDataOutputKind } from '../../shared/types'
+import { FindDataPushError } from '../data/repositories/findDataPushRepository'
 import { callAiUsing } from './aiRuntimeService'
 import { captureBlockScreenshot, readBlockScreenshotDataUrl } from './blockScreenshotService'
 import type { DailyMaintenanceBarrier } from './dailyMaintenanceCoordinator'
@@ -202,12 +239,29 @@ interface ZaloMessageOptOutRuntimeContext {
   warnings: string[]
   linkId: string | null
   sendExclusionError?: ZaloSendExclusionError
+  /** V666: kiểm loại trừ lỗi tạm thời sau khi tìm SĐT: data về hàng đợi, dừng lượt (câu cho khách). */
+  sendExclusionRetry?: string
 }
 
 class ZaloSendExclusionError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'ZaloSendExclusionError'
+  }
+}
+
+/** V666 (anh duyệt câu 26/11): ghi chú chiến dịch / dòng tiến trình khi kiểm loại trừ gửi lỗi tạm thời. */
+const SEND_EXCLUSION_RETRY_NOTE = 'Không thể kiểm tra loại trừ gửi; chiến dịch sẽ tự thử lại.'
+
+/**
+ * V666: thao tác 'remote' / 'facts' của loại trừ gửi lỗi tạm thời (mạng, DB chậm). Như engine v2 (gate_unavailable) và bước kiểm gửi lặp:
+ * data chưa gửi giữ ở hàng đợi, dừng lượt, lượt sau tự thử lại. Không tạm dừng data (trước đây data bị "tạm dừng" mãi, DB chậm cả lượt
+ * thì cả danh sách đứng) và không dừng chiến dịch.
+ */
+class SendExclusionCheckUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(getErrorMessage(cause) || 'Lỗi không xác định')
+    this.name = 'SendExclusionCheckUnavailableError'
   }
 }
 
@@ -496,6 +550,9 @@ class FacebookRandomProgressReadError extends Error {
   }
 }
 
+// Dòng lịch sử khi album đã tới mà phần chữ gửi sau bị Zalo từ chối (V647 đổi cùng câu ở engine v2: aka_agent_engine_report_v1).
+const ZALO_PARTIAL_CONTENT_AFTER_MEDIA_LOG = 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ'
+
 class ZaloPartialSendError extends Error {
   constructor(
     public readonly stage: 'content_after_media' | 'media_after_content',
@@ -503,7 +560,7 @@ class ZaloPartialSendError extends Error {
     public readonly response: ZaloMessageDispatchResponse
   ) {
     super(stage === 'content_after_media'
-      ? 'Đã gửi file nhưng gửi nội dung thất bại'
+      ? ZALO_PARTIAL_CONTENT_AFTER_MEDIA_LOG
       : 'Đã gửi nội dung nhưng gửi file thất bại')
     this.name = 'ZaloPartialSendError'
   }
@@ -721,12 +778,25 @@ interface FindDataPreviousValues {
   detailCount: number
 }
 
+/** Câu cho khách khi nạp Nhóm data của chiến dịch tìm data lỗi: mã lỗi của DB thành câu tiếng Việt, câu khác giữ nguyên. */
+function describeFindDataGroupIngestError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  if (/data_group_not_found/.test(message)) return 'Nhóm data đã bị xoá hoặc không còn quyền dùng. Vui lòng chọn nhóm khác trong chiến dịch.'
+  if (/data_group_ingest_semantic_type_mismatch|invalid_data_type_category_item/.test(message)) {
+    return 'Nhóm data không còn đúng loại dữ liệu này. Vui lòng chọn nhóm khác trong chiến dịch.'
+  }
+  if (/data_group_request_id_conflict/.test(message)) return 'Lượt đẩy trùng mã với lượt trước. Lượt sau sẽ đẩy lại.'
+  return message.replace(/^Failed to ingest data group:\s*/, '') || 'Lỗi không xác định.'
+}
+
 type FindDataGroupOutputKind =
   | 'phone'
   | 'zalo_group_link'
   | 'facebook_uid'
   | 'post_link'
   | 'facebook_group'
+  | 'facebook_group_admin_uid'
+  | 'facebook_group_admin_phone'
 
 type FindDataTargetCampaignField =
   | 'findUidTargetCampaignIds'
@@ -739,6 +809,31 @@ type FindDataTargetCampaignField =
 
 const FIND_DATA_GROUP_ACTION_ID = 'facebook_find_data_group'
 const FIND_DATA_SEARCH_ACTION_ID = 'facebook_find_data_search'
+/**
+ * Khoá extra_settings bật loại đầu ra và khoá chứa id chiến dịch đích nội bộ, theo auto_campaign_data_link_rules (V608).
+ * Chỉ dùng để bỏ qua lời gọi DB khi chiến dịch không liên kết đích nào; DB mới là nơi quyết định đích nào nhận được.
+ */
+const FIND_DATA_INTERNAL_LINK_FIELDS: Record<FindDataOutputKind, { flag: string; fields: string[]; searchOnly?: true }> = {
+  facebook_uid: { flag: 'isFindUid', fields: ['findUidTargetCampaignIds'] },
+  post_link: { flag: 'isFindPostLink', fields: ['findPostLinkTargetCampaignIds'] },
+  phone: { flag: 'isFindPhone', fields: ['findPhoneZaloMessagePhoneTargetCampaignIds'] },
+  zalo_group_link: { flag: 'isFindLinkGroupZalo', fields: ['findZaloGroupLinkJoinTargetCampaignIds'] },
+  facebook_group: {
+    flag: 'isFindFacebookGroup',
+    fields: ['findFacebookGroupPostTargetCampaignIds', 'findFacebookGroupCommentTargetCampaignIds', 'findFacebookGroupJoinTargetCampaignIds'],
+    searchOnly: true
+  }
+}
+/** Cảnh báo "không đẩy được sang chiến dịch đích" lặp lại cho cùng nguồn / đích / lý do: in tối đa mỗi giờ một lần. */
+const FIND_DATA_PUSH_WARNING_INTERVAL_MS = 60 * 60_000
+const FIND_DATA_PUSH_CHUNK_SIZE = 2000
+const FIND_DATA_KIND_LABELS: Record<FindDataOutputKind, string> = {
+  facebook_uid: 'UID',
+  post_link: 'link bài post',
+  phone: 'SĐT',
+  zalo_group_link: 'link group Zalo',
+  facebook_group: 'link group Facebook'
+}
 const GROUP_POST_ACTION_ID = 'facebook_group_post'
 const LIMIT_IN_DAY_ERROR_CODE = 'error_limit_in_day'
 const LIMIT_IN_HOUR_ERROR_CODE = 'error_limit_in_hour'
@@ -749,6 +844,8 @@ const COMMENT_SEEDING_POST_ACTION_ID = 'facebook_comment_seeding_post'
 const MESSAGE_FRIEND_ACTION_ID = 'facebook_message_friend'
 const MESSAGE_UID_ACTION_ID = 'facebook_message_uid'
 const PAGE_INBOX_MESSAGE_ACTION_ID = 'facebook_page_to_message'
+/** Lấy vị trí câu nội dung (xoay vòng) hỏng vì mạng: lấy lại sau các khoảng này rồi mới báo lỗi. */
+const CONTENT_INDEX_RETRY_MS = [1_000, 3_000] as const
 const PAGE_POST_ACTION_ID = 'facebook_page_post'
 const NEWSFEED_INTERACTION_ACTION_ID = 'facebook_newsfeed_interaction'
 const FACEBOOK_JOIN_GROUP_ACTION_ID = 'facebook_join_group'
@@ -832,6 +929,9 @@ const SERVER_ZALO_SLEEP_CONTROL_POLL_MS = 15_000
 // retryAfter elapses, at most this long later. Editing the campaign or its
 // account group settings invalidates the skip at the next tick.
 const PRECLAIM_LIMIT_RECHECK_MAX_MS = 5 * 60_000
+/** "Chạy cùng lúc" (V670): danh sách loại chiến dịch akaBiz bật, nhớ 5 phút; đọc lỗi thì thử lại sau 1 phút. */
+const PARALLEL_RUN_ACTIONS_TTL_MS = 5 * 60_000
+const PARALLEL_RUN_ACTIONS_RETRY_MS = 60_000
 // enable_due_auto_account_actions() is a global UPDATE (no staff filter; the
 // Server runs it as service_role). One call per process per 30s is enough: the
 // limit check already treats a past date_enable as enabled.
@@ -946,6 +1046,18 @@ export class CampaignScheduler {
   private runtimeCampaignByAccount = new Map<number, number>()
   private lastTickAccounts: AutoAccount[] = []
   private activeZaloAccountRuns = new Set<number>()
+  /**
+   * "Chạy cùng lúc" (V670): hàng đợi làn riêng đang chạy, khoá `${accountId}:${lane}` (lane = mã loại chiến dịch). Làn chính của tài khoản
+   * vẫn là activeAccountRuns như trước; chỉ chiến dịch có tích mà loại được akaBiz bật mới vào làn riêng. Không ai tích thì luôn rỗng.
+   */
+  private readonly activeLaneRuns = new Map<string, { accountId: number; lane: string; campaignId: number | null }>()
+  /** "Chạy cùng lúc": tài khoản đang chạy một chiến dịch bằng bộ cũ ở hàng đợi chính (claim của làn riêng sẽ trả legacy_busy). */
+  private readonly legacyRunAccounts = new Set<number>()
+  /** Chiến dịch được chia vào làn riêng ở lượt quét gần nhất (nút "Lý do đang chờ" không coi lượt ở làn khác là bận). */
+  private readonly parallelLaneCampaigns = new Map<number, { accountId: number; lane: string; at: number }>()
+  /** Loại chiến dịch akaBiz bật "Chạy cùng lúc": chỉ đọc khi có chiến dịch đến hạn đã tích ô. */
+  private parallelRunActions: { ids: ReadonlySet<string>; until: number } | null = null
+  private parallelRunActionsRead: Promise<ReadonlySet<string>> | null = null
   private externalAccountRuns = new Map<number, string>()
   private activeV2Aborts = new Map<number, AbortController>()
   private activeFacebookRestBrowses = new Set<number>()
@@ -961,6 +1073,8 @@ export class CampaignScheduler {
   private preclaimLimitSkips = new Map<number, PreclaimLimitSkip>()
   /** Engine v2: lần nhận lượt gần nhất mà chiến dịch còn phải chờ (RAM, theo chiến dịch), cho nút "Lý do đang chờ". */
   private engineObservations = new Map<number, EngineClaimObservation>()
+  /** Tài khoản "đang chạy" không do máy này → mốc (đồng hồ đơn điệu) được hỏi DB lại bằng lượt engine (staleRunningAccount.ts). */
+  private readonly engineStaleStatusProbes = new Map<number, number>()
   private loggedNewsfeedMilestoneKeys = new Set<string>()
   private explicitMilestoneWrites = new Map<number, Map<string, {
     signature: string; write: Promise<CampaignDetail | null>; helperDetail?: ZaloActionDetailOutput | null
@@ -993,6 +1107,8 @@ export class CampaignScheduler {
   private campaignContentMediaPaths = new Map<number, string[]>()
   /** Engine v2 Facebook: chiến dịch đang báo dòng lịch sử lên engine (bộ dựng của bộ cũ chạy ở chế độ thu lại). */
   private facebookEngineSinks = new Map<number, (action: CreateCampaignDetailInput) => Promise<CampaignDetail | null>>()
+  /** Lần in gần nhất của cảnh báo "không đẩy được data sang chiến dịch đích", theo nguồn:đích:lý do. */
+  private findDataPushWarnings = new Map<string, number>()
   /** Engine v2 Facebook: câu tiến trình của bộ dựng đang thu lại (in sau khi báo kết quả). */
   private facebookEngineProgress = new Map<number, Array<{ message: string; options: { emitRealtime?: boolean; realtimeAction?: CampaignLogAction; realtimeMessage?: string } }>>()
   /** Engine v2: lấy vị trí nội dung xoay vòng theo lease engine thay cho token của bộ cũ. */
@@ -1000,9 +1116,13 @@ export class CampaignScheduler {
   private activeCampaignRunUnits = new Map<number, CampaignRunUnitLease>()
   private failedCampaignRuns = new Map<number, FailedCampaignRun>()
   private attemptedRunErrorPolicies = new Set<number>()
+  /** Số lỗi kết nối máy chủ thư liên tiếp theo chiến dịch email (chỉ trong RAM; gửi được một lá thì về 0). */
+  private emailTransientFailureStreaks = new Map<number, number>()
   private failedRunErrorPolicies = new Map<number, unknown>()
   private sendExclusionProfileErrors = new WeakMap<ZaloResolvedTarget, unknown>()
   private sendExclusionRuns = new Map<number, SendExclusionSnapshot>()
+  /** V657: DB chưa có thao tác precheck (chưa apply V657) thì không gọi lại trong tiến trình này. */
+  private sendExclusionPrecheckUnsupported = false
   private sendExclusionLabels = new Map<number, CampaignLabelContext>()
   private zaloMessageOptOutContexts = new Map<string, ZaloMessageOptOutRuntimeContext>()
   private boundaryStoppedAccountQueues = new Set<number>()
@@ -1032,10 +1152,15 @@ export class CampaignScheduler {
     this.onRuntimeOwnershipLost = options.onRuntimeOwnershipLost
     this.isAccountStartupPending = options.isAccountStartupPending
     this.startWorkGate = options.startWorkGate
-    if (this.runtimeTarget === 'desktop') this.engineRunner = new DesktopEngineRunner({
+    // Engine v2: Desktop (cờ tổ chức của phiên, V513) và App Server (chỉ tài khoản Zalo Server, công tắc engine.zalo_server_vps theo tổ
+    // chức, V667). Cùng bộ chạy, cùng cổng Zalo; nơi chạy truyền xuống claim ('desktop' / 'server').
+    this.engineRunner = new DesktopEngineRunner({
       zaloRuntime: () => this.zaloRuntime,
       staffId: () => getCurrentUser()?.staffId ?? null,
       engineEnabled: () => getCurrentUser()?.campaignEngineV2 === true,
+      ...(this.runtimeTarget === 'server'
+        ? { serverEngineState: (organizationId: number | null) => serverEngineGate().state(organizationId) }
+        : {}),
       zaloRuntimeBlocked: () => this.zaloRuntimeBlockedForRestart || this.zaloRuntimeStopRequested,
       // Máy vừa ngủ dậy chưa có người dùng: dừng sau data hiện tại, kể cả trong lúc nghỉ giữa 2 data (lõi kiểm mỗi 500 ms).
       acceptingWork: () => this.running && !this.zaloRuntimeStopRequested && this.startWorkGate?.() !== false,
@@ -1095,8 +1220,10 @@ export class CampaignScheduler {
         if (result.ok && rewritten) return rewritten
         throw new Error(result.error || 'AI trả về nội dung không hợp lệ.')
       },
-      facebook: this.createFacebookEngineHost()
-    })
+      // Facebook / Website chỉ chạy trên Desktop.
+      facebook: this.runtimeTarget === 'desktop' ? this.createFacebookEngineHost() : undefined,
+      web: this.runtimeTarget === 'desktop' ? this.createWebEngineHost() : undefined
+    }, { runtimeTarget: this.runtimeTarget })
     if (this.runtimeTarget === 'desktop' && this.proxyRuntime) this.webEnrichment = new WebEnrichmentService({
       ready: account => this.running && !this.isAccountStartupPending?.(account)
         && !accountOperationRegistry.has(account.id) && !this.externalAccountRuns.has(account.id)
@@ -1145,6 +1272,10 @@ export class CampaignScheduler {
     if (sourceCampaign.isDelete) return false
     const isFindDataGroup = sourceCampaign.actionId === FIND_DATA_GROUP_ACTION_ID
     const isFindDataSearch = sourceCampaign.actionId === FIND_DATA_SEARCH_ACTION_ID
+    // Quét data website (V618) chỉ ra SĐT, đẩy sang "Nhắn tin theo SĐT" như Tìm data Facebook.
+    if (isWebFindDataAction(sourceCampaign.actionId)) {
+      return targetField === 'findPhoneZaloMessagePhoneTargetCampaignIds' && sourceCampaign.extraSettings?.isFindPhone === true
+    }
     if (!isFindDataGroup && !isFindDataSearch) return false
 
     if (targetField === 'findUidTargetCampaignIds') return sourceCampaign.extraSettings?.isFindUid === true
@@ -1165,7 +1296,7 @@ export class CampaignScheduler {
     const isRemote = (account: AutoAccount) => account.flatformType === 'sms'
       || account.flatformType === 'zalo' && account.isZaloServer
     return {
-      busyReason: account => {
+      busyReason: (account, options) => {
         if (this.isAccountStartupPending?.(account)) return 'Đang chờ kiểm tra hoặc khôi phục đăng nhập cho tài khoản.'
         if (this.hasFailedAccountRun(account.id)) return 'Đang chờ hoàn tất lượt chạy hoặc tác vụ trước của tài khoản.'
         const operation = accountOperationRegistry.peek(account.id, getCurrentUser()?.staffId ?? 0)
@@ -1178,8 +1309,37 @@ export class CampaignScheduler {
         if (account.flatformType === 'facebook' && this.webEnrichment?.isActive(account.id)) {
           return 'Tài khoản đang bận làm giàu lịch sử Web. Chiến dịch này đang chờ đến lượt.'
         }
-        return this.activeAccountRuns.has(account.id) || this.externalAccountRuns.has(account.id)
+        // "Chạy cùng lúc" (V670): chiến dịch ở làn riêng không chờ hàng đợi chính của tài khoản (chỉ chờ cùng loại / chung thao tác).
+        const mainBusy = options?.parallelLane === true ? false : this.activeAccountRuns.has(account.id)
+        return mainBusy || this.externalAccountRuns.has(account.id)
           ? 'Tài khoản đang bận, chưa thể chạy chiến dịch.' : null
+      },
+      parallelRun: (account, campaign) => {
+        const lane = this.parallelLaneCampaigns.get(campaign.id)
+        const laneCampaignIds: number[] = []
+        for (const run of this.activeLaneRuns.values()) {
+          if (run.accountId === account.id && run.campaignId != null && run.campaignId !== campaign.id) laneCampaignIds.push(run.campaignId)
+        }
+        return {
+          lane: !!lane && lane.accountId === account.id && Date.now() - lane.at <= ENGINE_OBSERVATION_TTL_MS,
+          accountHasLaneRun: this.hasActiveLaneRun(account.id),
+          laneCampaignIds
+        }
+      },
+      parallelRunReason: async (account, campaign, readSignal) => {
+        // Chỉ hỏi DB khi tài khoản có làn riêng đang chạy trên máy này hoặc chính chiến dịch ở làn riêng: không ai tích thì không đổi gì.
+        const lane = this.parallelLaneCampaigns.get(campaign.id)
+        if (!this.hasActiveLaneRun(account.id) && !(lane && lane.accountId === account.id)) return null
+        // Mã thao tác đúng như claim của lõi (ví dụ "Thêm thành viên" khai thêm Tìm SĐT), để DB giải thích được lần chờ chung thao tác.
+        const actionCodes = account.flatformType === 'zalo' ? zaloClaimActionCodes({
+          id: campaign.id, actionId: campaign.actionId, accountId: campaign.accountId, content: campaign.content ?? '',
+          extraSettings: (campaign.extraSettings ?? {}) as Record<string, unknown>, images: (campaign.images ?? []) as readonly unknown[],
+          dataTargetSourceMode: campaign.dataTargetSourceMode ?? null
+        }) : []
+        const wait = await readCampaignParallelWait(campaign.id, readSignal, actionCodes)
+        if (!wait) return null
+        return campaignParallelWaitReasonText({ reason: wait.reason, campaignName: wait.campaignName,
+          actionNames: wait.actionCodes.map(code => getAccountActionName(code)) })
       },
       readinessReason: (account, campaign) => {
         if (isRemote(account)) return null
@@ -1215,12 +1375,7 @@ export class CampaignScheduler {
         return limit ? this.buildLimitPreflightNote(limit) : null
       },
       // Chỉ RAM: kết quả nhận lượt gần nhất của engine cho đúng chiến dịch + tài khoản này (không gọi support() để khỏi nạp danh mục).
-      engineReason: (account, campaign) => {
-        const observation = this.engineObservations.get(campaign.id)
-        if (!observation || observation.accountId !== account.id) return null
-        const label = account.flatformType === 'facebook' ? 'Facebook' : account.isZaloShowWeb ? 'Zalo trình duyệt' : 'Zalo'
-        return engineWaitMessage(observation, Date.now(), label)
-      }
+      engineReason: (account, campaign) => this.engineWaitNote(account, campaign)
     }
   }
 
@@ -1344,11 +1499,18 @@ export class CampaignScheduler {
 
   /** Ảnh chụp chỉ đọc RAM cho heartbeat Desktop (v461); không đọc DB. */
   getRuntimeSnapshotSource(): DesktopRuntimeSnapshotSource {
+    const activeAccountIds = [...this.activeAccountRuns]
+    const runningCampaigns = new Map(this.runtimeCampaignByAccount)
+    // "Chạy cùng lúc" (V670): tài khoản chỉ có làn riêng đang chạy vẫn là "đang chạy"; chiến dịch của hàng đợi chính được ưu tiên hiển thị.
+    for (const run of this.activeLaneRuns.values()) {
+      if (!activeAccountIds.includes(run.accountId)) activeAccountIds.push(run.accountId)
+      if (run.campaignId != null && !runningCampaigns.has(run.accountId)) runningCampaigns.set(run.accountId, run.campaignId)
+    }
     return {
       running: this.running,
       accounts: this.lastTickAccounts,
-      activeAccountIds: [...this.activeAccountRuns],
-      runningCampaigns: new Map(this.runtimeCampaignByAccount),
+      activeAccountIds,
+      runningCampaigns,
       isBrowserTabOpen: accountId => this.webviewRegistry.isRegistered(accountId)
     }
   }
@@ -1543,7 +1705,7 @@ export class CampaignScheduler {
 
   async waitForZaloIdle(timeoutMs = 30_000): Promise<boolean> {
     const deadline = Date.now() + Math.max(0, timeoutMs)
-    while (this.activeZaloAccountRuns.size > 0 || this.externalAccountRuns.size > 0) {
+    while (this.activeZaloAccountRuns.size > 0 || this.externalAccountRuns.size > 0 || this.activeLaneRuns.size > 0) {
       if (Date.now() >= deadline) return false
       await new Promise(resolve => setTimeout(resolve, 50))
     }
@@ -1552,7 +1714,8 @@ export class CampaignScheduler {
 
   tryReserveExternalAccount(accountId: number, reservationToken = randomUUID()): boolean {
     this.webEnrichment?.preempt(accountId)
-    if (accountOperationRegistry.has(accountId) || this.activeAccountRuns.has(accountId) || this.externalAccountRuns.has(accountId) || this.hasFailedAccountRun(accountId)) return false
+    if (accountOperationRegistry.has(accountId) || this.activeAccountRuns.has(accountId) || this.externalAccountRuns.has(accountId) || this.hasFailedAccountRun(accountId)
+      || this.hasActiveLaneRun(accountId)) return false
     this.externalAccountRuns.set(accountId, reservationToken)
     return true
   }
@@ -1563,7 +1726,7 @@ export class CampaignScheduler {
 
   async waitForIdle(timeoutMs = 30_000): Promise<boolean> {
     const deadline = Date.now() + Math.max(0, timeoutMs)
-    while (this.dispatching || this.activeAccountRuns.size > 0) {
+    while (this.dispatching || this.activeAccountRuns.size > 0 || this.activeLaneRuns.size > 0) {
       if (Date.now() >= deadline) return false
       await new Promise(resolve => setTimeout(resolve, 50))
     }
@@ -1929,16 +2092,40 @@ export class CampaignScheduler {
         }
         if (!this.running) break
 
+        // "Chạy cùng lúc" (V670): chiến dịch có tích mà loại được bật chạy ở làn riêng, cạnh hàng đợi chính. Không chiến dịch nào tích thì
+        // không đọc gì và `campaigns` giữ nguyên, hàng đợi chính chạy đúng như trước.
+        const parallelLanes = await this.takeParallelRunLanes(account, campaigns)
+        if (parallelLanes.size > 0) await this.dispatchParallelRunLanes(account, parallelLanes, accountClock.dbNow)
+        if (!this.running) break
+
         if (this.isAccountStartupPending?.(account) || accountOperationRegistry.has(account.id)
           || this.activeAccountRuns.has(account.id) || this.externalAccountRuns.has(account.id)
           || this.webEnrichment?.isActive(account.id)) {
           continue
         }
 
-        if (account.status !== 'chờ xử lý' || account.loginStatus !== 'đã đăng nhập') {
+        // "Chạy cùng lúc" (V670): tài khoản "đang chạy" vì làn riêng của chính máy này vẫn nhận chiến dịch cho hàng đợi chính.
+        // Không có làn riêng thì statusReady = "chờ xử lý" như trước.
+        // Tài khoản "đang chạy" mà máy này không chạy gì cho nó (hàng đợi, thao tác, lướt đã loại ở trên; không có làn riêng): chiến dịch
+        // chạy bằng engine v2 để hàm nhận lượt của DB quyết định, không tin trạng thái có thể đã lệch (sự cố 27/11/2026). Tối đa một lần mỗi
+        // ENGINE_STALE_STATUS_PROBE_MS cho mỗi tài khoản, chỉ chiến dịch engine (bộ cũ đòi "chờ xử lý").
+        if (account.status !== 'đang chạy') this.engineStaleStatusProbes.delete(account.id)
+        const staleRunningCampaigns = this.engineRunner ? staleRunningEngineCampaigns({
+          status: account.status,
+          loginStatus: account.loginStatus,
+          hasLocalRun: this.hasActiveLaneRun(account.id),
+          probeDue: this.isEngineStaleStatusProbeDue(account.id),
+          campaigns,
+          dueNow: campaign => this.isWithinCampaignDispatchSchedule(campaign, new Date(accountClock.dbNow)),
+          engineSupports: campaign => this.engineRunner?.support(account, campaign).ok === true
+        }) : null
+        const statusReady = account.status === 'chờ xử lý' || account.status === 'đang chạy' && this.hasActiveLaneRun(account.id)
+          || staleRunningCampaigns !== null
+        const queueCampaigns = staleRunningCampaigns ?? campaigns
+        if (!statusReady || account.loginStatus !== 'đã đăng nhập') {
           // Q21: đến lịch quá lâu mà chưa chạy được thì nói ra (bộ cũ bỏ qua im lặng).
           const waitReason = account.status === 'tạm dừng' ? 'Tài khoản đang tạm dừng'
-            : account.status !== 'chờ xử lý' ? null
+            : !statusReady ? null
               : account.loginStatus === 'checkpoint' ? 'Tài khoản đang bị Facebook yêu cầu xác minh (checkpoint)'
                 : 'Tài khoản chưa đăng nhập'
           if (waitReason) await this.noteOverdueCampaignWaits(campaigns, waitReason, accountClock.dbNow)
@@ -1951,23 +2138,24 @@ export class CampaignScheduler {
         if (account.flatformType === 'zalo' && account.isZaloShowWeb && this.zaloRuntime
           && !this.zaloRuntime.hasVerifiedWebSession(account.id)) continue
 
-        const hasScheduledCampaign = campaigns.some(c => this.isWithinCampaignDispatchSchedule(c, new Date(accountClock.dbNow)))
+        const hasScheduledCampaign = queueCampaigns.some(c => this.isWithinCampaignDispatchSchedule(c, new Date(accountClock.dbNow)))
         const browsing = this.webEnrichment?.tryRun(account, hasScheduledCampaign)
         if (browsing) { void browsing; continue }
-        if (campaigns.length === 0 && !account.facebookRandomRunEnabled) continue
+        if (queueCampaigns.length === 0 && !account.facebookRandomRunEnabled) continue
 
         // Browserless campaigns such as Zalo API flows do not mount a webview tab.
-        const hasBrowserCampaigns = campaigns.some(campaign => !this.isBrowserlessCampaign(campaign))
+        const hasBrowserCampaigns = queueCampaigns.some(campaign => !this.isBrowserlessCampaign(campaign))
           || (account.flatformType === 'zalo' && account.isZaloShowWeb === true)
         if (hasBrowserCampaigns && !this.webviewRegistry.isRegistered(account.id)) {
           this.sendLog(`⚠️ Tài khoản "${account.name}" chưa mở tab trình duyệt. Bỏ qua.`)
-          await this.noteOverdueCampaignWaits(campaigns.filter(campaign => !this.isBrowserlessCampaign(campaign)),
+          await this.noteOverdueCampaignWaits(queueCampaigns.filter(campaign => !this.isBrowserlessCampaign(campaign)),
             'Tài khoản chưa mở tab trình duyệt', accountClock.dbNow)
           continue
         }
 
         if (accountOperationRegistry.has(account.id) || this.externalAccountRuns.has(account.id)) continue
-        this.startAccountCampaignQueue(account, campaigns)
+        if (staleRunningCampaigns) this.markEngineStaleStatusProbe(account.id)
+        this.startAccountCampaignQueue(account, queueCampaigns)
       }
 
       if (this.schedulerConnectivityIssueActive) {
@@ -2008,8 +2196,11 @@ export class CampaignScheduler {
     try {
       return await this.supabase.getPendingCampaignsForAccounts(accountIds, dbNow)
     } catch (error) {
-      // Fall back to the original per-account reads; a connectivity failure
-      // surfaces there through the existing tick error handling.
+      // Lỗi mạng: dừng lượt này qua xử lý lỗi kết nối sẵn có của tick() (thử lại ở lượt sau), không đọc lại từng tài khoản.
+      // Đọc từng tài khoản lúc mạng / máy đang nghẽn nhân số request lên theo số tài khoản (sự cố App Server 02/12/2026:
+      // 625 lượt / giờ rơi vào nhánh này); lượt sau chạy lại đúng như cũ.
+      if (isSchedulerConnectivityError(error)) throw error
+      // Fall back to the original per-account reads for non-connectivity failures.
       console.error('Failed to batch-read pending campaigns; reading accounts individually:', error)
       return null
     }
@@ -2032,6 +2223,169 @@ export class CampaignScheduler {
         this.boundaryStoppedAccountQueues.delete(account.id)
         if (isZaloAccount) this.activeZaloAccountRuns.delete(account.id)
       })
+  }
+
+  /** Tài khoản "đang chạy" không do máy này: đã tới lúc hỏi DB lại chưa (ENGINE_STALE_STATUS_PROBE_MS, đồng hồ đơn điệu). */
+  private isEngineStaleStatusProbeDue(accountId: number): boolean {
+    const next = this.engineStaleStatusProbes.get(accountId)
+    return next === undefined || monotonicNow() >= next
+  }
+
+  private markEngineStaleStatusProbe(accountId: number): void {
+    this.engineStaleStatusProbes.set(accountId, monotonicNow() + ENGINE_STALE_STATUS_PROBE_MS)
+  }
+
+  /** Câu chờ cho khách theo lần nhận lượt engine gần nhất của chiến dịch trên tài khoản này (cùng câu nút "Lý do đang chờ"). */
+  private engineWaitNote(account: AutoAccount, campaign: Campaign): string | null {
+    const observation = this.engineObservations.get(campaign.id)
+    if (!observation || observation.accountId !== account.id) return null
+    const label = account.flatformType === 'facebook' ? 'Facebook' : isWebAccountPlatform(account.flatformType) ? 'Website'
+      : account.isZaloShowWeb ? 'Zalo trình duyệt' : 'Zalo'
+    return engineWaitMessage(observation, Date.now(), label)
+  }
+
+  /** "Chạy cùng lúc" (V670): tài khoản có hàng đợi làn riêng đang chạy trên máy này. */
+  private hasActiveLaneRun(accountId: number): boolean {
+    if (this.activeLaneRuns.size === 0) return false
+    for (const run of this.activeLaneRuns.values()) if (run.accountId === accountId) return true
+    return false
+  }
+
+  /** "Chạy cùng lúc": loại chiến dịch akaBiz bật allow_parallel_run (DB chưa có cột / đọc lỗi thì không loại nào). */
+  private loadParallelRunActionIds(): Promise<ReadonlySet<string>> {
+    const cached = this.parallelRunActions
+    if (cached && Date.now() < cached.until) return Promise.resolve(cached.ids)
+    if (!this.parallelRunActionsRead) {
+      this.parallelRunActionsRead = Promise.resolve()
+        .then(() => this.supabase.listParallelRunActionIds())
+        .then(ids => {
+          const set: ReadonlySet<string> = new Set(ids)
+          this.parallelRunActions = { ids: set, until: Date.now() + PARALLEL_RUN_ACTIONS_TTL_MS }
+          return set
+        }, error => {
+          console.warn('[Scheduler] parallel-run campaign types unavailable:', error)
+          const empty: ReadonlySet<string> = new Set()
+          this.parallelRunActions = { ids: empty, until: Date.now() + PARALLEL_RUN_ACTIONS_RETRY_MS }
+          return empty
+        })
+        .finally(() => { this.parallelRunActionsRead = null })
+    }
+    return this.parallelRunActionsRead
+  }
+
+  /**
+   * "Chạy cùng lúc" (V670): tách khỏi hàng đợi chính các chiến dịch có tích mà loại được akaBiz bật và chạy bằng engine v2 trên máy này (tài
+   * khoản Zalo QR / trình duyệt). Không có chiến dịch nào tích thì không đọc gì, trả Map rỗng và `campaigns` giữ nguyên như trước.
+   * Hàm nhận lượt của DB mới quyết định làn thật; chia ở đây chỉ để các làn chạy song song.
+   */
+  private async takeParallelRunLanes(account: AutoAccount, campaigns: Campaign[]): Promise<Map<string, Campaign[]>> {
+    const lanes = new Map<string, Campaign[]>()
+    if (this.runtimeTarget !== 'desktop' || !this.engineRunner || !campaigns.some(campaign => campaign.parallelRunEnabled === true)) return lanes
+    if (String(account.flatformType || '').trim().toLowerCase() !== 'zalo' || account.isZaloServer === true) return lanes
+    const allowed = await this.loadParallelRunActionIds()
+    if (this.parallelLaneCampaigns.size > 500) {
+      const cutoff = Date.now() - ENGINE_OBSERVATION_TTL_MS
+      for (const [id, entry] of this.parallelLaneCampaigns) if (entry.at < cutoff) this.parallelLaneCampaigns.delete(id)
+    }
+    const main: Campaign[] = []
+    for (const campaign of campaigns) {
+      const lane = campaignRunLane(campaign, allowed.has(campaign.actionId))
+      if (lane === PARALLEL_RUN_MAIN_LANE || !this.engineRunner.support(account, campaign).ok) {
+        this.parallelLaneCampaigns.delete(campaign.id)
+        main.push(campaign)
+        continue
+      }
+      this.parallelLaneCampaigns.set(campaign.id, { accountId: account.id, lane, at: Date.now() })
+      const list = lanes.get(lane)
+      if (list) list.push(campaign)
+      else lanes.set(lane, [campaign])
+    }
+    if (lanes.size > 0) campaigns.splice(0, campaigns.length, ...main)
+    return lanes
+  }
+
+  /** "Chạy cùng lúc": cùng điều kiện tài khoản như hàng đợi chính, rồi mở hàng đợi cho từng làn chưa chạy. */
+  private async dispatchParallelRunLanes(account: AutoAccount, lanes: Map<string, Campaign[]>, dbNow: string): Promise<void> {
+    if (!this.running || this.startWorkGate?.() === false || !this.shouldProcessAccountForRuntime(account)) return
+    if (this.isAccountStartupPending?.(account) || accountOperationRegistry.has(account.id) || this.externalAccountRuns.has(account.id)
+      || this.hasFailedAccountRun(account.id) || this.webEnrichment?.isActive(account.id)) return
+    // Bộ cũ đang chạy trên tài khoản: claim của làn riêng trả legacy_busy, chờ lượt quét sau (không hỏi DB).
+    if (this.legacyRunAccounts.has(account.id)) return
+    const laneCampaigns = [...lanes.values()].flat()
+    // Tài khoản "đang chạy" vì chính máy này đang chạy hàng đợi chính hoặc làn khác thì làn mới vẫn nhận được (DB xét chồng thao tác).
+    // "Đang chạy" mà máy này không chạy gì cho nó: làn chỉ chạy engine v2, để DB quyết định (như hàng đợi chính, staleRunningAccount.ts).
+    const ownRun = this.activeAccountRuns.has(account.id) || this.hasActiveLaneRun(account.id)
+    const staleProbe = account.status === 'đang chạy' && !ownRun && account.loginStatus === 'đã đăng nhập'
+      && this.isEngineStaleStatusProbeDue(account.id)
+    const statusReady = account.status === 'chờ xử lý' || account.status === 'đang chạy' && ownRun || staleProbe
+    if (!statusReady || account.loginStatus !== 'đã đăng nhập') {
+      const waitReason = account.status === 'tạm dừng' ? 'Tài khoản đang tạm dừng' : !statusReady ? null : 'Tài khoản chưa đăng nhập'
+      if (waitReason) await this.noteOverdueCampaignWaits(laneCampaigns, waitReason, dbNow)
+      return
+    }
+    if (account.isZaloShowWeb && this.zaloRuntime && !this.zaloRuntime.hasVerifiedWebSession(account.id)) return
+    if (account.isZaloShowWeb === true && !this.webviewRegistry.isRegistered(account.id)) {
+      await this.noteOverdueCampaignWaits(laneCampaigns, 'Tài khoản chưa mở tab trình duyệt', dbNow)
+      return
+    }
+    if (staleProbe) this.markEngineStaleStatusProbe(account.id)
+    for (const [lane, list] of lanes) this.startParallelLaneQueue(account, lane, list)
+  }
+
+  private startParallelLaneQueue(account: AutoAccount, lane: string, campaigns: Campaign[]): void {
+    const key = `${account.id}:${lane}`
+    if (this.activeLaneRuns.has(key)) return
+    this.activeLaneRuns.set(key, { accountId: account.id, lane, campaignId: null })
+    void this.runParallelLaneQueue(account, lane, campaigns, key)
+      .catch(err => {
+        console.error(`Scheduler parallel lane error for account ${account.id} (${lane}):`, err)
+        this.sendLog(`❌ Lỗi hàng đợi tài khoản "${account.name}": ${err instanceof Error ? err.message : String(err)}`)
+      })
+      .finally(() => {
+        this.activeLaneRuns.delete(key)
+      })
+  }
+
+  /** "Chạy cùng lúc": hàng đợi của một làn riêng, theo thứ tự lịch; chỉ engine v2 (chiến dịch không chạy được bằng engine ở hàng đợi chính). */
+  private async runParallelLaneQueue(account: AutoAccount, lane: string, campaigns: Campaign[], key: string): Promise<void> {
+    const engineRunner = this.engineRunner
+    if (!engineRunner) return
+    for (const campaign of campaigns) {
+      if (!this.running || this.startWorkGate?.() === false) break
+      const runtimeClock = await this.getReadyRuntimeClock()
+      if (!this.running || !this.shouldProcessAccountForRuntime(account)) break
+      if (this.shouldSkipPreclaimLimitedCampaign(account, campaign)) continue
+      const current = await this.supabase.getCampaign(campaign.id)
+      if (!this.running) break
+      const businessNow = new Date(runtimeClock.dbNow)
+      if (!Number.isFinite(businessNow.getTime())) throw new Error('DB runtime clock is invalid')
+      // Khách bỏ tích giữa chừng thì chiến dịch về hàng đợi chính ở lượt quét sau.
+      if (!current || current.parallelRunEnabled !== true || current.status !== 'chờ xử lý' || current.isDelete
+        || this.isRealtimeCampaignDisabledForRuntime(account, current) || !this.isWithinCampaignDispatchSchedule(current, businessNow)
+        || !engineRunner.support(account, current).ok) continue
+      const entry = this.activeLaneRuns.get(key)
+      if (entry) entry.campaignId = current.id
+      let result: Awaited<ReturnType<DesktopEngineRunner['run']>> = null
+      try {
+        result = await engineRunner.run(account, current, lane)
+        if (result?.reason === 'maintenance_required' && this.running) {
+          const retried = await this.retryEngineAfterMaintenance(account, current, businessNow, lane)
+          if (retried) result = retried
+        }
+      } finally {
+        if (entry && entry.campaignId === current.id) entry.campaignId = null
+      }
+      if (result) this.observeEngineResult(account, current, result)
+      if (result?.reason === 'wait') await this.rememberEngineWait(account, current, result)
+      if (result?.reason === 'concurrency_limit') {
+        const note = browserRunLimitWaitNote(account)
+        if (note && current.note !== note) await this.updateUnclaimedCampaignPreflightNote(current, note)
+        break
+      }
+      // Cùng loại / chung thao tác với chiến dịch đang chạy ở làn khác: chờ lượt quét sau, giữ thứ tự lịch của làn.
+      if (result?.reason === 'parallel_wait') break
+      if (!this.running) break
+    }
   }
 
   private readonly facebookRandomTurns = new Map<number, FacebookRandomTurn>()
@@ -2268,6 +2622,8 @@ export class CampaignScheduler {
       const engineSupport = this.engineRunner?.support(account, currentCampaign)
       // Danh mục engine Facebook đang nạp (ngay sau đăng nhập): chờ lượt quét sau, không để bộ cũ chạy chiến dịch của tổ chức đã bật engine.
       if (engineSupport && !engineSupport.ok && engineSupport.reason === 'catalog_loading') continue
+      // Tài khoản Website (quét data website, V618) không có bộ cũ: không chạy được bằng engine v2 thì bỏ qua, không gọi executeCampaign.
+      if (isWebAccountPlatform(account.flatformType) && !(this.engineRunner && engineSupport?.ok)) continue
       if (this.engineRunner && engineSupport?.ok) {
         this.runtimeCampaignByAccount.set(account.id, currentCampaign.id)
         let engineResult: Awaited<ReturnType<DesktopEngineRunner['run']>> = null
@@ -2283,6 +2639,12 @@ export class CampaignScheduler {
           if (this.runtimeCampaignByAccount.get(account.id) === currentCampaign.id) this.runtimeCampaignByAccount.delete(account.id)
         }
         if (engineResult) this.observeEngineResult(account, currentCampaign, engineResult)
+        // Q21 (R17): DB báo tài khoản đang bị giữ (lượt khác, bộ cũ, thao tác tài khoản) thì chiến dịch quá lịch ghi câu chờ, không đứng im
+        // không lý do. Cùng câu nút "Lý do đang chờ"; noteOverdueCampaignWaits chỉ ghi trên Desktop, khi quá lịch và câu đổi.
+        if (engineResult && (engineResult.reason === 'legacy_busy' || engineResult.reason === 'busy')) {
+          const note = this.engineWaitNote(account, currentCampaign)
+          if (note) await this.noteOverdueCampaignWaits([currentCampaign], note, runtimeClock.dbNow)
+        }
         if (engineResult?.reason === 'wait' && !(await this.completeEngineNewsfeedDailyWhenLimited(account, currentCampaign, engineResult))) {
           await this.rememberEngineWait(account, currentCampaign, engineResult)
         }
@@ -2297,14 +2659,24 @@ export class CampaignScheduler {
           if (note && currentCampaign.note !== note) await this.updateUnclaimedCampaignPreflightNote(currentCampaign, note)
           break
         }
+        // "Chạy cùng lúc" (V670): chiến dịch phải chờ chiến dịch đang chạy ở làn riêng (cùng loại / chung thao tác): hàng đợi chính giữ thứ
+        // tự lịch, chờ lượt quét sau (anh chốt 26/11). Chỉ xảy ra khi có chiến dịch tích "Chạy cùng lúc" đang chạy.
+        if (engineResult?.reason === 'parallel_wait') break
         if (!this.running) break
         continue
       }
+      // "Chạy cùng lúc" (V670): làn riêng đang giữ tài khoản ("đang chạy") thì claim của bộ cũ từ chối (aka_agent_claim_campaign_runtime_checked
+      // đòi tài khoản "chờ xử lý"): bỏ qua, khỏi đọc DB; bộ cũ chạy khi các làn riêng xong. Không ai tích thì không có làn riêng nào.
+      if (this.hasActiveLaneRun(account.id)) continue
+      // Hàng đợi mở cho tài khoản "đang chạy" không do máy này (staleRunningAccount.ts) chỉ để engine hỏi DB: không chạy bộ cũ.
+      if (account.status === 'đang chạy') continue
       this.runtimeCampaignByAccount.set(account.id, currentCampaign.id)
+      this.legacyRunAccounts.add(account.id)
       let outcome: Awaited<ReturnType<typeof this.executeCampaign>>
       try {
         outcome = await this.executeCampaign(account, currentCampaign)
       } finally {
+        this.legacyRunAccounts.delete(account.id)
         if (this.runtimeCampaignByAccount.get(account.id) === currentCampaign.id) this.runtimeCampaignByAccount.delete(account.id)
       }
       if (outcome === 'concurrency_wait') break
@@ -2594,10 +2966,47 @@ export class CampaignScheduler {
       return
     }
 
+    if (await this.handleRecurringRefreshAfterCompletion(campaign, now)) {
+      return
+    }
+
     const completed = await this.transitionCampaignToCompleted(campaign)
     if (completed) {
       await this.logCampaignProgress(campaign, `✅ Hoàn thành chiến dịch "${campaign.name}"`)
     }
+  }
+
+  /**
+   * Lịch tuần / tháng có "làm mới data": chạy xong danh sách trong ngày thì không "hoàn thành" mà đặt lại data (trừ "tạm dừng") và
+   * hẹn ngày chạy kế (anh duyệt 24/11/2026). Trước đó chiến dịch hiện "✅ Hoàn thành" mỗi ngày tới lượt bảo trì lịch của ngày chạy kế,
+   * khách tưởng chiến dịch đã kết thúc. Engine v2 làm cùng việc trong finish_campaign_v2 (V650). Bỏ qua: up tin, sinh nhật, đề xuất
+   * kết bạn, huỷ lời mời (bảo trì lịch có cách riêng); Zalo Server đang giữ lượt mà không phải nhắn bạn bè / nhắn nhóm (RPC chuyển lượt
+   * của Server chỉ nhận hai loại đó). Ngày chạy kế quá ngày kết thúc / không tính được thì hoàn thành như cũ.
+   */
+  private async handleRecurringRefreshAfterCompletion(campaign: Campaign, now: Date): Promise<boolean> {
+    if (!isRecurringRefreshCampaign(campaign) || isPostBumpTargetCampaign(campaign)) return false
+    if (campaign.actionId === ZALO_MESSAGE_BIRTHDAY_ACTION_ID ||
+      campaign.actionId === ZALO_MESSAGE_FRIEND_RECOMMENDATION_ACTION_ID ||
+      campaign.actionId === ZALO_CANCEL_SENT_FRIEND_REQUEST_ACTION_ID) return false
+    const isClaimedServerZalo = this.runtimeTarget === 'server' &&
+      this.claimedServerZaloCampaignIds.has(campaign.id) &&
+      this.claimedServerZaloAccountIds.has(campaign.accountId) &&
+      String(campaign.actionId || '').trim().toLowerCase().startsWith('zalo_')
+    if (isClaimedServerZalo &&
+      campaign.actionId !== ZALO_MESSAGE_FRIEND_ACTION_ID && campaign.actionId !== ZALO_MESSAGE_GROUP_ACTION_ID) return false
+
+    const nextSchedule = this.supabase.resolveNextRecurringRun(campaign, now)
+    if (!nextSchedule) return false
+    // Không có dòng data nào: chỉ chiến dịch Facebook không cần data (trang cá nhân, newsfeed…) mới hẹn lượt kế; loại khác hoàn thành
+    // như engine v2 (finish_campaign_v2 bước 6) để hai nơi chạy giống nhau.
+    const actionId = String(campaign.actionId || '')
+    if ((!actionId.startsWith('facebook_') || actionId === 'facebook_page_post') &&
+      (await this.supabase.listCampaignInputData(campaign.id)).every(detail => detail.isDelete)) return false
+
+    return this.rescheduleCompletedCampaignPass(campaign, now, nextSchedule, {
+      emptyDataSuffix: 'ở ngày chạy kế tiếp',
+      scheduledLog: `⏳ Đã hoàn thành lượt chạy và hẹn chạy lại chiến dịch "${campaign.name}" lúc ${this.formatVietnamDateTime(nextSchedule)}`
+    })
   }
 
   private async handleZaloRealtimeGroupCompletion(campaign: Campaign, now: Date): Promise<boolean> {
@@ -3785,8 +4194,8 @@ export class CampaignScheduler {
 
   /**
    * A steady preclaim block (note already current) is recomputed every tick by
-   * ~10 reads that cannot change the outcome before retryAfter. Zalo only:
-   * Facebook queues also drive web enrichment from each executeCampaign return.
+   * ~10 reads that cannot change the outcome before retryAfter. Zalo and email
+   * only: Facebook queues also drive web enrichment from each executeCampaign return.
    * A note that shows the remaining minutes is rechecked when that minute
    * changes, so the note and its run-log line still update every minute.
    */
@@ -3796,7 +4205,8 @@ export class CampaignScheduler {
     limitStatus: AccountActionLimitStatus,
     showsRemainingMinutes = false
   ): void {
-    if (String(account.flatformType || '').trim().toLowerCase() !== 'zalo' || !campaign.updatedAt) return
+    const platform = String(account.flatformType || '').trim().toLowerCase()
+    if ((platform !== 'zalo' && platform !== 'email') || !campaign.updatedAt) return
     const retryAfterMs = limitStatus.retryAfterMs
     if (typeof retryAfterMs === 'number' && !(retryAfterMs > 0)) return
     let waitMs = typeof retryAfterMs === 'number'
@@ -3866,7 +4276,7 @@ export class CampaignScheduler {
    */
   private async rememberEngineWait(account: AutoAccount, campaign: Campaign, result: { detail?: Record<string, unknown> }): Promise<void> {
     const platform = String(account.flatformType || '').trim().toLowerCase()
-    if (platform !== 'zalo' && platform !== 'facebook') return
+    if (platform !== 'zalo' && platform !== 'facebook' && platform !== 'web') return
     const claim = result.detail?.claim as { wait?: { until?: string | null } } | undefined
     const until = claim?.wait?.until ? Date.parse(claim.wait.until) : Number.NaN
     const waitMs = Number.isFinite(until) ? Math.min(until - Date.now(), PRECLAIM_LIMIT_RECHECK_MAX_MS) : PRECLAIM_LIMIT_RECHECK_MAX_MS
@@ -3882,7 +4292,7 @@ export class CampaignScheduler {
   }
 
   /** Engine v2 trả maintenance_required: chạy lại bảo trì lịch ngày mới, đọc lại chiến dịch, còn đến lượt thì chạy lại một lần. */
-  private async retryEngineAfterMaintenance(account: AutoAccount, campaign: Campaign, businessNow: Date):
+  private async retryEngineAfterMaintenance(account: AutoAccount, campaign: Campaign, businessNow: Date, lane: string = PARALLEL_RUN_MAIN_LANE):
     Promise<Awaited<ReturnType<DesktopEngineRunner['run']>>> {
     const coordinator = this.maintenanceCoordinator
     if (!coordinator || !this.engineRunner) {
@@ -3901,7 +4311,7 @@ export class CampaignScheduler {
     const refreshed = await this.supabase.getCampaign(campaign.id)
     if (!refreshed || refreshed.isDelete || refreshed.status !== 'chờ xử lý' || !this.isWithinCampaignDispatchSchedule(refreshed, businessNow)
       || !this.engineRunner.support(account, refreshed).ok) return null
-    return this.engineRunner.run(account, refreshed)
+    return this.engineRunner.run(account, refreshed, lane)
   }
 
   /** campaign is this tick's pending row; any edit changes updated_at and ends the skip. */
@@ -4071,8 +4481,9 @@ export class CampaignScheduler {
 
       try {
         if (supportsSendExclusion(campaign.actionId, campaign.extraSettings) && hasSendExclusions(campaign.extraSettings ?? {}, account.id)) {
-          const snapshot = await this.sendExclusionRpc<SendExclusionSnapshot>(account, campaign, 'snapshot')
+          const snapshot = await this.sendExclusionRpc<SendExclusionSnapshot>(account, campaign, 'snapshot', {clientVersion: SEND_EXCLUSION_CLIENT_VERSION})
           if (snapshot.group) validateExclusionGroup(snapshot.catalog, snapshot.group)
+          for (const block of snapshot.remote?.blocks ?? []) validateExclusionGroup(snapshot.catalog, {name: snapshot.remote?.groupName || 'Loại trừ', matchMode: block.matchMode, rules: block.rules})
           this.sendExclusionRuns.set(campaign.id, snapshot)
         }
       } catch (error) {
@@ -4643,6 +5054,12 @@ export class CampaignScheduler {
         }
       }
 
+      if (detail && hasSendExclusionPrecheck(campaign.actionId, campaign.extraSettings ?? {}, account.id) &&
+        await this.precheckSendExclusion(account, campaign, detail)) {
+        if (this.isServerZaloCampaign(account, campaign) && !this.running) return
+        continue
+      }
+
       if (detail && this.isZaloFriendBlockedByBlocklist(campaign, detail, zaloFriendBlocklist)) {
         if (this.isServerZaloCampaign(account, campaign) && !this.running) return
         await this.markZaloFriendBlocklistSkipped(campaign, detail, zaloFriendBlocklist!)
@@ -4651,7 +5068,15 @@ export class CampaignScheduler {
       }
 
       if (detail && ZALO_MESSAGE_OPT_OUT_ACTION_IDS.has(campaign.actionId)) {
-        zaloOptOutContext = await this.preflightZaloMessageOptOut(account, campaign, detail)
+        try {
+          zaloOptOutContext = await this.preflightZaloMessageOptOut(account, campaign, detail)
+        } catch (err) {
+          if (!(err instanceof SendExclusionCheckUnavailableError)) throw err
+          // Data chưa nhận (chờ xử lý): giữ nguyên, nhả lượt như bước kiểm gửi lặp; lượt sau thử lại.
+          await this.releaseClaimedCampaignPreflight(account, campaign, SEND_EXCLUSION_RETRY_NOTE)
+          await this.logCampaignProgress(campaign, `⚠️ ${SEND_EXCLUSION_RETRY_NOTE}`).catch(() => {})
+          return
+        }
         if (zaloOptOutContext.blocked) continue
       }
 
@@ -5769,6 +6194,155 @@ export class CampaignScheduler {
     }
   }
 
+  /** Quét data website (V618): tài khoản Website chạy bằng engine v2 khi tổ chức nằm trong web_scan.campaigns (chốt lúc đăng nhập). */
+  private createWebEngineHost(): DesktopWebHost {
+    return {
+      enabled: () => getCurrentUser()?.webScanEnabled === true,
+      limits: () => getCurrentUser()?.webScanLimits ?? WEB_SCAN_DEFAULT_LIMITS,
+      openUnit: (account, campaign, signal) => this.openWebEngineUnit(account, campaign, signal)
+    }
+  }
+
+  private async openWebEngineUnit(account: AutoAccount, campaign: Campaign, signal: AbortSignal): Promise<WebUnitSession> {
+    const issues: ConfigIssue[] = []
+    const site = getWebScanSite(campaign.actionId) as WebScanSite
+    const settings = normalizeWebScanCampaignSettings(campaign.extraSettings?.webScan, site)
+    let blocks = new Map<string, string>()
+    try {
+      blocks = await loadWebScanBlocks(WEB_SCAN_BLOCK_NAMES, signal)
+    } catch (error) {
+      console.error('[CampaignEngine] failed to load web scan blocks', { campaignId: campaign.id, error })
+    }
+    if (WEB_SCAN_BLOCK_NAMES.some(name => !blocks.has(name))) {
+      issues.push({ errorCode: 'err_system_block_load', publicCode: 'SYS03', scope: 'campaign', field: 'workflow',
+        message: 'Chưa tải được các bước quét data website, vui lòng thử lại sau' })
+    }
+    const sleepSeconds = webScanSleepSeconds(campaign, getCurrentUser()?.webScanLimits ?? WEB_SCAN_DEFAULT_LIMITS)
+    return {
+      issues,
+      runTarget: api => this.runWebEngineTarget(account, campaign, site, settings, blocks, sleepSeconds, api),
+      close: async () => { this.stopBackgroundPreview(account.id, campaign.id) }
+    }
+  }
+
+  /**
+   * Một từ khoá của chiến dịch quét data website: block "[engine] web_*" chạy trên trang chạy ngầm của tài khoản (cùng phiên trình duyệt
+   * với tab Trình duyệt, giữ UA thật của Electron vì Cloudflare của batdongsan chặn UA giả). Block treo (5 phút không thao tác nào) thì gỡ
+   * lời gọi đang chờ để block thoát, như engine Facebook.
+   */
+  private async runWebEngineTarget(account: AutoAccount, campaign: Campaign, site: WebScanSite, settings: WebScanCampaignSettings,
+    blocks: ReadonlyMap<string, string>, sleepSeconds: number, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+    const page = (await this.getAutomationPage(account, campaign.id)).page
+    if (!page) throw new Error('Không mở được trang chạy ngầm của tài khoản Website')
+    this.startBackgroundPreview(account.id, campaign.id, page)
+    const trace = new PageTrace()
+    const traced = tracePage(page, trace)
+    const executor = new BlockExecutor()
+    const hangMs = 5 * 60_000
+    const inputDataId = Number(api.target.id) > 0 ? Number(api.target.id) : null
+    const runBlock = async (name: string, input: Record<string, unknown>): Promise<WebBlockRun> => {
+      const code = blocks.get(name)
+      if (!code) return { ok: false, error: `Thiếu bước ${name}` }
+      trace.beginBlock()
+      const abort = new AbortController()
+      const onAbort = () => abort.abort(api.signal.reason)
+      api.signal.addEventListener('abort', onAbort, { once: true })
+      let hung = false
+      let lastTick = monotonicNow()
+      const timer = setInterval(() => {
+        const now = monotonicNow()
+        if (now - lastTick > 3 * 15_000) trace.touch()
+        lastTick = now
+        if (!hung && trace.idleFor(hangMs)) {
+          hung = true
+          try { this.backgroundPages.destroy(account.id) } catch { /* đã đóng */ }
+          trace.abandonPending('Trang web không phản hồi, đã đóng cửa sổ chạy ngầm')
+        } else if (!page.isConnected()) {
+          trace.abandonPending('Cửa sổ chạy ngầm đã đóng')
+        }
+      }, 15_000)
+      try {
+        const result = await executor.execute({ code, blockName: name, timeoutMs: 10 * 60_000 },
+          { input: { waitMs: 30_000, ...input }, page: traced, vars: { campaignId: campaign.id, inputDataId }, signal: abort.signal })
+        return result.success ? { ok: true, output: (result.output || {}) as Record<string, unknown> }
+          : { ok: false, error: result.error || 'Bước quét lỗi không rõ', ...(hung ? { hang: true } : {}) }
+      } finally {
+        clearInterval(timer)
+        api.signal.removeEventListener('abort', onAbort)
+      }
+    }
+    return runWebScanTarget({
+      api, site, settings, sleepSeconds, runBlock,
+      loadSeen: keys => loadWebScanSeen(campaign.id, site, keys, api.signal),
+      recordSeen: items => recordWebScanSeen(campaign.id, site, items, api.signal),
+      pushRecords: records => this.pushWebScanRecords(account, campaign, settings, inputDataId, api.targetRunId, records),
+      sleep: async ms => {
+        let left = ms
+        while (left > 0) {
+          if (api.signal.aborted || api.shouldStop()) return false
+          const chunk = Math.min(left, 500)
+          await new Promise(resolve => setTimeout(resolve, chunk))
+          left -= chunk
+        }
+        return !api.signal.aborted
+      }
+    })
+  }
+
+  /**
+   * Data vừa quét được của chiến dịch web: Nhóm data loại SĐT (Info1–5 theo lựa chọn, email, mọi trường đã chọn ở extraData) rồi chiến dịch
+   * "Nhắn tin theo SĐT" đã liên kết (đường đẩy V608 như Tìm data Facebook). Lỗi chỉ in cảnh báo, không đổi kết quả của từ khoá.
+   */
+  private async pushWebScanRecords(account: AutoAccount, campaign: Campaign, settings: WebScanCampaignSettings, inputDataId: number | null,
+    targetRunId: number, records: readonly WebScanRecord[]): Promise<void> {
+    if (records.length === 0) return
+    const destination = (campaign.extraSettings?.findDataTargetDataGroups as Record<string, { groupId?: unknown; groupName?: unknown }> | undefined)?.phone
+    const groupId = Number(destination?.groupId)
+    if (Number.isSafeInteger(groupId) && groupId > 0) {
+      const groupName = String(destination?.groupName || '').trim() || `Nhóm #${groupId}`
+      try {
+        const dataTypes = await this.retryFindDataTransient(() => this.supabase.listDataTypeCategoryItems())
+        const dataTypeCategoryItemId = dataTypes.find(item => item.code === 'phone')?.id
+        if (!dataTypeCategoryItemId) throw new Error('không tìm thấy loại dữ liệu SĐT')
+        const rows: DataGroupIngestRow[] = records.map(rec => ({
+          contactType: 'phone',
+          flatformType: null,
+          name: rec.name || rec.phone,
+          phone: rec.phone,
+          email: rec.email || null,
+          ...webScanInfoValues(rec, settings.infoMap),
+          extraData: {
+            sourceCampaignId: campaign.id, sourceCampaignActionId: campaign.actionId, sourceInputDataId: inputDataId,
+            site: rec.site, listingKey: rec.listingKey, link: rec.link, section: rec.section ?? null, reused: rec.reused === true, fields: rec.fields
+          }
+        }))
+        const payloadHash = createHash('sha256').update(JSON.stringify(rows)).digest('hex')
+        const result = await this.retryFindDataTransient(() => this.supabase.ingestDataGroup({
+          requestId: ['web-scan', campaign.id, inputDataId ?? 'none', targetRunId, groupId, payloadHash.slice(0, 24), 'v1'].join(':'),
+          groupId,
+          kind: 'scan',
+          rows,
+          sourceAccountId: account.id,
+          sourceName: `Chiến dịch tìm data: ${campaign.name}`.slice(0, 255),
+          payloadHash,
+          dataTypeCategoryItemId: Number(dataTypeCategoryItemId)
+        }))
+        const added = result.insertedMembershipCount + result.reactivatedMembershipCount
+        const skipped = result.invalidCount + result.incompatibleCount + result.conflictCount
+        const detail = [`${added} mới`, result.alreadyMemberCount > 0 ? `${result.alreadyMemberCount} đã có` : '',
+          skipped > 0 ? `${skipped} không hợp lệ/không tương thích` : ''].filter(Boolean).join(' · ')
+        await this.logCampaignProgress(campaign, `✅ Đã đẩy ${rows.length} SĐT sang Nhóm data "${groupName}" (${detail}).`)
+      } catch (error) {
+        console.error(`Failed to push web scan phones to Data Group ${groupId}:`, error)
+        await this.logCampaignProgress(campaign, `⚠️ Không thể đẩy SĐT sang Nhóm data "${groupName}": ${getErrorMessage(error)}`)
+      }
+    }
+    const items = records.map(rec => ({ value: rec.phone, key: rec.phone, name: rec.name || null }))
+    const profiles: FindDataPhoneProfile[] = records.map(rec => ({ phone: rec.phone, name: rec.name, uid: '', url: rec.link, source: `web_scan:${rec.site}` }))
+    await this.pushFoundDataToLinkedCampaigns(campaign, 'phone', items, { sourceDetailId: null, sourceInputDataId: inputDataId },
+      () => this.pushFoundPhonesToZaloMessagePhoneCampaigns(campaign, records.map(rec => rec.phone), profiles))
+  }
+
   /** createCampaignDetail của bộ dựng lịch sử: chiến dịch đang chạy bằng engine thì báo kết quả lên engine thay vì ghi thẳng DB. */
   private writeCampaignDetail(action: CreateCampaignDetailInput): Promise<CampaignDetail | null> {
     const sink = action.campaignId != null ? this.facebookEngineSinks.get(Number(action.campaignId)) : undefined
@@ -5819,6 +6393,8 @@ export class CampaignScheduler {
     if (pendingRestore && issues.length === 0) {
       const restored = await this.restoreAbandonedFacebookIdentity(account, pendingRestore).catch(error => error as Error)
       if (restored instanceof Error) {
+        // Giữ dấu cho lượt kế (khách bấm chạy lại là app tự chuyển về); hỏng đủ số lượt thì bỏ dấu để tài khoản không kẹt mãi ở FB07.
+        recordFacebookIdentityRestoreFailure(account.id, pendingRestore)
         issue('err_fb_identity_restore_failed', 'FB07', `Không chuyển về được danh tính ban đầu của tài khoản: ${restored.message}`, 'identity')
       }
     }
@@ -5966,9 +6542,23 @@ export class CampaignScheduler {
     unit.closed = true
     const { account, campaign } = unit
     try {
-      if (unit.pageIdentity) {
-        await this.restoreFacebookPageIdentity(campaign.id).then(() => clearFacebookIdentityMarker(account.id))
-          .catch(error => console.error('[CampaignEngine] Facebook identity restore failed:', error))
+      const identity = unit.pageIdentity
+      if (identity) {
+        if (identity.restoreDeferrable && this.running && this.startWorkGate?.() === false) {
+          // Lượt dừng vì máy sắp ngủ / đang ngủ (bộ giữ systemSleepGuard, 29/11/2026): chuyển về lúc này sẽ bị cắt ngang giữa chừng (Mac
+          // của khách 2538: 100–900 giây rồi hỏng, tài khoản nằm lại ở Page). Không chuyển về bây giờ; dấu trên máy còn nguyên nên lượt kế
+          // tiếp của tài khoản, khi máy đã thức hẳn, chuyển về trước khi nhận data (restoreAbandonedFacebookIdentity).
+          writeFacebookIdentityMarker(account.id, { campaignId: campaign.id, workflowId: identity.workflow.id,
+            originalIdentityName: identity.originalIdentityName, originalIdentityIsPage: identity.originalIdentityIsPage })
+          console.info('[CampaignEngine] Hoãn chuyển về danh tính ban đầu vì máy sắp ngủ:', { accountId: account.id, campaignId: campaign.id })
+        } else {
+          // Chỉ xoá dấu khi chính lượt này đã chuyển sang Page và đã chuyển về xong. Lượt chưa chuyển gì (ví dụ lượt vừa báo FB07 vì không
+          // chuyển về được danh tính của lượt trước) không được xoá dấu của lượt trước: mất dấu là mất tên danh tính ban đầu, lượt sau đọc
+          // Page thành "danh tính ban đầu" và tài khoản ở lại Page.
+          await this.restoreFacebookPageIdentity(campaign.id)
+            .then(() => { if (identity.switchAttempted) clearFacebookIdentityMarker(account.id) })
+            .catch(error => console.error('[CampaignEngine] Facebook identity restore failed:', error))
+        }
       }
       // Nghỉ / lướt FB trước khi chờ hạn mức giờ (browseFacebookBeforeHourlyWait của bộ cũ): lượt dừng vì hết lượt trong giờ.
       const wait = (result?.detail?.claim as { wait?: { gate?: string; errorCode?: string | null } } | undefined)?.wait
@@ -6063,11 +6653,14 @@ export class CampaignScheduler {
     if (!campaign || !workflow) { clearFacebookIdentityMarker(account.id); return }
     const identity = new FacebookCampaignPageIdentity(campaign, workflow)
     identity.originalIdentityName = marker.originalIdentityName
+    identity.originalIdentityIsPage = marker.originalIdentityIsPage ?? null
     identity.switchAttempted = true
     identity.page = (await this.getAutomationPage(account, campaign.id)).page
+    // Thử 2 lần trước khi báo FB07 (tạm dừng tài khoản, khách phải tự đổi tay): lần đầu ngay sau khi máy thức dậy hay hỏng vì mạng /
+    // Facebook chưa kịp tải (28–29/11/2026: cả hai lần tài khoản của khách 2538 bị tạm dừng đều là lần chuyển về này bị cắt ở 45 giây).
     await identity.restore((wf, variables, page, context) => this.engineV2.run(wf, variables, page, context), {
       accountId: account.id, campaignId: campaign.id, organizationId: campaign.organizationId, persist: true
-    })
+    }, { ...this.pageIdentityRestoreOptions(), attempts: 2 })
     clearFacebookIdentityMarker(account.id)
     await this.logCampaignProgress(campaign, `ℹ️ Đã chuyển tài khoản "${account.name}" về danh tính ban đầu sau lượt chạy bị gián đoạn`, { engine: true })
   }
@@ -6152,8 +6745,19 @@ export class CampaignScheduler {
     const mediaTempPaths: string[] = []
     this.campaignContentMediaPaths.set(campaign.id, mediaTempPaths)
     // Nội dung xoay vòng kiểu mới (campaignContentPreparationVersion = 1): lấy vị trí theo lease engine thay cho token bộ cũ.
-    this.engineContentIndexTakers.set(campaign.id, (actionCode, variantCount) =>
-      takeEngineContentIndex(api.targetRunId, api.leaseToken, actionCode, variantCount, { signal: api.signal, timeoutMs: 20_000 }))
+    // Lời gọi hỏng (mạng, quá giờ, phiên vừa hết hạn) thì lấy lại (chưa gõ, chưa gửi gì); lấy lại sau khi DB đã ghi mà mất câu trả lời thì chỉ
+    // lệch một câu xoay vòng.
+    this.engineContentIndexTakers.set(campaign.id, async (actionCode, variantCount) => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await takeEngineContentIndex(api.targetRunId, api.leaseToken, actionCode, variantCount, { signal: api.signal, timeoutMs: 20_000 })
+        } catch (error) {
+          const signal = this.activeV2Aborts.get(campaign.id)?.signal ?? api.signal
+          if (attempt >= CONTENT_INDEX_RETRY_MS.length || api.signal.aborted || error instanceof ContentIndexRefusedError
+            || !await waitOrAbort(CONTENT_INDEX_RETRY_MS[attempt], signal)) throw error
+        }
+      }
+    })
     const rotation = await this.resolveFacebookEngineContentRotation(unit, detail)
     let page: PageController | null = null
     const trace = new PageTrace()
@@ -6330,6 +6934,11 @@ export class CampaignScheduler {
        * kiểu cũ (không có operationState): theo dấu và vết thao tác (cú bấm chưa chạy → chưa gửi; "lỗi" sau cú bấm → không rõ kết quả).
        */
       const screenshotOf = (step: RunStepV2 | null): string | null => (step?.stepKey ? stepsInfo.get(step.stepKey)?.screenshotId ?? null : null)
+      /** Trang xác minh / đăng nhập đã đọc lúc bước chạy xong mà block tự trả mã lỗi (câu 533); bước lỗi thì theo blockFailureOutcome như cũ. */
+      const pageStateOf = (step: RunStepV2 | null): Signal | null => {
+        const entry = step?.stepKey ? stepsInfo.get(step.stepKey) : undefined
+        return entry && !entry.failure ? entry.pageState : null
+      }
 
       const placeRow = (step: RunStepV2 | null, actionCode: string, legacyStatus: string | null): { key: string; phase: Phase | null } => {
         const stepKey = step?.stepKey || step?.nodeId || '__row'
@@ -6441,6 +7050,10 @@ export class CampaignScheduler {
         const actionResult = (info.result.output as { actionResult?: { errorCode?: unknown; actionCode?: unknown } } | null | undefined)?.actionResult
         const signAction = String(actionResult?.actionCode || entry.step.actionCode || firstAction)
         const resultCode = typeof actionResult?.errorCode === 'string' && actionResult.errorCode ? actionResult.errorCode : null
+        // Câu 533 của bộ kiểm lỗi (21/11/2026, Q6): block bắt lỗi chờ phần tử rồi tự trả mã lỗi (bước vẫn "thành công", vd FB41 không thấy ô
+        // bình luận, FB40 không thấy ô đăng bài) trong khi trang chạy ngầm đang ở trang xác minh / đăng nhập: đọc trang như khi bước lỗi, để dòng
+        // lỗi chưa gửi của bước ra FB04 / FB43 (pageStateOf) thay mã của block. Đã biết trang thì không đọc chữ dấu hiệu.
+        if (!failed && resultCode && page?.isConnected()) entry.pageState = facebookPageStateSignal(safePageUrl(page))
         if ((failed || resultCode) && page?.isConnected() && !entry.pageState && hasPageSigns(signs, signAction, resultCode)) {
           entry.pageTexts = await readFacebookPageSignTexts(page)
         }
@@ -6450,7 +7063,7 @@ export class CampaignScheduler {
           realtime.add(info.stepKey)
           await this.reportFacebookEngineRows(campaign, detail, account.id, [{ runId: info.runId, nodeId: info.nodeId, blockId: info.blockId,
             blockName: info.blockName, status: 'success', input: {}, output: info.result.output, stepKey: info.stepKey }], null, {
-            report, placeRow, screenshotOf, signOf, firstAction, extraRow: shareRow })
+            report, placeRow, screenshotOf, pageStateOf, signOf, firstAction, extraRow: shareRow })
         }
       }
 
@@ -6468,6 +7081,7 @@ export class CampaignScheduler {
           campaignInputDataId: detail?.id,
           signal: abort.signal,
           persist: true,
+          requireBlocks: true,
           runtimeHelpers,
           beforeNode,
           afterNode,
@@ -6480,7 +7094,7 @@ export class CampaignScheduler {
             if (identity) {
               identity.observe(step)
               if (identity.switchAttempted) writeFacebookIdentityMarker(account.id, { campaignId: campaign.id, workflowId: identity.workflow.id,
-                originalIdentityName: identity.originalIdentityName })
+                originalIdentityName: identity.originalIdentityName, originalIdentityIsPage: identity.originalIdentityIsPage })
             }
             try { this.mainWindow.webContents.send(IPC_EVENTS_V2.RUN_PROGRESS, { runKey: `campaign-${campaign.id}`, step }) } catch { /* đóng */ }
           },
@@ -6488,6 +7102,12 @@ export class CampaignScheduler {
             try { this.mainWindow.webContents.send(IPC_EVENTS_V2.RUN_LOG, { runKey: `campaign-${campaign.id}`, ...entry }) } catch { /* đóng */ }
           }
         })
+      } catch (error) {
+        if (!(error instanceof WorkflowBlocksUnavailableError)) throw error
+        // Không đọc được block (mạng, quá giờ), chưa bước nào chạy: NET01 (data về hàng đợi, thử lại sau 5 phút) thay vì đóng data bằng lỗi chung.
+        await report('__blocks', firstAction, { ok: false, ...(abort.signal.aborted ? interruptedOutcome('before_send')
+          : { phase: 'before_send' as const, signal: { kind: 'engine', code: 'blocks_unavailable', errorCode: 'err_network_offline', message: error.detail } }) })
+        return state.stopped ?? { done: true }
       } finally {
         api.signal.removeEventListener('abort', onAbort)
         if (this.activeV2Aborts.get(campaign.id) === abort) this.activeV2Aborts.delete(campaign.id)
@@ -6498,7 +7118,11 @@ export class CampaignScheduler {
 
       // Không chuyển được sang Page: bộ cũ tạm dừng chiến dịch trước khi chạy data (pauseBeforePageIdentityTarget); engine báo FB06.
       if (identity && !identity.targetStarted && state.reportCount === 0) {
-        const failure = result.steps.find(step => step.status === 'error')
+        // Bước danh tính hỏng đầu tiên: bước ném lỗi (đọc tên, block "ready"), hoặc bước chuyển Page trả ok:false (block chuyển Page không ném;
+        // block "ready" ném lại đúng câu đó ở bước sau). Lấy bước hỏng thật: câu, ảnh và trang lúc hỏng (câu 605: ảnh của bước chuyển cho thấy menu
+        // đang tải, ảnh bước "ready" một giây sau đã đủ nút), và còn câu thật khi lượt bị dừng trước bước "ready" (câu 603, lượt 332906).
+        const failure = result.steps.find(step => step.status === 'error'
+          || (step.status === 'success' && step.nodeId.startsWith(PAGE_IDENTITY_NODE_PREFIX) && step.output?.ok === false))
         // Lượt bị ngắt từ ngoài (thoát / cập nhật app, đăng xuất) đúng lúc đang chuyển sang Page, chưa chạy data: không phải lỗi chuyển
         // Page. Báo "đã dừng" (RUN01): data về hàng đợi, không tạm dừng chiến dịch. Bước chuyển Page lỗi thật trước khi bị ngắt vẫn là FB06.
         const failureEntry = failure?.stepKey ? stepsInfo.get(failure.stepKey) : undefined
@@ -6506,9 +7130,28 @@ export class CampaignScheduler {
           await report('__stopped', firstAction, { ok: false, ...interruptedOutcome('before_send') })
           return state.stopped ?? { done: true }
         }
-        const message = failure?.error || result.error || 'Không chuyển được sang Page đã chọn.'
-        await report('__identity', firstAction, { ok: false, phase: 'before_send',
-          signal: { kind: 'block', code: 'identity_switch', errorCode: 'err_fb_identity_switch_failed', message } })
+        // Câu 603 / 611 / 3297 của bộ kiểm lỗi (anh chốt 26/11/2026): workflow dừng ở ranh giới block (hook trước block trả 'stop' vì
+        // api.shouldStop(): yêu cầu tạm dừng chiến dịch, app thôi nhận việc / máy sắp ngủ, lệnh dừng sau data) mà không bước danh tính nào hỏng.
+        // Tín hiệu huỷ không bật nên nhánh trên không bắt. Không phải lỗi chuyển Page: RUN01 như lượt bị dừng không chạy bằng Page. Danh tính
+        // đã chuyển (nếu có) vẫn được chuyển về lúc đóng lượt như cũ.
+        if (!failure && result.stopped === true) {
+          await report('__stopped', firstAction, { ok: false, ...interruptedOutcome('before_send') })
+          return state.stopped ?? { done: true }
+        }
+        const failureMessage = failure?.error || (typeof failure?.output?.message === 'string' ? failure.output.message : '')
+        const message = failureMessage || result.error || 'Không chuyển được sang Page đã chọn.'
+        // Câu 631 (anh chốt 26/11/2026): bước danh tính hỏng khi Facebook đang ở trang xác minh / đăng nhập là trạng thái đăng nhập (FB04 /
+        // FB43) như mọi bước khác (câu 533 / 639), không phải lỗi chuyển Page.
+        const pageState = failureEntry?.pageState ?? null
+        // Câu 6282 / 633 / 3484 của bộ kiểm lỗi (anh chốt 26/11/2026): bước đọc / chuyển danh tính hỏng ngay lúc mở trang (lỗi mạng / proxy
+        // của trình duyệt, chưa tới phần tìm nút) báo như bước mở trang, không gắn sẵn mã, để DB phân loại theo luật mạng / proxy (NET01 /
+        // NET02, V659) như mọi bước mở trang. Lỗi trên trang (không thấy nút menu, không đọc được tên, chọn Page hết giờ) vẫn FB06.
+        const navigation = pageState ? null : parseNavigationError(message)
+        const signal: Signal = pageState ?? (navigation ? { kind: 'block', code: `navigate:${navigation.host}`, message }
+          : { kind: 'block', code: 'identity_switch', errorCode: 'err_fb_identity_switch_failed', message })
+        // Mã ảnh lỗi của bước hỏng (anh chốt 26/11/2026) như mọi bước lỗi khác, để hộp thư lỗi tự xin ảnh + DOM.
+        const screenshotId = failureEntry?.screenshotId ?? null
+        await report('__identity', firstAction, { ok: false, phase: 'before_send', signal: screenshotId ? { ...signal, screenshotId } : signal })
         return state.stopped ?? { done: true }
       }
       if (campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID && result.steps.some(step => step.blockName === 'fb_page_inbox_open' && step.status === 'success')) {
@@ -6526,7 +7169,7 @@ export class CampaignScheduler {
       // 1. Dòng lịch sử của bộ dựng bộ cũ theo đúng thứ tự bước (bỏ bước newsfeed đã báo ngay).
       const skippedNote = await this.reportFacebookEngineRows(campaign, detail, account.id,
         result.steps.filter(step => !step.stepKey || !realtime.has(step.stepKey)),
-        result.steps, { report, placeRow, screenshotOf, signOf, firstAction, extraRow: shareRow, interruptedRow })
+        result.steps, { report, placeRow, screenshotOf, pageStateOf, signOf, firstAction, extraRow: shareRow, interruptedRow })
       for (const log of screenshotLogs) {
         await this.logCampaignProgress(campaign, log.storedMessage, { realtimeMessage: log.realtimeMessage, realtimeAction: log.action, engine: true })
       }
@@ -6591,9 +7234,16 @@ export class CampaignScheduler {
       }
       // 6a. Workflow chạy xong mà bộ dựng cũ không ghi dòng nào cho data (comment seeding không có bài hợp điều kiện…): bộ cũ đóng data, không
       //     ghi lịch sử, không cộng chuỗi data lỗi (phát lại lịch sử thật 16/11). Báo FB45 để lõi không coi là "không có kết quả" (SYS07).
+      //     Câu 639 / 3300 / 6279 của bộ kiểm lỗi (26/11/2026, Q6): trang chạy ngầm đang ở trang xác minh / đăng nhập (mở nhóm bị Facebook chuyển
+      //     hướng, trang vẫn có vùng chính nên không bước nào lỗi, quét ra 0 bài) thì đó là trạng thái đăng nhập, không phải "không có bài": báo
+      //     FB04 / FB43 trước khi gửi (data về hàng đợi, đổi trạng thái đăng nhập) thay cho FB45. Trang khác vẫn FB45 như bộ cũ.
       if (!state.stopped && result.status === 'completed' && state.reportCount === 0 && marks.size === 0) {
-        await report('__no_history', firstAction, { ok: false, phase: 'before_send',
-          signal: { kind: 'engine', code: 'no_history', errorCode: 'err_engine_fb_no_history', message: 'Chạy xong, không có kết quả nào để ghi (như bộ cũ)' } })
+        const pageState = page?.isConnected() ? facebookPageStateSignal(safePageUrl(page)) : null
+        if (pageState) await report('__page_state', firstAction, { ok: false, phase: 'before_send', signal: pageState })
+        else {
+          await report('__no_history', firstAction, { ok: false, phase: 'before_send',
+            signal: { kind: 'engine', code: 'no_history', errorCode: 'err_engine_fb_no_history', message: 'Chạy xong, không có kết quả nào để ghi (như bộ cũ)' } })
+        }
       }
       // 6. Nhóm chia sẻ chưa có kết quả: theo kết quả cú bấm Đăng của data chính. Đã đăng: ghi như bộ cũ (bộ dựng thường đã ghi); không rõ:
       //    không gửi lại; chưa bấm: về hàng đợi. Không biết kết quả cú bấm (hiếm) thì coi như không rõ, không đăng lại.
@@ -6622,6 +7272,7 @@ export class CampaignScheduler {
     const { account, campaign } = unit
     const none = { targets: [] as GroupPostShareTarget[], maxCount: 0 }
     if (!detail || campaign.actionId !== GROUP_POST_ACTION_ID || isNativeGroupPostShare(campaign.actionId, campaign.extraSettings)
+      || isGroupPostAnonymous(campaign.actionId, campaign.extraSettings)
       || campaign.extraSettings?.enableGroupPostShareToJoinedGroups !== true) return none
     const maxCount = await this.resolveGroupPostShareQuotaCapacity(account, campaign, campaign.extraSettings?.actionLimits,
       approval.skipPostByKnownApproval)
@@ -6689,6 +7340,8 @@ export class CampaignScheduler {
       placeRow: (step: RunStepV2 | null, actionCode: string, legacyStatus: string | null) => { key: string; phase: Phase | null }
       /** Mã ảnh lỗi của bước (nếu đã chụp). */
       screenshotOf?: (step: RunStepV2 | null) => string | null
+      /** Trang xác minh / đăng nhập lúc bước chạy xong mà block tự trả mã lỗi (câu 533); null = không phải hai trang đó. */
+      pageStateOf?: (step: RunStepV2 | null) => Signal | null
       /** Dấu hiệu có mặt của lỗi cụ thể cho dòng lỗi (errorSigns.ts, anh chốt 17/11); null = như hôm nay. */
       signOf?: (step: RunStepV2 | null, actionCode: string, phase: Phase, currentErrorCode: string | null,
         messages: ReadonlyArray<string | null | undefined>) => FacebookErrorSign | null
@@ -6710,10 +7363,14 @@ export class CampaignScheduler {
       if (routed !== undefined) return routed
       const place = ctx.placeRow(current, outcome.actionCode, action.resultOutput?.operationState ? null : String(action.status ?? ''))
       if (!outcome.raw.ok && place.phase) outcome.raw = { ...outcome.raw, phase: place.phase }
+      // Câu 533 (Q6): dòng lỗi chưa gửi của bước mà trang chạy ngầm đang ở trang xác minh / đăng nhập là trạng thái đăng nhập, không phải lỗi
+      // của block: FB04 / FB43 (data về hàng đợi, đổi trạng thái đăng nhập) thay mã block trả. Đã ghi dấu mà chưa rõ gửi chưa thì giữ mã block.
+      const pageState = !outcome.raw.ok && outcome.raw.phase === 'before_send' ? ctx.pageStateOf?.(current) ?? null : null
+      if (pageState && !outcome.raw.ok) outcome.raw = { ...outcome.raw, signal: { ...pageState } }
       // Dòng "lỗi" kiểu cũ (mã chung) của một bước bị ngắt từ ngoài: không phải lỗi của trang. Chưa gửi → "đã dừng" (RUN01, về hàng đợi);
       // sau dấu gửi → "bị ngắt khi đang gửi" (SYS02, đóng data, không gửi lại). Không cộng chuỗi data lỗi, không dừng chiến dịch.
       let interrupted = false
-      if (!outcome.raw.ok && ctx.interruptedRow && String(action.status ?? '') === 'lỗi'
+      if (!pageState && !outcome.raw.ok && ctx.interruptedRow && String(action.status ?? '') === 'lỗi'
         && (!outcome.raw.signal.errorCode || outcome.raw.signal.errorCode === 'err_undefined')
         && ctx.interruptedRow(current, [outcome.raw.signal.message ?? null, action.log ?? null])) {
         const out = interruptedOutcome(outcome.raw.phase === 'before_send' ? 'before_send' : 'in_flight', outcome.raw.signal.message ?? action.log ?? null)
@@ -6721,7 +7378,7 @@ export class CampaignScheduler {
         interrupted = true
       }
       // Dấu hiệu có mặt: mã cụ thể thay mã chung / dòng chưa có mã; chính sách của mã đó giữ cách xử lý như hôm nay (V559), chỉ đổi câu.
-      if (!outcome.raw.ok && ctx.signOf && !interrupted) {
+      if (!outcome.raw.ok && ctx.signOf && !interrupted && !pageState) {
         const raw = outcome.raw
         const sign = ctx.signOf(current, outcome.actionCode, raw.phase, raw.signal.errorCode ?? null, [raw.signal.message ?? null, action.log ?? null])
         if (sign) {
@@ -7431,6 +8088,13 @@ export class CampaignScheduler {
             continue
           }
 
+          // V666: bước lọc đầu tiên (danh sách / Nhóm data / chiến dịch đã gửi) như đường gửi từng data: data bị loại không đọc hồ sơ Zalo.
+          if (hasSendExclusionPrecheck(campaign.actionId, campaign.extraSettings ?? {}, account.id) &&
+            await this.precheckSendExclusion(account, campaign, detail)) {
+            if (this.isServerZaloCampaign(account, campaign) && !this.running) return
+            continue
+          }
+
           if (this.isZaloFriendBlockedByBlocklist(campaign, detail, zaloFriendBlocklist)) {
             if (this.isServerZaloCampaign(account, campaign) && !this.running) return
             await this.markZaloFriendBlocklistSkipped(campaign, detail, zaloFriendBlocklist!, { logProgress: false })
@@ -7444,10 +8108,18 @@ export class CampaignScheduler {
         this.sendExclusionLabels.delete(campaign.id)
         const optOutContexts = new Map<number, ZaloMessageOptOutRuntimeContext>()
         const optOutAllowedCandidates: CampaignInputData[] = []
-        for (const candidate of batchCandidates) {
-          const context = await this.preflightZaloMessageOptOut(account, campaign, candidate, true)
-          optOutContexts.set(candidate.id, context)
-          if (!context.blocked) optOutAllowedCandidates.push(candidate)
+        try {
+          for (const candidate of batchCandidates) {
+            const context = await this.preflightZaloMessageOptOut(account, campaign, candidate, true)
+            optOutContexts.set(candidate.id, context)
+            if (!context.blocked) optOutAllowedCandidates.push(candidate)
+          }
+        } catch (err) {
+          if (!(err instanceof SendExclusionCheckUnavailableError)) throw err
+          // Lô chưa nhận data nào: giữ nguyên, nhả lượt như bước kiểm gửi lặp; lượt sau thử lại.
+          await this.releaseClaimedCampaignPreflight(account, campaign, SEND_EXCLUSION_RETRY_NOTE)
+          await this.logCampaignProgress(campaign, `⚠️ ${SEND_EXCLUSION_RETRY_NOTE}`).catch(() => {})
+          return
         }
 
         let allowedBatchCandidateIds = new Set(optOutAllowedCandidates.map(detail => detail.id))
@@ -8672,7 +9344,33 @@ export class CampaignScheduler {
     ).catch(() => {})
   }
 
-  private sendExclusionRpc<T>(account: AutoAccount, campaign: Campaign, operation: 'snapshot' | 'facts' | 'pause', payload: Record<string, unknown> = {}): Promise<T> {
+  /**
+   * V657: bước lọc đầu tiên của loại trừ gửi (danh sách Zalo ID / Nhóm data / chiến dịch đã gửi, so theo SĐT / Global ID), trước kiểm
+   * từ chối nhận tin, chống gửi lặp và tra số. DB tạm dừng data khớp kèm lý do; data bị loại không gọi Zalo, không tính lượt, không nghỉ.
+   * Lỗi ở bước này (kể cả DB chưa có V657) thì bỏ qua: bước sau khi tra số / đọc hồ sơ vẫn kiểm đủ.
+   */
+  private async precheckSendExclusion(account: AutoAccount, campaign: Campaign, detail: CampaignInputData): Promise<boolean> {
+    if (this.sendExclusionPrecheckUnsupported) return false
+    let result: {excluded?: boolean; note?: string; changed?: boolean}
+    try {
+      result = await this.sendExclusionRpc<typeof result>(account, campaign, 'precheck', {inputId: detail.id, expectedStatus: 'chờ xử lý'})
+    } catch (error) {
+      if (String((error as {rpcMessage?: unknown})?.rpcMessage ?? '').includes('send_exclusion_operation_invalid')) this.sendExclusionPrecheckUnsupported = true
+      this.throwIfZaloRuntimeStopping(campaign.id)
+      console.warn('[SendExclusion] precheck bỏ qua:', getErrorMessage(error))
+      return false
+    }
+    this.throwIfZaloRuntimeStopping(campaign.id)
+    if (!result?.excluded) return false
+    const note = String(result.note || '')
+    if (result.changed) {
+      detail.status = 'tạm dừng'; detail.note = note
+      await this.logZaloMessageOptOutBlocked(campaign, detail, note, false)
+    }
+    return true
+  }
+
+  private sendExclusionRpc<T>(account: AutoAccount, campaign: Campaign, operation: 'snapshot' | 'facts' | 'remote' | 'pause' | 'precheck', payload: Record<string, unknown> = {}): Promise<T> {
     const token = this.campaignRunBoundaries.get(campaign.id)?.runtimeClaimToken
     if (!token) throw new Error('Lượt chạy loại trừ không còn hợp lệ.')
     this.throwIfZaloRuntimeStopping(campaign.id)
@@ -8694,7 +9392,24 @@ export class CampaignScheduler {
     if (!snapshot) return false
     const uid = String(target?.uid || detail.uid || '').trim()
     let stopReads = false
-    let decision = await evaluateSendExclusion(snapshot, uid, async source => {
+    // V654: danh sách / Nhóm data / chiến dịch đã gửi / khối Zalo khác tra một lần trong DB; khối Zalo đang gửi đọc như cũ.
+    const readRemote = async (): Promise<SendExclusionRemoteFacts> => {
+      try {
+        return await this.sendExclusionRpc<SendExclusionRemoteFacts>(account, campaign, 'remote', {
+          inputId: detail.id, uid, globalId: String(target?.globalId || '').trim() || undefined,
+          phone: String(target?.phone || detail.phone || '').trim() || undefined
+        })
+      } catch (error) {
+        // V666: lỗi tạm thời của 'remote' (mạng, DB chậm): data chưa gửi về hàng đợi, dừng lượt, lượt sau thử lại
+        // (SendExclusionCheckUnavailableError). Trước đây chiến dịch theo SĐT chuyển tạm dừng, loại khác hỏng cả lượt.
+        // Đang dừng bộ chạy / mất lượt thì ném như cũ.
+        this.throwIfZaloRuntimeStopping(campaign.id)
+        if (!this.campaignRunBoundaries.get(campaign.id)?.runtimeClaimToken) throw error
+        console.warn('[SendExclusion] remote failed', campaign.id, detail.id, error instanceof Error ? error.message : error)
+        throw new SendExclusionCheckUnavailableError(error)
+      }
+    }
+    let decision = await evaluateSendExclusionWithRemote(snapshot, uid, async source => {
       if (stopReads) return null
       if (source === 'zalo_labels') return uid ? this.getSendExclusionLabels(account, campaign).ids(uid) : null
       if (source === 'zalo_friendship') {
@@ -8713,13 +9428,21 @@ export class CampaignScheduler {
       if (source === 'akabiz_contact' || source === 'campaign_delivery') {
         const data = await this.sendExclusionRpc<ExclusionFacts>(account, campaign, 'facts', {
           inputId: detail.id, uid,
-          ...(source === 'akabiz_contact' ? {tags: true} : {days: Math.max(1, ...snapshot.group!.rules.filter(r => r.isEnabled && ruleDefinition(snapshot.catalog, r).field.sourceKey === source).map(r => Number(r.value)))})
+          // V666: kèm Global ID để "đã gửi trong N ngày" tính cả các Zalo ID cũ của cùng người (V657 nhận, trước đây không gửi).
+          ...(source === 'akabiz_contact' ? {tags: true} : {days: Math.max(1, ...snapshot.group!.rules.filter(r => r.isEnabled && ruleDefinition(snapshot.catalog, r).field.sourceKey === source).map(r => Number(r.value))),
+            globalId: String(target?.globalId || '').trim() || undefined})
         })
         return data[source]
       }
       return null
-    }, () => this.throwIfZaloRuntimeStopping(campaign.id), async (source, error) => {
-      if (!source.startsWith('zalo_')) return
+    }, readRemote, () => this.throwIfZaloRuntimeStopping(campaign.id), async (source, error) => {
+      if (!source.startsWith('zalo_')) {
+        // V666: dữ kiện trong DB ('facts': tag akaBiz, lần gửi gần nhất) lỗi tạm thời: như 'remote' (về hàng đợi, lượt sau thử lại).
+        this.throwIfZaloRuntimeStopping(campaign.id)
+        if (!this.campaignRunBoundaries.get(campaign.id)?.runtimeClaimToken) throw error
+        console.warn('[SendExclusion] facts failed', campaign.id, detail.id, source, error instanceof Error ? error.message : error)
+        throw new SendExclusionCheckUnavailableError(error)
+      }
       const policy = await this.getZaloPolicyByErrorCode(this.getZaloErrorCode(error))
       const note = `Không thể kiểm tra loại trừ: ${this.getZaloErrorMessage(error)}`
       const result = await this.applyZaloPolicySideEffects(account, campaign, policy, {runningProcess: note, campaign: note})
@@ -8874,6 +9597,11 @@ export class CampaignScheduler {
     } catch (error) {
       this.throwIfZaloRuntimeStopping(campaign.id)
       context.blocked = true
+      if (error instanceof SendExclusionCheckUnavailableError) {
+        // Đã tìm SĐT (lượt tra đã tính), chưa gửi: data về hàng đợi, dừng lượt; lượt sau tra lại rồi kiểm lại.
+        context.sendExclusionRetry = SEND_EXCLUSION_RETRY_NOTE
+        return context
+      }
       context.sendExclusionError = new ZaloSendExclusionError(
         `Không thể hoàn tất loại trừ gửi sau khi tìm SĐT: ${this.getZaloErrorMessage(error)}`
       )
@@ -9165,6 +9893,7 @@ export class CampaignScheduler {
     if (
       campaign.actionId !== GROUP_POST_ACTION_ID ||
       isNativeGroupPostShare(campaign.actionId, campaign.extraSettings) ||
+      isGroupPostAnonymous(campaign.actionId, campaign.extraSettings) ||
       campaign.extraSettings?.enableGroupPostShareToJoinedGroups !== true ||
       maxShareCount <= 0
     ) {
@@ -9221,6 +9950,7 @@ export class CampaignScheduler {
     if (
       campaign.actionId !== GROUP_POST_ACTION_ID ||
       isNativeGroupPostShare(campaign.actionId, campaign.extraSettings) ||
+      isGroupPostAnonymous(campaign.actionId, campaign.extraSettings) ||
       campaign.extraSettings?.enableGroupPostShareToJoinedGroups !== true ||
       skipMainPost
     ) {
@@ -11999,8 +12729,11 @@ export class CampaignScheduler {
     // dormant comment media participate in its run.
     const usesCommentIterations = this.campaignUsesCommentIterations(campaign)
     const usesNewsfeedComment = campaign.actionId === NEWSFEED_INTERACTION_ACTION_ID
+    // Đăng bài ẩn danh (anh chốt 21/11/2026): không comment, không đăng kèm chia sẻ; block engine bật công tắc "Đăng ẩn danh".
+    const groupPostAnonymous = isGroupPostAnonymous(campaign.actionId, extra)
     const enableComment = (usesCommentIterations || usesNewsfeedComment) &&
       (extra.enableComment ?? false) &&
+      !groupPostAnonymous &&
       !isActionSkippedByLimit('fb_comment')
     const enableCommentIterations = usesCommentIterations && enableComment
     const enablePostLike = !nativeGroupShare && (extra.enablePostLike ?? false) && !isActionSkippedByLimit('fb_like_post')
@@ -12203,7 +12936,8 @@ export class CampaignScheduler {
       skipGroupPostByKnownApproval: groupPostApproval?.skipPostByKnownApproval === true,
       groupPostRequiresPostApproval: groupPostApproval?.requiresPostApproval ?? null,
       groupPostApprovalSource: groupPostApproval?.source || '',
-      enableGroupPostShareToJoinedGroups: extra.enableGroupPostShareToJoinedGroups === true,
+      enableGroupPostShareToJoinedGroups: extra.enableGroupPostShareToJoinedGroups === true && !groupPostAnonymous,
+      groupPostAnonymous,
       groupPostShareTargets: [],
       groupPostShareMaxCount: 0,
       // Timeline/page/group post extras
@@ -12931,6 +13665,9 @@ export class CampaignScheduler {
       const actionDetail = this.getZaloActionDetailFromStep(step)
       if (!actionDetail) continue
 
+      // Lỗi phía người gửi (mạng, hạn mức ngày, sai đăng nhập): trả người nhận về hàng đợi và dừng lượt.
+      this.applyHelperMilestoneControls(summary, actionDetail)
+
       if ((!managesActionResult(campaign.id) || !actionDetail.actionCode) && (actionDetail.createDetail === false || !actionDetail.status)) {
         await this.logHelperMilestoneProgress(campaign, actionDetail, null)
         continue
@@ -13361,8 +14098,9 @@ export class CampaignScheduler {
         ? await this.getPreviouslyFoundValues(campaign.id)
         : this.createEmptyFindDataPreviousValues()
 
+      let recordedFindDataDetailId: number | null = null
       try {
-        await createCampaignDetail({
+        const recordedFindDataDetail = await createCampaignDetail({
           inputDataId: detail?.id,
           campaignId: campaign.id,
           accountId,
@@ -13404,10 +14142,16 @@ export class CampaignScheduler {
             errorBlock: errorStep?.blockName
           }
         })
+        const recordedId = Number(recordedFindDataDetail?.id)
+        recordedFindDataDetailId = Number.isSafeInteger(recordedId) && recordedId > 0 ? recordedId : null
         if (isSuccess) await this.logCampaignProgress(campaign, `✅ ${successLog}`)
         else await this.logCampaignProgress(campaign, `❌ Lỗi tìm data ${isFindDataSearch ? 'bằng search' : 'trong group'} "${targetName}": ${errMsg}`)
         await flushScreenshotLogsForStep(summaryStep || errorStep)
-      } catch (err) { if (err instanceof ResultContractError) throw err; console.error('Failed log find data:', err) }
+      } catch (err) {
+        // Engine dừng giữa lúc báo (mất quyền chạy, DB từ chối): dừng bộ dựng, không đẩy data; data này chạy lại ở lượt sau.
+        if (err instanceof ResultContractError || err instanceof FacebookEngineReportStop) throw err
+        console.error('Failed log find data:', err)
+      }
 
       if (isSuccess) {
         const foundUidsForPush = [
@@ -13473,14 +14217,26 @@ export class CampaignScheduler {
           uidProfiles: rawUidProfiles,
           phoneProfiles: rawPhoneProfiles
         })
-        await this.pushFoundUidsToTargetCampaigns(campaign, newUidsForInternal, groupMemberNameByUid)
-        await this.pushFoundPostLinksToTargetCampaigns(campaign, newPostLinksForInternal)
-        await this.pushFoundFacebookGroupsToTargetCampaigns(campaign, newFacebookGroupsForInternal)
+        // Chiến dịch đích nội bộ: DB đẩy (V608, lọc trùng theo data đang có ở đích); DB chưa có V608 thì đẩy kiểu cũ.
+        const pushContext = { sourceDetailId: recordedFindDataDetailId, sourceInputDataId: Number(detail?.id) > 0 ? Number(detail?.id) : null }
+        await this.pushFoundDataToLinkedCampaigns(campaign, 'facebook_uid',
+          this.buildFindDataUidPushItems(newUidsForInternal, groupMemberNameByUid), pushContext,
+          () => this.pushFoundUidsToTargetCampaigns(campaign, newUidsForInternal, groupMemberNameByUid))
+        await this.pushFoundDataToLinkedCampaigns(campaign, 'post_link',
+          this.buildFindDataPostLinkPushItems(newPostLinksForInternal), pushContext,
+          () => this.pushFoundPostLinksToTargetCampaigns(campaign, newPostLinksForInternal))
+        await this.pushFoundDataToLinkedCampaigns(campaign, 'facebook_group',
+          this.buildFindDataFacebookGroupPushItems(newFacebookGroupsForInternal), pushContext,
+          () => this.pushFoundFacebookGroupsToTargetCampaigns(campaign, newFacebookGroupsForInternal))
         await this.pushFoundPhonesToSmsCampaigns(campaign, newPhonesForExternal, newPhoneProfilesForExternal)
         await this.pushFoundPhonesToZaloWebCampaigns(campaign, newPhonesForExternal, newPhoneProfilesForExternal)
-        await this.pushFoundPhonesToZaloMessagePhoneCampaigns(campaign, newPhonesForExternal, newPhoneProfilesForExternal)
+        await this.pushFoundDataToLinkedCampaigns(campaign, 'phone',
+          this.buildFindDataPhonePushItems(newPhonesForExternal, newPhoneProfilesForExternal), pushContext,
+          () => this.pushFoundPhonesToZaloMessagePhoneCampaigns(campaign, newPhonesForExternal, newPhoneProfilesForExternal))
         await this.pushFoundZaloGroupLinksToZaloWebCampaigns(campaign, newZaloGroupLinksForExternal)
-        await this.pushFoundZaloGroupLinksToJoinCampaigns(campaign, newZaloGroupLinksForExternal)
+        await this.pushFoundDataToLinkedCampaigns(campaign, 'zalo_group_link',
+          this.buildFindDataZaloGroupLinkPushItems(newZaloGroupLinksForExternal), pushContext,
+          () => this.pushFoundZaloGroupLinksToJoinCampaigns(campaign, newZaloGroupLinksForExternal))
         await this.pushFoundPhonesToAkaBizDesktopCampaigns(campaign, newPhonesForExternal, newPhoneProfilesForExternal)
         await this.pushFoundZaloGroupLinksToAkaBizDesktopCampaigns(campaign, newZaloGroupLinksForExternal)
       }
@@ -13951,6 +14707,254 @@ export class CampaignScheduler {
     return summary
   }
 
+  // ------------------------------------------------------------
+  // Đẩy data tìm được sang chiến dịch đích nội bộ (V608, docs/FIND_DATA_PUSH_LINKS_V608.md)
+  // ------------------------------------------------------------
+
+  private buildFindDataUidPushItems(rawUids: string[], nameByNormalizedUid: Map<string, string>): FindDataPushItem[] {
+    const items = new Map<string, FindDataPushItem>()
+    for (const rawUid of rawUids) {
+      const value = String(rawUid || '').trim()
+      const key = this.normalizeUidForCompare(value)
+      if (!value || !key || items.has(key)) continue
+      items.set(key, { value, key, name: nameByNormalizedUid.get(key) || null })
+    }
+    return Array.from(items.values())
+  }
+
+  private buildFindDataPostLinkPushItems(rawLinks: string[]): FindDataPushItem[] {
+    const items = new Map<string, FindDataPushItem>()
+    for (const rawLink of rawLinks) {
+      const value = this.cleanPostLinkForStorage(rawLink)
+      const key = this.normalizePostLinkForCompare(value)
+      if (!value || !key || items.has(key)) continue
+      items.set(key, { value, key })
+    }
+    return Array.from(items.values())
+  }
+
+  private buildFindDataFacebookGroupPushItems(rawGroups: FindDataFacebookGroup[]): FindDataPushItem[] {
+    const items = new Map<string, FindDataPushItem>()
+    for (const rawGroup of rawGroups) {
+      const group = this.normalizeFoundFacebookGroup(rawGroup)
+      const key = this.normalizeFacebookGroupUrlForCompare(group.url)
+      if (!group.url || !key || items.has(key)) continue
+      items.set(key, { value: group.url, key, name: group.name || group.url })
+    }
+    return Array.from(items.values())
+  }
+
+  private buildFindDataPhonePushItems(rawPhones: string[], phoneProfiles: FindDataPhoneProfile[]): FindDataPushItem[] {
+    const nameByPhone = this.getPhoneProfileNameMap(phoneProfiles, value => this.normalizeVietnamMobilePhone(value))
+    const items = new Map<string, FindDataPushItem>()
+    for (const rawPhone of rawPhones) {
+      const value = this.normalizeVietnamMobilePhone(rawPhone)
+      const key = this.normalizeExternalValueForCompare(value)
+      if (!value || !key || items.has(key)) continue
+      items.set(key, { value, key, name: nameByPhone.get(key) || null })
+    }
+    return Array.from(items.values())
+  }
+
+  private buildFindDataZaloGroupLinkPushItems(rawLinks: string[]): FindDataPushItem[] {
+    return this.uniqueExternalValues(rawLinks)
+      .map(value => ({ value, key: this.normalizeExternalValueForCompare(value) }))
+      .filter(item => !!item.key)
+  }
+
+  /** Chiến dịch tìm data có bật loại đầu ra này và có id chiến dịch đích nội bộ nào không (không thì không gọi DB). */
+  private hasFindDataInternalTargets(campaign: Campaign, kind: FindDataOutputKind): boolean {
+    const config = FIND_DATA_INTERNAL_LINK_FIELDS[kind]
+    if (config.searchOnly && campaign.actionId !== FIND_DATA_SEARCH_ACTION_ID) return false
+    const extra = (campaign.extraSettings || {}) as Record<string, unknown>
+    if (extra[config.flag] !== true) return false
+    return config.fields.some(field => this.getFindDataConfiguredTargetCampaignIds(extra[field], campaign.id).length > 0)
+  }
+
+  /** Loại chiến dịch đích mà gói của nhân viên đang dùng được (kiểm trong bộ nhớ, không gọi DB). */
+  private async getFindDataAllowedTargetActionIds(): Promise<string[]> {
+    const allowed: string[] = []
+    for (const actionId of FIND_DATA_PUSH_TARGET_ACTION_IDS) {
+      try {
+        await ensureCurrentUserCanUseCampaignAction(actionId)
+        allowed.push(actionId)
+      } catch {
+        // Gói hiện tại không có loại chiến dịch này: DB trả target_not_entitled.
+      }
+    }
+    return allowed
+  }
+
+  /**
+   * Gọi lại khi lỗi mạng / máy chủ tạm thời (1 s, 3 s, 9 s) cho các lệnh gửi lại an toàn của nhánh "Tìm data" (cùng mã yêu cầu thì DB
+   * trả lại kết quả cũ). Lỗi khác (dữ liệu sai, xung đột mã yêu cầu, hết quyền) ném ngay.
+   */
+  private async retryFindDataTransient<T>(run: () => Promise<T>): Promise<T> {
+    const retryDelaysMs = [1_000, 3_000, 9_000]
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await run()
+      } catch (error) {
+        const message = getErrorMessage(error)
+        const transient = /fetch failed|network|socket hang up|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timed? ?out|\b50[234]\b|JWT expired/i.test(message)
+          && !/request_id_conflict|statement timeout|canceling statement/i.test(message)
+        if (!transient || attempt >= retryDelaysMs.length || !this.running) throw error
+        await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]))
+      }
+    }
+  }
+
+  /** Gọi hàm đẩy của DB, thử lại lỗi tạm thời (hàm không thêm trùng nên gọi lại an toàn). null = DB chưa có V608. */
+  private async callFindDataPush(request: Parameters<SupabaseService['pushFindDataToLinkedCampaigns']>[0]): Promise<FindDataPushResponse | null> {
+    const retryDelaysMs = [1_000, 3_000]
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.supabase.pushFindDataToLinkedCampaigns(request)
+      } catch (error) {
+        const code = error instanceof FindDataPushError ? error.code : null
+        const permanent = code === '22023' || code === 'P0002' || code === '42501' || code === 'invalid_response'
+        if (permanent || attempt >= retryDelaysMs.length || !this.running) throw error
+        await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]))
+      }
+    }
+  }
+
+  /**
+   * Đẩy một loại data tìm được sang các chiến dịch đích nội bộ. DB (V608) kiểm từng đích, lọc trùng theo data đang có ở đích (mọi nguồn),
+   * thêm dòng, mở lại đích "hoàn thành", ghi sổ đẩy; đích không nhận được thì báo lý do. DB chưa có V608 thì chạy legacyPush (cách cũ).
+   */
+  private async pushFoundDataToLinkedCampaigns(
+    sourceCampaign: Campaign,
+    kind: FindDataOutputKind,
+    items: FindDataPushItem[],
+    context: { sourceDetailId: number | null; sourceInputDataId: number | null },
+    legacyPush: () => Promise<void>
+  ): Promise<void> {
+    if (items.length === 0 || !this.hasFindDataInternalTargets(sourceCampaign, kind)) return
+    const allowedTargetActionIds = await this.getFindDataAllowedTargetActionIds()
+    const merged = new Map<number, FindDataPushResponse['targets'][number]>()
+    let failure: unknown = null
+    const chunkSize = Math.min(FIND_DATA_PUSH_CHUNK_SIZE, FIND_DATA_PUSH_MAX_ITEMS)
+    for (let offset = 0; offset < items.length; offset += chunkSize) {
+      let response: FindDataPushResponse | null
+      try {
+        response = await this.callFindDataPush({
+          sourceCampaignId: sourceCampaign.id,
+          outputKind: kind,
+          items: items.slice(offset, offset + chunkSize),
+          sourceDetailId: context.sourceDetailId,
+          sourceInputDataId: context.sourceInputDataId,
+          allowedTargetActionIds
+        })
+      } catch (error) {
+        failure = error
+        break
+      }
+      if (response === null) {
+        if (offset === 0) {
+          await legacyPush()
+          return
+        }
+        failure = new Error('Hệ thống đẩy data chưa sẵn sàng')
+        break
+      }
+      for (const target of response.targets) {
+        const previous = merged.get(target.targetCampaignId)
+        merged.set(target.targetCampaignId, previous && previous.status === 'delivered' && target.status === 'delivered'
+          ? {
+              ...target,
+              inserted: previous.inserted + target.inserted,
+              existing: previous.existing + target.existing,
+              reopened: previous.reopened || target.reopened
+            }
+          : target)
+      }
+    }
+    await this.logFindDataPushResults(sourceCampaign, Array.from(merged.values()))
+    if (failure) {
+      console.error('Failed to push found data to linked campaigns:', failure)
+      await this.logCampaignProgress(sourceCampaign,
+        `⚠️ Không đẩy được ${FIND_DATA_KIND_LABELS[kind]} sang chiến dịch khác: ${getErrorMessage(failure)}`)
+    }
+  }
+
+  private async logFindDataPushResults(
+    sourceCampaign: Campaign,
+    targets: FindDataPushResponse['targets']
+  ): Promise<void> {
+    for (const target of targets) {
+      const targetLabel = target.targetCampaignName ? `"${target.targetCampaignName}"` : `#${target.targetCampaignId}`
+      if (target.status === 'blocked') {
+        await this.warnFindDataPushTarget(sourceCampaign, target.targetCampaignId, target.reason,
+          `⚠️ Không đẩy được ${target.label} sang chiến dịch ${targetLabel}: ${formatFindDataPushBlockReason(target.reason, target.label)}.`)
+        continue
+      }
+      if (target.inserted > 0) {
+        const skipped = target.existing > 0 ? ` (bỏ qua ${target.existing} ${target.label} đã có ở chiến dịch đó)` : ''
+        await this.logCampaignProgress(sourceCampaign, `✅ Đã đẩy ${target.inserted} ${target.label} sang chiến dịch ${targetLabel}${skipped}`)
+        await this.logCampaignProgress(target.targetCampaignId,
+          `✅ Đã nhận ${target.inserted} ${target.label} từ chiến dịch "${sourceCampaign.name}"`, { emitRealtime: false })
+        if (target.reopened) {
+          try {
+            const reopened = await this.supabase.getCampaign(target.targetCampaignId)
+            if (reopened) this.broadcastCampaignUpdate(reopened)
+          } catch (error) {
+            console.error('Failed to load reopened find-data target campaign:', error)
+          }
+        }
+      } else if (target.existing > 0) {
+        await this.logCampaignProgress(sourceCampaign,
+          `ℹ️ ${target.label}: ${target.existing} ${target.label} đã có ở chiến dịch ${targetLabel} nên không thêm lại.`)
+      }
+    }
+  }
+
+  /** Cảnh báo đích không nhận được data: in tối đa mỗi giờ một lần cho cùng nguồn / đích / lý do (mỗi data nguồn đều đẩy một lần). */
+  private async warnFindDataPushTarget(
+    sourceCampaign: Campaign,
+    targetCampaignId: number,
+    reason: FindDataPushBlockReason | string | null,
+    message: string
+  ): Promise<void> {
+    const key = `${sourceCampaign.id}:${targetCampaignId}:${reason ?? 'error'}`
+    const now = Date.now()
+    const last = this.findDataPushWarnings.get(key)
+    if (last !== undefined && now - last < FIND_DATA_PUSH_WARNING_INTERVAL_MS) return
+    this.findDataPushWarnings.set(key, now)
+    if (this.findDataPushWarnings.size > 2000) {
+      for (const [entryKey, at] of this.findDataPushWarnings) {
+        if (now - at >= FIND_DATA_PUSH_WARNING_INTERVAL_MS) this.findDataPushWarnings.delete(entryKey)
+      }
+    }
+    await this.logCampaignProgress(sourceCampaign, message)
+  }
+
+  /** Cách đẩy cũ (DB chưa có V608): đích không nhận được thì báo cho khách thay vì chỉ ghi console. */
+  private getLegacyFindDataTargetBlockReason(
+    targetCampaign: Campaign | null,
+    expectedActionId: string
+  ): FindDataPushBlockReason | null {
+    if (!targetCampaign) return 'target_missing'
+    if (targetCampaign.isDelete) return 'target_deleted'
+    if (targetCampaign.actionId !== expectedActionId) return 'target_action_mismatch'
+    if (targetCampaign.dataTargetSourceMode === 'data_group') return 'target_data_group_mode'
+    return null
+  }
+
+  private async warnLegacyFindDataTarget(
+    sourceCampaign: Campaign,
+    targetCampaignId: number,
+    targetCampaign: Campaign | null,
+    label: string,
+    reason: FindDataPushBlockReason | null,
+    error?: unknown
+  ): Promise<void> {
+    const targetLabel = targetCampaign?.name ? `"${targetCampaign.name}"` : `#${targetCampaignId}`
+    const detail = reason ? formatFindDataPushBlockReason(reason, label) : getErrorMessage(error)
+    await this.warnFindDataPushTarget(sourceCampaign, targetCampaignId, reason ?? 'error',
+      `⚠️ Không đẩy được ${label} sang chiến dịch ${targetLabel}: ${detail}.`)
+  }
+
   private async pushFoundUidsToTargetCampaigns(sourceCampaign: Campaign, rawUids: string[], uidNameByNormalizedUid: Map<string, string> = new Map()): Promise<void> {
     if (!sourceCampaign.extraSettings?.isFindUid) return
 
@@ -13972,9 +14976,15 @@ export class CampaignScheduler {
     if (uids.length === 0) return
 
     for (const targetCampaignId of targetCampaignIds) {
+      let loadedTargetCampaign: Campaign | null = null
       try {
         const targetCampaign = await this.supabase.getCampaign(targetCampaignId)
-        if (!targetCampaign || targetCampaign.actionId !== MESSAGE_UID_ACTION_ID) continue
+        loadedTargetCampaign = targetCampaign
+        const blockReason = this.getLegacyFindDataTargetBlockReason(targetCampaign, MESSAGE_UID_ACTION_ID)
+        if (blockReason || !targetCampaign) {
+          await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, targetCampaign, 'UID', blockReason)
+          continue
+        }
 
         await this.supabase.createCampaignInputDataBatch(
           uids.map<Partial<CampaignInputData>>(uid => {
@@ -13998,6 +15008,7 @@ export class CampaignScheduler {
         if (reopenedTarget) this.broadcastCampaignUpdate(reopenedTarget)
       } catch (err) {
         console.error('Failed to push found UIDs to target campaign:', err)
+        await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, loadedTargetCampaign, 'UID', null, err)
       }
     }
   }
@@ -14023,9 +15034,15 @@ export class CampaignScheduler {
     if (postLinks.length === 0) return
 
     for (const targetCampaignId of targetCampaignIds) {
+      let loadedTargetCampaign: Campaign | null = null
       try {
         const targetCampaign = await this.supabase.getCampaign(targetCampaignId)
-        if (!targetCampaign || targetCampaign.actionId !== COMMENT_SEEDING_POST_ACTION_ID) continue
+        loadedTargetCampaign = targetCampaign
+        const blockReason = this.getLegacyFindDataTargetBlockReason(targetCampaign, COMMENT_SEEDING_POST_ACTION_ID)
+        if (blockReason || !targetCampaign) {
+          await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, targetCampaign, 'link bài post', blockReason)
+          continue
+        }
 
         await this.supabase.createCampaignInputDataBatch(
           postLinks.map<Partial<CampaignInputData>>(postLink => ({
@@ -14045,6 +15062,7 @@ export class CampaignScheduler {
         if (reopenedTarget) this.broadcastCampaignUpdate(reopenedTarget)
       } catch (err) {
         console.error('Failed to push found post links to target campaign:', err)
+        await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, loadedTargetCampaign, 'link bài post', null, err)
       }
     }
   }
@@ -14094,9 +15112,15 @@ export class CampaignScheduler {
 
     for (const config of targetConfigs) {
       for (const targetCampaignId of config.ids) {
+        let loadedTargetCampaign: Campaign | null = null
         try {
           const targetCampaign = await this.supabase.getCampaign(targetCampaignId)
-          if (!targetCampaign || targetCampaign.actionId !== config.actionId) continue
+          loadedTargetCampaign = targetCampaign
+          const blockReason = this.getLegacyFindDataTargetBlockReason(targetCampaign, config.actionId)
+          if (blockReason || !targetCampaign) {
+            await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, targetCampaign, 'link group Facebook', blockReason)
+            continue
+          }
 
           await this.supabase.createCampaignInputDataBatch(
             groups.map<Partial<CampaignInputData>>(group => ({
@@ -14117,6 +15141,7 @@ export class CampaignScheduler {
           if (reopenedTarget) this.broadcastCampaignUpdate(reopenedTarget)
         } catch (err) {
           console.error('Failed to push found Facebook groups to target campaign:', err)
+          await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, loadedTargetCampaign, 'link group Facebook', null, err)
         }
       }
     }
@@ -14186,8 +15211,13 @@ export class CampaignScheduler {
       'zalo_group_link',
       'facebook_uid',
       'post_link',
-      'facebook_group'
+      'facebook_group',
+      'facebook_group_admin_uid',
+      'facebook_group_admin_phone'
     ] as FindDataGroupOutputKind[]).filter(kind => {
+      // Quản trị viên chỉ có khi chiến dịch bật "Lấy thông tin quản trị viên của group".
+      if ((kind === 'facebook_group_admin_uid' || kind === 'facebook_group_admin_phone')
+        && sourceCampaign.extraSettings?.isFindFacebookGroupAdmins !== true) return false
       const groupId = Number(destinations[kind]?.groupId)
       return Number.isSafeInteger(groupId) && groupId > 0
     })
@@ -14195,7 +15225,7 @@ export class CampaignScheduler {
 
     let dataTypeIdByCode: Map<DataTypeCategoryCode, number>
     try {
-      const dataTypes = await this.supabase.listDataTypeCategoryItems()
+      const dataTypes = await this.retryFindDataTransient(() => this.supabase.listDataTypeCategoryItems())
       dataTypeIdByCode = new Map(
         dataTypes
           .filter(item => Number.isSafeInteger(Number(item.id)) && Number(item.id) > 0)
@@ -14313,16 +15343,37 @@ export class CampaignScheduler {
       }
     }))
 
+    // Quản trị viên group: hai Nhóm data riêng (UID / SĐT), độc lập với các loại trên. Bỏ chính tài khoản chạy chiến dịch.
+    let adminUidRows: DataGroupIngestRow[] = []
+    let adminPhoneRows: DataGroupIngestRow[] = []
+    if (configuredKinds.includes('facebook_group_admin_uid') || configuredKinds.includes('facebook_group_admin_phone')) {
+      const groupsWithAdmins = found.facebookGroups.filter(group => (group.admins?.length ?? 0) > 0)
+      if (groupsWithAdmins.length > 0) {
+        let ownFacebookUid: string | null = null
+        try {
+          ownFacebookUid = (await this.retryFindDataTransient(() => this.supabase.getAccount(accountId)))?.facebookUid ?? null
+        } catch (err) {
+          console.error('Failed to read account before pushing group admins to Data Groups:', err)
+        }
+        const adminRows = buildFindDataGroupAdminRows(groupsWithAdmins, ownFacebookUid, sourceMetadata)
+        adminUidRows = adminRows.uidRows
+        adminPhoneRows = adminRows.phoneRows
+      }
+    }
+
     const specs: Record<FindDataGroupOutputKind, {
       code: DataTypeCategoryCode
       label: string
       rows: DataGroupIngestRow[]
+      requestTag?: string
     }> = {
       phone: { code: 'phone', label: 'SĐT', rows: phoneRows },
       zalo_group_link: { code: 'zalo_group', label: 'link group Zalo', rows: zaloGroupRows },
       facebook_uid: { code: 'facebook_person', label: 'UID Facebook', rows: facebookUidRows },
       post_link: { code: 'facebook_post_url', label: 'link bài post', rows: postLinkRows },
-      facebook_group: { code: 'facebook_group', label: 'group Facebook', rows: facebookGroupRows }
+      facebook_group: { code: 'facebook_group', label: 'group Facebook', rows: facebookGroupRows },
+      facebook_group_admin_uid: { code: 'facebook_person', label: 'quản trị viên group (UID)', rows: adminUidRows, requestTag: 'admin_uid' },
+      facebook_group_admin_phone: { code: 'phone', label: 'SĐT quản trị viên group', rows: adminPhoneRows, requestTag: 'admin_phone' }
     }
 
     const sourceName = `Chiến dịch tìm data: ${sourceCampaign.name}`.slice(0, 255)
@@ -14352,14 +15403,16 @@ export class CampaignScheduler {
           const chunkIndex = Math.floor(offset / maxRowsPerRequest)
           const rows = spec.rows.slice(offset, offset + maxRowsPerRequest)
           const payloadHash = createHash('sha256').update(JSON.stringify(rows)).digest('hex')
-          const result = await this.supabase.ingestDataGroup({
+          // Lỗi mạng tạm thời: gửi lại cùng mã yêu cầu (DB trả lại kết quả lô đã ghi, không thêm trùng). Trước đây báo khách
+          // "thử lại để thêm tiếp" mà không có lần thử lại nào, phần còn lại không bao giờ vào nhóm (rà 21/11/2026: 7/2.223 lượt).
+          const result = await this.retryFindDataTransient(() => this.supabase.ingestDataGroup({
             requestId: [
               'find-data',
               sourceCampaign.id,
               inputIdentity,
               runIdentity,
               groupId,
-              spec.code,
+              spec.requestTag ? `${spec.code}~${spec.requestTag}` : spec.code,
               chunkIndex,
               payloadHash.slice(0, 24),
               'v1'
@@ -14371,7 +15424,7 @@ export class CampaignScheduler {
             sourceName,
             payloadHash,
             dataTypeCategoryItemId
-          })
+          }))
           addedCount += result.insertedMembershipCount + result.reactivatedMembershipCount
           alreadyMemberCount += result.alreadyMemberCount
           skippedCount += result.invalidCount + result.incompatibleCount + result.conflictCount
@@ -14392,7 +15445,7 @@ export class CampaignScheduler {
         const groupName = String(destination?.groupName || '').trim() || `Nhóm #${groupId}`
         await this.logCampaignProgress(
           sourceCampaign,
-          `⚠️ Không thể đẩy ${spec.label} sang Nhóm data "${groupName}": ${err instanceof Error ? err.message : String(err)}`
+          `⚠️ Không thể đẩy ${spec.label} sang Nhóm data "${groupName}": ${describeFindDataGroupIngestError(err)}`
         )
       }
     }
@@ -15422,9 +16475,15 @@ export class CampaignScheduler {
     const phoneNameByValue = this.getPhoneProfileNameMap(phoneProfiles, value => this.normalizeVietnamMobilePhone(value))
 
     for (const targetCampaignId of targetCampaignIds) {
+      let loadedTargetCampaign: Campaign | null = null
       try {
         const targetCampaign = await this.supabase.getCampaign(targetCampaignId)
-        if (!targetCampaign || targetCampaign.actionId !== ZALO_MESSAGE_PHONE_ACTION_ID) continue
+        loadedTargetCampaign = targetCampaign
+        const blockReason = this.getLegacyFindDataTargetBlockReason(targetCampaign, ZALO_MESSAGE_PHONE_ACTION_ID)
+        if (blockReason || !targetCampaign) {
+          await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, targetCampaign, 'SĐT', blockReason)
+          continue
+        }
 
         await this.supabase.createCampaignInputDataBatch(
           phones.map<Partial<CampaignInputData>>(phone => ({
@@ -15446,6 +16505,7 @@ export class CampaignScheduler {
         await this.logCampaignProgress(targetCampaign, `✅ Đã nhận ${phones.length} SĐT từ chiến dịch "${sourceCampaign.name}"`, { emitRealtime: false })
       } catch (err) {
         console.error('Failed to push found phones to Zalo phone campaign:', err)
+        await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, loadedTargetCampaign, 'SĐT', null, err)
       }
     }
   }
@@ -15500,9 +16560,15 @@ export class CampaignScheduler {
     if (links.length === 0) return
 
     for (const targetCampaignId of targetCampaignIds) {
+      let loadedTargetCampaign: Campaign | null = null
       try {
         const targetCampaign = await this.supabase.getCampaign(targetCampaignId)
-        if (!targetCampaign || targetCampaign.actionId !== ZALO_JOIN_GROUP_LINK_ACTION_ID) continue
+        loadedTargetCampaign = targetCampaign
+        const blockReason = this.getLegacyFindDataTargetBlockReason(targetCampaign, ZALO_JOIN_GROUP_LINK_ACTION_ID)
+        if (blockReason || !targetCampaign) {
+          await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, targetCampaign, 'link group Zalo', blockReason)
+          continue
+        }
 
         await this.supabase.createCampaignInputDataBatch(
           links.map<Partial<CampaignInputData>>(link => ({
@@ -15523,6 +16589,7 @@ export class CampaignScheduler {
         await this.logCampaignProgress(targetCampaign, `✅ Đã nhận ${links.length} link group Zalo từ chiến dịch "${sourceCampaign.name}"`, { emitRealtime: false })
       } catch (err) {
         console.error('Failed to push found Zalo group links to join campaign:', err)
+        await this.warnLegacyFindDataTarget(sourceCampaign, targetCampaignId, loadedTargetCampaign, 'link group Zalo', null, err)
       }
     }
   }
@@ -15632,6 +16699,8 @@ export class CampaignScheduler {
   private async enqueuePostBumpAfterGroupPost(campaign: Campaign, rawPostUrl: string, isPending?: boolean): Promise<void> {
     const extra = campaign.extraSettings || {}
     if (campaign.actionId !== 'facebook_group_post' || extra.enablePostBump !== true) return
+    // Đăng ẩn danh không up tin (anh chốt 21/11/2026).
+    if (isGroupPostAnonymous(campaign.actionId, extra)) return
 
     const postUrl = this.cleanPostLinkForStorage(rawPostUrl)
     if (!postUrl || isPending === true || postUrl.includes('/pending_posts/')) return
@@ -16906,6 +17975,13 @@ export class CampaignScheduler {
           await this.gateResolvedPhoneMessageTarget(account, campaign, options.inputData as unknown as CampaignInputData, target, context)
           this.throwIfZaloRuntimeStopping(campaign.id)
           if (context.blocked) {
+            if (context.sendExclusionRetry) {
+              return {
+                ok: true,
+                zaloTarget: null,
+                detail: { ...successDetail, resetInputToPending: true, pendingNote: context.sendExclusionRetry, stopAfterTarget: true }
+              }
+            }
             return {
               ok: true,
               zaloTarget: null,
@@ -17203,7 +18279,7 @@ export class CampaignScheduler {
     partialSend: ZaloPartialSendMetadata
   ): ZaloActionDetailOutput {
     const log = partialSend.stage === 'content_after_media'
-      ? 'Đã gửi file nhưng gửi nội dung thất bại'
+      ? ZALO_PARTIAL_CONTENT_AFTER_MEDIA_LOG
       : 'Đã gửi nội dung nhưng gửi file thất bại'
     // Keep the existing policy/fallback message; partial delivery must not
     // replace it or introduce a different error-message rendering policy.
@@ -18115,6 +19191,30 @@ export class CampaignScheduler {
       }
     }
 
+    // Email đã ghi là không nhận được thư trong tổ chức (V694): không kiểm lại, không gửi. Đọc lỗi thì gửi như cũ.
+    const suppressed = await this.findEmailSuppression(to)
+    if (suppressed) {
+      return {
+        ok: false,
+        skipped: true,
+        detail: {
+          createDetail: true,
+          actionCode,
+          actionName,
+          status: 'không tồn tại',
+          errorCode: EMAIL_RECIPIENT_NOT_FOUND_ERROR_CODE,
+          log: `Bỏ qua ${to}: email này không nhận được thư (${emailSuppressionReasonLabel(suppressed.reason).toLowerCase()}), đã có trong danh sách từ chối nhận tin`,
+          data: {
+            to,
+            subject: String(options.subject || ''),
+            emailSuppression: { reason: suppressed.reason, firstSeenAt: suppressed.firstSeenAt }
+          },
+          countsTowardLimit: false,
+          countsTowardBadTarget: false
+        }
+      }
+    }
+
     const recipientCheck: EmailRecipientCheckResult = await this.emailRuntime
       .checkRecipientExists(account.id, to)
       .catch(err => ({
@@ -18153,10 +19253,17 @@ export class CampaignScheduler {
       const renderedBody = this.renderZaloTemplate(variant.content, options.inputData, undefined, false, businessNow)
       return { subject, content: await this.rewriteEmailPlainTextBodyForRun(account, campaign, options, renderedBody), media: variant.media }
     }
-    const prepared = this.campaignContentPreparationRuns.has(campaign.id)
-      ? await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null, prepareEmail)
-      : await prepareEmail({ content: String(options.body || ''), subject: String(options.subject || ''),
-          media: (options.attachments || []).map(item => String(item || '').trim()).filter(Boolean) })
+    let prepared: { subject?: string; content: string; media?: string[] }
+    try {
+      prepared = this.campaignContentPreparationRuns.has(campaign.id)
+        ? await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null, prepareEmail)
+        : await prepareEmail({ content: String(options.body || ''), subject: String(options.subject || ''),
+            media: (options.attachments || []).map(item => String(item || '').trim()).filter(Boolean) })
+    } catch (err) {
+      // Lấy nội dung / giờ DB lỗi (thường do mạng) trước khi gửi: chưa có thư nào đi, người nhận về hàng đợi.
+      return this.handleEmailSenderSideFailure(account, campaign, to, { kind: 'transient' },
+        err instanceof Error ? err.message : String(err))
+    }
     const subject = prepared.subject || ''
     const body = prepared.content
     const attachments = prepared.media
@@ -18174,6 +19281,7 @@ export class CampaignScheduler {
           enableClickTracking: options.enableClickTracking === true
         }
       })
+      this.emailTransientFailureStreaks.delete(campaign.id)
       return {
         ok: true,
         emailTrackingMessageId: result.trackingMessageId,
@@ -18194,6 +19302,12 @@ export class CampaignScheduler {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
+      // sendEmail luôn ném EmailSendError đã phân loại; lỗi lạ thì coi như không rõ đã gửi hay chưa (giữ cách cũ).
+      const failure = classifyEmailSendFailure(err, true)
+      if (isEmailSenderSideFailure(failure)) {
+        return this.handleEmailSenderSideFailure(account, campaign, to, failure, message)
+      }
+      this.emailTransientFailureStreaks.delete(campaign.id)
       return {
         ok: false,
         detail: {
@@ -18202,10 +19316,102 @@ export class CampaignScheduler {
           actionName,
           status: 'thất bại',
           log: `Gửi email thất bại đến ${to}: ${message}`,
-          data: { to, error: message },
-          countsTowardLimit: true,
+          data: { to, error: message, failureKind: failure.kind },
+          // Máy chủ thư từ chối lá thư (dung lượng, nội dung) thì thư chưa đi: không tính lượt.
+          countsTowardLimit: failure.kind !== 'rejected',
           countsTowardBadTarget: true
         }
+      }
+    }
+  }
+
+  private async findEmailSuppression(to: string): Promise<EmailSuppressionMatch | null> {
+    const email = normalizeEmailSuppressionAddress(to)
+    if (!email) return null
+    try {
+      return (await this.supabase.checkEmailSuppressions([email])).get(email) || null
+    } catch (err) {
+      console.warn('[EmailRuntime] failed to read email suppressions, sending as usual:', err)
+      return null
+    }
+  }
+
+  /**
+   * Lỗi phía người gửi mà chắc chắn chưa có thư nào đi (mạng, hạn mức ngày của máy chủ thư, sai đăng nhập):
+   * không ghi "thất bại", không tính lượt; người nhận về lại hàng đợi. Lỗi tự hết được thì khoá thao tác
+   * "Gửi email" của tài khoản một lúc rồi app tự chạy tiếp; lỗi cần người sửa thì tạm dừng chiến dịch.
+   */
+  private async handleEmailSenderSideFailure(
+    account: AutoAccount,
+    campaign: Campaign,
+    to: string,
+    failure: EmailSendFailure,
+    rawMessage: string
+  ): Promise<EmailActionHelperResult> {
+    const actionCode = 'email_send'
+    const actionName = 'Gửi email'
+    const streak = failure.kind === 'transient'
+      ? (this.emailTransientFailureStreaks.get(campaign.id) || 0) + 1
+      : 0
+    // Chuỗi chỉ đếm lỗi kết nối liên tiếp; máy chủ đã trả lời (hết hạn mức, sai cấu hình) thì đếm lại từ đầu.
+    if (failure.kind === 'transient') this.emailTransientFailureStreaks.set(campaign.id, streak)
+    else this.emailTransientFailureStreaks.delete(campaign.id)
+    const plan = planEmailSenderFailure(failure, streak)
+    console.warn('[EmailRuntime] sender-side send failure:', {
+      campaignId: campaign.id, accountId: account.id, kind: failure.kind, responseCode: failure.responseCode, message: rawMessage
+    })
+
+    // Không ném lỗi ra ngoài: ném ở đây thì lượt chạy hỏng và bước dọn lượt đánh người nhận "hoàn thành" dù thư chưa đi.
+    // Ghi khoá / tạm dừng không được (thường cùng lúc mất mạng) thì người nhận vẫn về hàng đợi, lượt sau thử lại.
+    const note = await this.runCampaignErrorPolicy(campaign.id, async () => {
+      if (plan.pauseCampaign) {
+        const pauseNote = plan.note()
+        try {
+          await this.updateErrorPolicyCampaign(campaign, { status: 'tạm dừng', note: pauseNote })
+          this.emailTransientFailureStreaks.delete(campaign.id)
+        } catch (err) {
+          console.warn('[EmailRuntime] failed to pause campaign after sender-side failure:', err)
+        }
+        return pauseNote
+      }
+      let nowMs = Date.now()
+      try {
+        const dbNowMs = new Date((await this.supabase.getRuntimeClock()).dbNow).getTime()
+        if (Number.isFinite(dbNowMs)) nowMs = dbNowMs
+      } catch (err) {
+        console.warn('[EmailRuntime] failed to read DB clock for email lock:', err)
+      }
+      const until = new Date(nowMs + (plan.lockMinutes || 0) * 60_000)
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh', hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
+      }).formatToParts(until).map(part => [part.type, part.value]))
+      const lockNote = plan.note(`${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`)
+      try {
+        await this.supabase.disableAccountActions(account.id, [actionCode], plan.lockMinutes, {
+          reason: lockNote,
+          dateEnable: until.toISOString()
+        })
+        try { this.mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED) } catch {}
+        return lockNote
+      } catch (err) {
+        console.warn('[EmailRuntime] failed to lock email sending after sender-side failure:', err)
+        return plan.note()
+      }
+    })
+
+    return {
+      ok: false,
+      detail: {
+        createDetail: false,
+        actionCode,
+        actionName,
+        log: `Chưa gửi được email đến ${to}: ${plan.shortReason}`,
+        data: { to, error: rawMessage, failureKind: failure.kind },
+        countsTowardLimit: false,
+        countsTowardBadTarget: false,
+        resetInputToPending: true,
+        pendingNote: note,
+        stopAfterTarget: true
       }
     }
   }
@@ -19213,6 +20419,11 @@ export class CampaignScheduler {
     await this.releaseRunningAccount(account.id)
   }
 
+  /** Hạn một lần chuyển về danh tính ban đầu (tính theo thời gian máy thức); app đang thoát thì giữ hạn ngắn. */
+  private pageIdentityRestoreOptions(): PageIdentityRestoreOptions {
+    return { budgetMs: this.running ? PAGE_IDENTITY_RESTORE_BUDGET_MS : PAGE_IDENTITY_RESTORE_SHUTDOWN_BUDGET_MS }
+  }
+
   private async restoreFacebookPageIdentity(campaignId: number): Promise<void> {
     const identity = this.facebookPageIdentities?.get(campaignId)
     if (!identity) return
@@ -19231,7 +20442,7 @@ export class CampaignScheduler {
         onStepProgress: step => {
           try { this.mainWindow.webContents.send(IPC_EVENTS_V2.RUN_PROGRESS, { runKey: `campaign-${campaignId}`, step }) } catch {}
         }
-      })
+      }, this.pageIdentityRestoreOptions())
     } catch (error) {
       if (!this.facebookPageRestoreFailures.has(campaignId)) {
         this.facebookPageRestoreFailures.add(campaignId)

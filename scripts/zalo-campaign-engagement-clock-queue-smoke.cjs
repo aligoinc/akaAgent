@@ -70,7 +70,7 @@ function harness(skew = 17_500) {
     electron: { app: { getPath: () => '/fixture' } }, 'node:fs/promises': io,
     '../data/currentUser': { getCurrentUser: () => current, getCurrentUserCredentials: () => credentials },
     '../data/supabaseClient': { getSupabaseClient: () => client },
-    '../data/repositories/runtimeClockRepository': clock, '../../shared/zaloCampaignEngagement': shared
+    '../data/repositories/runtimeClockRepository': clock, '../../shared/zaloEngagementFollowup':require('./lib/engagement-followup-module.cjs')(),'../../shared/zaloCampaignEngagement': shared
   }, globals, '\nexport const testIdle = () => !writing && [...scopes.values()].every(s => !s.saving);')
   const h = {
     coordinator, clock, calls, settings,

@@ -3,13 +3,18 @@ import { basename, extname } from 'path'
 import { resolve4, resolve6, resolveMx } from 'dns/promises'
 import { Socket } from 'net'
 import nodemailer from 'nodemailer'
+import addressparser from 'nodemailer/lib/addressparser'
 import type { Transporter } from 'nodemailer'
 import { EmailAccountConfig, isValidEmailInputDataValue, normalizeEmailInputDataValue } from '../../shared/types'
 import { SupabaseService } from './supabase'
 import { getSupabaseUrl } from '../data/supabaseClient'
+import { classifyEmailSendFailure, EmailSendError } from './emailSendFailure'
 
 const EMAIL_SMTP_PROBE_PORT = 25
 const EMAIL_SMTP_PROBE_TIMEOUT_MS = 4000
+const EMAIL_SMTP_CONNECTION_TIMEOUT_MS = 30_000
+const EMAIL_SMTP_GREETING_TIMEOUT_MS = 30_000
+const EMAIL_SMTP_SOCKET_TIMEOUT_MS = 120_000
 const EMAIL_SMTP_PROBE_MAX_HOSTS = 2
 const EMAIL_SMTP_PROBE_UNAVAILABLE_CACHE_MS = 10 * 60 * 1000
 const SMTP_RCPT_ACCEPT_CODES = new Set([250, 251, 252])
@@ -64,6 +69,11 @@ interface PreparedEmailBody {
   trackingMessageId?: number
 }
 
+/** Trạng thái của MỘT lần gửi; xem buildTransporter. */
+interface EmailSendPhase {
+  envelopeStarted: boolean
+}
+
 interface PendingLinkRewrite {
   placeholder: string
   originalUrl: string
@@ -76,31 +86,40 @@ interface PendingLinkRewrite {
  * campaignScheduler gọi qua block helper emailSendMessage.
  */
 export class EmailRuntimeService {
-  private transporters = new Map<number, { signature: string; transporter: Transporter }>()
   private smtpProbeUnavailableUntilByDomain = new Map<string, number>()
 
   constructor(private readonly supabase: SupabaseService) {}
 
-  private signatureOf(config: EmailAccountConfig): string {
-    return [config.host, config.port, config.secure, config.user, config.pass].join('|')
-  }
-
-  private buildTransporter(config: EmailAccountConfig): Transporter {
+  private buildTransporter(config: EmailAccountConfig, phase?: EmailSendPhase): Transporter {
     return nodemailer.createTransport({
       host: config.host,
       port: config.port,
       secure: config.secure === true,
-      auth: config.user ? { user: config.user, pass: config.pass } : undefined
+      auth: config.user ? { user: config.user, pass: config.pass } : undefined,
+      // Mặc định của nodemailer chờ tới 2 phút để nối, 10 phút khi máy chủ im lặng giữa chừng: một máy chủ treo giữ
+      // tài khoản đứng cả chục phút mỗi lá. socketTimeout tính theo lúc im lặng, không theo tổng thời gian gửi tệp lớn.
+      connectionTimeout: EMAIL_SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: EMAIL_SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: EMAIL_SMTP_SOCKET_TIMEOUT_MS,
+      // Chỉ để biết lệnh DATA đã được gửi: từ đó kết nối đứt thì không biết thư đã đi hay chưa
+      // (xem emailSendFailure.ts). Không ghi log ra đâu cả; nội dung thư không đi qua đây (chỉ khi `debug`).
+      ...(phase ? { transactionLog: true, logger: this.createSendPhaseLogger(phase) } : {})
     })
   }
 
-  private getTransporter(accountId: number, config: EmailAccountConfig): Transporter {
-    const signature = this.signatureOf(config)
-    const cached = this.transporters.get(accountId)
-    if (cached && cached.signature === signature) return cached.transporter
-    const transporter = this.buildTransporter(config)
-    this.transporters.set(accountId, { signature, transporter })
-    return transporter
+  private createSendPhaseLogger(phase: EmailSendPhase) {
+    const ignore = () => undefined
+    return {
+      level: ignore,
+      trace: ignore,
+      info: ignore,
+      warn: ignore,
+      error: ignore,
+      fatal: ignore,
+      debug: (entry: { tnx?: string } | undefined, message?: unknown) => {
+        if (entry?.tnx === 'client' && /^DATA\b/i.test(String(message ?? ''))) phase.envelopeStarted = true
+      }
+    }
   }
 
   async ensureConfig(accountId: number): Promise<EmailAccountConfig> {
@@ -741,9 +760,26 @@ export class EmailRuntimeService {
       .trim()
   }
 
+  /**
+   * Lỗi luôn là `EmailSendError` kèm phân loại: bên gọi dựa vào đó để biết người nhận có được gửi lại hay không.
+   */
   async sendEmail(accountId: number, input: EmailSendInput): Promise<EmailSendResult> {
+    const phase: EmailSendPhase = { envelopeStarted: false }
+    try {
+      return await this.sendEmailOnce(accountId, input, phase)
+    } catch (err) {
+      if (err instanceof EmailSendError) throw err
+      const message = err instanceof Error ? err.message : String(err)
+      throw new EmailSendError(message, classifyEmailSendFailure(err, phase.envelopeStarted),
+        err && typeof err === 'object' ? err as Record<string, unknown> : undefined)
+    }
+  }
+
+  private async sendEmailOnce(accountId: number, input: EmailSendInput, phase: EmailSendPhase): Promise<EmailSendResult> {
     const config = await this.ensureConfig(accountId)
-    const transporter = this.getTransporter(accountId, config)
+    // Mỗi lần gửi một transporter riêng (không dùng pool nên vẫn là một kết nối mỗi lá như trước) để theo dõi
+    // giai đoạn gửi của đúng lần này.
+    const transporter = this.buildTransporter(config, phase)
     const filenameCounts = new Map<string, number>()
     const attachments = (Array.isArray(input.attachments) ? input.attachments : [])
       .map(item => String(item || '').trim())
@@ -759,7 +795,7 @@ export class EmailRuntimeService {
       })
 
     const preparedBody = await this.prepareEmailBody(accountId, input)
-    let info: { messageId?: string }
+    let info: { messageId?: string; rejected?: unknown[]; rejectedErrors?: Array<{ response?: unknown; responseCode?: unknown }> }
     try {
       info = await transporter.sendMail({
         from: this.buildFrom(config),
@@ -770,7 +806,10 @@ export class EmailRuntimeService {
         ...(config.replyTo ? { replyTo: config.replyTo } : {}),
         ...(config.cc ? { cc: config.cc } : {}),
         attachments
-      }) as { messageId?: string }
+      }) as { messageId?: string; rejected?: unknown[]; rejectedErrors?: Array<{ response?: unknown; responseCode?: unknown }> }
+      // Có cc mà máy chủ từ chối đúng người nhận chính: thư chỉ tới cc, người nhận chính không nhận được.
+      const rejectedPrimary = this.rejectedPrimaryRecipient(input.to, info)
+      if (rejectedPrimary) throw rejectedPrimary
     } catch (err) {
       if (preparedBody.trackingMessageId) {
         await this.supabase.softDeleteEmailMessageTracking(preparedBody.trackingMessageId).catch(cleanupErr => {
@@ -793,11 +832,29 @@ export class EmailRuntimeService {
     }
   }
 
-  invalidateAccount(accountId: number): void {
-    this.transporters.delete(accountId)
+  /** Lỗi "người nhận" khi mọi địa chỉ trong `to` nằm trong danh sách máy chủ từ chối (thư vẫn đi tới cc). */
+  private rejectedPrimaryRecipient(
+    to: string,
+    info: { rejected?: unknown[]; rejectedErrors?: Array<{ response?: unknown; responseCode?: unknown }> }
+  ): EmailSendError | null {
+    const rejected = new Set((Array.isArray(info.rejected) ? info.rejected : [])
+      .map(item => String(typeof item === 'object' && item ? (item as { address?: unknown }).address ?? '' : item).trim().toLowerCase())
+      .filter(Boolean))
+    if (rejected.size === 0) return null
+    const primary = addressparser(String(to || ''), { flatten: true })
+      .map(item => String(item.address || '').trim().toLowerCase())
+      .filter(Boolean)
+    if (primary.length === 0 || !primary.every(address => rejected.has(address))) return null
+    const detail = (Array.isArray(info.rejectedErrors) ? info.rejectedErrors : [])
+      .find(item => typeof item?.response === 'string')
+    const responseCode = typeof detail?.responseCode === 'number' ? detail.responseCode : undefined
+    const response = typeof detail?.response === 'string' ? detail.response : ''
+    return new EmailSendError(`Recipient rejected${response ? `: ${response}` : ''}`,
+      { kind: 'recipient', ...(responseCode !== undefined ? { responseCode } : {}) })
   }
 
-  clearAll(): void {
-    this.transporters.clear()
-  }
+  /** Không còn giữ transporter giữa các lần gửi (mỗi lần gửi tạo riêng); giữ hàm cho nơi gọi cũ. */
+  invalidateAccount(_accountId: number): void {}
+
+  clearAll(): void {}
 }

@@ -23,6 +23,8 @@ import { FacebookLoginService } from '../services/facebookLoginService'
 import { registerFacebookLoginHandlers } from './handlers/facebookLoginHandlers'
 import { ZaloRuntimeService } from '../services/zaloRuntimeService'
 import { ZaloRealtimeGroupCampaignManager } from '../services/zaloRealtimeGroupCampaignManager'
+import { createDesktopEventBot } from '../services/eventBotHost'
+import type { EventBotRuntime } from '../services/eventBotRuntime'
 import { EmailRuntimeService } from '../services/emailRuntimeService'
 import { ZaloServerClient } from '../services/zaloServerClient'
 import { ZaloChatApiClient, isServerOnFlyRealtimeUser, serverAccountsUseChatApi } from '../services/zaloChatApiClient'
@@ -34,10 +36,12 @@ import {
   waitForDailyMaintenanceGate
 } from '../services/dailyMaintenanceCoordinator'
 import { AutomationProcessor } from '../services/automationProcessor'
+import { listAutomations as listLegacyAutomations } from '../data/repositories/automationRepository'
 import { startAccountPoller, type AccountPollerController } from '../domain/accounts/accountPoller'
 
 import { registerBrowserHandlers } from './handlers/browserHandlers'
 import { registerCampaignHandlers } from './handlers/campaignHandlers'
+import { registerZaloTagAutoAddHandlers } from './handlers/zaloTagAutoAddHandlers'
 import { registerCampaignDiagnosticsHandlers } from './handlers/campaignDiagnosticsHandlers'
 import { registerCampaignFormAiHandlers } from './handlers/campaignFormAiHandlers'
 import { registerCampaignPendingReasonHandlers } from './handlers/campaignPendingReasonHandlers'
@@ -50,6 +54,7 @@ import { registerRenewalReminderHandlers } from './handlers/renewalReminderHandl
 import { createUpgradePortalWebControl } from './handlers/upgradePortalHandlers'
 import { renewalReminderService } from '../services/renewalReminderService'
 import { registerChatWebHandlers } from './handlers/chatWebHandlers'
+import { registerJourneyWebHandlers } from './handlers/journeyWebHandlers'
 import { registerCrmWebHandlers } from './handlers/crmWebHandlers'
 import { registerAdminHandlers } from './handlers/adminHandlers'
 import { registerStaffManagementHandlers } from './handlers/staffManagementHandlers'
@@ -76,8 +81,12 @@ import { registerBrowserRunLimitsHandlers } from './handlers/browserRunLimitsHan
 import { registerCampaignTypeVisibilityHandlers } from './handlers/campaignTypeVisibilityHandlers'
 import { registerNotificationCenterHandlers } from './handlers/notificationCenterHandlers'
 import { registerAffPartnerHandlers } from './handlers/affPartnerHandlers'
+import { registerEmailPromptHandlers } from './handlers/emailPromptHandlers'
+import { registerKeywordBotHandlers } from './handlers/keywordBotHandlers'
+import { registerCampaignSheetSyncHandlers } from './handlers/campaignSheetSyncHandlers'
 import { registerEngineErrorReviewHandlers } from './handlers/engineErrorReviewHandlers'
 import { registerAiChatHandlers } from './handlers/aiChatHandlers'
+import { registerCampaignResultGroupsHandlers } from './handlers/campaignResultGroupsHandlers'
 import { emitAutomationUpdated, registerAutomationHandlers } from './handlers/automationHandlers'
 import {
   getCurrentUser,
@@ -181,6 +190,7 @@ export function registerIpcHandlers(
   options: IpcHandlerRuntimeOptions = {}
 ): void {
   const chatWeb = registerChatWebHandlers(mainWindow)
+  const journeyWeb = registerJourneyWebHandlers(mainWindow)
   const crmWeb = registerCrmWebHandlers(mainWindow)
   const admin = registerAdminHandlers(mainWindow)
   registerStaffManagementHandlers(mainWindow)
@@ -194,7 +204,10 @@ export function registerIpcHandlers(
   registerCampaignTypeVisibilityHandlers(mainWindow)
   registerNotificationCenterHandlers(mainWindow)
   registerAiChatHandlers(mainWindow)
+  registerCampaignResultGroupsHandlers(mainWindow)
   registerAffPartnerHandlers(mainWindow)
+  registerEmailPromptHandlers(mainWindow)
+  registerCampaignSheetSyncHandlers(mainWindow)
   registerEngineErrorReviewHandlers(mainWindow)
   const supabase = new SupabaseService()
   const webviewRegistry = new WebviewRegistry()
@@ -210,6 +223,7 @@ export function registerIpcHandlers(
   let runtimeCredentials: { username: string; password: string } | null = null
   let forceFullDesktopMaintenance = false
   let zaloRealtimeGroupManager: ZaloRealtimeGroupCampaignManager | null = null
+  let eventBotRuntime: EventBotRuntime | null = null
   const emitZaloLoginQrEvent = (event: ZaloLoginQrEvent): void => {
     try {
       mainWindow.webContents.send(IPC_EVENTS.ZALO_LOGIN_QR_EVENT, event)
@@ -404,6 +418,20 @@ export function registerIpcHandlers(
     runtimeTarget: 'desktop',
     onUpdated: event => emitAutomationUpdated(mainWindow, event)
   })
+  /**
+   * Quy tắc tự động hóa cũ (`auto_automation`): bộ xử lý gọi 3 RPC mỗi 5 giây nên chỉ chạy khi nhân viên còn quy tắc
+   * (đọc một lần lúc đăng nhập). Việc mới làm bằng khung "Sau khi chạy" hoặc Quy trình của Web, chạy trên máy chủ.
+   * Không đọc được thì chạy như trước để không bỏ sót quy tắc đang bật.
+   */
+  const startAutomationProcessorIfNeeded = async (): Promise<void> => {
+    let hasRules = true
+    try {
+      hasRules = (await listLegacyAutomations({ page: 1, pageSize: 1 })).total > 0
+    } catch {
+      hasRules = true
+    }
+    if (hasRules) await automationProcessor.start()
+  }
   campaignScheduler.setPageRegistry(pageRegistry)
   const contactLoader = new ContactLoader(supabase, webviewRegistry, mainWindow, proxyRuntime, zaloRuntime)
   chatContactLoader = new ContactLoader(
@@ -415,6 +443,10 @@ export function registerIpcHandlers(
     { zaloRuntimeTarget: 'server' }
   )
   zaloRealtimeGroupManager = new ZaloRealtimeGroupCampaignManager(supabase, zaloRuntime, mainWindow)
+  eventBotRuntime = createDesktopEventBot(zaloRuntime, { canStartWork: () => sleepGuard.canStartWork() })
+  const desktopEventBot = eventBotRuntime
+  desktopRuntimeSnapshot.attachEventBot(() => desktopEventBot.snapshot())
+  const keywordBot = registerKeywordBotHandlers(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
 
   let restartRequiredActivation: Promise<void> | null = null
   let desktopZaloOwnershipRelinquished = false
@@ -597,6 +629,7 @@ export function registerIpcHandlers(
     contactLoader.blockZaloRuntimeForRestart()
     accountPollerController?.blockZaloRuntime()
     zaloRealtimeGroupManager?.stop()
+    eventBotRuntime?.stop()
     stopZaloRemoteClients()
 
     const activation = (async () => {
@@ -850,20 +883,24 @@ export function registerIpcHandlers(
     const facebookStopped = facebookLogin.stop()
     accountOperationRegistry.stop(user.staffId)
     await facebookStopped
-    await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset()])
+    await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset(), journeyWeb.reset()])
 
     clearSessionExpiryTimer()
     cancelLocalHandoffRetry()
     cancelDesktopHandoffAckRetry()
     try {
+      await keywordBot.runtime.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
       accountPollerController?.blockZaloRuntime()
       stopZaloRemoteClients()
       zaloRealtimeGroupManager?.stop()
+      eventBotRuntime?.stop()
       await (accountZaloOperations?.stopAll() ?? zaloRuntime.cancelAllLoginQrAndWait())
       await restartRequiredActivation?.catch(() => {})
+      // Việc bot đang gửi dở: chờ có kết quả và báo DB trước khi xoá phiên Zalo.
+      await eventBotRuntime?.waitForIdle(15_000)
       zaloRuntime.clearAll()
       emailRuntime.clearAll()
       await runScopedRecovery('logout')
@@ -980,6 +1017,7 @@ export function registerIpcHandlers(
           startZaloRemoteClients(updatedUser, runtimeCredentials.username, runtimeCredentials.password)
         }
         syncZaloBackgroundForCurrentUser(`${reason}-entitlement-refresh`)
+        keywordBot.sync()
         notifyRendererUserUpdated(updatedUser)
       } else {
         setCurrentUser(updatedUser)
@@ -1042,10 +1080,15 @@ export function registerIpcHandlers(
       zaloLocalChatSync?.start()
       if (agentQr) zaloRealtimeGroupManager?.start()
       else zaloRealtimeGroupManager?.stop()
+      // Bot sự kiện: tài khoản Zalo QR / trình duyệt của nhân viên (qr gồm cả trình duyệt). Không có tài khoản bật bot thì chỉ có lượt đọc
+      // cài đặt 2 phút một lần.
+      if (agentQr) eventBotRuntime?.start()
+      else eventBotRuntime?.stop()
       return
     }
 
     zaloRealtimeGroupManager?.stop()
+    eventBotRuntime?.stop()
     // Existing producers keep their transport/claim until the cleanup receipt settles.
     if (user?.appAccess?.separateAccess && user.appAccess.staff.stopping) return
     zaloLocalChatSync?.stop()
@@ -1060,6 +1103,7 @@ export function registerIpcHandlers(
     contactLoader.blockZaloRuntimeForRestart()
     accountPollerController?.blockZaloRuntime()
     zaloRealtimeGroupManager?.stop()
+    eventBotRuntime?.stop()
     zaloRuntime.clearAll()
     console.info('[RuntimeHandoff] Zalo local is waiting for the app server to hand off safely.')
     return localHandoffGeneration
@@ -1279,6 +1323,7 @@ export function registerIpcHandlers(
     // Cả lần thức tạm: chỉ kiểm nhịp; bộ lập lịch bên dưới tự đứng yên khi còn đang giữ.
     sleepGuard.noteResume()
     if (!getCurrentUser()) return
+    keywordBot.runtime.onResume()
     void (async () => {
       try {
         await runScheduleMaintenance('resume')
@@ -1326,18 +1371,22 @@ export function registerIpcHandlers(
     void (async () => {
       try {
         await facebookStopped
-        await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset()])
+        await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset(), journeyWeb.reset()])
         clearSessionExpiryTimer()
         cancelLocalHandoffRetry()
         cancelDesktopHandoffAckRetry()
+        await keywordBot.runtime.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop()
         accountPollerController?.blockZaloRuntime()
         stopZaloRemoteClients()
         zaloRealtimeGroupManager?.stop()
+        eventBotRuntime?.stop()
         await (accountZaloOperations?.stopAll() ?? zaloRuntime.cancelAllLoginQrAndWait())
         await restartRequiredActivation?.catch(() => {})
+        // Việc bot đang gửi dở: chờ có kết quả và báo DB trước khi xoá phiên Zalo.
+        await eventBotRuntime?.waitForIdle(15_000)
         zaloRuntime.clearAll()
         emailRuntime.clearAll()
         await runScopedRecovery('quit')
@@ -1392,6 +1441,10 @@ export function registerIpcHandlers(
     app.quit()
   })
 
+  ipcMain.on(IPC_EVENTS.FACEBOOK_MESSAGES_UNREAD_REPORT, (_, rows: unknown) => {
+    desktopRuntimeSnapshot.setFacebookUnread(rows)
+  })
+
   // Register domain handlers
   const renewalControl = registerAuthHandlers({
     notifyRenewalRequired: (renewal: AuthRenewalRequired) => {
@@ -1404,7 +1457,7 @@ export function registerIpcHandlers(
     afterLogin: async ({ username, password }) => {
       campaignDiagnostics.stop()
       campaignFormAi.stop()
-      await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset()])
+      await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset(), journeyWeb.reset()])
       cancelLocalHandoffRetry()
       cancelDesktopHandoffAckRetry()
       const handoffAckGeneration = desktopHandoffAckGeneration
@@ -1451,10 +1504,11 @@ export function registerIpcHandlers(
         accountPollerController?.resetZaloClaims()
         startZaloRemoteClients(user, username, password)
         syncZaloBackgroundForCurrentUser('login')
+        keywordBot.sync()
         facebookLogin.startSession()
         void refreshSleepGuardSwitch()
         campaignScheduler.start({ initialDelayMs: CAMPAIGN_SCHEDULER_START_DELAY_MS })
-        await automationProcessor.start()
+        await startAutomationProcessorIfNeeded()
         crmWeb.startSession()
         admin.startSession()
         campaignSupport.startSession()
@@ -1465,12 +1519,14 @@ export function registerIpcHandlers(
         await facebookStopped
         cancelLocalHandoffRetry()
         cancelDesktopHandoffAckRetry()
+        await keywordBot.runtime.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop().catch(() => {})
         accountPollerController?.blockZaloRuntime()
         stopZaloRemoteClients()
         zaloRealtimeGroupManager?.stop()
+        eventBotRuntime?.stop()
         await (accountZaloOperations?.stopAll() ?? zaloRuntime.cancelAllLoginQrAndWait()).catch(() => {})
         const cleanupIdle = await Promise.all([
           campaignScheduler.waitForIdle(30_000),
@@ -1501,18 +1557,22 @@ export function registerIpcHandlers(
       const user = getCurrentUser()
       if (user) accountOperationRegistry.stop(user.staffId)
       await facebookStopped
-      await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset()])
+      await Promise.all([chatWeb.reset(), crmWeb.reset(), admin.reset(), journeyWeb.reset()])
       clearSessionExpiryTimer()
       cancelLocalHandoffRetry()
       cancelDesktopHandoffAckRetry()
+      await keywordBot.runtime.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
       accountPollerController?.blockZaloRuntime()
       stopZaloRemoteClients()
       zaloRealtimeGroupManager?.stop()
+      eventBotRuntime?.stop()
       await (accountZaloOperations?.stopAll() ?? zaloRuntime.cancelAllLoginQrAndWait())
       await restartRequiredActivation?.catch(() => {})
+      // Việc bot đang gửi dở: chờ có kết quả và báo DB trước khi xoá phiên Zalo.
+      await eventBotRuntime?.waitForIdle(15_000)
       zaloRuntime.clearAll()
       emailRuntime.clearAll()
       await runScopedRecovery('logout')
@@ -1524,6 +1584,7 @@ export function registerIpcHandlers(
       await facebookStopped
       facebookLogin.startSession(false)
       chatWeb.credentialsChanged()
+      journeyWeb.credentialsChanged()
       if (!runtimeCredentials) return
       runtimeCredentials = { ...runtimeCredentials, password: newPassword }
       const user = getCurrentUser()
@@ -1571,6 +1632,7 @@ export function registerIpcHandlers(
   })
   registerCampaignPendingReasonHandlers(mainWindow, campaignScheduler)
   registerCampaignAccountActionsHandlers(mainWindow)
+  registerZaloTagAutoAddHandlers()
   registerCampaignHandlers(supabase, {
     requestCampaignStatus: async (campaignId, status) => {
       const campaign = await supabase.getCampaign(campaignId)

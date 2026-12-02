@@ -5,9 +5,21 @@ import type { ChatWebState } from '../../../shared/types'
 interface ChatPageProps {
   sessionId: string
   isActive: boolean
+  /** Mở một hội thoại (nút "Trả lời khách" của tin nhắc Trợ lý aka): mã công khai Chat Web, `requestId` mới cho mỗi lần bấm. */
+  openRequest?: { conversationId: string; requestId: number } | null
 }
 
-export default function ChatPage({ sessionId, isActive }: ChatPageProps) {
+/** Địa chỉ hội thoại trên Chat Web (cùng gốc với trang Chat đang mở, phiên đăng nhập theo cookie). */
+export function chatConversationUrl(base: string, conversationId: string): string | null {
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(conversationId)) return null
+  try {
+    return new URL(`/c/${conversationId}`, base).toString()
+  } catch {
+    return null
+  }
+}
+
+export default function ChatPage({ sessionId, isActive, openRequest = null }: ChatPageProps) {
   const [state, setState] = useState<ChatWebState | null>(null)
   const [descriptor, setDescriptor] = useState<Pick<ChatWebState, 'partition' | 'url' | 'webviewGeneration'> | null>(null)
   const [requestError, setRequestError] = useState<string | null>(null)
@@ -18,6 +30,7 @@ export default function ChatPage({ sessionId, isActive }: ChatPageProps) {
   const mounted = useRef(false)
   const lastRevision = useRef(-1)
   const removeWebviewListeners = useRef<(() => void) | null>(null)
+  const handledOpenRequest = useRef(0)
 
   const acceptState = useCallback((next: ChatWebState) => {
     if (!mounted.current || next.sessionId !== sessionId) return
@@ -82,6 +95,16 @@ export default function ChatPage({ sessionId, isActive }: ChatPageProps) {
   }, [])
 
   const unavailable = !!requestError || state?.status !== 'ready'
+
+  // Mở hội thoại khi trang Chat đã tải xong lần đầu (cookie phiên đã có); bấm lại cùng hội thoại vẫn mở lại.
+  useEffect(() => {
+    if (!openRequest || openRequest.requestId === handledOpenRequest.current) return
+    if (!isActive || unavailable || pageLoading || !descriptor || !webviewRef.current) return
+    handledOpenRequest.current = openRequest.requestId
+    const url = chatConversationUrl(descriptor.url, openRequest.conversationId)
+    if (url) void webviewRef.current.loadURL(url).catch(() => {})
+  }, [openRequest, isActive, unavailable, pageLoading, descriptor])
+
   const message = requestError || state?.message || 'Đang kết nối Chat…'
   const canRetry = !!requestError || state?.status === 'error' || state?.status === 'signed-out'
 

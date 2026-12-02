@@ -50,13 +50,13 @@ export const desktopEngineData: EngineDataPort = {
  * Loại trừ gửi (V504, aka_agent_engine_send_exclusion_v1): cấu hình ('snapshot') hoặc dữ kiện trong DB ('facts') của người nhận, xác
  * thực bằng lease engine. DB từ chối ({ ok: false, reason }) thì ném SendExclusionRpcError để lõi phân biệt cấu hình hỏng.
  */
-export async function engineSendExclusion<T>(targetRunId: number, leaseToken: string, operation: 'snapshot' | 'facts' | 'friend_blocklist',
+export async function engineSendExclusion<T>(targetRunId: number, leaseToken: string, operation: 'snapshot' | 'facts' | 'friend_blocklist' | 'remote',
   payload: Record<string, unknown>, opts: CallOptions): Promise<T> {
-  const result = await call<{ ok?: boolean; reason?: string; message?: string; snapshot?: unknown; facts?: unknown; blocklist?: unknown }>(
+  const result = await call<{ ok?: boolean; reason?: string; message?: string; snapshot?: unknown; facts?: unknown; blocklist?: unknown; remote?: unknown }>(
     'aka_agent_engine_send_exclusion_v1',
     { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_operation: operation, p_payload: payload }, opts)
   if (result.ok !== true) throw new SendExclusionRpcError(result.reason || 'invalid_response', result.message || undefined)
-  return (operation === 'snapshot' ? result.snapshot : operation === 'facts' ? result.facts : result.blocklist) as T
+  return (operation === 'snapshot' ? result.snapshot : operation === 'facts' ? result.facts : operation === 'remote' ? result.remote : result.blocklist) as T
 }
 
 /**
@@ -87,6 +87,9 @@ export async function engineSmsPush(targetRunId: number, leaseToken: string, pay
     ...(typeof item.error === 'string' ? { error: item.error } : {}) }))
 }
 
+/** DB đã trả lời là không cho lấy nội dung (mất quyền lượt, lượt đã đóng…): lấy lại không đổi gì. Lỗi của lời gọi (mạng, quá giờ) không phải loại này. */
+export class ContentIndexRefusedError extends Error {}
+
 /** Vị trí nội dung xoay vòng của data (như aka_agent_take_campaign_content_index, xác thực bằng lease engine). */
 export async function takeEngineContentIndex(targetRunId: number, leaseToken: string, actionCode: string, variantCount: number,
   opts: CallOptions): Promise<number> {
@@ -94,7 +97,7 @@ export async function takeEngineContentIndex(targetRunId: number, leaseToken: st
     { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_action_code: actionCode, p_variant_count: variantCount }, opts)
   const index = Number(result.index)
   if (result.ok !== true || !Number.isSafeInteger(index)) {
-    throw new Error(`Không lấy được nội dung xoay vòng: ${result.reason || 'không rõ'}`)
+    throw new ContentIndexRefusedError(`Không lấy được nội dung xoay vòng: ${result.reason || 'không rõ'}`)
   }
   return index
 }

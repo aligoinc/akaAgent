@@ -3,6 +3,7 @@ import {
   ArrowUp,
   BarChart3,
   Badge,
+  Bot,
   ChevronLeft,
   ChevronRight,
   ContactRound,
@@ -19,6 +20,7 @@ import {
   Monitor,
   MessageCircle,
   MessageSquare,
+  MessageSquareReply,
   Moon,
   PackagePlus,
   RefreshCw,
@@ -44,10 +46,14 @@ import { AFF_PARTNER_MENU_LABEL } from '../../../../shared/affPartner'
 import { UPGRADE_PORTAL_MENU_CAPTION, UPGRADE_PORTAL_MENU_LABEL } from '../../../../shared/upgradePortal'
 import { useUpgradePortalStore } from '../../stores/upgradePortalStore'
 import { ENGINE_ERROR_REVIEW_MENU_LABEL } from '../../../../shared/engineErrorReview'
+import { facebookUnreadMenuLabel, formatFacebookUnreadBadge } from '../../../../shared/facebookMessages'
+import { useFacebookMessagesUnreadStore } from '../../stores/facebookMessagesUnreadStore'
+import { useKeywordBotStore } from '../../stores/keywordBotStore'
+import FacebookMessagesNavTooltip from '../FacebookMessages/FacebookMessagesNavTooltip'
 
 const appIconUrl = new URL('../../assets/app-icon.png', import.meta.url).href
 
-export type AppPage = 'campaigns' | 'automations' | 'workflow-editor' | 'browsers' | 'fb-messages' | 'content-templates' | 'reports' | 'chat' | 'crm' | 'admin' | 'staff-management' | 'notifications'
+export type AppPage = 'campaigns' | 'automations' | 'event-bot' | 'workflow-editor' | 'browsers' | 'fb-messages' | 'keyword-bot' | 'content-templates' | 'reports' | 'chat' | 'crm' | 'admin' | 'staff-management' | 'notifications'
 
 interface TopBarProps {
   activePage: AppPage
@@ -76,6 +82,11 @@ interface SidebarNavItem {
   icon: ReactNode
   active?: boolean
   onClick: () => void
+  /** Số đỏ: góc biểu tượng khi menu thu gọn, cuối dòng khi menu mở rộng. */
+  badge?: string
+  ariaLabel?: string
+  /** Ô hiện khi rê chuột (thay cho title của trình duyệt). */
+  tooltip?: ReactNode
 }
 
 function UpdateBadgeIcon() {
@@ -116,6 +127,11 @@ export default function TopBar({
   const canOpenCrm = user?.organizationId === 1
   const canOpenAdmin = canAccessAdmin(user)
   const canOpenFacebookMessages = canUsePlatform('facebook', user?.entitlements)
+  // Bộ chạy bot từ khoá báo tính năng được mở (V692) thì mới có mục này.
+  const canOpenKeywordBot = useKeywordBotStore(state => state.states?.enabled === true) && canOpenFacebookMessages
+  // Bot sự kiện chỉ gửi tin Zalo: hiện khi có gói Zalo (công tắc event_bot do trang Web kiểm).
+  const canOpenEventBot = canUsePlatform('zalo', user?.entitlements)
+  const facebookUnread = useFacebookMessagesUnreadStore(state => state.summary)
   const updateButtonLabel = checkingUpdate
     ? 'Đang kiểm tra'
     : availableUpdateVersion
@@ -163,7 +179,13 @@ export default function TopBar({
         label: 'Tin nhắn Facebook',
         icon: <MessageCircle size={18} />,
         active: activePage === 'fb-messages',
-        onClick: () => onPageChange('fb-messages')
+        onClick: () => onPageChange('fb-messages'),
+        badge: facebookUnread && facebookUnread.total > 0 ? formatFacebookUnreadBadge(facebookUnread.total) : undefined,
+        ariaLabel: facebookUnreadMenuLabel(facebookUnread?.total ?? 0),
+        // Đang ở trang Tin nhắn Facebook thì cột trái của trang đã có số từng tài khoản: không hiện ô.
+        tooltip: facebookUnread && facebookUnread.accounts.length > 0 && activePage !== 'fb-messages'
+          ? <FacebookMessagesNavTooltip id="app-sidebar-fb-messages-tooltip" summary={facebookUnread} />
+          : undefined
       }] : []),
       {
         key: 'data-scan',
@@ -184,6 +206,20 @@ export default function TopBar({
         active: activePage === 'automations',
         onClick: () => onPageChange('automations')
       },
+      ...(canOpenEventBot ? [{
+        key: 'event-bot',
+        label: 'Bot sự kiện',
+        icon: <Bot size={18} />,
+        active: activePage === 'event-bot',
+        onClick: () => onPageChange('event-bot')
+      }] : []),
+      ...(canOpenKeywordBot ? [{
+        key: 'keyword-bot',
+        label: 'Bot từ khoá',
+        icon: <MessageSquareReply size={18} />,
+        active: activePage === 'keyword-bot',
+        onClick: () => onPageChange('keyword-bot')
+      }] : []),
       {
         key: 'content-templates',
         label: 'Mẫu nội dung',
@@ -246,6 +282,9 @@ export default function TopBar({
     activePage,
     canOpenAdmin,
     canOpenFacebookMessages,
+    canOpenKeywordBot,
+    canOpenEventBot,
+    facebookUnread,
     canOpenWorkflowEditor,
     canOpenChat,
     canOpenCrm,
@@ -338,19 +377,34 @@ export default function TopBar({
       />
 
       <nav className="app-sidebar-nav" aria-label="Điều hướng chính">
-        {navItems.map(item => (
-          <button
-            key={item.key}
-            type="button"
-            className={`app-sidebar-nav-item ${item.active ? 'active' : ''}`}
-            onClick={item.onClick}
-            title={item.label}
-            aria-current={item.active ? 'page' : undefined}
-          >
-            <span className="app-sidebar-item-icon">{item.icon}</span>
-            <span className="app-sidebar-label">{item.label}</span>
-          </button>
-        ))}
+        {navItems.map(item => {
+          const button = (
+            <button
+              key={item.key}
+              type="button"
+              className={`app-sidebar-nav-item ${item.active ? 'active' : ''}`}
+              onClick={item.onClick}
+              title={item.tooltip ? undefined : item.label}
+              aria-label={item.ariaLabel}
+              aria-describedby={item.tooltip ? `app-sidebar-${item.key}-tooltip` : undefined}
+              aria-current={item.active ? 'page' : undefined}
+            >
+              <span className="app-sidebar-item-icon">
+                {item.icon}
+                {item.badge && <span className="app-sidebar-icon-badge" aria-hidden="true">{item.badge}</span>}
+              </span>
+              <span className="app-sidebar-label">{item.label}</span>
+              {item.badge && <span className="app-sidebar-item-badge" aria-hidden="true">{item.badge}</span>}
+            </button>
+          )
+          if (!item.tooltip) return button
+          return (
+            <div key={item.key} className="app-sidebar-nav-entry">
+              {button}
+              {item.tooltip}
+            </div>
+          )
+        })}
       </nav>
 
       <div className="app-sidebar-footer" ref={accountMenuRef}>

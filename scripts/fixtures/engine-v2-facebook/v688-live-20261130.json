@@ -1,0 +1,38 @@
+{
+  "readAt": "2026-11-30T03:20:00Z",
+  "note": "Đọc chỉ đọc production 30/11/2026. Code block 2851 = bản V572 (scripts/build-v572-sql.cjs NEW_CODE), md5 trùng.",
+  "block": {
+    "id": 2851,
+    "name": "[engine] fb_comment_at_position",
+    "md5": "16e51c5de52e79d246e87058a65e63eb"
+  },
+  "source": {
+    "id": 34,
+    "md5": "30126bae87ff755164c80dbffda9d263"
+  },
+  "prep": {
+    "id": 2859,
+    "md5": "d234dec16049d1e365a188152c91deeb"
+  },
+  "steps": [
+    {
+      "commitLevel": 2,
+      "id": 6,
+      "reviewedMd5": "16e51c5de52e79d246e87058a65e63eb",
+      "sendOps": [
+        "press:Enter"
+      ]
+    }
+  ],
+  "workflowsUsing": [
+    316,
+    321
+  ],
+  "elements": {
+    "GroupPostFrequencyLimitError": "//*[contains(.,'giới hạn tần suất bạn đăng bài')]",
+    "fb_comment_box_at_n": "(//div[@aria-label='Viết bình luận...' or @aria-label='Write a comment...' or @aria-label='Write a comment' or @aria-label='Viết bình luận' or contains(@aria-label,'Comment') or contains(@aria-label,'Bình luận về')]|//*[@role='button' and .='Bình luận'])[${n}]",
+    "fb_comment_dialog_textbox": "//*[@role='dialog']//*[@role='textbox' and (contains(@aria-label,'Bình luận') or contains(@aria-label,'bình luận') or contains(@aria-label,'Comment') or contains(@aria-label,'comment') or contains(@aria-label,'Trả lời') or contains(@aria-label,'trả lời'))]",
+    "fb_comment_permalink": "(//*[@role='dialog' and not(@aria-label='Thông báo') and not(@aria-label='Messenger')])[1]//*[@role='article' and .//*[@class='xt0psk2']]//a[contains(@href,'comment_id=') or contains(@href,'reply_comment_id=')]",
+    "fb_post_in_uid": "//*[@role='feed']//*[@class='x1yztbdb x1n2onr6 xh8yej3 x1ja2u2z' or @class='x1n2onr6 x1ja2u2z']|//*[@class='x1yztbdb x1n2onr6 xh8yej3 x1ja2u2z']"
+  }
+}

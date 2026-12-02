@@ -12,6 +12,7 @@ const ZALO_CHAT_ORIGIN = 'https://chat.zalo.me'
 const GET_LOGIN_INFO_PATH = '/api/login/getlogininfo'
 const GET_SERVER_INFO_PATH = '/api/login/getserverinfo'
 const DEFAULT_CAPTURE_TIMEOUT_MS = 30_000
+const BLANK_PAGE_ATTEMPTS = 3
 const CDP_PROTOCOL_VERSION = '1.3'
 const AUTH_COOKIE_NAMES = ['zpsid', 'zpw_sek']
 
@@ -340,6 +341,11 @@ export class ZaloWebRuntimeService {
     }
   }
 
+  /** Tài khoản đang gắn với đúng webContents này; tab tạo lại hoặc đã detach thì không. */
+  isAttachedTo(accountId: number, wc: WebContents): boolean {
+    return this.entries.get(accountId)?.wcId === wc.id
+  }
+
   detach(accountId: number): void {
     const entry = this.entries.get(accountId)
     if (!entry) return
@@ -542,7 +548,31 @@ export class ZaloWebRuntimeService {
   }
 
   async loadLoginPage(wc: WebContents | null): Promise<void> {
-    if (wc && !wc.isDestroyed()) await wc.loadURL(ZALO_CHAT_ORIGIN)
+    if (!wc || wc.isDestroyed()) return
+    try {
+      await wc.loadURL(ZALO_CHAT_ORIGIN)
+    } catch (error) {
+      // Thấy about:blank, trang Trình duyệt cũng tự mở lại Zalo; hai lượt đè nhau thì Electron báo lượt này bị cắt (ERR_ABORTED, -3)
+      // dù tab vẫn về trang đăng nhập. Phiên đã xoá trước bước này nên là đăng xuất xong; lỗi khác (mạng, proxy) báo như cũ.
+      if ((error as { errno?: number } | null)?.errno !== -3) throw error
+    }
+  }
+
+  /** Tab còn đang tải thì Electron báo lượt mở trang trống bị cắt (-3) thay cho lượt tải cũ: dừng ở đó là phiên chưa xoá, nên mở lại. */
+  private async loadBlankPage(wc: WebContents): Promise<void> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await wc.loadURL('about:blank')
+        return
+      } catch (error) {
+        // about:blank không qua mạng nên hỏng là do lượt mở khác chen vào; hỏng mãi thì báo lỗi, không xoá khi trang còn sống.
+        if (attempt >= BLANK_PAGE_ATTEMPTS) throw error
+        // Lỗi trả về ngay trong sự kiện điều hướng của Chromium, mở tiếp tại chỗ làm sập cả app: phải ra khỏi sự kiện đó.
+        // Không chờ lâu hơn, trang Trình duyệt sắp tự mở lại Zalo.
+        await new Promise<void>(done => setTimeout(done, 0))
+        if (wc.isDestroyed()) throw error
+      }
+    }
   }
 
   private async clearPersistentSession(accountId: number, keepAttached: boolean): Promise<void> {
@@ -555,7 +585,7 @@ export class ZaloWebRuntimeService {
     // can write a fresh auth cookie between clearStorageData and navigation.
     if (entry && !entry.wc.isDestroyed()) {
       try { entry.wc.stop() } catch {}
-      await entry.wc.loadURL('about:blank')
+      await this.loadBlankPage(entry.wc)
     }
 
     await accountSession.clearStorageData()

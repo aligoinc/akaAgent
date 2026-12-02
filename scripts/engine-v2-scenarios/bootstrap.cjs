@@ -20,13 +20,14 @@ async function bootstrap(db, notes) {
   }
   // Theo thứ tự production: V515 (sửa B, C, D của bộ thử 13/11) rồi V517 (dọn bảng, decision chỉ còn result + contrib); V527 (claim bỏ
   // qua claim token bộ cũ treo trên chiến dịch đã xoá / tạm dừng; apply production 14/11 02:07 VN, không phụ thuộc V515 / V517);
-  // V532 (lỗi có ngưỡng ở bước phụ không tạm dừng ngay; câu nhận data không quét khoá chính; dựng trên V517 và V527).
-  // SCENARIO_SKIP_MIGRATIONS=515,517,527,532 để chạy trên DB trước các bản đó (so trước / sau); bỏ V515 thì phải bỏ cả V517;
+  // V532 (lỗi có ngưỡng ở bước phụ không tạm dừng ngay; câu nhận data không quét khoá chính; dựng trên V517 và V527);
+  // V601 (ghi chú khi cả lô gửi dạng chia sẻ không ai nhận được kèm lý do; chỉ thay thân report_batch_v1 của V503).
+  // SCENARIO_SKIP_MIGRATIONS=515,517,527,532,601 để chạy trên DB trước các bản đó (so trước / sau); bỏ V515 thì phải bỏ cả V517;
   // bỏ V517 hoặc V527 thì phải bỏ cả V532.
   const skip = new Set(String(process.env.SCENARIO_SKIP_MIGRATIONS || '').split(',').map(s => s.trim()).filter(Boolean).map(Number))
   if (skip.has(515) && !skip.has(517)) throw new Error('SCENARIO_SKIP_MIGRATIONS: V517 dựng trên V515, bỏ V515 thì bỏ cả 517')
   if ((skip.has(517) || skip.has(527)) && !skip.has(532)) throw new Error('SCENARIO_SKIP_MIGRATIONS: V532 dựng trên V517 và V527, bỏ một trong hai thì bỏ cả 532')
-  for (const n of [515, 517, 527, 532]) {
+  for (const n of [515, 517, 527, 532, 601]) {
     if (skip.has(n)) { notes.push(`V${n}: bỏ qua (SCENARIO_SKIP_MIGRATIONS)`); continue }
     await db.query(build(n))
     notes.push(`V${n}: đã apply`)
@@ -137,6 +138,49 @@ async function bootstrap(db, notes) {
   if (process.env.SCENARIO_V581 === '1') {
     await db.query(require('../build-v581-sql.cjs').migration)
     notes.push('V581 (tách Z114 thành 4 mã): đã apply')
+  }
+  // "Chạy cùng lúc" (V670): SCENARIO_PARALLEL_RUN=live cài 6 hàm V670 vá ở bản V670 dựng trên (claim sau V667: V666 loại trừ gửi + V667 nơi
+  // chạy 'server'; release, close_stale, health, create_control_campaign_v2, update_control_campaign_atomic production 26/11); =1 cài rồi
+  // apply V670 p1–p3. Chạy bộ kịch bản hai lần (live, 1) để chứng minh chiến dịch không tích chạy y như trước V670. Cần SCENARIO_ORPHAN_RUNS=1
+  // (các hàm production 26/11 dựng trên V576). Đặt cuối.
+  const parallelRun = process.env.SCENARIO_PARALLEL_RUN
+  if (parallelRun === 'live' || parallelRun === '1') {
+    if (process.env.SCENARIO_ORPHAN_RUNS !== '1') throw new Error('SCENARIO_PARALLEL_RUN cần SCENARIO_ORPHAN_RUNS=1 (hàm production 26/11 dựng trên V576)')
+    const setup = require('../fixtures/campaign-parallel-run/setup.cjs')
+    await setup.installLive(db, notes)
+    if (parallelRun === '1') await setup.applyV670(db, notes)
+  }
+  // V681 (engine v2 không để tài khoản kẹt "đang chạy": release / close_stale theo luật dấu bộ cũ của bước nhận lượt, dọn một lần lúc
+  // apply): SCENARIO_ACCOUNT_HOLD=1 (kèm SCENARIO_PARALLEL_RUN=1) apply V681 sau V670. Chạy bộ kịch bản có / không biến này để so.
+  if (process.env.SCENARIO_ACCOUNT_HOLD === '1') {
+    if (parallelRun !== '1') throw new Error('SCENARIO_ACCOUNT_HOLD=1 cần SCENARIO_PARALLEL_RUN=1 (V681 dựng trên release / close_stale sau V670)')
+    await db.query(require('../build-v681-sql.cjs').migration)
+    notes.push('V681 (release / close_stale theo luật dấu bộ cũ của bước nhận lượt, dọn một lần): đã apply')
+  }
+  // V687 (không tải được tệp của chiến dịch vì mạng thì thử lại như NET01): SCENARIO_V687=1 nạp phần dữ liệu + hàm phân loại nguyên văn và vá
+  // đoạn câu dừng của report_v1 đang có; port.cjs tiêm lỗi tải tệp thật (SCENARIO_MEDIA_FAIL, mặc định 0,15 mỗi lần tải).
+  if (process.env.SCENARIO_V687 === '1') {
+    const V687 = require('../build-v687-sql.cjs')
+    const report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V687.REPORT_SIG])).rows[0].d
+    const at = "        || coalesce(v_note, 'Lỗi không xác định')"
+    if (report.split(at).length !== 2) throw new Error('V687: không thấy đúng một đoạn câu dừng trong report_v1')
+    await db.query(V687.migration.slice(V687.migration.indexOf('INSERT INTO public.auto_error'), V687.migration.indexOf('CREATE OR REPLACE FUNCTION')))
+    await db.query(V687.NEW)
+    await db.query(report.replace(at, () => V687.REPORT_TO.replace(/;\s*$/, '')))
+    notes.push('V687 (không tải được tệp vì mạng → thử lại như NET01): đã apply')
+  }
+  // V698 (ba chỗ xử lý sai nguyên nhân): SCENARIO_V698=1 (kèm SCENARIO_V687=1) nạp phần dữ liệu + hàm phân loại nguyên văn và vá bốn chỗ của report_v1.
+  if (process.env.SCENARIO_V698 === '1') {
+    const V698 = require('../build-v698-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V698.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V698.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V698: không thấy đúng một đoạn "${label}" trong report_v1`)
+      report = report.replace(from, () => to)
+    }
+    await db.query(V698.migration.slice(V698.migration.indexOf('INSERT INTO public.auto_error'), V698.migration.indexOf('CREATE OR REPLACE FUNCTION')))
+    await db.query(V698.NEW)
+    await db.query(report)
+    notes.push('V698 (CFG21 / DAT04 thêm thành viên, câu có giờ khi gửi chia sẻ, hết phiên lúc đọc hồ sơ → Z600): đã apply')
   }
 }
 

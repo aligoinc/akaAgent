@@ -16,15 +16,17 @@ import { abandonCampaignEngagementSend, beginCampaignEngagementSend, recordCampa
   from '../services/zaloCampaignEngagement'
 import { beginZaloMessageStatusSend } from '../services/zaloMessageStatusSync'
 import { isZaloLabelSkipResult, readZaloApiFriendStatus } from '../../shared/zaloAuxiliaryActions'
-import type { CampaignLabelContext } from '../../shared/campaignSendExclusion'
+import { SEND_EXCLUSION_CLIENT_VERSION, type CampaignLabelContext } from '../../shared/campaignSendExclusion'
 import type { CampaignMediaInput } from '../../shared/types'
 import {
-  ZaloPortError, ZaloSourceTagError, campaignMediaName, materializeStateFrom, mediaFenceError, mediaUnavailableError, zaloPortErrorFrom,
+  ZaloPortError, ZaloSourceTagError, campaignMediaName, materializeStateFrom, mediaFenceError, mediaUnavailableError,
+  zaloGroupLinkUnavailable, zaloPortErrorFrom,
   type MaterializeContext, type PhoneSearchLimitScope, type ZaloCampaignPort, type ZaloFoundUser, type ZaloJoinGroupLinkResult,
   type ZaloOutgoingText, type ZaloResolvedTarget
 } from '../../../packages/campaign-engine/src/index'
 import { campaignMediaErrorCode, cleanupCampaignMediaTempFiles, isCampaignMediaResolveError, resolveCampaignMediaSource } from '../services/campaignMediaSource'
 import { isZaloPreCallError } from '../services/zaloPreCallError'
+import { isZaloGroupLinkError } from '../services/zaloGroupLinkError'
 import { isCampaignMediaUploadNotSent } from '../services/campaignMediaExecution'
 import { engineMaterialize, engineSendExclusion, engineSmsPush, takeEngineContentIndex } from './desktopEngineData'
 
@@ -110,6 +112,10 @@ function readFailure(error: unknown): Error {
 
 function addMemberFailure(error: unknown): Error {
   const message = error instanceof Error ? error.message.trim() : ''
+  // Zalo trả 114 khi lấy link group đích: tài khoản không ở trong group, chưa gửi cho ai (CFG21). Mã khác của bước này giữ như cũ.
+  if (isZaloGroupLinkError(error) && zaloAnswered(error) && String((error as ZaloApiError).code ?? '') === '114') {
+    return zaloGroupLinkUnavailable(message)
+  }
   if (!zaloAnswered(error) && ADD_MEMBER_LOCAL_FAILURE.test(message)) return zaloPortErrorFrom(error, { phase: 'after_send' })
   return sendFailure(error)
 }
@@ -299,7 +305,10 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     },
     // Loại trừ gửi (gateSendExclusion): cấu hình / dữ kiện DB qua RPC V504; tag Zalo từ ngữ cảnh tag của data (getSendExclusionLabels,
     // dùng chung với gắn tag), trạng thái kết bạn như getFriendRequestStatus của bộ cũ. Lỗi Zalo là lỗi đọc (chưa gửi gì).
-    sendExclusionSnapshot: ctx => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'snapshot', {},
+    sendExclusionSnapshot: ctx => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'snapshot', { clientVersion: SEND_EXCLUSION_CLIENT_VERSION },
+      { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
+    // V654: danh sách của Zalo khác, Nhóm data, chiến dịch đã gửi, khối Zalo khác (một lần mỗi data, xác thực bằng lease).
+    sendExclusionRemote: (ctx, payload) => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'remote', { ...payload },
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
     sendExclusionFacts: (ctx, payload) => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'facts', { ...payload },
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),

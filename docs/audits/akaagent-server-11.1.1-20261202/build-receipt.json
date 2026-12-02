@@ -1,0 +1,150 @@
+{
+ "product": "akaAgent Zalo Server (App Server nội bộ)",
+ "version": "11.1.1",
+ "date_vn": "2026-12-02",
+ "request": "anh: \"build đi\" sau khi merge #877",
+ "source": {
+  "branch": "claude/release-server-11.1.1",
+  "head": "11a95157b1a1faaf8d6dffabb1bf2f4da422eaa2",
+  "base_dev_3": "a6a0c897b02d782f2cff7c0b4160af494268f6b7",
+  "version_commit_only_changes": [
+   "package.json",
+   "package-lock.json",
+   "version.txt"
+  ]
+ },
+ "previous_server": {
+  "version": "11.1.0",
+  "source_commit": "367808f6",
+  "on_vps": true
+ },
+ "build": {
+  "command": "npm run build:server:win:private",
+  "time_vn": "2026-12-02 12:45:54 / 2026-12-02 12:46:43",
+  "exit_code": 0
+ },
+ "installer": {
+  "file": "dist-server/private/2026-12-02T05-45-54-447Z/akaAgent-Zalo-Server-Internal-Setup-11.1.1.exe",
+  "copy": "dist-server/akaAgent-Zalo-Server-Internal-Setup-11.1.1.exe (+ .sha256)",
+  "bytes": 140693123,
+  "sha256": "8e86368545d2a5e4250ac75e76db53d0e93f24c163624697b46e366e644c56cc"
+ },
+ "verify_private_server_build": {
+  "windows_x64": true,
+  "installer_payload_parity": true,
+  "clean_host_credential_loading": true,
+  "server_main_parity": true,
+  "credential_absent_from_source_desktop_and_js": true,
+  "source_and_output_files_scanned": 5744,
+  "git_ignored": true,
+  "existing_server_installers_unchanged": true,
+  "host_native_restored": true
+ },
+ "package_checks": {
+  "asar_package_version": "11.1.1",
+  "asar_main": "out-server/main/index.js",
+  "resources_version_txt": "11.1.1",
+  "markers": {
+   "limiter_env": true,
+   "health_dbQueueMax": true,
+   "health_dbWaitMaxMs": true,
+   "limiter_default_150": true,
+   "scheduler_rethrow": true,
+   "log_rotate_retry": true
+  },
+  "pe_has_11_1_1_utf16": true,
+  "pe_machine": "8664"
+ },
+ "checks_summary": [
+  "00-typecheck-node | 12:44:00-12:44:07 VN | exit=0",
+  "00-typecheck-web | 12:44:07-12:44:42 VN | exit=0",
+  "00-typecheck-node-full | 12:44:42-12:44:48 VN | exit=0",
+  "00-typecheck-web-full | 12:44:48-12:45:22 VN | exit=0",
+  "03-server-db-request-limiter-smoke | 12:45:22-12:45:23 VN | exit=0",
+  "03-server-rest-request-reduction-smoke | 12:45:23-12:45:23 VN | exit=0",
+  "03-server-health-monitor-smoke | 12:45:23-12:45:32 VN | exit=0",
+  "03-engine-v2-server-runtime-runner-smoke | 12:45:32-12:45:35 VN | exit=0",
+  "03-engine-v2-server-runtime-scheduler-smoke | 12:45:35-12:45:39 VN | exit=0",
+  "03-engine-v2-server-runtime-v667-smoke | 12:45:39-12:45:42 VN | exit=0"
+ ],
+ "manifest": {
+  "files": 2321,
+  "sha256_before": "383d95fa3c2b11549f827a82bef088fd901214e67553288712907d00a633f3e9",
+  "identical_after": true
+ },
+ "server_graph": {
+  "graph_files": 280,
+  "changed_since_server_1110": [
+   "src/main/data/serverRequestLimiter.ts",
+   "src/main/data/supabaseClient.ts",
+   "src/main/services/campaignScheduler.ts",
+   "src/server/main/index.ts",
+   "src/server/main/serverFileLogger.ts",
+   "src/server/main/serverHealthMonitor.ts"
+  ]
+ },
+ "native_restored": true,
+ "desktop_built": false,
+ "installed_on_vps": {
+  "at_vn": "2026-12-02 12:53:16",
+  "by": "anh",
+  "checked_vn": "2026-12-02 12:55",
+  "version_txt": "11.1.1",
+  "server_log_rotated": {
+   "server_log_mb": 0.1,
+   "server_log_1_mb": 111.5
+  },
+  "server_health_1254_1255": {
+   "inflight": [
+    53,
+    32
+   ],
+   "dbActive": [
+    48,
+    28
+   ],
+   "dbQueued": [
+    0,
+    0
+   ],
+   "dbP99Ms": [
+    539,
+    503
+   ],
+   "connErr": [
+    0,
+    0
+   ]
+  },
+  "edge_logs_4xx_5xx": 0
+ },
+ "published": false,
+ "windows_runtime_tested": false,
+ "release_checks": {
+  "command": "node scripts/release-checks/run.cjs --work dist/build-server-11.1.1-work/checks --base 367808f6 --jobs 5",
+  "minutes": 4.8,
+  "total": 193,
+  "ok": 183,
+  "known": 4,
+  "unexplained": 6,
+  "skipped_unchanged": 27,
+  "skipped_missing": 16,
+  "unexplained_detail": {
+   "server-rest-smoke": "bản chép dựng lại loadPendingCampaignsForTick thiếu isSchedulerConnectivityError (#877); sửa ở claude/release-checks-limiter-harness, chạy lại đạt",
+   "session-clock-skew-smoke": "bản chép dựng lại supabaseClient.ts thiếu mock ./serverRequestLimiter (#877); sửa ở claude/release-checks-limiter-harness, chạy lại đạt",
+   "post-bump-rotation-smoke": "môi trường: thiếu @electric-sql/pglite",
+   "repeat-runtime-e2e": "môi trường: thiếu ../akaAgentWebApp cạnh worktree",
+   "zalo-tag-fly-fuzz": "môi trường: thiếu ../akaagentchatapi/node_modules/esbuild",
+   "send-exclusion-smoke-test": "môi trường: thiếu ../akaAgentChatApi cạnh worktree"
+  },
+  "rerun_after_harness_fix": {
+   "only": [
+    "server-rest-smoke",
+    "session-clock-skew-smoke",
+    "server-db-request-limiter-smoke",
+    "server-health-monitor-smoke"
+   ],
+   "ok": 4
+  }
+ }
+}

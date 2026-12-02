@@ -19,9 +19,18 @@ if (!process.versions.electron) {
 const { build } = require('esbuild')
 const { startCluster } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 const { buildFacebookFixture, applyFacebookMigrations, FACEBOOK_POLICY_MIGRATIONS, applyV563SignsOnly, applyV575 } = require('./fixture.cjs')
+const V659 = require('../build-v659-sql.cjs')
+const V687 = require('../build-v687-sql.cjs')
+const V689 = require('../build-v689-sql.cjs')
+const V690 = require('../build-v690-sql.cjs')
 const V563 = require('../build-v563-sql.cjs')
 const V575 = require('../build-v575-sql.cjs')
 const V597 = require('../build-v597-sql.cjs')
+const V603 = require('../build-v603-sql.cjs')
+const V616 = require('../build-v616-sql.cjs')
+const V617 = require('../build-v617-sql.cjs')
+const V683 = require('../build-v683-sql.cjs')
+const V703 = require('../build-v703-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -52,7 +61,11 @@ module.exports = electron`,
     isZaloServerUser: () => false, isZaloShowWebUser: () => false, isCurrentUserZaloShowWeb: () => false, isCurrentUserZaloServerEnabled: () => false }`,
   workflowV2Repository: `module.exports = { getWorkflow: async id => globalThis.__fbTest.workflows.get(Number(id)) || null,
     getWorkflowByName: async name => [...globalThis.__fbTest.workflows.values()].find(w => w.name === name) || null }`,
-  blockRepository: `module.exports = { getBlock: async id => globalThis.__fbTest.blocks.get(Number(id)) || null }`,
+  // readError: yêu cầu đọc block hỏng (mạng) như blockRepository thật khi throwOnError.
+  blockRepository: `module.exports = { getBlock: async (id, options = {}) => {
+    const t = globalThis.__fbTest; t.blockReads = (t.blockReads || 0) + 1
+    if (t.blockReadError && t.blockReadError(Number(id))) { if (options.throwOnError) throw new Error('TypeError: fetch failed'); return null }
+    return t.blocks.get(Number(id)) || null } }`,
   runV2Repository: `module.exports = {
     createRun: async run => { const t = globalThis.__fbTest; t.runs.push({ ...run }); return t.runs.length },
     updateRun: async (id, patch) => { Object.assign(globalThis.__fbTest.runs[id - 1], patch) },
@@ -137,7 +150,8 @@ const FAKE_PAGE_DOM = '<!DOCTYPE html>\n<html lang="vi"><body><div role="main"><
 class FakePage {
   constructor(scenario) {
     this.scenario = scenario
-    this.url = 'https://www.facebook.com/groups/g1/'
+    // scenario.url: trang chạy ngầm đang mở từ đầu lượt (vd Facebook đã chuyển sang trang xác minh / đăng nhập, câu 533).
+    this.url = scenario.url ?? 'https://www.facebook.com/groups/g1/'
     this.clicks = []
     this.destroyed = false
     this.hangs = []
@@ -151,7 +165,11 @@ class FakePage {
     if (this.scenario.missing?.includes(sel)) throw new Error('waitForSelector timeout: ' + sel)
     return true
   }
-  async $(sel) { return this.scenario.missing?.includes(sel) ? null : { xpath: sel } }
+  async $(sel) {
+    // V616: nút OK của bảng giới thiệu "Bài viết ẩn danh" chỉ có sau khi bấm công tắc (kịch bản đặt anon.okVisible).
+    if (sel === ELEMENTS.fb_group_post_anonymous_intro_ok) return this.scenario.anon?.okVisible ? { xpath: sel } : null
+    return this.scenario.missing?.includes(sel) ? null : { xpath: sel }
+  }
   async click(sel) {
     if (this.destroyed) throw new Error('Browser page is not connected')
     if (this.scenario.hangOn === sel) return this.hang()
@@ -163,17 +181,36 @@ class FakePage {
     if (this.scenario.checkpointAfterClick === sel) { this.url = 'https://www.facebook.com/checkpoint/1501092823525282/'; throw new Error('Element not found: ' + sel) }
   }
   async type() { if (this.destroyed) throw new Error('Browser page is not connected') }
+  // V659: lỗi mở trang của Chromium ("ERR_X (-n) loading '<url>'"), như page.navigate production khi mạng / proxy hỏng.
+  async navigate(url) {
+    if (this.destroyed) throw new Error('Browser page is not connected')
+    if (this.scenario.navigateError) throw new Error(`${this.scenario.navigateError} loading '${url}'`)
+    // Câu 631: mở trang chủ mà Facebook chuyển sang trang xác minh / đăng nhập.
+    this.url = this.scenario.redirectTo ?? url
+  }
   async captureJpeg() { return Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]) }
   async press(key) { this.clicks.push('press:' + key) }
-  async evaluate(code) {
+  async evaluate(code, ...args) {
     if (this.destroyed) throw new Error('Browser page is not connected')
     this.scenario.onEvaluate?.(code)
+    // V703: code block 2871 thật (hasVisibleElement): kịch bản trả trạng thái trang theo tên phần tử.
+    if (this.scenario.visible && String(code).includes('xpathAll(selector).some(isVisible)')) {
+      return this.scenario.visible(String(args[0]).replace('//missing-', '')) === true
+    }
+    // V616: block đọc trạng thái công tắc "Đăng ẩn danh" (missing / off / on) bằng XPath trong trang.
+    if (String(code).includes("getAttribute('aria-checked')")) return this.scenario.anon?.state ?? 'missing'
     // Thời gian block chờ (helpers.sleep có tín hiệu huỷ) trước khi làm tiếp: ca lượt bị ngắt từ ngoài khi block đang chờ.
     if (code === 'typeWaitMs' || code === 'verifyWaitMs' || code === 'sendWaitMs') return this.scenario[code] ?? null
     if (code === 'formClosed') return this.scenario.formClosed !== false
     // Câu block 2871 trả khi hết giờ mà form chưa đóng (V597: câu riêng khi thấy chữ đỏ của Facebook trong hộp Tạo bài viết).
     if (code === 'verifyMessage') return this.scenario.verifyMessage ?? null
     if (code === 'typeError') return this.scenario.typeError ?? null
+    // V659: câu lỗi của bước đọc tên danh tính Page (lỗi trên trang, sau khi mở trang chủ được).
+    if (code === 'identityError') return this.scenario.identityError ?? null
+    // Câu 605: câu block chuyển Page trả khi không chuyển được (ok:false, không ném).
+    if (code === 'switchError') return this.scenario.switchError ?? null
+    if (code === 'identityIsPage') return this.scenario.identityIsPage ?? false
+    if (code === 'joined') return this.scenario.joined === true
     if (code === 'postLink') return this.scenario.postLink ?? ''
     // Bản đọc chữ trên trang để so dấu hiệu lỗi (errorSigns.ts PAGE_SIGN_TEXTS_SCRIPT).
     if (String(code).includes('aka:page-sign-texts')) { this.pageSignReads = (this.pageSignReads ?? 0) + 1; return this.scenario.pageTexts ?? [] }
@@ -193,7 +230,8 @@ const ELEMENTS = {
   fb_composer_editor: '//div[@contenteditable="true"][@role="textbox"]',
   fb_post_button: '//div[@aria-label="Đăng"][@role="button"]',
   fb_comment_box: '(//div[@role="textbox"][@aria-label="Viết bình luận"])[1]',
-  fb_group_feed: '//div[@role="feed"]'
+  fb_group_feed: '//div[@role="feed"]',
+  ...Object.fromEntries(V616.ELEMENTS.map(e => [e.name, e.xpath]))
 }
 
 // Block giả có cùng hình dạng đầu ra với block production (đọc 16/11/2026: 27, 30, 2624, 34).
@@ -387,9 +425,16 @@ const suggestWorkflow = () => ({ id: SUGGEST_WORKFLOW_ID, name: 'Nhắn tin UID'
   nodes: [{ id: 'collect', blockId: 9651, blockName: 'fb_collect_suggested_friends_test', config: {} }] })
 const uidWorkflow = () => ({ id: UID_WORKFLOW_ID, name: '[engine] Nhắn tin UID', defaultVariables: {}, edges: [],
   nodes: [{ id: 'send', blockId: 9652, blockName: 'fb_send_message', config: {} }] })
+// Nhắn tin bạn bè (V603, câu 570: chiến dịch 45597 là loại này): workflow "[engine]" riêng dùng chung block gửi tin; danh mục bước theo workflow
+// ghi thao tác fb_message_friend, mức cam kết 2, gửi bằng Enter như production (bước 15 / workflow 323).
+const FRIEND_WORKFLOW_ID = 5008
+const friendWorkflow = () => ({ id: FRIEND_WORKFLOW_ID, name: '[engine] Nhắn tin bạn bè', defaultVariables: {}, edges: [],
+  nodes: [{ id: 'send', blockId: 9652, blockName: 'fb_send_message', config: {} }] })
 
 // Đăng trang cá nhân: loại không có dòng data, mỗi mốc lịch một lượt (V558 campaign_slot). Dòng lịch sử "Đăng bài" của bộ cũ lấy từ
 // bước fb_click_post_button thành công (posted: true).
+const INBOX_WORKFLOW_ID = 5010, INBOX_BLOCK_ID = 9761, COMMENT2_BLOCK_ID = 9762
+const JOIN_WORKFLOW_ID = 5009, JOIN_BLOCK_ID = 9751, JOIN_AFTER_BLOCK_ID = 9752
 const TIMELINE_WORKFLOW_ID = 5002
 const timelineWorkflow = () => ({
   id: TIMELINE_WORKFLOW_ID, name: '[engine] Đăng trang cá nhân', defaultVariables: {}, edges: [
@@ -445,9 +490,29 @@ async function main() {
     await db.query(`INSERT INTO public.auto_engine_workflows (purpose, workflow_id) VALUES ('facebook_message_uid', $1)`, [UID_WORKFLOW_ID])
     await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, step_kind, action_code, commit_level, send_ops)
       VALUES (9652, 'delivery', 'fb_message_stranger', 1, '[]')`)
+    await db.query(`INSERT INTO public.auto_workflows (id, name, nodes, edges) VALUES ($1, '[engine] Nhắn tin bạn bè', '[]', '[]')`, [FRIEND_WORKFLOW_ID])
+    await db.query(`INSERT INTO public.auto_engine_workflows (purpose, workflow_id) VALUES ('facebook_message_friend', $1)`, [FRIEND_WORKFLOW_ID])
+    await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, workflow_id, step_kind, action_code, commit_level, send_ops)
+      VALUES (9652, $1, 'delivery', 'fb_message_friend', 2, '["press:Enter"]')`, [FRIEND_WORKFLOW_ID])
     // Cùng block nút Đăng, riêng workflow trang cá nhân: thao tác của mốc là fb_post_my_profile (dòng ghi đè theo workflow).
     await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, workflow_id, step_kind, action_code, commit_level, send_ops)
       VALUES (30, $1, 'delivery', 'fb_post_my_profile', 2, '["click:fb_post_button"]')`, [TIMELINE_WORKFLOW_ID])
+
+    // Tham gia nhóm (V689): workflow nạp vào globalThis.__fbTest.workflows trong ca; danh mục phải có trước lúc bộ chạy nạp.
+    for (const id of [JOIN_BLOCK_ID, JOIN_AFTER_BLOCK_ID]) await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES ($1, $2, '') ON CONFLICT (id) DO NOTHING`, [id, `v689_${id}`])
+    await db.query(`INSERT INTO public.auto_workflows (id, name, nodes, edges) VALUES ($1, '[engine] Tham gia nhóm thử', '[]', '[]')`, [JOIN_WORKFLOW_ID])
+    await db.query(`INSERT INTO public.auto_engine_workflows (purpose, workflow_id) VALUES ('facebook_join_group', $1)`, [JOIN_WORKFLOW_ID])
+    await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, step_kind, action_code, commit_level, send_ops) VALUES ($1, 'idempotent', 'fb_join_group', 1, '[]')`, [JOIN_BLOCK_ID])
+
+    // Comment mức 2 (dấu theo Enter) như bước comment production (V690).
+    await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES ($1, 'v690_comment', '') ON CONFLICT (id) DO NOTHING`, [COMMENT2_BLOCK_ID])
+    await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, step_kind, action_code, commit_level, send_ops) VALUES ($1, 'delivery', 'fb_comment', 2, '["press:Enter"]')`, [COMMENT2_BLOCK_ID])
+    // Nhắn khách inbox Page (V690): mốc gửi ghi dấu trước cả block (mức 1) như bước 20 production.
+    await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES ($1, 'v690_inbox', '') ON CONFLICT (id) DO NOTHING`, [INBOX_BLOCK_ID])
+    await db.query(`INSERT INTO public.auto_workflows (id, name, nodes, edges) VALUES ($1, '[engine] Nhắn khách inbox Page thử', '[]', '[]')`, [INBOX_WORKFLOW_ID])
+    await db.query(`INSERT INTO public.auto_engine_workflows (purpose, workflow_id) VALUES ('facebook_page_to_message', $1)`, [INBOX_WORKFLOW_ID])
+    await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, step_kind, action_code, commit_level, send_ops, result_mode)
+      VALUES ($1, 'delivery', 'fb_message_page_inbox_customer', 1, '[]', 'action_result')`, [INBOX_BLOCK_ID])
 
     const facadeCalls = []
     globalThis.__fbTest = {
@@ -458,7 +523,7 @@ async function main() {
         .map(b => [b.id, { ...b, configSchema: [], defaultConfig: {}, isBuiltin: false }])),
       workflows: new Map([[WORKFLOW_ID, workflow()], [TIMELINE_WORKFLOW_ID, timelineWorkflow()], [INVITE_WORKFLOW_ID, inviteWorkflow()],
         [FIND_WORKFLOW_ID, findWorkflow()], [NEWSFEED_WORKFLOW_ID, newsfeedWorkflow()], [SUGGEST_WORKFLOW_ID, suggestWorkflow()],
-        [UID_WORKFLOW_ID, uidWorkflow()]]),
+        [UID_WORKFLOW_ID, uidWorkflow()], [FRIEND_WORKFLOW_ID, friendWorkflow()]]),
       runtimeSettings: null
     }
     const progress = []
@@ -846,6 +911,188 @@ async function main() {
       const acc = await one('SELECT login_status, status FROM public.auto_accounts WHERE id = $1', [entry.account.id])
       assert.equal(acc.login_status, 'checkpoint'); assert.notEqual(acc.status, 'tạm dừng')
       assert.equal((await one(`SELECT count(*)::int AS n FROM public.auto_account_action_status WHERE account_id = $1 AND is_disable`, [entry.account.id])).n, 0)
+    })
+
+    // Câu 533 / 602 của bộ kiểm lỗi (21/11/2026): block bắt lỗi chờ phần tử rồi tự trả mã lỗi (actionResult, bước "thành công") khi trang chạy
+    // ngầm đang ở trang xác minh / đăng nhập. Trước bản sửa bộ lập lịch chỉ đọc trang khi bước lỗi nên lấy mã của block (FB41 / FB40): data đóng,
+    // cộng chuỗi, tài khoản vẫn "đã đăng nhập". Q6: chưa gửi thì trang xác minh là FB04, trang đăng nhập là FB43 (data về hàng đợi, đổi trạng
+    // thái đăng nhập); đã ghi dấu mà chưa rõ gửi chưa thì giữ mã của block.
+    const CHECKPOINT_PAGE = 'https://www.facebook.com/checkpoint/1501092823525282/?next=https%3A%2F%2Fwww.facebook.com%2Fgroups%2Fg1%2F'
+    const LOGIN_PAGE = 'https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Fgroups%2Fg1%2F'
+    const loginStatus = async id => (await one('SELECT login_status FROM public.auto_accounts WHERE id = $1', [id])).login_status
+    // Như block 2869 production trước V607: không thấy ô bình luận thì trả actionResult (mã của block, chưa gửi) thay vì ném lỗi.
+    const commentResultBlock = ({ errorCode, reason, operationState = 'not_committed' }) => `
+const box = await helpers.element('fb_comment_box')
+try { await page.waitForSelector(box, { timeout: 100 }) } catch (cause) {
+  const message = ${JSON.stringify(reason === 'checkpoint' ? 'Facebook yêu cầu xác minh tài khoản (checkpoint)' : 'Không tìm thấy ô bình luận trên bài')}
+  return { commented: false, commentFailed: true, position: 1, error: message, actionResult: { actionCode: 'fb_comment', statusCode: 'campaign_detail_error',
+    errorCode: ${JSON.stringify(errorCode)}, inputDataId: vars.inputDataId ?? null, operationState: ${JSON.stringify(operationState)}, message,
+    data: { reason: ${JSON.stringify(reason)}, url: '', source: 'fb_comment_current_post' } } }
+}
+await page.click(box)
+await page.press('Enter')
+return { commented: true, position: 1, text: 'Bình luận 1' }`
+    const withCommentBlock = async (code, fn) => {
+      const blocks = globalThis.__fbTest.blocks
+      const workflows = globalThis.__fbTest.workflows
+      const originalBlock = blocks.get(34)
+      const originalWorkflow = workflows.get(WORKFLOW_ID)
+      blocks.set(34, { ...originalBlock, code })
+      workflows.set(WORKFLOW_ID, commentOnlyWorkflow())
+      try { await fn() } finally { blocks.set(34, originalBlock); workflows.set(WORKFLOW_ID, originalWorkflow) }
+    }
+
+    await check('câu 533: không mở được ô đăng bài trên trang xác minh (block tự trả FB40): FB04, data về hàng đợi, tài khoản checkpoint', async () => {
+      const entry = await makeCampaign()
+      const { page: fake } = await run(entry, { url: CHECKPOINT_PAGE, missing: [ELEMENTS.fb_composer_button] })
+      const out = await outcomes(entry.campaign.id)
+      assert.deepEqual(out.map(o => [o.action_code, o.phase, o.error_code, o.signal.code]),
+        [['fb_post_group', 'before_send', 'err_fb_checkpoint', 'fb_checkpoint']], JSON.stringify(out))
+      assert.deepEqual(await details(entry.campaign.id), [], 'FB04 không ghi dòng lịch sử (chính sách 281: suppress)')
+      assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý', 'data chưa gửi về hàng đợi')
+      assert.equal(await loginStatus(entry.account.id), 'checkpoint')
+      assert.equal(fake.clicks.length, 0)
+      assert.equal(fake.pageSignReads ?? 0, 0, 'đã biết trang xác minh thì không đọc chữ dấu hiệu')
+    })
+
+    await check('câu 533: không mở được ô đăng bài trên trang đăng nhập (block tự trả FB40): FB43, data về hàng đợi, tài khoản chưa đăng nhập', async () => {
+      const entry = await makeCampaign()
+      await run(entry, { url: LOGIN_PAGE, missing: [ELEMENTS.fb_composer_button] })
+      const out = await outcomes(entry.campaign.id)
+      assert.deepEqual(out.map(o => [o.action_code, o.phase, o.error_code, o.signal.code]),
+        [['fb_post_group', 'before_send', 'err_engine_fb_logged_out', 'fb_logged_out']], JSON.stringify(out))
+      assert.deepEqual(await details(entry.campaign.id), [])
+      assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+      assert.equal(await loginStatus(entry.account.id), 'chưa đăng nhập')
+    })
+
+    await check('câu 533: block comment bản trước V607 trả FB41 trên trang xác minh: FB04, data về hàng đợi, không cộng chuỗi, tài khoản checkpoint', async () => {
+      await withCommentBlock(commentResultBlock({ errorCode: 'err_fb_comment_box_not_found', reason: 'checkpoint' }), async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry, { url: CHECKPOINT_PAGE, missing: [ELEMENTS.fb_comment_box] })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.action_code, o.phase, o.error_code, o.signal.code]),
+          [['fb_comment', 'before_send', 'err_fb_checkpoint', 'fb_checkpoint']], JSON.stringify(out))
+        assert.deepEqual(await details(entry.campaign.id), [])
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+        assert.equal(await loginStatus(entry.account.id), 'checkpoint')
+        const streak = await one(`SELECT count_consecutive_bad_targets AS n FROM public.auto_campaign_error_state WHERE campaign_id = $1`, [entry.campaign.id])
+        assert.ok(!streak || Number(streak.n) === 0, JSON.stringify(streak))
+      })
+    })
+
+    await check('câu 533: block comment bản V607 trả thẳng err_fb_checkpoint (máy chưa có bản sửa bộ lập lịch vẫn ra FB04 qua đường mã block)', async () => {
+      await withCommentBlock(commentResultBlock({ errorCode: 'err_fb_checkpoint', reason: 'checkpoint' }), async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry, { url: CHECKPOINT_PAGE, missing: [ELEMENTS.fb_comment_box] })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.action_code, o.phase, o.error_code]), [['fb_comment', 'before_send', 'err_fb_checkpoint']], JSON.stringify(out))
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+        assert.equal(await loginStatus(entry.account.id), 'checkpoint')
+      })
+    })
+
+    await check('câu 533: trang thường thì mã block trả giữ nguyên (FB41 khi comment, FB40 khi không mở được ô đăng bài)', async () => {
+      await withCommentBlock(commentResultBlock({ errorCode: 'err_fb_comment_box_not_found', reason: 'unknown' }), async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry, { missing: [ELEMENTS.fb_comment_box] })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.action_code, o.phase, o.error_code]), [['fb_comment', 'before_send', 'err_fb_comment_box_not_found']], JSON.stringify(out))
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
+        assert.equal(await loginStatus(entry.account.id), 'đã đăng nhập')
+      })
+      const post = await makeCampaign()
+      await run(post, { missing: [ELEMENTS.fb_composer_button] })
+      assert.deepEqual((await outcomes(post.campaign.id)).map(o => o.error_code), ['err_fb_group_composer_editor_not_found'])
+      assert.equal(await loginStatus(post.account.id), 'đã đăng nhập')
+    })
+
+    await check('câu 533: mã block trả khi chưa rõ đã gửi (operationState unknown) trên trang xác minh: giữ mã của block, không đổi FB04', async () => {
+      await withCommentBlock(commentResultBlock({ errorCode: 'err_fb_comment_box_not_found', reason: 'checkpoint', operationState: 'unknown' }), async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry, { url: CHECKPOINT_PAGE, missing: [ELEMENTS.fb_comment_box] })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.action_code, o.phase, o.error_code]), [['fb_comment', 'in_flight', 'err_fb_comment_box_not_found']], JSON.stringify(out))
+        assert.equal(await loginStatus(entry.account.id), 'đã đăng nhập')
+      })
+    })
+
+    // Câu 639 / 3300 / 6279 của bộ kiểm lỗi (26/11/2026): comment seeding mở nhóm mà Facebook chuyển sang trang xác minh / đăng nhập; trang vẫn có
+    // vùng chính nên không bước nào lỗi, bước chuẩn bị bài quét 0 bài, vòng comment 0 lần, workflow "xong" mà không có kết quả nào. Trước bản sửa
+    // mục 6a của bộ lập lịch báo FB45 (data hoàn thành, tài khoản không đổi) nên tài khoản đang bị xác minh nhận hết data này tới data khác. Q6:
+    // trang xác minh → FB04, trang đăng nhập → FB43 (data về hàng đợi, đổi trạng thái đăng nhập); trang thường vẫn FB45 như bộ cũ.
+    const SEEDING_PREP_ID = 9658
+    const seedingPrepBlock = code => ({ id: SEEDING_PREP_ID, name: 'fb_prepare_seeding_iterations', code, configSchema: [], defaultConfig: {}, isBuiltin: false })
+    const seedingLikeWorkflow = () => ({
+      id: WORKFLOW_ID, name: '[engine] Đăng nhóm', defaultVariables: {}, edges: [
+        { id: 's1', source: 'prepare_iters', target: 'loop_comment' }, { id: 's2', source: 'loop_comment', target: 'comment', sourceHandle: 'body' }
+      ],
+      nodes: [
+        { id: 'prepare_iters', blockId: SEEDING_PREP_ID, blockName: 'fb_prepare_seeding_iterations', config: {} },
+        { id: 'loop_comment', blockId: 0, blockName: 'loop', systemType: 'loop',
+          config: { loopType: 'forEach', itemsExpr: '(input && Array.isArray(input.commentIterations)) ? input.commentIterations : []' } },
+        { id: 'comment', blockId: 34, blockName: 'fb_comment_at_position', config: {} }
+      ]
+    })
+    // Như block 2859 production (V641): trang không có bài thì trả 0 bài, không lỗi, không mã.
+    const PREP_NO_POSTS = `return { commentIterations: [], totalCount: 0, matchedCount: 0, scannedCount: 0, stopReason: 'no_new_posts' }`
+    // Như block 2859 bản V658: trang xác minh thì trả mã FB04 chưa gửi kèm 0 bài.
+    const PREP_V658_CHECKPOINT = `return { commentIterations: [], scannedCount: 0, matchedCount: 0, stopReason: 'checkpoint', actionResult: { actionCode: 'fb_comment',
+      statusCode: 'campaign_detail_error', errorCode: 'err_fb_checkpoint', inputDataId: vars.inputDataId ?? null, operationState: 'not_committed',
+      message: 'Facebook yêu cầu xác minh tài khoản (checkpoint)', data: { reason: 'checkpoint', url: '', source: 'fb_prepare_seeding_iterations' } } }`
+    const withSeedingWorkflow = async (code, fn) => {
+      const blocks = globalThis.__fbTest.blocks
+      const workflows = globalThis.__fbTest.workflows
+      const originalWorkflow = workflows.get(WORKFLOW_ID)
+      blocks.set(SEEDING_PREP_ID, seedingPrepBlock(code))
+      workflows.set(WORKFLOW_ID, seedingLikeWorkflow())
+      try { await fn() } finally { blocks.delete(SEEDING_PREP_ID); workflows.set(WORKFLOW_ID, originalWorkflow) }
+    }
+
+    await check('câu 6279: seeding xong không có kết quả trên trang xác minh (mục 6a): FB04, data về hàng đợi, tài khoản checkpoint, không FB45', async () => {
+      await withSeedingWorkflow(PREP_NO_POSTS, async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry, { url: CHECKPOINT_PAGE })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.phase, o.error_code, o.signal.code]), [['before_send', 'err_fb_checkpoint', 'fb_checkpoint']], JSON.stringify(out))
+        assert.deepEqual(await details(entry.campaign.id), [], 'FB04 không ghi dòng lịch sử')
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý', 'data chưa gửi về hàng đợi')
+        assert.equal(await loginStatus(entry.account.id), 'checkpoint')
+      })
+    })
+
+    await check('câu 6279: seeding xong không có kết quả trên trang đăng nhập (mục 6a): FB43, data về hàng đợi, tài khoản chưa đăng nhập', async () => {
+      await withSeedingWorkflow(PREP_NO_POSTS, async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry, { url: LOGIN_PAGE })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.phase, o.error_code, o.signal.code]), [['before_send', 'err_engine_fb_logged_out', 'fb_logged_out']], JSON.stringify(out))
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+        assert.equal(await loginStatus(entry.account.id), 'chưa đăng nhập')
+      })
+    })
+
+    await check('câu 6279: seeding xong không có kết quả trên trang nhóm: FB45 như bộ cũ (data hoàn thành, tài khoản không đổi)', async () => {
+      await withSeedingWorkflow(PREP_NO_POSTS, async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry)
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.phase, o.error_code]), [['before_send', 'err_engine_fb_no_history']], JSON.stringify(out))
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
+        assert.equal(await loginStatus(entry.account.id), 'đã đăng nhập')
+      })
+    })
+
+    await check('câu 6279: bước chuẩn bị bài bản V658 trả thẳng FB04 (bước không nằm trong danh mục): FB04 qua đường mã block, cả trên bộ lập lịch cũ', async () => {
+      await withSeedingWorkflow(PREP_V658_CHECKPOINT, async () => {
+        const entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+        await run(entry, { url: CHECKPOINT_PAGE })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.phase, o.error_code]), [['before_send', 'err_fb_checkpoint']], JSON.stringify(out))
+        assert.deepEqual(await details(entry.campaign.id), [])
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+        assert.equal(await loginStatus(entry.account.id), 'checkpoint')
+      })
     })
 
     await check('block treo: quá ngưỡng không thao tác thì đóng cửa sổ ẩn, mốc không rõ kết quả (SYS04), lượt kết thúc', async () => {
@@ -1251,6 +1498,64 @@ return { commented: true, position: vars.loopIndex + 1, text: 'Bình luận ' + 
       }
     })
 
+    // V688 (30/11/2026, câu 17364): comment seeding mở thẳng link bài đã chọn khi không bấm được ô đúng bài. Block thật kiểm ở v688-smoke.cjs; ở đây
+    // kiểm bộ lập lịch với đúng hình dạng kết quả của block: FB04 chưa gửi ở trang xác minh, FB41 như hôm nay, trường theo dõi thêm trong kết quả bước.
+    const SEEDING_V688_COMMENT = `
+const item = vars.loopItem || {}
+if (item.go === 'link') {
+  await page.navigate(item.postUrl)
+  const message = 'Facebook yêu cầu xác minh tài khoản (checkpoint)'
+  return { commented: false, commentFailed: true, position: item.position, text: 'x', imageCount: 0, error: message,
+    actionResult: { actionCode: 'fb_comment', statusCode: 'campaign_detail_error', errorCode: 'err_fb_checkpoint', inputDataId: vars.inputDataId ?? null,
+      operationState: 'not_committed', message, data: { reason: 'checkpoint', url: '', source: 'fb_comment_at_position' } } }
+}
+if (item.go === 'missing') return { commented: false, commentFailed: true, position: item.position, text: 'x', imageCount: 0,
+  error: "waitForSelector timeout: //*[@role='dialog']//*[@role='textbox']", rewrittenContent: false }
+await page.press('Enter')
+return { commented: true, commentUrl: '', position: item.position, text: 'Bình luận', imageCount: 0, commentPostId: '111', commentTarget: 'feed' }`
+    const runSeedingV688 = async (iterations, scenario = {}) => {
+      const blocks = globalThis.__fbTest.blocks
+      const originalComment = blocks.get(34)
+      blocks.set(34, { ...originalComment, code: SEEDING_V688_COMMENT })
+      globalThis.__fbTest.runtimeSettings = { errorSigns: v575Signs }
+      let entry
+      try {
+        await withSeedingWorkflow(`return { commentIterations: ${JSON.stringify(iterations)}, scannedCount: 9, matchedCount: ${iterations.length} }`, async () => {
+          entry = await makeCampaign({ extra: { commentType: 'all', commentCount: 1 } })
+          await run(entry, scenario)
+        })
+      } finally {
+        blocks.set(34, originalComment)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+      return { entry, outs: await outcomes(entry.campaign.id), rows: await details(entry.campaign.id), data: await inputs(entry.campaign.id), login: await loginStatus(entry.account.id) }
+    }
+    const POST_LINK = 'https://www.facebook.com/groups/1/posts/111/'
+
+    await check('V688: mở link bài ra trang xác minh khi chưa comment bài nào: FB04, data về hàng đợi, tài khoản checkpoint, không dòng lịch sử', async () => {
+      const r = await runSeedingV688([{ position: 3, postUrl: POST_LINK, go: 'link' }], { redirectTo: CHECKPOINT_PAGE })
+      assert.deepEqual(r.outs.map(o => [o.action_code, o.phase, o.error_code]), [['fb_comment', 'before_send', 'err_fb_checkpoint']], JSON.stringify(r.outs))
+      assert.deepEqual(r.rows, [])
+      assert.equal(r.data[0].status, 'chờ xử lý')
+      assert.equal(r.login, 'checkpoint')
+    })
+
+    await check('V688: đã comment bài đầu rồi mở link bài sau ra trang xác minh: giữ dòng thành công, data không chạy lại (không comment trùng), tài khoản checkpoint', async () => {
+      const r = await runSeedingV688([{ position: 1, postUrl: POST_LINK }, { position: 4, postUrl: POST_LINK, go: 'link' }], { redirectTo: CHECKPOINT_PAGE })
+      assert.deepEqual(r.rows.map(d => [d.action_code, d.status]), [['fb_comment', 'thành công']], JSON.stringify(r.rows))
+      assert.notEqual(r.data[0].status, 'chờ xử lý', JSON.stringify(r.data))
+      assert.equal(r.login, 'checkpoint')
+    })
+
+    await check('V688: bài sau không ra đúng bài: FB41 như hôm nay, câu không có XPath, bài đầu vẫn thành công, data hoàn thành', async () => {
+      const r = await runSeedingV688([{ position: 1, postUrl: POST_LINK }, { position: 4, postUrl: POST_LINK, go: 'missing' }])
+      assert.deepEqual(r.outs.map(o => [o.action_code, o.ok, o.error_code]).sort(), [['fb_comment', false, 'err_fb_comment_box_not_found'], ['fb_comment', true, null]].sort(),
+        JSON.stringify(r.outs))
+      assert.ok(r.rows.some(d => d.log.includes('không thấy ô bình luận') && !d.log.includes('waitForSelector')), JSON.stringify(r.rows))
+      assert.equal(r.data[0].status, 'hoàn thành')
+      assert.equal(r.login, 'đã đăng nhập')
+    })
+
     await check('V575 mục 7c: tệp chỉ có trên máy mà không còn → CFG20, không tải được → CFG01; dừng chiến dịch ngay, data giữ lại, không lịch sử', async () => {
       const missingFile = path.join(userData, 'khong-co', 'anh.jpg')
       const cases = [
@@ -1441,6 +1746,1157 @@ return { commented: true, position: vars.loopIndex + 1, text: 'Bình luận ' + 
       assert.ok(String(r.campaign.note).includes(`${V597.FB50.title} (FB50).`), r.campaign.note)
       assert.ok(!/Tiếp tục/.test(String(r.campaign.note)), `không có bước tiếp theo: ${r.campaign.note}`)
       assert.equal(r.quota, 0); assert.equal(r.streak, 0); assert.equal(r.clicks, 1)
+    })
+
+    // V683 (anh chốt 29/11/2026, câu 11742): đăng nhóm bị Facebook từ chối (chữ đỏ FB48) mà trang nhóm có băng "Quản trị viên đã giới hạn để
+    // bạn…" thì block 2871 trả câu FB54; dấu hiệu "message" đổi dòng lịch sử không mã ra FB54, chính sách như FB48 nhưng không tính lượt, không
+    // cộng chuỗi. Mã + chính sách đúng câu trong migration, dấu hiệu nạp như Desktop đọc facebook.error_signs.
+    await db.query(`BEGIN;\n${V683.CODES_POLICIES_SQL}\nCOMMIT;`)
+    const v683Signs = [...v597Signs, ...normalizeSigns([V683.NEW_SIGN])]
+
+    await check('V683: FB54 "quản trị viên hạn chế" → ghi thất bại, data đóng, không tính lượt, không cộng chuỗi, chiến dịch chạy tiếp', async () => {
+      const r = await v597Run({ verifyMessage: V683.FB54.title, signs: v683Signs, targets: 2 })
+      assert.deepEqual(r.out, Array.from({ length: 2 }, () => ['fb_post_group', 'after_send', V683.FB54.code, 'not_delivered']))
+      assert.deepEqual(r.rows.map(row => [row[1], row[2]]), [1, 2].map(i => ['thất bại', `Đăng bài thất bại vào Nhóm ${i}: ${V683.FB54.title} (FB54)`]))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành'], 'data đóng, không thử lại nhóm đó')
+      assert.deepEqual(r.marks, ['not_delivered', 'not_delivered'])
+      assert.equal(r.quota, 0, 'không tính lượt (trả lượt đã giữ chỗ)')
+      assert.equal(r.streak, 0, 'không cộng chuỗi data lỗi')
+      assert.equal(r.clicks, 2)
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+    })
+
+    await check('V683: 5 data liền FB54 (quá ngưỡng chuỗi chung 4) → chạy hết cả 5, không tạm dừng chiến dịch, không tính lượt', async () => {
+      const r = await v597Run({ verifyMessage: V683.FB54.title, signs: v683Signs, targets: 5 })
+      assert.deepEqual(r.out, Array.from({ length: 5 }, () => ['fb_post_group', 'after_send', V683.FB54.code, 'not_delivered']))
+      assert.deepEqual(r.inputs, Array.from({ length: 5 }, () => 'hoàn thành'))
+      assert.equal(r.quota, 0); assert.equal(r.streak, 0)
+      assert.notEqual(r.campaign.status, 'tạm dừng', r.campaign.note)
+    })
+
+    await check('V683: dòng dấu hiệu mới không đổi FB48 (không có băng → vẫn tính lượt, cộng chuỗi, data đóng như V597)', async () => {
+      const r = await v597Run({ verifyMessage: V597.FB48.title, signs: v683Signs })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', V597.FB48.code, 'not_delivered']])
+      assert.deepEqual(r.rows, rowOf(V597.FB48.title, 'FB48'))
+      assert.deepEqual(r.inputs, ['hoàn thành'])
+      assert.equal(r.quota, 1); assert.equal(r.streak, 1)
+    })
+
+    // V703 (anh chốt 01/12/2026, câu 11890): block 2871 chờ tiếp khi Facebook còn "Đang đăng" (tối đa 5 phút); hết giờ vẫn "Đang đăng" hoặc Facebook
+    // ghi "Network request timed out" thì trả câu FB30, Facebook ghi "Bạn tạm thời bị chặn thực hiện thao tác này" thì trả câu FB05. Dấu hiệu
+    // "message" đổi dòng lịch sử không mã ra mã có sẵn; chính sách riêng ở đăng nhóm: FB30 như FB42, FB05 như FB50.
+    await db.query(`BEGIN;\n${V703.POLICIES_SQL}\nCOMMIT;`)
+    const v703Signs = [...v683Signs, ...normalizeSigns(V703.NEW_SIGNS)]
+
+    await check('V703: FB30 "chưa xác nhận được bài" → xử lý y FB42 (thất bại, tính lượt, data đóng, cộng chuỗi, chạy tiếp), dòng tiến trình ⚠️ vì chưa rõ bài lên chưa', async () => {
+      if (!fb42) fb42 = await v597Run()
+      const r = await v597Run({ verifyMessage: V703.FB30.title, signs: v703Signs })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', V703.FB30.code, 'unknown']])
+      assert.deepEqual(r.rows, rowOf(V703.FB30.title, 'FB30'))
+      assert.deepEqual([r.inputs, r.quota, r.streak, r.campaign.status, r.clicks], [fb42.inputs, fb42.quota, fb42.streak, fb42.campaign.status, fb42.clicks])
+      assert.deepEqual(r.marks, ['unknown'], 'dấu gửi ghi chưa rõ đã giao')
+      assert.ok(progress.some(p => p.startsWith('⚠️') && p.includes(`${V703.FB30.title} (FB30)`)), progress.join('\n'))
+      assert.ok(!progress.some(p => p.includes('FB42')), progress.join('\n'))
+    })
+
+    await check('V703: FB30 4 data liền → chạm ngưỡng chuỗi chung thì tạm dừng như FB42, data không chạy lại (tránh đăng trùng)', async () => {
+      const r = await v597Run({ verifyMessage: V703.FB30.title, signs: v703Signs, targets: 5 })
+      assert.deepEqual(r.out, Array.from({ length: 4 }, () => ['fb_post_group', 'after_send', V703.FB30.code, 'unknown']))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành', 'hoàn thành', 'chờ xử lý'])
+      assert.equal(r.quota, 4); assert.equal(r.streak, 4)
+      assert.equal(r.campaign.status, 'tạm dừng')
+      assert.match(String(r.campaign.note), /^Dừng sau 4 data lỗi\/thất bại liên tiếp \(ngưỡng 4\): /u)
+      assert.ok(String(r.campaign.note).includes(`${V703.FB30.title} (FB30)`), r.campaign.note)
+      console.log(`     ghi chú dừng: ${r.campaign.note}`)
+    })
+
+    await check('V703: FB05 "tạm chặn" → tạm dừng chiến dịch ngay, data về hàng đợi, không tính lượt, không cộng chuỗi (như FB50)', async () => {
+      const r = await v597Run({ verifyMessage: V703.FB05.title, signs: v703Signs, targets: 2 })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', V703.FB05.code, 'not_delivered']], 'dừng sau data đầu')
+      assert.deepEqual(r.rows, rowOf(V703.FB05.title, 'FB05'))
+      assert.deepEqual(r.inputs, ['chờ xử lý', 'chờ xử lý'])
+      assert.deepEqual(r.marks, ['not_delivered'])
+      assert.equal(r.campaign.status, 'tạm dừng')
+      assert.ok(String(r.campaign.note).includes(V703.FB05_NOTE), r.campaign.note)
+      assert.equal(r.quota, 0); assert.equal(r.streak, 0); assert.equal(r.clicks, 1)
+    })
+
+    await check('V703: máy còn giữ dấu hiệu cũ lúc apply (unit mở trước) → hai câu mới ra FB42 như hôm nay, không dừng oan', async () => {
+      for (const c of V703.CODES) {
+        const r = await v597Run({ verifyMessage: c.title, signs: v683Signs })
+        assert.deepEqual(r.out, [['fb_post_group', 'after_send', V703.FB42.code, 'not_delivered']])
+        assert.deepEqual(r.rows, rowOf(c.title, 'FB42'))
+        assert.deepEqual([r.inputs, r.quota, r.streak], [['hoàn thành'], 1, 1])
+      }
+    })
+
+    await check('V703: dấu hiệu mới không đổi FB48 / FB50 / FB54 và câu "Form đăng bài chưa đóng" (vẫn FB42)', async () => {
+      for (const [message, code] of [[V597.FB48.title, V597.FB48.code], [V597.FB50.title, V597.FB50.code], [V683.FB54.title, V683.FB54.code],
+        ['Form đăng bài chưa đóng sau 76 giây', V703.FB42.code]]) {
+        const r = await v597Run({ verifyMessage: message, signs: v703Signs })
+        assert.deepEqual(r.out, [['fb_post_group', 'after_send', code, 'not_delivered']], message)
+      }
+    })
+
+    // Đúng code block 2871 bản V703 chạy qua bộ lập lịch thật, chỉ rút ngắn hạn chờ (60 giây → 0,6; 5 phút → 3 giây). Trang giả đổi trạng thái theo giờ.
+    const V703_REAL_CODE = [['180000 : 60000', '1800 : 600'], ['postingMaxMs = 300000', 'postingMaxMs = 3000'],
+      ['Math.min(500, remainingMs) : 500', 'Math.min(50, remainingMs) : 50']]
+      .reduce((code, [from, to]) => { assert.equal(code.split(from).length, 2, from); return code.replace(from, to) }, V703.NEW_CODE)
+    const v703Real = async ({ code = V703_REAL_CODE, state, targets = 1, onClick }) => {
+      const { blocks, workflows } = globalThis.__fbTest
+      const blockBefore = blocks.get(2626)
+      const workflowBefore = workflows.get(WORKFLOW_ID)
+      blocks.set(2626, { ...blockBefore, code })
+      workflows.set(WORKFLOW_ID, v597Workflow())
+      globalThis.__fbTest.runtimeSettings = { errorSigns: v703Signs }
+      let clickedAt = 0
+      let endedAt = 0
+      try {
+        const entry = await makeCampaign({ targets, extra: { enableComment: false } })
+        await run(entry, {
+          onClick: sel => { if (sel === ELEMENTS.fb_post_button) { clickedAt = Date.now(); onClick?.() } },
+          visible: name => { endedAt = Date.now(); return Boolean(state(Date.now() - clickedAt)[name]) }
+        })
+        return { entry, rows: (await details(entry.campaign.id)).map(r => [r.action_code, r.status, r.log]),
+          out: (await outcomes(entry.campaign.id)).map(o => [o.action_code, o.phase, o.ok, o.error_code, o.delivery_state]),
+          inputs: (await inputs(entry.campaign.id)).map(r => r.status), marks: (await marks(entry.campaign.id)).map(m => m.state),
+          campaign: await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id]), ms: endedAt - clickedAt }
+      } finally {
+        blocks.set(2626, blockBefore)
+        workflows.set(WORKFLOW_ID, workflowBefore)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+    }
+    const POSTING_PAGE = { GroupPostSubmitButtonAfterClick: true, GroupPostPostingNotice: true }
+
+    await check('V703 code thật: còn "Đang đăng" quá hạn rồi hộp đóng → dòng "thành công", data xong, không lỗi (code đang chạy: FB42)', async () => {
+      const state = ms => ms < 1_500 ? POSTING_PAGE : {}
+      const r = await v703Real({ state })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', true, null, 'delivered']], JSON.stringify(r.out))
+      assert.equal(r.rows.length, 1); assert.equal(r.rows[0][1], 'thành công', JSON.stringify(r.rows))
+      assert.deepEqual([r.inputs, r.marks], [['hoàn thành'], ['delivered']])
+      assert.ok(r.ms >= 1_450 && r.ms < 2_900, `${r.ms}`)
+      const before = await v703Real({ state, code: V703.LIVE.block.code.replace('180000 : 60000', '1800 : 600') })
+      assert.deepEqual(before.out, [['fb_post_group', 'after_send', false, V703.FB42.code, 'not_delivered']])
+    })
+
+    await check('V703 code thật: "Đang đăng" mãi → FB30 sau hạn chờ thêm; chữ "tạm chặn" → FB05 dừng chiến dịch, data về hàng đợi; "Network…" → FB30', async () => {
+      const stuck = await v703Real({ state: () => POSTING_PAGE })
+      assert.deepEqual(stuck.out, [['fb_post_group', 'after_send', false, V703.FB30.code, 'unknown']])
+      assert.ok(stuck.ms >= 2_950, `${stuck.ms}`)
+      const blocked = await v703Real({ targets: 2,
+        state: ms => ms < 1_000 ? POSTING_PAGE : { GroupPostSubmitButtonAfterClick: true, GroupPostTemporarilyBlockedNotice: true } })
+      assert.deepEqual(blocked.out, [['fb_post_group', 'after_send', false, V703.FB05.code, 'not_delivered']])
+      assert.deepEqual([blocked.inputs, blocked.campaign.status], [['chờ xử lý', 'chờ xử lý'], 'tạm dừng'])
+      const network = await v703Real({ state: () => ({ GroupPostSubmitButtonAfterClick: true, GroupPostNetworkTimeoutNotice: true }) })
+      assert.deepEqual(network.out, [['fb_post_group', 'after_send', false, V703.FB30.code, 'unknown']])
+    })
+
+    await check('V703 code thật: 3 data, data 2 còn "Đang đăng" lâu rồi lên → cả 3 thành công, data sau chỉ chạy khi data trước xong', async () => {
+      let n = 0
+      const r = await v703Real({ targets: 3, onClick: () => { n++ }, state: ms => ms < (n === 2 ? 2_000 : 200) ? POSTING_PAGE : {} })
+      assert.deepEqual(r.out.map(o => [o[2], o[4]]), Array.from({ length: 3 }, () => [true, 'delivered']), JSON.stringify(r.out))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành'])
+    })
+
+    await check('V703 code thật: bị ngắt (thoát app) lúc đang chờ thêm → SYS02, data đóng không đăng lại, không cộng chuỗi, không dừng chiến dịch', async () => {
+      const r = await v703Real({ state: () => POSTING_PAGE, targets: 2, onClick: () => setTimeout(() => scheduler.engineRunner.abortAll(), 1_200) })
+      assert.deepEqual(r.out.map(o => o[3]), ['err_engine_interrupted_while_sending'], JSON.stringify(r.out))
+      assert.ok(r.ms < 2_000, `thoát ngay: ${r.ms}`)
+      assert.deepEqual(r.inputs, ['hoàn thành', 'chờ xử lý'])
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+      for (const o of await streakOf(r.entry.campaign.id)) assert.notEqual(o.streak, 'increment', JSON.stringify(o))
+    })
+
+    // V603 (anh chốt 20/11/2026, câu 570): nhắn tin hết giờ chờ ô nhập tin Messenger, block 2855 trả câu riêng khi thấy chữ Facebook ở chỗ ô
+    // nhập tin; dấu hiệu "message" đổi dòng lịch sử không mã ra FB19 (hai mã nội bộ), chính sách như FB26 hộp thư Page. Chạy bằng workflow nhắn
+    // theo UID của bài này (block dùng chung với nhắn tin bạn bè; dấu hiệu và chính sách khai cho cả hai thao tác).
+    await db.query(`BEGIN;\n${V603.CODES_POLICIES_SQL}\nCOMMIT;`)
+    const v603Signs = [...v597Signs, ...normalizeSigns(V603.NEW_SIGNS)]
+    const TIMEOUT_MESSAGE = 'waitForSelector timeout: [role="textbox"][contenteditable="true"]'
+    const v603Run = async ({ sendError = TIMEOUT_MESSAGE, targets = 1, signs = v603Signs, actionId = 'facebook_message_uid',
+      actionCode = 'fb_message_stranger' } = {}) => {
+      const blocks = globalThis.__fbTest.blocks
+      const original = blocks.get(SEND_BLOCK.id)
+      // Như block 2855 production: không thấy ô nhập tin thì trả ok:false kèm câu (không ném), bộ dựng cũ ghi dòng "thất bại" không mã.
+      blocks.set(SEND_BLOCK.id, { ...original, code: `return { ok: false, error: ${JSON.stringify(sendError)} }` })
+      globalThis.__fbTest.runtimeSettings = { errorSigns: signs }
+      try {
+        const entry = await makeCampaign({ targets, actionId })
+        await run(entry)
+        const campaign = await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id])
+        const streak = await one(`SELECT coalesce(max(count_consecutive_bad_targets), 0)::int AS n FROM public.auto_campaign_error_state
+          WHERE campaign_id = $1`, [entry.campaign.id])
+        const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
+          WHERE account_id = $1 AND action_code = $2`, [entry.account.id, actionCode])
+        return { rows: (await details(entry.campaign.id)).map(r => [r.action_code, r.status, r.log]),
+          out: (await outcomes(entry.campaign.id)).map(o => [o.action_code, o.error_code, o.delivery_state]),
+          inputs: (await inputs(entry.campaign.id)).map(r => r.status), campaign, streak: streak.n, quota: quota.n }
+      } finally {
+        blocks.set(SEND_BLOCK.id, original)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+    }
+
+    await check('V603: không thấy chữ Facebook nào (câu hết giờ chờ ô nhập tin) → vẫn FB42 như hôm nay (thất bại, tính lượt, cộng chuỗi, data đóng)', async () => {
+      const r = await v603Run()
+      assert.deepEqual(r.out, [['fb_message_stranger', 'err_engine_fb_action_failed', 'not_delivered']])
+      assert.deepEqual(r.rows, [['fb_message_stranger', 'thất bại', `Lỗi nhắn tin đến Nhóm 1: ${TIMEOUT_MESSAGE} (FB42)`]])
+      assert.deepEqual(r.inputs, ['hoàn thành'])
+      assert.equal(r.quota, 1); assert.equal(r.streak, 1)
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+    })
+
+    for (const c of V603.CODES) {
+      await check(`V603: "${c.title}" → FB19 (${c.code}): ghi thất bại, data đóng, không tính lượt, không cộng chuỗi; trước V603 cùng câu ra FB42`, async () => {
+        const r = await v603Run({ sendError: c.title })
+        assert.deepEqual(r.out, [['fb_message_stranger', c.code, 'not_delivered']])
+        assert.deepEqual(r.rows, [['fb_message_stranger', 'thất bại', `${c.title} (FB19)`]])
+        assert.deepEqual(r.inputs, ['hoàn thành'])
+        assert.equal(r.quota, 0, 'không tính lượt'); assert.equal(r.streak, 0, 'không cộng chuỗi')
+        assert.notEqual(r.campaign.status, 'tạm dừng')
+        const before = await v603Run({ sendError: c.title, signs: v597Signs })
+        assert.deepEqual(before.out, [['fb_message_stranger', 'err_engine_fb_action_failed', 'not_delivered']])
+        assert.deepEqual(before.rows, [['fb_message_stranger', 'thất bại', `Lỗi nhắn tin đến Nhóm 1: ${c.title} (FB42)`]])
+      })
+    }
+
+    // Chiến dịch nhắn tin bạn bè (loại của chiến dịch 45597): cùng block, danh mục bước riêng của workflow (thao tác fb_message_friend, mức 2).
+    const friend = { actionId: 'facebook_message_friend', actionCode: 'fb_message_friend' }
+    await check('V603 nhắn tin bạn bè: không thấy chữ Facebook nào → vẫn FB42 như hôm nay (thất bại, tính lượt, cộng chuỗi, data đóng)', async () => {
+      const r = await v603Run(friend)
+      assert.deepEqual(r.out, [['fb_message_friend', 'err_engine_fb_action_failed', 'not_delivered']])
+      assert.deepEqual(r.rows, [['fb_message_friend', 'thất bại', `Lỗi nhắn tin đến Nhóm 1: ${TIMEOUT_MESSAGE} (FB42)`]])
+      assert.deepEqual(r.inputs, ['hoàn thành'])
+      assert.equal(r.quota, 1); assert.equal(r.streak, 1)
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+    })
+    for (const c of V603.CODES) {
+      await check(`V603 nhắn tin bạn bè: "${c.title}" → FB19 (${c.code}), như nhắn theo UID; trước V603 cùng câu ra FB42`, async () => {
+        const r = await v603Run({ ...friend, sendError: c.title })
+        assert.deepEqual(r.out, [['fb_message_friend', c.code, 'not_delivered']])
+        assert.deepEqual(r.rows, [['fb_message_friend', 'thất bại', `${c.title} (FB19)`]])
+        assert.deepEqual(r.inputs, ['hoàn thành'])
+        assert.equal(r.quota, 0, 'không tính lượt'); assert.equal(r.streak, 0, 'không cộng chuỗi')
+        assert.notEqual(r.campaign.status, 'tạm dừng')
+        const before = await v603Run({ ...friend, sendError: c.title, signs: v597Signs })
+        assert.deepEqual(before.out, [['fb_message_friend', 'err_engine_fb_action_failed', 'not_delivered']])
+        assert.deepEqual(before.rows, [['fb_message_friend', 'thất bại', `Lỗi nhắn tin đến Nhóm 1: ${c.title} (FB42)`]])
+      })
+    }
+    await check('V603 nhắn tin bạn bè: 4 data liền FB19 (bằng ngưỡng chuỗi chung 4) → chạy hết, không tạm dừng chiến dịch, không tính lượt', async () => {
+      const r = await v603Run({ ...friend, sendError: V603.NOT_ON_MESSENGER_MESSAGE, targets: 4 })
+      assert.deepEqual(r.out, Array.from({ length: 4 }, () => ['fb_message_friend', V603.NOT_ON_MESSENGER.code, 'not_delivered']))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành', 'hoàn thành'])
+      assert.equal(r.streak, 0); assert.equal(r.quota, 0)
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+    })
+
+    await check('V603: 5 data liền ra FB19 → chạy hết cả 5, không tạm dừng chiến dịch, không tính lượt', async () => {
+      const r = await v603Run({ sendError: V603.FRIENDS_ONLY_MESSAGE, targets: 5 })
+      assert.deepEqual(r.out, Array.from({ length: 5 }, () => ['fb_message_stranger', V603.FB19.code, 'not_delivered']))
+      assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành', 'hoàn thành', 'hoàn thành'])
+      assert.equal(r.streak, 0); assert.equal(r.quota, 0)
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+    })
+
+    // V616 (anh chốt 21/11/2026): đăng bài nhóm ẩn danh. Workflow như production sau V616: mở ô đăng bài → block bật ẩn danh (code thật của
+    // V616) → cổng anonymousReady → gõ → chia sẻ kèm → Đăng → xác nhận → link → cổng comment như production → vòng comment.
+    await db.query(`BEGIN;\n${V616.CODES_POLICIES_SQL}\nCOMMIT;`)
+    const ANON_BLOCK = { id: 2930, name: 'fb_enable_group_anonymous_post', code: V616.BLOCK_CODE }
+    await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`, [ANON_BLOCK.id, ANON_BLOCK.name, ANON_BLOCK.code])
+    globalThis.__fbTest.blocks.set(ANON_BLOCK.id, { ...ANON_BLOCK, configSchema: [], defaultConfig: {}, isBuiltin: false })
+    const anonWorkflow = () => ({
+      id: WORKFLOW_ID, name: '[engine] Đăng nhóm', defaultVariables: {}, edges: [
+        { id: 'n1', source: 'open', target: 'gate' }, { id: 'n2', source: 'gate', target: 'anon', sourceHandle: 'true' },
+        { id: 'n3', source: 'anon', target: 'anon_gate' }, { id: 'n4', source: 'anon_gate', target: 'type', sourceHandle: 'true' },
+        { id: 'n5', source: 'type', target: 'share' }, { id: 'n6', source: 'share', target: 'post' }, { id: 'n7', source: 'post', target: 'verify' },
+        { id: 'n8', source: 'verify', target: 'link' }, { id: 'n9', source: 'link', target: 'if_comment' },
+        { id: 'n10', source: 'if_comment', target: 'loop_comment', sourceHandle: 'true' },
+        { id: 'n11', source: 'loop_comment', target: 'comment', sourceHandle: 'body' }
+      ],
+      nodes: [
+        { id: 'open', blockId: 27, blockName: 'fb_open_composer', config: { composerActionCode: 'fb_post_group' } },
+        { id: 'gate', blockId: 0, blockName: 'if_else', systemType: 'ifElse', config: { condition: 'input.opened === true' } },
+        { id: 'anon', blockId: ANON_BLOCK.id, blockName: 'fb_enable_group_anonymous_post', config: { screenshotCaptureOn: 'failure', screenshotCaptureTiming: 'after' } },
+        { id: 'anon_gate', blockId: 0, blockName: 'if_else', systemType: 'ifElse', config: { condition: 'input.anonymousReady !== false' } },
+        { id: 'type', blockId: 28, blockName: 'fb_type_post_content', config: {} },
+        { id: 'share', blockId: 2794, blockName: 'fb_select_group_post_share_targets', config: {} },
+        { id: 'post', blockId: 30, blockName: 'fb_click_post_button', config: { composerActionCode: 'fb_post_group' } },
+        { id: 'verify', blockId: 2626, blockName: 'fb_verify_group_post_form_closed', config: {} },
+        { id: 'link', blockId: 2833, blockName: 'fb_get_first_group_post_link', config: {} },
+        { id: 'if_comment', blockId: 0, blockName: 'if_else', systemType: 'ifElse',
+          config: { condition: 'vars.enableComment === true && Array.isArray(vars.commentIterations) && vars.commentIterations.length > 0' } },
+        { id: 'loop_comment', blockId: 0, blockName: 'loop', systemType: 'loop', config: { loopType: 'forEach', itemsExpr: 'vars.commentIterations' } },
+        { id: 'comment', blockId: 34, blockName: 'fb_comment_at_position', config: {} }
+      ]
+    })
+    const SWITCH = ELEMENTS.fb_group_post_anonymous_switch
+    const OK_BUTTON = ELEMENTS.fb_group_post_anonymous_intro_ok
+    // anon: state missing / off / on; needsOk: bấm công tắc thì hiện bảng OK (như Facebook 21/11); stuck: bấm gì công tắc cũng không bật.
+    const anonScenario = anon => ({ anon, onClick: sel => {
+      if (sel === SWITCH) { if (anon.stuck) return; if (anon.needsOk) anon.okVisible = true; else anon.state = 'on' }
+      if (sel === OK_BUTTON && !anon.stuck) anon.state = 'on'
+    } })
+    const v616Run = async ({ extra, anon, targets = 1 }) => {
+      const workflows = globalThis.__fbTest.workflows
+      const original = workflows.get(WORKFLOW_ID)
+      workflows.set(WORKFLOW_ID, anonWorkflow())
+      try {
+        const entry = await makeCampaign({ targets, extra })
+        const { page: fake } = await run(entry, { ...anonScenario(anon), postLink: 'https://www.facebook.com/groups/g1/posts/7123/' })
+        const campaign = await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id])
+        const streak = await one(`SELECT coalesce(max(count_consecutive_bad_targets), 0)::int AS n FROM public.auto_campaign_error_state
+          WHERE campaign_id = $1`, [entry.campaign.id])
+        const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
+          WHERE account_id = $1 AND action_code = 'fb_post_group'`, [entry.account.id])
+        return { rows: (await details(entry.campaign.id)).map(r => [r.action_code, r.status, r.log]),
+          out: (await outcomes(entry.campaign.id)).map(o => [o.action_code, o.phase, o.error_code]),
+          inputs: (await inputs(entry.campaign.id)).map(r => [r.status, r.note]), campaign, streak: streak.n, quota: quota.n,
+          clicks: fake.clicks, vars: globalThis.__fbTest.runs.at(-1)?.variables ?? {}, progress: [...progress], campaignId: entry.campaign.id }
+      } finally {
+        workflows.set(WORKFLOW_ID, original)
+      }
+    }
+
+    await check('V616: nhóm không cho đăng ẩn danh (không có công tắc) → FB51: data tạm dừng kèm câu, dòng "bỏ qua", không bấm Đăng, không tính lượt, không cộng chuỗi, chạy hết các nhóm', async () => {
+      const r = await v616Run({ extra: { groupPostAnonymous: true, enableComment: true, commentCount: 2, commentType: 'all' },
+        anon: { state: 'missing' }, targets: 5 })
+      assert.deepEqual(r.out, Array.from({ length: 5 }, () => ['fb_post_group', 'before_send', V616.FB51.code]))
+      assert.equal(r.rows.length, 5, JSON.stringify(r.rows))
+      for (const row of r.rows) {
+        assert.deepEqual(row.slice(0, 2), ['fb_post_group', 'bỏ qua'])
+        assert.match(row[2], /^Nhóm này không cho đăng bài ẩn danh/)
+      }
+      for (const [status, note] of r.inputs) { assert.equal(status, 'tạm dừng'); assert.match(String(note), /Nhóm này không cho đăng bài ẩn danh/) }
+      assert.deepEqual(r.clicks.filter(c => c === SWITCH || c === ELEMENTS.fb_post_button || c === ELEMENTS.fb_comment_box), [])
+      assert.equal(r.quota, 0); assert.equal(r.streak, 0)
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+      assert.ok(r.progress.some(p => p.includes('Nhóm này không cho đăng bài ẩn danh')), r.progress.join('\n'))
+      console.log(`  dòng lịch sử: ${r.rows[0][2]} | ghi chú data: ${r.inputs[0][1]}`)
+      console.log(`  tiến trình: ${r.progress.filter(p => p.includes('ẩn danh')).slice(0, 1).join(' | ')}`)
+    })
+
+    await check('V616: nhóm cho đăng ẩn danh → bấm công tắc, bấm OK, rồi mới gõ và bấm Đăng; không comment, không chia sẻ kèm dù chiến dịch còn lưu bật', async () => {
+      const r = await v616Run({ extra: { groupPostAnonymous: true, enableComment: true, commentCount: 2, commentType: 'all',
+        enableGroupPostShareToJoinedGroups: true }, anon: { state: 'off', needsOk: true } })
+      const order = r.clicks.filter(c => [SWITCH, OK_BUTTON, ELEMENTS.fb_post_button].includes(c))
+      assert.deepEqual(order, [SWITCH, OK_BUTTON, ELEMENTS.fb_post_button])
+      assert.equal(r.clicks.filter(c => c === ELEMENTS.fb_comment_box).length, 0)
+      assert.deepEqual(r.rows.map(x => x.slice(0, 2)), [['fb_post_group', 'thành công']])
+      assert.deepEqual(r.inputs.map(x => x[0]), ['hoàn thành'])
+      assert.equal(r.vars.groupPostAnonymous, true)
+      assert.equal(r.vars.enableComment, false)
+      assert.deepEqual(r.vars.commentIterations, [])
+      assert.equal(r.vars.enableGroupPostShareToJoinedGroups, false)
+      assert.equal(r.quota, 1)
+    })
+
+    await check('V616: chiến dịch không bật ẩn danh chạy workflow mới như trước (không bấm công tắc, vẫn comment 2 lượt)', async () => {
+      const r = await v616Run({ extra: { enableComment: true, commentCount: 2, commentType: 'all' }, anon: { state: 'off', needsOk: true } })
+      assert.equal(r.clicks.filter(c => c === SWITCH || c === OK_BUTTON).length, 0)
+      assert.deepEqual(r.rows.map(x => x.slice(0, 2)), [['fb_post_group', 'thành công'], ['fb_comment', 'thành công'], ['fb_comment', 'thành công']])
+      assert.equal(r.vars.groupPostAnonymous, false)
+    })
+
+    await check('V616: bấm công tắc mà Facebook không bật → không bấm Đăng; lỗi như block khác (SYS99), không đăng bằng tên thật', async () => {
+      const r = await v616Run({ extra: { groupPostAnonymous: true }, anon: { state: 'off', stuck: true } })
+      assert.equal(r.clicks.filter(c => c === ELEMENTS.fb_post_button).length, 0)
+      assert.ok(r.clicks.includes(SWITCH))
+      assert.equal(r.out.length, 1, JSON.stringify(r.out))
+      assert.equal(r.out[0][2], 'err_undefined')
+      // SYS99 ghi câu chung của chính sách (như mọi block lỗi khác); câu của block nằm trong tín hiệu (signal.message).
+      assert.deepEqual(r.rows, [['fb_post_group', 'lỗi', 'Có lỗi xảy ra (SYS99)']])
+      assert.deepEqual(r.inputs.map(x => x[0]), ['hoàn thành'])
+      assert.equal(r.streak, 1)
+      assert.equal(r.quota, 0)
+      console.log(`  kết quả: ${JSON.stringify(r.out[0])} | data: ${JSON.stringify(r.inputs[0])} | chuỗi lỗi: ${r.streak}`)
+    })
+
+    // V617 (anh chốt 21/11/2026): có công tắc mà không bật được thì block bản V617 trả FB52 (không ném lỗi): ghi thất bại, data về hàng đợi,
+    // không tính lượt, cộng chuỗi; 4 data liền thì tạm dừng chiến dịch theo ngưỡng chung.
+    await db.query(`BEGIN;\n${V617.CODES_POLICIES_SQL}\nCOMMIT;`)
+    await check('V617: không bật được công tắc → FB52: dòng "thất bại" kèm câu, không bấm Đăng, data về hàng đợi, không tính lượt, chuỗi lỗi +1, có ảnh lỗi', async () => {
+      globalThis.__fbTest.blocks.set(ANON_BLOCK.id, { ...ANON_BLOCK, code: V617.NEW_CODE, configSchema: [], defaultConfig: {}, isBuiltin: false })
+      try {
+        const r = await v616Run({ extra: { groupPostAnonymous: true }, anon: { state: 'off', stuck: true }, targets: 4 })
+        console.log(`  kết quả: ${JSON.stringify(r.out.slice(0, 2))} | dòng: ${JSON.stringify(r.rows[0])} | data: ${JSON.stringify(r.inputs)} | chuỗi: ${r.streak} | chiến dịch: ${JSON.stringify(r.campaign)}`)
+        assert.ok(r.out.length >= 4, JSON.stringify(r.out))
+        assert.ok(r.out.every(o => o[0] === 'fb_post_group' && o[1] === 'before_send' && o[2] === V617.FB52.code), JSON.stringify(r.out))
+        assert.equal(r.clicks.filter(c => c === ELEMENTS.fb_post_button).length, 0)
+        assert.deepEqual(r.rows[0].slice(0, 2), ['fb_post_group', 'thất bại'])
+        assert.match(r.rows[0][2], /Không bật được chế độ đăng bài ẩn danh/)
+        assert.ok(r.inputs.every(([status]) => status === 'chờ xử lý'), JSON.stringify(r.inputs))
+        assert.equal(r.quota, 0)
+        assert.equal(r.campaign.status, 'tạm dừng', 'dừng sau 4 data liền')
+        assert.ok(r.progress.some(p => p.includes('Không bật được chế độ đăng bài ẩn danh')), r.progress.join('\n'))
+        // Block trả ok: false nên engine chụp ảnh lỗi (mã ảnh trong tín hiệu) để biết Facebook đổi gì.
+        const shots = (await db.query(`SELECT signal->>'screenshotId' AS s FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`,
+          [r.campaignId, V617.FB52.code])).rows.map(x => x.s)
+        assert.ok(shots.length > 0 && shots.every(Boolean), JSON.stringify(shots))
+      } finally {
+        globalThis.__fbTest.blocks.set(ANON_BLOCK.id, { ...ANON_BLOCK, configSchema: [], defaultConfig: {}, isBuiltin: false })
+      }
+    })
+
+    // V659 (anh chốt 26/11/2026, câu 6282 / 6281 / 3590 / 638 / 633 / 3484 của bộ kiểm lỗi): lỗi mạng / proxy khi mở trang Facebook. DB thử
+    // không giống production từng dòng nên nạp phần dữ liệu của migration (V659.coreSql, nguyên văn) và vá đúng đoạn report_v1 như migration.
+    // DB thử dựng như production 18/11: thêm hai cột chính sách V571 (kiểu như production) để chép dòng UNK01 cho NET04 như migration.
+    await db.query(`ALTER TABLE public.auto_outcome_policies ADD COLUMN IF NOT EXISTS target_check_enabled boolean,
+      ADD COLUMN IF NOT EXISTS target_check_days integer, ADD COLUMN IF NOT EXISTS streak_after_delivery text`)
+    await db.query(`BEGIN; ${V659.coreSql}
+${V659.reportPatchSql(V659.REPORT_OLD, V659.REPORT_NEW, null, null, 'v659')}
+COMMIT;`)
+    const lockRows = async accountId => (await db.query(`SELECT action_code, date_enable, disabled_error_code FROM public.auto_account_action_status
+      WHERE account_id = $1 AND is_disable AND date_enable > now() ORDER BY action_code`, [accountId])).rows
+    const unlock = accountId => db.query(`UPDATE public.auto_account_action_status SET is_disable = false, date_enable = now() - interval '1 second'
+      WHERE account_id = $1`, [accountId])
+    const campaignRow = id => one('SELECT status, note FROM public.auto_campaigns WHERE id = $1', [id])
+    const block27 = globalThis.__fbTest.blocks.get(27)
+    const withNavigate = () => globalThis.__fbTest.blocks.set(27, { ...block27, code: `await page.navigate('https://www.facebook.com/groups/g1/')\n${block27.code}` })
+
+    await check('V659: mở trang nhóm lỗi ERR_CONNECTION_TIMED_OUT → NET01: data về hàng đợi, khoá mọi thao tác Facebook của tài khoản 5 phút, dòng "⚠️ … Kết nối mạng bị gián đoạn, tạm ngưng tài khoản tới …", chiến dịch không dừng, lượt sau chờ hết khoá', async () => {
+      withNavigate()
+      try {
+        const entry = await makeCampaign()
+        const { page: fake } = await run(entry, { navigateError: 'ERR_CONNECTION_TIMED_OUT (-118)' })
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.action_code, o.phase, o.error_code]), [['fb_post_group', 'before_send', 'err_network_offline']], JSON.stringify(out))
+        assert.equal(fake.clicks.length, 0)
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+        const locks = await lockRows(entry.account.id)
+        assert.ok(['fb_post_group', 'fb_comment', 'fb_add_friend'].every(code => locks.some(l => l.action_code === code)), JSON.stringify(locks))
+        assert.ok(locks.every(l => l.disabled_error_code === 'err_network_offline'), JSON.stringify(locks))
+        const minutes = (new Date(locks[0].date_enable).getTime() - Date.now()) / 60_000
+        assert.ok(minutes > 4 && minutes <= 5.1, String(minutes))
+        const line = progress.find(p => p.includes('(NET01)'))
+        assert.match(String(line), /^⚠️ .+"Nhóm 1": Kết nối mạng bị gián đoạn, tạm ngưng tài khoản tới \d{2}:\d{2} \d{2}\/\d{2} \(NET01\)$/u, progress.join('\n'))
+        assert.notEqual((await campaignRow(entry.campaign.id)).status, 'tạm dừng')
+        // Còn khoá: lượt sau không mở trang, không thêm kết quả.
+        const again = await run(entry, { navigateError: 'ERR_CONNECTION_TIMED_OUT (-118)' })
+        assert.equal((await outcomes(entry.campaign.id)).length, 1, JSON.stringify(again.result))
+        assert.equal(again.result.reason, 'wait', JSON.stringify(again.result))
+        const waiting = await campaignRow(entry.campaign.id)
+        assert.equal(waiting.status, 'chờ xử lý')
+        assert.match(String(waiting.note), /^⏳ Kết nối mạng bị gián đoạn, chạy tiếp lúc \d{2}:\d{2} \d{2}\/\d{2} \(NET01\)$/u)
+      } finally {
+        globalThis.__fbTest.blocks.set(27, block27)
+      }
+    })
+
+    await check('V659: lỗi proxy (ERR_PROXY_CONNECTION_FAILED) 4 lần liền → NET02, data về hàng đợi; lần thứ 4 tạm dừng chiến dịch, câu dừng nối "Kiểm tra lại proxy của tài khoản rồi bấm Tiếp tục chiến dịch."', async () => {
+      withNavigate()
+      try {
+        const entry = await makeCampaign({ targets: 4 })
+        for (let i = 0; i < 4; i++) {
+          await unlock(entry.account.id)
+          await run(entry, { navigateError: 'ERR_PROXY_CONNECTION_FAILED (-130)' })
+          if (i < 3) assert.notEqual((await campaignRow(entry.campaign.id)).status, 'tạm dừng', `lần ${i + 1}`)
+        }
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => o.error_code), Array(4).fill('err_proxy_failed'), JSON.stringify(out))
+        const camp = await campaignRow(entry.campaign.id)
+        assert.equal(camp.status, 'tạm dừng')
+        assert.match(String(camp.note), /^Dừng sau 4 data lỗi\/thất bại liên tiếp \(ngưỡng 4\): Proxy của tài khoản không kết nối được, tạm ngưng tài khoản tới \d{2}:\d{2} \d{2}\/\d{2} \(NET02\)\. Kiểm tra lại proxy của tài khoản rồi bấm Tiếp tục chiến dịch\.$/u)
+        assert.ok((await inputs(entry.campaign.id)).every(i => i.status === 'chờ xử lý'), JSON.stringify(await inputs(entry.campaign.id)))
+        assert.ok(progress.some(p => /^⚠️ .+: Proxy của tài khoản không kết nối được, tạm ngưng tài khoản tới .+ \(NET02\)$/u.test(p)), progress.join('\n'))
+      } finally {
+        globalThis.__fbTest.blocks.set(27, block27)
+      }
+    })
+
+    // V687: tệp của chiến dịch không tải được từ kho vì mạng → thử lại như NET01, 4 lần không được mới dừng bằng câu CFG01. DB thử không giống
+    // production từng dòng nên nạp phần dữ liệu + hàm phân loại nguyên văn và vá đúng đoạn câu dừng của report_v1, xong trả lại thân cũ.
+    await check('V687: đăng nhóm không tải được ảnh từ kho (fetch failed thật) → NET01, data về hàng đợi, khoá 5 phút, lượt sau chờ; lần thứ 4 tạm dừng với câu chọn lại ảnh; kho có lại thì đăng được', async () => {
+      const fnDef = async sig => (await one(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [sig])).d
+      const before = [await fnDef(V687.SIG), await fnDef(V687.REPORT_SIG)]
+      assert.equal(before[1].split("        || coalesce(v_note, 'Lỗi không xác định')").length, 2)
+      const insertError = V687.migration.slice(V687.migration.indexOf('INSERT INTO public.auto_error'), V687.migration.indexOf('CREATE OR REPLACE FUNCTION'))
+      await db.query(insertError)
+      await db.query(V687.NEW)
+      await db.query(before[1].replace("        || coalesce(v_note, 'Lỗi không xác định')", () => V687.REPORT_TO.replace(/;\s*$/, '')))
+      const http = require('node:http')
+      let up = false, hits = 0
+      const server = http.createServer((req, res) => { hits++; if (!up) return req.socket.destroy(); res.writeHead(200, { 'content-type': 'image/jpeg' }); res.end(Buffer.from('ffd8ffe000104a46494600ffd9', 'hex')) })
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+      const images = [{ name: 'anh.jpg', cloudUrl: `http://127.0.0.1:${server.address().port}/anh.jpg` }]
+      try {
+        const entry = await makeCampaign({ targets: 2 })
+        await db.query('UPDATE public.auto_campaigns SET images = $2 WHERE id = $1', [entry.campaign.id, JSON.stringify(images)])
+        const go = async () => run({ ...entry, campaign: await facade.getCampaign(entry.campaign.id) })
+        for (let i = 1; i <= 4; i++) {
+          progress.length = 0
+          const { page: fake } = await go()
+          assert.equal(fake.clicks.length, 0, 'không bấm gì')
+          assert.deepEqual((await outcomes(entry.campaign.id)).map(o => [o.error_code, o.phase]), Array(i).fill([V687.RETRY, 'before_send']))
+          assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'chờ xử lý'))
+          assert.equal((await details(entry.campaign.id)).length, 0)
+          assert.ok(progress.some(p => /^⚠️ .+"Nhóm 1": Kết nối mạng bị gián đoạn, tạm ngưng tài khoản tới \d{2}:\d{2} \d{2}\/\d{2} \(NET01\)$/u.test(p)), progress.join('\n'))
+          const locks = await lockRows(entry.account.id)
+          assert.ok(['fb_post_group', 'fb_comment', 'fb_add_friend'].every(code => locks.some(l => l.action_code === code)), JSON.stringify(locks))
+          const camp = await campaignRow(entry.campaign.id)
+          if (i < 4) {
+            assert.notEqual(camp.status, 'tạm dừng', `lần ${i}`)
+            assert.ok(!progress.some(p => /CFG01|⏸/.test(p)), progress.join('\n'))
+            const again = await go()
+            assert.equal(again.result.reason, 'wait', JSON.stringify(again.result))
+            assert.match(String((await campaignRow(entry.campaign.id)).note), /^⏳ Kết nối mạng bị gián đoạn, chạy tiếp lúc .+ \(NET01\)$/u)
+          } else {
+            assert.equal(camp.status, 'tạm dừng')
+            assert.equal(camp.note, 'Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Không tải được ảnh, video hoặc tệp của chiến dịch (CFG01). Mở chiến dịch, chọn lại ảnh, video hoặc tệp rồi bấm Tiếp tục chiến dịch.')
+            assert.ok(progress.includes('⏸ Chiến dịch "Đăng nhóm Desktop" đã được tạm dừng.'), progress.join('\n'))
+          }
+          await unlock(entry.account.id)
+        }
+        assert.equal(hits, 4, 'mỗi lượt tải một lần')
+        up = true
+        await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý', note = NULL WHERE id = $1`, [entry.campaign.id])
+        const { page: fake } = await go()
+        assert.ok(fake.clicks.length > 0, 'kho có lại: bấm đăng')
+        assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'hoàn thành'), JSON.stringify(await inputs(entry.campaign.id)))
+        assert.equal(hits, 4 + 2, 'mỗi data tải lại ảnh một lần')
+      } finally {
+        server.close()
+        await db.query(before[0]); await db.query(before[1])
+        await db.query(`DELETE FROM public.auto_outcome_policies WHERE source = 'v687'`)
+      }
+    })
+
+    // V689: app đọc block hỏng. Luật của migration nạp nguyên văn vào DB thử (cho bản app chưa có bản sửa), xong xoá.
+    await db.query(V689.migration.slice(V689.migration.indexOf('INSERT INTO public.auto_outcome_signal_rules'), V689.migration.indexOf('DO $post$')))
+    const net01Line = /^⚠️ .+"Nhóm 1": Kết nối mạng bị gián đoạn, tạm ngưng tài khoản tới \d{2}:\d{2} \d{2}\/\d{2} \(NET01\)$/u
+    await check('V689 (app mới): không đọc được block của bước sau cú Đăng → báo NET01 trước khi chạy bước nào, không bấm gì, data về hàng đợi; 4 lần liền mới dừng; đọc được lại thì đăng một lần', async () => {
+      const entry = await makeCampaign({ targets: 2 })
+      try {
+        globalThis.__fbTest.blockReadError = id => id === 2833
+        for (let i = 1; i <= 4; i++) {
+          const { page: fake } = await run(entry)
+          assert.equal(fake.clicks.length, 0, 'chưa bấm gì')
+          const out = await outcomes(entry.campaign.id)
+          assert.deepEqual(out.map(o => [o.error_code, o.phase, o.signal.message]), Array(i).fill(['err_network_offline', 'before_send', 'Không đọc được block 2833: TypeError: fetch failed']))
+          assert.equal((await details(entry.campaign.id)).length, 0)
+          assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'chờ xử lý'))
+          assert.equal((await marks(entry.campaign.id)).length, 0, 'không ghi dấu gửi')
+          assert.ok(progress.some(p => net01Line.test(p)) && !progress.some(p => /SYS99|Có lỗi xảy ra/.test(p)), progress.join('\n'))
+          assert.equal((await campaignRow(entry.campaign.id)).status === 'tạm dừng', i === 4, `lần ${i}`)
+          await unlock(entry.account.id)
+        }
+        assert.match(String((await campaignRow(entry.campaign.id)).note), /^Dừng sau 4 data lỗi\/thất bại liên tiếp \(ngưỡng 4\): Kết nối mạng bị gián đoạn/u)
+        globalThis.__fbTest.blockReadError = null
+        await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý', note = NULL WHERE id = $1`, [entry.campaign.id])
+        await run(entry)
+        const posts = (await details(entry.campaign.id)).filter(d => d.action_code === 'fb_post_group')
+        assert.deepEqual([posts.length, new Set(posts.map(d => d.input_data_id)).size, posts.every(d => d.status === 'thành công')], [2, 2, true], 'mỗi nhóm một bài')
+        assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'hoàn thành'))
+      } finally { globalThis.__fbTest.blockReadError = null }
+    })
+
+    await check('V689 (app mới): đọc block hỏng một nhịp rồi được → đọc lại, chạy bình thường, không báo lỗi; thoát app giữa lúc chờ đọc lại → RUN01, data về hàng đợi', async () => {
+      const entry = await makeCampaign()
+      try {
+        let left = 1
+        globalThis.__fbTest.blockReadError = id => id === 30 && left-- > 0
+        await run(entry)
+        assert.deepEqual((await inputs(entry.campaign.id)).map(r => r.status), ['hoàn thành'])
+        assert.ok((await outcomes(entry.campaign.id)).every(o => o.ok), JSON.stringify(await outcomes(entry.campaign.id)))
+        const second = await makeCampaign()
+        globalThis.__fbTest.blockReadError = id => id === 30
+        const timer = setTimeout(() => { for (const abort of scheduler.activeV2Aborts.values()) abort.abort() }, 400)
+        try { await run(second) } finally { clearTimeout(timer) }
+        const out = await outcomes(second.campaign.id)
+        assert.deepEqual(out.map(o => [o.error_code, o.phase]), [['err_engine_cancelled', 'before_send']], JSON.stringify(out))
+        assert.equal((await inputs(second.campaign.id))[0].status, 'chờ xử lý')
+        assert.notEqual((await campaignRow(second.campaign.id)).status, 'tạm dừng')
+      } finally { globalThis.__fbTest.blockReadError = null }
+    })
+
+    await check('V689 (app chưa cập nhật): "Block không tìm thấy" trước cú Đăng → NET01, data về hàng đợi; sau cú Đăng → data đóng, không đăng lại', async () => {
+      const blocks = globalThis.__fbTest.blocks
+      const originals = new Map([27, 2833].map(id => [id, blocks.get(id)]))
+      const missing = id => blocks.set(id, { ...originals.get(id), code: `throw new Error('Block không tìm thấy: blockId=${id} blockName="${originals.get(id).name}"')` })
+      try {
+        missing(27)
+        const entry = await makeCampaign()
+        const { page: fake } = await run(entry)
+        assert.equal(fake.clicks.length, 0)
+        assert.deepEqual((await outcomes(entry.campaign.id)).map(o => [o.action_code, o.phase, o.error_code]), [['fb_post_group', 'before_send', 'err_network_offline']])
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+        assert.equal((await details(entry.campaign.id)).length, 0, 'không ghi dòng "Có lỗi xảy ra"')
+        assert.ok(progress.some(p => net01Line.test(p)), progress.join('\n'))
+        blocks.set(27, originals.get(27))
+
+        missing(2833)
+        const posted = await makeCampaign()
+        const first = await run(posted)
+        assert.ok(first.page.clicks.length > 0)
+        const out = await outcomes(posted.campaign.id)
+        assert.ok(out.some(o => o.ok && o.action_code === 'fb_post_group' && o.delivery_state === 'delivered'), JSON.stringify(out))
+        assert.ok(out.some(o => !o.ok && o.error_code === 'err_network_offline'), JSON.stringify(out))
+        assert.equal((await inputs(posted.campaign.id))[0].status, 'hoàn thành', 'đã đăng thì không trả về hàng đợi')
+        await unlock(posted.account.id)
+        blocks.set(2833, originals.get(2833))
+        await run(posted)
+        assert.equal((await details(posted.campaign.id)).filter(d => d.action_code === 'fb_post_group' && d.status === 'thành công').length, 1, 'không đăng lại')
+      } finally { for (const [id, block] of originals) blocks.set(id, block) }
+    })
+    await check('V689 (app mới): đăng trang cá nhân (lượt theo lịch, không data), lướt newsfeed, tìm data: không đọc được block → không làm gì, không để lượt mở, đọc được lại thì chạy một lần', async () => {
+      const openRuns = async id => (await one(`SELECT count(*)::int AS n FROM public.auto_engine_target_runs WHERE campaign_id = $1 AND completed_at IS NULL`, [id])).n
+      const leases = async id => (await one('SELECT count(*)::int AS n FROM public.auto_engine_leases WHERE account_id = $1', [id])).n
+      const cases = [
+        { actionId: 'facebook_timeline_post', targets: 0, extra: { enableComment: false }, code: 'fb_post_my_profile', rows: 1 },
+        { actionId: 'facebook_newsfeed_interaction', targets: 0, code: '', rows: 0,
+          extra: { enablePostLike: false, newsfeedLikeLimit: 0, enableComment: false, newsfeedCommentLimit: 0, newsfeedTimeMinutes: 1 } },
+        { actionId: 'facebook_find_data_group', targets: 1, extra: { isFindUid: true, isFindInPost: true }, code: '', rows: 1 }
+      ]
+      for (const c of cases) {
+        const entry = await makeCampaign({ targets: c.targets, actionId: c.actionId, extra: c.extra })
+        try {
+          globalThis.__fbTest.blockReadError = () => true
+          const { page: fake } = await run(entry)
+          assert.equal(fake.clicks.length, 0, c.actionId)
+          assert.deepEqual((await outcomes(entry.campaign.id)).map(o => [o.action_code, o.error_code, o.phase]), [[c.code, 'err_network_offline', 'before_send']], c.actionId)
+          assert.equal((await details(entry.campaign.id)).length, 0, c.actionId)
+          assert.deepEqual([await openRuns(entry.campaign.id), await leases(entry.account.id)], [0, 0], `${c.actionId}: không để lượt / lease mở`)
+          const row = await campaignRow(entry.campaign.id)
+          assert.equal(row.status, 'chờ xử lý', `${c.actionId}: ${JSON.stringify(row)}`)
+          assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'chờ xử lý'), c.actionId)
+        } finally { globalThis.__fbTest.blockReadError = null }
+        await unlock(entry.account.id)
+        await db.query(`UPDATE public.auto_campaigns SET schedule = now() - interval '1 minute' WHERE id = $1 AND schedule > now()`, [entry.campaign.id])
+        await run({ ...entry, campaign: await facade.getCampaign(entry.campaign.id) })
+        assert.equal((await details(entry.campaign.id)).length, c.rows, `${c.actionId}: ${progress.join(' / ')}`)
+        assert.equal((await campaignRow(entry.campaign.id)).status, 'hoàn thành', c.actionId)
+      }
+    })
+
+    await check('V689 (app mới): đăng nhóm kèm chia sẻ mà không đọc được block → không nhận nhóm chia sẻ nào; đọc được lại thì mỗi nhóm một bài', async () => {
+      const entry = await makeCampaign({ targets: 4, extra: { enableGroupPostShareToJoinedGroups: true } })
+      try {
+        globalThis.__fbTest.blockReadError = id => id === 2833
+        await run(entry)
+        assert.deepEqual((await inputs(entry.campaign.id)).map(r => r.status), Array(4).fill('chờ xử lý'))
+        const opened = await one('SELECT count(*)::int AS n, count(*) FILTER (WHERE completed_at IS NULL)::int AS open FROM public.auto_engine_target_runs WHERE campaign_id = $1', [entry.campaign.id])
+        assert.deepEqual([opened.n, opened.open], [1, 0], 'chỉ lượt của data chính, đã chốt')
+      } finally { globalThis.__fbTest.blockReadError = null }
+      await unlock(entry.account.id)
+      await run(entry)
+      assert.deepEqual((await inputs(entry.campaign.id)).map(r => r.status), Array(4).fill('hoàn thành'))
+      const posts = (await details(entry.campaign.id)).filter(d => d.action_code === 'fb_post_group' && d.status === 'thành công')
+      assert.deepEqual([posts.length, new Set(posts.map(d => d.input_data_id)).size], [4, 4])
+    })
+
+    await check('V689 (app chưa cập nhật): tham gia nhóm xong mới thiếu block → data chạy lại, lần sau nhận ra đã tham gia (không bấm gì) rồi đóng', async () => {
+      const t = globalThis.__fbTest, JOIN = JOIN_BLOCK_ID, AFTER = JOIN_AFTER_BLOCK_ID
+      const b = (id, name, code) => t.blocks.set(id, { id, name, code, configSchema: [], defaultConfig: {}, isBuiltin: false })
+      // Như block 2911 production: không còn nút Tham gia thì trả already_joined, không bấm.
+      b(JOIN, 'fb_join_group_test', `const joined = await page.evaluate('joined')
+if (joined) return { ok: true, joinOutcome: 'already_joined', statusCode: 21, message: 'Đã tham gia group', targetName: 'Nhóm 1' }
+await page.click('JOIN_BUTTON')
+return { ok: true, joinOutcome: 'joined', statusCode: 20, message: 'Đã tham gia', targetName: 'Nhóm 1' }`)
+      const missing = `throw new Error('Block không tìm thấy: blockId=${AFTER} blockName="fb_campaign_page_identity_state"')`
+      b(AFTER, 'after_test', missing)
+      t.workflows.set(JOIN_WORKFLOW_ID, { id: JOIN_WORKFLOW_ID, name: '[engine] Tham gia nhóm thử', defaultVariables: {}, edges: [{ id: 'j', source: 'join_group', target: 'page_identity_capture_result' }],
+        nodes: [{ id: 'join_group', blockId: JOIN, blockName: 'fb_join_group', config: {} }, { id: 'page_identity_capture_result', blockId: AFTER, blockName: 'fb_campaign_page_identity_state', config: {} }] })
+      const entry = await makeCampaign({ actionId: 'facebook_join_group', targets: 1 })
+      assert.deepEqual(scheduler.engineRunner.support(entry.account, entry.campaign), { ok: true })
+      const first = await run(entry, { joined: false })
+      assert.equal(first.page.clicks.length, 1)
+      assert.deepEqual((await outcomes(entry.campaign.id)).map(o => [o.action_code, o.ok, o.error_code]).sort(), [['fb_join_group', false, 'err_network_offline'], ['fb_join_group', true, null]])
+      assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+      await unlock(entry.account.id)
+      b(AFTER, 'after_test', 'return { ok: true }')
+      const second = await run(entry, { joined: true })
+      assert.equal(second.page.clicks.length, 0, 'lần sau không bấm gì')
+      assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
+      console.log('     lịch sử khách thấy: ' + (await details(entry.campaign.id)).map(d => `${d.status}: ${d.log}`).join(' | '))
+    })
+    await db.query(`DELETE FROM public.auto_outcome_signal_rules WHERE source = 'v689'`)
+
+    // V690: lấy câu nội dung (aka_agent_engine_take_content_index_v1) hỏng vì mạng. RPC thật của client giả bị thay bằng lỗi như supabase-js khi mất mạng.
+    await db.query(V690.migration.slice(V690.migration.indexOf('INSERT INTO public.auto_outcome_signal_rules'), V690.migration.indexOf('UPDATE public.auto_blocks')))
+    const takes = { count: 0, fail: () => false }
+    const realRpc = globalThis.__fbTest.client.rpc
+    globalThis.__fbTest.client.rpc = (name, args) => {
+      if (name !== 'aka_agent_engine_take_content_index_v1') return realRpc(name, args)
+      takes.count += 1
+      if (!takes.fail(takes.count)) return realRpc(name, args)
+      const failed = Promise.resolve({ data: null, error: { message: 'TypeError: fetch failed', details: '', hint: '', code: '' }, status: 0 })
+      return { abortSignal: () => failed, then: (x, y) => failed.then(x, y) }
+    }
+    const withRotation = async (actionId, options = {}) => {
+      const entry = await makeCampaign({ actionId, ...options })
+      await db.query(`UPDATE public.auto_campaigns SET content = 'Câu một|Câu hai|Câu ba' WHERE id = $1`, [entry.campaign.id])
+      takes.count = 0
+      return { ...entry, campaign: await facade.getCampaign(entry.campaign.id) }
+    }
+    const contentWorkflow = async fn => {
+      const t = globalThis.__fbTest, plain = t.workflows.get(WORKFLOW_ID), type = t.blocks.get(28)
+      t.workflows.set(WORKFLOW_ID, { ...workflow(), defaultVariables: { campaignContentPreparationVersion: 1 } })
+      t.blocks.set(28, { ...type, code: `const prepared = await helpers.prepareCampaignContent({})
+await page.type(await helpers.element('fb_composer_editor'), prepared.content); return { typed: true, content: prepared.content }` })
+      try { await fn() } finally { takes.fail = () => false; t.workflows.set(WORKFLOW_ID, plain); t.blocks.set(28, type) }
+    }
+    const postButton = () => ELEMENTS.fb_post_button
+    await check('V690 (app mới): đăng nhóm, lấy câu hỏng một nhịp rồi được → lấy lại, đăng một bài, không báo lỗi', () => contentWorkflow(async () => {
+      const entry = await withRotation('facebook_group_post')
+      takes.fail = n => n === 1
+      await run(entry)
+      assert.equal(takes.count, 2)
+      assert.ok((await outcomes(entry.campaign.id)).every(o => o.ok), JSON.stringify(await outcomes(entry.campaign.id)))
+      assert.deepEqual((await inputs(entry.campaign.id)).map(r => r.status), ['hoàn thành'])
+    }))
+    await check('V690 (app mới): DB đã ghi vị trí câu nhưng câu trả lời bị mất → lấy lại, vẫn đăng đúng một bài (chỉ lệch một câu xoay vòng)', () => contentWorkflow(async () => {
+      const entry = await withRotation('facebook_group_post')
+      const rpc = globalThis.__fbTest.client.rpc
+      let lost = 0
+      globalThis.__fbTest.client.rpc = (name, args) => {
+        if (name !== 'aka_agent_engine_take_content_index_v1' || lost++ > 0) return rpc(name, args)
+        const failed = (async () => { const r = await rpc(name, args); assert.equal(r.data?.ok, true); return { data: null, error: { message: 'TypeError: fetch failed', code: '' }, status: 0 } })()
+        return { abortSignal: () => failed, then: (x, y) => failed.then(x, y) }
+      }
+      try { await run(entry) } finally { globalThis.__fbTest.client.rpc = rpc }
+      assert.equal(lost, 2)
+      const posts = (await details(entry.campaign.id)).filter(d => d.action_code === 'fb_post_group')
+      assert.deepEqual(posts.map(d => d.status), ['thành công'])
+      assert.deepEqual((await one('SELECT content_rotation_indexes AS r FROM public.auto_campaigns WHERE id = $1', [entry.campaign.id])).r, { fb_post_group: 1 }, 'con trỏ chiến dịch chỉ tiến một bước')
+    }))
+    await check('V690: đăng nhóm, lấy câu hỏng hẳn → NET01 trước cú Đăng, data về hàng đợi, không ghi dấu; 4 lần liền mới dừng; có mạng lại thì mỗi nhóm một bài', () => contentWorkflow(async () => {
+      const entry = await withRotation('facebook_group_post', { targets: 2 })
+      takes.fail = () => true
+      for (let i = 1; i <= 4; i++) {
+        takes.count = 0
+        const { page: fake } = await run(entry)
+        assert.equal(takes.count, 3, 'lấy lại 2 lần')
+        assert.ok(!fake.clicks.includes(postButton()), 'chưa bấm Đăng')
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.error_code, o.phase]), Array(i).fill(['err_network_offline', 'before_send']), JSON.stringify(out))
+        assert.equal((await details(entry.campaign.id)).length, 0)
+        assert.equal((await marks(entry.campaign.id)).length, 0)
+        assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'chờ xử lý'))
+        assert.ok(!progress.some(p => /SYS99|Có lỗi xảy ra|take_content_index/.test(p)), progress.join('\n'))
+        assert.equal((await campaignRow(entry.campaign.id)).status === 'tạm dừng', i === 4, `lần ${i}`)
+        await unlock(entry.account.id)
+      }
+      takes.fail = () => false
+      await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý', note = NULL WHERE id = $1`, [entry.campaign.id])
+      await run(entry)
+      const posts = (await details(entry.campaign.id)).filter(d => d.action_code === 'fb_post_group')
+      assert.deepEqual([posts.length, new Set(posts.map(d => d.input_data_id)).size, posts.every(d => d.status === 'thành công')], [2, 2, true])
+    }))
+    await check('V690: thoát app giữa lúc chờ lấy lại câu → RUN01, data về hàng đợi, không dừng chiến dịch', () => contentWorkflow(async () => {
+      const entry = await withRotation('facebook_group_post')
+      takes.fail = () => true
+      const timer = setTimeout(() => scheduler.engineRunner.abortAll(), 400)
+      const started = Date.now()
+      try { await run(entry) } finally { clearTimeout(timer) }
+      assert.ok(Date.now() - started < 3_000, 'không chờ hết các lần lấy lại')
+      assert.equal(takes.count, 1)
+      assert.ok((await outcomes(entry.campaign.id)).every(o => o.error_code === 'err_engine_cancelled'), JSON.stringify(await outcomes(entry.campaign.id)))
+      assert.equal((await details(entry.campaign.id)).length, 0)
+      assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+      assert.notEqual((await campaignRow(entry.campaign.id)).status, 'tạm dừng')
+    }))
+    // Đã đăng xong rồi mới hỏng ở bước lấy câu bình luận: không đăng lại bài.
+    for (const failAt of [1, 2]) {
+      await check(`V690: đăng nhóm xong, lấy câu bình luận thứ ${failAt} hỏng hẳn → data đóng, không đăng lại, không dừng chiến dịch`, async () => {
+        const t = globalThis.__fbTest, plain = t.workflows.get(WORKFLOW_ID)
+        const wf = workflow()
+        t.workflows.set(WORKFLOW_ID, { ...wf, defaultVariables: { campaignContentPreparationVersion: 1 },
+          nodes: wf.nodes.map(n => n.id === 'comment' ? { ...n, blockId: COMMENT2_BLOCK_ID } : n) })
+        t.blocks.set(COMMENT2_BLOCK_ID, { id: COMMENT2_BLOCK_ID, name: 'fb_comment_at_position', configSchema: [], defaultConfig: {}, isBuiltin: false,
+          code: `const prepared = await helpers.prepareCampaignContent({ kind: 'comment', actionCode: 'fb_comment' })
+await page.click(await helpers.element('fb_comment_box'))
+await page.press('Enter')
+return { commented: true, position: vars.loopIndex + 1, text: prepared.content }` })
+        const rpc = t.client.rpc
+        let ok = 0
+        t.client.rpc = (name, args) => {
+          if (name !== 'aka_agent_engine_take_content_index_v1' || args.p_action_code !== 'fb_comment') return rpc(name, args)
+          if (ok < failAt - 1) { ok += 1; return rpc(name, args) }
+          const failed = Promise.resolve({ data: null, error: { message: 'TypeError: fetch failed', code: '' }, status: 0 })
+          return { abortSignal: () => failed, then: (x, y) => failed.then(x, y) }
+        }
+        try {
+          const entry = await withRotation('facebook_group_post', { targets: 1, extra: { commentContent: 'Bình luận 1|Bình luận 2|Bình luận 3' } })
+          const { page: first } = await run(entry)
+          assert.equal(first.clicks.filter(c => c === postButton()).length, 1)
+          const rows = await details(entry.campaign.id)
+          assert.deepEqual(rows.filter(r => r.status === 'thành công').map(r => r.action_code), ['fb_post_group', ...Array(failAt - 1).fill('fb_comment')], JSON.stringify(rows))
+          const bad = (await outcomes(entry.campaign.id)).filter(o => !o.ok)
+          assert.deepEqual(bad.map(o => [o.action_code, o.error_code, o.phase]), [['fb_comment', 'err_network_offline', 'before_send']], JSON.stringify(bad))
+          assert.deepEqual((await inputs(entry.campaign.id)).map(r => r.status), ['hoàn thành'], JSON.stringify(await inputs(entry.campaign.id)))
+          assert.notEqual((await campaignRow(entry.campaign.id)).status, 'tạm dừng')
+          await unlock(entry.account.id)
+          t.client.rpc = rpc
+          await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý' WHERE id = $1`, [entry.campaign.id])
+          const { page: second } = await run(entry)
+          assert.equal(second.clicks.filter(c => c === postButton()).length, 0, 'không đăng lại')
+        } finally { t.client.rpc = rpc; t.workflows.set(WORKFLOW_ID, plain) }
+      })
+    }
+    await check('V690: đăng trang cá nhân (lượt theo lịch, không data), lấy câu hỏng hẳn → chưa đăng, không để lượt mở; có mạng lại thì đăng một bài', async () => {
+      const t = globalThis.__fbTest, plain = t.workflows.get(TIMELINE_WORKFLOW_ID), type = t.blocks.get(28)
+      t.workflows.set(TIMELINE_WORKFLOW_ID, { ...timelineWorkflow(), defaultVariables: { campaignContentPreparationVersion: 1 } })
+      t.blocks.set(28, { ...type, code: `const prepared = await helpers.prepareCampaignContent({}); await page.type(await helpers.element('fb_composer_editor'), prepared.content); return { typed: true }` })
+      try {
+        const entry = await withRotation('facebook_timeline_post', { targets: 0, extra: { enableComment: false } })
+        takes.fail = () => true
+        const { page: fake } = await run(entry)
+        assert.ok(!fake.clicks.includes(postButton()))
+        assert.ok((await outcomes(entry.campaign.id)).every(o => o.error_code === 'err_network_offline' && o.phase === 'before_send'), JSON.stringify(await outcomes(entry.campaign.id)))
+        assert.equal((await one(`SELECT count(*)::int AS n FROM public.auto_engine_target_runs WHERE campaign_id = $1 AND completed_at IS NULL`, [entry.campaign.id])).n, 0)
+        assert.equal((await details(entry.campaign.id)).length, 0)
+        assert.notEqual((await campaignRow(entry.campaign.id)).status, 'tạm dừng')
+        await unlock(entry.account.id)
+        takes.fail = () => false
+        await run({ ...entry, campaign: await facade.getCampaign(entry.campaign.id) })
+        assert.deepEqual((await details(entry.campaign.id)).map(d => [d.action_code, d.status]), [['fb_post_my_profile', 'thành công']])
+      } finally { takes.fail = () => false; t.workflows.set(TIMELINE_WORKFLOW_ID, plain); t.blocks.set(28, type) }
+    })
+    await check('V690: lướt newsfeed đã like rồi mới hỏng ở bước lấy câu bình luận → giữ lượt like, không làm lại, không dừng chiến dịch', async () => {
+      const t = globalThis.__fbTest, plain = t.workflows.get(NEWSFEED_WORKFLOW_ID), browse = t.blocks.get(9650), type = t.blocks.get(28)
+      t.workflows.set(NEWSFEED_WORKFLOW_ID, { ...newsfeedWorkflow(), defaultVariables: { campaignContentPreparationVersion: 1 }, edges: [{ id: 'n', source: 'browse', target: 'comment' }],
+        nodes: [...newsfeedWorkflow().nodes, { id: 'comment', blockId: 28, blockName: 'fb_newsfeed_check_comment', config: {} }] })
+      t.blocks.set(9650, { ...browse, code: `return { browsed: true, actionResult: { actionCode: 'fb_like_post', statusCode: 'campaign_detail_success', operationState: 'committed', message: 'Đã thích bài viết', data: {} } }` })
+      t.blocks.set(28, { ...type, code: `const prepared = await helpers.prepareCampaignContent({ kind: 'newsfeed_comment', actionCode: 'fb_comment' }); return { ok: true, text: prepared.content }` })
+      try {
+        const entry = await withRotation('facebook_newsfeed_interaction', { targets: 0, extra: { enablePostLike: true, newsfeedLikeLimit: 3, enableComment: true, newsfeedCommentLimit: 2,
+          newsfeedTimeMinutes: 1, newsfeedCommentContent: 'Hay|Tốt|Đẹp' } })
+        takes.fail = () => true
+        await run(entry)
+        console.log('     newsfeed: ' + JSON.stringify((await outcomes(entry.campaign.id)).map(o => [o.action_code, o.ok, o.error_code, o.phase])) + ' | ' + JSON.stringify(await campaignRow(entry.campaign.id)) + ' | ' + JSON.stringify((await details(entry.campaign.id)).map(d => [d.action_code, d.status])))
+        assert.equal((await one(`SELECT count(*)::int AS n FROM public.auto_engine_target_runs WHERE campaign_id = $1 AND completed_at IS NULL`, [entry.campaign.id])).n, 0)
+        assert.notEqual((await campaignRow(entry.campaign.id)).status, 'tạm dừng')
+      } finally { takes.fail = () => false; t.workflows.set(NEWSFEED_WORKFLOW_ID, plain); t.blocks.set(9650, browse); t.blocks.set(28, type) }
+    })
+    for (const [label, error, status] of [['câu trả lời đứt giữa chừng', 'TypeError: terminated', 0], ['phiên vừa hết hạn', 'JWT expired', 401], ['DB quá giờ', 'canceling statement due to statement timeout', 500]]) {
+      await check(`V690 (app mới): ${label} một lần → lấy lại, đăng một bài`, () => contentWorkflow(async () => {
+        const entry = await withRotation('facebook_group_post')
+        const rpc = globalThis.__fbTest.client.rpc
+        let n = 0
+        globalThis.__fbTest.client.rpc = (name, args) => {
+          if (name !== 'aka_agent_engine_take_content_index_v1' || n++ > 0) return rpc(name, args)
+          const failed = Promise.resolve({ data: null, error: { message: error, code: '' }, status })
+          return { abortSignal: () => failed, then: (x, y) => failed.then(x, y) }
+        }
+        try { await run(entry) } finally { globalThis.__fbTest.client.rpc = rpc }
+        assert.equal(n, 2)
+        assert.deepEqual((await details(entry.campaign.id)).filter(d => d.action_code === 'fb_post_group').map(d => d.status), ['thành công'])
+      }))
+    }
+    await check('V690: DB từ chối (mất quyền lượt) → không hỏi lại', () => contentWorkflow(async () => {
+      const entry = await withRotation('facebook_group_post')
+      const rpc = globalThis.__fbTest.client.rpc
+      let n = 0
+      globalThis.__fbTest.client.rpc = (name, args) => {
+        if (name !== 'aka_agent_engine_take_content_index_v1') return rpc(name, args)
+        n += 1
+        const refused = Promise.resolve({ data: { ok: false, reason: 'ownership_lost' }, error: null, status: 200 })
+        return { abortSignal: () => refused, then: (x, y) => refused.then(x, y) }
+      }
+      try { await run(entry) } finally { globalThis.__fbTest.client.rpc = rpc }
+      assert.equal(n, 1)
+      assert.equal((await details(entry.campaign.id)).filter(d => d.status === 'thành công').length, 0)
+    }))
+    // Inbox Page: đúng đoạn code bước lấy câu của block 2885 (trước / sau V690), phần còn lại là cú bấm gửi.
+    const inboxRun = async (fragment, fn) => {
+      const t = globalThis.__fbTest
+      t.user.entitlements.facebookFanpage = true
+      t.blocks.set(INBOX_BLOCK_ID, { id: INBOX_BLOCK_ID, name: 'fb_send_page_inbox_message', configSchema: [], defaultConfig: {}, isBuiltin: false,
+        code: `const __aiRewriteUsingCode = 'x'; const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
+let message = ''
+${fragment}    message = prepared.content
+const other = await page.evaluate('typeError')
+if (other) throw new Error(other)
+await page.click('SEND')
+return { ok: true, customerName, customerPsid, imageCount: 0 }` })
+      t.workflows.set(INBOX_WORKFLOW_ID, { id: INBOX_WORKFLOW_ID, name: '[engine] Nhắn khách inbox Page thử', defaultVariables: { campaignContentPreparationVersion: 1 },
+        edges: [], nodes: [{ id: 'send_message', blockId: INBOX_BLOCK_ID, blockName: 'fb_send_page_inbox_message', config: {} }] })
+      try { await fn() } finally { takes.fail = () => false; t.user.entitlements.facebookFanpage = false }
+    }
+    const inboxExtra = { targets: 2, extra: { pageInboxPageUid: '900', pageInboxPageName: 'Page thử' } }
+    await check('V690: inbox Page, trước bản sửa: lấy câu hỏng → "không rõ đã gửi", data bị đóng dù chưa gửi', () => inboxRun(V690.FROM, async () => {
+      const entry = await withRotation('facebook_page_to_message', inboxExtra)
+      takes.fail = () => true
+      const { page: fake } = await run(entry)
+      assert.ok(!fake.clicks.includes('SEND'))
+      const out = await outcomes(entry.campaign.id)
+      assert.deepEqual([out[0].error_code, out[0].phase, out[0].delivery_state], ['err_undefined', 'in_flight', 'unknown'], JSON.stringify(out))
+      assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
+    }))
+    await check('V690: inbox Page, sau bản sửa: lấy câu hỏng → NET01 "chưa gửi", data về hàng đợi dù mốc đã ghi dấu, không dòng lịch sử; có mạng lại thì mỗi khách một tin', () => inboxRun(V690.TO, async () => {
+      const entry = await withRotation('facebook_page_to_message', inboxExtra)
+      takes.fail = () => true
+      for (let i = 1; i <= 3; i++) {
+        const { page: fake } = await run(entry)
+        assert.ok(!fake.clicks.includes('SEND'), 'chưa gửi')
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.error_code, o.phase, o.delivery_state]), Array(i).fill(['err_network_offline', 'before_send', 'not_delivered']), JSON.stringify(out))
+        assert.equal((await details(entry.campaign.id)).length, 0)
+        assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'chờ xử lý'), JSON.stringify(await inputs(entry.campaign.id)))
+        assert.notEqual((await campaignRow(entry.campaign.id)).status, 'tạm dừng')
+        assert.ok(progress.some(p => net01Line.test(p)) && !progress.some(p => /SYS99|Có lỗi xảy ra|take_content_index/.test(p)), progress.join('\n'))
+        await unlock(entry.account.id)
+      }
+      takes.fail = () => false
+      const { page: fake } = await run(entry)
+      assert.equal(fake.clicks.filter(c => c === 'SEND').length, 2)
+      const rows = await details(entry.campaign.id)
+      assert.deepEqual([rows.length, new Set(rows.map(r => r.input_data_id)).size, rows.every(r => r.status === 'thành công')], [2, 2, true], JSON.stringify(rows))
+      assert.ok((await inputs(entry.campaign.id)).every(r => r.status === 'hoàn thành'))
+    }))
+    await check('V690: inbox Page, lỗi khác trong block (sau bước lấy câu) vẫn "không rõ đã gửi", data đóng như cũ; lấy câu bị DB từ chối (mất quyền lượt) cũng không thành NET01', () => inboxRun(V690.TO, async () => {
+      const entry = await withRotation('facebook_page_to_message', { ...inboxExtra, targets: 1 })
+      await run(entry, { typeError: 'Không tìm thấy ô để nhập tin nhắn' })
+      const out = await outcomes(entry.campaign.id)
+      assert.deepEqual(out.map(o => o.phase), ['in_flight'], JSON.stringify(out))
+      assert.notEqual(out[0].error_code, 'err_network_offline')
+      assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
+      const second = await withRotation('facebook_page_to_message', { ...inboxExtra, targets: 1 })
+      const rpc = globalThis.__fbTest.client.rpc
+      globalThis.__fbTest.client.rpc = (name, args) => {
+        if (name !== 'aka_agent_engine_take_content_index_v1') return rpc(name, args)
+        const refused = Promise.resolve({ data: { ok: false, reason: 'ownership_lost' }, error: null, status: 200 })
+        return { abortSignal: () => refused, then: (x, y) => refused.then(x, y) }
+      }
+      try { await run(second) } finally { globalThis.__fbTest.client.rpc = rpc }
+      assert.ok((await outcomes(second.campaign.id)).every(o => o.error_code !== 'err_network_offline'), JSON.stringify(await outcomes(second.campaign.id)))
+    }))
+    globalThis.__fbTest.client.rpc = realRpc
+    await db.query(`DELETE FROM public.auto_outcome_signal_rules WHERE source = 'v690'`)
+
+    // Bước đọc / chuyển danh tính Page (FB06): nhánh page_identity_* như workflow "[engine]" production (assertPageIdentityWorkflow).
+    const IDENTITY_BLOCKS = [
+      { id: 9721, name: 'fb_get_current_identity_name', code: `const fail = await page.evaluate('identityError')
+await page.navigate('https://www.facebook.com/')
+if (fail) throw new Error(fail)
+vars.originalIdentityName = 'Tài khoản gốc'
+// V663: block đọc tên trả danh tính ban đầu là Page hay trang cá nhân (cookie i_user).
+const isPage = (await page.evaluate('identityIsPage')) === true
+vars.originalIdentityIsPage = isPage
+return { ok: true, identityName: 'Tài khoản gốc', isPage }` },
+      // Như block 2880 production: không chuyển được thì trả ok:false kèm câu (không ném); block 2915 "ready" ném lại câu đó.
+      { id: 9722, name: 'fb_switch_identity_by_name', code: `const identityName = input.useOriginalIdentity === true ? vars.originalIdentityName : vars.runAsPageName
+const fail = input.useOriginalIdentity === true ? null : await page.evaluate('switchError')
+if (fail) return { ok: false, identityName, message: fail }
+return { ok: true, identityName }` },
+      { id: 9723, name: 'fb_campaign_page_identity_state', code: `const mode = input.pageIdentityStateOperation
+if ((mode === 'ready' || mode === 'restored') && input.ok === false) throw new Error(String(input.message || 'Không chuyển được sang Page đã chọn'))
+return { ok: true, operation: mode }` }
+    ]
+    for (const b of IDENTITY_BLOCKS) globalThis.__fbTest.blocks.set(b.id, { ...b, configSchema: [], defaultConfig: {}, isBuiltin: false })
+    const withPageIdentity = (wf, root, leaf) => {
+      const id = name => 'page_identity_' + name
+      const state = operation => ({ blockId: 9723, blockName: 'fb_campaign_page_identity_state', config: { pageIdentityStateOperation: operation } })
+      const ifElse = condition => ({ blockId: 0, blockName: 'if_else', systemType: 'ifElse', config: { condition } })
+      const merge = () => ({ blockId: 0, blockName: 'merge', systemType: 'merge', config: { mode: 'any' } })
+      const nodes = {
+        restore_only: ifElse('vars.runAsPage === true && vars.pageIdentityRestoreOnly === true'),
+        needs_switch: ifElse('vars.runAsPage === true && vars.pageIdentityReady !== true'),
+        original: { blockId: 9721, blockName: 'fb_get_current_identity_name', config: {} },
+        switch: { blockId: 9722, blockName: 'fb_switch_identity_by_name', config: { identityNameFromVars: 'runAsPageName' } },
+        ready: state('ready'), enter: merge(), capture_result: state('capture_result'), restore_join: merge(),
+        needs_restore: ifElse('vars.runAsPage === true && !!vars.originalIdentityName && (vars.pageIdentityRestoreOnly === true || vars.pageIdentityRestoreAfterTarget !== false)'),
+        restore: { blockId: 9722, blockName: 'fb_switch_identity_by_name', config: { useOriginalIdentity: true } },
+        restored: state('restored'), result_join: merge(), result: state('result')
+      }
+      const edges = ['restore_only:restore_join:true', 'restore_only:needs_switch:false', 'needs_switch:original:true', 'needs_switch:enter:false',
+        'original:switch:', 'switch:ready:', 'ready:enter:', 'original:restore_join:', 'capture_result:restore_join:', 'restore_join:needs_restore:',
+        'needs_restore:restore:true', 'needs_restore:result_join:false', 'restore:restored:', 'restored:result_join:', 'result_join:result:']
+        .map((text, index) => { const [source, target, handle] = text.split(':'); return { id: 'pi' + index, source: id(source), target: id(target), ...(handle ? { sourceHandle: handle } : {}) } })
+      return { ...wf, nodes: [...Object.entries(nodes).map(([name, node]) => ({ id: id(name), ...node })), ...wf.nodes],
+        edges: [...edges, { id: 'pi-enter', source: id('enter'), target: root }, { id: 'pi-leaf', source: leaf, target: id('capture_result') }, ...wf.edges] }
+    }
+    const identityRun = async (identityError, scenario = {}) => {
+      const workflows = globalThis.__fbTest.workflows
+      const original = workflows.get(UID_WORKFLOW_ID)
+      workflows.set(UID_WORKFLOW_ID, withPageIdentity(uidWorkflow(), 'send', 'send'))
+      try {
+        const entry = await makeCampaign({ actionId: 'facebook_message_uid', extra: { runAsPage: true, runAsPageUid: '900', runAsPageName: 'Page thử' } })
+        const { page: fake } = await run(entry, { identityError, navigateError: identityError?.startsWith('ERR_') ? identityError.replace(/ loading .*$/, '') : undefined,
+          ...scenario })
+        return { entry, fake, out: await outcomes(entry.campaign.id), camp: await campaignRow(entry.campaign.id), data: await inputs(entry.campaign.id) }
+      } finally {
+        workflows.set(UID_WORKFLOW_ID, original)
+      }
+    }
+    // App thôi nhận việc giữa lượt (bộ giữ khi máy ngủ / startWorkGate, như lúc bấm tạm dừng chiến dịch): hook trước block thấy shouldStop() và trả
+    // 'stop' mà tín hiệu huỷ không bật (câu 603 / 611 / 3297). Bật lại sau lượt.
+    let gateOpen = true
+    const stopAcceptingAt = code => scenarioCode => { if (scenarioCode === code) gateOpen = false }
+    scheduler.startWorkGate = () => gateOpen
+
+    await check('V689 (app mới): chạy bằng Page mà không đọc được block → NET01 (không FB06), chưa đụng danh tính, không để dấu, không tạm dừng; đọc được lại thì chạy một lần', async () => {
+      const workflows = globalThis.__fbTest.workflows
+      const plain = workflows.get(UID_WORKFLOW_ID)
+      const markerFile = id => path.join(userData, 'local-data', 'engine-facebook-identity', `${id}.json`)
+      workflows.set(UID_WORKFLOW_ID, withPageIdentity(uidWorkflow(), 'send', 'send'))
+      try {
+        const entry = await makeCampaign({ actionId: 'facebook_message_uid', extra: { runAsPage: true, runAsPageUid: '900', runAsPageName: 'Page thử' } })
+        globalThis.__fbTest.blockReadError = () => true
+        const evaluated = []
+        const { page: fake } = await run(entry, { onEvaluate: code => evaluated.push(code) })
+        globalThis.__fbTest.blockReadError = null
+        assert.equal(fake.clicks.length, 0)
+        assert.ok(!evaluated.includes('identityError') && !evaluated.includes('switchError'), 'chưa đọc / chuyển danh tính')
+        const out = await outcomes(entry.campaign.id)
+        assert.deepEqual(out.map(o => [o.result_key.split(':').at(-1), o.phase, o.error_code]), [['__blocks', 'before_send', 'err_network_offline']], JSON.stringify(out))
+        const camp = await campaignRow(entry.campaign.id)
+        assert.notEqual(camp.status, 'tạm dừng', JSON.stringify(camp))
+        assert.doesNotMatch(String(camp.note ?? ''), /FB06|FB07/)
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'chờ xử lý')
+        assert.equal(fs.existsSync(markerFile(entry.account.id)), false, 'không để dấu danh tính')
+        await unlock(entry.account.id)
+        await run(entry)
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
+        assert.equal((await details(entry.campaign.id)).filter(d => d.status === 'thành công').length, 1)
+      } finally { globalThis.__fbTest.blockReadError = null; workflows.set(UID_WORKFLOW_ID, plain) }
+    })
+    await check('V689 (app mới): chạy bằng Page xong data 1 rồi mới không đọc được block → data 2 về hàng đợi, chuyển về chưa được thì giữ dấu, không tạm dừng; có mạng lại thì lượt kế chuyển về trước rồi chạy data 2 một lần', async () => {
+      const workflows = globalThis.__fbTest.workflows
+      const plain = workflows.get(UID_WORKFLOW_ID)
+      const markerFile = id => path.join(userData, 'local-data', 'engine-facebook-identity', `${id}.json`)
+      workflows.set(UID_WORKFLOW_ID, withPageIdentity(uidWorkflow(), 'send', 'send'))
+      try {
+        const entry = await makeCampaign({ actionId: 'facebook_message_uid', targets: 2, extra: { runAsPage: true, runAsPageUid: '900', runAsPageName: 'Page thử' } })
+        await run(entry, { onEvaluate: code => { if (code === 'sendWaitMs') globalThis.__fbTest.blockReadError = () => true } })
+        globalThis.__fbTest.blockReadError = null
+        assert.deepEqual((await outcomes(entry.campaign.id)).map(o => [o.result_key.split(':').at(-1), o.phase, o.error_code]),
+          [['send', 'after_send', null], ['__blocks', 'before_send', 'err_network_offline']])
+        assert.deepEqual((await inputs(entry.campaign.id)).map(r => r.status), ['hoàn thành', 'chờ xử lý'])
+        assert.equal((await campaignRow(entry.campaign.id)).status, 'chờ xử lý')
+        assert.equal((await one('SELECT status FROM public.auto_accounts WHERE id = $1', [entry.account.id])).status, 'chờ xử lý')
+        assert.equal(fs.existsSync(markerFile(entry.account.id)), true, 'giữ dấu để lượt kế chuyển về')
+        await unlock(entry.account.id)
+        const before = globalThis.__fbTest.runs.length
+        await run(entry)
+        const runs = globalThis.__fbTest.runs.slice(before)
+        assert.equal(runs[0]?.variables?.pageIdentityRestoreOnly, true, 'lượt kế chuyển về trước khi nhận data')
+        assert.equal(fs.existsSync(markerFile(entry.account.id)), false)
+        assert.deepEqual((await inputs(entry.campaign.id)).map(r => r.status), ['hoàn thành', 'hoàn thành'])
+        const sent = (await details(entry.campaign.id)).filter(d => d.status === 'thành công')
+        assert.deepEqual([sent.length, new Set(sent.map(d => d.input_data_id)).size], [2, 2], 'mỗi người một tin')
+      } finally { globalThis.__fbTest.blockReadError = null; workflows.set(UID_WORKFLOW_ID, plain) }
+    })
+    await check('V659: bước đọc tên danh tính Page hỏng lúc mở trang chủ vì proxy → NET02 (không còn FB06 "kiểm tra Page"), data về hàng đợi, chiến dịch không dừng ở lần đầu', async () => {
+      const { entry, out, camp, data } = await identityRun("ERR_PROXY_CONNECTION_FAILED (-130) loading 'https://www.facebook.com/'")
+      assert.deepEqual(out.map(o => [o.result_key.split(':').at(-1), o.phase, o.error_code]).map(r => r.slice(1)), [['before_send', 'err_proxy_failed']], JSON.stringify(out))
+      assert.equal(out[0].signal.errorCode ?? null, null)
+      assert.match(String(out[0].signal.code), /^navigate:www\.facebook\.com$/)
+      assert.notEqual(camp.status, 'tạm dừng', JSON.stringify(camp))
+      assert.equal(data[0].status, 'chờ xử lý')
+      assert.ok((await lockRows(entry.account.id)).length > 0)
+    })
+
+    await check('V659: bước đọc tên danh tính Page lỗi trên trang (không thấy nút menu) → vẫn FB06 như cũ, tạm dừng chiến dịch kèm câu kiểm tra Page', async () => {
+      const { out, camp } = await identityRun('Không tìm thấy nút mở menu profile/page hiện tại')
+      assert.deepEqual(out.map(o => o.error_code), ['err_fb_identity_switch_failed'], JSON.stringify(out))
+      assert.equal(out[0].signal.errorCode, 'err_fb_identity_switch_failed')
+      assert.equal(camp.status, 'tạm dừng')
+      assert.match(String(camp.note), /FB06/)
+    })
+
+    // Câu 603 / 611 / 3297 của bộ kiểm lỗi (anh chốt 26/11/2026): lượt bị dừng ở ranh giới block trong đoạn chuyển Page, không bước nào lỗi → RUN01.
+    await check('FB06 câu 3297: app thôi nhận việc khi vừa đọc xong tên danh tính (chưa chuyển Page) → RUN01, data về hàng đợi, chiến dịch không tạm dừng', async () => {
+      try {
+        const { out, camp, data } = await identityRun(null, { onEvaluate: stopAcceptingAt('identityError') })
+        assert.deepEqual(out.map(o => [o.result_key.split(':').at(-1), o.phase, o.error_code]), [['__stopped', 'before_send', 'err_engine_cancelled']], JSON.stringify(out))
+        assert.notEqual(camp.status, 'tạm dừng', JSON.stringify(camp))
+        assert.doesNotMatch(String(camp.note ?? ''), /FB06/)
+        assert.equal(data[0].status, 'chờ xử lý')
+      } finally { gateOpen = true }
+    })
+
+    await check('FB06 câu 611: app thôi nhận việc khi bước chuyển Page vừa xong (chưa vào data) → RUN01, chiến dịch không tạm dừng', async () => {
+      try {
+        const before = globalThis.__fbTest.runSteps.length
+        const { entry, out, camp, data } = await identityRun(null, { onEvaluate: stopAcceptingAt('switchError') })
+        assert.deepEqual(out.map(o => o.error_code), ['err_engine_cancelled'], JSON.stringify(out))
+        assert.notEqual(camp.status, 'tạm dừng', JSON.stringify(camp))
+        assert.equal(data[0].status, 'chờ xử lý')
+        // 29/11/2026: app thôi nhận việc ở đây là bộ giữ lúc máy sắp ngủ. Đã chuyển sang Page rồi mới bị dừng: lúc đóng lượt KHÔNG chuyển về
+        // (bước chuyển về sẽ bị cắt ngang khi máy ngủ), dấu trên máy giữ nguyên cho lượt kế tiếp.
+        const steps = globalThis.__fbTest.runSteps.slice(before)
+        assert.ok(!steps.some(s => s.nodeId === 'page_identity_restore'), JSON.stringify(steps.map(s => [s.nodeId, s.status])))
+        const markerFile = path.join(userData, 'local-data', 'engine-facebook-identity', `${entry.account.id}.json`)
+        const marker = JSON.parse(fs.readFileSync(markerFile, 'utf8'))
+        assert.equal(marker.campaignId, entry.campaign.id)
+        assert.equal(marker.originalIdentityName, 'Tài khoản gốc')
+        // Máy thức lại: lượt kế tiếp của tài khoản chuyển về theo dấu trước khi nhận data, xoá dấu, rồi chạy data bằng Page như thường.
+        gateOpen = true
+        const beforeRuns = globalThis.__fbTest.runs.length
+        const workflows = globalThis.__fbTest.workflows
+        const plain = workflows.get(UID_WORKFLOW_ID)
+        workflows.set(UID_WORKFLOW_ID, withPageIdentity(uidWorkflow(), 'send', 'send'))
+        try { await run(entry) } finally { workflows.set(UID_WORKFLOW_ID, plain) }
+        const runs = globalThis.__fbTest.runs.slice(beforeRuns)
+        assert.equal(runs[0]?.variables?.pageIdentityRestoreOnly, true, 'lượt đầu tiên là chuyển về theo dấu: ' + JSON.stringify({ runs: runs.map(r => [r.campaignId, r.variables?.pageIdentityRestoreOnly, r.status]), progress }))
+        assert.equal(runs[0].variables.originalIdentityName, 'Tài khoản gốc')
+        assert.ok(progress.some(line => /về danh tính ban đầu sau lượt chạy bị gián đoạn/.test(line)), JSON.stringify(progress))
+        assert.equal(fs.existsSync(markerFile), false, 'chuyển về xong thì xoá dấu')
+        assert.equal((await inputs(entry.campaign.id))[0].status, 'hoàn thành')
+      } finally { gateOpen = true }
+    })
+
+    await check('FB06 câu 603 (lượt 332906): bước chuyển Page đã trả lỗi rồi lượt mới bị dừng → vẫn FB06 nhưng mang câu thật của block, không phải câu mặc định', async () => {
+      try {
+        const { out, camp } = await identityRun(null, { switchError: 'Không tìm thấy nút xem tất cả profile/page', onEvaluate: stopAcceptingAt('switchError') })
+        assert.deepEqual(out.map(o => o.error_code), ['err_fb_identity_switch_failed'], JSON.stringify(out))
+        assert.equal(out[0].signal.message, 'Không tìm thấy nút xem tất cả profile/page')
+        assert.equal(camp.status, 'tạm dừng')
+      } finally { gateOpen = true }
+    })
+
+    await check('FB06 câu 605: bước chuyển Page không thấy nút (lượt không bị dừng) → FB06 mang câu của block, kèm mã ảnh của bước chuyển', async () => {
+      const { out, camp } = await identityRun(null, { switchError: 'Không tìm thấy nút xem tất cả profile/page' })
+      assert.deepEqual(out.map(o => o.error_code), ['err_fb_identity_switch_failed'], JSON.stringify(out))
+      assert.equal(out[0].signal.message, 'Không tìm thấy nút xem tất cả profile/page')
+      assert.match(String(out[0].signal.screenshotId), /^[0-9a-f-]{36}$/, 'có mã ảnh lỗi để hộp thư xin ảnh')
+      const day = fs.readdirSync(path.join(userData, 'local-data', 'engine-screenshots')).sort().at(-1)
+      const meta = JSON.parse(fs.readFileSync(path.join(userData, 'local-data', 'engine-screenshots', day, `${out[0].signal.screenshotId}.json`), 'utf8'))
+      assert.equal(meta.stepKey, 'page_identity_switch', 'ảnh lúc bước chuyển hỏng (menu đang hiện gì), không phải ảnh của bước ném lại câu')
+      assert.equal(camp.status, 'tạm dừng')
+    })
+
+    await check('FB06 câu 632: bước đọc tên danh tính lỗi trên trang → FB06 kèm mã ảnh', async () => {
+      const { out } = await identityRun('Không lấy được tên Facebook identity hiện tại')
+      assert.deepEqual(out.map(o => o.error_code), ['err_fb_identity_switch_failed'], JSON.stringify(out))
+      assert.match(String(out[0].signal.screenshotId), /^[0-9a-f-]{36}$/)
+    })
+
+    await check('FB06 câu 631: bước đọc tên danh tính lỗi khi Facebook chuyển sang trang xác minh → FB04 (trạng thái đăng nhập), không phải FB06', async () => {
+      const { out, camp, data } = await identityRun('Không tìm thấy nút mở menu profile/page hiện tại',
+        { redirectTo: 'https://www.facebook.com/checkpoint/1501092823525282/?next=https%3A%2F%2Fwww.facebook.com%2F' })
+      assert.deepEqual(out.map(o => [o.phase, o.error_code]), [['before_send', 'err_fb_checkpoint']], JSON.stringify(out))
+      assert.doesNotMatch(String(camp.note ?? ''), /FB06/)
+      assert.equal(data[0].status, 'chờ xử lý')
+    })
+
+    // V663 (thử thật 26/11 trên tài khoản có trang cá nhân và Page cùng tên): block chuyển về cần biết danh tính ban đầu là Page hay trang cá
+    // nhân; Facebook tự xoá localStorage nên bộ lập lịch truyền originalIdentityIsPage (kết quả bước đọc tên) vào lượt chuyển về và dấu khôi phục.
+    for (const isPage of [false, true]) {
+      await check(`FB06 V663: danh tính ban đầu là ${isPage ? 'Page' : 'trang cá nhân'} → lượt chuyển về chạy riêng và dấu khôi phục mang originalIdentityIsPage = ${isPage}`, async () => {
+        const before = globalThis.__fbTest.runs.length
+        const markers = []
+        const markerDir = path.join(userData, 'local-data', 'engine-facebook-identity')
+        const { out } = await identityRun(null, { identityIsPage: isPage, onEvaluate: code => {
+          if (code !== 'switchError' || !fs.existsSync(markerDir)) return
+          for (const f of fs.readdirSync(markerDir)) markers.push(JSON.parse(fs.readFileSync(path.join(markerDir, f), 'utf8')))
+        } })
+        assert.deepEqual(out.map(o => o.error_code), [null], JSON.stringify(out))
+        const restoreRuns = globalThis.__fbTest.runs.slice(before).filter(r => r.variables?.pageIdentityRestoreOnly === true)
+        assert.equal(restoreRuns.length, 1, 'đóng lượt có đúng một lượt chuyển về')
+        assert.equal(restoreRuns[0].variables.originalIdentityIsPage, isPage)
+        assert.equal(restoreRuns[0].variables.originalIdentityName, 'Tài khoản gốc')
+        // Dấu của các bài trước (lượt hoãn chuyển về khi máy sắp ngủ) còn trong thư mục: chỉ xét dấu của chiến dịch này.
+        const own = markers.filter(m => m.campaignId === restoreRuns[0].campaignId)
+        assert.ok(own.length >= 1 && own.every(m => m.originalIdentityIsPage === isPage), JSON.stringify(markers))
+      })
+    }
+
+    await check('FB06 câu 631: trang đăng nhập lúc đọc tên danh tính → FB43', async () => {
+      const { out } = await identityRun('Không tìm thấy nút mở menu profile/page hiện tại', { redirectTo: 'https://www.facebook.com/login/?next=%2F' })
+      assert.deepEqual(out.map(o => o.error_code), ['err_engine_fb_logged_out'], JSON.stringify(out))
     })
   } finally {
     await db.end().catch(() => {})

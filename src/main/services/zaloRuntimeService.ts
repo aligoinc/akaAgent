@@ -18,7 +18,9 @@ import { ZaloWebRuntimeService } from './zaloWebRuntimeService'
 import { MISSING_ACCOUNT_PROXY_MESSAGE } from '../../shared/proxyRuntime'
 import { observeProxyConnectRejections, zaloQrProxyRejectedMessage } from './zaloProxyConnectObserver'
 import { markZaloPreCallError, zaloPreCall } from './zaloPreCallError'
+import { zaloGroupLinkCall } from './zaloGroupLinkError'
 import { startZaloListenerGuarded, stopZaloListenerGuarded } from './zaloListenerStopGuard'
+import { mapZaloGroupMemberProfile } from './zaloGroupMemberMapping'
 
 export type { ZaloOutgoingText, ZaloStyledText } from './zaloFormattedContent'
 
@@ -469,11 +471,18 @@ export class ZaloRuntimeService {
   }
 
   async attachWebSession(accountId: number, webContents: WebContents): Promise<void> {
-    const account = await this.supabase.getAccountForZaloRuntime(accountId)
-    if (!account || account.flatformType !== 'zalo') {
-      throw new Error('Không tìm thấy tài khoản Zalo')
+    // Trang Trình duyệt đăng ký lại mọi tab mỗi lần vẽ lại (mỗi dòng tiến trình một lần), nên chỉ kiểm tài khoản ở lần gắn;
+    // tab đã gắn thì lượt đăng ký lại chỉ bật lại CDP khi nó bị ngắt, không đọc DB.
+    // Tab đang ở trang trống thì vẫn kiểm: đăng ký xong là trang mở lại Zalo ngay, trả lời sớm sẽ cắt ngang lượt xoá phiên
+    // của đăng xuất / đổi loại (clearPersistentSession đang tải about:blank) và để lại cookie đăng nhập.
+    const url = webContents.getURL()
+    if (!url || url === 'about:blank' || !this.webRuntime.isAttachedTo(accountId, webContents)) {
+      const account = await this.supabase.getAccountForZaloRuntime(accountId)
+      if (!account || account.flatformType !== 'zalo') {
+        throw new Error('Không tìm thấy tài khoản Zalo')
+      }
+      if (!account.isZaloShowWeb) throw new Error('Tài khoản Zalo này không dùng trình duyệt')
     }
-    if (!account.isZaloShowWeb) throw new Error('Tài khoản Zalo này không dùng trình duyệt')
     await this.webRuntime.attach(accountId, webContents)
   }
 
@@ -600,6 +609,24 @@ export class ZaloRuntimeService {
 
   getCachedOwnUid(accountId: number): string | undefined {
     return this.apiCache.get(accountId)?.api.getOwnId() || undefined
+  }
+
+  /** Tài khoản Zalo QR / Server đang có phiên trong tiến trình này (không đăng nhập thêm). */
+  cachedAccountIds(): number[] {
+    return Array.from(this.apiCache.keys())
+  }
+
+  /**
+   * Sổ tag Zalo (V660): đọc danh sách tag bằng phiên đang có, không đọc DB và không đăng nhập lại. Không có phiên thì trả null.
+   */
+  async peekLabels(accountId: number): Promise<{ version: string; labels: Array<{ id: unknown; text?: unknown; conversations?: unknown }> } | null> {
+    const cached = this.apiCache.get(accountId)
+    if (!cached) return null
+    const response = await cached.api.getLabels()
+    return {
+      version: String(response?.version ?? ''),
+      labels: Array.isArray(response?.labelData) ? response.labelData : []
+    }
   }
 
   async ensureApi(accountId: number): Promise<API> {
@@ -1372,7 +1399,8 @@ export class ZaloRuntimeService {
     }
 
     const members = memberIds.map(memberId => {
-      const profile = profiles[memberId] || { id: memberId }
+      // Hồ sơ thiếu id thì dùng mã thành viên của nhóm (không dùng globalId: là của nick đang xem).
+      const profile = { id: memberId, ...(profiles[memberId] || {}) }
       return this.mapZaloGroupMember(normalizedGroupId, group, profile, 'profile')
     })
 
@@ -1732,7 +1760,7 @@ export class ZaloRuntimeService {
     const groupType = nullableNumber(groupInfo.type)
 
     if (options.useShareMethod === true) {
-      const linkDetail = await api.getGroupLinkDetail(groupId)
+      const linkDetail = await zaloGroupLinkCall(() => api.getGroupLinkDetail(groupId))
       const groupLink = firstString(linkDetail.link)
       if (!groupLink) throw new Error('Không lấy được link group Zalo')
       const linkEnabled = nullableNumber(linkDetail.enabled)
@@ -3276,38 +3304,8 @@ export class ZaloRuntimeService {
     rawMember: Record<string, unknown>,
     source: 'profile' | 'link'
   ): ZaloGroupMemberInfo {
-    const uid = normalizeZaloMemberId(firstString(
-      rawMember.id,
-      rawMember.uid,
-      rawMember.userId,
-      rawMember.globalId
-    ))
-    const creatorId = normalizeZaloMemberId(group.creatorId)
-    const adminIds = new Set(toStringArray(group.adminIds).map(normalizeZaloMemberId).filter(Boolean))
-    const isCreator = !!uid && uid === creatorId
-    const isAdmin = !!uid && adminIds.has(uid)
-    const role: ZaloGroupMemberRole = isCreator ? 'owner' : isAdmin ? 'admin' : 'member'
-
-    return {
-      zaloGroupId,
-      zaloUid: uid,
-      displayName: firstString(rawMember.displayName, rawMember.dName, rawMember.name),
-      zaloName: firstString(rawMember.zaloName, rawMember.zalo_name),
-      avatar: firstString(rawMember.avatar),
-      accountStatus: nullableNumber(rawMember.accountStatus),
-      type: nullableNumber(rawMember.type),
-      lastUpdateTime: nullableNumber(rawMember.lastUpdateTime),
-      globalId: firstString(rawMember.globalId),
-      role,
-      roleRank: role === 'owner' ? 1 : role === 'admin' ? 2 : 3,
-      isCreator,
-      isAdmin,
-      rawPayload: {
-        ...rawMember,
-        source,
-        zaloGroupId
-      }
-    }
+    // Global ID trong hồ sơ thành viên nhóm là của chính nick đang xem: không lấy (xem zaloGroupMemberMapping.ts).
+    return mapZaloGroupMemberProfile(zaloGroupId, group, rawMember, source)
   }
 
   private async loadFetchPolyfillWithSetCookieSupport(): Promise<typeof globalThis.fetch> {

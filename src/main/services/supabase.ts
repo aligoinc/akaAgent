@@ -22,8 +22,10 @@ import * as zaloApiErrorLogRepo from '../data/repositories/zaloApiErrorLogReposi
 import * as systemSettingsRepo from '../data/repositories/systemSettingsRepository'
 import * as zaloPhoneCheckRepo from '../data/repositories/zaloPhoneCheckRepository'
 import * as emailTrackingRepo from '../data/repositories/emailTrackingRepository'
+import * as emailSuppressionRepo from '../data/repositories/emailSuppressionRepository'
 import * as dataGroupRepo from '../data/repositories/dataGroupRepository'
 import * as runtimeClockRepo from '../data/repositories/runtimeClockRepository'
+import * as findDataPushRepo from '../data/repositories/findDataPushRepository'
 
 /**
  * Facade that delegates to individual repositories.
@@ -185,6 +187,8 @@ export class SupabaseService {
   listCampaignActions() { return campaignActionRepo.listCampaignActions() }
   getAllCampaignActions() { return campaignActionRepo.getAllCampaignActions() }
   getCampaignAction(actionId: string) { return campaignActionRepo.getCampaignAction(actionId) }
+  /** "Chạy cùng lúc" (V670): loại chiến dịch akaBiz bật allow_parallel_run. */
+  listParallelRunActionIds() { return campaignActionRepo.listParallelRunActionIds() }
   createCampaignAction(action: Partial<CampaignAction>) { return campaignActionRepo.createCampaignAction(action) }
   updateCampaignAction(id: string, updates: Partial<CampaignAction>) { return campaignActionRepo.updateCampaignAction(id, updates) }
   deleteCampaignAction(id: string) { return campaignActionRepo.deleteCampaignAction(id) }
@@ -208,6 +212,10 @@ export class SupabaseService {
   }
   reopenCompletedCampaignAfterInputInsert(id: number, expectedActionId: string) {
     return campaignRepo.reopenCompletedCampaignAfterInputInsert(id, expectedActionId)
+  }
+  /** V608: đẩy data tìm được sang chiến dịch đích qua DB; null = DB chưa có hàm (dùng cách đẩy cũ). */
+  pushFindDataToLinkedCampaigns(...args: Parameters<typeof findDataPushRepo.pushFindDataToLinkedCampaigns>) {
+    return findDataPushRepo.pushFindDataToLinkedCampaigns(...args)
   }
   setZaloServerCampaignStatus(id: number, status: campaignRepo.ZaloServerControlStatus) {
     return campaignRepo.setZaloServerCampaignStatus(id, status)
@@ -404,6 +412,7 @@ export class SupabaseService {
     return campaignRepo.addCampaignInputDataRows(request, onProgress)
   }
   resetCampaignInputDataForRerun(campaignId: number) { return campaignRepo.resetCampaignInputDataForRerun(campaignId) }
+  resolveNextRecurringRun(campaign: Campaign, now: Date) { return campaignRepo.resolveNextRecurringRun(campaign, now) }
   /** "Lặp lại sau khi chạy xong" (V561): DB đếm lượt và trả quyết định; null khi DB chưa có V561. */
   decideCampaignRepeat(campaignId: number) { return campaignRepeatRepo.decideCampaignRepeat(campaignId) }
   clearCampaignInputData(campaignId: number) { return campaignRepo.clearCampaignInputData(campaignId) }
@@ -436,6 +445,7 @@ export class SupabaseService {
   listCampaignDetailsPage(query: CampaignDetailPageQuery) { return campaignRepo.listCampaignDetailsPage(query) }
   createCampaignDetail(action: CreateCampaignDetailInput) { return campaignRepo.createCampaignDetail(action) }
   deleteCampaignDetail(id: number) { return campaignRepo.deleteCampaignDetail(id) }
+  checkEmailSuppressions(emails: string[]) { return emailSuppressionRepo.checkEmailSuppressions(emails) }
   createEmailMessageTracking(input: emailTrackingRepo.CreateEmailMessageTrackingInput) {
     return emailTrackingRepo.createEmailMessageTracking(input)
   }

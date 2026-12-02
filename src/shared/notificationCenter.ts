@@ -9,6 +9,7 @@ import type {
   NotificationCampaignStatus,
   NotificationChannelState,
   NotificationContent,
+  NotificationContentAction,
   NotificationContentSection,
   NotificationCursor,
   NotificationDeliverySummary,
@@ -122,7 +123,12 @@ export const NOTIFICATION_PACKAGE_EXPIRING = RENEWAL_BELL_EVENT_TYPE
 
 /** Nhãn của các loại chỉ để hiển thị (không lọc được). */
 export const NOTIFICATION_DISPLAY_ONLY_LABELS: Readonly<Record<string, string>> = {
-  [NOTIFICATION_PACKAGE_EXPIRING]: 'Gói dịch vụ'
+  [NOTIFICATION_PACKAGE_EXPIRING]: 'Gói dịch vụ',
+  // Chào ngày mới (V621): Desktop chưa có nút lọc riêng cho loại này, chỉ hiện nhãn.
+  'report.morning': 'Chào ngày mới',
+  'assistant.result': 'Trợ lý aka',
+  // Tin chủ động của Trợ lý aka (V697): việc đang kẹt cần khách xử lý.
+  'assistant.proactive': 'Việc cần làm'
 }
 
 /** Nhãn loại thông báo; loại máy chủ thêm sau mà bản app chưa biết thì hiện nhãn chung. */
@@ -358,8 +364,17 @@ export function parseNotificationSettings(raw: unknown): NotificationSettings | 
         devices: Array.isArray(push.devices) ? push.devices.map(parseDevice).filter((item): item is NotificationDevice => item !== null) : []
       }
     },
-    subscriptions: parseSubscriptions(raw.subscriptions)
+    subscriptions: parseSubscriptions(raw.subscriptions),
+    upcomingRunAts: upcomingRunAts(raw.subscriptions)
   }
+}
+
+/** `nextRunAt` của mọi đăng ký theo lịch (kể cả loại Desktop chưa có màn cài đặt, như Chào ngày mới), đã sắp xếp. */
+function upcomingRunAts(raw: Record<string, unknown>): string[] {
+  const values = Object.values(raw)
+    .map(item => (isObject(item) ? text(item.nextRunAt) : null))
+    .filter((value): value is string => !!value && !Number.isNaN(Date.parse(value)))
+  return Array.from(new Set(values)).sort((a, b) => Date.parse(a) - Date.parse(b))
 }
 
 const SEVERITIES: readonly NotificationSeverity[] = ['info', 'warning', 'critical']
@@ -429,22 +444,50 @@ function parseSection(raw: unknown): NotificationContentSection | null {
       rows: raw.table.rows.filter(Array.isArray).map(row => (row as unknown[]).map(cell))
     }
   }
+  if (raw.display === 'tiles') section.display = 'tiles'
   const note = text(raw.note)
   if (note) section.note = note
   return section
 }
 
 // 'package': nội dung "Gói sắp hết hạn" (V520), hiển thị chung như các loại khác (tiêu đề + các phần).
-const CONTENT_KINDS: readonly NotificationContent['kind'][] = ['campaign', 'account', 'report', 'data_group', 'test', 'verify_email', 'package']
+const CONTENT_KINDS: readonly NotificationContent['kind'][] = ['campaign', 'account', 'report', 'data_group', 'test', 'verify_email', 'package', 'assistant']
+
+// Riêng Desktop: nút của tin chủ động Trợ lý aka (V697 / V701), cùng luật kiểm của WebApp `parseAiAssistantProactiveAction`.
+const CONTENT_ACTION_KINDS: readonly NotificationContentAction['kind'][] = [
+  'open_campaign', 'open_campaigns', 'resume_campaign', 'add_data', 'relogin_account', 'open_chat'
+]
+export function parseNotificationContentAction(raw: unknown): NotificationContentAction | null {
+  if (!isObject(raw) || !(CONTENT_ACTION_KINDS as readonly unknown[]).includes(raw.kind)) return null
+  const action: NotificationContentAction = {
+    kind: raw.kind as NotificationContentAction['kind'],
+    label: cell(raw.label).trim().slice(0, 40),
+    campaignId: positiveId(raw.campaignId),
+    campaignIds: Array.isArray(raw.campaignIds) ? raw.campaignIds.map(positiveId).filter((id): id is number => id !== null).slice(0, 50) : [],
+    accountId: positiveId(raw.accountId),
+    conversationId: typeof raw.conversationId === 'string' && /^[A-Za-z0-9_-]{10,40}$/.test(raw.conversationId) ? raw.conversationId : null
+  }
+  if (!action.label) return null
+  if (action.kind === 'open_chat' && !action.conversationId) return null
+  if (action.kind === 'relogin_account' && !action.accountId) return null
+  if (action.kind === 'open_campaigns' && action.campaignIds.length === 0) return null
+  if (['open_campaign', 'resume_campaign', 'add_data'].includes(action.kind) && !action.campaignId) return null
+  return action
+}
 
 function parseContent(raw: unknown): NotificationContent | null {
   if (!isObject(raw)) return null
-  return {
+  const content: NotificationContent = {
     kind: (CONTENT_KINDS as readonly unknown[]).includes(raw.kind) ? raw.kind as NotificationContent['kind'] : 'test',
     headline: cell(raw.headline),
     countedAt: text(raw.countedAt),
     sections: Array.isArray(raw.sections) ? raw.sections.map(parseSection).filter((item): item is NotificationContentSection => item !== null) : []
   }
+  if (Array.isArray(raw.actions)) {
+    const actions = raw.actions.map(parseNotificationContentAction).filter((item): item is NotificationContentAction => item !== null).slice(0, 3)
+    if (actions.length) content.actions = actions
+  }
+  return content
 }
 
 const DELIVERY_STATUSES: readonly NotificationDeliverySummary['status'][] = ['pending', 'sending', 'retrying', 'sent', 'failed', 'skipped', 'cancelled']
