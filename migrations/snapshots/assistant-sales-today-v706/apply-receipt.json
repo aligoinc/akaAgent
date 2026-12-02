@@ -1,0 +1,35 @@
+{
+  "migration": "migration_v706_aka_assistant_sales_today_fixes",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh (\"mege đi / sau đó Áp V706\", 02/12/2026)",
+  "applied_at_utc": "2026-12-02T06:28:45Z",
+  "applied_at_vn": "2026-12-02 13:28:45",
+  "ledger_version": "20261202062845",
+  "ledger_statements_md5": "92692b933a0f40a3a5f57c4730523930",
+  "file_md5": "92692b933a0f40a3a5f57c4730523930",
+  "method": "Tệp tải lên bảng tạm public.ops_migration_stage_20261201 (dòng 706) qua REST, kiểm md5, rồi một khối DO chạy phần giữa BEGIN/COMMIT và ghi dòng sổ trong cùng giao dịch (như V697 / V700 / V701).",
+  "merged_before_apply": {
+    "akaAgent": "dev_3 qua #884 (5e2867d5)",
+    "akaAgentWebApp": "dev_1 qua #368 (df659833)"
+  },
+  "prosrc_md5_before": {
+    "private.aka_agent_reply_kind": "55b281ca74ec0f59929e031f4d368f1b",
+    "aka_agent_assistant_sales_today_v1": "96dfa071ef243c75dc0351357e9e6016",
+    "aka_agent_proactive_detect_replies": "6939503955bf0abe610997a241f0eb4b"
+  },
+  "prosrc_md5_after": {
+    "private.aka_agent_reply_kind": "4e7cbffc7182175cd886dfbf3ff31696",
+    "aka_agent_assistant_sales_today_v1": "5f534e3b2983c60216610c84104cc936",
+    "aka_agent_proactive_detect_replies": "17fce2e28cffef1f1936694463cdb186"
+  },
+  "post_checks": {
+    "reply_kind_samples": {"cho mình xin giá với": "interest", "không cần đâu": "refusal"},
+    "pg_cron_job_143_last_run": "succeeded 06:23 UTC (trước apply)",
+    "postgrest_schema_reload": "nhận lệnh nạp lại lúc 06:28:45 UTC",
+    "edge_5xx_06_26_to_06_28": 1,
+    "edge_503": 0,
+    "edge_requests_over_1s_minute_06_28": 166
+  },
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v706_aka_assistant_sales_today_fixes.sql"
+}
