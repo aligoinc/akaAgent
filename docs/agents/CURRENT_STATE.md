@@ -1,5 +1,11 @@
 # Trạng thái đã xác nhận — cập nhật 14/11/2026
 
+[App Server 11.1.1 trên VPS](../audits/akaagent-server-11.1.1-20261202/README.md):
+**Đã build 12:45:54–12:46:43 VN và anh cài lên VPS 103.153.72.222, chạy từ 12:53:16 VN, 02/12/2026** (kiểm 12:55 VN: `version.txt`
+11.1.1, `server.log` đã xoay vòng, `[ServerHealth]` có `dbActive` / `dbQueued`, 0 lỗi 4xx / 5xx theo `edge_logs`). Chỉ App Server
+(Desktop vẫn 11.1.0), nguồn `claude/release-server-11.1.1` `11a95157` = `dev_3` `a6a0c897` (#877) + commit version. Bộ cài
+`akaAgent-Zalo-Server-Internal-Setup-11.1.1.exe` `8e863685…`, không phát hành. Chưa qua giờ cao điểm.
+
 [Quyền sequence nhật ký lỗi Zalo API (V675)](../../migrations/migration_v675_zalo_api_error_logs_sequence_grants.sql):
 **V675 đã apply akachat 27/11/2026 10:32:16 VN** (`20261127033216`, md5 sổ = tệp `35b43d22…`, không apply lại;
 [biên nhận](../../migrations/snapshots/zalo-api-error-logs-seq-v675/apply-receipt.json)). Trả lại quyền trên
