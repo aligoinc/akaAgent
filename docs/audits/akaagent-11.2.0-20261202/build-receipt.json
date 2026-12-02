@@ -1,0 +1,574 @@
+{
+  "version": "11.2.0",
+  "request": "Anh: \"sync code về rồi deploy rồi build đi\" (02/12/2026 tối): đồng bộ code, deploy ChatApi api + Chat Web, build Desktop Windows x64, macOS ARM64, macOS Intel và App Server nội bộ từ dev_3 mới nhất.",
+  "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.2.0",
+  "worktree_used": true,
+  "source_branch": "codex/release-11.2.0",
+  "source_commit": "05357367e01951694c91d573153d86d1ee3fa68b",
+  "source_base_commit": "e27b96b8762f194322b5fad71dc9c37e05081fd1",
+  "source_base_ref": "origin/dev_3 (sau PR #886)",
+  "version_commit_files": [
+    "package.json",
+    "package-lock.json",
+    "version.txt"
+  ],
+  "version_note": "Commit 05357367 chỉ đổi version 11.1.1 → 11.2.0 (11.1.1 chỉ là App Server, build 02/12 trưa).",
+  "new_since_1110": [
+    "#877 App Server: giới hạn request DB đồng thời, không đọc từng tài khoản khi mất mạng, xoay vòng server.log (đã có ở App Server 11.1.1)",
+    "#878 việc bán hàng hôm nay: Desktop / App Server gửi \"đã nhắn lại\", loại câu trả lời, Messenger chưa đọc; nút của tin chủ động ở trang Thông báo",
+    "#884 V706: luật phân loại câu trả lời bản 2 (src/shared/zaloReplyKind.ts)",
+    "#880 bộ kiểm phát hành, #881 V705, #882 / #885 / #886 ghi chú (không đổi app)"
+  ],
+  "dependencies": "npm ci trong worktree 02/12 (exit 0, 01-npm-ci.log)",
+  "build_window_vn": "2026-12-02 20:10:39 - 20:14:59",
+  "build_input_manifest": {
+    "files": 2343,
+    "scope": "file Git theo dõi dưới src/, scripts/, build/, packages/ và 9 file cấu hình gốc",
+    "sha256_before": "6d9619ecd26328aa98938d5d439b516e514d8d3a853a8d812aea9fc2cbd799f0",
+    "sha256_after": "6d9619ecd26328aa98938d5d439b516e514d8d3a853a8d812aea9fc2cbd799f0",
+    "identical": true
+  },
+  "release_checks": {
+    "runner": "node scripts/release-checks/run.cjs --base 367808f6 (bộ kiểm rút gọn, build-01)",
+    "minutes": 7.7,
+    "full": false,
+    "jobs": 5,
+    "ran": 209,
+    "passed": 205,
+    "known": [
+      {
+        "id": "engagement-smoke",
+        "note": "Bài kiểm dựng lại hàm, thiếu hàm mới của repository."
+      },
+      {
+        "id": "message-status-sync-smoke",
+        "note": "Bài kiểm cũ từ #672."
+      },
+      {
+        "id": "fb-page-identity-smoke-test",
+        "note": "Bài kiểm dựng lại bộ lập lịch, thiếu hàm chia sẻ nhóm."
+      },
+      {
+        "id": "pending-reason-smoke",
+        "note": "Phần verifyIpcBoundary của bài kiểm chưa giả supabaseClient."
+      }
+    ],
+    "failed_explained": {},
+    "skipped": [
+      {
+        "id": "fb-replay",
+        "why": "thiếu dữ liệu engine-v2-fb-replay-2026-11-16.json",
+        "kind": "missing"
+      },
+      {
+        "id": "fb-electron-real-smoke",
+        "why": "bản này không đổi phần bài kiểm (44 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-replay-20261118",
+        "why": "thiếu dữ liệu engine-v2-fb-replay-2026-11-18.json",
+        "kind": "missing"
+      },
+      {
+        "id": "post-bump-rotation-replay",
+        "why": "thiếu dữ liệu post-bump-20261118.json",
+        "kind": "missing"
+      },
+      {
+        "id": "fb-search-admins-smoke",
+        "why": "bản này không đổi phần bài kiểm (47 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v572-smoke",
+        "why": "bản này không đổi phần bài kiểm (52 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "orphan-runs-v576-smoke",
+        "why": "bản này không đổi phần bài kiểm (25 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "data-scan-browser-help-smoke",
+        "why": "bản này không đổi phần bài kiểm (46 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v607-smoke",
+        "why": "bản này không đổi phần bài kiểm (21 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v616-smoke",
+        "why": "bản này không đổi phần bài kiểm (51 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v617-smoke",
+        "why": "bản này không đổi phần bài kiểm (51 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "campaign-schedule-ai-ui-smoke",
+        "why": "bản này không đổi phần bài kiểm (70 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "content-syntax-fuzz",
+        "why": "bản này không đổi phần bài kiểm (42 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "email-prompt-ui-smoke",
+        "why": "bản này không đổi phần bài kiểm (47 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "sheet-sync-test-v664",
+        "why": "bản này không đổi phần bài kiểm (45 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v663-smoke",
+        "why": "bản này không đổi phần bài kiểm (49 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v663-electron-smoke",
+        "why": "bản này không đổi phần bài kiểm (75 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "parallel-run-desktop-runner-smoke",
+        "why": "bản này không đổi phần bài kiểm (123 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "zalo-tag-cach-a-policy-fuzz",
+        "why": "bản này không đổi phần bài kiểm (25 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "schedule-end-ui-fuzz",
+        "why": "bản này không đổi phần bài kiểm (57 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v684-smoke",
+        "why": "bản này không đổi phần bài kiểm (69 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v688-smoke",
+        "why": "bản này không đổi phần bài kiểm (81 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "zalo-web-attach-electron-smoke",
+        "why": "bản này không đổi phần bài kiểm (41 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "keyword-bot-messenger-electron-smoke",
+        "why": "bản này không đổi phần bài kiểm (542 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "wrong-cause-v698-smoke",
+        "why": "bản này không đổi phần bài kiểm (24 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v702-electron-smoke",
+        "why": "bản này không đổi phần bài kiểm (70 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v703-smoke",
+        "why": "bản này không đổi phần bài kiểm (26 giây)",
+        "kind": "unchanged"
+      },
+      {
+        "id": "fb-v703-electron-smoke",
+        "why": "bản này không đổi phần bài kiểm (301 giây)",
+        "kind": "unchanged"
+      }
+    ]
+  },
+  "extra_checks_pr878": {
+    "note": "Bài kiểm của #878 / #884 chưa có trong scripts/release-checks/checks.cjs, chạy riêng trên worktree release-11.2.0 sau bộ kiểm.",
+    "results": [
+      {
+        "id": "followup-smoke",
+        "log": "03x-sales-followup-smoke.log",
+        "last_line": "followup-smoke: đạt"
+      },
+      {
+        "id": "desktop-actions-smoke",
+        "log": "03x-sales-desktop-actions-smoke.log",
+        "last_line": "desktop-actions-smoke: đạt (7 nhóm)"
+      },
+      {
+        "id": "reply-kind-parity",
+        "log": "03x-sales-reply-kind-parity.log",
+        "last_line": "reply-kind-parity: đạt (3220 câu, {\"short\":1868,\"media\":3,\"interest\":528,\"system\":441,\"refusal\":210,\"auto\":76,\"other\":94})"
+      },
+      {
+        "id": "v700-smoke",
+        "log": "03x-sales-v700-smoke.log",
+        "last_line": "V700 smoke: đạt"
+      },
+      {
+        "id": "v701-smoke",
+        "log": "03x-sales-v701-smoke.log",
+        "last_line": "PASS"
+      },
+      {
+        "id": "v706-smoke",
+        "log": "03x-sales-v706-smoke.log",
+        "last_line": "V706 smoke: đạt"
+      },
+      {
+        "id": "notification-actions-ui",
+        "log": "03x-sales-notification-actions-ui.log",
+        "last_line": "OK 3 nhóm"
+      }
+    ],
+    "env": "PGBIN / NOTIFY_PG_BIN = Postgres 16 Homebrew, LC_ALL=C; v701 / v706 chạy bản chép bash32-sales/ (mảng rỗng dưới set -u của bash 3.2, paste / sed BSD), ROOT trỏ worktree"
+  },
+  "desktop": {
+    "checks": {
+      "typecheck_node": "passed",
+      "typecheck_renderer": "passed",
+      "packaged_output_parity": "passed",
+      "desktop_secret_absence": "passed",
+      "source_markers": "passed",
+      "existing_installers_preserved": 26,
+      "host_native_restored": true
+    },
+    "source_markers_kept": "Dấu giữ từ 9.9.0 (ghi cứng trong verify-build.cjs) + dấu mới của 10.8.0 (hai lần), 10.9.0, 11.0.0 và 11.1.0",
+    "markers_prev_files_missing": [
+      "dist/build-10.0.0-work/markers-new.json",
+      "dist/build-10.1.0-work/markers-new.json",
+      "dist/build-10.2.0-work/markers-new.json",
+      "dist/build-10.3.0-work/markers-new.json",
+      "dist/build-10.4.0-work/markers-new.json",
+      "dist/build-10.5.0-work/markers-new.json",
+      "dist/build-10.6.0-work/markers-new.json",
+      "dist/build-10.7.0-work/markers-new.json"
+    ],
+    "source_markers_new": [
+      {
+        "where": "main",
+        "marker": " && content.action.trim().toLowerCase() === ",
+        "pr": "#878 gửi đã nhắn lại / loại câu trả lời / Messenger chưa đọc"
+      },
+      {
+        "where": "main",
+        "marker": "aka_agent_followup_campaign_engagement",
+        "pr": "#878 gửi đã nhắn lại / loại câu trả lời / Messenger chưa đọc"
+      },
+      {
+        "where": "main",
+        "marker": "AKA_AGENT_SERVER_DB_MAX_CONCURRENCY",
+        "pr": "#877 App Server giới hạn request DB"
+      },
+      {
+        "where": "main",
+        "marker": ") followupSeen.delete(followupKey(",
+        "pr": "#878 gửi đã nhắn lại / loại câu trả lời / Messenger chưa đọc"
+      },
+      {
+        "where": "main",
+        "marker": "facebook-messages:unread-report",
+        "pr": "#878 nút tin chủ động, A5"
+      },
+      {
+        "where": "main",
+        "marker": "This operation was aborted",
+        "pr": "#877 App Server giới hạn request DB"
+      },
+      {
+        "where": "main",
+        "marker": "content.actions",
+        "pr": "#878 nút tin chủ động, A5"
+      },
+      {
+        "where": "main",
+        "marker": "relogin_account",
+        "pr": "#878 nút tin chủ động, A5"
+      },
+      {
+        "where": "renderer",
+        "marker": "conversationId",
+        "pr": "#878 nút tin chủ động, A5"
+      },
+      {
+        "where": "main",
+        "marker": "chat.video.msg",
+        "pr": "#884 / #878 luật phân loại câu trả lời"
+      },
+      {
+        "where": "main",
+        "marker": "maxConcurrent",
+        "pr": "#877 App Server giới hạn request DB"
+      },
+      {
+        "where": "renderer",
+        "marker": "Trả lời khách",
+        "pr": "#878 nút tin chủ động, A5"
+      },
+      {
+        "where": "renderer",
+        "marker": "chatAvailable",
+        "pr": "#878 nút tin chủ động, A5"
+      },
+      {
+        "where": "main",
+        "marker": "chat.doodle",
+        "pr": "#884 / #878 luật phân loại câu trả lời"
+      },
+      {
+        "where": "main",
+        "marker": "chat.photo",
+        "pr": "#884 / #878 luật phân loại câu trả lời"
+      }
+    ],
+    "baseline": "out/main/index.js và .js của out/renderer giải nén từ app.asar Mac ARM64 của dist/build-11.1.0/akaAgent.dmg (sha256 5e344759…, cùng số byte với feed)",
+    "artifacts": [
+      {
+        "id": "win",
+        "platform": "Windows x64",
+        "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.2.0/dist/akaAgent-Setup-11.2.0.exe",
+        "version": "11.2.0",
+        "resource_version": "11.2.0",
+        "main": "./out/main/index.js",
+        "packaged_output_files": 108,
+        "credential_scan_files": 627,
+        "credential_checks": {
+          "server_private_resource_absent": true,
+          "service_role_jwt_absent": true,
+          "supabase_secret_token_absent": true,
+          "previous_anon_absent": true
+        },
+        "source_markers_checked": 90,
+        "new_markers_absent_in_1050": true,
+        "windows_execution_tested": false,
+        "pe_versions": {
+          "installer": {
+            "version": "11.2.0",
+            "file_version_ms": 720898,
+            "string_file_version": [
+              "11.2.0"
+            ],
+            "string_product_version": [
+              "11.2.0"
+            ],
+            "machine": "14c",
+            "authenticode_present": false
+          },
+          "app": {
+            "version": "11.2.0",
+            "file_version_ms": 720898,
+            "string_file_version": [
+              "11.2.0"
+            ],
+            "string_product_version": [
+              "11.2.0.0"
+            ],
+            "machine": "8664",
+            "authenticode_present": false
+          }
+        },
+        "installer_payload_parity": true,
+        "bytes": 153824970,
+        "sha256": "ff59690881ef428244fd7769c857678f245ee8d93b613ff7d6b674a28770d046",
+        "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.2.0/akaAgent-Setup-11.2.0.exe"
+      },
+      {
+        "id": "arm",
+        "platform": "macOS ARM64",
+        "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.2.0/dist/akaAgent.dmg",
+        "version": "11.2.0",
+        "resource_version": "11.2.0",
+        "main": "./out/main/index.js",
+        "packaged_output_files": 108,
+        "credential_scan_files": 631,
+        "credential_checks": {
+          "server_private_resource_absent": true,
+          "service_role_jwt_absent": true,
+          "supabase_secret_token_absent": true,
+          "previous_anon_absent": true
+        },
+        "source_markers_checked": 90,
+        "new_markers_absent_in_1050": true,
+        "windows_execution_tested": false,
+        "native_modules_checked": 2,
+        "mac_checks": {
+          "architecture": "arm64",
+          "bundle_short_version": "11.2.0",
+          "bundle_version": "11.2.0",
+          "signature": "ad-hoc verified",
+          "native_sqlite_load": true,
+          "dmg_checksum": true,
+          "mounted_payload_parity": true,
+          "apple_notarized": false
+        },
+        "bytes": 183346860,
+        "sha256": "28c0f3b918d1150488e255cab320a18bfaf945ddaf612067a2180269c7ea7583",
+        "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.2.0/akaAgent.dmg"
+      },
+      {
+        "id": "intel",
+        "platform": "macOS Intel x64",
+        "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.2.0/dist/akaAgentIntel.dmg",
+        "version": "11.2.0",
+        "resource_version": "11.2.0",
+        "main": "./out/main/index.js",
+        "packaged_output_files": 108,
+        "credential_scan_files": 631,
+        "credential_checks": {
+          "server_private_resource_absent": true,
+          "service_role_jwt_absent": true,
+          "supabase_secret_token_absent": true,
+          "previous_anon_absent": true
+        },
+        "source_markers_checked": 90,
+        "new_markers_absent_in_1050": true,
+        "windows_execution_tested": false,
+        "native_modules_checked": 2,
+        "mac_checks": {
+          "architecture": "x86_64",
+          "bundle_short_version": "11.2.0",
+          "bundle_version": "11.2.0",
+          "signature": "ad-hoc verified",
+          "native_sqlite_load": true,
+          "dmg_checksum": true,
+          "mounted_payload_parity": true,
+          "apple_notarized": false
+        },
+        "bytes": 190546488,
+        "sha256": "0be677ba14ebff67fc2fe18328c444ad684485d0ccbaca08820d39061c307a6f",
+        "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.2.0/akaAgentIntel.dmg"
+      }
+    ]
+  },
+  "app_server": {
+    "built": true,
+    "file": "dist-server/akaAgent-Zalo-Server-Internal-Setup-11.2.0.exe",
+    "bytes": 140699957,
+    "sha256": "0bc37b54bdf8eb8dae5da49a3b1974613f9ccd76a5a898683d0e8f1404622398",
+    "private_evidence": "dist-server/private/2026-12-02T13-14-15-238Z (worktree release-11.2.0)",
+    "previous_server": {
+      "version": "11.1.1",
+      "source_commit": "11a95157",
+      "installed_on_vps": "12:53 VN 02/12"
+    },
+    "graph_files": 282,
+    "changed_since_server_1111": [
+      "src/main/services/zaloCampaignEngagement.ts",
+      "src/shared/types.ts",
+      "src/shared/zaloCampaignEngagement.ts",
+      "src/shared/zaloEngagementFollowup.ts",
+      "src/shared/zaloReplyKind.ts"
+    ],
+    "checks": {
+      "windows_x64": true,
+      "installer_payload_parity": true,
+      "clean_host_credential_loading": true,
+      "server_main_parity": true,
+      "credential_absent_from_source_desktop_and_js": true,
+      "source_and_output_files_scanned": 5893,
+      "git_ignored": true,
+      "existing_server_installers_unchanged": true,
+      "host_native_restored": true
+    },
+    "installed_on_vps": false,
+    "note": "Bộ cài App Server có sẵn khoá backend: chỉ cài lên VPS, không phát hành."
+  },
+  "existing_installers": {
+    "checked_unchanged": 26,
+    "note": "Bộ cài .exe/.dmg còn trong dist/ và dist-server/ của repo chính giữ nguyên checksum sau build"
+  },
+  "main_checkout": {
+    "note": "Không sửa code, không commit, không đổi nhánh checkout chính.",
+    "before": {
+      "head": "3cff19802f29fd5f57a2107c4ed9a26c7e38e32b",
+      "branch": "dev_3",
+      "claude_md_sha256": "fcc6864aa3bcb0fc4800407280aac7745ec2befe6c2e2204d00bc603211e7467",
+      "status_short": "M CLAUDE.md"
+    },
+    "after": {
+      "head": "3cff19802f29fd5f57a2107c4ed9a26c7e38e32b",
+      "branch": "dev_3",
+      "claude_md_sha256": "fcc6864aa3bcb0fc4800407280aac7745ec2befe6c2e2204d00bc603211e7467",
+      "status_short": "M CLAUDE.md"
+    }
+  },
+  "commands": [
+    {
+      "label": "win",
+      "command": "npm run build:win",
+      "time_vn": "2026-12-02 20:10:39 - 2026-12-02 20:12:24",
+      "result": "exit=0"
+    },
+    {
+      "label": "arm",
+      "command": "npm run build:mac",
+      "time_vn": "2026-12-02 20:12:24 - 2026-12-02 20:13:18",
+      "result": "exit=0"
+    },
+    {
+      "label": "intel",
+      "command": "npm run build:mac:intel",
+      "time_vn": "2026-12-02 20:13:18 - 2026-12-02 20:14:15",
+      "result": "exit=0"
+    },
+    {
+      "label": "server",
+      "command": "npm run build:server:win:private",
+      "time_vn": "2026-12-02 20:14:15 - 2026-12-02 20:14:59",
+      "result": "exit=0"
+    }
+  ],
+  "uploaded": false,
+  "published": {
+    "by": "anh (tự tải lên)",
+    "feed_version": "11.2.0",
+    "uploaded_at_vn": "2026-12-02 20:27:34-20:28:13",
+    "checked_at_vn": "2026-12-02 20:31",
+    "note": "Ba bộ cài trên feed (akaAgent.exe, akaAgent.dmg, akaAgentIntel.dmg) cùng số byte với bản build; chưa tải về so sha256."
+  },
+  "database_changed": false,
+  "services_deployed_same_request": {
+    "chat_api": {
+      "commit": "c5d2018",
+      "image": "dev-c5d2018-20261202@sha256:8784573fbdabec543713fff1f9d1d67ee6a9a5419b8bb7fda1b1ac266f658f45",
+      "groups": [
+        "api"
+      ],
+      "kept": "worker dev-f5b48ac-20261201, zalo_runtime dev-972e138-20261126",
+      "verify": "npm run verify trên c5d2018: 259 tệp / 3.571 bài đạt",
+      "order_vn": "20:14:26-20:14:37 fly machine update api",
+      "impact": "Chiến dịch Fly ngừng ~22 giây (lượt cuối 20:14:20, lượt đầu 20:14:42), runtime nối lại 820 tài khoản, 0 lỗi",
+      "rollback": "api về dev-ba3cf62-20261201@sha256:679e0e43368960b46dfe2876ec87f29298ee1d38e724f3498279c261ac873eee"
+    },
+    "chat_web": {
+      "commit": "29109c6",
+      "image": "chatweb-29109c6-20261202@sha256:cdf2b3bfbd547f3aa85b2c818def488e75220371a568877ae4d7d818967dba9c",
+      "done_at_vn": "2026-12-02 20:15:39",
+      "verify": "npm test (build + node --test) 956 / 956",
+      "rollback": "chatweb-6830fd5-20261201@sha256:2fff46b2a39e93f668f6fea18e3845ebc6ed38af9091321250bb920d896c17e2"
+    },
+    "web": {
+      "note": "Không deploy: máy Web đã chạy dev1-df659833e-20261202 (do phiên khác deploy 13:57 VN), dev_1 fb0ab904 chỉ khác tài liệu."
+    }
+  },
+  "limitations": [
+    "Windows chưa ký Authenticode, chưa cài / chạy trên Windows thật. Mac ký ad-hoc, chưa notarize.",
+    "Chưa chạy luồng đăng nhập, chiến dịch hay Facebook / Zalo thật trên bộ cài.",
+    "V699 (sửa lùi \"đã phản hồi\" cho tổ chức có Chat) theo thứ tự của việc bán hàng hôm nay chỉ apply sau khi Desktop / App Server có bộ đọc mới; chưa apply, không thuộc lượt này."
+  ]
+}
