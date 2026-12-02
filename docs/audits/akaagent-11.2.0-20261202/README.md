@@ -17,8 +17,8 @@ x64, macOS ARM64, macOS Intel) và App Server nội bộ từ `dev_3` mới nh�
 - Build 20:10:39–20:14:59 VN; đầu vào build (2.343 tệp) không đổi trước / sau.
 - Bộ cài Desktop ở `dist/build-11.2.0/`, App Server ở `dist-server/` của repo chính, bằng chứng ở `dist/build-11.2.0-work/`.
 - **Desktop đã phát hành**: anh tự tải lên 20:27–20:28 VN, feed ba nền tảng trả 11.2.0, ba bộ cài trên feed cùng số byte với bản build (kiểm
-  20:31 VN, chưa tải về so sha256). **App Server chưa cài VPS** (VPS đang 11.1.1). App Server build vì #878 chạm đường Zalo Server: 5 / 282 tệp
-  của gói đổi từ 11.1.1 (`zaloCampaignEngagement`, `zaloEngagementFollowup`, `zaloReplyKind`, `types`).
+  20:31 VN, chưa tải về so sha256). **App Server đã cài VPS** (anh tự cài, chạy từ ~20:24:47 VN, mục "Cài lên VPS" bên dưới). App Server build vì
+  #878 chạm đường Zalo Server: 5 / 282 tệp của gói đổi từ 11.1.1 (`zaloCampaignEngagement`, `zaloEngagementFollowup`, `zaloReplyKind`, `types`).
 
 ## Mới so với 11.1.0
 
@@ -28,7 +28,7 @@ x64, macOS ARM64, macOS Intel) và App Server nội bộ từ `dev_3` mới nh�
 - #884 V706: luật phân loại câu trả lời bản 2 (`src/shared/zaloReplyKind.ts`).
 - Không đổi app: #880 bộ kiểm phát hành, #881 V705, #882 / #885 / #886 ghi chú.
 - V699 (sửa lùi "đã phản hồi" cho tổ chức có Chat) theo thứ tự của việc bán hàng hôm nay chỉ apply sau khi Desktop / App Server có bộ đọc mới:
-  chưa apply, không thuộc lượt này.
+  App Server đã lên VPS, V699 chưa apply, không thuộc lượt này.
 
 ## Kiểm
 
@@ -39,6 +39,18 @@ x64, macOS ARM64, macOS Intel) và App Server nội bộ từ `dev_3` mới nh�
 - Bài kiểm của #878 / #884 chưa nằm trong `checks.cjs`, chạy riêng đều đạt: `followup-smoke`, `desktop-actions-smoke`, `reply-kind-parity`
   (3.220 câu), V700 / V701 / V706 SQL (V701 / V706 bằng bản chép cho bash 3.2 và `paste` của macOS: `dist/build-11.2.0-work/bash32-sales/`),
   giao diện nút trang Thông báo (3 nhóm).
+
+## Cài lên VPS — 02/12/2026
+
+Anh tự cài App Server 11.2.0 lên VPS; kiểm từ xa lúc 20:45 VN qua `edge_logs` (IP `103.153.72.222`) và DB:
+
+- Tiến trình cũ dọn runtime 20:23:33–20:23:40 (đợt `recover_server_zalo_running_state`), bản mới nạp phiên từ 20:24:47
+  (`aka_agent_claim_account_operation`), lượt engine `server` đầu tiên 20:24:55. Chiến dịch trên VPS ngừng ~75 giây.
+- `rpc/aka_agent_followup_campaign_engagement` (chỉ 11.2.0 gọi): 0 lần trong 24 giờ trước, 3 lần sau khi cài, đều 200. Cột `reply_kind` bắt đầu có
+  giá trị cho tài khoản Server.
+- Từ 20:00 VN 0 lỗi 4xx / 5xx từ VPS, p50 ~49 ms. 20:24–20:45 VN 694 lượt engine `server`, 0 lượt treo, 0 chiến dịch tạm dừng, 1 RUN01 + 2 NET01.
+  1.826 tài khoản Server đăng nhập.
+- Chưa xem `version.txt` / dòng `[ServerHealth]` trên chính VPS.
 
 ## Deploy cùng đợt
 
