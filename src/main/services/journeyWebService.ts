@@ -39,7 +39,8 @@ interface EmbedView {
 interface NativeLoginBody {
   status?: number
   message?: string
-  data?: { status?: string; token?: string; me?: { id?: number; organization?: { id?: number } } }
+  /** `me` của API Web: nhân viên ở `me.staff`, tổ chức ở `me.organization` (không có `me.id`). */
+  data?: { status?: string; token?: string; me?: { staff?: { id?: number; organizationId?: number }; organization?: { id?: number } } }
 }
 
 function isJourneyOrigin(value: string): boolean {
@@ -215,7 +216,9 @@ export class JourneyWebService {
       const token = body.data.token
       const me = body.data.me
       if (typeof token !== 'string' || !/^[A-Za-z0-9._~-]{16,512}$/.test(token)) throw new Error('journey_web_token_invalid')
-      if (me && (Number(me.id) !== this.staffId || Number(me.organization?.id) !== this.organizationId)) {
+      if (Number(me?.staff?.id) !== this.staffId || Number(me?.organization?.id ?? me?.staff?.organizationId) !== this.organizationId) {
+        // Phiên vừa tạo thuộc nhân viên khác (hoặc API không cho biết của ai): không đưa vào trang nhúng, thu hồi luôn.
+        void revokeNativeSession(token)
         throw new JourneyWebAuthError('Phiên {title} không khớp tài khoản akaAgent. Vui lòng đăng nhập lại akaAgent.')
       }
       await this.browserSession.cookies.set({
