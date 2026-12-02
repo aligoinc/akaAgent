@@ -61,7 +61,7 @@ const server = http.createServer((request, response) => {
       state.token = 'tok_' + 'a'.repeat(20) + state.logins
       state.valid = true
       response.setHeader('content-type', 'application/json')
-      response.end(JSON.stringify({ status: 1, errorCode: 0, message: 'ok', data: { status: 'active', token: state.token, me: { id: 7, organization: { id: 9 } } } }))
+      response.end(JSON.stringify({ status: 1, errorCode: 0, message: 'ok', data: { status: 'active', token: state.token, me: { staff: { id: 7, organizationId: 9 }, organization: { id: 9, name: 'Tổ chức thử' } } } }))
       return
     }
     if (url.pathname === '/api/aka-agent/control/v1/auth/logout') {
@@ -187,7 +187,7 @@ app.whenReady().then(async () => {
     server.removeAllListeners('request')
     server.on('request', (request, response) => {
       const url = new URL(request.url, 'http://x')
-      if (url.pathname.endsWith('/auth/native/login')) { state.logins += 1; response.setHeader('content-type', 'application/json'); response.end(JSON.stringify({ status: 1, errorCode: 0, message: 'ok', data: { status: 'active', token: 'tok_' + 'b'.repeat(24), me: { id: 7, organization: { id: 9 } } } })); return }
+      if (url.pathname.endsWith('/auth/native/login')) { state.logins += 1; response.setHeader('content-type', 'application/json'); response.end(JSON.stringify({ status: 1, errorCode: 0, message: 'ok', data: { status: 'active', token: 'tok_' + 'b'.repeat(24), me: { staff: { id: 7, organizationId: 9 }, organization: { id: 9, name: 'Tổ chức thử' } } } })); return }
       if (url.pathname.endsWith('/auth/logout')) { state.logouts.push(request.headers.authorization || null); response.end('{}'); return }
       if (url.pathname.endsWith('/me')) { response.statusCode = 401; response.end('{}'); return }
       response.setHeader('content-type', 'text/html; charset=utf-8'); response.end(PAGE)
@@ -208,6 +208,20 @@ app.whenReady().then(async () => {
     assert.ok(state.logouts.length >= 2, JSON.stringify(state.logouts))
     assert.ok(state.logouts.every(value => /^Bearer tok_/.test(value)))
     ok('đăng xuất: xoá cookie phiên của phân vùng, thu hồi phiên native trên máy chủ')
+
+    // 9. API trả phiên của nhân viên khác (máy chủ vẫn trả nhân viên 7, app đang là nhân viên 8): báo không khớp, không đặt
+    //    cookie, thu hồi phiên vừa tạo. Khuôn me ở đây là khuôn thật của API Web (me.staff.id), không phải me.id.
+    globalThis.__journeyUser = { staffId: 8, organizationId: 9 }
+    const other = new JourneyWebService(win, 8, 9)
+    const logoutsBefore = state.logouts.length
+    const mismatch = await other.prepare('light', null, 'eventBot')
+    assert.equal(mismatch.status, 'error')
+    assert.equal(mismatch.message, 'Phiên Bot sự kiện không khớp tài khoản akaAgent. Vui lòng đăng nhập lại akaAgent.')
+    assert.equal((await session.fromPartition(mismatch.partition).cookies.get({ name: 'aka_agent_control_session' })).length, 0)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    assert.equal(state.logouts.length, logoutsBefore + 1, 'thu hồi phiên không khớp')
+    await other.dispose()
+    ok('phiên của nhân viên khác: báo không khớp, không đặt cookie, thu hồi phiên')
     console.log('\n' + passed + ' PASS')
     server.close()
     app.exit(0)
