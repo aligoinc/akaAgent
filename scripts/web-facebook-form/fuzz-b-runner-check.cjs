@@ -76,7 +76,9 @@ function matchesVariant(text, variant) {
 }
 // Mục nâng cao: bộ chạy dùng nguyên văn cả mục (dấu `|` giữ nguyên, CLAUDE.md "mục nâng cao giữ dấu `|` nguyên văn là đúng thiết kế").
 const inItem = (text, raw) => String(text ?? '').trim() === String(raw ?? '').trim()
-  || String(text ?? '').trim() === String(spin.unescapeContentSpin(String(raw ?? ''))).trim() || inVariants(text, raw)
+  || String(text ?? '').trim() === String(spin.unescapeContentSpin(String(raw ?? ''))).trim()
+  // Cả mục có ngoặc xoay vòng `{a|b}`: bộ chạy chọn một lựa chọn, dấu `|` ngoài ngoặc giữ nguyên.
+  || matchesVariant(String(text ?? ''), String(raw ?? '')) || inVariants(text, raw)
 function inVariants(text, raw) {
   const list = spin.splitContentVariants(raw).map(v => String(v)).filter(v => v.trim())
   return list.length === 0 || list.some(v => matchesVariant(String(text ?? ''), v))
