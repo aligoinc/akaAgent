@@ -132,6 +132,31 @@ check "thêm data chiến dịch không có: not_found" "select public.aka_agent
 check "quyền: chỉ service_role" "select bool_and(has_function_privilege('service_role', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('aka_agent_desktop', p.oid, 'EXECUTE')) from pg_proc p where p.proname in ('aka_agent_control_facebook_campaign_create','aka_agent_control_facebook_campaign_update','aka_agent_control_facebook_campaign_append')"
 expect_error "chạy lại V705 bị từ chối" "đã có trong sổ" "$(cat "$SED_FILE")"
 
+# Bản ghi thật của hàm dựng form Web (akaAgentWebApp scripts/facebook-form-fuzz/gen-b.mts: đợt B, có cả chiến dịch Nhóm data), nếu có.
+# Mỗi dòng {campaign, inputs}; chiến dịch Nhóm data nhận 2 data từ hàm gắn nhóm giả. DUMP_ROWS=<tệp>: in các hàng vừa tạo, đúng thứ tự,
+# cho scripts/web-facebook-form/fuzz-b-runner-check.cjs.
+if [ -n "${BUILDER_CASES:-}" ]; then
+  n=0
+  while IFS= read -r line; do
+    n=$((n+1))
+    cat > "$DIR/case.sql" <<'CASESQL'
+select public.aka_agent_control_facebook_campaign_create(10,1,:'key',(:'item'::jsonb)->'campaign',(:'item'::jsonb)->'inputs','tạm dừng') as r \gset
+select (:'r'::jsonb->>'created')::boolean
+  and (:'r'::jsonb->>'input_count')::int = case when (:'item'::jsonb)->'campaign' ? 'dataGroupId' and ((:'item'::jsonb)->'campaign'->>'dataGroupId') is not null then 2 else jsonb_array_length((:'item'::jsonb)->'inputs') end
+  and c.extra_settings = (:'item'::jsonb)->'campaign'->'extraSettings' and c.action_id = (:'item'::jsonb)->'campaign'->>'actionId'
+  and c.content = (:'item'::jsonb)->'campaign'->>'content' and c.images = (:'item'::jsonb)->'campaign'->'images' and c.status = 'tạm dừng'
+  and c.schedule_end_date is not distinct from ((:'item'::jsonb)->'campaign'->>'scheduleEndDate')::timestamptz
+from auto_campaigns c where c.id = (:'r'::jsonb->>'campaign_id')::bigint;
+CASESQL
+    out=$($PSQL -tA -v item="$line" -v key="b$n" -f "$DIR/case.sql") || fail "hàm dựng ca $n (lỗi SQL)"
+    [ "$out" = "t" ] || fail "hàm dựng ca $n (được: $out)"; pass=$((pass+1))
+  done < "$BUILDER_CASES"
+  echo "PASS hàm dựng Web: $n chiến dịch qua V696 + V705"
+  if [ -n "${DUMP_ROWS:-}" ]; then
+    $PSQL -tA -c "select row_to_json(c) from auto_campaigns c where c.control_idempotency_key ~ '^b[0-9]+$' order by c.id" > "$DUMP_ROWS"
+  fi
+fi
+
 $PSQL -f "$ROOT/migrations/rollback_v705_web_facebook_form_data_group.sql"
 [ "$(md5 "$CREATE_SIG")" = cd2ac5169810952aea5d7c1789d7d5ba ] && [ "$(md5 "$UPDATE_SIG")" = 4370cc7f4b617292a8f4c5c960e47b34 ] && [ "$(md5 "$APPEND_SIG")" = f711695b95cd238578f5806564f006e2 ] || fail "gỡ không về V696"
 echo "PASS gỡ: về đúng thân V696"; pass=$((pass+1))

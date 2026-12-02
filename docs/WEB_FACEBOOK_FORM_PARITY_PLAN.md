@@ -1,7 +1,7 @@
 # Form Facebook trên Web: bổ sung cho đủ như Desktop (phương án, 02/12/2026)
 
 Anh yêu cầu 02/12: "copy full đầy đủ và y nguyên các tính năng của Desktop app sang webapp. Nghiên cứu và bổ sung", rồi
-"chưa code". Tài liệu này chỉ là phương án, chưa sửa gì. Nền: [phương án 30/11](WEB_FACEBOOK_CAMPAIGN_FORM_PLAN.md), kiểm kê
+"chưa code". Rồi anh bảo "Làm A,B / làm cho đến khi xong thì thôi" (02/12): đợt A, B đã code (mục 7).  Nền: [phương án 30/11](WEB_FACEBOOK_CAMPAIGN_FORM_PLAN.md), kiểm kê
 form Desktop có file:dòng ở [desktop-form-inventory.md](web-facebook-campaign-form/desktop-form-inventory.md). Số đo dưới đây
 đọc chỉ đọc trên production 02/12.
 
@@ -113,3 +113,22 @@ giao diện tới 3 vòng sạch, thêm bài chạy hàm thật thay cho bản g
 3. Thứ tự B → C → D? Đề xuất: có (B phủ phần lớn chiến dịch đang tạo).
 4. Đợt D cần bản Desktop mới: quét data theo yêu cầu từ Web, và đưa danh sách khách inbox page lên máy chủ (dữ liệu khách
    của page lưu thêm vào DB). Anh đồng ý hướng này?
+
+## 7. Tình trạng (02/12/2026)
+
+Anh: "Làm A,B / làm cho đến khi xong thì thôi". Câu 1–3 mục 6 lấy theo đề xuất; câu 4 (đợt D) chưa hỏi.
+
+- **Đợt A**: API `bootstrap` đọc view `accounts` token `facebook`. WebApp PR #366 (nhánh `claude/web-facebook-campaign-form`), chưa
+  merge, chưa deploy. Không đổi DB.
+- **Đợt B**: đủ 13 mục của mục 2 cho 5 loại (bảng ở WebApp `docs/WEB_FACEBOOK_CAMPAIGN_FORM.md` mục "Đợt B"), cùng PR #366.
+  DB: [V705](../migrations/migration_v705_web_facebook_form_data_group.sql) (tạo / sửa chiến dịch Nhóm data qua 3 hàm
+  `aka_agent_control_facebook_campaign_*`, gắn nguồn trong cùng giao dịch bằng `aka_agent_bind_campaign_data_group_source`),
+  **chưa apply**; phải apply trước khi deploy API (API thiếu V705 thì tạm dừng chiến dịch Nhóm data vừa tạo và báo lỗi).
+  Kiểm `bash scripts/web-facebook-form/test_v705.sh`.
+- Kiểm thử lặp đợt B qua bộ chạy Desktop thật: WebApp `scripts/facebook-form-fuzz/round-b.sh` (form ngẫu nhiên → hàm dựng →
+  V696 + V705 trên Postgres cục bộ qua `test_v705.sh` `BUILDER_CASES` / `DUMP_ROWS` → `scripts/web-facebook-form/fuzz-b-runner-check.cjs`:
+  `buildVariablesV2` ở 4 vị trí data, xoay link nguồn, `handleCampaignRepeatAfterCompletion`, `handleRerunAfterCompletion`).
+  Vòng 1–4 sạch, 724–1.006 chiến dịch / vòng; 9 kiểu sửa sai cố ý trên hàng DB đều bị bắt. Bộ kiểm cần htmlparser2 thật
+  (container cloud chưa cài: `HTMLPARSER2=<thư mục gói>`), không thì nội dung định dạng ra rỗng.
+- Chưa làm: "aka Cài đặt" cho khối Facebook trên Web, đợt C / D; Desktop hiện nháp Facebook tạo trên Web chỉ phần tóm tắt.
+- Thứ tự đưa lên: apply V705 → deploy API → deploy Web (cùng V696 đã apply 01/12, công tắc `web.facebook_campaign_form` vẫn `off`).
