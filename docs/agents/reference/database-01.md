@@ -22,3 +22,12 @@ Engagement Desktop/legacy Server dùng `peekDatabaseRuntimeClock()` chỉ đọc
 
 
 <!-- END PRESERVED SOURCE -->
+
+## Hướng dẫn hiện hành: App Server giới hạn request DB đồng thời (02/12/2026)
+
+- Client DB chung của App Server (mọi staff, mọi tài khoản trong một tiến trình) đi qua hàng giới hạn [serverRequestLimiter.ts](../../../src/main/data/serverRequestLimiter.ts), gắn ở [supabaseClient.ts](../../../src/main/data/supabaseClient.ts) chỉ khi có credential máy chủ; Desktop vẫn dùng `desktopFetch`, không đổi.
+- Mặc định tối đa **150** request đang bay; quá thì xếp hàng theo thứ tự đến, request đang chờ vẫn bị huỷ theo `signal` / timeout của nơi gọi. Không thử lại, không đổi nội dung / timeout của request. Đây là **giảm** số kết nối HTTPS tối đa (trước đó không giới hạn), không tăng ngân sách connection.
+- Chỉnh trên VPS không cần build lại: biến môi trường `AKA_AGENT_SERVER_DB_MAX_CONCURRENCY` (10–1000, sai / thiếu thì 150), khởi động lại App Server để nhận. Không nâng lên để "chữa" `dbQueued` kéo dài: hàng chờ dài là App Server không theo kịp (thiếu CPU / đĩa đứng), nâng giới hạn chỉ đẩy lại kết nối lên VPS.
+- Dòng `[ServerHealth]` có thêm `dbActive` / `dbQueued` (lúc ghi) và `dbQueueMax` / `dbWaited` / `dbWaitMaxMs` (từ dòng trước).
+- Scheduler: đọc chiến dịch theo lô (`loadPendingCampaignsForTick`) lỗi **mạng** thì dừng lượt qua nhánh lỗi kết nối sẵn có của `tick()`, không đọc lại từng tài khoản; lỗi khác vẫn đọc từng tài khoản như cũ.
+- Số liệu sự cố, lý do chọn 150 và giới hạn kiểm chứng: [audit](../../audits/app-server-db-request-limit-20261202/README.md).
