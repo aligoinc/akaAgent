@@ -71,7 +71,8 @@ function matchesVariant(text, variant) {
   try { return new RegExp(`^${pattern}$`, 's').test(text.trim()) } catch { return false }
 }
 // Mục nâng cao: bộ chạy dùng nguyên văn cả mục (dấu `|` giữ nguyên, CLAUDE.md "mục nâng cao giữ dấu `|` nguyên văn là đúng thiết kế").
-const inItem = (text, raw) => String(text ?? '').trim() === String(raw ?? '').trim() || inVariants(text, raw)
+const inItem = (text, raw) => String(text ?? '').trim() === String(raw ?? '').trim()
+  || String(text ?? '').trim() === String(spin.unescapeContentSpin(String(raw ?? ''))).trim() || inVariants(text, raw)
 function inVariants(text, raw) {
   const list = spin.splitContentVariants(raw).map(v => String(v)).filter(v => v.trim())
   return list.length === 0 || list.some(v => matchesVariant(String(text ?? ''), v))
