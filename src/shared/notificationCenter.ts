@@ -9,6 +9,7 @@ import type {
   NotificationCampaignStatus,
   NotificationChannelState,
   NotificationContent,
+  NotificationContentAction,
   NotificationContentSection,
   NotificationCursor,
   NotificationDeliverySummary,
@@ -452,14 +453,41 @@ function parseSection(raw: unknown): NotificationContentSection | null {
 // 'package': nội dung "Gói sắp hết hạn" (V520), hiển thị chung như các loại khác (tiêu đề + các phần).
 const CONTENT_KINDS: readonly NotificationContent['kind'][] = ['campaign', 'account', 'report', 'data_group', 'test', 'verify_email', 'package', 'assistant']
 
+// Riêng Desktop: nút của tin chủ động Trợ lý aka (V697 / V701), cùng luật kiểm của WebApp `parseAiAssistantProactiveAction`.
+const CONTENT_ACTION_KINDS: readonly NotificationContentAction['kind'][] = [
+  'open_campaign', 'open_campaigns', 'resume_campaign', 'add_data', 'relogin_account', 'open_chat'
+]
+export function parseNotificationContentAction(raw: unknown): NotificationContentAction | null {
+  if (!isObject(raw) || !(CONTENT_ACTION_KINDS as readonly unknown[]).includes(raw.kind)) return null
+  const action: NotificationContentAction = {
+    kind: raw.kind as NotificationContentAction['kind'],
+    label: cell(raw.label).trim().slice(0, 40),
+    campaignId: positiveId(raw.campaignId),
+    campaignIds: Array.isArray(raw.campaignIds) ? raw.campaignIds.map(positiveId).filter((id): id is number => id !== null).slice(0, 50) : [],
+    accountId: positiveId(raw.accountId),
+    conversationId: typeof raw.conversationId === 'string' && /^[A-Za-z0-9_-]{10,40}$/.test(raw.conversationId) ? raw.conversationId : null
+  }
+  if (!action.label) return null
+  if (action.kind === 'open_chat' && !action.conversationId) return null
+  if (action.kind === 'relogin_account' && !action.accountId) return null
+  if (action.kind === 'open_campaigns' && action.campaignIds.length === 0) return null
+  if (['open_campaign', 'resume_campaign', 'add_data'].includes(action.kind) && !action.campaignId) return null
+  return action
+}
+
 function parseContent(raw: unknown): NotificationContent | null {
   if (!isObject(raw)) return null
-  return {
+  const content: NotificationContent = {
     kind: (CONTENT_KINDS as readonly unknown[]).includes(raw.kind) ? raw.kind as NotificationContent['kind'] : 'test',
     headline: cell(raw.headline),
     countedAt: text(raw.countedAt),
     sections: Array.isArray(raw.sections) ? raw.sections.map(parseSection).filter((item): item is NotificationContentSection => item !== null) : []
   }
+  if (Array.isArray(raw.actions)) {
+    const actions = raw.actions.map(parseNotificationContentAction).filter((item): item is NotificationContentAction => item !== null).slice(0, 3)
+    if (actions.length) content.actions = actions
+  }
+  return content
 }
 
 const DELIVERY_STATUSES: readonly NotificationDeliverySummary['status'][] = ['pending', 'sending', 'retrying', 'sent', 'failed', 'skipped', 'cancelled']

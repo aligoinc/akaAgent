@@ -95,7 +95,7 @@ function serviceHarness(directory, sharedModule, edits) {
     '../data/currentUser': { getCurrentUser: () => user, getCurrentUserCredentials: () => ({ username: 'owner', password: 'secret' }) },
     '../data/supabaseClient': { getSupabaseClient: () => client },
     '../data/repositories/runtimeClockRepository': { peekDatabaseRuntimeClock: () => ({ dbNow: new Date(now).toISOString() }) },
-    '../../shared/zaloCampaignEngagement': { ...sharedModule, EngagementConfigCache: Cache }
+    '../../shared/zaloEngagementFollowup':require('./lib/engagement-followup-module.cjs')(),'../../shared/zaloCampaignEngagement': { ...sharedModule, EngagementConfigCache: Cache }
   }, { Date: Clock, setTimeout: (fn, ms) => { const t = { fn, at: now + ms, unref() {} }; timers.push(t); return t }, clearTimeout: t => { timers = timers.filter(v => v !== t) } }, edits)
   const tick = async ms => { now += ms; const due = timers.filter(t => t.at <= now); timers = timers.filter(t => t.at > now); for (const t of due) t.fn(); await realSettle() }
   return { api, calls, tick, read: fn => { settingsRead = fn }, hangRpc: v => { rpcHang = v }, now: () => now,

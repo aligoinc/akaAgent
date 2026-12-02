@@ -172,7 +172,7 @@ async function scenario(kind, seed, mode) {
       '../data/currentUser': { getCurrentUser: () => proc.user, getCurrentUserCredentials: () => desktop ? credentials : undefined },
       '../data/supabaseClient': { getSupabaseClient: () => client },
       '../data/repositories/runtimeClockRepository': { peekDatabaseRuntimeClock: () => ({ dbNow: new RealDate(DAY0 + env.now).toISOString() }) },
-      '../../shared/zaloCampaignEngagement': shared.exports,
+      '../../shared/zaloEngagementFollowup':require('./lib/engagement-followup-module.cjs')(),'../../shared/zaloCampaignEngagement': shared.exports,
       'node:fs/promises': memFs()
     }
     const module = { exports: {} }

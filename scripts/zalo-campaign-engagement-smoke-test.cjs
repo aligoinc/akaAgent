@@ -16,6 +16,10 @@ async function main(){
  const event=api.normalizeEngagementEvent('message',message,'1','own',new Date(now).toISOString())[0]
  assert.equal(event.kind,'message');assert.equal(event.targetZaloUid,'target')
  for(const bad of [{...message,type:1},{...message,isSelf:true},{...message,data:{...message.data,uidFrom:'own'}}]) assert.equal(api.normalizeEngagementEvent('message',bad,'1','own',new Date(now).toISOString()).length,0)
+ // 01/12/2026: Zalo's friendship system card (msgType chat.ecard) is not a reply; normal chat types still are.
+ for(const msgType of ['chat.ecard','CHAT.ECARD','chat.delete','chat.undo']) assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType}},'1','own',new Date(now).toISOString()).length,0)
+ assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType:'webchat',content:{action:'msginfo.actionlist'}}},'1','own',new Date(now).toISOString()).length,0)
+ for(const msgType of ['webchat','chat.photo','chat.sticker','chat.recommended','chat.voice']) assert.equal(api.normalizeEngagementEvent('message',{...message,data:{...message.data,msgType,content:'chào'}},'1','own',new Date(now).toISOString())[0].kind,'message')
  const reaction={isGroup:false,isSelf:false,data:{uidFrom:'target',msgId:'reaction-id',content:{rIcon:'/-heart',rMsg:[{gMsgID:'campaign-message',cMsgID:'client-id'}]}}}
  assert.equal(api.normalizeEngagementEvent('reaction',reaction,'1','own',new Date(now).toISOString())[0].messageIds[0],'campaign-message')
  assert.equal(api.normalizeEngagementEvent('reaction',{...reaction,data:{...reaction.data,content:{rIcon:'',rMsg:[{gMsgID:'campaign-message'}]}}},'1','own',new Date(now).toISOString()).length,0)
@@ -50,7 +54,7 @@ async function main(){
   const client={from:()=>({select:()=>({in:()=>({abortSignal:async()=>{configReads++;return{data:settings,error:null}}})})}),rpc:(name,args)=>({abortSignal:async()=>{calls.push({name,args});if(rpcFail)return{error:Error('offline')};return{data:{enabled:settings[0].value==='true',items:name.includes('register')?[watch]:[],pending:[],updated:1}}}})}
   class Clock extends Date{constructor(...args){super(...(args.length?args:[now]))}static now(){return now}}
   const coordinator=load(path.resolve('src/main/services/zaloCampaignEngagement.ts'),{
-   electron:{app:{getPath:()=>dir}},'../data/currentUser':{getCurrentUser:()=>user,getCurrentUserCredentials:()=>credentials},'../data/supabaseClient':{getSupabaseClient:()=>client},'../data/repositories/runtimeClockRepository':{peekDatabaseRuntimeClock:()=>({dbNow:new Date(now).toISOString()})},'../../shared/zaloCampaignEngagement':api
+   electron:{app:{getPath:()=>dir}},'../data/currentUser':{getCurrentUser:()=>user,getCurrentUserCredentials:()=>credentials},'../data/supabaseClient':{getSupabaseClient:()=>client},'../data/repositories/runtimeClockRepository':{peekDatabaseRuntimeClock:()=>({dbNow:new Date(now).toISOString()})},'../../shared/zaloEngagementFollowup':require('./lib/engagement-followup-module.cjs')(),'../../shared/zaloCampaignEngagement':api
   },{Date:Clock,setTimeout:(fn,ms)=>{const timer={fn,at:now+ms,unref(){}};timers.push(timer);return timer},clearTimeout:t=>{timers=timers.filter(v=>v!==t)}})
   const settle=async()=>{for(let i=0;i<15;i++) await new Promise(r=>setTimeout(r,5))}
   const tick=async(ms)=>{now+=ms;const due=timers.filter(t=>t.at<=now);timers=timers.filter(t=>t.at>now);for(const t of due)t.fn();await settle()}

@@ -1441,6 +1441,10 @@ export function registerIpcHandlers(
     app.quit()
   })
 
+  ipcMain.on(IPC_EVENTS.FACEBOOK_MESSAGES_UNREAD_REPORT, (_, rows: unknown) => {
+    desktopRuntimeSnapshot.setFacebookUnread(rows)
+  })
+
   // Register domain handlers
   const renewalControl = registerAuthHandlers({
     notifyRenewalRequired: (renewal: AuthRenewalRequired) => {

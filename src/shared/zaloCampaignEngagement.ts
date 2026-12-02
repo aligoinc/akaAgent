@@ -159,6 +159,17 @@ function eventTime(value: unknown, receivedAt: string): string {
   const ms = Number.isFinite(n) ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(value))
   return Number.isFinite(new Date(ms).getTime()) ? new Date(ms).toISOString() : receivedAt
 }
+/**
+ * Messages that are not something the person typed: Zalo system cards ("chat.ecard", e.g. "… đã đồng ý kết bạn"), Zalo's system
+ * action list ("webchat" + content.action "msginfo.actionlist"), and delete / recall notices ("chat.delete", "chat.undo").
+ * Same classification as the message-status reader (`messageStatusReplyKind`, V525); calls and stickers still count as replies.
+ */
+export function isZaloNonReplyMessage(data: Record<string, unknown>): boolean {
+  const type = typeof data.msgType === 'string' ? data.msgType.trim().toLowerCase() : ''
+  if (type === 'chat.ecard' || type === 'chat.delete' || type === 'chat.undo') return true
+  const content = engagementRecord(data.content)
+  return type === 'webchat' && typeof content.action === 'string' && content.action.trim().toLowerCase() === 'msginfo.actionlist'
+}
 export function normalizeEngagementEvent(type: string, payload: unknown, accountId: string, ownUid: string, receivedAt: string): EngagementEvent[] {
   if ((type === 'seen_messages' || type === 'delivered_messages') && Array.isArray(payload)) {
     return payload.flatMap(item => normalizeEngagementEvent(type,item,accountId,ownUid,receivedAt))
@@ -175,6 +186,9 @@ export function normalizeEngagementEvent(type: string, payload: unknown, account
   let at: unknown = data.ts
   if (type === 'message') {
     if (row.type !== 0 && row.type !== 'user') return []
+    // Zalo system cards ("… đã đồng ý kết bạn") arrive as messages from the target with msgType "chat.ecard"; they are not
+    // replies (8% of "Đã phản hồi" at Chat organizations, đo 01/12/2026). The acceptance is recorded by the friend_event.
+    if (isZaloNonReplyMessage(data)) return []
     kind = 'message'; target = id(data.uidFrom)
     if (id(data.idTo) && id(data.idTo) !== ownUid) return []
   } else if (type === 'reaction') {

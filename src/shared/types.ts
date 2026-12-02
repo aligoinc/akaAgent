@@ -2978,6 +2978,20 @@ export interface NotificationContentSection {
   note?: string
 }
 
+/**
+ * Nút của tin chủ động Trợ lý aka (`content.actions`, akaAgent V697 / V701). Desktop chỉ làm việc mở (chiến dịch, tài khoản,
+ * hội thoại Chat), không làm lệnh ghi (tiếp tục chạy, thêm data) từ thông báo.
+ */
+export interface NotificationContentAction {
+  kind: 'open_campaign' | 'open_campaigns' | 'resume_campaign' | 'add_data' | 'relogin_account' | 'open_chat'
+  label: string
+  campaignId: number | null
+  campaignIds: number[]
+  accountId: number | null
+  /** Mã công khai hội thoại Chat Web (`chat.akabiz.biz/c/<mã>`). */
+  conversationId: string | null
+}
+
 /** Dữ liệu đã chốt lúc dựng (contentSnapshot); email và chi tiết trong app cùng dùng. */
 export interface NotificationContent {
   kind: 'campaign' | 'account' | 'report' | 'data_group' | 'test' | 'verify_email' | 'package' | 'assistant'
@@ -2985,6 +2999,7 @@ export interface NotificationContent {
   countedAt?: string | null
   sections: NotificationContentSection[]
   links?: Array<{ label: string; url: string }>
+  actions?: NotificationContentAction[]
 }
 
 export interface NotificationDetail extends Omit<NotificationListItem, 'body' | 'title'> {
@@ -3475,6 +3490,8 @@ export const IPC_EVENTS = {
   APP_GET_STARTUP_SETTING: 'app:get-startup-setting',
   APP_SET_STARTUP_SETTING: 'app:set-startup-setting',
   APP_QUIT: 'app:quit',
+  // Số đoạn chat Messenger chưa đọc (trang Tin nhắn Facebook) gửi kèm heartbeat cho Trợ lý aka; một chiều, không trả lời.
+  FACEBOOK_MESSAGES_UNREAD_REPORT: 'facebook-messages:unread-report',
   APP_GET_VERSION: 'app:get-version',
   APP_READ_BLOCK_SCREENSHOT: 'app:read-block-screenshot',
   APP_READ_CAMPAIGN_PREVIEW_FILE: 'app:read-campaign-preview-file',

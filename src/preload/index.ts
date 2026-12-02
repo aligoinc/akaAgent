@@ -270,6 +270,11 @@ const electronAPI = {
     ipcRenderer.send(IPC_EVENTS.APP_QUIT)
   },
 
+  /** Số đoạn chat Messenger chưa đọc theo tài khoản; main chỉ giữ trong RAM để gửi kèm heartbeat có sẵn. */
+  reportFacebookUnread: (rows: Array<{ accountId: number; count: number }>): void => {
+    ipcRenderer.send(IPC_EVENTS.FACEBOOK_MESSAGES_UNREAD_REPORT, rows)
+  },
+
   // AI content tools
   rewriteContentWithAI: (data: AiRewriteContentRequest): Promise<string> =>
     ipcRenderer.invoke(IPC_EVENTS.AI_REWRITE_CONTENT, data),

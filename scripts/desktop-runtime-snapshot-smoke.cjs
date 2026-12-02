@@ -201,4 +201,33 @@ pass('readiness helper')
   pass('sleepRelease reports the last release of the sleep guard')
 }
 
+// Messenger chưa đọc (V700, 01/12/2026): trang báo bảng mới, giữ mốc khi số không đổi, sai khuôn bị bỏ, quá trần thì bỏ phần này.
+{
+  const snapshot = new DesktopRuntimeSnapshot(now)
+  snapshot.attach(() => ({ running: true, accounts: [account(1)], activeAccountIds: [], runningCampaigns: new Map(), isBrowserTabOpen: () => true }))
+  assert.equal('facebookUnread' in snapshot.build(), false)
+  const t0 = new Date(clock).toISOString()
+  snapshot.setFacebookUnread([{ accountId: 7, count: 3 }, { accountId: 8, count: 0 }, { accountId: -1, count: 2 }, { accountId: 9, count: 1.5 }, 'x', null])
+  const first = snapshot.build().facebookUnread
+  assert.deepEqual(first, [{ accountId: 7, count: 3, at: t0 }, { accountId: 8, count: 0, at: t0 }])
+  clock += 60_000
+  const t1 = new Date(clock).toISOString()
+  snapshot.setFacebookUnread([{ accountId: 7, count: 3 }, { accountId: 8, count: 2 }])
+  assert.deepEqual(snapshot.build().facebookUnread, [{ accountId: 7, count: 3, at: t0 }, { accountId: 8, count: 2, at: t1 }])
+  snapshot.setFacebookUnread(Array.from({ length: 80 }, (_, i) => ({ accountId: i + 1, count: i })))
+  assert.equal(snapshot.build().facebookUnread.length, 50)
+  snapshot.setFacebookUnread([])
+  assert.equal('facebookUnread' in snapshot.build(), false)
+  snapshot.setFacebookUnread([{ accountId: 7, count: 1 }])
+  snapshot.reset()
+  assert.equal('facebookUnread' in snapshot.build(), false, 'đăng xuất xoá số Messenger')
+  // Nhiều tài khoản làm payload gần trần 32 KB: bỏ phần Messenger, giữ phần cũ.
+  const many = Array.from({ length: MAX_DESKTOP_RUNTIME_ACCOUNTS }, (_, i) => account(i + 1, { flatformType: 'facebook' }))
+  snapshot.attach(() => ({ running: true, accounts: many, activeAccountIds: [], runningCampaigns: new Map(many.map(a => [a.id, 900000000 + a.id])), isBrowserTabOpen: () => false }))
+  snapshot.setFacebookUnread(Array.from({ length: 50 }, (_, i) => ({ accountId: 1000000000 + i, count: 99999 })))
+  const big = snapshot.build()
+  assert(JSON.stringify(big).length <= 30_000 || !('facebookUnread' in big))
+  pass('facebookUnread follows the Messenger page and stays under the presence size limit')
+}
+
 console.log(`OK ${checks} checks`)

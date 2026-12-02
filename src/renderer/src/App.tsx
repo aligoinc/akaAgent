@@ -98,6 +98,9 @@ export default function App() {
   // Default to campaigns; workflow-editor is only available for akaBiz admin staff.
   const [activePage, setActivePage] = useState<AppPage>('campaigns')
   const [chatOpenedSessionId, setChatOpenedSessionId] = useState<string | null>(null)
+  // "Trả lời khách" của tin nhắc Trợ lý aka (V701): mở hội thoại Chat Web ở trang Chat.
+  const [chatOpenRequest, setChatOpenRequest] = useState<{ conversationId: string; requestId: number } | null>(null)
+  const chatOpenRequestSeq = useRef(0)
   const [crmOpenedStaffKey, setCrmOpenedStaffKey] = useState<string | null>(null)
   const chatSessionId = user?.chatWebEnabledAtLogin ? user.chatWebSessionId : undefined
   const crmStaffKey = user?.organizationId === 1 ? `${user.organizationId}:${user.staffId}` : undefined
@@ -191,6 +194,13 @@ export default function App() {
       useRenewalReminderStore.getState().openWindow()
       return
     }
+    if (target.kind === 'chat') {
+      if (!chatSessionId) return
+      setChatOpenedSessionId(chatSessionId)
+      setChatOpenRequest({ conversationId: target.conversationId, requestId: ++chatOpenRequestSeq.current })
+      setActivePage('chat')
+      return
+    }
     if (target.kind === 'campaign') {
       setActivePage('campaigns')
       setDataGroupCampaignRequest({ requestId: ++dataGroupCampaignRequestSeq.current, mode: 'open', campaignId: target.id })
@@ -203,7 +213,7 @@ export default function App() {
     }
     setDataGroupInitialId(target.id)
     setShowDataGroups(true)
-  }, [])
+  }, [chatSessionId])
 
   // Nút trong Báo cáo hiệu quả: mở chiến dịch, Quét data (kiểm tra SĐT), Nhóm data hoặc Mẫu nội dung.
   const navigateFromReport = useCallback((target: EffectivenessNavigation) => {
@@ -597,7 +607,7 @@ export default function App() {
           {chatSessionId && chatOpenedSessionId === chatSessionId && (
             <div style={{ display: activePage === 'chat' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <Suspense fallback={<div className="empty-state" role="status">Đang mở Chat…</div>}>
-                <ChatPage key={chatSessionId} sessionId={chatSessionId} isActive={activePage === 'chat'} />
+                <ChatPage key={chatSessionId} sessionId={chatSessionId} isActive={activePage === 'chat'} openRequest={chatOpenRequest} />
               </Suspense>
             </div>
           )}
@@ -608,6 +618,7 @@ export default function App() {
                 selectRequest={notificationSelectRequest}
                 onOpenTarget={openNotificationTarget}
                 scope={`${user.organizationId}:${user.staffId}`}
+                chatAvailable={!!chatSessionId}
               />
             </div>
           )}
