@@ -1,4 +1,4 @@
-// Kiểm các mục đợt B của form Facebook Web trên bộ chạy Desktop thật: hàng auto_campaigns do hàm DB V696 + V705 ghi từ bản ghi
+// Kiểm các mục đợt B của form Facebook Web trên bộ chạy Desktop thật: hàng auto_campaigns do hàm DB V696 + V707 ghi từ bản ghi
 // hàm dựng Web (akaAgentWebApp scripts/facebook-form-fuzz/gen-b.mts), kèm điều khách đã chọn trên form. Bộ chạy
 // (CampaignScheduler.buildVariablesV2, cách xoay link nguồn của executeCampaignV2, handleCampaignRepeatAfterCompletion,
 // handleRerunAfterCompletion) phải chạy đúng điều đó.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Kiểm V705 trên PostgreSQL cục bộ (bản 16+): bash scripts/web-facebook-form/test_v705.sh
-# Dựng như test_v696.sh, apply V696 rồi V705 (hàm gắn Nhóm data thay bằng bản giả làm đúng các bước V705 dựa vào), chạy các ca, gỡ, apply lại.
+# Kiểm V707 trên PostgreSQL cục bộ (bản 16+): bash scripts/web-facebook-form/test_v707.sh
+# Dựng như test_v696.sh, apply V696 rồi V707 (hàm gắn Nhóm data thay bằng bản giả làm đúng các bước V707 dựa vào), chạy các ca, gỡ, apply lại.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PGBIN="${PGBIN:-/usr/lib/postgresql/16/bin}"
@@ -52,7 +52,7 @@ $PSQL <<'SQL'
 ALTER TABLE auto_campaigns ADD COLUMN data_group_id bigint;
 CREATE TABLE auto_account_contact_groups (id bigint primary key, organization_id bigint, name text, purpose text default 'data_group', is_delete boolean default false);
 INSERT INTO auto_account_contact_groups VALUES (500, 1, 'Nhóm group BĐS', 'data_group', false), (501, 2, 'Nhóm tổ chức khác', 'data_group', false);
--- Bản giả của aka_agent_bind_campaign_data_group_source (v484 p2): kiểm như bản thật những điều V705 dựa vào
+-- Bản giả của aka_agent_bind_campaign_data_group_source (v484 p2): kiểm như bản thật những điều V707 dựa vào
 -- (nhóm cùng tổ chức, trạng thái gắn được, danh sách loại), ghi nguồn rồi chuyển chiến dịch về ready, ghi 2 data từ nhóm.
 CREATE FUNCTION public.aka_agent_bind_campaign_data_group_source(p_staff_id bigint, p_organization_id bigint, p_request_id text, p_campaign_id bigint, p_group_id bigint, p_bundle_id bigint DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -89,13 +89,15 @@ APPEND_SIG='aka_agent_control_facebook_campaign_append(bigint,bigint,bigint,text
   && [ "$(md5 "$APPEND_SIG")" = f711695b95cd238578f5806564f006e2 ] || fail "thân V696 cục bộ khác md5 production"
 echo "PASS thân V696 cục bộ = production (md5)"; pass=$((pass+1))
 $PSQL -c "update auto_system_settings set value = '{\"audience\":\"all\",\"actionIds\":[\"facebook_group_post\",\"facebook_timeline_post\",\"facebook_comment_seeding_post\",\"facebook_comment_seeding\",\"facebook_join_group\"]}' where key='web.facebook_campaign_form'"
-# Chiến dịch Nhóm data tạo trước V705 (như Desktop) để kiểm sửa / thêm data.
+# Chiến dịch Nhóm data tạo trước V707 (như Desktop) để kiểm sửa / thêm data.
 $PSQL -c "insert into auto_campaigns (id, name, action_id, account_id, status, schedule, extra_settings, images, is_delete, staff_id, organization_id, data_target_source_mode, data_group_id, provisioning_state, updated_at, refresh_data) values (9001,'Desktop nhóm data','facebook_group_post',100,'tạm dừng',now(),'{}','[]',false,10,1,'data_group',500,'ready','2026-12-01T00:00:00Z',false)"
-expect_error "trước V705: sửa chiến dịch Nhóm data báo nhầm đang chạy" campaign_running "select public.aka_agent_control_facebook_campaign_update(10,1,9001,'2026-12-01T00:00:00Z','{\"name\":\"x\"}')"
+expect_error "trước V707: sửa chiến dịch Nhóm data báo nhầm đang chạy" campaign_running "select public.aka_agent_control_facebook_campaign_update(10,1,9001,'2026-12-01T00:00:00Z','{\"name\":\"x\"}')"
 
-SED_FILE="${MIGRATION_FILE:-$ROOT/migrations/migration_v705_web_facebook_form_data_group.sql}"
+SED_FILE="${MIGRATION_FILE:-$ROOT/migrations/migration_v707_web_facebook_form_data_group.sql}"
 if [ -z "${SKIP_POSTFLIGHT:-}" ]; then $PSQL -f "$SED_FILE"; else sed '/^DO \$postflight\$/,/^\$postflight\$;/d' "$SED_FILE" | $PSQL; fi
-$PSQL -c "INSERT INTO supabase_migrations.schema_migrations VALUES ('20261202000000', 'migration_v705_web_facebook_form_data_group', NULL)"
+$PSQL -c "INSERT INTO supabase_migrations.schema_migrations VALUES ('20261202000000', 'migration_v707_web_facebook_form_data_group', NULL)"
+# Sổ production có migration khác mang số gần (v705 / v706 của phiên khác): bản gỡ không được xoá nhầm.
+$PSQL -c "INSERT INTO supabase_migrations.schema_migrations VALUES ('20261202054652', 'migration_v705_zalo_server_release_fly_bound_orgs', NULL), ('20261202062845', 'migration_v706_aka_assistant_sales_today_fixes', NULL)"
 echo "md5 create=$(md5 "$CREATE_SIG") update=$(md5 "$UPDATE_SIG") append=$(md5 "$APPEND_SIG")"
 
 G='{"name":"Đăng nhóm data","actionId":"facebook_group_post","accountId":100,"schedule":"2026-12-03T01:00:00Z","scheduleType":"daily","continueNextDay":true,"refreshData":true,"dataGroupId":500,"extraSettings":{"enableComment":false},"images":[],"content":"Xin chào"}'
@@ -130,7 +132,7 @@ DID=$($PSQL -tA -c "select id from auto_campaigns where control_idempotency_key=
 check "thêm data vào chiến dịch direct: như V696" "select (public.aka_agent_control_facebook_campaign_append(10,1,$DID,'a2','[{\"uid\":\"https://www.facebook.com/groups/10\"}]')->>'inserted')::int = 1"
 check "thêm data chiến dịch không có: not_found" "select public.aka_agent_control_facebook_campaign_append(10,1,999999,'a3','[{\"uid\":\"x\"}]')->>'reason' = 'not_found'"
 check "quyền: chỉ service_role" "select bool_and(has_function_privilege('service_role', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('aka_agent_desktop', p.oid, 'EXECUTE')) from pg_proc p where p.proname in ('aka_agent_control_facebook_campaign_create','aka_agent_control_facebook_campaign_update','aka_agent_control_facebook_campaign_append')"
-expect_error "chạy lại V705 bị từ chối" "đã có trong sổ" "$(cat "$SED_FILE")"
+expect_error "chạy lại V707 bị từ chối" "đã có trong sổ" "$(cat "$SED_FILE")"
 
 # Bản ghi thật của hàm dựng form Web (akaAgentWebApp scripts/facebook-form-fuzz/gen-b.mts: đợt B, có cả chiến dịch Nhóm data), nếu có.
 # Mỗi dòng {campaign, inputs}; chiến dịch Nhóm data nhận 2 data từ hàm gắn nhóm giả. DUMP_ROWS=<tệp>: in các hàng vừa tạo, đúng thứ tự,
@@ -151,15 +153,16 @@ CASESQL
     out=$($PSQL -tA -v item="$line" -v key="b$n" -f "$DIR/case.sql") || fail "hàm dựng ca $n (lỗi SQL)"
     [ "$out" = "t" ] || fail "hàm dựng ca $n (được: $out)"; pass=$((pass+1))
   done < "$BUILDER_CASES"
-  echo "PASS hàm dựng Web: $n chiến dịch qua V696 + V705"
+  echo "PASS hàm dựng Web: $n chiến dịch qua V696 + V707"
   if [ -n "${DUMP_ROWS:-}" ]; then
     $PSQL -tA -c "select row_to_json(c) from auto_campaigns c where c.control_idempotency_key ~ '^b[0-9]+$' order by c.id" > "$DUMP_ROWS"
   fi
 fi
 
-$PSQL -f "$ROOT/migrations/rollback_v705_web_facebook_form_data_group.sql"
+$PSQL -f "$ROOT/migrations/rollback_v707_web_facebook_form_data_group.sql"
 [ "$(md5 "$CREATE_SIG")" = cd2ac5169810952aea5d7c1789d7d5ba ] && [ "$(md5 "$UPDATE_SIG")" = 4370cc7f4b617292a8f4c5c960e47b34 ] && [ "$(md5 "$APPEND_SIG")" = f711695b95cd238578f5806564f006e2 ] || fail "gỡ không về V696"
 echo "PASS gỡ: về đúng thân V696"; pass=$((pass+1))
+check "gỡ: chỉ xoá dòng sổ của v707" "select count(*) = 2 from supabase_migrations.schema_migrations where name in ('migration_v705_zalo_server_release_fly_bound_orgs','migration_v706_aka_assistant_sales_today_fixes') and not exists (select 1 from supabase_migrations.schema_migrations where name like 'migration_v707_%')"
 check "gỡ: quyền vẫn chỉ service_role" "select bool_and(has_function_privilege('service_role', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')) from pg_proc p where p.proname = 'aka_agent_control_facebook_campaign_create'"
 if [ -z "${SKIP_POSTFLIGHT:-}" ]; then $PSQL -f "$SED_FILE" >/dev/null && echo "PASS apply lại sau khi gỡ" && pass=$((pass+1)); fi
 echo "ĐẠT $pass"

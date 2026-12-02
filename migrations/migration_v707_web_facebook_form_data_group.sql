@@ -1,4 +1,4 @@
--- v705: Form Facebook trên Web chạy bằng Nhóm data (docs/WEB_FACEBOOK_FORM_PARITY_PLAN.md, đợt B mục 1).
+-- v707: Form Facebook trên Web chạy bằng Nhóm data (docs/WEB_FACEBOOK_FORM_PARITY_PLAN.md, đợt B mục 1).
 --
 -- V696 ghi cứng data_target_source_mode='direct', chặn sửa chiến dịch Nhóm data bằng mã nhầm 'campaign_running' và
 -- trả 'not_found' khi thêm data. Desktop cho 4 loại Facebook của form Web chạy bằng Nhóm data (đăng bài vào group,
@@ -14,7 +14,7 @@
 -- 3. append: chiến dịch Nhóm data trả reason 'data_group' (trước: 'not_found').
 --
 -- CREATE OR REPLACE FUNCTION nên PostgREST nạp lại schema: apply ngoài giờ cao điểm.
--- Gỡ: migrations/rollback_v705_web_facebook_form_data_group.sql (trả đúng thân V696).
+-- Gỡ: migrations/rollback_v707_web_facebook_form_data_group.sql (trả đúng thân V696).
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
@@ -23,14 +23,14 @@ DO $preflight$
 DECLARE
   v_md5 text;
 BEGIN
-  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v705_%') THEN
-    RAISE EXCEPTION 'v705 đã có trong sổ migration, không chạy lại';
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v707_%') THEN
+    RAISE EXCEPTION 'v707 đã có trong sổ migration, không chạy lại';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v696_%') THEN
-    RAISE EXCEPTION 'v705 cần V696';
+    RAISE EXCEPTION 'v707 cần V696';
   END IF;
   IF to_regprocedure('public.aka_agent_bind_campaign_data_group_source(bigint,bigint,text,bigint,bigint,bigint)') IS NULL THEN
-    RAISE EXCEPTION 'v705 cần aka_agent_bind_campaign_data_group_source (6 tham số)';
+    RAISE EXCEPTION 'v707 cần aka_agent_bind_campaign_data_group_source (6 tham số)';
   END IF;
   SELECT md5(pg_get_functiondef('public.aka_agent_control_facebook_campaign_create(bigint,bigint,text,jsonb,jsonb,text)'::regprocedure)) INTO v_md5;
   IF v_md5 IS DISTINCT FROM 'cd2ac5169810952aea5d7c1789d7d5ba' THEN RAISE EXCEPTION 'create khác bản V696 (md5 %)', v_md5; END IF;
@@ -121,7 +121,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_campaign_schedule';
   END IF;
   v_extra := CASE WHEN jsonb_typeof(p_campaign->'extraSettings') = 'object' THEN p_campaign->'extraSettings' ELSE '{}'::jsonb END;
-  -- V705: chạy bằng Nhóm data (như Desktop: data_target_source_mode='data_group', không có data trực tiếp, không làm mới data).
+  -- V707: chạy bằng Nhóm data (như Desktop: data_target_source_mode='data_group', không có data trực tiếp, không làm mới data).
   v_group_id := NULLIF(p_campaign->>'dataGroupId', '')::bigint;
   IF v_group_id IS NOT NULL THEN
     IF v_group_id <= 0 OR v_action_id NOT IN ('facebook_group_post', 'facebook_join_group', 'facebook_comment_seeding', 'facebook_comment_seeding_post') THEN
@@ -259,7 +259,7 @@ BEGIN
   IF v_row.runtime_claim_token IS NOT NULL OR v_row.runtime_unit_token IS NOT NULL THEN
     RAISE EXCEPTION 'campaign_running';
   END IF;
-  -- V705: chiến dịch Nhóm data sửa được như Desktop; không đổi nguồn, không đổi tài khoản (nguồn gắn theo tài khoản).
+  -- V707: chiến dịch Nhóm data sửa được như Desktop; không đổi nguồn, không đổi tài khoản (nguồn gắn theo tài khoản).
   IF v_row.data_target_source_mode IS DISTINCT FROM 'direct'
     AND (v_row.data_target_source_mode IS DISTINCT FROM 'data_group' OR v_row.provisioning_state IS DISTINCT FROM 'ready') THEN
     RAISE EXCEPTION 'campaign_running';
@@ -384,7 +384,7 @@ BEGIN
   IF NOT FOUND THEN
     RETURN jsonb_build_object('inserted', 0, 'created', false, 'reason', 'not_found');
   END IF;
-  -- V705: chiến dịch chạy bằng Nhóm data nhận data từ nhóm, không thêm trực tiếp (như Desktop).
+  -- V707: chiến dịch chạy bằng Nhóm data nhận data từ nhóm, không thêm trực tiếp (như Desktop).
   IF v_mode IS DISTINCT FROM 'direct' THEN
     RETURN jsonb_build_object('inserted', 0, 'created', false, 'reason', 'data_group');
   END IF;
@@ -436,11 +436,11 @@ DECLARE
   v_acl text;
 BEGIN
   SELECT md5(pg_get_functiondef('public.aka_agent_control_facebook_campaign_create(bigint,bigint,text,jsonb,jsonb,text)'::regprocedure)) INTO v_md5;
-  IF v_md5 IS DISTINCT FROM '7fda084cf848310b44fdc50f04a3b1f6' THEN RAISE EXCEPTION 'create sau v705 khác bản kiểm (md5 %)', v_md5; END IF;
+  IF v_md5 IS DISTINCT FROM '834ff25bd8e073a3767f22b9465580a1' THEN RAISE EXCEPTION 'create sau v707 khác bản kiểm (md5 %)', v_md5; END IF;
   SELECT md5(pg_get_functiondef('public.aka_agent_control_facebook_campaign_update(bigint,bigint,bigint,timestamp with time zone,jsonb)'::regprocedure)) INTO v_md5;
-  IF v_md5 IS DISTINCT FROM 'c7df152c9ccfc408193db7d97424886c' THEN RAISE EXCEPTION 'update sau v705 khác bản kiểm (md5 %)', v_md5; END IF;
+  IF v_md5 IS DISTINCT FROM '1161661e5cb9a62f5cfef49485a14b4d' THEN RAISE EXCEPTION 'update sau v707 khác bản kiểm (md5 %)', v_md5; END IF;
   SELECT md5(pg_get_functiondef('public.aka_agent_control_facebook_campaign_append(bigint,bigint,bigint,text,jsonb)'::regprocedure)) INTO v_md5;
-  IF v_md5 IS DISTINCT FROM '67ac5af3a932e0c4a308b94072533f56' THEN RAISE EXCEPTION 'append sau v705 khác bản kiểm (md5 %)', v_md5; END IF;
+  IF v_md5 IS DISTINCT FROM '312afa20c159b2be7e4e76ab8154a8a1' THEN RAISE EXCEPTION 'append sau v707 khác bản kiểm (md5 %)', v_md5; END IF;
   -- CREATE OR REPLACE giữ quyền: vẫn chỉ service_role (và chủ hàm) được gọi.
   SELECT string_agg(DISTINCT pg_get_userbyid(acl.grantee), ',' ORDER BY pg_get_userbyid(acl.grantee)) INTO v_acl
   FROM pg_proc AS p CROSS JOIN LATERAL aclexplode(p.proacl) AS acl
@@ -449,7 +449,7 @@ BEGIN
     'public.aka_agent_control_facebook_campaign_update(bigint,bigint,bigint,timestamp with time zone,jsonb)'::regprocedure,
     'public.aka_agent_control_facebook_campaign_append(bigint,bigint,bigint,text,jsonb)'::regprocedure)
     AND acl.privilege_type = 'EXECUTE';
-  IF v_acl IS DISTINCT FROM 'postgres,service_role' THEN RAISE EXCEPTION 'quyền sau v705 sai: %', v_acl; END IF;
+  IF v_acl IS DISTINCT FROM 'postgres,service_role' THEN RAISE EXCEPTION 'quyền sau v707 sai: %', v_acl; END IF;
 END
 $postflight$;
 

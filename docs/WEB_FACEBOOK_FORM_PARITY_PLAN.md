@@ -121,14 +121,15 @@ Anh: "Làm A,B / làm cho đến khi xong thì thôi". Câu 1–3 mục 6 lấy 
 - **Đợt A**: API `bootstrap` đọc view `accounts` token `facebook`. WebApp PR #366 (nhánh `claude/web-facebook-campaign-form`), chưa
   merge, chưa deploy. Không đổi DB.
 - **Đợt B**: đủ 13 mục của mục 2 cho 5 loại (bảng ở WebApp `docs/WEB_FACEBOOK_CAMPAIGN_FORM.md` mục "Đợt B"), cùng PR #366.
-  DB: [V705](../migrations/migration_v705_web_facebook_form_data_group.sql) (tạo / sửa chiến dịch Nhóm data qua 3 hàm
+  DB: [V707](../migrations/migration_v707_web_facebook_form_data_group.sql) (tạo / sửa chiến dịch Nhóm data qua 3 hàm
   `aka_agent_control_facebook_campaign_*`, gắn nguồn trong cùng giao dịch bằng `aka_agent_bind_campaign_data_group_source`),
-  **chưa apply**; phải apply trước khi deploy API (API thiếu V705 thì tạm dừng chiến dịch Nhóm data vừa tạo và báo lỗi).
-  Kiểm `bash scripts/web-facebook-form/test_v705.sh`.
+  viết là V705, đổi số 02/12 vì sổ production đã có `migration_v705_zalo_server_release_fly_bound_orgs` và V706 của phiên khác
+  (bản gỡ cũ xoá dòng sổ `migration_v705_%` sẽ xoá nhầm dòng đó; `test_v707.sh` kiểm bản gỡ chỉ xoá dòng của mình); **chưa apply**; phải apply trước khi deploy API (API thiếu V707 thì tạm dừng chiến dịch Nhóm data vừa tạo và báo lỗi).
+  Kiểm `bash scripts/web-facebook-form/test_v707.sh`.
 - Kiểm thử lặp đợt B qua bộ chạy Desktop thật: WebApp `scripts/facebook-form-fuzz/round-b.sh` (form ngẫu nhiên → hàm dựng →
-  V696 + V705 trên Postgres cục bộ qua `test_v705.sh` `BUILDER_CASES` / `DUMP_ROWS` → `scripts/web-facebook-form/fuzz-b-runner-check.cjs`:
+  V696 + V707 trên Postgres cục bộ qua `test_v707.sh` `BUILDER_CASES` / `DUMP_ROWS` → `scripts/web-facebook-form/fuzz-b-runner-check.cjs`:
   `buildVariablesV2` ở 4 vị trí data, xoay link nguồn, `handleCampaignRepeatAfterCompletion`, `handleRerunAfterCompletion`).
-  Vòng 1–4 sạch, 724–1.006 chiến dịch / vòng; 9 kiểu sửa sai cố ý trên hàng DB đều bị bắt. Bộ kiểm cần htmlparser2 thật
+  Vòng 1–5 sạch, 618–1.006 chiến dịch / vòng; 9 kiểu sửa sai cố ý trên hàng DB đều bị bắt. Bộ kiểm cần htmlparser2 thật
   (container cloud chưa cài: `HTMLPARSER2=<thư mục gói>`), không thì nội dung định dạng ra rỗng.
 - Chưa làm: "aka Cài đặt" cho khối Facebook trên Web, đợt C / D; Desktop hiện nháp Facebook tạo trên Web chỉ phần tóm tắt.
-- Thứ tự đưa lên: apply V705 → deploy API → deploy Web (cùng V696 đã apply 01/12, công tắc `web.facebook_campaign_form` vẫn `off`).
+- Thứ tự đưa lên: apply V707 → deploy API → deploy Web (cùng V696 đã apply 01/12, công tắc `web.facebook_campaign_form` vẫn `off`).

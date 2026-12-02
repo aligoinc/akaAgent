@@ -1,4 +1,4 @@
--- Gỡ v705: trả 3 hàm form Facebook về đúng thân V696 (md5 cd2ac516… / 4370cc7f… / f711695b…). Chiến dịch Nhóm data đã tạo
+-- Gỡ v707: trả 3 hàm form Facebook về đúng thân V696 (md5 cd2ac516… / 4370cc7f… / f711695b…). Chiến dịch Nhóm data đã tạo
 -- bằng Web vẫn chạy trên Desktop; chỉ là Web không sửa / thêm data được nữa.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -358,9 +358,9 @@ BEGIN
   IF md5(pg_get_functiondef('public.aka_agent_control_facebook_campaign_create(bigint,bigint,text,jsonb,jsonb,text)'::regprocedure)) <> 'cd2ac5169810952aea5d7c1789d7d5ba'
     OR md5(pg_get_functiondef('public.aka_agent_control_facebook_campaign_update(bigint,bigint,bigint,timestamp with time zone,jsonb)'::regprocedure)) <> '4370cc7f4b617292a8f4c5c960e47b34'
     OR md5(pg_get_functiondef('public.aka_agent_control_facebook_campaign_append(bigint,bigint,bigint,text,jsonb)'::regprocedure)) <> 'f711695b95cd238578f5806564f006e2' THEN
-    RAISE EXCEPTION 'gỡ v705: thân hàm không về đúng V696';
+    RAISE EXCEPTION 'gỡ v707: thân hàm không về đúng V696';
   END IF;
 END
 $check$;
-DELETE FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v705_%';
+DELETE FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v707_%';
 COMMIT;
