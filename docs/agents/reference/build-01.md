@@ -196,6 +196,15 @@ không chép thư mục (bỏ dấu `/` cuối), nên thư mục work lần này
 11.1.0 (đổi worktree, nền đồ thị `367808f6`), `run-server-build.sh` là phần App Server của `run-builds.sh`; bộ kiểm rút gọn chạy sau khi giao
 bộ cài, `--base 367808f6`. Desktop giữ 11.1.0. [Biên nhận](../../audits/akaagent-server-11.1.1-20261202/README.md).
 
+**Build 11.2.0 (02/12/2026 tối, Desktop + App Server, cùng đợt deploy ChatApi `api` + Chat Web).** `dist/build-11.2.0-work/`, script sinh từ 11.1.0
+(đổi worktree, số bản, `(11<<16)+2`, `server-graph.cjs` so với `11a95157` của App Server 11.1.1, `gen-markers.cjs` so với `367808f6`). Worktree
+`release-11.1.0` đã dọn nên đối chứng là main / renderer giải nén từ `dist/build-11.1.0/akaAgent.dmg` (mount `hdiutil attach -readonly`, đọc
+`app.asar` bằng `@electron/asar`; so số byte với feed trước). `--chat-repo` dùng worktree ChatApi đã `npm ci` + `npm run verify` cho lần deploy.
+Bài kiểm của PR chưa có trong `checks.cjs` (#878: `scripts/assistant-sales-today/`) chạy riêng: SQL cần `PGBIN` / `NOTIFY_PG_BIN` là Postgres 16 của
+Homebrew; V701 / V706 dùng `pgenv.sh` (mảng rỗng dưới `set -u`) và `paste -sd' '` không có `-` (BSD) nên chạy bản chép `bash32-sales/`. Đừng
+chờ bộ kiểm bằng `pgrep -f '<chuỗi>'` trong `until` / `while`: mẫu khớp chính vòng lặp zsh đó, lệnh chờ không bao giờ thoát. Anh phát hành ngay sau
+khi giao bộ cài (20:27 VN): kiểm feed trước khi ghi biên nhận.
+
 **Bộ kiểm rút gọn (từ bản sau 11.1.0, theo yêu cầu 01/12/2026).** Thay `run-checks.sh` + `run-reruns.sh` trong thư mục work:
 
 ```bash

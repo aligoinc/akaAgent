@@ -1,5 +1,10 @@
 # Trạng thái đã xác nhận — cập nhật 14/11/2026
 
+[Desktop + App Server 11.2.0](../audits/akaagent-11.2.0-20261202/README.md): **build 20:10–20:15 VN 02/12/2026** từ `codex/release-11.2.0`
+`05357367` (nền `dev_3` `e27b96b8` sau #886; gồm #877, #878 việc bán hàng hôm nay, #884). **Desktop đã phát hành** (anh tải lên 20:27–20:28 VN,
+feed ba nền tảng 11.2.0, cùng số byte bản build). **App Server 11.2.0 chưa cài VPS** (VPS 11.1.1), `0bc37b54…`, không phát hành. Cùng đợt: ChatApi
+`api` `c5d2018` (20:14 VN), Chat Web `29109c6` (20:15 VN). V699 chưa apply (chờ App Server lên VPS, theo thứ tự của việc bán hàng hôm nay).
+
 [App Server 11.1.1 trên VPS](../audits/akaagent-server-11.1.1-20261202/README.md):
 **Đã build 12:45:54–12:46:43 VN và anh cài lên VPS 103.153.72.222, chạy từ 12:53:16 VN, 02/12/2026** (kiểm 12:55 VN: `version.txt`
 11.1.1, `server.log` đã xoay vòng, `[ServerHealth]` có `dbActive` / `dbQueued`, 0 lỗi 4xx / 5xx theo `edge_logs`). Chỉ App Server
