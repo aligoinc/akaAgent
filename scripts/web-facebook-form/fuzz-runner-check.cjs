@@ -61,8 +61,9 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 function matchesVariant(text, variant) {
   if (text.trim() === variant.trim() || text.trim() === String(spin.unescapeContentSpin(variant)).trim()) return true
   const PIPE = '\u0000'
+  // Bộ chạy có thể bỏ khoảng trắng quanh lựa chọn (`{a | b}`): cho phép khoảng trắng tuỳ ý quanh lựa chọn đã cắt (như fuzz-b-runner-check).
   const pattern = variant.trim().replace(/\\\|/g, PIPE).split(/(\{[^{}]*\})/)
-    .map(part => /^\{[^{}]*\}$/.test(part) ? `(?:${part.slice(1, -1).split('|').map(esc).join('|')})` : esc(part)).join('').split(PIPE).join('\\|')
+    .map(part => /^\{[^{}]*\}$/.test(part) ? `\\s*(?:${part.slice(1, -1).split('|').map(o => esc(o.trim())).join('|')})\\s*` : esc(part)).join('').split(PIPE).join('\\|')
   try { return new RegExp(`^${pattern}$`, 's').test(text.trim()) } catch { return false }
 }
 function inVariants(text, raw) {
