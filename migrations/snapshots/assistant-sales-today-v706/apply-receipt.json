@@ -23,12 +23,21 @@
     "aka_agent_proactive_detect_replies": "17fce2e28cffef1f1936694463cdb186"
   },
   "post_checks": {
-    "reply_kind_samples": {"cho mình xin giá với": "interest", "không cần đâu": "refusal"},
+    "reply_kind_samples": {
+      "cho mình xin giá với": "interest",
+      "không cần đâu": "refusal"
+    },
     "pg_cron_job_143_last_run": "succeeded 06:23 UTC (trước apply)",
     "postgrest_schema_reload": "nhận lệnh nạp lại lúc 06:28:45 UTC",
-    "edge_5xx_06_26_to_06_28": 1,
-    "edge_503": 0,
-    "edge_requests_over_1s_minute_06_28": 166
+    "edge_5xx_after_apply": {
+      "window": "06:28:45–06:29:05 UTC (20 giây sau lúc nạp lại schema)",
+      "rpc/aka_agent_engine_report_v1": 17,
+      "ai_log POST": 1,
+      "rpc/aka_agent_device_presence_v2": "1 (06:29:51, chờ khoá org_staff, thêm 1 lần lúc 06:27:52 trước apply)",
+      "503": 0,
+      "nguyen_nhan": "Không do thân hàm V706. Lúc PostgREST nạp lại schema, request dồn lại rồi chạy cùng lúc; trigger aka_agent_enqueue_campaign_detail_automations (AFTER INSERT auto_campaign_details) UPDATE cùng một dòng auto_campaign_action_detail_statuses cho mỗi kết quả, nên các lượt báo kết quả xếp hàng trên dòng đó và quá trần 3 giây (Desktop) / 8 giây (VPS). Cùng lỗi này có sẵn ở phút :22–:24 và :52–:54 các giờ (24 giờ trước: 214 dòng log), và 06:16–06:17 UTC hôm nay (42 dòng) trước khi apply.",
+      "anh_huong": "Lõi engine thử lại lần báo. Mọi lượt engine bắt đầu 06:27–06:30 UTC đều đã báo xong (desktop 250, fly 133, server 428), 1 lượt Desktop còn mở lúc kiểm."
+    }
   },
   "do_not_reapply": true,
   "rollback": "migrations/rollback_v706_aka_assistant_sales_today_fixes.sql"
