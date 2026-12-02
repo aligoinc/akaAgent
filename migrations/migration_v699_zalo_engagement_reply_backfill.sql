@@ -5,8 +5,10 @@
 -- (src/shared/zaloCampaignEngagement.ts isZaloNonReplyMessage). Migration này chỉ sửa dữ liệu đã ghi:
 --   * Chỉ tổ chức có Chat (đọc được loại tin thật ở chat_zalo_message). Tổ chức không Chat KHÔNG sửa: điều kiện "trả lời trùng
 --     giờ đồng ý kết bạn" sai 79% trên tổ chức có Chat (358 / 454 lượt trùng giờ là tin thật), vượt ngưỡng 5% anh chốt.
---   * Lượt mà tin đầu tiên người nhận gửi sau tin chiến dịch là chat.ecard / chat.delete / chat.undo: responded_at đổi thành giờ
---     tin thật đầu tiên trong hạn theo dõi, không có thì NULL. Lúc viết: 131 lượt (115 thành NULL, 16 dời giờ).
+--   * Lượt mà tin đầu tiên người nhận gửi sau tin chiến dịch là chat.ecard / chat.delete / chat.undo, hoặc tin hệ thống Chat
+--     "Bạn vừa kết bạn với …" (message_type webchat, media_action msginfo.actionlist; bổ sung 02/12/2026 khi kiểm thử dữ liệu thật:
+--     403 / 1.385 "câu trả lời đầu tiên" trong 20 ngày): responded_at đổi thành giờ tin thật đầu tiên trong hạn theo dõi, không có
+--     thì NULL. Lúc viết (chỉ ba loại đầu): 131 lượt (115 thành NULL, 16 dời giờ).
 --   * Giữ bản lưu private.auto_zalo_engagement_reply_fix_v699 (giá trị cũ) để hoàn tác; bảng tự xoá 23:00 VN 31/12/2026.
 -- Trigger trg_auto_journey_late_engagement chỉ chạy khi responded_at từ NULL thành có giá trị: migration này không kích nó.
 -- Chỉ dữ liệu + một bảng private; không đổi hàm, không nạp lại schema PostgREST.
@@ -56,18 +58,18 @@ WITH ao AS MATERIALIZED (
 ), first_in AS MATERIALIZED (
   SELECT v.*, f.message_type
   FROM conv v
-  CROSS JOIN LATERAL (SELECT m.message_type FROM public.chat_zalo_message m
+  CROSS JOIN LATERAL (SELECT m.message_type, m.media_action FROM public.chat_zalo_message m
     WHERE m.organization_id = v.organization_id AND m.chat_zalo_conversation_id = v.conversation_id
       AND m.zalo_sent_at >= v.sent_at AND m.zalo_sent_at <= v.responded_at + interval '60 seconds' AND NOT m.is_self
     ORDER BY m.zalo_sent_at ASC, m.id ASC LIMIT 1) f
-  WHERE f.message_type IN ('chat.ecard', 'chat.delete', 'chat.undo')
+  WHERE f.message_type IN ('chat.ecard', 'chat.delete', 'chat.undo') OR coalesce(f.media_action, '') = 'msginfo.actionlist'
 )
 SELECT fi.campaign_detail_id, fi.responded_at AS old_responded_at, r.zalo_sent_at AS new_responded_at
 FROM first_in fi
 LEFT JOIN LATERAL (SELECT m.zalo_sent_at FROM public.chat_zalo_message m
   WHERE m.organization_id = fi.organization_id AND m.chat_zalo_conversation_id = fi.conversation_id
     AND m.zalo_sent_at > fi.responded_at AND m.zalo_sent_at <= fi.tracking_until AND NOT m.is_self
-    AND m.message_type NOT IN ('chat.ecard', 'chat.delete', 'chat.undo')
+    AND m.message_type NOT IN ('chat.ecard', 'chat.delete', 'chat.undo') AND coalesce(m.media_action, '') <> 'msginfo.actionlist'
   ORDER BY m.zalo_sent_at ASC, m.id ASC LIMIT 1) r ON true
 ON CONFLICT (campaign_detail_id) DO NOTHING;
 

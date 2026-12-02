@@ -23,7 +23,7 @@ create table public.chat_zalo_account_organization(id bigint primary key, chat_z
 create table public.chat_zalo_account_conversation(id bigint primary key, chat_zalo_account_id bigint, zalo_id text, conversation_type text);
 create table public.chat_zalo_conversation(id bigint primary key, organization_id bigint, chat_zalo_account_conversation_id bigint, public_id text);
 create table public.chat_zalo_message(id bigint primary key, organization_id bigint, chat_zalo_conversation_id bigint, zalo_sent_at timestamptz,
-  is_self boolean, message_type text, content_text text);
+  is_self boolean, message_type text, content_text text, media_action text);
 create table private.auto_report_snapshots(staff_id bigint, organization_id bigint, report_date date, built_at timestamptz, payload jsonb);
 create table public.auto_staff_device_presence(id serial, staff_id bigint, last_seen_at timestamptz, runtime_state jsonb);
 
