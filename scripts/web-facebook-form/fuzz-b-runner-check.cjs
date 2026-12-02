@@ -70,6 +70,8 @@ function matchesVariant(text, variant) {
     .map(part => /^\{[^{}]*\}$/.test(part) ? `(?:${part.slice(1, -1).split('|').map(o => esc(restore(o))).join('|')})` : esc(restore(part))).join('').split(PIPE).join('\\|')
   try { return new RegExp(`^${pattern}$`, 's').test(text.trim()) } catch { return false }
 }
+// Mục nâng cao: bộ chạy dùng nguyên văn cả mục (dấu `|` giữ nguyên, CLAUDE.md "mục nâng cao giữ dấu `|` nguyên văn là đúng thiết kế").
+const inItem = (text, raw) => String(text ?? '').trim() === String(raw ?? '').trim() || inVariants(text, raw)
 function inVariants(text, raw) {
   const list = spin.splitContentVariants(raw).map(v => String(v)).filter(v => v.trim())
   return list.length === 0 || list.some(v => matchesVariant(String(text ?? ''), v))
@@ -132,12 +134,12 @@ const vnDate = value => value ? new Date(new Date(value).getTime() + 7 * 3_600_0
           const text = String(vars.campaignContent ?? '')
           const okText = e.postPlain
             ? e.postTexts.some(t => plain(t) === plain(text))
-            : e.postTexts.some(t => inVariants(text, t))
+            : e.postTexts.some(t => (extra.advancedContentEnabled === true ? inItem : inVariants)(text, t))
           if (!okText) report(id, 'post-content', { runner: text.slice(0, 160), chose: e.postTexts.map(t => t.slice(0, 80)), detailIndex })
           // Nội dung nâng cao xoay theo thứ tự đã soạn (selectAdvancedContentItem).
           if (extra.advancedContentEnabled === true && e.postTexts.length > 1) {
             const want = e.postTexts[detailIndex % e.postTexts.length]
-            const same = e.postPlain ? plain(want) === plain(text) : inVariants(text, want)
+            const same = e.postPlain ? plain(want) === plain(text) : inItem(text, want)
             if (!same && !e.postTexts.some((t, i) => i !== detailIndex % e.postTexts.length && (e.postPlain ? plain(t) === plain(want) : t === want))) {
               report(id, 'advanced-rotation', { runner: text.slice(0, 80), want: want.slice(0, 80), detailIndex })
             }
@@ -152,7 +154,7 @@ const vnDate = value => value ? new Date(new Date(value).getTime() + 7 * 3_600_0
         if (e.commentOn && e.commentTexts) {
           cover('advanced-comment')
           if (!its.length) report(id, 'no-comment', detailIndex)
-          for (const it of its) if (!e.commentTexts.some(t => inVariants(it.text, t))) { report(id, 'advanced-comment-text', { runner: String(it.text).slice(0, 80), chose: e.commentTexts.map(t => t.slice(0, 60)) }); break }
+          for (const it of its) if (!e.commentTexts.some(t => inItem(it.text, t))) { report(id, 'advanced-comment-text', { runner: String(it.text).slice(0, 80), chose: e.commentTexts.map(t => t.slice(0, 60)) }); break }
         } else if (e.commentOn && e.commentText && e.commentText.trim()) {
           if (!its.length) report(id, 'no-comment', detailIndex)
           for (const it of its) if (!inVariants(it.text, e.commentText)) { report(id, 'comment-text', { runner: String(it.text).slice(0, 80), chose: e.commentText.slice(0, 80) }); break }

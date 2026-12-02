@@ -159,6 +159,12 @@ CASESQL
   fi
 fi
 
+# AFTER_SETUP='<lệnh>': chạy lệnh trên DB đã có V696 + V707 (PG_SOCKET / PG_PORT), ví dụ bộ kiểm form Web qua giao diện
+# (akaAgentWebApp scripts/facebook-form-fuzz/round-ui-b.sh).
+if [ -n "${AFTER_SETUP:-}" ]; then
+  PG_SOCKET="$DIR" PG_PORT="$PORT" bash -c "$AFTER_SETUP" || fail "AFTER_SETUP"
+fi
+
 $PSQL -f "$ROOT/migrations/rollback_v707_web_facebook_form_data_group.sql"
 [ "$(md5 "$CREATE_SIG")" = cd2ac5169810952aea5d7c1789d7d5ba ] && [ "$(md5 "$UPDATE_SIG")" = 4370cc7f4b617292a8f4c5c960e47b34 ] && [ "$(md5 "$APPEND_SIG")" = f711695b95cd238578f5806564f006e2 ] || fail "gỡ không về V696"
 echo "PASS gỡ: về đúng thân V696"; pass=$((pass+1))
