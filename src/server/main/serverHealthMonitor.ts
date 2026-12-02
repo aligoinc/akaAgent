@@ -42,6 +42,8 @@ export interface ServerHealthSources {
   journalWrites?: () => SyncWriteStats
   /** `app.getAppMetrics()` của Electron: CPU từng tiến trình (Browser = tiến trình chính, Renderer, GPU…). */
   appMetrics?: () => ProcessMetricLike[]
+  /** Hàng giới hạn request DB của App Server (serverRequestLimiter.ts, 02/12/2026); đọc xong là đặt lại phần "từ lần đọc trước". */
+  dbRequests?: () => { active: number; queued: number; maxQueued: number; waited: number; maxWaitMs: number }
 }
 
 export interface ServerHealthMonitorOptions {
@@ -292,6 +294,18 @@ export function startServerHealthMonitor(options: ServerHealthMonitorOptions = {
 
     parts.push(...histogramPart('db', httpHistograms.db), ...histogramPart('other', httpHistograms.other))
     parts.push(`httpErr=${httpErrors}`, `connErr=${connectErrors}`, `inflight=${httpInflight}`)
+    const dbRequests = safely(sources.dbRequests)
+    if (dbRequests) {
+      // dbActive / dbQueued: lúc ghi; dbQueueMax / dbWaited / dbWaitMaxMs: từ dòng trước. dbQueued > 0 kéo dài là App Server
+      // không theo kịp (thiếu CPU / đĩa đứng), không phải DB lỗi.
+      parts.push(
+        `dbActive=${dbRequests.active}`,
+        `dbQueued=${dbRequests.queued}`,
+        `dbQueueMax=${dbRequests.maxQueued}`,
+        `dbWaited=${dbRequests.waited}`,
+        `dbWaitMaxMs=${roundMs(dbRequests.maxWaitMs)}`
+      )
+    }
     httpHistograms.db.reset()
     httpHistograms.other.reset()
     httpErrors = 0

@@ -2196,8 +2196,11 @@ export class CampaignScheduler {
     try {
       return await this.supabase.getPendingCampaignsForAccounts(accountIds, dbNow)
     } catch (error) {
-      // Fall back to the original per-account reads; a connectivity failure
-      // surfaces there through the existing tick error handling.
+      // Lỗi mạng: dừng lượt này qua xử lý lỗi kết nối sẵn có của tick() (thử lại ở lượt sau), không đọc lại từng tài khoản.
+      // Đọc từng tài khoản lúc mạng / máy đang nghẽn nhân số request lên theo số tài khoản (sự cố App Server 02/12/2026:
+      // 625 lượt / giờ rơi vào nhánh này); lượt sau chạy lại đúng như cũ.
+      if (isSchedulerConnectivityError(error)) throw error
+      // Fall back to the original per-account reads for non-connectivity failures.
       console.error('Failed to batch-read pending campaigns; reading accounts individually:', error)
       return null
     }

@@ -6520,16 +6520,19 @@ body:not(.theme-light) .media-library-footer-actions > i {
   gap: 12px;
 }
 
+/* Chiều cao tối thiểu đặt ở khung, không ở thân: cửa sổ thấp thì thân co lại và cuộn, chân form luôn hiện đủ. */
 .proxy-manager-modal {
   width: min(920px, calc(100vw - 48px));
+  min-height: min(700px, calc(100vh - 64px));
   max-height: calc(100vh - 64px);
 }
 
 .proxy-manager-body {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  min-height: 560px;
+  min-height: 0;
 }
 
 .proxy-list-pane,
@@ -6732,6 +6735,19 @@ body:not(.theme-light) .media-library-footer-actions > i {
   .proxy-form-grid,
   .proxy-test-controls {
     grid-template-columns: 1fr;
+  }
+
+  /* Một cột: cả thân form cuộn chung, danh sách dài thì cuộn riêng để không đẩy phần nhập xuống quá xa. */
+  .proxy-manager-body {
+    grid-template-rows: auto;
+  }
+
+  .proxy-list {
+    max-height: 200px;
+  }
+
+  .proxy-editor {
+    overflow: visible;
   }
 
   .proxy-list-pane {

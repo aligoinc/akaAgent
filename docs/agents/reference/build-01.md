@@ -181,6 +181,37 @@ chạy bằng `nohup` tách khỏi phiên nên không bị dừng giữa chừng
 (`v663`, `v684`) hỏng khi máy chạy VMware: chạy lại lúc rảnh. `facebook-page-identity-smoke-test.cjs` hỏng từ trước (harness thiếu
 `isNativeGroupPostShare`). `campaign-schedule-ai-ui-smoke-patched` trong `run-reruns.sh` nay trỏ vào `patched-schedule-ai-clock/`.
 
+**Bản Windows riêng gửi một khách (01/12/2026, 11.0.0 + bản sửa form Quản lý proxy).** Worktree tách rời (`git worktree add --detach`) từ
+đúng commit đã phát hành (`234b16d8`) rồi `git apply` bản vá, không lấy `dev_3` mới; giữ nguyên số bản để khách nhận bản phát hành kế tiếp qua
+bộ cập nhật (bản đó phải có bản sửa, không thì khách mất). Hậu kiểm bằng cách so `app.asar` với bộ cài đã phát hành: `out/main`, preload, thư viện
+phải trùng; đổi một file giao diện làm đổi tên mọi chunk import nó, nên so nội dung sau khi bỏ mã băm trong tên. Script `dist/build-11.0.0-proxy-work/`,
+bộ cài + zip `dist/build-11.0.0-proxy/`.
+
+**Build 11.1.0 (01/12/2026, Desktop + App Server, cùng đợt deploy ChatApi + Chat Web + Web).** `dist/build-11.1.0-work/`, script sinh từ 11.0.0,
+`run-builds.sh` lấy từ 10.9.0 (có App Server). Đối chứng là main / renderer từ `app.asar` Mac ARM64 của worktree `release-11.0.0`. PR chỉ đổi CSS
+(#870) không có dấu trong main / renderer: tìm luật mới trong `out/renderer/assets/index-*.css`. Trên macOS `cp -R <thư mục>/` chép nội dung chứ
+không chép thư mục (bỏ dấu `/` cuối), nên thư mục work lần này có vài tệp thừa ở gốc. Bài SQL của #863 hỏng trên bash 3.2: `bash32/smoke_v697.sh`.
+
+**Bộ kiểm rút gọn (từ bản sau 11.1.0, theo yêu cầu 01/12/2026).** Thay `run-checks.sh` + `run-reruns.sh` trong thư mục work:
+
+```bash
+node scripts/release-checks/run.cjs --work <dist/build-<ver>-work> --base <commit bản phát hành trước> \
+  --chat-repo <git archive ChatApi đã npm ci + build> --chat-git <checkout git ChatApi> --webapp-repo <git archive akaAgentWebApp>
+```
+
+- Thứ tự: build hết → hậu kiểm → **giao bộ cài + checksum ngay** → chạy bộ kiểm → báo kết quả; còn bài hỏng chưa giải thích thì báo ngay.
+  Vẫn không chạy bộ kiểm song song với build.
+- 5 bài cùng lúc (`--jobs`). Bài dài (từ khoảng 20 giây, bảng `LONG` trong `checks.cjs`) chỉ chạy khi bản build đổi phần nó kiểm hoặc đổi chính
+  bài kiểm; bài ngắn luôn chạy. Bản `x.0.0`, đổi thư viện trong `package.json`, hoặc `--full` thì chạy đủ. `--dry-run` in trước bài nào chạy / bỏ.
+- `campaign-schedule-ai-ui-smoke` ghi đè ảnh trong `docs/audits/ai-form-configs-v416/limits/`: bộ chạy liệt kê tệp bị đổi, trả lại bằng `git checkout --`.
+- Bài hỏng lúc chạy song song tự chạy lại một mình ở cuối (giữ cả hai log). Bài hỏng sẵn (`KNOWN`) chỉ được bỏ qua khi log có đúng dấu đã ghi.
+  Mã thoát 1 = còn bài hỏng chưa giải thích. Kết quả: `03-checks-summary.log`, `03-checks-result.json` (có cả bài bỏ qua kèm lý do: ghi vào biên nhận).
+- PR có bài kiểm mới: thêm một dòng vào `CHECKS`; bài dài thì thêm điều kiện vào `LONG`. Bài gốc hỏng vì bài kiểm cũ / bash 3.2 thì để bản chép
+  trong `scripts/release-checks/patched/` (`__ROOT__`, `__PATCHED__` được thay lúc chạy), sửa bài gốc xong thì bỏ bản chép.
+- Đo trên 11.1.0 (so với `07fff1a4`): 214 bài trong 7,3 phút (cách cũ 242 bước, 61 phút, chưa tính 6 phút chạy lại), bài chạy ở cả hai lần cho
+  cùng kết quả và cùng số dòng đạt; bỏ 19 bài dài vì bản không đổi phần đó, 3 bài thiếu dữ liệu phát lại. `--full`: 233 bài, 17,1 phút;
+  `keyword-bot-ui-smoke` và `data-scan-browser-help-smoke` hỏng lúc song song, đạt khi chạy một mình (bài sau nay luôn chạy một mình).
+
 **Mẹo hậu kiểm trên máy Mac.** Thử SQLite trong app đóng gói:
 `ELECTRON_RUN_AS_NODE=1 <app>/Contents/MacOS/akaAgent probe.js` và require
 `Resources/app.asar/node_modules/better-sqlite3` (đường `app.asar.unpacked` lỗi `Cannot find module

@@ -137,7 +137,9 @@ async function main() {
       sources: {
         logWrites: logger.takeServerFileLogStats,
         journalWrites: journalModule.takeEngineJournalStats,
-        appMetrics: () => [{ type: 'Browser', cpu: { percentCPUUsage: 12.4 } }, { type: 'GPU', cpu: { percentCPUUsage: 1.2 } }, { type: 'Browser', cpu: { percentCPUUsage: 0.3 } }]
+        appMetrics: () => [{ type: 'Browser', cpu: { percentCPUUsage: 12.4 } }, { type: 'GPU', cpu: { percentCPUUsage: 1.2 } }, { type: 'Browser', cpu: { percentCPUUsage: 0.3 } }],
+        // Hàng giới hạn request DB (serverRequestLimiter.ts, 02/12/2026).
+        dbRequests: () => ({ active: 4, queued: 2, maxQueued: 37, waited: 120, maxWaitMs: 812.4 })
       }
     })
     try {
@@ -166,6 +168,12 @@ async function main() {
       assert.ok(values.httpErr >= 1, `httpErr=${values.httpErr}`)
       assert.ok(values.connErr >= 1, `connErr=${values.connErr}`)
       assert.equal(values.inflight, 0)
+      assert.equal(values.dbActive, 4)
+      assert.equal(values.dbQueued, 2)
+      assert.equal(values.dbQueueMax, 37)
+      assert.equal(values.dbWaited, 120)
+      assert.equal(values.dbWaitMaxMs, 812)
+      assert.ok(line.indexOf(' inflight=') < line.indexOf(' dbActive='), 'trường hàng DB đứng sau inflight')
       assert.ok(values.stalls >= 1 && values.stallMaxMs >= 800, `stalls=${values.stalls} stallMaxMs=${values.stallMaxMs}`)
       assert.ok(values.lagMaxMs >= 800, `lagMaxMs=${values.lagMaxMs}`)
       assert.ok(values.lagP50Ms >= 0 && values.lagP99Ms >= values.lagP50Ms && !('elu' in values))
@@ -212,11 +220,16 @@ async function main() {
     const monitor = monitorModule.startServerHealthMonitor({
       intervalMs: 60_000,
       log: () => { throw new Error('ghi log hỏng') },
-      sources: { logWrites: () => { throw new Error('x') }, journalWrites: () => { throw new Error('y') }, appMetrics: () => { throw new Error('z') } }
+      sources: {
+        logWrites: () => { throw new Error('x') },
+        journalWrites: () => { throw new Error('y') },
+        appMetrics: () => { throw new Error('z') },
+        dbRequests: () => { throw new Error('w') }
+      }
     })
     try {
       const line = monitor.reportNow()
-      assert.ok(!line.includes(' log=') && !line.includes(' journal=') && !line.includes('procCpu='))
+      assert.ok(!line.includes(' log=') && !line.includes(' journal=') && !line.includes('procCpu=') && !line.includes(' dbActive='))
       assert.ok(line.includes(' lagMaxMs=') && line.includes(' dbReq='))
       return 'bỏ phần lỗi, vẫn ra dòng'
     } finally {
