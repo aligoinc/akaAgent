@@ -14,6 +14,7 @@ import { ZALO_SERVER_IPC } from '../../shared/zaloServerProtocol'
 import { installServerFileLogger, takeServerFileLogStats, type ServerFileLogger } from './serverFileLogger'
 import { startServerHealthMonitor } from './serverHealthMonitor'
 import { takeEngineJournalStats } from '../../main/engineAdapters/desktopEngineJournal'
+import { takeServerDbRequestStats } from '../../main/data/supabaseClient'
 import { ServerRuntimeOwnershipStore } from './serverRuntimeOwnershipStore'
 import { ZaloServerGateway } from './zaloServerGateway'
 import { ZaloServerRuntimeManager } from './zaloServerRuntimeManager'
@@ -213,7 +214,8 @@ if (gotSingleInstanceLock) {
     sources: {
       logWrites: takeServerFileLogStats,
       journalWrites: takeEngineJournalStats,
-      appMetrics: () => (app.isReady() ? app.getAppMetrics() : [])
+      appMetrics: () => (app.isReady() ? app.getAppMetrics() : []),
+      dbRequests: takeServerDbRequestStats
     }
   })
   app.commandLine.appendSwitch('disable-background-timer-throttling')

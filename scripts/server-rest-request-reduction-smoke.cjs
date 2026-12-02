@@ -418,17 +418,23 @@ ${topLevel(repositorySource, 'getPendingCampaignsForAccounts')}`, {
     assert.equal(late.calls.length, 0)
   })
 
-  await check('tick chỉ gộp khi có từ 2 tài khoản cần đọc; lỗi thì quay về đọc từng tài khoản', async () => {
-    const Scheduler = load(`class Scheduler { ${method('loadPendingCampaignsForTick')} }
+  await check('tick chỉ gộp khi có từ 2 tài khoản cần đọc; lỗi thì quay về đọc từng tài khoản, trừ lỗi mạng', async () => {
+    const Scheduler = load(`${topLevel(schedulerSource, 'SCHEDULER_CONNECTIVITY_ERROR_PATTERNS')}
+${topLevel(schedulerSource, 'getErrorMessage')}
+${topLevel(schedulerSource, 'getSchedulerErrorSearchText')}
+${topLevel(schedulerSource, 'isSchedulerConnectivityError')}
+class Scheduler { ${method('loadPendingCampaignsForTick')} }
 module.exports = Scheduler`, {})
     const batchCalls = []
     let failNext = false
+    let failWith = null
     const scheduler = Object.assign(new Scheduler(), {
       shouldProcessAccountForRuntime: account => account.server === true,
       isSmsAccount: account => account.flatformType === 'sms',
       supabase: {
         getPendingCampaignsForAccounts: async (ids, dbNow) => {
           batchCalls.push([ids, dbNow])
+          if (failWith) throw failWith
           if (failNext) throw new Error('boom')
           return new Map(ids.map(id => [id, []]))
         }
@@ -454,7 +460,18 @@ module.exports = Scheduler`, {})
     } finally {
       console.error = originalError
     }
+    // 02/12/2026: lỗi mạng (undici "fetch failed", nguyên nhân ETIMEDOUT) không đọc lại từng tài khoản mà đi tiếp ra tick()
+    // để nhánh lỗi kết nối sẵn có ghi log và chờ lượt sau.
+    const offline = Object.assign(new TypeError('fetch failed'), { cause: new Error('connect ETIMEDOUT 104.18.38.10:443') })
+    failWith = offline
+    const batchCallsBefore = batchCalls.length
+    await assert.rejects(scheduler.loadPendingCampaignsForTick(accounts, now), error => error === offline)
+    assert.equal(batchCalls.length, batchCallsBefore + 1)
+    failWith = Object.assign(new Error('read failed'), { code: 'ECONNRESET' })
+    await assert.rejects(scheduler.loadPendingCampaignsForTick(accounts, now), /read failed/)
+    failWith = null
     const tickText = method('tick')
+    assert.match(tickText, /if \(isSchedulerConnectivityError\(err\)\) \{/)
     assert.match(tickText, /pendingByAccount\?\.get\(account\.id\)\s*\?\? await this\.supabase\.getPendingCampaigns\(account\.id, accountClock\.dbNow\)/)
     assert.match(tickText, /if \(claimEnableDueAccountActionsSlot\(\)\) \{/)
   })

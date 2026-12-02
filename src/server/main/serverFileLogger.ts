@@ -24,6 +24,10 @@ function stringify(value: unknown): string {
   return inspect(value, { depth: 5, breakLength: 160, maxArrayLength: 100 })
 }
 
+// Xoay vòng hỏng (ví dụ có người đang mở server.log.1) thì 60 giây sau mới thử lại, không thử ở từng dòng log.
+const ROTATE_RETRY_MS = 60_000
+let nextRotateAttemptAt = 0
+
 function rotateIfNeeded(filePath: string): void {
   try {
     if (!existsSync(filePath)) {
@@ -33,13 +37,17 @@ function rotateIfNeeded(filePath: string): void {
     const size = statSync(filePath).size
     lastFileBytes = size
     if (size < MAX_LOG_FILE_BYTES) return
+    const now = performance.now()
+    if (now < nextRotateAttemptAt) return
+    nextRotateAttemptAt = now + ROTATE_RETRY_MS
     const backupPath = `${filePath}.1`
-    if (existsSync(backupPath)) {
-      // renameSync replaces the destination on Windows only inconsistently;
-      // keep logging to the current file if rotation cannot be performed.
-      return
-    }
+    // Giữ một bản cũ: xoá server.log.1 rồi mới đổi tên, vì renameSync đè file đích không ổn định trên Windows.
+    // Trước 02/12/2026 đã có server.log.1 là thôi xoay vòng: server.log trên VPS lớn mãi (110 MB từ 13/10/2026).
+    // Xoá / đổi tên không được thì vẫn ghi tiếp vào file hiện tại.
+    rmSync(backupPath, { force: true })
     renameSync(filePath, backupPath)
+    lastFileBytes = 0
+    nextRotateAttemptAt = 0
   } catch {
     // File logging must never stop the runtime.
   }
