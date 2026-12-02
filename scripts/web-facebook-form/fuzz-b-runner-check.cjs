@@ -140,7 +140,8 @@ const vnDate = value => value ? new Date(new Date(value).getTime() + 7 * 3_600_0
           const okText = e.postPlain
             ? e.postTexts.some(t => plain(t) === plain(text) || matchesVariant(plain(text), plain(t)))
             : e.postTexts.some(t => (extra.advancedContentEnabled === true ? inItem : inVariants)(text, t))
-          if (!okText) report(id, 'post-content', { runner: text.slice(0, 160), chose: e.postTexts.map(t => t.slice(0, 80)), detailIndex })
+          // Không có mẫu chữ nào (bài chỉ có ảnh / video, form đã chặn trường hợp không ảnh): bộ chạy đăng chữ rỗng.
+          if (!okText && !(e.postTexts.length === 0 && !String(text).trim() && Array.isArray(row.images) && row.images.length > 0)) report(id, 'post-content', { runner: text.slice(0, 160), chose: e.postTexts.map(t => t.slice(0, 80)), detailIndex })
           // Nội dung nâng cao xoay theo thứ tự đã soạn (selectAdvancedContentItem).
           if (extra.advancedContentEnabled === true && e.postTexts.length > 1) {
             const want = e.postTexts[detailIndex % e.postTexts.length]
