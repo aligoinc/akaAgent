@@ -29,7 +29,11 @@ function makeScheduler() {
   s.campaignContentMediaPaths = new Map()
   s.facebookRandomTurns = new Map()
   const label = item => typeof item === 'string' ? item : (item?.cloudUrl || item?.localPath || item?.name || '')
-  s.resolveCampaignMediaForIndex = async campaign => (Array.isArray(campaign.images) ? campaign.images : []).map(label)
+  // Chỉ thay bước tải tệp: chọn mục (nội dung nâng cao / Nhóm mẫu theo vị trí data) và cách gửi media dùng code bộ chạy thật.
+  s.resolveMediaSelection = async (items, option, count) => {
+    const list = (Array.isArray(items) ? items : []).map(label).filter(Boolean)
+    return option === 'none' ? [] : option === 'random' ? list.slice(0, Math.max(1, Number(count) || 1)) : list
+  }
   s.resolveMediaSelection = async (list, mode, count) => {
     const all = (Array.isArray(list) ? list : []).map(label)
     if (mode !== 'random') return all.slice(0, count ?? 1)

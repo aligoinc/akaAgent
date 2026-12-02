@@ -37,7 +37,11 @@ function makeScheduler() {
   s.campaignContentMediaPaths = new Map()
   s.facebookRandomTurns = new Map()
   const label = item => typeof item === 'string' ? item : (item?.cloudUrl || item?.localPath || item?.name || '')
-  s.resolveCampaignMediaForIndex = async campaign => (Array.isArray(campaign.images) ? campaign.images : []).map(label)
+  // Chỉ thay bước tải tệp: chọn mục (nội dung nâng cao / Nhóm mẫu theo vị trí data) và cách gửi media dùng code bộ chạy thật.
+  s.resolveMediaSelection = async (items, option, count) => {
+    const list = (Array.isArray(items) ? items : []).map(label).filter(Boolean)
+    return option === 'none' ? [] : option === 'random' ? list.slice(0, Math.max(1, Number(count) || 1)) : list
+  }
   s.resolveMediaSelection = async (list, mode, count) => {
     const all = (Array.isArray(list) ? list : []).map(label)
     if (mode !== 'random') return all.slice(0, count ?? 1)
@@ -67,7 +71,7 @@ function matchesVariant(text, variant) {
   const hidden = variant.trim().replace(/#\{[A-Za-z0-9_]+\}/g, token => `\u0001${vars.push(token) - 1}\u0002`)
   const restore = s => s.replace(/\u0001(\d+)\u0002/g, (_, i) => vars[Number(i)])
   const pattern = hidden.replace(/\\\|/g, PIPE).split(/(\{[^{}]*\})/)
-    .map(part => /^\{[^{}]*\}$/.test(part) ? `(?:${part.slice(1, -1).split('|').map(o => esc(restore(o))).join('|')})` : esc(restore(part))).join('').split(PIPE).join('\\|')
+    .map(part => /^\{[^{}]*\}$/.test(part) ? `\\s*(?:${part.slice(1, -1).split('|').map(o => esc(restore(o.trim()))).join('|')})\\s*` : esc(restore(part))).join('').split(PIPE).join('\\|')
   try { return new RegExp(`^${pattern}$`, 's').test(text.trim()) } catch { return false }
 }
 // Mục nâng cao: bộ chạy dùng nguyên văn cả mục (dấu `|` giữ nguyên, CLAUDE.md "mục nâng cao giữ dấu `|` nguyên văn là đúng thiết kế").
