@@ -1,4 +1,5 @@
 // Bản chép build 10.8.0: supabaseClient.ts (#804) import thêm ../../shared/campaignSendExclusion, bài gốc chưa giả module này. Chỉ thêm mock + đường dẫn worktree.
+// 02/12/2026 (#877): supabaseClient.ts import thêm ./serverRequestLimiter (hàng giới hạn request DB của App Server): nạp module thật.
 // Desktop session renewal must not depend on the machine clock.
 // Simulates a server clock, a skewed/jumping machine wall clock, a monotonic
 // clock that stops during sleep, and a request every 5 seconds for 6 hours.
@@ -211,6 +212,7 @@ async function main() {
       const transport = { endpoint: async () => { throw Error('unexpected') }, refresh: async () => { refreshes++; return make('second') }, revoke: async () => {} }
       const client = load('src/main/data/supabaseClient.ts', { './desktopSession': session,
         './desktopSessionTransport': { createDesktopSessionTransport: () => transport }, dotenv: { config() {} }, ws: class {}, '../../shared/campaignSendExclusion': { SEND_EXCLUSION_RUNNER_HEADER: 'x-aka-send-exclusion-runner', SEND_EXCLUSION_RUNNER_VERSION: 1 },
+        './serverRequestLimiter': load('src/main/data/serverRequestLimiter.ts', { perf_hooks: { performance: { now: () => mono } } }, { process: { env: {} } }),
         perf_hooks: { performance: { now: () => mono } } }, {
         Date: { now: () => wall },
         process: { env: { SUPABASE_URL: base, SUPABASE_PUBLISHABLE_KEY: 'public-project-id' }, cwd: () => root }
