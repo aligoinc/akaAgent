@@ -485,7 +485,14 @@
       "existing_server_installers_unchanged": true,
       "host_native_restored": true
     },
-    "installed_on_vps": false,
+    "installed_on_vps": {
+      "by": "anh (tự cài)",
+      "running_since_vn": "2026-12-02 ~20:24:47",
+      "checked_at_vn": "2026-12-02 20:45",
+      "evidence": "edge_logs IP 103.153.72.222: đợt recover_server_zalo_running_state của tiến trình cũ 20:23:33-20:23:40, bản mới nạp phiên (aka_agent_claim_account_operation) từ 20:24:47, lượt engine đầu 20:24:55; rpc/aka_agent_followup_campaign_engagement (chỉ 11.2.0 gọi) 0 lần trong 24 giờ trước, 3 lần sau, đều 200",
+      "impact": "Chiến dịch VPS ngừng ~75 giây; từ 20:00 VN 0 lỗi 4xx / 5xx từ VPS, p50 ~49 ms; 20:24-20:45 VN 694 lượt engine server, 0 lượt treo, 0 chiến dịch tạm dừng, 1 RUN01 + 2 NET01; reply_kind có giá trị cho tài khoản Server sau khi cài; 1.826 tài khoản Server đăng nhập",
+      "not_checked": "Chưa xem version.txt / dòng [ServerHealth] trên chính VPS (kiểm từ xa qua edge_logs và DB)"
+    },
     "note": "Bộ cài App Server có sẵn khoá backend: chỉ cài lên VPS, không phát hành."
   },
   "existing_installers": {
@@ -569,6 +576,6 @@
   "limitations": [
     "Windows chưa ký Authenticode, chưa cài / chạy trên Windows thật. Mac ký ad-hoc, chưa notarize.",
     "Chưa chạy luồng đăng nhập, chiến dịch hay Facebook / Zalo thật trên bộ cài.",
-    "V699 (sửa lùi \"đã phản hồi\" cho tổ chức có Chat) theo thứ tự của việc bán hàng hôm nay chỉ apply sau khi Desktop / App Server có bộ đọc mới; chưa apply, không thuộc lượt này."
+    "V699 (sửa lùi \"đã phản hồi\" cho tổ chức có Chat) theo thứ tự của việc bán hàng hôm nay chỉ apply sau khi Desktop / App Server có bộ đọc mới; App Server đã lên VPS, V699 chưa apply, không thuộc lượt này."
   ]
 }

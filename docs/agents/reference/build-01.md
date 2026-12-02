@@ -203,7 +203,9 @@ bộ cài, `--base 367808f6`. Desktop giữ 11.1.0. [Biên nhận](../../audits/
 Bài kiểm của PR chưa có trong `checks.cjs` (#878: `scripts/assistant-sales-today/`) chạy riêng: SQL cần `PGBIN` / `NOTIFY_PG_BIN` là Postgres 16 của
 Homebrew; V701 / V706 dùng `pgenv.sh` (mảng rỗng dưới `set -u`) và `paste -sd' '` không có `-` (BSD) nên chạy bản chép `bash32-sales/`. Đừng
 chờ bộ kiểm bằng `pgrep -f '<chuỗi>'` trong `until` / `while`: mẫu khớp chính vòng lặp zsh đó, lệnh chờ không bao giờ thoát. Anh phát hành ngay sau
-khi giao bộ cài (20:27 VN): kiểm feed trước khi ghi biên nhận.
+khi giao bộ cài (20:27 VN): kiểm feed trước khi ghi biên nhận. Kiểm App Server đã lên VPS mà không vào máy: `edge_logs` IP `103.153.72.222` có đợt
+`recover_server_zalo_running_state` (tiến trình cũ dừng) rồi đợt `aka_agent_claim_account_operation` (bản mới nạp phiên); bản mới có RPC mới thì đếm
+RPC đó trước / sau (11.2.0: `aka_agent_followup_campaign_engagement`).
 
 **Bộ kiểm rút gọn (từ bản sau 11.1.0, theo yêu cầu 01/12/2026).** Thay `run-checks.sh` + `run-reruns.sh` trong thư mục work:
 
