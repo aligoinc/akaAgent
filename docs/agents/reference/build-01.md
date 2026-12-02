@@ -192,6 +192,10 @@ bộ cài + zip `dist/build-11.0.0-proxy/`.
 (#870) không có dấu trong main / renderer: tìm luật mới trong `out/renderer/assets/index-*.css`. Trên macOS `cp -R <thư mục>/` chép nội dung chứ
 không chép thư mục (bỏ dấu `/` cuối), nên thư mục work lần này có vài tệp thừa ở gốc. Bài SQL của #863 hỏng trên bash 3.2: `bash32/smoke_v697.sh`.
 
+**Build App Server 11.1.1 (02/12/2026, chỉ App Server, sau #877).** `dist/build-server-11.1.1-work/`: `snapshot.cjs` / `server-graph.cjs` sinh từ
+11.1.0 (đổi worktree, nền đồ thị `367808f6`), `run-server-build.sh` là phần App Server của `run-builds.sh`; bộ kiểm rút gọn chạy sau khi giao
+bộ cài, `--base 367808f6`. Desktop giữ 11.1.0. [Biên nhận](../../audits/akaagent-server-11.1.1-20261202/README.md).
+
 **Bộ kiểm rút gọn (từ bản sau 11.1.0, theo yêu cầu 01/12/2026).** Thay `run-checks.sh` + `run-reruns.sh` trong thư mục work:
 
 ```bash
