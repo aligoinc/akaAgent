@@ -1,0 +1,25 @@
+{
+ "migration": "migration_v705_zalo_server_release_fly_bound_orgs",
+ "project": "akachat cgjbsmqtfhqvttudyjzq",
+ "requestedBy": "anh, 02/12/2026: \"Viết migration\" rồi \"Apply ngay\"",
+ "appliedAtVN": "02/12/2026 12:46:52–12:46:54",
+ "ledger": {
+  "version": "20261202054652",
+  "statementsMd5": "4e53af8b152feeebbdee59ceafc03da5",
+  "fileMd5": "4e53af8b152feeebbdee59ceafc03da5"
+ },
+ "preCheckVN": "12:46:46: sổ chưa có migration_v705_*, chat_organizations 020a5b0a82d3354007feb3b769a5a62d, recover 48b966d5e98d8ac9125dc2ba918f1c64 (đúng bản đọc 02/12)",
+ "dryRunBeforeApply": "Chỉ đọc trên dữ liệu thật: điều kiện mới thả thêm đúng 19 tổ chức (1422, 2104, 2129, 2147, 2151, 2274, 2289, 2291, 2349, 2355, 2356, 2361, 2363, 2374, 2383, 2395, 2414, 2418, 2421); không tổ chức nào có tài khoản Server chưa xoá còn sống trên VPS mà chưa có binding Fly (1422 chỉ còn tài khoản đã xoá). Chi phí 100 tổ chức VPS ~27 ms cả bản cũ lẫn bản mới.",
+ "postCheck": {
+  "chatOrganizationsMd5": "264f240b093fb345c448e744ce1c2cd9",
+  "recoverMd5": "176e4d5987a61a42f9bb0ad53cda236a",
+  "chatOrganizationsAcl": "{postgres=X/postgres,service_role=X/postgres} (không đổi)",
+  "recoverAclMd5": "da50c8f32efa3ee6de799b1c1d9d5751 (không đổi)",
+  "chatOrganizationsAllOrgs": "293 → 312 (+19)",
+  "postgrest": "nạp lại schema 05:46:53 UTC, truy vấn schema 4,3 s; phút 05:46 UTC: 2 lỗi 5xx (1 HEAD auto_account_contacts quá giờ lúc 05:46:35, trước apply; 1 rpc/aka_agent_engine_report_v1 Desktop quá trần 3 s lúc 05:46:56), 51 request > 1 s, 0 lỗi 503"
+ },
+ "appServerNote": "App Server VPS ngừng gửi request từ 05:43:28 UTC (12:43 VN), sau đợt dừng runtime mọi nhân viên 12:42–12:43 VN (≈350 lượt recover_server_zalo_running_state) — trước lúc apply, không do V705. Tới 12:48 VN chưa chạy lại; V705 có hiệu lực ở vòng rà đầu tiên khi App Server chạy lại.",
+ "tests": "LC_ALL=C node scripts/test-v705-zalo-server-release-fly-bound.cjs 17/17 (PG17 cục bộ, nguyên văn 4 hàm production)",
+ "rollback": "migrations/rollback_v705_zalo_server_release_fly_bound_orgs.sql (md5 f4e1e7d4483014d4237692e804fe4612)",
+ "effectAfterAppServerRestart": "App Server chạy lại 12:49 VN 02/12 (anh cài lại): tới 12:55 không gửi request nào cho nhân viên của 19 tổ chức V705 (trước lúc tắt có, vd nhân viên 2515 / 2517 / 2582 / 2645 đọc chiến dịch liên tục); engine VPS chạy lại 391 lượt trong 6 phút, mã lỗi bình thường."
+}

@@ -1,0 +1,148 @@
+{
+ "what": "Bật cờ engine v2 org_organization.use_new_zalo_runtime cho 56 tổ chức chạy Zalo Server trên VPS (App Server) mà mọi tài khoản Zalo Server đều chưa đăng nhập, để chuyển sang Fly",
+ "project": "akachat cgjbsmqtfhqvttudyjzq",
+ "requestedBy": "anh, 02/12/2026: \"check các tổ chức đang chạy zalo server trên vps, nếu tài khoản đã logout hết rồi thì chuyển qua chạy fly đi\" (cùng luật anh chốt 14/11/2026 08:20 VN)",
+ "appliedAtVN": "02/12/2026 12:24:22–12:24:24",
+ "selection": "Đọc chỉ đọc 02/12/2026 12:15–12:23 VN: tổ chức có tài khoản Zalo Server chưa xoá (zalo, is_zalo_server, không phải Zalo trình duyệt), còn gói 16 / 18 + quyền QR + Server, chưa đi Fly / Chat (aka_agent_app_access_chat_organizations không trả), và không tài khoản Server nào 'đã đăng nhập'. 425 tổ chức đang chạy trên VPS, 58 khớp.",
+ "excluded": {
+  "548": "nhân viên dùng Desktop 9.5.0 (lần cuối 22/11), bản này không quét QR qua Fly được; 14 chiến dịch chờ",
+  "1312": "nick của tài khoản Server 6988 đang đăng nhập ở tài khoản QR 6433 cùng tổ chức (ChatApi không gắn trùng nick)"
+ },
+ "organizationIds": [
+  51,
+  507,
+  710,
+  719,
+  865,
+  1063,
+  1064,
+  1141,
+  1174,
+  1223,
+  1275,
+  1301,
+  1329,
+  1335,
+  1350,
+  1358,
+  1407,
+  1411,
+  1447,
+  1468,
+  1492,
+  1502,
+  1520,
+  1541,
+  1548,
+  1550,
+  1591,
+  1601,
+  1606,
+  1614,
+  1636,
+  1647,
+  1654,
+  1656,
+  1660,
+  1720,
+  1729,
+  1751,
+  1760,
+  1782,
+  1786,
+  1792,
+  1807,
+  1813,
+  1815,
+  1878,
+  1900,
+  1923,
+  1932,
+  1939,
+  1940,
+  1947,
+  1973,
+  2028,
+  2092,
+  2099
+ ],
+ "serverAccountsInList": 134,
+ "checksBeforeApply": {
+  "serverAccountsLoggedIn": 0,
+  "serverCampaignsRunning": 0,
+  "pendingServerCampaigns": 13,
+  "desktopSeenIn30Days": "chỉ tổ chức 2028 (10.8.0 lần cuối 28/11); còn lại chỉ dùng Web / iOS",
+  "legacyBusyScan": "2 tài khoản giữ token thao tác (10304, 11266) là lượt khôi phục phiên zalo.session.warm của App Server, 0 chiến dịch bị chặn",
+  "org2099": "từng chuyển rồi trả về App Server 14/11 (dòng to_vps); ChatApi mở lại thành to_fly"
+ },
+ "sql": {
+  "file": "flag-on-vps-dead-56orgs-20261202.sql",
+  "md5": "1d314e9ea5d4369d64f935ea4f4a22bf",
+  "guards": [
+   "đúng 56 tổ chức",
+   "cả 56 đang tắt cờ",
+   "0 tổ chức đã đi Fly / Chat",
+   "0 tài khoản Server đang đăng nhập",
+   "0 chiến dịch Server đang chạy",
+   "đổi đúng 56 dòng",
+   "cả 56 có đường đi Fly sau khi bật"
+  ]
+ },
+ "postCheck": {
+  "at12_26VN": {
+   "flagOnInList": 56,
+   "flagOnTotal": 834,
+   "routedAwayFromVps": 56,
+   "handoffToFlyRows": 134,
+   "handoffCreatedAtVN": "12:24:39",
+   "vpsReleased": 0
+  },
+  "at12_55VN": {
+   "appServerRestarts": "App Server tắt 12:42–12:43 VN (anh cài lại), chạy lại 12:49 VN; lần tắt đã ghi vps_released_at cho 124/134 tài khoản lúc 12:42:57",
+   "handoffToFly": {
+    "rows": 134,
+    "released": 124,
+    "copiedToFly": 111,
+    "gaveUp": 13,
+    "pendingNotReleased": 10
+   },
+   "gaveUpReasons": {
+    "Tài khoản không có phiên Zalo trên App Server.": 7,
+    "Zalo này đã được liên kết với một tài khoản khác trong tổ chức.": 6
+   },
+   "pendingNotReleased": "10 tài khoản của nhân viên 1322 (tổ chức 1223) và 1461 (tổ chức 1350): App Server không dừng xong runtime hai nhân viên này lúc tắt, sau khi chạy lại cũng không chạy họ nữa nên không ai ghi vps_released_at",
+   "appServerAfterRestart": "0 request cho nhân viên của 75 tổ chức (56 đợt này + 19 của V705) từ 12:49 VN; trước lúc tắt ~430 request / phút",
+   "serverAccountsLoggedInIn56": 0
+  }
+ },
+ "appServerNote": "App Server khởi động lại lúc 11:44 VN 02/12 (146 lượt claim_account_operation phút 11:44, nạp lại phiên ~1.300 tài khoản); lượt rà tổ chức discover_zalo_server_account_runtime_users cuối cùng 11:44:31 VN, nên tới lúc bật cờ App Server chưa thả 56 tổ chức (vps_released_at trống).",
+ "rollback": "UPDATE public.org_organization SET use_new_zalo_runtime = false WHERE id = ANY(ARRAY[51,507,710,719,865,1063,1064,1141,1174,1223,1275,1301,1329,1335,1350,1358,1407,1411,1447,1468,1492,1502,1520,1541,1548,1550,1591,1601,1606,1614,1636,1647,1654,1656,1660,1720,1729,1751,1760,1782,1786,1792,1807,1813,1815,1878,1900,1923,1932,1939,1940,1947,1973,2028,2092,2099]); -- ChatApi đổi dòng to_fly sang to_vps rồi App Server nhận lại",
+ "manualRelease": {
+  "requestedBy": "anh, 02/12/2026: \"ghi mốc thả đi\"",
+  "atVN": "02/12/2026 13:00:00–13:00:02",
+  "sql": {
+   "file": "release-10-stuck-handoff-20261202.sql",
+   "md5": "ed67810a971fe428569677a3bbb87bcc"
+  },
+  "accounts": [
+   6314,
+   7634,
+   6773,
+   6150,
+   5897,
+   6692,
+   6712,
+   6693,
+   6686,
+   6716
+  ],
+  "checkBefore": "edge_logs VPS 12:43–12:59 VN: 0 request cho nhân viên 1322 / 1461 hay 10 tài khoản (trước lúc tắt ~10 / phút), VPS gửi ~10.000 request / phút cho nhân viên khác",
+  "result13_00_55VN": "ChatApi chép 9/10 lúc 13:00:10–13:00:11; 6314 không có phiên trên App Server (báo lỗi, thử tối đa 5 lần rồi dừng)",
+  "all56After": {
+   "rows": 134,
+   "copiedToFly": 120,
+   "gaveUp": 13,
+   "retrying": 1
+  }
+ }
+}
