@@ -161,3 +161,35 @@ Tab không dùng tới để ở trang nhẹ hoặc cho ngủ. Phụ thuộc Aut
 2. Bộ cũ (workflow 238, tài khoản "chạy ngẫu nhiên" và Desktop dưới 9.9.0) có cùng lỗi. Em đề xuất sửa luôn trong cùng migration.
 3. Mục 1.5 cuộn dần: làm cùng đợt 1 (em đề xuất, áp sau khi thử thật không tốn thêm CPU đáng kể), hay để sau?
 4. Hai phiên liền không có bài mới thì kết thúc lượt sớm (em đề xuất), hay vẫn chờ tới hết thời gian đặt?
+
+## 7. Tình trạng đợt 1 (03/12/2026)
+
+Anh duyệt đợt 1 và cả 4 câu ở mục 6 theo đề xuất ("Hãy thực thi theo phương án của bạn ở như đợt 1, chưa làm đợt 2"). Đã code, **chưa apply production**.
+
+- Migration [V711](../migrations/migration_v711_engine_facebook_newsfeed_sessions.sql) + [bản gỡ](../migrations/rollback_v711_engine_facebook_newsfeed_sessions.sql),
+  sinh bằng `node scripts/build-v711-sql.cjs` từ code ở `scripts/engine-v2-facebook/newsfeed-v711/*.block.js` và bản production đọc 03/12
+  (`scripts/fixtures/engine-v2-facebook/v711-live-20261203.json`). Chỉ dữ liệu, không DDL. Đổi 5 block, cả bản engine (2886, 2887, 2891, 2898, 2899)
+  lẫn bộ cũ (2700, 2701, 2705, 2712, 2713; hai bộ giống hệt nhau từng byte), sổ chép block và md5 đã duyệt của dòng danh mục bước block thích (id 21).
+  Preflight kiểm md5 từng block; không apply lại được; bản gỡ dừng khi có ai sửa block sau V711.
+- Mục 1.1–1.6 đều có trong bản này. Số trong mục 1.1 / 1.3 nằm ở `vars.newsfeedState.session` do block khởi tạo đặt.
+- Kết quả bước ghi thêm: `sessionIndex`, `sessionPosts`, `sessionEnd` (`no_new_post` / `post_limit` / `session_time`), `restMs`, `reloaded`,
+  `emptySessions`, `postsTotal`, `skippedSeen`, `reloads`, `endReason` (`time_up` / `limit_reached` / `no_more_posts` / `reload_failed`) ở bước
+  cuối vòng và bước kết thúc lượt; bước thích có `alreadyLiked`.
+- Mục 1.4 chưa xem được DOM Facebook thật: block coi là "đã thích" khi nút có `aria-pressed="true"`, nhãn bắt đầu bằng "Gỡ" / "Remove", hoặc trong bài có nút
+  "Gỡ Thích" / "Gỡ cảm xúc" / "Remove like" / "Remove reaction". Nhận nhầm chỉ làm bỏ một lượt thích, không bấm sai.
+
+Kiểm (03/12, `node scripts/engine-v2-facebook/v711-smoke.cjs`, 14 đạt):
+- SQL trên Postgres 16 tạm: apply chỉ đổi đúng các dòng trên, không apply lại được, bản gỡ trả về đúng từng byte, gỡ dừng khi block bị sửa tay.
+- Chromium: code block thật (bản đang chạy và V711) chạy qua vòng lặp như workflow 325 trên trang feed giả (gỡ bài cũ khi lướt, tải thêm khi gần cuối,
+  tải lại thì đầu feed lặp lại bài cũ, một số bài đã thích sẵn), đồng hồ ảo.
+  - Bản đang chạy: hết bài giả ở bài thứ 11 của trang giả, rồi 990 / 1.000 vòng không có bài tới hết 86 phút, 10 like.
+  - V711, feed dài: 50 / 50 like trong 15 phút ảo, 3–4 phiên, 0 vòng không có bài, mỗi bài thích đúng một lần, không đụng bài đã thích sẵn.
+  - V711, feed hết bài: kết thúc lượt sau 2 phiên không có bài mới (3 vòng không có bài, 5 phút ảo) thay vì chờ hết 110 phút.
+  - V711, lượt 10 phút: kết thúc vì hết giờ ở 10,1–10,4 phút ảo.
+- Electron 33.4.11 thật, cửa sổ ẩn cấu hình như `BackgroundPageManager` (offscreen, không hiện), cùng vòng lặp: kết quả như Chromium; bản đang chạy còn
+  bấm vào 2 bài đã thích sẵn (thành bỏ thích). Script ở scratchpad phiên, không vào repo.
+
+Chưa làm:
+- Thử thật trên Facebook với tài khoản thử (cuộn dần, nhận "đã thích", tải lại trang chủ giữa phiên) trước hoặc ngay sau khi apply.
+- Apply V711 (chờ anh bảo). Kiểm lại sổ migration ngay trước khi apply (V711 lúc viết chưa ai dùng; sổ tới V710).
+- Đo sau apply theo mục 4 (bước chọn bài < 10 giây, ≤ 3 vòng không có bài mỗi phiên, số like so với số đặt), hỏi lại khách Quý sau 2–3 ngày.
