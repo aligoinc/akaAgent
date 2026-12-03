@@ -1,0 +1,22 @@
+{
+  "migration": "migration_v710_engine_facebook_own_comment_exact",
+  "requestedBy": "anh, 03/12/2026: \"Apply ngay\" (sau khi thử thật đạt 3/3 ở Nhóm private 1)",
+  "appliedAtVN": "2026-12-03 11:42:50",
+  "ledgerVersion": "20261203044250",
+  "ledgerMd5": "e65162a001c52c5ac1d3e0d0fba97c56",
+  "fileMd5": "e65162a001c52c5ac1d3e0d0fba97c56",
+  "method": "supabase db query --linked -f (bản bọc ghi sổ sinh bằng scripts/make-migration-ledger-apply.cjs)",
+  "preflight": {
+    "ledgerHadV710": false,
+    "block2851Md5": "32b177e7cd962c298d56dd680d921690",
+    "block34Md5": "30126bae87ff755164c80dbffda9d263",
+    "step6": { "commitLevel": 2, "sendOps": ["press:Enter"], "reviewedMd5": "32b177e7cd962c298d56dd680d921690" }
+  },
+  "postflight": {
+    "block2851Md5": "273939a34ecd10ff2f0dbe2afd463c0b",
+    "block34Md5": "30126bae87ff755164c80dbffda9d263",
+    "step6ReviewedMd5": "273939a34ecd10ff2f0dbe2afd463c0b"
+  },
+  "impact": "Chỉ dữ liệu, không DDL: PostgREST không nạp lại schema. edge_logs 04:38–04:43 UTC 0 lỗi 5xx; postgres_logs không có lỗi mới quanh phút apply.",
+  "rollback": "migrations/rollback_v710_engine_facebook_own_comment_exact.sql (chỉ chạy khi block còn đúng bản V710)"
+}
