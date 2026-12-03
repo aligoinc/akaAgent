@@ -1,0 +1,58 @@
+{
+  "migration": "migration_v714_log_retention_p2_procedure",
+  "project": "akachat cgjbsmqtfhqvttudyjzq",
+  "approved": "anh: \"Apply p2 ngay\" (03/12/2026, khoảng 19:03 VN)",
+  "applied_at_vn": "2026-12-03 19:04:17",
+  "ledger": {
+    "version": "20261203120417",
+    "name": "migration_v714_log_retention_p2_procedure",
+    "statements_md5": "2156e843fe14184c50edb379b34504af",
+    "file_md5": "2156e843fe14184c50edb379b34504af"
+  },
+  "method": "supabase db query --linked -f migrations/migration_v714_log_retention_p2_procedure.sql (một request, một giao dịch, lock_timeout 3s, statement_timeout 60s; kiểm trước / sau nằm trong file); ghi sổ bằng một câu INSERT riêng sau khi kiểm lại",
+  "precheck_19_04_08_vn": {
+    "ledger_v714_rows": 0,
+    "objects": "không có bảng / thủ tục / thiết lập log_retention.* / job aka-agent-log-retention",
+    "p1_index_idx_campaign_run_events_run_step": "chưa có",
+    "waiting_locks": 0
+  },
+  "postcheck": {
+    "routines": {
+      "private.aka_agent_log_retention_int": "ea727e9bc87d1ca60d824d2fdec27ba2",
+      "private.aka_agent_log_retention_days": "30b9d36d96cadd944d8bb4eb783baa68",
+      "private.aka_agent_log_retention_cut": "9dd30ef7b214dd5f79842f874fdac0be",
+      "private.aka_agent_log_retention_cursor_time": "dd0f2fa2a9c85126d2ebc1b44b83aae1",
+      "private.aka_agent_log_retention_wal_backlog": "ab4784252763892b4d5fd656250e67cf",
+      "private.aka_agent_log_retention_run (procedure)": "9479cd4a5817a779f4093c443ec7b57f"
+    },
+    "routine_owner": "postgres; thủ tục SECURITY INVOKER không có mệnh đề SET; 5 hàm search_path ''",
+    "execute_privilege": "anon, authenticated, service_role, aka_agent_chat_api, aka_agent_desktop: không có",
+    "tables": "private.aka_agent_log_retention_state, private.aka_agent_log_retention_runs: RLS bật, các role trên không đọc được, 0 dòng",
+    "settings": {
+      "log_retention.enabled": "false",
+      "log_retention.steps.days": "60",
+      "log_retention.runs.days": "90",
+      "log_retention.logs.days": "90",
+      "log_retention.steps.max_rows": "300000",
+      "log_retention.runs.max_rows": "50000",
+      "log_retention.logs.max_rows": "1000000",
+      "log_retention.pause_ms": "100",
+      "log_retention.wal_backlog_limit_mb": "6144",
+      "log_retention.dependency_margin_hours": "24"
+    },
+    "cron_job": { "jobid": 144, "jobname": "aka-agent-log-retention", "schedule": "*/5 19-21 * * *", "command": "CALL private.aka_agent_log_retention_run(80000, false)", "active": true, "username": "postgres" },
+    "wal_backlog_function": "16468136 byte (last_archived_wal 00000001000008CF00000017, LSN 8CF/18FB48A8): archive theo kịp"
+  },
+  "health": {
+    "edge_logs_12_01_to_12_05_utc": "~15.000 request / phút, 0 lỗi 5xx, 0 lỗi 503",
+    "postgres_logs_12_02_to_12_05_utc": "0 dòng ERROR / FATAL"
+  },
+  "state_after": "Công tắc tắt: job chạy 02:00–04:55 VN nhưng thoát ngay, chưa xoá dòng nào. Chưa có chỉ mục p1 nên kể cả khi bật, bước dọn auto_run_steps vẫn tự bỏ qua.",
+  "not_done": [
+    "V714 p1 (chỉ mục run_step_id CONCURRENTLY) — anh chạy bằng psql, 02:00–05:00 VN",
+    "dry-run trên production",
+    "chạy tay một lượt nhỏ ban đêm",
+    "bật công tắc log_retention.enabled",
+    "merge PR #899"
+  ]
+}

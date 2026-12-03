@@ -1,7 +1,8 @@
 # Giữ dữ liệu cho các bảng log — phương án đã chốt (03/12/2026)
 
-> **Trạng thái:** anh đã chọn số ngày và các lựa chọn ngày 03/12/2026 (mục 3). **Migration V714 đã viết và kiểm trên Postgres cục bộ
-> (mục 10), chưa apply, chưa DDL, chưa xoá gì trên production.** Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm" (mục 8).
+> **Trạng thái:** anh đã chọn số ngày và các lựa chọn ngày 03/12/2026 (mục 3). **V714 p2 đã apply akachat lúc 19:04:17 VN 03/12/2026**
+> (sổ `20261203120417`, không apply lại; [biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt.json)): thủ tục và job đã có,
+> **công tắc tắt, chưa xoá dòng nào**. Chưa có chỉ mục p1. Mỗi bước tiếp theo em hỏi riêng và chờ anh nói "làm" (mục 8, 10).
 > Số đo là câu chỉ đọc trên akachat (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–18:10 VN. Code đọc trên nhánh đã commit:
 > akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`, akaAgentChatApi `origin/dev` @ `e66a9d2`,
 > SqlServerDashboard (CRM) `origin/dev` @ `3723b103`, akaBizApi `origin/dev` @ `6071419`.
@@ -529,7 +530,7 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 
 1. ~~**Viết migration chính thức.**~~ **Đã xong:** V714 (mục 10), cùng PR này. Bước này không đụng production.
 2. **Tạo chỉ mục `run_step_id` `CONCURRENTLY` trên production** (V714 p1), trong khung 02:00–05:00 VN (mục 5.1, 10).
-3. **Apply migration** (V714 p2), công tắc vẫn tắt.
+3. ~~**Apply migration** (V714 p2), công tắc vẫn tắt.~~ **Đã apply 19:04:17 VN 03/12/2026** (anh: "Apply p2 ngay"), công tắc tắt.
 4. **Dry-run trên production:** so số dòng từng bảng sẽ xoá với mục 3.
 5. **Chạy tay một lượt nhỏ ban đêm:** đo WAL, thời gian, và tải của các job khác.
 6. **Bật công tắc;** theo dõi các đêm đầu (mục 4.5).
@@ -570,7 +571,21 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 - **Lý do `auto_run_steps` giảm từ 27/11:** chưa tra.
 - Tài liệu này không đổi CLAUDE.md (chỉ ghi khi đã sửa xong).
 
-## 10. Migration V714 (đã viết, chưa apply)
+## 10. Migration V714 (p2 đã apply 19:04:17 VN 03/12/2026; p1 chưa)
+
+**Kết quả apply p2** ([biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt.json)):
+- **Cách chạy:** `supabase db query --linked -f`, một giao dịch; kiểm trước / sau trong file đều qua.
+- **Sổ migration:** `20261203120417 / migration_v714_log_retention_p2_procedure`; md5 trong sổ = md5 file `2156e843…`.
+- **Kiểm lại độc lập:**
+  - 6 hàm / thủ tục có md5 khớp bản đã kiểm cục bộ;
+  - không role app nào chạy được;
+  - 2 bảng bật RLS, 0 dòng;
+  - đủ 10 thiết lập, `log_retention.enabled = false`;
+  - job 144 `aka-agent-log-retention` `*/5 19-21 * * *` đang bật;
+  - hàm đo WAL chưa archive trả 15,7 MB (archive theo kịp).
+- **Phút apply:** API ~15 nghìn request / phút, 0 lỗi 5xx / 503; log Postgres 0 ERROR.
+- **Hiện trạng:** job chạy 02:00–04:55 VN nhưng thoát ngay vì công tắc tắt; chưa xoá dòng nào. Chưa có chỉ mục p1.
+- **Chưa làm:** p1, dry-run, chạy tay, bật, merge PR.
 
 Số V714 lấy sau V713 (sổ migration production và `dev_3` ngày 03/12/2026, không PR mở nào dùng số này).
 
