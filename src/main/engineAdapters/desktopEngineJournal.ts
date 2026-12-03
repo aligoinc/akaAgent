@@ -10,13 +10,23 @@ import { mkdirSync } from 'fs'
 import { join } from 'path'
 import { performance } from 'perf_hooks'
 import type { JournalEntry, LocalJournal } from '../../../packages/campaign-engine/src/index'
+import { resolveServerEngineJournalSync, type EngineJournalSync } from './engineJournalSync'
 
 const JOURNAL_DIR = 'local-data'
 const JOURNAL_FILE = 'campaign_engine_journal.db'
 
 let handle: BetterSqlite3.Database | null = null
+// Desktop: FULL. App Server gọi configureServerEngineJournal() lúc khởi động để dùng NORMAL (engineJournalSync.ts).
+let journalSync: EngineJournalSync = 'FULL'
 
-// better-sqlite3 chạy đồng bộ trên luồng chính (synchronous = FULL chờ ghi xong xuống đĩa): App Server báo lại thời gian này
+/** Chỉ App Server gọi, ở entry trước khi engine chạy lượt đầu. Trả về mức đang dùng để ghi log. */
+export function configureServerEngineJournal(): EngineJournalSync {
+  journalSync = resolveServerEngineJournalSync()
+  handle?.pragma(`synchronous = ${journalSync}`)
+  return journalSync
+}
+
+// better-sqlite3 chạy đồng bộ trên luồng chính (Desktop synchronous = FULL chờ ghi xong xuống đĩa): App Server báo lại thời gian này
 // trong dòng [ServerHealth] mỗi phút (src/server/main/serverHealthMonitor.ts). Desktop không đọc.
 const opStats = { count: 0, totalMs: 0, maxMs: 0 }
 
@@ -50,8 +60,8 @@ function db(): BetterSqlite3.Database {
   mkdirSync(dir, { recursive: true })
   const opened = new Database(join(dir, JOURNAL_FILE))
   opened.pragma('journal_mode = WAL')
-  // Ghi xong mới gửi DB: FULL để mất điện không mất dòng vừa ghi.
-  opened.pragma('synchronous = FULL')
+  // Ghi xong mới gửi DB. Desktop FULL để mất điện không mất dòng vừa ghi; App Server NORMAL (xem engineJournalSync.ts).
+  opened.pragma(`synchronous = ${journalSync}`)
   opened.exec(`
     CREATE TABLE IF NOT EXISTS engine_journal (
       scope TEXT NOT NULL,
