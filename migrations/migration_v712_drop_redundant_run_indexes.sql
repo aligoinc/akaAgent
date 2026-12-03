@@ -1,0 +1,3 @@
+-- V712 (03/12/2026): bỏ 3 chỉ mục thừa idx_run_steps_node, idx_run_steps_block_name (auto_run_steps) và
+-- idx_campaign_run_events_target_type (auto_campaign_run_events). Đang viết: số V712 đã giữ cho nhánh
+-- claude/drop-unused-run-step-indexes; CHƯA apply.
