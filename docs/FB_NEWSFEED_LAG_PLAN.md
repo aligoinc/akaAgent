@@ -225,3 +225,55 @@ Chưa làm:
 - Thử thật trên Facebook với tài khoản thử (cuộn dần, nhận "đã thích", tải lại trang chủ giữa phiên) trước hoặc ngay sau khi apply.
 - Apply V711 (chờ anh bảo). Kiểm lại sổ migration ngay trước khi apply (V711 lúc viết chưa ai dùng; sổ tới V710).
 - Đo sau apply theo mục 4 (bước chọn bài < 10 giây, ≤ 3 vòng không có bài mỗi phiên, số like so với số đặt), hỏi lại khách Quý sau 2–3 ngày.
+
+## 8. Còn gì làm app giật ngoài phần V711 sửa (03/12/2026, anh hỏi "còn điều gì khiến app bị giật lag nữa không")
+
+Đọc chỉ đọc production + đo trên Electron 33 của repo. Chưa sửa gì.
+
+### 8.1 Dữ kiện mới của khách Quý (nhân viên 465, một máy Windows, 6 tài khoản Facebook)
+
+- Khách chạy lướt newsfeed từ tháng 8 với 10–20 phút mỗi lượt, không có vấn đề. Từ 23/11 khách tạo loạt chiến dịch 110–160 phút trên 3–5 tài khoản:
+  23/11 có 10 lượt / 846 phút (lượt dài nhất 162 phút), 24/11 791 phút, 25/11 761 phút; trước đó 22/11 chỉ 1 lượt 35 phút.
+- Bước mở trang cá nhân của các chiến dịch đăng bài khác trên cùng máy (`nav_profile`, cùng tài khoản, cùng loại chiến dịch) chậm lên đúng từ ngày đó:
+
+  | Ngày | 50% lượt | 90% lượt | Lâu nhất |
+  |---|---|---|---|
+  | 17–22/11 | 1,0–1,2 giây | 1,5–2,5 giây | 3–6 giây |
+  | 23/11 | 2,6 giây | 17,2 giây | 68 giây |
+  | 24/11 | 9,9 giây | 29,4 giây | 100 giây |
+  | 26/11, lúc 2 lượt newsfeed đang chạy | 33,6 giây | 61,2 giây | 66 giây |
+  | 03/12 sáng (app vừa mở lại, bản 11.2.0) | 1,1 giây | 1,5–1,9 giây | 2 giây |
+
+- Trong các ngày đó, lúc không có lượt newsfeed nào đang chạy máy vẫn chậm (90% lượt 16–37 giây): khớp với việc cửa sổ ẩn giữ nguyên trang đã
+  lướt lâu sau khi lượt xong (mục 1.6 của V711 xử lý).
+- Lỗi "Không tìm thấy ô đăng bài" (FB35) khách này báo từ 11:23 ngày 23/11, trước đây ghi "chưa rõ nguyên nhân", bắt đầu cùng ngày. Nhiều khả năng
+  cùng gốc (máy chậm nên trang chưa kịp hiện ô đăng bài); chưa ghép từng lượt để chứng minh.
+
+Kết luận: với khách này, lượt newsfeed dài là nguyên nhân chính, và nó làm chậm cả các chiến dịch khác trên máy. V711 nhắm đúng phần này.
+
+### 8.2 Phần V711 không đụng tới
+
+1. **Cửa sổ ẩn vẽ 60 hình mỗi giây và phần việc này rơi vào tiến trình chính của app.** Đo trên Electron 33 (Linux không có card đồ hoạ, trang giả có
+   một vùng 640×360 chuyển động như video; số trên Windows sẽ khác, chỉ dùng để so tương đối):
+
+   | Cửa sổ ẩn | CPU cả app | Riêng tiến trình chính |
+   |---|---|---|
+   | Trang đứng yên | 0% | 0% |
+   | Có vùng chuyển động, 60 hình/giây (hôm nay) | 13,6% | 9,1% |
+   | 10 hình/giây | 2,9% | 1,8% |
+   | 3 hình/giây | 0,8% | 0,5% |
+   | 10 hình/giây, cửa sổ 1280×800 | 1,8% | 0,8% |
+
+   Tiến trình chính là nơi chạy bộ lập lịch và mọi lệnh của giao diện, nên nó bận thì cả app đứng, đúng lời khách tả. Feed Facebook tự phát video,
+   V711 không đổi việc này. Mỗi tài khoản đang lướt là một cửa sổ như vậy.
+2. **Không giới hạn số tài khoản Facebook chạy cùng lúc** (`facebookMax` mặc định không giới hạn). Khách này có lúc 2–5 lượt newsfeed cùng chạy.
+3. **Mỗi tài khoản luôn có thêm một tab ở trang Trình duyệt** giữ trang chủ Facebook suốt lúc app mở (6 tài khoản = 6 tab + tối đa 6 cửa sổ ẩn).
+4. **Cửa sổ ẩn không bao giờ được huỷ** sau khi lượt xong (V711 chỉ tải lại trang chủ cho nhẹ).
+5. **App chưa ghi RAM / CPU về DB**, nên sau khi sửa vẫn không biết máy nào còn quá tải nếu khách không báo.
+
+### 8.3 Đề xuất để xử lý dứt điểm
+
+- Bước 1: thử thật rồi áp V711 (gốc chính, không cần phát hành app).
+- Bước 2, vào bản Desktop kế tiếp (đợt 2, đưa việc giảm tốc độ vẽ lên trước): ghi RAM / CPU vào presence (2a); cửa sổ ẩn tắt tiếng (2b) và vẽ
+  10 hình/giây (trước là 2f, phải thử thật trên Facebook xem bài có tải thêm bình thường không); huỷ cửa sổ ẩn khi tài khoản không còn việc (2c).
+- Bước 3, sau 2–3 ngày có số đo: quyết giới hạn số tài khoản chạy cùng lúc (2e) và tab Trình duyệt (đợt 3).
