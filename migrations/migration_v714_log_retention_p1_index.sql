@@ -14,6 +14,9 @@
 -- Không đổi dữ liệu, hàm, quyền; không làm PostgREST nạp lại schema. Khoá SHARE UPDATE EXCLUSIVE: không chặn đọc / ghi, chỉ chặn
 -- VACUUM / DDL trên bảng sự kiện trong lúc dựng; phải chờ các giao dịch đang mở bảng kết thúc.
 -- Ghi sổ sau khi xong: câu INSERT ở docs/LOG_RETENTION_PLAN_20261203.md mục 10 (điều kiện: chỉ mục hợp lệ).
+-- Cách apply không cần mật khẩu DB (đã dùng trên production 03/12/2026): chạy đúng câu CREATE INDEX CONCURRENTLY bên dưới bằng một job
+-- pg_cron một lần; statement_timeout của role postgres tạm đặt 0 vài giây quanh lúc job mở phiên rồi trả về như cũ, nên phiên của job
+-- không bị cắt sau 2 phút. Các file và kiểm: migrations/snapshots/log-retention-v714/p1-cron-*.sql, apply-receipt-p1.json.
 
 SET statement_timeout = 0;
 SET lock_timeout = '10min';

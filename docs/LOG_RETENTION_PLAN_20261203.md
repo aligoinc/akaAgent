@@ -2,7 +2,9 @@
 
 > **Trạng thái:** anh đã chọn số ngày và các lựa chọn ngày 03/12/2026 (mục 3). **V714 p2 đã apply akachat lúc 19:04:17 VN 03/12/2026**
 > (sổ `20261203120417`, không apply lại; [biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt.json)): thủ tục và job đã có,
-> **công tắc tắt, chưa xoá dòng nào**. Chưa có chỉ mục p1. Mỗi bước tiếp theo em hỏi riêng và chờ anh nói "làm" (mục 8, 10).
+> **công tắc tắt, chưa xoá dòng nào**. **V714 p1 (chỉ mục `run_step_id`) đã dựng xong 19:55–20:00 VN 03/12/2026** bằng một job pg_cron
+> một lần, không cần mật khẩu DB (sổ `20261203125507`, không apply lại; [biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt-p1.json)).
+> Mỗi bước tiếp theo em hỏi riêng và chờ anh nói "làm" (mục 8, 10).
 > Số đo là câu chỉ đọc trên akachat (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–18:10 VN. Code đọc trên nhánh đã commit:
 > akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`, akaAgentChatApi `origin/dev` @ `e66a9d2`,
 > SqlServerDashboard (CRM) `origin/dev` @ `3723b103`, akaBizApi `origin/dev` @ `6071419`.
@@ -354,11 +356,15 @@ Thân hàm DB đọc ngày 03/12 bằng `pg_get_functiondef` (md5 trong ngoặc)
     Đo cục bộ ở cỡ 1/20: 291 ms cho mỗi dòng (mục 6.5). Ở production, một lô 5.000 dòng sẽ mất nhiều giờ.
   - Điều kiện giữ của bước 1 cũng dùng chỉ mục này.
 - **Lệnh:** `CREATE INDEX CONCURRENTLY idx_campaign_run_events_run_step ON public.auto_campaign_run_events (run_step_id);`
-- **Cách chạy:** từ phiên `psql` với `SET statement_timeout = 0`, trong khung 02:00–05:00 VN.
-  - Không chạy được trong pg_cron (trần 120 giây) hay trong giao dịch.
+- **Cách chạy:** từ phiên `psql` với `SET statement_timeout = 0` (cần mật khẩu DB), hoặc một job pg_cron chạy một lần trong lúc role
+  `postgres` tạm không có trần 2 phút (cách đã dùng 03/12, mục 10).
+  - Không chạy được trong giao dịch, và không chạy được trong pg_cron / CLI khi còn trần 120 giây.
   - Nếu hỏng, chỉ mục ở trạng thái INVALID: `DROP INDEX CONCURRENTLY` rồi chạy lại.
-- **Cỡ:** cục bộ 10 MiB ở cỡ 1/20, nên khoảng 0,2 GB trên production (có khử trùng lặp, ~20 sự kiện mỗi bước).
+- **Cỡ:** cục bộ 10 MiB ở cỡ 1/20, nên ước khoảng 0,2 GB trên production. **Thật: 186 MB** (03/12/2026).
 - **Thời gian:** cục bộ 0,6 giây vì dữ liệu nằm trong RAM. Production phải đọc heap 18 GB hai lần, ước 3–15 phút.
+  **Thật: ~5,6 phút** (19:55:09–20:00:47 VN 03/12): lần đọc đầu có 4 parallel worker, ~2,7 phút; lần đọc kiểm một tiến trình, ~2,5 phút.
+- **Tải thật:** trong lần đọc đầu, 7 lời gọi RPC của Desktop quá trần 3 giây (lỗi 500; 12:56–12:57 UTC), p99 API lên 555 ms trong
+  một phút; lần đọc thứ hai không gây lỗi; median API giữ ~50 ms, 0 lỗi 503.
 - **Khoá:** `SHARE UPDATE EXCLUSIVE`, không chặn đọc ghi; chỉ chặn VACUUM và DDL trên bảng trong lúc chạy, và phải chờ các giao dịch đang mở.
   Cục bộ: 0/743 mẫu có phiên chờ khoá khi app đang ghi gấp 3 giờ cao điểm.
 - **Giá về sau:** mỗi sự kiện mới ghi thêm một mục chỉ mục, rất nhỏ (~48 nghìn sự kiện mỗi ngày).
@@ -529,7 +535,8 @@ Khi anh muốn trả đĩa:
 Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 
 1. ~~**Viết migration chính thức.**~~ **Đã xong:** V714 (mục 10), cùng PR này. Bước này không đụng production.
-2. **Tạo chỉ mục `run_step_id` `CONCURRENTLY` trên production** (V714 p1), trong khung 02:00–05:00 VN (mục 5.1, 10).
+2. ~~**Tạo chỉ mục `run_step_id` `CONCURRENTLY` trên production** (V714 p1).~~ **Đã xong 19:55–20:00 VN 03/12/2026**
+   (anh: "ok tôi muốn chạy ngay", rồi "Làm cách job"): job pg_cron một lần, không cần mật khẩu DB (mục 10).
 3. ~~**Apply migration** (V714 p2), công tắc vẫn tắt.~~ **Đã apply 19:04:17 VN 03/12/2026** (anh: "Apply p2 ngay"), công tắc tắt.
 4. **Dry-run trên production:** so số dòng từng bảng sẽ xoá với mục 3.
 5. **Chạy tay một lượt nhỏ ban đêm:** đo WAL, thời gian, và tải của các job khác.
@@ -548,6 +555,7 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
   - WAL nền, tốc độ đọc trang cũ;
   - cấu hình pg_cron;
   - cột của `ai_log` / `ai_model`: không có cột giá, 95% dung lượng là chữ prompt / trả lời.
+- **Tạo chỉ mục p1 trên production (03/12/2026, việc ghi duy nhất ngoài p2):** 5,6 phút, 186 MB; tải lên API trong lúc dựng ở mục 5.1.
 - **Postgres 17 cục bộ với lược đồ và dữ liệu giống production (mục 6):**
   - 31 ca tính đúng, kể cả đúng cấu hình anh chốt;
   - thời gian và WAL từng lô;
@@ -561,7 +569,6 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 - **Tải giả lập chỉ gồm 7 bảng.** Chưa giả lập gateway chat, ChatApi inbox và các job CRM ban đêm.
 - **Supabase:**
   - quyền `pg_ls_waldir()` của `postgres` khi chạy trong pg_cron;
-  - thời gian tạo chỉ mục ở cỡ thật;
   - client `pg_repack`;
   - cách thu nhỏ ổ.
 - **Dung lượng ổ còn trống:** không đọc được bằng SQL, chưa xem Dashboard.
@@ -571,7 +578,22 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 - **Lý do `auto_run_steps` giảm từ 27/11:** chưa tra.
 - Tài liệu này không đổi CLAUDE.md (chỉ ghi khi đã sửa xong).
 
-## 10. Migration V714 (p2 đã apply 19:04:17 VN 03/12/2026; p1 chưa)
+## 10. Migration V714 (p2 đã apply 19:04:17 VN, p1 đã dựng xong 20:00 VN 03/12/2026)
+
+**Kết quả p1** ([biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt-p1.json)):
+- **Cách chạy:** job pg_cron một lần (mục "Hai cách chạy p1" bên dưới), vì không có mật khẩu DB cho `psql`.
+- **Mốc:**
+  - 19:55:07 role `postgres` tạm `statement_timeout = 0`, đặt job 145;
+  - 19:55:09 phiên của job bắt đầu tạo chỉ mục (4 parallel worker);
+  - 19:55:11,9 trả `statement_timeout` về như cũ và tắt job. Khoảng hở 4,8 giây; trong khoảng đó chỉ có phiên của job mở;
+  - 20:00:47 chỉ mục hợp lệ, phiên đã thoát; sau đó xoá job, ghi sổ.
+- **Sổ migration:** `20261203125507 / migration_v714_log_retention_p1_index`; md5 trong sổ = md5 file `5ef5cc8b…`.
+- **Kiểm sau:**
+  - định nghĩa đúng, `indisvalid` / `indisready` / `indislive` đều true, 186 MB;
+  - role `postgres` chỉ còn `search_path` như trước, phiên mới có `statement_timeout` 120000 (file cấu hình);
+  - job `aka-v714-p1-index` đã xoá; job 144 vẫn bật, công tắc vẫn tắt.
+- **Sức khoẻ:** 7 lỗi 500 (RPC Desktop quá 3 giây) trong lần đọc đầu, 0 lỗi 503, phút sau đó như trước (mục 5.1).
+- pg_cron ghi lượt chạy là `failed` / `job canceled` vì job bị tắt khi đang chạy; câu lệnh vẫn chạy tới xong (xem dưới).
 
 **Kết quả apply p2** ([biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt.json)):
 - **Cách chạy:** `supabase db query --linked -f`, một giao dịch; kiểm trước / sau trong file đều qua.
@@ -584,14 +606,15 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
   - job 144 `aka-agent-log-retention` `*/5 19-21 * * *` đang bật;
   - hàm đo WAL chưa archive trả 15,7 MB (archive theo kịp).
 - **Phút apply:** API ~15 nghìn request / phút, 0 lỗi 5xx / 503; log Postgres 0 ERROR.
-- **Hiện trạng:** job chạy 02:00–04:55 VN nhưng thoát ngay vì công tắc tắt; chưa xoá dòng nào. Chưa có chỉ mục p1.
-- **Chưa làm:** p1, dry-run, chạy tay, bật, merge PR.
+- **Hiện trạng:** job chạy 02:00–04:55 VN nhưng thoát ngay vì công tắc tắt; chưa xoá dòng nào. Chỉ mục p1 đã có từ 20:00 VN 03/12.
+- **Chưa làm:** dry-run, chạy tay, bật, merge PR.
 
 Số V714 lấy sau V713 (sổ migration production và `dev_3` ngày 03/12/2026, không PR mở nào dùng số này).
 
 | File | Việc | Chạy bằng |
 |---|---|---|
-| `migrations/migration_v714_log_retention_p1_index.sql` | Tạo chỉ mục `idx_campaign_run_events_run_step` `CONCURRENTLY`, có kiểm trước / sau | `psql`, phiên riêng, 02:00–05:00 VN |
+| `migrations/migration_v714_log_retention_p1_index.sql` | Tạo chỉ mục `idx_campaign_run_events_run_step` `CONCURRENTLY`, có kiểm trước / sau | `psql` (cần mật khẩu DB), hoặc job pg_cron một lần như dưới |
+| `migrations/snapshots/log-retention-v714/p1-cron-1-start.sql`, `p1-cron-2-restore.sql`, `p1-cron-emergency-restore.sql` | Chạy p1 không cần mật khẩu: kiểm trước, tạm bỏ `statement_timeout` của role `postgres`, đặt job pg_cron chạy câu tạo chỉ mục; thấy job bắt đầu thì trả `statement_timeout` về như cũ và tắt job | `supabase db query --linked -f …`, hai file liền nhau |
 | `migrations/migration_v714_log_retention_p2_procedure.sql` | Bảng con trỏ + bảng tóm tắt, 5 hàm phụ, thủ tục, 10 thiết lập (công tắc **tắt**), job pg_cron; kiểm trước / sau (md5 thân hàm, quyền, thiết lập, job) | một giao dịch: `supabase db query --linked -f …` hoặc `psql -f …` |
 | `migrations/rollback_v714_log_retention_p2_procedure.sql` | Gỡ p2 (dòng đã xoá không lấy lại được) | như p2 |
 | `migrations/rollback_v714_log_retention_p1_index.sql` | Gỡ chỉ mục, kể cả khi lệnh dựng bị ngắt để lại INVALID | `psql` |
@@ -605,13 +628,30 @@ Số V714 lấy sau V713 (sổ migration production và `dev_3` ngày 03/12/2026
 - mỗi lượt ghi một dòng vào `private.aka_agent_log_retention_runs` (giữ 60 ngày);
 - mỗi lô đặt `lock_timeout` 5 giây.
 
-**Vì sao p1 phải chạy bằng `psql`:**
+**Vì sao p1 không chạy thẳng qua CLI / SQL Editor:**
 - Phiên qua Management API (`supabase db query --linked`, SQL Editor) và phiên của job pg_cron đều có `statement_timeout` 2 phút,
   lấy từ file cấu hình server (đọc `pg_settings` ngày 03/12).
-- Không đặt lại được trong cùng request, vì `CREATE INDEX CONCURRENTLY` không chạy trong khối giao dịch.
+- Không đặt lại được trong cùng request: CLI gửi cả chuỗi lệnh trong **một** giao dịch (thử 03/12: `SET LOCAL` ở câu trước còn hiệu lực
+  ở câu sau, `application_name` = `mgmt-api`), mà `CREATE INDEX CONCURRENTLY` không chạy trong khối giao dịch.
 - Lệnh dựng phải đọc heap 18 GB hai lần, ước 3–15 phút.
-- `psql -f` gửi từng câu, nên file đặt được `SET statement_timeout = 0` trước.
-- Cần chuỗi kết nối DB có mật khẩu: anh chạy lệnh này (em không nhập mật khẩu).
+
+**Hai cách chạy p1:**
+- **`psql`:** `psql -f` gửi từng câu, nên file đặt được `SET statement_timeout = 0` trước. Cần mật khẩu DB của project (Project Settings →
+  Database; Supabase không cho xem lại, chỉ cho đặt lại). Lần thử 03/12 báo sai mật khẩu.
+- **Job pg_cron một lần, không cần mật khẩu (đã dùng 03/12, anh chốt "Làm cách job"):**
+  1. `p1-cron-1-start.sql`, một giao dịch: kiểm trước như file p1, kiểm role `postgres` chưa có `statement_timeout` riêng,
+     `ALTER ROLE postgres SET statement_timeout = 0`, `cron.schedule('aka-v714-p1-index', '1 seconds', 'CREATE INDEX CONCURRENTLY …')`.
+     Thiết lập theo role chỉ áp cho phiên **mới** mở sau lúc commit; pg_cron ở đây (`cron.use_background_workers = off`) mở một phiên mới
+     cho mỗi lượt, nên phiên của job không bị cắt sau 2 phút.
+  2. `p1-cron-2-restore.sql`, chạy ngay sau: chờ tới khi thấy phiên của job đang chạy câu tạo chỉ mục (tối đa ~25 giây), rồi
+     `ALTER ROLE postgres RESET statement_timeout` và `cron.alter_job(…, active := false)`.
+  3. Dựng xong thì `cron.unschedule('aka-v714-p1-index')`, ghi sổ. Bước 2 hỏng thì chạy `p1-cron-emergency-restore.sql`.
+  - Kiểm cục bộ (PG17, pg_cron giả; `SOCK_PARENT=<thư mục đường ngắn> bash scripts/log-retention-bench/p1-cron-local-test.sh`): 20 ca đạt,
+    gồm phiên mới mở trong khoảng đó có `statement_timeout` 0, phiên mở sau bước 2 về 2 phút,
+    bước 2 vẫn trả cấu hình khi job không chạy hoặc báo lỗi, kiểm trước chặn khi đã có chỉ mục / job / role có timeout riêng.
+  - **Tắt job (`active := false`) khi lượt đang chạy:** pg_cron ghi lượt đó `failed` / `job canceled` và bỏ kết nối của nó, nhưng **không**
+    huỷ câu lệnh: Postgres không kiểm kết nối khi đang chạy câu (`client_connection_check_interval` = 0), nên câu tạo chỉ mục chạy tới xong.
+    Lần sau muốn giữ bản ghi lượt chạy đúng thì đổi lịch job sang một mốc không lặp thay vì tắt.
 
 **Thứ tự apply** (mỗi bước anh nói "làm"):
 
