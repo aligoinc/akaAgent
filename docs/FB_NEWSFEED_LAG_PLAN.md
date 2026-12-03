@@ -178,7 +178,7 @@ Anh duyệt đợt 1 và cả 4 câu ở mục 6 theo đề xuất ("Hãy thực
 - Mục 1.4 chưa xem được DOM Facebook thật: block coi là "đã thích" khi nút có `aria-pressed="true"`, nhãn bắt đầu bằng "Gỡ" / "Remove", hoặc trong bài có nút
   "Gỡ Thích" / "Gỡ cảm xúc" / "Remove like" / "Remove reaction". Nhận nhầm chỉ làm bỏ một lượt thích, không bấm sai.
 
-Kiểm (03/12, `node scripts/engine-v2-facebook/v711-smoke.cjs`, 14 đạt):
+Kiểm (03/12, `node scripts/engine-v2-facebook/v711-smoke.cjs`, 23 / 23 đạt):
 - SQL trên Postgres 16 tạm: apply chỉ đổi đúng các dòng trên, không apply lại được, bản gỡ trả về đúng từng byte, gỡ dừng khi block bị sửa tay.
 - Chromium: code block thật (bản đang chạy và V711) chạy qua vòng lặp như workflow 325 trên trang feed giả (gỡ bài cũ khi lướt, tải thêm khi gần cuối,
   tải lại thì đầu feed lặp lại bài cũ, một số bài đã thích sẵn), đồng hồ ảo.
