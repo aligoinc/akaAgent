@@ -20,9 +20,13 @@ process.env.NODE_PATH = path.join(root, 'node_modules')
 Module._initPaths()
 const electronStub = path.join(work, 'electron-stub.cjs')
 fs.writeFileSync(electronStub, `module.exports = { app: { getPath: () => ${JSON.stringify(work)} } }\n`)
+// desktopEngineJournal.ts import './engineJournalSync' (03/12/2026): trỏ tới bản đã transpile trong thư mục tạm.
+const engineJournalSync = path.join(work, 'src__main__engineAdapters__engineJournalSync.cjs')
 const originalResolve = Module._resolveFilename
 Module._resolveFilename = function (request, ...rest) {
-  return request === 'electron' ? electronStub : originalResolve.call(this, request, ...rest)
+  if (request === 'electron') return electronStub
+  if (request === './engineJournalSync') return engineJournalSync
+  return originalResolve.call(this, request, ...rest)
 }
 
 function load(relative) {
@@ -80,6 +84,7 @@ async function check(name, run) {
 async function main() {
   say(`node ${process.version} (electron ${process.versions.electron || '-'}, ${process.type === 'browser' ? 'tiến trình chính Electron' : 'ELECTRON_RUN_AS_NODE'})`)
   const logger = load('src/server/main/serverFileLogger.ts')
+  load('src/main/engineAdapters/engineJournalSync.ts')
   const journalModule = load('src/main/engineAdapters/desktopEngineJournal.ts')
   const monitorModule = load('src/server/main/serverHealthMonitor.ts')
 
