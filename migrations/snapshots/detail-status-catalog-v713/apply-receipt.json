@@ -1,0 +1,35 @@
+{
+  "migration": "migration_v713_detail_status_catalog_skip_unchanged",
+  "requestedBy": "anh, 03/12/2026: \"apply V713 đi\" (sau khi merge dev_3 qua #900)",
+  "appliedAtVN": "2026-12-03 17:38:42",
+  "ledgerVersion": "20261203103841",
+  "ledgerMd5": "a90b1ea45d32740aba9d0acfe0f35853",
+  "fileMd5": "a90b1ea45d32740aba9d0acfe0f35853",
+  "method": "supabase db query --linked -f (bản bọc ghi sổ sinh bằng scripts/make-migration-ledger-apply.cjs)",
+  "preflight": {
+    "atUTC": "2026-12-03 10:38:33",
+    "ledgerHadV713": false,
+    "functionMd5": "8f00d3496adbc0f1a82c5261f7824018",
+    "owner": "postgres",
+    "secdef": true,
+    "config": "search_path=pg_catalog, public",
+    "acl": "{postgres=X/postgres,service_role=X/postgres}",
+    "trigger": "AFTER INSERT OR UPDATE OF status, action_code, is_delete, sub_status_id ON public.auto_campaign_details, enabled=O",
+    "catalogUpdatesTotal": 18057079,
+    "catalogIdSequence": 20971414
+  },
+  "postflight": {
+    "functionMd5": "482d22b8c28a1b2e8b025a2fe8eccdf4",
+    "ownerSecdefConfigAclUnchanged": true,
+    "triggerIntact": true,
+    "catalogRows": 212,
+    "catalogLastUpdatedAtUTC": "2026-12-03 10:38:42.476"
+  },
+  "effect": {
+    "before_10:38:33-10:39:03_UTC_includes_9s_old_code": { "catalogUpdates": 58, "catalogInserts": 0, "catalogIdsUsed": 55, "resultsInserted": 167, "resultsUpdated": 52 },
+    "after_10:39:03-10:39:40_UTC_new_code_only": { "catalogUpdates": 0, "catalogInserts": 0, "catalogIdsUsed": 0, "resultsInserted": 186, "resultsUpdated": 41 }
+  },
+  "impact": "Thay thân hàm làm PostgREST nạp lại schema: truy vấn schema 5,9 giây (10:38:42-10:38:49 UTC), 0 lỗi PGRST. edge_logs 10:37:00-10:39:15 UTC: 0 lỗi 5xx, 0 lỗi 503, p50 47-52 ms; 166 request quá 1 giây trong 15 giây nạp lại (10:38:30-10:38:45), sau đó 17 rồi 0. postgres_logs có parsed.context là trigger này, 1 giờ trước apply: 10 lần chờ khoá quá 1 giây (10:03:53-10:03:56 UTC), 2 lần quá giờ (10:03:54, 10:33:53 UTC); vài phút sau apply: 0.",
+  "rollback": "migrations/rollback_v713_detail_status_catalog_skip_unchanged.sql (chỉ chạy khi thân hàm còn đúng bản V713)",
+  "followUp": "Xem lại sau 24 giờ: postgres_logs lỗi quá giờ / chờ khoá có parsed.context chứa aka_agent_enqueue_campaign_detail_automations (trước: ~65 lần quá giờ / 24 giờ ở hai câu danh mục); n_tup_upd của auto_campaign_action_detail_statuses chỉ tăng khi có trạng thái mới."
+}
