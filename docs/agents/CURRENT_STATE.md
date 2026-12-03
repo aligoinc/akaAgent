@@ -1,5 +1,7 @@
 # Trạng thái đã xác nhận — cập nhật 14/11/2026
 
+[V712 bỏ 3 chỉ mục thừa](../DROP_REDUNDANT_RUN_INDEXES_V712.md): **đã apply akachat 17:54:18 VN 03/12/2026** (sổ `20261203105418`, md5 sổ = file `8b1cbfc0…`, không apply lại; [biên nhận](../../migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json)). `auto_run_steps` chỉ còn `auto_run_steps_pkey` + `idx_run_steps_run`; `auto_campaign_run_events` không còn `idx_campaign_run_events_target_type`. Câu app không đổi kế hoạch; câu tay lọc `node_id` / `block_name` đọc theo `run_id` rồi lọc.
+
 [Desktop + App Server 11.2.0](../audits/akaagent-11.2.0-20261202/README.md): **build 20:10–20:15 VN 02/12/2026** từ `codex/release-11.2.0`
 `05357367` (nền `dev_3` `e27b96b8` sau #886; gồm #877, #878 việc bán hàng hôm nay, #884). **Desktop đã phát hành** (anh tải lên 20:27–20:28 VN,
 feed ba nền tảng 11.2.0, cùng số byte bản build). **App Server 11.2.0 chạy trên VPS từ ~20:24:47 VN** (anh tự cài; kiểm 20:45 VN: 694 lượt engine
