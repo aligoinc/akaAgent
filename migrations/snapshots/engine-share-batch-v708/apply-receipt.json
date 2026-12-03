@@ -1,0 +1,27 @@
+{
+  "migration": "migration_v708_engine_share_batch_limit_overflow",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-12-03 09:28:00",
+  "requested_by_user": "Apply ngay",
+  "method": "node scripts/make-migration-ledger-apply.cjs + supabase db query --linked -f (một giao dịch, dòng sổ chèn trước COMMIT)",
+  "ledger": { "version": "20261203022800", "name": "migration_v708_engine_share_batch_limit_overflow", "statements_md5": "39f023b4ed40a1dbfb15c447a0303f46", "file_md5": "39f023b4ed40a1dbfb15c447a0303f46" },
+  "preflight": { "ledger_v708_rows": 0, "claim_batch_md5": "bfc9fe363e95b5992023fde42d85f1ea" },
+  "postflight": {
+    "claim_batch_md5": "7ccf97d63367970e446c6455841e9191",
+    "owner": "postgres", "secdef": true, "volatility": "v", "proconfig": ["search_path=\"\""],
+    "acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_agent_desktop=X/postgres}"
+  },
+  "impact": {
+    "postgrest_schema_cache_queried_ms": 8117.9,
+    "edge_5xx_minute_0228": 2,
+    "edge_503": 0,
+    "requests_over_1s_minute_0228": 178,
+    "note": "2 lỗi 500 hết giờ 3 giây của Desktop (aka_agent_claim_account_operation, aka_agent_engine_claim_target_v1) lúc PostgREST nạp lại schema"
+  },
+  "verification": {
+    "integer_out_of_range_before_apply_0920_0928": 9,
+    "integer_out_of_range_after_apply": 0,
+    "campaign_67234_first_batch": "09:28:39 VN: nhận cả 28 nhóm, thành công 10, thất bại 18 (14 Z112, 4 Z126/127), hẹn khung 09:30"
+  },
+  "rollback": "migrations/rollback_v708_engine_share_batch_limit_overflow.sql"
+}
