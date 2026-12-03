@@ -1,5 +1,7 @@
 # Trạng thái đã xác nhận — cập nhật 14/11/2026
 
+[V715 bỏ 6 chỉ mục thừa ở bảng gateway chat cũ / CRM](../CHAT_GATEWAY_CRM_REDUNDANT_INDEXES_20261203.md): **đã apply akachat 21:13:03 VN 03/12/2026** (sổ `20261203141303`, md5 sổ = file `e65dd814…`, không apply lại; [biên nhận](../../migrations/snapshots/drop-redundant-gateway-crm-indexes-v715/apply-receipt.json)). `messages` không còn `idx_messages_unique` (chặn trùng bằng `idx_messages_unique_full`) và 3 chỉ mục INVALID; `contacts` không còn `idx_contacts_last_updated_time`; `message_gom` không còn HNSW `idx_message_gom_question_embedding`. Còn giữ, chờ chủ xác nhận: `idx_messages_shop_id`, `idx_messages_customer_id`, `idx_messages_agent_qa_cache_id`, `idx_messages_source`.
+
 [V712 bỏ 3 chỉ mục thừa](../DROP_REDUNDANT_RUN_INDEXES_V712.md): **đã apply akachat 17:54:18 VN 03/12/2026** (sổ `20261203105418`, md5 sổ = file `8b1cbfc0…`, không apply lại; [biên nhận](../../migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json)). `auto_run_steps` chỉ còn `auto_run_steps_pkey` + `idx_run_steps_run`; `auto_campaign_run_events` không còn `idx_campaign_run_events_target_type`. Câu app không đổi kế hoạch; câu tay lọc `node_id` / `block_name` đọc theo `run_id` rồi lọc.
 
 [Desktop + App Server 11.2.0](../audits/akaagent-11.2.0-20261202/README.md): **build 20:10–20:15 VN 02/12/2026** từ `codex/release-11.2.0`

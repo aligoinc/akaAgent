@@ -1,7 +1,13 @@
 # Index thừa ở bảng gateway chat cũ / CRM (03/12/2026)
 
-Tài liệu để báo chủ bảng. **Không apply, không có migration**: `messages`, `contacts` (gateway chat cũ `akabiz-zalo-gateway`, ghi
-qua `akachat_ingest_messages_v2`) và `message_gom` (CRM / Pancake) không thuộc akaAgent. Chủ bảng quyết định và tự chạy.
+**Trạng thái: đã bỏ 6 chỉ mục bằng [V715](../migrations/migration_v715_drop_redundant_gateway_crm_indexes.sql), apply akachat
+21:12:44–21:13:03 VN 03/12/2026** theo yêu cầu của anh ("bỏ các chỉ mục thừa gateway crm luôn đi"). Sổ `20261203141303`, md5 sổ =
+md5 file `e65dd814…`; không apply lại, không sửa file migration. Xem [biên nhận](../migrations/snapshots/drop-redundant-gateway-crm-indexes-v715/apply-receipt.json)
+và mục "Kết quả V715". Còn giữ, chờ chủ xác nhận: `idx_messages_shop_id`, `idx_messages_customer_id`,
+`idx_messages_agent_qa_cache_id`, `idx_messages_source`.
+
+`messages`, `contacts` (gateway chat cũ `akabiz-zalo-gateway`, ghi qua `akachat_ingest_messages_v2`) và `message_gom` (CRM / Pancake)
+không thuộc akaAgent.
 
 Đo trên akachat `cgjbsmqtfhqvttudyjzq` lúc khoảng 17:11 VN 03/12/2026, chỉ đọc. Bộ đếm `idx_scan` tính từ lần khởi động 28/09 22:33
 VN, khoảng 66 ngày. Định nghĩa lấy bằng `pg_get_indexdef`.
@@ -18,7 +24,8 @@ VN, khoảng 66 ngày. Định nghĩa lấy bằng `pg_get_indexdef`.
 | `contacts.idx_contacts_last_updated_time` | `(last_updated_time DESC)` | 741 MB | 0 | Không ai đọc |
 | `message_gom.idx_message_gom_question_embedding` | HNSW `(question_embedding vector_cosine_ops)` WHERE `question_embedding IS NOT NULL` | 921 MB | 0 | Tìm kiếm embedding không được gọi |
 
-Bỏ hết bảng trên trả lại khoảng 12 GB đĩa (9.718 + 610 + 741 + 921 MB).
+Bỏ hết bảng trên trả lại khoảng 12 GB đĩa (9.718 + 610 + 741 + 921 MB). V715 đã bỏ mọi chỉ mục trong bảng trừ
+`idx_messages_shop_id`: DB 472,3 GB → 461,2 GB.
 
 ## Kiểm câu đang dùng: EXPLAIN khi đã ẩn chỉ mục
 
@@ -111,42 +118,21 @@ Có ít lượt đọc nhưng chưa biết câu nào đọc. Các câu cấp tr�
 | `messages.idx_messages_agent_qa_cache_id` | `(agent_qa_cache_id)` | 520 MB | 1 | 02/11 11:47 | không có câu nào |
 | `messages.idx_messages_source` | `(source)` | 522 MB | 90 | 03/12 06:37 | 16 câu, không đổi |
 
-## Thứ tự bỏ (cho chủ bảng)
+**`idx_messages_agent_qa_cache_id` phải giữ** (kiểm 03/12 21:20 VN). Khoá ngoại `messages_agent_qa_cache_id_fkey` từ
+`messages.agent_qa_cache_id` tới `agent_qa_cache` có `ON DELETE SET NULL`, nên mỗi lần xoá một dòng `agent_qa_cache`, Postgres phải
+tìm các dòng `messages` theo cột này. Bỏ chỉ mục thì mỗi lần xoá như vậy quét cả `messages` (heap 34 GB). Lượt đọc duy nhất (02/11)
+nhiều khả năng là lượt kiểm khoá ngoại này. `customer_id` và `source` không có khoá ngoại.
 
-Mỗi lệnh một lần gửi, ngoài giao dịch, ngoài giờ cao điểm. `DROP INDEX CONCURRENTLY` không khoá đọc / ghi, chỉ chờ các giao dịch
-đang mở bảng kết thúc. Lệnh bị ngắt có thể để lại chỉ mục INVALID: chạy lại lệnh đó. Bỏ chỉ mục không làm PostgREST nạp lại schema
-(`pgrst_drop_watch` không xét index).
+## Thứ tự bỏ
 
-1. Ngay trước khi bỏ, đo lại `pg_stat_user_indexes` (`idx_scan`, `last_idx_scan`). Lượt đọc tăng so với số trên thì tìm nguồn trước.
-2. Ba chỉ mục INVALID: không đổi gì khi chạy.
+Bước 1–5 đã làm bằng V715 ngày 03/12/2026 (xem "Kết quả V715"): đo lại, ba chỉ mục INVALID, `idx_messages_unique`,
+`idx_contacts_last_updated_time`, `idx_message_gom_question_embedding`. Chạy và đo lại bằng
+[apply-v715-drop-redundant-gateway-crm-indexes.cjs](../scripts/apply-v715-drop-redundant-gateway-crm-indexes.cjs).
 
-```sql
-DROP INDEX CONCURRENTLY IF EXISTS public.idx_messages_shop_staff_date;
-DROP INDEX CONCURRENTLY IF EXISTS public.idx_messages_shop_sender_date;
-DROP INDEX CONCURRENTLY IF EXISTS public.idx_messages_shop_zalo_conversation_date;
-```
+Còn lại, mỗi lệnh một lần gửi, ngoài giao dịch, ngoài giờ cao điểm:
 
-3. `idx_messages_unique`: lợi nhất, 0 lượt đọc, ràng buộc giữ nguyên. Cùng lúc sửa `schema.sql` dòng 173 và chú thích
-   `messageRepository.js` dòng 100.
-
-```sql
-DROP INDEX CONCURRENTLY IF EXISTS public.idx_messages_unique;
-```
-
-4. `idx_contacts_last_updated_time` (sửa `schema.sql` dòng 123).
-
-```sql
-DROP INDEX CONCURRENTLY IF EXISTS public.idx_contacts_last_updated_time;
-```
-
-5. `idx_message_gom_question_embedding`, chỉ khi không còn định dùng tìm kiếm embedding.
-
-```sql
-DROP INDEX CONCURRENTLY IF EXISTS public.idx_message_gom_question_embedding;
-```
-
-6. Sau cùng, chỉ khi chủ báo cáo Zalo đồng ý: `idx_messages_shop_id` (sửa `schema.sql` dòng 180). Sau đó theo dõi lần chạy
-   01:15 VN của job báo cáo.
+6. Chỉ khi chủ báo cáo Zalo đồng ý: `idx_messages_shop_id` (sửa `schema.sql` dòng 180). Sau đó theo dõi lần chạy 01:15 VN của
+   job báo cáo.
 
 ```sql
 DROP INDEX CONCURRENTLY IF EXISTS public.idx_messages_shop_id;
@@ -154,23 +140,60 @@ DROP INDEX CONCURRENTLY IF EXISTS public.idx_messages_shop_id;
 
 7. Sau mỗi bước, xem lỗi / câu chậm trên bảng đó trong 10–15 phút trước khi làm bước sau.
 
+`DROP INDEX CONCURRENTLY` không khoá đọc / ghi bảng, nhưng chờ mọi giao dịch đang giữ khoá trên bảng kết thúc, và trong lúc chờ nó
+giữ khoá SHARE UPDATE EXCLUSIVE. Một lệnh `LOCK TABLE … IN SHARE ROW EXCLUSIVE MODE` đến lúc đó (`fn_kcd_apply_v2` / `_v3` của CRM
+khoá `contacts`, `messages`) sẽ xếp sau nó, và mọi lệnh ghi bảng xếp sau lệnh LOCK. Vì vậy chỉ chạy khi không có giao dịch nào giữ
+khoá trên bảng quá vài giây (V715 có phase `gate_*` kiểm đúng điều này). Lệnh bị ngắt có thể để lại chỉ mục INVALID: chạy lại lệnh
+đó. Bỏ chỉ mục không làm PostgREST nạp lại schema (`pgrst_drop_watch` không xét index).
+
 ## Cách gỡ
 
-Dựng lại đúng định nghĩa cũ, mỗi lệnh một lần gửi, ngoài giao dịch:
+Gỡ V715: [rollback_v715_drop_redundant_gateway_crm_indexes.sql](../migrations/rollback_v715_drop_redundant_gateway_crm_indexes.sql),
+mỗi phase một lần gửi, ngoài giao dịch. File dựng lại đúng định nghĩa cũ của `idx_messages_unique`,
+`idx_contacts_last_updated_time` và `idx_message_gom_question_embedding`, rồi xoá dòng sổ V715. Nếu sau này bỏ `idx_messages_shop_id`,
+lệnh dựng lại là:
 
 ```sql
-CREATE UNIQUE INDEX CONCURRENTLY idx_messages_unique ON public.messages USING btree (shop_id, uid_from, date_action, type)
-  WHERE ((shop_id IS NOT NULL) AND (uid_from IS NOT NULL) AND (date_action IS NOT NULL) AND (type IS NOT NULL));
 CREATE INDEX CONCURRENTLY idx_messages_shop_id ON public.messages USING btree (shop_id);
-CREATE INDEX CONCURRENTLY idx_contacts_last_updated_time ON public.contacts USING btree (last_updated_time DESC);
-CREATE INDEX CONCURRENTLY idx_message_gom_question_embedding ON public.message_gom USING hnsw (question_embedding vector_cosine_ops)
-  WHERE (question_embedding IS NOT NULL);
 ```
 
-Ba chỉ mục INVALID không cần gỡ, vì trước đó chúng cũng không dùng được. `messages` có 53,5 triệu dòng (heap 33 GB), nên dựng lại
-lâu hơn trần 2 phút của Management API: cần phiên đặt được `SET statement_timeout = 0;` trước. Lệnh dựng bị cắt để lại chỉ mục
-INVALID: `DROP INDEX CONCURRENTLY IF EXISTS` rồi chạy lại. Không thêm `COMMENT ON INDEX`, vì `pgrst_ddl_watch` nạp lại schema khi
-gặp `COMMENT`.
+Ba chỉ mục INVALID không cần gỡ, vì trước đó chúng cũng không dùng được. `messages` có 53,5 triệu dòng (heap 34 GB), nên dựng lại
+lâu hơn trần 2 phút của Management API: cần phiên đặt được `SET statement_timeout = 0;` trước (psql, hoặc cách job pg_cron một lần
+như V714 p1). Lệnh dựng bị cắt để lại chỉ mục INVALID: `DROP INDEX CONCURRENTLY IF EXISTS` rồi chạy lại. Không thêm
+`COMMENT ON INDEX`, vì `pgrst_ddl_watch` nạp lại schema khi gặp `COMMENT`.
+
+## Kết quả V715 (03/12/2026)
+
+- **Trước apply (21:00–21:12 VN):**
+  - Sổ cao nhất V714; không repo nào có `migration_v715`.
+  - Đo lại 21:12:27: cả 6 chỉ mục vẫn 0 lượt đọc. Không giao dịch nào giữ khoá trên ba bảng quá 2 giây, không vacuum, không lệnh
+    dựng chỉ mục. `fn_kcd_apply_v2` / `_v3` không có lượt gọi REST nào trong 24 giờ.
+  - `akachat_ingest_messages_v2` (md5 định nghĩa `2e52931a…`, chưa đổi so với lúc đo 17:11) nhắc tên `idx_messages_unique` 2 lần,
+    cả 2 trong danh sách `('idx_messages_unique', 'idx_messages_unique_full')`.
+  - `search_gom_history` / `_v2` không có lượt gọi REST nào trong 24 giờ.
+- **Apply:** 21:12:44–21:13:03 VN. Mỗi lệnh bỏ mất 1,6–2,1 giây (gồm thời gian gọi CLI); gate của ba bảng đạt ngay lần đầu;
+  preflight, postflight đạt; md5 sổ bằng md5 file.
+- **Sau apply:**
+  - Chỉ mục `messages` 48.133 → 38.414 MB, `contacts` 2.641 → 1.899 MB, `message_gom` 1.428 → 506 MB.
+  - DB 472,3 → 461,2 GB. Mọi chỉ mục còn lại hợp lệ, không còn chỉ mục INVALID trên ba bảng.
+  - Log Postgres chỉ có 6 lệnh DROP: không lỗi, không chờ khoá, không deadlock.
+  - API: không có lỗi 5xx ở `contacts` / `messages` / `message_gom` / `akachat_ingest_messages_v2`. p50 toàn API 49–50 ms, p99
+    119–122 ms, như trước apply.
+- **10 phút sau apply (tới 21:22 VN):**
+  - Ba bảng vẫn 0 lỗi 5xx, p50 17–18 ms như trước; log Postgres không lỗi, không chờ khoá.
+  - 24 giờ qua không có lỗi duplicate key nào ở ba bảng; `message_identity_conflicts` 0 dòng.
+  - Tối nay ghi vào `messages` / `contacts` rất ít (vài lượt), nên đường ghi sau khi bỏ mới chạy vài lần. Nên xem lại log lỗi
+    `akachat_ingest_messages_v2` và lỗi duplicate key ở `messages` sau giờ cao điểm 04/12.
+- **Việc còn lại ở repo gateway** (`akabiz-zalo-gateway` `origin/main` `15d7311`; các file này không tự chạy lúc khởi động):
+  - `server/src/config/schema.sql` dòng 123 (`idx_contacts_last_updated_time`), 173 (`idx_messages_unique`), 178
+    (`idx_messages_shop_zalo_conversation_date`) và `server/src/migrations/add_reports_functions.sql` dòng 9, 14 (hai chỉ mục INVALID
+    còn lại) vẫn có `CREATE INDEX IF NOT EXISTS` không CONCURRENTLY. Ai chạy tay lại các file đó sẽ dựng lại chỉ mục và khoá ghi bảng
+    suốt lúc dựng: riêng `idx_messages_unique` là 9,7 GB trên heap `messages` 34 GB.
+  - `server/migrations/20260505_add_zalo_conversation_uid_to_messages.sql` dòng 13 dựng lại bằng CONCURRENTLY (không khoá ghi, nhưng
+    lâu).
+  - Chú thích `server/src/repositories/messageRepository.js` dòng 100 còn ghi "match idx_messages_unique".
+
+  Nên xoá các lệnh tạo đó và sửa chú thích.
 
 ## Đã kiểm
 
