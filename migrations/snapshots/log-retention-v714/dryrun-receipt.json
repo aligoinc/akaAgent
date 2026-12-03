@@ -1,0 +1,53 @@
+{
+  "what": "Dry-run V714 trên production: đếm số dòng thủ tục dọn sẽ xoá, không xoá gì",
+  "project": "akachat cgjbsmqtfhqvttudyjzq",
+  "approved": "anh: \"Chạy dry-run\" (03/12/2026 ~20:10 VN)",
+  "method": "CALL private.aka_agent_log_retention_run(80000, true) qua supabase db query --linked (Management API), một lượt mỗi lần gọi, lặp tới khi dry_steps / dry_runs / dry_logs đều caughtUp. COMMIT trong thủ tục chạy được qua CLI (thử trước bằng khối DO có COMMIT). Công tắc log_retention.enabled vẫn false (dry-run chạy được khi tắt).",
+  "window_vn": "2026-12-03 20:12:46 – 20:29:47",
+  "passes": 85,
+  "incident": "Lượt 52 (20:23:36 VN): CLI báo 'connection reset by peer' giữa máy và api.supabase.com sau khi lượt trên DB đã chạy xong (bảng tóm tắt ghi đủ 52 lượt; không còn lượt CALL nào chạy; khoá advisory đã nhả). Chạy tiếp từ lượt 53.",
+  "result": {
+    "auto_run_steps": {
+      "days": 60,
+      "cutoff_utc": "2026-10-04T13:29:44Z",
+      "cut_id": 26176684,
+      "rows_before_cut": 26175448,
+      "would_delete": 25526900,
+      "kept_has_events": 648548,
+      "plan_estimate": "~24,9 triệu sẽ xoá, ~1,06 triệu giữ",
+      "batch_count_seconds": 48.7
+    },
+    "auto_runs": {
+      "days": 90,
+      "cutoff_utc": "2026-09-04T13:29:46Z",
+      "cut_id": 692014,
+      "rows_before_cut": 691830,
+      "would_delete": 602259,
+      "kept_has_events": 89571,
+      "plan_estimate": "~0,4 triệu sẽ xoá, ~0,26 triệu giữ",
+      "batch_count_seconds": 10.0
+    },
+    "auto_campaign_logs": {
+      "days": 90,
+      "cutoff_utc": "2026-09-04T13:29:47Z",
+      "cut_id": 0,
+      "would_delete": 0,
+      "plan_estimate": "0 (bắt đầu có dòng quá 90 ngày từ 14/01/2027)"
+    }
+  },
+  "note_on_runs": "Dry-run của auto_runs bỏ điều kiện 'còn bước' (bước của lượt quá 90 ngày đều quá 60 ngày và sẽ bị xoá, trừ khi có sự kiện trỏ tới, mà khi đó lượt cũng có sự kiện trỏ tới), nên số đếm là số sẽ xoá sau khi dọn xong auto_run_steps.",
+  "space_estimate": "~20 GB auto_run_steps, ~2,4 GB auto_runs trống trong file (số ước của phương án nhân theo số dòng thật); chưa trả cho ổ",
+  "health": {
+    "edge_logs_13_12_to_13_30_utc": "~12.400–14.300 request / phút, 0 lỗi 5xx, 0 lỗi 503, p50 49–51 ms, p99 116–133 ms (như trước)"
+  },
+  "state_after": {
+    "private.aka_agent_log_retention_state": "dry_steps / dry_runs / dry_logs caughtUp; steps / runs / logs (con trỏ lượt thật) chưa có dòng",
+    "private.aka_agent_log_retention_runs": "85 dòng dry_run = true",
+    "log_retention.enabled": "false",
+    "rows_deleted": 0
+  },
+  "not_done": [
+    "chạy thử một lượt xoá nhỏ ban đêm (02:00–05:00 VN)",
+    "bật công tắc log_retention.enabled"
+  ]
+}

@@ -4,6 +4,11 @@
 > (sổ `20261203120417`, không apply lại; [biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt.json)): thủ tục và job đã có,
 > **công tắc tắt, chưa xoá dòng nào**. **V714 p1 (chỉ mục `run_step_id`) đã dựng xong 19:55–20:00 VN 03/12/2026** bằng một job pg_cron
 > một lần, không cần mật khẩu DB (sổ `20261203125507`, không apply lại; [biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt-p1.json)).
+> **Dry-run trên production xong 20:12–20:29 VN 03/12/2026** (chỉ đếm, không xoá; [biên nhận](../migrations/snapshots/log-retention-v714/dryrun-receipt.json)):
+> sẽ xoá 25,53 triệu dòng `auto_run_steps`, 0,60 triệu dòng `auto_runs`, 0 dòng `auto_campaign_logs`. PR #899 đã merge `dev_3` lúc 20:17 VN.
+> **Công tắc `log_retention.enabled` BẬT từ 20:40:17 VN 03/12/2026 với trần nhỏ cho đêm đầu** (anh: "Bật trần nhỏ"; 50.000 dòng
+> `auto_run_steps` và 10.000 dòng `auto_runs` mỗi lượt; [biên nhận](../migrations/snapshots/log-retention-v714/enable-receipt.json)):
+> lượt xoá đầu tiên lúc 02:00 VN 04/12. Tắt: `UPDATE public.auto_system_settings SET value = 'false' WHERE key = 'log_retention.enabled';`.
 > Mỗi bước tiếp theo em hỏi riêng và chờ anh nói "làm" (mục 8, 10).
 > Số đo là câu chỉ đọc trên akachat (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–18:10 VN. Code đọc trên nhánh đã commit:
 > akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`, akaAgentChatApi `origin/dev` @ `e66a9d2`,
@@ -241,6 +246,8 @@ Thân hàm DB đọc ngày 03/12 bằng `pg_get_functiondef` (md5 trong ngoặc)
 
 - **Dòng giữ mãi.** Sự kiện được giữ mãi, nên bước và lượt còn sự kiện trỏ tới cũng được giữ mãi. Hiện có khoảng 1,06 triệu bước
   quá 60 ngày và 0,26 triệu lượt quá 90 ngày như vậy; mỗi ngày thêm khoảng 2,4 nghìn bước. Số "xoá đợt đầu" ở bảng trên đã trừ phần này.
+  **Dry-run 03/12 (đếm đúng từng dòng, mục 10):** chỉ 0,65 triệu bước và 0,09 triệu lượt được giữ vì còn sự kiện. Số sẽ xoá vì vậy nhiều hơn
+  ước ở bảng trên: 25,53 triệu bước (ước 24,9) và 0,60 triệu lượt (ước 0,4). Số ước lấy từ mẫu khối nên lệch ở phần dòng giữ.
 - **Đổi số ngày không cần migration:** số ngày đặt trong `auto_system_settings` (giống `engine.retention_days` của V517).
   Bản mẫu đã hỗ trợ cả 7 bảng, đặt 0 là không xoá. Sau này muốn dọn thêm bảng nào thì chỉ cần đặt số ngày,
   nhưng phải hỏi lại anh vì liên quan CRM (mục 2.2, 2.4).
@@ -538,10 +545,13 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 2. ~~**Tạo chỉ mục `run_step_id` `CONCURRENTLY` trên production** (V714 p1).~~ **Đã xong 19:55–20:00 VN 03/12/2026**
    (anh: "ok tôi muốn chạy ngay", rồi "Làm cách job"): job pg_cron một lần, không cần mật khẩu DB (mục 10).
 3. ~~**Apply migration** (V714 p2), công tắc vẫn tắt.~~ **Đã apply 19:04:17 VN 03/12/2026** (anh: "Apply p2 ngay"), công tắc tắt.
-4. **Dry-run trên production:** so số dòng từng bảng sẽ xoá với mục 3.
-5. **Chạy tay một lượt nhỏ ban đêm:** đo WAL, thời gian, và tải của các job khác.
-6. **Bật công tắc;** theo dõi các đêm đầu (mục 4.5).
-7. **Sau đêm đầu:** mở lại các màn đọc 3 bảng (mục 4.5).
+4. ~~**Dry-run trên production:** so số dòng từng bảng sẽ xoá với mục 3.~~ **Đã xong 20:12–20:29 VN 03/12/2026** (anh: "Chạy dry-run"):
+   25,53 triệu bước, 0,60 triệu lượt, 0 dòng lịch sử chạy (mục 10).
+5. ~~**Chạy tay một lượt nhỏ ban đêm.**~~ **Thay bằng đêm đầu với trần nhỏ** (anh: "Bật trần nhỏ", 03/12/2026): không cần ai thức canh,
+   job tự chạy 02:00–04:55 VN, mỗi lượt tối đa 50.000 bước và 10.000 lượt.
+6. ~~**Bật công tắc.**~~ **Đã bật 20:40:17 VN 03/12/2026**, trần nhỏ. Đêm đầu tối đa 1,8 triệu bước (~1,4 GB).
+7. **Sáng 04/12:** xem `private.aka_agent_log_retention_runs`, job 144, lỗi API / Postgres trong 19:00–22:00 UTC, WAL chưa archive;
+   mở lại các màn đọc 3 bảng (mục 4.5). Ổn thì trả trần về 300.000 / 50.000 cho các đêm sau (chờ anh nói "làm").
 
 ## 9. Đã kiểm / chưa kiểm
 
@@ -607,7 +617,29 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
   - hàm đo WAL chưa archive trả 15,7 MB (archive theo kịp).
 - **Phút apply:** API ~15 nghìn request / phút, 0 lỗi 5xx / 503; log Postgres 0 ERROR.
 - **Hiện trạng:** job chạy 02:00–04:55 VN nhưng thoát ngay vì công tắc tắt; chưa xoá dòng nào. Chỉ mục p1 đã có từ 20:00 VN 03/12.
-- **Chưa làm:** dry-run, chạy tay, bật, merge PR.
+- **Cập nhật 20:40 VN 03/12:** công tắc đã bật với trần nhỏ (mục 8, [biên nhận](../migrations/snapshots/log-retention-v714/enable-receipt.json));
+  lượt xoá thật đầu tiên 02:00 VN 04/12.
+- **Chưa làm:** xem kết quả đêm đầu, trả trần về mặc định.
+
+**Kết quả dry-run** (anh: "Chạy dry-run"; [biên nhận](../migrations/snapshots/log-retention-v714/dryrun-receipt.json)):
+- **Cách chạy:** gọi `CALL private.aka_agent_log_retention_run(80000, true)` qua `supabase db query --linked`, một lượt mỗi lần gọi,
+  85 lượt từ 20:12:46 tới 20:29:47 VN. Lượt 52 đứt kết nối mạng giữa máy và API Supabase sau khi lượt trên DB đã chạy xong
+  (sổ ghi đủ, không lượt nào treo, khoá đã nhả); chạy tiếp từ lượt 53. `COMMIT` trong thủ tục chạy được khi gọi qua CLI
+  (thử trước bằng một khối `DO` có `COMMIT`).
+- **Số đếm (đúng từng dòng):**
+
+| Bảng | Mốc thời gian | Mốc id | Dòng trước mốc | Sẽ xoá | Giữ vì còn sự kiện | Ước ở mục 3 |
+|---|---|---|---|---|---|---|
+| `auto_run_steps` (60 ngày) | trước 04/10/2026 20:29 VN | 26.176.684 | 26.175.448 | **25.526.900** | 648.548 | ~24,9 triệu |
+| `auto_runs` (90 ngày) | trước 04/09/2026 20:29 VN | 692.014 | 691.830 | **602.259** | 89.571 | ~0,4 triệu |
+| `auto_campaign_logs` (90 ngày) | trước 04/09/2026 20:29 VN | 0 | 0 | **0** | — | 0 |
+
+- **Dung lượng sẽ trống trong file** (số ước ở mục 3 nhân theo số dòng thật; chưa trả cho ổ): khoảng 20 GB của `auto_run_steps`,
+  2,4 GB của `auto_runs`. WAL đợt đầu khoảng 15–20 GB, chừng 3 đêm với trần mặc định (mục 4.4).
+- **Thời gian trên DB:** phần đếm của các lô hết 48,7 giây (`auto_run_steps`) và 10,0 giây (`auto_runs`); phần còn lại là nghỉ 100 ms giữa
+  các lô. Dry-run chỉ đọc chỉ mục nên rất nhẹ: API 13:12–13:30 UTC 0 lỗi 5xx / 503, p50 49–51 ms, p99 116–133 ms (như trước).
+- **Đếm lại từ đầu:** con trỏ dry-run cộng dồn qua các lượt; muốn đếm lại thì
+  `DELETE FROM private.aka_agent_log_retention_state WHERE step LIKE 'dry\_%';` rồi gọi lại.
 
 Số V714 lấy sau V713 (sổ migration production và `dev_3` ngày 03/12/2026, không PR mở nào dùng số này).
 
