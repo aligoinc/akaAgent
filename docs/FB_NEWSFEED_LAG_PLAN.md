@@ -1,7 +1,10 @@
-# Lướt newsfeed Facebook làm đứng app: nguyên nhân và phương án
+# Lướt newsfeed Facebook làm đứng app: nguyên nhân và phương án (bản 2)
 
 Ngày 03/12/2026. Khách Quý (tổ chức 444, nhân viên 465, Windows) báo 20:29 ngày 02/12: "chạy lướt newfead nhiều quá nó đứng app luôn".
 Tài liệu này là phương án, chưa sửa gì. Mọi số liệu đọc chỉ đọc từ production.
+
+Bản 2 (03/12, sau khi anh hỏi "có giống hành vi người không" và "vì sao giảm lag"): đợt 1 đổi sang mô hình "phiên lướt"
+với mọi con số ngẫu nhiên, bỏ việc dừng video bằng lệnh, thêm mục cuộn dần, ghi rõ từng mục giảm lag bằng cách nào.
 
 ## 1. Khách báo bao nhiêu
 
@@ -25,7 +28,7 @@ Trong 14 ngày có 15 tổ chức chạy lướt newsfeed bằng engine (89 tài
    Lượt 8011140: 28 / 50 like, cả 28 nằm trong 40 phút đầu; 70 phút sau không like thêm bài nào.
 
 3. **Cuộn liên tục làm trang nặng dần, tiến trình của cửa sổ ẩn bận gần như suốt.**
-   Thời gian bước chọn bài (đáng lẽ dưới 5 giây) theo từng 20 phút của lượt 8011140:
+   Bước chọn bài chỉ cuộn rồi chờ tối đa 5 giây. Thời gian thật của bước này theo từng 20 phút của lượt 8011140:
 
    | Phút của lượt | Trung bình | Lâu nhất | Like |
    |---|---|---|---|
@@ -37,6 +40,7 @@ Trong 14 ngày có 15 tổ chức chạy lướt newsfeed bằng engine (89 tài
    | 100–110 | 50,4 giây | 89,7 giây | 0 |
 
    Lượt khác cùng ngày có bước chọn bài 154 giây. Khách chạy 2 cửa sổ như vậy cùng lúc, kèm đăng trang cá nhân, đăng nhóm, nhắn tin.
+   Trang đã chậm từ phút 20–40, lúc vẫn còn like được, nên chỉ bỏ vòng rỗng là chưa đủ.
 
 4. **Mọi khách đều chạm điểm "hết bài", chỉ lượt dài mới thành vấn đề.**
    40 lượt gần nhất của 5 tổ chức khác: hết bài ở bài thứ 22–41 (phút 17–59). Họ đặt 10–60 phút nên chỉ quay rỗng 0–28 vòng,
@@ -55,9 +59,27 @@ Trong 14 ngày có 15 tổ chức chạy lướt newsfeed bằng engine (89 tài
 ### 2.3 Chưa biết
 
 - RAM và CPU máy khách (hỗ trợ đã hỏi, khách chưa trả lời). App chưa ghi số này về DB.
-- App đứng vì hết RAM hay vì CPU. Phải đo trên máy thật (mục 3, đợt 2a).
+- App đứng vì hết RAM hay vì CPU. Vì vậy chưa chứng minh được "trang nặng dần" là nguyên nhân duy nhất làm đứng cả app.
+- Facebook dùng dấu hiệu nào để nhận ra máy. Phần "giống người" ở mục 3 là suy luận theo cách người dùng thật lướt, không có số đo.
 
-## 3. Phương án
+## 3. App đang lướt thế nào (để so với người)
+
+Đọc code 19 block của workflow 325:
+
+| Việc | App làm hôm nay | Đợt 1 có đổi không |
+|---|---|---|
+| Đọc bài | Chờ ngẫu nhiên theo số chữ: 1–3 giây + 20–40 giây cho mỗi 100 chữ | Không |
+| Bấm Thích | Bấm bằng lệnh trong trang, nghỉ ngẫu nhiên khoảng 3,4–6,6 giây | Chỉ thêm kiểm "đã thích chưa" |
+| Viết comment | Dán nội dung, chờ ngẫu nhiên 90–180 giây cho mỗi 100 chữ | Không |
+| Sang bài kế | Nhảy thẳng tới bài (`scrollIntoView`), không cuộn dần | Có (mục 1.5) |
+| Tải thêm bài | Nhảy xuống bài cuối, chờ đúng 5 giây | Có (mục 1.3) |
+| Lướt bao lâu | Một mạch tới hết thời gian đặt, không tải lại trang, không nghỉ | Có (mục 1.1) |
+| Hết bài | Cuộn xuống cuối trang liên tục tới hết giờ, không đọc, không bấm | Có (mục 1.3) |
+
+Cú bấm của app (ở mọi loại chiến dịch Facebook) là sự kiện do lệnh tạo ra, không phải sự kiện chuột thật. Đổi việc này phải sửa
+Desktop và ảnh hưởng mọi chiến dịch, nên nằm ngoài phương án này.
+
+## 4. Phương án
 
 ### Việc làm ngay (không sửa gì)
 
@@ -68,37 +90,74 @@ Muốn lướt nhiều hơn thì dùng "Lặp lại sau khi chạy xong" hoặc 
 
 Có hiệu lực ở lượt kế tiếp trên mọi máy Desktop từ 9.9.0. Sửa bản "[engine]" của workflow 325.
 
-| # | Sửa | Block |
-|---|---|---|
-| 1a | Chọn bài theo dấu gắn trên bài, không theo số thứ tự. Nhớ khoá bài (link người đăng + đoạn đầu nội dung) để không xử lý trùng khi Facebook dựng lại bài. | 2887 |
-| 1b | Hết bài mới: cuộn thêm tối đa 3 lần. Vẫn không có thì tải lại trang chủ để lấy feed mới. Tải lại 2 lần liền vẫn không có bài thì kết thúc lượt. Không còn vòng rỗng. | 2887, 2898 |
-| 1c | Sau mỗi khoảng 20 bài hoặc 15 phút, tải lại trang chủ ở ranh giới giữa hai bài để trang không nặng dần. | 2898 |
-| 1d | Không bấm Thích bài đã thích (kiểm trạng thái nút trước khi bấm; cần xem DOM thật). | 2891, element 1691 |
-| 1e | Dừng video đang phát trong trang sau mỗi lần chọn bài. | 2887 |
-| 1f | Kết thúc lượt: tải lại trang chủ để cửa sổ ẩn không giữ trang nặng. | 2899 |
+Ý chính: một lượt lướt chia thành nhiều **phiên lướt** ngắn, như người mở Facebook lướt một lúc rồi bấm Trang chủ lướt tiếp.
+Mọi con số đều lấy ngẫu nhiên trong khoảng, không có nhịp cố định.
+
+| # | Sửa | Block | Giảm lag bằng cách nào | So với người |
+|---|---|---|---|---|
+| 1.1 | **Phiên lướt.** Mỗi phiên dài ngẫu nhiên 12–30 bài hoặc 8–20 phút, cái nào tới trước. Hết phiên: nghỉ ngẫu nhiên 20–90 giây, tải lại trang chủ, bắt đầu phiên mới. Lượt vẫn kết thúc khi hết thời gian đặt hoặc đủ lượt like / comment. | 2886, 2898 | Mỗi lần tải lại, trang về trạng thái như lúc mới mở (20 phút đầu bước chọn bài chỉ 0,02 giây). Trang không kịp nặng. | Gần hơn: người không lướt một mạch 110 phút trên một trang. |
+| 1.2 | **Chọn bài theo dấu gắn trên bài**, không theo số thứ tự. Nhớ khoá bài (link người đăng + đoạn đầu nội dung) trong cả lượt để không xử lý lại bài cũ sau khi tải lại trang. | 2887 | Hết lỗi "hết bài" giả ở bài thứ 22–41. | Gần hơn: không đọc và like lại cùng một bài. |
+| 1.3 | **Hết bài mới:** cuộn thêm 1–3 lần, mỗi lần chờ ngẫu nhiên 3–8 giây. Vẫn không có thì kết thúc phiên sớm (nghỉ rồi tải lại như 1.1). Hai phiên liền không có bài mới thì kết thúc lượt. Block cuối vòng không bật lại cờ dừng nữa. | 2887, 2898 | Bỏ hẳn 70 phút quay rỗng, là phần lớn thời gian trang bận. Số bước ghi lên DB giảm mạnh. | Gần hơn: bỏ việc cuộn xuống cuối trang hàng trăm lần mà không đọc gì. |
+| 1.4 | **Không bấm Thích bài đã thích** (kiểm trạng thái nút trước khi bấm; cần xem DOM thật). | 2891, element 1691 | Không liên quan lag. | Gần hơn. |
+| 1.5 | **Cuộn dần tới bài kế** bằng nhiều đoạn ngắn, khoảng cách và nhịp ngẫu nhiên, thay cho nhảy thẳng. | 2887 | Không giảm lag. Có thể tốn thêm chút CPU, phải đo khi thử thật. | Gần hơn, nhưng vẫn không có sự kiện lăn chuột thật. |
+| 1.6 | **Xong lượt thì tải lại trang chủ** để cửa sổ ẩn không giữ trang nặng. | 2899 | Cửa sổ ẩn nhẹ lại ngay sau lượt, thay vì giữ trang nặng tới khi tắt app. | Không đổi. |
+
+Bỏ so với bản 1: dừng mọi video bằng lệnh (người thật không làm vậy, trang Facebook thấy được). Tắt tiếng cửa sổ ẩn chuyển sang đợt 2,
+Facebook không thấy việc đó.
+
+Ước tính cho lượt 110 phút / 50 like của khách, nếu giữ được nhịp like của 40 phút đầu (28 like): đủ 50 like sau khoảng 70–75 phút
+rồi kết thúc lượt. Đây là ước tính, không phải cam kết: số like còn tuỳ bài nào khớp điều kiện like của chiến dịch.
+
+Lưu ý kỹ thuật khi viết block:
+- Tải lại trang giữa hai bài, không bao giờ giữa lúc đang like / comment.
+- Sau lệnh mở trang phải nghỉ rồi mới làm việc kế (pitfall Electron 33: hai lệnh mở trang liền nhau có thể sập app).
+- Kết quả bước ghi thêm số đo: số phiên, số lần tải lại, số bài bỏ qua vì đã xử lý, lý do kết thúc lượt.
 
 Kiểm trước khi apply:
-- Trang giả mô phỏng feed tự gỡ bài cũ, chạy code block thật trên Chromium (như các bộ `scripts/engine-v2-facebook/v6xx-smoke.cjs`), có đối chứng bản đang chạy.
-- Thử thật 60 phút trên tài khoản thử.
-- Đo sau apply bằng `auto_run_steps`: thời gian bước chọn bài, số vòng không có bài, số like đạt so với số đặt.
+- Trang giả mô phỏng feed tự gỡ bài cũ và trả lại bài cũ sau khi tải lại, chạy code block thật trên Chromium
+  (như các bộ `scripts/engine-v2-facebook/v6xx-smoke.cjs`), có đối chứng bản đang chạy.
+- Thử thật 60–110 phút trên tài khoản thử, xem cả mục 1.4 và 1.5 trên Facebook thật.
+
+Đo sau apply (bằng `auto_run_steps`, so với số ở mục 2.1):
+- Thời gian bước chọn bài suốt lượt: mục tiêu dưới 10 giây ở mọi phút, hôm nay tới 154 giây.
+- Số vòng không có bài mỗi lượt: mục tiêu tối đa 3 mỗi phiên, hôm nay hàng trăm.
+- Số like đạt so với số đặt: hôm nay 28 / 50.
+- Hỏi lại khách Quý sau 2–3 ngày.
 
 ### Đợt 2: Desktop (cần phát hành)
 
+Đợt 1 chỉ xử lý phần lag do trang nặng dần. Mỗi tài khoản vẫn có một tab và một cửa sổ ẩn, nên máy yếu chạy nhiều tài khoản vẫn có thể lag.
+
+Vào bản Desktop kế tiếp:
+
 | # | Sửa |
 |---|---|
-| 2a | Ghi RAM / CPU từng tiến trình (`app.getAppMetrics`) và RAM máy vào `runtime_state` của presence, đi chung nhịp 30 giây đang có, không thêm request. Từ DB biết máy nào quá tải, cửa sổ nào nặng. |
-| 2b | Cửa sổ ẩn: tắt tiếng. Giảm tốc độ vẽ và kích thước chỉ áp sau khi đo trên máy thật, vì Facebook tải bài theo khung nhìn. |
+| 2a | Ghi RAM / CPU từng tiến trình (`app.getAppMetrics`) và RAM máy vào `runtime_state` của presence, đi chung nhịp 30 giây đang có, không thêm request. Từ DB biết máy nào quá tải, cửa sổ nào nặng. Đây là việc trả lời mục 2.3. |
+| 2b | Cửa sổ ẩn: tắt tiếng. |
 | 2c | Xong lượt mà tài khoản không còn chiến dịch tới giờ thì huỷ cửa sổ ẩn. Lượt sau tạo lại, mất vài giây. |
+
+Chỉ làm sau khi có số đo của 2a:
+
+| # | Sửa |
+|---|---|
 | 2d | Chốt chặn: cửa sổ ẩn vượt ngưỡng RAM, hoặc máy sắp hết RAM, thì tải lại cửa sổ ở ranh giới an toàn (giữa hai data / hai bài). Không cắt giữa lúc đang gửi. |
 | 2e | Mặc định giới hạn số tài khoản Facebook chạy cùng lúc theo RAM máy. Cài đặt `facebookMax` đã có, hiện mặc định không giới hạn. |
+| 2f | Giảm tốc độ vẽ và kích thước cửa sổ ẩn. Phải đo trên máy thật vì Facebook tải bài theo khung nhìn. |
 
 ### Đợt 3: tab Trình duyệt (chỉ làm nếu số đo 2a cho thấy đáng)
 
 Tab không dùng tới để ở trang nhẹ hoặc cho ngủ. Phụ thuộc AutoCheck (đọc cookie từ tab) và điều kiện "tài khoản đang mở tab".
 
-## 4. Câu chờ anh chốt
+## 5. Thứ tự làm
 
-1. Hết bài mới thì tải lại trang rồi lướt tiếp tới hết thời gian (em đề xuất), hay kết thúc lượt sớm?
-2. Bộ cũ (workflow 238, tài khoản "chạy ngẫu nhiên" và Desktop dưới 9.9.0) có cùng lỗi. Sửa luôn hay chỉ sửa engine?
-3. 1e dừng video trong cửa sổ ẩn: làm hay không?
-4. 2e giới hạn mặc định theo RAM: làm hay để khách tự đặt?
+1. Báo khách đặt 30 phút (ngay).
+2. Đợt 1: viết block + bộ kiểm trang giả, thử thật, anh duyệt, apply migration chỉ dữ liệu, đo 2–3 ngày.
+3. Đợt 2a–2c vào bản Desktop kế tiếp.
+4. Có số đo 2a rồi mới quyết 2d–2f và đợt 3.
+
+## 6. Câu chờ anh chốt
+
+1. Các khoảng của phiên lướt (12–30 bài hoặc 8–20 phút, nghỉ 20–90 giây giữa hai phiên): anh duyệt hay đổi số?
+2. Bộ cũ (workflow 238, tài khoản "chạy ngẫu nhiên" và Desktop dưới 9.9.0) có cùng lỗi. Em đề xuất sửa luôn trong cùng migration.
+3. Mục 1.5 cuộn dần: làm cùng đợt 1 (em đề xuất, áp sau khi thử thật không tốn thêm CPU đáng kể), hay để sau?
+4. Hai phiên liền không có bài mới thì kết thúc lượt sớm (em đề xuất), hay vẫn chờ tới hết thời gian đặt?
