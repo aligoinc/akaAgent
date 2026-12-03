@@ -1,6 +1,6 @@
 # V709: số kết quả tìm kiếm và ảnh lỗi cho FB23 hộp thư Page (câu 26488)
 
-03/12/2026. Anh duyệt "phần 1 + A". Chỉ để điều tra, không sửa gì cho khách: mã FB23, câu cho khách, chính sách 356 giữ nguyên.
+03/12/2026. Anh duyệt "phần 1 + A". **Đã apply akachat 09:50:45 VN 03/12** (sổ `20261203025044`, md5 sổ = file `07d6b9ec…`; [biên nhận](../migrations/snapshots/engine-facebook-v709/apply-receipt.json)); PR #892 vào `dev_3`. Chỉ để điều tra, không sửa gì cho khách: mã FB23, câu cho khách, chính sách 356 giữ nguyên.
 
 ## Vì sao
 
