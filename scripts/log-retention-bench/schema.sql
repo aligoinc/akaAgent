@@ -18,7 +18,10 @@ CREATE TABLE public.ai_using (id bigint PRIMARY KEY);
 CREATE TABLE public.ai_model (id bigint PRIMARY KEY);
 CREATE TABLE public.ai_prompt (id bigint PRIMARY KEY);
 CREATE TABLE public.ai_form_configs (id bigint PRIMARY KEY);
-CREATE TABLE public.auto_system_settings (key text PRIMARY KEY, value text, is_active boolean NOT NULL DEFAULT true);
+CREATE TABLE public.auto_system_settings (   -- như production: id identity, key unique
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, key text NOT NULL CONSTRAINT auto_system_settings_key_unique UNIQUE,
+  value text, description text, is_secret boolean NOT NULL DEFAULT false, is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 
 -- auto_runs
 CREATE TABLE public.auto_runs (

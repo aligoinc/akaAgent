@@ -1,7 +1,7 @@
 # Giữ dữ liệu cho các bảng log — phương án đã chốt (03/12/2026)
 
-> **Trạng thái:** anh đã chọn số ngày và các lựa chọn ngày 03/12/2026 (mục 3). **Chưa code migration, chưa DDL, chưa xoá gì trên
-> production.** Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm" (mục 8).
+> **Trạng thái:** anh đã chọn số ngày và các lựa chọn ngày 03/12/2026 (mục 3). **Migration V714 đã viết và kiểm trên Postgres cục bộ
+> (mục 10), chưa apply, chưa DDL, chưa xoá gì trên production.** Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm" (mục 8).
 > Số đo là câu chỉ đọc trên akachat (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–18:10 VN. Code đọc trên nhánh đã commit:
 > akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`, akaAgentChatApi `origin/dev` @ `e66a9d2`,
 > SqlServerDashboard (CRM) `origin/dev` @ `3723b103`, akaBizApi `origin/dev` @ `6071419`.
@@ -527,10 +527,9 @@ Khi anh muốn trả đĩa:
 
 Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 
-1. **Viết migration chính thức.** Gồm: thủ tục 3 bảng, bảng trạng thái, thiết lập (công tắc tắt), lịch pg_cron `*/5 19-21 * * *`,
-   và bài kiểm như bench. Mở PR riêng. Bước này không đụng production.
-2. **Tạo chỉ mục `run_step_id` `CONCURRENTLY` trên production**, trong khung 02:00–05:00 VN (mục 5.1).
-3. **Apply migration**, công tắc vẫn tắt.
+1. ~~**Viết migration chính thức.**~~ **Đã xong:** V714 (mục 10), cùng PR này. Bước này không đụng production.
+2. **Tạo chỉ mục `run_step_id` `CONCURRENTLY` trên production** (V714 p1), trong khung 02:00–05:00 VN (mục 5.1, 10).
+3. **Apply migration** (V714 p2), công tắc vẫn tắt.
 4. **Dry-run trên production:** so số dòng từng bảng sẽ xoá với mục 3.
 5. **Chạy tay một lượt nhỏ ban đêm:** đo WAL, thời gian, và tải của các job khác.
 6. **Bật công tắc;** theo dõi các đêm đầu (mục 4.5).
@@ -570,3 +569,98 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 - **Agent Claude hỗ trợ chiến dịch** của CRM có bật trên production không: chưa kiểm.
 - **Lý do `auto_run_steps` giảm từ 27/11:** chưa tra.
 - Tài liệu này không đổi CLAUDE.md (chỉ ghi khi đã sửa xong).
+
+## 10. Migration V714 (đã viết, chưa apply)
+
+Số V714 lấy sau V713 (sổ migration production và `dev_3` ngày 03/12/2026, không PR mở nào dùng số này).
+
+| File | Việc | Chạy bằng |
+|---|---|---|
+| `migrations/migration_v714_log_retention_p1_index.sql` | Tạo chỉ mục `idx_campaign_run_events_run_step` `CONCURRENTLY`, có kiểm trước / sau | `psql`, phiên riêng, 02:00–05:00 VN |
+| `migrations/migration_v714_log_retention_p2_procedure.sql` | Bảng con trỏ + bảng tóm tắt, 5 hàm phụ, thủ tục, 10 thiết lập (công tắc **tắt**), job pg_cron; kiểm trước / sau (md5 thân hàm, quyền, thiết lập, job) | một giao dịch: `supabase db query --linked -f …` hoặc `psql -f …` |
+| `migrations/rollback_v714_log_retention_p2_procedure.sql` | Gỡ p2 (dòng đã xoá không lấy lại được) | như p2 |
+| `migrations/rollback_v714_log_retention_p1_index.sql` | Gỡ chỉ mục, kể cả khi lệnh dựng bị ngắt để lại INVALID | `psql` |
+| `scripts/log-retention-bench/v714-smoke.sh` (+ `v714-setup.sql`, `v714-checks.sql`) | 30 ca kiểm trên Postgres 17 cục bộ | `bash` |
+
+**Khác bản mẫu ở mục 6:**
+- chỉ 3 bảng đã chốt, không có quét bám (vì sự kiện không bị xoá);
+- ngưỡng WAL đo theo phần **chưa archive** (`pg_stat_archiver`, ai cũng đọc được), thay cho `pg_ls_waldir()` (chưa chắc có quyền trong pg_cron);
+- số ngày ≤ 0 là không xoá bảng đó, 1–6 tính là 7 (gõ nhầm không xoá dữ liệu mới);
+- dry-run chạy được khi công tắc tắt, dùng con trỏ riêng `dry_*`, cộng dồn qua nhiều lượt;
+- mỗi lượt ghi một dòng vào `private.aka_agent_log_retention_runs` (giữ 60 ngày);
+- mỗi lô đặt `lock_timeout` 5 giây.
+
+**Vì sao p1 phải chạy bằng `psql`:**
+- Phiên qua Management API (`supabase db query --linked`, SQL Editor) và phiên của job pg_cron đều có `statement_timeout` 2 phút,
+  lấy từ file cấu hình server (đọc `pg_settings` ngày 03/12).
+- Không đặt lại được trong cùng request, vì `CREATE INDEX CONCURRENTLY` không chạy trong khối giao dịch.
+- Lệnh dựng phải đọc heap 18 GB hai lần, ước 3–15 phút.
+- `psql -f` gửi từng câu, nên file đặt được `SET statement_timeout = 0` trước.
+- Cần chuỗi kết nối DB có mật khẩu: anh chạy lệnh này (em không nhập mật khẩu).
+
+**Thứ tự apply** (mỗi bước anh nói "làm"):
+
+1. **p1**, trong khung 02:00–05:00 VN:
+   ```bash
+   psql "<chuỗi kết nối akachat>" -v ON_ERROR_STOP=1 -f migrations/migration_v714_log_retention_p1_index.sql
+   ```
+   Hỏng giữa chừng thì chạy `rollback_v714_log_retention_p1_index.sql` (cũng bằng `psql`) rồi chạy lại.
+2. **p2**: `supabase db query --linked --workdir <checkout đã supabase link> -f migrations/migration_v714_log_retention_p2_procedure.sql`.
+   Hỏng ở bước kiểm nào thì cả giao dịch tự huỷ.
+3. **Ghi sổ** từng phần sau khi xong, theo mẫu V712 (`statements` là nguyên nội dung file, so md5 sau khi ghi):
+   ```sql
+   INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
+   SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS'), 'migration_v714_log_retention_p2_procedure', ARRAY[$v714$<nội dung file>$v714$]
+    WHERE NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name = 'migration_v714_log_retention_p2_procedure')
+      AND to_regprocedure('private.aka_agent_log_retention_run(integer,boolean)') IS NOT NULL;
+   ```
+   p1 tương tự với tên `migration_v714_log_retention_p1_index` và điều kiện chỉ mục hợp lệ.
+4. **Dry-run** (đếm, không xoá; chạy được khi công tắc tắt):
+   - gọi `CALL private.aka_agent_log_retention_run(80000, true);` nhiều lần tới khi `dry_steps`, `dry_runs`, `dry_logs` đều `caughtUp`;
+   - xem kết quả: `SELECT step, last_result FROM private.aka_agent_log_retention_state WHERE step LIKE 'dry\_%';`
+   - so với mục 3: khoảng 24,9 triệu bước, 0,4 triệu lượt, 0 log.
+5. **Một lượt chạy tay ban đêm:**
+   - hạ trần (ví dụ `log_retention.steps.max_rows` = 50000) và bật công tắc;
+   - gọi `CALL private.aka_agent_log_retention_run(80000, false);` một lần, đo hiệu `pg_stat_wal` và thời gian;
+   - tắt công tắc, trả trần về 300000.
+6. **Bật:** `UPDATE public.auto_system_settings SET value = 'true', updated_at = now() WHERE key = 'log_retention.enabled';`
+   - **Tắt** bằng đúng câu đó với `'false'`; có hiệu lực từ lượt sau.
+7. **Theo dõi:**
+   - `SELECT started_at, finished_at, stop_reason, result FROM private.aka_agent_log_retention_runs ORDER BY id DESC LIMIT 20;`
+   - `cron.job_run_details` của job `aka-agent-log-retention`;
+   - cùng các mục ở 4.5.
+
+**Đổi số ngày, trần, nghỉ giữa lô:** `UPDATE public.auto_system_settings SET value = … WHERE key = 'log_retention.<…>'`, không cần migration.
+Có 10 khoá:
+- `enabled`;
+- `steps.days`, `runs.days`, `logs.days`;
+- `steps.max_rows`, `runs.max_rows`, `logs.max_rows`;
+- `pause_ms`, `wal_backlog_limit_mb`, `dependency_margin_hours`.
+
+**Kiểm cục bộ** (`SOCK_PARENT=/private/tmp/claude-501 bash scripts/log-retention-bench/v714-smoke.sh <thư mục>`): **30 ca đạt.**
+Bài kiểm giả lập phần Supabase: các role có cấp quyền mặc định rộng nhất, sổ migration, `cron.job` / `cron.schedule`, archive bật.
+- **Apply:**
+  - p1 / p2 apply được và tự kiểm sau (md5, quyền, thiết lập, job);
+  - chạy lại p1 / p2 thì bị chặn;
+  - gỡ p2 / p1 sạch rồi apply lại được;
+  - sổ migration có tên thì chặn p2.
+- **Quyền:** `anon`, `authenticated`, `service_role`, `aka_agent_*` không chạy được thủ tục / hàm, không đọc được bảng trạng thái.
+- **Công tắc:** tắt thì lượt thật không làm gì và không ghi gì.
+- **Dry-run:** chạy được khi tắt, cộng dồn qua 60 lượt nhỏ, đếm khớp, không xoá gì.
+- **Bật, 600 lượt nhỏ tới khi bắt kịp:**
+  - `auto_campaign_run_events`, `ai_log`, lỗi Zalo, nhật ký cron giữ nguyên từng dòng;
+  - sự kiện không bị UPDATE (so `xmin`);
+  - bước quá 60 ngày không còn sự kiện trỏ tới đã xoá, bước có sự kiện được giữ, số xoá khớp dry-run;
+  - lượt quá 90 ngày không còn bước / sự kiện đã xoá;
+  - dòng còn hạn giữ nguyên; bảng tóm tắt có dòng.
+- **Thiết lập và tự bảo vệ:**
+  - 0 ngày thì bỏ qua bảng; 3 ngày tính là 7;
+  - thiếu chỉ mục thì bỏ qua bước dọn `auto_run_steps`;
+  - WAL chưa archive vượt ngưỡng thì dừng trước lô đầu;
+  - `statement_timeout` cắt cả câu `CALL` nhưng lô đã COMMIT vẫn giữ;
+  - hai lượt cùng lúc thì lượt sau thoát.
+
+**Chưa kiểm được ở cục bộ:**
+- pg_cron và Management API thật của Supabase: `supabase db query --linked -f` với file nhiều câu có `BEGIN` / `COMMIT` (V517 cũng apply kiểu một giao dịch);
+- thời gian dựng chỉ mục ở cỡ thật;
+- thời gian và WAL thật trên production.

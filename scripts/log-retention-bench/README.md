@@ -29,6 +29,7 @@ python3 scripts/log-retention-bench/summarize.py <thư mục làm việc>/result
 | `sampler.sql` | Lấy mẫu phiên chờ khoá mỗi 200 ms |
 | `vacuum_after.sql` | VACUUM sau khi xoá, giới hạn tốc độ như autovacuum production |
 | `summarize.py` | Tổng hợp thời gian / WAL từng lô, độ trễ tải ghi, mẫu chờ khoá |
+| `v714-smoke.sh`, `v714-setup.sql`, `v714-checks.sql` | Kiểm migration chính thức V714 (p1 chỉ mục, p2 thủ tục, hai file gỡ): giả lập role / sổ migration / pg_cron của Supabase, 30 ca |
 
 ## Giới hạn
 
