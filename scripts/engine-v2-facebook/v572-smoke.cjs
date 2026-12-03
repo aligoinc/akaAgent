@@ -21,7 +21,9 @@ const V = require('../build-v572-sql.cjs')
 
 const PORT = Number(process.env.FB_V572_TEST_PORT || 55570)
 // V572_CODE=v688: chạy mọi ca đăng nhóm trên code block sau V688 (comment seeding), chỉ phần Chromium.
-const NOW_CODE = process.env.V572_CODE === 'v688' ? require('../build-v688-sql.cjs').NEW_CODE : V.NEW_CODE
+// V572_CODE=v710: code block sau V710 (bài của mình chỉ comment khi xác định chính xác bài vừa đăng).
+const NOW_CODE = process.env.V572_CODE === 'v688' ? require('../build-v688-sql.cjs').NEW_CODE
+  : process.env.V572_CODE === 'v710' ? require('../build-v710-sql.cjs').NEW_CODE : V.NEW_CODE
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 let checks = 0, failed = 0
 async function check(name, fn) {

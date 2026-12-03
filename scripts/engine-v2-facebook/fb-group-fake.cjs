@@ -41,7 +41,8 @@ function pageScript(cfg) {
       + '<div role="button" tabindex="0" aria-label="Bình luận về bài viết của ' + p.author + '">Bình luận</div></div>';
   }
   function dialogInner(p) {
-    return '<h2>Bài viết của ' + p.author + '</h2><a class="grp" href="/groups/${GROUP}/?__cft__[0]=' + token(p.id) + '">Nhóm thử</a>'
+    // dialogNoToken: hộp thoại không có link mang mã theo dõi __cft__ (bài kiểm V710).
+    return '<h2>Bài viết của ' + p.author + '</h2><a class="grp" href="/groups/${GROUP}/' + (CFG.dialogNoToken ? '' : '?__cft__[0]=' + token(p.id)) + '">Nhóm thử</a>'
       + '<p class="body" data-ad-rendering-role="story_message">' + ((CFG.dialogText || {})[p.id] || textOf(p)) + '</p><div class="clist"></div>'
       + '<div role="button" tabindex="0" aria-label="Bình luận về bài viết của ' + p.author + '">Bình luận</div>';
   }

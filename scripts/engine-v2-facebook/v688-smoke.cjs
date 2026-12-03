@@ -14,6 +14,8 @@ const V572 = require('../build-v572-sql.cjs')
 
 const LIVE_ONLY = process.argv.includes('--live')
 const V = LIVE_ONLY ? null : require('../build-v688-sql.cjs')
+// V688_CODE=v710: chạy các ca comment seeding trên code block sau V710 (chỉ phần Chromium; phải ra y như V688).
+const NOW_CODE = process.env.V688_CODE === 'v710' ? require('../build-v710-sql.cjs').NEW_CODE : (V && V.NEW_CODE)
 const PORT = Number(process.env.FB_V688_TEST_PORT || 55688)
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 let checks = 0, failed = 0
@@ -134,7 +136,7 @@ async function chromiumChecks() {
         continue
       }
       await check(s.name, async () => {
-        const now = await runLoop(browser, V.NEW_CODE, s.cfg, s.iters)
+        const now = await runLoop(browser, NOW_CODE, s.cfg, s.iters)
         console.log(`    V688 [${names(now).join(', ')}] ${modes(now).join(', ')}`)
         assert.deepEqual(names(now), s.want)
         if (s.modes) assert.deepEqual(modes(now), s.modes)
@@ -153,7 +155,7 @@ async function chromiumChecks() {
       const cfg = { posts: feed(ALL), maxMounted: 99 }
       const iters = [iter(1, 'P1', null), iter(3, 'P3', null)]
       const old = await runLoop(browser, V572.NEW_CODE, cfg, iters)
-      const now = await runLoop(browser, V.NEW_CODE, cfg, iters)
+      const now = await runLoop(browser, NOW_CODE, cfg, iters)
       assert.deepEqual(names(now), names(old))
       assert.deepEqual(now.ops, old.ops)
     })
@@ -161,7 +163,7 @@ async function chromiumChecks() {
       const cfg = { posts: feed(ALL), maxMounted: 99 }
       const iters = [iter(1, 'P1', `${BASE}/groups/${GROUP}/pending_posts/${P.P1.id}/`), iter(2, 'P2', `https://vidu.vn/posts/${P.P2.id}/`)]
       const old = await runLoop(browser, V572.NEW_CODE, cfg, iters)
-      const now = await runLoop(browser, V.NEW_CODE, cfg, iters)
+      const now = await runLoop(browser, NOW_CODE, cfg, iters)
       assert.deepEqual(names(now), names(old))
       assert.deepEqual(now.ops, old.ops)
     })
@@ -171,7 +173,7 @@ async function chromiumChecks() {
       for (const vars of [{ groupPostSubmitted: true, groupPostIsPending: true, commentType: 'others', groupPostPostUrl: '' },
         { groupPostSubmitted: false, groupPostSkippedByKnownApproval: true, groupPostIsPending: true, commentType: 'others' }]) {
         const old = await runLoop(browser, V572.NEW_CODE, cfg, iters, vars)
-        const now = await runLoop(browser, V.NEW_CODE, cfg, iters, vars)
+        const now = await runLoop(browser, NOW_CODE, cfg, iters, vars)
         assert.deepEqual(names(now), names(old))
         assert.deepEqual(now.ops, old.ops)
       }
