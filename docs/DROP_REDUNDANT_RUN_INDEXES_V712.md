@@ -2,7 +2,7 @@
 
 **Trạng thái: đã apply akachat 17:54:18 VN 03/12/2026** theo yêu cầu ("apply đi"). Sổ `20261203105418`, md5 sổ = md5 file
 `8b1cbfc0…`; không apply lại, không sửa file migration. Xem [biên nhận](../migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json)
-và mục "Kết quả apply". PR #898 chưa merge.
+và mục "Kết quả apply". Đã merge `dev_3` qua PR #898 ngày 03/12 theo yêu cầu ("merge PR #898").
 
 - Migration: [migration_v712_drop_redundant_run_indexes.sql](../migrations/migration_v712_drop_redundant_run_indexes.sql)
 - Gỡ: [rollback_v712_drop_redundant_run_indexes.sql](../migrations/rollback_v712_drop_redundant_run_indexes.sql)
