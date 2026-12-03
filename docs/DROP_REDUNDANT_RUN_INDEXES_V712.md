@@ -1,6 +1,6 @@
 # V712: bỏ 3 chỉ mục thừa của `auto_run_steps` / `auto_campaign_run_events`
 
-**Trạng thái: chưa apply** (viết 03/12/2026). Chỉ apply khi anh duyệt, ngoài giờ cao điểm.
+**Trạng thái: chưa apply, chưa merge** (viết 03/12/2026). Anh sẽ deploy sau khi các việc cùng đợt xong hết; apply ngoài giờ cao điểm.
 
 - Migration: [migration_v712_drop_redundant_run_indexes.sql](../migrations/migration_v712_drop_redundant_run_indexes.sql)
 - Gỡ: [rollback_v712_drop_redundant_run_indexes.sql](../migrations/rollback_v712_drop_redundant_run_indexes.sql)
@@ -21,7 +21,7 @@ schema / table / view / function / trigger / type / rule (đọc định nghĩa 
 | `idx_campaign_run_events_target_type` | `auto_campaign_run_events (target_type)` | 248 MB | 1 | 1 | 08/10 21:01 |
 | giữ `idx_run_steps_run` | `auto_run_steps (run_id)` | 1.184 MB | 58.283 | 58.885 | 03/12 17:05 |
 
-Phần tăng từ 17:02 tới 17:23 (+594 và +602) là hai cặp câu EXPLAIN ANALYZE đo ở mục dưới (17:04–17:05, mỗi câu 297 lượt dò).
+Phần tăng từ 17:02 tới 17:23 (+594 và +602) là hai cặp câu EXPLAIN ANALYZE tôi chạy để đo (17:04–17:05, mỗi câu 297 lượt dò).
 Từ 17:05 tới 17:23, giữa giờ làm việc, không chỉ mục nào trong bốn cái có thêm lượt đọc.
 
 Lợi ích:
@@ -33,22 +33,72 @@ Lợi ích:
 - Không mở thêm khả năng cập nhật HOT: các cột bị cập nhật (`status`, `output`, `error`, `duration_ms`, `completed_at`) vốn không
   nằm trong chỉ mục nào.
 
+## Ảnh hưởng
+
+- **Khách:** không thấy gì khác. Mọi câu đọc của Desktop, App Server, WebApp và công cụ hỗ trợ giữ nguyên kế hoạch (xem bảng
+  EXPLAIN bên dưới, có kiểm dưới role `aka_agent_desktop` với RLS).
+- **Logic nghiệp vụ:** không đổi dữ liệu, ràng buộc, hàm, quyền, trigger. Ba chỉ mục không phải chỉ mục duy nhất, không ràng
+  buộc, view, replica identity, cluster, thống kê mở rộng hay publication nào dựa vào chúng.
+- **Hệ thống đang chạy:**
+  - `DROP INDEX CONCURRENTLY` không khoá đọc / ghi. Nó giữ khoá SHARE UPDATE EXCLUSIVE, chỉ chặn autovacuum, ANALYZE và DDL khác
+    trên bảng trong lúc chạy. Nó chờ các giao dịch đang mở bảng kết thúc.
+  - Kế hoạch đã cache của các phiên sẽ được lập lại; câu của app vẫn ra cùng kế hoạch.
+  - Không nạp lại PostgREST. Hai bảng không nằm trong publication Realtime nào.
+- **Câu điều tra tay và tác vụ hẹn giờ:**
+  - Câu lọc `(run_id, node_id)` / `(run_id, block_name)` chậm hơn vài lần nhưng vẫn đúng (số đo bên dưới).
+  - Câu tay lọc `auto_campaign_run_events` chỉ theo `target_type` sẽ quét cả bảng (heap 18 GB). Kiểu câu này chỉ chạy một lần
+    trong 66 ngày (08/10).
+
 ## Ai đọc hai bảng
 
-Mọi câu đọc `auto_run_steps` của app chỉ lọc theo `run_id`:
+Tìm trên nhánh đang dùng của mọi repo (akaAgent `dev_3`, akaAgentWebApp `dev_1` + `dev`, SqlServerDashboard `main`,
+akaAgentChatApi `main` + `dev`, `akabiz-zalo-gateway` `main`, akaAgentChatWeb, akaBizApi và các repo akaBiz khác). Đã tìm cả
+hàm DB, view, chính sách RLS, job cron, khoá ngoại và thư mục Edge riêng ngoài Git.
 
-| Nơi đọc | Câu | Chỉ mục được chọn (EXPLAIN 03/12) |
-|---|---|---|
-| Desktop `listRunSteps` ([runV2Repository.ts](../src/main/data/repositories/runV2Repository.ts)), WebApp `aka-agent-control.assistant.ts` | `run_id = ? ORDER BY started_at` | `idx_run_steps_run` |
-| SqlServerDashboard `campaign-support-claude-host.ts` (`readRunSteps`) | `run_id = ? AND id > ? ORDER BY id LIMIT n` | `idx_run_steps_run` |
-| Desktop `listCampaignRunIdsWithErrorSteps`, WebApp `readErrorStepRunIds` | join `auto_runs` theo `campaign_id`, `status = 'error'` | vòng lặp lồng, bên trong `idx_run_steps_run` |
-| Hàm `aka_agent_engine_trace_v1(bigint,bigint,integer)` (md5 định nghĩa `c021bc39…`) | `run_id = ar.id ORDER BY id LIMIT 300` | `idx_run_steps_run` |
-| Khoá ngoại `auto_run_steps_run_id_fkey` (NO ACTION) khi xoá `auto_runs` | `run_id = $1 FOR KEY SHARE` | `idx_run_steps_run`; `auto_runs` không có dòng nào bị xoá từ 28/09 |
+| Nơi đọc | Câu |
+|---|---|
+| Desktop `listRunSteps` ([runV2Repository.ts](../src/main/data/repositories/runV2Repository.ts)), WebApp `aka-agent-control.assistant.ts` | `run_id = ? ORDER BY started_at` |
+| Desktop `listCampaignRunIdsWithErrorSteps`, WebApp `readErrorStepRunIds` | join `auto_runs` theo `campaign_id`, `status = 'error'` |
+| SqlServerDashboard `campaign-support-claude-host.ts` (`readRunSteps`) | `run_id = ? [AND id > ?] ORDER BY id LIMIT n` |
+| Hàm `aka_agent_engine_trace_v1(bigint,bigint,integer)` (md5 định nghĩa `c021bc39…`), hàm DB duy nhất nhắc `auto_run_steps` | `run_id = ar.id ORDER BY id LIMIT 300` |
+| Khoá ngoại `auto_run_steps_run_id_fkey` (NO ACTION) khi xoá `auto_runs` | `run_id = $1 FOR KEY SHARE`; `auto_runs` không có dòng nào bị xoá từ 28/09 |
+| Desktop [campaignRunEventRepository.ts](../src/main/data/repositories/campaignRunEventRepository.ts), WebApp `foundFacebookGroupCards.ts` / lịch sử chạy | theo `campaign_id` (kèm `is_user_visible` / `event_type` / `status` / con trỏ), theo `campaign_input_data_id`, ảnh chụp theo `run_id` |
+| SqlServerDashboard (campaign-context, expired-priority-data, trial-content-accounts, agent-data, renewal, history, research-data) | luôn lọc `campaign_id` (kèm khung `created_at`, `account_id`, `campaign_input_data_id`) |
 
-EXPLAIN dùng lượt 8059102 (45 bước) và chiến dịch 67273. Ngoài `aka_agent_engine_trace_v1`, không hàm DB nào nhắc
-`auto_run_steps`; không hàm, view hay job cron nào nhắc `auto_campaign_run_events`. Không code nào lọc
-`auto_campaign_run_events` theo `target_type` (Desktop, WebApp, akaBizApi, SqlServerDashboard, ChatApi). Không ràng buộc, view,
-replica identity hay thống kê mở rộng nào dựa vào ba chỉ mục.
+akaAgentChatApi, gateway, akaAgentChatWeb, akaBizApi (`origin/main`) không đọc hai bảng. Nhánh cục bộ của akaBizApi có bản sao
+cũ của `aka-agent-control`, cùng các câu chỉ lọc `run_id` / `campaign_id` như WebApp. Không hàm, view hay job cron nào nhắc
+`auto_campaign_run_events`. Không code nào lọc theo `target_type`, `node_id` hay `block_name`. Chính sách RLS của Desktop chỉ dùng
+`run_id` / `campaign_id` / `run_step_id`.
+
+## EXPLAIN từng câu khi đã ẩn ba chỉ mục
+
+Ẩn bằng `hypopg_hide_index`: chỉ có hiệu lực trong phiên, không ghi gì, chỉ áp cho EXPLAIN thường. Tham số thật: lượt 8059102
+(45 bước), chiến dịch 67273 (có bước lỗi), 62627 (nhiều sự kiện nhất), 67073 (thẻ nhóm), 67267 (ảnh chụp), data 18118255, tài
+khoản 12362.
+
+| # | Câu | Trước | Sau khi ẩn |
+|---|---|---|---|
+| R1 | Desktop `listRunSteps` / WebApp | `idx_run_steps_run` | giống |
+| R2, R2b | lượt có bước lỗi (cả bản lọc hôm nay) | `idx_runs_campaign` → `idx_run_steps_run` | giống |
+| R3, R3b | SqlServerDashboard `readRunSteps` | `idx_run_steps_run` | giống |
+| R4 | câu trong `aka_agent_engine_trace_v1` | `auto_runs_pkey` → `idx_run_steps_run` | giống |
+| R5 | khoá ngoại khi xoá `auto_runs` | `idx_run_steps_run` | giống |
+| E1, E1b, E1c | Desktop `listRunEvents` (thường / hiện cho khách / theo `event_type`) | `campaign_time` / `user_visible` / bitmap `campaign_time` + `event_type` | giống |
+| E2, E2b | thẻ nhóm tìm được (trang đầu / con trỏ) | `campaign_time` | giống |
+| E3 | sự kiện theo data | `input_data_time` | giống |
+| E4 | ảnh chụp theo lượt | bitmap `run_sequence` + `campaign_time` | giống |
+| E5, E5b | WebApp lịch sử chạy (trang / đếm) | `user_visible` | giống |
+| E6–E10 | SqlServerDashboard (context, expired-priority ×2, trial-content-accounts, agent-data, renewal) | `campaign_time` / `input_data_time` | giống |
+| R6 | tay: dò `(run_id, node_id)` | `idx_run_steps_node` | `idx_run_steps_run` + lọc |
+| R7 | tay: dò `(run_id, block_name)` | `idx_run_steps_block_name` | `idx_run_steps_run` + lọc |
+| R8 | tay: tác vụ hẹn giờ `bo-qua-cau-17235` | `idx_run_steps_node` | `idx_run_steps_run` + lọc |
+| E11 | tay: lọc chỉ theo `target_type` | Index Only Scan `target_type` | **Parallel Seq Scan** (18 GB) |
+
+Dưới role `aka_agent_desktop` (RLS thêm điều kiện sở hữu), R1, R2, E1b và E2 cũng giữ nguyên kế hoạch khi ẩn.
+
+Kiểu câu E11 chỉ xảy ra một lần (08/10): lượt đọc đó trả 6,7 triệu dòng qua chỉ mục. Hai chỉ mục `(run_id, …)` chưa từng bị quét
+cả chỉ mục từ 28/09: tổng số dòng đọc qua chúng chỉ 457 nghìn và 115 nghìn. Vì vậy không có câu nào lọc riêng `node_id` /
+`block_name` sẽ chuyển sang quét cả bảng.
 
 ## Lượt đọc `idx_run_steps_node` / `idx_run_steps_block_name` đến từ đâu
 
@@ -67,69 +117,108 @@ thấy đều là câu điều tra tay:
 Số đếm của `idx_run_steps_run` cũng tăng chậm (58.279 lúc 16:59 → 58.283 lúc 17:02), khớp với việc app chỉ đọc bảng này khi
 người dùng mở lịch sử lỗi hoặc công cụ hỗ trợ đọc một lượt chạy.
 
-## Sau khi bỏ: câu điều tra tay chậm hơn, vẫn đúng
-
-Ẩn hai chỉ mục bằng `hypopg_hide_index` (chỉ trong phiên, EXPLAIN thường): câu `run_id = ? AND node_id = ?` chuyển sang
-`idx_run_steps_run` rồi lọc `node_id`. Không đo được EXPLAIN ANALYZE khi ẩn (hypopg chỉ ẩn cho EXPLAIN thường), nên đo bằng câu
-viết lại để không dùng được `node_id` trong chỉ mục (`s.node_id || '' = …`), cùng 297 lượt của tác vụ hẹn giờ trên:
+Đo thật câu R8 (297 lượt chạy). Không đo được EXPLAIN ANALYZE khi ẩn chỉ mục (hypopg chỉ ẩn cho EXPLAIN thường), nên đo bằng câu
+viết lại để không dùng được `node_id` trong chỉ mục (`s.node_id || '' = …`):
 
 | | Hiện tại (`idx_run_steps_node`) | Sau V712 (`idx_run_steps_run` + lọc) |
 |---|---|---|
 | Cache nóng | 11 ms, 2.379 trang | 38 ms, 9.472 trang |
 | Cache nguội | 2,8 s | 5,4 s |
 
-Mỗi lượt chạy đọc khoảng 21 bước thay vì 1. Câu điều tra quét vài chục nghìn lượt sẽ chậm tương ứng. Câu chỉ lọc `run_id` (mọi
-câu của app) không đổi.
+Mỗi lượt chạy đọc khoảng 21 bước thay vì 1. Câu điều tra quét vài chục nghìn lượt sẽ chậm tương ứng.
 
-## Chạy (khi anh duyệt)
+## Thứ tự apply
 
-Chạy từ checkout đã `supabase link` (worktree không có `supabase/.temp`, nên thêm `--workdir`), ngoài giờ cao điểm:
+V712 không phụ thuộc migration, deploy hay bản app nào khác. Apply trước hay sau các việc cùng đợt đều được; không cần build
+Desktop, deploy API hay nạp lại PostgREST.
+
+1. Trước khi apply: kiểm lại sổ `supabase_migrations.schema_migrations` và `git log --all` (số V712 chưa bị dùng), nhánh đã merge
+   hoặc anh chỉ định chạy từ nhánh PR.
+2. Ngoài giờ cao điểm, từ checkout đã `supabase link` (worktree không có `supabase/.temp`, nên thêm `--workdir`), đo lại:
 
 ```bash
 node scripts/apply-v712-drop-redundant-run-indexes.cjs --measure --workdir=/Users/lequangnhut/Repos/akaAgent
 ```
 
-1. Xem bảng đo: `idx_scan_delta` của ba chỉ mục so với mốc 17:23 VN 03/12. `idx_campaign_run_events_target_type` tăng là có câu
-   mới lọc `target_type`: dừng, tìm nguồn. Hai chỉ mục `auto_run_steps` tăng thì đối chiếu bảng thứ hai (câu cấp trên cùng có nhắc
-   `node_id` / `block_name` / `target_type`, chỉ giữ câu vài phút gần nhất) và các câu điều tra tay ở trên; câu của app thì dừng.
-2. Apply bằng đúng ba số `idx_scan_now` vừa xem. Script đo lại và dừng nếu số đã đổi, chạy preflight, ba lệnh
-   `DROP INDEX CONCURRENTLY` (mỗi lệnh một request), postflight, rồi ghi sổ và so md5 sổ với md5 file:
+   Xem `idx_scan_delta` của ba chỉ mục so với mốc 17:23 VN 03/12:
+   - `idx_campaign_run_events_target_type` tăng: có câu mới lọc `target_type`; dừng, tìm nguồn.
+   - Hai chỉ mục `auto_run_steps` tăng: đối chiếu bảng thứ hai (câu cấp trên cùng có nhắc `node_id` / `block_name` /
+     `target_type`, chỉ giữ câu vài phút gần nhất) và các câu điều tra tay ở trên. Câu của app thì dừng.
+3. Apply bằng đúng ba số `idx_scan_now` vừa xem. Script tự đo lại và dừng nếu số đã đổi, rồi chạy lần lượt:
+   1. preflight;
+   2. `DROP INDEX CONCURRENTLY idx_run_steps_node`;
+   3. `DROP INDEX CONCURRENTLY idx_run_steps_block_name`;
+   4. `DROP INDEX CONCURRENTLY idx_campaign_run_events_target_type`;
+   5. postflight;
+   6. ghi sổ, so md5 sổ với md5 file.
+
+   Mỗi bước là một request riêng.
 
 ```bash
 node scripts/apply-v712-drop-redundant-run-indexes.cjs --apply --expect-scans=<node>,<block_name>,<target_type> --workdir=/Users/lequangnhut/Repos/akaAgent
 ```
 
-3. Ghi biên nhận vào `migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json` (giờ apply, version sổ, md5, số
-   đo trước apply, lỗi 5xx trong phút apply), rồi cập nhật [trạng thái hiện tại](agents/CURRENT_STATE.md).
+4. Sau apply:
+   - Xem log API / Postgres trong 10–15 phút: không có lỗi 5xx mới, không có câu chậm mới trên hai bảng.
+   - Chạy lại `--measure`: ba chỉ mục `present = false`, `idx_run_steps_run` vẫn hợp lệ.
+5. Ghi biên nhận vào `migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json` (giờ apply, version sổ, md5, số đo
+   trước apply, lỗi 5xx trong phút apply), rồi cập nhật [trạng thái hiện tại](agents/CURRENT_STATE.md) và CLAUDE.md.
 
-Preflight dừng nếu: sổ đã có V712; `idx_run_steps_run` không hợp lệ hoặc khác định nghĩa; một chỉ mục khác định nghĩa đã đọc,
-là duy nhất / khoá / replica identity / cluster, có ràng buộc hay đối tượng phụ thuộc; đang có lệnh dựng chỉ mục trên hai bảng.
+Preflight dừng nếu:
 
-`DROP INDEX CONCURRENTLY` không khoá đọc / ghi: nó giữ khoá SHARE UPDATE EXCLUSIVE (chỉ chặn autovacuum, ANALYZE và DDL khác trên
-bảng) và chờ các giao dịch đang mở bảng kết thúc. Phiên Management API có `statement_timeout = 2min` và `lock_timeout = 0`. Lệnh bị
-ngắt có thể để lại chỉ mục INVALID (không dùng để đọc, vẫn tốn ghi): chạy lại `--apply` với `-` cho chỉ mục đã bỏ (ví dụ
-`--expect-scans=-,156373,1`). Các lệnh bỏ có `IF EXISTS`, preflight nhận bản INVALID đúng định nghĩa.
+- sổ đã có V712;
+- `idx_run_steps_run` không hợp lệ hoặc khác định nghĩa;
+- một chỉ mục khác định nghĩa đã đọc; là duy nhất / khoá / replica identity / cluster; hoặc có ràng buộc hay đối tượng phụ thuộc;
+- đang có lệnh dựng chỉ mục trên hai bảng.
+
+Phiên Management API có `statement_timeout = 2min` và `lock_timeout = 0`. Lệnh bỏ bị ngắt có thể để lại chỉ mục INVALID (không
+dùng để đọc, vẫn tốn ghi). Khi đó chạy lại `--apply` với `-` cho chỉ mục đã bỏ (ví dụ `--expect-scans=-,156373,1`). Các lệnh bỏ
+có `IF EXISTS`, và preflight nhận bản INVALID đúng định nghĩa.
 
 ## Gỡ
 
-Chỉ cần khi câu điều tra tay quá chậm; code app không dùng ba chỉ mục này. File gỡ dựng lại đúng định nghĩa cũ bằng
-`CREATE INDEX CONCURRENTLY` (không khoá ghi), từng phase một lần gửi, rồi xoá dòng sổ. Dựng lại phải quét heap hai lượt
-(`auto_run_steps` 52 GB, `auto_campaign_run_events` 18 GB), dài hơn trần 2 phút của `supabase db query --linked`. Vì vậy chạy các
-phase `create_*` trong phiên đặt được `SET statement_timeout = 0;` trước, ví dụ psql tới DB akachat. Đây là kết nối mới, nên phải
-được anh đồng ý hoặc anh tự chạy. Lệnh bị cắt giữa chừng để lại chỉ mục INVALID vẫn tốn ghi: `DROP INDEX CONCURRENTLY IF EXISTS`
-rồi chạy lại phase đó. File gỡ không dùng `COMMENT ON INDEX`, vì `pgrst_ddl_watch` nạp lại schema khi gặp `COMMENT`.
+Chỉ cần khi câu điều tra tay quá chậm; code app không dùng ba chỉ mục này.
 
-## Đã diễn tập
+File gỡ chạy năm phase, mỗi phase một lần gửi, theo thứ tự:
 
-Trên PostgreSQL 17.11 cục bộ (production 17.6), với bảng và chỉ mục giống production (`pg_get_indexdef` trùng từng chữ):
+1. preflight: dừng nếu còn bản INVALID cùng tên, hoặc đang có lệnh dựng chỉ mục.
+2. `CREATE INDEX CONCURRENTLY idx_run_steps_node ON public.auto_run_steps USING btree (run_id, node_id)`.
+3. `CREATE INDEX CONCURRENTLY idx_run_steps_block_name ON public.auto_run_steps USING btree (run_id, block_name)`.
+4. `CREATE INDEX CONCURRENTLY idx_campaign_run_events_target_type ON public.auto_campaign_run_events USING btree (target_type)`.
+5. postflight: ba chỉ mục hợp lệ, đúng định nghĩa cũ; xoá dòng sổ V712.
 
-- `--measure`.
-- `--apply` sai số: dừng trước preflight. `--apply` đúng số: bỏ ba chỉ mục, md5 sổ bằng md5 file.
-- Chạy lại sau khi đã có sổ: preflight chặn. Dừng sau bước bỏ rồi chạy lại với `--expect-scans=-,-,-`: ghi sổ được.
-- Gửi cả file trong một câu: lỗi `DROP INDEX CONCURRENTLY cannot run inside a transaction block`, không bỏ gì.
-- Thiếu `idx_run_steps_run` hoặc chỉ mục khác định nghĩa: preflight chặn. Chỉ mục INVALID: preflight nhận, lệnh bỏ dọn được.
-- Gỡ đủ năm phase: md5 định nghĩa trùng production, dòng sổ bị xoá. Gỡ khi còn bản INVALID: preflight gỡ chặn, và nếu vẫn chạy thì
-  postflight gỡ chặn.
+Có thể gỡ riêng một chỉ mục: chạy preflight, phase `create_*` của chỉ mục đó, rồi postflight. Lưu ý postflight chỉ xoá dòng sổ
+khi đủ cả ba chỉ mục.
 
-`--measure` đã chạy qua đường `--linked` thật lúc 17:23 VN 03/12 (chỉ đọc). Chưa chạy: `--apply` trên production, và thời gian dựng
-lại thật trên production.
+`CREATE INDEX CONCURRENTLY` không khoá ghi nhưng quét heap hai lượt (`auto_run_steps` 52 GB, `auto_campaign_run_events` 18 GB),
+nên dài hơn trần 2 phút của `supabase db query --linked`. Vì vậy chạy các phase `create_*` trong phiên đặt được
+`SET statement_timeout = 0;` trước, ví dụ psql tới DB akachat. Đây là kết nối mới, nên phải được anh đồng ý hoặc anh tự chạy.
+Lệnh bị cắt giữa chừng để lại chỉ mục INVALID vẫn tốn ghi: `DROP INDEX CONCURRENTLY IF EXISTS`, rồi chạy lại phase đó. File gỡ
+không dùng `COMMENT ON INDEX`, vì `pgrst_ddl_watch` nạp lại schema khi gặp `COMMENT`.
+
+## Đã kiểm
+
+- Định nghĩa, kích thước, lượt đọc, phụ thuộc (ràng buộc, `pg_depend`, view, RLS, replica identity, cluster, thống kê mở rộng,
+  publication), event trigger PostgREST, cửa sổ thống kê (khởi động 28/09).
+- Code đọc hai bảng trên nhánh đang dùng của mọi repo (mục "Ai đọc hai bảng"); hàm DB, job cron, khoá ngoại.
+- EXPLAIN 26 dạng câu khi ẩn ba chỉ mục, cộng 4 câu dưới role Desktop: 22 câu app không đổi. 3 câu tay chuyển sang
+  `idx_run_steps_run`. 1 câu tay lọc `target_type` quét cả bảng.
+- Đo thật câu của tác vụ hẹn giờ (nóng / nguội).
+- `--measure` qua đường `--linked` thật (17:26 VN 03/12: delta 0).
+- Diễn tập trên PostgreSQL 17.11 cục bộ, với bảng và chỉ mục giống production (`pg_get_indexdef` trùng từng chữ):
+  - `--measure`.
+  - `--apply` sai số: dừng trước preflight. `--apply` đúng số: md5 sổ bằng md5 file.
+  - Chạy lại khi đã có sổ: preflight chặn. Dừng sau bước bỏ rồi chạy tiếp với `--expect-scans=-,-,-`: ghi sổ được.
+  - Gửi cả file một lần: lỗi `DROP INDEX CONCURRENTLY cannot run inside a transaction block`, không bỏ gì.
+  - Thiếu `idx_run_steps_run` hoặc chỉ mục khác định nghĩa: preflight chặn. Chỉ mục INVALID: preflight nhận, lệnh bỏ dọn được.
+  - Gỡ đủ năm phase: md5 định nghĩa trùng production, dòng sổ bị xoá. Gỡ khi còn bản INVALID: preflight gỡ chặn, và nếu vẫn chạy
+    thì postflight gỡ chặn.
+- `tsc` (node, web) và `npm run build`: đạt.
+
+## Chưa kiểm
+
+- `--apply` trên production; thời gian dựng lại thật trên production.
+- Kế hoạch với tham số thật khác mẫu đã chọn. Kế hoạch dưới role `aka_agent_desktop` chỉ kiểm R1, R2, E1b, E2.
+- Câu điều tra tay đã bị đẩy khỏi `pg_stat_statements` trước khi đo (ví dụ câu đọc `idx_run_steps_block_name` ngày 26/11).
+- Desktop / App Server bản cũ đang chạy ở máy khách: không có mã nguồn của từng bản. Lịch sử `runV2Repository.ts` không có câu
+  nào lọc `node_id` / `block_name`, và `pg_stat_statements` không thấy câu như vậy.
