@@ -1,10 +1,12 @@
-const timeMinutes = Math.max(1, Math.floor(Number(vars.newsfeedTimeMinutes || input.newsfeedTimeMinutes || 20)))
+// Số phút / số lượt không phải số (chuỗi lạ, NaN) thì dùng mặc định / 0, không để lượt không bao giờ hết giờ.
+const finiteOr = (value, fallback) => { const n = Number(value); return Number.isFinite(n) ? n : fallback }
+const timeMinutes = Math.max(1, Math.floor(finiteOr(vars.newsfeedTimeMinutes || input.newsfeedTimeMinutes || 20, 20)))
 const likeEnabled = vars.enablePostLike === true || input.enablePostLike === true
 const commentEnabled = vars.enableComment === true || input.enableComment === true
 const likeKind = String(vars.newsfeedLikeKind || input.newsfeedLikeKind || '').trim()
 const commentKind = String(vars.newsfeedCommentKind || input.newsfeedCommentKind || '').trim()
-const likeLimit = likeEnabled ? Math.max(0, Math.floor(Number(vars.newsfeedLikeLimit ?? input.newsfeedLikeLimit ?? 10))) : 0
-const commentLimit = commentEnabled ? Math.max(0, Math.floor(Number(vars.newsfeedCommentLimit ?? input.newsfeedCommentLimit ?? 10))) : 0
+const likeLimit = likeEnabled ? Math.max(0, Math.floor(finiteOr(vars.newsfeedLikeLimit ?? input.newsfeedLikeLimit ?? 10, 0))) : 0
+const commentLimit = commentEnabled ? Math.max(0, Math.floor(finiteOr(vars.newsfeedCommentLimit ?? input.newsfeedCommentLimit ?? 10, 0))) : 0
 const allowLike = vars.allowNewsfeedLike !== false
 const allowComment = vars.allowNewsfeedComment !== false
 const remainingLike = allowLike ? likeLimit : 0

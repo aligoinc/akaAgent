@@ -10,7 +10,8 @@ const cfg = state.session || {}
 const selectors = {
   post: await helpers.element('fb_newsfeed_post'),
   author: await helpers.element('fb_newsfeed_post_author_link'),
-  content: await helpers.element('fb_newsfeed_post_content')
+  content: await helpers.element('fb_newsfeed_post_content'),
+  like: await helpers.element('fb_newsfeed_like_button')
 }
 const loadTries = helpers.randomBetween(Number(cfg.loadMoreTriesMin || 1), Number(cfg.loadMoreTriesMax || 3))
 const seenKeys = Array.isArray(state.seenKeys) ? state.seenKeys : []
@@ -23,6 +24,7 @@ const result = await page.evaluate(String.raw`
   const loadTries = Math.max(0, Number(__args[4] || 0));
   const waitMin = Math.max(500, Number(__args[5] || 3000));
   const waitMax = Math.max(waitMin, Number(__args[6] || 8000));
+  const likeSelector = __args[7];
 
   function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
   function rand(min, max) { return Math.floor(min + Math.random() * (max - min + 1)); }
@@ -37,9 +39,28 @@ const result = await page.evaluate(String.raw`
     return res.singleNodeValue || null;
   }
   function norm(text) { return String(text || '').replace(/\s+/g, ' ').trim(); }
+  // Phần tử khớp XPath bài nằm trong một phần tử khớp khác (bài được chia sẻ, khung bình luận) không phải bài riêng. Phần tử không có tên
+  // người đăng lẫn nút Thích của chính nó (mọi thứ nằm trong các phần tử con khớp XPath) là khung chứa nhiều bài, không phải bài.
+  function analyze() {
+    const all = xpathAll(postSelector, document);
+    const info = new Map();
+    for (const p of all) {
+      const nested = all.filter(q => q !== p && p.contains(q));
+      const inNested = el => nested.some(q => q.contains(el));
+      const authors = xpathAll(authorSelector, p);
+      const own = authors.find(a => !inNested(a)) || null;
+      const ownLike = likeSelector ? xpathAll(likeSelector, p).some(b => !inNested(b)) : false;
+      info.set(p, { own, first: authors[0] || null, container: nested.length > 0 && !own && !ownLike });
+    }
+    const posts = all.filter(p => !info.get(p).container && !all.some(q => q !== p && !info.get(q).container && q.contains(p)));
+    return { posts, info };
+  }
+  let analysis = { posts: [], info: new Map() };
   function authorKey(post) {
-    const a = xpathOne(authorSelector, post);
-    if (!a) return '';
+    const meta = analysis.info.get(post);
+    const a = meta ? meta.own : xpathOne(authorSelector, post);
+    // Tên người đăng đầu tiên trong bài phải là của chính bài (bước đọc bài lấy tên đầu tiên); chưa vậy (đầu bài chưa tải) thì chưa chọn.
+    if (!a || (meta && meta.first !== a)) return '';
     const href = a.getAttribute('href') || '';
     try {
       const url = new URL(href, location.origin);
@@ -64,7 +85,8 @@ const result = await page.evaluate(String.raw`
   }
   // Bài kế: bài đầu tiên (theo thứ tự trên trang) chưa xử lý, không nằm hẳn phía trên khung nhìn (bài đã lướt qua thì không quay lại).
   function pick() {
-    const posts = xpathAll(postSelector, document);
+    analysis = analyze();
+    const posts = analysis.posts;
     let skippedSeen = 0;
     let notReady = 0;
     let passed = 0;
@@ -123,17 +145,28 @@ const result = await page.evaluate(String.raw`
   }
   async function loadMore(last) {
     // Cuộn tới khi bài cuối đang có nằm gần đáy khung nhìn (Facebook tải thêm bài), hoặc tới đáy trang.
+    // Có bài cuối thì xét theo bài cuối (trang cuộn bằng cửa sổ hay bằng khung riêng đều đúng); không có thì cuộn cửa sổ tới đáy trang.
     const res = await scrollUntil(() => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      if (window.scrollY >= maxScroll - 2) return 0;
       if (last && last.isConnected) {
         const gap = last.getBoundingClientRect().bottom - window.innerHeight * 0.9;
-        if (gap <= 0) return 0;
-        return gap;
+        return gap <= 0 ? 0 : gap;
       }
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (window.scrollY >= maxScroll - 2) return 0;
       return rand(Math.round(window.innerHeight * 0.6), Math.round(window.innerHeight * 1.2));
     }, 15000);
     if (res.stuck && last && last.isConnected) { last.scrollIntoView(true); res.jumped = true; }
+    if (res.steps === 0) {
+      // Bài cuối đã nằm trong khung nhìn nên không cuộn gì: cuộn lên rồi xuống một chút trên đúng khung đang cuộn để trang tải thêm bài.
+      let box = last && last.isConnected ? last.parentElement : null;
+      while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      const target = box && box !== document.body ? box : (document.scrollingElement || document.documentElement);
+      const d = rand(60, 180);
+      target.scrollTop = Math.max(0, target.scrollTop - d);
+      await delay(rand(150, 400));
+      target.scrollTop = target.scrollTop + d + rand(0, 120);
+      res.nudged = true;
+    }
     await delay(rand(waitMin, waitMax));
     return res;
   }
@@ -148,6 +181,13 @@ const result = await page.evaluate(String.raw`
     tries++;
     const res = await loadMore(found.last);
     scrollSteps += res.steps;
+    found = pick();
+    skippedSeen += found.skippedSeen;
+    passed += found.passed;
+  }
+  if (!found.post && found.notReady > 0) {
+    // Có bài vừa hiện mà chưa đọc được (khung đang tải): chờ thêm một chút rồi xem lại trước khi báo hết bài.
+    await delay(rand(1500, 3000));
     found = pick();
     skippedSeen += found.skippedSeen;
     passed += found.passed;
@@ -170,7 +210,7 @@ const result = await page.evaluate(String.raw`
     scrollSteps,
     jumped: moved.jumped === true
   };
-`, selectors.post, selectors.author, selectors.content, seenKeys, loadTries, cfg.loadMoreWaitMsMin, cfg.loadMoreWaitMsMax).catch(e => ({
+`, selectors.post, selectors.author, selectors.content, seenKeys, loadTries, cfg.loadMoreWaitMsMin, cfg.loadMoreWaitMsMax, selectors.like).catch(e => ({
   hasPost: false,
   noNewPost: true,
   error: e && e.message ? e.message : String(e)

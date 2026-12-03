@@ -44,13 +44,15 @@ BEGIN
   END IF;
 END $pre$;
 
-UPDATE public.auto_blocks SET updated_at = now(), code = $v711$const timeMinutes = Math.max(1, Math.floor(Number(vars.newsfeedTimeMinutes || input.newsfeedTimeMinutes || 20)))
+UPDATE public.auto_blocks SET updated_at = now(), code = $v711$// Số phút / số lượt không phải số (chuỗi lạ, NaN) thì dùng mặc định / 0, không để lượt không bao giờ hết giờ.
+const finiteOr = (value, fallback) => { const n = Number(value); return Number.isFinite(n) ? n : fallback }
+const timeMinutes = Math.max(1, Math.floor(finiteOr(vars.newsfeedTimeMinutes || input.newsfeedTimeMinutes || 20, 20)))
 const likeEnabled = vars.enablePostLike === true || input.enablePostLike === true
 const commentEnabled = vars.enableComment === true || input.enableComment === true
 const likeKind = String(vars.newsfeedLikeKind || input.newsfeedLikeKind || '').trim()
 const commentKind = String(vars.newsfeedCommentKind || input.newsfeedCommentKind || '').trim()
-const likeLimit = likeEnabled ? Math.max(0, Math.floor(Number(vars.newsfeedLikeLimit ?? input.newsfeedLikeLimit ?? 10))) : 0
-const commentLimit = commentEnabled ? Math.max(0, Math.floor(Number(vars.newsfeedCommentLimit ?? input.newsfeedCommentLimit ?? 10))) : 0
+const likeLimit = likeEnabled ? Math.max(0, Math.floor(finiteOr(vars.newsfeedLikeLimit ?? input.newsfeedLikeLimit ?? 10, 0))) : 0
+const commentLimit = commentEnabled ? Math.max(0, Math.floor(finiteOr(vars.newsfeedCommentLimit ?? input.newsfeedCommentLimit ?? 10, 0))) : 0
 const allowLike = vars.allowNewsfeedLike !== false
 const allowComment = vars.allowNewsfeedComment !== false
 const remainingLike = allowLike ? likeLimit : 0
@@ -128,7 +130,7 @@ $v711$
  WHERE id = 2886 AND md5(code) = 'b37265faa06b09328f03cf396cada23f';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
  WHERE s.id = 2700 AND e.id = 2886 AND md5(s.code) = 'b37265faa06b09328f03cf396cada23f';
-UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '072e68952074f72f8226d18a72111464', engine_md5_at_copy = '072e68952074f72f8226d18a72111464'
+UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '8121f8775f4bdb6c193b3864c7c780d7', engine_md5_at_copy = '8121f8775f4bdb6c193b3864c7c780d7'
  WHERE engine_block_id = 2886 AND source_block_id = 2700;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$const state = vars.newsfeedState || {}
 state.currentPost = null
@@ -142,7 +144,8 @@ const cfg = state.session || {}
 const selectors = {
   post: await helpers.element('fb_newsfeed_post'),
   author: await helpers.element('fb_newsfeed_post_author_link'),
-  content: await helpers.element('fb_newsfeed_post_content')
+  content: await helpers.element('fb_newsfeed_post_content'),
+  like: await helpers.element('fb_newsfeed_like_button')
 }
 const loadTries = helpers.randomBetween(Number(cfg.loadMoreTriesMin || 1), Number(cfg.loadMoreTriesMax || 3))
 const seenKeys = Array.isArray(state.seenKeys) ? state.seenKeys : []
@@ -155,6 +158,7 @@ const result = await page.evaluate(String.raw`
   const loadTries = Math.max(0, Number(__args[4] || 0));
   const waitMin = Math.max(500, Number(__args[5] || 3000));
   const waitMax = Math.max(waitMin, Number(__args[6] || 8000));
+  const likeSelector = __args[7];
 
   function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
   function rand(min, max) { return Math.floor(min + Math.random() * (max - min + 1)); }
@@ -169,9 +173,28 @@ const result = await page.evaluate(String.raw`
     return res.singleNodeValue || null;
   }
   function norm(text) { return String(text || '').replace(/\s+/g, ' ').trim(); }
+  // Phần tử khớp XPath bài nằm trong một phần tử khớp khác (bài được chia sẻ, khung bình luận) không phải bài riêng. Phần tử không có tên
+  // người đăng lẫn nút Thích của chính nó (mọi thứ nằm trong các phần tử con khớp XPath) là khung chứa nhiều bài, không phải bài.
+  function analyze() {
+    const all = xpathAll(postSelector, document);
+    const info = new Map();
+    for (const p of all) {
+      const nested = all.filter(q => q !== p && p.contains(q));
+      const inNested = el => nested.some(q => q.contains(el));
+      const authors = xpathAll(authorSelector, p);
+      const own = authors.find(a => !inNested(a)) || null;
+      const ownLike = likeSelector ? xpathAll(likeSelector, p).some(b => !inNested(b)) : false;
+      info.set(p, { own, first: authors[0] || null, container: nested.length > 0 && !own && !ownLike });
+    }
+    const posts = all.filter(p => !info.get(p).container && !all.some(q => q !== p && !info.get(q).container && q.contains(p)));
+    return { posts, info };
+  }
+  let analysis = { posts: [], info: new Map() };
   function authorKey(post) {
-    const a = xpathOne(authorSelector, post);
-    if (!a) return '';
+    const meta = analysis.info.get(post);
+    const a = meta ? meta.own : xpathOne(authorSelector, post);
+    // Tên người đăng đầu tiên trong bài phải là của chính bài (bước đọc bài lấy tên đầu tiên); chưa vậy (đầu bài chưa tải) thì chưa chọn.
+    if (!a || (meta && meta.first !== a)) return '';
     const href = a.getAttribute('href') || '';
     try {
       const url = new URL(href, location.origin);
@@ -196,7 +219,8 @@ const result = await page.evaluate(String.raw`
   }
   // Bài kế: bài đầu tiên (theo thứ tự trên trang) chưa xử lý, không nằm hẳn phía trên khung nhìn (bài đã lướt qua thì không quay lại).
   function pick() {
-    const posts = xpathAll(postSelector, document);
+    analysis = analyze();
+    const posts = analysis.posts;
     let skippedSeen = 0;
     let notReady = 0;
     let passed = 0;
@@ -255,17 +279,28 @@ const result = await page.evaluate(String.raw`
   }
   async function loadMore(last) {
     // Cuộn tới khi bài cuối đang có nằm gần đáy khung nhìn (Facebook tải thêm bài), hoặc tới đáy trang.
+    // Có bài cuối thì xét theo bài cuối (trang cuộn bằng cửa sổ hay bằng khung riêng đều đúng); không có thì cuộn cửa sổ tới đáy trang.
     const res = await scrollUntil(() => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      if (window.scrollY >= maxScroll - 2) return 0;
       if (last && last.isConnected) {
         const gap = last.getBoundingClientRect().bottom - window.innerHeight * 0.9;
-        if (gap <= 0) return 0;
-        return gap;
+        return gap <= 0 ? 0 : gap;
       }
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (window.scrollY >= maxScroll - 2) return 0;
       return rand(Math.round(window.innerHeight * 0.6), Math.round(window.innerHeight * 1.2));
     }, 15000);
     if (res.stuck && last && last.isConnected) { last.scrollIntoView(true); res.jumped = true; }
+    if (res.steps === 0) {
+      // Bài cuối đã nằm trong khung nhìn nên không cuộn gì: cuộn lên rồi xuống một chút trên đúng khung đang cuộn để trang tải thêm bài.
+      let box = last && last.isConnected ? last.parentElement : null;
+      while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      const target = box && box !== document.body ? box : (document.scrollingElement || document.documentElement);
+      const d = rand(60, 180);
+      target.scrollTop = Math.max(0, target.scrollTop - d);
+      await delay(rand(150, 400));
+      target.scrollTop = target.scrollTop + d + rand(0, 120);
+      res.nudged = true;
+    }
     await delay(rand(waitMin, waitMax));
     return res;
   }
@@ -280,6 +315,13 @@ const result = await page.evaluate(String.raw`
     tries++;
     const res = await loadMore(found.last);
     scrollSteps += res.steps;
+    found = pick();
+    skippedSeen += found.skippedSeen;
+    passed += found.passed;
+  }
+  if (!found.post && found.notReady > 0) {
+    // Có bài vừa hiện mà chưa đọc được (khung đang tải): chờ thêm một chút rồi xem lại trước khi báo hết bài.
+    await delay(rand(1500, 3000));
     found = pick();
     skippedSeen += found.skippedSeen;
     passed += found.passed;
@@ -302,7 +344,7 @@ const result = await page.evaluate(String.raw`
     scrollSteps,
     jumped: moved.jumped === true
   };
-`, selectors.post, selectors.author, selectors.content, seenKeys, loadTries, cfg.loadMoreWaitMsMin, cfg.loadMoreWaitMsMax).catch(e => ({
+`, selectors.post, selectors.author, selectors.content, seenKeys, loadTries, cfg.loadMoreWaitMsMin, cfg.loadMoreWaitMsMax, selectors.like).catch(e => ({
   hasPost: false,
   noNewPost: true,
   error: e && e.message ? e.message : String(e)
@@ -336,14 +378,14 @@ $v711$
  WHERE id = 2887 AND md5(code) = '0210577bdd0ad903ec293a4c049cd999';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
  WHERE s.id = 2701 AND e.id = 2887 AND md5(s.code) = '0210577bdd0ad903ec293a4c049cd999';
-UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'da649c9e1d1bc9a89cbe44832dd77737', engine_md5_at_copy = 'da649c9e1d1bc9a89cbe44832dd77737'
+UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'ab2565ca70c512d315582915203a4b4e', engine_md5_at_copy = 'ab2565ca70c512d315582915203a4b4e'
  WHERE engine_block_id = 2887 AND source_block_id = 2701;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$
 const state = vars.newsfeedState || {}
 const post = state.currentPost || {}
 const shouldRunLike = input.shouldLike === true || input.conditionResult === true || input.branch === 'true'
 if (shouldRunLike !== true || state.remainingLike <= 0) return { liked: false }
-const selectors = { like: await helpers.element('fb_newsfeed_like_button') }
+const selectors = { like: await helpers.element('fb_newsfeed_like_button'), post: await helpers.element('fb_newsfeed_post') }
 const actionGap = helpers.randomBetween(Number(state.actionGapSeconds || 4) * 600, Number(state.actionGapSeconds || 4) * 1400)
 
 const result = await page.evaluate(`
@@ -353,16 +395,31 @@ const result = await page.evaluate(`
   const batchId = String(__args[3] || '');
   const batchIndex = Number(__args[4]);
   function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-  function xpathOne(xpath, root) {
-    const result = document.evaluate(xpath, root || document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);
-    return result.singleNodeValue || null;
+  const postSelector = __args[5];
+  function xpathAll(xpath, root) {
+    const out = [];
+    const res = document.evaluate(xpath, root || document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    for (let i = 0; i < res.snapshotLength; i++) out.push(res.snapshotItem(i));
+    return out.filter(Boolean);
+  }
+  // Chỉ nút của chính bài: bỏ nút nằm trong bài được chia sẻ / khung bình luận bên trong bài (nút Thích của bình luận).
+  function nestedIn(post) {
+    // XPath bài là đường dẫn tuyệt đối (//...) nên tìm cả trang: chỉ giữ phần tử nằm trong bài.
+    const nested = postSelector ? xpathAll(postSelector, document).filter(q => q !== post && post.contains(q)) : [];
+    for (const a of post.querySelectorAll('[role="article"]')) if (a !== post) nested.push(a);
+    return el => nested.some(q => q.contains(el));
+  }
+  function ownLikeButton(post) {
+    const inNested = nestedIn(post);
+    return xpathAll(selector, post).find(b => !inNested(b)) || null;
   }
   // Bài đã được thích từ trước (nút đang ở trạng thái đã bấm) thì không bấm: bấm lần nữa là bỏ thích.
   function alreadyLiked(post, btn) {
     if (btn.getAttribute('aria-pressed') === 'true') return true;
     const own = String(btn.getAttribute('aria-label') || '').trim().toLowerCase();
     if (own.startsWith('gỡ') || own.startsWith('remove')) return true;
-    const buttons = post.querySelectorAll('[role="button"][aria-label]');
+    const inNested = nestedIn(post);
+    const buttons = Array.from(post.querySelectorAll('[role="button"][aria-label]')).filter(b => !inNested(b));
     for (const b of buttons) {
       const label = String(b.getAttribute('aria-label') || '').trim().toLowerCase();
       if (label.startsWith('gỡ thích') || label.startsWith('gỡ cảm xúc') || label.startsWith('remove like') || label.startsWith('remove reaction')) return true;
@@ -380,7 +437,7 @@ const result = await page.evaluate(`
   try {
     const post = findCurrentPost();
     if (!post) return { clicked: false, skipReason: 'Không tìm thấy post newsfeed hiện tại' };
-    const likeBtn = xpathOne(selector, post);
+    const likeBtn = ownLikeButton(post);
     if (!likeBtn) return { clicked: false, skipReason: 'Không tìm thấy nút Thích trong post hiện tại' };
     if (alreadyLiked(post, likeBtn)) return { clicked: false, alreadyLiked: true, skipReason: 'Bài đã được thích từ trước' };
     const rect = likeBtn.getBoundingClientRect();
@@ -392,7 +449,7 @@ const result = await page.evaluate(`
   } catch (e) {
     return { clicked: false, skipReason: e && e.message ? e.message : String(e) };
   }
-`, selectors.like, state.stepDelayMs, actionGap, state.newsfeedCurrentBatchId || '', Number(state.newsfeedCurrentBatchIndex ?? -1)).catch(e => ({
+`, selectors.like, state.stepDelayMs, actionGap, state.newsfeedCurrentBatchId || '', Number(state.newsfeedCurrentBatchIndex ?? -1), selectors.post).catch(e => ({
   clicked: false,
   skipReason: e && e.message ? e.message : String(e)
 }))
@@ -416,7 +473,7 @@ $v711$
  WHERE id = 2891 AND md5(code) = '574f7c5c2a81bae0cde37f68a0cad089';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
  WHERE s.id = 2705 AND e.id = 2891 AND md5(s.code) = '574f7c5c2a81bae0cde37f68a0cad089';
-UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'e23a36639338ea52efdf81d48cea51e0', engine_md5_at_copy = 'e23a36639338ea52efdf81d48cea51e0'
+UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'a05d65bfccf999e7f838f8083a9d975d', engine_md5_at_copy = 'a05d65bfccf999e7f838f8083a9d975d'
  WHERE engine_block_id = 2891 AND source_block_id = 2705;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$const state = vars.newsfeedState || {}
 const cfg = state.session || {}
@@ -463,11 +520,16 @@ if (elapsedMs >= maxMs) {
       if (elapsedMs >= maxMs - 15000) {
         endRun('time_up', '')
       } else {
-        try {
-          await page.navigate('https://www.facebook.com/')
-          reloaded = true
-        } catch (e) {
-          reloadError = e && e.message ? e.message : String(e)
+        // Mở trang hỏng (mạng chập chờn) thì chờ ngắn rồi thử lại một lần trước khi kết thúc lượt.
+        for (let attempt = 0; attempt < 2 && !reloaded; attempt++) {
+          if (attempt > 0) await helpers.sleep(helpers.randomBetween(5000, 10000), signal)
+          try {
+            await page.navigate('https://www.facebook.com/')
+            reloaded = true
+            reloadError = ''
+          } catch (e) {
+            reloadError = e && e.message ? e.message : String(e)
+          }
         }
         // Sau lệnh mở trang luôn nghỉ rồi mới làm việc kế.
         await helpers.sleep(helpers.randomBetween(Number(cfg.reloadSettleMsMin || 3000), Number(cfg.reloadSettleMsMax || 6000)), signal)
@@ -510,7 +572,7 @@ $v711$
  WHERE id = 2898 AND md5(code) = '16887a33d5593b1668af511d36ee5f0a';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
  WHERE s.id = 2712 AND e.id = 2898 AND md5(s.code) = '16887a33d5593b1668af511d36ee5f0a';
-UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '24c7690da3e6eddcbbc69b7b2f149519', engine_md5_at_copy = '24c7690da3e6eddcbbc69b7b2f149519'
+UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '63be7f105a8547336258eea124c83505', engine_md5_at_copy = '63be7f105a8547336258eea124c83505'
  WHERE engine_block_id = 2898 AND source_block_id = 2712;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$const state = vars.newsfeedState || {}
 // Xong lượt: tải lại trang chủ để cửa sổ chạy ngầm không giữ trang đã lướt lâu (nặng) tới lượt sau. Lượt không lướt bài nào thì bỏ qua.
@@ -547,32 +609,32 @@ UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.au
  WHERE s.id = 2713 AND e.id = 2899 AND md5(s.code) = 'e50f1dae914863609917bace6b8bff8e';
 UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '871a4280722e3a9acca872d5c2a0876d', engine_md5_at_copy = '871a4280722e3a9acca872d5c2a0876d'
  WHERE engine_block_id = 2899 AND source_block_id = 2713;
-UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = 'e23a36639338ea52efdf81d48cea51e0', updated_at = now()
+UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = 'a05d65bfccf999e7f838f8083a9d975d', updated_at = now()
  WHERE id = 21 AND block_id = 2891 AND reviewed_code_md5 = '574f7c5c2a81bae0cde37f68a0cad089';
 
 DO $post$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2886 AND name = '[engine] fb_newsfeed_init_state' AND md5(code) = '072e68952074f72f8226d18a72111464')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2700 AND name = 'fb_newsfeed_init_state' AND md5(code) = '072e68952074f72f8226d18a72111464') THEN
-    RAISE EXCEPTION 'V711 postflight: block 2886 / 2700 (init_state) không đúng bản cần có (md5 072e68952074f72f8226d18a72111464)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2886 AND name = '[engine] fb_newsfeed_init_state' AND md5(code) = '8121f8775f4bdb6c193b3864c7c780d7')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2700 AND name = 'fb_newsfeed_init_state' AND md5(code) = '8121f8775f4bdb6c193b3864c7c780d7') THEN
+    RAISE EXCEPTION 'V711 postflight: block 2886 / 2700 (init_state) không đúng bản cần có (md5 8121f8775f4bdb6c193b3864c7c780d7)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'da649c9e1d1bc9a89cbe44832dd77737')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'da649c9e1d1bc9a89cbe44832dd77737') THEN
-    RAISE EXCEPTION 'V711 postflight: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 da649c9e1d1bc9a89cbe44832dd77737)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e') THEN
+    RAISE EXCEPTION 'V711 postflight: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 ab2565ca70c512d315582915203a4b4e)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2891 AND name = '[engine] fb_newsfeed_like_post' AND md5(code) = 'e23a36639338ea52efdf81d48cea51e0')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2705 AND name = 'fb_newsfeed_like_post' AND md5(code) = 'e23a36639338ea52efdf81d48cea51e0') THEN
-    RAISE EXCEPTION 'V711 postflight: block 2891 / 2705 (like_post) không đúng bản cần có (md5 e23a36639338ea52efdf81d48cea51e0)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2891 AND name = '[engine] fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2705 AND name = 'fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d') THEN
+    RAISE EXCEPTION 'V711 postflight: block 2891 / 2705 (like_post) không đúng bản cần có (md5 a05d65bfccf999e7f838f8083a9d975d)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2898 AND name = '[engine] fb_newsfeed_advance_cursor' AND md5(code) = '24c7690da3e6eddcbbc69b7b2f149519')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2712 AND name = 'fb_newsfeed_advance_cursor' AND md5(code) = '24c7690da3e6eddcbbc69b7b2f149519') THEN
-    RAISE EXCEPTION 'V711 postflight: block 2898 / 2712 (advance_cursor) không đúng bản cần có (md5 24c7690da3e6eddcbbc69b7b2f149519)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2898 AND name = '[engine] fb_newsfeed_advance_cursor' AND md5(code) = '63be7f105a8547336258eea124c83505')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2712 AND name = 'fb_newsfeed_advance_cursor' AND md5(code) = '63be7f105a8547336258eea124c83505') THEN
+    RAISE EXCEPTION 'V711 postflight: block 2898 / 2712 (advance_cursor) không đúng bản cần có (md5 63be7f105a8547336258eea124c83505)';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2899 AND name = '[engine] fb_newsfeed_finalize' AND md5(code) = '871a4280722e3a9acca872d5c2a0876d')
      OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2713 AND name = 'fb_newsfeed_finalize' AND md5(code) = '871a4280722e3a9acca872d5c2a0876d') THEN
     RAISE EXCEPTION 'V711 postflight: block 2899 / 2713 (finalize) không đúng bản cần có (md5 871a4280722e3a9acca872d5c2a0876d)';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.auto_engine_block_steps WHERE id = 21 AND reviewed_code_md5 IS DISTINCT FROM 'e23a36639338ea52efdf81d48cea51e0') THEN
+  IF EXISTS (SELECT 1 FROM public.auto_engine_block_steps WHERE id = 21 AND reviewed_code_md5 IS DISTINCT FROM 'a05d65bfccf999e7f838f8083a9d975d') THEN
     RAISE EXCEPTION 'V711 postflight: danh mục bước của block thích chưa ghi md5 bản mới';
   END IF;
 END $post$;

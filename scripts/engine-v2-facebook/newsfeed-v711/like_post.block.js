@@ -3,7 +3,7 @@ const state = vars.newsfeedState || {}
 const post = state.currentPost || {}
 const shouldRunLike = input.shouldLike === true || input.conditionResult === true || input.branch === 'true'
 if (shouldRunLike !== true || state.remainingLike <= 0) return { liked: false }
-const selectors = { like: await helpers.element('fb_newsfeed_like_button') }
+const selectors = { like: await helpers.element('fb_newsfeed_like_button'), post: await helpers.element('fb_newsfeed_post') }
 const actionGap = helpers.randomBetween(Number(state.actionGapSeconds || 4) * 600, Number(state.actionGapSeconds || 4) * 1400)
 
 const result = await page.evaluate(`
@@ -13,16 +13,31 @@ const result = await page.evaluate(`
   const batchId = String(__args[3] || '');
   const batchIndex = Number(__args[4]);
   function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-  function xpathOne(xpath, root) {
-    const result = document.evaluate(xpath, root || document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);
-    return result.singleNodeValue || null;
+  const postSelector = __args[5];
+  function xpathAll(xpath, root) {
+    const out = [];
+    const res = document.evaluate(xpath, root || document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    for (let i = 0; i < res.snapshotLength; i++) out.push(res.snapshotItem(i));
+    return out.filter(Boolean);
+  }
+  // Chỉ nút của chính bài: bỏ nút nằm trong bài được chia sẻ / khung bình luận bên trong bài (nút Thích của bình luận).
+  function nestedIn(post) {
+    // XPath bài là đường dẫn tuyệt đối (//...) nên tìm cả trang: chỉ giữ phần tử nằm trong bài.
+    const nested = postSelector ? xpathAll(postSelector, document).filter(q => q !== post && post.contains(q)) : [];
+    for (const a of post.querySelectorAll('[role="article"]')) if (a !== post) nested.push(a);
+    return el => nested.some(q => q.contains(el));
+  }
+  function ownLikeButton(post) {
+    const inNested = nestedIn(post);
+    return xpathAll(selector, post).find(b => !inNested(b)) || null;
   }
   // Bài đã được thích từ trước (nút đang ở trạng thái đã bấm) thì không bấm: bấm lần nữa là bỏ thích.
   function alreadyLiked(post, btn) {
     if (btn.getAttribute('aria-pressed') === 'true') return true;
     const own = String(btn.getAttribute('aria-label') || '').trim().toLowerCase();
     if (own.startsWith('gỡ') || own.startsWith('remove')) return true;
-    const buttons = post.querySelectorAll('[role="button"][aria-label]');
+    const inNested = nestedIn(post);
+    const buttons = Array.from(post.querySelectorAll('[role="button"][aria-label]')).filter(b => !inNested(b));
     for (const b of buttons) {
       const label = String(b.getAttribute('aria-label') || '').trim().toLowerCase();
       if (label.startsWith('gỡ thích') || label.startsWith('gỡ cảm xúc') || label.startsWith('remove like') || label.startsWith('remove reaction')) return true;
@@ -40,7 +55,7 @@ const result = await page.evaluate(`
   try {
     const post = findCurrentPost();
     if (!post) return { clicked: false, skipReason: 'Không tìm thấy post newsfeed hiện tại' };
-    const likeBtn = xpathOne(selector, post);
+    const likeBtn = ownLikeButton(post);
     if (!likeBtn) return { clicked: false, skipReason: 'Không tìm thấy nút Thích trong post hiện tại' };
     if (alreadyLiked(post, likeBtn)) return { clicked: false, alreadyLiked: true, skipReason: 'Bài đã được thích từ trước' };
     const rect = likeBtn.getBoundingClientRect();
@@ -52,7 +67,7 @@ const result = await page.evaluate(`
   } catch (e) {
     return { clicked: false, skipReason: e && e.message ? e.message : String(e) };
   }
-`, selectors.like, state.stepDelayMs, actionGap, state.newsfeedCurrentBatchId || '', Number(state.newsfeedCurrentBatchIndex ?? -1)).catch(e => ({
+`, selectors.like, state.stepDelayMs, actionGap, state.newsfeedCurrentBatchId || '', Number(state.newsfeedCurrentBatchIndex ?? -1), selectors.post).catch(e => ({
   clicked: false,
   skipReason: e && e.message ? e.message : String(e)
 }))

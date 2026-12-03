@@ -1,0 +1,494 @@
+{
+ "readAt": "2026-12-03",
+ "note": "Đọc chỉ đọc từ production (akachat) 03/12/2026: workflow 325 (lướt newsfeed, engine) cùng code mọi block của nó và các element block dùng. Dùng cho scripts/engine-v2-facebook/v711-fuzz.cjs.",
+ "workflow": {
+  "id": 325,
+  "name": "[engine] facebook_newsfeed_interaction",
+  "nodes": [
+   {
+    "id": "nav_home",
+    "label": "Mở Facebook",
+    "config": {
+     "url": "https://www.facebook.com"
+    },
+    "blockId": 2841,
+    "position": {
+     "x": 100,
+     "y": 0
+    },
+    "blockName": "nav_to_url"
+   },
+   {
+    "id": "sleep_home",
+    "label": "Chờ trang tải",
+    "config": {
+     "ms": 3000
+    },
+    "blockId": 2842,
+    "position": {
+     "x": 100,
+     "y": 100
+    },
+    "blockName": "sleep"
+   },
+   {
+    "id": "init_state",
+    "label": "Khởi tạo",
+    "config": {},
+    "blockId": 2886,
+    "position": {
+     "x": 100,
+     "y": 200
+    },
+    "blockName": "fb_newsfeed_init_state"
+   },
+   {
+    "id": "loop_newsfeed",
+    "config": {
+     "loopType": "while",
+     "condition": "vars.newsfeedState && vars.newsfeedState.shouldContinue === true",
+     "maxIterations": 1000
+    },
+    "blockId": 2839,
+    "position": {
+     "x": 100,
+     "y": 300
+    },
+    "blockName": "loop",
+    "systemType": "loop"
+   },
+   {
+    "id": "select_post",
+    "label": "Chọn post",
+    "config": {},
+    "blockId": 2887,
+    "position": {
+     "x": 100,
+     "y": 420
+    },
+    "blockName": "fb_newsfeed_select_next_post"
+   },
+   {
+    "id": "read_post",
+    "label": "Đọc post",
+    "config": {},
+    "blockId": 2888,
+    "position": {
+     "x": 100,
+     "y": 520
+    },
+    "blockName": "fb_newsfeed_read_post"
+   },
+   {
+    "id": "wait_read",
+    "label": "Đọc nội dung",
+    "config": {},
+    "blockId": 2889,
+    "position": {
+     "x": 100,
+     "y": 620
+    },
+    "blockName": "fb_newsfeed_wait_read"
+   },
+   {
+    "id": "check_like",
+    "label": "Check like",
+    "config": {},
+    "blockId": 2890,
+    "position": {
+     "x": 100,
+     "y": 720
+    },
+    "blockName": "fb_newsfeed_check_like"
+   },
+   {
+    "id": "if_like",
+    "config": {
+     "condition": "input.shouldLike === true"
+    },
+    "blockId": 2838,
+    "position": {
+     "x": 100,
+     "y": 820
+    },
+    "blockName": "if_else",
+    "systemType": "ifElse"
+   },
+   {
+    "id": "like_post",
+    "label": "Like post",
+    "config": {},
+    "blockId": 2891,
+    "position": {
+     "x": 0,
+     "y": 920
+    },
+    "blockName": "fb_newsfeed_like_post"
+   },
+   {
+    "id": "merge_like",
+    "config": {
+     "mode": "any"
+    },
+    "blockId": 2840,
+    "position": {
+     "x": 100,
+     "y": 1020
+    },
+    "blockName": "merge",
+    "systemType": "merge"
+   },
+   {
+    "id": "check_comment",
+    "label": "Check comment",
+    "config": {},
+    "blockId": 2892,
+    "position": {
+     "x": 100,
+     "y": 1120
+    },
+    "blockName": "fb_newsfeed_check_comment"
+   },
+   {
+    "id": "if_comment",
+    "config": {
+     "condition": "input.shouldComment === true"
+    },
+    "blockId": 2838,
+    "position": {
+     "x": 100,
+     "y": 1220
+    },
+    "blockName": "if_else",
+    "systemType": "ifElse"
+   },
+   {
+    "id": "comment_open",
+    "label": "Mở comment",
+    "config": {},
+    "blockId": 2893,
+    "position": {
+     "x": 0,
+     "y": 1320
+    },
+    "blockName": "fb_newsfeed_comment_open"
+   },
+   {
+    "id": "comment_focus",
+    "label": "Focus comment",
+    "config": {},
+    "blockId": 2894,
+    "position": {
+     "x": 0,
+     "y": 1420
+    },
+    "blockName": "fb_newsfeed_comment_focus"
+   },
+   {
+    "id": "comment_paste",
+    "label": "Paste comment",
+    "config": {},
+    "blockId": 2895,
+    "position": {
+     "x": 0,
+     "y": 1520
+    },
+    "blockName": "fb_newsfeed_comment_paste"
+   },
+   {
+    "id": "comment_submit",
+    "label": "Submit comment",
+    "config": {},
+    "blockId": 2896,
+    "position": {
+     "x": 0,
+     "y": 1620
+    },
+    "blockName": "fb_newsfeed_comment_submit"
+   },
+   {
+    "id": "comment_close",
+    "label": "Đóng dialog",
+    "config": {},
+    "blockId": 2897,
+    "position": {
+     "x": 0,
+     "y": 1720
+    },
+    "blockName": "fb_newsfeed_comment_close_dialog"
+   },
+   {
+    "id": "merge_comment",
+    "config": {
+     "mode": "any"
+    },
+    "blockId": 2840,
+    "position": {
+     "x": 100,
+     "y": 1820
+    },
+    "blockName": "merge",
+    "systemType": "merge"
+   },
+   {
+    "id": "advance_cursor",
+    "label": "Cập nhật loop",
+    "config": {},
+    "blockId": 2898,
+    "position": {
+     "x": 100,
+     "y": 1920
+    },
+    "blockName": "fb_newsfeed_advance_cursor"
+   },
+   {
+    "id": "finalize",
+    "label": "Tổng kết",
+    "config": {},
+    "blockId": 2899,
+    "position": {
+     "x": 300,
+     "y": 420
+    },
+    "blockName": "fb_newsfeed_finalize"
+   }
+  ],
+  "edges": [
+   {
+    "id": "e-nav-sleep",
+    "source": "nav_home",
+    "target": "sleep_home"
+   },
+   {
+    "id": "e-sleep-init",
+    "source": "sleep_home",
+    "target": "init_state"
+   },
+   {
+    "id": "e-init-loop",
+    "source": "init_state",
+    "target": "loop_newsfeed"
+   },
+   {
+    "id": "e-loop-select-body",
+    "source": "loop_newsfeed",
+    "target": "select_post",
+    "sourceHandle": "body"
+   },
+   {
+    "id": "e-loop-finalize-done",
+    "source": "loop_newsfeed",
+    "target": "finalize",
+    "sourceHandle": "done"
+   },
+   {
+    "id": "e-select-read",
+    "source": "select_post",
+    "target": "read_post"
+   },
+   {
+    "id": "e-read-wait",
+    "source": "read_post",
+    "target": "wait_read"
+   },
+   {
+    "id": "e-wait-check-like",
+    "source": "wait_read",
+    "target": "check_like"
+   },
+   {
+    "id": "e-check-like-if",
+    "source": "check_like",
+    "target": "if_like"
+   },
+   {
+    "id": "e-if-like-true",
+    "source": "if_like",
+    "target": "like_post",
+    "sourceHandle": "true"
+   },
+   {
+    "id": "e-if-like-false",
+    "source": "if_like",
+    "target": "merge_like",
+    "sourceHandle": "false"
+   },
+   {
+    "id": "e-like-merge",
+    "source": "like_post",
+    "target": "merge_like"
+   },
+   {
+    "id": "e-merge-like-check-comment",
+    "source": "merge_like",
+    "target": "check_comment"
+   },
+   {
+    "id": "e-check-comment-if",
+    "source": "check_comment",
+    "target": "if_comment"
+   },
+   {
+    "id": "e-if-comment-true",
+    "source": "if_comment",
+    "target": "comment_open",
+    "sourceHandle": "true"
+   },
+   {
+    "id": "e-if-comment-false",
+    "source": "if_comment",
+    "target": "merge_comment",
+    "sourceHandle": "false"
+   },
+   {
+    "id": "e-comment-open-focus",
+    "source": "comment_open",
+    "target": "comment_focus"
+   },
+   {
+    "id": "e-comment-focus-paste",
+    "source": "comment_focus",
+    "target": "comment_paste"
+   },
+   {
+    "id": "e-comment-paste-submit",
+    "source": "comment_paste",
+    "target": "comment_submit"
+   },
+   {
+    "id": "e-comment-submit-close",
+    "source": "comment_submit",
+    "target": "comment_close"
+   },
+   {
+    "id": "e-comment-close-merge",
+    "source": "comment_close",
+    "target": "merge_comment"
+   },
+   {
+    "id": "e-merge-comment-advance",
+    "source": "merge_comment",
+    "target": "advance_cursor"
+   }
+  ]
+ },
+ "legacyWorkflowId": 238,
+ "legacySameShape": true,
+ "blocks": [
+  {
+   "id": 2841,
+   "name": "[engine] nav_to_url",
+   "md5": "d4c57e147ff32ee34f078054b8ee2e93",
+   "code": "await page.navigate(input.url || vars.url || '')\r\nreturn { currentUrl: page.getURL() }"
+  },
+  {
+   "id": 2842,
+   "name": "[engine] sleep",
+   "md5": "8df12ecd2bde4c3d195bb886b3c0df79",
+   "code": "await helpers.sleep(Number(input.ms || 1000), signal)\r\nreturn {}"
+  },
+  {
+   "id": 2886,
+   "name": "[engine] fb_newsfeed_init_state",
+   "md5": "b37265faa06b09328f03cf396cada23f",
+   "code": "\nconst timeMinutes = Math.max(1, Math.floor(Number(vars.newsfeedTimeMinutes || input.newsfeedTimeMinutes || 20)))\nconst likeEnabled = vars.enablePostLike === true || input.enablePostLike === true\nconst commentEnabled = vars.enableComment === true || input.enableComment === true\nconst likeKind = String(vars.newsfeedLikeKind || input.newsfeedLikeKind || '').trim()\nconst commentKind = String(vars.newsfeedCommentKind || input.newsfeedCommentKind || '').trim()\nconst likeLimit = likeEnabled ? Math.max(0, Math.floor(Number(vars.newsfeedLikeLimit ?? input.newsfeedLikeLimit ?? 10))) : 0\nconst commentLimit = commentEnabled ? Math.max(0, Math.floor(Number(vars.newsfeedCommentLimit ?? input.newsfeedCommentLimit ?? 10))) : 0\nconst allowLike = vars.allowNewsfeedLike !== false\nconst allowComment = vars.allowNewsfeedComment !== false\nconst remainingLike = allowLike ? likeLimit : 0\nconst remainingComment = allowComment ? commentLimit : 0\n\nvars.newsfeedState = {\n  startedAt: Date.now(),\n  maxMs: timeMinutes * 60000,\n  cursor: 0,\n  lastCount: 0,\n  stepDelayMs: 1000,\n  loadPostDelayMs: 5000,\n  actionGapSeconds: 4,\n  tcRead: 3,\n  timeRead100WordsMin: 20,\n  tcWrite: 3,\n  timeWrite100WordsMin: 90,\n  likeEnabled,\n  commentEnabled,\n  likeKind,\n  commentKind,\n  commentContent: String(vars.newsfeedCommentContent || input.newsfeedCommentContent || ''),\n  commentUseAI: vars.newsfeedCommentUseAI === true || input.newsfeedCommentUseAI === true,\n  remainingLike,\n  remainingComment,\n  likeDone: 0,\n  commentDone: 0,\n  shouldContinue: remainingLike > 0 || remainingComment > 0,\n  currentPost: null\n}\nhelpers.log('Bắt đầu lướt newsfeed trong ' + timeMinutes + ' phút')\nreturn {\n  ok: true,\n  shouldContinue: vars.newsfeedState.shouldContinue,\n  remainingLike,\n  remainingComment\n}\n"
+  },
+  {
+   "id": 2887,
+   "name": "[engine] fb_newsfeed_select_next_post",
+   "md5": "0210577bdd0ad903ec293a4c049cd999",
+   "code": "\nconst state = vars.newsfeedState || {}\nif (state.shouldContinue !== true) return { hasPost: false, skipped: true }\n\nconst selectors = {\n  post: await helpers.element('fb_newsfeed_post')\n}\n\nconst result = await page.evaluate(`\n  const selector = __args[0];\n  const cursor = Number(__args[1] || 0);\n  const batchIdArg = String(__args[2] || '');\n  const batchIndexArg = Number(__args[3] || 0);\n  const batchSizeArg = Number(__args[4] || 0);\n  const loadPostDelayMs = Number(__args[5] || 5000);\n\n  function delay(ms) {\n    return new Promise(resolve => setTimeout(resolve, ms));\n  }\n  function xpathAll(xpath, root) {\n    const out = [];\n    const result = document.evaluate(xpath, root || document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < result.snapshotLength; i++) out.push(result.snapshotItem(i));\n    return out.filter(Boolean);\n  }\n  function clearCurrent() {\n    try {\n      document.querySelectorAll('[data-aka-newsfeed-current=\"1\"]').forEach(el => el.removeAttribute('data-aka-newsfeed-current'));\n    } catch {}\n  }\n  function clearBatch() {\n    try {\n      document.querySelectorAll('[data-aka-newsfeed-batch-id]').forEach(el => {\n        el.removeAttribute('data-aka-newsfeed-batch-id');\n        el.removeAttribute('data-aka-newsfeed-batch-index');\n        el.removeAttribute('data-aka-newsfeed-batch-raw-index');\n      });\n    } catch {}\n  }\n  function makeBatchId() {\n    return 'batch-' + Date.now() + '-' + Math.floor(Math.random() * 1000000);\n  }\n  function findBatchPost(batchId, batchIndex) {\n    return document.querySelector('[data-aka-newsfeed-batch-id=\"' + batchId + '\"][data-aka-newsfeed-batch-index=\"' + batchIndex + '\"]');\n  }\n\n  let batchId = batchIdArg;\n  let batchIndex = batchIndexArg;\n  let batchSize = batchSizeArg;\n  let batchRawCount = Number(__args[6] || 0);\n  let batchStartCursor = cursor;\n\n  if (!batchId || batchIndex >= batchSize) {\n    clearBatch();\n    clearCurrent();\n    let posts = xpathAll(selector, document);\n    if (posts.length === 0) {\n      return { hasPost: false, total: 0, postIndex: cursor + 1, nextCursor: cursor, batchId: '', batchIndex: 0, batchSize: 0, batchRawCount: 0, batchStartCursor: cursor };\n    }\n\n    if (cursor >= posts.length) {\n      posts[posts.length - 1].scrollIntoView(true);\n      await delay(loadPostDelayMs);\n      posts = xpathAll(selector, document);\n    }\n\n    if (cursor >= posts.length) {\n      return { hasPost: false, total: posts.length, postIndex: cursor + 1, nextCursor: cursor, batchId: '', batchIndex: 0, batchSize: 0, batchRawCount: posts.length, batchStartCursor: cursor };\n    }\n\n    batchId = makeBatchId();\n    batchIndex = 0;\n    batchStartCursor = cursor;\n    batchRawCount = posts.length;\n    batchSize = Math.max(0, posts.length - cursor);\n\n    for (let i = cursor; i < posts.length; i++) {\n      const post = posts[i];\n      post.setAttribute('data-aka-newsfeed-batch-id', batchId);\n      post.setAttribute('data-aka-newsfeed-batch-index', String(i - cursor));\n      post.setAttribute('data-aka-newsfeed-batch-raw-index', String(i));\n    }\n  }\n\n  const post = findBatchPost(batchId, batchIndex);\n  const postIndex = batchStartCursor + batchIndex + 1;\n  const nextBatchIndex = batchIndex + 1;\n  if (!post) {\n    clearCurrent();\n    return {\n      hasPost: true,\n      readablePost: false,\n      skipped: true,\n      skipReason: 'Không tìm thấy post newsfeed trong batch hiện tại',\n      total: batchRawCount,\n      postIndex,\n      nextCursor: cursor,\n      batchId,\n      batchIndex: nextBatchIndex,\n      batchSize,\n      batchRawCount,\n      batchStartCursor\n    };\n  }\n  clearCurrent();\n  post.setAttribute('data-aka-newsfeed-current', '1');\n  post.scrollIntoView(false);\n  return {\n    hasPost: true,\n    total: batchRawCount,\n    postIndex,\n    nextCursor: cursor,\n    batchId,\n    batchIndex: nextBatchIndex,\n    batchSize,\n    batchRawCount,\n    batchStartCursor\n  };\n`, selectors.post, state.cursor, state.newsfeedBatchId || '', state.newsfeedBatchIndex || 0, state.newsfeedBatchSize || 0, state.loadPostDelayMs, state.newsfeedBatchRawCount || 0).catch(() => ({\n  hasPost: false,\n  total: Number(state.lastCount || 0),\n  postIndex: Number(state.cursor || 0) + 1,\n  nextCursor: Number(state.cursor || 0),\n  batchId: '',\n  batchIndex: 0,\n  batchSize: 0,\n  batchRawCount: Number(state.lastCount || 0),\n  batchStartCursor: Number(state.cursor || 0)\n}))\n\nstate.newsfeedBatchId = String(result.batchId || '')\nstate.newsfeedBatchIndex = Number(result.batchIndex || 0)\nstate.newsfeedBatchSize = Number(result.batchSize || 0)\nstate.newsfeedBatchRawCount = Number(result.batchRawCount || result.total || 0)\nstate.newsfeedBatchStartCursor = Number(result.batchStartCursor ?? state.cursor ?? 0)\nstate.newsfeedCurrentBatchId = result.hasPost === true ? String(result.batchId || '') : ''\nstate.newsfeedCurrentBatchIndex = result.hasPost === true ? Math.max(0, Number(result.batchIndex || 1) - 1) : -1\nstate.lastCount = Number(result.total || state.lastCount || 0)\nif (result.hasPost !== true) {\n  state.shouldContinue = false\n  state.currentPost = null\n  helpers.log('Không có post newsfeed mới để xử lý')\n}\nreturn result\n"
+  },
+  {
+   "id": 2888,
+   "name": "[engine] fb_newsfeed_read_post",
+   "md5": "8231de8d27d4a8ef9d2ad5c9441fd2e0",
+   "code": "\nif (input.hasPost !== true) return { hasPost: false }\nconst state = vars.newsfeedState || {}\nconst selectors = {\n  author: await helpers.element('fb_newsfeed_post_author_link'),\n  seeMore: await helpers.element('fb_newsfeed_see_more'),\n  content: await helpers.element('fb_newsfeed_post_content')\n}\n\nconst result = await page.evaluate(`\n  const selectors = __args[0];\n  const stepDelayMs = Number(__args[1] || 1000);\n\n  function delay(ms) {\n    return new Promise(resolve => setTimeout(resolve, ms));\n  }\n  function xpathOne(xpath, root) {\n    const result = document.evaluate(xpath, root || document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    return result.singleNodeValue || null;\n  }\n  function extractUid(href) {\n    const raw = String(href || '').trim();\n    try {\n      const url = new URL(raw, 'https://www.facebook.com');\n      const id = url.searchParams.get('id');\n      if (id) return id;\n      const parts = url.pathname.split('/').filter(Boolean);\n      return parts.length > 0 ? parts[parts.length - 1] : raw;\n    } catch {\n      return raw;\n    }\n  }\n\n  try {\n    const post = document.querySelector('[data-aka-newsfeed-current=\"1\"]');\n    if (!post) return { hasPost: true, readablePost: false, skipReason: 'Không tìm thấy post newsfeed hiện tại' };\n\n    const author = xpathOne(selectors.author, post);\n    if (!author) return { hasPost: true, readablePost: false, skipReason: 'Không tìm thấy tác giả post newsfeed' };\n\n    const seeMore = xpathOne(selectors.seeMore, post);\n    if (seeMore) {\n      seeMore.click();\n      await delay(stepDelayMs);\n    }\n\n    const contentEl = xpathOne(selectors.content, post);\n    if (!contentEl) return { hasPost: true, readablePost: false, skipReason: 'Không tìm thấy nội dung post newsfeed' };\n\n    const targetName = (author.innerText || author.textContent || '').trim();\n    const targetHref = author.getAttribute('href') || '';\n    const postContent = (contentEl.innerText || contentEl.textContent || '').trim();\n    const targetUid = extractUid(targetHref);\n    return {\n      hasPost: true,\n      readablePost: true,\n      targetName,\n      targetUid,\n      targetHref,\n      postContent\n    };\n  } catch (e) {\n    return { hasPost: true, readablePost: false, skipReason: e && e.message ? e.message : String(e) };\n  }\n`, selectors, state.stepDelayMs)\n\nif (result.readablePost !== true) {\n  state.currentPost = null\n  helpers.log('Bỏ qua post newsfeed: ' + (result.skipReason || 'không đọc được post'))\n  return result\n}\n\nstate.currentPost = result\nreturn result\n"
+  },
+  {
+   "id": 2889,
+   "name": "[engine] fb_newsfeed_wait_read",
+   "md5": "1e24e978e34b08b778d66075ef25fb89",
+   "code": "\nif (input.hasPost !== true || input.readablePost !== true) return input\nconst state = vars.newsfeedState || {}\nconst content = String(input.postContent || state.currentPost?.postContent || '')\nconst wordCount = content ? content.split(' ').filter(Boolean).length : 0\nconst tc = helpers.randomBetween(1, Number(state.tcRead || 3))\nconst per100 = helpers.randomBetween(Number(state.timeRead100WordsMin || 20), Number(state.timeRead100WordsMin || 20) * 2)\nconst sleepMs = (tc + Math.floor(per100 * wordCount / 100)) * 1000\nawait helpers.sleep(sleepMs, signal)\nreturn { ...input, readSleepMs: sleepMs }\n"
+  },
+  {
+   "id": 2890,
+   "name": "[engine] fb_newsfeed_check_like",
+   "md5": "94d7b477f6bd6b49698b44bb0fa650ca",
+   "code": "// Centralized AI chat/check via ai_using.\nconst __aiChatUsingCode = \"fb_newsfeed_check_like\";\nconst __extractAIText = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'string') return value.trim();\n  if (typeof value === 'number' || typeof value === 'boolean') return String(value).trim();\n  if (Array.isArray(value)) return value.map(__extractAIText).filter(Boolean).join('\\n').trim();\n  if (typeof value === 'object') {\n    const data = value;\n    const direct = data.content ?? data.data ?? data.Data ?? data.text ?? data.output ?? data.response ?? data.message ?? data.Message ?? data.answer ?? data.result;\n    if (direct !== undefined && direct !== null && direct !== value) {\n      const directText = __extractAIText(direct);\n      if (directText) return directText;\n    }\n    try { return JSON.stringify(value); } catch { return String(value); }\n  }\n  return String(value || '').trim();\n};\nconst __callCentralAI = async (usingCode, payload) => {\n  if (!usingCode) throw new Error('Thiếu mã cấu hình AI');\n  if (typeof helpers.callAIUsing !== 'function') throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  const result = await helpers.callAIUsing(usingCode, payload || {});\n  if (result && result.unsupported) throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  if (!result || result.ok !== true) throw new Error(String(result && result.error ? result.error : 'AI lỗi'));\n  return result;\n};\nconst __callAIText = async (usingCode, payload) => {\n  const result = await __callCentralAI(usingCode, payload);\n  return __extractAIText(result && (result.content ?? result.data ?? result.text ?? result.output ?? result.response ?? result.rawResponse ?? result));\n};\nconst __callAIChatContent = async (question) => {\n  const text = String(question || '');\n  return await __callAIText(__aiChatUsingCode, {\n    question: text,\n    content: text,\n    source: 'aka_agent'\n  });\n};\n\n\nconst state = vars.newsfeedState || {}\nconst post = state.currentPost || {}\nif (input.hasPost !== true || input.readablePost !== true || state.remainingLike <= 0) return { shouldLike: false }\nif (!state.likeKind) {\n  state.remainingLike = 0\n  return { shouldLike: false }\n}\nconst postContent = String(post.postContent || '').trim()\nif (!postContent) return { shouldLike: false }\n\ntry {\n  const question = 'Bài viết sau có tính chất \"' + state.likeKind + '\" không? Chỉ trả lời có hoặc không.\\\\n\\\\n' + postContent\n  const data = await __callAIChatContent(question)\n  const text = String(data || '').toLowerCase()\n  const isNegative = text.includes('không') || text.includes('khong') || text.includes('no') || text.includes('false') || text.includes('không phù hợp') || text.includes('khong phu hop')\n  const ok = !isNegative && (text.includes('có') || text.includes('yes') || text.includes('true') || text.includes('đúng') || text.includes('dung') || text.includes('phù hợp') || text.includes('phu hop'))\n  return { shouldLike: ok, likeAiText: String(data || '') }\n} catch (e) {\n  helpers.log('AI check like newsfeed lỗi, bỏ qua like: ' + (e && e.message ? e.message : String(e)))\n  return { shouldLike: false }\n}\n"
+  },
+  {
+   "id": 2891,
+   "name": "[engine] fb_newsfeed_like_post",
+   "md5": "574f7c5c2a81bae0cde37f68a0cad089",
+   "code": "\nconst state = vars.newsfeedState || {}\nconst post = state.currentPost || {}\nconst shouldRunLike = input.shouldLike === true || input.conditionResult === true || input.branch === 'true'\nif (shouldRunLike !== true || state.remainingLike <= 0) return { liked: false }\nconst selectors = { like: await helpers.element('fb_newsfeed_like_button') }\nconst actionGap = helpers.randomBetween(Number(state.actionGapSeconds || 4) * 600, Number(state.actionGapSeconds || 4) * 1400)\n\nconst result = await page.evaluate(`\n  const selector = __args[0];\n  const stepDelayMs = Number(__args[1] || 1000);\n  const actionGap = Number(__args[2] || 0);\n  const batchId = String(__args[3] || '');\n  const batchIndex = Number(__args[4]);\n  function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\n  function xpathOne(xpath, root) {\n    const result = document.evaluate(xpath, root || document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    return result.singleNodeValue || null;\n  }\n  function findCurrentPost() {\n    const current = document.querySelector('[data-aka-newsfeed-current=\"1\"]');\n    if (current) return current;\n    if (batchId && batchIndex >= 0) {\n      return document.querySelector('[data-aka-newsfeed-batch-id=\"' + batchId + '\"][data-aka-newsfeed-batch-index=\"' + batchIndex + '\"]');\n    }\n    return null;\n  }\n  try {\n    const post = findCurrentPost();\n    if (!post) return { clicked: false, skipReason: 'Không tìm thấy post newsfeed hiện tại' };\n    const likeBtn = xpathOne(selector, post);\n    if (!likeBtn) return { clicked: false, skipReason: 'Không tìm thấy nút Thích trong post hiện tại' };\n    likeBtn.scrollIntoView(false);\n    await delay(stepDelayMs);\n    likeBtn.click();\n    await delay(stepDelayMs + actionGap);\n    return { clicked: true };\n  } catch (e) {\n    return { clicked: false, skipReason: e && e.message ? e.message : String(e) };\n  }\n`, selectors.like, state.stepDelayMs, actionGap, state.newsfeedCurrentBatchId || '', Number(state.newsfeedCurrentBatchIndex ?? -1)).catch(e => ({\n  clicked: false,\n  skipReason: e && e.message ? e.message : String(e)\n}))\n\nif (result.clicked !== true) {\n  const skipReason = result.skipReason || 'không tìm thấy hoặc không click được nút Thích'\n  helpers.log('Bỏ qua like newsfeed: ' + skipReason)\n  return { liked: false, skipReason }\n}\n\nstate.remainingLike = Math.max(0, Number(state.remainingLike || 0) - 1)\nstate.likeDone = Number(state.likeDone || 0) + 1\nhelpers.log('Đã like bài newsfeed của ' + (post.targetName || 'người đăng'))\nreturn {\n  liked: true,\n  targetName: post.targetName || '',\n  targetUid: post.targetUid || '',\n  postContent: post.postContent || ''\n}\n"
+  },
+  {
+   "id": 2892,
+   "name": "[engine] fb_newsfeed_check_comment",
+   "md5": "9105a60844ad6defe21c828ef004c795",
+   "code": "// Centralized AI chat/check via ai_using.\nconst __aiChatUsingCode = \"fb_newsfeed_check_comment\";\nconst __extractAIText = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'string') return value.trim();\n  if (typeof value === 'number' || typeof value === 'boolean') return String(value).trim();\n  if (Array.isArray(value)) return value.map(__extractAIText).filter(Boolean).join('\\n').trim();\n  if (typeof value === 'object') {\n    const data = value;\n    const direct = data.content ?? data.data ?? data.Data ?? data.text ?? data.output ?? data.response ?? data.message ?? data.Message ?? data.answer ?? data.result;\n    if (direct !== undefined && direct !== null && direct !== value) {\n      const directText = __extractAIText(direct);\n      if (directText) return directText;\n    }\n    try { return JSON.stringify(value); } catch { return String(value); }\n  }\n  return String(value || '').trim();\n};\nconst __callCentralAI = async (usingCode, payload) => {\n  if (!usingCode) throw new Error('Thiếu mã cấu hình AI');\n  if (typeof helpers.callAIUsing !== 'function') throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  const result = await helpers.callAIUsing(usingCode, payload || {});\n  if (result && result.unsupported) throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  if (!result || result.ok !== true) throw new Error(String(result && result.error ? result.error : 'AI lỗi'));\n  return result;\n};\nconst __callAIText = async (usingCode, payload) => {\n  const result = await __callCentralAI(usingCode, payload);\n  return __extractAIText(result && (result.content ?? result.data ?? result.text ?? result.output ?? result.response ?? result.rawResponse ?? result));\n};\nconst __callAIChatContent = async (question) => {\n  const text = String(question || '');\n  return await __callAIText(__aiChatUsingCode, {\n    question: text,\n    content: text,\n    source: 'aka_agent'\n  });\n};\n\n\nconst state = vars.newsfeedState || {}\nconst post = state.currentPost || {}\nif (!post || post.readablePost !== true || state.remainingComment <= 0) return { shouldComment: false }\nif (!state.commentKind) {\n  state.remainingComment = 0\n  return { shouldComment: false }\n}\nconst postContent = String(post.postContent || '').trim()\nif (!postContent) return { shouldComment: false }\n\nasync function aiChat(question) {\n  return await __callAIChatContent(question)\n}\n\nlet shouldComment = false\ntry {\n  const checkQuestion = 'Bài viết sau có tính chất \"' + state.commentKind + '\" không? Chỉ trả lời có hoặc không.\\\\n\\\\n' + postContent\n  const checkText = (await aiChat(checkQuestion)).toLowerCase()\n  const isNegative = checkText.includes('không') || checkText.includes('khong') || checkText.includes('no') || checkText.includes('false') || checkText.includes('không phù hợp') || checkText.includes('khong phu hop')\n  shouldComment = !isNegative && (checkText.includes('có') || checkText.includes('yes') || checkText.includes('true') || checkText.includes('đúng') || checkText.includes('dung') || checkText.includes('phù hợp') || checkText.includes('phu hop'))\n} catch (e) {\n  helpers.log('AI check comment newsfeed lỗi, bỏ qua comment: ' + (e && e.message ? e.message : String(e)))\n  return { shouldComment: false }\n}\nif (!shouldComment) return { shouldComment: false }\n\nlet text\nif (typeof helpers.prepareCampaignContent === 'function') {\n  const prepared = await helpers.prepareCampaignContent({\n    kind: 'newsfeed_comment', postContent, postName: String(post.targetName || '')\n  })\n  text = prepared.content\n  vars.contentVariantIndex = prepared.variantIndex\n} else {\nconst variants = helpers.splitVariants(String(state.commentContent || ''))\ntext = helpers.cycleVariant(variants, Number(state.commentDone || 0))\nif (state.commentUseAI === true) {\n  try {\n    const rawPrompt = String(state.commentContent || '')\n      .replace(/\\[post\\]/gi, postContent)\n      .replace(/\\[name_post\\]/gi, String(post.targetName || ''))\n    const prompt = rawPrompt.trim() || ('Viết một bình luận ngắn, tự nhiên cho bài viết sau:\\\\n' + postContent)\n    const aiText = (await aiChat(prompt)).trim()\n    if (aiText) text = aiText\n  } catch (e) {\n    helpers.log('AI tạo comment newsfeed lỗi, dùng nội dung dự phòng: ' + (e && e.message ? e.message : String(e)))\n  }\n}\n}\nif (!String(text || '').trim()) {\n  const fallback = ['❤', '👍', '👋']\n  text = fallback[helpers.randomBetween(0, fallback.length - 1)]\n}\nstate.commentText = text\nreturn { shouldComment: true, text }\n"
+  },
+  {
+   "id": 2893,
+   "name": "[engine] fb_newsfeed_comment_open",
+   "md5": "6335a9a666cb67bdd6604cd33c9a8e29",
+   "code": "\nconst state = vars.newsfeedState || {}\nconst shouldRunComment = input.shouldComment === true || input.conditionResult === true || input.branch === 'true'\nif (shouldRunComment !== true || state.remainingComment <= 0) return { opened: false }\nconst selectors = { commentButton: await helpers.element('fb_newsfeed_comment_button') }\nconst actionGap = helpers.randomBetween(Number(state.actionGapSeconds || 4) * 600, Number(state.actionGapSeconds || 4) * 1400)\nconst result = await page.evaluate(`\n  const selector = __args[0];\n  const delayMs = Number(__args[1] || 1000) + Number(__args[2] || 0);\n  const batchId = String(__args[3] || '');\n  const batchIndex = Number(__args[4]);\n  function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\n  function xpathOne(xpath, root) {\n    const result = document.evaluate(xpath, root || document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    return result.singleNodeValue || null;\n  }\n  function findCurrentPost() {\n    const current = document.querySelector('[data-aka-newsfeed-current=\"1\"]');\n    if (current) return current;\n    if (batchId && batchIndex >= 0) {\n      return document.querySelector('[data-aka-newsfeed-batch-id=\"' + batchId + '\"][data-aka-newsfeed-batch-index=\"' + batchIndex + '\"]');\n    }\n    return null;\n  }\n  try {\n    const post = findCurrentPost();\n    if (!post) return { opened: false, skipReason: 'Không tìm thấy post newsfeed hiện tại' };\n    const btn = xpathOne(selector, post);\n    if (!btn) return { opened: false, skipReason: 'Không tìm thấy nút Bình luận' };\n    btn.click();\n    await delay(delayMs);\n    return { opened: true };\n  } catch (e) {\n    return { opened: false, skipReason: e && e.message ? e.message : String(e) };\n  }\n`, selectors.commentButton, state.stepDelayMs, actionGap, state.newsfeedCurrentBatchId || '', Number(state.newsfeedCurrentBatchIndex ?? -1))\nif (result.opened !== true && result.skipReason) {\n  helpers.log('Bỏ qua mở comment newsfeed: ' + result.skipReason)\n}\nreturn result\n"
+  },
+  {
+   "id": 2894,
+   "name": "[engine] fb_newsfeed_comment_focus",
+   "md5": "f20fed2c18410ce56c64eba954f019b5",
+   "code": "\nconst state = vars.newsfeedState || {}\nif (input.opened !== true) return { focused: false }\nconst selectors = {\n  commentButton: await helpers.element('fb_newsfeed_comment_button'),\n  dialog: await helpers.element('fb_newsfeed_dialog'),\n  dialogInput: await helpers.element('fb_newsfeed_dialog_comment_input'),\n  postInput: await helpers.element('fb_newsfeed_comment_input'),\n  closeDialog: await helpers.element('fb_newsfeed_close_dialog')\n}\nconst result = await page.evaluate(`\n  const selectors = __args[0];\n  const stepDelayMs = Number(__args[1] || 1000);\n  const batchId = String(__args[2] || '');\n  const batchIndex = Number(__args[3]);\n  function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\n  function xpathOne(xpath, root) {\n    const result = document.evaluate(xpath, root || document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    return result.singleNodeValue || null;\n  }\n  function findCurrentPost() {\n    const current = document.querySelector('[data-aka-newsfeed-current=\"1\"]');\n    if (current) return current;\n    if (batchId && batchIndex >= 0) {\n      return document.querySelector('[data-aka-newsfeed-batch-id=\"' + batchId + '\"][data-aka-newsfeed-batch-index=\"' + batchIndex + '\"]');\n    }\n    return null;\n  }\n  try {\n    const currentPost = findCurrentPost();\n    if (!currentPost) return { focused: false, skipReason: 'Không tìm thấy post newsfeed hiện tại' };\n\n    const dialog = xpathOne(selectors.dialog, document);\n    const root = dialog || currentPost;\n\n    const cmtBtn = xpathOne(selectors.commentButton, root);\n    if (cmtBtn) {\n      cmtBtn.click();\n      await delay(stepDelayMs + 500);\n    }\n\n    let isDialog = true;\n    let input = xpathOne(selectors.dialogInput, document);\n    if (!input) {\n      isDialog = false;\n      input = xpathOne(selectors.postInput, root);\n    }\n    if (!input) return { focused: false, skipReason: 'Không tìm thấy ô nhập comment' };\n\n    try { document.querySelectorAll('[data-aka-newsfeed-comment-input=\"1\"]').forEach(el => el.removeAttribute('data-aka-newsfeed-comment-input')); } catch {}\n    input.setAttribute('data-aka-newsfeed-comment-input', '1');\n    input.scrollIntoView(false);\n    window.scrollBy(0, 200);\n    try { input.click(); } catch {}\n    await delay(stepDelayMs);\n    if (!isDialog) {\n      try {\n        const closeBtn = xpathOne(selectors.closeDialog, document);\n        if (closeBtn) {\n          closeBtn.click();\n          await delay(stepDelayMs);\n        }\n      } catch {}\n    }\n    return { focused: true, isDialog };\n  } catch (e) {\n    return { focused: false, skipReason: e && e.message ? e.message : String(e) };\n  }\n`, selectors, state.stepDelayMs, state.newsfeedCurrentBatchId || '', Number(state.newsfeedCurrentBatchIndex ?? -1))\nif (result.focused !== true && result.skipReason) {\n  helpers.log('Bỏ qua focus comment newsfeed: ' + result.skipReason)\n}\nreturn result\n"
+  },
+  {
+   "id": 2895,
+   "name": "[engine] fb_newsfeed_comment_paste",
+   "md5": "91a6dcba5d1b6ce801087b0a4406e0cc",
+   "code": "\nconst state = vars.newsfeedState || {}\nconst text = String(state.commentText || '').replace(/\\t/g, '      ')\nif (input.focused !== true || !text.trim()) return { pasted: false, text }\nconst inputSelector = '[data-aka-newsfeed-comment-input=\"1\"]'\ntry {\n  await page.waitForSelector(inputSelector, { timeout: 8000 })\n  await page.click(inputSelector)\n  await helpers.sleep(1000, signal)\n  await page.fill(inputSelector, text)\n  await helpers.sleep(1000, signal)\n} catch (e) {\n  const skipReason = e && e.message ? e.message : String(e)\n  helpers.log('Bỏ qua nhập comment newsfeed: ' + skipReason)\n  return { pasted: false, text, skipReason }\n}\nconst wordCount = text ? text.split(' ').filter(Boolean).length : 0\nconst tc = helpers.randomBetween(1, Number(state.tcWrite || 3))\nconst per100 = helpers.randomBetween(Number(state.timeWrite100WordsMin || 90), Number(state.timeWrite100WordsMin || 90) * 2)\nconst sleepMs = (tc + Math.floor(per100 * wordCount / 100)) * 1000\nawait helpers.sleep(sleepMs, signal)\nreturn { pasted: true, typed: true, text, writeSleepMs: sleepMs }\n"
+  },
+  {
+   "id": 2896,
+   "name": "[engine] fb_newsfeed_comment_submit",
+   "md5": "183af4001118b2caf939ff3f9e1c0a22",
+   "code": "// Read only after comment submit/settle and the existing frequency-limit check.\n// Missing links do not retry the comment or change its successful result.\nasync function getFirstCommentUrl() {\n  try {\n    const selector = await helpers.element('fb_comment_permalink')\n    return await page.evaluate(`\n      const link = document.evaluate(__args[0], document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;\n      const raw = link ? String(link.href || link.getAttribute('href') || '').trim() : '';\n      if (!raw) return '';\n      try {\n        const url = new URL(raw, 'https://www.facebook.com');\n        // Keep comment/reply and post routing parameters; remove tracking only.\n        for (const key of Array.from(url.searchParams.keys())) {\n          if (key.startsWith('__') || key.startsWith('utm_') ||\n              ['fbclid', 'mibextid', 'ref', 'refid', 'refsrc', 'locale'].includes(key)) {\n            url.searchParams.delete(key);\n          }\n        }\n        return url.toString();\n      } catch {\n        return raw;\n      }\n    `, selector)\n  } catch (error) {\n    if (signal.aborted) throw error\n    return ''\n  }\n}\n\nconst state = vars.newsfeedState || {}\nconst post = state.currentPost || {}\nconst text = String(input.text || state.commentText || '')\nif (input.pasted !== true || state.remainingComment <= 0) return { commented: false, text }\nconst commentFrequencyLimitMessage = 'Facebook báo giới hạn tần suất comment'\n\nasync function hasVisibleElement(selector) {\n  return await page.evaluate(`\n    const selector = __args[0];\n\n    function isVisible(el) {\n      if (!el) return false;\n      const style = window.getComputedStyle(el);\n      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;\n      const rect = el.getBoundingClientRect();\n      return rect.width > 0 && rect.height > 0;\n    }\n\n    function xpathAll(xpath) {\n      const out = [];\n      if (!xpath) return out;\n      try {\n        const result = document.evaluate(xpath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n        for (let i = 0; i < result.snapshotLength; i++) {\n          const item = result.snapshotItem(i);\n          if (item) out.push(item);\n        }\n      } catch {}\n      return out;\n    }\n\n    return xpathAll(selector).some(isVisible);\n  `, selector);\n}\n\nasync function throwIfCommentFrequencyLimited() {\n  const frequencyLimitError = await helpers.element('GroupPostFrequencyLimitError');\n  const hasFrequencyLimitError = await hasVisibleElement(frequencyLimitError);\n  if (hasFrequencyLimitError) {\n    helpers.log(commentFrequencyLimitMessage);\n    throw new Error(commentFrequencyLimitMessage);\n  }\n}\n\nconst inputSelector = '[data-aka-newsfeed-comment-input=\"1\"]'\ntry {\n  await page.waitForSelector(inputSelector, { timeout: 8000 })\n  await page.click(inputSelector)\n  await helpers.sleep(500, signal)\n  await page.press('Enter')\n  await helpers.sleep(10000, signal)\n  await throwIfCommentFrequencyLimited()\n} catch (e) {\n  const skipReason = e && e.message ? e.message : String(e)\n  if (skipReason.includes(commentFrequencyLimitMessage)) throw e\n  helpers.log('Bỏ qua submit comment newsfeed: ' + skipReason)\n  return { commented: false, text, skipReason }\n}\nconst commentUrl = await getFirstCommentUrl()\nstate.remainingComment = Math.max(0, Number(state.remainingComment || 0) - 1)\nstate.commentDone = Number(state.commentDone || 0) + 1\nhelpers.log('Đã comment bài newsfeed của ' + (post.targetName || 'người đăng'))\nreturn {\n  commented: true,\n  commentUrl,\n  text,\n  targetName: post.targetName || '',\n  targetUid: post.targetUid || '',\n  postContent: post.postContent || ''\n}\n"
+  },
+  {
+   "id": 2897,
+   "name": "[engine] fb_newsfeed_comment_close_dialog",
+   "md5": "3d274008eed248e013028c1e09e1b243",
+   "code": "\nconst state = vars.newsfeedState || {}\nconst closeDialog = await helpers.element('fb_newsfeed_close_dialog')\nawait page.evaluate(`\n  const selector = __args[0];\n  const stepDelayMs = Number(__args[1] || 1000);\n  function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\n  function xpathOne(xpath, root) {\n    const result = document.evaluate(xpath, root || document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    return result.singleNodeValue || null;\n  }\n  const closeBtn = xpathOne(selector, document);\n  if (closeBtn) {\n    closeBtn.click();\n    await delay(stepDelayMs);\n    return true;\n  }\n  return false;\n`, closeDialog, state.stepDelayMs).catch(() => false)\nreturn { closedDialog: true }\n"
+  },
+  {
+   "id": 2898,
+   "name": "[engine] fb_newsfeed_advance_cursor",
+   "md5": "16887a33d5593b1668af511d36ee5f0a",
+   "code": "\nconst state = vars.newsfeedState || {}\nconst elapsedMs = Date.now() - Number(state.startedAt || Date.now())\nstate.shouldContinue = elapsedMs < Number(state.maxMs || 0) && (Number(state.remainingLike || 0) > 0 || Number(state.remainingComment || 0) > 0)\nif (state.shouldContinue === true) {\n  const batchIndex = Number(state.newsfeedBatchIndex || 0)\n  const batchSize = Number(state.newsfeedBatchSize || 0)\n  if (batchSize > 0 && batchIndex >= batchSize) {\n    const result = await page.evaluate(`\n      const batchId = String(__args[0] || '');\n      const batchSize = Number(__args[1] || 0);\n      const batchRawCount = Number(__args[2] || 0);\n      const loadPostDelayMs = Number(__args[3] || 5000);\n      function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\n      function clearBatch() {\n        try {\n          document.querySelectorAll('[data-aka-newsfeed-batch-id]').forEach(el => {\n            el.removeAttribute('data-aka-newsfeed-batch-id');\n            el.removeAttribute('data-aka-newsfeed-batch-index');\n            el.removeAttribute('data-aka-newsfeed-batch-raw-index');\n          });\n        } catch {}\n      }\n      try {\n        const lastIndex = Math.max(0, batchSize - 1);\n        const lastPost = document.querySelector('[data-aka-newsfeed-batch-id=\"' + batchId + '\"][data-aka-newsfeed-batch-index=\"' + lastIndex + '\"]');\n        if (lastPost) {\n          lastPost.scrollIntoView(true);\n          await delay(loadPostDelayMs);\n        }\n        clearBatch();\n        return { cursor: batchRawCount, batchCleared: true };\n      } catch {\n        clearBatch();\n        return { cursor: batchRawCount, batchCleared: true };\n      }\n    `, state.newsfeedBatchId || '', batchSize, state.newsfeedBatchRawCount || state.lastCount || state.cursor || 0, state.loadPostDelayMs).catch(() => ({\n      cursor: Number(state.newsfeedBatchRawCount || state.lastCount || state.cursor || 0),\n      batchCleared: true\n    }))\n\n    state.cursor = Number(result.cursor || state.cursor || 0)\n    state.newsfeedBatchId = ''\n    state.newsfeedBatchIndex = 0\n    state.newsfeedBatchSize = 0\n    state.newsfeedBatchRawCount = 0\n    state.newsfeedBatchStartCursor = state.cursor\n    state.newsfeedCurrentBatchId = ''\n    state.newsfeedCurrentBatchIndex = -1\n  }\n}\nreturn {\n  shouldContinue: state.shouldContinue,\n  elapsedMs,\n  remainingLike: Number(state.remainingLike || 0),\n  remainingComment: Number(state.remainingComment || 0),\n  likeDone: Number(state.likeDone || 0),\n  commentDone: Number(state.commentDone || 0)\n}\n"
+  },
+  {
+   "id": 2899,
+   "name": "[engine] fb_newsfeed_finalize",
+   "md5": "e50f1dae914863609917bace6b8bff8e",
+   "code": "\nconst state = vars.newsfeedState || {}\nreturn {\n  ok: true,\n  likeDone: Number(state.likeDone || 0),\n  commentDone: Number(state.commentDone || 0),\n  remainingLike: Number(state.remainingLike || 0),\n  remainingComment: Number(state.remainingComment || 0)\n}\n"
+  }
+ ],
+ "elements": {
+  "GroupPostFrequencyLimitError": "//*[contains(.,'giới hạn tần suất bạn đăng bài')]",
+  "fb_comment_box_at_n": "(//div[@aria-label='Viết bình luận...' or @aria-label='Write a comment...' or @aria-label='Write a comment' or @aria-label='Viết bình luận' or contains(@aria-label,'Comment') or contains(@aria-label,'Bình luận về')]|//*[@role='button' and .='Bình luận'])[${n}]",
+  "fb_comment_dialog_textbox": "//*[@role='dialog']//*[@role='textbox' and (contains(@aria-label,'Bình luận') or contains(@aria-label,'bình luận') or contains(@aria-label,'Comment') or contains(@aria-label,'comment') or contains(@aria-label,'Trả lời') or contains(@aria-label,'trả lời'))]",
+  "fb_comment_in_post_btn": ".//*[@role='button' and (.='Bình luận' or .='Comment' or contains(@aria-label,'Comment') or contains(@aria-label,'Bình luận về'))]",
+  "fb_comment_permalink": "(//*[@role='dialog' and not(@aria-label='Thông báo') and not(@aria-label='Messenger')])[1]//*[@role='article' and .//*[@class='xt0psk2']]//a[contains(@href,'comment_id=') or contains(@href,'reply_comment_id=')]",
+  "fb_comment_textbox_at_n": "(//div[@aria-label='Viết bình luận...' or @aria-label='Write a comment...' or @aria-label='Write a comment' or @aria-label='Viết bình luận']|//*[@role='button' and .='Bình luận'])[${n}]",
+  "fb_newsfeed_close_dialog": "//*[@role='dialog']//*[@role='button' and @aria-label='Đóng']|//*[@role='button' and .='Dùng Trang']",
+  "fb_newsfeed_comment_button": ".//*[@role='button' and (.='Bình luận' or contains(@aria-label,'Comment') or contains(@aria-label,'Bình luận về'))]",
+  "fb_newsfeed_comment_input": ".//*[@role='textbox' and (contains(@aria-label,'Bình luận') or contains(@aria-label,'bình luận') or contains(@aria-label,'Comment') or contains(@aria-label,'comment') or contains(@aria-label,'Trả lời') or contains(@aria-label,'trả lời'))]",
+  "fb_newsfeed_comment_submit": ".//*[@role='button' and (@aria-label='Bình luận' or @aria-label='Post comment' or @aria-label='Đăng bình luận') and @tabindex=0]",
+  "fb_newsfeed_dialog": "//*[@role='dialog' and not(@aria-label='Thông báo') and not(@aria-label='Messenger')]",
+  "fb_newsfeed_dialog_comment_input": "//*[@role='dialog']//*[@role='textbox' and (contains(@aria-label,'Bình luận') or contains(@aria-label,'bình luận') or contains(@aria-label,'Comment') or contains(@aria-label,'comment') or contains(@aria-label,'Trả lời') or contains(@aria-label,'trả lời'))]",
+  "fb_newsfeed_like_button": ".//*[@role='button' and (.='Thích' or contains(@aria-label,'Bày tỏ cảm xúc Thích'))]",
+  "fb_newsfeed_post": "//*[@class='x1lliihq']//*[@class='x1lliihq']\n|\n//*[@role='feed']//*[@role='article']",
+  "fb_newsfeed_post_author_link": ".//h2[contains(@class,'html-h2')]//a|.//h3[contains(@class,'html-h3')]//a|.//h4[contains(@class,'html-h4')]//a",
+  "fb_newsfeed_post_content": ".//*[@dir='auto']//*[@data-ad-rendering-role='message' or @data-ad-rendering-role='story_message' or @data-ad-comet-preview='message' or @data-ad-preview='message' or @class='xh8yej3' or @id]",
+  "fb_newsfeed_see_more": ".//*[@role='button' and .='Xem thêm']"
+ }
+}

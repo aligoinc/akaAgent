@@ -189,6 +189,38 @@ Kiểm (03/12, `node scripts/engine-v2-facebook/v711-smoke.cjs`, 23 / 23 đạt)
 - Electron 33.4.11 thật, cửa sổ ẩn cấu hình như `BackgroundPageManager` (offscreen, không hiện), cùng vòng lặp: kết quả như Chromium; bản đang chạy còn
   bấm vào 2 bài đã thích sẵn (thành bỏ thích). Script ở scratchpad phiên, không vào repo.
 
+Kiểm thử lặp (03/12, anh: "Kiểm thử và cải tiến … ít nhất 3 vòng không còn vấn đề"; `scripts/engine-v2-facebook/v711-fuzz.cjs`):
+- Chạy đúng bộ chạy workflow của app (WorkflowEngineV2 + BlockExecutor + PageController thật) trong cửa sổ ẩn Electron 33 cấu hình như
+  `BackgroundPageManager`, với workflow 325 và code mọi block đọc từ production 03/12 (`scripts/fixtures/engine-v2-facebook/v711-workflow325-20261203.json`;
+  workflow 238 cùng cấu trúc). Đồng hồ tăng tốc 60 lần (`v711-fuzz-clock.mjs`).
+- Trang www.facebook.com giả sinh ngẫu nhiên theo hạt giống (`v711-fuzz-feed.cjs`): bài là `role=article` hoặc lớp `x1lliihq` (cả khung bọc cùng lớp,
+  khung bình luận cùng lớp), cuộn cửa sổ hoặc cuộn trong khung riêng, tải thêm khi cuộn hoặc tự tải khi thấy cuối feed, feed không hết / hết sau N bài /
+  hết ngay / nhỏ giọt, gỡ hoặc làm rỗng bài cũ, bài lặp lại sau khi tải lại, bài trùng trong một lần tải, bài đăng lại, bài chưa có tên / đang tải /
+  không chữ / "Xem thêm", bài chia sẻ lồng trong bài, bình luận lồng có nút Thích, 4 kiểu nút Thích (cả kiểu chỉ đổi màu, cố ý không nhận ra được),
+  bình luận tại chỗ / hộp thoại, trang bị chặn, mở trang hỏng, báo giới hạn tần suất. Nội dung / tên / link bài lấy từ bước đọc bài thật (2 mẫu:
+  947 và 204 bài, chỉ đọc, để ngoài repo), cấu hình từ 400 chiến dịch newsfeed thật; 25% kịch bản có cấu hình sai cố ý (số phút "abc", âm, 0, 200.000,
+  số like là chữ / âm).
+- Điều kiện kiểm mỗi kịch bản: không bỏ thích, không thích hai lần, không bấm Thích của bình luận, chỉ bấm / bình luận đúng bài đang xử lý, dòng lịch sử
+  ghi đúng người đăng và nội dung bài đã bấm, không quá số like / comment đặt, không quay rỗng, feed không hết mà báo hết bài là lỗi, không thấy nút
+  Thích dù bài nào cũng có là lỗi, lượt kết thúc có lý do và không quá giờ đặt quá một vòng, phiên ≤ 30 bài, nghỉ 20–90 giây, sau khi mở trang luôn
+  nghỉ rồi mới thao tác, không bước nào lỗi, không lỗi JS trên trang.
+- Lỗi tìm ra và đã sửa trong V711 (md5 mới ở migration): (1) trang cuộn trong khung riêng thì block chọn bài không cuộn để tải thêm nên báo hết bài giả;
+  (2) bài cuối đã nằm trong khung nhìn thì không cuộn chút nào nên trang không tải thêm: nay cuộn lên xuống nhẹ trên đúng khung đang cuộn; (3) bài vừa
+  tải còn khung chờ thì chờ thêm 1,5–3 giây trước khi báo hết bài; (4) số phút không phải số làm lượt không bao giờ hết giờ (cả bản đang chạy): nay về
+  20 phút, số like / comment không phải số về 0; (5) bài không có tên người đăng của chính nó mà có bài chia sẻ lồng bên trong thì dòng lịch sử ghi tên
+  người của bài được chia sẻ: nay chỉ chọn bài khi tên đầu tiên trong bài là của chính bài; (6) khung bình luận / bài chia sẻ khớp XPath bài được chọn
+  như bài riêng, khung bọc nhiều bài được chọn như một bài: nay bỏ phần tử lồng trong bài khác và bỏ khung chỉ chứa bài; (7) block thích chỉ dùng nút
+  Thích của chính bài (không bấm Thích của bình luận lồng bên trong) và bản sửa đầu tìm khung lồng bằng XPath tuyệt đối nên không like được bài nào
+  khi có khung bọc cùng lớp (bộ thử bắt được); (8) tải lại trang chủ hỏng thì chờ 5–10 giây thử lại một lần rồi mới kết thúc lượt.
+- Một lỗi của chính bộ thử: trang giả có chữ "giới hạn tần suất" trong script làm câu kiểm của block gửi bình luận (2896, không thuộc V711) khớp nhầm.
+  Trên production 66 / 66 lần gửi bình luận newsfeed gần đây thành công, nên trang Facebook thật không khớp nhầm.
+- 7 vòng (≥ 15 kịch bản mỗi vòng, hạt giống mới mỗi vòng, vòng 7 dùng mẫu bài thật thứ hai), vòng 5–7 sạch liền (54 kịch bản, 0 vi phạm).
+  Còn lại một giới hạn đã biết: kiểu nút Thích chỉ đổi màu (không đổi nhãn / `aria-pressed`) thì không nhận ra đã thích (mục 1.4).
+- Đối chứng cùng bộ thử trên code đang chạy (9 kịch bản, vòng 7): 6 / 9 hỏng, 46 vi phạm: bỏ thích bài đã thích sẵn, thích hai lần, bấm Thích của bình
+  luận, 234 / 242 vòng không có bài, dòng "đã like" cho bài thật ra bị bỏ thích.
+- Chạy: `xvfb-run -a node scripts/engine-v2-facebook/v711-fuzz.cjs --seed N --n 18 --posts <mẫu bài ngoài repo> --configs <mẫu cấu hình ngoài repo>`
+  (`--code live` để chạy code đang chạy; cần `node node_modules/electron/install.js`). Bài kiểm cũ `v711-smoke.cjs` vẫn 23 / 23.
+
 Chưa làm:
 - Thử thật trên Facebook với tài khoản thử (cuộn dần, nhận "đã thích", tải lại trang chủ giữa phiên) trước hoặc ngay sau khi apply.
 - Apply V711 (chờ anh bảo). Kiểm lại sổ migration ngay trước khi apply (V711 lúc viết chưa ai dùng; sổ tới V710).

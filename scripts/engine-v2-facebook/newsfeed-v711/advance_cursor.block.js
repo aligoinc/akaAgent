@@ -43,11 +43,16 @@ if (elapsedMs >= maxMs) {
       if (elapsedMs >= maxMs - 15000) {
         endRun('time_up', '')
       } else {
-        try {
-          await page.navigate('https://www.facebook.com/')
-          reloaded = true
-        } catch (e) {
-          reloadError = e && e.message ? e.message : String(e)
+        // Mở trang hỏng (mạng chập chờn) thì chờ ngắn rồi thử lại một lần trước khi kết thúc lượt.
+        for (let attempt = 0; attempt < 2 && !reloaded; attempt++) {
+          if (attempt > 0) await helpers.sleep(helpers.randomBetween(5000, 10000), signal)
+          try {
+            await page.navigate('https://www.facebook.com/')
+            reloaded = true
+            reloadError = ''
+          } catch (e) {
+            reloadError = e && e.message ? e.message : String(e)
+          }
         }
         // Sau lệnh mở trang luôn nghỉ rồi mới làm việc kế.
         await helpers.sleep(helpers.randomBetween(Number(cfg.reloadSettleMsMin || 3000), Number(cfg.reloadSettleMsMax || 6000)), signal)

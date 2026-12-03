@@ -6,21 +6,21 @@ SET LOCAL statement_timeout = '60s';
 
 DO $pre$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2886 AND name = '[engine] fb_newsfeed_init_state' AND md5(code) = '072e68952074f72f8226d18a72111464')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2700 AND name = 'fb_newsfeed_init_state' AND md5(code) = '072e68952074f72f8226d18a72111464') THEN
-    RAISE EXCEPTION 'Gỡ V711: block 2886 / 2700 (init_state) không đúng bản cần có (md5 072e68952074f72f8226d18a72111464)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2886 AND name = '[engine] fb_newsfeed_init_state' AND md5(code) = '8121f8775f4bdb6c193b3864c7c780d7')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2700 AND name = 'fb_newsfeed_init_state' AND md5(code) = '8121f8775f4bdb6c193b3864c7c780d7') THEN
+    RAISE EXCEPTION 'Gỡ V711: block 2886 / 2700 (init_state) không đúng bản cần có (md5 8121f8775f4bdb6c193b3864c7c780d7)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'da649c9e1d1bc9a89cbe44832dd77737')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'da649c9e1d1bc9a89cbe44832dd77737') THEN
-    RAISE EXCEPTION 'Gỡ V711: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 da649c9e1d1bc9a89cbe44832dd77737)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e') THEN
+    RAISE EXCEPTION 'Gỡ V711: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 ab2565ca70c512d315582915203a4b4e)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2891 AND name = '[engine] fb_newsfeed_like_post' AND md5(code) = 'e23a36639338ea52efdf81d48cea51e0')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2705 AND name = 'fb_newsfeed_like_post' AND md5(code) = 'e23a36639338ea52efdf81d48cea51e0') THEN
-    RAISE EXCEPTION 'Gỡ V711: block 2891 / 2705 (like_post) không đúng bản cần có (md5 e23a36639338ea52efdf81d48cea51e0)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2891 AND name = '[engine] fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2705 AND name = 'fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d') THEN
+    RAISE EXCEPTION 'Gỡ V711: block 2891 / 2705 (like_post) không đúng bản cần có (md5 a05d65bfccf999e7f838f8083a9d975d)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2898 AND name = '[engine] fb_newsfeed_advance_cursor' AND md5(code) = '24c7690da3e6eddcbbc69b7b2f149519')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2712 AND name = 'fb_newsfeed_advance_cursor' AND md5(code) = '24c7690da3e6eddcbbc69b7b2f149519') THEN
-    RAISE EXCEPTION 'Gỡ V711: block 2898 / 2712 (advance_cursor) không đúng bản cần có (md5 24c7690da3e6eddcbbc69b7b2f149519)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2898 AND name = '[engine] fb_newsfeed_advance_cursor' AND md5(code) = '63be7f105a8547336258eea124c83505')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2712 AND name = 'fb_newsfeed_advance_cursor' AND md5(code) = '63be7f105a8547336258eea124c83505') THEN
+    RAISE EXCEPTION 'Gỡ V711: block 2898 / 2712 (advance_cursor) không đúng bản cần có (md5 63be7f105a8547336258eea124c83505)';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2899 AND name = '[engine] fb_newsfeed_finalize' AND md5(code) = '871a4280722e3a9acca872d5c2a0876d')
      OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2713 AND name = 'fb_newsfeed_finalize' AND md5(code) = '871a4280722e3a9acca872d5c2a0876d') THEN
@@ -74,9 +74,9 @@ return {
   remainingComment
 }
 $v711$
- WHERE id = 2886 AND md5(code) = '072e68952074f72f8226d18a72111464';
+ WHERE id = 2886 AND md5(code) = '8121f8775f4bdb6c193b3864c7c780d7';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
- WHERE s.id = 2700 AND e.id = 2886 AND md5(s.code) = '072e68952074f72f8226d18a72111464';
+ WHERE s.id = 2700 AND e.id = 2886 AND md5(s.code) = '8121f8775f4bdb6c193b3864c7c780d7';
 UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'b37265faa06b09328f03cf396cada23f', engine_md5_at_copy = 'b37265faa06b09328f03cf396cada23f'
  WHERE engine_block_id = 2886 AND source_block_id = 2700;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$
@@ -224,9 +224,9 @@ if (result.hasPost !== true) {
 }
 return result
 $v711$
- WHERE id = 2887 AND md5(code) = 'da649c9e1d1bc9a89cbe44832dd77737';
+ WHERE id = 2887 AND md5(code) = 'ab2565ca70c512d315582915203a4b4e';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
- WHERE s.id = 2701 AND e.id = 2887 AND md5(s.code) = 'da649c9e1d1bc9a89cbe44832dd77737';
+ WHERE s.id = 2701 AND e.id = 2887 AND md5(s.code) = 'ab2565ca70c512d315582915203a4b4e';
 UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '0210577bdd0ad903ec293a4c049cd999', engine_md5_at_copy = '0210577bdd0ad903ec293a4c049cd999'
  WHERE engine_block_id = 2887 AND source_block_id = 2701;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$
@@ -290,9 +290,9 @@ return {
   postContent: post.postContent || ''
 }
 $v711$
- WHERE id = 2891 AND md5(code) = 'e23a36639338ea52efdf81d48cea51e0';
+ WHERE id = 2891 AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
- WHERE s.id = 2705 AND e.id = 2891 AND md5(s.code) = 'e23a36639338ea52efdf81d48cea51e0';
+ WHERE s.id = 2705 AND e.id = 2891 AND md5(s.code) = 'a05d65bfccf999e7f838f8083a9d975d';
 UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '574f7c5c2a81bae0cde37f68a0cad089', engine_md5_at_copy = '574f7c5c2a81bae0cde37f68a0cad089'
  WHERE engine_block_id = 2891 AND source_block_id = 2705;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$
@@ -355,9 +355,9 @@ return {
   commentDone: Number(state.commentDone || 0)
 }
 $v711$
- WHERE id = 2898 AND md5(code) = '24c7690da3e6eddcbbc69b7b2f149519';
+ WHERE id = 2898 AND md5(code) = '63be7f105a8547336258eea124c83505';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
- WHERE s.id = 2712 AND e.id = 2898 AND md5(s.code) = '24c7690da3e6eddcbbc69b7b2f149519';
+ WHERE s.id = 2712 AND e.id = 2898 AND md5(s.code) = '63be7f105a8547336258eea124c83505';
 UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '16887a33d5593b1668af511d36ee5f0a', engine_md5_at_copy = '16887a33d5593b1668af511d36ee5f0a'
  WHERE engine_block_id = 2898 AND source_block_id = 2712;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v711$
@@ -376,7 +376,7 @@ UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.au
 UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'e50f1dae914863609917bace6b8bff8e', engine_md5_at_copy = 'e50f1dae914863609917bace6b8bff8e'
  WHERE engine_block_id = 2899 AND source_block_id = 2713;
 UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = '574f7c5c2a81bae0cde37f68a0cad089', updated_at = now()
- WHERE id = 21 AND block_id = 2891 AND reviewed_code_md5 = 'e23a36639338ea52efdf81d48cea51e0';
+ WHERE id = 21 AND block_id = 2891 AND reviewed_code_md5 = 'a05d65bfccf999e7f838f8083a9d975d';
 
 DO $post$
 BEGIN

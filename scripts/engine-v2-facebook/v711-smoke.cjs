@@ -333,7 +333,7 @@ async function feedScenario(browser, seed, variant, opts) {
 
 async function feedChecks() {
   const { chromium } = require('playwright')
-  const executablePath = process.env.CHROMIUM_PATH || (fs.existsSync('/opt/pw-browsers/chromium') ? undefined : undefined)
+  const executablePath = process.env.CHROMIUM_PATH || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined)
   const browser = await chromium.launch(executablePath ? { executablePath } : {})
   const seeds = Number(process.env.V711_SEEDS || 4)
   const base = { postHeight: 620, top: 8, supply: 40, newPerLoad: 30, initial: 6, skeletonEvery: 11, textlessEvery: 9, minutes: 110, likeLimit: 50 }
