@@ -6,6 +6,9 @@
 > một lần, không cần mật khẩu DB (sổ `20261203125507`, không apply lại; [biên nhận](../migrations/snapshots/log-retention-v714/apply-receipt-p1.json)).
 > **Dry-run trên production xong 20:12–20:29 VN 03/12/2026** (chỉ đếm, không xoá; [biên nhận](../migrations/snapshots/log-retention-v714/dryrun-receipt.json)):
 > sẽ xoá 25,53 triệu dòng `auto_run_steps`, 0,60 triệu dòng `auto_runs`, 0 dòng `auto_campaign_logs`. PR #899 đã merge `dev_3` lúc 20:17 VN.
+> **Công tắc `log_retention.enabled` BẬT từ 20:40:17 VN 03/12/2026 với trần nhỏ cho đêm đầu** (anh: "Bật trần nhỏ"; 50.000 dòng
+> `auto_run_steps` và 10.000 dòng `auto_runs` mỗi lượt; [biên nhận](../migrations/snapshots/log-retention-v714/enable-receipt.json)):
+> lượt xoá đầu tiên lúc 02:00 VN 04/12. Tắt: `UPDATE public.auto_system_settings SET value = 'false' WHERE key = 'log_retention.enabled';`.
 > Mỗi bước tiếp theo em hỏi riêng và chờ anh nói "làm" (mục 8, 10).
 > Số đo là câu chỉ đọc trên akachat (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–18:10 VN. Code đọc trên nhánh đã commit:
 > akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`, akaAgentChatApi `origin/dev` @ `e66a9d2`,
@@ -544,9 +547,11 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 3. ~~**Apply migration** (V714 p2), công tắc vẫn tắt.~~ **Đã apply 19:04:17 VN 03/12/2026** (anh: "Apply p2 ngay"), công tắc tắt.
 4. ~~**Dry-run trên production:** so số dòng từng bảng sẽ xoá với mục 3.~~ **Đã xong 20:12–20:29 VN 03/12/2026** (anh: "Chạy dry-run"):
    25,53 triệu bước, 0,60 triệu lượt, 0 dòng lịch sử chạy (mục 10).
-5. **Chạy tay một lượt nhỏ ban đêm:** đo WAL, thời gian, và tải của các job khác.
-6. **Bật công tắc;** theo dõi các đêm đầu (mục 4.5).
-7. **Sau đêm đầu:** mở lại các màn đọc 3 bảng (mục 4.5).
+5. ~~**Chạy tay một lượt nhỏ ban đêm.**~~ **Thay bằng đêm đầu với trần nhỏ** (anh: "Bật trần nhỏ", 03/12/2026): không cần ai thức canh,
+   job tự chạy 02:00–04:55 VN, mỗi lượt tối đa 50.000 bước và 10.000 lượt.
+6. ~~**Bật công tắc.**~~ **Đã bật 20:40:17 VN 03/12/2026**, trần nhỏ. Đêm đầu tối đa 1,8 triệu bước (~1,4 GB).
+7. **Sáng 04/12:** xem `private.aka_agent_log_retention_runs`, job 144, lỗi API / Postgres trong 19:00–22:00 UTC, WAL chưa archive;
+   mở lại các màn đọc 3 bảng (mục 4.5). Ổn thì trả trần về 300.000 / 50.000 cho các đêm sau (chờ anh nói "làm").
 
 ## 9. Đã kiểm / chưa kiểm
 
@@ -612,7 +617,9 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
   - hàm đo WAL chưa archive trả 15,7 MB (archive theo kịp).
 - **Phút apply:** API ~15 nghìn request / phút, 0 lỗi 5xx / 503; log Postgres 0 ERROR.
 - **Hiện trạng:** job chạy 02:00–04:55 VN nhưng thoát ngay vì công tắc tắt; chưa xoá dòng nào. Chỉ mục p1 đã có từ 20:00 VN 03/12.
-- **Chưa làm:** chạy tay một lượt nhỏ ban đêm, bật công tắc.
+- **Cập nhật 20:40 VN 03/12:** công tắc đã bật với trần nhỏ (mục 8, [biên nhận](../migrations/snapshots/log-retention-v714/enable-receipt.json));
+  lượt xoá thật đầu tiên 02:00 VN 04/12.
+- **Chưa làm:** xem kết quả đêm đầu, trả trần về mặc định.
 
 **Kết quả dry-run** (anh: "Chạy dry-run"; [biên nhận](../migrations/snapshots/log-retention-v714/dryrun-receipt.json)):
 - **Cách chạy:** gọi `CALL private.aka_agent_log_retention_run(80000, true)` qua `supabase db query --linked`, một lượt mỗi lần gọi,
