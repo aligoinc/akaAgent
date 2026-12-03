@@ -2662,6 +2662,45 @@ return { ok: true, customerName, customerPsid, imageCount: 0 }` })
       try { await run(second) } finally { globalThis.__fbTest.client.rpc = rpc }
       assert.ok((await outcomes(second.campaign.id)).every(o => o.error_code !== 'err_network_offline'), JSON.stringify(await outcomes(second.campaign.id)))
     }))
+    // V709 (câu 26488): block 2885 không tìm thấy khách thì ghi searchCheck; lượt lấy mẫu trả thêm ok:false để app chụp ảnh + DOM. Block giả cùng hình dạng
+    // đầu ra với block production (trước / sau V709); bước gửi có cấu hình ảnh kiểu cũ lúc lỗi như node send_message của workflow 327.
+    const notFoundRun = async (shape, fn) => {
+      const t = globalThis.__fbTest
+      t.user.entitlements.facebookFanpage = true
+      const extra = shape === 'old' ? '' : `, searchCheck: { waitMs: 4000, genericName: false, now: { count: 0, visible: 0, exact: 0, looseMatch: 0, contains: 0, progressbars: 0 } }`
+      t.blocks.set(INBOX_BLOCK_ID, { id: INBOX_BLOCK_ID, name: 'fb_send_page_inbox_message', configSchema: [], defaultConfig: {}, isBuiltin: false,
+        code: `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
+return { ${shape === 'sample' ? 'ok: false, evidenceSample: true, ' : ''}error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', customerName, customerPsid${extra} }` })
+      t.workflows.set(INBOX_WORKFLOW_ID, { id: INBOX_WORKFLOW_ID, name: '[engine] Nhắn khách inbox Page thử', defaultVariables: {},
+        edges: [], nodes: [{ id: 'send_message', blockId: INBOX_BLOCK_ID, blockName: 'fb_send_page_inbox_message',
+          config: { screenshotCaptureOn: 'failure', screenshotCaptureTiming: 'after' } }] })
+      try {
+        const entry = await makeCampaign({ actionId: 'facebook_page_to_message', ...inboxExtra, targets: 1 })
+        await run(entry)
+        const out = await outcomes(entry.campaign.id)
+        const rows = await details(entry.campaign.id)
+        return await fn({ entry, out, rows, input: (await inputs(entry.campaign.id))[0], camp: await campaignRow(entry.campaign.id),
+          lines: progress.filter(p => !p.includes('📸')) })
+      } finally { t.user.entitlements.facebookFanpage = false }
+    }
+    const shapeOf = r => ({ outs: r.out.map(o => [o.action_code, o.phase, o.ok, o.error_code, o.delivery_state]), rows: r.rows.map(d => [d.status, d.log]),
+      input: r.input.status, camp: r.camp.status })
+    await check('V709: inbox Page không tìm thấy khách, bản trước / sau V709 (không trong mẫu / trong mẫu ok:false) đều ra FB23 như nhau; chỉ lượt mẫu có mã ảnh lỗi', async () => {
+      const old = await notFoundRun('old', async r => ({ ...shapeOf(r), shot: r.out[0]?.signal?.screenshotId ?? null, lines: r.lines }))
+      const plain = await notFoundRun('plain', async r => ({ ...shapeOf(r), shot: r.out[0]?.signal?.screenshotId ?? null, lines: r.lines }))
+      const sample = await notFoundRun('sample', async r => ({ ...shapeOf(r), shot: r.out[0]?.signal?.screenshotId ?? null, lines: r.lines }))
+      assert.deepEqual(old.outs.map(o => o[3]), ['err_fb_page_inbox_customer_not_found'], JSON.stringify(old))
+      assert.deepEqual([old.rows.map(r => r[0]), old.input, old.camp === 'tạm dừng'], [['không tồn tại'], 'hoàn thành', false], JSON.stringify(old))
+      const strip = x => ({ outs: x.outs, rows: x.rows.map(r => [r[0], String(r[1]).replace(/"[^"]*"/g, '"…"')]), input: x.input, camp: x.camp })
+      assert.deepEqual(strip(plain), strip(old), 'không trong mẫu: y như bản trước V709')
+      assert.deepEqual(strip(sample), strip(old), 'trong mẫu: cùng mã, pha, trạng thái lịch sử, data, chiến dịch')
+      assert.deepEqual([old.shot, plain.shot], [null, null])
+      assert.match(String(sample.shot), /^[0-9a-f-]{36}$/, 'lượt mẫu có mã ảnh lỗi')
+      const day = new Date().toISOString().slice(0, 10)
+      assert.ok(fs.existsSync(path.join(userData, 'local-data', 'engine-screenshots', day, `${sample.shot}.jpg`)), 'ảnh JPEG đã lưu trên máy')
+      assert.deepEqual(sample.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), old.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), 'tiến trình (trừ dòng 📸) như cũ')
+    })
+
     globalThis.__fbTest.client.rpc = realRpc
     await db.query(`DELETE FROM public.auto_outcome_signal_rules WHERE source = 'v690'`)
 
