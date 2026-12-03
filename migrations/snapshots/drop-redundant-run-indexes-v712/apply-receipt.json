@@ -1,0 +1,70 @@
+{
+ "migration": "migration_v712_drop_redundant_run_indexes",
+ "project": "akachat cgjbsmqtfhqvttudyjzq",
+ "requestedBy": "anh, 03/12/2026 17:5x VN trong phiên viết V712: \"apply đi\" (PR #898 chưa merge)",
+ "appliedAtVN": "03/12/2026 17:54:11–17:54:18",
+ "method": "node scripts/apply-v712-drop-redundant-run-indexes.cjs --apply --expect-scans=315616,156373,1 --workdir=/Users/lequangnhut/Repos/akaAgent (supabase db query --linked, mỗi phase một request)",
+ "file": {
+  "path": "migrations/migration_v712_drop_redundant_run_indexes.sql",
+  "md5": "8b1cbfc0be5bf49eca800175f07cd86e",
+  "sha256": "e1c8b383f39efb95374ec26cf68e0ee15b3736097d77933618d1a04d8cedaa08",
+  "bytes": 9669
+ },
+ "ledger": {
+  "version": "20261203105418",
+  "statementsMd5": "8b1cbfc0be5bf49eca800175f07cd86e"
+ },
+ "preCheck": {
+  "ledgerVN": "17:51:56: sổ chưa có migration_v712_*; số cao nhất V713 (phiên khác, không đụng V712); mọi nhánh 4 repo chỉ có V712 ở nhánh claude/drop-unused-run-step-indexes",
+  "activityVN": "17:51:56: 9 phiên đang chạy, 0 giao dịch mở quá 1 phút, không vacuum / không lệnh dựng chỉ mục trên auto_run_steps / auto_campaign_run_events",
+  "measureVN": "17:54:05",
+  "idxScan": {
+   "idx_run_steps_node": 315616,
+   "idx_run_steps_block_name": 156373,
+   "idx_campaign_run_events_target_type": 1,
+   "idx_run_steps_run": 58901
+  },
+  "lastIdxScanVN": {
+   "idx_run_steps_node": "2026-12-03 17:50:16",
+   "idx_run_steps_block_name": "2026-11-26 18:14:44",
+   "idx_campaign_run_events_target_type": "2026-10-08 21:01:16",
+   "idx_run_steps_run": "2026-12-03 17:37:47"
+  },
+  "bytes": {
+   "idx_run_steps_node": 4835246080,
+   "idx_run_steps_block_name": 4564795392,
+   "idx_campaign_run_events_target_type": 260431872
+  },
+  "node17h50": "idx_run_steps_node +380 lượt so với mốc 17:23, một đợt lúc 17:50:16 VN. Không còn câu nào trong pg_stat_statements (dealloc 573 → 577 từ 17:25), không phiên nào đang chạy câu trên auto_run_steps, không có lượt xoá auto_runs (không phải câu khoá ngoại), hàm trace không được gọi, tác vụ hẹn giờ bo-qua-cau-17235 đã tắt từ 02/12, log Postgres không ghi câu (chỉ ghi DDL / lỗi). Không xác định được câu; code app không lọc node_id (đã tìm mọi repo) và 22 dạng câu app không dùng chỉ mục này, nên coi là câu điều tra tay theo quy trình trong docs/DROP_REDUNDANT_RUN_INDEXES_V712.md."
+ },
+ "phases": {
+  "preflight": "PASS",
+  "drop_run_steps_node": {"ms": 2056, "statementLoggedUTC": "2026-12-03T10:54:11.703Z"},
+  "drop_run_steps_block_name": {"ms": 1953, "statementLoggedUTC": "2026-12-03T10:54:13.609Z"},
+  "drop_run_events_target_type": {"ms": 1737, "statementLoggedUTC": "2026-12-03T10:54:15.586Z"},
+  "postflight": "PASS",
+  "ledgerInsert": "PASS, md5 sổ = md5 file"
+ },
+ "postCheck": {
+  "indexesLeft": {
+   "auto_run_steps": ["auto_run_steps_pkey", "idx_run_steps_run"],
+   "auto_campaign_run_events": ["auto_campaign_run_events_pkey", "idx_campaign_run_events_campaign_time", "idx_campaign_run_events_event_type", "idx_campaign_run_events_input_data_time", "idx_campaign_run_events_run_sequence", "idx_campaign_run_events_user_visible"],
+   "allValidAndReady": true
+  },
+  "indexBytesAfter": {"auto_run_steps": "3313 MB (trước ~12 GB)", "auto_campaign_run_events": "6899 MB (trước 7146 MB)"},
+  "databaseSize": "481 GB lúc 16:59 VN → 472 GB lúc 17:54 VN",
+  "explainAfter": "26/26 dạng câu (22 câu app, 4 câu tay) có kế hoạch thật sau khi bỏ khớp đúng kế hoạch dự đoán bằng hypopg_hide_index trước apply; câu app giữ nguyên chỉ mục; câu tay (run_id, node_id) / (run_id, block_name) đọc idx_run_steps_run rồi lọc; câu tay chỉ lọc target_type quét cả bảng",
+  "postgrestReload": "không (pgrst_drop_watch không xét index)",
+  "postgresLogs": "10:50–11:10 UTC: chỉ 3 lệnh DROP, không lỗi nhắc auto_run_steps / auto_campaign_run_events / tên chỉ mục",
+  "edgeLogsByMinuteUTC": {
+   "10:52": {"total": 20356, "5xx": 0, "twoTablesRequests": 1000, "twoTables5xx": 0, "p50ms": 47, "p99ms": 215, "twoTablesP99ms": 140},
+   "10:53": {"total": 18671, "5xx": 0, "twoTablesRequests": 761, "twoTables5xx": 0, "p50ms": 46, "p99ms": 130, "twoTablesP99ms": 107},
+   "10:54": {"total": 18556, "5xx": 2, "twoTablesRequests": 616, "twoTables5xx": 0, "p50ms": 48, "p99ms": 178, "twoTablesP99ms": 144},
+   "10:55": {"total": 18778, "5xx": 1, "twoTablesRequests": 757, "twoTables5xx": 0, "p50ms": 47, "p99ms": 140, "twoTablesP99ms": 114},
+   "10:56": {"total": 15271, "5xx": 0, "twoTablesRequests": 576, "twoTables5xx": 0, "p50ms": 47, "p99ms": 138, "twoTablesP99ms": 105}
+  },
+  "fiveXxAfterApply": "3 lỗi, không lỗi nào ở hai bảng: rpc/aka_agent_claim_account_operation 500 lúc 10:54:40 và 10:54:45 UTC (~3,05 s, trần 3 s của Desktop), GET /rest/v1/contacts 500 lúc 10:55:35 UTC (8 s). Không do V712: hai đường này không đọc hai bảng; cùng giờ 10:00 UTC đã có 9 lỗi claim trước lúc apply (5 lỗi lúc 10:33), contacts lỗi 1–2 lần mỗi giờ từ sáng."
+ },
+ "localRehearsal": "PostgreSQL 17.11 cục bộ, bảng + chỉ mục giống production: apply đúng / sai số, chạy lại, dừng giữa chừng, gửi cả file một lần, thiếu idx_run_steps_run, sai định nghĩa, chỉ mục INVALID, gỡ đủ năm phase và gỡ khi còn bản INVALID",
+ "rollback": "migrations/rollback_v712_drop_redundant_run_indexes.sql (md5 70c544f9f59da40f2c7e04c2997de239); dựng lại quét heap 52 GB / 18 GB, cần phiên SET statement_timeout = 0 (psql, anh đồng ý hoặc anh chạy)"
+}

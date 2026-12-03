@@ -1,6 +1,8 @@
 # V712: bỏ 3 chỉ mục thừa của `auto_run_steps` / `auto_campaign_run_events`
 
-**Trạng thái: chưa apply, chưa merge** (viết 03/12/2026). Anh sẽ deploy sau khi các việc cùng đợt xong hết; apply ngoài giờ cao điểm.
+**Trạng thái: đã apply akachat 17:54:18 VN 03/12/2026** theo yêu cầu ("apply đi"). Sổ `20261203105418`, md5 sổ = md5 file
+`8b1cbfc0…`; không apply lại, không sửa file migration. Xem [biên nhận](../migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json)
+và mục "Kết quả apply". PR #898 chưa merge.
 
 - Migration: [migration_v712_drop_redundant_run_indexes.sql](../migrations/migration_v712_drop_redundant_run_indexes.sql)
 - Gỡ: [rollback_v712_drop_redundant_run_indexes.sql](../migrations/rollback_v712_drop_redundant_run_indexes.sql)
@@ -175,6 +177,29 @@ Phiên Management API có `statement_timeout = 2min` và `lock_timeout = 0`. L�
 dùng để đọc, vẫn tốn ghi). Khi đó chạy lại `--apply` với `-` cho chỉ mục đã bỏ (ví dụ `--expect-scans=-,156373,1`). Các lệnh bỏ
 có `IF EXISTS`, và preflight nhận bản INVALID đúng định nghĩa.
 
+## Kết quả apply (03/12/2026)
+
+- **Trước apply:**
+  - 17:51 VN: sổ chưa có V712 (số cao nhất V713, của phiên khác). DB có 9 phiên đang chạy, không giao dịch nào mở quá 1 phút,
+    không vacuum hay lệnh dựng chỉ mục nào trên hai bảng.
+  - Đo 17:54:05 VN: `idx_run_steps_node` 315.616 lượt (+380 so với mốc, một đợt lúc 17:50:16), `idx_run_steps_block_name`
+    156.373, `idx_campaign_run_events_target_type` 1.
+  - Đợt 17:50 không truy được câu: không còn trong `pg_stat_statements`, log Postgres không ghi, không phiên nào đang chạy, không
+    phải câu khoá ngoại hay hàm trace. Code app không lọc `node_id` và câu app không dùng chỉ mục này, nên xếp vào câu điều tra
+    tay.
+- **Apply:** 17:54:11–17:54:18 VN. Ba lệnh bỏ mất 2,1 s / 2,0 s / 1,7 s (gồm thời gian gọi CLI). Preflight và postflight đạt;
+  md5 sổ bằng md5 file.
+- **Sau apply:**
+  - `auto_run_steps` còn `auto_run_steps_pkey` + `idx_run_steps_run`: tổng chỉ mục khoảng 12 GB → 3.313 MB.
+  - `auto_campaign_run_events` còn 6 chỉ mục: 7.146 → 6.899 MB.
+  - DB 481 GB (16:59) → 472 GB (17:54). Mọi chỉ mục còn lại hợp lệ.
+  - EXPLAIN thật cả 26 dạng câu: khớp đúng kế hoạch dự đoán lúc ẩn chỉ mục.
+- **Log 17:52–17:56 VN:**
+  - Các yêu cầu tới hai bảng (576–1.000 / phút) không có lỗi nào; p99 của hai bảng 105–144 ms (trước apply 101–140 ms).
+  - Toàn API có 3 lỗi 5xx không liên quan: 2 lần `rpc/aka_agent_claim_account_operation` chạm trần 3 giây (cùng giờ đã có 9 lần
+    trước apply), 1 lần `GET contacts` 8 giây.
+  - Log Postgres chỉ có ba lệnh DROP.
+
 ## Gỡ
 
 Chỉ cần khi câu điều tra tay quá chậm; code app không dùng ba chỉ mục này.
@@ -217,7 +242,9 @@ không dùng `COMMENT ON INDEX`, vì `pgrst_ddl_watch` nạp lại schema khi g�
 
 ## Chưa kiểm
 
-- `--apply` trên production; thời gian dựng lại thật trên production.
+- Thời gian dựng lại thật trên production (chưa gỡ).
+- Nguồn của đợt 380 lượt đọc `idx_run_steps_node` lúc 17:50 VN 03/12, ngay trước apply. Nếu đó là việc định kỳ của ai, câu đó từ
+  nay đọc theo `idx_run_steps_run` rồi lọc, chậm hơn vài lần.
 - Kế hoạch với tham số thật khác mẫu đã chọn. Kế hoạch dưới role `aka_agent_desktop` chỉ kiểm R1, R2, E1b, E2.
 - Câu điều tra tay đã bị đẩy khỏi `pg_stat_statements` trước khi đo (ví dụ câu đọc `idx_run_steps_block_name` ngày 26/11).
 - Desktop / App Server bản cũ đang chạy ở máy khách: không có mã nguồn của từng bản. Lịch sử `runV2Repository.ts` không có câu
