@@ -67,7 +67,21 @@
    "14:12": {"total": 11937, "5xx": 0, "p50ms": 50, "p99ms": 122, "threeTablesRequests": 33, "threeTables5xx": 0},
    "14:13 (một phần)": {"total": 4024, "5xx": 0, "p50ms": 49, "p99ms": 119, "threeTablesRequests": 13, "threeTables5xx": 0}
   },
-  "threeTablesPaths": "/rest/v1/contacts, /rest/v1/messages, /rest/v1/message_gom, rpc/akachat_ingest_messages_v2, rpc/gom_*"
+  "threeTablesPaths": "/rest/v1/contacts, /rest/v1/messages, /rest/v1/message_gom, rpc/akachat_ingest_messages_v2, rpc/gom_*",
+  "after10minVN": {
+   "window": "21:12:44–21:22:43 VN, so với 20:53–21:12 VN",
+   "threeTablesApi": "GET contacts 132 lượt p50 17 / p99 105 ms (trước 293 lượt, 17 / 131); GET message_gom 178 lượt 18 / 689 ms (trước 347, 17 / 245); GET messages 55 lượt 17 / 77 ms (trước 204, 17 / 1.889); PATCH / POST / DELETE vài lượt; 0 lỗi 5xx",
+   "wholeApi": "1 lỗi 5xx: rpc/aka_agent_control_campaign_progress hết giờ 8 giây lúc 21:18:43 VN (đọc auto_campaign_input_data, không đụng ba bảng). Cùng lúc 21:18–21:19 VN có một câu kiểm chỉ đọc của phiên này lọc messages theo created_at (không có chỉ mục) chạy 60 giây rồi bị cắt; có thể đã góp tải",
+   "postgresLogs": "không lỗi, không chờ khoá, không deadlock nào ở ba bảng; 24 giờ qua không có lỗi duplicate key nào ở ba bảng",
+   "identityConflicts": "aka_message_private.message_identity_conflicts: 0 dòng trong 24 giờ, trước và sau apply",
+   "writeVolume": "tối nay ghi rất ít: messages n_tup_ins không đổi 21:19:46 → 21:23:14 VN; REST sau apply có 1 POST messages, 3 POST contacts; idx_messages_unique_full 26.956 → 26.962 lượt đọc. Đường ghi sau khi bỏ mới chạy vài lần"
+  }
+ },
+ "keptIndexes": {
+  "idx_messages_agent_qa_cache_id": "phải giữ: khoá ngoại messages_agent_qa_cache_id_fkey (ON DELETE SET NULL) tới agent_qa_cache; xoá một dòng agent_qa_cache phải tìm messages theo cột này, bỏ chỉ mục thì mỗi lần xoá quét cả messages (heap 34 GB). Lượt đọc duy nhất 02/11 11:47 nhiều khả năng là lượt này",
+  "idx_messages_shop_id": "báo cáo Zalo (job 01:15 VN) dùng; bỏ chỉ được 610 MB",
+  "idx_messages_source": "có lượt đọc sáng 03/12 06:37 VN, chưa rõ câu nào",
+  "idx_messages_customer_id": "21 lượt đọc, lần cuối 02/10, chưa rõ câu nào; không có khoá ngoại"
  },
  "localRehearsal": "PostgreSQL 17.11 cục bộ, bảng và chỉ mục có pg_get_indexdef trùng production (3 chỉ mục INVALID dựng bằng cách tắt indisvalid / indisready; máy không có pgvector nên HNSW đi nhánh đã bỏ), hàm bắt unique_violation chép đúng đoạn của akachat_ingest_messages_v2: đo; sai số đo (dừng trước preflight); gate dừng khi có giao dịch giữ khoá messages 30 giây (không bỏ gì); preflight chặn hàm chỉ nhắc idx_messages_unique, hàm nhắc tên chỉ mục khác, thiếu idx_messages_unique_full, chỉ mục khác định nghĩa (không bỏ gì); một chỉ mục đã bỏ trước rồi apply đủ; md5 sổ = md5 file; gửi trùng một dòng sau khi bỏ: hàm trả dup với tên idx_messages_unique_full; chạy lại khi sổ đã có V715: preflight chặn; gỡ: hai lệnh dựng ra đúng định nghĩa cũ, postflight gỡ chặn khi thiếu HNSW và giữ dòng sổ",
  "rollback": "migrations/rollback_v715_drop_redundant_gateway_crm_indexes.sql (md5 068ac107b388372841a837b56498a8e5): dựng lại idx_messages_unique, idx_contacts_last_updated_time, idx_message_gom_question_embedding; 3 chỉ mục INVALID không dựng lại. messages heap 34 GB: cần phiên SET statement_timeout = 0 (psql, anh đồng ý hoặc anh chạy, hoặc cách job pg_cron như V714 p1)"

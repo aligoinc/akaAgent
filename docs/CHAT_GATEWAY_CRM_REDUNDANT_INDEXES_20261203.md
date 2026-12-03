@@ -118,6 +118,11 @@ Có ít lượt đọc nhưng chưa biết câu nào đọc. Các câu cấp tr�
 | `messages.idx_messages_agent_qa_cache_id` | `(agent_qa_cache_id)` | 520 MB | 1 | 02/11 11:47 | không có câu nào |
 | `messages.idx_messages_source` | `(source)` | 522 MB | 90 | 03/12 06:37 | 16 câu, không đổi |
 
+**`idx_messages_agent_qa_cache_id` phải giữ** (kiểm 03/12 21:20 VN). Khoá ngoại `messages_agent_qa_cache_id_fkey` từ
+`messages.agent_qa_cache_id` tới `agent_qa_cache` có `ON DELETE SET NULL`, nên mỗi lần xoá một dòng `agent_qa_cache`, Postgres phải
+tìm các dòng `messages` theo cột này. Bỏ chỉ mục thì mỗi lần xoá như vậy quét cả `messages` (heap 34 GB). Lượt đọc duy nhất (02/11)
+nhiều khả năng là lượt kiểm khoá ngoại này. `customer_id` và `source` không có khoá ngoại.
+
 ## Thứ tự bỏ
 
 Bước 1–5 đã làm bằng V715 ngày 03/12/2026 (xem "Kết quả V715"): đo lại, ba chỉ mục INVALID, `idx_messages_unique`,
@@ -174,6 +179,11 @@ như V714 p1). Lệnh dựng bị cắt để lại chỉ mục INVALID: `DROP I
   - Log Postgres chỉ có 6 lệnh DROP: không lỗi, không chờ khoá, không deadlock.
   - API: không có lỗi 5xx ở `contacts` / `messages` / `message_gom` / `akachat_ingest_messages_v2`. p50 toàn API 49–50 ms, p99
     119–122 ms, như trước apply.
+- **10 phút sau apply (tới 21:22 VN):**
+  - Ba bảng vẫn 0 lỗi 5xx, p50 17–18 ms như trước; log Postgres không lỗi, không chờ khoá.
+  - 24 giờ qua không có lỗi duplicate key nào ở ba bảng; `message_identity_conflicts` 0 dòng.
+  - Tối nay ghi vào `messages` / `contacts` rất ít (vài lượt), nên đường ghi sau khi bỏ mới chạy vài lần. Nên xem lại log lỗi
+    `akachat_ingest_messages_v2` và lỗi duplicate key ở `messages` sau giờ cao điểm 04/12.
 - **Việc còn lại ở repo gateway** (`akabiz-zalo-gateway` `origin/main` `15d7311`; các file này không tự chạy lúc khởi động):
   - `server/src/config/schema.sql` dòng 123 (`idx_contacts_last_updated_time`), 173 (`idx_messages_unique`), 178
     (`idx_messages_shop_zalo_conversation_date`) và `server/src/migrations/add_reports_functions.sql` dòng 9, 14 (hai chỉ mục INVALID
