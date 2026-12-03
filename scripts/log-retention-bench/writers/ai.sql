@@ -1,0 +1,3 @@
+-- Một lượt gọi AI (~6 KB prompt + trả lời), qua hai trigger chặn của ai_log.
+\set u random(1, 30)
+INSERT INTO public.ai_log (using_id, model_id, prompt_id, organization_id, campaign_id, node_id, block_name, using_code, provider, model, endpoint, status, http_status, rendered_system_prompt, rendered_user_prompt, sanitized_request, sanitized_response, response_text, token_input, token_output, duration_ms) VALUES (:u, :u, :u, 1, 1, 'node_1', 'ai_block', 'campaign_content_rewrite', 'openai', 'gpt-5-nano', '/v1/responses', 'success', 200, repeat(md5(random()::text), 90), repeat(md5(random()::text), 50), jsonb_build_object('r', repeat(md5(random()::text), 10)), jsonb_build_object('s', repeat(md5(random()::text), 10)), repeat(md5(random()::text), 25), 1500, 300, 2500);

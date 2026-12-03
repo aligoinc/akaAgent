@@ -1,51 +1,68 @@
-# Giữ dữ liệu cho 7 bảng log chưa có job dọn — phương án (03/12/2026)
+# Giữ dữ liệu cho các bảng log — phương án đã chốt (03/12/2026)
 
-> **Trạng thái: phương án, chưa code, chưa DDL, chưa xoá dữ liệu.** Mọi số đo là câu chỉ đọc trên akachat
-> (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–17:40 VN, chạy tuần tự bằng `supabase db query --linked`.
-> Code đọc trên nhánh đã commit: akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`,
-> akaAgentChatApi `origin/dev` @ `e66a9d2`, SqlServerDashboard (CRM) `origin/dev` @ `3723b103`, akaBizApi `origin/dev` @ `6071419`.
-> "GB" trong tài liệu là đơn vị của `pg_size_pretty` (1 GB = 1024³ byte). Câu hỏi cần anh chốt ở [mục 7](#7-câu-hỏi-cho-anh).
+> **Trạng thái:** anh đã chọn số ngày và các lựa chọn ngày 03/12/2026 (mục 3). **Chưa code migration, chưa DDL, chưa xoá gì trên
+> production.** Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm" (mục 8).
+> Số đo là câu chỉ đọc trên akachat (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–18:10 VN. Code đọc trên nhánh đã commit:
+> akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`, akaAgentChatApi `origin/dev` @ `e66a9d2`,
+> SqlServerDashboard (CRM) `origin/dev` @ `3723b103`, akaBizApi `origin/dev` @ `6071419`.
+> Đã thử trên Postgres 17 cục bộ bằng `scripts/log-retention-bench/` (mục 6). "GB" là đơn vị của `pg_size_pretty` (1 GB = 1024³ byte).
 
 ## Tóm tắt
 
-- 7 bảng chiếm **166,0 / 480,8 GB (34,5%)** của DB. Không job pg_cron, view, trigger hay code nào xoá dòng cũ của chúng
-  (đã quét `cron.job`, `pg_proc`, `pg_views`, `pg_trigger` và 13 repo).
-- Tốc độ tăng 7 ngày gần nhất (27/11–02/12) của cả 7 bảng là **~0,94 GB/ngày**, khoảng 1/5 mức tăng chung của DB.
-  `auto_run_steps` nay tăng **0,35 GB/ngày** chứ không còn ~1,1 GB/ngày: từ 27/11 số dòng giảm ~35% và mỗi dòng nhỏ đi ~55%
-  (chưa tra lý do).
-- Đề xuất giữ: `auto_run_steps` 30 ngày, `auto_campaign_run_events` 90 ngày (giữ riêng thẻ nhóm tìm được), `auto_runs` 60 ngày,
-  `ai_log` 30 ngày, `auto_campaign_logs` 60 ngày, `auto_zalo_api_error_logs` 90 ngày, `cron.job_run_details` 14 ngày.
-  Đợt đầu xoá được khoảng **80 GB** dữ liệu (~72 triệu dòng). Sau đó dữ liệu sống của 7 bảng ổn định quanh **~45 GB**.
-- **DELETE không trả đĩa cho hệ điều hành.** Nó làm 7 bảng ngừng phình, chỗ trống trong file được chính các bảng đó dùng lại.
-  Muốn các bảng khác (`messages`, `chat_zalo_message`…) dùng được chỗ này thì phải `pg_repack` từng bảng sau khi dọn ([mục 6](#6-dung-lượng-trả-lại)).
-- Điều kiện trước bắt buộc: chỉ mục cho `auto_campaign_run_events.run_step_id`, tạo `CONCURRENTLY` ngoài pg_cron, hoặc bỏ khoá ngoại này.
-  `auto_runs.workflow_id` **không có khoá ngoại** (đã kiểm `pg_constraint`).
-- Cách xoá: một thủ tục gọi bằng pg_cron, COMMIT sau mỗi lô, xoá theo khoảng `id` với con trỏ lưu lại, tự dừng trước 80 giây
-  (trần 120 giây). Đợt đầu chạy mỗi 5 phút từ 00:05 tới 05:55 VN, xong trong khoảng **3–5 đêm**.
-  WAL đợt đầu ước **32–52 GB**, khoảng 10 GB mỗi đêm; nền hiện tại trung bình 82 GB/ngày.
+- **Hiện trạng:** 7 bảng log chiếm **157,0 / 472,0 GB (33,3%)** của DB, sau V712 (PR #898 bỏ 3 chỉ mục thừa lúc 17:54 VN 03/12).
+  Chúng tăng ~0,88 GB/ngày và chưa có job nào dọn.
+- **Anh chốt chỉ dọn 3 bảng:**
+  - `auto_run_steps` giữ 60 ngày;
+  - `auto_runs` giữ 90 ngày;
+  - `auto_campaign_logs` giữ 90 ngày.
+- **Không xoá 4 bảng:**
+  - `auto_campaign_run_events`: CRM dùng làm tín hiệu dùng app; thẻ nhóm tìm được chỉ lưu ở đây;
+  - `ai_log`: lịch sử dùng AI, CRM đọc lại;
+  - `auto_zalo_api_error_logs`, `cron.job_run_details`: bảng nhỏ.
+- **Đợt đầu:** xoá ~25 triệu dòng, ~22 GB, gần hết ở `auto_run_steps`. Chỉ chạy 02:00–05:00 VN, mất khoảng 3 đêm.
+  `auto_campaign_logs` phải tới 14/01/2027 mới có dòng quá 90 ngày.
+- **Sau đợt đầu:**
+  - `auto_run_steps` và `auto_runs` ngừng phình, bớt ~0,38 GB/ngày;
+  - `auto_campaign_logs` ngừng phình từ giữa tháng 1, bớt thêm ~0,23 GB/ngày;
+  - phần lớn mức tăng chung của DB (~4,8 GB/ngày) nằm ở các bảng khác.
+- **Khách thấy khác:**
+  - Lịch sử chạy (Web, Desktop, iOS) chỉ lật lại được 90 ngày;
+  - số "lần chạy chiến dịch" ở Nhóm data chỉ đếm 90 ngày;
+  - iOS lịch sử chạy của chiến dịch không có sự kiện chỉ lùi 90 ngày;
+  - CRM không có gì khác.
+- **Điều kiện trước:** tạo chỉ mục `auto_campaign_run_events (run_step_id)` bằng `CONCURRENTLY`, khoảng 0,2 GB (anh đã chọn).
+  `auto_runs.workflow_id` không có khoá ngoại.
+- **Đĩa:** DELETE không trả đĩa cho hệ điều hành, 3 bảng chỉ ngừng phình. Anh chốt chưa trả đĩa, xem ổ rồi quyết.
+  Mục 7 nêu thời điểm trả đĩa có lợi nhất (khoảng tháng 2/2027).
+- **Đã thử cục bộ** với dữ liệu giống production, cỡ 1/20:
+  - 31 ca kiểm tính đúng đều đạt;
+  - xoá trong lúc app ghi gấp 3 giờ cao điểm: **0 phiên phải chờ khoá**;
+  - WAL đợt đầu ước **15–19 GB**, tức 6–8 GB mỗi đêm (WAL nền hiện 82 GB/ngày).
 
 ## 1. Số đo ngày 03/12/2026
 
 | Bảng | Tổng | Heap | TOAST | Chỉ mục | Dòng | Dòng cũ nhất | Dòng/ngày (27/11–02/12) | GB/ngày |
 |---|---:|---:|---:|---:|---:|---|---:|---:|
-| `auto_run_steps` | 83,9 | 51,8 | 20,1 | 12,0 | 82,05 tr | 07/05 | 596 nghìn | 0,35 |
-| `auto_campaign_run_events` | 28,0 | 17,9 | 3,1 | 7,0 | 25,21 tr | 05/06 | 48 nghìn | 0,09 |
+| `auto_run_steps` | 75,1 ² | 51,8 | 20,1 | 3,2 ² | 82,05 tr | 07/05 | 596 nghìn | 0,29 |
+| `auto_campaign_run_events` | 27,7 ² | 17,9 | 3,1 | 6,7 ² | 25,21 tr | 05/06 | 48 nghìn | 0,09 |
 | `auto_runs` | 25,9 | 10,4 | 14,4 | 1,0 | 8,07 tr | 07/05 | 32 nghìn | 0,09 |
 | `ai_log` | 10,8 | 3,0 | 7,5 | 0,2 | 2,13 tr | 08/06 | 27 nghìn | 0,17 |
-| `auto_campaign_logs` | 9,9 | 7,1 | 0 | 2,8 | 39,27 tr | 16/10 | 928 nghìn | 0,23 |
+| `auto_campaign_logs` | 10,0 | 7,1 | 0 | 2,8 | 39,27 tr | 16/10 | 928 nghìn | 0,23 |
 | `auto_zalo_api_error_logs` | 6,2 | 4,6 | 1,1 | 0,4 | 2,66 tr | 10/06 | 2,2 nghìn ¹ | 0,004 |
 | `cron.job_run_details` | 1,3 | 1,2 | 0 | 0,1 | 3,15 tr | 28/01 | 44 nghìn | 0,01 |
-| **Cộng** | **166,0** | | | | | | | **0,94** |
+| **Cộng** | **157,0** | | | | | | | **0,88** |
 
 ¹ Ngày 26/11 (giờ VN) bảng không nhận dòng nào, từ 27/11 chỉ ~2 nghìn/ngày, trong khi tháng 11 trước đó khoảng 45 nghìn/ngày.
 Khớp với lỗi quyền sequence `auto_zalo_api_error_logs_id_seq` từ 25/11 (chưa sửa). Khi sửa xong, bảng sẽ tăng lại khoảng 0,1 GB/ngày.
+
+² Sau V712 (17:54 VN 03/12): `auto_run_steps` bỏ 2 chỉ mục (8,8 GB), `auto_campaign_run_events` bỏ 1 (0,25 GB). Đọc lại catalog sau đó.
 
 **Phần cũ hơn N ngày** (tỉ lệ dòng · GB gồm heap + TOAST + phần chỉ mục tương ứng):
 
 | Bảng | > 14 | > 30 | > 60 | > 90 | > 120 | > 180 |
 |---|---|---|---|---|---|---|
-| `auto_run_steps` | 86% · 75,0 | 65% · 54,7 | 32% · 23,6 | 14% · 7,7 | 6% · 2,9 | 0,2% · 0,1 |
-| `auto_campaign_run_events` | 96% · 25,6 | 93% · 23,9 | 84% · 19,6 | 51% · 11,5 | 21% · 4,9 | 0 |
+| `auto_run_steps` | 86% · 67,5 | 65% · 49,0 | 32% · 20,8 | 14% · 6,5 | 6% · 2,4 | 0,2% · 0,1 |
+| `auto_campaign_run_events` | 96% · 25,4 | 93% · 23,7 | 84% · 19,4 | 51% · 11,4 | 21% · 4,9 | 0 |
 | `auto_runs` | 88% · 23,0 | 63% · 17,2 | 26% · 8,0 | 8% · 2,6 | 3% · 0,7 | 0 |
 | `ai_log` | 85% · 9,2 | 63% · 6,7 | 15% · 1,3 | 4% · 0,2 | 3% · 0,2 | 0 |
 | `auto_campaign_logs` | 66% · 6,6 | 31% · 3,1 | 0 | 0 | 0 | 0 |
@@ -60,345 +77,496 @@ Cách đo: lấy 1.500 điểm id đều nhau mỗi bảng, đọc giờ ghi qua
 Mật độ id ≈ 1 dòng/id ở 6 bảng (riêng `cron.job_run_details` 0,91). Sai số GB theo mốc ngày khoảng ±10%.
 Không câu nào quét toàn bảng.
 
-## 2. Ai đọc, đọc lùi bao xa
+## 2. Mọi nơi đọc / ghi, đọc lùi bao xa, khách mất gì
 
-Không có view hay job cron nào đọc 7 bảng. Hàm DB có đọc (thân lấy bằng `pg_get_functiondef`, md5 ngày 03/12 ghi trong ngoặc):
-`private.campaign_log_page` (`9df075f3…`), `private.campaign_log_legacy` (`453c9f8a…`),
-`aka_agent_campaign_diagnostics_evidence` (`d6a98a3e…`), `aka_agent_control_desktop_activity` (`6030f0d9…`),
-`aka_agent_engine_trace_v1` (`c021bc39…`), `aka_agent_get_data_group_panel` (`66dedeb5…`), `aka_agent_admin_cron` (`56a86a47…`),
-`aka_dashboard_cron_jobs` (`30314052…`), và 7 hàm CRM đọc `ai_log` (`fn_*`).
-`aka_agent_engine_error_watch_tick_v1` không đọc bảng nào trong 7 bảng.
+**Phạm vi đã tra** (chỉ nhánh đã commit):
+- akaAgent `dev_3`: Desktop và App Server (`src/`, `packages/`), `scripts/`.
+- akaAgentWebApp `dev_1`: API, Web, iOS.
+- akaBizApi `dev`: bản sao module `aka-agent-control` của WebApp.
+- akaAgentChatApi `dev`.
+- CRM SqlServerDashboard `dev`.
+- Không đọc bảng nào trong 7 bảng: akaAgentChatWeb, akabiz-zalo-gateway, akaBizAuto, akaBizZaloApi, akaBizWebPortal, akaBizZaloWebApp,
+  akaBizFacebookWebApp. akaBizWebClient chỉ có một câu SQL mẫu trong tài liệu skill.
+- Trong DB: thân mọi hàm (`pg_proc`), `pg_trigger`, `pg_views`, `cron.job`.
 
-### 2.1 `auto_run_steps` — đề xuất 30 ngày
+**Kết quả chung:**
+- Không view, job cron hay trigger nào đọc 7 bảng. Trigger duy nhất là 2 trigger chặn trên `ai_log`.
+- Không nơi nào xoá dòng cũ hay sửa dòng đã ghi lâu. Chỉ `auto_runs` và `auto_run_steps` được UPDATE, và chỉ vài giây tới vài phút sau khi INSERT.
+- Không hàm DB nào của bộ lập lịch, engine hay hạn mức gửi đọc 7 bảng (đã quét `pg_proc` ngày 03/12).
+- **Logic nghiệp vụ phụ thuộc lịch sử của 7 bảng:** chỉ có tín hiệu "dùng app" của CRM (ưu tiên khách hết hạn, gia hạn, dùng thử), đọc từ
+  `auto_campaign_run_events`. Ngoài ra script `engine-v2-stuck-accounts.cjs` đọc dòng log mới nhất của chiến dịch với cửa sổ 35 ngày.
 
-- **Desktop, trợ lý AI của chiến dịch (khách thấy):** lấy bước lỗi của hôm nay. Hôm nay trống thì lấy bản mới nhất, không giới hạn ngày
-  (`src/main/data/repositories/runV2Repository.ts:174-179`, `:271-272`, gọi từ `src/main/ipc/handlers/aiHandlers.ts:343`).
-- **WebApp và akaBizApi, ngữ cảnh trợ lý** (`GET /campaigns/:id/assistant-context`): cùng cách đọc, tối đa N×10 bước
-  (WebApp `apps/api/src/modules/aka-agent-control/aka-agent-control.assistant.ts:221-283`; akaBizApi cùng file `:229`, `:276`).
-- **CRM, công cụ `get_run_steps` của agent Claude hỗ trợ chiến dịch:** đọc theo mã lượt lấy từ sự kiện
-  (`server/services/campaign-support-claude-host.ts:181,196`). Chỉ chạy khi `CAMPAIGN_SUPPORT_CLAUDE_AGENT_ENABLED=true` và không chạy trên Vercel.
-- **`aka_agent_engine_trace_v1`:** tối đa 300 bước mỗi lượt. Hàm đi từ các bảng engine, mà các bảng này đã tự dọn sau 30 ngày (job 116, V517),
-  nên trên thực tế chỉ với tới ~30 ngày.
-- **Script điều tra:** `scripts/engine-v2-facebook/export-replay.cjs:20,87` mặc định 3 ngày (tối đa 7; 30 ngày khi dùng `--ids`),
-  `v658-replay.cjs` 8 ngày, `v709-search-check-report.sql` 24 giờ.
-- **Ghi:** Desktop / App Server INSERT ở `src/main/v2/runtime/workflowEngine.ts:355` và UPDATE khi bước xong ở `:462`, `:487`
-  (vài giây tới vài phút sau). Không chỗ nào sửa dòng cũ.
+Thân hàm DB đọc ngày 03/12 bằng `pg_get_functiondef` (md5 trong ngoặc):
+- `private.campaign_log_page` (`9df075f3…`), `private.campaign_log_legacy` (`453c9f8a…`).
+- `aka_agent_campaign_diagnostics_evidence` (`d6a98a3e…`), `aka_agent_control_desktop_activity` (`6030f0d9…`).
+- `aka_agent_engine_trace_v1` (`c021bc39…`), `aka_agent_get_data_group_panel` (`66dedeb5…`).
+- `aka_agent_admin_cron` (`56a86a47…`), `aka_dashboard_cron_jobs` (`30314052…`).
+- 7 hàm CRM đọc `ai_log` (`fn_*`), và 6 hàm ghi `auto_campaign_logs`.
 
-Không màn hình nào cần bước cũ hơn vài tuần. Mốc 30 ngày khớp với mốc dọn của bảng engine.
+### 2.1 `auto_run_steps` — anh chốt giữ 60 ngày
 
-### 2.2 `auto_campaign_run_events` — đề xuất 90 ngày, giữ riêng thẻ nhóm
+| Nơi | Đọc / ghi | Đọc lùi bao xa | Ai thấy |
+|---|---|---|---|
+| Desktop / App Server `src/main/v2/runtime/workflowEngine.ts:355`, `:462`, `:487` | INSERT khi bước bắt đầu, UPDATE khi xong | — | — |
+| Desktop, trợ lý AI chiến dịch: `aiHandlers.ts:343` → `runV2Repository.ts:174-179`, `:271-272` | Đọc bước lỗi | Hôm nay; hôm nay trống thì N×10 bước mới nhất, không giới hạn ngày | Khách |
+| WebApp `aka-agent-control.assistant.ts:221-283` (`/campaigns/:id/assistant-context`); akaBizApi `assistant.ts:229`, `:276` | Đọc | Như trên | Khách |
+| CRM, công cụ `get_run_steps` (`campaign-support-claude-host.ts:181,196`) | Đọc theo mã lượt | Theo mã lượt lấy từ sự kiện | Nhân viên CRM; chỉ bật khi có biến môi trường |
+| Hàm `aka_agent_engine_trace_v1` (gọi từ `scripts/engine-v2-facebook/trace.cjs:130`) | Đọc ≤ 300 bước / lượt | ~30 ngày (bảng engine tự dọn sau 30 ngày) | Kỹ thuật |
+| Script: `export-replay.cjs` 3 ngày (30 ngày với `--ids`), `v658-replay.cjs` 8 ngày, `v709-search-check-report.sql` 24 giờ | Đọc | ≤ 30 ngày | Kỹ thuật |
 
-- **iOS, Lịch sử chạy → "Các lượt chạy"** (`GET /campaigns/:id/run-history`): 100 sự kiện `is_user_visible` mới nhất,
-  không có nút tải thêm, không giới hạn ngày (WebApp `aka-agent-control.repository.ts:2098-2105`, `apps/mobile/.../RunLog.tsx:86-108`).
-  Chiến dịch không còn sự kiện nào thì lấy từ `auto_runs` (`:2117-2122`). akaBizApi có bản giống hệt (`repository.ts:1447`, `:1466`).
-- **Thẻ nhóm Facebook tìm được bằng search** (`event_type = 'extract_facebook_group_data'`):
-  - Web, tab "Kết quả tìm được" (`apps/api/.../foundFacebookGroupCards.ts:74-81`, đọc toàn lịch sử, tối đa 60.000 dòng).
-  - Desktop, xuất Excel "Data tìm được" (`src/main/services/foundFacebookGroupCardService.ts:11-21`).
+**Không chạm:** ChatApi (không đọc, không ghi). CRM chỉ đọc.
 
-  Khối `fb_collect_search_groups` (id 2723 và bản engine 2909) **chưa gửi `cardVersion`** (kiểm `auto_blocks.code` ngày 03/12;
-  xem thêm `src/shared/facebookSearchGroupCard.ts:173`). Vì vậy mọi nhóm tìm được đều cần các sự kiện này để hiện số bài,
-  trạng thái tham gia và số bạn bè. Xoá chúng thì các cột đó để trống với nhóm tìm được trước mốc.
-  Loại này chiếm khoảng 2,9% số dòng và 4,9% dung lượng bảng.
-- **Desktop, các tab log của chiến dịch:**
-  - Ảnh chụp lỗi: 500 ảnh mới nhất (`src/renderer/src/components/CampaignPanels/CampaignPanel.tsx:2267-2273`).
-  - "Log tìm data" và "Log tìm bài": 500 sự kiện **cũ nhất** (`:2276-2288`, thứ tự tăng ở `campaignRunEventRepository.ts:103-106`).
-    Sau khi dọn, hai tab này hiện 500 dòng cũ nhất còn lại. Không lỗi, nhưng nội dung khác.
-- **Desktop, chẩn đoán ảnh lỗi:** chỉ đọc lượt đang chạy (`src/main/services/campaignScheduler.ts:12321-12330`).
-- **CRM** (thiếu dòng thì ít tín hiệu hơn, không báo lỗi):
-  - **Ưu tiên khách hết hạn** (cron `expired_priority`): đếm số ngày có dùng app trong **90 ngày trước ngày hết hạn**, với khách đã hết hạn
-    **≥ 30 ngày**, từ năm 2025 (`server/services/expired-priority-policy.ts:7-9`, `:230-235`; `expired-priority-data.ts:645-652`).
-    Giữ 90 ngày thì khách hết hạn cách đây 30 ngày mất 30/90 ngày tín hiệu, khách hết hạn 60 ngày mất 60/90 ngày.
-  - Gia hạn `usage-summary`: mặc định 60 ngày (`server/services/agent-data/renewal.ts:99,115`).
-  - Dùng thử: từ ngày bắt đầu tới hết hạn + 14 ngày (`agent-data/trial.ts:196-197`).
-  - Agent OD: tối đa 180 ngày (`server/services/agent-od-data.ts:743,765`).
-  - Trợ lý aka và agent hỗ trợ: N dòng mới nhất (`campaign-context.ts:530`, `agent-platform/connectors/history.ts:132`).
-- **Ghi:** Desktop INSERT ở `campaignScheduler.ts:13621`, `:17761`, `:19109`, `:19575` và `src/main/ipc/handlers/v2Handlers.ts:127`.
-  Không sửa dòng cũ.
+**Khách mất gì:** không màn hình nào. Khi hôm nay chưa có lỗi, trợ lý AI lấy lỗi mới nhất trong 60 ngày thay vì lỗi cũ hơn.
 
-Đo mẫu 30.000 dòng: **100% dòng có `run_step_id` và `run_id`**, trung bình 8–50 sự kiện mỗi bước. Điều này quyết định cách xoá ở mục 4.
+### 2.2 `auto_campaign_run_events` — anh chốt không xoá (CRM dùng làm tín hiệu)
 
-### 2.3 `auto_runs` — đề xuất 60 ngày
+| Nơi | Đọc / ghi | Đọc lùi bao xa | Ai thấy |
+|---|---|---|---|
+| Desktop `campaignScheduler.ts:13621`, `:17761`, `:19109`, `:19575`; `v2Handlers.ts:127` | INSERT | — | — |
+| iOS "Lịch sử chạy → Các lượt chạy" ← WebApp `aka-agent-control.repository.ts:2098-2105` (akaBizApi `:1447`) | 100 sự kiện hiện cho khách mới nhất, không có nút tải thêm (`RunLog.tsx:86-108`) | Không giới hạn ngày | Khách |
+| Web "Kết quả tìm được" ← `foundFacebookGroupCards.ts:74-81`; Desktop xuất Excel "Data tìm được" ← `foundFacebookGroupCardService.ts:11-21` | Thẻ nhóm `extract_facebook_group_data` | Toàn lịch sử, tối đa 60.000 dòng | Khách |
+| Desktop tab log của chiến dịch: ảnh lỗi (`CampaignPanel.tsx:2267-2273`), "Log tìm data", "Log tìm bài" (`:2276-2288`) | 500 dòng: ảnh lấy mới nhất, hai tab log lấy **cũ nhất** (`campaignRunEventRepository.ts:103-106`) | Không giới hạn | Khách (admin akabiz thấy cả sự kiện ẩn) |
+| Desktop chẩn đoán ảnh lỗi `campaignScheduler.ts:12321-12330` | 20 dòng của lượt đang chạy | Lượt hiện tại | — |
+| CRM ưu tiên khách hết hạn `expired-priority-data.ts:645-652` (luật `expired-priority-policy.ts:7-9`, `:230-235`) | Đếm ngày có dùng app | 90 ngày trước ngày hết hạn; khách hết hạn ≥ 30 ngày, từ năm 2025 | Sale (thứ tự gọi khách) |
+| CRM gia hạn `agent-data/renewal.ts:99,115`; dùng thử `trial.ts:196-197`; agent OD `agent-od-data.ts:743,765` | Đọc | 60 ngày; thời gian dùng thử + 14 ngày; ≤ 180 ngày | Nhân viên CRM |
+| CRM Trợ lý aka `campaign-context.ts:530`; agent hỗ trợ `agent-platform/connectors/history.ts:132`, `research-data.ts:85`; Agent Data API `agent-data/campaigns.ts:26,139` | N dòng mới nhất / theo con trỏ | Không giới hạn | Nhân viên CRM |
 
-- **iOS, lịch sử chạy:** dùng `auto_runs` khi chiến dịch không có sự kiện, phân trang toàn bộ (WebApp `repository.ts:2117-2122`, akaBizApi `:1466`).
-- **"Nhóm data":** `aka_agent_get_data_group_panel` đếm `count(*)` mọi lượt của các chiến dịch trong nhóm.
-  Desktop hiện ở `src/renderer/src/components/DataScan/DataGroupManagerModal.tsx:2503` (qua `dataGroupRepository.ts:906`),
-  Web ở `/data/v2/groups/:groupId/panel`. **Con số "lần chạy chiến dịch" sẽ giảm** về số lượt còn giữ.
-- **Trợ lý AI** (Desktop, Web, akaBizApi): lượt lỗi hoặc huỷ của hôm nay; không có thì 30 lượt mới nhất (`runV2Repository.ts:150`, `:204`, `:271-272`).
-- **CRM:** Trợ lý aka lấy 100 lượt mới nhất (`campaign-context.ts:511`); agent Claude đọc theo mã lượt.
-- **Engine trace:** khoảng 30 ngày (như mục 2.1).
-- **Ghi:** INSERT ở `workflowEngine.ts:205`, UPDATE một lần khi lượt xong ở `:307`.
+**Khách mất gì:** không, vì không xoá. Ghi lại để sau này cân nhắc — nếu xoá ở mốc 90 ngày thì:
+- iOS "Các lượt chạy": chiến dịch không chạy trong 90 ngày sẽ hết sự kiện. API tự chuyển sang `auto_runs` (giữ 90 ngày), nên danh sách có thể trống.
+- Desktop "Log tìm data", "Log tìm bài": hiện 500 dòng cũ nhất còn lại thay vì 500 dòng đầu tiên của chiến dịch. Không lỗi, nhưng nội dung khác.
+- Ảnh lỗi trong tab log cũ hơn 90 ngày không còn.
+- Thẻ nhóm: không mất, vì giữ riêng. Nếu không giữ riêng, các cột số bài, trạng thái tham gia và bạn bè sẽ trống với nhóm tìm được trước mốc
+  (khối `fb_collect_search_groups`, id 2723 và bản engine 2909, chưa gửi `cardVersion`: kiểm `auto_blocks` ngày 03/12, `src/shared/facebookSearchGroupCard.ts:173`).
+- CRM: tín hiệu dùng app của khách hết hạn lâu bị hụt. Ví dụ khách hết hạn cách đây 30 ngày mất 30/90 ngày tín hiệu, hết hạn 60 ngày mất 60/90 ngày.
 
-### 2.4 `ai_log` — đề xuất 30 ngày
+**Không chạm:** ChatApi. WebApp, akaBizApi và CRM chỉ đọc; chỉ Desktop / App Server ghi.
 
-- **Ghi:**
-  - Desktop: mỗi lượt gọi AI (`src/main/data/repositories/aiRepository.ts:195`).
-  - WebApp API: `aka-agent-control.utilities.ts:722`. akaBizApi: `utilities.ts:458`.
-  - ChatApi: `packages/database/src/campaignAiRepository.ts:122`, `messageGomAgentRepository.ts:1269`.
-  - CRM: các job khách quan tâm và hot-followup.
-- **Đọc lại:**
-  - CRM "khách quan tâm" đọc theo `ai_log_id` đã lưu khi chốt CRM, **trong vòng ~24 giờ**; quá 1 ngày thì ca thành `stale_interest`
-    (`server/services/crm-interest-service.ts:272`, `crm-interest-policy.ts:415-416`).
-  - Hàm DB giới thiệu Zalo chỉ xét tin trong 7 ngày (`fn_zalo_chat_referral_candidates_v1`; job 77 đã tắt).
-  - Ưu đãi sinh nhật đọc theo id ngay trong cùng việc (`fn_birthday_offer_authorize_send_v1`; job 80 đã tắt).
-  - Follow-up đọc theo ngày (`fn_chat_followup_insert_verified_v2`; job 67 đã tắt).
-- **Điều tra:** phát lại prompt theo khoảng id hẹp; thống kê nút AI của form (đọc lùi khoảng 1 tháng);
-  `scripts/fb-ai-filter/e2e/sample-real.cjs:10-31` lấy mẫu ngẫu nhiên từ id 300000.
-- Không màn hình khách nào đọc.
+Đo mẫu 30.000 dòng: **100% sự kiện có `run_step_id` và `run_id`**, mỗi bước 8–50 sự kiện. Vì sự kiện được giữ mãi, bước và lượt còn sự kiện trỏ tới cũng phải giữ (mục 4.2).
 
-### 2.5 `auto_campaign_logs` — đề xuất 60 ngày
+### 2.3 `auto_runs` — anh chốt giữ 90 ngày
 
-- **Khách thấy toàn bộ lịch sử,** qua `private.campaign_log_page` (con trỏ theo id, không giới hạn ngày):
-  - Web, tab "Lịch sử chạy": nút "Tải lịch sử cũ hơn" lùi tới dòng đầu, không chọn ngày (`apps/web/src/features/CampaignRunHistoryView.tsx:120`).
-  - Desktop, tab Run log: 100 dòng mới nhất rồi lật trang về trước (`src/shared/campaignHistory.ts:31`, `desktopUiRepository.ts:197`).
-- **Hỏi đáp AI** (agent worker): lật trang không giới hạn (`apps/api/src/modules/agent-worker/agentWorkerCampaignData.ts:352`).
-- **Đọc ít dòng gần nhất:**
-  - iOS "Ghi chú chạy" và Desktop bản cũ: `campaign_log_legacy`, 2.000 dòng hoặc 256 KiB mới nhất.
-  - Chẩn đoán: 30 dòng mới nhất.
-  - Tiến trình (`desktop_activity`): chiến dịch hoạt động trong 30 phút gần nhất.
-- **Script:** `scripts/engine-v2-stuck-accounts.cjs:173`, `:250-261` lấy dòng log mới nhất để biết chiến dịch còn chạy,
-  với cửa sổ 35 ngày cho lịch tháng.
-- **Ghi:** Desktop `campaignRepository.ts:3026`, ChatApi `campaignLogRealtime.ts:170` (RPC `append_auto_campaign_log`).
+| Nơi | Đọc / ghi | Đọc lùi bao xa | Ai thấy |
+|---|---|---|---|
+| Desktop / App Server `workflowEngine.ts:205` (INSERT), `:307` (UPDATE khi lượt xong) | Ghi | — | — |
+| iOS lịch sử chạy khi chiến dịch không có sự kiện ← WebApp `repository.ts:2117-2122`, akaBizApi `:1466` | Đọc, phân trang | Toàn bộ | Khách |
+| Nhóm data: `aka_agent_get_data_group_panel` đếm `count(*)` ← Desktop `DataGroupManagerModal.tsx:2503` (`dataGroupRepository.ts:906`), Web `/data/v2/groups/:groupId/panel` | Đếm | Toàn bộ | Khách |
+| Trợ lý AI: Desktop `runV2Repository.ts:150`, `:204`, `:271-272`; WebApp / akaBizApi `assistant.ts` | Lượt lỗi hoặc huỷ | Hôm nay; không có thì 30 lượt mới nhất | Khách |
+| CRM Trợ lý aka `campaign-context.ts:511`; agent Claude `campaign-support-claude-host.ts:181` | Đọc | 100 mới nhất / theo mã | Nhân viên CRM |
+| `aka_agent_engine_trace_v1`; `scripts/engine-v2-facebook/export-replay.cjs:87` | Đọc | ~30 ngày / 3–30 ngày | Kỹ thuật |
 
-Mốc 60 ngày đủ một chu kỳ lịch tháng cộng phần dư. Dòng đầu tiên (16/10) tới hạn ngày 15/12, nên trước đó chưa có gì để xoá.
+**Không chạm:** ChatApi. WebApp, akaBizApi và CRM chỉ đọc; chỉ Desktop / App Server ghi.
 
-### 2.6 `auto_zalo_api_error_logs` — đề xuất 90 ngày
+**Khách mất gì:**
+- Số "lần chạy chiến dịch" ở Nhóm data chỉ còn đếm 90 ngày.
+- iOS lịch sử chạy của chiến dịch không có sự kiện chỉ lùi được 90 ngày.
 
-- **Ghi:** Desktop / App Server (`zaloApiErrorLogRepository.ts:96`), ChatApi (`campaignRuntimeRepository.ts:3431`).
-- **Đọc:** CRM, công cụ `get_zalo_error_logs` (`campaign-support-claude-host.ts:159`, khoảng ngày tuỳ ý, tối đa 100 dòng);
-  điều tra mã lỗi Zalo thường đọc lùi vài tháng. Không màn hình khách nào đọc.
-- Bảng nhỏ và có giá trị cho điều tra, nên giữ dài hơn.
+### 2.4 `ai_log` — anh chốt chưa xoá
 
-### 2.7 `cron.job_run_details` — đề xuất 14 ngày
+| Nơi | Đọc / ghi | Đọc lùi bao xa | Ai thấy |
+|---|---|---|---|
+| Desktop `aiRepository.ts:195` (mọi lượt gọi AI); WebApp `utilities.ts:722`; akaBizApi `utilities.ts:458`; ChatApi `campaignAiRepository.ts:122`, `messageGomAgentRepository.ts:1269`; CRM `crm-hot-followup.ts:519-521`, `crm-interest-service.ts:142,403,637` | INSERT | — | — |
+| CRM khách quan tâm `crm-interest-service.ts:272` | Đọc theo `ai_log_id` đã lưu, khi chốt CRM | ≤ ~24 giờ; quá 1 ngày là `stale_interest` (`crm-interest-policy.ts:415-416`) | — |
+| Hàm DB giới thiệu Zalo `fn_zalo_chat_referral_candidates_v1` / `_claim_v1` / `_create_crm_v2,v3`, `fn_zalo_contact_card_self_update_v1` (job 77 đã tắt) | Đọc | Tin trong 7 ngày; đọc theo id ngay sau khi gọi AI | — |
+| `fn_birthday_offer_authorize_send_v1` (job 80 đã tắt), `fn_chat_followup_insert_verified_v2` (job 67 đã tắt) | Đọc theo id / theo ngày | Trong cùng việc / cùng ngày | — |
+| Trigger `trg_00_protect_birthday_ai_log_namespace_v1`, `trg_protect_zalo_chat_referral_ai_log_v1` | Chặn ghi / xoá dòng của 2 namespace, trừ `postgres` và `service_role` | — | — |
+| Điều tra: phát lại prompt theo khoảng id; thống kê nút AI của form; `scripts/fb-ai-filter/e2e/sample-real.cjs:10-31` | Đọc | ~1 tháng; script lấy mẫu từ id 300000 | Kỹ thuật |
 
-- **Desktop Admin, "Cron job Supabase":** lật trang theo `runid`, không giới hạn
-  (`src/renderer/src/pages/AdminPage.tsx:16`, `src/main/data/repositories/adminRepository.ts:46` → `aka_agent_admin_cron`).
-- **CRM, "Bật/tắt hệ thống > Cron job":** đọc 20.000 `runid` gần nhất, khoảng 11 giờ (`server/services/system-switches.ts:32,133` → `aka_dashboard_cron_jobs`).
-- Job tuần (`weekly-staff-digest`) cần ít nhất 8 ngày để vẫn thấy lần chạy cuối.
+**Không đọc lại:** Desktop, App Server, WebApp, akaBizApi, ChatApi (chỉ ghi). Chỉ CRM và hàm DB của CRM đọc lại, trong vòng 7 ngày.
 
-## 3. Đề xuất số ngày giữ
+**Khách mất gì:** không màn hình nào.
 
-| Bảng | Giữ | Giữ riêng (không xoá) | Xoá đợt đầu (dòng · GB) | Ai thấy khác | Dữ liệu sống sau ổn định |
-|---|---|---|---|---|---|
-| `auto_run_steps` | 30 ngày | bước còn sự kiện trỏ tới (~0,5 triệu lúc đầu) | ~53,1 tr · ~54 | không ai | ~11 GB |
-| `auto_campaign_run_events` | 90 ngày | `extract_facebook_group_data` tới khi xoá chiến dịch | ~12,6 tr · ~10,9 | CRM khách hết hạn hụt tín hiệu; 2 tab log Desktop đổi nội dung | ~8 GB + thẻ nhóm |
-| `auto_runs` | 60 ngày | lượt còn bước hoặc sự kiện (~0,2 triệu lúc đầu) | ~1,9 tr · ~7,3 | số "lần chạy chiến dịch" ở Nhóm data giảm | ~5 GB |
-| `ai_log` | 30 ngày | 200 dòng còn nhãn intake đã nghỉ trỏ tới (mục 5.3) | ~1,34 tr · 6,7 | không ai | ~5 GB |
-| `auto_campaign_logs` | 60 ngày | — | 0 (bắt đầu từ 15/12) | Lịch sử chạy Web / Desktop chỉ lùi được 60 ngày | ~14 GB |
-| `auto_zalo_api_error_logs` | 90 ngày | — | ~83 nghìn · 0,2 | không ai | ~0,4 GB (~9 GB khi ghi lại bình thường) |
-| `cron.job_run_details` | 14 ngày | — | ~2,6 tr · 1,2 | Admin cron chỉ lùi 14 ngày | ~0,15 GB |
-| **Cộng** | | | **~72 tr · ~80** | | **~45 GB** |
+### 2.5 `auto_campaign_logs` — anh chốt giữ 90 ngày
 
-Số ngày của mỗi bảng đặt trong `auto_system_settings`, giống `engine.retention_days` của V517, nên đổi được không cần migration.
+| Nơi | Đọc / ghi | Đọc lùi bao xa | Ai thấy |
+|---|---|---|---|
+| Desktop `campaignRepository.ts:3026` và ChatApi `campaignLogRealtime.ts:170` qua RPC `append_auto_campaign_log`; 5 hàm DB khác: `aka_agent_campaign_repeat_sweep_one`, `aka_agent_campaign_sheet_finish`, `aka_agent_control_set_desktop_campaign_status`, `aka_agent_set_campaign_zalo_tag_auto_add_core`, `aka_agent_zalo_tag_auto_add` | Chỉ INSERT, sau khoá advisory `auto_campaign_logs:<chiến dịch>`; không đọc | — | — |
+| Web "Lịch sử chạy" (`CampaignRunHistoryView.tsx:120`, `aka_agent_control_campaign_logs`) và Desktop tab Run log (`campaignHistory.ts:31`, `desktopUiRepository.ts:197`, `aka_agent_desktop_campaign_logs`) → `private.campaign_log_page` | 100 dòng mới nhất; "Tải lịch sử cũ hơn" lùi tới dòng đầu | Không giới hạn | Khách |
+| iOS "Ghi chú chạy" và Desktop bản cũ → `campaign_log_legacy` | 2.000 dòng / 256 KiB mới nhất | Không giới hạn | Khách |
+| Hỏi đáp AI (`agentWorkerCampaignData.ts:352`) | Lật trang | Không giới hạn | Khách (qua câu trả lời AI) |
+| Trợ lý AI Desktop (`aiHandlers.ts:317`) | Chỉ giữ dòng hôm nay | Hôm nay | Khách |
+| Chẩn đoán `aka_agent_campaign_diagnostics_evidence` (Web `campaignDiagnosticChecks.ts:49-53`, Desktop `campaignDiagnosticsRepository.ts:121`) | 30 dòng mới nhất | Không giới hạn | Khách |
+| Tiến trình `aka_agent_control_desktop_activity` (Web `repository.ts:1614`) | Chiến dịch hoạt động trong 30 phút | 30 phút | Khách |
+| `scripts/engine-v2-stuck-accounts.cjs:173`, `:250-261` | Dòng mới nhất của mỗi chiến dịch | Cửa sổ 35 ngày cho lịch tháng | Kỹ thuật |
+
+**Không chạm:** CRM. WebApp chỉ đọc (qua RPC); Desktop, App Server, ChatApi và 6 hàm DB chỉ ghi.
+
+**Khách mất gì:**
+- Lịch sử chạy trên Web và Desktop chỉ lùi được 90 ngày.
+- Chiến dịch không chạy quá 90 ngày: tab lịch sử trống, "Ghi chú chạy" (iOS) trống, Chẩn đoán không còn dòng log làm bằng chứng.
+- Hỏi đáp AI không trả lời được về lịch sử cũ hơn 90 ngày.
+- Script `engine-v2-stuck-accounts.cjs` (cửa sổ 35 ngày) không bị ảnh hưởng.
+
+### 2.6 `auto_zalo_api_error_logs` — anh chốt không xoá (bảng nhỏ)
+
+| Nơi | Đọc / ghi | Đọc lùi bao xa | Ai thấy |
+|---|---|---|---|
+| Desktop / App Server `zaloApiErrorLogRepository.ts:96` (từ `campaignScheduler.ts:17430`); ChatApi `campaignRuntimeRepository.ts:3431` | INSERT (từ 25/11 gần như hỏng vì quyền sequence, mục 1) | — | — |
+| CRM, công cụ `get_zalo_error_logs` (`campaign-support-claude-host.ts:159`) | ≤ 100 dòng, khoảng ngày tuỳ ý | Không giới hạn | Nhân viên CRM |
+| Điều tra mã lỗi Zalo | Đọc | Vài tháng | Kỹ thuật |
+
+**Không chạm:** WebApp, akaBizApi. CRM chỉ đọc; Desktop, App Server, ChatApi chỉ ghi.
+
+**Khách mất gì:** không.
+
+### 2.7 `cron.job_run_details` — anh chốt không xoá (bảng nhỏ)
+
+| Nơi | Đọc / ghi | Đọc lùi bao xa | Ai thấy |
+|---|---|---|---|
+| pg_cron (42 job đang bật) | INSERT 'running', UPDATE khi job xong; ~44 nghìn dòng / ngày | — | — |
+| Desktop Admin "Cron job Supabase" (`AdminPage.tsx:16`, `adminRepository.ts:46` → `aka_agent_admin_cron`) | Lật trang theo `runid` | Không giới hạn | Admin akabiz |
+| CRM "Bật/tắt hệ thống > Cron job" (`system-switches.ts:32,133` → `aka_dashboard_cron_jobs`) | 20.000 `runid` gần nhất | ~11 giờ | Super admin |
+
+**Không chạm:** WebApp, akaBizApi, ChatApi. Desktop (màn Admin) và CRM chỉ đọc.
+
+**Khách mất gì:** không.
+
+## 3. Anh chốt ngày 03/12/2026
+
+| Bảng / việc | Anh chốt | Vì sao | Xoá đợt đầu | Khách thấy khác |
+|---|---|---|---|---|
+| `auto_run_steps` | Giữ 60 ngày | Không màn hình khách; kỹ thuật điều tra trong 30 ngày | ~24,9 tr dòng · ~20 GB | Không |
+| `auto_runs` | Giữ 90 ngày | iOS lịch sử chạy (chiến dịch không có sự kiện), số lần chạy ở Nhóm data | ~0,4 tr · ~1,6 GB | Nhóm data chỉ đếm 90 ngày; iOS lùi 90 ngày |
+| `auto_campaign_logs` | Giữ 90 ngày | Lịch sử chạy khách xem | 0 (bắt đầu từ 14/01/2027) | Lịch sử chạy chỉ lật lại 90 ngày; chiến dịch ngừng quá 90 ngày thì trống |
+| `auto_campaign_run_events` | **Không xoá** | CRM dùng làm tín hiệu dùng app (xếp gọi khách hết hạn, gia hạn, dùng thử); thẻ nhóm tìm được chỉ lưu ở đây | — | — |
+| `ai_log` | **Không xoá** (tạm) | Lịch sử dùng AI (token theo model / tính năng); CRM đọc lại trong 24 giờ – 7 ngày | — | — |
+| `auto_zalo_api_error_logs` | **Không xoá** | Nhỏ (6,2 GB, hiện gần như không tăng) | — | — |
+| `cron.job_run_details` | **Không xoá** | Nhỏ (1,3 GB) | — | — |
+| Khoá ngoại `run_step_id` | Tạo chỉ mục `CONCURRENTLY` | Giữ toàn vẹn dữ liệu, gỡ được | | |
+| Giờ chạy | 02:00–05:00 VN | | | |
+| Trả đĩa | Chưa, xem ổ rồi quyết | | | |
+| autovacuum | Để mặc định | | | |
+
+- **Dòng giữ mãi.** Sự kiện được giữ mãi, nên bước và lượt còn sự kiện trỏ tới cũng được giữ mãi. Hiện có khoảng 1,06 triệu bước
+  quá 60 ngày và 0,26 triệu lượt quá 90 ngày như vậy; mỗi ngày thêm khoảng 2,4 nghìn bước. Số "xoá đợt đầu" ở bảng trên đã trừ phần này.
+- **Đổi số ngày không cần migration:** số ngày đặt trong `auto_system_settings` (giống `engine.retention_days` của V517).
+  Bản mẫu đã hỗ trợ cả 7 bảng, đặt 0 là không xoá. Sau này muốn dọn thêm bảng nào thì chỉ cần đặt số ngày,
+  nhưng phải hỏi lại anh vì liên quan CRM (mục 2.2, 2.4).
+- **Dữ liệu sống của `auto_run_steps` còn giảm tiếp.** Dòng tháng 10–11 to (~1 triệu dòng, ~0,9 GB mỗi ngày), dòng mới nhỏ
+  (~0,6 triệu dòng, 0,29 GB mỗi ngày). Trong 2 tháng tới, mỗi đêm xoá ~0,9 GB mà chỉ thêm 0,29 GB, nên tới khoảng tháng 2/2027
+  dữ liệu sống còn ~20 GB, trong file 75 GB.
 
 ## 4. Cách xoá
 
 ### 4.1 Khung chạy
 
-- **Theo mẫu V517 đang chạy.** Job 116 `aka-agent-engine-retention` gọi `aka_agent_engine_retention_v1`: lô 1.000 dòng, ngân sách 20 giây,
-  số ngày đọc từ `auto_system_settings` qua `aka_agent_engine_setting`. ChatApi có mẫu dọn tương tự
-  (`packages/database/src/runtimeEventInboxRepository.ts:1330`: khoá advisory, `statement_timeout` 10 giây, `lock_timeout` 1 giây, `SKIP LOCKED`).
+- **Bản mẫu chạy được trên Postgres cục bộ:** `scripts/log-retention-bench/retention.sql` (thủ tục),
+  kiểm bằng `correctness.sql` và `correctness_decided.sql` (mục 6). Đây là bản để đo, không phải migration.
+  Bản chính thức chỉ giữ 3 bước của 3 bảng đã chốt.
+- **Theo mẫu V517 đang chạy.** Job 116 `aka-agent-engine-retention` gọi `aka_agent_engine_retention_v1`: lô 1.000 dòng,
+  ngân sách 20 giây, số ngày đọc từ `auto_system_settings` qua `aka_agent_engine_setting`.
 - **Khác V517 ở hai điểm:**
-  1. Cả 7 bảng **không có chỉ mục bắt đầu bằng cột thời gian**, trừ `ai_log.created_at`.
-     Vì vậy phải xoá theo khoảng `id`. Mốc `id` của mỗi bảng tìm bằng tìm nhị phân trên khoá chính (~27 lần đọc chỉ mục, dưới 1 giây).
-     Cột thời gian dùng: `auto_run_steps.started_at`, `cron.job_run_details.start_time`, các bảng khác `created_at`.
-  2. **Mỗi lô COMMIT riêng,** để giao dịch ngắn và WAL được ghi ra đều.
-- **Dạng thủ tục:** một `PROCEDURE` trong schema `private`, gọi bằng `CALL` từ pg_cron (job 132 đã dùng `CALL`).
-  Thủ tục phải là `SECURITY INVOKER` và không có mệnh đề `SET`, vì Postgres cấm thủ tục `SECURITY DEFINER` hoặc có `SET` gọi COMMIT.
-  pg_cron chạy bằng `postgres`, là chủ 6 bảng `public` và có quyền DELETE trên `cron.job_run_details`.
-- **Con trỏ lưu lại:** mỗi bảng có một dòng `next_id` trong bảng trạng thái mới, ví dụ `private.aka_agent_log_retention_state`.
-  Không dùng `min(id)` mỗi lượt: trước khi VACUUM chạy, đầu khoá chính toàn mục chết, nên mỗi lần lấy `min(id)` phải bước qua hàng chục triệu mục.
-- **Công tắc:** `log_retention.enabled`, mặc định tắt. Ngoài ra số ngày mỗi bảng, số dòng tối đa mỗi lượt, ngân sách thời gian,
-  và chế độ chỉ đếm (dry-run) để báo số dòng sẽ xoá mà không xoá.
-- **Một lượt (`CALL`):**
+  1. **Xoá theo khoảng `id`.** Cả 3 bảng không có chỉ mục bắt đầu bằng cột thời gian. Mốc `id` tìm bằng tìm nhị phân trên khoá chính:
+     ~27 lần tra, dưới 1 giây. Cột thời gian: `auto_run_steps.started_at`, hai bảng kia dùng `created_at`.
+  2. **Mỗi lô COMMIT riêng**, để giao dịch ngắn và WAL ghi ra đều.
+- **Dạng thủ tục:**
+  - một `PROCEDURE` trong schema `private`, pg_cron gọi bằng `CALL` (job 132 đã dùng `CALL`);
+  - phải là `SECURITY INVOKER` và không có mệnh đề `SET`, vì Postgres cấm COMMIT trong thủ tục `SECURITY DEFINER` hoặc có `SET`
+    (đã thử cục bộ, mục 6.1);
+  - pg_cron chạy bằng `postgres`, là chủ 3 bảng.
+- **Con trỏ lưu lại:** mỗi bước có một dòng `next_id` trong bảng trạng thái mới (`private.aka_agent_log_retention_state`).
+  Không dùng `min(id)`: trước khi VACUUM chạy, đầu khoá chính toàn mục chết, mỗi lần lấy `min(id)` phải bước qua hàng chục triệu mục.
+- **Lượt không đi trước bước.** Quét `auto_runs` không được vượt con trỏ của `auto_run_steps` (trừ 24 giờ dự phòng).
+  Em tìm ra lỗi này khi viết bản mẫu: trong đợt đầu, nếu quét lượt chạy nhanh hơn quét bước, con trỏ lượt sẽ đi qua
+  những lượt còn bước chưa xoá và không bao giờ quay lại xoá chúng.
+- **Tự bảo vệ:**
+  - Thiếu chỉ mục `run_step_id` (chưa tạo hoặc INVALID): tự bỏ qua bước và lượt.
+  - Số ngày ≤ 0: không xoá bảng đó.
+  - `pg_wal` vượt 6 GB: dừng cả lượt.
+- **Công tắc** `log_retention.enabled`, mặc định tắt. Ngoài ra có thiết lập số ngày, số dòng tối đa mỗi lượt, thời gian nghỉ giữa lô,
+  và chế độ chỉ đếm (dry-run).
+- **Một lượt `CALL`:**
   1. `pg_try_advisory_lock`; không lấy được thì thoát.
-  2. Với từng bảng theo thứ tự ở 4.2:
-     - Tính mốc `id`.
-     - Lặp: `DELETE … WHERE id >= v_from AND id < least(v_from + lô, v_mốc) AND <điều kiện giữ>`, cập nhật `next_id`, COMMIT, nghỉ 0,1 giây.
-     - Dừng khi tới mốc, đủ số dòng tối đa, hoặc hết ngân sách **80 giây**. Trần `statement_timeout` 120 giây tính cho cả câu `CALL`.
-  3. Trước mỗi lô, nếu `pg_wal` vượt 6 GB (`pg_ls_waldir()`) thì dừng cả lượt.
-  4. Trả kết quả theo từng bảng (số dòng, mốc, còn tồn hay không) để `cron.job_run_details.return_message` ghi lại.
+  2. Với từng bảng:
+     - tính mốc;
+     - lặp: `DELETE … WHERE id >= v_from AND id < least(v_from + lô, v_mốc) AND <điều kiện giữ>`, ghi `next_id`, COMMIT, nghỉ 0,1 giây;
+     - dừng khi tới mốc, đủ trần dòng, hoặc hết ngân sách **80 giây**.
+  3. Trần `statement_timeout` 120 giây tính cho cả câu `CALL` (đã thử: bị cắt giữa chừng thì các lô đã COMMIT vẫn giữ).
+  4. Khoá advisory theo phiên. Production đặt `cron.use_background_workers = off`, `cron.host = localhost`, tức mỗi lượt job là một kết nối
+     riêng, đóng khi xong, nên khoá được trả kể cả khi lượt bị cắt (đọc `pg_settings`; chưa chạy thử trên Supabase).
 
 ### 4.2 Thứ tự và điều kiện giữ
 
-Ba khoá ngoại buộc phải xoá theo thứ tự này. Nếu không, Postgres sẽ báo lỗi hoặc tự ghi đè hàng loạt (mục 5):
+| Bước | Bảng | Mốc | Không xoá khi | Lô | Trần mỗi lượt |
+|---|---|---|---|---|---:|
+| 1 | `auto_run_steps` | 60 ngày | còn sự kiện trỏ tới: `EXISTS (… e.run_step_id = x.id)` (dùng chỉ mục mới) | 5.000 | 300.000 |
+| 2 | `auto_runs` | 90 ngày, và không vượt con trỏ bước | còn bước (`idx_run_steps_run`) hoặc còn sự kiện (`idx_campaign_run_events_run_sequence`) | 2.000 | 50.000 |
+| 3 | `auto_campaign_logs` | 90 ngày | — | 10.000 | 1.000.000 |
 
-| Bước | Bảng | Mốc | Không xoá khi | Lô |
-|---|---|---|---|---|
-| 1 | `auto_campaign_run_events` | 90 ngày | `event_type = 'extract_facebook_group_data'` | 5.000 |
-| 2 | `auto_run_steps` | 30 ngày | còn sự kiện trỏ tới: `EXISTS (… run_step_id = s.id)` (cần chỉ mục mới, mục 5.1) | 5.000 |
-| 2b | `auto_run_steps`, quét bám | 92 ngày | như bước 2; dùng con trỏ thứ hai để nhặt các bước đã hết sự kiện | 5.000 |
-| 3 | `auto_runs` | 60 ngày | còn bước (`idx_run_steps_run`) hoặc còn sự kiện (`idx_campaign_run_events_run_sequence`) | 2.000 |
-| 3b | `auto_runs`, quét bám | 92 ngày | như bước 3 | 2.000 |
-| 4 | `ai_log` | 30 ngày | còn `retired_customer_intake_live_20260901.aka_customer_intake_review_label` trỏ tới | 1.000 |
-| 5 | `auto_campaign_logs` | 60 ngày | — | 10.000 |
-| 6 | `auto_zalo_api_error_logs` | 90 ngày | — | 2.000 |
-| 7 | `cron.job_run_details` | 14 ngày | — | 10.000 |
+- **Vì sao phải có điều kiện giữ.**
+  - `run_step_id` và `run_id` của sự kiện là khoá ngoại `ON DELETE SET NULL`. Xoá bước hay lượt mà sự kiện còn trỏ tới thì Postgres
+    tự UPDATE dòng sự kiện.
+  - Đo cục bộ (mục 6.5): xoá 5.000 bước như vậy kéo theo 129 nghìn dòng sự kiện bị ghi lại, 351 MB WAL.
+  - `auto_run_steps.run_id` là `NO ACTION`: xoá lượt còn bước thì cả lô lỗi.
+- **Khoá.** Mỗi lô chỉ giữ khoá loại không chặn đọc ghi của app (đọc `pg_locks` ngay sau DELETE trong bản mẫu):
+  - xoá bước: `RowExclusiveLock` trên `auto_run_steps` (và chỉ mục, TOAST), `RowExclusiveLock` trên `auto_campaign_run_events` (do khoá ngoại);
+  - xoá lượt: thêm `RowShareLock` trên `auto_run_steps` (kiểm khoá ngoại).
 
-Dòng cũ không còn ai sửa (mục 2), nên lệnh xoá không tranh khoá với app. Nếu anh chọn bỏ khoá ngoại `run_step_id` (câu hỏi 5),
-bước 2 bỏ điều kiện giữ và bỏ luôn bước 2b.
+  Các khoá này chỉ xung đột với DDL, `VACUUM FULL` hoặc `CREATE INDEX` không `CONCURRENTLY`.
+  Dòng bị xoá đều cũ, không ai sửa nữa, nên không tranh khoá dòng.
 
-### 4.3 Giờ chạy
+### 4.3 Giờ chạy (anh chốt 02:00–05:00 VN)
 
-Lịch pg_cron trên production theo giờ GMT. Hồ sơ ghi 7 ngày gần nhất theo giờ VN:
-- `auto_campaign_logs`: 00:00–05:00 chỉ 0,3–0,5% số dòng của ngày mỗi giờ, cao nhất 10–11 giờ (~11%/giờ).
-- `auto_run_steps`: tương tự, riêng 01:00 có một đợt (4,9%).
+- **Lịch:** pg_cron trên production theo giờ GMT. Đặt `*/5 19-21 * * *`, tức 02:00–04:55 VN, 36 lượt mỗi đêm.
+  Giữ nguyên lịch này sau đợt đầu: khi đã bắt kịp, mỗi lượt chỉ mất ~1 giây (đo cục bộ).
+  Không giảm xuống mỗi giờ vì 2 tháng tới mỗi đêm vẫn phải xoá ~1 triệu bước của tháng 10–11, nhiều hơn 3 lượt × 300 nghìn.
+- **Trùng giờ** với `aka-agent-data-report-nightly` (`*/2 18-21` = 01:00–04:59 VN, trung bình 18 giây, có lần chạm 120 giây):
+  theo dõi thời gian job này các đêm đầu.
+- **Tải chiến dịch** 02:00–05:00 VN chỉ ~0,3–0,5% số dòng log trong ngày mỗi giờ (giờ cao điểm 10–11 giờ là ~11%).
 
-Các job đêm cần tránh hoặc theo dõi:
-- 00:00 VN: hai job reset hằng ngày.
-- 01:00–04:59 VN: `aka-agent-data-report-nightly` (`*/2 18-21`, trung bình 18 giây, có lần chạm 120 giây).
-- 21:00–06:57 VN: `aka-usage-report-night`.
+### 4.4 WAL và thời gian trên production (ước từ đo cục bộ)
 
-Lịch đề xuất:
-- **Đợt đầu:** `5-55/5 17-22 * * *`, tức mỗi 5 phút từ 00:05 tới 05:55 VN (66 lượt mỗi đêm).
-  Mỗi lượt tối đa: bước 300 nghìn, sự kiện 100 nghìn, lượt 50 nghìn, `ai_log` 30 nghìn, log 1 triệu, lỗi Zalo 50 nghìn, cron 500 nghìn dòng.
-- **Ổn định:** `37 17-22 * * *`, tức mỗi giờ lúc :37 từ 00:37 tới 05:37 VN (6 lượt). Mỗi đêm khoảng 1,8 triệu dòng.
+| Bảng | Dòng đợt đầu | WAL mỗi dòng (đo cục bộ) | WAL đợt đầu | Mỗi lượt (theo trần) | Số lượt |
+|---|---:|---|---:|---|---:|
+| `auto_run_steps` | ~24,9 tr | 511 B (658 B khi có tải ghi) | 13–16 GB, cộng ~1,4 GB VACUUM | 15–25 giây | ~83 |
+| `auto_runs` | ~0,4 tr | 2,6–3,3 KB | 1,1–1,4 GB | ~10 giây | ~9 |
+| `auto_campaign_logs` | 0 (từ 14/01/2027 ~0,9 tr / ngày) | ~113 B (bảng giả) | ~0,1 GB / ngày | ~2 giây | 1 / đêm |
+| **Cộng** | **~25 tr** | | **15–19 GB** | | ~83 lượt ≈ 3 đêm |
 
-### 4.4 WAL và thời gian
-
-Cơ sở đo:
-- **PG17.11 cục bộ,** cấu hình WAL như production: `wal_compression = zstd`, `full_page_writes = on`, `checkpoint_timeout` 300 giây.
-  - Bảng giả `auto_run_steps` 2 triệu dòng: heap 714 B/dòng, TOAST 345 B/dòng, 4 chỉ mục như thật (production 678 + 263 B/dòng).
-    Xoá 600 nghìn dòng theo lô 5.000, mỗi lô một giao dịch: **WAL 264 MB = 461 B/dòng ≈ 44% số byte heap + TOAST bị xoá**.
-    VACUUM sau một checkpoint thêm 33 MB (55 B/dòng). Lô chậm nhất 268 ms (dữ liệu nóng).
-  - Bảng giả `auto_campaign_logs` 199 B/dòng, 2 chỉ mục: xoá 1 triệu dòng theo lô 10.000 cho **WAL 113 B/dòng**, VACUUM thêm 31 MB.
-- **Đọc trang cũ trên production** (`EXPLAIN ANALYZE`, chỉ đọc):
-  - 50.000 dòng `auto_run_steps` tháng 9 mất 1,8 giây (8.709 trang đọc từ đĩa), tức ~27 nghìn dòng/giây.
-  - 100.000 dòng `auto_campaign_logs` mất 0,21 giây.
-  - 50.000 dòng `auto_campaign_run_events` mất 0,29 giây.
-- **WAL nền:** trung bình 82 GB/ngày từ 28/09 (`pg_stat_wal`); 2,7 MB/s lúc 17:05 VN ngày 03/12.
+- **Cơ sở:**
+  - mỗi lô 5.000 bước cục bộ mất p50 50 ms, p95 102 ms, chậm nhất 285 ms (dữ liệu trong RAM);
+  - production phải đọc trang cũ từ đĩa: 50.000 bước tháng 9 đọc mất 1,8 giây (~27 nghìn dòng/giây, đo chỉ đọc), nên đọc 300 nghìn bước ≈ 11 giây;
+  - cộng nghỉ 0,1 giây × 60 lô, mỗi lượt khoảng 15–25 giây, dưới ngân sách 80 giây.
+- **WAL mỗi đêm** khoảng 6–8 GB (36 lượt). WAL nền hiện trung bình 82 GB/ngày (2,7 MB/s lúc 17:05 VN).
   `pg_wal` 2 GB (`max_wal_size` 4 GB), không có replication slot, archive theo kịp (`pg_stat_archiver`).
-
-Ước lượng đợt đầu:
-
-| Bảng | Dòng | heap + TOAST | WAL (xoá + vacuum) | Thời gian / lượt (với trần ở 4.3) | Số lượt |
-|---|---:|---:|---:|---|---:|
-| `auto_run_steps` | ~53,1 tr | ~46 GB | 20–35 GB | 20–30 giây | ~180 |
-| `auto_campaign_run_events` | ~12,6 tr | ~7,5 GB | 4–6 GB | 3–6 giây | ~126 |
-| `auto_runs` | ~1,9 tr | ~7,0 GB | 4–5 GB | ~10 giây | ~40 |
-| `ai_log` | ~1,34 tr | ~6,6 GB | 3–5 GB | 6–10 giây | ~45 |
-| `auto_zalo_api_error_logs` | ~83 nghìn | 0,2 GB | ~0,1 GB | < 1 giây | 2 |
-| `cron.job_run_details` | ~2,6 tr | 1,1 GB | ~0,4 GB | ~3 giây | 6 |
-| **Cộng** | **~72 tr** | **~69 GB** | **32–52 GB** | 45–60 giây / lượt | |
-
-Với 66 lượt mỗi đêm, phần `auto_run_steps` cần ~3 đêm, toàn bộ đợt đầu **3–5 đêm**, WAL khoảng 10 GB mỗi đêm.
-Thời gian ở bảng là ước lượng, vì chưa ghi gì trên production. Lượt chạy tay đầu tiên phải đo lại bằng hiệu `pg_stat_wal` và giờ chạy (mục 5.5).
-
-**VACUUM sau khi xoá.** autovacuum đang để `scale_factor` 0,2. Với `auto_run_steps` (82 triệu dòng), cứ ~16 triệu dòng chết thì chạy một lần,
-nên trong đợt đầu sẽ chạy khoảng 3 lần. Mỗi lần đọc trọn 12 GB chỉ mục. Xem đề xuất chỉnh ở mục 5.4.
+- Lượt chạy tay đầu tiên trên production phải đo lại bằng hiệu `pg_stat_wal` và giờ chạy (mục 8).
 
 ### 4.5 Theo dõi và dừng
 
 - **Dừng:** đặt `log_retention.enabled = false`, có hiệu lực từ lượt sau. Lượt đang chạy tự dừng trước 80 giây.
 - **Mỗi sáng sau đêm chạy, kiểm:**
-  - `cron.job_run_details` của job này và của `aka-agent-data-report-nightly` (thời gian chạy).
-  - `pg_stat_archiver` (`last_archived_time`) và cỡ `pg_ls_waldir()`.
-  - `pg_stat_progress_vacuum`, `n_dead_tup`.
-  - Dung lượng ổ trên Dashboard.
-- **Sau đêm đầu, mở lại các màn đọc 7 bảng:** iOS "Các lượt chạy", tab "Kết quả tìm được" / "Data tìm được", số lần chạy ở Nhóm data,
-  Lịch sử chạy Web / Desktop, Admin cron, Trợ lý aka bên CRM.
+  - `cron.job_run_details` của job này và của `aka-agent-data-report-nightly` (thời gian chạy);
+  - `pg_stat_archiver` (`last_archived_time`) và cỡ `pg_ls_waldir()`;
+  - `n_dead_tup`, `pg_stat_progress_vacuum`;
+  - dung lượng ổ trên Dashboard.
+- **Sau đêm đầu, mở lại các màn đọc 3 bảng:**
+  - Lịch sử chạy (Web, Desktop), Ghi chú chạy (iOS);
+  - iOS lịch sử chạy của chiến dịch không có sự kiện;
+  - số lần chạy ở Nhóm data;
+  - Trợ lý aka bên CRM.
 
 ## 5. Điều kiện trước
 
-### 5.1 Khoá ngoại `auto_campaign_run_events.run_step_id` (bắt buộc)
+### 5.1 Chỉ mục `auto_campaign_run_events (run_step_id)` (anh chốt tạo `CONCURRENTLY`)
 
-- Khoá này là `ON DELETE SET NULL` và **không có chỉ mục**. Mỗi dòng `auto_run_steps` bị xoá kéo theo một lần quét bảng sự kiện 21 GB
-  (`EXPLAIN (GENERIC_PLAN)` đã đo: Parallel Seq Scan cost 1.612.467 cho mỗi dòng).
-- Có chỉ mục rồi vẫn còn một vấn đề: 100% sự kiện đều trỏ tới một bước, và sự kiện được giữ 90 ngày còn bước chỉ 30 ngày.
-  Nếu cứ xoá bước, Postgres sẽ UPDATE `run_step_id = NULL` trên khoảng 10 triệu dòng sự kiện, tức ghi lại ~10 GB của bảng 28 GB.
-  Vì thế bước 2 giữ lại các bước còn sự kiện trỏ tới.
-- **Phương án A (theo việc giao):**
-  ```sql
-  CREATE INDEX CONCURRENTLY idx_campaign_run_events_run_step ON public.auto_campaign_run_events (run_step_id);
-  ```
-  - **Cỡ ước tính 0,2–0,3 GB.** Có khử trùng lặp, khoảng 20 sự kiện mỗi bước; so với chỉ mục `event_type` cùng số dòng là 259 MB.
-  - **Thời gian 5–15 phút:** đọc trọn heap 18 GB hai lần, cộng một lần sắp xếp.
-  - **WAL** xấp xỉ cỡ chỉ mục.
-  - **Khoá** `SHARE UPDATE EXCLUSIVE`: không chặn đọc ghi, chỉ chặn VACUUM và DDL trên bảng.
-  - **Cách chạy:** không chạy được trong pg_cron (trần 120 giây) hay trong giao dịch. Chạy ban đêm từ phiên `psql`
-    với `SET statement_timeout = 0`. Nếu hỏng, chỉ mục ở trạng thái INVALID: `DROP INDEX CONCURRENTLY` rồi chạy lại.
-- **Phương án B:** bỏ khoá ngoại này. Không cần chỉ mục, bỏ được bước 2b, bước xoá được ngay ở mốc 30 ngày.
-  - Không chỗ nào nối sự kiện sang bước qua khoá này: Desktop chỉ so giá trị trong bộ nhớ (`campaignScheduler.ts:13886`), CRM chỉ chọn cột.
-  - Đổi lại, sự kiện giữ số bước đã xoá và DB không còn kiểm tính toàn vẹn của cột.
+- **Vì sao bắt buộc:**
+  - Khoá ngoại `run_step_id` là `ON DELETE SET NULL` và chưa có chỉ mục. Mỗi bước bị xoá kéo theo một lần quét bảng sự kiện (heap 18 GB).
+    Đo cục bộ ở cỡ 1/20: 291 ms cho mỗi dòng (mục 6.5). Ở production, một lô 5.000 dòng sẽ mất nhiều giờ.
+  - Điều kiện giữ của bước 1 cũng dùng chỉ mục này.
+- **Lệnh:** `CREATE INDEX CONCURRENTLY idx_campaign_run_events_run_step ON public.auto_campaign_run_events (run_step_id);`
+- **Cách chạy:** từ phiên `psql` với `SET statement_timeout = 0`, trong khung 02:00–05:00 VN.
+  - Không chạy được trong pg_cron (trần 120 giây) hay trong giao dịch.
+  - Nếu hỏng, chỉ mục ở trạng thái INVALID: `DROP INDEX CONCURRENTLY` rồi chạy lại.
+- **Cỡ:** cục bộ 10 MiB ở cỡ 1/20, nên khoảng 0,2 GB trên production (có khử trùng lặp, ~20 sự kiện mỗi bước).
+- **Thời gian:** cục bộ 0,6 giây vì dữ liệu nằm trong RAM. Production phải đọc heap 18 GB hai lần, ước 3–15 phút.
+- **Khoá:** `SHARE UPDATE EXCLUSIVE`, không chặn đọc ghi; chỉ chặn VACUUM và DDL trên bảng trong lúc chạy, và phải chờ các giao dịch đang mở.
+  Cục bộ: 0/743 mẫu có phiên chờ khoá khi app đang ghi gấp 3 giờ cao điểm.
+- **Giá về sau:** mỗi sự kiện mới ghi thêm một mục chỉ mục, rất nhỏ (~48 nghìn sự kiện mỗi ngày).
 
-### 5.2 `auto_runs`
+### 5.2 Khoá ngoại của `auto_runs`
 
-- **`auto_runs.workflow_id` không có khoá ngoại** (kiểm `pg_constraint` ngày 03/12). Cột chỉ có chỉ mục `idx_runs_workflow` (104 MB, 320 lượt quét),
-  nên không cần làm gì.
+- **`auto_runs.workflow_id` không có khoá ngoại** (kiểm `pg_constraint` ngày 03/12). Cột chỉ có chỉ mục `idx_runs_workflow`, không cần làm gì.
 - **Khoá ngoại trỏ vào `auto_runs`:**
-  - `auto_run_steps.run_id`, `NO ACTION`, có chỉ mục: còn bước thì lệnh xoá lượt báo lỗi, cả lô hỏng. Vì vậy xoá bước trước và giữ điều kiện ở bước 3.
-  - `auto_campaign_run_events.run_id`, `SET NULL`, có chỉ mục: nếu xoá lượt khi sự kiện còn, Postgres sẽ UPDATE sự kiện. Điều kiện ở bước 3 tránh việc này.
-- **Khoá ngoại đi ra:** `auto_runs.campaign_input_data_id` (`NO ACTION`) chỉ ảnh hưởng khi xoá `auto_campaign_input_data`, không liên quan việc dọn này.
+  - `auto_run_steps.run_id` là `NO ACTION`, có chỉ mục: phải xoá bước trước;
+  - `auto_campaign_run_events.run_id` là `SET NULL`, có chỉ mục: lượt có sự kiện được giữ.
 
-### 5.3 Các bảng con khác
+  Cả hai đã có trong điều kiện giữ ở mục 4.2. V712 đã bỏ 2 chỉ mục của `auto_run_steps` nhưng giữ `idx_run_steps_run`,
+  là chỉ mục điều kiện giữ dùng.
+- **Khoá ngoại đi ra:** `auto_runs.campaign_input_data_id` chỉ ảnh hưởng khi xoá `auto_campaign_input_data`, không liên quan việc này.
+- **Trigger:** 3 bảng không có trigger nào, không nằm trong publication nào, không có replication slot.
 
-- **Trỏ vào `ai_log`,** cả hai nằm trong schema đã nghỉ `retired_customer_intake_live_20260901`:
-  - `aka_customer_intake_review_label.ai_log_id` là `RESTRICT`, có chỉ mục: 200 dòng trỏ tới id 91.090–92.007 (cuối tháng 8).
-    Xoá trúng các id này thì cả lô lỗi, nên bước 4 giữ lại.
-  - `aka_customer_intake_action.ai_log_id` là `SET NULL`, **không có chỉ mục**: 2.210 dòng, 189 trang.
-    Mỗi dòng `ai_log` bị xoá kéo theo một lần quét bảng này, đo được ~10 ms khi dữ liệu lạnh. Với 1,34 triệu dòng,
-    tổng cộng thêm khoảng 10–60 phút CPU, trải trên các đêm.
-  - Ba cách xử lý: tạo chỉ mục nhỏ (2.210 dòng, tức thì), chấp nhận chi phí, hoặc bỏ cả schema đã nghỉ (việc riêng).
-- **Trigger trên `ai_log`:** `trg_00_protect_birthday_ai_log_namespace_v1` và `trg_protect_zalo_chat_referral_ai_log_v1` (BEFORE, từng dòng)
-  cho `postgres` xoá. Mỗi dòng xoá thêm một lần gọi plpgsql nhỏ.
-- **Không có bảng con:** `auto_campaign_logs`, `auto_zalo_api_error_logs`, `cron.job_run_details`.
-  Không bảng nào nằm trong publication, và không có replication slot.
+### 5.3 autovacuum (anh chốt để mặc định)
 
-### 5.4 autovacuum
+- **Ngưỡng mặc định:** autovacuum chạy khi số dòng chết vượt 20% số dòng của bảng.
+- **`auto_run_steps` không phình:** đợt đầu để lại ~20 GB trống trong bảng, đủ cho dòng mới dùng hơn 2 tháng, sau đó chỗ trống còn tăng thêm (mục 3).
+- **`auto_runs`:** ~47 ngày mới tới ngưỡng, nên phình thêm ~2,5 GB rồi đứng yên.
+- **`auto_campaign_logs`:** từ giữa tháng 1, ~18 ngày mới dọn một lần, có thêm ~4 GB chỗ trống luân phiên.
+- **Trong đợt đầu:** autovacuum sẽ tự chạy khoảng 2 lần trên `auto_run_steps` (ngưỡng ~16 triệu dòng chết), mỗi lần đọc trọn chỉ mục (3,2 GB).
+  Cục bộ nó chạy 2 lần trong đợt đầu và không cản lệnh xoá.
 
-Sau khi dọn xong đợt đầu, `auto_run_steps` còn ~28 triệu dòng, ngưỡng là 5,6 triệu dòng chết, mà mỗi ngày chỉ xoá ~600 nghìn dòng.
-Như vậy autovacuum chỉ chạy khoảng 9 ngày một lần, và bảng sẽ phình thêm ~9 ngày dữ liệu trước khi chỗ trống được dùng lại.
+### 5.4 Không còn cần
 
-Đề xuất `ALTER TABLE … SET (autovacuum_vacuum_scale_factor = 0.01)` cho 5 bảng `public` lớn, làm sau đợt đầu.
-Lệnh lấy khoá nhẹ, là DDL nên cần anh duyệt.
+- **Bảng intake đã nghỉ trỏ vào `ai_log`:** 200 dòng `RESTRICT` và 2.210 dòng `SET NULL` không chỉ mục.
+  Chỉ liên quan nếu xoá `ai_log`, mà anh đã chốt không xoá. Nếu sau này xoá thì đã đo: thêm 0,087 ms cho mỗi dòng (mục 6.5).
 
-### 5.5 Kiểm trước khi bật
+## 6. Thử trên Postgres cục bộ
 
-1. **Smoke trên PG17 cục bộ,** dựng đúng khoá ngoại, trigger và bảng intake đã nghỉ như production. Phải đạt:
-   - không UPDATE `SET NULL` nào (so `xmin` của sự kiện trước / sau);
-   - không lỗi `NO ACTION` / `RESTRICT`;
-   - con trỏ chạy tiếp đúng sau khi dừng giữa chừng;
-   - dừng đúng ngân sách;
-   - dry-run đếm đúng.
-2. **Trên production, chế độ dry-run:** báo số dòng từng bảng sẽ xoá, so với mục 3.
-3. **Một lượt chạy tay ban đêm** với trần nhỏ (ví dụ 10% trần ở 4.3): đo WAL, thời gian từng lô và tải job khác, rồi mới đặt lịch pg_cron.
+Bộ đo `scripts/log-retention-bench/` ([README](../scripts/log-retention-bench/README.md)) dựng một cụm Postgres 17.11 tạm trên máy,
+không kết nối production. Chạy lại được bằng `run.sh <thư mục> all 0.05`.
 
-## 6. Dung lượng trả lại
+**Cấu hình:** giống production ở các thông số ảnh hưởng tới phép đo:
+- `wal_level = logical`, `wal_compression = zstd`, `full_page_writes = on`, `checkpoint_timeout` 300 giây, `max_wal_size` 4 GB;
+- autovacuum như production: `scale_factor` 0,2, `cost_delay` 2 ms, `cost_limit` 200;
+- `jit = off`; `shared_buffers` 2 GB (production 8 GB).
 
-DELETE rồi VACUUM chỉ đánh dấu chỗ trống trong file. Chỗ đó dành cho dòng mới của **chính bảng đó**.
-File chỉ co lại khi các trang trống nằm ở cuối, mà ở đây ta xoá phần đầu nên không co.
+Máy 10 nhân, 32 GB RAM, đang chạy cả tải của phiên khác (load average 16–25).
 
-| Cách | Trả được | Giá | Ghi chú |
+**Lược đồ:** đúng cột và 30 chỉ mục của 7 bảng, đủ các khoá ngoại ảnh hưởng tới lệnh xoá (kể cả `run_step_id` không chỉ mục),
+2 trigger chặn của `ai_log`, 2 bảng intake đã nghỉ với đủ 2.210 và 200 dòng. Bảng cha chỉ có cột `id`, vì xoá bảng con không đọc bảng cha.
+
+**Dữ liệu:** production × 1/20, theo từng ngày từ 28/01 tới 03/12 (`days.csv`). Cỡ dòng (heap / TOAST) từng ngày như production; id tăng theo thời gian;
+~10 bước / lượt; sự kiện chỉ ở lượt Tìm data (~50 sự kiện / lượt, 100% có bước và lượt); tỉ lệ loại sự kiện như mẫu production.
+Tổng cộng 8,7 GB (production 166 GB / 20 = 8,3 GB).
+
+**Tải app giả lập** (pgbench, gấp 3 giờ cao điểm production, đều qua các khoá ngoại / trigger thật):
+
+| Luồng | Mỗi giây |
+|---|---|
+| Lượt + bước (INSERT rồi UPDATE như Desktop) | 8 lượt, 40 bước |
+| Dòng log chiến dịch (khoá advisory + INSERT, như `append_auto_campaign_log`) | 85 |
+| Sự kiện | 4 |
+| `ai_log` | 1,5 |
+| Lỗi Zalo | 4 |
+| Dòng pg_cron (INSERT + UPDATE) | 1,5 |
+| Đọc như màn Lịch sử chạy / Các lượt chạy | 15 |
+
+### 6.1 Tính đúng: 31 ca, đều đạt
+
+- **`correctness.sql`, 22 ca, cộng 1 ca hai lượt chạy cùng lúc trong `run.sh`:**
+  - Công tắc tắt thì không làm gì.
+  - Dry-run đếm đúng số sẽ xoá (lệch tối đa ±2 dòng ở ranh giới vài giây) và không xoá gì.
+  - Thiếu chỉ mục `run_step_id` thì tự bỏ qua bước và lượt; các bảng khác vẫn xoá đủ.
+  - 400 lượt nhỏ (300 ms mỗi lượt) chạy tiếp đúng con trỏ tới khi bắt kịp, kể cả thứ tự phụ thuộc lượt → bước.
+  - Không dòng sự kiện nào bị UPDATE (so `xmin` trước / sau); sự kiện còn đủ `run_step_id` và `run_id`.
+  - Dòng còn hạn không bị xoá; thẻ nhóm và nhãn intake giữ nguyên.
+  - Ngưỡng WAL chặn trước lô đầu; ngân sách 500 ms dừng ở ~450 ms.
+  - `statement_timeout` cắt cả câu `CALL` nhưng các lô đã COMMIT vẫn giữ.
+  - Postgres báo lỗi `invalid transaction termination` khi COMMIT trong thủ tục `SECURITY DEFINER` hoặc có `SET`.
+  - Hai lượt chạy cùng lúc thì lượt sau thoát ngay.
+- **`correctness_decided.sql`, 8 ca, với cấu hình anh chốt** (bước 60, lượt 90, log 90; 4 bảng còn lại không xoá):
+  - 4 bảng không xoá giữ nguyên từng dòng; thủ tục không chạm tới các bảng đó.
+  - Bước quá 60 ngày không còn sự kiện trỏ tới đã xoá; bước còn sự kiện trỏ tới được giữ.
+  - Lượt quá 90 ngày không còn bước hay sự kiện đã xoá.
+  - Sự kiện không bị UPDATE; dòng còn hạn và log giữ nguyên.
+
+### 6.2 Thời gian và WAL từng lô
+
+Đo ở cỡ 1/20, dữ liệu trong RAM. Pha 1 không có tải ghi, 4 lượt. Pha 2 có tải ghi, 5 lượt.
+Bench chạy cả 7 bảng theo số ngày của đề xuất cũ; chi phí từng lô vẫn áp dụng cho cấu hình đã chốt.
+
+| Bảng | Pha | Dòng | Mỗi lô: p50 / p95 / chậm nhất | Dòng / giây khi xoá | WAL / dòng |
+|---|---|---:|---|---:|---:|
+| `auto_run_steps` (lô 5.000) | không tải | 1.210.603 | 50 / 102 / 285 ms | 80 nghìn | 511 B |
+| `auto_run_steps` | có tải ghi | 1.405.917 | 63 / 149 / 630 ms | 64 nghìn | 658 B ¹ |
+| `auto_runs` (lô 2.000) | không tải | 60.750 | 60 / 110 / 121 ms | 18 nghìn | 3.274 B |
+| `auto_runs` | có tải ghi | 5.537 | 77 / 79 / 79 ms | 24 nghìn | 2.649 B |
+| `auto_campaign_run_events` (lô 5.000, để tham khảo) | không tải | 407.827 | 27 / 61 / 112 ms | 172 nghìn | 340 B |
+| `ai_log` (lô 1.000, để tham khảo) | không tải | 66.719 | 129 / 147 / 211 ms | 7,6 nghìn | 3.228 B |
+| `cron.job_run_details` (lô 10.000, để tham khảo) | không tải | 131.425 | 28 / 35 / 38 ms | 349 nghìn | 301 B |
+
+¹ Khi có tải ghi, hiệu LSN tính cả WAL của tải ghi chạy song song, nên con số này cao hơn thật.
+
+`auto_campaign_logs` chưa có dòng quá mốc trong dữ liệu (dòng đầu 16/10). Bảng giả cùng cỡ dòng đo được 113 B WAL / dòng khi xoá.
+Mỗi lượt `CALL` cục bộ mất 10–25 giây, phần lớn là thời gian nghỉ 0,1 giây giữa các lô. Lượt khi đã bắt kịp mất ~1 giây.
+
+### 6.3 Khi app đang ghi gấp 3 giờ cao điểm
+
+Độ trễ từng giao dịch của app (ms). Mốc là 30 giây trước khi xoá; "Trong lúc xoá" là 64 giây có các lượt `CALL`:
+
+| Luồng | Mốc: p50 / p95 / p99 / chậm nhất | Trong lúc xoá: p50 / p95 / p99 / chậm nhất |
+|---|---|---|
+| Desktop (lượt + 5 bước, INSERT rồi UPDATE) | 6,9 / 12,0 / 33,4 / 57 | 6,3 / 20,9 / 87,8 / 180 |
+| Log chiến dịch | 1,5 / 5,0 / 6,4 / 47 | 1,9 / 7,5 / 33,6 / 131 |
+| Sự kiện | 3,6 / 6,0 / 7,1 / 9 | 4,3 / 13,1 / 34,5 / 114 |
+| `ai_log` | 3,0 / 5,7 / 7,6 / 8 | 4,2 / 9,4 / 12,3 / 25 |
+| Lỗi Zalo | 3,1 / 5,8 / 7,5 / 12 | 4,2 / 8,8 / 16,0 / 74 |
+| pg_cron | 2,8 / 5,6 / 51,5 / 52 | 4,4 / 9,7 / 11,1 / 18 |
+| Đọc Lịch sử chạy / Các lượt chạy | 6,6 / 15,4 / 34,0 / 65 | 8,0 / 45,5 / 138,8 / 406 |
+
+- **Không có phiên nào phải chờ khoá:** 0/1.479 mẫu (mỗi 200 ms) có phiên ở trạng thái chờ khoá.
+- **Độ trễ thường (p50) gần như không đổi.** Phần đuôi (p95–p99) tăng 2–4 lần, vì lệnh xoá tranh CPU và đĩa.
+  Máy em lúc đó đang rất bận (load average 16–25, có bài tải của phiên khác và một máy ảo), nên đây là cận xấu.
+- **Production 02:00–05:00 VN** chỉ có ~1/30 tải giờ cao điểm. Nếu cần giảm thêm, chỉ việc tăng thời gian nghỉ giữa lô
+  (`log_retention.pause_ms`) hoặc hạ trần mỗi lượt, không cần sửa code.
+
+### 6.4 Tạo chỉ mục `run_step_id` `CONCURRENTLY` khi app đang ghi
+
+- **Kết quả:** cục bộ tạo xong trong 0,6 giây, chỉ mục 10 MiB, 0/743 mẫu có phiên chờ khoá.
+- **Production:** ước 3–15 phút vì phải đọc heap 18 GB từ đĩa (mục 5.1). Cách tạo này không chặn ghi.
+
+### 6.5 Chi phí khoá ngoại khi xoá
+
+Đo bằng `EXPLAIN ANALYZE` trong giao dịch rồi `ROLLBACK`, ở cỡ 1/20.
+
+| Ca | Kết quả |
+|---|---|
+| E1. Xoá 20 bước khi **chưa có** chỉ mục `run_step_id` | 5,8 giây = **291 ms / dòng** (mỗi dòng quét bảng sự kiện 1,1 GB) |
+| E4. Xoá 5.000 bước, **có** chỉ mục và điều kiện giữ | 53 ms; khoá ngoại 10 ms (2 µs / dòng) |
+| E5. Xoá 5.000 bước đang có sự kiện trỏ tới, **không** điều kiện giữ | 5,0 giây; Postgres UPDATE **129.410** dòng sự kiện; **351 MB WAL** |
+| E2. Xoá 1.000 dòng `ai_log`, bảng intake action chưa có chỉ mục | 128 ms; khoá ngoại intake 87 ms (0,087 ms / dòng) |
+| E3. Như E2, có chỉ mục nhỏ trên intake action | 22 ms; khoá ngoại intake 8 ms |
+
+### 6.6 VACUUM và dung lượng
+
+- **Cỡ file trước và sau khi xoá:** heap và TOAST giữ nguyên (`auto_run_steps` 2.853 / 1.236 MB cả trước lẫn sau). Đây là bằng chứng DELETE không trả đĩa.
+- **autovacuum** (cấu hình như production) tự chạy trong đợt đầu: 2 lần trên `auto_run_steps`, 1–2 lần trên các bảng có xoá khác.
+  Sau đó VACUUM tay (giới hạn tốc độ như autovacuum, sau một checkpoint) chỉ còn ≤ 16 MB WAL mỗi bảng, ≤ 7,4 giây.
+- **WAL của VACUUM:** bảng giả đo riêng được ~55 B / dòng bước đã xoá.
+
+### 6.7 Giới hạn của phép thử
+
+- **Dữ liệu nằm trong RAM**, nên thời gian cục bộ là cận dưới. Production quy đổi bằng tốc độ đọc trang lạnh đo thật (mục 4.4).
+- **Chuỗi giả là hex ngẫu nhiên**, nén kém hơn JSON / chữ thật, nên WAL đo được là cận trên.
+- **Máy đang bận** trong lúc đo, nên phần đuôi độ trễ ở 6.3 nghiêng về xấu.
+- **Tải giả lập chỉ có 7 bảng này.** Chưa giả lập gateway chat, ChatApi inbox và các job CRM ban đêm cùng tranh IO.
+
+## 7. Dung lượng trả lại (anh chốt: chưa trả, xem ổ rồi quyết)
+
+- **DELETE rồi VACUUM** chỉ đánh dấu chỗ trống trong file, và chỉ chính bảng đó dùng lại được (mục 6.6). Các bảng khác vẫn lấy thêm ổ.
+- **Ổ đã cấp trên Supabase không tự nhỏ lại.** Muốn giảm cỡ ổ (và tiền ổ) phải làm thêm một bước trên Supabase; em chưa kiểm cách làm.
+
+Khi anh muốn trả đĩa:
+
+| Cách | Lúc nào | Trả được | Giá |
 |---|---|---|---|
-| Chỉ DELETE + autovacuum (mặc định) | 0 GB cho hệ điều hành | Như mục 4 | 7 bảng ngừng phình (bớt ~0,94 GB/ngày). ~80 GB trống trong file đủ cho bảng tự dùng nhiều tháng; các bảng khác vẫn lấy thêm ổ |
-| `REINDEX INDEX CONCURRENTLY` các chỉ mục lớn | ~12 GB (bước 12 → ~4, sự kiện 7 → ~3,5…) | Cần chỗ trống bằng chỉ mục mới; WAL ≈ chỉ mục mới (~5 GB); 10–30 phút mỗi chỉ mục; không chặn đọc ghi | Rẻ nhất, làm được ngay sau đợt đầu. Hỏng thì để lại chỉ mục INVALID phải bỏ |
-| `pg_repack` từng bảng | ~80 GB (cả heap, TOAST, chỉ mục) | Cần chỗ trống bằng cỡ bảng sau dọn (bước ~30 GB, lượt ~18, sự kiện ~17, `ai_log` ~4); WAL ≈ cỡ đó (~70 GB tổng); khoá `ACCESS EXCLUSIVE` ngắn lúc đầu và cuối | Extension có sẵn (1.5.2, chưa cài). Phải chạy client `pg_repack` 1.5.2 từ một máy ngoài với `-k`, vì `postgres` không phải superuser. Mỗi đêm một bảng; trigger ghi lại thay đổi trong lúc chép |
-| `VACUUM FULL` | như `pg_repack` | Khoá `ACCESS EXCLUSIVE` suốt thời gian ghi lại (hàng chục phút với bảng bước), chặn cả đọc lẫn ghi | Không nên dùng cho 5 bảng `public`: Desktop, App Server và ChatApi ghi vào đó liên tục. `cron.job_run_details` thuộc `supabase_admin`, `postgres` có thể không được làm |
+| `pg_repack` bảng `auto_run_steps` | **Tốt nhất khoảng tháng 2/2027**, khi dữ liệu sống còn ~20 GB (dòng tháng 10–11 đã quá 60 ngày) | ~55 GB | Cần ~20 GB trống tạm, WAL ~20 GB; khoá `ACCESS EXCLUSIVE` ngắn lúc đầu và cuối. Extension có sẵn (1.5.2, chưa cài); phải chạy client `pg_repack` 1.5.2 từ một máy ngoài với `-k` vì `postgres` không phải superuser |
+| `pg_repack` ngay sau đợt đầu | Tháng 12/2026 | ~20 GB | Cần ~54 GB trống tạm, WAL ~54 GB: đắt |
+| `REINDEX INDEX CONCURRENTLY` chỉ mục của 3 bảng | Bất cứ lúc nào | ~1 GB | Không chặn đọc ghi; cần chỗ trống bằng chỉ mục mới |
+| `VACUUM FULL` | Không nên | như `pg_repack` | Khoá cả đọc lẫn ghi suốt thời gian chép lại; Desktop, App Server, ChatApi ghi vào 3 bảng liên tục |
 
-Ổ đã cấp trên Supabase không tự nhỏ lại. Trả đĩa cho hệ điều hành chỉ giúp các bảng khác có chỗ tăng. Muốn giảm cỡ ổ (và tiền ổ)
-thì phải làm thêm một bước trên Supabase; em chưa kiểm cách làm.
+## 8. Việc tiếp theo
 
-## 7. Câu hỏi cho anh
+Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 
-1. **Số ngày giữ từng bảng.** Đề xuất: bước 30, sự kiện 90, lượt 60, `ai_log` 30, log chiến dịch 60, lỗi Zalo 90, cron 14 ngày. Anh đồng ý hay đổi bảng nào?
-2. **Thẻ nhóm tìm được.** Có giữ riêng sự kiện `extract_facebook_group_data` (thẻ nhóm tìm được bằng search, đang hiện ở "Kết quả tìm được" / "Data tìm được"
-   và file Excel) cho tới khi chiến dịch bị xoá không? Nếu xoá cùng mốc 90 ngày, các cột số bài, trạng thái tham gia và bạn bè của nhóm tìm được trước mốc sẽ trống.
-3. **CRM "ưu tiên khách hết hạn".** Bộ này đếm ngày dùng app trong 90 ngày trước ngày hết hạn, đọc từ bảng sự kiện. Giữ 90 ngày thì khách hết hạn càng lâu càng hụt tín hiệu.
-   Anh chấp nhận, hay giữ bảng sự kiện 180 ngày (lúc này không giải phóng gì, ~11 GB để sau)?
-4. **Số "lần chạy chiến dịch" ở Nhóm data.** Số này đếm toàn bộ `auto_runs`, nên sẽ giảm về số lượt trong 60 ngày. Anh chấp nhận không?
-5. **Khoá ngoại `run_step_id`.** Tạo chỉ mục `CONCURRENTLY` (A: ~0,2–0,3 GB, 5–15 phút, chạy tay ban đêm) hay bỏ khoá ngoại (B: không cần chỉ mục, sự kiện giữ số bước đã xoá)?
-6. **Bảng intake đã nghỉ trỏ vào `ai_log`.** Tạo chỉ mục nhỏ trên `aka_customer_intake_action.ai_log_id`, để nguyên và chịu ~10 ms mỗi dòng xoá, hay bỏ schema đã nghỉ (việc riêng)?
-7. **Trả đĩa.** Sau khi dọn có chạy `REINDEX CONCURRENTLY` / `pg_repack` để trả đĩa không, hay chỉ cần 7 bảng ngừng phình?
-8. **Giờ chạy.** Đợt đầu mỗi 5 phút từ 00:05 tới 05:55 VN (trùng giờ job báo cáo dữ liệu đêm 01:00–05:00), sau đó mỗi giờ lúc :37 từ 00:37 tới 05:37. Anh thấy được không?
-9. **autovacuum.** Có chỉnh `autovacuum_vacuum_scale_factor` cho 5 bảng lớn cùng đợt này, để chỗ trống được dùng lại ngay?
+1. **Viết migration chính thức.** Gồm: thủ tục 3 bảng, bảng trạng thái, thiết lập (công tắc tắt), lịch pg_cron `*/5 19-21 * * *`,
+   và bài kiểm như bench. Mở PR riêng. Bước này không đụng production.
+2. **Tạo chỉ mục `run_step_id` `CONCURRENTLY` trên production**, trong khung 02:00–05:00 VN (mục 5.1).
+3. **Apply migration**, công tắc vẫn tắt.
+4. **Dry-run trên production:** so số dòng từng bảng sẽ xoá với mục 3.
+5. **Chạy tay một lượt nhỏ ban đêm:** đo WAL, thời gian, và tải của các job khác.
+6. **Bật công tắc;** theo dõi các đêm đầu (mục 4.5).
+7. **Sau đêm đầu:** mở lại các màn đọc 3 bảng (mục 4.5).
 
-## 8. Chưa kiểm / giới hạn
+## 9. Đã kiểm / chưa kiểm
 
-- **Thời gian và WAL thật trên production:** chưa ghi gì. Các số ở mục 4.4 suy từ tốc độ đọc trang lạnh trên production và lần xoá đo trên PG17 cục bộ.
+**Đã kiểm:**
+- **Code:** mọi nơi đọc / ghi 7 bảng trên nhánh đã commit của akaAgent, WebApp (gồm iOS), akaBizApi, ChatApi và CRM (mục 2);
+  thêm 8 repo khác không đọc bảng nào.
+- **DB production (chỉ đọc catalog và số đo, không ghi gì):**
+  - thân mọi hàm, trigger, view, job cron chạm 7 bảng;
+  - khoá ngoại và chỉ mục, kể cả sau V712;
+  - cỡ bảng, phân bố theo ngày, tốc độ tăng;
+  - WAL nền, tốc độ đọc trang cũ;
+  - cấu hình pg_cron;
+  - cột của `ai_log` / `ai_model`: không có cột giá, 95% dung lượng là chữ prompt / trả lời.
+- **Postgres 17 cục bộ với lược đồ và dữ liệu giống production (mục 6):**
+  - 31 ca tính đúng, kể cả đúng cấu hình anh chốt;
+  - thời gian và WAL từng lô;
+  - khoá giữ trong mỗi lô;
+  - độ trễ của app khi đang xoá và khi tạo chỉ mục `CONCURRENTLY`;
+  - chi phí khoá ngoại;
+  - VACUUM và cỡ file sau khi xoá.
+
+**Chưa kiểm:**
+- **Không chạy gì trên production:** thời gian, WAL và tải thật chỉ có sau bước 4–5 ở mục 8.
+- **Tải giả lập chỉ gồm 7 bảng.** Chưa giả lập gateway chat, ChatApi inbox và các job CRM ban đêm.
+- **Supabase:**
+  - quyền `pg_ls_waldir()` của `postgres` khi chạy trong pg_cron;
+  - thời gian tạo chỉ mục ở cỡ thật;
+  - client `pg_repack`;
+  - cách thu nhỏ ổ.
 - **Dung lượng ổ còn trống:** không đọc được bằng SQL, chưa xem Dashboard.
-- **akaBizApi** có cùng module `aka-agent-control` với WebApp; chưa biết bản nào đang chạy cho iOS.
-  Cả hai đọc như nhau, nên không đổi kết luận.
-- **Agent Claude hỗ trợ chiến dịch** của CRM (`get_run_steps`, `get_zalo_error_logs`) có bật trên production không: chưa kiểm.
+- **Màn hình khách:** chưa mở thử; ảnh hưởng ở mục 2 suy từ code. Không app nào cần sửa hay phát hành lại, vì cách đọc không đổi, chỉ ít dòng hơn.
+- **akaBizApi** có cùng module `aka-agent-control` với WebApp; chưa biết bản nào đang phục vụ iOS. Hai bản đọc như nhau.
+- **Agent Claude hỗ trợ chiến dịch** của CRM có bật trên production không: chưa kiểm.
 - **Lý do `auto_run_steps` giảm từ 27/11:** chưa tra.
-- **Cỡ thật của chỉ mục `run_step_id`** chỉ biết sau khi tạo; con số ở đây là ước lượng.
-- **`ai_log`:** không thấy code nào thống kê chi phí AI theo tháng. Nếu anh cần báo cáo token theo tháng thì phải giữ ít nhất 35 ngày.
 - Tài liệu này không đổi CLAUDE.md (chỉ ghi khi đã sửa xong).
