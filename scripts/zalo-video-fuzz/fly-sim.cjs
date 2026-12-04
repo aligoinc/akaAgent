@@ -481,7 +481,9 @@ async function main() {
       signal?.addEventListener('abort', () => resolve(false), { once: true })
     }) }
     const runner = new M.FlyEngineRunner({
-      engine, runtime, commands, runnerId: 'fly:sim', commandTimeoutMs: WORKER_MS,
+      // Hạn lệnh của worker như production (ZALO_CAMPAIGN_COMMAND_TIMEOUT_MS 210 giây): lõi dùng nó + hằng tuyệt đối (90 giây chữ, 30 giây
+      // dự phòng) để quyết định còn kịp thử lại tại chỗ không; runtime / Chat Core giả vẫn rút ngắn hàng rào (FENCE_MS) cho nhanh.
+      engine, runtime, commands, runnerId: 'fly:sim', commandTimeoutMs: Number(arg('workerTimeout', 210000)),
       engagementEnabled: () => false, mediaSendSwitches: () => switches, mediaSendSwitchesReady: async () => {},
       clock, log: (e) => { if (process.env.SIM_TRACE === '1') console.error('TRACE', JSON.stringify(e)) }, onError: (e) => { lines.push('[sim lỗi] ' + String(e?.message ?? e)) }
     })
