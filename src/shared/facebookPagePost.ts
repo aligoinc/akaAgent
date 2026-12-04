@@ -1,0 +1,131 @@
+// Đăng bài fanpage (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026): giới hạn video, quy cách Reels, chia Page theo nick.
+// Dùng chung cho form (renderer) và bộ chạy (main). Đổi số ở đây phải build Desktop; block "[engine] fb_page_post_api" đọc
+// vars.pageVideoMaxBytes do bộ chạy truyền vào, không có thì dùng cùng số 100 MB.
+
+/** Video đăng fanpage tối đa 100 MB (anh chốt 04/12: "Giới hạn video 100 Mb là tối đa"). Chỉ áp cho đăng fanpage chế độ API. */
+export const FACEBOOK_PAGE_VIDEO_MAX_BYTES = 100 * 1024 * 1024
+
+/** Quy cách Reels của Facebook (Graph API v27.0, đọc 04/12/2026): 3–90 giây, tối thiểu 540×960, khung hình từ 16:9 tới 9:16. */
+export const FACEBOOK_PAGE_REELS_MIN_SECONDS = 3
+export const FACEBOOK_PAGE_REELS_MAX_SECONDS = 90
+export const FACEBOOK_PAGE_REELS_MIN_SHORT_SIDE = 540
+export const FACEBOOK_PAGE_REELS_MIN_LONG_SIDE = 960
+
+/** "48,6" cho 48,6 MB (1 chữ số thập phân, dấu phẩy). */
+export function formatPageVideoMegabytes(bytes: number): string {
+  const mb = Math.max(0, Number(bytes) || 0) / (1024 * 1024)
+  const rounded = mb >= 100 ? Math.round(mb) : Math.round(mb * 10) / 10
+  return String(rounded).replace('.', ',')
+}
+
+export function pageVideoTooLargeMessage(name: string, bytes: number): string {
+  const label = String(name || '').trim() || 'video'
+  return `Video "${label}" nặng ${formatPageVideoMegabytes(bytes)} MB. Video đăng fanpage tối đa 100 MB.`
+}
+
+/** "2:15" cho 135 giây. */
+export function formatVideoDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  const minutes = Math.floor(total / 60)
+  return `${minutes}:${String(total % 60).padStart(2, '0')}`
+}
+
+export interface PageReelsVideoMeta {
+  durationSeconds: number
+  width: number
+  height: number
+}
+
+export const PAGE_REELS_REQUIREMENT_TEXT = 'Reels cần: dài 3–90 giây, tối thiểu 540×960, khung hình từ 16:9 tới 9:16, tối đa 100 MB.'
+
+/**
+ * Kiểm video cho Reels trước khi thêm vào bài (anh chốt 04/12 câu 11.2.3): chặn khi Facebook chắc chắn từ chối (thời lượng, độ phân giải,
+ * khung hình), chỉ nhắc khi video không dọc 9:16. Không đọc được thông tin video (codec lạ) thì không chặn, để Facebook kiểm.
+ */
+export function checkPageReelsVideo(meta: PageReelsVideoMeta | null, name: string): { error: string | null; warning: string | null } {
+  if (!meta) return { error: null, warning: null }
+  const label = String(name || '').trim() || 'video'
+  const duration = Number(meta.durationSeconds)
+  const width = Math.round(Number(meta.width))
+  const height = Math.round(Number(meta.height))
+  if (Number.isFinite(duration) && duration > 0) {
+    if (duration < FACEBOOK_PAGE_REELS_MIN_SECONDS - 0.05 || duration > FACEBOOK_PAGE_REELS_MAX_SECONDS + 0.5) {
+      return { error: `Video "${label}" dài ${formatVideoDuration(duration)}. Reels chỉ nhận video dài 3–90 giây.`, warning: null }
+    }
+  }
+  if (width > 0 && height > 0) {
+    const shortSide = Math.min(width, height)
+    const longSide = Math.max(width, height)
+    if (shortSide < FACEBOOK_PAGE_REELS_MIN_SHORT_SIDE || longSide < FACEBOOK_PAGE_REELS_MIN_LONG_SIDE) {
+      return { error: `Video "${label}" có kích thước ${width}×${height}. Reels cần video tối thiểu 540×960.`, warning: null }
+    }
+    const ratio = width / height
+    if (ratio < 9 / 16 - 0.01 || ratio > 16 / 9 + 0.01) {
+      return { error: `Video "${label}" có khung hình ${width}×${height}. Reels chỉ nhận khung hình từ 16:9 tới 9:16.`, warning: null }
+    }
+    if (Math.abs(ratio - 9 / 16) > 0.02) {
+      return { error: null, warning: 'Video ngang vẫn đăng Reels được. Reels hiện đẹp nhất với video dọc 9:16.' }
+    }
+  }
+  return { error: null, warning: null }
+}
+
+/** Mỗi bài đăng fanpage qua API là nhiều ảnh hoặc đúng 1 video (Facebook không nhận ảnh cùng video). */
+export function pagePostMediaCompositionError(imageCount: number, videoCount: number): string | null {
+  if (videoCount > 1) return 'Mỗi bài đăng fanpage chỉ có 1 video.'
+  if (videoCount === 1 && imageCount > 0) return 'Facebook không cho đăng ảnh cùng video trong một bài fanpage.'
+  return null
+}
+
+export interface PageAssignmentRow {
+  uid?: string | null
+  name?: string | null
+}
+
+export interface PageAssignment<T extends PageAssignmentRow> {
+  /** Nick đăng từng dòng (theo uid đã chuẩn hoá); không có = không nick nào đã chọn quản lý Page này. */
+  ownerByUid: Map<string, number>
+  /** Các nick khác (đã chọn) cũng quản lý Page, theo uid. */
+  alsoManagedBy: Map<string, number[]>
+  /** Dòng giao cho từng nick, giữ thứ tự dòng. */
+  rowsByAccount: Map<number, T[]>
+  /** Dòng không thuộc nick nào đã chọn. */
+  unassigned: T[]
+}
+
+export const normalizePageUid = (value: unknown): string => String(value ?? '').trim()
+
+/**
+ * Chia Page cho các nick đã chọn (việc 1, anh chốt 04/12): mỗi nick chỉ nhận Page nó quản lý (danh sách Page đã quét của nick);
+ * Page do nhiều nick cùng quản lý giao cho nick đứng trước trong ô Tài khoản, không đăng hai lần.
+ */
+export function assignPagesToAccounts<T extends PageAssignmentRow>(
+  rows: readonly T[], accountIds: readonly number[], pagesByAccount: ReadonlyMap<number, ReadonlySet<string>>
+): PageAssignment<T> {
+  const ownerByUid = new Map<string, number>()
+  const alsoManagedBy = new Map<string, number[]>()
+  const rowsByAccount = new Map<number, T[]>(accountIds.map(id => [id, []]))
+  const unassigned: T[] = []
+  for (const row of rows) {
+    const uid = normalizePageUid(row.uid)
+    const managers = uid ? accountIds.filter(id => pagesByAccount.get(id)?.has(uid)) : []
+    if (managers.length === 0) {
+      unassigned.push(row)
+      continue
+    }
+    ownerByUid.set(uid, managers[0])
+    if (managers.length > 1) alsoManagedBy.set(uid, managers.slice(1))
+    rowsByAccount.get(managers[0])?.push(row)
+  }
+  return { ownerByUid, alsoManagedBy, rowsByAccount, unassigned }
+}
+
+export function unassignedPagesMessage(pageNames: readonly string[], accountNames: readonly string[]): { title: string; message: string } {
+  const names = pageNames.map(name => String(name || '').trim() || 'Page').filter(Boolean)
+  const shown = names.slice(0, 3).map(name => `"${name}"`).join(', ') + (names.length > 3 ? ` và ${names.length - 3} Page khác` : '')
+  const nicks = accountNames.join(', ')
+  return {
+    title: `${names.length} Page không thuộc nick nào đã chọn`,
+    message: `${shown} không có trong danh sách Page của ${nicks} nên sẽ bị bỏ ra. Muốn giữ Page này, thêm nick quản lý nó vào ô Tài khoản.`
+  }
+}

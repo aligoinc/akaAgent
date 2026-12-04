@@ -50,6 +50,11 @@ export interface BlockHelpers {
    * `await helpers.commitPoint?.({ actionCode })`. Ném lỗi (mất lease, DB không cho) thì block phải dừng trước cú bấm.
    */
   commitPoint?(options?: { actionCode?: string; key?: string }): Promise<void>
+  /**
+   * Ghi một dòng vào Tiến trình của chiến dịch (khách thấy), vd phần trăm tải video lên fanpage. Chỉ có ở lượt chạy chiến dịch; block gọi
+   * kiểu `await helpers.campaignProgress?.(câu)`. Không ném lỗi: ghi không được thì bỏ qua.
+   */
+  campaignProgress?(message: string): Promise<void>
   /** Zalo browserless helpers. Implemented only by campaign runtime. */
   zaloFindPhoneUser(options: ZaloFindPhoneUserOptions): Promise<ZaloActionHelperResult>
   zaloResolveGroupMemberTarget(options: ZaloResolveGroupMemberTargetOptions): Promise<ZaloActionHelperResult>
@@ -109,6 +114,8 @@ export interface BlockRuntimeMetadata {
 export interface BlockRuntimeHelpers {
   /** Engine v2 (Facebook): ghi dấu "sắp gửi" của mốc trước cú bấm; ném lỗi thì block dừng. */
   commitPoint?: (options: { actionCode?: string; key?: string }, metadata: BlockRuntimeMetadata) => Promise<void>
+  /** Ghi một dòng Tiến trình của chiến dịch (helpers.campaignProgress). */
+  campaignProgress?: (message: string, metadata: BlockRuntimeMetadata) => Promise<void>
   /** Engine v2: báo block bắt đầu / xong một lần nghỉ theo cài đặt (helpers.sleep), để bộ nhận ra block treo không tính lúc nghỉ. */
   observeSleep?: (phase: 'start' | 'end', ms: number, metadata: BlockRuntimeMetadata) => void
   /** Engine v2: helpers.element / elementWith vừa đổi tên phần tử ra selector; vết thao tác ghi tên thay cho XPath. */
@@ -512,6 +519,18 @@ export function createBlockHelpers(
         const message = err?.message ? String(err.message) : String(err)
         logCollector(`[warn] helper logRunEvents failed: ${message}`)
         return { ok: false, error: message }
+      }
+    }
+  }
+
+  if (runtimeHelpers.campaignProgress) {
+    baseHelpers.campaignProgress = async (message: string) => {
+      const text = String(message ?? '').trim()
+      if (!text) return
+      try {
+        await runtimeHelpers.campaignProgress!(text, runtimeMetadata)
+      } catch (err: any) {
+        logCollector(`[warn] helper campaignProgress failed: ${err?.message ? String(err.message) : String(err)}`)
       }
     }
   }

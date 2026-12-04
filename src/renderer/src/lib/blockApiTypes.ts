@@ -58,10 +58,15 @@ interface PageController {
     method?: string;
     headers?: Record<string, string>;
     body?: unknown;
-    bodyType?: 'json' | 'form' | 'multipart';
-    files?: Array<{ field: string; path: string; filename?: string; contentType?: string }>;
+    bodyType?: 'json' | 'form' | 'multipart' | 'binary';
+    /** offset / length: chỉ gửi một đoạn tệp. */
+    files?: Array<{ field: string; path: string; filename?: string; contentType?: string; offset?: number; length?: number }>;
+    /** bodyType 'binary': tệp (hoặc một đoạn tệp) làm thân yêu cầu. */
+    file?: { path: string; offset?: number; length?: number; contentType?: string };
     timeout?: number;
   }): Promise<{ status: number; data: unknown; headers: Record<string, string> }>;
+  /** Dung lượng / tên / loại của tệp trên máy, không đọc nội dung. */
+  fileInfo(path: string): Promise<{ exists: boolean; size: number; name: string; contentType: string }>;
   getCookieHeader(url: string): Promise<string>;
   downloadUrl(url: string, opts?: { timeout?: number }): Promise<{ filePath: string; byteLength: number; contentType: string }>;
 }
@@ -94,6 +99,8 @@ interface BlockHelpers {
     linkSelector: string;
     timeoutMs?: number;
   }): Promise<{ ok: boolean; conclusive: boolean; url: string; links: string[]; error?: string }>;
+  /** Ghi một dòng vào Tiến trình của chiến dịch (chỉ có ở lượt chạy chiến dịch). */
+  campaignProgress?(message: string): Promise<void>;
 }
 
 declare const page: PageController;

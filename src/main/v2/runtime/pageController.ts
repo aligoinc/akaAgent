@@ -83,13 +83,32 @@ export interface WaitForSelectorOpts {
   state?: 'visible' | 'hidden' | 'attached'
 }
 
-export type ApiCallBodyType = 'json' | 'form' | 'multipart'
+export type ApiCallBodyType = 'json' | 'form' | 'multipart' | 'binary'
 
 export interface ApiCallFilePart {
   field: string
   path: string
   filename?: string
   contentType?: string
+  /** Chỉ gửi một đoạn tệp (đăng video fanpage theo từng phần, 04/12/2026): vị trí bắt đầu (byte). */
+  offset?: number
+  /** Độ dài đoạn (byte); bỏ trống = tới hết tệp. */
+  length?: number
+}
+
+/** Thân nhị phân lấy thẳng từ tệp trên máy (bodyType 'binary', vd rupload của Reels); đọc đúng đoạn cần, không đọc cả tệp. */
+export interface ApiCallBinaryFile {
+  path: string
+  offset?: number
+  length?: number
+  contentType?: string
+}
+
+export interface PageFileInfo {
+  exists: boolean
+  size: number
+  name: string
+  contentType: string
 }
 
 export interface ApiCallOpts {
@@ -99,6 +118,8 @@ export interface ApiCallOpts {
   body?: unknown
   bodyType?: ApiCallBodyType
   files?: ApiCallFilePart[]
+  /** bodyType 'binary': tệp (hoặc một đoạn tệp) làm thân yêu cầu. */
+  file?: ApiCallBinaryFile
   timeout?: number
 }
 
@@ -719,6 +740,14 @@ export class PageController {
       if (bodyType === 'multipart') {
         fetchOptions.body = await this.buildMultipartFormData(opts.body, opts.files ?? []) as any
         this.removeHeader(headers, 'Content-Type')
+      } else if (bodyType === 'binary') {
+        if (!opts.file?.path) throw new Error('apiCall binary: thiếu tệp')
+        const { extname } = await import('path')
+        const bytes = await this.readFileBytes(opts.file.path, opts.file.offset, opts.file.length)
+        fetchOptions.body = bytes as any
+        if (!this.hasHeader(headers, 'Content-Type')) {
+          headers['Content-Type'] = opts.file.contentType || this.guessContentType(extname(opts.file.path))
+        }
       } else if (opts.body !== undefined) {
         if (bodyType === 'form') {
           if (!this.hasHeader(headers, 'Content-Type')) {
@@ -790,18 +819,60 @@ export class PageController {
       }
     }
 
-    const { readFileSync, existsSync } = await import('fs')
     const { basename, extname } = await import('path')
     for (const file of files) {
       if (!file?.field || !file.path) continue
-      if (!existsSync(file.path)) throw new Error(`apiCall multipart: file not found: ${file.path}`)
-      const buffer = readFileSync(file.path)
-      const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+      const bytes = await this.readFileBytes(file.path, file.offset, file.length)
       const contentType = file.contentType || this.guessContentType(extname(file.path))
       const blob = new Blob([bytes], { type: contentType })
       form.append(file.field, blob, file.filename || basename(file.path))
     }
     return form
+  }
+
+  /**
+   * Đọc tệp (hoặc một đoạn [offset, offset + length)) để gửi đi. Có offset / length thì chỉ đọc đúng đoạn đó (video fanpage gửi theo từng phần,
+   * mất mạng thì gửi lại đúng phần dở). Lỗi "file not found" giữ câu cũ: vết thao tác coi là chắc chắn chưa gửi.
+   */
+  private async readFileBytes(path: string, offset?: number, length?: number): Promise<Uint8Array> {
+    const { existsSync, promises: fsp } = await import('fs')
+    if (!existsSync(path)) throw new Error(`apiCall multipart: file not found: ${path}`)
+    if (offset === undefined && length === undefined) {
+      const buffer = await fsp.readFile(path)
+      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+    }
+    const start = Math.max(0, Math.floor(Number(offset) || 0))
+    const handle = await fsp.open(path, 'r')
+    try {
+      const size = (await handle.stat()).size
+      if (start > size) throw new Error(`apiCall file range: offset ${start} vượt dung lượng tệp ${size}`)
+      const end = length === undefined ? size : Math.min(size, start + Math.max(0, Math.floor(Number(length) || 0)))
+      const buffer = Buffer.alloc(end - start)
+      let read = 0
+      while (read < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, read, buffer.length - read, start + read)
+        if (bytesRead === 0) break
+        read += bytesRead
+      }
+      if (read !== buffer.length) throw new Error(`apiCall file range: chỉ đọc được ${read}/${buffer.length} byte`)
+      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+    } finally {
+      await handle.close()
+    }
+  }
+
+  /** Dung lượng / tên / loại của tệp trên máy (block đăng video fanpage đọc trước khi tải lên). Không đọc nội dung tệp. */
+  async fileInfo(path: string): Promise<PageFileInfo> {
+    const { promises: fsp } = await import('fs')
+    const { basename, extname } = await import('path')
+    const name = basename(String(path || ''))
+    const contentType = this.guessContentType(extname(String(path || '')))
+    try {
+      const stat = await fsp.stat(path)
+      return { exists: stat.isFile(), size: stat.isFile() ? stat.size : 0, name, contentType }
+    } catch {
+      return { exists: false, size: 0, name, contentType }
+    }
   }
 
   private appendFormValue(form: FormData | URLSearchParams, key: string, value: unknown): void {
@@ -825,6 +896,22 @@ export class PageController {
         return 'image/gif'
       case 'webp':
         return 'image/webp'
+      case 'mp4':
+      case 'm4v':
+        return 'video/mp4'
+      case 'mov':
+        return 'video/quicktime'
+      case 'webm':
+        return 'video/webm'
+      case 'avi':
+        return 'video/x-msvideo'
+      case 'mkv':
+        return 'video/x-matroska'
+      case '3gp':
+        return 'video/3gpp'
+      case 'mpeg':
+      case 'mpg':
+        return 'video/mpeg'
       default:
         return 'application/octet-stream'
     }
