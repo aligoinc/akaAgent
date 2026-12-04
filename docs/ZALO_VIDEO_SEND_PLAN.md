@@ -185,11 +185,16 @@ và iOS không kiểm.
 | V10 | Công tắc tắt nhanh không cần phát hành: `auto_system_settings` `zalo.media_send` (`retryInPlace`, `earlyFileDone`, `listenerCloseCut`, `sizeTimeout`), thiếu dòng = bật. Desktop đọc chung câu cài đặt lúc đăng nhập, App Server / Fly đọc lại mỗi 5 phút | Desktop `getDesktopPollingSettings`, App Server, ChatApi cài đặt phụ | Có ca trùng hay lỗi lạ thì tắt riêng phần đó ngay |
 | V8 | Form báo trước, ở form thường + form Agent Desktop, Web, iOS: tài khoản Zalo trình duyệt + video → chặn lưu; video không phải `.mp4` → nhắc (chỉ sau khi thử d xác nhận người nhận phải tải về); video lớn → nhắc (ngưỡng anh chọn, gợi ý 20 MB) | `src/shared` + WebApp `packages/campaign-core` (luật dùng chung, chép nguyên văn), API Web chặn lưu như `campaign_content_syntax_invalid` | Khách biết trước, không mất người nhận |
 
-Không đổi DB nếu V1 / V3 dùng lại dấu "chưa gửi" có sẵn: cổng Desktop và worker Fly đã đổi dấu này thành NET01 (về hàng đợi, khoá thao tác 5 phút,
-4 lần liền mới dừng chiến dịch). Muốn khách thấy câu riêng thay cho "Kết nối mạng bị gián đoạn (NET01)" thì cần một mã mới chép chính sách NET01
+Không đổi DB, nhưng dấu "chưa gửi" một mình **không đủ** (kiểm thử 04/12, mục 5.1): lỗi hết hạn mang tín hiệu `fly_command / campaign_media_timeout`,
+mà luật tín hiệu V495 (dòng 2009, mọi pha) xếp UNK01 bất kể pha. Cổng Desktop và worker Fly phải gửi kèm `errorCode: 'err_network_offline'` trong tín hiệu
+(hàm phân loại V698 lấy thẳng mã này trước mọi luật) để ra NET01 (về hàng đợi, khoá thao tác 5 phút, 4 lần liền mới dừng chiến dịch); bản thử làm vậy và
+giả lập ra NET01 đúng. Cách khác là thêm một luật dữ liệu cho pha `before_send`. Muốn khách thấy câu riêng thay cho "Kết nối mạng bị gián đoạn (NET01)" thì cần một mã mới chép chính sách NET01
 (migration chỉ dữ liệu + luật tín hiệu) — anh chọn ở mục 6.
 
-Tổ chức 2131 (IPv6): đợt 1 chỉ làm người nhận không bị đóng oan. Muốn hết hẳn phải biết vì sao máy đó không nối được tới máy tệp Zalo:
+Tổ chức 2131 (IPv6) **đang chạy Desktop 9.6.0** (kiểm 04/12, `auto_staff_device_presence` 8 ngày): bản này chưa có hai bản sửa đã phát hành
+từ 9.7.0 / 9.8.0 (lỗi trước khi gọi Zalo là "chưa gửi"; tải lên đứt mạng là "chưa gửi"), nên 9 lượt UNK01 "Listener Zalo chưa sẵn sàng / đã đóng" của khách này
+với bản hiện tại đã là NET01. Mọi bước V1–V10 cũng chỉ tới máy khách này khi khách cập nhật: gọi khách cập nhật lên bản mới nhất là việc làm được ngay,
+không phụ thuộc phương án. Đợt 1 chỉ làm người nhận không bị đóng oan. Muốn hết hẳn phải biết vì sao máy đó không nối được tới máy tệp Zalo:
 hỏi khách mạng gì, thử một bản dev chọn IPv4 trước (`dns.setDefaultResultOrder('ipv4first')`) trên máy khách — việc thử, chưa phải phương án.
 
 ### 3.2 Đợt 2: cần thử thật trước khi thiết kế
@@ -338,6 +343,57 @@ theo dung lượng; số lượt V5 gửi được ở lần hai; số `earlyFil
   (kiểm bằng danh sách từ cấm: `fileId`, `listener`, `timeout`, `zca`, `upload`, đường dẫn tệp); bộ chạy cũ vẫn in đúng câu cũ.
 - Sau khi đưa lên: đo lại đúng các câu ở mục 1 sau 7 ngày (tỉ lệ hỏng theo nơi chạy, theo dung lượng, theo `stage`, số lượt V1 về hàng đợi rồi gửi được,
   số lượt V5 gửi được ở lần hai, số lần V2 xảy ra) và câu dò trùng của mục 3.3 (phải ra 0).
+
+### 5.1 Kết quả kiểm thử trước khi làm (04/12/2026)
+
+Anh yêu cầu kiểm thử trước khi làm. Chỉ chạy trên máy thử: không gọi Zalo thật, không gửi tin cho ai, DB production chỉ đọc.
+Bộ giả lập, bản thử và cách chạy lại: [docs/zalo-video-send-test/](zalo-video-send-test/README.md). Bản thử (V1 + V2 + V3 + V6 cách A, V5 bật riêng)
+chưa áp vào nhánh nào.
+
+Cách thử: code thật của app (zca-js 2.1.2, hàng rào media, `zaloRuntimeService.sendMessage`, cổng Desktop, lõi engine v2, hàm DB engine như production)
+chạy với máy Zalo giả có tiêm lỗi; máy giả **đếm số chữ và số video mỗi người nhận thật sự nhận được** rồi so với kết quả app ghi. So ba bản:
+hiện tại, bản thử, bản thử + V5. Bộ lỗi "video" chỉ gồm lỗi đã thấy trên production (mạng đứt lúc tải lên, `file_done` tới sớm / không tới / tới muộn,
+kết nối nghe đóng), tỉ lệ cao hơn thực tế để đi qua mọi nhánh.
+
+Lỗi "video", 3 hạt giống × 50 người nhận mỗi ô:
+
+| Tin | Bản | Đủ và app ghi gửi được | Chỉ nhận chữ, app đóng UNK01 | Không nhận gì, app đóng UNK01 | Gửi trùng | Chiến dịch tạm dừng | Thử lại tại chỗ |
+|---|---|---|---|---|---|---|---|
+| 1 video + chữ thường | hiện tại | 80 / 150 | 70 | 0 | 0 | 8 | |
+| | bản thử | 150 / 150 | 0 | 0 | 0 | 2 | |
+| | bản thử + V5 | 150 / 150 | 0 | 0 | 0 | 0 | 27 |
+| 2 video + chữ | hiện tại | 77 / 150 | 0 | 73 | 0 | 68 | |
+| | bản thử | 150 / 150 | 0 | 0 | 0 | 45 | |
+| | bản thử + V5 | 150 / 150 | 0 | 0 | 0 | 24 | 57 |
+
+- Code hiện tại tái hiện đúng production: 1 video + chữ thì người nhận chỉ có chữ mà app ghi "không rõ"; 2 video thì người nhận không có gì mà vẫn bị đóng.
+- Bản thử: mọi người nhận rốt cuộc nhận đủ, không ai nhận một nội dung hai lần. `file_done` tới sớm (V2): máy giả phát 1.009 lần, bản thử dùng được 925
+  (số còn lại tới khi lần gửi đã bỏ, không dùng lại, đúng T8).
+- Tạm dừng chiến dịch là do 4 lượt lỗi liền (máy giả hỏng 25–50% số lượt, rất cao so với thực tế). UNK01 hôm nay cũng cộng chuỗi lỗi nên V1 không làm
+  dừng nhiều hơn; V5 giảm rõ (45 → 24, 2 → 0) vì nhiều lượt gửi được ngay ở lần thử lại.
+- Lỗi dày hơn (thêm lỗi ở lệnh gửi: đứt kết nối, Zalo trả lỗi, treo), 13 hạt giống × 2 tin × 2 bản thử, 2.600 người nhận: 0 gửi trùng; mọi ca còn "không rõ"
+  đều là lỗi sau khi lệnh gửi đã đi (đối chiếu số lỗi tiêm ở lệnh gửi từng lượt), đúng thiết kế (không gửi lại khi không chắc).
+- Tổng 76 lượt, 3.800 người nhận, cả ba bản: **0 gửi trùng**.
+- T1 / T2 (`t1.cjs`): 1.000 lần hết hạn đúng lúc lệnh gửi vừa đi; bản thử gắn "chưa gửi" 388 lần, **0 lần** Zalo đã nhận lệnh gửi, **0 yêu cầu** lọt ra
+  sau khi hàng rào đóng.
+
+Tìm ra khi thử (đã sửa ở mục 3.1): dấu "chưa gửi" một mình không đổi được UNK01 thành NET01 vì luật tín hiệu xếp `campaign_media_timeout` là UNK01 ở mọi pha;
+cổng phải gửi kèm `errorCode` NET01.
+
+Đối chiếu lượt lỗi thật 7 ngày tới 04/12 (chỉ đọc, chiến dịch có video, lượt nhắn tin; 104 lượt UNK01):
+
+| Nhóm | Lượt | Với phương án |
+|---|---|---|
+| Hết hạn 180 / 90 giây ở tin từ 2 tệp (Desktop 55, VPS 16) và 1 video + chữ thường (VPS 4), có 1 lượt chọn ngẫu nhiên 1 tệp | 76 | Thành "chưa gửi", gửi lại (V1; V6 cách A cho 1 video + chữ). zca-js chỉ gọi gửi sau khi mọi tệp tải xong, và lượt gửi được chỉ mất 5–12 giây, nên hết 180 giây là đang chờ `file_done` |
+| "Listener Zalo chưa sẵn sàng / đã đóng" (Desktop, tổ chức 2131, bản 9.6.0) | 9 | Bản Desktop hiện tại đã ghi NET01; khách cập nhật là hết |
+| "Stop retry" (VPS 57452), mạng đứt ở lệnh gửi | 18 | Giữ "không rõ" (lệnh gửi đã đi) |
+| Fly, chữ định dạng gửi trước rồi video hết hạn | 1 | Giữ "giao một phần" |
+
+Khoảng 85 / 104 lượt (82%) thành gửi lại được thay vì đóng người nhận. Phần "lệnh gửi chưa đi" của 76 lượt hết hạn là suy từ code zca-js và thời gian gửi,
+DB hôm nay không ghi được điều này (V7 sẽ ghi).
+
+Chưa thử được: đường Fly (ChatApi) và Zalo thật (mỗi lần tải lên một `fileId` mới, `file_done` tới qua kết nối nghe là giả định đọc từ zca-js);
+V6 cách B; V4.
 
 ## 6. Việc cần anh quyết
 
