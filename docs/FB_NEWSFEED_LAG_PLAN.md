@@ -348,6 +348,14 @@ Tự kiểm thêm 04/12 (anh: "Bạn hãy tự kiểm thử đi"; phiên cloud v
 - Vẫn chưa kiểm được 3 điều chỉ Facebook thật trả lời được (đầu mục này): tải lại trang chủ trong cửa sổ ẩn, nhãn nút sau khi thích, độ ổn định
   qua nhiều phiên.
 
-### 9.3 Sau khi thử thật đạt
+### 9.3 Đã áp V716 (04/12/2026, anh: "Áp V716 luôn đi", bỏ bước thử trên Facebook thật)
 
-Apply V716 (kiểm lại sổ ngay trước khi apply), ghi biên nhận, đo theo mục 4 trong 2–3 ngày, hỏi lại khách Quý.
+- Áp akachat 11:22:17 VN 04/12 (sổ `20261204042217`, md5 sổ = tệp `8a0b74cc…`, không áp lại), qua MCP `apply_migration` nguyên văn tệp;
+  kiểm trước (chỉ đọc) 11:19 VN đạt; sau áp 10 block, sổ chép block, dòng bước 21 đúng md5 mới; chỉ dữ liệu, không nạp lại schema, không có lỗi
+  5xx nào do lần áp. [Biên nhận](../migrations/snapshots/engine-facebook-v716/apply-receipt.json).
+- Lúc áp đang có lượt 2137491 của chiến dịch 62109 (khách Quý, 110 phút) chạy từ 10:07 VN bằng code cũ; lượt sau của khách mới dùng V716.
+  3 giờ trước khi áp cả hệ thống chỉ có 2 lượt lướt newsfeed trên engine.
+- Còn lại: theo dõi các lượt đầu chạy V716 (kết quả bước `advance_cursor` / `finalize` có `sessionEnd`, `endReason`, `reloads`; bước `select_post`
+  không còn `hasPost` false kèm `duration_ms` lớn ở giữa lượt), đo theo mục 4 trong 2–3 ngày, hỏi lại khách Quý. Ba điều chỉ Facebook thật trả lời
+  được (mục 9.2) sẽ lộ ra ở các lượt này: thấy lượt nào `endReason` = `reload_failed` hay bấm Thích bài đã thích thì gỡ bằng
+  `migrations/rollback_v716_engine_facebook_newsfeed_sessions.sql` (có hiệu lực ở lượt sau).

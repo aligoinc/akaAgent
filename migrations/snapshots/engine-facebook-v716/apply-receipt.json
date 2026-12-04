@@ -1,0 +1,26 @@
+{
+  "migration": "migration_v716_engine_facebook_newsfeed_sessions",
+  "requestedBy": "anh, 04/12/2026: \"Áp V716 luôn đi\" (bỏ bước thử trên Facebook thật; tự kiểm trên DOM thật đã lưu, kiểm lặp, trang giả: mục 9 của docs/FB_NEWSFEED_LAG_PLAN.md)",
+  "appliedAtVN": "2026-12-04 11:22:17",
+  "ledgerVersion": "20261204042217",
+  "ledgerMd5": "8a0b74cc3ef49e4bdfd620f64ff51114",
+  "fileMd5": "8a0b74cc3ef49e4bdfd620f64ff51114",
+  "method": "MCP apply_migration, nguyên văn tệp",
+  "preflight": {
+    "atVN": "2026-12-04 11:19:54",
+    "ledgerHadV716": false,
+    "ledgerLatestBefore": "20261204041046 chat_zalo_message_sticker_index",
+    "blocksBefore": { "2886/2700": "b37265fa…", "2887/2701": "0210577b…", "2891/2705": "574f7c5c…", "2898/2712": "16887a33…", "2899/2713": "e50f1dae…" },
+    "workflowNodesMd5": { "325": "447921f1deeacd3c0d0b9d0bb0dbe087", "238": "85c7d2b129c3626ae3dfa84abd159639" },
+    "result": "preflight ok"
+  },
+  "postflight": {
+    "blocks": { "2886/2700": "8121f8775f4bdb6c193b3864c7c780d7", "2887/2701": "cc95a232175bb9e85e6a30a58a13f68d", "2891/2705": "a05d65bfccf999e7f838f8083a9d975d", "2898/2712": "63be7f105a8547336258eea124c83505", "2899/2713": "871a4280722e3a9acca872d5c2a0876d" },
+    "engineBlockCopies": "5 dòng ghi md5 bản mới",
+    "blockStep21ReviewedMd5": "a05d65bfccf999e7f838f8083a9d975d"
+  },
+  "impact": "Chỉ dữ liệu, không nạp lại schema PostgREST. edge_logs 04:19–04:22 UTC: p50 47–48 ms, 0 lỗi 503, 1 lỗi 5xx lúc 04:20 (trước khi áp), số request quá 1 giây 0–6 / phút như trước.",
+  "inFlight": "Lúc áp có 1 lượt lướt newsfeed đang chạy: lượt 2137491, chiến dịch 62109 (nhân viên 465 / tổ chức 444, khách đã báo giật, 110 phút) bắt đầu 10:07 VN bằng code cũ (bộ chạy nạp block lúc bắt đầu lượt); lượt sau mới dùng V716. 3 giờ trước khi áp chỉ có 2 lượt lướt newsfeed trên engine.",
+  "rollback": "migrations/rollback_v716_engine_facebook_newsfeed_sessions.sql (chỉ dữ liệu, có hiệu lực ở lượt sau)",
+  "followUp": "Dò sau áp: kết quả bước advance_cursor / finalize của workflow 325 / 238 có sessionEnd, endReason, reloads; bước select_post có hasPost false kèm duration_ms lớn là còn lỗi cũ. Đo lại theo mục 4 của phương án sau 2–3 ngày, rồi hỏi khách Quý."
+}
