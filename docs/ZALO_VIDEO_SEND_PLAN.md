@@ -233,6 +233,8 @@ Mọi bước V1–V10 phải giữ đủ các quy tắc dưới đây; bài ki�
 | T9 | Data về hàng đợi chỉ chạy lại các bước chưa chạy. Lượt dừng ngay khi DB trả data về hàng đợi ([runUnit.ts:636](../packages/campaign-engine/src/runUnit.ts)), nên kết bạn, gắn tag Zalo, đổi tên (đứng sau nhắn tin) chưa chạy. Các bước đứng trước (tra số, link từ chối, gắn tag akaBiz) chạy lại: chỉ đọc hoặc ghi lặp không đổi kết quả | Không thao tác nào tới người nhận lần hai. Riêng tag akaBiz in lại dòng "🏷️ Đã gắn tag akaBiz" (chỉ dòng tiến trình lặp) |
 | T10 | Bộ chạy cũ (tổ chức chưa bật engine) giữ nguyên: cùng lỗi, cùng câu, bộ cũ không đọc dấu nên vẫn đóng người nhận. App tắt / máy ngủ / App Server khởi động lại giữa lúc gửi: không đổi (dấu "sắp gửi" còn đó, job đóng lượt ghi "không rõ"). Runtime Fly dừng giữa lúc gửi vẫn là `command_result_unknown` | Không mở thêm đường gửi lại nào ngoài V1 / V3 / V5 của engine |
 
+Số lần thử tối đa cho một người nhận (anh hỏi 04/12/2026): trong một lượt tối đa 2 lần (lần đầu + 1 lần V5, chỉ khi lần đầu hỏng sớm); chưa gửi được thì về hàng đợi (NET01), tài khoản nghỉ 5 phút, lượt sau lấy lại đúng người đó trước (claim theo id); mỗi lần cộng 1 vào chuỗi lỗi liền, đủ 4 thì tạm dừng chiến dịch (khoảng 20–30 phút từ lần đầu). Chuỗi chỉ về 0 khi có lần gửi thành công, bấm Tiếp tục không xoá, nên nguyên nhân còn thì mỗi lần Tiếp tục chỉ thử thêm 1 lượt. Lượt về hàng đợi không tính hạn mức (`quota_effect = no_count`) và không có gì tới người nhận. Không thêm trần theo từng người nhận: lỗi thường do mạng máy chạy / video nặng, bỏ từng người thì cả danh sách thành thất bại.
+
 Từng trường hợp:
 
 | Trường hợp | Người nhận đã có | App làm | Có thể trùng? |
