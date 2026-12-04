@@ -107,6 +107,7 @@ import { createDataGroupRequestId } from '../DataGroups/dataGroupApi'
 import AddDataToCurrentCampaignModal, { isAddDataSupportedForCampaign } from './AddDataToCurrentCampaignModal'
 import { uidAccountGuardApplies } from '../../../../shared/campaignUidAccountGuard'
 import { checkUidAccountGuard, showUidAccountGuard } from '../../lib/uidAccountGuardPrompt'
+import { DataGroupSyncReopenDialog } from './DataGroupSyncFields'
 
 export interface CampaignDiagnosticActionRequest {
   campaign: CampaignListItem
@@ -1881,6 +1882,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [openCampaignActionMenuId, setOpenCampaignActionMenuId] = useState<number | null>(null)
   const [dataGroupSourceStatuses, setDataGroupSourceStatuses] = useState<Record<number, CampaignDataGroupSourceStatus | 'loading' | 'error'>>({})
   const dataGroupSourceTogglePendingRef = useRef<Set<number>>(new Set())
+  // "Nhận data mới trở lại": hỏi ngày kết thúc đồng bộ mới trước khi bật lại (V723).
+  const [dataGroupSyncReopenCampaign, setDataGroupSyncReopenCampaign] = useState<CampaignListItem | null>(null)
   const [relatedAutomations, setRelatedAutomations] = useState<Automation[]>([])
   const [relatedAutomationsLoading, setRelatedAutomationsLoading] = useState(false)
   const [relatedAutomationExecutions, setRelatedAutomationExecutions] = useState<AutomationExecution[]>([])
@@ -3190,15 +3193,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           return
         }
         const reactivateBlockReason = getCampaignDataGroupReactivateBlockReason(campaign)
-        if (reactivateBlockReason) {
-          setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: source.status }))
-          return
-        }
-        const updated = await window.electronAPI.reactivateCampaignDataGroupSource(
-          campaign.id,
-          createDataGroupRequestId()
-        )
-        setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: updated.status }))
+        setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: source.status }))
+        if (!reactivateBlockReason) setDataGroupSyncReopenCampaign(campaign)
+        return
       } else {
         if (source.status === 'stopped') {
           setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: source.status }))
@@ -3223,6 +3220,33 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         return next
       })
       showAlert(formatIpcErrorMessage(err, 'Không thể thay đổi trạng thái nhận data của chiến dịch.'), 'error')
+    } finally {
+      dataGroupSourceTogglePendingRef.current.delete(campaign.id)
+    }
+  }
+
+  const confirmDataGroupSyncReopen = async (campaign: CampaignListItem, endDate: string) => {
+    if (dataGroupSourceTogglePendingRef.current.has(campaign.id)) return
+    dataGroupSourceTogglePendingRef.current.add(campaign.id)
+    try {
+      const requestId = createDataGroupRequestId()
+      // DB chưa có V723 thì bật lại như trước (không có ngày kết thúc đồng bộ).
+      const updated = await window.electronAPI.setCampaignDataGroupSync({
+        campaignId: campaign.id,
+        enabled: true,
+        endDate,
+        initial: false,
+        requestId
+      }) ?? await window.electronAPI.reactivateCampaignDataGroupSource(campaign.id, requestId)
+      setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: updated.status }))
+      setDataGroupSyncReopenCampaign(null)
+      try {
+        await loadCampaigns()
+      } catch (refreshError) {
+        console.warn('Không thể làm mới danh sách chiến dịch sau khi đổi trạng thái nguồn Nhóm data:', refreshError)
+      }
+    } catch (err) {
+      throw new Error(formatIpcErrorMessage(err, 'Không thể thay đổi trạng thái nhận data của chiến dịch.'))
     } finally {
       dataGroupSourceTogglePendingRef.current.delete(campaign.id)
     }
@@ -5477,6 +5501,15 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   return (
     <div className="campaign-panel" style={{ display: 'flex', flexDirection: 'column' }}>
+      {dataGroupSyncReopenCampaign && (
+        <DataGroupSyncReopenDialog
+          key={dataGroupSyncReopenCampaign.id}
+          scheduleType={dataGroupSyncReopenCampaign.scheduleType || 'daily'}
+          scheduleEndDate={dataGroupSyncReopenCampaign.scheduleEndDate}
+          onCancel={() => setDataGroupSyncReopenCampaign(null)}
+          onConfirm={endDate => confirmDataGroupSyncReopen(dataGroupSyncReopenCampaign, endDate)}
+        />
+      )}
       {aiChatStart && <AiChatStartModal key={`${aiChatStart.campaign.id}:${aiChatStart.project.id}`} project={aiChatStart.project}
         campaign={{ id: aiChatStart.campaign.id, name: aiChatStart.campaign.name, accountName: aiChatStart.campaign.accountName }}
         onClose={() => setAiChatStart(null)} onOpened={snapshot => handleAiChatOpened(aiChatStart.campaign, snapshot)} />}

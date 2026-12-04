@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type { PageInboxScanOptions, DataColumnReadRequest } from '../../../shared/types'
-import { ZaloFriendBlocklistPageQuery, AccountContactListQuery, BindCampaignDataGroupSourceRequest, CreateCampaignBundleRequest, CreateDataGroupRequest, DataGroupAccountOptionsQuery, DataGroupCampaignTargetPreviewRequest, DataGroupIngestRequest, DataGroupListQuery, DataGroupMemberListQuery, DataGroupMemberMutationRequest, ContactDatasetListQuery, ContactType, IPC_EVENTS, MoveDataGroupMembersRequest, SaveDataGroupDynamicFilterRequest, SaveUploadDatasetRequest, SnapshotDataGroupToCampaignRequest, UpdateDataGroupRequest, ZaloGroupMemberContactListQuery, ZaloGroupMemberScanRequest, ZaloRemarketingCustomerListQuery } from '../../../shared/types'
+import { ZaloFriendBlocklistPageQuery, AccountContactListQuery, BindCampaignDataGroupSourceRequest, CreateCampaignBundleRequest, CreateDataGroupRequest, DataGroupAccountOptionsQuery, DataGroupCampaignTargetPreviewRequest, DataGroupIngestRequest, DataGroupListQuery, DataGroupMemberListQuery, DataGroupMemberMutationRequest, ContactDatasetListQuery, ContactType, IPC_EVENTS, MoveDataGroupMembersRequest, SaveDataGroupDynamicFilterRequest, SaveUploadDatasetRequest, SetCampaignDataGroupSyncRequest, SnapshotDataGroupToCampaignRequest, UpdateDataGroupRequest, ZaloGroupMemberContactListQuery, ZaloGroupMemberScanRequest, ZaloRemarketingCustomerListQuery } from '../../../shared/types'
 import { executeColumnRead, cancelColumnRead } from '../../data/filters/dataColumnReadService'
 import { SupabaseService } from '../../services/supabase'
 import { ContactLoader } from '../../services/contactLoader'
@@ -418,6 +418,11 @@ export function registerAccountContactHandlers(
     async (_, campaignId: number, requestId: string) => (
       supabase.reactivateCampaignDataGroupSource(campaignId, requestId)
     )
+  )
+
+  ipcMain.handle(
+    IPC_EVENTS.CAMPAIGN_DATA_GROUP_SOURCE_SET_SYNC,
+    async (_, request: SetCampaignDataGroupSyncRequest) => supabase.setCampaignDataGroupSync(request)
   )
 
   ipcMain.handle(IPC_EVENTS.ZALO_FRIEND_BLOCKLISTS_LIST, async (_, accountId: number) => {

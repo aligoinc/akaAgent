@@ -1,3 +1,4 @@
+import { describeDataGroupSync } from '../../../../shared/dataGroupSync'
 import { useEffect, useState, type ReactNode } from 'react'
 import type {
   AutoAccount,
@@ -432,13 +433,10 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
       setDataGroupStats(stats)
       setDataGroupDisplay({
         name: groupName || (source?.stopReason === 'group_deleted' ? 'Nhóm đã xoá' : 'Nhóm data'),
-        sourceStatus: source?.status === 'active'
-          ? 'Đang nhận data mới'
-          : source?.status === 'baselining'
-            ? 'Đang nạp dữ liệu ban đầu'
-            : source?.status === 'stopped'
-              ? 'Đã dừng nhận data mới'
-              : 'Không xác định'
+        // "Đang nhận data mới đến hết ngày …" / "Đã dừng nhận data mới (hết ngày đồng bộ …)" (V723, câu đã duyệt).
+        sourceStatus: source?.status === 'baselining'
+          ? 'Đang nạp dữ liệu ban đầu'
+          : (source ? describeDataGroupSync(source, 'desktop') : null) || 'Không xác định'
       })
     }).catch(() => {
       if (!disposed) setDataGroupDisplay({ name: 'Nhóm data', sourceStatus: 'Không tải được trạng thái' })
