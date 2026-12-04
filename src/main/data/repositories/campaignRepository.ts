@@ -59,7 +59,8 @@ import { getSupabaseClient } from '../supabaseClient'
 import { insertWithContentRotationFallback, normalizeContentRotationIndexes } from '../campaignInputContentRotation'
 import { isPostBumpTargetCampaign, planPostBumpMaintenanceSchedule } from '../../../shared/postBumpContent'
 import { CampaignProgressReuse, type CampaignProgressRow } from '../campaignProgressReuse'
-import { isRefreshablePassDone, isSingleDayStopCampaign, SINGLE_DAY_STOP_CAMPAIGN_NOTE, SINGLE_DAY_STOP_INPUT_NOTE } from '../../../shared/campaignRecurringPass'
+import { isRefreshablePassDone } from '../../../shared/campaignRecurringPass'
+import { campaignUsesNextDayStart, resolveNextDayStartTime } from '../../../shared/campaignNextDayStart'
 import { mapCampaignConfigFromDB, mapCampaignFromDB, mapCampaignInputFromDB, mapCampaignInputDataFromDB, mapCampaignDetailFromDB, mapCampaignListItemFromDB } from '../mappers'
 import {
   getCurrentUserCredentials,
@@ -1148,6 +1149,24 @@ function resolveNextSchedule(campaign: Campaign, todayStart: Date): Date | null 
   }
 
   return null
+}
+
+/**
+ * Lịch ngày mới của chiến dịch Hàng ngày không tích "hôm sau tiếp tục" (anh chốt 04/12/2026, src/shared/campaignNextDayStart.ts): hôm
+ * nay lúc X (extra_settings.nextDayStartTime, mặc định 08:00). Chiến dịch không dùng ô này, hoặc X không chạy được (từ 23:59, không
+ * trước giờ dừng), thì giữ `fallback` (giờ hẹn ban đầu).
+ */
+function resolveNextDayStartSchedule(campaign: Campaign, todayStart: Date, fallback: Date): Date {
+  const time = resolveNextDayStartTime({
+    scheduleType: campaign.scheduleType,
+    continueNextDay: campaign.continueNextDay,
+    actionId: campaign.actionId,
+    dailyStopTime: campaign.dailyStopTime,
+    extraSettings: campaign.extraSettings as Record<string, unknown> | undefined
+  })
+  if (!time) return fallback
+  const [hour, minute] = time.split(':').map(Number)
+  return withVietnamTime(todayStart, { hour, minute, second: 0 })
 }
 
 function isPastScheduleEnd(campaign: Campaign, schedule: Date): boolean {
@@ -3867,7 +3886,10 @@ export async function maintainCampaignSchedules(
         }
       }
 
-      if (campaign.status === 'chờ xử lý' && isAtOrAfterDailyDrainTime(nextSchedule)) {
+      // Hàng ngày không tích "hôm sau tiếp tục": ngày mới chạy tiếp lúc X thay cho giờ hẹn ban đầu (bằng nextSchedule ở mọi ca khác).
+      const dailyNextSchedule = scheduleType === 'daily' ? resolveNextDayStartSchedule(campaign, todayStart, nextSchedule) : nextSchedule
+
+      if (campaign.status === 'chờ xử lý' && isAtOrAfterDailyDrainTime(dailyNextSchedule)) {
         // 23:59 is reserved for draining the last already-claimed unit. Older
         // app versions allowed recurring campaigns to use that exact slot; if
         // maintenance kept rolling those rows forward they could be skipped
@@ -3934,39 +3956,13 @@ export async function maintainCampaignSchedules(
 
         if (campaign.status !== 'chờ xử lý') continue
 
-        // Có giờ dừng mà không tích "hôm sau tiếp tục" (anh chốt 24/11/2026): chiến dịch chỉ chạy trong ngày đầu. Đã chạy được data
-        // nào thì đóng data còn lại kèm ghi chú và hoàn thành; chưa chạy data nào (vd. app tắt cả ngày đầu) thì hẹn giờ chạy hôm nay
-        // như khi có tích. Trước đó lịch cũ được giữ nên chiến dịch chạy tiếp ngay từ 00:00, ngoài khung giờ khách đặt (21/51
-        // chiến dịch như vậy gửi 0–6h trong 7 ngày tới 24/11). Nhóm data có hàm kết thúc riêng, giữ như cũ.
-        if (isSingleDayStopCampaign(campaign) && campaign.dataTargetSourceMode !== 'data_group') {
-          const details = await listCampaignInputData(campaign.id)
-          if (!details.some(detail => detail.status === 'hoàn thành')) {
-            const updated = await updateCampaign(campaign.id, { schedule: nextSchedule.toISOString(), note: null })
-            updatedCampaigns.push(updated)
-            continue
-          }
-          if (details.some(detail => detail.status === 'chờ xử lý')) {
-            const { error: closeError } = await client()
-              .from('auto_campaign_input_data')
-              .update({ status: 'hoàn thành', note: SINGLE_DAY_STOP_INPUT_NOTE })
-              .eq('campaign_id', campaign.id)
-              .eq('is_delete', false)
-              .eq('status', 'chờ xử lý')
-            if (closeError) throw new Error(`Failed to close single-day campaign input data: ${closeError.message}`)
-          }
-          const updated = await updateCampaign(campaign.id, { status: 'hoàn thành', note: SINGLE_DAY_STOP_CAMPAIGN_NOTE })
-          updatedCampaigns.push(updated)
-          continue
-        }
-
-        // continueNextDay controls timing, not whether stale daily data continues.
-        // true advances to today's configured run time. false (only without a
-        // daily stop time since 24/11/2026) deliberately keeps the already-due
-        // timestamp unchanged so the campaign can continue as soon as the
-        // scheduler runs after midnight.
-        if (campaign.continueNextDay) {
+        // Có tích "hôm sau tiếp tục": hôm nay lúc giờ hẹn ban đầu. Không tích (anh chốt 04/12/2026, src/shared/campaignNextDayStart.ts):
+        // hôm nay lúc X (mặc định 08:00), có giờ dừng thì tới giờ dừng nghỉ, hôm sau lại chạy lúc X. Trước đó không tích thì lịch cũ được
+        // giữ nên chiến dịch chạy tiếp ngay từ 00:00, và từ 24/11/2026 (PR #784) có giờ dừng thì chỉ chạy ngày đầu rồi đóng data còn lại.
+        // Lướt newsfeed / sinh nhật có nhánh riêng ở trên; nhắn group thời gian thực lưu "không tích" cố ý nên giữ lịch như cũ.
+        if (campaign.continueNextDay || campaignUsesNextDayStart(campaign)) {
           const updated = await updateCampaign(campaign.id, {
-            schedule: nextSchedule.toISOString(),
+            schedule: dailyNextSchedule.toISOString(),
             note: null
           })
           updatedCampaigns.push(updated)

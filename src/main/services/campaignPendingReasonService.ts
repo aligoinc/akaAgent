@@ -10,6 +10,7 @@ import { readChatPendingLimitReason } from '../data/repositories/campaignPending
 import { checkFacebookRandomConfiguration } from '../../shared/facebookRandomRunDiagnostics'
 import { parseZaloShareRepeatMinutes } from '../../shared/zaloShareRepeat'
 import { isWebFindDataAction } from '../../shared/webScan'
+import { campaignUsesNextDayStart } from '../../shared/campaignNextDayStart'
 
 export interface PendingReasonRuntime {
   /**
@@ -74,7 +75,8 @@ export function pendingCampaignScheduleReason(campaign: Campaign, dbNow: string)
   }
   if (seconds >= (23 * 60 + 59) * 60) return 'Hệ thống dừng nhận lượt mới từ 23:59 để chuyển sang ngày mới.'
   const dayStart = now - seconds * 1000 - vietnamNow.getUTCMilliseconds()
-  if (schedule < dayStart && (campaign.scheduleType !== 'daily' && campaign.scheduleType != null || campaign.continueNextDay === true)) {
+  // Không tích "hôm sau tiếp tục" cũng phải qua bước cập nhật lịch ngày mới (ngày mới chạy tiếp lúc X, src/shared/campaignNextDayStart.ts).
+  if (schedule < dayStart && (campaign.scheduleType !== 'daily' && campaign.scheduleType != null || campaign.continueNextDay === true || campaignUsesNextDayStart(campaign))) {
     return 'Đang chờ hệ thống cập nhật lịch chạy ngày mới.'
   }
   return null

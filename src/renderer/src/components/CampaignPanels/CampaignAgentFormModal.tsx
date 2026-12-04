@@ -38,6 +38,7 @@ import { limitsAiWindowSnapshot, type LimitsAiPatch } from '../../../../shared/c
 import { getDailyTimeSlotMinutes, parseDailyTimeSlots } from '../../../../shared/campaignTimeSlots'
 import { applyScheduleAiPatch, scheduleAiSnapshot, formatScheduleVietnam, scheduleVietnamToIso } from '../../../../shared/campaignScheduleAi'
 import { SCHEDULE_END_HINT, scheduleEndError } from '../../../../shared/campaignScheduleEnd'
+import { NEXT_DAY_START_LABEL, nextDayStartError, nextDayStartTimeFromSettings, normalizeNextDayStartTime, supportsNextDayStart } from '../../../../shared/campaignNextDayStart'
 import FacebookRestBrowseSettings from './FacebookRestBrowseSettings'
 import NewsfeedMessageRequestSettings from './NewsfeedMessageRequestSettings'
 import { facebookRestBrowseSettings, supportsFacebookRestBrowse, validateFacebookRestBrowse } from '../../../../shared/facebookRestBrowse'
@@ -1953,6 +1954,8 @@ export default function CampaignAgentFormModal({
     continueNextDay: [NEWSFEED_INTERACTION_ACTION_ID, ZALO_MESSAGE_BIRTHDAY_ACTION_ID].includes(lockedActionId || campaign?.actionId || '')
       ? false
       : (campaign?.continueNextDay ?? true),
+    // Không tích "hôm sau tiếp tục": ngày mới chạy tiếp lúc giờ này (src/shared/campaignNextDayStart.ts; chưa lưu = 08:00).
+    nextDayStartTime: nextDayStartTimeFromSettings(campaign?.extraSettings as Record<string, unknown> | undefined),
     refreshData: campaign?.refreshData ?? true,
     // "Chạy cùng lúc" (V670): ô chỉ hiện khi loại được akaBiz bật và tổ chức bật engine v2 (canShowCampaignParallelRun).
     parallelRunEnabled: campaign?.parallelRunEnabled === true,
@@ -6406,9 +6409,17 @@ export default function CampaignAgentFormModal({
       const formSchedule = (usesMultiDailyTimeSlots ? preservedDraftSchedule?.multiSlotStart?.iso : undefined)
         ?? toIsoDateTimeValue(scheduleInput)
       // The retained schedule may be a later runtime slot; it must not replace the recurrence anchor.
+      // Hàng ngày không tích "hôm sau tiếp tục": lịch đang lưu là giờ chạy tiếp ở ngày mới do bước cập nhật lịch đặt
+      // (src/shared/campaignNextDayStart.ts). Khách không sửa giờ chạy thì giữ giờ hẹn ban đầu, để tích lại vẫn chạy theo giờ cũ.
+      const minuteOf = (value: string | null | undefined) => Math.floor(Date.parse(String(value || '')) / 60_000)
+      const keepsNextDayStartAnchor = isEditingSavedCampaign && !usesMultiDailyTimeSlots && !!campaign?.originalSchedule &&
+        campaign.scheduleType === 'daily' && campaign.continueNextDay !== true && supportsNextDayStart(campaign.actionId) &&
+        Number.isFinite(minuteOf(formSchedule)) && minuteOf(formSchedule) === minuteOf(campaign.schedule)
       const formOriginalSchedule = isEditingSavedCampaign && usesMultiDailyTimeSlots && preservedDraftSchedule?.multiSlotStart
         ? (campaign?.originalSchedule ?? formSchedule)
-        : formSchedule
+        : keepsNextDayStartAnchor
+          ? campaign!.originalSchedule!
+          : formSchedule
       // Lịch Hàng ngày chỉ có ngày kết thúc khi đang bật "Lặp lại sau khi chạy xong" và người dùng có đặt.
       const normalizedScheduleEndDate = isZaloMessageGroupRealtimeCampaign || isMobileManagedSmsCampaign
         ? null
@@ -6845,6 +6856,12 @@ export default function CampaignAgentFormModal({
             multiDailyTimeSlots: usesMultiDailyTimeSlots
               ? normalizedMultiDailySlots.join(',')
               : '',
+            // Giờ chạy tiếp ở ngày mới khi không tích "hôm sau tiếp tục" (src/shared/campaignNextDayStart.ts). Luôn ghi cho loại có ô
+            // này để tích rồi bỏ tích lại vẫn giữ giờ khách đã chọn; loại khác không có khoá.
+            ...(supportsNextDayStart(formData.actionId) && !isMobileManagedSmsCampaign ? {
+              nextDayStartTime: normalizeNextDayStartTime(formData.nextDayStartTime)
+                ?? nextDayStartTimeFromSettings(campaign?.extraSettings as Record<string, unknown> | undefined)
+            } : {}),
             // "Gửi lặp lại sau mỗi x phút" (src/shared/zaloShareRepeat.ts): chỉ ghi cho nhắn bạn bè/nhóm Zalo.
             ...((isZaloMessageFriendCampaign || isZaloMessageGroupCampaign) ? {
               zaloShareRepeatEnabled: usesZaloShareRepeat,
@@ -7434,6 +7451,20 @@ export default function CampaignAgentFormModal({
         : null)
       if (repeatError) {
         showAlert(repeatError, 'error')
+        return
+      }
+    }
+    // Hàng ngày không tích "hôm sau tiếp tục": giờ chạy tiếp ở ngày mới phải hợp lệ, sớm hơn 23:59 và trước giờ dừng (nếu bật).
+    if (
+      formData.scheduleType === 'daily' && !formData.continueNextDay && !isMobileManagedSmsCampaign &&
+      supportsNextDayStart(formData.actionId)
+    ) {
+      const nextDayStartProblem = nextDayStartError(
+        formData.nextDayStartTime,
+        formData.useDailyStopTime ? (formData.dailyStopTime || DEFAULT_DAILY_STOP_TIME) : null
+      )
+      if (nextDayStartProblem) {
+        showAlert(nextDayStartProblem, 'error')
         return
       }
     }
@@ -18172,11 +18203,16 @@ export default function CampaignAgentFormModal({
                         <span>Nếu chưa chạy hết data, hôm sau chiến dịch sẽ tiếp tục chạy theo thời gian hẹn giờ.</span>
                       </label>
                       {!formData.continueNextDay && (
-                        <p className="schedule-hint">
-                          {String(formData.dailyStopTime || '').trim()
-                            ? 'Không tích: tới giờ dừng của ngày đầu tiên thì chiến dịch dừng hẳn, data còn lại sẽ không được gửi.'
-                            : 'Không tích và không đặt giờ dừng: chiến dịch chạy liên tục, kể cả ban đêm, tới khi hết data.'}
-                        </p>
+                        <label className="schedule-next-day-start">
+                          <span>{NEXT_DAY_START_LABEL}</span>
+                          <input
+                            type="time"
+                            value={formData.nextDayStartTime}
+                            onChange={e => setFormData(p => ({ ...p, nextDayStartTime: e.target.value }))}
+                            className="stepper-input"
+                            aria-label={NEXT_DAY_START_LABEL}
+                          />
+                        </label>
                       )}
                     </div>
                   )}
