@@ -14,7 +14,7 @@ Anh bảo "Làm theo đề xuất của bạn / thực thi cho xong" và chốt 
 - Q5: Desktop giữ `zalo_add_group_member` theo SĐT.
 - Q6: không ghi lý do loại xuống DB.
 
-Đã code cả 5 đợt. Chưa merge, chưa deploy API/Web, chưa build Desktop, chưa phát hành iOS, không migration.
+Đã code cả 5 đợt. Đã merge 04/12/2026 theo yêu cầu ("Pr và mege"): akaAgent `dev_3` qua [#912](https://github.com/aligoinc/akaAgent/pull/912), WebApp `dev_1` qua [aligoinc/akaAgentWebApp#374](https://github.com/aligoinc/akaAgentWebApp/pull/374). Chưa deploy API/Web, chưa build Desktop, chưa phát hành iOS, không migration.
 - **Bản gốc dùng chung:**
   - WebApp `packages/control-api/src/campaignImportReasons.ts` có bảng mã lý do (câu + cách sửa), cảnh báo cả file, câu lỗi file / Google Sheet, cột file mẫu và gom lý do.
   - `zaloUidImport.ts` thêm `zaloImportUidIssue` (`UID_LOOKS_PHONE` chặn SĐT trong cột UID).
