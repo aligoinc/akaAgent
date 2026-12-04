@@ -20,6 +20,8 @@ Hướng 1 và 2 dùng chung một phần code (đường tải và gửi tệp)
 
 ## 1. Lỗi video
 
+**04/12/2026: anh yêu cầu lên phương án lại riêng cho mục này ở một phiên khác ("Phương án xử lý lỗi gửi video Zalo", nền akaAgent `dev_3` + akaAgentWebApp `dev_1`, tài liệu dự kiến `docs/ZALO_VIDEO_SEND_PLAN.md`). Phần dưới đây chỉ còn là điểm xuất phát.**
+
 ### 1.1 Vì sao video hỏng nhiều hơn ảnh
 
 Số đo ở [bản đầu, mục 1.1](ZALO_VIDEO_UID_GROUP_NAME_PLAN.md): 1,8% lượt gửi có video bị đóng "không rõ đã tới" (tin chữ 0,05%, album ảnh 0,6%).
