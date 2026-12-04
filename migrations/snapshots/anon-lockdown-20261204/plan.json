@@ -1,0 +1,1063 @@
+{
+ "captured_at": "2026-12-04T04:12:38.247251+00:00",
+ "v717": {
+  "draft_tables": [
+   "_backup_org_organization_product_20260715",
+   "_backup_org_product_package_20260715",
+   "_bak_aka_crm_type_20260902",
+   "_bak_auto_content_groups_20260902",
+   "_bench_chat",
+   "_bench_seed",
+   "_crm_transfer_tramanh_vytnt_20261019",
+   "_crm_transfer_truong_luan_20261028",
+   "_cskh_send_log_temp",
+   "_gh_20260829",
+   "_kmm2_final_20260920",
+   "_kmm2_msg_20260920",
+   "_kmm2_phone_20260920",
+   "_kmm2_qt_20260920",
+   "_kmm2_sel_20260920",
+   "_kmm2_staff_20260920",
+   "_kmm2_tr_20260920",
+   "_kmm_conv_20260920",
+   "_kmm_feat_20260920",
+   "_kmm_final_20260920",
+   "_kmm_first_msg_20260920",
+   "_kmm_flags2_20260920",
+   "_kmm_msg_20260920",
+   "_kmm_phone_20260920",
+   "_kmm_qt_20260920",
+   "_kmm_score_20260920",
+   "_kmm_sel_20260920",
+   "_kmm_staff_20260920",
+   "_kmm_strict2_20260920",
+   "_kmm_strict_20260920",
+   "_kmm_sys_20260920",
+   "_kmm_tr_20260920",
+   "_lead_funnel_20260830",
+   "_qc_0911",
+   "_qc_0911_adm",
+   "_qc_0911_key",
+   "_qc_conv_20260828_eod",
+   "_qc_conv_20260829",
+   "_qc_conv_20260907",
+   "_qc_last_20260828_eod",
+   "_qc_miss_20260825",
+   "_qc_miss_20260826",
+   "_qc_miss_20260826_pm",
+   "_qc_miss_20260827",
+   "_qc_miss_20260827_r2",
+   "_qc_miss_20260828",
+   "_qc_miss_20260828_eod",
+   "_qc_miss_20260828_pm",
+   "_qc_miss_20260828_r2n",
+   "_qc_miss_20260829",
+   "_qc_miss_20260829_r2",
+   "_qc_miss_20260830",
+   "_qc_miss_20260830_eod",
+   "_qc_miss_20260902",
+   "_qc_miss_webhook_20260820",
+   "_qc_miss_webhook_20260821",
+   "_qc_miss_webhook_20260822",
+   "_qc_miss_webhook_20260823",
+   "_qc_miss_webhook_20260824",
+   "_qc_miss_webhook_20260824_resend",
+   "_qc_miss_webhook_20260824_run2",
+   "_qc_miss_webhook_20260824_run3",
+   "_qc_pay_20260828",
+   "_qc_r2_20260829",
+   "_qc_r2_tl",
+   "_qc_send_20260904",
+   "_qc_send_20260907",
+   "_qc_w2_20260826",
+   "_qc_w_20260827",
+   "_qc_w_20260827_r2",
+   "_qc_w_20260828_eod",
+   "_qc_w_20260828_pm",
+   "_qc_w_20260829",
+   "_qc_w_20260830",
+   "_qc_w_20260830_eod",
+   "_qc_w_20260902_eod",
+   "_qc_w_20260904_eod",
+   "_qc_w_20260907_eod",
+   "_qc_work_20260824",
+   "_qc_work_20260824_run3",
+   "_qc_work_20260825",
+   "_qc_work_20260826",
+   "_ref_analysis_20260829",
+   "_rn_cohort_20260829",
+   "_rn_exp_20260829",
+   "_rn_feat_20260829",
+   "_rn_snap_20260829",
+   "_sc_cand_20260920",
+   "_sp_cohort_20260829",
+   "_tp_aa_20260909",
+   "_tp_cohort_20260909",
+   "_tp_cust_20260909",
+   "_tp_final_20260909",
+   "_tp_label_20260909",
+   "_tp_touch_20260909",
+   "_tp_trk_20260909",
+   "aka_crm_deleted_backup_20260531",
+   "aka_crm_dup_backup_20260530",
+   "aka_customer_dedup_backup_20260625",
+   "aka_customer_dedup_map_20260625",
+   "aka_customer_dup_backup_20260705",
+   "aka_customer_dup_map_20260705",
+   "cskh_send_log_20260519",
+   "test_bill_cmp",
+   "test_bill_compare",
+   "test_bill_sample",
+   "test_fn_backup",
+   "test_gold_label",
+   "test_jev_adjudicate",
+   "test_jev_compare",
+   "test_jev_live_audit",
+   "test_luna_compare",
+   "test_luna_gold",
+   "tmp_cskh_send_log_20260519"
+  ],
+  "real_tables": [
+   "agent_conversation_feedback",
+   "agent_message_approvals",
+   "agent_projects",
+   "agent_qa",
+   "agent_settings",
+   "ai_personalization",
+   "ai_skill",
+   "aka_affiliate_attributions",
+   "aka_affiliate_clicks",
+   "aka_affiliate_commissions",
+   "aka_affiliate_leads",
+   "aka_affiliate_sites",
+   "aka_ai_intent_group",
+   "aka_answer_quality_alert",
+   "aka_bank_account",
+   "aka_bank_transfer",
+   "aka_birthday_care_config",
+   "aka_birthday_care_job",
+   "aka_call",
+   "aka_chat_answer_evaluation",
+   "aka_chat_followup_filter_config",
+   "aka_chat_followup_filter_log",
+   "aka_chat_quality_criteria",
+   "aka_crmsettings",
+   "aka_cron_log",
+   "aka_cskh",
+   "aka_cskh_action",
+   "aka_custom_field_definitions",
+   "aka_customer_log",
+   "aka_customer_scores",
+   "aka_data_split_rules",
+   "aka_funnel_stage",
+   "aka_inbound_auto_reply",
+   "aka_ingest_watchdog_log",
+   "aka_log",
+   "aka_notifications",
+   "aka_payment_order",
+   "aka_phone_nudge_config",
+   "aka_phone_nudge_job",
+   "aka_push_subscriptions",
+   "aka_quiz_bank",
+   "aka_quiz_hoithoai_bank",
+   "aka_quiz_hoithoai_result",
+   "aka_quiz_result",
+   "aka_sale_order_item",
+   "aka_sales_alert_log",
+   "aka_salesopportunity_type",
+   "aka_scoring_rules",
+   "aka_staff_attitude_alert",
+   "aka_staff_attitude_state",
+   "aka_staff_digest_log",
+   "aka_staff_escalation_log",
+   "aka_template",
+   "aka_tinh_nang_moi",
+   "aka_tracking_app",
+   "aka_web_visits",
+   "aka_webhook_link",
+   "api_keys",
+   "app_events",
+   "app_settings",
+   "auto_pancake",
+   "campaign_runner_leases",
+   "conversations",
+   "cskh_visit_rate",
+   "knowledge_base",
+   "lark_send_queue",
+   "org_customer",
+   "org_package",
+   "org_product",
+   "org_product_package",
+   "page_product_classification",
+   "pending_gom",
+   "pintab",
+   "projects",
+   "service_event_offsets",
+   "super_admin",
+   "sync_logs",
+   "sync_runs"
+  ],
+  "views": [
+   "_rn_v",
+   "agent_cache_stats",
+   "project_stats",
+   "recent_conversations",
+   "v_bot_intent_router",
+   "v_phone_nudge_daily"
+  ],
+  "sequences": [
+   "_cskh_send_log_temp_id_seq",
+   "_qc_miss_20260825_id_seq",
+   "_qc_miss_20260827_n_seq",
+   "_qc_miss_webhook_20260824_run3_seq_seq",
+   "_qc_send_20260907_id_seq",
+   "_qc_w2_20260826_urid_seq",
+   "aff_commissions_id_seq",
+   "aff_link_clicks_id_seq",
+   "aff_page_links_id_seq",
+   "aff_partners_id_seq",
+   "aff_payouts_id_seq",
+   "aff_referrals_id_seq",
+   "aff_visits_id_seq",
+   "agent_fix3_events_sequence_seq",
+   "ai_attachment_id_seq",
+   "ai_image_request_id_seq",
+   "ai_personalization_id_seq",
+   "ai_schedule_id_seq",
+   "ai_skill_id_seq",
+   "aka_affiliate_attributions_id_seq",
+   "aka_affiliate_clicks_id_seq",
+   "aka_affiliate_commissions_id_seq",
+   "aka_affiliate_leads_id_seq",
+   "aka_affiliate_sites_id_seq",
+   "aka_answer_quality_alert_id_seq",
+   "aka_ban_tin_gui_id_seq",
+   "aka_ban_tin_so_id_seq",
+   "aka_ban_tin_su_kien_id_seq",
+   "aka_bank_transfer_id_seq",
+   "aka_birthday_care_job_id_seq",
+   "aka_call_id_seq",
+   "aka_chat_answer_evaluation_id_seq",
+   "aka_chat_followup_filter_log_id_seq",
+   "aka_chatbot_hoi_thoai_id_seq",
+   "aka_chatbot_luot_id_seq",
+   "aka_chatbot_nhat_ky_id_seq",
+   "aka_chatbot_tin_gui_id_seq",
+   "aka_crmsettings_id_seq",
+   "aka_cron_log_id_seq",
+   "aka_cskh_action_id_seq",
+   "aka_cskh_id_seq",
+   "aka_cskh_viec_id_seq",
+   "aka_customer_log_id_seq",
+   "aka_data_split_rules_id_seq",
+   "aka_email_loi_log_id_seq",
+   "aka_inbound_auto_reply_id_seq",
+   "aka_ingest_watchdog_log_id_seq",
+   "aka_log_id_seq",
+   "aka_notifications_id_seq",
+   "aka_payment_order_id_seq",
+   "aka_phone_nudge_job_id_seq",
+   "aka_push_subscriptions_id_seq",
+   "aka_quiz_hoithoai_result_id_seq",
+   "aka_quiz_result_id_seq",
+   "aka_receiving_account_id_seq",
+   "aka_sale_order_item_id_seq",
+   "aka_salesopportunity_type_id_seq",
+   "aka_staff_attitude_alert_id_seq",
+   "aka_staff_digest_log_id_seq",
+   "aka_staff_escalation_log_id_seq",
+   "aka_template_id_seq",
+   "aka_tinh_nang_moi_id_seq",
+   "aka_webhook_link_id_seq",
+   "akabiz_portal_rate_limit_events_id_seq",
+   "app_events_event_seq_seq",
+   "auto_campaign_data_link_deliveries_id_seq",
+   "auto_campaign_data_link_rules_id_seq",
+   "auto_campaign_data_links_id_seq",
+   "auto_campaign_result_groups_id_seq",
+   "auto_campaign_send_exclusion_group_accounts_id_seq",
+   "auto_campaign_sheet_sync_logs_id_seq",
+   "auto_campaign_sheet_syncs_id_seq",
+   "auto_data_group_friend_filters_id_seq",
+   "auto_data_group_zalo_group_filters_id_seq",
+   "auto_notification_email_opt_outs_id_seq",
+   "auto_pancake_id_seq",
+   "auto_voice_call_events_id_seq",
+   "auto_voice_call_jobs_id_seq",
+   "auto_voice_device_profiles_id_seq",
+   "auto_voice_tts_assets_id_seq",
+   "auto_zalo_tag_member_events_id_seq",
+   "chat_zalo_account_conversation_tag_event_id_seq",
+   "chat_zalo_account_group_id_seq",
+   "chat_zalo_account_group_member_id_seq",
+   "chat_zalo_action_attachment_id_seq",
+   "chat_zalo_action_id_seq",
+   "chat_zalo_contact_id_seq",
+   "chat_zalo_friend_event_id_seq",
+   "chat_zalo_group_event_id_seq",
+   "chat_zalo_group_event_member_id_seq",
+   "chat_zalo_message_id_seq",
+   "chat_zalo_message_mention_id_seq",
+   "chat_zalo_message_reaction_id_seq",
+   "chat_zalo_message_reaction_target_id_seq",
+   "chat_zalo_message_receipt_id_seq",
+   "chat_zalo_message_style_id_seq",
+   "crm_bao_cao_het_han_cham_soc_id_seq",
+   "crm_cai_dat_timeline_cskh_dau_hieu_id_seq",
+   "crm_cai_dat_timeline_cskh_group_id_seq",
+   "crm_cai_dat_timeline_cskh_id_seq",
+   "crm_cai_dat_timeline_cskh_tu_dong_id_seq",
+   "crm_noi_dung_ai_id_seq",
+   "crm_timeline_cskh_ai_id_seq",
+   "crm_timeline_cskh_ai_viec_id_seq",
+   "crm_timeline_cskh_id_seq",
+   "crm_timeline_cskh_lo_trinh_id_seq",
+   "crm_timeline_cskh_nhac_viec_id_seq",
+   "crm_timeline_cskh_nhat_bao_id_seq",
+   "crm_timeline_cskh_tu_dong_gui_id_seq",
+   "crm_timeline_cskh_viec_id_seq",
+   "cskh_send_log_20260519_id_seq",
+   "lark_send_queue_id_seq",
+   "org_customer_id_seq",
+   "org_package_id_seq",
+   "org_product_id_seq",
+   "org_product_package_id_seq",
+   "sync_logs_id_seq",
+   "test_bill_compare_id_seq",
+   "test_fn_backup_id_seq",
+   "test_jev_compare_id_seq",
+   "test_luna_compare_id_seq"
+  ],
+  "functions": [
+   {
+    "signature": "public.aka_agent_app_access_check_request()",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.aka_agent_lock_campaign_input_serialization(bigint)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.aka_agent_set_voice_call_audio(bigint,bigint,text,uuid,text,bigint,integer,text)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.aka_agent_take_expired_voice_tts_assets(timestamp with time zone,integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.auto_fill_send_exclusion_rule_block()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.bulk_update_product_list(jsonb)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.chat_zalo_record_account_conversation_tag_event()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.find_active_reactivation_candidate(text)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.find_dormant_app_candidates(integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.find_expired_cskh_candidate(text)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_agent_qa_callback()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_aka_quiz_hoithoai_result_to_lark()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_birthday_care_backfill_v2(date,integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_birthday_care_enqueue_v2(uuid,integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_birthday_care_finish_v2(bigint,boolean,text,text,bigint,bigint)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_bot_classify()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_chat_followup_extract_phone_v1(bigint,uuid,text,uuid)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_claim_phone_nudge_jobs_v1(integer,integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_cron_catchup_ai_evaluate(integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_cron_catchup_analyze_relevance(integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_digest_unresolved_bugs()",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_dong_co_hoi_ban_hang(bigint,text,text,bigint,bigint)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_enqueue_phone_nudge_v1(bigint,text,integer,boolean,boolean)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_escalate_repeat_offenders(integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_finish_phone_nudge_job_v1(bigint,uuid,text,text,jsonb,text,jsonb,text,text,jsonb,jsonb)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_generate_birthday_reply()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_notify_purchase_to_lark()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_opp_dong_het_vong_doi()",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_opp_ghi_tin_hieu(bigint,bigint)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_process_error_images()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_realert_sales_unanswered(integer,integer,integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_send_pancake_on_reply()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_trg_birthday_care_enqueue_v2()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_trigger_split_and_create_crm()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_upsert_contact_on_message_gom()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_watchdog_gom_silence(integer,integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_webhook_gom_lark_on_ai_score()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_webhook_message_phone_to_lark()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_weekly_staff_digest()",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_zalo_contact_card_context_v1(uuid)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_zalo_contact_card_facts_v1(uuid)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_zalo_contact_card_from_ids_v2(jsonb,text)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.fn_zalo_contact_card_v2(uuid)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.increment_customer_score(bigint,integer)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.notify_new_customer()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.run_attitude_alerts()",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.run_attitude_backfill(integer,text)",
+    "trigger": false,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.trg_aka_sale_order_sales_opportunity()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.trigger_ai_evaluate_question()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   },
+   {
+    "signature": "public.trigger_match_akacustomer()",
+    "trigger": true,
+    "public_exec_before": false,
+    "preserve_grants": 0
+   }
+  ]
+ },
+ "v720": {
+  "tables": [
+   "accounts",
+   "agent_qa_cache",
+   "aka_ai_intent",
+   "aka_chat_support_evaluation",
+   "aka_crm",
+   "aka_crm_type",
+   "aka_customer",
+   "aka_function",
+   "aka_lead",
+   "aka_sale_order",
+   "akachat_config",
+   "auto_assign_configs",
+   "chatbot_log",
+   "chatbot_setting",
+   "contact_assignment_logs",
+   "contacts",
+   "friend_requests",
+   "friends",
+   "group_members",
+   "groups",
+   "log_error",
+   "log_zalo_data",
+   "log_zalo_socket",
+   "message_gom",
+   "messages",
+   "outbox_messages",
+   "pinned_messages",
+   "pipeline_stages",
+   "proxy_akabiz",
+   "quick_messages",
+   "rate_limit_counters",
+   "saved_filter_views",
+   "shop_groups",
+   "shops",
+   "staff_online_status",
+   "staffs",
+   "tag_zalos",
+   "tags"
+  ],
+  "sequences": [
+   "accounts_account_id_seq",
+   "aka_chat_support_evaluation_id_seq",
+   "aka_crm_id_seq",
+   "aka_crm_type_id_seq",
+   "aka_customer_id_seq",
+   "aka_function_id_seq",
+   "aka_lead_id_seq",
+   "aka_sale_order_id_seq",
+   "outbox_messages_id_seq"
+  ]
+ },
+ "kept_functions_anon": [
+  "public.aka_agent_desktop_login_content()",
+  "public.aka_agent_desktop_startup_policy()",
+  "public.aka_agent_prepare_device_change(text)",
+  "public.aka_agent_prepare_device_change_v2(text)",
+  "public.aka_agent_recover_staff_credentials(text,text)",
+  "public.aka_agent_reset_device_binding(text,text,text,uuid,jsonb,jsonb)",
+  "public.aka_agent_reset_device_binding_v2(text,text,text,uuid,jsonb,jsonb)",
+  "public.aka_agent_staff_access(bigint,text,text)",
+  "public.aka_agent_staff_client(text,text,text,jsonb)",
+  "public.aka_agent_staff_security_status()",
+  "public.akamap_staff_client(text,text,text,jsonb,jsonb)"
+ ],
+ "v719_roles": [
+  {
+   "role": "aka_chat_backend_rest",
+   "tables": {
+    "accounts": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "agent_qa_cache": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "akachat_config": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "auto_assign_configs": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "chatbot_log": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "chatbot_setting": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "contact_assignment_logs": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "contacts": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "friend_requests": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "friends": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "groups": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "group_members": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "log_error": [
+     "SELECT",
+     "INSERT"
+    ],
+    "log_zalo_socket": [
+     "SELECT",
+     "INSERT"
+    ],
+    "log_zalo_data": [
+     "SELECT",
+     "INSERT"
+    ],
+    "message_gom": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "messages": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "outbox_messages": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "pinned_messages": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "pipeline_stages": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "proxy_akabiz": [
+     "SELECT",
+     "INSERT"
+    ],
+    "quick_messages": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "saved_filter_views": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "shop_groups": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "shops": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "staff_online_status": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "staffs": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "tag_zalos": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "tags": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "rate_limit_counters": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "aka_customer": [
+     "SELECT"
+    ],
+    "aka_ai_intent": [
+     "SELECT"
+    ]
+   },
+   "sequences": [
+    "accounts_account_id_seq",
+    "outbox_messages_id_seq"
+   ],
+   "functions": [
+    "public.uuid_generate_v7()",
+    "public.fn_normalize_intent(text)",
+    "private.zalo_referral_backend_context_v1()",
+    "public.check_rate_limit(text,integer,integer)",
+    "public.report_overview(text,timestamp with time zone,timestamp with time zone)",
+    "public.report_conversation_volume(text,timestamp with time zone,timestamp with time zone,text)",
+    "public.report_staff_leaderboard(text,integer,timestamp with time zone,timestamp with time zone)",
+    "public.report_unresolved_conversations(text,integer)",
+    "public.report_activity_heatmap(text,timestamp with time zone,timestamp with time zone,text)",
+    "public.report_chatbot_delivery(text,timestamp with time zone,timestamp with time zone)",
+    "public.search_agent_qa_cache(character varying,vector,double precision,integer)",
+    "public.search_agent_qa_cache(character varying,vector,double precision,integer,integer)"
+   ],
+   "schemas": [
+    "extensions",
+    "private"
+   ]
+  },
+  {
+   "role": "aka_pancake_ingest_rest",
+   "tables": {
+    "messages": [
+     "SELECT",
+     "INSERT",
+     "UPDATE"
+    ],
+    "message_gom": [
+     "SELECT",
+     "UPDATE"
+    ],
+    "contacts": [
+     "SELECT",
+     "INSERT",
+     "UPDATE",
+     "DELETE"
+    ],
+    "staffs": [
+     "SELECT"
+    ],
+    "shops": [
+     "SELECT"
+    ],
+    "aka_customer": [
+     "SELECT"
+    ],
+    "aka_ai_intent": [
+     "SELECT"
+    ]
+   },
+   "sequences": [],
+   "functions": [
+    "public.uuid_generate_v7()",
+    "public.fn_normalize_intent(text)",
+    "private.zalo_referral_backend_context_v1()"
+   ],
+   "schemas": [
+    "extensions",
+    "private"
+   ]
+  },
+  {
+   "role": "aka_rpa_rest",
+   "tables": {
+    "accounts": [
+     "SELECT"
+    ]
+   },
+   "sequences": [],
+   "functions": [],
+   "schemas": []
+  }
+ ],
+ "v721": {
+  "schema": "archive_nhap_20261204",
+  "tables": [
+   "_backup_org_organization_product_20260715",
+   "_backup_org_product_package_20260715",
+   "_bak_aka_crm_type_20260902",
+   "_bak_auto_content_groups_20260902",
+   "_bench_chat",
+   "_bench_seed",
+   "_crm_transfer_tramanh_vytnt_20261019",
+   "_crm_transfer_truong_luan_20261028",
+   "_cskh_send_log_temp",
+   "_gh_20260829",
+   "_kmm2_final_20260920",
+   "_kmm2_msg_20260920",
+   "_kmm2_phone_20260920",
+   "_kmm2_qt_20260920",
+   "_kmm2_sel_20260920",
+   "_kmm2_staff_20260920",
+   "_kmm2_tr_20260920",
+   "_kmm_conv_20260920",
+   "_kmm_feat_20260920",
+   "_kmm_final_20260920",
+   "_kmm_first_msg_20260920",
+   "_kmm_flags2_20260920",
+   "_kmm_msg_20260920",
+   "_kmm_phone_20260920",
+   "_kmm_qt_20260920",
+   "_kmm_score_20260920",
+   "_kmm_sel_20260920",
+   "_kmm_staff_20260920",
+   "_kmm_strict2_20260920",
+   "_kmm_strict_20260920",
+   "_kmm_sys_20260920",
+   "_kmm_tr_20260920",
+   "_lead_funnel_20260830",
+   "_qc_0911",
+   "_qc_0911_adm",
+   "_qc_0911_key",
+   "_qc_conv_20260828_eod",
+   "_qc_conv_20260829",
+   "_qc_conv_20260907",
+   "_qc_last_20260828_eod",
+   "_qc_miss_20260825",
+   "_qc_miss_20260826",
+   "_qc_miss_20260826_pm",
+   "_qc_miss_20260827",
+   "_qc_miss_20260827_r2",
+   "_qc_miss_20260828",
+   "_qc_miss_20260828_eod",
+   "_qc_miss_20260828_pm",
+   "_qc_miss_20260828_r2n",
+   "_qc_miss_20260829",
+   "_qc_miss_20260829_r2",
+   "_qc_miss_20260830",
+   "_qc_miss_20260830_eod",
+   "_qc_miss_20260902",
+   "_qc_miss_webhook_20260820",
+   "_qc_miss_webhook_20260821",
+   "_qc_miss_webhook_20260822",
+   "_qc_miss_webhook_20260823",
+   "_qc_miss_webhook_20260824",
+   "_qc_miss_webhook_20260824_resend",
+   "_qc_miss_webhook_20260824_run2",
+   "_qc_miss_webhook_20260824_run3",
+   "_qc_pay_20260828",
+   "_qc_r2_20260829",
+   "_qc_r2_tl",
+   "_qc_send_20260904",
+   "_qc_send_20260907",
+   "_qc_w2_20260826",
+   "_qc_w_20260827",
+   "_qc_w_20260827_r2",
+   "_qc_w_20260828_eod",
+   "_qc_w_20260828_pm",
+   "_qc_w_20260829",
+   "_qc_w_20260830",
+   "_qc_w_20260830_eod",
+   "_qc_w_20260902_eod",
+   "_qc_w_20260904_eod",
+   "_qc_w_20260907_eod",
+   "_qc_work_20260824",
+   "_qc_work_20260824_run3",
+   "_qc_work_20260825",
+   "_qc_work_20260826",
+   "_ref_analysis_20260829",
+   "_rn_cohort_20260829",
+   "_rn_exp_20260829",
+   "_rn_feat_20260829",
+   "_rn_snap_20260829",
+   "_sc_cand_20260920",
+   "_sp_cohort_20260829",
+   "_tp_aa_20260909",
+   "_tp_cohort_20260909",
+   "_tp_cust_20260909",
+   "_tp_final_20260909",
+   "_tp_label_20260909",
+   "_tp_touch_20260909",
+   "_tp_trk_20260909",
+   "aka_crm_deleted_backup_20260531",
+   "aka_crm_dup_backup_20260530",
+   "aka_customer_dedup_backup_20260625",
+   "aka_customer_dedup_map_20260625",
+   "aka_customer_dup_backup_20260705",
+   "aka_customer_dup_map_20260705",
+   "cskh_send_log_20260519",
+   "test_bill_cmp",
+   "test_bill_compare",
+   "test_bill_sample",
+   "test_fn_backup",
+   "test_gold_label",
+   "test_jev_adjudicate",
+   "test_jev_compare",
+   "test_jev_live_audit",
+   "test_luna_compare",
+   "test_luna_gold",
+   "tmp_cskh_send_log_20260519"
+  ],
+  "views": [
+   "_rn_v"
+  ]
+ }
+}

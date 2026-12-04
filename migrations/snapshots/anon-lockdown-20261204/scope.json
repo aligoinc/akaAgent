@@ -1,0 +1,465 @@
+{
+  "_note": "Quyết định phạm vi cho scripts/anon-lockdown/generate.py. Bằng chứng: anon-usage-7d.json (edge_logs 7 ngày) và tra code các repo (docs/ANON_RLS_LOCKDOWN_20261204.md mục 2). Bảng không có ở đây mà anon/authenticated còn quyền thì vào V717.",
+  "draft_name_regex": "^(_|test_|tmp_)|^(aka_crm_deleted_backup|aka_crm_dup_backup|aka_customer_dedup_backup|aka_customer_dedup_map|aka_customer_dup_backup|aka_customer_dup_map)_20[0-9]{6}$|^cskh_send_log_20[0-9]{6}$",
+  "draft_archive_schema": "archive_nhap_20261204",
+  "keep_tables_until_callers_migrated": [
+    {
+      "name": "accounts",
+      "why": "B, C GET (7 ngày 103 nghìn); akabizrpa GET bằng publishable key"
+    },
+    {
+      "name": "aka_chat_support_evaluation",
+      "why": "trang web WEB GET"
+    },
+    {
+      "name": "aka_crm",
+      "why": "trang web WEB GET"
+    },
+    {
+      "name": "aka_crm_type",
+      "why": "trang web WEB GET"
+    },
+    {
+      "name": "aka_customer",
+      "why": "A GET; WEB GET; trigger fn_sync_customer_from_gom (SECURITY INVOKER) UPDATE khi A sửa message_gom"
+    },
+    {
+      "name": "aka_function",
+      "why": "trang web WEB GET"
+    },
+    {
+      "name": "aka_lead",
+      "why": "trang web WEB GET"
+    },
+    {
+      "name": "aka_sale_order",
+      "why": "trang web WEB GET"
+    },
+    {
+      "name": "akachat_config",
+      "why": "B, C GET"
+    },
+    {
+      "name": "chatbot_log",
+      "why": "B GET/POST/PATCH (worker chatbot)"
+    },
+    {
+      "name": "chatbot_setting",
+      "why": "B GET"
+    },
+    {
+      "name": "contacts",
+      "why": "A, B, C, WEB đọc/ghi (7 ngày 3,2 triệu)"
+    },
+    {
+      "name": "friend_requests",
+      "why": "B GET/POST"
+    },
+    {
+      "name": "friends",
+      "why": "B POST/PATCH"
+    },
+    {
+      "name": "group_members",
+      "why": "B POST/PATCH"
+    },
+    {
+      "name": "groups",
+      "why": "B GET/POST"
+    },
+    {
+      "name": "log_error",
+      "why": "B POST"
+    },
+    {
+      "name": "message_gom",
+      "why": "A GET/PATCH; WEB GET/PATCH"
+    },
+    {
+      "name": "messages",
+      "why": "A GET/POST/PATCH; C GET/PATCH; WEB GET; trigger fn_auto_assign_staff_to_contact đọc khi ghi contacts"
+    },
+    {
+      "name": "outbox_messages",
+      "why": "B GET/PATCH; C POST"
+    },
+    {
+      "name": "pinned_messages",
+      "why": "C GET"
+    },
+    {
+      "name": "pipeline_stages",
+      "why": "C GET"
+    },
+    {
+      "name": "proxy_akabiz",
+      "why": "B GET/POST (đăng nhập QR)"
+    },
+    {
+      "name": "quick_messages",
+      "why": "C GET; WEB GET"
+    },
+    {
+      "name": "shop_groups",
+      "why": "C GET"
+    },
+    {
+      "name": "shops",
+      "why": "A, B, C, WEB; trigger trên contacts/message_gom đọc"
+    },
+    {
+      "name": "staffs",
+      "why": "A, B, C, WEB GET; trigger trên contacts/aka_customer đọc"
+    },
+    {
+      "name": "tag_zalos",
+      "why": "C GET; gateway S/I/D (lệnh shop.loadTags)"
+    },
+    {
+      "name": "tags",
+      "why": "C GET"
+    },
+    {
+      "name": "staff_online_status",
+      "why": "code gateway đang chạy (WebSocket presence), chưa thấy trong 7 ngày log"
+    },
+    {
+      "name": "log_zalo_data",
+      "why": "code gateway /internal/log-dashboard"
+    },
+    {
+      "name": "saved_filter_views",
+      "why": "lớp API công khai của gateway (nay ở akabiz-chat-web, máy C)"
+    },
+    {
+      "name": "auto_assign_configs",
+      "why": "lớp API công khai / auto-assign của gateway"
+    },
+    {
+      "name": "contact_assignment_logs",
+      "why": "lớp API công khai / auto-assign của gateway"
+    },
+    {
+      "name": "log_zalo_socket",
+      "why": "code gateway config/websocket*.js"
+    },
+    {
+      "name": "agent_qa_cache",
+      "why": "RPC search_agent_qa_cache (SECURITY INVOKER) của gateway/chat-web"
+    },
+    {
+      "name": "rate_limit_counters",
+      "why": "RPC check_rate_limit (SECURITY INVOKER) của gateway/chat-web"
+    },
+    {
+      "name": "aka_ai_intent",
+      "why": "trigger fn_trg_gom_normalize_intent (SECURITY INVOKER) đọc khi A sửa message_gom"
+    }
+  ],
+  "keep_functions_anon": [
+    {
+      "name": "aka_agent_staff_access",
+      "why": "Desktop publishable ~330 nghìn/ngày; Desktop cũ"
+    },
+    {
+      "name": "aka_agent_staff_client",
+      "why": "Desktop đăng nhập, ~13 nghìn/ngày"
+    },
+    {
+      "name": "aka_agent_desktop_login_content",
+      "why": "Desktop trước đăng nhập; ChatWeb server"
+    },
+    {
+      "name": "aka_agent_desktop_startup_policy",
+      "why": "Desktop trước đăng nhập"
+    },
+    {
+      "name": "aka_agent_prepare_device_change_v2",
+      "why": "Desktop đổi máy"
+    },
+    {
+      "name": "aka_agent_reset_device_binding_v2",
+      "why": "Desktop đổi máy"
+    },
+    {
+      "name": "aka_agent_prepare_device_change",
+      "why": "còn trong danh sách bootstrap của Desktop (supabaseClient.ts:23); thu sau khi bỏ khỏi danh sách"
+    },
+    {
+      "name": "aka_agent_reset_device_binding",
+      "why": "còn trong danh sách bootstrap của Desktop (supabaseClient.ts:24); thu sau khi bỏ khỏi danh sách"
+    },
+    {
+      "name": "aka_agent_recover_staff_credentials",
+      "why": "Desktop khôi phục thông tin đăng nhập"
+    },
+    {
+      "name": "aka_agent_staff_security_status",
+      "why": "Desktop trước đăng nhập (staffDeviceRecovery.ts:88)"
+    },
+    {
+      "name": "akamap_staff_client",
+      "why": "akaMap đăng nhập (google-map/src/main/services/auth.ts)"
+    }
+  ],
+  "dedicated_roles": [
+    {
+      "role": "aka_chat_backend_rest",
+      "client": "B — akabiz-zalo-gateway (Fly akabiz-zalo-gateway, server/src/config/supabase.js:11 SUPABASE_ANON_KEY); C — akabiz-chat-web / akaBizChat (Fly akabiz-chat-web / akabizchat-aj2xyw, server/src/config/supabase.js:10 SUPABASE_ANON_KEY = publishable)",
+      "comment": "PostgREST role riêng cho backend chat Zalo cũ (akabiz-zalo-gateway, akabiz-chat-web, akaBizChat) thay key anon/publishable (V719, 04/12/2026).",
+      "statement_timeout": "3s",
+      "tables": {
+        "accounts": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "agent_qa_cache": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "akachat_config": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "auto_assign_configs": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "chatbot_log": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "chatbot_setting": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "contact_assignment_logs": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "contacts": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "friend_requests": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "friends": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "groups": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "group_members": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "log_error": [
+          "SELECT",
+          "INSERT"
+        ],
+        "log_zalo_socket": [
+          "SELECT",
+          "INSERT"
+        ],
+        "log_zalo_data": [
+          "SELECT",
+          "INSERT"
+        ],
+        "message_gom": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "messages": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "outbox_messages": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "pinned_messages": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "pipeline_stages": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "proxy_akabiz": [
+          "SELECT",
+          "INSERT"
+        ],
+        "quick_messages": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "saved_filter_views": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "shop_groups": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "shops": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "staff_online_status": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "staffs": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "tag_zalos": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "tags": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "rate_limit_counters": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "aka_customer": [
+          "SELECT"
+        ],
+        "aka_ai_intent": [
+          "SELECT"
+        ]
+      },
+      "column_privileges": {
+        "aka_customer": {
+          "UPDATE": [
+            "last_chat_intent",
+            "last_chat_at"
+          ]
+        }
+      },
+      "functions": [
+        "public.uuid_generate_v7()",
+        "public.fn_normalize_intent(text)",
+        "private.zalo_referral_backend_context_v1()",
+        "public.check_rate_limit(text,integer,integer)",
+        "public.report_overview(text,timestamp with time zone,timestamp with time zone)",
+        "public.report_conversation_volume(text,timestamp with time zone,timestamp with time zone,text)",
+        "public.report_staff_leaderboard(text,integer,timestamp with time zone,timestamp with time zone)",
+        "public.report_unresolved_conversations(text,integer)",
+        "public.report_activity_heatmap(text,timestamp with time zone,timestamp with time zone,text)",
+        "public.report_chatbot_delivery(text,timestamp with time zone,timestamp with time zone)",
+        "public.search_agent_qa_cache(character varying,vector,double precision,integer)",
+        "public.search_agent_qa_cache(character varying,vector,double precision,integer,integer)"
+      ],
+      "schemas": [
+        "extensions",
+        "private"
+      ]
+    },
+    {
+      "role": "aka_pancake_ingest_rest",
+      "client": "A — pancake-mess (Fly pancake-mess, repo aligoinc/pancake_mess nhánh main_2, config/supabase.js:10 SUPABASE_KEY = JWT anon cũ)",
+      "comment": "PostgREST role riêng cho luồng nạp Pancake (pancake-mess) thay key anon (V719, 04/12/2026). Gồm quyền trigger SECURITY INVOKER cần.",
+      "statement_timeout": "3s",
+      "tables": {
+        "messages": [
+          "SELECT",
+          "INSERT",
+          "UPDATE"
+        ],
+        "message_gom": [
+          "SELECT",
+          "UPDATE"
+        ],
+        "contacts": [
+          "SELECT",
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ],
+        "staffs": [
+          "SELECT"
+        ],
+        "shops": [
+          "SELECT"
+        ],
+        "aka_customer": [
+          "SELECT"
+        ],
+        "aka_ai_intent": [
+          "SELECT"
+        ]
+      },
+      "column_privileges": {
+        "aka_customer": {
+          "UPDATE": [
+            "last_chat_intent",
+            "last_chat_at"
+          ]
+        }
+      },
+      "functions": [
+        "public.uuid_generate_v7()",
+        "public.fn_normalize_intent(text)",
+        "private.zalo_referral_backend_context_v1()"
+      ],
+      "schemas": [
+        "extensions",
+        "private"
+      ]
+    },
+    {
+      "role": "aka_rpa_rest",
+      "client": "akabizrpa (ASP.NET sau app.akabiz.net, Makeonce.Library/Constants/AkaSupabaseConstant.cs:10 publishable key cứng)",
+      "comment": "PostgREST role riêng cho akabizrpa (tra tài khoản Zalo cho akaBizAuto) thay publishable key (V719, 04/12/2026).",
+      "statement_timeout": "3s",
+      "tables": {
+        "accounts": [
+          "SELECT"
+        ]
+      },
+      "functions": [],
+      "schemas": []
+    }
+  ]
+}
