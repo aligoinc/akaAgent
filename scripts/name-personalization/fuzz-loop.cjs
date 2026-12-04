@@ -207,7 +207,15 @@ function makeTruthName() {
       const m = pick(MIDDLE.filter(x => !['Văn', 'Thị'].includes(x) && !STRONG.some(y => stripMarks(y).toLowerCase() === stripMarks(x).toLowerCase())))
       words = [g, s, m]; truth = { last: s, middle: m, first: g }; break
     }
-    case 'anhAfterVan': { const m = pick(['Văn', 'Thị']); words = [surname, m, 'Anh']; truth = { last: surname, middle: m, first: 'Anh' }; break }
+    case 'anhAfterVan': {
+      // Văn / Thị + "Anh": tên một chữ "Anh" ("Nguyễn Văn Anh"), kể cả sau hai họ phổ biến ("Lê Nguyễn Thị Anh").
+      const m = pick(['Văn', 'Thị'])
+      if (chance(0.35)) {
+        const s1 = strong(); const s2 = pick(STRONG.filter(x => x !== s1 && !['Ng', 'Tr'].includes(x)))
+        words = [s1, s2, m, 'Anh']; truth = { last: s1, middle: `${s2} ${m}`, first: 'Anh' }
+      } else { words = [surname, m, 'Anh']; truth = { last: surname, middle: m, first: 'Anh' } }
+      break
+    }
   }
   let text = words.join(' ')
   const all = text.split(' ')
@@ -470,7 +478,8 @@ function oracleSplit(raw, assumeMarked = false) {
   const surnameFirst = n => {
     const rest = words.slice(n)
     let take = 1
-    if (rest.length >= 2 && isIn(rest[rest.length - 1], O.twoWordLast) && !(rest.length === 2 && isIn(rest[0], O.western))) take = 2
+    // Văn / Thị ngay trước "Anh" không thuộc tên: luôn đúng khi có dấu, không dấu chỉ khi ngay sau họ ("Van" có thể là Vân).
+    if (rest.length >= 2 && isIn(rest[rest.length - 1], O.twoWordLast) && !((rest.length === 2 || marked) && isIn(rest[rest.length - 2], O.western))) take = 2
     return fixed({ last: words.slice(0, n).join(' '), middle: rest.slice(0, rest.length - take).join(' '), first: rest.slice(rest.length - take).join(' '), kind: 'surname_first' })
   }
   // 6. Họ kép.
@@ -830,6 +839,8 @@ for (let i = 0; i < N; i++) {
   }
   // Tên lặp mà bỏ dấu riêng chữ đầu ("Khanh Võ Duy Khánh"): hai chữ không còn giống nhau, làm như cũ.
   if (!base.limit && base.form === 'dupGiven' && deco.applied.includes('bỏ dấu chữ đầu')) base.limit = 'bỏ dấu chữ đầu, tên lặp'
+  // Không dấu, "Van Anh" sau hai họ có thể là Vân Anh ("Nguyen Tran Van Anh"): làm như cũ, lấy hai chữ.
+  if (!base.limit && base.form === 'anhAfterVan' && base.text.split(' ').length === 4 && deco.applied.includes('bỏ dấu')) base.limit = 'bỏ dấu, hai họ + Văn / Thị + Anh'
   // Họ hiếm hay làm tên bỏ dấu riêng chữ đầu ("Ha Trần Đức"): không còn là họ, giữ cả tên như tên đứng trước họ thường.
   if (!base.limit && base.form === 'gsmGL' && deco.applied.includes('bỏ dấu chữ đầu') && stripMarks(base.text.split(' ')[0]) !== base.text.split(' ')[0]) base.limit = 'bỏ dấu chữ đầu, họ hiếm hay làm tên'
   if (ok) { truthStats.exact++; stats.exact++; pass('T1 đúng đáp án (tên tạo sinh)') } else if (base.limit) { truthStats.limit++; note(`giới hạn đã ghi: ${base.limit}`) } else {

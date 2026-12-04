@@ -304,9 +304,10 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
   const surnameFirst = (lastCount: number): PersonNameParts => {
     const given = words.slice(lastCount)
     // Tên ghép hai chữ kết thúc bằng "Anh" ("Nguyễn Tuấn Anh" -> Tuấn Anh), trừ khi chữ trước là Văn / Thị đứng ngay sau họ
-    // ("Nguyễn Văn Anh" -> Anh; "Nguyen Thi Van Anh" -> Van Anh vì Văn / Thị đã có ở trước).
+    // ("Nguyễn Văn Anh" -> Anh; "Nguyen Thi Van Anh" -> Van Anh vì Văn / Thị đã có ở trước). Có dấu thì Văn / Thị trước "Anh"
+    // không bao giờ là tên ghép, kể cả sau hai họ ("Lê Nguyễn Thị Anh" -> Anh); không dấu thì "Van" có thể là Vân, làm như cũ.
     const twoWord = given.length >= 2 && inList(given[given.length - 1] ?? '', TWO_WORD_GIVEN_LAST)
-      && !(given.length === 2 && inList(given[0] ?? '', WESTERN_MIDDLE))
+      && !((given.length === 2 || withMarks) && inList(given[given.length - 2] ?? '', WESTERN_MIDDLE))
     const firstCount = twoWord ? 2 : 1
     return named({
       last: words.slice(0, lastCount).join(' '),
