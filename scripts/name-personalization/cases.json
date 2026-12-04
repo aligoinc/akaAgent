@@ -227,5 +227,11 @@
   ["Lý Hoàng Vũ", "Vũ", "Hoàng", "Lý"],
   ["Hoàng Văn Vũ", "Vũ", "Văn", "Hoàng"],
   ["Kim Chi Vũ", "Chi", "Kim", "Vũ"],
-  ["Hà Anh Vũ", "Hà Anh", "", "Vũ"]
+  ["Hà Anh Vũ", "Hà Anh", "", "Vũ"],
+  ["Thị Mai Phương Nguyễn", "Phương", "Thị Mai", "Nguyễn"],
+  ["Thi Thu Trang Tran", "Trang", "Thi Thu", "Tran"],
+  ["Thị Minh Anh Lê", "Minh Anh", "Thị", "Lê"],
+  ["VĂN QUỐC HUY PHẠM", "Huy", "Văn Quốc", "Phạm"],
+  ["Van Anh Thu Nguyen", "Nguyen", "Anh Thu", "Van"],
+  ["Thị Nguyễn Thu Hà", "Thị Nguyễn Thu Hà", "", ""]
 ]

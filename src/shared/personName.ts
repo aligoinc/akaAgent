@@ -382,6 +382,15 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
     const parts = splitName([at(2), at(3), head, second].join(' '), withMarks)
     if (parts.kind === 'surname_first') return { ...parts, kind: 'surname_last' }
   }
+  // Văn / Thị đứng đầu, họ phổ biến đứng cuối, tên bốn chữ ("Thị Lan Phương Nguyễn" = Nguyễn Thị Lan Phương, "Thi Tuyet Nhung Tran"):
+  // Văn / Thị chỉ đứng ngay sau họ, nên đưa họ lên đầu rồi tách. Họ cuối cũng hay làm tên ("Vũ"), hai chữ giữa có họ phổ biến, chữ thứ
+  // hai là Văn / Thị, hay chữ thứ ba có dấu là Văn / Thị, thì làm như cũ. Không dấu thì "Van Anh" ở đầu là tên Vân Anh, cũng làm như cũ.
+  if (words.length === 4 && inList(head, WESTERN_MIDDLE) && inList(tail, STRONG_SURNAMES) && !inList(tail, STRONG_ALSO_GIVEN)
+    && !inList(second, STRONG_SURNAMES) && !inList(at(2), STRONG_SURNAMES) && !inList(second, WESTERN_MIDDLE)
+    && (withMarks ? !inList(at(2), WESTERN_MIDDLE) : !inList(second, TWO_WORD_GIVEN_LAST)) && words.every(isSyllable)) {
+    const parts = splitName([tail, head, second, at(2)].join(' '), withMarks)
+    if (parts.kind === 'surname_first') return { ...parts, kind: 'surname_last' }
+  }
   if ((words.length === 3 || (words.length === 4 && (!headIn(SURNAMES) || headIn(GIVEN_LIKE_SURNAMES))))
     && inList(second, STRONG_SURNAMES) && inList(at(2), WESTERN_MIDDLE) && secondSurnameSure
     && !headIn(STRONG_SURNAMES) && !inList(head, WESTERN_MIDDLE) && words.every(isSyllable)) {
