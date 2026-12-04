@@ -9,7 +9,7 @@
 //   4. Apply p1 + p2 bằng psql như trên production: kết quả giống hệt, cả hai câu đi chỉ mục mới ở cả hai loại kế hoạch, số khối giảm.
 //   5. Chạy lại bị chặn (đã có chỉ mục / sổ migration); bản gỡ bỏ sạch, kết quả vẫn giống; apply lại sau khi gỡ.
 // Chạy: LC_ALL=C node scripts/engine-claim-cost/v717-smoke.cjs   (PostgreSQL 17 Homebrew; module pg của akaAgentChatApi qua CHAT_REPO)
-//   V717_SCALE=0.5 để dữ liệu nhỏ hơn (mặc định 1: ~2,4 triệu data, ~2,6 triệu dòng lịch sử, ~1,1 triệu lượt; ~3 phút trên M-series).
+//   V717_SCALE=0.3 để dữ liệu nhỏ hơn (~2 phút). Mặc định 1: ~1,2 triệu data, ~1,3 triệu dòng lịch sử, ~0,8 triệu lượt (~12 phút trên M-series).
 'use strict'
 const assert = require('node:assert/strict')
 const crypto = require('node:crypto')
