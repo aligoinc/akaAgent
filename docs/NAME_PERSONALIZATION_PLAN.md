@@ -1,6 +1,6 @@
 # Cá nhân hoá nội dung theo Tên, Họ, Tên đệm: phương án
 
-04/12/2026. Anh đã chốt (mục 0) và cho code; code trên nhánh `claude/name-personalization` ở cả ba repo, chưa merge, chưa apply V718, chưa deploy / build, chưa mở PR. Đọc code ở akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`fba3f1e`). Số đo lấy từ production bằng câu chỉ đọc; mẫu tên không vào repo. Mọi tên ví dụ trong tài liệu là tên bịa.
+04/12/2026. Anh đã chốt (mục 0) và cho code; code trên nhánh `claude/name-personalization` ở cả ba repo, đã merge 04/12/2026 theo yêu cầu ("Pr và mege"): akaAgent `dev_3` qua [#924](https://github.com/aligoinc/akaAgent/pull/924), WebApp `dev_1` qua [aligoinc/akaAgentWebApp#378](https://github.com/aligoinc/akaAgentWebApp/pull/378), ChatApi `dev` qua [aligoinc/akaAgentChatApi#237](https://github.com/aligoinc/akaAgentChatApi/pull/237). V718 đã apply akachat 20:42:04 VN 04/12/2026 ([biên nhận](../migrations/snapshots/name-tokens-v718/apply-receipt.json)). Chưa deploy / build. Đọc code ở akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`fba3f1e`). Số đo lấy từ production bằng câu chỉ đọc; mẫu tên không vào repo. Mọi tên ví dụ trong tài liệu là tên bịa.
 
 Khách phàn nàn tin ra "Chào anh Nguyễn Văn An" thay vì "Chào anh An". Hôm nay chỉ có biến cả tên (`#{FULL_NAME}`, `#{ORIGINAL_NAME}`, `#{INPUT_FULLNAME}`), không có cách lấy riêng phần tên. Tài liệu này nối tiếp `docs/ZALO_VIDEO_UID_GROUP_NAME_PLAN.md` mục 4 và `docs/ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md` mục 3; anh đã chọn hướng biến mới.
 
@@ -8,9 +8,9 @@ Khách phàn nàn tin ra "Chào anh Nguyễn Văn An" thay vì "Chào anh An". H
 
 Anh chốt: làm luôn Facebook và hai bot (bot từ khoá, bot sự kiện) trong đợt 1; không có ô sửa tên từng người / cột "Tên gọi" (Q6); không công tắc, bật cho mọi khách (Q7); tên ghép "… Anh" lấy 2 chữ ("Tuấn Anh", Q3); còn lại theo đề xuất (ba biến; nguồn tên theo bảng 2.2; máy cũ tạm dừng chiến dịch; nhắn group và gửi dạng chia sẻ chặn lúc lưu). Công tắc `campaign.name_tokens` không làm (mục 4.3 cũ đã bỏ).
 
-Đã code (chưa merge):
+Đã code, đã merge (PR ở đầu tài liệu):
 
-- akaAgent: `src/shared/personName.ts` (nguồn; bản chép engine), bộ điền `campaignContentTemplate.ts`, bộ kiểm cú pháp, form Desktop, bot từ khoá / bot sự kiện, Facebook (nhận cả biến viết thường / có dấu cách như `#{FULL_NAME}`); `SEND_EXCLUSION_RUNNER_VERSION` = 2. [V718](../migrations/migration_v718_name_tokens_runner_guard.sql) (chưa apply; DDL nên apply ngoài giờ làm việc), mục 4.2.
+- akaAgent: `src/shared/personName.ts` (nguồn; bản chép engine), bộ điền `campaignContentTemplate.ts`, bộ kiểm cú pháp, form Desktop, bot từ khoá / bot sự kiện, Facebook (nhận cả biến viết thường / có dấu cách như `#{FULL_NAME}`); `SEND_EXCLUSION_RUNNER_VERSION` = 2. [V718](../migrations/migration_v718_name_tokens_runner_guard.sql) (đã apply 20:42:04 VN 04/12/2026, sổ `20261204134204`), mục 4.2.
 - akaAgentWebApp: campaign-core (bộ điền, `personName.ts`, xem trước người nhận, menu cá nhân hoá nhóm "Tên, Họ, Tên đệm"), form Web / iOS, SMS và gọi tự động (API điền lúc lưu), bot sự kiện, Quy trình, AI viết nội dung.
 - ChatApi: chép lõi engine + `runtime-protocol` (bộ điền, `personName.ts`, phiên bản bộ chạy 2), bot Chat. Bộ cũ ChatApi trên Fly cố ý KHÔNG báo phiên bản 2 (báo ≥ 1 là bỏ qua chặn loại trừ gửi của V666), nên chiến dịch có biến tên chạy bộ cũ trên Fly sẽ bị tạm dừng.
 
@@ -219,7 +219,7 @@ Chạy: `CHAT_REPO=<akaAgentChatApi> node scripts/name-personalization/v718-fuzz
 
 ## 7. Thứ tự đưa lên
 
-1. Apply V718 **ngoài giờ làm việc** (CREATE OR REPLACE FUNCTION làm PostgREST nạp lại schema). Chiến dịch chưa ai dùng biến mới nên V718 không đổi gì cho tới khi có khách gõ biến.
+1. Apply V718 **ngoài giờ làm việc** (CREATE OR REPLACE FUNCTION làm PostgREST nạp lại schema). **Đã apply 20:42:04 VN 04/12/2026.** Chiến dịch chưa ai dùng biến mới nên V718 không đổi gì cho tới khi có khách gõ biến.
 2. Deploy ChatApi `worker` (engine Fly điền biến, bot Chat) và API / Web (form, xem trước, SMS / gọi lúc lưu, bot sự kiện, Quy trình). Từ đây khách Web gõ được biến; chiến dịch chạy trên Desktop / App Server bản cũ bị V718 tạm dừng với câu "cập nhật akaAgent".
 3. Build + cài App Server, phát hành Desktop.
 4. Phát hành iOS.
