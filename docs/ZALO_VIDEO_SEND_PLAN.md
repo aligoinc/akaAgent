@@ -542,6 +542,36 @@ với cách đọc đuôi cũ báo 5 / 5 người nhận "app không chờ tải
 
 Vòng 4, 5, 6 sạch liền (mỗi vòng mẫu thật mới lấy ngẫu nhiên chỉ đọc từ production, hạt giống khác). Ở cả ba vòng, "không gửi được gì mà ghi không rõ (UNK01)" chỉ có ở giả lập lỗi mạng lúc gửi (`stress`: 1 / 6 / 4 người nhận), đúng quy tắc T: lệnh gửi đã đi mà không có câu trả lời thì không được nói "chưa gửi"; giả lập chỉ lỗi tải video (`video`) không có ca nào.
 
+**Vòng mở rộng: giả lập đường Fly** (anh yêu cầu lại cùng câu). Thêm `fly-sim.cjs` (10 lượt / vòng, `round.sh` tham số thứ năm): code thật của
+worker (`FlyEngineRunner`, `flyZaloPort`, lõi engine), bộ điều phối lệnh của Chat Core (`markFailed`, `waiting_socket`, khoá lệnh trùng theo
+`unitToken` + `stepKey`, `-retry1` khi thử lại tại chỗ), runtime (`AccountSupervisor`, hàng rào media 180 giây, `ZaloRuntimeCommandTimeoutError`)
+và zca-js 2.1.2 thật, với kho tệp + máy Zalo giả có lỗi tiêm (kho trả 500 / đứt, đứt khi tải lên / gửi, `file_done` sớm / không đến / kết nối nghe
+đóng, Chat Core không trả lời / mất kết quả). Cấu hình cố định (video, PDF, GIF, `.JPG`, `a.png#1`, URL có `?`, tên không đuôi, tên khác URL) và cấu
+hình `pool`: tệp ảnh thật của chiến dịch Zalo Server lấy từ mẫu, đúng khuôn production `{name, cloudUrl, mimeType}`, kèm biến thể sai cố ý. Hạn lệnh
+của worker như production (210 giây, hàng rào 1,5 giây cho nhanh) để có thử lại tại chỗ thật.
+
+6. Lúc dựng giả lập Fly (trước vòng 7), Fly + lõi: tên hiển thị không đuôi mà URL là `.mp4` (zca-js nhận theo tên runtime đặt từ URL) thì câu "giao một phần" nói "tệp" thay vì
+   "video". Lõi xét loại tệp theo `uploadName` (tên zca-js thật sự nhận) trước tên hiển thị (`zaloMediaFileKind`, cả `ext` trong bản ghi `media`);
+   Fly: tên rơi về `.bin` thì lấy loại theo `mimeType` của mục. Kiểm ngược: hạt giống 14 trên code cũ báo 5 ca, code mới 0.
+
+Sửa ở bộ thử (không phải lỗi app): đếm "gửi tệp quá 2 lần" phải theo từng lượt data (`unitToken`) và giả lập khoá lệnh trùng của Chat Core; hạn lệnh
+4,5 giây làm thử lại tại chỗ không bao giờ chạy (đổi về 210 giây); mục `pool` thiếu `mimeType` (đổi về đúng khuôn production); vòng 12 báo 22 "gửi
+trùng" vì mẫu thật có 3 ảnh khác nhau cùng tên `image.png` và bộ thử đếm theo tên (nay mỗi tệp trên kho mang dấu nội dung riêng, đếm theo dấu; kiểm
+ngược bằng bản cố ý gửi một ảnh hai lần: báo 6 / 6 người nhận).
+
+| Vòng (seed, mẫu) | Kết quả (mỗi vòng: form 8.500, công tắc 1.500, V720 3.000 × 3, `v6a-real` ~12.000 tên, 12 giả lập Desktop / 300 người nhận, 10 giả lập Fly / 250 người nhận) |
+|---|---|
+| 7, 8 | Sạch nhưng chưa có lượt thử lại tại chỗ trên Fly (hạn lệnh bộ thử quá ngắn), không tính |
+| 9 | Lỗi của bộ thử (mục `pool` thiếu `mimeType`) |
+| 10, 11 | Sạch |
+| 12 | Lỗi của bộ thử (đếm tệp theo tên) |
+| 13 (pool r13) | Sạch: Fly 41 lượt thử lại tại chỗ, 0 gửi trùng |
+| 14 (pool r14) | Sạch: Fly 29 lượt thử lại tại chỗ, 0 gửi trùng |
+| 15 (pool r15) | Sạch: Fly 20 lượt thử lại tại chỗ, 0 gửi trùng |
+
+Vòng 13, 14, 15 sạch liền. "Không gửi được gì mà ghi UNK01" trên Fly chỉ ở giả lập lỗi mạng lúc gửi (`stress`: 9 / 7 / 4 người nhận), giả lập chỉ
+lỗi tải video (`video`) 0 ca ở mọi vòng.
+
 **Thứ tự đưa lên** (cần anh cho từng bước):
 1. Apply V720 ngoài giờ làm việc (gộp với migration khác nếu có).
 2. ChatApi: deploy `api` → `zalo_runtime` → `worker` (runtime kiểm khuôn tin chặt, `api` cũ từ chối trường mới).
