@@ -17,7 +17,7 @@ BEGIN
   SELECT array_agg(e->>'n' ORDER BY e->>'n') INTO v_bad
   FROM jsonb_array_elements(v_expect) e
   LEFT JOIN LATERAL (
-    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END, c.relowner))) x) AS acl
+    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::"char", c.relowner))) x) AS acl
     FROM pg_catalog.pg_class c WHERE e->>'t' = 'r' AND c.oid = pg_catalog.to_regclass(e->>'n')
   ) r ON true
   LEFT JOIN LATERAL (
@@ -432,7 +432,7 @@ BEGIN
   SELECT array_agg(e->>'n' ORDER BY e->>'n') INTO v_bad
   FROM jsonb_array_elements(v_expect) e
   LEFT JOIN LATERAL (
-    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END, c.relowner))) x) AS acl
+    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::"char", c.relowner))) x) AS acl
     FROM pg_catalog.pg_class c WHERE e->>'t' = 'r' AND c.oid = pg_catalog.to_regclass(e->>'n')
   ) r ON true
   LEFT JOIN LATERAL (

@@ -193,16 +193,20 @@ def fn_entry(f):
 # ---------- khối SQL dùng chung ----------
 ACL_JSON = ("(SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' "
             "ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), "
-            "CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode({acl}) x)")
+            "CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode({acl}) x{filt})")
 
 
-def compare_block(tag, label, entries, which, message):
-    """DO-block: mọi đối tượng phải khớp đúng metadata + tập ACL `which` ('pre' hoặc 'post')."""
+def compare_block(tag, label, entries, which, message, ignore=()):
+    """DO-block: mọi đối tượng phải khớp đúng metadata + tập ACL `which` ('pre' hoặc 'post').
+    `ignore`: role không xét (role riêng V719 có thể đã được cấp quyền trên cùng bảng)."""
+    filt = (" WHERE x.grantee = 0 OR pg_catalog.pg_get_userbyid(x.grantee) <> ALL (ARRAY[" +
+            ','.join(lit(r) for r in ignore) + "]::text[])") if ignore else ''
+    assert not any(t.split('|')[0] in ignore for e in entries for t in e[which])
     data = json.dumps([{**{k: e[k] for k in ('t', 'n', 'k', 'o', 'rls', 'sd', 'v', 'cfg', 'md5') if k in e},
                         'acl': acl_text(set(e[which]))} for e in entries], ensure_ascii=False, separators=(',', ':'))
-    exp_acl = ACL_JSON.format(acl="(e->>'acl')::aclitem[]")
-    rel_acl = ACL_JSON.format(acl="coalesce(c.relacl, pg_catalog.acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END, c.relowner))")
-    fn_acl = ACL_JSON.format(acl="coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))")
+    exp_acl = ACL_JSON.format(acl="(e->>'acl')::aclitem[]", filt='')
+    rel_acl = ACL_JSON.format(acl="coalesce(c.relacl, pg_catalog.acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::\"char\", c.relowner))", filt=filt)
+    fn_acl = ACL_JSON.format(acl="coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))", filt=filt)
     return f"""DO {dollar(tag, f'''
 DECLARE
   v_expect jsonb := {dollar('j', data)}::jsonb;
@@ -421,7 +425,7 @@ def def_compare(tag, which, msg):
 DECLARE v_items jsonb := {dollar('j', data718)}::jsonb; v_bad text[];
 BEGIN
   SELECT array_agg(i->>'type') INTO v_bad FROM jsonb_array_elements(v_items) i
-   WHERE NOT ({DEF_ACL} @> i->'{which}' AND i->'{which}' @> {DEF_ACL});
+   WHERE NOT coalesce({DEF_ACL} @> (i->'{which}') AND (i->'{which}') @> {DEF_ACL}, false);
   IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'V718: {msg} (loại %)', v_bad USING ERRCODE = '55000'; END IF;
 END
 ''')};"""
@@ -546,6 +550,7 @@ COMMIT;
 write(MIG / 'rollback_v719_legacy_rest_roles.sql', rb719)
 
 # ---------- V720: thu nốt phần máy chủ/trang web đang dùng, sau khi đã chuyển key ----------
+V719_ROLES = tuple(spec['role'] for spec in role_specs)
 stmts720 = [f"REVOKE ALL PRIVILEGES ON {'SEQUENCE' if e['k'] == 'S' else 'TABLE'} {e['n']} FROM anon, authenticated;" for e in p2_entries]
 v720 = header([
     'V720 — Đợt 2: thu quyền anon/authenticated trên các bảng máy chủ/trang web còn dùng anon lúc chụp.',
@@ -563,12 +568,12 @@ SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '120s';
 -- md5(pg_get_functiondef) phụ thuộc search_path (tên kiểu không schema): giống phiên chụp capture.
 SET LOCAL search_path = public, extensions;
-{compare_block('v720_pre', 'V720 preflight', p2_entries, 'pre', 'metadata khác capture, chụp lại rồi sinh lại; chưa đổi gì')}
+{compare_block('v720_pre', 'V720 preflight', p2_entries, 'pre', 'metadata khác capture, chụp lại rồi sinh lại; chưa đổi gì', ignore=V719_ROLES)}
 DO $v720_rights$ BEGIN
   PERFORM pg_catalog.set_config('aka_agent.v720_rights_before', {rights_digest_sql(p2_entries)}, true);
 END $v720_rights$;
 {chr(10).join(stmts720)}
-{compare_block('v720_post', 'V720 hậu kiểm', p2_entries, 'post', 'ACL sau khi thu khác dự kiến')}
+{compare_block('v720_post', 'V720 hậu kiểm', p2_entries, 'post', 'ACL sau khi thu khác dự kiến', ignore=V719_ROLES)}
 DO $v720_rights_after$ BEGIN
   IF {rights_digest_sql(p2_entries)} IS DISTINCT FROM pg_catalog.current_setting('aka_agent.v720_rights_before') THEN
     RAISE EXCEPTION 'V720: quyền hữu hiệu của role khác anon/authenticated bị đổi';
@@ -589,11 +594,11 @@ DO $v720_rb_gate$ BEGIN
 END $v720_rb_gate$;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL search_path = public, extensions;
-{compare_block('v720_rb_pre', 'Hoàn nguyên V720 preflight', p2_entries, 'post', 'trạng thái khác ngay sau V720; chưa đổi gì')}
+{compare_block('v720_rb_pre', 'Hoàn nguyên V720 preflight', p2_entries, 'post', 'trạng thái khác ngay sau V720; chưa đổi gì', ignore=V719_ROLES)}
 """ + '\n'.join(
     f"GRANT {', '.join(privs_of(set(e['pre']), role))} ON {'SEQUENCE' if e['k'] == 'S' else 'TABLE'} {e['n']} TO {role};"
     for e in p2_entries for role in TARGET if privs_of(set(e['pre']), role)) + f"""
-{compare_block('v720_rb_post', 'Hoàn nguyên V720 hậu kiểm', p2_entries, 'pre', 'ACL sau hoàn nguyên khác capture')}
+{compare_block('v720_rb_post', 'Hoàn nguyên V720 hậu kiểm', p2_entries, 'pre', 'ACL sau hoàn nguyên khác capture', ignore=V719_ROLES)}
 COMMIT;
 """
 write(MIG / 'rollback_v720_anon_lockdown_p2_used.sql', rb720)

@@ -21,13 +21,13 @@ BEGIN
   SELECT array_agg(e->>'n' ORDER BY e->>'n') INTO v_bad
   FROM jsonb_array_elements(v_expect) e
   LEFT JOIN LATERAL (
-    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END, c.relowner))) x) AS acl
+    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::"char", c.relowner))) x WHERE x.grantee = 0 OR pg_catalog.pg_get_userbyid(x.grantee) <> ALL (ARRAY['aka_chat_backend_rest','aka_pancake_ingest_rest','aka_rpa_rest']::text[])) AS acl
     FROM pg_catalog.pg_class c WHERE e->>'t' = 'r' AND c.oid = pg_catalog.to_regclass(e->>'n')
   ) r ON true
   LEFT JOIN LATERAL (
     SELECT pg_catalog.pg_get_userbyid(p.proowner) AS o, p.prosecdef AS sd, p.provolatile::text AS v,
            coalesce(pg_catalog.to_jsonb(p.proconfig), 'null'::jsonb) AS cfg,
-           pg_catalog.md5(pg_catalog.pg_get_functiondef(p.oid)) AS md5, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) x) AS acl
+           pg_catalog.md5(pg_catalog.pg_get_functiondef(p.oid)) AS md5, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) x WHERE x.grantee = 0 OR pg_catalog.pg_get_userbyid(x.grantee) <> ALL (ARRAY['aka_chat_backend_rest','aka_pancake_ingest_rest','aka_rpa_rest']::text[])) AS acl
     FROM pg_catalog.pg_proc p WHERE e->>'t' = 'f' AND p.oid = pg_catalog.to_regprocedure(e->>'n')
   ) f ON true
   WHERE NOT coalesce(CASE e->>'t'
@@ -114,13 +114,13 @@ BEGIN
   SELECT array_agg(e->>'n' ORDER BY e->>'n') INTO v_bad
   FROM jsonb_array_elements(v_expect) e
   LEFT JOIN LATERAL (
-    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END, c.relowner))) x) AS acl
+    SELECT c.relkind::text AS k, pg_catalog.pg_get_userbyid(c.relowner) AS o, c.relrowsecurity AS rls, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(c.relacl, pg_catalog.acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::"char", c.relowner))) x WHERE x.grantee = 0 OR pg_catalog.pg_get_userbyid(x.grantee) <> ALL (ARRAY['aka_chat_backend_rest','aka_pancake_ingest_rest','aka_rpa_rest']::text[])) AS acl
     FROM pg_catalog.pg_class c WHERE e->>'t' = 'r' AND c.oid = pg_catalog.to_regclass(e->>'n')
   ) r ON true
   LEFT JOIN LATERAL (
     SELECT pg_catalog.pg_get_userbyid(p.proowner) AS o, p.prosecdef AS sd, p.provolatile::text AS v,
            coalesce(pg_catalog.to_jsonb(p.proconfig), 'null'::jsonb) AS cfg,
-           pg_catalog.md5(pg_catalog.pg_get_functiondef(p.oid)) AS md5, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) x) AS acl
+           pg_catalog.md5(pg_catalog.pg_get_functiondef(p.oid)) AS md5, (SELECT coalesce(jsonb_agg(format('%s|%s|%s|%s', CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(x.grantee) END, x.privilege_type, pg_catalog.pg_get_userbyid(x.grantor), CASE WHEN x.is_grantable THEN 'G' ELSE '-' END)), '[]'::jsonb) FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) x WHERE x.grantee = 0 OR pg_catalog.pg_get_userbyid(x.grantee) <> ALL (ARRAY['aka_chat_backend_rest','aka_pancake_ingest_rest','aka_rpa_rest']::text[])) AS acl
     FROM pg_catalog.pg_proc p WHERE e->>'t' = 'f' AND p.oid = pg_catalog.to_regprocedure(e->>'n')
   ) f ON true
   WHERE NOT coalesce(CASE e->>'t'

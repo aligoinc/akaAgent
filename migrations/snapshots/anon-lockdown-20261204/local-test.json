@@ -1,0 +1,309 @@
+{
+ "run_at": "2026-12-04T11:30:52+0700",
+ "postgres": "17.11 (Homebrew)",
+ "capture_at": "2026-12-04T04:12:38.247251+00:00",
+ "objects_in_snapshot": 1016,
+ "v717_seconds": 0.24,
+ "total_seconds": 3.2,
+ "files_sha256": {
+  "v717": "419bee96d61c756ce74ee69e04b71ad768eb45cf5a3e60dcb7b49dc28a0671db",
+  "rb717": "0e9504c81016d68e9cc9a25d5b91197713a024f79beb9c1315e8f77e6ed471a6",
+  "v718": "b76061053f14e0bf2465f5a109f26cc1106884b570e14390808214fcf91ea597",
+  "rb718": "c45de9d22bccc1d867ec55922e799814202821df0d372ab1a962d14386972cad",
+  "v719": "d585c98a030439b7d71b9d2a5971d8df3ba3f4486728d08a4631e8283a0cdbd5",
+  "rb719": "c6556cd8900d9a1ff48bd4a9a390584e6acbb06ba96a5f3cdc8416311cdb94c0",
+  "v720": "1fbeb4bc9053db1c34bf779ba09b4c235a99c492c9ae52cd6320e2fbb7fad8e2",
+  "rb720": "cb9a33624fe9f5b02be625c01a11b297724ee3fb7575fdeea46b1b08738af269",
+  "v721": "dd85375ad91c4f71c7944d0a3c48e455f7091fb5ed482f8ce2f5865171407d13",
+  "rb721": "a67c8ceb317915ca12ee9a9f3b347c6df08a6698ac54b27cf7bed23eeb21f592"
+ },
+ "passed": 56,
+ "failed": 0,
+ "results": [
+  {
+   "test": "fixture: md5 định nghĩa hàm khớp production",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "test": "V717 từ chối khi metadata lệch capture",
+   "ok": true,
+   "detail": "pos/akaAgent/.claude/worktrees/anon-rls-lockdown/migrations/migration_v717_anon_lockdown_p1_unused.sql:40: ERROR:  V717 preflight: metadata khác capture, chụp lại rồi sinh lại; chưa đổi gì (1 đối tượng, ví dụ {\"public.\\\"_bench_chat\\\"\"})\nCONTEXT:  PL/pgSQL function inline_code_block line 25 at RAISE\n"
+  },
+  {
+   "test": "V717 lệch: không đổi gì",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V717 apply",
+   "ok": true,
+   "detail": " ?column? \n----------\n        1\n(1 row)\n\n"
+  },
+  {
+   "test": "V717 không làm PostgREST nạp lại schema (0 NOTIFY pgrst)",
+   "ok": true,
+   "detail": " ?column? \n----------\n        1\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V717: anon đọc bảng nháp → bị chặn",
+   "ok": true,
+   "detail": "ERROR:  permission denied for table _kmm_phone_20260920\n"
+  },
+  {
+   "test": "sau V717: anon đọc bảng thật không ai dùng (api_keys) → bị chặn",
+   "ok": true,
+   "detail": "ERROR:  permission denied for table api_keys\n"
+  },
+  {
+   "test": "sau V717: anon đọc bảng ngân hàng (aka_bank_account) → bị chặn",
+   "ok": true,
+   "detail": "ERROR:  permission denied for table aka_bank_account\n"
+  },
+  {
+   "test": "sau V717: anon đọc view SECURITY DEFINER (recent_conversations) → bị chặn",
+   "ok": true,
+   "detail": "ERROR:  permission denied for view recent_conversations\n"
+  },
+  {
+   "test": "sau V717: authenticated sửa aka_notifications → bị chặn",
+   "ok": true,
+   "detail": "ERROR:  permission denied for table aka_notifications\n"
+  },
+  {
+   "test": "sau V717: anon vẫn đọc messages (đợt 2 mới thu) → được",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V717: anon vẫn ghi contacts (đợt 2 mới thu) → được",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "sau V717: service_role vẫn đọc bảng nháp → được",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V717: crm_interest_worker vẫn đọc aka_customer → được",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V717: anon/authenticated hết EXECUTE 50 hàm SECURITY DEFINER",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "test": "sau V717: quyền EXECUTE của mọi role khác anon/authenticated trên 50 hàm giữ nguyên",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "test": "sau V717: service_role vẫn EXECUTE cả 50 hàm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "sau V717: anon vẫn EXECUTE 11 RPC đăng nhập công khai",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "sau V717: hàm chặn IP pre-request vẫn chạy được với anon",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "sau V717: chỉ mất tuple của anon/authenticated/PUBLIC",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "hoàn nguyên V717 từ chối khi thiếu cổng",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "hoàn nguyên V717 chạy được, 0 NOTIFY",
+   "ok": true,
+   "detail": " ?column? \n----------\n        1\n(1 row)\n\n"
+  },
+  {
+   "test": "hoàn nguyên V717 trả đúng ACL trước V717 (so cả cluster)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "apply lại V717 sau hoàn nguyên",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V718 apply, 0 NOTIFY",
+   "ok": true,
+   "detail": " ?column? \n----------\n        1\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V718: bảng mới không cấp cho anon, vẫn cấp service_role",
+   "ok": true,
+   "detail": "false:true:{=X/postgres,postgres=X/postgres,service_role=X/postgres}"
+  },
+  {
+   "test": "sau V718: hàm mới không còn grant anon/authenticated riêng (PUBLIC mặc định vẫn còn)",
+   "ok": true,
+   "detail": "false:true:{=X/postgres,postgres=X/postgres,service_role=X/postgres}"
+  },
+  {
+   "test": "hoàn nguyên V718",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V719 apply, 0 NOTIFY",
+   "ok": true,
+   "detail": " ?column? \n----------\n        1\n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_chat_backend_rest: authenticator SET ROLE được + chạy hàm chặn IP",
+   "ok": true,
+   "detail": "             set_config             \n------------------------------------\n {\"cf-connecting-ip\":\"203.0.113.7\"}\n(1 row)\n\n aka_agent_block_denied_ip_request \n-----------------------------------\n \n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_chat_backend_rest: đọc bảng được cấp (accounts)",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_chat_backend_rest: không đọc được bảng ngoài phạm vi",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V719 aka_chat_backend_rest: chạy được uuid_generate_v7() (mặc định id khi INSERT)",
+   "ok": true,
+   "detail": "           uuid_generate_v7           \n--------------------------------------\n 01a23f51-c1bc-7c10-a414-231571ecc021\n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_pancake_ingest_rest: authenticator SET ROLE được + chạy hàm chặn IP",
+   "ok": true,
+   "detail": "             set_config             \n------------------------------------\n {\"cf-connecting-ip\":\"203.0.113.7\"}\n(1 row)\n\n aka_agent_block_denied_ip_request \n-----------------------------------\n \n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_pancake_ingest_rest: đọc bảng được cấp (aka_ai_intent)",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_pancake_ingest_rest: không đọc được bảng ngoài phạm vi",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V719 aka_pancake_ingest_rest: chạy được uuid_generate_v7() (mặc định id khi INSERT)",
+   "ok": true,
+   "detail": "           uuid_generate_v7           \n--------------------------------------\n 01a23f51-c1f1-7f14-8b56-6350b8cae9eb\n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_rpa_rest: authenticator SET ROLE được + chạy hàm chặn IP",
+   "ok": true,
+   "detail": "             set_config             \n------------------------------------\n {\"cf-connecting-ip\":\"203.0.113.7\"}\n(1 row)\n\n aka_agent_block_denied_ip_request \n-----------------------------------\n \n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_rpa_rest: đọc bảng được cấp (accounts)",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "V719 aka_rpa_rest: không đọc được bảng ngoài phạm vi",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V719 không tạo lại khi role đã có",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "hoàn nguyên V719 bỏ role, ACL về như trước V719",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V720 từ chối khi chưa xác nhận đã chuyển key",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V720 apply, 0 NOTIFY",
+   "ok": true,
+   "detail": " ?column? \n----------\n        1\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V720: anon bị chặn: SELECT count(*) FROM public.messages",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "sau V720: anon bị chặn: INSERT INTO public.contacts (id) VALUES (1)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "sau V720: authenticated bị chặn: SELECT count(*) FROM public.staffs",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "sau V720: aka_chat_backend_rest vẫn đọc bảng của nó",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V720: aka_pancake_ingest_rest vẫn đọc bảng của nó",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V720: aka_rpa_rest vẫn đọc bảng của nó",
+   "ok": true,
+   "detail": " count \n-------\n     0\n(1 row)\n\n"
+  },
+  {
+   "test": "sau V720: không còn bảng/view public nào anon/authenticated đọc/ghi được",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "test": "hoàn nguyên V720 trả đúng ACL trước V720",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V721 apply (DDL ngoài giờ)",
+   "ok": true,
+   "detail": "Asynchronous notification \"pgrst\" with payload \"reload schema\" received from server process with PID 71599.\n ?column? \n----------\n        1\n(1 row)\n\n"
+  },
+  {
+   "test": "V721 có NOTIFY pgrst (đúng dự kiến: phải chạy ngoài giờ)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "V721: bảng nháp rời public, anon không USAGE schema lưu trữ",
+   "ok": true,
+   "detail": "true:true:false"
+  },
+  {
+   "test": "hoàn nguyên V721 đưa bảng nháp về public",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "limits": [
+  "Bảng giả chỉ có cột id (và cột được cấp riêng): kiểm quyền và chặn/cho phép, không kiểm trigger nghiệp vụ.",
+  "Không chạy PostgREST: lỗi 42501 ở đây tương ứng HTTP 401/403 của PostgREST.",
+  "Storage (bucket outbox-attachments) và JWT của role riêng chưa kiểm."
+ ]
+}
