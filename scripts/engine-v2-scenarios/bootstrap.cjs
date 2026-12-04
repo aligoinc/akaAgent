@@ -182,6 +182,17 @@ async function bootstrap(db, notes) {
     await db.query(report)
     notes.push('V698 (CFG21 / DAT04 thêm thành viên, câu có giờ khi gửi chia sẻ, hết phiên lúc đọc hồ sơ → Z600): đã apply')
   }
+  // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
+  // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.
+  if (process.env.SCENARIO_V722 === '1') {
+    const V722 = require('../build-v722-sql.cjs')
+    await db.query(`${V722.TIME_FN};\n${V722.DEFER_FN};\n${V722.ACL_BLOCK}`)
+    const def = async sig => (await db.query('SELECT pg_get_functiondef(to_regprocedure($1)) AS d', [sig])).rows[0].d
+    await db.query(V722.patchEngine(await def(V722.SIG.engine)))
+    const legacy = await def(V722.SIG.legacy)
+    if (legacy && legacy.includes(V722.LEGACY_ANCHOR)) await db.query(V722.patchLegacy(legacy))
+    notes.push(`V722 (hai hàm nhận lượt dời lịch sang X khi mở lại giữa đêm): đã vá engine${legacy && legacy.includes(V722.LEGACY_ANCHOR) ? ' + bộ cũ' : ''}`)
+  }
 }
 
 module.exports = { bootstrap }

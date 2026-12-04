@@ -1,0 +1,50 @@
+{
+  "migration": "migrations/migration_v723_data_group_sync_end.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "apply luôn đi (04/12/2026, sau khi merge PR #915 / WebApp #376)",
+  "applied_at_vn": "2026-12-04 17:04:47",
+  "method": "supabase db query --linked -f (file bọc bởi scripts/make-migration-ledger-apply.cjs: dòng sổ chèn ngay trước COMMIT, cùng giao dịch)",
+  "ledger": { "version": "20261204100447", "name": "migration_v723_data_group_sync_end", "statements_md5": "6eece5f3ee61018157742e74f83db3c4", "file_md5": "6eece5f3ee61018157742e74f83db3c4" },
+  "do_not_reapply": true,
+  "preflight": {
+    "dev_3_file_md5": "6eece5f3ee61018157742e74f83db3c4",
+    "ledger_had_v723": false,
+    "columns_present_before": 0,
+    "dependency_md5": {
+      "aka_agent_internal_finalize_data_group_campaign_v219": "95f144610acbce2496c29e46e28e1ef6",
+      "aka_agent_reactivate_campaign_data_group_source": "b185fd226aa469ae488c39f7e5344ab6",
+      "aka_agent_stop_campaign_data_group_source": "a3f7ea828c20e47f60c021b34f36137e"
+    },
+    "active_backends": 1,
+    "dry_run_rolled_back_vn": "2026-12-04 16:56–16:57 (scripts/data-group-sync-end/build-prod-dryrun-sql.cjs)"
+  },
+  "postflight": {
+    "columns": ["sync_end_date", "sync_once"],
+    "functions": [
+      "public.aka_agent_set_campaign_data_group_sync(bigint,bigint,bigint,boolean,date,boolean,text) — service_role",
+      "public.aka_agent_set_campaign_data_group_sync(bigint,bigint,bigint,boolean,date,boolean,text,text,text) — service_role, aka_agent_desktop",
+      "private.aka_agent_vn_today()",
+      "private.aka_agent_data_group_route_pending(bigint)",
+      "private.aka_agent_data_group_source_sync_reopen() + trigger trg_aka_agent_data_group_source_sync_reopen",
+      "private.aka_agent_data_group_sync_log_prefix(bigint)",
+      "private.aka_agent_data_group_sync_end_run(integer,integer)"
+    ],
+    "cron_job": { "jobid": 149, "jobname": "aka-agent-data-group-sync-end", "schedule": "* * * * *", "active": true },
+    "first_runs": [
+      { "start_vn": "17:05:00", "status": "succeeded", "ms": 414 },
+      { "start_vn": "17:06:00", "status": "succeeded", "ms": 40 }
+    ],
+    "first_run_effect": "0 nguồn bị dừng (chưa nguồn nào có ngày đồng bộ); 25 chiến dịch đã dừng nhận data và hết data chuyển 'hoàn thành' kèm dòng '✅ Hoàn thành chiến dịch'; sau đó 0 chiến dịch kẹt",
+    "sources_after": { "active": 1401, "stopped": 3377, "with_sync_date": 0 }
+  },
+  "impact": {
+    "postgrest_schema_cache_query_ms": 3328.6,
+    "edge_requests_over_1s_minute_10_04_utc": 57,
+    "edge_requests_over_1s_baseline_per_minute": 3,
+    "edge_5xx_minute_10_04_utc": 0,
+    "edge_503": 0,
+    "note": "Hai lỗi 500 lúc 10:06 UTC (claim_account_operation 3 s, GET auto_campaigns 8 s) nằm trong mức nền 0–4 lỗi mỗi 10 phút của giờ trước; 'Warp server error: Thread killed by timeout manager' 14 dòng lúc 10:05:26 UTC, mức nền 35–105 dòng mỗi nửa giờ."
+  },
+  "rollback": "migrations/rollback_v723_data_group_sync_end.sql (bỏ job, hàm, trigger, chỉ mục, cột; mất ngày đồng bộ đã lưu)",
+  "next": "deploy API/Web (akaAgentWebApp dev_1 c83fa2dc) → build Desktop (dev_3 45180a55) → phát hành iOS"
+}
