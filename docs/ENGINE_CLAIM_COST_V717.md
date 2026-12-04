@@ -1,18 +1,19 @@
-# V717: claim engine v2 tốn ở đâu, và ba chỉ mục / lần làm mới kế hoạch để giảm (04/12/2026)
+# V717: claim engine v2 tốn ở đâu, và hai chỉ mục để giảm (04/12/2026)
 
 Trạng thái: **p2 đã apply akachat 17:14:31 VN, p1 lúc 17:25:14 VN ngày 04/12/2026** theo yêu cầu ("apply đi"; sổ `20261204101447` /
 `20261204102532`, md5 sổ = file `6808ff1e…` / `7ade9fc7…`, không apply lại; [biên nhận](../migrations/snapshots/engine-claim-cost-v717/apply-receipt.json)).
 Dựng bằng job pg_cron (p2 ~1 phút, 267 MB; p1 ~10 phút, 1.185 MB), không nạp lại PostgREST. Hậu kiểm: câu chọn data đầu hàng đợi 7 khối /
 0,06–0,12 ms, câu đếm hạn mức 0,16–2,8 ms / ≤ 12 đọc đĩa; claim theo `pg_stat_statements` (chiều tối, ít tải) **3.545 → 376 khối / lần**
 (App Server), 4.858 → 416 (ChatApi), 2.497 → 327 (Desktop); thời gian / lần 16,8 → 12,7, 22,7 → 15,7, 13,3 → 9,4 ms. Lúc dựng p1: 19 câu
-quá giờ / 10 phút (bình thường ~2 / 5 phút), không lỗi nào ở claim / report engine. **p3 không chạy, không cần:** V722 apply 17:29:49 VN (sổ
-`20261204102949`, sau p2 / p1) thay thân claim → mọi phiên biên dịch lại claim; sau V722 claim vẫn 334–537 khối / lần ở cả ba nơi chạy. Nhánh `claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911).
-p1, p2 chỉ tạo chỉ mục CONCURRENTLY (không làm PostgREST nạp lại schema); p3 là `ALTER FUNCTION` (làm PostgREST nạp lại schema):
-**chỉ ngoài giờ làm việc** (luật 03/12 trong [AGENTS.md](../AGENTS.md)).
+quá giờ / 10 phút (bình thường ~2 / 5 phút), không lỗi nào ở claim / report engine. V722 apply 17:29:49 VN (sổ `20261204102949`, sau p2 /
+p1) thay thân claim nên mọi phiên đã biên dịch lại claim và dùng chỉ mục mới (sau V722 claim 334–537 khối / lần ở cả ba nơi chạy). Nhánh
+`claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911) (đã merge `dev_3`, `eec64be9`).
+p1, p2 chỉ tạo chỉ mục CONCURRENTLY: không làm PostgREST nạp lại schema, không đổi thân hàm nào.
+Một phần p3 (`ALTER FUNCTION` claim giữ nguyên giá trị, để các phiên cũ biên dịch lại claim) từng viết thêm, **đã bỏ khỏi repo 04/12/2026**:
+chưa từng apply, không có dòng sổ; việc của nó V722 đã làm.
 
 File: [p1](../migrations/migration_v717_engine_claim_cost_p1_details_window_index.sql),
-[p2](../migrations/migration_v717_engine_claim_cost_p2_input_pending_head_index.sql),
-[p3](../migrations/migration_v717_engine_claim_cost_p3_claim_plan_refresh.sql), bản gỡ cùng tên `rollback_v717_…`;
+[p2](../migrations/migration_v717_engine_claim_cost_p2_input_pending_head_index.sql), bản gỡ cùng tên `rollback_v717_…`;
 apply bằng job pg_cron: [migrations/snapshots/engine-claim-cost-v717/](../migrations/snapshots/engine-claim-cost-v717/);
 số đo gộp: [measure-20261204.json](../migrations/snapshots/engine-claim-cost-v717/measure-20261204.json).
 
@@ -25,8 +26,8 @@ số đo gộp: [measure-20261204.json](../migrations/snapshots/engine-claim-cos
 - Nghi vấn ban đầu (vòng chống gửi lặp gọi `aka_agent_apply_campaign_delivery_cooldown` qua EXECUTE) đứng thứ hai, và chi phí của nó
   không nằm ở vòng lặp (hầu như chỉ một lượt) mà ở đọc ngẫu nhiên các dòng data cùng SĐT của chiến dịch khác. Phần lớn nhất là câu đếm
   lượt đã dùng trong N phút đi sai chỉ mục.
-- Hai phần đầu là đường đọc thiếu chỉ mục: V717 p1 / p2 thêm chỉ mục, **không đổi thân hàm nào, không đổi kết quả câu nào**. p3 chỉ để
-  các phiên DB đang mở dùng ngay chỉ mục p2. Chống gửi lặp chưa sửa trong V717 (đề xuất ở cuối).
+- Hai phần đầu là đường đọc thiếu chỉ mục: V717 p1 / p2 thêm chỉ mục, **không đổi thân hàm nào, không đổi kết quả câu nào**. Chống gửi
+  lặp chưa sửa trong V717 (đề xuất ở cuối).
 - Kỳ vọng (theo số đo bên dưới): phần đọc của claim giảm khoảng 60–65%, số khối đọc đĩa của claim giảm khoảng 75%.
 
 ## Cách đo (không đổi cấu hình production)
@@ -145,22 +146,20 @@ chung cho Desktop / App Server / Fly bộ cũ, V431 / V682): để đợt sau.
 |---|---|---|---|---|
 | p1 | `CREATE INDEX CONCURRENTLY idx_campaign_details_account_action_created_v717 ON auto_campaign_details (account_id, action_code, created_at)` | ~1,8 GB (hypopg) | không | câu đếm khung giờ của claim (mọi phiên, cả generic plan) và `countLimitDetailsInWindow` của bộ chạy cũ |
 | p2 | `CREATE INDEX CONCURRENTLY idx_campaign_input_data_pending_head_v717 ON auto_campaign_input_data (campaign_id, (id + 0)) WHERE status = 'chờ xử lý' AND COALESCE(is_delete, false) = false` | ~0,2–0,3 GB | không | câu chọn data đầu hàng đợi (phiên mới / custom plan) |
-| p3 | `ALTER FUNCTION public.aka_agent_engine_claim_target_v1(jsonb) COST 100` (giữ nguyên giá trị) | — | **có** | mọi phiên đang mở biên dịch lại claim, dùng p2 ngay |
 
 - p1: chỉ mục không điều kiện vì câu không lọc `is_delete`. Chỉ đổi đường đọc; số đếm, mốc cũ nhất giữ nguyên.
 - p2: khai đúng biểu thức `(id + 0)` nên câu hiện có lấy thứ tự từ chỉ mục mà **không đổi thân claim**; khoá chính vẫn không cho được thứ
   tự này (giữ bảo vệ của V532). Điều kiện từng phần trùng nguyên văn điều kiện của câu. Cùng thứ tự id, cùng điều kiện, cùng
   `FOR UPDATE SKIP LOCKED` nên data được chọn y như trước.
-- **Vì sao cần p3:** generic plan của câu chọn data không dùng p2 (planner ước "1 dòng đủ điều kiện" nên coi sắp là rẻ, kiểm cục bộ).
-  plpgsql chỉ chuyển một câu sang generic plan khi nó rẻ hơn trung bình 5 custom plan đầu; có p2 thì custom plan rẻ (~10–17) hơn
-  generic (~50–200) nên phiên **mới** luôn giữ custom plan và dùng p2. Nhưng phiên đã chuyển generic **trước** khi có p2 thì giữ generic
-  plan cũ (plancache giữ số đo custom / generic qua lần làm mới kế hoạch): kiểm cục bộ 40/40 lần vẫn đi đường cũ. PostgREST mở lại mọi
-  kết nối sau tối đa 30 phút (`db-pool-max-lifetime`; đo 11:35 VN: 71 kết nối, trung vị 146 giây tuổi), nên Desktop / App Server tự được.
-  ChatApi đi qua Supavisor: 23 phiên DB phía sau, trung vị **4,2 giờ** tuổi, lâu nhất 27 giờ, nên có thể giữ đường cũ nhiều giờ. p3 ghi
-  lại dòng `pg_proc` của claim (giữ nguyên mọi giá trị) nên mọi phiên biên dịch lại claim ở lần gọi kế tiếp (kiểm cục bộ: cùng phiên
-  cũ 40/40 lần chuyển sang p2). p1 không cần p3: kế hoạch được làm mới khi có chỉ mục và generic plan của câu đếm cũng chọn p1.
-- Không làm: đổi thân claim (ép custom plan cho riêng câu chọn data). Làm được nếu sau này thấy phiên quay lại generic plan; p3 đủ cho
-  tình trạng đo được.
+- **Bẫy plancache (ghi lại cho lần sau):** generic plan của câu chọn data không dùng p2 (planner ước "1 dòng đủ điều kiện" nên coi sắp
+  là rẻ, kiểm cục bộ). plpgsql chỉ chuyển một câu sang generic plan khi nó rẻ hơn trung bình 5 custom plan đầu; có p2 thì custom plan rẻ
+  (~10–17) hơn generic (~50–200) nên phiên **mới** luôn giữ custom plan và dùng p2. Nhưng phiên đã chuyển generic **trước** khi có p2 thì
+  giữ generic plan cũ (plancache giữ số đo custom / generic qua lần làm mới kế hoạch): kiểm cục bộ 40/40 lần vẫn đi đường cũ, tới khi phiên
+  đóng hoặc dòng `pg_proc` của hàm được ghi lại (`CREATE OR REPLACE`, hay `ALTER FUNCTION` giữ nguyên giá trị; cả hai làm PostgREST nạp
+  lại schema). PostgREST mở lại mọi kết nối sau tối đa 30 phút (`db-pool-max-lifetime`); ChatApi đi qua Supavisor, phiên DB phía sau sống
+  lâu (đo 11:35 VN 04/12: trung vị 4,2 giờ, lâu nhất 27 giờ). Ngày 04/12 V722 thay thân claim lúc 17:29:49, sau p2, nên mọi phiên đã biên
+  dịch lại (đo sau đó: ChatApi 483–537 khối / lần, như Desktop / App Server). p1 không gặp bẫy này: generic plan của câu đếm cũng chọn p1.
+- Không làm: đổi thân claim (ép custom plan cho riêng câu chọn data). Làm được nếu sau này thấy phiên quay lại generic plan.
 
 Ghi thêm của p1 / p2: mỗi dòng lịch sử mới thêm một mục chỉ mục (bảng đang có 12 chỉ mục); p2 chỉ thêm mục cho data vào trạng thái
 "chờ xử lý". `idx_campaign_details_rate_limit` (2 GB) có thể bỏ sau khi p1 chạy ổn và nó không còn lượt quét (đợt sau, cần xem ai còn dùng).
@@ -170,9 +169,8 @@ Ghi thêm của p1 / p2: mỗi dòng lịch sử mới thêm một mục chỉ m
 - [v717-smoke.cjs](../scripts/engine-claim-cost/v717-smoke.cjs) (`LC_ALL=C CHAT_REPO=<akaAgentChatApi> node …`, PG17 Homebrew):
   3 bảng đúng cột + 36 chỉ mục production, dữ liệu sinh theo phân bố production; hai câu là **nguyên văn** thân claim production (kiểm md5
   fixture), chạy trong hàm plpgsql cùng tên biến / kiểu như claim; kế hoạch + số khối lấy bằng `auto_explain` lồng trong hàm ở 3 chế độ
-  (phiên mới mặc định, ép custom, ép generic). 14 nhóm: kết quả mọi lần gọi giống hệt trước / sau / sau khi gỡ; đường đi đúng như mô tả
-  trên; số khối giảm; phiên cũ / p3; chạy lại bị chặn (đã có chỉ mục / sổ migration / chỉ mục INVALID); p3 trên bản claim nguyên văn
-  production (chặn khi sổ đã có, chưa có p2, thân claim khác; giữ nguyên md5 `8d45e070…`, quyền).
+  (phiên mới mặc định, ép custom, ép generic). 13 nhóm: kết quả mọi lần gọi giống hệt trước / sau / sau khi gỡ; đường đi đúng như mô tả
+  trên; số khối giảm; phiên cũ giữ generic plan tới khi hàm được ghi lại; chạy lại bị chặn (đã có chỉ mục / sổ migration / chỉ mục INVALID).
 - [v717-cron-local-test.sh](../scripts/engine-claim-cost/v717-cron-local-test.sh) (pg_cron giả): 34/34 cho các file apply bằng job.
 
 Kết quả, khối / lần ở phiên mới mặc định (ma trận gồm cả khung 1.440 phút, nên "lớn nhất" của câu đếm là tài khoản đông trong khung 24 giờ):
@@ -210,10 +208,7 @@ xuống ~6.400 (~75–80%), bớt I/O ngẫu nhiên cho cả DB. Con số thật
     WHERE NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name = 'migration_v717_engine_claim_cost_p1_details_window_index')
       AND EXISTS (SELECT 1 FROM pg_index x WHERE x.indexrelid = to_regclass('public.idx_campaign_details_account_action_created_v717') AND x.indisvalid);
    ```
-5. **p3** sau p2, ngoài giờ làm việc (cùng đợt với migration DDL khác nếu có): `supabase db query --linked -f migrations/migration_v717_engine_claim_cost_p3_claim_plan_refresh.sql`
-   (khối DO tự kiểm md5 / thuộc tính trước và sau), rồi ghi sổ như bước 4 (không có điều kiện chỉ mục). Bỏ bước này nếu V722 apply cùng
-   tối sau p2 (mục "Liên quan V722").
-6. Kiểm sau apply: chụp lại `stats-snapshot.sql` hai lần trong giờ cao điểm hôm sau, so với bảng "Số đo trước khi sửa" (khối / lần và
+5. Kiểm sau apply: chụp lại `stats-snapshot.sql` hai lần trong giờ cao điểm hôm sau, so với bảng "Số đo trước khi sửa" (khối / lần và
    đọc đĩa / lần của claim theo role; `idx_campaign_details_rate_limit` gần 0 lượt quét; `idx_sms_input_data_campaign_status_schedule`
    và `auto_engine_target_runs_input_v495` giảm mạnh); chạy lại bản dò (`build-probe.py` + 4 lô) để có bảng phần chia sau sửa.
 
@@ -223,17 +218,13 @@ xuống ~6.400 (~75–80%), bớt I/O ngẫu nhiên cho cả DB. Con số thật
 đang chạy, claim của V722 chỉ thêm một biến và một bước dời lịch "chưa tới giờ bắt đầu ngày mới" trả `not_due`; **câu chọn data đầu hàng đợi
 và câu đếm hạn mức khung giờ giữ nguyên từng byte**, nên chỉ mục p1 / p2 dùng như nhau trước và sau V722. Không cần sửa V722:
 
-- Kiểm trước của V722 đòi md5 claim `8d45e070…`: p1 / p2 không đụng hàm; p3 giữ nguyên md5 (`COST 100` mặc định không in trong
-  `pg_get_functiondef`), chủ, quyền, cấu hình. V722 chạy được dù trước đó có hay không có p1 / p2 / p3.
-- `CREATE OR REPLACE` của V722 ghi lại dòng `pg_proc` nên mọi phiên biên dịch lại claim, đúng việc của p3. **V722 apply sau p2 thì bỏ p3**:
-  tối đó chỉ một lần PostgREST nạp lại schema (luật 03/12: gộp các migration DDL).
-- Thứ tự cần giữ: p2 trước V722 (V722 trước p2 thì các phiên biên dịch lại khi chưa có chỉ mục, có thể lại giữ generic plan cũ). Khi đó cần
-  p3 sau p2: kiểm trước của p3 nhận cả thân V722 (`c3f83e2a…`; thử cục bộ trên đúng thân V722: đạt, md5 giữ nguyên).
+- Kiểm trước của V722 đòi md5 claim `8d45e070…`: p1 / p2 không đụng hàm, nên V722 chạy được dù trước đó có hay không có p1 / p2.
+- `CREATE OR REPLACE` của V722 ghi lại dòng `pg_proc` nên mọi phiên biên dịch lại claim (bẫy plancache ở mục Bản sửa). Đã apply đúng thứ tự:
+  p2 17:14:31 → p1 17:25:14 → V722 17:29:49 VN 04/12; đo sau V722 cả ba nơi chạy đều dùng chỉ mục p2.
 - Gỡ V722 trả claim về `8d45e070…` (lại một lần biên dịch lại): p1 / p2 không bị ảnh hưởng.
 
 ## Gỡ
 
-- p3: không có gì để trả ([bản gỡ](../migrations/rollback_v717_engine_claim_cost_p3_claim_plan_refresh.sql) chỉ kiểm và xoá dòng sổ).
 - p2 / p1: `DROP INDEX CONCURRENTLY` ([gỡ p2](../migrations/rollback_v717_engine_claim_cost_p2_input_pending_head_index.sql),
   [gỡ p1](../migrations/rollback_v717_engine_claim_cost_p1_details_window_index.sql)); không khoá đọc / ghi, không nạp lại PostgREST;
   hai câu quay về đường cũ (kết quả không đổi).
