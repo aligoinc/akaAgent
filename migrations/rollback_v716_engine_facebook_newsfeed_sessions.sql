@@ -10,9 +10,9 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2700 AND name = 'fb_newsfeed_init_state' AND md5(code) = '8121f8775f4bdb6c193b3864c7c780d7') THEN
     RAISE EXCEPTION 'Gỡ V716: block 2886 / 2700 (init_state) không đúng bản cần có (md5 8121f8775f4bdb6c193b3864c7c780d7)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e') THEN
-    RAISE EXCEPTION 'Gỡ V716: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 ab2565ca70c512d315582915203a4b4e)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'cc95a232175bb9e85e6a30a58a13f68d')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'cc95a232175bb9e85e6a30a58a13f68d') THEN
+    RAISE EXCEPTION 'Gỡ V716: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 cc95a232175bb9e85e6a30a58a13f68d)';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2891 AND name = '[engine] fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d')
      OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2705 AND name = 'fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d') THEN
@@ -224,9 +224,9 @@ if (result.hasPost !== true) {
 }
 return result
 $v716$
- WHERE id = 2887 AND md5(code) = 'ab2565ca70c512d315582915203a4b4e';
+ WHERE id = 2887 AND md5(code) = 'cc95a232175bb9e85e6a30a58a13f68d';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
- WHERE s.id = 2701 AND e.id = 2887 AND md5(s.code) = 'ab2565ca70c512d315582915203a4b4e';
+ WHERE s.id = 2701 AND e.id = 2887 AND md5(s.code) = 'cc95a232175bb9e85e6a30a58a13f68d';
 UPDATE public.auto_engine_block_copies SET source_md5_at_copy = '0210577bdd0ad903ec293a4c049cd999', engine_md5_at_copy = '0210577bdd0ad903ec293a4c049cd999'
  WHERE engine_block_id = 2887 AND source_block_id = 2701;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v716$

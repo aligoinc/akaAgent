@@ -60,11 +60,11 @@ async function launcher() {
     bundle, fixture: FIXTURE, codeDir: path.join(__dirname, 'newsfeed-v716'), code: a.code || 'v716', seeds,
     speed: Number(a.speed || 60), parallel: Number(a.parallel || 3), maxMinutes: Number(a['max-minutes'] || 45),
     posts: a.posts ? JSON.parse(fs.readFileSync(a.posts, 'utf8')) : [], configs: a.configs ? JSON.parse(fs.readFileSync(a.configs, 'utf8')).configs || [] : [],
-    wrong: a.wrong !== 'false', out: a.out || path.join(dir, 'result.json')
+    wrong: a.wrong !== 'false', dump: a.dump === 'true', out: a.out || path.join(dir, 'result.json')
   }
   const cfgFile = path.join(dir, 'cfg.json')
   fs.writeFileSync(cfgFile, JSON.stringify(cfg))
-  const bin = process.env.ELECTRON_BIN || path.join(ROOT, 'node_modules/electron/dist/electron')
+  const bin = process.env.ELECTRON_BIN || require('electron') // đường dẫn tệp chạy Electron của repo (đúng cho cả macOS / Windows)
   const r = spawnSync(bin, [__filename], { stdio: 'inherit', env: { ...process.env, V716_FUZZ_CFG: cfgFile, ELECTRON_DISABLE_SANDBOX: '1' } })
   if (r.error) throw r.error
   const result = fs.existsSync(cfg.out) ? JSON.parse(fs.readFileSync(cfg.out, 'utf8')) : null
@@ -80,7 +80,7 @@ function electronMain() {
   const fixture = JSON.parse(fs.readFileSync(cfg.fixture, 'utf8'))
   globalThis.__v716Elements = fixture.elements
   const B = require(cfg.bundle)
-  const { makeScenario, createFeedServer, rng } = require('./v716-fuzz-feed.cjs')
+  const { makeScenario, createFeedServer, rng, postProps } = require('./v716-fuzz-feed.cjs')
   const FAIL_REASONS = new Set(['time_up', 'limit_reached', 'no_more_posts', 'reload_failed'])
 
   const blocks = new Map()
@@ -170,6 +170,9 @@ function electronMain() {
     const maxPosts = await win.webContents.executeJavaScript('window.__maxPosts || 0').catch(() => -1)
     win.destroy()
     const r = evaluate({ seed, scn, server, res, vars, trace, elapsedMs: v1 - v0, aborted: ctrl.signal.aborted, maxPosts })
+    // --dump: ghi sự kiện của trang giả và đầu ra các bước chính để soi một kịch bản (chứa nội dung bài mẫu: để ngoài repo).
+    if (cfg.dump) fs.writeFileSync(`${cfg.out}.${seed}.dump.json`, JSON.stringify({ events: server.st.events.filter(e => e.t !== 'dom'), lists: server.st.lists,
+      steps: (res.steps || []).filter(s => ['select_post', 'read_post', 'like_post', 'advance_cursor'].includes(s.nodeId)).map(s => ({ n: s.nodeId, k: s.stepKey, o: s.output })) }, null, 1))
     for (const m of pageErrors) r.violations.push('lỗi JS trên trang giả: ' + m)
     r.ok = r.violations.length === 0
     return r
@@ -217,6 +220,14 @@ function electronMain() {
     const likeEvents = events.filter(e => e.t === 'like' || e.t === 'unlike')
     for (const e of likeEvents) if (e.current !== e.id) v.push(`bấm Thích bài ${e.id} trong khi bài đang xử lý là ${e.current}`)
     for (const e of events.filter(e => e.t === 'comment')) if (e.current !== e.id) v.push(`bình luận bài ${e.id} trong khi bài đang xử lý là ${e.current}`)
+    // Một bài (cùng người đăng + nội dung) chỉ được chọn làm bài đang xử lý một lần trong cả lượt, kể cả sau khi tải lại trang chủ, bài lặp
+    // trong cùng lần tải và bài đăng lại (mã riêng, người đăng + nội dung của bài gốc: src).
+    if (isV716) {
+      const picked = new Map()
+      for (const e of events) if (e.t === 'current') picked.set(e.src ?? e.id, (picked.get(e.src ?? e.id) || 0) + 1)
+      const again = [...picked].filter(([id, n]) => n > 1 && postProps(scn, id).content)
+      if (again.length) v.push(`${again.length} bài bị chọn lại: ${again.slice(0, 5).map(([id, n]) => id + '×' + n).join(', ')}`)
+    }
     // Dòng lịch sử (đầu ra block thích) phải đúng bài đã bấm.
     const okLikeEvents = likeEvents.filter(e => e.t === 'like' || colorOnly)
     if (okLikeEvents.length !== likes.length) v.push(`số lần bấm Thích (${okLikeEvents.length}) khác số dòng "đã like" (${likes.length})`)
@@ -224,8 +235,10 @@ function electronMain() {
       const e = okLikeEvents[i]
       const o = likes[i]
       if (norm(o.targetName) !== norm(e.name)) v.push(`like ${i}: dòng lịch sử ghi người đăng "${o.targetName}" mà bấm bài của "${e.name}"`)
-      const head = norm(e.content).slice(0, 30)
-      if (head && !norm(o.postContent).startsWith(head)) v.push(`like ${i}: nội dung dòng lịch sử khác bài đã bấm`)
+      // So bỏ khoảng trắng: bài nhiều dòng đọc lúc phần nội dung chưa được vẽ thì hai dòng dính liền nhau (bước đọc bài không thuộc bản sửa này).
+      const tight = x => norm(x).replace(/\s/g, '')
+      const head = tight(e.content).slice(0, 26)
+      if (head && !tight(o.postContent).startsWith(head)) v.push(`like ${i}: nội dung dòng lịch sử khác bài đã bấm`)
     }
     const commentEvents = events.filter(e => e.t === 'comment')
     // Báo giới hạn tần suất: block gửi bình luận ném lỗi SAU khi đã gửi nên bình luận cuối không có dòng lịch sử (có từ trước V716).
@@ -287,10 +300,11 @@ function electronMain() {
       seed, ok: bad === 0, violations: v, known,
       metrics: {
         code: cfg.code, layout: f.layout, scroll: f.scroll, trigger: f.loadTrigger, supply: f.supply, prune: f.prune, likeStyle: f.likeStyle, comment: f.commentStyle,
-        minutes: vars.newsfeedTimeMinutes, likeLimit: vars.newsfeedLikeLimit, likeKind: Boolean(vars.newsfeedLikeKind), commentOn: vars.enableComment,
+        lines: f.contentLines, lazy: f.lazyRender, minutes: vars.newsfeedTimeMinutes, likeLimit: vars.newsfeedLikeLimit, likeKind: Boolean(vars.newsfeedLikeKind), commentOn: vars.enableComment,
         status: res.status, endReason: st.endReason, iterations, noPost, sessions, reloads: st.reloads, likes: likes.length, comments: comments.length,
         skippedSeen: st.skippedSeen, loads: server.st.loads, navFails: server.st.navFails, checkpoints: server.st.checkpoints,
-        virtualMinutes: +(elapsedMs / 60000).toFixed(1), maxPosts: Math.max(0, ...events.filter(e => e.t === 'dom').map(e => e.posts)),
+        virtualMinutes: +(elapsedMs / 60000).toFixed(1), stateMinutes: advances.length ? +(Number(advances[advances.length - 1].elapsedMs) / 60000).toFixed(1) : null,
+        stepMinutes: Object.fromEntries(Object.entries(steps.reduce((m, s) => { m[s.nodeId] = (m[s.nodeId] || 0) + (Number(s.durationMs) || 0); return m }, {})).map(([k, x]) => [k, +(x / 60000).toFixed(1)]).filter(([, x]) => x >= 0.3)), maxPosts: Math.max(0, ...events.filter(e => e.t === 'dom').map(e => e.posts)),
         firstSelect: selects[0] ? JSON.stringify(selects[0]).slice(0, 200) : '',
         emptySelects: selects.filter(o => o.hasPost !== true).slice(0, 6)
       }
@@ -308,7 +322,7 @@ function electronMain() {
         try { r = await runScenario(s) } catch (error) { r = { seed: s, ok: false, violations: ['lỗi bộ thử: ' + (error && error.stack || error)], known: [], metrics: {} } }
         results.push(r)
         const m = r.metrics || {}
-        console.log(`${r.ok ? 'OK  ' : 'FAIL'} seed ${s} [${m.code} ${m.layout}/${m.scroll}/${m.trigger}/${m.supply}/${m.prune}/${m.likeStyle}/${m.comment}] ${m.minutes} phút: `
+        console.log(`${r.ok ? 'OK  ' : 'FAIL'} seed ${s} [${m.code} ${m.layout}/${m.scroll}/${m.trigger}/${m.supply}/${m.prune}/${m.likeStyle}/${m.comment}${m.lazy ? '/vẽ trễ' : ''}] ${m.minutes} phút: `
           + `${m.status} ${m.endReason || '-'}, ${m.iterations} vòng (${m.noPost} rỗng), ${m.sessions} phiên, ${m.likes} like, ${m.comments} comment, `
           + `${m.virtualMinutes} phút ảo, ${m.loads} lần tải trang, DOM tối đa ${m.maxPosts}`)
         if (m.iterations <= 2 || !r.ok) console.log('     chọn bài lần đầu: ' + m.firstSelect)

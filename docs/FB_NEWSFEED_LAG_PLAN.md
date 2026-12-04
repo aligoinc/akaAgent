@@ -221,10 +221,13 @@ Kiểm thử lặp (03/12, anh: "Kiểm thử và cải tiến … ít nhất 3 
 - Chạy: `xvfb-run -a node scripts/engine-v2-facebook/v716-fuzz.cjs --seed N --n 18 --posts <mẫu bài ngoài repo> --configs <mẫu cấu hình ngoài repo>`
   (`--code live` để chạy code đang chạy; cần `node node_modules/electron/install.js`). Bài kiểm cũ `v716-smoke.cjs` vẫn 23 / 23.
 
-Chưa làm:
-- Thử thật trên Facebook với tài khoản thử (cuộn dần, nhận "đã thích", tải lại trang chủ giữa phiên) trước hoặc ngay sau khi apply.
-- Apply V716 (chờ anh bảo). Kiểm lại sổ migration ngay trước khi apply (V716 lúc viết chưa ai dùng; sổ tới V710).
+Chưa làm (tình trạng mới nhất ở mục 9):
+- Thử thật trên Facebook với tài khoản thử (cuộn dần, nhận "đã thích", tải lại trang chủ giữa phiên) trước khi apply.
+- Apply V716 (sau khi thử thật). Kiểm lại sổ migration ngay trước khi apply.
 - Đo sau apply theo mục 4 (bước chọn bài < 10 giây, ≤ 3 vòng không có bài mỗi phiên, số like so với số đặt), hỏi lại khách Quý sau 2–3 ngày.
+
+Đổi số 04/12: bản này viết là V711; sổ production đã có `migration_v711_engine_facebook_group_post_page_check` (apply 03/12) nên đổi thành V716
+(đổi số trong bộ sinh rồi sinh lại; code block không ghi số migration nên md5 block không đổi vì đổi số).
 
 ## 8. Còn gì làm app giật ngoài phần V716 sửa (03/12/2026, anh hỏi "còn điều gì khiến app bị giật lag nữa không")
 
@@ -277,3 +280,62 @@ Kết luận: với khách này, lượt newsfeed dài là nguyên nhân chính,
 - Bước 2, vào bản Desktop kế tiếp (đợt 2, đưa việc giảm tốc độ vẽ lên trước): ghi RAM / CPU vào presence (2a); cửa sổ ẩn tắt tiếng (2b) và vẽ
   10 hình/giây (trước là 2f, phải thử thật trên Facebook xem bài có tải thêm bình thường không); huỷ cửa sổ ẩn khi tài khoản không còn việc (2c).
 - Bước 3, sau 2–3 ngày có số đo: quyết giới hạn số tài khoản chạy cùng lúc (2e) và tab Trình duyệt (đợt 3).
+
+## 9. Bước 1 (04/12/2026, anh: "Đẩy lên nhánh riêng. Làm bước 1 ở nhánh riêng này")
+
+Nhánh `claude/fb-newsfeed-v711` (tên nhánh giữ số cũ; migration đã đổi thành V716). **Chưa apply production, chưa thử trên Facebook thật.**
+
+### 9.1 Đã làm
+
+- Đổi số V711 → V716 (sổ production đã có V711 của bản khác), gộp `dev_3` mới vào nhánh.
+- Phần kiểm trước của V716 chạy trên production trong giao dịch chỉ đọc (04/12): đạt. 10 block, sổ chép block, dòng danh mục bước 21 còn đúng bản đã
+  đọc 03/12; workflow 325 / 238 và 4 element newsfeed không đổi; sổ chưa có V716.
+- Thử phần đọc trang của V716 trên **DOM Facebook thật đã lưu** (`scripts/engine-v2-facebook/v716-real-dom-check.cjs <thư mục DOM ngoài repo>`):
+  5 trang lấy chỉ đọc từ `auto_desktop_diagnostic_doms` (3 trang chủ của 3 khách, bản app 10.8.0–11.0.0, chụp lúc chuyển danh tính; 2 trang cá nhân).
+  Trang phục vụ lại ở đúng địa chỉ `https://www.facebook.com/` trong Chromium, chạy nguyên code block (chọn bài → đọc bài → thích → cuối vòng).
+  - Trang chủ thật không có `role=feed`; bài khớp nhánh `//*[@class='x1lliihq']//*[@class='x1lliihq']` của XPath bài. Mỗi trang chỉ mới có 1 bài (trang
+    vừa mở vài giây). Cả 3 bài: V716 chọn đúng bài, đọc được tên + nội dung, bấm đúng nút "Bày tỏ cảm xúc Thích về bài viết của …" của chính bài, đúng
+    một lần; sau khi tải lại trang (cùng bài hiện lại) không chọn lại.
+  - Trang cá nhân (không phải nơi lướt newsfeed): XPath bài khớp cả khung trống; V716 không chọn phần tử nào không có tên người đăng, bản đang chạy
+    chọn cả 4 (có 1 phần tử `span` và 2 khung rỗng).
+  - **Lỗi tìm ra trên DOM thật, đã sửa:** khoá nhận ra bài dùng `innerText`, mà `innerText` của cùng một bài cho chữ khác nhau tuỳ lúc phần nội dung
+    đã được vẽ hay chưa (bài nhiều dòng: có / không có khoảng trắng giữa hai dòng; cả 3 bài thật đều lệch trong 114 ký tự đầu). Cùng một bài ra hai khoá
+    nên bị chọn lại sau khi tải lại trang chủ (thích lại / bình luận lại bài đã xử lý). Nay khoá đọc bằng `textContent` và bỏ hết khoảng trắng.
+- Bộ kiểm thử lặp thêm đúng tình huống này: nội dung nhiều dòng, phần nội dung chỉ vẽ khi bài gần khung nhìn, và điều kiện mới "một bài chỉ được chọn
+  một lần trong cả lượt" (trang giả báo mỗi lần một bài được đánh dấu đang xử lý). Trên code trước khi sửa, điều kiện mới bắt được lỗi ở kịch bản 8002.
+- Chạy tiếp các vòng với bộ thử mới tìm thêm **một lỗi nữa, đã sửa** (kịch bản 14000): bài không có tên người đăng của chính nó nhưng có bình luận
+  hiện bên dưới (`role=article`, không khớp XPath bài) mà tên người bình luận nằm trong thẻ tiêu đề thì block lấy tên người bình luận làm người đăng,
+  dòng lịch sử ghi sai tên. Nay mọi `role=article` nằm trong bài đều tính là phần lồng (tên / nút Thích trong đó không phải của bài), như block thích.
+- Ba lỗi của chính bộ thử cũng được sửa: trang chặn giả thiếu đồng hồ tăng tốc (lượt chạy bị tính quá giờ); bài đăng lại và bản lặp của nó trùng mã
+  (báo nhầm "thích hai lần"); so nội dung dòng lịch sử nay bỏ khoảng trắng (bài nhiều dòng đọc lúc chưa vẽ thì hai dòng dính liền; bước đọc bài
+  không thuộc V716).
+- Các vòng 04/12 (18 kịch bản mỗi vòng, hạt giống mới): vòng 8–14 còn tìm ra lỗi (2 lỗi của V716 ở trên, 3 lỗi của bộ thử), **vòng 16–18 sạch liền**
+  với code và bộ thử cuối cùng (54 kịch bản, 0 vi phạm; vòng 18 dùng mẫu bài thật thứ hai). Đối chứng code đang chạy trên cùng bộ thử (9 kịch bản):
+  5 / 9 hỏng, 24 vi phạm. `v716-smoke.cjs` 23 / 23, `v716-real-dom-check.cjs` 5 trang 0 vi phạm sau lần sửa cuối.
+- md5 V716 sau các lần sửa: migration `8a0b74cc…`, block chọn bài (2887 / 2701) đổi, 4 block còn lại như 03/12.
+- Script thử thật `scripts/engine-v2-facebook/v716-live-check.cjs` (mục 9.2).
+
+### 9.2 Thử thật trên Facebook (chưa chạy: cần máy có tài khoản Facebook thử)
+
+Phiên cloud không có tài khoản Facebook và không nối được máy của anh, nên bước này chưa chạy. Chạy trên máy có checkout nhánh này + `node_modules`:
+
+```bash
+node scripts/engine-v2-facebook/v716-live-check.cjs --minutes 30 --likes 2
+```
+
+- Không chạm DB, không cần app akaAgent (tắt hay mở đều được): script dựng đúng bộ chạy workflow của app với workflow 325 production và 5 block V716,
+  cửa sổ ẩn cấu hình như app. Lần đầu hiện một cửa sổ Facebook để đăng nhập **tài khoản thử** (phiên lưu ở `~/.aka-agent-v716-live`).
+- Lượt thử bấm Thích thật tối đa `--likes` bài (cách nhau ít nhất 5 bài đọc được), không bình luận, lướt đủ số phút đặt. `--likes 0` = chỉ lướt.
+  `--code live` chạy code đang chạy trên production để đối chứng. `--show` dùng cửa sổ thường để nhìn.
+- In từng bài (thời gian chọn bài, số bài / số phần tử trên trang, đã thích hay bỏ qua vì đã thích từ trước, hết phiên, nghỉ, tải lại) và bảng tổng kết;
+  tự kiểm: không bấm vào nút đang ở trạng thái đã thích, chỉ bấm nút của bài đang xử lý, sau khi bấm 2,5 giây nút phải chuyển sang đã thích (chưa chuyển
+  thì ghi chú để nhìn lại), không chọn lại bài, không quay rỗng, phiên ≤ 30 bài, nghỉ 20–90 giây trước khi tải lại, không quá giờ đặt. Kèm số đo trang:
+  bộ nhớ, CPU của trang và của tiến trình chính, số video đang phát (phục vụ bước 2).
+- Kết quả cần xem trước khi apply: (1) tải lại trang chủ giữa lượt có chạy và bài sau đó vẫn tải thêm bình thường trong cửa sổ ẩn; (2) nút Thích của
+  Facebook thật có đổi nhãn sau khi thích như block giả định không (chạy lần hai để gặp lại bài đã thích); (3) thời gian chọn bài và bộ nhớ trang có giữ
+  ổn định qua các phiên.
+- Đã thử máy móc của script trên trang giả cục bộ (`--url`, chỉ dùng để thử script).
+
+### 9.3 Sau khi thử thật đạt
+
+Apply V716 (kiểm lại sổ ngay trước khi apply), ghi biên nhận, đo theo mục 4 trong 2–3 ngày, hỏi lại khách Quý.

@@ -104,7 +104,11 @@ function makeScenario(seed, { pool = [], configs = [], wrong = true, maxMinutes 
     navFail: pick(r, [0, 0, 0, 0.12]),
     aiYes: pick(r, [0.2, 0.6, 0.9]),
     aiError: pick(r, [0, 0.05, 0.2]),
-    prepared: chance(r, 0.6)
+    prepared: chance(r, 0.6),
+    // Nội dung bài nhiều dòng (mỗi dòng một khối: chữ đọc theo innerText có khoảng trắng giữa hai dòng, theo textContent thì không) và
+    // phần nội dung chỉ được vẽ khi bài gần khung nhìn (bài chưa vẽ thì innerText trả như textContent). Thấy trên DOM Facebook thật 04/12.
+    contentLines: pick(r, [0, 0.5, 0.9]),
+    lazyRender: chance(r, 0.4)
   }
   return { seed, feed, vars: makeVars(r, configs, { wrong, maxMinutes }), posts }
 }
@@ -123,6 +127,7 @@ function postProps(scn, id) {
     content: chance(r, f.textless) ? '' : src.content,
     skeleton: head !== null && chance(r, f.skeleton),
     seeMore: chance(r, f.seeMore),
+    lines: chance(r, f.contentLines || 0),
     noLike: chance(r, f.noLike),
     likedBefore: chance(r, f.likedBefore),
     likeStyle: f.likeStyle === 'mixed' ? pick(r, ['label', 'pressed', 'reactionLabel']) : f.likeStyle,
@@ -149,9 +154,11 @@ function createFeedServer(scn) {
     if (f.supply === 'finite') st.budget -= fresh
     for (let i = 0; i < fresh; i++) {
       let id = st.nextId++
-      if (id > 3 && chance(r, f.repost)) st.reposts = (st.reposts || 0) + 1, ids.push(-id) // bài đăng lại: cùng người, cùng nội dung bài khác
-      else ids.push(id)
-      if (chance(r, f.dupInLoad)) ids.push(id)
+      // Bài đăng lại: cùng người, cùng nội dung bài khác. Bài lặp trong cùng lần tải là bản sao của đúng bài vừa thêm (kể cả bài đăng lại).
+      const raw = id > 3 && chance(r, f.repost) ? -id : id
+      if (raw < 0) st.reposts = (st.reposts || 0) + 1
+      ids.push(raw)
+      if (chance(r, f.dupInLoad)) ids.push(raw)
     }
     return ids
   }
@@ -161,7 +168,7 @@ function createFeedServer(scn) {
     if (load > 0 && chance(r, f.checkpointLoad)) {
       st.checkpoints++
       st.lists.push([])
-      return { html: '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Facebook</title></head><body><div role="main"><h2>Bạn tạm thời bị chặn</h2></div></body></html>' }
+      return { html: '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Facebook</title>' + speedScript(Number(scn.speed || 1)) + '</head><body><div role="main"><h2>Bạn tạm thời bị chặn</h2></div></body></html>' }
     }
     const ids = nextIds(load)
     st.lists.push(ids.map(Math.abs))
@@ -185,18 +192,9 @@ function createFeedServer(scn) {
   return { st, page, event }
 }
 
-function feedHtml(load, posts, scn) {
-  const f = scn.feed
-  const SPEED = Number(scn.speed || 1)
-  const data = JSON.stringify({ load, posts, f }).replace(/</g, '\\u003c')
-  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Facebook</title>
-<style>
-body{margin:0;font:14px sans-serif;${f.scroll === 'inner' ? 'overflow:hidden;height:100vh' : ''}}
-#scroller{${f.scroll === 'inner' ? 'height:100vh;overflow-y:auto' : ''}}
-.p{border-bottom:1px solid #ccc;box-sizing:border-box;padding:8px;overflow:hidden}
-.liked{color:#1877f2}
-</style>
-<script>
+// Đồng hồ và hẹn giờ của trang trôi nhanh SPEED lần (mọi trang giả, kể cả trang chặn, phải có: không thì block chờ theo giờ thật).
+function speedScript(SPEED) {
+  return `<script>
 (() => {
   const st = window.setTimeout.bind(window);
   const si = window.setInterval.bind(window);
@@ -208,7 +206,21 @@ body{margin:0;font:14px sans-serif;${f.scroll === 'inner' ? 'overflow:hidden;hei
   window.Date = class extends RD { constructor(...a) { if (a.length === 0) super(vnow()); else super(...a) } static now() { return Math.round(vnow()) } };
   performance.now = () => p0 + (pn() - p0) * ${SPEED};
 })();
-</script></head><body>
+</script>`
+}
+
+function feedHtml(load, posts, scn) {
+  const f = scn.feed
+  const SPEED = Number(scn.speed || 1)
+  const data = JSON.stringify({ load, posts, f }).replace(/</g, '\\u003c')
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Facebook</title>
+<style>
+body{margin:0;font:14px sans-serif;${f.scroll === 'inner' ? 'overflow:hidden;height:100vh' : ''}}
+#scroller{${f.scroll === 'inner' ? 'height:100vh;overflow-y:auto' : ''}}
+.p{border-bottom:1px solid #ccc;box-sizing:border-box;padding:8px;overflow:hidden}
+.liked{color:#1877f2}
+</style>
+${speedScript(SPEED)}</head><body>
 <div role="navigation"><a href="/">Trang chủ</a></div>
 <div id="scroller" role="main"><div id="spacer"></div><div id="feedwrap"></div><div id="loading" style="height:220px">Đang tải...</div></div>
 <script>
@@ -294,6 +306,7 @@ body{margin:0;font:14px sans-serif;${f.scroll === 'inner' ? 'overflow:hidden;hei
     if (isArticle) el.classList.add('p');
     if (!isArticle) el.setAttribute('style', 'border-bottom:1px solid #ccc;padding:8px;overflow:hidden');
     el.dataset.fakeId = String(p.id);
+    if (p.repostOf) el.dataset.fakeSrc = String(p.repostOf); // bài đăng lại: mang mã riêng nhưng người đăng + nội dung của bài gốc
     el.style.height = p.height + 'px';
     if (p.head && !p.skeleton) el.insertAdjacentHTML('beforeend', headerHtml(p));
     else if (p.head) {
@@ -310,7 +323,18 @@ body{margin:0;font:14px sans-serif;${f.scroll === 'inner' ? 'overflow:hidden;hei
         sm.addEventListener('click', () => { msg.textContent = p.content; });
         msg.appendChild(sm);
       }
+      if (p.lines && !short && p.content.length > 50) {
+        // Dòng đầu 34–60 ký tự (30 ký tự đầu vẫn liền nhau), các dòng sau ngắt ở khoảng trắng.
+        const words = p.content.split(' ');
+        const chunks = []; let curLine = '';
+        for (const w of words) {
+          if (curLine && (curLine + ' ' + w).length > (chunks.length ? 40 : 34 + (p.id % 20))) { chunks.push(curLine); curLine = w; } else curLine = curLine ? curLine + ' ' + w : w;
+        }
+        if (curLine) chunks.push(curLine);
+        msg.innerHTML = chunks.map(c => '<div>' + esc(c) + '</div>').join('');
+      }
       const outer = document.createElement('div'); outer.setAttribute('dir', 'auto'); outer.appendChild(msg); el.appendChild(outer);
+      if (f.lazyRender) { outer.style.display = 'none'; outer.dataset.lazy = '1'; }
     } else {
       el.insertAdjacentHTML('beforeend', '<div class="img">[ảnh]</div>');
     }
@@ -353,8 +377,26 @@ body{margin:0;font:14px sans-serif;${f.scroll === 'inner' ? 'overflow:hidden;hei
     }
     document.getElementById('spacer').style.height = removed + 'px';
   }
+  function renderNear() {
+    if (!f.lazyRender) return;
+    for (const o of container.querySelectorAll('[data-lazy]')) {
+      const host = o.closest('[data-fake-id]');
+      if (!host) continue;
+      const r = host.getBoundingClientRect();
+      o.style.display = r.bottom > -100 && r.top < viewH() * 0.6 ? '' : 'none';
+    }
+  }
+  if (f.lazyRender) setInterval(renderNear, 400);
+  // Báo mỗi lần một bài được đánh dấu là bài đang xử lý (để bắt bài bị chọn lại).
+  new MutationObserver(list => {
+    for (const m of list) {
+      const el = m.target;
+      if (el.getAttribute && el.getAttribute('data-aka-newsfeed-current') === '1' && el.dataset.fakeId) send({ t: 'current', id: Number(el.dataset.fakeId), src: Number(el.dataset.fakeSrc || el.dataset.fakeId) });
+    }
+  }).observe(container, { subtree: true, attributes: true, attributeFilter: ['data-aka-newsfeed-current'] });
   function onScroll() {
     prune();
+    renderNear();
     const last = container.lastElementChild;
     if (!loading && next < D.posts.length && (!last || last.getBoundingClientRect().bottom < viewH() + 800)) {
       loading = true;
@@ -369,6 +411,7 @@ body{margin:0;font:14px sans-serif;${f.scroll === 'inner' ? 'overflow:hidden;hei
   scroller.addEventListener('scroll', onScroll, { passive: true });
   if (f.loadTrigger === 'observer') setInterval(onScroll, 1000);
   append(f.initial);
+  renderNear();
 })();
 </script></body></html>`
 }

@@ -180,6 +180,8 @@ const result = await page.evaluate(String.raw`
     const info = new Map();
     for (const p of all) {
       const nested = all.filter(q => q !== p && p.contains(q));
+      // Bình luận hiện dưới bài là role=article, có thể không khớp XPath bài: tên / nút Thích trong đó cũng không phải của bài.
+      for (const a of p.querySelectorAll('[role="article"]')) if (a !== p && !nested.includes(a)) nested.push(a);
       const inNested = el => nested.some(q => q.contains(el));
       const authors = xpathAll(authorSelector, p);
       const own = authors.find(a => !inNested(a)) || null;
@@ -204,13 +206,15 @@ const result = await page.evaluate(String.raw`
       return norm(href).toLowerCase();
     }
   }
+  // Chữ làm khoá: đọc bằng textContent và bỏ hết khoảng trắng. innerText đổi theo việc phần tử đang được vẽ hay chưa (bài nhiều dòng: có /
+  // không có khoảng trắng giữa hai dòng) nên cùng một bài ra hai khoá và bị chọn lại sau khi tải lại trang.
+  function keyText(el) { return String(el ? el.textContent : '').replace(/\s+/g, ''); }
   function postKey(post) {
     const author = authorKey(post);
     if (!author) return '';
-    const contentEl = xpathOne(contentSelector, post);
-    const text = norm(contentEl ? (contentEl.innerText || contentEl.textContent) : '').slice(0, 80);
+    const text = keyText(xpathOne(contentSelector, post)).slice(0, 80);
     if (text) return author + '|' + text;
-    return author + '|#' + norm(post.innerText || post.textContent).slice(0, 120);
+    return author + '|#' + keyText(post).slice(0, 120);
   }
   function clearCurrent() {
     try {
@@ -378,7 +382,7 @@ $v716$
  WHERE id = 2887 AND md5(code) = '0210577bdd0ad903ec293a4c049cd999';
 UPDATE public.auto_blocks s SET updated_at = now(), code = e.code FROM public.auto_blocks e
  WHERE s.id = 2701 AND e.id = 2887 AND md5(s.code) = '0210577bdd0ad903ec293a4c049cd999';
-UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'ab2565ca70c512d315582915203a4b4e', engine_md5_at_copy = 'ab2565ca70c512d315582915203a4b4e'
+UPDATE public.auto_engine_block_copies SET source_md5_at_copy = 'cc95a232175bb9e85e6a30a58a13f68d', engine_md5_at_copy = 'cc95a232175bb9e85e6a30a58a13f68d'
  WHERE engine_block_id = 2887 AND source_block_id = 2701;
 UPDATE public.auto_blocks SET updated_at = now(), code = $v716$
 const state = vars.newsfeedState || {}
@@ -618,9 +622,9 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2700 AND name = 'fb_newsfeed_init_state' AND md5(code) = '8121f8775f4bdb6c193b3864c7c780d7') THEN
     RAISE EXCEPTION 'V716 postflight: block 2886 / 2700 (init_state) không đúng bản cần có (md5 8121f8775f4bdb6c193b3864c7c780d7)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e')
-     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'ab2565ca70c512d315582915203a4b4e') THEN
-    RAISE EXCEPTION 'V716 postflight: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 ab2565ca70c512d315582915203a4b4e)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2887 AND name = '[engine] fb_newsfeed_select_next_post' AND md5(code) = 'cc95a232175bb9e85e6a30a58a13f68d')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2701 AND name = 'fb_newsfeed_select_next_post' AND md5(code) = 'cc95a232175bb9e85e6a30a58a13f68d') THEN
+    RAISE EXCEPTION 'V716 postflight: block 2887 / 2701 (select_next_post) không đúng bản cần có (md5 cc95a232175bb9e85e6a30a58a13f68d)';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2891 AND name = '[engine] fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d')
      OR NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2705 AND name = 'fb_newsfeed_like_post' AND md5(code) = 'a05d65bfccf999e7f838f8083a9d975d') THEN
