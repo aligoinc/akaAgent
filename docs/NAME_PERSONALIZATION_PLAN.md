@@ -1,8 +1,20 @@
 # Cá nhân hoá nội dung theo Tên, Họ, Tên đệm: phương án
 
-04/12/2026. Chỉ là phương án: chưa code, chưa đổi production, chưa mở PR. Đọc code ở akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`fba3f1e`). Số đo lấy từ production bằng câu chỉ đọc; mẫu tên không vào repo. Mọi tên ví dụ trong tài liệu là tên bịa.
+04/12/2026. Anh đã chốt (mục 0) và cho code; code trên nhánh `claude/name-personalization` ở cả ba repo, chưa merge, chưa apply V718, chưa deploy / build, chưa mở PR. Đọc code ở akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`fba3f1e`). Số đo lấy từ production bằng câu chỉ đọc; mẫu tên không vào repo. Mọi tên ví dụ trong tài liệu là tên bịa.
 
 Khách phàn nàn tin ra "Chào anh Nguyễn Văn An" thay vì "Chào anh An". Hôm nay chỉ có biến cả tên (`#{FULL_NAME}`, `#{ORIGINAL_NAME}`, `#{INPUT_FULLNAME}`), không có cách lấy riêng phần tên. Tài liệu này nối tiếp `docs/ZALO_VIDEO_UID_GROUP_NAME_PLAN.md` mục 4 và `docs/ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md` mục 3; anh đã chọn hướng biến mới.
+
+## 0. Anh đã chốt và tình trạng (04/12/2026)
+
+Anh chốt: làm luôn Facebook và hai bot (bot từ khoá, bot sự kiện) trong đợt 1; không có ô sửa tên từng người / cột "Tên gọi" (Q6); không công tắc, bật cho mọi khách (Q7); tên ghép "… Anh" lấy 2 chữ ("Tuấn Anh", Q3); còn lại theo đề xuất (ba biến; nguồn tên theo bảng 2.2; máy cũ tạm dừng chiến dịch; nhắn group và gửi dạng chia sẻ chặn lúc lưu). Mục 4.3 (công tắc) và mục 8 đã hết hiệu lực.
+
+Đã code (chưa merge):
+
+- akaAgent: `src/shared/personName.ts` (+ bản chép engine), bộ điền `campaignContentTemplate.ts`, bộ kiểm cú pháp, form Desktop, bot từ khoá / bot sự kiện, Facebook; `SEND_EXCLUSION_RUNNER_VERSION` = 2. [V718](../migrations/migration_v718_name_tokens_runner_guard.sql) (chưa apply; DDL nên apply ngoài giờ làm việc): thân hàm kiểm lúc nhận lượt (dựng trên V666) tạm dừng chiến dịch có biến tên khi bộ chạy < 2, câu cho Desktop và cho Zalo Server khác nhau; bot sự kiện / bot từ khoá với bộ chạy cũ thì DB đổi `#{FIRST_NAME}` thành `#{FULL_NAME}` và bỏ `#{LAST_NAME}` / `#{MIDDLE_NAME}` (không dừng bot). Kiểm `bash scripts/name-personalization/v718-smoke.sh` (PG16, 13 PASS), `node scripts/name-personalization/*-smoke.cjs`.
+- akaAgentWebApp: campaign-core (bộ điền, `personName.ts`, xem trước người nhận, menu cá nhân hoá nhóm "Tên, Họ, Tên đệm"), form Web / iOS, SMS và gọi tự động (API điền lúc lưu), bot sự kiện, Quy trình.
+- ChatApi: chép lõi engine + `runtime-protocol` (bộ điền, `personName.ts`, phiên bản bộ chạy 2). Bộ cũ ChatApi trên Fly cố ý KHÔNG báo phiên bản 2 (báo ≥ 1 là bỏ qua chặn loại trừ gửi của V666), nên chiến dịch có biến tên chạy bộ cũ trên Fly sẽ bị tạm dừng.
+
+Thứ tự đưa lên: apply V718 (ngoài giờ) → deploy ChatApi (`worker`) và API / Web → phát hành Desktop / App Server → iOS.
 
 ## 1. Kết luận ngắn
 
