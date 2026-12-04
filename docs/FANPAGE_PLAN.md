@@ -48,7 +48,9 @@ Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa a
   - **Ảnh** (anh đồng ý 04/12): mất mạng / Facebook lỗi tạm thời (HTTP 5xx, mã 1, 2) khi mở trang Business, lấy mã Page, tải ảnh tạm thì gửi lại
     (nghỉ 2, 10, 30 giây), vẫn lỗi thì NET01 `not_committed` (data về hàng đợi, không tính lượt): "Đăng bài lên Page "…" bị gián đoạn vì mất mạng.
     Chưa đăng, Page này chạy lại sau." / "Facebook đang lỗi tạm thời khi nhận bài ở Page "…". …" / "Không mở được trang Facebook Business vì
-    mất mạng. Chưa đăng lên Page "…", Page này chạy lại sau." (câu mới, chưa duyệt). Lỗi ở bước đăng bài (`/feed`) vẫn đóng "thất bại" như cũ (mạng
+    mất mạng. Chưa đăng lên Page "…", Page này chạy lại sau." Ba câu này chỉ nằm ở kết quả nội bộ (`auto_engine_outcomes.signal`), khách không thấy:
+    chính sách NET01 của `fb_post_page` (id 497, V659) dùng câu riêng không chèn `{message}`, nên tiến trình hiện "⚠️ … "<Page>": Kết nối mạng bị gián
+    đoạn, tạm ngưng tài khoản tới HH:MM DD/MM (NET01)" và ghi chú chiến dịch "⏳ Kết nối mạng bị gián đoạn, chạy tiếp lúc … (NET01)" (đọc production 04/12). Lỗi ở bước đăng bài (`/feed`) vẫn đóng "thất bại" như cũ (mạng
     rớt lúc đó có thể Facebook đã đăng, đăng lại dễ thành hai bài). Không lỗi thì ảnh gọi Facebook y bản đang chạy.
 - 5 mã mới + chính sách (`fb_post_page`, nguồn `v719`), thêm vào `engine.error_watch.knownCodes`.
 - Apply được trước khi phát hành Desktop: nhánh ảnh không lỗi chạy y bản cũ trên Desktop cũ (bài kiểm so từng lời gọi), ảnh lỗi trước bước đăng
