@@ -34,7 +34,7 @@ lại `packages/database/src/campaignNextDayStart.ts`.
 | "Lý do đang chờ" Desktop ([campaignPendingReasonService.ts](../src/main/services/campaignPendingReasonService.ts)) | Bỏ tích cũng là "Đang chờ hệ thống cập nhật lịch chạy ngày mới" khi lịch còn của hôm qua |
 | Thông tin chiến dịch Desktop | Dòng "Ngày mới tiếp tục chạy vào giờ" |
 | akaAgentWebApp (Web bản 1, bản 2, form Facebook, iOS, API) | Xem nhánh `claude/next-day-start-time` của akaAgentWebApp |
-| DB: [V722](../migrations/migration_v722_campaign_next_day_start_claim.sql) (anh: "ok edit luôn đi", 04/12; chưa apply) | Hai hàm nhận lượt chặn chiến dịch mở lại giữa đêm chạy trước X (dưới đây) |
+| DB: [V722](../migrations/migration_v722_campaign_next_day_start_claim.sql) (anh: "ok edit luôn đi", 04/12; **đã apply akachat 17:29:50 VN 04/12**, sổ `20261204102949`, [biên nhận](../migrations/snapshots/campaign-next-day-start-v722/apply-receipt.json)) | Hai hàm nhận lượt chặn chiến dịch mở lại giữa đêm chạy trước X (dưới đây) |
 
 ### V722: hai hàm nhận lượt
 
@@ -59,8 +59,8 @@ V722 (sinh bằng `node scripts/build-v722-sql.cjs` từ thân production đọc
 tích của các bản đó tới 00:00 vẫn là lịch hôm qua, lượt nhận đầu tiên sau 00:00 sẽ dời sang 08:00. Phần Desktop bản cũ vẫn giữ: có giờ dừng
 + bỏ tích thì 00:00 đóng data sau ngày đầu (#784) tới khi cập nhật app.
 
-Apply ngoài giờ làm việc (thay thân hàm làm PostgREST nạp lại schema). V717 (nhánh `claude/engine-claim-cost-20261204`, chưa apply) p3 đòi
-md5 cũ của engine claim: apply V717 trước V722; nếu V722 apply sau V717 p2 thì bỏ p3 (thay thân hàm cũng làm mới kế hoạch). Gỡ:
+Đã apply 17:29:50 VN 04/12 theo yêu cầu ("apply luôn bây giờ đi", giữa giờ đông khách): PostgREST truy vấn schema 7,8 s, 2 lỗi 500 hết 3 s
+của Desktop, 0 lỗi 503. V717 p1 / p2 đã apply trước đó; p3 không cần chạy (V722 thay thân claim engine đã làm mới kế hoạch). Gỡ:
 `migrations/rollback_v722_campaign_next_day_start_claim.sql` (chiến dịch đã dời lịch giữ lịch đó).
 
 ## Giới hạn
@@ -121,4 +121,5 @@ trong đêm).
 
 ChatApi `worker` → App Server trên VPS → Web → phát hành Desktop → iOS, V722 ngoài giờ làm việc. Mỗi nơi có hành vi mới ngay khi lên bản
 mới. V722 đổi hành vi cho mọi bản app ngay khi apply (chiến dịch bỏ tích nghỉ 00:00–08:00 từ đêm kế), nên apply sau khi Web / Desktop có ô
-giờ X để khách muốn chạy đêm tự đặt 00:00 được.
+giờ X để khách muốn chạy đêm tự đặt 00:00 được. Anh chọn apply trước (04/12 17:29 VN): từ 00:00 VN 05/12 tới khi Web / Desktop có ô X,
+mọi chiến dịch bỏ tích chạy tiếp lúc 08:00 và khách chưa tự đổi được.
