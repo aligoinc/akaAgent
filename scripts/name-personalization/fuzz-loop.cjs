@@ -232,11 +232,11 @@ function makeTruthName() {
       words = [h, g, t]; truth = { last: h, middle: '', first: g }; break
     }
     case 'west4cc': {
-      // Tên hai chữ rồi hai họ, họ cuối không làm tên ("Kim Loan Võ Nguyễn" -> Kim Loan).
+      // Tên hai chữ rồi hai họ, họ cuối không làm tên ("Kim Loan Võ Nguyễn" -> Loan, tên đệm Võ Kim; "Phương Anh Đặng Đỗ" -> Phương Anh).
       const clash = x => STRONG.some(y => stripMarks(y).toLowerCase() === stripMarks(x).toLowerCase()) || ['van', 'thi'].includes(stripMarks(x).toLowerCase())
       const a = chance(0.4) ? pick(ANH_GIVEN.filter(x => !clash(x.split(' ')[0]))).split(' ') : [pick(MIDDLE.filter(x => x !== 'Anh' && !clash(x))), pick(GIVEN.filter(x => !clash(x)))]
       const s2 = pick(STRONG.filter(x => !O.strongGiven.includes(x))); const t = pick(['Nguyễn', 'Trần', 'Phạm', 'Bùi', 'Đỗ', 'Ngô'].filter(x => x !== s2))
-      words = [...a, s2, t]; truth = { first: a.join(' '), middle: s2, last: t }; break
+      words = [...a, s2, t]; truth = a.length === 2 && ANH_GIVEN.includes(a.join(' ')) ? { first: a.join(' '), middle: s2, last: t } : { first: a[1], middle: `${s2} ${a[0]}`, last: t }; break
     }
     case 'anhAfterVan': {
       // Văn / Thị + "Anh": tên một chữ "Anh" ("Nguyễn Văn Anh"), kể cả sau hai họ phổ biến ("Lê Nguyễn Thị Anh").
@@ -567,10 +567,11 @@ function oracleSplit(raw, assumeMarked = false) {
     && !headIn(O.strong) && words.every(oracleSyllable)) return fixed({ first: words[3], middle: words[2], last: words[1], kind: 'surname_first' })
   if ((n === 3 || (n === 4 && (!headIn(O.surnames) || headIn(O.givenLike)))) && isIn(words[1], O.strong) && isIn(words[2], O.western) && secondSure
     && !headIn(O.strong) && !isIn(words[0], O.western) && words.every(oracleSyllable)) return fixed({ first: words[0], middle: words.slice(2).join(' '), last: words[1], kind: 'surname_last' })
-  // 8i. Có dấu, tên hai chữ rồi hai họ, họ cuối không làm tên ("Kim Loan Võ Nguyễn"): Tên là hai chữ đầu.
+  // 8i. Có dấu, tên hai chữ rồi hai họ, họ cuối không làm tên ("Kim Loan Võ Nguyễn" = Nguyễn Võ Kim Loan): đảo lại rồi tách.
   if (n === 4 && marked && !headIn(O.strong) && isIn(words[2], O.strong) && !isIn(words[2], O.strongGiven) && isIn(words[3], O.notGivenSurnames)
     && !isIn(words[1], O.strong) && !isIn(words[0], O.western) && !isIn(words[1], O.western) && words.every(oracleSyllable)) {
-    return fixed({ first: `${words[0]} ${words[1]}`, middle: words[2], last: words[3], kind: 'surname_last' })
+    const r = oracleSplit([words[3], words[2], words[0], words[1]].join(' '), marked)
+    if (r.kind === 'surname_first') return { ...r, kind: 'surname_last' }
   }
   // 8d. Họ hiếm hay làm tên + họ phổ biến + một chữ: tên đứng trước họ ("Hùng Trần Đức").
   if (n === 3 && headIn(O.givenLike) && isIn(words[1], O.strong) && secondSure && words.every(oracleSyllable)) return fixed({ first: words[0], middle: words[2], last: words[1], kind: 'surname_last' })

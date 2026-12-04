@@ -400,12 +400,14 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
     && !headIn(STRONG_SURNAMES) && !inList(head, WESTERN_MIDDLE) && words.every(isSyllable)) {
     return named({ first: head, middle: words.slice(2).join(' '), last: second, kind: 'surname_last' })
   }
-  // Tên hai chữ rồi hai họ, họ cuối không làm tên ("Kim Loan Võ Nguyễn", "Phương Anh Đặng Đỗ" -> Kim Loan, Phương Anh): thứ tự Tây như
-  // "Loan Nguyễn Trần". Chỉ khi có dấu; chữ đầu là họ phổ biến, hay một trong hai chữ đầu là họ phổ biến / Văn / Thị, thì làm như cũ.
+  // Tên hai chữ rồi hai họ, họ cuối không làm tên ("Kim Loan Võ Nguyễn" = Nguyễn Võ Kim Loan -> Loan, "Phương Anh Đặng Đỗ" -> Phương Anh):
+  // đảo về họ cuối + họ thứ ba + tên rồi tách như thứ tự Việt. Chỉ khi có dấu; chữ đầu là họ phổ biến, hay một trong hai chữ đầu là họ
+  // phổ biến / Văn / Thị, thì làm như cũ.
   if (words.length === 4 && withMarks && !headIn(STRONG_SURNAMES) && inList(at(2), STRONG_SURNAMES) && !inList(at(2), STRONG_ALSO_GIVEN)
     && inList(tail, NOT_GIVEN_SURNAMES) && !inList(second, STRONG_SURNAMES) && !inList(head, WESTERN_MIDDLE) && !inList(second, WESTERN_MIDDLE)
     && words.every(isSyllable)) {
-    return named({ first: `${head} ${second}`, middle: at(2), last: tail, kind: 'surname_last' })
+    const parts = splitName([tail, at(2), head, second].join(' '), withMarks)
+    if (parts.kind === 'surname_first') return { ...parts, kind: 'surname_last' }
   }
   // Họ hiếm hay làm tên đứng trước một họ phổ biến, tên ba chữ: tên đứng trước họ ("Hùng Trần Đức" -> Hùng).
   if (words.length === 3 && headIn(GIVEN_LIKE_SURNAMES) && inList(second, STRONG_SURNAMES) && secondSurnameSure && words.every(isSyllable)) {
