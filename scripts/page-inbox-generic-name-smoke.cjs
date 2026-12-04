@@ -135,7 +135,7 @@ else view.render(<CampaignAgentForm campaign={null} onClose={closed} lockedActio
     await pickAll('mixed', 'Khách Một')
     let alert = await lastAlert()
     assert.equal(alert[2], 'success', alert[1])
-    assert.match(alert[1], /^Đã thêm 4 data vào danh sách chờ thêm\. Bỏ 4 khách không có tên \("Người dùng Facebook" hoặc dãy số\) vì app không tìm được họ trong hộp thư Page\.$/)
+    assert.match(alert[1], /^Đã thêm 4 data vào danh sách chờ thêm\. Bỏ 4 khách có tài khoản Facebook không còn tồn tại hoặc bị lỗi\.$/)
     let text = (await pendingNames()).join('\n')
     for (const n of ['Khách Một', 'Lan 1990', 'Facebook Shop Mỹ', 'Khách Tám']) assert.ok(text.includes(n), n)
     for (const n of ['Người dùng Facebook', 'Facebook User', '24680135792468013']) assert.ok(!text.includes(n), n)
@@ -145,7 +145,7 @@ else view.render(<CampaignAgentForm campaign={null} onClose={closed} lockedActio
     const rowsBefore = (await pendingNames()).length
     await pickAll('allBad', 'Người dùng Facebook')
     alert = await lastAlert()
-    assert.deepEqual(alert.slice(1), ['Các khách đã chọn không có tên ("Người dùng Facebook" hoặc dãy số) nên app không tìm được họ trong hộp thư Page.', 'error'])
+    assert.deepEqual(alert.slice(1), ['Các khách đã chọn có tài khoản Facebook không còn tồn tại hoặc bị lỗi nên không thêm vào chiến dịch.', 'error'])
     assert.equal((await pendingNames()).length, rowsBefore)
     checks += 2
 
@@ -159,7 +159,7 @@ else view.render(<CampaignAgentForm campaign={null} onClose={closed} lockedActio
     await pickAll('mixed', 'Khách Một')
     alert = await lastAlert()
     assert.equal(alert[2], 'error')
-    assert.match(alert[1], /^Các data này đã có trong danh sách chờ thêm\. Bỏ 4 khách không có tên/)
+    assert.match(alert[1], /^Các data này đã có trong danh sách chờ thêm\. Bỏ 4 khách có tài khoản Facebook không còn tồn tại hoặc bị lỗi\.$/)
     checks++
 
     // Form tạo / sửa chiến dịch và form Agent: cùng luồng "Chọn khách inbox Page".
@@ -168,17 +168,17 @@ else view.render(<CampaignAgentForm campaign={null} onClose={closed} lockedActio
       await page.getByRole('button', { name: 'Chọn khách inbox Page' }).first().waitFor({ timeout: 60000 })
       await pickAll('mixed', 'Khách Một')
       alert = await lastAlert()
-      assert.deepEqual(alert.slice(1), ['Đã thêm 4 khách inbox Page. Bỏ 4 khách không có tên ("Người dùng Facebook" hoặc dãy số) vì app không tìm được họ trong hộp thư Page.', 'success'], screen)
+      assert.deepEqual(alert.slice(1), ['Đã thêm 4 khách inbox Page. Bỏ 4 khách có tài khoản Facebook không còn tồn tại hoặc bị lỗi.', 'success'], screen)
       await pickAll('allBad', 'Người dùng Facebook')
       alert = await lastAlert()
-      assert.deepEqual(alert.slice(1), ['Các khách đã chọn không có tên ("Người dùng Facebook" hoặc dãy số) nên app không tìm được họ trong hộp thư Page.', 'error'], screen)
+      assert.deepEqual(alert.slice(1), ['Các khách đã chọn có tài khoản Facebook không còn tồn tại hoặc bị lỗi nên không thêm vào chiến dịch.', 'error'], screen)
       await pickAll('clean', 'Khách Ba Mốt')
       alert = await lastAlert()
       assert.deepEqual(alert.slice(1), ['Đã thêm 2 khách inbox Page.', 'success'], screen)
       await pickAll('mixed', 'Khách Một')
       alert = await lastAlert()
       assert.equal(alert[2], 'error', screen)
-      assert.match(alert[1], /^Các khách inbox Page đã chọn đã có trong danh sách\. Bỏ 4 khách không có tên/, screen)
+      assert.match(alert[1], /^Các khách inbox Page đã chọn đã có trong danh sách\. Bỏ 4 khách có tài khoản Facebook không còn tồn tại hoặc bị lỗi\.$/, screen)
       checks += 4
     }
 

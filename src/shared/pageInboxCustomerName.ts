@@ -36,10 +36,11 @@ export const splitReachablePageInboxCustomers = <T extends { name?: unknown }>(c
   return { kept, skipped }
 }
 
+// Câu cho khách anh duyệt 04/12/2026.
 export const pageInboxUnreachableSkippedNote = (count: number): string =>
   count > 0
-    ? ` Bỏ ${count.toLocaleString('vi-VN')} khách không có tên ("Người dùng Facebook" hoặc dãy số) vì app không tìm được họ trong hộp thư Page.`
+    ? ` Bỏ ${count.toLocaleString('vi-VN')} khách có tài khoản Facebook không còn tồn tại hoặc bị lỗi.`
     : ''
 
 export const PAGE_INBOX_ALL_UNREACHABLE_MESSAGE =
-  'Các khách đã chọn không có tên ("Người dùng Facebook" hoặc dãy số) nên app không tìm được họ trong hộp thư Page.'
+  'Các khách đã chọn có tài khoản Facebook không còn tồn tại hoặc bị lỗi nên không thêm vào chiến dịch.'
