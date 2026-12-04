@@ -407,9 +407,16 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
   // Tên từ 4 chữ có họ ở đầu, chữ cuối là họ không làm tên (hoặc lặp đúng họ ở đầu, họ đó không hay làm tên, chữ thứ hai không phải
   // họ phổ biến), chữ trước nó không phải họ: chữ cuối là họ ghi thêm, bỏ đi ("Vũ Việt Cường Ngô" -> Cường, "Pham Thu Hang Pham" -> Hang,
   // "Phan Văn Thành Phan" -> Thành; "Lâm Thành Bảo Lâm" giữ Lâm). Tên không dấu thì bỏ qua họ trùng tên hay gặp ("Tran" = Trân).
+  // Tên ba chữ chỉ bỏ chữ cuối khi đó là họ không làm tên và chữ giữa không phải Văn / Thị, không phải họ phổ biến (trừ họ cũng hay làm tên)
+  // ("Lê Sang Nguyễn" -> Sang, "Lê Vũ Nguyễn" -> Vũ; "Vũ Minh Vũ" giữ). Ba chữ đều là họ phổ biến ("Lê Phạm Nguyễn"): giữ cả tên.
   const tailRepeatsHead = lower(tail) === lower(head) && !headIn(WEAK_SURNAMES) && !inList(second, STRONG_SURNAMES)
-  if (headIsSurname && words.length >= 4 && (inList(tail, NOT_GIVEN_SURNAMES) || tailRepeatsHead) && !inList(at(words.length - 2), STRONG_SURNAMES)
-    && (withMarks || !inList(tail, UNMARKED_AMBIGUOUS_SURNAMES))) words = words.slice(0, -1)
+  const tailIsExtra = words.length >= 4
+    ? (inList(tail, NOT_GIVEN_SURNAMES) || tailRepeatsHead) && !inList(at(words.length - 2), STRONG_SURNAMES)
+    : words.length === 3 && inList(tail, NOT_GIVEN_SURNAMES) && !inList(second, WESTERN_MIDDLE)
+      && (!inList(second, STRONG_SURNAMES) || inList(second, STRONG_ALSO_GIVEN))
+  if (headIsSurname && words.length === 3 && headIn(STRONG_SURNAMES) && inList(tail, NOT_GIVEN_SURNAMES) && inList(second, STRONG_SURNAMES)
+    && !inList(second, STRONG_ALSO_GIVEN) && withMarks) return { first: text, middle: '', last: '', kind: 'no_surname' }
+  if (headIsSurname && tailIsExtra && (withMarks || !inList(tail, UNMARKED_AMBIGUOUS_SURNAMES))) words = words.slice(0, -1)
   if (headIsSurname) return words.every((item, index) => isSyllable(item) || (index === 0 && inList(item, SURNAME_ABBREVIATIONS))) ? surnameFirst(1) : keepWhole()
   // "Văn" / "Thị" chỉ đứng ngay sau họ: chữ đầu là họ dù không có trong danh sách (họ hiếm "Cầm Thị Huyền Trang", "Danh Thị Vanh",
   // gõ sai "Nguyên Văn Tuấn"). Chữ cuối là họ phổ biến thì là thứ tự Tây ("Vân Thị Nhật Nguyễn"), giữ như cũ.
