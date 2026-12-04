@@ -430,7 +430,7 @@ async function main() {
       const kind = r.pick(['image', 'image', 'text', 'video', 'video', 'reels'])
       const fatesFor = kind === 'reels' ? ['ok', 'ok', 'net-down', 'net-once', 'not-managed', 'proc-error', 'proc-slow', 'finish-lost', 'reels-limit', 'reels-spec', 'flaky']
         : kind === 'video' ? ['ok', 'ok', 'net-down', 'net-once', 'not-managed', 'proc-error', 'proc-slow', 'finish-lost', 'flaky']
-          : ['ok', 'ok', 'net-down', 'not-managed', 'finish-lost', 'feed-reject', 'flaky']
+          : ['ok', 'ok', 'net-down', 'net-once', 'not-managed', 'finish-lost', 'feed-reject', 'flaky']
       const count = r.int(1, 5)
       const used = new Set()
       const world = { pages: new Map(), run: 0, requests: 0, chunk: r.pick([64 * 1024, 256 * 1024, 1024 * 1024]), videoSize: 0 }
@@ -550,7 +550,7 @@ async function main() {
           // Chiến dịch tạm dừng vì Page khác (vd mất mạng 4 lần liền): Page chưa tới lượt có thể còn chờ.
           if (input.status === 'chờ xử lý' && !p.published) { stats.skipped = (stats.skipped || 0) + 1; continue }
         }
-        if (camp.status === 'tạm dừng' && p.fate === 'net-once' && videoKind && input.status === 'chờ xử lý' && !p.published && !rows.length) {
+        if (camp.status === 'tạm dừng' && p.fate === 'net-once' && input.status === 'chờ xử lý' && !p.published && !rows.length) {
           // Vòng 12 (mẫu thật 04/12/2026): data NET01 về hàng đợi được lấy lại đầu tiên (nhận data theo id), nên Page mất mạng mãi ở id nhỏ hơn
           // làm chiến dịch dừng sau 4 lần liền (V659) trước khi Page mất mạng một lần tới lượt chạy lại; Page này vẫn chờ, chưa đăng: đúng thiết kế.
           if (!/mạng/i.test(String(camp.note || ''))) problems.push({ what: 'chiến dịch tạm dừng mà ghi chú không nói mất mạng', ...pw })
@@ -558,22 +558,19 @@ async function main() {
           continue
         }
         stats.checked[p.fate] = (stats.checked[p.fate] || 0) + 1
-        if (p.fate === 'ok' || p.fate === 'flaky' || (p.fate === 'net-once' && videoKind)) {
+        // Ảnh cũng như video từ 04/12/2026 (anh đồng ý): mất mạng trước bước đăng bài thì data về hàng đợi, lượt sau đăng.
+        if (p.fate === 'ok' || p.fate === 'flaky' || p.fate === 'net-once') {
           if (p.fate === 'flaky' && !success.length) {
-            if (!p.published && input.status === 'chờ xử lý' && camp.status !== 'tạm dừng' && videoKind) problems.push({ what: 'Page chập chờn còn chờ mà chiến dịch đã dừng chạy', ...pw })
+            if (!p.published && input.status === 'chờ xử lý' && camp.status !== 'tạm dừng') problems.push({ what: 'Page chập chờn còn chờ mà chiến dịch đã dừng chạy', ...pw })
             continue
           }
           if (!p.published || success.length !== 1 || input.status !== 'hoàn thành') problems.push({ what: `số phận ${p.fate}: phải đăng đúng một lần`, ...pw })
           else if (videoKind && !String(success[0].log).startsWith(`Đăng ${label} thành công lên Page`)) problems.push({ what: 'câu lịch sử đăng video sai', ...pw })
           else if (videoKind && success[0].data?.mediaKind !== kind) problems.push({ what: 'thiếu mediaKind ở dòng lịch sử video', ...pw })
-        } else if (p.fate === 'net-down' || (p.fate === 'net-once' && !videoKind)) {
+        } else if (p.fate === 'net-down') {
           if (p.published) problems.push({ what: 'mất mạng mà vẫn đăng', ...pw })
-          if (videoKind) {
-            if (input.status !== 'chờ xử lý') problems.push({ what: 'video mất mạng: data phải về hàng đợi (NET01)', ...pw })
-            if (rows.length) problems.push({ what: 'video mất mạng: không ghi dòng lịch sử', ...pw })
-          } else if (p.fate === 'net-once' && input.status === 'chờ xử lý' && camp.status !== 'tạm dừng') {
-            problems.push({ what: 'ảnh mất mạng một lần: data không được kẹt chờ', ...pw })
-          }
+          if (input.status !== 'chờ xử lý') problems.push({ what: `${videoKind ? 'video' : 'ảnh'} mất mạng: data phải về hàng đợi (NET01)`, ...pw })
+          if (rows.length) problems.push({ what: `${videoKind ? 'video' : 'ảnh'} mất mạng: không ghi dòng lịch sử`, ...pw })
         } else if (p.fate === 'not-managed') {
           expectClosedFail()
           if (!rows.some(d => String(d.log).includes('không quản lý Page'))) problems.push({ what: 'FB58: thiếu câu "Nick này không quản lý Page"', ...pw })

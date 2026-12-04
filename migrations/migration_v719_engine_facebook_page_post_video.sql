@@ -2,7 +2,8 @@
 -- Sinh bằng scripts/build-v719-sql.cjs (nguồn kiểm scripts/fixtures/engine-v2-facebook/v719-live-20261204.json, đoạn code mới
 -- scripts/engine-v2-facebook/v719-page-post-tail.fragment.js), không sửa tay. Chỉ dữ liệu, không DDL (không nạp lại schema PostgREST).
 --   * Block 2878 "[engine] fb_page_post_api" (bộ cũ 2669 không đổi): dùng lại mã Business trên trang đang mở; "Nick không quản lý Page" (FB58);
---     video tải theo phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút; Reels; lỗi trước lúc đăng trả "chưa gửi". Ảnh như cũ.
+--     video tải theo phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút; Reels; lỗi trước lúc đăng trả "chưa gửi".
+--     Ảnh như cũ, trừ mất mạng / Facebook lỗi tạm thời trước bước đăng bài: gửi lại rồi NET01 về hàng đợi (bước đăng bài vẫn đóng như cũ).
 --   * Mã mới cho fb_post_page: FB58 err_fb_page_not_managed, FB59 err_fb_page_video_failed, FB60 err_fb_page_reels_invalid, FB61 err_fb_page_reels_daily_limit, CFG22 err_media_video_too_large.
 -- Gỡ: rollback_v719_engine_facebook_page_post_video.sql.
 BEGIN;
@@ -277,7 +278,8 @@ function postUrlFromId(postId) {
 }
 
 // Đăng fanpage bản 04/12/2026 (docs/FANPAGE_PLAN.md bản 3): dùng lại mã Business đang có trên trang, mã lỗi "Nick không quản lý Page",
-// video (tải theo phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút) và Reels. Ảnh giữ nguyên cách cũ.
+// video (tải theo phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút) và Reels. Ảnh đăng như cách cũ; mất mạng / Facebook lỗi tạm thời ở các bước
+// trước lúc đăng bài (mở Business, lấy mã Page, tải ảnh tạm) thì thử lại rồi về hàng đợi (anh đồng ý 04/12/2026), lỗi ở bước đăng bài vẫn đóng như cũ.
 // Mọi lỗi trước lúc đăng trả actionResult "chưa gửi" (operationState not_committed): bước này ghi dấu "đang gửi" trước khi block chạy.
 const ACTION_CODE = 'fb_post_page'
 const pageLabel = pageName || pageUid
@@ -389,6 +391,16 @@ if (videoPaths.length === 1) {
   }
 }
 
+// Ảnh / chỉ chữ: mất mạng hoặc Facebook lỗi tạm thời trước bước đăng bài (chưa có bài nào; ảnh tải lên là ảnh tạm, chưa công bố) → data về hàng đợi.
+// 90 ngày tới 04/12/2026: 10 lượt như vậy bị đóng "thất bại" (mở Business 2, lấy mã Page 2, tải ảnh 6), Page bị mất, 8 lượt tính lượt.
+function postRetryLater(result, stage) {
+  const { code } = graphCode(result)
+  return actionFailure('err_network_offline', isNetworkFailure(result)
+    ? 'Đăng bài lên Page "' + pageLabel + '" bị gián đoạn vì mất mạng. Chưa đăng, Page này chạy lại sau.'
+    : 'Facebook đang lỗi tạm thời khi nhận bài ở Page "' + pageLabel + '". Chưa đăng, Page này chạy lại sau.',
+  'not_committed', { stage, graphCode: Number.isFinite(code) ? code : undefined, httpStatus: Number(result && result.status) || undefined })
+}
+
 // ---- Mã Business: dùng lại trang Business đang mở (Page trước của cùng nick), không có mới mở lại trang và chờ 4 giây.
 async function readBusinessToken() {
   return await page.evaluate(`
@@ -413,9 +425,20 @@ async function readBusinessToken() {
 `)
 }
 
+// Mở trang Business lỗi mạng (vd "ERR_FAILED (-2) loading …"): chưa đăng gì, data về hàng đợi. Lỗi khác (trang ngầm mất, bị huỷ) ném như cũ.
+let businessOpenFailure = null
 async function openBusinessAndReadToken() {
   helpers.log('Mở Business/Facebook để lấy phiên đăng nhập')
-  await page.navigate(businessUrl)
+  try {
+    await page.navigate(businessUrl)
+  } catch (error) {
+    const text = String((error && error.message) || error || '')
+    if ((signal && signal.aborted) || !/\bERR_[A-Z_]+\b|\(-\d+\) loading/.test(text)) throw error
+    businessOpenFailure = actionFailure('err_network_offline',
+      'Không mở được trang Facebook Business vì mất mạng. Chưa đăng lên Page "' + pageLabel + '", Page này chạy lại sau.', 'not_committed',
+      { stage: 'business', navigateError: text.slice(0, 160) })
+    return ''
+  }
   await helpers.sleep(4000, signal)
   helpers.log('Đang lấy user access token từ session Business')
   return String(await readBusinessToken() || '')
@@ -431,6 +454,7 @@ if (/^https:\/\/business\.facebook\.com\//i.test(currentUrl)) {
   if (tokenReused) helpers.log('Dùng lại mã Business trên trang đang mở')
 }
 if (!userAccessToken) userAccessToken = await openBusinessAndReadToken()
+if (businessOpenFailure) return businessOpenFailure
 
 if (!userAccessToken) {
   throw new Error('Facebook đang yêu cầu nhập mã xác minh cho tài khoản này. Bấm chuột phải vào tài khoản, chọn "Kiểm tra nhập mã xác minh Fanpage", nhập mã rồi chạy lại chiến dịch.')
@@ -444,8 +468,8 @@ const graphHeaders = {
 }
 
 helpers.log('Đang lấy page access token cho fanpage ' + pageLabel)
-// Video: lỗi tạm thời khi lấy mã Page thì gửi lại, vẫn lỗi thì data về hàng đợi (chưa đăng gì); ảnh giữ cách cũ.
-const requestPageToken = () => (videoInfo ? callGraphRetry : callGraph)('lấy page token', {
+// Lỗi tạm thời khi lấy mã Page thì gửi lại, vẫn lỗi thì data về hàng đợi (chưa đăng gì).
+const requestPageToken = () => callGraphRetry('lấy page token', {
   url: graphUrl(pageUid, { fields: 'access_token', access_token: userAccessToken }),
   method: 'GET',
   headers: graphHeaders,
@@ -455,6 +479,7 @@ let pageTokenResponse = await requestPageToken()
 if (!pageTokenResponse.ok && tokenReused && graphCode(pageTokenResponse).code === 190) {
   // Mã trên trang đang mở đã hết hạn: mở lại trang Business lấy mã mới, thử một lần.
   userAccessToken = await openBusinessAndReadToken()
+  if (businessOpenFailure) return businessOpenFailure
   if (!userAccessToken) {
     throw new Error('Facebook đang yêu cầu nhập mã xác minh cho tài khoản này. Bấm chuột phải vào tài khoản, chọn "Kiểm tra nhập mã xác minh Fanpage", nhập mã rồi chạy lại chiến dịch.')
   }
@@ -466,7 +491,7 @@ if (!pageTokenResponse.ok) {
   const { code, subcode } = graphCode(pageTokenResponse)
   // (#100) subcode 33: "Object with ID … does not exist, cannot be loaded due to missing permissions" = nick không có quyền với Page này.
   if (code === 100 && subcode === 33) return notManaged()
-  if (videoInfo && isTransientFailure(pageTokenResponse)) return uploadFailure(pageTokenResponse, 'page_token')
+  if (isTransientFailure(pageTokenResponse)) return videoInfo ? uploadFailure(pageTokenResponse, 'page_token') : postRetryLater(pageTokenResponse, 'page_token')
   return fail(pageTokenResponse.graphError, { graphResponse: redactTokens(pageTokenResponse.data) })
 }
 
@@ -693,7 +718,7 @@ for (let i = 0; i < images.length; i++) {
   const imagePath = images[i]
   const phase = 'upload ảnh ' + (i + 1) + '/' + images.length
   helpers.log('Đang ' + phase + ' lên fanpage')
-  const uploadResponse = await callGraph(phase, {
+  const uploadResponse = await callGraphRetry(phase, {
     url: graphUrl(pageUid + '/photos'),
     method: 'POST',
     headers: graphHeaders,
@@ -707,6 +732,7 @@ for (let i = 0; i < images.length; i++) {
     timeout: 120000
   })
   if (!uploadResponse.ok) {
+    if (isTransientFailure(uploadResponse)) return postRetryLater(uploadResponse, 'photo_upload')
     return fail(uploadResponse.graphError, {
       imageCount: mediaFbids.length,
       graphResponse: redactTokens(uploadResponse.data)
@@ -775,7 +801,7 @@ return {
   graphResponse: redactTokens(feedResponse.data)
 }$v719$, updated_at = now()
  WHERE id = 2878 AND md5(code) = 'e8e2097457b5ca0fe6c6a21ab25c8c87';
-UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = '014711850c0623fc8867c9b48ad80a23', updated_at = now()
+UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = '8b12083efbff2bfc4f9a7375c8316e6d', updated_at = now()
  WHERE id = 18 AND block_id = 2878 AND reviewed_code_md5 = 'e8e2097457b5ca0fe6c6a21ab25c8c87';
 
 INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, noti_running_process, noti_campaign,
@@ -809,13 +835,13 @@ UPDATE public.auto_system_settings
 DO $post$
 DECLARE v_p jsonb; v_text text; v_n integer;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2878 AND md5(code) = '014711850c0623fc8867c9b48ad80a23') THEN
-    RAISE EXCEPTION 'V719 postflight: code block 2878 không ra đúng bản mong đợi (md5 014711850c0623fc8867c9b48ad80a23)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2878 AND md5(code) = '8b12083efbff2bfc4f9a7375c8316e6d') THEN
+    RAISE EXCEPTION 'V719 postflight: code block 2878 không ra đúng bản mong đợi (md5 8b12083efbff2bfc4f9a7375c8316e6d)';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2669 AND md5(code) = 'e8e2097457b5ca0fe6c6a21ab25c8c87') THEN
     RAISE EXCEPTION 'V719 postflight: block bộ cũ 2669 bị đổi';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.auto_engine_block_steps WHERE block_id = 2878 AND reviewed_code_md5 IS DISTINCT FROM '014711850c0623fc8867c9b48ad80a23') THEN
+  IF EXISTS (SELECT 1 FROM public.auto_engine_block_steps WHERE block_id = 2878 AND reviewed_code_md5 IS DISTINCT FROM '8b12083efbff2bfc4f9a7375c8316e6d') THEN
     RAISE EXCEPTION 'V719 postflight: danh mục bước của block 2878 chưa ghi md5 mới';
   END IF;
   SELECT count(*) INTO v_n FROM public.auto_outcome_policies WHERE source = 'v719' AND is_active AND NOT is_delete;

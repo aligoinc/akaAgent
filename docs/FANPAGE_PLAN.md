@@ -27,12 +27,12 @@ Loại chiến dịch "Nhắn tin khách inbox page" giữ nguyên, không sửa
 Nhánh `claude/determined-carson-tqcgj5` của akaAgent. Chưa merge, chưa apply, chưa build. Mọi kiểm thử là cục bộ (Graph API giả, PostgreSQL cục bộ,
 Chromium với IPC giả); **chưa đăng thật lên Facebook**, nên T1 / T2 ở mục 10 vẫn phải làm trên máy anh trước khi phát hành.
 
-**DB: [V719](../migrations/migration_v719_engine_facebook_page_post_video.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `b0726d0b…`,
-bản gỡ [rollback_v719](../migrations/rollback_v719_engine_facebook_page_post_video.sql) `f2e38be8…`; sinh bằng `node scripts/build-v719-sql.cjs`
+**DB: [V719](../migrations/migration_v719_engine_facebook_page_post_video.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `c49778b7…`,
+bản gỡ [rollback_v719](../migrations/rollback_v719_engine_facebook_page_post_video.sql) `2eb6057a…`; sinh bằng `node scripts/build-v719-sql.cjs`
 từ `scripts/engine-v2-facebook/v719-page-post-tail.fragment.js`, kiểm md5 bản đang chạy ở `scripts/fixtures/engine-v2-facebook/v719-live-20261204.json`).
 Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa apply), V719 chưa ai giữ. Kiểm lại sổ ngay trước khi apply.
 
-- Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `01471185…`; bộ cũ 2669 không đổi):
+- Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `8b12083e…`; bộ cũ 2669 không đổi):
   - **Việc 3**: dùng lại mã Business khi trang chạy ngầm đang ở Business (không mở lại trang, không nghỉ 4 giây); mã hết hạn (190) thì mở lại một lần.
   - **Việc 1**: Facebook trả thông tin Page mà không kèm mã Page, hoặc trả lỗi (#100) mã phụ 33 → **FB58**
     `err_fb_page_not_managed` "Nick không quản lý Page này" (bước tiếp: "Chạy Page này bằng nick quản lý nó.").
@@ -45,8 +45,14 @@ Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa a
   - **Reels**: `/{page}/video_reels` start → `rupload.facebook.com` (gửi tiếp theo `bytes_transfered` khi đứt) → finish `video_state=PUBLISHED`;
     video sai quy cách → **FB60** `err_fb_page_reels_invalid`; đủ 30 Reels / Page / 24 giờ → **FB61** `err_fb_page_reels_daily_limit`.
   - Lỗi trước khi gửi bài trả `operationState: 'not_committed'` (bước 18 ghi dấu trước block, xem pitfall V690).
+  - **Ảnh** (anh đồng ý 04/12): mất mạng / Facebook lỗi tạm thời (HTTP 5xx, mã 1, 2) khi mở trang Business, lấy mã Page, tải ảnh tạm thì gửi lại
+    (nghỉ 2, 10, 30 giây), vẫn lỗi thì NET01 `not_committed` (data về hàng đợi, không tính lượt): "Đăng bài lên Page "…" bị gián đoạn vì mất mạng.
+    Chưa đăng, Page này chạy lại sau." / "Facebook đang lỗi tạm thời khi nhận bài ở Page "…". …" / "Không mở được trang Facebook Business vì
+    mất mạng. Chưa đăng lên Page "…", Page này chạy lại sau." (câu mới, chưa duyệt). Lỗi ở bước đăng bài (`/feed`) vẫn đóng "thất bại" như cũ (mạng
+    rớt lúc đó có thể Facebook đã đăng, đăng lại dễ thành hai bài). Không lỗi thì ảnh gọi Facebook y bản đang chạy.
 - 5 mã mới + chính sách (`fb_post_page`, nguồn `v719`), thêm vào `engine.error_watch.knownCodes`.
-- Apply được trước khi phát hành Desktop: nhánh ảnh chạy y bản cũ trên Desktop cũ (bài kiểm so từng lời gọi), nhánh video chỉ chạy khi chiến dịch
+- Apply được trước khi phát hành Desktop: nhánh ảnh không lỗi chạy y bản cũ trên Desktop cũ (bài kiểm so từng lời gọi), ảnh lỗi trước bước đăng
+  bài về hàng đợi trên mọi bản Desktop chạy engine, nhánh video chỉ chạy khi chiến dịch
   có video, mà form Desktop cũ chặn video ở chế độ API.
 
 **Desktop** (cần build):
@@ -64,7 +70,7 @@ Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa a
     ([pagePostAssignment.ts](../src/renderer/src/components/CampaignPanels/pagePostAssignment.ts)); Page không thuộc nick nào / nick không có Page thì hỏi
     trước khi bỏ; nick chưa có danh sách Page hoặc đọc lỗi thì không lưu (tránh mất Page); "Chia đều data" không áp cho đăng fanpage.
 
-**Kiểm (04/12, đều đạt):** `CHAT_REPO=<thư mục có pg> LC_ALL=C node scripts/engine-v2-facebook/v719-smoke.cjs` 22/22 (code block thật trên Graph giả:
+**Kiểm (04/12, đều đạt):** `CHAT_REPO=<thư mục có pg> LC_ALL=C node scripts/engine-v2-facebook/v719-smoke.cjs` 23/23 (code block thật trên Graph giả:
 ảnh như bản cũ, dùng lại mã, 190, FB58, video theo phần đúng từng byte + %, đoạn rớt, NET01, FB59, quá 10 phút, CFG22, Reels, FB60 / FB61; migration +
 bản gỡ trên PG cục bộ), `node scripts/fanpage-form-logic-smoke.cjs` 9/9, `FANPAGE_UI_CHROMIUM=<Chrome> node scripts/run-fanpage-form-ui-smoke.cjs` 6/6
 (form thật: hộp chọn Page 2 nick, cột "Đăng bằng nick", lưu ra 2 chiến dịch đúng Page, hỏi khi nick không có Page, Reels, ảnh + video, 100 MB),
@@ -88,9 +94,13 @@ Mẫu thật lấy chỉ đọc (mẫu 1: 663 chiến dịch / 265 Page / 37 nic
   nick không có Page; hộp chọn Page báo "chưa có danh sách Page" khi đọc danh sách lỗi → câu "Không đọc được danh sách Page của nick này." + nút "Thử lại".
 - bài kiểm: vòng 12 bộ lập lịch báo Page mất mạng một lần chưa đăng, là đúng thiết kế (data NET01 về hàng đợi được nhận lại đầu tiên nên Page mất mạng
   mãi làm chiến dịch dừng sau 4 lần liền trước khi Page kia tới lượt), sửa kỳ vọng của bài kiểm.
-Giữ như bản đang chạy: nhánh **ảnh** gặp lỗi mạng / lỗi Facebook vẫn đóng data "thất bại" (anh chốt 04/12 qua hộp chọn: "Giữ như cũ", sau khi xem số
-đo 90 ngày tới 04/12, chỉ đọc: 2.122 lượt đăng ảnh thành công, 14 lượt đóng vì mạng / Facebook lỗi tạm thời, 12 tính lượt; 10 lượt lỗi trước bước đăng
-bài (mở Business 2, lấy mã Page 2, tải ảnh tạm 6), 4 lượt ở bước đăng bài).
+Nhánh **ảnh** (đổi sau 3 vòng trên): anh chọn "Giữ như cũ" rồi hỏi lại ý em, em đề xuất và anh đồng ý 04/12: lỗi trước bước đăng bài về hàng đợi,
+bước đăng bài giữ đóng. Số đo 90 ngày tới 04/12 (chỉ đọc): 2.122 lượt đăng ảnh thành công, 14 lượt đóng "thất bại" vì mạng / Facebook lỗi tạm thời
+(12 tính lượt), 10 lượt lỗi trước bước đăng bài (mở Business 2, lấy mã Page 2, tải ảnh tạm 6) nay về hàng đợi, 4 lượt ở bước đăng bài giữ như cũ.
+Mọi bản Desktop chạy engine (≥ 9.9.0) đều hiểu "chưa gửi" (`milestoneOutcomes.ts` `phaseOf`, đã kiểm ở các bản đã phát hành), nên có hiệu lực ngay
+khi apply V719. Bài kiểm thêm: nhóm "ảnh: mất mạng / Facebook lỗi tạm thời trước bước đăng bài…" của `v719-smoke.cjs`, bất biến ảnh ở `block-fuzz.cjs`
+(lỗi tạm thời trước bước đăng bài không được đóng "thất bại", NET01 không được sau bước đăng bài, gửi lại ≤ 3 lần, mở Business lỗi; thử bản cố tình
+giữ hành vi cũ thì bộ kiểm bắt được), ảnh mất mạng ở `scheduler-fuzz.cjs` phải về hàng đợi rồi đăng đúng một lần. Vòng 16, 17, 18 (gấp 3 số ca) sạch liền.
 
 **Còn lại, theo thứ tự:** thử thật T1 / T2 trên máy anh (bản Desktop dựng từ nhánh) → apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
 

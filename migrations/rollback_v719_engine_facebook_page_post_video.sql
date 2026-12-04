@@ -7,8 +7,8 @@ SET LOCAL statement_timeout = '60s';
 
 DO $pre$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2878 AND md5(code) = '014711850c0623fc8867c9b48ad80a23') THEN
-    RAISE EXCEPTION 'Gỡ V719: block 2878 khác bản V719 (md5 014711850c0623fc8867c9b48ad80a23)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2878 AND md5(code) = '8b12083efbff2bfc4f9a7375c8316e6d') THEN
+    RAISE EXCEPTION 'Gỡ V719: block 2878 khác bản V719 (md5 8b12083efbff2bfc4f9a7375c8316e6d)';
   END IF;
 END $pre$;
 
@@ -383,9 +383,9 @@ return {
   imageCount: mediaFbids.length,
   graphResponse: redactTokens(feedResponse.data)
 }$v719$, updated_at = now()
- WHERE id = 2878 AND md5(code) = '014711850c0623fc8867c9b48ad80a23';
+ WHERE id = 2878 AND md5(code) = '8b12083efbff2bfc4f9a7375c8316e6d';
 UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = 'e8e2097457b5ca0fe6c6a21ab25c8c87', updated_at = now()
- WHERE id = 18 AND block_id = 2878 AND reviewed_code_md5 = '014711850c0623fc8867c9b48ad80a23';
+ WHERE id = 18 AND block_id = 2878 AND reviewed_code_md5 = '8b12083efbff2bfc4f9a7375c8316e6d';
 UPDATE public.auto_outcome_policies SET is_active = false WHERE source = 'v719' AND is_active;
 UPDATE public.auto_error SET is_active = false, updated_at = now() WHERE error_code IN ('err_fb_page_not_managed', 'err_fb_page_video_failed', 'err_fb_page_reels_invalid', 'err_fb_page_reels_daily_limit', 'err_media_video_too_large');
 UPDATE public.auto_system_settings

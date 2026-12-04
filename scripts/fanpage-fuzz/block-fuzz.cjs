@@ -28,7 +28,7 @@ const ERROR_CODES = new Set(['err_media_local_file_missing', 'err_fb_page_not_ma
 // Câu block được phép ném (bộ lập lịch xếp mã theo câu); câu lạ là lỗi code.
 const ALLOWED_THROWS = [/^Facebook đang yêu cầu nhập mã xác minh/, /^Thiếu Page ID/, /^Không có nội dung hoặc ảnh để đăng fanpage$/,
   /^Mỗi bài đăng fanpage chỉ có nhiều ảnh hoặc đúng 1 video$/, /^Đăng Reels lên fanpage cần đúng 1 video cho mỗi bài$/,
-  /^apiCall multipart: file not found: /, /^Bản app chưa hỗ trợ đăng video lên fanpage/]
+  /^apiCall multipart: file not found: /, /^Bản app chưa hỗ trợ đăng video lên fanpage/, /^Browser page is not connected$/]
 
 // ---------------------------------------------------------------- PageController thật
 let PageControllerClass = null
@@ -311,7 +311,7 @@ async function runBlock(code, plan, serverSeed) {
   const page = Object.create(PageController.prototype)
   Object.assign(page, {
     getURL() { return url },
-    async navigate(target) { ops.push(['navigate', target]); url = target },
+    async navigate(target) { ops.push(['navigate', target]); if (plan.navigateError) throw new Error(plan.navigateError); url = target },
     async evaluate() { ops.push(['evaluate']); return tokens.length > 1 ? tokens.shift() : tokens[0] },
     async getCookieHeader() { return 'c_user=1; xs=2' }
   })
@@ -359,6 +359,9 @@ function makePlan(r, real) {
     startUrl: r.bool(0.4) ? BUSINESS + r.pick(['', '?nav_ref=x', '/']) : 'https://www.facebook.com/',
     tokens: r.pick([[USER_TOKEN], [USER_TOKEN], ['STALE', NEW_USER_TOKEN], ['', USER_TOKEN], ['STALE', ''], ['']]),
     pageTokenMode: r.pick(['ok', 'ok', 'ok', 'ok', 'ok', 'missing', 'no-permission', 'nonexisting-field', 'network', '5xx', 'html']),
+    // Mở trang Business lỗi (production 29/10, 15/11/2026: "ERR_FAILED (-2) loading …"); trang ngầm mất thì ném như cũ.
+    navigateError: r.bool(0.08) ? r.pick(["ERR_FAILED (-2) loading 'https://business.facebook.com/content_management'",
+      "ERR_INTERNET_DISCONNECTED (-106) loading 'https://business.facebook.com/content_management'", 'Browser page is not connected']) : null,
     chunk: r.pick([64 * 1024, 256 * 1024, 1024 * 1024, 4 * 1024 * 1024]),
     idempotentTransfer: r.bool(0.6),
     statusScript: r.pick([{ kind: 'publish_after', n: r.int(0, 5) }, { kind: 'publish_after', n: r.int(0, 70) }, { kind: 'error_after', n: r.int(0, 4) }, { kind: 'forever' }]),
@@ -418,6 +421,30 @@ function checkCase(plan, r, problems) {
   if ((plan.kind === 'video-missing' || plan.kind === 'video-big') && st.requests.length > 0) push('tệp video hỏng vẫn gọi Facebook', { n: st.requests.length })
   if (plan.video && plan.video.buf.length === 0 && !r.thrown && (!ar || ar.errorCode !== 'err_fb_page_video_failed' || ar.operationState !== 'not_committed')) push('video rỗng không bị chặn', {})
   if (r.thrown && /^apiCall/.test(r.thrown)) push('lỗi tệp / mạng lọt ra thành ném lỗi', {})
+  // Ảnh / chỉ chữ (anh đồng ý 04/12/2026): lỗi tạm thời trước bước đăng bài thì gửi lại rồi NET01 chưa gửi; bước đăng bài đóng như cũ.
+  if (plan.kind === 'image' || plan.kind === 'text') {
+    const feeds = st.requests.filter(q => q.phase === 'feed').length
+    if (feeds > 1) push('ảnh: gửi lại bước đăng bài', { feeds })
+    if (ar && ar.errorCode === 'err_network_offline') {
+      if (feeds) push('ảnh: NET01 sau khi đã gọi bước đăng bài', { feeds })
+      if (!['business', 'page_token', 'photo_upload'].includes(ar.data && ar.data.stage)) push('ảnh: NET01 sai bước', { stage: ar.data && ar.data.stage })
+      if (ar.operationState !== 'not_committed') push('ảnh: NET01 phải là chưa gửi', {})
+    }
+    const ge = out && out.ok === false && !ar && !r.thrown ? out.graphError : null
+    if (ge && ge.phase !== 'đăng feed') {
+      const transient = Number(ge.status) === 0 || Number(ge.status) >= 500 || [1, 2, 6000, 6001].includes(Number(ge.code))
+      if (transient) push('ảnh: lỗi tạm thời trước bước đăng bài mà vẫn đóng "thất bại"', { phase: ge.phase, status: ge.status, code: ge.code })
+    }
+    if (plan.navigateError && /ERR_/.test(plan.navigateError) && r.ops.some(o => o[0] === 'navigate')) {
+      if (!ar || ar.errorCode !== 'err_network_offline' || ar.data.stage !== 'business') push('ảnh: mở Business lỗi mạng không về hàng đợi', {})
+      // Mã cũ trên trang đang mở (190) thì có một lần lấy mã Page trước khi mở lại Business; sau đó không được gọi gì thêm.
+      if (st.requests.some(q => q.phase !== 'page_token') || st.requests.length > 4) push('ảnh: mở Business lỗi mà vẫn gọi Facebook', { n: st.requests.length })
+    }
+    // Mỗi lần gọi gửi lại tối đa 3 lần (lấy mã Page có thể gọi hai lần: mã cũ 190 rồi mã mới).
+    const retries = {}
+    for (const line of r.logs) { const m = /^Thử lại (.+) sau \d+ giây$/.exec(line); if (m) retries[m[1]] = (retries[m[1]] || 0) + 1 }
+    for (const [phase, n] of Object.entries(retries)) if (n > (phase === 'lấy page token' ? 6 : 3)) push('ảnh: gửi lại quá 3 lần', { phase, n })
+  }
   // Tiến trình: phần trăm tăng dần, ≤ 100, đúng dạng.
   let last = -1
   for (const line of r.progress) {
@@ -454,7 +481,9 @@ async function main() {
     stats.outcomes[outcome] = (stats.outcomes[outcome] || 0) + 1
     checkCase(plan, res, problems)
     // Ảnh / chỉ chữ (trang chưa ở Business, mã Page lấy được hoặc lỗi như cũ): y bản đang chạy, cùng Facebook giả.
-    if ((plan.kind === 'image' || plan.kind === 'text') && !plan.startUrl.startsWith(BUSINESS) && !['missing', 'no-permission'].includes(plan.pageTokenMode)) {
+    // Chỉ so khi không có lỗi tạm thời nào trước bước đăng bài (bản mới không gửi lại lần nào, không về hàng đợi).
+    const retried = res.logs.some(line => line.startsWith('Thử lại ')) || res.output?.actionResult?.errorCode === 'err_network_offline'
+    if ((plan.kind === 'image' || plan.kind === 'text') && !retried && !plan.startUrl.startsWith(BUSINESS) && !['missing', 'no-permission'].includes(plan.pageTokenMode)) {
       const old = await runBlock(V.OLD_CODE, plan, serverSeed)
       const strip = x => JSON.parse(JSON.stringify(x))
       const a = JSON.stringify({ out: strip(res.output), thrown: res.thrown, req: res.state.requests.map(q => q.phase || q.path) })

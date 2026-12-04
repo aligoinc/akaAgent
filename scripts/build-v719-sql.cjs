@@ -7,13 +7,15 @@
 //       - việc 2: bài có 1 video → tải video lên theo phần (graph-video start / transfer / finish), tải xong mới đăng, chờ Facebook xử lý tối
 //         đa 10 phút; quá 10 phút ghi "Facebook đang xử lý video" (thành công, tính lượt, chưa có link); Reels: video_reels start → rupload →
 //         finish (video_state PUBLISHED); tiến trình phần trăm qua helpers.campaignProgress (Desktop mới);
-//       - mọi lỗi trước lúc đăng trả actionResult "chưa gửi" (bước 18 ghi dấu "đang gửi" trước khi block chạy, như V690); ảnh giữ nguyên.
+//       - mọi lỗi trước lúc đăng trả actionResult "chưa gửi" (bước 18 ghi dấu "đang gửi" trước khi block chạy, như V690);
+//       - ảnh đăng như cũ; mất mạng / Facebook lỗi tạm thời khi mở Business, lấy mã Page, tải ảnh tạm thì gửi lại (2, 10, 30 giây) rồi NET01
+//         "chưa gửi" (data về hàng đợi), anh đồng ý 04/12/2026; lỗi ở bước đăng bài (/feed) vẫn đóng "thất bại" như cũ (tránh đăng trùng).
 //   * 5 mã mới + chính sách cho fb_post_page: FB58 nick không quản lý Page, FB59 Facebook không nhận / không xử lý được video,
 //     FB60 video chưa đúng quy cách Reels (ba mã: thất bại, không tính lượt, không cộng chuỗi, chạy tiếp Page khác); FB61 Page đủ 30 Reels / 24 giờ
 //     (hẹn data lại sau 24 giờ, không tính lượt, không cộng chuỗi); CFG22 video trên 100 MB (như CFG20: tạm dừng chiến dịch, data giữ lại).
 //     Lỗi mạng lúc tải video lên dùng NET01 có sẵn. Thêm 5 mã vào knownCodes của engine.error_watch.
 // Chỉ dữ liệu (không DDL, không nạp lại schema PostgREST). Bản app cũ không bao giờ gửi video vào block này (form và bộ chạy cũ chặn), nên
-// áp trước hay sau khi phát hành Desktop đều được; ảnh đi đúng đường cũ.
+// áp trước hay sau khi phát hành Desktop đều được; ảnh không lỗi đi đúng đường cũ, "chưa gửi" của ảnh mọi bản Desktop chạy engine (≥ 9.9.0) đều hiểu.
 //   node scripts/build-v719-sql.cjs            ghi migration + bản gỡ
 //   node scripts/build-v719-sql.cjs --check    chỉ kiểm file đang có khớp bộ sinh
 // Kiểm: node scripts/engine-v2-facebook/v719-smoke.cjs
@@ -65,7 +67,21 @@ const head = OLD_CODE.slice(0, OLD_CODE.indexOf(HEAD_END)).replace(CALL_FROM, ()
 const fragment = fs.readFileSync(path.join(__dirname, 'engine-v2-facebook/v719-page-post-tail.fragment.js'), 'utf8')
 if (fragment.split('__TOKEN_SCRIPT__').length !== 2) throw new Error('Fragment: thiếu chỗ đặt script lấy mã Business')
 const tail = fragment.replace('__TOKEN_SCRIPT__', () => tokenScript)
-const imagePart = OLD_CODE.slice(OLD_CODE.indexOf(TAIL_START))
+// Phần ảnh của bản đang chạy, chỉ đổi bước tải ảnh tạm (anh đồng ý 04/12/2026): lỗi tạm thời thì gửi lại, vẫn lỗi thì data về hàng đợi.
+// Bước đăng bài (/feed) giữ nguyên: mạng rớt lúc đó có thể Facebook đã đăng, đăng lại dễ thành hai bài.
+const PHOTO_CALL_FROM = '  const uploadResponse = await callGraph(phase, {'
+const PHOTO_CALL_TO = '  const uploadResponse = await callGraphRetry(phase, {'
+const PHOTO_FAIL_FROM = `  if (!uploadResponse.ok) {
+    return fail(uploadResponse.graphError, {`
+const PHOTO_FAIL_TO = `  if (!uploadResponse.ok) {
+    if (isTransientFailure(uploadResponse)) return postRetryLater(uploadResponse, 'photo_upload')
+    return fail(uploadResponse.graphError, {`
+const OLD_IMAGE_PART = OLD_CODE.slice(OLD_CODE.indexOf(TAIL_START))
+for (const anchor of [PHOTO_CALL_FROM, PHOTO_FAIL_FROM]) {
+  if (OLD_IMAGE_PART.split(anchor).length !== 2) throw new Error(`Phần ảnh: đoạn neo phải xuất hiện đúng một lần: ${anchor.slice(0, 40)}`)
+}
+const imagePart = OLD_IMAGE_PART.replace(PHOTO_CALL_FROM, () => PHOTO_CALL_TO).replace(PHOTO_FAIL_FROM, () => PHOTO_FAIL_TO)
+if (imagePart.split("callGraph('đăng feed'").length !== 2) throw new Error('Phần ảnh: bước đăng bài phải giữ callGraph một lần')
 const NEW_CODE = head + tail + imagePart
 const NEW_MD5 = md5(NEW_CODE)
 if (NEW_CODE.includes('\r')) throw new Error('Code mới chứa CR')
@@ -158,7 +174,8 @@ const migration = `-- ${NAME}: đăng bài fanpage nhiều Page, video và Reels
 -- Sinh bằng scripts/build-v${NUMBER}-sql.cjs (nguồn kiểm scripts/fixtures/engine-v2-facebook/v719-live-20261204.json, đoạn code mới
 -- scripts/engine-v2-facebook/v719-page-post-tail.fragment.js), không sửa tay. Chỉ dữ liệu, không DDL (không nạp lại schema PostgREST).
 --   * Block ${BLOCK.id} "${BLOCK.name}" (bộ cũ ${BLOCK.sourceId} không đổi): dùng lại mã Business trên trang đang mở; "Nick không quản lý Page" (FB58);
---     video tải theo phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút; Reels; lỗi trước lúc đăng trả "chưa gửi". Ảnh như cũ.
+--     video tải theo phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút; Reels; lỗi trước lúc đăng trả "chưa gửi".
+--     Ảnh như cũ, trừ mất mạng / Facebook lỗi tạm thời trước bước đăng bài: gửi lại rồi NET01 về hàng đợi (bước đăng bài vẫn đóng như cũ).
 --   * Mã mới cho ${ACTION}: ${CODES.map(c => `${c.pub} ${c.code}`).join(', ')}.
 -- Gỡ: ${ROLLBACK_NAME}.sql.
 BEGIN;

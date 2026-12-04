@@ -138,6 +138,7 @@ function graphServer(opts) {
       if (req.method === 'GET' && parts.length === 1 && parts[0] === PAGE && url.searchParams.get('fields') === 'access_token') {
         const token = url.searchParams.get('access_token')
         if (opts.pageToken === 'network') { req.socket.destroy(); return }
+        if (opts.pageToken === 'http500') return json(res, 500, { error: { message: 'An unexpected error has occurred. Please retry your request later.', code: 2 } })
         if (token === 'STALE') return err(res, 190, 'Error validating access token: Session has expired')
         if (token !== USER_TOKEN && token !== NEW_USER_TOKEN) return err(res, 190, 'Invalid OAuth access token')
         if (opts.pageToken === 'missing') return json(res, 200, { id: PAGE })
@@ -186,6 +187,11 @@ function graphServer(opts) {
       if (req.method === 'POST' && parts.length === 2 && parts[0] === PAGE && parts[1] === 'photos') {
         const ct = String(req.headers['content-type'] || '')
         const { buf } = await readBody(req)
+        state.photoCalls = (state.photoCalls || 0) + 1
+        if (opts.photoFail && state.photoCalls <= opts.photoFail.times) {
+          if (opts.photoFail.mode === 'drop') { req.socket.destroy(); return }
+          return json(res, 500, { error: { message: "Please reduce the amount of data you're asking for, then retry your request", code: 1 } })
+        }
         const fd = await new Request('http://x/', { method: 'POST', headers: { 'content-type': ct }, body: buf }).formData()
         entry.form = { access_token: fd.get('access_token') === PAGE_TOKEN ? 'PAGE' : 'other', published: fd.get('published'),
           sourceBytes: (await fd.get('source').arrayBuffer()).byteLength }
@@ -196,6 +202,8 @@ function graphServer(opts) {
         const { buf } = await readBody(req)
         const form = Object.fromEntries(new URLSearchParams(buf.toString('utf8')))
         entry.form = { ...form, access_token: form.access_token === PAGE_TOKEN ? 'PAGE' : 'other' }
+        if (opts.feedDrop) { state.feedDropped = (state.feedDropped || 0) + 1; req.socket.destroy(); return }
+        if (opts.feedError) return json(res, 500, { error: { message: 'Đã xảy ra lỗi với yêu cầu này.', code: 1357005 } })
         return json(res, 200, { id: `${PAGE}_9988776655` })
       }
       json(res, 404, { error: { message: `no route ${req.method} ${url.pathname}`, code: 803 } })
@@ -236,7 +244,7 @@ async function runBlock(code, opts) {
   const page = Object.create(PageController.prototype)
   Object.assign(page, {
     getURL() { return url },
-    async navigate(target) { ops.push(['navigate', target]); url = target },
+    async navigate(target) { ops.push(['navigate', target]); if (opts.navigateError) throw new Error(opts.navigateError); url = target },
     async evaluate() { ops.push(['evaluate']); return tokens.length > 1 ? tokens.shift() : tokens[0] },
     async getCookieHeader() { return 'c_user=1; xs=2' }
   })
@@ -282,7 +290,14 @@ async function codeChecks() {
     execFileSync(process.execPath, [require.resolve('../build-v719-sql.cjs'), '--check'], { stdio: 'pipe' })
     const head = V.OLD_CODE.slice(0, V.OLD_CODE.indexOf("helpers.log('Mở Business/Facebook để lấy phiên đăng nhập')"))
     assert.ok(V.NEW_CODE.startsWith(head.slice(0, head.indexOf('async function callGraph('))))
-    assert.ok(V.NEW_CODE.endsWith(V.OLD_CODE.slice(V.OLD_CODE.indexOf('const mediaFbids = []'))))
+    // Phần ảnh: chỉ đổi bước tải ảnh tạm (gửi lại + chưa gửi); bước đăng bài (/feed) giữ y bản đang chạy (anh đồng ý 04/12/2026).
+    const oldImage = V.OLD_CODE.slice(V.OLD_CODE.indexOf('const mediaFbids = []'))
+    const wantImage = oldImage.replace('  const uploadResponse = await callGraph(phase, {', '  const uploadResponse = await callGraphRetry(phase, {')
+      .replace('  if (!uploadResponse.ok) {\n    return fail(', "  if (!uploadResponse.ok) {\n    if (isTransientFailure(uploadResponse)) return postRetryLater(uploadResponse, 'photo_upload')\n    return fail(")
+    assert.notEqual(wantImage, oldImage)
+    assert.ok(V.NEW_CODE.endsWith(wantImage))
+    const feedPart = oldImage.slice(oldImage.indexOf("helpers.log('Đang đăng bài lên fanpage '"))
+    assert.ok(V.NEW_CODE.endsWith(feedPart))
     assert.ok(!V.migration.includes('\r') && !V.rollback.includes('\r'))
     assert.equal(V.NEW_CODE.includes('__TOKEN_SCRIPT__'), false)
   })
@@ -352,7 +367,7 @@ async function codeChecks() {
         data: { source: 'fb_page_post_api', pageUid: PAGE, mediaKind: 'image', stage: 'page_token' } }, mode)
       assert.equal(r.requests.some(q => q.path.endsWith('/photos')), false, mode)
     }
-    for (const mode of ['other', 'network']) {
+    for (const mode of ['other']) {
       const r = await runBlock(V.NEW_CODE, { server: { pageToken: mode }, vars: { images: [img1.file] } })
       const now = await runBlock(V.OLD_CODE, { server: { pageToken: mode }, vars: { images: [img1.file] } })
       assert.deepEqual(r.output, now.output, mode)
@@ -497,6 +512,55 @@ async function codeChecks() {
     const plain = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576, videoStartError: [4, 'Application request limit reached'] },
       vars: { images: [video.file] } })
     assert.equal(plain.output.actionResult.errorCode, 'err_fb_page_video_failed')
+  })
+
+  await check('ảnh: mất mạng / Facebook lỗi tạm thời trước bước đăng bài → gửi lại, vẫn lỗi thì NET01 chưa gửi; lỗi ở bước đăng bài như cũ', async () => {
+    const want = (message, stage, extra) => ({ actionCode: 'fb_post_page', statusCode: 'campaign_detail_error', errorCode: 'err_network_offline',
+      inputDataId: 777, operationState: 'not_committed', message, data: { source: 'fb_page_post_api', pageUid: PAGE, mediaKind: 'image', stage, ...(extra || {}) } })
+    // Lấy mã Page mất mạng mãi: 4 lần gọi (nghỉ 2, 10, 30 giây), rồi về hàng đợi; bản đang chạy đóng "thất bại".
+    const net = await runBlock(V.NEW_CODE, { server: { pageToken: 'network' }, vars: { images: [img1.file] } })
+    assert.equal(net.thrown, null)
+    assert.deepEqual(net.output.actionResult, want('Đăng bài lên Page "Shop Hoa Mai" bị gián đoạn vì mất mạng. Chưa đăng, Page này chạy lại sau.', 'page_token'))
+    assert.equal(net.requests.filter(q => q.query.fields === 'access_token').length, 4)
+    assert.deepEqual(net.sleeps, [4000, 2000, 10000, 30000])
+    assert.equal(net.requests.some(q => q.path.endsWith('/photos') || q.path.endsWith('/feed')), false)
+    const netNow = await runBlock(V.OLD_CODE, { server: { pageToken: 'network' }, vars: { images: [img1.file] } })
+    assert.equal(netNow.output.ok, false)
+    assert.equal(netNow.output.actionResult, undefined)
+    // Facebook lỗi tạm thời (mã 2) khi lấy mã Page, bài chỉ có chữ.
+    const busy = await runBlock(V.NEW_CODE, { server: { pageToken: 'http500' }, vars: { images: [] } })
+    assert.deepEqual(busy.output.actionResult, { ...want('Facebook đang lỗi tạm thời khi nhận bài ở Page "Shop Hoa Mai". Chưa đăng, Page này chạy lại sau.',
+      'page_token', { graphCode: 2, httpStatus: 500 }) })
+    // Tải ảnh tạm rớt một lần: gửi lại, đăng được; bản đang chạy đóng "thất bại" ngay.
+    const once = await runBlock(V.NEW_CODE, { server: { photoFail: { times: 1, mode: 'drop' } }, vars: { images: [img1.file, img2.file] } })
+    assert.equal(once.output.posted, true)
+    assert.deepEqual(once.requests.filter(q => q.path.endsWith('/photos') && q.form).map(q => q.form.sourceBytes), [30_000, 12_345])
+    assert.equal(once.requests.filter(q => q.path.endsWith('/feed')).length, 1)
+    const onceNow = await runBlock(V.OLD_CODE, { server: { photoFail: { times: 1, mode: 'drop' } }, vars: { images: [img1.file, img2.file] } })
+    assert.equal(onceNow.output.ok, false)
+    // Tải ảnh tạm Facebook lỗi mãi (mã 1): NET01, không gọi bước đăng bài.
+    const photo = await runBlock(V.NEW_CODE, { server: { photoFail: { times: 99, mode: 'http500' } }, vars: { images: [img1.file] } })
+    assert.deepEqual(photo.output.actionResult, want('Facebook đang lỗi tạm thời khi nhận bài ở Page "Shop Hoa Mai". Chưa đăng, Page này chạy lại sau.',
+      'photo_upload', { graphCode: 1, httpStatus: 500 }))
+    assert.equal(photo.state.photoCalls, 4)
+    assert.equal(photo.requests.some(q => q.path.endsWith('/feed')), false)
+    // Bước đăng bài: mạng rớt / Facebook lỗi → như bản đang chạy (đóng "thất bại", không gửi lại: Facebook có thể đã đăng).
+    for (const server of [{ feedDrop: true }, { feedError: true }]) {
+      const r = await runBlock(V.NEW_CODE, { server, vars: { images: [img1.file] } })
+      const now = await runBlock(V.OLD_CODE, { server, vars: { images: [img1.file] } })
+      assert.deepEqual(r.output, now.output, JSON.stringify(server))
+      assert.equal(r.output.actionResult, undefined)
+      assert.equal(r.requests.filter(q => q.path.endsWith('/feed')).length, 1)
+    }
+    // Mở trang Business lỗi mạng → NET01 chưa gửi, không gọi Facebook; lỗi khác của trang ngầm ném như cũ.
+    const nav = await runBlock(V.NEW_CODE, { navigateError: "ERR_FAILED (-2) loading 'https://business.facebook.com/content_management'", vars: { images: [img1.file] } })
+    assert.deepEqual(nav.output.actionResult, { ...want('Không mở được trang Facebook Business vì mất mạng. Chưa đăng lên Page "Shop Hoa Mai", Page này chạy lại sau.',
+      'business', { navigateError: "ERR_FAILED (-2) loading 'https://business.facebook.com/content_management'" }) })
+    assert.equal(nav.requests.length, 0)
+    const lost = await runBlock(V.NEW_CODE, { navigateError: 'Browser page is not connected', vars: { images: [img1.file] } })
+    const lostNow = await runBlock(V.OLD_CODE, { navigateError: 'Browser page is not connected', vars: { images: [img1.file] } })
+    assert.equal(lost.thrown, 'Browser page is not connected')
+    assert.equal(lost.thrown, lostNow.thrown)
   })
 
   await check('bài sai: ảnh + video, 2 video, Reels không có video → ném lỗi trước khi gọi Facebook; tệp mất → CFG20; app cũ chưa có fileInfo → ném lỗi', async () => {
