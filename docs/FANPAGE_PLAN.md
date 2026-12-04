@@ -102,6 +102,14 @@ khi apply V719. Bài kiểm thêm: nhóm "ảnh: mất mạng / Facebook lỗi t
 (lỗi tạm thời trước bước đăng bài không được đóng "thất bại", NET01 không được sau bước đăng bài, gửi lại ≤ 3 lần, mở Business lỗi; thử bản cố tình
 giữ hành vi cũ thì bộ kiểm bắt được), ảnh mất mạng ở `scheduler-fuzz.cjs` phải về hàng đợi rồi đăng đúng một lần. Vòng 16, 17, 18 (gấp 3 số ca) sạch liền.
 
+Kiểm thử lại 04/12/2026 chiều (anh: "Kiểm thử"), không phải sửa gì:
+- production (chỉ đọc, 07:5x UTC): sổ chưa có V719 (mới nhất `migration_v716`), block 2878 / 2669 vẫn `e8e20974…`, bước 18 như bản đọc,
+  FB58–FB61 / CFG22 chưa có; chỉ nhánh này giữ số V719 (nhánh khác có V717, V718, V722) ⇒ V719 vẫn apply được nguyên văn;
+- hai typecheck, `electron-vite build`, `v719-smoke` 23/23, logic form 9/9, giao diện form 6/6, `desktop-fb-smoke` 123/123;
+- mẫu thật mới (chỉ đọc, ngoài repo): 70 nhân viên có từ 2 nick Facebook, 326 Page (có nhóm 3 nick dùng chung khoảng 40 Page,
+  12 Page đã xoá), 6 chiến dịch đăng fanpage thật + 66 chiến dịch dựng từ Page thật, 90 nội dung bài 30 ngày;
+  vòng 19, 20, 21 (gấp 3 số ca: mỗi vòng 9.000 ca logic, 480 lượt block, 36 chiến dịch qua bộ lập lịch, 30 lượt form) sạch liền.
+
 **Còn lại, theo thứ tự:** thử thật T1 / T2 trên máy anh (bản Desktop dựng từ nhánh) → apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
 
 ## 1. Tóm tắt
