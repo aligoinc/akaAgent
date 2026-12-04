@@ -34,6 +34,9 @@ async function main() {
   let cases = 0
   try {
     const context = await browser.newContext({ viewport: { width: 1550, height: 1100 }, timezoneId: 'Asia/Ho_Chi_Minh' })
+    // Form mới lấy giờ chạy mặc định là giờ hiện tại: chạy sau 18:00 thì ca 3 (giờ dừng 18:00) báo "Giờ dừng chạy trong ngày phải sau giờ
+    // chạy" thay vì lỗi của giờ X. Cố định đồng hồ trang thử lúc 10:00 VN để bài kiểm không phụ thuộc giờ chạy.
+    await context.clock.setFixedTime(new Date('2026-12-04T03:00:00Z'))
     await context.route(/^https?:/, route => route.abort())
     const page = await context.newPage(); page.setDefaultTimeout(15000)
     await page.goto(pathToFileURL(join(directory, 'index.html')).href)
