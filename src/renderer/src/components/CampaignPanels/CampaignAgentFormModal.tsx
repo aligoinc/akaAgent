@@ -39,6 +39,14 @@ import { getDailyTimeSlotMinutes, parseDailyTimeSlots } from '../../../../shared
 import { applyScheduleAiPatch, scheduleAiSnapshot, formatScheduleVietnam, scheduleVietnamToIso } from '../../../../shared/campaignScheduleAi'
 import { SCHEDULE_END_HINT, scheduleEndError } from '../../../../shared/campaignScheduleEnd'
 import { NEXT_DAY_START_LABEL, nextDayStartError, nextDayStartTimeFromSettings, normalizeNextDayStartTime, supportsNextDayStart } from '../../../../shared/campaignNextDayStart'
+import {
+  DataGroupSyncFields,
+  applyDataGroupSyncAfterBind,
+  applyDataGroupSyncOnEdit,
+  dataGroupSyncChoiceError,
+  resolveDataGroupSyncChoice,
+  useDataGroupSyncSource
+} from './DataGroupSyncFields'
 import FacebookRestBrowseSettings from './FacebookRestBrowseSettings'
 import NewsfeedMessageRequestSettings from './NewsfeedMessageRequestSettings'
 import { facebookRestBrowseSettings, supportsFacebookRestBrowse, validateFacebookRestBrowse } from '../../../../shared/facebookRestBrowse'
@@ -1944,6 +1952,9 @@ export default function CampaignAgentFormModal({
     runAsPageName: campaign?.extraSettings?.runAsPageName || '',
     dataTargetSourceMode: (campaign?.dataTargetSourceMode || (initialDataGroup ? 'data_group' : 'direct')) as CampaignDataTargetSourceMode,
     dataGroupId: campaign?.dataGroupId ?? initialDataGroup?.id ?? null as number | null,
+    // Đồng bộ Nhóm data (V723): mặc định tích; ngày rỗng = ngày đặt sẵn theo lịch. Form Sửa đọc lại theo nguồn đã lưu.
+    dataGroupSyncEnabled: true,
+    dataGroupSyncEndDate: '',
     schedule: initSchedule(),
     scheduleType: (campaign?.scheduleType || 'daily') as 'daily' | 'weekly' | 'monthly',
     scheduleEndDate: initEndDate(),
@@ -2632,6 +2643,15 @@ export default function CampaignAgentFormModal({
   const canUseRerunAfterCompletion = isFindDataCampaign || isCommentSeedingFeedCampaign || isNewsfeedInteractionCampaign
   const canUseSleepBetweenActions = formData.actionId !== 'facebook_timeline_post' && !isNewsfeedInteractionCampaign && !isFacebookGroupInviteCampaign
   const isEditingSavedCampaign = !!campaign?.id && !cloneFromId
+  // Form Sửa chiến dịch Nhóm data: ô đồng bộ theo trạng thái thật của nguồn (đang nhận → tích, đã dừng → không tích).
+  const dataGroupSyncTouchedRef = useRef(false)
+  const { source: savedDataGroupSource } = useDataGroupSyncSource(
+    isEditingSavedCampaign && campaign?.dataTargetSourceMode === 'data_group' ? campaign.id : null,
+    !draftMode,
+    values => {
+      if (!dataGroupSyncTouchedRef.current) setFormData(previous => ({ ...previous, ...values }))
+    }
+  )
   // "Sau khi chạy: đưa khách vào nhóm": như form thường (useCampaignFormResultGroups).
   const resultGroups = useCampaignFormResultGroups({
     draftPayload, draftValuesRef, actionId: formData.actionId, accountIds: formData.accountIds,
@@ -7480,6 +7500,18 @@ export default function CampaignAgentFormModal({
         return
       }
     }
+    // Ngày kết thúc đồng bộ Nhóm data: bắt buộc khi tích, từ hôm nay tới hôm nay + 365 (không so với ngày kết thúc chiến dịch).
+    const dataGroupSyncChoice = resolveDataGroupSyncChoice(formData, {
+      scheduleType: formData.scheduleType,
+      scheduleEndDate: formData.scheduleEndDate
+    })
+    if (isDataGroupSource) {
+      const dataGroupSyncProblem = dataGroupSyncChoiceError(dataGroupSyncChoice)
+      if (dataGroupSyncProblem) {
+        showAlert(dataGroupSyncProblem, 'error')
+        return
+      }
+    }
     let validatedMultiDailyTimeSlots: string[] | null = null
     if (usesMultiDailyTimeSlots) {
       const { slots, invalidItems } = parseDailyTimeSlots(formData.multiDailyTimeSlots)
@@ -8271,6 +8303,7 @@ export default function CampaignAgentFormModal({
               groupId: campaignPayload.dataGroupId,
               bundleId: campaignBundleId
             })
+            await applyDataGroupSyncAfterBind(savedCampaign.id, dataGroupSyncChoice, `${saveRequestId}:${savedCampaign.id}:sync`)
             setItemProgress(0.9, 'Đã liên kết chiến dịch với Nhóm data.')
           }
 
@@ -8513,7 +8546,10 @@ export default function CampaignAgentFormModal({
                 groupId: effectiveCampaignPayload.dataGroupId,
                 bundleId: null
               })
+              await applyDataGroupSyncAfterBind(campaign.id, dataGroupSyncChoice, `${saveRequestId}:${campaign.id}:sync`)
               setMainItemProgress(0.8, 'Đã liên kết chiến dịch với Nhóm data.')
+            } else if (isEditingSavedCampaign && effectiveCampaignPayload.dataTargetSourceMode === 'data_group') {
+              await applyDataGroupSyncOnEdit(campaign.id, dataGroupSyncChoice, savedDataGroupSource, `${saveRequestId}:${campaign.id}:sync`)
             }
             savedCampaign = campaign
 
@@ -17228,6 +17264,16 @@ export default function CampaignAgentFormModal({
                         <Plus size={15} /> {formData.dataGroupId ? 'Đổi nhóm' : 'Chọn nhóm'}
                       </button>
                     </div>
+                    <DataGroupSyncFields
+                      values={formData}
+                      scheduleType={formData.scheduleType}
+                      scheduleEndDate={formData.scheduleEndDate}
+                      isCreating={!isEditingSavedCampaign}
+                      onChange={patch => {
+                        dataGroupSyncTouchedRef.current = true
+                        setFormData(previous => ({ ...previous, ...patch }))
+                      }}
+                    />
                     {selectedDataGroup && dataGroupTargetPreviewStatus === 'ready' && dataGroupTargetPreview.length > 0 &&
                       dataGroupTargetPreview.every(item => item.validTargetCount === 0) && (
                       <div className="schedule-hint found-data-entitlement-note">
