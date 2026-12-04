@@ -274,6 +274,22 @@ Kết luận: với khách này, lượt newsfeed dài là nguyên nhân chính,
 4. **Cửa sổ ẩn không bao giờ được huỷ** sau khi lượt xong (V716 chỉ tải lại trang chủ cho nhẹ).
 5. **App chưa ghi RAM / CPU về DB**, nên sau khi sửa vẫn không biết máy nào còn quá tải nếu khách không báo.
 
+Đo thêm 04/12/2026 (anh hỏi vẽ 10 hình/giây có ảnh hưởng gì; Electron 33, cửa sổ ẩn như app, trang giả tải thêm bài bằng IntersectionObserver
+khi cuộn; `setFrameRate` chỉ áp cho cửa sổ ẩn, tab Trình duyệt khách xem không đổi):
+
+| | 60 hình/giây | 10 hình/giây | 3 hình/giây |
+|---|---|---|---|
+| Cuộn xuống có tải thêm bài | 10/10 | 10/10 | 10/10 |
+| Từ lúc cuộn tới lúc trang báo cần tải thêm (trung vị) | 9 ms | 85 ms | 151 ms |
+| Hẹn giờ trong trang (`setTimeout` 50 ms) lệch | 0,1 ms | 0,2 ms | 0,2 ms |
+| `requestAnimationFrame` mỗi giây | 60 | 10 | 3 |
+| `document.visibilityState` | visible | visible | visible |
+
+Chưa biết, phải thử Facebook thật: trang đếm được số khung hình mỗi giây (Facebook có coi 10 là lạ không), và nút / hộp thoại nào chờ hiệu ứng
+xong mới bấm được. Đề xuất (chưa duyệt): cửa sổ ẩn lúc không có chiến dịch vẽ 1 hình/giây hoặc huỷ (2c, không ảnh hưởng chiến dịch); lúc chạy
+chiến dịch chỉ xuống 10 hình/giây khi thử thật đạt. Cửa sổ ẩn hiện chưa tắt tiếng; tắt tiếng (`setAudioMuted`) chỉ để khách không nghe tiếng video
+lạ, gần như không giảm lag.
+
 ### 8.3 Đề xuất để xử lý dứt điểm
 
 - Bước 1: thử thật rồi áp V716 (gốc chính, không cần phát hành app).
