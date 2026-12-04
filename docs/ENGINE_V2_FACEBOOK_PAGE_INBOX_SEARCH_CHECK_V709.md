@@ -1,6 +1,19 @@
 # V709: số kết quả tìm kiếm và ảnh lỗi cho FB23 hộp thư Page (câu 26488)
 
-03/12/2026. Anh duyệt "phần 1 + A". **Đã apply akachat 09:50:45 VN 03/12** (sổ `20261203025044`, md5 sổ = file `07d6b9ec…`; [biên nhận](../migrations/snapshots/engine-facebook-v709/apply-receipt.json)); PR #892 vào `dev_3`. Chỉ để điều tra, không sửa gì cho khách: mã FB23, câu cho khách, chính sách 356 giữ nguyên.
+03/12/2026. Anh duyệt "phần 1 + A". Apply akachat 09:50:45 VN 03/12 (sổ `20261203025044`, md5 sổ = file `07d6b9ec…`; [biên nhận](../migrations/snapshots/engine-facebook-v709/apply-receipt.json)); đã merge `dev_3` qua PR #892. Chỉ để điều tra, không sửa gì cho khách: mã FB23, câu cho khách, chính sách 356 giữ nguyên.
+
+**Đã gỡ 09:56:30 VN 04/12/2026** theo yêu cầu ("Gỡ V709") bằng `migrations/rollback_v709_engine_facebook_page_inbox_search_check.sql`: block 2885 về bản V690 (`060031f3…`), md5 đã duyệt của bước 20 cùng bản, dòng sổ V709 đã xoá ([biên nhận gỡ](../migrations/snapshots/engine-facebook-v709/rollback-receipt.json)). Muốn bật lại thì apply lại file migration V709 (preflight đòi block đúng bản V690).
+
+## Kết quả (03/12 09:50 → 04/12 09:43 VN)
+
+- 2.513 lượt nhắn inbox Page, 481 FB23 (480 ở tổ chức 441). Theo `searchCheck`: 450 không có kết quả nào lúc đọc lẫn 2 giây sau (324 tên thường, 126 nhãn
+  chung), 14 có kết quả khác tên, 6 có kết quả chứa tên, 4 hiện chậm, 3 lệch dấu / emoji, 4 chưa có số. Cách so tên và khoảng chờ của block không phải nguyên nhân.
+- Ảnh + DOM (yêu cầu chẩn đoán 72, 74; 5 lượt): 3 lượt ô tìm kiếm hiện câu Facebook "Không tìm thấy kết quả" (1 nhãn chung, 2 tên thường); 2 lượt tên thường
+  danh sách kết quả trống, không có câu đó, không có vòng tải trong cột danh sách, bước chạy 20 s và 31 s (lượt khác 6–10 s) và khung giữa còn đang tải: trang chậm.
+  Hộp "Thẻ mới cho Business Agent" che trang ở 1 lượt nhưng tìm kiếm vẫn chạy.
+- `searchCheck.progressbars` đếm vòng tải cả trang, gồm khung hội thoại, nên không dùng được để biết danh sách kết quả còn đang tải.
+- Chỉ 16 / 41 lượt mẫu có ảnh: trần 5 ảnh / giờ / chiến dịch dùng khoá `<chiến dịch>:throw` (block trả `ok: false` không ném lỗi), FB26 cùng khoá dùng hết suất.
+- Anh chốt 04/12: cả hai trường hợp giữ là FB23 "không tồn tại", không sửa block; gỡ V709.
 
 ## Vì sao
 

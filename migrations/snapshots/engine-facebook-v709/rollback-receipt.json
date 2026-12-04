@@ -1,0 +1,28 @@
+{
+  "migration": "migration_v709_engine_facebook_page_inbox_search_check",
+  "action": "rollback",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "\"Gỡ V709\" (04/12/2026, sau khi anh chốt giữ FB23 \"không tồn tại\" cho cả hai trường hợp, không sửa block)",
+  "rolled_back_at_vn": "2026-12-04 09:56:30",
+  "how": "supabase db query --linked --workdir <repo chính> -f migrations/rollback_v709_engine_facebook_page_inbox_search_check.sql; rc 0",
+  "rollback_file_md5": "fad876bd11532ddf9138b28e45ea5aa7",
+  "preflight_live_09_56_24": {
+    "block_2885_md5": "5ac23fa6ab126fd5a3aa651255a73a44",
+    "block_2885_updated_at_vn": "2026-12-03 09:50:45.359",
+    "step_20": { "reviewed_code_md5": "5ac23fa6ab126fd5a3aa651255a73a44", "commit_level": 1 },
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "ledger_v709": { "version": "20261203025044", "statements_md5": "07d6b9ec874b7a0bd406e2f7ef181c34" },
+    "later_migrations_mentioning_2885": 0
+  },
+  "postflight_live_09_56_36": {
+    "block_2885_md5": "060031f3fb3c622b00db614169865a56",
+    "block_2885_updated_at_vn": "2026-12-04 09:56:30.836",
+    "step_20": { "reviewed_code_md5": "060031f3fb3c622b00db614169865a56", "commit_level": 1 },
+    "block_2679_md5_unchanged": "86217720edd3c1c04495c7c061d26bea",
+    "ledger_v709": "đã xoá"
+  },
+  "schema_reload": "không (chỉ dữ liệu)",
+  "edge_logs_02_53_02_57_utc": "0 lỗi 5xx trong phút gỡ (02:56) và phút sau; 6 lỗi 5xx lúc 02:53 trước khi gỡ; p50 48–50 ms",
+  "evidence_requests": "yêu cầu chẩn đoán 72 (1 ảnh) và 74 (4 ảnh), requested_by cau-26488; kết quả ở docs/ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_CHECK_V709.md mục Kết quả",
+  "note": "Ảnh PNG kiểu cũ (block-screenshots) của các lượt mẫu vẫn nằm trên máy khách nhân viên 462, app không tự dọn thư mục này. Ảnh engine (engine-screenshots) tự xoá sau 14 ngày / 1 GB."
+}
