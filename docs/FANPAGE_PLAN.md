@@ -1,7 +1,9 @@
 # Phương án Fanpage: đăng một bài lên nhiều Page
 
-**Bản 3, 04/12/2026, anh đã chốt các câu ở mục 11. Chưa code, chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026
+**Bản 3, 04/12/2026, anh đã chốt mọi câu ở mục 11. Chưa code, chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026
 (câu SQL ở mục 13). Tài liệu Facebook đọc cùng ngày (Graph API v27.0).
+Bản thiết kế bản 3 (4 màn: form chia Page theo nick + video / Reels, hộp "Chọn page" nhiều nick, các thông báo, tiến trình và lịch sử lúc
+chạy), chưa duyệt: https://claude.ai/artifact/DVJFApskTRCAGkHA715TWw
 
 Lịch sử:
 
@@ -264,14 +266,14 @@ Làm khi có khách đăng nhiều Page mỗi ngày.
 4. Video đăng fanpage **tối đa 100 MB** (anh: "Giới hạn video 100 Mb là tối đa"); thay cho đề xuất cảnh báo trên 1 GB.
 5. Page do nhiều nick đã chọn cùng quản lý: giao nick đầu tiên (theo đề xuất).
 
-### 11.2 Câu mới khi bổ sung
+### 11.2 Câu mới khi bổ sung (chốt 04/12, anh: "Đồng ý cả 3 đề xuất")
 
-1. Quá 10 phút, dòng "Facebook đang xử lý video" ở Lịch sử hành động mang trạng thái nào? Đề xuất: "thành công", tính lượt (video đã gửi, Facebook tự
+1. Quá 10 phút, dòng "Facebook đang xử lý video" ở Lịch sử hành động mang trạng thái nào? (chốt: theo đề xuất) "thành công", tính lượt (video đã gửi, Facebook tự
    đăng khi xử lý xong), link bài để trống. Cách khác: một trạng thái riêng "đang xử lý", không tính lượt (phải thêm trạng thái mới vào danh mục, việc lớn hơn).
-2. Page đã đăng đủ 30 Reels trong 24 giờ: đề xuất hẹn data đó lại sau 24 giờ, không tính lượt, không cộng chuỗi lỗi, chạy tiếp Page khác, câu
+2. Page đã đăng đủ 30 Reels trong 24 giờ (chốt: theo đề xuất): hẹn data đó lại sau 24 giờ, không tính lượt, không cộng chuỗi lỗi, chạy tiếp Page khác, câu
    "Page "<tên>" đã đăng đủ 30 Reels trong 24 giờ, sẽ đăng lại sau".
 3. Reels: chặn ngay lúc chọn video nếu Facebook chắc chắn từ chối (dưới 3 giây / trên 90 giây, nhỏ hơn 540×960, khung hình ngoài 16:9 tới 9:16), chỉ nhắc
-   khi video không dọc 9:16 (đề xuất)?
+   khi video không dọc 9:16? (chốt: có)
 
 ## 12. Vì sao không làm chiến dịch gộp
 
