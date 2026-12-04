@@ -1,5 +1,5 @@
 import { read, SSF, utils, type WorkBook } from 'xlsx'
-import { importSampleColumns, type ImportSampleTarget } from './campaignImportReasons'
+import { importSampleColumns, isExcelErrorText, type ImportSampleTarget } from './campaignImportReasons'
 import { importExportMatrix, importHeaderField, type ImportCell, type ImportResultGroup, type ImportTableSource, type ImportVerificationResult } from './campaignImportVerification'
 
 const LONG_TEXT_SHEET = 'Nội dung dài'
@@ -118,7 +118,8 @@ export function readImportWorkbook(bytes: Uint8Array, fileName = '', options: { 
     // cells belong to the data; only local files/unknown exports need guessing.
     return read(text, { type: 'string', raw: true, codepage: 65001, FS: options.csvSeparator ?? importCsvSeparator(text) })
   }
-  return read(bytes, { type: 'array' })
+  // cellNF giữ định dạng số của ô để nhận ra ô ngày tháng kiểu 14-Aug-24 (SSF.is_date).
+  return read(bytes, { type: 'array', cellNF: true })
 }
 
 /** Store repeated long evidence once, in text chunks Excel can write without losing Unicode. */
@@ -237,6 +238,10 @@ export function importWorkbookTables(workbook: WorkBook): ImportTableSource {
           return { value: error, text: error, error }
         }
         const value = restore(row[column])
+        if (isExcelErrorText(value)) {
+          const error = String(value).trim().toUpperCase()
+          return { value: error, text: error, error }
+        }
         return {
           value: typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : value == null ? '' : String(value),
           text: String(restore(display[index]?.[column]) ?? value ?? ''),

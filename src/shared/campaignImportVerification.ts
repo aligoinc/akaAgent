@@ -154,8 +154,8 @@ const isBlankRow = (row: ImportCell[]) => row.every(cell => !importText(cell.val
 export const importHeader = (value: unknown): string => importText(value).toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '')
 const ALIASES: Record<ImportField, string[]> = {
-  name: ['ten', 'hoten', 'tenkh', 'tenkhachhang', 'fullname', 'name'],
-  uid: ['uid', 'url', 'link', 'userid', 'groupid', 'profile', 'facebookuid'],
+  name: ['ten', 'hoten', 'hovaten', 'tenkh', 'tenkhach', 'tenkhachhang', 'hotenkhachhang', 'fullname', 'name'],
+  uid: ['uid', 'zalouid', 'uidzalo', 'url', 'link', 'userid', 'groupid', 'profile', 'facebookuid'],
   phone: ['sdt', 'phone', 'mobile', 'sodienthoai', 'dienthoai', 'phonenumber'],
   email: ['email', 'emailaddress', 'mail'],
   info1: ['info1'], info2: ['info2'], info3: ['info3'], info4: ['info4'], info5: ['info5']

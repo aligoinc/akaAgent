@@ -25,7 +25,7 @@ const workbook = load('src/shared/campaignImportWorkbook.ts')
 const row = (data, index = 2) => ({ data, location: { source: 'f.xlsx', sheet: 'Data', row: index, item: 1 } })
 
 check('phone failures get a code and a fix', () => {
-  const cases = [['', 'PHONE_EMPTY'], ['9.12345678E+08', 'PHONE_SCIENTIFIC'], ['0912 345 67', 'PHONE_LENGTH'], ['0212345678', 'PHONE_NOT_VN_MOBILE'], ['abc', 'PHONE_HAS_TEXT']]
+  const cases = [['', 'PHONE_EMPTY'], ['9.12345678E+08', 'PHONE_SCIENTIFIC'], ['0912 345 67', 'PHONE_LENGTH'], ['0212345678', 'PHONE_NOT_VN_MOBILE'], ['abc', 'PHONE_EMPTY'], ['09a12345678', 'PHONE_HAS_TEXT'], ['12/08/2024', 'PHONE_IS_DATE']]
   for (const [raw, code] of cases) {
     const result = reasons.classifyImportPhoneFailure(raw, {})
     assert.equal(result.code, code, raw)

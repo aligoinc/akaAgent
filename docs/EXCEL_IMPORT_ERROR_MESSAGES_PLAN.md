@@ -39,6 +39,45 @@ Kiểm thử:
 - `scripts/campaign-import-review-smoke.cjs` hỏng sẵn ở HEAD (`process is not defined` khi nạp handler).
 - WebApp: typecheck mọi gói; vitest control-api 1.068, campaign-core 601, API 3.055; web 1.802/1.807 (5 bài `CampaignDetailDock.test.tsx` hỏng sẵn vì thiếu `UiFeedbackProvider`); mobile 1.348/1.348.
 
+### 10.1 Kiểm thử lặp (04/12/2026)
+
+Anh yêu cầu "Kiểm thử và cải tiến … cho đến khi ít nhất 3 vòng không còn vấn đề gì cả".
+
+Bộ thử: WebApp `scripts/campaign-import-fuzz/` (`round.mts` + `run.sh`).
+- Mỗi vòng dựng 400 file ngẫu nhiên: xlsx, csv (`,` `;` tab), Google Sheet, dán chữ, file mẫu akaBiz.
+- Dữ liệu trộn mẫu thật đọc chỉ đọc từ `auto_campaign_input_data`, để ngoài repo (`--pool`), và dữ liệu cố tình sai:
+  - SĐT máy bàn, thiếu / thừa số, ngày tháng, chữ chen số, nhiều số trong một ô, dạng 9.1E+08;
+  - UID bị Excel làm tròn, SĐT trong cột UID, UID có dấu `'`;
+  - ô `#N/A`, tên hỏng dấu (có cả 33 tên hỏng thật);
+  - dòng tiêu đề nằm sau dòng tựa, trùng, file hỏng, quá 10.000 dòng.
+- Kết quả mong đợi ghi lúc sinh ca, không tính lại bằng code đang kiểm.
+- Kiểm thêm: mọi dòng bị loại có mã + cách sửa, không còn chữ tiếng Anh, số đếm khớp, có cột "Cách sửa".
+- `--impl desktop` chạy cùng file trên `src/shared` của akaAgent, ca "Thêm thành viên vào group" bỏ qua vì Desktop chỉ nhận SĐT. `--digest` để so kết quả hai bên.
+
+Lệnh chạy:
+
+```
+P=<mẫu ngoài repo>
+bash scripts/campaign-import-fuzz/run.sh --seed N --files 400 --pool $P
+AKA_AGENT_REPO=<akaAgent> bash scripts/campaign-import-fuzz/run.sh --impl desktop --seed N --files 400 --pool $P
+```
+
+Lỗi tìm ra và đã sửa (cả hai repo, trừ ô SĐT-hoặc-UID chỉ có ở Web):
+- Ô `#N/A` / `#VALUE!` dạng chữ (CSV, Sheet) không bị coi là lỗi công thức (`isExcelErrorText`).
+- Ngày tháng viết bằng chữ trong cột SĐT ra lý do sai, giờ là `PHONE_IS_DATE`.
+- Ô không có chữ số nào ra "chữ chen giữa các chữ số", giờ là `PHONE_EMPTY`.
+- Ô ngày định dạng `d-mmm-yy` không được nhận ra; file xlsx phải đọc với `cellNF`.
+- UID dạng `1.23E+18` trong CSV ra `UID_INVALID`, giờ là `UID_ROUNDED`.
+- UID có dấu `'` đầu ô bị loại; `+84 912 345 678` trong cột UID ra `UID_INVALID`, giờ là `UID_LOOKS_PHONE`.
+- Tiêu đề `Họ và tên`, `UID Zalo` không được nhận (kéo theo không tìm thấy dòng tiêu đề sau dòng tựa).
+- Tên hỏng dấu thật kiểu `??c L?` không bật cảnh báo hỏng dấu.
+- Web, dán danh sách cho "Thêm thành viên vào group": số máy bàn, ngày, chữ đều được nhận như UID hợp lệ. Giờ chỉ nhận UID khi ô toàn chữ số, từ 13 chữ số, không có nhiều số trong một ô (`importPhoneOrUidField`). UID dán vào cột SĐT của file vẫn được nhận.
+
+Ba vòng cuối sạch liền:
+- Web: seed 21, 22, 23 (400 file mỗi vòng).
+- Desktop: seed 21–23.
+- Hai bên so kết quả từng file trên seed 24–26: 311 / 323 / 317 file giống hệt, 0 khác.
+
 ## 0. Kết luận
 
 1. Ngoài chuyện câu báo chung chung, có **hai lỗ để data sai lọt vào chiến dịch**, nặng hơn chuyện câu chữ:

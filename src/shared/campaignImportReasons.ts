@@ -117,11 +117,20 @@ export const importReasonFix = (code?: string | null, vars?: Record<string, stri
 export const isExcelRoundedNumber = (value: unknown): boolean =>
   typeof value === 'number' && Number.isFinite(value) && Math.abs(value) >= 1e15
 
+/** Chữ dạng ngày tháng (CSV lưu ô ngày thành chữ): 28/06/2021, 2021-06-28, 28.06.21. */
+export const isImportDateText = (text: string): boolean =>
+  /^(?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{2}|\d{4})|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.test(text.trim())
+
+/** Ô chữ đúng bằng mã lỗi công thức Excel (CSV lưu ô lỗi thành chữ #N/A, #REF!…). */
+export const isExcelErrorText = (value: unknown): boolean =>
+  typeof value === 'string' && /^#(?:N\/A|VALUE!|REF!|DIV\/0!|NAME\?|NULL!|NUM!|SPILL!|CALC!|GETTING_DATA|FIELD!|BLOCKED!|CONNECT!|BUSY!|UNKNOWN!)$/i.test(value.trim())
+
 /** Lý do một ô SĐT không nhận được, khi bộ chuẩn hóa đã từ chối. Chỉ đoán từ chữ, không đổi luật nhận. */
 export function classifyImportPhoneFailure(raw: unknown, options: { isDate?: boolean } = {}): ImportReason {
   const text = raw == null ? '' : String(raw).replace(/^'/, '').trim()
   if (!text) return importReason('PHONE_EMPTY')
-  if (options.isDate) return importReason('PHONE_IS_DATE')
+  if (options.isDate || isImportDateText(text)) return importReason('PHONE_IS_DATE')
+  if (!/\d/.test(text)) return importReason('PHONE_EMPTY')
   if (/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(text)) return importReason('PHONE_SCIENTIFIC')
   const numericSpan = text.match(/\d[\s\S]*\d/)?.[0] || text
   const groups = numericSpan.split(/\s+/).filter(part => /\d/.test(part))
@@ -136,9 +145,9 @@ export function classifyImportPhoneFailure(raw: unknown, options: { isDate?: boo
   return importReason('PHONE_NOT_VN_MOBILE')
 }
 
-/** Ô có hỏng dấu do đọc CSV sai bảng mã: ký tự thay thế, hoặc `?` kẹp giữa hai chữ. */
+/** Ô có hỏng dấu do đọc CSV sai bảng mã: ký tự thay thế, hoặc `?` dính liền một chữ (Nguy?n, ??c L?, Hiên ??). */
 export const isImportEncodingDamaged = (text: string): boolean =>
-  text.includes('\ufffd') || /[A-Za-z\u00c0-\u1ef9]\?[A-Za-z\u00c0-\u1ef9]/.test(text)
+  text.includes('\ufffd') || /[A-Za-z\u00c0-\u1ef9]\?|\?[A-Za-z\u00c0-\u1ef9]|\?\?/.test(text)
 
 /** Cảnh báo cả file khi nhiều ô tên / tiêu đề bị hỏng dấu (từ 3 ô và từ 1% số ô có chữ). */
 export function importEncodingWarning(texts: readonly string[]): ImportFileWarning | null {
