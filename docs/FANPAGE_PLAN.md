@@ -1,6 +1,6 @@
 # Phương án Fanpage: đăng một bài lên nhiều Page
 
-**Bản 3, 04/12/2026, anh đã chốt mọi câu ở mục 11. Chưa code, chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026
+**Bản 3, 04/12/2026, anh đã chốt mọi câu ở mục 11. Đã code ngày 04/12 theo yêu cầu ("Đồng ý thực thi") trên nhánh `claude/determined-carson-tqcgj5`, chưa merge, chưa apply V719, chưa build Desktop, chưa thử thật T1 / T2 (mục 10); tình trạng ở mục 0. Chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026
 (câu SQL ở mục 13). Tài liệu Facebook đọc cùng ngày (Graph API v27.0).
 Bản thiết kế bản 3 (4 màn: form chia Page theo nick + video / Reels, hộp "Chọn page" nhiều nick, các thông báo, tiến trình và lịch sử lúc
 chạy), chưa duyệt: https://claude.ai/artifact/DVJFApskTRCAGkHA715TWw
@@ -21,6 +21,55 @@ Lịch sử:
   "Facebook đang xử lý video"; Reels làm cùng đợt; các câu còn lại theo đề xuất. Phần bổ sung: mục 5.3–5.8, câu mới ở mục 11.2.
 
 Loại chiến dịch "Nhắn tin khách inbox page" giữ nguyên, không sửa.
+
+## 0. Tình trạng code (04/12/2026, anh: "Đồng ý thực thi")
+
+Nhánh `claude/determined-carson-tqcgj5` của akaAgent. Chưa merge, chưa apply, chưa build. Mọi kiểm thử là cục bộ (Graph API giả, PostgreSQL cục bộ,
+Chromium với IPC giả); **chưa đăng thật lên Facebook**, nên T1 / T2 ở mục 10 vẫn phải làm trên máy anh trước khi phát hành.
+
+**DB: [V719](../migrations/migration_v719_engine_facebook_page_post_video.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `4dacbe26…`,
+bản gỡ [rollback_v719](../migrations/rollback_v719_engine_facebook_page_post_video.sql) `f7da5321…`; sinh bằng `node scripts/build-v719-sql.cjs`
+từ `scripts/engine-v2-facebook/v719-page-post-tail.fragment.js`, kiểm md5 bản đang chạy ở `scripts/fixtures/engine-v2-facebook/v719-live-20261204.json`).
+Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa apply), V719 chưa ai giữ. Kiểm lại sổ ngay trước khi apply.
+
+- Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `f06038db…`; bộ cũ 2669 không đổi):
+  - **Việc 3**: dùng lại mã Business khi trang chạy ngầm đang ở Business (không mở lại trang, không nghỉ 4 giây); mã hết hạn (190) thì mở lại một lần.
+  - **Việc 1**: Facebook trả thông tin Page mà không kèm mã Page, hoặc trả lỗi (#100) mã phụ 33 → **FB58**
+    `err_fb_page_not_managed` "Nick không quản lý Page này" (bước tiếp: "Chạy Page này bằng nick quản lý nó.").
+  - **Việc 2, video thường**: tải theo phần `graph-video.facebook.com/{page}/videos` start → transfer (đoạn tệp đọc từ máy, không nạp cả tệp vào RAM)
+    → finish `published=true`; dòng tiến trình "⏳ Đang tải video lên Page "…": N% (x/y MB)"; đoạn lỗi mạng thì gửi lại (nghỉ 2, 10, 30 giây),
+    vẫn hỏng thì NET01 `not_committed` (data về hàng đợi); xong thì hỏi `GET /{video}?fields=status,permalink_url` tới 10 phút; lỗi xử lý → **FB59**
+    `err_fb_page_video_failed`; quá 10 phút thì ghi "Facebook đang xử lý video" (bài đã gửi, data hoàn thành); video > 100 MB → **CFG22**
+    `err_media_video_too_large` (tạm dừng chiến dịch, data giữ lại, như CFG20).
+  - **Reels**: `/{page}/video_reels` start → `rupload.facebook.com` (gửi tiếp theo `bytes_transfered` khi đứt) → finish `video_state=PUBLISHED`;
+    video sai quy cách → **FB60** `err_fb_page_reels_invalid`; đủ 30 Reels / Page / 24 giờ → **FB61** `err_fb_page_reels_daily_limit`.
+  - Lỗi trước khi gửi bài trả `operationState: 'not_committed'` (bước 18 ghi dấu trước block, xem pitfall V690).
+- 5 mã mới + chính sách (`fb_post_page`, nguồn `v719`), thêm vào `engine.error_watch.knownCodes`.
+- Apply được trước khi phát hành Desktop: nhánh ảnh chạy y bản cũ trên Desktop cũ (bài kiểm so từng lời gọi), nhánh video chỉ chạy khi chiến dịch
+  có video, mà form Desktop cũ chặn video ở chế độ API.
+
+**Desktop** (cần build):
+- `pageController.apiCall` gửi thân dạng `binary` / multipart từ **đoạn** tệp trên máy (`file` + `range`), `fileInfo` đọc dung lượng; `PageTrace` giữ
+  "đang có thao tác" trong lúc tải lâu ([pageController.ts](../src/main/v2/runtime/pageController.ts), [pageTrace.ts](../src/main/engineAdapters/facebook/pageTrace.ts)).
+- Bộ lập lịch bỏ chặn video ở đăng fanpage API, truyền media + `postAsReels`; bộ cũ (tài khoản "Chạy ngẫu nhiên") gặp video thì báo
+  "Tài khoản bật "Chạy ngẫu nhiên" chưa đăng được video lên fanpage. Tắt "Chạy ngẫu nhiên" của tài khoản rồi chạy lại." (câu mới, chưa duyệt).
+- Form ([CampaignFormModal.tsx](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx), form Agent chỉ phần lưu):
+  - chế độ API nhận nhiều ảnh **hoặc** đúng 1 video ([pagePostMedia.ts](../src/renderer/src/components/CampaignPanels/pagePostMedia.ts)); thêm ảnh lẫn video thì hỏi
+    "Mỗi bài chỉ 1 video, không kèm ảnh" (Dùng video / Giữ ảnh); video > 100 MB bị chặn khi chọn;
+  - ô "Đăng dạng Reels (mỗi bài 1 video)", đọc thời lượng / kích thước video trên máy, chặn video Facebook chắc chắn từ chối;
+  - chọn ≥ 2 nick thì "Chọn page" mở hộp mới [PagePickerModal](../src/renderer/src/components/CampaignPanels/PagePickerModal.tsx): Page của mọi nick, nhóm theo nick,
+    Page nhiều nick cùng quản lý chỉ hiện ở nick đứng trước, nick chưa có danh sách có nút "Lấy danh sách Page";
+  - bảng data có cột "Đăng bằng nick" + dòng tóm tắt; lưu thì mỗi nick chỉ nhận Page nó quản lý
+    ([pagePostAssignment.ts](../src/renderer/src/components/CampaignPanels/pagePostAssignment.ts)); Page không thuộc nick nào / nick không có Page thì hỏi
+    trước khi bỏ; nick chưa có danh sách Page hoặc đọc lỗi thì không lưu (tránh mất Page); "Chia đều data" không áp cho đăng fanpage.
+
+**Kiểm (04/12, đều đạt):** `CHAT_REPO=<thư mục có pg> LC_ALL=C node scripts/engine-v2-facebook/v719-smoke.cjs` 22/22 (code block thật trên Graph giả:
+ảnh như bản cũ, dùng lại mã, 190, FB58, video theo phần đúng từng byte + %, đoạn rớt, NET01, FB59, quá 10 phút, CFG22, Reels, FB60 / FB61; migration +
+bản gỡ trên PG cục bộ), `node scripts/fanpage-form-logic-smoke.cjs` 9/9, `FANPAGE_UI_CHROMIUM=<Chrome> node scripts/run-fanpage-form-ui-smoke.cjs` 6/6
+(form thật: hộp chọn Page 2 nick, cột "Đăng bằng nick", lưu ra 2 chiến dịch đúng Page, hỏi khi nick không có Page, Reels, ảnh + video, 100 MB),
+`desktop-fb-smoke.cjs` 123/123, `page-trace-smoke.cjs` 6/6, hai typecheck, `electron-vite build`.
+
+**Còn lại, theo thứ tự:** thử thật T1 / T2 trên máy anh (bản Desktop dựng từ nhánh) → apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
 
 ## 1. Tóm tắt
 
