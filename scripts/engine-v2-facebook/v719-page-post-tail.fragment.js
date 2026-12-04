@@ -3,6 +3,8 @@
 // Mọi lỗi trước lúc đăng trả actionResult "chưa gửi" (operationState not_committed): bước này ghi dấu "đang gửi" trước khi block chạy.
 const ACTION_CODE = 'fb_post_page'
 const pageLabel = pageName || pageUid
+// Facebook không chấp nhận video cho Reels (khung hình, độ phân giải, thời lượng, tốc độ khung hình).
+const REELS_SPEC_CODES = [1363040, 1363127, 1363128, 1363129]
 const VIDEO_EXT = /\.(3g2|3gp|avi|m2ts|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)(?:[?#].*)?$/i
 const videoPaths = images.filter(item => VIDEO_EXT.test(item))
 const imagePaths = images.filter(item => !VIDEO_EXT.test(item))
@@ -43,7 +45,8 @@ function actionFailure(errorCode, message, operationState, extra) {
     error: message,
     actionResult: {
       actionCode: ACTION_CODE,
-      statusCode: errorCode === 'err_network_offline' || errorCode === 'err_media_video_too_large' ? 'campaign_detail_error' : 'campaign_detail_failed',
+      statusCode: ['err_network_offline', 'err_media_video_too_large', 'err_media_local_file_missing'].includes(errorCode)
+        ? 'campaign_detail_error' : 'campaign_detail_failed',
       errorCode,
       inputDataId: vars.inputDataId ?? null,
       operationState,
@@ -55,6 +58,12 @@ function actionFailure(errorCode, message, operationState, extra) {
 
 function isNetworkFailure(result) {
   return !!result && !result.ok && Number(result.status || 0) === 0
+}
+
+// Lỗi tạm thời của Facebook (HTTP 5xx, mã 1, 2, 6000, 6001): gửi lại được, hết lượt gửi lại thì data về hàng đợi như mất mạng.
+function isTransientFailure(result) {
+  if (!result || result.ok) return false
+  return isNetworkFailure(result) || Number(result.status) >= 500 || [1, 2, 6000, 6001].includes(Number(result.graphError && result.graphError.code))
 }
 
 function graphCode(result) {
@@ -76,11 +85,29 @@ async function callGraphRetry(phase, opts) {
       result.data = parseData(result.data)
       return result
     }
-    const { code } = graphCode(result)
-    const transient = isNetworkFailure(result) || Number(result.status) >= 500 || [1, 2, 6000, 6001].includes(code)
-    if (!transient || attempt >= retryDelays.length || (signal && signal.aborted)) return result
+    if (!isTransientFailure(result) || attempt >= retryDelays.length || (signal && signal.aborted)) return result
     helpers.log('Thử lại ' + phase + ' sau ' + Math.round(retryDelays[attempt] / 1000) + ' giây')
     await helpers.sleep(retryDelays[attempt], signal)
+  }
+}
+
+// ---- Tệp video: kiểm trước khi gọi Facebook (kiểm thử lặp 04/12/2026: video quá 100 MB phải ra CFG22 cả khi mạng lỗi, không tốn lời gọi nào).
+let videoInfo = null
+if (videoPaths.length === 1) {
+  if (typeof page.fileInfo !== 'function') throw new Error('Bản app chưa hỗ trợ đăng video lên fanpage, hãy cập nhật app')
+  videoInfo = await page.fileInfo(videoPaths[0])
+  const name = fileName(videoPaths[0])
+  if (!videoInfo || !videoInfo.exists) {
+    return actionFailure('err_media_local_file_missing', 'Video "' + name + '" không còn trên máy', 'not_committed', { stage: 'file_check' })
+  }
+  const size = Number(videoInfo.size) || 0
+  if (size > maxVideoBytes) {
+    return actionFailure('err_media_video_too_large', 'Video "' + name + '" nặng ' + megabytes(size) + ' MB. Video đăng fanpage tối đa 100 MB.',
+      'not_committed', { stage: 'size_check', videoSizeBytes: size })
+  }
+  if (size <= 0) {
+    return actionFailure('err_fb_page_video_failed', 'Video "' + name + '" là tệp rỗng, Facebook không nhận', 'not_committed',
+      { stage: 'size_check', videoSizeBytes: 0 })
   }
 }
 
@@ -120,7 +147,8 @@ const graphHeaders = {
 }
 
 helpers.log('Đang lấy page access token cho fanpage ' + pageLabel)
-const requestPageToken = () => callGraph('lấy page token', {
+// Video: lỗi tạm thời khi lấy mã Page thì gửi lại, vẫn lỗi thì data về hàng đợi (chưa đăng gì); ảnh giữ cách cũ.
+const requestPageToken = () => (videoInfo ? callGraphRetry : callGraph)('lấy page token', {
   url: graphUrl(pageUid, { fields: 'access_token', access_token: userAccessToken }),
   method: 'GET',
   headers: graphHeaders,
@@ -141,6 +169,7 @@ if (!pageTokenResponse.ok) {
   const { code, subcode } = graphCode(pageTokenResponse)
   // (#100) subcode 33: "Object with ID … does not exist, cannot be loaded due to missing permissions" = nick không có quyền với Page này.
   if (code === 100 && subcode === 33) return notManaged()
+  if (videoInfo && isTransientFailure(pageTokenResponse)) return uploadFailure(pageTokenResponse, 'page_token')
   return fail(pageTokenResponse.graphError, { graphResponse: redactTokens(pageTokenResponse.data) })
 }
 
@@ -191,8 +220,7 @@ function videoPostUrl(videoId, permalink) {
   return asReels ? 'https://www.facebook.com/reel/' + videoId : 'https://www.facebook.com/' + videoId
 }
 
-// Facebook không chấp nhận video cho Reels (khung hình, độ phân giải, thời lượng, tốc độ khung hình).
-const REELS_SPEC_CODES = [1363040, 1363127, 1363128, 1363129]
+// Facebook không chấp nhận video cho Reels: REELS_SPEC_CODES (đầu block).
 function reelsSpecMessage(code) {
   if (code === 1363040) return 'Reels chưa đúng quy cách: khung hình phải từ 16:9 tới 9:16'
   if (code === 1363127) return 'Reels chưa đúng quy cách: video phải tối thiểu 540×960'
@@ -211,6 +239,10 @@ async function uploadFailure(result, stage) {
       'not_committed', { stage })
   }
   const { code } = graphCode(result)
+  if (isTransientFailure(result) && !(asReels && REELS_SPEC_CODES.includes(code))) {
+    return actionFailure('err_network_offline', 'Facebook đang lỗi tạm thời khi nhận video ở Page "' + pageLabel + '". Chưa đăng, Page này chạy lại sau.',
+      'not_committed', { stage, graphCode: Number.isFinite(code) ? code : undefined, httpStatus: Number(result.status) || undefined })
+  }
   if (asReels && REELS_SPEC_CODES.includes(code)) {
     return actionFailure('err_fb_page_reels_invalid', reelsSpecMessage(code), 'not_committed', { stage, graphCode: code })
   }
@@ -223,16 +255,9 @@ async function uploadFailure(result, stage) {
     { stage, graphCode: Number.isFinite(code) ? code : undefined })
 }
 
-async function postVideo(videoPath) {
-  if (typeof page.fileInfo !== 'function') throw new Error('Bản app chưa hỗ trợ đăng video lên fanpage, hãy cập nhật app')
-  const info = await page.fileInfo(videoPath)
+async function postVideo(videoPath, info) {
   const name = fileName(videoPath)
-  if (!info || !info.exists) throw new Error('apiCall multipart: file not found: ' + videoPath)
   const size = Number(info.size) || 0
-  if (size > maxVideoBytes) {
-    return actionFailure('err_media_video_too_large', 'Video "' + name + '" nặng ' + megabytes(size) + ' MB. Video đăng fanpage tối đa 100 MB.',
-      'not_committed', { stage: 'size_check', videoSizeBytes: size })
-  }
   const sizeLabel = megabytes(size)
   let videoId = ''
   let reported = 0
@@ -297,11 +322,15 @@ async function postVideo(videoPath) {
     if (!start.ok) return uploadFailure(start, 'video_start')
     const sessionId = String(start.data.upload_session_id || '').trim()
     videoId = String(start.data.video_id || '').trim()
+    // Đoạn Facebook chỉ định phải nằm trong tệp và tiến dần; đoạn sai thì báo Facebook không nhận video (không đọc tệp ngoài khoảng, không
+    // coi là mất mạng). Đoạn vượt cuối tệp thì cắt tới cuối tệp.
+    const badRange = (s, e) => !Number.isFinite(s) || !Number.isFinite(e) || s < 0 || s > size || e < s
     let startOffset = Number(start.data.start_offset)
     let endOffset = Number(start.data.end_offset)
-    if (!sessionId || !Number.isFinite(startOffset) || !Number.isFinite(endOffset)) {
+    if (!sessionId || badRange(startOffset, endOffset)) {
       return uploadFailure({ ok: false, status: 200, graphError: { message: 'Facebook không trả phiên tải video' } }, 'video_start')
     }
+    endOffset = Math.min(endOffset, size)
     await progress('⏳ Đang tải video lên Page "' + pageLabel + '": 0% (0/' + sizeLabel + ' MB)')
     while (startOffset < endOffset) {
       const length = endOffset - startOffset
@@ -314,12 +343,15 @@ async function postVideo(videoPath) {
       if (!chunk.ok) return uploadFailure(chunk, 'video_transfer')
       const nextStart = Number(chunk.data.start_offset)
       const nextEnd = Number(chunk.data.end_offset)
-      if (!Number.isFinite(nextStart) || !Number.isFinite(nextEnd) || nextStart <= startOffset) {
+      if (badRange(nextStart, nextEnd) || nextStart <= startOffset) {
         return uploadFailure({ ok: false, status: 200, graphError: { message: 'Facebook trả đoạn tải video không hợp lệ' } }, 'video_transfer')
       }
       startOffset = nextStart
-      endOffset = nextEnd
-      await reportUpload(Math.min(size, startOffset))
+      endOffset = Math.min(nextEnd, size)
+      await reportUpload(startOffset)
+    }
+    if (startOffset < size) {
+      return uploadFailure({ ok: false, status: 200, graphError: { message: 'Facebook dừng nhận video khi chưa tải xong' } }, 'video_transfer')
     }
     await reportUpload(size)
     await progress('⏳ Facebook đang xử lý video ở Page "' + pageLabel + '"')
@@ -356,6 +388,6 @@ async function postVideo(videoPath) {
     videoSizeBytes: size, processingSeconds }
 }
 
-if (videoPaths.length === 1) return await postVideo(videoPaths[0])
+if (videoPaths.length === 1) return await postVideo(videoPaths[0], videoInfo)
 
 // ---------------------------------------------------------------- Ảnh (như cũ)

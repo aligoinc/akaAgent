@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Search, X } from 'lucide-react'
 import type { AutoAccountContact } from '../../../../shared/types'
-import { assignPagesToAccounts, normalizePageUid } from '../../../../shared/facebookPagePost'
+import { assignPagesToAccounts, pageContactKeys } from '../../../../shared/facebookPagePost'
 
 export interface PagePickerAccount {
   id: number
@@ -16,6 +16,10 @@ interface PagePickerModalProps {
   accounts: PagePickerAccount[]
   /** Danh sách Page đã lấy của từng nick (undefined = đang đọc). */
   pagesByAccount: Map<number, AutoAccountContact[]>
+  /** Nick đọc danh sách Page bị lỗi (khác với nick chưa lấy Page). */
+  failedAccountIds?: Set<number>
+  /** Đọc lại danh sách Page của các nick. */
+  onRetry?: () => void
   /** Page đã có trong danh sách data của chiến dịch. */
   existingUids: Set<string>
   zIndex?: number
@@ -26,7 +30,7 @@ interface PagePickerModalProps {
 
 const fold = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
 
-export default function PagePickerModal({ accounts, pagesByAccount, existingUids, zIndex, onClose, onConfirm, onScan }: PagePickerModalProps) {
+export default function PagePickerModal({ accounts, pagesByAccount, failedAccountIds, onRetry, existingUids, zIndex, onClose, onConfirm, onScan }: PagePickerModalProps) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<number | 'all'>('all')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
@@ -40,9 +44,11 @@ export default function PagePickerModal({ accounts, pagesByAccount, existingUids
     for (const id of accountIds) {
       const uids = new Set<string>()
       for (const contact of pagesByAccount.get(id) || []) {
-        const uid = normalizePageUid(contact.uid)
+        // Khoá chính: mã Page; không có mã thì link. Mọi khoá của Page (mã và link) đều tính là nick quản lý Page đó.
+        const keys = pageContactKeys(contact)
+        const uid = keys[0]
         if (!uid) continue
-        uids.add(uid)
+        for (const key of keys) uids.add(key)
         if (!contactByUid.has(uid)) {
           contactByUid.set(uid, contact)
           rows.push({ uid, name: String(contact.name || uid) })
@@ -126,6 +132,11 @@ export default function PagePickerModal({ accounts, pagesByAccount, existingUids
                 </div>
                 {!loaded ? (
                   <div className="schedule-hint" style={{ padding: '10px 12px' }}>Đang đọc danh sách Page…</div>
+                ) : failedAccountIds?.has(id) ? (
+                  <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <span className="schedule-hint">Không đọc được danh sách Page của nick này.</span>
+                    {onRetry && <button type="button" className="btn btn-secondary" onClick={onRetry}>Thử lại</button>}
+                  </div>
                 ) : !scanned ? (
                   <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                     <span className="schedule-hint">Nick này chưa có danh sách Page.</span>

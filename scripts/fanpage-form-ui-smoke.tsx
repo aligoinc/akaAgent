@@ -9,12 +9,15 @@ import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
 
-const accounts = [{ id: 21, name: 'Ngọc Anh' }, { id: 22, name: 'Minh Hà' }].map(a => ({ ...a, flatformType: 'facebook', isActive: true,
+// Bộ kiểm ngẫu nhiên (scripts/fanpage-fuzz/ui-fuzz.cjs) đặt window.__FANPAGE_FIXTURE__ = { accounts, pages } trước khi trang chạy;
+// pages[id] = 'error' thì đọc danh sách Page của nick đó báo lỗi.
+const fixture: any = (window as any).__FANPAGE_FIXTURE__ || null
+const accounts = (fixture?.accounts || [{ id: 21, name: 'Ngọc Anh' }, { id: 22, name: 'Minh Hà' }]).map((a: any) => ({ ...a, flatformType: 'facebook', isActive: true,
   isDelete: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 9, facebookUid: `1000${a.id}` }))
 const actions = [{ id: 'facebook_page_post', name: 'Đăng bài fanpage', flatformType: 'facebook', isActive: true, isDelete: false, allowMultipleAccounts: true }]
 const page = (accountId: number, uid: string, name: string) => ({ id: Number(uid.replace(/\D/g, '')) * 100 + accountId, accountId, contactType: 'page', uid,
   name, url: `https://www.facebook.com/${uid}`, isDelete: false })
-const pages: Record<number, any[]> = {
+const pages: Record<number, any> = fixture?.pages || {
   21: [page(21, 'p101', 'Shop Hoa Mai'), page(21, 'p103', 'Tiệm Bánh Chung')],
   22: [page(22, 'p102', 'Quán Cà Phê Gió'), page(22, 'p103', 'Tiệm Bánh Chung')]
 }
@@ -29,7 +32,11 @@ const handlers: Record<string, any> = {
   getCampaignTypeVisibility: () => ({ organizationId: 9, revision: 1, hiddenActionIds: [], updatedAt: null, canEdit: false }),
   listAkaBizContactTags: () => [],
   listAccounts: () => accounts,
-  listContacts: (accountId: number, type: string) => (type === 'page' ? pages[accountId] || [] : []),
+  listContacts: (accountId: number, type: string) => {
+    if (type !== 'page') return []
+    if (pages[accountId] === 'error') throw new Error('Không đọc được danh sách Page')
+    return pages[accountId] || []
+  },
   listSendExclusionGroups: () => ({ groups: [], blocklists: [], revision: 1 }),
   listCampaignInputData: () => [],
   createCampaignInputDataBatch: (rows: any[]) => { state.inserted.push(...rows); return rows.length },
@@ -61,7 +68,7 @@ useCampaignStore.setState({ accounts: accounts as any, campaignActions: actions 
 
 function App() {
   const [key, setKey] = useState(0)
-  const [accountIds, setAccountIds] = useState<number[]>([21, 22])
+  const [accountIds, setAccountIds] = useState<number[]>(fixture?.accountIds || [21, 22])
   ;(window as any).fanpageSmoke = {
     state,
     open: (ids: number[] = [21, 22]) => { setAccountIds(ids); setKey(k => k + 1) },

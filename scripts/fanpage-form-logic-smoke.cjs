@@ -133,9 +133,10 @@ async function main() {
       message: 'Nick "Lan" chưa có danh sách Page. Bấm "Chọn page" để lấy danh sách Page của nick này rồi lưu lại.' })
     assert.deepEqual(await resolve([1, 9], [row('p1', 'A')]), { kind: 'error',
       message: 'Không đọc được danh sách Page của nick "Tài khoản 9". Vui lòng thử lại.' })
+    // Một nick thì không đọc danh sách Page (giữ như trước), nên ca huỷ giữa chừng phải dùng từ hai nick.
     const controller = new AbortController()
     controller.abort()
-    assert.deepEqual(await assign.resolvePagePostAssignment({ accountIds: [1], rows: [row('p1')], nameOf, acceptedSignature: null, listPages,
+    assert.deepEqual(await assign.resolvePagePostAssignment({ accountIds: [1, 2], rows: [row('p1')], nameOf, acceptedSignature: null, listPages,
       signal: controller.signal }), { kind: 'aborted' })
   })
 

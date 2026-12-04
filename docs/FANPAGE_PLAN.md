@@ -27,20 +27,21 @@ Loại chiến dịch "Nhắn tin khách inbox page" giữ nguyên, không sửa
 Nhánh `claude/determined-carson-tqcgj5` của akaAgent. Chưa merge, chưa apply, chưa build. Mọi kiểm thử là cục bộ (Graph API giả, PostgreSQL cục bộ,
 Chromium với IPC giả); **chưa đăng thật lên Facebook**, nên T1 / T2 ở mục 10 vẫn phải làm trên máy anh trước khi phát hành.
 
-**DB: [V719](../migrations/migration_v719_engine_facebook_page_post_video.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `4dacbe26…`,
-bản gỡ [rollback_v719](../migrations/rollback_v719_engine_facebook_page_post_video.sql) `f7da5321…`; sinh bằng `node scripts/build-v719-sql.cjs`
+**DB: [V719](../migrations/migration_v719_engine_facebook_page_post_video.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `b0726d0b…`,
+bản gỡ [rollback_v719](../migrations/rollback_v719_engine_facebook_page_post_video.sql) `f2e38be8…`; sinh bằng `node scripts/build-v719-sql.cjs`
 từ `scripts/engine-v2-facebook/v719-page-post-tail.fragment.js`, kiểm md5 bản đang chạy ở `scripts/fixtures/engine-v2-facebook/v719-live-20261204.json`).
 Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa apply), V719 chưa ai giữ. Kiểm lại sổ ngay trước khi apply.
 
-- Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `f06038db…`; bộ cũ 2669 không đổi):
+- Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `01471185…`; bộ cũ 2669 không đổi):
   - **Việc 3**: dùng lại mã Business khi trang chạy ngầm đang ở Business (không mở lại trang, không nghỉ 4 giây); mã hết hạn (190) thì mở lại một lần.
   - **Việc 1**: Facebook trả thông tin Page mà không kèm mã Page, hoặc trả lỗi (#100) mã phụ 33 → **FB58**
     `err_fb_page_not_managed` "Nick không quản lý Page này" (bước tiếp: "Chạy Page này bằng nick quản lý nó.").
   - **Việc 2, video thường**: tải theo phần `graph-video.facebook.com/{page}/videos` start → transfer (đoạn tệp đọc từ máy, không nạp cả tệp vào RAM)
     → finish `published=true`; dòng tiến trình "⏳ Đang tải video lên Page "…": N% (x/y MB)"; đoạn lỗi mạng thì gửi lại (nghỉ 2, 10, 30 giây),
-    vẫn hỏng thì NET01 `not_committed` (data về hàng đợi); xong thì hỏi `GET /{video}?fields=status,permalink_url` tới 10 phút; lỗi xử lý → **FB59**
+    vẫn hỏng thì NET01 `not_committed` (data về hàng đợi; Facebook trả lỗi tạm thời 5xx / mã 1, 2 sau 3 lần thử cũng NET01); xong thì hỏi `GET /{video}?fields=status,permalink_url` tới 10 phút; lỗi xử lý → **FB59**
     `err_fb_page_video_failed`; quá 10 phút thì ghi "Facebook đang xử lý video" (bài đã gửi, data hoàn thành); video > 100 MB → **CFG22**
-    `err_media_video_too_large` (tạm dừng chiến dịch, data giữ lại, như CFG20).
+    `err_media_video_too_large` (tạm dừng chiến dịch, data giữ lại, như CFG20); kiểm tệp **trước mọi lời gọi Facebook**: video không còn trên máy
+    → CFG20 `not_committed`, tệp rỗng → FB59 `not_committed`; Facebook trả đoạn kế tiếp sai (âm, lùi, vượt tệp) hoặc dừng nhận khi chưa đủ → FB59.
   - **Reels**: `/{page}/video_reels` start → `rupload.facebook.com` (gửi tiếp theo `bytes_transfered` khi đứt) → finish `video_state=PUBLISHED`;
     video sai quy cách → **FB60** `err_fb_page_reels_invalid`; đủ 30 Reels / Page / 24 giờ → **FB61** `err_fb_page_reels_daily_limit`.
   - Lỗi trước khi gửi bài trả `operationState: 'not_committed'` (bước 18 ghi dấu trước block, xem pitfall V690).
@@ -68,6 +69,27 @@ Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa a
 bản gỡ trên PG cục bộ), `node scripts/fanpage-form-logic-smoke.cjs` 9/9, `FANPAGE_UI_CHROMIUM=<Chrome> node scripts/run-fanpage-form-ui-smoke.cjs` 6/6
 (form thật: hộp chọn Page 2 nick, cột "Đăng bằng nick", lưu ra 2 chiến dịch đúng Page, hỏi khi nick không có Page, Reels, ảnh + video, 100 MB),
 `desktop-fb-smoke.cjs` 123/123, `page-trace-smoke.cjs` 6/6, hai typecheck, `electron-vite build`.
+
+**Kiểm thử lặp (04/12, anh: "Kiểm thử cả trên giao diện và data … ít nhất 3 vòng không còn vấn đề"):** bộ `scripts/fanpage-fuzz/`, một vòng =
+`CHAT_REPO=<thư mục có pg> FANPAGE_UI_CHROMIUM=<Chrome> [FUZZ_SCALE=3] bash scripts/fanpage-fuzz/round.sh <hạt giống> [<mẫu thật ngoài repo>]`, bốn tầng
+cùng hạt giống: logic form (`logic-fuzz.cjs`, 3.000 ca: chia Page so mô hình độc lập, data thật + dữ liệu sai cố ý: link Page, mã có khoảng trắng,
+danh sách Page rỗng / lỗi / dạng lạ, dòng trùng), block thật trên Facebook giả (`block-fuzz.cjs`, 160 ca: mất mạng từng lời gọi, lỗi Graph thật
+lấy từ lịch sử production, đoạn kế tiếp sai, tệp mất / rỗng / > 100 MB, nhánh ảnh so từng lời gọi với bản đang chạy), bộ lập lịch Desktop thật +
+PG cục bộ có V719 + Facebook giả nhiều Page (`scheduler-fuzz.cjs`, 12 chiến dịch, nhiều lượt: không đăng trùng, data về hàng đợi đúng, không lộ mã),
+form thật trên Chromium (`ui-fuzz.cjs`, 10 ca: nhiều nick, Page dùng chung, nick lỗi / chưa có danh sách, so chiến dịch tạo ra với mô hình).
+Mẫu thật lấy chỉ đọc (mẫu 1: 663 chiến dịch / 265 Page / 37 nick; mẫu 2 lấy ngẫu nhiên lại 04/12: 154 Page / 53 nick / 21 chiến dịch), để ngoài repo.
+15 vòng, ba vòng cuối (13, 14, 15; vòng 14 và 15 số ca gấp 3) sạch liền. Lỗi tìm ra và đã sửa:
+- block: video > 100 MB gặp lỗi mạng lúc lấy mã Page thì không ra CFG22 (kiểm dung lượng sau lời gọi đầu) → kiểm tệp trước mọi lời gọi; video
+  không còn trên máy ném lỗi "file not found" (đóng data, không rõ đã gửi) → CFG20 `not_committed`; tệp rỗng, Facebook trả đoạn kế tiếp sai / dừng
+  nhận giữa chừng thì đọc ngoài tệp hoặc báo nhầm mất mạng → FB59; lỗi tạm thời của Facebook sau 3 lần thử thành FB59 (đóng data) → NET01 về hàng đợi;
+- form: data thật có link Page (`facebook.com/<tên>`, `profile.php?id=`, `m.` / `web.`, `?ref=`) không khớp danh sách Page nên bị coi là Page không
+  thuộc nick nào → so khớp theo mã hoặc tên trong link (`normalizePageUid`, `pageContactKeys`; dòng data giữ nguyên chữ khách nhập); một nick thì
+  không chia (trước đó bị chặn khi nick chưa lấy danh sách Page, khác bản đang chạy); Page nhập trùng bị nêu hai lần trong câu hỏi; câu cho nhiều
+  nick không có Page; hộp chọn Page báo "chưa có danh sách Page" khi đọc danh sách lỗi → câu "Không đọc được danh sách Page của nick này." + nút "Thử lại".
+- bài kiểm: vòng 12 bộ lập lịch báo Page mất mạng một lần chưa đăng, là đúng thiết kế (data NET01 về hàng đợi được nhận lại đầu tiên nên Page mất mạng
+  mãi làm chiến dịch dừng sau 4 lần liền trước khi Page kia tới lượt), sửa kỳ vọng của bài kiểm.
+Giữ như bản đang chạy: nhánh **ảnh** gặp lỗi mạng / lỗi Facebook vẫn đóng data "thất bại" (không đổi theo anh chốt "ảnh như cũ"); đổi sang NET01 về hàng
+đợi như video được, chờ anh chọn.
 
 **Còn lại, theo thứ tự:** thử thật T1 / T2 trên máy anh (bản Desktop dựng từ nhánh) → apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
 

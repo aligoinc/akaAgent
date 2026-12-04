@@ -413,8 +413,11 @@ async function codeChecks() {
     assert.match(bad.output.actionResult.message, /^Facebook không nhận video ở Page "Shop Hoa Mai": There was a problem with your video file/)
     assert.equal(bad.state.transferCount, 1)
     assert.equal(bad.state.finish, null)
+    // Lỗi tạm thời của Facebook (6000) gửi lại 3 lần, vẫn lỗi thì data về hàng đợi như mất mạng (kiểm thử lặp 04/12/2026).
     const start = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576, videoStartError: [6000, 'Problem uploading video'] }, vars: { images: [video.file] } })
-    assert.equal(start.output.actionResult.errorCode, 'err_fb_page_video_failed')
+    assert.deepEqual([start.output.actionResult.errorCode, start.output.actionResult.operationState, start.output.actionResult.data.stage],
+      ['err_network_offline', 'not_committed', 'video_start'])
+    assert.equal(start.output.actionResult.message, 'Facebook đang lỗi tạm thời khi nhận video ở Page "Shop Hoa Mai". Chưa đăng, Page này chạy lại sau.')
     assert.deepEqual(start.sleeps, [4000, 2000, 10000, 30000])
   })
 
@@ -496,7 +499,7 @@ async function codeChecks() {
     assert.equal(plain.output.actionResult.errorCode, 'err_fb_page_video_failed')
   })
 
-  await check('bài sai: ảnh + video, 2 video, Reels không có video → ném lỗi trước khi gọi Facebook; tệp mất / app cũ chưa có fileInfo → ném lỗi', async () => {
+  await check('bài sai: ảnh + video, 2 video, Reels không có video → ném lỗi trước khi gọi Facebook; tệp mất → CFG20; app cũ chưa có fileInfo → ném lỗi', async () => {
     const mixed = await runBlock(V.NEW_CODE, { vars: { images: [img1.file, video.file] } })
     assert.match(mixed.thrown, /chỉ có nhiều ảnh hoặc đúng 1 video/)
     assert.equal(mixed.requests.length, 0)
@@ -504,8 +507,13 @@ async function codeChecks() {
     assert.match(two.thrown, /chỉ có nhiều ảnh hoặc đúng 1 video/)
     const reelsImg = await runBlock(V.NEW_CODE, { vars: { images: [img1.file], pagePostAsReels: true } })
     assert.match(reelsImg.thrown, /Đăng Reels lên fanpage cần đúng 1 video/)
+    // Tệp video không còn trên máy: CFG20 chưa gửi, không gọi Facebook lần nào (kiểm thử lặp 04/12/2026).
     const missing = await runBlock(V.NEW_CODE, { vars: { images: [path.join(TMP, 'khong-co.mp4')] } })
-    assert.match(missing.thrown, /apiCall multipart: file not found/)
+    assert.equal(missing.thrown, null)
+    assert.deepEqual([missing.output.actionResult.errorCode, missing.output.actionResult.statusCode, missing.output.actionResult.operationState],
+      ['err_media_local_file_missing', 'campaign_detail_error', 'not_committed'])
+    assert.equal(missing.output.actionResult.message, 'Video "khong-co.mp4" không còn trên máy')
+    assert.equal(missing.requests.length, 0)
     const old = await runBlock(V.NEW_CODE, { noFileInfo: true, vars: { images: [video.file] } })
     assert.match(old.thrown, /Bản app chưa hỗ trợ đăng video lên fanpage/)
   })
@@ -609,6 +617,10 @@ async function sqlChecks() {
       for (const k of ['target_effect', 'quota_effect', 'target_streak_effect', 'campaign_effect', 'run_effect', 'detail_mode', 'remaining_steps']) {
         assert.equal(cfg22[k], cfg20[k], `CFG22 ${k}`)
       }
+      // Block trả CFG20 khi tệp video không còn trên máy: chính sách chung có sẵn (V575), data về hàng đợi, tạm dừng chiến dịch.
+      assert.equal(await classify({ kind: 'block', code: 'err_media_local_file_missing', errorCode: 'err_media_local_file_missing', message: 'x' }),
+        'err_media_local_file_missing')
+      assert.equal(cfg20.target_effect, 'requeue')
       const fb61 = await resolve('err_fb_page_reels_daily_limit', 'before_send')
       assert.deepEqual([fb61.target_effect, String(fb61.requeue_after_minutes), fb61.campaign_effect], ['requeue_after', '1440', 'none'])
     })

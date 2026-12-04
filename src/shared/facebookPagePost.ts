@@ -93,7 +93,44 @@ export interface PageAssignment<T extends PageAssignmentRow> {
   unassigned: T[]
 }
 
-export const normalizePageUid = (value: unknown): string => String(value ?? '').trim()
+const FACEBOOK_HOST_RE = /(^|\.)(facebook|fb)\.com$/i
+const NON_PAGE_PATH_RE = /^(groups|people|watch|story\.php|permalink\.php|photo|photo\.php|reel|share|events|marketplace)$/i
+
+/**
+ * Khoá so khớp một Page (kiểm thử lặp 04/12/2026: data thật có cả link Page, tên Page dạng chữ). Số Page giữ nguyên; link Facebook của Page
+ * (www / m / web / mbasic, có / không "https://", "/" cuối, ?ref=…, profile.php?id=<số>, /pages/<tên>/<số>) ra số hoặc tên Page; tên Page
+ * dạng chữ so không phân biệt hoa thường. Link nhóm / bài viết / link ngoài Facebook giữ nguyên chữ (không khớp Page nào).
+ * Chỉ dùng để so khớp; dòng data vẫn giữ mã khách nhập.
+ */
+export function normalizePageUid(value: unknown): string {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  if (/^\d+$/.test(text)) return text
+  const looksLikeUrl = /^(https?:)?\/\//i.test(text) || /^(www\.|m\.|web\.|mbasic\.)?(facebook|fb)\.com\//i.test(text)
+  if (!looksLikeUrl) return text.toLowerCase()
+  let url: URL
+  try {
+    url = new URL(/^https?:/i.test(text) ? text : 'https://' + text.replace(/^\/\//, ''))
+  } catch {
+    return text.toLowerCase()
+  }
+  if (!FACEBOOK_HOST_RE.test(url.hostname)) return text.toLowerCase()
+  const parts = url.pathname.split('/').filter(Boolean)
+  const id = url.searchParams.get('id')
+  if (parts.length === 1 && /^profile\.php$/i.test(parts[0]) && id && /^\d+$/.test(id)) return id
+  if (parts[0] && parts[0].toLowerCase() === 'pages') {
+    const last = parts[parts.length - 1]
+    return /^\d+$/.test(last) ? last : (parts[1] || '').toLowerCase()
+  }
+  if (!parts[0] || NON_PAGE_PATH_RE.test(parts[0])) return text.toLowerCase()
+  return parts[0].toLowerCase()
+}
+
+/** Các khoá của một Page trong danh sách Page đã lấy của nick (mã và link). */
+export function pageContactKeys(contact: { uid?: unknown; url?: unknown } | null | undefined): string[] {
+  if (!contact) return []
+  return Array.from(new Set([normalizePageUid(contact.uid), normalizePageUid(contact.url)].filter(Boolean)))
+}
 
 /**
  * Chia Page cho các nick đã chọn (việc 1, anh chốt 04/12): mỗi nick chỉ nhận Page nó quản lý (danh sách Page đã quét của nick);
@@ -121,7 +158,8 @@ export function assignPagesToAccounts<T extends PageAssignmentRow>(
 }
 
 export function unassignedPagesMessage(pageNames: readonly string[], accountNames: readonly string[]): { title: string; message: string } {
-  const names = pageNames.map(name => String(name || '').trim() || 'Page').filter(Boolean)
+  // Data trùng dòng (cùng Page nhập hai lần) chỉ nêu một lần.
+  const names = Array.from(new Set(pageNames.map(name => String(name || '').trim() || 'Page')))
   const shown = names.slice(0, 3).map(name => `"${name}"`).join(', ') + (names.length > 3 ? ` và ${names.length - 3} Page khác` : '')
   const nicks = accountNames.join(', ')
   return {

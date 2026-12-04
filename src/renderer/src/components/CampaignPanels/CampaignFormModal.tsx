@@ -120,7 +120,7 @@ import MediaLibraryModal from '../Media/MediaLibraryModal'
 import MediaPreviewHover from '../Media/MediaPreviewHover'
 import { isImageMediaSource, isVideoMediaSource } from '../Media/mediaImage'
 import {
-  assignPagesToAccounts, checkPageReelsVideo, FACEBOOK_PAGE_VIDEO_MAX_BYTES, normalizePageUid, PAGE_REELS_REQUIREMENT_TEXT,
+  assignPagesToAccounts, checkPageReelsVideo, FACEBOOK_PAGE_VIDEO_MAX_BYTES, normalizePageUid, pageContactKeys, PAGE_REELS_REQUIREMENT_TEXT,
   pageVideoTooLargeMessage
 } from '../../../../shared/facebookPagePost'
 import { planPagePostMediaAddition, readVideoMeta } from './pagePostMedia'
@@ -8917,10 +8917,13 @@ export default function CampaignFormModal({
   const [pagePickerOpen, setPagePickerOpen] = useState(false)
   const [pageListsRevision, setPageListsRevision] = useState(0)
   const [pageListsByAccount, setPageListsByAccount] = useState<Map<number, AutoAccountContact[]>>(() => new Map())
+  // Nick đọc danh sách Page lỗi (kiểm thử lặp 04/12/2026: hộp chọn từng ghi "chưa có danh sách Page" trong khi lúc lưu báo không đọc được).
+  const [pageListFailedIds, setPageListFailedIds] = useState<Set<number>>(() => new Set())
   const pageListAccountKey = formData.actionId === PAGE_POST_ACTION_ID ? formData.accountIds.join(',') : ''
   useEffect(() => {
     if (!pageListAccountKey) {
       setPageListsByAccount(current => (current.size === 0 ? current : new Map()))
+      setPageListFailedIds(current => (current.size === 0 ? current : new Set()))
       return
     }
     let cancelled = false
@@ -8928,17 +8931,21 @@ export default function CampaignFormModal({
     void Promise.all(ids.map(async id => {
       try {
         const pages = await window.electronAPI.listContacts(id, 'page')
-        return [id, (pages || []).filter(contact => contact.contactType === 'page')] as const
+        return [id, (pages || []).filter(contact => contact.contactType === 'page'), false] as const
       } catch {
-        return [id, [] as AutoAccountContact[]] as const
+        return [id, [] as AutoAccountContact[], true] as const
       }
-    })).then(entries => { if (!cancelled) setPageListsByAccount(new Map(entries)) })
+    })).then(entries => {
+      if (cancelled) return
+      setPageListsByAccount(new Map(entries.map(([id, pages]) => [id, pages])))
+      setPageListFailedIds(new Set(entries.filter(entry => entry[2]).map(([id]) => id)))
+    })
     return () => { cancelled = true }
   }, [pageListAccountKey, pageListsRevision])
   const pageOwnerAssignment = useMemo(() => {
     if (!showPageOwnerColumn || formData.accountIds.some(id => !pageListsByAccount.has(id))) return null
     const sets = new Map(formData.accountIds.map(id => [id,
-      new Set((pageListsByAccount.get(id) || []).map(contact => normalizePageUid(contact.uid)).filter(Boolean))]))
+      new Set((pageListsByAccount.get(id) || []).flatMap(contact => pageContactKeys(contact)))]))
     return assignPagesToAccounts(details, formData.accountIds, sets)
   }, [showPageOwnerColumn, formData.accountIds.join(','), pageListsByAccount, details])
   const pageOwnerName = useCallback((accountId: number) => (
@@ -18773,6 +18780,8 @@ export default function CampaignFormModal({
         <PagePickerModal
           accounts={formData.accountIds.map(id => ({ id, name: accounts.find(account => account.id === id)?.name || `Tài khoản ${id}` }))}
           pagesByAccount={pageListsByAccount}
+          failedAccountIds={pageListFailedIds}
+          onRetry={() => setPageListsRevision(revision => revision + 1)}
           existingUids={new Set(details.map(row => normalizePageUid(row.uid)).filter(Boolean))}
           // Trên form, dưới cửa sổ Quét data (z-index 2100) để "Lấy danh sách Page" mở đè lên hộp chọn.
           zIndex={modalZIndex ? modalZIndex + 50 : 2050}
