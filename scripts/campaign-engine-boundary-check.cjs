@@ -77,7 +77,8 @@ const VERBATIM = [
   ['content/zaloAuxiliaryActions.ts', 'src/shared/zaloAuxiliaryActions.ts'],
   ['content/formattedContent.ts', 'src/shared/formattedContent.ts'],
   ['content/zaloFormattedContent.ts', 'src/shared/zaloFormattedContent.ts'],
-  ['content/messageOptOutSource.ts', 'src/shared/messageOptOutSource.ts']
+  ['content/messageOptOutSource.ts', 'src/shared/messageOptOutSource.ts'],
+  ['content/personName.ts', 'src/shared/personName.ts']
 ]
 // Lõi biên dịch theo NodeNext nên import tương đối phải có đuôi .js; chỉ khác đúng chỗ đó so với bản gốc của Desktop.
 const withoutRelativeJs = text => text.replace(/(from\s+['"]\.{1,2}\/[^'"]+?)\.js(['"])/g, '$1$2')
