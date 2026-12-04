@@ -1,7 +1,7 @@
 # Phương án Fanpage: đăng một bài lên nhiều Page
 
-**Bản 3, 04/12/2026. Chưa code, chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026 (câu SQL ở mục 13). Tài liệu Facebook
-đọc cùng ngày (Graph API v27.0).
+**Bản 3, 04/12/2026, anh đã chốt các câu ở mục 11. Chưa code, chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026
+(câu SQL ở mục 13). Tài liệu Facebook đọc cùng ngày (Graph API v27.0).
 
 Lịch sử:
 
@@ -14,6 +14,9 @@ Lịch sử:
   làm nữa không; em đề xuất bỏ chiến dịch gộp, chỉ làm vài việc nhỏ; anh đồng ý ("Đồng ý - lên lại phương án theo hướng trên"), và yêu cầu
   "Đánh giá việc đăng video có dung lượng cao - chờ video tải lên để có thể đăng. Nghiên cứu và lên phương án". **Bỏ chiến dịch gộp; bản thiết kế
   3 màn của bản 2 không dùng nữa.**
+- Chốt bản 3 (04/12, anh: "Giới hạn video 100 Mb là tối đa", "10 phút - mà video đang xử lý > ghi là video đang xử lý - facebook đang xử lý",
+  "Reels > làm cùng đợt", "đồng ý còn lại", "bổ sung phương án"): video đăng fanpage tối đa 100 MB; chờ Facebook xử lý tối đa 10 phút, quá thì ghi
+  "Facebook đang xử lý video"; Reels làm cùng đợt; các câu còn lại theo đề xuất. Phần bổ sung: mục 5.3–5.8, câu mới ở mục 11.2.
 
 Loại chiến dịch "Nhắn tin khách inbox page" giữ nguyên, không sửa.
 
@@ -25,8 +28,8 @@ Loại chiến dịch "Nhắn tin khách inbox page" giữ nguyên, không sửa
 - Làm 3 việc:
   1. **Sửa lỗi chọn nhiều nick**: mỗi nick chỉ nhận đúng các Page nó quản lý (hôm nay nick nào cũng nhận cả danh sách, gặp Page không phải của mình thì
      Facebook báo thiếu quyền). Desktop, cần build. Kèm câu lỗi riêng "Nick không quản lý Page này" (chỉ sửa code trong DB, có hiệu lực ngay).
-  2. **Đăng video lên Page, kể cả video nặng**: tải video lên Facebook theo từng phần, chờ tải xong và chờ Facebook xử lý xong rồi mới báo kết quả.
-     Phải thử thật trước (mục 10). Desktop (build) + code trong DB.
+  2. **Đăng video và Reels lên Page (tối đa 100 MB)**: tải video lên Facebook theo từng phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút
+     rồi báo kết quả; quá 10 phút ghi "Facebook đang xử lý video". Phải thử thật trước (mục 10). Desktop (build) + code trong DB.
   3. **Đăng nhanh hơn**: dùng lại mã Business đã lấy cho các Page sau của cùng nick, bớt ~10–15 giây mỗi Page. Chỉ sửa code trong DB.
 - Để sau: hạn mức tính theo Page.
 
@@ -79,6 +82,7 @@ Workflow engine 326, block `[engine] fb_page_post_api` (2878, đọc từ `auto_
 | Đăng trang cá nhân | 15 | 4 | 70 | 11,1 MB | 12,6 MB | 50 MB | 1 | 0 |
 | Đăng bài fanpage | 0 (bị chặn) | | | | | | | |
 
+- Giới hạn 100 MB anh chốt (mục 5.3) chỉ áp cho đăng fanpage; theo số đo này 540/543 video đăng group và mọi video đăng trang cá nhân dưới 100 MB.
 - 92% video đăng group chỉ có tệp trên máy khách (44/543 có bản trên kho). Thư viện media giới hạn video 25 MB (`MEDIA_FILE_MAX_SIZE_BYTES`), còn chọn
   thẳng tệp trên máy cho bài đăng Facebook thì **không giới hạn dung lượng** (`localCampaignMedia.ts`, `unlimitedPostVideo`). Vậy video lớn luôn nằm
   trên máy khách, Desktop phải tự tải lên.
@@ -106,16 +110,16 @@ mọi thay đổi về inbox Page, hẹn giờ trên Facebook (`scheduled_publis
 riêng "Nick này không quản lý Page "<tên>"" bằng mã lỗi mới (thất bại, không tính lượt, không cộng chuỗi lỗi, chạy tiếp Page khác), thay cho câu
 "missing permissions" hiện nay. Cần một dòng chính sách lỗi mới (migration chỉ dữ liệu).
 
-## 5. Việc 2: đăng video lên Page, kể cả video nặng
+## 5. Việc 2: đăng video và Reels lên Page (tối đa 100 MB)
 
 ### 5.1 Vì sao hôm nay chưa làm được
 
 1. Block 2878 chỉ có nhánh ảnh (`/{page}/photos` + `attached_media`).
 2. Form và bộ chạy Desktop chặn video ở chế độ API (mục 2.1).
-3. Cách gửi tệp hiện có (`page.apiCall` kiểu multipart, `pageController.ts`) đọc **cả tệp vào bộ nhớ** rồi gửi một lần: video 1 GB chiếm hơn 1 GB RAM trong
-   tiến trình chính của app, mất mạng giữa chừng là gửi lại từ đầu.
-4. Tệp trên kho được tải về máy bằng `downloadCampaignMediaUrl`: cả tệp vào bộ nhớ, hạn 60 giây. Hôm nay chỉ gặp với video ≤ 25 MB (giới hạn thư viện
-   media) nên chưa lỗi, nhưng không dùng được cho tệp lớn.
+3. Cách gửi tệp hiện có (`page.apiCall` kiểu multipart, `pageController.ts`) đọc cả tệp vào bộ nhớ rồi gửi một lần, không gửi được một đoạn tệp: mất mạng
+   giữa chừng là gửi lại từ đầu, không có phần trăm. Với giới hạn 100 MB (mục 5.3) bộ nhớ không còn là vấn đề.
+4. Tệp trên kho được tải về máy bằng `downloadCampaignMediaUrl`: cả tệp vào bộ nhớ, hạn 60 giây. Video trên kho tối đa 25 MB (giới hạn thư viện media) nên
+   không cần đổi.
 5. Mọi lỗi trong block hiện bị coi là "không rõ đã gửi" (mục 2.1): lỗi mạng lúc đang tải video lên sẽ đóng data thay vì chạy lại.
 
 ### 5.2 Facebook nhận video thế nào (Graph API v27.0, đọc 04/12/2026)
@@ -139,49 +143,75 @@ riêng "Nick này không quản lý Page "<tên>"" bằng mã lỗi mới (thấ
   24 giờ**.
 - Một bài đăng qua API là **nhiều ảnh hoặc đúng 1 video**, không trộn ảnh với video (`attached_media` chỉ nhận ảnh).
 
-### 5.3 Luồng đề xuất: chờ video tải lên xong rồi mới đăng
+### 5.3 Giới hạn 100 MB (anh chốt)
+
+- Chỉ áp cho đăng fanpage (video thường và Reels). Đăng group / trang cá nhân giữ nguyên. Theo số đo mục 2.5, 540/543 video đăng group và mọi video đăng
+  trang cá nhân đều dưới 100 MB.
+- Form: chọn video trên 100 MB thì báo "Video "<tên>" nặng <x> MB. Video đăng fanpage tối đa 100 MB." và không thêm vào bài. Kiểm cả khi sửa, nhân bản
+  chiến dịch.
+- Bộ chạy: trước khi tải lên, đọc lại dung lượng tệp trên máy (tệp có thể bị thay sau khi chọn). Trên 100 MB thì tạm dừng chiến dịch như lỗi tệp hiện nay
+  (CFG01 / CFG20), cùng câu trên, data giữ lại. Mã lỗi mới.
+- Số 100 MB là một hằng dùng chung cho form và bộ chạy (`src/shared`); đổi số phải build Desktop.
+- Với 100 MB, đọc cả tệp vào bộ nhớ không còn là vấn đề; vẫn tải theo phần để mất mạng thì gửi tiếp được và có phần trăm cho khách xem.
+
+### 5.4 Luồng đăng video thường: tải lên xong mới đăng
 
 Với mỗi Page, block 2878 chạy nhánh video khi bài có video:
 
 1. Lấy mã Business → mã Page như nhánh ảnh (dùng lại mã Business theo việc 3).
-2. **Tải video lên theo phần.** Mở phiên tải (`start`, gửi dung lượng tệp), rồi gửi từng đoạn đúng khoảng Facebook chỉ định. Mỗi đoạn đọc thẳng từ tệp trên
-   máy, không nạp cả tệp vào bộ nhớ. Một đoạn lỗi mạng thì gửi lại đoạn đó tối đa 3 lần (sau 2, 10, 30 giây). Vẫn hỏng thì data về hàng đợi, không
-   tính lượt (chưa có gì được đăng), báo như lỗi mạng hiện nay (NET01).
-3. **Đăng** (`finish`, kèm nội dung bài, `published=true`). Đây là mốc "đã gửi": từ đây trở đi không đăng lại data này. Trước mốc này mọi lỗi trả
-   `operationState: 'not_committed'` để data về hàng đợi.
-4. **Chờ Facebook xử lý xong.** Hỏi trạng thái 10–15 giây một lần, tối đa 20 phút:
-   - đã đăng (`publish_status = published`) → ✅ "Đăng video thành công lên <Page>" kèm link bài;
-   - Facebook báo lỗi xử lý → ❌ câu của Facebook (ví dụ độ phân giải thấp), thất bại, không đăng lại (lỗi nằm ở tệp, đăng lại vẫn hỏng), không tính lượt;
-   - hết 20 phút vẫn đang xử lý → ✅ "Facebook đang xử lý video, bài sẽ tự hiện khi xong" (chỉ khi T1 xác nhận Facebook tự đăng sau khi xử lý; nếu không
-     thì đổi luồng: tải lên ở dạng chưa đăng, chờ xử lý xong rồi mới đăng).
-5. Tiến trình cho khách: "⏳ Đang tải video lên <Page>: 45% (90/200 MB)" mỗi ~10%, "⏳ Facebook đang xử lý video" khi đã tải xong.
-6. **Nhiều Page cùng một video:** nếu T1 cho thấy mã Business dùng được "tải một lần" (`/{app-id}/uploads`), thì tải video một lần cho cả lượt của nick,
-   Page sau chỉ đăng bằng mã tệp: 10 Page × 1 GB chỉ tải 1 GB. Không được thì mỗi Page tải lại (thời gian nhân theo số Page).
+2. **Tải video lên theo phần** (`graph-video.facebook.com/{page}/videos`): `start` gửi dung lượng tệp, rồi `transfer` từng đoạn đúng khoảng Facebook chỉ định,
+   đọc thẳng từ tệp trên máy. Một đoạn lỗi mạng thì gửi lại đoạn đó tối đa 3 lần (sau 2, 10, 30 giây). Vẫn hỏng thì data về hàng đợi, không tính lượt
+   (chưa có gì được đăng), báo như lỗi mạng hiện nay (NET01).
+3. **Đăng** (`finish`, kèm nội dung bài ở `description`, `published=true`). Đây là mốc "đã gửi": từ đây không đăng lại data này. Mọi lỗi trước mốc này
+   block trả `operationState: 'not_committed'` để data về hàng đợi (bước 18 ghi dấu "đang gửi" trước khi block chạy, mục 2.1).
+4. **Chờ Facebook xử lý tối đa 10 phút** (anh chốt). Hỏi `GET /{video-id}?fields=status` 10 giây một lần:
+   - đã đăng (`publish_status = published`) → ✅ "Đăng video thành công lên Page "<tên>"" kèm link bài;
+   - Facebook báo lỗi xử lý → ❌ câu của Facebook (ví dụ độ phân giải thấp): thất bại, không đăng lại (lỗi nằm ở tệp), không tính lượt (anh chốt);
+   - quá 10 phút vẫn đang xử lý → ⏳ "Đã tải video lên Page "<tên>", Facebook đang xử lý video" (anh chốt), chạy tiếp Page sau. Trạng thái dòng lịch sử
+     ở câu 11.2.1. Facebook tự đăng khi xử lý xong nếu T1b xác nhận; nếu không tự đăng thì báo lại anh trước khi code.
+5. Tiến trình cho khách: "⏳ Đang tải video lên Page "<tên>": 50% (50/100 MB)" mỗi 25%, "⏳ Facebook đang xử lý video ở Page "<tên>"" khi đã tải xong.
+6. Nhiều Page cùng một video: mỗi Page tải lại (10 Page × 100 MB ≈ 7 phút tải ở 20 Mbit/s). "Tải một lần, đăng nhiều Page" (`/{app-id}/uploads`) chỉ thử ở
+   T1d, không bắt buộc.
 
-Bộ canh block treo của engine (10 phút không có thao tác) không cắt luồng này, vì mỗi đoạn tải lên và mỗi lần hỏi trạng thái đều tính là thao tác. Lượt
-giữ lease bằng nhịp gia hạn như hiện nay.
+Bộ canh block treo của engine (10 phút không có thao tác) không cắt luồng này: mỗi đoạn tải lên và mỗi lần hỏi trạng thái đều tính là thao tác.
 
-### 5.4 Thời gian
+### 5.5 Luồng đăng Reels (anh chốt làm cùng đợt)
 
-- Tải lên ≈ dung lượng × 8 / tốc độ tải lên của mạng máy khách. Ví dụ ở 20 Mbit/s: 15 MB ~6 giây, 200 MB ~80 giây, 1 GB ~7 phút; ở 100 Mbit/s: 1 GB
-  ~80 giây. Cộng thời gian Facebook xử lý (chưa có số, đo ở T1).
-- Video khách đang dùng (trung vị 6,5 MB, p90 15 MB) chỉ thêm vài giây mỗi Page. Video ~1 GB đăng 10 Page mà không "tải một lần" được thì ~1 giờ ở
-  20 Mbit/s; máy phải mở suốt lúc đó.
-- Đề xuất form cảnh báo khi video > 1 GB: "Video lớn, mỗi Page mất vài phút để tải lên; máy phải mở suốt lúc chạy". Không tự chặn; chặn theo giới hạn của
-  Facebook đo ở T1.
+- **Form:** ô "Đăng dạng Reels" cho đăng fanpage chế độ API, như đăng trang cá nhân: mỗi bài đúng 1 video, không ảnh, tối đa 100 MB. Lúc chọn video, form đọc
+  thời lượng và kích thước khung hình bằng thẻ video của app (không gửi tệp đi đâu) rồi chặn video Facebook sẽ từ chối: dưới 3 giây hoặc trên 90 giây,
+  nhỏ hơn 540×960, khung hình ngoài khoảng 16:9 tới 9:16. Video không phải dọc 9:16 thì chỉ nhắc (Facebook nhận nhưng Reels hiển thị tốt nhất ở 9:16).
+  Tốc độ khung hình (24–60) app không đọc được, để Facebook kiểm.
+- **Bộ chạy (block 2878, nhánh Reels):**
+  1. `POST /{page}/video_reels` với `upload_phase=start` → nhận `video_id`.
+  2. Tải tệp lên `rupload.facebook.com/video-upload/v27.0/{video_id}` (header `Authorization: OAuth <mã Page>`, `offset`, `file_size`). Mất mạng thì hỏi
+     `status.uploading_phase.bytes_transfered` rồi gửi tiếp từ đó, tối đa 3 lần; vẫn hỏng thì data về hàng đợi (NET01).
+  3. `POST /{page}/video_reels` với `upload_phase=finish`, `video_state=PUBLISHED`, `description` = nội dung bài → mốc "đã gửi".
+  4. Chờ xử lý tối đa 10 phút như video thường (mục 5.4 bước 4); câu thành công "Đăng Reels thành công lên Page "<tên>"".
+- **Giới hạn của Facebook:** 30 Reels đăng qua API mỗi Page trong 24 giờ. Gặp giới hạn này: xử lý theo câu 11.2.2. Khách hiện đăng 1–5 Page mỗi chiến dịch,
+  khó chạm.
+- **Lỗi quy cách Reels Facebook trả** (1363040 tỉ lệ khung hình, 1363127 độ phân giải dưới 540×960, 1363128 thời lượng ngoài 3–90 giây, 1363129 tốc độ khung
+  hình ngoài 24–60): đổi sang câu cho khách ("Reels cần video dọc, dài 3–90 giây…"), thất bại, không đăng lại, không tính lượt, như video lỗi khi xử lý.
 
-### 5.5 Form
+### 5.6 Thời gian (video ≤ 100 MB)
 
-- Chế độ API cho chọn ảnh hoặc video. Chọn video thì mỗi bài đúng 1 video, không kèm ảnh (giới hạn của Facebook); xoay media theo biến thể vẫn giữ 1 video.
-- Reels: để sau (chưa khách nào hỏi). Khi làm thì thêm ô "Đăng dạng Reels" như đăng trang cá nhân, kiểm video dọc 3–90 giây.
+- Tải lên: 100 MB ≈ 8 giây ở 100 Mbit/s, ≈ 40 giây ở 20 Mbit/s, ≈ 160 giây ở 5 Mbit/s. Video khách đang dùng (trung vị 6,5 MB) chỉ thêm vài giây mỗi Page.
+- Cộng thời gian Facebook xử lý, chờ tối đa 10 phút. Trường hợp xấu nhất một Page ~13 phút; thường Facebook xử lý video ngắn trong vài chục giây (đo ở T1).
 
-### 5.6 Phần đổi
+### 5.7 Form (tổng hợp)
+
+- Chế độ API: mỗi bài nhiều ảnh, hoặc đúng 1 video (giới hạn của Facebook, không trộn ảnh với video); video tối đa 100 MB; ô "Đăng dạng Reels".
+- Xoay media theo biến thể vẫn giữ quy tắc trên cho từng biến thể (nội dung nâng cao kiểm từng mục).
+- Chế độ "giao diện" giữ nguyên.
+
+### 5.8 Phần đổi
 
 | Phần | Đổi gì |
 |---|---|
-| Desktop (build) | Form cho chọn video ở chế độ API; bỏ chặn "chỉ hỗ trợ ảnh"; `page.apiCall` gửi được một đoạn tệp (vị trí, độ dài) thay vì cả tệp; tải tệp từ kho về theo luồng, không giữ cả tệp trong bộ nhớ, hạn theo dung lượng; cảnh báo video > 1 GB |
-| Block 2878 (chỉ dữ liệu) | Nhánh video (mục 5.3); lỗi trước bước đăng trả `not_committed`; tiến trình phần trăm |
-| Chính sách lỗi (migration chỉ dữ liệu) | Mã mới "Facebook không xử lý được video" (thất bại, không tính lượt, không cộng chuỗi); lỗi mạng lúc tải lên dùng NET01 có sẵn |
+| Desktop (build) | Form: video ở chế độ API, 100 MB, 1 video / bài, ô Reels + kiểm thời lượng / khung hình. Bộ chạy: bỏ chặn "chỉ hỗ trợ ảnh", kiểm lại 100 MB lúc chạy. `page.apiCall` gửi được một đoạn tệp (vị trí, độ dài), cả kiểu multipart (video thường) lẫn thân nhị phân (rupload của Reels) |
+| Block 2878 (chỉ dữ liệu) | Nhánh video thường, nhánh Reels, `not_committed` trước mốc đăng, tiến trình phần trăm, chờ xử lý 10 phút |
+| Chính sách lỗi (migration chỉ dữ liệu) | Mã mới: video trên 100 MB (tạm dừng chiến dịch, data giữ); Facebook không xử lý được video / Reels sai quy cách (thất bại, không tính lượt, không cộng chuỗi); Page đủ 30 Reels trong 24 giờ (câu 11.2.2). Lỗi mạng lúc tải lên dùng NET01 có sẵn |
+
+Không cần đổi `downloadCampaignMediaUrl`: video trên kho bị thư viện media giới hạn 25 MB.
 
 Bản app cũ không bao giờ gửi video vào block này (form và bộ chạy cũ đều chặn), nên áp block mới trước hay sau khi phát hành Desktop đều an toàn.
 
@@ -208,29 +238,40 @@ Làm khi có khách đăng nhiều Page mỗi ngày.
 
 1. Thử thật T1, T2 (mục 10). Cần máy của anh (Desktop đã đăng nhập tài khoản thử và Page thử).
 2. Việc 3 + câu lỗi "Nick không quản lý Page" (code trong DB, migration chỉ dữ liệu; có hiệu lực ngay).
-3. Việc 1 + phần Desktop của việc 2: một bản build Desktop.
-4. Nhánh video của block 2878 + mã lỗi mới (migration chỉ dữ liệu).
+3. Việc 1 + phần Desktop của việc 2 (form video / Reels, 100 MB, gửi một đoạn tệp): một bản build Desktop.
+4. Nhánh video và nhánh Reels của block 2878 + mã lỗi mới (migration chỉ dữ liệu).
 5. Việc 4 khi cần.
 
 ## 10. Cần thử thật trước khi code (tài khoản thử, Page thử, anh cho phép)
 
 | | Thử gì | Quyết định gì |
 |---|---|---|
-| T1a | Mã Page lấy từ mã Business tải video theo phần lên Page thử: 20 MB, 200 MB, 1 GB nếu mạng cho phép; đo thời gian tải, thời gian xử lý | Có làm được video qua API không; cảnh báo dung lượng |
-| T1b | Đăng với `published=true` ở bước cuối: bài có tự hiện khi Facebook xử lý xong không; lúc đang xử lý Page hiện gì | Bước 4 của mục 5.3 |
+| T1a | Mã Page lấy từ mã Business tải video theo phần lên Page thử: 20 MB và 100 MB; đo thời gian tải, thời gian xử lý | Có làm được video qua API không |
+| T1b | Đăng với `published=true` ở bước cuối: bài có tự hiện khi Facebook xử lý xong không; lúc đang xử lý Page hiện gì | Mục 5.4 bước 4, câu 11.2.1 |
 | T1c | Ngắt mạng giữa lúc tải rồi gửi lại đoạn đang dở | Cách tiếp tục, số lần thử lại |
-| T1d | "Tải một lần" (`/{app-id}/uploads`) bằng mã Business, dùng mã tệp đăng lên 2 Page; mã tệp sống bao lâu | Mục 5.3.6 |
+| T1d | (không bắt buộc) "Tải một lần" (`/{app-id}/uploads`) bằng mã Business, dùng mã tệp đăng lên 2 Page | Mục 5.4 bước 6 |
 | T1e | Video hỏng / độ phân giải thấp | Câu lỗi Facebook trả |
+| T1f | Reels bằng mã Page lấy từ mã Business: video dọc 30 giây (start → rupload → finish), ngắt mạng giữa lúc tải rồi gửi tiếp theo `bytes_transfered`, video ngang / dài hơn 90 giây để xem lỗi | Mục 5.5 |
 | T2 | 2–3 nick chạy song song, mỗi nick 10 Page liền nhau, dùng lại mã Business; xem có bị checkpoint / đòi mã Business / Facebook gỡ bài không | Việc 3 |
 
-## 11. Câu chờ anh chốt
+## 11. Câu hỏi
 
-1. Hết 20 phút mà Facebook vẫn đang xử lý video: ghi thành công kèm "Facebook đang xử lý video" (đề xuất, nếu T1b xác nhận bài tự hiện), hay ghi
-   "không rõ kết quả"?
-2. Facebook báo video lỗi khi xử lý: thất bại, không đăng lại, không tính lượt (đề xuất)?
-3. Reels làm sau (đề xuất), hay làm cùng đợt?
-4. Video > 1 GB: chỉ cảnh báo, không chặn (đề xuất)?
-5. Page do nhiều nick đã chọn cùng quản lý: giao nick đầu tiên (giữ chốt bản 2)?
+### 11.1 Đã chốt (04/12)
+
+1. Chờ Facebook xử lý tối đa **10 phút**; quá thì ghi "Facebook đang xử lý video" (anh: "10 phút - mà video đang xử lý > ghi là video đang xử lý").
+2. Facebook báo video lỗi khi xử lý: thất bại, không đăng lại, không tính lượt (theo đề xuất).
+3. Reels **làm cùng đợt** (anh: "Reels > làm cùng đợt").
+4. Video đăng fanpage **tối đa 100 MB** (anh: "Giới hạn video 100 Mb là tối đa"); thay cho đề xuất cảnh báo trên 1 GB.
+5. Page do nhiều nick đã chọn cùng quản lý: giao nick đầu tiên (theo đề xuất).
+
+### 11.2 Câu mới khi bổ sung
+
+1. Quá 10 phút, dòng "Facebook đang xử lý video" ở Lịch sử hành động mang trạng thái nào? Đề xuất: "thành công", tính lượt (video đã gửi, Facebook tự
+   đăng khi xử lý xong), link bài để trống. Cách khác: một trạng thái riêng "đang xử lý", không tính lượt (phải thêm trạng thái mới vào danh mục, việc lớn hơn).
+2. Page đã đăng đủ 30 Reels trong 24 giờ: đề xuất hẹn data đó lại sau 24 giờ, không tính lượt, không cộng chuỗi lỗi, chạy tiếp Page khác, câu
+   "Page "<tên>" đã đăng đủ 30 Reels trong 24 giờ, sẽ đăng lại sau".
+3. Reels: chặn ngay lúc chọn video nếu Facebook chắc chắn từ chối (dưới 3 giây / trên 90 giây, nhỏ hơn 540×960, khung hình ngoài 16:9 tới 9:16), chỉ nhắc
+   khi video không dọc 9:16 (đề xuất)?
 
 ## 12. Vì sao không làm chiến dịch gộp
 
