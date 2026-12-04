@@ -834,7 +834,7 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
         const bytes = files.map(file => file.bytes)
         return {
           sequence: plan.sequence, kind: mediaKind,
-          files: files.map(file => ({ ext: zaloMediaExtension(file.name), kind: zaloMediaFileKind(file),
+          files: files.map(file => ({ ext: zaloMediaExtension(file.uploadName ?? file.name), kind: zaloMediaFileKind(file),
             ...(typeof file.bytes === 'number' ? { bytes: file.bytes } : {}), ...(typeof file.downloadMs === 'number' ? { downloadMs: file.downloadMs } : {}) })),
           ...(bytes.every(value => typeof value === 'number') ? { totalBytes: bytes.reduce<number>((sum, value) => sum + (value as number), 0) } : {}),
           ...mediaCall, attempts: mediaAttempts,

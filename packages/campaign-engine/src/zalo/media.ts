@@ -56,8 +56,9 @@ export function zaloMediaKind(name: string): ZaloMediaKind {
   return IMAGE_EXTENSIONS.has(ext) ? 'image' : VIDEO_EXTENSIONS.has(ext) ? 'video' : 'file'
 }
 
-export function zaloMediaFileKind(file: Pick<ZaloMediaFile, 'name' | 'kind'>): ZaloMediaKind {
-  return file.kind ?? zaloMediaKind(file.name)
+/** Loại một tệp: kind cổng đã biết, rồi theo tên zca-js thật sự nhận (uploadName, Fly đặt theo đuôi URL), rồi theo tên hiển thị. */
+export function zaloMediaFileKind(file: Pick<ZaloMediaFile, 'name' | 'kind' | 'uploadName'>): ZaloMediaKind {
+  return file.kind ?? zaloMediaKind(file.uploadName ?? file.name)
 }
 
 /** Đuôi tệp như zca-js đọc (utils.getFileExtension = path.extname(...).slice(1)): giữ nguyên hoa thường, tên bắt đầu bằng dấu chấm không có đuôi. */
@@ -80,13 +81,13 @@ export function zaloMediaCaptionable(file: Pick<ZaloMediaFile, 'name' | 'ref' | 
 }
 
 /** Loại chung của một tin nhiều tệp: có video là video, có tệp khác là tệp, còn lại ảnh (V9: câu "giao một phần" theo loại tệp). */
-export function zaloMediaKindOf(files: readonly Pick<ZaloMediaFile, 'name' | 'kind'>[]): ZaloMediaKind {
+export function zaloMediaKindOf(files: readonly Pick<ZaloMediaFile, 'name' | 'kind' | 'uploadName'>[]): ZaloMediaKind {
   const kinds = new Set(files.map(zaloMediaFileKind))
   return kinds.has('video') ? 'video' : kinds.has('file') ? 'file' : 'image'
 }
 
 /** Chữ chỉ loại tệp trong câu cho khách. */
-export function zaloMediaKindLabel(files: readonly Pick<ZaloMediaFile, 'name' | 'kind'>[]): 'video' | 'tệp' | 'ảnh' {
+export function zaloMediaKindLabel(files: readonly Pick<ZaloMediaFile, 'name' | 'kind' | 'uploadName'>[]): 'video' | 'tệp' | 'ảnh' {
   const kind = zaloMediaKindOf(files)
   return kind === 'video' ? 'video' : kind === 'file' ? 'tệp' : 'ảnh'
 }

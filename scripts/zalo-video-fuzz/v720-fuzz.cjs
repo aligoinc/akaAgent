@@ -93,11 +93,13 @@ async function main() {
     }
     // 2. Lõi: loại tệp của tin và chữ dòng tiến trình trùng chữ của DB.
     for (let n = 0; n < CASES; n++) {
-      const files = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => ({ name: randomFileName(), ...(chance(0.1) ? { kind: pickOne(['image', 'video', 'file']) } : {}) }))
+      const files = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => ({ name: randomFileName(), ...(chance(0.25) ? { uploadName: randomFileName() } : {}),
+        ...(chance(0.1) ? { kind: pickOne(['image', 'video', 'file']) } : {}) }))
       let kind, label
       try { kind = zaloMediaKindOf(files); label = zaloMediaKindLabel(files) } catch (error) { fails.push({ kind: 'core-throw', files, error: String(error) }); continue }
       if (!['image', 'video', 'file'].includes(kind)) { fails.push({ kind: 'core-kind', files, got: kind }); continue }
-      const kinds = files.map(f => f.kind ?? zaloMediaKind(f.name))
+      // Loại theo tên zca-js nhận (uploadName, Fly) trước tên hiển thị.
+      const kinds = files.map(f => f.kind ?? zaloMediaKind(f.uploadName ?? f.name))
       const expectKind = kinds.includes('video') ? 'video' : kinds.includes('file') ? 'file' : 'image'
       if (kind !== expectKind) fails.push({ kind: 'core-kind-rule', files, got: kind, want: expectKind })
       const sql = (await db.query('SELECT pg_temp.partial_log($1::jsonb, $2) AS r', [JSON.stringify({ mediaKind: kind, partialStage: 'content_after_media' }), ''])).rows[0].r
