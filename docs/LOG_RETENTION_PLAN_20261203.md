@@ -7,8 +7,12 @@
 > **Dry-run trên production xong 20:12–20:29 VN 03/12/2026** (chỉ đếm, không xoá; [biên nhận](../migrations/snapshots/log-retention-v714/dryrun-receipt.json)):
 > sẽ xoá 25,53 triệu dòng `auto_run_steps`, 0,60 triệu dòng `auto_runs`, 0 dòng `auto_campaign_logs`. PR #899 đã merge `dev_3` lúc 20:17 VN.
 > **Công tắc `log_retention.enabled` BẬT từ 20:40:17 VN 03/12/2026 với trần nhỏ cho đêm đầu** (anh: "Bật trần nhỏ"; 50.000 dòng
-> `auto_run_steps` và 10.000 dòng `auto_runs` mỗi lượt; [biên nhận](../migrations/snapshots/log-retention-v714/enable-receipt.json)):
-> lượt xoá đầu tiên lúc 02:00 VN 04/12. Tắt: `UPDATE public.auto_system_settings SET value = 'false' WHERE key = 'log_retention.enabled';`.
+> `auto_run_steps` và 10.000 dòng `auto_runs` mỗi lượt; [biên nhận](../migrations/snapshots/log-retention-v714/enable-receipt.json)).
+> **Đêm đầu 04/12 (02:00–04:55 VN) ổn** ([biên nhận](../migrations/snapshots/log-retention-v714/night1-receipt.json)): 36/36 lượt thành công,
+> mỗi lượt 2–6 giây, xoá 1.891.730 bước và 67.534 lượt; API và lỗi Postgres như đêm trước (mục 10).
+> **Trần trả về mặc định lúc 09:57:31 VN 04/12/2026** (anh: "Trả về mặc định"; 300.000 bước và 50.000 lượt mỗi lượt;
+> [biên nhận](../migrations/snapshots/log-retention-v714/caps-default-receipt.json)): ước xong đợt đầu sau 3 đêm (05–07/12).
+> Tắt: `UPDATE public.auto_system_settings SET value = 'false' WHERE key = 'log_retention.enabled';`.
 > Mỗi bước tiếp theo em hỏi riêng và chờ anh nói "làm" (mục 8, 10).
 > Số đo là câu chỉ đọc trên akachat (`cgjbsmqtfhqvttudyjzq`) ngày 03/12/2026, 16:55–18:10 VN. Code đọc trên nhánh đã commit:
 > akaAgent `origin/dev_3` @ `57a31f46`, akaAgentWebApp `origin/dev_1` @ `dde79a56`, akaAgentChatApi `origin/dev` @ `e66a9d2`,
@@ -338,7 +342,8 @@ Thân hàm DB đọc ngày 03/12 bằng `pg_get_functiondef` (md5 trong ngoặc)
   - cộng nghỉ 0,1 giây × 60 lô, mỗi lượt khoảng 15–25 giây, dưới ngân sách 80 giây.
 - **WAL mỗi đêm** khoảng 6–8 GB (36 lượt). WAL nền hiện trung bình 82 GB/ngày (2,7 MB/s lúc 17:05 VN).
   `pg_wal` 2 GB (`max_wal_size` 4 GB), không có replication slot, archive theo kịp (`pg_stat_archiver`).
-- Lượt chạy tay đầu tiên trên production phải đo lại bằng hiệu `pg_stat_wal` và giờ chạy (mục 8).
+- **Đo thật đêm 04/12 (trần 50.000 / 10.000, mục 10):** xoá 50.000 bước mất 0,8–4,1 giây mỗi lượt, cả lượt 2,2–6,2 giây;
+  WAL 343 byte mỗi bước, 4,45 KB mỗi lượt (kèm TOAST). Với trần mặc định, mỗi lượt ước 11–31 giây, WAL bước ~3,8 GB mỗi đêm.
 
 ### 4.5 Theo dõi và dừng
 
@@ -550,8 +555,10 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 5. ~~**Chạy tay một lượt nhỏ ban đêm.**~~ **Thay bằng đêm đầu với trần nhỏ** (anh: "Bật trần nhỏ", 03/12/2026): không cần ai thức canh,
    job tự chạy 02:00–04:55 VN, mỗi lượt tối đa 50.000 bước và 10.000 lượt.
 6. ~~**Bật công tắc.**~~ **Đã bật 20:40:17 VN 03/12/2026**, trần nhỏ. Đêm đầu tối đa 1,8 triệu bước (~1,4 GB).
-7. **Sáng 04/12:** xem `private.aka_agent_log_retention_runs`, job 144, lỗi API / Postgres trong 19:00–22:00 UTC, WAL chưa archive;
-   mở lại các màn đọc 3 bảng (mục 4.5). Ổn thì trả trần về 300.000 / 50.000 cho các đêm sau (chờ anh nói "làm").
+7. ~~**Sáng 04/12:** xem kết quả đêm đầu.~~ **Đã xem 09:50 VN 04/12** (chỉ đọc): ổn, số liệu ở mục 10.
+8. ~~**Trả trần về mặc định.**~~ **Đã làm 09:57:31 VN 04/12/2026** (anh: "Trả về mặc định"): 300.000 bước, 50.000 lượt mỗi lượt.
+9. **Sáng 05–07/12:** kiểm như mục 4.5. autovacuum `auto_run_steps` dự kiến tự chạy ngay sau đêm 05/12 (số dòng chết vượt ngưỡng).
+   Mở lại các màn đọc 3 bảng (chưa làm). Bắt kịp xong thì mỗi đêm chỉ còn xoá phần mới quá hạn (~0,8–1 triệu bước, 3–4 lượt đầu).
 
 ## 9. Đã kiểm / chưa kiểm
 
@@ -565,7 +572,8 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
   - WAL nền, tốc độ đọc trang cũ;
   - cấu hình pg_cron;
   - cột của `ai_log` / `ai_model`: không có cột giá, 95% dung lượng là chữ prompt / trả lời.
-- **Tạo chỉ mục p1 trên production (03/12/2026, việc ghi duy nhất ngoài p2):** 5,6 phút, 186 MB; tải lên API trong lúc dựng ở mục 5.1.
+- **Tạo chỉ mục p1 trên production (03/12/2026):** 5,6 phút, 186 MB; tải lên API trong lúc dựng ở mục 5.1.
+- **Đêm xoá thật đầu tiên trên production (04/12/2026, trần nhỏ):** thời gian, WAL, ảnh hưởng lên API / Postgres ở mục 10.
 - **Postgres 17 cục bộ với lược đồ và dữ liệu giống production (mục 6):**
   - 31 ca tính đúng, kể cả đúng cấu hình anh chốt;
   - thời gian và WAL từng lô;
@@ -575,7 +583,7 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
   - VACUUM và cỡ file sau khi xoá.
 
 **Chưa kiểm:**
-- **Không chạy gì trên production:** thời gian, WAL và tải thật chỉ có sau bước 4–5 ở mục 8.
+- **Trần mặc định trên production:** đêm 04/12 chạy trần nhỏ; thời gian và WAL với trần mặc định mới là ước (mục 4.4), đo lại sáng 05/12.
 - **Tải giả lập chỉ gồm 7 bảng.** Chưa giả lập gateway chat, ChatApi inbox và các job CRM ban đêm.
 - **Supabase:**
   - quyền `pg_ls_waldir()` của `postgres` khi chạy trong pg_cron;
@@ -619,7 +627,8 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
 - **Hiện trạng:** job chạy 02:00–04:55 VN nhưng thoát ngay vì công tắc tắt; chưa xoá dòng nào. Chỉ mục p1 đã có từ 20:00 VN 03/12.
 - **Cập nhật 20:40 VN 03/12:** công tắc đã bật với trần nhỏ (mục 8, [biên nhận](../migrations/snapshots/log-retention-v714/enable-receipt.json));
   lượt xoá thật đầu tiên 02:00 VN 04/12.
-- **Chưa làm:** xem kết quả đêm đầu, trả trần về mặc định.
+- **Cập nhật 09:57 VN 04/12:** đêm đầu ổn (kết quả bên dưới), trần trả về mặc định
+  ([biên nhận](../migrations/snapshots/log-retention-v714/caps-default-receipt.json)).
 
 **Kết quả dry-run** (anh: "Chạy dry-run"; [biên nhận](../migrations/snapshots/log-retention-v714/dryrun-receipt.json)):
 - **Cách chạy:** gọi `CALL private.aka_agent_log_retention_run(80000, true)` qua `supabase db query --linked`, một lượt mỗi lần gọi,
@@ -640,6 +649,26 @@ Mỗi bước đụng production em hỏi riêng và chờ anh nói "làm".
   các lô. Dry-run chỉ đọc chỉ mục nên rất nhẹ: API 13:12–13:30 UTC 0 lỗi 5xx / 503, p50 49–51 ms, p99 116–133 ms (như trước).
 - **Đếm lại từ đầu:** con trỏ dry-run cộng dồn qua các lượt; muốn đếm lại thì
   `DELETE FROM private.aka_agent_log_retention_state WHERE step LIKE 'dry\_%';` rồi gọi lại.
+
+**Kết quả đêm đầu 04/12/2026, trần nhỏ** (kiểm 09:50 VN, chỉ đọc; [biên nhận](../migrations/snapshots/log-retention-v714/night1-receipt.json)):
+- **Job 144:** 36/36 lượt thành công 02:00–04:55 VN, mỗi lượt 2,2–6,2 giây (ngân sách 80 giây); không lượt nào dừng vì hết giờ / WAL.
+- **Đã xoá:**
+
+| Bảng | Đã xoá | Mỗi lượt | WAL | Con trỏ sau đêm |
+|---|---:|---|---:|---|
+| `auto_run_steps` | 1.891.730 | 50.000–54.880 (chạm trần), xoá 0,8–4,1 giây | 619 MB (343 byte/dòng) | id 1.990.000, dữ liệu tới 11/07/2026 |
+| `auto_runs` | 67.534 | 476–3.013 (đi theo con trỏ bước) | 287 MB (4,45 KB/dòng) | id 88.612, tới 10/07/2026 |
+| `auto_campaign_logs` | 0 | — | — | chưa có dòng quá 90 ngày |
+
+- `auto_campaign_run_events`: 0 dòng bị xoá.
+- **Ảnh hưởng (so đêm 03/12 cùng giờ):**
+  - API 1,13 triệu request, 1 lỗi 5xx (đêm trước 1), 0 lỗi 503, p50 45–46 ms (43–44), p99 106–112 ms (109–117);
+    10 giây đầu mỗi mốc 5 phút (lúc job chạy) có 3 request quá 1 giây cả đêm;
+  - Postgres: lỗi như đêm trước (106 "permission denied" của app cũ, 2 câu quá giờ ngoài lúc job chạy), 0 chờ khoá quá 1 giây, 0 deadlock;
+  - checkpoint ghi ~4,9 GB (đêm trước ~2,0 GB); các job pg_cron khác thành công, thời gian như cũ;
+  - WAL chưa archive lúc kiểm 14 MB; autovacuum chưa chạy (`auto_run_steps` 3,79 triệu dòng chết, ngưỡng ~16 triệu).
+- **Còn quá hạn:** ~23,8 triệu bước (thêm ~0,8–0,9 triệu / ngày trong 2 tuần tới, rồi ~1 triệu), ~540 nghìn lượt (thêm ~41 nghìn / ngày),
+  0 dòng lịch sử chạy (tới 14/01/2027). Ước số đêm: trần nhỏ ~23, 150.000 / 25.000 ~6, mặc định ~3.
 
 Số V714 lấy sau V713 (sổ migration production và `dev_3` ngày 03/12/2026, không PR mở nào dùng số này).
 
@@ -750,4 +779,4 @@ Bài kiểm giả lập phần Supabase: các role có cấp quyền mặc đị
 **Chưa kiểm được ở cục bộ:**
 - pg_cron và Management API thật của Supabase: `supabase db query --linked -f` với file nhiều câu có `BEGIN` / `COMMIT` (V517 cũng apply kiểu một giao dịch);
 - thời gian dựng chỉ mục ở cỡ thật;
-- thời gian và WAL thật trên production.
+- thời gian và WAL thật trên production (đã đo đêm 04/12, xem kết quả đêm đầu ở trên).

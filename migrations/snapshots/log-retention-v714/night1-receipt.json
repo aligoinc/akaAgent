@@ -1,0 +1,66 @@
+{
+  "what": "Kết quả đêm đầu job dọn log V714 (trần nhỏ 50.000 bước / 10.000 lượt mỗi lượt)",
+  "project": "akachat cgjbsmqtfhqvttudyjzq",
+  "checked_at_vn": "2026-12-04 09:48–09:55, chỉ đọc (supabase db query --linked trong giao dịch read only; log qua query_logs)",
+  "window_vn": "2026-12-04 02:00:00 – 04:55:02",
+  "job_144": {
+    "passes": 36,
+    "status": "36/36 succeeded",
+    "seconds_per_pass": "2,2–6,2 (trung bình 3,7); ngân sách 80",
+    "stop_reason": "trống ở cả 36 lượt (không dừng vì hết giờ hay WAL)"
+  },
+  "deleted": {
+    "auto_run_steps": {
+      "rows": 1891730,
+      "per_pass": "50.000–54.880 (chạm trần; trần kiểm trước mỗi lô 5.000 id)",
+      "batches_per_pass": "10–12",
+      "delete_ms_per_pass": "803–4.086",
+      "wal_bytes": 648703912,
+      "wal_bytes_per_row": 343,
+      "cursor_next_id": 1990000,
+      "cursor_time_utc": "2026-07-11T04:20:05Z"
+    },
+    "auto_runs": {
+      "rows": 67534,
+      "per_pass": "476–3.013 (mốc bị chặn theo con trỏ auto_run_steps trừ 24 giờ, caughtUp mọi lượt)",
+      "wal_bytes": 300562256,
+      "wal_bytes_per_row": 4451,
+      "cursor_next_id": 88612,
+      "cutoff_utc_last_pass": "2026-07-10T04:20:05Z"
+    },
+    "auto_campaign_logs": { "rows": 0, "note": "dòng cũ nhất 16/10/2026 16:44 VN, bắt đầu quá 90 ngày từ 14/01/2027" },
+    "auto_campaign_run_events": { "rows": 0, "note": "pg_stat_user_tables.n_tup_del = 0" }
+  },
+  "health_vs_prev_night": {
+    "edge_logs_19_22_utc": {
+      "requests": 1132050,
+      "errors_5xx": "1 (đêm 03/12: 1)",
+      "errors_503": "0 (0)",
+      "p50_ms": "45–46 (43–44)",
+      "p99_ms": "106–112 (109–117)",
+      "over_1s_first_10s_of_each_5min": "3 cả đêm (0)",
+      "over_1s_other_seconds_per_30min": "30–34 (29–64)"
+    },
+    "postgres_logs_19_22_utc": {
+      "permission_denied": "106 (100), app Desktop cũ",
+      "statement_timeout": "2 (2): 02:02:53 VN một câu đọc qua mgmt-api, 02:57:37 VN INSERT contacts của gateway; cả hai ngoài lúc job chạy",
+      "lock_wait_over_1s": "0 (1)",
+      "deadlock": "0 (0)"
+    },
+    "checkpoint_buffers_written": "640.314 (~4,9 GB) so với 259.267 (~2,0 GB); checkpoint 5 phút một lần như cũ",
+    "other_pg_cron_jobs": "mọi job thành công cả hai đêm, thời gian như cũ (aka-agent-data-report-nightly trung bình 0,9 giây, đêm trước 4,3)"
+  },
+  "after": {
+    "wal_backlog_bytes": 14867832,
+    "archiver_last_archived_vn": "2026-12-04 09:49:28",
+    "autovacuum": "chưa chạy: auto_run_steps n_dead_tup 3.791.371 (ngưỡng ~16,1 triệu), auto_runs 377.149 (ngưỡng ~1,6 triệu)",
+    "db_size": "462 GB (pg_size_pretty), đĩa không trả lại (đúng phương án)"
+  },
+  "remaining_at_09_48_vn": {
+    "auto_run_steps": "~23,8 triệu dòng (id 1.990.000 → mốc 60 ngày 26.376.636); thêm ~0,81 triệu / ngày tuần tới, ~0,87 triệu tuần sau, rồi ~1 triệu",
+    "auto_runs": "~540 nghìn dòng (mốc 90 ngày id 698.416); thêm ~41 nghìn / ngày",
+    "auto_campaign_logs": "0",
+    "nights_to_catch_up": { "50k_10k": "~23", "150k_25k": "~6", "300k_50k_default": "~3" }
+  },
+  "next": "Trả trần về mặc định: anh chốt 04/12 (\"Trả về mặc định\"), xem caps-default-receipt.json."
+}
