@@ -11,6 +11,10 @@
 --
 -- ALTER FUNCTION làm PostgREST nạp lại schema (trigger pgrst_ddl_watch): CHỈ apply ngoài giờ làm việc (luật 03/12/2026 trong AGENTS.md).
 -- Chạy được qua `supabase db query --linked` (một khối DO, vài mili giây) hoặc psql. Không cần gỡ: không đổi giá trị nào (bản gỡ chỉ ghi chú).
+--
+-- Với V722 (nhánh claude/next-day-start-time, thay thân claim 8d45e070… → c3f83e2a…): CREATE OR REPLACE của V722 cũng ghi lại dòng
+-- pg_proc, nên V722 apply SAU p2 thì đã làm việc của p3 (bỏ p3, chỉ một lần nạp lại PostgREST). p3 chỉ cần khi chưa có V722, hoặc V722 đã
+-- apply TRƯỚC p2; vì vậy kiểm trước nhận cả thân V722.
 
 DO $v717_p3$
 DECLARE
@@ -34,10 +38,10 @@ BEGIN
   SELECT md5(pg_get_functiondef(p.oid)) AS def_md5, pg_get_userbyid(p.proowner) AS owner, p.proacl::text AS acl, p.proconfig::text AS cfg,
          p.prosecdef, p.provolatile, p.procost, p.prorows, p.proparallel, p.xmin::text AS xmin
     INTO b FROM pg_proc p WHERE p.oid = v_sig;
-  -- Thân đọc 04/12/2026 (V670 đang chạy). Thân khác nghĩa là đã có CREATE OR REPLACE mới hơn: dừng, đối chiếu lại (lần thay thân đó đã tự
-  -- làm mới kế hoạch nếu chạy sau p2).
-  IF b.def_md5 IS DISTINCT FROM '8d45e070990c03a5a98884f5660a19e6' THEN
-    RAISE EXCEPTION 'V717 p3: thân claim không còn là bản đọc 04/12 (md5 %), dừng để đối chiếu', b.def_md5;
+  -- Thân đọc 04/12/2026 (V670 đang chạy) hoặc thân V722 (bản sinh 04/12, scripts/build-v722-sql.cjs ở nhánh claude/next-day-start-time).
+  -- Thân khác nghĩa là đã có CREATE OR REPLACE khác: dừng, đối chiếu lại (lần thay thân đó đã tự làm mới kế hoạch nếu chạy sau p2).
+  IF b.def_md5 NOT IN ('8d45e070990c03a5a98884f5660a19e6', 'c3f83e2ac7971d8722d6942bec9a6745') THEN
+    RAISE EXCEPTION 'V717 p3: thân claim không còn là bản đọc 04/12 hay bản V722 (md5 %), dừng để đối chiếu', b.def_md5;
   END IF;
   IF b.owner IS DISTINCT FROM 'postgres' OR NOT b.prosecdef OR b.provolatile <> 'v' OR b.procost <> 100 OR b.prorows <> 0 OR b.proparallel <> 'u'
      OR b.cfg IS DISTINCT FROM '{"search_path=\"\""}'

@@ -2,7 +2,7 @@
 
 Trạng thái: **chưa apply** (nhánh `claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911)). Không
 apply khi anh chưa nói "làm". Anh chốt 04/12/2026 13:38 VN: không làm phần nào trong giờ, **để tối cả ba** (thứ tự đề xuất p2 → p1 → p3,
-từ 22:00 VN; tổng ~30–40 phút kể cả kiểm).
+từ 22:00 VN; tổng ~30–40 phút kể cả kiểm). Nếu V722 apply cùng tối: p2 → p1 → V722 và **bỏ p3** (xem mục "Liên quan V722").
 p1, p2 chỉ tạo chỉ mục CONCURRENTLY (không làm PostgREST nạp lại schema, nên dựng ban đêm vì đọc bảng lớn); p3 là `ALTER FUNCTION`
 (làm PostgREST nạp lại schema): **chỉ ngoài giờ làm việc** (luật 03/12 trong [AGENTS.md](../AGENTS.md)).
 
@@ -207,10 +207,25 @@ xuống ~6.400 (~75–80%), bớt I/O ngẫu nhiên cho cả DB. Con số thật
       AND EXISTS (SELECT 1 FROM pg_index x WHERE x.indexrelid = to_regclass('public.idx_campaign_details_account_action_created_v717') AND x.indisvalid);
    ```
 5. **p3** sau p2, ngoài giờ làm việc (cùng đợt với migration DDL khác nếu có): `supabase db query --linked -f migrations/migration_v717_engine_claim_cost_p3_claim_plan_refresh.sql`
-   (khối DO tự kiểm md5 / thuộc tính trước và sau), rồi ghi sổ như bước 4 (không có điều kiện chỉ mục).
+   (khối DO tự kiểm md5 / thuộc tính trước và sau), rồi ghi sổ như bước 4 (không có điều kiện chỉ mục). Bỏ bước này nếu V722 apply cùng
+   tối sau p2 (mục "Liên quan V722").
 6. Kiểm sau apply: chụp lại `stats-snapshot.sql` hai lần trong giờ cao điểm hôm sau, so với bảng "Số đo trước khi sửa" (khối / lần và
    đọc đĩa / lần của claim theo role; `idx_campaign_details_rate_limit` gần 0 lượt quét; `idx_sms_input_data_campaign_status_schedule`
    và `auto_engine_target_runs_input_v495` giảm mạnh); chạy lại bản dò (`build-probe.py` + 4 lô) để có bảng phần chia sau sửa.
+
+## Liên quan V722 (giờ bắt đầu ngày mới, nhánh `claude/next-day-start-time`)
+
+Đọc 04/12/2026 14:0x VN (V722 lúc đó chưa commit): V722 thay thân claim `8d45e070…` → `c3f83e2a…` (và hàm nhận lượt của bộ cũ). So với thân
+đang chạy, claim của V722 chỉ thêm một biến và một bước dời lịch "chưa tới giờ bắt đầu ngày mới" trả `not_due`; **câu chọn data đầu hàng đợi
+và câu đếm hạn mức khung giờ giữ nguyên từng byte**, nên chỉ mục p1 / p2 dùng như nhau trước và sau V722. Không cần sửa V722:
+
+- Kiểm trước của V722 đòi md5 claim `8d45e070…`: p1 / p2 không đụng hàm; p3 giữ nguyên md5 (`COST 100` mặc định không in trong
+  `pg_get_functiondef`), chủ, quyền, cấu hình. V722 chạy được dù trước đó có hay không có p1 / p2 / p3.
+- `CREATE OR REPLACE` của V722 ghi lại dòng `pg_proc` nên mọi phiên biên dịch lại claim, đúng việc của p3. **V722 apply sau p2 thì bỏ p3**:
+  tối đó chỉ một lần PostgREST nạp lại schema (luật 03/12: gộp các migration DDL).
+- Thứ tự cần giữ: p2 trước V722 (V722 trước p2 thì các phiên biên dịch lại khi chưa có chỉ mục, có thể lại giữ generic plan cũ). Khi đó cần
+  p3 sau p2: kiểm trước của p3 nhận cả thân V722 (`c3f83e2a…`; thử cục bộ trên đúng thân V722: đạt, md5 giữ nguyên).
+- Gỡ V722 trả claim về `8d45e070…` (lại một lần biên dịch lại): p1 / p2 không bị ảnh hưởng.
 
 ## Gỡ
 
