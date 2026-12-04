@@ -94,7 +94,7 @@ Giới hạn: dừng trong khoảng một phút sau 00:00 của ngày kế tiế
 
 ### 3.7 Thứ tự đưa lên
 
-Apply migration (buổi tối) → deploy API/Web → build Desktop → phát hành iOS. App mới gặp DB chưa có RPC thì ẩn hai ô.
+Apply migration (buổi tối) → deploy API/Web → build Desktop → phát hành iOS. App mới gặp DB chưa có RPC thì bỏ qua phần đồng bộ, chạy như trước (thứ tự trên bảo đảm DB có trước).
 
 ## 4. Câu đã chốt (anh duyệt từng câu ngày 04/12/2026; đợt 2 chốt lại câu 1 và thêm câu 9–12 sau khi thảo luận)
 
