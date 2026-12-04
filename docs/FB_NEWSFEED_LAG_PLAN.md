@@ -287,8 +287,9 @@ khi cuộn; `setFrameRate` chỉ áp cho cửa sổ ẩn, tab Trình duyệt kh�
 
 Chưa biết, phải thử Facebook thật: trang đếm được số khung hình mỗi giây (Facebook có coi 10 là lạ không), và nút / hộp thoại nào chờ hiệu ứng
 xong mới bấm được. Đề xuất (chưa duyệt): cửa sổ ẩn lúc không có chiến dịch vẽ 1 hình/giây hoặc huỷ (2c, không ảnh hưởng chiến dịch); lúc chạy
-chiến dịch chỉ xuống 10 hình/giây khi thử thật đạt. Cửa sổ ẩn hiện chưa tắt tiếng; tắt tiếng (`setAudioMuted`) chỉ để khách không nghe tiếng video
-lạ, gần như không giảm lag.
+chiến dịch chỉ xuống 10 hình/giây khi thử thật đạt. Tắt tiếng (`setAudioMuted`) chỉ để khách không nghe tiếng video lạ, gần như không giảm lag. **2b đã code 04/12 (anh: "Chỉ làm cái
+này")**: nhánh `claude/fb-hidden-window-mute` (`975ff30b`, từ `dev_3`), chưa merge / build; thu tiếng thật qua PulseAudio: bản mới 0, bản cũ
+~8.500 (`scripts/background-page-mute-smoke.cjs`). 2a, 2c, 2d–2f và đợt 3 chưa làm.
 
 ### 8.3 Đề xuất để xử lý dứt điểm
 
