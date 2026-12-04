@@ -2896,13 +2896,13 @@ export default function CampaignAgentFormModal({
   // Tệp gửi kèm Zalo (V8, docs/ZALO_VIDEO_SEND_PLAN.md): tài khoản Zalo trình duyệt chỉ gửi được ảnh (chặn lưu), video trên 20 MB chỉ nhắc.
   // Sửa chiến dịch chỉ chặn khi lần lưu đổi tệp, loại chiến dịch hoặc tài khoản (tiến trình chính kiểm lại cùng luật).
   const isZaloBrowserAccountId = (accountId: unknown) => accounts.some(account => account.id === Number(accountId)
-    && account.flatformType === 'zalo' && account.isZaloShowWeb === true && account.isZaloServer !== true)
+    && account.flatformType === 'zalo' && account.isZaloShowWeb === true)
   const zaloMediaInput: ZaloMediaFormCheckInput = {
     actionId: formData.actionId,
     browserAccount: formData.accountIds.some(isZaloBrowserAccountId),
     imageOption: formData.imageOption, images: formData.images,
     advancedContentEnabled: isAdvancedContentMode, advancedContentItems: advancedContentDisplayItems,
-    enableMessage: formData.actionId === 'zalo_message_phone' ? formData.enableMessage === true : null
+    enableMessage: formData.enableMessage === true
   }
   const zaloMediaCheck = checkZaloMediaForm(zaloMediaInput)
   const zaloMediaNotices = [zaloMediaCheck.blockMessage, ...zaloMediaCheck.warnings].filter((notice): notice is string => Boolean(notice))
@@ -2915,8 +2915,8 @@ export default function CampaignAgentFormModal({
       imageOption: typeof savedExtra.imageOption === 'string' ? savedExtra.imageOption : null,
       images: Array.isArray(campaign.images) ? campaign.images : [],
       advancedContentEnabled: savedExtra.advancedContentEnabled === true,
-      advancedContentItems: Array.isArray(savedExtra.advancedContentItems) ? savedExtra.advancedContentItems as ZaloMediaFormCheckInput['advancedContentItems'] : [],
-      enableMessage: campaign.actionId === 'zalo_message_phone' ? savedExtra.enableMessage === true : null
+      advancedContentItems: Array.isArray(savedExtra.advancedContentItems) ? savedExtra.advancedContentItems : [],
+      enableMessage: savedExtra.enableMessage === true
     })
   }
   const renderZaloMediaNotices = () => zaloMediaNotices.length > 0 ? (

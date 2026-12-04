@@ -28,6 +28,11 @@ export interface ZaloMediaFile {
   ref: unknown
   /** Loại theo đuôi của tệp thật sẽ gửi (nơi chạy biết rõ hơn tên lưu, ví dụ data:image/…). Không có thì lõi đoán theo tên. */
   kind?: ZaloMediaKind
+  /**
+   * Tên (hoặc đường dẫn) tệp đúng như zca-js sẽ nhận, khi khác tên lưu: runtime Fly lấy đuôi trong URL trước tên lưu. Không có thì lõi
+   * dùng ref nếu là chuỗi (Desktop: đường dẫn tệp trên máy), còn lại tên lưu. Chỉ dùng để biết zca-js có cho chữ làm chú thích không.
+   */
+  uploadName?: string
   /** Dung lượng (byte) và thời gian tải tệp từ kho về (ms) nếu nơi chạy biết; chỉ để ghi bản ghi kỹ thuật `media`. */
   bytes?: number | null
   downloadMs?: number | null
@@ -53,6 +58,25 @@ export function zaloMediaKind(name: string): ZaloMediaKind {
 
 export function zaloMediaFileKind(file: Pick<ZaloMediaFile, 'name' | 'kind'>): ZaloMediaKind {
   return file.kind ?? zaloMediaKind(file.name)
+}
+
+/** Đuôi tệp như zca-js đọc (utils.getFileExtension = path.extname(...).slice(1)): giữ nguyên hoa thường, tên bắt đầu bằng dấu chấm không có đuôi. */
+export function zcaFileExtension(name: string): string {
+  const base = String(name ?? '').split(/[\\/]/).pop() ?? ''
+  const dot = base.lastIndexOf('.')
+  return dot > 0 ? base.slice(dot + 1) : ''
+}
+
+const ZCA_CAPTION_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp'])
+
+/**
+ * zca-js (sendMessage.js:432 canBeDesc) chỉ gửi chữ làm chú thích, tức chung một tin với tệp, khi tin có đúng 1 tệp đuôi jpg / jpeg / png /
+ * webp viết thường theo tên tệp nó nhận; tệp khác (video, tệp thường, gif, ảnh đuôi viết hoa như .JPG) thì nó gửi chữ trước rồi mới tải
+ * tệp lên. Lõi dựa vào đây để tách chữ gửi sau tệp (V6 cách A), không dựa vào loại tệp (zaloMediaKind không phân biệt hoa thường).
+ */
+export function zaloMediaCaptionable(file: Pick<ZaloMediaFile, 'name' | 'ref' | 'uploadName'>): boolean {
+  const name = file.uploadName ?? (typeof file.ref === 'string' ? file.ref : file.name)
+  return ZCA_CAPTION_EXTENSIONS.has(zcaFileExtension(name))
 }
 
 /** Loại chung của một tin nhiều tệp: có video là video, có tệp khác là tệp, còn lại ảnh (V9: câu "giao một phần" theo loại tệp). */
@@ -134,9 +158,10 @@ export interface ZaloSendCall { kind: 'media' | 'text' | 'combined'; stepKey: 's
  * Thứ tự gửi như dispatchZaloMessage (CS:15555): ≥ 2 tệp → album rồi chữ; 1 tệp + chữ định dạng → chữ rồi tệp; 1 tệp còn lại →
  * một lần (chữ làm chú thích); không tệp → chỉ chữ. stepKey như bộ chạy cũ của Fly (khoá chống gửi trùng của lệnh giữ nguyên).
  *
- * separateText (V6 cách A, anh chốt 04/12/2026): 1 tệp không phải ảnh (video, tệp thường) + chữ thường thì tệp trước rồi chữ, như tin
- * nhiều tệp. Gửi chung một lần thì zca-js tự gửi chữ trước rồi mới tải tệp lên (sendMessage.js:433), nên tải lên treo là người nhận đã có
- * chữ mà app chỉ biết "không rõ". Lời gọi gửi tệp KHÔNG kèm chữ (T7): kèm chữ thì zca-js lại gửi chữ trước, chữ tới hai lần.
+ * separateText (V6 cách A, anh chốt 04/12/2026): 1 tệp zca-js không cho làm chú thích (zaloMediaCaptionable: video, tệp thường, gif,
+ * ảnh đuôi viết hoa) + chữ thường thì tệp trước rồi chữ, như tin nhiều tệp. Gửi chung một lần thì zca-js tự gửi chữ trước rồi mới tải tệp
+ * lên (sendMessage.js:433), nên tải lên treo là người nhận đã có chữ mà app chỉ biết "không rõ". Lời gọi gửi tệp KHÔNG kèm chữ (T7): kèm
+ * chữ thì zca-js lại gửi chữ trước, chữ tới hai lần.
  */
 export function planZaloSend(input: { fileCount: number; hasText: boolean; formatted: boolean; separateText?: boolean }): { sequence: ZaloSendSequence; calls: ZaloSendCall[] } {
   const media: ZaloSendCall = { kind: 'media', stepKey: 'send_media' }

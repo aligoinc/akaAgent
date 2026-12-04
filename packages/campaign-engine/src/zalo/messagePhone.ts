@@ -30,7 +30,7 @@ import {
 } from './auxiliary.js'
 import {
   ZALO_MEDIA_FENCE_TIMEOUT_MS, ZALO_MEDIA_RETRY_MARGIN_MS, ZALO_TEXT_SEND_TIMEOUT_MS, campaignDeclaresMedia, campaignMediaName,
-  campaignMediaSourceHint, hasDeclaredMediaSource, isZaloMediaNotSent, planZaloSend, selectZaloCampaignMedia, zaloMediaExtension,
+  campaignMediaSourceHint, hasDeclaredMediaSource, isZaloMediaNotSent, planZaloSend, zaloMediaCaptionable, selectZaloCampaignMedia, zaloMediaExtension,
   zaloMediaFileKind, zaloMediaKindLabel, zaloMediaKindOf,
   type CampaignMediaItem, type ZaloMediaCallStats, type ZaloMediaFile, type ZaloSendCall
 } from './media.js'
@@ -805,8 +805,9 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
           return zaloFailure(error, 'before_send', data)
         }
       }
-      // V6 cách A: 1 tệp không phải ảnh (video, tệp thường) + chữ thường thì gửi tệp trước rồi chữ (planZaloSend).
-      const separateText = files.length === 1 && zaloMediaFileKind(files[0]!) !== 'image'
+      // V6 cách A: 1 tệp zca-js không cho làm chú thích (video, tệp thường, gif, ảnh đuôi viết hoa) + chữ thường thì gửi tệp trước rồi chữ
+      // (planZaloSend); quyết định theo luật của zca-js, không theo loại tệp.
+      const separateText = files.length === 1 && !zaloMediaCaptionable(files[0]!)
       const plan = planZaloSend({ fileCount: files.length, hasText: text.trim() !== '', formatted, separateText })
       if (!text.trim() && files.length === 0) {
         // zca-js từ chối tin rỗng ("Missing message content") trước khi gọi Zalo; Desktop ghi như lỗi Zalo không mã.

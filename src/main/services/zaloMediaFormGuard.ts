@@ -1,9 +1,8 @@
 import {
   checkZaloMediaForm,
-  zaloFormMediaItems,
+  zaloFormSentMediaItems,
   zaloMediaSaveBlockMessage,
   ZALO_BROWSER_MEDIA_ERROR_CODE,
-  ZALO_MEDIA_MESSAGE_ACTION_IDS,
   type ZaloMediaFormCheckInput
 } from '../../shared/zaloMediaFormCheck'
 
@@ -28,8 +27,9 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+/** Như lõi engine và zaloRuntimeService của Desktop: tài khoản đăng nhập Zalo trình duyệt là isZaloShowWeb === true. */
 export function isZaloBrowserAccount(account: AccountKind): boolean {
-  return account?.isZaloShowWeb === true && account.isZaloServer !== true
+  return account?.isZaloShowWeb === true
 }
 
 export function zaloMediaFormInput(actionId: unknown, browserAccount: boolean, images: unknown, extraSettings: unknown): ZaloMediaFormCheckInput {
@@ -41,16 +41,14 @@ export function zaloMediaFormInput(actionId: unknown, browserAccount: boolean, i
     imageOption: typeof extra.imageOption === 'string' ? extra.imageOption : null,
     images: Array.isArray(images) ? images : [],
     advancedContentEnabled: extra.advancedContentEnabled === true,
-    advancedContentItems: Array.isArray(extra.advancedContentItems) ? extra.advancedContentItems as ZaloMediaFormCheckInput['advancedContentItems'] : [],
-    enableMessage: id === 'zalo_message_phone' ? extra.enableMessage === true : null
+    advancedContentItems: Array.isArray(extra.advancedContentItems) ? extra.advancedContentItems : [],
+    enableMessage: extra.enableMessage === true
   }
 }
 
-/** Chiến dịch có tệp sẽ gửi ở loại chiến dịch nhắn tin Zalo không (không có thì khỏi đọc tài khoản). */
+/** Chiến dịch có gửi tin kèm tệp không (không có thì khỏi đọc tài khoản). */
 function hasZaloMedia(input: ZaloMediaFormCheckInput): boolean {
-  if (!ZALO_MEDIA_MESSAGE_ACTION_IDS.has(String(input.actionId || ''))) return false
-  if (input.actionId === 'zalo_message_phone' && input.enableMessage === false) return false
-  return zaloFormMediaItems(input).length > 0
+  return zaloFormSentMediaItems(input).length > 0
 }
 
 function throwIfBlocked(input: ZaloMediaFormCheckInput, before: ZaloMediaFormCheckInput | null): void {

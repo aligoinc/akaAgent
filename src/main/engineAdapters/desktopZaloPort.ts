@@ -29,7 +29,7 @@ import { campaignMediaErrorCode, cleanupCampaignMediaTempFiles, isCampaignMediaR
 import { isZaloPreCallError } from '../services/zaloPreCallError'
 import { isZaloGroupLinkError } from '../services/zaloGroupLinkError'
 import { isCampaignMediaUploadNotSent, type CampaignMediaRunOptions, type CampaignMediaRunStats } from '../services/campaignMediaExecution'
-import { zaloMediaSendSwitches } from '../services/zaloMediaSendSettings'
+import { zaloMediaSendSwitches, zaloMediaSendSwitchesReady } from '../services/zaloMediaSendSettings'
 import { monotonicNow } from '../../shared/monotonicNow'
 import { engineMaterialize, engineSendExclusion, engineSmsPush, takeEngineContentIndex } from './desktopEngineData'
 
@@ -219,6 +219,8 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     rewriteMessage: (ctx, content) => host.rewriteMessage(Number(ctx.target.id) || null, content),
     // Như resolveMediaSelection: từng tệp lần lượt (đường dẫn còn trên máy, data:, hoặc tải cloud URL 60 giây/tệp).
     prepareMedia: async (ctx, items) => {
+      // V10: lần gửi tệp đầu tiên của tiến trình chờ đọc công tắc `zalo.media_send` (tối đa 5 giây), các lần sau không chờ.
+      await zaloMediaSendSwitchesReady().catch(() => {})
       const temp = mediaTempPaths.get(ctx.targetRunId) ?? []
       mediaTempPaths.set(ctx.targetRunId, temp)
       const files: ZaloMediaFile[] = []

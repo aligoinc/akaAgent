@@ -6,6 +6,7 @@ import { CampaignLabelContext } from '../../shared/campaignSendExclusion'
 import { findZaloExcludedLabels, type ZaloLabelSkipResult } from '../../shared/zaloAuxiliaryActions'
 import { recordAccountWarning } from './accountLogService'
 import { promises as fs } from 'node:fs'
+import { extname as pathExtname } from 'node:path'
 import type { WebContents } from 'electron'
 import { Zalo, LoginQRCallbackEventType, ThreadType, ZaloApiError, FriendRecommendationsType } from 'zca-js'
 import type { API, AttachmentSource, Credentials, GroupEvent, ImageMetadataGetterResponse, LabelData, LoginQRCallbackEvent, Message, MessageContent, Options as ZaloOptions, ProfileInfo, Reaction, SendMessageResponse, UserBasic } from 'zca-js'
@@ -434,6 +435,8 @@ const ZALO_LISTENER_REFRESH_AFTER_MS = 30 * 60 * 1000
 const ZALO_MESSAGE_SEND_TIMEOUT_MS = 90_000
 const ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS = 180_000
 const ZALO_ATTACHMENT_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
+// Ảnh zca-js tải bằng photo_original (không chờ file_done); đuôi đã viết thường.
+const ZALO_PHOTO_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK = new Set(['jpg', 'jpeg', 'png', 'webp'])
 const ZALO_PHONE_SEARCH_ACTION_CODE = 'zalo_find_phone_user'
 
 export class ZaloRuntimeService {
@@ -3459,13 +3462,20 @@ function firstString(...values: unknown[]): string | null {
   return null
 }
 
+/**
+ * Có phải chờ Zalo báo "tải xong" (file_done qua kết nối nghe) cho tệp này không, đúng như zca-js 2.1.2 làm với chính chuỗi được đưa
+ * vào (app chỉ đưa zca-js đường dẫn tệp trên máy). zca-js đọc đuôi bằng path.extname(...).slice(1) của cùng module path trong tiến trình
+ * này, không bỏ "?" / "#" như URL: sendMessage tách gif theo `== "gif"` (phân biệt hoa thường, đi upthumb, không chờ); còn lại
+ * uploadAttachment viết thường đuôi: jpg / jpeg / png / webp tải ảnh (không chờ), mọi đuôi khác (".GIF" viết hoa, ".mov", không đuôi,
+ * tên tệp ".jpg", "a.png#1") đi asyncfile và chờ file_done nên phải mở listener và dùng hạn gửi tệp.
+ */
 function requiresZaloUploadCallback(source: string): boolean {
   const trimmed = String(source || '').trim()
   if (!trimmed) return false
   if (/^data:image\//i.test(trimmed)) return false
-  const ext = getAttachmentExtension(trimmed)
-  if (!ext) return true
-  return !ZALO_ATTACHMENT_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK.has(ext)
+  const ext = pathExtname(trimmed).slice(1)
+  if (ext === 'gif') return false
+  return !ZALO_PHOTO_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK.has(ext.toLowerCase())
 }
 
 function isZaloWebSupportedAttachment(source: string): boolean {

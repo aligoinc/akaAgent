@@ -346,6 +346,21 @@ async function main() {
     assert.deepEqual(rv6b.calls.filter(x => !x.startsWith('prepare')), ['media:send_media:hop-dong.pdf:', 'text:uid-0912000032:Chào Lan'])
     pass('V6A: 1 video / tệp + chữ thường → gửi tệp (không kèm chữ) rồi chữ; ảnh giữ gửi chung; dòng thành công có bản ghi media (V7)')
 
+    // V6A theo đúng luật zca-js 2.1.2 (canBeDesc): chỉ jpg / jpeg / png / webp viết thường mới cho chữ làm chú thích. Đuôi viết hoa,
+    // gif, heic... zca-js gửi chữ trước rồi mới tải tệp, nên lõi phải tách (tệp trước, chữ sau) như video.
+    assert.deepEqual(['a.jpg', 'b.jpeg', 'c.png', 'd.webp', 'E.JPG', 'f.Png', 'g.gif', 'h.heic', 'i.mp4', 'noext', '.jpg', 'C:\\x\\k.JPEG', '/tmp/x/l.webp']
+      .map(n => E.zaloMediaCaptionable({ name: n, ref: n })), [true, true, true, true, false, false, false, false, false, false, false, false, true])
+    assert.equal(E.zaloMediaCaptionable({ name: 'Anh.jpg', ref: { sourceUrl: 'https://cdn/a' }, uploadName: 'Anh.JPG' }), false, 'Fly: theo tên runtime đưa zca-js')
+    assert.equal(E.zaloMediaCaptionable({ name: 'Anh.JPG', ref: { sourceUrl: 'https://cdn/a.jpg' }, uploadName: 'Anh.jpg' }), true)
+    assert.equal(E.zaloMediaCaptionable({ name: 'a.jpg', ref: '/tmp/campaign-media-1-x.JPG' }), false, 'Desktop: theo đường dẫn thật đưa zca-js')
+    const v6c = await make({ images: ['/x/PIC.JPG'], phones: ['0912000035'] })
+    const rv6c = await run(v6c)
+    assert.deepEqual(rv6c.calls.filter(x => !x.startsWith('prepare')), ['media:send_media:PIC.JPG:', 'text:uid-0912000035:Chào Lan'])
+    const v6d = await make({ images: ['/x/anim.gif'], phones: ['0912000036'] })
+    const rv6d = await run(v6d)
+    assert.deepEqual(rv6d.calls.filter(x => !x.startsWith('prepare')), ['media:send_media:anim.gif:', 'text:uid-0912000036:Chào Lan'])
+    pass('V6A: ảnh đuôi viết hoa / gif + chữ thường → tách tệp trước chữ (zca-js chỉ cho jpg/jpeg/png/webp viết thường làm chú thích)')
+
     // V9: video đã tới, chữ lỗi → giao một phần ghi loại tệp.
     const v9 = await make({ images: ['/x/clip.mp4'], phones: ['0912000033'] })
     await run(v9, { text: zaloErr('Nội dung bị trùng lặp hoặc gửi quá nhanh', 127) })

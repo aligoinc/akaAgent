@@ -467,8 +467,9 @@ Anh bảo "Đồng ý thực thi". Làm V1, V2, V3, V5, V6 cách A, V7, V8, V9, 
   400 `campaign_zalo_browser_media_unsupported`), form Web (dòng nhắc dưới phần nội dung, chặn lúc bấm Lưu). iOS chưa làm.
 
 **Khác phương án:**
-- V10: Desktop / App Server không đọc công tắc lúc đăng nhập mà đọc khi có lượt gửi tệp của engine, tối đa 5 phút / lần, không chờ lần đọc
-  (chưa đọc được thì coi như bật, như thiếu dòng). Worker Fly đọc qua RPC `aka_agent_chat_aux_settings('media_send')` (vai trò `aka_agent_chat_api`
+- V10: Desktop / App Server không đọc công tắc lúc đăng nhập mà đọc khi có lượt gửi tệp của engine, tối đa 5 phút / lần; lần gửi tệp đầu tiên
+  của tiến trình chờ lần đọc đầu (tối đa 5 giây, sửa sau kiểm thử lặp mục 9.1), các lần sau dùng bản đang có (đọc lỗi thì coi như bật, như thiếu
+  dòng). Dòng đánh dấu bí mật coi như thiếu dòng, như Fly. Worker Fly đọc qua RPC `aka_agent_chat_aux_settings('media_send')` (vai trò `aka_agent_chat_api`
   không đọc được bảng cài đặt) và gửi xuống runtime chỉ khi có phần bị tắt (payload runtime kiểm khuôn chặt).
 - V720 gộp hai việc: câu "giao một phần" theo loại tệp trong `aka_agent_engine_report_v1` (V9) và phạm vi `media_send` cho `aka_agent_chat_aux_settings`.
   Chưa apply: thay thân hàm nên PostgREST nạp lại schema, apply ngoài giờ làm việc khi anh cho. Chưa có V720 thì câu giữ như hôm nay, worker Fly
@@ -488,6 +489,58 @@ Anh bảo "Đồng ý thực thi". Làm V1, V2, V3, V5, V6 cách A, V7, V8, V9, 
   `CampaignFormAiSession` chạy riêng thì đạt.
 - Form Desktop trên Electron (`run-campaign-data-validation-ui-smoke.cjs`): 14 ca đạt, ca "chưa có group URL hợp lệ" hỏng y hệt trên `dev_3` gốc
   (câu báo đổi ở #912). Chưa có bài giao diện riêng cho dòng nhắc / chặn của V8 (luật và đường chặn ở IPC có bài `zalo-media-form-guard-smoke.cjs`).
+
+### 9.1 Kiểm thử lặp (04/12/2026)
+
+Anh bảo "Kiểm thử và cải tiến … làm như vậy cho đến khi ít nhất 3 vòng không còn vấn đề gì cả". Bộ thử ở `scripts/zalo-video-fuzz/`, một vòng
+là `CHAT_REPO=<akaAgentChatApi> WEBAPP_REPO=<akaAgentWebApp> LC_ALL=C bash scripts/zalo-video-fuzz/round.sh <seed> <mẫu thật.json> <thư mục> [số lượt giả lập]`:
+
+- `form-fuzz.cjs`: luật V8 (WebApp `control-api`, bản chép Desktop) so với bước kiểm CFG10 của lõi engine, 8.500 ca / vòng từ mẫu chiến dịch thật
+  và mẫu cố ý sai (đuôi hoa thường, không đuôi, `data:`, kiểu MIME sai, mục nâng cao rỗng, tài khoản Zalo trình duyệt + Server…).
+- `switches-fuzz.cjs`: đọc công tắc `zalo.media_send` ở Desktop và Fly với 1.500 dòng cài đặt ngẫu nhiên (sai khuôn, chuỗi "False", dòng bí mật…).
+- `v720-fuzz.cjs`: câu "giao một phần" của V720 (tách nguyên văn khỏi thân hàm, chạy trên PG cục bộ) so với quy tắc viết độc lập; loại tệp và chữ
+  dòng tiến trình của lõi; luật chú thích V6A so với `path.extname` của Node (Windows lẫn Mac).
+- `v6a-real.cjs`: tên tệp thật trong mẫu (đường dẫn Windows / Mac, URL kho) cộng 2 biến thể sai mỗi tệp (đổi hoa thường đuôi, thêm khoảng trắng,
+  bỏ đuôi, `?`, `#`, đuôi lạ): quyết định "cho chữ làm chú thích" của lõi và quyết định "chờ Zalo báo tải xong" của Desktop so với zca-js 2.1.2 ở
+  từng nơi chạy (Desktop tệp trên máy / tệp tải về, Fly theo tên runtime đặt).
+- `send-sim.cjs` (14 lượt / vòng): code thật của Desktop (bộ chạy engine, `zaloRuntimeService` gửi tin, hàng rào media, zca-js 2.1.2 thật) với máy
+  Zalo giả có lỗi tiêm ngẫu nhiên (đứt mạng lúc tải lên / gửi, `file_done` đến sớm / không đến, kết nối nghe đóng, chậm) và công tắc ngẫu nhiên;
+  25 người nhận / lượt, đếm từng người nhận nhận được gì. Bất biến: không ai nhận trùng một tệp / một chữ, chữ không đi trước tệp khi lõi gộp, công
+  tắc tắt thì không thử lại / không dùng `file_done` sớm, "chưa gửi" chỉ khi thật sự chưa gửi, zca-js chờ `file_done` thì app phải đã mở kết nối
+  nghe (từ vòng 5; móc ở máy chủ giả, vì hàng rào media thay `uploadCallbacks.set` và gọi thẳng `Map.prototype.set`).
+- Mẫu thật: mỗi vòng một mẫu mới 1.600 chiến dịch Zalo trong 365 ngày (500 của tài khoản Zalo trình duyệt), đọc DB production chỉ đọc.
+
+**Lỗi tìm ra và đã sửa** (đều chưa đưa lên đâu, cùng nhánh):
+1. Vòng 1, V8: luật chặn lưu lệch bước kiểm CFG10 của lõi (công tắc "Nhắn tin" chỉ xét ở nhắn theo SĐT, tài khoản Zalo trình duyệt chạy Server bị
+   bỏ qua, đoán loại tệp khác lõi khi đường dẫn / URL / tên không có đuôi) nên form chặn nhầm hoặc bỏ sót. Sửa luật chọn tệp và đoán loại tệp đúng
+   như lõi (WebApp trước, chép nguyên văn sang Desktop, md5 trùng).
+2. Vòng 1, V10: Desktop đọc cả dòng `zalo.media_send` đánh dấu bí mật trong khi Fly bỏ qua (RPC chỉ trả dòng không bí mật). Desktop bỏ qua như Fly.
+3. Vòng 2, V10: tắt "thử lại tại chỗ" hay "dùng `file_done` đến sớm" không có hiệu lực ở lần gửi tệp đầu tiên sau khi mở app / khởi động worker
+   (chưa đọc xong công tắc thì coi như bật). Lần gửi tệp đầu chờ lần đọc đầu (tối đa 5 giây), Desktop (`zaloMediaSendSwitchesReady`) và Fly (`ready()`).
+4. Vòng 2, V6A: zca-js chỉ cho chữ làm chú thích khi đuôi đúng `jpg` / `jpeg` / `png` / `webp` viết thường; lõi viết thường đuôi trước khi so nên
+   ảnh `.JPG` (mẫu thật: 172 tệp `.JPG`, 34 `.PNG`, 26 `.JPEG`) bị lõi coi là gửi chung một lần mà zca-js lại gửi chữ trước: chữ tới trước ảnh, ảnh
+   hỏng thì ghi "không rõ" thay vì "đã gửi một phần". Lõi so phân biệt hoa thường (`zaloMediaCaptionable`, `zcaFileExtension`); Fly: worker tính sẵn
+   tên tệp runtime sẽ đưa zca-js (`uploadName`, hàm `campaignMediaUploadFileName` dùng chung runtime / worker).
+5. Vòng 3 (bộ thử mở rộng), Desktop: quyết định mở kết nối nghe và hạn 180 giây (`requiresZaloUploadCallback`) đọc đuôi kiểu URL (viết thường, bỏ
+   `?` / `#`), khác zca-js: ảnh `.GIF` viết hoa, tệp `a.png#1`, tệp tên `.jpg` zca-js tải như tệp thường và chờ `file_done`, nhưng app không mở kết
+   nối nghe và chỉ chờ 90 giây. Sửa: đọc đuôi bằng `path.extname` như zca-js (cùng module trong tiến trình); app chỉ đưa zca-js đường dẫn tệp.
+
+Mỗi bộ dò đã kiểm ngược (trả lại code cũ, bộ dò phải báo): giả lập gửi bắt "chữ tới trước tệp" với luật V6A cũ; `v720-fuzz` phần 3 báo 492 ca;
+`v6a-real` báo 6.784 ca (luật chú thích cũ) và 903 ca (cách đọc đuôi cũ của `requiresZaloUploadCallback`); giả lập gửi cấu hình `hash_png_text`
+với cách đọc đuôi cũ báo 5 / 5 người nhận "app không chờ tải xong mà zca-js chờ file_done".
+
+**Các vòng:**
+
+| Vòng (seed, mẫu) | Kết quả |
+|---|---|
+| 1 | Lỗi 1, 2 |
+| 2 | Lỗi 3, 4 |
+| 3 (pool r3) | Bộ cũ sạch; bộ thêm `v6a-real` phần chờ "tải xong" bắt lỗi 5 |
+| 4 (pool r4) | Sạch: form 8.500 ca, công tắc 1.500, V720 3.000 × 3 phần, `v6a-real` 13.590 tên (9.060 biến thể sai), 14 giả lập / 350 người nhận |
+| 5 (pool r5) | Sạch (bộ giả lập đã có bất biến chờ "tải xong" + cấu hình `hash_png_text`): form 8.500, `v6a-real` 11.907 tên, 14 giả lập / 350 người nhận |
+| 6 (pool r6) | Sạch: form 8.500 ca, công tắc 1.500, V720 3.000 × 3 phần, `v6a-real` 12.840 tên (8.560 biến thể sai, 0 chỗ app không chờ mà zca-js chờ), 14 giả lập / 350 người nhận: 0 gửi trùng, 0 báo thành công khi chưa đủ |
+
+Vòng 4, 5, 6 sạch liền (mỗi vòng mẫu thật mới lấy ngẫu nhiên chỉ đọc từ production, hạt giống khác). Ở cả ba vòng, "không gửi được gì mà ghi không rõ (UNK01)" chỉ có ở giả lập lỗi mạng lúc gửi (`stress`: 1 / 6 / 4 người nhận), đúng quy tắc T: lệnh gửi đã đi mà không có câu trả lời thì không được nói "chưa gửi"; giả lập chỉ lỗi tải video (`video`) không có ca nào.
 
 **Thứ tự đưa lên** (cần anh cho từng bước):
 1. Apply V720 ngoài giờ làm việc (gộp với migration khác nếu có).
