@@ -63,6 +63,9 @@ export class BackgroundPageManager {
     // V618: tài khoản Website giữ UA thật của Electron (Cloudflare của batdongsan bắt xác minh mãi với UA giả; cookie xác minh gắn với UA).
     if (platformType !== 'web') win.webContents.setUserAgent(DEFAULT_USER_AGENT)
     win.webContents.setBackgroundThrottling(false)
+    // Cửa sổ ẩn không ai xem: tắt tiếng để video tự phát trong feed không phát ra loa máy khách.
+    // Tắt ở cấp app, trang không thấy (video vẫn phát, video.muted vẫn false).
+    win.webContents.setAudioMuted(true)
     win.webContents.on('render-process-gone', () => this.destroy(accountId))
     win.on('closed', () => this.pages.delete(accountId))
 
@@ -103,6 +106,7 @@ export class BackgroundPageManager {
     win.setMenuBarVisibility(false)
     win.webContents.setUserAgent(DEFAULT_USER_AGENT)
     win.webContents.setBackgroundThrottling(false)
+    win.webContents.setAudioMuted(true)
     win.on('closed', () => this.temporaryPages.delete(win))
     this.temporaryPages.add(win)
 
