@@ -801,6 +801,10 @@ for (let i = 0; i < N; i++) {
   // Bỏ dấu làm tên đệm / tên đứng đầu trùng họ phổ biến ("Đình" -> "Dinh" = Đinh): không phân biệt được thứ tự.
   const unmarkedHead = stripMarks(base.text.split(' ')[0]).toLowerCase()
   if (!base.limit && (deco.applied.includes('bỏ dấu') || deco.applied.includes('bỏ dấu chữ đầu')) && base.form.startsWith('west') && O.strong.some(s => stripMarks(s).toLowerCase() === unmarkedHead)) base.limit = 'bỏ dấu, chữ đầu trùng họ phổ biến'
+  // Thứ tự Tây cuối là Vũ, bỏ dấu làm tên đứng đầu trùng một họ ("Tú Võ Vũ" -> "Tu Vo Vu" = Từ Võ Vũ): luật đọc theo thứ tự Việt.
+  const words3 = base.text.split(' ')
+  if (!base.limit && (deco.applied.includes('bỏ dấu') || deco.applied.includes('bỏ dấu chữ đầu')) && base.form.startsWith('west') && words3.length === 3
+    && stripMarks(words3[2]).toLowerCase() === 'vu' && O.surnames.some(s => stripMarks(s).toLowerCase() === unmarkedHead)) base.limit = 'bỏ dấu, tên đứng đầu trùng họ, cuối là Vũ'
   // Tên hai chữ, cả hai trùng họ phổ biến khi so không dấu ("Phan Trinh" = Phan Trịnh): luật chủ ý giữ cả tên.
   const plain = w => stripMarks(w).toLowerCase()
   // Tên kèm tỉnh: chỉ đếm phần tên người ("Ly Quan Vung Tau" là tên hai chữ "Ly Quan").
