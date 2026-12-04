@@ -13,7 +13,7 @@ import {
 import { ZALO_SERVER_IPC } from '../../shared/zaloServerProtocol'
 import { installServerFileLogger, takeServerFileLogStats, type ServerFileLogger } from './serverFileLogger'
 import { startServerHealthMonitor } from './serverHealthMonitor'
-import { takeEngineJournalStats } from '../../main/engineAdapters/desktopEngineJournal'
+import { configureServerEngineJournal, takeEngineJournalStats } from '../../main/engineAdapters/desktopEngineJournal'
 import { takeServerDbRequestStats } from '../../main/data/supabaseClient'
 import { ServerRuntimeOwnershipStore } from './serverRuntimeOwnershipStore'
 import { ZaloServerGateway } from './zaloServerGateway'
@@ -23,6 +23,8 @@ import { configureServerDatabaseAccess } from './serverDatabaseAccess'
 
 // This process hosts the legacy Zalo Server runtime, including startup recovery.
 setAccountLogSource('zalo_server')
+// Nhật ký engine v2 trên VPS: synchronous = NORMAL, AKA_AGENT_SERVER_JOURNAL_SYNC=full để trả lại FULL (sự cố 03/12/2026).
+const engineJournalSync = configureServerEngineJournal()
 
 let mainWindow: BrowserWindow | null = null
 let gateway: ZaloServerGateway | null = null
@@ -209,6 +211,7 @@ async function shutdown(): Promise<void> {
 
 if (gotSingleInstanceLock) {
   serverFileLogger = installServerFileLogger(join(serverDataPath, 'logs', 'server.log'))
+  console.log(`[akaAgent Zalo Server] Engine journal synchronous=${engineJournalSync}`)
   // Mỗi phút một dòng [ServerHealth] trong server.log (độ trễ luồng chính, CPU, bộ nhớ, GC, ghi đĩa, HTTP); không gọi DB.
   startServerHealthMonitor({
     sources: {

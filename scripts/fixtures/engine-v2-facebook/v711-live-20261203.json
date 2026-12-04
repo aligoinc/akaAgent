@@ -1,0 +1,123 @@
+{
+  "readAt": "2026-12-03T07:20:00Z",
+  "note": "Đọc chỉ đọc production 03/12/2026 cho V711: block 2844 (mở ô đăng bài), bộ cũ 27, danh mục bước, mã FB49 và chính sách gộp của FB49 ở đăng nhóm (nơi chạy desktop, ba pha).",
+  "block": {
+    "code": "// Composer errors use the standard result contract; workflow gates publishing on opened.\nasync function waitForComposer(selector, stage) {\n  try { await page.waitForSelector(selector, { timeout: 15000 }); }\n  catch (cause) {\n    const raw = cause && cause.message ? String(cause.message) : String(cause);\n    const actionCode = input.composerActionCode;\n    if (signal.aborted || !raw.startsWith('waitForSelector timeout:') ||\n        !['fb_post_group', 'fb_post_my_profile'].includes(actionCode)) throw cause;\n    const actionResult = {\n      actionCode, statusCode: 'campaign_detail_error', errorCode: actionCode === 'fb_post_group'\n        ? 'err_fb_group_composer_editor_not_found' : 'err_fb_composer_editor_not_found',\n      inputDataId: vars.inputDataId ?? null,\n      operationState: 'not_committed', message: \"Không tìm thấy ô đăng bài\",\n      data: { error: raw, selector, stage, source: 'fb_open_composer' }\n    };\n    return { opened: false, actionResult };\n  }\n}\nconst btn = await helpers.element('fb_composer_button')\r\nconst buttonFailure = await waitForComposer(btn, 'composer_button')\nif (buttonFailure) return buttonFailure\r\nawait helpers.sleep(500, signal)\r\nawait page.click(btn)\r\n// Chờ form đăng bài (//form[@method='POST']) — giống pattern cũ sleep 5s\r\nawait helpers.sleep(5000, signal)\r\nconst dialog = await helpers.element('fb_composer_dialog')\r\nconst dialogFailure = await waitForComposer(dialog, 'composer_dialog')\nif (dialogFailure) return dialogFailure\r\nreturn { opened: true }",
+    "id": 2844,
+    "md5": "62b842acb7b45fdf4aad976775db3c56",
+    "name": "[engine] fb_open_composer"
+  },
+  "sourceBlock": {
+    "id": 27,
+    "md5": "62b842acb7b45fdf4aad976775db3c56",
+    "name": "fb_open_composer"
+  },
+  "copy": {
+    "copied_at": "2026-11-17T09:32:47.201372+00:00",
+    "engine_block_id": 2844,
+    "engine_md5_at_copy": "62b842acb7b45fdf4aad976775db3c56",
+    "source_block_id": 27,
+    "source_md5_at_copy": "62b842acb7b45fdf4aad976775db3c56"
+  },
+  "step": {
+    "block_id": 2844,
+    "commit_level": 1,
+    "id": 1,
+    "reviewed_code_md5": "62b842acb7b45fdf4aad976775db3c56",
+    "send_ops": [],
+    "step_kind": "result",
+    "action_code": null,
+    "result_mode": "action_result",
+    "note": "V560: Mở hộp đăng bài: block trả FB35 / FB40 khi không mở được (not_committed)."
+  },
+  "stepCount": 1,
+  "nodes": [
+    {
+      "cfg": {
+        "composerActionCode": "fb_post_my_profile"
+      },
+      "node": "open_composer",
+      "wf": 328
+    },
+    {
+      "cfg": {
+        "composerActionCode": "fb_post_group"
+      },
+      "node": "open_composer",
+      "wf": 321
+    }
+  ],
+  "fb49": {
+    "customer_help": null,
+    "customer_title": "Facebook không tải được ảnh hoặc video lên",
+    "error_class": "transient",
+    "error_code": "err_fb_group_post_upload_failed",
+    "is_active": true,
+    "is_delete": false,
+    "public_code": "FB49"
+  },
+  "fb49Policies": [
+    {
+      "action": "fb_post_group",
+      "active": true,
+      "camp": null,
+      "id": 433,
+      "src": "v597"
+    }
+  ],
+  "resolvedFb49": {
+    "after_send": {
+      "account_effect": "none",
+      "campaign_effect": "none",
+      "detail_mode": "write",
+      "detail_status_id": 21,
+      "error_class": "transient",
+      "lock_action_codes": [],
+      "lock_mode": "fixed_minutes",
+      "log_template": "{message}",
+      "login_effect": "none",
+      "pace_mode": "full",
+      "quota_effect": "no_count",
+      "remaining_steps": "skip",
+      "run_effect": "continue",
+      "target_effect": "requeue",
+      "target_streak_effect": "increment"
+    },
+    "before_send": {
+      "account_effect": "none",
+      "campaign_effect": "none",
+      "detail_mode": "write",
+      "detail_status_id": 21,
+      "error_class": "transient",
+      "lock_action_codes": [],
+      "lock_mode": "fixed_minutes",
+      "log_template": "{message}",
+      "login_effect": "none",
+      "pace_mode": "full",
+      "quota_effect": "no_count",
+      "remaining_steps": "skip",
+      "run_effect": "continue",
+      "target_effect": "requeue",
+      "target_streak_effect": "increment"
+    },
+    "in_flight": {
+      "account_effect": "none",
+      "campaign_effect": "none",
+      "detail_mode": "write",
+      "detail_status_id": 21,
+      "error_class": "transient",
+      "lock_action_codes": [],
+      "lock_mode": "fixed_minutes",
+      "log_template": "{message}",
+      "login_effect": "none",
+      "pace_mode": "full",
+      "quota_effect": "no_count",
+      "remaining_steps": "skip",
+      "run_effect": "continue",
+      "target_effect": "requeue",
+      "target_streak_effect": "increment"
+    }
+  },
+  "maxFb": 56,
+  "status21": "thất bại"
+}

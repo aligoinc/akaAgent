@@ -31,6 +31,7 @@ const V616 = require('../build-v616-sql.cjs')
 const V617 = require('../build-v617-sql.cjs')
 const V683 = require('../build-v683-sql.cjs')
 const V703 = require('../build-v703-sql.cjs')
+const V711 = require('../build-v711-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -1906,6 +1907,69 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
       assert.deepEqual(r.inputs, ['hoàn thành', 'chờ xử lý'])
       assert.notEqual(r.campaign.status, 'tạm dừng')
       for (const o of await streakOf(r.entry.campaign.id)) assert.notEqual(o.streak, 'increment', JSON.stringify(o))
+    })
+
+    // V711 (anh chốt 03/12/2026): đăng nhóm chỉ mở ô đăng bài khi trang đang mở là trang nhóm; không phải thì block 2844 trả FB57 (như FB49:
+    // data về hàng đợi, không tính lượt, cộng chuỗi). Đúng code block 2844 bản V711 chạy qua bộ lập lịch thật, chỉ rút ngắn các khoảng chờ.
+    await db.query(`BEGIN;\n${V711.CODES_POLICIES_SQL}\nCOMMIT;`)
+    const V711_REAL_CODE = V711.NEW_CODE.split('helpers.sleep(500, signal)').join('helpers.sleep(20, signal)').split('helpers.sleep(5000, signal)').join('helpers.sleep(20, signal)')
+    const v711Run = async ({ url, targets = 1, code = V711_REAL_CODE }) => {
+      const { blocks, workflows } = globalThis.__fbTest
+      const blockBefore = blocks.get(27)
+      const workflowBefore = workflows.get(WORKFLOW_ID)
+      blocks.set(27, { ...blockBefore, code })
+      workflows.set(WORKFLOW_ID, v597Workflow())
+      try {
+        const entry = await makeCampaign({ targets, extra: { enableComment: false } })
+        const { page: fake } = await run(entry, { url })
+        const streak = await one(`SELECT coalesce(max(count_consecutive_bad_targets), 0)::int AS n FROM public.auto_campaign_error_state
+          WHERE campaign_id = $1`, [entry.campaign.id])
+        const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
+          WHERE account_id = $1 AND action_code = 'fb_post_group'`, [entry.account.id])
+        return { entry, rows: (await details(entry.campaign.id)).map(r => [r.action_code, r.status, r.log]),
+          out: (await outcomes(entry.campaign.id)).map(o => [o.action_code, o.phase, o.ok, o.error_code, o.delivery_state]),
+          inputs: (await inputs(entry.campaign.id)).map(r => r.status), streak: streak.n, quota: quota.n,
+          campaign: await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id]),
+          composerClicks: fake.clicks.filter(c => c === ELEMENTS.fb_composer_button).length, postClicks: fake.clicks.filter(c => c === ELEMENTS.fb_post_button).length }
+      } finally {
+        blocks.set(27, blockBefore)
+        workflows.set(WORKFLOW_ID, workflowBefore)
+      }
+    }
+    const HACKED_PAGE = 'https://www.facebook.com/hacked-protection/details/?ids=1643387069950352%2C29348240568173475&iss=1'
+
+    await check('V711 code thật: trang nhóm → đăng như trước (bấm ô đăng bài, bấm Đăng, thành công)', async () => {
+      const r = await v711Run({ url: 'https://www.facebook.com/groups/123456789012345/' })
+      assert.deepEqual(r.out, [['fb_post_group', 'after_send', true, null, 'delivered']], JSON.stringify(r.out))
+      assert.deepEqual([r.inputs, r.composerClicks, r.postClicks], [['hoàn thành'], 1, 1])
+    })
+
+    await check('V711 code thật: trang cảnh báo bảo mật → FB57, không bấm gì, ghi thất bại, data về hàng đợi, không tính lượt, cộng chuỗi, chạy tiếp', async () => {
+      const before = await v711Run({ url: HACKED_PAGE, code: V711.LIVE.block.code.split('helpers.sleep(500, signal)').join('helpers.sleep(20, signal)').split('helpers.sleep(5000, signal)').join('helpers.sleep(20, signal)') })
+      assert.deepEqual([before.composerClicks, before.postClicks], [1, 1], 'bản đang chạy bấm ô đăng bài của trang đang hiện rồi đăng')
+      const r = await v711Run({ url: HACKED_PAGE })
+      assert.deepEqual(r.out, [['fb_post_group', 'before_send', false, V711.FB57.code, 'not_delivered']], JSON.stringify(r.out))
+      assert.deepEqual(r.rows, [['fb_post_group', 'thất bại', `${V711.FB57.title} (FB57)`]], JSON.stringify(r.rows))
+      assert.deepEqual([r.inputs, r.composerClicks, r.postClicks, r.quota, r.streak], [['chờ xử lý'], 0, 0, 0, 1])
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+    })
+
+    await check('V711 code thật: FB57 4 data liền → chuỗi chạm ngưỡng chung thì tạm dừng chiến dịch (như FB49), data không mất', async () => {
+      const r = await v711Run({ url: HACKED_PAGE, targets: 5 })
+      assert.deepEqual(r.out.map(o => o[3]), Array.from({ length: 4 }, () => V711.FB57.code), JSON.stringify(r.out))
+      assert.deepEqual(r.inputs, Array.from({ length: 5 }, () => 'chờ xử lý'))
+      assert.equal(r.campaign.status, 'tạm dừng')
+      assert.ok(String(r.campaign.note).includes(V711.FB57.title) && String(r.campaign.note).includes(V711.FB57.help), r.campaign.note)
+      assert.equal(r.composerClicks + r.postClicks, 0)
+    })
+
+    await check('V711 code thật: trang xác minh / đăng nhập → vẫn FB04 / FB43 theo trang (không ra FB57), data về hàng đợi', async () => {
+      const cp = await v711Run({ url: CHECKPOINT_PAGE })
+      assert.deepEqual(cp.out.map(o => [o[1], o[3]]), [['before_send', 'err_fb_checkpoint']], JSON.stringify(cp.out))
+      assert.deepEqual([cp.inputs, cp.composerClicks], [['chờ xử lý'], 0])
+      const lg = await v711Run({ url: LOGIN_PAGE })
+      assert.deepEqual(lg.out.map(o => [o[1], o[3]]), [['before_send', 'err_engine_fb_logged_out']], JSON.stringify(lg.out))
+      assert.deepEqual([lg.inputs, lg.composerClicks], [['chờ xử lý'], 0])
     })
 
     // V603 (anh chốt 20/11/2026, câu 570): nhắn tin hết giờ chờ ô nhập tin Messenger, block 2855 trả câu riêng khi thấy chữ Facebook ở chỗ ô

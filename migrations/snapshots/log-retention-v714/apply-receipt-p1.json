@@ -1,0 +1,66 @@
+{
+  "migration": "migration_v714_log_retention_p1_index",
+  "project": "akachat cgjbsmqtfhqvttudyjzq",
+  "approved": "anh: \"ok tôi muốn chạy ngay\" (03/12/2026 ~19:09 VN); psql báo sai mật khẩu DB; anh hỏi cách khác rồi chốt \"Làm cách job\" (~19:50 VN)",
+  "ledger": {
+    "version": "20261203125507",
+    "name": "migration_v714_log_retention_p1_index",
+    "statements_md5": "5ef5cc8b7c52b6fd31020d3418e65172",
+    "file_md5": "5ef5cc8b7c52b6fd31020d3418e65172",
+    "note": "version = lúc bắt đầu (12:55:07 UTC); ghi sổ sau khi chỉ mục hợp lệ, điều kiện trong câu INSERT: chỉ mục valid / ready / live và đúng định nghĩa"
+  },
+  "method": "Không qua psql (không có mật khẩu DB). Câu CREATE INDEX CONCURRENTLY của file p1 chạy bằng một job pg_cron một lần: p1-cron-1-start.sql (một giao dịch: kiểm trước như file p1 + role postgres chưa có statement_timeout riêng; ALTER ROLE postgres SET statement_timeout = 0; cron.schedule('aka-v714-p1-index', '1 seconds', câu tạo chỉ mục)), ngay sau đó p1-cron-2-restore.sql (chờ phiên của job chạy câu tạo chỉ mục, rồi ALTER ROLE postgres RESET statement_timeout và cron.alter_job(active := false)). Dựng xong thì cron.unschedule và ghi sổ. Kiểm cục bộ trước (PG17, pg_cron giả): 20/20 ca.",
+  "precheck_19_51_vn": {
+    "index": "chưa có",
+    "create_index_in_progress": 0,
+    "long_transactions_over_1_min": 0,
+    "postgres_role_settings": "search_path=\"$user\", public, extensions (1 dòng, không có statement_timeout)",
+    "cron": "pg_cron 1.6.4, cron.use_background_workers = off (mỗi lượt một phiên mới), cron.log_run = on, 3 job theo giây có sẵn",
+    "lock_timeout_default": "0",
+    "maintenance_work_mem": "2 GB",
+    "max_parallel_maintenance_workers": 4
+  },
+  "timeline_vn": {
+    "step1_commit": "2026-12-03 19:55:07.17 (job 145, WAL LSN 8CF/ED34F820)",
+    "job_session_started": "19:55:09.089 (pid 1334797, application pg_cron; 4 parallel worker 19:55:09.119–.121)",
+    "step2_restore_commit": "19:55:11.92 (role postgres về chỉ search_path, job 145 active = false)",
+    "role_without_2min_limit_seconds": 4.8,
+    "sessions_opened_in_window": "chỉ phiên dựng chỉ mục và 4 parallel worker của nó (đọc pg_stat_activity; 1 lượt pg_cron trong khoảng đó là lượt của job này)",
+    "pg_cron_run_record": "run 3480886: failed / \"job canceled\" lúc 19:55:13.107 do tắt job khi lượt đang chạy; câu lệnh vẫn chạy tiếp (client_connection_check_interval = 0)",
+    "first_heap_scan_done": "~19:57:52 (sorting live tuples)",
+    "validation_scan_started": "~19:58:14",
+    "index_valid_and_session_gone": "<= 20:00:47 (lần đọc trước 20:00:32 còn ở bước kiểm, 95% khối)",
+    "build_minutes": "~5,6",
+    "job_unscheduled": "~20:01:30",
+    "ledger_inserted": "~20:02"
+  },
+  "postcheck": {
+    "index_def": "CREATE INDEX idx_campaign_run_events_run_step ON public.auto_campaign_run_events USING btree (run_step_id)",
+    "indisvalid_ready_live": "true / true / true",
+    "index_size": "186 MB (194617344 byte)",
+    "create_index_in_progress": 0,
+    "cron_job_aka_v714_p1_index": "đã xoá",
+    "cron_job_144_aka_agent_log_retention": "còn, active = true (công tắc log_retention.enabled vẫn false)",
+    "postgres_role_settings": "search_path=\"$user\", public, extensions (như trước)",
+    "statement_timeout_new_session": "120000 (configuration file)",
+    "wal_whole_db_19_55_07_to_20_01_16": "513818192 byte (~490 MiB, gồm mọi hoạt động của DB trong 6 phút)"
+  },
+  "health": {
+    "edge_logs_per_minute_utc": {
+      "12:45-12:54 (trước)": "~13.500–15.000 request / phút, 0 lỗi 5xx, p50 48–50 ms, p99 122–127 ms, 5–14 request > 1 giây",
+      "12:55": "0 lỗi 5xx, p99 179 ms, 15 request > 1 giây",
+      "12:56": "2 lỗi 500, p99 555 ms, 83 request > 1 giây",
+      "12:57": "5 lỗi 500, p99 258 ms, 24 request > 1 giây",
+      "12:58-13:01": "0 lỗi 5xx, p99 122–131 ms (như trước)"
+    },
+    "errors_500": "7 lời gọi RPC của Desktop quá trần 3 giây trong lần đọc bảng đầu (4 parallel worker đọc 18 GB): 5 aka_agent_claim_account_operation, 1 aka_agent_engine_claim_target_v1, 1 aka_agent_control_campaign_progress; app tự gọi lại, không mất dữ liệu. Lần đọc thứ hai (một tiến trình) không gây lỗi.",
+    "errors_503": 0,
+    "postgres_logs_12_50_to_13_03_utc": "7 dòng canceling statement due to statement timeout (authenticator, đúng 7 lỗi 500 trên); còn lại lỗi nghiệp vụ thường (facebook_access_denied, journey_lease_lost, action_result_claim_invalid); không lỗi nào của phiên dựng chỉ mục"
+  },
+  "not_done": [
+    "dry-run trên production",
+    "chạy tay một lượt nhỏ ban đêm",
+    "bật công tắc log_retention.enabled",
+    "merge PR #899"
+  ]
+}

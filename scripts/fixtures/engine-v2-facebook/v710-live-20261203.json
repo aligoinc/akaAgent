@@ -1,0 +1,27 @@
+{
+  "readAt": "2026-12-03T00:00:00Z",
+  "note": "Đọc chỉ đọc production 03/12/2026. Code block 2851 = bản V688 (scripts/build-v688-sql.cjs NEW_CODE), md5 trùng; XPath 3 element comment trùng bản V572 (md5).",
+  "block": {
+    "id": 2851,
+    "name": "[engine] fb_comment_at_position",
+    "md5": "32b177e7cd962c298d56dd680d921690"
+  },
+  "source": {
+    "id": 34,
+    "md5": "30126bae87ff755164c80dbffda9d263"
+  },
+  "steps": [
+    {
+      "id": 6,
+      "commitLevel": 2,
+      "sendOps": ["press:Enter"],
+      "reviewedMd5": "32b177e7cd962c298d56dd680d921690"
+    }
+  ],
+  "workflowsUsing": [316, 321],
+  "elementMd5": {
+    "fb_comment_box_at_n": "b1f98dcc28a8e35bedc1b5fef2b9fe0a",
+    "fb_comment_dialog_textbox": "d3252a7c672a235625d8c1f55d9d0e71",
+    "fb_comment_permalink": "f34206bdc019ef2af7c860b132a44efc"
+  }
+}

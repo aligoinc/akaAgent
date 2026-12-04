@@ -365,7 +365,7 @@ Không có công tắc theo loại chiến dịch hay công tắc tổng. **Desk
 | `desktopEngineRunner.ts` | `DesktopEngineRunner`: chọn bộ mới (tài khoản Zalo QR/Web + `zaloMessagePhoneV2Support`), chạy một lượt của lõi, ghi tiến trình tuần tự bằng `logCampaignProgress`, báo giao diện khi nhận lượt và khi xong, chờ nguồn tìm data như `getFindDataSourceWaitNote`, hoàn tất nút Tạm dừng sau data đang xử lý bằng `completeReleasedDesktopCampaignPause` |
 | `desktopZaloPort.ts` | cổng Zalo qua `zaloRuntimeService` (thêm `findUserByPhoneOnce`: một lần tra với reqSrc, lõi tự quyết thử 40) và repository hiện có; lỗi zca-js có mã hoặc `ZaloApiError` = Zalo đã trả lời (`after_send`), lỗi mạng / quá giờ = không rõ (`in_flight`) |
 | `desktopEngineData.ts` | RPC V495 qua Supabase client của phiên, có huỷ; lỗi giữ mã PostgREST và HTTP status |
-| `desktopEngineJournal.ts` | nhật ký SQLite riêng (`userData/local-data/campaign_engine_journal.db`, `synchronous=FULL`), theo nhân viên + tài khoản; nạp better-sqlite3 lười để App Server (dùng chung bộ lập lịch) không cần |
+| `desktopEngineJournal.ts` | nhật ký SQLite riêng (`userData/local-data/campaign_engine_journal.db`; Desktop `synchronous=FULL`, App Server `NORMAL` từ 11.2.1, xem `engineJournalSync.ts`), theo nhân viên + tài khoản; nạp better-sqlite3 lười để App Server (dùng chung bộ lập lịch) không cần |
 | `campaignScheduler.ts` | Chỉ Desktop tạo bộ chạy mới; hàng đợi tài khoản (`runAccountCampaignQueue`) chạy chiến dịch được chọn bằng bộ mới, bộ cũ bỏ qua chiến dịch đó; `stop()` dừng ngay các lượt bộ mới (đăng xuất/thoát dọn dẹp sau khi bộ mới đã dừng) |
 
 ### 14.3 Fly (`akaAgentChatApi`)
