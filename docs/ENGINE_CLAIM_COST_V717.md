@@ -1,6 +1,8 @@
 # V717: claim engine v2 tốn ở đâu, và ba chỉ mục / lần làm mới kế hoạch để giảm (04/12/2026)
 
-Trạng thái: **chưa apply** (nhánh `claude/engine-claim-cost-20261204`). Không apply khi anh chưa nói "làm".
+Trạng thái: **chưa apply** (nhánh `claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911)). Không
+apply khi anh chưa nói "làm". Anh chốt 04/12/2026 13:38 VN: không làm phần nào trong giờ, **để tối cả ba** (thứ tự đề xuất p2 → p1 → p3,
+từ 22:00 VN; tổng ~30–40 phút kể cả kiểm).
 p1, p2 chỉ tạo chỉ mục CONCURRENTLY (không làm PostgREST nạp lại schema, nên dựng ban đêm vì đọc bảng lớn); p3 là `ALTER FUNCTION`
 (làm PostgREST nạp lại schema): **chỉ ngoài giờ làm việc** (luật 03/12 trong [AGENTS.md](../AGENTS.md)).
 
