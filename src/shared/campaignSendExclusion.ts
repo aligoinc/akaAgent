@@ -256,7 +256,9 @@ export function readFriendship(raw: unknown): {status: string} | null {
   const flag = (value: unknown) => value === 1 || value === '1' || value === true ? true : value === 0 || value === '0' || value === false ? false : null
   const friend = flag(r.is_friend ?? r.isFr ?? r.is_fr)
   if (friend === true) return {status: 'friend'}
-  const sent = flag(r.is_requesting), received = flag(r.is_requested)
+  // Zalo's flags describe the looked-up person: is_requested = the account already invited them (request_sent),
+  // is_requesting = they are inviting the account (request_received). Verified on production 03/12/2026.
+  const sent = flag(r.is_requested), received = flag(r.is_requesting)
   if (sent === true) return {status: 'request_sent'}
   if (received === true) return {status: 'request_received'}
   return friend === false && sent === false && received === false ? {status: 'stranger'} : null
