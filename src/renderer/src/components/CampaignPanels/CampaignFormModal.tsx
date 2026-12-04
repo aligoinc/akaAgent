@@ -8,6 +8,7 @@ import CampaignFacebookAi from './CampaignFacebookAi'
 import { FACEBOOK_AI_SECTIONS, campaignSectionAiSupportsAction, facebookAiSnapshot, type FacebookAiKind, type FacebookAiPatch } from '../../../../shared/campaignFacebookAi'
 import { validateGroupPostShareLinks } from '../../../../shared/facebookGroupPostShare'
 import { ZALO_STRANGER_MEDIA_PACING_WARNING, shouldWarnZaloStrangerMediaPacing } from '../../../../shared/zaloStrangerMediaPacing'
+import { checkZaloMediaForm, zaloMediaSaveBlockMessage, type ZaloMediaFormCheckInput } from '../../../../shared/zaloMediaFormCheck'
 import { useCampaignTypeVisibility } from '../../stores/campaignTypeVisibilityStore'
 import { isCampaignTypeVisible } from '../../../../shared/campaignTypeVisibility'
 import CampaignContentAi from './CampaignContentAi'
@@ -2955,6 +2956,39 @@ export default function CampaignFormModal({
     ? advancedContentDisplayItems.some(item => item.mediaOption !== 'none' && campaignMediaHasVideo(item.mediaItems || []))
     : formData.imageOption !== 'none' && campaignMediaHasVideo(formData.images))
   // Nhắn người lạ, từ 3 ảnh mỗi tin mà nghỉ dưới 300 giây: Zalo hay chặn phần chữ gửi sau album (V647, anh chốt 24/11/2026).
+  // Tệp gửi kèm Zalo (V8, docs/ZALO_VIDEO_SEND_PLAN.md): tài khoản Zalo trình duyệt chỉ gửi được ảnh (chặn lưu), video trên 20 MB chỉ nhắc.
+  // Sửa chiến dịch chỉ chặn khi lần lưu đổi tệp, loại chiến dịch hoặc tài khoản (tiến trình chính kiểm lại cùng luật).
+  const isZaloBrowserAccountId = (accountId: unknown) => accounts.some(account => account.id === Number(accountId)
+    && account.flatformType === 'zalo' && account.isZaloShowWeb === true && account.isZaloServer !== true)
+  const zaloMediaInput: ZaloMediaFormCheckInput = {
+    actionId: formData.actionId,
+    browserAccount: formData.accountIds.some(isZaloBrowserAccountId),
+    imageOption: formData.imageOption, images: formData.images,
+    advancedContentEnabled: isAdvancedContentMode, advancedContentItems: advancedContentDisplayItems,
+    enableMessage: formData.actionId === 'zalo_message_phone' ? formData.enableMessage === true : null
+  }
+  const zaloMediaCheck = checkZaloMediaForm(zaloMediaInput)
+  const zaloMediaNotices = [zaloMediaCheck.blockMessage, ...zaloMediaCheck.warnings].filter((notice): notice is string => Boolean(notice))
+  const zaloMediaSaveBlock = () => {
+    if (!isEditingSavedCampaign || !campaign) return zaloMediaSaveBlockMessage(zaloMediaInput, null)
+    const savedExtra = (campaign.extraSettings || {}) as Record<string, unknown>
+    return zaloMediaSaveBlockMessage(zaloMediaInput, {
+      actionId: campaign.actionId,
+      browserAccount: isZaloBrowserAccountId(campaign.accountId),
+      imageOption: typeof savedExtra.imageOption === 'string' ? savedExtra.imageOption : null,
+      images: Array.isArray(campaign.images) ? campaign.images : [],
+      advancedContentEnabled: savedExtra.advancedContentEnabled === true,
+      advancedContentItems: Array.isArray(savedExtra.advancedContentItems) ? savedExtra.advancedContentItems as ZaloMediaFormCheckInput['advancedContentItems'] : [],
+      enableMessage: campaign.actionId === 'zalo_message_phone' ? savedExtra.enableMessage === true : null
+    })
+  }
+  const renderZaloMediaNotices = () => zaloMediaNotices.length > 0 ? (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, marginTop: 8 }}>
+      {zaloMediaNotices.map(notice => (
+        <span key={notice} className="campaign-manual-content-warning" role="status"><AlertTriangle size={12} />{notice}</span>
+      ))}
+    </div>
+  ) : null
   const showZaloStrangerMediaPacingWarning = canUseSleepBetweenActions && shouldWarnZaloStrangerMediaPacing({
     actionId: formData.actionId, sleepSeconds: formData.sleepBetweenActions,
     imageOption: formData.imageOption, images: formData.images, randomImageCount: formData.randomImageCount,
@@ -7460,6 +7494,9 @@ export default function CampaignFormModal({
       const syntaxMode = useDesktopPollingStore.getState().settings.contentSyntaxGuard ?? 'block'
       const syntaxVerdict = checkCampaignContentSyntax(syntaxInput, syntaxMode)
       if (!syntaxVerdict.ok) { showAlert(syntaxVerdict.message, 'error'); return }
+      // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8): không cho lưu video / tệp khác.
+      const zaloMediaBlock = zaloMediaSaveBlock()
+      if (zaloMediaBlock) { showAlert(zaloMediaBlock, 'error'); return }
       // Dấu ngăn mẫu bị vô hiệu, mẩu vài chữ do dấu | trang trí, biến akaBiz cũ: hỏi một lần, không chặn lưu.
       const contentWarning = campaignContentSaveWarning(syntaxInput, syntaxMode)
       if (contentWarning && contentWarningAcceptedRef.current !== contentWarning.signature) {
@@ -17832,6 +17869,7 @@ export default function CampaignFormModal({
                               {renderSmsContentMeta(false)}
                               {!isMobileManagedSmsCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
                               {renderZaloOptOutLinkOption()}
+                              {renderZaloMediaNotices()}
                             </>
                           ) : (
                             <>
@@ -17860,6 +17898,7 @@ export default function CampaignFormModal({
                               )}
 
                               {!isMobileManagedSmsCampaign && !isFacebookJoinGroupCampaign && renderImagePicker('post')}
+                              {renderZaloMediaNotices()}
                             </>
                           )}
                         </>

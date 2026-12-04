@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kiểm migration V720 (câu giao một phần theo loại tệp): chạy nguyên văn tệp migration / gỡ trên PostgreSQL cục bộ có report_v1 đúng bản production
+// Kiểm migration V720 (câu giao một phần theo loại tệp + phạm vi media_send của aka_agent_chat_aux_settings): chạy nguyên văn tệp migration / gỡ trên PostgreSQL cục bộ có report_v1 đúng bản production
 // sau V698 (md5 pg_get_functiondef như production đọc 04/12/2026), kiểm câu mẫu, md5 trước / sau, chặn chạy lại, chặn khi khác bản, chặn theo sổ.
 // Phần chạy thật qua lõi engine (video / ảnh / tệp) ở scripts/campaign-outcome-engine-media-smoke.cjs (nhóm "V720").
 // Chạy: CHAT_REPO=<thư mục có node_modules/pg> LC_ALL=C node scripts/zalo-partial-media-kind-v720-smoke.cjs
@@ -37,6 +37,19 @@ async function main() {
     assert.equal(await defMd5(), V720.REPORT_OLD_MD5, 'DB thử có report_v1 trùng production')
     pass('DB thử: report_v1 trùng md5 production sau V698, quyền như production')
 
+    // aka_agent_chat_aux_settings đúng bản production + bảng cài đặt tối thiểu (các cột hàm đọc).
+    await db.query(`CREATE TABLE IF NOT EXISTS public.auto_system_settings (id bigserial PRIMARY KEY, key text UNIQUE NOT NULL, value text,
+      updated_at timestamptz NOT NULL DEFAULT now(), is_active boolean NOT NULL DEFAULT true, is_secret boolean NOT NULL DEFAULT false)`)
+    await db.query(V720.AUX_OLD_DEF)
+    await db.query(`REVOKE ALL ON FUNCTION ${V720.AUX_SIG} FROM PUBLIC; GRANT EXECUTE ON FUNCTION ${V720.AUX_SIG} TO service_role`)
+    const auxMd5 = async () => md5((await db.query(`SELECT pg_get_functiondef('${V720.AUX_SIG}'::regprocedure) AS d`)).rows[0].d)
+    assert.equal(await auxMd5(), V720.AUX_OLD_MD5, 'DB thử có aka_agent_chat_aux_settings trùng production')
+    await db.query(`INSERT INTO public.auto_system_settings (key, value) VALUES
+      ('zalo.campaign_engagement.enabled', 'true'), ('app.notification', '{}'), ('zalo.media_send', '{"retryInPlace":false}')`)
+    const scope = async name => (await db.query(`SELECT key, value FROM public.aka_agent_chat_aux_settings($1) ORDER BY key`, [name])).rows
+    assert.deepEqual(await scope('media_send'), [], 'bản cũ chưa có phạm vi media_send')
+    pass('DB thử: aka_agent_chat_aux_settings trùng md5 production, chưa có phạm vi media_send')
+
     // Câu mẫu chạy trong migration sai thì migration dừng: thử bằng một bản sửa câu mẫu.
     const broken = V720.migration.replace("'Người nhận đã nhận video nhưng chưa nhận được chữ. '", "'Sai. '")
     assert.notEqual(broken, V720.migration)
@@ -51,13 +64,30 @@ async function main() {
     assert.equal(def.split(V720.FROM).length, 1)
     pass('apply: thay đúng một đoạn, md5 như bản sinh, chủ / quyền giữ nguyên (guard sau kiểm)')
 
+    assert.equal(await auxMd5(), V720.AUX_NEW_MD5)
+    assert.deepEqual(await scope('media_send'), [{ key: 'zalo.media_send', value: '{"retryInPlace":false}' }])
+    assert.deepEqual((await scope('engagement')).map(r => r.key), ['zalo.campaign_engagement.enabled'], 'phạm vi engagement giữ nguyên')
+    assert.deepEqual((await scope('notification')).map(r => r.key), ['app.notification'], 'phạm vi notification giữ nguyên')
+    assert.deepEqual(await scope('khác'), [])
+    await db.query(`UPDATE public.auto_system_settings SET is_active = false WHERE key = 'zalo.media_send'`)
+    assert.deepEqual(await scope('media_send'), [], 'dòng tắt thì không trả (worker coi như bật)')
+    await db.query(`UPDATE public.auto_system_settings SET is_active = true, is_secret = true WHERE key = 'zalo.media_send'`)
+    assert.deepEqual(await scope('media_send'), [], 'dòng bí mật không bao giờ trả')
+    await db.query(`UPDATE public.auto_system_settings SET is_secret = false WHERE key = 'zalo.media_send'`)
+    const auxAcl = (await db.query(`SELECT proacl::text AS acl, proconfig FROM pg_proc WHERE oid = '${V720.AUX_SIG}'::regprocedure`)).rows[0]
+    assert.equal(auxAcl.acl, V720.AUX_META.acl)
+    assert.deepEqual(auxAcl.proconfig, V720.AUX_META.config)
+    pass('apply: aux_settings trả đúng dòng zalo.media_send (đang bật, không bí mật), phạm vi cũ giữ nguyên, quyền / cấu hình giữ nguyên')
+
     await rejects(V720.migration, /khác bản đã đọc 04\/12\/2026/)
     pass('chạy lại lần hai bị chặn (thân hàm đã đổi)')
 
     await db.query(V720.rollback)
     assert.equal(await defMd5(), V720.REPORT_OLD_MD5)
+    assert.equal(await auxMd5(), V720.AUX_OLD_MD5)
+    assert.deepEqual(await scope('media_send'), [])
     await rejects(V720.rollback, /không phải bản V720/)
-    pass('gỡ: trả về đúng bản V698; gỡ lần hai bị chặn')
+    pass('gỡ: trả report_v1 về bản V698, aux_settings về bản production; gỡ lần hai bị chặn')
 
     await db.query('CREATE SCHEMA IF NOT EXISTS supabase_migrations; CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (version text PRIMARY KEY, name text)')
     await db.query(`INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('1', '${V720.NAME}')`)
@@ -69,9 +99,14 @@ async function main() {
     await db.query(`REVOKE EXECUTE ON FUNCTION ${V720.REPORT_SIG} FROM aka_agent_desktop`)
     await rejects(V720.migration, /Chủ \/ quyền \/ cấu hình/)
     await db.query(`GRANT EXECUTE ON FUNCTION ${V720.REPORT_SIG} TO aka_agent_desktop`)
+    await db.query(`GRANT EXECUTE ON FUNCTION ${V720.AUX_SIG} TO aka_agent_desktop`)
+    await rejects(V720.migration, /Chủ \/ quyền \/ cấu hình của public.aka_agent_chat_aux_settings/)
+    assert.equal(await defMd5(), V720.REPORT_OLD_MD5, 'aux_settings sai quyền thì cả migration huỷ, report_v1 không đổi')
+    await db.query(`REVOKE EXECUTE ON FUNCTION ${V720.AUX_SIG} FROM aka_agent_desktop`)
     await db.query(V720.migration)
     assert.equal(await defMd5(), V720.REPORT_NEW_MD5)
-    pass('quyền khác production thì dừng; đúng quyền thì apply lại được sau khi gỡ')
+    assert.equal(await auxMd5(), V720.AUX_NEW_MD5)
+    pass('quyền khác production (report_v1 hoặc aux_settings) thì dừng cả migration; đúng quyền thì apply lại được sau khi gỡ')
   } finally {
     await db.end().catch(() => {})
     stop()

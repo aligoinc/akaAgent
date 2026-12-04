@@ -1,8 +1,9 @@
 # Phương án xử lý lỗi gửi video Zalo
 
-04/12/2026. Chỉ nghiên cứu, chưa code, chưa đổi gì trên production (mọi số đo bên dưới là câu đọc chỉ đọc).
-Anh đồng ý phương án cùng ngày và yêu cầu bổ sung: không gửi trùng một nội dung cho một người (mục 3.3), ghi rõ tiến trình,
-ghi chú và log khi có lỗi hoặc ngoại lệ (mục 3.4). Các câu ở mục 6 vẫn chờ anh trả lời.
+04/12/2026. Anh đồng ý phương án cùng ngày và yêu cầu bổ sung: không gửi trùng một nội dung cho một người (mục 3.3), ghi rõ tiến trình,
+ghi chú và log khi có lỗi hoặc ngoại lệ (mục 3.4). Anh bảo "Đồng ý thực thi" cùng ngày: **đợt 1 đã code (V1, V2, V3, V5, V6 cách A, V7, V8, V9, V10;
+V4 và đợt 2 chưa làm) trên nhánh `claude/zalo-video-send-fix` ở akaAgent, akaAgentChatApi, akaAgentWebApp; chưa PR / merge, chưa apply V720,
+chưa build / deploy.** Câu ở mục 6 em chọn theo đề xuất (ghi ở mục 9), anh đổi được. Tình trạng và kiểm thử ở mục 9.
 Nền: akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`e8cdbfd`), zca-js 2.1.2.
 Điểm xuất phát là mục 1 của `docs/ZALO_VIDEO_UID_GROUP_NAME_PLAN.md` và `docs/ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md` (nhánh `claude/sleepy-euler-cc83ll`);
 em đo và đọc code lại từ đầu, chỗ nào khác bản cũ có ghi ở mục 1.6.
@@ -445,3 +446,50 @@ câu giữ như hôm nay. Nếu chọn mã riêng ở mục 6.1 thì gộp vào 
   bị coi là "gửi": app nghiêng về "không rõ" (không trùng, chỉ mất phần lợi của V1 / V5). Kiểm lại danh sách đường dẫn mỗi lần nâng zca-js.
 - Cái giá của "không trùng": lượt Zalo đã nhận mà câu trả lời bị mất vẫn bị đóng "không rõ" và không gửi lại; người nhận đó có thể không nhận được gì.
   Phương án chỉ làm số lượt này nhỏ đi (V1–V5), không làm nó về 0.
+
+## 9. Tình trạng code (04/12/2026)
+
+Anh bảo "Đồng ý thực thi". Làm V1, V2, V3, V5, V6 cách A, V7, V8, V9, V10. Chưa làm: V4 (hạn theo dung lượng), đợt 2, nhắc `.mov` của V8 (chờ thử d).
+
+**Câu mục 6 em chọn theo đề xuất** (anh muốn khác thì đổi được, chưa đưa lên đâu):
+1. V1 / V3 dùng lại NET01 (cổng gửi kèm `errorCode: 'err_network_offline'`), không thêm mã, không migration riêng. Khách thấy "Kết nối mạng bị gián đoạn (NET01)".
+2. V6 cách A: tệp trước rồi chữ; lời gọi tệp không kèm chữ (T7).
+3. V8: chặn lưu khi tài khoản Zalo trình duyệt gửi tệp không phải ảnh; video trên 20 MB chỉ nhắc.
+6. Câu cho khách theo mục 4 (bỏ câu riêng của NET01 vì dùng lại mã cũ).
+
+**Nhánh** (`claude/zalo-video-send-fix`, chưa PR):
+- akaAgent (nền `dev_3` `20c845ee`): lõi `packages/campaign-engine` (`zalo/media.ts`, `zalo/messagePhone.ts`, `runUnit.ts`), hàng rào media
+  `src/main/services/campaignMediaExecution.ts`, cổng `desktopZaloPort.ts`, công tắc `zaloMediaSendSettings.ts`, V8 (`src/shared/zaloMediaFormCheck.ts`
+  chép nguyên văn WebApp, `src/main/services/zaloMediaFormGuard.ts` chặn ở IPC tạo / sửa, hai form), migration V720 + bản gỡ.
+- akaAgentChatApi (nền `dev` `97bd980`): runtime (`accountSupervisor`, `runtimeBridge`, hàng rào media bản chép `zalo-zca-adapter`), worker
+  (`flyZaloPort`, `zaloMediaSendSwitches`), lõi chép từ akaAgent (`SOURCE.json` = `2e9a714f`).
+- akaAgentWebApp (nền `dev_1` `665e9dd`): luật V8 `packages/control-api/src/zaloMediaFormCheck.ts`, API chặn lưu (`zaloMediaFormGuard.ts`,
+  400 `campaign_zalo_browser_media_unsupported`), form Web (dòng nhắc dưới phần nội dung, chặn lúc bấm Lưu). iOS chưa làm.
+
+**Khác phương án:**
+- V10: Desktop / App Server không đọc công tắc lúc đăng nhập mà đọc khi có lượt gửi tệp của engine, tối đa 5 phút / lần, không chờ lần đọc
+  (chưa đọc được thì coi như bật, như thiếu dòng). Worker Fly đọc qua RPC `aka_agent_chat_aux_settings('media_send')` (vai trò `aka_agent_chat_api`
+  không đọc được bảng cài đặt) và gửi xuống runtime chỉ khi có phần bị tắt (payload runtime kiểm khuôn chặt).
+- V720 gộp hai việc: câu "giao một phần" theo loại tệp trong `aka_agent_engine_report_v1` (V9) và phạm vi `media_send` cho `aka_agent_chat_aux_settings`.
+  Chưa apply: thay thân hàm nên PostgREST nạp lại schema, apply ngoài giờ làm việc khi anh cho. Chưa có V720 thì câu giữ như hôm nay, worker Fly
+  coi mọi phần là bật.
+- V8 sửa chiến dịch: chỉ chặn khi lần lưu đổi tệp sẽ gửi (so theo tên tệp, vì API chuẩn hoá lại danh sách tệp), loại chiến dịch, cách nhắn hoặc
+  loại tài khoản; chiến dịch cũ đang lưu sẵn video bằng Zalo trình duyệt vẫn sửa được lịch, giới hạn, tên.
+- Desktop bộ chạy cũ (tổ chức chưa bật engine) giữ nguyên (T10).
+
+**Kiểm thử đã chạy (máy thử, không gọi Zalo thật, DB production chỉ đọc):**
+- Bộ giả lập mục 5.1 chạy trên code thật của nhánh (`docs/zalo-video-send-test/sim.cjs --root <akaAgent>`): 1 video + chữ và 2 video + chữ với lỗi "video",
+  mỗi ca 50 / 50 người nhận nhận đủ; không lỗi 50 / 50; hai ca lỗi dày (thêm lỗi ở lệnh gửi) còn "không rõ" đúng thiết kế; **0 gửi trùng ở mọi ca**.
+- akaAgent: `campaign-media-timeout-smoke-test.cjs`, `campaign-outcome-engine-media-smoke.cjs`, `campaign-engine-desktop-smoke.cjs`,
+  `zalo-partial-media-kind-v720-smoke.cjs` (PG17), `zalo-media-form-guard-smoke.cjs` (7 nhóm, md5 trùng WebApp), hai typecheck sạch.
+- ChatApi: `npm run verify` 268 tệp / 3.671 bài đạt.
+- WebApp: typecheck mọi gói; `control-api` 1.070 bài, API 3.055 bài đạt (2 bài `proxyCheck` hỏng khi chạy cả bộ lúc máy bận, chạy riêng đạt,
+  hỏng y hệt trên `dev_1`).
+
+**Thứ tự đưa lên** (cần anh cho từng bước):
+1. Apply V720 ngoài giờ làm việc (gộp với migration khác nếu có).
+2. ChatApi: deploy `api` → `zalo_runtime` → `worker` (runtime kiểm khuôn tin chặt, `api` cũ từ chối trường mới).
+3. Desktop + App Server: build, cài VPS.
+4. Web / API (V8).
+5. Sau 7 ngày: đo lại mục 1 và câu dò trùng mục 3.3 (phải ra 0; có ca thì tắt `retryInPlace` của `zalo.media_send`).
+
