@@ -84,7 +84,7 @@ Cần thêm một tuỳ chọn `nameSource` truyền vào bộ điền (`'input_
 | Quy trình | trang Web nhúng | Họ tên, Tên, Họ, Tên đệm | (không có) |
 | Form Facebook (đăng bài, comment) | không có nút | không có nút, gợi ý chỉ `#{FULL_NAME}` | không có nút, gợi ý chỉ `#{FULL_NAME}` |
 
-Nhắn group và gửi dạng chia sẻ không có ba nút (mục 2.3). Mẫu nội dung kênh đăng bài / comment Facebook giữ nút Tên khách như cũ, không có Tên / Họ / Tên đệm.
+Nhắn group và gửi dạng chia sẻ không có ba nút (mục 2.3). Kiểm: Desktop `CONTENT_TEMPLATE_UI_CHROMIUM=/opt/pw-browsers/chromium node scripts/name-personalization/run-content-template-tokens-ui-smoke.cjs` (5 kênh, bấm thật; bản trước 04/12 hỏng ở kênh Đăng bài Facebook), `scripts/keyword-bot/run-keyword-bot-ui-smoke.cjs`; Web `apps/web/src/test/nameTokenInserts.test.tsx`, `TemplatesPage.test.tsx`; iOS `NameTokenField.test.tsx`, `TokenText.test.ts`, `TokenInput.test.tsx`. Mẫu nội dung kênh đăng bài / comment Facebook giữ nút Tên khách như cũ, không có Tên / Họ / Tên đệm.
 
 ## 3. Hàm tách tên
 
