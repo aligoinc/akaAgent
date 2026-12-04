@@ -133,6 +133,8 @@ Kho không trả thông tin bộ nhớ đệm (không có `cache-control`, khôn
 
 ## 3. Cá nhân hoá theo Tên, Họ, Tên đệm
 
+**04/12/2026: anh yêu cầu lên phương án lại riêng cho mục này ở một phiên khác ("Phương án biến Tên, Họ, Tên đệm trong nội dung tin", tài liệu dự kiến `docs/NAME_PERSONALIZATION_PLAN.md`). Phần dưới đây chỉ còn là điểm xuất phát.**
+
 ### 3.1 Ba biến mới
 
 | Nút trên form | Biến (đề xuất) | Ví dụ với "Nguyễn Văn An" |
