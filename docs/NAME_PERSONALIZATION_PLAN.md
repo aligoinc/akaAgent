@@ -66,11 +66,25 @@ Cần thêm một tuỳ chọn `nameSource` truyền vào bộ điền (`'input_
 | Tên gợi nhớ (đổi alias), tên tag | có | vẫn cắt 50 ký tự |
 | Email | có | biến mới đọc `input.name` |
 | SMS, gọi tự động | có | nội dung dựng lúc lưu (Desktop `smsContent.ts`, Web `smsRecipientContent.ts`, API `aka-agent-control.sms.ts`, `aka-agent-voice.content.ts`) |
-| Facebook | có | nhận cả biến viết thường / có dấu cách (`#{ first_name }`) như `#{FULL_NAME}` |
+| Facebook | có | nhận cả biến viết thường / có dấu cách (`#{ first_name }`) như `#{FULL_NAME}`. Nhắn tin (bạn bè, UID, hộp thư Page) lấy tên người nhận; đăng bài / comment lấy tên của dòng data (nhóm, bài) nên tách tên vô nghĩa, giao diện không có nút (mục 2.4) |
 | Bot từ khoá, bot sự kiện, bot Chat | có | bộ chạy cũ nhận tin đã đổi sang `#{FULL_NAME}` (mục 4.2) |
 | Quy trình (journey) | có | `journey-core/templates.ts` |
 | Nhắn group | chặn lúc lưu | `#{FULL_NAME}` là tên group, tách tên group vô nghĩa |
 | Gửi dạng chia sẻ | chặn lúc lưu | hôm nay không điền biến nào (`token_unsupported_here`) |
+
+### 2.4 Nút chèn biến trên giao diện (bổ sung 04/12/2026)
+
+| Ô soạn | Desktop | Web | iOS |
+|---|---|---|---|
+| Form chiến dịch: nội dung, mục nâng cao | menu cá nhân hoá (form thường + Agent) | menu "Cá nhân hóa" | nhóm "Tên, Họ, Tên đệm" + nút Tên ở dải chèn nhanh |
+| Lời mời kết bạn, mẫu tên gợi nhớ, SMS gửi kèm | menu cá nhân hoá | menu "Cá nhân hóa" | `NameTokenField`: Họ tên, Tên, Họ, Tên đệm (+ SĐT ở tên gợi nhớ chiến dịch theo SĐT) |
+| Mẫu nội dung | kênh Zalo, SMS, tin nhắn Facebook | kênh Zalo, SMS, tin nhắn Facebook | bảng "Thông tin khác" (Zalo, SMS) |
+| Bot từ khoá Facebook | Họ tên, Tên, Họ, Tên đệm | (chỉ Desktop) | (không có) |
+| Bot sự kiện | trang Web nhúng | Họ tên, Tên, Họ, Tên đệm | (không có) |
+| Quy trình | trang Web nhúng | Họ tên, Tên, Họ, Tên đệm | (không có) |
+| Form Facebook (đăng bài, comment) | không có nút | không có nút, gợi ý chỉ `#{FULL_NAME}` | không có nút, gợi ý chỉ `#{FULL_NAME}` |
+
+Nhắn group và gửi dạng chia sẻ không có ba nút (mục 2.3). Mẫu nội dung kênh đăng bài / comment Facebook giữ nút Tên khách như cũ, không có Tên / Họ / Tên đệm.
 
 ## 3. Hàm tách tên
 
@@ -147,7 +161,7 @@ Không làm (anh chốt Q7: bật cho mọi khách). Menu cá nhân hoá luôn c
 - Engine: `zalo/common.ts:145` (`renderZaloTemplateText`), `messagePhone.ts:759`, `:762`, `:866` (lời mời, `FRIEND_REQUEST_MAX_LENGTH`), `auxiliary.ts:191` (alias / tag), `smsPush.ts:119`, `validation.ts:120-122` (bảng biến theo cột data, CFG13), `eventBot/index.ts:73-77`, `:98`.
 - Bộ chạy cũ: [campaignScheduler.ts:17692](../src/main/services/campaignScheduler.ts) (`renderZaloTemplateText`), `:20069-20074` (Facebook).
 - `src/shared/smsContent.ts:151`, `src/shared/keywordBot.ts:623`.
-- Giao diện: `CampaignFormModal.tsx:1190`, `:9730`, `:9809-9821`, `:16166`; `CampaignAgentFormModal.tsx:1135`, `:9634`, `:9713-9725`, `:16070`; `ContentTemplateWorkspace.tsx:148-170`; `ContentPreviewModal.tsx:61-63`, `:110`; `CampaignContentPreviewTab.tsx:126`; `KeywordBotRulesTab.tsx:321`.
+- Giao diện: `CampaignFormModal.tsx:1190`, `:9730`, `:9809-9821`, `:16166`; `CampaignAgentFormModal.tsx:1135`, `:9634`, `:9713-9725`, `:16070`; `ContentTemplateWorkspace.tsx:148-170`; `ContentPreviewModal.tsx:61-63`, `:110`; `CampaignContentPreviewTab.tsx:126`; `KeywordBotRulesTab.tsx:321-325` (bài kiểm `scripts/keyword-bot/run-keyword-bot-ui-smoke.cjs`).
 - Phiên bản bộ chạy: `campaignSendExclusion.ts:30`, engine `sendExclusionRules.ts:30`.
 - Migration V718 (mục 4.2).
 
@@ -155,7 +169,7 @@ Không làm (anh chốt Q7: bật cho mọi khách). Menu cá nhân hoá luôn c
 
 - `campaign-core`: `contentPreview.ts:12-14`, `:49`; `recipientPreview.ts:179-199`, `:414-419`, `:723-798`; `contentComposer.ts:38-91`; `personalizationRules.ts:6` (`ZALO_PROFILE_TOKEN_ACTIONS`); `campaignFormLogic.ts:197`; `smsRecipientContent.ts:93`.
 - API: `aka-agent-control.sms.ts:186`, `aka-agent-voice.content.ts:67`; AI viết nội dung `control-api/src/campaignContentAgent.ts`, `contentAgentSession.ts` (dạy AI biết biến mới).
-- Web: `CampaignPersonalizationDropdown.tsx:110-113`, `EventBotMessageEditor.tsx`. iOS: `TokenText.tsx:4-6`.
+- Web: `CampaignPersonalizationDropdown.tsx:110-113`, `TemplatesPage.tsx` (`personalizationAction`), `EventBotMessageEditor.tsx`, `journeys/formControls.tsx` (`PERSONALIZATION_TOKENS`). iOS: `TokenText.tsx:4-6`, `TemplateForm.tsx` (`TOKENS`), `campaign/NameTokenField.tsx` (lời mời kết bạn, tên gợi nhớ, SMS gửi kèm).
 - `journey-core/templates.ts`.
 
 ### 5.4 akaAgentChatApi

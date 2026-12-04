@@ -320,6 +320,8 @@ export function KeywordBotRulesTab({ bot, states, nowMs, onSaved, onReload, onDi
             <label htmlFor="kw-reply" className="kw-label kw-grow">Nội dung</label>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('#{FULL_NAME}')}>Họ tên</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('#{FIRST_NAME}')}>Tên</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('#{LAST_NAME}')}>Họ</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('#{MIDDLE_NAME}')}>Tên đệm</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('{Dạ|Vâng}')}>Spin {'{A|B}'}</button>
           </div>
           <textarea id="kw-reply" ref={textRef} className="kw-textarea" rows={5} maxLength={KEYWORD_BOT_REPLY_MAX} value={rule.replyText}
