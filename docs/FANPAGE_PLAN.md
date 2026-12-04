@@ -88,8 +88,9 @@ Mẫu thật lấy chỉ đọc (mẫu 1: 663 chiến dịch / 265 Page / 37 nic
   nick không có Page; hộp chọn Page báo "chưa có danh sách Page" khi đọc danh sách lỗi → câu "Không đọc được danh sách Page của nick này." + nút "Thử lại".
 - bài kiểm: vòng 12 bộ lập lịch báo Page mất mạng một lần chưa đăng, là đúng thiết kế (data NET01 về hàng đợi được nhận lại đầu tiên nên Page mất mạng
   mãi làm chiến dịch dừng sau 4 lần liền trước khi Page kia tới lượt), sửa kỳ vọng của bài kiểm.
-Giữ như bản đang chạy: nhánh **ảnh** gặp lỗi mạng / lỗi Facebook vẫn đóng data "thất bại" (không đổi theo anh chốt "ảnh như cũ"); đổi sang NET01 về hàng
-đợi như video được, chờ anh chọn.
+Giữ như bản đang chạy: nhánh **ảnh** gặp lỗi mạng / lỗi Facebook vẫn đóng data "thất bại" (anh chốt 04/12 qua hộp chọn: "Giữ như cũ", sau khi xem số
+đo 90 ngày tới 04/12, chỉ đọc: 2.122 lượt đăng ảnh thành công, 14 lượt đóng vì mạng / Facebook lỗi tạm thời, 12 tính lượt; 10 lượt lỗi trước bước đăng
+bài (mở Business 2, lấy mã Page 2, tải ảnh tạm 6), 4 lượt ở bước đăng bài).
 
 **Còn lại, theo thứ tự:** thử thật T1 / T2 trên máy anh (bản Desktop dựng từ nhánh) → apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
 
