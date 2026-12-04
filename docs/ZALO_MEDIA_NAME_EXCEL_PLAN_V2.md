@@ -228,6 +228,8 @@ Chưa có hàm tách tên nào trong ba repo, nên không trùng với code cũ.
 
 ## 4. Báo lỗi rõ + hướng dẫn khi file Excel sai định dạng
 
+**04/12/2026: anh yêu cầu lên phương án lại riêng cho mục này ở một phiên khác ("Phương án báo lỗi file Excel khi nhập data", tài liệu dự kiến `docs/EXCEL_IMPORT_ERROR_MESSAGES_PLAN.md`). Phần dưới đây chỉ còn là điểm xuất phát.**
+
 ### 4.1 Đã có gì
 
 Cửa sổ Upload (Desktop và Web) đã: tự nhận cột theo tiêu đề, cho chọn cột bằng tay, tự nhận dấu phân cột CSV, tự thêm số 0 đầu cho SĐT bị Excel bỏ mất,
