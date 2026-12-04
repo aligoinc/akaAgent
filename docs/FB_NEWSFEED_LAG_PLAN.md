@@ -376,3 +376,24 @@ Tự kiểm thêm 04/12 (anh: "Bạn hãy tự kiểm thử đi"; phiên cloud v
   không còn `hasPost` false kèm `duration_ms` lớn ở giữa lượt), đo theo mục 4 trong 2–3 ngày, hỏi lại khách Quý. Ba điều chỉ Facebook thật trả lời
   được (mục 9.2) sẽ lộ ra ở các lượt này: thấy lượt nào `endReason` = `reload_failed` hay bấm Thích bài đã thích thì gỡ bằng
   `migrations/rollback_v716_engine_facebook_newsfeed_sessions.sql` (có hiệu lực ở lượt sau).
+
+Kiểm các lượt đầu chạy V716 (17:15–17:30 VN 04/12, chỉ đọc; hẹn sẵn lúc áp):
+
+- 20 lượt lướt newsfeed bắt đầu sau lúc áp, 4 nhân viên (465, 316, 2427, 1572): 19 lượt đã xong, 1 lượt đang chạy (2242821, chiến dịch 62109
+  của khách Quý, bắt đầu 15:58).
+- **Không có điều kiện nào phải gỡ**: 0 bước lỗi, 0 `endReason` = `reload_failed`, 0 `reloadError`; 27 lần tải lại trang chủ giữa lượt đều chạy,
+  sau đó vẫn lấy được bài. 157 lượt thích, mỗi lượt một bài khác nhau (so theo tên người đăng + nội dung). Không lần nào gặp bài đã thích từ trước
+  (`alreadyLiked`), nên chưa kiểm được trên Facebook thật nhãn nút Thích sau khi đã thích (điều 2 ở mục 9.2). 3 lượt có `skippedSeen` = 1: bài đã
+  chọn hiện lại sau khi tải lại trang, được bỏ qua đúng.
+- `hasPost` false giữa lượt: 0. Chỉ gặp ở 3 lượt mà trang chủ không có bài nào ngay từ đầu (`total` = 0 dù cuộn 86–240 lần; tài khoản 13861,
+  13857, 1209): V716 dừng sau 2 phiên (1,8–2,8 phút, `no_more_posts`, FB45 không ghi lịch sử). Tài khoản 1209 ở 3 lượt cũ 01–03/12 quay rỗng đủ
+  40 phút (300–650 lần chọn bài, đều rỗng, 0 thích), đúng chỗ V716 nhắm sửa.
+- Lượt dừng sớm khi đã hết lượt thích và bình luận (`limit_reached`, 8–13 phút) giống code cũ (code cũ cũng dừng khi `remainingLike` và
+  `remainingComment` đều bằng 0).
+- "Không tìm thấy nút Thích trong post hiện tại" ở mọi bài của 2 tài khoản (9139 tổ chức 1, 12044): đã như vậy từ trước V716 (lượt 25/11,
+  02/12, 03/12 đều 100%). Không do V716, chưa rõ nguyên nhân. Ngoài ra lẻ 3 lần ở 2 lượt khác.
+- Khách Quý (lượt đang chạy, số liệu tới 17:18): 52 bài, 42 thích, 0 lần chọn bài rỗng, 6 phiên, 5 lần tải lại (nghỉ 21–79 giây trước mỗi lần).
+  Hai lượt cũ: 04/12 10:07 (110 phút) 216 lần chọn bài, 169 rỗng (78%), 34 thích; 03/12 21:19 161 lần, 103 rỗng, 44 thích.
+  Thời gian chọn bài: bài đầu lượt 315 giây (trang chủ đầu tiên mất 5 phút mới có bài), bài đầu sau mỗi lần tải lại 25–46 giây, giữa phiên phần
+  lớn 1–15 giây (vài lần 24–39 giây). Bấm Thích trung bình 9,2 giây (máy khác ~6 giây), khớp với máy khách chậm.
+- Còn chưa biết: khách có thấy máy bớt giật không (hỏi lại sau 2–3 ngày) và RAM / CPU (2a chưa làm).
