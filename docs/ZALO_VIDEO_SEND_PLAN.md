@@ -1,6 +1,8 @@
 # Phương án xử lý lỗi gửi video Zalo
 
 04/12/2026. Chỉ nghiên cứu, chưa code, chưa đổi gì trên production (mọi số đo bên dưới là câu đọc chỉ đọc).
+Anh đồng ý phương án cùng ngày và yêu cầu bổ sung: không gửi trùng một nội dung cho một người (mục 3.3), ghi rõ tiến trình,
+ghi chú và log khi có lỗi hoặc ngoại lệ (mục 3.4). Các câu ở mục 6 vẫn chờ anh trả lời.
 Nền: akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`e8cdbfd`), zca-js 2.1.2.
 Điểm xuất phát là mục 1 của `docs/ZALO_VIDEO_UID_GROUP_NAME_PLAN.md` và `docs/ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md` (nhánh `claude/sleepy-euler-cc83ll`);
 em đo và đọc code lại từ đầu, chỗ nào khác bản cũ có ghi ở mục 1.6.
@@ -20,6 +22,11 @@ em đo và đọc code lại từ đầu, chỗ nào khác bản cũ có ghi ở
    chưa nhận video", và không bao giờ gửi lại video.
 6. **Tài khoản Zalo trình duyệt không gửi được video**, form không báo: chiến dịch 37245 (bộ chạy cũ) hỏng 13 lần từ 22/10 tới 03/12 với cùng một câu.
 7. **Video `.mov` (và mọi đuôi khác `.mp4`) đi như tệp thường**, có thể người nhận phải tải về mới xem; 8 chiến dịch của một tổ chức đang dùng. Cần thử thật.
+
+8. **Mọi chỗ sửa giữ nguyên nguyên tắc "không chắc thì không gửi lại"** (mục 3.3): chỉ hàng rào của chính lần gửi được nói "chưa gửi",
+   và chỉ khi chưa có yêu cầu gửi nào tới Zalo. Thà người nhận thiếu một tin còn hơn nhận hai lần.
+9. **Mỗi lỗi để lại đủ ba dấu** (mục 3.4): dòng tiến trình khách đọc, ghi chú của data, và bản ghi kỹ thuật trong DB đủ để đo
+   (bước hỏng, dung lượng, số giây, có thử lại không). Hôm nay chỉ có câu lỗi, không có bước.
 
 Đề xuất làm theo thứ tự: đợt 1 (mục 3.1, không đổi cách gửi tin Zalo) → đo lại 7 ngày → đợt 2 chỉ khi thử thật (mục 3.2) cho kết quả tốt.
 
@@ -167,13 +174,15 @@ và iOS không kiểm.
 
 | Bước | Việc | Ở đâu | Lợi |
 |---|---|---|---|
-| V1 | Hết hạn mà lệnh gửi chưa bắt đầu (`zaloRequestStarted` sai) thì gắn dấu "chưa gửi" thay vì "không rõ". Người nhận về hàng đợi, không đóng | Desktop `campaignMediaExecution.ts`, ChatApi bản chép; lõi không đổi (đã đọc dấu này) | Phần lớn UNK01 180 giây thành gửi lại được |
+| V1 | Hết hạn mà lệnh gửi chưa bắt đầu (`zaloRequestStarted` sai) thì gắn dấu "chưa gửi" thay vì "không rõ". Người nhận về hàng đợi, không đóng. Giữ nguyên lỗi `campaign_media_timeout` và câu của nó (bộ chạy cũ không đổi), chỉ gắn thêm dấu. Hai cổng hôm nay xét mã hàng rào trước dấu ([desktopZaloPort.ts:80](../src/main/engineAdapters/desktopZaloPort.ts), Fly [flyZaloPort.ts:623](../../akaAgentChatApi/apps/system-worker/src/campaignEngine/flyZaloPort.ts)) nên phải đổi thứ tự: có dấu "chưa gửi" thì xét trước | Desktop `campaignMediaExecution.ts`, ChatApi bản chép (runtime báo `beforeCall`), hai cổng | Phần lớn UNK01 180 giây thành gửi lại được |
 | V2 | Bắt "tải xong" đến sớm: ghi lại mọi sự kiện `upload_attachment` (Desktop đã nghe ở [zaloRuntimeService.ts:2819](../src/main/services/zaloRuntimeService.ts)) theo `fileId` trong 5 phút; trong `trackUploadCallbacks` ([campaignMediaExecution.ts:129](../src/main/services/campaignMediaExecution.ts)) khi zca-js đăng ký chờ một `fileId` đã có `file_done` thì gọi luôn. Đếm số lần xảy ra vào nhật ký | Desktop, ChatApi `zalo-zca-adapter` | Hết loại treo "tới sớm"; có số đo để biết loại treo nào nhiều |
 | V3 | Kết nối nghe đóng trong lúc chờ "tải xong" thì cắt ngay bằng dấu "chưa gửi" (nếu lệnh gửi chưa bắt đầu), không chờ đủ 180 giây | Như V1 | Lượt "Listener đã đóng" về hàng đợi, nhanh hơn |
 | V4 | Hạn chờ theo dung lượng: 180 giây + 8 giây mỗi MB, trần 10 phút; nâng theo hạn bước gửi engine và hạn chờ lệnh của Fly worker | `zaloRuntimeService.ts:435`, `desktopEngineRunner.ts:35`, ChatApi `accountSupervisor.ts:67` + worker | Video 30 MB trên mạng chậm không bị cắt oan |
 | V5 | Thử lại một lần ngay tại chỗ khi V1 / V3 xảy ra (chưa gửi gì nên không trùng), nếu còn đủ hạn của bước | Desktop `desktopZaloPort.sendMedia`, Fly `flyZaloPort.sendMedia` | Bớt lượt về hàng đợi |
 | V6 | 1 video (tệp không làm chú thích được) + chữ thường: tách thành hai lời gọi. Hai cách, **anh chọn**: **(A) video trước rồi chữ** (như tin nhiều tệp hôm nay): treo lúc tải lên là chưa gửi gì, gửi lại cả tin; **(B) chữ trước rồi video** (đúng thứ tự người nhận đang thấy): hỏng ở video thì ghi "đã nhận chữ, chưa nhận video", không gửi lại | Lõi [media.ts:92](../packages/campaign-engine/src/zalo/media.ts) (chép sang ChatApi) | Không còn UNK01 cho ca này |
-| V7 | Ghi bước hỏng vào tín hiệu: `stage` (tải từ kho / tải lên / chờ tải xong / gửi), dung lượng, số giây, `zaloRequestStarted`, có gặp V2 không | Hàng rào media + cổng Desktop / Fly | Lần đo sau biết chính xác |
+| V7 | Bản ghi kỹ thuật `media` cho mọi lượt có tệp, cả lượt gửi được (chi tiết ở mục 3.4): bước hỏng, dung lượng, số giây từng bước, `zaloRequestStarted`, số lần thử, có gặp V2 / V3 không | Hàng rào media + cổng Desktop / Fly + lõi | Lần đo sau biết chính xác |
+| V9 | Câu "giao một phần" theo loại tệp: hôm nay `report_v1` luôn ghi "Người nhận đã nhận **ảnh** nhưng chưa nhận được chữ" cho mọi tệp ([migration_v647…sql:394](../migrations/migration_v647_zalo_partial_text_note.sql)); lõi gửi kèm `mediaKind`, DB chọn "ảnh" / "video" / "tệp" | Lõi + migration thay đoạn đó trong `aka_agent_engine_report_v1` | Khách đọc đúng thứ đã tới |
+| V10 | Công tắc tắt nhanh không cần phát hành: `auto_system_settings` `zalo.media_send` (`retryInPlace`, `earlyFileDone`, `listenerCloseCut`, `sizeTimeout`), thiếu dòng = bật. Desktop đọc chung câu cài đặt lúc đăng nhập, App Server / Fly đọc lại mỗi 5 phút | Desktop `getDesktopPollingSettings`, App Server, ChatApi cài đặt phụ | Có ca trùng hay lỗi lạ thì tắt riêng phần đó ngay |
 | V8 | Form báo trước, ở form thường + form Agent Desktop, Web, iOS: tài khoản Zalo trình duyệt + video → chặn lưu; video không phải `.mp4` → nhắc (chỉ sau khi thử d xác nhận người nhận phải tải về); video lớn → nhắc (ngưỡng anh chọn, gợi ý 20 MB) | `src/shared` + WebApp `packages/campaign-core` (luật dùng chung, chép nguyên văn), API Web chặn lưu như `campaign_content_syntax_invalid` | Khách biết trước, không mất người nhận |
 
 Không đổi DB nếu V1 / V3 dùng lại dấu "chưa gửi" có sẵn: cổng Desktop và worker Fly đã đổi dấu này thành NET01 (về hàng đợi, khoá thao tác 5 phút,
@@ -201,12 +210,108 @@ Cách thử: một script Node riêng chạy zca-js trực tiếp bằng phiên 
 ghi từng yêu cầu và sự kiện `file_done` có giờ. Có kết quả em mới viết thiết kế đợt 2 (vd. bảng nhớ `fileId` theo tài khoản + tệp, hoặc chuyển sang `sendVideo`
 kèm tạo ảnh bìa lúc khách tải video lên thư viện).
 
+### 3.3 Chống gửi trùng một nội dung cho một người
+
+Nguyên tắc: chỉ gửi lại khi **chắc chắn** người nhận chưa có gì. Không chắc thì đóng người nhận và ghi "không rõ" như hôm nay.
+Mọi bước V1–V10 phải giữ đủ các quy tắc dưới đây; bài kiểm ở mục 5 kiểm từng quy tắc.
+
+| # | Quy tắc | Vì sao đủ |
+|---|---|---|
+| T1 | Chỉ hàng rào media của chính lần gửi được nói "chưa gửi", và chỉ khi `zaloRequestStarted` còn sai. Mọi yêu cầu Zalo không phải tải tệp lên đều bật cờ này, kể cả yêu cầu không đọc được địa chỉ ([campaignMediaExecution.ts:55–60](../src/main/services/campaignMediaExecution.ts)) | Gửi chữ trước (tin 1 video + chữ hôm nay), gửi tệp, gửi lại đều bật cờ, nên không lần nào đã gọi gửi bị coi là "chưa gửi" |
+| T2 | Hàng rào phải đóng hẳn trước khi báo "chưa gửi". Sau khi đóng, yêu cầu Zalo mới của lần đó bị chặn (kiểm `throwIfAborted` **trước** khi bật cờ, [:112–118](../src/main/services/campaignMediaExecution.ts)) và hàm chờ "tải xong" bị gỡ ([:182](../src/main/services/campaignMediaExecution.ts)) | Lần gửi đã bỏ không thể tự gửi tin sau đó, kể cả khi `file_done` tới muộn. Hai lệnh trên chạy liền trong một nhịp nên không có khe giữa "đã hết giờ" và "đã gọi gửi" |
+| T3 | Bộ đếm giờ bên ngoài (hạn bước của engine Desktop, hạn chờ lệnh 210 giây của worker Fly) hết giờ thì luôn ghi "không rõ". Thứ tự hạn: hàng rào < hạn bước Desktop < hạn chờ lệnh của Fly, mỗi mức cách nhau ít nhất 30 giây; V4 nâng cả ba cùng một công thức | Bên ngoài hết giờ trước thì lần gửi trong runtime còn chạy và có thể tới người nhận: ghi "không rõ" nên không gửi lại (không trùng), chỉ mất lý do. Đúng thứ tự thì hàng rào luôn trả lời trước |
+| T4 | Tin đã có một phần tới người nhận không bao giờ về hàng đợi. Lõi chỉ trả "chưa gửi" cho lời gọi đầu tiên; lời gọi thứ hai hỏng là "giao một phần" ([messagePhone.ts:813–833](../packages/campaign-engine/src/zalo/messagePhone.ts)) dù lỗi là "chưa gửi"; DB còn chặn bằng `no_requeue_after_delivery` | Không bao giờ gửi lại phần đã tới |
+| T5 | Thử lại ngay tại chỗ (V5) tối đa **1 lần**, chỉ khi lần đầu được hàng rào xác nhận "chưa gửi", và còn đủ hạn của bước cho trọn lần thử lại; không đủ thì về hàng đợi luôn. Lần thử lại là một lần gửi mới (tải lên mới, `fileId` mới) | Lần đầu không có gì tới (T1, T2), nên lần thử lại là lần gửi duy nhất |
+| T6 | Trên Fly, lần thử lại dùng khoá lệnh mới (`<bước>-retry1`). Khoá lệnh hôm nay là `campaign:<chiến dịch>:<data>:v2-<lượt>:<bước>`: worker gửi lại **cùng** khoá thì nhận lại dòng lệnh cũ chứ không gửi lần hai | Giữ cái chốt chống trùng sẵn có của Fly cho các lần worker tự gọi lại; chỉ lần thử lại có chủ đích mới có khoá mới |
+| T7 | V6 tách 1 video + chữ: lời gọi gửi tệp **không được kèm chữ**. Kèm chữ thì zca-js lại gửi chữ trước (`sendMessage.js:433–440`), chữ tới hai lần | Mỗi lời gọi chỉ gửi đúng một phần |
+| T8 | V2 (giữ `file_done` tới sớm): mỗi `fileId` chỉ dùng một lần rồi xoá, chỉ khớp trong cùng tài khoản, giữ tối đa 5 phút. `fileId` do Zalo cấp cho từng lần tải lên (`uploadAttachment.js:166–169`) | Lần thử lại có `fileId` khác nên không thể khớp nhầm với lần đã bỏ |
+| T9 | Data về hàng đợi chỉ chạy lại các bước chưa chạy. Lượt dừng ngay khi DB trả data về hàng đợi ([runUnit.ts:636](../packages/campaign-engine/src/runUnit.ts)), nên kết bạn, gắn tag Zalo, đổi tên (đứng sau nhắn tin) chưa chạy. Các bước đứng trước (tra số, link từ chối, gắn tag akaBiz) chạy lại: chỉ đọc hoặc ghi lặp không đổi kết quả | Không thao tác nào tới người nhận lần hai. Riêng tag akaBiz in lại dòng "🏷️ Đã gắn tag akaBiz" (chỉ dòng tiến trình lặp) |
+| T10 | Bộ chạy cũ (tổ chức chưa bật engine) giữ nguyên: cùng lỗi, cùng câu, bộ cũ không đọc dấu nên vẫn đóng người nhận. App tắt / máy ngủ / App Server khởi động lại giữa lúc gửi: không đổi (dấu "sắp gửi" còn đó, job đóng lượt ghi "không rõ"). Runtime Fly dừng giữa lúc gửi vẫn là `command_result_unknown` | Không mở thêm đường gửi lại nào ngoài V1 / V3 / V5 của engine |
+
+Từng trường hợp:
+
+| Trường hợp | Người nhận đã có | App làm | Có thể trùng? |
+|---|---|---|---|
+| Treo lúc tải video lên, chưa gọi gửi (tin từ 2 tệp, 1 tệp không chữ, hoặc sau V6) | Không có gì | V1 / V3 "chưa gửi" → thử lại tại chỗ (V5) hoặc về hàng đợi | Không |
+| Treo sau khi đã gọi gửi | Có thể đã có | "Không rõ", đóng người nhận (như hôm nay) | Không (có thể thiếu) |
+| 1 video + chữ khi chưa có V6 (zca-js gửi chữ trước) | Đã có chữ | Cờ đã bật → "không rõ", đóng | Không |
+| V6 cách A: video tới, chữ hỏng | Có video | "Giao một phần", không gửi lại; chữ được thử lại tại chỗ nếu hàng rào nói "chưa gửi" | Không |
+| V6 cách A: video chưa gửi | Không có gì | Về hàng đợi, gửi lại cả tin | Không |
+| V6 cách B: chữ tới, video chưa gửi | Có chữ | "Giao một phần"; chỉ video được thử lại tại chỗ | Không (chữ không gửi lại) |
+| `file_done` tới sau khi đã bỏ lần gửi | Không có gì | Hàm chờ đã gỡ, yêu cầu mới bị chặn | Không |
+| Lần thử lại (V5) cũng treo | Không có gì, hoặc không rõ nếu lần hai đã gọi gửi | Theo hàng rào của lần hai | Không |
+| App tắt / runtime khởi động lại giữa chừng | Không rõ | "Không rõ", không gửi lại | Không |
+
+Kiểm sau khi đưa lên (mục 7, bước 4): câu dò chỉ đọc "một data có từ 2 lượt đã giao cho cùng thao tác nhắn tin" trên `auto_engine_target_runs` /
+`auto_engine_outcomes` của chiến dịch có video, bỏ chiến dịch bật nhiều khung giờ, lặp lại sau khi chạy xong, làm mới data (gửi lại có chủ đích).
+Tổ chức có Chat đối chiếu thêm tin tự gửi tới cùng người nhận trong 10 phút (tra theo hội thoại, không lọc `chat_zalo_message` theo thời gian).
+Phải ra 0; có ca nào thì tắt `retryInPlace` (V10) trước rồi mới tìm nguyên nhân.
+
+### 3.4 Tiến trình, ghi chú và log khi có lỗi hoặc ngoại lệ
+
+Mỗi lỗi hoặc ngoại lệ để lại đủ ba dấu:
+
+1. **Dòng tiến trình** khách đọc trong app: tiếng Việt, emoji theo bộ đã thống nhất, mã công khai ở cuối, không có chữ kỹ thuật
+   (`fileId`, `listener`, `timeout`, `zca`, đường dẫn tệp…).
+2. **Ghi chú của data** (`auto_campaign_input_data.note`) và dòng lịch sử (`auto_campaign_details.log`): khách xem lại sau;
+   khi chiến dịch bị tạm dừng thì thêm **ghi chú chiến dịch** nói rõ khách cần làm gì.
+3. **Bản ghi kỹ thuật** trong DB, không hiện cho khách: trường `media` trong tín hiệu lỗi (`auto_engine_outcomes.signal`) và trong `data` của
+   dòng lịch sử (cả lượt gửi được, để có mẫu số khi đo).
+
+Log trên máy (console Desktop, `server.log` của VPS, log Fly) chỉ để xem thêm: Desktop không lưu, log Fly mất sau khoảng 1 giờ, nên mọi số đo
+phải lấy được từ DB. Bộ chạy cũ chỉ được thêm bản ghi kỹ thuật vào dòng lịch sử, không đổi câu.
+
+Bản ghi kỹ thuật `media` (dùng chung Desktop, App Server, Fly; ~200–400 byte):
+
+```
+media: {
+  runtime: 'desktop' | 'server' | 'fly', sequence: 'combined' | 'media_then_content' | …,
+  stage: 'download' | 'upload' | 'wait_file_done' | 'send' | 'done',   // bước cuối cùng đã tới
+  files: [{ ext, kind: 'image' | 'video' | 'file', bytes, downloadMs, uploadMs, fileDoneMs }],
+  totalBytes, elapsedMs, timeoutMs,                                      // đo bằng đồng hồ đơn điệu (monotonicNow)
+  zaloRequestStarted, earlyFileDone, listenerClosed,                     // V1, V2, V3
+  attempts: 1 | 2, firstAttempt?: { stage, elapsedMs, reason },         // V5
+  noMsgId?: true                                                         // Zalo trả thành công mà không có mã tin
+}
+```
+
+Không ghi đường dẫn tệp trên máy khách, không ghi địa chỉ tải đầy đủ; đuôi tệp, loại và dung lượng là đủ để đo.
+
+| Sự kiện | Dòng tiến trình (khách thấy) | Ghi chú data / chiến dịch | Bản ghi kỹ thuật |
+|---|---|---|---|
+| Gửi được ngay | "✅ Đã gửi tin nhắn đến <tên>" (như hôm nay) | Dòng lịch sử thành công | `stage: done`, `attempts: 1`, thời gian từng bước |
+| Gửi được sau khi thử lại (V5) | "⚠️ Zalo chưa nhận xong video, đang gửi lại cho <tên>" rồi "✅ Đã gửi tin nhắn đến <tên>" | Dòng lịch sử thành công | `attempts: 2`, `firstAttempt` |
+| V2 bắt được "tải xong" tới sớm | Không in (không phải lỗi) | — | `earlyFileDone: n` |
+| Chưa gửi, về hàng đợi (V1 / V3, đã hết lượt thử lại) | "⚠️ Nhắn tin "<tên>": Zalo chưa nhận xong video, chưa gửi gì cho người này, sẽ gửi lại lúc HH:MM (mã)" nếu anh chọn mã riêng; NET01 nếu dùng lại NET01 | Ghi chú data "⏳ … chạy tiếp lúc …" (như hôm nay) | `stage: upload` hoặc `wait_file_done`, `zaloRequestStarted: false`, `listenerClosed` |
+| 4 lần liền như trên, chiến dịch tạm dừng | Lý do rồi "⏸ Chiến dịch "<tên>" đã được tạm dừng." (như hôm nay) | Ghi chú chiến dịch: câu ở mục 4 | Như trên, kèm chuỗi lỗi |
+| Không rõ đã tới (đã gọi gửi rồi hết giờ) | "⚠️ Nhắn tin "<tên>": … (UNK01)" (như hôm nay) | Như hôm nay | `stage: send`, `zaloRequestStarted: true` |
+| Giao một phần (V6, V9) | "⚠️ Nhắn tin "<tên>": Người nhận đã nhận video nhưng chưa nhận được chữ" / "… đã nhận chữ nhưng chưa nhận được video" | Dòng lịch sử thất bại, `data.partialSend` (như V647) | `media` + `partialStage`, `mediaKind` |
+| Không tải được tệp từ kho | Như V687 hôm nay | Như hôm nay | `stage: download`, `downloadMs`, số byte đã tải |
+| Không mở được kết nối tới máy tệp Zalo (tổ chức 2131) | NET01 như hôm nay | Như hôm nay | `stage: upload`, câu lỗi gốc (có địa chỉ máy Zalo) |
+| Form chặn / nhắc (V8) | Thông báo trên form khi lưu | — | — |
+| Lỗi chưa phân loại | Như hôm nay (mã chung) | Như hôm nay | `media` đầy đủ + câu lỗi gốc, để lần sau phân loại |
+
+Ngoại lệ cần ghi rõ, không để im:
+
+- **Thử lại tại chỗ mà lần hai cũng hỏng**: bản ghi giữ cả hai lần (`firstAttempt` + lỗi lần hai). Lần hai "không rõ" thì đóng người nhận như T5.
+- **Hàng rào đóng không sạch** (dọn hàm chờ lỗi, yêu cầu bị chặn sau khi đóng): ghi một dòng log `[ZaloMedia] late_request_blocked` kèm
+  mã lượt; dòng này là bằng chứng T2 đang chặn đúng, đếm được trong `server.log` của VPS.
+- **Zalo trả thành công không có mã tin**: giữ "đã gửi" như hôm nay, ghi `noMsgId: true` (trùng số đo của mục `msgId` rỗng trong CLAUDE.md).
+- **Giờ máy bị chỉnh giữa lúc gửi**: mọi số giây đo bằng `monotonicNow()`, không bằng `Date.now()`.
+- **Công tắc V10 đang tắt một phần**: bản ghi ghi phần nào đang tắt, để số đo không lẫn.
+
+Theo dõi sau khi đưa lên: một script chỉ đọc (đặt cạnh các script engine trong `scripts/`) in mỗi ngày tỉ lệ hỏng theo nơi chạy, theo `stage`,
+theo dung lượng; số lượt V5 gửi được ở lần hai; số `earlyFileDone`, `listenerClosed`; và câu dò trùng của mục 3.3.
+
 ## 4. Câu cho khách (cần anh duyệt)
 
 | Khi nào | Câu đề xuất |
 |---|---|
 | V1 / V3, nếu dùng mã mới | "Zalo chưa nhận xong video, chưa gửi gì cho người này. Hệ thống sẽ gửi lại." |
 | V6 cách B, hỏng ở video | "Người nhận đã nhận chữ nhưng chưa nhận được video." (cùng kiểu câu Z127 của V647) |
+| V6 cách A, hỏng ở chữ (V9) | "Người nhận đã nhận video nhưng chưa nhận được chữ." (thay chữ "ảnh" của V647 khi tệp là video; tệp khác dùng "tệp") |
+| V5, đang thử lại tại chỗ | "⚠️ Zalo chưa nhận xong video, đang gửi lại cho <tên>" |
+| Ghi chú chiến dịch khi tạm dừng vì 4 lần liền chưa gửi được video (nếu dùng mã riêng) | "Zalo nhiều lần chưa nhận xong video. Kiểm tra mạng của máy chạy chiến dịch, hoặc dùng video nhỏ hơn 20 MB, rồi bấm Tiếp tục." |
 | V8, Zalo trình duyệt | "Tài khoản Zalo trình duyệt chỉ gửi được ảnh JPG, PNG, WEBP hoặc GIF. Bỏ video, hoặc chọn tài khoản Zalo đăng nhập bằng QR." |
 | V8, video không phải `.mp4` (sau thử d) | "Video .mov sẽ đến người nhận dưới dạng tệp, phải tải về mới xem được. Đổi sang .mp4 để người nhận xem ngay." |
 | V8, video lớn | "Video trên 20 MB gửi chậm và dễ lỗi hơn. Nên dùng video nhỏ hơn." |
@@ -219,7 +324,20 @@ kèm tạo ảnh bìa lúc khách tải video lên thư viện).
 - Lõi: `node scripts/campaign-engine-desktop-smoke.cjs`, bộ kịch bản engine (`scripts/engine-v2-scenarios/run.cjs`) với `SCENARIO_MEDIA_FAIL`, thêm ca V6.
 - Fly: ChatApi `npm run verify`, bài của `campaignMediaExecution.test.ts`, `campaignMediaSdk.test.ts`.
 - Form: luật V8 dùng chung, bài kiểm hợp đồng so md5 bản chép như các luật `src/shared` khác; giao diện Desktop + Web e2e.
-- Sau khi đưa lên: đo lại đúng các câu ở mục 1 sau 7 ngày (tỉ lệ hỏng theo nơi chạy, theo dung lượng, số lượt V1 về hàng đợi rồi gửi được, số lần V2 xảy ra).
+- Chống gửi trùng (mỗi quy tắc T1–T10 một ca, máy chủ Zalo giả **đếm số tin chữ và số tin tệp mỗi người nhận nhận được**, phải đúng 1):
+  - T2: bỏ lần gửi lúc đang chờ "tải xong", rồi cho `file_done` tới muộn → 0 yêu cầu gửi sau khi đóng, có dòng `late_request_blocked`;
+  - T1: hết giờ đúng lúc yêu cầu gửi vừa đi (đặt hạn sát thời điểm gửi, lặp 1.000 lần với độ lệch ngẫu nhiên) → không lần nào bị gắn "chưa gửi";
+  - T5: thử lại tại chỗ → tổng số tin tới người nhận đúng 1; lần thử lại treo tiếp → không có lần thứ ba;
+  - T6 (Fly): lần thử lại có khoá lệnh khác; worker gọi lại cùng khoá → nhận dòng lệnh cũ, không gửi lần hai;
+  - T7: V6 với chữ → số tin chữ đúng 1 ở cả cách A và B;
+  - T3: hạn bước Desktop / hạn chờ lệnh Fly ngắn hơn hàng rào (cấu hình sai cố ý) → ghi "không rõ", không gửi lại;
+  - T9: data về hàng đợi rồi chạy lại → kết bạn, tag, đổi tên chạy đúng 1 lần.
+- Giả lập dài: bộ kịch bản engine (`scripts/engine-v2-scenarios/run.cjs`) thêm chế độ treo / đóng kết nối nghe / `file_done` sớm ngẫu nhiên ở từng bước
+  của tin có video, chạy nhiều hạt giống; bất biến "không người nhận nào nhận một nội dung hai lần" và "mọi lượt có tệp có bản ghi `media`".
+- Tiến trình và ghi chú: mọi kết quả lỗi có `media.stage`; câu cho khách (tiến trình, ghi chú data, ghi chú chiến dịch) không chứa chữ kỹ thuật
+  (kiểm bằng danh sách từ cấm: `fileId`, `listener`, `timeout`, `zca`, `upload`, đường dẫn tệp); bộ chạy cũ vẫn in đúng câu cũ.
+- Sau khi đưa lên: đo lại đúng các câu ở mục 1 sau 7 ngày (tỉ lệ hỏng theo nơi chạy, theo dung lượng, theo `stage`, số lượt V1 về hàng đợi rồi gửi được,
+  số lượt V5 gửi được ở lần hai, số lần V2 xảy ra) và câu dò trùng của mục 3.3 (phải ra 0).
 
 ## 6. Việc cần anh quyết
 
@@ -228,6 +346,9 @@ kèm tạo ảnh bìa lúc khách tải video lên thư viện).
 3. V8: chặn lưu hay chỉ nhắc cho Zalo trình duyệt + video (em đề xuất chặn, vì chắc chắn hỏng); ngưỡng "video lớn".
 4. Đợt 2: anh cho hai tài khoản Zalo thử và đồng ý gửi tin thật giữa hai tài khoản đó không.
 5. Tổ chức 2131: có liên hệ khách để hỏi mạng / thử bản dev IPv4 không.
+6. Câu cho khách ở mục 4 (gồm câu thử lại, câu giao một phần theo loại tệp, ghi chú chiến dịch khi tạm dừng).
+
+Về chống gửi trùng: cách A và B của câu 2 đều không gửi trùng (mục 3.3); khác nhau ở chỗ khi hỏng thì người nhận thiếu chữ (A) hay thiếu video (B).
 
 ## 7. Thứ tự đưa lên
 
@@ -235,7 +356,11 @@ kèm tạo ảnh bìa lúc khách tải video lên thư viện).
 2. ChatApi: chép lõi (`scripts/sync-campaign-engine.cjs`), deploy `zalo_runtime` (hàng rào media, V2) rồi `worker` (hạn chờ lệnh).
    Nếu chọn mã riêng ở mục 6.1: apply migration trước cả hai, nơi chạy cũ không phát mã đó nên không ảnh hưởng.
 3. Web / API (V8), rồi iOS.
-4. Đo lại 7 ngày, rồi mới bàn đợt 2.
+4. Đo lại 7 ngày bằng script theo dõi (mục 3.4) và câu dò trùng (mục 3.3), rồi mới bàn đợt 2.
+
+Trước bước 1: dòng công tắc `zalo.media_send` (V10) và migration V9 (thay đoạn câu "giao một phần" trong `aka_agent_engine_report_v1`,
+làm PostgREST nạp lại schema nên apply ngoài giờ làm việc, gộp với migration khác nếu có). Lõi gửi `mediaKind` trước khi có V9 thì DB bỏ qua trường lạ,
+câu giữ như hôm nay. Nếu chọn mã riêng ở mục 6.1 thì gộp vào cùng migration.
 
 ## 8. Giới hạn
 
@@ -244,3 +369,7 @@ kèm tạo ảnh bìa lúc khách tải video lên thư viện).
 - Chưa biết người nhận thấy video `.mp4` / `.mov` thế nào (thử d).
 - Lý do IPv6 ở tổ chức 2131 là suy từ câu lỗi, chưa kiểm trên máy khách.
 - Bộ chạy cũ ([campaignScheduler.ts](../src/main/services/campaignScheduler.ts), tổ chức chưa bật engine trên Desktop) không đọc dấu "chưa gửi"; V1 / V3 / V5 chỉ có tác dụng với engine v2.
+- Chống gửi trùng dựa vào việc nhận ra yêu cầu tải lên theo đường dẫn (`ZALO_UPLOAD_PATH`). Nâng zca-js mà Zalo đổi đường dẫn tải lên thì mọi yêu cầu
+  bị coi là "gửi": app nghiêng về "không rõ" (không trùng, chỉ mất phần lợi của V1 / V5). Kiểm lại danh sách đường dẫn mỗi lần nâng zca-js.
+- Cái giá của "không trùng": lượt Zalo đã nhận mà câu trả lời bị mất vẫn bị đóng "không rõ" và không gửi lại; người nhận đó có thể không nhận được gì.
+  Phương án chỉ làm số lượt này nhỏ đi (V1–V5), không làm nó về 0.
