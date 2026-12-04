@@ -27,12 +27,13 @@ Loại chiến dịch "Nhắn tin khách inbox page" giữ nguyên, không sửa
 Nhánh `claude/determined-carson-tqcgj5` của akaAgent. Chưa merge, chưa apply, chưa build. Mọi kiểm thử là cục bộ (Graph API giả, PostgreSQL cục bộ,
 Chromium với IPC giả); **chưa đăng thật lên Facebook**, nên T1 / T2 ở mục 10 vẫn phải làm trên máy anh trước khi phát hành.
 
-**DB: [V719](../migrations/migration_v719_engine_facebook_page_post_video.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `c49778b7…`,
+**DB: [V719](../migrations/migration_v719_engine_facebook_page_post_video.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `330d93e2…`,
 bản gỡ [rollback_v719](../migrations/rollback_v719_engine_facebook_page_post_video.sql) `2eb6057a…`; sinh bằng `node scripts/build-v719-sql.cjs`
 từ `scripts/engine-v2-facebook/v719-page-post-tail.fragment.js`, kiểm md5 bản đang chạy ở `scripts/fixtures/engine-v2-facebook/v719-live-20261204.json`).
 Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa apply), V719 chưa ai giữ. Kiểm lại sổ ngay trước khi apply.
 
-- Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `8b12083e…`; bộ cũ 2669 không đổi):
+- Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `8b12083e…`). Block bộ cũ 2669 không đổi: máy khách chạy bản app cũ còn đọc nó
+  (30 ngày tới 04/12: 548 lượt đăng fanpage / 6 tài khoản qua bộ chạy cũ, lượt cuối 23/11).
   - **Việc 3**: dùng lại mã Business khi trang chạy ngầm đang ở Business (không mở lại trang, không nghỉ 4 giây); mã hết hạn (190) thì mở lại một lần.
   - **Việc 1**: Facebook trả thông tin Page mà không kèm mã Page, hoặc trả lỗi (#100) mã phụ 33 → **FB58**
     `err_fb_page_not_managed` "Nick không quản lý Page này" (bước tiếp: "Chạy Page này bằng nick quản lý nó.").
@@ -60,8 +61,20 @@ Sổ production 04/12 tới V716; V717 / V718 đã có ở nhánh khác (chưa a
 **Desktop** (cần build):
 - `pageController.apiCall` gửi thân dạng `binary` / multipart từ **đoạn** tệp trên máy (`file` + `range`), `fileInfo` đọc dung lượng; `PageTrace` giữ
   "đang có thao tác" trong lúc tải lâu ([pageController.ts](../src/main/v2/runtime/pageController.ts), [pageTrace.ts](../src/main/engineAdapters/facebook/pageTrace.ts)).
-- Bộ lập lịch bỏ chặn video ở đăng fanpage API, truyền media + `postAsReels`; bộ cũ (tài khoản "Chạy ngẫu nhiên") gặp video thì báo
-  "Tài khoản bật "Chạy ngẫu nhiên" chưa đăng được video lên fanpage. Tắt "Chạy ngẫu nhiên" của tài khoản rồi chạy lại." (câu mới, chưa duyệt).
+- Bộ lập lịch bỏ chặn video ở đăng fanpage API, truyền media + `postAsReels`.
+- **Tài khoản bật "Chạy ngẫu nhiên" cũng đăng được video / Reels** (anh: "Làm đi" 04/12). Tài khoản này chạy bộ chạy cũ; bộ chạy cũ trên bản
+  Desktop mới, khi đăng fanpage bằng API, chạy bản "[engine]" của workflow (326: bản chép 1:1 của workflow 226, các block khác cùng md5, chỉ
+  khác block 2878) nên dùng đúng code đăng fanpage mới (`selectLegacyRunWorkflow` trong [campaignScheduler.ts](../src/main/services/campaignScheduler.ts),
+  luật ở `resolveLegacyPagePostWorkflow` của [facebookPagePost.ts](../src/shared/facebookPagePost.ts)). Không dùng khi: đăng trên giao diện,
+  nhân viên bật workflow test, engine Facebook đang tắt cho phiên (tắt khẩn cấp thì bộ chạy cũ về hẳn block cũ), chưa đọc được danh mục
+  engine. Lượt còn chạy workflow cũ mà bài có video thì báo câu có sẵn "Chưa tải được workflow chạy chiến dịch này, vui lòng thử lại sau"
+  (không còn câu "Tắt Chạy ngẫu nhiên…"). Bộ chạy cũ đọc `auto_error`, không đọc chính sách của engine, nên V719 khai thêm cột cho 5 mã
+  mới: FB58–FB61 `detail_mode = 'inherit'` (dòng "thất bại", không tính lượt, không cộng chuỗi, chạy tiếp Page khác), CFG22
+  `update_status_campaign = 'tạm dừng'` kèm `noti_campaign` (cùng câu với ghi chú dừng của engine). Khác engine ở ba chỗ, đều chỉ với tài khoản
+  "Chạy ngẫu nhiên": mất mạng / Facebook lỗi tạm thời (NET01) thì Page đó ghi "lỗi" và đóng cho lượt này, không tự đăng lại (bộ chạy cũ
+  không trả data về hàng đợi; đổi dòng NET01 dùng chung thì ảnh hưởng mọi nơi, không làm); FB61 đóng Page thay vì hẹn lại sau 24 giờ;
+  CFG22 ghi thêm một dòng "lỗi" cho Page đang chạy rồi mới tạm dừng. Đo 04/12: 1 / 1.783 tài khoản Facebook bật "Chạy ngẫu nhiên", tài khoản
+  đó không có chiến dịch đăng fanpage.
 - Form ([CampaignFormModal.tsx](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx), form Agent chỉ phần lưu):
   - chế độ API nhận nhiều ảnh **hoặc** đúng 1 video ([pagePostMedia.ts](../src/renderer/src/components/CampaignPanels/pagePostMedia.ts)); thêm ảnh lẫn video thì hỏi
     "Mỗi bài chỉ 1 video, không kèm ảnh" (Dùng video / Giữ ảnh); video > 100 MB bị chặn khi chọn;
@@ -111,6 +124,17 @@ Kiểm thử lại 04/12/2026 chiều (anh: "Kiểm thử"), không phải sửa
 - mẫu thật mới (chỉ đọc, ngoài repo): 70 nhân viên có từ 2 nick Facebook, 326 Page (có nhóm 3 nick dùng chung khoảng 40 Page,
   12 Page đã xoá), 6 chiến dịch đăng fanpage thật + 66 chiến dịch dựng từ Page thật, 90 nội dung bài 30 ngày;
   vòng 19, 20, 21 (gấp 3 số ca: mỗi vòng 9.000 ca logic, 480 lượt block, 36 chiến dịch qua bộ lập lịch, 30 lượt form) sạch liền.
+
+Kiểm thử lại 04/12/2026 tối, sau khi cho tài khoản "Chạy ngẫu nhiên" đăng video (anh: "Làm đi"):
+- V719 sinh lại (md5 tệp `330d93e2…`; code block 2878 và bản gỡ không đổi), `v719-smoke` 23/23 (thêm kiểm cột bộ chạy cũ của 5 mã mới);
+- bài mới `node scripts/fanpage-legacy-runner-smoke.cjs` 11/11: luật chọn workflow, bộ lập lịch thật chọn bản engine khi đủ điều kiện và báo lỗi
+  khi không lấy được, kết quả từng mã (FB58–FB61, CFG22, CFG20, NET01) qua đúng code nhận kết quả của bộ chạy cũ
+  ([legacy-contract.cjs](../scripts/fanpage-fuzz/legacy-contract.cjs)); tầng block của bộ kiểm thử lặp nay kiểm thêm mọi kết quả lỗi của block
+  theo hợp đồng bộ chạy cũ (thử bỏ cột `detail_mode` của mã mới thì bộ kiểm bắt được);
+- hai typecheck, `electron-vite build`, logic form 9/9, giao diện form 6/6, `desktop-fb-smoke` 123/123;
+- vòng 22, 23, 24 (gấp 3 số ca, mẫu thật của buổi chiều) sạch liền.
+- **Chưa chạy được ở máy thử:** trọn đường của bộ chạy cũ (nhận lượt → workflow 326 → ghi kết quả → áp `auto_error`) với Facebook; các bài trên
+  kiểm từng khâu. Vì vậy thêm ca thử thật T1g (mục 10).
 
 **Còn lại, theo thứ tự:** thử thật T1 / T2 trên máy anh (bản Desktop dựng từ nhánh) → apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
 
@@ -346,6 +370,7 @@ Làm khi có khách đăng nhiều Page mỗi ngày.
 | T1d | (không bắt buộc) "Tải một lần" (`/{app-id}/uploads`) bằng mã Business, dùng mã tệp đăng lên 2 Page | Mục 5.4 bước 6 |
 | T1e | Video hỏng / độ phân giải thấp | Câu lỗi Facebook trả |
 | T1f | Reels bằng mã Page lấy từ mã Business: video dọc 30 giây (start → rupload → finish), ngắt mạng giữa lúc tải rồi gửi tiếp theo `bytes_transfered`, video ngang / dài hơn 90 giây để xem lỗi | Mục 5.5 |
+| T1g | Một tài khoản bật "Chạy ngẫu nhiên" (bản Desktop dựng từ nhánh, đã apply V719) đăng 1 video và 1 Reels lên Page thử; rút mạng giữa lúc tải một lần | Đường bộ chạy cũ mượn workflow của engine (mục 0); phần này chưa chạy trọn đường ở máy thử |
 | T2 | 2–3 nick chạy song song, mỗi nick 10 Page liền nhau, dùng lại mã Business; xem có bị checkpoint / đòi mã Business / Facebook gỡ bài không | Việc 3 |
 
 ## 11. Câu hỏi

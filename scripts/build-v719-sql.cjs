@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Sinh migration V719 + bản gỡ (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026, "Đồng ý thực thi"): đăng bài fanpage
-//   * Block "[engine] fb_page_post_api" (2878; bộ cũ 2669 không đổi, chỉ tài khoản "Chạy ngẫu nhiên" dùng, 60 ngày 0 chiến dịch fanpage):
+//   * Block "[engine] fb_page_post_api" (2878). Block bộ cũ 2669 không đổi: máy khách chạy bản app cũ còn đọc nó (30 ngày tới 04/12/2026:
+//     548 lượt đăng fanpage / 6 tài khoản qua bộ chạy cũ, lượt cuối 23/11). Bản Desktop mới cho bộ chạy cũ (tài khoản "Chạy ngẫu nhiên") chạy
+//     bản "[engine]" của workflow nên cũng dùng block 2878 (anh bảo "Làm đi" 04/12); các cột bộ cũ của 5 mã mới ở auto_error khai cho đường đó:
 //       - việc 3: dùng lại mã Business trên trang Business đang mở (Page trước của cùng nick), không mở lại trang và chờ 4 giây; mã đã hết hạn
 //         (Facebook trả lỗi 190) thì mở lại trang lấy mã mới, thử một lần;
 //       - việc 1: Facebook trả Page không kèm access_token (hoặc lỗi 100 / 33 "missing permissions") → mã mới FB58 "Nick này không quản lý Page";
@@ -14,6 +16,9 @@
 //     FB60 video chưa đúng quy cách Reels (ba mã: thất bại, không tính lượt, không cộng chuỗi, chạy tiếp Page khác); FB61 Page đủ 30 Reels / 24 giờ
 //     (hẹn data lại sau 24 giờ, không tính lượt, không cộng chuỗi); CFG22 video trên 100 MB (như CFG20: tạm dừng chiến dịch, data giữ lại).
 //     Lỗi mạng lúc tải video lên dùng NET01 có sẵn. Thêm 5 mã vào knownCodes của engine.error_watch.
+//   * Bộ chạy cũ đọc auto_error (không đọc auto_outcome_policies): FB58–FB61 detail_mode 'inherit' (dòng "thất bại", không tính lượt, không
+//     cộng chuỗi; FB61 không hẹn lại được như engine, Page đóng cho lượt đó); CFG22 update_status_campaign 'tạm dừng' kèm noti_campaign
+//     (dòng "lỗi" cho Page đang chạy rồi tạm dừng chiến dịch). NET01 / CFG20 là dòng dùng chung, không đổi.
 // Chỉ dữ liệu (không DDL, không nạp lại schema PostgREST). Bản app cũ không bao giờ gửi video vào block này (form và bộ chạy cũ chặn), nên
 // áp trước hay sau khi phát hành Desktop đều được; ảnh không lỗi đi đúng đường cũ, "chưa gửi" của ảnh mọi bản Desktop chạy engine (≥ 9.9.0) đều hiểu.
 //   node scripts/build-v719-sql.cjs            ghi migration + bản gỡ
@@ -135,12 +140,17 @@ const sqlValue = v => {
   if (Array.isArray(v)) return `ARRAY[${v.map(lit).join(', ')}]::text[]`
   return typeof v === 'number' ? String(v) : lit(v)
 }
+// Cột của bộ chạy cũ (tài khoản "Chạy ngẫu nhiên" trên bản Desktop mới chạy block 2878 qua bản "[engine]" của workflow). Chỉ dùng cách khai
+// đã có trên production: detail_mode 'inherit' (như FB15 / FB17, V472) và update_status_campaign 'tạm dừng' (như FB02).
+const legacyOf = c => c.kind === 'pause'
+  ? { detailMode: null, statusCampaign: 'tạm dừng', notiCampaign: `${c.title} (${c.pub}). ${c.help}` }
+  : { detailMode: 'inherit', statusCampaign: null, notiCampaign: null }
 const CODES_POLICIES_SQL = `INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, noti_running_process, noti_campaign,
   disable_action_codes, counts_toward_limit, counts_toward_bad_target, disable_action_mode, zalo_error_codes, zalo_action_codes,
-  is_active, is_delete, public_code, error_class, customer_title, customer_help)
+  is_active, is_delete, public_code, error_class, customer_title, customer_help, detail_mode, update_status_campaign)
 VALUES
-${CODES.map(c => `  ('engine v2', ${lit(c.code)}, ${lit(c.title)}, ${lit(`V${NUMBER} (engine v2): ${c.scope}`)}, NULL, NULL, '{}', false, false, 'fixed_minutes',
-   '{}', '{}', true, false, ${lit(c.pub)}, ${lit(c.cls)}, ${lit(c.title)}, ${lit(c.help)})`).join(',\n')};
+${CODES.map(c => `  ('engine v2', ${lit(c.code)}, ${lit(c.title)}, ${lit(`V${NUMBER} (engine v2): ${c.scope}`)}, NULL, ${lit(legacyOf(c).notiCampaign)}, '{}', false, false, 'fixed_minutes',
+   '{}', '{}', true, false, ${lit(c.pub)}, ${lit(c.cls)}, ${lit(c.title)}, ${lit(c.help)}, ${lit(legacyOf(c).detailMode)}, ${lit(legacyOf(c).statusCampaign)})`).join(',\n')};
 
 INSERT INTO public.auto_outcome_policies (${POLICY_COLUMNS.join(', ')}) VALUES
 ${POLICIES.map(p => `  (${POLICY_COLUMNS.map(col => sqlValue(p[col])).join(', ')})`).join(',\n')};
@@ -247,6 +257,11 @@ BEGIN
   IF v_n <> ${CODES.length} THEN RAISE EXCEPTION 'V${NUMBER} postflight: % dòng chính sách mới, cần ${CODES.length}', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.auto_error WHERE is_active AND NOT is_delete AND error_code IN (${CODES.map(c => lit(c.code)).join(', ')});
   IF v_n <> ${CODES.length} THEN RAISE EXCEPTION 'V${NUMBER} postflight: % mã mới, cần ${CODES.length}', v_n; END IF;
+  -- Cột của bộ chạy cũ: FB58–FB61 "thất bại" không tính lượt, không cộng chuỗi; CFG22 tạm dừng chiến dịch.
+  SELECT count(*) INTO v_n FROM public.auto_error e WHERE e.is_active AND NOT e.is_delete AND NOT e.counts_toward_limit AND NOT e.counts_toward_bad_target
+    AND e.input_effect IS NULL AND e.detail_status IS NULL AND e.detail_status_id IS NULL AND (
+${CODES.map(c => `      (e.error_code = ${lit(c.code)} AND e.detail_mode IS NOT DISTINCT FROM ${lit(legacyOf(c).detailMode)} AND e.update_status_campaign IS NOT DISTINCT FROM ${lit(legacyOf(c).statusCampaign)} AND e.noti_campaign IS NOT DISTINCT FROM ${lit(legacyOf(c).notiCampaign)})`).join(' OR\n')});
+  IF v_n <> ${CODES.length} THEN RAISE EXCEPTION 'V${NUMBER} postflight: cột bộ chạy cũ của mã mới sai (% / ${CODES.length} dòng đúng)', v_n; END IF;
 ${policyChecks}
 ${classifyChecks}
 END $post$;
@@ -309,5 +324,5 @@ if (require.main === module) {
   console.log(`block ${BLOCK.id}: ${BLOCK.oldMd5} -> ${NEW_MD5}`)
 }
 
-module.exports = { NUMBER, NAME, ROLLBACK_NAME, SOURCE, ACTION, CAMPAIGN_ACTION, BLOCK, STEP, CODES, POLICIES, EXPECT, OLD_CODE, NEW_CODE, NEW_MD5,
+module.exports = { NUMBER, NAME, ROLLBACK_NAME, SOURCE, ACTION, CAMPAIGN_ACTION, BLOCK, STEP, CODES, POLICIES, EXPECT, legacyOf, OLD_CODE, NEW_CODE, NEW_MD5,
   CODES_POLICIES_SQL, LIVE, migration, rollback }

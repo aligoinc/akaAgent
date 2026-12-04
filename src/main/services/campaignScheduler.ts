@@ -7,7 +7,7 @@ import { chooseRandomRound, isAiRandomConfig, randomRemaining, type FacebookRand
 import { cancelFacebookRandomAi, ensureFacebookRandomAiPlan } from './facebookRandomAiService'
 import { getPendingCampaignsForRandomAi } from '../data/repositories/campaignRepository'
 import { actionResultSignature, parseActionResultOutput } from '../../shared/actionResultSession'
-import { FACEBOOK_PAGE_VIDEO_MAX_BYTES, pagePostMediaCompositionError } from '../../shared/facebookPagePost'
+import { FACEBOOK_PAGE_VIDEO_MAX_BYTES, pagePostMediaCompositionError, pagePostVideoRunnerError, resolveLegacyPagePostWorkflow } from '../../shared/facebookPagePost'
 import { beginActionResultRun, beginActionResultUnit, endActionResultRun, withActionResultRunContext, managedTargetEffects, managesActionResult, finishActionResultUnit, ActionResultBoundary } from './actionResultRuntime'
 import { ResultContractError } from '../../shared/actionStatusPolicy'
 import { takeCampaignContentIndex } from '../data/repositories/campaignContentRepository'
@@ -1106,6 +1106,8 @@ export class CampaignScheduler {
   private campaignRunBoundaries = new Map<number, CampaignRunBoundaryContext>()
   private campaignContentPreparationRuns = new Set<number>()
   private campaignContentMediaPaths = new Map<number, string[]>()
+  /** Bộ chạy cũ đang chạy đăng fanpage API bằng bản "[engine]" của workflow (block mới, có video / Reels); xem selectLegacyRunWorkflow. */
+  private legacyPagePostEngineCopies = new Set<number>()
   /** Engine v2 Facebook: chiến dịch đang báo dòng lịch sử lên engine (bộ dựng của bộ cũ chạy ở chế độ thu lại). */
   private facebookEngineSinks = new Map<number, (action: CreateCampaignDetailInput) => Promise<CampaignDetail | null>>()
   /** Lần in gần nhất của cảnh báo "không đẩy được data sang chiến dịch đích", theo nguồn:đích:lý do. */
@@ -4552,7 +4554,7 @@ export class CampaignScheduler {
         return
       }
 
-      const workflowSelection = this.resolveCampaignWorkflow(action)
+      const workflowSelection = await this.selectLegacyRunWorkflow(campaign, action)
       if (!workflowSelection.workflowId) {
         await this.releaseClaimedCampaignPreflight(account, campaign, workflowSelection.missingNote)
         return
@@ -4705,6 +4707,7 @@ export class CampaignScheduler {
       this.facebookPageRestoreFailures.delete(campaign.id)
       this.campaignContentPreparationRuns.delete(campaign.id)
       this.campaignContentMediaPaths.delete(campaign.id)
+      this.legacyPagePostEngineCopies.delete(campaign.id)
       if (!this.running && this.facebookPageIdentities.size === 0) this.backgroundPages.destroyAll()
     }
   }
@@ -11085,6 +11088,26 @@ export class CampaignScheduler {
         ? 'Loại chiến dịch chưa được liên kết workflow test'
         : 'Loại chiến dịch chưa được liên kết workflow'
     }
+  }
+
+  /**
+   * Workflow của một lượt bộ chạy cũ. Đăng fanpage bằng API (tài khoản bật "Chạy ngẫu nhiên" là trường hợp còn chạy bộ cũ) dùng bản "[engine]"
+   * của workflow: bản chép 1:1, chỉ khác block "[engine] fb_page_post_api" (video, Reels, dùng lại mã Business), nên bật "Chạy ngẫu nhiên"
+   * vẫn đăng được video (anh bảo "Làm đi" 04/12/2026). Chỉ khi engine Facebook đang bật cho phiên này: tắt khẩn cấp engine thì bộ chạy cũ
+   * về hẳn block cũ. Chưa đọc được danh mục engine thì chạy workflow cũ (chỉ ảnh).
+   */
+  private async selectLegacyRunWorkflow(campaign: Campaign, action: CampaignAction): Promise<{ workflowId?: number; missingNote: string }> {
+    const selection = this.resolveCampaignWorkflow(action)
+    this.legacyPagePostEngineCopies.delete(campaign.id)
+    if (campaign.actionId !== PAGE_POST_ACTION_ID || !selection.workflowId || getCurrentUser()?.facebookEngineV2 !== true) return selection
+    const engineCopy = (await loadFacebookEngineCatalog().catch(() => null))?.workflows.get(PAGE_POST_ACTION_ID)
+    const resolved = resolveLegacyPagePostWorkflow({
+      actionId: campaign.actionId, pagePostMode: campaign.extraSettings?.pagePostMode,
+      useTestWorkflow: getCurrentUser()?.useTestWorkflow === true,
+      legacyWorkflowId: selection.workflowId, engineWorkflowId: engineCopy?.workflowId
+    })
+    if (resolved.engineCopy) this.legacyPagePostEngineCopies.add(campaign.id)
+    return { ...selection, workflowId: resolved.workflowId }
   }
 
   private getAccountActionName(actionCode: string): string {
@@ -20007,8 +20030,9 @@ export class CampaignScheduler {
 
   /**
    * Đăng fanpage bằng API (docs/FANPAGE_PLAN.md mục 5): mỗi bài nhiều ảnh hoặc đúng 1 video (Facebook không nhận ảnh cùng video); Reels cần đúng
-   * 1 video. Video chỉ đăng được bằng engine v2 (block "[engine] fb_page_post_api"); bộ cũ (tài khoản "Chạy ngẫu nhiên", block bộ cũ chỉ có
-   * nhánh ảnh) báo rõ thay vì gửi video vào bước tải ảnh. Dung lượng 100 MB do block kiểm lại ngay trước khi tải lên.
+   * 1 video. Video chỉ đăng được bằng block "[engine] fb_page_post_api": engine v2 chạy nó, bộ chạy cũ (tài khoản "Chạy ngẫu nhiên") mượn nó qua
+   * bản "[engine]" của workflow (selectLegacyRunWorkflow). Lượt bộ cũ còn chạy workflow cũ (chưa đọc được danh mục engine; block bộ cũ chỉ có
+   * nhánh ảnh) thì báo câu "chưa tải được workflow" thay vì gửi video vào bước tải ảnh. Dung lượng 100 MB do block kiểm lại trước khi tải lên.
    */
   private assertPagePostApiMedia(campaign: Campaign, media: string[], asReels: boolean): void {
     const videoCount = media.filter(path => isVideoMediaSource('', path)).length
@@ -20016,9 +20040,9 @@ export class CampaignScheduler {
     if (asReels && (media.length !== 1 || videoCount !== 1)) throw new Error('Đăng Reels lên fanpage cần đúng 1 video cho mỗi bài')
     const composition = pagePostMediaCompositionError(imageCount, videoCount)
     if (composition) throw new Error(composition)
-    if (videoCount > 0 && !this.engineContentIndexTakers.has(campaign.id)) {
-      throw new Error('Tài khoản bật "Chạy ngẫu nhiên" chưa đăng được video lên fanpage. Tắt "Chạy ngẫu nhiên" của tài khoản rồi chạy lại.')
-    }
+    const runnerError = pagePostVideoRunnerError(videoCount,
+      this.engineContentIndexTakers.has(campaign.id) || this.legacyPagePostEngineCopies.has(campaign.id))
+    if (runnerError) throw new Error(runnerError)
   }
 
   private async prepareSelectedCampaignContent<C>(

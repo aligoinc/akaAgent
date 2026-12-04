@@ -17,7 +17,11 @@ const SEED = Number(argValue('--seed', '1'))
 const CASES = Number(argValue('--cases', '160'))
 const REAL = argValue('--real', '')
 const V = require('../build-v719-sql.cjs')
+const { createLegacyContract } = require('./legacy-contract.cjs')
 const MB = 1024 * 1024
+// Bộ chạy cũ (tài khoản bật "Chạy ngẫu nhiên" chạy block này qua bản "[engine]" của workflow): mọi kết quả lỗi của block phải đúng hợp đồng
+// của bộ chạy cũ (sai là chiến dịch bị tạm dừng) và ra đúng cách xử lý đã chốt.
+const LEGACY = createLegacyContract()
 
 const USER_TOKEN = 'EAAGuserTOKENabc123'
 const NEW_USER_TOKEN = 'EAAGuserTOKENfresh456'
@@ -397,6 +401,7 @@ function checkCase(plan, r, problems) {
   for (const token of [PAGE_TOKEN, USER_TOKEN, NEW_USER_TOKEN]) if (blob.includes(token)) push('lộ mã', { token: token.slice(0, 8) })
   if (st.publishCount > 1) push('đăng hơn một lần', { publishCount: st.publishCount })
   if (st.finishBeforeComplete) push('gửi lệnh đăng khi video chưa tải xong', {})
+  if (ar) for (const issue of LEGACY.problemsOf(ar, 4242)) push(`bộ chạy cũ: ${issue}`, {})
   if (ar) {
     if (!ERROR_CODES.has(ar.errorCode)) push('mã lỗi lạ', {})
     if (!['not_committed', 'committed'].includes(ar.operationState)) push('operationState lạ', {})

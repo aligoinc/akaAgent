@@ -806,18 +806,18 @@ UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = '8b12083efbff2bfc4
 
 INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, noti_running_process, noti_campaign,
   disable_action_codes, counts_toward_limit, counts_toward_bad_target, disable_action_mode, zalo_error_codes, zalo_action_codes,
-  is_active, is_delete, public_code, error_class, customer_title, customer_help)
+  is_active, is_delete, public_code, error_class, customer_title, customer_help, detail_mode, update_status_campaign)
 VALUES
   ('engine v2', 'err_fb_page_not_managed', 'Nick không quản lý Page này', 'V719 (engine v2): Đăng fanpage: Facebook không cho nick này lấy mã của Page (Page không thuộc nick, hoặc nick mất quyền quản lý).', NULL, NULL, '{}', false, false, 'fixed_minutes',
-   '{}', '{}', true, false, 'FB58', 'target_permanent', 'Nick không quản lý Page này', 'Chạy Page này bằng nick quản lý nó.'),
+   '{}', '{}', true, false, 'FB58', 'target_permanent', 'Nick không quản lý Page này', 'Chạy Page này bằng nick quản lý nó.', 'inherit', NULL),
   ('engine v2', 'err_fb_page_video_failed', 'Facebook không nhận video', 'V719 (engine v2): Đăng fanpage: Facebook từ chối video khi tải lên hoặc báo lỗi khi xử lý video (vd độ phân giải thấp).', NULL, NULL, '{}', false, false, 'fixed_minutes',
-   '{}', '{}', true, false, 'FB59', 'target_permanent', 'Facebook không nhận video', NULL),
+   '{}', '{}', true, false, 'FB59', 'target_permanent', 'Facebook không nhận video', NULL, 'inherit', NULL),
   ('engine v2', 'err_fb_page_reels_invalid', 'Video chưa đúng quy cách Reels', 'V719 (engine v2): Đăng fanpage dạng Reels: Facebook từ chối video (mã 1363040 / 1363127 / 1363128 / 1363129).', NULL, NULL, '{}', false, false, 'fixed_minutes',
-   '{}', '{}', true, false, 'FB60', 'content_config', 'Video chưa đúng quy cách Reels', 'Reels cần video dài 3–90 giây, tối thiểu 540×960, khung hình từ 16:9 tới 9:16.'),
+   '{}', '{}', true, false, 'FB60', 'content_config', 'Video chưa đúng quy cách Reels', 'Reels cần video dài 3–90 giây, tối thiểu 540×960, khung hình từ 16:9 tới 9:16.', 'inherit', NULL),
   ('engine v2', 'err_fb_page_reels_daily_limit', 'Page đã đăng đủ 30 Reels trong 24 giờ', 'V719 (engine v2): Đăng fanpage dạng Reels: Facebook cho mỗi Page đăng tối đa 30 Reels qua API trong 24 giờ.', NULL, NULL, '{}', false, false, 'fixed_minutes',
-   '{}', '{}', true, false, 'FB61', 'quota', 'Page đã đăng đủ 30 Reels trong 24 giờ', NULL),
-  ('engine v2', 'err_media_video_too_large', 'Video đăng fanpage nặng hơn 100 MB', 'V719 (engine v2): Đăng fanpage: video trên máy nặng hơn 100 MB lúc chạy (tệp bị thay sau khi chọn).', NULL, NULL, '{}', false, false, 'fixed_minutes',
-   '{}', '{}', true, false, 'CFG22', 'content_config', 'Video đăng fanpage nặng hơn 100 MB', 'Mở chiến dịch, chọn video tối đa 100 MB rồi bấm Tiếp tục chiến dịch.');
+   '{}', '{}', true, false, 'FB61', 'quota', 'Page đã đăng đủ 30 Reels trong 24 giờ', NULL, 'inherit', NULL),
+  ('engine v2', 'err_media_video_too_large', 'Video đăng fanpage nặng hơn 100 MB', 'V719 (engine v2): Đăng fanpage: video trên máy nặng hơn 100 MB lúc chạy (tệp bị thay sau khi chọn).', NULL, 'Video đăng fanpage nặng hơn 100 MB (CFG22). Mở chiến dịch, chọn video tối đa 100 MB rồi bấm Tiếp tục chiến dịch.', '{}', false, false, 'fixed_minutes',
+   '{}', '{}', true, false, 'CFG22', 'content_config', 'Video đăng fanpage nặng hơn 100 MB', 'Mở chiến dịch, chọn video tối đa 100 MB rồi bấm Tiếp tục chiến dịch.', NULL, 'tạm dừng');
 
 INSERT INTO public.auto_outcome_policies (error_code, action_code, campaign_action_id, detail_mode, detail_status_id, log_template, campaign_note_template, quota_effect, target_streak_effect, streak_threshold, target_effect, requeue_after_minutes, remaining_steps, lock_action_codes, lock_mode, run_effect, pace_mode, campaign_effect, account_effect, login_effect, description, source) VALUES
   ('err_fb_page_not_managed', 'fb_post_page', NULL, 'write', 21, '{message}', NULL, 'no_count', 'ignore', NULL, 'complete', NULL, 'continue', ARRAY[]::text[], 'fixed_minutes', 'continue', 'full', 'none', 'none', 'none', '[anh chốt 04/12] FB58 đăng fanpage: thất bại, không tính lượt, không cộng chuỗi data lỗi, chạy tiếp Page khác.', 'v719'),
@@ -848,6 +848,15 @@ BEGIN
   IF v_n <> 5 THEN RAISE EXCEPTION 'V719 postflight: % dòng chính sách mới, cần 5', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.auto_error WHERE is_active AND NOT is_delete AND error_code IN ('err_fb_page_not_managed', 'err_fb_page_video_failed', 'err_fb_page_reels_invalid', 'err_fb_page_reels_daily_limit', 'err_media_video_too_large');
   IF v_n <> 5 THEN RAISE EXCEPTION 'V719 postflight: % mã mới, cần 5', v_n; END IF;
+  -- Cột của bộ chạy cũ: FB58–FB61 "thất bại" không tính lượt, không cộng chuỗi; CFG22 tạm dừng chiến dịch.
+  SELECT count(*) INTO v_n FROM public.auto_error e WHERE e.is_active AND NOT e.is_delete AND NOT e.counts_toward_limit AND NOT e.counts_toward_bad_target
+    AND e.input_effect IS NULL AND e.detail_status IS NULL AND e.detail_status_id IS NULL AND (
+      (e.error_code = 'err_fb_page_not_managed' AND e.detail_mode IS NOT DISTINCT FROM 'inherit' AND e.update_status_campaign IS NOT DISTINCT FROM NULL AND e.noti_campaign IS NOT DISTINCT FROM NULL) OR
+      (e.error_code = 'err_fb_page_video_failed' AND e.detail_mode IS NOT DISTINCT FROM 'inherit' AND e.update_status_campaign IS NOT DISTINCT FROM NULL AND e.noti_campaign IS NOT DISTINCT FROM NULL) OR
+      (e.error_code = 'err_fb_page_reels_invalid' AND e.detail_mode IS NOT DISTINCT FROM 'inherit' AND e.update_status_campaign IS NOT DISTINCT FROM NULL AND e.noti_campaign IS NOT DISTINCT FROM NULL) OR
+      (e.error_code = 'err_fb_page_reels_daily_limit' AND e.detail_mode IS NOT DISTINCT FROM 'inherit' AND e.update_status_campaign IS NOT DISTINCT FROM NULL AND e.noti_campaign IS NOT DISTINCT FROM NULL) OR
+      (e.error_code = 'err_media_video_too_large' AND e.detail_mode IS NOT DISTINCT FROM NULL AND e.update_status_campaign IS NOT DISTINCT FROM 'tạm dừng' AND e.noti_campaign IS NOT DISTINCT FROM 'Video đăng fanpage nặng hơn 100 MB (CFG22). Mở chiến dịch, chọn video tối đa 100 MB rồi bấm Tiếp tục chiến dịch.'));
+  IF v_n <> 5 THEN RAISE EXCEPTION 'V719 postflight: cột bộ chạy cũ của mã mới sai (% / 5 dòng đúng)', v_n; END IF;
   v_p := public.aka_agent_engine_resolve_policy('err_fb_page_not_managed', NULL, 'fb_post_page', 'facebook_page_post', 'desktop', 'before_send');
   IF v_p->>'target_effect' IS DISTINCT FROM 'complete' OR v_p->>'quota_effect' IS DISTINCT FROM 'no_count' OR v_p->>'target_streak_effect' IS DISTINCT FROM 'ignore' OR v_p->>'campaign_effect' IS DISTINCT FROM 'none' OR v_p->>'run_effect' IS DISTINCT FROM 'continue' OR v_p->>'detail_mode' IS DISTINCT FROM 'write' OR v_p->>'detail_status_id' IS DISTINCT FROM '21' OR v_p->>'requeue_after_minutes' IS DISTINCT FROM NULL THEN RAISE EXCEPTION 'V719 postflight: chính sách FB58 (%) ra %', 'before_send', v_p; END IF;
   v_p := public.aka_agent_engine_resolve_policy('err_fb_page_not_managed', NULL, 'fb_post_page', 'facebook_page_post', 'desktop', 'in_flight');

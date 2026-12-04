@@ -662,6 +662,11 @@ async function sqlChecks() {
       assert.deepEqual(after.auto_error.slice(before.auto_error.length).map(e => [e.error_code, e.public_code, e.error_class, e.customer_title,
         e.customer_help, e.counts_toward_limit, e.counts_toward_bad_target, e.is_active]),
       V.CODES.map(c => [c.code, c.pub, c.cls, c.title, c.help, false, false, true]))
+      // Cột của bộ chạy cũ (tài khoản "Chạy ngẫu nhiên" chạy block mới qua bản "[engine]" của workflow): FB58–FB61 "thất bại" không tính lượt,
+      // CFG22 tạm dừng chiến dịch; không đặt input_effect / detail_status (cách khai chưa dùng trên production).
+      assert.deepEqual(after.auto_error.slice(before.auto_error.length).map(e => [e.error_code, e.detail_mode, e.update_status_campaign, e.noti_campaign,
+        e.input_effect ?? null, e.detail_status ?? null, e.detail_status_id ?? null]),
+      V.CODES.map(c => [c.code, V.legacyOf(c).detailMode, V.legacyOf(c).statusCampaign, V.legacyOf(c).notiCampaign, null, null, null]))
       assert.deepEqual(after.auto_outcome_policies.slice(0, before.auto_outcome_policies.length), before.auto_outcome_policies)
       assert.deepEqual(after.auto_outcome_policies.slice(before.auto_outcome_policies.length).map(p => [p.error_code, p.action_code, p.source, p.is_active]),
         V.CODES.map(c => [c.code, V.ACTION, V.SOURCE, true]))

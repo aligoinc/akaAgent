@@ -77,6 +77,35 @@ export function pagePostMediaCompositionError(imageCount: number, videoCount: nu
   return null
 }
 
+/**
+ * Bộ chạy cũ (tài khoản bật "Chạy ngẫu nhiên") đăng fanpage bằng API: chạy bản "[engine]" của workflow đăng fanpage (bản chép 1:1 của workflow
+ * bộ cũ, chỉ khác block "[engine] fb_page_post_api" có video / Reels / dùng lại mã Business), để bật "Chạy ngẫu nhiên" vẫn đăng được video
+ * (anh bảo "Làm đi" 04/12/2026). Block bộ cũ trong DB giữ nguyên vì máy khách chạy bản app cũ còn đọc nó. Không dùng bản "[engine]" khi:
+ * đăng trên giao diện (chế độ "ui"), nhân viên bật chế độ workflow test, hoặc chưa đọc được danh mục engine (khi đó chạy workflow cũ, chỉ ảnh).
+ */
+export function resolveLegacyPagePostWorkflow(input: {
+  actionId: string
+  pagePostMode: unknown
+  useTestWorkflow: boolean
+  legacyWorkflowId: number | undefined
+  engineWorkflowId: number | null | undefined
+}): { workflowId: number | undefined; engineCopy: boolean } {
+  const engineId = Number(input.engineWorkflowId)
+  const apiMode = input.actionId === 'facebook_page_post' && String(input.pagePostMode || 'api') === 'api'
+  if (!apiMode || input.useTestWorkflow || !input.legacyWorkflowId || !Number.isSafeInteger(engineId) || engineId <= 0) {
+    return { workflowId: input.legacyWorkflowId, engineCopy: false }
+  }
+  return { workflowId: engineId, engineCopy: true }
+}
+
+/**
+ * Bài có video mà lượt này không chạy được block mới (bộ chạy cũ chưa đọc được danh mục engine nên dùng workflow cũ, chỉ có nhánh ảnh):
+ * báo câu có sẵn của engine khi chưa tải được workflow, không gửi video vào bước tải ảnh.
+ */
+export function pagePostVideoRunnerError(videoCount: number, runsNewBlock: boolean): string | null {
+  return videoCount > 0 && !runsNewBlock ? 'Chưa tải được workflow chạy chiến dịch này, vui lòng thử lại sau' : null
+}
+
 export interface PageAssignmentRow {
   uid?: string | null
   name?: string | null
