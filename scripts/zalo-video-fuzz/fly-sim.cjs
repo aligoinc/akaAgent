@@ -190,8 +190,11 @@ async function main() {
   // ---------- Kho tệp + Zalo giả ----------
   const secretKey = Buffer.alloc(16, 7).toString('base64')
   const deliveries = new Map()
-  const deliver = (uid, kind, what) => { if (!deliveries.has(uid)) deliveries.set(uid, { text: [], files: [], order: [] })
-    const d = deliveries.get(uid); d[kind].push(what); d.order.push(kind) }
+  const deliver = (uid, kind, what, ident = null) => { if (!deliveries.has(uid)) deliveries.set(uid, { text: [], files: [], fileIds: [], order: [] })
+    const d = deliveries.get(uid); d[kind].push(what); if (kind === 'files') d.fileIds.push(ident); d.order.push(kind) }
+  // Mỗi tệp trên kho mang dấu riêng "SIMF<chỉ số>#" để nhận ra đúng tệp nào tới (mẫu thật có nhiều tệp cùng tên "image.png").
+  const tagOf = body => { const s = Buffer.isBuffer(body) ? body.toString('latin1') : body instanceof Uint8Array ? Buffer.from(body).toString('latin1') : String(body ?? '')
+    const m = /SIMF(\d+)#/.exec(s); return m ? Number(m[1]) : null }
   const stats = { requests: 0, fault: {}, fileDoneMode: {}, earlyEmitted: 0, lostWhileClosed: 0, lateEmitted: 0, cdnGets: 0 }
   const countFault = k => { stats.fault[k] = (stats.fault[k] ?? 0) + 1 }
   const uploads = new Map(), files = new Map(), photos = new Map()
@@ -238,7 +241,7 @@ async function main() {
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('photo_chunk_' + fault)
       if (fault === 'reset_before') throw ECONN()
       const photoId = String(++nextPhotoId)
-      photos.set(photoId, { toid: params.toid, fileName: params.fileName })
+      photos.set(photoId, { toid: params.toid, fileName: params.fileName, ident: tagOf(init.body) })
       if (fault === 'lost_after') throw ECONN()
       return reply({ photoId, normalUrl: `https://p.zalo.me/${photoId}`, hdUrl: `https://p.zalo.me/${photoId}`, thumbUrl: `https://p.zalo.me/t/${photoId}`,
         finished: 1, chunkId: params.chunkId, clientFileId: params.clientId })
@@ -248,13 +251,14 @@ async function main() {
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('chunk_' + fault)
       if (fault === 'reset_before') throw ECONN()
       const key = `${params.toid}:${params.clientId}:${params.fileName}`
-      const up = uploads.get(key) ?? { received: new Set(), total: params.totalChunk, toid: params.toid, fileName: params.fileName }
+      const up = uploads.get(key) ?? { received: new Set(), total: params.totalChunk, toid: params.toid, fileName: params.fileName, ident: null }
       uploads.set(key, up)
+      up.ident ??= tagOf(init.body)
       up.received.add(params.chunkId)
       let fileId = '-1', mode = 'none'
       if (up.received.size === up.total && !up.fileId) {
         up.fileId = String(++nextFileId); fileId = up.fileId
-        files.set(fileId, { toid: up.toid, fileName: up.fileName })
+        files.set(fileId, { toid: up.toid, fileName: up.fileName, ident: up.ident })
         mode = pick(FT.fileDone); stats.fileDoneMode[mode] = (stats.fileDoneMode[mode] ?? 0) + 1
         if (mode === 'early') { stats.earlyEmitted++; setTimeout(() => emitFileDone(fileId), 1) }
         else if (mode === 'never') { /* Zalo không gửi file_done */ }
@@ -278,7 +282,7 @@ async function main() {
       if (fault === 'zalo_error') return replyError(122, 'Không thể nhận tin nhắn từ bạn.')
       if (fault === 'hang_not') { await abortable(signal, null); throw new Error('unreachable') }
       if (!params.thumb) return replyError(114, 'Tham số không hợp lệ')
-      deliver(params.toid, 'files', params.fileName)
+      deliver(params.toid, 'files', params.fileName, tagOf(init.body))
       if (String(params.msg ?? '').trim()) deliver(params.toid, 'text', params.msg)
       if (fault === 'lost_after') throw ECONN()
       if (fault === 'hang_delivered') { await abortable(signal, null); throw new Error('unreachable') }
@@ -297,11 +301,12 @@ async function main() {
       if (isPhoto) {
         const photo = photos.get(String(params.photoId))
         if (!photo) return replyError(114, 'Tham số không hợp lệ')
-        deliver(params.toid, 'files', photo.fileName)
+        deliver(params.toid, 'files', photo.fileName, photo.ident)
         if (String(params.desc ?? '').trim()) deliver(params.toid, 'text', params.desc)
       } else if (isFile) {
-        if (!files.get(String(params.fileId))) return replyError(114, 'Tham số không hợp lệ')
-        deliver(params.toid, 'files', params.fileName)
+        const fileRec = files.get(String(params.fileId))
+        if (!fileRec) return replyError(114, 'Tham số không hợp lệ')
+        deliver(params.toid, 'files', params.fileName, fileRec.ident)
       } else deliver(params.toid, 'text', params.message)
       if (fault === 'lost_after') throw ECONN()
       if (fault === 'hang_delivered') { await abortable(signal, null); throw new Error('unreachable') }
@@ -443,7 +448,7 @@ async function main() {
       const ext = (/\.([a-z0-9]+)$/i.exec(urlName)?.[1] ?? '').toLowerCase()
       const imgKind = spec.mime === 'image/png' || ext === 'png' ? 'png' : spec.mime === 'image/gif' || ext === 'gif' ? 'gif'
         : spec.mime?.startsWith('image/') || ['jpg', 'jpeg', 'webp', 'jfif'].includes(ext) ? 'jpg' : null
-      cdnFiles.set(urlName, { data: imgKind ? imageBytes(imgKind) : Buffer.alloc(2600, i + 1), mime: spec.mime ?? null })
+      cdnFiles.set(urlName, { data: Buffer.concat([imgKind ? imageBytes(imgKind) : Buffer.alloc(2600, i + 1), Buffer.from(`SIMF${i}#`)]), mime: spec.mime ?? null })
       // Mẫu thật: dạng production { name, cloudUrl, mimeType }; cấu hình cố định giữ dạng chuỗi / object không mimeType để phủ dữ liệu cũ.
       if (CONFIG === 'pool') return { cloudUrl: CDN + spec.url, name: spec.name ?? urlName, ...(spec.mime ? { mimeType: spec.mime } : {}) }
       return spec.name ? { cloudUrl: CDN + spec.url, name: spec.name } : CDN + spec.url
@@ -529,9 +534,12 @@ async function main() {
     const rows = []
     for (const phone of phones) {
       const uid = `uid-${phone}`
-      const got = deliveries.get(uid) ?? { text: [], files: [], order: [] }
+      const got = deliveries.get(uid) ?? { text: [], files: [], fileIds: [], order: [] }
       const textN = got.text.length
-      const fileCounts = Object.fromEntries(expectFiles.map(f => [f, got.files.filter(x => x === f).length]))
+      // Đếm theo dấu nội dung (tệp cùng tên vẫn tách được); khoá hiển thị thêm [i] khi trùng tên.
+      const fileCounts = Object.fromEntries(expectFiles.map((f, i) => [expectFiles.indexOf(f) === expectFiles.lastIndexOf(f) ? f : `${f}[${i}]`,
+        got.files.filter((x, j) => x === f && got.fileIds[j] === i).length]))
+      const unknownIdent = got.fileIds.some(x => x === null)
       const strayFiles = got.files.filter(x => !expectFiles.includes(x))
       const dup = textN > 1 || Object.values(fileCounts).some(n => n > 1)
       const haveText = textN >= 1 || !CONFIGS[CONFIG].text, haveAllFiles = Object.values(fileCounts).every(n => n >= 1), haveAnyFile = got.files.length > 0
@@ -542,7 +550,7 @@ async function main() {
       const last = det.at(-1)
       const app = input.status !== 'hoàn thành' ? `chưa xong (${input.status})` : !last ? 'đóng, không có dòng' : last.status === 'thành công' ? 'thành công' : `thất bại ${last.error_code}`
       rows.push({ phone, truth, dup, textN, fileCounts, strayFiles, app, lastCode: last?.error_code ?? null, codes: outcomes.map(o => o.error_code || 'ok').join('>'),
-        log: last?.log ?? null, order: got.order.join('>') })
+        log: last?.log ?? null, order: got.order.join('>'), unknownIdent })
     }
     const sum = {}
     for (const r of rows) sum[`${r.truth} | app: ${r.app}`] = (sum[`${r.truth} | app: ${r.app}`] ?? 0) + 1
@@ -574,6 +582,7 @@ async function main() {
     const kindOf = f => /\.(mp4|mov|m4v|avi|mkv|webm|3gp|wmv|flv|mpe?g)$/i.test(f) ? 'video' : /\.(jpe?g|png|webp|gif)$/i.test(f) ? 'image' : 'file'
     for (const r of rows) {
       if (r.dup) v('gửi trùng', { phone: r.phone, textN: r.textN, files: r.fileCounts, codes: r.codes, order: r.order })
+      if (r.unknownIdent) v('tệp tới mà không nhận ra nội dung', { phone: r.phone })
       if (r.strayFiles.length) v('tệp tới với tên lạ', { phone: r.phone, stray: r.strayFiles, expect: expectFiles })
       if (r.app === 'thành công' && r.truth !== 'đủ') v('báo thành công khi chưa đủ', { phone: r.phone, truth: r.truth, codes: r.codes })
       if (noSendFaults && FT.cdn.length === 0 && r.truth === 'đủ' && r.app !== 'thành công') v('đã tới đủ mà không báo thành công', { phone: r.phone, app: r.app, codes: r.codes })
