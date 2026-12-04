@@ -19,6 +19,11 @@ import {
 } from '../../../../shared/types'
 import { getVietnamMobileCarrier, normalizeVietnamMobilePhone } from '../../../../shared/phone'
 import {
+  PAGE_INBOX_ALL_UNREACHABLE_MESSAGE,
+  pageInboxUnreachableSkippedNote,
+  splitReachablePageInboxCustomers
+} from '../../../../shared/pageInboxCustomerName'
+import {
   appendInputRowKeys, isAppendInputRowValid, isAppendPreviewGone, APPEND_PREVIEW_MAX_ITEMS
 } from '../../../../shared/campaignAppendData'
 import {
@@ -431,7 +436,7 @@ export default function AddDataToCurrentCampaignModal({
   const uncheckedCount = phoneRows.filter(phone => !checkedPhones.has(phone)).length
   const checkedCount = phoneRows.length - uncheckedCount
 
-  const appendRows = (nextRows: Partial<CampaignInputData>[], duplicates?: ImportDuplicateSummary) => {
+  const appendRows = (nextRows: Partial<CampaignInputData>[], duplicates?: ImportDuplicateSummary, extraNote = '') => {
     if (nextRows.length === 0) {
       showAlert(duplicates?.skipped ? `Mọi số hợp lệ đều đã có ở chiến dịch khác (${duplicates.skipped.toLocaleString('vi-VN')} số).` : 'Không có data hợp lệ để thêm.', 'error')
       return
@@ -458,11 +463,11 @@ export default function AddDataToCurrentCampaignModal({
       setOtherCheck(current => ({ scope: duplicates.scope, days: duplicates.days, accountCount: duplicates.accountIds.length,
         checkedAt: duplicates.checkedAt, removed: (current?.removed ?? 0) + duplicates.skipped, kept: 0 }))
     }
-    if (!unique.length) { showAlert('Các data này đã có trong danh sách chờ thêm.', 'error'); return }
+    if (!unique.length) { showAlert(`Các data này đã có trong danh sách chờ thêm.${extraNote}`, 'error'); return }
     setRows(current => [...current, ...unique])
     const repeatedNote = repeated ? ` Bỏ ${count(repeated)} data đã có trong danh sách.` : ''
     const skipped = duplicates?.skipped ? ` Bỏ qua ${count(duplicates.skipped)} số đã có ở chiến dịch khác.` : ''
-    showAlert(`Đã thêm ${count(unique.length)} data vào danh sách chờ thêm.${repeatedNote}${skipped}`, 'success')
+    showAlert(`Đã thêm ${count(unique.length)} data vào danh sách chờ thêm.${repeatedNote}${skipped}${extraNote}`, 'success')
   }
 
   const selectDataGroup = (group: DataGroup) => {
@@ -529,6 +534,7 @@ export default function AddDataToCurrentCampaignModal({
     if (dataScanPicker.mode === 'pageInboxCustomers' && !validatePageInboxContacts(contacts)) return
 
     let nextRows: Partial<CampaignInputData>[] = []
+    let extraNote = ''
     if (dataScanPicker.mode === 'friends' || dataScanPicker.mode === 'users') {
       nextRows = contacts
         .filter(contact => contact.contactType === 'person')
@@ -565,8 +571,15 @@ export default function AddDataToCurrentCampaignModal({
           status: 'chờ xử lý' as CampaignInputStatus
         }))
     } else if (dataScanPicker.mode === 'pageInboxCustomers') {
-      nextRows = contacts
-        .filter(contact => contact.contactType === 'page_inbox_customer')
+      const { kept, skipped } = splitReachablePageInboxCustomers(
+        contacts.filter(contact => contact.contactType === 'page_inbox_customer')
+      )
+      if (kept.length === 0 && skipped.length > 0) {
+        showAlert(PAGE_INBOX_ALL_UNREACHABLE_MESSAGE, 'error')
+        return
+      }
+      extraNote = pageInboxUnreachableSkippedNote(skipped.length)
+      nextRows = kept
         .map(contact => ({
           name: contact.name,
           uid: contact.uid || '',
@@ -600,7 +613,7 @@ export default function AddDataToCurrentCampaignModal({
         }))
     }
 
-    appendRows(nextRows)
+    appendRows(nextRows, undefined, extraNote)
   }
 
   const handleSubmit = async () => {

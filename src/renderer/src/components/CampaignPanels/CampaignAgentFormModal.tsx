@@ -102,6 +102,11 @@ import {
 } from '../../../../shared/types'
 import { getVietnamMobileCarrier, getVietnamMobileCarrierLabel, normalizeVietnamMobilePhone } from '../../../../shared/phone'
 import {
+  PAGE_INBOX_ALL_UNREACHABLE_MESSAGE,
+  pageInboxUnreachableSkippedNote,
+  splitReachablePageInboxCustomers
+} from '../../../../shared/pageInboxCustomerName'
+import {
   IMAGE_FILE_ACCEPT,
   IMAGE_VIDEO_FILE_ACCEPT,
   runtimeMediaSourceMatchesSelectionMode,
@@ -9046,7 +9051,13 @@ export default function CampaignAgentFormModal({
       showAlert('Danh sách hiện tại đang thuộc Page khác. Vui lòng xoá hết data trước khi chọn khách của Page mới.', 'error')
       return
     }
-    const newRows: Partial<CampaignInputData>[] = pageInboxContacts.map(c => ({
+    const { kept: reachableContacts, skipped: unreachableContacts } = splitReachablePageInboxCustomers(pageInboxContacts)
+    if (reachableContacts.length === 0) {
+      showAlert(PAGE_INBOX_ALL_UNREACHABLE_MESSAGE, 'error')
+      return
+    }
+    const skippedNote = pageInboxUnreachableSkippedNote(unreachableContacts.length)
+    const newRows: Partial<CampaignInputData>[] = reachableContacts.map(c => ({
       name: c.name,
       uid: c.uid || '',
       phone: String(c.extraData?.phone || ''),
@@ -9062,10 +9073,10 @@ export default function CampaignAgentFormModal({
     }))
     const addedCount = appendUniqueDetails(newRows)
     if (addedCount === 0) {
-      showAlert('Các khách inbox Page đã chọn đã có trong danh sách.', 'error')
+      showAlert(`Các khách inbox Page đã chọn đã có trong danh sách.${skippedNote}`, 'error')
       return
     }
-    showAlert(`Đã thêm ${addedCount} khách inbox Page.`, 'success')
+    showAlert(`Đã thêm ${addedCount} khách inbox Page.${skippedNote}`, 'success')
   }
 
   const onPageInboxPhonesSelected = (contacts: AutoAccountContact[]) => {
