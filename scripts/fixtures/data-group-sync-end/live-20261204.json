@@ -1,0 +1,2132 @@
+{
+ "campaign_triggers": [
+  "CREATE TRIGGER trg_aka_agent_close_terminal_campaign_data_group_source AFTER UPDATE OF is_delete, status, schedule_end_date ON public.auto_campaigns FOR EACH ROW EXECUTE FUNCTION aka_agent_close_terminal_campaign_data_group_source()"
+ ],
+ "columns": [
+  {
+   "default": null,
+   "identity": "a",
+   "name": "id",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "kind",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "group_id",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "source_id",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "batch_id",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "group_revision",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "staff_id",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "organization_id",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "apply_baseline_note",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "boolean"
+  },
+  {
+   "default": "'pending'::text",
+   "identity": "",
+   "name": "status",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "source_ids",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint[]"
+  },
+  {
+   "default": "1",
+   "identity": "",
+   "name": "source_pos",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "member_cursor",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "bigint"
+  },
+  {
+   "default": "100",
+   "identity": "",
+   "name": "slice_size",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "attempts",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "inserted_count",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "existing_count",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "incompatible_count",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "conflict_count",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "no_intake_count",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "skipped_source_count",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "error_count",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "integer"
+  },
+  {
+   "default": "'[]'::jsonb",
+   "identity": "",
+   "name": "conflicts",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "jsonb"
+  },
+  {
+   "default": "'[]'::jsonb",
+   "identity": "",
+   "name": "errors",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "last_error",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "next_attempt_at",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "last_worked_at",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "started_at",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "finished_at",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "updated_at",
+   "schema": "private",
+   "table": "auto_data_group_route_jobs",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "nextval('auto_account_contact_groups_id_seq'::regclass)",
+   "identity": "",
+   "name": "id",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "account_id",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "contact_type",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "name",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_delete",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "boolean"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "updated_at",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "staff_id",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "organization_id",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": "'data_group'::text",
+   "identity": "",
+   "name": "purpose",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": "'#2563EB'::text",
+   "identity": "",
+   "name": "color",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "sort_order",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "revision",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": "'manual'::text",
+   "identity": "",
+   "name": "dataset_sync_mode",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "dataset_sync_key",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "data_type_category_item_id",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "note",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "bound_zalo_account_id",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": "'private'::text",
+   "identity": "",
+   "name": "sharing_scope",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "text"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "sharing_revision",
+   "schema": "public",
+   "table": "auto_account_contact_groups",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "a",
+   "name": "id",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "name",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": "'facebook'::text",
+   "identity": "",
+   "name": "flatform_type",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": "'chưa đăng nhập'::text",
+   "identity": "",
+   "name": "login_status",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": "'chờ xử lý'::text",
+   "identity": "",
+   "name": "status",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": "true",
+   "identity": "",
+   "name": "is_active",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_delete",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "updated_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "60",
+   "identity": "",
+   "name": "sleep_between_actions",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "integer"
+  },
+  {
+   "default": "30",
+   "identity": "",
+   "name": "daily_limit",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "integer"
+  },
+  {
+   "default": "9",
+   "identity": "",
+   "name": "rate_limit_count",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "integer"
+  },
+  {
+   "default": "65",
+   "identity": "",
+   "name": "rate_limit_minutes",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "integer"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "staff_id",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "organization_id",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "account_group_id",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "proxy_id",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "zalo_account_id",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "zalo_session",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "zalo_session_updated_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "zalo_session_last_verified_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "zalo_session_last_error",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "email_session",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "email_session_updated_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "email_session_last_verified_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "email_session_last_error",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "username",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "password",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "mobile_device_id",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": "'{}'::jsonb",
+   "identity": "",
+   "name": "mobile_device_info",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "mobile_device_registered_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "mobile_device_last_seen_at",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_zalo_show_web",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_operation_claim_token",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "uuid"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_zalo_server",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "facebook_uid",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "text"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "facebook_login_managed",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "facebook_login_claim_generation",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "bigint"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_gom",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "facebook_random_run_enabled",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "facebook_random_run_config",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "jsonb"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "facebook_web_enrichment_enabled",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "facebook_web_enrichment_config",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "zalo_phone_check_usage",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "jsonb"
+  },
+  {
+   "default": "true",
+   "identity": "",
+   "name": "is_aka_agent_enabled",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_akachat_enabled",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_send_noti_akabiz",
+   "schema": "public",
+   "table": "auto_accounts",
+   "type": "boolean"
+  },
+  {
+   "default": "nextval('auto_campaign_data_group_sources_id_seq'::regclass)",
+   "identity": "",
+   "name": "id",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "campaign_id",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "group_id",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "bundle_id",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "bigint"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "baseline_revision",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "bigint"
+  },
+  {
+   "default": "'baselining'::text",
+   "identity": "",
+   "name": "status",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "started_at",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "stopped_at",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "stop_reason",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "last_ingest_at",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "staff_id",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "organization_id",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "bigint"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "updated_at",
+   "schema": "public",
+   "table": "auto_campaign_data_group_sources",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "nextval('auto_campaign_input_data_id_seq'::regclass)",
+   "identity": "",
+   "name": "id",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "campaign_id",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "input_id",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "name",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "phone",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "uid",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "email",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": "'chờ xử lý'::text",
+   "identity": "",
+   "name": "status",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "note",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "schedule",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "date_action",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_delete",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "boolean"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "info1",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "info2",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "info3",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "info4",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "info5",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "content",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "phone_carrier",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "control_append_idempotency_key",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "control_append_row_index",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "integer"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "auto_automation_detail_id",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "canonical_target_key",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "data_type_category_item_id",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "bigint"
+  },
+  {
+   "default": "'{}'::jsonb",
+   "identity": "",
+   "name": "content_rotation_indexes",
+   "schema": "public",
+   "table": "auto_campaign_input_data",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "a",
+   "name": "id",
+   "schema": "public",
+   "table": "auto_campaign_logs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "campaign_id",
+   "schema": "public",
+   "table": "auto_campaign_logs",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "log",
+   "schema": "public",
+   "table": "auto_campaign_logs",
+   "type": "text"
+  },
+  {
+   "default": "clock_timestamp()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "auto_campaign_logs",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "a",
+   "name": "id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "name",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "action_id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "account_id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint"
+  },
+  {
+   "default": "'chờ xử lý'::text",
+   "identity": "",
+   "name": "status",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "schedule",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "''::text",
+   "identity": "",
+   "name": "log",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_delete",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "boolean"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "updated_at",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "''::text",
+   "identity": "",
+   "name": "content",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": "'daily'::text",
+   "identity": "",
+   "name": "schedule_type",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "schedule_end_date",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "schedule_days",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "schedule_week_days",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "continue_next_day",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "refresh_data",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "boolean"
+  },
+  {
+   "default": "'{}'::jsonb",
+   "identity": "",
+   "name": "extra_settings",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "jsonb"
+  },
+  {
+   "default": "'[]'::jsonb",
+   "identity": "",
+   "name": "images",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "staff_id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "organization_id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "note",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "daily_stop_time",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "time without time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "original_schedule",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "completed_at",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "last_run_at",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "time_sleep_between_2",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "integer"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "control_idempotency_key",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": "'direct'::text",
+   "identity": "",
+   "name": "data_target_source_mode",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "data_group_id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint"
+  },
+  {
+   "default": "'ready'::text",
+   "identity": "",
+   "name": "provisioning_state",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "creation_bundle_id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "creation_bundle_child_index",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "integer"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "secondary_account_id",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_claim_token",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "uuid"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_claim_target",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_claim_vietnam_date",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "date"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_claimed_at",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_unit_token",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "uuid"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_unit_vietnam_date",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "date"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_unit_claimed_at",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "runtime_unit_input_data_ids",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "bigint[]"
+  },
+  {
+   "default": "'{}'::jsonb",
+   "identity": "",
+   "name": "content_rotation_indexes",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "web_campaign_form",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "text"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "repeat_runs_done",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "integer"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "repeat_log",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "jsonb"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "parallel_run_enabled",
+   "schema": "public",
+   "table": "auto_campaigns",
+   "type": "boolean"
+  },
+  {
+   "default": "nextval('auto_data_ingest_batches_id_seq'::regclass)",
+   "identity": "",
+   "name": "id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "request_id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "operation",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "group_id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "target_group_id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "kind",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "dataset_id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "source_account_id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "source_name",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "client_payload_hash",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "request_hash",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "text"
+  },
+  {
+   "default": "'processing'::text",
+   "identity": "",
+   "name": "status",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "result",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "staff_id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "organization_id",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "bigint"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "updated_at",
+   "schema": "public",
+   "table": "auto_data_ingest_batches",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "d",
+   "name": "id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "organization_id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "customer_id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "name",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "phone",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "email",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "username",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": "'123456'::text",
+   "identity": "",
+   "name": "password",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": "true",
+   "identity": "",
+   "name": "is_active",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "created_at",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": "now()",
+   "identity": "",
+   "name": "updated_at",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "device_fingerprint_hash",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "device_label",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "device_platform",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "device_bound_at",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "device_last_seen_at",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_admin",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_created_demo",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "sql_staff_id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "name_akabiz",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "character varying"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_update_product_package",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "chat_staff_id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "uuid"
+  },
+  {
+   "default": "'{}'::jsonb",
+   "identity": "",
+   "name": "akabiz_integrations",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "jsonb"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_super_admin",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_data_division",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "pancake",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_data_division_support",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "pancake_staff_id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_admin_akabiz",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "use_test_workflow",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "pancake_staff_name",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_zalo_server",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "is_cskh_expired",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "kh_hh_chia_toi_da",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "integer"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_chia_kh_hh_staff_owner",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_policy_accepted",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "policy_accepted_at",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "deleted_at",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "deleted_by_org_staff_id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "app_notification",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": "5",
+   "identity": "",
+   "name": "device_changes_remaining",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "integer"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "aka_agent_device_fingerprint_hash",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "expiration_date",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "timestamp with time zone"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "max_running_zalo_web_accounts",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "integer"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "max_running_facebook_accounts",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "integer"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "browser_run_limits_revision",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": "2",
+   "identity": "",
+   "name": "aka_agent_device_identity_version",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "smallint"
+  },
+  {
+   "default": "0",
+   "identity": "",
+   "name": "aka_agent_device_binding_revision",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": "true",
+   "identity": "",
+   "name": "is_aka_agent_enabled",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": "false",
+   "identity": "",
+   "name": "is_akachat_enabled",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "boolean"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "akacustomer_id",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "bigint"
+  },
+  {
+   "default": null,
+   "identity": "",
+   "name": "web_campaign_form_version",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text"
+  },
+  {
+   "default": "'{}'::text[]",
+   "identity": "",
+   "name": "email_list",
+   "schema": "public",
+   "table": "org_staff",
+   "type": "text[]"
+  }
+ ],
+ "functions": [
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.append_auto_campaign_log(p_campaign_id bigint, p_staff_id bigint, p_log_line text)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n v_log text:=p_log_line;\n v_marker constant text:=' … [nội dung quá dài đã được rút gọn]';\nBEGIN\n  PERFORM private.aka_agent_assert_request_ownership(p_staff_id, NULL, p_campaign_id); -- Bind Desktop token before privileged work.\n\n IF p_campaign_id IS NULL OR p_campaign_id<=0 THEN RAISE EXCEPTION 'Campaign ID must be a positive integer'; END IF;\n IF p_staff_id IS NULL OR p_staff_id<=0 THEN RAISE EXCEPTION 'Staff ID must be a positive integer'; END IF;\n IF nullif(btrim(coalesce(v_log,'')),'') IS NULL THEN RAISE EXCEPTION 'Campaign log line must not be empty'; END IF;\n IF char_length(v_log)>16000 THEN v_log:=left(v_log,16000-char_length(v_marker))||v_marker; END IF;\n -- All writers acquire this lock before identity allocation. A later cursor\n -- can therefore never jump over an earlier uncommitted append for this campaign.\n PERFORM pg_advisory_xact_lock(hashtextextended('auto_campaign_logs:'||p_campaign_id::text,0));\n IF NOT EXISTS (SELECT 1 FROM public.auto_campaigns c WHERE c.id=p_campaign_id AND c.staff_id=p_staff_id AND coalesce(c.is_delete,false)=false)\n THEN RAISE EXCEPTION 'Active campaign % was not found',p_campaign_id; END IF;\n INSERT INTO public.auto_campaign_logs(campaign_id,log) VALUES(p_campaign_id,v_log);\n RETURN true;\nEND $function$\n",
+   "md5": "d8adb4829fbe382f45065f9b5ba58f27",
+   "sig": "append_auto_campaign_log(bigint,bigint,text)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_internal_require_staff_tenant(p_staff_id bigint, p_organization_id bigint)\n RETURNS void\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nBEGIN\n  IF p_staff_id IS NULL OR p_staff_id <= 0\n    OR p_organization_id IS NULL OR p_organization_id <= 0\n    OR NOT EXISTS (\n      SELECT 1\n      FROM public.org_staff AS staff\n      WHERE staff.id = p_staff_id\n        AND staff.organization_id = p_organization_id\n        AND staff.is_active = true\n    )\n  THEN\n    RAISE EXCEPTION 'data_group_tenant_not_found';\n  END IF;\nEND;\n$function$\n",
+   "md5": "3261f19ede3835caccc9cc425cbbc414",
+   "sig": "aka_agent_internal_require_staff_tenant(bigint,bigint)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_get_campaign_data_group_source(p_staff_id bigint, p_organization_id bigint, p_campaign_id bigint)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_source public.auto_campaign_data_group_sources%ROWTYPE;\n  v_runtime_target text := CASE\n    WHEN NULLIF(btrim(COALESCE(\n      current_setting('aka_agent.zalo_runtime_target', true), ''\n    )), '') = 'desktop' THEN 'desktop'\n    ELSE 'server'\n  END;\nBEGIN\n  PERFORM public.aka_agent_internal_require_staff_tenant(p_staff_id, p_organization_id);\n  SELECT source.* INTO v_source\n  FROM public.auto_campaign_data_group_sources AS source\n  JOIN public.auto_campaigns AS campaign ON campaign.id = source.campaign_id\n  JOIN public.auto_accounts AS account ON account.id = campaign.account_id\n  WHERE source.campaign_id = p_campaign_id\n    AND source.staff_id = p_staff_id\n    AND source.organization_id = p_organization_id\n    AND campaign.staff_id = p_staff_id\n    AND campaign.organization_id = p_organization_id\n    AND COALESCE(campaign.is_delete, false) = false\n    AND account.staff_id = p_staff_id\n    AND (account.organization_id IS NULL OR account.organization_id = p_organization_id)\n    AND COALESCE(account.is_delete, false) = false\n      AND (\n        COALESCE(account.flatform_type, '') <> 'zalo'\n        OR (\n          account.organization_id = p_organization_id\n          AND (\n            (\n              v_runtime_target = 'desktop'\n              AND COALESCE(account.is_zalo_server, false) = false\n            )\n            OR (\n              v_runtime_target = 'server'\n              AND COALESCE(account.is_zalo_show_web, false) = false\n              AND COALESCE(account.is_zalo_server, false) = true\n            )\n          )\n        )\n      );\n  IF NOT FOUND THEN RETURN NULL; END IF;\n  RETURN to_jsonb(v_source);\nEND;\n$function$\n",
+   "md5": "bd569c9b6fd194bd7f79cbb24a71e74f",
+   "sig": "aka_agent_get_campaign_data_group_source(bigint,bigint,bigint)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_stop_campaign_data_group_source(p_staff_id bigint, p_organization_id bigint, p_campaign_id bigint, p_request_id text, p_reason text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_source public.auto_campaign_data_group_sources%ROWTYPE;\n  v_locked_source public.auto_campaign_data_group_sources%ROWTYPE;\n  v_batch public.auto_data_ingest_batches%ROWTYPE;\n  v_hash text;\n  v_runtime_target text := CASE\n    WHEN NULLIF(btrim(COALESCE(\n      current_setting('aka_agent.zalo_runtime_target', true), ''\n    )), '') = 'desktop' THEN 'desktop'\n    ELSE 'server'\n  END;\nBEGIN\n  PERFORM public.aka_agent_internal_require_staff_tenant(\n    p_staff_id, p_organization_id\n  );\n  IF NULLIF(btrim(COALESCE(p_request_id, '')), '') IS NULL\n    OR length(btrim(p_request_id)) > 500\n  THEN\n    RAISE EXCEPTION 'invalid_data_group_source_request';\n  END IF;\n\n  -- Discover immutable lock keys without retaining a row lock.  All state is\n  -- revalidated after acquiring the common group -> campaign -> source locks.\n  SELECT source.*\n  INTO v_source\n  FROM public.auto_campaign_data_group_sources AS source\n  WHERE source.campaign_id = p_campaign_id\n    AND source.staff_id = p_staff_id\n    AND source.organization_id = p_organization_id;\n  IF NOT FOUND THEN\n    RAISE EXCEPTION 'campaign_data_group_source_not_found';\n  END IF;\n\n  PERFORM contact_group.id\n  FROM public.auto_account_contact_groups AS contact_group\n  WHERE contact_group.id = v_source.group_id\n    AND contact_group.staff_id = p_staff_id\n    AND contact_group.organization_id = p_organization_id\n    AND contact_group.purpose = 'data_group'\n  FOR UPDATE;\n  IF NOT FOUND THEN\n    RAISE EXCEPTION 'data_group_not_found';\n  END IF;\n\n  PERFORM campaign.id\n  FROM public.auto_campaigns AS campaign\n  JOIN public.auto_accounts AS account ON account.id = campaign.account_id\n  WHERE campaign.id = p_campaign_id\n    AND campaign.staff_id = p_staff_id\n    AND campaign.organization_id = p_organization_id\n    AND account.staff_id = p_staff_id\n    AND (account.organization_id IS NULL OR account.organization_id = p_organization_id)\n    AND COALESCE(account.is_delete, false) = false\n      AND (\n        COALESCE(account.flatform_type, '') <> 'zalo'\n        OR (\n          account.organization_id = p_organization_id\n          AND (\n            (\n              v_runtime_target = 'desktop'\n              AND COALESCE(account.is_zalo_server, false) = false\n            )\n            OR (\n              v_runtime_target = 'server'\n              AND COALESCE(account.is_zalo_show_web, false) = false\n              AND COALESCE(account.is_zalo_server, false) = true\n            )\n          )\n        )\n      )\n  FOR UPDATE OF campaign, account;\n  IF NOT FOUND THEN\n    RAISE EXCEPTION 'data_group_campaign_not_found';\n  END IF;\n\n  SELECT source.*\n  INTO v_locked_source\n  FROM public.auto_campaign_data_group_sources AS source\n  WHERE source.id = v_source.id\n    AND source.campaign_id = p_campaign_id\n    AND source.group_id = v_source.group_id\n    AND source.staff_id = p_staff_id\n    AND source.organization_id = p_organization_id\n  FOR UPDATE;\n  IF NOT FOUND THEN\n    RAISE EXCEPTION 'campaign_data_group_source_changed';\n  END IF;\n  v_source := v_locked_source;\n\n  v_hash := md5(jsonb_build_object(\n    'operation', 'stop_source',\n    'campaignId', p_campaign_id,\n    'reason', COALESCE(\n      NULLIF(btrim(COALESCE(p_reason, '')), ''), 'manual_stop'\n    )\n  )::text);\n\n  INSERT INTO public.auto_data_ingest_batches (\n    request_id, operation, group_id, request_hash, status,\n    staff_id, organization_id\n  ) VALUES (\n    btrim(p_request_id), 'stop_source', v_source.group_id, v_hash,\n    'processing', p_staff_id, p_organization_id\n  )\n  ON CONFLICT (staff_id, organization_id, request_id) DO NOTHING\n  RETURNING * INTO v_batch;\n\n  IF NOT FOUND THEN\n    SELECT batch.*\n    INTO v_batch\n    FROM public.auto_data_ingest_batches AS batch\n    WHERE batch.staff_id = p_staff_id\n      AND batch.organization_id = p_organization_id\n      AND batch.request_id = btrim(p_request_id)\n    FOR UPDATE;\n    IF v_batch.operation <> 'stop_source'\n      OR v_batch.request_hash <> v_hash\n    THEN\n      RAISE EXCEPTION 'data_group_request_id_conflict';\n    END IF;\n    IF v_batch.result IS NOT NULL THEN\n      RETURN v_batch.result;\n    END IF;\n    RAISE EXCEPTION 'data_group_request_incomplete';\n  END IF;\n\n  UPDATE public.auto_campaign_data_group_sources\n  SET status = 'stopped',\n      stopped_at = COALESCE(stopped_at, now()),\n      stop_reason = COALESCE(\n        NULLIF(btrim(COALESCE(p_reason, '')), ''), 'manual_stop'\n      ),\n      updated_at = now()\n  WHERE id = v_source.id\n  RETURNING * INTO v_source;\n\n  UPDATE public.auto_data_ingest_batches\n  SET status = 'completed', result = to_jsonb(v_source), updated_at = now()\n  WHERE id = v_batch.id;\n\n  RETURN to_jsonb(v_source);\nEND;\n$function$\n",
+   "md5": "a3f7ea828c20e47f60c021b34f36137e",
+   "sig": "aka_agent_stop_campaign_data_group_source(bigint,bigint,bigint,text,text)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_reactivate_campaign_data_group_source(p_staff_id bigint, p_organization_id bigint, p_campaign_id bigint, p_request_id text, p_reason text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\n SET statement_timeout TO '60s'\nAS $function$\nDECLARE\n  v_source public.auto_campaign_data_group_sources%ROWTYPE;\n  v_campaign public.auto_campaigns%ROWTYPE;\n  v_group public.auto_account_contact_groups%ROWTYPE;\n  v_batch public.auto_data_ingest_batches%ROWTYPE;\n  v_hash text;\n  v_runtime_target text := CASE\n    WHEN NULLIF(btrim(COALESCE(\n      current_setting('aka_agent.zalo_runtime_target', true), ''\n    )), '') = 'desktop' THEN 'desktop'\n    ELSE 'server'\n  END;\nBEGIN\n  PERFORM public.aka_agent_internal_require_staff_tenant(p_staff_id, p_organization_id);\n  IF NULLIF(btrim(COALESCE(p_request_id, '')), '') IS NULL THEN\n    RAISE EXCEPTION 'invalid_data_group_source_request';\n  END IF;\n\n  SELECT * INTO v_source\n  FROM public.auto_campaign_data_group_sources AS source\n  WHERE source.campaign_id = p_campaign_id AND source.staff_id = p_staff_id\n    AND source.organization_id = p_organization_id;\n  IF NOT FOUND THEN RAISE EXCEPTION 'campaign_data_group_source_not_found'; END IF;\n  SELECT * INTO v_group\n  FROM public.auto_account_contact_groups AS contact_group\n  WHERE contact_group.id = v_source.group_id AND private.can_read_data_group(contact_group.id,p_staff_id,p_organization_id)\n    AND contact_group.organization_id = p_organization_id\n    AND contact_group.purpose = 'data_group' AND contact_group.is_delete = false\n  FOR UPDATE;\n  IF NOT FOUND THEN RAISE EXCEPTION 'data_group_not_found'; END IF;\n\n  -- Reactivation routes the existing group snapshot after locking campaign and\n  -- source rows. Join the common campaign/input barrier before either of those\n  -- row locks so the nested legacy router can re-enter it without inversion.\n  PERFORM public.aka_agent_lock_campaign_input_serialization(p_campaign_id);\n\n  SELECT campaign.* INTO v_campaign\n  FROM public.auto_campaigns AS campaign\n  JOIN public.auto_accounts AS account ON account.id = campaign.account_id\n  WHERE campaign.id = p_campaign_id AND campaign.staff_id = p_staff_id\n    AND campaign.organization_id = p_organization_id\n    AND account.staff_id = p_staff_id\n    AND (account.organization_id IS NULL OR account.organization_id = p_organization_id)\n    AND COALESCE(account.is_delete, false) = false\n      AND (\n        COALESCE(account.flatform_type, '') <> 'zalo'\n        OR (\n          account.organization_id = p_organization_id\n          AND (\n            (\n              v_runtime_target = 'desktop'\n              AND COALESCE(account.is_zalo_server, false) = false\n            )\n            OR (\n              v_runtime_target = 'server'\n              AND COALESCE(account.is_zalo_show_web, false) = false\n              AND COALESCE(account.is_zalo_server, false) = true\n              AND COALESCE(account.is_active, true) = true\n            )\n          )\n        )\n      )\n  FOR UPDATE OF campaign, account;\n  IF NOT FOUND OR COALESCE(v_campaign.is_delete, false)\n    OR v_campaign.data_group_id IS DISTINCT FROM v_source.group_id\n    OR v_campaign.data_target_source_mode <> 'data_group'\n    OR (v_campaign.schedule_end_date IS NOT NULL AND v_campaign.schedule_end_date <= now()) THEN\n    RAISE EXCEPTION 'data_group_campaign_terminal';\n  END IF;\n  -- Re-lock in the shared group -> campaign -> source order used by bind and\n  -- intake, then verify the optimistic source read did not change underneath.\n  SELECT * INTO v_source\n  FROM public.auto_campaign_data_group_sources AS source\n  WHERE source.id = v_source.id\n    AND source.campaign_id = p_campaign_id\n    AND source.group_id = v_group.id\n    AND source.staff_id = p_staff_id\n    AND source.organization_id = p_organization_id\n  FOR UPDATE;\n  IF NOT FOUND THEN RAISE EXCEPTION 'campaign_data_group_source_changed'; END IF;\n  IF v_source.status <> 'stopped' THEN RETURN to_jsonb(v_source); END IF;\n\n  v_hash := md5(jsonb_build_object(\n    'operation', 'reactivate_source', 'campaignId', p_campaign_id,\n    'groupId', v_source.group_id\n  )::text);\n  INSERT INTO public.auto_data_ingest_batches (\n    request_id, operation, group_id, request_hash, status, staff_id, organization_id\n  ) VALUES (\n    btrim(p_request_id), 'reactivate_source', v_source.group_id, v_hash,\n    'processing', p_staff_id, p_organization_id\n  ) ON CONFLICT (staff_id, organization_id, request_id) DO NOTHING\n  RETURNING * INTO v_batch;\n  IF NOT FOUND THEN\n    SELECT * INTO v_batch FROM public.auto_data_ingest_batches\n    WHERE staff_id = p_staff_id AND organization_id = p_organization_id\n      AND request_id = btrim(p_request_id)\n    FOR UPDATE;\n    IF v_batch.operation <> 'reactivate_source' OR v_batch.request_hash <> v_hash THEN\n      RAISE EXCEPTION 'data_group_request_id_conflict';\n    END IF;\n    IF v_batch.result IS NOT NULL THEN RETURN v_batch.result; END IF;\n    RAISE EXCEPTION 'data_group_request_incomplete';\n  END IF;\n\n  UPDATE public.auto_campaign_data_group_sources\n  SET status = 'baselining', stopped_at = NULL, stop_reason = NULL, updated_at = now()\n  WHERE id = v_source.id RETURNING * INTO v_source;\n  IF private.aka_agent_defer_data_group_baseline_route(v_source.id, v_batch.id, v_group.revision, false) IS NULL THEN\n  PERFORM public.aka_agent_internal_route_group_snapshot(\n    v_source.id, v_batch.id, v_group.revision\n  );\n  END IF;\n  UPDATE public.auto_campaign_data_group_sources\n  SET status = 'active', baseline_revision = v_group.revision,\n      started_at = COALESCE(started_at, now()), last_ingest_at = now(), updated_at = now()\n  WHERE id = v_source.id RETURNING * INTO v_source;\n  UPDATE public.auto_campaigns\n  SET status = CASE WHEN status = 'hoàn thành' THEN 'chờ xử lý' ELSE status END,\n      completed_at = CASE WHEN status = 'hoàn thành' THEN NULL ELSE completed_at END,\n      note = CASE WHEN status = 'hoàn thành' THEN 'Chờ data mới' ELSE note END,\n      updated_at = now()\n  WHERE id = v_campaign.id;\n  UPDATE public.auto_data_ingest_batches\n  SET status = 'completed', result = to_jsonb(v_source), updated_at = now()\n  WHERE id = v_batch.id;\n  RETURN to_jsonb(v_source);\nEND;\n$function$\n",
+   "md5": "b185fd226aa469ae488c39f7e5344ab6",
+   "sig": "aka_agent_reactivate_campaign_data_group_source(bigint,bigint,bigint,text,text)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_close_terminal_campaign_data_group_source()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nBEGIN\n  IF NEW.data_target_source_mode = 'data_group' AND (\n    (COALESCE(NEW.is_delete, false) AND NOT COALESCE(OLD.is_delete, false))\n    OR (NEW.status = 'hoàn thành' AND OLD.status IS DISTINCT FROM 'hoàn thành')\n    OR (NEW.schedule_end_date IS NOT NULL AND NEW.schedule_end_date <= now()\n      AND OLD.schedule_end_date IS DISTINCT FROM NEW.schedule_end_date)\n  ) THEN\n    UPDATE public.auto_campaign_data_group_sources\n    SET status = 'stopped', stopped_at = COALESCE(stopped_at, now()),\n        stop_reason = CASE\n          WHEN COALESCE(NEW.is_delete, false) THEN 'campaign_deleted'\n          WHEN NEW.schedule_end_date IS NOT NULL AND NEW.schedule_end_date <= now() THEN 'hard_end_reached'\n          ELSE 'campaign_completed'\n        END,\n        updated_at = now()\n    WHERE campaign_id = NEW.id AND status IN ('baselining', 'active');\n\n    IF COALESCE(NEW.is_delete, false)\n      OR (NEW.schedule_end_date IS NOT NULL AND NEW.schedule_end_date <= now()) THEN\n      UPDATE public.auto_campaign_input_data\n      SET status = 'hoàn thành',\n          note = COALESCE(note, 'Hết hạn nguồn Nhóm data'),\n          date_action = COALESCE(date_action, now())\n      WHERE campaign_id = NEW.id AND COALESCE(is_delete, false) = false\n        AND status = 'chờ xử lý';\n    END IF;\n  END IF;\n  RETURN NEW;\nEND;\n$function$\n",
+   "md5": "139c06853af9872e2f55a3a3e9006015",
+   "sig": "aka_agent_close_terminal_campaign_data_group_source()"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_lock_campaign_input_serialization(p_campaign_id bigint)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nBEGIN\n  PERFORM private.aka_agent_assert_request_ownership(NULL, NULL, p_campaign_id); -- Bind Desktop token before privileged work.\n\n  IF p_campaign_id IS NULL OR p_campaign_id <= 0 THEN\n    RAISE EXCEPTION 'campaign_input_serialization_id_invalid';\n  END IF;\n  PERFORM pg_advisory_xact_lock(hashtextextended(\n    'aka-agent-campaign-input-serialization:' || p_campaign_id::text, 0\n  ));\nEND;\n$function$\n",
+   "md5": "ca07284b7f0f0a3ab5a6ee7c8e745ab6",
+   "sig": "aka_agent_lock_campaign_input_serialization(bigint)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_internal_finalize_data_group_campaign_v219(p_staff_id bigint, p_organization_id bigint, p_campaign_id bigint, p_note text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_campaign public.auto_campaigns%ROWTYPE;\n  v_source public.auto_campaign_data_group_sources%ROWTYPE;\n  v_has_pending boolean;\n  v_has_inflight boolean;\n  v_before_hard_end boolean;\n  v_hard_terminal boolean;\n  v_status text;\n  v_reason text;\nBEGIN\n  PERFORM public.aka_agent_internal_require_staff_tenant(\n    p_staff_id, p_organization_id\n  );\n  PERFORM public.aka_agent_lock_campaign_input_serialization(p_campaign_id);\n\n  SELECT * INTO v_campaign\n  FROM public.auto_campaigns AS campaign\n  WHERE campaign.id = p_campaign_id AND campaign.staff_id = p_staff_id\n    AND campaign.organization_id = p_organization_id\n    AND campaign.data_target_source_mode = 'data_group'\n  FOR UPDATE;\n  IF NOT FOUND THEN RAISE EXCEPTION 'data_group_campaign_not_found'; END IF;\n\n  SELECT * INTO v_source\n  FROM public.auto_campaign_data_group_sources AS source\n  WHERE source.campaign_id = v_campaign.id AND source.staff_id = p_staff_id\n    AND source.organization_id = p_organization_id\n  FOR UPDATE;\n\n  SELECT EXISTS (\n    SELECT 1 FROM public.auto_campaign_input_data AS input_data\n    WHERE input_data.campaign_id = v_campaign.id\n      AND COALESCE(input_data.is_delete, false) = false\n      AND input_data.status = 'chờ xử lý'\n  ), EXISTS (\n    SELECT 1 FROM public.auto_campaign_input_data AS input_data\n    WHERE input_data.campaign_id = v_campaign.id\n      AND COALESCE(input_data.is_delete, false) = false\n      AND input_data.status = 'đang chạy'\n  ) INTO v_has_pending, v_has_inflight;\n\n  v_before_hard_end := NOT COALESCE(v_campaign.is_delete, false)\n    AND (v_campaign.schedule_end_date IS NULL OR v_campaign.schedule_end_date > now());\n  v_hard_terminal := COALESCE(v_campaign.is_delete, false)\n    OR (v_campaign.schedule_end_date IS NOT NULL AND v_campaign.schedule_end_date <= now())\n    OR v_campaign.status = 'hoàn thành';\n\n  -- Hard terminal state wins over the ordinary pending-input race. No new\n  -- target may start after delete/end/explicit completion; an already-running\n  -- target is allowed to finish and the next finalize call completes cleanup.\n  IF v_hard_terminal THEN\n    IF v_source.id IS NOT NULL AND v_source.status <> 'stopped' THEN\n      UPDATE public.auto_campaign_data_group_sources\n      SET status = 'stopped',\n          stopped_at = COALESCE(stopped_at, now()),\n          stop_reason = COALESCE(stop_reason, CASE\n            WHEN COALESCE(v_campaign.is_delete, false) THEN 'campaign_deleted'\n            WHEN v_campaign.status = 'hoàn thành' THEN 'campaign_completed'\n            ELSE 'hard_end_reached'\n          END),\n          updated_at = now()\n      WHERE id = v_source.id;\n    END IF;\n\n    UPDATE public.auto_campaign_input_data\n    SET status = 'hoàn thành',\n        note = COALESCE(note, CASE\n          WHEN COALESCE(v_campaign.is_delete, false) THEN 'Chiến dịch đã bị xoá'\n          WHEN v_campaign.status = 'hoàn thành' THEN 'Chiến dịch đã hoàn thành'\n          ELSE 'Chiến dịch đã hết hạn'\n        END),\n        date_action = COALESCE(date_action, now())\n    WHERE campaign_id = v_campaign.id\n      AND COALESCE(is_delete, false) = false\n      AND status = 'chờ xử lý';\n    v_has_pending := false;\n\n    IF v_has_inflight THEN\n      RETURN jsonb_build_object(\n        'completed', false,\n        'status', v_campaign.status,\n        'reason', 'terminal_input_inflight'\n      );\n    END IF;\n\n    UPDATE public.auto_campaigns\n    SET status = 'hoàn thành',\n        note = COALESCE(NULLIF(btrim(COALESCE(p_note, '')), ''), note),\n        completed_at = COALESCE(completed_at, now()),\n        updated_at = now()\n    WHERE id = v_campaign.id;\n    RETURN jsonb_build_object(\n      'completed', true,\n      'status', 'hoàn thành',\n      'reason', CASE\n        WHEN COALESCE(v_campaign.is_delete, false) THEN 'campaign_deleted'\n        WHEN v_campaign.status = 'hoàn thành' THEN 'campaign_completed'\n        ELSE 'hard_end_reached'\n      END\n    );\n  END IF;\n\n  -- Durable client pause wins every finalize race.\n  IF v_campaign.status = 'tạm dừng' THEN\n    RETURN jsonb_build_object(\n      'completed', false, 'status', v_campaign.status, 'reason', 'paused'\n    );\n  END IF;\n  IF v_has_inflight THEN\n    RETURN jsonb_build_object(\n      'completed', false, 'status', v_campaign.status, 'reason', 'input_inflight'\n    );\n  END IF;\n\n  IF v_has_pending THEN\n    v_status := 'chờ xử lý';\n    v_reason := 'pending_input_raced';\n    UPDATE public.auto_campaigns\n    SET status = v_status,\n        note = NULLIF(btrim(COALESCE(p_note, '')), ''),\n        completed_at = NULL,\n        updated_at = now()\n    WHERE id = v_campaign.id AND status <> 'tạm dừng';\n  ELSIF v_source.id IS NOT NULL AND v_source.status IN ('baselining', 'active')\n    AND v_before_hard_end THEN\n    v_status := 'chờ xử lý';\n    v_reason := 'active_source_waiting';\n    UPDATE public.auto_campaigns\n    SET status = v_status,\n        note = 'Chờ data mới',\n        completed_at = NULL,\n        updated_at = now()\n    WHERE id = v_campaign.id AND status <> 'tạm dừng';\n  ELSE\n    v_status := 'hoàn thành';\n    v_reason := CASE\n      WHEN COALESCE(v_campaign.is_delete, false) THEN 'campaign_deleted'\n      WHEN NOT v_before_hard_end THEN 'hard_end_reached'\n      WHEN v_source.id IS NULL THEN 'source_missing'\n      ELSE 'source_stopped_and_drained'\n    END;\n    UPDATE public.auto_campaigns\n    SET status = v_status,\n        note = COALESCE(NULLIF(btrim(COALESCE(p_note, '')), ''), note),\n        completed_at = COALESCE(completed_at, now()),\n        updated_at = now()\n    WHERE id = v_campaign.id AND status <> 'tạm dừng';\n  END IF;\n\n  SELECT status INTO v_status\n  FROM public.auto_campaigns\n  WHERE id = v_campaign.id;\n  RETURN jsonb_build_object(\n    'completed', v_status = 'hoàn thành',\n    'status', v_status,\n    'reason', v_reason\n  );\nEND;\n$function$\n",
+   "md5": "95f144610acbce2496c29e46e28e1ef6",
+   "sig": "aka_agent_internal_finalize_data_group_campaign_v219(bigint,bigint,bigint,text)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION private.aka_agent_assert_request_ownership(p_staff_id bigint DEFAULT NULL::bigint, p_account_id bigint DEFAULT NULL::bigint, p_campaign_id bigint DEFAULT NULL::bigint)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE v_staff bigint := private.aka_agent_staff_scope_for_request();\nBEGIN\n IF v_staff IS NULL THEN RETURN true; END IF;\n IF v_staff <= 0 OR (p_staff_id IS NOT NULL AND p_staff_id IS DISTINCT FROM v_staff) THEN\n   RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='desktop_staff_scope_denied';\n END IF;\n -- Preserve each caller's existing not-found/cleanup semantics.\n IF p_account_id IS NOT NULL AND EXISTS(SELECT 1 FROM public.auto_accounts WHERE id=p_account_id AND staff_id IS DISTINCT FROM v_staff) THEN\n   RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='desktop_account_scope_denied'; END IF;\n IF p_campaign_id IS NOT NULL AND EXISTS(SELECT 1 FROM public.auto_campaigns WHERE id=p_campaign_id AND staff_id IS DISTINCT FROM v_staff) THEN\n   RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='desktop_campaign_scope_denied'; END IF;\n RETURN true;\nEND;\n$function$\n",
+   "md5": "31494192d0a18efeafa4fb0296008230",
+   "sig": "private.aka_agent_assert_request_ownership(bigint,bigint,bigint)"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION private.aka_agent_defer_data_group_baseline_route(p_source_id bigint, p_batch_id bigint, p_group_revision bigint, p_apply_baseline_note boolean)\n RETURNS bigint\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_source record;\n  v_job_id bigint;\nBEGIN\n  SELECT source.id, source.group_id, source.staff_id, source.organization_id\n  INTO v_source\n  FROM public.auto_campaign_data_group_sources AS source\n  WHERE source.id = p_source_id;\n  IF NOT FOUND OR NOT private.aka_agent_data_group_route_async(v_source.organization_id) THEN\n    RETURN NULL;\n  END IF;\n  INSERT INTO private.auto_data_group_route_jobs (\n    kind, group_id, source_id, batch_id, group_revision, staff_id, organization_id, apply_baseline_note, source_ids\n  ) VALUES (\n    'baseline', v_source.group_id, v_source.id, p_batch_id, p_group_revision, v_source.staff_id,\n    v_source.organization_id, COALESCE(p_apply_baseline_note, false), ARRAY[v_source.id]\n  )\n  RETURNING id INTO v_job_id;\n  RETURN v_job_id;\nEND;\n$function$\n",
+   "md5": "5ddf3bee9fd1fd67ba1beaf37c3cb07d",
+   "sig": "private.aka_agent_defer_data_group_baseline_route(bigint,bigint,bigint,boolean)"
+  }
+ ],
+ "read_at": "2026-12-04 15:36"
+}

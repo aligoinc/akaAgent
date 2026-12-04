@@ -100,7 +100,8 @@ LANGUAGE plpgsql
 SET search_path TO 'pg_catalog', 'public'
 AS $$
 DECLARE
-  v_today date := private.aka_agent_vn_today();
+  -- Tính tại chỗ (không gọi hàm private): trigger chạy bằng quyền của người cập nhật dòng.
+  v_today date := (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
 BEGIN
   IF OLD.status = 'stopped' AND NEW.status IN ('baselining', 'active')
     AND (NEW.sync_once OR (NEW.sync_end_date IS NOT NULL AND NEW.sync_end_date < v_today))
