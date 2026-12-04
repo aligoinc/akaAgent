@@ -283,6 +283,22 @@ function decorate(text, truth) {
     const words = out.split(' '); const i = Math.floor(rnd() * words.length); const up = chance(0.5)
     words[i] = up ? words[i].toLocaleUpperCase('vi-VN') : words[i].toLocaleLowerCase('vi-VN'); out = words.join(' '); applied.push(up ? 'một từ HOA' : 'một từ thường')
   }
+  if (t.last && chance(0.05)) {
+    // Chữ cuối kéo dài ("Yếnn", "LINHHH"): tên có họ vẫn tách như tên gốc.
+    const words = out.split(' ')
+    const lastChar = w => Array.from(w).pop() || ''
+    const can = words.map((w, i) => i).filter(i => {
+      const w = words[i]; const c = lastChar(w)
+      return Array.from(w).length >= 2 && /\p{L}/u.test(c) && oracleSyllable(w) && !oracleSyllable(w + c) && !O.notElongated.has((w + c).toLocaleLowerCase('vi-VN'))
+    })
+    if (can.length) {
+      const i = pick(can); const c = lastChar(words[i])
+      // Nguyên âm có dấu thanh cuối từ đôi khi kéo dài bằng chính nó không dấu ("Tú" -> "Túuu").
+      const plain = oracleNoTone(c)
+      const add = plain !== c.toLocaleLowerCase('vi-VN') && chance(0.5) ? plain : c
+      words[i] = words[i] + add + (chance(0.3) ? add : ''); out = words.join(' '); applied.push('kéo dài chữ cuối')
+    }
+  }
   if (chance(0.1)) { const h = pick(HONORIFIC); out = `${h} ${out}`; applied.push(`danh xưng ${h}`) } else if (chance(0.04)) { const h = pick(HONORIFIC); out = `${h} ${pick(['-', '|', '–'])} ${out}`; applied.push(`danh xưng gạch ${h}`) }
   if (chance(0.06)) { out = `${out} ${pick(TAGS)}`; applied.push('đuôi') }
   if (chance(0.05)) { if (chance(0.5)) { const j = pick(JOB_PREFIX); out = `${j} ${out}`; applied.push(`nghề đầu ${j}`) } else { const j = pick(JOB_SUFFIX); out = `${out} ${j}`; applied.push(`nghề cuối ${j}`) } }
@@ -293,6 +309,7 @@ function decorate(text, truth) {
   if (chance(0.06)) { out = out.replace(/ /g, () => pick(['  ', '\t', ' ', ' '])); applied.push('khoảng trắng') }
   if (chance(0.05)) { out = `  ${out}  `; applied.push('cách đầu cuối') }
   if (chance(0.04)) { out = `${out}.`; applied.push('dấu chấm cuối') }
+  if (/[Đđ]/.test(out) && chance(0.08)) { out = out.replace(/Đ/g, '\u00d0').replace(/đ/g, '\u00f0'); applied.push('Ð thay Đ') }
   if (chance(0.05)) { out = out.normalize('NFD'); applied.push('NFD') }
   return { text: out, truth: t, applied }
 }
@@ -323,7 +340,7 @@ const listFrom = (name) => {
 const O = {
   surnames: listFrom('SURNAMES'), compound: listFrom('COMPOUND_SURNAMES'), strong: listFrom('STRONG_SURNAMES'), strongGiven: listFrom('STRONG_ALSO_GIVEN'), unmarkedAmbiguous: listFrom('UNMARKED_AMBIGUOUS_SURNAMES'), unmarkedMiddleGiven: listFrom('UNMARKED_MIDDLE_GIVEN_SURNAMES'), givenLike: listFrom('GIVEN_LIKE_SURNAMES'), femaleGiven: listFrom('FEMALE_GIVEN_SURNAMES'), notGivenSurnames: listFrom('NOT_GIVEN_SURNAMES'), unmarkedHead: listFrom('UNMARKED_HEAD_SURNAMES'), abbr: listFrom('SURNAME_ABBREVIATIONS'), weak: listFrom('WEAK_SURNAMES'),
   western: listFrom('WESTERN_MIDDLE'), twoWordLast: listFrom('TWO_WORD_GIVEN_LAST'), honorifics: listFrom('HONORIFICS'), midHonorifics: listFrom('MID_HONORIFICS'), titles: listFrom('JOB_TITLES'), notTitles: listFrom('NOT_JOB_TITLES'), headOnlyTitles: listFrom('HEAD_ONLY_TITLES'), tags: listFrom('TRAILING_TAGS'), unmarkedTags: listFrom('UNMARKED_TRAILING_TAGS'),
-  business: listFrom('BUSINESS_WORDS'), placeholder: listFrom('PLACEHOLDER_NAME'), places: listFrom('PLACE_TAILS'), unmarkedPlaces: listFrom('UNMARKED_PLACE_TAILS'), notGivenSingle: listFrom('NOT_GIVEN_SINGLE')
+  business: listFrom('BUSINESS_WORDS'), placeholder: listFrom('PLACEHOLDER_NAME'), places: listFrom('PLACE_TAILS'), unmarkedPlaces: listFrom('UNMARKED_PLACE_TAILS'), notGivenSingle: listFrom('NOT_GIVEN_SINGLE'), notElongated: listFrom('NOT_ELONGATED')
 }
 /** Âm tiết tiếng Việt viết không dấu, viết lại theo cấu tạo (phụ âm đầu, âm đệm, nguyên âm, phụ âm cuối). */
 function oracleSyllable(word) {
@@ -348,6 +365,8 @@ function oracleInvisible(ch) {
 }
 function oracleClean(raw) {
   let text = (typeof raw === 'string' ? raw : raw == null ? '' : String(raw)).normalize('NFC')
+  // Ð / ð (eth) gõ thay Đ / đ.
+  text = Array.from(text).map(ch => (ch === '\u00d0' ? '\u0110' : ch === '\u00f0' ? '\u0111' : ch)).join('')
   // a. ký tự ẩn xoá hẳn; b. nháy cong thành '; c. bỏ link, email.
   text = Array.from(text).filter(ch => !oracleInvisible(ch)).map(ch => ('‘’ʼ´`'.includes(ch) ? "'" : ch)).join('')
   text = text.split(/(\s+)/).map(tok => (/:\/\//.test(tok) || /^www\./i.test(tok) || /^\S+@\S+\.\S+$/.test(tok) ? ' ' : tok)).join('')
@@ -401,6 +420,8 @@ function oracleClean(raw) {
 }
 /** Chức danh nghề: khớp bỏ dấu, trừ cụm có dấu là tên / từ khác ("Diệu Dương"). */
 const oracleIsTitle = part => O.titles.has(stripMarks(part).toLowerCase().split('.').join('')) && !O.notTitles.has(part.toLocaleLowerCase('vi-VN').split('.').join(''))
+// Bỏ dấu thanh (huyền, sắc, ngã, hỏi, nặng), giữ dấu chữ (ư, ơ, â, ă, ê, ô): "ú" -> u, "ữ" -> ư.
+const oracleNoTone = c => c.normalize('NFD').replace(/[\u0300\u0301\u0303\u0309\u0323]/gu, '').normalize('NFC').toLocaleLowerCase('vi-VN')
 function oracleSplit(raw, assumeMarked = false) {
   const cleaned = oracleClean(raw)
   // 2. Tên giữ chỗ.
@@ -433,6 +454,37 @@ function oracleSplit(raw, assumeMarked = false) {
   }
   // 3a. "Ý" / "Y" đứng cuối là tên một chữ, không phải chữ viết tắt: bỏ dấu chấm.
   if (['Y.', 'Ý.', 'y.', 'ý.'].includes(words[words.length - 1])) words[words.length - 1] = words[words.length - 1].slice(0, -1)
+  // 3a2. Chữ cuối kéo dài ("Yếnn", "Linhh"): từ không phải âm tiết, bỏ các chữ lặp ở cuối thì thành âm tiết từ 2 chữ cái (không phải "Lee",
+  // "Boo"...); tách bản đã bỏ, chỉ nhận khi ra tên có họ.
+  {
+    const shrink = w => {
+      if (O.notElongated.has(w.toLocaleLowerCase('vi-VN'))) return w
+      // Bỏ từng chữ lặp ở cuối, lấy âm tiết dài nhất ("Huuu" -> Huu, không phải Hu).
+      const chars = Array.from(w)
+      const low = i => (chars[i] || '').toLocaleLowerCase('vi-VN')
+      const lastLow = low(chars.length - 1)
+      if (!/\p{L}/u.test(lastLow)) return w
+      let start = chars.length - 1
+      while (start > 0 && low(start - 1) === lastLow) start -= 1
+      // Nguyên âm không dấu thanh lặp sau chính nó có dấu thanh ("Túuuu", "Thịi"): bỏ cả dãy lặp, ra "Tú", "Thị".
+      const prev = low(start - 1)
+      if (start >= 2 && prev !== lastLow && oracleNoTone(prev) === lastLow) {
+        const toned = chars.slice(0, start).join('')
+        return oracleSyllable(toned) ? toned : w
+      }
+      if (oracleSyllable(w)) return w
+      for (let n = chars.length - 1; n >= Math.max(2, start + 1); n -= 1) {
+        const short = chars.slice(0, n).join('')
+        if (oracleSyllable(short)) return short
+      }
+      return w
+    }
+    const shrunk = words.map(shrink)
+    if (shrunk.some((w, i) => w !== words[i])) {
+      const r = oracleSplit(shrunk.join(' '), assumeMarked)
+      if (r.kind === 'surname_first' || r.kind === 'surname_last') return r
+    }
+  }
   // 3b. Tên tỉnh / thành phố ở cuối (3 rồi 2 từ, lặp; chữ thường có dấu, tên trong UNMARKED_PLACE_TAILS nhận cả không dấu): tách phần còn lại
   // (1 tới 3 từ), chỉ nhận khi ra tên người: có họ, hoặc một âm tiết không nằm trong NOT_GIVEN_SINGLE. Còn lại một họ phổ biến thì không bỏ.
   // Có tên tỉnh mà phần trước không nhận ra tên người: giữ cả tên (sau bước đổi hoa / thường).
@@ -489,7 +541,13 @@ function oracleSplit(raw, assumeMarked = false) {
   // "Mẹ" giữa tên (ghi chú "mẹ bé ..."): phần trước "Mẹ" (1 tới 3 từ) ra tên có họ thì lấy phần đó, không thì giữ cả tên.
   const mom = words.findIndex((w, i) => i > 0 && w.toLocaleLowerCase('vi-VN') === 'mẹ')
   if (mom > 0) {
-    const r = mom <= 3 ? oracleSplit(words.slice(0, mom).join(' '), assumeMarked) : null
+    const part = words.slice(0, mom).join(' ')
+    let r = mom <= 3 ? oracleSplit(part, assumeMarked) : null
+    // Phần trước "Mẹ" viết không dấu: "Mẹ" có dấu nên so họ như tên có dấu ("Phan Trinh Mẹ Bin" -> Trinh).
+    if (r && !r.kind.startsWith('surname') && !assumeMarked && stripMarks(part) === part) {
+      const m = oracleSplit(part, true)
+      if (m.kind.startsWith('surname')) r = m
+    }
     return r && r.kind.startsWith('surname') ? r : whole(joined)
   }
   // 5. Một từ.
@@ -621,12 +679,22 @@ function checkSplit(label, raw, opts = {}) {
     expect('S5 không tách thì Họ / Tên đệm trống', !parts.middle && !parts.last, `${label} ${show(parts)}`)
   }
   // S2: mọi từ của kết quả lấy từ tên đã làm sạch.
-  // "Ý." / "Y." cuối tên ra Tên "Ý" / "Y" (bỏ dấu chấm), không phải thêm chữ.
+  // "Ý." / "Y." cuối tên ra Tên "Ý" / "Y" (bỏ dấu chấm), không phải thêm chữ. Từ kéo dài chữ cuối ("Yếnn") ra từ đã bỏ chữ lặp ("Yến").
   const pool = fold(cleaned).split(' ').map(w => (/^[yý]\.$/.test(w) ? w.slice(0, -1) : w))
   const used = [parts.last, parts.middle, parts.first].join(' ').split(' ').filter(Boolean).map(fold)
   if (parts.kind !== 'kept_whole' && parts.kind !== 'no_surname') {
-    const counts = new Map(); pool.forEach(w => counts.set(w, (counts.get(w) || 0) + 1))
-    const ok = used.every(w => { const c = counts.get(w) || 0; if (!c) return false; counts.set(w, c - 1); return true })
+    const left = pool.slice()
+    const fromPool = (w, p) => {
+      if (p === w) return true
+      const c = Array.from(w).pop()
+      const plain = c ? oracleNoTone(c) : ''
+      return Boolean(c) && p.startsWith(w) && Array.from(p.slice(w.length)).every(x => x === c || x === plain)
+    }
+    const ok = used.every(w => {
+      const i = left.findIndex(p => p === w) >= 0 ? left.findIndex(p => p === w) : left.findIndex(p => fromPool(w, p))
+      if (i < 0) return false
+      left.splice(i, 1); return true
+    })
     expect('S2 không tự thêm chữ', ok, `${label} ${show(raw)} -> ${show(parts)}`)
   }
   // Bỏ qua tên tách ra không dấu mà tên gốc có dấu: tách lại thì mất tên tỉnh có dấu đi kèm ("Phan Trinh Sài Gòn" -> Phan / Trinh).
@@ -640,6 +708,7 @@ function checkSplit(label, raw, opts = {}) {
   if (typeof raw === 'string' && raw.length < 300 && !opts.noVariants) {
     const variants = [
       ['NFD', raw.normalize('NFD')],
+      ['Ð thay Đ', raw.replace(/Đ/g, '\u00d0').replace(/đ/g, '\u00f0')],
       ['khoảng trắng', raw.replace(/ /g, '  \t')],
       ['NBSP', raw.replace(/ /g, ' ')],
       ['ký tự 0 rộng', raw.replace(/(\p{L})(\p{L})/u, `$1${pick(ZW)}$2`)],

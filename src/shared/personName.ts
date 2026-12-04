@@ -99,7 +99,7 @@ const BUSINESS_WORDS = new RegExp('(?:^|\\s)(shop|spa|store|bđs|bds|cty|tnhh|sa
   + 'hoa tươi|du học|xklđ|xkld|sữa|gỗ|nhập khẩu|cứu hộ|phụ kiện|bách hóa|bách hoá|'
   + 'gia dụng|tín dụng|phòng vé|chuyển nhượng|rèm|cấp nước|cung cấp|lọc nước|vận tải|gạch|đào tạo|tiếng anh|tiếng trung|chủ mới|sửa nhà|'
   + 'quần áo|rượu|hoa quả|cà phê|áo dài|gạo|số đẹp|sàn|cơm|vải|nhựa|trả góp|lao động|cung ứng|'
-  + '(?<!(?:văn|thị)\\s)(?:dạy|đất)|địa ốc|căn hộ|thương mại|nhà thuốc|gym|chụp ảnh|nối mi|âm nhạc|npp|dvdl|quê hương)(?=\\s|$)', 'iu')
+  + '(?<!(?:văn|thị)\\s)(?:dạy|đất)|địa ốc|căn hộ|thương mại|nhà thuốc|gym|chụp ảnh|nối mi|âm nhạc|npp|dvdl|quê hương|hộ chiếu|visa)(?=\\s|$)', 'iu')
 /** Tên giữ chỗ không phải tên người (so trên chữ đã bỏ dấu, chữ thường): "Khách hàng 05872", "Người dùng Facebook", "Tài khoản bị khóa" (Zalo). */
 const PLACEHOLDER_NAME = /^(khach hang|khach|kh|nguoi dung|nguoi dung facebook|nguoi dung zalo|facebook user|zalo user|user|unknown|no name|noname|khong ten|chua co ten|tai khoan ngung hoat dong|tai khoan bi khoa|tai khoan da bi xoa)( \d+)?$/
 // Viết bằng RegExp(...): tsconfig.web.json không đặt target nên không nhận cờ u trong biểu thức viết thẳng.
@@ -141,6 +141,8 @@ function removeBracketed(text: string): string {
  */
 export function cleanPersonName(raw: unknown): string {
   let text = (typeof raw === 'string' ? raw : raw == null ? '' : String(raw)).normalize('NFC')
+  // Chữ Ð / ð (eth, gõ thay Đ / đ ở một số bộ gõ / bảng mã cũ: "Nguyễn Văn Ðạt") đổi về Đ / đ.
+  text = text.replace(/Ð/g, 'Đ').replace(/ð/g, 'đ')
   text = text.replace(INVISIBLE_CHAR, '').replace(CURLY_APOSTROPHE, "'").replace(LINK_OR_EMAIL, ' ')
   text = removeBracketed(text)
   const pieces = text.split(/\s[-|–—_/]\s|\s?\|\s?|[,;]/)
@@ -180,6 +182,34 @@ function isPlaceholderCleaned(text: string): boolean {
 }
 
 const isNumberWord = (word: string): boolean => !HAS_LETTER.test(word)
+
+/** Từ chữ cuối kéo dài ("Yếnn", "Linhh", "Anhhh", "Nhii"): từ không phải âm tiết thì bỏ dần chữ lặp ở cuối, lấy âm tiết dài nhất từ hai chữ
+ * cái ("Huuu" -> Huu). Chữ lặp là nguyên âm không dấu thanh đứng sau chính nguyên âm đó có dấu thanh thì bỏ cả ("Túuuu" -> Tú, không
+ * phải "Túu"; "Lưuu" vẫn ra Lưu vì ư khác u). Không làm với tên tiếng Anh, chữ viết tắt hay gặp ("Lee", "Lynn", "Matt", "Acc"). */
+const NOT_ELONGATED = new Set(['lee', 'boo', 'bee', 'see', 'tee', 'zoo', 'too', 'moo', 'coo', 'acc', 'lynn', 'matt', 'mee', 'vee', 'micc'])
+const TONE_MARKS = /[\u0300\u0301\u0303\u0309\u0323]/gu
+const withoutTone = (char: string): string => char.normalize('NFD').replace(TONE_MARKS, '').normalize('NFC').toLocaleLowerCase('vi-VN')
+const collapseElongated = (word: string): string => {
+  if (NOT_ELONGATED.has(word.toLocaleLowerCase('vi-VN'))) return word
+  const chars = Array.from(word)
+  const low = (index: number): string => (chars[index] ?? '').toLocaleLowerCase('vi-VN')
+  const last = low(chars.length - 1)
+  if (!HAS_LETTER.test(last)) return word
+  let start = chars.length - 1
+  while (start > 0 && low(start - 1) === last) start -= 1
+  const before = low(start - 1)
+  // Nguyên âm có dấu thanh rồi chính nó không dấu thanh không có trong tiếng Việt ("Túu", "Thịi"), kể cả khi trông như âm tiết.
+  if (start >= 2 && before !== last && withoutTone(before) === last) {
+    const toned = chars.slice(0, start).join('')
+    return isSyllable(toned) ? toned : word
+  }
+  if (isSyllable(word)) return word
+  for (let size = chars.length - 1; size >= Math.max(2, start + 1); size -= 1) {
+    const short = chars.slice(0, size).join('')
+    if (isSyllable(short)) return short
+  }
+  return word
+}
 
 export function splitPersonName(raw: unknown): PersonNameParts {
   return splitName(raw, false)
@@ -223,6 +253,12 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
     }
   }
   words = words.slice(from, to)
+  // Chữ cuối kéo dài ("Võ Phi Yếnn", "Đoàn Mai Linhh"): tách bản đã bỏ chữ lặp, chỉ nhận khi ra tên có họ; còn lại làm như cũ, giữ đúng chữ khách viết.
+  const collapsed = words.map(collapseElongated)
+  if (collapsed.some((item, index) => item !== words[index])) {
+    const parts = splitName(collapsed.join(' '), assumeMarks)
+    if (parts.kind === 'surname_first' || parts.kind === 'surname_last') return parts
+  }
   // "Ý" / "Y" đứng cuối (sau khi bỏ đuôi) là tên một chữ, không phải chữ viết tắt: bỏ dấu chấm ("Nguyễn Như Ý.", "Lê Công Ý. 1990" -> Ý).
   if (/^[YÝyý]\.$/.test(words[words.length - 1] ?? '')) words[words.length - 1] = (words[words.length - 1] ?? '').slice(0, -1)
   // Tên tỉnh / thành phố ở cuối (3 hoặc 2 từ, có thể hai nơi liền nhau): tách phần còn lại khi phần đó từ 1 tới 3 từ và ra tên người
@@ -289,8 +325,15 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
   // đó, không thì giữ cả tên (không lấy tên bé làm Tên).
   const motherAt = words.findIndex((item, index) => index > 0 && lower(item) === 'mẹ')
   if (motherAt > 0) {
-    const before = motherAt <= 3 ? splitName(words.slice(0, motherAt).join(' '), assumeMarks) : null
-    return before && (before.kind === 'surname_first' || before.kind === 'surname_last') ? before : keepWhole()
+    const hasSurname = (parts: PersonNameParts | null): boolean => Boolean(parts && (parts.kind === 'surname_first' || parts.kind === 'surname_last'))
+    const beforeText = words.slice(0, motherAt).join(' ')
+    let before = motherAt <= 3 ? splitName(beforeText, assumeMarks) : null
+    // Phần trước "Mẹ" không dấu: người viết có dùng dấu ("Mẹ"), thử so họ có dấu ("Phan Trinh Mẹ Bin" -> Trinh, không phải họ Trịnh).
+    if (before && !hasSurname(before) && !assumeMarks && stripMarks(beforeText) === beforeText) {
+      const marked = splitName(beforeText, true)
+      if (hasSurname(marked)) before = marked
+    }
+    return before && hasSurname(before) ? before : keepWhole()
   }
   if (words.length === 1) return { first: at(0), middle: '', last: '', kind: 'single' }
   if (words.length > 5) return keepWhole()
