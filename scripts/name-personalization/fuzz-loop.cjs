@@ -868,8 +868,8 @@ if (REAL) {
     realCount++
     if (parts) realKinds[parts.kind] = (realKinds[parts.kind] || 0) + 1
     if (i % 3 === 0) checkPaths(`thật:${source}`, name, pool[Math.floor(rnd() * pool.length)][1])
-    // Tên giữ chỗ (SĐT, email, link, "Khách hàng 05872") không được thành Tên.
-    if (parts && /^[+\d\s.\-()]+$|@\S+\.|:\/\/|^\s*kh[aá]ch\s*h[aà]ng\s*\d+\s*$|ng[ưu][ờo]i d[ùu]ng (facebook|zalo)/i.test(String(name))) {
+    // Tên giữ chỗ (cả ô là SĐT, email, link, "Khách hàng 05872") không được thành Tên. Chữ "@..." của tên bị cắt không phải email.
+    if (parts && /^[+\d\s.\-()]+$|^\s*[^\s@]+@[^\s@.]+\.[^\s@]+\s*$|^\s*\S*:\/\/\S*\s*$|^\s*kh[aá]ch\s*h[aà]ng\s*\d+\s*$|ng[ưu][ờo]i d[ùu]ng (facebook|zalo)/i.test(String(name))) {
       expect('S13 tên giữ chỗ (SĐT, email, link, khách hàng N) ra Tên trống', parts.first === '', `thật:${source} ${show(name)} -> ${show(parts)}`)
     }
     // Danh xưng không phải tên ("Chị Lan", "Em Ngọc", "A Hùng") không nằm trong Tên.
