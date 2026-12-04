@@ -69,6 +69,10 @@ const JOB_TITLES = new Set(['bac si', 'bac sy', 'bs', 'duoc si', 'ds', 'nha si',
   'nha sy', 'duoc sy', 'ca sy', 'nghe sy', 'nhac sy', 'thac sy', 'tien sy'])
 /** Chức danh chỉ bỏ khi đứng đầu tên: ở cuối tên là tên người ("Đinh Tiến Sỹ" là anh Tiến Sỹ, "Tiến Sĩ Xiêm" là tiến sĩ Xiêm). */
 const HEAD_ONLY_TITLES = new Set(['tien si', 'tien sy'])
+/** Viết có dấu trùng chức danh khi bỏ dấu nhưng là tên / từ khác ("Bùi Diệu Dương" không phải điều dưỡng, "Ký Sự", "Hòa Hậu"). */
+const NOT_JOB_TITLES = new Set(['diệu dương', 'ký sự', 'hòa hậu', 'hoà hậu', 'đs'])
+const isJobTitle = (part: string): boolean => JOB_TITLES.has(stripMarks(part).toLowerCase().replace(/\./g, ''))
+  && !NOT_JOB_TITLES.has(part.toLocaleLowerCase('vi-VN').replace(/\./g, ''))
 const TRAILING_TAGS = new Set(['hn', 'hcm', 'sg', 'dn', 'hp', 'ct', 'agent', 'sale', 'sales', 'ceo', 'manager', 'admin', 'official', 'tv', 'vip'])
 /** Đuôi gắn thêm chỉ nhận khi viết không dấu ("Lâm It" là dân IT, "Lu Ít" là tên). */
 const UNMARKED_TRAILING_TAGS = new Set(['it'])
@@ -145,7 +149,7 @@ export function cleanPersonName(raw: unknown): string {
   const onlyTitles = (piece: string): boolean => {
     const items = piece.replace(NOT_NAME_CHAR, ' ').split(/\s+/).filter(Boolean).map(item => lower(item).replace(/\./g, ''))
     for (let index = 0; index < items.length;) {
-      const size = [3, 2, 1].find(length => index + length <= items.length && JOB_TITLES.has(stripMarks(items.slice(index, index + length).join(' '))))
+      const size = [3, 2, 1].find(length => index + length <= items.length && isJobTitle(items.slice(index, index + length).join(' ')))
         ?? (HONORIFICS.has(items[index] ?? '') ? 1 : 0)
       if (!size) return false
       index += size
@@ -198,7 +202,7 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
       if (to - from <= length) continue
       const part = atEnd ? words.slice(to - length, to) : words.slice(from, from + length)
       const key = stripMarks(part.join(' ')).toLowerCase().replace(/\./g, '')
-      if (JOB_TITLES.has(key) && !(atEnd && HEAD_ONLY_TITLES.has(key))) return length
+      if (isJobTitle(part.join(' ')) && !(atEnd && HEAD_ONLY_TITLES.has(key))) return length
     }
     return 0
   }
@@ -395,6 +399,13 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
     && inList(second, STRONG_SURNAMES) && inList(at(2), WESTERN_MIDDLE) && secondSurnameSure
     && !headIn(STRONG_SURNAMES) && !inList(head, WESTERN_MIDDLE) && words.every(isSyllable)) {
     return named({ first: head, middle: words.slice(2).join(' '), last: second, kind: 'surname_last' })
+  }
+  // Tên hai chữ rồi hai họ, họ cuối không làm tên ("Kim Loan Võ Nguyễn", "Phương Anh Đặng Đỗ" -> Kim Loan, Phương Anh): thứ tự Tây như
+  // "Loan Nguyễn Trần". Chỉ khi có dấu; chữ đầu là họ phổ biến, hay một trong hai chữ đầu là họ phổ biến / Văn / Thị, thì làm như cũ.
+  if (words.length === 4 && withMarks && !headIn(STRONG_SURNAMES) && inList(at(2), STRONG_SURNAMES) && !inList(at(2), STRONG_ALSO_GIVEN)
+    && inList(tail, NOT_GIVEN_SURNAMES) && !inList(second, STRONG_SURNAMES) && !inList(head, WESTERN_MIDDLE) && !inList(second, WESTERN_MIDDLE)
+    && words.every(isSyllable)) {
+    return named({ first: `${head} ${second}`, middle: at(2), last: tail, kind: 'surname_last' })
   }
   // Họ hiếm hay làm tên đứng trước một họ phổ biến, tên ba chữ: tên đứng trước họ ("Hùng Trần Đức" -> Hùng).
   if (words.length === 3 && headIn(GIVEN_LIKE_SURNAMES) && inList(second, STRONG_SURNAMES) && secondSurnameSure && words.every(isSyllable)) {
