@@ -5,6 +5,7 @@ import { CloseReason, ThreadType, ZaloApiError } from 'zca-js'
 import type { AttachmentSource, API } from 'zca-js'
 
 import type { AutoAccount, ZaloLoginQrEvent } from '../../shared/types'
+import { zaloLookupFriendship } from '../../shared/zaloLookupFriendship'
 import type { SupabaseService } from './supabase'
 import type {
   LocalRuntimeBindingRegistration,
@@ -2123,19 +2124,8 @@ export class ZaloLocalChatSyncService {
         )
         if (found.user) {
           const status = await this.zaloRuntime.getFriendRequestStatus(accountId, found.user.uid)
-          const friendship = {
-            isFriend: status.isFriend,
-            isRequested: status.isRequested,
-            isRequesting: status.isRequesting,
-            canSendFriendRequest: !status.isFriend && !status.isRequested && !status.isRequesting
-          }
-          const friendshipStatusCode = status.isFriend
-            ? 'friend'
-            : status.isRequesting
-              ? 'request_sent'
-              : status.isRequested
-                ? 'request_received'
-                : 'stranger'
+          // Cờ của Zalo mô tả người được tra; kết quả cho Chat mô tả tài khoản (xem zaloLookupFriendship).
+          const { friendship, friendshipStatusCode } = zaloLookupFriendship(status)
           this.publishEvent(accountId, 'account_users_snapshot', {
             source: 'lookup',
             users: [{
