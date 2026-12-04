@@ -60,7 +60,7 @@ tích của các bản đó tới 00:00 vẫn là lịch hôm qua, lượt nhậ
 + bỏ tích thì 00:00 đóng data sau ngày đầu (#784) tới khi cập nhật app.
 
 Đã apply 17:29:50 VN 04/12 theo yêu cầu ("apply luôn bây giờ đi", giữa giờ đông khách): PostgREST truy vấn schema 7,8 s, 2 lỗi 500 hết 3 s
-của Desktop, 0 lỗi 503. V717 p1 / p2 đã apply trước đó; p3 không cần chạy (V722 thay thân claim engine đã làm mới kế hoạch). Gỡ:
+của Desktop, 0 lỗi 503. V717 p1 / p2 đã apply trước đó; p3 không cần chạy (V722 thay thân claim engine đã làm mới kế hoạch), đã bỏ khỏi repo. Gỡ:
 `migrations/rollback_v722_campaign_next_day_start_claim.sql` (chiến dịch đã dời lịch giữ lịch đó).
 
 ## Giới hạn

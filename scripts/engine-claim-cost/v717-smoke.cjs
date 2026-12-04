@@ -103,9 +103,9 @@ async function main() {
     assert.ok(after.blocks.win.p90 * 3 < before.blocks.win.p90, 'đếm khung giờ: p90 giảm hơn 3 lần')
     pass('số khối mỗi lần gọi (chế độ mặc định) giảm (chi tiết ở dòng trên)')
 
-    // ---- Phiên cũ: đã chuyển generic plan TRƯỚC khi có chỉ mục thì giữ đường cũ tới khi mở phiên mới --------------------------------
+    // ---- Phiên cũ: đã chuyển generic plan TRƯỚC khi có chỉ mục thì giữ đường cũ tới khi mở phiên mới hoặc hàm được ghi lại ------------
     // (plancache giữ số liệu custom / generic cũ qua lần làm mới kế hoạch). Production: PostgREST mở lại mọi kết nối sau tối đa 30 phút
-    // (db-pool-max-lifetime 1800 giây), nên Desktop / App Server dùng chỉ mục mới chậm nhất 30 phút sau khi dựng; kết nối ChatApi theo pg.Pool.
+    // (db-pool-max-lifetime 1800 giây); phiên ChatApi qua Supavisor sống nhiều giờ. Ngày 04/12 V722 thay thân claim sau p2 nên đã ghi lại.
     {
       const r0 = psql(M('rollback_v717_engine_claim_cost_p2_input_pending_head_index')); assert.equal(r0.status, 0, r0.stderr)
       const big = matrix.head.filter(p => p[3].length === 0).slice(0, 40)
@@ -125,14 +125,14 @@ async function main() {
         console.log(`     phiên đã chạy 40 lần trước khi có chỉ mục: ${staleOld}/${stale.length} lần sau đó vẫn đi đường cũ; phiên mới: ${renewed.filter(x => x.indexes.includes(IDX2)).length}/${renewed.length} lần đi chỉ mục mới`)
         assert.ok(staleOld > 0, 'tái hiện được phiên cũ giữ generic plan')
         assert.ok(renewed.every(x => x.indexes.includes(IDX2)))
-        // Cách của p3: ALTER FUNCTION giữ nguyên chi phí ghi lại dòng pg_proc → phiên cũ biên dịch lại hàm ở lần gọi kế tiếp.
+        // Ghi lại dòng pg_proc (ALTER FUNCTION giữ nguyên giá trị; CREATE OR REPLACE như V722 cũng vậy) → phiên cũ biên dịch lại hàm.
         await db.query(`ALTER FUNCTION public.v717_head(bigint, timestamptz, uuid, bigint[]) COST 100`)
         const touched = (await capturePlans(old, 'phien-cu-sau-cham', async () => { for (const p of big) await old.query(`SELECT public.v717_head($1, $2, $3, $4)`, p) }))
           .filter(x => x.text.includes('FROM public.auto_campaign_input_data d'))
-        console.log(`     cùng phiên cũ sau ALTER FUNCTION … COST 100 (cách của p3): ${touched.filter(x => x.indexes.includes(IDX2)).length}/${touched.length} lần đi chỉ mục mới`)
+        console.log(`     cùng phiên cũ sau khi hàm được ghi lại (ALTER FUNCTION … COST 100): ${touched.filter(x => x.indexes.includes(IDX2)).length}/${touched.length} lần đi chỉ mục mới`)
         assert.ok(touched.length === big.length && touched.every(x => x.indexes.includes(IDX2)))
       } finally { await old.end() }
-      pass('phiên mở sau khi dựng chỉ mục luôn đi chỉ mục mới; phiên cũ đã chuyển generic giữ đường cũ cho tới khi hàm được ghi lại (p3) hoặc mở lại kết nối')
+      pass('phiên mở sau khi dựng chỉ mục luôn đi chỉ mục mới; phiên cũ đã chuyển generic giữ đường cũ cho tới khi hàm được ghi lại hoặc mở lại kết nối')
     }
 
     // ---- chạy lại / sổ migration / gỡ / apply lại ---------------------------------------------------------------------------
@@ -159,31 +159,6 @@ async function main() {
       const r = psql(M(name)); assert.equal(r.status, 0, r.stderr)
     }
     await db.query(`DELETE FROM supabase_migrations.schema_migrations`)
-    // ---- p3: chạm claim (ALTER FUNCTION … COST 100) trên bản claim nguyên văn production -------------------------------------------
-    {
-      const P3 = 'migration_v717_engine_claim_cost_p3_claim_plan_refresh'
-      const q = sql => db.query(sql).then(r => r.rows[0])
-      const before3 = await q(`SELECT md5(pg_get_functiondef(p.oid)) m, p.xmin::text x, p.proacl::text acl FROM pg_proc p WHERE p.oid = 'public.aka_agent_engine_claim_target_v1(jsonb)'::regprocedure`)
-      assert.equal(before3.m, '8d45e070990c03a5a98884f5660a19e6')
-      // Lúc này hai chỉ mục đã gỡ (bước trên) và sổ trống.
-      await db.query(`INSERT INTO supabase_migrations.schema_migrations VALUES ('20261204000003', ARRAY['x'], $1)`, [P3])
-      let r = psql(M(P3)); assert.notEqual(r.status, 0); assert.match(r.stderr, /đã có trong sổ migration/)
-      await db.query(`DELETE FROM supabase_migrations.schema_migrations`)
-      r = psql(M(P3)); assert.notEqual(r.status, 0); assert.match(r.stderr, /apply p2 trước/)
-      r = psql(M(P2)); assert.equal(r.status, 0, r.stderr)
-      r = psql(M(P3)); assert.equal(r.status, 0, r.stderr)
-      const after3 = await q(`SELECT md5(pg_get_functiondef(p.oid)) m, p.xmin::text x, p.proacl::text acl FROM pg_proc p WHERE p.oid = 'public.aka_agent_engine_claim_target_v1(jsonb)'::regprocedure`)
-      assert.equal(after3.m, before3.m); assert.equal(after3.acl, before3.acl); assert.notEqual(after3.x, before3.x)
-      r = psql(M('rollback_v717_engine_claim_cost_p3_claim_plan_refresh')); assert.equal(r.status, 0, r.stderr)
-      // Thân claim khác bản đọc 04/12 → dừng.
-      await db.query(`SET check_function_bodies = off`)
-      await db.query(FIX.functions['public.aka_agent_engine_claim_target_v1(jsonb)'].def.replace('-- V666:', '-- V666 (khác):'))
-      r = psql(M(P3)); assert.notEqual(r.status, 0); assert.match(r.stderr, /không còn là bản đọc 04\/12/)
-      await db.query(FIX.functions['public.aka_agent_engine_claim_target_v1(jsonb)'].def)
-      await db.query(`RESET check_function_bodies`)
-      r = psql(M('rollback_v717_engine_claim_cost_p2_input_pending_head_index')); assert.equal(r.status, 0, r.stderr)
-      pass('p3 trên claim nguyên văn production: chặn khi sổ đã có / chưa có p2 / thân claim khác; apply giữ nguyên thân (md5 8d45e070…), quyền, chỉ ghi lại dòng pg_proc; bản gỡ chạy được')
-    }
     // Chỉ mục INVALID do lần dựng bị ngắt: tạo một bản INVALID giả (đánh dấu indisvalid = false) → chạy lại bị chặn, gỡ rồi chạy lại được.
     await db.query(`CREATE INDEX ${IDX2} ON public.auto_campaign_input_data (campaign_id, (id + 0)) WHERE status = 'chờ xử lý' AND COALESCE(is_delete, false) = false`)
     await db.query(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = '${IDX2}'::regclass`)
@@ -220,16 +195,6 @@ async function schema(db) {
   await db.query(`ALTER TABLE public.auto_campaign_input_data ADD PRIMARY KEY USING INDEX auto_campaign_input_data_pkey`)
   await db.query(`ALTER TABLE public.auto_campaign_details ADD PRIMARY KEY USING INDEX auto_campaign_details_pkey`)
   await db.query(`ALTER TABLE public.auto_engine_target_runs ADD PRIMARY KEY USING INDEX auto_engine_target_runs_pkey`)
-  // Bản claim nguyên văn production (chỉ để kiểm p3 trên đúng md5 / quyền; không gọi): roles + quyền như production.
-  await db.query(`CREATE ROLE service_role NOLOGIN; CREATE ROLE aka_agent_chat_api NOLOGIN; CREATE ROLE aka_agent_desktop NOLOGIN`)
-  await db.query(`SET check_function_bodies = off`)
-  await db.query(CLAIM.def)
-  await db.query(`RESET check_function_bodies`)
-  await db.query(`REVOKE ALL ON FUNCTION public.aka_agent_engine_claim_target_v1(jsonb) FROM PUBLIC;
-    GRANT EXECUTE ON FUNCTION public.aka_agent_engine_claim_target_v1(jsonb) TO service_role, aka_agent_chat_api, aka_agent_desktop`)
-  const m = (await db.query(`SELECT md5(pg_get_functiondef(p.oid)) m, p.proacl::text acl FROM pg_proc p WHERE p.oid = 'public.aka_agent_engine_claim_target_v1(jsonb)'::regprocedure`)).rows[0]
-  assert.equal(m.m, '8d45e070990c03a5a98884f5660a19e6', 'claim cục bộ = md5 production')
-  assert.equal(m.acl, '{postgres=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_agent_desktop=X/postgres}')
 }
 
 // ---- Dữ liệu ------------------------------------------------------------------------------------------------------------------

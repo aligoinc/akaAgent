@@ -139,6 +139,7 @@
  },
  "p3": {
   "status": "không chạy, không cần",
+  "files": "migration + rollback p3 đã xoá khỏi repo 04/12/2026 theo yêu cầu (\"p3 nếu ko cần thì xoá được ko?\"), nhánh claude/v717-drop-p3; chưa từng apply, không có dòng sổ",
   "reason": "V722 (migration_v722_campaign_next_day_start_claim, phiên khác) apply lúc 17:29:49 VN (sổ 20261204102949), SAU p2 (17:14:31) và p1 (17:25:14): CREATE OR REPLACE claim (8d45e070… → c3f83e2a…) làm mọi phiên biên dịch lại claim; PostgREST mở lại cả bể kết nối 17:29:50–51 (70 kết nối). Đúng việc của p3.",
   "claim_after_v722": {
    "17:30:31-17:31:48 VN (ngay sau khi PostgREST mở lại bể)": {
