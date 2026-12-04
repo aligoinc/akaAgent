@@ -336,6 +336,18 @@ node scripts/engine-v2-facebook/v716-live-check.cjs --minutes 30 --likes 2
   ổn định qua các phiên.
 - Đã thử máy móc của script trên trang giả cục bộ (`--url`, chỉ dùng để thử script).
 
+Tự kiểm thêm 04/12 (anh: "Bạn hãy tự kiểm thử đi"; phiên cloud vẫn không có tài khoản Facebook, không có máy nào nối vào):
+
+- DOM Facebook thật mới trong `auto_desktop_diagnostic_doms` (chỉ đọc, tới 04/12): 2 trang chủ của hai tài khoản khác (một chụp sáng 04/12),
+  1 trang cá nhân, 2 trang nhóm. V716: 0 vi phạm. Trang chủ: chọn đúng bài, bấm đúng nút "Bày tỏ cảm xúc Thích về bài viết của …" của bài đó.
+  Trang nhóm / trang cá nhân đã lưu chỉ còn khung bài chưa vẽ (không có tên người đăng): V716 không chọn bài nào, bản đang chạy vẫn chọn
+  (lướt newsfeed chỉ chạy ở trang chủ nên không ảnh hưởng). DOM lưu chỉ giữ 1 bài đã vẽ mỗi trang chủ (Facebook gỡ bài ngoài màn hình).
+- `v716-smoke.cjs` 23/23; kiểm thử lặp hạt giống 19, 20, 21 (54 kịch bản mới) sạch cả ba vòng.
+- `v716-live-check.cjs` trên trang giả 12 phút: V716 không vi phạm (hết bài sau 3 phiên, 2 lần tải lại, 2 like, bỏ qua 1 bài đã thích);
+  bản đang chạy quay rỗng 65 / 131 vòng, chọn lại 4 bài, bấm "Gỡ Thích" một bài (script báo vi phạm, mã thoát 1).
+- Vẫn chưa kiểm được 3 điều chỉ Facebook thật trả lời được (đầu mục này): tải lại trang chủ trong cửa sổ ẩn, nhãn nút sau khi thích, độ ổn định
+  qua nhiều phiên.
+
 ### 9.3 Sau khi thử thật đạt
 
 Apply V716 (kiểm lại sổ ngay trước khi apply), ghi biên nhận, đo theo mục 4 trong 2–3 ngày, hỏi lại khách Quý.
