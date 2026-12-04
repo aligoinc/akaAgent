@@ -235,6 +235,20 @@ Mọi bước V1–V10 phải giữ đủ các quy tắc dưới đây; bài ki�
 
 Số lần thử tối đa cho một người nhận (anh hỏi 04/12/2026): trong một lượt tối đa 2 lần (lần đầu + 1 lần V5, chỉ khi lần đầu hỏng sớm); chưa gửi được thì về hàng đợi (NET01), tài khoản nghỉ 5 phút, lượt sau lấy lại đúng người đó trước (claim theo id); mỗi lần cộng 1 vào chuỗi lỗi liền, đủ 4 thì tạm dừng chiến dịch (khoảng 20–30 phút từ lần đầu). Chuỗi chỉ về 0 khi có lần gửi thành công, bấm Tiếp tục không xoá, nên nguyên nhân còn thì mỗi lần Tiếp tục chỉ thử thêm 1 lượt. Lượt về hàng đợi không tính hạn mức (`quota_effect = no_count`) và không có gì tới người nhận. Không thêm trần theo từng người nhận: lỗi thường do mạng máy chạy / video nặng, bỏ từng người thì cả danh sách thành thất bại.
 
+Lần đầu hỏng thì lần sau gửi được bao nhiêu (anh hỏi 04/12/2026; đo chỉ đọc, 14 ngày, chiến dịch Zalo có video, bước nhắn tin):
+
+| Lần đầu | Lần sau | Gửi được | Zalo trả lời người nhận không nhận (Z122…) | Hỏng lại |
+|---|---|---|---|---|
+| NET01 (lỗi mạng, cùng người nhận được lấy lại sau ~5,5–6,5 phút), ngoài tổ chức 2131 | 75 lượt (VPS 57, Desktop 12, Fly 6) | 64 (85%) | 6 | 5 |
+| NET01, tổ chức 2131 (Desktop, không nối được máy tệp Zalo qua IPv6) | 26 | 20 (77%) | 3 | 3 |
+| UNK01 hết hạn 180 giây (hôm nay đóng, V1 sẽ cho về hàng đợi); đo thay bằng người nhận kế tiếp của cùng tài khoản sau ≥ 5 phút, ngoài 2131 | 29 | 15 (52%) | 10 | 4 |
+| như trên, tổ chức 2131 | 45 | 10 (22%) | 5 | 30 |
+| Không tải được tệp từ kho (VPS) | 18 | 9 (50%) | 1 | 8 (theo tệp: một tệp 0 / 3) |
+
+Bỏ các ca Zalo trả lời người nhận không nhận (đường gửi vẫn chạy): lỗi mạng gửi lại được 91% (ngoài 2131 93%), hết hạn 180 giây ước 79% ngoài 2131 và 25% ở 2131.
+Thử lại ngay sau vài giây (V5) chưa đo được: hôm nay không có lượt nào thử lại ngay, các số trên là thử lại sau ≥ 5 phút. Ở 2131 lỗi đi thành đợt (người kế tiếp
+trong 5 phút sau một lần hết hạn chỉ 7 / 40 gửi được), nên gửi lại không chữa được máy này; phải sửa mạng máy khách (IPv6) và cho khách cập nhật bản Desktop mới.
+
 Từng trường hợp:
 
 | Trường hợp | Người nhận đã có | App làm | Có thể trùng? |
