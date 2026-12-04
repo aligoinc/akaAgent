@@ -14,7 +14,8 @@ import type { CampaignContentVariant, PreparedCampaignContent } from '../../shar
 import { plainTextToFormattedContent } from '../../shared/formattedContent'
 import type { CampaignContentPreparationOptions } from '../v2/runtime/blockHelpers'
 import { prepareCampaignContent } from '../../shared/campaignContentPreparation'
-import { renderCampaignTemplateText } from '../../shared/campaignContentTemplate'
+import { fillCampaignNameTokens, renderCampaignTemplateText, type CampaignNameSource } from '../../shared/campaignContentTemplate'
+import { splitPersonName } from '../../shared/personName'
 import { CAMPAIGN_MEDIA_TIMEOUT_CODE } from './campaignMediaExecution'
 import { stageCampaignEngagementSource, beginCampaignEngagementSend, abandonCampaignEngagementSend, type EngagementSendContext } from './zaloCampaignEngagement'
 import { browserRunLimitWaitNote } from '../../shared/browserRunLimits'
@@ -1030,6 +1031,11 @@ function isSchedulerConnectivityError(error: unknown): boolean {
  * with internal ifElse on extraSettings flags). Scheduler only orchestrates
  * scheduling, rate limits, and per-milestone logging.
  */
+/** Nguồn tên cho biến Tên / Họ / Tên đệm (như zaloNameSource của lõi engine). */
+function zaloCampaignNameSource(actionId: string): CampaignNameSource {
+  return actionId === 'zalo_message_phone' ? 'input_first' : 'target_first'
+}
+
 export class CampaignScheduler {
   private supabase: SupabaseService
   private webviewRegistry: WebviewRegistry
@@ -16183,7 +16189,9 @@ export class CampaignScheduler {
       mergedInputData,
       target as ZaloResolvedTarget | null,
       false,
-      businessNow
+      businessNow,
+      undefined,
+      'input_first'
     )
     return this.renderExternalSmsLegacyTokens(rendered, mergedInputData, target)
   }
@@ -17678,15 +17686,16 @@ export class CampaignScheduler {
     target?: ZaloResolvedTarget | null,
     formatted = false,
     businessNow?: Date,
-    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState }
+    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState },
+    nameSource?: CampaignNameSource
   ): string {
     if (formatted) {
       return transformFormattedContentText(
         template,
-        text => this.renderZaloTemplateText(text, inputData, target, businessNow, optOut)
+        text => this.renderZaloTemplateText(text, inputData, target, businessNow, optOut, nameSource)
       )
     }
-    return this.renderZaloTemplateText(template, inputData, target, businessNow, optOut)
+    return this.renderZaloTemplateText(template, inputData, target, businessNow, optOut, nameSource)
   }
 
   private renderZaloTemplateText(
@@ -17694,12 +17703,15 @@ export class CampaignScheduler {
     inputData: Record<string, unknown> | undefined,
     target?: ZaloResolvedTarget | null,
     businessNow?: Date,
-    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState }
+    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState },
+    nameSource?: CampaignNameSource
   ): string {
     return renderCampaignTemplateText(template, inputData, target, businessNow, {
       spin: text => this.renderSpinContent(text),
       phone: (...values) => this.firstNormalizedVietnamMobilePhone(...values),
-      ...(optOut ? { afterSpin: (text: string) => replaceStopMessagesLink(text, optOut.linkId, optOut.enabled, optOut.state) } : {})
+      ...(optOut ? { afterSpin: (text: string) => replaceStopMessagesLink(text, optOut.linkId, optOut.enabled, optOut.state) } : {}),
+      // Biến Tên / Họ / Tên đệm: theo SĐT lấy tên trong file trước, theo UID lấy tên Zalo trước (docs/NAME_PERSONALIZATION_PLAN.md mục 2.2).
+      ...(nameSource ? { nameSource } : {})
     })
   }
 
@@ -17738,7 +17750,8 @@ export class CampaignScheduler {
       campaign.extraSettings?.zaloOptOutLinkEnabled === true &&
       campaign.extraSettings?.zaloMessageSendMode !== ZALO_MESSAGE_SEND_MODE_SHARE
     const state: StopMessagesRenderState = { hasToken: false }
-    const rendered = this.renderZaloTemplate(rawMessage, inputData, target, formatted, businessNow, { linkId, enabled, state })
+    const rendered = this.renderZaloTemplate(rawMessage, inputData, target, formatted, businessNow, { linkId, enabled, state },
+      zaloCampaignNameSource(campaign.actionId))
     const message = appendStopMessagesFooter(
       formatted ? convertHtmlToZaloMessage(rendered) : rendered, linkId, enabled, state.hasToken
     )
@@ -18719,7 +18732,7 @@ export class CampaignScheduler {
     const actionCode = 'zalo_add_friend'
     const actionName = 'Kết bạn'
     const prepareMessage = async (raw: string): Promise<string> => this.renderZaloTemplate(
-      raw, options.inputData, target, false, await this.getTemplateBusinessNow(raw)
+      raw, options.inputData, target, false, await this.getTemplateBusinessNow(raw), undefined, zaloCampaignNameSource(campaign.actionId)
     ).slice(0, 150)
     const message = this.campaignContentPreparationRuns.has(campaign.id)
       ? (await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null,
@@ -19002,7 +19015,9 @@ export class CampaignScheduler {
       options.inputData,
       target,
       false,
-      businessNow
+      businessNow,
+      undefined,
+      zaloCampaignNameSource(campaign.actionId)
     ).trim()
     if (!alias) {
       return {
@@ -20066,12 +20081,14 @@ export class CampaignScheduler {
           /\[content\]/i.test(prompt) ? prompt.replace(/\[content\]/gi, source) : `${prompt}\nNội dung: ${source}`)
       }
       let name = String(options.recipientName || detail?.name || '').trim()
-      if (!name && options.resolveFullNameFromPage && page && /#\{\s*FULL_NAME\s*\}/i.test(variant.content)) {
+      if (!name && options.resolveFullNameFromPage && page && /#\{\s*(FULL_NAME|FIRST_NAME|LAST_NAME|MIDDLE_NAME)\s*\}/i.test(variant.content)) {
         const xpath = "//*[contains(@class,'xxymvpz x1dyh7pn')]"
         if (await page.waitForSelector(xpath, { timeout: 3000 }).catch(() => false)) name = String(await page.getText(xpath).catch(() => '')).trim()
       }
-      const render = (text: string): string => this.renderSpinContent(text)
-        .replace(/#\{\s*FULL_NAME\s*\}/gi, () => name)
+      // Tên / Họ / Tên đệm tách từ cùng tên như #{FULL_NAME} (docs/NAME_PERSONALIZATION_PLAN.md).
+      const nameParts = splitPersonName(name)
+      const render = (text: string): string => fillCampaignNameTokens(this.renderSpinContent(text)
+        .replace(/#\{\s*FULL_NAME\s*\}/gi, () => name), nameParts, { loose: true })
         .replace(/#\{\s*(TODAY|TOMORROW|YESTERDAY)\s*(?:\(\s*(DD\/MM\/YYYY|MM\/DD\/YYYY)\s*\))?\s*\}/gi,
           (_match, key, format) => {
             const date = new Date()
