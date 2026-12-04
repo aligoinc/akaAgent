@@ -1,6 +1,8 @@
 # Bốn yêu cầu của khách về Zalo: video, nhập UID bằng Excel, nhắn nhóm tự dừng, chỉ gọi tên
 
 Ngày 04/12/2026. Anh yêu cầu đánh giá bốn mục dưới đây có phải lỗi không, có bổ sung được tính năng không, và lên phương án.
+**Bản 2 (04/12, sau khi anh chốt bốn hướng: video, ảnh quá 60 giây, biến Tên / Họ / Tên đệm, báo lỗi file Excel): [ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md](ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md). Mục 5–6 dưới đây đã được bản 2 thay.**
+
 **Chưa code, chưa đổi gì trên production.** Số liệu đọc chỉ đọc trên production (akachat) ngày 04/12, mã nguồn đọc ở `dev_3` `dd5f9bd`.
 
 | Mục | Kết luận | Mức ảnh hưởng đo được |
