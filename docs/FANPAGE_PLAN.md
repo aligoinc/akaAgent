@@ -1,6 +1,6 @@
 # Phương án Fanpage: đăng một bài lên nhiều Page cùng lúc
 
-**Bản 2, 04/12/2026. Chưa code, chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026 (câu SQL ở mục 9).
+**Bản 2, 04/12/2026, đã chốt 7 câu theo đề xuất. Chưa code, chưa đổi gì trên production.** Bản thiết kế 3 màn (chưa duyệt): https://claude.ai/artifact/V8ivsbB7ycKypfRHoTajkD Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026 (câu SQL ở mục 9).
 
 Lịch sử:
 
@@ -8,6 +8,10 @@ Lịch sử:
   (đăng nhiều Page + nhắn lại khách inbox nhiều Page) và đợt 2 qua app Meta (tự trả lời, nhắn người comment, đăng từ Web).
 - Bản 2 (04/12, anh chốt): **bỏ đợt 2** (không làm app Meta), **bỏ phần inbox**, **đồng ý đợt 1**, **lịch đăng theo cơ chế hẹn giờ hiện tại** của chiến dịch
   (không dùng hẹn giờ của Facebook). Anh hỏi vì sao mỗi nick một chiến dịch mà không phải một chiến dịch cho mọi nick, mọi Page: trả lời ở mục 4.
+
+- Chốt bản 2 (04/12, anh: "Đồng ý theo đề xuất cả 7 câu, giữ inbox cũ"): cả 7 câu mục 8 lấy theo đề xuất; giữ nguyên loại inbox Page cũ.
+  Anh yêu cầu bản thiết kế cùng ngày: 3 màn (tạo chiến dịch chọn Page của mọi nick, danh sách một dòng cho cả nhóm, chi tiết theo nick và theo Page),
+  https://claude.ai/artifact/V8ivsbB7ycKypfRHoTajkD, chưa duyệt.
 
 Phần inbox bỏ khỏi phương án này nghĩa là không sửa gì; loại chiến dịch "Nhắn tin khách inbox page" đang có giữ nguyên như hiện nay.
 
@@ -21,7 +25,7 @@ Phần inbox bỏ khỏi phương án này nghĩa là không sửa gì; loại c
   mọi nick bắt đầu cùng phút; trong một nick các Page đăng liền nhau. Desktop phải mở lúc tới giờ, như các chiến dịch khác.
 - Thêm: đăng video / Reels qua chế độ API, dùng lại mã Business trong lượt (bớt ~15 giây mỗi Page), xoay biến thể nội dung theo Page, hạn mức theo Page,
   một nick bị Facebook đòi nhập mã xác minh thì chỉ nick đó dừng.
-- 7 câu chờ anh chốt ở mục 8.
+- 7 câu ở mục 8 đã chốt theo đề xuất (04/12). Bản thiết kế: https://claude.ai/artifact/V8ivsbB7ycKypfRHoTajkD (chưa duyệt).
 
 ## 2. Hiện trạng
 
@@ -165,16 +169,16 @@ Không dùng lại `creation_bundle_id`: cột này của luồng tạo chiến 
 | T1 | Mã Business nội bộ đăng video thường, video lớn (tải theo phần) và Reels lên Page | Mục 5.3.1 |
 | T2 | 3 nick chạy song song, mỗi nick đăng 10 Page liền nhau, nghỉ 10–60 giây; xem có bị checkpoint / đòi mã Business / Facebook gỡ bài không | Mức nghỉ mặc định, hạn mức theo Page |
 
-## 8. Câu chờ anh chốt
+## 8. Câu đã chốt (04/12, cả 7 theo đề xuất)
 
-1. **Chiến dịch gộp** (một chiến dịch khách thấy, bên dưới mỗi nick một chiến dịch con) thay cho "một chiến dịch thật chạy nhiều nick"? (đề xuất: có, lý do
+1. **Chiến dịch gộp** (một chiến dịch khách thấy, bên dưới mỗi nick một chiến dịch con) thay cho "một chiến dịch thật chạy nhiều nick"? (chốt: có, lý do
    mục 4)
-2. Form **bỏ bước chọn nick**, nick suy ra từ Page đã chọn? (đề xuất: có)
-3. Page do nhiều nick cùng quản lý: mặc định nick nào? (đề xuất: nick đầu tiên trong danh sách nick, cho đổi)
-4. Nghỉ giữa hai Page của cùng nick mặc định ngẫu nhiên 10–60 giây? (đề xuất: có, chốt sau T2)
-5. Bật sẵn xoay biến thể nội dung theo Page? (đề xuất: có)
-6. Hạn mức `fb_post_page` tính theo Page, mặc định bao nhiêu bài / Page / ngày? (đề xuất: theo Page, con số chốt sau T2)
-7. Có làm luôn chiến dịch gộp cho "Đăng bài vào group bằng Page" (33 tổ chức) và "Đăng bài vào group" nhiều nick không, hay chỉ fanpage trước? (đề xuất:
+2. Form **bỏ bước chọn nick**, nick suy ra từ Page đã chọn? (chốt: có)
+3. Page do nhiều nick cùng quản lý: mặc định nick nào? (chốt: nick đầu tiên trong danh sách nick, cho đổi)
+4. Nghỉ giữa hai Page của cùng nick mặc định ngẫu nhiên 10–60 giây? (chốt: có; con số có thể chỉnh sau T2)
+5. Bật sẵn xoay biến thể nội dung theo Page? (chốt: có)
+6. Hạn mức `fb_post_page` tính theo Page, mặc định bao nhiêu bài / Page / ngày? (chốt: theo Page; con số định sau T2)
+7. Có làm luôn chiến dịch gộp cho "Đăng bài vào group bằng Page" (33 tổ chức) và "Đăng bài vào group" nhiều nick không, hay chỉ fanpage trước? (chốt:
    fanpage trước, thiết kế bảng nhóm dùng chung để mở rộng sau)
 
 ## 9. Cách đo lại (chỉ đọc)
