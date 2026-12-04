@@ -619,7 +619,7 @@ export function renderKeywordReply(
   input: { displayName: string | null; now: Date; random?: () => number }
 ): string {
   // Bộ dựng dùng chung thay biến bằng String.replace: "$" trong tên khách phải viết đôi mới ra đúng "$".
-  const name = (input.displayName ?? '').replace(/\$/g, '$$$$')
+  const name = String(input.displayName ?? '').replace(/\$/g, '$$$$')
   const render = (spin: (text: string) => string): string => renderCampaignTemplateText(
     String(template ?? '').replace(/#\{(TODAY|TOMORROW|YESTERDAY)\(([^}]*)\)\}/g, (_match, token: string, format: string) =>
       `#{${token}(${format.replace(/d/g, 'D').replace(/y/g, 'Y')})}`),

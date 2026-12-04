@@ -20088,7 +20088,7 @@ export class CampaignScheduler {
       // Tên / Họ / Tên đệm tách từ cùng tên như #{FULL_NAME} (docs/NAME_PERSONALIZATION_PLAN.md).
       const nameParts = splitPersonName(name)
       const render = (text: string): string => fillCampaignNameTokens(this.renderSpinContent(text)
-        .replace(/#\{\s*FULL_NAME\s*\}/gi, () => name), nameParts)
+        .replace(/#\{\s*FULL_NAME\s*\}/gi, () => name), nameParts, { loose: true })
         .replace(/#\{\s*(TODAY|TOMORROW|YESTERDAY)\s*(?:\(\s*(DD\/MM\/YYYY|MM\/DD\/YYYY)\s*\))?\s*\}/gi,
           (_match, key, format) => {
             const date = new Date()
