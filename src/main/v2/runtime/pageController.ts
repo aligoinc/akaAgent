@@ -834,12 +834,12 @@ export class PageController {
    * Đọc tệp (hoặc một đoạn [offset, offset + length)) để gửi đi. Có offset / length thì chỉ đọc đúng đoạn đó (video fanpage gửi theo từng phần,
    * mất mạng thì gửi lại đúng phần dở). Lỗi "file not found" giữ câu cũ: vết thao tác coi là chắc chắn chưa gửi.
    */
-  private async readFileBytes(path: string, offset?: number, length?: number): Promise<Uint8Array> {
+  private async readFileBytes(path: string, offset?: number, length?: number): Promise<Uint8Array<ArrayBuffer>> {
     const { existsSync, promises: fsp } = await import('fs')
     if (!existsSync(path)) throw new Error(`apiCall multipart: file not found: ${path}`)
     if (offset === undefined && length === undefined) {
       const buffer = await fsp.readFile(path)
-      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+      return new Uint8Array(buffer.buffer as ArrayBuffer, buffer.byteOffset, buffer.byteLength)
     }
     const start = Math.max(0, Math.floor(Number(offset) || 0))
     const handle = await fsp.open(path, 'r')
@@ -855,7 +855,7 @@ export class PageController {
         read += bytesRead
       }
       if (read !== buffer.length) throw new Error(`apiCall file range: chỉ đọc được ${read}/${buffer.length} byte`)
-      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+      return new Uint8Array(buffer.buffer as ArrayBuffer, buffer.byteOffset, buffer.byteLength)
     } finally {
       await handle.close()
     }
