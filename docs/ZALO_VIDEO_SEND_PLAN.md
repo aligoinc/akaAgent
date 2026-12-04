@@ -483,8 +483,11 @@ Anh bảo "Đồng ý thực thi". Làm V1, V2, V3, V5, V6 cách A, V7, V8, V9, 
 - akaAgent: `campaign-media-timeout-smoke-test.cjs`, `campaign-outcome-engine-media-smoke.cjs`, `campaign-engine-desktop-smoke.cjs`,
   `zalo-partial-media-kind-v720-smoke.cjs` (PG17), `zalo-media-form-guard-smoke.cjs` (7 nhóm, md5 trùng WebApp), hai typecheck sạch.
 - ChatApi: `npm run verify` 268 tệp / 3.671 bài đạt.
-- WebApp: typecheck mọi gói; `control-api` 1.070 bài, API 3.055 bài đạt (2 bài `proxyCheck` hỏng khi chạy cả bộ lúc máy bận, chạy riêng đạt,
-  hỏng y hệt trên `dev_1`).
+- WebApp: typecheck mọi gói; `control-api` 1.070 bài, API 3.055 bài đạt (2 bài `proxyCheck` hỏng khi chạy cả bộ lúc máy bận, chạy riêng đạt);
+  Web 1.801 / 1.807 bài đạt: 5 bài `CampaignDetailDock` hỏng y hệt trên `dev_1` gốc ("UiFeedbackProvider chưa sẵn sàng"), 1 bài
+  `CampaignFormAiSession` chạy riêng thì đạt.
+- Form Desktop trên Electron (`run-campaign-data-validation-ui-smoke.cjs`): 14 ca đạt, ca "chưa có group URL hợp lệ" hỏng y hệt trên `dev_3` gốc
+  (câu báo đổi ở #912). Chưa có bài giao diện riêng cho dòng nhắc / chặn của V8 (luật và đường chặn ở IPC có bài `zalo-media-form-guard-smoke.cjs`).
 
 **Thứ tự đưa lên** (cần anh cho từng bước):
 1. Apply V720 ngoài giờ làm việc (gộp với migration khác nếu có).
