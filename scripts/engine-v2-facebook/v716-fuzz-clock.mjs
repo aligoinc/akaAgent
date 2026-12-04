@@ -1,7 +1,7 @@
-// Đồng hồ tăng tốc cho bộ chạy workflow trong v711-fuzz.cjs (esbuild `inject`: mọi tham chiếu setTimeout / Date / performance trong gói
+// Đồng hồ tăng tốc cho bộ chạy workflow trong v716-fuzz.cjs (esbuild `inject`: mọi tham chiếu setTimeout / Date / performance trong gói
 // bộ chạy trỏ về đây). Hẹn giờ chạy nhanh hơn SPEED lần, giờ đọc được trôi nhanh hơn SPEED lần, nên lượt lướt 20 phút chạy ~20/SPEED phút
 // thật mà mọi khoảng nghỉ / hạn chờ của block giữ đúng tỉ lệ. Trang giả cũng chia setTimeout cho cùng SPEED.
-const SPEED = Number(globalThis.__V711_SPEED || 1)
+const SPEED = Number(globalThis.__V716_SPEED || 1)
 const realPerf = globalThis.performance
 const RealDate = globalThis.Date
 const p0 = realPerf.now()

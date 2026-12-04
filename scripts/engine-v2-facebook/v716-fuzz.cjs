@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Kiểm thử lặp V711 (lướt newsfeed Facebook) trên giao diện: chạy ĐÚNG bộ chạy workflow của app (WorkflowEngineV2 + BlockExecutor +
+// Kiểm thử lặp V716 (lướt newsfeed Facebook) trên giao diện: chạy ĐÚNG bộ chạy workflow của app (WorkflowEngineV2 + BlockExecutor +
 // PageController thật, trong cửa sổ chạy ngầm của Electron cấu hình như BackgroundPageManager) với workflow 325 và code mọi block đọc từ
-// production 03/12 (scripts/fixtures/engine-v2-facebook/v711-workflow325-20261203.json); 5 block V711 lấy ở newsfeed-v711/*.block.js.
-// Trang www.facebook.com là trang giả sinh ngẫu nhiên theo hạt giống (v711-fuzz-feed.cjs): kiểu DOM, gỡ bài cũ, tải thêm, bài lặp lại sau
+// production 03/12 (scripts/fixtures/engine-v2-facebook/v716-workflow325-20261203.json); 5 block V716 lấy ở newsfeed-v716/*.block.js.
+// Trang www.facebook.com là trang giả sinh ngẫu nhiên theo hạt giống (v716-fuzz-feed.cjs): kiểu DOM, gỡ bài cũ, tải thêm, bài lặp lại sau
 // khi tải lại trang, trạng thái đã thích, khung bình luận, trang lỗi / trang chặn, mở trang hỏng, cấu hình chiến dịch sai lệch cố ý.
-// Đồng hồ của bộ chạy và của trang tăng tốc SPEED lần (v711-fuzz-clock.mjs).
+// Đồng hồ của bộ chạy và của trang tăng tốc SPEED lần (v716-fuzz-clock.mjs).
 //
-//   node scripts/engine-v2-facebook/v711-fuzz.cjs --seed 1 --n 12 [--code v711|live] [--posts <posts.json>] [--configs <configs.json>]
+//   node scripts/engine-v2-facebook/v716-fuzz.cjs --seed 1 --n 12 [--code v716|live] [--posts <posts.json>] [--configs <configs.json>]
 //        [--speed 60] [--parallel 3] [--max-minutes 45] [--only <hạt giống,...>] [--out <tệp kết quả>]
 // Cần Electron 33 (ELECTRON_BIN hoặc node_modules/electron/dist/electron) và máy có màn hình (Linux không màn hình: xvfb-run -a).
 // Mã thoát 1 khi có vi phạm.
@@ -17,8 +17,8 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 
 const ROOT = path.resolve(__dirname, '../..')
-const FIXTURE = path.join(ROOT, 'scripts/fixtures/engine-v2-facebook/v711-workflow325-20261203.json')
-const V711_KEYS = { 2886: 'init_state', 2887: 'select_next_post', 2891: 'like_post', 2898: 'advance_cursor', 2899: 'finalize' }
+const FIXTURE = path.join(ROOT, 'scripts/fixtures/engine-v2-facebook/v716-workflow325-20261203.json')
+const V716_KEYS = { 2886: 'init_state', 2887: 'select_next_post', 2891: 'like_post', 2898: 'advance_cursor', 2899: 'finalize' }
 
 function args(argv) {
   const out = {}
@@ -33,22 +33,22 @@ function args(argv) {
 async function launcher() {
   const a = args(process.argv.slice(2))
   const { build } = require('esbuild')
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aka-v711-fuzz-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aka-v716-fuzz-'))
   const bundle = path.join(dir, 'runtime.cjs')
   const STUBS = {
     blockRepository: 'module.exports = { getBlock: async () => null }',
     workflowV2Repository: 'module.exports = { getWorkflow: async () => null }',
     runV2Repository: 'module.exports = { createRun: async () => 1, updateRun: async () => {}, createRunStep: async () => 1, updateRunStep: async () => {} }',
-    elementV2Repository: 'module.exports = { resolveXpathByName: async name => (globalThis.__v711Elements || {})[name] || null }'
+    elementV2Repository: 'module.exports = { resolveXpathByName: async name => (globalThis.__v716Elements || {})[name] || null }'
   }
   await build({
     stdin: {
-      contents: "export { WorkflowEngineV2 } from './src/main/v2/runtime/workflowEngine'\nexport { PageController } from './src/main/v2/runtime/pageController'\nexport { vnow, wallNow } from './scripts/engine-v2-facebook/v711-fuzz-clock.mjs'\n",
+      contents: "export { WorkflowEngineV2 } from './src/main/v2/runtime/workflowEngine'\nexport { PageController } from './src/main/v2/runtime/pageController'\nexport { vnow, wallNow } from './scripts/engine-v2-facebook/v716-fuzz-clock.mjs'\n",
       resolveDir: ROOT, loader: 'ts'
     },
     outfile: bundle, bundle: true, platform: 'node', format: 'cjs', logLevel: 'warning', external: ['electron'],
-    inject: [path.join(__dirname, 'v711-fuzz-clock.mjs')],
-    plugins: [{ name: 'v711-stubs', setup(p) {
+    inject: [path.join(__dirname, 'v716-fuzz-clock.mjs')],
+    plugins: [{ name: 'v716-stubs', setup(p) {
       p.onResolve({ filter: /repositories\/(blockRepository|workflowV2Repository|runV2Repository|elementV2Repository)$/ }, x => ({ path: x.path.split('/').pop(), namespace: 'stub' }))
       p.onLoad({ filter: /.*/, namespace: 'stub' }, x => ({ contents: STUBS[x.path], loader: 'js' }))
     } }]
@@ -57,7 +57,7 @@ async function launcher() {
   const n = Number(a.n || 10)
   const seeds = a.only ? a.only.split(',').map(Number) : Array.from({ length: n }, (_, i) => seed * 1000 + i)
   const cfg = {
-    bundle, fixture: FIXTURE, codeDir: path.join(__dirname, 'newsfeed-v711'), code: a.code || 'v711', seeds,
+    bundle, fixture: FIXTURE, codeDir: path.join(__dirname, 'newsfeed-v716'), code: a.code || 'v716', seeds,
     speed: Number(a.speed || 60), parallel: Number(a.parallel || 3), maxMinutes: Number(a['max-minutes'] || 45),
     posts: a.posts ? JSON.parse(fs.readFileSync(a.posts, 'utf8')) : [], configs: a.configs ? JSON.parse(fs.readFileSync(a.configs, 'utf8')).configs || [] : [],
     wrong: a.wrong !== 'false', out: a.out || path.join(dir, 'result.json')
@@ -65,7 +65,7 @@ async function launcher() {
   const cfgFile = path.join(dir, 'cfg.json')
   fs.writeFileSync(cfgFile, JSON.stringify(cfg))
   const bin = process.env.ELECTRON_BIN || path.join(ROOT, 'node_modules/electron/dist/electron')
-  const r = spawnSync(bin, [__filename], { stdio: 'inherit', env: { ...process.env, V711_FUZZ_CFG: cfgFile, ELECTRON_DISABLE_SANDBOX: '1' } })
+  const r = spawnSync(bin, [__filename], { stdio: 'inherit', env: { ...process.env, V716_FUZZ_CFG: cfgFile, ELECTRON_DISABLE_SANDBOX: '1' } })
   if (r.error) throw r.error
   const result = fs.existsSync(cfg.out) ? JSON.parse(fs.readFileSync(cfg.out, 'utf8')) : null
   fs.rmSync(path.join(dir, 'cfg.json'), { force: true })
@@ -75,18 +75,18 @@ async function launcher() {
 // ------------------------------------------------------------------ Electron main
 function electronMain() {
   const { app, BrowserWindow, session } = require('electron')
-  const cfg = JSON.parse(fs.readFileSync(process.env.V711_FUZZ_CFG, 'utf8'))
-  globalThis.__V711_SPEED = cfg.speed
+  const cfg = JSON.parse(fs.readFileSync(process.env.V716_FUZZ_CFG, 'utf8'))
+  globalThis.__V716_SPEED = cfg.speed
   const fixture = JSON.parse(fs.readFileSync(cfg.fixture, 'utf8'))
-  globalThis.__v711Elements = fixture.elements
+  globalThis.__v716Elements = fixture.elements
   const B = require(cfg.bundle)
-  const { makeScenario, createFeedServer, rng } = require('./v711-fuzz-feed.cjs')
+  const { makeScenario, createFeedServer, rng } = require('./v716-fuzz-feed.cjs')
   const FAIL_REASONS = new Set(['time_up', 'limit_reached', 'no_more_posts', 'reload_failed'])
 
   const blocks = new Map()
   for (const b of fixture.blocks) {
-    const key = V711_KEYS[b.id]
-    const code = cfg.code === 'v711' && key ? fs.readFileSync(path.join(cfg.codeDir, `${key}.block.js`), 'utf8') : b.code
+    const key = V716_KEYS[b.id]
+    const code = cfg.code === 'v716' && key ? fs.readFileSync(path.join(cfg.codeDir, `${key}.block.js`), 'utf8') : b.code
     blocks.set(b.id, { id: b.id, name: b.name.replace(/^\[engine\] /, ''), code, category: 'custom', kind: 'custom', configSchema: [], outputSchema: [], defaultConfig: {}, isBuiltin: true })
   }
 
@@ -104,7 +104,7 @@ function electronMain() {
     const scn = makeScenario(seed, { pool: cfg.posts, configs: cfg.configs, wrong: cfg.wrong, maxMinutes: cfg.maxMinutes })
     scn.speed = cfg.speed
     const server = createFeedServer(scn)
-    const part = `v711fz-${seed}-${process.pid}`
+    const part = `v716fz-${seed}-${process.pid}`
     const ses = session.fromPartition(part)
     ses.protocol.handle('https', async req => {
       const u = new URL(req.url)
@@ -191,7 +191,7 @@ function electronMain() {
     const events = server.st.events
     const f = scn.feed
     const freqLimited = res.status === 'failed' && /giới hạn tần suất/.test(String(res.error || ''))
-    const isV711 = cfg.code === 'v711'
+    const isV716 = cfg.code === 'v716'
 
     if (res.status !== 'completed' && !freqLimited) v.push(`bộ chạy kết thúc ${res.status}: ${String(res.error || '').slice(0, 300)}${aborted ? ' (bị cắt vì quá giờ thử)' : ''}`)
     const errSteps = steps.filter(s => s.status === 'error')
@@ -228,7 +228,7 @@ function electronMain() {
       if (head && !norm(o.postContent).startsWith(head)) v.push(`like ${i}: nội dung dòng lịch sử khác bài đã bấm`)
     }
     const commentEvents = events.filter(e => e.t === 'comment')
-    // Báo giới hạn tần suất: block gửi bình luận ném lỗi SAU khi đã gửi nên bình luận cuối không có dòng lịch sử (có từ trước V711).
+    // Báo giới hạn tần suất: block gửi bình luận ném lỗi SAU khi đã gửi nên bình luận cuối không có dòng lịch sử (có từ trước V716).
     if (commentEvents.length !== comments.length + (freqLimited ? 1 : 0)) v.push(`số bình luận gửi (${commentEvents.length}) khác số dòng "đã comment" (${comments.length})`)
     for (let i = 0; i < Math.min(commentEvents.length, comments.length); i++) {
       if (norm(commentEvents[i].text) !== norm(comments[i].text)) v.push(`comment ${i}: chữ đã gửi khác chữ ghi lịch sử`)
@@ -256,7 +256,7 @@ function electronMain() {
     const iterStarts = steps.filter(s => s.nodeId === 'select_post').map(s => Date.parse(s.startedAt || '') || 0)
     for (let i = 1; i < iterStarts.length; i++) longestIter = Math.max(longestIter, iterStarts[i] - iterStarts[i - 1])
     if (iterations === 0 && res.status === 'completed' && (likeCap > 0 || commentCap > 0)) v.push(`không lướt bài nào dù còn lượt (like ${likeCap}, comment ${commentCap})`)
-    if (isV711 && res.status === 'completed') {
+    if (isV716 && res.status === 'completed') {
       if (!finals.length) v.push('không chạy bước kết thúc lượt')
       const started = st.shouldContinue !== undefined
       if (started && iterations > 0 && !FAIL_REASONS.has(st.endReason) && iterations < 1000) v.push(`kết thúc không có lý do (endReason "${st.endReason}")`)

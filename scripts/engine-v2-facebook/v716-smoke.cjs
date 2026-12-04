@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Kiểm V711 (lướt newsfeed Facebook: phiên lướt, chọn bài theo dấu, không bấm Thích bài đã thích; đợt 1 của docs/FB_NEWSFEED_LAG_PLAN.md),
+// Kiểm V716 (lướt newsfeed Facebook: phiên lướt, chọn bài theo dấu, không bấm Thích bài đã thích; đợt 1 của docs/FB_NEWSFEED_LAG_PLAN.md),
 // không chạm DB thật:
-//   node scripts/engine-v2-facebook/v711-smoke.cjs                   (cần Postgres 16 ở /usr/lib/postgresql/16/bin hoặc PGBIN=<thư mục>)
-//   V711_ONLY=sql|feed   chạy một phần; V711_SEEDS=<số kịch bản trang giả, mặc định 4>
+//   node scripts/engine-v2-facebook/v716-smoke.cjs                   (cần Postgres 16 ở /usr/lib/postgresql/16/bin hoặc PGBIN=<thư mục>)
+//   V716_ONLY=sql|feed   chạy một phần; V716_SEEDS=<số kịch bản trang giả, mặc định 4>
 // 1. SQL: DB tạm có đúng các dòng production đọc 03/12 (10 block, sổ chép block, dòng danh mục bước block thích); chạy nguyên văn migration:
 //    chỉ 10 block + sổ chép + md5 dòng bước đổi, hai bộ giống hệt nhau, không apply lại được; bản gỡ trả về đúng từng byte.
-// 2. Chromium: chạy nguyên code các block (bản đang chạy và bản V711) qua một vòng lặp như workflow 325 trên trang newsfeed giả mô phỏng
+// 2. Chromium: chạy nguyên code các block (bản đang chạy và bản V716) qua một vòng lặp như workflow 325 trên trang newsfeed giả mô phỏng
 //    Facebook (gỡ bài cũ khỏi trang khi lướt xuống, tải thêm bài khi gần cuối, hết bài sau một số bài, tải lại trang thì đầu feed lặp lại bài
 //    cũ, một số bài đã được thích từ trước). Đồng hồ ảo: giờ của block = giờ thật × hệ số tăng tốc + thời gian ngủ của helpers.sleep.
 'use strict'
@@ -16,11 +16,11 @@ const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
-const V = require('../build-v711-sql.cjs')
+const V = require('../build-v716-sql.cjs')
 
 const ROOT = path.resolve(__dirname, '../..')
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
-const ONLY = process.env.V711_ONLY || ''
+const ONLY = process.env.V716_ONLY || ''
 let passed = 0
 let failed = 0
 async function check(name, fn) {
@@ -30,8 +30,8 @@ async function check(name, fn) {
 // ---------------------------------------------------------------- 1. SQL
 function sqlChecks() {
   const bin = process.env.PGBIN || '/usr/lib/postgresql/16/bin'
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aka-v711-pg-'))
-  const port = Number(process.env.V711_PG_PORT || 55711)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aka-v716-pg-'))
+  const port = Number(process.env.V716_PG_PORT || 55711)
   const run = (cmd, args, opts = {}) => {
     const r = spawnSync(path.join(bin, cmd), args, { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, ...opts })
     if (r.status !== 0 && !opts.allowFail) throw new Error(`${cmd} ${args.join(' ')}: ${r.stderr || r.stdout}`)
@@ -83,10 +83,10 @@ function sqlChecks() {
           assert.equal(migration, V.migration)
           assert.equal(rollback, V.rollback)
         })
-        await check('SQL: bản gỡ từ chối khi V711 chưa apply', async () => {
+        await check('SQL: bản gỡ từ chối khi V716 chưa apply', async () => {
           const r = psql(rollback, true)
           assert.notEqual(r.status, 0)
-          assert.match(r.stderr, /Gỡ V711: block 2886/)
+          assert.match(r.stderr, /Gỡ V716: block 2886/)
           assert.equal(dump(), before)
         })
         await check('SQL: apply chỉ đổi 10 block (hai bộ giống hệt nhau), sổ chép và md5 dòng bước block thích', async () => {
@@ -105,30 +105,30 @@ function sqlChecks() {
           assert.match(after, /22:183af4001118b2caf939ff3f9e1c0a22/)
           for (const b of V.BLOCKS) assert.match(after, new RegExp(`${b.engineId}:${b.newMd5}:${b.newMd5}`))
         })
-        await check('SQL: không apply lại được (sổ migration có V711 / code đã đổi)', async () => {
+        await check('SQL: không apply lại được (sổ migration có V716 / code đã đổi)', async () => {
           psql(`INSERT INTO supabase_migrations.schema_migrations VALUES ('1', '${V.NAME}', NULL)`)
           const r = psql(migration, true)
           assert.notEqual(r.status, 0)
-          assert.match(r.stderr, /V711 đã có trong sổ migration/)
+          assert.match(r.stderr, /V716 đã có trong sổ migration/)
           psql(`DELETE FROM supabase_migrations.schema_migrations`)
           const r2 = psql(migration, true)
           assert.notEqual(r2.status, 0)
           assert.match(r2.stderr, /không đúng bản cần có/)
           assert.equal(dump(), out.after)
         })
-        await check('SQL: bản gỡ trả mọi dòng về đúng bản trước V711', async () => {
+        await check('SQL: bản gỡ trả mọi dòng về đúng bản trước V716', async () => {
           psql(rollback)
           assert.equal(dump(), before)
           for (const b of V.BLOCKS) {
             assert.equal(psql(`SELECT md5(code) FROM public.auto_blocks WHERE id = ${b.sourceId}`).stdout.trim(), b.oldMd5)
           }
         })
-        await check('SQL: sửa tay một block sau V711 thì bản gỡ dừng, không ghi đè', async () => {
+        await check('SQL: sửa tay một block sau V716 thì bản gỡ dừng, không ghi đè', async () => {
           psql(migration)
           psql(`UPDATE public.auto_blocks SET code = code || ' ' WHERE id = 2898`)
           const r = psql(rollback, true)
           assert.notEqual(r.status, 0)
-          assert.match(r.stderr, /Gỡ V711: block 2898/)
+          assert.match(r.stderr, /Gỡ V716: block 2898/)
         })
       },
       stop() {
@@ -335,7 +335,7 @@ async function feedChecks() {
   const { chromium } = require('playwright')
   const executablePath = process.env.CHROMIUM_PATH || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined)
   const browser = await chromium.launch(executablePath ? { executablePath } : {})
-  const seeds = Number(process.env.V711_SEEDS || 4)
+  const seeds = Number(process.env.V716_SEEDS || 4)
   const base = { postHeight: 620, top: 8, supply: 40, newPerLoad: 30, initial: 6, skeletonEvery: 11, textlessEvery: 9, minutes: 110, likeLimit: 50 }
   try {
     const live = await feedScenario(browser, 1, 'live', base)
@@ -347,8 +347,8 @@ async function feedChecks() {
     })
 
     for (let seed = 1; seed <= seeds; seed++) {
-      const r = await feedScenario(browser, seed, 'v711', { ...base, supply: 30 + seed * 7, top: 4 + seed })
-      const label = `V711 seed ${seed}`
+      const r = await feedScenario(browser, seed, 'v716', { ...base, supply: 30 + seed * 7, top: 4 + seed })
+      const label = `V716 seed ${seed}`
       await check(`${label}: mỗi bài bấm Thích tối đa một lần, không bỏ thích bài nào, không bấm bài đã thích từ trước`, async () => {
         for (const [id, types] of r.likesById) {
           assert.deepEqual(types, ['like'], `bài ${id}: ${types.join(',')}`)
@@ -371,8 +371,8 @@ async function feedChecks() {
     }
 
     // Feed không bao giờ hết: lượt kết thúc theo số like đặt hoặc hết giờ, các phiên đều được tải lại.
-    const endless = await feedScenario(browser, 9, 'v711', { ...base, supply: 400, likeLimit: 50, minutes: 110 })
-    await check('V711 feed dài: đủ 50 like, phiên mới mỗi 12–30 bài, trang không giữ quá nhiều bài', async () => {
+    const endless = await feedScenario(browser, 9, 'v716', { ...base, supply: 400, likeLimit: 50, minutes: 110 })
+    await check('V716 feed dài: đủ 50 like, phiên mới mỗi 12–30 bài, trang không giữ quá nhiều bài', async () => {
       console.log(`  feed dài: ${endless.stats.iterations} vòng, ${endless.stats.liked} like, ${endless.state.sessionIndex} phiên, `
         + `${endless.loads} lần tải trang, ${endless.virtualMinutes.toFixed(0)} phút ảo, lý do ${endless.state.endReason}, DOM tối đa ${endless.maxPosts} bài`)
       assert.equal(endless.stats.liked, 50)
@@ -382,8 +382,8 @@ async function feedChecks() {
     })
 
     // Feed hết bài thật: mỗi lần tải lại vẫn chỉ ra đúng các bài cũ. Hai phiên liền không có bài mới thì kết thúc lượt, không chờ hết giờ.
-    const dry = await feedScenario(browser, 3, 'v711', { ...base, supply: 15, top: 15, likeLimit: 50, minutes: 110 })
-    await check('V711 feed hết bài: kết thúc lượt sau hai phiên không có bài mới, không quay rỗng, không thích lại bài cũ', async () => {
+    const dry = await feedScenario(browser, 3, 'v716', { ...base, supply: 15, top: 15, likeLimit: 50, minutes: 110 })
+    await check('V716 feed hết bài: kết thúc lượt sau hai phiên không có bài mới, không quay rỗng, không thích lại bài cũ', async () => {
       console.log(`  feed hết bài: ${dry.stats.iterations} vòng, ${dry.stats.noPost} vòng không có bài, ${dry.stats.liked} like, ${dry.state.sessionIndex} phiên, `
         + `${dry.loads} lần tải trang, ${dry.virtualMinutes.toFixed(1)} phút ảo, lý do ${dry.state.endReason}, bỏ qua bài đã xem ${dry.state.skippedSeen}`)
       assert.equal(dry.state.endReason, 'no_more_posts')
@@ -393,7 +393,7 @@ async function feedChecks() {
       for (const [id, types] of dry.likesById) assert.deepEqual(types, ['like'], `bài ${id}`)
     })
 
-    await check('V711 nghỉ giữa hai phiên trong khoảng 20–90 giây', async () => {
+    await check('V716 nghỉ giữa hai phiên trong khoảng 20–90 giây', async () => {
       for (const r of [endless, dry]) {
         const breaks = Number(r.state.reloads || 0)
         const rest = Number(r.state.restMsTotal || 0)
@@ -402,8 +402,8 @@ async function feedChecks() {
     })
 
     // Hết giờ giữa chừng: ít phút, feed dài.
-    const short = await feedScenario(browser, 5, 'v711', { ...base, supply: 400, likeLimit: 500, minutes: 10 })
-    await check('V711 lượt 10 phút: kết thúc vì hết giờ, không quá giờ đặt nhiều', async () => {
+    const short = await feedScenario(browser, 5, 'v716', { ...base, supply: 400, likeLimit: 500, minutes: 10 })
+    await check('V716 lượt 10 phút: kết thúc vì hết giờ, không quá giờ đặt nhiều', async () => {
       console.log(`  lượt 10 phút: ${short.stats.liked} like, ${short.virtualMinutes.toFixed(1)} phút ảo, lý do ${short.state.endReason}`)
       assert.equal(short.state.endReason, 'time_up')
       assert.ok(short.virtualMinutes < 14, `${short.virtualMinutes}`)

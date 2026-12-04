@@ -1,4 +1,4 @@
-// Trang newsfeed Facebook giả cho scripts/engine-v2-facebook/v711-fuzz.cjs: sinh kịch bản ngẫu nhiên theo hạt giống (kiểu DOM, cách Facebook
+// Trang newsfeed Facebook giả cho scripts/engine-v2-facebook/v716-fuzz.cjs: sinh kịch bản ngẫu nhiên theo hạt giống (kiểu DOM, cách Facebook
 // gỡ bài cũ, tải thêm bài, bài lặp lại sau khi tải lại trang, trạng thái đã thích, khung bình luận...), có cả kiểu sai lệch cố ý.
 // Nội dung bài / tên người đăng / link lấy từ mẫu thật (tệp ngoài repo) nếu có, không thì sinh giả.
 'use strict'

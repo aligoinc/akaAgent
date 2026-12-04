@@ -166,11 +166,11 @@ Tab không dùng tới để ở trang nhẹ hoặc cho ngủ. Phụ thuộc Aut
 
 Anh duyệt đợt 1 và cả 4 câu ở mục 6 theo đề xuất ("Hãy thực thi theo phương án của bạn ở như đợt 1, chưa làm đợt 2"). Đã code, **chưa apply production**.
 
-- Migration [V711](../migrations/migration_v711_engine_facebook_newsfeed_sessions.sql) + [bản gỡ](../migrations/rollback_v711_engine_facebook_newsfeed_sessions.sql),
-  sinh bằng `node scripts/build-v711-sql.cjs` từ code ở `scripts/engine-v2-facebook/newsfeed-v711/*.block.js` và bản production đọc 03/12
-  (`scripts/fixtures/engine-v2-facebook/v711-live-20261203.json`). Chỉ dữ liệu, không DDL. Đổi 5 block, cả bản engine (2886, 2887, 2891, 2898, 2899)
+- Migration [V716](../migrations/migration_v716_engine_facebook_newsfeed_sessions.sql) + [bản gỡ](../migrations/rollback_v716_engine_facebook_newsfeed_sessions.sql),
+  sinh bằng `node scripts/build-v716-sql.cjs` từ code ở `scripts/engine-v2-facebook/newsfeed-v716/*.block.js` và bản production đọc 03/12
+  (`scripts/fixtures/engine-v2-facebook/v716-live-20261203.json`). Chỉ dữ liệu, không DDL. Đổi 5 block, cả bản engine (2886, 2887, 2891, 2898, 2899)
   lẫn bộ cũ (2700, 2701, 2705, 2712, 2713; hai bộ giống hệt nhau từng byte), sổ chép block và md5 đã duyệt của dòng danh mục bước block thích (id 21).
-  Preflight kiểm md5 từng block; không apply lại được; bản gỡ dừng khi có ai sửa block sau V711.
+  Preflight kiểm md5 từng block; không apply lại được; bản gỡ dừng khi có ai sửa block sau V716.
 - Mục 1.1–1.6 đều có trong bản này. Số trong mục 1.1 / 1.3 nằm ở `vars.newsfeedState.session` do block khởi tạo đặt.
 - Kết quả bước ghi thêm: `sessionIndex`, `sessionPosts`, `sessionEnd` (`no_new_post` / `post_limit` / `session_time`), `restMs`, `reloaded`,
   `emptySessions`, `postsTotal`, `skippedSeen`, `reloads`, `endReason` (`time_up` / `limit_reached` / `no_more_posts` / `reload_failed`) ở bước
@@ -178,22 +178,22 @@ Anh duyệt đợt 1 và cả 4 câu ở mục 6 theo đề xuất ("Hãy thực
 - Mục 1.4 chưa xem được DOM Facebook thật: block coi là "đã thích" khi nút có `aria-pressed="true"`, nhãn bắt đầu bằng "Gỡ" / "Remove", hoặc trong bài có nút
   "Gỡ Thích" / "Gỡ cảm xúc" / "Remove like" / "Remove reaction". Nhận nhầm chỉ làm bỏ một lượt thích, không bấm sai.
 
-Kiểm (03/12, `node scripts/engine-v2-facebook/v711-smoke.cjs`, 23 / 23 đạt):
+Kiểm (03/12, `node scripts/engine-v2-facebook/v716-smoke.cjs`, 23 / 23 đạt):
 - SQL trên Postgres 16 tạm: apply chỉ đổi đúng các dòng trên, không apply lại được, bản gỡ trả về đúng từng byte, gỡ dừng khi block bị sửa tay.
-- Chromium: code block thật (bản đang chạy và V711) chạy qua vòng lặp như workflow 325 trên trang feed giả (gỡ bài cũ khi lướt, tải thêm khi gần cuối,
+- Chromium: code block thật (bản đang chạy và V716) chạy qua vòng lặp như workflow 325 trên trang feed giả (gỡ bài cũ khi lướt, tải thêm khi gần cuối,
   tải lại thì đầu feed lặp lại bài cũ, một số bài đã thích sẵn), đồng hồ ảo.
   - Bản đang chạy: hết bài giả ở bài thứ 11 của trang giả, rồi 990 / 1.000 vòng không có bài tới hết 86 phút, 10 like.
-  - V711, feed dài: 50 / 50 like trong 15 phút ảo, 3–4 phiên, 0 vòng không có bài, mỗi bài thích đúng một lần, không đụng bài đã thích sẵn.
-  - V711, feed hết bài: kết thúc lượt sau 2 phiên không có bài mới (3 vòng không có bài, 5 phút ảo) thay vì chờ hết 110 phút.
-  - V711, lượt 10 phút: kết thúc vì hết giờ ở 10,1–10,4 phút ảo.
+  - V716, feed dài: 50 / 50 like trong 15 phút ảo, 3–4 phiên, 0 vòng không có bài, mỗi bài thích đúng một lần, không đụng bài đã thích sẵn.
+  - V716, feed hết bài: kết thúc lượt sau 2 phiên không có bài mới (3 vòng không có bài, 5 phút ảo) thay vì chờ hết 110 phút.
+  - V716, lượt 10 phút: kết thúc vì hết giờ ở 10,1–10,4 phút ảo.
 - Electron 33.4.11 thật, cửa sổ ẩn cấu hình như `BackgroundPageManager` (offscreen, không hiện), cùng vòng lặp: kết quả như Chromium; bản đang chạy còn
   bấm vào 2 bài đã thích sẵn (thành bỏ thích). Script ở scratchpad phiên, không vào repo.
 
-Kiểm thử lặp (03/12, anh: "Kiểm thử và cải tiến … ít nhất 3 vòng không còn vấn đề"; `scripts/engine-v2-facebook/v711-fuzz.cjs`):
+Kiểm thử lặp (03/12, anh: "Kiểm thử và cải tiến … ít nhất 3 vòng không còn vấn đề"; `scripts/engine-v2-facebook/v716-fuzz.cjs`):
 - Chạy đúng bộ chạy workflow của app (WorkflowEngineV2 + BlockExecutor + PageController thật) trong cửa sổ ẩn Electron 33 cấu hình như
-  `BackgroundPageManager`, với workflow 325 và code mọi block đọc từ production 03/12 (`scripts/fixtures/engine-v2-facebook/v711-workflow325-20261203.json`;
-  workflow 238 cùng cấu trúc). Đồng hồ tăng tốc 60 lần (`v711-fuzz-clock.mjs`).
-- Trang www.facebook.com giả sinh ngẫu nhiên theo hạt giống (`v711-fuzz-feed.cjs`): bài là `role=article` hoặc lớp `x1lliihq` (cả khung bọc cùng lớp,
+  `BackgroundPageManager`, với workflow 325 và code mọi block đọc từ production 03/12 (`scripts/fixtures/engine-v2-facebook/v716-workflow325-20261203.json`;
+  workflow 238 cùng cấu trúc). Đồng hồ tăng tốc 60 lần (`v716-fuzz-clock.mjs`).
+- Trang www.facebook.com giả sinh ngẫu nhiên theo hạt giống (`v716-fuzz-feed.cjs`): bài là `role=article` hoặc lớp `x1lliihq` (cả khung bọc cùng lớp,
   khung bình luận cùng lớp), cuộn cửa sổ hoặc cuộn trong khung riêng, tải thêm khi cuộn hoặc tự tải khi thấy cuối feed, feed không hết / hết sau N bài /
   hết ngay / nhỏ giọt, gỡ hoặc làm rỗng bài cũ, bài lặp lại sau khi tải lại, bài trùng trong một lần tải, bài đăng lại, bài chưa có tên / đang tải /
   không chữ / "Xem thêm", bài chia sẻ lồng trong bài, bình luận lồng có nút Thích, 4 kiểu nút Thích (cả kiểu chỉ đổi màu, cố ý không nhận ra được),
@@ -204,7 +204,7 @@ Kiểm thử lặp (03/12, anh: "Kiểm thử và cải tiến … ít nhất 3 
   ghi đúng người đăng và nội dung bài đã bấm, không quá số like / comment đặt, không quay rỗng, feed không hết mà báo hết bài là lỗi, không thấy nút
   Thích dù bài nào cũng có là lỗi, lượt kết thúc có lý do và không quá giờ đặt quá một vòng, phiên ≤ 30 bài, nghỉ 20–90 giây, sau khi mở trang luôn
   nghỉ rồi mới thao tác, không bước nào lỗi, không lỗi JS trên trang.
-- Lỗi tìm ra và đã sửa trong V711 (md5 mới ở migration): (1) trang cuộn trong khung riêng thì block chọn bài không cuộn để tải thêm nên báo hết bài giả;
+- Lỗi tìm ra và đã sửa trong V716 (md5 mới ở migration): (1) trang cuộn trong khung riêng thì block chọn bài không cuộn để tải thêm nên báo hết bài giả;
   (2) bài cuối đã nằm trong khung nhìn thì không cuộn chút nào nên trang không tải thêm: nay cuộn lên xuống nhẹ trên đúng khung đang cuộn; (3) bài vừa
   tải còn khung chờ thì chờ thêm 1,5–3 giây trước khi báo hết bài; (4) số phút không phải số làm lượt không bao giờ hết giờ (cả bản đang chạy): nay về
   20 phút, số like / comment không phải số về 0; (5) bài không có tên người đăng của chính nó mà có bài chia sẻ lồng bên trong thì dòng lịch sử ghi tên
@@ -212,21 +212,21 @@ Kiểm thử lặp (03/12, anh: "Kiểm thử và cải tiến … ít nhất 3 
   như bài riêng, khung bọc nhiều bài được chọn như một bài: nay bỏ phần tử lồng trong bài khác và bỏ khung chỉ chứa bài; (7) block thích chỉ dùng nút
   Thích của chính bài (không bấm Thích của bình luận lồng bên trong) và bản sửa đầu tìm khung lồng bằng XPath tuyệt đối nên không like được bài nào
   khi có khung bọc cùng lớp (bộ thử bắt được); (8) tải lại trang chủ hỏng thì chờ 5–10 giây thử lại một lần rồi mới kết thúc lượt.
-- Một lỗi của chính bộ thử: trang giả có chữ "giới hạn tần suất" trong script làm câu kiểm của block gửi bình luận (2896, không thuộc V711) khớp nhầm.
+- Một lỗi của chính bộ thử: trang giả có chữ "giới hạn tần suất" trong script làm câu kiểm của block gửi bình luận (2896, không thuộc V716) khớp nhầm.
   Trên production 66 / 66 lần gửi bình luận newsfeed gần đây thành công, nên trang Facebook thật không khớp nhầm.
 - 7 vòng (≥ 15 kịch bản mỗi vòng, hạt giống mới mỗi vòng, vòng 7 dùng mẫu bài thật thứ hai), vòng 5–7 sạch liền (54 kịch bản, 0 vi phạm).
   Còn lại một giới hạn đã biết: kiểu nút Thích chỉ đổi màu (không đổi nhãn / `aria-pressed`) thì không nhận ra đã thích (mục 1.4).
 - Đối chứng cùng bộ thử trên code đang chạy (9 kịch bản, vòng 7): 6 / 9 hỏng, 46 vi phạm: bỏ thích bài đã thích sẵn, thích hai lần, bấm Thích của bình
   luận, 234 / 242 vòng không có bài, dòng "đã like" cho bài thật ra bị bỏ thích.
-- Chạy: `xvfb-run -a node scripts/engine-v2-facebook/v711-fuzz.cjs --seed N --n 18 --posts <mẫu bài ngoài repo> --configs <mẫu cấu hình ngoài repo>`
-  (`--code live` để chạy code đang chạy; cần `node node_modules/electron/install.js`). Bài kiểm cũ `v711-smoke.cjs` vẫn 23 / 23.
+- Chạy: `xvfb-run -a node scripts/engine-v2-facebook/v716-fuzz.cjs --seed N --n 18 --posts <mẫu bài ngoài repo> --configs <mẫu cấu hình ngoài repo>`
+  (`--code live` để chạy code đang chạy; cần `node node_modules/electron/install.js`). Bài kiểm cũ `v716-smoke.cjs` vẫn 23 / 23.
 
 Chưa làm:
 - Thử thật trên Facebook với tài khoản thử (cuộn dần, nhận "đã thích", tải lại trang chủ giữa phiên) trước hoặc ngay sau khi apply.
-- Apply V711 (chờ anh bảo). Kiểm lại sổ migration ngay trước khi apply (V711 lúc viết chưa ai dùng; sổ tới V710).
+- Apply V716 (chờ anh bảo). Kiểm lại sổ migration ngay trước khi apply (V716 lúc viết chưa ai dùng; sổ tới V710).
 - Đo sau apply theo mục 4 (bước chọn bài < 10 giây, ≤ 3 vòng không có bài mỗi phiên, số like so với số đặt), hỏi lại khách Quý sau 2–3 ngày.
 
-## 8. Còn gì làm app giật ngoài phần V711 sửa (03/12/2026, anh hỏi "còn điều gì khiến app bị giật lag nữa không")
+## 8. Còn gì làm app giật ngoài phần V716 sửa (03/12/2026, anh hỏi "còn điều gì khiến app bị giật lag nữa không")
 
 Đọc chỉ đọc production + đo trên Electron 33 của repo. Chưa sửa gì.
 
@@ -245,13 +245,13 @@ Chưa làm:
   | 03/12 sáng (app vừa mở lại, bản 11.2.0) | 1,1 giây | 1,5–1,9 giây | 2 giây |
 
 - Trong các ngày đó, lúc không có lượt newsfeed nào đang chạy máy vẫn chậm (90% lượt 16–37 giây): khớp với việc cửa sổ ẩn giữ nguyên trang đã
-  lướt lâu sau khi lượt xong (mục 1.6 của V711 xử lý).
+  lướt lâu sau khi lượt xong (mục 1.6 của V716 xử lý).
 - Lỗi "Không tìm thấy ô đăng bài" (FB35) khách này báo từ 11:23 ngày 23/11, trước đây ghi "chưa rõ nguyên nhân", bắt đầu cùng ngày. Nhiều khả năng
   cùng gốc (máy chậm nên trang chưa kịp hiện ô đăng bài); chưa ghép từng lượt để chứng minh.
 
-Kết luận: với khách này, lượt newsfeed dài là nguyên nhân chính, và nó làm chậm cả các chiến dịch khác trên máy. V711 nhắm đúng phần này.
+Kết luận: với khách này, lượt newsfeed dài là nguyên nhân chính, và nó làm chậm cả các chiến dịch khác trên máy. V716 nhắm đúng phần này.
 
-### 8.2 Phần V711 không đụng tới
+### 8.2 Phần V716 không đụng tới
 
 1. **Cửa sổ ẩn vẽ 60 hình mỗi giây và phần việc này rơi vào tiến trình chính của app.** Đo trên Electron 33 (Linux không có card đồ hoạ, trang giả có
    một vùng 640×360 chuyển động như video; số trên Windows sẽ khác, chỉ dùng để so tương đối):
@@ -265,15 +265,15 @@ Kết luận: với khách này, lượt newsfeed dài là nguyên nhân chính,
    | 10 hình/giây, cửa sổ 1280×800 | 1,8% | 0,8% |
 
    Tiến trình chính là nơi chạy bộ lập lịch và mọi lệnh của giao diện, nên nó bận thì cả app đứng, đúng lời khách tả. Feed Facebook tự phát video,
-   V711 không đổi việc này. Mỗi tài khoản đang lướt là một cửa sổ như vậy.
+   V716 không đổi việc này. Mỗi tài khoản đang lướt là một cửa sổ như vậy.
 2. **Không giới hạn số tài khoản Facebook chạy cùng lúc** (`facebookMax` mặc định không giới hạn). Khách này có lúc 2–5 lượt newsfeed cùng chạy.
 3. **Mỗi tài khoản luôn có thêm một tab ở trang Trình duyệt** giữ trang chủ Facebook suốt lúc app mở (6 tài khoản = 6 tab + tối đa 6 cửa sổ ẩn).
-4. **Cửa sổ ẩn không bao giờ được huỷ** sau khi lượt xong (V711 chỉ tải lại trang chủ cho nhẹ).
+4. **Cửa sổ ẩn không bao giờ được huỷ** sau khi lượt xong (V716 chỉ tải lại trang chủ cho nhẹ).
 5. **App chưa ghi RAM / CPU về DB**, nên sau khi sửa vẫn không biết máy nào còn quá tải nếu khách không báo.
 
 ### 8.3 Đề xuất để xử lý dứt điểm
 
-- Bước 1: thử thật rồi áp V711 (gốc chính, không cần phát hành app).
+- Bước 1: thử thật rồi áp V716 (gốc chính, không cần phát hành app).
 - Bước 2, vào bản Desktop kế tiếp (đợt 2, đưa việc giảm tốc độ vẽ lên trước): ghi RAM / CPU vào presence (2a); cửa sổ ẩn tắt tiếng (2b) và vẽ
   10 hình/giây (trước là 2f, phải thử thật trên Facebook xem bài có tải thêm bình thường không); huỷ cửa sổ ẩn khi tài khoản không còn việc (2c).
 - Bước 3, sau 2–3 ngày có số đo: quyết giới hạn số tài khoản chạy cùng lúc (2e) và tab Trình duyệt (đợt 3).
