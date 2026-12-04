@@ -60,6 +60,9 @@ const SAMPLE_TOKEN_VALUES: Record<string, string> = {
   STOP_MESSAGES_LINK: buildStopMessagesLink(STOP_MESSAGES_PREVIEW_ID)!,
   FULL_NAME: 'Nguyễn Minh Anh',
   ORIGINAL_NAME: 'Minh Anh',
+  FIRST_NAME: 'Minh Anh',
+  LAST_NAME: 'Nguyễn',
+  MIDDLE_NAME: '',
   INPUT_FULLNAME: 'Trần Quốc Bảo',
   PHONE: '0987654321',
   MOBILE: '0987654321',
@@ -107,7 +110,7 @@ export const renderPreviewSampleTokens = (raw: string): string => (
       const parts = String(body || '').split('-')
       return parts[1] || parts[0] || parts[2] || ''
     })
-    .replace(/#\{(STOP_MESSAGES_LINK|FULL_NAME|ORIGINAL_NAME|INPUT_FULLNAME|PHONE|MOBILE|EMAIL|INFO1|INFO2|INFO3|INFO4|INFO5|UID)\}/g, (_, key) => SAMPLE_TOKEN_VALUES[key] || '')
+    .replace(/#\{(STOP_MESSAGES_LINK|FULL_NAME|ORIGINAL_NAME|FIRST_NAME|LAST_NAME|MIDDLE_NAME|INPUT_FULLNAME|PHONE|MOBILE|EMAIL|INFO1|INFO2|INFO3|INFO4|INFO5|UID)\}/g, (_, key) => SAMPLE_TOKEN_VALUES[key] || '')
 )
 
 const splitPreviewVariants = (content: string): string[] => {

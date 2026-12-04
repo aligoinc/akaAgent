@@ -145,7 +145,10 @@ const getCustomerPersonalizationTokens = (
   if (channelName === 'email') return []
 
   const tokens: PersonalizationToken[] = [
-    { label: 'Tên khách', token: '#{FULL_NAME}' }
+    { label: 'Tên khách', token: '#{FULL_NAME}' },
+    { label: 'Tên', token: '#{FIRST_NAME}' },
+    { label: 'Họ', token: '#{LAST_NAME}' },
+    { label: 'Tên đệm', token: '#{MIDDLE_NAME}' }
   ]
   if (channelName === 'zalo_message') {
     tokens.push({ label: 'Tên gốc Zalo', token: '#{ORIGINAL_NAME}' })

@@ -14,7 +14,7 @@ import type { EngineStep, StepContext } from '../runUnit.js'
 import { CancelledError, errorMessage } from '../boundary.js'
 import { readZaloApiFriendStatus, resolveZaloAccountTagSettings } from '../content/zaloAuxiliaryActions.js'
 import {
-  preparationFailure, renderZaloTemplateText, templateUsesDatabaseDate, zaloFailure, zaloTargetLabel, type ZaloResolvedTarget
+  preparationFailure, renderZaloTemplateText, templateUsesDatabaseDate, zaloNameSource, zaloFailure, zaloTargetLabel, type ZaloResolvedTarget
 } from './common.js'
 
 export const ZALO_TAG_CONTACT = 'zalo_tag_contact'
@@ -188,7 +188,8 @@ export function buildZaloAuxiliarySteps(campaign: AuxCampaign, port: ZaloAuxilia
       let rendered: string
       try {
         const businessNow = templateUsesDatabaseDate(template) ? await port.businessNow(ctx) : undefined
-        rendered = renderZaloTemplateText(template, ctx.target as unknown as JsonObject, target, businessNow).trim()
+        rendered = renderZaloTemplateText(template, ctx.target as unknown as JsonObject, target, businessNow, undefined,
+          zaloNameSource(campaign.actionId)).trim()
       } catch (error) {
         if (ctx.signal.aborted) throw error
         return preparationFailure(error, { target })

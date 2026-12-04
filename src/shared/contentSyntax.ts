@@ -93,7 +93,7 @@ export const CONTENT_SYNTAX_ERROR_CODE = 'campaign_content_syntax_invalid'
 export const CONTENT_SYNTAX_SETTING_KEY = 'campaign.content_syntax_guard'
 
 const SIMPLE_TOKENS = [
-  'FULL_NAME', 'ORIGINAL_NAME', 'INPUT_FULLNAME', 'UID', 'PHONE', 'MOBILE', 'EMAIL',
+  'FULL_NAME', 'ORIGINAL_NAME', 'INPUT_FULLNAME', 'FIRST_NAME', 'LAST_NAME', 'MIDDLE_NAME', 'UID', 'PHONE', 'MOBILE', 'EMAIL',
   'INFO1', 'INFO2', 'INFO3', 'INFO4', 'INFO5', 'STOP_MESSAGES_LINK',
 ]
 const DATE_TOKENS = ['TODAY', 'TOMORROW', 'YESTERDAY']
@@ -104,9 +104,11 @@ const DEFAULT_SEX_EXAMPLE = '#{SEX{anh-chị-anh/chị}}'
 const ZALO_PROFILE_ONLY_TOKENS = ['FULL_NAME', 'ORIGINAL_NAME']
 /** Biến tên: nhắn vào group thì ra tên group. */
 const NAME_TOKENS = ['FULL_NAME', 'ORIGINAL_NAME', 'INPUT_FULLNAME']
+/** Tên / Họ / Tên đệm tách từ tên người nhận: không dùng cho tin gửi vào group (tách tên group vô nghĩa). */
+const PERSON_NAME_PART_TOKENS = ['FIRST_NAME', 'LAST_NAME', 'MIDDLE_NAME']
 /** Facebook chỉ điền tên người nhận và ngày (đúng hai định dạng), không phân biệt hoa / thường, cho phép khoảng trắng. */
-const FACEBOOK_TOKEN = /^#\{\s*FULL_NAME\s*\}$|^#\{\s*(TODAY|TOMORROW|YESTERDAY)\s*(?:\(\s*(DD\/MM\/YYYY|MM\/DD\/YYYY)\s*\))?\s*\}$/i
-const FACEBOOK_TOKENS_HINT = 'Trên Facebook phần mềm chỉ điền #{FULL_NAME} và ngày (ví dụ #{TODAY(DD/MM/YYYY)}).'
+const FACEBOOK_TOKEN = /^#\{\s*(?:FULL_NAME|FIRST_NAME|LAST_NAME|MIDDLE_NAME)\s*\}$|^#\{\s*(TODAY|TOMORROW|YESTERDAY)\s*(?:\(\s*(DD\/MM\/YYYY|MM\/DD\/YYYY)\s*\))?\s*\}$/i
+const FACEBOOK_TOKENS_HINT = 'Trên Facebook phần mềm chỉ điền #{FULL_NAME}, #{FIRST_NAME}, #{LAST_NAME}, #{MIDDLE_NAME} và ngày (ví dụ #{TODAY(DD/MM/YYYY)}).'
 /** Chữ mở đầu của biến xưng hô viết thiếu `#{SEX`. */
 const ADDRESS_WORD = /^(anh|chị|chi|em|bạn|ban|ông|bà|cô|chú|quý khách|qúy khách|mr|ms|mrs|sir|madam)/i
 /** Chỗ trống của bài mẫu trong ngoặc vuông: tên / số điện thoại / lời dặn điền. */
@@ -452,11 +454,16 @@ function checkWellFormedToken(scan: Scan, start: number, end: number, name: stri
       return
     }
     const closestName = shape === 'simple' ? closestSimpleToken(name) : null
-    if (isKnownTokenName(upper) || (closestName && closestName !== 'FULL_NAME')) {
+    if (isKnownTokenName(upper) || (closestName && closestName !== 'FULL_NAME' && !has(PERSON_NAME_PART_TOKENS, closestName))) {
       push(scan, 'token_unsupported_here', 'block', start, end,
         `${token} không dùng được trên Facebook nên sẽ bị gửi nguyên văn. ${FACEBOOK_TOKENS_HINT}`)
       return
     }
+  }
+  if (scan.audience === 'group' && shape === 'simple' && has(PERSON_NAME_PART_TOKENS, name)) {
+    push(scan, 'token_unsupported_here', 'block', start, end,
+      `Tin gửi vào group nên ${token} không có tên từng người để tách. Hãy bỏ biến này (có thể dùng #{FULL_NAME} để ra tên group).`)
+    return
   }
   if (scan.audience === 'group' && exact) {
     if (shape === 'simple' && has(NAME_TOKENS, name)) {
@@ -676,7 +683,8 @@ function insideToken(scan: Scan, start: number, end: number): boolean {
 /** Ô này điền được biến `name` (dùng khi gợi ý sửa một đoạn ngoặc thành biến: không gợi ý biến sẽ bị chặn). */
 function tokenAllowedOn(scan: Scan, name: string): boolean {
   if (!usesTokens(scan.channel) || scan.audience === 'share') return false
-  if (scan.channel === 'facebook') return name === 'FULL_NAME'
+  if (scan.channel === 'facebook') return name === 'FULL_NAME' || has(PERSON_NAME_PART_TOKENS, name)
+  if (scan.audience === 'group' && has(PERSON_NAME_PART_TOKENS, name)) return false
   if (name === 'STOP_MESSAGES_LINK') return scan.stopLink
   return true
 }
@@ -840,7 +848,7 @@ function splitSpinOptions(inner: string): string[] {
 function tokenMinLength(token: string, scan: Scan, gender: SexChoice): number {
   // Gửi dạng chia sẻ không điền biến; biến ô này không điền được (link từ chối ngoài tin Zalo, Facebook) gửi nguyên văn.
   if (scan.audience === 'share') return token.length
-  if (scan.channel === 'facebook') return FACEBOOK_TOKEN.test(token) ? (/FULL_NAME/i.test(token) ? 0 : 10) : token.length
+  if (scan.channel === 'facebook') return FACEBOOK_TOKEN.test(token) ? (/_NAME/i.test(token) ? 0 : 10) : token.length
   const brace = TOKEN_BRACE.exec(token)
   if (brace && brace[0] === token && brace[1] === SEX_TOKEN) {
     // Như renderSex: nam / nữ / chưa rõ (chưa rõ mà trống thì lấy nam, rồi nữ).
@@ -1259,6 +1267,7 @@ function inputColumnOfToken(name: string, action: string): string | null {
   if (/^INFO[1-5]$/.test(name)) return name.toLowerCase()
   if (name === 'EMAIL' && action !== 'email_send') return 'email'
   if ((name === 'FULL_NAME' || name === 'ORIGINAL_NAME') && (action === 'sms_send' || action === 'voice_call')) return 'name'
+  if (has(PERSON_NAME_PART_TOKENS, name) && (action === 'sms_send' || action === 'voice_call' || action === 'email_send')) return 'name'
   return null
 }
 

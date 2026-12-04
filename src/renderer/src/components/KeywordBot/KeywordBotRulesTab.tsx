@@ -318,13 +318,14 @@ export function KeywordBotRulesTab({ bot, states, nowMs, onSaved, onReload, onDi
           <h3>Trả lời tin nhắn</h3>
           <div className="kw-row">
             <label htmlFor="kw-reply" className="kw-label kw-grow">Nội dung</label>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('#{FULL_NAME}')}>Tên khách</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('#{FULL_NAME}')}>Họ tên</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('#{FIRST_NAME}')}>Tên</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertToken('{Dạ|Vâng}')}>Spin {'{A|B}'}</button>
           </div>
           <textarea id="kw-reply" ref={textRef} className="kw-textarea" rows={5} maxLength={KEYWORD_BOT_REPLY_MAX} value={rule.replyText}
             onChange={event => editRule(current => ({ ...current, replyText: event.target.value }))} />
           <div className="kw-row kw-between">
-            <span className="kw-small">Biến: #{'{FULL_NAME}'}, #{'{TODAY(dd/MM)}'}. Chỉ chữ thường, không định dạng.</span>
+            <span className="kw-small">Biến: #{'{FULL_NAME}'}, #{'{FIRST_NAME}'} (Tên), #{'{LAST_NAME}'} (Họ), #{'{MIDDLE_NAME}'} (Tên đệm), #{'{TODAY(dd/MM)}'}. Chỉ chữ thường, không định dạng.</span>
             <span className="kw-small kw-num">{charCount(rule.replyText).toLocaleString('vi-VN')} / 2.000</span>
           </div>
           <div className="kw-row">

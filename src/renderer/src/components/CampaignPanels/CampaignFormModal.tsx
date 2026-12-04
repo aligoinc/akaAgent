@@ -1188,6 +1188,11 @@ const normalizeFindDataGoalPriority = (
 }
 
 const MESSAGE_FULL_NAME_TOKEN = '#{FULL_NAME}'
+const MESSAGE_NAME_TOKENS = [
+  { token: '#{FIRST_NAME}', label: 'Tên (Nguyễn Văn An -> An)' },
+  { token: '#{LAST_NAME}', label: 'Họ (Nguyễn Văn An -> Nguyễn)' },
+  { token: '#{MIDDLE_NAME}', label: 'Tên đệm (Nguyễn Văn An -> Văn)' }
+] as const
 const MESSAGE_PHONE_TOKEN = '#{PHONE}'
 const DEFAULT_ZALO_PHONE_ALIAS_TEMPLATE = `${MESSAGE_FULL_NAME_TOKEN} - ${MESSAGE_PHONE_TOKEN}`
 const DEFAULT_ZALO_PROFILE_ALIAS_TEMPLATE = MESSAGE_FULL_NAME_TOKEN
@@ -9739,6 +9744,23 @@ export default function CampaignFormModal({
         : isZaloMessagePhoneCampaign
     const showZaloProfileTokens = isZaloMessagePhoneCampaign || isZaloMessageFriendCampaign || isZaloMessageBirthdayCampaign || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign
     const showDateTokens = !isSmsCampaign
+    // Tên / Họ / Tên đệm tách từ tên khách (docs/NAME_PERSONALIZATION_PLAN.md); nhắn group và gửi dạng chia sẻ không điền tên người.
+    const showNameTokens = (showCustomerTokens || showExcelTokens) && !isZaloMessageGroupCampaign && !isZaloShareMessageMode
+    const renderNameTokens = () => (
+      <div className="message-template-token-row">
+        {MESSAGE_NAME_TOKENS.map(item => (
+          <button
+            key={item.token}
+            type="button"
+            className="message-template-token"
+            title={item.label}
+            onClick={() => insertCampaignContentToken(item.token, target, advancedItemId)}
+          >
+            {item.token}
+          </button>
+        ))}
+      </div>
+    )
     const renderExcelTokens = () => (
       <div className="message-template-token-row">
         {excelTokens.map(token => (
@@ -9795,6 +9817,17 @@ export default function CampaignFormModal({
           onMouseLeave={() => setMessageTemplateDropdownOpen(null)}
         >
           <div className="message-template-title">Chèn thông tin</div>
+
+          {showNameTokens && (
+            <div className="message-template-section">
+              <div className="message-template-section-title">
+                <Users size={16} />
+                <span>Tên, Họ, Tên đệm</span>
+              </div>
+              <label>Tách từ tên khách: Tên, Họ, Tên đệm</label>
+              {renderNameTokens()}
+            </div>
+          )}
 
           {showCustomerTokens && (
             <div className="message-template-section">
@@ -16164,6 +16197,7 @@ export default function CampaignFormModal({
                     <div className="content-template-picker-v2-sample-data">
                       <strong>DỮ LIỆU THAY THẾ KHI GỬI</strong>
                       <span><code>{'#{FULL_NAME}'}</code> Nguyễn Thị Lan</span>
+                      <span><code>{'#{FIRST_NAME}'}</code> Lan</span>
                       <span><code>{'#{PHONE}'}</code> 0938 xxx 214</span>
                     </div>
                   </>

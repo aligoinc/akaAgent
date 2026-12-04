@@ -1,10 +1,59 @@
+import { splitPersonName, type PersonNameParts } from './personName.js'
+
+/**
+ * Nguồn tên cho #{FIRST_NAME} / #{LAST_NAME} / #{MIDDLE_NAME}: 'input_first' (theo SĐT, email, SMS: tên trong file trước) hoặc
+ * 'target_first' (theo UID: tên Zalo thật, rồi tên hiển thị, rồi tên trong file). Không truyền thì tự chọn: data có UID là
+ * 'target_first', còn lại 'input_first'.
+ */
+export type CampaignNameSource = 'input_first' | 'target_first'
+export const CAMPAIGN_NAME_TOKENS = ['FIRST_NAME', 'LAST_NAME', 'MIDDLE_NAME'] as const
+const NAME_TOKEN_PATTERN = /#\{(FIRST_NAME|LAST_NAME|MIDDLE_NAME)\}/
+const EMPTY_NAME_MARK = '\u0000'
+
+/** Chọn tên để tách: bỏ ô trống và ô chỉ có số (UID / SĐT dùng tạm làm tên hiển thị). */
+export function pickCampaignPersonName(
+  inputData: Record<string, unknown> | undefined,
+  target: { displayName?: string; originalName?: string } | null | undefined,
+  nameSource?: CampaignNameSource
+): string {
+  const inputName = String(inputData?.name ?? '').trim()
+  const source = nameSource || (String(inputData?.uid ?? '').trim() ? 'target_first' : 'input_first')
+  const candidates = source === 'input_first'
+    ? [inputName, target?.originalName, target?.displayName]
+    : [target?.originalName, target?.displayName, inputName]
+  for (const candidate of candidates) {
+    const text = String(candidate ?? '').trim()
+    if (text && !/^\+?[\d\s.]+$/.test(text)) return text
+  }
+  return ''
+}
+
+/** Có dùng biến Tên / Họ / Tên đệm không (để chặn bộ chạy cũ, chặn kênh không hỗ trợ). */
+export function hasCampaignNameTokens(value: unknown): boolean {
+  return NAME_TOKEN_PATTERN.test(typeof value === 'string' ? value : JSON.stringify(value ?? ''))
+}
+
+/** Điền Tên / Họ / Tên đệm; biến rỗng thì bỏ thêm đúng một dấu cách bên cạnh ("Chào anh #{MIDDLE_NAME} An" -> "Chào anh An"). */
+export function fillCampaignNameTokens(text: string, parts: PersonNameParts): string {
+  if (!NAME_TOKEN_PATTERN.test(text)) return text
+  const value = (token: string): string => (token === 'FIRST_NAME' ? parts.first : token === 'LAST_NAME' ? parts.last : parts.middle) || EMPTY_NAME_MARK
+  return text
+    .replace(/#\{(FIRST_NAME|LAST_NAME|MIDDLE_NAME)\}/g, (_, token: string) => value(token))
+    .replace(/ ?\u0000+ ?/g, match => (match.startsWith(' ') && match.endsWith(' ') ? ' ' : ''))
+}
+
 /** Shared Zalo/Email token semantics. Formatting and opt-out adapters wrap text nodes. */
 export function renderCampaignTemplateText(
   template: unknown,
   inputData: Record<string, unknown> | undefined,
   target: { displayName?: string; originalName?: string; phone?: string; gender?: unknown } | null | undefined,
   businessNow: Date | undefined,
-  options: { spin: (text: string) => string; phone: (...values: unknown[]) => string; afterSpin?: (text: string) => string }
+  options: {
+    spin: (text: string) => string
+    phone: (...values: unknown[]) => string
+    afterSpin?: (text: string) => string
+    nameSource?: CampaignNameSource
+  }
 ): string {
     const raw = options.spin(String(template ?? ''))
     if (!raw) return ''
@@ -57,5 +106,6 @@ export function renderCampaignTemplateText(
       .replace(/#\{INFO3\}/g, getInput('info3'))
       .replace(/#\{INFO4\}/g, getInput('info4'))
       .replace(/#\{INFO5\}/g, getInput('info5'))
-    return rendered
+    if (!NAME_TOKEN_PATTERN.test(rendered)) return rendered
+    return fillCampaignNameTokens(rendered, splitPersonName(pickCampaignPersonName(input, target, options.nameSource)))
 }

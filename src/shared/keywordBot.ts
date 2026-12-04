@@ -611,7 +611,7 @@ export function keywordBotDbPayload<T>(value: T): T {
 // --- Nội dung trả lời ---------------------------------------------------------------------------------------------------
 
 /**
- * Câu trả lời gửi thật: xoay vòng `{a|b}` rồi thay `#{FULL_NAME}`, `#{TODAY(dd/MM)}` (`#{TOMORROW(...)}`, `#{YESTERDAY(...)}`).
+ * Câu trả lời gửi thật: xoay vòng `{a|b}` rồi thay `#{FULL_NAME}` (và Tên / Họ / Tên đệm), `#{TODAY(dd/MM)}` (`#{TOMORROW(...)}`, `#{YESTERDAY(...)}`).
  * Định dạng ngày nhận cả chữ thường (dd/MM/yyyy). Xoay vòng ra rỗng thì lấy lựa chọn đầu tiên có chữ.
  */
 export function renderKeywordReply(
