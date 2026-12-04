@@ -119,6 +119,13 @@ import {
 import MediaLibraryModal from '../Media/MediaLibraryModal'
 import MediaPreviewHover from '../Media/MediaPreviewHover'
 import { isImageMediaSource, isVideoMediaSource } from '../Media/mediaImage'
+import {
+  assignPagesToAccounts, checkPageReelsVideo, FACEBOOK_PAGE_VIDEO_MAX_BYTES, normalizePageUid, PAGE_REELS_REQUIREMENT_TEXT,
+  pageVideoTooLargeMessage
+} from '../../../../shared/facebookPagePost'
+import { planPagePostMediaAddition, readVideoMeta } from './pagePostMedia'
+import PagePickerModal from './PagePickerModal'
+import { resolvePagePostAssignment } from './pagePostAssignment'
 import EmailHtmlEditor, { type EmailHtmlEditorHandle } from './EmailHtmlEditor'
 import {
   campaignMediaMatchesRuntimeSelectionMode,
@@ -2673,12 +2680,15 @@ export default function CampaignFormModal({
   const isCommentSeedingCampaign = COMMENT_SEEDING_ACTIONS.has(formData.actionId)
   const isCommentSeedingFeedCampaign = COMMENT_SEEDING_FEED_ACTIONS.has(formData.actionId)
   const isCommentSeedingPostCampaign = COMMENT_SEEDING_POST_ACTIONS.has(formData.actionId)
-  const isReelsMediaMode = formData.actionId === 'facebook_timeline_post' && formData.postAsReels && !isSourceContentMode
+  // Đăng fanpage bằng API (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026): nhiều ảnh hoặc đúng 1 video (tối đa 100 MB), hoặc Reels.
+  const isPagePostApi = isPagePostCampaign && formData.pagePostMode === 'api'
+  const isPageReelsMode = isPagePostApi && formData.postAsReels && !isSourceContentMode
+  const isReelsMediaMode = (formData.actionId === 'facebook_timeline_post' && formData.postAsReels && !isSourceContentMode) || isPageReelsMode
   const mainMediaSelectionMode: MediaSelectionMode = isZaloMessageCampaign || isEmailCampaign
     ? 'file'
     : isReelsMediaMode
       ? 'video'
-      : formData.actionId.startsWith('facebook_') && !(isPagePostCampaign && formData.pagePostMode === 'api')
+      : formData.actionId.startsWith('facebook_')
         ? 'image-video'
         : 'image'
   const canUseRerunAfterCompletion = isFindDataCampaign || isWebFindDataCampaign || isCommentSeedingFeedCampaign || isNewsfeedInteractionCampaign
@@ -2776,6 +2786,7 @@ export default function CampaignFormModal({
   const hasSelectedFindDataSourceCampaign = supportsFindDataSourceLink && isDraftTargetFromFindData
   const supportsSourceSharePost = isTimelinePostCampaign && !isPagePostCampaign
   const supportsSourceReels = isTimelinePostCampaign && !isPagePostCampaign
+  const supportsReelsOption = supportsSourceReels || isPagePostApi
   const isPostBackgroundCampaign = formData.actionId === 'facebook_timeline_post' || isPagePostCampaign || isFacebookGroupPostCampaign
   const isMultiDailyTimeSlotsCampaign =
     formData.actionId === 'facebook_timeline_post' ||
@@ -2955,10 +2966,12 @@ export default function CampaignFormModal({
     imageOption: formData.imageOption, images: formData.images, randomImageCount: formData.randomImageCount,
     advancedContentEnabled: isAdvancedContentMode, advancedContentItems: advancedContentDisplayItems
   })
+  // Đăng fanpage nhiều nick: cột "Đăng bằng nick" (Page chia theo nick quản lý khi lưu).
+  const showPageOwnerColumn = isPagePostCampaign && !isEditingSavedCampaign && formData.accountIds.length > 1
   const detailsColumnCount = (isCommentSeedingPostCampaign || isFindDataSearchCampaign || isFacebookJoinGroupCampaign || isZaloJoinGroupLinkCampaign || isWebFindDataCampaign
     ? (isEditingSavedCampaign ? 2 : 3)
     : isPagePostCampaign
-      ? (isEditingSavedCampaign ? 4 : 5)
+      ? (isEditingSavedCampaign ? 4 : 5) + (showPageOwnerColumn ? 1 : 0)
       : isMobileManagedSmsCampaign
         ? (isEditingSavedCampaign ? 9 : 10)
         : (isEditingSavedCampaign ? 5 : 6)) + (isZaloMessagePhoneCampaign ? 5 : 0)
@@ -4111,12 +4124,13 @@ export default function CampaignFormModal({
   const splitDataAcrossAccounts = resolveSplitDataAcrossAccounts(
     formData.actionId, formData.splitDataAcrossAccounts, formData.splitDataChoiceMade)
   const showSplitDataOption = !isEditingSavedCampaign && formData.accountIds.length > 1 &&
-    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts
+    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts && !isPagePostCampaign
   const splitDataPreview = useMemo(
     () => showSplitDataOption && splitDataAcrossAccounts ? dedupeCampaignDataForSplit(formData.actionId, details) : null,
     [showSplitDataOption, splitDataAcrossAccounts, formData.actionId, details])
   const sharedDataConfirmedRef = useRef(false)
   const contentWarningAcceptedRef = useRef<string | null>(null)
+  const pageAssignmentAcceptedRef = useRef<string | null>(null)
   const [detailsPage, setDetailsPage] = useState(1)
   const detailsPageCount = Math.max(1, Math.ceil(details.length / CAMPAIGN_DETAILS_PAGE_SIZE))
   const visibleDetailsPage = Math.min(detailsPage, detailsPageCount)
@@ -6157,6 +6171,37 @@ export default function CampaignFormModal({
     return true
   }
 
+  // Đăng fanpage bằng API (bản 3): mỗi bài nhiều ảnh hoặc đúng 1 video, video tối đa 100 MB (Reels kiểm thêm ở validateReelsMedia).
+  const validatePagePostApiMedia = (): boolean => {
+    if (!isPagePostApi || isSourceContentMode) return true
+    const items = isAdvancedContentMode
+      ? advancedContentSaveValidationItems
+      : [{ id: 'basic-page-media', content: formData.content, mediaOption: formData.imageOption, mediaItems: formData.images,
+          randomMediaCount: formData.randomImageCount }]
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index]
+      const mediaItems = item.mediaOption === 'none' ? [] : (item.mediaItems || [])
+      const label = isAdvancedContentMode ? `Nội dung nâng cao ${index + 1}` : 'Media'
+      const videos = mediaItems.filter(isCampaignMediaVideo)
+      if (videos.length === 0) continue
+      const tooLarge = videos.find(video => typeof video !== 'string' && Number(video.sizeBytes) > FACEBOOK_PAGE_VIDEO_MAX_BYTES)
+      if (tooLarge && typeof tooLarge !== 'string') {
+        showAlert(pageVideoTooLargeMessage(tooLarge.name || '', Number(tooLarge.sizeBytes)), 'error')
+        return false
+      }
+      if (isReelsMediaMode) continue
+      if (videos.length < mediaItems.length) {
+        showAlert(`${label}: Facebook không cho đăng ảnh cùng video trong một bài fanpage. Hãy chỉ giữ ảnh hoặc 1 video.`, 'error')
+        return false
+      }
+      if (item.mediaOption === 'all' && videos.length > 1) {
+        showAlert(`${label}: Mỗi bài đăng fanpage chỉ có 1 video. Hãy xoá bớt hoặc chuyển sang ngẫu nhiên.`, 'error')
+        return false
+      }
+    }
+    return true
+  }
+
   const prepareAdvancedContentForSave = async (): Promise<AdvancedContentSaveOverride | null> => {
     if (isSourceContentMode && !isNativeGroupShareMode) {
       return {
@@ -6412,14 +6457,21 @@ export default function CampaignFormModal({
 
   const buildCampaignSaveBundleItems = (
     detailRows: Partial<CampaignInputData>[] = details,
-    advancedContentOverride?: AdvancedContentSaveOverride
+    advancedContentOverride?: AdvancedContentSaveOverride,
+    // Đăng fanpage (việc 1, anh chốt 04/12/2026): Page đã chia theo nick quản lý; nick không có Page nào thì không tạo chiến dịch.
+    pageRowsByAccount?: Map<number, Partial<CampaignInputData>[]> | null
   ): CampaignSaveBundleItem[] => {
     const accountChunks: Partial<CampaignInputData>[][] = []
-    const numAccounts = formData.accountIds.length
+    const saveAccountIds = pageRowsByAccount
+      ? formData.accountIds.filter(accountId => (pageRowsByAccount.get(accountId) || []).length > 0)
+      : formData.accountIds
+    const numAccounts = saveAccountIds.length
     const shouldDiscardDetailsForSave = formData.actionId === 'facebook_timeline_post' || formData.actionId === NEWSFEED_INTERACTION_ACTION_ID
     const detailSource = isDataGroupSource || shouldDiscardDetailsForSave || hideDetailsSection ? [] : detailRows
 
-    if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
+    if (pageRowsByAccount) {
+      for (const accountId of saveAccountIds) accountChunks.push(pageRowsByAccount.get(accountId) || [])
+    } else if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
       accountChunks.push(...splitCampaignDataAcrossAccounts(detailSource, numAccounts))
     } else {
       for (let i = 0; i < numAccounts; i++) {
@@ -6427,7 +6479,7 @@ export default function CampaignFormModal({
       }
     }
 
-    return formData.accountIds.map((accountId, index) => {
+    return saveAccountIds.map((accountId, index) => {
       const tagSettings = normalizeZaloAccountTagSettings(zaloTagSettingsByAccountId[String(accountId)])
       const campaignTagAccounts = [accountId, ...(allowsSecondaryAccount && formData.secondaryAccountId !== null ? [formData.secondaryAccountId] : [])]
       const accountRateLimitMinutes = isVoiceCallCampaign
@@ -6645,7 +6697,7 @@ export default function CampaignFormModal({
                   randomMediaCount: 1
                 }
               }
-              if (isReelsMediaMode) {
+              if (isReelsMediaMode || (isPagePostApi && (normalizedItem.mediaItems || []).some(isCampaignMediaVideo))) {
                 return { ...normalizedItem, randomMediaCount: 1 }
               }
               return isMobileManagedSmsCampaign
@@ -6746,7 +6798,7 @@ export default function CampaignFormModal({
             recentDeliveryCooldownAllAccounts: isZaloMessagePhoneCampaign && formData.recentDeliveryCooldownAllAccounts === true,
             recentDeliveryCooldownDays: normalizeRecentDeliveryCooldownDays(formData.recentDeliveryCooldownDays),
             imageOption: ((isSourceContentMode && !isNativeGroupShareMode) || isMobileManagedSmsCampaign || isFacebookJoinGroupCampaign || isFacebookGroupInviteCampaign || isPostBackgroundActive) ? 'none' : formData.imageOption,
-            randomImageCount: isReelsMediaMode ? 1 : formData.randomImageCount,
+            randomImageCount: isReelsMediaMode || (isPagePostApi && formData.images.some(isCampaignMediaVideo)) ? 1 : formData.randomImageCount,
             commentImageOption: formData.commentImages.length > 0 && formData.commentImageOption !== 'none'
               ? formData.commentImageOption
               : 'none',
@@ -6885,7 +6937,7 @@ export default function CampaignFormModal({
             sourceContentAiPrompt: isSourceContentMode && formData.rewriteSourceContentWithAI
               ? formData.sourceContentAiPrompt
               : '',
-            postAsReels: !isSourceContentMode && supportsSourceReels && !isPostBackgroundActive ? formData.postAsReels : false,
+            postAsReels: !isSourceContentMode && supportsReelsOption && !isPostBackgroundActive ? formData.postAsReels : false,
             sourceLinks: formData.sourceLinks,
             sourceLinkIndex: cloneFromId ? 0 : (campaign?.extraSettings?.sourceLinkIndex ?? 0),
             contentRotationIndex: cloneFromId ? 0 : (campaign?.extraSettings?.contentRotationIndex ?? 0),
@@ -7350,6 +7402,9 @@ export default function CampaignFormModal({
     if (!validateReelsMedia()) {
       return
     }
+    if (!validatePagePostApiMedia()) {
+      return
+    }
     const shouldValidateBasicCommentMedia =
       (isCommentSeedingCampaign && !isAdvancedContentMode) ||
       (isFacebookGroupPostCampaign && !isNativeGroupShareMode && !isGroupPostAnonymousMode && formData.enableComment)
@@ -7598,7 +7653,7 @@ export default function CampaignFormModal({
     // Chia đều cho từ 2 tài khoản: bỏ dòng trùng trước để một người không rơi vào hai tài khoản.
     const splitsDetailsForSave = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
       !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
-      splitDataAcrossAccounts && formData.accountIds.length > 1
+      splitDataAcrossAccounts && formData.accountIds.length > 1 && !isPagePostCampaign
     const validDetails = splitsDetailsForSave
       ? dedupeCampaignDataForSplit(formData.actionId, normalizedDetails).rows
       : normalizedDetails
@@ -7896,6 +7951,28 @@ export default function CampaignFormModal({
       }
     }
 
+    // Đăng fanpage: chia Page theo nick (việc 1, anh chốt 04/12/2026). Mỗi nick chỉ nhận Page có trong danh sách Page đã lấy của nick đó;
+    // Page nhiều nick cùng quản lý giao cho nick đứng trước trong ô Tài khoản; Page không thuộc nick nào thì hỏi trước khi bỏ.
+    let pageRowsByAccount: Map<number, Partial<CampaignInputData>[]> | null = null
+    if (isPagePostCampaign && !isDataGroupSource && !isEditingSavedCampaign && !hasPendingDirectDataGroupSnapshots && validDetails.length > 0) {
+      const pageAssignment = await resolvePagePostAssignment({
+        accountIds: formData.accountIds, rows: validDetails, acceptedSignature: pageAssignmentAcceptedRef.current, signal: saveSignal,
+        nameOf: accountId => accounts.find(account => account.id === accountId)?.name || `Tài khoản ${accountId}`
+      })
+      if (pageAssignment.kind === 'aborted') return
+      if (pageAssignment.kind === 'error') { showAlert(pageAssignment.message, 'error'); return }
+      if (pageAssignment.kind === 'confirm') {
+        showConfirm(pageAssignment.message, () => {
+          pageAssignmentAcceptedRef.current = pageAssignment.signature
+          sharedDataConfirmedRef.current = sharedDataConfirmed
+          window.setTimeout(() => { void handleSave() }, 0)
+        }, { title: pageAssignment.title, confirmText: pageAssignment.confirmText, cancelText: 'Quay lại sửa', variant: 'primary' })
+        return
+      }
+      pageAssignmentAcceptedRef.current = null
+      pageRowsByAccount = pageAssignment.rowsByAccount
+    }
+
     if (!isDataGroupSource && !isEditingSavedCampaign && !hideDetailsSection) {
       setDetails(validDetails)
     }
@@ -7913,7 +7990,7 @@ export default function CampaignFormModal({
       return
     }
 
-    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave)
+    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave, pageRowsByAccount)
     for (const { campaignPayload } of saveBundleItems) {
       const extra = campaignPayload.extraSettings || {}
       const error = validateStopMessagesSettings(campaignPayload.content, extra, campaignPayload.actionId || formData.actionId, formattedContentToPlainText)
@@ -8832,7 +8909,41 @@ export default function CampaignFormModal({
     initialStatusFilter?: 'active' | 'inactive' | 'all'
     allowedActions?: DataScanAction[]
     lockAccount?: boolean
+    /** Mở cho một nick cụ thể (hộp chọn Page nhiều nick: "Lấy danh sách Page" của nick đó). */
+    accountId?: number
   } | null>(null)
+  // Đăng fanpage nhiều nick (việc 1, anh chốt 04/12/2026): danh sách Page đã lấy của từng nick đã chọn, để chọn Page theo nick và hiện
+  // nick đăng từng Page. Đọc lại khi đổi nick hoặc sau khi đóng cửa sổ Quét data Page.
+  const [pagePickerOpen, setPagePickerOpen] = useState(false)
+  const [pageListsRevision, setPageListsRevision] = useState(0)
+  const [pageListsByAccount, setPageListsByAccount] = useState<Map<number, AutoAccountContact[]>>(() => new Map())
+  const pageListAccountKey = formData.actionId === PAGE_POST_ACTION_ID ? formData.accountIds.join(',') : ''
+  useEffect(() => {
+    if (!pageListAccountKey) {
+      setPageListsByAccount(current => (current.size === 0 ? current : new Map()))
+      return
+    }
+    let cancelled = false
+    const ids = pageListAccountKey.split(',').map(Number).filter(id => Number.isFinite(id) && id > 0)
+    void Promise.all(ids.map(async id => {
+      try {
+        const pages = await window.electronAPI.listContacts(id, 'page')
+        return [id, (pages || []).filter(contact => contact.contactType === 'page')] as const
+      } catch {
+        return [id, [] as AutoAccountContact[]] as const
+      }
+    })).then(entries => { if (!cancelled) setPageListsByAccount(new Map(entries)) })
+    return () => { cancelled = true }
+  }, [pageListAccountKey, pageListsRevision])
+  const pageOwnerAssignment = useMemo(() => {
+    if (!showPageOwnerColumn || formData.accountIds.some(id => !pageListsByAccount.has(id))) return null
+    const sets = new Map(formData.accountIds.map(id => [id,
+      new Set((pageListsByAccount.get(id) || []).map(contact => normalizePageUid(contact.uid)).filter(Boolean))]))
+    return assignPagesToAccounts(details, formData.accountIds, sets)
+  }, [showPageOwnerColumn, formData.accountIds.join(','), pageListsByAccount, details])
+  const pageOwnerName = useCallback((accountId: number) => (
+    accounts.find(account => account.id === accountId)?.name || `Tài khoản ${accountId}`
+  ), [accounts])
   const [isDataUploadModalOpen, setIsDataUploadModalOpen] = useState(false)
   // Lọc trùng với chiến dịch khác của lần tải gần nhất (V491/V493); chỉ trong phiên form, không lưu vào nháp.
   const [importDuplicateNote, setImportDuplicateNote] = useState<ImportDuplicateSummary | null>(null)
@@ -9275,8 +9386,84 @@ export default function CampaignFormModal({
     return isReelsMediaMode && mediaOption === 'all'
   }
 
+  const getTargetMedia = (target: MainMediaPickerTarget): { list: CampaignMediaInput[]; mediaOption: string } => {
+    if (target === 'comment') return { list: formData.commentImages, mediaOption: formData.commentImageOption }
+    if (typeof target === 'object') {
+      const item = formData.advancedContentItems.find(entry => entry.id === target.itemId)
+      return { list: item?.mediaItems || [], mediaOption: item?.mediaOption || 'none' }
+    }
+    return { list: formData.images, mediaOption: formData.imageOption }
+  }
+
+  const setTargetMediaList = (target: MainMediaPickerTarget, list: CampaignMediaInput[], randomOne: boolean) => {
+    setFormData(p => {
+      if (typeof target === 'object') {
+        return {
+          ...p,
+          advancedContentItems: p.advancedContentItems.map(item => item.id !== target.itemId ? item : {
+            ...item,
+            mediaOption: item.mediaOption === 'none' ? 'all' : item.mediaOption,
+            mediaItems: list,
+            randomMediaCount: randomOne ? 1 : item.randomMediaCount
+          })
+        }
+      }
+      return { ...p, images: list, randomImageCount: randomOne ? 1 : p.randomImageCount }
+    })
+  }
+
+  // Đăng fanpage bằng API: mỗi bài nhiều ảnh hoặc đúng 1 video (bản thiết kế DVJFApskTRCAGkHA715TWw, anh đồng ý thực thi 04/12/2026).
+  const addPagePostApiMedia = (target: MainMediaPickerTarget, items: CampaignMediaSnapshot[]) => {
+    const accepted = filterCampaignMediaBySelectionMode(items, getMediaSelectionMode(target))
+    if (accepted.length === 0) return
+    const { list: current, mediaOption } = getTargetMedia(target)
+    const additions = getUniqueCampaignMediaAdditions(current, accepted)
+    if (additions.length === 0) return
+    const plan = planPagePostMediaAddition(current, additions, mediaOption === 'none' ? 'all' : mediaOption, isCampaignMediaVideo)
+    if (plan.kind === 'ok') {
+      setTargetMediaList(target, plan.list, plan.randomOne)
+      return
+    }
+    if (plan.kind === 'video_over_images') {
+      showConfirm(`Facebook không cho đăng ảnh cùng video trong một bài fanpage. Dùng video sẽ bỏ ${plan.imageCount} ảnh đã chọn.`,
+        () => setTargetMediaList(target, plan.useVideo, true), {
+          title: 'Mỗi bài chỉ 1 video, không kèm ảnh', confirmText: 'Dùng video', cancelText: 'Giữ ảnh', variant: 'primary',
+          onCancel: () => setTargetMediaList(target, plan.keepImages, false)
+        })
+      return
+    }
+    showConfirm('Facebook không cho đăng ảnh cùng video trong một bài fanpage. Dùng ảnh sẽ bỏ video đã chọn.',
+      () => setTargetMediaList(target, plan.useImages, false), {
+        title: 'Mỗi bài chỉ 1 video, không kèm ảnh', confirmText: 'Dùng ảnh', cancelText: 'Giữ video', variant: 'primary'
+      })
+  }
+
+  // Reels fanpage: chặn video Facebook chắc chắn từ chối (thời lượng, độ phân giải, khung hình), chỉ nhắc khi video không dọc 9:16.
+  const keepValidPageReelsMedia = async (snapshots: CampaignMediaSnapshot[], sources: Map<string, string>): Promise<CampaignMediaSnapshot[]> => {
+    const kept: CampaignMediaSnapshot[] = []
+    const errors: string[] = []
+    const warnings = new Set<string>()
+    for (const snapshot of snapshots) {
+      const src = sources.get(String(snapshot.localPath || '')) || String(snapshot.cloudUrl || '')
+      const verdict = checkPageReelsVideo(src ? await readVideoMeta(src) : null, snapshot.name || '')
+      if (verdict.error) { errors.push(verdict.error); continue }
+      if (verdict.warning) warnings.add(verdict.warning)
+      kept.push(snapshot)
+    }
+    if (errors.length > 0) {
+      showAlert(['Video chưa đúng quy cách Reels', ...errors.slice(0, 3), PAGE_REELS_REQUIREMENT_TEXT].join('\n'), 'error')
+    } else if (warnings.size > 0) {
+      showAlert(Array.from(warnings).join('\n'), 'info')
+    }
+    return kept
+  }
+
   const addCampaignMedia = (target: MainMediaPickerTarget, items: CampaignMediaSnapshot[]) => {
     if (items.length === 0) return
+    if (isPagePostApi && !isReelsMediaMode && target !== 'comment') {
+      addPagePostApiMedia(target, items)
+      return
+    }
     const isAdvancedTarget = typeof target === 'object'
     const isCommentTarget = target === 'comment'
     const acceptedItems = filterCampaignMediaBySelectionMode(items, getMediaSelectionMode(target))
@@ -9319,6 +9506,11 @@ export default function CampaignFormModal({
 
   const handleMediaPickerConfirm = (items: CampaignMediaSnapshot[]) => {
     if (!mediaPickerTarget) return
+    if (isPageReelsMode && mediaPickerTarget !== 'comment') {
+      const target = mediaPickerTarget
+      void keepValidPageReelsMedia(items, new Map()).then(kept => addCampaignMedia(target, kept))
+      return
+    }
     addCampaignMedia(mediaPickerTarget, items)
   }
 
@@ -9354,13 +9546,27 @@ export default function CampaignFormModal({
       mode,
       maxSelect,
       actionId: formData.actionId,
-      target: target === 'comment' ? 'comment' : 'post'
+      target: target === 'comment' ? 'comment' : 'post',
+      videoMaxBytes: isPagePostApi && target !== 'comment' ? FACEBOOK_PAGE_VIDEO_MAX_BYTES : undefined
     })
     if (failures.length > 0) {
       showAlert(
         summarizeLocalCampaignMediaFailures(failures),
         snapshots.length > 0 ? 'info' : 'error'
       )
+    }
+    if (isPageReelsMode && target !== 'comment' && snapshots.length > 0) {
+      // Đọc thông tin video ngay từ tệp khách vừa chọn (không cần tải lên).
+      const sources = new Map<string, string>()
+      for (const file of rawFiles) {
+        let localPath = ''
+        try { localPath = window.electronAPI.getPathForFile(file).trim() } catch {}
+        if (localPath) sources.set(localPath, URL.createObjectURL(file))
+      }
+      void keepValidPageReelsMedia(snapshots, sources)
+        .then(kept => addCampaignMedia(target, kept))
+        .finally(() => sources.forEach(url => URL.revokeObjectURL(url)))
+      return
     }
     addCampaignMedia(target, snapshots)
   }
@@ -11356,7 +11562,7 @@ export default function CampaignFormModal({
     </div>
   )
 
-  const renderPostAsReelsOption = () => supportsSourceReels ? (
+  const renderPostAsReelsOption = () => supportsReelsOption ? (
     <div style={{ marginBottom: 12 }}>
       <label className="schedule-checkbox-label">
         <input
@@ -11375,8 +11581,13 @@ export default function CampaignFormModal({
             }))
           }}
         />
-        <span>Đăng Reels <em style={{ color: 'var(--text-tertiary)', fontWeight: 'normal' }}>(Đăng video trên Reels)</em></span>
+        {isPagePostApi
+          ? <span>Đăng dạng Reels <em style={{ color: 'var(--text-tertiary)', fontWeight: 'normal' }}>(mỗi bài 1 video)</em></span>
+          : <span>Đăng Reels <em style={{ color: 'var(--text-tertiary)', fontWeight: 'normal' }}>(Đăng video trên Reels)</em></span>}
       </label>
+      {isPagePostApi && formData.postAsReels && (
+        <div className="schedule-hint" style={{ marginTop: 4 }}>{PAGE_REELS_REQUIREMENT_TEXT}</div>
+      )}
     </div>
   ) : null
 
@@ -16459,6 +16670,18 @@ export default function CampaignFormModal({
             <td title={d.email || '-'}>
               <span>{d.email || '-'}</span>
             </td>
+            {showPageOwnerColumn && (() => {
+              const owner = pageOwnerAssignment?.ownerByUid.get(normalizePageUid(d.uid))
+              return (
+                <td data-page-owner-cell="">
+                  {!pageOwnerAssignment
+                    ? <span className="text-muted">…</span>
+                    : owner !== undefined
+                      ? <span>{pageOwnerName(owner)}</span>
+                      : <span style={{ color: 'var(--danger, #b91c1c)' }}>Không thuộc nick nào đã chọn</span>}
+                </td>
+              )
+            })()}
           </>
         ) : (
           <>
@@ -16516,7 +16739,8 @@ export default function CampaignFormModal({
     })
   ), [visibleDetails, detailsPageStartIndex, isCommentSeedingPostCampaign, isFindDataSearchCampaign,
     isFacebookJoinGroupCampaign, isZaloJoinGroupLinkCampaign, isPagePostCampaign, isEditingSavedCampaign,
-    isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow])
+    isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow,
+    showPageOwnerColumn, pageOwnerAssignment, pageOwnerName])
 
   return createPortal(
     <div className="modal-overlay campaign-form-modal-overlay" style={modalZIndex ? { zIndex: modalZIndex } : undefined}>
@@ -17422,6 +17646,11 @@ export default function CampaignFormModal({
                               showAlert('Vui lòng chọn tài khoản trước.', 'error')
                               return
                             }
+                            if (formData.accountIds.length > 1) {
+                              setPageListsRevision(revision => revision + 1)
+                              setPagePickerOpen(true)
+                              return
+                            }
                             setDataScanPicker({
                               action: 'facebook_pages',
                               mode: 'pages',
@@ -17523,6 +17752,7 @@ export default function CampaignFormModal({
                               <th>Tên fanpage</th>
                               <th>Page ID</th>
                               <th>Link</th>
+                              {showPageOwnerColumn && <th>Đăng bằng nick</th>}
                               {!isEditingSavedCampaign && <th style={{ width: 40 }}></th>}
                             </tr>
                           ) : (
@@ -17563,6 +17793,15 @@ export default function CampaignFormModal({
                           </tbody>
                         </table>
                       </div>
+                      {showPageOwnerColumn && pageOwnerAssignment && details.length > 0 && (
+                        <div className="schedule-hint" data-page-owner-summary="" style={{ marginTop: 8 }}>
+                          {[
+                            ...formData.accountIds.map(id => `${pageOwnerName(id)}: ${(pageOwnerAssignment.rowsByAccount.get(id) || []).length} Page`),
+                            ...(pageOwnerAssignment.unassigned.length > 0 ? [`Không thuộc nick nào: ${pageOwnerAssignment.unassigned.length} Page`] : [])
+                          ].join(' · ')}
+                          <div>Mỗi nick chỉ đăng Page nó quản lý. Lưu xong, mỗi nick có Page là một chiến dịch.</div>
+                        </div>
+                      )}
                       {details.length > 0 && (
                         <div className="campaign-local-data-pager">
                           <span>
@@ -18530,10 +18769,24 @@ export default function CampaignFormModal({
           />
         </div>
       </div>
+      {pagePickerOpen && isPagePostCampaign && (
+        <PagePickerModal
+          accounts={formData.accountIds.map(id => ({ id, name: accounts.find(account => account.id === id)?.name || `Tài khoản ${id}` }))}
+          pagesByAccount={pageListsByAccount}
+          existingUids={new Set(details.map(row => normalizePageUid(row.uid)).filter(Boolean))}
+          // Trên form, dưới cửa sổ Quét data (z-index 2100) để "Lấy danh sách Page" mở đè lên hộp chọn.
+          zIndex={modalZIndex ? modalZIndex + 50 : 2050}
+          onClose={() => setPagePickerOpen(false)}
+          onConfirm={contacts => { setPagePickerOpen(false); onPagesSelected(contacts) }}
+          onScan={accountId => setDataScanPicker({
+            action: 'facebook_pages', mode: 'pages', initialStatusFilter: 'all', allowedActions: ['facebook_pages'], lockAccount: true, accountId
+          })}
+        />
+      )}
       {dataScanPicker && (formData.accountIds.length > 0 || dataScanPicker.mode === 'pageInboxPhones') && (
         <DataScanModal
           initialAction={dataScanPicker.action}
-          initialAccountId={dataScanPicker.mode === 'pageInboxPhones' ? undefined : formData.accountIds[0]}
+          initialAccountId={dataScanPicker.mode === 'pageInboxPhones' ? undefined : dataScanPicker.accountId ?? formData.accountIds[0]}
           initialStatusFilter={dataScanPicker.initialStatusFilter}
           allowedActions={dataScanPicker.allowedActions}
           lockAction
@@ -18541,6 +18794,7 @@ export default function CampaignFormModal({
           showExcludeZaloGroupLeadershipOption={isZaloMessageGroupMemberCampaign}
           onClose={() => {
             const shouldReloadFacebookGroupInviteGroups = dataScanPicker.mode === 'facebookGroupInviteTarget'
+            if (dataScanPicker.mode === 'pages') setPageListsRevision(revision => revision + 1)
             setDataScanPicker(null)
             if (shouldReloadFacebookGroupInviteGroups) {
               void loadFacebookGroupInviteGroupsFromLocal({ silent: true })

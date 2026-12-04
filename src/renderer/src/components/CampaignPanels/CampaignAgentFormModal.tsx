@@ -142,6 +142,7 @@ import {
   selectLocalCampaignMedia,
   summarizeLocalCampaignMediaFailures
 } from './localCampaignMedia'
+import { resolvePagePostAssignment } from './pagePostAssignment'
 import ContentPreviewModal, {
   renderPreviewSampleTokens,
   type ContentPreviewMediaItem,
@@ -4032,11 +4033,12 @@ export default function CampaignAgentFormModal({
   const splitDataAcrossAccounts = resolveSplitDataAcrossAccounts(
     formData.actionId, formData.splitDataAcrossAccounts, formData.splitDataChoiceMade)
   const showSplitDataOption = !isEditingSavedCampaign && formData.accountIds.length > 1 &&
-    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts
+    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts && !isPagePostCampaign
   const splitDataPreview = useMemo(
     () => showSplitDataOption && splitDataAcrossAccounts ? dedupeCampaignDataForSplit(formData.actionId, details) : null,
     [showSplitDataOption, splitDataAcrossAccounts, formData.actionId, details])
   const sharedDataConfirmedRef = useRef(false)
+  const pageAssignmentAcceptedRef = useRef<string | null>(null)
   const contentWarningAcceptedRef = useRef<string | null>(null)
   const [detailsPage, setDetailsPage] = useState(1)
   const detailsPageCount = Math.max(1, Math.ceil(details.length / CAMPAIGN_DETAILS_PAGE_SIZE))
@@ -6322,14 +6324,21 @@ export default function CampaignAgentFormModal({
 
   const buildCampaignSaveBundleItems = (
     detailRows: Partial<CampaignInputData>[] = details,
-    advancedContentOverride?: AdvancedContentSaveOverride
+    advancedContentOverride?: AdvancedContentSaveOverride,
+    // Đăng fanpage (việc 1, anh chốt 04/12/2026): Page đã chia theo nick quản lý; nick không có Page nào thì không tạo chiến dịch.
+    pageRowsByAccount?: Map<number, Partial<CampaignInputData>[]> | null
   ): CampaignSaveBundleItem[] => {
     const accountChunks: Partial<CampaignInputData>[][] = []
-    const numAccounts = formData.accountIds.length
+    const saveAccountIds = pageRowsByAccount
+      ? formData.accountIds.filter(accountId => (pageRowsByAccount.get(accountId) || []).length > 0)
+      : formData.accountIds
+    const numAccounts = saveAccountIds.length
     const shouldDiscardDetailsForSave = formData.actionId === 'facebook_timeline_post' || formData.actionId === NEWSFEED_INTERACTION_ACTION_ID
     const detailSource = isDataGroupSource || shouldDiscardDetailsForSave || hideDetailsSection ? [] : detailRows
 
-    if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
+    if (pageRowsByAccount) {
+      for (const accountId of saveAccountIds) accountChunks.push(pageRowsByAccount.get(accountId) || [])
+    } else if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
       accountChunks.push(...splitCampaignDataAcrossAccounts(detailSource, numAccounts))
     } else {
       for (let i = 0; i < numAccounts; i++) {
@@ -6337,7 +6346,7 @@ export default function CampaignAgentFormModal({
       }
     }
 
-    return formData.accountIds.map((accountId, index) => {
+    return saveAccountIds.map((accountId, index) => {
       const tagSettings = normalizeZaloAccountTagSettings(zaloTagSettingsByAccountId[String(accountId)])
       const campaignTagAccounts = [accountId, ...(allowsSecondaryAccount && formData.secondaryAccountId !== null ? [formData.secondaryAccountId] : [])]
       const accountRateLimitMinutes = isVoiceCallCampaign
@@ -7498,7 +7507,7 @@ export default function CampaignAgentFormModal({
     // Chia đều cho từ 2 tài khoản: bỏ dòng trùng trước để một người không rơi vào hai tài khoản.
     const splitsDetailsForSave = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
       !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
-      splitDataAcrossAccounts && formData.accountIds.length > 1
+      splitDataAcrossAccounts && formData.accountIds.length > 1 && !isPagePostCampaign
     const validDetails = splitsDetailsForSave
       ? dedupeCampaignDataForSplit(formData.actionId, normalizedDetails).rows
       : normalizedDetails
@@ -7796,6 +7805,27 @@ export default function CampaignAgentFormModal({
       }
     }
 
+    // Đăng fanpage: chia Page theo nick (việc 1, anh chốt 04/12/2026), như form thường.
+    let pageRowsByAccount: Map<number, Partial<CampaignInputData>[]> | null = null
+    if (isPagePostCampaign && !isDataGroupSource && !isEditingSavedCampaign && !hasPendingDirectDataGroupSnapshots && validDetails.length > 0) {
+      const pageAssignment = await resolvePagePostAssignment({
+        accountIds: formData.accountIds, rows: validDetails, acceptedSignature: pageAssignmentAcceptedRef.current, signal: saveSignal,
+        nameOf: accountId => accounts.find(account => account.id === accountId)?.name || `Tài khoản ${accountId}`
+      })
+      if (pageAssignment.kind === 'aborted') return
+      if (pageAssignment.kind === 'error') { showAlert(pageAssignment.message, 'error'); return }
+      if (pageAssignment.kind === 'confirm') {
+        showConfirm(pageAssignment.message, () => {
+          pageAssignmentAcceptedRef.current = pageAssignment.signature
+          sharedDataConfirmedRef.current = sharedDataConfirmed
+          window.setTimeout(() => { void handleSave() }, 0)
+        }, { title: pageAssignment.title, confirmText: pageAssignment.confirmText, cancelText: 'Quay lại sửa', variant: 'primary' })
+        return
+      }
+      pageAssignmentAcceptedRef.current = null
+      pageRowsByAccount = pageAssignment.rowsByAccount
+    }
+
     if (!isDataGroupSource && !isEditingSavedCampaign && !hideDetailsSection) {
       setDetails(validDetails)
     }
@@ -7813,7 +7843,7 @@ export default function CampaignAgentFormModal({
       return
     }
 
-    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave)
+    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave, pageRowsByAccount)
     for (const { campaignPayload } of saveBundleItems) {
       const extra = campaignPayload.extraSettings || {}
       const error = validateStopMessagesSettings(campaignPayload.content, extra, campaignPayload.actionId || formData.actionId, formattedContentToPlainText)
