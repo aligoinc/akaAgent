@@ -132,7 +132,7 @@ export function DataGroupSyncFields({ values, scheduleType, scheduleEndDate, isC
   const bounds = dataGroupSyncDateBounds(today)
   const choice = resolveDataGroupSyncChoice(values, { scheduleType, scheduleEndDate }, today)
   return (
-    <div className="data-group-sync-fields">
+    <div className="data-group-sync-fields" style={{ marginTop: 14 }}>
       <label className="schedule-checkbox-label" style={{ fontWeight: 500 }}>
         <input
           type="checkbox"
@@ -155,6 +155,7 @@ export function DataGroupSyncFields({ values, scheduleType, scheduleEndDate, isC
             value={choice.endDate}
             onChange={e => onChange({ dataGroupSyncEndDate: e.target.value })}
             className="stepper-input"
+            style={{ maxWidth: 240 }}
           />
         </div>
       ) : isCreating ? (
