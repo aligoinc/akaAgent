@@ -1,7 +1,8 @@
 import { getCampaignInputDataRequirement, isValidEmailInputDataValue } from './types'
 import type { CampaignImportDataRow, CampaignImportPlatform } from './types'
 import { getVietnamMobileCarrier, normalizeVietnamMobilePhone } from './phone'
-import { isZaloUidImportAction, normalizeZaloImportUid } from './zaloUidImport'
+import { isZaloUidImportAction, normalizeZaloImportUid, zaloImportUidIssue } from './zaloUidImport'
+import { classifyImportPhoneFailure, importReason, importReasonFix, isExcelRoundedNumber, type ImportReasonCode } from './campaignImportReasons'
 import { formatVietnamDate, formatVietnamTime, inputDuplicateStatusLabel, type InputDuplicateItem } from './campaignInputDuplicates'
 
 export const IMPORT_MAX_ROWS = 10_000
@@ -12,7 +13,8 @@ export type ImportSourceKind = 'textbox' | 'image' | 'sheet' | 'akabizTemplate' 
 export type ImportPhonePolicy = 'discard' | 'first' | 'all'
 export type ImportResultGroup = 'valid' | 'rejected' | 'duplicates'
 export type ImportValue = string | number | boolean | null
-export interface ImportCell { value: ImportValue; text: string; error?: string }
+/** `date`: Excel cell formatted as a date/time, so a phone there is a date serial, not digits. */
+export interface ImportCell { value: ImportValue; text: string; error?: string; date?: boolean }
 export interface ImportTable { name: string; rows: ImportCell[][]; rowNumbers: number[] }
 export interface ImportTableSource { tables: ImportTable[] }
 export type ImportColumnMap = Partial<Record<ImportField, number>>
@@ -22,6 +24,8 @@ export interface ImportSourceRow {
   display?: Partial<Record<ImportField, string>>
   /** Excel error cells must not become blank rows or literal recipient identifiers. */
   errors?: Partial<Record<ImportField, string>>
+  /** Fields whose source cell was a date-formatted Excel cell. */
+  dates?: Partial<Record<ImportField, boolean>>
   /** Evidence for nonempty AI records whose recipient field is missing/unrecognized. */
   rawRecord?: string
   location: ImportRowLocation
@@ -36,6 +40,8 @@ export interface ImportVerificationEntry {
   displayValue: string
   normalizedValue: string
   reason: string
+  /** Mã lý do (bảng `campaignImportReasons`); trống với dòng hợp lệ. */
+  reasonCode?: ImportReasonCode
   duplicateOf?: ImportRowLocation
 }
 export interface ImportVerificationResult {
@@ -63,16 +69,16 @@ export const importTargetField = (platform: CampaignImportPlatform, actionId: st
 }
 
 /** Expand only digits present in the source; never round a long identifier through Number. */
-function exactScientificInteger(text: string): { value: string; reason: string } | null {
+function exactScientificInteger(text: string): { value: string; reason: string; code?: ImportReasonCode } | null {
   const scientific = text.match(/^([+-]?)(\d+)(?:\.(\d+))?e([+-]?\d+)$/i)
   if (!scientific) return null
   const digits = scientific[2] + (scientific[3] || '')
   const shift = Number(scientific[4]) - (scientific[3]?.length || 0)
   if (!Number.isSafeInteger(shift) || shift > 0) {
-    return { value: '', reason: 'Số dạng khoa học có thể thiếu chữ số. Vui lòng nhập số đầy đủ.' }
+    return { value: '', reason: importReason('PHONE_SCIENTIFIC').message, code: 'PHONE_SCIENTIFIC' }
   }
   if (scientific[1] === '-' || -shift >= digits.length || (shift < 0 && !/^0+$/.test(digits.slice(shift)))) {
-    return { value: '', reason: 'Số dạng khoa học không phải số nguyên không âm.' }
+    return { value: '', reason: 'Số dạng khoa học không phải số nguyên không âm.', code: 'PHONE_SCIENTIFIC' }
   }
   const integer = shift < 0 ? digits.slice(0, shift) : digits
   // These zeros belong to the mantissa, not to a text identifier supplied as digits.
@@ -80,27 +86,40 @@ function exactScientificInteger(text: string): { value: string; reason: string }
 }
 
 /** Import-only adapter. Runtime, SQL, and background Sheet sync keep their current normalizer. */
-export function normalizeImportPhone(raw: unknown): { value: string; reason: string } {
-  const invalid = { value: '', reason: 'Số điện thoại Việt Nam không hợp lệ.' }
-  if (typeof raw === 'number' && (!Number.isSafeInteger(raw) || raw < 0)) return invalid
+export function normalizeImportPhone(raw: unknown, options: { isDate?: boolean } = {}): { value: string; reason: string; code?: ImportReasonCode } {
+  const fail = (): { value: string; reason: string; code: ImportReasonCode } => {
+    const reason = classifyImportPhoneFailure(raw, options)
+    return { value: '', reason: reason.message, code: reason.code }
+  }
+  if (options.isDate) return fail()
+  if (typeof raw === 'number' && (!Number.isSafeInteger(raw) || raw < 0)) return fail()
   let text = importText(raw).replace(/^'/, '').trim()
-  if (!text) return { value: '', reason: 'Thiếu số điện thoại.' }
+  if (!text) return fail()
   const scientific = exactScientificInteger(text)
   if (scientific) {
-    if (!scientific.value) return scientific
+    if (!scientific.value) return { value: '', reason: importReason('PHONE_SCIENTIFIC').message, code: 'PHONE_SCIENTIFIC' }
     text = scientific.value
   } else if (/^[+-]?\d+(?:\.\d+)?e/i.test(text)) {
-    return invalid
+    return fail()
   }
   if (/^\+?\d+\.0+$/.test(text)) text = text.replace(/\.0+$/, '')
   // Labels outside the phone are harmless; words between numeric groups are not a phone.
   const numericSpan = text.match(/\d[\s\S]*\d/)?.[0] || text
-  if (/[^\d\s().+\-\u200b-\u200d\ufeff]/.test(numericSpan)) return invalid
+  if (/[^\d\s().+\-\u200b-\u200d\ufeff]/.test(numericSpan)) return fail()
   let digits = text.replace(/\D+/g, '')
   if (/^840\d{9}$/.test(digits)) digits = digits.slice(2)
   else if (/^084\d{9}$/.test(digits)) digits = `0${digits.slice(3)}`
   const value = normalizeVietnamMobilePhone(digits)
-  return value ? { value, reason: '' } : invalid
+  return value ? { value, reason: '' } : fail()
+}
+
+/** Một ô có thể chứa nhiều SĐT: tách theo , ; xuống dòng, và theo / khi mọi phần đều đủ dài. */
+export function splitImportPhoneParts(text: string): string[] {
+  const parts = text.split(/[,;\n\r]/).flatMap(part => {
+    const slashParts = part.split('/')
+    return slashParts.length > 1 && slashParts.every(piece => piece.replace(/\D/g, '').length >= 9) ? slashParts : [part]
+  })
+  return parts.map(part => part.trim()).filter(Boolean)
 }
 
 export const normalizeImportGroupLink = (value: unknown): string => {
@@ -118,13 +137,13 @@ export const normalizeImportGroupLink = (value: unknown): string => {
   } catch { return '' }
 }
 
-const normalizeUid = (value: unknown): { value: string; reason: string } => {
-  if (typeof value === 'number' && (!Number.isSafeInteger(value) || value < 0)) {
-    return { value: '', reason: 'UID dạng số không còn đủ độ chính xác. Vui lòng nhập UID đầy đủ dạng text.' }
+const normalizeUid = (value: unknown): { value: string; reason: string; code?: ImportReasonCode } => {
+  if (typeof value === 'number' && (!Number.isSafeInteger(value) || value < 0 || isExcelRoundedNumber(value))) {
+    return { value: '', reason: importReason('UID_ROUNDED').message, code: 'UID_ROUNDED' }
   }
   const text = importText(value).replace(/\s+/g, '').replace(/\/+$/, '')
   const scientific = exactScientificInteger(text)
-  if (scientific) return scientific
+  if (scientific) return scientific.value ? scientific : { value: '', reason: importReason('UID_SCIENTIFIC').message, code: 'UID_SCIENTIFIC' }
   return { value: ['uid', 'url', 'link', 'group', 'profile', 'facebook', 'facebookuid'].includes(text.toLowerCase()) ? '' : text, reason: '' }
 }
 const keyword = (value: unknown): string => {
@@ -159,32 +178,41 @@ export function hasImportTextHeader(text: string, platform: CampaignImportPlatfo
   return targetAliases(actionId, importTargetField(platform, actionId)).includes(importHeader(firstLine))
 }
 
-export function detectImportColumns(table: ImportTable, platform: CampaignImportPlatform, actionId: string): { mapping: ImportColumnMap; hasHeader: boolean } {
+export function detectImportColumns(table: ImportTable, platform: CampaignImportPlatform, actionId: string): { mapping: ImportColumnMap; hasHeader: boolean; headerIndex: number } {
   const target = importTargetField(platform, actionId)
-  const header = (table.rows[0] || []).map(cell => importHeader(cell.text))
-  const hasHeader = header.some(label => targetAliases(actionId, target).includes(label))
+  const matches = (row: ImportCell[] | undefined, index: number): boolean => {
+    if (!row || row[index]?.error) return false
+    const value = row[index]?.value
+    if (target === 'phone') return splitImportPhoneParts(importText(value)).some(part => normalizeImportPhone(part).value)
+    if (target === 'email') return isValidEmailInputDataValue(importText(value).toLowerCase())
+    if (isZaloUidImportAction(actionId) || actionId === 'data_group_zalo_person_uid') return !!normalizeZaloImportUid(value)
+    if (actionId === 'zalo_join_group_link') return !!normalizeImportGroupLink(value)
+    return !!importText(value) && (actionId === 'facebook_find_data_search' || !/\s/.test(importText(value)))
+  }
+  const aliases = targetAliases(actionId, target)
+  const width = table.rows.reduce((max, row) => Math.max(max, row.length), 0)
+  // The header usually is row 1; a title block above it (merged cells, report name) pushes it down.
+  // Accept a lower header only when no row above it already holds a recipient.
+  let headerIndex = -1
+  for (let index = 0; index < Math.min(20, table.rows.length); index++) {
+    if ((table.rows[index] || []).some(cell => aliases.includes(importHeader(cell.text)))) { headerIndex = index; break }
+    if (Array.from({ length: width }, (_, column) => matches(table.rows[index], column)).some(Boolean)) break
+  }
+  const hasHeader = headerIndex >= 0
   const mapping: ImportColumnMap = {}
   if (hasHeader) {
+    const header = (table.rows[headerIndex] || []).map(cell => importHeader(cell.text))
     for (const field of IMPORT_FIELDS) {
-      const aliases = field === target ? targetAliases(actionId, field) : ALIASES[field]
-      const indexes = header.flatMap((label, index) => aliases.includes(label) ? [index] : [])
+      const fieldAliases = field === target ? aliases : ALIASES[field]
+      const indexes = header.flatMap((label, index) => fieldAliases.includes(label) ? [index] : [])
       if (indexes.length === 1) mapping[field] = indexes[0]
     }
   } else {
-    const width = table.rows.reduce((max, row) => Math.max(max, row.length), 0)
-    const scores = Array.from({ length: width }, (_, index) => table.rows.slice(0, 10).filter(row => {
-      if (row[index]?.error) return false
-      const value = row[index]?.value
-      if (target === 'phone') return importText(value).split(/[,;]/).some(part => normalizeImportPhone(part).value)
-      if (target === 'email') return isValidEmailInputDataValue(importText(value).toLowerCase())
-      if (isZaloUidImportAction(actionId) || actionId === 'data_group_zalo_person_uid') return !!normalizeZaloImportUid(value)
-      if (actionId === 'zalo_join_group_link') return !!normalizeImportGroupLink(value)
-      return !!importText(value) && (actionId === 'facebook_find_data_search' || !/\s/.test(importText(value)))
-    }).length)
+    const scores = Array.from({ length: width }, (_, index) => table.rows.slice(0, 10).filter(row => matches(row, index)).length)
     const best = Math.max(0, ...scores)
     if (best > 0 && scores.filter(score => score === best).length === 1) mapping[target] = scores.indexOf(best)
   }
-  return { mapping, hasHeader }
+  return { mapping, hasHeader, headerIndex: Math.max(0, headerIndex) }
 }
 
 export function templateImportSchema(table: ImportTable): { headerIndex: number; mapping: ImportColumnMap } | null {
@@ -202,7 +230,7 @@ export function mapImportTable(table: ImportTable, mapping: ImportColumnMap, sta
   for (let index = startIndex; index < table.rows.length; index++) {
     const cells = table.rows[index]
     if (isBlankRow(cells)) continue
-    const data: ImportSourceRow['data'] = {}, display: ImportSourceRow['display'] = {}, errors: ImportSourceRow['errors'] = {}
+    const data: ImportSourceRow['data'] = {}, display: ImportSourceRow['display'] = {}, errors: ImportSourceRow['errors'] = {}, dates: ImportSourceRow['dates'] = {}
     for (const field of IMPORT_FIELDS) {
       const column = mapping[field]
       if (column === undefined) continue
@@ -210,8 +238,9 @@ export function mapImportTable(table: ImportTable, mapping: ImportColumnMap, sta
       data[field] = field === 'phone' || field === 'uid' ? cell?.value ?? '' : cell?.text ?? ''
       display[field] = cell?.text ?? ''
       if (cell?.error) errors[field] = cell.error
+      if (cell?.date) dates[field] = true
     }
-    result.push({ data, display, errors, location: { source, sheet: table.name, row: table.rowNumbers[index] ?? index + 1, item: 1 } })
+    result.push({ data, display, errors, dates, location: { source, sheet: table.name, row: table.rowNumbers[index] ?? index + 1, item: 1 } })
     if (result.length > IMPORT_MAX_ROWS) throw new Error(IMPORT_LIMIT_MESSAGE)
   }
   return result
@@ -220,7 +249,7 @@ export function mapImportTable(table: ImportTable, mapping: ImportColumnMap, sta
 export function textImportRows(text: string, platform: CampaignImportPlatform, actionId: string, source: string,
   skipHeader = hasImportTextHeader(text, platform, actionId)): ImportSourceRow[] {
   const target = importTargetField(platform, actionId)
-  return text.replace(/\r\n?/g, '\n').split('\n').flatMap((line, row) => (skipHeader && row === 0 ? [] : line.split(target === 'phone' ? /[,;]/ : /,/))
+  return text.replace(/\r\n?/g, '\n').split('\n').flatMap((line, row) => (skipHeader && row === 0 ? [] : line.split(target === 'phone' ? /[,;]/ : /,/).flatMap(part => target === 'phone' ? splitImportPhoneParts(part) : [part]))
     .map(part => part.trim()).filter(Boolean).map((value, item) => ({
       data: { [target]: value }, location: { source, sheet: '', row: row + 1, item: item + 1 }
     })))
@@ -274,45 +303,64 @@ export function verifyImportRows(rows: ImportSourceRow[], options: ImportVerific
       sourceField = 'name'
     }
     const cellError = source.errors?.[sourceField]
-    const parts: unknown[] = !cellError && target === 'phone' && typeof raw === 'string'
-      ? raw.split(/[,;]/).map(part => part.trim()).filter(Boolean) : [raw]
+    const isDate = !!source.dates?.[sourceField]
+    const parts: unknown[] = !cellError && !isDate && target === 'phone' && typeof raw === 'string'
+      ? splitImportPhoneParts(raw) : [raw]
     if (!parts.length) parts.push('')
     let tookFirst = false
     for (let partIndex = 0; partIndex < parts.length; partIndex++) {
       const part = parts[partIndex]
       const row: CampaignImportDataRow = { ...original }
       let normalizedValue = '', reason = '', key = ''
+      let reasonCode: ImportReasonCode | undefined
       if (cellError) {
-        reason = `Ô dữ liệu người nhận bị lỗi Excel ${cellError}. Vui lòng sửa ô nguồn rồi nhập lại.`
+        reasonCode = 'CELL_FORMULA_ERROR'
+        reason = importReason('CELL_FORMULA_ERROR', { error: cellError }).message
         row[target] = ''
       } else if (target === 'phone') {
-        const phone = normalizeImportPhone(part)
+        const phone = normalizeImportPhone(part, { isDate })
         normalizedValue = phone.value
         reason = phone.reason
+        reasonCode = phone.code
         row.phone = phone.value
         row.phoneCarrier = getVietnamMobileCarrier(phone.value) || null
         if (kind !== 'akabizTemplate' || actionId === 'zalo_add_group_member') { row.uid = ''; row.email = '' }
         if (actionId === 'zalo_add_group_member' && normalizeImportPhone(row.name).value === phone.value) row.name = ''
-        if (parts.length > 1 && tablePolicy === 'discard') reason = 'Bị bỏ theo lựa chọn bỏ dòng có nhiều SĐT.'
+        if (parts.length > 1 && tablePolicy === 'discard') { reasonCode = 'PHONE_POLICY_DISCARD'; reason = importReason(reasonCode).message }
         else if (phone.value && tablePolicy === 'first') {
-          if (tookFirst) reason = 'Bị bỏ theo lựa chọn chỉ lấy số hợp lệ đầu tiên.'
+          if (tookFirst) { reasonCode = 'PHONE_POLICY_FIRST'; reason = importReason(reasonCode).message }
           else tookFirst = true
         }
       } else if (target === 'email') {
         normalizedValue = importText(part).toLowerCase()
-        if (!isValidEmailInputDataValue(normalizedValue)) { normalizedValue = ''; reason = 'Email không hợp lệ hoặc bị thiếu.' }
+        if (!isValidEmailInputDataValue(normalizedValue)) {
+          reasonCode = normalizedValue ? 'EMAIL_FORMAT' : 'EMAIL_EMPTY'
+          normalizedValue = ''; reason = importReason(reasonCode).message
+        }
         row.email = normalizedValue
         if (kind !== 'akabizTemplate') { row.uid = ''; row.phone = '' }
       } else {
-        if (isZaloUidImportAction(actionId) || actionId === 'data_group_zalo_person_uid') normalizedValue = normalizeZaloImportUid(part)
-        else if (actionId === 'zalo_join_group_link') normalizedValue = normalizeImportGroupLink(part)
-        else if (actionId === 'facebook_find_data_search') normalizedValue = keyword(part)
-        else {
+        if (isZaloUidImportAction(actionId) || actionId === 'data_group_zalo_person_uid') {
+          // Excel keeps 15 digits: a numeric cell from 10^15 up already lost its last digits.
+          const issue = isExcelRoundedNumber(part) ? 'UID_ROUNDED' : zaloImportUidIssue(part)
+          normalizedValue = issue ? '' : normalizeZaloImportUid(part)
+          if (issue) { reasonCode = issue; reason = importReason(issue).message }
+        } else if (actionId === 'zalo_join_group_link') {
+          normalizedValue = normalizeImportGroupLink(part)
+          if (!normalizedValue && importText(part)) { reasonCode = 'GROUP_LINK_FORMAT'; reason = importReason(reasonCode).message }
+        } else if (actionId === 'facebook_find_data_search') {
+          normalizedValue = keyword(part)
+          if (!normalizedValue) { reasonCode = 'KEYWORD_EMPTY'; reason = importReason(reasonCode).message }
+        } else {
           const uid = normalizeUid(part)
           normalizedValue = uid.value
           reason = uid.reason
+          reasonCode = uid.code
         }
-        if (!normalizedValue && !reason) reason = `${getCampaignInputDataRequirement(actionId)?.label || 'UID'} không hợp lệ hoặc bị thiếu.`
+        if (!normalizedValue && !reason) {
+          reasonCode = 'TARGET_MISSING'
+          reason = importReason('TARGET_MISSING', { label: getCampaignInputDataRequirement(actionId)?.label || 'UID' }).message
+        }
         row.uid = normalizedValue
         if (kind !== 'akabizTemplate' || isZaloUidImportAction(actionId) || ['data_group_zalo_person_uid', 'zalo_join_group_link', 'facebook_join_group', 'facebook_find_data_search', 'facebook_comment_seeding_post'].includes(actionId)) { row.phone = ''; row.email = '' }
         if (actionId === 'facebook_find_data_search' || (actionId === 'facebook_comment_seeding_post' && kind === 'akabizTemplate')) row.name = ''
@@ -323,11 +371,15 @@ export function verifyImportRows(rows: ImportSourceRow[], options: ImportVerific
         id: ++result.itemCount,
         location: { ...source.location, item: parts.length > 1 ? partIndex + 1 : source.location.item },
         original: { ...original, [target]: importText(part) }, row,
-        originalValue: importText(raw) || source.rawRecord || '', displayValue: source.display?.[target] ?? importText(raw), normalizedValue, reason
+        originalValue: importText(raw) || source.rawRecord || '', displayValue: source.display?.[target] ?? importText(raw), normalizedValue, reason,
+        ...(reasonCode && reason ? { reasonCode } : {})
       }
-      if (reason || !key) result.rejected.push(entry)
-      else if (seen.has(key)) {
-        entry.reason = 'Trùng dữ liệu sau chuẩn hóa trong lần upload này.'
+      if (reason || !key) {
+        if (!entry.reason) { entry.reasonCode = 'TARGET_MISSING'; entry.reason = importReason('TARGET_MISSING', { label: getCampaignInputDataRequirement(actionId)?.label || 'người nhận' }).message }
+        result.rejected.push(entry)
+      } else if (seen.has(key)) {
+        entry.reasonCode = 'DUPLICATE_IN_FILE'
+        entry.reason = importReason('DUPLICATE_IN_FILE').message
         entry.duplicateOf = seen.get(key)!.location
         result.duplicates.push(entry)
       } else { seen.set(key, entry); result.valid.push(entry) }
@@ -343,11 +395,11 @@ export function importLocationLabel(location: ImportRowLocation): string {
 
 export function importExportMatrix(report: ImportVerificationResult, group: ImportResultGroup): string[][] {
   return [
-    ['Fullname', 'Uid', 'Mobile', 'Email', 'Info1', 'Info2', 'Info3', 'Info4', 'Info5', 'Nguồn', 'Sheet', 'Dòng gốc', 'Mục trong dòng', 'Giá trị gốc', 'Giá trị hiển thị ban đầu', 'Giá trị chuẩn hóa', ...(group === 'valid' ? [] : ['Lý do']), ...(group === 'duplicates' ? ['Trùng với dòng'] : [])],
+    ['Fullname', 'Uid', 'Mobile', 'Email', 'Info1', 'Info2', 'Info3', 'Info4', 'Info5', 'Nguồn', 'Sheet', 'Dòng gốc', 'Mục trong dòng', 'Giá trị gốc', 'Giá trị hiển thị ban đầu', 'Giá trị chuẩn hóa', ...(group === 'valid' ? [] : ['Lý do', 'Cách sửa']), ...(group === 'duplicates' ? ['Trùng với dòng'] : [])],
     ...report[group].map(entry => [
       ...IMPORT_FIELDS.map(field => importText((group === 'valid' ? entry.row : entry.original)[field])),
       entry.location.source, entry.location.sheet, String(entry.location.row), String(entry.location.item), entry.originalValue, entry.displayValue, entry.normalizedValue,
-      ...(group === 'valid' ? [] : [entry.reason]), ...(group === 'duplicates' ? [entry.duplicateOf ? importLocationLabel(entry.duplicateOf) : ''] : [])
+      ...(group === 'valid' ? [] : [entry.reason, importReasonFix(entry.reasonCode)]), ...(group === 'duplicates' ? [entry.duplicateOf ? importLocationLabel(entry.duplicateOf) : ''] : [])
     ])
   ]
 }

@@ -1,8 +1,43 @@
 # Báo lỗi rõ + hướng dẫn sửa khi file data sai định dạng — phương án
 
-04/12/2026. Anh yêu cầu lên phương án riêng cho mục 4 của [phương án gộp](ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md). **Chỉ phương án, chưa code, chưa đổi production** (DB chỉ đọc).
+04/12/2026. Anh yêu cầu lên phương án riêng cho mục 4 của [phương án gộp](ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md). **Đã code theo đề xuất 04/12/2026, tình trạng ở mục 10.** Không đổi production (DB chỉ đọc).
 Đọc code ở akaAgent `dev_3` (`15bac33`) và akaAgentWebApp `dev_1` (`eae0278`). Mọi câu "hôm nay khách thấy" ở mục 2 đều đã chạy thử bằng đúng code kiểm file của Desktop
 (`readImportWorkbook` → `importWorkbookTables` → `detectImportColumns` → `mapImportTable` → `verifyImportRows`, thư viện `xlsx` 0.18.5 như app; script thử ở scratchpad phiên, không vào repo).
+
+## 10. Tình trạng code (04/12/2026)
+
+Anh bảo "Làm theo đề xuất của bạn / thực thi cho xong" và chốt cả 6 câu ở mục 8 theo đề xuất:
+- Q1: dùng các câu ở mục 2.
+- Q2: UID giống SĐT thì chặn; UID ngắn hơn 15 chữ số chỉ cảnh báo.
+- Q3: file mẫu không có dòng ví dụ.
+- Q4: không thêm link hướng dẫn.
+- Q5: Desktop giữ `zalo_add_group_member` theo SĐT.
+- Q6: không ghi lý do loại xuống DB.
+
+Đã code cả 5 đợt. Chưa merge, chưa deploy API/Web, chưa build Desktop, chưa phát hành iOS, không migration.
+- **Bản gốc dùng chung:**
+  - WebApp `packages/control-api/src/campaignImportReasons.ts` có bảng mã lý do (câu + cách sửa), cảnh báo cả file, câu lỗi file / Google Sheet, cột file mẫu và gom lý do.
+  - `zaloUidImport.ts` thêm `zaloImportUidIssue` (`UID_LOOKS_PHONE` chặn SĐT trong cột UID).
+  - Desktop chép nguyên văn hai file vào `src/shared/`; bài kiểm so md5.
+- **Kiểm file** (`campaignImportVerification.ts` ở cả hai repo):
+  - Mọi dòng bị loại mang `reasonCode`. Ô số từ 1e15 trở lên là `UID_ROUNDED` (chặn UID 16 chữ số đã bị Excel cắt).
+  - Tìm dòng tiêu đề trong 20 dòng đầu (`headerIndex`).
+  - SĐT tách thêm theo xuống dòng và theo `/` khi mọi phần có từ 9 chữ số.
+  - Ô ngày nhận ra bằng `SSF.is_date` (`PHONE_IS_DATE`).
+  - File xuất có thêm cột "Cách sửa".
+  - Nhãn Facebook đổi sang tiếng Việt.
+- **Cửa sổ Upload** (Web `CampaignDataUploadModal.tsx` và Desktop cùng tên):
+  - Khung "Vì sao bị loại" gom theo lý do, bấm để lọc, kèm cách sửa.
+  - Cảnh báo cả file: tiêu đề không ở dòng 1, CSV hỏng dấu, cột UID dạng số, UID ngắn.
+  - Có cột "Cách sửa", nút "Tải file mẫu" (`createImportSampleWorkbook`, cột ID định dạng chữ) và mục "Chuẩn bị file đúng".
+  - Câu lỗi khi file có mật khẩu hoặc không phải Excel.
+- **Google Sheet:** API Web và Desktop (`campaignImportHandlers.ts`) dùng `IMPORT_SHEET_MESSAGES` / `importSheetHttpMessage`.
+- **API "Thêm data":** trả thêm `invalidReasons` (mã, câu, cách sửa, số dòng, vài dòng mẫu) thay vì bỏ dòng sai lặng lẽ.
+
+Kiểm thử:
+- Desktop: `WEBAPP_REPO=<akaAgentWebApp> node scripts/campaign-import-reasons-smoke.cjs` (9), `node scripts/campaign-import-verification-smoke.cjs` (56 ca), cả hai typecheck, `ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a node scripts/campaign-import-ui-smoke.cjs` đạt hết (chạy bản chép bỏ bước chụp ảnh cuối: cửa sổ ẩn treo khi chụp trong container).
+- `scripts/campaign-import-review-smoke.cjs` hỏng sẵn ở HEAD (`process is not defined` khi nạp handler).
+- WebApp: typecheck mọi gói; vitest control-api 1.068, campaign-core 601, API 3.055; web 1.802/1.807 (5 bài `CampaignDetailDock.test.tsx` hỏng sẵn vì thiếu `UiFeedbackProvider`); mobile 1.348/1.348.
 
 ## 0. Kết luận
 

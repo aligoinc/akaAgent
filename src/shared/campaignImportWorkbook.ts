@@ -1,4 +1,5 @@
-import { read, utils, type WorkBook } from 'xlsx'
+import { read, SSF, utils, type WorkBook } from 'xlsx'
+import { importSampleColumns, type ImportSampleTarget } from './campaignImportReasons'
 import { importExportMatrix, importHeaderField, type ImportCell, type ImportResultGroup, type ImportTableSource, type ImportVerificationResult } from './campaignImportVerification'
 
 const LONG_TEXT_SHEET = 'Nội dung dài'
@@ -126,6 +127,23 @@ export function createImportExportWorkbook(report: ImportVerificationResult, gro
 }
 
 /** Một bảng bắt đầu bằng 9 cột template (nhập lại được), nội dung dài tách sang sheet riêng như các nhóm khác. */
+/**
+ * File mẫu theo loại data (anh chốt 04/12/2026: không có dòng ví dụ). Cột người nhận đặt sẵn dạng Text
+ * cho 2.000 dòng đầu để Excel không làm mất số 0 đầu hay làm tròn UID.
+ */
+export function createImportSampleWorkbook(target: ImportSampleTarget): { book: WorkBook; fileName: string } {
+  const { headers, textColumns, fileName } = importSampleColumns(target)
+  const book = utils.book_new()
+  const sheet = utils.aoa_to_sheet([headers])
+  for (const column of textColumns) {
+    for (let row = 1; row <= 2000; row++) sheet[utils.encode_cell({ r: row, c: column })] = { t: 's', v: '', z: '@' }
+  }
+  sheet['!ref'] = utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 2000, c: headers.length - 1 } })
+  sheet['!cols'] = headers.map((_, index) => ({ wch: textColumns.includes(index) ? 24 : 18 }))
+  utils.book_append_sheet(book, sheet, 'Danh sách')
+  return { book, fileName }
+}
+
 export function createImportMatrixWorkbook(matrix: string[][], sheetName: string): WorkBook {
   const longTexts = new Map<string, string>()
   const chunks: string[][] = [LONG_TEXT_HEADERS]
@@ -186,6 +204,15 @@ function readLongTexts(workbook: WorkBook): Map<string, string> | null {
   }))
 }
 
+/** Ô ngày tháng của Excel: số serial với định dạng ngày, hoặc hiển thị như ngày. */
+function isDateCell(cell: { t?: string; z?: unknown; w?: string } | undefined): boolean {
+  if (!cell) return false
+  if (cell.t === 'd') return true
+  if (cell.t !== 'n') return false
+  if (typeof cell.z === 'string' && cell.z !== 'General' && SSF.is_date(cell.z)) return true
+  return typeof cell.w === 'string' && /^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}(?:\s|$)/.test(cell.w)
+}
+
 export function importWorkbookTables(workbook: WorkBook): ImportTableSource {
   const longTexts = readLongTexts(workbook)
   const restore = (value: unknown): unknown => {
@@ -212,7 +239,8 @@ export function importWorkbookTables(workbook: WorkBook): ImportTableSource {
         const value = restore(row[column])
         return {
           value: typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : value == null ? '' : String(value),
-          text: String(restore(display[index]?.[column]) ?? value ?? '')
+          text: String(restore(display[index]?.[column]) ?? value ?? ''),
+          ...(isDateCell(cell) ? { date: true } : {})
         }
       }))
     }

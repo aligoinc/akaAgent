@@ -11,7 +11,8 @@ import {
   type ImportSourceRow, type ImportTable, type ImportTableSource, type ImportVerificationResult,
   importExistingExportMatrix, splitExistingImportEntries, type ImportExistingEntry, type ImportVerificationEntry
 } from '../../../../shared/campaignImportVerification'
-import { createImportExportWorkbook, createImportMatrixWorkbook, importWorkbookTables, readImportWorkbook } from '../../../../shared/campaignImportWorkbook'
+import { createImportExportWorkbook, createImportMatrixWorkbook, createImportSampleWorkbook, importWorkbookTables, readImportWorkbook } from '../../../../shared/campaignImportWorkbook'
+import { IMPORT_PREPARE_TIPS, importEncodingWarning, importFileErrorMessage, importFileWarning, importReasonFix, summarizeImportReasons, type ImportFileWarning, type ImportSampleTarget } from '../../../../shared/campaignImportReasons'
 import {
   INPUT_DUPLICATES_DAY_PRESETS, INPUT_DUPLICATES_DEFAULT_DAYS, INPUT_DUPLICATES_MAX_DAYS, chunkInputDuplicatePhones, formatVietnamDate,
   formatVietnamTime, inputDuplicateScopeLabel, inputDuplicateStatusLabel, inputDuplicateWindowStart, inputDuplicatesVisible,
@@ -46,7 +47,7 @@ type ImportTab = ImportSourceKind
 type TableTab = 'excel' | 'akabizTemplate' | 'sheet' | 'textbox'
 type TemplateReadStatus = 'idle' | 'reading' | 'success' | 'error'
 interface FieldDef { key: ImportField; label: string; required?: boolean }
-interface TableConfig { index: number; mapping: ImportColumnMap; skipHeader: boolean }
+interface TableConfig { index: number; mapping: ImportColumnMap; skipHeader: boolean; headerIndex?: number }
 const INFO_FIELDS: FieldDef[] = [1, 2, 3, 4, 5].map(index => ({ key: `info${index}` as ImportField, label: `Info ${index}` }))
 const MAX_IMPORT_ROW_COUNT = IMPORT_MAX_ROWS
 const IMPORT_ROW_LIMIT_MESSAGE = IMPORT_LIMIT_MESSAGE
@@ -181,11 +182,17 @@ interface CheckedImport {
   memberMeta: MemberMeta | null
 }
 
-const checkedMessage = (next: ImportVerificationResult, found: ImportExistingEntry[] | null, members: MemberEntries | null = null): string =>
-  `Đã kiểm tra: ${next.valid.length} hợp lệ · ${next.rejected.length} lỗi/bị loại · ${next.duplicates.length} trùng${
+const checkedMessage = (next: ImportVerificationResult, found: ImportExistingEntry[] | null, members: MemberEntries | null = null): string => {
+  const top = summarizeImportReasons(next.rejected)[0]
+  return `Đã kiểm tra: ${next.valid.length} hợp lệ · ${next.rejected.length} lỗi/bị loại · ${next.duplicates.length} trùng${
     members?.inGroup.length ? ` · ${members.inGroup.length} đã có trong nhóm này` : ''}${
     members?.otherGroups.length ? ` · ${members.otherGroups.length} đã có ở nhóm khác` : ''}${
-    found ? ` · ${found.length} đã có ở chiến dịch khác` : ''}.`
+    found ? ` · ${found.length} đã có ở chiến dịch khác` : ''}.${top ? ` Lý do bị loại nhiều nhất (${top.count}): ${top.message}` : ''}`
+}
+
+/** File mẫu theo loại data của chiến dịch / nhóm. */
+const sampleTarget = (target: ReturnType<typeof importTargetField>, actionId?: string | null): ImportSampleTarget =>
+  target === 'uid' ? actionId === 'zalo_join_group_link' ? 'group_link' : actionId === 'facebook_find_data_search' ? 'keyword' : 'uid' : target
 
 const memberFilteredCount = (value: { members: MemberEntries | null }): number =>
   (value.members?.inGroup.length ?? 0) + (value.members?.otherGroups.length ?? 0)
@@ -364,6 +371,7 @@ export default function CampaignDataUploadModal({
   const [templateError, setTemplateError] = useState('')
   const [report, setReport] = useState<ImportVerificationResult | null>(null)
   const [resultGroup, setResultGroup] = useState<ResultGroupKey>('valid')
+  const [reasonFilter, setReasonFilter] = useState('')
   const [previewPage, setPreviewPage] = useState(1)
   const [formattedImportSource, setFormattedImportSource] = useState<ImportTab | null>(null)
   const [formattedSourceLink, setFormattedSourceLink] = useState<string | null>(null)
@@ -510,7 +518,7 @@ export default function CampaignDataUploadModal({
     const table = source.tables[index]
     if (!table) throw new Error('Nguồn nhập không có sheet dữ liệu.')
     const detected = detectImportColumns(table, platform, actionId)
-    setConfigs(current => ({ ...current, [kind]: { index, mapping: detected.mapping, skipHeader: detected.hasHeader } }))
+    setConfigs(current => ({ ...current, [kind]: { index, mapping: detected.mapping, skipHeader: detected.hasHeader, headerIndex: detected.headerIndex } }))
     if (kind === 'akabizTemplate') verifyTemplate(table, name)
   }
 
@@ -733,14 +741,14 @@ export default function CampaignDataUploadModal({
     try {
       const bytes = new Uint8Array(await file.arrayBuffer())
       if (!/\.(xlsx|xls|csv)$/i.test(file.name)) throw new Error('Vui lòng chọn file Excel .xlsx, .xls hoặc .csv.')
-      if (/\.xlsx$/i.test(file.name) && !(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error('Không thể đọc file Excel. Vui lòng kiểm tra lại định dạng file.')
+      if (/\.xlsx$/i.test(file.name) && !(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error(importFileErrorMessage(''))
       // XLS can be OLE, legacy BIFF or SpreadsheetML/XML; let the workbook reader detect it.
       const source = importWorkbookTables(readImportWorkbook(bytes, file.name))
       if (revision !== sourceRevisionRef.current || operation !== asyncOperationRef.current) return
       setSources(current => ({ ...current, [kind]: source })); configureTable(kind, source, 0, file.name)
     } catch (error) {
       if (revision !== sourceRevisionRef.current || operation !== asyncOperationRef.current) return
-      const message = error instanceof Error ? error.message : 'Không thể đọc file Excel.'
+      const message = importFileErrorMessage(error)
       if (kind === 'akabizTemplate') { setTemplateStatus('error'); setTemplateError(message) }
       showAlert(message, 'error')
     } finally { if (operation === asyncOperationRef.current) setLoading(false) }
@@ -775,8 +783,18 @@ export default function CampaignDataUploadModal({
     if (!table || !config) throw new Error(kind === 'sheet' ? 'Vui lòng đọc dữ liệu từ link sheet trước.' : 'Vui lòng tải file hoặc dán bảng dữ liệu.')
     const required = fields.find(field => field.required)
     if (required && config.mapping[required.key] === undefined) throw new Error(`Vui lòng chọn cột ${required.label}.`)
-    return mapImportTable(table, config.mapping, config.skipHeader ? 1 : 0, sourceName(kind))
+    return mapImportTable(table, config.mapping, config.skipHeader ? (config.headerIndex ?? 0) + 1 : 0, sourceName(kind))
   }
+  const downloadSample = (): void => {
+    try {
+      const sample = createImportSampleWorkbook(sampleTarget(importTargetField(platform, actionId), actionId))
+      writeFile(sample.book, sample.fileName)
+    } catch (error) { showAlert(error instanceof Error ? error.message : 'Không thể tải file mẫu.', 'error') }
+  }
+  const prepareTips = <details className="campaign-import-prepare-tips">
+    <summary>Chuẩn bị file đúng</summary>
+    <ul>{IMPORT_PREPARE_TIPS.map(tip => <li key={tip}>{tip}</li>)}</ul>
+  </details>
   const handleFormatData = async (): Promise<void> => {
     if (loading || saving || memberSettingLoading || (activeTab === 'akabizTemplate' && !dedupActive && !memberWanted)) return
     invalidateFormattedPreview()
@@ -1026,13 +1044,13 @@ export default function CampaignDataUploadModal({
         {kind !== 'textbox' && renderSheetSelect(kind)}
         <label className="campaign-import-skip-header"><input type="checkbox" checked={config.skipHeader} disabled={loading || saving} onChange={event => {
           invalidateFormattedPreview(); setConfigs(current => ({ ...current, [kind]: { ...config, skipHeader: event.target.checked } }))
-        }} />Bỏ qua dòng đầu (dòng tiêu đề)</label>
+        }} />{(config.headerIndex ?? 0) > 0 ? `Bỏ qua ${(config.headerIndex ?? 0) + 1} dòng đầu (tiêu đề ở dòng ${table.rowNumbers[config.headerIndex ?? 0] ?? (config.headerIndex ?? 0) + 1})` : 'Bỏ qua dòng đầu (dòng tiêu đề)'}</label>
       </div>
       <div className="campaign-import-column-grid">{fields.map(field => <label key={field.key} className="campaign-import-column-field">
         <span>{field.label}{field.required ? ' *' : ''}</span>
         <select className="stepper-input" aria-label={`Cột ${field.label}`} value={config.mapping[field.key] ?? ''} disabled={loading || saving} onChange={event => {
           invalidateFormattedPreview(); setConfigs(current => ({ ...current, [kind]: { ...config, mapping: { ...config.mapping, [field.key]: event.target.value === '' ? undefined : Number(event.target.value) } } }))
-        }}><option value="">— Bỏ qua —</option>{columns.map(index => <option value={index} key={index}>{columnLabel(index)}{config.skipHeader && table.rows[0]?.[index]?.text ? ` · ${table.rows[0][index].text}` : ''}</option>)}</select>
+        }}><option value="">— Bỏ qua —</option>{columns.map(index => <option value={index} key={index}>{columnLabel(index)}{config.skipHeader && table.rows[config.headerIndex ?? 0]?.[index]?.text ? ` · ${table.rows[config.headerIndex ?? 0][index].text}` : ''}</option>)}</select>
       </label>)}</div>
       <div className="campaign-import-excel-preview"><div className="campaign-import-label">Dữ liệu nguồn (5 dòng đầu)</div>
         <div className="campaign-import-preview-scroll"><table className="campaign-grid"><thead><tr><th>Dòng</th>{columns.map(index => <th key={index}>{columnLabel(index)}</th>)}</tr></thead>
@@ -1041,7 +1059,30 @@ export default function CampaignDataUploadModal({
       </div>
     </div>
   }
-  const entries: ImportVerificationEntry[] = report ? groupEntries(resultGroup) : []
+  const reasonGroups = report && resultGroup === 'rejected' ? summarizeImportReasons(report.rejected) : []
+  const activeReasonFilter = reasonGroups.some(group => (group.code || group.message) === reasonFilter) ? reasonFilter : ''
+  const entries: ImportVerificationEntry[] = report ? groupEntries(resultGroup).filter(entry => !activeReasonFilter
+    || (entry.reasonCode || entry.reason) === activeReasonFilter) : []
+  const fileWarnings: ImportFileWarning[] = (() => {
+    if (!report || !formattedImportSource) return []
+    const warnings: ImportFileWarning[] = []
+    const kind = formattedImportSource
+    const tableKind: TableTab | null = kind === 'excel' || kind === 'sheet' || kind === 'textbox' || kind === 'akabizTemplate' ? kind : null
+    const table = tableKind ? selectedTable(tableKind) : undefined
+    const config = tableKind ? configs[tableKind] : undefined
+    if (table && config?.skipHeader && (config.headerIndex ?? 0) > 0) {
+      warnings.push(importFileWarning('HEADER_NOT_FIRST_ROW', { row: table.rowNumbers[config.headerIndex ?? 0] ?? (config.headerIndex ?? 0) + 1, n: config.headerIndex ?? 0 }))
+    }
+    const encoding = importEncodingWarning([...report.valid, ...report.rejected, ...report.duplicates].map(entry => String(entry.original.name || '')))
+    if (encoding) warnings.push(encoding)
+    const rounded = report.rejected.filter(entry => entry.reasonCode === 'UID_ROUNDED').length
+    if (rounded) warnings.push(importFileWarning('NUMERIC_ID_COLUMN', { label: 'UID', n: rounded }))
+    if (importTargetField(platform, actionId) === 'uid' && actionId === 'zalo_message_group_member') {
+      const short = report.valid.filter(entry => entry.normalizedValue.length < 15).length
+      if (short) warnings.push(importFileWarning('UID_TOO_SHORT', { n: short }))
+    }
+    return warnings
+  })()
   const visibleResultGroups = RESULT_GROUPS.filter(group => group.key === 'existing' ? existing !== null
     : group.key === 'inGroup' ? Boolean(memberMeta?.inGroup) : group.key === 'otherGroups' ? Boolean(memberMeta && memberMeta.other !== 'none') : true)
   const showExistingDetails = Boolean(report) && resultGroup === 'existing'
@@ -1051,7 +1092,7 @@ export default function CampaignDataUploadModal({
   const visible = entries.slice(start, start + IMPORT_PREVIEW_PAGE_SIZE)
   const normalizedRows = resultGroup === 'valid' || SERVER_RESULT_GROUPS.includes(resultGroup)
   const showSourceDetails = Boolean(report) && !normalizedRows
-  const previewColumnCount = fields.length + 1 + (showExistingDetails ? 4 : showOtherGroupDetails ? 2 : showSourceDetails ? (resultGroup === 'duplicates' ? 4 : 3) : 0)
+  const previewColumnCount = fields.length + 1 + (showExistingDetails ? 4 : showOtherGroupDetails ? 2 : showSourceDetails ? (resultGroup === 'duplicates' || resultGroup === 'rejected' ? 4 : 3) : 0)
   const layoutClass = layout === 'data-group' ? ' is-data-group' : ''
   const templateFile = files.akabizTemplate
   const busy = loading || saving
@@ -1176,7 +1217,9 @@ export default function CampaignDataUploadModal({
           <label className="btn btn-secondary campaign-import-file-button"><FileSpreadsheet size={14} /> Tải file Excel/CSV<input type="file" accept=".xlsx,.xls,.csv" hidden disabled={busy} onChange={event => {
             void readExcelFile('excel', event.target.files?.[0]); event.currentTarget.value = ''
           }} /></label>
+          <button type="button" className="btn btn-secondary btn-sm campaign-import-sample-download" disabled={busy} onClick={downloadSample}><Download size={14} />Tải file mẫu</button>
           {files.excel && <div className="text-muted campaign-import-file-name">{files.excel.name}</div>}
+          {prepareTips}
           {renderTableMapping('excel')}
         </>}
       </div>
@@ -1332,11 +1375,26 @@ export default function CampaignDataUploadModal({
           ? 'Hợp lệ để nhập theo loại data; chưa xác minh SĐT có Zalo hoặc email tồn tại, và chưa phải số data đã lưu vào nhóm.'
           : 'Hợp lệ để nhập theo hành động; chưa xác minh SĐT có Zalo hoặc email tồn tại, và chưa phải số dữ liệu đã lưu.'}</div>
         {report.limitExceeded && <div className="campaign-import-template-status error" role="alert">{IMPORT_ROW_LIMIT_MESSAGE}</div>}
+        {fileWarnings.length > 0 && <div className="campaign-import-file-warnings" role="status" aria-label="Cảnh báo về file">
+          {fileWarnings.map(warning => <div key={warning.code} className="campaign-import-file-warning"><strong>{warning.message}</strong> <span>{warning.fix}</span></div>)}
+        </div>}
+        {reasonGroups.length > 0 && <div className="campaign-import-reasons" aria-label="Vì sao bị loại">
+          <div className="campaign-import-label">Vì sao bị loại</div>
+          <ul>{reasonGroups.map(group => {
+            const key = group.code || group.message
+            return <li key={key} className={activeReasonFilter === key ? 'active' : ''}>
+              <button type="button" aria-pressed={activeReasonFilter === key} onClick={() => { setReasonFilter(activeReasonFilter === key ? '' : key); setPreviewPage(1) }}>
+                <strong>{group.count.toLocaleString('vi-VN')}</strong> <span>{group.message}</span>
+              </button>
+              {group.fix && <div className="campaign-import-reason-fix">Cách sửa: {group.fix}</div>}
+            </li>
+          })}</ul>
+        </div>}
       </section>}
-      <div className="campaign-import-preview-table"><table className="campaign-grid"><thead><tr><th>STT</th>{fields.map(field => <th key={field.key}>{field.label}</th>)}{showSourceDetails && <><th>Nguồn / dòng gốc</th><th>Giá trị chuẩn hóa</th><th>Lý do</th>{resultGroup === 'duplicates' && <th>Trùng với dòng</th>}</>}{showExistingDetails && <><th>Đã có ở chiến dịch</th><th>Tài khoản</th><th>Ngày tải lên</th><th>Trạng thái</th></>}{showOtherGroupDetails && <><th>Đã có ở nhóm</th><th>Ngày vào nhóm</th></>}</tr></thead>
+      <div className="campaign-import-preview-table"><table className="campaign-grid"><thead><tr><th>STT</th>{fields.map(field => <th key={field.key}>{field.label}</th>)}{showSourceDetails && <><th>Nguồn / dòng gốc</th><th>Giá trị chuẩn hóa</th><th>Lý do</th>{resultGroup === 'rejected' && <th>Cách sửa</th>}{resultGroup === 'duplicates' && <th>Trùng với dòng</th>}</>}{showExistingDetails && <><th>Đã có ở chiến dịch</th><th>Tài khoản</th><th>Ngày tải lên</th><th>Trạng thái</th></>}{showOtherGroupDetails && <><th>Đã có ở nhóm</th><th>Ngày vào nhóm</th></>}</tr></thead>
         <tbody>{visible.length === 0 ? <tr><td colSpan={previewColumnCount} className="text-center text-muted">{report ? 'Không có dữ liệu trong nhóm này' : 'Chưa có dữ liệu đã kiểm tra'}</td></tr> : visible.map((entry, index) => <tr key={entry.id}>
           <td>{start + index + 1}</td>{fields.map(field => <td key={field.key}>{String((normalizedRows ? entry.row : entry.original)[field.key] ?? '')}</td>)}
-          {showSourceDetails && <><td>{importLocationLabel(entry.location)}</td><td>{entry.normalizedValue}</td><td>{entry.reason}</td>{resultGroup === 'duplicates' && <td>{entry.duplicateOf ? importLocationLabel(entry.duplicateOf) : ''}</td>}</>}
+          {showSourceDetails && <><td>{importLocationLabel(entry.location)}</td><td>{entry.normalizedValue}</td><td>{entry.reason}</td>{resultGroup === 'rejected' && <td>{importReasonFix(entry.reasonCode)}</td>}{resultGroup === 'duplicates' && <td>{entry.duplicateOf ? importLocationLabel(entry.duplicateOf) : ''}</td>}</>}
           {showExistingDetails && (() => {
             const item = (entry as ImportExistingEntry).existing, latest = item.latest
             return <>
