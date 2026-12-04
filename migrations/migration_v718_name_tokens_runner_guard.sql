@@ -38,9 +38,11 @@ BEGIN
 END;
 $function$;
 
+-- Nhận cả biến viết thường / có dấu cách (#{ first_name }) như Facebook điền (LOOSE_NAME_TOKEN_PATTERN của app, cùng tập dấu cách
+-- \s của JavaScript); bot chỉ điền biến viết đúng nên bản đổi cho bộ chạy cũ bên dưới chỉ đổi biến viết đúng.
 CREATE OR REPLACE FUNCTION private.aka_agent_has_name_tokens(p_text text)
 RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path TO 'pg_catalog'
-AS $function$ SELECT COALESCE(p_text ~ '#\{(FIRST_NAME|LAST_NAME|MIDDLE_NAME)\}', false) $function$;
+AS $function$ SELECT COALESCE(p_text ~* '#\{[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*(FIRST_NAME|LAST_NAME|MIDDLE_NAME)[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*\}', false) $function$;
 
 -- Bản cũ không điền được biến tên: #{FIRST_NAME} -> #{FULL_NAME} (bản cũ điền), bỏ #{LAST_NAME} / #{MIDDLE_NAME} kèm một dấu cách.
 CREATE OR REPLACE FUNCTION private.aka_agent_name_tokens_for_old_runner(p_text text)
@@ -191,7 +193,9 @@ BEGIN
     RAISE EXCEPTION 'V718: quyền hàm sau khi thay khác bản cũ';
   END IF;
   IF private.aka_agent_name_tokens_for_old_runner('Chào #{LAST_NAME} #{MIDDLE_NAME} #{FIRST_NAME}, ') <> 'Chào #{FULL_NAME}, '
-     OR private.aka_agent_name_tokens_for_old_runner('Chào anh #{FIRST_NAME} nhé') <> 'Chào anh #{FULL_NAME} nhé' THEN
+     OR private.aka_agent_name_tokens_for_old_runner('Chào anh #{FIRST_NAME} nhé') <> 'Chào anh #{FULL_NAME} nhé'
+     OR NOT private.aka_agent_has_name_tokens('Chào #{ first_name }') OR NOT private.aka_agent_has_name_tokens(E'Chào #{\u00a0Last_Name\t}')
+     OR private.aka_agent_has_name_tokens('#{FIRST NAME} #{FIRST_NAMES} #{{FIRST_NAME} #{FULL_NAME}') THEN
     RAISE EXCEPTION 'V718: đổi biến tên cho bộ chạy cũ sai';
   END IF;
 END

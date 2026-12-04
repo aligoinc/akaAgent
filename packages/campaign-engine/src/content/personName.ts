@@ -187,7 +187,7 @@ const isNumberWord = (word: string): boolean => !HAS_LETTER.test(word)
  * cái ("Huuu" -> Huu). Chữ lặp là nguyên âm không dấu thanh đứng sau chính nguyên âm đó có dấu thanh thì bỏ cả ("Túuuu" -> Tú, không
  * phải "Túu"; "Lưuu" vẫn ra Lưu vì ư khác u). Không làm với tên tiếng Anh, chữ viết tắt hay gặp ("Lee", "Lynn", "Matt", "Acc"). */
 const NOT_ELONGATED = new Set(['lee', 'boo', 'bee', 'see', 'tee', 'zoo', 'too', 'moo', 'coo', 'acc', 'lynn', 'matt', 'mee', 'vee', 'micc'])
-const TONE_MARKS = /[\u0300\u0301\u0303\u0309\u0323]/gu
+const TONE_MARKS = /[\u0300\u0301\u0303\u0309\u0323]/g
 const withoutTone = (char: string): string => char.normalize('NFD').replace(TONE_MARKS, '').normalize('NFC').toLocaleLowerCase('vi-VN')
 const collapseElongated = (word: string): string => {
   if (NOT_ELONGATED.has(word.toLocaleLowerCase('vi-VN'))) return word
