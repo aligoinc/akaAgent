@@ -444,6 +444,8 @@ async function main() {
       const imgKind = spec.mime === 'image/png' || ext === 'png' ? 'png' : spec.mime === 'image/gif' || ext === 'gif' ? 'gif'
         : spec.mime?.startsWith('image/') || ['jpg', 'jpeg', 'webp', 'jfif'].includes(ext) ? 'jpg' : null
       cdnFiles.set(urlName, { data: imgKind ? imageBytes(imgKind) : Buffer.alloc(2600, i + 1), mime: spec.mime ?? null })
+      // Mẫu thật: dạng production { name, cloudUrl, mimeType }; cấu hình cố định giữ dạng chuỗi / object không mimeType để phủ dữ liệu cũ.
+      if (CONFIG === 'pool') return { cloudUrl: CDN + spec.url, name: spec.name ?? urlName, ...(spec.mime ? { mimeType: spec.mime } : {}) }
       return spec.name ? { cloudUrl: CDN + spec.url, name: spec.name } : CDN + spec.url
     })
     const content = CONFIGS[CONFIG].text ? 'Chào #{FULL_NAME}, mời xem video' : ''
@@ -580,9 +582,13 @@ async function main() {
       if (m) {
         const labelOf = names => { const kinds = names.map(kindOf); return kinds.includes('video') ? 'video' : kinds.includes('file') ? 'tệp' : 'ảnh' }
         // Lõi phân loại theo tên phía worker (không biết content-type): chấp nhận nhãn theo tên worker hoặc theo tên runtime tải lên.
-        const workerNames = items.map(item => typeof item === 'string' ? item.split('/').pop().split(/[?#]/)[0] : (item.name || item.cloudUrl.split('/').pop().split(/[?#]/)[0]))
-        const label = labelOf(expectFiles), workerLabel = labelOf(workerNames)
-        if (m[1] !== label && m[1] !== workerLabel) v('câu giao một phần sai loại tệp', { phone: r.phone, said: m[1], label, workerLabel })
+        // Phải đúng loại tệp đã gửi thật (theo tên runtime tải lên). Chỉ nới khi worker không có cách biết: mục không đuôi (cả URL lẫn
+        // tên) và không có mimeType thì lõi được nói "tệp".
+        const label = labelOf(expectFiles)
+        const blind = items.some(item => { const url = typeof item === 'string' ? item : item.cloudUrl
+          const urlBase = new URL(url).pathname.split('/').pop(), name = typeof item === 'string' ? '' : (item.name ?? '')
+          return !/\.[^./]{1,20}$/.test(urlBase) && !/\.[^./]{1,20}$/.test(name) && !(typeof item === 'object' && item.mimeType) })
+        if (m[1] !== label && !(blind && m[1] === 'tệp')) v('câu giao một phần sai loại tệp', { phone: r.phone, said: m[1], label })
         if (!Object.values(r.fileCounts).every(n => n >= 1)) v('câu nói đã nhận tệp mà tệp chưa tới', { phone: r.phone, files: r.fileCounts })
         if (r.textN >= 1 && r.lastCode !== 'err_engine_unknown_delivery') v('câu nói chưa nhận chữ mà chữ đã tới', { phone: r.phone, code: r.lastCode })
       }
