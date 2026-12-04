@@ -5,8 +5,8 @@ Trạng thái: **p2 đã apply akachat 17:14:31 VN, p1 lúc 17:25:14 VN ngày 04
 Dựng bằng job pg_cron (p2 ~1 phút, 267 MB; p1 ~10 phút, 1.185 MB), không nạp lại PostgREST. Hậu kiểm: câu chọn data đầu hàng đợi 7 khối /
 0,06–0,12 ms, câu đếm hạn mức 0,16–2,8 ms / ≤ 12 đọc đĩa; claim theo `pg_stat_statements` (chiều tối, ít tải) **3.545 → 376 khối / lần**
 (App Server), 4.858 → 416 (ChatApi), 2.497 → 327 (Desktop); thời gian / lần 16,8 → 12,7, 22,7 → 15,7, 13,3 → 9,4 ms. Lúc dựng p1: 19 câu
-quá giờ / 10 phút (bình thường ~2 / 5 phút), không lỗi nào ở claim / report engine. **p3 chưa chạy:** V722 (thay thân claim, apply sau p2) làm thay; nếu V722 không
-apply thì chạy p3 ngoài giờ. Nhánh `claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911).
+quá giờ / 10 phút (bình thường ~2 / 5 phút), không lỗi nào ở claim / report engine. **p3 không chạy, không cần:** V722 apply 17:29:49 VN (sổ
+`20261204102949`, sau p2 / p1) thay thân claim → mọi phiên biên dịch lại claim; sau V722 claim vẫn 334–537 khối / lần ở cả ba nơi chạy. Nhánh `claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911).
 p1, p2 chỉ tạo chỉ mục CONCURRENTLY (không làm PostgREST nạp lại schema); p3 là `ALTER FUNCTION` (làm PostgREST nạp lại schema):
 **chỉ ngoài giờ làm việc** (luật 03/12 trong [AGENTS.md](../AGENTS.md)).
 

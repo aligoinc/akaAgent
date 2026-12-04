@@ -76,8 +76,6 @@
   "postgrest_reload": "không (chỉ CREATE INDEX)"
  },
  "not_done": [
-  "p3 không chạy: chờ V722 (nhánh claude/next-day-start-time) thay thân claim sau p2. Nếu V722 không apply thì chạy p3 ngoài giờ làm việc.",
-  "Phiên đã chuyển câu chọn data sang generic plan trước 17:14 giữ đường cũ tới khi kết nối mở lại (PostgREST <= 30 phút) hoặc tới khi V722 / p3 ghi lại claim.",
   "Số đo claim theo lần gọi sau apply: so trong giờ cao điểm 05/12 bằng stats-snapshot.sql + bản dò.",
   "Bỏ idx_campaign_details_rate_limit sau khi xác nhận không còn lượt quét."
  ],
@@ -138,5 +136,22 @@
   "cron_v717_jobs_left": 0,
   "postgres_role_settings": "search_path=\"$user\", public, extensions (như trước)",
   "idx_campaign_details_rate_limit_idx_scan_total": 241873518
+ },
+ "p3": {
+  "status": "không chạy, không cần",
+  "reason": "V722 (migration_v722_campaign_next_day_start_claim, phiên khác) apply lúc 17:29:49 VN (sổ 20261204102949), SAU p2 (17:14:31) và p1 (17:25:14): CREATE OR REPLACE claim (8d45e070… → c3f83e2a…) làm mọi phiên biên dịch lại claim; PostgREST mở lại cả bể kết nối 17:29:50–51 (70 kết nối). Đúng việc của p3.",
+  "claim_after_v722": {
+   "17:30:31-17:31:48 VN (ngay sau khi PostgREST mở lại bể)": {
+    "service_role": "14,2 ms / 405 khối / 4,9 đọc đĩa",
+    "aka_agent_desktop": "10,8 ms / 354 / 4,0",
+    "aka_agent_chat_api": "14,6 ms / 483 / 3,4"
+   },
+   "17:34:36-17:35:50 VN": {
+    "service_role": "13,0 ms / 384 / 5,7",
+    "aka_agent_desktop": "8,5 ms / 334 / 2,5",
+    "aka_agent_chat_api": "15,5 ms / 537 / 7,1"
+   },
+   "report_v1": "24–27 ms / lần ở PostgREST trong ~1 phút sau khi bể mở lại (phiên mới nạp bộ nhớ, biên dịch hàm), về 6,2–9,5 ms lúc 17:34–17:35"
+  }
  }
 }
