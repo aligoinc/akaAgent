@@ -743,6 +743,8 @@ export interface CampaignExtraSettings {
   findDataRerunAfterHours?: number
   multiDailyTimeSlotsEnabled?: boolean // Profile/page/Zalo friend/group: chạy nhiều khung giờ trong cùng ngày
   multiDailyTimeSlots?: string         // Danh sách HH:mm, cách nhau bởi dấu phẩy
+  /** Hàng ngày, không tích "hôm sau tiếp tục": ngày mới chạy tiếp lúc giờ này ("HH:mm", thiếu = 08:00; src/shared/campaignNextDayStart.ts). */
+  nextDayStartTime?: string
   zaloShareRepeatEnabled?: boolean     // Zalo friend/group gửi dạng chia sẻ: gửi xong thì gửi lặp lại sau x phút (src/shared/zaloShareRepeat.ts)
   zaloShareRepeatAfterMinutes?: number // Số phút nghỉ, tính từ lúc hoàn thành lượt trước (5–1439)
   /** "Lặp lại sau khi chạy xong" (src/shared/campaignRepeat.ts): cài đặt trên form, lưu ở extra_settings; bộ chạy chưa đọc. */

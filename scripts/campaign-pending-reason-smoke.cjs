@@ -47,6 +47,7 @@ const service = load('src/main/services/campaignPendingReasonService.ts', {
   '../../shared/campaignPendingReason': shared,
   '../../shared/facebookRandomRunDiagnostics': randomChecks,
   '../../shared/zaloShareRepeat': load('src/shared/zaloShareRepeat.ts'),
+  '../../shared/campaignNextDayStart': load('src/shared/campaignNextDayStart.ts'),
   '../../shared/webScan': load('src/shared/webScan.ts'),
   '../data/currentUser': { requireCurrentUser: () => user, requireCurrentUserCredentials: () => ({ username: 'fixture', password: 'fixture' }) },
   '../data/repositories/runtimeClockRepository': { getDatabaseRuntimeClock: async () => ({ dbNow: clock }) },
@@ -125,7 +126,10 @@ async function main() {
   assert.equal(reason({ ...base, dailyStopTime: '10:00' }, clock), 'Đã quá giờ dừng gửi 10:00. Chiến dịch không nhận lượt mới trong hôm nay.')
   assert.match(reason(base, '2026-10-12T16:59:00Z'), /23:59/)
   assert.equal(reason({ ...base, actionId: 'sms_send' }, '2026-10-12T16:59:00Z'), null)
-  assert.equal(reason({ ...base, schedule: '2026-10-11T02:00:00Z', continueNextDay: false }, clock), null)
+  // Không tích "hôm sau tiếp tục" cũng chờ bước cập nhật lịch ngày mới (ngày mới chạy tiếp lúc X, anh chốt 04/12/2026); riêng nhắn
+  // group thời gian thực lưu "không tích" cố ý nên lịch cũ vẫn chạy được.
+  assert.match(reason({ ...base, schedule: '2026-10-11T02:00:00Z', continueNextDay: false }, clock), /cập nhật lịch/)
+  assert.equal(reason({ ...base, actionId: 'zalo_message_group_realtime', schedule: '2026-10-11T02:00:00Z', continueNextDay: false }, clock), null)
   assert.match(reason({ ...base, schedule: '2026-10-11T02:00:00Z', continueNextDay: true }, clock), /cập nhật lịch/)
   assert.equal(reason({ ...base, scheduleType: 'weekly', scheduleWeekDays: '' }, clock), 'Lịch chạy chưa hợp lệ. Vui lòng kiểm tra lại cài đặt lịch.')
   assert.match(reason({ ...base, dataTargetSourceMode: 'data_group', scheduleEndDate: '2026-10-11T16:59:59Z' }, clock), /đang chờ cập nhật trạng thái/)

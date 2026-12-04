@@ -1,6 +1,6 @@
-// Luật chung cho lịch tuần / tháng có "làm mới data" (refresh_data) và lịch hằng ngày không tích
-// "hôm sau tiếp tục" (continue_next_day = false). Dùng ở bước bảo trì lịch đầu ngày và lúc chạy xong
-// danh sách (Desktop + App Server). Engine v2 trong DB làm theo cùng luật (migration V650).
+// Luật chung cho lịch tuần / tháng có "làm mới data" (refresh_data). Dùng ở bước bảo trì lịch đầu ngày và lúc chạy xong
+// danh sách (Desktop + App Server). Engine v2 trong DB làm theo cùng luật (migration V650). Lịch hằng ngày không tích
+// "hôm sau tiếp tục" có luật riêng ở campaignNextDayStart.ts (ngày mới chạy tiếp lúc X, anh chốt 04/12/2026).
 
 export interface RecurringPassInputRow {
   status: string
@@ -38,16 +38,3 @@ export function isRecurringRefreshCampaign(campaign: RecurringCampaignShape): bo
   const type = campaign.scheduleType || 'daily'
   return (type === 'weekly' || type === 'monthly') && campaign.refreshData === true
 }
-
-/**
- * Hằng ngày, có giờ dừng, không tích "hôm sau tiếp tục": chỉ chạy trong ngày đầu, hết giờ dừng là dừng hẳn
- * (anh chốt 24/11/2026; trước đó app chạy tiếp ngay từ 00:00 hôm sau, ngoài khung giờ khách đặt).
- * Không có giờ dừng thì giữ như cũ: chạy liên tục tới khi hết data.
- */
-export function isSingleDayStopCampaign(campaign: RecurringCampaignShape): boolean {
-  const type = campaign.scheduleType || 'daily'
-  return type === 'daily' && campaign.continueNextDay !== true && Boolean(String(campaign.dailyStopTime || '').trim())
-}
-
-export const SINGLE_DAY_STOP_INPUT_NOTE = 'Chưa gửi vì chiến dịch chỉ chạy trong ngày đầu (không chọn "hôm sau tiếp tục")'
-export const SINGLE_DAY_STOP_CAMPAIGN_NOTE = 'Đã dừng sau ngày đầu theo cài đặt: không chọn "hôm sau tiếp tục chạy theo thời gian hẹn giờ".'

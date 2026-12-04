@@ -20,6 +20,7 @@ import { isRecentDeliveryCooldownEnabled } from '../../../../shared/campaignDeli
 import { campaignRepeatIntervalLabel, readCampaignRepeat } from '../../../../shared/campaignRepeat'
 import { normalizeAdvancedContentItems } from '../../../../shared/advancedContent'
 import { CAMPAIGN_PARALLEL_RUN_SHORT_LABEL, canShowCampaignParallelRun } from '../../../../shared/campaignParallelRun'
+import { NEXT_DAY_START_INFO_LABEL, campaignUsesNextDayStart, nextDayStartTimeFromSettings } from '../../../../shared/campaignNextDayStart'
 import { useAuthStore } from '../../stores/authStore'
 
 interface CampaignInfoViewProps {
@@ -865,6 +866,11 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
           },
           { label: 'Chạy lại sau mỗi', value: extra.findDataRerunEnabled ? `${extra.findDataRerunAfterHours || 1} giờ` : 'Tắt', hidden: !supportsRerunAfterCompletion && !extra.findDataRerunEnabled },
           { label: 'Lặp cùng giờ ngày mới', value: onOff(campaign.continueNextDay), hidden: scheduleType !== 'daily' },
+          {
+            label: NEXT_DAY_START_INFO_LABEL,
+            value: nextDayStartTimeFromSettings(extra as Record<string, unknown>),
+            hidden: !campaignUsesNextDayStart({ scheduleType, continueNextDay: campaign.continueNextDay, actionId: campaign.actionId })
+          },
           { label: 'Reset data chu kỳ mới', value: onOff(campaign.refreshData), hidden: scheduleType === 'daily' },
           { label: CAMPAIGN_PARALLEL_RUN_SHORT_LABEL, value: campaign.parallelRunEnabled === true ? 'Có' : 'Không', hidden: !showParallelRun }
         ])}
