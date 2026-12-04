@@ -44,6 +44,8 @@ const UNMARKED_MIDDLE_GIVEN_SURNAMES = ['Trần', 'Trương', 'Đinh', 'Đoàn',
  * ("Hùng Trần Đức" = Trần Đức Hùng, "Trang Đỗ Hoài" = Đỗ Hoài Trang).
  */
 const GIVEN_LIKE_SURNAMES = ['Hùng', 'Sơn', 'Trang', 'Phương', 'Hoa', 'Hồng', 'Giang', 'Quang', 'Hà']
+/** Họ hay là chữ đầu của tên nữ viết trước họ ("Kim Chi Vũ", "Mai Hương Vũ"). */
+const FEMALE_GIVEN_SURNAMES = ['Kim', 'Mai']
 /** Họ viết tắt (đã có trong danh sách họ): không có nguyên âm nhưng vẫn nhận là họ khi đứng đầu ("Ng Thị Kim Hằng"). */
 const SURNAME_ABBREVIATIONS = ['Ng', 'Tr']
 /** Ngoài họ phổ biến, các họ này viết không dấu ở đầu tên có dấu vẫn nhận là họ ("Hoang Văn Nam"). */
@@ -335,7 +337,11 @@ function splitName(raw: unknown, assumeMarks: boolean): PersonNameParts {
   // Họ phổ biến đứng cuối, chữ đầu không phải họ phổ biến: "Lan Trần", "Ngọc Ánh Phạm", "An Văn Nguyễn".
   // "Tạ Văn Đoàn", "Quản Thị Lê": họ (không phải họ hay làm tên) + Văn / Thị + họ cũng làm tên là thứ tự Việt, không phải thứ tự Tây.
   const surnameVanThi = words.length === 3 && inList(second, WESTERN_MIDDLE) && headIn(SURNAMES) && !headIn(WEAK_SURNAMES) && !inList(tail, NOT_GIVEN_SURNAMES)
-  if (words.length <= 3 && inList(tail, STRONG_SURNAMES) && !headIn(STRONG_SURNAMES) && !surnameVanThi) {
+  // Họ + tên đệm + họ hay làm tên ("Lý Hoàng Vũ", "Hoàng Văn Vũ", "Tạ Minh Vũ" -> Vũ): thứ tự Việt. Chữ đầu là họ hay làm tên hoặc
+  // tên nữ hay đứng trước họ ("Phương Lan Vũ", "Kim Chi Vũ", "Mai Hương Vũ"), hay chữ giữa là "Anh" ("Hà Anh Vũ"), thì làm như cũ.
+  const surnameThenAlsoGiven = words.length === 3 && inList(tail, STRONG_ALSO_GIVEN) && headIn(SURNAMES)
+    && !headIn(GIVEN_LIKE_SURNAMES) && !headIn(FEMALE_GIVEN_SURNAMES) && !inList(second, TWO_WORD_GIVEN_LAST)
+  if (words.length <= 3 && inList(tail, STRONG_SURNAMES) && !headIn(STRONG_SURNAMES) && !surnameVanThi && !surnameThenAlsoGiven) {
     const westParts = (): PersonNameParts => {
       if (words.length === 2) return named({ first: head, middle: '', last: tail, kind: 'surname_last' })
       if (inList(second, WESTERN_MIDDLE)) return named({ first: head, middle: second, last: tail, kind: 'surname_last' })

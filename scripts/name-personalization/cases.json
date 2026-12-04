@@ -223,5 +223,9 @@
   ["Bui Thi Le Van", "Van", "Thi Le", "Bui"],
   ["Lê Nguyễn Thị Anh", "Anh", "Nguyễn Thị", "Lê"],
   ["TRẦN PHẠM VĂN ANH", "Anh", "Phạm Văn", "Trần"],
-  ["Tran Ngoc Van Anh", "Van Anh", "Ngoc", "Tran"]
+  ["Tran Ngoc Van Anh", "Van Anh", "Ngoc", "Tran"],
+  ["Lý Hoàng Vũ", "Vũ", "Hoàng", "Lý"],
+  ["Hoàng Văn Vũ", "Vũ", "Văn", "Hoàng"],
+  ["Kim Chi Vũ", "Chi", "Kim", "Vũ"],
+  ["Hà Anh Vũ", "Hà Anh", "", "Vũ"]
 ]

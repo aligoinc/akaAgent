@@ -111,7 +111,7 @@ const ZW = ['\u200b', '\u200c', '\u200d', '\u2060', '\ufeff', '\u00ad']
 
 /** Tên tạo sinh kèm đáp án. `limit`: ca luật đã ghi là không tách được (không tính hỏng). */
 function makeTruthName() {
-  const form = weighted([['vn3', 55], ['vn2', 14], ['single', 6], ['west2', 8], ['west3a', 4], ['west3b', 5], ['compound', 3], ['anhAfterVan', 3], ['vn4', 2], ['rareVT', 3], ['placeTail', 3], ['west3c', 3], ['tailDup', 2], ['tailRepeat', 2], ['ede', 2], ['momTail', 2], ['yDot', 2], ['gsmVT', 4], ['gsmGL', 3], ['dupGiven', 3], ['givenFirstVT', 4]])
+  const form = weighted([['vn3', 55], ['vn2', 14], ['single', 6], ['west2', 8], ['west3a', 4], ['west3b', 5], ['compound', 3], ['anhAfterVan', 3], ['vn4', 2], ['rareVT', 3], ['placeTail', 3], ['west3c', 3], ['tailDup', 2], ['tailRepeat', 2], ['ede', 2], ['momTail', 2], ['yDot', 2], ['gsmVT', 4], ['gsmGL', 3], ['dupGiven', 3], ['givenFirstVT', 4], ['vuGiven', 2]])
   const surname = weighted(SURNAME_W)
   const middleOne = () => pick(MIDDLE.filter(m => m !== 'Anh'))
   const given = () => (chance(0.15) ? pick(ANH_GIVEN) : pick(GIVEN))
@@ -207,6 +207,12 @@ function makeTruthName() {
       const m = pick(MIDDLE.filter(x => !['Văn', 'Thị'].includes(x) && !STRONG.some(y => stripMarks(y).toLowerCase() === stripMarks(x).toLowerCase())))
       words = [g, s, m]; truth = { last: s, middle: m, first: g }; break
     }
+    case 'vuGiven': {
+      // Họ + tên đệm + "Vũ" (Vũ cũng là họ phổ biến): thứ tự Việt ("Lý Hoàng Vũ", "Hoàng Văn Vũ").
+      const h = pick(['Lý', 'Chu', 'Hồ', 'Tạ', 'Lưu', 'Dương', 'Đào', 'Hoàng', 'Lương', 'Tô', 'Cao', 'Lâm', 'Tống', 'Quách', 'Kiều', 'Mã', 'Lục'].filter(x => O.surnames.includes(x) && !O.givenLike.includes(x)))
+      const m = pick(MIDDLE.filter(x => !['Anh', 'Thị'].includes(x) && !STRONG.includes(x)))
+      words = [h, m, 'Vũ']; truth = { last: h, middle: m, first: 'Vũ' }; break
+    }
     case 'anhAfterVan': {
       // Văn / Thị + "Anh": tên một chữ "Anh" ("Nguyễn Văn Anh"), kể cả sau hai họ phổ biến ("Lê Nguyễn Thị Anh").
       const m = pick(['Văn', 'Thị'])
@@ -290,7 +296,7 @@ const listFrom = (name) => {
   return new Function(`return ${m[1]}`)()
 }
 const O = {
-  surnames: listFrom('SURNAMES'), compound: listFrom('COMPOUND_SURNAMES'), strong: listFrom('STRONG_SURNAMES'), strongGiven: listFrom('STRONG_ALSO_GIVEN'), unmarkedAmbiguous: listFrom('UNMARKED_AMBIGUOUS_SURNAMES'), unmarkedMiddleGiven: listFrom('UNMARKED_MIDDLE_GIVEN_SURNAMES'), givenLike: listFrom('GIVEN_LIKE_SURNAMES'), notGivenSurnames: listFrom('NOT_GIVEN_SURNAMES'), unmarkedHead: listFrom('UNMARKED_HEAD_SURNAMES'), abbr: listFrom('SURNAME_ABBREVIATIONS'), weak: listFrom('WEAK_SURNAMES'),
+  surnames: listFrom('SURNAMES'), compound: listFrom('COMPOUND_SURNAMES'), strong: listFrom('STRONG_SURNAMES'), strongGiven: listFrom('STRONG_ALSO_GIVEN'), unmarkedAmbiguous: listFrom('UNMARKED_AMBIGUOUS_SURNAMES'), unmarkedMiddleGiven: listFrom('UNMARKED_MIDDLE_GIVEN_SURNAMES'), givenLike: listFrom('GIVEN_LIKE_SURNAMES'), femaleGiven: listFrom('FEMALE_GIVEN_SURNAMES'), notGivenSurnames: listFrom('NOT_GIVEN_SURNAMES'), unmarkedHead: listFrom('UNMARKED_HEAD_SURNAMES'), abbr: listFrom('SURNAME_ABBREVIATIONS'), weak: listFrom('WEAK_SURNAMES'),
   western: listFrom('WESTERN_MIDDLE'), twoWordLast: listFrom('TWO_WORD_GIVEN_LAST'), honorifics: listFrom('HONORIFICS'), midHonorifics: listFrom('MID_HONORIFICS'), titles: listFrom('JOB_TITLES'), headOnlyTitles: listFrom('HEAD_ONLY_TITLES'), tags: listFrom('TRAILING_TAGS'), unmarkedTags: listFrom('UNMARKED_TRAILING_TAGS'),
   business: listFrom('BUSINESS_WORDS'), placeholder: listFrom('PLACEHOLDER_NAME'), places: listFrom('PLACE_TAILS'), unmarkedPlaces: listFrom('UNMARKED_PLACE_TAILS'), notGivenSingle: listFrom('NOT_GIVEN_SINGLE')
 }
@@ -494,7 +500,9 @@ function oracleSplit(raw, assumeMarked = false) {
   const headIn = list => (looseHead ? list.some(x => stripMarks(x).toLowerCase() === words[0].toLowerCase()) : isIn(words[0], list))
   // 7a. Họ (không phải họ yếu) + Văn / Thị + họ cũng làm tên: thứ tự Việt ("Tạ Văn Đoàn").
   const vnOrder = n === 3 && isIn(words[1], O.western) && headIn(O.surnames) && !headIn(O.weak) && !isIn(words[2], O.notGivenSurnames)
-  if (n <= 3 && isIn(words[n - 1], O.strong) && !headIn(O.strong) && !vnOrder) {
+  // 7d. Họ (không phải họ hay làm tên, Kim, Mai) + chữ giữa (không phải Anh) + họ cũng làm tên ("Lý Hoàng Vũ"): thứ tự Việt.
+  const vuOrder = n === 3 && isIn(words[2], O.strongGiven) && headIn(O.surnames) && !headIn(O.givenLike) && !headIn(O.femaleGiven) && !isIn(words[1], O.twoWordLast)
+  if (n <= 3 && isIn(words[n - 1], O.strong) && !headIn(O.strong) && !vnOrder && !vuOrder) {
     const r = westOrder()
     // 7c. Tên có chữ không nguyên âm (viết tắt): không tách.
     return r.first.split(' ').every(w => /[aeiouy]/i.test(stripMarks(w))) ? r : { first: joined, middle: '', last: '', kind: 'no_surname' }
@@ -839,6 +847,9 @@ for (let i = 0; i < N; i++) {
   }
   // Tên lặp mà bỏ dấu riêng chữ đầu ("Khanh Võ Duy Khánh"): hai chữ không còn giống nhau, làm như cũ.
   if (!base.limit && base.form === 'dupGiven' && deco.applied.includes('bỏ dấu chữ đầu')) base.limit = 'bỏ dấu chữ đầu, tên lặp'
+  // Bỏ dấu riêng chữ đầu: họ không phổ biến viết không dấu không còn nhận là họ ("Luu Quang Vũ"), làm như thứ tự Tây.
+  if (!base.limit && base.form === 'vuGiven' && deco.applied.includes('bỏ dấu chữ đầu') && stripMarks(base.text.split(' ')[0]) !== base.text.split(' ')[0]
+    && !O.strong.concat(O.unmarkedHead).includes(base.text.split(' ')[0])) base.limit = 'bỏ dấu chữ đầu, họ không phổ biến trước Vũ'
   // Không dấu, "Van Anh" sau hai họ có thể là Vân Anh ("Nguyen Tran Van Anh"): làm như cũ, lấy hai chữ.
   if (!base.limit && base.form === 'anhAfterVan' && base.text.split(' ').length === 4 && deco.applied.includes('bỏ dấu')) base.limit = 'bỏ dấu, hai họ + Văn / Thị + Anh'
   // Họ hiếm hay làm tên bỏ dấu riêng chữ đầu ("Ha Trần Đức"): không còn là họ, giữ cả tên như tên đứng trước họ thường.
