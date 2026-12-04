@@ -1,5 +1,5 @@
 import { searchZaloPhone, phoneSearchLimitScope } from './zaloPhoneSearch'
-import { CampaignMediaExecution } from './campaignMediaExecution'
+import { CampaignMediaExecution, type CampaignMediaRunOptions } from './campaignMediaExecution'
 import { receiveCampaignEngagement, campaignEngagementEnabled } from './zaloCampaignEngagement'
 import { receiveZaloMessageStatus, zaloMessageStatusSyncEnabled } from './zaloMessageStatusSync'
 import { CampaignLabelContext } from '../../shared/campaignSendExclusion'
@@ -1720,9 +1720,10 @@ export class ZaloRuntimeService {
     uid: string,
     message: ZaloOutgoingText,
     attachments: string[] = [],
-    campaignMedia = false
+    campaignMedia = false,
+    mediaOptions?: CampaignMediaRunOptions
   ): Promise<ZaloMessageSendResult> {
-    return this.sendMessage(accountId, uid, ThreadType.User, message, attachments, campaignMedia)
+    return this.sendMessage(accountId, uid, ThreadType.User, message, attachments, campaignMedia, mediaOptions)
   }
 
   async sendMessageToGroup(
@@ -1730,9 +1731,10 @@ export class ZaloRuntimeService {
     groupId: string,
     message: ZaloOutgoingText,
     attachments: string[] = [],
-    campaignMedia = false
+    campaignMedia = false,
+    mediaOptions?: CampaignMediaRunOptions
   ): Promise<ZaloMessageSendResult> {
-    return this.sendMessage(accountId, groupId, ThreadType.Group, message, attachments, campaignMedia)
+    return this.sendMessage(accountId, groupId, ThreadType.Group, message, attachments, campaignMedia, mediaOptions)
   }
 
   async addMemberToGroup(
@@ -1918,7 +1920,9 @@ export class ZaloRuntimeService {
     type: ThreadType,
     message: ZaloOutgoingText,
     attachments: string[] = [],
-    campaignMedia = false
+    campaignMedia = false,
+    // Chỉ engine v2 truyền (số đo, V2, V3); bộ chạy cũ không truyền nên hàng rào chạy như trước (T10).
+    mediaOptions?: CampaignMediaRunOptions
   ): Promise<ZaloMessageSendResult> {
     const api = await this.ensureApi(accountId)
     const safeAttachments = attachments.map(item => String(item || '').trim()).filter(Boolean) as AttachmentSource[]
@@ -1978,7 +1982,7 @@ export class ZaloRuntimeService {
       // Retain node-fetch/proxy options for proxy accounts; no global fetch swap.
       // A session may have been invalidated while account/listener preparation awaited.
       if (this.apiCache.get(accountId)?.api !== api) execution.stop()
-      return execution.run(() => api.sendMessage(payload, threadId, type), timeoutMs)
+      return execution.run(() => api.sendMessage(payload, threadId, type), timeoutMs, mediaOptions)
     }
     const targetLabel = type === ThreadType.Group ? 'group' : 'người dùng'
     return this.withTimeout(
@@ -2732,6 +2736,8 @@ export class ZaloRuntimeService {
       state.ready = false
       state.lastEventAt = Date.now()
       state.lastError = `Listener Zalo bị ngắt (${code}${reason ? `: ${reason}` : ''})`
+      // V3: "file_done" gửi lúc kết nối nghe đang đóng sẽ mất; lượt gửi tệp của engine đang chờ nó (chưa gửi gì) dừng ngay, báo chưa gửi.
+      this.campaignMediaExecutions.get(api)?.noteListenerClosed()
       this.emitZaloListenerStatus(state, { code, reason })
     })
     api.listener.on('closed', (code, reason) => {
@@ -2818,6 +2824,8 @@ export class ZaloRuntimeService {
     })
     api.listener.on('upload_attachment', (payload) => {
       if (this.listenerStates.get(accountId) !== state) return
+      // V2: zca-js bỏ "file_done" đến trước khi nó đăng ký chờ; hàng rào giữ lại cho lần chờ cùng fileId (chỉ lượt của engine dùng).
+      this.campaignMediaExecutions.get(api)?.recordFileDone(payload as { fileUrl?: unknown; fileId?: unknown })
       this.notifyRealtimeSubscribers(
         accountId,
         handlers => handlers.uploadAttachment?.(payload),

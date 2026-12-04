@@ -27,6 +27,8 @@ const FAULTS = arg('faults', 'stress')
 const FENCE_MS = Number(arg('fence', 1500))
 const PORT = Number(arg('port', 56000 + (SEED % 1000)))
 const OUT = arg('out', '')
+// Dòng công tắc `zalo.media_send` (V10) mà DB giả trả cho cổng Desktop; bỏ trống = thiếu dòng (mọi phần bật).
+const SWITCHES = arg('switches', '')
 
 // ---------- RNG ----------
 let rngState = SEED * 2654435761 >>> 0
@@ -218,7 +220,7 @@ async function main() {
   currentExecution = () => runtime.campaignMediaExecutions.get(api) ?? null
 
   // ---------- DB thử như production ----------
-  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'
+  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V720 = process.env.SCENARIO_V720 ?? '1'
   const { startCluster } = require(path.join(APP, 'scripts/fixtures/campaign-outcome-engine/pg-fixture.cjs'))
   const { bootstrap } = require(path.join(APP, 'scripts/engine-v2-scenarios/bootstrap.cjs'))
   const { connect, stop } = startCluster({ port: PORT, label: `videosim-${LABEL}-`, timeoutMs: 1800000 })
@@ -227,7 +229,11 @@ async function main() {
   const notes = []
   try {
     await bootstrap(db, notes)
-    const client = { rpc(name, args) {
+    const switchRows = SWITCHES ? [{ key: 'zalo.media_send', value: SWITCHES, is_active: true }] : []
+    const client = { from() {
+      const query = { select: () => query, eq: () => query, in: () => query, abortSignal: async () => ({ data: switchRows, error: null }) }
+      return query
+    }, rpc(name, args) {
       const run = (async () => {
         const params = [], parts = []
         for (const [key, value] of Object.entries(args)) {
@@ -333,13 +339,22 @@ async function main() {
     const dups = rows.filter(r => r.dup)
     const lostOan = rows.filter(r => r.truth === 'không có gì' && /^thất bại err_engine_unknown_delivery/.test(r.app))
     const wrongSuccess = rows.filter(r => r.truth !== 'đủ' && r.app === 'thành công')
-    const exec = currentExecution()
+    // Bản ghi kỹ thuật `media` (V7) của mọi lượt: dòng lịch sử và tín hiệu của kết quả lỗi.
+    const mediaRecords = [
+      ...(await db.query(`SELECT data->'media' AS m FROM public.auto_campaign_details WHERE campaign_id = $1 AND data ? 'media'`, [campaign])).rows.map(r => r.m),
+      ...(await db.query(`SELECT signal->'media' AS m FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND signal ? 'media'`, [campaign])).rows.map(r => r.m)
+    ]
     const result = { label: LABEL, seed: SEED, config: CONFIG, faults: FAULTS, targets: TARGETS, rounds, pauses, seconds: Math.round((Date.now() - started) / 1000),
       campaign: finalCampaign, duplicates: dups.length, lostUnknownNothingDelivered: lostOan.length, successButIncomplete: wrongSuccess.length,
-      summary: sum, retriesInPlace: globalThis.__protoRetries ?? 0, earlyFileDone: { emittedEarly: stats.earlyEmitted, recorded: exec?.earlyFileDoneRecorded ?? null, used: exec?.earlyFileDoneUsed ?? null },
+      summary: sum, retriesInPlace: lines.filter(l => l.startsWith('⚠️ Zalo chưa nhận xong')).length,
+      earlyFileDone: { emittedEarly: stats.earlyEmitted, used: mediaRecords.reduce((n, m) => n + (Number(m?.earlyFileDone) || 0), 0) },
+      mediaRecords: { total: mediaRecords.length, withPath: mediaRecords.filter(m => /clip\d\.mp4"|\/|\\/.test(JSON.stringify(m?.files ?? []))).length,
+        attempts2: mediaRecords.filter(m => m?.attempts === 2).length, listenerClosed: mediaRecords.filter(m => m?.listenerClosed === true).length,
+        firstAttempt: mediaRecords.reduce((acc, m) => { const k = m?.firstAttempt?.reason; if (k) acc[k] = (acc[k] ?? 0) + 1; return acc }, {}),
+        retrySkipped: mediaRecords.reduce((acc, m) => { const k = m?.retrySkipped; if (k) acc[k] = (acc[k] ?? 0) + 1; return acc }, {}) },
       lostWhileListenerClosed: stats.lostWhileClosed, injected: stats.fault, fileDoneModes: stats.fileDoneMode,
       dupRows: dups.map(r => ({ phone: r.phone, textN: r.textN, files: r.fileCounts, codes: r.codes })),
-      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698/.test(n)) }
+      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V720/.test(n)) }
     if (OUT) fs.writeFileSync(OUT, JSON.stringify({ ...result, rows }, null, 2))
     console.log(JSON.stringify(result, null, 2))
   } finally {

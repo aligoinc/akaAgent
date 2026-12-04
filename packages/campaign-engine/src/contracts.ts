@@ -29,6 +29,8 @@ export interface Signal {
   screenshotId?: string
   /** Facebook: mã lượt workflow (auto_runs.id) để tra từ lượt data sang các bước (R1, aka_agent_engine_trace_v1). */
   runId?: string
+  /** Zalo: bản ghi kỹ thuật của lần gửi có tệp (bước hỏng, dung lượng, số giây từng bước, số lần thử; docs/ZALO_VIDEO_SEND_PLAN.md mục 3.4). */
+  media?: Record<string, unknown>
 }
 
 export interface Evidence {

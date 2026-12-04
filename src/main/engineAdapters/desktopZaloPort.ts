@@ -5,6 +5,7 @@
  * gửi tin / kết bạn là gửi) để lỗi mạng không bị tính như lỗi nghiệp vụ Zalo.
  */
 import { ZaloApiError } from 'zca-js'
+import { statSync } from 'fs'
 import type { ZaloOutgoingText as RuntimeOutgoingText, ZaloRuntimeService } from '../services/zaloRuntimeService'
 import { phoneSearchLimitScope } from '../services/zaloPhoneSearch'
 import { getZaloErrorPolicyByCode } from '../data/repositories/errorPolicyRepository'
@@ -19,15 +20,17 @@ import { isZaloLabelSkipResult, readZaloApiFriendStatus } from '../../shared/zal
 import { SEND_EXCLUSION_CLIENT_VERSION, type CampaignLabelContext } from '../../shared/campaignSendExclusion'
 import type { CampaignMediaInput } from '../../shared/types'
 import {
-  ZaloPortError, ZaloSourceTagError, campaignMediaName, materializeStateFrom, mediaFenceError, mediaUnavailableError,
-  zaloGroupLinkUnavailable, zaloPortErrorFrom,
+  ZaloPortError, ZaloSourceTagError, campaignMediaName, disabledZaloMediaSwitches, materializeStateFrom, mediaFenceError,
+  mediaUnavailableError, zaloGroupLinkUnavailable, zaloMediaExtension, zaloMediaKind, zaloPortErrorFrom, type ZaloMediaFile,
   type MaterializeContext, type PhoneSearchLimitScope, type ZaloCampaignPort, type ZaloFoundUser, type ZaloJoinGroupLinkResult,
   type ZaloOutgoingText, type ZaloResolvedTarget
 } from '../../../packages/campaign-engine/src/index'
 import { campaignMediaErrorCode, cleanupCampaignMediaTempFiles, isCampaignMediaResolveError, resolveCampaignMediaSource } from '../services/campaignMediaSource'
 import { isZaloPreCallError } from '../services/zaloPreCallError'
 import { isZaloGroupLinkError } from '../services/zaloGroupLinkError'
-import { isCampaignMediaUploadNotSent } from '../services/campaignMediaExecution'
+import { isCampaignMediaUploadNotSent, type CampaignMediaRunOptions, type CampaignMediaRunStats } from '../services/campaignMediaExecution'
+import { zaloMediaSendSwitches } from '../services/zaloMediaSendSettings'
+import { monotonicNow } from '../../shared/monotonicNow'
 import { engineMaterialize, engineSendExclusion, engineSmsPush, takeEngineContentIndex } from './desktopEngineData'
 
 export interface DesktopZaloPortHost {
@@ -77,9 +80,22 @@ function preCallFailure(error: unknown): Error | null {
 const LOCAL_LABEL_INPUT = /^(?:UID Zalo không hợp lệ|Tag Zalo không hợp lệ)$/
 /** zaloRuntimeService.sendMessage (ZR:1900-1903): tài khoản Zalo Web gửi tệp không phải ảnh, ném trước mọi yêu cầu. */
 const ZALO_WEB_IMAGE_ONLY = 'Zalo Web hiện chỉ hỗ trợ ảnh JPG, JPEG, PNG, WEBP hoặc GIF'
+/** Dung lượng tệp trên máy (bản ghi `media`, V7); data: URI hay tệp không đọc được thì bỏ trống. */
+function localFileBytes(ref: string): number | null {
+  if (!ref || ref.startsWith('data:')) return null
+  try {
+    const stat = statSync(ref)
+    return stat.isFile() ? stat.size : null
+  } catch {
+    return null
+  }
+}
+
 function sendFailure(error: unknown): Error {
-  // Hàng rào media (CampaignMediaExecution): đã đóng thì chưa gửi gì; quá giờ / phiên dừng thì không rõ đã tới.
-  const fence = mediaFenceError(error)
+  // Hàng rào media (CampaignMediaExecution): đã đóng thì chưa gửi gì; quá giờ / phiên dừng thì không rõ đã tới. V1 / V3: quá giờ hoặc
+  // kết nối nghe đóng khi chưa có yêu cầu gửi nào (hàng rào gắn dấu "chưa gửi") thì chưa gửi gì, tín hiệu kèm errorCode NET01 (luật DB
+  // xếp campaign_media_timeout là UNK01 ở mọi pha). Mã và câu của lỗi giữ nguyên cho bộ chạy cũ.
+  const fence = mediaFenceError(error, { notSent: isCampaignMediaUploadNotSent(error) })
   if (fence) return fence
   const message = error instanceof Error ? error.message.trim() : ''
   if (!zaloAnswered(error) && message === ZALO_WEB_IMAGE_ONLY) {
@@ -131,13 +147,13 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
   // Như mediaTempPaths của executeCampaignV2 (CS:4412, xoá ở finally CS:5017): tệp tải từ URL về máy, xoá khi data xong.
   const mediaTempPaths = new Map<number, string[]>()
   const send = async (uid: string, message: ZaloOutgoingText, files: readonly string[], campaignMedia: boolean,
-    threadType: 'user' | 'group' = 'user') => {
+    threadType: 'user' | 'group' = 'user', mediaOptions?: CampaignMediaRunOptions) => {
     try {
       // { msg, styles } của lõi có cùng dạng Style của zca-js (giá trị TextStyle giống hệt, src/shared/zaloFormattedContent.ts).
       // Nhóm: sendMessageToGroup như dispatchZaloMessage(isGroup=true), ID group giữ nguyên như Desktop gửi thường.
       const response = threadType === 'group'
-        ? await host.zaloRuntime.sendMessageToGroup(host.accountId, uid, message as RuntimeOutgoingText, [...files], campaignMedia)
-        : await host.zaloRuntime.sendMessageToUser(host.accountId, uid, message as RuntimeOutgoingText, [...files], campaignMedia)
+        ? await host.zaloRuntime.sendMessageToGroup(host.accountId, uid, message as RuntimeOutgoingText, [...files], campaignMedia, mediaOptions)
+        : await host.zaloRuntime.sendMessageToUser(host.accountId, uid, message as RuntimeOutgoingText, [...files], campaignMedia, mediaOptions)
       return { response, msgId: engagementMessageIds(response)[0] ?? null }
     } catch (error) {
       throw sendFailure(error)
@@ -205,10 +221,16 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     prepareMedia: async (ctx, items) => {
       const temp = mediaTempPaths.get(ctx.targetRunId) ?? []
       mediaTempPaths.set(ctx.targetRunId, temp)
-      const files = []
+      const files: ZaloMediaFile[] = []
       for (const item of items) {
         try {
-          files.push({ name: campaignMediaName(item), ref: await resolveCampaignMediaSource(item as CampaignMediaInput, temp) })
+          const startedAt = monotonicNow()
+          const tempBefore = temp.length
+          const name = campaignMediaName(item)
+          const ref = await resolveCampaignMediaSource(item as CampaignMediaInput, temp)
+          // Bản ghi `media` (V7): loại theo tệp zca-js nhận (đuôi đường dẫn), dung lượng trên máy, thời gian tải về khi phải tải.
+          files.push({ name, ref, kind: zaloMediaExtension(ref) ? zaloMediaKind(ref) : zaloMediaKind(name),
+            bytes: localFileBytes(ref), ...(temp.length > tempBefore ? { downloadMs: Math.round(monotonicNow() - startedAt) } : {}) })
         } catch (error) {
           if (isCampaignMediaResolveError(error)) throw mediaUnavailableError(error.message, campaignMediaErrorCode(error))
           throw error
@@ -216,9 +238,30 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
       }
       return files
     },
-    sendMedia: async (_ctx, input) =>
-      // campaignMedia = true như dispatchZaloMessage: tệp đi qua hàng rào media (huỷ yêu cầu dở khi quá giờ).
-      send(input.threadId, input.message ?? '', input.files.map(file => String(file.ref)), true, input.threadType),
+    // V10: công tắc `zalo.media_send` (thiếu dòng = bật); không chờ IO, bản cũ quá 5 phút thì đọc lại ở nền.
+    mediaSendSettings: () => {
+      const switches = zaloMediaSendSwitches()
+      return { retryInPlace: switches.retryInPlace, disabled: disabledZaloMediaSwitches(switches) }
+    },
+    sendMedia: async (_ctx, input) => {
+      // campaignMedia = true như dispatchZaloMessage: tệp đi qua hàng rào media (huỷ yêu cầu dở khi quá giờ). Thử lại tại chỗ (V5) do
+      // lõi quyết định, cổng chỉ gửi đúng một lần mỗi lời gọi.
+      const files = input.files.map(file => String(file.ref))
+      const switches = zaloMediaSendSwitches()
+      let stats: CampaignMediaRunStats | null = null
+      const mediaOptions: CampaignMediaRunOptions = {
+        onStats: value => { stats = value },
+        serveEarlyFileDone: switches.earlyFileDone,
+        cutOnListenerClose: switches.listenerCloseCut
+      }
+      try {
+        const sent = await send(input.threadId, input.message ?? '', files, true, input.threadType, mediaOptions)
+        return stats ? { ...sent, media: stats } : sent
+      } catch (error) {
+        if (error instanceof ZaloPortError && stats) error.media = { ...(stats as CampaignMediaRunStats) }
+        throw error
+      }
+    },
     // Gửi dạng chia sẻ: như processZaloShareMessageBatch, một lệnh mforward cho cả lô (forwardMessageToUsers / Groups, tự cắt 90 giây; người
     // nhận là chính tài khoản trả 114 tại chỗ). Lỗi cả lệnh là lỗi thao tác gửi; kết quả từng người trả nguyên để lõi chốt.
     // Theo dõi tương tác: đúng các hàm của bộ chạy cũ (zaloCampaignEngagement): giữ chỗ trước khi gửi (giờ gửi theo đồng hồ DB), giữ
