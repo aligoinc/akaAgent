@@ -1,10 +1,14 @@
 # V717: claim engine v2 tốn ở đâu, và ba chỉ mục / lần làm mới kế hoạch để giảm (04/12/2026)
 
-Trạng thái: **chưa apply** (nhánh `claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911)). Không
-apply khi anh chưa nói "làm". Anh chốt 04/12/2026 13:38 VN: không làm phần nào trong giờ, **để tối cả ba** (thứ tự đề xuất p2 → p1 → p3,
-từ 22:00 VN; tổng ~30–40 phút kể cả kiểm). Nếu V722 apply cùng tối: p2 → p1 → V722 và **bỏ p3** (xem mục "Liên quan V722").
-p1, p2 chỉ tạo chỉ mục CONCURRENTLY (không làm PostgREST nạp lại schema, nên dựng ban đêm vì đọc bảng lớn); p3 là `ALTER FUNCTION`
-(làm PostgREST nạp lại schema): **chỉ ngoài giờ làm việc** (luật 03/12 trong [AGENTS.md](../AGENTS.md)).
+Trạng thái: **p2 đã apply akachat 17:14:31 VN, p1 lúc 17:25:14 VN ngày 04/12/2026** theo yêu cầu ("apply đi"; sổ `20261204101447` /
+`20261204102532`, md5 sổ = file `6808ff1e…` / `7ade9fc7…`, không apply lại; [biên nhận](../migrations/snapshots/engine-claim-cost-v717/apply-receipt.json)).
+Dựng bằng job pg_cron (p2 ~1 phút, 267 MB; p1 ~10 phút, 1.185 MB), không nạp lại PostgREST. Hậu kiểm: câu chọn data đầu hàng đợi 7 khối /
+0,06–0,12 ms, câu đếm hạn mức 0,16–2,8 ms / ≤ 12 đọc đĩa; claim theo `pg_stat_statements` (chiều tối, ít tải) **3.545 → 376 khối / lần**
+(App Server), 4.858 → 416 (ChatApi), 2.497 → 327 (Desktop); thời gian / lần 16,8 → 12,7, 22,7 → 15,7, 13,3 → 9,4 ms. Lúc dựng p1: 19 câu
+quá giờ / 10 phút (bình thường ~2 / 5 phút), không lỗi nào ở claim / report engine. **p3 chưa chạy:** V722 (thay thân claim, apply sau p2) làm thay; nếu V722 không
+apply thì chạy p3 ngoài giờ. Nhánh `claude/engine-claim-cost-20261204`, [PR #911](https://github.com/aligoinc/akaAgent/pull/911).
+p1, p2 chỉ tạo chỉ mục CONCURRENTLY (không làm PostgREST nạp lại schema); p3 là `ALTER FUNCTION` (làm PostgREST nạp lại schema):
+**chỉ ngoài giờ làm việc** (luật 03/12 trong [AGENTS.md](../AGENTS.md)).
 
 File: [p1](../migrations/migration_v717_engine_claim_cost_p1_details_window_index.sql),
 [p2](../migrations/migration_v717_engine_claim_cost_p2_input_pending_head_index.sql),
@@ -189,7 +193,7 @@ Theo bản dò: câu đếm (47%) gần như hết (khối / lần giảm 10–1
 được) chiếm ~10% thời gian claim, claim từ ~25% xuống khoảng 10–12% thời gian DB giờ cao điểm. Khối đọc đĩa trong bản dò giảm từ ~30.300
 xuống ~6.400 (~75–80%), bớt I/O ngẫu nhiên cho cả DB. Con số thật đo lại sau apply (mục Apply bước 6).
 
-## Apply (chờ anh nói "làm")
+## Apply (p1, p2 đã chạy 04/12/2026 17:13–17:25 VN, biên nhận ở trên)
 
 1. Kiểm sổ ngay trước khi chạy: `select name from supabase_migrations.schema_migrations where name like 'migration\_v717\_%' or name like 'migration\_v718\_%'`
    (lúc viết, 04/12 11:40 VN, sổ tới V715; V716 là nhánh lướt newsfeed; không nhánh nào có V717).
