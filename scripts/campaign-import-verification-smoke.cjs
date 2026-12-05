@@ -143,7 +143,8 @@ check('all three Excel files retain text, reasons, lineage and valid template ro
     assert.equal(output.length - 1, report[group].length)
     assert.equal(parsed.Sheets.Data.C2.t, 's')
     if (group !== 'valid') assert.equal(output[1][16], report[group][0].reason)
-    if (group === 'duplicates') assert.match(output[1][17], /dòng 1/)
+    if (group !== 'valid') assert.ok(String(output[1][17] || '').length > 0)
+    if (group === 'duplicates') assert.match(output[1][18], /dòng 1/)
     if (group === 'valid') {
       const source = workbookApi.importWorkbookTables(parsed).tables[0], schema = api.templateImportSchema(source)
       assert.equal(verify(api.mapImportTable(source, schema.mapping, 1, 'again'), 'first', 'akabizTemplate').valid[0].row.phone, '0912345678')

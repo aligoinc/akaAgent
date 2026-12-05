@@ -1,0 +1,29 @@
+{
+  "migration": "migration_v718_name_tokens_runner_guard",
+  "requestedBy": "anh, 04/12/2026 tối: \"Pr và mege, App v178\" (apply V718)",
+  "appliedAtVN": "2026-12-04 20:42:04",
+  "ledgerVersion": "20261204134204",
+  "ledgerMd5": "d096e193e2d67b8a35ac621f03981775",
+  "fileMd5": "d096e193e2d67b8a35ac621f03981775",
+  "method": "MCP execute_sql: một khối DO chứa nguyên văn file (dấu \\ thay bằng @@BS@@ rồi replace(..., chr(92)) vì đường truyền đổi \\t / \\u), kiểm md5 = file, EXECUTE phần giữa BEGIN; / COMMIT;, ghi sổ statements = ARRAY[file]. Chạy thử trước trong giao dịch tự huỷ (RAISE cuối khối): qua preflight / postflight.",
+  "timing": "Thứ Sáu 20:42 VN, ngoài giờ làm việc (CREATE OR REPLACE FUNCTION làm PostgREST nạp lại schema).",
+  "preflight": {
+    "ledgerHadV718": false,
+    "claimCheckMd5": "9a29d0950420e48b98858e44e819e055",
+    "eventBotClaimMd5": "5b2c855557192a45cb200aa90a71afcb",
+    "desktopEventBotClaimMd5": "dd08cdc0340daae8da5f463ccd9de9e4",
+    "desktopKeywordBotMd5": "6414628e856d779edc24f2150d7865d8"
+  },
+  "postflight": {
+    "claimCheckMd5": "a243bc3478e5116a2c5cde9a363c5627",
+    "eventBotClaimMd5": "ec0224bc66a17c41a2f04f8fbaddcd3b",
+    "desktopEventBotClaimMd5": "310cee30524957bf2bb0c87f2418ec50",
+    "desktopKeywordBotMd5": "6df1ca9d8c9c4b6c3ddcd80f9419b289",
+    "oldRunnerRewrite": "Chào #{LAST_NAME} #{MIDDLE_NAME} #{FIRST_NAME}, -> Chào #{FULL_NAME}, ",
+    "looseTokenDetected": true,
+    "campaignsWithNameTokensWaitingOrRunning": 0,
+    "campaignsPausedByV718": 0
+  },
+  "impact": "PostgREST nhận lệnh nạp lại schema 13:42:04 UTC, truy vấn schema 1,1 s. edge_logs 13:38–13:42 UTC: 0 lỗi 5xx, 0 lỗi 503.",
+  "rollback": "migrations/rollback_v718_name_tokens_runner_guard.sql"
+}

@@ -1,0 +1,37 @@
+{
+  "what": "Trả trần mỗi lượt của job dọn log V714 về mặc định sau đêm đầu ổn",
+  "project": "akachat cgjbsmqtfhqvttudyjzq",
+  "approved": "anh: \"Trả về mặc định\" (04/12/2026 ~09:56 VN), sau khi xem kết quả đêm đầu (night1-receipt.json)",
+  "changed_at_vn": "2026-12-04 09:57:31",
+  "method": "Một giao dịch qua supabase db query --linked: kiểm trước giá trị cũ và không có lượt CALL nào đang chạy, UPDATE có điều kiện giá trị cũ, kiểm lại giá trị thủ tục sẽ đọc (private.aka_agent_log_retention_int) và công tắc trước COMMIT",
+  "settings": {
+    "log_retention.steps.max_rows": { "before": "50000", "after": "300000" },
+    "log_retention.runs.max_rows": { "before": "10000", "after": "50000" },
+    "unchanged": {
+      "log_retention.enabled": "true",
+      "log_retention.steps.days": "60",
+      "log_retention.runs.days": "90",
+      "log_retention.logs.days": "90",
+      "log_retention.logs.max_rows": "1000000",
+      "log_retention.pause_ms": "100",
+      "log_retention.wal_backlog_limit_mb": "6144",
+      "log_retention.dependency_margin_hours": "24"
+    }
+  },
+  "expected": {
+    "from": "lượt 02:00 VN 05/12/2026",
+    "auto_run_steps_per_pass": "~300.000 dòng (~62 lô 5.000 id), ước 11–31 giây mỗi lượt theo tốc độ đêm 04/12 (ngân sách 80 giây)",
+    "per_night": "~10,8–11,2 triệu bước; WAL bước ~3,8 GB (343 byte/dòng đo đêm 04/12), lượt thêm ~2,4 GB một lần (4,45 KB/dòng, ~540 nghìn dòng)",
+    "catch_up": "khoảng 3 đêm: 05/12, 06/12, xong trong đêm 07/12; sau đó mỗi đêm chỉ còn phần mới quá hạn (~0,8–1 triệu bước, 3–4 lượt đầu)",
+    "auto_runs": "hết bị chặn theo con trỏ bước khi con trỏ qua 07/09/2026 (id ~12,04 triệu), dự kiến ngay đêm 05/12",
+    "autovacuum": "auto_run_steps dự kiến tự chạy ngay sau đêm 05/12 (số dòng chết ~14,6 triệu, ngưỡng ~13,9 triệu); để mặc định như anh chốt"
+  },
+  "revert_caps": "UPDATE public.auto_system_settings SET value = '50000', updated_at = now() WHERE key = 'log_retention.steps.max_rows'; UPDATE public.auto_system_settings SET value = '10000', updated_at = now() WHERE key = 'log_retention.runs.max_rows';",
+  "turn_off": "UPDATE public.auto_system_settings SET value = 'false', updated_at = now() WHERE key = 'log_retention.enabled'; (có hiệu lực từ lượt sau)",
+  "morning_checks": [
+    "SELECT started_at, finished_at, stop_reason, result FROM private.aka_agent_log_retention_runs WHERE NOT dry_run ORDER BY id DESC LIMIT 40;",
+    "cron.job_run_details của job 144 và aka-agent-data-report-nightly trong 18:30–22:30 UTC",
+    "edge_logs / postgres_logs 19:00–22:00 UTC so với đêm trước",
+    "SELECT private.aka_agent_log_retention_wal_backlog(); pg_stat_user_tables (n_dead_tup, last_autovacuum) và pg_stat_progress_vacuum"
+  ]
+}

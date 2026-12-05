@@ -118,7 +118,7 @@ function makePort(opts) {
     const friend = W.unitRandom(seed, 'friend', campaignId, ident) < 0.12
     return E.normalizeZaloFoundUser({ userId: uid, uid, display_name: W.fakeName(W.mulberry32(W.hash32(seed, ident))), zalo_name: 'Zalo ' + ident.slice(-4),
       gender: g < 0.5 ? 0 : 1, globalId: 'G' + W.hash32(ident), isFr: friend ? 1 : 0, is_friend: friend ? 1 : 0,
-      is_requesting: !friend && g > 0.9 ? 1 : 0, is_requested: 0, avatar: 'https://example.test/a.jpg' })
+      is_requested: !friend && g > 0.9 ? 1 : 0, is_requesting: 0, avatar: 'https://example.test/a.jpg' })
   }
 
   const port = {

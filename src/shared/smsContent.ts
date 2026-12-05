@@ -1,3 +1,5 @@
+import { fillCampaignNameTokens } from './campaignContentTemplate'
+import { splitPersonName } from './personName'
 import {
   findInvalidAdvancedContentItemIndex,
   getAdvancedContentItems,
@@ -160,8 +162,10 @@ export function renderSmsInputContent(
     .replace(/#\{INFO3\}/g, getInput('info3'))
     .replace(/#\{INFO4\}/g, getInput('info4'))
     .replace(/#\{INFO5\}/g, getInput('info5'))
+  // Tên / Họ / Tên đệm tách từ tên trong file (docs/NAME_PERSONALIZATION_PLAN.md).
+  const named = fillCampaignNameTokens(rendered, splitPersonName(getInput('name')))
 
-  return normalizeSmsContentForSend(rendered, getSmsContentOptions(campaign.extraSettings))
+  return normalizeSmsContentForSend(named, getSmsContentOptions(campaign.extraSettings))
 }
 
 /**

@@ -144,9 +144,13 @@ const getCustomerPersonalizationTokens = (
 ): PersonalizationToken[] => {
   if (channelName === 'email') return []
 
-  const tokens: PersonalizationToken[] = [
-    { label: 'Tên khách', token: '#{FULL_NAME}' }
-  ]
+  const tokens: PersonalizationToken[] = [{ label: 'Tên khách', token: '#{FULL_NAME}' }]
+  // Tên / Họ / Tên đệm chỉ ở kênh gửi tới từng người; đăng bài / comment Facebook điền tên của nhóm hoặc bài, tách ra vô nghĩa.
+  if (channelName === 'zalo_message' || channelName === 'sms' || channelName === 'facebook_message') {
+    tokens.push({ label: 'Tên', token: '#{FIRST_NAME}' })
+    tokens.push({ label: 'Họ', token: '#{LAST_NAME}' })
+    tokens.push({ label: 'Tên đệm', token: '#{MIDDLE_NAME}' })
+  }
   if (channelName === 'zalo_message') {
     tokens.push({ label: 'Tên gốc Zalo', token: '#{ORIGINAL_NAME}' })
     tokens.push({ label: 'Xưng hô', token: '#{SEX{anh-chị-anh/chị}}' })

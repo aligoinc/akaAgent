@@ -27,6 +27,15 @@ import { limitsAiWindowSnapshot, type LimitsAiPatch } from '../../../../shared/c
 import { getDailyTimeSlotMinutes, parseDailyTimeSlots } from '../../../../shared/campaignTimeSlots'
 import { applyScheduleAiPatch, scheduleAiSnapshot, formatScheduleVietnam, scheduleVietnamToIso } from '../../../../shared/campaignScheduleAi'
 import { SCHEDULE_END_HINT, scheduleEndError } from '../../../../shared/campaignScheduleEnd'
+import { NEXT_DAY_START_LABEL, nextDayStartError, nextDayStartTimeFromSettings, normalizeNextDayStartTime, supportsNextDayStart } from '../../../../shared/campaignNextDayStart'
+import {
+  DataGroupSyncFields,
+  applyDataGroupSyncAfterBind,
+  applyDataGroupSyncOnEdit,
+  dataGroupSyncChoiceError,
+  resolveDataGroupSyncChoice,
+  useDataGroupSyncSource
+} from './DataGroupSyncFields'
 import FacebookRestBrowseSettings from './FacebookRestBrowseSettings'
 import NewsfeedMessageRequestSettings from './NewsfeedMessageRequestSettings'
 import { facebookRestBrowseSettings, supportsFacebookRestBrowse, validateFacebookRestBrowse } from '../../../../shared/facebookRestBrowse'
@@ -90,6 +99,11 @@ import {
   ZaloLabelOption
 } from '../../../../shared/types'
 import { getVietnamMobileCarrier, getVietnamMobileCarrierLabel, normalizeVietnamMobilePhone } from '../../../../shared/phone'
+import {
+  PAGE_INBOX_ALL_UNREACHABLE_MESSAGE,
+  pageInboxUnreachableSkippedNote,
+  splitReachablePageInboxCustomers
+} from '../../../../shared/pageInboxCustomerName'
 import {
   IMAGE_FILE_ACCEPT,
   IMAGE_VIDEO_FILE_ACCEPT,
@@ -1190,6 +1204,11 @@ const normalizeFindDataGoalPriority = (
 }
 
 const MESSAGE_FULL_NAME_TOKEN = '#{FULL_NAME}'
+const MESSAGE_NAME_TOKENS = [
+  { token: '#{FIRST_NAME}', label: 'Tên (Nguyễn Văn An -> An)' },
+  { token: '#{LAST_NAME}', label: 'Họ (Nguyễn Văn An -> Nguyễn)' },
+  { token: '#{MIDDLE_NAME}', label: 'Tên đệm (Nguyễn Văn An -> Văn)' }
+] as const
 const MESSAGE_PHONE_TOKEN = '#{PHONE}'
 const DEFAULT_ZALO_PHONE_ALIAS_TEMPLATE = `${MESSAGE_FULL_NAME_TOKEN} - ${MESSAGE_PHONE_TOKEN}`
 const DEFAULT_ZALO_PROFILE_ALIAS_TEMPLATE = MESSAGE_FULL_NAME_TOKEN
@@ -2001,6 +2020,9 @@ export default function CampaignFormModal({
     runAsPageName: campaign?.extraSettings?.runAsPageName || '',
     dataTargetSourceMode: (campaign?.dataTargetSourceMode || (initialDataGroup ? 'data_group' : 'direct')) as CampaignDataTargetSourceMode,
     dataGroupId: campaign?.dataGroupId ?? initialDataGroup?.id ?? null as number | null,
+    // Đồng bộ Nhóm data (V723): mặc định tích; ngày rỗng = ngày đặt sẵn theo lịch. Form Sửa đọc lại theo nguồn đã lưu.
+    dataGroupSyncEnabled: true,
+    dataGroupSyncEndDate: '',
     schedule: initSchedule(),
     scheduleType: (campaign?.scheduleType || 'daily') as 'daily' | 'weekly' | 'monthly',
     scheduleEndDate: initEndDate(),
@@ -2011,6 +2033,8 @@ export default function CampaignFormModal({
     continueNextDay: [NEWSFEED_INTERACTION_ACTION_ID, ZALO_MESSAGE_BIRTHDAY_ACTION_ID].includes(lockedActionId || campaign?.actionId || '')
       ? false
       : (campaign?.continueNextDay ?? true),
+    // Không tích "hôm sau tiếp tục": ngày mới chạy tiếp lúc giờ này (src/shared/campaignNextDayStart.ts; chưa lưu = 08:00).
+    nextDayStartTime: nextDayStartTimeFromSettings(campaign?.extraSettings as Record<string, unknown> | undefined),
     refreshData: campaign?.refreshData ?? true,
     // "Chạy cùng lúc" (V670): ô chỉ hiện khi loại được akaBiz bật và tổ chức bật engine v2 (canShowCampaignParallelRun).
     parallelRunEnabled: campaign?.parallelRunEnabled === true,
@@ -2694,6 +2718,15 @@ export default function CampaignFormModal({
   const canUseRerunAfterCompletion = isFindDataCampaign || isWebFindDataCampaign || isCommentSeedingFeedCampaign || isNewsfeedInteractionCampaign
   const canUseSleepBetweenActions = formData.actionId !== 'facebook_timeline_post' && !isNewsfeedInteractionCampaign && !isFacebookGroupInviteCampaign
   const isEditingSavedCampaign = !!campaign?.id && !cloneFromId
+  // Form Sửa chiến dịch Nhóm data: ô đồng bộ theo trạng thái thật của nguồn (đang nhận → tích, đã dừng → không tích).
+  const dataGroupSyncTouchedRef = useRef(false)
+  const { source: savedDataGroupSource } = useDataGroupSyncSource(
+    isEditingSavedCampaign && campaign?.dataTargetSourceMode === 'data_group' ? campaign.id : null,
+    !draftMode,
+    values => {
+      if (!dataGroupSyncTouchedRef.current) setFormData(previous => ({ ...previous, ...values }))
+    }
+  )
   // "Sau khi chạy: đưa khách vào nhóm" (cùng hợp đồng với Web, docs/DESKTOP_RESULT_GROUPS_AND_JOURNEYS_PLAN.md): dòng mới lưu
   // trong nháp; dòng đã có (khi sửa) đọc qua API Web và Tắt / Bật lại / Bỏ có hiệu lực ngay. Không có ở chiến dịch tạm tạo kèm.
   const resultGroups = useCampaignFormResultGroups({
@@ -6543,9 +6576,17 @@ export default function CampaignFormModal({
       const formSchedule = (usesMultiDailyTimeSlots ? preservedDraftSchedule?.multiSlotStart?.iso : undefined)
         ?? toIsoDateTimeValue(scheduleInput)
       // The retained schedule may be a later runtime slot; it must not replace the recurrence anchor.
+      // Hàng ngày không tích "hôm sau tiếp tục": lịch đang lưu là giờ chạy tiếp ở ngày mới do bước cập nhật lịch đặt
+      // (src/shared/campaignNextDayStart.ts). Khách không sửa giờ chạy thì giữ giờ hẹn ban đầu, để tích lại vẫn chạy theo giờ cũ.
+      const minuteOf = (value: string | null | undefined) => Math.floor(Date.parse(String(value || '')) / 60_000)
+      const keepsNextDayStartAnchor = isEditingSavedCampaign && !usesMultiDailyTimeSlots && !!campaign?.originalSchedule &&
+        campaign.scheduleType === 'daily' && campaign.continueNextDay !== true && supportsNextDayStart(campaign.actionId) &&
+        Number.isFinite(minuteOf(formSchedule)) && minuteOf(formSchedule) === minuteOf(campaign.schedule)
       const formOriginalSchedule = isEditingSavedCampaign && usesMultiDailyTimeSlots && preservedDraftSchedule?.multiSlotStart
         ? (campaign?.originalSchedule ?? formSchedule)
-        : formSchedule
+        : keepsNextDayStartAnchor
+          ? campaign!.originalSchedule!
+          : formSchedule
       // Lịch Hàng ngày chỉ có ngày kết thúc khi đang bật "Lặp lại sau khi chạy xong" và người dùng có đặt.
       const normalizedScheduleEndDate = isZaloMessageGroupRealtimeCampaign || isMobileManagedSmsCampaign
         ? null
@@ -6986,6 +7027,12 @@ export default function CampaignFormModal({
             multiDailyTimeSlots: usesMultiDailyTimeSlots
               ? normalizedMultiDailySlots.join(',')
               : '',
+            // Giờ chạy tiếp ở ngày mới khi không tích "hôm sau tiếp tục" (src/shared/campaignNextDayStart.ts). Luôn ghi cho loại có ô
+            // này để tích rồi bỏ tích lại vẫn giữ giờ khách đã chọn; loại khác không có khoá.
+            ...(supportsNextDayStart(formData.actionId) && !isMobileManagedSmsCampaign ? {
+              nextDayStartTime: normalizeNextDayStartTime(formData.nextDayStartTime)
+                ?? nextDayStartTimeFromSettings(campaign?.extraSettings as Record<string, unknown> | undefined)
+            } : {}),
             // "Gửi lặp lại sau mỗi x phút" (src/shared/zaloShareRepeat.ts): chỉ ghi cho nhắn bạn bè/nhóm Zalo.
             ...((isZaloMessageFriendCampaign || isZaloMessageGroupCampaign) ? {
               zaloShareRepeatEnabled: usesZaloShareRepeat,
@@ -7578,6 +7625,20 @@ export default function CampaignFormModal({
         return
       }
     }
+    // Hàng ngày không tích "hôm sau tiếp tục": giờ chạy tiếp ở ngày mới phải hợp lệ, sớm hơn 23:59 và trước giờ dừng (nếu bật).
+    if (
+      formData.scheduleType === 'daily' && !formData.continueNextDay && !isMobileManagedSmsCampaign &&
+      supportsNextDayStart(formData.actionId)
+    ) {
+      const nextDayStartProblem = nextDayStartError(
+        formData.nextDayStartTime,
+        formData.useDailyStopTime ? (formData.dailyStopTime || DEFAULT_DAILY_STOP_TIME) : null
+      )
+      if (nextDayStartProblem) {
+        showAlert(nextDayStartProblem, 'error')
+        return
+      }
+    }
     // Lịch tuần / tháng luôn phải có ngày kết thúc (tới ngày đó chiến dịch dừng hẳn): chặn ô trống, ngày trước ngày chạy, ngày đã qua.
     if (!isMobileManagedSmsCampaign && !isZaloMessageGroupRealtimeCampaign && formData.scheduleType !== 'daily') {
       const scheduleEndProblem = scheduleEndError({
@@ -7587,6 +7648,18 @@ export default function CampaignFormModal({
       })
       if (scheduleEndProblem) {
         showAlert(scheduleEndProblem, 'error')
+        return
+      }
+    }
+    // Ngày kết thúc đồng bộ Nhóm data: bắt buộc khi tích, từ hôm nay tới hôm nay + 365 (không so với ngày kết thúc chiến dịch).
+    const dataGroupSyncChoice = resolveDataGroupSyncChoice(formData, {
+      scheduleType: formData.scheduleType,
+      scheduleEndDate: formData.scheduleEndDate
+    })
+    if (isDataGroupSource) {
+      const dataGroupSyncProblem = dataGroupSyncChoiceError(dataGroupSyncChoice)
+      if (dataGroupSyncProblem) {
+        showAlert(dataGroupSyncProblem, 'error')
         return
       }
     }
@@ -8413,6 +8486,7 @@ export default function CampaignFormModal({
               groupId: campaignPayload.dataGroupId,
               bundleId: campaignBundleId
             })
+            await applyDataGroupSyncAfterBind(savedCampaign.id, dataGroupSyncChoice, `${saveRequestId}:${savedCampaign.id}:sync`)
             setItemProgress(0.9, 'Đã liên kết chiến dịch với Nhóm data.')
           }
 
@@ -8655,7 +8729,10 @@ export default function CampaignFormModal({
                 groupId: effectiveCampaignPayload.dataGroupId,
                 bundleId: null
               })
+              await applyDataGroupSyncAfterBind(campaign.id, dataGroupSyncChoice, `${saveRequestId}:${campaign.id}:sync`)
               setMainItemProgress(0.8, 'Đã liên kết chiến dịch với Nhóm data.')
+            } else if (isEditingSavedCampaign && effectiveCampaignPayload.dataTargetSourceMode === 'data_group') {
+              await applyDataGroupSyncOnEdit(campaign.id, dataGroupSyncChoice, savedDataGroupSource, `${saveRequestId}:${campaign.id}:sync`)
             }
             savedCampaign = campaign
 
@@ -9265,7 +9342,13 @@ export default function CampaignFormModal({
       showAlert('Danh sách hiện tại đang thuộc Page khác. Vui lòng xoá hết data trước khi chọn khách của Page mới.', 'error')
       return
     }
-    const newRows: Partial<CampaignInputData>[] = pageInboxContacts.map(c => ({
+    const { kept: reachableContacts, skipped: unreachableContacts } = splitReachablePageInboxCustomers(pageInboxContacts)
+    if (reachableContacts.length === 0) {
+      showAlert(PAGE_INBOX_ALL_UNREACHABLE_MESSAGE, 'error')
+      return
+    }
+    const skippedNote = pageInboxUnreachableSkippedNote(unreachableContacts.length)
+    const newRows: Partial<CampaignInputData>[] = reachableContacts.map(c => ({
       name: c.name,
       uid: c.uid || '',
       phone: String(c.extraData?.phone || ''),
@@ -9281,10 +9364,10 @@ export default function CampaignFormModal({
     }))
     const addedCount = appendUniqueDetails(newRows)
     if (addedCount === 0) {
-      showAlert('Các khách inbox Page đã chọn đã có trong danh sách.', 'error')
+      showAlert(`Các khách inbox Page đã chọn đã có trong danh sách.${skippedNote}`, 'error')
       return
     }
-    showAlert(`Đã thêm ${addedCount} khách inbox Page.`, 'success')
+    showAlert(`Đã thêm ${addedCount} khách inbox Page.${skippedNote}`, 'success')
   }
 
   const onPageInboxPhonesSelected = (contacts: AutoAccountContact[]) => {
@@ -9941,6 +10024,23 @@ export default function CampaignFormModal({
         : isZaloMessagePhoneCampaign
     const showZaloProfileTokens = isZaloMessagePhoneCampaign || isZaloMessageFriendCampaign || isZaloMessageBirthdayCampaign || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign
     const showDateTokens = !isSmsCampaign
+    // Tên / Họ / Tên đệm tách từ tên khách (docs/NAME_PERSONALIZATION_PLAN.md); nhắn group và gửi dạng chia sẻ không điền tên người.
+    const showNameTokens = (showCustomerTokens || showExcelTokens) && !isZaloMessageGroupCampaign && !isZaloShareMessageMode
+    const renderNameTokens = () => (
+      <div className="message-template-token-row">
+        {MESSAGE_NAME_TOKENS.map(item => (
+          <button
+            key={item.token}
+            type="button"
+            className="message-template-token"
+            title={item.label}
+            onClick={() => insertCampaignContentToken(item.token, target, advancedItemId)}
+          >
+            {item.token}
+          </button>
+        ))}
+      </div>
+    )
     const renderExcelTokens = () => (
       <div className="message-template-token-row">
         {excelTokens.map(token => (
@@ -9997,6 +10097,17 @@ export default function CampaignFormModal({
           onMouseLeave={() => setMessageTemplateDropdownOpen(null)}
         >
           <div className="message-template-title">Chèn thông tin</div>
+
+          {showNameTokens && (
+            <div className="message-template-section">
+              <div className="message-template-section-title">
+                <Users size={16} />
+                <span>Tên, Họ, Tên đệm</span>
+              </div>
+              <label>Tách từ tên khách: Tên, Họ, Tên đệm</label>
+              {renderNameTokens()}
+            </div>
+          )}
 
           {showCustomerTokens && (
             <div className="message-template-section">
@@ -16371,6 +16482,7 @@ export default function CampaignFormModal({
                     <div className="content-template-picker-v2-sample-data">
                       <strong>DỮ LIỆU THAY THẾ KHI GỬI</strong>
                       <span><code>{'#{FULL_NAME}'}</code> Nguyễn Thị Lan</span>
+                      <span><code>{'#{FIRST_NAME}'}</code> Lan</span>
                       <span><code>{'#{PHONE}'}</code> 0938 xxx 214</span>
                     </div>
                   </>
@@ -17321,6 +17433,16 @@ export default function CampaignFormModal({
                         <Plus size={15} /> {formData.dataGroupId ? 'Đổi nhóm' : 'Chọn nhóm'}
                       </button>
                     </div>
+                    <DataGroupSyncFields
+                      values={formData}
+                      scheduleType={formData.scheduleType}
+                      scheduleEndDate={formData.scheduleEndDate}
+                      isCreating={!isEditingSavedCampaign}
+                      onChange={patch => {
+                        dataGroupSyncTouchedRef.current = true
+                        setFormData(previous => ({ ...previous, ...patch }))
+                      }}
+                    />
                     {selectedDataGroup && dataGroupTargetPreviewStatus === 'ready' && dataGroupTargetPreview.length > 0 &&
                       dataGroupTargetPreview.every(item => item.validTargetCount === 0) && (
                       <div className="schedule-hint found-data-entitlement-note">
@@ -18303,11 +18425,16 @@ export default function CampaignFormModal({
                         <span>Nếu chưa chạy hết data, hôm sau chiến dịch sẽ tiếp tục chạy theo thời gian hẹn giờ.</span>
                       </label>
                       {!formData.continueNextDay && (
-                        <p className="schedule-hint">
-                          {String(formData.dailyStopTime || '').trim()
-                            ? 'Không tích: tới giờ dừng của ngày đầu tiên thì chiến dịch dừng hẳn, data còn lại sẽ không được gửi.'
-                            : 'Không tích và không đặt giờ dừng: chiến dịch chạy liên tục, kể cả ban đêm, tới khi hết data.'}
-                        </p>
+                        <label className="schedule-next-day-start">
+                          <span>{NEXT_DAY_START_LABEL}</span>
+                          <input
+                            type="time"
+                            value={formData.nextDayStartTime}
+                            onChange={e => setFormData(p => ({ ...p, nextDayStartTime: e.target.value }))}
+                            className="stepper-input"
+                            aria-label={NEXT_DAY_START_LABEL}
+                          />
+                        </label>
                       )}
                     </div>
                   )}

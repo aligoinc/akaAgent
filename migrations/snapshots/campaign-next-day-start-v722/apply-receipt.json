@@ -1,0 +1,43 @@
+{
+  "migration": "migrations/migration_v722_campaign_next_day_start_claim.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh: \"apply migration đi, rồi tôi deploy và build app sau\", rồi \"apply luôn bây giờ đi\" (04/12/2026, giữa giờ đông khách, đã báo trước tác động)",
+  "merged": "chưa (nhánh claude/next-day-start-time, PR #913 vào dev_3)",
+  "method": "node scripts/make-migration-ledger-apply.cjs → supabase db query --linked --workdir /Users/lequangnhut/Repos/akaAgent -f (dòng sổ chèn trước COMMIT, cùng giao dịch)",
+  "dry_run": "17:28 VN 04/12: nguyên file với COMMIT đổi thành ROLLBACK, qua kiểm trước / sau (engine c3f83e2a… trong giao dịch); sau huỷ DB về md5 cũ, 0 dòng sổ",
+  "applied_at_utc": "2026-12-04T10:29:49Z – 2026-12-04T10:29:51Z",
+  "applied_at_vn": "04/12/2026 17:29:50",
+  "ledger": {
+    "version": "20261204102949",
+    "name": "migration_v722_campaign_next_day_start_claim",
+    "md5_statements_1": "78e1dd608479e31dbce5b954c6a619b2",
+    "md5_file": "78e1dd608479e31dbce5b954c6a619b2",
+    "created_by": null
+  },
+  "preflight": {
+    "ledger_v722_before": null,
+    "last_ledger_before": "20261204102532 migration_v717_engine_claim_cost_p1_details_window_index",
+    "v717": "p1 + p2 đã apply (17:25 / 17:14 VN); p3 không chạy: V722 thay thân claim engine nên đã làm mới kế hoạch thay p3",
+    "legacy_md5_before": "9dae5143fd5e8833e3c555e87bb14ea7",
+    "engine_md5_before": "8d45e070990c03a5a98884f5660a19e6"
+  },
+  "postflight": {
+    "legacy_md5": "d42bca821ef137791df10f0c757fa476",
+    "engine_md5": "c3f83e2ac7971d8722d6942bec9a6745",
+    "private.aka_agent_next_day_start_time_prosrc_md5": "7c29957a9b9813f90ce5e0e149cfb8f2",
+    "private.aka_agent_next_day_start_defer_prosrc_md5": "761803d4a1692519c7a50a09209ffe64",
+    "defer_acl": "{postgres=X/postgres,aka_agent_desktop=X/postgres,aka_agent_chat_api=X/postgres,service_role=X/postgres}",
+    "postgrest_schema_reload": "nhận lệnh 10:29:50Z, truy vấn schema 7.766,8 ms (sát trần 8 s), nạp xong 10:29:59Z; 0 PGRST002 / 503",
+    "edge_logs_rest_per_min_10_26_to_10_29_utc": { "requests": [20777, 21538, 21818, 21193], "5xx": [0, 0, 0, 2], "slow_over_1s": [3, 1, 1, 433], "p50_ms": 47 },
+    "edge_5xx": [
+      "10:29:50Z PATCH /rest/v1/auto_run_steps 500 3.998 ms (hết trần 3 s của Desktop lúc nạp lại schema)",
+      "10:29:51Z POST /rest/v1/rpc/aka_agent_engine_report_v1 500 3.182 ms (như trên; lõi engine coi là lỗi tạm thời, gửi lại)"
+    ],
+    "claims_after_apply_to_10_31z": { "engine_claim_target_v1": "404 / 404 HTTP 200, p50 66 ms", "claim_campaign_runtime_v2": "12 / 12 HTTP 200, p50 52 ms" },
+    "postgres_errors_in_claim_functions": 0,
+    "next_day_start_defer_log_lines": "0 (dòng khớp duy nhất là câu DDL của migration)",
+    "unticked_daily_pending_with_yesterday_schedule": "37 chiến dịch, đều đã quá 08:00 nên không bị dời; tác dụng bắt đầu từ 00:00 VN 05/12"
+  },
+  "follow_up": "Sáng 05/12: supabase db query --linked -f scripts/campaign-next-day-start-v722-monitor.sql -o json (set local aka.monitor_date = '2026-12-05'); mốc trước V722: 01/12 6 chiến dịch, 02/12 3, 03/12 13, 04/12 17 chạy trong 00:00–X",
+  "rollback": "migrations/rollback_v722_campaign_next_day_start_claim.sql (chiến dịch đã dời lịch giữ lịch đó)"
+}

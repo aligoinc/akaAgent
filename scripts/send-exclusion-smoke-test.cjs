@@ -65,7 +65,12 @@ async function main(){
  assert.equal(core.evaluateFilter('lt','2026-02-30','2026-03-03','date'),null)
  for(const raw of [{},null,{is_friend:0},{is_friend:'garbage'}]) assert.equal(core.readFriendship(raw),null)
  assert.deepEqual(core.readFriendship({is_friend:0,is_requesting:0,is_requested:0}),{status:'stranger'})
- for(const [flag,status] of [['is_friend','friend'],['is_requesting','request_sent'],['is_requested','request_received']])assert.deepEqual(core.readFriendship({[flag]:1}),{status})
+ // Cờ của Zalo mô tả người được tra: is_requested = tài khoản đã mời họ, is_requesting = họ đang mời tài khoản.
+ for(const [flag,status] of [['is_friend','friend'],['is_requested','request_sent'],['is_requesting','request_received']])assert.deepEqual(core.readFriendship({[flag]:1}),{status})
+ assert.deepEqual(core.readFriendship({is_friend:0,is_requested:1,is_requesting:0}),{status:'request_sent'})
+ assert.deepEqual(core.readFriendship({is_friend:0,is_requested:0,is_requesting:1}),{status:'request_received'})
+ assert.deepEqual(core.readFriendship({profile:{is_friend:'0',is_requested:'1',is_requesting:'0'}}),{status:'request_sent'})
+ assert.deepEqual(core.readFriendship({is_friend:1,is_requested:1,is_requesting:1}),{status:'friend'})
  assert.throws(()=>core.validateExclusionGroup(catalog,{name:'x',matchMode:'and',rules:[friend,friend]}))
  assert.throws(()=>core.validateExclusionGroup(catalog,{name:'x',matchMode:'and',rules:[rule('recent_delivery','within_days',0)]}))
  assert.throws(()=>core.validateExclusionGroup({...catalog,fields:catalog.fields.map(f=>f.id===friend.fieldId?{...f,sourceKey:'arbitrary_sql'}:f)},{name:'x',matchMode:'and',rules:[friend]}))

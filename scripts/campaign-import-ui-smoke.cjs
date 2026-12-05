@@ -79,7 +79,7 @@ createRoot(document.getElementById('root')).render(<App/>);
       assert.equal(rows.length-1,[2,1,1][i]);assert.equal(book.Sheets[book.SheetNames[0]].C2.t,'s')
     }
     await modal.locator('.campaign-import-result-group').nth(2).getByRole('button').first().click()
-    assert.match(await validPreview.innerText(),/Trùng dữ liệu sau chuẩn hóa/)
+    assert.match(await validPreview.innerText(),/Trùng với một dòng khác/)
     await insertButton.click();await modal.waitFor({state:'detached'})
     assert.deepEqual((await state()).inserted.map(row=>row.phone),['0912345678','0987654321'])
     console.log('PASS UI: counts, lineage, three separate Excel files, valid-only insertion')
@@ -179,8 +179,8 @@ createRoot(document.getElementById('root')).render(<App/>);
     const uidExports=(await state()).exports
     assert.equal(uidExports[0].book.Sheets['Hợp lệ'].B2.v,'100123456789012')
     assert.equal(uidExports[1].book.Sheets['Bị loại'].B2.v,'1.00123E+14')
-    assert.match(uidExports[1].book.Sheets['Bị loại'].Q2.v,/nhập số đầy đủ/)
-    assert.match(uidExports[2].book.Sheets['Trùng'].R2.v,/dòng 2/)
+    assert.match(uidExports[1].book.Sheets['Bị loại'].Q2.v,/dạng khoa học/);assert.ok(uidExports[1].book.Sheets['Bị loại'].R2.v)
+    assert.match(uidExports[2].book.Sheets['Trùng'].S2.v,/dòng 2/)
     await insertButton.click();await modal.waitFor({state:'detached'})
     assert.deepEqual((await state()).inserted.map(row=>row.uid),['100123456789012'])
     await open('facebook_message_uid');await tab('Từ template Excel akaBiz')

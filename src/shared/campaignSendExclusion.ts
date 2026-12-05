@@ -25,9 +25,11 @@ export const SEND_EXCLUSION_CLIENT_VERSION = 2
  * V666: bộ chạy báo lúc nhận lượt là đã chạy được cấu hình loại trừ mới (Nhóm data, chiến dịch đã gửi, nhóm nhiều Zalo, danh sách của Zalo
  * khác): bộ cũ Desktop / App Server gửi header này với mọi lời gọi PostgREST, engine gửi ctx.sendExclusionRunner. Không báo (bản <= 10.7.0)
  * mà chiến dịch có cấu hình mới cho tài khoản thì DB chuyển chiến dịch tạm dừng (private.aka_agent_send_exclusion_claim_check).
+ * Phiên bản 2 (V718): điền được #{FIRST_NAME} / #{LAST_NAME} / #{MIDDLE_NAME}; bộ chạy < 2 gặp chiến dịch / bot dùng các biến này thì
+ * DB tạm dừng chiến dịch / không giao việc bot (docs/NAME_PERSONALIZATION_PLAN.md mục 4).
  */
 export const SEND_EXCLUSION_RUNNER_HEADER = 'x-aka-send-exclusion-runner'
-export const SEND_EXCLUSION_RUNNER_VERSION = 1
+export const SEND_EXCLUSION_RUNNER_VERSION = 2
 /** Khối điều kiện của một Zalo khác Zalo đang gửi: dữ kiện đọc trong DB qua thao tác 'remote'. */
 export interface SendExclusionRemoteBlock { accountId: number; accountName?: string | null; matchMode: 'and' | 'or'; rules: ExclusionRule[] }
 export interface SendExclusionRemotePlan {
@@ -254,7 +256,9 @@ export function readFriendship(raw: unknown): {status: string} | null {
   const flag = (value: unknown) => value === 1 || value === '1' || value === true ? true : value === 0 || value === '0' || value === false ? false : null
   const friend = flag(r.is_friend ?? r.isFr ?? r.is_fr)
   if (friend === true) return {status: 'friend'}
-  const sent = flag(r.is_requesting), received = flag(r.is_requested)
+  // Zalo's flags describe the looked-up person: is_requested = the account already invited them (request_sent),
+  // is_requesting = they are inviting the account (request_received). Verified on production 03/12/2026.
+  const sent = flag(r.is_requested), received = flag(r.is_requesting)
   if (sent === true) return {status: 'request_sent'}
   if (received === true) return {status: 'request_received'}
   return friend === false && sent === false && received === false ? {status: 'stranger'} : null
