@@ -5,7 +5,8 @@ báo nội dung quá dài". Làm tiếp [V725](ZALO_112_PAUSE_AFTER_STREAK_V725.
 DB), không cần build app hay deploy. Nhánh `claude/z112-unknown-error-text`. **Đã apply akachat 11:37:21 VN 05/12/2026** theo yêu cầu
 ("Apply ngay"; sổ `20261205043721`, md5 sổ = file `b3ee01ca…`, không apply lại; PostgREST nạp lại schema 7,3 giây, 180 request quá 1 giây
 trong 20 giây đó, 0 lỗi 503, 3 lỗi 500 quá giờ chờ (một lượt báo kết quả của Desktop gửi lại sau 4 giây được);
-[biên nhận](../migrations/snapshots/zalo-112-unknown-error-text-v727/apply-receipt.json)). Chưa merge.
+[biên nhận](../migrations/snapshots/zalo-112-unknown-error-text-v727/apply-receipt.json)). Merge `dev_3` qua
+[#929](https://github.com/aligoinc/akaAgent/pull/929).
 
 ## Thay đổi
 
