@@ -52,6 +52,8 @@ Chiều 04/12/2026 Zalo trả 112 hàng loạt trong ba đợt khoảng 40 giây
 ## Giới hạn đã biết
 
 - Mỗi lần 112, kể cả lần lẻ do Zalo trả hàng loạt, Lịch sử hành động và ghi chú data ghi "Nội dung quá dài (Z112)" dù chữ có thể ngắn.
+  Sửa ở [V727](ZALO_112_UNKNOWN_ERROR_TEXT_V727.md) (đã apply 11:37 VN 05/12/2026): từng lần ghi "Zalo báo lỗi không xác định, chưa rõ nguyên nhân (Z112)",
+  chỉ ghi chú dừng mới ghi "Nội dung quá dài".
 - Data bị 112 không được gửi lại (khách muốn thì thêm lại). Chữ dài thật: 4 data bị bỏ qua trước khi chiến dịch dừng; sửa chữ rồi bấm
   Tiếp tục thì 4 người đó không nhận lại.
 
