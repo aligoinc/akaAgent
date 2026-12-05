@@ -1,0 +1,50 @@
+{
+  "migration": "migration_v725_zalo_112_pause_after_streak",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"ok làm bản sửa đi\", \"ít bị thì gặp thì bỏ qua\", rồi \"apply luôn rồi mở pr rồi merge\" (05/12/2026)",
+  "functions": [
+    "public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)"
+  ],
+  "policies": [273, 274],
+  "file": "migrations/migration_v725_zalo_112_pause_after_streak.sql",
+  "file_md5": "938071906f705177e80daf43b5fa5c06",
+  "generator": "node scripts/build-v725-sql.cjs",
+  "rollback_file": "migrations/rollback_v725_zalo_112_pause_after_streak.sql",
+  "rollback_md5": "9c5ef9793958cac01a1640405b2b1194",
+  "checks_before": {
+    "smoke": "scripts/campaign-outcome-engine-v725-smoke.cjs: 13 nhóm, đạt trên bản sao 26/11 + V659 → V698 và trên danh mục production đọc chỉ đọc 05/12 (V725_CATALOG)"
+  },
+  "preflight_11_20_vn": {
+    "ledger_v725": [],
+    "other_branches_with_v725": "không có (git log --all, mọi worktree, akaAgentWebApp / akaAgentChatApi / SqlServerDashboard)",
+    "report_md5": "1b890b6bc9784eaf1531d7915de650cc",
+    "policies_273_274": "bản V509 (revision 1): ignore / NULL / stop_campaign / requeue / suppress",
+    "active_backends": 3
+  },
+  "dry_run_11_20_vn": "nguyên file trong giao dịch rồi ROLLBACK: không báo lỗi, 28 giây tính cả thời gian CLI",
+  "apply": {
+    "at_vn": "2026-12-05 11:21:15 – 11:21:43",
+    "method": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked --workdir <akaAgent> -f",
+    "ledger_version": "20261205042115",
+    "ledger_statements_md5": "938071906f705177e80daf43b5fa5c06",
+    "ledger_created_by": null,
+    "do_not_reapply": true
+  },
+  "post": {
+    "report_md5": "f380fadfac14409b73cc4a86daeb9985",
+    "acl": "giữ nguyên ({postgres=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_agent_desktop=X/postgres})",
+    "config": "search_path=\"\"",
+    "policies_273_274": "increment / 4 / continue / complete / write / no_count / skip, revision 2, mô tả nối hậu tố [V725]",
+    "policy_272": "không đổi",
+    "resolved": "nhắn người lạ / bạn bè × desktop / fly / server: pause, complete, write (trạng thái 21 \"thất bại\"), no_count, ngưỡng 4, continue",
+    "lint": 4,
+    "z112_since_apply": 0
+  },
+  "impact": {
+    "postgrest": "nạp lại schema 11:21:42, câu truy vấn 7,7 giây",
+    "slow_over_1s": "481 request trong phút 11:21 (476 trong 11:21:40–11:21:50), hồi lại 11:21:50",
+    "http_5xx": 0,
+    "http_503": 0
+  },
+  "rollback": "migrations/rollback_v725_zalo_112_pause_after_streak.sql (chính sách về bản V509, thân report_v1 về bản sau V698)"
+}
