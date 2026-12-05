@@ -3,7 +3,8 @@
 05/12/2026, anh: "ok làm bản sửa đi", rồi "ít bị thì gặp thì bỏ qua", rồi "apply luôn rồi mở pr rồi merge". Chỉ engine v2 (Desktop, App
 Server, Fly đọc chính sách từ DB), không cần build app hay deploy. Nhánh `claude/z112-pause-after-streak`. **Đã apply akachat 11:21:15 VN
 05/12/2026** (sổ `20261205042115`, md5 sổ = file `93807190…`, không apply lại; PostgREST nạp lại schema 7,7 giây, 481 request quá 1 giây
-trong phút đó, 0 lỗi 5xx; [biên nhận](../migrations/snapshots/zalo-112-pause-after-streak-v725/apply-receipt.json)).
+trong phút đó, 0 lỗi 5xx; [biên nhận](../migrations/snapshots/zalo-112-pause-after-streak-v725/apply-receipt.json)). Merge `dev_3` qua
+[#928](https://github.com/aligoinc/akaAgent/pull/928).
 
 ## Vì sao
 
