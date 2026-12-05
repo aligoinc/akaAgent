@@ -136,6 +136,20 @@ Kiểm thử lại 04/12/2026 tối, sau khi cho tài khoản "Chạy ngẫu nhi
 - **Chưa chạy được ở máy thử:** trọn đường của bộ chạy cũ (nhận lượt → workflow 326 → ghi kết quả → áp `auto_error`) với Facebook; các bài trên
   kiểm từng khâu. Vì vậy thêm ca thử thật T1g (mục 10).
 
+Kiểm thử lại 05/12/2026 sau khi gộp `dev_3` mới (anh: "rà soát rồi giả lập test hoặc test lại xem đã ổn chưa? có code mới rồi đó"), không phải sửa gì:
+- gộp 89 commit của `dev_3` (bản 11.3.0; biến Tên / Họ / Tên đệm, ngày mới chạy tiếp lúc X + V722, đồng bộ Nhóm data có ngày kết thúc + V723,
+  báo lỗi file data, V717 / V718 / V724); chỉ xung đột ở CLAUDE.md; code mới không đụng phần fanpage (chỉ đổi nhãn cột "ID Page Facebook",
+  tắt tiếng cửa sổ ẩn). Biến Tên / Họ cũng được điền trong bài đăng fanpage (tách từ tên Page, như `#{FULL_NAME}` hôm nay), form đăng bài
+  không có nút chèn ba biến này (đúng thiết kế của tính năng đó);
+- production (chỉ đọc): sổ chưa có V719 / V720 / V721 (mới nhất V722–V724), block 2878 / 2669 vẫn `e8e20974…`, bước 18 như bản đọc, mã FB lớn nhất
+  FB57, CFG lớn nhất CFG21, FB58–FB61 / CFG22 chưa có, chính sách NET01 / CFG20 của `fb_post_page` y hệt bản đã đọc ⇒ V719 vẫn apply được nguyên văn
+  (`node scripts/build-v719-sql.cjs --check` khớp);
+- hai typecheck, `electron-vite build`, `v719-smoke` 23/23, `fanpage-legacy-runner-smoke` 11/11, logic form 9/9, giao diện form 6/6,
+  `desktop-fb-smoke` 123/123; bài của `dev_3` chạy trên code đã gộp: giờ chạy tiếp 4/4 + giao diện 5 ca, sửa lịch 13/13, tách tên 255 ca,
+  chuyển về danh tính ban đầu đạt, form đồng bộ Nhóm data 9 ca;
+- mẫu thật mới (chỉ đọc, ngoài repo): 70 nhân viên có từ 2 nick Facebook, 401 Page (45 nick có Page), 12 chiến dịch đăng fanpage thật + 117 dựng
+  từ Page thật, 90 nội dung bài 30 ngày; vòng 25, 26, 27 (gấp 3 số ca) sạch liền.
+
 **Còn lại, theo thứ tự:** thử thật T1 / T2 trên máy anh (bản Desktop dựng từ nhánh) → apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
 
 ## 1. Tóm tắt
