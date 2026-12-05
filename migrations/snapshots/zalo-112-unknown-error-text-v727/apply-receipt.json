@@ -1,0 +1,59 @@
+{
+  "migration": "migration_v727_zalo_112_unknown_error_text",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"tôi muốn nếu chưa đủ số lần thì báo: Zalo báo lỗi không xác định, chưa rõ nguyên nhân được ko? khi nào dừng thì mới báo nội dung quá dài\", rồi \"Apply ngay\" (05/12/2026)",
+  "functions": [
+    "public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)"
+  ],
+  "policies": [273, 274],
+  "file": "migrations/migration_v727_zalo_112_unknown_error_text.sql",
+  "file_md5": "b3ee01ca8cb181d02a9a4f171e2ff63b",
+  "generator": "node scripts/build-v727-sql.cjs",
+  "rollback_file": "migrations/rollback_v727_zalo_112_unknown_error_text.sql",
+  "rollback_md5": "5031dd6656e91efe3459fcc2d574dc4b",
+  "checks_before": {
+    "smoke": "scripts/campaign-outcome-engine-v727-smoke.cjs: 8 nhóm, đạt trên bản sao 26/11 + V659 → V698 → V725 và trên danh mục production đọc chỉ đọc 11:31 VN 05/12 (V727_CATALOG)"
+  },
+  "preflight_11_36_vn": {
+    "ledger_v727": [],
+    "ledger_v725": "20261205042115, md5 sổ 938071906f705177e80daf43b5fa5c06",
+    "other_branches_with_v727": "không có (git log --all, mọi worktree; V726 là nhánh public-api-keys, chưa apply)",
+    "report_md5": "f380fadfac14409b73cc4a86daeb9985",
+    "policies_273_274": "bản V725 (revision 2), log_template NULL",
+    "policy_272": "log_template \"Nội dung quá dài\", campaign_note_template \"Nội dung quá dài, vui lòng rút ngắn nội dung chiến dịch (gửi kèm 1 ảnh thì chữ dưới 2.000 ký tự)\"",
+    "auto_error_z112": "customer_title \"Nội dung quá dài\", có customer_help",
+    "lint": 4,
+    "active_backends": 3
+  },
+  "dry_run_11_37_vn": "nguyên file trong giao dịch rồi ROLLBACK: không báo lỗi, 27 giây tính cả thời gian CLI",
+  "apply": {
+    "at_vn": "2026-12-05 11:37:21 – 11:37:50",
+    "method": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked --workdir <akaAgent> -f",
+    "ledger_version": "20261205043721",
+    "ledger_statements_md5": "b3ee01ca8cb181d02a9a4f171e2ff63b",
+    "ledger_created_by": null,
+    "do_not_reapply": true
+  },
+  "post": {
+    "report_md5": "ded04ffdd76f23d1ea02ed97dda26940",
+    "acl": "giữ nguyên ({postgres=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_agent_desktop=X/postgres})",
+    "config": "search_path=\"\"",
+    "security_definer": true,
+    "policies_273_274": "log_template \"Zalo báo lỗi không xác định, chưa rõ nguyên nhân\", revision 3, mô tả nối hậu tố [V727]; increment / 4 / continue / complete không đổi",
+    "policy_272": "không đổi",
+    "resolved": "nhắn người lạ / bạn bè × desktop / fly / server: log_template câu mới, campaign_note_template giữ câu \"Nội dung quá dài…\", pause theo ngưỡng 4",
+    "lint": 4,
+    "z112_since_apply": 0
+  },
+  "impact": {
+    "postgrest": "nhận lệnh nạp lại 11:37:49, câu truy vấn schema 7,3 giây (xong 11:37:56)",
+    "slow_over_1s": "180 request trong 11:37:40–11:38:00 (67 + 113), hồi lại 11:38:00",
+    "http_503": 0,
+    "http_5xx": 3,
+    "http_5xx_detail": [
+      "11:37:49 POST rpc/aka_agent_engine_report_v1 (aka_agent_desktop) 500 sau 3,5 giây: quá trần 3 giây ở bước INSERT auto_automation_detail; cùng máy gửi lại 11:37:53 được 200",
+      "11:37:54 hai HEAD auto_campaign_details (service_role, API Web) 500 sau 8,1 giây: quá trần 8 giây (câu đếm kèm auto_campaigns)"
+    ]
+  },
+  "rollback": "migrations/rollback_v727_zalo_112_unknown_error_text.sql (log_template dòng 273 / 274 về NULL, thân report_v1 về bản sau V725)"
+}
