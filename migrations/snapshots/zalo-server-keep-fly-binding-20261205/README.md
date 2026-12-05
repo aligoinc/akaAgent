@@ -58,4 +58,7 @@ trả về (lệch dưới 5 giây với dòng nhật ký "Đã trả phiên Zal
 
 ## Tình trạng
 
-Chưa chạy.
+**Đã chạy trên production 11:57:15 VN 05/12/2026** theo yêu cầu ("Chạy thật"), sau khi `api` chạy bản có #242 (deploy
+11:37 VN). Trước đó kiểm lại 96 / 96 đúng điều kiện và chạy thử trong giao dịch huỷ. Sau khi chạy: 96 binding bật, 96
+dòng chép đã xong; 12471 và 12759 lên Fly ngay (runtime "ready" 11:57:27 VN, phiên cũ còn dùng được); không tài khoản nào
+bị trả về App Server. Không chạy lại. Biên nhận: `apply-receipt.json`.
