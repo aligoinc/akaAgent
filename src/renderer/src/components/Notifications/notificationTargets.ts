@@ -35,8 +35,8 @@ export function notificationTargetLabel(target: NotificationTarget): string {
  * nhân viên có trang Chat (`chatAvailable`). Trùng đích thì giữ nút đầu.
  */
 export function notificationActionTargets(content: Pick<NotificationContent, 'actions'> | null | undefined,
-  chatAvailable: boolean): Array<{ target: NotificationTarget; label: string }> {
-  const out: Array<{ target: NotificationTarget; label: string }> = []
+  chatAvailable: boolean): Array<{ target: NotificationTarget; label: string; actionKind: string }> {
+  const out: Array<{ target: NotificationTarget; label: string; actionKind: string }> = []
   const seen = new Set<string>()
   for (const action of content?.actions ?? []) {
     let target: NotificationTarget | null = null
@@ -56,7 +56,7 @@ export function notificationActionTargets(content: Pick<NotificationContent, 'ac
     const key = target.kind === 'chat' ? `chat:${target.conversationId}` : `${target.kind}:${target.id}`
     if (seen.has(key)) continue
     seen.add(key)
-    out.push({ target, label })
+    out.push({ target, label, actionKind: action.kind })
   }
   return out
 }
