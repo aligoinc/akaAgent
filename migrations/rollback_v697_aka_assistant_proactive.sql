@@ -3,6 +3,15 @@
 -- bằng tin chủ động trong lúc bật thì không tạo lại.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
+-- Bản vá ngoài kho 06/12/2026 (migrations/snapshots/assistant-proactive-email-20261206/README.md) thêm hai hàm A6 đọc bảng tín hiệu:
+-- gỡ bản vá đó trước, không thì hai hàm còn lại trỏ vào bảng đã xoá.
+DO $patch$
+BEGIN
+  IF to_regprocedure('private.aka_agent_proactive_detect_email_loi(timestamptz,integer)') IS NOT NULL THEN
+    RAISE EXCEPTION 'gỡ V697: còn bản vá A6 06/12/2026, gỡ trước bằng migrations/snapshots/assistant-proactive-email-20261206/rollback_proactive_email_loi.sql';
+  END IF;
+END
+$patch$;
 DO $cron$
 BEGIN
   IF to_regnamespace('cron') IS NOT NULL THEN
