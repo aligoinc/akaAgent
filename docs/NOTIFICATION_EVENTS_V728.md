@@ -4,7 +4,9 @@
 tên **aka noti app**, rồi "hãy thực thi cho đến khi xong thì thôi" (mọi câu chờ chốt lấy đáp án (a): không ảnh theo dõi mở
 email, link email qua chuyển tiếp có ký, có bảng tổng hợp ngày, trang chỉ super admin, hiện đủ thông tin khách, số liệu kinh
 doanh ở đợt 3, không nhóm đối chứng). Phương án: SqlServerDashboard `docs/aka-noti-app-phuong-an-2026-12-06.md`.
-**Chưa apply, chưa merge, chưa build Desktop.**
+**V728 đã apply akachat 16:31:08 VN 06/12/2026 theo yêu cầu ("Áp đi"; sổ `20261206093108`, md5 sổ = file `899ccc44…`, không
+apply lại; chạy thử trong giao dịch huỷ đạt; 0 lỗi 5xx; [biên nhận](../migrations/snapshots/notification-events-v728/apply-receipt.json)),
+cùng lúc với hàm đọc + bảng tổng hợp của dashboard. Chưa merge, chưa build Desktop.**
 
 ## DB — [migration_v728_notification_events.sql](../migrations/migration_v728_notification_events.sql) (+ [gỡ](../migrations/rollback_v728_notification_events.sql))
 
@@ -43,5 +45,5 @@ doanh ở đợt 3, không nhóm đối chứng). Phương án: SqlServerDashboa
 
 ## Thứ tự đưa lên
 
-Apply V728 (ngoài giờ cao điểm; tạo bảng + 3 hàm, PostgREST nạp lại schema) → deploy API / Web → phát hành iOS / Desktop. App
+~~Apply V728~~ (xong 16:31 VN 06/12) → deploy API / Web → phát hành iOS / Desktop. App
 cũ không gọi gì nên không ảnh hưởng; app mới gặp DB chưa có V728 thì tự ngừng gọi. Gỡ: `rollback_v728_…` (mất toàn bộ tương tác đã ghi).
