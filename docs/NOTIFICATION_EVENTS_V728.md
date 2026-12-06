@@ -6,7 +6,7 @@ email, link email qua chuyển tiếp có ký, có bảng tổng hợp ngày, tr
 doanh ở đợt 3, không nhóm đối chứng). Phương án: SqlServerDashboard `docs/aka-noti-app-phuong-an-2026-12-06.md`.
 **V728 đã apply akachat 16:31:08 VN 06/12/2026 theo yêu cầu ("Áp đi"; sổ `20261206093108`, md5 sổ = file `899ccc44…`, không
 apply lại; chạy thử trong giao dịch huỷ đạt; 0 lỗi 5xx; [biên nhận](../migrations/snapshots/notification-events-v728/apply-receipt.json)),
-cùng lúc với hàm đọc + bảng tổng hợp của dashboard. Chưa merge, chưa build Desktop.**
+cùng lúc với hàm đọc + bảng tổng hợp của dashboard. Code đã merge 06/12 theo yêu cầu ("2 pr và mege đi"): akaAgent `dev_3` qua [#933](https://github.com/aligoinc/akaAgent/pull/933), WebApp `dev_1` qua [aligoinc/akaAgentWebApp#384](https://github.com/aligoinc/akaAgentWebApp/pull/384); chưa build Desktop.**
 
 ## DB — [migration_v728_notification_events.sql](../migrations/migration_v728_notification_events.sql) (+ [gỡ](../migrations/rollback_v728_notification_events.sql))
 
