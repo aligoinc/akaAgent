@@ -5,13 +5,15 @@ production.
 
 **Đã chốt 06/12/2026**: anh "đồng ý với tất cả phương án của bạn", nên 12 câu ở mục 9 lấy theo đề xuất (chi tiết ở mục 9a). Cùng ngày anh chốt thêm:
 một form cho mọi trang ("Nhập một form là được rồi") và **100% nhập liệu bằng AI, có AI điều phối** kiểm đủ / sai rồi hỏi khách bổ sung (mục 3.5).
+Sau đó anh chốt tiếp: "Khách hàng vẫn có thể tự điền form nếu như muốn, song song với việc sử dụng agent", nên ô tin đăng là ô nhập thật: AI điền được
+hết, khách gõ tay được (mục 3.4, 3.5).
 Bản thiết kế 8 màn (anh yêu cầu "Hãy tạo cho tôi bản thiết kế", chưa duyệt): https://claude.ai/artifact/KhGgd5QFKRNuL7Lrf7HHWP
 
 ## 0. Tóm tắt
 
 - **Làm gì**: loại chiến dịch mới "Đăng tin BĐS" cho 6 trang (batdongsan.com.vn, nhatot.com, cafeland.vn, alonhadat.com.vn, muaban.net, guland.vn),
-  loại tài khoản theo từng trang, form riêng hai cột (trái: cài đặt + thông tin tin đăng do AI điền, không có ô gõ tay; phải: AI nhập liệu đọc ảnh /
-  file / chữ / link, có AI điều phối kiểm đủ / sai rồi hỏi lại), nút xem
+  loại tài khoản theo từng trang, form riêng hai cột (trái: cài đặt + thông tin tin đăng, AI điền và khách tự gõ được song song; phải: AI nhập liệu
+  đọc ảnh / file / chữ / link, có AI điều phối kiểm đủ / sai rồi hỏi lại), nút xem
   trước, lưu mỗi tài khoản một chiến dịch, sửa một chiến dịch hoặc cả nhóm tạo cùng lúc, và chế độ đăng bằng cách copy từ nguồn.
 - **Dựng trên nền có sẵn**: tài khoản "Website" và bộ chạy engine v2 cho website của tính năng quét data (V618), khung chat và đường gọi AI của form
   "Thêm bằng Agent". Trên production hôm nay phần website mới bật cho tổ chức 1, chưa có tài khoản Website nào và chưa có chiến dịch website nào chạy.
@@ -219,27 +221,30 @@ Một form riêng (tệp mới, không thêm vào hai form 19.000 dòng), mở b
 1. **Loại tài khoản**: chọn một hoặc nhiều trang (chỉ hiện trang khách có tài khoản).
 2. **Chọn tài khoản**: tài khoản của các loại vừa chọn, kèm trạng thái đăng nhập của từng tài khoản.
 3. **Lịch chạy** (mục 3.9).
-4. **Thông tin tin đăng** (tin gốc): các trường ở 3.3. **Không có ô gõ tay** (mục 3.5): mỗi ô là một thẻ chỉ đọc ghi giá trị và nguồn ("ảnh tin
-   nhắn", "dòng 3 của tệp", "bạn trả lời"), có ba trạng thái: đã điền, cần xác nhận, còn thiếu. Bấm một ô là nhờ AI sửa ô đó. Ảnh đăng lấy từ ảnh
-   khách gửi cho AI; khách chỉ kéo đổi thứ tự hoặc bỏ ảnh.
+4. **Thông tin tin đăng** (tin gốc): các trường ở 3.3. Mỗi ô là **ô nhập thật**: AI điền (mục 3.5), khách gõ đè hoặc tự nhập từ đầu đều được,
+   hai cách dùng song song. Dưới mỗi ô ghi nguồn ("aka điền · ảnh tin nhắn", "dòng 3 của tệp", "bạn trả lời aka", "bạn nhập"); ô có ba trạng thái: đã
+   có, cần xác nhận, còn thiếu. Ảnh đăng lấy từ ảnh khách gửi cho AI hoặc khách thêm thẳng ở form; kéo đổi thứ tự, bỏ ảnh.
 5. **Thông tin riêng theo trang**: mỗi trang đã chọn một thẻ. Giá trị AI đổi từ tin gốc (chuyên mục, địa chỉ theo danh sách của trang, tiêu đề / mô tả
-   cho trang) cũng là thẻ chỉ đọc; phần **cài đặt đăng** khách tự chọn: gói đăng, số ngày, phí tối đa. Đầu thẻ ghi "Đủ thông tin" hoặc "Chưa đủ: …".
+   cho trang) cũng là ô nhập, khách sửa riêng cho từng trang được; ô đã sửa riêng thì thôi đổi theo tin gốc, có nút đưa về giá trị chung. Phần **cài
+   đặt đăng** khách tự chọn: gói đăng, số ngày, phí tối đa. Đầu thẻ ghi "Đủ thông tin" hoặc "Chưa đủ: …".
 6. Chân form: **Xem trước tin đăng**, **Lưu nháp**, **Lưu (N chiến dịch)**. Nút Lưu chỉ bấm được khi mọi tài khoản đã chọn đều đủ thông tin bắt buộc
    và không còn mục "cần xác nhận" nào chưa trả lời; lý do chưa lưu được ghi ngay cạnh nút.
 
-**Cột phải: AI nhập liệu** (mục 3.5): nơi duy nhất khách đưa dữ liệu và trả lời câu hỏi.
+**Cột phải: AI nhập liệu** (mục 3.5): nơi khách gửi chữ / ảnh / tệp cho AI và trả lời câu hỏi của AI điều phối. Không bắt buộc dùng: khách tự điền
+hết ở cột trái cũng lưu được.
 
-Khách vẫn tự chọn phần cài đặt (trang, tài khoản, lịch, gói đăng, số ngày, phí tối đa, thứ tự ảnh) vì đó không phải dữ liệu của tin.
+Phần cài đặt (trang, tài khoản, lịch, gói đăng, số ngày, phí tối đa, thứ tự ảnh) khách tự chọn, AI không điền, vì đó không phải dữ liệu của tin.
 
 Dùng lại: khung chat và ô nhập / đính kèm của form Agent, bộ chọn tài khoản, phần Lịch chạy, thư viện media, nháp (`auto_campaign_drafts`).
 
-### 3.5 Nhập liệu 100% bằng AI, có AI điều phối
+### 3.5 Nhập liệu bằng AI có AI điều phối, khách tự điền song song
 
 Anh chốt 06/12/2026: "tôi muốn 100% nhập liệu bằng AI … hệ thống tự động phân tích và lấy những thông tin cần thiết để nhập vào form. Sẽ có một AI
-điều phối để đánh giá xem dữ liệu có đủ hoặc sai sót gì hay không, để yêu cầu khách hàng bổ sung thêm." Bản trước của mục này (Agent điền, khách sửa
-tay bất kỳ ô nào, một lần gọi AI mỗi lượt, code tự quyết đủ / thiếu) được thay bằng nội dung dưới đây.
+điều phối để đánh giá xem dữ liệu có đủ hoặc sai sót gì hay không, để yêu cầu khách hàng bổ sung thêm." Rồi chốt tiếp cùng ngày: "Khách hàng vẫn
+có thể tự điền form nếu như muốn, song song với việc sử dụng agent." Nghĩa là AI làm được trọn việc nhập liệu (khách không phải gõ ô nào), và mọi ô
+vẫn gõ tay được.
 
-**Khách làm ba việc**: đưa dữ liệu, trả lời câu hỏi, xem trước rồi lưu. Khách không gõ vào ô nào của tin đăng.
+**Hai cách nhập, dùng riêng hoặc cùng lúc**: (1) đưa dữ liệu cho AI rồi trả lời câu hỏi; (2) tự gõ vào ô ở cột trái. Xong thì xem trước rồi lưu.
 
 **Đầu vào**: chữ gõ hoặc dán; ảnh (PNG / JPEG / WebP); tệp (Excel, CSV, TXT ở đợt đầu; PDF / Word để sau vì app chưa có bộ đọc); một link (đợt 3).
 
@@ -260,19 +265,33 @@ tay bất kỳ ô nào, một lần gọi AI mỗi lượt, code tự quyết đ
    - **Dữ liệu không dùng được**: không phải tin BĐS; tệp có nhiều tin (đợt đầu hỏi khách chọn một dòng; đăng cả tệp là câu 10, sau đợt 2).
 
    Mỗi mục kèm lựa chọn trả lời nhanh khi có thể; mục chặn lưu hỏi trước. Dữ liệu quá ít ("bán nhà quận 7") thì xin thêm dữ liệu thay vì hỏi từng ô.
-5. Cột trái cập nhật ngay. Khách trả lời bằng nút, bằng chữ, hoặc gửi thêm ảnh / tệp; rồi lặp lại từ bước 2 (bấm nút trả lời nhanh thì code áp giá
-   trị rồi gọi lại AI điều phối, không cần AI đọc). Có Hoàn tác cho từng lượt.
+5. Cột trái cập nhật ngay. Khách trả lời bằng nút, bằng chữ, gửi thêm ảnh / tệp, hoặc điền thẳng vào ô (mục đó tự đóng); rồi lặp lại từ bước 2
+   (bấm nút trả lời nhanh thì code áp giá trị rồi gọi lại AI điều phối, không cần AI đọc). Hoàn tác từng lượt chỉ trả lại các ô AI đổi ở lượt đó; ô
+   khách tự nhập giữ nguyên.
+
+**Khi khách tự gõ vào ô**:
+
+- Ô ghi nguồn "bạn nhập". Các lượt AI sau **không ghi đè** ô đó. Dữ liệu gửi sau nói khác thì thành một mục "Khác với ô bạn nhập" (bạn nhập giá 8,5
+  tỷ, tệp ghi 8,9 tỷ) để khách chọn giữ hay đổi.
+- Code kiểm ngay khi gõ (thiếu, sai định dạng, quá giới hạn của trang, giá trị không thuộc danh mục) và đổi lại trường theo trang. Không gọi AI theo
+  từng phím.
+- AI điều phối xem các ô khách tự nhập ở lượt gửi kế tiếp. Khách bấm Lưu khi còn ô tự nhập chưa được xem thì chạy một lượt AI điều phối trước khi
+  lưu (chỉ đọc chữ, không gọi AI đọc). Mục "nghi sai" trên ô khách tự nhập có lựa chọn "Đúng như tôi nhập".
+- Tiêu đề / mô tả do AI viết mà khách chưa sửa thì AI điều phối viết lại ở lượt kiểm kế tiếp khi dữ kiện đổi; khách đã sửa tay thì giữ, chỉ báo chỗ
+  lệch (tiêu đề ghi 62 m², ô diện tích 63 m²).
+- AI không dùng được (lỗi, hết hạn mức AI): khách vẫn tự điền và lưu được khi bộ kiểm của code đạt; form ghi "aka chưa kiểm được lần này".
+- Kết quả AI về phải gộp theo từng ô, không thay cả form: khách gõ một ô trong lúc AI đang đọc thì ô đó giữ giá trị khách gõ.
 
 **Khi nào lưu được**: nút Lưu mở khi (a) bộ kiểm của code đạt cho mọi tài khoản đã chọn và (b) không còn mục "cần xác nhận" nào chưa được khách trả
-lời. AI điều phối là bên đánh giá và hỏi; bộ kiểm của code là chốt cuối, để khi AI báo "đủ" nhầm thì tin thiếu ô bắt buộc vẫn không lưu được (cùng
+lời (ô khách tự nhập được AI điều phối xem một lượt lúc bấm Lưu, như trên). AI điều phối là bên đánh giá và hỏi; bộ kiểm của code là chốt cuối, để khi AI báo "đủ" nhầm thì tin thiếu ô bắt buộc vẫn không lưu được (cùng
 cách form AI hiện nay: code từ chối giá trị ngoài danh sách).
 
 Nguyên tắc:
 
 - AI chỉ điền điều có trong dữ liệu; không tự đặt giá, diện tích, pháp lý, địa chỉ, liên hệ. Thiếu thì hỏi. AI được tự viết tiêu đề / mô tả từ dữ kiện
   đã có, chọn chuyên mục và ảnh bìa.
-- Mỗi ô lưu kèm **nguồn** (ảnh nào, dòng nào của tệp, câu trả lời nào) trong `auto_listing_posts.listing`, để khách xem và để tra khi AI đọc sai.
-- Sửa một ô: bấm ô, khung chat nhận sẵn tên ô, khách nói giá trị mới hoặc chọn trong gợi ý; AI điều phối kiểm lại rồi mới ghi.
+- Mỗi ô lưu kèm **nguồn** (ảnh nào, dòng nào của tệp, câu trả lời nào, hay khách tự nhập) trong `auto_listing_posts.listing`, để khách xem và để tra khi AI đọc sai.
+- Sửa một ô: gõ thẳng vào ô, hoặc nhờ AI ở khung chat ("đổi giá thành 8,9 tỷ"). Tiêu đề / mô tả có nút "Nhờ aka viết lại".
 - Địa chỉ: AI tách chữ; việc chọn đúng mục trong danh sách của trang do code so tên, không chắc thì thành một mục hỏi khách.
 - Ảnh và chữ đi qua máy chủ AI như các tính năng AI hiện có (qua API Web). Ảnh sổ đỏ có thông tin cá nhân: form ghi rõ ảnh gửi cho AI sẽ được AI đọc.
 - Cấu hình AI: hai dòng mới trong `ai_form_configs` (`listing.post.read` đọc ảnh, `listing.post.coordinator`); chọn mô hình bằng bộ mẫu thật ở đợt 0.
@@ -403,7 +422,8 @@ Theo yêu cầu: khách dán link nguồn, hệ thống kiểm nguồn có đủ
 
 - Tài khoản: 6 loại trong form tài khoản, nhãn, bộ lọc, dấu hiệu đăng nhập từng trang, trang mở đầu của tab Trình duyệt.
 - Form mới + nút mở + nháp; bộ đổi tin gốc sang trường theo trang và bộ kiểm (thuần logic, dùng chung main / renderer / bài kiểm).
-- AI nhập liệu: dịch vụ ở main (AI đọc có ảnh, AI điều phối, khuôn JSON, lưu nguồn từng ô), kênh IPC riêng, dịch vụ đọc link.
+- AI nhập liệu: dịch vụ ở main (AI đọc có ảnh, AI điều phối, khuôn JSON, lưu nguồn từng ô, gộp kết quả AI theo từng ô để không đè ô khách tự nhập),
+  kênh IPC riêng, dịch vụ đọc link.
 - Bộ chạy: thêm loại "đăng tin" vào lõi `packages/campaign-engine/src/web`, `desktopWebRunner`, phiên của bộ lập lịch (tải ảnh về tệp tạm, chạy workflow,
   báo kết quả).
 - Các chỗ phải biết loại mới: `campaignActionDescriptors.ts` (tab Hành động, cột giới hạn, báo cáo), lý do đang chờ, chi tiết chiến dịch, sửa nhanh,
@@ -422,7 +442,7 @@ Theo yêu cầu: khách dán link nguồn, hệ thống kiểm nguồn có đủ
 - **Địa chỉ sau sáp nhập 07/2025**: chưa biết trang nào đã đổi sang hai cấp; tin gốc giữ cả tên cũ và mới, việc chọn mục của trang phải xem danh sách
   thật của trang.
 - **Nền website chưa chạy thật**: tài khoản Website và engine web chưa có lượt nào trên production; đợt 0 cũng là lần đầu thử nền này với tài khoản thật.
-- **AI đọc sai**: giá, diện tích sai một chữ số là tin sai, và khách không còn gõ tay nên dễ bỏ qua. Mỗi ô ghi nguồn để khách đối chiếu, AI điều phối
+- **AI đọc sai**: giá, diện tích sai một chữ số là tin sai, và khi AI điền hết thì khách dễ bỏ qua. Mỗi ô ghi nguồn để khách đối chiếu và sửa thẳng, AI điều phối
   hỏi lại chỗ nghi sai / hai nguồn khác nhau, bộ kiểm của code chặn giá trị vô lý (giá / m² quá lệch), và có xem trước trước khi lưu.
 
 ## 7. Chia đợt đề xuất
@@ -430,7 +450,7 @@ Theo yêu cầu: khách dán link nguồn, hệ thống kiểm nguồn có đủ
 | Đợt | Nội dung | Điều kiện |
 |---|---|---|
 | 0. Khảo sát | Dùng tài khoản thật của anh trên 6 trang, mở form đăng tin trong trình duyệt của app: ghi danh sách trường, danh mục, địa chỉ, gói + giá, captcha, trang thành công, dấu hiệu đăng nhập. Gom 30–50 mẫu đầu vào thật (ảnh, tin nhắn, tệp) để chọn mô hình AI. Kết quả: bảng trường từng trang + chốt thứ tự trang. | Anh cấp tài khoản (mục 9 câu 11) |
-| 1. Form + AI nhập liệu | Loại tài khoản theo trang, form hai cột không ô gõ tay, AI đọc (chữ, ảnh, tệp) + AI điều phối, tin gốc + trường theo trang cho 2 trang đầu, xem trước, lưu mỗi tài khoản một chiến dịch, nháp. Chưa tự đăng: có "Điền thử lên trang". | Xong đợt 0 |
+| 1. Form + AI nhập liệu | Loại tài khoản theo trang, form hai cột (ô AI điền, khách gõ tay được), AI đọc (chữ, ảnh, tệp) + AI điều phối, tin gốc + trường theo trang cho 2 trang đầu, xem trước, lưu mỗi tài khoản một chiến dịch, nháp. Chưa tự đăng: có "Điền thử lên trang". | Xong đợt 0 |
 | 2. Tự đăng 2 trang đầu | Bộ chạy đăng tin, mã lỗi, hạn mức, phí tối đa, kết quả + link. Sửa một / cả nhóm. | Thử thật với tài khoản có số dư nhỏ |
 | 3. Các trang còn lại + link | Thêm từng trang theo thứ tự đã chốt; Agent đọc link; đọc trạng thái duyệt. | |
 | 4. Copy từ nguồn | Kiểm nguồn, lấy tin mới trong ngày, không trùng, hàng chờ duyệt. | Anh chốt phạm vi nguồn (câu 8) |
@@ -444,6 +464,8 @@ captcha), cafeland (chưa biết gì), guland (cần vị trí trên bản đồ
 - AI đọc: bộ mẫu ảnh / chữ / tệp thật có đáp án, chấm từng trường; chạy lặp theo cách đã làm với form Agent Web.
 - AI điều phối: bộ mẫu có lỗi cố ý (thiếu ô, hai nguồn khác nhau, giá thừa một số 0, ảnh mờ, ảnh có SĐT lạ), chấm tỉ lệ bắt được và tỉ lệ hỏi thừa;
   ca AI báo "đủ" nhầm phải bị bộ kiểm của code chặn.
+- AI và gõ tay cùng lúc: khách gõ một ô khi AI đang đọc, dữ liệu gửi sau khác ô khách nhập, Hoàn tác một lượt AI không đụng ô khách nhập, AI lỗi vẫn
+  lưu được bằng bộ kiểm của code.
 - Block: chạy code block thật trên trang giả dựng theo DOM thật của từng trang (như V591, V663), có ca Cloudflare, chưa đăng nhập, form đổi, bấm gửi rồi
   treo.
 - Bộ lập lịch thật + Postgres cục bộ: không gửi trùng khi app tắt giữa lúc gửi, phí vượt mức thì dừng, hai tài khoản cùng trang.
@@ -486,16 +508,17 @@ Anh trả lời "đồng ý với tất cả phương án của bạn". Lấy th
 10. Tệp nhiều tin (mỗi dòng một tin): sau đợt 2.
 11. Đợt 0 cần tài khoản thật của anh trên 6 trang (batdongsan, nhatot có số dư nhỏ): chưa nhận được tài khoản.
 12. Tổ chức 1 trước; gói và số tài khoản mỗi trang khi mở cho khách chốt sau.
-13. (Anh chốt thêm 06/12) Một form cho mọi trang; **100% nhập liệu bằng AI, có AI điều phối** (mục 3.4, 3.5): thông tin tin đăng không có ô gõ tay,
-    khách đưa chữ / ảnh / tệp và trả lời câu hỏi. Hai điểm em tự quyết, chờ anh xem: muốn sửa một ô thì bấm ô rồi nói với AI (không gõ thẳng vào ô);
-    bộ kiểm của code vẫn là chốt cuối trước khi cho lưu.
+13. (Anh chốt thêm 06/12) Một form cho mọi trang; **100% nhập liệu bằng AI, có AI điều phối**; rồi "Khách hàng vẫn có thể tự điền form nếu như
+    muốn, song song với việc sử dụng agent" (mục 3.4, 3.5): ô tin đăng là ô nhập thật, AI điền được hết, khách gõ tay được. Ba điểm em tự quyết, chờ
+    anh xem: ô khách tự nhập thì AI không ghi đè (dữ liệu gửi sau nói khác thì hỏi); bấm Lưu khi còn ô tự nhập chưa được AI điều phối xem thì chạy
+    một lượt kiểm trước khi lưu; AI không dùng được thì vẫn lưu được khi bộ kiểm của code đạt. Bộ kiểm của code vẫn là chốt cuối trước khi cho lưu.
 
 **Bản thiết kế** (canvas, theo màu tối của app Desktop): https://claude.ai/artifact/KhGgd5QFKRNuL7Lrf7HHWP
 
 | Màn | Nội dung |
 |---|---|
-| Form Đăng tin BĐS | Cột trái: loại tài khoản, chọn tài khoản (kèm trạng thái đăng nhập), lịch, tin gốc dạng thẻ chỉ đọc do AI điền (ghi nguồn; ô cần xác nhận viền cam, ô thiếu viền cam đứt), thông tin riêng theo trang có "Còn N mục" / "Đủ thông tin" và phần cài đặt đăng khách tự chọn; nút Lưu khoá và ghi lý do. Cột phải: AI nhập liệu (dữ liệu đã gửi, thẻ "AI điều phối" liệt kê mục cần xác nhận / còn thiếu kèm nút trả lời nhanh, ô gửi chữ / ảnh / tệp, Hoàn tác). Bấm trả lời là ô ở cột trái đổi theo và nút Lưu mở khi hết mục. |
-| AI nhập liệu qua 4 lúc | Cột phải ở bốn trạng thái: chưa có dữ liệu (vùng thả ảnh / tệp), đang đọc từng nguồn, cần bổ sung (nghi sai, hai nguồn khác nhau, không đọc rõ, ảnh không dùng được, tệp nhiều tin), đủ thông tin. |
+| Form Đăng tin BĐS | Cột trái: loại tài khoản, chọn tài khoản (kèm trạng thái đăng nhập), lịch, tin gốc là ô nhập do AI điền, khách gõ đè hoặc tự nhập được (dưới mỗi ô ghi nguồn, gõ vào thì nguồn thành "Bạn nhập"; ô cần xác nhận viền cam, ô thiếu viền cam đứt), thông tin riêng theo trang có "Còn N mục" / "Đủ thông tin" và ô sửa riêng từng trang được, phần cài đặt đăng khách tự chọn; nút Lưu khoá và ghi lý do. Cột phải: AI nhập liệu (dữ liệu đã gửi, thẻ "AI điều phối" liệt kê mục cần xác nhận / còn thiếu kèm nút trả lời nhanh, ô gửi chữ / ảnh / tệp, Hoàn tác). Bấm trả lời hoặc điền thẳng vào ô thì mục tự đóng; nút Lưu mở khi hết mục. |
+| AI nhập liệu qua 4 lúc | Cột phải ở bốn trạng thái: chưa có dữ liệu (vùng thả ảnh / tệp), đang đọc từng nguồn, cần bổ sung (nghi sai, hai nguồn khác nhau, khác với ô bạn nhập, không đọc rõ, ảnh không dùng được, tệp nhiều tin), đủ thông tin. |
 | Xem trước tin đăng | Thẻ theo trang: tiêu đề / giá / địa chỉ / chuyên mục đúng bản gửi cho trang đó, danh sách kiểm, tài khoản, gói, phí tối đa. |
 | Danh sách chiến dịch | Chiến dịch gom theo nhóm; kết quả: đã gửi chờ duyệt, tạm dừng vì phí vượt mức, không rõ kết quả, chưa đăng nhập; hộp nhập mã an toàn alonhadat. |
 | Sửa một / cả nhóm | Chọn "Chỉ chiến dịch này" hoặc "Cả nhóm"; bảng chiến dịch nào đổi, chiến dịch đã gửi tin thì khoá. |
