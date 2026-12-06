@@ -1,7 +1,10 @@
-# Đăng tin lên các trang bất động sản: phương án (chờ anh duyệt, chưa code)
+# Đăng tin lên các trang bất động sản: phương án (anh đã duyệt, chưa code)
 
 Viết 06/12/2026 theo yêu cầu "Bổ sung chiến dịch: Đăng bài lên các trang BĐS … Nghiên cứu và tạo phương án. Chưa code". Chưa đổi gì trong code và trên
-production. Các câu chờ anh chốt ở mục 9.
+production.
+
+**Đã chốt 06/12/2026**: anh "đồng ý với tất cả phương án của bạn", nên 12 câu ở mục 9 lấy theo đề xuất (chi tiết ở mục 9a). Bản thiết kế 7 màn (anh
+yêu cầu "Hãy tạo cho tôi bản thiết kế", chưa duyệt): https://claude.ai/artifact/KhGgd5QFKRNuL7Lrf7HHWP
 
 ## 0. Tóm tắt
 
@@ -429,3 +432,37 @@ captcha), cafeland (chưa biết gì), guland (cần vị trí trên bản đồ
 10. **Tệp nhiều tin** (một Excel nhiều dòng, mỗi dòng một tin): để sau đợt 2?
 11. **Tài khoản thử**: anh cấp tài khoản trên 6 trang (batdongsan, nhatot có số dư nhỏ) để làm đợt 0 và thử đăng thật?
 12. **Ai được dùng**: tổ chức 1 trước (đề xuất); khi mở cho khách thì thuộc gói nào, giới hạn bao nhiêu tài khoản mỗi trang?
+
+## 9a. Đã chốt (06/12/2026) và bản thiết kế
+
+Anh trả lời "đồng ý với tất cả phương án của bạn". Lấy theo đề xuất:
+
+1. Giữ nền tảng Website, thêm cột `auto_accounts.web_site`; giao diện hiện 6 loại tài khoản.
+2. Một form đăng nhiều trang, một lần lưu tạo một nhóm chiến dịch (mỗi tài khoản một chiến dịch).
+3. Thứ tự trang: batdongsan + nhatot → alonhadat → cafeland → guland → muaban.
+4. Xem trước: đợt đầu là bản dựng của app; "Điền thử lên trang" ở đợt sau.
+5. Trang tính phí: app được bấm tới thanh toán bằng số dư có sẵn, có phí tối đa mỗi tin; mặc định tin thường, số ngày ít nhất trang cho phép;
+   không bao giờ tự nạp tiền.
+6. Mã an toàn alonhadat: app hiện ảnh mã để khách gõ ("Gửi tin" / "Để sau"); không tự đọc mã.
+7. Nhập tay: chặn hai tài khoản cùng một trang trong một lần lưu. Copy từ nguồn: cho nhiều tài khoản cùng trang, mỗi tin giao cho một tài khoản.
+8. Copy từ nguồn: link danh sách tin trên 6 trang BĐS (chưa nhận Facebook / nơi khác); chỉ nguồn của chính khách, có ô cam kết; mặc định tin lấy về
+   chờ khách duyệt, có lựa chọn "Tự đăng không cần duyệt". Câu này không có đề xuất riêng về AI viết lại: bản thiết kế chỉ cho chỉnh tiêu đề / mô tả
+   cho vừa giới hạn từng trang, không viết lại tự do.
+9. Tin nhập tay chỉ đăng một lần; "làm mới tin" theo lịch để sau.
+10. Tệp nhiều tin (mỗi dòng một tin): sau đợt 2.
+11. Đợt 0 cần tài khoản thật của anh trên 6 trang (batdongsan, nhatot có số dư nhỏ): chưa nhận được tài khoản.
+12. Tổ chức 1 trước; gói và số tài khoản mỗi trang khi mở cho khách chốt sau.
+
+**Bản thiết kế** (canvas, theo màu tối của app Desktop): https://claude.ai/artifact/KhGgd5QFKRNuL7Lrf7HHWP
+
+| Màn | Nội dung |
+|---|---|
+| Form Đăng tin BĐS | Cột trái: loại tài khoản, chọn tài khoản (kèm trạng thái đăng nhập), lịch, tin gốc (ô do Agent điền tô tím, ô thiếu viền cam), thông tin riêng theo trang dạng thẻ có "Còn thiếu N" / "Đủ thông tin"; nút Lưu khoá và ghi lý do. Cột phải: Agent (ảnh tin nhắn + ảnh nhà, danh sách còn thiếu, câu hỏi, nút trả lời nhanh, Hoàn tác). |
+| Xem trước tin đăng | Thẻ theo trang: tiêu đề / giá / địa chỉ / chuyên mục đúng bản gửi cho trang đó, danh sách kiểm, tài khoản, gói, phí tối đa. |
+| Danh sách chiến dịch | Chiến dịch gom theo nhóm; kết quả: đã gửi chờ duyệt, tạm dừng vì phí vượt mức, không rõ kết quả, chưa đăng nhập; hộp nhập mã an toàn alonhadat. |
+| Sửa một / cả nhóm | Chọn "Chỉ chiến dịch này" hoặc "Cả nhóm"; bảng chiến dịch nào đổi, chiến dịch đã gửi tin thì khoá. |
+| Copy từ nguồn | Dán link, kiểm từng nguồn (đọc được, số tin hôm nay, đủ cho trang nào, thiếu gì), ô cam kết, cách lấy, duyệt trước khi đăng, lịch hằng ngày; cột phải là tin mới nhất đọc được. |
+| Tin chờ duyệt | Tin lấy về trong lượt, mức đủ theo từng tài khoản đích, Duyệt / Bỏ / Duyệt tất cả, tin bị bỏ qua vì thiếu thông tin. |
+| Tài khoản theo trang | Danh sách tài khoản Website nhóm theo trang; form thêm tài khoản chọn trang, không lưu mật khẩu, lưu xong mở tab Trình duyệt để khách tự đăng nhập. |
+
+Số liệu trong thiết kế (giá, phí, mã tin…) là ví dụ. Tên trường, giới hạn và danh mục của từng trang sẽ sửa theo kết quả đợt 0.
