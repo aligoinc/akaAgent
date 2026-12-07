@@ -28,7 +28,7 @@ async function startCluster() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'uidguard-pg-'))
   const data = path.join(base, 'data')
   if (isRoot) { fs.chmodSync(base, 0o777); spawnSync('chown', ['postgres', base]) }
-  run(path.join(BIN, 'initdb'), ['-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--locale=C'])
+  run(path.join(BIN, 'initdb'), ['-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', `--locale=${process.env.PG_LOCALE || 'C'}`])
   const port = 20000 + Math.floor(Math.random() * 20000)
   run(path.join(BIN, 'pg_ctl'), ['-D', data, '-w', '-l', path.join(base, 'log'), '-o',
     `-p ${port} -k ${base} -c listen_addresses='' -c fsync=off -c synchronous_commit=off -c full_page_writes=off`, 'start'])

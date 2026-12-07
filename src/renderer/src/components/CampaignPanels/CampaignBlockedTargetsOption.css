@@ -1,0 +1,39 @@
+/* Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (akaAgent V729). Biến màu --ex-* của thẻ loại trừ. */
+.blocked-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--ex-divider, var(--border-default));
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: var(--ex-surface, var(--bg-secondary));
+  font-size: var(--fs-sm, 13px);
+}
+.blocked-option.is-checked { border-color: color-mix(in srgb, var(--ex-accent, var(--accent-primary)) 45%, transparent); }
+.blocked-option-head { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.blocked-option-head input { margin: 0; width: 16px; height: 16px; accent-color: var(--ex-accent, var(--accent-primary)); }
+.blocked-option-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 22px; height: 22px;
+  border-radius: 6px; background: var(--ex-tint, var(--bg-accent-subtle)); color: var(--ex-accent, var(--accent-primary));
+}
+.blocked-option-title { font-weight: 600; }
+.blocked-option-body { display: flex; flex-direction: column; gap: 4px; padding-left: 25px; }
+.blocked-option-body:empty { display: none; }
+.blocked-option-body p { margin: 0; line-height: 1.45; }
+.blocked-option-note, .blocked-option-muted { color: var(--ex-muted, var(--text-secondary)); font-size: var(--fs-xs, 12px); }
+.blocked-option-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: var(--ex-text, var(--text-primary)); font-size: var(--fs-xs, 12px); }
+.blocked-option-line > span { flex: 1 1 260px; min-width: 0; }
+.blocked-option-warn { color: var(--ex-warning, #d29b3c); font-size: var(--fs-xs, 12px); font-weight: 600; }
+.blocked-option-refresh { display: inline-flex; align-items: center; gap: 4px; }
+.blocked-option-refresh .is-spinning { animation: blocked-option-spin 0.9s linear infinite; }
+@keyframes blocked-option-spin { to { transform: rotate(360deg); } }
+.blocked-people-modal { max-width: 520px; }
+.blocked-people-search {
+  width: 100%; margin-bottom: 8px; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--ex-border, var(--border-default)); background: var(--ex-subtle, var(--bg-tertiary)); color: inherit;
+}
+.blocked-people-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.blocked-people-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--ex-divider, var(--border-default)); }
+.blocked-people-list li:last-child { border-bottom: 0; }
+.blocked-people-list small { color: var(--ex-muted, var(--text-secondary)); font-variant-numeric: tabular-nums; }
+.blocked-people-empty { justify-content: center !important; color: var(--ex-muted, var(--text-secondary)); }
