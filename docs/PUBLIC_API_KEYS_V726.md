@@ -42,8 +42,10 @@ Từ đầu tới cuối với API Web thật: akaAgentWebApp `scripts/public-ap
 
 Kiểm chỉ đọc trên production 07/12/2026: sổ migration chưa có V726 (đã có V724, V725, V727, V728), chưa có bảng / hàm / dòng cài đặt nào của V726, các cột hàm dùng (`org_staff.is_admin`, `is_active`, `deleted_at`, `org_organization.staff_admin_id`, `auto_system_settings.value` kiểu text) đều có. Đọc lại sổ ngay trước khi apply.
 
+**Đã apply akachat 15:24:47 VN 07/12/2026** theo yêu cầu ("apply luôn đi xong rồi merge"; sổ `20261207082447`, md5 sổ = file, không apply lại). Hậu kiểm: hai bảng bật RLS, ba hàm SECURITY DEFINER, chỉ `service_role` có quyền, hai dòng cài đặt đúng; PostgREST nạp lại schema 7,7 giây, 1 lỗi 500, 0 lỗi 503. Biên nhận: `migrations/snapshots/public-api-keys-v726/apply-receipt.json`.
+
 ## Thứ tự đưa lên
 
-1. Apply V726 ngoài giờ làm việc.
+1. Apply V726 ngoài giờ làm việc (đã apply 07/12/2026).
 2. Quyết danh sách chuyển tiếp: tổ chức đang gọi Public API không khoá được thêm vào `public_api.legacy_username_organizations` hoặc được báo tạo khoá trước khi deploy, không thì bị 401 ngay sau deploy. Lượt đẩy data để lại dấu ở `auto_data_ingest_batches` (`kind = 'api'`, `request_id like 'public:data-group:%'`): đọc 05/12/2026 chỉ có tổ chức 2342 (1 nhân viên, 6 lượt 02–04/12). Lượt chỉ đọc danh sách nhóm không ghi gì vào DB; chỉ thấy trong log Fly của `aka-agent-web-app` (giữ khoảng 1 giờ).
 3. Deploy WebApp.
