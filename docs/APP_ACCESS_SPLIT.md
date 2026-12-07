@@ -55,6 +55,8 @@ Gói hợp lệ: `is_deleted=false`, expiration đến hết ngày Việt Nam. M
 
 Giữ quyền được cấp đang vượt mức, báo overLimit và chặn cấp thêm. Tắt trả suất; bật lại kiểm tra lại quota. Transaction dùng advisory lock theo tổ chức/chủ, khóa staff/account và receipt để bảo vệ suất cuối. Chỉ patch quyền được yêu cầu; hai request hợp lệ khác ID đổi cùng quyền thì request được xử lý sau thắng.
 
+Tài khoản SMS tự tạo khi thêm nhân viên (`public.ensure_sms_auto_account_for_staff`, trigger sau INSERT `org_staff`): trước V731 dòng này lấy mặc định akaAgent bật, nên tổ chức tách quyền không có gói SMS (product 17) còn hạn không thêm được nhân viên từ akaChat lẫn akaAgent (`app_access_package_required`). [V731](SMS_AUTO_ACCOUNT_APP_ACCESS_V731.md) (07/12/2026, **chưa apply**): ở tổ chức tách quyền chỉ bật akaAgent khi nhân viên được dùng akaAgent và còn gói SMS còn suất, không đủ thì tạo ở trạng thái tắt; akaChat luôn tắt; tổ chức chưa tách quyền như cũ.
+
 ## Client, runtime và quyền
 
 - Desktop dùng `electronAPI.appAccess.snapshot/set` qua IPC main-frame và RPC có staff credential trong main. Web/PWA dùng `/app-access/snapshot|set` trong Control API. Chat Web proxy `/api/chat/app-access/*` tới Chat API `/api/chat/zalo/app-access/*`. Body không được chọn actor/org, không nhận revision mới.
