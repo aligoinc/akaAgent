@@ -4071,7 +4071,6 @@ export default function CampaignAgentFormModal({
   // V657: data chưa lưu để xem trước loại trừ gửi (thẻ "Không gửi cho").
   const sendExclusionPreviewTargets = useMemo(() => details.slice(0, 500).map(d => ({ phone: d.phone ?? null, uid: d.uid ?? null })), [details])
   // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): form sửa không thêm data ở đây nên chỉ báo dòng đang chờ của chiến dịch.
-  const blockedOptionUids = useMemo(() => isEditingSavedCampaign ? [] : details.map(d => d.uid ?? null), [details, isEditingSavedCampaign])
   const refreshBlockedFriends = async (accountId: number) => {
     const result = await window.electronAPI.loadFriends(accountId).catch(error => ({ success: false, count: 0, error: error instanceof Error ? error.message : '' }))
     if (result.success) showAlert(`Đã đọc lại ${result.count.toLocaleString('vi-VN')} bạn bè.`, 'success')
@@ -4080,7 +4079,7 @@ export default function CampaignAgentFormModal({
   const renderBlockedOption = (variant: 'classic' | 'card' = sendExclusionMultiFeatureVisible ? 'card' : 'classic') => blockedOptionVisible ? <CampaignBlockedTargetsOption
     variant={variant} actionId={formData.actionId} checked={zaloSkipBlockedByAccount} onChange={setZaloSkipBlockedByAccount}
     accounts={formData.accountIds.map(id => ({ id, name: accounts.find(a => a.id === id)?.name || String(id) }))}
-    uids={blockedOptionUids} split={!isEditingSavedCampaign && splitDataAcrossAccounts} atRun={blockedOptionAtRun}
+    uids={blockedOptionUids} split={blockedOptionSplit} atRun={blockedOptionAtRun}
     campaignId={isEditingSavedCampaign ? campaign?.id ?? null : null} onRefresh={refreshBlockedFriends} disabled={saveBusy} /> : null
   // Chia đều data cho các tài khoản (src/shared/campaignDataSplit.ts): chưa tự chọn thì theo mặc định của loại
   // chiến dịch; loại data gắn với từng tài khoản thì ẩn ô và không chia.
@@ -4092,6 +4091,16 @@ export default function CampaignAgentFormModal({
   const splitDataPreview = useMemo(
     () => showSplitDataOption && splitDataAcrossAccounts ? dedupeCampaignDataForSplit(formData.actionId, details) : null,
     [showSplitDataOption, splitDataAcrossAccounts, formData.actionId, details])
+  // Ô báo trước dùng đúng danh sách sẽ lưu (normalizeCampaignInputDataForSave: loại có ô này đều cần UID, UID bỏ khoảng trắng
+  // hai đầu); chia đều thì bỏ dòng trùng rồi mới chia theo thứ tự như lúc lưu, để số dòng mỗi tài khoản khớp số sẽ bỏ.
+  const blockedOptionSplit = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
+    !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
+    splitDataAcrossAccounts && formData.accountIds.length > 1
+  const blockedOptionUids = useMemo(() => {
+    if (isEditingSavedCampaign) return []
+    const rows = details.map(d => ({ ...d, uid: String(d.uid ?? '').trim() })).filter(d => d.uid.length > 0)
+    return (blockedOptionSplit ? dedupeCampaignDataForSplit(formData.actionId, rows).rows : rows).map(d => d.uid ?? null)
+  }, [details, isEditingSavedCampaign, blockedOptionSplit, formData.actionId])
   const sharedDataConfirmedRef = useRef(false)
   const contentWarningAcceptedRef = useRef<string | null>(null)
   const [detailsPage, setDetailsPage] = useState(1)

@@ -10680,12 +10680,14 @@ export class CampaignScheduler {
         const profile = this.normalizeZaloFriendProfile(row)
         if (!profile) continue
         const key = this.normalizeUidForCompare(profile.uid)
-        if (!key || seen.has(key)) continue
+        if (!key) continue
         if (allowedUidKeys && !allowedUidKeys.has(key)) continue
+        // Xét cờ chặn cả ở dòng trùng người: một dòng có cờ chặn là coi như đang chặn.
         if (skipBlocked && (profile.raw.isBlocked === true || Number(profile.raw.isBlocked) === 1)) {
-          blocked.set(key, profile)
+          if (!blocked.has(key)) blocked.set(key, profile)
           continue
         }
+        if (seen.has(key)) continue
         seen.add(key)
         profiles.push(profile)
       }
@@ -10696,6 +10698,10 @@ export class CampaignScheduler {
       }
     }
 
+    if (blocked.size > 0) {
+      const kept = profiles.filter(profile => !blocked.has(this.normalizeUidForCompare(profile.uid)))
+      profiles.splice(0, profiles.length, ...kept)
+    }
     this.throwIfZaloRuntimeStopping(campaign.id)
     await this.upsertZaloApiUserContacts(
       [...profiles, ...blocked.values()].map(profile => this.mapZaloApiRawUserContact(account.id, profile.raw, campaign.actionId))

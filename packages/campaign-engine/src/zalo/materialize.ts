@@ -312,7 +312,11 @@ export function buildZaloPrepareTargets(campaign: MaterializeCampaign, port: Zal
           const profile = friendProfile(row && typeof row === 'object' ? row as JsonObject : {})
           if (!profile) continue
           const key = uidKey(profile.uid)
-          if (!key || seen.has(key) || !keep(profile, key)) continue
+          if (!key) continue
+          // keep chạy cả với dòng trùng người (một người có thể nằm ở hai trang khi danh sách đổi lúc đang đọc): bước lọc người
+          // bị chặn cần thấy mọi dòng của người đó.
+          const kept = keep(profile, key)
+          if (seen.has(key) || !kept) continue
           seen.add(key)
           profiles.push(profile)
         }
@@ -391,7 +395,7 @@ export function buildZaloPrepareTargets(campaign: MaterializeCampaign, port: Zal
           profiles = await loadFriends((profile, key) => {
             if (allowed && !allowed.has(key)) return false
             if (skipBlocked && isZaloFriendBlocked(profile.raw)) {
-              blocked.set(key, profile.raw)
+              if (!blocked.has(key)) blocked.set(key, profile.raw)
               return false
             }
             return true
@@ -400,6 +404,8 @@ export function buildZaloPrepareTargets(campaign: MaterializeCampaign, port: Zal
           if (error instanceof CancelledError || api.signal.aborted) throw error
           return await retryLater('danh sách bạn bè Zalo', error)
         }
+        // Một dòng của người đó có cờ chặn là coi như đang chặn (như DB V729: một nơi ghi chặn là chặn).
+        if (blocked.size > 0) profiles = profiles.filter(profile => !blocked.has(uidKey(profile.uid)))
         await saveContacts([...profiles.map(profile => profile.raw), ...blocked.values()])
         if (await insert(profiles.map(p => ({ name: p.name, uid: p.uid, phone: p.phone }))) === 'not_empty') return { kind: 'retry' }
         if (blocked.size > 0) api.progress(`ℹ️ Bỏ qua ${blocked.size} bạn bè tài khoản đã chặn`)

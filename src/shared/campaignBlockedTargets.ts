@@ -206,7 +206,8 @@ export function countBlockedRows(rows: readonly { uid?: unknown }[], blockedUids
   return removeBlockedRows(rows, blockedUids).removed
 }
 
-const vn = (value: number): string => value.toLocaleString('vi-VN')
+/** Số người / dòng cho câu cho khách: số không hữu hạn hay âm thành 0 (không bao giờ hiện "NaN"). */
+const vn = (value: number): string => (Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0).toLocaleString('vi-VN')
 
 /** Dòng báo dưới ô chọn cho một tài khoản gửi. `rowsToRemove`: số dòng trong danh sách sẽ bỏ. */
 export function describeBlockedPreview(account: BlockedAccountResult, rowsToRemove: number): string {

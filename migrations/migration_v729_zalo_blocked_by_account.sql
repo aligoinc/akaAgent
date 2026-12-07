@@ -6,7 +6,8 @@
 --    là coi như chặn. Dòng data trùng khi Zalo ID (chuẩn hoá như V679) trùng, hoặc Global ID tin được (V668) trùng.
 -- 2) Chế độ: uids (form báo trước + lọc lúc tạo / Thêm data), campaign (đếm dòng đang chờ trùng của chiến dịch), apply (sửa chiến dịch
 --    rồi lưu: dòng đang chờ trùng chuyển "tạm dừng" kèm ghi chú).
--- 3) Công tắc auto_system_settings campaign.skip_blocked_by_account = on | off (thiếu dòng = on). off: hàm vẫn trả kết quả kèm
+-- 3) Công tắc auto_system_settings campaign.skip_blocked_by_account = on | off (thiếu dòng = on; nhận cả "off", {"mode":"off"},
+--    {"audience":"off"}, {"enabled":false}). off: hàm vẫn trả kết quả kèm
 --    "enabled": false để bên gọi không lọc; apply không đổi gì.
 -- Tạo hàm nên PostgREST nạp lại schema: apply ngoài giờ làm việc. Chỉ mục ở file riêng migration_v729_..._index.sql (chạy trước).
 
@@ -44,11 +45,27 @@ RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
   SELECT p_action IN ('zalo_message_group_member', 'zalo_message_friend', 'zalo_message_remarketing_customer')
 $$;
 
+-- Công tắc khẩn: tắt khi giá trị là off / false, kể cả viết kiểu JSON như các công tắc khác ("off", {"mode":"off"},
+-- {"audience":"off"}, {"enabled":false}); giá trị khác, dòng tắt hoặc thiếu dòng = bật.
 CREATE FUNCTION private.aka_agent_campaign_blocked_mode()
-RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT CASE WHEN lower(btrim(coalesce((SELECT s.value FROM public.auto_system_settings s
-                                          WHERE s.key = 'campaign.skip_blocked_by_account' AND s.is_active IS TRUE LIMIT 1), 'on'))) = 'off'
-              THEN 'off' ELSE 'on' END
+RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE v text; j jsonb;
+BEGIN
+  SELECT s.value INTO v FROM public.auto_system_settings s
+   WHERE s.key = 'campaign.skip_blocked_by_account' AND s.is_active IS TRUE LIMIT 1;
+  v := lower(regexp_replace(coalesce(v, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'));
+  IF v IN ('off', 'false') THEN RETURN 'off'; END IF;
+  IF left(v, 1) IN ('{', '"') THEN
+    BEGIN
+      j := v::jsonb;
+    EXCEPTION WHEN others THEN
+      RETURN 'on';
+    END;
+    IF jsonb_typeof(j) = 'string' AND (j #>> '{}') IN ('off', 'false') THEN RETURN 'off'; END IF;
+    IF jsonb_typeof(j) = 'object' AND (j->'enabled' = 'false'::jsonb OR j->>'mode' = 'off' OR j->>'audience' = 'off') THEN RETURN 'off'; END IF;
+  END IF;
+  RETURN 'on';
+END
 $$;
 
 -- Người bị một tài khoản gửi chặn, đối chiếu với danh sách Zalo ID đã chuẩn hoá (không trùng). Tài khoản phải thuộc đúng nhân viên + tổ chức,

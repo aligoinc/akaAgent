@@ -78,5 +78,7 @@ $function$;
 CREATE OR REPLACE FUNCTION private.aka_agent_uid_guard_norm(p_uid text)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
   -- Bỏ mọi khoảng trắng (bộ ký tự như \s của JavaScript, cộng zero-width space) và một đuôi "_0" (một số dòng zalo_users ghi UID kèm đuôi này).
-  SELECT NULLIF(regexp_replace(regexp_replace(coalesce(p_uid, ''), E'[\\s\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', '', 'g'), '_0$', ''), '')
+  -- Bản thử ghi thêm U+001C–U+001F, U+0085: trên production (locale en_US.UTF-8 của máy chủ) \s của regex đã gồm các ký tự này,
+  -- máy thử thì không (đo 07/12/2026), nên thêm thẳng để DB thử bỏ đúng như production.
+  SELECT NULLIF(regexp_replace(regexp_replace(coalesce(p_uid, ''), E'[\\s\u001c-\u001f\u0085\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', '', 'g'), '_0$', ''), '')
 $$;

@@ -243,7 +243,7 @@ xuất.
 
 ## 10. Tình trạng code (07/12/2026)
 
-Chưa merge, chưa apply, chưa deploy / build / phát hành.
+Chưa merge, chưa apply, chưa deploy / build / phát hành. Kiểm thử lặp ở mục 11.
 
 | Phần | Ở đâu | Kiểm |
 |---|---|---|
@@ -267,3 +267,44 @@ Giới hạn đã biết:
 
 Thứ tự đưa lên: chỉ mục V729 (ngoài giờ, file riêng) → migration V729 (ngoài giờ, gộp với migration khác nếu có) → deploy
 API rồi Web → build Desktop / App Server, phát hành iOS → chép lõi sang ChatApi và deploy `worker`.
+
+## 11. Kiểm thử lặp (07/12/2026)
+
+Anh yêu cầu "Kiểm thử và cải tiến … ít nhất 3 vòng không còn vấn đề gì cả". Một vòng:
+
+```
+PG_MODULE_DIR=<có node_modules/pg> WEBAPP_REPO=../akaAgentWebApp LC_ALL=C \
+  node scripts/zalo-blocked-by-account/fuzz-round.cjs --seed N --cases 1500 --scale --real <mẫu thật ngoài repo>
+```
+
+Cần locale `en_US.UTF-8` trên máy (`localedef -i en_US -f UTF-8 en_US.UTF-8`): production dùng locale này và `\s` của regex
+trong hàm DB phụ thuộc nó. Mỗi vòng dựng PostgreSQL cục bộ với bảng + hàm thật của production (`fixture.sql`) rồi V729, thế giới
+mới gồm mẫu thật lấy ngẫu nhiên (một nửa số chiến dịch của mẫu, 3% giá trị bị làm sai cố ý: UID có khoảng trắng Unicode / đuôi
+`_0` / chữ hoa, cờ chặn đổi ngẫu nhiên) + dữ liệu tự sinh (tài khoản cùng nick, tài khoản Chat, nhân viên khoá / xoá, sai tổ chức,
+`flatform_type` lạ, chiến dịch đúng 4.999 / 5.000 / 5.001 dòng chờ, UID rác), và so với mô hình viết độc lập
+([fuzz/model.cjs](../scripts/zalo-blocked-by-account/fuzz/model.cjs)):
+
+- hợp đồng dùng chung: md5 bản Desktop = WebApp, đọc kết quả sai khuôn, câu cho khách không có `NaN` / số âm;
+- bước lọc đầu lượt (lõi engine và bộ chạy cũ) trên danh sách bạn bè có dòng trùng người;
+- hàm bỏ khoảng trắng của JS so với hàm DB trên mọi ký tự khoảng trắng Unicode;
+- ba chế độ `uids` / `campaign` / `apply` của V729 với 17 giá trị công tắc, phiên Desktop thật (`aka_agent_desktop`), hai lượt `apply`
+  đồng thời, dịch vụ API Web và Desktop thật với RPC lỗi / trả rác, mọi chiến dịch một lượt, tốc độ (50 tài khoản × 2.000 UID;
+  `--scale`: 5 tài khoản 200.000 bạn bè);
+- ô báo trước khi chia data cho nhiều tài khoản: số dòng ô báo ở từng tài khoản = số dòng thật sự bị bỏ lúc lưu (Web / iOS đi qua
+  `createCampaign` thật của control-client).
+
+Mẫu thật lấy chỉ đọc từ production, tên đã che, để ngoài repo: lần 1 (257 chiến dịch, 53.098 dòng data), lần 2 trước vòng 5
+(209 chiến dịch chia đều theo loại có ô chọn, 68.898 dòng data, 44.610 hồ sơ Zalo).
+
+| Vòng | Kết quả | Sửa |
+|---|---|---|
+| 1 | 4 lỗi | (1) hàm bỏ khoảng trắng của JS thiếu U+001C–U+001F, U+0085 mà hàm DB trên production bỏ (máy thử locale khác production nên `fixture.sql` thêm thẳng các ký tự này); (2) bạn bè có hai dòng cùng người, một dòng chặn một dòng không: lõi engine và bộ chạy cũ chỉ xét dòng đầu nên có khi vẫn gửi; nay một dòng chặn là bỏ người đó; (3) câu cho khách có thể in "NaN" / số âm khi số đầu vào hỏng; (4) công tắc khẩn chỉ nhận chữ `off` (thêm `false`, `"off"`, `{"mode":"off"}`, `{"audience":"off"}`, `{"enabled":false}`, có khoảng trắng / chữ hoa) |
+| 2 | sạch | |
+| (rà sau vòng 2) | 1 lỗi | khi chia data cho nhiều tài khoản, ô báo trước chia trên danh sách thô còn lúc lưu bỏ dòng không hợp lệ và dòng trùng rồi mới chia (dòng i về tài khoản i % n), nên số báo ở từng tài khoản lệch số thật sự bị bỏ (cách cũ lệch ở 36–38% lượt kiểm); sửa Web `CampaignFormPage`, iOS `campaigns/new.tsx`, Desktop hai form: ô dùng đúng danh sách sẽ lưu |
+| 3, 4 | sạch | |
+| 5 (mẫu thật mới) | sạch | |
+| 6 (mẫu mới, 3.000 ca) | sạch | |
+
+Vòng 3–6 sạch liền sau lần sửa cuối, ~56.700 lượt kiểm. Bài kiểm cũ chạy lại đạt: `v729-smoke` 40, `desktop-smoke` 8,
+`materialize-smoke` 4, `run-option-ui-smoke` 8, V679 `desktop-guard-smoke` 11 và `fuzz-round` seed 11–12 (cùng hàm bỏ khoảng
+trắng); WebApp control-api 1.118, campaign-core 630, control-client 84, API 3.137, Web, iOS 1.436 bài.
