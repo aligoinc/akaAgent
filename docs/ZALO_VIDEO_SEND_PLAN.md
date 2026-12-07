@@ -2,7 +2,7 @@
 
 04/12/2026. Anh đồng ý phương án cùng ngày và yêu cầu bổ sung: không gửi trùng một nội dung cho một người (mục 3.3), ghi rõ tiến trình,
 ghi chú và log khi có lỗi hoặc ngoại lệ (mục 3.4). Anh bảo "Đồng ý thực thi" cùng ngày: **đợt 1 đã code (V1, V2, V3, V5, V6 cách A, V7, V8, V9, V10;
-V4 và đợt 2 chưa làm) trên nhánh `claude/zalo-video-send-fix` ở akaAgent, akaAgentChatApi, akaAgentWebApp; chưa PR / merge; **V732 đã apply akachat 17:36:03 VN 07/12/2026** (mục 9.4)
+V4 và đợt 2 chưa làm) trên nhánh `claude/zalo-video-send-fix` ở akaAgent, akaAgentChatApi, akaAgentWebApp; PR [#943](https://github.com/aligoinc/akaAgent/pull/943), [aligoinc/akaAgentChatApi#247](https://github.com/aligoinc/akaAgentChatApi/pull/247), [aligoinc/akaAgentWebApp#391](https://github.com/aligoinc/akaAgentWebApp/pull/391) (mở 07/12/2026, chưa merge); **V732 đã apply akachat 17:36:03 VN 07/12/2026** (mục 9.4)
 (trước là V720), chưa build / deploy.** Câu ở mục 6 em chọn theo đề xuất (ghi ở mục 9); 07/12/2026 anh tiếp quản nhánh và chốt V6 cách A
 (mục 9.2). Tình trạng và kiểm thử ở mục 9.
 Nền: akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`e8cdbfd`), zca-js 2.1.2.
