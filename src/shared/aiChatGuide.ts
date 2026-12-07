@@ -16,7 +16,9 @@ export type AiChatGuidePlatform = 'zalo' | 'zalo-desktop' | 'sms' | 'facebook' |
 
 export const AI_CHAT_GUIDE_CONTROL_KINDS = [
   'dang_nhap_lai', 'tiep_tuc', 'chay_ngay', 'lich_chay', 'gioi_han', 'trang_thai_hanh_dong', 'tam_dung_chien_dich_khac',
-  'huy_loi_moi_ket_ban', 'sua_chien_dich', 'them_data', 'nhan_ban', 'xuat_excel'
+  'huy_loi_moi_ket_ban', 'sua_chien_dich', 'them_data', 'nhan_ban', 'xuat_excel',
+  // Đầu ra theo loại câu hỏi (docs/AI_CHAT_ANSWER_TYPES_PLAN.md mục 5.2, 07/12/2026). Bản app cũ bỏ qua các loại này.
+  'xem_bao_cao', 'xem_ket_qua', 'noi_dung', 'tam_dung', 'tai_khoan_chay_tiep', 'mo_trang'
 ] as const
 export type AiChatGuideControlKind = (typeof AI_CHAT_GUIDE_CONTROL_KINDS)[number]
 
@@ -46,17 +48,45 @@ export const AI_CHAT_GUIDE_CONTROL_LABELS: Readonly<Record<AiChatGuideControlKin
   sua_chien_dich: 'Sửa chiến dịch',
   them_data: 'Thêm người nhận',
   nhan_ban: 'Nhân bản',
-  xuat_excel: 'Xuất Excel'
+  xuat_excel: 'Xuất Excel',
+  xem_bao_cao: 'Xem báo cáo',
+  xem_ket_qua: 'Xem kết quả chạy',
+  noi_dung: 'Cập nhật nội dung',
+  tam_dung: 'Dừng chiến dịch',
+  tai_khoan_chay_tiep: 'Cho tài khoản chạy tiếp',
+  mo_trang: 'Mở trang'
 }
+
+/** Trang `mo_trang` mở được: Tài khoản, Nhóm khách hàng, Lấy danh bạ Zalo, Mẫu nội dung, Nâng cấp và mua gói. */
+export const AI_CHAT_GUIDE_PAGES = ['tai_khoan', 'nhom_khach_hang', 'lay_danh_ba', 'mau_noi_dung', 'nang_cap'] as const
+export type AiChatGuidePage = (typeof AI_CHAT_GUIDE_PAGES)[number]
+export const AI_CHAT_GUIDE_PAGE_LABELS: Readonly<Record<AiChatGuidePage, string>> = {
+  tai_khoan: 'Mở trang Tài khoản',
+  nhom_khach_hang: 'Mở Nhóm khách hàng',
+  lay_danh_ba: 'Mở Lấy danh bạ Zalo',
+  mau_noi_dung: 'Mở Mẫu nội dung',
+  nang_cap: 'Mở Nâng cấp và mua gói'
+}
+/** Tên trang trên app Desktop (menu của Desktop). */
+const DESKTOP_PAGE_LABELS: Readonly<Partial<Record<AiChatGuidePage, string>>> = { nhom_khach_hang: 'Mở Nhóm data', lay_danh_ba: 'Mở Quét data' }
+/** Kết quả lọc sẵn khi mở tab Kết quả chạy. */
+export const AI_CHAT_GUIDE_RESULT_FILTERS = ['thanh_cong', 'chua_gui_duoc'] as const
+export type AiChatGuideResultFilter = (typeof AI_CHAT_GUIDE_RESULT_FILTERS)[number]
 
 /** Nhãn khác đi trên một nền tảng, đúng chữ của nút tương ứng trong app đó (đọc code 29/11/2026). */
 const SOURCE_LABELS: Readonly<Partial<Record<AiChatGuideSource, Partial<Record<AiChatGuideControlKind, string>>>>> = {
-  ios: { tiep_tuc: 'Chạy tiếp', gioi_han: 'Sửa giới hạn', nhan_ban: 'Nhân bản chiến dịch', xuat_excel: 'Xuất kết quả' },
+  ios: { tiep_tuc: 'Chạy tiếp', gioi_han: 'Sửa giới hạn', nhan_ban: 'Nhân bản chiến dịch', xuat_excel: 'Xuất kết quả', xem_ket_qua: 'Xem kết quả', tam_dung: 'Tạm dừng' },
   desktop: { them_data: 'Thêm data', huy_loi_moi_ket_ban: 'Tạo chiến dịch huỷ lời mời kết bạn' }
 }
 
 export function aiChatGuideControlLabel(kind: AiChatGuideControlKind, source: AiChatGuideSource | null): string {
   return (source ? SOURCE_LABELS[source]?.[kind] : undefined) ?? AI_CHAT_GUIDE_CONTROL_LABELS[kind]
+}
+
+/** Tên nút của một điều khiển cụ thể: `mo_trang` theo trang được mở, còn lại như `aiChatGuideControlLabel`. */
+export function aiChatGuideControlText(control: AiChatGuideControl, source: AiChatGuideSource | null): string {
+  if (control.loai === 'mo_trang') return (source === 'desktop' ? DESKTOP_PAGE_LABELS[control.gia_tri.trang] : undefined) ?? AI_CHAT_GUIDE_PAGE_LABELS[control.gia_tri.trang]
+  return aiChatGuideControlLabel(control.loai, source)
 }
 
 /**
@@ -76,7 +106,13 @@ export const AI_CHAT_GUIDE_CONTROL_MODES: Readonly<Record<AiChatGuideControlKind
   sua_chien_dich: 'mo_man',
   them_data: 'mo_man',
   nhan_ban: 'mo_man',
-  xuat_excel: 'mo_man'
+  xuat_excel: 'mo_man',
+  xem_bao_cao: 'mo_man',
+  xem_ket_qua: 'mo_man',
+  noi_dung: 'form',
+  tam_dung: 'hoi_lai',
+  tai_khoan_chay_tiep: 'mo_man',
+  mo_trang: 'mo_man'
 }
 
 export interface AiChatGuideScheduleValue {
@@ -115,7 +151,9 @@ export type AiChatGuideControl =
   | { loai: 'trang_thai_hanh_dong'; gia_tri: AiChatGuideActionStateValue }
   | { loai: 'tam_dung_chien_dich_khac'; gia_tri: { chien_dich_id: number } }
   | { loai: 'huy_loi_moi_ket_ban'; gia_tri?: { so_moi_luot?: number } }
-  | { loai: 'dang_nhap_lai' | 'tiep_tuc' | 'sua_chien_dich' | 'them_data' | 'nhan_ban' | 'xuat_excel' }
+  | { loai: 'xem_ket_qua'; gia_tri?: { loc?: AiChatGuideResultFilter } }
+  | { loai: 'mo_trang'; gia_tri: { trang: AiChatGuidePage } }
+  | { loai: 'dang_nhap_lai' | 'tiep_tuc' | 'sua_chien_dich' | 'them_data' | 'nhan_ban' | 'xuat_excel' | 'xem_bao_cao' | 'noi_dung' | 'tam_dung' | 'tai_khoan_chay_tiep' }
 
 export interface AiChatGuideVideo { tieu_de: string; url: string }
 
@@ -135,11 +173,28 @@ const int = (value: unknown, min: number, max: number): value is number => typeo
 export function aiChatGuideControlAvailable(kind: AiChatGuideControlKind, source: AiChatGuideSource | null, platform: AiChatGuidePlatform | null): boolean {
   if (source === null || source === 'api') return false
   if (kind === 'huy_loi_moi_ket_ban') return platform === 'zalo' || (platform === 'zalo-desktop' && source === 'desktop')
-  if (kind === 'tiep_tuc' || kind === 'tam_dung_chien_dich_khac' || kind === 'trang_thai_hanh_dong') return true
+  if (kind === 'tiep_tuc' || kind === 'tam_dung_chien_dich_khac' || kind === 'trang_thai_hanh_dong' || kind === 'tam_dung') return true
   if (kind === 'dang_nhap_lai') return source === 'desktop' ? platform !== 'sms' : platform === 'zalo'
-  if (kind === 'xuat_excel') return true
+  if (kind === 'xuat_excel' || kind === 'xem_bao_cao' || kind === 'xem_ket_qua' || kind === 'mo_trang') return true
+  // Tài khoản Zalo chạy trên máy chủ và SMS bật lại được ở Web / iOS; tài khoản chạy trên app Desktop thì trên app Desktop.
+  if (kind === 'tai_khoan_chay_tiep') return source === 'desktop' || platform === 'zalo' || platform === 'sms'
   // Sửa lịch, giới hạn, nội dung, thêm người nhận, nhân bản.
   return source === 'desktop' || (platform !== 'facebook' && platform !== 'email')
+}
+
+/**
+ * Điều khiển làm được ở nơi khách hỏi, xét cả giá trị: iOS không có nút hay link mua gói (`mo_trang` trang `nang_cap`) và không có
+ * trang Lấy danh bạ Zalo.
+ * Dùng ở app khi hiện nút và ở chốt chặn khi nhận câu trả lời.
+ */
+export function aiChatGuideControlUsable(control: AiChatGuideControl, source: AiChatGuideSource | null, platform: AiChatGuidePlatform | null): boolean {
+  if (!aiChatGuideControlAvailable(control.loai, source, platform)) return false
+  if (control.loai === 'mo_trang') {
+    const page = control.gia_tri.trang
+    if (source === 'ios' && (page === 'nang_cap' || page === 'lay_danh_ba')) return false
+    return !(page === 'lay_danh_ba' && platform !== 'zalo' && platform !== 'zalo-desktop')
+  }
+  return true
 }
 
 /** Lỗi dạng của một điều khiển (null khi đúng dạng). Chỉ kiểm dạng; luật của form được kiểm lại khi khách bấm Lưu. */
@@ -185,6 +240,13 @@ export function aiChatGuideControlShapeError(value: unknown): string | null {
     if (data === undefined || data === null) return null
     return isRow(data) && (data.so_moi_luot === undefined || int(data.so_moi_luot, 1, 500)) ? null : 'so_moi_luot là số từ 1 đến 500'
   }
+  if (kind === 'xem_ket_qua') {
+    if (data === undefined || data === null) return null
+    return isRow(data) && (data.loc === undefined || AI_CHAT_GUIDE_RESULT_FILTERS.indexOf(data.loc as AiChatGuideResultFilter) >= 0) ? null : 'xem_ket_qua: "loc" là thanh_cong hoặc chua_gui_duoc'
+  }
+  if (kind === 'mo_trang') {
+    return isRow(data) && AI_CHAT_GUIDE_PAGES.indexOf(data.trang as AiChatGuidePage) >= 0 ? null : `mo_trang cần "gia_tri.trang" là một trong: ${AI_CHAT_GUIDE_PAGES.join(', ')}`
+  }
   return null
 }
 
@@ -211,6 +273,7 @@ export function aiChatGuideControlLive(kind: AiChatGuideControlKind, answeredAtM
   if (campaignStatus === null) return true
   if (kind === 'tiep_tuc') return campaignStatus === 'tạm dừng'
   if (kind === 'chay_ngay') return campaignStatus === 'chờ xử lý' || campaignStatus === 'tạm dừng'
+  if (kind === 'tam_dung') return campaignStatus === 'đang chạy' || campaignStatus === 'chờ xử lý'
   return true
 }
 

@@ -8,7 +8,12 @@ import {
 import { AiChatAttachmentList, AiChatImageButton, AiChatMessageImages, useAiChatAttachments } from './AiChatImages'
 import { aiChatTransport } from './aiChatTransport'
 import { aiChatGuideNeedsAction, isAiChatGuideAnswer } from '../../../../shared/aiChatGuide'
-import { AI_CHAT_GUIDE_NOT_SOLVED, AI_CHAT_GUIDE_RECHECK, AiChatGuideControls, AiChatGuideResume, AiChatGuideSolved, AiChatGuideVideoLink, type AiChatGuideHost } from './AiChatGuide'
+import { aiChatAnswerView } from '../../../../shared/aiChatAnswerKinds'
+import {
+  AI_CHAT_GUIDE_NOT_SOLVED, AI_CHAT_GUIDE_RECHECK, AiChatGuideAttention, AiChatGuideControls, AiChatGuideResume, AiChatGuideSolved, AiChatGuideVideoLink,
+  type AiChatGuideHost
+} from './AiChatGuide'
+import { AiChatAnswerBody } from './AiChatAnswerView'
 import { useAiChatImageLimit, useAiChatThread } from './aiChatStore'
 import '../../styles/aiChat.css'
 
@@ -148,14 +153,22 @@ function MessageItem({ message, last, state, now, guide, onCancel, onRetry, onRa
   const guideAnswer = isAiChatGuideAnswer(message.answerJson)
   // Câu chỉ thông báo (không bước, không nút) thì không hỏi "Đã xử lý được chưa?".
   const needsAction = aiChatGuideNeedsAction(message.answerJson)
+  // Đầu ra theo loại câu hỏi (akaAgentWebApp docs/AI_CHAT_ANSWER_TYPES_PLAN.md): câu có `loai` hoặc suy được loại thì vẽ theo khối;
+  // câu cũ không suy được (null) vẫn vẽ như trước.
+  const view = message.status === 'hoàn thành' ? aiChatAnswerView(message) : null
+  const canChoose = last && !state.busy && aiChatCanAsk(state)
   return <div className="ai-chat-turn">
     <div className="assistant-message user"><div className="assistant-message-content">{message.question}</div></div>
     <AiChatMessageImages images={message.images} />
     {message.status === 'hoàn thành' && <div className="assistant-message assistant">
       <div className="assistant-message-content ai-chat-answer-content">
-        <Answer message={message} />
+        {view
+          ? <AiChatAnswerBody view={view} onChoose={canChoose ? onFollowUp : undefined} resume={<AiChatGuideResume message={message} />} />
+          : <Answer message={message} />}
         {guideAnswer && <>
-          <AiChatGuideResume message={message} />
+          {!view && <AiChatGuideResume message={message} />}
+          {view?.attention && <AiChatGuideAttention attention={view.attention} message={message} thread={state.thread} host={guide} live={last}
+            disabled={state.busy} />}
           <AiChatGuideVideoLink message={message} />
           {last && guide && state.thread && <AiChatGuideControls message={message} thread={state.thread} host={guide} disabled={state.busy}
             onRecheck={() => onFollowUp(AI_CHAT_GUIDE_RECHECK)} />}

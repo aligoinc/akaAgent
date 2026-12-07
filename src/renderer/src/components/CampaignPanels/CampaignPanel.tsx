@@ -109,9 +109,15 @@ import { uidAccountGuardApplies } from '../../../../shared/campaignUidAccountGua
 import { checkUidAccountGuard, showUidAccountGuard } from '../../lib/uidAccountGuardPrompt'
 import { DataGroupSyncReopenDialog } from './DataGroupSyncFields'
 
+/**
+ * Việc mở màn của chiến dịch từ panel bên phải: các mục của Chẩn đoán (`DiagnosticAction`, cũng là danh mục AI của Chẩn đoán nên không
+ * thêm mục vào đó) cộng các màn chỉ Hỏi đáp chiến dịch cần (`report`: tab Báo cáo, nút "Xem báo cáo" của đầu ra theo loại câu hỏi).
+ */
+export type CampaignPanelAction = DiagnosticAction | 'report'
+
 export interface CampaignDiagnosticActionRequest {
   campaign: CampaignListItem
-  action: DiagnosticAction
+  action: CampaignPanelAction
   requestId: string
 }
 
@@ -2744,7 +2750,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     setShowForm(true)
   }
 
-  const handleDiagnosticAction = (campaign: CampaignListItem, action: DiagnosticAction) => {
+  const handleDiagnosticAction = (campaign: CampaignListItem, action: CampaignPanelAction) => {
+    // Cùng cách mở tab Báo cáo của menu chiến dịch: tăng revision để tab đọc lại số liệu mới.
+    if (action === 'report') { setReportOpenRevision(value => value + 1); openCampaignDetailTab(campaign, 'report'); return }
     const account = accounts.find(item => item.id === campaign.accountId)
     if (action === 'schedule') { void handleEdit(campaign, 'schedule'); return }
     if (action === 'limits') { void handleOpenLimitUpdate(campaign); return }
@@ -5511,7 +5519,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         />
       )}
       {aiChatStart && <AiChatStartModal key={`${aiChatStart.campaign.id}:${aiChatStart.project.id}`} project={aiChatStart.project}
-        campaign={{ id: aiChatStart.campaign.id, name: aiChatStart.campaign.name, accountName: aiChatStart.campaign.accountName }}
+        campaign={{ id: aiChatStart.campaign.id, name: aiChatStart.campaign.name, accountName: aiChatStart.campaign.accountName, status: aiChatStart.campaign.status }}
         onClose={() => setAiChatStart(null)} onOpened={snapshot => handleAiChatOpened(aiChatStart.campaign, snapshot)} />}
       {viewingRelatedAutomation && createPortal(
         <div
