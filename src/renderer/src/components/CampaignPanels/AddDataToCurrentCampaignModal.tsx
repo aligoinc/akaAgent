@@ -18,6 +18,7 @@ import {
   type SnapshotDataGroupToCampaignResult
 } from '../../../../shared/types'
 import { getVietnamMobileCarrier, normalizeVietnamMobilePhone } from '../../../../shared/phone'
+import { describeBlockedRemoved } from '../../../../shared/campaignBlockedTargets'
 import {
   PAGE_INBOX_ALL_UNREACHABLE_MESSAGE,
   pageInboxUnreachableSkippedNote,
@@ -693,7 +694,9 @@ export default function AddDataToCurrentCampaignModal({
         result.skippedExistingCount > 0 ? `${result.skippedExistingCount} đã có trong chiến dịch` : '',
         result.skippedInvalidCount > 0 ? `${result.skippedInvalidCount} không hợp lệ` : ''
       ].filter(Boolean)
-      const skippedText = skippedParts.length > 0 ? ` Bỏ qua ${skippedParts.join(', ')}.` : ''
+      // Người tài khoản gửi đã chặn trên Zalo (V729): tiến trình chính bỏ khi ô "Không gửi tin đến Zalo đã bị tài khoản chặn" đang tích.
+      const skippedText = (skippedParts.length > 0 ? ` Bỏ qua ${skippedParts.join(', ')}.` : '')
+        + (result.skippedBlockedCount ? ` ${describeBlockedRemoved(result.skippedBlockedCount)}` : '')
       if (result.insertedCount === 0) {
         showAlert(`Không có data nào được thêm.${skippedText}`, 'error')
         return

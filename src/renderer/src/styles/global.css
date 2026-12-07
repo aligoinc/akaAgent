@@ -18316,6 +18316,20 @@ button.campaign-advanced-group-refresh.btn-icon:not(.btn) {
   font-style: italic;
 }
 
+.schedule-next-day-start {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.schedule-next-day-start .stepper-input {
+  width: 120px;
+}
+
 .schedule-hint-inline {
   color: var(--text-tertiary);
   font-size: 11px;

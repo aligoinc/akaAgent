@@ -17,6 +17,7 @@ function loadTs(rel) {
   return module.exports
 }
 const pass = loadTs('src/shared/campaignRecurringPass.ts')
+const nextDay = loadTs('src/shared/campaignNextDayStart.ts')
 const postBump = loadTs('src/shared/postBumpContent.ts')
 
 // ------------------------------------------------------------------------------------------------ ngẫu nhiên có hạt giống
@@ -84,8 +85,29 @@ const NOTES = {
   end: 'Chiến dịch đã hết ngày kết thúc',
   birthday: 'Chiến dịch chúc mừng sinh nhật không chạy bù qua ngày',
   newsfeed: 'Chiến dịch lướt newsfeed không chạy tiếp qua ngày',
-  singleDay: pass.SINGLE_DAY_STOP_CAMPAIGN_NOTE,
-  singleDayInput: pass.SINGLE_DAY_STOP_INPUT_NOTE
+  // Luật "có giờ dừng + không tích thì chỉ chạy ngày đầu" (24/11) đã bỏ ngày 04/12/2026: giữ hai câu cũ để bắt nếu còn nơi ghi.
+  singleDay: 'Đã dừng sau ngày đầu theo cài đặt: không chọn "hôm sau tiếp tục chạy theo thời gian hẹn giờ".',
+  singleDayInput: 'Chưa gửi vì chiến dịch chỉ chạy trong ngày đầu (không chọn "hôm sau tiếp tục")'
+}
+
+/**
+ * Luật "ngày mới chạy tiếp lúc X" viết lại độc lập (bản gốc src/shared/campaignNextDayStart.ts): số phút trong ngày của X, hoặc null
+ * = dùng giờ hẹn gốc (có tích, loại không dùng ô này, X từ 23:59, X không trước giờ dừng). X thiếu / sai = 08:00.
+ */
+const NEXT_DAY_EXCLUDED = new Set(['facebook_newsfeed_interaction', 'zalo_message_birthday', 'zalo_message_group_realtime', 'sms_send', 'voice_call'])
+function oracleClockSeconds(text) {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(String(text ?? '').trim())
+  if (!m || +m[1] > 23 || +m[2] > 59 || +(m[3] || 0) > 59) return null
+  return (+m[1] * 60 + +m[2]) * 60 + +(m[3] || 0)
+}
+function oracleNextDayStartMinute(c) {
+  if ((c.schedule_type || 'daily') !== 'daily' || c.continue_next_day === true || NEXT_DAY_EXCLUDED.has(c.action_id)) return null
+  const saved = typeof c.extra_settings?.nextDayStartTime === 'string' ? oracleClockSeconds(c.extra_settings.nextDayStartTime) : null
+  const minute = saved == null ? 8 * 60 : Math.floor(saved / 60)
+  if (minute >= 23 * 60 + 59) return null
+  const stop = hasStop(c) ? oracleClockSeconds(c.daily_stop_time) : null
+  if (stop != null && minute * 60 >= stop) return null
+  return minute
 }
 function noteKind(note) {
   if (note == null) return 'none'
@@ -113,7 +135,9 @@ function oracleMaintenance(caseItem, T) {
   const next = specNextRun(c, T, type === 'weekly' ? 14 : 370)
   if (next == null) { if (c.status === 'chờ xử lý') { c.status = 'tạm dừng'; c.note = NOTES.invalid } return out() }
   if (c.schedule_end_date != null && next > Date.parse(c.schedule_end_date)) { finalize(NOTES.end); c.schedule = iso(next); return out() }
-  const drain = vnTimeOfDayMs(next) >= (23 * 60 + 59) * 60e3
+  const startMinute = oracleNextDayStartMinute(c)
+  const dailyNext = startMinute == null ? next : T + startMinute * 60e3
+  const drain = vnTimeOfDayMs(dailyNext) >= (23 * 60 + 59) * 60e3
   if (c.status === 'chờ xử lý' && drain) { c.status = 'tạm dừng'; c.note = NOTES.drain; return out() }
   if (type === 'daily') {
     if (c.action_id === 'zalo_message_birthday' || c.action_id === 'facebook_newsfeed_interaction') {
@@ -122,13 +146,8 @@ function oracleMaintenance(caseItem, T) {
       return out()
     }
     if (c.status !== 'chờ xử lý') return out()
-    if (hasStop(c) && c.continue_next_day !== true && c.data_target_source_mode !== 'data_group') {
-      if (!live(inputs).some(i => i.status === 'hoàn thành')) { c.schedule = iso(next); c.note = null; return out() }
-      for (const i of inputs) if (!i.is_delete && i.status === 'chờ xử lý') { i.status = 'hoàn thành'; i.note = NOTES.singleDayInput }
-      c.status = 'hoàn thành'; c.note = NOTES.singleDay
-      return out()
-    }
-    if (c.continue_next_day === true) { c.schedule = iso(next); c.note = null } else c.note = null
+    // Có tích: giờ hẹn gốc. Không tích (trừ loại lưu "không tích" cố ý): lúc X. Nhắn group thời gian thực: giữ lịch như cũ.
+    if (c.continue_next_day === true || !NEXT_DAY_EXCLUDED.has(c.action_id)) { c.schedule = iso(dailyNext); c.note = null } else c.note = null
     return out()
   }
   if (SPECIAL_CLEAR.has(c.action_id)) {
@@ -203,7 +222,7 @@ const MONTH_BAD = ['', null, '1-31', '1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.
 const ACTIONS = ['zalo_message_phone', 'zalo_message_friend', 'zalo_message_group', 'zalo_message_group_member', 'zalo_add_group_member', 'zalo_join_group_link',
   'zalo_message_remarketing_customer', 'zalo_message_birthday', 'zalo_message_friend_recommendation', 'zalo_cancel_sent_friend_request',
   'facebook_group_post', 'facebook_timeline_post', 'facebook_comment_seeding', 'facebook_find_data_group', 'facebook_newsfeed_interaction', 'facebook_page_post',
-  'facebook_comment_seeding_post', 'facebook_message_uid']
+  'facebook_comment_seeding_post', 'facebook_message_uid', 'zalo_message_group_realtime']
 const STATUSES_GOOD = ['hoàn thành', 'chờ xử lý', 'tạm dừng']
 const STATUSES_BAD = ['đang chạy', 'lỗi', 'Hoàn thành', 'hoàn thành ', '', 'xyz']
 const STOPS = [null, '20:00:00', '19:00:00', '23:00:00', '23:59:00', '00:00:00', '08:00:00', '21:30:00', '12:00:00']
@@ -248,6 +267,9 @@ function synthCase(r, T, idx, bad) {
     daily_stop_time: r.pick(STOPS), continue_next_day: r.chance(0.6), refresh_data: r.chance(0.7),
     data_target_source_mode: bad && r.chance(0.05) ? 'data_group' : 'direct', extra_settings: {}, note: r.chance(0.3) ? 'ghi chú cũ' : null
   }
+  // Giờ chạy tiếp ở ngày mới (04/12/2026): thiếu, giờ thường, nửa đêm, sát / sau giờ dừng, 23:59 và giá trị sai.
+  const x = r.pick([undefined, undefined, '06:30', '00:00', '8:5', '07:59', '08:00', '19:00', '23:58', '23:59', '24:00', 'abc', 7, '12:00:30'])
+  if (x !== undefined) c.extra_settings = { nextDayStartTime: x }
   if (c.action_id === 'facebook_comment_seeding_post' && r.chance(0.5)) c.name = `${postBump.POST_BUMP_TARGET_NAME_PREFIX}A`
   return { key: `${bad ? 'bad' : 'syn'}-${idx}`, source: bad ? 'bad' : 'syn', c, inputs: randomInputs(r, bad) }
 }
@@ -340,7 +362,7 @@ function loadDesktopRepository(store) {
   const code = transpile(pickDeclarations(REPO, ['VIETNAM_TIME_ZONE', 'VIETNAM_UTC_OFFSET', 'vietnamDateTimeFormatter', 'vietnamWeekdayFormatter', 'pad2',
     'parseVietnamParts', 'makeVietnamDate', 'startOfVietnamDateKey', 'addVietnamDays', 'withVietnamTime', 'formatVietnamTimeForQuery',
     'isAtOrAfterDailyDrainTime', 'getVietnamWeekdayNumber', 'SCHEDULE_DAY_TOKEN', 'parseNumberList', 'resolveNextSchedule', 'isPastScheduleEnd',
-    'resolveNextRecurringRun', 'maintainCampaignSchedules']), false)
+    'resolveNextRecurringRun', 'resolveNextDayStartSchedule', 'maintainCampaignSchedules']), false)
   const campaignById = id => store.tables.auto_campaigns.find(r => r.id === id)
   const pendingOf = id => store.tables.auto_campaign_input_data.filter(r => r.campaign_id === id && !r.is_delete && r.status === 'chờ xử lý').length
   const finalize = async (id, note) => {
@@ -368,8 +390,8 @@ function loadDesktopRepository(store) {
     ZALO_MESSAGE_BIRTHDAY_ACTION_ID: 'zalo_message_birthday', NEWSFEED_INTERACTION_ACTION_ID: 'facebook_newsfeed_interaction',
     ZALO_MESSAGE_FRIEND_RECOMMENDATION_ACTION_ID: 'zalo_message_friend_recommendation', ZALO_CANCEL_SENT_FRIEND_REQUEST_ACTION_ID: 'zalo_cancel_sent_friend_request',
     clearZaloFriendRecommendationMaterializedExtra: x => x, clearZaloCancelSentFriendRequestMaterializedExtra: x => x, clearZaloBirthdayMaterializedExtra: x => x,
-    isRefreshablePassDone: pass.isRefreshablePassDone, isSingleDayStopCampaign: pass.isSingleDayStopCampaign,
-    SINGLE_DAY_STOP_INPUT_NOTE: pass.SINGLE_DAY_STOP_INPUT_NOTE, SINGLE_DAY_STOP_CAMPAIGN_NOTE: pass.SINGLE_DAY_STOP_CAMPAIGN_NOTE
+    isRefreshablePassDone: pass.isRefreshablePassDone,
+    campaignUsesNextDayStart: nextDay.campaignUsesNextDayStart, resolveNextDayStartTime: nextDay.resolveNextDayStartTime
   }
   return new Function(...Object.keys(scope), `${code}; return { maintainCampaignSchedules, resolveNextRecurringRun }`)(...Object.values(scope))
 }

@@ -1,10 +1,87 @@
+import { isPlaceholderPersonName, splitPersonName, type PersonNameParts } from './personName'
+
+/**
+ * Nguồn tên cho #{FIRST_NAME} / #{LAST_NAME} / #{MIDDLE_NAME}: 'input_first' (theo SĐT, email, SMS: tên trong file trước) hoặc
+ * 'target_first' (theo UID: tên Zalo thật, rồi tên hiển thị, rồi tên trong file). Không truyền thì tự chọn: data có UID là
+ * 'target_first', còn lại 'input_first'.
+ */
+export type CampaignNameSource = 'input_first' | 'target_first'
+export const CAMPAIGN_NAME_TOKENS = ['FIRST_NAME', 'LAST_NAME', 'MIDDLE_NAME'] as const
+const NAME_TOKEN_PATTERN = /#\{(FIRST_NAME|LAST_NAME|MIDDLE_NAME)\}/
+/** Facebook nhận biến viết thường / có dấu cách như #{FULL_NAME} của Facebook ("#{ first_name }"). */
+const LOOSE_NAME_TOKEN_PATTERN = /#\{\s*(FIRST_NAME|LAST_NAME|MIDDLE_NAME)\s*\}/i
+const EMPTY_NAME_MARK = '\u0000'
+
+/** Chọn tên để tách: bỏ ô trống và tên giữ chỗ (SĐT / UID dùng tạm làm tên hiển thị, email, link, "Khách hàng 05872"). */
+export function pickCampaignPersonName(
+  inputData: Record<string, unknown> | undefined,
+  target: { displayName?: string; originalName?: string } | null | undefined,
+  nameSource?: CampaignNameSource
+): string {
+  const inputName = String(inputData?.name ?? '').trim()
+  const source = nameSource || (String(inputData?.uid ?? '').trim() ? 'target_first' : 'input_first')
+  const candidates = source === 'input_first'
+    ? [inputName, target?.originalName, target?.displayName]
+    : [target?.originalName, target?.displayName, inputName]
+  for (const candidate of candidates) {
+    const text = String(candidate ?? '').trim()
+    if (text && !isPlaceholderPersonName(text)) return text
+  }
+  return ''
+}
+
+/** Có dùng biến Tên / Họ / Tên đệm không (để chặn bộ chạy cũ, chặn kênh không hỗ trợ). */
+export function hasCampaignNameTokens(value: unknown): boolean {
+  return NAME_TOKEN_PATTERN.test(typeof value === 'string' ? value : JSON.stringify(value ?? ''))
+}
+
+/**
+ * Điền Tên / Họ / Tên đệm. Biến rỗng thì gộp cả đoạn dấu cách quanh nó: đoạn có dấu cách ở cả hai bên còn một dấu cách
+ * ("Chào anh #{MIDDLE_NAME} An" -> "Chào anh An"), còn lại bỏ hết ("Chào anh #{FIRST_NAME}!" -> "Chào anh!").
+ * `loose`: nhận cả biến viết thường / có dấu cách (Facebook).
+ */
+export function fillCampaignNameTokens(text: string, parts: PersonNameParts, options?: { loose?: boolean }): string {
+  const pattern = options?.loose ? LOOSE_NAME_TOKEN_PATTERN : NAME_TOKEN_PATTERN
+  if (!pattern.test(text)) return text
+  const value = (token: string): string => (token === 'FIRST_NAME' ? parts.first : token === 'LAST_NAME' ? parts.last : parts.middle) || EMPTY_NAME_MARK
+  const filled = text.replace(new RegExp(pattern.source, options?.loose ? 'gi' : 'g'), (_, token: string) => value(token.toUpperCase()))
+  if (filled.indexOf(EMPTY_NAME_MARK) < 0) return filled
+  const out: string[] = []
+  let index = 0
+  while (index < filled.length) {
+    const char = filled[index]
+    if (char !== ' ' && char !== EMPTY_NAME_MARK) {
+      let end = index + 1
+      while (end < filled.length && filled[end] !== ' ' && filled[end] !== EMPTY_NAME_MARK) end += 1
+      out.push(filled.slice(index, end))
+      index = end
+      continue
+    }
+    let end = index
+    let hasMark = false
+    while (end < filled.length && (filled[end] === ' ' || filled[end] === EMPTY_NAME_MARK)) {
+      if (filled[end] === EMPTY_NAME_MARK) hasMark = true
+      end += 1
+    }
+    if (!hasMark) out.push(filled.slice(index, end))
+    else if (filled[index] === ' ' && filled[end - 1] === ' ') out.push(' ')
+    index = end
+  }
+  return out.join('')
+}
+
 /** Shared Zalo/Email token semantics. Formatting and opt-out adapters wrap text nodes. */
 export function renderCampaignTemplateText(
   template: unknown,
   inputData: Record<string, unknown> | undefined,
   target: { displayName?: string; originalName?: string; phone?: string; gender?: unknown } | null | undefined,
   businessNow: Date | undefined,
-  options: { spin: (text: string) => string; phone: (...values: unknown[]) => string; afterSpin?: (text: string) => string }
+  options: {
+    spin: (text: string) => string
+    phone: (...values: unknown[]) => string
+    afterSpin?: (text: string) => string
+    nameSource?: CampaignNameSource
+  }
 ): string {
     const raw = options.spin(String(template ?? ''))
     if (!raw) return ''
@@ -57,5 +134,6 @@ export function renderCampaignTemplateText(
       .replace(/#\{INFO3\}/g, getInput('info3'))
       .replace(/#\{INFO4\}/g, getInput('info4'))
       .replace(/#\{INFO5\}/g, getInput('info5'))
-    return rendered
+    if (!NAME_TOKEN_PATTERN.test(rendered)) return rendered
+    return fillCampaignNameTokens(rendered, splitPersonName(pickCampaignPersonName(input, target, options.nameSource)))
 }

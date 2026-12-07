@@ -36,7 +36,9 @@ export function uidAccountGuardApplies(actionId: unknown, dataTargetSourceMode?:
   return mode === 'direct'
 }
 
-const GUARD_SPACE = new RegExp('[\\s\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+', 'g')
+// Production (locale en_US.UTF-8) còn coi U+001C–U+001F và U+0085 là khoảng trắng trong \s của hàm DB; \s của JavaScript thì không
+// (đo 07/12/2026: mọi code point chèn giữa hai chữ số). Thiếu thì một Zalo ID có các ký tự này bị DB và Web / Desktop chuẩn hoá khác nhau.
+const GUARD_SPACE = new RegExp('[\\s\\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+', 'g')
 
 /** Như private.aka_agent_uid_guard_norm: bỏ mọi khoảng trắng (cả khoảng trắng Unicode, zero-width space) và một đuôi "_0". */
 export function normalizeGuardUid(value: unknown): string | null {

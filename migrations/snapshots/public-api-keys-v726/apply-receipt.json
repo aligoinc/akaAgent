@@ -1,0 +1,55 @@
+{
+  "migration": "migration_v726_public_api_tokens",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"apply luôn đi xong rồi merge\" (07/12/2026, giữa giờ làm việc; anh bỏ luật apply ngoài giờ cho lần này)",
+  "file": "migrations/migration_v726_public_api_tokens.sql",
+  "file_md5": "b083ca28027f2041357f2481eebff3c5",
+  "rollback_file": "migrations/rollback_v726_public_api_tokens.sql",
+  "rollback_md5": "9589c6b18aa7728d3bc188b5b75df7a7",
+  "checks_before": {
+    "local_smoke": "CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/public-api-keys/v726-smoke.cjs: 12/12 (chạy lại sau khi đưa nhánh lên trên dev_3 e2f55de2)",
+    "web_api_e2e": "akaAgentWebApp scripts/public-api-keys/api-db-e2e.mts: 12/12 (Fastify + supabase-js -> máy chủ thay PostgREST -> PostgreSQL 17 đã chạy V726, quyền mặc định của Supabase như production)",
+    "prod_read_only_07_12": "sổ chưa có V726 (đã có V724, V725, V727, V728); chưa có bảng / hàm / dòng cài đặt nào của V726; các cột hàm dùng đều có"
+  },
+  "apply": {
+    "at_vn": "2026-12-07 15:24:47 – 15:24:49",
+    "method": "node scripts/make-migration-ledger-apply.cjs (dòng sổ chèn trước COMMIT, cùng giao dịch) rồi supabase db query --linked --workdir <akaAgent> -f",
+    "ledger_version": "20261207082447",
+    "ledger_statements_md5": "b083ca28027f2041357f2481eebff3c5",
+    "do_not_reapply": true
+  },
+  "postflight_15_26_vn": {
+    "tables": {
+      "auto_public_api_tokens": "RLS bật, 0 dòng",
+      "auto_public_api_organization_usage": "RLS bật, 0 dòng"
+    },
+    "functions_def_md5": {
+      "aka_agent_control_public_api_tokens(bigint,bigint,text,jsonb)": "8623ecde4af6c71a6f656d739898cb3a",
+      "aka_agent_public_api_authenticate(text,text,text,integer,integer)": "31a0d2cace8e33bf7aceb9797d5593ee",
+      "aka_agent_public_api_consume_rows(bigint,integer,integer)": "fb18ebf941e75875fb3f03a525bb6c46"
+    },
+    "functions_attrs": "SECURITY DEFINER, chủ postgres",
+    "privileges": {
+      "service_role": "bảng, sequence, cả 3 hàm",
+      "anon / authenticated / aka_agent_desktop / aka_agent_chat_api": "không có quyền nào trên bảng, sequence, hàm"
+    },
+    "settings": {
+      "public_api.limits": "{\"orgReadPerMinute\":300,\"orgWritePerMinute\":120,\"orgRowsPerHour\":100000,\"invalidTokenPerIpPerMinute\":20}",
+      "public_api.legacy_username_organizations": "[]"
+    },
+    "smoke_invalid_token": "aka_agent_public_api_authenticate với selector giả trả {\"status\":\"invalid\"}, không ghi dòng nào"
+  },
+  "postgrest_reload": {
+    "notify_received_utc": "08:24:48",
+    "schema_cache_queried_ms": 7669.2,
+    "edge_5xx_08_24_00_to_08_26_00_utc": 1,
+    "edge_5xx_detail": "08:24:49 UTC rpc/aka_agent_engine_claim_target_v1 của một máy Desktop, 500 sau 3,3 giây (trần 3 giây của Desktop, lõi engine tự thử lại)",
+    "edge_503": 0,
+    "requests_over_1s_per_10s_utc": { "08:24:30": 0, "08:24:40": 176, "08:24:50": 295, "08:25:00": 0 },
+    "p50_ms": "47–51 -> 71 (08:24:50) -> 48–53"
+  },
+  "after": {
+    "public_api_data_group_pushes_since_01_12": "chỉ tổ chức 2342: 5 lượt ngày 02/12, 1 lượt ngày 04/12, không lượt nào sau đó (auto_data_ingest_batches kind = api, request_id like public:data-group:%)",
+    "not_done": "chưa deploy API / Web (akaAgentWebApp #388); tổ chức 2342 chưa có khoá và chưa nằm trong public_api.legacy_username_organizations nên bản Web mới sẽ trả 401 cho họ"
+  }
+}

@@ -1,6 +1,7 @@
 // Ba lỗi hẹn giờ khách báo 24/11/2026 (anh duyệt phương án "Vậy hãy thực thi phương án"):
-//  - Ca 1: hằng ngày, có giờ dừng, không tích "hôm sau tiếp tục" → chạy tiếp từ 00:00. Nay: chỉ chạy ngày đầu, bảo trì đầu ngày
-//    đóng data còn lại và hoàn thành; chưa chạy data nào thì hẹn giờ chạy hôm nay. Không giờ dừng thì giữ như cũ.
+//  - Ca 1: hằng ngày, không tích "hôm sau tiếp tục" → chạy tiếp từ 00:00. Từ 04/12/2026 (anh chốt, src/shared/campaignNextDayStart.ts):
+//    ngày mới chạy tiếp lúc X (extra_settings.nextDayStartTime, mặc định 08:00), có giờ dừng hay không; không còn luật "có giờ dừng thì
+//    chỉ chạy ngày đầu, đóng data còn lại" của 24/11. Nhắn group thời gian thực (lưu "không tích" cố ý) giữ lịch như cũ.
 //  - Ca 2: lịch tuần / tháng làm mới data chạy xong trong ngày → "hoàn thành". Nay: đặt lại data, hẹn ngày chạy kế.
 //  - Ca 3: lịch tuần / tháng có data "tạm dừng" (mã Zalo 161) → bảo trì không bao giờ làm mới data. Nay: "tạm dừng" coi như xong.
 // Hàm thật maintainCampaignSchedules (campaignRepository.ts) và hàm thật của bộ lập lịch chạy với kho giả trong bộ nhớ.
@@ -22,6 +23,7 @@ function loadTs(rel) {
   return module.exports
 }
 const pass = loadTs('src/shared/campaignRecurringPass.ts')
+const nextDay = loadTs('src/shared/campaignNextDayStart.ts')
 const postBump = loadTs('src/shared/postBumpContent.ts')
 
 /** Lấy nguyên văn các khai báo cấp module (hàm, hằng) theo tên trong một file TS. */
@@ -51,13 +53,23 @@ check('isRefreshablePassDone: tạm dừng coi như xong, cần ít nhất một
   assert.equal(f([]), false)
   assert.equal(f([{ status: 'hoàn thành' }, { status: 'chờ xử lý', isDelete: true }]), true, 'dòng đã xoá bỏ qua')
 })
-check('isSingleDayStopCampaign / isRecurringRefreshCampaign', () => {
-  assert.equal(pass.isSingleDayStopCampaign({ scheduleType: 'daily', continueNextDay: false, dailyStopTime: '20:00:00' }), true)
-  assert.equal(pass.isSingleDayStopCampaign({ continueNextDay: false, dailyStopTime: '20:00' }), true, 'thiếu loại lịch = hằng ngày')
-  assert.equal(pass.isSingleDayStopCampaign({ scheduleType: 'daily', continueNextDay: true, dailyStopTime: '20:00' }), false)
-  assert.equal(pass.isSingleDayStopCampaign({ scheduleType: 'daily', continueNextDay: false, dailyStopTime: null }), false, 'không giờ dừng: như cũ')
-  assert.equal(pass.isSingleDayStopCampaign({ scheduleType: 'daily', continueNextDay: false, dailyStopTime: '  ' }), false)
-  assert.equal(pass.isSingleDayStopCampaign({ scheduleType: 'weekly', continueNextDay: false, dailyStopTime: '20:00' }), false)
+check('resolveNextDayStartTime / isRecurringRefreshCampaign', () => {
+  const r = c => nextDay.resolveNextDayStartTime({ scheduleType: 'daily', continueNextDay: false, actionId: 'zalo_message_phone', ...c })
+  assert.equal(r({}), '08:00', 'chưa lưu X: 08:00')
+  assert.equal(r({ dailyStopTime: '20:00:00' }), '08:00', 'có giờ dừng: vẫn chạy tiếp lúc X')
+  assert.equal(r({ extraSettings: { nextDayStartTime: '6:30' } }), '06:30')
+  assert.equal(r({ extraSettings: { nextDayStartTime: '00:00' } }), '00:00', 'khách muốn chạy nửa đêm')
+  assert.equal(r({ extraSettings: { nextDayStartTime: 'abc' } }), '08:00', 'X sai: 08:00')
+  assert.equal(r({ dailyStopTime: '07:00:00' }), null, 'X mặc định không trước giờ dừng: giờ hẹn gốc')
+  assert.equal(r({ extraSettings: { nextDayStartTime: '23:59' } }), null, '23:59: giờ hẹn gốc')
+  assert.equal(r({ continueNextDay: true }), null, 'có tích: giờ hẹn gốc')
+  assert.equal(r({ scheduleType: 'weekly' }), null)
+  assert.equal(r({ actionId: 'zalo_message_group_realtime' }), null, 'group thời gian thực không dùng')
+  assert.equal(nextDay.campaignUsesNextDayStart({ continueNextDay: null, actionId: 'zalo_message_phone' }), true, 'thiếu loại lịch = hằng ngày')
+  assert.equal(nextDay.nextDayStartError('08:00', '08:00'), nextDay.NEXT_DAY_START_BEFORE_STOP_ERROR)
+  assert.equal(nextDay.nextDayStartError('07:59', '08:00:00'), null)
+  assert.equal(nextDay.nextDayStartError('23:59', null), nextDay.NEXT_DAY_START_DRAIN_ERROR)
+  assert.equal(nextDay.nextDayStartError('', null), nextDay.NEXT_DAY_START_REQUIRED_ERROR)
   assert.equal(pass.isRecurringRefreshCampaign({ scheduleType: 'weekly', refreshData: true }), true)
   assert.equal(pass.isRecurringRefreshCampaign({ scheduleType: 'monthly', refreshData: true }), true)
   assert.equal(pass.isRecurringRefreshCampaign({ scheduleType: 'weekly', refreshData: false }), false)
@@ -124,7 +136,7 @@ function loadMaintenance(store) {
   const helpers = pickDeclarations(REPO, ['VIETNAM_TIME_ZONE', 'VIETNAM_UTC_OFFSET', 'vietnamDateTimeFormatter', 'vietnamWeekdayFormatter', 'pad2',
     'parseVietnamParts', 'makeVietnamDate', 'startOfVietnamDateKey', 'addVietnamDays', 'withVietnamTime', 'formatVietnamTimeForQuery',
     'isAtOrAfterDailyDrainTime', 'getVietnamWeekdayNumber', 'SCHEDULE_DAY_TOKEN', 'parseNumberList', 'resolveNextSchedule', 'isPastScheduleEnd',
-    'resolveNextRecurringRun', 'maintainCampaignSchedules'])
+    'resolveNextRecurringRun', 'resolveNextDayStartSchedule', 'maintainCampaignSchedules'])
   const code = transpile(helpers, false)
   const scope = {
     client: store.client, requireCurrentUser: () => ({ staffId: 1, organizationId: 1 }), mapCampaignFromDB: store.map,
@@ -136,8 +148,8 @@ function loadMaintenance(store) {
     ZALO_MESSAGE_BIRTHDAY_ACTION_ID: 'zalo_message_birthday', NEWSFEED_INTERACTION_ACTION_ID: 'facebook_newsfeed_interaction',
     ZALO_MESSAGE_FRIEND_RECOMMENDATION_ACTION_ID: 'zalo_message_friend_recommendation', ZALO_CANCEL_SENT_FRIEND_REQUEST_ACTION_ID: 'zalo_cancel_sent_friend_request',
     clearZaloFriendRecommendationMaterializedExtra: x => x, clearZaloCancelSentFriendRequestMaterializedExtra: x => x, clearZaloBirthdayMaterializedExtra: x => x,
-    isRefreshablePassDone: pass.isRefreshablePassDone, isSingleDayStopCampaign: pass.isSingleDayStopCampaign,
-    SINGLE_DAY_STOP_INPUT_NOTE: pass.SINGLE_DAY_STOP_INPUT_NOTE, SINGLE_DAY_STOP_CAMPAIGN_NOTE: pass.SINGLE_DAY_STOP_CAMPAIGN_NOTE
+    isRefreshablePassDone: pass.isRefreshablePassDone,
+    campaignUsesNextDayStart: nextDay.campaignUsesNextDayStart, resolveNextDayStartTime: nextDay.resolveNextDayStartTime
   }
   return new Function(...Object.keys(scope), `${code}; return { maintainCampaignSchedules, resolveNextRecurringRun }`)(...Object.values(scope))
 }
@@ -151,30 +163,47 @@ const campaignRow = (id, more = {}) => ({ id, name: `C${id}`, action_id: 'zalo_m
 let inputId = 1000
 const inputs = (campaignId, statuses) => statuses.map(status => ({ id: ++inputId, campaign_id: campaignId, status, note: '', is_delete: false }))
 
-check('ca 1: có giờ dừng, không tích, đã chạy data → đóng data còn lại kèm ghi chú, hoàn thành', async () => {
-  const c = campaignRow(1, { daily_stop_time: '20:00:00', continue_next_day: false, schedule: '2026-11-24T12:00:00.000Z' })
+const AT_0800 = '2026-11-25T01:00:00.000Z' // 08:00 25/11 VN
+check('ca 1: có giờ dừng, không tích, đã chạy data → hôm nay chạy tiếp lúc 08:00, không đóng data nào', async () => {
+  const c = campaignRow(1, { daily_stop_time: '20:00:00', continue_next_day: false, schedule: '2026-11-24T12:00:00.000Z',
+    original_schedule: '2026-11-24T07:00:00.000Z', note: 'ghi chú hôm qua' })
   const store = fakeStore([c], inputs(1, ['hoàn thành', 'hoàn thành', 'chờ xử lý', 'chờ xử lý', 'tạm dừng']))
   await loadMaintenance(store).maintainCampaignSchedules(TODAY)
-  assert.deepEqual([c.status, c.note], ['hoàn thành', pass.SINGLE_DAY_STOP_CAMPAIGN_NOTE])
-  assert.deepEqual(store.inputs.map(r => r.status), ['hoàn thành', 'hoàn thành', 'hoàn thành', 'hoàn thành', 'tạm dừng'])
-  assert.deepEqual(store.inputs.slice(2, 4).map(r => r.note), [pass.SINGLE_DAY_STOP_INPUT_NOTE, pass.SINGLE_DAY_STOP_INPUT_NOTE])
-  assert.equal(store.inputs[0].note, '', 'data đã gửi giữ ghi chú cũ')
+  assert.deepEqual([c.status, c.schedule, c.note], ['chờ xử lý', AT_0800, null])
+  assert.deepEqual(store.inputs.map(r => r.status), ['hoàn thành', 'hoàn thành', 'chờ xử lý', 'chờ xử lý', 'tạm dừng'])
+  assert.ok(store.inputs.every(r => r.note === ''), 'không ghi chú data nào')
 })
-check('ca 1: có giờ dừng, không tích, chưa chạy data nào (app tắt ngày đầu) → hẹn giờ chạy hôm nay', async () => {
-  const c = campaignRow(2, { daily_stop_time: '20:00:00', continue_next_day: false })
-  const store = fakeStore([c], inputs(2, ['chờ xử lý', 'chờ xử lý']))
+check('ca 1: không giờ dừng + không tích → hôm nay 08:00 (không chạy nửa đêm); X đã lưu → hôm nay lúc X; có tích → giờ hẹn gốc', async () => {
+  const a = campaignRow(3, { continue_next_day: false, original_schedule: '2026-11-24T07:00:00.000Z' })
+  const b = campaignRow(4, { continue_next_day: true, daily_stop_time: '20:00:00', extra_settings: { nextDayStartTime: '06:30' } })
+  const d = campaignRow(8, { continue_next_day: false, extra_settings: { nextDayStartTime: '6:30' } })
+  const e = campaignRow(9, { continue_next_day: false, extra_settings: { nextDayStartTime: '00:00' } })
+  const store = fakeStore([a, b, d, e], [...inputs(3, ['hoàn thành', 'chờ xử lý']), ...inputs(4, ['hoàn thành', 'chờ xử lý'])])
   await loadMaintenance(store).maintainCampaignSchedules(TODAY)
-  assert.deepEqual([c.status, c.schedule], ['chờ xử lý', '2026-11-25T01:00:00.000Z'])
-  assert.deepEqual(store.inputs.map(r => r.status), ['chờ xử lý', 'chờ xử lý'])
-})
-check('ca 1: không giờ dừng + không tích → giữ lịch cũ (chạy liên tục như trước); có tích → hẹn giờ hôm nay', async () => {
-  const a = campaignRow(3, { continue_next_day: false })
-  const b = campaignRow(4, { continue_next_day: true, daily_stop_time: '20:00:00' })
-  const store = fakeStore([a, b], [...inputs(3, ['hoàn thành', 'chờ xử lý']), ...inputs(4, ['hoàn thành', 'chờ xử lý'])])
-  await loadMaintenance(store).maintainCampaignSchedules(TODAY)
-  assert.deepEqual([a.status, a.schedule], ['chờ xử lý', OLD])
-  assert.deepEqual([b.status, b.schedule], ['chờ xử lý', '2026-11-25T01:00:00.000Z'])
+  assert.deepEqual([a.status, a.schedule], ['chờ xử lý', AT_0800], 'không lưu X: 08:00 dù giờ hẹn gốc 14:00')
+  assert.deepEqual([b.status, b.schedule], ['chờ xử lý', AT_0800], 'có tích: giờ hẹn gốc 08:00, bỏ qua X')
+  assert.equal(d.schedule, '2026-11-24T23:30:00.000Z', '06:30 25/11 VN')
+  assert.equal(e.schedule, '2026-11-24T17:00:00.000Z', '00:00 25/11 VN: khách tự chọn chạy nửa đêm')
   assert.equal(store.inputs.filter(r => r.status === 'chờ xử lý').length, 2, 'không đóng data nào')
+})
+check('ca 1: X không trước giờ dừng / 23:59 → giờ hẹn gốc; giờ hẹn gốc 23:59 mà dùng X → không tạm dừng', async () => {
+  const a = campaignRow(10, { continue_next_day: false, daily_stop_time: '07:00:00', original_schedule: '2026-11-24T00:00:00.000Z' })
+  const b = campaignRow(11, { continue_next_day: false, extra_settings: { nextDayStartTime: '23:59' } })
+  const c = campaignRow(12, { continue_next_day: false, original_schedule: '2026-11-24T16:59:00.000Z', schedule: '2026-11-24T16:59:00.000Z' })
+  const store = fakeStore([a, b, c], [])
+  await loadMaintenance(store).maintainCampaignSchedules(TODAY)
+  assert.equal(a.schedule, '2026-11-25T00:00:00.000Z', 'giờ dừng 07:00 ≤ X 08:00: giờ hẹn gốc 07:00')
+  assert.equal(b.schedule, AT_0800, 'X 23:59: giờ hẹn gốc 08:00')
+  assert.deepEqual([c.status, c.schedule], ['chờ xử lý', AT_0800], 'giờ hẹn gốc 23:59, X 08:00')
+})
+check('ca 1: nhắn group thời gian thực / nhóm data', async () => {
+  const realtime = campaignRow(13, { action_id: 'zalo_message_group_realtime', continue_next_day: false, daily_stop_time: '20:00:00', note: 'x' })
+  const group = campaignRow(14, { continue_next_day: false, data_target_source_mode: 'data_group' })
+  const store = fakeStore([realtime, group], inputs(13, ['hoàn thành', 'chờ xử lý']))
+  await loadMaintenance(store).maintainCampaignSchedules(TODAY)
+  assert.deepEqual([realtime.status, realtime.schedule, realtime.note], ['chờ xử lý', OLD, null], 'group thời gian thực: giữ lịch như cũ, không đóng data')
+  assert.equal(store.inputs.filter(r => r.status === 'chờ xử lý').length, 1)
+  assert.equal(group.schedule, AT_0800, 'nhóm data không tích: cũng chạy tiếp lúc X')
 })
 check('ca 3: lịch tuần làm mới data, có dòng tạm dừng (161) → làm mới, dòng tạm dừng giữ nguyên', async () => {
   const c = campaignRow(5, { schedule_type: 'weekly', schedule_week_days: '2,3,4,5,6,7', refresh_data: true, status: 'hoàn thành' })

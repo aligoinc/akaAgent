@@ -22,7 +22,7 @@ import { splitFormattedContentVariants, supportsFormattedContent, transformForma
 import { convertHtmlToZaloMessage, type ZaloStyledText } from '../content/zaloFormattedContent.js'
 import { searchZaloPhone, type PhoneSearchAttempt, type PhoneSearchLimitScope } from '../content/zaloPhoneSearch.js'
 import {
-  firstString, mergeZaloProfileTarget, preparationFailure, renderZaloTemplateText, templateUsesDatabaseDate, zaloFailure, zaloTargetFromFoundUser,
+  firstString, mergeZaloProfileTarget, preparationFailure, renderZaloTemplateText, zaloNameSource, templateUsesDatabaseDate, zaloFailure, zaloTargetFromFoundUser,
   zaloTargetFromInput, zaloTargetLabel, type ZaloFoundUser, type ZaloResolvedTarget
 } from './common.js'
 import {
@@ -444,6 +444,7 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
   const labelOf = uidType ? zaloUidTargetLabel : zaloMessagePhoneTargetLabel
   // Thao tác nhắn tin của loại: người lạ (SĐT, thành viên nhóm, khách cũ), bạn bè, hoặc group.
   const groupType = campaign.actionId === ZALO_MESSAGE_GROUP
+  const nameSource = zaloNameSource(campaign.actionId)
   const messageAction = groupType ? ZALO_MESSAGE_GROUP : uidType?.messageAction ?? MESSAGE_STRANGER
   const messageName = groupType ? NAME_MESSAGE_GROUP : uidType?.messageName ?? NAME_MESSAGE
   const messageOn = groupType || uidType?.friendMessage === true || extra.enableMessage === true
@@ -764,10 +765,10 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
         const state: StopMessagesRenderState = { hasToken: false }
         const optOut = { linkId, enabled: linkEnabled, state }
         if (formatted) {
-          const html = transformFormattedContentText(raw, text => renderZaloTemplateText(text, inputData(ctx), target, businessNow, optOut))
+          const html = transformFormattedContentText(raw, text => renderZaloTemplateText(text, inputData(ctx), target, businessNow, optOut, nameSource))
           return appendStopMessagesFooter(convertHtmlToZaloMessage(html), linkId, linkEnabled, state.hasToken)
         }
-        const rendered = renderZaloTemplateText(raw, inputData(ctx), target, businessNow, optOut)
+        const rendered = renderZaloTemplateText(raw, inputData(ctx), target, businessNow, optOut, nameSource)
         const out = appendStopMessagesFooter(rendered, linkId, linkEnabled, state.hasToken)
         return typeof out === 'string' ? out : out.msg
       }
@@ -939,7 +940,7 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
       // Như zaloSendPhoneFriendRequest: dựng mẫu không có link từ chối, cắt 150 ký tự.
       const build = async (raw: string): Promise<string> => {
         const businessNow = templateUsesDatabaseDate(raw) ? await port.businessNow(ctx) : undefined
-        return renderZaloTemplateText(raw, inputData(ctx), target, businessNow).slice(0, FRIEND_REQUEST_MAX_LENGTH)
+        return renderZaloTemplateText(raw, inputData(ctx), target, businessNow, undefined, nameSource).slice(0, FRIEND_REQUEST_MAX_LENGTH)
       }
       const prepared = await prepare(ctx, ADD_FRIEND, extra.friendRequestMessage, build)
       if (!prepared.ok) return preparationFailure(prepared.cause, { target })

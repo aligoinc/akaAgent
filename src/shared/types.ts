@@ -686,6 +686,8 @@ export interface CampaignExtraSettings {
   zaloFriendTagAutoAddEnabled?: boolean
   zaloFriendSourceTagNames?: string[]
   zaloFriendDataMaterializedAt?: string | null
+  /** V729: "Không gửi tin đến Zalo đã bị tài khoản chặn"; thiếu khoá = đang tích, chỉ false là bỏ tích. */
+  zaloSkipBlockedByAccount?: boolean
   zaloFriendMaterializedCount?: number
   zaloFriendBlocklistEnabled?: boolean
   zaloFriendBlocklistId?: number | null
@@ -743,6 +745,8 @@ export interface CampaignExtraSettings {
   findDataRerunAfterHours?: number
   multiDailyTimeSlotsEnabled?: boolean // Profile/page/Zalo friend/group: chạy nhiều khung giờ trong cùng ngày
   multiDailyTimeSlots?: string         // Danh sách HH:mm, cách nhau bởi dấu phẩy
+  /** Hàng ngày, không tích "hôm sau tiếp tục": ngày mới chạy tiếp lúc giờ này ("HH:mm", thiếu = 08:00; src/shared/campaignNextDayStart.ts). */
+  nextDayStartTime?: string
   zaloShareRepeatEnabled?: boolean     // Zalo friend/group gửi dạng chia sẻ: gửi xong thì gửi lặp lại sau x phút (src/shared/zaloShareRepeat.ts)
   zaloShareRepeatAfterMinutes?: number // Số phút nghỉ, tính từ lúc hoàn thành lượt trước (5–1439)
   /** "Lặp lại sau khi chạy xong" (src/shared/campaignRepeat.ts): cài đặt trên form, lưu ở extra_settings; bộ chạy chưa đọc. */
@@ -1239,6 +1243,8 @@ export interface AddCampaignInputDataRowsResult {
   skippedBatchDuplicateCount: number
   skippedExistingCount: number
   skippedInvalidCount: number
+  /** Người tài khoản gửi đã chặn trên Zalo (V729), tiến trình chính bỏ trước khi ghi. */
+  skippedBlockedCount?: number
 }
 
 // Status cho campaign_details là open-ended để Zalo có thể lưu trạng thái như
@@ -2357,8 +2363,23 @@ export interface CampaignDataGroupSource {
   stoppedAt?: string | null
   stopReason?: string | null
   lastIngestAt?: string | null
+  /** V723: ngày cuối cùng (giờ Việt Nam, yyyy-mm-dd) nhận data mới; null = chiến dịch tạo trước V723. */
+  syncEndDate?: string | null
+  /** V723: bỏ tích "Liên tục đồng bộ" lúc tạo, chỉ lấy data đang có trong nhóm. */
+  syncOnce?: boolean
   createdAt?: string
   updatedAt?: string
+}
+
+/** V723: đặt / đổi đồng bộ Nhóm data (aka_agent_set_campaign_data_group_sync). */
+export interface SetCampaignDataGroupSyncRequest {
+  campaignId: number
+  enabled: boolean
+  /** yyyy-mm-dd (giờ Việt Nam); null khi bỏ tích. */
+  endDate: string | null
+  /** true ngay sau khi gắn nguồn lúc tạo; false ở form Sửa / hộp bật lại. */
+  initial: boolean
+  requestId: string
 }
 
 export interface BindCampaignDataGroupSourceRequest {
@@ -3628,6 +3649,8 @@ export const IPC_EVENTS = {
   NOTIFICATION_CENTER_UNREAD_COUNT: 'notification-center:unread-count',
   NOTIFICATION_CENTER_DEVICE_SET_ENABLED: 'notification-center:device:set-enabled',
   NOTIFICATION_CENTER_DEVICE_UNREGISTER: 'notification-center:device:unregister',
+  /** V728: khách bấm thông báo nổi / nút trong chi tiết thông báo (ghi tương tác, không chờ). */
+  NOTIFICATION_CENTER_EVENT: 'notification-center:event',
 
   // App Notifications
   APP_NOTIFICATION_GET_ACTIVE: 'app-notification:get-active',
@@ -3749,6 +3772,7 @@ export const IPC_EVENTS = {
   CAMPAIGN_DATA_GROUP_SOURCE_GET: 'campaign:data-group-source:get',
   CAMPAIGN_DATA_GROUP_SOURCE_STOP: 'campaign:data-group-source:stop',
   CAMPAIGN_DATA_GROUP_SOURCE_REACTIVATE: 'campaign:data-group-source:reactivate',
+  CAMPAIGN_DATA_GROUP_SOURCE_SET_SYNC: 'campaign:data-group-source:set-sync',
   CAMPAIGN_DATA_GROUP_SNAPSHOT_ADD: 'campaign:data-group-snapshot:add',
   CAMPAIGN_CREATION_BUNDLE_CREATE: 'campaign:creation-bundle:create',
   AKABIZ_CONTACT_TAGS_LIST: 'contacts:akabiz-tags:list',

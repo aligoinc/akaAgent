@@ -4,6 +4,8 @@ Anh duyệt phương án ngày 24/11/2026 ("Vậy hãy thực thi phương án")
 
 **Đổi số 25/11/2026:** migration của engine v2 lúc viết mang số V648; sổ production đã có `migration_v648_notification_email_opt_out` (akaAgentWebApp, apply 21:57 VN 24/11) và V649, nên đổi thành **V650** theo yêu cầu ("Đổi số V650"). Chỉ đổi số: thân hàm mới giữ md5 `9b29fe98…`, cách gỡ không đổi. Các mục dưới đã ghi số mới.
 
+**Ca 1 đổi ngày 04/12/2026:** luật "có giờ dừng + không tích thì chỉ chạy ngày đầu, đóng data còn lại" đã bỏ; không tích thì ngày mới chạy tiếp lúc X (mặc định 08:00), có giờ dừng hay không. Xem [CAMPAIGN_NEXT_DAY_START_TIME.md](CAMPAIGN_NEXT_DAY_START_TIME.md).
+
 ## Lỗi và cách sửa
 
 | Ca | Khách | Lỗi | Sửa |
