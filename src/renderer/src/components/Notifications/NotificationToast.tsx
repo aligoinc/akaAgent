@@ -166,6 +166,8 @@ export default function NotificationToast({ scope, suppressed, onOpen }: Props) 
   if (!item || suppressed) return null
   const open = () => {
     setItem(null)
+    // V728: ghi khách bấm thông báo nổi (không chờ, lỗi thì bỏ); chi tiết là loại thông báo.
+    void window.electronAPI.notificationCenter.event?.('toast_click', item.id, item.eventType)
     onOpen(item.id)
   }
   return (

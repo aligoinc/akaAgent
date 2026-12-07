@@ -731,7 +731,10 @@ const electronAPI = {
     setDeviceEnabled: (deviceId: number, enabled: boolean): Promise<NotificationCenterResult<null>> =>
       ipcRenderer.invoke(IPC_EVENTS.NOTIFICATION_CENTER_DEVICE_SET_ENABLED, deviceId, enabled),
     unregisterDevice: (deviceId: number): Promise<NotificationCenterResult<NotificationDeviceRemoval>> =>
-      ipcRenderer.invoke(IPC_EVENTS.NOTIFICATION_CENTER_DEVICE_UNREGISTER, deviceId)
+      ipcRenderer.invoke(IPC_EVENTS.NOTIFICATION_CENTER_DEVICE_UNREGISTER, deviceId),
+    /** V728: ghi khách bấm thông báo nổi / nút trong chi tiết. Không chờ kết quả, không bao giờ báo lỗi. */
+    event: (event: 'toast_click' | 'action_click', id: number, detail?: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_EVENTS.NOTIFICATION_CENTER_EVENT, event, id, detail ?? '').then(() => undefined, () => undefined)
   },
 
   getDesktopCampaignConfig: (id: number): Promise<CampaignConfig | null> => ipcRenderer.invoke(DESKTOP_UI_IPC.campaignConfig, id),
