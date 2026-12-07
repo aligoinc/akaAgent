@@ -1,6 +1,6 @@
 # Phương án Fanpage: đăng một bài lên nhiều Page
 
-**Bản 3, 04/12/2026, sửa 07/12/2026: bỏ video / Reels (thử thật T1 Facebook chặn, mục 10), giữ việc 1 (chia Page theo nick + FB58) và việc 3 (dùng lại mã Business). Code bản chỉ ảnh ở nhánh `claude/fanpage-images-only` (tách từ nhánh `claude/determined-carson-tqcgj5` của dung688), chưa merge, chưa apply V719, chưa build Desktop; tình trạng ở mục 0. Chưa đổi gì trên production.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026
+**Bản 3, 04/12/2026, sửa 07/12/2026: bỏ video / Reels (thử thật T1 Facebook chặn, mục 10), giữ việc 1 (chia Page theo nick + FB58) và việc 3 (dùng lại mã Business). Code bản chỉ ảnh ở nhánh `claude/fanpage-images-only` (tách từ nhánh `claude/determined-carson-tqcgj5` của dung688), chưa merge; **V719 đã apply akachat 16:09:02 VN 07/12** theo yêu cầu ("apply luôn đi"); chưa build Desktop; tình trạng ở mục 0.** Số đo là đọc chỉ đọc trên akachat ngày 04/12/2026
 (câu SQL ở mục 13). Tài liệu Facebook đọc cùng ngày (Graph API v27.0).
 Bản thiết kế bản 3 (4 màn: form chia Page theo nick + video / Reels, hộp "Chọn page" nhiều nick, các thông báo, tiến trình và lịch sử lúc
 chạy), chưa duyệt: https://claude.ai/artifact/DVJFApskTRCAGkHA715TWw
@@ -29,12 +29,15 @@ Loại chiến dịch "Nhắn tin khách inbox page" giữ nguyên, không sửa
 ## 0. Tình trạng code (07/12/2026, bản chỉ ảnh)
 
 Nhánh `claude/fanpage-images-only` của akaAgent, tách từ nhánh `claude/determined-carson-tqcgj5` (bản có video của dung688, 04/12) rồi gộp `dev_3`
-`cd09d2ad`; nhánh của dung688 giữ nguyên. Chưa merge, chưa apply, chưa build.
+`cd09d2ad`; nhánh của dung688 giữ nguyên. Chưa merge, chưa build Desktop. **V719 đã apply akachat 16:09:02 VN 07/12/2026** theo yêu cầu ("apply luôn đi"):
+sổ `20261207090859`, md5 sổ = tệp `4cc8c398…`, không apply lại; chạy thử nguyên văn trong giao dịch tự huỷ trước; chỉ dữ liệu, 0 lỗi 5xx ở phút apply;
+FB58 id 207, chính sách id 594; [biên nhận](../migrations/snapshots/engine-facebook-v719/apply-receipt.json). Số V719 còn ở nhánh `claude/anon-rls-lockdown`
+(chỉ có trên máy, chưa đẩy): nhánh đó phải đổi số trước khi apply.
 
 **DB: [V719](../migrations/migration_v719_engine_facebook_page_post_reuse_token.sql)** (chỉ dữ liệu, không nạp lại schema PostgREST; md5 tệp `4cc8c398…`,
 bản gỡ [rollback_v719](../migrations/rollback_v719_engine_facebook_page_post_reuse_token.sql) `f5a5e95d…`; sinh bằng `node scripts/build-v719-sql.cjs`
 từ `scripts/engine-v2-facebook/v719-page-post-tail.fragment.js`, kiểm md5 bản đang chạy ở `scripts/fixtures/engine-v2-facebook/v719-live-20261204.json`;
-`--check` so tệp với bản sinh lại). Đọc production 07/12 (chỉ đọc): sổ chưa có V719, block 2878 vẫn `e8e20974…`. Kiểm lại sổ ngay trước khi apply.
+`--check` so tệp với bản sinh lại).
 
 - Block 2878 `[engine] fb_page_post_api` (md5 `e8e20974…` → `9b0b22e2…`; phần đầu và nhánh ảnh giữ code bản đang chạy). Block bộ cũ 2669 không đổi
   (máy chạy bản app cũ còn đọc nó).
@@ -77,7 +80,17 @@ không truyền mẫu thật.
 Page "Lee Danh" (fb QN không quản lý) block báo đúng "Nick này không quản lý Page "Lee Danh"" (`err_fb_page_not_managed`), DB chưa có V719 nên xếp thành
 FB44; sau khi apply sẽ là FB58. Bài thử để lại trên Page thử.
 
-**Còn lại, theo thứ tự:** apply V719 (chỉ dữ liệu) → build Desktop. Mọi bước đều chờ anh bảo.
+**Sau khi apply (07/12, app dev dựng từ nhánh, block đọc từ DB):**
+- chiến dịch 70782 (fb QN): Page test 4 đăng được; Page "Lee Danh" (fb QN không quản lý) ra **FB58** "Nick này không quản lý Page "Lee Danh"", dòng lịch sử
+  "thất bại", không tính lượt, chiến dịch chạy tiếp và hoàn thành;
+- form "Thêm chiến dịch" thật, 2 nick (fb LD trước, fb QN sau; fb LD chỉ có Page "Flyby", Page này fb QN cũng quản lý): hộp "Chọn page" nhóm theo nick, Flyby chỉ hiện
+  ở fb LD kèm "fb QN cũng quản lý · đăng bằng fb LD", bảng data có cột "Đăng bằng nick" và dòng "fb LD: 1 Page · fb QN: 1 Page"; lưu ra 2 chiến dịch
+  (70789 fb LD → Flyby, 70790 fb QN → Page test 2), không hỏi gì; lịch đặt sang ngày hôm sau nên không đăng, đã xoá ngay sau khi kiểm. Với thứ tự fb QN trước
+  thì fb LD không còn Page nào (hộp chọn ghi "Các Page của nick này đã thuộc nick đứng trước.");
+- kiểm thử lặp gấp 3 số ca trên mẫu thật mới lấy chỉ đọc 07/12 (41 nhân viên có từ 2 nick, 115 nick, 958 Page, 40 chiến dịch đăng fanpage thật + 113 dựng
+  từ Page thật, 90 nội dung bài): vòng 12, 13 sạch (cùng vòng 11: ba vòng sạch liền).
+
+**Còn lại:** build Desktop (việc 1 và bộ chạy cũ mượn workflow chỉ có khi phát hành bản mới). Chờ anh bảo.
 
 ## 1. Tóm tắt
 
