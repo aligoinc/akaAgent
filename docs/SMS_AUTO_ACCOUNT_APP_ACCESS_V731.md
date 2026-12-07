@@ -7,7 +7,7 @@ sửa rồi yêu cầu "Ok, viết migration đi". Nhánh `claude/kind-goodall-b
 md5 sổ = tệp `411fefd5…`, **không apply lại**; thân hàm `dbe56be1…`, ACL không đổi; PostgREST nạp lại schema 7,1 s, phút đó 274
 request quá 1 giây và 1 lỗi 500 (Desktop `aka_agent_claim_account_operation` hết hạn 4 s), 0 lỗi 503; thêm nhân viên ở tổ chức 2481 trong
 lượt tự huỷ sau apply: được, tài khoản SMS tắt cả hai; [biên nhận](../migrations/snapshots/sms-auto-account-app-access-v731/apply-receipt.json)).
-Chưa mở PR.
+Merge `dev_3` qua [#945](https://github.com/aligoinc/akaAgent/pull/945) theo yêu cầu ("Pr và nege", 07/12/2026).
 Đã viết migration + bản gỡ, kiểm trên PostgreSQL cục bộ, chạy phần kiểm trước khi thay hàm trên production trong giao dịch chỉ đọc
 (15:36 VN 07/12/2026: đạt), và **chạy thử nguyên migration trên production rồi huỷ 15:50 VN 07/12/2026: đạt** (người dùng: "Cho tôi
 chạy thử trên production rồi huỷ"; kết quả ở mục Kiểm thử). Chỉ đổi một hàm DB, không cần build Desktop / App Server,
@@ -154,7 +154,7 @@ bản V731; cũng nạp lại schema). Sau khi gỡ, lỗi cũ quay lại; tài 
 ## Giới hạn và việc chưa làm
 
 - Chat API trả nguyên mã lỗi DB cho các lỗi quyền khác khi thêm nhân viên (ví dụ `app_access_staff_limit` khi hết suất): **đã sửa,
-  chưa deploy**. Câu lỗi Chat API (07/12/2026; người dùng: "Chạy đi" sau khi được hỏi có đổi sang câu tiếng Việt không): akaAgentChatApi nhánh `claude/kind-goodall-be68g5` (từ `dev` `f0d7b75`, commit `9bef4fe`, đã đẩy, chưa mở PR / deploy): `sendFailure` của `apps/chat-api/src/chatStaffManagementRoutes.ts` nhận mã `app_access_*` trong câu lỗi DB qua `appAccessErrorFromDatabase` (`appAccessRoutes.ts`, dùng chung bộ câu sẵn có của route quyền sử dụng) và trả `{ error: <mã>, message: <câu tiếng Việt> }`, vẫn HTTP 400 vì ChatWeb (`isStaleRecordError`) coi 404 / 409 lúc đang sửa là "bản ghi vừa bị thay đổi" và thay mất câu; lỗi khác giữ nguyên. Kiểm: typecheck, bài route mới (hỏng trên mã cũ), cả bộ vitest 3.803 đạt / 52 bỏ qua. ChatWeb không cần sửa (hiện `message`).
+  chưa deploy**. Câu lỗi Chat API (07/12/2026; người dùng: "Chạy đi" sau khi được hỏi có đổi sang câu tiếng Việt không): akaAgentChatApi nhánh `claude/kind-goodall-be68g5` (từ `dev` `f0d7b75`, commit `9bef4fe`, merge `dev` qua aligoinc/akaAgentChatApi#248, chưa deploy): `sendFailure` của `apps/chat-api/src/chatStaffManagementRoutes.ts` nhận mã `app_access_*` trong câu lỗi DB qua `appAccessErrorFromDatabase` (`appAccessRoutes.ts`, dùng chung bộ câu sẵn có của route quyền sử dụng) và trả `{ error: <mã>, message: <câu tiếng Việt> }`, vẫn HTTP 400 vì ChatWeb (`isStaleRecordError`) coi 404 / 409 lúc đang sửa là "bản ghi vừa bị thay đổi" và thay mất câu; lỗi khác giữ nguyên. Kiểm: typecheck, bài route mới (hỏng trên mã cũ), cả bộ vitest 3.803 đạt / 52 bỏ qua. ChatWeb không cần sửa (hiện `message`).
 - Tài khoản SMS tạo ở trạng thái tắt akaAgent không tự bật khi tổ chức mua gói SMS sau này; quản trị bật ở phần quyền sử dụng.
 - Hàm tính suất trước lệnh ghi mà không lấy khoá riêng của nhân viên. Nếu đúng lúc đó có lệnh khác thêm tài khoản SMS bật akaAgent cho
   cùng nhân viên làm hết suất, hàm kiểm quyền vẫn từ chối như trước V731 (không cấp quá suất).
