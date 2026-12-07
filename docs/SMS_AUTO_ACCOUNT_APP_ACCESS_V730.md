@@ -1,0 +1,137 @@
+# V730: tài khoản SMS tự tạo cho nhân viên mới theo quyền tách akaAgent / akaChat
+
+07/12/2026. Người dùng báo thêm nhân viên trong akaChat Web bị lỗi "Chưa tạo được nhân viên. app_access_package_required.", duyệt cách
+sửa rồi yêu cầu "Ok, viết migration đi". Nhánh `claude/kind-goodall-be68g5`.
+
+**Tình trạng: CHƯA apply production, chưa mở PR.** Đã viết migration + bản gỡ, kiểm trên PostgreSQL cục bộ, và chạy phần kiểm trước
+khi thay hàm của migration trên production trong giao dịch chỉ đọc (15:36 VN 07/12/2026: đạt; 15:39 VN đọc lại sau khi V726 được apply:
+md5 của hàm, của bốn hàm phụ thuộc và của ACL không đổi, sổ chưa có V730). Chỉ đổi một hàm DB, không cần build Desktop / App Server,
+không cần deploy Chat API / Web.
+
+Số migration: viết là V729, đổi thành V730 trước khi đẩy vì nhánh `claude/quirky-johnson-vrdx7q` đã đẩy
+`migration_v729_zalo_blocked_by_account` trước trong ngày 07/12. Chú thích trong thân hàm không ghi số nên md5 thân hàm không đổi theo
+số. Số chỉ chắc khi đã có dòng trong sổ: đọc lại sổ production ngay trước khi apply.
+
+## Lỗi
+
+Tổ chức 2481 (tạo 04/12/2026) chỉ có gói akaChat dùng thử, hết 11:39 VN 09/12/2026. Quản trị thêm nhân viên trong akaChat Web thì nhận
+"app_access_package_required" (mã lỗi của DB, Chat API trả nguyên văn).
+
+Mỗi lần thêm một nhân viên (`org_staff`), trigger `trg_ensure_sms_auto_account_on_staff_insert` gọi
+`public.ensure_sms_auto_account_for_staff(bigint)` để tạo sẵn một tài khoản SMS (`auto_accounts`, `flatform_type = 'sms'`, tên đăng
+nhập là SĐT của nhân viên) cho tính năng SMS của akaAgent. Hàm không ghi hai cờ quyền nên dòng mới lấy mặc định của cột:
+`is_aka_agent_enabled = true`, `is_akachat_enabled = false`.
+
+Ở tổ chức tách quyền (có dòng sản phẩm 5, [hợp đồng](APP_ACCESS_SPLIT.md)), trigger `app_access_guard_flags` trên `auto_accounts` gọi
+`private.app_access_validate_account`: tài khoản bật akaAgent phải có gói akaAgent đúng nền tảng còn hạn, với SMS là sản phẩm 17. Tổ
+chức không có gói đó thì dòng tài khoản SMS bị từ chối, và vì trigger chạy trong cùng giao dịch nên cả lệnh thêm nhân viên bị huỷ.
+
+Lỗi không riêng akaChat: nhân viên thêm từ akaAgent ở tổ chức tách quyền không có gói SMS cũng bị (đối chứng ở bộ kiểm, pha "trước").
+Đo chỉ đọc 07/12/2026: 20 tổ chức tách quyền, 2 tổ chức có gói SMS còn hạn. Từ lúc bật tách quyền (03/11/2026) chỉ 1 nhân viên được
+thêm sau khi tổ chức đã tách quyền, ở tổ chức có cả gói SMS và akaChat. Quản trị viên đầu tiên của tổ chức 2481 không bị vì tài khoản
+SMS của họ được tạo trước khi tổ chức có dòng sản phẩm 5 (lúc đó chưa tách quyền nên hàm kiểm quyền bỏ qua).
+
+## Thay đổi
+
+Chỉ thay thân `public.ensure_sms_auto_account_for_staff(bigint)`: thêm hai biến, một khối tính cờ trước lệnh ghi, và ghi rõ hai cờ.
+md5 `pg_get_functiondef`: `734f2729275a42f020bfa6b79222abb4` → `dbe56be11e651351e435676dc09043e5`.
+
+| Tổ chức | Tài khoản SMS tự tạo |
+|---|---|
+| Chưa tách quyền (không có dòng sản phẩm 5) | akaAgent bật, akaChat tắt: dòng ghi ra như trước (trùng mặc định của cột) |
+| Tách quyền, nhân viên được dùng akaAgent **và** tổ chức còn gói SMS của akaAgent còn suất | akaAgent bật, akaChat tắt (như trước) |
+| Tách quyền, không đủ điều kiện trên | Vẫn tạo, akaAgent tắt, akaChat tắt. Trước V730: báo lỗi và không thêm được nhân viên |
+
+"Đủ điều kiện" lặp lại đúng những gì `private.app_access_validate_account` kiểm cho akaAgent lúc ghi, nên tài khoản SMS tự tạo không
+còn là lý do chặn việc thêm nhân viên:
+
+```sql
+IF public.aka_agent_app_access_separate(v_staff.organization_id) THEN
+  v_sms_quota := private.app_access_quota(v_staff.organization_id, v_staff.id, 'akaAgent', 'account', 'sms');
+  v_agent_enabled := COALESCE(
+    public.aka_agent_app_access_staff_allowed(v_staff.id, 'akaAgent')
+    AND (v_sms_quota->>'hasPackage')::boolean
+    AND (v_sms_quota->>'limit' IS NULL OR (v_sms_quota->>'used')::integer < (v_sms_quota->>'limit')::integer),
+    false);
+END IF;
+```
+
+Không tự cấp quyền nào ngoài gói. Tài khoản SMS tạo ra ở trạng thái tắt akaAgent thì về sau quản trị bật ở phần quyền sử dụng, và hàm
+kiểm quyền vẫn từ chối khi tổ chức chưa có gói SMS (có trong bộ kiểm). akaChat luôn tắt vì tài khoản SMS không thuộc akaChat (bật thì
+hàm kiểm quyền báo `app_access_zalo_only`).
+
+Không đổi: chữ ký, chủ (`postgres`), `SECURITY DEFINER`, `search_path=public`, quyền gọi hàm, khoá `auto_accounts_sms_username`, cách
+chọn tên đăng nhập (SĐT, trùng thì `<tổ chức>.<SĐT>`, trùng cả hai thì báo lỗi), SĐT trống thì không tạo, đã có tài khoản SMS thì trả
+tài khoản đó; trigger; các hàm kiểm quyền; chốt quyền của chính nhân viên (hết suất nhân viên, không có gói của ứng dụng vẫn bị từ chối).
+Tài khoản SMS đã có không bị sửa.
+
+## Nguồn và chốt an toàn
+
+Hàm này chưa từng nằm trong migration nào của repo (chỉ có các dòng quyền ở V435), nên bản production là nguồn duy nhất. Bản chụp chỉ
+đọc 07/12/2026 (hàm, cột, trigger; không có dữ liệu khách): `scripts/fixtures/sms-auto-account-app-access/live-20261207.json`.
+`scripts/build-v730-sql.cjs` dựng thân mới từ bản chụp bằng 4 chỗ thay, mỗi chỗ phải xuất hiện đúng một lần, rồi in migration và bản gỡ
+(không sửa tay hai tệp SQL).
+
+Migration dừng, không đổi gì, khi:
+
+- sổ migration đã có V730;
+- thân hàm khác md5 `734f2729…`, hoặc chủ / `SECURITY DEFINER` / volatile / parallel / cost / `search_path` / ngôn ngữ / kiểu trả khác bản
+  đã đọc;
+- hàm đang cấp EXECUTE cho PUBLIC, `anon`, `authenticated` hoặc `aka_agent_desktop` (bản đã đọc: không cấp);
+- một trong bốn hàm mà thân mới gọi hoặc lặp lại điều kiện đã đổi so với bản đã đọc: `public.aka_agent_app_access_separate(bigint)`
+  `38a48745…`, `public.aka_agent_app_access_staff_allowed(bigint,text)` `1cfd48cf…`,
+  `private.app_access_quota(bigint,bigint,text,text,text)` `0ac3b350…`,
+  `private.app_access_validate_account(auto_accounts,auto_accounts)` `f9f8f66c…`;
+- mặc định của `auto_accounts.is_aka_agent_enabled` / `is_akachat_enabled` không còn là `true` / `false`.
+
+Sau khi thay: thân phải ra md5 `dbe56be1…`, thuộc tính như trên, quyền gọi hàm (ACL) y như trước lúc thay. ACL production lúc đọc có
+md5 `b257be0dc1313a267e398a36e2bdad60` (33 vai trò, không có PUBLIC / anon / authenticated / aka_agent_desktop).
+
+## Kiểm thử
+
+`bash scripts/sms-auto-account-app-access/v730-smoke.sh` (PostgreSQL 17 mặc định; `PGBIN=/usr/lib/postgresql/16/bin` cho bản 16).
+07/12/2026: 222 phép kiểm đạt trên 17.12 và 16.15.
+
+DB thử dựng từ bản chụp: 5 bảng đúng cột / kiểu / mặc định, 20 hàm và 12 trigger nguyên văn production (md5 từng hàm sau khi dựng lại
+bằng md5 đã chụp). Như Supabase, vai trò `postgres` không phải superuser, là chủ hàm và là vai trò apply. Phần thay thế, không phải
+production, ghi ở đầu `scripts/sms-auto-account-app-access/build-fixture.cjs` (hàm đọc phiên Desktop trả NULL, hàm gói Zalo trả rỗng,
+hai bảng nhóm tài khoản / proxy tối thiểu, không có khoá ngoại / chỉ mục / RLS, hai trigger thêm nhân viên không liên quan không dựng).
+
+- **Đối chứng trước migration**: lỗi tái hiện đúng như chẩn đoán (chỉ akaChat; akaChat + Zalo; gói SMS hết hạn / đã xoá; nhân viên
+  Chat ở tổ chức có gói SMS ra `app_access_owner_agent_required`; nhân viên bị khoá / hết hạn ra `app_access_denied`).
+- **Sau migration**: các ca trên thêm được nhân viên, tài khoản SMS tắt akaAgent; tổ chức chưa tách quyền và tổ chức có gói SMS cho
+  kết quả y như trước; chốt của chính nhân viên giữ nguyên; hành vi sẵn có của hàm giữ nguyên; bật sau khi có quyền thì được, bật khi
+  không có gói thì bị từ chối.
+- Thêm nhân viên bằng vai trò `aka_agent_chat_api` (Chat API) và `service_role` (API Web), không chỉ bằng chủ hàm.
+- Chạy lại migration bị từ chối (có và không có dòng sổ); gỡ trả đúng md5 production và lỗi cũ; gỡ lần hai bị từ chối; apply lại được.
+- 9 ca DB khác bản đã đọc (thuộc tính, chủ, quyền, thân có bản vá khác, hai hàm phụ thuộc, mặc định cột): migration dừng, thân hàm không đổi.
+
+Chưa làm: chạy cả migration trên production trong giao dịch rồi huỷ, và thêm nhân viên thật sau khi apply.
+
+## Đưa lên
+
+Thay thân hàm (CREATE OR REPLACE) nên PostgREST nạp lại schema: apply **ngoài giờ làm việc** ([luật 03/12/2026](POSTGREST_POOL_RECYCLE_20261203.md)),
+trừ khi người dùng yêu cầu apply ngay và đã biết tác động. Gói dùng thử của tổ chức 2481 hết 11:39 VN 09/12/2026, nên muốn khách kịp
+dùng thì apply tối 07/12 hoặc tối 08/12.
+
+1. Đọc lại sổ migration (V730 còn trống; nếu đã có bản khác lấy số thì đổi số trong `scripts/build-v730-sql.cjs` rồi sinh lại) và md5
+   hàm ngay trước khi apply; md5 khác thì dừng, đọc lại bản production.
+2. Chạy thử nguyên tệp trên production trong giao dịch kết thúc bằng ROLLBACK (đổi `COMMIT;` cuối thành `ROLLBACK;`), kèm một ca thêm
+   nhân viên thử ở tổ chức tách quyền không có gói SMS.
+3. Apply đúng một tệp `migrations/migration_v730_sms_auto_account_app_access.sql`, ghi dòng sổ `migration_v730_sms_auto_account_app_access`
+   với `statements` = nguyên văn tệp (md5 sổ = md5 tệp `1aa8cc190e05bf90c9f214c75ef23552`).
+4. Hậu kiểm: md5 hàm `dbe56be1…`, chủ / thuộc tính / ACL (`b257be0d…`), thời gian PostgREST nạp lại schema, lỗi 5xx; ghi biên nhận ở
+   `migrations/snapshots/sms-auto-account-app-access-v730/apply-receipt.json` và cập nhật tài liệu này.
+
+Có hiệu lực ngay sau khi apply với mọi ứng dụng (akaChat Web, akaAgent Web / Desktop / iOS), không cần cập nhật app.
+
+Gỡ: `migrations/rollback_v730_sms_auto_account_app_access.sql` (md5 `712e2e832ecb8d170c1e65a39ed29ddd`; chỉ chạy khi thân hàm đang là
+bản V730; cũng nạp lại schema). Sau khi gỡ, lỗi cũ quay lại; tài khoản SMS đã tạo trong lúc V730 chạy giữ nguyên.
+
+## Giới hạn và việc chưa làm
+
+- Chat API vẫn trả nguyên mã lỗi DB cho các lỗi quyền khác khi thêm nhân viên (ví dụ `app_access_staff_limit` khi hết suất): chưa đổi
+  sang câu tiếng Việt, chưa được yêu cầu.
+- Tài khoản SMS tạo ở trạng thái tắt akaAgent không tự bật khi tổ chức mua gói SMS sau này; quản trị bật ở phần quyền sử dụng.
+- Hàm tính suất trước lệnh ghi mà không lấy khoá riêng của nhân viên. Nếu đúng lúc đó có lệnh khác thêm tài khoản SMS bật akaAgent cho
+  cùng nhân viên làm hết suất, hàm kiểm quyền vẫn từ chối như trước V730 (không cấp quá suất).
