@@ -10,6 +10,10 @@
 
 [V712 bỏ 3 chỉ mục thừa](../DROP_REDUNDANT_RUN_INDEXES_V712.md): **đã apply akachat 17:54:18 VN 03/12/2026** (sổ `20261203105418`, md5 sổ = file `8b1cbfc0…`, không apply lại; [biên nhận](../../migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json)). `auto_run_steps` chỉ còn `auto_run_steps_pkey` + `idx_run_steps_run`; `auto_campaign_run_events` không còn `idx_campaign_run_events_target_type`. Câu app không đổi kế hoạch; câu tay lọc `node_id` / `block_name` đọc theo `run_id` rồi lọc.
 
+[Desktop + App Server 11.4.0](../audits/akaagent-11.4.0-20261207/README.md): **build 18:14–18:18 VN 07/12/2026** từ `codex/release-11.4.0`
+`456206b9` (nền `dev_3` `ca1fcd3c` sau #945; gồm #924, #925, #933, #934, #939, #941, #943). Chưa phát hành, App Server `acdcf282…` chưa cài VPS.
+Bộ kiểm rút gọn 211 đạt, 4 hỏng đã biết, 4 hỏng giống 11.3.0 (đã giải thích trong biên nhận).
+
 [Desktop + App Server 11.3.0](../audits/akaagent-11.3.0-20261204/README.md): **build 19:13–19:31 VN 04/12/2026** từ `codex/release-11.3.0`
 `81f6a203` (nền `dev_3` `7f97520d` sau #918; gồm #893, #908, #912, #913, #914, #915). **Desktop đã phát hành** (anh tải lên 20:03–20:04 VN,
 feed ba nền tảng 11.3.0, cùng số byte bản build). App Server `603b7d0d…`; VPS khởi động lại 20:00–20:02 VN, chưa xác nhận bản trên VPS.
