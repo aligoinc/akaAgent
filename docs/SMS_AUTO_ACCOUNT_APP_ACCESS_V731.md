@@ -3,7 +3,11 @@
 07/12/2026. Người dùng báo thêm nhân viên trong akaChat Web bị lỗi "Chưa tạo được nhân viên. app_access_package_required.", duyệt cách
 sửa rồi yêu cầu "Ok, viết migration đi". Nhánh `claude/kind-goodall-be68g5`.
 
-**Tình trạng: CHƯA apply production, chưa mở PR; hẹn apply 17:00 VN 07/12/2026** (người dùng: "áp dụng lúc 17h tránh giờ cao điểm").
+**Tình trạng: ĐÃ apply akachat 17:01:32 VN 07/12/2026** theo yêu cầu ("áp dụng lúc 17h tránh giờ cao điểm"; sổ `20261207100132`,
+md5 sổ = tệp `411fefd5…`, **không apply lại**; thân hàm `dbe56be1…`, ACL không đổi; PostgREST nạp lại schema 7,1 s, phút đó 274
+request quá 1 giây và 1 lỗi 500 (Desktop `aka_agent_claim_account_operation` hết hạn 4 s), 0 lỗi 503; thêm nhân viên ở tổ chức 2481 trong
+lượt tự huỷ sau apply: được, tài khoản SMS tắt cả hai; [biên nhận](../migrations/snapshots/sms-auto-account-app-access-v731/apply-receipt.json)).
+Chưa mở PR.
 Đã viết migration + bản gỡ, kiểm trên PostgreSQL cục bộ, chạy phần kiểm trước khi thay hàm trên production trong giao dịch chỉ đọc
 (15:36 VN 07/12/2026: đạt), và **chạy thử nguyên migration trên production rồi huỷ 15:50 VN 07/12/2026: đạt** (người dùng: "Cho tôi
 chạy thử trên production rồi huỷ"; kết quả ở mục Kiểm thử). Chỉ đổi một hàm DB, không cần build Desktop / App Server,
@@ -124,7 +128,7 @@ Thân hàm trong lượt thử `dbe56be1…`, hậu kiểm của migration đạ
 có nhân viên / tài khoản thử nào, sổ chưa có V731. Chạy thử V730 trước đó (15:4x VN) dừng ở chốt sổ vì số đã bị lấy, không đổi gì.
 Lượt thử chạy trigger thật nên làm nhảy dãy số id của `org_staff` / `auto_accounts` (không có dòng nào còn lại).
 
-Chưa làm: apply, thêm nhân viên thật sau khi apply.
+Chưa làm: khách thêm nhân viên thật sau khi apply.
 
 ## Đưa lên
 
@@ -137,9 +141,9 @@ dùng thì apply tối 07/12 hoặc tối 08/12.
 2. ~~Chạy thử nguyên tệp trên production rồi huỷ, kèm một ca thêm nhân viên thử ở tổ chức tách quyền không có gói SMS~~ (15:50 VN
    07/12/2026, đạt). Qua `execute_sql` không dùng `BEGIN` / `ROLLBACK` tường minh: để cả chuỗi lệnh là một giao dịch ngầm và kết thúc
    bằng một khối `RAISE EXCEPTION` mang kết quả, lỗi giữa chừng hay ở cuối đều huỷ hết.
-3. Apply đúng một tệp `migrations/migration_v731_sms_auto_account_app_access.sql`, ghi dòng sổ `migration_v731_sms_auto_account_app_access`
+3. ~~Apply~~ (17:01:32 VN 07/12/2026, sổ `20261207100132`) đúng một tệp `migrations/migration_v731_sms_auto_account_app_access.sql`, ghi dòng sổ `migration_v731_sms_auto_account_app_access`
    với `statements` = nguyên văn tệp (md5 sổ = md5 tệp `411fefd5c5a3d2c956f5e69780d1e731`).
-4. Hậu kiểm: md5 hàm `dbe56be1…`, chủ / thuộc tính / ACL (`b257be0d…`), thời gian PostgREST nạp lại schema, lỗi 5xx; ghi biên nhận ở
+4. ~~Hậu kiểm~~ (đạt, xem biên nhận): md5 hàm `dbe56be1…`, chủ / thuộc tính / ACL (`b257be0d…`), thời gian PostgREST nạp lại schema, lỗi 5xx; ghi biên nhận ở
    `migrations/snapshots/sms-auto-account-app-access-v731/apply-receipt.json` và cập nhật tài liệu này.
 
 Có hiệu lực ngay sau khi apply với mọi ứng dụng (akaChat Web, akaAgent Web / Desktop / iOS), không cần cập nhật app.
