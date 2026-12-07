@@ -1,5 +1,6 @@
 import { assertCampaignContentSyntax, changedCampaignContentFields, getContentSyntaxGuardMode, touchesCampaignContent } from '../../services/contentSyntaxGuard'
 import { guardAccountChange, guardAppendRows, guardResume } from '../../services/campaignUidAccountGuardService'
+import { assertZaloMediaOnCreate, assertZaloMediaOnUpdate } from '../../services/zaloMediaFormGuard'
 import { applyBlockedAfterUpdate, removeBlockedOnAppend } from '../../services/campaignBlockedTargetsService'
 import { uidAccountGuardApplies } from '../../../shared/campaignUidAccountGuard'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -156,6 +157,8 @@ export function registerCampaignHandlers(
     assertCampaignContentSyntax({
       actionId: campaignData?.actionId, content: campaignData?.content, extraSettings: campaignData?.extraSettings
     })
+    // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8, docs/ZALO_VIDEO_SEND_PLAN.md).
+    await assertZaloMediaOnCreate(campaignData, accountId => supabase.getAccount(accountId))
     const campaign = await supabase.createCampaign(campaignData)
     await registerCampaignRepeat(campaign?.id, campaign?.extraSettings)
     realtimeRefreshController?.refreshSoon('campaign-created')
@@ -210,6 +213,11 @@ export function registerCampaignHandlers(
       if (before && uidAccountGuardApplies(nextActionId, before.dataTargetSourceMode)) {
         await guardAccountChange(before, Number(payload.accountId), nextActionId)
       }
+    }
+    // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8): chỉ chặn khi lần lưu đổi tệp, loại chiến dịch hoặc tài khoản.
+    if (payload.images !== undefined || payload.accountId !== undefined || payload.actionId !== undefined || payload.extraSettings !== undefined) {
+      const before = ready !== undefined ? ready : await supabase.getCampaignConfig(id).catch(() => null)
+      await assertZaloMediaOnUpdate(payload, before, accountId => supabase.getAccount(accountId))
     }
     // "Nội dung up tin" đổi thì chép sang các chiến dịch up tin đã tạo; cần bản trước khi lưu để biết khách có đổi.
     const touchesPostBumpContent = !!payload.extraSettings && 'postBumpContent' in payload.extraSettings

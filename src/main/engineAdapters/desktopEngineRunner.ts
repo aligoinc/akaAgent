@@ -17,7 +17,7 @@ import { monotonicNow } from '../../shared/monotonicNow'
 import type { ZaloRuntimeService } from '../services/zaloRuntimeService'
 import { campaignEngagementEnabled } from '../services/zaloCampaignEngagement'
 import {
-  DEFAULT_RETRY, PARALLEL_RUN_MAIN_LANE, advancedContentItems, hasDeclaredMediaSource, runUnit, sleepBetweenActionsSeconds, systemClock, zaloCampaignType,
+  DEFAULT_RETRY, PARALLEL_RUN_MAIN_LANE, ZALO_MEDIA_RETRY_ALLOWANCE_MS, advancedContentItems, hasDeclaredMediaSource, runUnit, sleepBetweenActionsSeconds, systemClock, zaloCampaignType,
   zaloCampaignV2Support, type UnitResult, type V2Support, type ZaloCampaign, type ZaloFoundUser, type ZaloJoinGroupLinkResult, type ZaloResolvedTarget
 } from '../../../packages/campaign-engine/src/index'
 import { desktopEngineData, finishEngineCampaign } from './desktopEngineData'
@@ -31,12 +31,14 @@ const STEP_TIMEOUT_MS = 150_000
 /**
  * Bước gửi khi chiến dịch có tệp: tải lần lượt từng tệp cloud (60 giây/tệp, resolveCampaignMediaSource) + gửi tệp 180 giây
  * (tệp cần chờ WebSocket) + gửi chữ 90 giây + làm mới listener 20 giây, cộng dư 40 giây. Tải chậm báo "chưa gửi" trước hạn này.
+ * Cộng thêm phần cho một lần thử lại tại chỗ (V5: hạn hàng rào + dư 30 giây): lõi chỉ thử lại khi phần hạn còn lại đủ cho cả lần thử
+ * lại lẫn lần gửi chữ sau đó, nên hạn bước luôn tới sau hạn hàng rào (T3) và bước không bị cắt giữa lần thử lại.
  */
 function mediaStepTimeoutMs(campaign: ZaloCampaign): number {
   const declared = campaign.extraSettings.advancedContentEnabled === true
     ? Math.max(0, ...advancedContentItems(campaign.extraSettings).map(item => item.mediaItems.filter(hasDeclaredMediaSource).length))
     : (Array.isArray(campaign.images) ? campaign.images : []).filter(hasDeclaredMediaSource).length
-  return 60_000 * Math.max(1, declared) + 330_000
+  return 60_000 * Math.max(1, declared) + 330_000 + ZALO_MEDIA_RETRY_ALLOWANCE_MS
 }
 const HEARTBEAT_MS = 60_000
 /** App Server: claim trả not_enabled (công tắc engine.zalo_server_vps vừa tắt) thì chiến dịch chạy bộ cũ ngần này rồi xét lại (anh chốt 26/11). */

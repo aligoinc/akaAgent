@@ -124,9 +124,12 @@ async function main() {
         },
         sendMedia: async (_ctx, input) => {
           calls.push(`media:${input.stepKey}:${input.files.map(f => f.name).join(',')}:${input.message ?? ''}`)
-          if (b.media) throw b.media
-          return { response: { msgId: 'mm' }, msgId: 'mm' }
+          // mediaQueue: kết quả từng lần gọi (lỗi hoặc null = gửi được); không có thì dùng b.media cho mọi lần.
+          const next = b.mediaQueue ? b.mediaQueue.shift() : b.media
+          if (next) throw next
+          return { response: { msgId: 'mm' }, msgId: 'mm', ...(b.mediaStats ? { media: b.mediaStats } : {}) }
         },
+        ...(b.settings ? { mediaSendSettings: () => b.settings } : {}),
         sendFriendRequest: async () => ({}),
         rewriteMessage: async (_ctx, content) => {
           calls.push(`ai:${content}`)
@@ -142,7 +145,7 @@ async function main() {
         runnerId: 'desktop:media', runtimeTarget: 'desktop', staffId: c.staff, accountId: c.account, campaignId: c.campaign,
         campaignName: 'Gửi tệp', accountName: 'Zalo', campaignNote: null, targetLabel: E.zaloMessagePhoneTargetLabel,
         actionName: code => E.ZALO_MESSAGE_PHONE_ACTION_NAMES[code] ?? code, ...E.zaloMessagePhoneClaimPlan(core),
-        buildSteps: () => E.buildZaloMessagePhoneSteps(core, port, { account: { id: c.account, name: 'Zalo' }, mediaStepTimeoutMs: 600000 }),
+        buildSteps: () => E.buildZaloMessagePhoneSteps(core, port, { account: { id: c.account, name: 'Zalo' }, mediaStepTimeoutMs: b.mediaStepTimeoutMs ?? 600000 }),
         validateCampaign: () => E.validateZaloMessagePhone(core, { zaloWeb: false }),
         onNoTarget: async info => rpc('SELECT public.aka_agent_engine_finish_campaign_v2($1, $2, NULL) AS r', [c.account, info.leaseToken]),
         pacing: { fullSeconds: 0 }, stepTimeoutMs: 5000, heartbeatMs: 60000, retry: { callTimeoutMs: 5000, backoffMs: [5, 10] }, ...cfg
@@ -300,6 +303,136 @@ async function main() {
     const issues = E.validateZaloContent({ zaloWeb: true, attachments: [{ name: 'hd.pdf', cloudUrl: 'https://cdn/x' }, '/x/a.jpg'].map(E.campaignMediaSourceHint).filter(Boolean) })
     assert.deepEqual(issues.map(i => i.publicCode), ['CFG10'])
     pass('Zalo Web gửi tệp không phải ảnh: CFG10 kiểm một lần đầu lượt')
+
+    // ---- V1 / V5 / V6A / V7 / V9 (docs/ZALO_VIDEO_SEND_PLAN.md) ------------------------------------------------------------------
+    const outcome = async id => (await rows(`SELECT error_code, phase, delivery_state, signal FROM public.auto_engine_outcomes
+      WHERE input_data_id = $1 AND action_code = 'zalo_message_stranger' ORDER BY created_at`, [id]))
+    const fenceTimeout = (notSent, stats) => {
+      const e = E.mediaFenceError(err('Gửi media quá thời gian chờ (180 giây). Đã đóng tác vụ; kết quả gửi chưa xác định, không tự gửi lại người nhận này.',
+        'campaign_media_timeout'), { notSent })
+      if (stats) e.media = stats
+      return e
+    }
+    const waitStats = { stage: 'wait_file_done', zaloRequestStarted: false, uploads: 3, uploadMs: 4200, fileDoneWaitMs: 175800, earlyFileDone: 0,
+      listenerClosed: false, elapsedMs: 180000, timeoutMs: 180000 }
+    const pureFence = fenceTimeout(true)
+    assert.equal(E.isZaloMediaNotSent(pureFence), true)
+    assert.deepEqual([pureFence.phase, pureFence.signal.errorCode, pureFence.code], ['before_send', 'err_network_offline', 'campaign_media_timeout'])
+    assert.equal(E.isZaloMediaNotSent(fenceTimeout(false)), false)
+    assert.deepEqual(E.planZaloSend({ fileCount: 1, hasText: true, formatted: false, separateText: true }).calls.map(c => c.stepKey), ['send_media', 'send_content'])
+    assert.deepEqual(E.planZaloSend({ fileCount: 1, hasText: true, formatted: true, separateText: true }).calls.map(c => c.kind), ['text', 'media'])
+    assert.deepEqual(['a.mp4', 'B.MOV', 'c.JPG', 'd.pdf', 'data:image/png;base64,xx', 'e.mp4?sig=1'].map(E.zaloMediaKind),
+      ['video', 'video', 'image', 'file', 'image', 'video'])
+    assert.deepEqual(E.parseZaloMediaSendSwitches(null), { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true })
+    assert.deepEqual(E.parseZaloMediaSendSwitches({ value: '{"retryInPlace":false}', is_active: true }), { retryInPlace: false, earlyFileDone: true, listenerCloseCut: true })
+    assert.deepEqual(E.parseZaloMediaSendSwitches({ value: '{"retryInPlace":false}', is_active: false }).retryInPlace, true, 'dòng tắt = như thiếu dòng')
+    assert.deepEqual(E.parseZaloMediaSendSwitches({ value: 'không phải JSON' }).retryInPlace, true)
+    assert.deepEqual(E.disabledZaloMediaSwitches({ retryInPlace: false, earlyFileDone: true, listenerCloseCut: false }), ['retryInPlace', 'listenerCloseCut'])
+    pass('V1 / V6A / V10 hàm thuần: hàng rào "chưa gửi" mang NET01, 1 tệp không phải ảnh tách tệp trước chữ, loại tệp, công tắc thiếu dòng = bật')
+
+    // V6A: 1 video + chữ thường → tệp trước (không kèm chữ, T7), rồi chữ; ghi bản ghi media (V7).
+    const v6 = await make({ images: [{ name: 'clip.mp4', localPath: '/x/clip.mp4' }], phones: ['0912000031'] })
+    const rv6 = await run(v6, { mediaStats: { stage: 'done', zaloRequestStarted: true, uploads: 4, uploadMs: 5100, fileDoneWaitMs: 2300,
+      earlyFileDone: 1, listenerClosed: false, elapsedMs: 9100, timeoutMs: 180000 } })
+    assert.deepEqual(rv6.calls.filter(x => !x.startsWith('prepare')), ['media:send_media:clip.mp4:', 'text:uid-0912000031:Chào Lan'])
+    const dv6 = await detail(v6.ids[0])
+    assert.deepEqual([dv6[0].status, dv6[0].data.sequence], ['thành công', 'media_then_content'])
+    assert.deepEqual([dv6[0].data.media.kind, dv6[0].data.media.sequence, dv6[0].data.media.attempts, dv6[0].data.media.earlyFileDone,
+      dv6[0].data.media.files], ['video', 'media_then_content', 1, 1, [{ ext: 'mp4', kind: 'video' }]])
+    assert.ok(!JSON.stringify(dv6[0].data.media).includes('/x/'), 'bản ghi media không có đường dẫn tệp')
+    // 1 ảnh + chữ vẫn gửi chung (M1); 1 tệp pdf + chữ cũng tách.
+    const v6b = await make({ images: ['/x/hop-dong.pdf'], phones: ['0912000032'] })
+    const rv6b = await run(v6b)
+    assert.deepEqual(rv6b.calls.filter(x => !x.startsWith('prepare')), ['media:send_media:hop-dong.pdf:', 'text:uid-0912000032:Chào Lan'])
+    pass('V6A: 1 video / tệp + chữ thường → gửi tệp (không kèm chữ) rồi chữ; ảnh giữ gửi chung; dòng thành công có bản ghi media (V7)')
+
+    // V6A theo đúng luật zca-js 2.1.2 (canBeDesc): chỉ jpg / jpeg / png / webp viết thường mới cho chữ làm chú thích. Đuôi viết hoa,
+    // gif, heic... zca-js gửi chữ trước rồi mới tải tệp, nên lõi phải tách (tệp trước, chữ sau) như video.
+    assert.deepEqual(['a.jpg', 'b.jpeg', 'c.png', 'd.webp', 'E.JPG', 'f.Png', 'g.gif', 'h.heic', 'i.mp4', 'noext', '.jpg', 'C:\\x\\k.JPEG', '/tmp/x/l.webp']
+      .map(n => E.zaloMediaCaptionable({ name: n, ref: n })), [true, true, true, true, false, false, false, false, false, false, false, false, true])
+    assert.equal(E.zaloMediaCaptionable({ name: 'Anh.jpg', ref: { sourceUrl: 'https://cdn/a' }, uploadName: 'Anh.JPG' }), false, 'Fly: theo tên runtime đưa zca-js')
+    assert.equal(E.zaloMediaCaptionable({ name: 'Anh.JPG', ref: { sourceUrl: 'https://cdn/a.jpg' }, uploadName: 'Anh.jpg' }), true)
+    assert.equal(E.zaloMediaCaptionable({ name: 'a.jpg', ref: '/tmp/campaign-media-1-x.JPG' }), false, 'Desktop: theo đường dẫn thật đưa zca-js')
+    const v6c = await make({ images: ['/x/PIC.JPG'], phones: ['0912000035'] })
+    const rv6c = await run(v6c)
+    assert.deepEqual(rv6c.calls.filter(x => !x.startsWith('prepare')), ['media:send_media:PIC.JPG:', 'text:uid-0912000035:Chào Lan'])
+    const v6d = await make({ images: ['/x/anim.gif'], phones: ['0912000036'] })
+    const rv6d = await run(v6d)
+    assert.deepEqual(rv6d.calls.filter(x => !x.startsWith('prepare')), ['media:send_media:anim.gif:', 'text:uid-0912000036:Chào Lan'])
+    pass('V6A: ảnh đuôi viết hoa / gif + chữ thường → tách tệp trước chữ (zca-js chỉ cho jpg/jpeg/png/webp viết thường làm chú thích)')
+
+    // V9: video đã tới, chữ lỗi → giao một phần ghi loại tệp.
+    const v9 = await make({ images: ['/x/clip.mp4'], phones: ['0912000033'] })
+    await run(v9, { text: zaloErr('Nội dung bị trùng lặp hoặc gửi quá nhanh', 127) })
+    const dv9 = await detail(v9.ids[0])
+    assert.deepEqual([dv9[0].status, dv9[0].data.partialSend.stage, dv9[0].data.partialSend.mediaKind], ['thất bại', 'content_after_media', 'video'])
+    assert.equal((await input(v9.ids[0])).status, 'hoàn thành', 'tệp đã tới: không gửi lại (T4)')
+    pass('V9: video đã tới, chữ lỗi → giao một phần, partialSend.mediaKind = video, không gửi lại')
+
+    // V5: hàng rào xác nhận chưa gửi → thử lại tại chỗ đúng một lần với khoá lệnh mới, lần hai gửi được.
+    const v5 = await make({ images: ['/x/clip.mp4'], phones: ['0912000034'] })
+    const rv5 = await run(v5, { mediaQueue: [fenceTimeout(true, waitStats), null] })
+    assert.deepEqual(rv5.calls.filter(x => !x.startsWith('prepare')),
+      ['media:send_media:clip.mp4:', 'media:send_media-retry1:clip.mp4:', 'text:uid-0912000034:Chào Lan'])
+    assert.ok(rv5.lines.includes('⚠️ Zalo chưa nhận xong video, đang gửi lại cho Lan'), JSON.stringify(rv5.lines))
+    const dv5 = await detail(v5.ids[0])
+    assert.deepEqual([dv5.length, dv5[0].status, dv5[0].data.media.attempts, dv5[0].data.media.firstAttempt.reason,
+      dv5[0].data.media.firstAttempt.stage], [1, 'thành công', 2, 'timeout', 'wait_file_done'])
+    assert.equal((await input(v5.ids[0])).status, 'hoàn thành')
+    pass('V5: lần đầu chưa gửi (hàng rào) → thử lại một lần, khoá lệnh "-retry1", in dòng ⚠️ cho khách, một dòng lịch sử thành công')
+
+    // V5 lần hai cũng chưa gửi → NET01, data về hàng đợi, không có lần thứ ba (T5).
+    const v5b = await make({ images: ['/x/clip.mp4'], phones: ['0912000035'] })
+    const rv5b = await run(v5b, { mediaQueue: [fenceTimeout(true, waitStats), fenceTimeout(true, { ...waitStats, listenerClosed: true, elapsedMs: 42000 })] })
+    assert.deepEqual(rv5b.calls.filter(x => x.startsWith('media:')), ['media:send_media:clip.mp4:', 'media:send_media-retry1:clip.mp4:'])
+    assert.ok(!rv5b.calls.some(x => x.startsWith('text:')), 'chưa gửi tệp thì không gửi chữ')
+    assert.equal((await input(v5b.ids[0])).status, 'chờ xử lý', 'chưa gửi gì: data về hàng đợi')
+    assert.equal((await detail(v5b.ids[0])).length, 0)
+    const ov5b = await outcome(v5b.ids[0])
+    assert.deepEqual([ov5b.at(-1).error_code, ov5b.at(-1).signal.media.attempts, ov5b.at(-1).signal.media.listenerClosed],
+      ['err_network_offline', 2, true])
+    pass('V5: lần thử lại cũng chưa gửi → NET01, data về hàng đợi, không lần thứ ba; signal.media ghi 2 lần và kết nối nghe đã đóng')
+
+    // V5 không đủ hạn bước → không thử lại; công tắc tắt → không thử lại. Cả hai: NET01, data về hàng đợi (V1).
+    const v5c = await make({ images: ['/x/clip.mp4'], phones: ['0912000036'] })
+    const rv5c = await run(v5c, { mediaQueue: [fenceTimeout(true, waitStats)], mediaStepTimeoutMs: 200000 })
+    assert.deepEqual(rv5c.calls.filter(x => x.startsWith('media:')), ['media:send_media:clip.mp4:'])
+    assert.equal((await input(v5c.ids[0])).status, 'chờ xử lý')
+    assert.equal((await outcome(v5c.ids[0])).at(-1).signal.media.retrySkipped, 'no_time')
+    const v5d = await make({ images: ['/x/clip.mp4'], phones: ['0912000037'] })
+    const rv5d = await run(v5d, { mediaQueue: [fenceTimeout(true, waitStats)], settings: { retryInPlace: false, disabled: ['retryInPlace'] } })
+    assert.deepEqual(rv5d.calls.filter(x => x.startsWith('media:')), ['media:send_media:clip.mp4:'])
+    const ov5d = (await outcome(v5d.ids[0])).at(-1)
+    assert.deepEqual([ov5d.error_code, ov5d.signal.media.retrySkipped, ov5d.signal.media.disabled], ['err_network_offline', 'disabled', ['retryInPlace']])
+    assert.equal((await input(v5d.ids[0])).status, 'chờ xử lý')
+    pass('V5: không đủ hạn bước hoặc công tắc retryInPlace tắt → không thử lại, NET01, data về hàng đợi (V1)')
+
+    // Hàng rào quá giờ khi đã có yêu cầu gửi (không dấu "chưa gửi") → vẫn UNK01, không thử lại (T1).
+    const v1u = await make({ images: ['/x/clip.mp4'], phones: ['0912000038'] })
+    const rv1u = await run(v1u, { mediaQueue: [fenceTimeout(false, { ...waitStats, stage: 'send', zaloRequestStarted: true })] })
+    assert.deepEqual(rv1u.calls.filter(x => x.startsWith('media:')), ['media:send_media:clip.mp4:'])
+    assert.equal((await detail(v1u.ids[0]))[0].error_code, 'err_engine_unknown_delivery')
+    assert.equal((await input(v1u.ids[0])).status, 'hoàn thành')
+    pass('T1: hết hạn khi yêu cầu gửi đã bắt đầu → UNK01, không thử lại, data đóng')
+
+    // V732 (V9): report_v1 nói đúng loại tệp đã tới. DB thử ở mức V501: đổi câu V501 thành câu V647 (như production) rồi chạy đúng đoạn thay
+    // của V732. Đặt cuối bài vì đổi câu của mọi lượt giao một phần sau đó.
+    const V732 = require('./build-v732-sql.cjs')
+    let reportDef = (await rows('SELECT pg_get_functiondef($1::regprocedure) AS d', [V732.REPORT_SIG]))[0].d
+    reportDef = reportDef.replace("ELSE 'Đã gửi file nhưng gửi nội dung thất bại. ' END || v_log;",
+      () => "ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END || v_log;")
+    assert.equal(reportDef.split(V732.FROM).length, 2, 'DB thử có đúng một đoạn câu giao một phần như production')
+    await db.query(reportDef.replace(V732.FROM, () => V732.TO))
+    const w1 = await make({ images: ['/x/clip.mp4'], phones: ['0912000039'] })
+    await run(w1, { text: zaloErr('Nội dung bị trùng lặp hoặc gửi quá nhanh', 127) })
+    assert.match((await detail(w1.ids[0]))[0].log, /^Người nhận đã nhận video nhưng chưa nhận được chữ\. /)
+    const w2 = await make({ images: ['/x/a.jpg', '/x/b.jpg'], phones: ['0912000040'] })
+    await run(w2, { text: zaloErr('Lỗi gửi', 114) })
+    assert.match((await detail(w2.ids[0]))[0].log, /^Người nhận đã nhận ảnh nhưng chưa nhận được chữ\. /)
+    const w3 = await make({ images: ['/x/hop-dong.pdf'], content: '<p><em>Xin chào</em></p>', extra: { formattedContentEnabled: true }, phones: ['0912000041'] })
+    await run(w3, { media: zaloErr('Lỗi tải tệp lên', 114) })
+    assert.match((await detail(w3.ids[0]))[0].log, /^Người nhận đã nhận chữ nhưng chưa nhận được tệp\. /)
+    pass('V732: câu giao một phần theo loại tệp (video / ảnh / tệp), cả chữ tới mà tệp hỏng')
   } finally {
     await db.end().catch(() => {})
     stop()

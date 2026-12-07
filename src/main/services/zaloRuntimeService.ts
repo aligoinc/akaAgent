@@ -1,11 +1,13 @@
 import { searchZaloPhone, phoneSearchLimitScope } from './zaloPhoneSearch'
-import { CampaignMediaExecution } from './campaignMediaExecution'
+import { CampaignMediaExecution, type CampaignMediaRunOptions } from './campaignMediaExecution'
+import { cleanupCampaignMediaTempFiles, zaloSendablePath } from './campaignMediaSource'
 import { receiveCampaignEngagement, campaignEngagementEnabled } from './zaloCampaignEngagement'
 import { receiveZaloMessageStatus, zaloMessageStatusSyncEnabled } from './zaloMessageStatusSync'
 import { CampaignLabelContext } from '../../shared/campaignSendExclusion'
 import { findZaloExcludedLabels, type ZaloLabelSkipResult } from '../../shared/zaloAuxiliaryActions'
 import { recordAccountWarning } from './accountLogService'
 import { promises as fs } from 'node:fs'
+import { extname as pathExtname } from 'node:path'
 import type { WebContents } from 'electron'
 import { Zalo, LoginQRCallbackEventType, ThreadType, ZaloApiError, FriendRecommendationsType } from 'zca-js'
 import type { API, AttachmentSource, Credentials, GroupEvent, ImageMetadataGetterResponse, LabelData, LoginQRCallbackEvent, Message, MessageContent, Options as ZaloOptions, ProfileInfo, Reaction, SendMessageResponse, UserBasic } from 'zca-js'
@@ -434,6 +436,8 @@ const ZALO_LISTENER_REFRESH_AFTER_MS = 30 * 60 * 1000
 const ZALO_MESSAGE_SEND_TIMEOUT_MS = 90_000
 const ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS = 180_000
 const ZALO_ATTACHMENT_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif'])
+// Ảnh zca-js tải bằng photo_original (không chờ file_done); đuôi đã viết thường.
+const ZALO_PHOTO_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK = new Set(['jpg', 'jpeg', 'png', 'webp'])
 const ZALO_PHONE_SEARCH_ACTION_CODE = 'zalo_find_phone_user'
 
 export class ZaloRuntimeService {
@@ -1720,9 +1724,10 @@ export class ZaloRuntimeService {
     uid: string,
     message: ZaloOutgoingText,
     attachments: string[] = [],
-    campaignMedia = false
+    campaignMedia = false,
+    mediaOptions?: CampaignMediaRunOptions
   ): Promise<ZaloMessageSendResult> {
-    return this.sendMessage(accountId, uid, ThreadType.User, message, attachments, campaignMedia)
+    return this.sendMessage(accountId, uid, ThreadType.User, message, attachments, campaignMedia, mediaOptions)
   }
 
   async sendMessageToGroup(
@@ -1730,9 +1735,10 @@ export class ZaloRuntimeService {
     groupId: string,
     message: ZaloOutgoingText,
     attachments: string[] = [],
-    campaignMedia = false
+    campaignMedia = false,
+    mediaOptions?: CampaignMediaRunOptions
   ): Promise<ZaloMessageSendResult> {
-    return this.sendMessage(accountId, groupId, ThreadType.Group, message, attachments, campaignMedia)
+    return this.sendMessage(accountId, groupId, ThreadType.Group, message, attachments, campaignMedia, mediaOptions)
   }
 
   async addMemberToGroup(
@@ -1918,10 +1924,43 @@ export class ZaloRuntimeService {
     type: ThreadType,
     message: ZaloOutgoingText,
     attachments: string[] = [],
-    campaignMedia = false
+    campaignMedia = false,
+    // Chỉ engine v2 truyền (số đo, V2, V3); bộ chạy cũ không truyền nên hàng rào chạy như trước (T10).
+    mediaOptions?: CampaignMediaRunOptions
   ): Promise<ZaloMessageSendResult> {
     const api = await this.ensureApi(accountId)
-    const safeAttachments = attachments.map(item => String(item || '').trim()).filter(Boolean) as AttachmentSource[]
+    // Ảnh đuôi viết hoa (.JPG…) gửi bằng bản chép đuôi chữ thường để zca-js ghép chữ làm chú thích như .jpg (một tin, anh chốt
+    // 07/12/2026); tệp chép xoá khi lời gọi zca-js xong, chưa gọi thì xoá khi thoát hàm.
+    const photoTempPaths: string[] = []
+    const safeAttachments = attachments.map(item => String(item || '').trim()).filter(Boolean)
+      .map(item => zaloSendablePath(item, photoTempPaths)) as AttachmentSource[]
+    let handedToZca = false
+    const callZca = (payload: MessageContent): Promise<ZaloMessageSendResult> => {
+      handedToZca = true
+      const sending = api.sendMessage(payload, threadId, type)
+      if (photoTempPaths.length > 0) {
+        const cleanup = () => cleanupCampaignMediaTempFiles(photoTempPaths)
+        void sending.then(cleanup, cleanup)
+      }
+      return sending
+    }
+    try {
+      return await this.sendMessageWithZca(api, accountId, type, message, safeAttachments, campaignMedia, mediaOptions, callZca)
+    } finally {
+      if (!handedToZca) cleanupCampaignMediaTempFiles(photoTempPaths)
+    }
+  }
+
+  private async sendMessageWithZca(
+    api: API,
+    accountId: number,
+    type: ThreadType,
+    message: ZaloOutgoingText,
+    safeAttachments: AttachmentSource[],
+    campaignMedia: boolean,
+    mediaOptions: CampaignMediaRunOptions | undefined,
+    callZca: (payload: MessageContent) => Promise<ZaloMessageSendResult>
+  ): Promise<ZaloMessageSendResult> {
     const outgoing = typeof message === 'string'
       ? { msg: String(message || '') }
       : {
@@ -1946,7 +1985,7 @@ export class ZaloRuntimeService {
     // need the upload callback listener and can use the captured HTTP API.
     if (isWebRuntime) {
       return this.withTimeout(
-        api.sendMessage(payload, threadId, type),
+        callZca(payload),
         ZALO_MESSAGE_SEND_TIMEOUT_MS,
         `Gửi tin nhắn Zalo quá thời gian chờ (${Math.round(ZALO_MESSAGE_SEND_TIMEOUT_MS / 1000)} giây)`
       )
@@ -1978,11 +2017,11 @@ export class ZaloRuntimeService {
       // Retain node-fetch/proxy options for proxy accounts; no global fetch swap.
       // A session may have been invalidated while account/listener preparation awaited.
       if (this.apiCache.get(accountId)?.api !== api) execution.stop()
-      return execution.run(() => api.sendMessage(payload, threadId, type), timeoutMs)
+      return execution.run(() => callZca(payload), timeoutMs, mediaOptions)
     }
     const targetLabel = type === ThreadType.Group ? 'group' : 'người dùng'
     return this.withTimeout(
-      api.sendMessage(payload, threadId, type),
+      callZca(payload),
       timeoutMs,
       `Gửi tin nhắn Zalo đến ${targetLabel} quá thời gian chờ (${Math.round(timeoutMs / 1000)} giây)`,
       () => {
@@ -2732,6 +2771,8 @@ export class ZaloRuntimeService {
       state.ready = false
       state.lastEventAt = Date.now()
       state.lastError = `Listener Zalo bị ngắt (${code}${reason ? `: ${reason}` : ''})`
+      // V3: "file_done" gửi lúc kết nối nghe đang đóng sẽ mất; lượt gửi tệp của engine đang chờ nó (chưa gửi gì) dừng ngay, báo chưa gửi.
+      this.campaignMediaExecutions.get(api)?.noteListenerClosed()
       this.emitZaloListenerStatus(state, { code, reason })
     })
     api.listener.on('closed', (code, reason) => {
@@ -2818,6 +2859,8 @@ export class ZaloRuntimeService {
     })
     api.listener.on('upload_attachment', (payload) => {
       if (this.listenerStates.get(accountId) !== state) return
+      // V2: zca-js bỏ "file_done" đến trước khi nó đăng ký chờ; hàng rào giữ lại cho lần chờ cùng fileId (chỉ lượt của engine dùng).
+      this.campaignMediaExecutions.get(api)?.recordFileDone(payload as { fileUrl?: unknown; fileId?: unknown })
       this.notifyRealtimeSubscribers(
         accountId,
         handlers => handlers.uploadAttachment?.(payload),
@@ -3451,13 +3494,20 @@ function firstString(...values: unknown[]): string | null {
   return null
 }
 
+/**
+ * Có phải chờ Zalo báo "tải xong" (file_done qua kết nối nghe) cho tệp này không, đúng như zca-js 2.1.2 làm với chính chuỗi được đưa
+ * vào (app chỉ đưa zca-js đường dẫn tệp trên máy). zca-js đọc đuôi bằng path.extname(...).slice(1) của cùng module path trong tiến trình
+ * này, không bỏ "?" / "#" như URL: sendMessage tách gif theo `== "gif"` (phân biệt hoa thường, đi upthumb, không chờ); còn lại
+ * uploadAttachment viết thường đuôi: jpg / jpeg / png / webp tải ảnh (không chờ), mọi đuôi khác (".GIF" viết hoa, ".mov", không đuôi,
+ * tên tệp ".jpg", "a.png#1") đi asyncfile và chờ file_done nên phải mở listener và dùng hạn gửi tệp.
+ */
 function requiresZaloUploadCallback(source: string): boolean {
   const trimmed = String(source || '').trim()
   if (!trimmed) return false
   if (/^data:image\//i.test(trimmed)) return false
-  const ext = getAttachmentExtension(trimmed)
-  if (!ext) return true
-  return !ZALO_ATTACHMENT_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK.has(ext)
+  const ext = pathExtname(trimmed).slice(1)
+  if (ext === 'gif') return false
+  return !ZALO_PHOTO_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK.has(ext.toLowerCase())
 }
 
 function isZaloWebSupportedAttachment(source: string): boolean {

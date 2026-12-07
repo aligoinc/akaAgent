@@ -172,6 +172,8 @@ export class ZaloPortError extends Error {
   readonly signal: Signal
   readonly phase: Phase | undefined
   readonly evidence: Evidence | undefined
+  /** Số đo của lần gửi tệp hỏng (ZaloMediaCallStats), cổng gắn để lõi ghi vào bản ghi kỹ thuật `media`. */
+  media: Record<string, unknown> | undefined
   constructor(message: string, init: { code?: string | null; signal: Signal; phase?: Phase; evidence?: Evidence }) {
     super(message)
     this.name = 'ZaloPortError'
