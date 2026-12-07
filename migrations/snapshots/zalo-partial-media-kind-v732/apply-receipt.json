@@ -1,0 +1,35 @@
+{
+  "migration": "migration_v732_zalo_partial_media_kind",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "\"chạy cả 4 mục luôn đi, ok thì apply luôn\" (07/12/2026, sau khi anh tiếp quản nhánh claude/zalo-video-send-fix)",
+  "branch": "claude/zalo-video-send-fix (chưa đẩy, chưa PR lúc apply)",
+  "checks_before_apply": {
+    "engine_v2_scenarios": "SCENARIO_V687=1 SCENARIO_V698=1 SCENARIO_V732=1 SCENARIO_MEDIA_FAIL=0.25 run.cjs --rounds 4 --targets 30 --chaos 3 --inject 0.01 --dbchaos 0.01: 826 lượt, 3.506 lần gửi, vi phạm mới 0, kịch bản sự cố lỗi 0 (1 lỗi đã biết E1: data trùng trong cùng lô chia sẻ, có từ trước)",
+    "facebook_scenarios": "scenarios.cjs --seeds 12 --interrupt 0.08 --pages 3: 0 vi phạm, 232 lần dừng app",
+    "fuzz_rounds": "round.sh hạt giống 41, 42, 43 trên mẫu chiến dịch thật 07/12 (8 lượt Desktop + 6 lượt Fly mỗi vòng): cả 3 vòng sạch",
+    "prod_dry_run_vn": "2026-12-07 17:34 (nguyên văn file, COMMIT thay bằng ROLLBACK): qua mọi bước kiểm, report_v1 79de5ad3…, aux 09cd8021…; kiểm lại sau đó production vẫn ded04ffd… / 3d617a07…"
+  },
+  "preflight_live_17_31": {
+    "ledger_v732_rows": 0,
+    "ledger_last": "migration_v731_sms_auto_account_app_access (20261207100132)",
+    "v732_on_other_repos": "không (akaAgentWebApp, akaAgentChatApi, SqlServerDashboard)",
+    "report_v1_md5": "ded04ffdd76f23d1ea02ed97dda26940",
+    "chat_aux_settings_md5": "3d617a075b57042966d0b532e4e7137a"
+  },
+  "applied_at_vn": "2026-12-07 17:36:03",
+  "ledger_version": "20261207103602",
+  "how": "node scripts/make-migration-ledger-apply.cjs (dòng sổ ghi trong cùng giao dịch) rồi supabase db query --linked --workdir <repo chính> -f <file bọc>; rc 0",
+  "file_md5": "565a0dc660ab54adc3c42e47a57eb2d0",
+  "ledger_statements_md5": "565a0dc660ab54adc3c42e47a57eb2d0",
+  "postflight_live_17_36_12": {
+    "report_v1_md5": "79de5ad3da1f41655ffd862e339aaf8a",
+    "chat_aux_settings_md5": "09cd8021d8588920a8df7e97ac7cdc10",
+    "report_v1_acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_agent_desktop=X/postgres}",
+    "engine_target_runs_completed_after_apply": 35
+  },
+  "schema_reload": "có (thay thân hàm): PostgREST nhận lệnh 17:36:03, truy vấn schema 2,5 s, nạp xong 17:36:07",
+  "impact_17_36_00_to_17_36_30": "REST 9.175 request, 0 lỗi 5xx, 0 lỗi 503, 90 request quá 1 giây (các khung 30 giây trước đó 1), p50 51 ms; lỗi Postgres duy nhất kgt_stale_evidence_or_lease của hàm CRM, không liên quan",
+  "note_time": "17:36 VN là cuối giờ làm việc; anh bảo apply luôn sau khi 4 mục kiểm đạt",
+  "effect": "Chỉ khi lõi engine gửi evidence.mediaKind (bản Desktop / App Server / Fly có nhánh này) câu giao một phần mới nói đúng loại tệp; bản đang chạy không gửi trường này nên câu giữ như cũ. aka_agent_chat_aux_settings nhận thêm phạm vi media_send cho worker Fly (worker đang chạy không hỏi phạm vi này).",
+  "rollback": "migrations/rollback_v732_zalo_partial_media_kind.sql"
+}

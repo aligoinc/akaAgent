@@ -2,7 +2,7 @@
 
 04/12/2026. Anh đồng ý phương án cùng ngày và yêu cầu bổ sung: không gửi trùng một nội dung cho một người (mục 3.3), ghi rõ tiến trình,
 ghi chú và log khi có lỗi hoặc ngoại lệ (mục 3.4). Anh bảo "Đồng ý thực thi" cùng ngày: **đợt 1 đã code (V1, V2, V3, V5, V6 cách A, V7, V8, V9, V10;
-V4 và đợt 2 chưa làm) trên nhánh `claude/zalo-video-send-fix` ở akaAgent, akaAgentChatApi, akaAgentWebApp; chưa PR / merge, chưa apply V732
+V4 và đợt 2 chưa làm) trên nhánh `claude/zalo-video-send-fix` ở akaAgent, akaAgentChatApi, akaAgentWebApp; chưa PR / merge; **V732 đã apply akachat 17:36:03 VN 07/12/2026** (mục 9.4)
 (trước là V720), chưa build / deploy.** Câu ở mục 6 em chọn theo đề xuất (ghi ở mục 9); 07/12/2026 anh tiếp quản nhánh và chốt V6 cách A
 (mục 9.2). Tình trạng và kiểm thử ở mục 9.
 Nền: akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`e8cdbfd`), zca-js 2.1.2.
@@ -646,3 +646,19 @@ Kiểm thử:
   loại tệp" (tên `pic1.png#1`: zca-js gửi như tệp, lõi gọi là ảnh), y hệt trên mã trước khi sửa: lỗi có sẵn của V732, chưa sửa.
 - ChatApi `npm run verify`: 284 tệp / 3.859 bài đạt (hai bài kỳ vọng tên đuôi viết hoa sửa theo tên mới).
 - Trọn một vòng `round.sh` hạt giống 41 trên mẫu thật 07/12 (form 4.000 ca, công tắc 1.500, V732 3.000, V6A, 8 lượt Desktop, 6 lượt Fly; có `upper_image_text` và `upper_image_video_text` nhiều lỗi): sạch.
+
+### 9.4 Kiểm thêm và apply V732 (07/12/2026)
+
+Anh bảo "chạy cả 4 mục luôn đi, ok thì apply luôn" (bỏ thử với Zalo thật). Kết quả:
+1. Bộ kịch bản sự cố engine v2 (`SCENARIO_V687=1 SCENARIO_V698=1 SCENARIO_V732=1 SCENARIO_MEDIA_FAIL=0.25 run.cjs --rounds 4 --targets 30 --chaos 3`):
+   826 lượt, 3.506 lần gửi, 0 vi phạm mới, 0 kịch bản sự cố lỗi (1 lỗi đã biết từ trước: data trùng trong cùng lô chia sẻ).
+2. Thêm 2 vòng `round.sh` (hạt giống 42, 43, mẫu thật 07/12): sạch; cùng vòng 41 là 3 vòng sạch liền.
+3. Bộ kịch bản sự cố Facebook (`scenarios.cjs --seeds 12 --interrupt 0.08 --pages 3`, vì `runUnit` dùng chung): 0 vi phạm.
+4. Chạy thử nguyên văn V732 trên production trong giao dịch tự huỷ (17:34 VN): qua mọi bước kiểm, thân hàm sau khi thay đúng `79de5ad3…` /
+   `09cd8021…`; kiểm lại production vẫn bản cũ.
+
+**Apply 17:36:03 VN 07/12/2026** (sổ `20261207103602`, md5 sổ = file `565a0dc6…`, không apply lại): `report_v1` `ded04ffd…` → `79de5ad3…`,
+`aka_agent_chat_aux_settings` `3d617a07…` → `09cd8021…`; PostgREST nạp lại schema 2,5 s; 30 giây đó 90 request quá 1 giây, 0 lỗi 5xx / 503;
+gọi `report_v1` qua REST sau apply 0 lỗi. Bản app đang chạy không gửi `mediaKind` nên câu giữ như cũ tới khi Desktop / App Server / Fly có nhánh này.
+Biên nhận: `migrations/snapshots/zalo-partial-media-kind-v732/apply-receipt.json`; gỡ: `migrations/rollback_v732_zalo_partial_media_kind.sql`.
+Còn lại theo thứ tự: đẩy nhánh và PR → ChatApi `api` → `zalo_runtime` (mang theo #243) → `worker` (mang theo lõi V729) → build Desktop + App Server → deploy Web.
