@@ -1,0 +1,43 @@
+{
+  "migration": "migration_v730_facebook_page_inbox_conversation_xpath",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "\"vậy edit luôn đi\" rồi \"Cho phép bạn apply\" (07/12/2026; inbox Page không mở được hội thoại, cùng lỗi akaBizFacebook 7.4)",
+  "pull_request": "https://github.com/aligoinc/akaAgent/pull/938 (dev_3, chưa merge lúc apply)",
+  "applied_at_vn": "2026-12-07 15:45:29",
+  "ledger_version": "20261207084527",
+  "how": "node scripts/make-migration-ledger-apply.cjs (dòng sổ ghi trong cùng giao dịch) rồi supabase db query --linked --workdir <repo chính> -f <file bọc>; rc 0",
+  "file_md5": "c81949000868855d710024202ef9c288",
+  "ledger_statements_md5": "c81949000868855d710024202ef9c288",
+  "preflight_live_15_45_15": {
+    "ledger_v730_rows": 0,
+    "ledger_v725_plus": "migration_v725_zalo_112_pause_after_streak, migration_v726_public_api_tokens, migration_v727_zalo_112_unknown_error_text, migration_v728_notification_events (V729 chỉ giữ số trên nhánh, chưa có dòng sổ)",
+    "max_ledger_version": "20261207083638",
+    "element": {
+      "id": 1556,
+      "rows_by_name": 1,
+      "xpath": "//*[@class='uiScrollableAreaContent']//*[@role='presentation']",
+      "xpath_is_v67": true,
+      "is_builtin": true,
+      "staff_id": null,
+      "organization_id": null,
+      "updated_at": "2026-05-25 13:03:40.639283+00",
+      "row_md5_without_id_created_updated": "d25fad82a575588fa9b49edb8da90874"
+    }
+  },
+  "postflight_live": {
+    "element": {
+      "id": 1556,
+      "xpath": "//*[@data-pagelet='GenericBizInboxThreadListViewBody']//*[@role='presentation']|//*[@class='uiScrollableAreaContent']//*[@role='presentation']",
+      "updated_at_vn": "2026-12-07 15:45:29.064579",
+      "row_md5_without_id_created_updated": "66b144d46f7ac53e94a73fffde932ce5",
+      "row_md5_if_xpath_reverted": "d25fad82a575588fa9b49edb8da90874 (= trước apply: chỉ đổi xpath)"
+    },
+    "ledger_rows_v730": 1,
+    "fb_page_inbox_elements_changed_10m": 1
+  },
+  "schema_reload": "không (chỉ dữ liệu)",
+  "desktop_effect": "src/main/data/repositories/elementV2Repository.ts nạp auto_elements một lần cho cả vòng đời process (chỉ làm mới khi lưu / xoá element trong chính app đó): Desktop đang mở phải thoát hẳn và mở lại mới dùng XPath mới.",
+  "evidence": "Business Inbox thật 07/12/2026: sau khi chọn kết quả tìm, XPath V67 khớp 0 phần tử; nhánh GenericBizInboxThreadListViewBody khớp 1 mục, bấm vào header đổi đúng sang khách (cùng kiểm với akaBizFacebook PR #96).",
+  "local_test": "Postgres 17 bảng giả: apply / chạy lại / gỡ / gỡ lại / drift / sổ đã có V730 / element khác đều đúng.",
+  "rollback": "migrations/rollback_v730_facebook_page_inbox_conversation_xpath.sql (chỉ chạy khi xpath còn đúng bản V730; dòng sổ xoá riêng)"
+}
