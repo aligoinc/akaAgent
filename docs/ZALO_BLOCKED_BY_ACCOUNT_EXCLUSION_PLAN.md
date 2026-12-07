@@ -249,8 +249,11 @@ xuất.
 [aligoinc/akaAgentWebApp#389](https://github.com/aligoinc/akaAgentWebApp/pull/389). **V729 đã apply akachat 07/12/2026 theo yêu
 cầu ("Áp đi"), không apply lại**: chỉ mục 17:41–17:43 VN qua job pg_cron như V714 p1 (48 kB, 622 người bị chặn trên 219 tài
 khoản), hàm 17:45:24 VN (sổ `20261207104524`, md5 sổ = file); gọi thử chỉ đọc trên dữ liệu thật đạt, 0 lỗi 5xx lúc apply
-([biên nhận](../migrations/snapshots/zalo-blocked-by-account-v729/apply-receipt.json)). Chưa deploy API / Web, chưa build Desktop /
-App Server, chưa phát hành iOS, chưa chép lõi sang ChatApi: tới lúc đó chưa bên nào gọi hàm. Kiểm thử lặp ở mục 11.
+([biên nhận](../migrations/snapshots/zalo-blocked-by-account-v729/apply-receipt.json)). Đưa lên tối 07/12: Desktop + App Server 11.4.0 có #939 (Desktop phát hành 20:32 VN,
+VPS khởi động lại 20:32–20:35 VN, chưa xem `version.txt`); ChatApi `api` / `zalo_runtime` / `worker` chạy nguyên `dev` `a342528`
+(có lõi lọc của aligoinc/akaAgentChatApi#247) từ 20:38–20:42 VN (biên nhận ChatApi #250); API Web gọi
+`aka_agent_control_campaign_blocked_check` từ 22:17 VN (`edge_logs`, máy API Web); iOS 1.4.0 (29) có phần này, gửi Apple duyệt
+21:13 VN. Bài kiểm đường Fly: aligoinc/akaAgentChatApi#251 (merge `dev` 07/12, `8614467e`). Kiểm thử lặp ở mục 11.
 
 | Phần | Ở đâu | Kiểm |
 |---|---|---|
@@ -266,14 +269,18 @@ gọi DB nên công tắc `off` không tắt được nó; muốn tắt thì kh�
 
 Giới hạn đã biết:
 
-- Fly (ChatApi worker) chạy lõi engine chép sang: phải `node scripts/sync-campaign-engine.cjs --to <ChatApi>` rồi deploy
-  `worker`; tới lúc đó chiến dịch bạn bè "toàn bộ" / "theo tag" trên Fly chưa lọc. Chưa kiểm runtime Fly có trả cờ
-  `isBlocked` trong lệnh `get_all_friends_page` không (thiếu cờ thì không lọc).
+- Fly (ChatApi worker) chạy lõi engine chép sang: lõi có ở ChatApi `dev` từ #247 (kiểm 07/12: `node scripts/sync-campaign-engine.cjs
+  --to <ChatApi> --check` 69/69 file khớp `dev_3`), `worker` chạy bản đó từ 20:40 VN 07/12; 3 ca kiểm bộ chạy Fly thật ở
+  aligoinc/akaAgentChatApi#251 (tắt bộ lọc trong lõi thì ca toàn bộ bạn bè và ca tag hỏng). Runtime Fly trả nguyên đối tượng `User` của zca-js cho lệnh `get_all_friends_page` (`getAllFriendsPage` của kết
+  nối chiến dịch, `result` của `zalo.command.result` là `z.unknown()`), nên cờ `isBlocked` tới được lõi. Bộ chạy cũ của Fly
+  (`apps/system-worker/src/campaignInputMaterializer.ts`) không lọc; 07/12 chỉ tổ chức 703, 1783 (có Chat, tắt cờ engine)
+  dùng nó và không có chiến dịch bạn bè "toàn bộ" / "theo tag" nào.
 - Data thêm bằng "Thêm từ nhóm" lúc tạo (danh sách chụp từ Nhóm data) không qua bước lọc.
 - Data vào sau bằng Nhóm data, tự thêm theo tag, Tự động hóa: không lọc (mục 5).
 
 Thứ tự đưa lên: ~~chỉ mục V729~~ → ~~migration V729~~ (cả hai xong 07/12) → deploy
-API rồi Web → build Desktop / App Server, phát hành iOS → chép lõi sang ChatApi và deploy `worker`.
+~~API rồi Web~~ → ~~build Desktop / App Server~~ (11.4.0), phát hành iOS (1.4.0 chờ Apple duyệt) → ~~chép lõi sang ChatApi~~ (#247) →
+~~deploy `worker`~~ (cả hai xong tối 07/12).
 
 ## 11. Kiểm thử lặp (07/12/2026)
 
