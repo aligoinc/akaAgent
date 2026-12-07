@@ -3,9 +3,10 @@
 07/12/2026. Người dùng báo thêm nhân viên trong akaChat Web bị lỗi "Chưa tạo được nhân viên. app_access_package_required.", duyệt cách
 sửa rồi yêu cầu "Ok, viết migration đi". Nhánh `claude/kind-goodall-be68g5`.
 
-**Tình trạng: CHƯA apply production, chưa mở PR.** Đã viết migration + bản gỡ, kiểm trên PostgreSQL cục bộ, và chạy phần kiểm trước
-khi thay hàm của migration trên production trong giao dịch chỉ đọc (15:36 VN 07/12/2026: đạt; 15:39 VN đọc lại sau khi V726 được apply:
-md5 của hàm, của bốn hàm phụ thuộc và của ACL không đổi, sổ chưa có V731). Chỉ đổi một hàm DB, không cần build Desktop / App Server,
+**Tình trạng: CHƯA apply production, chưa mở PR; hẹn apply 17:00 VN 07/12/2026** (người dùng: "áp dụng lúc 17h tránh giờ cao điểm").
+Đã viết migration + bản gỡ, kiểm trên PostgreSQL cục bộ, chạy phần kiểm trước khi thay hàm trên production trong giao dịch chỉ đọc
+(15:36 VN 07/12/2026: đạt), và **chạy thử nguyên migration trên production rồi huỷ 15:50 VN 07/12/2026: đạt** (người dùng: "Cho tôi
+chạy thử trên production rồi huỷ"; kết quả ở mục Kiểm thử). Chỉ đổi một hàm DB, không cần build Desktop / App Server,
 không cần deploy Chat API / Web.
 
 Số migration: viết là V729, đổi thành V730 trước khi đẩy vì nhánh `claude/quirky-johnson-vrdx7q` đã đẩy
@@ -108,7 +109,22 @@ hai bảng nhóm tài khoản / proxy tối thiểu, không có khoá ngoại / 
 - Chạy lại migration bị từ chối (có và không có dòng sổ); gỡ trả đúng md5 production và lỗi cũ; gỡ lần hai bị từ chối; apply lại được.
 - 9 ca DB khác bản đã đọc (thuộc tính, chủ, quyền, thân có bản vá khác, hai hàm phụ thuộc, mặc định cột): migration dừng, thân hàm không đổi.
 
-Chưa làm: chạy cả migration trên production trong giao dịch rồi huỷ, và thêm nhân viên thật sau khi apply.
+Chạy thử trên production rồi huỷ (15:50:32 VN 07/12/2026; một lượt `execute_sql` gồm thêm nhân viên đối chứng, nguyên thân migration
+từ chốt sổ tới hậu kiểm, ba ca thêm nhân viên, rồi một khối ném lỗi mang kết quả nên cả lượt bị huỷ; kịch bản dựng từ tệp V731 ở
+scratchpad của phiên, không vào repo):
+
+| Ca | Kết quả |
+|---|---|
+| 1. Trước V731, tổ chức 2481 (chỉ akaChat), thêm nhân viên như Chat (akaAgent tắt, akaChat bật) | lỗi `app_access_package_required` (đúng lỗi khách gặp) |
+| 2. Sau V731, cùng ca | thêm được; tài khoản SMS tự tạo `agent=false chat=false` |
+| 3. Sau V731, tổ chức 7 (chưa tách quyền), cờ mặc định | thêm được; `agent=true chat=false` như trước |
+| 4. Sau V731, tổ chức 27 (tách quyền, có gói SMS), cờ mặc định | lỗi `app_access_staff_limit` của chính nhân viên (hết suất nhân viên akaAgent), không liên quan tài khoản SMS; nhánh bật akaAgent cho tài khoản SMS chỉ có bài kiểm cục bộ |
+
+Thân hàm trong lượt thử `dbe56be1…`, hậu kiểm của migration đạt. Đọc lại 15:50:43 VN: thân hàm vẫn `734f2729…`, ACL `b257be0d…`, không
+có nhân viên / tài khoản thử nào, sổ chưa có V731. Chạy thử V730 trước đó (15:4x VN) dừng ở chốt sổ vì số đã bị lấy, không đổi gì.
+Lượt thử chạy trigger thật nên làm nhảy dãy số id của `org_staff` / `auto_accounts` (không có dòng nào còn lại).
+
+Chưa làm: apply, thêm nhân viên thật sau khi apply.
 
 ## Đưa lên
 
@@ -118,8 +134,9 @@ dùng thì apply tối 07/12 hoặc tối 08/12.
 
 1. Đọc lại sổ migration (V731 còn trống; nếu đã có bản khác lấy số thì đổi số trong `scripts/build-v731-sql.cjs` rồi sinh lại) và md5
    hàm ngay trước khi apply; md5 khác thì dừng, đọc lại bản production.
-2. Chạy thử nguyên tệp trên production trong giao dịch kết thúc bằng ROLLBACK (đổi `COMMIT;` cuối thành `ROLLBACK;`), kèm một ca thêm
-   nhân viên thử ở tổ chức tách quyền không có gói SMS.
+2. ~~Chạy thử nguyên tệp trên production rồi huỷ, kèm một ca thêm nhân viên thử ở tổ chức tách quyền không có gói SMS~~ (15:50 VN
+   07/12/2026, đạt). Qua `execute_sql` không dùng `BEGIN` / `ROLLBACK` tường minh: để cả chuỗi lệnh là một giao dịch ngầm và kết thúc
+   bằng một khối `RAISE EXCEPTION` mang kết quả, lỗi giữa chừng hay ở cuối đều huỷ hết.
 3. Apply đúng một tệp `migrations/migration_v731_sms_auto_account_app_access.sql`, ghi dòng sổ `migration_v731_sms_auto_account_app_access`
    với `statements` = nguyên văn tệp (md5 sổ = md5 tệp `411fefd5c5a3d2c956f5e69780d1e731`).
 4. Hậu kiểm: md5 hàm `dbe56be1…`, chủ / thuộc tính / ACL (`b257be0d…`), thời gian PostgREST nạp lại schema, lỗi 5xx; ghi biên nhận ở
