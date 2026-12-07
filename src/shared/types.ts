@@ -686,6 +686,8 @@ export interface CampaignExtraSettings {
   zaloFriendTagAutoAddEnabled?: boolean
   zaloFriendSourceTagNames?: string[]
   zaloFriendDataMaterializedAt?: string | null
+  /** V729: "Không gửi tin đến Zalo đã bị tài khoản chặn"; thiếu khoá = đang tích, chỉ false là bỏ tích. */
+  zaloSkipBlockedByAccount?: boolean
   zaloFriendMaterializedCount?: number
   zaloFriendBlocklistEnabled?: boolean
   zaloFriendBlocklistId?: number | null
@@ -1241,6 +1243,8 @@ export interface AddCampaignInputDataRowsResult {
   skippedBatchDuplicateCount: number
   skippedExistingCount: number
   skippedInvalidCount: number
+  /** Người tài khoản gửi đã chặn trên Zalo (V729), tiến trình chính bỏ trước khi ghi. */
+  skippedBlockedCount?: number
 }
 
 // Status cho campaign_details là open-ended để Zalo có thể lưu trạng thái như

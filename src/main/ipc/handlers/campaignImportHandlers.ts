@@ -17,6 +17,8 @@ import { importWorkbookTables, readImportWorkbook } from '../../../shared/campai
 import { IMPORT_SHEET_MESSAGES, importSheetHttpMessage } from '../../../shared/campaignImportReasons'
 import { CAMPAIGN_UID_ACCOUNT_GUARD_IPC } from '../../../shared/campaignUidAccountGuardIpc'
 import { handleUidAccountGuardIpc } from '../../services/campaignUidAccountGuardService'
+import { CAMPAIGN_BLOCKED_TARGETS_IPC } from '../../../shared/campaignBlockedTargetsIpc'
+import { handleBlockedTargetsIpc } from '../../services/campaignBlockedTargetsService'
 import { CAMPAIGN_INPUT_DUPLICATES_IPC, type CampaignInputDuplicatesIpcRequest } from '../../../shared/campaignInputDuplicatesIpc'
 import { handleCampaignInputDuplicatesRequest } from '../../services/campaignInputDuplicatesService'
 import { DATA_GROUP_MEMBER_MATCHES_IPC, type DataGroupMemberMatchesIpcRequest } from '../../../shared/dataGroupMemberMatchesIpc'
@@ -369,6 +371,11 @@ export function registerCampaignImportHandlers(): void {
   ipcMain.handle(CAMPAIGN_UID_ACCOUNT_GUARD_IPC, async (_, request: unknown) => {
     try { return await handleUidAccountGuardIpc(request) }
     catch (error) { return { ok: false, message: error instanceof Error ? error.message : 'Không kiểm tra được danh sách người nhận.' } }
+  })
+  // Người tài khoản gửi đã chặn trên Zalo (V729): báo trước ở form, bỏ người bị chặn trước khi tạo; chỉ đọc, không ném lỗi.
+  ipcMain.handle(CAMPAIGN_BLOCKED_TARGETS_IPC, async (_, request: unknown) => {
+    try { return await handleBlockedTargetsIpc(request) }
+    catch (error) { return { ok: false, message: error instanceof Error ? error.message : 'Không kiểm được người bị chặn.' } }
   })
   // "Lọc trùng dữ liệu" của cửa sổ Upload (V491/V493): công tắc + một lượt ≤ 2.000 SĐT; {ok,data}|{ok:false,code,message}, không ném lỗi.
   ipcMain.handle(CAMPAIGN_INPUT_DUPLICATES_IPC, (_, request: CampaignInputDuplicatesIpcRequest) => handleCampaignInputDuplicatesRequest(request))

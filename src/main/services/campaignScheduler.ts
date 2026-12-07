@@ -7,6 +7,7 @@ import { chooseRandomRound, isAiRandomConfig, randomRemaining, type FacebookRand
 import { cancelFacebookRandomAi, ensureFacebookRandomAiPlan } from './facebookRandomAiService'
 import { getPendingCampaignsForRandomAi } from '../data/repositories/campaignRepository'
 import { actionResultSignature, parseActionResultOutput } from '../../shared/actionResultSession'
+import { resolveLegacyPagePostWorkflow } from '../../shared/facebookPagePost'
 import { beginActionResultRun, beginActionResultUnit, endActionResultRun, withActionResultRunContext, managedTargetEffects, managesActionResult, finishActionResultUnit, ActionResultBoundary } from './actionResultRuntime'
 import { ResultContractError } from '../../shared/actionStatusPolicy'
 import { takeCampaignContentIndex } from '../data/repositories/campaignContentRepository'
@@ -4557,7 +4558,7 @@ export class CampaignScheduler {
         return
       }
 
-      const workflowSelection = this.resolveCampaignWorkflow(action)
+      const workflowSelection = await this.selectLegacyRunWorkflow(campaign, action)
       if (!workflowSelection.workflowId) {
         await this.releaseClaimedCampaignPreflight(account, campaign, workflowSelection.missingNote)
         return
@@ -10660,6 +10661,10 @@ export class CampaignScheduler {
 
     const profiles: ZaloFriendMaterializedProfile[] = []
     const seen = new Set<string>()
+    // V729: bạn bè tài khoản đang chặn không vào chiến dịch khi ô "Không gửi tin đến Zalo đã bị tài khoản chặn" còn tích
+    // (thiếu khoá = tích); vẫn lưu danh bạ để giữ cờ chặn mới nhất. Như lõi engine (materialize.ts).
+    const skipBlocked = campaign.extraSettings?.zaloSkipBlockedByAccount !== false
+    const blocked = new Map<string, ZaloFriendMaterializedProfile>()
     let page = 1
     while (true) {
       this.throwIfZaloRuntimeStopping(campaign.id)
@@ -10676,8 +10681,14 @@ export class CampaignScheduler {
         const profile = this.normalizeZaloFriendProfile(row)
         if (!profile) continue
         const key = this.normalizeUidForCompare(profile.uid)
-        if (!key || seen.has(key)) continue
+        if (!key) continue
         if (allowedUidKeys && !allowedUidKeys.has(key)) continue
+        // Xét cờ chặn cả ở dòng trùng người: một dòng có cờ chặn là coi như đang chặn.
+        if (skipBlocked && (profile.raw.isBlocked === true || Number(profile.raw.isBlocked) === 1)) {
+          if (!blocked.has(key)) blocked.set(key, profile)
+          continue
+        }
+        if (seen.has(key)) continue
         seen.add(key)
         profiles.push(profile)
       }
@@ -10688,11 +10699,16 @@ export class CampaignScheduler {
       }
     }
 
+    if (blocked.size > 0) {
+      const kept = profiles.filter(profile => !blocked.has(this.normalizeUidForCompare(profile.uid)))
+      profiles.splice(0, profiles.length, ...kept)
+    }
     this.throwIfZaloRuntimeStopping(campaign.id)
     await this.upsertZaloApiUserContacts(
-      profiles.map(profile => this.mapZaloApiRawUserContact(account.id, profile.raw, campaign.actionId))
+      [...profiles, ...blocked.values()].map(profile => this.mapZaloApiRawUserContact(account.id, profile.raw, campaign.actionId))
     )
 
+    if (blocked.size > 0) await this.logCampaignProgress(campaign, `ℹ️ Bỏ qua ${blocked.size} bạn bè tài khoản đã chặn`)
     if (profiles.length > 0) {
       this.throwIfZaloRuntimeStopping(campaign.id)
       await this.createMaterializedCampaignInputDataBatch(
@@ -11090,6 +11106,24 @@ export class CampaignScheduler {
         ? 'Loại chiến dịch chưa được liên kết workflow test'
         : 'Loại chiến dịch chưa được liên kết workflow'
     }
+  }
+
+  /**
+   * Workflow của một lượt bộ chạy cũ. Đăng fanpage bằng API (tài khoản bật "Chạy ngẫu nhiên" là trường hợp còn chạy bộ cũ) dùng bản "[engine]"
+   * của workflow: bản chép 1:1, chỉ khác block "[engine] fb_page_post_api" (dùng lại mã Business, báo "Nick không quản lý Page", ảnh lỗi mạng trước
+   * bước đăng bài về hàng đợi). Làm 04/12/2026 cho video; anh bỏ video 07/12/2026 nhưng giữ việc mượn này. Chỉ khi engine Facebook đang bật cho
+   * phiên này: tắt khẩn cấp engine thì bộ chạy cũ về hẳn block cũ. Chưa đọc được danh mục engine thì chạy workflow cũ.
+   */
+  private async selectLegacyRunWorkflow(campaign: Campaign, action: CampaignAction): Promise<{ workflowId?: number; missingNote: string }> {
+    const selection = this.resolveCampaignWorkflow(action)
+    if (campaign.actionId !== PAGE_POST_ACTION_ID || !selection.workflowId || getCurrentUser()?.facebookEngineV2 !== true) return selection
+    const engineCopy = (await loadFacebookEngineCatalog().catch(() => null))?.workflows.get(PAGE_POST_ACTION_ID)
+    const resolved = resolveLegacyPagePostWorkflow({
+      actionId: campaign.actionId, pagePostMode: campaign.extraSettings?.pagePostMode,
+      useTestWorkflow: getCurrentUser()?.useTestWorkflow === true,
+      legacyWorkflowId: selection.workflowId, engineWorkflowId: engineCopy?.workflowId
+    })
+    return { ...selection, workflowId: resolved.workflowId }
   }
 
   private getAccountActionName(actionCode: string): string {

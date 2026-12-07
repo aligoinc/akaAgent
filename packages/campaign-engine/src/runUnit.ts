@@ -41,6 +41,11 @@ export interface StepContext {
   gateSettings: Readonly<Record<string, GateSetting>>
   /** Một dòng tiến trình cho khách gắn với data này (cảnh báo của cổng kiểm…). */
   progress(text: string, level?: ProgressLevel): void
+  /**
+   * Số mili giây còn lại trước hạn của bước đang chạy (đồng hồ đơn điệu). Bước gửi tệp dùng để chỉ thử lại tại chỗ khi còn đủ hạn cho trọn
+   * lần thử (T5): hết hạn bước giữa lúc gửi là "không rõ đã tới" (stepFailure), đóng người nhận.
+   */
+  remainingMs?(): number
 }
 
 export interface EngineStep {
@@ -471,7 +476,10 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
 
   const runStep = async (step: EngineStep, ctx: StepContext): Promise<RawOutcome> => {
     try {
-      const raw = await withDeadline(`step:${step.key}`, step.timeoutMs ?? cfg.stepTimeoutMs, unit.signal, s => step.run({ ...ctx, signal: s }))
+      const timeoutMs = step.timeoutMs ?? cfg.stepTimeoutMs
+      const deadlineAt = performance.now() + timeoutMs
+      const raw = await withDeadline(`step:${step.key}`, timeoutMs, unit.signal,
+        s => step.run({ ...ctx, signal: s, remainingMs: () => deadlineAt - performance.now() }))
       return isRawOutcome(raw) ? raw : stepFailure(new Error(`Bước ${step.key} trả kết quả không hợp lệ`), step.delivery)
     } catch (err) {
       return stepFailure(err, step.delivery)

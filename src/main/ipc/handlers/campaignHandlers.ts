@@ -1,5 +1,7 @@
 import { assertCampaignContentSyntax, changedCampaignContentFields, getContentSyntaxGuardMode, touchesCampaignContent } from '../../services/contentSyntaxGuard'
 import { guardAccountChange, guardAppendRows, guardResume } from '../../services/campaignUidAccountGuardService'
+import { assertZaloMediaOnCreate, assertZaloMediaOnUpdate } from '../../services/zaloMediaFormGuard'
+import { applyBlockedAfterUpdate, removeBlockedOnAppend } from '../../services/campaignBlockedTargetsService'
 import { uidAccountGuardApplies } from '../../../shared/campaignUidAccountGuard'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { CampaignConfigSaveError } from '../../../shared/campaignConfigSave'
@@ -155,6 +157,8 @@ export function registerCampaignHandlers(
     assertCampaignContentSyntax({
       actionId: campaignData?.actionId, content: campaignData?.content, extraSettings: campaignData?.extraSettings
     })
+    // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8, docs/ZALO_VIDEO_SEND_PLAN.md).
+    await assertZaloMediaOnCreate(campaignData, accountId => supabase.getAccount(accountId))
     const campaign = await supabase.createCampaign(campaignData)
     await registerCampaignRepeat(campaign?.id, campaign?.extraSettings)
     realtimeRefreshController?.refreshSoon('campaign-created')
@@ -210,6 +214,11 @@ export function registerCampaignHandlers(
         await guardAccountChange(before, Number(payload.accountId), nextActionId)
       }
     }
+    // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8): chỉ chặn khi lần lưu đổi tệp, loại chiến dịch hoặc tài khoản.
+    if (payload.images !== undefined || payload.accountId !== undefined || payload.actionId !== undefined || payload.extraSettings !== undefined) {
+      const before = ready !== undefined ? ready : await supabase.getCampaignConfig(id).catch(() => null)
+      await assertZaloMediaOnUpdate(payload, before, accountId => supabase.getAccount(accountId))
+    }
     // "Nội dung up tin" đổi thì chép sang các chiến dịch up tin đã tạo; cần bản trước khi lưu để biết khách có đổi.
     const touchesPostBumpContent = !!payload.extraSettings && 'postBumpContent' in payload.extraSettings
     const postBumpBefore = touchesPostBumpContent
@@ -222,6 +231,11 @@ export function registerCampaignHandlers(
         : undefined
       const campaign = await supabase.updateCampaign(id, payload, requireEditReady === true, expectedUpdatedAt, retrySmsInputSchedule)
       await registerCampaignRepeat(id, repeatBefore, payload.extraSettings, (campaign as { extraSettings?: unknown } | null | undefined)?.extraSettings)
+      // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729) đang tích: dòng đang chờ trùng người bị chặn sang "tạm dừng".
+      // Chỉ khi lần lưu có gửi cài đặt (form sửa); DB tự xét ô chọn, công tắc và chiến dịch đang chạy. Lỗi thì bỏ qua.
+      if (payload.extraSettings !== undefined && campaign && typeof campaign === 'object' && 'id' in campaign) {
+        await applyBlockedAfterUpdate(campaign as Parameters<typeof applyBlockedAfterUpdate>[0])
+      }
       if (touchesPostBumpContent && postBumpBefore) {
         await syncPostBumpTargetContent(supabase, postBumpBefore, campaign)
           .catch(err => console.error('Failed sync post bump content:', err))
@@ -319,14 +333,27 @@ export function registerCampaignHandlers(
     progressRequestId?: string
   ) => {
     // Danh sách người nhận quét bằng tài khoản Zalo khác (DAT04, V679): có người sai thì không thêm.
+    let skippedBlockedCount = 0
     if (request?.campaignId && Array.isArray(request.rows) && request.rows.length > 0) {
       const campaign = await supabase.getCampaignConfig(request.campaignId).catch(() => null)
       if (campaign) await guardAppendRows(campaign, request.rows)
+      // Người tài khoản gửi đã chặn trên Zalo (V729): bỏ khi ô "Không gửi tin đến Zalo đã bị tài khoản chặn" đang tích.
+      if (campaign) {
+        const filtered = await removeBlockedOnAppend(campaign, request.rows)
+        if (filtered.removed > 0) {
+          skippedBlockedCount = filtered.removed
+          request = { ...request, rows: filtered.kept }
+        }
+      }
     }
-    return supabase.addCampaignInputDataRows(
+    if (skippedBlockedCount > 0 && request.rows.length === 0) {
+      return { insertedCount: 0, skippedBatchDuplicateCount: 0, skippedExistingCount: 0, skippedInvalidCount: 0, skippedBlockedCount }
+    }
+    const result = await supabase.addCampaignInputDataRows(
       request,
       createCampaignInputDataProgressEmitter(event, progressRequestId)
     )
+    return skippedBlockedCount > 0 ? { ...result, skippedBlockedCount } : result
   })
 
   ipcMain.handle(IPC_EVENTS.DB_DELETE_CAMPAIGN_INPUT_DATA, async (_, id: number) => {

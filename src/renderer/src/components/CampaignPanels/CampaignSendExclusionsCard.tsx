@@ -27,6 +27,8 @@ type Props = {
   value: SendExclusionsByAccount
   onChange: (value: SendExclusionsByAccount) => void
   onEditing: (editing: boolean) => void
+  /** Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729), ngay dưới dòng mặc định. */
+  blockedOption?: ReactNode
   campaignId?: number | null
   /** V657: data chưa lưu của form (SĐT / UID) để xem trước khi chiến dịch chưa có id. */
   previewTargets?: Array<{ phone?: string | null; uid?: string | null }>
@@ -374,7 +376,7 @@ function SendExclusionPreviewLine({ accountId, selection, campaignId, targets }:
   </div>
 }
 
-export default function CampaignSendExclusionsCard({ accounts, value, onChange, onEditing, campaignId, previewTargets, refreshKey, onManage, pendingBlocklistAccountId, onResolvePendingBlocklist, ai, agentDraft, onAgentAsk, onAgentDraftClosed }: Props) {
+export default function CampaignSendExclusionsCard({ accounts, value, onChange, onEditing, campaignId, previewTargets, refreshKey, onManage, pendingBlocklistAccountId, onResolvePendingBlocklist, ai, agentDraft, onAgentAsk, onAgentDraftClosed, blockedOption }: Props) {
   const accountIds = accounts.map(a => a.id)
   const [separate, setSeparate] = useState(() => accountIds.length > 1 && !selectionsShared(value, accountIds))
   const [editingAccount, setEditingAccount] = useState(accountIds[0])
@@ -503,6 +505,7 @@ export default function CampaignSendExclusionsCard({ accounts, value, onChange, 
       {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
     <div className="sx-row sx-row-locked"><span className="sx-row-icon" aria-hidden="true"><LockKeyhole size={14} /></span>
       <div className="sx-row-body"><span>Khách đã từ chối nhận tin</span></div><small>Luôn áp dụng</small></div>
+    {blockedOption}
     {error && <div className="exclusion-error" role="alert">{error} <button type="button" className="exclusion-link" onClick={() => setReload(n => n + 1)}>Thử lại</button></div>}
     {notice && !error && <div className="exclusion-helper" role="status">{notice}</div>}
     {sentCampaignIds.length > 0 && <Row icon={<Send size={14} />} title="Đã được gửi tin ở chiến dịch" removeLabel="Bỏ loại trừ theo chiến dịch"

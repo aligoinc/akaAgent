@@ -42,6 +42,14 @@ function load(file, imports) {
   return exports
 }
 const media = load('src/main/services/campaignMediaExecution.ts', require)
+// ZaloRuntimeService.sendMessage đưa zca-js bản chép đuôi ảnh chữ thường (zaloSendablePath, 07/12/2026): hàm thật của campaignMediaSource.
+const mediaSource = (() => {
+  const out = require('esbuild').buildSync({ entryPoints: [path.join(root, 'src/main/services/campaignMediaSource.ts')], bundle: true,
+    write: false, platform: 'node', format: 'cjs', logLevel: 'silent' })
+  const mod = { exports: {} }
+  new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require)
+  return { zaloSendablePath: mod.exports.zaloSendablePath, cleanupCampaignMediaTempFiles: mod.exports.cleanupCampaignMediaTempFiles }
+})()
 const preCall = load('src/main/services/zaloPreCallError.ts', require)
 const timeout = () => new media.CampaignMediaTimeoutError(180000)
 function harness(file, name, methods, globals) {
@@ -62,9 +70,9 @@ async function runtimeCases(zca) {
   const { sendMessageFactory } = await import(new URL('apis/sendMessage.js', sdkRoot))
   const { encodeAES } = await import(new URL('utils.js', sdkRoot))
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService', [
-    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'getCampaignMediaExecution',
+    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'sendMessageWithZca', 'getCampaignMediaExecution',
     'invalidateAccount', 'clearQrAccountRuntimeCache'
-  ], { ...zca, ...media, ...preCall, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
+  ], { ...zca, ...media, ...preCall, ...mediaSource, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
     ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS: 180000, ZALO_MESSAGE_SEND_TIMEOUT_MS: 90000, ZALO_LISTENER_REFRESH_AFTER_MS: 1800000 })
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aka-media-fixture-'))
   const video = path.join(dir, 'video.mp4'); fs.writeFileSync(video, 'offline-video')
@@ -194,8 +202,8 @@ async function uploadNotSentCases(zca) {
   const { sendMessageFactory } = await import(new URL('apis/sendMessage.js', sdkRoot))
   const { encodeAES } = await import(new URL('utils.js', sdkRoot))
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService', [
-    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'getCampaignMediaExecution'
-  ], { ...zca, ...media, ...preCall, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
+    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'sendMessageWithZca', 'getCampaignMediaExecution'
+  ], { ...zca, ...media, ...preCall, ...mediaSource, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
     ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS: 180000, ZALO_MESSAGE_SEND_TIMEOUT_MS: 90000, ZALO_LISTENER_REFRESH_AFTER_MS: 1800000 })
   const undiciReset = () => Object.assign(new TypeError('fetch failed'), {
     cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET', syscall: 'read' }) })
@@ -280,13 +288,108 @@ async function uploadNotSentCases(zca) {
   await assert.rejects(uploaded.run(async () => {
     await uploaded.fetch('https://tt-files-wpa.chat.zalo.me/api/message/photo_original/upload?type=2'); throw policy
   }, 180000), error => error === policy && unknown(error))
-  // 5. Quá giờ khi đang tải lên: mã quá giờ của hàng rào, không đánh dấu.
+  // 5. Quá giờ khi đang tải lên (V1, docs/ZALO_VIDEO_SEND_PLAN.md): mã và câu quá giờ của hàng rào giữ nguyên cho bộ chạy cũ, nhưng chưa có
+  // yêu cầu gửi nào nên có dấu "chưa gửi" (T1).
   const hanging = new media.CampaignMediaExecution(async (_url, init) =>
     new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))))
   const timedOut = assert.rejects(hanging.run(() => hanging.fetch('https://tt-files-wpa.chat.zalo.me/api/message/photo_original/upload?type=2'), 20),
-    error => error.code === media.CAMPAIGN_MEDIA_TIMEOUT_CODE && unknown(error))
+    error => error.code === media.CAMPAIGN_MEDIA_TIMEOUT_CODE && notSent(error))
   await flush(); await clock.advance(20); await timedOut
   assert.equal(clock.tasks.size, 0)
+  // 5b. Quá giờ khi yêu cầu gửi đã bắt đầu: không rõ đã tới, không đánh dấu.
+  const hangingSend = new media.CampaignMediaExecution(async (url, init) => String(url).includes('/upload')
+    ? new Response('ok')
+    : new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))))
+  const sendTimedOut = assert.rejects(hangingSend.run(async () => {
+    await hangingSend.fetch('https://tt-files-wpa.chat.zalo.me/api/message/photo_original/upload?type=2')
+    await hangingSend.fetch('https://tt-files-wpa.chat.zalo.me/api/message/photo_original/send?type=2')
+  }, 20), error => error.code === media.CAMPAIGN_MEDIA_TIMEOUT_CODE && unknown(error))
+  await flush(); await flush(); await clock.advance(20); await sendTimedOut
+  assert.equal(clock.tasks.size, 0)
+
+  // 6. V3: kết nối nghe đóng khi lượt của engine đang chờ "file_done" (chưa gửi gì) → dừng ngay, mã quá giờ của hàng rào, có dấu "chưa
+  // gửi", số đo ghi listenerClosed. Bộ chạy cũ (không truyền tuỳ chọn) không bị cắt: vẫn chờ tới hạn như trước (T10).
+  const waiting = (exec, callbacks, fileId) => exec.fetch('https://tt-files-wpa.chat.zalo.me/api/message/asyncfile/upload?type=2')
+    .then(() => new Promise(resolve => callbacks.set(fileId, resolve)))
+  const v3Callbacks = new Map()
+  const v3 = new media.CampaignMediaExecution(async () => new Response('ok'))
+  v3.trackUploadCallbacks(v3Callbacks)
+  let v3Stats = null
+  const v3Run = assert.rejects(v3.run(() => waiting(v3, v3Callbacks, '31'), 180000, { cutOnListenerClose: true, onStats: s => { v3Stats = s } }),
+    error => error.code === media.CAMPAIGN_MEDIA_TIMEOUT_CODE && error.name === 'CampaignMediaListenerClosedError' && notSent(error))
+  await flush(); await flush()
+  assert.equal(v3Callbacks.size, 1)
+  v3.noteListenerClosed()
+  await v3Run
+  assert.equal(v3Callbacks.size, 0, 'chờ file_done đã gỡ trước khi báo lỗi (T2)')
+  assert.equal(JSON.stringify([v3Stats.stage, v3Stats.listenerClosed, v3Stats.zaloRequestStarted, v3Stats.uploads]), JSON.stringify(['wait_file_done', true, false, 1]))
+  const legacyCallbacks = new Map()
+  const legacy = new media.CampaignMediaExecution(async () => new Response('ok'))
+  legacy.trackUploadCallbacks(legacyCallbacks)
+  let legacySettled = false
+  const legacyRun = legacy.run(() => waiting(legacy, legacyCallbacks, '32'), 30).then(() => { legacySettled = true }, error => { legacySettled = error })
+  await flush(); await flush()
+  legacy.noteListenerClosed()
+  await flush()
+  assert.equal(legacySettled, false, 'bộ chạy cũ không bị cắt khi kết nối nghe đóng')
+  await clock.advance(30); await legacyRun
+  assert.equal(legacySettled.code, media.CAMPAIGN_MEDIA_TIMEOUT_CODE)
+  // Đã có yêu cầu gửi thì kết nối nghe đóng không cắt (không còn chắc là chưa gửi).
+  const sentCallbacks = new Map()
+  const sent = new media.CampaignMediaExecution(async url => String(url).includes('/upload') ? new Response('ok')
+    : new Promise(() => {}))
+  sent.trackUploadCallbacks(sentCallbacks)
+  let sentSettled = false
+  const sentRun = sent.run(async () => {
+    await sent.fetch('https://tt-files-wpa.chat.zalo.me/api/message/asyncfile/upload?type=2')
+    const pending = new Promise(resolve => sentCallbacks.set('33', resolve))
+    void sent.fetch('https://tt-files-wpa.chat.zalo.me/api/message/asyncfile/msg?type=2')
+    return pending
+  }, 40, { cutOnListenerClose: true }).then(() => { sentSettled = true }, error => { sentSettled = error })
+  await flush(); await flush()
+  sent.noteListenerClosed()
+  await flush()
+  assert.equal(sentSettled, false)
+  await clock.advance(40); await sentRun
+  assert.equal(media.isCampaignMediaUploadNotSent(sentSettled), false, 'đã có yêu cầu gửi: hết hạn là không rõ')
+
+  // 7. V2: "file_done" đến trước khi zca-js đăng ký chờ (sự kiện nhanh hơn câu trả lời HTTP của mảnh cuối) → giữ lại, phục vụ đúng một
+  // lần cho lần chờ cùng fileId của lượt engine; đã phục vụ thì sự kiện cùng fileId không được giữ lại lần nữa (T8).
+  const v2Callbacks = new Map()
+  const v2 = new media.CampaignMediaExecution(async () => new Response('ok'))
+  v2.trackUploadCallbacks(v2Callbacks)
+  let v2Stats = null
+  const v2Run = v2.run(async () => {
+    await v2.fetch('https://tt-files-wpa.chat.zalo.me/api/message/asyncfile/upload?type=2')
+    v2.recordFileDone({ fileId: '41', fileUrl: 'https://tt-files-wpa.chat.zalo.me/f41' })
+    return new Promise(resolve => v2Callbacks.set('41', resolve))
+  }, 180000, { serveEarlyFileDone: true, onStats: s => { v2Stats = s } })
+  await flush(); await flush(); await flush()
+  assert.equal(JSON.stringify(await v2Run), JSON.stringify({ fileUrl: 'https://tt-files-wpa.chat.zalo.me/f41', fileId: '41' }))
+  assert.equal(JSON.stringify([v2Stats.stage, v2Stats.earlyFileDone]), JSON.stringify(['done', 1]))
+  const again = v2.run(() => new Promise(resolve => v2Callbacks.set('41', resolve)), 20, { serveEarlyFileDone: true })
+  const againResult = assert.rejects(again, error => error.code === media.CAMPAIGN_MEDIA_TIMEOUT_CODE)
+  await flush(); await clock.advance(20); await againResult
+  // Lượt không bật V2 (bộ chạy cũ) không dùng sự kiện đã giữ: chờ như trước.
+  const v2Legacy = new media.CampaignMediaExecution(async () => new Response('ok'))
+  const v2LegacyCallbacks = new Map()
+  v2Legacy.trackUploadCallbacks(v2LegacyCallbacks)
+  v2Legacy.recordFileDone({ fileId: '42', fileUrl: 'u' })
+  const v2LegacyRun = assert.rejects(v2Legacy.run(() => new Promise(resolve => v2LegacyCallbacks.set('42', resolve)), 20),
+    error => error.code === media.CAMPAIGN_MEDIA_TIMEOUT_CODE)
+  await flush(); await clock.advance(20); await v2LegacyRun
+  // Sự kiện của lần chờ đã được phục vụ bình thường (listener gọi chờ rồi mới phát upload_attachment) không được giữ lại.
+  const normalCallbacks = new Map()
+  const normal = new media.CampaignMediaExecution(async () => new Response('ok'))
+  normal.trackUploadCallbacks(normalCallbacks)
+  const normalRun = normal.run(() => new Promise(resolve => normalCallbacks.set('43', resolve)), 180000, { serveEarlyFileDone: true })
+  await flush()
+  normalCallbacks.get('43')({ fileId: '43', fileUrl: 'u43' })
+  normal.recordFileDone({ fileId: '43', fileUrl: 'u43' })
+  await normalRun
+  const notReused = assert.rejects(normal.run(() => new Promise(resolve => normalCallbacks.set('43', resolve)), 20, { serveEarlyFileDone: true }),
+    error => error.code === media.CAMPAIGN_MEDIA_TIMEOUT_CODE)
+  await flush(); await clock.advance(20); await notReused
 }
 
 // Lỗi của bước chuẩn bị (ensureApi, đọc lại tài khoản, listener tải tệp) có dấu "trước khi gọi Zalo" (zaloPreCallError) để cổng
@@ -294,8 +397,8 @@ async function uploadNotSentCases(zca) {
 // Câu, mã và lớp lỗi giữ nguyên cho bộ chạy cũ.
 async function preCallCases(zca) {
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService', [
-    'ensureApi', 'sendMessageToUser', 'sendMessage'
-  ], { ...zca, ...media, ...preCall, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
+    'ensureApi', 'sendMessageToUser', 'sendMessage', 'sendMessageWithZca'
+  ], { ...zca, ...media, ...preCall, ...mediaSource, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
     ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS: 180000, ZALO_MESSAGE_SEND_TIMEOUT_MS: 90000, ZALO_LISTENER_REFRESH_AFTER_MS: 1800000 })
   const fetchFailed = message => Object.assign(new Error(message), { cause: Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }) })
   const make = (overrides = () => ({})) => {
@@ -574,7 +677,7 @@ async function main() {
   const Scheduler = schedulerClass(zca)
   await schedulerCases(Scheduler)
   await sharePolicyStopCases(Scheduler)
-  console.log('PASS: Desktop/Server media deadlines, real SDK late file_done fence, proxy transport, next send, invalidation, upload network failure before any send marked not-sent (text-first, send-step, timeout and unreadable URL unmarked), pre-call error marking (prepare marked, Zalo send errors unmarked), share thresholds/order/policy/DB failures, 20 share stop-policy regressions, normal downstream skip and partial rich text')
+  console.log('PASS: Desktop/Server media deadlines, real SDK late file_done fence, proxy transport, next send, invalidation, upload network failure and timeout before any send marked not-sent (text-first, send-step, timeout after send and unreadable URL unmarked), V3 listener-close cut (engine only), V2 early file_done (single use, engine only), pre-call error marking (prepare marked, Zalo send errors unmarked), share thresholds/order/policy/DB failures, 20 share stop-policy regressions, normal downstream skip and partial rich text')
 }
 module.exports = { schedulerClass, fixture, timeout, media }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1 })
