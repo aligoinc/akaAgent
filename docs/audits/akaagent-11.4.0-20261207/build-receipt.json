@@ -1,0 +1,181 @@
+{
+  "markers_prev_files_missing": [
+    "dist/build-10.0.0-work/markers-new.json",
+    "dist/build-10.1.0-work/markers-new.json",
+    "dist/build-10.2.0-work/markers-new.json",
+    "dist/build-10.3.0-work/markers-new.json",
+    "dist/build-10.4.0-work/markers-new.json",
+    "dist/build-10.5.0-work/markers-new.json",
+    "dist/build-10.6.0-work/markers-new.json",
+    "dist/build-10.7.0-work/markers-new.json"
+  ],
+  "markers_prev_checked": 97,
+  "version": "11.4.0",
+  "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.4.0",
+  "source_branch": "codex/release-11.4.0",
+  "source_commit": "456206b904a5e1c033ee84d550a12c86270dbee3",
+  "source_base_commit": "ca1fcd3ca22d46ff227806717ce17fe90968ff08",
+  "version_overlay": [
+    "package.json",
+    "package-lock.json",
+    "version.txt"
+  ],
+  "version_note": "Commit đổi version 456206b9 trên nhánh codex/release-11.4.0 (nền dev_3 ca1fcd3c sau #945).",
+  "worktree_used": true,
+  "verified_at": "2026-12-07T11:20:02.653Z",
+  "source_inputs_verified": 2502,
+  "checks": {
+    "typecheck_node": "passed",
+    "typecheck_renderer": "passed",
+    "packaged_output_parity": "passed",
+    "desktop_secret_absence": "passed",
+    "source_markers": "passed",
+    "existing_installers_preserved": 35,
+    "host_native_restored": true
+  },
+  "artifacts": [
+    {
+      "id": "win",
+      "platform": "Windows x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.4.0/dist/akaAgent-Setup-11.4.0.exe",
+      "version": "11.4.0",
+      "resource_version": "11.4.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 627,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 141,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "pe_versions": {
+        "installer": {
+          "version": "11.4.0",
+          "file_version_ms": 720900,
+          "string_file_version": [
+            "11.4.0"
+          ],
+          "string_product_version": [
+            "11.4.0"
+          ],
+          "machine": "14c",
+          "authenticode_present": false
+        },
+        "app": {
+          "version": "11.4.0",
+          "file_version_ms": 720900,
+          "string_file_version": [
+            "11.4.0"
+          ],
+          "string_product_version": [
+            "11.4.0.0"
+          ],
+          "machine": "8664",
+          "authenticode_present": false
+        }
+      },
+      "installer_payload_parity": true,
+      "bytes": 153909285,
+      "sha256": "7d7c701be8d14253c0d2dd867dfdf31251d539a18f02dac3cf661fdabd618273",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.4.0/akaAgent-Setup-11.4.0.exe"
+    },
+    {
+      "id": "arm",
+      "platform": "macOS ARM64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.4.0/dist/akaAgent.dmg",
+      "version": "11.4.0",
+      "resource_version": "11.4.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 141,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "arm64",
+        "bundle_short_version": "11.4.0",
+        "bundle_version": "11.4.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 183434281,
+      "sha256": "38b17b1991375b9834abc502c256668d2696defdd4a2ffff41357633e9f6db77",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.4.0/akaAgent.dmg"
+    },
+    {
+      "id": "intel",
+      "platform": "macOS Intel x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.4.0/dist/akaAgentIntel.dmg",
+      "version": "11.4.0",
+      "resource_version": "11.4.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 141,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "x86_64",
+        "bundle_short_version": "11.4.0",
+        "bundle_version": "11.4.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 190591266,
+      "sha256": "1680ce25cb6023a4ee5c131e4c29d00a3142b7cc37da61085d71e6f6c16eb8c3",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.4.0/akaAgentIntel.dmg"
+    }
+  ],
+  "uploaded": false,
+  "published": false,
+  "database_changed": false,
+  "app_server_built": true,
+  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.4.0-work",
+  "app_server": {
+    "file": "dist-server/akaAgent-Zalo-Server-Internal-Setup-11.4.0.exe",
+    "bytes": 140720668,
+    "sha256": "acdcf282f290fdbe25fba501799ebc8186bf18fb7cf0a45b40e85ae401a97085",
+    "private_dir": "dist-server/private/2026-12-07T11-17-49-276Z",
+    "verify": "scripts/staff-rls/verify-private-server-build.cjs exit 0",
+    "server_graph": "26 / 289 tệp của gói App Server đổi so với 81f6a203 (App Server 11.3.0): #924, #925, #939, #941, #943"
+  },
+  "release_checks": {
+    "command": "node scripts/release-checks/run.cjs --base 81f6a203",
+    "minutes": 10.4,
+    "passed": 211,
+    "known_failures": 4,
+    "failures_explained_after_run": 4,
+    "skipped_unchanged": 19,
+    "skipped_missing_data": 3,
+    "explained": {
+      "post-bump-fixes-smoke": "Như 11.3.0: bản chép patched-post-bump so chữ lời gọi isAtOrAfterDailyDrainTime(nextSchedule) mà #913 đổi tham số.",
+      "result-actions-ui-smoke": "Như 11.3.0: bản giả xlsx của bài kiểm thiếu SSF mà #912 import; bản build thật đóng gói xlsx thật.",
+      "sheet-sync-rows-smoke": "Như 11.3.0: core.generated.js của Edge đồng bộ Google Sheet chưa sinh lại sau #912; không thuộc bộ cài.",
+      "schedule-fixes-sim": "Như 11.3.0: 2 ca oracle≠engine (monthly / weekly, refresh, bỏ tích hôm sau tiếp tục). Chạy lại trên code 11.3.0 (81f6a203) cùng ngày, cùng seed ra đúng 2 ca đó."
+    }
+  }
+}
