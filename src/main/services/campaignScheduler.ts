@@ -10660,6 +10660,10 @@ export class CampaignScheduler {
 
     const profiles: ZaloFriendMaterializedProfile[] = []
     const seen = new Set<string>()
+    // V729: bạn bè tài khoản đang chặn không vào chiến dịch khi ô "Không gửi tin đến Zalo đã bị tài khoản chặn" còn tích
+    // (thiếu khoá = tích); vẫn lưu danh bạ để giữ cờ chặn mới nhất. Như lõi engine (materialize.ts).
+    const skipBlocked = campaign.extraSettings?.zaloSkipBlockedByAccount !== false
+    const blocked = new Map<string, ZaloFriendMaterializedProfile>()
     let page = 1
     while (true) {
       this.throwIfZaloRuntimeStopping(campaign.id)
@@ -10678,6 +10682,10 @@ export class CampaignScheduler {
         const key = this.normalizeUidForCompare(profile.uid)
         if (!key || seen.has(key)) continue
         if (allowedUidKeys && !allowedUidKeys.has(key)) continue
+        if (skipBlocked && (profile.raw.isBlocked === true || Number(profile.raw.isBlocked) === 1)) {
+          blocked.set(key, profile)
+          continue
+        }
         seen.add(key)
         profiles.push(profile)
       }
@@ -10690,9 +10698,10 @@ export class CampaignScheduler {
 
     this.throwIfZaloRuntimeStopping(campaign.id)
     await this.upsertZaloApiUserContacts(
-      profiles.map(profile => this.mapZaloApiRawUserContact(account.id, profile.raw, campaign.actionId))
+      [...profiles, ...blocked.values()].map(profile => this.mapZaloApiRawUserContact(account.id, profile.raw, campaign.actionId))
     )
 
+    if (blocked.size > 0) await this.logCampaignProgress(campaign, `ℹ️ Bỏ qua ${blocked.size} bạn bè tài khoản đã chặn`)
     if (profiles.length > 0) {
       this.throwIfZaloRuntimeStopping(campaign.id)
       await this.createMaterializedCampaignInputDataBatch(

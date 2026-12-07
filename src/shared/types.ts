@@ -686,6 +686,8 @@ export interface CampaignExtraSettings {
   zaloFriendTagAutoAddEnabled?: boolean
   zaloFriendSourceTagNames?: string[]
   zaloFriendDataMaterializedAt?: string | null
+  /** V729: "Không gửi tin đến Zalo đã bị tài khoản chặn"; thiếu khoá = đang tích, chỉ false là bỏ tích. */
+  zaloSkipBlockedByAccount?: boolean
   zaloFriendMaterializedCount?: number
   zaloFriendBlocklistEnabled?: boolean
   zaloFriendBlocklistId?: number | null

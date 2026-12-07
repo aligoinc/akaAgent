@@ -186,6 +186,16 @@ export function friendProfile(raw: JsonObject): { uid: string; name: string; pho
   }
 }
 
+/** Zalo đánh dấu tài khoản đang chặn người này (cờ `isBlocked` trong danh sách bạn bè; 1 hoặc true). */
+export function isZaloFriendBlocked(raw: JsonObject): boolean {
+  return raw.isBlocked === true || Number(raw.isBlocked) === 1
+}
+
+/** Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): thiếu khoá = đang tích; chỉ `false` mới là bỏ tích. */
+export function zaloSkipBlockedByAccount(extra: JsonObject): boolean {
+  return extra.zaloSkipBlockedByAccount !== false
+}
+
 /** Như isZalo429Error của Desktop, cộng tín hiệu HTTP 429 mà cổng đã đổi sang ZaloPortError. */
 export function isZalo429Error(value: unknown, depth = 0): boolean {
   if (depth > 4) return false
@@ -373,15 +383,26 @@ export function buildZaloPrepareTargets(campaign: MaterializeCampaign, port: Zal
         api.markStarted()
         api.progress(tagged ? '🔄 Đang quét danh sách bạn bè Zalo live để lọc theo tag' : '🔄 Đang quét toàn bộ danh sách bạn bè Zalo live')
         let profiles: Awaited<ReturnType<typeof loadFriends>>
+        // V729: bạn bè tài khoản đang chặn không vào chiến dịch (khi ô còn tích); vẫn lưu danh bạ để giữ cờ chặn mới nhất.
+        const skipBlocked = zaloSkipBlockedByAccount(extra)
+        const blocked = new Map<string, JsonObject>()
         try {
           await pace('đọc trang 1 danh sách bạn bè Zalo')
-          profiles = await loadFriends((_, key) => !allowed || allowed.has(key))
+          profiles = await loadFriends((profile, key) => {
+            if (allowed && !allowed.has(key)) return false
+            if (skipBlocked && isZaloFriendBlocked(profile.raw)) {
+              blocked.set(key, profile.raw)
+              return false
+            }
+            return true
+          })
         } catch (error) {
           if (error instanceof CancelledError || api.signal.aborted) throw error
           return await retryLater('danh sách bạn bè Zalo', error)
         }
-        await saveContacts(profiles.map(profile => profile.raw))
+        await saveContacts([...profiles.map(profile => profile.raw), ...blocked.values()])
         if (await insert(profiles.map(p => ({ name: p.name, uid: p.uid, phone: p.phone }))) === 'not_empty') return { kind: 'retry' }
+        if (blocked.size > 0) api.progress(`ℹ️ Bỏ qua ${blocked.size} bạn bè tài khoản đã chặn`)
         api.progress(`✅ Đã thêm ${profiles.length} bạn bè Zalo vào chiến dịch ${name}`, 'success')
         if (profiles.length === 0) return await hold(NO_FRIEND_DATA_NOTE, { lines: [`⚠️ ${NO_FRIEND_DATA_NOTE}`] })
         return { kind: 'retry' }
