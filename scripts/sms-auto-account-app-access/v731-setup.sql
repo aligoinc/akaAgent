@@ -1,4 +1,4 @@
--- Hàm phụ cho bài kiểm V730 (chạy một lần sau khi dựng DB thử). Không phải production.
+-- Hàm phụ cho bài kiểm V731 (chạy một lần sau khi dựng DB thử). Không phải production.
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
 CREATE SCHEMA t;
@@ -83,7 +83,7 @@ BEGIN
   ELSE RAISE NOTICE 'FAIL [%] %: thấy "%", cần "%"', p_phase, p_label, p_actual, v_expected; END IF;
 END $$;
 
--- Cho bài kiểm theo vai trò (v730-role-checks.sql): vai trò ứng dụng thêm nhân viên và gọi được hàm phụ của bài kiểm.
+-- Cho bài kiểm theo vai trò (v731-role-checks.sql): vai trò ứng dụng thêm nhân viên và gọi được hàm phụ của bài kiểm.
 GRANT USAGE ON SCHEMA t TO aka_agent_chat_api, service_role;
 GRANT INSERT, SELECT ON t.results TO aka_agent_chat_api, service_role;
 GRANT USAGE ON SEQUENCE t.results_id_seq TO aka_agent_chat_api, service_role;

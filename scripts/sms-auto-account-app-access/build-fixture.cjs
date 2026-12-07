@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dựng DB thử cho V730 từ bản chụp production (scripts/fixtures/sms-auto-account-app-access/live-20261207.json):
+// Dựng DB thử cho V731 từ bản chụp production (scripts/fixtures/sms-auto-account-app-access/live-20261207.json):
 // bảng theo đúng cột / kiểu / NOT NULL / mặc định đã chụp, hàm và trigger là nguyên văn production (so md5 lúc dựng).
 // Phần KHÔNG phải production (ghi rõ để biết bài kiểm phủ tới đâu):
 //   * private.aka_agent_staff_scope_for_request() trả NULL (người gọi không phải phiên Desktop, như Chat API / API Web);
@@ -11,7 +11,7 @@
 // In SQL ra stdout: node scripts/sms-auto-account-app-access/build-fixture.cjs > fixture.sql
 'use strict'
 const crypto = require('node:crypto')
-const { LIVE, SIG } = require('../build-v730-sql.cjs')
+const { LIVE, SIG } = require('../build-v731-sql.cjs')
 const md5 = s => crypto.createHash('md5').update(s, 'utf8').digest('hex')
 
 const TABLES = ['public.org_organization', 'public.org_organization_product', 'public.org_staff', 'public.auto_accounts', 'private.app_access_requests']

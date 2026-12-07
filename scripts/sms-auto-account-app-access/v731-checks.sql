@@ -1,5 +1,5 @@
--- Phép kiểm V730. Chạy nhiều lần được: mỗi lần tạo tổ chức thử mới và dùng một đầu số riêng.
---   psql -v phase=before|after -v p=<đầu số> -v old_md5=<md5 thân cũ> -v new_md5=<md5 thân mới> -f v730-checks.sql
+-- Phép kiểm V731. Chạy nhiều lần được: mỗi lần tạo tổ chức thử mới và dùng một đầu số riêng.
+--   psql -v phase=before|after -v p=<đầu số> -v old_md5=<md5 thân cũ> -v new_md5=<md5 thân mới> -f v731-checks.sql
 -- Mỗi phép kiểm ghi kỳ vọng TRƯỚC migration (thân production đọc 07/12/2026) và SAU migration; trước là đối chứng: lỗi phải tái hiện được.
 \set ON_ERROR_STOP on
 \set ON 'ok:sms agent=true chat=false user=phone'

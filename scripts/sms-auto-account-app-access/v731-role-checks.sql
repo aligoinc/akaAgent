@@ -1,5 +1,5 @@
--- Phép kiểm V730 theo vai trò gọi: thêm nhân viên bằng vai trò của ứng dụng (không phải chủ hàm, không phải superuser).
---   psql (superuser của cụm thử) -v phase=before|after -v p=<đầu số> -f v730-role-checks.sql
+-- Phép kiểm V731 theo vai trò gọi: thêm nhân viên bằng vai trò của ứng dụng (không phải chủ hàm, không phải superuser).
+--   psql (superuser của cụm thử) -v phase=before|after -v p=<đầu số> -f v731-role-checks.sql
 -- Chat API ghi org_staff bằng vai trò aka_agent_chat_api; API Web của akaAgent dùng service_role.
 \set ON_ERROR_STOP on
 \set ON 'ok:sms agent=true chat=false user=phone'

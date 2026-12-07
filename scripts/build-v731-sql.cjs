@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Sinh migration V730 + bản gỡ: tài khoản SMS tự tạo cho nhân viên mới theo quyền tách akaAgent / akaChat.
+// Sinh migration V731 + bản gỡ: tài khoản SMS tự tạo cho nhân viên mới theo quyền tách akaAgent / akaChat.
 //
 // Lỗi (07/12/2026, tổ chức 2481 chỉ có gói akaChat dùng thử): thêm nhân viên trong akaChat Web báo "app_access_package_required".
 // Trigger AFTER INSERT trg_ensure_sms_auto_account_on_staff_insert trên org_staff gọi public.ensure_sms_auto_account_for_staff(bigint),
@@ -7,7 +7,7 @@
 // định của cột: is_aka_agent_enabled = true. Ở tổ chức tách quyền (có dòng sản phẩm 5), private.app_access_validate_account từ chối
 // tài khoản bật akaAgent khi tổ chức không có gói SMS của akaAgent (sản phẩm 17) còn hạn, và cả lệnh thêm nhân viên bị huỷ theo.
 //
-// V730 (người dùng duyệt 07/12/2026, "Ok, viết migration đi"): ở tổ chức tách quyền, tài khoản SMS tự tạo chỉ bật akaAgent khi nhân viên được
+// V731 (người dùng duyệt 07/12/2026, "Ok, viết migration đi"): ở tổ chức tách quyền, tài khoản SMS tự tạo chỉ bật akaAgent khi nhân viên được
 // dùng akaAgent và tổ chức còn gói SMS của akaAgent còn suất (đúng các điều kiện private.app_access_validate_account kiểm lúc ghi);
 // không đủ thì vẫn tạo nhưng tắt akaAgent. akaChat luôn tắt (SMS không thuộc akaChat). Tổ chức chưa tách quyền: dòng ghi ra như cũ
 // (true / false trùng mặc định của cột). Không tự cấp quyền nào ngoài gói; về sau muốn bật thì quản trị bật ở phần quyền sử dụng.
@@ -15,7 +15,7 @@
 // Nguồn: thân production đọc 07/12/2026 (scripts/fixtures/sms-auto-account-app-access/live-20261207.json). Hàm này chưa từng có
 // trong migration nào của repo (chỉ có các dòng quyền ở V435), nên bản production là nguồn duy nhất.
 // Thay thân hàm bằng CREATE OR REPLACE nên PostgREST nạp lại schema: apply ngoài giờ làm việc (AGENTS.md).
-// Chạy: node scripts/build-v730-sql.cjs   Kiểm: bash scripts/sms-auto-account-app-access/v730-smoke.sh
+// Chạy: node scripts/build-v731-sql.cjs   Kiểm: bash scripts/sms-auto-account-app-access/v731-smoke.sh
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
@@ -23,7 +23,7 @@ const crypto = require('node:crypto')
 const ROOT = path.resolve(__dirname, '..')
 const md5 = s => crypto.createHash('md5').update(s, 'utf8').digest('hex')
 
-const NUMBER = 730
+const NUMBER = 731
 const NAME = `migration_v${NUMBER}_sms_auto_account_app_access`
 const ROLLBACK_NAME = `rollback_v${NUMBER}_sms_auto_account_app_access`
 const READ = '07/12/2026'
