@@ -3,7 +3,7 @@
 // mỗi ca là một dòng cài đặt ngẫu nhiên (thiếu dòng, tắt, bí mật, giá trị JSON đúng / sai / lồng / mã hoá hai lần, kiểu lạ...) đặt vào
 // PostgreSQL cục bộ, rồi đọc bằng code thật của hai nơi:
 //   - Desktop / App Server: src/main/services/zaloMediaSendSettings.ts (đọc thẳng bảng như PostgREST trả về);
-//   - worker Fly: ChatApi createZaloMediaSendSettingsReader (gọi RPC aka_agent_chat_aux_settings('media_send') bản V720 thật trên DB thử)
+//   - worker Fly: ChatApi createZaloMediaSendSettingsReader (gọi RPC aka_agent_chat_aux_settings('media_send') bản V732 thật trên DB thử)
 //     + ZaloMediaSendSwitchCache.
 // So hai nơi với nhau và với quy tắc trong phương án (thiếu dòng / dòng tắt / đọc không được / thiếu khoá = BẬT, chỉ `false` mới tắt).
 // Không gọi mạng, không chạm DB thật.
@@ -69,7 +69,7 @@ function oracle(row) {
 
 async function main() {
   const { startCluster } = require(path.join(ROOT, 'scripts/fixtures/campaign-outcome-engine/pg-fixture.cjs'))
-  const V720 = require(path.join(ROOT, 'scripts/build-v720-sql.cjs'))
+  const V732 = require(path.join(ROOT, 'scripts/build-v732-sql.cjs'))
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'switches-fuzz-'))
   const stubFile = path.join(work, 'supabaseClient.cjs')
   fs.writeFileSync(stubFile, 'module.exports = { getSupabaseClient: () => globalThis.__switchFuzz.client }')
@@ -98,7 +98,7 @@ export { parseZaloMediaSendSwitches } from ${JSON.stringify(chatEngine)}`)
     await db.query(`CREATE TABLE public.auto_system_settings (id bigserial PRIMARY KEY, key text UNIQUE NOT NULL, value text, description text,
       is_secret boolean NOT NULL DEFAULT false, is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(),
       updated_at timestamptz NOT NULL DEFAULT now())`)
-    await db.query(V720.AUX_NEW_DEF)
+    await db.query(V732.AUX_NEW_DEF)
     await db.query(`INSERT INTO public.auto_system_settings (key, value) VALUES ('zalo.campaign_engagement.enabled', 'true'), ('app.notification', '{}')`)
     const md5 = file => crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex')
     assert.equal(md5(path.join(ROOT, 'packages/campaign-engine/src/zalo/media.ts')), md5(path.join(CHAT, 'packages/campaign-engine/src/zalo/media.ts')),
@@ -123,7 +123,7 @@ export { parseZaloMediaSendSwitches } from ${JSON.stringify(chatEngine)}`)
       return api
     } }
     globalThis.__switchFuzz = { client }
-    // Fly đọc qua RPC bằng fetch giả gọi hàm aux bản V720 thật.
+    // Fly đọc qua RPC bằng fetch giả gọi hàm aux bản V732 thật.
     const fetchImpl = async (url) => {
       const scope = new URL(String(url)).searchParams.get('p_scope')
       const r = await db.query('SELECT * FROM public.aka_agent_chat_aux_settings($1)', [scope])

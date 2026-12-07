@@ -415,14 +415,14 @@ async function main() {
     assert.equal((await input(v1u.ids[0])).status, 'hoàn thành')
     pass('T1: hết hạn khi yêu cầu gửi đã bắt đầu → UNK01, không thử lại, data đóng')
 
-    // V720 (V9): report_v1 nói đúng loại tệp đã tới. DB thử ở mức V501: đổi câu V501 thành câu V647 (như production) rồi chạy đúng đoạn thay
-    // của V720. Đặt cuối bài vì đổi câu của mọi lượt giao một phần sau đó.
-    const V720 = require('./build-v720-sql.cjs')
-    let reportDef = (await rows('SELECT pg_get_functiondef($1::regprocedure) AS d', [V720.REPORT_SIG]))[0].d
+    // V732 (V9): report_v1 nói đúng loại tệp đã tới. DB thử ở mức V501: đổi câu V501 thành câu V647 (như production) rồi chạy đúng đoạn thay
+    // của V732. Đặt cuối bài vì đổi câu của mọi lượt giao một phần sau đó.
+    const V732 = require('./build-v732-sql.cjs')
+    let reportDef = (await rows('SELECT pg_get_functiondef($1::regprocedure) AS d', [V732.REPORT_SIG]))[0].d
     reportDef = reportDef.replace("ELSE 'Đã gửi file nhưng gửi nội dung thất bại. ' END || v_log;",
       () => "ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END || v_log;")
-    assert.equal(reportDef.split(V720.FROM).length, 2, 'DB thử có đúng một đoạn câu giao một phần như production')
-    await db.query(reportDef.replace(V720.FROM, () => V720.TO))
+    assert.equal(reportDef.split(V732.FROM).length, 2, 'DB thử có đúng một đoạn câu giao một phần như production')
+    await db.query(reportDef.replace(V732.FROM, () => V732.TO))
     const w1 = await make({ images: ['/x/clip.mp4'], phones: ['0912000039'] })
     await run(w1, { text: zaloErr('Nội dung bị trùng lặp hoặc gửi quá nhanh', 127) })
     assert.match((await detail(w1.ids[0]))[0].log, /^Người nhận đã nhận video nhưng chưa nhận được chữ\. /)
@@ -432,7 +432,7 @@ async function main() {
     const w3 = await make({ images: ['/x/hop-dong.pdf'], content: '<p><em>Xin chào</em></p>', extra: { formattedContentEnabled: true }, phones: ['0912000041'] })
     await run(w3, { media: zaloErr('Lỗi tải tệp lên', 114) })
     assert.match((await detail(w3.ids[0]))[0].log, /^Người nhận đã nhận chữ nhưng chưa nhận được tệp\. /)
-    pass('V720: câu giao một phần theo loại tệp (video / ảnh / tệp), cả chữ tới mà tệp hỏng')
+    pass('V732: câu giao một phần theo loại tệp (video / ảnh / tệp), cả chữ tới mà tệp hỏng')
   } finally {
     await db.end().catch(() => {})
     stop()

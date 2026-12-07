@@ -220,7 +220,7 @@ async function main() {
   currentExecution = () => runtime.campaignMediaExecutions.get(api) ?? null
 
   // ---------- DB thử như production ----------
-  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V720 = process.env.SCENARIO_V720 ?? '1'
+  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V732 = process.env.SCENARIO_V732 ?? '1'
   const { startCluster } = require(path.join(APP, 'scripts/fixtures/campaign-outcome-engine/pg-fixture.cjs'))
   const { bootstrap } = require(path.join(APP, 'scripts/engine-v2-scenarios/bootstrap.cjs'))
   const { connect, stop } = startCluster({ port: PORT, label: `videosim-${LABEL}-`, timeoutMs: 1800000 })
@@ -354,7 +354,7 @@ async function main() {
         retrySkipped: mediaRecords.reduce((acc, m) => { const k = m?.retrySkipped; if (k) acc[k] = (acc[k] ?? 0) + 1; return acc }, {}) },
       lostWhileListenerClosed: stats.lostWhileClosed, injected: stats.fault, fileDoneModes: stats.fileDoneMode,
       dupRows: dups.map(r => ({ phone: r.phone, textN: r.textN, files: r.fileCounts, codes: r.codes })),
-      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V720/.test(n)) }
+      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V732/.test(n)) }
     if (OUT) fs.writeFileSync(OUT, JSON.stringify({ ...result, rows }, null, 2))
     console.log(JSON.stringify(result, null, 2))
   } finally {

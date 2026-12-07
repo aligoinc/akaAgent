@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Thử lặp câu "giao một phần" theo loại tệp (V9 / migration V720 của docs/ZALO_VIDEO_SEND_PLAN.md):
-//  1. Tách nguyên văn đoạn dựng câu (v_log := CASE ... END || v_log) khỏi thân report_v1 mới của V720, chạy trên PostgreSQL cục bộ với
+// Thử lặp câu "giao một phần" theo loại tệp (V9 / migration V732 của docs/ZALO_VIDEO_SEND_PLAN.md):
+//  1. Tách nguyên văn đoạn dựng câu (v_log := CASE ... END || v_log) khỏi thân report_v1 mới của V732, chạy trên PostgreSQL cục bộ với
 //     bằng chứng ngẫu nhiên (đúng / sai kiểu / thiếu / hoa thường / khoảng trắng / bản app cũ không có mediaKind), so với quy tắc viết độc lập.
 //  2. Lõi engine: loại tệp của tin (zaloMediaKindOf) với danh sách tệp ngẫu nhiên (tên lạ, data:, ?query, hoa thường) chỉ ra image / video / file,
 //     và chữ ở dòng tiến trình "Zalo chưa nhận xong <loại>" (zaloMediaKindLabel) trùng chữ trong câu của DB cho cùng loại.
-// Không chạm DB thật. Chạy: CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/zalo-video-fuzz/v720-fuzz.cjs [--seed N] [--cases 3000] [--dump f]
+// Không chạm DB thật. Chạy: CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/zalo-video-fuzz/v732-fuzz.cjs [--seed N] [--cases 3000] [--dump f]
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
@@ -55,11 +55,11 @@ function randomFileName() {
 
 async function main() {
   const { startCluster } = require(path.join(ROOT, 'scripts/fixtures/campaign-outcome-engine/pg-fixture.cjs'))
-  const V720 = require(path.join(ROOT, 'scripts/build-v720-sql.cjs'))
-  const def = V720.REPORT_NEW_DEF
-  const start = def.indexOf('v_log := CASE', def.indexOf('V720:'))
+  const V732 = require(path.join(ROOT, 'scripts/build-v732-sql.cjs'))
+  const def = V732.REPORT_NEW_DEF
+  const start = def.indexOf('v_log := CASE', def.indexOf('V732:'))
   const end = def.indexOf('END || v_log;', start)
-  if (start < 0 || end < 0) throw new Error('Không tách được đoạn dựng câu của V720 trong report_v1')
+  if (start < 0 || end < 0) throw new Error('Không tách được đoạn dựng câu của V732 trong report_v1')
   const expr = def.slice(start + 'v_log := '.length, end + 'END || v_log'.length)
 
   const out = await esbuild.build({ entryPoints: [path.join(ROOT, 'packages/campaign-engine/src/zalo/media.ts')], bundle: true, write: false,
@@ -68,7 +68,7 @@ async function main() {
   new Function('module', 'exports', 'require', out.outputFiles[0].text)(engine, engine.exports, require)
   const { zaloMediaKindOf, zaloMediaKindLabel, zaloMediaKind, zaloMediaCaptionable, zcaFileExtension } = engine.exports
 
-  const { connect, stop } = startCluster({ port: PORT, label: 'aka-v720fuzz-', timeoutMs: 600_000 })
+  const { connect, stop } = startCluster({ port: PORT, label: 'aka-v732fuzz-', timeoutMs: 600_000 })
   const db = await connect()
   const fails = []
   const tally = {}

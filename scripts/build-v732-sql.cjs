@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Sinh migration V720 + bản gỡ: câu "giao một phần" của engine v2 nói đúng loại tệp người nhận đã nhận (V9 của docs/ZALO_VIDEO_SEND_PLAN.md).
+// Sinh migration V732 + bản gỡ: câu "giao một phần" của engine v2 nói đúng loại tệp người nhận đã nhận (V9 của docs/ZALO_VIDEO_SEND_PLAN.md).
 //
 // Hôm nay aka_agent_engine_report_v1 (V647) luôn ghi "Người nhận đã nhận ảnh nhưng chưa nhận được chữ." cho mọi lần gửi tệp rồi chữ mà chữ
 // hỏng, kể cả khi tệp là video / tài liệu, và "Đã gửi nội dung nhưng gửi file thất bại." khi chữ đi trước rồi tệp hỏng. Lõi mới
@@ -12,8 +12,9 @@
 // Gộp thêm (V10 trên Fly): aka_agent_chat_aux_settings nhận phạm vi 'media_send' trả dòng `zalo.media_send` (công tắc gửi tệp) cho worker
 // ChatApi; vai trò aka_agent_chat_api không đọc được auto_system_settings, worker đọc qua RPC này bằng khoá service. Chưa có phạm vi thì RPC
 // trả 0 dòng, worker coi như mọi phần đều bật (giống thiếu dòng cài đặt).
-// Nguồn: thân report_v1 sau V698 (build-v698-sql.cjs; md5 pg_get_functiondef trùng production đọc 04/12/2026).
-// Chạy: node scripts/build-v720-sql.cjs   Kiểm: CHAT_REPO=<thư mục có pg> LC_ALL=C node scripts/zalo-partial-media-kind-v720-smoke.cjs
+// Nguồn: thân report_v1 sau V727 (build-v727-sql.cjs; md5 pg_get_functiondef ded04ffd… trùng production đọc 07/12/2026). Bản đầu viết là V720
+// trên thân sau V698; V725 / V727 đã sửa hàm này nên dựng lại, đổi số vì V720 trùng nhánh claude/anon-rls-lockdown.
+// Chạy: node scripts/build-v732-sql.cjs   Kiểm: CHAT_REPO=<thư mục có pg> LC_ALL=C node scripts/zalo-partial-media-kind-v732-smoke.cjs
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
@@ -21,15 +22,15 @@ const crypto = require('node:crypto')
 const ROOT = path.resolve(__dirname, '..')
 const md5 = s => crypto.createHash('md5').update(s, 'utf8').digest('hex')
 const V687 = require('./build-v687-sql.cjs')
-const V698 = require('./build-v698-sql.cjs')
+const V727 = require('./build-v727-sql.cjs')
 
-const NUMBER = 720
+const NUMBER = 732
 const NAME = `migration_v${NUMBER}_zalo_partial_media_kind`
 const ROLLBACK_NAME = `rollback_v${NUMBER}_zalo_partial_media_kind`
-const READ = '04/12/2026'
-const REPORT_SIG = V698.REPORT_SIG
-const REPORT_OLD_DEF = V698.REPORT_NEW_DEF
-const REPORT_OLD_MD5 = V698.REPORT_NEW_MD5
+const READ = '07/12/2026'
+const REPORT_SIG = V727.REPORT_SIG
+const REPORT_OLD_DEF = V727.REPORT_NEW_DEF
+const REPORT_OLD_MD5 = V727.REPORT_NEW_MD5
 const REPORT_META = V687.REPORT_META
 const sqlText = s => `'${String(s).replace(/'/g, "''")}'`
 const count = (text, part) => text.split(part).length - 1
@@ -45,13 +46,13 @@ const TO = `        -- V${NUMBER}: lõi mới gửi evidence.mediaKind thì câu
                    WHEN v_evidence->>'partialStage' = 'media_after_content' THEN 'Đã gửi nội dung nhưng gửi file thất bại. '
                    ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END || v_log;`
 
-if (md5(REPORT_OLD_DEF) !== '1b890b6bc9784eaf1531d7915de650cc') throw new Error(`thân report_v1 sau V698 không khớp production đọc ${READ}`)
+if (md5(REPORT_OLD_DEF) !== 'ded04ffdd76f23d1ea02ed97dda26940') throw new Error(`thân report_v1 sau V727 không khớp production đọc ${READ}`)
 if (count(REPORT_OLD_DEF, FROM) !== 1) throw new Error('không thấy đúng một đoạn câu giao một phần trong report_v1')
 const REPORT_NEW_DEF = REPORT_OLD_DEF.replace(FROM, () => TO)
 const REPORT_NEW_MD5 = md5(REPORT_NEW_DEF)
 if (count(REPORT_NEW_DEF, TO) !== 1) throw new Error('bản gỡ không thay lại được đúng một chỗ')
 
-/** aka_agent_chat_aux_settings đúng bản production đọc 04/12/2026 (pg_get_functiondef, md5 3d617a07…). */
+/** aka_agent_chat_aux_settings đúng bản production đọc 04/12/2026 và 07/12/2026 (pg_get_functiondef, md5 3d617a07…). */
 const AUX_SIG = 'public.aka_agent_chat_aux_settings(text)'
 const AUX_OLD_DEF = `CREATE OR REPLACE FUNCTION public.aka_agent_chat_aux_settings(p_scope text)
  RETURNS TABLE(id bigint, key text, value text, updated_at timestamp with time zone, is_active boolean, is_secret boolean)
@@ -186,14 +187,14 @@ ${auxPatch('aux', AUX_FROM, AUX_TO, AUX_OLD_MD5, AUX_NEW_MD5)}
 ${auxGuard('auxpost', AUX_NEW_MD5, 'Thân aka_agent_chat_aux_settings mới không như bản sinh')}
 COMMIT;
 `
-const rollback = `-- Gỡ V${NUMBER}: trả đoạn câu giao một phần của aka_agent_engine_report_v1 về bản sau V698 (md5 ${REPORT_NEW_MD5} → ${REPORT_OLD_MD5})
+const rollback = `-- Gỡ V${NUMBER}: trả đoạn câu giao một phần của aka_agent_engine_report_v1 về bản sau V727 (md5 ${REPORT_NEW_MD5} → ${REPORT_OLD_MD5})
 -- và bỏ phạm vi 'media_send' của aka_agent_chat_aux_settings (${AUX_NEW_MD5} → ${AUX_OLD_MD5}; worker Fly coi công tắc như bật).
 -- Sinh bằng: node scripts/build-v${NUMBER}-sql.cjs. Không xoá dòng sổ migration.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 ${guard('pre', REPORT_NEW_MD5, `Thân ${REPORT_SIG} không phải bản V${NUMBER}, dừng`)}
 ${patch('report', TO, FROM, REPORT_NEW_MD5, REPORT_OLD_MD5)}
-${guard('post', REPORT_OLD_MD5, 'Thân report_v1 sau khi gỡ không như bản V698')}
+${guard('post', REPORT_OLD_MD5, 'Thân report_v1 sau khi gỡ không như bản V727')}
 ${auxGuard('auxpre', AUX_NEW_MD5, `Thân ${AUX_SIG} không phải bản V${NUMBER}, dừng`)}
 ${auxPatch('aux', AUX_TO, AUX_FROM, AUX_NEW_MD5, AUX_OLD_MD5)}
 ${auxGuard('auxpost', AUX_OLD_MD5, 'Thân aka_agent_chat_aux_settings sau khi gỡ không như bản đã đọc')}

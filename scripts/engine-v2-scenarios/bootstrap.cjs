@@ -182,15 +182,15 @@ async function bootstrap(db, notes) {
     await db.query(report)
     notes.push('V698 (CFG21 / DAT04 thêm thành viên, câu có giờ khi gửi chia sẻ, hết phiên lúc đọc hồ sơ → Z600): đã apply')
   }
-  // V720 (câu giao một phần theo loại tệp): SCENARIO_V720=1 (kèm SCENARIO_V698=1). DB thử ở mức V501 nên đổi câu V501 thành câu V647 như
-  // production rồi thay đúng đoạn của V720.
-  if (process.env.SCENARIO_V720 === '1') {
-    const V720 = require('../build-v720-sql.cjs')
-    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V720.REPORT_SIG])).rows[0].d
+  // V732 (câu giao một phần theo loại tệp): SCENARIO_V732=1 (kèm SCENARIO_V698=1). DB thử ở mức V501 nên đổi câu V501 thành câu V647 như
+  // production rồi thay đúng đoạn của V732.
+  if (process.env.SCENARIO_V732 === '1') {
+    const V732 = require('../build-v732-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V732.REPORT_SIG])).rows[0].d
     report = report.replace("ELSE 'Đã gửi file nhưng gửi nội dung thất bại. ' END || v_log;", () => "ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END || v_log;")
-    if (report.split(V720.FROM).length !== 2) throw new Error('V720: không thấy đúng một đoạn câu giao một phần trong report_v1')
-    await db.query(report.replace(V720.FROM, () => V720.TO))
-    notes.push('V720 (câu giao một phần theo loại tệp): đã apply')
+    if (report.split(V732.FROM).length !== 2) throw new Error('V732: không thấy đúng một đoạn câu giao một phần trong report_v1')
+    await db.query(report.replace(V732.FROM, () => V732.TO))
+    notes.push('V732 (câu giao một phần theo loại tệp): đã apply')
   }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.

@@ -4,7 +4,7 @@
 // connectZcaServerRuntime (zca-js bản vá của ChatApi, hàng rào CampaignMediaExecution, bộ nhớ đệm tệp, tải tệp từ kho) và đoạn hàng rào
 // của AccountSupervisor (campaignMediaRunOptions / withCampaignMediaStats / ZaloRuntimeCommandTimeoutError chép bằng AST từ mã thật),
 // lỗi đổi qua commandErrorCode / commandErrorDetail thật của runtimeBridge. Máy Zalo giả + kho tệp giả có tiêm lỗi; DB thử như production
-// (bootstrap của bộ kịch bản, tới V720). Đếm mỗi người nhận nhận được gì rồi kiểm bất biến như send-sim (không gửi trùng, không báo thành
+// (bootstrap của bộ kịch bản, tới V732). Đếm mỗi người nhận nhận được gì rồi kiểm bất biến như send-sim (không gửi trùng, không báo thành
 // công khi chưa đủ, chưa gửi gì thì không ghi UNK01 ở bộ lỗi video, công tắc tắt thì phần đó không chạy, tối đa 2 lần gửi tệp...).
 // Không gọi Zalo thật, không chạm DB thật.
 // CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/zalo-video-fuzz/fly-sim.cjs [--seed 1] [--targets 25] [--config random|<tên>]
@@ -424,7 +424,7 @@ async function main() {
   }
 
   // ---------- DB thử như production ----------
-  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V720 = process.env.SCENARIO_V720 ?? '1'
+  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V732 = process.env.SCENARIO_V732 ?? '1'
   process.env.CHAT_REPO = CHAT
   const { startCluster } = require(path.join(APP, 'scripts/fixtures/campaign-outcome-engine/pg-fixture.cjs'))
   const { bootstrap } = require(path.join(APP, 'scripts/engine-v2-scenarios/bootstrap.cjs'))
@@ -574,7 +574,7 @@ async function main() {
       mediaCommandsMaxPerTarget: Math.max(0, ...Object.values(perTargetMedia)), runtimeRuns,
       lostWhileListenerClosed: stats.lostWhileClosed, injected: stats.fault, fileDoneModes: stats.fileDoneMode, missingRuntimeMethods: [...missing],
       dupRows: dups.map(r => ({ phone: r.phone, textN: r.textN, files: r.fileCounts, codes: r.codes, order: r.order })),
-      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V720/.test(n)) }
+      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V732/.test(n)) }
     // ---------- Bất biến ----------
     const violations = []
     const v = (kind, detail) => violations.push({ kind, ...detail })
