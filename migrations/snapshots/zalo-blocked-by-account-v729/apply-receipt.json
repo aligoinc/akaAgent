@@ -1,0 +1,60 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "Áp đi (07/12/2026, sau khi merge akaAgent #939 và akaAgentWebApp #389)",
+  "applied_at_vn": "2026-12-07 17:41–17:45",
+  "note_working_hours": "Áp trong giờ làm việc theo yêu cầu (17:4x thứ Hai). Phần hàm làm PostgREST nạp lại schema; lúc đó bể kết nối PostgREST đã đồng bộ ở mốc 17:36:03 do V732 của phiên khác, nên V729 chỉ dời mốc khựng 30 phút sang 17:45:24 (các mốc sau: 18:15:24, 18:45:24, ...).",
+  "preflight": {
+    "ledger_latest_before": "migration_v732_zalo_partial_media_kind (20261207103602)",
+    "v729_in_ledger": false,
+    "dependencies_present": ["private.aka_agent_zalo_same_nick_accounts(bigint)", "private.aka_agent_zalo_user_gid_trusted(jsonb,text)", "private.aka_agent_uid_guard_norm(text)", "private.aka_agent_staff_scope_for_request()"],
+    "dependencies_match_test_fixture": "cùng thân hàm với scripts/zalo-blocked-by-account/fixture.sql (khác chú thích); V719 / V731 / V732 không đụng các hàm này",
+    "setting_campaign_skip_blocked_by_account": "chưa có dòng (= bật)"
+  },
+  "steps": [
+    {
+      "part": "index",
+      "file": "migrations/migration_v729_zalo_blocked_by_account_index.sql",
+      "via": "job pg_cron aka-v729-index (id 156) theo cách V714 p1: index-cron-1-start.sql đặt statement_timeout = 0 cho role postgres lúc 17:41:16.6, index-cron-2-restore.sql trả về như cũ và tắt job lúc 17:41:18.7 (lệnh tạo chỉ mục đã chạy từ 17:41:17); job bị ghi 'failed / job canceled' khi tắt nhưng lệnh vẫn chạy tới xong; cron.unschedule sau đó",
+      "duration": "khoảng 2 phút 20 giây (quét bảng 1.016.067 khối hai lượt); chạy thẳng qua MCP sẽ chạm trần 2 phút",
+      "result": "idx_zalo_users_account_blocked indisvalid=true, 48 kB; 622 dòng is_blocked = 1 trên 219 tài khoản",
+      "postgres_role_settings_after": "search_path=\"\\$user\", public, extensions (không còn statement_timeout)",
+      "ledger": "không ghi sổ (CONCURRENTLY không chạy trong giao dịch)"
+    },
+    {
+      "part": "functions",
+      "file": "migrations/migration_v729_zalo_blocked_by_account.sql",
+      "via": "MCP apply_migration",
+      "ledger_version": "20261207104524",
+      "ledger_name": "migration_v729_zalo_blocked_by_account",
+      "ledger_md5": "6fe6b92a313be817e96176d3603eafa9",
+      "file_md5": "6fe6b92a313be817e96176d3603eafa9",
+      "function_prosrc_md5_after": {
+        "private.aka_agent_blocked_target_action(text)": "2fce888c5b22e03762b06c88b5f87da2",
+        "private.aka_agent_campaign_blocked_mode()": "29a27ce9675605c3b37c163a25b0e517",
+        "private.aka_agent_campaign_blocked_account(bigint,bigint,bigint,text[])": "37dd02f27c891f559ac3b211929eafb5",
+        "private.aka_agent_campaign_blocked_check(bigint,bigint,bigint[],text[])": "e5d9ea57b4dcbc4be5e91e3447edc28b",
+        "private.aka_agent_campaign_blocked_check_campaign(bigint,bigint,bigint)": "e820502b406a2160f8ea5cf403c74af2",
+        "private.aka_agent_campaign_blocked_apply(bigint,bigint,bigint)": "d7f34c954a7902d5a84843f2585bc472",
+        "private.aka_agent_campaign_blocked_dispatch(bigint,bigint,jsonb)": "c2311467470f9fa009d81056654bb55d",
+        "public.aka_agent_campaign_blocked_check_v1(jsonb)": "3ce68b8a8a4c8c1315a6360ab74698e7",
+        "public.aka_agent_control_campaign_blocked_check(bigint,bigint,jsonb)": "135c37c2bcc7d6b0a9d55a21cf27f742"
+      },
+      "execute_grantees": {
+        "public.aka_agent_campaign_blocked_check_v1(jsonb)": ["postgres", "aka_agent_desktop"],
+        "public.aka_agent_control_campaign_blocked_check(bigint,bigint,jsonb)": ["postgres", "service_role"],
+        "private.*": ["postgres"]
+      }
+    }
+  ],
+  "after_checks": {
+    "rpc_uids_mode": "tài khoản có 58 người bị chặn: 3 Zalo ID bị chặn + 1 Zalo ID ngẫu nhiên → nhận đúng 3, bỏ qua số ngẫu nhiên, known = true, enabled = true (chỉ đọc)",
+    "rpc_campaign_mode": "40 chiến dịch thật đang chờ / tạm dừng (loại áp dụng, tài khoản có người bị chặn), chỉ đọc: 26.435 dòng đang chờ được kiểm, 37 dòng / 9 chiến dịch trùng người bị chặn; lượt đầu (đĩa nguội) chậm nhất 4,3 giây, lượt sau chậm nhất 1,6 giây (3.471 dòng), trung bình 0,65 giây; trần hàm 15 giây",
+    "apply_mode": "không gọi trên production (có ghi dữ liệu); chỉ chạy khi khách sửa chiến dịch rồi lưu",
+    "edge_rest_17_45": "19.322 request, 0 lỗi 5xx, 0 lỗi 503, 57 request quá 1 giây, p99 369 ms",
+    "edge_rest_during_index_17_41_to_17_43": "3 lỗi 500 aka_agent_claim_account_operation quá trần 3 giây (câu EXISTS trên auto_campaigns, không đụng zalo_users); cùng loại lỗi có rải rác cả ngày (10–117 lượt / giờ từ 13h), chưa chắc do chỉ mục",
+    "postgrest_pool_phase_after": "17:45:24–25 (70 kết nối)"
+  },
+  "not_done": "chưa deploy API / Web, chưa build Desktop / App Server, chưa phát hành iOS, chưa chép lõi engine sang ChatApi; tới lúc đó chưa bên nào gọi hai hàm này",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v729_zalo_blocked_by_account.sql (gỡ hàm); chỉ mục: DROP INDEX CONCURRENTLY IF EXISTS public.idx_zalo_users_account_blocked; tắt nhanh không DDL: auto_system_settings campaign.skip_blocked_by_account = off"
+}
