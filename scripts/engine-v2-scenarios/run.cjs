@@ -625,6 +625,69 @@ async function faultScenarios(run, db, E) {
     ok('S8 mất lease giữa lượt: dừng, không gửi sau khi mất quyền', ['ownership_lost', 'report_rejected'].includes(r1.result?.reason) && afterLoss.length === 0
       && perTarget.every(n => n <= 1), { reason: r1.result?.reason, afterLoss: afterLoss.length, mid, r2: r2.result?.reason, final: st, perTarget })
   }
+  // S17: dừng → lưu → chạy tiếp trong vài giây khi lượt đang chạy (luồng "Xem chiến dịch, sửa thì dừng lúc lưu"; điều khiển từ Web / Zalo
+  // Server đổi trạng thái ngay). Heartbeat chưa tới nên lượt đang chạy không thấy lần tạm dừng. Có V733 (SCENARIO_V733=1): lượt cũ kết thúc
+  // ở lần nhận người kế tiếp (campaign_paused), lượt mới đọc nội dung mới, mỗi data gửi đúng một lần. Chưa có V733: lượt cũ gửi tiếp nội dung
+  // cũ sau lúc lưu (lỗ có sẵn), kịch bản ghi lại đúng điều đó.
+  for (const [id, rt] of [[9040, 'fly'], [9041, 'desktop']]) {
+    const e = await mk(id, rt, 5)
+    const NEW_CONTENT = 'Nội dung MỚI cho #{FULL_NAME}'
+    let savedAt = null
+    let claimCtx = null
+    const r1 = await runUnitOnce(run, e, { ...quiet, scenario: `S17${rt}`, faults: { hook: async (name, when, a) => {
+      if (name === 'claimTarget' && when === 'before' && !claimCtx) claimCtx = a[0]
+    } }, hooks: { afterSend: async (ctx, part) => {
+      if (part !== 'text' || ctx.target.id !== e.targetIds[1] || savedAt) return
+      await db.query(`UPDATE public.auto_campaigns SET status = 'tạm dừng' WHERE id = $1`, [e.campaignId])
+      await db.query(`UPDATE public.auto_campaigns SET content = $2 WHERE id = $1`, [e.campaignId, NEW_CONTENT])
+      await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý', note = NULL WHERE id = $1`, [e.campaignId])
+      e.cfg = { ...e.cfg, content: NEW_CONTENT }
+      savedAt = e.targetIds[1]
+    } } })
+    const r2 = await runCampaignToRest(run, e, { ...quiet, scenario: `S17${rt}b` })
+    const texts = (run.log.texts || []).filter(t => t.campaignId === e.campaignId)
+    const after = texts.filter(t => e.targetIds.indexOf(t.inputDataId) >= 2)
+    const oldAfterSave = after.filter(t => !t.text.includes('MỚI')).map(t => t.inputDataId)
+    const perTarget = e.targetIds.map(tid => texts.filter(t => t.inputDataId === tid).length)
+    const st = await statusOf(e.targetIds)
+    const marker = (await db.query(`SELECT to_jsonb(c) ? 'last_paused_at' AS has FROM public.auto_campaigns c WHERE c.id = $1`, [e.campaignId])).rows[0]?.has
+    const detail = { rt, first: r1.result?.reason, second: r2.result?.reason, perTarget, oldAfterSave, final: st.map(t => t.status) }
+    if (marker) {
+      ok(`S17 dừng → lưu → chạy tiếp khi lượt đang chạy (${rt}, V733): lượt cũ kết thúc, sau lúc lưu chỉ gửi nội dung mới, không gửi trùng`,
+        r1.result?.reason === 'campaign_paused' && oldAfterSave.length === 0 && after.length === e.targetIds.length - 2
+          && perTarget.every(n => n === 1) && st.every(t => t.status === 'hoàn thành'), detail)
+      if (rt === 'fly') {
+        // Mốc chỉ ghi khi chiến dịch chuyển sang "tạm dừng"; sửa cột khác hay ghi lại "tạm dừng" không dời mốc.
+        const markOf = async () => (await db.query(`SELECT last_paused_at AS m FROM public.auto_campaigns WHERE id = $1`, [e.campaignId])).rows[0].m?.toISOString() ?? null
+        const m0 = await markOf()
+        await db.query(`UPDATE public.auto_campaigns SET name = name || '' WHERE id = $1`, [e.campaignId])
+        const m1 = await markOf()
+        await db.query(`UPDATE public.auto_campaigns SET status = 'tạm dừng' WHERE id = $1`, [e.campaignId])
+        const m2 = await markOf()
+        await db.query(`UPDATE public.auto_campaigns SET status = 'tạm dừng', note = 'x' WHERE id = $1`, [e.campaignId])
+        const m3 = await markOf()
+        await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý', note = NULL WHERE id = $1`, [e.campaignId])
+        ok('S17 mốc tạm dừng chỉ ghi khi chuyển sang "tạm dừng"', m0 !== null && m1 === m0 && m2 > m0 && m3 === m2, { m0, m1, m2, m3 })
+        // Lượt giữ chỗ từ trước mốc: nhận lô (claim_batch_v1) và nhận người đều trả campaign_paused, không nhận data; lượt giữ chỗ sau mốc thì không.
+        const token = crypto.randomUUID()
+        await db.query(`INSERT INTO public.auto_engine_leases (account_id, lane, lease_token, runner_id, runtime_target, campaign_id, acquired_at, heartbeat_at, expires_at)
+          VALUES ($1, 'main', $2, 'fly:s17', 'fly', $3, $4::timestamptz - interval '1 minute', now(), now() + interval '3 minutes')`, [e.accountId, token, e.campaignId, m2])
+        const ctx = { ...claimCtx, leaseToken: token }
+        const batch = (await db.query(`SELECT public.aka_agent_engine_claim_batch_v1($1::jsonb) AS r`, [JSON.stringify({ ...ctx, maxTargets: 5 })])).rows[0].r
+        const single = (await db.query(`SELECT public.aka_agent_engine_claim_target_v1($1::jsonb) AS r`, [JSON.stringify(ctx)])).rows[0].r
+        await db.query(`UPDATE public.auto_engine_leases SET acquired_at = now() WHERE lease_token = $1`, [token])
+        const fresh = (await db.query(`SELECT public.aka_agent_engine_claim_target_v1($1::jsonb) AS r`, [JSON.stringify(ctx)])).rows[0].r
+        const opened = (await db.query(`SELECT count(*)::int n FROM public.auto_engine_target_runs WHERE lease_token = $1`, [token])).rows[0].n
+        await db.query(`SELECT public.aka_agent_engine_release_v1($1, $2)`, [e.accountId, token])
+        ok('S17 lượt giữ chỗ từ trước mốc: nhận lô và nhận người trả campaign_paused; giữ chỗ sau mốc thì không',
+          batch?.status === 'campaign_paused' && single?.status === 'campaign_paused' && fresh?.status !== 'campaign_paused' && opened === 0,
+          { batch: batch?.status, single: single?.status, fresh: fresh?.status, opened })
+      }
+    } else {
+      ok(`S17 dừng → lưu → chạy tiếp khi lượt đang chạy (${rt}, chưa có V733): lượt cũ gửi tiếp nội dung cũ (lỗ có sẵn)`,
+        oldAfterSave.length > 0 && perTarget.every(n => n === 1), detail)
+    }
+  }
   // S9: hai bộ chạy cùng lúc trên một tài khoản (Desktop mở hai cửa sổ / hai worker): một bên busy, không gửi trùng.
   {
     const e = await mk(9009, 'desktop', 10)
