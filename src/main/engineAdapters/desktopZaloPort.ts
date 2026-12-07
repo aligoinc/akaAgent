@@ -25,7 +25,7 @@ import {
   type MaterializeContext, type PhoneSearchLimitScope, type ZaloCampaignPort, type ZaloFoundUser, type ZaloJoinGroupLinkResult,
   type ZaloOutgoingText, type ZaloResolvedTarget
 } from '../../../packages/campaign-engine/src/index'
-import { campaignMediaErrorCode, cleanupCampaignMediaTempFiles, isCampaignMediaResolveError, resolveCampaignMediaSource } from '../services/campaignMediaSource'
+import { campaignMediaErrorCode, cleanupCampaignMediaTempFiles, isCampaignMediaResolveError, resolveCampaignMediaSource, zaloSendablePath } from '../services/campaignMediaSource'
 import { isZaloPreCallError } from '../services/zaloPreCallError'
 import { isZaloGroupLinkError } from '../services/zaloGroupLinkError'
 import { isCampaignMediaUploadNotSent, type CampaignMediaRunOptions, type CampaignMediaRunStats } from '../services/campaignMediaExecution'
@@ -229,10 +229,13 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
           const startedAt = monotonicNow()
           const tempBefore = temp.length
           const name = campaignMediaName(item)
-          const ref = await resolveCampaignMediaSource(item as CampaignMediaInput, temp)
+          const resolved = await resolveCampaignMediaSource(item as CampaignMediaInput, temp)
+          const downloaded = temp.length > tempBefore
+          // Ảnh đuôi viết hoa gửi bằng bản chép đuôi chữ thường (zaloSendablePath): lõi và zca-js cùng thấy ảnh ghép được chú thích, một tin.
+          const ref = zaloSendablePath(resolved, temp)
           // Bản ghi `media` (V7): loại theo tệp zca-js nhận (đuôi đường dẫn), dung lượng trên máy, thời gian tải về khi phải tải.
           files.push({ name, ref, kind: zaloMediaExtension(ref) ? zaloMediaKind(ref) : zaloMediaKind(name),
-            bytes: localFileBytes(ref), ...(temp.length > tempBefore ? { downloadMs: Math.round(monotonicNow() - startedAt) } : {}) })
+            bytes: localFileBytes(ref), ...(downloaded ? { downloadMs: Math.round(monotonicNow() - startedAt) } : {}) })
         } catch (error) {
           if (isCampaignMediaResolveError(error)) throw mediaUnavailableError(error.message, campaignMediaErrorCode(error))
           throw error

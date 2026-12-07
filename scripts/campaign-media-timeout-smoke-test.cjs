@@ -42,6 +42,14 @@ function load(file, imports) {
   return exports
 }
 const media = load('src/main/services/campaignMediaExecution.ts', require)
+// ZaloRuntimeService.sendMessage đưa zca-js bản chép đuôi ảnh chữ thường (zaloSendablePath, 07/12/2026): hàm thật của campaignMediaSource.
+const mediaSource = (() => {
+  const out = require('esbuild').buildSync({ entryPoints: [path.join(root, 'src/main/services/campaignMediaSource.ts')], bundle: true,
+    write: false, platform: 'node', format: 'cjs', logLevel: 'silent' })
+  const mod = { exports: {} }
+  new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require)
+  return { zaloSendablePath: mod.exports.zaloSendablePath, cleanupCampaignMediaTempFiles: mod.exports.cleanupCampaignMediaTempFiles }
+})()
 const preCall = load('src/main/services/zaloPreCallError.ts', require)
 const timeout = () => new media.CampaignMediaTimeoutError(180000)
 function harness(file, name, methods, globals) {
@@ -62,9 +70,9 @@ async function runtimeCases(zca) {
   const { sendMessageFactory } = await import(new URL('apis/sendMessage.js', sdkRoot))
   const { encodeAES } = await import(new URL('utils.js', sdkRoot))
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService', [
-    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'getCampaignMediaExecution',
+    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'sendMessageWithZca', 'getCampaignMediaExecution',
     'invalidateAccount', 'clearQrAccountRuntimeCache'
-  ], { ...zca, ...media, ...preCall, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
+  ], { ...zca, ...media, ...preCall, ...mediaSource, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
     ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS: 180000, ZALO_MESSAGE_SEND_TIMEOUT_MS: 90000, ZALO_LISTENER_REFRESH_AFTER_MS: 1800000 })
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aka-media-fixture-'))
   const video = path.join(dir, 'video.mp4'); fs.writeFileSync(video, 'offline-video')
@@ -194,8 +202,8 @@ async function uploadNotSentCases(zca) {
   const { sendMessageFactory } = await import(new URL('apis/sendMessage.js', sdkRoot))
   const { encodeAES } = await import(new URL('utils.js', sdkRoot))
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService', [
-    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'getCampaignMediaExecution'
-  ], { ...zca, ...media, ...preCall, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
+    'sendMessageToUser', 'sendMessageToGroup', 'sendMessage', 'sendMessageWithZca', 'getCampaignMediaExecution'
+  ], { ...zca, ...media, ...preCall, ...mediaSource, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
     ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS: 180000, ZALO_MESSAGE_SEND_TIMEOUT_MS: 90000, ZALO_LISTENER_REFRESH_AFTER_MS: 1800000 })
   const undiciReset = () => Object.assign(new TypeError('fetch failed'), {
     cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET', syscall: 'read' }) })
@@ -389,8 +397,8 @@ async function uploadNotSentCases(zca) {
 // Câu, mã và lớp lỗi giữ nguyên cho bộ chạy cũ.
 async function preCallCases(zca) {
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService', [
-    'ensureApi', 'sendMessageToUser', 'sendMessage'
-  ], { ...zca, ...media, ...preCall, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
+    'ensureApi', 'sendMessageToUser', 'sendMessage', 'sendMessageWithZca'
+  ], { ...zca, ...media, ...preCall, ...mediaSource, requiresZaloUploadCallback: file => /\.mp4$/.test(file), isZaloWebSupportedAttachment: () => true,
     ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS: 180000, ZALO_MESSAGE_SEND_TIMEOUT_MS: 90000, ZALO_LISTENER_REFRESH_AFTER_MS: 1800000 })
   const fetchFailed = message => Object.assign(new Error(message), { cause: Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }) })
   const make = (overrides = () => ({})) => {

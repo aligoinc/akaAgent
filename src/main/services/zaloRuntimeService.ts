@@ -1,5 +1,6 @@
 import { searchZaloPhone, phoneSearchLimitScope } from './zaloPhoneSearch'
 import { CampaignMediaExecution, type CampaignMediaRunOptions } from './campaignMediaExecution'
+import { cleanupCampaignMediaTempFiles, zaloSendablePath } from './campaignMediaSource'
 import { receiveCampaignEngagement, campaignEngagementEnabled } from './zaloCampaignEngagement'
 import { receiveZaloMessageStatus, zaloMessageStatusSyncEnabled } from './zaloMessageStatusSync'
 import { CampaignLabelContext } from '../../shared/campaignSendExclusion'
@@ -1928,7 +1929,38 @@ export class ZaloRuntimeService {
     mediaOptions?: CampaignMediaRunOptions
   ): Promise<ZaloMessageSendResult> {
     const api = await this.ensureApi(accountId)
-    const safeAttachments = attachments.map(item => String(item || '').trim()).filter(Boolean) as AttachmentSource[]
+    // Ảnh đuôi viết hoa (.JPG…) gửi bằng bản chép đuôi chữ thường để zca-js ghép chữ làm chú thích như .jpg (một tin, anh chốt
+    // 07/12/2026); tệp chép xoá khi lời gọi zca-js xong, chưa gọi thì xoá khi thoát hàm.
+    const photoTempPaths: string[] = []
+    const safeAttachments = attachments.map(item => String(item || '').trim()).filter(Boolean)
+      .map(item => zaloSendablePath(item, photoTempPaths)) as AttachmentSource[]
+    let handedToZca = false
+    const callZca = (payload: MessageContent): Promise<ZaloMessageSendResult> => {
+      handedToZca = true
+      const sending = api.sendMessage(payload, threadId, type)
+      if (photoTempPaths.length > 0) {
+        const cleanup = () => cleanupCampaignMediaTempFiles(photoTempPaths)
+        void sending.then(cleanup, cleanup)
+      }
+      return sending
+    }
+    try {
+      return await this.sendMessageWithZca(api, accountId, type, message, safeAttachments, campaignMedia, mediaOptions, callZca)
+    } finally {
+      if (!handedToZca) cleanupCampaignMediaTempFiles(photoTempPaths)
+    }
+  }
+
+  private async sendMessageWithZca(
+    api: API,
+    accountId: number,
+    type: ThreadType,
+    message: ZaloOutgoingText,
+    safeAttachments: AttachmentSource[],
+    campaignMedia: boolean,
+    mediaOptions: CampaignMediaRunOptions | undefined,
+    callZca: (payload: MessageContent) => Promise<ZaloMessageSendResult>
+  ): Promise<ZaloMessageSendResult> {
     const outgoing = typeof message === 'string'
       ? { msg: String(message || '') }
       : {
@@ -1953,7 +1985,7 @@ export class ZaloRuntimeService {
     // need the upload callback listener and can use the captured HTTP API.
     if (isWebRuntime) {
       return this.withTimeout(
-        api.sendMessage(payload, threadId, type),
+        callZca(payload),
         ZALO_MESSAGE_SEND_TIMEOUT_MS,
         `Gửi tin nhắn Zalo quá thời gian chờ (${Math.round(ZALO_MESSAGE_SEND_TIMEOUT_MS / 1000)} giây)`
       )
@@ -1985,11 +2017,11 @@ export class ZaloRuntimeService {
       // Retain node-fetch/proxy options for proxy accounts; no global fetch swap.
       // A session may have been invalidated while account/listener preparation awaited.
       if (this.apiCache.get(accountId)?.api !== api) execution.stop()
-      return execution.run(() => api.sendMessage(payload, threadId, type), timeoutMs, mediaOptions)
+      return execution.run(() => callZca(payload), timeoutMs, mediaOptions)
     }
     const targetLabel = type === ThreadType.Group ? 'group' : 'người dùng'
     return this.withTimeout(
-      api.sendMessage(payload, threadId, type),
+      callZca(payload),
       timeoutMs,
       `Gửi tin nhắn Zalo đến ${targetLabel} quá thời gian chờ (${Math.round(timeoutMs / 1000)} giây)`,
       () => {

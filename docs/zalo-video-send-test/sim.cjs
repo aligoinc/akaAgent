@@ -84,8 +84,10 @@ function harness(file, name, methods, globals) {
   const source = ts.createSourceFile(file, fs.readFileSync(path.join(ROOT, file), 'utf8'), ts.ScriptTarget.Latest, true)
   const cls = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === name)
   const body = methods.map(m => {
-    const node = cls.members.find(n => ts.isMethodDeclaration(n) && n.name.getText(source) === m)
-    if (!node) throw new Error(m)
+    const optional = m.endsWith('?')
+    const wanted = optional ? m.slice(0, -1) : m
+    const node = cls.members.find(n => ts.isMethodDeclaration(n) && n.name.getText(source) === wanted)
+    if (!node) { if (optional) return ''; throw new Error(m) }
     return node.getText(source)
   }).join('\n')
   const code = ts.transpileModule(`class Harness { ${body} }`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
@@ -104,6 +106,8 @@ async function main() {
 
   const media = await bundle('src/main/services/campaignMediaExecution.ts', path.join(work, 'media.cjs'))
   const preCall = await bundle('src/main/services/zaloPreCallError.ts', path.join(work, 'precall.cjs'))
+  // Từ 07/12/2026 sendMessage đưa zca-js bản chép đuôi ảnh chữ thường (zaloSendablePath); checkout cũ không có thì gửi nguyên tệp.
+  const mediaSource = await bundle('src/main/services/campaignMediaSource.ts', path.join(work, 'media-source.cjs'))
   const { mod } = { mod: await bundle('src/main/engineAdapters/desktopEngineRunner.ts', path.join(work, 'runner.cjs'), [{ name: 'sim', setup(p) {
     p.onResolve({ filter: /^better-sqlite3$/ }, () => ({ path: require.resolve('better-sqlite3', { paths: [APP] }), external: true }))
     p.onResolve({ filter: /^(zca-js|electron)$|(supabaseClient|errorPolicyRepository|campaignRepository|services\/zaloCampaignEngagement)$/ }, a =>
@@ -205,8 +209,9 @@ async function main() {
 
   // ---------- zaloRuntimeService thật (các hàm gửi) ----------
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService',
-    ['sendMessageToUser', 'sendMessage', 'getCampaignMediaExecution'],
-    { ...zca, ...media, ...preCall,
+    ['sendMessageToUser', 'sendMessage', 'sendMessageWithZca?', 'getCampaignMediaExecution'],
+    { ...zca, ...media, ...preCall, zaloSendablePath: mediaSource.zaloSendablePath ?? (p => p),
+      cleanupCampaignMediaTempFiles: mediaSource.cleanupCampaignMediaTempFiles,
       requiresZaloUploadCallback: f => !/\.(jpe?g|png|webp|gif)$/i.test(f), isZaloWebSupportedAttachment: () => true,
       ZALO_FILE_MESSAGE_SEND_TIMEOUT_MS: FENCE_MS, ZALO_MESSAGE_SEND_TIMEOUT_MS: FENCE_MS, ZALO_LISTENER_REFRESH_AFTER_MS: 1800000 })
   const runtime = Object.assign(new Runtime(), {

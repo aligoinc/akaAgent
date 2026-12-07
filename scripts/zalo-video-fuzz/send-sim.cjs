@@ -156,6 +156,19 @@ async function main() {
 
   const media = await bundle('src/main/services/campaignMediaExecution.ts', path.join(work, 'media.cjs'))
   const preCall = await bundle('src/main/services/zaloPreCallError.ts', path.join(work, 'precall.cjs'))
+  const mediaSource = await bundle('src/main/services/campaignMediaSource.ts', path.join(work, 'media-source.cjs'), [{ name: 'electron', setup(p) {
+    p.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }))
+    p.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: STUBS.electron, loader: 'js' }))
+  } }])
+  // Ảnh đuôi viết hoa đi bằng bản chép đuôi chữ thường (zaloSendablePath, anh chốt 07/12/2026): ghi bản chép nào là tệp gốc nào để đếm
+  // người nhận đã có gì theo tên tệp gốc (bản bundle gọi fs.copyFileSync qua đối tượng module nên thay được ở đây).
+  const copyAlias = new Map()
+  const realCopyFileSync = fs.copyFileSync
+  fs.copyFileSync = (src, dest, ...rest) => {
+    const done = realCopyFileSync(src, dest, ...rest)
+    copyAlias.set(path.basename(String(dest)), path.basename(String(src)))
+    return done
+  }
   const { mod } = { mod: await bundle('src/main/engineAdapters/desktopEngineRunner.ts', path.join(work, 'runner.cjs'), [{ name: 'sim', setup(p) {
     p.onResolve({ filter: /^better-sqlite3$/ }, () => ({ path: require.resolve('better-sqlite3', { paths: [APP] }), external: true }))
     p.onResolve({ filter: /^(zca-js|electron)$|(supabaseClient|errorPolicyRepository|campaignRepository|services\/zaloCampaignEngagement)$/ }, a =>
@@ -166,7 +179,8 @@ async function main() {
   // ---------- Zalo giả ----------
   const secretKey = Buffer.alloc(16, 7).toString('base64')
   const deliveries = new Map() // uid -> { text: [], files: [] }
-  const deliver = (uid, kind, what) => { if (!deliveries.has(uid)) deliveries.set(uid, { text: [], files: [], order: [] })
+  const deliver = (uid, kind, what) => { if (kind === 'files') what = copyAlias.get(what) ?? what
+    if (!deliveries.has(uid)) deliveries.set(uid, { text: [], files: [], order: [], captions: 0 })
     const d = deliveries.get(uid); d[kind].push(what); d.order.push(kind) }
   const stats = { requests: 0, fault: {}, fileDoneMode: {}, earlyEmitted: 0, lostWhileClosed: 0, lateEmitted: 0, waitMismatch: 0 }
   // Quyết định "chờ Zalo báo tải xong" của app theo tên tệp zca-js nhận (path.basename), để so với việc zca-js có đăng ký chờ file_done.
@@ -284,7 +298,7 @@ async function main() {
         const photo = photos.get(String(params.photoId))
         if (!photo) return replyError(114, 'Tham số không hợp lệ')
         deliver(params.toid, 'files', photo.fileName)
-        if (String(params.desc ?? '').trim()) deliver(params.toid, 'text', params.desc)
+        if (String(params.desc ?? '').trim()) { deliver(params.toid, 'text', params.desc); deliveries.get(params.toid).captions++ }
       } else if (isFile) {
         if (!files.get(String(params.fileId))) return replyError(114, 'Tham số không hợp lệ')
         deliver(params.toid, 'files', params.fileName)
@@ -305,8 +319,9 @@ async function main() {
   const moduleFns = topLevel('src/main/services/zaloRuntimeService.ts',
     ['ZALO_PHOTO_EXTENSIONS_WITHOUT_UPLOAD_CALLBACK', 'requiresZaloUploadCallback'], { pathExtname: path.extname })
   const Runtime = harness('src/main/services/zaloRuntimeService.ts', 'ZaloRuntimeService',
-    ['sendMessageToUser', 'sendMessage', 'getCampaignMediaExecution'],
-    { ...zca, ...media, ...preCall,
+    ['sendMessageToUser', 'sendMessage', 'sendMessageWithZca', 'getCampaignMediaExecution'],
+    { ...zca, ...media, ...preCall, zaloSendablePath: mediaSource.zaloSendablePath,
+      cleanupCampaignMediaTempFiles: mediaSource.cleanupCampaignMediaTempFiles,
       requiresZaloUploadCallback: source => {
         const waits = moduleFns.requiresZaloUploadCallback(source)
         appWaits.set(path.basename(String(source || '').trim()), waits)
@@ -499,6 +514,13 @@ async function main() {
         const firstText = order.indexOf('text'), firstFile = order.indexOf('files')
         if (firstText >= 0 && (firstFile < 0 || firstText < firstFile))
           v('1 tệp không làm chú thích được: chữ tới trước tệp', { phone: r.phone, order: order.join('>'), codes: r.codes })
+      }
+    }
+    // Một ảnh jpg / jpeg / png / webp (mọi hoa thường, anh chốt 07/12/2026) kèm chữ: chữ là chú thích của ảnh (một tin), không thành tin chữ riêng.
+    if (CONFIGS[CONFIG].text && expectFiles.length === 1 && /\.(jpe?g|png|webp)$/i.test(expectFiles[0])) {
+      for (const r of rows) {
+        const got = deliveries.get(`uid-${r.phone}`)
+        if (got && got.text.length > got.captions) v('1 ảnh kèm chữ: chữ thành tin riêng (hai tin)', { phone: r.phone, text: got.text.length, captions: got.captions })
       }
     }
     result.violations = violations

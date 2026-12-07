@@ -615,3 +615,34 @@ Kiểm thử sau khi gộp:
 3. Desktop + App Server: build, cài VPS.
 4. Web / API (V8).
 5. Sau 7 ngày: đo lại mục 1 và câu dò trùng mục 3.3.
+
+### 9.3 Ảnh đuôi viết hoa kèm chữ: một tin (07/12/2026)
+
+Anh hỏi vì sao ảnh cũng bị tách tin, rồi chốt "Gộp thành 1 tin luôn đi". Nguyên nhân ở zca-js 2.1.2: `sendMessage.js:433` chỉ ghép chữ làm chú
+thích khi tin có đúng 1 tệp và đuôi đọc bằng `path.extname` (giữ hoa thường) đúng `jpg` / `jpeg` / `png` / `webp`; bước tải ảnh lên
+(`uploadAttachment.js:58`) thì viết thường đuôi trước. Nên ảnh `.JPG` / `.PNG` kèm chữ đi hai tin (zca-js: chữ trước, ảnh sau; lõi V6A: ảnh trước,
+chữ sau), `.jpg` đi một tin. Đếm 07/12 trên chiến dịch Zalo đang sống: 17 chiến dịch một ảnh đuôi viết hoa kèm chữ.
+
+Cách sửa: đưa zca-js tệp đuôi ảnh viết thường, không đổi zca-js, không đổi lõi.
+- **Desktop / App Server:** `zaloSendablePath` (`src/main/services/campaignMediaSource.ts`) chép ảnh đuôi viết hoa trên máy sang tệp tạm
+  `campaign-media-…<đuôi viết thường>`; chép lỗi thì gửi tệp gốc như trước. Gọi ở cổng engine (`desktopZaloPort.prepareMedia`, trước khi lõi lập kế
+  hoạch, nên lõi và zca-js cùng thấy "ghép được chú thích") và ở `ZaloRuntimeService.sendMessage` (bộ chạy cũ; bản chép xoá khi lời gọi zca-js
+  xong, chưa gọi thì xoá khi thoát hàm; quá giờ mà lời gọi còn treo thì giữ tới khi nó xong). `resolveCampaignMediaSource` dùng chung cho tệp đính
+  kèm email và Facebook nên KHÔNG chép: người nhận email vẫn thấy tên gốc. Tệp tải từ kho đặt tên tạm theo `getMediaDownloadExtension`, nay trả đuôi
+  ảnh viết thường (tên tạm vốn là `campaign-media-…`).
+- **Fly:** `campaignMediaUploadFileName` (ChatApi `packages/runtime-protocol`) viết thường đuôi ảnh ở tên runtime đưa zca-js; worker tính
+  `uploadName` bằng cùng hàm nên lõi trên Fly cũng thấy đúng.
+- Không đổi: `.gif` (zca-js không ghép chú thích cho gif ở mọi hoa thường), `.jfif` / `.tiff` / `.heic` (phải đổi định dạng ảnh, ngoài phạm vi),
+  video, tệp. Đổi tên tệp ảnh không đổi gì người nhận thấy (Zalo hiện ảnh, không hiện tên tệp).
+
+Kiểm thử:
+- `node scripts/zalo-photo-extension-smoke.cjs` (6 nhóm: hàm thật + `ZaloRuntimeService.sendMessage` thật + luật đọc đuôi thật của zca-js; trên mã cũ
+  hỏng ở nhóm đầu).
+- `campaign-media-timeout-smoke-test`, `campaign-engine-desktop-smoke` (12), `campaign-outcome-engine-media-smoke` (23),
+  `engine-v2-media-network-v687-smoke` (19) đạt; hai bài dựng lại `sendMessage` thêm hàm tách `sendMessageWithZca` và hàm đổi đuôi thật.
+- `v6a-real` trên mẫu thật 07/12 (6.072 tệp, 18.216 tên kể cả biến thể sai lệch, 1.532 lần chép): 0 lỗi.
+- `send-sim` thêm bất biến "1 ảnh kèm chữ: chữ là chú thích, không thành tin riêng"; 10 lượt (`upper_image_text`, `upper_png_text`, `image_text`,
+  `upper_image_video_text`, `hash_png_text` × không lỗi / nhiều lỗi): 0 vi phạm mới. `hash_png_text` nhiều lỗi có 2 vi phạm "câu giao một phần sai
+  loại tệp" (tên `pic1.png#1`: zca-js gửi như tệp, lõi gọi là ảnh), y hệt trên mã trước khi sửa: lỗi có sẵn của V732, chưa sửa.
+- ChatApi `npm run verify`: 284 tệp / 3.859 bài đạt (hai bài kỳ vọng tên đuôi viết hoa sửa theo tên mới).
+- Trọn một vòng `round.sh` hạt giống 41 trên mẫu thật 07/12 (form 4.000 ca, công tắc 1.500, V732 3.000, V6A, 8 lượt Desktop, 6 lượt Fly; có `upper_image_text` và `upper_image_video_text` nhiều lỗi): sạch.

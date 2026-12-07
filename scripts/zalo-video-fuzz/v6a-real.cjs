@@ -2,8 +2,9 @@
 // V6A trên tên tệp thật (docs/ZALO_VIDEO_SEND_PLAN.md): với từng tệp trong mẫu chiến dịch thật (đường dẫn trên máy khách, URL kho R2),
 // dựng đúng tên zca-js sẽ nhận ở từng nơi chạy rồi so quyết định "cho chữ làm chú thích" của lõi (zaloMediaCaptionable) với luật zca-js
 // 2.1.2 (canBeDesc: path.extname đúng jpg / jpeg / png / webp, phân biệt hoa thường):
-//   - Desktop / App Server: localPath giữ nguyên (Windows: path.win32; Mac: path.posix), hoặc tệp tạm `campaign-media-…<đuôi>` với đuôi
-//     của getMediaDownloadExtension thật (src/main/services/campaignMediaSource.ts) khi chỉ có cloudUrl;
+//   - Desktop / App Server: localPath giữ nguyên (Windows: path.win32; Mac: path.posix), trừ ảnh đuôi viết hoa thì đi bằng bản chép
+//     `campaign-media-…<đuôi viết thường>` (zaloSendablePath, 07/12/2026; đuôi theo zaloPhotoExtension thật), hoặc tệp tạm
+//     `campaign-media-…<đuôi>` với đuôi của getMediaDownloadExtension thật (src/main/services/campaignMediaSource.ts) khi chỉ có cloudUrl;
 //   - Fly: tên runtime đưa zca-js (campaignMediaUploadFileName thật của ChatApi, có loại nội dung), so với uploadName worker tính (không
 //     có loại nội dung).
 // Lõi nói "chú thích được" mà zca-js không (chữ sẽ đi trước tệp) là lỗi; ngược lại (lõi tách chữ dù zca-js cho chú thích) chỉ đếm.
@@ -92,7 +93,7 @@ async function main() {
     }
   }
   const fails = []
-  const tally = { files: 0, desktopLocal: 0, desktopTemp: 0, fly: 0, splitWhereZcaCaptions: 0, captionable: 0, notCaptionable: 0, mutated: 0,
+  const tally = { files: 0, desktopLocal: 0, desktopCopied: 0, desktopTemp: 0, fly: 0, splitWhereZcaCaptions: 0, captionable: 0, notCaptionable: 0, mutated: 0,
     waitsWhereZcaDoesNot: 0, waits: 0, noWait: 0 }
   // Desktop: quyết định chờ "tải xong" của app so với zca-js (chiều nguy hiểm: app không chờ mà zca-js chờ).
   const checkWait = (where, ref, platform) => {
@@ -127,8 +128,13 @@ async function main() {
       if (ref && !/^https?:/i.test(ref)) {
         tally.desktopLocal++
         const plat = /^[A-Za-z]:\\|\\/.test(ref) ? path.win32 : path.posix
-        check('desktop-local', { name, ref }, ref, plat)
-        checkWait('desktop-local', ref, plat)
+        // zaloSendablePath: ảnh đuôi viết hoa (tệp còn trên máy) đi bằng bản chép đuôi viết thường trong thư mục tạm.
+        const localExt = plat.extname(ref)
+        const sendExt = source.zaloPhotoExtension(localExt)
+        const sendRef = sendExt === localExt ? ref : plat.join(plat === path.win32 ? 'C:\\Temp' : '/tmp', `campaign-media-1-2${sendExt}`)
+        if (sendRef !== ref) tally.desktopCopied++
+        check('desktop-local', { name, ref: sendRef }, sendRef, plat)
+        checkWait('desktop-local', sendRef, plat)
       }
       // Desktop: chỉ có cloudUrl (hoặc tệp trên máy mất) → tải về tệp tạm, đuôi theo getMediaDownloadExtension (thử vài loại nội dung).
       const url = C || (/^https?:/i.test(L) ? L : '')
