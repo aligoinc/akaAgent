@@ -3645,6 +3645,8 @@ export const IPC_EVENTS = {
   NOTIFICATION_CENTER_UNREAD_COUNT: 'notification-center:unread-count',
   NOTIFICATION_CENTER_DEVICE_SET_ENABLED: 'notification-center:device:set-enabled',
   NOTIFICATION_CENTER_DEVICE_UNREGISTER: 'notification-center:device:unregister',
+  /** V728: khách bấm thông báo nổi / nút trong chi tiết thông báo (ghi tương tác, không chờ). */
+  NOTIFICATION_CENTER_EVENT: 'notification-center:event',
 
   // App Notifications
   APP_NOTIFICATION_GET_ACTIVE: 'app-notification:get-active',

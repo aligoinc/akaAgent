@@ -1,0 +1,51 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "source": "akaAgentWebApp scripts/sql/assistant-proactive-email/ + scripts/sql/assistant-proactive-email-loi/ (merge dev_1 qua aligoinc/akaAgentWebApp#381, d4e1cbb3); tệp trong thư mục này là bản chép nguyên văn",
+  "requested_by": "người dùng: \"Ap sql\" rồi \"Pr và mege\" (06/12/2026); ghi vào kho akaAgent: \"Thực thi\" (06/12/2026)",
+  "method": "Chạy thử cả ba tệp (email ngay, A6, quy tắc) trong một giao dịch tự huỷ trên production trước (mọi md5 đúng bản đã kiểm), rồi Supabase MCP apply_migration với nguyên văn tệp: md5 statements trong sổ = md5 tệp.",
+  "applied": [
+    {
+      "file": "migration_proactive_email_new.sql",
+      "applied_at_vn": "2026-12-06 11:32:43",
+      "ledger_version": "20261206043243",
+      "ledger_name": "assistant_proactive_email_new_20261206",
+      "file_md5": "c90e4759ca6df71f6a8dd8d48083cb28",
+      "ledger_statements_md5": "c90e4759ca6df71f6a8dd8d48083cb28",
+      "functiondef_md5": {
+        "private.aka_agent_proactive_tick(timestamptz)": "20a503a99217495d3c15fa33f4f60ad5 → e7178721c04ae580742fa8b71121607c"
+      },
+      "rollback": "rollback_proactive_email_new.sql (md5 d71a452325060d37de18d088e109dfde)"
+    },
+    {
+      "file": "migration_proactive_email_loi.sql",
+      "applied_at_vn": "2026-12-06 11:34:22",
+      "ledger_version": "20261206043422",
+      "ledger_name": "assistant_proactive_email_loi_a6_20261206",
+      "file_md5": "4ff4a02a4f052cda528dbbc13d3558e0",
+      "ledger_statements_md5": "4ff4a02a4f052cda528dbbc13d3558e0",
+      "functiondef_md5": {
+        "private.aka_agent_proactive_tick(timestamptz)": "e7178721c04ae580742fa8b71121607c → eb455f2a45f7f40bad36b218633baa75",
+        "private.aka_agent_proactive_item(private.auto_assistant_signals)": "99949284971f3e24897ea2e1b3bf6a8a → fc739876a71113ae0df27b63a148e0cc",
+        "public.aka_agent_control_assistant_proactive(bigint,bigint,text,jsonb)": "2f9a6863d3426ce6d27c7ee9a21264c5 → d195d8beab14dcf6ee5d1be16e7863e3",
+        "private.aka_agent_proactive_detect_email_loi(timestamptz,integer)": "mới 38dacadccbd131c66a67db0174e9db64",
+        "public.aka_agent_notification_email_loi_notices(text[])": "mới dcdfd623d71cdd2bc7aac227960577b8"
+      },
+      "constraints": "auto_assistant_signals_code_check, auto_assistant_signal_prefs_code_check: A1–A5 → A1–A6",
+      "rollback": "rollback_proactive_email_loi.sql (md5 7281d12611666006060d7a07f5a4e1f9; giữ hai ràng buộc đã nới, khối chú thích cuối tệp để thu hẹp)"
+    },
+    {
+      "file": "akaAgentWebApp scripts/sql/aka-assistant/hotfix_email_loi_rules_20261206.sql (không chép vào đây: dữ liệu ai_project của WebApp)",
+      "applied_at_vn": "2026-12-06 11:34:44",
+      "method": "execute_sql như hotfix 01/12, không vào sổ migration",
+      "file_md5": "2f1d45ff75fca7499198c1c7580ae38b",
+      "ai_project_tro_ly_aka_rules_md5": "e2a45488b6bac14345b692a6c7bbf92a → ce95f6c6fc90e7e2fe304919fb5c8419 (12.867 ký tự, version 7 → 8)"
+    }
+  ],
+  "live_capture": "live-20261206.json (đọc chỉ đọc 05:52:57 UTC 06/12/2026, sau khi áp; năm hàm khớp md5 ở trên)",
+  "post_checks": {
+    "email_new": "11:33 VN tin A1 kèm 2 email; tin chỉ có A4 lúc 11:37 không kèm email",
+    "a6_first_signals": "12:42 VN (sau khi API / Web đã deploy và dashboard chạy thật bộ đọc thư báo lỗi lúc 12:37): 7 tín hiệu A6 khong_ton_tai, gửi 12:44:00, đủ thông báo trong hộp Trợ lý aka",
+    "pg_cron_job_142": "aka-agent-assistant-proactive chạy mỗi phút 12:36–12:44 VN đều succeeded, mỗi lượt dưới 0,3 giây"
+  },
+  "repo_check": "bash scripts/assistant-proactive/patches-20261206-smoke.sh: V697 + V700 + V701 của kho ra đúng md5 trước khi vá; hai thứ tự áp đều trùng live-20261206.json; gỡ trả md5 trước"
+}

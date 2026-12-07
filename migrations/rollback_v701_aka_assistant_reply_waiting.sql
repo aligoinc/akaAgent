@@ -2,6 +2,19 @@
 -- Xoá tín hiệu / cài đặt A5 (thông báo đã gửi giữ nguyên trong hộp Trợ lý aka). Sau đó xoá dòng sổ V701 nếu muốn apply lại.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
+-- Bản vá ngoài kho 06/12/2026 (migrations/snapshots/assistant-proactive-email-20261206/README.md): A6 sửa aka_agent_proactive_item,
+-- aka_agent_control_assistant_proactive và hai ràng buộc mà tệp này trả về V697. Còn bản vá thì tệp này xoá mất nhánh A6 trong khi
+-- hàm dò A6 vẫn tạo tín hiệu, nên phải gỡ bản vá đó trước (và thu hẹp ràng buộc theo khối chú thích cuối tệp gỡ của nó).
+DO $patch$
+BEGIN
+  IF to_regprocedure('private.aka_agent_proactive_detect_email_loi(timestamptz,integer)') IS NOT NULL THEN
+    RAISE EXCEPTION 'gỡ V701: còn bản vá A6 06/12/2026, gỡ trước bằng migrations/snapshots/assistant-proactive-email-20261206/rollback_proactive_email_loi.sql';
+  END IF;
+  IF EXISTS (SELECT 1 FROM private.auto_assistant_signals WHERE code = 'A6') OR EXISTS (SELECT 1 FROM private.auto_assistant_signal_prefs WHERE code = 'A6') THEN
+    RAISE EXCEPTION 'gỡ V701: còn dòng mã A6, xoá theo khối chú thích cuối migrations/snapshots/assistant-proactive-email-20261206/rollback_proactive_email_loi.sql';
+  END IF;
+END
+$patch$;
 DO $cron$
 BEGIN
   -- Hai IF lồng: cả biểu thức được phân tích một lần, DB không có pg_cron thì cron.job báo lỗi.
