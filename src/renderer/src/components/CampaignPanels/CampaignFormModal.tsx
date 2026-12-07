@@ -18,6 +18,8 @@ import { useFormAiAvailability } from './useFormAiAvailability'
 import { formAiAvailable, FORM_AI_SECTIONS } from '../../../../shared/campaignFormAiConfig'
 import { GroupSharingBadge } from '../DataGroups/GroupSharingPanel'
 import { campaignEdit, resumeAfterCampaignSave, saveCampaignConfig, useCampaignEditSession, useCampaignSaveCompletion, savedCampaignCompletionError } from './campaignEdit'
+import { useCampaignFormModeGuard } from './campaignFormModeGuard'
+import { campaignEditFallbackBase, campaignEditPayloadChanged, mergeCampaignEdit } from '../../../../shared/campaignEditMerge'
 import CampaignSendExclusions from './CampaignSendExclusions'
 import CampaignSendExclusionsCard, { verifySendExclusionsBeforeSave } from './CampaignSendExclusionsCard'
 import CampaignBlockedTargetsOption from './CampaignBlockedTargetsOption'
@@ -485,7 +487,21 @@ interface CampaignFormModalProps {
   onSaveDraft?: (draft: InternalCampaignDraft) => void
   modalZIndex?: number
   submitLabel?: string
+  /** Mở chiến dịch đã lưu ở chế độ Xem (chỉ xem, có nút "Sửa") hay Sửa. Tạo mới, nhân bản, nháp luôn là sửa. */
+  initialMode?: 'view' | 'edit'
+  /** Dòng báo ở đầu form khi form được nạp lại (ô khách sửa vừa bị đổi ở nơi khác…). */
+  initialNotice?: string
+  /** Chiến dịch đã được form trước (cùng lần sửa) tạm dừng: đóng form mà chưa lưu thì hỏi cho chạy tiếp. */
+  initialPausedByForm?: boolean
+  /** Nạp lại form theo cấu hình mới (dựng lại form). Không có thì form chỉ báo lỗi. */
+  onReloadCampaign?: (config: CampaignConfig, options: { mode: 'view' | 'edit'; notice?: string; pausedByForm?: boolean }) => void
   onClose: () => void
+}
+
+/** Dữ liệu sẽ lưu của chiến dịch đang sửa: cấu hình + các phần lưu kèm (đồng bộ Nhóm data, đưa khách vào nhóm). */
+interface CampaignEditSnapshot {
+  payload: Record<string, unknown>
+  aux: Record<string, unknown>
 }
 
 interface StepDef {
@@ -1818,6 +1834,10 @@ export default function CampaignFormModal({
   onSaveDraft,
   modalZIndex,
   submitLabel,
+  initialMode = 'edit',
+  initialNotice,
+  initialPausedByForm = false,
+  onReloadCampaign,
   onClose
 }: CampaignFormModalProps) {
   const [persistentDraft, setPersistentDraft] = useState(savedDraft)
@@ -2723,6 +2743,21 @@ export default function CampaignFormModal({
   const canUseRerunAfterCompletion = isFindDataCampaign || isWebFindDataCampaign || isCommentSeedingFeedCampaign || isNewsfeedInteractionCampaign
   const canUseSleepBetweenActions = formData.actionId !== 'facebook_timeline_post' && !isNewsfeedInteractionCampaign && !isFacebookGroupInviteCampaign
   const isEditingSavedCampaign = !!campaign?.id && !cloneFromId
+  // Xem rồi mới Sửa, tạm dừng lúc lưu (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md): chế độ xem chặn thao tác trong thân form; chế độ sửa
+  // chụp mốc "dữ liệu sẽ lưu" để lúc lưu chỉ ghi các ô khách đã đổi.
+  const [formMode, setFormMode] = useState<'view' | 'edit'>(() => isEditingSavedCampaign && initialMode === 'view' ? 'view' : 'edit')
+  const viewMode = isEditingSavedCampaign && formMode === 'view'
+  const [formNotice, setFormNotice] = useState(initialNotice || '')
+  const [enteringEdit, setEnteringEdit] = useState(false)
+  // Cấu hình DB lúc vào chế độ sửa (B) và dữ liệu sẽ lưu dựng lúc đó (P0).
+  const editBaseConfigRef = useRef<CampaignConfig | null>(isEditingSavedCampaign ? campaign ?? null : null)
+  const editBaselineRef = useRef<CampaignEditSnapshot | null>(null)
+  const editTouchedRef = useRef(false)
+  const pausedByFormRef = useRef(initialPausedByForm)
+  const editSavedRef = useRef(false)
+  // Đặt sau khi có `buildEditSnapshot`: lần đụng đầu tiên chụp mốc ngay nếu chưa kịp chụp.
+  const markEditTouchedRef = useRef<() => void>(() => { editTouchedRef.current = true })
+  const modeGuard = useCampaignFormModeGuard({ view: viewMode, onTouch: () => markEditTouchedRef.current() })
   // Form Sửa chiến dịch Nhóm data: ô đồng bộ theo trạng thái thật của nguồn (đang nhận → tích, đã dừng → không tích).
   const dataGroupSyncTouchedRef = useRef(false)
   const { source: savedDataGroupSource } = useDataGroupSyncSource(
@@ -6262,7 +6297,8 @@ export default function CampaignFormModal({
     return true
   }
 
-  const prepareAdvancedContentForSave = async (): Promise<AdvancedContentSaveOverride | null> => {
+  /** `localOnly`: chỉ dựng từ trạng thái form (mốc so "có đổi không"); cần đọc kho mẫu nội dung thì trả `undefined`, không báo gì. */
+  const prepareAdvancedContentForSave = async (options: { localOnly?: boolean } = {}): Promise<AdvancedContentSaveOverride | null | undefined> => {
     if (isSourceContentMode && !isNativeGroupShareMode) {
       return {
         items: [],
@@ -6356,6 +6392,7 @@ export default function CampaignFormModal({
       }
     }
 
+    if (options.localOnly) return undefined
     const groupId = selectedContentTemplateGroupId ?? undefined
     if (!groupId) {
       showAlert('Vui lòng chọn Nhóm mẫu nội dung trước khi lưu chiến dịch.', 'error')
@@ -7155,6 +7192,87 @@ export default function CampaignFormModal({
     }
   }
 
+  /** Dữ liệu sẽ lưu của chiến dịch đang sửa, dựng bằng đúng hàm lúc lưu. Không dựng được (cần đọc kho mẫu) thì null. */
+  const buildEditSnapshot = async (advancedOverride?: AdvancedContentSaveOverride): Promise<CampaignEditSnapshot | null> => {
+    const advanced = advancedOverride ?? await prepareAdvancedContentForSave({ localOnly: true })
+    if (!advanced) return null
+    const item = buildCampaignSaveBundleItems(details, advanced, null)[0]
+    if (!item) return null
+    return {
+      payload: item.campaignPayload as Record<string, unknown>,
+      aux: {
+        dataGroupSync: isDataGroupSource ? resolveDataGroupSyncChoice(formData, { scheduleType: formData.scheduleType, scheduleEndDate: formData.scheduleEndDate }) : null,
+        resultGroups: showResultGroupsSection ? resultGroups.rows : [],
+        resultGroupsIncludeExisting: showResultGroupsSection ? resultGroups.includeExisting : false
+      }
+    }
+  }
+  // Mốc P0: dựng lại (sau mỗi lần vẽ, gom 250 ms) tới khi khách đụng vào form, để các phần form tự nạp sau khi mở (tài khoản,
+  // nguồn Nhóm data…) không bị tính là khách đổi. Hẹn giờ chỉ yêu cầu vẽ lại; mốc chụp trong lần vẽ đó, vì lúc hẹn giờ chạy có thể
+  // còn thay đổi đã đặt mà chưa vẽ (máy bận), chụp theo lần vẽ cũ sẽ ra mốc sai.
+  const [editBaselineTick, setEditBaselineTick] = useState(0)
+  const editBaselineTickRef = useRef(0)
+  useEffect(() => {
+    if (!isEditingSavedCampaign || viewMode || editTouchedRef.current || editSavedRef.current) return
+    if (editBaselineTick !== editBaselineTickRef.current) {
+      editBaselineTickRef.current = editBaselineTick
+      void buildEditSnapshot().then(snapshot => {
+        if (!editTouchedRef.current && snapshot) editBaselineRef.current = snapshot
+      }).catch(() => undefined)
+      return
+    }
+    const timer = window.setTimeout(() => { if (!editTouchedRef.current) setEditBaselineTick(tick => tick + 1) }, 250)
+    return () => window.clearTimeout(timer)
+  })
+  // Khách đụng vào form trước khi kịp chụp mốc (form vừa vẽ xong): chụp ngay theo trạng thái lúc đó, trước khi thao tác đổi form.
+  markEditTouchedRef.current = () => {
+    if (isEditingSavedCampaign && !viewMode && !editTouchedRef.current && !editBaselineRef.current) {
+      void buildEditSnapshot().then(snapshot => {
+        if (snapshot && !editBaselineRef.current) editBaselineRef.current = snapshot
+      }).catch(() => undefined)
+    }
+    editTouchedRef.current = true
+  }
+
+  const handleEnterEdit = async () => {
+    if (!campaign?.id || enteringEdit) return
+    setEnteringEdit(true)
+    try {
+      const fresh = await window.electronAPI.getCampaignConfig(campaign.id)
+      if (!fresh) { showAlert('Không tìm thấy chiến dịch.', 'error'); return }
+      if (!['chờ xử lý', 'đang chạy', 'tạm dừng'].includes(fresh.status)) {
+        showAlert('Chiến dịch đã đổi trạng thái và không còn có thể chỉnh sửa.', 'error')
+        return
+      }
+      if (fresh.editVersion && campaign.editVersion && fresh.editVersion !== campaign.editVersion) {
+        if (onReloadCampaign) {
+          onReloadCampaign(fresh, { mode: 'edit', notice: 'Thông tin chiến dịch vừa được thay đổi. Form đã tải lại thông tin mới nhất.', pausedByForm: pausedByFormRef.current })
+          return
+        }
+      }
+      editBaseConfigRef.current = fresh
+      editBaselineRef.current = null
+      editTouchedRef.current = false
+      setFormNotice('')
+      setFormMode('edit')
+    } catch (error) {
+      showAlert(formatIpcErrorMessage(error, 'Không thể tải cấu hình chiến dịch.'), 'error')
+    } finally {
+      setEnteringEdit(false)
+    }
+  }
+
+  /** Đóng form: chiến dịch do form này tạm dừng mà chưa lưu thì hỏi có cho chạy tiếp không (lệnh dừng đã gửi). */
+  const requestClose = () => {
+    const id = campaign?.id
+    if (!id || !isEditingSavedCampaign || !pausedByFormRef.current || editSavedRef.current) { onClose(); return }
+    showConfirm('Chiến dịch đang tạm dừng. Bạn có muốn cho chiến dịch chạy tiếp không?', () => {
+      void resumeAfterCampaignSave([id], saveCompletion.session.current.signal)
+        .catch(error => showAlert(formatIpcErrorMessage(error, 'Chưa cho chiến dịch chạy tiếp được.'), 'error'))
+        .finally(onClose)
+    }, { title: 'Chiến dịch đang tạm dừng', confirmText: 'Chạy tiếp', cancelText: 'Để tạm dừng', variant: 'primary', onCancel: onClose })
+  }
+
   const handleSave = async () => {
     const saveSignal = saveCompletion.session.current.signal
     const sharedDataConfirmed = sharedDataConfirmedRef.current
@@ -7170,7 +7288,7 @@ export default function CampaignFormModal({
       return
     }
     if (formAiBusy || generalSettingsOpen || exclusionEditing) return
-    if (savingCampaign) return
+    if (savingCampaign || viewMode) return
     if (canUseSendExclusions) {
       if (zaloPendingBlocklistAccountId !== null && zaloTagAccountIds.includes(zaloPendingBlocklistAccountId)) {
         showAlert(PENDING_BLOCKLIST_MESSAGE, 'error')
@@ -8150,12 +8268,56 @@ export default function CampaignFormModal({
       return
     }
 
-    const selectedSaveStatus = (isEditingSavedCampaign || cloneFromId)
-      ? await campaignEdit.chooseSaveStatus(saveSignal) : null
-    if (((isEditingSavedCampaign || cloneFromId) && !selectedSaveStatus) || saveSignal.aborted) {
-      setSavingCampaign(false)
-      setSaveProgress(null)
-      return
+    // Sửa chiến dịch đã lưu: so với mốc lúc vào chế độ sửa; có đổi thì hỏi một lần, tạm dừng nếu chưa dừng, đọc lại cấu hình (D)
+    // rồi chỉ ghi các ô khách đã đổi (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md mục 5.3–5.5).
+    let editWrite: { updates: Partial<Campaign>; latest: CampaignConfig } | null = null
+    let selectedSaveStatus: 'tạm dừng' | 'chờ xử lý' | null = null
+    if (isEditingSavedCampaign && campaign?.id) {
+      const editNow = await buildEditSnapshot(advancedContentForSave)
+      // Bấm Lưu trước khi kịp chụp mốc mà chưa đụng vào form: khách chưa đổi gì.
+      const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : editNow)
+      if (saveSignal.aborted) return
+      if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
+        !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        showAlert('Chưa có thay đổi nào để lưu.', 'info')
+        return
+      }
+      const before = editBaseConfigRef.current ?? campaign
+      const step = await campaignEdit.prepareSave(campaign.id, { priorStatus: before.status, signal: saveSignal })
+      if (step.pauseSent) pausedByFormRef.current = true
+      if (step.kind !== 'ready' || saveSignal.aborted) {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        return
+      }
+      selectedSaveStatus = step.status
+      const next = saveBundleItems[0]?.campaignPayload as Record<string, unknown> | undefined
+      // Không có mốc (form cần đọc kho mẫu lúc mở, form đang dở): so với cấu hình lúc vào chế độ sửa; khoá bộ chạy tự ghi thì
+      // không tính là khách đổi.
+      const merged = mergeCampaignEdit({
+        base: baseline?.payload ?? campaignEditFallbackBase(before as unknown as Record<string, unknown>, next ?? {}),
+        next: next ?? {},
+        before: before as unknown as Record<string, unknown>,
+        latest: step.campaign as unknown as Record<string, unknown>
+      })
+      if (merged.kind === 'conflict') {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        const notice = 'Phần bạn sửa vừa được thay đổi ở nơi khác. Form đã tải lại thông tin mới, bạn vui lòng sửa lại.'
+        if (onReloadCampaign) onReloadCampaign(step.campaign, { mode: 'edit', notice, pausedByForm: pausedByFormRef.current })
+        else showAlert(notice, 'error')
+        return
+      }
+      editWrite = { updates: merged.kind === 'write' ? merged.updates as Partial<Campaign> : {}, latest: step.campaign }
+    } else if (cloneFromId) {
+      selectedSaveStatus = await campaignEdit.chooseSaveStatus(saveSignal)
+      if (!selectedSaveStatus || saveSignal.aborted) {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        return
+      }
     }
     if (cloneFromId && selectedSaveStatus) saveBundleItems = saveBundleItems.map(item => ({ ...item, campaignPayload: { ...item.campaignPayload, status: selectedSaveStatus } }))
 
@@ -8768,16 +8930,22 @@ export default function CampaignFormModal({
                 throw new Error(reason)
               }
             }
+            // Chỉ các ô khách đã đổi (ghép ba bản), ghi theo phiên bản của cấu hình đọc lại sau khi đã tạm dừng.
+            const editUpdates = editWrite ? editWrite.updates : effectiveCampaignPayload
             const updatePayload = changesDataGroup
               ? {
-                  ...effectiveCampaignPayload,
+                  ...editUpdates,
                   dataTargetSourceMode: undefined,
                   dataGroupId: undefined
                 }
-              : effectiveCampaignPayload
+              : editUpdates
             if (!existingConfigSaved) {
-              await saveCampaignConfig(campaign.id, updatePayload, campaign.updatedAt, saveSignal, campaign.editVersion)
+              const writeBase = editWrite?.latest ?? campaign
+              if (Object.values(updatePayload).some(value => value !== undefined)) {
+                await saveCampaignConfig(campaign.id, updatePayload, writeBase.updatedAt, saveSignal, writeBase.editVersion)
+              }
               if (saveSignal.aborted) return
+              editSavedRef.current = true
               existingConfigSaved = true
               // Keep the exact remaining work once the config write has committed.
               // Retrying must not write again with the form's original CAS version.
@@ -8960,6 +9128,11 @@ export default function CampaignFormModal({
             .map(item => item.campaignName)
             .join(', ')
           const additionalEmptySnapshotCount = Math.max(0, emptySnapshotCampaigns.length - 3)
+          if (isEditingSavedCampaign) {
+            showAlert(selectedSaveStatus === 'chờ xử lý' ? 'Đã lưu thay đổi. Chiến dịch chạy tiếp.' : 'Đã lưu thay đổi. Chiến dịch đang tạm dừng.', 'success')
+            setTimeout(() => { if (!saveSignal.aborted) onClose() }, 1200)
+            return
+          }
           showAlert(
             emptySnapshotCampaigns.length > 0
               ? `Lưu chiến dịch thành công. Giữ tạm dừng ${emptySnapshotCampaigns.length} campaign con chưa có data phù hợp: ${emptySnapshotCampaignNames}${additionalEmptySnapshotCount > 0 ? ` và ${additionalEmptySnapshotCount} campaign khác` : ''}. Các campaign con còn lại vẫn được kích hoạt.`
@@ -16831,15 +17004,25 @@ export default function CampaignFormModal({
         {/* Header */}
         <div className="modal-header">
           <span className="modal-title">
-            {persistentDraft ? 'Nháp chiến dịch' : draftMode ? 'Thêm chiến dịch' : campaign && campaign.id ? 'Sửa chiến dịch' : campaign ? 'Nhân bản chiến dịch' : 'Thêm chiến dịch'}
+            {persistentDraft ? 'Nháp chiến dịch' : draftMode ? 'Thêm chiến dịch' : viewMode ? 'Xem chiến dịch' : campaign && campaign.id ? 'Sửa chiến dịch' : campaign ? 'Nhân bản chiến dịch' : 'Thêm chiến dịch'}
           </span>
-          <button className="btn-icon" onClick={onClose} disabled={saveBusy} aria-label="Đóng">
+          <button className="btn-icon" onClick={requestClose} disabled={saveBusy} aria-label="Đóng">
             <X size={18} />
           </button>
         </div>
+        {isEditingSavedCampaign && (viewMode || formNotice || (campaign && campaign.status !== 'tạm dừng' && !pausedByFormRef.current)) && (
+          <div className="campaign-form-mode-banner" role="status">
+            {formNotice && <div className="campaign-form-mode-notice">{formNotice}</div>}
+            {viewMode
+              ? <div>Bạn đang xem chiến dịch. Bấm "Sửa" để thay đổi thông tin.</div>
+              : campaign && campaign.status !== 'tạm dừng' && !pausedByFormRef.current
+                ? <div>Chiến dịch đang {campaign.status === 'đang chạy' ? 'chạy' : 'chờ chạy'}. Khi bạn lưu thay đổi, chiến dịch sẽ tạm dừng trong giây lát để cập nhật.</div>
+                : null}
+          </div>
+        )}
 
         {/* Keep editors mounted while saving so validation alerts preserve their UI state. */}
-          <div className="stepper-layout" inert={saveBusy || formAiBusy || saveCompletion.pending || undefined} aria-busy={saveBusy || formAiBusy}>
+          <div {...modeGuard} className={`stepper-layout${modeGuard.className ? ` ${modeGuard.className}` : ''}`} inert={saveBusy || formAiBusy || saveCompletion.pending || enteringEdit || undefined} aria-busy={saveBusy || formAiBusy}>
           {/* Left Sidebar - Stepper Navigation */}
           <div className="stepper-sidebar">
             {STEPS.map((step, stepIndex) => {
@@ -17904,6 +18087,7 @@ export default function CampaignFormModal({
                             <button
                               type="button"
                               className="btn-icon"
+                              data-view-allow
                               onClick={() => setDetailsPage(page => Math.max(1, page - 1))}
                               disabled={visibleDetailsPage <= 1 || loadingDetails}
                               title="Trang trước"
@@ -17914,6 +18098,7 @@ export default function CampaignFormModal({
                             <button
                               type="button"
                               className="btn-icon"
+                              data-view-allow
                               onClick={() => setDetailsPage(page => Math.min(detailsPageCount, page + 1))}
                               disabled={visibleDetailsPage >= detailsPageCount || loadingDetails}
                               title="Trang sau"
@@ -18854,7 +19039,14 @@ export default function CampaignFormModal({
           onRetry: () => { void handleSave() }
         })}</div>}
         {/* Footer */}
-        <div className="modal-footer campaign-form-save-footer">
+        {viewMode ? <div className="modal-footer campaign-form-save-footer">
+          <button type="button" className="btn btn-secondary" onClick={requestClose} disabled={enteringEdit}>Đóng</button>
+          {campaign && campaign.status !== 'hoàn thành' && (
+            <button type="button" className="btn btn-primary" onClick={() => { void handleEnterEdit() }} disabled={enteringEdit}>
+              {enteringEdit ? 'Đang tải…' : 'Sửa'}
+            </button>
+          )}
+        </div> : <div className="modal-footer campaign-form-save-footer">
           {!draftMode && !isEditingSavedCampaign && <button type="button" className="btn btn-secondary"
             disabled={formAiBusy || saveBusy || saveCompletion.pending || loadingDetails} onClick={() => { void handleSavePersistentDraft() }}>
             Lưu nháp
@@ -18866,10 +19058,10 @@ export default function CampaignFormModal({
             ref={saveControlsRef}
             idleLabel={saveCompletion.pending ? 'Thử lại hoàn tất' : persistentDraft ? 'Tạo chiến dịch' : submitLabel || (draftMode ? 'Chọn chiến dịch tạm' : 'Lưu chiến dịch')}
             onSave={handleSave}
-            onCancel={onClose}
+            onCancel={requestClose}
             onStartingChange={setSaveStarting}
           />
-        </div>
+        </div>}
       </div>
       {pagePickerOpen && isPagePostCampaign && (
         <PagePickerModal

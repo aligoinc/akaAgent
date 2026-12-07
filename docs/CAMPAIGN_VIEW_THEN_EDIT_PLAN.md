@@ -1,6 +1,6 @@
 # Xem chiến dịch, bấm Sửa mới sửa, lưu mới tạm dừng — phương án bản 2 (07/12/2026)
 
-Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên production. Bản 2 thêm đánh giá ảnh hưởng tới luồng chạy (mục 3) và sửa luồng theo đó (mục 4–6). Sáu câu chờ anh chốt ở mục 12.
+Tình trạng: anh chốt sáu câu mục 12 theo đề xuất ngày 07/12/2026 ("Đồng ý theo đề xuất, thực thi cho đến khi xong"). Đã code Desktop + Web + V733 trên nhánh `claude/intelligent-babbage-0a09v3` của akaAgent và akaAgentWebApp, chưa merge, chưa apply V733, chưa build / deploy. Chi tiết, bài kiểm và việc còn lại ở mục 14.
 
 ## 1. Yêu cầu
 
@@ -277,3 +277,72 @@ Em tự chọn nếu anh không có ý kiến khác: sửa nhanh giữ dừng tr
 4. Desktop: nối so thay đổi, hộp hỏi, tạm dừng, ghi, chạy tiếp, giữ nhịp nghỉ + bài mẫu thật.
 5. Web: cùng các bước, thêm form Facebook.
 6. Chạy thử trên app dev với tổ chức 1 (chiến dịch thử đang chạy thật, cả Zalo Server) trước khi mở PR.
+
+## 14. Tình trạng code (07/12/2026)
+
+Anh chốt cả sáu câu mục 12 theo đề xuất: Desktop + Web cùng đợt; mục "Sửa" cũ mở thẳng form ở chế độ sửa, tạm dừng lúc lưu; cách 1 mục 6 (V733); chỉ ghi ô khách đổi; một hộp hỏi ba nút; câu mục 9 dùng nguyên văn. Em tự chọn: sửa nhanh ("Cập nhật giới hạn gửi", "Cập nhật nội dung + media") giữ dừng trước; Desktop giữ nhịp nghỉ trong RAM sau khi chạy tiếp.
+
+Nhánh `claude/intelligent-babbage-0a09v3` ở cả hai repo, chưa merge.
+
+### 14.1 DB: V733 (chưa apply)
+
+- [p1](../migrations/migration_v733_campaign_pause_marker_p1.sql): cột `auto_campaigns.last_paused_at` + trigger `BEFORE UPDATE OF status` ghi mốc khi chiến dịch chuyển sang "tạm dừng". [p2](../migrations/migration_v733_campaign_pause_marker_p2.sql): `aka_agent_engine_claim_target_v1` (dựng trên thân V722, md5 `c3f83e2a…`) và bước nhận lô trả `campaign_paused` cho lượt giữ chỗ từ trước mốc. [Gỡ](../migrations/rollback_v733_campaign_pause_marker.sql). Sinh bằng `node scripts/build-v733-sql.cjs`.
+- Worker Fly (ChatApi `flyEngineRunner.ts`) xếp `campaign_paused` vào nhóm "DB đã đặt trạng thái", không hoãn: lượt kế nhận lại ngay với cấu hình mới. Lõi mọi bản đã xử lý `campaign_paused`.
+- Kiểm: `scripts/campaign-pause-marker-v733-smoke.cjs`; bộ kịch bản engine `SCENARIO_V733=1` (S17: dừng → lưu → chạy tiếp khi lượt đang chạy, trên `fly` và `desktop`: lượt cũ kết thúc, sau lúc lưu chỉ gửi nội dung mới, không gửi trùng; mốc chỉ ghi khi chuyển sang "tạm dừng"; lượt giữ chỗ trước mốc thì nhận lô / nhận người trả `campaign_paused`).
+- ALTER TABLE + thay thân claim làm PostgREST nạp lại schema: apply ngoài giờ làm việc, khi anh yêu cầu. Số V733 còn trống trên sổ production lúc 18:3x VN 07/12.
+
+### 14.2 Phần dùng chung
+
+- Hàm ghép ba bản `mergeCampaignEdit` + `campaignEditFallbackBase` (mốc thay thế khi form không dựng được P0: cấu hình lúc vào sửa, riêng khoá `extraSettings` bộ chạy tự ghi lấy theo P1 để không bao giờ đè giá trị bộ chạy): WebApp `packages/control-api/src/campaignEditMerge.ts`, chép nguyên văn sang [src/shared/campaignEditMerge.ts](../src/shared/campaignEditMerge.ts). Ô / khoá bộ chạy tự ghi: `schedule` và 13 khoá `extraSettings` (vị trí xoay vòng, chiến dịch con đã tạo, dấu đã lấy danh sách).
+- `CampaignEditFlow.prepareSave(id, { priorStatus, status?, signal })`: hộp hỏi lúc lưu (bỏ qua khi đã chọn trạng thái ở nơi khác, như hộp Xem lại của Form 2) → tạm dừng nếu chưa dừng → chờ "tạm dừng" → trả bản đọc lại (D). WebApp `apps/web/src/lib/campaignEditFlow.ts` = [src/shared/campaignEditFlow.ts](../src/shared/campaignEditFlow.ts) (smoke so nguyên văn cả hai tệp).
+- Mốc P0: dựng lại sau mỗi lần vẽ (gom 250 ms) tới khi khách đụng vào form. Hẹn giờ chỉ yêu cầu vẽ lại, mốc chụp trong lần vẽ đó (lúc hẹn giờ chạy có thể còn thay đổi đã đặt mà chưa vẽ: bài kiểm Web gặp khi phần đồng bộ Nhóm data vừa nạp). Khách đụng form trước khi kịp chụp thì chụp ngay theo trạng thái lúc đó. Bấm Lưu khi chưa có mốc và chưa đụng form: coi như chưa đổi.
+
+### 14.3 Desktop
+
+- Menu Hành động "Xem chiến dịch" ([CampaignPanel.tsx](../src/renderer/src/components/CampaignPanels/CampaignPanel.tsx)), mọi trạng thái; mục "Sửa" mở thẳng form, không tạm dừng.
+- [CampaignFormModal.tsx](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx): `initialMode` xem / sửa, khung chặn [campaignFormModeGuard.ts](../src/renderer/src/components/CampaignPanels/campaignFormModeGuard.ts) (mặc định chặn, chỉ cho `data-view-allow` và phần điều hướng), nút Sửa đọc lại cấu hình (lệch phiên bản thì nạp lại form + câu báo), lưu: so P0 / P1 → `prepareSave` → ghép B / P1 / D → chỉ ghi ô đã đổi bằng `editVersion` của D; xung đột thì nạp lại form; đóng form khi form đã dừng chiến dịch mà chưa lưu thì hỏi chạy tiếp.
+- Giữ nhịp: lõi trả `paceRemainingMs` khi lượt bị dừng trước / giữa khoảng nghỉ; bộ lập lịch không nhận lượt mới cho chiến dịch đó tới hết phần nghỉ (`enginePaceHolds`, RAM). Bộ kịch bản S10c.
+- Lõi `packages/campaign-engine` đổi (`runUnit.ts`): phải chép sang ChatApi (`node scripts/sync-campaign-engine.cjs --to <ChatApi>`) ở lần đồng bộ kế; Fly chưa dùng `paceRemainingMs`.
+
+### 14.4 Web
+
+- Đường dẫn `/campaigns/:id/view` và `/campaigns/facebook/:id/view`; mục "Xem chiến dịch" trong menu (WebApp `apps/web/src/features/CampaignsPage.tsx`). `/campaigns/:id/edit` không tạm dừng lúc mở.
+- `CampaignFormPage`: chế độ xem cho Form 1 và Form 2 (khung chặn `apps/web/src/features/campaignFormModeGuard.ts`, dòng báo, chân form Đóng / Sửa), cùng luồng lưu như Desktop; bản so dựng bằng `campaignEditBody` / `campaignConfigEditBody` (WebApp `packages/campaign-core/src/campaignEditBody.ts`); ghi bằng `controlApi.patchCampaignEdit` (PATCH chỉ các ô đổi, `requireEditReady` + `updatedAt` + `configVersion` của D). Đổi riêng đồng bộ Nhóm data / đưa khách vào nhóm thì chỉ gọi route riêng, không ghi cấu hình.
+- Form Facebook Web: bỏ dải "Tạm dừng để sửa"; xem / sửa / lưu như trên, ghép ở mức giá trị form (`extraKey` không dùng), đọc lại bản ghi form sau khi dừng. Luồng riêng `facebookCampaignEdit` (WebApp `apps/web/src/lib/facebookCampaignEdit.ts`) đọc chiến dịch qua API của form Facebook (`/facebook-campaign-form/campaigns/:id`), không qua `/campaigns/:id?view=config` (đường đó chỉ trả chiến dịch Facebook khi phiên được xem chiến dịch Facebook); `CampaignEditDialogs` hiện hộp hỏi cho cả hai luồng.
+- API không đổi (PATCH đã là cập nhật từng phần).
+- Bỏ chặn cũ ở bước lưu: form sửa từ chối lưu chiến dịch "đang chạy" (luồng cũ chỉ mở form sau khi đã dừng, bài kiểm đơn vị không bắt được vì dữ liệu giả của bài đổi "đang chạy" thành "chờ xử lý"; bài Playwright tìm ra). Nay chỉ chặn chiến dịch đã hoàn thành / lỗi, câu báo đổi thành `Chỉ có thể sửa chiến dịch đang "Chờ chạy", "Đang chạy" hoặc "Tạm dừng".` (câu mới, chưa duyệt).
+
+### 14.4a Đổi hành vi cần biết
+
+Lưu bản sửa không còn ghi các giá trị form tự chuẩn hoá khi khách không đổi ô đó (đúng nguyên tắc mục 4 / mục 11.3), vì bản so P0 đã chứa giá trị chuẩn hoá. Ba chỗ bài kiểm cũ dựa vào việc "lưu là ghi lại cả form":
+
+- Chiến dịch chạy bằng Nhóm data mà cấu hình còn bật nhiều khung giờ / làm mới data (form ẩn hai ô này): trước đây mở form rồi lưu thì ghi về tắt, nay giữ nguyên trong DB. Bộ chạy cũ vẫn đọc `multiDailyTimeSlotsEnabled` không xét nguồn data ([campaignScheduler.ts:3076](../src/main/services/campaignScheduler.ts:3076)), như với mọi chiến dịch chưa từng được mở lưu. Form tạo mới và form sửa khi khách đổi nguồn data vẫn ghi giá trị tắt (P1 khác P0).
+- Chiến dịch nhập từ akaBiz có tag không còn (form hiện tắt): không ghi về tắt; bộ chạy gặp tag không có thì ghi "Tag Zalo không tồn tại" ([auxiliary.ts:137](../packages/campaign-engine/src/zalo/auxiliary.ts:137)), như trước khi khách mở form.
+- Form 2: nội dung form tự ghép lại không đổi thì không ghi; mở rồi bấm "Lưu và chạy tiếp" mà không đổi gì thì báo "Chưa có thay đổi nào để lưu." và không chạy tiếp chiến dịch (chạy tiếp ở menu Hành động).
+
+### 14.5 Kiểm thử (07/12/2026)
+
+| Bài | Kết quả |
+|---|---|
+| `WEBAPP_REPO=… node scripts/campaign-edit-flow-smoke.cjs` (máy trạng thái, so nguyên văn hai bản `campaignEditFlow.ts` và `campaignEditMerge.ts`) | Đạt |
+| `ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a node scripts/run-campaign-edit-ui-smoke.cjs` (form thật trên Electron: menu, chế độ xem không gõ được, Sửa, lưu không đổi, dừng lúc lưu một hộp hỏi, chỉ ghi ô đổi, hỏi chạy tiếp khi đóng, sửa nhanh) | Đạt |
+| `node scripts/campaign-edit-merge-fuzz.cjs <mẫu cấu hình thật ngoài repo> --seed N` (mục 11.5; 400 cấu hình thật chỉ đọc, 10.000 ca mỗi hạt giống, mô hình viết riêng; `MERGE_FUZZ_MUTANT=runtime|stale` phải hỏng) | Hạt giống 1–4 đạt; hai bản hỏng đều bị bắt |
+| Bộ kịch bản engine (`SCENARIO_V733=1` cùng các cờ như production) | 0 vi phạm; S10c, S17 đạt |
+| `scripts/campaign-edit-save-retry-smoke.cjs` | Bốn ca lưu lại đạt sau khi bổ sung biến cho khung dựng; ca nháp liên kết hỏng sẵn trên mã gốc (mốc mã đã đổi từ trước) |
+| `scripts/campaign-edit-version-smoke.cjs` | Hỏng sẵn trên mã gốc (`parallelRunColumnMissingUntil is not defined`), không do thay đổi này |
+| WebApp `CampaignFormPage.test.tsx` (184, có 4 bài mới: xem rồi sửa, chiến dịch đang chạy, ghép lên bản đọc lại, xung đột), `FacebookCampaignFormPage.test.tsx` (11), `CampaignEditFlow.test.ts` (13), control-api (1.148), campaign-core (632); cả bộ Web 1.871 đạt | Đạt; 5 ca `CampaignDetailDock.test.tsx` hỏng sẵn trên mã gốc |
+| WebApp `CAMPAIGN_EDIT_REAL_SAMPLES=<119 cấu hình Zalo thật, chỉ đọc, ngoài repo> npx vitest run src/test/CampaignFormPage.test.tsx -t "cấu hình thật"` (mục 11.3 / 11.4: mở form sửa, đổi tên, lưu) | 84 mẫu chỉ gửi đúng ô tên, 35 bị kiểm tra hợp lệ của form chặn (dữ liệu giả thiếu tài khoản / người nhận), 0 mẫu gửi ô khác |
+| Playwright WebApp (Chromium cài sẵn, config tạm đặt `executablePath`): `campaign-edit-flow`, `campaign-form-v2`, `campaign-diagnostics`, `sql-zalo-import-form`, `control`, `facebook-campaign-form` viết lại theo luồng mới, cộng 10 bài khác đụng danh sách / form chiến dịch | Đạt, trừ 2 ca hỏng y hệt trên mã gốc (`control` "Zalo UID: thêm Excel custom", `facebook-campaigns` danh sách ghi thêm `event-bot` / `sheet-sync`). `sql-zalo-import-form` hỏng trên mã gốc vì lịch tuần bắt buộc ngày kết thúc từ 27/11: dữ liệu giả thêm `ScheduleDateFinish` |
+| Hai typecheck Desktop, `npm run typecheck` WebApp | Đạt |
+
+Bài Playwright tìm ra hai lỗi bài kiểm đơn vị không bắt được: form Web còn chặn lưu chiến dịch "đang chạy" (mục 14.4), và form Facebook đọc lại chiến dịch qua đường cấu hình chung (mục 14.4). Cả hai đã sửa.
+
+Chưa làm: mục 11.3 / 11.4 trên Desktop với mẫu thật (Web đã làm); chạy thử app dev với tổ chức 1 (mục 13 bước 6); iOS.
+
+### 14.6 Thứ tự đưa lên
+
+1. Apply V733 ngoài giờ làm việc (khi anh yêu cầu). Có hiệu lực với mọi bản app chạy engine; vá luôn lỗ "dừng → lưu → chạy tiếp" của Zalo Server mục 3.3.
+2. Deploy API / Web.
+3. Build Desktop / App Server (App Server không đổi hành vi ngoài lõi engine).
+4. Chép lõi sang ChatApi, deploy `worker` (chỉ để Fly dùng cùng bản lõi; Fly đã đúng nhờ V733).
+

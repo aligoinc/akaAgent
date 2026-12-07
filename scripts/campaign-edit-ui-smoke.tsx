@@ -3,6 +3,7 @@ import { root } from './campaign-pending-reason-ui-smoke'
 import CampaignPanel from '../src/renderer/src/components/CampaignPanels/CampaignPanel'
 import CampaignEditDialogs from '../src/renderer/src/components/CampaignPanels/CampaignEditDialogs'
 import AlertModal from '../src/renderer/src/components/CampaignPanels/AlertModal'
+import ConfirmModal from '../src/renderer/src/components/CampaignPanels/ConfirmModal'
 import CampaignFormModal from '../src/renderer/src/components/CampaignPanels/CampaignFormModal'
 import { CampaignContentMediaUpdateModal } from '../src/renderer/src/components/CampaignPanels/CampaignQuickEditModals'
 import { useAuthStore } from '../src/renderer/src/stores/authStore'
@@ -29,6 +30,7 @@ window.electronAPI = new Proxy(api, { get(target, key) {
           message: 'Cấu hình chiến dịch đã lưu, nhưng cập nhật data chưa hoàn tất. Bấm Lưu để thử lại trước khi tiếp tục chiến dịch.' }
       }
       state.writes++
+      state.lastPatch = patch
       base.patch(id, patch)
     }
     return config(id)
@@ -51,4 +53,4 @@ window.electronAPI = new Proxy(api, { get(target, key) {
       <CampaignEditDialogs /><AlertModal /></>)
   }
 }
-root.render(<><div style={{height:'100vh'}}><CampaignPanel isActive /></div><CampaignEditDialogs /><AlertModal /></>)
+root.render(<><div style={{height:'100vh'}}><CampaignPanel isActive /></div><CampaignEditDialogs /><AlertModal /><ConfirmModal /></>)

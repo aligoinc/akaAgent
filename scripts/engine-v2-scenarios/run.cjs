@@ -717,6 +717,19 @@ async function faultScenarios(run, db, E) {
       && mid.filter(s => s.startsWith('hoàn thành')).length <= 3 && st.every(t => t.status === 'hoàn thành') && paused,
       { r1: r1.result?.reason, mid, r2: r2.result?.reason, final: st.map(t => t.status), pausedLine: paused })
   }
+  // S10c: dừng giữa khoảng nghỉ giữa hai data (Desktop bấm Tạm dừng / sửa chiến dịch): lượt báo phần nghỉ còn lại (paceRemainingMs) để
+  // bộ lập lịch giữ nhịp khi chiến dịch được chạy tiếp ngay (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md mục 5.6).
+  {
+    const e = await mk(9042, 'desktop', 3)
+    let stop = false
+    const r = await runUnitOnce(run, e, { ...quiet, scenario: 'S10c', shouldStopAfterTarget: () => stop, hooks: { afterSend: async (ctx, part) => {
+      if (part === 'text' && ctx.target.id === e.targetIds[0]) stop = true
+    } } })
+    const st = await statusOf(e.targetIds)
+    ok('S10c dừng giữa khoảng nghỉ: lượt báo phần nghỉ còn lại để giữ nhịp khi chạy tiếp', r.result?.reason === 'stopped'
+      && (r.result?.paceRemainingMs ?? 0) > 0 && st.filter(t => t.status === 'hoàn thành').length === 1,
+      { reason: r.result?.reason, paceRemainingMs: r.result?.paceRemainingMs, final: st.map(t => t.status) })
+  }
   // S11: đăng xuất tài khoản giữa lượt: dừng sau data đang xử lý, câu dừng như Desktop.
   {
     const e = await mk(9011, 'desktop', 5)
