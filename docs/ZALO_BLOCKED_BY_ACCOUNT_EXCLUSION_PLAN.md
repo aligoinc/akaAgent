@@ -1,7 +1,8 @@
 # Không gửi tin đến Zalo đã bị tài khoản chặn — phương án
 
 Tình trạng 07/12/2026: **anh chốt mục 9 rồi bảo "Thực thi"; đã code xong ở akaAgent và akaAgentWebApp (nhánh
-`claude/quirky-johnson-vrdx7q`), chưa merge, chưa apply V729, chưa deploy / build / phát hành; chi tiết ở mục 10.** Số đo ở
+`claude/quirky-johnson-vrdx7q`), đã merge (akaAgent #939, WebApp #389), V729 đã apply akachat 17:41–17:45 VN 07/12; chưa
+deploy / build / phát hành; chi tiết ở mục 10.** Số đo ở
 mục 2 đọc chỉ đọc trên akachat trưa 07/12. Ba việc thử trên Zalo thật ở mục 6 vẫn chưa làm.
 
 ## 1. Yêu cầu
@@ -243,7 +244,13 @@ xuất.
 
 ## 10. Tình trạng code (07/12/2026)
 
-Chưa merge, chưa apply, chưa deploy / build / phát hành. Kiểm thử lặp ở mục 11.
+Đã merge 07/12/2026 theo yêu cầu ("Mở PR và merge hai nhánh đi"): akaAgent `dev_3` qua
+[#939](https://github.com/aligoinc/akaAgent/pull/939), WebApp `dev_1` qua
+[aligoinc/akaAgentWebApp#389](https://github.com/aligoinc/akaAgentWebApp/pull/389). **V729 đã apply akachat 07/12/2026 theo yêu
+cầu ("Áp đi"), không apply lại**: chỉ mục 17:41–17:43 VN qua job pg_cron như V714 p1 (48 kB, 622 người bị chặn trên 219 tài
+khoản), hàm 17:45:24 VN (sổ `20261207104524`, md5 sổ = file); gọi thử chỉ đọc trên dữ liệu thật đạt, 0 lỗi 5xx lúc apply
+([biên nhận](../migrations/snapshots/zalo-blocked-by-account-v729/apply-receipt.json)). Chưa deploy API / Web, chưa build Desktop /
+App Server, chưa phát hành iOS, chưa chép lõi sang ChatApi: tới lúc đó chưa bên nào gọi hàm. Kiểm thử lặp ở mục 11.
 
 | Phần | Ở đâu | Kiểm |
 |---|---|---|
@@ -265,7 +272,7 @@ Giới hạn đã biết:
 - Data thêm bằng "Thêm từ nhóm" lúc tạo (danh sách chụp từ Nhóm data) không qua bước lọc.
 - Data vào sau bằng Nhóm data, tự thêm theo tag, Tự động hóa: không lọc (mục 5).
 
-Thứ tự đưa lên: chỉ mục V729 (ngoài giờ, file riêng) → migration V729 (ngoài giờ, gộp với migration khác nếu có) → deploy
+Thứ tự đưa lên: ~~chỉ mục V729~~ → ~~migration V729~~ (cả hai xong 07/12) → deploy
 API rồi Web → build Desktop / App Server, phát hành iOS → chép lõi sang ChatApi và deploy `worker`.
 
 ## 11. Kiểm thử lặp (07/12/2026)
