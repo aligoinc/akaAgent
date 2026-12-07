@@ -1,7 +1,8 @@
 # Không gửi tin đến Zalo đã bị tài khoản chặn — phương án
 
-Tình trạng 07/12/2026: **chỉ có phương án, chưa code, chưa đổi gì trên production.** Số đo ở mục 2 đọc chỉ đọc trên
-akachat trưa 07/12. Sáu câu chờ anh chốt ở mục 9; ba việc phải thử trên Zalo thật trước khi code ở mục 6.
+Tình trạng 07/12/2026: **anh chốt mục 9 rồi bảo "Thực thi"; đã code xong ở akaAgent và akaAgentWebApp (nhánh
+`claude/quirky-johnson-vrdx7q`), chưa merge, chưa apply V729, chưa deploy / build / phát hành; chi tiết ở mục 10.** Số đo ở
+mục 2 đọc chỉ đọc trên akachat trưa 07/12. Ba việc thử trên Zalo thật ở mục 6 vẫn chưa làm.
 
 ## 1. Yêu cầu
 
@@ -176,8 +177,8 @@ Hàm DB lỗi, hết giờ, hoặc DB chưa có hàm: lưu như cũ, không lọ
 
 | Trường hợp | Vì sao | Hướng |
 |---|---|---|
-| Nhắn tin bạn bè "toàn bộ" / "theo tag", sinh nhật | Danh sách lấy ở đầu lượt chạy | Câu 1 mục 9 |
-| Nhắn tin theo SĐT | Lúc lưu chưa có Zalo ID | Câu 2 mục 9 |
+| Sinh nhật | Danh sách lấy ở đầu lượt chạy; anh chỉ chốt bạn bè "toàn bộ" / "theo tag" | Đợt sau, cùng cách ở mục 10 |
+| Nhắn tin theo SĐT | Lúc lưu chưa có Zalo ID; anh chốt 07/12 "tạm thời chưa áp dụng" | Đợt sau |
 | Data vào sau bằng Nhóm data, tự thêm theo tag, Tự động hóa | Không qua bước lưu của form | Đợt sau, dùng lại hàm ở 4.1 |
 | Người lạ bị chặn mà app chưa từng đọc hồ sơ | App không biết | Việc thử số 3 |
 
@@ -236,3 +237,33 @@ dòng đã "tạm dừng" (khách tự mở lại được).
    - Chưa có dữ liệu: "Chưa đọc danh sách bạn bè của tài khoản {tên} nên chưa biết ai đang bị chặn."
    - Sau khi lưu: "Đã bỏ {M} người tài khoản đã chặn."
    - Ghi chú của dòng "tạm dừng": "Không gửi vì tài khoản đã chặn người này."
+
+Anh chốt 07/12: câu 1 đồng ý (lọc ở bước lấy danh sách bạn bè đầu lượt); câu 2 tạm thời chưa áp dụng; câu 3–6 theo đề
+xuất.
+
+## 10. Tình trạng code (07/12/2026)
+
+Chưa merge, chưa apply, chưa deploy / build / phát hành.
+
+| Phần | Ở đâu | Kiểm |
+|---|---|---|
+| DB V729 (hàm `uids` / `campaign` / `apply`, công tắc `campaign.skip_blocked_by_account`) | akaAgent [migration](../migrations/migration_v729_zalo_blocked_by_account.sql), [chỉ mục](../migrations/migration_v729_zalo_blocked_by_account_index.sql), [gỡ](../migrations/rollback_v729_zalo_blocked_by_account.sql) | `PG_MODULE_DIR=<có node_modules/pg> LC_ALL=C node scripts/zalo-blocked-by-account/v729-smoke.cjs` (40) |
+| Hợp đồng dùng chung (câu cho khách, khoá `zaloSkipBlockedByAccount`, luật lọc) | WebApp `packages/control-api/src/campaignBlockedTargets.ts`, chép nguyên văn sang akaAgent `src/shared/campaignBlockedTargets.ts` (sửa ở WebApp trước) | WebApp `campaignBlockedTargets.test.ts`; Desktop smoke so md5 |
+| API Web: lọc lúc tạo / sửa / Thêm data, `POST /campaigns/blocked-check` | WebApp `apps/api/src/modules/aka-agent-control/campaignBlockedTargets.ts` | `aka-agent-control.service.test.ts` |
+| Web + iOS: ô trong thẻ Loại trừ gửi, báo trước, xem tên, Cập nhật, hỏi lại khi sửa | WebApp `apps/web/src/features/CampaignBlockedTargetsOption.tsx`, `apps/mobile/src/features/campaign/BlockedTargetsOption.tsx` | `CampaignBlockedTargetsOption.test.tsx` |
+| Desktop: IPC `campaign:blocked-check`, lọc trước khi tạo, Thêm data và sau khi lưu bản sửa ở tiến trình chính, ô trong form thường + form Agent | akaAgent [service](../src/main/services/campaignBlockedTargetsService.ts), [ô](../src/renderer/src/components/CampaignPanels/CampaignBlockedTargetsOption.tsx) | `WEBAPP_REPO=… node scripts/zalo-blocked-by-account/desktop-smoke.cjs` (8), `node scripts/zalo-blocked-by-account/run-option-ui-smoke.cjs` (8) |
+| Bạn bè "toàn bộ" / "theo tag": bỏ bạn bè có cờ `isBlocked` khi lấy danh sách đầu lượt, vẫn lưu danh bạ, in "ℹ️ Bỏ qua N bạn bè tài khoản đã chặn" | lõi engine [materialize.ts](../packages/campaign-engine/src/zalo/materialize.ts) + bộ chạy cũ `campaignScheduler.ts` | `node scripts/zalo-blocked-by-account/materialize-smoke.cjs` (4), V505 smoke 9/9 |
+
+Không kiểm được (DB chưa có V729, lỗi, quá giờ, công tắc `off`): lưu như cũ, form không báo số. Bước lọc đầu lượt không
+gọi DB nên công tắc `off` không tắt được nó; muốn tắt thì khách bỏ tích ô, hoặc sửa code.
+
+Giới hạn đã biết:
+
+- Fly (ChatApi worker) chạy lõi engine chép sang: phải `node scripts/sync-campaign-engine.cjs --to <ChatApi>` rồi deploy
+  `worker`; tới lúc đó chiến dịch bạn bè "toàn bộ" / "theo tag" trên Fly chưa lọc. Chưa kiểm runtime Fly có trả cờ
+  `isBlocked` trong lệnh `get_all_friends_page` không (thiếu cờ thì không lọc).
+- Data thêm bằng "Thêm từ nhóm" lúc tạo (danh sách chụp từ Nhóm data) không qua bước lọc.
+- Data vào sau bằng Nhóm data, tự thêm theo tag, Tự động hóa: không lọc (mục 5).
+
+Thứ tự đưa lên: chỉ mục V729 (ngoài giờ, file riêng) → migration V729 (ngoài giờ, gộp với migration khác nếu có) → deploy
+API rồi Web → build Desktop / App Server, phát hành iOS → chép lõi sang ChatApi và deploy `worker`.
