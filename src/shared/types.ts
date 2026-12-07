@@ -1241,6 +1241,8 @@ export interface AddCampaignInputDataRowsResult {
   skippedBatchDuplicateCount: number
   skippedExistingCount: number
   skippedInvalidCount: number
+  /** Người tài khoản gửi đã chặn trên Zalo (V729), tiến trình chính bỏ trước khi ghi. */
+  skippedBlockedCount?: number
 }
 
 // Status cho campaign_details là open-ended để Zalo có thể lưu trạng thái như

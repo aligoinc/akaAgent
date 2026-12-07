@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Ban, Check, ChevronDown, Info, LockKeyhole, Plus, RefreshCw, X } from 'lucide-react'
 import CampaignExclusionAi from './CampaignExclusionAi'
@@ -16,6 +16,8 @@ type Props = {
   value: SendExclusionsByAccount
   onChange: (value: SendExclusionsByAccount) => void
   onEditing: (editing: boolean) => void
+  /** Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729), ngay dưới dòng mặc định. */
+  blockedOption?: ReactNode
   pendingBlocklistAccountId?: number | null
   onResolvePendingBlocklist?: () => void
   onManage?: () => void
@@ -154,7 +156,7 @@ function ConditionRow({ page, field, rule, index, mode, onPatch, onSync }: {
   </div>
 }
 
-export default function CampaignSendExclusions({ accounts, value, onChange, onEditing, onManage, refreshKey, ai, pendingBlocklistAccountId, onResolvePendingBlocklist }: Props) {
+export default function CampaignSendExclusions({ accounts, value, onChange, onEditing, onManage, refreshKey, ai, pendingBlocklistAccountId, onResolvePendingBlocklist, blockedOption }: Props) {
   const [chosen, setChosen] = useState(accounts[0]?.id)
   const accountId = accounts.some(a => a.id === chosen) ? chosen : accounts[0]?.id
   const accountName = accounts.find(a => a.id === accountId)?.name ?? ''
@@ -282,6 +284,7 @@ export default function CampaignSendExclusions({ accounts, value, onChange, onEd
       <span className="exclusion-badge">Tùy chọn</span>
     </header>
     <div className="exclusion-default"><Check size={14} /><span>Khách hàng đã từ chối nhận tin luôn được loại trừ</span><small><LockKeyhole size={11} />Mặc định</small></div>
+    {blockedOption}
     {accounts.length > 1 && <label className="exclusion-account-label">Từ Zalo nào<select aria-label="Từ Zalo nào" value={accountId} onChange={e => setChosen(Number(e.target.value))}>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
     {!accounts.length ? <p>Chọn tài khoản Zalo để cấu hình loại trừ.</p> : <>
       <div className="exclusion-control-group">

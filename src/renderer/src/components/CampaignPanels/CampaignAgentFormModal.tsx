@@ -30,6 +30,8 @@ import { GroupSharingBadge } from '../DataGroups/GroupSharingPanel'
 import { campaignEdit, resumeAfterCampaignSave, saveCampaignConfig, useCampaignEditSession, useCampaignSaveCompletion, savedCampaignCompletionError } from './campaignEdit'
 import CampaignSendExclusions from './CampaignAgentSendExclusions'
 import CampaignSendExclusionsCard, { verifySendExclusionsBeforeSave } from './CampaignSendExclusionsCard'
+import CampaignBlockedTargetsOption from './CampaignBlockedTargetsOption'
+import { blockedTargetsApplyOnSave, blockedTargetsAtRun, blockedTargetsEnabled, blockedTargetsVisible, describeBlockedHoldBody, describeBlockedHoldTitle, describeBlockedRemoved, removeBlockedRows } from '../../../../shared/campaignBlockedTargets'
 import { sendExclusionMultiVisible } from '../../../../shared/campaignSendExclusionMulti'
 import { PENDING_BLOCKLIST_MESSAGE, restorePendingBlocklistAccount } from '../../../../shared/campaignSendExclusionDraft'
 import CampaignScheduleAi from './CampaignScheduleAi'
@@ -2499,6 +2501,12 @@ export default function CampaignAgentFormModal({
       ...(draftPayload?.values ?? {})
     }, campaign?.accountId ?? formData.accountIds[0])
   )
+  // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): tích sẵn, kể cả chiến dịch cũ chưa có khoá.
+  const [zaloSkipBlockedByAccount, setZaloSkipBlockedByAccount] = useCampaignDraftField<boolean>(
+    draftPayload, draftValuesRef, 'zaloSkipBlockedByAccount', () => blockedTargetsEnabled(
+      (draftPayload?.values.formData as Record<string, unknown> | undefined) ?? campaign?.extraSettings ?? {})
+  )
+  const blockedHoldConfirmedRef = useRef(false)
   const [exclusionEditing, setExclusionEditing] = useState(false)
   const canUseSendExclusions = supportsSendExclusion(formData.actionId, formData)
   const zaloTagAccountIds = Array.from(new Set([
@@ -2570,6 +2578,9 @@ export default function CampaignAgentFormModal({
   const isFindDataTargetDraft = draftMode && FIND_DATA_TARGET_PICKER_SOURCE_TYPES.has(draftPickerSourceType ?? '')
   const canUseDataGroupSource = actionSupportsDataGroup(formData.actionId) && !isFindDataTargetDraft
   const isDataGroupSource = canUseDataGroupSource && formData.dataTargetSourceMode === 'data_group'
+  // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): loại áp dụng, data nhập thẳng.
+  const blockedOptionVisible = canUseSendExclusions && blockedTargetsVisible(formData.actionId, isDataGroupSource ? 'data_group' : 'direct')
+  const blockedOptionAtRun = blockedTargetsAtRun(formData.actionId, formData.zaloFriendTargetMode)
   const isMessageCampaign = MESSAGE_CAMPAIGN_ACTIONS.has(formData.actionId)
   const isEmailCampaign = formData.actionId === EMAIL_SEND_ACTION_ID
   const isSmsCampaign = formData.actionId === SMS_SEND_ACTION_ID
@@ -4059,6 +4070,18 @@ export default function CampaignAgentFormModal({
   const [details, setDetails] = useCampaignDraftField<Partial<CampaignInputData>[]>(draftPayload, draftValuesRef, 'details', () => normalizeInitialDetails(initialDetails))
   // V657: data chưa lưu để xem trước loại trừ gửi (thẻ "Không gửi cho").
   const sendExclusionPreviewTargets = useMemo(() => details.slice(0, 500).map(d => ({ phone: d.phone ?? null, uid: d.uid ?? null })), [details])
+  // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): form sửa không thêm data ở đây nên chỉ báo dòng đang chờ của chiến dịch.
+  const blockedOptionUids = useMemo(() => isEditingSavedCampaign ? [] : details.map(d => d.uid ?? null), [details, isEditingSavedCampaign])
+  const refreshBlockedFriends = async (accountId: number) => {
+    const result = await window.electronAPI.loadFriends(accountId).catch(error => ({ success: false, count: 0, error: error instanceof Error ? error.message : '' }))
+    if (result.success) showAlert(`Đã đọc lại ${result.count.toLocaleString('vi-VN')} bạn bè.`, 'success')
+    else showAlert(result.error || 'Không đọc lại được danh sách bạn bè.', 'error')
+  }
+  const renderBlockedOption = (variant: 'classic' | 'card' = sendExclusionMultiFeatureVisible ? 'card' : 'classic') => blockedOptionVisible ? <CampaignBlockedTargetsOption
+    variant={variant} actionId={formData.actionId} checked={zaloSkipBlockedByAccount} onChange={setZaloSkipBlockedByAccount}
+    accounts={formData.accountIds.map(id => ({ id, name: accounts.find(a => a.id === id)?.name || String(id) }))}
+    uids={blockedOptionUids} split={!isEditingSavedCampaign && splitDataAcrossAccounts} atRun={blockedOptionAtRun}
+    campaignId={isEditingSavedCampaign ? campaign?.id ?? null : null} onRefresh={refreshBlockedFriends} disabled={saveBusy} /> : null
   // Chia đều data cho các tài khoản (src/shared/campaignDataSplit.ts): chưa tự chọn thì theo mặc định của loại
   // chiến dịch; loại data gắn với từng tài khoản thì ẩn ô và không chia.
   const canSplitDataAcrossAccounts = campaignDataSplitAvailable(formData.actionId)
@@ -6771,6 +6794,7 @@ export default function CampaignAgentFormModal({
             zaloTagId: (isZaloMessagePhoneCampaign || (isZaloMessageFriendCampaign && !isZaloShareMessageMode) || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign) && formData.enableZaloTag ? tagSettings.zaloTagId : null,
             zaloTagName: (isZaloMessagePhoneCampaign || (isZaloMessageFriendCampaign && !isZaloShareMessageMode) || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign) && formData.enableZaloTag ? tagSettings.zaloTagName : '',
             zaloSendExclusionsByAccountId: canUseSendExclusions ? Object.fromEntries(campaignTagAccounts.map(id => [String(id), zaloSendExclusionsByAccountId[String(id)] ?? {groupId: null, blocklistIds: []}])) : undefined,
+            ...(blockedOptionVisible ? { zaloSkipBlockedByAccount } : {}),
             zaloTagSettingsByAccountId: supportsZaloAuxiliaryActions ? pickZaloAccountTagSettings(zaloTagSettingsByAccountId, campaignTagAccounts) : undefined,
             zaloTagSkipIfFriend: supportsZaloAuxiliaryActions && formData.zaloTagSkipIfFriend,
             zaloTagSkipIfHasSelectedTags: supportsZaloAuxiliaryActions && formData.zaloTagSkipIfHasSelectedTags,
@@ -7869,6 +7893,23 @@ export default function CampaignAgentFormModal({
       }
     }
 
+    // Sửa chiến dịch mà ô "Không gửi tin đến Zalo đã bị tài khoản chặn" đang tích (V729): dòng đang chờ trùng người bị chặn chuyển
+    // "Tạm dừng" khi lưu (tiến trình chính làm sau khi lưu). Hỏi một lần; không kiểm được thì lưu như cũ.
+    const blockedHoldAccepted = blockedHoldConfirmedRef.current
+    blockedHoldConfirmedRef.current = false
+    if (!blockedHoldAccepted && isEditingSavedCampaign && campaign?.id && blockedOptionVisible && !blockedOptionAtRun && zaloSkipBlockedByAccount) {
+      const blockedCheck = await window.electronAPI.campaignBlockedTargets({ campaignId: campaign.id }).catch(() => null)
+      if (saveSignal.aborted) return
+      const heldRows = blockedCheck?.ok && blockedCheck.data.available ? blockedCheck.data.campaign?.blockedRows ?? 0 : 0
+      if (heldRows > 0) {
+        showConfirm(describeBlockedHoldBody(heldRows), () => {
+          blockedHoldConfirmedRef.current = true
+          void handleSave()
+        }, { title: describeBlockedHoldTitle(heldRows), confirmText: 'Lưu', cancelText: 'Quay lại', variant: 'primary' })
+        return
+      }
+    }
+
     if (!isDataGroupSource && !isEditingSavedCampaign && !hideDetailsSection) {
       setDetails(validDetails)
     }
@@ -8139,6 +8180,25 @@ export default function CampaignAgentFormModal({
         updateSaveProgress(getCampaignWorkPercent(), label)
       }
 
+      // Người tài khoản gửi đã chặn trên Zalo (V729): bỏ trước khi ghi data của từng chiến dịch; cộng dồn để báo sau khi lưu.
+      let blockedRemovedTotal = 0
+      const removeBlockedBeforeCreate = async (
+        campaignPayload: Partial<Campaign>,
+        rows: Partial<CampaignInputData>[]
+      ): Promise<Partial<CampaignInputData>[]> => {
+        const accountId = Number(campaignPayload.accountId)
+        if (!accountId || rows.length === 0 || !blockedTargetsApplyOnSave({
+          actionId: campaignPayload.actionId, dataTargetSourceMode: campaignPayload.dataTargetSourceMode, extraSettings: campaignPayload.extraSettings
+        })) return rows
+        const result = await window.electronAPI.campaignBlockedTargets({
+          actionId: String(campaignPayload.actionId), accountIds: [accountId], uids: rows.map(row => row.uid ?? null)
+        }).catch(() => null)
+        const account = result?.ok && result.data.available ? result.data.accounts.find(item => item.accountId === accountId) : undefined
+        if (!account) return rows
+        const filtered = removeBlockedRows(rows, account.blockedUids)
+        blockedRemovedTotal += filtered.removed
+        return filtered.kept
+      }
       const createCampaignWithInputDataSafely = async (
         campaignPayload: Partial<Campaign>,
         campaignDetails: Partial<CampaignInputData>[],
@@ -8270,7 +8330,7 @@ export default function CampaignAgentFormModal({
               return savedCampaign
             }
           } else if (campaignDetails.length > 0) {
-            const rowsToCreate = campaignDetails.map(detail => ({
+            const rowsToCreate = (await removeBlockedBeforeCreate(campaignPayload, campaignDetails)).map(detail => ({
               ...detail,
               id: undefined,
               campaignId: savedCampaign.id
@@ -8720,7 +8780,7 @@ export default function CampaignAgentFormModal({
           showAlert(
             emptySnapshotCampaigns.length > 0
               ? `Lưu chiến dịch thành công. Giữ tạm dừng ${emptySnapshotCampaigns.length} campaign con chưa có data phù hợp: ${emptySnapshotCampaignNames}${additionalEmptySnapshotCount > 0 ? ` và ${additionalEmptySnapshotCount} campaign khác` : ''}. Các campaign con còn lại vẫn được kích hoạt.`
-              : 'Lưu chiến dịch thành công!',
+              : `Lưu chiến dịch thành công!${blockedRemovedTotal > 0 ? ` ${describeBlockedRemoved(blockedRemovedTotal)}` : ''}`,
             'success'
           )
           // Delay closing to let user see the toast
@@ -17935,6 +17995,7 @@ export default function CampaignAgentFormModal({
                 zIndex: Math.max(3100, (modalZIndex || 3000) + 100), onBusyChange: setExclusionAiBusy
               }}
               onManage={onOpenGeneralSettings ? () => handleOpenGeneralSettings('zaloBlocklists') : undefined}
+              blockedOption={renderBlockedOption()}
             />}
             {canUseSendExclusions && !sendExclusionMultiFeatureVisible && <CampaignSendExclusions
               agentDraft={agentExclusionDraft} onAgentDraftClosed={() => setAgentExclusionDraft(undefined)} onAgentAsk={() => { agent.setScope('exclusions'); agent.setOpen(true) }}
@@ -17950,6 +18011,7 @@ export default function CampaignAgentFormModal({
                 zIndex: Math.max(3100, (modalZIndex || 3000) + 100), onBusyChange: setExclusionAiBusy
               }}
               onManage={onOpenGeneralSettings ? () => handleOpenGeneralSettings('zaloBlocklists') : undefined}
+              blockedOption={renderBlockedOption()}
             />}
             {/* Nội dung */}
             {showContentSection && <CampaignContentObserver store={contentStore}>{() => (<div
