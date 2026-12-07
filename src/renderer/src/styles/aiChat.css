@@ -156,3 +156,38 @@
 .ai-chat-guide-solved button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-tertiary); }
 .ai-chat-guide-solved button.active { color: var(--accent-primary-text); border-color: var(--accent-primary); background: rgba(99, 102, 241, .1); }
 .ai-chat-guide-solved button.active.down { color: var(--accent-error-text); border-color: var(--accent-error); background: rgba(244, 63, 94, .08); }
+
+/* Đầu ra theo loại câu hỏi (akaAgentWebApp docs/AI_CHAT_ANSWER_TYPES_PLAN.md, 07/12/2026): ô số liệu, bảng đề xuất, Lưu ý, Cần chú ý,
+   lựa chọn, Chi tiết. Desktop không có biến cỡ chữ --fs-* của Web nên ghi cỡ chữ cụ thể; chữ dùng màu chữ của giao diện, màu cảnh báo
+   chỉ cho viền và biểu tượng (vàng trên nền sáng không đủ tương phản cho chữ). */
+.ai-chat-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.ai-chat-answer .ai-chat-guide-resume { margin: 0; }
+.ai-chat-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.ai-chat-metric { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-secondary); }
+.ai-chat-metric-label { color: var(--text-secondary); font-size: 11px; }
+.ai-chat-metric-value { color: var(--text-primary); font-size: 15px; }
+.ai-chat-metric-value small { color: var(--text-secondary); font-size: 11px; font-weight: 400; }
+.ai-chat-metric-note { color: var(--text-tertiary); font-size: 11px; }
+.ai-chat-setting-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ai-chat-setting-table th,
+.ai-chat-setting-table td { padding: 5px 6px; border-bottom: 1px solid var(--border-default); text-align: left; }
+.ai-chat-setting-table thead th { color: var(--text-secondary); font-weight: 500; }
+.ai-chat-setting-table tbody th { font-weight: 500; }
+.ai-chat-answer-tip { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--bg-tertiary); }
+.ai-chat-answer-tip svg { flex-shrink: 0; margin-top: 2px; color: var(--accent-warning); }
+.ai-chat-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chat-answer-details { color: var(--text-tertiary); font-size: 11px; }
+.ai-chat-answer-details summary { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); cursor: pointer; list-style: none; }
+.ai-chat-answer-details summary::-webkit-details-marker { display: none; }
+.ai-chat-answer-details[open] summary svg { transform: rotate(180deg); }
+.ai-chat-answer-details ul { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding-left: 18px; }
+.ai-chat-answer-details p { margin: 4px 0 0; }
+.ai-chat-attention {
+  display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; padding: 8px 10px; font-size: 12px;
+  border: 1px solid var(--accent-warning); border-radius: 8px; background: rgba(245, 158, 11, .08);
+}
+.ai-chat-attention > svg { flex-shrink: 0; margin-top: 2px; color: var(--accent-warning); }
+.ai-chat-attention > div { display: flex; flex: 1 1 200px; flex-direction: column; gap: 2px; min-width: 0; color: var(--text-primary); }
+.ai-chat-attention strong { font-size: 11px; }
+.ai-chat-wants { align-items: center; }
+.ai-chat-wants > span { color: var(--text-secondary); font-size: 12px; font-weight: 400; }

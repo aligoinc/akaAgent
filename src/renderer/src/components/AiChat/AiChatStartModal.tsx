@@ -1,10 +1,11 @@
 import { Loader2, Send, Sparkles, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AI_CHAT_MAX_QUESTION, aiChatErrorCode, aiChatErrorMessage, newAiChatRequestId, validateAiChatIntake, validateAiChatQuestion,
   type AiChatProject, type AiChatSnapshot
 } from '../../../../shared/aiChat'
+import { aiChatStatusQuestions } from '../../../../shared/aiChatAnswerKinds'
 import { AiChatAttachmentList, AiChatImageButton, useAiChatAttachments } from './AiChatImages'
 import { useAiChatImageLimit } from './aiChatStore'
 import { aiChatTransport } from './aiChatTransport'
@@ -12,7 +13,8 @@ import '../../styles/aiChat.css'
 
 interface AiChatStartModalProps {
   project: AiChatProject
-  campaign: { id: number; name: string; accountName?: string | null } | null
+  /** `status`: trạng thái chiến dịch lúc mở, để điền sẵn câu hỏi hợp trạng thái (đầu ra theo loại câu hỏi, 07/12/2026). */
+  campaign: { id: number; name: string; accountName?: string | null; status?: string | null } | null
   onClose(): void
   /** Hội thoại đã được tạo (hoặc mở lại hội thoại đang chờ): chuyển sang tab Hỏi đáp với đúng ảnh chụp này. */
   onOpened(snapshot: AiChatSnapshot): void
@@ -22,7 +24,9 @@ interface AiChatStartModalProps {
 export function AiChatStartModal({ project, campaign, onClose, onOpened }: AiChatStartModalProps) {
   // Một mã cho cả vòng đời modal: bấm hai lần hoặc gửi lại sau lỗi mạng không tạo hội thoại thứ hai.
   const requestId = useRef(newAiChatRequestId())
-  const [question, setQuestion] = useState(project.defaultQuestion)
+  // Câu điền sẵn và câu gợi ý theo trạng thái chiến dịch (đang chạy, hoàn thành, đang dừng), cùng luật với Web và iOS.
+  const questions = useMemo(() => aiChatStatusQuestions(project, campaign?.status ?? null), [project, campaign?.status])
+  const [question, setQuestion] = useState(questions.prefill)
   const [intake, setIntake] = useState<Record<string, string | boolean>>({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -90,9 +94,14 @@ export function AiChatStartModal({ project, campaign, onClose, onOpened }: AiCha
           <span>Tối đa {maxImages} ảnh, mỗi ảnh 5 MB. Có thể dán ảnh chụp màn hình vào ô câu hỏi.</span>
         </div>}
         <AiChatAttachmentList attachments={attachments} />
-        {project.suggestedQuestions.length > 0 && <div className="ai-chat-suggestions" aria-label="Câu hỏi gợi ý">
-          {project.suggestedQuestions.map(item => <button type="button" key={item} className={item === question.trim() ? 'active' : ''}
+        {questions.suggestions.length > 0 && <div className="ai-chat-suggestions" aria-label="Câu hỏi gợi ý">
+          {questions.suggestions.map(item => <button type="button" key={item} className={item === question.trim() ? 'active' : ''}
             onClick={() => { setQuestion(item); setError(null); input.current?.focus() }}>{item}</button>)}
+        </div>}
+        {questions.wants.length > 0 && <div className="ai-chat-suggestions ai-chat-wants" aria-label="Tôi muốn">
+          <span>Tôi muốn…</span>
+          {questions.wants.map(item => <button type="button" key={item.label} className={item.question === question.trim() ? 'active' : ''}
+            onClick={() => { setQuestion(item.question); setError(null); input.current?.focus() }}>{item.label}</button>)}
         </div>}
         {project.intakeSchema.map(field => field.type === 'checkbox'
           ? <label className="ai-chat-field ai-chat-field-checkbox" key={field.key}>
