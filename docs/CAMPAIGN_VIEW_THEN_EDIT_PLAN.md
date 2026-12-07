@@ -1,6 +1,6 @@
-# Xem chiến dịch, bấm Sửa mới sửa, lưu mới tạm dừng — phương án (07/12/2026)
+# Xem chiến dịch, bấm Sửa mới sửa, lưu mới tạm dừng — phương án bản 2 (07/12/2026)
 
-Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên production. Sáu câu chờ anh chốt ở mục 10.
+Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên production. Bản 2 thêm đánh giá ảnh hưởng tới luồng chạy (mục 3) và sửa luồng theo đó (mục 4–6). Sáu câu chờ anh chốt ở mục 12.
 
 ## 1. Yêu cầu
 
@@ -8,6 +8,7 @@ Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên produc
 - Bấm vào: mở form chiến dịch, điền đủ thông tin, chỉ xem, không sửa được.
 - Trong form có nút "Sửa". Bấm thì các ô sửa được.
 - Bấm Lưu: so xem thông tin có đổi không. Có đổi thì hỏi khách có muốn sửa không và báo phải tạm dừng. Khách đồng ý thì tạm dừng, chờ xác nhận chiến dịch đã dừng, rồi lưu thông tin mới.
+- Bổ sung 07/12: đánh giá ảnh hưởng tới luồng chạy chiến dịch, từ đó chọn luồng vừa gọn cho khách vừa không làm sai luồng chạy.
 
 ## 2. Hiện trạng (đọc code 07/12/2026)
 
@@ -15,7 +16,7 @@ Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên produc
 |---|---|
 | Muốn xem cấu hình | Chỉ có mục "Sửa". Chiến dịch đang chạy / chờ chạy bị hỏi "Chiến dịch này sẽ tạm dừng để bạn có thể sửa", đồng ý thì tạm dừng xong mới mở form. Tức xem cũng phải dừng. |
 | Chiến dịch đã hoàn thành | Mục "Sửa" bị khoá, không có cách nào mở form để xem. |
-| Lúc lưu | Không so có đổi hay không. Luôn hỏi "Trạng thái sau khi lưu" (Tạm dừng / Chờ xử lý) rồi ghi cả cấu hình. |
+| Lúc lưu | Không so có đổi hay không. Luôn hỏi "Trạng thái sau khi lưu" (Tạm dừng / Chờ xử lý, mặc định Tạm dừng) rồi ghi cả cấu hình. |
 
 Chỗ nằm trong code:
 
@@ -24,33 +25,90 @@ Chỗ nằm trong code:
 - Lớp ghi: tiến trình chính Desktop chỉ ghi cấu hình khi chiến dịch đang "tạm dừng" và phiên bản cấu hình (`editVersion`) còn khớp ([campaignHandlers.ts:188](../src/main/ipc/handlers/campaignHandlers.ts)); API Web có `requireEditReady` + `configVersion` tương đương. Phương án này giữ nguyên lớp này.
 - Form Desktop ([CampaignFormModal.tsx](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx), 19.103 dòng) chưa có chế độ chỉ xem. Có sẵn hai thứ dùng lại được: hàm dựng dữ liệu sẽ lưu (`buildCampaignSaveBundleItems`) và việc khoá cả form bằng `inert` lúc đang lưu.
 
-## 3. Luồng mới
+## 3. Ảnh hưởng tới luồng chạy
+
+Nguồn: code bộ lập lịch Desktop / App Server, lõi engine ([runUnit.ts](../packages/campaign-engine/src/runUnit.ts)), các hàm DB trong `migrations/`, và hai câu đo chỉ đọc trên production 07/12. Em chưa chạy thử kịch bản nào. Code worker Fly (repo akaAgentChatApi) không có trong phiên này, phần Fly suy từ lõi dùng chung.
+
+### 3.1 Lệnh tạm dừng tới bộ chạy thế nào
+
+| Chiến dịch chạy ở đâu, bấm ở đâu | Trạng thái trong DB thành "tạm dừng" lúc nào | Bộ chạy biết lúc nào | Bấm chạy tiếp khi lượt cũ chưa xong |
+|---|---|---|---|
+| Chạy trên Desktop (Zalo QR / trình duyệt, Facebook, Email, SMS), bấm trên Desktop | Sau khi làm xong người / nhóm đang dở và lượt đã nhả. Yêu cầu dừng giữ trong RAM ([requestPauseCampaign](../src/main/services/campaignScheduler.ts)); đang nghỉ giữa hai người thì dừng trong 0,5 giây | Ngay | DB từ chối (`unit_lease_busy` / `runtime_busy`) |
+| Zalo Server (VPS, Fly), bấm trên Desktop hoặc Web | Ngay. `aka_agent_set_zalo_server_campaign_status` chỉ đổi trạng thái, không xét lượt đang chạy | Ở lần nhận người kế tiếp, hoặc ở heartbeat (60 giây một lần trên VPS và Desktop) | DB cho chạy tiếp ngay |
+| Chạy trên Desktop, bấm trên Web | Ghi thẳng DB (theo ghi chú V461 / V476, em chưa đọc lại hàm) | Như dòng trên | Web chặn theo dấu của bộ chạy cũ; lượt engine chỉ form Facebook Web mới xét |
+
+Ba điều rút ra:
+
+1. Bộ chạy đọc cấu hình một lần lúc mở lượt. Nội dung, tệp, các bước gửi và khoảng nghỉ nằm trong RAM tới hết lượt ([desktopEngineRunner.ts:256](../src/main/engineAdapters/desktopEngineRunner.ts)). Hạn mức, giờ dừng, chống gửi lặp thì DB xét ở mỗi lần nhận người, nên theo cấu hình mới ngay.
+2. Lượt chỉ biết lệnh dừng nếu lúc nó hỏi DB (nhận người kế tiếp, heartbeat) chiến dịch vẫn còn "tạm dừng". Dừng rồi chạy tiếp trong vài giây thì lượt đang chạy không hề biết.
+3. Trong lúc "tạm dừng", engine không ghi gì vào cấu hình: báo kết quả chỉ đổi dòng chiến dịch khi trạng thái còn "đang chạy" / "chờ xử lý", bước kết thúc lượt trả `campaign_control_won`, nhận người trả `campaign_paused`. Nên ghi cấu hình lúc đang dừng không bị bộ chạy chen vào.
+
+### 3.2 Số đo (production, 24 giờ tới lúc đo 07/12, chỉ đọc)
+
+Thời gian xử lý một người, hoặc một lô khi gửi dạng chia sẻ (engine):
+
+| Nơi chạy | Loại | Số lượt | Trung vị | p90 | p99 |
+|---|---|---|---|---|---|
+| Desktop | Zalo | 50.162 | 3,1 giây | 7,8 giây | 26 giây |
+| Desktop | Zalo gửi dạng chia sẻ | 14.699 | 59 giây | 81 giây | 7,7 phút |
+| Desktop | Facebook | 27.001 | 28 giây | 92 giây | 4,1 phút |
+| VPS | Zalo | 70.611 | 4,6 giây | 20 giây | 52 giây |
+| VPS | Zalo gửi dạng chia sẻ | 4.042 | 2,6 phút | 4,8 phút | 8,5 phút |
+| Fly | Zalo | 54.304 | 2,2 giây | 6,3 giây | 12 giây |
+| Fly | Zalo gửi dạng chia sẻ | 4.168 | 1,8 phút | 1,9 phút | 3,4 phút |
+
+Chiến dịch đang hoạt động (đang chạy + chờ xử lý): Facebook 1.462, Zalo Server 1.396, Zalo trên Desktop 923, SMS 63, Email 8. Khoảng nghỉ giữa hai lần gửi đang đặt (trung vị): Zalo 60 giây, Facebook 35 giây.
+
+### 3.3 Đánh giá từng điểm
+
+| # | Điểm | Hôm nay (dừng trước khi mở form) | Nếu chỉ dời việc dừng xuống lúc lưu (bản 1) | Bản 2 xử lý |
+|---|---|---|---|---|
+| 1 | Thời gian chiến dịch đứng | Suốt lúc form mở, tới khi khách lưu và chọn chạy tiếp | Vài giây quanh lúc lưu | Tốt hơn, giữ |
+| 2 | Người đang gửi dở | Gửi xong bằng nội dung cũ | Như cũ | Báo khách: thay đổi áp dụng từ người kế tiếp |
+| 3 | Lượt đang chạy gửi tiếp bằng cấu hình cũ | Bị che: khách sửa thường lâu hơn 60 giây nên lượt cũ kịp thấy lệnh dừng. Sửa nhanh (giới hạn, nội dung + media) trên Zalo Server có thể đã dính; em chưa đo | Zalo Server đang chạy: gần như luôn dính. Dừng → lưu → chạy tiếp mất 2–3 giây, lượt cũ không thấy, gửi tiếp nội dung cũ tới khi lượt tự kết thúc (hết người, chạm hạn mức, tới giờ dừng) | **Phải xử lý, mục 6** |
+| 4 | Ghi đè lịch / dấu của bộ chạy | Không xảy ra (dừng rồi mới đọc) | Có thể, vì form đọc lúc chiến dịch còn chạy | Chỉ ghi các ô khách đã đổi (mục 5.5) |
+| 5 | Nhịp nghỉ giữa hai lần gửi | Giữ được vì sửa lâu hơn khoảng nghỉ | Trên Desktop lệnh dừng cắt khoảng nghỉ; chạy tiếp ngay thì người kế tiếp có thể được gửi sớm hơn khoảng nghỉ đã đặt, một lần mỗi lần sửa | Desktop: lượt đầu sau khi sửa chờ đủ khoảng nghỉ (mục 5.6). Zalo Server: tự giữ theo cách 1 mục 6 |
+| 6 | Chiến dịch nằm "tạm dừng" ngoài ý muốn | Có: mở form rồi đóng, hoặc lưu xong để mặc định "Tạm dừng" (em chưa đo được số lần) | Ít hơn; còn khi lệnh dừng đã gửi mà lưu lỗi, hoặc khách đóng form | Kiểm tra hết trước khi dừng; mặc định chạy tiếp; đóng form sau khi đã dừng thì hỏi chạy tiếp |
+| 7 | Hàng đợi của tài khoản | Trong lúc dừng, chiến dịch khác của cùng tài khoản lấy lượt; chạy tiếp thì xếp sau | Như cũ, khoảng dừng ngắn hơn | Không đổi |
+| 8 | Danh sách data trong form là bản lúc mở | Không ảnh hưởng | Không ảnh hưởng: form sửa không cập nhật hay tạo lại các dòng data đã có (`handleSave` chỉ làm việc đó khi tạo mới / nhân bản), nên không có đường gửi lại người đã gửi | Không đổi |
+| 9 | Hạn mức, chống gửi lặp, chuỗi data lỗi | DB xét ở mỗi lần nhận người | Không đổi | Không đổi |
+
+Điểm 3 là rủi ro chính. Khoảng 36% chiến dịch đang hoạt động là Zalo Server (1.396 / 3.852). Lỗ này có sẵn trong code hôm nay với mọi lần dừng rồi chạy tiếp nhanh; luồng cũ che nó bằng thời gian khách ngồi sửa.
+
+## 4. Luồng đề xuất (bản 2)
 
 ```
 Hành động → Xem chiến dịch
-   đọc cấu hình mới nhất (không tạm dừng) → mở form ở chế độ XEM
-        │  mọi trạng thái đều xem được, kể cả đã hoàn thành
+   đọc cấu hình mới nhất (không tạm dừng) → form ở chế độ XEM, mọi trạng thái đều xem được
         ▼
-   bấm "Sửa"  (ẩn khi chiến dịch đã hoàn thành)
-   đọc lại cấu hình một lần → form sang chế độ SỬA, vẫn chưa tạm dừng
+   bấm "Sửa" (ẩn khi chiến dịch đã hoàn thành)
+   đọc lại cấu hình một lần → chế độ SỬA, vẫn chưa tạm dừng
         ▼
    bấm "Lưu chiến dịch"
-   1. kiểm tra hợp lệ như hôm nay (thiếu nội dung, sai lịch…): sai thì báo, chưa dừng gì
-   2. so dữ liệu sẽ lưu với lúc bấm "Sửa"
-        ├─ không đổi  → báo "Chưa có thay đổi nào để lưu", không ghi, không tạm dừng
-        └─ có đổi
-             ├─ chiến dịch đang tạm dừng sẵn → lưu như hôm nay
-             └─ đang chạy / chờ chạy → hỏi "Tạm dừng để lưu thay đổi?"
-                    ├─ Không → về form, giữ nguyên các ô đã sửa
-                    └─ Có → gửi lệnh tạm dừng → chờ tới khi đọc lại thấy "tạm dừng"
-                              → so phiên bản cấu hình → lưu → trạng thái sau khi lưu
+   1. kiểm tra hợp lệ (mọi bước kiểm tra sẵn có): sai thì báo, chưa dừng gì
+   2. so với lúc bấm "Sửa": không đổi → "Chưa có thay đổi nào để lưu", xong
+   3. một hộp hỏi duy nhất:  [Không]  [Lưu, để tạm dừng]  [Lưu và chạy tiếp]
+      (mặc định theo trạng thái trước khi sửa: đang chạy / chờ chạy → chạy tiếp; đang tạm dừng → để tạm dừng)
+   4. tạm dừng → chờ DB báo "tạm dừng"
+        - chạy trên Desktop: sau khi làm xong người / nhóm đang dở
+        - Zalo Server: ngay
+   5. đọc lại cấu hình → chỉ ghi các ô khách đã đổi (lớp ghi vẫn kiểm "tạm dừng" + phiên bản)
+   6. chạy tiếp ngay nếu khách chọn; lượt cũ tự kết thúc sau người đang gửi dở, lượt mới dùng cấu hình mới
 ```
 
-Điểm khác chính so với hôm nay: việc tạm dừng dời từ lúc mở form xuống lúc lưu, và chỉ xảy ra khi thật sự có thay đổi.
+Khách chờ bao lâu ở bước 4–6:
 
-## 4. Thiết kế trên Desktop
+| Trường hợp | Thời gian |
+|---|---|
+| Chiến dịch đang chờ chạy (không trong lượt), mọi nơi chạy | 1–2 giây |
+| Đang chạy trên Desktop, Zalo | Thường dưới 10 giây (đang nghỉ thì dừng ngay; đang gửi thì p90 7,8 giây) |
+| Đang chạy trên Desktop, Facebook | Chờ xong nhóm / người đang làm: trung vị 28 giây, p90 92 giây, p99 khoảng 4 phút. Hôm nay cũng chờ đúng khoảng này, nhưng trước khi form mở |
+| Đang chạy trên Desktop, gửi dạng chia sẻ | Chờ hết lô, khoảng 1 phút |
+| Zalo Server (VPS, Fly) | 1–2 giây theo cách 1 mục 6; tới khoảng 1 phút theo cách 2 |
 
-### 4.1 Menu và mở form
+## 5. Thiết kế trên Desktop
+
+### 5.1 Menu và mở form
 
 - Thêm mục "Xem chiến dịch" ngay trên mục "Sửa". Bật với mọi trạng thái.
 - Mở bằng `requireCampaignConfig` (đọc một lần, như Nhân bản đang làm), không qua `campaignEdit.prepare`.
@@ -58,119 +116,164 @@ Hành động → Xem chiến dịch
 - Tiêu đề form: "Xem chiến dịch", sau khi bấm Sửa thành "Sửa chiến dịch". Chân form ở chế độ xem: "Đóng" và "Sửa". Ở chế độ sửa: như hôm nay.
 - Form sửa dùng `CampaignFormModal`. `CampaignAgentFormModal` chỉ dùng cho tạo mới và nháp nên không cần sửa.
 
-### 4.2 Chỉ xem: ba lớp chặn
+### 5.2 Chỉ xem: ba lớp chặn
 
 Form có vài trăm ô nằm rải trong một tệp 19 nghìn dòng mà gần chục nhánh khác đang sửa. Gắn `disabled` cho từng ô thì dễ sót và dễ xung đột khi gộp nhánh. Em đề xuất chặn theo lớp, sửa ít dòng trong tệp form:
 
 1. **Lớp giao diện, mặc định chặn.** Bọc phần thân form bằng một khung chặn (thành phần mới, khoảng 100 dòng): bắt sự kiện ở pha đầu (bấm, gõ, dán, kéo thả, mở danh sách chọn) và bỏ qua hết, trừ phần tử có đánh dấu cho phép. Chỉ đánh dấu cho phép các nút điều hướng: thanh các bước bên trái, tiêu đề mục thu gọn / mở rộng, các thẻ trong mục nội dung, chuyển trang của bảng data, nút xem trước. Bôi đen và chép chữ vẫn được. Quên đánh dấu một nút thì khách chỉ không bấm được nút đó (lỗi nhìn thấy, không nguy hiểm); không có chiều ngược lại.
-2. **Lớp trạng thái.** Bấm "Sửa" thì đọc lại cấu hình một lần. Khớp bản đang hiện thì giữ form, lệch thì nạp lại form theo bản mới. Mốc để so "có đổi không" chụp ngay sau bước này, nên không gì từ lúc xem lọt vào lần lưu.
-3. **Lớp ghi.** Ở chế độ xem không có nút Lưu, `handleSave` và lưu nháp thoát ngay. Các nút có hiệu lực ngay trong form (Tắt / Bật lại / Bỏ ở "đưa khách vào nhóm", tạo Nhóm data, tải tệp lên thư viện, ô AI "aka Cài đặt", Quét data, sửa nhóm loại trừ) bị lớp 1 chặn. Lớp ghi ở tiến trình chính không đổi: chưa tạm dừng thì không ghi được cấu hình.
+2. **Lớp trạng thái.** Bấm "Sửa" thì đọc lại cấu hình một lần. Khớp bản đang hiện thì giữ form, lệch thì nạp lại form theo bản mới. Mốc để so "có đổi không" chụp ngay sau bước này.
+3. **Lớp ghi.** Ở chế độ xem không có nút Lưu, `handleSave` và lưu nháp thoát ngay. Các nút có hiệu lực ngay trong form (Tắt / Bật lại / Bỏ ở "đưa khách vào nhóm", tạo Nhóm data, tải tệp lên thư viện, ô AI "aka Cài đặt", Quét data, sửa nhóm loại trừ) bị lớp 1 chặn. Lớp ghi ở tiến trình chính không đổi.
 
 Hiển thị: ô nhập nền xám nhạt, nút không dùng được thì mờ, đầu form có một dòng báo đang ở chế độ xem.
 
-### 4.3 So "có đổi không"
+### 5.3 So "có đổi không"
 
 - Mốc: dữ liệu sẽ lưu, dựng bằng đúng các hàm lúc lưu (`buildCampaignSaveBundleItems` và các phần lưu kèm: đồng bộ Nhóm data, đưa khách vào nhóm, chiến dịch liên kết, danh sách data đã xoá), chụp lúc vào chế độ sửa. Lúc bấm Lưu dựng lại rồi so (sắp khoá JSON trước khi so).
-- Không so thẳng với bản ghi trong DB. Lý do: lúc lưu form tự chuẩn hoá và thêm giá trị mặc định cho chiến dịch cũ, so với DB sẽ báo "có đổi" dù khách chưa đụng gì.
-- So đặt ở đúng chỗ form đang hỏi "Trạng thái sau khi lưu" (sau mọi bước kiểm tra hợp lệ và các hộp hỏi sẵn có), nên chiến dịch chỉ bị tạm dừng khi lần lưu chắc chắn đi tiếp được.
+- Không so thẳng với bản ghi trong DB: lúc lưu form tự chuẩn hoá và thêm giá trị mặc định cho chiến dịch cũ, so với DB sẽ báo "có đổi" dù khách chưa đụng gì.
+- So đặt sau mọi bước kiểm tra hợp lệ và các hộp hỏi sẵn có, nên chiến dịch chỉ bị tạm dừng khi lần lưu chắc chắn đi tiếp được.
 
-### 4.4 Tạm dừng lúc lưu
+### 5.4 Hộp hỏi và tạm dừng lúc lưu
 
-- Thêm vào `CampaignEditFlow` một bước `pauseForSave`: dùng lại nguyên phần đã có (hỏi Có / Không, gửi lệnh tạm dừng, chờ tới khi đọc lại thấy "tạm dừng", nút "Kiểm tra lại" / "Hủy chờ", không có đồng hồ tự hỏi). Chỉ khác câu hỏi và thời điểm gọi.
-- "Hủy chờ" không rút lại lệnh tạm dừng (như hôm nay). Form nhớ "chiến dịch do form này dừng"; nếu khách đóng form mà chưa lưu thì hỏi có cho chạy tiếp không.
-- Chiến dịch đang gửi dở trên Desktop: lệnh tạm dừng hoàn tất sau data đang xử lý, nên có thể chờ từ vài giây tới vài phút. Trong lúc chờ form vẫn giữ các ô đã sửa.
+- Một hộp hỏi thay cho hai hộp hôm nay ("Tạm dừng để sửa?" lúc mở và "Trạng thái sau khi lưu" lúc lưu). Ba nút: "Không", "Lưu, để tạm dừng", "Lưu và chạy tiếp". Nút mặc định đưa chiến dịch về đúng trạng thái trước khi sửa.
+- Thêm vào `CampaignEditFlow` bước `pauseForSave`: dùng lại phần đã có (gửi lệnh tạm dừng, chờ tới khi đọc lại thấy "tạm dừng", nút "Kiểm tra lại" / "Hủy chờ", không có đồng hồ tự hỏi).
+- "Hủy chờ" không rút lại lệnh tạm dừng (như hôm nay). Form nhớ "chiến dịch do form này dừng"; khách đóng form mà chưa lưu thì hỏi có cho chạy tiếp không.
+- Chiến dịch đang tạm dừng sẵn: không có bước dừng, hộp hỏi chỉ còn chọn trạng thái sau khi lưu.
 
-### 4.5 Cấu hình đổi trong lúc đang sửa
+### 5.5 Chỉ ghi các ô khách đã đổi
 
-Hôm nay chiến dịch dừng trước khi form đọc cấu hình nên bộ chạy hầu như không ghi gì trong lúc sửa. Luồng mới thì chiến dịch vẫn chạy trong lúc khách sửa, và bộ chạy có ghi vào các cột cấu hình: dời `schedule` (bảo trì đầu ngày, hết một khung giờ, lặp lại), ghi dấu đã lấy danh sách vào `extra_settings` (`zaloFriendDataMaterializedAt`…). Form gửi cả `schedule` và nguyên khối `extra_settings`, nên nếu ghi đè bản cũ của form lên thì mất dấu của bộ chạy (có thể lấy lại danh sách và gửi lại) hoặc kéo lịch về ngày cũ.
+Chiến dịch còn chạy trong lúc khách sửa, và bộ chạy có ghi vào các cột cấu hình: dời `schedule` (bảo trì đầu ngày, hết một khung giờ, lặp lại), ghi dấu đã lấy danh sách vào `extra_settings` (`zaloFriendDataMaterializedAt`…). Hôm nay form gửi cả `schedule` và nguyên khối `extra_settings`; ghi đè bản cũ của form lên thì mất dấu của bộ chạy (có thể lấy lại danh sách và gửi lại) hoặc kéo lịch về ngày cũ.
 
-Cách xử lý: sau khi chiến dịch đã tạm dừng, so `editVersion` của bản vừa đọc với bản lúc bấm Sửa.
+Cách làm: sau khi chiến dịch đã tạm dừng, đọc lại cấu hình rồi so ba bản: B (lúc bấm Sửa), U (form lúc lưu), D (DB sau khi dừng).
 
-- Khớp: lưu (đường ghi hiện có, tiến trình chính kiểm lại lần nữa).
-- Lệch: không lưu. Báo khách cấu hình vừa đổi, nạp lại form theo bản mới ở chế độ sửa (chiến dịch đang tạm dừng nên lần sửa lại không lệch nữa). Khách phải nhập lại thay đổi.
+- Ô khách không đổi (U = B): không gửi. DB giữ giá trị đang có, kể cả lịch bộ chạy vừa dời và dấu đã lấy danh sách.
+- Ô khách đổi, DB không đổi (D = B): ghi giá trị của khách.
+- Ô cả hai cùng đổi, khác nhau: không lưu. Báo khách, nạp lại form theo bản mới (chiến dịch đang tạm dừng nên lần sửa lại không lệch nữa). Chỉ còn gặp khi phiên khác sửa đúng ô đó, hoặc khách sửa lịch đúng lúc bộ chạy dời lịch.
+- `extra_settings` so theo từng khoá cấp một; khối được ghi = khối của D cộng các khoá khách đổi.
+- Lớp ghi không đổi: gửi `editVersion` của D; tiến trình chính vẫn kiểm "tạm dừng", phiên bản và `updated_at`.
 
-Em chưa đo được lệch xảy ra bao nhiêu lần (không có số liệu về việc mở form). Ước theo cách bộ chạy ghi: hiếm với chiến dịch thường (lịch chỉ dời lúc 00:00), hay gặp hơn với chiến dịch nhiều khung giờ hoặc gửi lặp mỗi vài phút. Tự ghép thay đổi của khách vào bản mới là việc làm thêm được, xem câu 4 mục 10.
+Phần này là một hàm thuần (ba bản vào, phần cần ghi hoặc danh sách ô xung đột ra), kiểm thử riêng được.
 
-### 4.6 Sau khi lưu
+### 5.6 Chạy tiếp và nhịp nghỉ
 
-Giữ bước "Trạng thái sau khi lưu" và phần "Thử lại hoàn tất" như hôm nay. Để bớt một hộp hỏi, em đề xuất gộp lựa chọn này vào hộp xác nhận tạm dừng (câu 3 mục 10).
+- Chọn "Lưu và chạy tiếp": gửi lệnh chạy tiếp ngay sau khi ghi xong. Giữ phần "Thử lại hoàn tất" như hôm nay khi bước này lỗi.
+- Trên Desktop, lệnh dừng cắt khoảng nghỉ đang chạy dở. Để người kế tiếp không bị gửi sớm, bộ lập lịch nhớ (trong RAM) "chiến dịch này không chạy trước lúc T", với T = lần gửi cuối + khoảng nghỉ của chiến dịch. Tắt app thì mất mốc này, như mọi lần mở lại app hôm nay.
+- Zalo Server theo cách 1 mục 6: lượt cũ nghỉ đủ rồi mới kết thúc, nên không cần gì thêm.
 
-### 4.7 Các lối mở form sửa khác
+### 5.7 Các lối mở form sửa khác
 
-- Mục "Sửa" trong menu, nút sửa lịch từ Chẩn đoán / Hỏi đáp, mở form từ Nhóm data: em đề xuất đi chung luồng mới, mở thẳng ở chế độ sửa, tạm dừng lúc lưu (câu 2 mục 10). Như vậy chỉ còn một luồng sửa form đầy đủ.
-- Sửa nhanh ("Cập nhật giới hạn gửi", "Cập nhật nội dung + media") và nút sửa chiến dịch liên quan nằm bên trong form (chiến dịch nguồn / đích của tìm data): giữ nguyên dừng trước ở đợt này.
+- Mục "Sửa" trong menu, nút sửa lịch từ Chẩn đoán / Hỏi đáp, mở form từ Nhóm data: em đề xuất đi chung luồng mới, mở thẳng ở chế độ sửa, tạm dừng lúc lưu (câu 2 mục 12).
+- Sửa nhanh ("Cập nhật giới hạn gửi", "Cập nhật nội dung + media") và nút sửa chiến dịch liên quan nằm bên trong form: giữ nguyên dừng trước ở đợt này. Cách 1 mục 6 vá luôn điểm 3 mục 3.3 cho các lối này mà không phải sửa giao diện.
 
-## 5. Thiết kế trên Web
+## 6. Bảo đảm lượt cũ kết thúc trước khi cấu hình mới chạy
+
+Áp dụng cho Zalo Server (VPS, Fly) và chiến dịch Desktop điều khiển từ Web. Chiến dịch chạy trên Desktop, bấm trên Desktop đã được bảo đảm sẵn (dòng 1 bảng 3.1).
+
+**Cách 1: DB tự kết thúc lượt cũ (em đề xuất).**
+
+- DB ghi mốc mỗi lần chiến dịch chuyển sang "tạm dừng" (trigger trên `auto_campaigns`, chỉ chạy khi trạng thái đổi).
+- `aka_agent_engine_claim_target_v1`: lượt đang giữ chỗ từ trước mốc đó thì lần nhận người kế tiếp trả `campaign_paused`, kể cả khi chiến dịch đã được cho chạy tiếp. Lõi mọi bản đã xử lý `campaign_paused`: kết thúc lượt, nhả chỗ ([runUnit.ts:1138](../packages/campaign-engine/src/runUnit.ts)). Lượt mới giữ chỗ sau mốc nên chạy bình thường và đọc cấu hình mới. Mốc giữ chỗ của lượt (`acquired_at`) không đổi qua các lần nhận người nên so được.
+- App không phải chờ: lưu xong chạy tiếp ngay. Lượt cũ gửi xong người đang dở, nghỉ đủ khoảng nghỉ, rồi kết thúc ở lần nhận người kế tiếp; nhịp nghỉ giữ nguyên.
+- Có hiệu lực với mọi bản app đang chạy engine (Desktop từ 9.6.0, App Server, Fly) ngay khi apply, và vá luôn điểm 3 cho sửa nhanh và nút Tạm dừng / Tiếp tục bấm tay.
+- Giá: một migration sửa hàm nhận người (hàm được gọi nhiều nhất; apply ngoài giờ làm việc, chạy bộ kịch bản engine trước). Mốc đặt ở cột mới trên `auto_campaigns`: hàm nhận người đã đọc sẵn dòng này nên không thêm lượt đọc; hàm tính phiên bản cấu hình của Web liệt kê cột tường minh nên không bị ảnh hưởng. Không ghi mốc lên dòng lease vì dễ khoá chéo với bước báo kết quả.
+- Chưa phủ: bộ chạy cũ (tài khoản Facebook "chạy ngẫu nhiên", Email, SMS / gọi tự động) khi điều khiển từ Web.
+- Phải làm trước khi viết: đọc worker Fly xem nó làm gì khi lượt kết thúc với `campaign_paused` mà trạng thái DB đã là "chờ xử lý".
+
+**Cách 2: app chờ lượt cũ nhả rồi mới chạy tiếp.**
+
+- Sau khi ghi, app chỉ gửi lệnh chạy tiếp khi không còn lượt nào giữ chiến dịch. Web: API đọc lease (form Facebook Web đang làm vậy). Desktop: cần một hàm DB chỉ đọc mới, vì Desktop không đọc được bảng lease.
+- Khách chờ thêm tới khoảng 1 phút (tới heartbeat kế) mỗi lần sửa chiến dịch Zalo Server đang chạy.
+- Đóng app / tab trong lúc chờ thì chiến dịch nằm "tạm dừng" với cấu hình mới. Web không có cách tự chạy tiếp sau đó.
+- Lượt cũ dừng ở heartbeat nên khoảng nghỉ bị cắt, phải làm thêm phần giữ nhịp cho Zalo Server.
+- Không sửa hàm nhận người.
+
+## 7. Thiết kế trên Web
 
 Cùng luồng, cùng câu chữ.
 
 - Menu Hành động thêm "Xem chiến dịch" → `/campaigns/:id/view` (`CampaignFormPage mode="view"`), form Facebook → `/campaigns/facebook/:id/view`. Nút "Sửa" chuyển sang `/campaigns/:id/edit`.
 - `/campaigns/:id/edit` không còn tạm dừng lúc mở (nếu anh chọn câu 2 phương án A); tạm dừng lúc lưu bằng bước `pauseForSave` trong `apps/web/src/lib/campaignEditFlow.ts` (tệp này và bản Desktop giữ giống nhau như hiện nay).
-- Form Facebook Web: bỏ dải "Tạm dừng để sửa", dùng chung bước hỏi lúc lưu.
-- API không đổi: `PATCH` vẫn đòi `requireEditReady` và so `configVersion`.
+- Form Facebook Web: bỏ dải "Tạm dừng để sửa", dùng chung hộp hỏi lúc lưu.
+- Chỉ ghi các ô đã đổi: làm ở Web như Desktop (hàm thuần đặt trong gói dùng chung, Desktop chép lại).
+- API: `PATCH` vẫn đòi `requireEditReady` và so `configVersion`. Cách 1 mục 6 thì API không đổi; cách 2 thì thêm phần đọc lease.
 - Chiến dịch "[Quy trình] …" và chiến dịch Facebook mà form Web chưa dựng được: xem được nếu form dựng được, không có nút Sửa (giữ luật hiện nay).
 - iOS: em chưa xem, không nằm trong phương án này.
 
-## 6. Trường hợp biên
+## 8. Trường hợp biên
 
 | Trường hợp | Xử lý |
 |---|---|
 | Chiến dịch đã hoàn thành | Xem được, không có nút Sửa (giữ luật "đã hoàn thành không sửa"). |
 | Chiến dịch bị xoá / đổi trạng thái lúc đang xem | Chế độ xem là ảnh chụp lúc mở. Bấm Sửa thì đọc lại, không còn sửa được thì báo. |
 | Bấm Lưu khi không đổi gì | Báo chưa có thay đổi, không ghi, không tạm dừng. |
-| Sai dữ liệu (thiếu nội dung, ngày kết thúc đã qua…) | Báo lỗi trước, chưa hỏi tạm dừng. |
+| Sai dữ liệu (thiếu nội dung, ngày kết thúc đã qua…) | Báo lỗi trước, chưa hỏi, chưa dừng. |
 | Khách chọn "Không" ở hộp hỏi | Về form, các ô đã sửa còn nguyên, chiến dịch chạy tiếp. |
 | Tạm dừng lỗi hoặc chờ lâu | Như hôm nay: báo lỗi + "Thử lại", hoặc "Kiểm tra lại" / "Hủy chờ". |
-| Hủy chờ rồi đóng form | Hỏi có cho chiến dịch chạy tiếp không (lệnh dừng đã gửi). |
-| Cấu hình đổi trong lúc sửa | Mục 4.5. |
+| Đã dừng nhưng ghi lỗi, hoặc hủy chờ rồi đóng form | Hỏi có cho chiến dịch chạy tiếp không (lệnh dừng đã gửi). |
+| Ô khách sửa vừa bị đổi ở nơi khác | Không lưu, nạp lại form (mục 5.5). |
 | Đã ghi cấu hình nhưng bước sau lỗi | Giữ "Thử lại hoàn tất" như hôm nay. |
+| Chạy tiếp xong chưa thấy gửi | Bình thường: lượt cũ đang nghỉ nốt, hoặc chiến dịch khác của cùng tài khoản đang giữ lượt. Nút "Lý do đang chờ" giải thích như hôm nay. |
 
-## 7. Câu cho khách (bản nháp, chờ anh duyệt)
+## 9. Câu cho khách (bản nháp, chờ anh duyệt)
 
 | Chỗ | Câu |
 |---|---|
 | Menu | Xem chiến dịch |
 | Tiêu đề form | Xem chiến dịch / Sửa chiến dịch |
 | Dòng đầu form, chế độ xem | Bạn đang xem chiến dịch. Bấm "Sửa" để thay đổi thông tin. |
-| Dòng đầu form, chế độ sửa, chiến dịch chưa dừng | Chiến dịch đang {chạy / chờ chạy}. Khi bạn lưu thay đổi, chiến dịch sẽ tạm dừng để cập nhật. |
+| Dòng đầu form, chế độ sửa, chiến dịch chưa dừng | Chiến dịch đang {chạy / chờ chạy}. Khi bạn lưu thay đổi, chiến dịch sẽ tạm dừng trong giây lát để cập nhật. |
 | Lưu khi không đổi | Chưa có thay đổi nào để lưu. |
-| Hộp hỏi lúc lưu | Tiêu đề: Tạm dừng để lưu thay đổi. Nội dung: Chiến dịch đang {chạy / chờ chạy}. Để lưu thay đổi, chiến dịch cần tạm dừng. Bạn có muốn tạm dừng và lưu không? Nút: Không / Tạm dừng và lưu |
-| Đang chờ | Đang chờ chiến dịch tạm dừng… (câu hiện có) |
-| Cấu hình đổi trong lúc sửa | Chiến dịch vừa được cập nhật trong lúc bạn sửa. Form đã tải lại thông tin mới, bạn vui lòng sửa lại. |
+| Hộp hỏi lúc lưu, chiến dịch đang chạy | Tiêu đề: Lưu thay đổi. Nội dung: Chiến dịch đang chạy và sẽ tạm dừng trong giây lát để lưu. Người đang gửi dở vẫn nhận nội dung cũ, thay đổi áp dụng từ người kế tiếp. Nút: Không / Lưu, để tạm dừng / Lưu và chạy tiếp |
+| Hộp hỏi lúc lưu, chiến dịch đang chờ chạy | Tiêu đề: Lưu thay đổi. Nội dung: Chiến dịch đang chờ chạy và sẽ tạm dừng trong giây lát để lưu. Nút như trên |
+| Hộp hỏi lúc lưu, chiến dịch đang tạm dừng | Tiêu đề: Lưu thay đổi. Nội dung: Bạn muốn chiến dịch ở trạng thái nào sau khi lưu? Nút: Không / Lưu, để tạm dừng / Lưu và chạy tiếp |
+| Đang chờ | Đang chờ chiến dịch làm xong việc đang dở rồi tạm dừng… |
+| Lưu xong | Đã lưu thay đổi. Chiến dịch chạy tiếp. / Đã lưu thay đổi. Chiến dịch đang tạm dừng. |
+| Ô khách sửa vừa bị đổi ở nơi khác | Phần bạn sửa vừa được thay đổi ở nơi khác. Form đã tải lại thông tin mới, bạn vui lòng sửa lại. |
 | Đóng form sau khi đã dừng mà chưa lưu | Chiến dịch đang tạm dừng. Bạn có muốn cho chiến dịch chạy tiếp không? Nút: Để tạm dừng / Chạy tiếp |
 
-## 8. Không đổi
+## 10. Đổi và không đổi
 
-- Không migration, không hàm DB, không IPC / API mới, không đổi bộ chạy.
-- Luật "chỉ ghi cấu hình khi chiến dịch đã tạm dừng và phiên bản còn khớp" giữ nguyên ở tiến trình chính Desktop và API Web.
-- Không thêm đồng hồ hỏi DB. Mỗi lần "Xem chiến dịch" đọc DB như một lần mở form sửa hôm nay, cộng một lần đọc cấu hình khi bấm Sửa.
-- Tạo mới, nhân bản, nháp, sửa nhanh, Thêm data không đổi.
-- Bản app cũ không bị ảnh hưởng. Desktop cần build, Web cần deploy; hai bên phát hành độc lập được.
+Đổi:
 
-## 9. Kiểm thử
+- Desktop: form (chế độ xem), `CampaignEditFlow` (bước lưu), hàm ghép ô đã đổi, bộ lập lịch (mốc "không chạy trước lúc T" trong RAM). Cần build.
+- Web: form, `campaignEditFlow`, hàm ghép. Cần deploy.
+- DB, nếu anh chọn cách 1 mục 6: một migration (cột mốc, trigger, sửa `aka_agent_engine_claim_target_v1`). Cách 2: một hàm chỉ đọc cho Desktop, API Web thêm đọc lease.
 
-1. Máy trạng thái: mở rộng `scripts/campaign-edit-flow-smoke.cjs` cho `pauseForSave` (đang chạy / chờ chạy / đã dừng, Có / Không, tạm dừng lỗi, hủy chờ, phản hồi về muộn, đổi phiên đăng nhập).
+Không đổi:
+
+- Luật "chỉ ghi cấu hình khi chiến dịch đã tạm dừng và phiên bản còn khớp" ở tiến trình chính Desktop và API Web.
+- Lệnh tạm dừng / chạy tiếp, hạn mức, chống gửi lặp, cổng bảo trì đầu ngày.
+- Không IPC mới, không thêm đồng hồ hỏi DB.
+- Tạo mới, nhân bản, nháp, sửa nhanh, Thêm data.
+- Bản app cũ không bị ảnh hưởng. Desktop và Web phát hành độc lập được; migration cách 1 apply trước hay sau đều được.
+
+## 11. Kiểm thử
+
+1. Máy trạng thái: mở rộng `scripts/campaign-edit-flow-smoke.cjs` cho bước lưu (đang chạy / chờ chạy / đã dừng, ba nút, tạm dừng lỗi, hủy chờ, phản hồi về muộn, đổi phiên đăng nhập).
 2. Chế độ xem không ghi gì: trên form thật (Electron, IPC giả, theo `scripts/run-campaign-edit-ui-smoke.cjs`), bấm và gõ vào mọi ô của mọi loại chiến dịch; số lệnh ghi phải bằng 0 và giá trị hiển thị không đổi. Các nút điều hướng phải bấm được.
 3. So thay đổi, không báo nhầm: lấy mẫu cấu hình chiến dịch thật (chỉ đọc, để ngoài repo), mở rồi lưu ngay phải ra "không đổi" với mọi mẫu.
 4. So thay đổi, không bỏ sót: đổi lần lượt từng nhóm ô (tên, tài khoản, lịch, giới hạn, nội dung, media, loại trừ, tag, Nhóm data, đưa khách vào nhóm…) phải ra "có đổi".
-5. Cấu hình đổi trong lúc sửa: bộ chạy dời lịch, ghi dấu đã lấy danh sách, phiên khác sửa nội dung. Không ca nào được ghi đè bản cũ.
-6. Trọn đường với tiến trình chính thật + Supabase HTTP giả (`campaign-edit-version-smoke.cjs`, `campaign-edit-save-retry-smoke.cjs`): xem → sửa → lưu → tạm dừng → ghi; kiểm thứ tự lệnh và số lần đọc.
-7. Web: bài tương ứng (`CampaignEditFlow.test.ts`, `CampaignFormPage.test.tsx`, Playwright `campaign-edit-flow.spec.ts`), thêm form Facebook.
-8. Chạy lại bộ kiểm cũ của luồng sửa, hai typecheck, build.
+5. Ghép ô đã đổi: sinh ngẫu nhiên ba bản B / U / D trên mẫu cấu hình thật; bộ chạy dời lịch, ghi dấu đã lấy danh sách, phiên khác sửa nội dung. Không ca nào mất dấu của bộ chạy, không ca nào mất ô khách đổi, xung đột thì không ghi.
+6. Luồng chạy (cách 1 mục 6): thêm vào bộ kịch bản engine (`scripts/engine-v2-scenarios/`) ca "dừng → lưu → chạy tiếp" rơi vào lúc lượt đang gửi và lúc đang nghỉ, trên Desktop, `server`, Fly. Bất biến: sau mốc lưu không ai nhận nội dung cũ trừ người đang gửi dở; không gửi trùng; hai lần gửi liền nhau không gần hơn khoảng nghỉ; chiến dịch không kẹt. Chạy trên hàm hiện tại phải hỏng ở bất biến đầu.
+7. Trọn đường với tiến trình chính thật + Supabase HTTP giả (`campaign-edit-version-smoke.cjs`, `campaign-edit-save-retry-smoke.cjs`): xem → sửa → lưu → tạm dừng → ghi → chạy tiếp; kiểm thứ tự lệnh và số lần đọc. Thêm ca lưu ngay sau lệnh dừng trong lúc người đang gửi dở báo kết quả.
+8. Web: bài tương ứng (`CampaignEditFlow.test.ts`, `CampaignFormPage.test.tsx`, Playwright `campaign-edit-flow.spec.ts`), thêm form Facebook.
+9. Chạy lại bộ kiểm cũ của luồng sửa, hai typecheck, build.
 
-## 10. Câu chờ anh chốt
+## 12. Câu chờ anh chốt
 
 1. **Phạm vi.** Làm Desktop và Web cùng đợt (em đề xuất), hay Desktop trước?
 2. **Mục "Sửa" cũ trong menu.** (A) Giữ, mở thẳng form ở chế độ sửa và cũng dừng lúc lưu: một luồng duy nhất (em đề xuất). (B) Giữ nguyên dừng trước khi mở. (C) Bỏ, chỉ còn "Xem chiến dịch".
-3. **Sau khi lưu.** (A) Gộp vào hộp xác nhận: hai nút "Lưu rồi chạy tiếp" / "Lưu, để tạm dừng" (em đề xuất, bớt một hộp hỏi). (B) Giữ hộp "Trạng thái sau khi lưu" riêng như hôm nay. (C) Tự chạy tiếp, không hỏi.
-4. **Cấu hình đổi trong lúc sửa.** (A) Đợt này chỉ chặn và nạp lại, khách nhập lại (em đề xuất: an toàn, ít code). (B) Làm luôn tự ghép cho trường hợp chỉ lịch bị bộ chạy dời mà khách không sửa lịch.
-5. **Sửa nhanh** (giới hạn, nội dung + media): giữ dừng trước ở đợt này (em đề xuất), hay đổi luôn sang dừng lúc lưu?
-6. **Câu cho khách** ở mục 7: anh duyệt hoặc sửa.
+3. **Bảo đảm lượt cũ kết thúc (mục 6).** Cách 1: DB tự kết thúc, có một migration sửa hàm nhận người, khách không phải chờ (em đề xuất). Cách 2: app chờ, không đụng hàm nhận người, khách chờ tới khoảng 1 phút với Zalo Server.
+4. **Lúc ghi (mục 5.5).** (A) Chỉ ghi các ô khách đã đổi (em đề xuất). (B) Ghi cả cấu hình như hôm nay; cấu hình lệch thì chặn, nạp lại, khách nhập lại.
+5. **Hộp hỏi lúc lưu.** (A) Một hộp ba nút, mặc định đưa chiến dịch về trạng thái trước khi sửa (em đề xuất). (B) Giữ hai bước như hôm nay, mặc định "Tạm dừng" sau khi lưu.
+6. **Câu cho khách** ở mục 9: anh duyệt hoặc sửa.
 
-## 11. Thứ tự làm (sau khi anh chốt)
+Em tự chọn nếu anh không có ý kiến khác: sửa nhanh giữ dừng trước ở đợt này; Desktop giữ nhịp nghỉ sau khi sửa (mục 5.6).
 
-1. Desktop: `pauseForSave` + bài kiểm máy trạng thái.
-2. Desktop: chế độ xem (khung chặn, nút Sửa, menu) + bài "bấm mọi ô".
-3. Desktop: so thay đổi + nối bước tạm dừng lúc lưu + xử lý cấu hình lệch + bài mẫu thật.
-4. Web: cùng ba bước, thêm form Facebook.
-5. Chạy thử trên app dev với tổ chức 1 (chiến dịch thử, đang chạy thật) trước khi mở PR.
+## 13. Thứ tự làm (sau khi anh chốt)
+
+1. Cách 1 mục 6: đọc worker Fly, viết migration + ca kịch bản engine, apply ngoài giờ làm việc. Làm trước và độc lập được, vì nó vá lỗ đang có.
+2. Desktop: bước lưu trong `CampaignEditFlow` + hàm ghép ô đã đổi + bài kiểm.
+3. Desktop: chế độ xem (khung chặn, nút Sửa, menu) + bài "bấm mọi ô".
+4. Desktop: nối so thay đổi, hộp hỏi, tạm dừng, ghi, chạy tiếp, giữ nhịp nghỉ + bài mẫu thật.
+5. Web: cùng các bước, thêm form Facebook.
+6. Chạy thử trên app dev với tổ chức 1 (chiến dịch thử đang chạy thật, cả Zalo Server) trước khi mở PR.
