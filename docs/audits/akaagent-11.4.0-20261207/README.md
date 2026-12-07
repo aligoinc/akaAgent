@@ -15,7 +15,8 @@ macOS Intel) và App Server nội bộ từ `dev_3` mới nhất. Số liệu đ
 - Nguồn: worktree `release-11.4.0`, nhánh `codex/release-11.4.0` `456206b9` (chỉ đổi version 11.3.0 → 11.4.0), nền `dev_3` `ca1fcd3c` (sau #945).
 - Build 18:14:31–18:18:37 VN; đầu vào build (2.502 tệp) không đổi trước / sau.
 - Bộ cài Desktop ở `dist/build-11.4.0/`, App Server ở `dist-server/` của repo chính, bằng chứng ở `dist/build-11.4.0-work/`.
-- Chưa phát hành, chưa cài VPS.
+- **Desktop đã phát hành**: anh tải lên 20:32 VN, feed ba nền tảng trả 11.4.0, ba bộ cài trên feed cùng số byte với bản build (chưa tải về so sha256).
+- VPS khởi động lại App Server 20:32–20:35 VN (đợt `recover_server_zalo_running_state` rồi nạp phiên), 0 lỗi 5xx; chưa xem `version.txt` trên VPS.
 - App Server build vì 26 / 289 tệp của gói Server đổi so với 11.3.0 (`81f6a203`): #924, #925, #939, #941, #943.
 
 ## Mới so với 11.3.0
