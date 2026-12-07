@@ -172,7 +172,17 @@ export interface AiChatOpenRequest {
   /** URL ảnh đã tải lên bằng `uploadImage`. Có ảnh thì `question` được để trống. */
   images?: string[]
 }
-export interface AiChatAskRequest { requestId: string; question: string; afterRevision?: number; images?: string[] }
+/**
+ * Lệnh kèm câu của khách khi khách bấm nút của bộ điều phối Hỏi đáp chiến dịch (aiChatOrchestrator.ts): xác nhận / không đổi /
+ * hoàn tác một thẻ cập nhật, "Gửi luôn" khi đang được hỏi lại, "Áp dụng luôn" một đề xuất của câu trả lời. Server bỏ qua khi
+ * agent không có điều phối; Desktop chưa gửi.
+ */
+export type AiChatAskCommand =
+  | { type: 'confirm' | 'cancel' | 'undo'; changeId: number }
+  | { type: 'send_now' }
+  | { type: 'apply'; messageId: number; control: number }
+
+export interface AiChatAskRequest { requestId: string; question: string; afterRevision?: number; images?: string[]; command?: AiChatAskCommand }
 
 /** Một ảnh gửi lên kho: nội dung tệp mã hóa base64 (không kèm tiền tố `data:`). */
 export interface AiChatImageUpload { mimeType: string; dataBase64: string }
@@ -222,6 +232,7 @@ export function aiChatErrorMessage(code: string | null | undefined): string {
     case 'ai_chat_images_not_ready': return 'Trợ lý chưa nhận ảnh đính kèm. Vui lòng gửi câu hỏi không kèm ảnh.'
     case 'ai_chat_intake_required': return 'Vui lòng điền đủ các thông tin bắt buộc.'
     case 'ai_chat_message_pending': return 'Chờ trợ lý trả lời câu hiện tại trước khi hỏi tiếp.'
+    case 'ai_chat_command_unavailable': return 'Nút này không còn dùng được. Anh/chị nhắn lại yêu cầu giúp tôi.'
     case 'ai_chat_too_many_pending': return 'Bạn đang có nhiều câu hỏi chờ trả lời. Vui lòng chờ một câu xong rồi hỏi tiếp.'
     case 'ai_chat_daily_limit': return 'Bạn đã dùng hết số câu hỏi trong ngày hôm nay.'
     case 'ai_chat_thread_not_found': return 'Không tìm thấy hội thoại.'
@@ -634,7 +645,7 @@ export interface AiChatControllerState extends AiChatThreadState {
   /** Lỗi của lệnh vừa gửi (hiện cạnh ô nhập). */
   actionError: string | null
   /** Câu hỏi gửi chưa thành công: gửi lại dùng đúng requestId cũ để không tạo câu trùng. */
-  unsent: { requestId: string; question: string; images?: string[] } | null
+  unsent: { requestId: string; question: string; images?: string[]; command?: AiChatAskCommand } | null
 }
 
 export const EMPTY_AI_CHAT_CONTROLLER_STATE: AiChatControllerState = {
@@ -725,15 +736,16 @@ export class AiChatThreadController {
   close(): void { this.reset('idle') }
 
   /** Hỏi tiếp, có thể kèm URL các ảnh đã tải lên. Trả true nếu câu hỏi đã được server nhận. */
-  async ask(question: string, images: readonly string[] = []): Promise<boolean> {
+  async ask(question: string, images: readonly string[] = [], command?: AiChatAskCommand): Promise<boolean> {
     const clean = question.trim()
     const invalid = validateAiChatQuestion(clean, images.length)
     if (invalid) { this.patch({ actionError: aiChatErrorMessage(invalid) }); return false }
     if (!aiChatCanAsk(this.state) || !this.state.thread) return false
     const previous = this.state.unsent
     const same = !!previous && previous.question === clean && (previous.images ?? []).join('\n') === images.join('\n')
+      && JSON.stringify(previous.command ?? null) === JSON.stringify(command ?? null)
     const unsent = same && previous ? previous
-      : { requestId: this.newRequestId(), question: clean, ...(images.length ? { images: Array.from(images) } : {}) }
+      : { requestId: this.newRequestId(), question: clean, ...(images.length ? { images: Array.from(images) } : {}), ...(command ? { command } : {}) }
     const threadId = this.state.thread.id
     return this.command(() => this.deps.transport.ask(threadId, { ...unsent, afterRevision: this.state.revision }), {
       before: { unsent },
