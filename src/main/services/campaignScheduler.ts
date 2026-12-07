@@ -7,6 +7,7 @@ import { chooseRandomRound, isAiRandomConfig, randomRemaining, type FacebookRand
 import { cancelFacebookRandomAi, ensureFacebookRandomAiPlan } from './facebookRandomAiService'
 import { getPendingCampaignsForRandomAi } from '../data/repositories/campaignRepository'
 import { actionResultSignature, parseActionResultOutput } from '../../shared/actionResultSession'
+import { resolveLegacyPagePostWorkflow } from '../../shared/facebookPagePost'
 import { beginActionResultRun, beginActionResultUnit, endActionResultRun, withActionResultRunContext, managedTargetEffects, managesActionResult, finishActionResultUnit, ActionResultBoundary } from './actionResultRuntime'
 import { ResultContractError } from '../../shared/actionStatusPolicy'
 import { takeCampaignContentIndex } from '../data/repositories/campaignContentRepository'
@@ -4557,7 +4558,7 @@ export class CampaignScheduler {
         return
       }
 
-      const workflowSelection = this.resolveCampaignWorkflow(action)
+      const workflowSelection = await this.selectLegacyRunWorkflow(campaign, action)
       if (!workflowSelection.workflowId) {
         await this.releaseClaimedCampaignPreflight(account, campaign, workflowSelection.missingNote)
         return
@@ -11105,6 +11106,24 @@ export class CampaignScheduler {
         ? 'Loại chiến dịch chưa được liên kết workflow test'
         : 'Loại chiến dịch chưa được liên kết workflow'
     }
+  }
+
+  /**
+   * Workflow của một lượt bộ chạy cũ. Đăng fanpage bằng API (tài khoản bật "Chạy ngẫu nhiên" là trường hợp còn chạy bộ cũ) dùng bản "[engine]"
+   * của workflow: bản chép 1:1, chỉ khác block "[engine] fb_page_post_api" (dùng lại mã Business, báo "Nick không quản lý Page", ảnh lỗi mạng trước
+   * bước đăng bài về hàng đợi). Làm 04/12/2026 cho video; anh bỏ video 07/12/2026 nhưng giữ việc mượn này. Chỉ khi engine Facebook đang bật cho
+   * phiên này: tắt khẩn cấp engine thì bộ chạy cũ về hẳn block cũ. Chưa đọc được danh mục engine thì chạy workflow cũ.
+   */
+  private async selectLegacyRunWorkflow(campaign: Campaign, action: CampaignAction): Promise<{ workflowId?: number; missingNote: string }> {
+    const selection = this.resolveCampaignWorkflow(action)
+    if (campaign.actionId !== PAGE_POST_ACTION_ID || !selection.workflowId || getCurrentUser()?.facebookEngineV2 !== true) return selection
+    const engineCopy = (await loadFacebookEngineCatalog().catch(() => null))?.workflows.get(PAGE_POST_ACTION_ID)
+    const resolved = resolveLegacyPagePostWorkflow({
+      actionId: campaign.actionId, pagePostMode: campaign.extraSettings?.pagePostMode,
+      useTestWorkflow: getCurrentUser()?.useTestWorkflow === true,
+      legacyWorkflowId: selection.workflowId, engineWorkflowId: engineCopy?.workflowId
+    })
+    return { ...selection, workflowId: resolved.workflowId }
   }
 
   private getAccountActionName(actionCode: string): string {

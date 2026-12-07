@@ -135,6 +135,9 @@ import {
 import MediaLibraryModal from '../Media/MediaLibraryModal'
 import MediaPreviewHover from '../Media/MediaPreviewHover'
 import { isImageMediaSource, isVideoMediaSource } from '../Media/mediaImage'
+import { assignPagesToAccounts, normalizePageUid, pageContactKeys } from '../../../../shared/facebookPagePost'
+import PagePickerModal from './PagePickerModal'
+import { resolvePagePostAssignment } from './pagePostAssignment'
 import EmailHtmlEditor, { type EmailHtmlEditorHandle } from './EmailHtmlEditor'
 import {
   campaignMediaMatchesRuntimeSelectionMode,
@@ -2999,10 +3002,12 @@ export default function CampaignFormModal({
     imageOption: formData.imageOption, images: formData.images, randomImageCount: formData.randomImageCount,
     advancedContentEnabled: isAdvancedContentMode, advancedContentItems: advancedContentDisplayItems
   })
+  // Đăng fanpage nhiều nick: cột "Đăng bằng nick" (Page chia theo nick quản lý khi lưu).
+  const showPageOwnerColumn = isPagePostCampaign && !isEditingSavedCampaign && formData.accountIds.length > 1
   const detailsColumnCount = (isCommentSeedingPostCampaign || isFindDataSearchCampaign || isFacebookJoinGroupCampaign || isZaloJoinGroupLinkCampaign || isWebFindDataCampaign
     ? (isEditingSavedCampaign ? 2 : 3)
     : isPagePostCampaign
-      ? (isEditingSavedCampaign ? 4 : 5)
+      ? (isEditingSavedCampaign ? 4 : 5) + (showPageOwnerColumn ? 1 : 0)
       : isMobileManagedSmsCampaign
         ? (isEditingSavedCampaign ? 9 : 10)
         : (isEditingSavedCampaign ? 5 : 6)) + (isZaloMessagePhoneCampaign ? 5 : 0)
@@ -4166,7 +4171,7 @@ export default function CampaignFormModal({
   const splitDataAcrossAccounts = resolveSplitDataAcrossAccounts(
     formData.actionId, formData.splitDataAcrossAccounts, formData.splitDataChoiceMade)
   const showSplitDataOption = !isEditingSavedCampaign && formData.accountIds.length > 1 &&
-    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts
+    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts && !isPagePostCampaign
   const splitDataPreview = useMemo(
     () => showSplitDataOption && splitDataAcrossAccounts ? dedupeCampaignDataForSplit(formData.actionId, details) : null,
     [showSplitDataOption, splitDataAcrossAccounts, formData.actionId, details])
@@ -4182,6 +4187,7 @@ export default function CampaignFormModal({
   }, [details, isEditingSavedCampaign, blockedOptionSplit, formData.actionId])
   const sharedDataConfirmedRef = useRef(false)
   const contentWarningAcceptedRef = useRef<string | null>(null)
+  const pageAssignmentAcceptedRef = useRef<string | null>(null)
   const [detailsPage, setDetailsPage] = useState(1)
   const detailsPageCount = Math.max(1, Math.ceil(details.length / CAMPAIGN_DETAILS_PAGE_SIZE))
   const visibleDetailsPage = Math.min(detailsPage, detailsPageCount)
@@ -6477,14 +6483,21 @@ export default function CampaignFormModal({
 
   const buildCampaignSaveBundleItems = (
     detailRows: Partial<CampaignInputData>[] = details,
-    advancedContentOverride?: AdvancedContentSaveOverride
+    advancedContentOverride?: AdvancedContentSaveOverride,
+    // Đăng fanpage (việc 1, anh chốt 04/12/2026): Page đã chia theo nick quản lý; nick không có Page nào thì không tạo chiến dịch.
+    pageRowsByAccount?: Map<number, Partial<CampaignInputData>[]> | null
   ): CampaignSaveBundleItem[] => {
     const accountChunks: Partial<CampaignInputData>[][] = []
-    const numAccounts = formData.accountIds.length
+    const saveAccountIds = pageRowsByAccount
+      ? formData.accountIds.filter(accountId => (pageRowsByAccount.get(accountId) || []).length > 0)
+      : formData.accountIds
+    const numAccounts = saveAccountIds.length
     const shouldDiscardDetailsForSave = formData.actionId === 'facebook_timeline_post' || formData.actionId === NEWSFEED_INTERACTION_ACTION_ID
     const detailSource = isDataGroupSource || shouldDiscardDetailsForSave || hideDetailsSection ? [] : detailRows
 
-    if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
+    if (pageRowsByAccount) {
+      for (const accountId of saveAccountIds) accountChunks.push(pageRowsByAccount.get(accountId) || [])
+    } else if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
       accountChunks.push(...splitCampaignDataAcrossAccounts(detailSource, numAccounts))
     } else {
       for (let i = 0; i < numAccounts; i++) {
@@ -6492,7 +6505,7 @@ export default function CampaignFormModal({
       }
     }
 
-    return formData.accountIds.map((accountId, index) => {
+    return saveAccountIds.map((accountId, index) => {
       const tagSettings = normalizeZaloAccountTagSettings(zaloTagSettingsByAccountId[String(accountId)])
       const campaignTagAccounts = [accountId, ...(allowsSecondaryAccount && formData.secondaryAccountId !== null ? [formData.secondaryAccountId] : [])]
       const accountRateLimitMinutes = isVoiceCallCampaign
@@ -7704,7 +7717,7 @@ export default function CampaignFormModal({
     // Chia đều cho từ 2 tài khoản: bỏ dòng trùng trước để một người không rơi vào hai tài khoản.
     const splitsDetailsForSave = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
       !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
-      splitDataAcrossAccounts && formData.accountIds.length > 1
+      splitDataAcrossAccounts && formData.accountIds.length > 1 && !isPagePostCampaign
     const validDetails = splitsDetailsForSave
       ? dedupeCampaignDataForSplit(formData.actionId, normalizedDetails).rows
       : normalizedDetails
@@ -8002,6 +8015,28 @@ export default function CampaignFormModal({
       }
     }
 
+    // Đăng fanpage: chia Page theo nick (việc 1, anh chốt 04/12/2026). Mỗi nick chỉ nhận Page có trong danh sách Page đã lấy của nick đó;
+    // Page nhiều nick cùng quản lý giao cho nick đứng trước trong ô Tài khoản; Page không thuộc nick nào thì hỏi trước khi bỏ.
+    let pageRowsByAccount: Map<number, Partial<CampaignInputData>[]> | null = null
+    if (isPagePostCampaign && !isDataGroupSource && !isEditingSavedCampaign && !hasPendingDirectDataGroupSnapshots && validDetails.length > 0) {
+      const pageAssignment = await resolvePagePostAssignment({
+        accountIds: formData.accountIds, rows: validDetails, acceptedSignature: pageAssignmentAcceptedRef.current, signal: saveSignal,
+        nameOf: accountId => accounts.find(account => account.id === accountId)?.name || `Tài khoản ${accountId}`
+      })
+      if (pageAssignment.kind === 'aborted') return
+      if (pageAssignment.kind === 'error') { showAlert(pageAssignment.message, 'error'); return }
+      if (pageAssignment.kind === 'confirm') {
+        showConfirm(pageAssignment.message, () => {
+          pageAssignmentAcceptedRef.current = pageAssignment.signature
+          sharedDataConfirmedRef.current = sharedDataConfirmed
+          window.setTimeout(() => { void handleSave() }, 0)
+        }, { title: pageAssignment.title, confirmText: pageAssignment.confirmText, cancelText: 'Quay lại sửa', variant: 'primary' })
+        return
+      }
+      pageAssignmentAcceptedRef.current = null
+      pageRowsByAccount = pageAssignment.rowsByAccount
+    }
+
     // Sửa chiến dịch mà ô "Không gửi tin đến Zalo đã bị tài khoản chặn" đang tích (V729): dòng đang chờ trùng người bị chặn chuyển
     // "Tạm dừng" khi lưu (tiến trình chính làm sau khi lưu). Hỏi một lần; không kiểm được thì lưu như cũ.
     const blockedHoldAccepted = blockedHoldConfirmedRef.current
@@ -8036,7 +8071,7 @@ export default function CampaignFormModal({
       return
     }
 
-    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave)
+    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave, pageRowsByAccount)
     for (const { campaignPayload } of saveBundleItems) {
       const extra = campaignPayload.extraSettings || {}
       const error = validateStopMessagesSettings(campaignPayload.content, extra, campaignPayload.actionId || formData.actionId, formattedContentToPlainText)
@@ -8978,7 +9013,48 @@ export default function CampaignFormModal({
     initialStatusFilter?: 'active' | 'inactive' | 'all'
     allowedActions?: DataScanAction[]
     lockAccount?: boolean
+    /** Mở cho một nick cụ thể (hộp chọn Page nhiều nick: "Lấy danh sách Page" của nick đó). */
+    accountId?: number
   } | null>(null)
+  // Đăng fanpage nhiều nick (việc 1, anh chốt 04/12/2026): danh sách Page đã lấy của từng nick đã chọn, để chọn Page theo nick và hiện
+  // nick đăng từng Page. Đọc lại khi đổi nick hoặc sau khi đóng cửa sổ Quét data Page.
+  const [pagePickerOpen, setPagePickerOpen] = useState(false)
+  const [pageListsRevision, setPageListsRevision] = useState(0)
+  const [pageListsByAccount, setPageListsByAccount] = useState<Map<number, AutoAccountContact[]>>(() => new Map())
+  // Nick đọc danh sách Page lỗi (kiểm thử lặp 04/12/2026: hộp chọn từng ghi "chưa có danh sách Page" trong khi lúc lưu báo không đọc được).
+  const [pageListFailedIds, setPageListFailedIds] = useState<Set<number>>(() => new Set())
+  const pageListAccountKey = formData.actionId === PAGE_POST_ACTION_ID ? formData.accountIds.join(',') : ''
+  useEffect(() => {
+    if (!pageListAccountKey) {
+      setPageListsByAccount(current => (current.size === 0 ? current : new Map()))
+      setPageListFailedIds(current => (current.size === 0 ? current : new Set()))
+      return
+    }
+    let cancelled = false
+    const ids = pageListAccountKey.split(',').map(Number).filter(id => Number.isFinite(id) && id > 0)
+    void Promise.all(ids.map(async id => {
+      try {
+        const pages = await window.electronAPI.listContacts(id, 'page')
+        return [id, (pages || []).filter(contact => contact.contactType === 'page'), false] as const
+      } catch {
+        return [id, [] as AutoAccountContact[], true] as const
+      }
+    })).then(entries => {
+      if (cancelled) return
+      setPageListsByAccount(new Map(entries.map(([id, pages]) => [id, pages])))
+      setPageListFailedIds(new Set(entries.filter(entry => entry[2]).map(([id]) => id)))
+    })
+    return () => { cancelled = true }
+  }, [pageListAccountKey, pageListsRevision])
+  const pageOwnerAssignment = useMemo(() => {
+    if (!showPageOwnerColumn || formData.accountIds.some(id => !pageListsByAccount.has(id))) return null
+    const sets = new Map(formData.accountIds.map(id => [id,
+      new Set((pageListsByAccount.get(id) || []).flatMap(contact => pageContactKeys(contact)))]))
+    return assignPagesToAccounts(details, formData.accountIds, sets)
+  }, [showPageOwnerColumn, formData.accountIds.join(','), pageListsByAccount, details])
+  const pageOwnerName = useCallback((accountId: number) => (
+    accounts.find(account => account.id === accountId)?.name || `Tài khoản ${accountId}`
+  ), [accounts])
   const [isDataUploadModalOpen, setIsDataUploadModalOpen] = useState(false)
   // Lọc trùng với chiến dịch khác của lần tải gần nhất (V491/V493); chỉ trong phiên form, không lưu vào nháp.
   const [importDuplicateNote, setImportDuplicateNote] = useState<ImportDuplicateSummary | null>(null)
@@ -16640,6 +16716,18 @@ export default function CampaignFormModal({
             <td title={d.email || '-'}>
               <span>{d.email || '-'}</span>
             </td>
+            {showPageOwnerColumn && (() => {
+              const owner = pageOwnerAssignment?.ownerByUid.get(normalizePageUid(d.uid))
+              return (
+                <td data-page-owner-cell="">
+                  {!pageOwnerAssignment
+                    ? <span className="text-muted">…</span>
+                    : owner !== undefined
+                      ? <span>{pageOwnerName(owner)}</span>
+                      : <span style={{ color: 'var(--danger, #b91c1c)' }}>Không thuộc nick nào đã chọn</span>}
+                </td>
+              )
+            })()}
           </>
         ) : (
           <>
@@ -16697,7 +16785,8 @@ export default function CampaignFormModal({
     })
   ), [visibleDetails, detailsPageStartIndex, isCommentSeedingPostCampaign, isFindDataSearchCampaign,
     isFacebookJoinGroupCampaign, isZaloJoinGroupLinkCampaign, isPagePostCampaign, isEditingSavedCampaign,
-    isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow])
+    isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow,
+    showPageOwnerColumn, pageOwnerAssignment, pageOwnerName])
 
   return createPortal(
     <div className="modal-overlay campaign-form-modal-overlay" style={modalZIndex ? { zIndex: modalZIndex } : undefined}>
@@ -17613,6 +17702,11 @@ export default function CampaignFormModal({
                               showAlert('Vui lòng chọn tài khoản trước.', 'error')
                               return
                             }
+                            if (formData.accountIds.length > 1) {
+                              setPageListsRevision(revision => revision + 1)
+                              setPagePickerOpen(true)
+                              return
+                            }
                             setDataScanPicker({
                               action: 'facebook_pages',
                               mode: 'pages',
@@ -17714,6 +17808,7 @@ export default function CampaignFormModal({
                               <th>Tên fanpage</th>
                               <th>Page ID</th>
                               <th>Link</th>
+                              {showPageOwnerColumn && <th>Đăng bằng nick</th>}
                               {!isEditingSavedCampaign && <th style={{ width: 40 }}></th>}
                             </tr>
                           ) : (
@@ -17754,6 +17849,15 @@ export default function CampaignFormModal({
                           </tbody>
                         </table>
                       </div>
+                      {showPageOwnerColumn && pageOwnerAssignment && details.length > 0 && (
+                        <div className="schedule-hint" data-page-owner-summary="" style={{ marginTop: 8 }}>
+                          {[
+                            ...formData.accountIds.map(id => `${pageOwnerName(id)}: ${(pageOwnerAssignment.rowsByAccount.get(id) || []).length} Page`),
+                            ...(pageOwnerAssignment.unassigned.length > 0 ? [`Không thuộc nick nào: ${pageOwnerAssignment.unassigned.length} Page`] : [])
+                          ].join(' · ')}
+                          <div>Mỗi nick chỉ đăng Page nó quản lý. Lưu xong, mỗi nick có Page là một chiến dịch.</div>
+                        </div>
+                      )}
                       {details.length > 0 && (
                         <div className="campaign-local-data-pager">
                           <span>
@@ -18728,10 +18832,26 @@ export default function CampaignFormModal({
           />
         </div>
       </div>
+      {pagePickerOpen && isPagePostCampaign && (
+        <PagePickerModal
+          accounts={formData.accountIds.map(id => ({ id, name: accounts.find(account => account.id === id)?.name || `Tài khoản ${id}` }))}
+          pagesByAccount={pageListsByAccount}
+          failedAccountIds={pageListFailedIds}
+          onRetry={() => setPageListsRevision(revision => revision + 1)}
+          existingUids={new Set(details.map(row => normalizePageUid(row.uid)).filter(Boolean))}
+          // Trên form, dưới cửa sổ Quét data (z-index 2100) để "Lấy danh sách Page" mở đè lên hộp chọn.
+          zIndex={modalZIndex ? modalZIndex + 50 : 2050}
+          onClose={() => setPagePickerOpen(false)}
+          onConfirm={contacts => { setPagePickerOpen(false); onPagesSelected(contacts) }}
+          onScan={accountId => setDataScanPicker({
+            action: 'facebook_pages', mode: 'pages', initialStatusFilter: 'all', allowedActions: ['facebook_pages'], lockAccount: true, accountId
+          })}
+        />
+      )}
       {dataScanPicker && (formData.accountIds.length > 0 || dataScanPicker.mode === 'pageInboxPhones') && (
         <DataScanModal
           initialAction={dataScanPicker.action}
-          initialAccountId={dataScanPicker.mode === 'pageInboxPhones' ? undefined : formData.accountIds[0]}
+          initialAccountId={dataScanPicker.mode === 'pageInboxPhones' ? undefined : dataScanPicker.accountId ?? formData.accountIds[0]}
           initialStatusFilter={dataScanPicker.initialStatusFilter}
           allowedActions={dataScanPicker.allowedActions}
           lockAction
@@ -18739,6 +18859,7 @@ export default function CampaignFormModal({
           showExcludeZaloGroupLeadershipOption={isZaloMessageGroupMemberCampaign}
           onClose={() => {
             const shouldReloadFacebookGroupInviteGroups = dataScanPicker.mode === 'facebookGroupInviteTarget'
+            if (dataScanPicker.mode === 'pages') setPageListsRevision(revision => revision + 1)
             setDataScanPicker(null)
             if (shouldReloadFacebookGroupInviteGroups) {
               void loadFacebookGroupInviteGroupsFromLocal({ silent: true })
