@@ -2,8 +2,9 @@
 
 04/12/2026. Anh đồng ý phương án cùng ngày và yêu cầu bổ sung: không gửi trùng một nội dung cho một người (mục 3.3), ghi rõ tiến trình,
 ghi chú và log khi có lỗi hoặc ngoại lệ (mục 3.4). Anh bảo "Đồng ý thực thi" cùng ngày: **đợt 1 đã code (V1, V2, V3, V5, V6 cách A, V7, V8, V9, V10;
-V4 và đợt 2 chưa làm) trên nhánh `claude/zalo-video-send-fix` ở akaAgent, akaAgentChatApi, akaAgentWebApp; chưa PR / merge, chưa apply V720,
-chưa build / deploy.** Câu ở mục 6 em chọn theo đề xuất (ghi ở mục 9), anh đổi được. Tình trạng và kiểm thử ở mục 9.
+V4 và đợt 2 chưa làm) trên nhánh `claude/zalo-video-send-fix` ở akaAgent, akaAgentChatApi, akaAgentWebApp; chưa PR / merge, chưa apply V732
+(trước là V720), chưa build / deploy.** Câu ở mục 6 em chọn theo đề xuất (ghi ở mục 9); 07/12/2026 anh tiếp quản nhánh và chốt V6 cách A
+(mục 9.2). Tình trạng và kiểm thử ở mục 9.
 Nền: akaAgent `dev_3` (`15bac33`), akaAgentWebApp `dev_1` (`eae0278`), akaAgentChatApi `dev` (`e8cdbfd`), zca-js 2.1.2.
 Điểm xuất phát là mục 1 của `docs/ZALO_VIDEO_UID_GROUP_NAME_PLAN.md` và `docs/ZALO_MEDIA_NAME_EXCEL_PLAN_V2.md` (nhánh `claude/sleepy-euler-cc83ll`);
 em đo và đọc code lại từ đầu, chỗ nào khác bản cũ có ghi ở mục 1.6.
@@ -572,10 +573,45 @@ ngược bằng bản cố ý gửi một ảnh hai lần: báo 6 / 6 người n
 Vòng 13, 14, 15 sạch liền. "Không gửi được gì mà ghi UNK01" trên Fly chỉ ở giả lập lỗi mạng lúc gửi (`stress`: 9 / 7 / 4 người nhận), giả lập chỉ
 lỗi tải video (`video`) 0 ca ở mọi vòng.
 
-**Thứ tự đưa lên** (cần anh cho từng bước):
-1. Apply V720 ngoài giờ làm việc (gộp với migration khác nếu có).
+**Thứ tự đưa lên** (cần anh cho từng bước; bản cập nhật ở mục 9.2):
+1. Apply V732 (trước là V720) ngoài giờ làm việc (gộp với migration khác nếu có).
 2. ChatApi: deploy `api` → `zalo_runtime` → `worker` (runtime kiểm khuôn tin chặt, `api` cũ từ chối trường mới).
 3. Desktop + App Server: build, cài VPS.
 4. Web / API (V8).
 5. Sau 7 ngày: đo lại mục 1 và câu dò trùng mục 3.3 (phải ra 0; có ca thì tắt `retryInPlace` của `zalo.media_send`).
 
+### 9.2 Tiếp quản và gộp nhánh chính (07/12/2026)
+
+Anh tiếp quản nhánh (dung688 làm tới 04/12) và chốt **V6 cách A** (tệp trước, chữ sau) sau khi xem so sánh A / B. Anh bảo "Làm luôn" bốn việc bắt
+buộc trước khi mở PR; làm trên cùng nhánh ở cả ba repo, commit trên máy, chưa đẩy, chưa PR:
+
+1. **akaAgent:** gộp `dev_3` (`843b598a`). Xung đột chỉ ở `CLAUDE.md`, `scripts/engine-v2-scenarios/bootstrap.cjs` (khối V732 và V722 cùng chèn
+   cuối hàm, giữ cả hai) và import của `campaignHandlers.ts` (giữ cả chặn lưu V8 lẫn `campaignBlockedTargetsService` mới của `dev_3`).
+2. **V720 → V732:** V725 / V727 đã sửa `aka_agent_engine_report_v1` sau khi viết V720 (production `ded04ffd…`, V720 đòi `1b890b6b…` nên sẽ tự dừng ở
+   bước kiểm), và số 720 trùng nhánh `claude/anon-rls-lockdown`. Bộ sinh `scripts/build-v732-sql.cjs` lấy thân từ `build-v727-sql.cjs` (md5 trùng
+   production đọc 07/12); đoạn thay giữ nguyên; `aka_agent_chat_aux_settings` vẫn trùng bản 04/12 (`3d617a07…`). report_v1 `ded04ffd…` → `79de5ad3…`.
+   Số V729–V731 đã có người giữ (V730 đã apply), kiểm lại sổ ngay trước khi apply. Bài kiểm, bộ thử và `SCENARIO_V720` đổi sang V732.
+3. **ChatApi:** gộp `dev` (`6c04a29`). ChatApi #243 (merge `dev` 07/12, chưa deploy `zalo_runtime`) đã sửa cùng lỗi "tải xong tới sớm" cho mọi lần
+   gửi tệp, kể cả Chat Web. Giữ #243, bỏ bản V2 riêng của nhánh trong hàng rào media runtime; hàng rào thêm `allowEarlyFileDone` /
+   `noteEarlyFileDoneServed` để `recoverEarlyFileDone` (tuỳ chọn mới `shouldRecover`) hỏi công tắc `zalo.media_send` `earlyFileDone` của lần gửi
+   chiến dịch và đếm vào số đo `media`. Ngoài lần gửi chiến dịch (Chat) và khi không truyền tuỳ chọn thì luôn dùng như #243. Desktop / App Server
+   giữ V2 của nhánh (không có #243). Lõi engine chép lại từ akaAgent `66a94686`: kéo theo lõi V729 (bỏ bạn bè tài khoản đã chặn khi lấy danh
+   sách đầu lượt, mặc định tích) đã có ở akaAgent `dev_3` mà ChatApi chưa có; deploy `worker` là Fly có luôn hành vi đó.
+4. **WebApp:** gộp `dev_1` (`626fd7fb`), không xung đột.
+
+Kiểm thử sau khi gộp:
+- akaAgent: hai typecheck sạch; `campaign-media-timeout-smoke-test`, `campaign-outcome-engine-media-smoke` (23), `campaign-engine-desktop-smoke` (12),
+  `zalo-media-form-guard-smoke` (7, md5 trùng WebApp sau gộp), `zalo-partial-media-kind-v732-smoke` (9), `v732-fuzz` 1.500 ca, `switches-fuzz` 1.500 ca.
+- Giả lập gửi tệp trên code đã gộp (ChatApi đã gộp làm `CHAT_REPO`): `send-sim` 6 lượt / 150 người nhận, `fly-sim` 8 lượt / 200 người nhận
+  (dùng `file_done` sớm qua #243: 7/10, 5/5, 7/7) và 3 lượt Fly tắt `earlyFileDone` (`file_done` sớm 4 / 6 / 1, dùng 0): 0 vi phạm.
+- ChatApi: `npm run verify` 284 tệp / 3.859 bài đạt.
+- WebApp: typecheck mọi gói trừ mobile (lỗi `ConversationResume.tsx` / `conversationResume.ts` khác hoa thường trên ổ đĩa macOS, có sẵn trên
+  `dev_1`, nhánh không sửa mobile); `control-api` 1.125 bài, API `aka-agent-control` 1.930 bài đạt; Web 1.852 / 1.860: 5 bài `CampaignDetailDock`
+  hỏng y hệt trên `dev_1` gốc, 3 bài `CampaignsPage` chỉ hỏng khi chạy cả bộ lúc máy bận, chạy riêng đạt.
+
+**Thứ tự đưa lên** (thay danh sách ở cuối mục 9.1; cần anh cho từng bước):
+1. Apply V732 ngoài giờ làm việc (kiểm lại sổ và md5 report_v1 ngay trước khi apply).
+2. ChatApi: deploy `api` → `zalo_runtime` (mang theo cả #243) → `worker` (mang theo lõi V729).
+3. Desktop + App Server: build, cài VPS.
+4. Web / API (V8).
+5. Sau 7 ngày: đo lại mục 1 và câu dò trùng mục 3.3.
