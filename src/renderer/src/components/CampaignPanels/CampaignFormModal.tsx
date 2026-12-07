@@ -133,11 +133,7 @@ import {
 import MediaLibraryModal from '../Media/MediaLibraryModal'
 import MediaPreviewHover from '../Media/MediaPreviewHover'
 import { isImageMediaSource, isVideoMediaSource } from '../Media/mediaImage'
-import {
-  assignPagesToAccounts, checkPageReelsVideo, FACEBOOK_PAGE_VIDEO_MAX_BYTES, normalizePageUid, pageContactKeys, PAGE_REELS_REQUIREMENT_TEXT,
-  pageVideoTooLargeMessage
-} from '../../../../shared/facebookPagePost'
-import { planPagePostMediaAddition, readVideoMeta } from './pagePostMedia'
+import { assignPagesToAccounts, normalizePageUid, pageContactKeys } from '../../../../shared/facebookPagePost'
 import PagePickerModal from './PagePickerModal'
 import { resolvePagePostAssignment } from './pagePostAssignment'
 import EmailHtmlEditor, { type EmailHtmlEditorHandle } from './EmailHtmlEditor'
@@ -2704,15 +2700,12 @@ export default function CampaignFormModal({
   const isCommentSeedingCampaign = COMMENT_SEEDING_ACTIONS.has(formData.actionId)
   const isCommentSeedingFeedCampaign = COMMENT_SEEDING_FEED_ACTIONS.has(formData.actionId)
   const isCommentSeedingPostCampaign = COMMENT_SEEDING_POST_ACTIONS.has(formData.actionId)
-  // Đăng fanpage bằng API (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026): nhiều ảnh hoặc đúng 1 video (tối đa 100 MB), hoặc Reels.
-  const isPagePostApi = isPagePostCampaign && formData.pagePostMode === 'api'
-  const isPageReelsMode = isPagePostApi && formData.postAsReels && !isSourceContentMode
-  const isReelsMediaMode = (formData.actionId === 'facebook_timeline_post' && formData.postAsReels && !isSourceContentMode) || isPageReelsMode
+  const isReelsMediaMode = formData.actionId === 'facebook_timeline_post' && formData.postAsReels && !isSourceContentMode
   const mainMediaSelectionMode: MediaSelectionMode = isZaloMessageCampaign || isEmailCampaign
     ? 'file'
     : isReelsMediaMode
       ? 'video'
-      : formData.actionId.startsWith('facebook_')
+      : formData.actionId.startsWith('facebook_') && !(isPagePostCampaign && formData.pagePostMode === 'api')
         ? 'image-video'
         : 'image'
   const canUseRerunAfterCompletion = isFindDataCampaign || isWebFindDataCampaign || isCommentSeedingFeedCampaign || isNewsfeedInteractionCampaign
@@ -2819,7 +2812,6 @@ export default function CampaignFormModal({
   const hasSelectedFindDataSourceCampaign = supportsFindDataSourceLink && isDraftTargetFromFindData
   const supportsSourceSharePost = isTimelinePostCampaign && !isPagePostCampaign
   const supportsSourceReels = isTimelinePostCampaign && !isPagePostCampaign
-  const supportsReelsOption = supportsSourceReels || isPagePostApi
   const isPostBackgroundCampaign = formData.actionId === 'facebook_timeline_post' || isPagePostCampaign || isFacebookGroupPostCampaign
   const isMultiDailyTimeSlotsCampaign =
     formData.actionId === 'facebook_timeline_post' ||
@@ -6204,37 +6196,6 @@ export default function CampaignFormModal({
     return true
   }
 
-  // Đăng fanpage bằng API (bản 3): mỗi bài nhiều ảnh hoặc đúng 1 video, video tối đa 100 MB (Reels kiểm thêm ở validateReelsMedia).
-  const validatePagePostApiMedia = (): boolean => {
-    if (!isPagePostApi || isSourceContentMode) return true
-    const items = isAdvancedContentMode
-      ? advancedContentSaveValidationItems
-      : [{ id: 'basic-page-media', content: formData.content, mediaOption: formData.imageOption, mediaItems: formData.images,
-          randomMediaCount: formData.randomImageCount }]
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index]
-      const mediaItems = item.mediaOption === 'none' ? [] : (item.mediaItems || [])
-      const label = isAdvancedContentMode ? `Nội dung nâng cao ${index + 1}` : 'Media'
-      const videos = mediaItems.filter(isCampaignMediaVideo)
-      if (videos.length === 0) continue
-      const tooLarge = videos.find(video => typeof video !== 'string' && Number(video.sizeBytes) > FACEBOOK_PAGE_VIDEO_MAX_BYTES)
-      if (tooLarge && typeof tooLarge !== 'string') {
-        showAlert(pageVideoTooLargeMessage(tooLarge.name || '', Number(tooLarge.sizeBytes)), 'error')
-        return false
-      }
-      if (isReelsMediaMode) continue
-      if (videos.length < mediaItems.length) {
-        showAlert(`${label}: Facebook không cho đăng ảnh cùng video trong một bài fanpage. Hãy chỉ giữ ảnh hoặc 1 video.`, 'error')
-        return false
-      }
-      if (item.mediaOption === 'all' && videos.length > 1) {
-        showAlert(`${label}: Mỗi bài đăng fanpage chỉ có 1 video. Hãy xoá bớt hoặc chuyển sang ngẫu nhiên.`, 'error')
-        return false
-      }
-    }
-    return true
-  }
-
   const prepareAdvancedContentForSave = async (): Promise<AdvancedContentSaveOverride | null> => {
     if (isSourceContentMode && !isNativeGroupShareMode) {
       return {
@@ -6738,7 +6699,7 @@ export default function CampaignFormModal({
                   randomMediaCount: 1
                 }
               }
-              if (isReelsMediaMode || (isPagePostApi && (normalizedItem.mediaItems || []).some(isCampaignMediaVideo))) {
+              if (isReelsMediaMode) {
                 return { ...normalizedItem, randomMediaCount: 1 }
               }
               return isMobileManagedSmsCampaign
@@ -6839,7 +6800,7 @@ export default function CampaignFormModal({
             recentDeliveryCooldownAllAccounts: isZaloMessagePhoneCampaign && formData.recentDeliveryCooldownAllAccounts === true,
             recentDeliveryCooldownDays: normalizeRecentDeliveryCooldownDays(formData.recentDeliveryCooldownDays),
             imageOption: ((isSourceContentMode && !isNativeGroupShareMode) || isMobileManagedSmsCampaign || isFacebookJoinGroupCampaign || isFacebookGroupInviteCampaign || isPostBackgroundActive) ? 'none' : formData.imageOption,
-            randomImageCount: isReelsMediaMode || (isPagePostApi && formData.images.some(isCampaignMediaVideo)) ? 1 : formData.randomImageCount,
+            randomImageCount: isReelsMediaMode ? 1 : formData.randomImageCount,
             commentImageOption: formData.commentImages.length > 0 && formData.commentImageOption !== 'none'
               ? formData.commentImageOption
               : 'none',
@@ -6978,7 +6939,7 @@ export default function CampaignFormModal({
             sourceContentAiPrompt: isSourceContentMode && formData.rewriteSourceContentWithAI
               ? formData.sourceContentAiPrompt
               : '',
-            postAsReels: !isSourceContentMode && supportsReelsOption && !isPostBackgroundActive ? formData.postAsReels : false,
+            postAsReels: !isSourceContentMode && supportsSourceReels && !isPostBackgroundActive ? formData.postAsReels : false,
             sourceLinks: formData.sourceLinks,
             sourceLinkIndex: cloneFromId ? 0 : (campaign?.extraSettings?.sourceLinkIndex ?? 0),
             contentRotationIndex: cloneFromId ? 0 : (campaign?.extraSettings?.contentRotationIndex ?? 0),
@@ -7447,9 +7408,6 @@ export default function CampaignFormModal({
       return
     }
     if (!validateReelsMedia()) {
-      return
-    }
-    if (!validatePagePostApiMedia()) {
       return
     }
     const shouldValidateBasicCommentMedia =
@@ -9476,84 +9434,8 @@ export default function CampaignFormModal({
     return isReelsMediaMode && mediaOption === 'all'
   }
 
-  const getTargetMedia = (target: MainMediaPickerTarget): { list: CampaignMediaInput[]; mediaOption: string } => {
-    if (target === 'comment') return { list: formData.commentImages, mediaOption: formData.commentImageOption }
-    if (typeof target === 'object') {
-      const item = formData.advancedContentItems.find(entry => entry.id === target.itemId)
-      return { list: item?.mediaItems || [], mediaOption: item?.mediaOption || 'none' }
-    }
-    return { list: formData.images, mediaOption: formData.imageOption }
-  }
-
-  const setTargetMediaList = (target: MainMediaPickerTarget, list: CampaignMediaInput[], randomOne: boolean) => {
-    setFormData(p => {
-      if (typeof target === 'object') {
-        return {
-          ...p,
-          advancedContentItems: p.advancedContentItems.map(item => item.id !== target.itemId ? item : {
-            ...item,
-            mediaOption: item.mediaOption === 'none' ? 'all' : item.mediaOption,
-            mediaItems: list,
-            randomMediaCount: randomOne ? 1 : item.randomMediaCount
-          })
-        }
-      }
-      return { ...p, images: list, randomImageCount: randomOne ? 1 : p.randomImageCount }
-    })
-  }
-
-  // Đăng fanpage bằng API: mỗi bài nhiều ảnh hoặc đúng 1 video (bản thiết kế DVJFApskTRCAGkHA715TWw, anh đồng ý thực thi 04/12/2026).
-  const addPagePostApiMedia = (target: MainMediaPickerTarget, items: CampaignMediaSnapshot[]) => {
-    const accepted = filterCampaignMediaBySelectionMode(items, getMediaSelectionMode(target))
-    if (accepted.length === 0) return
-    const { list: current, mediaOption } = getTargetMedia(target)
-    const additions = getUniqueCampaignMediaAdditions(current, accepted)
-    if (additions.length === 0) return
-    const plan = planPagePostMediaAddition(current, additions, mediaOption === 'none' ? 'all' : mediaOption, isCampaignMediaVideo)
-    if (plan.kind === 'ok') {
-      setTargetMediaList(target, plan.list, plan.randomOne)
-      return
-    }
-    if (plan.kind === 'video_over_images') {
-      showConfirm(`Facebook không cho đăng ảnh cùng video trong một bài fanpage. Dùng video sẽ bỏ ${plan.imageCount} ảnh đã chọn.`,
-        () => setTargetMediaList(target, plan.useVideo, true), {
-          title: 'Mỗi bài chỉ 1 video, không kèm ảnh', confirmText: 'Dùng video', cancelText: 'Giữ ảnh', variant: 'primary',
-          onCancel: () => setTargetMediaList(target, plan.keepImages, false)
-        })
-      return
-    }
-    showConfirm('Facebook không cho đăng ảnh cùng video trong một bài fanpage. Dùng ảnh sẽ bỏ video đã chọn.',
-      () => setTargetMediaList(target, plan.useImages, false), {
-        title: 'Mỗi bài chỉ 1 video, không kèm ảnh', confirmText: 'Dùng ảnh', cancelText: 'Giữ video', variant: 'primary'
-      })
-  }
-
-  // Reels fanpage: chặn video Facebook chắc chắn từ chối (thời lượng, độ phân giải, khung hình), chỉ nhắc khi video không dọc 9:16.
-  const keepValidPageReelsMedia = async (snapshots: CampaignMediaSnapshot[], sources: Map<string, string>): Promise<CampaignMediaSnapshot[]> => {
-    const kept: CampaignMediaSnapshot[] = []
-    const errors: string[] = []
-    const warnings = new Set<string>()
-    for (const snapshot of snapshots) {
-      const src = sources.get(String(snapshot.localPath || '')) || String(snapshot.cloudUrl || '')
-      const verdict = checkPageReelsVideo(src ? await readVideoMeta(src) : null, snapshot.name || '')
-      if (verdict.error) { errors.push(verdict.error); continue }
-      if (verdict.warning) warnings.add(verdict.warning)
-      kept.push(snapshot)
-    }
-    if (errors.length > 0) {
-      showAlert(['Video chưa đúng quy cách Reels', ...errors.slice(0, 3), PAGE_REELS_REQUIREMENT_TEXT].join('\n'), 'error')
-    } else if (warnings.size > 0) {
-      showAlert(Array.from(warnings).join('\n'), 'info')
-    }
-    return kept
-  }
-
   const addCampaignMedia = (target: MainMediaPickerTarget, items: CampaignMediaSnapshot[]) => {
     if (items.length === 0) return
-    if (isPagePostApi && !isReelsMediaMode && target !== 'comment') {
-      addPagePostApiMedia(target, items)
-      return
-    }
     const isAdvancedTarget = typeof target === 'object'
     const isCommentTarget = target === 'comment'
     const acceptedItems = filterCampaignMediaBySelectionMode(items, getMediaSelectionMode(target))
@@ -9596,11 +9478,6 @@ export default function CampaignFormModal({
 
   const handleMediaPickerConfirm = (items: CampaignMediaSnapshot[]) => {
     if (!mediaPickerTarget) return
-    if (isPageReelsMode && mediaPickerTarget !== 'comment') {
-      const target = mediaPickerTarget
-      void keepValidPageReelsMedia(items, new Map()).then(kept => addCampaignMedia(target, kept))
-      return
-    }
     addCampaignMedia(mediaPickerTarget, items)
   }
 
@@ -9636,27 +9513,13 @@ export default function CampaignFormModal({
       mode,
       maxSelect,
       actionId: formData.actionId,
-      target: target === 'comment' ? 'comment' : 'post',
-      videoMaxBytes: isPagePostApi && target !== 'comment' ? FACEBOOK_PAGE_VIDEO_MAX_BYTES : undefined
+      target: target === 'comment' ? 'comment' : 'post'
     })
     if (failures.length > 0) {
       showAlert(
         summarizeLocalCampaignMediaFailures(failures),
         snapshots.length > 0 ? 'info' : 'error'
       )
-    }
-    if (isPageReelsMode && target !== 'comment' && snapshots.length > 0) {
-      // Đọc thông tin video ngay từ tệp khách vừa chọn (không cần tải lên).
-      const sources = new Map<string, string>()
-      for (const file of rawFiles) {
-        let localPath = ''
-        try { localPath = window.electronAPI.getPathForFile(file).trim() } catch {}
-        if (localPath) sources.set(localPath, URL.createObjectURL(file))
-      }
-      void keepValidPageReelsMedia(snapshots, sources)
-        .then(kept => addCampaignMedia(target, kept))
-        .finally(() => sources.forEach(url => URL.revokeObjectURL(url)))
-      return
     }
     addCampaignMedia(target, snapshots)
   }
@@ -11680,7 +11543,7 @@ export default function CampaignFormModal({
     </div>
   )
 
-  const renderPostAsReelsOption = () => supportsReelsOption ? (
+  const renderPostAsReelsOption = () => supportsSourceReels ? (
     <div style={{ marginBottom: 12 }}>
       <label className="schedule-checkbox-label">
         <input
@@ -11699,13 +11562,8 @@ export default function CampaignFormModal({
             }))
           }}
         />
-        {isPagePostApi
-          ? <span>Đăng dạng Reels <em style={{ color: 'var(--text-tertiary)', fontWeight: 'normal' }}>(mỗi bài 1 video)</em></span>
-          : <span>Đăng Reels <em style={{ color: 'var(--text-tertiary)', fontWeight: 'normal' }}>(Đăng video trên Reels)</em></span>}
+        <span>Đăng Reels <em style={{ color: 'var(--text-tertiary)', fontWeight: 'normal' }}>(Đăng video trên Reels)</em></span>
       </label>
-      {isPagePostApi && formData.postAsReels && (
-        <div className="schedule-hint" style={{ marginTop: 4 }}>{PAGE_REELS_REQUIREMENT_TEXT}</div>
-      )}
     </div>
   ) : null
 

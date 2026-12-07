@@ -2,8 +2,7 @@
 // Kiểm phần logic form đăng fanpage (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026), không cần Electron:
 //   node scripts/fanpage-form-logic-smoke.cjs
 // - Chia Page theo nick (assignPagesToAccounts, resolvePagePostAssignment: thiếu danh sách Page, Page không thuộc nick nào, nick không có Page,
-//   hỏi một lần rồi nhớ lựa chọn); - luật 1 video của bài fanpage (planPagePostMediaAddition); - quy cách Reels (checkPageReelsVideo);
-// - giới hạn 100 MB khi chọn tệp (selectLocalCampaignMedia với electronAPI giả).
+//   hỏi một lần rồi nhớ lựa chọn). Phần video / Reels đã bỏ 07/12/2026 (anh chốt bỏ video, giữ việc 1 và 3).
 'use strict'
 const assert = require('node:assert/strict')
 const path = require('node:path')
@@ -26,7 +25,6 @@ async function load(entry) {
 
 async function main() {
   const shared = await load('src/shared/facebookPagePost.ts')
-  const media = await load('src/renderer/src/components/CampaignPanels/pagePostMedia.ts')
   const assign = await load('src/renderer/src/components/CampaignPanels/pagePostAssignment.ts')
   const names = { 1: 'Ngọc Anh', 2: 'Minh Hà', 3: 'Lan' }
   const nameOf = id => names[id] || `Tài khoản ${id}`
@@ -46,45 +44,18 @@ async function main() {
     assert.deepEqual(swapped.rowsByAccount.get(2).map(x => x.uid), ['p2', 'p3', ' p5 '])
   })
 
-  await check('câu cho khách: Page không thuộc nick nào (tối đa 3 tên), video quá 100 MB, thời lượng', async () => {
+  await check('câu cho khách: Page không thuộc nick nào (tối đa 3 tên)', async () => {
     const one = shared.unassignedPagesMessage(['Shop Hoa Mai'], ['Ngọc Anh', 'Minh Hà'])
     assert.equal(one.title, '1 Page không thuộc nick nào đã chọn')
     assert.equal(one.message, '"Shop Hoa Mai" không có trong danh sách Page của Ngọc Anh, Minh Hà nên sẽ bị bỏ ra. Muốn giữ Page này, thêm nick quản lý nó vào ô Tài khoản.')
     const many = shared.unassignedPagesMessage(['A', 'B', 'C', 'D', 'E'], ['X'])
     assert.match(many.message, /^"A", "B", "C" và 2 Page khác không có trong danh sách Page của X/)
-    assert.equal(shared.pageVideoTooLargeMessage('quang-cao.mp4', 236 * 1024 * 1024), 'Video "quang-cao.mp4" nặng 236 MB. Video đăng fanpage tối đa 100 MB.')
-    assert.equal(shared.pageVideoTooLargeMessage('a.mov', 48.6 * 1024 * 1024), 'Video "a.mov" nặng 48,6 MB. Video đăng fanpage tối đa 100 MB.')
-    assert.equal(shared.formatVideoDuration(135), '2:15')
-  })
-
-  await check('Reels: chặn thời lượng / kích thước / khung hình Facebook từ chối, nhắc video ngang, không đọc được thì không chặn', async () => {
-    const c = (durationSeconds, width, height) => shared.checkPageReelsVideo({ durationSeconds, width, height }, 'x.mp4')
-    assert.deepEqual(c(30, 1080, 1920), { error: null, warning: null })
-    assert.match(c(135, 1080, 1920).error, /dài 2:15\. Reels chỉ nhận video dài 3–90 giây/)
-    assert.match(c(2, 1080, 1920).error, /3–90 giây/)
-    assert.equal(c(3, 1080, 1920).error, null)
-    assert.equal(c(90.3, 1080, 1920).error, null)
-    assert.match(c(30, 480, 854).error, /tối thiểu 540×960/)
-    assert.match(c(30, 1080, 2400).error, /khung hình từ 16:9 tới 9:16/)
-    assert.deepEqual(c(30, 1920, 1080), { error: null, warning: 'Video ngang vẫn đăng Reels được. Reels hiện đẹp nhất với video dọc 9:16.' })
-    assert.deepEqual(shared.checkPageReelsVideo(null, 'x'), { error: null, warning: null })
-    assert.equal(shared.pagePostMediaCompositionError(3, 1), 'Facebook không cho đăng ảnh cùng video trong một bài fanpage.')
-    assert.equal(shared.pagePostMediaCompositionError(0, 2), 'Mỗi bài đăng fanpage chỉ có 1 video.')
-    assert.equal(shared.pagePostMediaCompositionError(5, 0), null)
-  })
-
-  await check('luật 1 video: thêm video vào ảnh thì hỏi (dùng video / giữ ảnh); thêm ảnh vào video thì hỏi; "gửi tất cả" chỉ giữ 1 video', async () => {
-    const isVideo = item => /\.(mp4|mov)$/i.test(item)
-    const plan = media.planPagePostMediaAddition
-    assert.deepEqual(plan(['a.jpg', 'b.jpg'], ['c.jpg'], 'all', isVideo), { kind: 'ok', list: ['a.jpg', 'b.jpg', 'c.jpg'], randomOne: false })
-    assert.deepEqual(plan(['a.jpg', 'b.jpg', 'c.png'], ['v.mp4'], 'all', isVideo),
-      { kind: 'video_over_images', imageCount: 3, useVideo: ['v.mp4'], keepImages: ['a.jpg', 'b.jpg', 'c.png'] })
-    assert.deepEqual(plan([], ['a.jpg', 'v.mp4'], 'all', isVideo),
-      { kind: 'video_over_images', imageCount: 1, useVideo: ['v.mp4'], keepImages: ['a.jpg'] })
-    assert.deepEqual(plan(['v.mp4'], ['a.jpg'], 'all', isVideo), { kind: 'images_over_video', useImages: ['a.jpg'], keepVideo: ['v.mp4'] })
-    assert.deepEqual(plan(['v.mp4'], ['w.mov'], 'all', isVideo), { kind: 'ok', list: ['w.mov'], randomOne: true })
-    assert.deepEqual(plan(['v.mp4'], ['w.mov'], 'random', isVideo), { kind: 'ok', list: ['v.mp4', 'w.mov'], randomOne: true })
-    assert.deepEqual(plan([], ['v.mp4', 'w.mov'], 'all', isVideo), { kind: 'ok', list: ['v.mp4'], randomOne: true })
+    // Cùng Page nhập hai lần chỉ nêu một lần.
+    assert.equal(shared.unassignedPagesMessage(['A', 'A'], ['X']).title, '1 Page không thuộc nick nào đã chọn')
+    // Video / Reels đã bỏ: không còn hàm nào của phần đó.
+    for (const name of ['pageVideoTooLargeMessage', 'formatVideoDuration', 'checkPageReelsVideo', 'pagePostMediaCompositionError']) {
+      assert.equal(shared[name], undefined, name)
+    }
   })
 
   const lists = { 1: [page('p1', 'A'), page('p3', 'C')], 2: [page('p2', 'B'), page('p3', 'C'), { contactType: 'group', uid: 'p4' }], 3: [] }
@@ -138,23 +109,6 @@ async function main() {
     controller.abort()
     assert.deepEqual(await assign.resolvePagePostAssignment({ accountIds: [1, 2], rows: [row('p1')], nameOf, acceptedSignature: null, listPages,
       signal: controller.signal }), { kind: 'aborted' })
-  })
-
-  await check('chọn tệp: video đăng fanpage quá 100 MB bị từ chối bằng câu riêng; ảnh và video ≤ 100 MB qua; không bật giới hạn thì như cũ', async () => {
-    const files = {}
-    global.window = { electronAPI: { platform: 'linux', getPathForFile: f => `/tmp/${f.name}`, fileExists: () => true } }
-    const local = await load('src/renderer/src/components/CampaignPanels/localCampaignMedia.ts')
-    const f = (name, size, type) => (files[name] = { name, size, type })
-    const pick = (list, videoMaxBytes) => local.selectLocalCampaignMedia(list, { mode: 'image-video', actionId: 'facebook_page_post', target: 'post', videoMaxBytes })
-    const big = f('lon.mp4', 236 * 1024 * 1024, 'video/mp4')
-    const ok = f('vua.mp4', 100 * 1024 * 1024, 'video/mp4')
-    const img = f('a.jpg', 2 * 1024 * 1024, 'image/jpeg')
-    const r = pick([big, ok, img], 100 * 1024 * 1024)
-    assert.deepEqual(r.failures, ['Video "lon.mp4" nặng 236 MB. Video đăng fanpage tối đa 100 MB.'])
-    assert.deepEqual(r.snapshots.map(s => s.name), ['vua.mp4', 'a.jpg'])
-    const old = pick([big], undefined)
-    assert.deepEqual(old.failures, [])
-    assert.equal(old.snapshots.length, 1)
   })
 
   console.log(`\n${passed} nhóm kiểm tra đạt${failed ? `, ${failed} hỏng` : ''}`)

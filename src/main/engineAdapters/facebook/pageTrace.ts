@@ -36,8 +36,6 @@ export interface PageTraceSnapshot {
 }
 
 export const PAGE_TRACE_MAX_OPS = 200
-/** Lúc apiCall đang chạy, cứ ngần này lại tính là có hoạt động (apiCall tự hết hạn theo timeout). */
-export const API_CALL_KEEPALIVE_MS = 30_000
 export const PAGE_TRACE_MAX_BYTES = 64 * 1024
 const KEEP_HEAD = 40
 const MAX_ERR = 300
@@ -256,9 +254,6 @@ export function tracePage(page: PageController, trace: PageTrace): PageControlle
         const startedAt = trace.clock()
         trace.touch()
         let cancel: ((error: Error) => void) | null = null
-        // apiCall có hạn chờ riêng (timeout của fetch), nên lúc đang tải lên / tải về lâu (video fanpage tới 100 MB) vẫn là có hoạt động:
-        // không để bộ nhận ra block treo đóng cửa sổ giữa lúc đang gửi tệp.
-        const keepAlive = property === 'apiCall' ? setInterval(() => trace.touch(), API_CALL_KEEPALIVE_MS) : null
         try {
           // Chạy đua với abandonPending: cửa sổ bị huỷ thì Electron để lời gọi treo mãi, vết tự kết thúc lời gọi.
           const result = await new Promise<unknown>((resolve, reject) => {
@@ -272,7 +267,6 @@ export function tracePage(page: PageController, trace: PageTrace): PageControlle
           trace.record(property, args, startedAt, error ?? new Error('unknown'), pageUrl)
           throw error
         } finally {
-          if (keepAlive) clearInterval(keepAlive)
           if (cancel) trace.removePending(cancel)
         }
       }

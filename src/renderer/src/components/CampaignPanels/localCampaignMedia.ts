@@ -12,7 +12,6 @@ import {
   runtimeMediaSourceMatchesSelectionMode,
   type MediaSelectionMode
 } from '../../../../shared/mediaTypes'
-import { pageVideoTooLargeMessage } from '../../../../shared/facebookPagePost'
 
 const ZALO_TOGGLEABLE_MESSAGE_ACTION_IDS = new Set([
   'zalo_message_phone',
@@ -27,8 +26,6 @@ interface LocalCampaignMediaOptions {
   maxSelect?: number
   actionId?: string
   target?: 'post' | 'comment'
-  /** Đăng fanpage bằng API: video tối đa 100 MB (FACEBOOK_PAGE_VIDEO_MAX_BYTES), thay cho "không giới hạn" của video bài đăng Facebook. */
-  videoMaxBytes?: number
 }
 
 const FACEBOOK_POST_ACTION_IDS = new Set([
@@ -185,11 +182,6 @@ export const selectLocalCampaignMedia = (
     }
 
     const imageFile = isImageFile(file)
-    if (!imageFile && options.videoMaxBytes && file.size > options.videoMaxBytes &&
-      isVideoMediaSource(file.type, localPath, file.name)) {
-      failures.push(pageVideoTooLargeMessage(file.name, file.size))
-      continue
-    }
     const sizeLimit = imageFile ? MEDIA_IMAGE_MAX_SIZE_BYTES : MEDIA_FILE_MAX_SIZE_BYTES
     const unlimitedPostVideo = !imageFile && options.target === 'post' &&
       FACEBOOK_POST_ACTION_IDS.has(options.actionId || '') &&

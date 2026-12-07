@@ -2,8 +2,8 @@
 // Kiểm thử lặp đăng fanpage ở tầng bộ chạy (docs/FANPAGE_PLAN.md bản 3, mục 0): chiến dịch "Đăng bài fanpage" chạy qua bộ lập lịch Desktop
 // thật (campaignScheduler.ts dựng bằng esbuild) → engine v2 → workflow 326 production (nhánh API) → block 2878 bản V719 (code thật) →
 // PageController.apiCall thật → Facebook giả trên máy; hàm engine thật trên PostgreSQL 17 cục bộ có V719 + chính sách production.
-// Mỗi Page một "số phận" ngẫu nhiên (đăng được, mất mạng hẳn / một lần, nick không quản lý, Facebook không xử lý được video, quá 10 phút,
-// mất câu trả lời sau khi đăng, Reels sai quy cách / đủ 30 Reels…). Chạy lại chiến dịch tới khi hết data. Bất biến: mỗi Page đăng tối đa
+// Mỗi Page một "số phận" ngẫu nhiên (đăng được, mất mạng hẳn / một lần, nick không quản lý, mất câu trả lời sau khi đăng, Facebook từ chối bài,
+// chập chờn); bài ảnh hoặc chỉ chữ (video / Reels bỏ 07/12/2026). Chạy lại chiến dịch tới khi hết data. Bất biến: mỗi Page đăng tối đa
 // một lần; đã đăng thì data đóng; dòng "thành công" chỉ khi Facebook đã đăng; mã / trạng thái data đúng chính sách; không lộ mã trong DB.
 //   node scripts/fanpage-fuzz/scheduler-fuzz.cjs --seed N [--cases 12] [--real <thư mục mẫu thật>]
 'use strict'
@@ -143,10 +143,9 @@ function fakeClient(db) {
 }
 
 // ---------------------------------------------------------------- Facebook giả nhiều Page
-// Số phận mỗi Page: ok | net-down | net-once | not-managed | proc-error | proc-slow | finish-lost | reels-limit | reels-spec | feed-reject | flaky
+// Số phận mỗi Page: ok | net-down | net-once | not-managed | finish-lost | feed-reject | flaky
 function fakeGraph(fr, world) {
-  const pages = world.pages // uid → { fate, published, publishCount, runSeen:Set, tokenCalls }
-  const videos = new Map() // id → { page, size, bytes, received, finished, kind }
+  const pages = world.pages // uid → { fate, published, publishCount, tokenCalls }
   let seq = 0
   const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
   const gerr = (res, status, code, message, sub) => json(res, status, { error: { message, type: 'OAuthException', code, ...(sub ? { error_subcode: sub } : {}) } })
@@ -164,55 +163,7 @@ function fakeGraph(fr, world) {
     const url = new URL(req.url, 'http://x')
     world.requests++
     try {
-      if (url.pathname.startsWith('/rupload/')) {
-        const id = url.pathname.split('/').pop()
-        const v = videos.get(id)
-        const page = v && pages.get(v.page)
-        if (!v || req.headers.authorization !== 'OAuth ' + page.token) { await readBody(req); return gerr(res, 400, 190, 'Invalid OAuth access token') }
-        if (netDown(page)) return drop(res)
-        const body = await readBody(req)
-        const offset = Number(req.headers.offset)
-        if (offset > v.received) return gerr(res, 400, 1363037, 'Offset không khớp')
-        if (flaky(page)) { const part = body.subarray(0, Math.floor(body.length / 2)); part.copy(v.bytes, offset); v.received = Math.max(v.received, offset + part.length); return drop(res) }
-        body.copy(v.bytes, offset)
-        v.received = offset + body.length
-        return json(res, 200, { success: true })
-      }
       const parts = url.pathname.split('/').filter(Boolean)
-      if (parts[0] === 'gv') {
-        const page = pages.get(parts[1])
-        const ct = String(req.headers['content-type'] || '')
-        const buf = await readBody(req)
-        let form = {}
-        if (ct.startsWith('multipart/form-data')) {
-          const fd = await new Request('http://x/', { method: 'POST', headers: { 'content-type': ct }, body: buf }).formData()
-          for (const [k, val] of fd.entries()) form[k] = typeof val === 'string' ? val : Buffer.from(await val.arrayBuffer())
-        } else form = Object.fromEntries(new URLSearchParams(buf.toString('utf8')))
-        if (!page || form.access_token !== page.token) return gerr(res, 400, 190, 'Invalid OAuth access token')
-        if (netDown(page) || flaky(page)) return drop(res)
-        if (form.upload_phase === 'start') {
-          const id = 'V' + (++seq)
-          const size = Number(form.file_size)
-          videos.set(id, { page: parts[1], size, bytes: Buffer.alloc(size), received: 0, finished: false, kind: 'video' })
-          return json(res, 200, { upload_session_id: 'S' + id, video_id: id, start_offset: '0', end_offset: String(Math.min(size, world.chunk)) })
-        }
-        const v = videos.get(String(form.upload_session_id || '').slice(1))
-        if (!v) return gerr(res, 400, 100, 'Invalid upload session')
-        if (form.upload_phase === 'transfer') {
-          const start = Number(form.start_offset)
-          const chunk = form.video_file_chunk
-          if (start > v.received || !Buffer.isBuffer(chunk)) return gerr(res, 400, 1363037, 'Invalid start offset')
-          chunk.copy(v.bytes, start)
-          v.received = Math.max(v.received, start + chunk.length)
-          return json(res, 200, { start_offset: String(v.received), end_offset: String(Math.min(v.size, v.received + world.chunk)) })
-        }
-        if (form.upload_phase === 'finish') {
-          if (v.received < v.size) return gerr(res, 400, 1363019, 'Upload chưa xong')
-          v.finished = true
-          v.description = form.description
-          return publish(page, res, () => json(res, 200, { success: true }))
-        }
-      }
       if (req.method === 'GET' && parts.length === 1 && url.searchParams.get('fields') === 'access_token') {
         const page = pages.get(parts[0])
         if (!page) return gerr(res, 400, 100, `Unsupported get request. Object with ID '${parts[0]}' does not exist, cannot be loaded due to missing permissions`, 33)
@@ -221,17 +172,6 @@ function fakeGraph(fr, world) {
         if (netDown(page)) return drop(res)
         if (page.fate === 'not-managed') return json(res, 200, { id: parts[0], name: page.name })
         return json(res, 200, { id: parts[0], access_token: page.token })
-      }
-      if (req.method === 'GET' && parts.length === 1 && videos.has(parts[0])) {
-        const v = videos.get(parts[0])
-        const page = pages.get(v.page)
-        if (url.searchParams.get('access_token') !== page.token) return gerr(res, 400, 190, 'Invalid OAuth access token')
-        if (url.searchParams.get('fields') === 'status') return json(res, 200, { id: parts[0], status: { uploading_phase: { status: 'in_progress', bytes_transferred: v.received } } })
-        if (!v.finished) return json(res, 200, { id: parts[0], status: { video_status: 'upload_complete' } })
-        if (page.fate === 'proc-error') return json(res, 200, { id: parts[0], status: { video_status: 'error', processing_phase: { status: 'error', error: { message: 'Video resolution too low' } } } })
-        if (page.fate === 'proc-slow') return json(res, 200, { id: parts[0], status: { video_status: 'processing', processing_phase: { status: 'in_progress' } } })
-        return json(res, 200, { id: parts[0], permalink_url: v.kind === 'reels' ? `/reel/${parts[0]}` : `/${v.page}/videos/${parts[0]}`,
-          status: { video_status: 'ready', processing_phase: { status: 'complete' }, publishing_phase: { status: 'complete', publish_status: 'published' } } })
       }
       if (req.method === 'POST' && parts.length === 2) {
         const page = pages.get(parts[0])
@@ -246,23 +186,6 @@ function fakeGraph(fr, world) {
           if (page.fate === 'feed-reject') return gerr(res, 400, 368, 'Bạn tạm thời bị chặn thực hiện thao tác này.', 1404078)
           return publish(page, res, () => json(res, 200, { id: `${parts[0]}_${++seq}` }))
         }
-        if (parts[1] === 'video_reels') {
-          if (form.access_token !== page.token) return gerr(res, 400, 190, 'Invalid OAuth access token')
-          if (form.upload_phase === 'start') {
-            if (page.fate === 'reels-limit') return gerr(res, 400, 4, 'Application request limit reached')
-            const id = 'R' + (++seq)
-            videos.set(id, { page: parts[0], size: world.videoSize, bytes: Buffer.alloc(world.videoSize), received: 0, finished: false, kind: 'reels' })
-            return json(res, 200, { video_id: id, upload_url: `${world.base}/rupload/video-upload/v27.0/${id}` })
-          }
-          if (form.upload_phase === 'finish') {
-            const v = videos.get(form.video_id)
-            if (!v || v.received < v.size) return gerr(res, 400, 1363019, 'Upload chưa xong')
-            if (page.fate === 'reels-spec') return gerr(res, 400, 1363128, 'Video không đúng quy cách Reels')
-            v.finished = true
-            v.description = form.description
-            return publish(page, res, () => json(res, 200, { success: true }))
-          }
-        }
       }
       json(res, 404, { error: { message: `no route ${req.method} ${url.pathname}`, code: 803 } })
     } catch (error) {
@@ -271,7 +194,7 @@ function fakeGraph(fr, world) {
   })
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => {
     world.base = `http://127.0.0.1:${server.address().port}`
-    resolve({ videos, close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()) }) })
+    resolve({ close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()) }) })
   }))
 }
 
@@ -414,10 +337,9 @@ async function main() {
     let page = null
     scheduler.backgroundPages = { getOrCreate: () => page, destroy() {}, destroyAll() {}, createTemporary() { return { page } } }
     Object.assign(scheduler, { startBackgroundPreview() {}, stopBackgroundPreview() {}, selectAutomationBrowser() {}, broadcastCampaignUpdate() {} })
-    // Bài kiểm rút thời gian chờ của block (gửi lại 2 / 10 / 30 giây, hỏi trạng thái 10 giây, chờ xử lý 10 phút) qua biến; mọi thứ khác như thật.
+    // Bài kiểm rút thời gian chờ gửi lại của block (2 / 10 / 30 giây) qua biến; mọi thứ khác như thật.
     const buildVariablesV2 = scheduler.buildVariablesV2.bind(scheduler)
-    scheduler.buildVariablesV2 = async (...args) => ({ ...(await buildVariablesV2(...args)),
-      pageUploadRetryMs: [5, 5, 5], pageVideoPollMs: 30, pageVideoProcessWaitMs: 400 })
+    scheduler.buildVariablesV2 = async (...args) => ({ ...(await buildVariablesV2(...args)), pageUploadRetryMs: [5, 5, 5] })
 
     const r = rng(SEED * 104729 + 7)
     const pool = realPages(REAL)
@@ -427,13 +349,11 @@ async function main() {
       WHERE account_id = $1`, [accountId])
 
     for (let c = 0; c < CASES; c++) {
-      const kind = r.pick(['image', 'image', 'text', 'video', 'video', 'reels'])
-      const fatesFor = kind === 'reels' ? ['ok', 'ok', 'net-down', 'net-once', 'not-managed', 'proc-error', 'proc-slow', 'finish-lost', 'reels-limit', 'reels-spec', 'flaky']
-        : kind === 'video' ? ['ok', 'ok', 'net-down', 'net-once', 'not-managed', 'proc-error', 'proc-slow', 'finish-lost', 'flaky']
-          : ['ok', 'ok', 'net-down', 'net-once', 'not-managed', 'finish-lost', 'feed-reject', 'flaky']
+      const kind = r.pick(['image', 'image', 'text'])
+      const fatesFor = ['ok', 'ok', 'net-down', 'net-once', 'not-managed', 'finish-lost', 'feed-reject', 'flaky']
       const count = r.int(1, 5)
       const used = new Set()
-      const world = { pages: new Map(), run: 0, requests: 0, chunk: r.pick([64 * 1024, 256 * 1024, 1024 * 1024]), videoSize: 0 }
+      const world = { pages: new Map(), run: 0, requests: 0 }
       for (let i = 0; i < count; i++) {
         let p = pool.length && r.bool(0.7) ? r.pick(pool) : { uid: String(100000000000000 + r.int(1, 9e8)), name: r.pick(['Shop Hoa Mai', 'Tiệm "Bánh" 🍰', '']) }
         if (used.has(p.uid)) continue
@@ -443,13 +363,7 @@ async function main() {
         world.pages.set(p.uid, { uid: p.uid, name: p.name, fate, token: PAGE_TOKEN_PREFIX + p.uid, published: false, publishCount: 0, tokenCalls: 0 })
       }
       let media = []
-      let video = null
       if (kind === 'image') media = Array.from({ length: r.int(1, 3) }, (_, i) => makeFile(`a${c}-${i}.jpg`, r.int(200, 20000), i + 1).file)
-      if (kind === 'video' || kind === 'reels') {
-        video = makeFile(`clip-${c}.${r.pick(['mp4', 'MP4', 'mov'])}`, r.int(30_000, 2_000_000), c + 3)
-        world.videoSize = video.buf.length
-        media = [video.file]
-      }
       const graph = await fakeGraph(rng(SEED * 31 + c), world)
       const account = ++nextId, campaign = ++nextId
       await db.query(`INSERT INTO public.auto_accounts (id, name, flatform_type, login_status, status, is_active, is_delete, staff_id, organization_id,
@@ -459,7 +373,7 @@ async function main() {
       await db.query(`INSERT INTO public.auto_campaigns (id, name, action_id, account_id, status, schedule, is_delete, staff_id, organization_id, schedule_type,
           content, extra_settings, images) OVERRIDING SYSTEM VALUE VALUES ($1, 'Đăng fanpage', 'facebook_page_post', $2, 'chờ xử lý', now() - interval '1 minute', false,
           $3, $4, 'daily', $5, $6, $7)`, [campaign, account, STAFF, ORG, content || (kind === 'text' ? 'Bài chỉ có chữ' : ''),
-        JSON.stringify({ pagePostMode: 'api', postAsReels: kind === 'reels', imageOption: 'all', actionLimits: { sleepBetweenActions: 0 } }), JSON.stringify(media)])
+        JSON.stringify({ pagePostMode: 'api', imageOption: 'all', actionLimits: { sleepBetweenActions: 0 } }), JSON.stringify(media)])
       const inputIds = new Map()
       for (const p of world.pages.values()) {
         const id = ++nextId
@@ -469,7 +383,7 @@ async function main() {
       }
       const accountObj = { id: account, name: 'FB', flatformType: 'facebook', status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: STAFF,
         organizationId: ORG, accountGroupSettings: { sleepBetweenActions: 0 } }
-      // Trang chạy ngầm: PageController thật cho apiCall / fileInfo; đổi host Facebook sang Facebook giả; mã Business đọc được từ trang.
+      // Trang chạy ngầm: PageController thật cho apiCall; đổi host Facebook sang Facebook giả; mã Business đọc được từ trang.
       let url = r.bool(0.7) ? BUSINESS : 'https://www.facebook.com/'
       page = Object.create(PageController.prototype)
       const realApiCall = PageController.prototype.apiCall
@@ -486,8 +400,7 @@ async function main() {
         async getCookieHeader() { return 'c_user=1; xs=2' },
         async captureJpeg() { return Buffer.from([0xff, 0xd8, 0xff, 0xd9]) },
         apiCall(opts) {
-          const rewrite = u => String(u).replace('https://graph-video.facebook.com', world.base + '/gv').replace('https://rupload.facebook.com', world.base + '/rupload')
-            .replace('https://graph.facebook.com', world.base)
+          const rewrite = u => String(u).replace('https://graph.facebook.com', world.base)
           return realApiCall.call(this, { ...opts, url: rewrite(opts.url) })
         }
       })
@@ -540,8 +453,6 @@ async function main() {
         if (success.length > 1) problems.push({ what: 'hơn một dòng thành công cho một Page', ...pw })
         if (success.length && !p.published) problems.push({ what: 'dòng thành công mà Facebook chưa đăng', ...pw })
         if (p.published && input.status === 'chờ xử lý') problems.push({ what: 'đã đăng mà data còn chờ (sẽ đăng lại)', ...pw })
-        const videoKind = kind === 'video' || kind === 'reels'
-        const label = kind === 'reels' ? 'Reels' : 'video'
         // Kỳ vọng theo số phận.
         const expectClosedFail = () => {
           if (input.status !== 'hoàn thành' || success.length || !rows.some(d => d.status !== 'thành công')) problems.push({ what: `số phận ${p.fate}: data phải đóng kèm dòng thất bại`, ...pw })
@@ -558,55 +469,28 @@ async function main() {
           continue
         }
         stats.checked[p.fate] = (stats.checked[p.fate] || 0) + 1
-        // Ảnh cũng như video từ 04/12/2026 (anh đồng ý): mất mạng trước bước đăng bài thì data về hàng đợi, lượt sau đăng.
+        // Ảnh từ 04/12/2026 (anh đồng ý): mất mạng trước bước đăng bài thì data về hàng đợi, lượt sau đăng.
         if (p.fate === 'ok' || p.fate === 'flaky' || p.fate === 'net-once') {
           if (p.fate === 'flaky' && !success.length) {
             if (!p.published && input.status === 'chờ xử lý' && camp.status !== 'tạm dừng') problems.push({ what: 'Page chập chờn còn chờ mà chiến dịch đã dừng chạy', ...pw })
             continue
           }
           if (!p.published || success.length !== 1 || input.status !== 'hoàn thành') problems.push({ what: `số phận ${p.fate}: phải đăng đúng một lần`, ...pw })
-          else if (videoKind && !String(success[0].log).startsWith(`Đăng ${label} thành công lên Page`)) problems.push({ what: 'câu lịch sử đăng video sai', ...pw })
-          else if (videoKind && success[0].data?.mediaKind !== kind) problems.push({ what: 'thiếu mediaKind ở dòng lịch sử video', ...pw })
         } else if (p.fate === 'net-down') {
           if (p.published) problems.push({ what: 'mất mạng mà vẫn đăng', ...pw })
-          if (input.status !== 'chờ xử lý') problems.push({ what: `${videoKind ? 'video' : 'ảnh'} mất mạng: data phải về hàng đợi (NET01)`, ...pw })
-          if (rows.length) problems.push({ what: `${videoKind ? 'video' : 'ảnh'} mất mạng: không ghi dòng lịch sử`, ...pw })
+          if (input.status !== 'chờ xử lý') problems.push({ what: 'mất mạng: data phải về hàng đợi (NET01)', ...pw })
+          if (rows.length) problems.push({ what: 'mất mạng: không ghi dòng lịch sử', ...pw })
         } else if (p.fate === 'not-managed') {
           expectClosedFail()
           if (!rows.some(d => String(d.log).includes('không quản lý Page'))) problems.push({ what: 'FB58: thiếu câu "Nick này không quản lý Page"', ...pw })
           if (rows.some(d => d.counts_toward_limit)) problems.push({ what: 'FB58 tính lượt', ...pw })
-        } else if (p.fate === 'proc-error') {
-          if (!p.published || p.publishCount !== 1) problems.push({ what: 'proc-error: phải đăng đúng một lần', ...pw })
-          expectClosedFail()
-          if (!rows.some(d => String(d.log).includes('Facebook không xử lý được video'))) problems.push({ what: 'FB59 sau khi đăng: thiếu câu', ...pw })
-        } else if (p.fate === 'proc-slow') {
-          if (success.length !== 1 || input.status !== 'hoàn thành' || !String(success[0].log).includes('Facebook đang xử lý video')) {
-            problems.push({ what: 'quá 10 phút: phải ghi "Facebook đang xử lý video", data đóng', ...pw })
-          }
         } else if (p.fate === 'finish-lost') {
           if (p.publishCount !== 1) problems.push({ what: 'mất câu trả lời sau khi đăng: phải đăng đúng một lần', ...pw })
           if (input.status !== 'hoàn thành') problems.push({ what: 'mất câu trả lời sau khi đăng: data phải đóng (không đăng lại)', ...pw })
-        } else if (p.fate === 'reels-limit') {
-          if (p.published || input.status === 'hoàn thành') problems.push({ what: 'FB61: data phải hẹn lại, chưa đăng', ...pw })
-          if (!outcomes.some(o => o.error_code === 'err_fb_page_reels_daily_limit')) problems.push({ what: 'FB61: thiếu kết quả', ...pw })
-        } else if (p.fate === 'reels-spec') {
-          if (p.published) problems.push({ what: 'FB60: không được đăng', ...pw })
-          expectClosedFail()
         } else if (p.fate === 'feed-reject') {
           if (p.published) problems.push({ what: 'bài bị từ chối mà ghi đã đăng', ...pw })
           expectClosedFail()
         }
-      }
-      // Video: mọi bài đã đăng nhận đúng từng byte.
-      if (video) for (const v of graph.videos.values()) if (v.finished && !v.bytes.equals(video.buf)) problems.push({ what: 'video Facebook nhận khác tệp', ...where })
-      // Tiến trình phần trăm: không lùi trong một lần tải.
-      let last = -1, lastPage = ''
-      for (const line of allLines) {
-        const m = /Đang tải video lên Page "(.*)": (\d+)%/.exec(line)
-        if (!m) continue
-        const pct = Number(m[2])
-        if (m[1] === lastPage && pct < last && pct !== 0) problems.push({ what: 'tiến trình phần trăm lùi', line, ...where })
-        last = pct; lastPage = m[1]
       }
       await graph.close()
     }

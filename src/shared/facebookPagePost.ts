@@ -1,87 +1,12 @@
-// Đăng bài fanpage (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026): giới hạn video, quy cách Reels, chia Page theo nick.
-// Dùng chung cho form (renderer) và bộ chạy (main). Đổi số ở đây phải build Desktop; block "[engine] fb_page_post_api" đọc
-// vars.pageVideoMaxBytes do bộ chạy truyền vào, không có thì dùng cùng số 100 MB.
-
-/** Video đăng fanpage tối đa 100 MB (anh chốt 04/12: "Giới hạn video 100 Mb là tối đa"). Chỉ áp cho đăng fanpage chế độ API. */
-export const FACEBOOK_PAGE_VIDEO_MAX_BYTES = 100 * 1024 * 1024
-
-/** Quy cách Reels của Facebook (Graph API v27.0, đọc 04/12/2026): 3–90 giây, tối thiểu 540×960, khung hình từ 16:9 tới 9:16. */
-export const FACEBOOK_PAGE_REELS_MIN_SECONDS = 3
-export const FACEBOOK_PAGE_REELS_MAX_SECONDS = 90
-export const FACEBOOK_PAGE_REELS_MIN_SHORT_SIDE = 540
-export const FACEBOOK_PAGE_REELS_MIN_LONG_SIDE = 960
-
-/** "48,6" cho 48,6 MB (1 chữ số thập phân, dấu phẩy). */
-export function formatPageVideoMegabytes(bytes: number): string {
-  const mb = Math.max(0, Number(bytes) || 0) / (1024 * 1024)
-  const rounded = mb >= 100 ? Math.round(mb) : Math.round(mb * 10) / 10
-  return String(rounded).replace('.', ',')
-}
-
-export function pageVideoTooLargeMessage(name: string, bytes: number): string {
-  const label = String(name || '').trim() || 'video'
-  return `Video "${label}" nặng ${formatPageVideoMegabytes(bytes)} MB. Video đăng fanpage tối đa 100 MB.`
-}
-
-/** "2:15" cho 135 giây. */
-export function formatVideoDuration(seconds: number): string {
-  const total = Math.max(0, Math.round(Number(seconds) || 0))
-  const minutes = Math.floor(total / 60)
-  return `${minutes}:${String(total % 60).padStart(2, '0')}`
-}
-
-export interface PageReelsVideoMeta {
-  durationSeconds: number
-  width: number
-  height: number
-}
-
-export const PAGE_REELS_REQUIREMENT_TEXT = 'Reels cần: dài 3–90 giây, tối thiểu 540×960, khung hình từ 16:9 tới 9:16, tối đa 100 MB.'
-
-/**
- * Kiểm video cho Reels trước khi thêm vào bài (anh chốt 04/12 câu 11.2.3): chặn khi Facebook chắc chắn từ chối (thời lượng, độ phân giải,
- * khung hình), chỉ nhắc khi video không dọc 9:16. Không đọc được thông tin video (codec lạ) thì không chặn, để Facebook kiểm.
- */
-export function checkPageReelsVideo(meta: PageReelsVideoMeta | null, name: string): { error: string | null; warning: string | null } {
-  if (!meta) return { error: null, warning: null }
-  const label = String(name || '').trim() || 'video'
-  const duration = Number(meta.durationSeconds)
-  const width = Math.round(Number(meta.width))
-  const height = Math.round(Number(meta.height))
-  if (Number.isFinite(duration) && duration > 0) {
-    if (duration < FACEBOOK_PAGE_REELS_MIN_SECONDS - 0.05 || duration > FACEBOOK_PAGE_REELS_MAX_SECONDS + 0.5) {
-      return { error: `Video "${label}" dài ${formatVideoDuration(duration)}. Reels chỉ nhận video dài 3–90 giây.`, warning: null }
-    }
-  }
-  if (width > 0 && height > 0) {
-    const shortSide = Math.min(width, height)
-    const longSide = Math.max(width, height)
-    if (shortSide < FACEBOOK_PAGE_REELS_MIN_SHORT_SIDE || longSide < FACEBOOK_PAGE_REELS_MIN_LONG_SIDE) {
-      return { error: `Video "${label}" có kích thước ${width}×${height}. Reels cần video tối thiểu 540×960.`, warning: null }
-    }
-    const ratio = width / height
-    if (ratio < 9 / 16 - 0.01 || ratio > 16 / 9 + 0.01) {
-      return { error: `Video "${label}" có khung hình ${width}×${height}. Reels chỉ nhận khung hình từ 16:9 tới 9:16.`, warning: null }
-    }
-    if (Math.abs(ratio - 9 / 16) > 0.02) {
-      return { error: null, warning: 'Video ngang vẫn đăng Reels được. Reels hiện đẹp nhất với video dọc 9:16.' }
-    }
-  }
-  return { error: null, warning: null }
-}
-
-/** Mỗi bài đăng fanpage qua API là nhiều ảnh hoặc đúng 1 video (Facebook không nhận ảnh cùng video). */
-export function pagePostMediaCompositionError(imageCount: number, videoCount: number): string | null {
-  if (videoCount > 1) return 'Mỗi bài đăng fanpage chỉ có 1 video.'
-  if (videoCount === 1 && imageCount > 0) return 'Facebook không cho đăng ảnh cùng video trong một bài fanpage.'
-  return null
-}
+// Đăng bài fanpage (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026; bỏ video 07/12/2026): chia Page theo nick, workflow cho bộ chạy cũ.
+// Dùng chung cho form (renderer) và bộ chạy (main).
 
 /**
  * Bộ chạy cũ (tài khoản bật "Chạy ngẫu nhiên") đăng fanpage bằng API: chạy bản "[engine]" của workflow đăng fanpage (bản chép 1:1 của workflow
- * bộ cũ, chỉ khác block "[engine] fb_page_post_api" có video / Reels / dùng lại mã Business), để bật "Chạy ngẫu nhiên" vẫn đăng được video
- * (anh bảo "Làm đi" 04/12/2026). Block bộ cũ trong DB giữ nguyên vì máy khách chạy bản app cũ còn đọc nó. Không dùng bản "[engine]" khi:
- * đăng trên giao diện (chế độ "ui"), nhân viên bật chế độ workflow test, hoặc chưa đọc được danh mục engine (khi đó chạy workflow cũ, chỉ ảnh).
+ * bộ cũ, chỉ khác block "[engine] fb_page_post_api": dùng lại mã Business, báo "Nick không quản lý Page", ảnh lỗi mạng trước bước đăng bài về
+ * hàng đợi). Làm 04/12/2026 cho video; anh bỏ video 07/12 nhưng giữ việc mượn này. Block bộ cũ trong DB giữ nguyên vì máy khách chạy bản app cũ
+ * còn đọc nó. Không dùng bản "[engine]" khi: đăng trên giao diện (chế độ "ui"), nhân viên bật chế độ workflow test, hoặc chưa đọc được danh
+ * mục engine (khi đó chạy workflow cũ như trước).
  */
 export function resolveLegacyPagePostWorkflow(input: {
   actionId: string
@@ -96,14 +21,6 @@ export function resolveLegacyPagePostWorkflow(input: {
     return { workflowId: input.legacyWorkflowId, engineCopy: false }
   }
   return { workflowId: engineId, engineCopy: true }
-}
-
-/**
- * Bài có video mà lượt này không chạy được block mới (bộ chạy cũ chưa đọc được danh mục engine nên dùng workflow cũ, chỉ có nhánh ảnh):
- * báo câu có sẵn của engine khi chưa tải được workflow, không gửi video vào bước tải ảnh.
- */
-export function pagePostVideoRunnerError(videoCount: number, runsNewBlock: boolean): string | null {
-  return videoCount > 0 && !runsNewBlock ? 'Chưa tải được workflow chạy chiến dịch này, vui lòng thử lại sau' : null
 }
 
 export interface PageAssignmentRow {

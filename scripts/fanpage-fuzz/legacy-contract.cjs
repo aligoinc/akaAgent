@@ -19,26 +19,20 @@ const POLICIES = [
   { id: 4, statusId: 4, reportGroup: 'skipped', countsTowardLimit: false, badTargetEffect: 'ignore', resetErrorStreak: false }
 ].map(p => ({ ...p, actionCode: null, inputEffect: 'complete', isActive: true, isDelete: false }))
 
-// Cột auto_error bộ chạy cũ đọc. Mã mới: do bộ sinh V719 khai. NET01 / CFG20: dòng dùng chung của production (id 103 / 164, đọc 04/12/2026),
+// Cột auto_error bộ chạy cũ đọc. Mã mới (FB58): do bộ sinh V719 khai. NET01: dòng dùng chung của production (id 103, đọc 04/12/2026),
 // V719 không đổi; NET01 có update_status_campaign 'chờ xử lý' (lượt dừng, lượt quét sau chạy tiếp).
 const SHARED_ROWS = {
-  err_network_offline: { detailMode: null, statusCampaign: 'chờ xử lý', notiCampaign: 'Kết nối mạng tạm thời gián đoạn' },
-  err_media_local_file_missing: { detailMode: null, statusCampaign: null, notiCampaign: null }
+  err_network_offline: { detailMode: null, statusCampaign: 'chờ xử lý', notiCampaign: 'Kết nối mạng tạm thời gián đoạn' }
 }
 const errorRow = code => {
   const added = V.CODES.find(c => c.code === code)
   return added ? V.legacyOf(added) : SHARED_ROWS[code] ?? null
 }
 
-// Kết quả bộ chạy cũ phải ra cho từng mã (anh chốt 04/12: FB58–FB60 thất bại, không tính lượt, không cộng chuỗi, chạy tiếp Page khác).
+// Kết quả bộ chạy cũ phải ra cho từng mã (anh chốt 04/12: FB58 thất bại, không tính lượt, không cộng chuỗi, chạy tiếp Page khác).
+// Mã video / Reels (FB59–FB61, CFG22) bỏ 07/12/2026 cùng phần video.
 const EXPECTED = {
   err_fb_page_not_managed: { status: 'thất bại', limit: false, bad: 'ignore', campaign: null },
-  err_fb_page_video_failed: { status: 'thất bại', limit: false, bad: 'ignore', campaign: null },
-  err_fb_page_reels_invalid: { status: 'thất bại', limit: false, bad: 'ignore', campaign: null },
-  // Engine hẹn lại sau 24 giờ; bộ chạy cũ không hẹn được nên đóng Page cho lượt đó (không tính lượt).
-  err_fb_page_reels_daily_limit: { status: 'thất bại', limit: false, bad: 'ignore', campaign: null },
-  err_media_video_too_large: { status: 'lỗi', limit: false, bad: 'increment', campaign: 'tạm dừng' },
-  err_media_local_file_missing: { status: 'lỗi', limit: false, bad: 'increment', campaign: null },
   // Engine trả Page về hàng đợi; bộ chạy cũ đóng Page (giới hạn đã báo anh 04/12), không tính lượt.
   err_network_offline: { status: 'lỗi', limit: false, bad: 'increment', campaign: 'chờ xử lý' }
 }

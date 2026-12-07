@@ -1,26 +1,21 @@
 #!/usr/bin/env node
-// Sinh migration V719 + bản gỡ (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026, "Đồng ý thực thi"): đăng bài fanpage
+// Sinh migration V719 + bản gỡ (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026, "Đồng ý thực thi"; sửa 07/12/2026: anh chốt "Bỏ video, giữ việc 1
+// và 3" sau thử thật, Facebook chặn video (#368) / Reels (#10) với mã Page đổi từ mã Business): đăng bài fanpage
 //   * Block "[engine] fb_page_post_api" (2878). Block bộ cũ 2669 không đổi: máy khách chạy bản app cũ còn đọc nó (30 ngày tới 04/12/2026:
 //     548 lượt đăng fanpage / 6 tài khoản qua bộ chạy cũ, lượt cuối 23/11). Bản Desktop mới cho bộ chạy cũ (tài khoản "Chạy ngẫu nhiên") chạy
-//     bản "[engine]" của workflow nên cũng dùng block 2878 (anh bảo "Làm đi" 04/12); các cột bộ cũ của 5 mã mới ở auto_error khai cho đường đó:
+//     bản "[engine]" của workflow nên cũng dùng block 2878 (anh giữ 07/12); cột bộ cũ của mã mới ở auto_error khai cho đường đó:
 //       - việc 3: dùng lại mã Business trên trang Business đang mở (Page trước của cùng nick), không mở lại trang và chờ 4 giây; mã đã hết hạn
 //         (Facebook trả lỗi 190) thì mở lại trang lấy mã mới, thử một lần;
 //       - việc 1: Facebook trả Page không kèm access_token (hoặc lỗi 100 / 33 "missing permissions") → mã mới FB58 "Nick này không quản lý Page";
-//       - việc 2: bài có 1 video → tải video lên theo phần (graph-video start / transfer / finish), tải xong mới đăng, chờ Facebook xử lý tối
-//         đa 10 phút; quá 10 phút ghi "Facebook đang xử lý video" (thành công, tính lượt, chưa có link); Reels: video_reels start → rupload →
-//         finish (video_state PUBLISHED); tiến trình phần trăm qua helpers.campaignProgress (Desktop mới);
 //       - mọi lỗi trước lúc đăng trả actionResult "chưa gửi" (bước 18 ghi dấu "đang gửi" trước khi block chạy, như V690);
 //       - ảnh đăng như cũ; mất mạng / Facebook lỗi tạm thời khi mở Business, lấy mã Page, tải ảnh tạm thì gửi lại (2, 10, 30 giây) rồi NET01
-//         "chưa gửi" (data về hàng đợi), anh đồng ý 04/12/2026; lỗi ở bước đăng bài (/feed) vẫn đóng "thất bại" như cũ (tránh đăng trùng).
-//   * 5 mã mới + chính sách cho fb_post_page: FB58 nick không quản lý Page, FB59 Facebook không nhận / không xử lý được video,
-//     FB60 video chưa đúng quy cách Reels (ba mã: thất bại, không tính lượt, không cộng chuỗi, chạy tiếp Page khác); FB61 Page đủ 30 Reels / 24 giờ
-//     (hẹn data lại sau 24 giờ, không tính lượt, không cộng chuỗi); CFG22 video trên 100 MB (như CFG20: tạm dừng chiến dịch, data giữ lại).
-//     Lỗi mạng lúc tải video lên dùng NET01 có sẵn. Thêm 5 mã vào knownCodes của engine.error_watch.
-//   * Bộ chạy cũ đọc auto_error (không đọc auto_outcome_policies): FB58–FB61 detail_mode 'inherit' (dòng "thất bại", không tính lượt, không
-//     cộng chuỗi; FB61 không hẹn lại được như engine, Page đóng cho lượt đó); CFG22 update_status_campaign 'tạm dừng' kèm noti_campaign
-//     (dòng "lỗi" cho Page đang chạy rồi tạm dừng chiến dịch). NET01 / CFG20 là dòng dùng chung, không đổi.
-// Chỉ dữ liệu (không DDL, không nạp lại schema PostgREST). Bản app cũ không bao giờ gửi video vào block này (form và bộ chạy cũ chặn), nên
-// áp trước hay sau khi phát hành Desktop đều được; ảnh không lỗi đi đúng đường cũ, "chưa gửi" của ảnh mọi bản Desktop chạy engine (≥ 9.9.0) đều hiểu.
+//         "chưa gửi" (data về hàng đợi), anh đồng ý 04/12/2026 và giữ 07/12; lỗi ở bước đăng bài (/feed) vẫn đóng "thất bại" như cũ (tránh đăng trùng).
+//   * Mã mới FB58 + chính sách cho fb_post_page: thất bại, không tính lượt, không cộng chuỗi, chạy tiếp Page khác. Lỗi mạng dùng NET01 có sẵn.
+//     Thêm FB58 vào knownCodes của engine.error_watch.
+//   * Bộ chạy cũ đọc auto_error (không đọc auto_outcome_policies): FB58 detail_mode 'inherit' (dòng "thất bại", không tính lượt, không cộng
+//     chuỗi). NET01 là dòng dùng chung, không đổi.
+// Chỉ dữ liệu (không DDL, không nạp lại schema PostgREST). Áp trước hay sau khi phát hành Desktop đều được: ảnh không lỗi đi đúng đường cũ,
+// "chưa gửi" của ảnh mọi bản Desktop chạy engine (≥ 9.9.0) đều hiểu.
 //   node scripts/build-v719-sql.cjs            ghi migration + bản gỡ
 //   node scripts/build-v719-sql.cjs --check    chỉ kiểm file đang có khớp bộ sinh
 // Kiểm: node scripts/engine-v2-facebook/v719-smoke.cjs
@@ -31,8 +26,8 @@ const crypto = require('node:crypto')
 
 const ROOT = path.resolve(__dirname, '..')
 const NUMBER = 719
-const NAME = 'migration_v719_engine_facebook_page_post_video'
-const ROLLBACK_NAME = 'rollback_v719_engine_facebook_page_post_video'
+const NAME = 'migration_v719_engine_facebook_page_post_reuse_token'
+const ROLLBACK_NAME = 'rollback_v719_engine_facebook_page_post_reuse_token'
 const SOURCE = 'v719'
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 const lit = text => text == null ? 'NULL' : `'${String(text).replace(/'/g, "''")}'`
@@ -54,21 +49,13 @@ if (LIVE.maxFb !== 57 || LIVE.maxCfg !== 21 || LIVE.takenCodes !== null) throw n
 const OLD_CODE = LIVE.block.code
 const HEAD_END = "helpers.log('Mở Business/Facebook để lấy phiên đăng nhập')"
 const TAIL_START = 'const mediaFbids = []'
-const CALL_FROM = `    const response = await page.apiCall(opts)
-    const data = asObject(response.data)`
-const CALL_TO = `    const raw = await page.apiCall(opts)
-    // Graph có lúc trả JSON kèm content-type text/javascript (graph-video, rupload): tự đọc JSON để thấy lỗi và kết quả.
-    let parsed = raw.data
-    if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed) } catch (e) {} }
-    const response = { ...raw, data: parsed }
-    const data = asObject(response.data)`
 const TOKEN_FROM = 'const userAccessToken = await page.evaluate(`'
 const TOKEN_TO = '`)\n\nif (!userAccessToken)'
-for (const anchor of [HEAD_END, TAIL_START, CALL_FROM, TOKEN_FROM, TOKEN_TO]) {
+for (const anchor of [HEAD_END, TAIL_START, TOKEN_FROM, TOKEN_TO]) {
   if (OLD_CODE.split(anchor).length !== 2) throw new Error(`Block 2878: đoạn neo phải xuất hiện đúng một lần: ${anchor.slice(0, 40)}`)
 }
 const tokenScript = OLD_CODE.slice(OLD_CODE.indexOf(TOKEN_FROM) + TOKEN_FROM.length, OLD_CODE.indexOf(TOKEN_TO))
-const head = OLD_CODE.slice(0, OLD_CODE.indexOf(HEAD_END)).replace(CALL_FROM, () => CALL_TO)
+const head = OLD_CODE.slice(0, OLD_CODE.indexOf(HEAD_END))
 const fragment = fs.readFileSync(path.join(__dirname, 'engine-v2-facebook/v719-page-post-tail.fragment.js'), 'utf8')
 if (fragment.split('__TOKEN_SCRIPT__').length !== 2) throw new Error('Fragment: thiếu chỗ đặt script lấy mã Business')
 const tail = fragment.replace('__TOKEN_SCRIPT__', () => tokenScript)
@@ -100,22 +87,8 @@ const dq = text => `${Q}${text}${Q}`
 const CODES = [
   { code: 'err_fb_page_not_managed', pub: 'FB58', cls: 'target_permanent', title: 'Nick không quản lý Page này',
     help: 'Chạy Page này bằng nick quản lý nó.',
-    scope: 'Đăng fanpage: Facebook không cho nick này lấy mã của Page (Page không thuộc nick, hoặc nick mất quyền quản lý).', kind: 'failed' },
-  { code: 'err_fb_page_video_failed', pub: 'FB59', cls: 'target_permanent', title: 'Facebook không nhận video',
-    help: null, scope: 'Đăng fanpage: Facebook từ chối video khi tải lên hoặc báo lỗi khi xử lý video (vd độ phân giải thấp).', kind: 'failed' },
-  { code: 'err_fb_page_reels_invalid', pub: 'FB60', cls: 'content_config', title: 'Video chưa đúng quy cách Reels',
-    help: 'Reels cần video dài 3–90 giây, tối thiểu 540×960, khung hình từ 16:9 tới 9:16.',
-    scope: 'Đăng fanpage dạng Reels: Facebook từ chối video (mã 1363040 / 1363127 / 1363128 / 1363129).', kind: 'failed' },
-  { code: 'err_fb_page_reels_daily_limit', pub: 'FB61', cls: 'quota', title: 'Page đã đăng đủ 30 Reels trong 24 giờ',
-    help: null, scope: 'Đăng fanpage dạng Reels: Facebook cho mỗi Page đăng tối đa 30 Reels qua API trong 24 giờ.', kind: 'later' },
-  { code: 'err_media_video_too_large', pub: 'CFG22', cls: 'content_config', title: 'Video đăng fanpage nặng hơn 100 MB',
-    help: 'Mở chiến dịch, chọn video tối đa 100 MB rồi bấm Tiếp tục chiến dịch.',
-    scope: 'Đăng fanpage: video trên máy nặng hơn 100 MB lúc chạy (tệp bị thay sau khi chọn).', kind: 'pause' }
+    scope: 'Đăng fanpage: Facebook không cho nick này lấy mã của Page (Page không thuộc nick, hoặc nick mất quyền quản lý).', kind: 'failed' }
 ]
-const R20 = LIVE.rCfg20
-if (R20.campaign_effect !== 'pause' || R20.target_effect !== 'requeue' || R20.quota_effect !== 'no_count' || R20.target_streak_effect !== 'ignore'
-  || R20.detail_mode !== 'suppress' || R20.run_effect !== 'end_unit') throw new Error('Chính sách gộp CFG20 của fb_post_page khác bản đã đọc')
-
 const POLICY_COLUMNS = ['error_code', 'action_code', 'campaign_action_id', 'detail_mode', 'detail_status_id', 'log_template', 'campaign_note_template',
   'quota_effect', 'target_streak_effect', 'streak_threshold', 'target_effect', 'requeue_after_minutes', 'remaining_steps', 'lock_action_codes',
   'lock_mode', 'run_effect', 'pace_mode', 'campaign_effect', 'account_effect', 'login_effect', 'description', 'source']
@@ -126,13 +99,7 @@ const policyOf = c => {
   if (c.kind === 'failed') return { ...base, detail_mode: 'write', target_effect: 'complete', remaining_steps: 'continue', run_effect: 'continue',
     pace_mode: 'full', campaign_effect: 'none',
     description: `[anh chốt 04/12] ${c.pub} đăng fanpage: thất bại, không tính lượt, không cộng chuỗi data lỗi, chạy tiếp Page khác.` }
-  if (c.kind === 'later') return { ...base, detail_mode: 'suppress', target_effect: 'requeue_after', requeue_after_minutes: 1440,
-    remaining_steps: 'skip', run_effect: 'continue', pace_mode: 'none', campaign_effect: 'none',
-    description: `[anh chốt 04/12 câu 11.2.2] ${c.pub}: hẹn data lại sau 24 giờ, không tính lượt, không cộng chuỗi, chạy tiếp Page khác.` }
-  return { ...base, detail_mode: R20.detail_mode, target_effect: R20.target_effect, remaining_steps: R20.remaining_steps, run_effect: R20.run_effect,
-    pace_mode: R20.pace_mode, campaign_effect: R20.campaign_effect,
-    campaign_note_template: `${c.title} (${c.pub}). ${c.help}`,
-    description: `[anh chốt 04/12] ${c.pub} đăng fanpage: như CFG20 (tạm dừng chiến dịch, data giữ lại, không tính lượt, không cộng chuỗi).` }
+  throw new Error(`Mã ${c.pub}: kiểu ${c.kind} chưa hỗ trợ`)
 }
 const POLICIES = CODES.map(policyOf)
 const sqlValue = v => {
@@ -141,10 +108,8 @@ const sqlValue = v => {
   return typeof v === 'number' ? String(v) : lit(v)
 }
 // Cột của bộ chạy cũ (tài khoản "Chạy ngẫu nhiên" trên bản Desktop mới chạy block 2878 qua bản "[engine]" của workflow). Chỉ dùng cách khai
-// đã có trên production: detail_mode 'inherit' (như FB15 / FB17, V472) và update_status_campaign 'tạm dừng' (như FB02).
-const legacyOf = c => c.kind === 'pause'
-  ? { detailMode: null, statusCampaign: 'tạm dừng', notiCampaign: `${c.title} (${c.pub}). ${c.help}` }
-  : { detailMode: 'inherit', statusCampaign: null, notiCampaign: null }
+// đã có trên production: detail_mode 'inherit' (như FB15 / FB17, V472).
+const legacyOf = () => ({ detailMode: 'inherit', statusCampaign: null, notiCampaign: null })
 const CODES_POLICIES_SQL = `INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, noti_running_process, noti_campaign,
   disable_action_codes, counts_toward_limit, counts_toward_bad_target, disable_action_mode, zalo_error_codes, zalo_action_codes,
   is_active, is_delete, public_code, error_class, customer_title, customer_help, detail_mode, update_status_campaign)
@@ -180,11 +145,11 @@ const classifyChecks = CODES.map(c => {
 const KNOWN = CODES.map(c => c.code)
 const knownArray = `'${JSON.stringify(KNOWN)}'::jsonb`
 
-const migration = `-- ${NAME}: đăng bài fanpage nhiều Page, video và Reels (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026).
+const migration = `-- ${NAME}: đăng bài fanpage nhiều Page, dùng lại mã Business, mã FB58 (docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026, bỏ video 07/12).
 -- Sinh bằng scripts/build-v${NUMBER}-sql.cjs (nguồn kiểm scripts/fixtures/engine-v2-facebook/v719-live-20261204.json, đoạn code mới
 -- scripts/engine-v2-facebook/v719-page-post-tail.fragment.js), không sửa tay. Chỉ dữ liệu, không DDL (không nạp lại schema PostgREST).
 --   * Block ${BLOCK.id} "${BLOCK.name}" (bộ cũ ${BLOCK.sourceId} không đổi): dùng lại mã Business trên trang đang mở; "Nick không quản lý Page" (FB58);
---     video tải theo phần, tải xong mới đăng, chờ Facebook xử lý tối đa 10 phút; Reels; lỗi trước lúc đăng trả "chưa gửi".
+--     lỗi trước lúc đăng trả "chưa gửi". Không đăng video / Reels (Facebook chặn với mã Business, thử thật 07/12/2026).
 --     Ảnh như cũ, trừ mất mạng / Facebook lỗi tạm thời trước bước đăng bài: gửi lại rồi NET01 về hàng đợi (bước đăng bài vẫn đóng như cũ).
 --   * Mã mới cho ${ACTION}: ${CODES.map(c => `${c.pub} ${c.code}`).join(', ')}.
 -- Gỡ: ${ROLLBACK_NAME}.sql.
@@ -220,9 +185,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.auto_outcome_policies WHERE source = ${lit(SOURCE)} OR error_code IN (${CODES.map(c => lit(c.code)).join(', ')})) THEN
     RAISE EXCEPTION 'V${NUMBER}: đã có chính sách nguồn ${SOURCE} hoặc của mã mới';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = 'err_media_local_file_missing' AND public_code = 'CFG20' AND is_active AND NOT is_delete)
-     OR NOT EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = 'err_network_offline' AND public_code = 'NET01' AND is_active AND NOT is_delete) THEN
-    RAISE EXCEPTION 'V${NUMBER}: mã CFG20 / NET01 khác bản đã đọc';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = 'err_network_offline' AND public_code = 'NET01' AND is_active AND NOT is_delete) THEN
+    RAISE EXCEPTION 'V${NUMBER}: mã NET01 khác bản đã đọc';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_status WHERE id = 21 AND code = 'campaign_detail_failed') THEN
     RAISE EXCEPTION 'V${NUMBER}: trạng thái 21 không phải campaign_detail_failed';
@@ -257,7 +221,7 @@ BEGIN
   IF v_n <> ${CODES.length} THEN RAISE EXCEPTION 'V${NUMBER} postflight: % dòng chính sách mới, cần ${CODES.length}', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.auto_error WHERE is_active AND NOT is_delete AND error_code IN (${CODES.map(c => lit(c.code)).join(', ')});
   IF v_n <> ${CODES.length} THEN RAISE EXCEPTION 'V${NUMBER} postflight: % mã mới, cần ${CODES.length}', v_n; END IF;
-  -- Cột của bộ chạy cũ: FB58–FB61 "thất bại" không tính lượt, không cộng chuỗi; CFG22 tạm dừng chiến dịch.
+  -- Cột của bộ chạy cũ: FB58 "thất bại" không tính lượt, không cộng chuỗi.
   SELECT count(*) INTO v_n FROM public.auto_error e WHERE e.is_active AND NOT e.is_delete AND NOT e.counts_toward_limit AND NOT e.counts_toward_bad_target
     AND e.input_effect IS NULL AND e.detail_status IS NULL AND e.detail_status_id IS NULL AND (
 ${CODES.map(c => `      (e.error_code = ${lit(c.code)} AND e.detail_mode IS NOT DISTINCT FROM ${lit(legacyOf(c).detailMode)} AND e.update_status_campaign IS NOT DISTINCT FROM ${lit(legacyOf(c).statusCampaign)} AND e.noti_campaign IS NOT DISTINCT FROM ${lit(legacyOf(c).notiCampaign)})`).join(' OR\n')});

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Kiểm thử lặp phần logic form đăng fanpage (docs/FANPAGE_PLAN.md bản 3, mục 0): chia Page theo nick, luật media 1 video, giới hạn 100 MB,
-// quy cách Reels. Mỗi vòng sinh ca mới từ hạt giống: data thật (mẫu chỉ đọc, để ngoài repo), data mẫu, ca mô phỏng và data sai lệch cố ý;
+// Kiểm thử lặp phần logic form đăng fanpage (docs/FANPAGE_PLAN.md bản 3, mục 0): chia Page theo nick (phần video / Reels bỏ 07/12/2026).
+// Mỗi vòng sinh ca mới từ hạt giống: data thật (mẫu chỉ đọc, để ngoài repo), data mẫu, ca mô phỏng và data sai lệch cố ý;
 // so với một mô hình viết độc lập theo phương án, cộng các bất biến.
 //   node scripts/fanpage-fuzz/logic-fuzz.cjs --seed N [--cases 3000] [--real <thư mục có campaigns.json + pages.json>]
 'use strict'
@@ -12,7 +12,6 @@ const { rng, loadTs, argValue } = require('./common.cjs')
 const SEED = Number(argValue('--seed', '1'))
 const CASES = Number(argValue('--cases', '3000'))
 const REAL = argValue('--real', '')
-const MB = 1024 * 1024
 
 // ---------------------------------------------------------------- Mô hình độc lập (viết lại từ phương án, không chép code app)
 // Mã Page so khớp: số Page lấy từ mọi cách viết link Facebook của Page (www / m / web / mbasic, profile.php?id=, /pages/<tên>/<số>, có / không
@@ -157,12 +156,7 @@ function loadReal(dir) {
 // ---------------------------------------------------------------- Kiểm
 async function main() {
   const r = rng(SEED)
-  const shared = await loadTs('src/shared/facebookPagePost.ts')
   const assign = await loadTs('src/renderer/src/components/CampaignPanels/pagePostAssignment.ts')
-  const media = await loadTs('src/renderer/src/components/CampaignPanels/pagePostMedia.ts')
-  globalThis.window = { electronAPI: { platform: 'linux', fileExists: p => !String(p).includes('missing'), getPathForFile: f => f.__path } }
-  const local = await loadTs('src/renderer/src/components/CampaignPanels/localCampaignMedia.ts')
-  const types = await loadTs('src/shared/types.ts')
   const real = loadReal(REAL)
   const gen = makeGenerator(r, real)
   const problems = []
@@ -234,72 +228,6 @@ async function main() {
       if (again.kind !== 'ok') note('đồng ý rồi vẫn hỏi', { kind: c.kind, again: again.kind })
     }
     void firstSignature
-  }
-
-  // 2. Luật media 1 video: chuỗi thêm ngẫu nhiên, khách chọn ngẫu nhiên; danh sách không bao giờ trộn ảnh + video, chế độ "tất cả" ≤ 1 video.
-  const isVideo = item => /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(String(item.name || item.localPath || ''))
-  for (let i = 0; i < CASES; i++) {
-    let list = []
-    const option = r.pick(['all', 'random', 'none'])
-    for (let step = 0; step < r.int(1, 6); step++) {
-      const additions = Array.from({ length: r.int(1, 4) }, (_, k) => {
-        const video = r.bool(0.35)
-        const name = `${video ? 'clip' : 'anh'}-${step}-${k}-${r.int(1, 5)}.${video ? r.pick(['mp4', 'MOV', 'webm']) : r.pick(['jpg', 'PNG', 'webp'])}`
-        return { name, localPath: '/tmp/' + name }
-      })
-      const fresh = additions.filter(a => !list.some(b => b.localPath === a.localPath)).filter((a, idx, arr) => arr.findIndex(b => b.localPath === a.localPath) === idx)
-      if (!fresh.length) continue
-      const plan = media.planPagePostMediaAddition(list, fresh, option === 'none' ? 'all' : option, isVideo)
-      if (plan.kind === 'ok') {
-        const hasVideo = plan.list.some(isVideo)
-        if (!hasVideo && plan.list.length !== list.length + fresh.length) note('media: thêm ảnh bị mất ảnh', { before: list.length, fresh: fresh.length, after: plan.list.length })
-        if (hasVideo && !fresh.some(isVideo)) note('media: kế hoạch ok mà danh sách có video cũ lẫn', {})
-        list = plan.list
-      } else if (plan.kind === 'video_over_images') {
-        if (!fresh.some(isVideo)) note('media: hỏi video mà không thêm video', {})
-        list = r.bool(0.5) ? plan.useVideo : plan.keepImages
-      } else {
-        if (!fresh.some(item => !isVideo(item))) note('media: hỏi ảnh mà không thêm ảnh', {})
-        list = r.bool(0.5) ? plan.useImages : plan.keepVideo
-      }
-      const v = list.filter(isVideo).length
-      if (v > 0 && list.length !== v) note('media: danh sách trộn ảnh + video', { list: list.map(x => x.name) })
-      if ((option === 'all' || option === 'none') && v > 1) note('media: chế độ gửi tất cả có hơn 1 video', { list: list.map(x => x.name) })
-      if (new Set(list.map(x => x.localPath)).size !== list.length) note('media: trùng tệp', {})
-    }
-  }
-
-  // 3. Chọn tệp trên máy: video > 100 MB bị chặn đúng câu, ảnh không bị giới hạn 100 MB, video ≤ 100 MB qua.
-  for (let i = 0; i < Math.min(CASES, 2000); i++) {
-    const video = r.bool(0.6)
-    const ext = video ? r.pick(['mp4', 'MP4', 'mov', 'm4v', 'webm']) : r.pick(['jpg', 'png', 'JPEG'])
-    const size = r.pick([0, 1, 100 * MB - 1, 100 * MB, 100 * MB + 1, r.int(1, 300) * MB, 25 * MB + 1, 26 * MB])
-    const name = `tệp ${r.int(1, 99)} "x".${ext}`
-    const file = { name, size, type: r.bool(0.3) ? '' : video ? 'video/mp4' : 'image/jpeg', __path: '/home/u/' + name }
-    const res = local.selectLocalCampaignMedia([file], { mode: 'image-video', actionId: 'facebook_page_post', target: 'post', videoMaxBytes: 100 * MB })
-    if (video && size > 100 * MB) {
-      if (res.snapshots.length || res.failures[0] !== shared.pageVideoTooLargeMessage(name, size)) note('100 MB: video lớn không bị chặn đúng câu', { name, size, res })
-    } else if (video) {
-      if (!res.snapshots.length) note('100 MB: video hợp lệ bị chặn', { name, size, res })
-    } else if (!video && size <= types.MEDIA_IMAGE_MAX_SIZE_BYTES && !res.snapshots.length) note('ảnh hợp lệ bị chặn', { name, size, res })
-    else if (!video && size > types.MEDIA_IMAGE_MAX_SIZE_BYTES && res.snapshots.length) note('ảnh quá giới hạn ảnh vẫn qua', { name, size })
-  }
-
-  // 4. Reels: mô hình quy cách so với checkPageReelsVideo, cả thông tin video sai lệch (NaN, âm, 0, xoay).
-  for (let i = 0; i < Math.min(CASES, 3000); i++) {
-    const meta = r.bool(0.1) ? null : {
-      durationSeconds: r.pick([NaN, -1, 0, 2.9, 2.96, 3, 45, 90, 90.4, 90.6, 120, r.int(1, 200) + r.next()]),
-      width: r.pick([0, -5, NaN, 540, 539, 720, 1080, 1920, 3840, r.int(100, 4000)]),
-      height: r.pick([0, NaN, 960, 959, 1280, 1920, 1080, 2160, r.int(100, 4000)])
-    }
-    const got = shared.checkPageReelsVideo(meta, 'v.mp4')
-    const d = meta && Number(meta.durationSeconds)
-    const w = meta && Math.round(Number(meta.width)), h = meta && Math.round(Number(meta.height))
-    let wantError = false
-    if (meta && Number.isFinite(d) && d > 0 && (d < 2.95 || d > 90.5)) wantError = true
-    if (meta && w > 0 && h > 0 && (Math.min(w, h) < 540 || Math.max(w, h) < 960 || w / h < 9 / 16 - 0.01 || w / h > 16 / 9 + 0.01)) wantError = true
-    if (!!got.error !== wantError) note('Reels: chặn khác mô hình', { meta, got })
-    if (got.error && got.warning) note('Reels: vừa chặn vừa nhắc', { meta })
   }
 
   const ok = problems.length === 0

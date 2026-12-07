@@ -2,7 +2,7 @@
 // Chạy: node scripts/run-fanpage-form-ui-smoke.cjs   (FANPAGE_UI_CHROMIUM=<đường dẫn Chrome> nếu Playwright chưa có Chromium;
 // FANPAGE_UI_SHOTS=<thư mục> để chụp màn hình)
 const assert = require('node:assert/strict')
-const { mkdtempSync, writeFileSync, rmSync, mkdirSync, truncateSync } = require('node:fs')
+const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { pathToFileURL } = require('node:url')
@@ -111,41 +111,34 @@ async function main() {
     assert.deepEqual(saved.inserted, ['p101'])
     cases++
 
-    // 5. API: ô "Đăng dạng Reels (mỗi bài 1 video)" hiện.
+    // 5. Bỏ video 07/12/2026: không còn ô "Đăng dạng Reels".
     await open([21])
-    await page.getByText('Đăng dạng Reels').first().waitFor()
+    await page.getByRole('button', { name: 'Chọn page' }).waitFor()
+    assert.equal(await page.getByText('Đăng dạng Reels').count(), 0, 'không có ô Reels')
     cases++
 
-    // 6. Ảnh rồi thêm video → hỏi "Mỗi bài chỉ 1 video"; "Dùng video" thì bỏ ảnh. Video quá 100 MB bị chặn với câu đã duyệt.
+    // 6. Bỏ video 07/12/2026: đăng fanpage bằng API chỉ nhận ảnh như trước bản 3 (nút "Gửi ảnh"), video bị từ chối, ảnh đã chọn giữ nguyên.
     const files = mkdtempSync(join(tmpdir(), 'akaagent-fanpage-media-'))
     const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4a00000000049454e44ae426082', 'hex')
     writeFileSync(join(files, 'anh-1.png'), png); writeFileSync(join(files, 'anh-2.png'), png)
     writeFileSync(join(files, 'clip.mp4'), Buffer.alloc(2048))
-    writeFileSync(join(files, 'qua-lon.mp4'), Buffer.alloc(0)); truncateSync(join(files, 'qua-lon.mp4'), 100 * 1024 * 1024 + 1)
     const pickLocal = async names => {
       const chooser = page.waitForEvent('filechooser')
       await page.getByRole('button', { name: 'Chọn từ máy tính' }).first().click()
       await (await chooser).setFiles(names.map(name => join(files, name)))
       await page.waitForTimeout(300)
     }
-    await open([21])
-    await page.getByText('Gửi ảnh/video (png, jpg, mp4,...)').first().click()
+    assert.equal(await page.getByText('Gửi ảnh/video (png, jpg, mp4,...)').count(), 0, 'không có lựa chọn ảnh/video')
+    await page.getByText('Gửi ảnh (png, jpg,...)').first().click()
     await pickLocal(['anh-1.png', 'anh-2.png'])
     await page.getByText('anh-2.png', { exact: false }).first().waitFor()
     await page.evaluate(() => { const s = window.fanpageSmoke.state; s.confirms.length = 0; s.alerts.length = 0 })
     await pickLocal(['clip.mp4'])
-    const mixed = await smoke(() => window.fanpageSmoke.state.confirms.map(c => ({ message: String(c.message), title: c.options?.title, ok: c.options?.confirmText, no: c.options?.cancelText })))
-    assert.deepEqual(mixed, [{ message: 'Facebook không cho đăng ảnh cùng video trong một bài fanpage. Dùng video sẽ bỏ 2 ảnh đã chọn.',
-      title: 'Mỗi bài chỉ 1 video, không kèm ảnh', ok: 'Dùng video', no: 'Giữ ảnh' }])
-    await page.evaluate(() => window.fanpageSmoke.answer('confirm'))
-    await page.getByText('clip.mp4', { exact: false }).first().waitFor()
-    assert.equal(await page.getByText('anh-1.png', { exact: false }).count(), 0, 'Dùng video: bỏ ảnh')
-    await pickLocal(['qua-lon.mp4'])
-    const tooLarge = await smoke(() => window.fanpageSmoke.state.alerts.map(a => String(a.message)))
-    assert.equal(tooLarge.length, 1)
-    assert.match(tooLarge[0], /qua-lon\.mp4/)
-    assert.match(tooLarge[0], /100 MB/)
-    assert.equal(await page.getByText('qua-lon.mp4', { exact: false }).count(), 0, 'video quá 100 MB không vào danh sách')
+    const rejected = await smoke(() => ({ confirms: window.fanpageSmoke.state.confirms.length, alerts: window.fanpageSmoke.state.alerts.map(a => String(a.message)) }))
+    assert.equal(rejected.confirms, 0, 'không hỏi gì')
+    assert.equal(await page.getByText('clip.mp4', { exact: false }).count(), 0, 'video không vào danh sách')
+    assert.equal(await page.getByText('anh-1.png', { exact: false }).count() > 0, true, 'ảnh vẫn giữ')
+    console.log(`  (chọn video: ${rejected.alerts.join(' | ') || 'không báo'})`)
     await shot('03-media')
     rmSync(files, { recursive: true, force: true })
     cases++

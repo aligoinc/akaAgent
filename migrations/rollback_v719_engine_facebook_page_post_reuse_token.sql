@@ -1,4 +1,4 @@
--- Gỡ migration_v719_engine_facebook_page_post_video: trả block 2878 và danh mục bước 18 về bản trước V719; tắt 5 mã mới và dòng chính sách nguồn v719
+-- Gỡ migration_v719_engine_facebook_page_post_reuse_token: trả block 2878 và danh mục bước 18 về bản trước V719; tắt 1 mã mới và dòng chính sách nguồn v719
 -- (không xoá: auto_engine_outcomes có thể đã giữ mã); bỏ các mã khỏi knownCodes. Chỉ chạy khi block đang đúng bản V719.
 -- Sinh bằng scripts/build-v719-sql.cjs.
 BEGIN;
@@ -7,8 +7,8 @@ SET LOCAL statement_timeout = '60s';
 
 DO $pre$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2878 AND md5(code) = '8b12083efbff2bfc4f9a7375c8316e6d') THEN
-    RAISE EXCEPTION 'Gỡ V719: block 2878 khác bản V719 (md5 8b12083efbff2bfc4f9a7375c8316e6d)';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2878 AND md5(code) = '9b0b22e2931f814815a87939713b086b') THEN
+    RAISE EXCEPTION 'Gỡ V719: block 2878 khác bản V719 (md5 9b0b22e2931f814815a87939713b086b)';
   END IF;
 END $pre$;
 
@@ -383,13 +383,13 @@ return {
   imageCount: mediaFbids.length,
   graphResponse: redactTokens(feedResponse.data)
 }$v719$, updated_at = now()
- WHERE id = 2878 AND md5(code) = '8b12083efbff2bfc4f9a7375c8316e6d';
+ WHERE id = 2878 AND md5(code) = '9b0b22e2931f814815a87939713b086b';
 UPDATE public.auto_engine_block_steps SET reviewed_code_md5 = 'e8e2097457b5ca0fe6c6a21ab25c8c87', updated_at = now()
- WHERE id = 18 AND block_id = 2878 AND reviewed_code_md5 = '8b12083efbff2bfc4f9a7375c8316e6d';
+ WHERE id = 18 AND block_id = 2878 AND reviewed_code_md5 = '9b0b22e2931f814815a87939713b086b';
 UPDATE public.auto_outcome_policies SET is_active = false WHERE source = 'v719' AND is_active;
-UPDATE public.auto_error SET is_active = false, updated_at = now() WHERE error_code IN ('err_fb_page_not_managed', 'err_fb_page_video_failed', 'err_fb_page_reels_invalid', 'err_fb_page_reels_daily_limit', 'err_media_video_too_large');
+UPDATE public.auto_error SET is_active = false, updated_at = now() WHERE error_code IN ('err_fb_page_not_managed');
 UPDATE public.auto_system_settings
-   SET value = jsonb_set(value::jsonb, '{knownCodes}', (value::jsonb -> 'knownCodes') - ARRAY['err_fb_page_not_managed', 'err_fb_page_video_failed', 'err_fb_page_reels_invalid', 'err_fb_page_reels_daily_limit', 'err_media_video_too_large'])::text, updated_at = now()
+   SET value = jsonb_set(value::jsonb, '{knownCodes}', (value::jsonb -> 'knownCodes') - ARRAY['err_fb_page_not_managed'])::text, updated_at = now()
  WHERE key = 'engine.error_watch' AND jsonb_typeof(value::jsonb -> 'knownCodes') = 'array';
 
 DO $post$
@@ -397,11 +397,11 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2878 AND md5(code) = 'e8e2097457b5ca0fe6c6a21ab25c8c87')
      OR EXISTS (SELECT 1 FROM public.auto_engine_block_steps WHERE block_id = 2878 AND reviewed_code_md5 IS DISTINCT FROM 'e8e2097457b5ca0fe6c6a21ab25c8c87')
      OR EXISTS (SELECT 1 FROM public.auto_outcome_policies WHERE source = 'v719' AND is_active)
-     OR EXISTS (SELECT 1 FROM public.auto_error WHERE error_code IN ('err_fb_page_not_managed', 'err_fb_page_video_failed', 'err_fb_page_reels_invalid', 'err_fb_page_reels_daily_limit', 'err_media_video_too_large') AND is_active) THEN
+     OR EXISTS (SELECT 1 FROM public.auto_error WHERE error_code IN ('err_fb_page_not_managed') AND is_active) THEN
     RAISE EXCEPTION 'Gỡ V719: dữ liệu chưa về bản trước V719';
   END IF;
   IF to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN
-    DELETE FROM supabase_migrations.schema_migrations WHERE name = 'migration_v719_engine_facebook_page_post_video';
+    DELETE FROM supabase_migrations.schema_migrations WHERE name = 'migration_v719_engine_facebook_page_post_reuse_token';
   END IF;
 END $post$;
 

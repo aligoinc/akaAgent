@@ -7,7 +7,7 @@ import { chooseRandomRound, isAiRandomConfig, randomRemaining, type FacebookRand
 import { cancelFacebookRandomAi, ensureFacebookRandomAiPlan } from './facebookRandomAiService'
 import { getPendingCampaignsForRandomAi } from '../data/repositories/campaignRepository'
 import { actionResultSignature, parseActionResultOutput } from '../../shared/actionResultSession'
-import { FACEBOOK_PAGE_VIDEO_MAX_BYTES, pagePostMediaCompositionError, pagePostVideoRunnerError, resolveLegacyPagePostWorkflow } from '../../shared/facebookPagePost'
+import { resolveLegacyPagePostWorkflow } from '../../shared/facebookPagePost'
 import { beginActionResultRun, beginActionResultUnit, endActionResultRun, withActionResultRunContext, managedTargetEffects, managesActionResult, finishActionResultUnit, ActionResultBoundary } from './actionResultRuntime'
 import { ResultContractError } from '../../shared/actionStatusPolicy'
 import { takeCampaignContentIndex } from '../data/repositories/campaignContentRepository'
@@ -1112,8 +1112,6 @@ export class CampaignScheduler {
   private campaignRunBoundaries = new Map<number, CampaignRunBoundaryContext>()
   private campaignContentPreparationRuns = new Set<number>()
   private campaignContentMediaPaths = new Map<number, string[]>()
-  /** Bộ chạy cũ đang chạy đăng fanpage API bằng bản "[engine]" của workflow (block mới, có video / Reels); xem selectLegacyRunWorkflow. */
-  private legacyPagePostEngineCopies = new Set<number>()
   /** Engine v2 Facebook: chiến dịch đang báo dòng lịch sử lên engine (bộ dựng của bộ cũ chạy ở chế độ thu lại). */
   private facebookEngineSinks = new Map<number, (action: CreateCampaignDetailInput) => Promise<CampaignDetail | null>>()
   /** Lần in gần nhất của cảnh báo "không đẩy được data sang chiến dịch đích", theo nguồn:đích:lý do. */
@@ -4713,7 +4711,6 @@ export class CampaignScheduler {
       this.facebookPageRestoreFailures.delete(campaign.id)
       this.campaignContentPreparationRuns.delete(campaign.id)
       this.campaignContentMediaPaths.delete(campaign.id)
-      this.legacyPagePostEngineCopies.delete(campaign.id)
       if (!this.running && this.facebookPageIdentities.size === 0) this.backgroundPages.destroyAll()
     }
   }
@@ -11098,13 +11095,12 @@ export class CampaignScheduler {
 
   /**
    * Workflow của một lượt bộ chạy cũ. Đăng fanpage bằng API (tài khoản bật "Chạy ngẫu nhiên" là trường hợp còn chạy bộ cũ) dùng bản "[engine]"
-   * của workflow: bản chép 1:1, chỉ khác block "[engine] fb_page_post_api" (video, Reels, dùng lại mã Business), nên bật "Chạy ngẫu nhiên"
-   * vẫn đăng được video (anh bảo "Làm đi" 04/12/2026). Chỉ khi engine Facebook đang bật cho phiên này: tắt khẩn cấp engine thì bộ chạy cũ
-   * về hẳn block cũ. Chưa đọc được danh mục engine thì chạy workflow cũ (chỉ ảnh).
+   * của workflow: bản chép 1:1, chỉ khác block "[engine] fb_page_post_api" (dùng lại mã Business, báo "Nick không quản lý Page", ảnh lỗi mạng trước
+   * bước đăng bài về hàng đợi). Làm 04/12/2026 cho video; anh bỏ video 07/12/2026 nhưng giữ việc mượn này. Chỉ khi engine Facebook đang bật cho
+   * phiên này: tắt khẩn cấp engine thì bộ chạy cũ về hẳn block cũ. Chưa đọc được danh mục engine thì chạy workflow cũ.
    */
   private async selectLegacyRunWorkflow(campaign: Campaign, action: CampaignAction): Promise<{ workflowId?: number; missingNote: string }> {
     const selection = this.resolveCampaignWorkflow(action)
-    this.legacyPagePostEngineCopies.delete(campaign.id)
     if (campaign.actionId !== PAGE_POST_ACTION_ID || !selection.workflowId || getCurrentUser()?.facebookEngineV2 !== true) return selection
     const engineCopy = (await loadFacebookEngineCatalog().catch(() => null))?.workflows.get(PAGE_POST_ACTION_ID)
     const resolved = resolveLegacyPagePostWorkflow({
@@ -11112,7 +11108,6 @@ export class CampaignScheduler {
       useTestWorkflow: getCurrentUser()?.useTestWorkflow === true,
       legacyWorkflowId: selection.workflowId, engineWorkflowId: engineCopy?.workflowId
     })
-    if (resolved.engineCopy) this.legacyPagePostEngineCopies.add(campaign.id)
     return { ...selection, workflowId: resolved.workflowId }
   }
 
@@ -12804,9 +12799,6 @@ export class CampaignScheduler {
       (this.campaignUsesMessageMedia(campaign) && skipMessageByLimit) ||
       (campaign.actionId === GROUP_POST_ACTION_ID && groupPostApproval?.skipPostByKnownApproval === true)
     const postAsReels = campaign.actionId === 'facebook_timeline_post' && !postWithBackground && extra.postAsReels === true
-    // Đăng fanpage bằng API (bản 3, 04/12/2026): nhiều ảnh hoặc đúng 1 video; ô "Đăng dạng Reels" dùng chung khoá postAsReels.
-    const pagePostApi = campaign.actionId === PAGE_POST_ACTION_ID && pagePostMode === 'api'
-    const pagePostAsReels = pagePostApi && extra.postAsReels === true
     const validPostImages = deferredContent || skipMainMediaForThisRun || postWithBackground || useAdvancedCommentContent
       ? []
       : await this.resolveCampaignMediaForIndex(
@@ -12814,12 +12806,14 @@ export class CampaignScheduler {
           detailIndex,
           postWithBackground,
           mediaTempPaths,
-          postAsReels || pagePostAsReels ? 1 : undefined
+          postAsReels ? 1 : undefined
         )
     if (!deferredContent && postAsReels && (validPostImages.length !== 1 || !isVideoMediaSource('', validPostImages[0]))) {
       throw new Error('Đăng Reels cần đúng 1 video hợp lệ cho mỗi lượt chạy')
     }
-    if (pagePostApi && !deferredContent) this.assertPagePostApiMedia(campaign, validPostImages, pagePostAsReels)
+    if (campaign.actionId === PAGE_POST_ACTION_ID && pagePostMode === 'api' && validPostImages.some(media => !isImageMediaSource('', media))) {
+      throw new Error('Đăng fanpage bằng API hiện chỉ hỗ trợ ảnh; hãy chuyển sang chế độ UI để dùng video')
+    }
     if (campaign.actionId.startsWith('facebook_') && validPostImages.some(media => !isImageOrVideoMediaSource('', media))) {
       throw new Error('Media Facebook chỉ hỗ trợ ảnh hoặc video')
     }
@@ -12979,9 +12973,6 @@ export class CampaignScheduler {
       rewriteSourceContentWithAI: nativeGroupShare || postWithBackground ? false : extra.rewriteSourceContentWithAI === true,
       sourceContentAiPrompt: postWithBackground ? '' : (extra.sourceContentAiPrompt || ''),
       postAsReels,
-      // Đăng fanpage API: block "[engine] fb_page_post_api" đọc hai biến này (Reels, giới hạn video 100 MB).
-      pagePostAsReels,
-      pageVideoMaxBytes: FACEBOOK_PAGE_VIDEO_MAX_BYTES,
       sourceLink: currentSourceLink,
       targetUrl: detail?.uid || currentSourceLink,
       videoPath: validPostImages[0] || '',
@@ -14386,11 +14377,6 @@ export class CampaignScheduler {
         const postId = String(out.postId || '').trim()
         const postUrl = String(out.postUrl || '').trim()
         const imageCount = Number(out.imageCount || 0)
-        // Video / Reels (block "[engine] fb_page_post_api" bản 04/12/2026): mediaKind và videoProcessing (quá 10 phút Facebook chưa xử lý
-        // xong: vẫn là đã đăng, tính lượt, chưa có link; anh chốt 04/12 câu 11.2.1).
-        const mediaKind = out.mediaKind === 'video' || out.mediaKind === 'reels' ? out.mediaKind as 'video' | 'reels' : 'image'
-        const videoProcessing = mediaKind !== 'image' && out.videoProcessing === true
-        const videoLabel = mediaKind === 'reels' ? 'Reels' : 'video'
         const restoreOut = (restoreStep?.output as any) || {}
         const restoreOk = out.restoreOk === true || restoreOut.ok === true
         const failureMessage = String(
@@ -14412,11 +14398,7 @@ export class CampaignScheduler {
           actionCode: 'fb_post_page',
           actionName: 'Đăng bài fanpage',
           status,
-          log: status === 'thành công' && videoProcessing
-            ? `Đã tải video lên Page "${pageName}", Facebook đang xử lý video`
-            : status === 'thành công' && mediaKind !== 'image'
-              ? `Đăng ${videoLabel} thành công lên Page "${pageName}"${postId ? ` (${postId})` : ''}`
-            : status === 'thành công'
+          log: status === 'thành công'
             ? `Đăng bài fanpage thành công vào ${pageName}${postId ? ` (${postId})` : ''}`
             : status === 'thất bại' && !isUiMode
               ? `Facebook API từ chối đăng fanpage ${pageName}: ${failureMessage}`
@@ -14431,13 +14413,6 @@ export class CampaignScheduler {
             postId: postId || undefined,
             postUrl: postUrl || undefined,
             imageCount,
-            ...(mediaKind !== 'image' ? {
-              mediaKind,
-              videoId: typeof out.videoId === 'string' ? out.videoId : undefined,
-              videoSizeBytes: Number.isFinite(Number(out.videoSizeBytes)) ? Number(out.videoSizeBytes) : undefined,
-              videoProcessing,
-              processingSeconds: Number.isFinite(Number(out.processingSeconds)) ? Number(out.processingSeconds) : undefined
-            } : {}),
             restoreOk,
             graphResponse: out.graphResponse,
             graphError: Object.keys(graphError).length > 0 ? graphError : undefined,
@@ -14445,12 +14420,8 @@ export class CampaignScheduler {
           }
         })
 
-        if (status === 'thành công' && videoProcessing) {
-          await this.logCampaignProgress(campaign, `⏳ Đã tải video lên Page "${pageName}", Facebook đang xử lý video. Facebook tự đăng khi xử lý xong.`)
-        } else if (status === 'thành công') {
-          await this.logCampaignProgress(campaign, mediaKind !== 'image'
-            ? `📝 Đăng ${videoLabel} thành công lên Page "${pageName}"`
-            : `📝 Đăng bài fanpage thành công vào "${pageName}"`)
+        if (status === 'thành công') {
+          await this.logCampaignProgress(campaign, `📝 Đăng bài fanpage thành công vào "${pageName}"`)
           if (postUrl) await this.logCampaignProgress(campaign, `🔗 Link bài post: ${postUrl}`)
         } else if (status === 'thất bại' && !isUiMode) {
           await this.logCampaignProgress(campaign, `❌ Facebook API từ chối đăng fanpage "${pageName}": ${failureMessage}`)
@@ -19199,11 +19170,6 @@ export class CampaignScheduler {
       },
       logRunEvent: (event, metadata) => logRunEvents([event], metadata),
       logRunEvents,
-      // Dòng tiến trình do block tự viết (vd phần trăm tải video lên fanpage). Engine v2 đi thẳng (engine: true), không vào hàng thu lại
-      // của bộ dựng lịch sử, để khách thấy ngay lúc block còn chạy.
-      campaignProgress: async message => {
-        await this.logCampaignProgress(campaign, message, this.facebookEngineSinks.has(campaign.id) ? { engine: true } : {})
-      },
       callAIUsing: (code, payload, metadata) => callAiUsing(code, payload, {
         organizationId: campaign.organizationId ?? account.organizationId ?? metadata.organizationId ?? null,
         accountId: metadata.accountId,
@@ -20043,23 +20009,6 @@ export class CampaignScheduler {
       : `Nội dung nâng cao số ${invalidIndex + 1} chưa có nội dung.`
   }
 
-  /**
-   * Đăng fanpage bằng API (docs/FANPAGE_PLAN.md mục 5): mỗi bài nhiều ảnh hoặc đúng 1 video (Facebook không nhận ảnh cùng video); Reels cần đúng
-   * 1 video. Video chỉ đăng được bằng block "[engine] fb_page_post_api": engine v2 chạy nó, bộ chạy cũ (tài khoản "Chạy ngẫu nhiên") mượn nó qua
-   * bản "[engine]" của workflow (selectLegacyRunWorkflow). Lượt bộ cũ còn chạy workflow cũ (chưa đọc được danh mục engine; block bộ cũ chỉ có
-   * nhánh ảnh) thì báo câu "chưa tải được workflow" thay vì gửi video vào bước tải ảnh. Dung lượng 100 MB do block kiểm lại trước khi tải lên.
-   */
-  private assertPagePostApiMedia(campaign: Campaign, media: string[], asReels: boolean): void {
-    const videoCount = media.filter(path => isVideoMediaSource('', path)).length
-    const imageCount = media.length - videoCount
-    if (asReels && (media.length !== 1 || videoCount !== 1)) throw new Error('Đăng Reels lên fanpage cần đúng 1 video cho mỗi bài')
-    const composition = pagePostMediaCompositionError(imageCount, videoCount)
-    if (composition) throw new Error(composition)
-    const runnerError = pagePostVideoRunnerError(videoCount,
-      this.engineContentIndexTakers.has(campaign.id) || this.legacyPagePostEngineCopies.has(campaign.id))
-    if (runnerError) throw new Error(runnerError)
-  }
-
   private async prepareSelectedCampaignContent<C>(
     account: AutoAccount, campaign: Campaign, actionCode: string, inputDataId: number | null,
     prepare: (variant: CampaignContentVariant<string>, index: number) => Promise<Omit<PreparedCampaignContent<string, C>, 'variantIndex'>>,
@@ -20103,9 +20052,8 @@ export class CampaignScheduler {
         if (campaign.actionId.startsWith('facebook_') && media.some(path => !isImageOrVideoMediaSource('', path))) {
           throw new Error('Media Facebook chỉ hỗ trợ ảnh hoặc video')
         }
-        if (kind === 'main' && campaign.actionId === PAGE_POST_ACTION_ID && (extra.pagePostMode || 'api') === 'api') {
-          this.assertPagePostApiMedia(campaign, media, extra.postAsReels === true)
-        }
+        if (kind === 'main' && campaign.actionId === PAGE_POST_ACTION_ID && (extra.pagePostMode || 'api') === 'api' &&
+          media.some(path => !isImageMediaSource('', path))) throw new Error('Đăng fanpage bằng API hiện chỉ hỗ trợ ảnh')
         if (kind === 'main' && campaign.actionId === 'facebook_timeline_post' && extra.postAsReels === true &&
           !postWithBackground && (media.length !== 1 || !isVideoMediaSource('', media[0]))) {
           throw new Error('Đăng Reels cần đúng 1 video hợp lệ cho mỗi lượt chạy')

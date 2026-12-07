@@ -18,9 +18,9 @@ run() {
   echo "$out" | grep -E '^\{"seed"|^VẤN ĐỀ|seed [0-9]+: ' | head -40
   [ $code -ne 0 ] && { echo "== $name: HỎNG (mã $code)"; fail=1; } || echo "== $name: đạt"
 }
-run logic node scripts/fanpage-fuzz/logic-fuzz.cjs --seed "$SEED" --cases $((3000 * SCALE)) "${REAL_ARGS[@]}"
-run block node scripts/fanpage-fuzz/block-fuzz.cjs --seed "$SEED" --cases $((160 * SCALE)) "${REAL_ARGS[@]}"
-run scheduler env LC_ALL=C node scripts/fanpage-fuzz/scheduler-fuzz.cjs --seed "$SEED" --cases $((12 * SCALE)) "${REAL_ARGS[@]}"
-run ui node scripts/fanpage-fuzz/ui-fuzz.cjs --seed "$SEED" --cases $((10 * SCALE)) "${REAL_ARGS[@]}"
+run logic node scripts/fanpage-fuzz/logic-fuzz.cjs --seed "$SEED" --cases $((3000 * SCALE)) ${REAL_ARGS[@]+"${REAL_ARGS[@]}"}
+run block node scripts/fanpage-fuzz/block-fuzz.cjs --seed "$SEED" --cases $((160 * SCALE)) ${REAL_ARGS[@]+"${REAL_ARGS[@]}"}
+run scheduler env LC_ALL=C node scripts/fanpage-fuzz/scheduler-fuzz.cjs --seed "$SEED" --cases $((12 * SCALE)) ${REAL_ARGS[@]+"${REAL_ARGS[@]}"}
+run ui node scripts/fanpage-fuzz/ui-fuzz.cjs --seed "$SEED" --cases $((10 * SCALE)) ${REAL_ARGS[@]+"${REAL_ARGS[@]}"}
 [ $fail -eq 0 ] && echo "VÒNG $SEED: SẠCH" || echo "VÒNG $SEED: CÓ VẤN ĐỀ"
 exit $fail

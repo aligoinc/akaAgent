@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// Kiểm V719 (đăng fanpage: video, Reels, dùng lại mã Business, nick không quản lý Page; docs/FANPAGE_PLAN.md bản 3, anh chốt 04/12/2026),
-// không chạm DB thật, không gọi Facebook:
+// Kiểm V719 (đăng fanpage: dùng lại mã Business, nick không quản lý Page, ảnh lỗi mạng trước bước đăng bài về hàng đợi; docs/FANPAGE_PLAN.md
+// bản 3, anh chốt 04/12/2026, bỏ video / Reels 07/12/2026), không chạm DB thật, không gọi Facebook:
 //   CHAT_REPO=<thư mục có node_modules/pg> LC_ALL=C node scripts/engine-v2-facebook/v719-smoke.cjs     (V719_ONLY=code|sql chạy một phần)
-// 1. Code block 2878: chạy nguyên code (bản đang chạy và bản V719) trong sandbox như BlockExecutor; page.apiCall / page.fileInfo là code thật
-//    của PageController (esbuild), gọi một máy chủ Graph giả trên máy (graph, graph-video, rupload): kiểm từng byte video nhận được, gửi lại phần
-//    dở khi rớt mạng, chờ xử lý (đồng hồ ảo), mọi mã lỗi mới, ảnh đi y bản đang chạy.
+// 1. Code block 2878: chạy nguyên code (bản đang chạy và bản V719) trong sandbox như BlockExecutor; page.apiCall là code thật của PageController
+//    (esbuild), gọi một máy chủ Graph giả trên máy: dùng lại mã, FB58, lỗi mạng, ảnh đi y bản đang chạy.
 // 2. PostgreSQL cục bộ: DB engine như production (bootstrap + V556–V559, V563, V575, V591, V597) + block 2878 / 2669 / bước 18 đúng bản đọc
-//    04/12; chạy nguyên văn migration: chỉ block 2878 / bước 18 / 5 mã / 5 chính sách đổi, chính sách và tín hiệu ra đúng, không apply lại
+//    04/12; chạy nguyên văn migration: chỉ block 2878 / bước 18 / mã FB58 / một chính sách đổi, chính sách và tín hiệu ra đúng, không apply lại
 //    được, bản gỡ trả về như cũ.
 'use strict'
 const assert = require('node:assert/strict')
@@ -364,7 +363,7 @@ async function codeChecks() {
       assert.equal(r.output.ok, false, mode)
       assert.deepEqual(r.output.actionResult, { actionCode: 'fb_post_page', statusCode: 'campaign_detail_failed', errorCode: 'err_fb_page_not_managed',
         inputDataId: 777, operationState: 'not_committed', message: 'Nick này không quản lý Page "Shop Hoa Mai"',
-        data: { source: 'fb_page_post_api', pageUid: PAGE, mediaKind: 'image', stage: 'page_token' } }, mode)
+        data: { source: 'fb_page_post_api', pageUid: PAGE, stage: 'page_token' } }, mode)
       assert.equal(r.requests.some(q => q.path.endsWith('/photos')), false, mode)
     }
     for (const mode of ['other']) {
@@ -375,148 +374,9 @@ async function codeChecks() {
     }
   })
 
-  const video = makeFile('clip.mp4', 2_621_440 + 777, 3)
-
-  await check('việc 2 video: tải theo phần Facebook chỉ định, từng byte đúng, tải xong mới đăng (finish), tiến trình 0–100%, chờ xử lý rồi có link', async () => {
-    const r = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576, status: n => (n < 3 ? 'processing' : 'published') },
-      vars: { images: [video.file], campaignContent: 'Video mới' } })
-    assert.equal(r.thrown, null)
-    assert.ok(r.state.videoBytes.equals(video.buf), 'byte video Facebook nhận khác tệp')
-    assert.equal(r.state.transferCount, 3)
-    assert.deepEqual(pathsOf(r).filter(p => !p.startsWith('GET /' + PAGE)), [
-      `POST /gv/${PAGE}/videos:start`, `POST /gv/${PAGE}/videos:transfer`, `POST /gv/${PAGE}/videos:transfer`, `POST /gv/${PAGE}/videos:transfer`,
-      `POST /gv/${PAGE}/videos:finish`, 'GET /VIDEO1', 'GET /VIDEO1', 'GET /VIDEO1'])
-    assert.equal(r.state.finish.published, 'true')
-    assert.equal(r.state.finish.description, 'Video mới')
-    assert.deepEqual(r.progress, [
-      '⏳ Đang tải video lên Page "Shop Hoa Mai": 0% (0/2,5 MB)',
-      '⏳ Đang tải video lên Page "Shop Hoa Mai": 25% (1/2,5 MB)',
-      '⏳ Đang tải video lên Page "Shop Hoa Mai": 75% (2/2,5 MB)',
-      '⏳ Đang tải video lên Page "Shop Hoa Mai": 100% (2,5/2,5 MB)',
-      '⏳ Facebook đang xử lý video ở Page "Shop Hoa Mai"'])
-    assert.deepEqual({ ok: r.output.ok, posted: r.output.posted, mediaKind: r.output.mediaKind, postId: r.output.postId, postUrl: r.output.postUrl,
-      videoProcessing: r.output.videoProcessing, videoSizeBytes: r.output.videoSizeBytes, processingSeconds: r.output.processingSeconds },
-    { ok: true, posted: true, mediaKind: 'video', postId: 'VIDEO1', postUrl: 'https://www.facebook.com/watch/?v=VIDEO1', videoProcessing: false,
-      videoSizeBytes: video.buf.length, processingSeconds: 20 })
-    assert.equal(JSON.stringify(r.output).includes('EAAG'), false, 'kết quả không được chứa mã')
-  })
-
-  await check('video: rớt mạng một lần khi gửi một phần thì gửi lại đúng phần đó; bản app chưa có helpers.campaignProgress vẫn chạy', async () => {
-    const r = await runBlock(V.NEW_CODE, { noProgress: true, server: { chunk: 1_048_576, transferDrop: 1 }, vars: { images: [video.file] } })
-    assert.equal(r.thrown, null)
-    assert.equal(r.output.posted, true)
-    assert.ok(r.state.videoBytes.equals(video.buf))
-    assert.equal(r.state.transferCount, 4)
-    assert.deepEqual(r.sleeps, [4000, 2000])
-    assert.ok(r.logs.some(l => l.includes('⏳ Đang tải video lên Page')))
-  })
-
-  await check('video: mất mạng hẳn khi tải → NET01 chưa gửi, không gọi finish; Facebook từ chối video (351) → FB59 chưa gửi, không thử lại', async () => {
-    const net = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576, transferDrop: 99 }, vars: { images: [video.file] } })
-    assert.equal(net.thrown, null)
-    assert.deepEqual(net.output.actionResult, { actionCode: 'fb_post_page', statusCode: 'campaign_detail_error', errorCode: 'err_network_offline',
-      inputDataId: 777, operationState: 'not_committed',
-      message: 'Tải video lên Page "Shop Hoa Mai" bị gián đoạn vì mất mạng. Chưa đăng, Page này chạy lại sau.',
-      data: { source: 'fb_page_post_api', pageUid: PAGE, mediaKind: 'video', stage: 'video_transfer' } })
-    assert.equal(net.state.finish, null)
-    assert.deepEqual(net.sleeps, [4000, 2000, 10000, 30000])
-    const bad = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576, transferError: [351, 'There was a problem with your video file'] },
-      vars: { images: [video.file] } })
-    assert.equal(bad.output.actionResult.errorCode, 'err_fb_page_video_failed')
-    assert.equal(bad.output.actionResult.operationState, 'not_committed')
-    assert.equal(bad.output.actionResult.statusCode, 'campaign_detail_failed')
-    assert.match(bad.output.actionResult.message, /^Facebook không nhận video ở Page "Shop Hoa Mai": There was a problem with your video file/)
-    assert.equal(bad.state.transferCount, 1)
-    assert.equal(bad.state.finish, null)
-    // Lỗi tạm thời của Facebook (6000) gửi lại 3 lần, vẫn lỗi thì data về hàng đợi như mất mạng (kiểm thử lặp 04/12/2026).
-    const start = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576, videoStartError: [6000, 'Problem uploading video'] }, vars: { images: [video.file] } })
-    assert.deepEqual([start.output.actionResult.errorCode, start.output.actionResult.operationState, start.output.actionResult.data.stage],
-      ['err_network_offline', 'not_committed', 'video_start'])
-    assert.equal(start.output.actionResult.message, 'Facebook đang lỗi tạm thời khi nhận video ở Page "Shop Hoa Mai". Chưa đăng, Page này chạy lại sau.')
-    assert.deepEqual(start.sleeps, [4000, 2000, 10000, 30000])
-  })
-
-  await check('video: quá 10 phút Facebook vẫn xử lý → thành công, chưa có link, "Facebook đang xử lý video"; Facebook báo lỗi xử lý → FB59 đã gửi', async () => {
-    const slow = await runBlock(V.NEW_CODE, { server: { chunk: 4_000_000, status: () => 'processing' }, vars: { images: [video.file] } })
-    assert.equal(slow.thrown, null)
-    assert.deepEqual({ ok: slow.output.ok, posted: slow.output.posted, postUrl: slow.output.postUrl, videoProcessing: slow.output.videoProcessing,
-      videoId: slow.output.videoId, processingSeconds: slow.output.processingSeconds },
-    { ok: true, posted: true, postUrl: '', videoProcessing: true, videoId: 'VIDEO1', processingSeconds: 600 })
-    assert.equal(slow.state.statusPolls, 61)
-    const broken = await runBlock(V.NEW_CODE, { server: { chunk: 4_000_000, status: n => (n < 2 ? 'processing' : 'error') }, vars: { images: [video.file] } })
-    assert.deepEqual(broken.output.actionResult, { actionCode: 'fb_post_page', statusCode: 'campaign_detail_failed', errorCode: 'err_fb_page_video_failed',
-      inputDataId: 777, operationState: 'committed', message: 'Facebook không xử lý được video ở Page "Shop Hoa Mai": Video resolution too low',
-      data: { source: 'fb_page_post_api', pageUid: PAGE, mediaKind: 'video', stage: 'processing', videoId: 'VIDEO1', videoSizeBytes: video.buf.length,
-        processingSeconds: 10 } })
-    // Đọc trạng thái lỗi tạm (HTTP 500) không làm hỏng lượt: hỏi lại tới khi xong.
-    const flaky = await runBlock(V.NEW_CODE, { server: { chunk: 4_000_000, status: n => (n === 1 ? 'http500' : 'published'), permalink: '' },
-      vars: { images: [video.file] } })
-    assert.equal(flaky.output.postUrl, 'https://www.facebook.com/VIDEO1')
-  })
-
-  await check('video trên 100 MB → CFG22 chưa gửi, không gọi Facebook để tải; giới hạn đọc từ vars.pageVideoMaxBytes', async () => {
-    const big = sparseFile('big.mp4', 100 * 1024 * 1024 + 1)
-    const r = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576 }, vars: { images: [big] } })
-    assert.deepEqual(r.output.actionResult, { actionCode: 'fb_post_page', statusCode: 'campaign_detail_error', errorCode: 'err_media_video_too_large',
-      inputDataId: 777, operationState: 'not_committed', message: 'Video "big.mp4" nặng 100 MB. Video đăng fanpage tối đa 100 MB.',
-      data: { source: 'fb_page_post_api', pageUid: PAGE, mediaKind: 'video', stage: 'size_check', videoSizeBytes: 100 * 1024 * 1024 + 1 } })
-    assert.equal(r.requests.some(q => q.path.startsWith('/gv/')), false)
-    const exact = sparseFile('exact.mp4', 100 * 1024 * 1024)
-    const ok = await runBlock(V.NEW_CODE, { server: { chunk: 60 * 1024 * 1024 }, vars: { images: [exact] } })
-    assert.equal(ok.output.posted, true)
-    const small = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576 }, vars: { images: [video.file], pageVideoMaxBytes: 1_000_000 } })
-    assert.equal(small.output.actionResult.errorCode, 'err_media_video_too_large')
-    assert.equal(small.output.actionResult.message, 'Video "clip.mp4" nặng 2,5 MB. Video đăng fanpage tối đa 100 MB.')
-  })
-
-  const reel = makeFile('reel.mov', 1_500_001, 9)
-
-  await check('Reels: start → tải cả tệp lên rupload (OAuth, offset, file_size) → finish PUBLISHED kèm nội dung → link Reels', async () => {
-    const r = await runBlock(V.NEW_CODE, { server: { status: () => 'published', permalink: '' },
-      vars: { images: [reel.file], pagePostAsReels: true, campaignContent: 'Reels mới' } })
-    assert.equal(r.thrown, null)
-    assert.ok(r.state.reelsBytes.equals(reel.buf))
-    const up = r.requests.find(q => q.path.startsWith('/rupload/'))
-    assert.deepEqual(up.form, { offset: 0, total: reel.buf.length, auth: `OAuth ${PAGE_TOKEN}` })
-    assert.equal(up.headers['content-type'], 'video/quicktime')
-    assert.deepEqual({ phase: r.state.finish.upload_phase, id: r.state.finish.video_id, state: r.state.finish.video_state, d: r.state.finish.description },
-      { phase: 'finish', id: 'REEL1', state: 'PUBLISHED', d: 'Reels mới' })
-    assert.deepEqual({ mediaKind: r.output.mediaKind, postId: r.output.postId, postUrl: r.output.postUrl, posted: r.output.posted },
-      { mediaKind: 'reels', postId: 'REEL1', postUrl: 'https://www.facebook.com/reel/REEL1', posted: true })
-    assert.equal(r.progress[r.progress.length - 1], '⏳ Facebook đang xử lý video ở Page "Shop Hoa Mai"')
-  })
-
-  await check('Reels: rớt mạng giữa lúc tải → hỏi Facebook đã nhận tới đâu rồi gửi tiếp phần còn lại, tệp nhận đủ', async () => {
-    const r = await runBlock(V.NEW_CODE, { server: { reelsDropAfter: 600_000, reelsDropTimes: 1 }, vars: { images: [reel.file], pagePostAsReels: true } })
-    assert.equal(r.thrown, null)
-    assert.equal(r.output.posted, true)
-    assert.ok(r.state.reelsBytes.equals(reel.buf))
-    const ups = r.requests.filter(q => q.path.startsWith('/rupload/')).map(q => q.form.offset)
-    assert.equal(ups.length, 2)
-    assert.equal(ups[0], 0)
-    assert.ok(ups[1] >= 600_000 && ups[1] < reel.buf.length, `offset lần 2 ${ups[1]}`)
-  })
-
-  await check('Reels: Facebook từ chối quy cách (1363128) → FB60; đủ 30 Reels / 24 giờ → FB61; cả hai chưa gửi', async () => {
-    const spec = await runBlock(V.NEW_CODE, { server: { reelsFinishError: [1363128, 'Video duration is not supported'] },
-      vars: { images: [reel.file], pagePostAsReels: true } })
-    assert.equal(spec.output.actionResult.errorCode, 'err_fb_page_reels_invalid')
-    assert.equal(spec.output.actionResult.operationState, 'not_committed')
-    assert.equal(spec.output.actionResult.message, 'Reels chưa đúng quy cách: video phải dài 3–90 giây')
-    const limit = await runBlock(V.NEW_CODE, { server: { reelsStartError: [4, 'Application request limit reached'] },
-      vars: { images: [reel.file], pagePostAsReels: true } })
-    assert.equal(limit.output.actionResult.errorCode, 'err_fb_page_reels_daily_limit')
-    assert.equal(limit.output.actionResult.message, 'Page "Shop Hoa Mai" đã đăng đủ 30 Reels trong 24 giờ, sẽ đăng lại sau')
-    assert.equal(limit.requests.some(q => q.path.startsWith('/rupload/')), false)
-    // Video thường không bao giờ ra mã Reels.
-    const plain = await runBlock(V.NEW_CODE, { server: { chunk: 1_048_576, videoStartError: [4, 'Application request limit reached'] },
-      vars: { images: [video.file] } })
-    assert.equal(plain.output.actionResult.errorCode, 'err_fb_page_video_failed')
-  })
-
   await check('ảnh: mất mạng / Facebook lỗi tạm thời trước bước đăng bài → gửi lại, vẫn lỗi thì NET01 chưa gửi; lỗi ở bước đăng bài như cũ', async () => {
     const want = (message, stage, extra) => ({ actionCode: 'fb_post_page', statusCode: 'campaign_detail_error', errorCode: 'err_network_offline',
-      inputDataId: 777, operationState: 'not_committed', message, data: { source: 'fb_page_post_api', pageUid: PAGE, mediaKind: 'image', stage, ...(extra || {}) } })
+      inputDataId: 777, operationState: 'not_committed', message, data: { source: 'fb_page_post_api', pageUid: PAGE, stage, ...(extra || {}) } })
     // Lấy mã Page mất mạng mãi: 4 lần gọi (nghỉ 2, 10, 30 giây), rồi về hàng đợi; bản đang chạy đóng "thất bại".
     const net = await runBlock(V.NEW_CODE, { server: { pageToken: 'network' }, vars: { images: [img1.file] } })
     assert.equal(net.thrown, null)
@@ -563,23 +423,30 @@ async function codeChecks() {
     assert.equal(lost.thrown, lostNow.thrown)
   })
 
-  await check('bài sai: ảnh + video, 2 video, Reels không có video → ném lỗi trước khi gọi Facebook; tệp mất → CFG20; app cũ chưa có fileInfo → ném lỗi', async () => {
-    const mixed = await runBlock(V.NEW_CODE, { vars: { images: [img1.file, video.file] } })
-    assert.match(mixed.thrown, /chỉ có nhiều ảnh hoặc đúng 1 video/)
-    assert.equal(mixed.requests.length, 0)
-    const two = await runBlock(V.NEW_CODE, { vars: { images: [video.file, reel.file] } })
-    assert.match(two.thrown, /chỉ có nhiều ảnh hoặc đúng 1 video/)
-    const reelsImg = await runBlock(V.NEW_CODE, { vars: { images: [img1.file], pagePostAsReels: true } })
-    assert.match(reelsImg.thrown, /Đăng Reels lên fanpage cần đúng 1 video/)
-    // Tệp video không còn trên máy: CFG20 chưa gửi, không gọi Facebook lần nào (kiểm thử lặp 04/12/2026).
-    const missing = await runBlock(V.NEW_CODE, { vars: { images: [path.join(TMP, 'khong-co.mp4')] } })
-    assert.equal(missing.thrown, null)
-    assert.deepEqual([missing.output.actionResult.errorCode, missing.output.actionResult.statusCode, missing.output.actionResult.operationState],
-      ['err_media_local_file_missing', 'campaign_detail_error', 'not_committed'])
-    assert.equal(missing.output.actionResult.message, 'Video "khong-co.mp4" không còn trên máy')
-    assert.equal(missing.requests.length, 0)
-    const old = await runBlock(V.NEW_CODE, { noFileInfo: true, vars: { images: [video.file] } })
-    assert.match(old.thrown, /Bản app chưa hỗ trợ đăng video lên fanpage/)
+  await check('không còn nhánh video / Reels (anh bỏ 07/12/2026): bài có tệp video đi y bản đang chạy (bộ chạy chặn video ở chế độ API trước đó)', async () => {
+    const clip = makeFile('clip.mp4', 50_000, 3)
+    for (const vars of [{ images: [clip.file] }, { images: [clip.file], pagePostAsReels: true }]) {
+      const r = await runBlock(V.NEW_CODE, { vars })
+      const now = await runBlock(V.OLD_CODE, { vars })
+      assert.equal(r.thrown, now.thrown)
+      assert.deepEqual(r.output, now.output)
+      assert.deepEqual(pathsOf(r), pathsOf(now))
+      assert.equal(r.requests.some(q => /\/videos$|video_reels|\/rupload\//.test(q.path)), false)
+    }
+    assert.equal(/graph-video|video_reels|rupload|fileInfo|campaignProgress/.test(V.NEW_CODE), false)
+  })
+
+  await check('ảnh không còn trên máy (PageController báo "file not found" trước khi gửi gì): đóng như bản đang chạy, không NET01, không gửi lại', async () => {
+    const gone = path.join(TMP, 'da-xoa.jpg')
+    for (const images of [[gone], [img1.file, gone]]) {
+      const r = await runBlock(V.NEW_CODE, { vars: { images } })
+      const now = await runBlock(V.OLD_CODE, { vars: { images } })
+      assert.equal(r.output?.actionResult, undefined, 'không trả actionResult (NET01)')
+      assert.equal(r.thrown, now.thrown)
+      assert.deepEqual(r.output, now.output)
+      assert.deepEqual(pathsOf(r), pathsOf(now))
+      assert.equal(r.logs.some(line => line.startsWith('Thử lại ')), false, 'không gửi lại')
+    }
   })
 }
 
@@ -653,7 +520,7 @@ async function sqlChecks() {
 
     await db.query(MIGRATION)
     const after = await dump()
-    await check('apply: chỉ đổi block 2878 và bước 18, thêm 5 mã và 5 chính sách, thêm mã vào knownCodes; bộ cũ 2669 và mọi dòng khác giữ nguyên', async () => {
+    await check('apply: chỉ đổi block 2878 và bước 18, thêm mã FB58 và một chính sách, thêm mã vào knownCodes; bộ cũ 2669 và mọi dòng khác giữ nguyên', async () => {
       assert.deepEqual(after.blocks.filter(b => b.id !== V.BLOCK.id), before.blocks.filter(b => b.id !== V.BLOCK.id))
       assert.equal((await db.query(`SELECT code FROM public.auto_blocks WHERE id = $1`, [V.BLOCK.id])).rows[0].code, V.NEW_CODE)
       assert.equal(after.steps.find(x => x.id === V.STEP.id).reviewed_code_md5, V.NEW_MD5)
@@ -662,8 +529,8 @@ async function sqlChecks() {
       assert.deepEqual(after.auto_error.slice(before.auto_error.length).map(e => [e.error_code, e.public_code, e.error_class, e.customer_title,
         e.customer_help, e.counts_toward_limit, e.counts_toward_bad_target, e.is_active]),
       V.CODES.map(c => [c.code, c.pub, c.cls, c.title, c.help, false, false, true]))
-      // Cột của bộ chạy cũ (tài khoản "Chạy ngẫu nhiên" chạy block mới qua bản "[engine]" của workflow): FB58–FB61 "thất bại" không tính lượt,
-      // CFG22 tạm dừng chiến dịch; không đặt input_effect / detail_status (cách khai chưa dùng trên production).
+      // Cột của bộ chạy cũ (tài khoản "Chạy ngẫu nhiên" chạy block mới qua bản "[engine]" của workflow): FB58 "thất bại" không tính lượt;
+      // không đặt input_effect / detail_status (cách khai chưa dùng trên production).
       assert.deepEqual(after.auto_error.slice(before.auto_error.length).map(e => [e.error_code, e.detail_mode, e.update_status_campaign, e.noti_campaign,
         e.input_effect ?? null, e.detail_status ?? null, e.detail_status_id ?? null]),
       V.CODES.map(c => [c.code, V.legacyOf(c).detailMode, V.legacyOf(c).statusCampaign, V.legacyOf(c).notiCampaign, null, null, null]))
@@ -673,7 +540,7 @@ async function sqlChecks() {
       assert.deepEqual(after.settings[0].value.knownCodes, ['err_fb_group_post_blocked', ...V.CODES.map(c => c.code)])
     })
 
-    await check('chính sách (mọi pha): FB58/59/60 thất bại, không tính lượt, không cộng chuỗi, chạy tiếp; FB61 hẹn 24 giờ; CFG22 như CFG20', async () => {
+    await check('chính sách (mọi pha): FB58 thất bại, không tính lượt, không cộng chuỗi, chạy tiếp Page khác', async () => {
       for (const c of V.CODES) {
         for (const phase of ['before_send', 'in_flight', 'after_send']) {
           const p = await resolve(c.code, phase)
@@ -681,17 +548,7 @@ async function sqlChecks() {
           for (const [k, v] of Object.entries(expect)) assert.equal(p[k] == null ? null : String(p[k]), v, `${c.pub} ${phase} ${k}`)
         }
       }
-      const cfg22 = await resolve('err_media_video_too_large', 'before_send')
-      const cfg20 = await resolve('err_media_local_file_missing', 'before_send')
-      for (const k of ['target_effect', 'quota_effect', 'target_streak_effect', 'campaign_effect', 'run_effect', 'detail_mode', 'remaining_steps']) {
-        assert.equal(cfg22[k], cfg20[k], `CFG22 ${k}`)
-      }
-      // Block trả CFG20 khi tệp video không còn trên máy: chính sách chung có sẵn (V575), data về hàng đợi, tạm dừng chiến dịch.
-      assert.equal(await classify({ kind: 'block', code: 'err_media_local_file_missing', errorCode: 'err_media_local_file_missing', message: 'x' }),
-        'err_media_local_file_missing')
-      assert.equal(cfg20.target_effect, 'requeue')
-      const fb61 = await resolve('err_fb_page_reels_daily_limit', 'before_send')
-      assert.deepEqual([fb61.target_effect, String(fb61.requeue_after_minutes), fb61.campaign_effect], ['requeue_after', '1440', 'none'])
+      assert.deepEqual(V.CODES.map(c => c.pub), ['FB58'])
     })
 
     await check('tín hiệu block mang mã mới ra đúng mã (trước V719 thì không)', async () => {
@@ -710,7 +567,7 @@ async function sqlChecks() {
 
     await db.query(ROLLBACK)
     const restored = await dump()
-    await check('bản gỡ: block và bước về bản trước; 5 mã và chính sách nguồn v719 tắt, không xoá; knownCodes về như cũ; apply lại bị chặn vì mã đã có', async () => {
+    await check('bản gỡ: block và bước về bản trước; mã FB58 và chính sách nguồn v719 tắt, không xoá; knownCodes về như cũ; apply lại bị chặn vì mã đã có', async () => {
       for (const key of ['blocks', 'steps', 'settings']) assert.deepEqual(restored[key], before[key], key)
       assert.deepEqual(restored.auto_error.slice(before.auto_error.length).map(e => [e.error_code, e.is_active]), V.CODES.map(c => [c.code, false]))
       assert.deepEqual(restored.auto_outcome_policies.slice(before.auto_outcome_policies.length).map(p => [p.error_code, p.is_active]),
