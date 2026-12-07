@@ -153,8 +153,8 @@ bản V731; cũng nạp lại schema). Sau khi gỡ, lỗi cũ quay lại; tài 
 
 ## Giới hạn và việc chưa làm
 
-- Chat API vẫn trả nguyên mã lỗi DB cho các lỗi quyền khác khi thêm nhân viên (ví dụ `app_access_staff_limit` khi hết suất): chưa đổi
-  sang câu tiếng Việt, chưa được yêu cầu.
+- Chat API trả nguyên mã lỗi DB cho các lỗi quyền khác khi thêm nhân viên (ví dụ `app_access_staff_limit` khi hết suất): **đã sửa,
+  chưa deploy**. Câu lỗi Chat API (07/12/2026; người dùng: "Chạy đi" sau khi được hỏi có đổi sang câu tiếng Việt không): akaAgentChatApi nhánh `claude/kind-goodall-be68g5` (từ `dev` `f0d7b75`, commit `9bef4fe`, đã đẩy, chưa mở PR / deploy): `sendFailure` của `apps/chat-api/src/chatStaffManagementRoutes.ts` nhận mã `app_access_*` trong câu lỗi DB qua `appAccessErrorFromDatabase` (`appAccessRoutes.ts`, dùng chung bộ câu sẵn có của route quyền sử dụng) và trả `{ error: <mã>, message: <câu tiếng Việt> }`, vẫn HTTP 400 vì ChatWeb (`isStaleRecordError`) coi 404 / 409 lúc đang sửa là "bản ghi vừa bị thay đổi" và thay mất câu; lỗi khác giữ nguyên. Kiểm: typecheck, bài route mới (hỏng trên mã cũ), cả bộ vitest 3.803 đạt / 52 bỏ qua. ChatWeb không cần sửa (hiện `message`).
 - Tài khoản SMS tạo ở trạng thái tắt akaAgent không tự bật khi tổ chức mua gói SMS sau này; quản trị bật ở phần quyền sử dụng.
 - Hàm tính suất trước lệnh ghi mà không lấy khoá riêng của nhân viên. Nếu đúng lúc đó có lệnh khác thêm tài khoản SMS bật akaAgent cho
   cùng nhân viên làm hết suất, hàm kiểm quyền vẫn từ chối như trước V731 (không cấp quá suất).
