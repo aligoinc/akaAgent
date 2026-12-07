@@ -636,6 +636,7 @@ export default function App() {
                 setContentTemplateInitialChannel(initialChannel)
                 setShowContentTemplates(true)
               }}
+              onOpenDataPage={page => navigateFromReport({ kind: page })}
             />
           </div>
 

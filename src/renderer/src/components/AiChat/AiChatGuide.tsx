@@ -1,7 +1,8 @@
-import { CheckCircle2, CircleHelp, Clock, ExternalLink, PlayCircle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleHelp, Clock, ExternalLink, PlayCircle, RefreshCw } from 'lucide-react'
 import type { AiChatMessage, AiChatThread } from '../../../../shared/aiChat'
+import type { AiChatAnswerAttention } from '../../../../shared/aiChatAnswerKinds'
 import {
-  AI_CHAT_GUIDE_CONTROL_TTL_MS, aiChatGuideControlAvailable, aiChatGuideControlLabel, aiChatGuideControlLive, aiChatGuideControls, aiChatGuideResumeAt,
+  AI_CHAT_GUIDE_CONTROL_TTL_MS, aiChatGuideControlLive, aiChatGuideControlText, aiChatGuideControlUsable, aiChatGuideControls, aiChatGuideResumeAt,
   aiChatGuideVideo,
   type AiChatGuideControl, type AiChatGuideControlKind, type AiChatGuidePlatform
 } from '../../../../shared/aiChatGuide'
@@ -49,8 +50,8 @@ export function AiChatGuideControls({ message, thread, host, disabled, onRecheck
   onRecheck(): void
 }) {
   const campaign = host.campaign(thread)
-  const controls = aiChatGuideControls(message.answerJson)
-    .filter(control => host.supports(control.loai) && aiChatGuideControlAvailable(control.loai, 'desktop', campaign?.platform ?? null))
+  const all = aiChatGuideControls(message.answerJson)
+  const controls = all.filter(control => host.supports(control.loai) && aiChatGuideControlUsable(control, 'desktop', campaign?.platform ?? null))
   if (!controls.length || !campaign) return null
   const now = Date.now(), answered = answeredAtMs(message)
   if (now - answered > AI_CHAT_GUIDE_CONTROL_TTL_MS) {
@@ -62,11 +63,38 @@ export function AiChatGuideControls({ message, thread, host, disabled, onRecheck
   return <div className="ai-chat-guide-controls" role="group" aria-label="Xử lý ngay">
     {controls.map((control, index) => {
       const live = aiChatGuideControlLive(control.loai, answered, now, campaign.status)
-      return <button key={control.loai} type="button" className={index === 0 ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'} disabled={disabled || !live}
+      // Hai nút cùng loại (ví dụ hai trang `mo_trang`) cần khóa riêng.
+      return <button key={`${control.loai}:${all.indexOf(control)}`} type="button" className={index === 0 ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'} disabled={disabled || !live}
         title={live ? undefined : 'Chiến dịch đã đổi trạng thái nên bước này không còn cần nữa.'} onClick={() => host.run(control, thread)}>
-        {aiChatGuideControlLabel(control.loai, 'desktop')}
+        {aiChatGuideControlText(control, 'desktop')}
       </button>
     })}
+  </div>
+}
+
+/**
+ * Dòng "Cần chú ý" (đầu ra theo loại câu hỏi): điều đang chặn chiến dịch mà khách chưa hỏi, kèm tối đa một nút. Nút chỉ có ở câu trả
+ * lời mới nhất, trong hạn, đúng trạng thái và khi app đã nối lệnh, như các nút khác.
+ */
+export function AiChatGuideAttention({ attention, message, thread, host, live, disabled }: {
+  attention: AiChatAnswerAttention
+  message: AiChatMessage
+  thread: AiChatThread | null
+  host?: AiChatGuideHost
+  /** Câu trả lời mới nhất (chỉ câu đó có nút). */
+  live: boolean
+  disabled: boolean
+}) {
+  const campaign = live && host && thread ? host.campaign(thread) : null
+  const control = attention.dieu_khien
+  const usable = !!(control && campaign && thread && host?.supports(control.loai) && aiChatGuideControlUsable(control, 'desktop', campaign.platform)
+    && aiChatGuideControlLive(control.loai, answeredAtMs(message), Date.now(), campaign.status))
+  return <div className="ai-chat-attention" role="note">
+    <AlertTriangle size={14} aria-hidden="true" />
+    <div><strong>Cần chú ý</strong><span>{attention.noi_dung}</span></div>
+    {usable && control && <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => host!.run(control, thread!)}>
+      {aiChatGuideControlText(control, 'desktop')}
+    </button>}
   </div>
 }
 

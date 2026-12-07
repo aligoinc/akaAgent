@@ -6,12 +6,12 @@ import CampaignSupportTab from './CampaignSupportTab'
 import CampaignDiagnosticsTab from './CampaignDiagnosticsTab'
 import type { CampaignAssistantOpenRequest } from '../../../../shared/campaignSupport'
 import type { CampaignListItem } from '../../../../shared/types'
-import type { DiagnosticAction } from '../../../../shared/campaignDiagnostics'
+import type { CampaignPanelAction } from './CampaignPanel'
 import { useUiStore } from '../../stores/uiStore'
 import { aiChatUnreadCount, type AiChatThread } from '../../../../shared/aiChat'
 import { AiChatTab } from '../AiChat/AiChatTab'
 import type { AiChatGuideHost } from '../AiChat/AiChatGuide'
-import type { AiChatGuideControlKind } from '../../../../shared/aiChatGuide'
+import type { AiChatGuideControlKind, AiChatGuidePage } from '../../../../shared/aiChatGuide'
 import { useAiChatAttention } from '../AiChat/aiChatStore'
 
 interface LogPanelProps {
@@ -20,12 +20,14 @@ interface LogPanelProps {
   diagnosticsRevision?: number
   /** Hỏi đáp AI (V488) đang bật cho tài khoản này: tab Trợ lý mặc định là danh sách hội thoại. */
   aiChatEnabled?: boolean
-  onDiagnosticAction?: (campaign: CampaignListItem, action: DiagnosticAction) => void
+  onDiagnosticAction?: (campaign: CampaignListItem, action: CampaignPanelAction) => void
+  /** Nút "Mở trang" của Hỏi đáp chiến dịch: trang Chiến dịch mở đúng màn (Thông tin tài khoản, Nhóm data, Quét data, Mẫu nội dung, Nâng cấp). */
+  onOpenPage?: (page: AiChatGuidePage, campaign: CampaignListItem) => void
 }
 
 type LogPanelTab = 'progress' | 'assistant'
 
-export default function LogPanel({ assistantOpenRequest, isActive = true, diagnosticsRevision = 0, aiChatEnabled = false, onDiagnosticAction }: LogPanelProps) {
+export default function LogPanel({ assistantOpenRequest, isActive = true, diagnosticsRevision = 0, aiChatEnabled = false, onDiagnosticAction, onOpenPage }: LogPanelProps) {
   const { logs, addLog, clearLogs, campaigns, accounts } = useCampaignStore()
   const [activeTab, setActiveTab] = useState<LogPanelTab>('progress')
   const [filterAccountId, setFilterAccountId] = useState<number | null>(null)
@@ -72,8 +74,11 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
   // Điều khiển của Hỏi đáp chiến dịch: dùng lại đúng các lệnh sẵn có (tiếp tục / tạm dừng qua store, mở form qua onDiagnosticAction).
   // Sửa chiến dịch, nhân bản và tạo chiến dịch hủy lời mời chưa nối trên Desktop: khách làm theo các bước bằng chữ.
   const guideHost = useMemo<AiChatGuideHost>(() => {
-    const ACTIONS: Partial<Record<AiChatGuideControlKind, DiagnosticAction>> = {
-      dang_nhap_lai: 'login', lich_chay: 'schedule', chay_ngay: 'schedule', gioi_han: 'limits', trang_thai_hanh_dong: 'accountActions', them_data: 'importData', xuat_excel: 'results'
+    // Đầu ra theo loại câu hỏi (07/12/2026): "Xem báo cáo" mở tab Báo cáo, "Xem kết quả chạy" tab Kết quả chạy (chưa lọc sẵn theo `loc`,
+    // như Web), "Sửa nội dung" form sửa nhanh nội dung, "Cho tài khoản chạy tiếp" form Cài đặt tài khoản (bật lại tài khoản).
+    const ACTIONS: Partial<Record<AiChatGuideControlKind, CampaignPanelAction>> = {
+      dang_nhap_lai: 'login', lich_chay: 'schedule', chay_ngay: 'schedule', gioi_han: 'limits', trang_thai_hanh_dong: 'accountActions', them_data: 'importData', xuat_excel: 'results',
+      xem_bao_cao: 'report', xem_ket_qua: 'results', noi_dung: 'content', tai_khoan_chay_tiep: 'account'
     }
     const find = (id: number | null) => id === null ? null : useCampaignStore.getState().campaigns.find(row => row.id === id) ?? null
     const setStatus = async (id: number, status: 'chờ xử lý' | 'tạm dừng') => {
@@ -89,7 +94,8 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
         const platform = type === 'zalo' ? (account?.isZaloServer && !account.isZaloShowWeb ? 'zalo' : 'zalo-desktop') : type === 'sms' || type === 'facebook' || type === 'email' ? type : null
         return { status: campaign.status, platform }
       },
-      supports: kind => kind === 'tiep_tuc' || kind === 'tam_dung_chien_dich_khac' || (!!onDiagnosticAction && kind in ACTIONS),
+      supports: kind => kind === 'tiep_tuc' || kind === 'tam_dung_chien_dich_khac' || kind === 'tam_dung' || (kind === 'mo_trang' && !!onOpenPage)
+        || (!!onDiagnosticAction && kind in ACTIONS),
       run: (control, thread) => {
         const campaign = find(thread.campaignId)
         if (!campaign) { useUiStore.getState().showAlert('Không còn thấy chiến dịch này trong danh sách.', 'info'); return }
@@ -107,11 +113,21 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
             { title: 'Tạm dừng chiến dịch đang giữ tài khoản', confirmText: 'Tạm dừng' })
           return
         }
+        if (control.loai === 'tam_dung') {
+          if (!['chờ xử lý', 'đang chạy'].includes(campaign.status)) {
+            useUiStore.getState().showAlert(`Chiến dịch "${campaign.name}" không còn chạy.`, 'info')
+            return
+          }
+          useUiStore.getState().showConfirm(`Dừng chiến dịch "${campaign.name}"? Bấm "Tiếp tục chạy" khi muốn chạy lại.`, () => setStatus(campaign.id, 'tạm dừng'),
+            { title: 'Dừng chiến dịch', confirmText: 'Dừng chiến dịch' })
+          return
+        }
+        if (control.loai === 'mo_trang') { onOpenPage?.(control.gia_tri.trang, campaign); return }
         const action = ACTIONS[control.loai]
         if (action) onDiagnosticAction?.(campaign, action)
       }
     }
-  }, [onDiagnosticAction])
+  }, [onDiagnosticAction, onOpenPage])
   const diagnosticAccount = accounts.find(account => account.id === assistantCampaign?.accountId)
   const diagnosticCampaignStatus = campaigns.find(campaign => campaign.id === assistantCampaignId)?.status
   const handleDiagnosticResume = async () => {
