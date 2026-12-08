@@ -1,4 +1,4 @@
-# V734: đăng nhóm, giới hạn tần suất bằng tiếng Anh ra FB02
+# V735: đăng nhóm, giới hạn tần suất bằng tiếng Anh ra FB02
 
 Câu 11890 của hộp thư lỗi (FB42 "Form đăng bài chưa đóng"), đo lại sau V703 ngày 08/12/2026. Anh bảo "Làm cả hai" (sửa câu tiếng Anh, xin ảnh tổ chức 1421 / 215).
 
@@ -16,13 +16,13 @@ FB02 (chính sách 25, không đổi): tạm dừng chiến dịch ngay với c�
 
 ## Sửa
 
-`migrations/migration_v734_engine_facebook_group_post_frequency_english.sql`, sinh bằng `node scripts/build-v734-sql.cjs` (nguồn kiểm `scripts/fixtures/engine-v2-facebook/v734-live-20261208.json`). Chỉ dữ liệu, không DDL.
+`migrations/migration_v735_engine_facebook_group_post_frequency_english.sql`, sinh bằng `node scripts/build-v735-sql.cjs` (nguồn kiểm `scripts/fixtures/engine-v2-facebook/v735-live-20261208.json`). Chỉ dữ liệu, không DDL.
 
 - Element `GroupPostFrequencyLimitNotice` (1823): thêm `or contains(., 'We limit how often you can post')` bên cạnh câu tiếng Việt. Vẫn chỉ trong hộp thoại / form, bỏ ô soạn. XPath md5 `8826e833…` → `dddb59c0…`.
 - Không đổi block 2871 (md5 `9345a22b…`), không đổi `GroupPostFrequencyLimitError` (1710: khớp cả trang và còn 6 block comment đọc), không đổi mã / chính sách / dấu hiệu.
 - Block 2871 thấy chữ 2 vòng liền (khoảng 0,5 giây sau khi chữ hiện) thì báo FB02, như câu tiếng Việt từ V673.
 
-Gỡ: `migrations/rollback_v734_engine_facebook_group_post_frequency_english.sql` (chỉ chạy khi element đang đúng bản V734).
+Gỡ: `migrations/rollback_v735_engine_facebook_group_post_frequency_english.sql` (chỉ chạy khi element đang đúng bản V735).
 
 ## Khi nào có hiệu lực
 
@@ -30,7 +30,7 @@ App Desktop nạp toàn bộ element một lần rồi giữ trong bộ nhớ (`
 
 ## Kiểm
 
-`CHAT_REPO=<thư mục có node_modules/pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v734-smoke.cjs` (thêm `V734_DOMS=<thư mục DOM thật>`):
+`CHAT_REPO=<thư mục có node_modules/pg> CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v735-smoke.cjs` (thêm `V735_DOMS=<thư mục DOM thật>`):
 
 - SQL (PostgreSQL 17, DB như production sau V703): chỉ element 1823 đổi, không apply lại được, bản gỡ trả về như cũ. 5/5.
 - Chromium, chạy nguyên code block 2871 production: câu tiếng Anh trong hộp → FB02 sau 3,5 giây (bản cũ FB42 ở giây 60); câu tiếng Việt giữ như V673; câu tiếng Anh khách tự gõ trong bài hoặc ở bài khác trên trang không bị nhận nhầm.

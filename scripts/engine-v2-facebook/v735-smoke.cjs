@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Kiểm V734 (đăng nhóm: element GroupPostFrequencyLimitNotice nhận thêm câu giới hạn tần suất tiếng Anh; câu 11890 của hộp thư lỗi, 08/12/2026),
+// Kiểm V735 (đăng nhóm: element GroupPostFrequencyLimitNotice nhận thêm câu giới hạn tần suất tiếng Anh; câu 11890 của hộp thư lỗi, 08/12/2026),
 // không chạm DB thật:
 //   CHAT_REPO=<thư mục có node_modules/pg> CHROMIUM_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" LC_ALL=C \
-//     node scripts/engine-v2-facebook/v734-smoke.cjs
-//   (V734_ONLY=sql|chromium chạy một phần; V734_DOMS=<thư mục .html giải nén từ DOM lỗi thật> chạy thêm block trên các DOM đó, không đưa vào repo)
+//     node scripts/engine-v2-facebook/v735-smoke.cjs
+//   (V735_ONLY=sql|chromium chạy một phần; V735_DOMS=<thư mục .html giải nén từ DOM lỗi thật> chạy thêm block trên các DOM đó, không đưa vào repo)
 // 1. PostgreSQL 17 cục bộ: DB engine như production sau V703 (bootstrap + V556–V559, V563, V575, V591, V597, V673, V703 nguyên văn); chạy nguyên văn
 //    migration: chỉ XPath + mô tả element GroupPostFrequencyLimitNotice đổi, mọi element / block / bước / dấu hiệu / mã / chính sách khác giữ
 //    nguyên, không apply lại được, bản gỡ trả về như cũ.
@@ -15,10 +15,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { startCluster } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 const { buildFacebookFixture, applyFacebookMigrations, FACEBOOK_POLICY_MIGRATIONS, applyV563, applyV575, applyV591, applyV597, readMigration } = require('./fixture.cjs')
-const V = require('../build-v734-sql.cjs')
+const V = require('../build-v735-sql.cjs')
 const V703 = require('../build-v703-sql.cjs')
 
-const PORT = Number(process.env.ENGINE_FB_V734_PORT || 55734)
+const PORT = Number(process.env.ENGINE_FB_V735_PORT || 55735)
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 const MIGRATION = readMigration(`${V.NAME}.sql`)
 const ROLLBACK = readMigration(`${V.ROLLBACK_NAME}.sql`)
@@ -53,7 +53,7 @@ async function dump(db) {
 }
 
 async function sqlChecks() {
-  const cluster = startCluster({ port: PORT, label: 'aka-fb-v734-', timeoutMs: 600_000 })
+  const cluster = startCluster({ port: PORT, label: 'aka-fb-v735-', timeoutMs: 600_000 })
   const db = await cluster.connect()
   try {
     await buildFacebookFixture(db)
@@ -87,7 +87,7 @@ async function sqlChecks() {
     })
 
     const before = await dump(db)
-    await check('bản gỡ từ chối khi V734 chưa apply', async () => { await rejects(db, ROLLBACK, /Gỡ V734: element GroupPostFrequencyLimitNotice khác bản V734/) })
+    await check('bản gỡ từ chối khi V735 chưa apply', async () => { await rejects(db, ROLLBACK, /Gỡ V735: element GroupPostFrequencyLimitNotice khác bản V735/) })
 
     await db.query(MIGRATION)
     const after = await dump(db)
@@ -99,21 +99,21 @@ async function sqlChecks() {
       assert.equal(md5(after.auto_elements.find(e => e.name === V.OLD.name).xpath), V.NEW_MD5)
     })
 
-    await check('apply lần hai bị từ chối (element đã khác bản đã đọc); sổ migration có V734 cũng bị từ chối; block 2871 khác bản đã đọc bị từ chối', async () => {
-      await rejects(db, MIGRATION, /V734: element GroupPostFrequencyLimitNotice khác bản đã đọc/)
+    await check('apply lần hai bị từ chối (element đã khác bản đã đọc); sổ migration có V735 cũng bị từ chối; block 2871 khác bản đã đọc bị từ chối', async () => {
+      await rejects(db, MIGRATION, /V735: element GroupPostFrequencyLimitNotice khác bản đã đọc/)
       await db.query(ROLLBACK)
       await db.query(`INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('20261208999997', '${V.NAME}')`)
-      await rejects(db, MIGRATION, /V734: sổ migration đã có/)
+      await rejects(db, MIGRATION, /V735: sổ migration đã có/)
       await db.query(`DELETE FROM supabase_migrations.schema_migrations WHERE version = '20261208999997'`)
       await db.query(`UPDATE public.auto_blocks SET code = code || ' ' WHERE id = $1`, [V.BLOCK.id])
-      await rejects(db, MIGRATION, /V734: block 2871 khác bản đã đọc/)
+      await rejects(db, MIGRATION, /V735: block 2871 khác bản đã đọc/)
       await db.query(`UPDATE public.auto_blocks SET code = left(code, length(code) - 1) WHERE id = $1`, [V.BLOCK.id])
       await db.query(MIGRATION)
     })
 
     await db.query(ROLLBACK)
     const restored = await dump(db)
-    await check('bản gỡ: mọi thứ về đúng như trước V734', async () => {
+    await check('bản gỡ: mọi thứ về đúng như trước V735', async () => {
       for (const key of Object.keys(before)) assert.deepEqual(restored[key], before[key], key)
     })
   } finally {
@@ -224,12 +224,12 @@ async function chromiumChecks() {
         const o = await runOld(V703.NEW_CODE, kase)
         const n = await runNew(V703.NEW_CODE, kase)
         assert.deepEqual([o.result, o.at], kase.expectOld, 'element cũ (đang chạy)')
-        assert.deepEqual([n.result, n.at], kase.expectNew, 'element V734')
+        assert.deepEqual([n.result, n.at], kase.expectNew, 'element V735')
         if (n.result === FB02_MSG) assert.deepEqual([n.vars.groupPostFrequencyLimitError, n.vars.groupPostSubmitted], [true, false])
       })
     }
 
-    const dir = process.env.V734_DOMS
+    const dir = process.env.V735_DOMS
     if (dir) {
       // DOM thật của lượt lỗi (giải nén ở scratchpad, có dữ liệu khách nên không đưa vào repo). Không có CSS của Facebook nên mọi phần tử đều hiện.
       const summary = {}
@@ -254,7 +254,7 @@ async function chromiumChecks() {
 }
 
 async function main() {
-  const only = process.env.V734_ONLY
+  const only = process.env.V735_ONLY
   if (!only || only === 'sql') await sqlChecks()
   if (!only || only === 'chromium') await chromiumChecks()
   console.log(`\n${passed} đạt, ${failed} lỗi (md5 migration ${md5(MIGRATION)})`)

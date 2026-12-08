@@ -1,5 +1,5 @@
--- Gỡ migration_v734_engine_facebook_group_post_frequency_english: trả XPath và mô tả element GroupPostFrequencyLimitNotice về bản trước V734 (chỉ câu tiếng Việt). Chỉ chạy khi element đang đúng bản
--- V734 (đã ai sửa sau V734 thì dừng, không ghi đè). Sinh bằng scripts/build-v734-sql.cjs.
+-- Gỡ migration_v735_engine_facebook_group_post_frequency_english: trả XPath và mô tả element GroupPostFrequencyLimitNotice về bản trước V735 (chỉ câu tiếng Việt). Chỉ chạy khi element đang đúng bản
+-- V735 (đã ai sửa sau V735 thì dừng, không ghi đè). Sinh bằng scripts/build-v735-sql.cjs.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '60s';
@@ -7,7 +7,7 @@ SET LOCAL statement_timeout = '60s';
 DO $pre$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.auto_elements WHERE name = 'GroupPostFrequencyLimitNotice' AND md5(xpath) = 'dddb59c074c390f10c88c8e33acbfe92') THEN
-    RAISE EXCEPTION 'Gỡ V734: element GroupPostFrequencyLimitNotice khác bản V734 (md5 XPath dddb59c074c390f10c88c8e33acbfe92)';
+    RAISE EXCEPTION 'Gỡ V735: element GroupPostFrequencyLimitNotice khác bản V735 (md5 XPath dddb59c074c390f10c88c8e33acbfe92)';
   END IF;
 END $pre$;
 
@@ -20,7 +20,7 @@ UPDATE public.auto_elements
 DO $post$
 BEGIN
   IF (SELECT md5(xpath) FROM public.auto_elements WHERE name = 'GroupPostFrequencyLimitNotice') IS DISTINCT FROM '8826e8339e483da28ba74ce958bfbef3' THEN
-    RAISE EXCEPTION 'Gỡ V734 postflight: XPath element GroupPostFrequencyLimitNotice không về md5 8826e8339e483da28ba74ce958bfbef3';
+    RAISE EXCEPTION 'Gỡ V735 postflight: XPath element GroupPostFrequencyLimitNotice không về md5 8826e8339e483da28ba74ce958bfbef3';
   END IF;
 END $post$;
 COMMIT;
