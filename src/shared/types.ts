@@ -571,6 +571,8 @@ export interface NewsfeedMessageRequestRule {
 export interface CampaignExtraSettings {
   /** Quét data website (V618, docs/WEB_DATA_SCAN_PLAN.md): cài đặt của ba loại chiến dịch Tìm data website. */
   webScan?: import('./webScan').WebScanCampaignSettings
+  /** Đăng tin BĐS (V738): trang, nhóm lưu, mã tin gốc, phần sửa riêng và cài đặt đăng của chiến dịch (nội dung tin ở auto_listing_posts). */
+  listingPost?: import('./listingPost').ListingCampaignSettings
   facebookRestBrowse?: import('./facebookRestBrowse').FacebookRestBrowseSettings
   zaloSendExclusionsByAccountId?: SendExclusionsByAccount
   runAsPage?: boolean             // Facebook: một Page quản lý cho toàn bộ lượt chạy

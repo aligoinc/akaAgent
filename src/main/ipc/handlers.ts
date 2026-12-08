@@ -86,6 +86,7 @@ import { registerKeywordBotHandlers } from './handlers/keywordBotHandlers'
 import { registerCampaignSheetSyncHandlers } from './handlers/campaignSheetSyncHandlers'
 import { registerEngineErrorReviewHandlers } from './handlers/engineErrorReviewHandlers'
 import { registerAiChatHandlers } from './handlers/aiChatHandlers'
+import { registerListingPostHandlers } from './handlers/listingPostHandlers'
 import { registerCampaignResultGroupsHandlers } from './handlers/campaignResultGroupsHandlers'
 import { emitAutomationUpdated, registerAutomationHandlers } from './handlers/automationHandlers'
 import {
@@ -204,6 +205,7 @@ export function registerIpcHandlers(
   registerCampaignTypeVisibilityHandlers(mainWindow)
   registerNotificationCenterHandlers(mainWindow)
   registerAiChatHandlers(mainWindow)
+  registerListingPostHandlers(mainWindow)
   registerCampaignResultGroupsHandlers(mainWindow)
   registerAffPartnerHandlers(mainWindow)
   registerEmailPromptHandlers(mainWindow)

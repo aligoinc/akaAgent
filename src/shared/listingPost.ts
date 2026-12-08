@@ -1055,3 +1055,110 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
   }
   return Array.from(out.values()).sort((a, b) => Number(b.blocking) - Number(a.blocking))
 }
+
+// ---------------------------------------------------------------------------
+// Kênh IPC của form Đăng tin BĐS và ngữ cảnh gửi AI
+
+export const LISTING_POST_IPC = 'listing-post:call'
+export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn'] as const
+export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
+export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
+
+export function isListingPostIpcAction(value: unknown): value is ListingPostIpcAction {
+  return typeof value === 'string' && (LISTING_POST_IPC_ACTIONS as readonly string[]).includes(value)
+}
+
+export interface ListingPostAccess {
+  enabled: boolean
+  limits: ListingPostLimits
+  specs: Partial<Record<ListingSite, ListingSiteSpec>>
+}
+
+export interface ListingSaveSchedule { mode: 'now' | 'at'; at?: string | null }
+
+export interface ListingSaveRequest {
+  /** Mã của lần bấm Lưu; bấm Lưu lại sau khi lưu dở dùng lại mã cũ để không tạo trùng. */
+  requestId: string
+  groupId: string
+  draft: ListingDraft
+  targets: ListingTarget[]
+  overrides: Partial<Record<ListingSite, ListingSiteOverrides>>
+  settings: Partial<Record<ListingSite, ListingSiteSettings>>
+  schedule: ListingSaveSchedule
+}
+
+export interface ListingSaveResult {
+  listingPostId: number
+  groupId: string
+  campaigns: Array<{ campaignId: number; accountId: number; site: ListingSite; created: boolean }>
+}
+
+export interface ListingAiSource { name: string; text: string }
+export interface ListingAiImage { name: string; dataUrl: string }
+
+export interface ListingAiTurnRequest {
+  draft: ListingDraft
+  sites: ListingSite[]
+  photoCount: number
+  answered: Array<{ question: string; answer: string }>
+  /** Điều khách vừa nhắn (có thể rỗng khi chỉ trả lời nút / kiểm trước khi lưu). */
+  message: string
+  sources: ListingAiSource[]
+  images: ListingAiImage[]
+  /** Lỗi bộ kiểm của code (theo trang) tại lúc gửi. */
+  issues: Array<{ site: ListingSite; field: string; message: string }>
+}
+
+export interface ListingAiTurnResult {
+  read: ListingReadAiResult | null
+  coordinator: ListingCoordinatorAiResult
+}
+
+export const LISTING_AI_MAX_IMAGES_PER_CALL = 5
+export const LISTING_AI_MAX_IMAGES_PER_TURN = 15
+export const LISTING_AI_MAX_SOURCE_CHARS = 30_000
+
+/** Yêu cầu của một trang gửi cho AI điều phối: ô tin gốc trang bắt buộc (theo tin hiện tại), độ dài tiêu đề / mô tả, số ảnh. */
+export function listingSiteRequirements(draft: ListingDraft, spec: ListingSiteSpec) {
+  const fields = activeSiteFields(draft, spec)
+  const required = new Set<string>()
+  for (const field of fields) if (field.required && field.from) required.add(field.from)
+  for (const rule of spec.requireOneOf || []) {
+    const groups = rule.groups.map(group => group.map(key => spec.fields.find(item => item.key === key)?.from).filter(Boolean).join(' + '))
+    required.add(`${rule.label}: một trong (${groups.join(') hoặc (')})`)
+  }
+  const title = fields.find(field => field.from === 'title')
+  const description = fields.find(field => field.from === 'description')
+  return {
+    site: spec.site,
+    required: Array.from(required),
+    titleMin: title?.min ?? 0,
+    titleMax: title?.max ?? null,
+    descriptionMin: description?.min ?? 0,
+    descriptionMax: description?.max ?? null,
+    photosMin: spec.photos.min
+  }
+}
+
+/** Tin gốc gửi AI điều phối: giá trị + loại nguồn (không kèm đoạn gốc dài). */
+export function listingFieldsForAi(draft: ListingDraft): Record<string, { value: string | number; source: ListingSourceKind }> {
+  const out: Record<string, { value: string | number; source: ListingSourceKind }> = {}
+  for (const key of LISTING_FIELD_KEYS) {
+    const state = draft.fields[key]
+    if (state) out[key] = { value: LISTING_FIELDS[key].kind === 'enum' ? formatListingValue(key, state.value) : state.value, source: state.source.kind }
+  }
+  return out
+}
+
+/** Kết quả AI đọc → chỉ giữ dữ kiện có ô hợp lệ và ảnh trong phạm vi. */
+export function normalizeReadResult(raw: ListingReadAiResult, imageCount: number, indexOffset = 0): ListingReadAiResult {
+  return {
+    facts: (raw.facts || []).filter(fact => isListingFieldKey(fact.field) && fact.field !== 'title' && fact.field !== 'description'
+      && String(fact.value || '').trim()).slice(0, 80).map(fact => ({
+      field: fact.field, value: String(fact.value).slice(0, 300), source: String(fact.source || '').slice(0, 120), quote: String(fact.quote || '').slice(0, 300)
+    })),
+    images: (raw.images || []).filter(image => Number.isInteger(image.index) && image.index >= 1 && image.index <= imageCount
+      && (LISTING_IMAGE_KINDS as readonly string[]).includes(image.kind)).map(image => ({ index: image.index + indexOffset, kind: image.kind, note: String(image.note || '').slice(0, 120) })),
+    notListing: raw.notListing === true
+  }
+}

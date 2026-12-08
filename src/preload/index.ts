@@ -66,6 +66,7 @@ import { groupSharingAPI } from './groupSharingBridge'
 import { dataGroupExternalSyncAPI } from './dataGroupExternalSyncBridge'
 import type { CampaignActionUsage } from '../shared/types'
 import { AI_CHAT_IPC, type AiChatDesktopAction, type AiChatIpcResult } from '../shared/aiChatDesktop'
+import { LISTING_POST_IPC, type ListingPostIpcAction, type ListingPostIpcResult } from '../shared/listingPost'
 import type { AiChatImageUpload } from '../shared/aiChat'
 import { AFF_PARTNER_IPC, type AffPartnerIpcResult, type AffPartnerOpenPortalResult } from '../shared/affPartnerDesktop'
 import type { AffPartnerResponse } from '../shared/affPartner'
@@ -294,6 +295,10 @@ const electronAPI = {
 
   aiChatCall: (action: AiChatDesktopAction, payload: Record<string, unknown>): Promise<AiChatIpcResult> =>
     ipcRenderer.invoke(AI_CHAT_IPC.call, action, payload),
+
+  // Form Đăng tin BĐS (V738): tin gốc, nháp, lưu nhóm chiến dịch, AI nhập liệu.
+  listingPostCall: (action: ListingPostIpcAction, payload?: Record<string, unknown>): Promise<ListingPostIpcResult> =>
+    ipcRenderer.invoke(LISTING_POST_IPC, action, payload ?? {}),
 
   // Ảnh đính kèm câu hỏi của Hỏi đáp AI: tiến trình chính cất ảnh vào kho media rồi trả URL.
   aiChatUploadImage: (image: AiChatImageUpload): Promise<AiChatIpcResult> =>
