@@ -1,0 +1,41 @@
+{
+  "migration": "migration_v737_engine_facebook_upload_while_posting_unknown",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "Mở PR và apply (08/12/2026)",
+  "pr": "https://github.com/aligoinc/akaAgent/pull/954",
+  "applied_at_utc": "2026-12-08T04:37:51Z",
+  "applied_at_vn": "2026-12-08 11:37:51",
+  "ledger_version": "20261208043749",
+  "file_md5": "a241c2d8a2b22f1d6121ad19c2145351",
+  "ledger_statements_md5": "a241c2d8a2b22f1d6121ad19c2145351",
+  "method": "supabase db query --linked -f (file bọc bằng scripts/make-migration-ledger-apply.cjs, dòng sổ trong cùng giao dịch)",
+  "dry_run": "08/12 ~11:3x VN: nguyên văn migration trong giao dịch kết thúc ROLLBACK, qua mọi chốt kiểm (dòng chính sách thử mang id 597); sau đó production vẫn FB56 lớp transient, không dòng source v737",
+  "before": {
+    "auto_error_200_fb56_error_class": "transient",
+    "policies_source_v737": 0,
+    "fb56_fb_post_group_after_send_policy_ids": [149, 537, 121],
+    "unk01_fb_post_group_in_flight_policy_ids": [142, 107, 121]
+  },
+  "after": {
+    "auto_error_200_fb56_error_class": "unknown_delivery",
+    "auto_error_200_updated_at": "2026-12-08T04:37:51.42299+00:00",
+    "new_policy": {
+      "id": 598,
+      "error_code": "err_engine_unknown_delivery",
+      "action_code": "fb_post_group",
+      "log_template": "Chưa xác nhận được bài đã lên nhóm này, không đăng lại để tránh trùng",
+      "source": "v737"
+    },
+    "fb56_fb_post_group_after_send_policy_ids": [142, 537, 121],
+    "fb56_fb_post_group_after_send_other_fields": "detail_status_id 21, quota count, target complete, campaign none: như trước",
+    "unk01_fb_post_group_in_flight_policy_ids": [142, 107, 598, 121],
+    "unk01_zalo_message_stranger_in_flight_policy_ids": [142, 107, 202, 121],
+    "policy_lint_rows": 4
+  },
+  "edge_logs_04_33_to_04_39_utc": "0 lỗi 5xx, 0 lỗi 503, p50 48–49 ms như trước apply",
+  "notes": [
+    "Chỉ dữ liệu, không DDL, không nạp lại schema PostgREST.",
+    "Có hiệu lực ngay với mọi bản Desktop >= 9.9.0 ở lượt báo kết quả kế tiếp (report_v1 đọc lớp mã mỗi lần).",
+    "Không apply lại. Gỡ: migrations/rollback_v737_engine_facebook_upload_while_posting_unknown.sql (trả lớp transient, tắt dòng chính sách 598)."
+  ]
+}

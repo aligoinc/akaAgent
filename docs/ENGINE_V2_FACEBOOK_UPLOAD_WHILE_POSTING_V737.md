@@ -1,7 +1,9 @@
 # V737: đăng nhóm ra FB56 ("bài có thể đã lên nhóm") thì nhóm chia sẻ kèm đóng "không rõ đã đăng", không đăng lại
 
-**Tình trạng:** chưa apply, chưa merge. Nhánh `claude/fb56-share-unknown`. Phần kiểm trước (preflight) đã chạy trên production trong giao dịch chỉ đọc
-11:4x VN 08/12/2026: qua.
+**Tình trạng:** **đã apply akachat 11:37:51 VN 08/12/2026** theo yêu cầu ("Mở PR và apply"; sổ `20261208043749`, md5 sổ = file `a241c2d8…`, không
+apply lại; FB56 lớp `unknown_delivery`, dòng chính sách mới id 598; 0 lỗi 5xx quanh lúc apply;
+[biên nhận](../migrations/snapshots/engine-facebook-v737/apply-receipt.json)). Trước đó chạy nguyên văn migration trên production trong giao dịch kết
+thúc ROLLBACK: qua mọi chốt kiểm. Nhánh `claude/fb56-share-unknown`, [PR #954](https://github.com/aligoinc/akaAgent/pull/954) vào `dev_3`, chưa merge.
 
 Tìm ra khi xử lý câu 42392 của hộp thư lỗi (V736). Anh chốt 08/12/2026 qua hộp chọn: "Đóng như FB30", câu mới cho Đăng bài, để nguyên 3 nhóm đang chờ.
 
@@ -63,8 +65,8 @@ mã này). Chỉ mục chống gửi lặp chỉ lấy `operationState = committ
 
 ## Triển khai
 
-Apply được bất kỳ lúc nào (chỉ dữ liệu, không nạp lại schema): `scripts/make-migration-ledger-apply.cjs` rồi `supabase db query --linked -f`. Có hiệu lực
-ngay với mọi bản Desktop ≥ 9.9.0 ở lượt báo kết quả kế tiếp (report_v1 đọc lớp mã mỗi lần).
+Đã apply 11:37:51 VN 08/12/2026 bằng `scripts/make-migration-ledger-apply.cjs` rồi `supabase db query --linked -f` (chỉ dữ liệu, không nạp lại schema).
+Có hiệu lực ngay với mọi bản Desktop ≥ 9.9.0 ở lượt báo kết quả kế tiếp (report_v1 đọc lớp mã mỗi lần).
 
 Theo dõi sau apply: `auto_engine_outcomes` mã FB56 có `delivery_state = 'unknown'`; nhóm chia sẻ cùng lease ra `err_engine_unknown_delivery`, không còn
 `err_engine_interrupted_before_send` sau FB56.
