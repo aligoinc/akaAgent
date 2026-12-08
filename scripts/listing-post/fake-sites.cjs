@@ -739,4 +739,278 @@ const GULAND_LOGIN = `<!doctype html><html><head><meta charset="utf-8"><title>Đ
 <form><input type="text" name="phone"><input type="password" name="password"><button>Đăng nhập</button></form></body></html>`
 const GULAND_POSTED = `<!doctype html><html><head><meta charset="utf-8"><title>Tin đã đăng | Guland</title></head><body><h1>Tin đã đăng</h1></body></html>`
 
-module.exports = { batdongsan, nhatot, alonhadat, cafeland, cafelandResult, CAFELAND_LOGIN, BATDONGSAN_DONE, NHATOT_DONE, guland, GULAND_LOGIN, GULAND_POSTED }
+
+// Mua Bán (muaban.net/dang-tin) giả theo trang thật 08/12/2026: React, nội dung đang nhập ở localStorage "mbn_posting_classified" (.record), ô
+// chọn là khối #<tên ô> (ô ẩn + .value + một nút: trống thì mở hộp chọn, có giá trị thì xoá), hộp chọn .modal-content (h6 / h3, div > p), danh
+// sách tải sau khi mở, ô chữ / số ghi vào bản nháp khi rời ô (số lẻ dấu phẩy), tên đường có danh sách của quận + "Thêm tên đường" (gửi tên đường
+// mới lên máy chủ: bài kiểm đếm số lần gọi), "Tiếp tục" bước 1 tạo tin (POST /listing/v1/classifieds) rồi hiện bước 2 "Chọn dịch vụ".
+// cfg: login (chưa đăng nhập), contact (false = thiếu liên hệ), restore (có tin đang nhập dở), loadError (danh sách phường không về), noStreet,
+// photoFail (ảnh thứ 2 lỗi), step2 ('noFree' = không có Tin miễn phí), freePrice (giá Tin miễn phí khác 0).
+function mbPage(cfg) {
+  const KEY = 'mbn_posting_classified'
+  const $ = sel => document.querySelector(sel)
+  const rec = () => { try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); return r && r.record ? r.record : {} } catch (e) { return {} } }
+  const save = r => localStorage.setItem(KEY, JSON.stringify({ record: r }))
+  const setRec = (k, v) => { const r = rec(); if (v === undefined || v === null || v === '') delete r[k]; else r[k] = v; save(r) }
+  const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().trim()
+  if (cfg.login) localStorage.removeItem('token'); else localStorage.setItem('token', JSON.stringify('tok-fake'))
+  if (cfg.restore) save({ title: 'Tin cũ đang nhập dở' }); else localStorage.removeItem(KEY)
+  const CITY = [['30', 'TP.HCM'], ['24', 'Hà Nội'], ['15', 'Bình Dương']]
+  const DISTRICT = { 30: [['372', 'Quận 7'], ['363', 'Quận 1'], ['380', 'TP. Thủ Đức - Quận 2']], 24: [['290', 'Quận Cầu Giấy'], ['291', 'Quận Đống Đa']], 15: [['200', 'TP. Thủ Dầu Một']] }
+  const WARD = { 372: [['11012', 'Phường Tân Phong'], ['11013', 'Phường Tân Hưng'], ['11014', 'Phường Tân Kiểng']], 290: [['3923', 'Phường Dịch Vọng'], ['3924', 'Phường Dịch Vọng Hậu']], 363: [['10901', 'Phường Bến Nghé']] }
+  const MERGE = { 11012: ['11009', 'Phường Tân Hưng, TP.HCM'], 3923: ['16206', 'Phường Cầu Giấy, Hà Nội'] }
+  const STREETS = { 372: [['86002', 'Nguyễn Thị Thập'], ['86003', 'Nguyễn Văn Linh'], ['86004', 'Huỳnh Tấn Phát']], 290: [['12751', 'Trần Duy Hưng'], ['12752', 'Xuân Thủy']] }
+  if (cfg.noStreet) STREETS[372] = STREETS[372].slice(1)
+  const CATS = { 'Bất động sản': { 'Mua bán': [['169', 'Nhà'], ['170', 'Căn hộ'], ['171', 'Đất']],
+    'Cho thuê': [['45', 'Nhà'], ['46', 'Căn hộ'], ['47', 'Nhà trọ, phòng trọ'], ['48', 'Văn phòng, mặt bằng'], ['49', 'Nhà xưởng, kho, đất']] }, 'Xe cộ': {}, 'Việc làm': {} }
+  const NHA_TYPES = [['2521', 'Biệt thự'], ['2522', 'Nhà hẻm ngõ'], ['2523', 'Nhà mặt tiền']]
+  const SUBTYPE = { 169: NHA_TYPES, 45: NHA_TYPES, 171: [['2532', 'Đất nông nghiệp'], ['2531', 'Đất thổ cư'], ['2533', 'Đất dự án']],
+    170: [['2526', 'Officetel'], ['2527', 'Tập thể, cư xá'], ['2528', 'Căn hộ dịch vụ, mini'], ['2530', 'Penthouse'], ['2529', 'Chung cư']],
+    46: [['2527', 'Tập thể, cư xá'], ['2528', 'Căn hộ dịch vụ, mini'], ['2530', 'Penthouse'], ['2529', 'Chung cư']] }
+  const LEGAL = [['401', 'Sổ đỏ'], ['402', 'Sổ hồng'], ['403', 'Hợp đồng mua bán'], ['404', 'Giấy tờ hợp lệ'], ['405', 'Giấy tờ khác']]
+  const DIRS = [['410', 'Đông'], ['411', 'Tây'], ['412', 'Nam'], ['413', 'Bắc'], ['414', 'Đông Bắc'], ['415', 'Tây Nam'], ['416', 'Đông Nam'], ['417', 'Tây Bắc']]
+  const FURN = [['419', 'Nội thất cao cấp'], ['420', 'Đầy đủ nội thất'], ['421', 'Hoàn thiện cơ bản'], ['422', 'Nhà thô']]
+  const NHA = ['street_number', 'floors', 'property_subtype', 'living_area', 'land_area', 'width', 'length', 'price', 'bedroom', 'bathroom', 'legal_id', 'direction_id', 'road_width', 'furniture']
+  const FIELDS = { 169: NHA, 45: NHA.filter(f => f !== 'legal_id' && f !== 'road_width'),
+    170: ['property_subtype', 'living_area', 'price', 'bedroom', 'bathroom', 'legal_id', 'direction_id', 'furniture'],
+    46: ['property_subtype', 'living_area', 'price', 'bedroom', 'bathroom', 'direction_id', 'furniture'],
+    171: ['property_subtype', 'land_area', 'width', 'length', 'price', 'legal_id', 'direction_id'] }
+  const REQUIRED = { 169: ['property_subtype', 'living_area', 'land_area', 'legal_id'], 170: ['property_subtype', 'living_area', 'legal_id'],
+    171: ['property_subtype', 'land_area', 'legal_id'], 45: ['property_subtype', 'living_area'], 46: ['property_subtype', 'living_area'] }
+  const LABEL = { street_number: 'Số nhà', floors: 'Số tầng', property_subtype: 'Kiểu bất động sản', living_area: 'Diện tích sử dụng', land_area: 'Diện tích đất',
+    width: 'Chiều ngang', length: 'Chiều dài', price: 'Giá', bedroom: 'Số phòng ngủ', bathroom: 'Số phòng vệ sinh', legal_id: 'Giấy tờ pháp lý',
+    direction_id: 'Hướng cửa chính', road_width: 'Đường trước nhà' }
+  const NUM = ['floors', 'living_area', 'land_area', 'width', 'length', 'bedroom', 'bathroom', 'road_width']
+  const pickerHtml = (name, label) => '<div id="' + name + '" class="pick"><span>' + label + '</span><input type="hidden" name="' + name + '"><div class="value"></div><button type="button">▾</button></div>'
+  function source(name) {
+    const r = rec()
+    if (name === 'city_id') return CITY
+    if (name === 'district_id') return DISTRICT[r.city_id] || []
+    if (name === 'ward_id') return cfg.loadError ? null : WARD[r.district_id] || []
+    if (name === 'merge_ward_id') return MERGE[r.ward_id] ? [MERGE[r.ward_id]] : []
+    if (name === 'property_subtype') return SUBTYPE[r.category_id] || []
+    if (name === 'legal_id') return LEGAL
+    if (name === 'direction_id') return DIRS
+    return []
+  }
+  const DEPENDS = { city_id: ['district_id', 'ward_id', 'merge_ward_id', 'street_id'], district_id: ['ward_id', 'merge_ward_id', 'street_id'], ward_id: ['merge_ward_id'] }
+  let streetList = []
+  function clearField(name) {
+    if (name === 'street_id') { const i = $('#street_id input'); if (i) i.value = ''; setRec('street_id'); streetList = []; return }
+    const box = document.getElementById(name)
+    if (box) { box.querySelector('input[type=hidden]').value = ''; box.querySelector('.value').textContent = ''; box.querySelector('button').textContent = '▾' }
+    setRec(name)
+  }
+  function setPick(name, code, text) {
+    const box = document.getElementById(name)
+    if (!box) return
+    box.querySelector('input[type=hidden]').value = code || ''
+    box.querySelector('.value').textContent = text || ''
+    box.querySelector('button').textContent = code ? '×' : '▾'
+    box.removeAttribute('aria-invalid')
+    setRec(name, code || undefined)
+    for (const dep of DEPENDS[name] || []) clearField(dep)
+    if (name === 'ward_id' && code && MERGE[code]) setTimeout(() => { if (rec().ward_id === code) setPick('merge_ward_id', MERGE[code][0], MERGE[code][1]) }, 300)
+    if (name === 'district_id' && code) loadStreets()
+  }
+  const closeModal = () => document.querySelectorAll('.modal-content').forEach(m => m.remove())
+  function openPicker(name) {
+    closeModal()
+    const title = document.getElementById(name).querySelector('span').textContent.replace('*', '')
+    const m = document.createElement('div')
+    m.className = 'modal-content'
+    const empty = '<div><p>Không có bất kỳ ' + title.toLowerCase() + ' nào</p></div>'
+    m.innerHTML = '<div class="head"><h6>Chọn ' + title + '</h6><button type="button" class="close">×</button></div><input class="search" placeholder="Nhập để tìm"><div class="items">' + empty + '</div>'
+    document.body.appendChild(m)
+    const render = () => {
+      const list = source(name)
+      if (!list) return
+      const q = fold(m.querySelector('.search').value)
+      m.querySelector('.items').innerHTML = list.filter(x => fold(x[1]).includes(q)).map(x => '<div data-code="' + x[0] + '"><p>' + x[1] + '</p></div>').join('') || empty
+    }
+    setTimeout(render, 400)
+    m.querySelector('.search').addEventListener('input', render)
+    m.querySelector('.close').addEventListener('click', closeModal)
+    m.querySelector('.items').addEventListener('click', e => {
+      const d = e.target.closest('[data-code]')
+      if (!d) return
+      setPick(name, d.dataset.code, d.textContent.trim())
+      closeModal()
+    })
+  }
+  function openCategory() {
+    closeModal()
+    const path = []
+    const m = document.createElement('div')
+    m.className = 'modal-content'
+    document.body.appendChild(m)
+    const render = () => {
+      let node = CATS
+      for (const p of path) node = node[p]
+      const items = Array.isArray(node) ? node : Object.keys(node).map(k => ['', k])
+      m.innerHTML = '<div class="head"><button type="button" class="back">‹</button><h3>Danh mục đăng tin</h3><button type="button" class="close">×</button></div><div class="items">'
+        + items.map(x => '<div data-code="' + x[0] + '" data-text="' + x[1] + '"><div><p>' + x[1] + '</p></div></div>').join('') + '</div>'
+      m.querySelector('.back').onclick = () => { path.pop(); render() }
+      m.querySelector('.close').onclick = closeModal
+      m.querySelector('.items').onclick = e => {
+        const d = e.target.closest('[data-text]')
+        if (!d) return
+        if (Array.isArray(node)) { setCategory(d.dataset.code, path.concat(d.dataset.text)); closeModal() } else { path.push(d.dataset.text); render() }
+      }
+    }
+    render()
+  }
+  function setCategory(code, path) {
+    // Đổi danh mục: trang xoá các ô phía sau.
+    save({ category_id: code })
+    $('#catValue').textContent = path.join(' / ')
+    for (const n of ['city_id', 'district_id', 'ward_id', 'merge_ward_id']) clearField(n)
+    clearField('street_id')
+    const dyn = $('#dyn')
+    dyn.innerHTML = (FIELDS[code] || ['living_area', 'price']).map(f => {
+      if (f === 'property_subtype' || f === 'legal_id' || f === 'direction_id') return pickerHtml(f, LABEL[f] + ((REQUIRED[code] || []).includes(f) ? '*' : ''))
+      if (f === 'furniture') return '<div><h5>Tình trạng nội thất</h5><div class="furn">' + FURN.map(x => '<label data-code="' + x[0] + '"><p>' + x[1] + '</p></label>').join('') + '</div></div>'
+      if (f === 'price') return '<div class="field" data-name="price"><span>Giá</span><input type="text" name="price"><input type="checkbox" id="negotiable"><label for="negotiable">Giá thỏa thuận</label></div>'
+      return '<div class="field" data-name="' + f + '"><span>' + LABEL[f] + '</span><input type="text" name="' + f + '"></div>'
+    }).join('')
+  }
+  function loadStreets() {
+    streetList = []
+    const d = rec().district_id
+    setTimeout(() => { if (rec().district_id === d) { streetList = STREETS[d] || []; renderStreets() } }, 500)
+  }
+  function renderStreets() {
+    const box = $('#street_id')
+    const input = box.querySelector('input')
+    const list = box.querySelector('.list')
+    if (!box.classList.contains('open')) { list.innerHTML = ''; return }
+    const q = fold(input.value)
+    const hits = streetList.filter(x => fold(x[1]).includes(q))
+    list.innerHTML = hits.map(x => '<button type="button" data-code="' + x[0] + '">' + x[1] + '</button>').join('')
+      + (q && !hits.some(x => fold(x[1]) === q) ? '<button type="button" class="add">Thêm tên đường "' + input.value + '"</button>' : '')
+  }
+  document.body.innerHTML = '<header><a href="/">Mua bán bất động sản</a></header><h1>Đăng tin và mua dịch vụ</h1><div>Bước 1: Nhập nội dung tin đăng</div>'
+    + '<form onsubmit="return false" style="display:none">'
+    + '<div><label>Chọn chuyên mục *</label><div class="value" id="catValue"></div></div>'
+    + pickerHtml('city_id', 'Tỉnh/Thành*') + pickerHtml('district_id', 'Quận/Huyện*') + pickerHtml('ward_id', 'Phường/Xã*') + pickerHtml('merge_ward_id', 'Địa chỉ hiển thị mới')
+    + '<div id="street_id"><span>Tên đường</span><input type="text" name="street_name" maxlength="150"><div class="list"></div></div>'
+    + '<div id="dyn"></div>'
+    + '<div class="field" data-name="title"><span>Tiêu đề*</span><input type="text" name="title" maxlength="70"></div>'
+    + '<div class="field" data-name="body"><span>Mô tả*</span><textarea name="body" maxlength="2000"></textarea></div>'
+    + '<div id="images"><span>Hình ảnh</span><input type="file" multiple accept="image/*"><div class="err" role="alert" style="display:none"></div></div>'
+    + '<div class="contact"><div><div><span>Điện thoại*</span><input type="text" name="phone" readonly value="' + (cfg.contact === false ? '' : '0901234567') + '"></div></div>'
+    + '<div><div><span>Người liên hệ</span><input type="text" name="contact_name" readonly value="' + (cfg.contact === false ? '' : 'Người bán thử') + '"></div></div></div>'
+    + '<button type="button">Xem trước</button><button type="button" id="next">Tiếp tục</button></form>'
+  const form = $('form')
+  if (cfg.login) {
+    document.body.insertAdjacentHTML('beforeend', '<div class="login"><h2>Đăng nhập</h2><input type="text" name="u"><input type="password" name="p"></div>')
+  } else if (cfg.contact === false) {
+    document.body.insertAdjacentHTML('beforeend', '<div class="modal-content"><h6>Cập nhật thông tin</h6><p>Vui lòng bổ sung các thông tin liên hệ để đăng tin.</p></div>')
+    form.style.display = ''
+  } else if (cfg.restore) {
+    document.body.insertAdjacentHTML('beforeend', '<div id="restore"><h3>Bạn có tin đăng đang thực hiện, khôi phục lại nội dung tin đăng</h3><button type="button" id="rs">Khôi phục</button><button type="button" id="nw">Đăng tin mới</button></div>')
+    $('#nw').addEventListener('click', () => { localStorage.removeItem(KEY); $('#restore').remove(); setTimeout(() => { form.style.display = '' }, 300) })
+  } else {
+    form.style.display = ''
+  }
+  $('#catValue').addEventListener('click', openCategory)
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.pick > button')
+    if (!btn) return
+    const box = btn.parentElement
+    if (box.querySelector('input[type=hidden]').value) setPick(box.id, '', ''); else openPicker(box.id)
+  })
+  // Ô chữ / số: ghi vào bản nháp khi rời ô.
+  form.addEventListener('focusout', e => {
+    const el = e.target
+    if (!el.name || el.type === 'checkbox' || el.name === 'street_name') return
+    if (['title', 'body', 'street_number'].includes(el.name)) { setRec(el.name, el.value.trim() || undefined); return }
+    if (el.name === 'price') { setRec('price', Number(el.value.replace(/[^\d]/g, '')) || undefined); return }
+    if (NUM.includes(el.name)) { const n = Number(el.value.replace(/\./g, '').replace(',', '.')); setRec(el.name, el.value.trim() && !isNaN(n) ? n : undefined) }
+  })
+  form.addEventListener('change', e => {
+    if (e.target.id !== 'negotiable') return
+    const price = form.querySelector('input[name=price]')
+    setRec('negotiable', e.target.checked || undefined)
+    if (e.target.checked) { price.value = ''; price.disabled = true; setRec('price') } else price.disabled = false
+  })
+  form.addEventListener('click', e => {
+    const label = e.target.closest('.furn label')
+    if (label) { form.querySelectorAll('.furn label').forEach(l => l.classList.remove('on')); label.classList.add('on'); setRec('furnishing', label.dataset.code); return }
+    const opt = e.target.closest('#street_id .list button')
+    if (!opt) return
+    const box = $('#street_id')
+    const input = box.querySelector('input')
+    if (opt.classList.contains('add')) {
+      fetch('/listing/v1/streets/add', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: input.value, district_id: rec().district_id }) })
+      setRec('street_name', input.value)
+    } else {
+      input.value = opt.textContent
+      setRec('street_id', opt.dataset.code)
+    }
+    box.classList.remove('open')
+    renderStreets()
+  })
+  const streetInput = $('#street_id input')
+  streetInput.addEventListener('input', () => { $('#street_id').classList.add('open'); if (!streetInput.value) setRec('street_id'); renderStreets() })
+  streetInput.addEventListener('focus', () => { $('#street_id').classList.add('open'); renderStreets() })
+  $('#images input').addEventListener('change', e => {
+    Array.from(e.target.files || []).forEach((f, i) => setTimeout(() => {
+      const err = $('#images .err')
+      if (cfg.photoFail && i === 1) { err.textContent = 'Ảnh ' + f.name + ' vượt quá dung lượng 6MB'; err.style.display = 'block'; return }
+      const r = rec()
+      r.images = (r.images || []).concat([{ id: 'img-' + i, url: 'https://cloud.muaban.net/fake/' + f.name, status: 1 }])
+      save(r)
+    }, 200 + i * 150))
+  })
+  $('#next').addEventListener('click', async () => {
+    const r = rec()
+    const missing = ['category_id', 'city_id', 'district_id', 'ward_id', 'title', 'body'].concat(REQUIRED[r.category_id] || []).filter(k => r[k] == null || r[k] === '')
+    for (const k of missing) { const el = document.getElementById(k) || form.querySelector('[data-name="' + k + '"]'); if (el) el.setAttribute('aria-invalid', 'true') }
+    if (missing.length) return
+    const res = await fetch('/listing/v1/classifieds?user_id=0', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(r) })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) return
+    location.hash = 'classified_id=' + json.id
+    form.style.display = 'none'
+    setTimeout(() => showStep2(json.id), 600)
+  })
+  function showStep2(id) {
+    const rows = (cfg.step2 === 'noFree' ? [] : [['Tin miễn phí', 'Hiển thị 10 ngày, tặng sau mỗi 30 ngày', cfg.freePrice || 0]])
+      .concat([['Tin VIP 1', 'Hiển thị 30 ngày', 150000], ['Tin VIP 2', 'Hiển thị 15 ngày', 90000], ['Đẩy tin', 'Đẩy lên đầu danh sách', 20000]])
+    const s = document.createElement('div')
+    s.id = 'step2'
+    s.innerHTML = '<h2>Bước 2: Chọn dịch vụ</h2>' + rows.map(x => '<div class="svc" data-price="' + x[2] + '"><div><p class="name">' + x[0] + '</p><p class="desc">' + x[1]
+      + '</p></div><span>' + x[2].toLocaleString('vi-VN') + ' đ</span></div>').join('')
+      + '<div class="sum"><span>Tổng cộng</span><span class="total-value">0 đ</span><button type="button" id="buy" disabled>Tiếp tục</button></div>'
+    document.body.appendChild(s)
+    s.addEventListener('click', e => {
+      const row = e.target.closest('.svc')
+      if (!row) return
+      s.querySelectorAll('.svc').forEach(x => x.classList.remove('on'))
+      row.classList.add('on')
+      s.querySelector('.total-value').textContent = Number(row.dataset.price).toLocaleString('vi-VN') + ' đ'
+      s.querySelector('#buy').disabled = false
+    })
+    s.querySelector('#buy').addEventListener('click', async () => {
+      const res = await fetch('/listing/v1/classifieds/' + id + '/services', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ service: s.querySelector('.svc.on .name').textContent }) })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) return
+      setTimeout(() => { location.href = json.url }, 400)
+    })
+  }
+}
+function muaban(cfg = {}) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin - Muaban.net</title><style>
+.modal-content{position:fixed;top:20px;left:20px;right:20px;background:#fff;border:1px solid #888;z-index:9}.items>div{padding:4px}
+#catValue,.pick .value{min-height:18px;min-width:120px;border:1px solid #ccc}.list button{display:block}.svc{padding:6px;border:1px solid #ccc}</style></head>
+<body><script>(${mbPage.toString()})(${JSON.stringify(cfg)})</script></body></html>`
+}
+const MUABAN_DONE = `<!doctype html><html><head><meta charset="utf-8"><title>Quản lý tin - Muaban.net</title></head><body><h1>Quản lý tin</h1>
+<p>Đăng tin thành công. Tin đang chờ duyệt.</p><a href="/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-id90001234?ref=manage">Tin của bạn</a></body></html>`
+const MUABAN_PAY = `<!doctype html><html><head><meta charset="utf-8"><title>Thanh toán - Muaban.net</title></head><body><h1>Thanh toán</h1>
+<div>Tổng cộng <span class="total-value">50.000 đ</span></div></body></html>`
+
+module.exports = { batdongsan, nhatot, alonhadat, cafeland, cafelandResult, CAFELAND_LOGIN, BATDONGSAN_DONE, NHATOT_DONE, guland, GULAND_LOGIN, GULAND_POSTED,
+  muaban, MUABAN_DONE, MUABAN_PAY }

@@ -166,6 +166,10 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       // Tin thường miễn phí (trang không có gói trả phí cho ký gửi).
       const filled = await run(LISTING_POST_BLOCKS.gulandFill, { values: input.values, typed: input.typed, poster: input.poster, paths })
       if (filled.ready !== true) throw filled.photos === true ? new PostStop('photos', firstText(filled.errors) || 'không tải được ảnh') : stopOf(site, filled)
+    } else if (site === 'muaban') {
+      // Chỉ "Tin miễn phí". Cú bấm "Tiếp tục" đầu tiên đã tạo tin trên tài khoản, nên block hỏi trước tài khoản còn lượt miễn phí không (WP10).
+      const filled = await run(LISTING_POST_BLOCKS.muabanFill, { values: input.values, typed: input.typed, paths })
+      if (filled.ready !== true) throw filled.photos === true ? new PostStop('photos', firstText(filled.errors) || 'không tải được ảnh') : stopOf(site, filled)
     } else {
       throw new PostStop('listingInvalid', `${name} chưa có bộ đăng tin tự động`)
     }
@@ -181,7 +185,8 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     const submitBlock = site === 'batdongsan' ? LISTING_POST_BLOCKS.batdongsanSubmit
       : site === 'alonhadat' ? LISTING_POST_BLOCKS.alonhadatSubmit
       : site === 'cafeland' ? LISTING_POST_BLOCKS.cafelandSubmit
-      : site === 'guland' ? LISTING_POST_BLOCKS.gulandSubmit : LISTING_POST_BLOCKS.nhatotSubmit
+      : site === 'guland' ? LISTING_POST_BLOCKS.gulandSubmit
+      : site === 'muaban' ? LISTING_POST_BLOCKS.muabanSubmit : LISTING_POST_BLOCKS.nhatotSubmit
     const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000 })
     if (!result.ok) {
       // Lỗi khi bấm / chờ kết quả: không biết tin đã gửi chưa.
@@ -213,9 +218,16 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       return await end(fail('siteRejected', str(out.siteError), 'after_send'))
     }
     if (out.payStep === true) {
-      return await end(fail('payStep', typeof out.fee === 'number' ? `${name} đòi thanh toán ${out.fee.toLocaleString('vi-VN')} đ` : `${name} đòi thanh toán`, 'after_send'))
+      // Muaban: tin đã tạo ở bước 1 (nằm ở "Cần mua dịch vụ", chưa hiển thị) mà bước 2 không có "Tin miễn phí" / tổng tiền khác 0.
+      const created = str(out.listingId) ? `; tin ${str(out.listingId)} đã tạo, nằm ở "Cần mua dịch vụ", chưa hiển thị` : ''
+      const reason = out.noFree === true ? `${name} không còn "Tin miễn phí" cho tin này`
+        : typeof out.fee === 'number' ? `${name} đòi thanh toán ${out.fee.toLocaleString('vi-VN')} đ` : `${name} đòi thanh toán`
+      return await end(fail('payStep', reason + created, 'after_send'))
     }
     if (out.challenge === true) return await end(fail('challenge', 'Trang đòi xác minh sau khi bấm gửi', 'in_flight'))
+    if (str(out.listingId) && out.created === true) {
+      return await end(fail('block_failed', `${name} đã tạo tin ${str(out.listingId)} nhưng chưa thấy trang báo kết quả (${str(out.step2 || out.url).slice(0, 120)})`, 'in_flight'))
+    }
     return await end(fail('block_failed', `Không thấy trang báo kết quả sau khi gửi (${str(out.url).slice(0, 120)})`, 'in_flight'))
   } catch (error) {
     if (!(error instanceof PostStop)) throw error

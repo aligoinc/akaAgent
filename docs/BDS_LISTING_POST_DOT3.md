@@ -7,10 +7,13 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 ## 0. Tình trạng
 
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
-- **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, Guland, mã WP09 / WP10, 3 block Alonhadat, 2 block
-  Cafeland, 2 block Guland). V740 nay 653 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
+- **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, Guland, Mua Bán, mã WP09 / WP10, 3 block Alonhadat,
+  2 block Cafeland, 2 block Guland, 2 block Mua Bán). V740 nay 873 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
 - Desktop chưa build / phát hành. **Chưa đăng thật tin nào.**
-- Xong: Alonhadat, Cafeland, Guland. Chưa làm: Mua Bán, đọc link tin, theo dõi trạng thái duyệt.
+- Xong: Alonhadat, Cafeland, Guland, Mua Bán. Chưa làm: đọc link tin, theo dõi trạng thái duyệt.
+- Dấu vết thử trên Mua Bán (tài khoản của anh): một tin thử (mã 71427674) tạo khi anh cho bấm "Tiếp tục" bước 1, đã **ẩn** (Mua Bán không có xoá
+  tin); hai tên đường thử bị gửi lên danh bạ đường của Mua Bán khi script cũ bấm "Thêm tên đường" (một tên "Ngõ Thử AkaAgent 99" ở Hà Nội / Cầu
+  Giấy, mã 117391, chưa duyệt; một lần ở Quận 7, không đọc được tên), app không xoá được, chờ Mua Bán bỏ khi duyệt. Script nay không bấm nút đó.
 - Sửa chung cho mọi trang (tìm ra khi làm Guland): ảnh bị tải lên hai lần. `page.uploadFile` đặt tệp bằng CDP (`DOM.setFileInputFiles`, Chromium tự
   báo `input` / `change`) rồi tự báo thêm một lần nữa; trang nghe `change` thì tải mọi ảnh hai lần (trang Guland giả nhận 6 / 3 ảnh). Các lần thử
   trên trang thật trước đây đưa ảnh bằng một sự kiện nên chưa lộ. Sửa trong script trang của đăng tin (`guardFileEvents` ở `post-common.page.js`,
@@ -146,7 +149,7 @@ Chạy các đoạn script của block trên trang thật của anh, không bấ
 - Cho thuê căn hộ Hà Nội, chỉ có Phường Cầu Giấy (mới), đường Trần Duy Hưng: chọn phường mới 00166 (không lẫn "Quận Cầu Giấy" cũ), đường 244791,
   chỉ hiện phần căn hộ + giá thuê; bộ kiểm form chỉ báo "Vui lòng bổ sung hình ảnh thực tế" (ca này không tải ảnh), script đọc đúng câu đó.
 
-## 4. Mua Bán (đang làm)
+## 4. Mua Bán
 
 ### 4a. Form thật bước 1 (đọc 08/12/2026, tài khoản của anh, chỉ đọc + nhập thử, không bấm "Tiếp tục")
 
@@ -162,7 +165,7 @@ Bổ sung cho ghi chép đợt 0 ([mục 2.5](BDS_LISTING_POST_DOT0.md)):
   Căn hộ, Nhà trọ phòng trọ, Văn phòng mặt bằng, Nhà xưởng kho đất). **Đổi danh mục thì trang xoá hết các ô phía sau**: phải chọn danh mục trước.
 - Địa điểm: tỉnh cũ (TP.HCM mã 30), quận cũ (Quận 7 mã 372), phường cũ (Tân Phong mã 11012), rồi trang tự gợi ý "Địa chỉ hiển thị mới" (phường
   mới sau sáp nhập, ví dụ Tân Phong → "Phường Tân Hưng, TP.HCM", một ô chọn đã chọn sẵn). Tên đường: ô gõ (150) có danh sách đường của quận; gõ thì
-  lọc, bấm tên đường thì có mã (`street_id`, Nguyễn Thị Thập Quận 7 = 86002), không có thì mục "Thêm tên đường "…"" (gõ tay).
+  lọc, bấm tên đường thì có mã (`street_id`, Nguyễn Thị Thập Quận 7 = 86002), không có thì mục "Thêm tên đường "…"" (gửi tên đường mới lên Mua Bán, xem dưới).
 - Ô theo danh mục (sao `*` = bắt buộc):
   - Mua bán / Nhà: số nhà (50), số tầng, kiểu (Biệt thự, Nhà hẻm ngõ, Nhà mặt tiền)*, diện tích sử dụng*, diện tích đất*, ngang, dài, giá
     (hoặc "Giá thỏa thuận"), phòng ngủ, WC (ô số có nút + / −), pháp lý* (Sổ đỏ, Sổ hồng, Hợp đồng mua bán, Giấy tờ hợp lệ, Giấy tờ khác), hướng cửa,
@@ -179,12 +182,50 @@ Bổ sung cho ghi chép đợt 0 ([mục 2.5](BDS_LISTING_POST_DOT0.md)):
   `cloud.muaban.net` ngay khi chọn), link Youtube (256); liên hệ: điện thoại*, người liên hệ (lấy sẵn từ tài khoản). Nút cuối: "Xem trước" /
   "Tiếp tục". Trang có reCAPTCHA (ẩn).
 
-### 4b. Chưa làm
+- Thêm khi làm block: ô chữ / số chỉ ghi vào bản nháp của trang (`localStorage` `mbn_posting_classified`.record) **khi rời ô** (blur), gõ xong mà
+  không rời ô thì trang coi như trống; số lẻ dùng **dấu phẩy** ("62,5"; "62.5" thành 625). Danh sách trong hộp chọn tải sau khi mở (lúc chưa tải
+  hiện câu "Không có bất kỳ … nào"). Ô điện thoại / người liên hệ chỉ đọc, lấy từ tài khoản.
+- **"Thêm tên đường "…"" gửi tên đường mới lên danh bạ đường của Mua Bán** (`POST /listing/v1/streets/add`, chờ Mua Bán duyệt): không phải ô gõ tay
+  riêng của tin. Chọn đường có sẵn không gửi gì.
 
-- Bước 2 "Chọn dịch vụ" chỉ có sau khi bấm "Tiếp tục" ở bước 1, mà "Tiếp tục" **tạo tin luôn** trên trang (nằm ở "Cần mua dịch vụ", chưa hiển
-  thị) và Mua Bán **không có nút xoá tin**, chỉ ẩn được. Mở thẳng `dang-tin#classified_id=<mã tin thử đợt 0>` không ra bước 2. Đọc cấu trúc bước 2
-  (chọn "Tin miễn phí" 0 đ, nút xác nhận) cần anh cho bấm "Tiếp tục" một lần (tạo một tin thử rồi ẩn).
-- Bộ trường, block, trang giả, bài kiểm của Mua Bán.
+### 4b. Bước 2 "Chọn dịch vụ" (đọc 08/12/2026, anh cho bấm "Tiếp tục" bước 1 một lần, chọn dịch vụ thì không)
+
+- "Tiếp tục" bước 1 gửi `POST /listing/v1/classifieds?user_id=0`: thiếu ô thì 400 `{ errors }`; đủ thì 200 `{ id, code: "success" }`, **tin được tạo
+  luôn** (địa chỉ thành `dang-tin#classified_id=<mã>`, tin nằm ở "Cần mua dịch vụ" trong Quản lý tin, chưa hiển thị).
+- Bước 2: các hàng dịch vụ (tên `.name`, mô tả, giá), có "Tin miễn phí" 0 đ; dòng "Tổng cộng" (`span.total-value`) và nút "Tiếp tục" bị khoá tới khi
+  chọn một hàng. Trang đọc `GET /listing/v1/classifieds/<mã>/buy-service`.
+- Còn lượt miễn phí hay không: `GET /listing/v1/services/self?category_id=33` (kèm token của trang) trả `has_free` và mục `RV_FREE` ("Tặng tin thường
+  sau mỗi 30 ngày", 10 tin, `next_free` là ngày có lượt mới). Block hỏi API này **trước** khi bấm "Tiếp tục" bước 1, để không tạo tin mà không đăng
+  được.
+- Câu trả lời sau khi bấm "Tiếp tục" ở bước 2 chưa thấy (chưa đăng thật): block đọc theo câu trả lời API của trang sau cú bấm và chữ chung, sửa khi
+  đăng thật lần đầu.
+- Quản lý tin không có xoá tin, chỉ "Ẩn tin". Tin thử 71427674 đã ẩn ("Ẩn tin thành công").
+
+### 4c. Đã làm
+
+- Bộ trường `MUABAN_SPEC`: Mua bán / Cho thuê; danh mục (Nhà, Căn hộ, Đất cho bán; thêm Nhà trọ phòng trọ, Văn phòng mặt bằng, Nhà xưởng kho đất cho
+  thuê); kiểu BĐS theo danh mục (bắt buộc); tỉnh, quận cũ, phường cũ (bắt buộc; phường mới do trang tự gợi ý); tên đường; số nhà (nhà, nhà trọ, văn
+  phòng, kho); số tầng; diện tích sử dụng (lấy bằng diện tích của tin), diện tích đất (bắt buộc khi bán nhà / đất); ngang, dài; giá (tổng đồng, để
+  trống là "Giá thỏa thuận"); phòng ngủ, WC; pháp lý (bắt buộc khi bán); hướng cửa; đường trước nhà; nội thất; tiêu đề ≤ 70; mô tả ≤ 2.000; ảnh
+  ≤ 30. Chỉ "Tin miễn phí" (hiển thị 10 ngày).
+- 2 block `[engine] web_post_muaban_fill | submit` (`scripts/listing-post/blocks/muaban-*.js`):
+  - fill: mở trang, bỏ tin đang nhập dở ("Đăng tin mới", không đụng tin đã đăng), kiểm đăng nhập + liên hệ, hỏi còn "Tin miễn phí" (hết thì WP10),
+    chọn danh mục trước (đổi danh mục thì trang xoá các ô sau), tỉnh / quận / phường bằng hộp chọn, chờ trang gợi ý phường mới, chọn đường trong
+    danh sách của quận (trùng tên); đường không có thì ghi kèm số nhà, **không bấm "Thêm tên đường"**; điền các ô (rời ô sau mỗi ô), tích "Giá thỏa
+    thuận" khi tin không có giá, nội thất, tiêu đề, mô tả; tải ảnh, chờ đủ; đọc bản nháp của trang đủ ô bắt buộc, không ô nào báo lỗi.
+  - submit (chỉ sau dấu "sắp gửi"): bấm "Tiếp tục" bước 1, ghi lại câu trả lời API của trang; trang từ chối thì chưa tạo tin (WP04, chưa gửi); tạo
+    tin rồi thì chọn "Tin miễn phí", tổng tiền phải là 0 đ mới bấm "Tiếp tục" bước 2; không còn "Tin miễn phí" / tổng khác 0 / trang chuyển sang
+    thanh toán thì WP07 (tin đã tạo, nằm ở "Cần mua dịch vụ", chưa hiển thị).
+
+### 4d. Thử trên trang thật (08/12/2026, nhập thử, không đăng)
+
+Chạy các đoạn script của block trên trang thật của anh, không bấm "Tiếp tục" (trừ một lần anh cho, mục 4b):
+
+- Bán nhà hẻm TP.HCM, Quận 7, Phường Tân Phong (cũ), đường Nguyễn Thị Thập, 2 ảnh: bản nháp của trang nhận đúng danh mục, tỉnh 30 / quận 372 /
+  phường 11012, phường mới 11009, đường 86002, kiểu "Nhà hẻm ngõ" 2522, Sổ hồng 402, hướng Đông Nam 416, nội thất "Đầy đủ" 420, các ô số (62,5 m²
+  thành 62.5), giá, ảnh lên kho của trang đúng một lần. Sau đó bỏ tin đang nhập ("Đăng tin mới"); ảnh đã lên kho của Mua Bán không xoá riêng được.
+- Cho thuê căn hộ Hà Nội, Quận Cầu Giấy, Phường Dịch Vọng, Trần Duy Hưng: danh mục Cho thuê / Căn hộ, phường 3923 (không lẫn "Dịch Vọng Hậu"),
+  đường 12751, kiểu "Chung cư" 2529, không có ô pháp lý.
 
 ## 5. Mã lỗi thêm (V740)
 
@@ -196,7 +237,10 @@ Bổ sung cho ghi chép đợt 0 ([mục 2.5](BDS_LISTING_POST_DOT0.md)):
 Tài khoản chưa có tên / SĐT liên hệ trên Alonhadat dùng WP06 ("Tài khoản … chưa có tên hoặc số điện thoại liên hệ, cập nhật trên trang rồi bấm
 Tiếp tục"); Cafeland cũng vậy. Trang không gửi tin sau khi bấm "Đăng tin" (không có lượt gửi nào) là WP05, chưa gửi. Cafeland không thêm mã:
 phí Tin Thường miễn phí khác 0 là WP03, nội dung trùng là WP04, không tải được danh sách địa điểm là NET01. Guland không thêm mã: đường bắt buộc mà
-không có trong danh sách và tin trùng là WP04, không tải được danh sách quận / phường là NET01.
+không có trong danh sách và tin trùng là WP04, không tải được danh sách quận / phường là NET01. Mua Bán: hết lượt "Tin miễn phí" (hỏi trước khi
+tạo tin) là WP10 khoá tới hết ngày; bước 2 không còn "Tin miễn phí" / tổng khác 0 / trang chuyển sang thanh toán là WP07 (tin đã tạo, không gửi
+lại); trang từ chối ở bước 1 là WP04 chưa gửi, ở bước 2 là WP04 đã gửi; lựa chọn của tin không có trong danh sách của trang (kiểu, pháp lý, hướng,
+nội thất) là WP04 chưa gửi.
 
 ## 6. Câu cho khách (bản nháp, chờ anh duyệt)
 
@@ -208,16 +252,20 @@ không có trong danh sách và tin trùng là WP04, không tải được danh 
   nút "Để sau" / "Gửi tin".
 - WP04 của Guland khi đường không có trong danh sách: "Guland không có địa chỉ "{đường} (Guland bắt buộc chọn đường có trong danh sách ở khu vực
   này)" của tin trong danh sách".
+- Mua Bán: WP10 "tài khoản hết lượt "Tin miễn phí", lượt mới từ {dd/mm/yyyy}"; WP07 "Muaban không còn "Tin miễn phí" cho tin này; tin {mã} đã
+  tạo, nằm ở "Cần mua dịch vụ", chưa hiển thị" (hoặc "Muaban đòi thanh toán {N} đ; …"); WP04 "Muaban không có lựa chọn "{giá trị}" cho {Kiểu bất
+  động sản | Giấy tờ pháp lý | Hướng cửa chính | Tình trạng nội thất}"; không thấy kết quả sau bước 2: "Muaban đã tạo tin {mã} nhưng chưa thấy trang
+  báo kết quả (…)".
 
 ## 7. Kiểm thử
 
 | Lệnh | Kiểm |
 |---|---|
 | `node scripts/listing-post/logic-smoke.cjs` | 209 |
-| `node scripts/listing-post/runner-smoke.cjs` | 92: thêm Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm), Guland (bán nhà, thiếu ô "Sửa riêng", thuê căn hộ, đất thiếu đường, văn phòng bán, 7 kiểu dừng khi điền, 3 kiểu sau khi bấm), luật `when` and / or |
-| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 23 chính sách (5 trang), WP09 / WP10 |
-| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 60: 5 bộ trường |
-| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 29: thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
+| `node scripts/listing-post/runner-smoke.cjs` | 115: thêm Mua Bán (bán nhà, thuê căn hộ, giá thỏa thuận, thuê nhà / đất, bán đất, 4 kiểu ô sai, 8 kiểu dừng khi điền, 6 kiểu sau khi bấm), Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm), Guland (bán nhà, thiếu ô "Sửa riêng", thuê căn hộ, đất thiếu đường, văn phòng bán, 7 kiểu dừng khi điền, 3 kiểu sau khi bấm), luật `when` and / or |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 26 chính sách (6 trang), WP09 / WP10 |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 62: 6 bộ trường |
+| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 38 (~9 phút): 14 ca Mua Bán trên trang giả 2 bước (bán nhà có tin đang nhập dở, đường không có trong danh sách (không gọi "Thêm tên đường"), giá thỏa thuận, thuê căn hộ Hà Nội, chưa đăng nhập, thiếu liên hệ, hết lượt Tin miễn phí, không tải được phường, ảnh lỗi, từ chối ở bước 1, không có Tin miễn phí, phí khác 0, từ chối ở bước 2, chuyển sang thanh toán); thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
 | `node scripts/listing-post/edit-smoke.cjs` | 14 |
 | `node scripts/listing-post/run-form-ui-smoke.cjs` | 8 nhóm: nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng) |
 
@@ -238,3 +286,12 @@ không có trong danh sách và tin trùng là WP04, không tải được danh 
 - Cafeland để lại tin nháp trên tài khoản khách khi lượt điền dừng giữa chừng (trang tự lưu nháp ngay từ bước 1). Chưa xoá tự động.
 - Cafeland: chưa chọn dự án; giá thuê gửi là giá tháng (trang không hỏi đơn vị); đường gần giống tên ("Yersin" / "Bác sĩ Yersin") thì gõ tay, trang
   có thể hiện thành đường mới.
+- Mua Bán, chờ anh chốt:
+  1. Diện tích sử dụng lấy bằng diện tích của tin (tin chỉ có một ô diện tích); diện tích đất cũng vậy khi bán nhà.
+  2. Pháp lý: "Sổ hồng" cho nhà / căn hộ, "Sổ đỏ" cho đất; sổ chung, chờ sổ, giấy tay, không có sổ đều thành "Giấy tờ khác"; "Giấy tờ hợp lệ" chỉ
+     chọn bằng "Sửa riêng".
+  3. Tin không có nội thất thì để trống (không chọn "Nhà thô"); giá theo m² mà không có diện tích thì thành "Giá thỏa thuận"; condotel chưa có danh
+     mục tương ứng.
+  4. Đường không có trong danh sách của Mua Bán thì ghi kèm số nhà, không thêm tên đường mới; không tích "Hiển thị số nhà".
+  5. Chỉ "Tin miễn phí" (10 ngày, tặng sau mỗi 30 ngày): hết lượt thì WP10 khoá tới hết ngày, tin giữ lại tới ngày có lượt mới.
+- Mua Bán để lại tin ở "Cần mua dịch vụ" khi bước 2 không chọn được "Tin miễn phí" (WP07): app chưa tự ẩn / mua dịch vụ, khách tự xử lý trên trang.

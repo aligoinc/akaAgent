@@ -28,7 +28,7 @@ export const LISTING_SITE_HOME_URLS: Readonly<Record<ListingSite, string>> = {
 }
 
 /** Trang đã có bộ trường để lưu tin (đợt 1: hai trang đầu theo thứ tự anh chốt). */
-export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland', 'guland']
+export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland', 'guland', 'muaban']
 
 export function isListingSite(value: unknown): value is ListingSite {
   return typeof value === 'string' && (LISTING_SITES as readonly string[]).includes(value)
@@ -825,12 +825,114 @@ export const GULAND_SPEC: ListingSiteSpec = {
   ]
 }
 
+// Muaban (muaban.net/dang-tin, đọc 08/12/2026): danh mục 2 cấp (Mua bán: Nhà, Căn hộ, Đất; Cho thuê: Nhà, Căn hộ, Nhà trọ, Văn phòng, Nhà xưởng kho
+// đất), địa điểm theo tỉnh / quận / phường cũ (trang tự gợi ý phường mới), ô theo danh mục. Chỉ "Tin miễn phí" (hiển thị 10 ngày).
+const MB_HOUSE = ['house', 'street_house', 'villa', 'shophouse']
+const MB_APARTMENT = ['apartment', 'mini_apartment', 'condotel']
+const MB_LAND = ['land', 'project_land', 'farm']
+/** Danh mục "Nhà": bán mọi loại nhà; thuê shophouse là "Văn phòng, mặt bằng". */
+const MB_NHA: ListingWhen = { field: 'propertyType', in: ['house', 'street_house', 'villa'], or: { field: 'propertyType', in: ['shophouse'], and: SELL_ONLY } }
+const MB_APT: ListingWhen = { field: 'propertyType', in: MB_APARTMENT }
+const MB_LAND_SELL: ListingWhen = { field: 'propertyType', in: MB_LAND, and: SELL_ONLY }
+/** Nhà hoặc Đất bán (ô ngang / dài). */
+const MB_NHA_OR_LAND_SELL: ListingWhen = { field: 'propertyType', in: ['house', 'street_house', 'villa'], or: { field: 'propertyType', in: ['shophouse', ...MB_LAND], and: SELL_ONLY } }
+/** Nhà hoặc Căn hộ (phòng ngủ, WC). */
+const MB_NHA_OR_APT: ListingWhen = { field: 'propertyType', in: ['house', 'street_house', 'villa', ...MB_APARTMENT], or: { field: 'propertyType', in: ['shophouse'], and: SELL_ONLY } }
+const MB_OFFICE_RENT: ListingWhen = { field: 'propertyType', in: ['office', 'shophouse'], and: RENT_ONLY }
+const MB_WAREHOUSE_RENT: ListingWhen = { field: 'propertyType', in: ['warehouse', ...MB_LAND], and: RENT_ONLY }
+/** Danh mục có ô "Kiểu bất động sản" (mọi danh mục trừ Nhà trọ). */
+const MB_SUBTYPE: ListingWhen = { field: 'propertyType', in: [...MB_HOUSE, ...MB_APARTMENT, ...MB_LAND, 'office', 'warehouse'] }
+/** Ô "Số nhà": không có ở Căn hộ (mã căn) và Đất bán (mã lô). */
+const MB_STREET_NUMBER: ListingWhen = { field: 'propertyType', in: [...MB_HOUSE, 'room', 'office', 'warehouse'], or: { field: 'propertyType', in: MB_LAND, and: RENT_ONLY } }
+/** "Diện tích sử dụng": mọi danh mục trừ Đất bán. */
+const MB_LIVING_AREA: ListingWhen = { field: 'propertyType', in: [...MB_HOUSE, ...MB_APARTMENT, 'room', 'office', 'warehouse'], or: { field: 'propertyType', in: MB_LAND, and: RENT_ONLY } }
+
+/** Muaban, form "Đăng tin và mua dịch vụ" bước 1 (khảo sát đợt 3, 08/12/2026). Mã = mã của trang đã đọc được; code chạy chọn theo chữ. */
+export const MUABAN_SPEC: ListingSiteSpec = {
+  site: 'muaban',
+  version: 1,
+  paid: false,
+  photos: { min: 0, max: 30 },
+  packages: [{ value: 'normal', label: 'Tin miễn phí (hiển thị 10 ngày)', paid: false }],
+  days: [],
+  fields: [
+    { key: 'deal', label: 'Danh mục (Mua bán / Cho thuê)', from: 'deal', type: 'select', required: true, options: [
+      { value: 'Mua bán', from: ['sell'] }, { value: 'Cho thuê', from: ['rent'] }] },
+    { key: 'category', label: 'Danh mục', from: 'propertyType', type: 'select', required: true, options: [
+      { value: 'Nhà', from: MB_HOUSE, when: SELL_ONLY },
+      { value: 'Nhà', from: ['house', 'street_house', 'villa'], when: RENT_ONLY },
+      { value: 'Căn hộ', from: MB_APARTMENT },
+      { value: 'Đất', from: MB_LAND, when: SELL_ONLY },
+      { value: 'Nhà trọ, phòng trọ', from: ['room'], when: RENT_ONLY },
+      { value: 'Văn phòng, mặt bằng', from: ['office', 'shophouse'], when: RENT_ONLY },
+      { value: 'Nhà xưởng, kho, đất', from: ['warehouse', ...MB_LAND], when: RENT_ONLY }
+    ] },
+    { key: 'subtype', label: 'Kiểu bất động sản', from: 'propertyType', type: 'select', required: true, when: MB_SUBTYPE, options: [
+      { value: 'Biệt thự', from: ['villa'], when: MB_NHA },
+      { value: 'Nhà hẻm ngõ', code: '2522', from: ['house'], when: MB_NHA },
+      { value: 'Nhà mặt tiền', from: ['street_house', 'shophouse'], when: MB_NHA },
+      { value: 'Chung cư', code: '2529', from: ['apartment'], when: MB_APT },
+      { value: 'Căn hộ dịch vụ, mini', from: ['mini_apartment'], when: MB_APT },
+      { value: 'Tập thể, cư xá', from: [], when: MB_APT },
+      { value: 'Penthouse', from: [], when: MB_APT },
+      { value: 'Officetel', from: [], when: { field: 'propertyType', in: MB_APARTMENT, and: SELL_ONLY, or: MB_OFFICE_RENT } },
+      { value: 'Đất thổ cư', from: ['land'], when: MB_LAND_SELL },
+      { value: 'Đất dự án', from: ['project_land'], when: MB_LAND_SELL },
+      { value: 'Đất nông nghiệp', from: ['farm'], when: MB_LAND_SELL },
+      { value: 'Văn phòng', from: ['office'], when: MB_OFFICE_RENT },
+      { value: 'Cửa hàng, shophouse', from: ['shophouse'], when: MB_OFFICE_RENT },
+      { value: 'Mặt bằng kinh doanh', from: [], when: MB_OFFICE_RENT },
+      { value: 'Nhà xưởng, nhà kho', from: ['warehouse'], when: MB_WAREHOUSE_RENT },
+      { value: 'Đất trống', from: MB_LAND, when: MB_WAREHOUSE_RENT },
+      { value: 'Bãi để xe', from: [], when: MB_WAREHOUSE_RENT }
+    ] },
+    { key: 'province', label: 'Tỉnh / Thành phố', from: 'province', type: 'text', required: true },
+    { key: 'district', label: 'Quận / Huyện (cũ)', from: 'district', type: 'text', required: true },
+    { key: 'oldWard', label: 'Phường / Xã (cũ)', from: 'oldWard', type: 'text', required: true },
+    { key: 'street', label: 'Tên đường', from: 'street', type: 'text', max: 150 },
+    { key: 'houseNumber', label: 'Số nhà', from: 'houseNumber', type: 'text', max: 50, when: MB_STREET_NUMBER },
+    { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', min: 1, max: 200, when: MB_NHA },
+    { key: 'livingArea', label: 'Diện tích sử dụng (m²)', from: 'area', type: 'number', required: true, min: 1, when: MB_LIVING_AREA },
+    { key: 'landArea', label: 'Diện tích đất (m²)', from: 'area', type: 'number', required: true, min: 1,
+      when: { field: 'propertyType', in: [...MB_HOUSE, ...MB_LAND], and: SELL_ONLY } },
+    { key: 'landAreaRent', label: 'Diện tích đất (m²)', from: 'area', type: 'number', min: 1,
+      when: { field: 'propertyType', in: ['house', 'street_house', 'villa'], and: RENT_ONLY } },
+    { key: 'width', label: 'Chiều ngang (m)', from: 'width', type: 'number', min: 0.1, when: MB_NHA_OR_LAND_SELL },
+    { key: 'length', label: 'Chiều dài (m)', from: 'length', type: 'number', min: 0.1, when: MB_NHA_OR_LAND_SELL },
+    { key: 'price', label: 'Giá (để trống = Giá thỏa thuận)', from: 'price', type: 'number', min: 1000, priceAsTotal: true },
+    { key: 'bedrooms', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99, when: MB_NHA_OR_APT },
+    { key: 'bathrooms', label: 'Số phòng vệ sinh', from: 'bathrooms', type: 'number', min: 0, max: 99, when: MB_NHA_OR_APT },
+    { key: 'legal', label: 'Giấy tờ pháp lý', from: 'legal', type: 'select', required: true, when: SELL_ONLY, options: [
+      { value: 'Sổ hồng', code: '402', from: ['red_book'], when: { field: 'propertyType', in: [...MB_HOUSE, ...MB_APARTMENT] } },
+      { value: 'Sổ đỏ', from: ['red_book'], when: { field: 'propertyType', in: MB_LAND } },
+      { value: 'Hợp đồng mua bán', from: ['contract'] },
+      { value: 'Giấy tờ hợp lệ', from: [] },
+      { value: 'Giấy tờ khác', from: ['shared_book', 'pending', 'handwritten', 'none'] }
+    ] },
+    { key: 'direction', label: 'Hướng cửa chính', from: 'direction', type: 'select',
+      when: { field: 'propertyType', in: ['house', 'street_house', 'villa', ...MB_APARTMENT], or: { field: 'propertyType', in: ['shophouse', ...MB_LAND], and: SELL_ONLY } },
+      options: Object.entries(LISTING_DIRECTIONS).map(([value, label]) => ({ value: label, from: [value], ...(value === 'south_east' ? { code: '416' } : value === 'north_west' ? { code: '417' } : {}) })) },
+    { key: 'roadWidth', label: 'Đường trước nhà (m)', from: 'roadWidth', type: 'number', min: 0.1,
+      when: { field: 'propertyType', in: MB_HOUSE, and: SELL_ONLY, or: { field: 'propertyType', in: ['office', 'shophouse', 'warehouse', ...MB_LAND], and: RENT_ONLY } } },
+    { key: 'furniture', label: 'Tình trạng nội thất', from: 'furniture', type: 'select',
+      when: { field: 'propertyType', in: ['house', 'street_house', 'villa', ...MB_APARTMENT, 'room'], or: { field: 'propertyType', in: ['shophouse'], and: SELL_ONLY } }, options: [
+        { value: 'Nội thất cao cấp', from: ['premium'] },
+        { value: 'Đầy đủ nội thất', code: '420', from: ['full'] },
+        { value: 'Hoàn thiện cơ bản', code: '421', from: ['basic'] },
+        { value: 'Nhà thô', from: ['none'] }
+      ] },
+    { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, max: 70 },
+    { key: 'description', label: 'Mô tả', from: 'description', type: 'longtext', required: true, max: 2000 }
+  ]
+}
+
 export const DEFAULT_LISTING_SITE_SPECS: Readonly<Partial<Record<ListingSite, ListingSiteSpec>>> = {
   batdongsan: BATDONGSAN_SPEC,
   nhatot: NHATOT_SPEC,
   alonhadat: ALONHADAT_SPEC,
   cafeland: CAFELAND_SPEC,
-  guland: GULAND_SPEC
+  guland: GULAND_SPEC,
+  muaban: MUABAN_SPEC
 }
 
 function plainObject(value: unknown): value is Record<string, unknown> {

@@ -149,7 +149,9 @@ try {
   eq(m.listingSaveBlockers({ ...input, targets: [] }).reasons, ['Chưa chọn tài khoản nào.'])
   ok(m.listingSaveBlockers({ ...input, targets: [...input.targets, { site: 'batdongsan', accountId: 3 }] }).reasons[0].includes('hai tài khoản Batdongsan'))
   eq(m.listingSaveBlockers({ ...input, openItems: [conflict] }).reasons, ['Còn 1 mục aka cần bạn xác nhận.'])
-  eq(m.listingSaveBlockers({ ...input, targets: [{ site: 'muaban', accountId: 9 }] }).reasons, ['Muaban chưa hỗ trợ đăng tin.'])
+  const noMuaban = { ...m.DEFAULT_LISTING_SITE_SPECS }
+  delete noMuaban.muaban
+  eq(m.listingSaveBlockers({ ...input, specs: noMuaban, targets: [{ site: 'muaban', accountId: 9 }] }).reasons, ['Muaban chưa hỗ trợ đăng tin.'])
   eq(m.listingSaveBlockers({ ...input, draft: user(draft, 'title', '') }).reasons, ['Còn 2 mục chưa đủ theo yêu cầu của trang.'])
 
   // 8. Công tắc, mã chiến dịch, bộ trường đọc từ DB

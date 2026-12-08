@@ -53,6 +53,9 @@ function campaignSettings(site, extra = {}, overrides = {}) {
     settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' || site === 'guland' ? 'personal' : null, ...extra }
   }
 }
+// Muaban: tiêu đề tối đa 70 ký tự.
+const MB_TITLE = 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ'
+const mbDraft = (changes = {}) => sampleDraft({ title: MB_TITLE, ...changes })
 // Guland: nhà riêng để bán cần "Sửa riêng" diện tích đất ở + số năm xây.
 const GL_OVERRIDES = { residentialArea: '62,5', builtYears: '5' }
 
@@ -89,7 +92,10 @@ const OK_BLOCKS = {
   [B.cafelandFill]: () => ({ ready: true, fee: 0, address: 'Nguyễn Thị Thập, Tân Hưng, TP. Hồ Chí Minh' }),
   [B.cafelandSubmit]: () => ({ clicked: true, posted: true, listingId: '2345678', link: 'https://nhadat.cafeland.vn/ban-nha-rieng-2345678.html' }),
   [B.gulandFill]: () => ({ ready: true, address: 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, TP. Hồ Chí Minh', done: [], count: 3 }),
-  [B.gulandSubmit]: () => ({ clicked: true, posted: true, listingId: '4567890', link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890' })
+  [B.gulandSubmit]: () => ({ clicked: true, posted: true, listingId: '4567890', link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890' }),
+  [B.muabanFill]: () => ({ ready: true, address: 'TP.HCM, Quận 7, Phường Tân Phong, Nguyễn Thị Thập', merged: 'Phường Tân Hưng, TP.HCM', streetChosen: true, count: 3 }),
+  [B.muabanSubmit]: () => ({ clicked: true, created: true, posted: true, listingId: '71427674',
+    link: 'https://muaban.net/bat-dong-san/ban-nha-hem-ngo-quan-7-ho-chi-minh/ban-nha-hem-xe-hoi-id71427674' })
 }
 
 async function runCase(site, opts = {}) {
@@ -98,9 +104,9 @@ async function runCase(site, opts = {}) {
   const cleaned = []
   const blocks = { ...OK_BLOCKS, ...(opts.blocks || {}) }
   const spec = site === 'batdongsan' ? M.shared.BATDONGSAN_SPEC : site === 'alonhadat' ? M.shared.ALONHADAT_SPEC
-    : site === 'cafeland' ? M.shared.CAFELAND_SPEC : site === 'guland' ? M.shared.GULAND_SPEC : M.shared.NHATOT_SPEC
+    : site === 'cafeland' ? M.shared.CAFELAND_SPEC : site === 'guland' ? M.shared.GULAND_SPEC : site === 'muaban' ? M.shared.MUABAN_SPEC : M.shared.NHATOT_SPEC
   const asked = []
-  const draft = opts.draft ?? sampleDraft()
+  const draft = opts.draft ?? (site === 'muaban' ? mbDraft() : sampleDraft())
   const deps = {
     api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
     settings: opts.settings === undefined ? campaignSettings(site, opts.extraSettings) : opts.settings,
@@ -560,10 +566,108 @@ async function main() {
     assert.equal(match(house, undefined), true)
   })
 
+  // 6c. Muaban
+  await check('muaban đăng được (bán nhà hẻm)', async () => {
+    const r = await runCase('muaban', { noCaptcha: true })
+    assert.deepEqual(r.names, [B.muabanFill, B.muabanSubmit])
+    assert.equal(r.begins.length, 1)
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    const fill = r.calls[0].input
+    assert.deepEqual([fill.values.deal.value, fill.values.category.value, fill.values.subtype.value, fill.values.subtype.code, fill.values.legal.code,
+      fill.values.direction.code, fill.values.furniture.code], ['Mua bán', 'Nhà', 'Nhà hẻm ngõ', '2522', '402', '416', '420'])
+    assert.deepEqual([fill.values.province.value, fill.values.district.value, fill.values.oldWard.value, fill.values.street.value],
+      ['Hồ Chí Minh', 'Quận 7', 'Phường Tân Phong', 'Nguyễn Thị Thập'])
+    assert.deepEqual([fill.typed.livingArea, fill.typed.landArea, fill.typed.width, fill.typed.length, fill.typed.floors, fill.typed.bedrooms,
+      fill.typed.bathrooms, fill.typed.roadWidth, fill.typed.price, fill.typed.houseNumber], ['62,5', '62,5', '4', '15,5', '3', '4', '3', '6', '8500000000', '12/3'])
+    assert.equal(fill.typed.landAreaRent, undefined)
+    assert.equal(fill.paths.length, 3)
+    assert.deepEqual(r.raw.data.listingPost, { site: 'muaban', listingPostId: 41, listingId: '71427674',
+      link: 'https://muaban.net/bat-dong-san/ban-nha-hem-ngo-quan-7-ho-chi-minh/ban-nha-hem-xe-hoi-id71427674', fee: null })
+  })
+  await check('muaban cho thuê căn hộ: Chung cư, không pháp lý, không số nhà / diện tích đất, giá tháng', async () => {
+    const draft = mbDraft({ deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', priceUnit: 'Mỗi tháng', price: '15 triệu', legal: null, floors: null })
+    const r = await runCase('muaban', { noCaptcha: true, draft })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    const fill = r.calls[0].input
+    assert.deepEqual([fill.values.deal.value, fill.values.category.value, fill.values.subtype.value, fill.values.subtype.code, fill.typed.price,
+      fill.typed.livingArea], ['Cho thuê', 'Căn hộ', 'Chung cư', '2529', '15000000', '62,5'])
+    assert.deepEqual([fill.values.legal, fill.typed.houseNumber, fill.typed.landArea, fill.typed.landAreaRent, fill.typed.floors, fill.typed.roadWidth],
+      [undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+  await check('muaban: giá thoả thuận thì không gõ giá (block tích "Giá thỏa thuận")', async () => {
+    const r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ priceUnit: 'Thoả thuận' }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.equal(r.calls[0].input.typed.price, undefined)
+  })
+  await check('muaban: cho thuê nhà riêng có diện tích đất không bắt buộc, không pháp lý; đất cho thuê là "Nhà xưởng, kho, đất"', async () => {
+    let r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ deal: 'Cho thuê', priceUnit: 'Mỗi tháng', price: '20 triệu', legal: null }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.deepEqual([r.calls[0].input.typed.landAreaRent, r.calls[0].input.typed.landArea, r.calls[0].input.typed.roadWidth], ['62,5', undefined, undefined])
+    r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ deal: 'Cho thuê', propertyType: 'Đất', priceUnit: 'Mỗi tháng', price: '20 triệu', legal: null,
+      floors: null, bedrooms: null, bathrooms: null, furniture: null }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.deepEqual([r.calls[0].input.values.category.value, r.calls[0].input.values.subtype.value, r.calls[0].input.typed.livingArea, r.calls[0].input.typed.width],
+      ['Nhà xưởng, kho, đất', 'Đất trống', '62,5', undefined])
+  })
+  await check('muaban: đất bán là Đất thổ cư + Sổ đỏ, không diện tích sử dụng', async () => {
+    const r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ propertyType: 'Đất', floors: null, bedrooms: null, bathrooms: null, furniture: null }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    const fill = r.calls[0].input
+    assert.deepEqual([fill.values.category.value, fill.values.subtype.value, fill.values.legal.value, fill.typed.landArea, fill.typed.livingArea, fill.typed.houseNumber],
+      ['Đất', 'Đất thổ cư', 'Sổ đỏ', '62,5', undefined, undefined])
+  })
+  for (const [name, changes] of [
+    ['văn phòng để bán không có danh mục', { propertyType: 'Văn phòng' }],
+    ['condotel không có kiểu BĐS', { propertyType: 'Condotel' }],
+    ['thiếu phường / xã cũ', { oldWard: null }],
+    ['tiêu đề quá 70 ký tự', {}]
+  ]) {
+    await check(`muaban: ${name}: WP06, không mở trang`, async () => {
+      const r = await runCase('muaban', { noCaptcha: true, draft: name.startsWith('tiêu đề') ? sampleDraft() : mbDraft(changes) })
+      assert.equal(errorOf(r.raw), E.listingInvalid.code, JSON.stringify(r.raw))
+      assert.deepEqual(r.names, [])
+    })
+  }
+  for (const [name, out, code] of [
+    ['chưa đăng nhập', { loginRequired: true }, E.loginRequired.code],
+    ['thiếu SĐT / họ tên', { contactMissing: true }, E.listingInvalid.code],
+    ['hết lượt Tin miễn phí', { quota: true, message: 'tài khoản hết lượt "Tin miễn phí", lượt mới từ 07/01/2027' }, E.siteQuota.code],
+    ['không có địa chỉ', { addressNotFound: 'Phường Tân Phong' }, E.siteRejected.code],
+    ['trang không tải được danh sách', { loadError: 'danh sách quận / huyện' }, 'err_network_offline'],
+    ['ảnh tải lỗi', { photos: true, errors: ['Ảnh vượt quá 6MB'] }, E.photos.code],
+    ['không có lựa chọn', { errors: ['Muaban không có lựa chọn "Nhà thô" cho Tình trạng nội thất'] }, E.siteRejected.code],
+    ['trang đổi giao diện', { layoutChanged: true, field: 'category' }, E.layoutChanged.code]
+  ]) {
+    await check(`muaban: ${name}`, async () => {
+      const r = await runCase('muaban', { noCaptcha: true, blocks: { [B.muabanFill]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, 'before_send')
+      assert.equal(r.begins.length, 0)
+      assert.ok(!r.names.includes(B.muabanSubmit))
+      if (out.quota) assert.match(r.raw.signal.message, /Tin miễn phí/)
+    })
+  }
+  for (const [name, out, code, phase, text] of [
+    ['trang từ chối ở bước 1, chưa tạo tin', { notClicked: true, errors: ["'title' must not be empty."] }, E.siteRejected.code, 'before_send', /title/],
+    ['bấm rồi mà trang chưa gửi', { timedOut: true, submitted: false }, E.layoutChanged.code, 'before_send', /không gửi tin/],
+    ['tin đã tạo, bước 2 không có Tin miễn phí', { payStep: true, noFree: true, listingId: '71427674' }, E.payStep.code, 'after_send', /Cần mua dịch vụ/],
+    ['tin đã tạo, tổng tiền khác 0', { payStep: true, fee: 45000, listingId: '71427674' }, E.payStep.code, 'after_send', /45\.000/],
+    ['tin đã tạo, không rõ kết quả', { created: true, listingId: '71427674', step2: 'timeout' }, 'err_engine_unknown_delivery', 'in_flight', /đã tạo tin 71427674/],
+    ['đã bấm bước 2, trang báo lỗi', { clicked: true, created: true, listingId: '71427674', siteError: 'Có lỗi xảy ra' }, E.siteRejected.code, 'after_send', /lỗi/]
+  ]) {
+    await check(`muaban sau cú bấm: ${name}`, async () => {
+      const r = await runCase('muaban', { noCaptcha: true, blocks: { [B.muabanSubmit]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, phase)
+      assert.equal(r.begins.length, 1)
+      assert.match(r.raw.signal.message, text)
+    })
+  }
+
   // 7. Trang chưa có bộ chạy
   await check('trang chưa có bộ đăng tin: WP06', async () => {
-    const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'muaban' }
-    const r = await runCase('muaban', { spec, settings: campaignSettings('muaban') })
+    const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'khac' }
+    const r = await runCase('khac', { spec, settings: campaignSettings('khac') })
     assert.equal(errorOf(r.raw), E.listingInvalid.code)
   })
 

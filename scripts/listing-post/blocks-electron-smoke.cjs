@@ -303,6 +303,92 @@ async function main() {
     assert.equal(begins(c), 1)
     assert.ok(c.posted, 'đã gửi form')
   })
+  const MB = ['[engine] web_post_muaban_fill', '[engine] web_post_muaban_submit']
+  const mb = res.mbPosted
+  check('muaban: bỏ tin đang nhập dở, đăng được qua 2 block, chọn Tin miễn phí, đọc link tin', () => {
+    assert.ok(mb, 'không có kết quả')
+    assert.deepEqual(names(mb), MB, dump(mb))
+    assert.equal(raw(mb).ok, true, dump(mb))
+    assert.equal(begins(mb), 1)
+    assert.deepEqual(raw(mb).data.listingPost, { site: 'muaban', listingPostId: 41, listingId: '90001234',
+      link: 'https://muaban.net/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-id90001234', fee: null })
+    assert.deepEqual(mb.mb.bought, { service: 'Tin miễn phí' })
+    assert.deepEqual(mb.mb.freeAsked, ['Bearer tok-fake'])
+    assert.equal(mb.mb.streetsAdded, 0)
+    assert.deepEqual(mb.cleaned, [3])
+  })
+  check('muaban: trang nhận đúng từng ô (tỉnh / quận / phường cũ, phường mới gợi ý, đường trong danh sách, số lẻ dấu phẩy)', () => {
+    const r = mb.mb.created
+    assert.ok(r, 'trang không tạo tin')
+    assert.ok(!('title' in r && r.title === 'Tin cũ đang nhập dở'), 'còn nội dung của tin đang nhập dở')
+    assert.deepEqual([r.category_id, r.city_id, r.district_id, r.ward_id, r.merge_ward_id, r.street_id, r.street_number],
+      ['169', '30', '372', '11012', '11009', '86002', '12/3'])
+    assert.deepEqual([r.property_subtype, r.legal_id, r.direction_id, r.furnishing], ['2522', '402', '416', '420'])
+    assert.deepEqual([r.floors, r.living_area, r.land_area, r.width, r.length, r.price, r.bedroom, r.bathroom, r.road_width, r.negotiable],
+      [3, 62.5, 62.5, 4, 15.5, 8500000000, 4, 3, 6, undefined])
+    assert.equal(r.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ')
+    assert.match(r.body, /^Nhà hẻm xe hơi đường Nguyễn Thị Thập/)
+    assert.equal(r.images.length, 3)
+  })
+  check('muaban: đường không có trong danh sách thì ghi kèm số nhà, không bấm "Thêm tên đường"', () => {
+    const c = res.mbNoStreet
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.deepEqual([c.mb.created.street_id, c.mb.created.street_number, c.mb.created.street_name], [undefined, '12/3 Nguyễn Thị Thập', undefined])
+    assert.equal(c.mb.streetsAdded, 0)
+  })
+  check('muaban: không có giá thì tích "Giá thỏa thuận"', () => {
+    const c = res.mbNegotiable
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.deepEqual([c.mb.created.negotiable, c.mb.created.price], [true, undefined])
+  })
+  check('muaban: cho thuê căn hộ Hà Nội', () => {
+    const c = res.mbRent
+    assert.equal(raw(c).ok, true, dump(c))
+    const r = c.mb.created
+    assert.deepEqual([r.category_id, r.city_id, r.district_id, r.ward_id, r.merge_ward_id, r.street_id, r.street_number],
+      ['46', '24', '290', '3923', '16206', '12751', undefined])
+    assert.deepEqual([r.property_subtype, r.living_area, r.price, r.bedroom, r.bathroom, r.furnishing, r.legal_id, r.land_area],
+      ['2529', 75, 15000000, 2, 2, '420', undefined, undefined])
+  })
+  check('muaban: chưa đăng nhập WP01, thiếu liên hệ WP06, hết lượt Tin miễn phí WP10, không tải được phường NET01, ảnh lỗi WP08 (chưa tạo tin)', () => {
+    assert.equal(raw(res.mbLogin).signal.errorCode, 'err_web_post_login_required', dump(res.mbLogin))
+    assert.equal(raw(res.mbContact).signal.errorCode, 'err_web_post_listing_invalid', dump(res.mbContact))
+    assert.equal(raw(res.mbQuota).signal.errorCode, 'err_web_post_site_quota', dump(res.mbQuota))
+    assert.match(raw(res.mbQuota).signal.message, /hết lượt "Tin miễn phí", lượt mới từ 20\/12\/2026/)
+    assert.equal(raw(res.mbLoadError).signal.errorCode, 'err_network_offline', dump(res.mbLoadError))
+    assert.match(raw(res.mbLoadError).signal.message, /danh sách phường/)
+    assert.equal(raw(res.mbPhotoFail).signal.errorCode, 'err_web_post_photos', dump(res.mbPhotoFail))
+    assert.match(raw(res.mbPhotoFail).signal.message, /vượt quá dung lượng 6MB/)
+    for (const c of [res.mbLogin, res.mbContact, res.mbQuota, res.mbLoadError, res.mbPhotoFail]) {
+      assert.equal(begins(c), 0); assert.equal(c.mb.created, null); assert.equal(raw(c).phase, 'before_send')
+    }
+  })
+  check('muaban: trang từ chối ở bước 1 thì WP04, chưa tạo tin', () => {
+    const c = res.mbStep1Reject
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.equal(raw(c).phase, 'before_send')
+    assert.equal(raw(c).signal.message, 'Tiêu đề không được chứa số điện thoại')
+    assert.equal(begins(c), 1)
+    assert.equal(c.mb.bought, null)
+  })
+  check('muaban: bước 2 không có Tin miễn phí / tổng tiền khác 0 / trang chuyển sang thanh toán thì WP07, tin đã tạo, không mua dịch vụ', () => {
+    for (const [c, re] of [[res.mbNoFree, /không còn "Tin miễn phí".*tin 90001234 đã tạo/], [res.mbFee, /đòi thanh toán 5\.000 đ.*tin 90001234 đã tạo/]]) {
+      assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_payment_step', dump(c))
+      assert.match(raw(c).signal.message, re)
+      assert.equal(raw(c).phase, 'after_send')
+      assert.equal(c.mb.bought, null)
+    }
+    const p = res.mbPay
+    assert.equal(raw(p).signal && raw(p).signal.errorCode, 'err_web_post_payment_step', dump(p))
+    assert.equal(raw(p).phase, 'after_send')
+    assert.deepEqual(p.mb.bought, { service: 'Tin miễn phí' })
+  })
+  check('muaban: trang từ chối ở bước 2 thì WP04', () => {
+    const c = res.mbRejected
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.equal(raw(c).phase, 'after_send')
+    assert.equal(raw(c).signal.message, 'Tin đăng vi phạm quy định đăng tin')
+  })
   for (const [name, c] of Object.entries(res)) {
     if (c && Array.isArray(c.blocks)) console.log(`  ${name}: ${c.ms} ms, ${c.blocks.map(b => `${b.name.replace('[engine] web_post_', '')} ${b.ms}ms`).join(', ')}`)
   }

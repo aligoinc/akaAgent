@@ -9,7 +9,7 @@ import * as path from 'node:path'
 import { PageController } from '../../src/main/v2/runtime/pageController'
 import { BlockExecutor } from '../../src/main/v2/runtime/blockExecutor'
 import { runListingPostTarget } from '../../src/main/engineAdapters/web/listingPostTarget'
-import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, GULAND_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
+import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, GULAND_SPEC, MUABAN_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
 
 declare const __BLOCKS__: Record<string, string>
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -25,11 +25,15 @@ type AloMode = { login?: boolean; quota?: boolean; contact?: boolean; reject?: s
 type CfMode = { login?: boolean; ai?: boolean; noStreet?: boolean; loadError?: boolean; dup?: boolean; photoFail?: boolean; fee?: number; contact?: boolean;
   result?: 'ok' | 'reject' | 'topUp' }
 type GlMode = { login?: boolean; contact?: boolean; loadError?: boolean; noRoad?: boolean; dup?: boolean; photoFail?: boolean; result?: 'ok' | 'reject' }
-let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode; cf?: CfMode; gl?: GlMode } = { bds: {}, nt: {} }
+type MbMode = { login?: boolean; contact?: boolean; restore?: boolean; loadError?: boolean; noStreet?: boolean; photoFail?: boolean; quota?: boolean;
+  step1?: 'reject'; step2?: 'noFree'; freePrice?: number; result?: 'ok' | 'reject' | 'pay' }
+let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode; cf?: CfMode; gl?: GlMode; mb?: MbMode } = { bds: {}, nt: {} }
 // Cafeland / Guland giả: form gửi đi (POST) được máy chủ giả ghi lại ở đây.
 let cfPosted: Record<string, string> | null = null
 let glPosted: Record<string, string> | null = null
 const glServer = { dupAsked: 0, uploads: 0, roadSearch: [] as string[] }
+// Mua Bán giả: tin tạo ở bước 1, dịch vụ chọn ở bước 2, số lần trang gửi tên đường mới, lượt hỏi còn Tin miễn phí.
+const mbServer = { created: null as Record<string, unknown> | null, bought: null as Record<string, unknown> | null, streetsAdded: 0, freeAsked: [] as string[] }
 // Ô "Sửa riêng" của tin cho từng trang (Guland: diện tích đất ở, năm xây).
 let siteOverrides: Record<string, string> = {}
 // Ô của tin khác mặc định (ca cho thuê).
@@ -112,6 +116,28 @@ app.whenReady().then(async () => {
       }
       if (url.pathname.startsWith('/tin-da-dang-')) return html(FAKE.GULAND_POSTED)
     }
+    if (url.hostname === 'muaban.net') {
+      const mb = mode.mb || {}
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+      if (url.pathname === '/dang-tin') return html(FAKE.muaban(mb))
+      if (url.pathname === '/listing/v1/services/self') {
+        mbServer.freeAsked.push(request.headers.get('authorization') || '')
+        return json(mb.quota ? { has_free: false, all: [{ code: 'RV_FREE', next_free: '2026-12-20T10:00:00+07:00', days: 30, quantity: 10 }] }
+          : { has_free: true, all: [{ code: 'RV_FREE', days: 30, quantity: 10 }] })
+      }
+      if (request.method === 'POST' && url.pathname === '/listing/v1/streets/add') { mbServer.streetsAdded += 1; return json({ id: 999 }, 201) }
+      if (request.method === 'POST' && url.pathname === '/listing/v1/classifieds') {
+        mbServer.created = JSON.parse(await request.text())
+        return mb.step1 === 'reject' ? json({ errors: [{ message: 'Tiêu đề không được chứa số điện thoại' }] }, 400) : json({ id: 90001234, code: 'success' })
+      }
+      if (request.method === 'POST' && /^\/listing\/v1\/classifieds\/\d+\/services$/.test(url.pathname)) {
+        mbServer.bought = JSON.parse(await request.text())
+        return mb.result === 'reject' ? json({ message: 'Tin đăng vi phạm quy định đăng tin' }, 400)
+          : json({ code: 'success', url: mb.result === 'pay' ? '/thanh-toan?order=55' : '/quan-ly-tin?tab=cho-duyet' })
+      }
+      if (url.pathname === '/quan-ly-tin') return html(FAKE.MUABAN_DONE)
+      if (url.pathname === '/thanh-toan') return html(FAKE.MUABAN_PAY)
+    }
     if (url.hostname === 'alonhadat.com.vn') {
       const alo = mode.alo || {}
       const q = url.searchParams
@@ -138,13 +164,14 @@ app.whenReady().then(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'listing-post-photos-'))
   const out: Record<string, unknown> = { startedAt: new Date().toISOString() }
 
-  async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat' | 'cafeland' | 'guland', settingsExtra: Record<string, unknown> = {}) {
+  async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat' | 'cafeland' | 'guland' | 'muaban', settingsExtra: Record<string, unknown> = {}) {
     captcha.asked = []
     cfPosted = null
     glPosted = null
     glServer.dupAsked = 0
     glServer.uploads = 0
     glServer.roadSearch = []
+    Object.assign(mbServer, { created: null, bought: null, streetsAdded: 0, freeAsked: [] })
     const events: Array<Record<string, unknown>> = []
     const blocks: Array<Record<string, unknown>> = []
     const cleaned: number[] = []
@@ -165,7 +192,7 @@ app.whenReady().then(async () => {
       settings: { site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides: siteOverrides,
         settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' || site === 'guland' ? 'personal' : null, ...settingsExtra } } as any,
       spec: site === 'batdongsan' ? BATDONGSAN_SPEC : site === 'alonhadat' ? ALONHADAT_SPEC : site === 'cafeland' ? CAFELAND_SPEC
-        : site === 'guland' ? GULAND_SPEC : NHATOT_SPEC,
+        : site === 'guland' ? GULAND_SPEC : site === 'muaban' ? MUABAN_SPEC : NHATOT_SPEC,
       askCaptcha: async ({ attempt, image }) => {
         captcha.asked.push({ attempt, image: /^data:image\/png;base64,/.test(image) })
         const answers = mode.alo?.answers || ['@']
@@ -187,7 +214,8 @@ app.whenReady().then(async () => {
     })
     const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
     const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : null, url: win.webContents.getURL(),
-      asked: captcha.asked.slice(), posted: cfPosted || glPosted, gl: { ...glServer, roadSearch: glServer.roadSearch.slice() } }
+      asked: captcha.asked.slice(), posted: cfPosted || glPosted, gl: { ...glServer, roadSearch: glServer.roadSearch.slice() },
+      mb: { ...mbServer, freeAsked: mbServer.freeAsked.slice() } }
     out[name] = result
     fs.writeFileSync(OUT, JSON.stringify(out, null, 1))
     // Mỗi ca bắt đầu từ phiên trang sạch.
@@ -271,6 +299,32 @@ app.whenReady().then(async () => {
     mode = { bds: {}, nt: {}, gl: {} }
     await runCase('glRent', 'guland')
     draftOverride = {}
+    // Mua Bán: tiêu đề tối đa 70 ký tự.
+    const MB_TITLE = 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ'
+    const mbCase = async (name: string, mb: MbMode, extra: Record<string, string> = {}) => {
+      mode = { bds: {}, nt: {}, mb }
+      draftOverride = { title: MB_TITLE, ...extra }
+      await runCase(name, 'muaban')
+      draftOverride = {}
+    }
+    await mbCase('mbPosted', { restore: true })
+    await mbCase('mbNoStreet', { noStreet: true })
+    await mbCase('mbNegotiable', {}, { price: '' })
+    await mbCase('mbRent', {}, { deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', province: 'Hà Nội', district: 'Cầu Giấy', oldWard: 'Phường Dịch Vọng',
+      ward: 'Phường Cầu Giấy', street: 'Trần Duy Hưng', houseNumber: '', area: '75', price: '15 triệu', priceUnit: 'Mỗi tháng', legal: '', floors: '',
+      roadWidth: '', frontage: '', width: '', length: '', bedrooms: '2', bathrooms: '2', direction: '', furniture: 'Đầy đủ',
+      title: 'Cho thuê căn hộ 2 phòng ngủ Trần Duy Hưng Cầu Giấy 75m2',
+      description: 'Cho thuê căn hộ chung cư đường Trần Duy Hưng, phường Dịch Vọng. Diện tích 75m2, 2 phòng ngủ, 2 vệ sinh, đầy đủ nội thất, gần siêu thị.' })
+    await mbCase('mbLogin', { login: true })
+    await mbCase('mbContact', { contact: false })
+    await mbCase('mbQuota', { quota: true })
+    await mbCase('mbLoadError', { loadError: true })
+    await mbCase('mbPhotoFail', { photoFail: true })
+    await mbCase('mbStep1Reject', { step1: 'reject' })
+    await mbCase('mbNoFree', { step2: 'noFree' })
+    await mbCase('mbFee', { freePrice: 5000 })
+    await mbCase('mbRejected', { result: 'reject' })
+    await mbCase('mbPay', { result: 'pay' })
   } catch (error: any) {
     out.fatal = String(error?.stack || error)
   }

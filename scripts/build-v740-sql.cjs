@@ -90,9 +90,10 @@ const BDS_COMMON = read('bds-common.page.js')
 const ALONHADAT_COMMON = read('alonhadat-common.page.js')
 const CAFELAND_COMMON = read('cafeland-common.page.js')
 const GULAND_COMMON = read('guland-common.page.js')
+const MUABAN_COMMON = read('muaban-common.page.js')
 const siteCommon = name => name.startsWith('nhatot-') ? NHATOT_COMMON + '\n' : name.startsWith('bds-') ? BDS_COMMON + '\n'
   : name.startsWith('alonhadat-') ? ALONHADAT_COMMON + '\n' : name.startsWith('cafeland-') ? CAFELAND_COMMON + '\n'
-  : name.startsWith('guland-') ? GULAND_COMMON + '\n' : ''
+  : name.startsWith('guland-') ? GULAND_COMMON + '\n' : name.startsWith('muaban-') ? MUABAN_COMMON + '\n' : ''
 const pageScript = name => JSON.stringify(COMMON + '\n' + siteCommon(name) + read(`${name}.page.js`))
 const BLOCK_COMMON = read('block-common.js')
 const B = m.LISTING_POST_BLOCKS
@@ -127,7 +128,13 @@ const BLOCKS = [
     DETAILS: 'guland-details', FINISH: 'guland-finish', CONTENT: 'guland-content', PHOTOS: 'guland-photos', PHOTOS_WAIT: 'guland-photos-wait', CHECK: 'guland-check' },
     description: 'Guland: mở trang ký gửi, điền nhu cầu, loại, vị trí, ô theo phần, tiêu đề, mô tả, tải ảnh, chạy bước kiểm form của trang (không bấm "Đăng bán ngay").' },
   { name: B.gulandSubmit, file: 'guland-submit', icon: 'Send', pages: { SUBMIT: 'guland-submit', RESULT: 'guland-result' },
-    description: 'Guland: bấm "Đăng bán ngay" / "Cho thuê ngay" và đọc câu trả lời của trang (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
+    description: 'Guland: bấm "Đăng bán ngay" / "Cho thuê ngay" và đọc câu trả lời của trang (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' },
+  { name: B.muabanFill, file: 'muaban-fill', icon: 'FileText', pages: { READY: 'muaban-ready', FREE: 'muaban-free', CATEGORY: 'muaban-category',
+    ADDRESS: 'muaban-address', DETAILS: 'muaban-details', CONTENT: 'muaban-content', PHOTOS: 'muaban-photos', PHOTOS_WAIT: 'muaban-photos-wait', CHECK: 'muaban-check' },
+    description: 'Muaban: mở trang đăng tin, kiểm đăng nhập, liên hệ và lượt "Tin miễn phí", chọn danh mục, địa điểm, ô theo danh mục, tiêu đề, mô tả, tải ảnh (không bấm "Tiếp tục": bấm là tạo tin).' },
+  { name: B.muabanSubmit, file: 'muaban-submit', icon: 'Send', pages: { SUBMIT: 'muaban-submit', CREATED: 'muaban-created', STEP2: 'muaban-step2',
+    FINAL: 'muaban-final', RESULT: 'muaban-result' },
+    description: 'Muaban: bấm "Tiếp tục" (tạo tin), chọn "Tin miễn phí" 0 đ ở bước chọn dịch vụ rồi bấm "Tiếp tục" (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
 ]
 for (const block of BLOCKS) {
   let code = fs.readFileSync(path.join(BLOCK_DIR, `${block.file}.block.js`), 'utf8')
@@ -166,7 +173,7 @@ const ERRORS = [
     help: 'Khi app hiện ảnh mã an toàn, gõ mã rồi bấm Gửi tin',
     desc: 'V740: Trang đòi mã an toàn (Alonhadat) mà khách không gõ / bấm Để sau / gõ sai 3 lần: tin giữ lại, khoá thao tác đăng tin của tài khoản 30 phút rồi hỏi lại.' },
   { key: 'siteQuota', name: 'Trang chưa cho đăng thêm tin', title: 'Trang chưa cho đăng thêm tin hôm nay', help: null,
-    desc: 'V740: Trang báo tài khoản hết số tin được đăng (Alonhadat: tài khoản chưa chứng thực chỉ đăng được 2 tin): tin giữ lại, khoá thao tác đăng tin của tài khoản tới hết ngày.' }
+    desc: 'V740: Trang báo tài khoản hết số tin được đăng (Alonhadat: tài khoản chưa chứng thực chỉ đăng được 2 tin; Muaban: hết lượt Tin miễn phí): tin giữ lại, khoá thao tác đăng tin của tài khoản tới hết ngày.' }
 ]
 for (const item of ERRORS) item.code = E[item.key].code, item.publicCode = E[item.key].publicCode
 if (ERRORS.length !== Object.keys(E).length) throw new Error('thiếu mã lỗi')
