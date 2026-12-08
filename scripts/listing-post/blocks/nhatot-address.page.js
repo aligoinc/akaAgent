@@ -21,6 +21,12 @@ if (!await waitFor(() => addressModal(), 5000)) return { layoutChanged: true, fi
 async function level(labels, wanted, key) {
   const input = await waitFor(() => fieldByLabel(labels), 4000);
   if (!input) return { layoutChanged: true, field: key };
+  // Hộp tự điền địa chỉ lần trước: ô đã đúng thì giữ; ô khác thì bấm nút xoá của ô (trang chỉ mở danh sách khi ô trống).
+  if (input.value && bestMatch([input], el => el.value, wanted.value)) return null;
+  if (input.value) {
+    const clear = input.parentElement && input.parentElement.querySelector('button');
+    if (clear) { pointerClick(clear); await waitFor(() => !input.value, 2000); await delay(300); }
+  }
   input.click();
   input.focus();
   const items = await waitFor(() => { const list = Array.from(document.querySelectorAll('[data-clad="List Item"]')).filter(visible); return list.length ? list : null; }, 5000);

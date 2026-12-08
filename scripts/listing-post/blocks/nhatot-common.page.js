@@ -50,5 +50,5 @@ async function pickList(input, wanted, opts) {
   return 'ok';
 }
 function addressModal() {
-  return Array.from(document.querySelectorAll('[role="dialog"], [class*="modal"], [class*="Modal"]')).find(el => visible(el) && /Chọn địa chỉ/.test(norm(el.innerText).slice(0, 200))) || null;
+  return Array.from(document.querySelectorAll('[data-clad="Drawer"], [role="dialog"], [class*="modal"], [class*="Modal"]')).find(el => visible(el) && /Chọn địa chỉ/.test(norm(el.innerText).slice(0, 200))) || null;
 }
