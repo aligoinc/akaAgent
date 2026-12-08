@@ -216,6 +216,11 @@ try {
     const r3 = m.applyListingAiTurnResult(d, { read: { facts: [{ field: 'price', value: '8,9 tỷ', source: 'Tin nhắn', quote: '' }, { field: 'price', value: '8.9 ty', source: 'Ảnh 1', quote: '' }],
       images: [], notListing: false }, coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }, 3)
     eq(r3.items.map(i => [i.kind, i.field, i.options]), [['user_conflict', 'price', ['8,5 tỷ', '8,9 tỷ']]])
+    const r4 = m.applyListingAiTurnResult(d, { read: { facts: [{ field: 'price', value: '8,9 tỷ', source: 'Tin nhắn', quote: 'giá chốt 8,9 tỷ' }], images: [], notListing: false },
+      coordinator: { updates: [], title: '', description: '', status: 'need_info', items: [
+        { kind: 'conflict', field: 'price', question: 'Giá: tin gốc 8,5 tỷ, tin nhắn 8,9 tỷ. Dùng giá nào?', options: ['8,5 tỷ', '8,9 tỷ'], blocking: true },
+        { kind: 'missing', field: 'area', question: 'Diện tích bao nhiêu?', options: [], blocking: true }] } }, 3)
+    eq(r4.items.map(i => [i.kind, i.field]), [['user_conflict', 'price'], ['missing', 'area']], 'không hiện hai mục cho cùng ô giá')
     eq(r3.draft.fields.price.value, 8.5e9)
     eq(m.applyListingAiTurnResult(d, { read: { facts: [{ field: 'price', value: '8,5 tỷ', source: 'x', quote: '' }], images: [], notListing: false },
       coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }, 4).items, [], 'cùng giá trị: không hỏi')
@@ -232,9 +237,47 @@ try {
     ok(m.listingCoordinatorLooksCut(coordinator(), 5), 'có dữ kiện mà không điền gì')
     ok(!m.listingCoordinatorLooksCut(coordinator({ items: [{ kind: 'need_more', field: '', question: 'Gửi thêm', options: [], blocking: true }] }), 2), 'tin quá ít')
     ok(!m.listingCoordinatorLooksCut(coordinator({ items: [{ kind: 'not_listing', field: '', question: 'Không phải tin', options: [], blocking: true }] }), 0))
+    // Gọi lại vẫn dở dang: điền thẳng dữ kiện; ô có hai giá trị khác nhau thành mục hai nguồn.
+    const fallback = m.listingCoordinatorFromFacts([
+      { field: 'deal', value: 'Bán', source: 'Tin nhắn', quote: 'bán' }, { field: 'area', value: '60', source: 'Tin nhắn', quote: '60m2' },
+      { field: 'area', value: '60 m²', source: 'Ảnh 1', quote: '60' }, { field: 'price', value: '5 tỷ', source: 'Tin nhắn', quote: '5 tỷ' },
+      { field: 'price', value: '5,5 tỷ', source: 'Ảnh 2', quote: '5,5 tỷ' }, { field: 'title', value: 'x', source: 'Tin nhắn', quote: 'x' },
+      { field: 'floors', value: 'nhiều', source: 'Tin nhắn', quote: 'nhiều tầng' }])
+    eq(fallback.updates.map(u => u.field).sort(), ['area', 'deal'], 'cùng giá trị gộp một, không điền tiêu đề / giá trị không đọc được')
+    eq(fallback.items.map(i => [i.kind, i.field, i.options, i.blocking]), [['conflict', 'price', ['5 tỷ', '5,5 tỷ'], true]])
+    eq(fallback.items[0].question, 'Giá: Tin nhắn ghi 5 tỷ, Ảnh 2 ghi 5,5 tỷ. Dùng giá trị nào?')
+    eq(fallback.status, 'need_info')
+    ok(!m.listingCoordinatorLooksCut(fallback, 7), 'kết quả dự phòng không bị coi là dở dang')
+    const kept = m.listingCoordinatorFromFacts([{ field: 'area', value: '70', source: 'Tin nhắn', quote: '70m2' }], coordinator({ items: [
+      { kind: 'missing', field: 'province', question: 'Căn hộ nằm ở tỉnh / thành nào?', options: [], blocking: true },
+      { kind: 'missing', field: 'street', question: '', options: [], blocking: true }] }))
+    eq(kept.items.map(i => i.field), ['province'], 'giữ mục có câu hỏi của lần gọi dở dang, bỏ mục câu trống')
+    eq(m.applyListingAiTurnResult(m.emptyListingDraft(), { read: null, coordinator: fallback }, 1).draft.fields.area.value, 60)
+    // Diện tích lệch ngang × dài quá 20%: code tạo mục nghi sai, bỏ mục AI hỏi cùng việc; lệch ít thì không hỏi.
+    const sizeTurn = extra => ({ read: null, coordinator: coordinator({ updates: [{ field: 'area', value: '80', source: 'Tin nhắn' },
+      { field: 'width', value: '4', source: 'Tin nhắn' }, { field: 'length', value: '15', source: 'Tin nhắn' }], ...extra }) })
+    const size = m.applyListingAiTurnResult(m.emptyListingDraft(), sizeTurn({ items: [{ kind: 'suspect', field: 'area', question: 'Diện tích có đúng không?', options: [], blocking: true }] }), 1)
+    eq(size.items.map(i => [i.kind, i.field, i.options]), [['suspect', 'area', ['80 m²', '60 m²']]])
+    eq(size.items[0].question, 'Diện tích: tin ghi 80 m², nhưng ngang × dài là 4 m × 15 m = 60 m². Dùng số nào?')
+    eq(m.applyListingAiTurnResult(m.emptyListingDraft(), sizeTurn(), 2, [size.items[0].id]).items, [], 'đã trả lời thì không hỏi lại')
+    eq(m.listingAnswerValue('area', '60 m²'), { ok: true, value: 60 })
+    eq(m.listingSizeMismatchItem(m.applyListingAiTurnResult(m.emptyListingDraft(), sizeTurn({ updates: [{ field: 'area', value: '64', source: 'x' },
+      { field: 'width', value: '4', source: 'x' }, { field: 'length', value: '15', source: 'x' }] }), 1).draft), null, 'lệch 6%: không hỏi')
     eq(m.listingAnswerValue('legal', 'Sổ đỏ / sổ hồng riêng'), { ok: true, value: 'red_book' })
     eq(m.listingAnswerValue('legal', 'Đúng như tôi nhập'), null)
     eq(m.listingAnswerValue(null, 'x'), null)
+  }
+  // Mọi tên lựa chọn trong lời dặn AI đọc phải đọc được (lời dặn và code từng lệch: "Biệt thự / liền kề" bị bỏ).
+  {
+    const readPrompt = fs.readFileSync(path.join(__dirname, 'prompts', 'read.system.md'), 'utf8')
+    for (const field of ['deal', 'propertyType', 'priceUnit', 'legal', 'direction', 'furniture']) {
+      const list = readPrompt.match(new RegExp(`\\b${field} \\(([^)]*)\\)`))[1].split('|').map(item => item.trim())
+      for (const label of list) ok(m.parseListingFieldValue(field, label).ok, `lời dặn: ${field} "${label}"`)
+    }
+    for (const [raw, expected] of [['Biệt thự / liền kề', 'villa'], ['Văn phòng / mặt bằng', 'office'], ['Trang trại', 'farm'], ['Chung cư mini', 'mini_apartment'], ['Shophouse', 'shophouse']]) {
+      eq(m.parseListingFieldValue('propertyType', raw), { ok: true, value: expected }, raw)
+    }
+    eq(m.parseListingFieldValue('propertyType', 'nhà').ok, false, 'một chữ không đoán')
   }
   // AI đọc trả về dở dang thì service đọc lại.
   const fact = (field, quote) => ({ field, value: 'x', source: 'Tin nhắn', quote })
@@ -243,6 +286,14 @@ try {
   ok(!m.listingReadLooksCut({ facts: [], images: [], notListing: false }, 0), 'không dữ kiện (tệp chưa chỉ dòng)')
   ok(!m.listingReadLooksCut({ facts: [], images: [], notListing: true }, 0), 'không phải tin')
   ok(m.listingReadLooksCut({ facts: [fact('deal', 'a'), fact('area', 'b')], images: [{ index: 1, kind: 'info', note: '' }], notListing: false }, 2), 'bỏ sót ảnh')
+  ok(m.listingReadLooksCut({ facts: [fact('deal', 'Bán')], images: [], notListing: false }, 0, 120), 'nguồn dài mà chỉ một dữ kiện')
+  ok(!m.listingReadLooksCut({ facts: [fact('deal', 'Bán'), fact('district', 'Q7')], images: [], notListing: false }, 0, 120), 'nguồn dài, đủ dữ kiện')
+  ok(!m.listingReadLooksCut({ facts: [fact('deal', 'bán')], images: [], notListing: false }, 0, 14), 'tin ngắn')
+  // Yêu cầu trang gửi AI: ô bắt buộc có điều kiện được báo trước.
+  ok(m.listingSiteRequirements(m.emptyListingDraft(), m.NHATOT_SPEC).required.some(item => item.startsWith('bedrooms (khi Loại BĐS là')), 'Nhà Tốt: số phòng ngủ khi là nhà ở')
+  ok(m.listingSiteRequirements(user(m.emptyListingDraft(), 'propertyType', 'Nhà riêng'), m.NHATOT_SPEC).required.includes('bedrooms'), 'đã là nhà riêng thì bắt buộc luôn')
+  ok(!m.listingSiteRequirements(user(m.emptyListingDraft(), 'propertyType', 'Căn hộ chung cư'), m.NHATOT_SPEC).required.some(item => item.startsWith('bedrooms')), 'căn hộ: không')
+  eq(m.listingReceivedSummary(' x ', [{ name: 'a.csv', text: 'h\n1\n\n2' }], 2), { message: true, files: [{ name: 'a.csv', lines: 3, preview: 'h\n1\n\n2' }], images: 2 })
   // Mục AI điều phối: quy định trang không chặn; đã có need_more thì bỏ từng ô thiếu.
   const coordinatorItem = (kind, blocking, field = '') => ({ kind, field, question: `${kind} ${field}`, options: [], blocking })
   eq(m.normalizeCoordinatorItems([coordinatorItem('site_rule', true)]).map(i => i.blocking), [false])

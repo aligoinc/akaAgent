@@ -187,6 +187,29 @@ async function main() {
     assert.equal(await field('price').locator('.listing-field-source').innerText(), 'Bạn trả lời aka')
     // Chờ lượt aka kiểm lại sau câu trả lời xong.
     await page.waitForFunction(() => window.listingSmoke.state.calls.filter(c => c.args[0] === 'ai_turn').length === 2 && !document.querySelector('.listing-ai-msg.is-busy'))
+    // "Giữ như hiện tại" ở mục của ô chữ: chỉ đóng mục, không ghi câu đó vào ô.
+    await fill('street', 'Nguyễn Thị Thập')
+    await queueAi({ read: null, coordinator: { updates: [], title: '', description: '',
+      items: [{ kind: 'suspect', field: 'street', question: 'Đường Nguyễn Thị Thập có đúng không?', options: [], blocking: true }], status: 'need_info' } }, READY)
+    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill('kiểm lại giúp')
+    await page.getByRole('button', { name: 'Gửi' }).click()
+    await page.getByText('Đường Nguyễn Thị Thập có đúng không?').waitFor()
+    await page.locator('.listing-ai-item').getByRole('button', { name: 'Giữ như hiện tại' }).click()
+    await page.waitForFunction(() => !document.querySelector('.listing-ai-item'))
+    assert.equal(await inputValue('street'), 'Nguyễn Thị Thập', 'Giữ như hiện tại không ghi vào ô')
+    await page.waitForFunction(() => window.listingSmoke.state.calls.filter(c => c.args[0] === 'ai_turn').length === 4 && !document.querySelector('.listing-ai-msg.is-busy'))
+    // Tin kể 2 căn: aka hỏi chọn căn (mục không gắn ô); khách bấm thì aka đọc lại chữ lượt trước theo căn đã chọn.
+    const twoHomes = 'Em có 2 căn: căn 1 nhà hẻm Bùi Đình Túy 3 tỷ 8, căn 2 căn hộ Saigon Pearl 9 tỷ 2'
+    await queueAi({ read: { facts: [], images: [], notListing: false }, coordinator: { updates: [], title: '', description: '',
+      items: [{ kind: 'need_more', field: '', question: 'Tin có 2 căn, bạn đăng căn nào?', options: ['Căn 1: Nhà hẻm Bùi Đình Túy', 'Căn 2: Căn hộ Saigon Pearl'], blocking: true }],
+      status: 'need_info' } }, READY)
+    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill(twoHomes)
+    await page.getByRole('button', { name: 'Gửi' }).click()
+    await page.locator('.listing-ai-item').getByRole('button', { name: 'Căn 2: Căn hộ Saigon Pearl' }).click()
+    await page.waitForFunction(() => window.listingSmoke.state.calls.filter(c => c.args[0] === 'ai_turn').length === 6 && !document.querySelector('.listing-ai-msg.is-busy'))
+    const reread = (await calls('ai_turn')).at(-1)
+    assert.equal(reread.message, 'Căn 2: Căn hộ Saigon Pearl', 'gửi lựa chọn làm lời nhắn')
+    assert.deepEqual(reread.sources, [{ name: 'Tin nhắn trước', text: twoHomes }], 'đọc lại chữ lượt trước')
     cases++
 
     // 4. Lưu hỏng: bấm Lưu lại khi tin chưa đổi dùng lại mã lần lưu; đổi tin rồi lưu thì mã mới.

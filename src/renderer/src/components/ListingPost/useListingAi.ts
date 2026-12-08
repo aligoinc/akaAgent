@@ -99,6 +99,8 @@ export interface ListingAiTurnInput {
   showUser: boolean
   /** Trước khi gọi, chuyển tiêu đề / mô tả về "aka viết" để aka viết lại. */
   unlock?: Array<'title' | 'description'>
+  /** Nguồn chữ của lượt trước gửi lại (khách vừa chọn căn / dòng trong dữ liệu đã gửi). */
+  extraSources?: ListingAiSource[]
 }
 
 export interface ListingAiTurnOutcome {
@@ -111,6 +113,8 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState('')
   const sequence = useRef(0)
+  // Chữ + nội dung tệp của lượt khách gửi gần nhất: khách chọn căn / dòng ở mục của aka thì đọc lại theo lựa chọn (ảnh không gửi lại).
+  const lastSources = useRef<ListingAiSource[]>([])
 
   const pushChat = useCallback((entry: Omit<ListingChatEntry, 'id'>) => {
     setForm(prev => ({ ...prev, chat: [...prev.chat, { id: newListingId(), ...entry }].slice(-60) }))
@@ -160,13 +164,16 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
       // Chờ các setForm vừa gọi (câu trả lời, mở khoá tiêu đề) được vẽ xong để formRef là bản mới nhất.
       await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
       const form = formRef.current
+      if (!input.extraSources && (input.text.trim() || sources.length)) {
+        lastSources.current = [...(input.text.trim() ? [{ name: 'Tin nhắn trước', text: input.text.trim() }] : []), ...sources]
+      }
       const result = await callListingPost<ListingAiTurnResult>('ai_turn', {
         draft: form.draft,
         sites: getSites(),
         photoCount: form.draft.photos.length,
         answered: form.answered.slice(-20),
         message: input.text.trim(),
-        sources,
+        sources: [...(input.extraSources || []), ...sources],
         images: aiImages,
         issues: getIssues().slice(0, 40)
       })
@@ -229,11 +236,14 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
     }
   }, [formRef, getIssues, getSites, pushChat, setForm])
 
-  /** Khách trả lời một mục bằng nút: áp giá trị (nếu là giá trị ô), đóng mục, rồi aka kiểm lại (không đọc lại dữ liệu). */
-  const answerItem = useCallback((item: ListingReviewItem, option: string) => {
+  /**
+   * Khách trả lời một mục bằng nút: áp giá trị (nếu là giá trị ô), đóng mục, rồi aka kiểm lại (không đọc lại dữ liệu).
+   * "Giữ như hiện tại" không ghi gì vào ô (ô chữ như Đường / Dự án đọc được mọi câu nên không được đưa câu đó vào).
+   */
+  const answerItem = useCallback((item: ListingReviewItem, option: string, applyValue = true) => {
     setForm(prev => {
       let draft = prev.draft
-      if (item.field && listingAnswerValue(item.field, option)) draft = setListingFieldByAnswer(draft, item.field, option).draft
+      if (applyValue && item.field && listingAnswerValue(item.field, option)) draft = setListingFieldByAnswer(draft, item.field, option).draft
       return {
         ...prev,
         draft,
@@ -243,10 +253,12 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
         chat: [...prev.chat, { id: newListingId(), role: 'user' as const, text: `${item.question} → ${option}` }].slice(-60)
       }
     })
-    void runTurn({ text: '', attachments: [], showUser: false })
+    // Mục không gắn ô mà khách bấm một lựa chọn (chọn căn / dòng trong dữ liệu đã gửi): đọc lại dữ liệu lượt trước theo lựa chọn.
+    const reread = applyValue && !item.field && item.options.includes(option) && lastSources.current.length > 0
+    void runTurn(reread ? { text: option, attachments: [], showUser: false, extraSources: lastSources.current } : { text: '', attachments: [], showUser: false })
   }, [runTurn, setForm])
 
-  const keepItem = useCallback((item: ListingReviewItem) => answerItem(item, KEEP_AS_IS), [answerItem])
+  const keepItem = useCallback((item: ListingReviewItem) => answerItem(item, KEEP_AS_IS, false), [answerItem])
 
   /** Mục không chặn lưu: khách bỏ qua, không gọi aka. */
   const dismissItem = useCallback((item: ListingReviewItem) => {

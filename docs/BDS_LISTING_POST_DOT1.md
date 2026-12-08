@@ -8,8 +8,8 @@ và giao em code đợt 1.
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
 - Migration **V738 chưa apply** (p1 + p2 + hai bản gỡ ở `migrations/`, sinh bằng `node scripts/build-v738-sql.cjs`, `--check` so tệp).
 - Desktop chưa build / phát hành. Không đổi API / Web / ChatApi.
-- AI đã gọi thật 08/12/2026 trên 8 tin mẫu tự soạn (mục 6), bằng thân yêu cầu y như app nhưng gửi thẳng Anthropic, không qua API Web (cấu hình
-  `ai_form_configs` của V738 chưa có trên DB). Hai dòng `ai_form_configs` (`listing.post.read`, `listing.post.coordinator`, model 39 Sonnet 5.5)
+- AI đã gọi thật 08/12/2026 trên 8 tin mẫu tự soạn (mục 6) và chấm bằng 31 tin có đáp án, có hỏi đáp nhiều lượt (mục 7), bằng thân yêu cầu y như
+  app nhưng gửi thẳng Anthropic, không qua API Web (cấu hình `ai_form_configs` của V738 chưa có trên DB). Hai dòng `ai_form_configs` (`listing.post.read`, `listing.post.coordinator`, model 39 Sonnet 5.5)
   do V738 tạo; lời dặn ở `scripts/listing-post/prompts/`. Bài kiểm giao diện dùng câu trả lời AI giả.
 - Câu cho khách ở mục 4 là bản nháp, chờ anh duyệt.
 
@@ -27,7 +27,9 @@ và giao em code đợt 1.
 | Nút "Đăng tin BĐS" cạnh "Thêm bằng Agent" (khi tổ chức bật); mở / sửa / nhân bản chiến dịch `web_post_*` mở form này (đợt 1 chỉ xem, có "Nhân bản tin") | `CampaignPanel.tsx` |
 
 Cách gộp kết quả AI (phương án mục 3.5): AI không ghi đè ô khách tự nhập / đã trả lời; dữ kiện mới khác ô đó thì code tạo mục "Khác với ô bạn nhập".
-Tiêu đề / mô tả AI chỉ viết khi ô trống hoặc đang là bản AI viết. Khách điền thẳng vào ô thì mục hỏi về ô đó tự đóng. Bấm Lưu khi còn ô khách tự nhập
+Tiêu đề / mô tả AI chỉ viết khi ô trống hoặc đang là bản AI viết, và chưa viết khi còn mục "Khác với ô bạn nhập".
+Ngang × dài lệch diện tích quá 20% thì code tự tạo mục "Nghi sai" (không chờ AI). Dữ liệu có nhiều căn / nhiều dòng mà khách bấm chọn một căn thì aka
+đọc lại nguồn của lượt trước theo căn đã chọn. "Giữ như hiện tại" chỉ đóng mục, không ghi chữ đó vào ô. Khách điền thẳng vào ô thì mục hỏi về ô đó tự đóng. Bấm Lưu khi còn ô khách tự nhập
 chưa được aka xem thì aka kiểm một lượt (chỉ AI điều phối) trước; aka lỗi thì vẫn lưu khi bộ kiểm của code đạt. Ảnh AI xếp là "ảnh để đăng" được tải
 bản gốc lên thư viện media rồi thêm vào phần Ảnh; ảnh gửi AI là bản thu nhỏ (cạnh dài 1.600 px, JPEG).
 
@@ -74,6 +76,8 @@ aka nhập liệu:
   "N ảnh không nên đăng.", "Dữ liệu gửi lên không giống tin bất động sản.", "Còn N mục cần bạn xác nhận." / "Có N mục để bạn xem." /
   "Tin đã đủ thông tin cho các trang đã chọn."
 - "Hoàn tác lượt này", "Đã hoàn tác.", "Mục cần bạn xem (N)", "Giữ như hiện tại", "Bỏ qua".
+- Mục code tạo: "Diện tích: tin ghi {a} m², nhưng ngang × dài là {w} m × {l} m = {b} m². Dùng số nào?"; khi AI điều phối trả về dở dang hai lần,
+  ô có hai giá trị: "{ô}: {nguồn 1} ghi {giá trị 1}, {nguồn 2} ghi {giá trị 2}. Dùng giá trị nào?".
 - Loại mục: Còn thiếu, Hai nguồn khác nhau, Nghi sai, Không đọc rõ, Không hợp quy định của trang, Ảnh không dùng được, Khác với ô bạn nhập,
   Dữ liệu không dùng được, Cần thêm dữ liệu. Mục "Khác với ô bạn nhập": "{ô}: bạn nhập {giá trị}, dữ liệu gửi sau ghi {giá trị}."
 - Lỗi: "aka chưa kiểm được lần này. Bạn vẫn có thể tự điền và lưu khi đủ thông tin.", "Mỗi lần gửi tối đa 15 ảnh. Bạn gửi bớt rồi gửi tiếp phần
@@ -92,17 +96,18 @@ Khác:
 
 | Lệnh | Nội dung | Kết quả 08/12 |
 |---|---|---|
-| `node scripts/listing-post/logic-smoke.cjs` | đọc số / tiền tiếng Việt, đổi tin gốc sang trường trang, bộ kiểm, gộp lượt AI (không đè ô khách nhập, mục "Khác với ô bạn nhập", ảnh để đăng), Hoàn tác, chặn lưu | 145 đạt |
+| `node scripts/listing-post/logic-smoke.cjs` | đọc số / tiền tiếng Việt, đổi tin gốc sang trường trang, bộ kiểm, gộp lượt AI (không đè ô khách nhập, mục "Khác với ô bạn nhập", ảnh để đăng, diện tích lệch, điền thẳng khi AI điều phối dở dang), mọi tên lựa chọn trong lời dặn AI đọc được, Hoàn tác, chặn lưu | 209 đạt |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | V738 p1 / p2 / gỡ trên PG17, RPC theo phiên Desktop, quyền, bản DB tin gốc trùng bản code | 52 đạt |
 | `node scripts/build-v738-sql.cjs --check` | tệp migration trùng bản sinh | đạt |
-| `node scripts/listing-post/run-form-ui-smoke.cjs` (`LISTING_UI_CHROMIUM`, `LISTING_UI_SHOTS`) | form thật trong Chromium với IPC giả: nhập tay đủ cho Batdongsan rồi lưu (aka kiểm trước), xem trước, aka nhập liệu (chữ + 3 ảnh, 2 ảnh để đăng), trả lời nhanh, Hoàn tác, ô khách nhập không bị đè, lưu hỏng rồi lưu lại (cùng / khác mã lần lưu), aka lỗi vẫn lưu được, chỉ xem + nhân bản | 6 nhóm đạt |
+| `node scripts/listing-post/run-form-ui-smoke.cjs` (`LISTING_UI_CHROMIUM`, `LISTING_UI_SHOTS`) | form thật trong Chromium với IPC giả: nhập tay đủ cho Batdongsan rồi lưu (aka kiểm trước), xem trước, aka nhập liệu (chữ + 3 ảnh, 2 ảnh để đăng), trả lời nhanh, "Giữ như hiện tại" không ghi vào ô, chọn căn rồi aka đọc lại nguồn, Hoàn tác, ô khách nhập không bị đè, lưu hỏng rồi lưu lại (cùng / khác mã lần lưu), aka lỗi vẫn lưu được, chỉ xem + nhân bản | 6 nhóm đạt |
 | `npx tsc --noEmit -p tsconfig.node.json`, `-p tsconfig.web.json`, `electron-vite build` | | đạt |
 
 Chưa chạy: Electron thật, DB thật (V738 chưa apply), AI qua đường API Web của app.
 
 ## 6. Gọi AI thật (08/12/2026)
 
-`node scripts/listing-post/ai-live-check.cjs [--only a,b] [--repeat N] [--read-only] [--effort high] --out <thư mục>`: 8 tin mẫu tự soạn
+`node scripts/listing-post/ai-live-check.cjs [--only a,b] [--repeat N] [--effort high] --out <thư mục>` (phần gọi AI dùng chung với mục 7 ở
+`live-ai-lib.cjs`): 8 tin mẫu tự soạn
 (`live-samples.cjs`: nhà hẻm Q7, cho thuê căn hộ, tin quá ít, đất nền giá theo m², tin không phải BĐS, ảnh tin nhắn + ảnh sổ hồng dựng bằng HTML, tin khác
 ô khách đã nhập, tệp CSV nhiều dòng). Dựng thân yêu cầu như app (ảnh JPEG trước chữ, `output_config` json_schema), gửi Anthropic qua `pg_net` trên DB
 production (khoá lấy trong `ai_model` 39, không rời DB, không ghi dữ liệu app), kiểm khuôn bằng `compileFormAiSchema`, gộp bằng
@@ -125,3 +130,43 @@ Lần chạy cuối (16 lượt, mỗi tin 2 lần): AI đọc 16/16 đủ dữ 
 56,7 m² thành mục chọn số; tin không phải BĐS và tin quá ít ra đúng một mục. Còn lại, chấp nhận được: tỉnh / thành lúc AI tự suy từ quận ("Bình Thạnh" →
 Hồ Chí Minh, ghi nguồn), lúc hỏi kèm nút chọn sẵn; một lượt AI vừa điền Bán vừa hỏi Bán / Cho thuê nên chưa viết tiêu đề (bấm Lưu thì aka kiểm lại và
 viết). Mỗi lần gọi lại tốn thêm một lượt AI, chỉ khi gặp dấu hiệu dở dang.
+
+## 7. Bộ chấm AI có đáp án (08/12/2026)
+
+`node scripts/listing-post/ai-eval.cjs [--only a,b] [--repeat 2] [--max-turns 4] [--effort medium] --out <thư mục>`, theo mục 8 của phương án.
+31 tin tự soạn có đáp án từng ô (`eval-cases.cjs`): nhà / căn hộ / đất / phòng trọ / biệt thự, viết tắt, tiếng Anh, tin quảng cáo có emoji và link,
+địa chỉ mới, lỗi cố ý (giá thừa số 0, giá theo m² vô lý, ngang × dài lệch diện tích, 45 tầng, phường không thuộc quận, ảnh sổ mờ), ảnh chụp tin nhắn + sổ,
+tờ rơi của sàn khác, 6 ảnh, chữ và tệp trùng, tệp nhiều dòng / tin nhiều căn (có chỉ và chưa chỉ dòng), khác ô khách nhập, khách sửa ô aka điền, tin quá
+ít, tin không phải BĐS. Mỗi ca chạy như form: lượt đầu AI đọc + điều phối, rồi khách giả trả lời mục chặn lưu theo đáp án (bấm nút đúng, không có nút thì
+gõ, không biết thì "Giữ như hiện tại"), mỗi vòng một lượt AI kiểm lại, tới khi đủ để lưu (bộ kiểm của code cho cả Batdongsan lẫn Nhà Tốt) hoặc hết
+4 lượt. Gộp bằng đúng code của form; AI gọi như mục 6. Báo cáo `report.md` (tổng + từng ca) và `raw.json` trong thư mục `--out`.
+
+| Chỉ số (31 ca × 2 lần, effort medium) | Lần đầu | Lần cuối |
+|---|---|---|
+| Lượt đầu, ô đọc đúng | 511/528, bỏ sót 17 | 528/528 |
+| Ô đọc sai | 0 | 0 |
+| Bắt được lỗi cố ý / điều phải hỏi | 24/26 | 26/26 |
+| Đủ để lưu sau hỏi đáp | 100%, trung bình 2 lượt AI | 58/58, trung bình 1,9 lượt AI |
+| Ô sai khi đủ để lưu | 0 (lần 2: 4) | 0 |
+| Khách phải tự gõ ô aka không hỏi | 44 (gồm cả ô aka hỏi gộp trong một câu) | 0 |
+| Hỏi thừa / hỏi ô khách không biết / hỏi lại ô đã trả lời | 1 / 2 / 0 | 0 / 0 / 0 |
+| Tiêu đề / mô tả có SĐT, link, emoji, chữ cấm, viết hoa toàn bộ | 0 | 0 |
+| Lượt dở dang phải gọi lại (đọc / điều phối) | 6 / 2 | 10 (5 lượt phải đọc lại lần hai) / 2 (1 lượt điền thẳng) |
+
+199 lượt gọi AI, 224 giây (các ca chạy song song). Còn lại: 4 lượt thiếu số phòng ngủ căn hộ (không bắt buộc ở hai trang, aka không hỏi); 41 ô aka hỏi
+gộp trong một câu (ví dụ hỏi "phường và tên đường" trong một mục, khách gõ cả hai).
+
+Tìm ra và đã sửa:
+
+| Vấn đề | Sửa |
+|---|---|
+| Tên lựa chọn trong lời dặn khác tên code đọc ("Biệt thự / liền kề"…, 4 loại BĐS): AI ghi đúng mà ô bị bỏ | lời dặn dùng đúng tên của code; code nhận thêm cách viết gồm đủ các chữ của đúng một lựa chọn; bài kiểm đọc mọi tên trong lời dặn |
+| Nút "Giữ như hiện tại" ghi chữ đó vào ô chữ (tên đường…) | chỉ đóng mục, không ghi giá trị (`useListingAi.ts` `keepItem`) |
+| Tệp nhiều dòng / tin nhiều căn: khách bấm chọn căn thì lượt sau chỉ có AI điều phối, dữ liệu căn đã chọn không ai đọc | chọn lựa chọn của mục không gắn ô thì aka đọc lại nguồn của lượt trước kèm lựa chọn đó (`extraSources`) |
+| Ô bắt buộc có điều kiện (số phòng ngủ khi là nhà ở ở Nhà Tốt) AI không biết nên không hỏi | yêu cầu trang gửi AI ghi thêm "(khi {ô} là …)" khi ô điều kiện chưa điền |
+| AI điều phối không biết đã nhận tệp / ảnh gì | gửi kèm `received` (tin nhắn, tên tệp, số dòng, 1.200 ký tự đầu, số ảnh) |
+| AI đọc trả về dở dang mà không có dấu hiệu "quote trống" (nguồn dài, chỉ ra 0–1 dữ kiện) | thêm dấu hiệu đó; đọc lại tối đa 2 lần (3–8% lượt đọc vẫn dở dang sau lần đọc lại đầu) |
+| AI điều phối dở dang cả hai lần (tin quảng cáo có emoji: 8 dữ kiện đọc được mà form không điền gì) | điền thẳng dữ kiện đã đọc, ô có hai giá trị khác nhau thành mục chọn, giữ câu hỏi lần gọi dở dang kịp viết (`listingCoordinatorFromFacts`) |
+| "4x15 ghi 80 m²": AI bắt được 1/4 lượt | code tạo mục "Nghi sai" khi ngang × dài lệch diện tích quá 20% (`listingSizeMismatchItem`), bỏ mục AI hỏi cùng việc |
+| AI hỏi lại đúng ô đã có mục "Khác với ô bạn nhập" (khách thấy hai câu hỏi) | bỏ mục AI cùng ô |
+| Lời dặn: "hẻm 6m" thành số nhà; phường ghi kèm quận cũ; giá "tỷ" không kèm tháng mà không suy ra Bán; tin nhiều căn đọc lẫn các căn | sửa lời dặn AI đọc / AI điều phối |

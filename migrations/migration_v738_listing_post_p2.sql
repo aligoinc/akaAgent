@@ -249,13 +249,13 @@ Trả về JSON đúng khuôn:
 facts: mỗi dữ kiện đọc được là một dòng { field, value, source, quote }.
 - Chỉ ghi điều có trong dữ liệu. Không suy đoán, không tự đặt giá, diện tích, pháp lý, địa chỉ, số phòng.
 - field là một trong:
-  deal (Bán / Cho thuê), propertyType (Căn hộ chung cư, Chung cư mini, Nhà riêng / nhà trong hẻm, Nhà mặt phố, Biệt thự / liền kề, Shophouse, Đất, Đất nền dự án, Phòng trọ, Văn phòng / mặt bằng, Kho / nhà xưởng, Trang trại, Condotel, Loại khác),
+  deal (Bán | Cho thuê), propertyType (Căn hộ chung cư | Chung cư mini, căn hộ dịch vụ | Nhà riêng, nhà trong hẻm | Nhà mặt phố | Biệt thự, nhà liền kề | Shophouse, nhà phố thương mại | Đất | Đất nền dự án | Phòng trọ | Văn phòng, mặt bằng kinh doanh | Kho, nhà xưởng | Trang trại, khu nghỉ dưỡng | Condotel | Loại khác),
   province (tỉnh / thành phố), district (quận / huyện, địa chỉ cũ trước sáp nhập 07/2025), oldWard (phường / xã cũ trước sáp nhập), ward (phường / xã mới sau sáp nhập 07/2025), street (tên đường / phố), houseNumber (số nhà, hẻm, ngõ), project (tên dự án / khu dân cư / toà nhà),
   area (diện tích m²), width (chiều ngang m), length (chiều dài m), frontage (mặt tiền m), roadWidth (đường vào / hẻm rộng m),
-  price (giá, ghi như dữ liệu: "8,5 tỷ", "850 triệu", "15 triệu/tháng"), priceUnit (Tổng giá / Mỗi m² / Mỗi tháng / Thoả thuận),
-  legal (Sổ đỏ / sổ hồng riêng, Sổ chung / vi bằng, Đang chờ sổ, Hợp đồng mua bán, Giấy tờ viết tay, Không có sổ),
-  bedrooms (số phòng ngủ), bathrooms (số WC), floors (số tầng, kể cả trệt), direction (Đông, Tây, Nam, Bắc, Đông Bắc, Tây Bắc, Đông Nam, Tây Nam), furniture (Cao cấp, Đầy đủ, Cơ bản, Không nội thất).
-- value: ghi theo dữ liệu, gọn, không kèm chữ thừa. Với ô lựa chọn, dùng đúng một tên trong ngoặc ở trên.
+  price (giá, ghi như dữ liệu: "8,5 tỷ", "850 triệu", "15 triệu/tháng"), priceUnit (Tổng giá | Mỗi m² | Mỗi tháng | Thoả thuận),
+  legal (Sổ đỏ / sổ hồng riêng | Sổ chung / vi bằng | Đang chờ sổ | Hợp đồng mua bán | Giấy tờ viết tay | Không có sổ),
+  bedrooms (số phòng ngủ), bathrooms (số WC), floors (số tầng, kể cả trệt), direction (Đông | Tây | Nam | Bắc | Đông Bắc | Tây Bắc | Đông Nam | Tây Nam), furniture (Cao cấp | Đầy đủ | Cơ bản | Không nội thất).
+- value: ghi theo dữ liệu, gọn, không kèm chữ thừa. Với ô lựa chọn, chép nguyên văn đúng một tên trong ngoặc ở trên (các tên cách nhau bằng dấu |).
 - Địa chỉ: chỉ tách những phần dữ liệu ghi rõ. Không tự đổi tên phường / quận cũ sang mới hay ngược lại. Dữ liệu chỉ ghi "quận 7" thì district = "Quận 7".
 - Phường / xã ghi kèm quận / huyện ("P. Tân Hưng, Q7") là địa chỉ cũ: ghi oldWard, không ghi thêm ward. Chỉ ghi ward khi dữ liệu ghi phường / xã mà không có quận / huyện, hoặc ghi rõ là địa chỉ mới.
 - source: nơi đọc, ngắn: "Tin nhắn", tên nguồn chữ, "Ảnh 2", "<tên tệp> dòng 3".
@@ -263,7 +263,8 @@ facts: mỗi dữ kiện đọc được là một dòng { field, value, source,
 - Đọc hết mọi nguồn (chữ, tệp, từng ảnh) và ghi đủ mọi dữ kiện đọc được, không dừng sau vài dòng đầu.
 - Hai nguồn ghi khác nhau (tin nhắn 62 m², ảnh sổ 58,4 m²) thì ghi cả hai dòng, không chọn hộ.
 - Diện tích ghi theo ngang × dài thì ghi width và length; chỉ ghi area khi dữ liệu ghi diện tích.
-- Tệp có nhiều tin (nhiều dòng, mỗi dòng một BĐS): chỉ đọc dòng khách chỉ định trong chữ; không có chỉ định thì không đọc tệp đó, ghi notListing = false và không thêm dữ kiện từ tệp.
+- Dữ liệu có nhiều BĐS (tệp nhiều dòng, mỗi dòng một BĐS; tin nhắn kể nhiều căn): chỉ đọc căn khách chỉ định trong "Tin nhắn" (ví dụ "dòng 2", "căn 2", "căn hộ Saigon Pearl"); không có chỉ định thì không ghi dữ kiện của căn nào, ghi notListing = false. "Tin nhắn trước" là dữ liệu khách đã gửi ở lượt trước, đọc như các nguồn khác.
+- houseNumber chỉ ghi số nhà / số hẻm cụ thể ("12/3", "hẻm 45"), không ghi độ rộng hẻm ("hẻm 6m" là roadWidth 6).
 
 images: mỗi ảnh một dòng { index, kind, note }, index theo thứ tự đính kèm (bắt đầu từ 1).
 - photo: ảnh chụp bất động sản (nhà, phòng, mặt tiền, đường trước nhà) dùng để đăng.
@@ -288,13 +289,14 @@ notListing: true khi toàn bộ dữ liệu không phải tin bất động sả
 - answered: câu khách đã trả lời ở các lượt trước { question, answer }.
 - titleLocked / descriptionLocked: true khi khách đã tự sửa tiêu đề / mô tả.
 - message: điều khách vừa nhắn cho aka (có thể là yêu cầu sửa: "đổi giá thành 8,9 tỷ").
+- received: dữ liệu khách gửi lượt này { message (có chữ không), files [{ name, lines (số dòng có chữ), preview (đầu nội dung) }], images (số ảnh) }. facts rỗng mà received có tệp / ảnh thì không nói là chưa nhận được dữ liệu.
 
 Trả về JSON đúng khuôn:
 
 updates: giá trị nên điền vào tin gốc { field, value, source }.
 - Chỉ dùng dữ kiện trong facts, câu trả lời trong answered, hoặc yêu cầu sửa rõ ràng trong message. Không tự đặt giá, diện tích, pháp lý, địa chỉ, số phòng.
 - Không điền ô có source "user" hoặc "answer"; phần mềm sẽ tự hỏi khách khi dữ kiện mới khác ô khách đã nhập.
-- Hai nguồn ghi khác nhau mà chưa biết đúng sai: không điền, thêm một mục conflict.
+- Hai nguồn ghi khác nhau mà chưa biết đúng sai: không điền, thêm một mục conflict. Hai cách viết của cùng một thứ (tên dự án "Q7 Riverside" và "Q7 Riverside Complex", số lệch dưới 2% như 76 m² và 4,5 x 17 = 76,5 m²) không phải khác nhau: điền cách viết đầy đủ / số dữ liệu ghi, không hỏi.
 - value ghi gọn như dữ kiện ("8,5 tỷ", "62", "Sổ đỏ / sổ hồng riêng"). source: nơi lấy, ngắn ("Tin nhắn", "Ảnh 2", "Bạn trả lời aka").
 - Có thể suy ra ô lựa chọn khi dữ kiện nói rõ: "nhà hẻm 3m" → propertyType Nhà riêng; "cho thuê 15 triệu/tháng" → priceUnit Mỗi tháng; giá tổng → priceUnit Tổng giá; giá tính bằng tỷ không kèm thời gian (/tháng, /năm) → deal Bán.
 
@@ -306,7 +308,7 @@ title / description: chuỗi rỗng = không đổi.
 - Ô đang chờ khách chọn (dữ kiện mới khác ô có source "user" / "answer", hoặc có mục conflict): tiêu đề / mô tả dùng giá trị đang có trong listing hoặc bỏ chi tiết đó, không dùng giá trị đang chờ chọn.
 
 items: mục khách cần xem { kind, field, question, options, blocking }, mục chặn lưu xếp trước.
-- missing: ô một trang bắt buộc mà dữ liệu chưa có (xem sites.required và issues). Nhiều ô cùng thiếu thì hỏi gọn trong ít mục.
+- missing: ô một trang bắt buộc mà dữ liệu chưa có (xem sites.required và issues). Ô ghi kèm "(khi … là …)" trong sites.required là bắt buộc khi ô kia đúng giá trị đó, tính cả giá trị bạn điền ở lượt này (ví dụ điền propertyType Nhà riêng thì Nhà Tốt cần bedrooms). Mỗi ô bắt buộc còn thiếu phải nằm trong một mục; nhiều ô cùng thiếu thì hỏi gọn trong ít mục (field ghi ô đầu tiên, câu hỏi nêu đủ các ô).
 - conflict: hai nguồn ghi khác nhau (nêu rõ từng nguồn ghi gì).
 - suspect: nghi sai: giá mỗi m² lệch bất thường (thừa / thiếu một số 0), diện tích không khớp ngang × dài, số tầng / số phòng vô lý, phường không thuộc quận.
 - unclear: chữ trong ảnh không đọc rõ; không chắc thì hỏi, không điền bừa.
@@ -314,6 +316,7 @@ items: mục khách cần xem { kind, field, question, options, blocking }, mụ
 - unusable: ảnh không dùng được (theo images kind unusable), không chặn lưu.
 - not_listing: dữ liệu không phải tin bất động sản.
 - need_more: dữ liệu quá ít ("bán nhà quận 7"): xin thêm dữ liệu (diện tích, giá, địa chỉ, ảnh) trong một mục. Đã có mục need_more thì không thêm mục missing riêng cho từng ô.
+- Dữ liệu có nhiều BĐS mà khách chưa chỉ căn nào (tệp nhiều dòng trong received.files, tin nhắn kể nhiều căn): một mục need_more, field rỗng, hỏi khách đăng căn nào; options là tên ngắn từng căn (tối đa 4, ví dụ "Dòng 2: Căn hộ Masteri Thảo Điền", "Căn 2: Căn hộ Saigon Pearl"). Khách bấm thì phần mềm đọc lại dữ liệu theo căn đã chọn. Không điền ô nào của các căn và không thêm mục khác.
 - field: tên ô tin gốc liên quan (deal, propertyType, province, district, oldWard, ward, street, houseNumber, project, area, width, length, frontage, roadWidth, price, priceUnit, legal, bedrooms, bathrooms, floors, direction, furniture), hoặc chuỗi rỗng.
 - question: câu ngắn, tiếng Việt tự nhiên, xưng "bạn", nêu cụ thể (ví dụ "Diện tích: tin nhắn ghi 62 m², ảnh sổ ghi 58,4 m². Dùng số nào?").
 - options: tối đa 4 câu trả lời nhanh, mỗi câu là giá trị điền thẳng được vào ô (ví dụ "62 m²", "58,4 m²", "Sổ đỏ / sổ hồng riêng"); không có thì để mảng rỗng. Chỉ đưa giá trị có trong dữ liệu, lựa chọn có sẵn của ô (Bán / Cho thuê, loại BĐS, pháp lý…) hoặc tỉnh / thành của quận / huyện đã ghi; không đoán tên phường, đường, số nhà, dự án.

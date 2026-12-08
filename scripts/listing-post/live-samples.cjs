@@ -1,22 +1,6 @@
 // Tin mẫu tự soạn cho lần gọi AI thật (không phải dữ liệu khách). Ảnh dựng bằng HTML rồi chụp (ai-live-check.cjs).
-const chatHtml = lines => `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#e9eef5;font:16px/1.45 -apple-system,Segoe UI,sans-serif;width:520px;padding:18px">
-<div style="background:#0068ff;color:#fff;padding:10px 14px;border-radius:8px 8px 0 0;font-weight:600">Anh Tuấn môi giới</div>
-${lines.map(([me, text]) => `<div style="display:flex;justify-content:${me ? 'flex-end' : 'flex-start'};margin:8px 0">
-<div style="max-width:78%;padding:8px 12px;border-radius:12px;background:${me ? '#d6e8ff' : '#fff'};white-space:pre-wrap">${text}</div></div>`).join('')}
-</body>`
-
-const bookHtml = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#f7e6e6;font:15px/1.5 'Times New Roman',serif;width:600px;padding:24px;color:#600">
-<div style="border:3px double #a33;padding:18px">
-<div style="text-align:center;font-weight:700">CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-<div style="text-align:center;font-weight:700;margin:10px 0 14px;font-size:17px">GIẤY CHỨNG NHẬN<br>QUYỀN SỬ DỤNG ĐẤT, QUYỀN SỞ HỮU NHÀ Ở<br>VÀ TÀI SẢN KHÁC GẮN LIỀN VỚI ĐẤT</div>
-<div>I. Người sử dụng đất, chủ sở hữu nhà ở: <b>Ông Nguyễn Văn A</b></div>
-<div>II. Thửa đất, nhà ở và tài sản khác gắn liền với đất</div>
-<div>a) Thửa đất số: 123 &nbsp; Tờ bản đồ số: 45</div>
-<div>b) Địa chỉ: Phường Tân Hưng, Quận 7, Thành phố Hồ Chí Minh</div>
-<div>c) Diện tích: <b>56,7 m²</b> (Bằng chữ: Năm mươi sáu phẩy bảy mét vuông)</div>
-<div>d) Hình thức sử dụng: Sử dụng riêng</div>
-<div>đ) Mục đích sử dụng: Đất ở tại đô thị</div>
-</div></body>`
+const { chatHtml, bookHtml: book } = require('./live-images.cjs')
+const bookHtml = book({ address: 'Phường Tân Hưng, Quận 7, Thành phố Hồ Chí Minh', area: '56,7', areaWords: 'Năm mươi sáu phẩy bảy mét vuông' })
 
 /** Mỗi mẫu: chữ khách nhắn, nguồn tệp (nếu có), ảnh (HTML để chụp), ô khách đã tự nhập trước lượt này, điều muốn thấy. */
 module.exports = [

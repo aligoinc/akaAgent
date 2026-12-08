@@ -315,11 +315,22 @@ function parseEnum(key: ListingFieldKey, raw: unknown): string | null {
     deal: { 'can ban': 'sell', 'ban gap': 'sell', 'thue': 'rent', 'can cho thue': 'rent' },
     legal: { 'so do': 'red_book', 'so hong': 'red_book', 'so do so hong': 'red_book', 'so rieng': 'red_book', 'so chung': 'shared_book', 'vi bang': 'shared_book', 'cho so': 'pending', 'hdmb': 'contract', 'giay tay': 'handwritten', 'chua co so': 'none' },
     furniture: { 'full noi that': 'full', 'noi that day du': 'full', 'noi that co ban': 'basic', 'nha tho': 'none', 'ban giao tho': 'none', 'noi that cao cap': 'premium' },
-    propertyType: { 'can ho': 'apartment', 'chung cu': 'apartment', 'nha rieng': 'house', 'nha hem': 'house', 'nha trong hem': 'house', 'nha ngo': 'house', 'nha mat tien': 'street_house', 'biet thu': 'villa', 'lien ke': 'villa', 'dat nen': 'project_land', 'phong tro': 'room', 'van phong': 'office', 'mat bang': 'office', 'kho': 'warehouse', 'nha xuong': 'warehouse' },
+    propertyType: { 'shophouse': 'shophouse', 'can ho': 'apartment', 'chung cu': 'apartment', 'nha rieng': 'house', 'nha hem': 'house', 'nha trong hem': 'house', 'nha ngo': 'house', 'nha mat tien': 'street_house', 'biet thu': 'villa', 'lien ke': 'villa', 'dat nen': 'project_land', 'phong tro': 'room', 'van phong': 'office', 'mat bang': 'office', 'kho': 'warehouse', 'nha xuong': 'warehouse' },
     priceUnit: { 'tong': 'total', 'm2': 'per_m2', 'tren m2': 'per_m2', 'thang': 'per_month', 'tren thang': 'per_month', 'thoa thuan': 'negotiable' },
     direction: { 'dong nam': 'south_east', 'tay nam': 'south_west', 'dong bac': 'north_east', 'tay bac': 'north_west' }
   }
-  return aliases[key]?.[folded] ?? null
+  const alias = aliases[key]?.[folded]
+  if (alias) return alias
+  // Tên viết rút gọn ("Biệt thự / liền kề", "Trang trại", "Chung cư mini"): khớp khi mọi chữ nằm trong đúng một nhãn.
+  const words = folded.split(' ')
+  if (words.length >= 2) {
+    const hits = Object.entries(options).filter(([, label]) => {
+      const labelWords = new Set(fold(label).split(' '))
+      return words.every(word => labelWords.has(word))
+    })
+    if (hits.length === 1) return hits[0][0]
+  }
+  return null
 }
 
 export type ListingParseResult = { ok: true; value: string | number } | { ok: false; reason: 'empty' | 'invalid' | 'out_of_range' }
@@ -884,6 +895,50 @@ export function listingReviewItemId(kind: ListingReviewKind, field: string | nul
   return `r${(hash >>> 0).toString(36)}`
 }
 
+/**
+ * Diện tích lệch ngang × dài quá 20% (tin "4x15 diện tích 80m2"): code tạo mục "Nghi sai", không chờ AI (đo 08/12/2026, AI bắt được 1/4 lượt).
+ * Lệch ít hơn thường là đất không vuông / công nhận khác thực tế, không hỏi.
+ */
+export function listingSizeMismatchItem(draft: ListingDraft): ListingReviewItem | null {
+  const area = listingValue(draft, 'area'), width = listingValue(draft, 'width'), length = listingValue(draft, 'length')
+  if (typeof area !== 'number' || typeof width !== 'number' || typeof length !== 'number' || area <= 0) return null
+  const product = Math.round(width * length * 10) / 10
+  if (Math.abs(product - area) / area <= 0.2) return null
+  const stated = formatListingValue('area', area), computed = formatListingValue('area', product)
+  const question = `Diện tích: tin ghi ${stated}, nhưng ngang × dài là ${formatListingValue('width', width)} × ${formatListingValue('length', length)} = ${computed}. Dùng số nào?`
+  return { id: listingReviewItemId('suspect', 'area', question), kind: 'suspect', field: 'area', question, options: [stated, computed], blocking: true }
+}
+
+/**
+ * AI điều phối trả về dở dang cả hai lần gọi: điền thẳng dữ kiện AI đọc được (ô có hai giá trị khác nhau thì thành mục "Hai nguồn khác nhau"),
+ * giữ các mục có câu hỏi của lần gọi dở dang (thường là câu hỏi địa chỉ đúng mà thiếu phần điền), tiêu đề / mô tả để lượt sau.
+ * Ô khách nhập vẫn không bị đè (applyListingAiTurnResult).
+ */
+export function listingCoordinatorFromFacts(facts: ListingReadAiResult['facts'], cut?: ListingCoordinatorAiResult | null): ListingCoordinatorAiResult {
+  const byField = new Map<ListingFieldKey, Array<{ fact: ListingReadAiResult['facts'][number]; value: string | number }>>()
+  for (const fact of facts) {
+    if (!isListingFieldKey(fact.field) || fact.field === 'title' || fact.field === 'description') continue
+    const parsed = parseListingFieldValue(fact.field, fact.value)
+    if (!parsed.ok) continue
+    const list = byField.get(fact.field) ?? []
+    if (!list.some(entry => sameValue(entry.value, parsed.value))) list.push({ fact, value: parsed.value })
+    byField.set(fact.field, list)
+  }
+  const updates: ListingCoordinatorAiResult['updates'] = [], items: ListingCoordinatorAiResult['items'] = []
+  // forEach thay vì for…of: tsconfig.web.json không đặt target nên for…of trên Map ra kiểu any.
+  byField.forEach((list, field) => {
+    if (list.length === 1) { updates.push({ field, value: list[0].fact.value, source: list[0].fact.source }); return }
+    const shown = list.slice(0, 4)
+    items.push({ kind: 'conflict', field, blocking: true, options: shown.map(entry => formatListingValue(field, entry.value)),
+      question: `${LISTING_FIELDS[field].label}: ${shown.map(entry => `${entry.fact.source || 'dữ liệu'} ghi ${formatListingValue(field, entry.value)}`).join(', ')}. Dùng giá trị nào?` })
+  })
+  const conflictFields = new Set(items.map(item => item.field))
+  for (const item of cut?.items || []) {
+    if (String(item.question || '').trim() && !conflictFields.has(item.field)) items.push(item)
+  }
+  return { updates, title: '', description: '', items, status: 'need_info' }
+}
+
 /** Câu cho mục "Khác với ô bạn nhập" (code tạo, không qua AI). */
 export function userConflictItem(skip: ListingAiSkipped): ListingReviewItem {
   const label = LISTING_FIELDS[skip.field].label
@@ -1134,6 +1189,13 @@ export function listingSiteRequirements(draft: ListingDraft, spec: ListingSiteSp
   const fields = activeSiteFields(draft, spec)
   const required = new Set<string>()
   for (const field of fields) if (field.required && field.from) required.add(field.from)
+  // Ô chỉ bắt buộc khi ô khác có giá trị nhất định (Nhà Tốt cần số phòng ngủ khi là nhà ở) mà ô kia còn trống: báo trước để AI hỏi luôn ở
+  // lượt này (AI có thể đang điền ô kia).
+  for (const field of spec.fields) {
+    if (!field.required || !field.from || !field.when || required.has(field.from) || listingValue(draft, field.when.field) !== null) continue
+    const labels = field.when.in.map(value => formatListingValue(field.when!.field, value)).join(' / ')
+    required.add(`${field.from} (khi ${LISTING_FIELDS[field.when.field].label} là ${labels})`)
+  }
   for (const rule of spec.requireOneOf || []) {
     const groups = rule.groups.map(group => group.map(key => spec.fields.find(item => item.key === key)?.from).filter(Boolean).join(' + '))
     required.add(`${rule.label}: một trong (${groups.join(') hoặc (')})`)
@@ -1161,16 +1223,30 @@ export function listingFieldsForAi(draft: ListingDraft): Record<string, { value:
   return out
 }
 
-/** Kết quả AI đọc → chỉ giữ dữ kiện có ô hợp lệ và ảnh trong phạm vi. */
+/** Số lần đọc lại tối đa khi AI đọc trả về dở dang (listingReadLooksCut). */
+export const LISTING_AI_READ_RETRIES = 2
+
 /**
  * Lượt AI đọc trả về dở dang: đo 08/12/2026 trên mô hình thật, khoảng 1/20 lượt chỉ ra một dữ kiện có quote trống (thường "deal") rồi dừng,
- * kể cả khi tin có hàng chục dữ kiện, và bỏ qua ảnh đính kèm. Service gọi lại một lần khi gặp dấu hiệu này.
+ * kể cả khi tin có hàng chục dữ kiện, và bỏ qua ảnh đính kèm. Service đọc lại (tối đa LISTING_AI_READ_RETRIES lần) khi gặp dấu hiệu này.
  */
-export function listingReadLooksCut(raw: ListingReadAiResult, imageCount: number): boolean {
+export function listingReadLooksCut(raw: ListingReadAiResult, imageCount: number, textChars = 0): boolean {
   if (raw.notListing === true) return false
   const facts = raw.facts || []
   if (imageCount > 0 && (raw.images || []).length < imageCount) return true
-  return facts.length === 1 && !String(facts[0]?.quote || '').trim()
+  if (facts.length === 1 && !String(facts[0]?.quote || '').trim()) return true
+  // Nguồn chữ từ 80 ký tự mà chỉ ra 0–1 dữ kiện (đo 08/12/2026: tệp CSV ra 0 dữ kiện, tin 100 ký tự chỉ ra "Bán"). Tệp nhiều dòng chưa chỉ
+  // dòng cũng ra 0 dữ kiện: đọc lại vẫn vậy, tốn thêm một lượt.
+  return textChars >= 80 && facts.length <= 1
+}
+
+/** Tóm tắt dữ liệu khách gửi lượt này cho AI điều phối (AI đọc ra 0 dữ kiện thì AI điều phối vẫn biết đã nhận tệp / ảnh). */
+export function listingReceivedSummary(message: string, sources: ListingAiSource[], imageCount: number) {
+  return {
+    message: !!message.trim(),
+    files: sources.map(source => ({ name: source.name, lines: source.text.split('\n').filter(line => line.trim()).length, preview: source.text.slice(0, 1200) })),
+    images: imageCount
+  }
 }
 
 /** AI điều phối trả về dở dang: mục có câu hỏi trống, hoặc có dữ kiện mới mà không điền / viết gì (đo 08/12/2026, khoảng 1/16 lượt). */
@@ -1179,6 +1255,7 @@ export function listingCoordinatorLooksCut(raw: ListingCoordinatorAiResult, fact
   return factCount >= 3 && !(raw.updates || []).length && !String(raw.title || '').trim() && !String(raw.description || '').trim()
 }
 
+/** Kết quả AI đọc → chỉ giữ dữ kiện có ô hợp lệ và ảnh trong phạm vi. */
 export function normalizeReadResult(raw: ListingReadAiResult, imageCount: number, indexOffset = 0): ListingReadAiResult {
   return {
     facts: (raw.facts || []).filter(fact => isListingFieldKey(fact.field) && fact.field !== 'title' && fact.field !== 'description'
@@ -1255,9 +1332,16 @@ export function applyListingAiTurnResult(draft: ListingDraft, result: ListingAiT
     applyAiText(fields, applied.undo, changed, 'description', String(result.coordinator.description || ''), turn)
   }
   const nextDraft: ListingDraft = { ...applied.draft, fields }
+  const sizeItem = listingSizeMismatchItem(nextDraft)
+  const codeItems = [...conflictItems, ...(sizeItem && !skip.has(sizeItem.id) ? [sizeItem] : [])]
   const items = new Map<string, ListingReviewItem>()
-  for (const item of [...conflictItems, ...normalizeCoordinatorItems(result.coordinator.items || [])]) {
+  const conflictFields = new Set(conflictItems.map(item => item.field))
+  for (const item of [...codeItems, ...normalizeCoordinatorItems(result.coordinator.items || [])]) {
     if (skip.has(item.id) || items.has(item.id)) continue
+    // Ô đã có mục "Khác với ô bạn nhập": bỏ mục AI hỏi cùng ô (AI hay hỏi lại đúng việc đó, khách thấy hai câu hỏi).
+    if (item.kind !== 'user_conflict' && item.field && conflictFields.has(item.field)) continue
+    // Code đã hỏi diện tích lệch ngang × dài: bỏ mục AI hỏi cùng việc.
+    if (sizeItem && item !== sizeItem && item.field && ['area', 'width', 'length'].includes(item.field) && ['suspect', 'conflict'].includes(item.kind)) continue
     // Ô đã có giá trị thì mục "Còn thiếu" của ô đó không còn đúng.
     if (item.kind === 'missing' && item.field && nextDraft.fields[item.field]) continue
     items.set(item.id, item)

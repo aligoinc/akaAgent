@@ -11,8 +11,8 @@ import { requireCurrentUser } from '../data/currentUser'
 import { getListingSiteSpecs } from '../data/repositories/listingPostRepository'
 import { FORM_AI_SECTIONS } from '../../shared/campaignFormAiConfig'
 import {
-  LISTING_AI_MAX_IMAGES_PER_CALL, LISTING_AI_MAX_IMAGES_PER_TURN, LISTING_AI_MAX_SOURCE_CHARS, isListingSite, listingFieldsForAi,
-  listingCoordinatorLooksCut, listingPostActionId, listingReadLooksCut, listingSiteRequirements, normalizeReadResult,
+  LISTING_AI_MAX_IMAGES_PER_CALL, LISTING_AI_MAX_IMAGES_PER_TURN, LISTING_AI_READ_RETRIES, LISTING_AI_MAX_SOURCE_CHARS, isListingSite, listingFieldsForAi,
+  listingCoordinatorFromFacts, listingCoordinatorLooksCut, listingPostActionId, listingReadLooksCut, listingReceivedSummary, listingSiteRequirements, normalizeReadResult,
   type ListingAiTurnRequest, type ListingAiTurnResult, type ListingCoordinatorAiResult, type ListingReadAiResult
 } from '../../shared/listingPost'
 
@@ -74,9 +74,13 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
           images: chunk.map((image, index) => `Ảnh ${offset + index + 1}${image.name ? ` (${image.name})` : ''}`)
         }
         const dataUrls = chunk.map(image => image.dataUrl)
+        const textChars = context.sources.reduce((total, source) => total + source.text.length, 0)
         let raw = await structured<ListingReadAiResult>(FORM_AI_SECTIONS.listingRead, actionId, context, signal, dataUrls)
-        // Mô hình đôi khi trả về dở dang (một dữ kiện, quote trống, bỏ ảnh): đọc lại một lần.
-        if (listingReadLooksCut(raw, chunk.length)) raw = await structured<ListingReadAiResult>(FORM_AI_SECTIONS.listingRead, actionId, context, signal, dataUrls)
+        // Mô hình đôi khi trả về dở dang (một dữ kiện, quote trống, bỏ ảnh, nguồn dài mà gần như không có gì): đọc lại, tối đa hai lần
+        // (bộ chấm 08/12/2026: ~3% lượt đọc vẫn dở dang sau lần đọc lại đầu).
+        for (let retry = 0; retry < LISTING_AI_READ_RETRIES && listingReadLooksCut(raw, chunk.length, textChars); retry++) {
+          raw = await structured<ListingReadAiResult>(FORM_AI_SECTIONS.listingRead, actionId, context, signal, dataUrls)
+        }
         const normalized = normalizeReadResult(raw, chunk.length, offset)
         read.facts.push(...normalized.facts)
         read.images.push(...normalized.images)
@@ -94,11 +98,14 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
       answered: (request.answered || []).slice(-20),
       titleLocked: !!request.draft.fields.title && request.draft.fields.title.source.kind !== 'ai',
       descriptionLocked: !!request.draft.fields.description && request.draft.fields.description.source.kind !== 'ai',
-      message
+      message,
+      received: listingReceivedSummary(message, sources, images.length)
     }
     let coordinator = await structured<ListingCoordinatorAiResult>(FORM_AI_SECTIONS.listingCoordinator, actionId, coordinatorContext, signal)
     if (listingCoordinatorLooksCut(coordinator, coordinatorContext.facts.length)) {
       coordinator = await structured<ListingCoordinatorAiResult>(FORM_AI_SECTIONS.listingCoordinator, actionId, coordinatorContext, signal)
+      // Gọi lại vẫn dở dang: điền thẳng dữ kiện đã đọc, không để khách mất phần AI đọc.
+      if (listingCoordinatorLooksCut(coordinator, coordinatorContext.facts.length)) coordinator = listingCoordinatorFromFacts(coordinatorContext.facts, coordinator)
     }
     return { read, coordinator }
   } catch (error) {
