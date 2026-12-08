@@ -1,0 +1,131 @@
+{
+ "readAt": "2026-12-08T02:49:45Z",
+ "note": "Đọc chỉ đọc production 08/12/2026 (câu 20205 của bộ kiểm lỗi). blockCode là nguyên văn code block 2856 (có 18 dòng CRLF ở nhánh bản cũ). Chính sách FB04 / FB43 kèm kết quả aka_agent_engine_resolve_policy cho fb_add_friend trước lúc gửi.",
+ "block": {
+  "id": 2856,
+  "md5": "e8712f551ee23df11353fca29c15525a",
+  "name": "[engine] fb_add_friend",
+  "updatedAt": "2026-11-17T09:32:47.201372+00:00"
+ },
+ "blockCode": "// v359: new Desktop scheduler opts in; released clients keep their live behavior.\nif (vars.facebookFriendOutcomeVersion !== 1) {\ntry {\r\n  const btn = await helpers.element('fb_add_friend_button')\r\n  // waitForSelector throws khi timeout → catch ở dưới chỉ catch lỗi engine, không phải timeout\r\n  const found = await page.waitForSelector(btn, { timeout: 5000 }).catch(() => false)\r\n  if (!found) {\r\n    // Không có nút \"Thêm bạn bè\" — tình huống bình thường:\r\n    //   - Đã là bạn (FB hiện \"Bạn bè\" thay vì \"Thêm bạn bè\")\r\n    //   - Đã gửi lời mời, đang chờ phản hồi (FB hiện \"Đã gửi yêu cầu\")\r\n    //   - Profile khoá / FB ẩn nút (privacy settings)\r\n    // → KHÔNG coi là lỗi, return ok: true với cờ alreadyFriend\r\n    helpers.log('ℹ️ Không có nút Thêm bạn bè — bỏ qua (có thể đã là bạn hoặc nút bị ẩn)')\r\n    return { ok: true, clicked: false, alreadyFriend: true }\r\n  }\r\n  await page.click(btn)\r\n  await helpers.sleep(2000, signal)\r\n  return { ok: true, clicked: true, alreadyFriend: false }\r\n} catch (e) {\r\n  return { ok: false, clicked: false, alreadyFriend: false, error: e.message }\r\n}\n}\n\nconst cancelled = () => ({ ok: false, clicked: false, outcome: 'cancelled' })\nconst exists = async xpath => await page.evaluate(`\n  return !!document.evaluate(__args[0], document, null,\n    XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;\n`, xpath)\nlet stage = 'inspect'\nlet committedOutcome = null\ntry {\n  if (signal.aborted) return cancelled()\n  const add = await helpers.element('fb_add_friend_button')\n  // Preserve the existing maximum 5s profile readiness wait. State probes below\n  // use raw XPath (no visible filtering), in AddFriendUid_Fb order.\n  await page.waitForSelector(add, { timeout: 5000 }).catch(() => false)\n  if (signal.aborted) return cancelled()\n  const sent = await helpers.element('fb_friend_request_sent_button')\n  if (await exists(sent)) return { ok: true, clicked: false, outcome: 'already_requested' }\n\n  const accept = await helpers.element('fb_accept_friend_request_button')\n  if (await exists(accept)) {\n    stage = 'accept'\n    if (signal.aborted) return cancelled()\n    await page.click('(' + accept + ')[1]')\n    committedOutcome = 'accepted'\n    await helpers.sleep(2000, signal)\n    return { ok: true, clicked: true, outcome: 'accepted' }\n  }\n\n  const friend = await helpers.element('fb_already_friend_button')\n  if (await exists(friend)) return { ok: true, clicked: false, alreadyFriend: true, outcome: 'already_friend' }\n  if (!await exists(add)) {\n    return { ok: false, clicked: false, outcome: 'unavailable',\n      errorCode: 'err_fb_add_friend_unavailable', error: 'Không tìm thấy nút kết bạn' }\n  }\n  stage = 'send'\n  if (signal.aborted) return cancelled()\n  await page.click('(' + add + ')[1]')\n  committedOutcome = 'request_sent'\n  await helpers.sleep(2000, signal)\n  return { ok: true, clicked: true, outcome: 'request_sent' }\n} catch (error) {\n  // Cancellation after a completed click only interrupts the trailing delay.\n  if (committedOutcome && signal.aborted) return { ok: true, clicked: true, outcome: committedOutcome }\n  if (signal.aborted) return cancelled()\n  const message = stage === 'accept' ? 'Không bấm được nút chấp nhận lời mời kết bạn'\n    : stage === 'send' ? 'Không bấm được nút thêm bạn bè' : 'Không kiểm tra được trạng thái kết bạn'\n  return { ok: false, clicked: false, outcome: 'failed', errorCode: 'err_undefined',\n    error: message + (error && error.message ? ': ' + error.message : '') }\n}",
+ "source": {
+  "id": 39,
+  "md5": "e8712f551ee23df11353fca29c15525a",
+  "name": "fb_add_friend"
+ },
+ "copy": {
+  "engineBlockId": 2856,
+  "sourceBlockId": 39
+ },
+ "steps": [
+  {
+   "actionCode": "fb_add_friend",
+   "blockId": 2856,
+   "commitLevel": 1,
+   "id": 17,
+   "resultMode": "action_result",
+   "reviewedMd5": "e8712f551ee23df11353fca29c15525a",
+   "sendOps": []
+  }
+ ],
+ "workflowsUsing": [
+  323,
+  324
+ ],
+ "workflowPurposes": [
+  {
+   "wf": 323,
+   "purpose": "facebook_message_friend"
+  },
+  {
+   "wf": 324,
+   "purpose": "facebook_message_uid"
+  }
+ ],
+ "errors": [
+  {
+   "active": true,
+   "errorCode": "err_engine_fb_logged_out",
+   "publicCode": "FB43"
+  },
+  {
+   "active": true,
+   "errorCode": "err_fb_add_friend_unavailable",
+   "publicCode": "FB22"
+  },
+  {
+   "active": true,
+   "errorCode": "err_fb_checkpoint",
+   "publicCode": "FB04"
+  }
+ ],
+ "policies": [
+  {
+   "actionCode": null,
+   "active": false,
+   "campaignActionId": null,
+   "detailMode": "suppress",
+   "errorCode": "err_fb_checkpoint",
+   "id": 27,
+   "loginEffect": "checkpoint",
+   "runEffect": "end_unit",
+   "runtimeTarget": null,
+   "streak": "ignore",
+   "targetEffect": "requeue"
+  },
+  {
+   "actionCode": null,
+   "active": true,
+   "campaignActionId": null,
+   "detailMode": "suppress",
+   "errorCode": "err_fb_checkpoint",
+   "id": 281,
+   "loginEffect": "checkpoint",
+   "runEffect": "stop_account",
+   "runtimeTarget": null,
+   "streak": "ignore",
+   "targetEffect": "requeue"
+  },
+  {
+   "actionCode": null,
+   "active": true,
+   "campaignActionId": null,
+   "detailMode": "suppress",
+   "errorCode": "err_engine_fb_logged_out",
+   "id": 341,
+   "loginEffect": "logged_out",
+   "runEffect": "stop_account",
+   "runtimeTarget": null,
+   "streak": "ignore",
+   "targetEffect": "requeue"
+  }
+ ],
+ "resolved": {
+  "err_fb_checkpoint": {
+   "target_effect": "requeue",
+   "login_effect": "checkpoint",
+   "run_effect": "stop_account",
+   "target_streak_effect": "ignore",
+   "quota_effect": "no_count",
+   "detail_mode": "suppress",
+   "policy_ids": [
+    146,
+    281,
+    121
+   ]
+  },
+  "err_engine_fb_logged_out": {
+   "target_effect": "requeue",
+   "login_effect": "logged_out",
+   "run_effect": "stop_account",
+   "target_streak_effect": "ignore",
+   "quota_effect": "no_count",
+   "detail_mode": "suppress",
+   "policy_ids": [
+    146,
+    341,
+    121
+   ]
+  }
+ }
+}
