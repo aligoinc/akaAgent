@@ -235,6 +235,74 @@ async function main() {
     assert.equal(begins(c), 1)
     assert.equal(raw(res.cfTopUp).signal && raw(res.cfTopUp).signal.errorCode, 'err_web_post_balance', dump(res.cfTopUp))
   })
+  const GL = ['[engine] web_post_guland_fill', '[engine] web_post_guland_submit']
+  const gl = res.glPosted
+  check('guland: đăng được qua 2 block, đọc link tin từ câu trả lời của trang', () => {
+    assert.ok(gl, 'không có kết quả')
+    assert.deepEqual(names(gl), GL, dump(gl))
+    assert.equal(raw(gl).ok, true, dump(gl))
+    assert.equal(begins(gl), 1)
+    assert.deepEqual(raw(gl).data.listingPost, { site: 'guland', listingPostId: 41, listingId: '4567890',
+      link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890', fee: null })
+    assert.equal(gl.gl.dupAsked, 1)
+    assert.deepEqual(gl.cleaned, [3])
+  })
+  check('guland: trang nhận đúng từng ô (quận cũ + phường cũ, đường trong danh sách)', () => {
+    const p = gl.posted
+    assert.ok(p, 'máy chủ giả không nhận được form')
+    assert.deepEqual([p.is_public, p.method, p.user_type, p.post_type_vip, p.bds_type], ['1', '1', '2', '1', '34'])
+    assert.deepEqual([p.province_id, p.district_id, p.ward_id, p.road_id, p.address], ['79', '778', '27490', '74580', '12/3'])
+    assert.deepEqual(gl.gl.roadSearch, ['Nguyễn Thị Thập@778'])
+    assert.deepEqual([p.size, p.size_with_people, p.horizontal, p.long, p.direction], ['62.5', '62.5', '4', '15.5', '6'])
+    assert.deepEqual([p.size_floor, p.number_floor, p.built_years, p.number_bed_room, p.number_bath_room, p.direction_door, p.furniture_status],
+      ['62.5', '3', '5', '4', '3', '6', 'day-du'])
+    assert.deepEqual([p.construction_type, p.road, p.road_position, p.legal_book_type, p.price], ['nha-pho-2-3-tang', '6', 'hem-o-to-lon', 'so-hong', '8500000000'])
+    assert.equal(p.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
+    assert.match(p.amenity, /^Nhà hẻm xe hơi đường Nguyễn Thị Thập/)
+    assert.equal(p.images.split(',').length, 3)
+  })
+  check('guland: cho thuê căn hộ Hà Nội, chỉ có phường mới', () => {
+    const c = res.glRent
+    assert.equal(raw(c).ok, true, dump(c))
+    const p = c.posted
+    assert.deepEqual([p.method, p.bds_type, p.province_id, p.district_id, p.ward_id, p.road_id, p.address], ['2', '18', '01', '00166', '', '244791', 'Tòa A'])
+    assert.deepEqual([p.size_floor_apartment, p.number_bed_room_apartment, p.number_bath_room, p.price, p.size, p.legal_book_type],
+      ['75', '2', '2', '15000000', undefined, undefined])
+  })
+  check('guland: đường không có trong danh sách (trang bắt buộc) thì WP04, chưa gửi', () => {
+    const c = res.glNoRoad
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.match(raw(c).signal.message, /Nguyễn Thị Thập \(Guland bắt buộc chọn đường/)
+    assert.equal(begins(c), 0)
+    assert.equal(c.posted, null)
+  })
+  check('guland: chưa đăng nhập WP01, thiếu liên hệ WP06, không tải được quận NET01, ảnh lỗi WP08', () => {
+    assert.equal(raw(res.glLogin).signal.errorCode, 'err_web_post_login_required', dump(res.glLogin))
+    assert.equal(raw(res.glContact).signal.errorCode, 'err_web_post_listing_invalid', dump(res.glContact))
+    assert.equal(raw(res.glLoadError).signal.errorCode, 'err_network_offline', dump(res.glLoadError))
+    assert.match(raw(res.glLoadError).signal.message, /Không tải được danh sách quận/)
+    assert.equal(raw(res.glPhotoFail).signal.errorCode, 'err_web_post_photos', dump(res.glPhotoFail))
+    assert.match(raw(res.glPhotoFail).signal.message, /Ảnh không đúng định dạng/)
+    for (const c of [res.glLogin, res.glContact, res.glLoadError, res.glPhotoFail]) {
+      assert.equal(begins(c), 0); assert.equal(c.posted, null); assert.equal(raw(c).phase, 'before_send')
+    }
+  })
+  check('guland: trang báo tin trùng khi bấm gửi thì WP04, chưa gửi tin', () => {
+    const c = res.glDup
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.equal(raw(c).phase, 'before_send')
+    assert.equal(raw(c).signal.message, 'Tin đăng của bạn trùng với tin đã đăng trước đó')
+    assert.equal(begins(c), 1)
+    assert.equal(c.posted, null)
+  })
+  check('guland: trang từ chối sau khi gửi WP04', () => {
+    const c = res.glRejected
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.equal(raw(c).phase, 'after_send')
+    assert.equal(raw(c).signal.message, 'Tiêu đề không được chứa số điện thoại')
+    assert.equal(begins(c), 1)
+    assert.ok(c.posted, 'đã gửi form')
+  })
   for (const [name, c] of Object.entries(res)) {
     if (c && Array.isArray(c.blocks)) console.log(`  ${name}: ${c.ms} ms, ${c.blocks.map(b => `${b.name.replace('[engine] web_post_', '')} ${b.ms}ms`).join(', ')}`)
   }

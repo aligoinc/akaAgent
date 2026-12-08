@@ -7,10 +7,14 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 ## 0. Tình trạng
 
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
-- **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, mã WP09 / WP10, 3 block Alonhadat, 2 block Cafeland).
-  V740 nay 516 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
+- **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, Guland, mã WP09 / WP10, 3 block Alonhadat, 2 block
+  Cafeland, 2 block Guland). V740 nay 653 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
 - Desktop chưa build / phát hành. **Chưa đăng thật tin nào.**
-- Xong: Alonhadat, Cafeland. Chưa làm: Guland, Mua Bán, đọc link tin, theo dõi trạng thái duyệt.
+- Xong: Alonhadat, Cafeland, Guland. Chưa làm: Mua Bán, đọc link tin, theo dõi trạng thái duyệt.
+- Sửa chung cho mọi trang (tìm ra khi làm Guland): ảnh bị tải lên hai lần. `page.uploadFile` đặt tệp bằng CDP (`DOM.setFileInputFiles`, Chromium tự
+  báo `input` / `change`) rồi tự báo thêm một lần nữa; trang nghe `change` thì tải mọi ảnh hai lần (trang Guland giả nhận 6 / 3 ảnh). Các lần thử
+  trên trang thật trước đây đưa ảnh bằng một sự kiện nên chưa lộ. Sửa trong script trang của đăng tin (`guardFileEvents` ở `post-common.page.js`,
+  gọi ở cả 5 script ảnh): chặn sự kiện lặp lại cùng bộ tệp trong 3 giây. Không sửa `pageController.ts` (dùng chung với Facebook).
 
 ## 1. Alonhadat
 
@@ -96,7 +100,53 @@ Chạy đủ các đoạn script của block trên trang thật của anh, tin B
 **không bấm**. Tìm ra và sửa: khi đã bật ô gõ tay tên đường trang ẩn danh sách đường, script cũ coi là "đang tải" và chờ mãi (nay xét ô gõ tay
 trước). Lần thử này để lại 3 tin nháp (lần thử trước + lần này), đã xoá hết (danh sách tin nháp về 0).
 
-## 3. Mã lỗi thêm (V740)
+## 3. Guland
+
+### 3a. Form thật (đọc 08/12/2026, tài khoản của anh, chỉ đọc + nhập thử)
+
+- `guland.vn/ky-gui`: một trang, form `#form-create-post`, viết bằng jQuery (ô chọn select2). Đăng nhập rồi thì đầu trang có link "tin đăng bán /
+  tin cho thuê" (`/tin-da-dang-<mã>/…`). Tên / SĐT liên hệ lấy sẵn từ tài khoản. Không tự lưu nháp.
+- Đầu form: "Đăng công khai" / "Lưu riêng tư" (trang chọn sẵn riêng tư), Cần bán / Cho thuê, "Bạn là" (Chính chủ / Môi giới), gói (Tin thường
+  miễn phí), loại BĐS (34 nhà riêng, 1 đất, 18 căn hộ, 26 kho xưởng, 25 nhà trọ, 52 văn phòng chỉ khi thuê…).
+- Vị trí: tỉnh → một danh sách trộn "Quận / Huyện (cũ) - Phường / Xã (mới)" (quận cũ mã ngắn, phường mới mã dài) → chọn quận cũ thì có thêm
+  "Phường / Xã (cũ)". Đường là ô select2 tìm qua `/search-road?keyword=…&district_id=…`; ở TP.HCM và Hà Nội (đã thử Quận 7, Phường Cầu Giấy)
+  **trang bắt buộc chọn đường trong danh sách**. Ô "Số nhà" riêng.
+- Các phần hiện theo loại + nhu cầu: đất (diện tích, diện tích đất ở, rộng mặt tiền, dài, hướng), xây dựng (diện tích sàn, số tầng, số năm xây,
+  phòng ngủ, WC, hướng cửa, nội thất, loại công trình: trang tự gợi ý theo số tầng), căn hộ, đường (đường rộng, vị trí so với đường), giá bán / giá
+  thuê (trang tự thêm dấu chấm), pháp lý (Sổ hồng / Sổ chung / Chờ lấy sổ / Chưa có sổ, chỉ khi bán).
+- Ảnh thực tế tải lên ngay khi chọn (`/post/upload-images`, kho tạm), xoá bằng nút "Xóa" (`/post/delete-images`).
+- Nút "Đăng bán ngay" / "Cho thuê ngay": hỏi máy chủ tin trùng (`/post/check-dup`), chạy bộ kiểm form của trang
+  (`validatePropertyConsignmentForm`, chỉ kiểm, không gửi gì: đã đọc thân hàm), rồi mới gửi tin (`/post/create-3`, trả `status`, `message`,
+  `redirect_url`), thành công thì chuyển trang sau 2 giây. **Chưa từng thấy câu trả lời create-3 thật.**
+- Trang tự điền sẵn vài ô tin không có: hình dạng đất "Vuông vắn", "1 mặt tiền", không hầm, tình trạng sổ "Sổ sẵn", số năm xây 8.
+
+### 3b. Đã làm
+
+- Bộ trường `GULAND_SPEC`: Cần bán / Cho thuê, 7 loại (theo nhu cầu), tỉnh, quận cũ + phường cũ **hoặc** phường mới (một trong hai), đường, số nhà,
+  diện tích, diện tích đất ở + rộng mặt tiền + dài (nhà / đất để bán, đất), diện tích xây dựng (mặc định bằng diện tích), số tầng, số năm xây,
+  loại công trình, phòng ngủ (nhà / căn hộ), WC, hướng, nội thất, vị trí so với đường (mặt đường chính thì lấy từ loại "nhà mặt phố"), đường rộng
+  (đất / nhà phải có một trong hai), pháp lý (bán), giá (tổng đồng), tiêu đề ≥ 30, mô tả ≥ 60, ảnh ≥ 1, "Bạn là". Chỉ tin thường miễn phí.
+  Ô chỉ Guland có ("Sửa riêng" trong thẻ trang): diện tích đất ở, diện tích xây dựng, số năm xây, loại công trình, vị trí so với đường.
+- Luật `when` của bộ trường nay có `and` / `or` (`listingWhenMatches`); `requireOneOf` có `when`.
+- 2 block `[engine] web_post_guland_fill | submit` (`scripts/listing-post/blocks/guland-*.js`):
+  - fill: mở trang, kiểm đăng nhập + liên hệ, chọn công khai / nhu cầu / "Bạn là" / tin thường / loại; chọn tỉnh, quận cũ + phường cũ (không có
+    phường cũ mà có phường mới thì dùng phường mới) hoặc phường mới; tìm đường qua `/search-road`, trùng tên mới chọn; đường bắt buộc mà không có
+    thì dừng (WP04, chưa gửi); gõ số nhà (đường không chọn được thì ghi kèm tên đường), các ô số, chọn ô chọn theo mã; loại công trình giữ gợi ý của
+    trang khi tin không có; vị trí so với đường lấy theo đường rộng khi tin không có; tiêu đề, mô tả; tải ảnh, chờ đủ; chạy bộ kiểm form của trang.
+  - submit: bấm "Đăng bán ngay" / "Cho thuê ngay" (chỉ sau dấu "sắp gửi"), ghi lại câu trả lời check-dup / create-3 (kể cả khi trang đã chuyển),
+    đọc link tin từ `redirect_url`. Tin trùng (check-dup) là chưa gửi.
+
+### 3c. Thử trên trang thật (08/12/2026, nhập thử, không đăng)
+
+Chạy các đoạn script của block trên trang thật của anh, không bấm "Đăng bán ngay":
+
+- Bán nhà riêng TP.HCM, Quận 7 + Phường Tân Phong (cũ), đường Nguyễn Thị Thập, số nhà 12/3, 2 ảnh: chọn đúng tỉnh 79 / quận 778 / phường 27490,
+  đường 74580 từ danh sách, các phần đất + xây dựng + đường + giá bán + pháp lý hiện đúng, loại công trình trang gợi ý "Nhà phố 2 - 3 tầng", vị trí
+  so với đường "Hẻm xe tải" (đường 6 m), bộ kiểm form của trang đạt, không gửi request nào. Đã xoá 2 ảnh thử (trang trả `status: 1`), tải lại trang.
+- Cho thuê căn hộ Hà Nội, chỉ có Phường Cầu Giấy (mới), đường Trần Duy Hưng: chọn phường mới 00166 (không lẫn "Quận Cầu Giấy" cũ), đường 244791,
+  chỉ hiện phần căn hộ + giá thuê; bộ kiểm form chỉ báo "Vui lòng bổ sung hình ảnh thực tế" (ca này không tải ảnh), script đọc đúng câu đó.
+
+## 4. Mã lỗi thêm (V740)
 
 | Mã | Khi nào | Xử lý |
 |---|---|---|
@@ -105,9 +155,10 @@ trước). Lần thử này để lại 3 tin nháp (lần thử trước + lầ
 
 Tài khoản chưa có tên / SĐT liên hệ trên Alonhadat dùng WP06 ("Tài khoản … chưa có tên hoặc số điện thoại liên hệ, cập nhật trên trang rồi bấm
 Tiếp tục"); Cafeland cũng vậy. Trang không gửi tin sau khi bấm "Đăng tin" (không có lượt gửi nào) là WP05, chưa gửi. Cafeland không thêm mã:
-phí Tin Thường miễn phí khác 0 là WP03, nội dung trùng là WP04, không tải được danh sách địa điểm là NET01.
+phí Tin Thường miễn phí khác 0 là WP03, nội dung trùng là WP04, không tải được danh sách địa điểm là NET01. Guland không thêm mã: đường bắt buộc mà
+không có trong danh sách và tin trùng là WP04, không tải được danh sách quận / phường là NET01.
 
-## 4. Câu cho khách (bản nháp, chờ anh duyệt)
+## 5. Câu cho khách (bản nháp, chờ anh duyệt)
 
 - WP09 "Chưa có mã an toàn để gửi tin" · "Khi app hiện ảnh mã an toàn, gõ mã rồi bấm Gửi tin"; dòng tiến trình
   "Chưa có mã an toàn để gửi tin lên Alonhadat ({chưa ai nhập mã | nhập sai mã N lần}), thử lại lúc {giờ}".
@@ -115,26 +166,35 @@ phí Tin Thường miễn phí khác 0 là WP03, nội dung trùng là WP04, kh�
 - Hộp nhập mã: tiêu đề "Nhập mã an toàn Alonhadat"; "Chiến dịch "{tên}" (tài khoản {tên}) cần mã an toàn để gửi tin lên Alonhadat. Gõ các ký tự
   trong ảnh."; sai mã: "Mã vừa nhập chưa đúng, trang đã đổi mã mới."; đếm giờ: "Còn m:ss, hết giờ thì tin được giữ lại và app hỏi lại sau.";
   nút "Để sau" / "Gửi tin".
+- WP04 của Guland khi đường không có trong danh sách: "Guland không có địa chỉ "{đường} (Guland bắt buộc chọn đường có trong danh sách ở khu vực
+  này)" của tin trong danh sách".
 
-## 5. Kiểm thử
+## 6. Kiểm thử
 
 | Lệnh | Kiểm |
 |---|---|
 | `node scripts/listing-post/logic-smoke.cjs` | 209 |
-| `node scripts/listing-post/runner-smoke.cjs` | 76: thêm Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm) |
-| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 20 chính sách (4 trang), WP09 / WP10 |
-| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 58: 4 bộ trường |
-| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 22: thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối) và 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) |
+| `node scripts/listing-post/runner-smoke.cjs` | 92: thêm Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm), Guland (bán nhà, thiếu ô "Sửa riêng", thuê căn hộ, đất thiếu đường, văn phòng bán, 7 kiểu dừng khi điền, 3 kiểu sau khi bấm), luật `when` and / or |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 23 chính sách (5 trang), WP09 / WP10 |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 60: 5 bộ trường |
+| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 29: thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
 | `node scripts/listing-post/edit-smoke.cjs` | 14 |
 | `node scripts/listing-post/run-form-ui-smoke.cjs` | 8 nhóm: nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng) |
 
-## 6. Chưa làm / chưa biết
+## 7. Chưa làm / chưa biết
 
 - Alonhadat không trả mã tin: link tin chỉ là trang quản lý tin; đọc link thật phải đọc trang quản lý sau khi gửi (mục đọc link, chưa làm).
 - Alonhadat "số tầng": lấy thẳng "Số tầng" của tin, chưa xét trang hiểu là số lầu hay tổng số tầng.
 - Hạn mức ngày mặc định theo trang (Alonhadat tài khoản chưa chứng thực 2 tin) chưa làm, dựa vào WP10 khoá tới hết ngày.
 - Trang kết quả sau khi bấm gửi chưa từng thấy trên trang thật (như đợt 2); Cafeland đọc theo chữ chung ("thành công", "chờ duyệt", báo lỗi đỏ),
-  sửa khi đăng thật lần đầu.
+  Guland đọc `redirect_url` của create-3 (mã tin lấy từ `id=` / `post_id=` / đuôi `-<số>`), sửa khi đăng thật lần đầu.
+- Guland, chờ anh chốt:
+  1. Số năm xây bắt buộc với nhà để bán; tin chưa có ô này nên khách phải "Sửa riêng" (để trang tự điền 8 năm là sai thông tin).
+  2. Diện tích đất ở bắt buộc với nhà / đất để bán: khách "Sửa riêng" hay lấy bằng diện tích của tin?
+  3. Ô trang tự điền sẵn (hình dạng đất "Vuông vắn", "1 mặt tiền", không hầm, tình trạng sổ "Sổ sẵn" kể cả khi tin "Chờ lấy sổ"): giữ mặc định
+     của trang hay hỏi khách?
+  4. Đường bắt buộc chọn trong danh sách ở TP.HCM / Hà Nội: tin có đường không có trong danh sách của Guland thì không đăng (WP04).
+  5. Chưa chọn dự án; diện tích xây dựng lấy bằng diện tích khi tin không có; tiêu đề có số điện thoại / link chưa chặn trước (Guland có thể từ chối).
 - Cafeland để lại tin nháp trên tài khoản khách khi lượt điền dừng giữa chừng (trang tự lưu nháp ngay từ bước 1). Chưa xoá tự động.
 - Cafeland: chưa chọn dự án; giá thuê gửi là giá tháng (trang không hỏi đơn vị); đường gần giống tên ("Yersin" / "Bác sĩ Yersin") thì gõ tay, trang
   có thể hiện thành đường mới.

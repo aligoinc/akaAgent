@@ -3,13 +3,13 @@
  * block của từng trang. Thuần logic (không Electron, không DB): bộ chạy ở main, bộ sinh migration V740 và bài kiểm dùng chung.
  */
 import {
-  LISTING_SITE_LABELS, activeSiteFields, isListingSite, listingValue, resolveListingSiteValues, validateListingForSite,
+  LISTING_SITE_LABELS, activeSiteFields, isListingSite, listingWhenMatches, resolveListingSiteValues, validateListingForSite,
   type ListingCampaignSettings, type ListingDraft, type ListingSite, type ListingSiteOverrides, type ListingSiteSettings, type ListingSiteSpec,
   type ListingWhen
 } from './listingPost'
 
 /** Trang đã có bộ chạy đăng tin. */
-export const LISTING_POST_RUNNABLE_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland']
+export const LISTING_POST_RUNNABLE_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland', 'guland']
 
 /** Trang đòi mã an toàn lúc gửi tin: app hiện ảnh mã để khách gõ (anh chốt 06/12/2026, phương án mục 9a câu 6), không tự đọc mã. */
 export const LISTING_POST_CAPTCHA_SITES: readonly ListingSite[] = ['alonhadat']
@@ -47,14 +47,17 @@ export const LISTING_POST_BLOCKS = {
   alonhadatCaptcha: '[engine] web_post_alonhadat_captcha',
   alonhadatSubmit: '[engine] web_post_alonhadat_submit',
   cafelandFill: '[engine] web_post_cafeland_fill',
-  cafelandSubmit: '[engine] web_post_cafeland_submit'
+  cafelandSubmit: '[engine] web_post_cafeland_submit',
+  gulandFill: '[engine] web_post_guland_fill',
+  gulandSubmit: '[engine] web_post_guland_submit'
 } as const
 
 export const LISTING_POST_BLOCK_NAMES: Readonly<Partial<Record<ListingSite, readonly string[]>>> = {
   batdongsan: [LISTING_POST_BLOCKS.batdongsanFill, LISTING_POST_BLOCKS.batdongsanPhotos, LISTING_POST_BLOCKS.batdongsanConfig, LISTING_POST_BLOCKS.batdongsanSubmit],
   nhatot: [LISTING_POST_BLOCKS.nhatotFill, LISTING_POST_BLOCKS.nhatotSubmit],
   alonhadat: [LISTING_POST_BLOCKS.alonhadatFill, LISTING_POST_BLOCKS.alonhadatCaptcha, LISTING_POST_BLOCKS.alonhadatSubmit],
-  cafeland: [LISTING_POST_BLOCKS.cafelandFill, LISTING_POST_BLOCKS.cafelandSubmit]
+  cafeland: [LISTING_POST_BLOCKS.cafelandFill, LISTING_POST_BLOCKS.cafelandSubmit],
+  guland: [LISTING_POST_BLOCKS.gulandFill, LISTING_POST_BLOCKS.gulandSubmit]
 }
 
 /**
@@ -97,11 +100,7 @@ export interface ListingPostRunInput {
   issues: string[]
 }
 
-function whenMatches(draft: ListingDraft, when: ListingWhen | undefined): boolean {
-  if (!when) return true
-  const value = listingValue(draft, when.field)
-  return value !== null && when.in.includes(String(value))
-}
+const whenMatches = (draft: ListingDraft, when: ListingWhen | undefined): boolean => listingWhenMatches(draft, when)
 
 /** Số gõ vào ô của trang: số nguyên giữ nguyên; số lẻ theo dấu thập phân của trang. */
 export function listingTypedNumber(value: unknown, decimal: ',' | '.'): string {
@@ -118,9 +117,12 @@ const TYPED_KEYS: Readonly<Partial<Record<ListingSite, Record<string, 'number' |
   alonhadat: { title: 'text', description: 'text', houseNumber: 'text', area: 'int', price: 'thousand', width: 'number', length: 'number',
     roadWidth: 'number', roadWidthOther: 'number', floors: 'int', floorsOther: 'int', bedrooms: 'int', bedroomsOther: 'int' },
   cafeland: { title: 'text', description: 'text', houseNumber: 'text', area: 'number', price: 'money', width: 'number', length: 'number', bedrooms: 'int',
-    bathrooms: 'int' }
+    bathrooms: 'int' },
+  guland: { title: 'text', description: 'text', houseNumber: 'text', area: 'number', residentialArea: 'number', width: 'number', length: 'number',
+    buildArea: 'number', floors: 'int', builtYears: 'int', bedrooms: 'int', bedroomsApartment: 'int', bathrooms: 'int', roadWidth: 'number',
+    priceSale: 'money', priceRent: 'money' }
 }
-const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: '.', alonhadat: '.', cafeland: '.' }
+const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: '.', alonhadat: '.', cafeland: '.', guland: '.' }
 
 /** Đổi tin gốc (+ phần sửa riêng của trang, cài đặt đăng) thành dữ liệu cho block của trang. */
 export function buildListingPostRunInput(

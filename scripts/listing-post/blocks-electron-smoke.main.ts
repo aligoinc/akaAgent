@@ -9,7 +9,7 @@ import * as path from 'node:path'
 import { PageController } from '../../src/main/v2/runtime/pageController'
 import { BlockExecutor } from '../../src/main/v2/runtime/blockExecutor'
 import { runListingPostTarget } from '../../src/main/engineAdapters/web/listingPostTarget'
-import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
+import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, GULAND_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
 
 declare const __BLOCKS__: Record<string, string>
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -24,9 +24,14 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 type AloMode = { login?: boolean; quota?: boolean; contact?: boolean; reject?: string; answers?: Array<string | null>; noStreet?: boolean }
 type CfMode = { login?: boolean; ai?: boolean; noStreet?: boolean; loadError?: boolean; dup?: boolean; photoFail?: boolean; fee?: number; contact?: boolean;
   result?: 'ok' | 'reject' | 'topUp' }
-let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode; cf?: CfMode } = { bds: {}, nt: {} }
-// Cafeland giả: form gửi đi (POST) được máy chủ giả ghi lại ở đây.
+type GlMode = { login?: boolean; contact?: boolean; loadError?: boolean; noRoad?: boolean; dup?: boolean; photoFail?: boolean; result?: 'ok' | 'reject' }
+let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode; cf?: CfMode; gl?: GlMode } = { bds: {}, nt: {} }
+// Cafeland / Guland giả: form gửi đi (POST) được máy chủ giả ghi lại ở đây.
 let cfPosted: Record<string, string> | null = null
+let glPosted: Record<string, string> | null = null
+const glServer = { dupAsked: 0, uploads: 0, roadSearch: [] as string[] }
+// Ô "Sửa riêng" của tin cho từng trang (Guland: diện tích đất ở, năm xây).
+let siteOverrides: Record<string, string> = {}
 // Ô của tin khác mặc định (ca cho thuê).
 let draftOverride: Record<string, string> = {}
 // Máy chủ Alonhadat giả: mỗi lần tải ảnh mã là mã mới (như trang thật).
@@ -77,6 +82,36 @@ app.whenReady().then(async () => {
         return html(cf.login ? FAKE.CAFELAND_LOGIN : FAKE.cafeland({ ...cf, rent: url.pathname.endsWith('/cho-thue') }))
       }
     }
+    if (url.hostname === 'guland.vn') {
+      const gl = mode.gl || {}
+      const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+      if (url.pathname === '/ky-gui') return html(gl.login ? FAKE.GULAND_LOGIN : FAKE.guland({ loadError: !!gl.loadError, contact: gl.contact !== false }))
+      if (url.pathname === '/search-road') {
+        const district = url.searchParams.get('district_id') || ''
+        glServer.roadSearch.push(`${url.searchParams.get('keyword')}@${district}`)
+        const roads: Record<string, Array<{ id: number; text: string }>> = {
+          '778': [{ id: 74580, text: 'Đường Nguyễn Thị Thập' }, { id: 74581, text: 'Đường Nguyễn Thị Thập nối dài' }],
+          '26734': [{ id: 74580, text: 'Đường Nguyễn Thị Thập' }],
+          '00166': [{ id: 244791, text: 'Đường Trần Duy Hưng' }]
+        }
+        return json({ data: gl.noRoad ? [] : roads[district] || [] })
+      }
+      if (request.method === 'POST' && url.pathname === '/post/upload-images') {
+        glServer.uploads += 1
+        return json(gl.photoFail && glServer.uploads === 2 ? { status: 0, message: 'Ảnh không đúng định dạng, vui lòng chọn ảnh khác' }
+          : { status: 1, image: `tmp/fake-${glServer.uploads}.jpg` })
+      }
+      if (request.method === 'POST' && url.pathname === '/post/check-dup') {
+        glServer.dupAsked += 1
+        return json(gl.dup ? { status: 0, message: 'Tin đăng của bạn trùng với tin đã đăng trước đó' } : { status: 1 })
+      }
+      if (request.method === 'POST' && url.pathname === '/post/create-3') {
+        glPosted = Object.fromEntries(new URLSearchParams(await request.text()))
+        return json(gl.result === 'reject' ? { status: 0, message: 'Tiêu đề không được chứa số điện thoại' }
+          : { status: 1, message: 'Đăng tin thành công', redirect_url: '/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890' })
+      }
+      if (url.pathname.startsWith('/tin-da-dang-')) return html(FAKE.GULAND_POSTED)
+    }
     if (url.hostname === 'alonhadat.com.vn') {
       const alo = mode.alo || {}
       const q = url.searchParams
@@ -103,9 +138,13 @@ app.whenReady().then(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'listing-post-photos-'))
   const out: Record<string, unknown> = { startedAt: new Date().toISOString() }
 
-  async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat' | 'cafeland', settingsExtra: Record<string, unknown> = {}) {
+  async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat' | 'cafeland' | 'guland', settingsExtra: Record<string, unknown> = {}) {
     captcha.asked = []
     cfPosted = null
+    glPosted = null
+    glServer.dupAsked = 0
+    glServer.uploads = 0
+    glServer.roadSearch = []
     const events: Array<Record<string, unknown>> = []
     const blocks: Array<Record<string, unknown>> = []
     const cleaned: number[] = []
@@ -123,9 +162,10 @@ app.whenReady().then(async () => {
     const started = Date.now()
     const end = await runListingPostTarget({
       api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
-      settings: { site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides: {},
-        settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' ? 'personal' : null, ...settingsExtra } } as any,
-      spec: site === 'batdongsan' ? BATDONGSAN_SPEC : site === 'alonhadat' ? ALONHADAT_SPEC : site === 'cafeland' ? CAFELAND_SPEC : NHATOT_SPEC,
+      settings: { site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides: siteOverrides,
+        settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' || site === 'guland' ? 'personal' : null, ...settingsExtra } } as any,
+      spec: site === 'batdongsan' ? BATDONGSAN_SPEC : site === 'alonhadat' ? ALONHADAT_SPEC : site === 'cafeland' ? CAFELAND_SPEC
+        : site === 'guland' ? GULAND_SPEC : NHATOT_SPEC,
       askCaptcha: async ({ attempt, image }) => {
         captcha.asked.push({ attempt, image: /^data:image\/png;base64,/.test(image) })
         const answers = mode.alo?.answers || ['@']
@@ -147,7 +187,7 @@ app.whenReady().then(async () => {
     })
     const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
     const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : null, url: win.webContents.getURL(),
-      asked: captcha.asked.slice(), posted: cfPosted }
+      asked: captcha.asked.slice(), posted: cfPosted || glPosted, gl: { ...glServer, roadSearch: glServer.roadSearch.slice() } }
     out[name] = result
     fs.writeFileSync(OUT, JSON.stringify(out, null, 1))
     // Mỗi ca bắt đầu từ phiên trang sạch.
@@ -204,6 +244,33 @@ app.whenReady().then(async () => {
     await runCase('cfRejected', 'cafeland')
     mode = { bds: {}, nt: {}, cf: { result: 'topUp' } }
     await runCase('cfTopUp', 'cafeland')
+    // Guland: nhà riêng để bán cần "Sửa riêng" diện tích đất ở + số năm xây.
+    siteOverrides = { residentialArea: '62,5', builtYears: '5' }
+    mode = { bds: {}, nt: {}, gl: {} }
+    await runCase('glPosted', 'guland')
+    mode = { bds: {}, nt: {}, gl: { noRoad: true } }
+    await runCase('glNoRoad', 'guland')
+    mode = { bds: {}, nt: {}, gl: { login: true } }
+    await runCase('glLogin', 'guland')
+    mode = { bds: {}, nt: {}, gl: { contact: false } }
+    await runCase('glContact', 'guland')
+    mode = { bds: {}, nt: {}, gl: { loadError: true } }
+    await runCase('glLoadError', 'guland')
+    mode = { bds: {}, nt: {}, gl: { photoFail: true } }
+    await runCase('glPhotoFail', 'guland')
+    mode = { bds: {}, nt: {}, gl: { dup: true } }
+    await runCase('glDup', 'guland')
+    mode = { bds: {}, nt: {}, gl: { result: 'reject' } }
+    await runCase('glRejected', 'guland')
+    siteOverrides = {}
+    draftOverride = { deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', province: 'Hà Nội', district: '', oldWard: '', ward: 'Phường Cầu Giấy',
+      street: 'Trần Duy Hưng', houseNumber: 'Tòa A', area: '75', price: '15 triệu', priceUnit: 'Mỗi tháng', legal: '', floors: '', roadWidth: '', frontage: '',
+      width: '', length: '', bedrooms: '2', bathrooms: '2', furniture: '',
+      title: 'Cho thuê căn hộ 2 phòng ngủ Trần Duy Hưng Cầu Giấy 75m2 đủ nội thất',
+      description: 'Cho thuê căn hộ chung cư đường Trần Duy Hưng, phường Cầu Giấy. Diện tích 75m2, 2 phòng ngủ, 2 vệ sinh, đầy đủ nội thất, view thoáng, gần siêu thị.' }
+    mode = { bds: {}, nt: {}, gl: {} }
+    await runCase('glRent', 'guland')
+    draftOverride = {}
   } catch (error: any) {
     out.fatal = String(error?.stack || error)
   }

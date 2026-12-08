@@ -89,8 +89,10 @@ const NHATOT_COMMON = read('nhatot-common.page.js')
 const BDS_COMMON = read('bds-common.page.js')
 const ALONHADAT_COMMON = read('alonhadat-common.page.js')
 const CAFELAND_COMMON = read('cafeland-common.page.js')
+const GULAND_COMMON = read('guland-common.page.js')
 const siteCommon = name => name.startsWith('nhatot-') ? NHATOT_COMMON + '\n' : name.startsWith('bds-') ? BDS_COMMON + '\n'
-  : name.startsWith('alonhadat-') ? ALONHADAT_COMMON + '\n' : name.startsWith('cafeland-') ? CAFELAND_COMMON + '\n' : ''
+  : name.startsWith('alonhadat-') ? ALONHADAT_COMMON + '\n' : name.startsWith('cafeland-') ? CAFELAND_COMMON + '\n'
+  : name.startsWith('guland-') ? GULAND_COMMON + '\n' : ''
 const pageScript = name => JSON.stringify(COMMON + '\n' + siteCommon(name) + read(`${name}.page.js`))
 const BLOCK_COMMON = read('block-common.js')
 const B = m.LISTING_POST_BLOCKS
@@ -120,7 +122,12 @@ const BLOCKS = [
     PACKAGE: 'cafeland-package' },
     description: 'Cafeland: mở trang đăng tin (bán / cho thuê), điền loại, vị trí, thông tin nhà, giá, nội dung, tải ảnh, chọn Tin Thường miễn phí, đọc phí (không bấm "Đồng ý đăng tin").' },
   { name: B.cafelandSubmit, file: 'cafeland-submit', icon: 'Send', pages: { SUBMIT: 'cafeland-submit', RESULT: 'cafeland-result' },
-    description: 'Cafeland: bấm "Đồng ý đăng tin" và đọc kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
+    description: 'Cafeland: bấm "Đồng ý đăng tin" và đọc kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' },
+  { name: B.gulandFill, file: 'guland-fill', icon: 'FileText', pages: { READY: 'guland-ready', BASICS: 'guland-basics', ADDRESS: 'guland-address',
+    DETAILS: 'guland-details', FINISH: 'guland-finish', CONTENT: 'guland-content', PHOTOS: 'guland-photos', PHOTOS_WAIT: 'guland-photos-wait', CHECK: 'guland-check' },
+    description: 'Guland: mở trang ký gửi, điền nhu cầu, loại, vị trí, ô theo phần, tiêu đề, mô tả, tải ảnh, chạy bước kiểm form của trang (không bấm "Đăng bán ngay").' },
+  { name: B.gulandSubmit, file: 'guland-submit', icon: 'Send', pages: { SUBMIT: 'guland-submit', RESULT: 'guland-result' },
+    description: 'Guland: bấm "Đăng bán ngay" / "Cho thuê ngay" và đọc câu trả lời của trang (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
 ]
 for (const block of BLOCKS) {
   let code = fs.readFileSync(path.join(BLOCK_DIR, `${block.file}.block.js`), 'utf8')

@@ -539,4 +539,204 @@ function cafelandResult(kind) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>Quản lý tin đăng | CafeLand</title></head><body>${body}</body></html>`
 }
 
-module.exports = { batdongsan, nhatot, alonhadat, cafeland, cafelandResult, CAFELAND_LOGIN, BATDONGSAN_DONE, NHATOT_DONE }
+// jQuery tối giản cho trang Guland giả: chỉ những gì script đăng tin và trang dùng (val, trigger, append, ajax, ajaxSend / ajaxComplete).
+const GL_JQUERY = `(function () {
+  const sendHooks = [], doneHooks = [];
+  function W(nodes) { this.nodes = nodes; this.length = nodes.length; nodes.forEach((n, i) => { this[i] = n; }); }
+  W.prototype.val = function (v) { if (v === undefined) return this.nodes[0] ? this.nodes[0].value : undefined; this.nodes.forEach(n => { n.value = v; }); return this; };
+  W.prototype.trigger = function (t) {
+    const type = typeof t === 'string' ? t : t.type;
+    const params = typeof t === 'object' ? t.params : undefined;
+    this.nodes.forEach(n => n.dispatchEvent(params !== undefined ? new CustomEvent(type, { bubbles: true, detail: params }) : new Event(type, { bubbles: true })));
+    return this;
+  };
+  W.prototype.append = function (x) { this.nodes.forEach(n => n.appendChild(x)); return this; };
+  W.prototype.ajaxSend = function (fn) { sendHooks.push(fn); return this; };
+  W.prototype.ajaxComplete = function (fn) { doneHooks.push(fn); return this; };
+  function jq(x) {
+    if (typeof x === 'string') return new W(Array.from(document.querySelectorAll(x)));
+    if (x instanceof W) return x;
+    return new W(x ? [x] : []);
+  }
+  jq.ajax = async function (s) {
+    const xhr = { status: 0, responseText: '', responseJSON: undefined };
+    sendHooks.forEach(f => f({}, xhr, s));
+    try {
+      const body = s.data == null ? undefined : s.data instanceof FormData ? s.data : new URLSearchParams(s.data);
+      const r = await fetch(s.url, { method: s.type || 'GET', body });
+      xhr.status = r.status; xhr.responseText = await r.text();
+      try { xhr.responseJSON = JSON.parse(xhr.responseText); } catch (e) { /* không phải JSON */ }
+    } catch (e) { xhr.status = 0; }
+    doneHooks.forEach(f => f({}, xhr, s));
+    return xhr.responseJSON;
+  };
+  window.jQuery = jq;
+})();`
+
+// Guland (guland.vn/ky-gui) giả theo trang thật 08/12/2026: một trang, các phần hiện / ẩn theo loại và nhu cầu, danh sách quận / phường tải sau
+// khi chọn, đường bắt buộc chọn trong danh sách ở TP.HCM / Hà Nội, ảnh tải lên ngay khi chọn, nút "Đăng bán ngay" hỏi tin trùng rồi kiểm form
+// rồi gửi tin (create-3), thành công thì chuyển trang sau 2 giây. mode: loadError (danh sách quận không về), contact (false = chưa có liên hệ).
+function guland({ loadError = false, contact = true } = {}) {
+  const opts = pairs => pairs.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')
+  const PROVINCES = [['01', 'Hà Nội'], ['79', 'Hồ Chí Minh'], ['48', 'Đà Nẵng'], ['31', 'Hải Phòng'], ['92', 'Cần Thơ'], ['74', 'Bình Dương'], ['75', 'Đồng Nai'],
+    ['56', 'Khánh Hòa'], ['46', 'Thừa Thiên Huế'], ['66', 'Đắk Lắk']]
+  const DIRS = opts([['1', 'Đông'], ['2', 'Tây'], ['3', 'Nam'], ['4', 'Bắc'], ['5', 'Đông Bắc'], ['6', 'Đông Nam'], ['7', 'Tây Bắc'], ['8', 'Tây Nam']])
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin ký gửi nhà đất Guland</title><style>
+.d-none{display:none!important}.help-block-error{display:none;color:red}.help-block-error.show{display:block}
+.sweet-alert{display:none}.sweet-alert.visible{display:block}input,select,textarea,button{display:block;margin:2px}</style>
+<script>${GL_JQUERY}</script></head><body>
+<a href="/tin-da-dang-1/mua-ban-bat-dong-san">tin đăng bán</a>
+<form id="form-create-post" onsubmit="return false">
+<label><input type="radio" name="is_public" value="1"> Đăng công khai</label><label><input type="radio" name="is_public" value="0" checked> Lưu riêng tư</label>
+<label><input type="radio" name="method" value="1" checked> Cần bán</label><label><input type="radio" name="method" value="2"> Cho thuê</label>
+<select id="province_id_create_post" name="province_id"><option value="">Vui lòng chọn</option>${opts(PROVINCES)}</select>
+<span class="help-block-error" data-for="province_id">Vui lòng chọn tỉnh / thành phố</span>
+<select id="district_id" name="district_id"><option value="">Vui lòng chọn</option></select>
+<span class="help-block-error" data-for="district_id">Vui lòng chọn quận / huyện</span>
+<select id="ward_id" name="ward_id"><option value="">Vui lòng chọn</option></select>
+<span class="help-block-error" data-for="ward_id">Vui lòng chọn phường / xã</span>
+<span class="js-hcm-road-id-required-mark">(*)</span><select id="road_id_create_post" name="road_id"><option value="">Chọn đường</option></select>
+<span class="help-block-error" data-for="road_id">Vui lòng chọn đường</span>
+<input type="text" name="address" placeholder="Số nhà">
+<select id="Form__SelectPropertyType" name="bds_type"><option value="">Chọn loại</option>${opts([['34', 'Nhà riêng'], ['1', 'Đất'], ['18', 'Căn hộ chung cư'],
+    ['26', 'Kho, nhà xưởng'], ['25', 'Nhà trọ'], ['52', 'Văn phòng']])}</select>
+<span class="help-block-error" data-for="bds_type">Vui lòng chọn loại bất động sản</span>
+<div id="info-dat" class="d-none"><input name="size"><input name="size_with_people"><input name="horizontal"><input name="long">
+<select name="direction"><option value="">--</option>${DIRS}</select></div>
+<div id="info-xay-dung" class="d-none"><input name="size_floor" class="js-size-floor-building"><input name="number_floor" class="js-number-floor">
+<input name="built_years"><span class="help-block-error" data-for="built_years">Vui lòng nhập số năm xây dựng</span>
+<input name="number_bed_room"><input name="number_bath_room"><select name="direction_door"><option value="">--</option>${DIRS}</select>
+<select name="furniture_status"><option value="">--</option>${opts([['day-du', 'Đầy đủ'], ['co-ban', 'Cơ bản'], ['khong-co', 'Không có']])}</select>
+<select name="construction_type"><option value="">--</option>${opts([['cap4-mai-bang-btct', 'Cấp 4'], ['nha-pho-2-3-tang', 'Nhà phố 2 - 3 tầng'],
+    ['nha-pho-4-5-tang', 'Nhà phố 4 - 5 tầng']])}</select></div>
+<div id="info-can-ho" class="d-none"><input name="size_floor_apartment" class="js-size-floor-apartment">
+<input name="number_bed_room_apartment" class="js-number-bed-room-apartment"><input name="number_bath_room">
+<select name="direction"><option value="">--</option>${DIRS}</select></div>
+<div id="info-duong" class="d-none"><input name="road"><select name="road_position"><option value="">--</option>${opts([['mat-tien', 'Mặt tiền'],
+    ['hem-rat-lon', 'Hẻm rất lớn'], ['hem-o-to-lon', 'Hẻm ô tô lớn'], ['hem-thong', 'Hẻm thông'], ['hem-xe-may', 'Hẻm xe máy'], ['hem-nho-cut', 'Hẻm nhỏ, cụt']])}</select></div>
+<div id="info-gia-ban" class="d-none"><input name="price"><span class="help-block-error" data-for="price-ban">Vui lòng nhập giá bán</span></div>
+<div id="info-gia-thue" class="d-none"><input name="price"><span class="help-block-error" data-for="price-thue">Vui lòng nhập giá thuê</span></div>
+<div id="info-phap-ly" class="d-none">${['so-hong', 'so-chung', 'cho-lay-so', 'chua-co-so'].map(v => `<label><input type="radio" name="legal_book_type" value="${v}"> ${v}</label>`).join('')}
+<span class="help-block-error" data-for="legal">Vui lòng chọn pháp lý</span></div>
+<span class="help-block-error" data-for="area">Vui lòng nhập diện tích</span>
+<textarea name="title"></textarea><span class="help-block-error" data-for="title">Tiêu đề tối thiểu 30 ký tự</span>
+<textarea name="amenity"></textarea><span class="help-block-error" data-for="amenity">Mô tả tối thiểu 60 ký tự</span>
+<input type="file" id="file_real" multiple accept="image/*"><div id="image_reals"></div>
+<span class="help-block-error" data-for="images">Vui lòng bổ sung hình ảnh thực tế</span>
+<label><input type="radio" name="user_type" value="1"> Môi giới</label><label><input type="radio" name="user_type" value="2"> Chính chủ</label>
+<input name="user_create_name" value="${contact ? 'Lan' : ''}"><input name="user_create_phone" value="${contact ? '0900000000' : ''}">
+<label><input type="radio" name="post_type_vip" value="1"> Tin thường</label><label><input type="radio" name="post_type_vip" value="2" checked> Tin VIP</label>
+</form>
+<button type="button" id="btn-save">Đăng bán ngay</button>
+<div class="sweet-alert" id="swal"><h2></h2><p></p><button type="button" class="confirm">OK</button></div>
+<script>
+${COMMON_JS}
+S.saveClicks = 0; save();
+const MODE = ${JSON.stringify({ loadError })};
+const form = $('#form-create-post');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const field = (name, root) => (root || form).querySelector('[name="' + name + '"]');
+const checked = name => { const r = form.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ''; };
+const shown = id => !$('#' + id).classList.contains('d-none');
+function swal(title, text) { $('#swal h2').textContent = title; $('#swal p').textContent = text || ''; $('#swal').classList.add('visible'); }
+$('#swal .confirm').addEventListener('click', () => $('#swal').classList.remove('visible'));
+// Phần hiện / ẩn theo loại + nhu cầu.
+const LAND = ['1'], BUILD = ['34', '26', '25', '52'], APT = ['18'];
+function sync() {
+  const t = $('#Form__SelectPropertyType').value, sell = checked('method') === '1';
+  $('#Form__SelectPropertyType').querySelector('option[value="52"]').disabled = sell;
+  $('#btn-save').textContent = sell ? 'Đăng bán ngay' : 'Cho thuê ngay';
+  const on = { 'info-dat': LAND.includes(t) || (BUILD.includes(t) && sell), 'info-xay-dung': BUILD.includes(t), 'info-can-ho': APT.includes(t),
+    'info-duong': LAND.includes(t) || BUILD.includes(t), 'info-gia-ban': !!t && sell, 'info-gia-thue': !!t && !sell, 'info-phap-ly': !!t && sell };
+  for (const [id, v] of Object.entries(on)) $('#' + id).classList.toggle('d-none', !v);
+}
+form.querySelectorAll('input[name=method]').forEach(r => r.addEventListener('change', sync));
+$('#Form__SelectPropertyType').addEventListener('change', () => { S.bdsType = $('#Form__SelectPropertyType').value; save(); sync(); });
+// Danh sách quận (cũ, mã ngắn) + phường (mới, mã dài) theo tỉnh; phường cũ theo quận cũ. Tải sau khi chọn.
+const DIST = { '79': [['760', 'Quận 1'], ['778', 'Quận 7'], ['26734', 'Phường Tân Hưng'], ['26737', 'Phường Tân Mỹ']],
+  '01': [['005', 'Quận Cầu Giấy'], ['00166', 'Phường Cầu Giấy'], ['00004', 'Phường Ba Đình']] };
+const WARD = { '778': [['27487', 'Phường Tân Hưng'], ['27490', 'Phường Tân Phong']], '005': [['00160', 'Phường Dịch Vọng']] };
+const fill = (sel, list) => { sel.innerHTML = '<option value="">Vui lòng chọn</option>' + list.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join(''); };
+$('#province_id_create_post').addEventListener('change', async e => {
+  fill($('#district_id'), []); fill($('#ward_id'), []); fill($('#road_id_create_post'), []);
+  if (MODE.loadError) return;
+  await sleep(300); fill($('#district_id'), DIST[e.target.value] || []);
+});
+$('#district_id').addEventListener('change', async e => {
+  fill($('#ward_id'), []); fill($('#road_id_create_post'), []);
+  const v = e.target.value; const big = ['79', '01'].includes($('#province_id_create_post').value);
+  document.querySelector('.js-hcm-road-id-required-mark').classList.remove('is-required');
+  await sleep(300);
+  if (v.length < 5) fill($('#ward_id'), WARD[v] || []);
+  document.querySelector('.js-hcm-road-id-required-mark').classList.toggle('is-required', big);
+});
+$('#road_id_create_post').addEventListener('select2:select', e => { S.roadEvent = e.detail && e.detail.text; save(); });
+// Giá: trang thêm dấu chấm; số tầng: trang gợi ý loại công trình.
+form.querySelectorAll('input[name=price]').forEach(el => el.addEventListener('input', () => { const d = el.value.replace(/[^0-9]/g, ''); el.value = d.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.'); }));
+const suggest = () => { const n = Number(field('number_floor').value); if (!n) return; field('construction_type').value = n <= 1 ? 'cap4-mai-bang-btct' : n <= 3 ? 'nha-pho-2-3-tang' : 'nha-pho-4-5-tang'; };
+field('number_floor').addEventListener('keyup', suggest); field('number_floor').addEventListener('change', suggest);
+// Ảnh: tải lên ngay khi chọn.
+$('#file_real').addEventListener('change', async e => {
+  const files = Array.from(e.target.files); window.__kyGuiImageUploadInFlight = true;
+  for (const file of files) {
+    const data = new FormData(); data.append('file', file);
+    const res = await (await fetch('/post/upload-images', { method: 'POST', body: data })).json();
+    if (String(res.status) !== '1') { window.__kyGuiImageUploadInFlight = false; swal('Lỗi', res.message || 'Không thể tải ảnh lên'); e.target.value = ''; return; }
+    const box = document.createElement('div'); box.className = 'h-rectangle'; box.dataset.image = res.image;
+    box.innerHTML = '<img src="https://guland.vn/fake.jpg"><a href="#" class="btn-delete-image">Xóa</a>'; $('#image_reals').appendChild(box);
+  }
+  window.__kyGuiImageUploadInFlight = false; e.target.value = '';
+});
+// Kiểm form (như validatePropertyConsignmentForm của trang): hiện câu lỗi dưới ô, không gửi gì.
+function showErr(key, on) { const el = form.querySelector('.help-block-error[data-for="' + key + '"]'); if (el) el.classList.toggle('show', on); return !on; }
+window.validatePropertyConsignmentForm = function () {
+  form.querySelectorAll('.help-block-error').forEach(el => el.classList.remove('show'));
+  const sell = checked('method') === '1', dist = $('#district_id').value;
+  let ok = true;
+  const need = (key, bad) => { if (bad) { showErr(key, true); ok = false; } };
+  need('province_id', !$('#province_id_create_post').value);
+  need('district_id', !dist);
+  need('ward_id', dist && dist.length < 5 && !$('#ward_id').value);
+  need('road_id', document.querySelector('.js-hcm-road-id-required-mark').classList.contains('is-required') && !$('#road_id_create_post').value);
+  need('bds_type', !$('#Form__SelectPropertyType').value);
+  const area = shown('info-dat') ? field('size', $('#info-dat')) : shown('info-can-ho') ? field('size_floor_apartment') : field('size_floor');
+  need('area', !(Number(area.value) > 0));
+  need(sell ? 'price-ban' : 'price-thue', !field('price', $(sell ? '#info-gia-ban' : '#info-gia-thue')).value);
+  need('built_years', sell && shown('info-xay-dung') && !field('built_years').value);
+  need('legal', shown('info-phap-ly') && !checked('legal_book_type'));
+  need('title', field('title').value.trim().length < 30);
+  need('amenity', field('amenity').value.trim().length < 60);
+  need('images', !$('#image_reals').querySelectorAll('.h-rectangle').length);
+  return ok;
+};
+function collect() {
+  const out = { is_public: checked('is_public'), method: checked('method'), user_type: checked('user_type'), post_type_vip: checked('post_type_vip'),
+    bds_type: $('#Form__SelectPropertyType').value, province_id: $('#province_id_create_post').value, district_id: $('#district_id').value, ward_id: $('#ward_id').value,
+    road_id: $('#road_id_create_post').value, address: field('address').value, title: field('title').value, amenity: field('amenity').value,
+    images: Array.from(document.querySelectorAll('#image_reals .h-rectangle')).map(b => b.dataset.image).join(','),
+    user_create_phone: field('user_create_phone').value };
+  for (const id of ['info-dat', 'info-xay-dung', 'info-can-ho', 'info-duong', 'info-gia-ban', 'info-gia-thue']) {
+    if (!shown(id)) continue;
+    $('#' + id).querySelectorAll('input[name], select[name]').forEach(el => { if (el.value !== '') out[el.name] = el.name === 'price' ? el.value.replace(/\\./g, '') : el.value; });
+  }
+  if (shown('info-phap-ly')) out.legal_book_type = checked('legal_book_type');
+  return out;
+}
+// Nút đăng: hỏi tin trùng, kiểm form, rồi mới gửi tin.
+$('#btn-save').addEventListener('click', async () => {
+  S.saveClicks += 1; save();
+  const dup = await jQuery.ajax({ url: '/post/check-dup', type: 'POST', data: { title: field('title').value } });
+  if (!dup || String(dup.status) !== '1') { swal('Thông báo', (dup && dup.message) || 'Có lỗi xảy ra'); return; }
+  if (!window.validatePropertyConsignmentForm()) return;
+  const res = await jQuery.ajax({ url: '/post/create-3', type: 'POST', data: collect() });
+  if (res && String(res.status) === '1') { S.posted = true; save(); swal('Thành công', res.message); setTimeout(() => { location.href = res.redirect_url; }, 2000); return; }
+  swal('Lỗi', (res && res.message) || 'Có lỗi xảy ra');
+});
+sync();
+</script></body></html>`
+}
+const GULAND_LOGIN = `<!doctype html><html><head><meta charset="utf-8"><title>Đăng nhập | Guland</title></head><body>
+<form><input type="text" name="phone"><input type="password" name="password"><button>Đăng nhập</button></form></body></html>`
+const GULAND_POSTED = `<!doctype html><html><head><meta charset="utf-8"><title>Tin đã đăng | Guland</title></head><body><h1>Tin đã đăng</h1></body></html>`
+
+module.exports = { batdongsan, nhatot, alonhadat, cafeland, cafelandResult, CAFELAND_LOGIN, BATDONGSAN_DONE, NHATOT_DONE, guland, GULAND_LOGIN, GULAND_POSTED }

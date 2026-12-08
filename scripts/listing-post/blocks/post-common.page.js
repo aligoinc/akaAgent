@@ -101,3 +101,20 @@ function parseMoney(text) {
   }
   return Number.isFinite(n) ? Math.round(n) : null;
 }
+
+// Ô chọn ảnh: CDP (DOM.setFileInputFiles) đã tự báo input / change cho trang, page.uploadFile báo thêm một lần nữa. Trang nghe các sự kiện đó thì
+// tải ảnh hai lần: chặn sự kiện lặp lại cùng bộ tệp trong 3 giây (nghe ở pha bắt trên chính ô, chạy trước mọi trình nghe của trang ở ô / ở trên).
+function guardFileEvents(input) {
+  if (!input || input.__akaFileGuard) return;
+  input.__akaFileGuard = true;
+  const last = {};
+  const stop = event => {
+    const key = Array.from(input.files || []).map(f => f.name + ':' + f.size + ':' + f.lastModified).join('|');
+    const now = Date.now();
+    const prev = last[event.type];
+    if (key && prev && prev.key === key && now - prev.at < 3000) { event.stopImmediatePropagation(); return; }
+    last[event.type] = { key, at: now };
+  };
+  input.addEventListener('change', stop, true);
+  input.addEventListener('input', stop, true);
+}

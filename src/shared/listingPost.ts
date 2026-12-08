@@ -28,7 +28,7 @@ export const LISTING_SITE_HOME_URLS: Readonly<Record<ListingSite, string>> = {
 }
 
 /** Trang đã có bộ trường để lưu tin (đợt 1: hai trang đầu theo thứ tự anh chốt). */
-export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland']
+export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland', 'guland']
 
 export function isListingSite(value: unknown): value is ListingSite {
   return typeof value === 'string' && (LISTING_SITES as readonly string[]).includes(value)
@@ -380,6 +380,10 @@ export function formatVnd(value: number): string {
 export interface ListingWhen {
   field: ListingFieldKey
   in: string[]
+  /** Thêm điều kiện phải cùng đúng (Guland: ô của phần "Đất" chỉ có khi Bán nhà). */
+  and?: ListingWhen
+  /** Hoặc điều kiện này đúng (xét sau cả cụm field / in / and). */
+  or?: ListingWhen
 }
 
 export interface ListingSiteOption {
@@ -420,7 +424,7 @@ export interface ListingSiteSpec {
   version: number
   fields: ListingSiteField[]
   /** Phải đủ một trong các nhóm (theo khoá ô của trang). */
-  requireOneOf?: Array<{ label: string; groups: string[][] }>
+  requireOneOf?: Array<{ label: string; groups: string[][]; when?: ListingWhen }>
   photos: { min: number; max: number | null }
   packages: ListingSitePackage[]
   /** Số ngày cho chọn; rỗng = trang tự quyết (đọc ở bước thanh toán). */
@@ -722,11 +726,111 @@ export const CAFELAND_SPEC: ListingSiteSpec = {
   ]
 }
 
+// Guland (guland.vn/ky-gui, đọc 08/12/2026): danh sách tỉnh cũ (63), "Quận / Huyện (cũ) - Phường / Xã (mới)" chung một ô; trang hiện / ẩn
+// từng phần theo loại BĐS và Bán / Cho thuê, ô bắt buộc nằm theo phần (xem GULAND_* bên dưới).
+const GL_HOUSE = ['house', 'street_house', 'villa', 'shophouse']
+const GL_LAND = ['land', 'project_land', 'farm']
+const GL_APARTMENT = ['apartment', 'mini_apartment', 'condotel']
+/** Loại có phần "Xây dựng" (Nhà riêng, Kho, Nhà trọ, Văn phòng). */
+const GL_BUILDING = [...GL_HOUSE, 'warehouse', 'room', 'office']
+/** Phần "Đất": đất (cả bán lẫn thuê), loại có xây dựng chỉ khi Bán. */
+const GL_LAND_SECTION: ListingWhen = { field: 'propertyType', in: GL_LAND, or: { field: 'propertyType', in: GL_BUILDING, and: SELL_ONLY } }
+const GL_BUILD_SECTION: ListingWhen = { field: 'propertyType', in: GL_BUILDING }
+const GL_APARTMENT_SECTION: ListingWhen = { field: 'propertyType', in: GL_APARTMENT }
+/** Phần "Đường": trang bắt buộc "Vị trí so với đường". Nhà mặt phố / shophouse app tự chọn "Mặt đường chính". */
+const GL_ROAD_ASK: ListingWhen = { field: 'propertyType', in: [...GL_LAND, 'house', 'villa', 'warehouse', 'room', 'office'] }
+
+export const GULAND_SPEC: ListingSiteSpec = {
+  site: 'guland',
+  version: 1,
+  paid: false,
+  photos: { min: 1, max: null },
+  packages: [{ value: 'normal', label: 'Tin thường (miễn phí)', paid: false }],
+  days: [],
+  posterTypes: [{ value: 'personal', label: 'Chính chủ' }, { value: 'broker', label: 'Môi giới' }],
+  requireOneOf: [
+    { label: 'địa chỉ: Quận / Huyện cũ + Phường / Xã cũ, hoặc Phường / Xã mới', groups: [['district', 'oldWard'], ['ward']] },
+    { label: 'vị trí so với đường (hoặc độ rộng đường / hẻm trước nhà)', groups: [['roadPosition'], ['roadWidth']], when: GL_ROAD_ASK }
+  ],
+  fields: [
+    { key: 'deal', label: 'Danh mục', from: 'deal', type: 'select', required: true, options: [
+      { value: 'Cần bán', code: '1', from: ['sell'] }, { value: 'Cho thuê', code: '2', from: ['rent'] }] },
+    { key: 'category', label: 'Loại BĐS', from: 'propertyType', type: 'select', required: true, options: [
+      { value: 'Nhà riêng', code: '34', from: GL_HOUSE },
+      { value: 'Đất', code: '1', from: GL_LAND },
+      { value: 'Căn hộ chung cư', code: '18', from: GL_APARTMENT },
+      { value: 'Kho, nhà xưởng', code: '26', from: ['warehouse'] },
+      { value: 'Nhà trọ', code: '25', from: ['room'], when: SELL_ONLY },
+      { value: 'Nhà trọ/phòng trọ', code: '25', from: ['room'], when: RENT_ONLY },
+      { value: 'Văn phòng', code: '52', from: ['office'], when: RENT_ONLY }
+    ] },
+    { key: 'province', label: 'Tỉnh / Thành phố', from: 'province', type: 'text', required: true },
+    { key: 'district', label: 'Quận / Huyện (cũ)', from: 'district', type: 'text' },
+    { key: 'oldWard', label: 'Phường / Xã (cũ)', from: 'oldWard', type: 'text' },
+    { key: 'ward', label: 'Phường / Xã (mới)', from: 'ward', type: 'text' },
+    { key: 'street', label: 'Đường / Thông ra đường', from: 'street', type: 'text', max: 150 },
+    { key: 'houseNumber', label: 'Số nhà, ngõ / hẻm', from: 'houseNumber', type: 'text', max: 150 },
+    { key: 'area', label: 'Diện tích (m²)', from: 'area', type: 'number', required: true, min: 1 },
+    { key: 'residentialArea', label: 'Diện tích thổ cư (m²)', from: null, type: 'number', required: true, min: 0, when: GL_LAND_SECTION },
+    { key: 'width', label: 'Rộng mặt tiền (m)', from: 'width', type: 'number', required: true, min: 0.1, when: GL_LAND_SECTION },
+    { key: 'length', label: 'Chiều dài (m)', from: 'length', type: 'number', min: 0.1, when: GL_LAND_SECTION },
+    { key: 'buildArea', label: 'Diện tích xây dựng (m², để trống = bằng diện tích)', from: null, type: 'number', min: 1, when: GL_BUILD_SECTION },
+    { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', required: true, min: 1, max: 200, when: GL_BUILD_SECTION },
+    { key: 'builtYears', label: 'Thời gian đã xây (năm)', from: null, type: 'number', required: true, min: 0, max: 200, when: GL_BUILD_SECTION },
+    { key: 'constructionType', label: 'Loại công trình (để trống = trang tự chọn theo số tầng)', from: null, type: 'select',
+      when: { field: 'propertyType', in: GL_HOUSE }, options: [
+        { value: 'Nhà đơn giản / Nhà ở xã hội', code: 'cap4-don-gian', from: [] },
+        { value: 'Nhà mái dốc', code: 'cap4-mai-doc', from: [] },
+        { value: 'Nhà mái bằng bê tông cốt thép', code: 'cap4-mai-bang-btct', from: [] },
+        { value: 'Nhà phố 2 - 3 tầng', code: 'nha-pho-2-3-tang', from: [] },
+        { value: 'Nhà phố 4 - 5 tầng', code: 'nha-pho-4-5-tang', from: [] },
+        { value: 'Biệt thự hiện đại 2 - 3 tầng', code: 'biet-thu-hien-dai-2-3-tang', from: [] },
+        { value: 'Biệt thự hiện đại 4 - 5 tầng', code: 'biet-thu-hien-dai-4-5-tang', from: [] },
+        { value: 'Biệt thự cổ điển', code: 'biet-thu-co-dien', from: [] }
+      ] },
+    { key: 'bedrooms', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99, when: GL_BUILD_SECTION },
+    { key: 'bedroomsApartment', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', required: true, min: 0, max: 99, when: GL_APARTMENT_SECTION },
+    { key: 'bathrooms', label: 'Số WC', from: 'bathrooms', type: 'number', min: 0, max: 99,
+      when: { field: 'propertyType', in: [...GL_BUILDING, ...GL_APARTMENT] } },
+    { key: 'direction', label: 'Hướng', from: 'direction', type: 'select', options: Object.entries(LISTING_DIRECTIONS)
+      .map(([value, label]) => ({ value: label, from: [value], code: CAFELAND_DIRECTION_CODES[value] })) },
+    { key: 'furniture', label: 'Nội thất', from: 'furniture', type: 'select', when: GL_BUILD_SECTION, options: [
+      { value: 'Đầy đủ nội thất', code: 'day-du', from: ['full', 'premium'] },
+      { value: 'Nội thất cơ bản', code: 'co-ban', from: ['basic'] },
+      { value: 'Không có', code: 'khong-co', from: ['none'] }
+    ] },
+    { key: 'roadPositionFront', label: 'Vị trí so với đường', from: 'propertyType', type: 'select',
+      when: { field: 'propertyType', in: ['street_house', 'shophouse'] }, options: [
+        { value: 'Mặt đường chính', code: 'mat-tien', from: ['street_house', 'shophouse'] }] },
+    { key: 'roadPosition', label: 'Vị trí so với đường', from: null, type: 'select', when: GL_ROAD_ASK, options: [
+      { value: 'Mặt đường chính', code: 'mat-tien', from: [] },
+      { value: 'Hẻm rất lớn (7 - 10 m)', code: 'hem-rat-lon', from: [] },
+      { value: 'Hẻm xe tải (5 - 7 m)', code: 'hem-o-to-lon', from: [] },
+      { value: 'Hẻm 1 xe hơi (3,5 - 5 m)', code: 'hem-thong', from: [] },
+      { value: 'Hẻm xe máy (2,5 - 3,5 m)', code: 'hem-xe-may', from: [] },
+      { value: 'Hẻm nhỏ, sâu, cụt (dưới 2,5 m)', code: 'hem-nho-cut', from: [] }
+    ] },
+    { key: 'roadWidth', label: 'Đường / hẻm rộng (m)', from: 'roadWidth', type: 'number', min: 0.1,
+      when: { field: 'propertyType', in: [...GL_LAND, ...GL_BUILDING] } },
+    { key: 'legal', label: 'Loại sổ', from: 'legal', type: 'select', required: true, when: SELL_ONLY, options: [
+      { value: 'Sổ hồng', code: 'so-hong', from: ['red_book'] },
+      { value: 'Sổ chung', code: 'so-chung', from: ['shared_book'] },
+      { value: 'Chờ lấy sổ', code: 'cho-lay-so', from: ['pending'] },
+      { value: 'Không có sổ', code: 'chua-co-so', from: ['none', 'contract', 'handwritten'] }
+    ] },
+    { key: 'priceSale', label: 'Tổng giá bán', from: 'price', type: 'number', required: true, min: 100_000_000, priceAsTotal: true, when: SELL_ONLY },
+    { key: 'priceRent', label: 'Giá thuê theo tháng', from: 'price', type: 'number', required: true, min: 1000, priceAsTotal: true, when: RENT_ONLY },
+    { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, min: 30 },
+    { key: 'description', label: 'Mô tả', from: 'description', type: 'longtext', required: true, min: 60 }
+  ]
+}
+
 export const DEFAULT_LISTING_SITE_SPECS: Readonly<Partial<Record<ListingSite, ListingSiteSpec>>> = {
   batdongsan: BATDONGSAN_SPEC,
   nhatot: NHATOT_SPEC,
   alonhadat: ALONHADAT_SPEC,
-  cafeland: CAFELAND_SPEC
+  cafeland: CAFELAND_SPEC,
+  guland: GULAND_SPEC
 }
 
 function plainObject(value: unknown): value is Record<string, unknown> {
@@ -735,6 +839,7 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 
 function validWhen(value: unknown): boolean {
   return value === undefined || plainObject(value) && isListingFieldKey(value.field) && Array.isArray(value.in) && value.in.every(item => typeof item === 'string')
+    && validWhen(value.and) && validWhen(value.or)
 }
 
 /** Kiểm bộ trường đọc từ DB; sai khuôn thì null (app dùng bản trong code). */
@@ -753,7 +858,8 @@ export function parseListingSiteSpec(raw: unknown): ListingSiteSpec | null {
     keys.add(field.key)
   }
   if (value.requireOneOf !== undefined && (!Array.isArray(value.requireOneOf) || !value.requireOneOf.every(rule => plainObject(rule)
-    && typeof rule.label === 'string' && Array.isArray(rule.groups) && rule.groups.every(group => Array.isArray(group) && group.every(key => keys.has(String(key))))))) return null
+    && typeof rule.label === 'string' && Array.isArray(rule.groups) && rule.groups.every(group => Array.isArray(group) && group.every(key => keys.has(String(key))))
+    && validWhen(rule.when)))) return null
   const photos = value.photos
   if (!plainObject(photos) || !Number.isInteger(photos.min) || !(photos.max === null || Number.isInteger(photos.max))) return null
   if (!Array.isArray(value.packages) || !value.packages.length || !value.packages.every(p => plainObject(p) && typeof p.value === 'string' && typeof p.label === 'string')) return null
@@ -781,11 +887,14 @@ export function defaultListingSiteSettings(spec: ListingSiteSpec): ListingSiteSe
   return { packageCode: spec.packages[0]?.value ?? 'normal', days: null, maxFeeVnd: null, posterType: null }
 }
 
-function whenMatches(draft: ListingDraft, when: ListingWhen | undefined): boolean {
+/** Ô / lựa chọn / luật có áp cho tin này không (field ∈ in, cùng and; hoặc or). */
+export function listingWhenMatches(draft: ListingDraft, when: ListingWhen | undefined): boolean {
   if (!when) return true
   const value = listingValue(draft, when.field)
-  return value !== null && when.in.includes(String(value))
+  if (value !== null && when.in.includes(String(value)) && (!when.and || listingWhenMatches(draft, when.and))) return true
+  return !!when.or && listingWhenMatches(draft, when.or)
 }
+const whenMatches = listingWhenMatches
 
 /** Tổng giá (đồng) theo kiểu giá của tin; thoả thuận / thiếu diện tích khi giá theo m² thì null. */
 export function listingTotalPrice(draft: ListingDraft): number | null {
@@ -917,6 +1026,7 @@ export function validateListingForSite(
     }
   }
   for (const rule of spec.requireOneOf || []) {
+    if (!whenMatches(draft, rule.when)) continue
     if (!rule.groups.some(group => group.every(present))) {
       const firstMissing = rule.groups[0].find(key => !present(key)) || rule.groups[0][0]
       const field = spec.fields.find(item => item.key === firstMissing)
@@ -1428,7 +1538,8 @@ export function listingSiteRequirements(draft: ListingDraft, spec: ListingSiteSp
     required.add(`${field.from} (khi ${LISTING_FIELDS[field.when.field].label} là ${labels})`)
   }
   for (const rule of spec.requireOneOf || []) {
-    const groups = rule.groups.map(group => group.map(key => spec.fields.find(item => item.key === key)?.from).filter(Boolean).join(' + '))
+    if (!whenMatches(draft, rule.when)) continue
+    const groups = rule.groups.map(group => group.map(key => spec.fields.find(item => item.key === key)?.from).filter(Boolean).join(' + ')).filter(Boolean)
     required.add(`${rule.label}: một trong (${groups.join(') hoặc (')})`)
   }
   const title = fields.find(field => field.from === 'title')

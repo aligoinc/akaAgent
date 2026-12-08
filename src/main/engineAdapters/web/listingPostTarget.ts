@@ -162,6 +162,10 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       if (typeof filled.fee !== 'number') throw new PostStop('layoutChanged', 'không đọc được phí đăng tin')
       fee = filled.fee
       if (fee !== 0) throw new PostStop('feeOverMax', `${name} báo phí ${fee.toLocaleString('vi-VN')} đ cho tin thường miễn phí`)
+    } else if (site === 'guland') {
+      // Tin thường miễn phí (trang không có gói trả phí cho ký gửi).
+      const filled = await run(LISTING_POST_BLOCKS.gulandFill, { values: input.values, typed: input.typed, poster: input.poster, paths })
+      if (filled.ready !== true) throw filled.photos === true ? new PostStop('photos', firstText(filled.errors) || 'không tải được ảnh') : stopOf(site, filled)
     } else {
       throw new PostStop('listingInvalid', `${name} chưa có bộ đăng tin tự động`)
     }
@@ -176,7 +180,8 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     marked = true
     const submitBlock = site === 'batdongsan' ? LISTING_POST_BLOCKS.batdongsanSubmit
       : site === 'alonhadat' ? LISTING_POST_BLOCKS.alonhadatSubmit
-      : site === 'cafeland' ? LISTING_POST_BLOCKS.cafelandSubmit : LISTING_POST_BLOCKS.nhatotSubmit
+      : site === 'cafeland' ? LISTING_POST_BLOCKS.cafelandSubmit
+      : site === 'guland' ? LISTING_POST_BLOCKS.gulandSubmit : LISTING_POST_BLOCKS.nhatotSubmit
     const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000 })
     if (!result.ok) {
       // Lỗi khi bấm / chờ kết quả: không biết tin đã gửi chưa.

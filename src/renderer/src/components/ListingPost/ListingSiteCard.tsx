@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CheckCircle2, CircleAlert, Pencil, RotateCcw } from 'lucide-react'
 import {
-  LISTING_SITE_LABELS, formatVnd, listingValue, parseVietnameseMoney, resolveListingSiteValues,
+  LISTING_SITE_LABELS, formatVnd, listingWhenMatches, parseVietnameseMoney, resolveListingSiteValues,
   type ListingDraft, type ListingIssue, type ListingSite, type ListingSiteField, type ListingSiteOverrides,
   type ListingSiteSettings, type ListingSiteSpec
 } from '../../../../shared/listingPost'
@@ -10,10 +10,7 @@ import {
 function siteFieldOptions(draft: ListingDraft, field: ListingSiteField): string[] {
   const out: string[] = []
   for (const option of field.options || []) {
-    if (option.when) {
-      const value = listingValue(draft, option.when.field)
-      if (value === null || !option.when.in.includes(String(value))) continue
-    }
+    if (!listingWhenMatches(draft, option.when)) continue
     if (!out.includes(option.value)) out.push(option.value)
   }
   return out

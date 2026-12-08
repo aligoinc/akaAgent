@@ -47,12 +47,14 @@ function sampleDraft(changes = {}) {
   return { ...draft, photos: [1, 2, 3].map(i => ({ id: `p${i}`, name: `p${i}.jpg`, cloudUrl: `https://kho.test/p${i}.jpg`, source: { kind: 'user' } })) }
 }
 
-function campaignSettings(site, extra = {}) {
+function campaignSettings(site, extra = {}, overrides = {}) {
   return {
-    site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides: {},
-    settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' ? 'personal' : null, ...extra }
+    site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides,
+    settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' || site === 'guland' ? 'personal' : null, ...extra }
   }
 }
+// Guland: nhà riêng để bán cần "Sửa riêng" diện tích đất ở + số năm xây.
+const GL_OVERRIDES = { residentialArea: '62,5', builtYears: '5' }
 
 /** API lõi giả: ghi lại dấu "sắp gửi" và kết quả. */
 function fakeApi(opts = {}) {
@@ -85,7 +87,9 @@ const OK_BLOCKS = {
   [B.alonhadatCaptcha]: input => input.code === 'K1' ? { match: true } : { match: false, captcha: 'data:image/png;base64,BBBB' },
   [B.alonhadatSubmit]: () => ({ clicked: true, posted: true, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html' }),
   [B.cafelandFill]: () => ({ ready: true, fee: 0, address: 'Nguyễn Thị Thập, Tân Hưng, TP. Hồ Chí Minh' }),
-  [B.cafelandSubmit]: () => ({ clicked: true, posted: true, listingId: '2345678', link: 'https://nhadat.cafeland.vn/ban-nha-rieng-2345678.html' })
+  [B.cafelandSubmit]: () => ({ clicked: true, posted: true, listingId: '2345678', link: 'https://nhadat.cafeland.vn/ban-nha-rieng-2345678.html' }),
+  [B.gulandFill]: () => ({ ready: true, address: 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, TP. Hồ Chí Minh', done: [], count: 3 }),
+  [B.gulandSubmit]: () => ({ clicked: true, posted: true, listingId: '4567890', link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890' })
 }
 
 async function runCase(site, opts = {}) {
@@ -94,7 +98,7 @@ async function runCase(site, opts = {}) {
   const cleaned = []
   const blocks = { ...OK_BLOCKS, ...(opts.blocks || {}) }
   const spec = site === 'batdongsan' ? M.shared.BATDONGSAN_SPEC : site === 'alonhadat' ? M.shared.ALONHADAT_SPEC
-    : site === 'cafeland' ? M.shared.CAFELAND_SPEC : M.shared.NHATOT_SPEC
+    : site === 'cafeland' ? M.shared.CAFELAND_SPEC : site === 'guland' ? M.shared.GULAND_SPEC : M.shared.NHATOT_SPEC
   const asked = []
   const draft = opts.draft ?? sampleDraft()
   const deps = {
@@ -465,6 +469,96 @@ async function main() {
       assert.equal(r.begins.length, 1)
     })
   }
+
+  // 6b. Guland
+  await check('guland đăng được (bán nhà riêng)', async () => {
+    const r = await runCase('guland', { noCaptcha: true, settings: campaignSettings('guland', {}, GL_OVERRIDES) })
+    assert.deepEqual(r.names, [B.gulandFill, B.gulandSubmit])
+    assert.equal(r.begins.length, 1)
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    const fill = r.calls[0].input
+    assert.equal(fill.poster, 'Chính chủ')
+    assert.deepEqual([fill.values.deal.code, fill.values.category.code, fill.values.direction.code, fill.values.legal.code, fill.values.furniture.code],
+      ['1', '34', '6', 'so-hong', 'day-du'])
+    assert.deepEqual([fill.values.province.value, fill.values.district.value, fill.values.oldWard.value, fill.values.ward.value, fill.values.street.value],
+      ['Hồ Chí Minh', 'Quận 7', 'Phường Tân Phong', 'Phường Tân Hưng', 'Nguyễn Thị Thập'])
+    assert.deepEqual([fill.typed.area, fill.typed.residentialArea, fill.typed.width, fill.typed.length, fill.typed.floors, fill.typed.builtYears,
+      fill.typed.bedrooms, fill.typed.bathrooms, fill.typed.roadWidth, fill.typed.priceSale, fill.typed.houseNumber],
+      ['62.5', '62.5', '4', '15.5', '3', '5', '4', '3', '6', '8500000000', '12/3'])
+    assert.equal(fill.paths.length, 3)
+    assert.deepEqual(r.raw.data.listingPost, { site: 'guland', listingPostId: 41, listingId: '4567890',
+      link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890', fee: null })
+  })
+  await check('guland: nhà riêng để bán thiếu năm xây / diện tích đất ở thì WP06, không mở trang', async () => {
+    const r = await runCase('guland', { noCaptcha: true, settings: campaignSettings('guland') })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    assert.deepEqual(r.names, [])
+  })
+  await check('guland cho thuê căn hộ: không cần năm xây / ô đất, giá theo tháng, phòng ngủ căn hộ', async () => {
+    const draft = sampleDraft({ deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', priceUnit: 'Mỗi tháng', price: '15 triệu', district: null, oldWard: null,
+      legal: null, floors: null, roadWidth: null, frontage: null })
+    const r = await runCase('guland', { noCaptcha: true, draft, settings: campaignSettings('guland') })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    const fill = r.calls[0].input
+    assert.deepEqual([fill.values.deal.code, fill.values.category.code, fill.typed.priceRent, fill.typed.bedroomsApartment, fill.values.residentialArea],
+      ['2', '18', '15000000', '4', undefined])
+    assert.equal(fill.values.legal, undefined)
+  })
+  await check('guland: đất bán thiếu cả vị trí đường lẫn đường rộng thì WP06; có vị trí đường thì chạy', async () => {
+    const land = { propertyType: 'Đất', roadWidth: null, frontage: null, floors: null, bedrooms: null, bathrooms: null, furniture: null }
+    let r = await runCase('guland', { noCaptcha: true, draft: sampleDraft(land), settings: campaignSettings('guland', {}, { residentialArea: '62,5' }) })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code, JSON.stringify(r.raw))
+    r = await runCase('guland', { noCaptcha: true, draft: sampleDraft(land),
+      settings: campaignSettings('guland', {}, { residentialArea: '62,5', roadPosition: 'Hẻm xe máy (2,5 - 3,5 m)' }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.equal(r.calls[0].input.values.roadPosition.code, 'hem-xe-may')
+    assert.equal(r.calls[0].input.values.category.code, '1')
+  })
+  await check('guland: văn phòng để bán không có trên trang thì WP06', async () => {
+    const r = await runCase('guland', { noCaptcha: true, draft: sampleDraft({ propertyType: 'Văn phòng' }), settings: campaignSettings('guland', {}, GL_OVERRIDES) })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+  })
+  for (const [name, out, code] of [
+    ['chưa đăng nhập', { loginRequired: true }, E.loginRequired.code],
+    ['thiếu tên / SĐT liên hệ', { contactMissing: true }, E.listingInvalid.code],
+    ['đường bắt buộc mà không có trong danh sách', { addressNotFound: 'Nguyễn Thị Thập (Guland bắt buộc chọn đường có trong danh sách ở khu vực này)' }, E.siteRejected.code],
+    ['trang không tải được danh sách', { loadError: 'Không tải được danh sách quận / huyện' }, 'err_network_offline'],
+    ['ảnh tải lỗi', { photos: true, errors: ['Ảnh không đúng định dạng'] }, E.photos.code],
+    ['trang báo form thiếu ô', { errors: ['Vui lòng nhập số năm xây dựng'] }, E.siteRejected.code],
+    ['trang đổi giao diện', { layoutChanged: true, field: 'category' }, E.layoutChanged.code]
+  ]) {
+    await check(`guland: ${name}`, async () => {
+      const r = await runCase('guland', { noCaptcha: true, settings: campaignSettings('guland', {}, GL_OVERRIDES), blocks: { [B.gulandFill]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, 'before_send')
+      assert.equal(r.begins.length, 0)
+      assert.ok(!r.names.includes(B.gulandSubmit))
+    })
+  }
+  for (const [name, out, code, phase] of [
+    ['trang báo tin trùng, chưa gửi', { notClicked: true, errors: ['Tin đăng của bạn trùng với tin đã đăng trước đó'] }, E.siteRejected.code, 'before_send'],
+    ['đã gửi, trang báo lỗi', { clicked: true, siteError: 'Tiêu đề không được chứa số điện thoại' }, E.siteRejected.code, 'after_send'],
+    ['đã gửi, không thấy câu trả lời', { clicked: true, timedOut: true, submitted: true }, 'err_engine_unknown_delivery', 'in_flight']
+  ]) {
+    await check(`guland sau cú bấm: ${name}`, async () => {
+      const r = await runCase('guland', { noCaptcha: true, settings: campaignSettings('guland', {}, GL_OVERRIDES), blocks: { [B.gulandSubmit]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, phase)
+      assert.equal(r.begins.length, 1)
+    })
+  }
+  await check('điều kiện when: and / or', async () => {
+    const match = M.shared.listingWhenMatches
+    const house = sampleDraft()
+    const rent = sampleDraft({ deal: 'Cho thuê' })
+    const flat = sampleDraft({ propertyType: 'Căn hộ chung cư' })
+    const when = { field: 'propertyType', in: ['land'], or: { field: 'propertyType', in: ['house'], and: { field: 'deal', in: ['sell'] } } }
+    assert.equal(match(house, when), true)
+    assert.equal(match(rent, when), false)
+    assert.equal(match(flat, when), false)
+    assert.equal(match(sampleDraft({ propertyType: 'Đất', deal: 'Cho thuê' }), when), true)
+    assert.equal(match(house, undefined), true)
+  })
 
   // 7. Trang chưa có bộ chạy
   await check('trang chưa có bộ đăng tin: WP06', async () => {

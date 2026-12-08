@@ -151,7 +151,7 @@ async function main() {
 
     // access
     const access = await asStaff(11, 'access')
-    eq([access.ok, access.enabled, access.specs.length], [true, true, 4])
+    eq([access.ok, access.enabled, access.specs.length], [true, true, 5])
     eq(access.limits, m.LISTING_POST_DEFAULT_LIMITS)
     for (const row of access.specs) {
       const parsed = m.parseListingSiteSpec(row.spec)

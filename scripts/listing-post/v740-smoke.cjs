@@ -116,21 +116,21 @@ async function main() {
       V.ERRORS.map(e => ({ error_code: e.code, public_code: e.publicCode })).sort((a, b) => a.public_code.localeCompare(b.public_code)), 'mã lỗi WP01–WP10')
     const policies = (await db.query(`SELECT error_code, action_code, target_effect, campaign_effect, lock_action_codes, lock_mode, lock_minutes, detail_status_id IS NOT NULL AS writes
       FROM public.auto_outcome_policies WHERE source = 'v740' ORDER BY error_code, action_code NULLS LAST`)).rows
-    eq(policies.length, 20, '20 chính sách (4 trang: WP01 / NET01 / WP10 mỗi trang, WP09 Alonhadat)')
+    eq(policies.length, 23, '23 chính sách (5 trang: WP01 / NET01 / WP10 mỗi trang, WP09 Alonhadat)')
     const net = policies.filter(p => p.error_code === 'err_network_offline')
     eq(net.map(p => [p.action_code, p.lock_action_codes, p.lock_minutes, p.target_effect, p.campaign_effect]),
-      ['web_post_alonhadat', 'web_post_batdongsan', 'web_post_cafeland', 'web_post_nhatot'].map(a => [a, [a], 5, 'requeue', 'pause']),
+      ['web_post_alonhadat', 'web_post_batdongsan', 'web_post_cafeland', 'web_post_guland', 'web_post_nhatot'].map(a => [a, [a], 5, 'requeue', 'pause']),
       'NET01: khoá riêng thao tác đăng tin 5 phút, tin giữ lại')
     eq((await db.query(`SELECT target_streak_effect, streak_threshold FROM public.auto_outcome_policies WHERE source = 'v740' AND error_code = 'err_network_offline'`)).rows,
-      [1, 2, 3, 4].map(() => ({ target_streak_effect: 'increment', streak_threshold: 4 })), 'NET01: 4 lần liền thì tạm dừng')
+      [1, 2, 3, 4, 5].map(() => ({ target_streak_effect: 'increment', streak_threshold: 4 })), 'NET01: 4 lần liền thì tạm dừng')
     const wp01 = policies.filter(p => p.error_code === 'err_web_post_login_required')
     eq(wp01.map(p => [p.action_code, p.lock_action_codes, p.lock_minutes, p.target_effect, p.campaign_effect]),
-      ['web_post_alonhadat', 'web_post_batdongsan', 'web_post_cafeland', 'web_post_nhatot'].map(a => [a, [a], 30, 'requeue', 'none']),
+      ['web_post_alonhadat', 'web_post_batdongsan', 'web_post_cafeland', 'web_post_guland', 'web_post_nhatot'].map(a => [a, [a], 30, 'requeue', 'none']),
       'WP01: khoá riêng thao tác đăng tin của trang 30 phút, tin giữ lại')
     eq(policies.filter(p => p.error_code === 'err_web_post_captcha').map(p => [p.action_code, p.lock_action_codes, p.lock_mode, p.lock_minutes, p.target_effect, p.campaign_effect]),
       [['web_post_alonhadat', ['web_post_alonhadat'], 'fixed_minutes', 30, 'requeue', 'none']], 'WP09: chỉ Alonhadat, khoá 30 phút, tin giữ lại')
     eq(policies.filter(p => p.error_code === 'err_web_post_site_quota').map(p => [p.action_code, p.lock_mode, p.lock_minutes, p.target_effect, p.campaign_effect]),
-      ['web_post_alonhadat', 'web_post_batdongsan', 'web_post_cafeland', 'web_post_nhatot'].map(a => [a, 'end_of_day', null, 'requeue', 'none']), 'WP10: khoá tới hết ngày, tin giữ lại')
+      ['web_post_alonhadat', 'web_post_batdongsan', 'web_post_cafeland', 'web_post_guland', 'web_post_nhatot'].map(a => [a, 'end_of_day', null, 'requeue', 'none']), 'WP10: khoá tới hết ngày, tin giữ lại')
     const by = code => policies.find(p => p.error_code === code)
     eq([by('err_web_post_site_rejected').target_effect, by('err_web_post_site_rejected').writes, by('err_web_post_site_rejected').campaign_effect],
       ['complete', true, 'none'], 'WP04: ghi thất bại, không gửi lại, chiến dịch chạy tiếp')
