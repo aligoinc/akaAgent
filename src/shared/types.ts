@@ -63,6 +63,8 @@ export interface AutoAccount {
   id: number
   name: string
   flatformType: string
+  /** V738: trang BĐS của tài khoản Website (batdongsan, nhatot…); null = tài khoản Website chung (quét data). */
+  webSite?: import('./listingPost').ListingSite | null
   /** Last verified Facebook identity; retained after logout. Not unique. */
   facebookUid?: string | null
   facebookLoginManaged?: boolean
@@ -3198,6 +3200,9 @@ export interface AuthUser {
   webScanEnabled?: boolean
   /** V618: mặc định / trần giới hạn ngày và thời gian nghỉ của quét data website (web_scan.campaigns.limits). */
   webScanLimits?: import('./webScan').WebScanLimits
+  /** V738: tổ chức nằm trong web_post.campaigns (tài khoản theo trang BĐS + form Đăng tin BĐS). Chốt lúc đăng nhập. */
+  webPostEnabled?: boolean
+  webPostLimits?: import('./listingPost').ListingPostLimits
   /** Desktop Chat menu snapshot, fixed until the next authenticated app session. */
   chatWebEnabledAtLogin?: boolean
   /** Opaque desktop login generation; never a Chat authentication token. */

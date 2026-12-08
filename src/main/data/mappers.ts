@@ -3,6 +3,7 @@ import { getCurrentUser } from './currentUser'
 import { serverAccountsUseChatApi } from '../../shared/zaloServerOnFly'
 import { getCampaignEditVersion } from './campaignEditVersion'
 import { mergeZaloMessageStatus } from '../../shared/zaloMessageStatusMarks'
+import { isListingSite } from '../../shared/listingPost'
 
 export function mapAccountFromDB(row: Record<string, unknown>): AutoAccount {
   const flatformType = row.flatform_type as string
@@ -23,6 +24,7 @@ export function mapAccountFromDB(row: Record<string, unknown>): AutoAccount {
     appAccess: row.app_access as AutoAccount['appAccess'],
     name: row.name as string,
     flatformType,
+    webSite: flatformType === 'web' && isListingSite(row.web_site) ? row.web_site : null,
     facebookUid: (row.facebook_uid as string | null) ?? null,
     facebookLoginManaged: row.facebook_login_managed === true,
     facebookRandomRunEnabled: row.facebook_random_run_enabled === true,

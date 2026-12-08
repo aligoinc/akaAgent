@@ -10,6 +10,7 @@ import { readChatPendingLimitReason } from '../data/repositories/campaignPending
 import { checkFacebookRandomConfiguration } from '../../shared/facebookRandomRunDiagnostics'
 import { parseZaloShareRepeatMinutes } from '../../shared/zaloShareRepeat'
 import { isWebFindDataAction } from '../../shared/webScan'
+import { isListingPostAction } from '../../shared/listingPost'
 import { campaignUsesNextDayStart } from '../../shared/campaignNextDayStart'
 
 export interface PendingReasonRuntime {
@@ -133,6 +134,8 @@ export async function inspectPendingCampaign(
     || !canUseAccountWithEntitlementsAndCapabilities(account, user.entitlements, getUserZaloAccountCapabilities(user))) {
     return finish(`Chưa có quyền sử dụng ${account.isZaloServer ? 'Zalo Server' : account.isZaloShowWeb ? 'Zalo trình duyệt' : account.flatformType}, hoặc gói sử dụng đã hết hạn.`)
   }
+  // Đăng tin BĐS (V738) đợt 1 chỉ có form + lưu; bộ chạy đăng tin có ở đợt 2.
+  if (isListingPostAction(campaign.actionId)) return finish('Bản app này chưa tự đăng tin. Tin đã lưu sẽ được đăng khi có bản cập nhật.')
   if (account.isDelete) return finish('Tài khoản đã bị xóa, không thể chạy chiến dịch.')
   if (!account.isActive) return finish('Tài khoản đã bị vô hiệu hóa, không thể chạy chiến dịch.')
   if (campaign.provisioningState === 'failed') return finish('Chuẩn bị data chiến dịch chưa hoàn tất. Vui lòng kiểm tra lại chiến dịch.')

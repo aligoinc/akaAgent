@@ -8,6 +8,8 @@ import { mapAccountFromDB, mapZaloAccountFromDB } from '../mappers'
 import { requireCurrentUser } from '../currentUser'
 import * as accountGroupRepo from './accountGroupRepository'
 import * as proxyRepo from './proxyRepository'
+import { isListingPostDbReady } from './listingPostRepository'
+import { isListingSite } from '../../../shared/listingPost'
 import {
   canUseAccountWithEntitlementsAndCapabilities,
   canUseZaloAccountWithCapabilities,
@@ -65,8 +67,12 @@ const ACCOUNT_SELECT = [
   'auto_proxies(name, protocol, host, port)',
   'zalo_accounts(id, zalo_uid, display_name, phone, avatar_url)'
 ].join(', ')
-const ACCOUNT_WITH_ZALO_SESSION_SELECT = `${ACCOUNT_SELECT}, zalo_session`
-const ACCOUNT_WITH_EMAIL_SESSION_SELECT = `${ACCOUNT_SELECT}, email_session`
+/** V738: cột web_site chỉ đọc khi DB đã có (RPC đăng tin trả lời lúc đăng nhập), để bản này chạy được với DB chưa apply V738. */
+function accountSelect(): string {
+  return isListingPostDbReady() ? `${ACCOUNT_SELECT}, web_site` : ACCOUNT_SELECT
+}
+const ACCOUNT_WITH_ZALO_SESSION_SELECT = () => `${accountSelect()}, zalo_session`
+const ACCOUNT_WITH_EMAIL_SESSION_SELECT = () => `${accountSelect()}, email_session`
 
 export interface AccountZaloSession {
   account: AutoAccount
@@ -142,7 +148,7 @@ export async function getAccountIgnoringCapability(id: number, signal?: AbortSig
   const u = requireCurrentUser()
   const query = client()
     .from('auto_accounts')
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .eq('id', id)
     .eq('staff_id', u.staffId)
     .eq('is_delete', false)
@@ -205,7 +211,7 @@ export async function getAccountZaloSession(id: number): Promise<AccountZaloSess
   const u = requireCurrentUser()
   const { data, error } = await client()
     .from('auto_accounts')
-    .select(ACCOUNT_WITH_ZALO_SESSION_SELECT)
+    .select(ACCOUNT_WITH_ZALO_SESSION_SELECT())
     .eq('id', id)
     .eq('staff_id', u.staffId)
     .eq('is_delete', false)
@@ -240,7 +246,7 @@ export async function listZaloAccountsWithSession(
   const u = requireCurrentUser()
   let query = client()
     .from('auto_accounts')
-    .select(ACCOUNT_WITH_ZALO_SESSION_SELECT)
+    .select(ACCOUNT_WITH_ZALO_SESSION_SELECT())
     .eq('staff_id', u.staffId)
     .eq('is_delete', false)
     .eq('flatform_type', 'zalo')
@@ -306,7 +312,7 @@ export async function listAccounts(): Promise<AutoAccount[]> {
   const zaloAccountCapabilities = loadCurrentUserZaloAccountCapabilities()
   const query = client()
     .from('auto_accounts')
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .eq('staff_id', u.staffId)
     .eq('is_delete', false)
     .order('created_at', { ascending: false })
@@ -395,6 +401,14 @@ export async function createAccount(account: Partial<AutoAccount>): Promise<Auto
   if (isZaloShowWeb && isZaloServer) {
     throw new Error('Tài khoản Zalo Web không thể đồng thời chạy trên server.')
   }
+  // V738: tài khoản Website theo trang BĐS (đăng tin); trống = tài khoản Website chung (quét data).
+  const webSite = flatformType === 'web' && account.webSite ? account.webSite : null
+  if (webSite) {
+    if (!isListingSite(webSite)) throw new Error('Trang của tài khoản không hợp lệ.')
+    if (!isListingPostDbReady() || u.webPostEnabled !== true) throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
+  } else if (flatformType === 'web' && u.webScanEnabled !== true) {
+    throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
+  }
   await ensureCurrentUserCanUseAccountPlatform(flatformType)
   if (flatformType === 'zalo') await ensureCurrentUserCanUseZaloAccountType(isZaloShowWeb, isZaloServer)
   await ensureAccountQuotaAvailable(u.staffId, flatformType)
@@ -413,13 +427,14 @@ export async function createAccount(account: Partial<AutoAccount>): Promise<Auto
     account_group_id: accountGroupId,
     proxy_id: proxyId,
     staff_id: u.staffId,
-    organization_id: u.organizationId
+    organization_id: u.organizationId,
+    ...(webSite ? { web_site: webSite } : {})
   }
 
   const { data, error } = await client()
     .from('auto_accounts')
     .insert(payload)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw accountProxyScopeError(error.message) ?? new Error(`Failed to create account: ${error.message}`)
@@ -559,7 +574,7 @@ export async function updateAccount(
       .eq('runtime_operation_claim_token', options.zaloTypeChangeClaimToken!)
   }
   const { data, error } = await updateQuery
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .maybeSingle()
 
   if (error) throw accountProxyScopeError(error.message) ?? new Error(`Failed to update account: ${error.message}`)
@@ -632,7 +647,7 @@ export async function updateClaimedZaloServerAccount(
     .eq('is_zalo_show_web', false)
     .eq('is_zalo_server', true)
     .eq('status', 'đang chạy')
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .maybeSingle()
 
   if (error) throw new Error(`Failed to update claimed Zalo Server account: ${error.message}`)
@@ -665,7 +680,7 @@ export async function clearAccountMobileDevice(id: number): Promise<AutoAccount>
     .eq('staff_id', u.staffId)
     .eq('flatform_type', 'sms')
     .eq('is_delete', false)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to clear account mobile device: ${error.message}`)
@@ -772,7 +787,7 @@ export async function updateAccountZaloSession(
       : query.eq('zalo_session_updated_at', input.expectedServerSessionUpdatedAt)
   }
   const { data, error } = await query
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to update account Zalo session: ${error.message}`)
@@ -808,7 +823,7 @@ export async function markAccountZaloSessionCheck(
     .eq('flatform_type', 'zalo')
     .eq('is_zalo_show_web', expectedShowWeb)
     .eq('is_delete', false)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to mark account Zalo session check: ${error.message}`)
@@ -847,7 +862,7 @@ export async function updateAccountZaloWebSession(
     .eq('flatform_type', 'zalo')
     .eq('is_zalo_show_web', true)
     .eq('is_delete', false)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to update account Zalo Web session: ${error.message}`)
@@ -875,7 +890,7 @@ export async function clearAccountZaloSession(id: number): Promise<AutoAccount> 
     })
     .eq('id', id)
     .eq('staff_id', u.staffId)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to clear account Zalo session: ${error.message}`)
@@ -915,7 +930,7 @@ export async function clearInvalidLocalZaloSession(
     ? update.eq('zalo_session_updated_at', expectedSessionUpdatedAt)
     : update.is('zalo_session_updated_at', null)
   const { data, error } = await matchedSession
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .maybeSingle()
 
   if (error) throw new Error(`Failed to clear invalid local Zalo session: ${error.message}`)
@@ -927,7 +942,7 @@ export async function getAccountEmailSession(id: number): Promise<AccountEmailSe
   const u = requireCurrentUser()
   const { data, error } = await client()
     .from('auto_accounts')
-    .select(ACCOUNT_WITH_EMAIL_SESSION_SELECT)
+    .select(ACCOUNT_WITH_EMAIL_SESSION_SELECT())
     .eq('id', id)
     .eq('staff_id', u.staffId)
     .eq('is_delete', false)
@@ -966,7 +981,7 @@ export async function updateAccountEmailSession(
     .update(removeUndefined(payload))
     .eq('id', id)
     .eq('staff_id', u.staffId)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to update account email session: ${error.message}`)
@@ -992,7 +1007,7 @@ export async function markAccountEmailSessionCheck(
     .update(removeUndefined(payload))
     .eq('id', id)
     .eq('staff_id', u.staffId)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to mark account email session check: ${error.message}`)
@@ -1014,7 +1029,7 @@ export async function clearAccountEmailSession(id: number): Promise<AutoAccount>
     })
     .eq('id', id)
     .eq('staff_id', u.staffId)
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .single()
 
   if (error) throw new Error(`Failed to clear account email session: ${error.message}`)
@@ -1038,7 +1053,7 @@ export async function getEligibleAccounts(): Promise<AutoAccount[]> {
   const zaloAccountCapabilities = loadCurrentUserZaloAccountCapabilities()
   const { data, error } = await client()
     .from('auto_accounts')
-    .select(ACCOUNT_SELECT)
+    .select(accountSelect())
     .eq('staff_id', u.staffId)
     .eq('is_active', true)
     .eq('is_delete', false)

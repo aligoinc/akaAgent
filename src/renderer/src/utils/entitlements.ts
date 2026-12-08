@@ -1,10 +1,16 @@
 import type { AuthEntitlementFeature, AuthEntitlements, CampaignAction } from '../../../shared/types'
 import { isWebAccountPlatform, isWebFindDataAction, isWebScanActionCode } from '../../../shared/webScan'
+import { isListingPostAction } from '../../../shared/listingPost'
 import { useAuthStore } from '../stores/authStore'
 
 /** Quét data website (V618): tổ chức bật web_scan.campaigns, chốt lúc đăng nhập (AuthUser.webScanEnabled); không theo gói. */
 export function isWebScanEnabled(): boolean {
   return useAuthStore.getState().user?.webScanEnabled === true
+}
+
+/** Đăng tin BĐS (V738): tổ chức bật web_post.campaigns, chốt lúc đăng nhập (AuthUser.webPostEnabled). */
+export function isWebPostEnabled(): boolean {
+  return useAuthStore.getState().user?.webPostEnabled === true
 }
 
 const DEFAULT_DAILY_SEND_LIMITS: AuthEntitlements['dailySendLimits'] = {
@@ -128,7 +134,7 @@ export function canUsePlatform(
   platform: string | null | undefined,
   entitlements?: Partial<AuthEntitlements> | null
 ): boolean {
-  if (isWebAccountPlatform(platform)) return isWebScanEnabled()
+  if (isWebAccountPlatform(platform)) return isWebScanEnabled() || isWebPostEnabled()
   const normalized = normalizeEntitlements(entitlements)
   switch (String(platform || '').trim().toLowerCase()) {
     case 'email':
@@ -149,6 +155,7 @@ export function canUseCampaignAction(
   entitlements?: Partial<AuthEntitlements> | null
 ): boolean {
   if (!action) return false
+  if (isListingPostAction(action.id)) return isWebPostEnabled()
   if (isWebFindDataAction(action.id) || isWebAccountPlatform(action.flatformType)) return isWebScanEnabled()
   const normalized = normalizeEntitlements(entitlements)
   if (action.id === SMS_SEND_ACTION_ID || action.id === VOICE_CALL_ACTION_ID || action.flatformType === 'sms') return normalized.sms

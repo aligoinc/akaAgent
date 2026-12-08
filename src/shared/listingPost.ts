@@ -914,7 +914,7 @@ export function listingSaveBlockers(input: ListingSaveInput): { reasons: string[
     seen.add(target.site)
   }
   const issues: ListingIssue[] = []
-  for (const site of seen) {
+  for (const site of Array.from(seen)) {
     const spec = input.specs[site]
     if (!spec) { reasons.push(`${LISTING_SITE_LABELS[site]} chưa hỗ trợ đăng tin.`); continue }
     issues.push(...validateListingForSite(input.draft, spec, input.overrides[site], input.settings[site] ?? defaultListingSiteSettings(spec)))
@@ -922,7 +922,7 @@ export function listingSaveBlockers(input: ListingSaveInput): { reasons: string[
   if (issues.length) reasons.push(issues.length === 1 ? issues[0].message : `Còn ${issues.length} mục chưa đủ theo yêu cầu của trang.`)
   const blocking = input.openItems.filter(item => item.blocking).length
   if (blocking) reasons.push(`Còn ${blocking} mục aka cần bạn xác nhận.`)
-  return { reasons: [...new Set(reasons)], issues }
+  return { reasons: Array.from(new Set(reasons)), issues }
 }
 
 /** Tên chiến dịch: "<tiêu đề tin> · <trang> · <tài khoản>". */
@@ -1049,9 +1049,9 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
     const question = String(item.question || '').trim().slice(0, 400)
     if (!question) continue
     const field = isListingFieldKey(item.field) ? item.field : null
-    const options = [...new Set((item.options || []).map(option => String(option).trim()).filter(Boolean))].slice(0, 6).map(option => option.slice(0, 120))
+    const options = Array.from(new Set((item.options || []).map(option => String(option).trim()).filter(Boolean))).slice(0, 6).map(option => option.slice(0, 120))
     const id = listingReviewItemId(item.kind, field, question)
     out.set(id, { id, kind: item.kind, field, question, options, blocking: !!item.blocking })
   }
-  return [...out.values()].sort((a, b) => Number(b.blocking) - Number(a.blocking))
+  return Array.from(out.values()).sort((a, b) => Number(b.blocking) - Number(a.blocking))
 }

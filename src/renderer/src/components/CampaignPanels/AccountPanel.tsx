@@ -25,6 +25,7 @@ import ProxyManagerModal from './ProxyManagerModal'
 import { useUiStore } from '../../stores/uiStore'
 import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlements'
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
+import { LISTING_SITE_LABELS, LISTING_SITES_READY, isListingSite, type ListingSite } from '../../../../shared/listingPost'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
 import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
@@ -186,9 +187,11 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   const serverOperationState = useZaloServerOperationState(hasZaloServerAccounts)
   const canUseEmailFeature = canUsePlatform('email', entitlements)
   const canUseWebAccount = authUser?.webScanEnabled === true
+  // V738: tài khoản Website theo trang BĐS (đăng tin), theo web_post.campaigns.
+  const canUseListingAccount = authUser?.webPostEnabled === true
   const allowedAccountPlatforms = useMemo(
     () => ['facebook', 'zalo', 'email', 'web'].filter(platform => canUsePlatform(platform, entitlements)),
-    [entitlements, authUser?.webScanEnabled]
+    [entitlements, authUser?.webScanEnabled, authUser?.webPostEnabled]
   )
   const defaultAccountPlatform = getFirstAllowedPlatform(entitlements)
   const [showForm, setShowForm] = useState(false)
@@ -217,7 +220,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     isZaloShowWeb: false,
     isZaloServer: false,
     accountGroupId: null as number | null,
-    proxyId: null as number | null
+    proxyId: null as number | null,
+    webSite: null as ListingSite | null
   })
   const [emailConfig, setEmailConfig] = useState<EmailAccountConfig>({ ...EMPTY_EMAIL_CONFIG })
   const [originalEmailConfig, setOriginalEmailConfig] = useState<EmailAccountConfig | null>(null)
@@ -445,7 +449,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       isZaloShowWeb: false,
       isZaloServer: false,
       accountGroupId: null,
-      proxyId: null
+      proxyId: null,
+      webSite: null
     })
     setEmailConfig({ ...EMPTY_EMAIL_CONFIG })
     setOriginalEmailConfig(null)
@@ -505,7 +510,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   const activeProxies = proxies.filter(proxy => proxy.isActive && !proxy.isDelete)
   const formAccountType = formData.flatformType === 'zalo'
     ? (formData.isZaloServer ? 'zalo_server' : formData.isZaloShowWeb ? 'zalo_web' : 'zalo_qr')
-    : formData.flatformType
+    : formData.flatformType === 'web' && formData.webSite ? `web:${formData.webSite}` : formData.flatformType
   const editingZaloAccount = editingAccount?.flatformType === 'zalo'
   const showZaloQrOption = canUseZaloQr || Boolean(
     editingAccount && editingZaloAccount && !isZaloWebAccount(editingAccount) && !isZaloServerAccount(editingAccount)
@@ -555,14 +560,16 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   }, [campaignPage])
 
   const handleAccountTypeChange = (value: string) => {
+    const site = value.startsWith('web:') ? value.slice(4) : null
     const nextPlatform = value === 'zalo_qr' || value === 'zalo_web' || value === 'zalo_server'
       ? 'zalo'
-      : value
+      : site ? 'web' : value
     setFormData(prev => ({
       ...prev,
       flatformType: nextPlatform,
       isZaloShowWeb: value === 'zalo_web',
       isZaloServer: value === 'zalo_server',
+      webSite: isListingSite(site) ? site : null,
       accountGroupId: prev.flatformType === nextPlatform ? prev.accountGroupId : null
     }))
   }
@@ -613,7 +620,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
         useUiStore.getState().showAlert('Tính năng Facebook chưa được kích hoạt hoặc đã hết hạn.', 'error')
         return
       }
-      if (formData.flatformType === 'web' && !canUseWebAccount) {
+      if (formData.flatformType === 'web' && !(formData.webSite ? canUseListingAccount : canUseWebAccount)) {
         useUiStore.getState().showAlert('Tính năng này chưa được kích hoạt hoặc đã hết hạn.', 'error')
         return
       }
@@ -624,7 +631,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
         isZaloShowWeb: formData.flatformType === 'zalo' && formData.isZaloShowWeb,
         isZaloServer: formData.flatformType === 'zalo' && formData.isZaloServer,
         accountGroupId: formData.accountGroupId,
-        proxyId: formData.proxyId
+        proxyId: formData.proxyId,
+        ...(formData.flatformType === 'web' && formData.webSite && !editingAccount ? { webSite: formData.webSite } : {})
       }
 
       let accountId: number
@@ -775,7 +783,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       isZaloShowWeb: isZaloWebAccount(account),
       isZaloServer: isZaloServerAccount(account),
       accountGroupId: account.accountGroupId ?? null,
-      proxyId: account.proxyId ?? null
+      proxyId: account.proxyId ?? null,
+      webSite: account.flatformType === 'web' ? account.webSite ?? null : null
     })
     setEmailConfig({ ...EMPTY_EMAIL_CONFIG })
     setOriginalEmailConfig(null)
@@ -1190,10 +1199,21 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                     {(!editingAccount || editingAccount.flatformType === 'email') && canUseEmailFeature && (
                       <option value="email">Email</option>
                     )}
-                    {(!editingAccount || editingAccount.flatformType === 'web') && canUseWebAccount && (
+                    {(!editingAccount || (editingAccount.flatformType === 'web' && !editingAccount.webSite)) && canUseWebAccount && (
                       <option value="web">Website</option>
                     )}
+                    {LISTING_SITES_READY.filter(site => editingAccount
+                      ? editingAccount.flatformType === 'web' && editingAccount.webSite === site
+                      : canUseListingAccount).map(site => (
+                      <option key={site} value={`web:${site}`}>{LISTING_SITE_LABELS[site]}</option>
+                    ))}
                   </select>
+                  {formData.flatformType === 'web' && formData.webSite && (
+                    <div className="account-form-hint">
+                      Tài khoản {LISTING_SITE_LABELS[formData.webSite]} là một trình duyệt riêng để đăng tin lên {LISTING_SITE_LABELS[formData.webSite]}.
+                      Lưu xong, mở trình duyệt của tài khoản này và tự đăng nhập {LISTING_SITE_LABELS[formData.webSite]}; app không lưu mật khẩu.
+                    </div>
+                  )}
                   {formAccountType === 'web' && (
                     <div className="account-form-hint">
                       Tài khoản Website là một trình duyệt riêng để quét data từ batdongsan, Trang Vàng, nhatot. Không cần đăng nhập. Muốn lấy SĐT

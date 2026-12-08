@@ -1,5 +1,6 @@
 import type { Campaign, CampaignAction } from './types'
 import { WEB_SCAN_ACTION_CODES, WEB_SCAN_ACTION_NAMES, getWebScanSite, getWebScanSiteByActionCode } from './webScan'
+import { LISTING_POST_ACTION_NAMES, getListingSiteByActionId, listingPostActionId } from './listingPost'
 
 type CampaignActionConfiguration = Pick<Campaign, 'actionId' | 'extraSettings'>
 
@@ -52,6 +53,9 @@ export function getAccountActionName(actionCode: string): string {
   // Quét data website (V618): "Hiện SĐT Nhà Tốt", "Hiện SĐT Batdongsan", "Mở trang Trang Vàng".
   const webSite = getWebScanSiteByActionCode(actionCode)
   if (webSite) return WEB_SCAN_ACTION_NAMES[webSite]
+  // Đăng tin BĐS (V738): mã thao tác trùng mã loại chiến dịch, mỗi tin gửi đi một lượt.
+  const listingSite = getListingSiteByActionId(actionCode)
+  if (listingSite) return LISTING_POST_ACTION_NAMES[listingSite]
   switch (actionCode) {
     case 'fb_post_group': return 'Đăng bài group'
     case 'fb_post_my_profile': return 'Đăng bài trang cá nhân'
@@ -201,6 +205,8 @@ function getDefaultCampaignActionDescriptors(campaign: Pick<Campaign, 'actionId'
   // tab Hành động, cột Giới hạn lượt, báo cáo hiện đúng.
   const webSite = getWebScanSite(campaign.actionId)
   if (webSite) return [{ code: WEB_SCAN_ACTION_CODES[webSite], name: WEB_SCAN_ACTION_NAMES[webSite] }]
+  const listingSite = getListingSiteByActionId(campaign.actionId)
+  if (listingSite) return [{ code: listingPostActionId(listingSite), name: LISTING_POST_ACTION_NAMES[listingSite] }]
 
   switch (campaign.actionId) {
     case 'facebook_group_post':

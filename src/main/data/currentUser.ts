@@ -40,6 +40,8 @@ export function setCurrentUser(user: AuthUser | null): void {
     // Vòng kiểm phiên dựng lại AuthUser từ gói: cờ quét data website chốt lúc đăng nhập giữ nguyên.
     user.webScanEnabled = _currentUser.webScanEnabled
     user.webScanLimits = _currentUser.webScanLimits
+    user.webPostEnabled = _currentUser.webPostEnabled
+    user.webPostLimits = _currentUser.webPostLimits
   }
   if (
     !user ||
