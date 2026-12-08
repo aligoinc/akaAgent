@@ -6,7 +6,7 @@
 //   - public.aka_agent_web_post_org_enabled(bigint): tổ chức bật web_post.campaigns (như aka_agent_web_scan_org_enabled của V618).
 //   - aka_agent_engine_claim_target_v1: tài khoản Website chạy chiến dịch web_post_* thì cổng theo web_post.campaigns (quét data giữ web_scan).
 //   - aka_agent_engine_action_limit: mã web_post_* lấy mặc định / trần theo web_post.campaigns.limits (5 / 20), không theo web_scan (100 / 500).
-//   - Mã lỗi WP01–WP08 + chính sách; 6 block "[engine] web_post_<trang>_*"; web_post.campaigns.autoPost = true (Desktop mới thấy thì Lưu tạo
+//   - Mã lỗi WP01–WP10 + chính sách; 6 block "[engine] web_post_<trang>_*"; web_post.campaigns.autoPost = true (Desktop mới thấy thì Lưu tạo
 //     chiến dịch chờ chạy thay vì tạm dừng).
 // Thân claim / hạn mức lấy từ pg_get_functiondef production đọc 08/12/2026 (scripts/fixtures/listing-post/v740-live-20261208.json), kiểm md5 trước
 // / sau. Phải apply sau V738. Câu cho khách của WP01–WP08 là bản nháp, anh duyệt lúc thử thật.
@@ -87,7 +87,9 @@ const read = name => stripComments(fs.readFileSync(path.join(BLOCK_DIR, name), '
 const COMMON = read('post-common.page.js')
 const NHATOT_COMMON = read('nhatot-common.page.js')
 const BDS_COMMON = read('bds-common.page.js')
-const siteCommon = name => name.startsWith('nhatot-') ? NHATOT_COMMON + '\n' : name.startsWith('bds-') ? BDS_COMMON + '\n' : ''
+const ALONHADAT_COMMON = read('alonhadat-common.page.js')
+const siteCommon = name => name.startsWith('nhatot-') ? NHATOT_COMMON + '\n' : name.startsWith('bds-') ? BDS_COMMON + '\n'
+  : name.startsWith('alonhadat-') ? ALONHADAT_COMMON + '\n' : ''
 const pageScript = name => JSON.stringify(COMMON + '\n' + siteCommon(name) + read(`${name}.page.js`))
 const BLOCK_COMMON = read('block-common.js')
 const B = m.LISTING_POST_BLOCKS
@@ -104,7 +106,14 @@ const BLOCKS = [
     ADDRESS_DONE: 'nhatot-address-done', DETAILS: 'nhatot-details', PHOTOS: 'nhatot-photos', PHOTOS_WAIT: 'nhatot-photos-wait', CHECK: 'nhatot-check' },
     description: 'Nhà Tốt: mở trang đăng tin, điền loại BĐS, địa chỉ, đặc điểm, tiêu đề, giá, mô tả, "Bạn là", tải ảnh (không bấm Đăng tin).' },
   { name: B.nhatotSubmit, file: 'nhatot-submit', icon: 'Send', pages: { SUBMIT: 'nhatot-submit', RESULT: 'nhatot-result' },
-    description: 'Nhà Tốt: bấm "Đăng tin" và đọc trang kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
+    description: 'Nhà Tốt: bấm "Đăng tin" và đọc trang kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' },
+  { name: B.alonhadatFill, file: 'alonhadat-fill', icon: 'FileText', pages: { READY: 'alonhadat-ready', DETAILS: 'alonhadat-details',
+    ADDRESS: 'alonhadat-address', PHOTOS: 'alonhadat-photos', PHOTOS_WAIT: 'alonhadat-photos-wait', CHECK: 'alonhadat-check', CAPTCHA: 'alonhadat-captcha' },
+    description: 'Alonhadat: mở trang đăng tin, kiểm đăng nhập, điền loại tin, địa chỉ, đặc điểm, tiêu đề, nội dung, tải ảnh, lấy ảnh mã an toàn (không bấm Đăng tin).' },
+  { name: B.alonhadatCaptcha, file: 'alonhadat-captcha', icon: 'KeyRound', pages: { CHECK_CAPTCHA: 'alonhadat-captcha-check', CAPTCHA: 'alonhadat-captcha' },
+    description: 'Alonhadat: ghi mã an toàn khách gõ, hỏi trang mã có đúng không (chưa gửi tin); sai thì lấy ảnh mã mới.' },
+  { name: B.alonhadatSubmit, file: 'alonhadat-submit', icon: 'Send', pages: { SUBMIT: 'alonhadat-submit', RESULT: 'alonhadat-result' },
+    description: 'Alonhadat: bấm "Đăng tin" và đọc kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
 ]
 for (const block of BLOCKS) {
   let code = fs.readFileSync(path.join(BLOCK_DIR, `${block.file}.block.js`), 'utf8')
@@ -138,13 +147,18 @@ const ERRORS = [
   { key: 'payStep', name: 'Trang đòi thanh toán thêm sau khi gửi', title: 'Trang đòi thanh toán sau khi gửi tin',
     help: 'Kiểm tra tin trong trang quản lý tin của trang', desc: 'V740: Sau khi bấm gửi trang còn đòi thanh toán: đóng tin, không gửi lại, tạm dừng chiến dịch để khách kiểm tra.' },
   { key: 'photos', name: 'Không tải được ảnh của tin', title: 'Không tải được ảnh của tin lên trang', help: 'Kiểm tra ảnh của tin rồi bấm Tiếp tục',
-    desc: 'V740: Ảnh của tin không có trên máy / kho hoặc trang không nhận ảnh: tạm dừng chiến dịch, tin giữ lại.' }
+    desc: 'V740: Ảnh của tin không có trên máy / kho hoặc trang không nhận ảnh: tạm dừng chiến dịch, tin giữ lại.' },
+  { key: 'captcha', name: 'Chưa có mã an toàn để gửi tin', title: 'Chưa có mã an toàn để gửi tin',
+    help: 'Khi app hiện ảnh mã an toàn, gõ mã rồi bấm Gửi tin',
+    desc: 'V740: Trang đòi mã an toàn (Alonhadat) mà khách không gõ / bấm Để sau / gõ sai 3 lần: tin giữ lại, khoá thao tác đăng tin của tài khoản 30 phút rồi hỏi lại.' },
+  { key: 'siteQuota', name: 'Trang chưa cho đăng thêm tin', title: 'Trang chưa cho đăng thêm tin hôm nay', help: null,
+    desc: 'V740: Trang báo tài khoản hết số tin được đăng (Alonhadat: tài khoản chưa chứng thực chỉ đăng được 2 tin): tin giữ lại, khoá thao tác đăng tin của tài khoản tới hết ngày.' }
 ]
 for (const item of ERRORS) item.code = E[item.key].code, item.publicCode = E[item.key].publicCode
 if (ERRORS.length !== Object.keys(E).length) throw new Error('thiếu mã lỗi')
 
 const FAILED = `(SELECT id FROM public.auto_status WHERE code = 'campaign_detail_failed' AND component_type = 'campaign_detail' ORDER BY id LIMIT 1)`
-const policy = (code, o) => `  (${quote(code)}, ${o.actionCode ? quote(o.actionCode) : 'NULL'}, ${o.write ? FAILED : 'NULL'}, ${quote(o.write ? 'write' : 'suppress')}, ${quote(o.log)}, ${o.note == null ? 'NULL' : quote(o.note)}, 'no_count', ${quote(o.streak || 'ignore')}, ${o.threshold || 'NULL'}, ${quote(o.target)}, 'skip', ${o.lock ? `ARRAY[${quote(o.lock)}]::text[]` : `'{}'::text[]`}, 'fixed_minutes', ${o.lock ? (o.lockMinutes || 30) : 'NULL'}, ${quote(o.run)}, 'none', ${quote(o.campaign)}, 'none', 'none', ${quote('[V740] ' + o.desc)}, 'v740')`
+const policy = (code, o) => `  (${quote(code)}, ${o.actionCode ? quote(o.actionCode) : 'NULL'}, ${o.write ? FAILED : 'NULL'}, ${quote(o.write ? 'write' : 'suppress')}, ${quote(o.log)}, ${o.note == null ? 'NULL' : quote(o.note)}, 'no_count', ${quote(o.streak || 'ignore')}, ${o.threshold || 'NULL'}, ${quote(o.target)}, 'skip', ${o.lock ? `ARRAY[${quote(o.lock)}]::text[]` : `'{}'::text[]`}, ${quote(o.lockMode || 'fixed_minutes')}, ${o.lock && (o.lockMode || 'fixed_minutes') === 'fixed_minutes' ? (o.lockMinutes || 30) : 'NULL'}, ${quote(o.run)}, 'none', ${quote(o.campaign)}, 'none', 'none', ${quote('[V740] ' + o.desc)}, 'v740')`
 const ERR = Object.fromEntries(ERRORS.map(item => [item.key, item]))
 const noteOf = (item, extra = '') => `${item.title} (${item.publicCode})${extra}${item.help ? `. ${item.help}` : ''}`
 const POLICIES = [
@@ -158,6 +172,14 @@ const POLICIES = [
   policy(ERR.listingInvalid.code, { log: `${ERR.listingInvalid.title}: {message}`, note: noteOf(ERR.listingInvalid, ': {message}'), target: 'requeue', run: 'end_unit', campaign: 'pause', desc: ERR.listingInvalid.desc }),
   policy(ERR.payStep.code, { write: true, log: `${ERR.payStep.title}: {message}`, note: noteOf(ERR.payStep, ': {message}'), target: 'complete', run: 'end_unit', campaign: 'pause', desc: ERR.payStep.desc }),
   policy(ERR.photos.code, { log: `${ERR.photos.title}: {message}`, note: noteOf(ERR.photos, ': {message}'), target: 'requeue', run: 'end_unit', campaign: 'pause', desc: ERR.photos.desc }),
+  // Mã an toàn: chỉ trang có mã an toàn lúc gửi (Alonhadat).
+  ...m.LISTING_POST_CAPTCHA_SITES.map(site => policy(ERR.captcha.code, { actionCode: m.listingPostActionId(site), lock: m.listingPostActionId(site),
+    log: `${ERR.captcha.title} lên ${m.LISTING_SITE_LABELS[site]} ({message}), thử lại lúc {until}`, note: noteOf(ERR.captcha, ': {message}'),
+    target: 'requeue', run: 'end_unit', campaign: 'none', desc: ERR.captcha.desc })),
+  ...m.LISTING_POST_RUNNABLE_SITES.map(site => policy(ERR.siteQuota.code, { actionCode: m.listingPostActionId(site), lock: m.listingPostActionId(site),
+    lockMode: 'end_of_day', log: `${m.LISTING_SITE_LABELS[site]} chưa cho đăng thêm tin hôm nay: {message}`,
+    note: `${m.LISTING_SITE_LABELS[site]} chưa cho đăng thêm tin hôm nay (${ERR.siteQuota.publicCode}): {message}`,
+    target: 'requeue', run: 'end_unit', campaign: 'none', desc: ERR.siteQuota.desc })),
   // Lỗi mạng (NET01) trước khi bấm gửi: như NET01 Zalo (V500) / Facebook (V659): tin về hàng đợi, khoá thao tác đăng tin của trang 5 phút,
   // 4 lần liền thì tạm dừng. Không có dòng này thì dòng chung 100 (chạy lại ngay, không bao giờ dừng) làm lượt mở trang + điền form lặp mỗi
   // vòng quét khi trang sập. Ghi chú dừng lấy từ câu chung của NET01.
@@ -171,9 +193,9 @@ const POLICIES = [
 // SQL
 
 const SQL = `-- V740 LISTING POST RUNNER. SINH TỪ scripts/build-v740-sql.cjs, không sửa tay.
--- Đăng tin BĐS đợt 2: tự đăng Batdongsan + Nhà Tốt. Hàm công tắc web_post, vá cổng nhận lượt + hạn mức (md5 trước → sau:
+-- Đăng tin BĐS đợt 2–3: tự đăng Batdongsan + Nhà Tốt + Alonhadat. Hàm công tắc web_post, vá cổng nhận lượt + hạn mức (md5 trước → sau:
 --   claim ${LIVE_MD5.claim} → ${NEXT_MD5.claim}; limit ${LIVE_MD5.limit} → ${NEXT_MD5.limit}),
---   mã lỗi WP01–WP08 + chính sách, 6 block "[engine] web_post_*", web_post.campaigns.autoPost = true.
+--   mã lỗi WP01–WP10 + chính sách, 6 block "[engine] web_post_*", web_post.campaigns.autoPost = true.
 -- Có DDL: apply ngoài giờ làm việc. Phải apply sau V738. Gỡ: ${ROLLBACK}.sql.
 BEGIN;
 SET LOCAL lock_timeout = '3s';

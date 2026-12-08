@@ -9,6 +9,7 @@ import {
 } from '../../data/repositories/listingPostRepository'
 import { ListingSaveError, getListingGroup, saveListingPost, updateListingPost } from '../../services/listingPostService'
 import { ListingAiError, runListingAiTurn } from '../../services/listingPostAiService'
+import { registerListingCaptchaPrompt } from '../../services/listingCaptchaPrompt'
 
 /** Lượt AI đang chạy của cửa sổ: lượt mới huỷ lượt cũ (khách gửi tiếp khi aka đang đọc). */
 let aiTurn: AbortController | null = null
@@ -28,6 +29,7 @@ function failure(error: unknown, action: string): ListingPostIpcResult {
  * ở đây chặn cửa sổ lạ, lệnh lạ, payload quá lớn.
  */
 export function registerListingPostHandlers(mainWindow: BrowserWindow): void {
+  registerListingCaptchaPrompt(mainWindow)
   ipcMain.handle(LISTING_POST_IPC, async (event: IpcMainInvokeEvent, action: unknown, payload: unknown): Promise<ListingPostIpcResult> => {
     if (event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
       return { ok: false, code: 'forbidden', message: 'Không có quyền.' }

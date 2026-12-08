@@ -41,7 +41,8 @@ function sampleDraft() {
     priceUnit: 'Tổng giá', legal: 'Sổ hồng', bedrooms: '4', bathrooms: '3', floors: '3', direction: 'Đông Nam', furniture: 'Đầy đủ',
     roadWidth: '6', frontage: '4',
     title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng',
-    description: 'Nhà hẻm xe hơi đường Nguyễn Thị Thập, Quận 7. Diện tích 62m2, ngang 4m dài 15,5m, 1 trệt 2 lầu, 4 phòng ngủ, 3 vệ sinh. Sổ hồng riêng.' }
+    description: 'Nhà hẻm xe hơi đường Nguyễn Thị Thập, Quận 7. Diện tích 62m2, ngang 4m dài 15,5m, 1 trệt 2 lầu, 4 phòng ngủ, 3 vệ sinh. Sổ hồng riêng.'
+      + ' Hẻm trước nhà rộng 6m, xe hơi vào tận cửa, gần chợ Tân Mỹ, trường học, bệnh viện. Khu dân cư an ninh, yên tĩnh, thuận tiện đi lại về trung tâm.' }
   for (const [key, value] of Object.entries(base)) set(key, value)
   return { ...draft, photos: [1, 2, 3].map(i => ({ id: `p${i}`, name: `p${i}.jpg`, cloudUrl: `https://kho.test/p${i}.jpg`, source: { kind: 'user' } })) }
 }
@@ -79,7 +80,10 @@ const OK_BLOCKS = {
   [B.batdongsanConfig]: () => ({ fee: 0, feeText: '0 đ', days: 15 }),
   [B.batdongsanSubmit]: () => ({ clicked: true, posted: true, listingId: '45678901', link: 'https://batdongsan.com.vn/ban-nha-rieng-pr45678901' }),
   [B.nhatotFill]: () => ({ ready: true, address: 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Tp Hồ Chí Minh' }),
-  [B.nhatotSubmit]: () => ({ clicked: true, posted: true, listingId: '123456', link: 'https://www.nhatot.com/123456.htm' })
+  [B.nhatotSubmit]: () => ({ clicked: true, posted: true, listingId: '123456', link: 'https://www.nhatot.com/123456.htm' }),
+  [B.alonhadatFill]: () => ({ ready: true, captcha: 'data:image/png;base64,AAAA', address: 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Hồ Chí Minh' }),
+  [B.alonhadatCaptcha]: input => input.code === 'K1' ? { match: true } : { match: false, captcha: 'data:image/png;base64,BBBB' },
+  [B.alonhadatSubmit]: () => ({ clicked: true, posted: true, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html' })
 }
 
 async function runCase(site, opts = {}) {
@@ -87,7 +91,8 @@ async function runCase(site, opts = {}) {
   const calls = []
   const cleaned = []
   const blocks = { ...OK_BLOCKS, ...(opts.blocks || {}) }
-  const spec = site === 'batdongsan' ? M.shared.BATDONGSAN_SPEC : M.shared.NHATOT_SPEC
+  const spec = site === 'batdongsan' ? M.shared.BATDONGSAN_SPEC : site === 'alonhadat' ? M.shared.ALONHADAT_SPEC : M.shared.NHATOT_SPEC
+  const asked = []
   const draft = opts.draft ?? sampleDraft()
   const deps = {
     api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
@@ -98,6 +103,11 @@ async function runCase(site, opts = {}) {
       if (opts.photosError) throw new Error(opts.photosError)
       return { paths: photos.map(p => `/tmp/${p.name}`), cleanup: () => cleaned.push(photos.length) }
     },
+    ...(opts.noCaptcha ? {} : { askCaptcha: async request => {
+      asked.push(request)
+      const answers = opts.answers || ['K1']
+      return answers[Math.min(request.attempt, answers.length - 1)]
+    } }),
     runBlock: async (name, input) => {
       calls.push({ name, input })
       if (opts.abortAt === name) controller.abort()
@@ -111,7 +121,7 @@ async function runCase(site, opts = {}) {
   const end = await M.runListingPostTarget(deps)
   const reports = events.filter(e => e.type === 'report')
   const begins = events.filter(e => e.type === 'begin')
-  return { end, events, calls, reports, begins, cleaned, raw: reports[0] && reports[0].raw, names: calls.map(c => c.name) }
+  return { end, events, calls, reports, begins, cleaned, asked, raw: reports[0] && reports[0].raw, names: calls.map(c => c.name) }
 }
 
 const errorOf = raw => raw && raw.signal && raw.signal.errorCode
@@ -308,14 +318,85 @@ async function main() {
     assert.match(r.raw.signal.message, /25\.000 đ/)
   })
 
-  // 6. Trang chưa có bộ chạy
+  // 6. Alonhadat: mã an toàn khách gõ
+  await check('alonhadat đăng được: hỏi mã một lần, kiểm mã rồi mới ghi dấu', async () => {
+    const r = await runCase('alonhadat')
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.deepEqual(r.names, [B.alonhadatFill, B.alonhadatCaptcha, B.alonhadatSubmit])
+    assert.deepEqual(r.asked.map(a => [a.site, a.attempt, a.image]), [['alonhadat', 0, 'data:image/png;base64,AAAA']])
+    const begin = r.events.findIndex(e => e.type === 'begin')
+    assert.ok(begin > -1 && r.calls.length === 3)
+    const fill = r.calls[0].input
+    assert.deepEqual([fill.values.deal.code, fill.values.propertyType.code, fill.values.priceUnit.code, fill.values.direction.code, fill.values.legal.code],
+      ['1', '2', '1', '5', '1'])
+    assert.deepEqual([fill.typed.area, fill.typed.price, fill.typed.width, fill.typed.length, fill.typed.roadWidth, fill.typed.floors, fill.typed.bedrooms],
+      ['63', '8500000', '4', '15.5', '6', '3', '4'])
+    assert.equal(r.raw.data.listingPost.link, 'https://alonhadat.com.vn/quan-ly-ca-nhan.html')
+  })
+  await check('alonhadat: gõ sai thì hỏi lại bằng ảnh mã mới', async () => {
+    const r = await runCase('alonhadat', { answers: ['SAI', 'K1'] })
+    assert.equal(r.raw.ok, true)
+    assert.deepEqual(r.asked.map(a => [a.attempt, a.image]), [[0, 'data:image/png;base64,AAAA'], [1, 'data:image/png;base64,BBBB']])
+  })
+  for (const [name, opts, message] of [
+    ['khách bấm Để sau', { answers: [null] }, /chưa ai nhập/],
+    ['không có cửa sổ hỏi mã (App Server)', { noCaptcha: true }, /chưa ai nhập/],
+    ['gõ sai 3 lần', { answers: ['SAI'] }, /3 lần/]
+  ]) {
+    await check(`alonhadat: ${name} thì WP09, không ghi dấu, không bấm gửi`, async () => {
+      const r = await runCase('alonhadat', opts)
+      assert.equal(errorOf(r.raw), E.captcha.code)
+      assert.equal(r.raw.phase, 'before_send')
+      assert.equal(r.begins.length, 0)
+      assert.ok(!r.names.includes(B.alonhadatSubmit))
+      assert.match(r.raw.signal.message, message)
+    })
+  }
+  for (const [name, out, code] of [
+    ['hết lượt đăng của trang', { quota: true }, E.siteQuota.code],
+    ['tài khoản thiếu tên / SĐT liên hệ', { contactMissing: true }, E.listingInvalid.code],
+    ['chưa đăng nhập', { loginRequired: true }, E.loginRequired.code],
+    ['không có quận của tin', { addressNotFound: 'Quận 99' }, E.siteRejected.code],
+    ['trang báo ô sai', { errors: ['Tiêu đề từ 30 - 90 ký tự'] }, E.siteRejected.code],
+    ['ảnh quá lớn', { errors: ['Tổng dung lượng ảnh 31 MB, Alonhadat nhận tối đa 29 MB'] }, E.photos.code]
+  ]) {
+    await check(`alonhadat: ${name}`, async () => {
+      const r = await runCase('alonhadat', { blocks: { [B.alonhadatFill]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, 'before_send')
+      assert.deepEqual(r.asked, [])
+    })
+  }
+  for (const [name, out, code, phase] of [
+    ['trang báo mã sai lúc gửi', { notClicked: true, captchaWrong: true }, E.captcha.code, 'before_send'],
+    ['trang đòi đăng nhập lúc gửi', { notClicked: true, loginRequired: true }, E.loginRequired.code, 'before_send'],
+    ['trang từ chối trước khi gửi form', { notClicked: true, errors: ['Chưa chọn đường/phố'] }, E.siteRejected.code, 'before_send'],
+    ['bấm rồi trang không gửi form', { clicked: true, timedOut: true, submitted: false }, E.layoutChanged.code, 'before_send'],
+    ['đã gửi form, trang từ chối', { clicked: true, siteError: 'Tin đăng bị trùng' }, E.siteRejected.code, 'after_send'],
+    ['đã gửi form, không thấy kết quả', { clicked: true, timedOut: true, submitted: true }, 'err_engine_unknown_delivery', 'in_flight']
+  ]) {
+    await check(`alonhadat sau cú bấm: ${name}`, async () => {
+      const r = await runCase('alonhadat', { blocks: { [B.alonhadatSubmit]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, phase)
+      assert.equal(r.begins.length, 1)
+    })
+  }
+  await check('alonhadat: luật SĐT của trang (bỏ mọi ký tự khác chữ / số)', async () => {
+    assert.equal(M.shared.textHasPhoneStrict('Liên hệ 0 9 1 2 3 4 5 6 7 8'), true)
+    assert.equal(M.shared.textHasPhoneStrict('Giá 100.000.000.000 đồng'), true)
+    assert.equal(M.shared.textHasPhoneStrict('Nhà 1 trệt 2 lầu, 4 phòng ngủ, diện tích 62m2'), false)
+    assert.equal(M.shared.textHasPhoneStrict('0912345'), false)
+  })
+
+  // 7. Trang chưa có bộ chạy
   await check('trang chưa có bộ đăng tin: WP06', async () => {
-    const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'alonhadat' }
-    const r = await runCase('alonhadat', { spec, settings: campaignSettings('alonhadat') })
+    const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'cafeland' }
+    const r = await runCase('cafeland', { spec, settings: campaignSettings('cafeland') })
     assert.equal(errorOf(r.raw), E.listingInvalid.code)
   })
 
-  // 7. Mã và tên block khớp bộ sinh V740
+  // 8. Mã và tên block khớp bộ sinh V740
   await check('mã lỗi, tên block khớp V740', async () => {
     const V = require(path.join(ROOT, 'scripts/build-v740-sql.cjs'))
     assert.deepEqual(Object.fromEntries(V.ERRORS.map(e => [e.key, [e.code, e.publicCode]])),

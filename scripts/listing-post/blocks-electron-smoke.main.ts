@@ -9,7 +9,7 @@ import * as path from 'node:path'
 import { PageController } from '../../src/main/v2/runtime/pageController'
 import { BlockExecutor } from '../../src/main/v2/runtime/blockExecutor'
 import { runListingPostTarget } from '../../src/main/engineAdapters/web/listingPostTarget'
-import { BATDONGSAN_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
+import { ALONHADAT_SPEC, BATDONGSAN_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
 
 declare const __BLOCKS__: Record<string, string>
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -21,7 +21,22 @@ if (process.env.SMOKE_USERDATA) app.setPath('userData', process.env.SMOKE_USERDA
 // 1x1 PNG trắng cho ảnh trên kho Nhà Tốt giả.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64')
 
-let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string } } = { bds: {}, nt: {} }
+type AloMode = { login?: boolean; quota?: boolean; contact?: boolean; reject?: string; answers?: Array<string | null>; noStreet?: boolean }
+let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode } = { bds: {}, nt: {} }
+// Máy chủ Alonhadat giả: mỗi lần tải ảnh mã là mã mới (như trang thật).
+const captcha = { version: 0, asked: [] as Array<{ attempt: number; image: boolean }> }
+const ALO_LISTS: Record<string, string> = {
+  '2:2': '<option value="0">---- Tất cả ----</option><option value="132">Quận 1</option><option value="138">Quận 7</option>',
+  '2:14': '<option value="0">---- Tất cả ----</option><option value="591">Thành phố Thủ Dầu Một</option>',
+  '3:138': '<option value="">---- Tất cả ----</option><option value="843">Phường Tân Hưng</option><option value="845">Phường Tân Phong</option>',
+  '3:591': '<option value="">---- Tất cả ----</option><option value="9001">Phường Phú Cường</option>',
+  '16:138': '<option value="">---- Chọn dự án ----</option><option value="1664">Căn hộ chung cư An Gia Riverside</option>',
+  '16:591': '<option value="">---- Chọn dự án ----</option>'
+}
+const aloStreets = (district: string) => district === '138'
+  ? '<option value="">---- Tất cả ----</option>' + (mode.alo?.noStreet ? '' : '<option value="1600">Đường Nguyễn Thị Thập</option>')
+    + '<option value="1601">Đường Nguyễn Văn Linh</option><option value="0">Không có tên trong đây</option>'
+  : '<option value="">---- Tất cả ----</option><option value="0">Không có tên trong đây</option>'
 
 function draft(): ListingDraft {
   let d = emptyListingDraft()
@@ -30,7 +45,8 @@ function draft(): ListingDraft {
     ward: 'Phường Tân Hưng', street: 'Nguyễn Thị Thập', houseNumber: '12/3', area: '62,5', width: '4', length: '15,5', price: '8,5 tỷ',
     priceUnit: 'Tổng giá', legal: 'Sổ hồng', bedrooms: '4', bathrooms: '3', floors: '3', direction: 'Đông Nam', furniture: 'Đầy đủ',
     roadWidth: '6', frontage: '4', title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng',
-    description: 'Nhà hẻm xe hơi đường Nguyễn Thị Thập, Quận 7. Diện tích 62m2, ngang 4m dài 15,5m, 1 trệt 2 lầu, 4 phòng ngủ, 3 vệ sinh. Sổ hồng riêng.' }
+    description: 'Nhà hẻm xe hơi đường Nguyễn Thị Thập, Quận 7. Diện tích 62m2, ngang 4m dài 15,5m, 1 trệt 2 lầu, 4 phòng ngủ, 3 vệ sinh. Sổ hồng riêng.'
+      + ' Hẻm trước nhà rộng 6m, xe hơi vào tận cửa, gần chợ Tân Mỹ, trường học, bệnh viện. Khu dân cư an ninh, yên tĩnh, thuận tiện đi lại về trung tâm.' }
   for (const [key, value] of Object.entries(base)) set(key, value)
   return { ...d, photos: [1, 2, 3].map(i => ({ id: `p${i}`, name: `p${i}.jpg`, cloudUrl: `https://kho.test/p${i}.jpg`, source: { kind: 'user' } })) } as ListingDraft
 }
@@ -45,6 +61,24 @@ app.whenReady().then(async () => {
     if (url.hostname === 'www.chotot.com' && url.pathname === '/dang-tin') return html(FAKE.nhatot(mode.nt))
     if (url.hostname === 'www.chotot.com' && url.pathname === '/dang-tin/thanh-cong') return html(FAKE.NHATOT_DONE)
     if (url.hostname === 'cdn.chotot.com') return new Response(PNG, { headers: { 'content-type': 'image/png' } })
+    if (url.hostname === 'alonhadat.com.vn') {
+      const alo = mode.alo || {}
+      const q = url.searchParams
+      const text = (body: string) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      if (url.pathname === '/dang-tin-nha-dat.html') return html(FAKE.alonhadat({ contact: alo.contact !== false }))
+      if (url.pathname === '/CaptchaGenerator.ashx') { captcha.version += 1; return new Response(PNG, { headers: { 'content-type': 'image/png' } }) }
+      if (url.pathname === '/handler/Handler.ashx') {
+        const command = q.get('command')
+        if (command === '10') return text(alo.login === false ? '0' : '1')
+        if (command === '11') return text(q.get('captcha') === `K${captcha.version}` ? '1' : '0')
+        if (command === '4') return text(aloStreets(q.get('mahuyen') || ''))
+        return text(ALO_LISTS[`${command}:${q.get('matinh') || q.get('mahuyen')}`] || '<option value="">----</option>')
+      }
+      if (url.pathname === '/publish/handler/Handler.ashx') return text(alo.quota ? '0' : '1')
+      if (url.pathname === '/publish/handler/AddPropertyHandler.ashx') {
+        return html(alo.reject ? `<script>parent.finish_post(0, ${JSON.stringify(alo.reject)})</script>` : '<script>parent.finish_post(1, "")</script>')
+      }
+    }
     return new Response('not found', { status: 404 })
   })
   const win = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: { session: ses, offscreen: true, backgroundThrottling: false } })
@@ -53,7 +87,8 @@ app.whenReady().then(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'listing-post-photos-'))
   const out: Record<string, unknown> = { startedAt: new Date().toISOString() }
 
-  async function runCase(name: string, site: 'batdongsan' | 'nhatot', settingsExtra: Record<string, unknown> = {}) {
+  async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat', settingsExtra: Record<string, unknown> = {}) {
+    captcha.asked = []
     const events: Array<Record<string, unknown>> = []
     const blocks: Array<Record<string, unknown>> = []
     const cleaned: number[] = []
@@ -73,7 +108,13 @@ app.whenReady().then(async () => {
       api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
       settings: { site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides: {},
         settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' ? 'personal' : null, ...settingsExtra } } as any,
-      spec: site === 'batdongsan' ? BATDONGSAN_SPEC : NHATOT_SPEC,
+      spec: site === 'batdongsan' ? BATDONGSAN_SPEC : site === 'alonhadat' ? ALONHADAT_SPEC : NHATOT_SPEC,
+      askCaptcha: async ({ attempt, image }) => {
+        captcha.asked.push({ attempt, image: /^data:image\/png;base64,/.test(image) })
+        const answers = mode.alo?.answers || ['@']
+        const answer = answers[Math.min(attempt, answers.length - 1)]
+        return answer === '@' ? `K${captcha.version}` : answer
+      },
       loadListing: async id => { const d = draft(); return { id, draft: d, media: d.photos } },
       preparePhotos: async photos => {
         const paths = photos.map((p, i) => { const file = path.join(tmp, `${name}-${i}.png`); fs.writeFileSync(file, PNG); return file })
@@ -88,7 +129,8 @@ app.whenReady().then(async () => {
       }
     })
     const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
-    const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : null, url: win.webContents.getURL() }
+    const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : null, url: win.webContents.getURL(),
+      asked: captcha.asked.slice() }
     out[name] = result
     fs.writeFileSync(OUT, JSON.stringify(out, null, 1))
     // Mỗi ca bắt đầu từ phiên trang sạch.
@@ -107,6 +149,22 @@ app.whenReady().then(async () => {
     await runCase('ntPosted', 'nhatot')
     mode = { bds: {}, nt: { mode: 'prefill' } }
     await runCase('ntPrefill', 'nhatot')
+    mode = { bds: {}, nt: {}, alo: {} }
+    await runCase('aloPosted', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { answers: ['SAI', '@'], noStreet: true } }
+    await runCase('aloWrongThenRight', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { answers: [null] } }
+    await runCase('aloLater', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { answers: ['SAI'] } }
+    await runCase('aloWrong3', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { login: false } }
+    await runCase('aloLogin', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { quota: true } }
+    await runCase('aloQuota', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { contact: false } }
+    await runCase('aloContact', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { reject: 'Tin đăng bị trùng với tin đã có.' } }
+    await runCase('aloRejected', 'alonhadat')
   } catch (error: any) {
     out.fatal = String(error?.stack || error)
   }

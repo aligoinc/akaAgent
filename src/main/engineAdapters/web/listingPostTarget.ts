@@ -12,7 +12,7 @@ import {
   LISTING_SITE_LABELS, listingInputUid, type ListingCampaignSettings, type ListingDraft, type ListingPhoto, type ListingSite, type ListingSiteSpec
 } from '../../../shared/listingPost'
 import {
-  LISTING_POST_BLOCKS, LISTING_POST_ERRORS, LISTING_POST_TEXT, buildListingPostRunInput, listingFeeAllowed,
+  LISTING_CAPTCHA_MAX_ATTEMPTS, LISTING_POST_BLOCKS, LISTING_POST_ERRORS, LISTING_POST_TEXT, buildListingPostRunInput, listingFeeAllowed,
   type ListingPostErrorKey, type ListingPostRunInput
 } from '../../../shared/listingPostRun'
 import type { RawOutcome, WorkflowMilestone, WorkflowStop, WorkflowTargetApi, WorkflowTargetEnd } from '../../../../packages/campaign-engine/src/index'
@@ -32,6 +32,11 @@ export interface ListingPostTargetDeps {
   /** Ảnh của tin ra đường dẫn trên máy (tải từ kho nếu cần). Ném lỗi khi ảnh không dùng được. */
   preparePhotos(photos: readonly ListingPhoto[]): Promise<{ paths: string[]; cleanup(): void }>
   runBlock(name: string, input: Record<string, unknown>): Promise<WebBlockRun>
+  /**
+   * Trang đòi mã an toàn (Alonhadat): hiện ảnh mã cho khách gõ, trả mã hoặc null (khách bấm Để sau / hết giờ / không có cửa sổ). Không có hàm
+   * này thì coi như không ai gõ.
+   */
+  askCaptcha?(request: { site: ListingSite; image: string; attempt: number }, signal: AbortSignal): Promise<string | null>
 }
 
 class PostStop {
@@ -48,6 +53,8 @@ function stopOf(site: ListingSite, out: Record<string, unknown>): PostStop {
   const name = LISTING_SITE_LABELS[site]
   if (out.challenge === true) return new PostStop('challenge', str(out.title))
   if (out.loginRequired === true) return new PostStop('loginRequired')
+  if (out.quota === true) return new PostStop('siteQuota', site === 'alonhadat' ? 'tài khoản chưa được chứng thực chỉ đăng được 2 tin' : str(out.message) || 'hết số tin được đăng')
+  if (out.contactMissing === true) return new PostStop('listingInvalid', `Tài khoản ${name} chưa có tên hoặc số điện thoại liên hệ, cập nhật trên trang rồi bấm Tiếp tục`)
   if (out.addressNotFound) return new PostStop('siteRejected', `${name} không có địa chỉ "${str(out.addressNotFound)}" của tin trong danh sách`)
   if (Array.isArray(out.errors) && out.errors.length) return new PostStop('siteRejected', firstText(out.errors))
   if (out.packageNotFound || out.daysNotFound) return new PostStop('layoutChanged', out.packageNotFound ? 'không thấy gói tin thường' : `không có lựa chọn ${str(out.daysNotFound)} ngày`)
@@ -130,6 +137,22 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     } else if (site === 'nhatot') {
       const filled = await run(LISTING_POST_BLOCKS.nhatotFill, { values: input.values, typed: input.typed, poster: input.poster, paths })
       if (filled.ready !== true) throw Array.isArray(filled.errors) && /ảnh|video/i.test(firstText(filled.errors)) ? new PostStop('photos', firstText(filled.errors)) : stopOf(site, filled)
+    } else if (site === 'alonhadat') {
+      const filled = await run(LISTING_POST_BLOCKS.alonhadatFill, { values: input.values, typed: input.typed, paths })
+      if (filled.ready !== true) throw Array.isArray(filled.errors) && /ảnh|MB/i.test(firstText(filled.errors)) ? new PostStop('photos', firstText(filled.errors)) : stopOf(site, filled)
+      // Mã an toàn: khách gõ trong app, app hỏi trang mã có đúng không (chưa gửi tin); sai thì trang đổi mã, hỏi lại.
+      let image = str(filled.captcha)
+      for (let attempt = 0; ; attempt++) {
+        if (!image) throw new PostStop('layoutChanged', 'không thấy ảnh mã an toàn')
+        const code = deps.askCaptcha ? str(await deps.askCaptcha({ site, image, attempt }, api.signal)) : ''
+        checkStop()
+        if (!code) throw new PostStop('captcha', attempt ? `nhập sai mã ${attempt} lần rồi bỏ qua` : 'chưa ai nhập mã')
+        const checked = await run(LISTING_POST_BLOCKS.alonhadatCaptcha, { code })
+        if (checked.match === true) break
+        if (checked.layoutChanged) throw stopOf(site, checked)
+        if (attempt + 1 >= LISTING_CAPTCHA_MAX_ATTEMPTS) throw new PostStop('captcha', `nhập sai mã ${attempt + 1} lần`)
+        image = str(checked.captcha)
+      }
     } else {
       throw new PostStop('listingInvalid', `${name} chưa có bộ đăng tin tự động`)
     }
@@ -142,7 +165,8 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       return await end({ ok: false, phase: 'before_send', signal: { kind: 'engine', code: `mark_${begin.refused}`, message: begin.refused } })
     }
     marked = true
-    const submitBlock = site === 'batdongsan' ? LISTING_POST_BLOCKS.batdongsanSubmit : LISTING_POST_BLOCKS.nhatotSubmit
+    const submitBlock = site === 'batdongsan' ? LISTING_POST_BLOCKS.batdongsanSubmit
+      : site === 'alonhadat' ? LISTING_POST_BLOCKS.alonhadatSubmit : LISTING_POST_BLOCKS.nhatotSubmit
     const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000 })
     if (!result.ok) {
       // Lỗi khi bấm / chờ kết quả: không biết tin đã gửi chưa.
@@ -150,9 +174,15 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     }
     const out = obj(result.output)
     if (out.notClicked === true) {
-      // Chưa bấm được nút gửi: tin chưa gửi (dấu "sắp gửi" ghi nhận là chưa giao).
+      // Chưa bấm được nút gửi / trang từ chối trước khi gửi form: tin chưa gửi (dấu "sắp gửi" ghi nhận là chưa giao).
+      if (out.captchaWrong === true) return await end(fail('captcha', 'trang báo mã an toàn không đúng lúc gửi', 'before_send'))
+      if (out.loginRequired === true) return await end(fail('loginRequired', undefined, 'before_send'))
       return await end(fail(Array.isArray(out.errors) && out.errors.length ? 'siteRejected' : 'layoutChanged',
         firstText(out.errors) || 'không thấy nút gửi tin', 'before_send'))
+    }
+    if (out.timedOut === true && out.submitted === false) {
+      // Bấm rồi mà trang chưa gửi form (vẫn kiểm đăng nhập / mã): tin chưa gửi.
+      return await end(fail('layoutChanged', 'trang không gửi tin sau khi bấm Đăng tin', 'before_send'))
     }
     if (out.posted === true) {
       const link = str(out.link) || str(out.url)

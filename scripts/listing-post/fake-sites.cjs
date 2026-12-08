@@ -273,4 +273,90 @@ $('#submit').addEventListener('click', () => {
 const NHATOT_DONE = `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin thành công</title></head><body>
 <h1>Đăng tin thành công</h1><p>Tin của bạn đang chờ duyệt.</p><a href="https://www.nhatot.com/mua-ban-nha-dat-quan-7/123456789.htm">Xem tin</a></body></html>`
 
-module.exports = { batdongsan, nhatot, BATDONGSAN_DONE, NHATOT_DONE }
+// Alonhadat: form thường (theo trang thật đọc 08/12/2026): chọn tỉnh / quận gọi Handler.ashx nạp danh sách, "Đăng tin" chạy AddProperty (kiểm
+// đăng nhập, quyền đăng, cam kết, ô, mã an toàn) rồi gửi form vào khung ẩn; khung ẩn gọi finish_post. Máy chủ giả ở blocks-electron-smoke.
+function alonhadat({ contact = true } = {}) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin nhà đất</title><style>
+.require{display:none;color:red}.submit-result-box{display:none}.member-inform-popup{display:none}.member-inform-popup.show{display:block}
+input,textarea,select{display:block;margin:2px}</style></head><body>
+<div class="post-content"><form id="form1" action="/publish/handler/AddPropertyHandler.ashx" method="post" enctype="multipart/form-data" target="post_target">
+<input type="hidden" id="matin" name="matin" value="">
+<input type="text" id="tieude" name="tieude" class="tieude"><div class="value"><span class="require"></span></div>
+<textarea id="noidung" name="noidung" class="noidung"></textarea>
+<input type="text" id="lienhe" name="lienhe" value="${contact ? 'Lan' : ''}"><input type="text" id="dienthoai" name="dienthoai" value="${contact ? '0900000000' : ''}">
+<select id="loaitin" name="loaitin"><option value="0">---- Loại tin ----</option><option value="1">Cần bán</option><option value="2">Cho thuê</option><option value="3">Cần mua</option></select>
+<select id="loaibds" name="loaibds"><option value="0">---- Loại BĐS ----</option><option value="1">Nhà mặt tiền</option><option value="2">Nhà trong hẻm</option><option value="3">Biệt thự, nhà liền kề</option><option value="4">Căn hộ chung cư</option><option value="11">Đất thổ cư</option><option value="14">Khác</option></select>
+<select id="tinh" name="tinh" onchange="GetDistricts()"><option value="0">---- Tỉnh/Thành ----</option><option value="1">Hà Nội</option><option value="2">Hồ Chí Minh</option><option value="7">- Bà Rịa Vũng Tàu</option><option value="14">- Bình Dương</option><option value="5">Cần Thơ</option></select>
+<select id="huyen" name="huyen" onchange="GetWards();GetStreets();GetProjects()"><option value="0">---- Tất cả ----</option></select>
+<input type="text" id="diachi" name="diachi">
+<select id="duong" name="duong"><option value="">---- Đường/Phố ----</option></select><input type="text" id="street_acp_text" value="---- Đường/Phố ----">
+<select id="phuong" name="phuong"><option value="">---- Phường/Xã ----</option></select>
+<select id="project" name="project"><option value="">---- Chọn dự án ----</option></select><input type="text" id="project_acp_text">
+<input type="text" id="dientich" name="dientich"><input type="text" id="gia" name="gia">
+<select id="cachtinh" name="cachtinh"><option value="1">tổng diện tích</option><option value="2">m2</option></select>
+<input type="text" id="chieungang" name="chieungang"><input type="text" id="chieudai" name="chieudai">
+<select id="huong" name="huong"><option value="0">Không xác định</option><option value="1">Đông</option><option value="2">Tây</option><option value="3">Nam</option><option value="4">Bắc</option><option value="5">Đông Nam</option><option value="6">Đông Bắc</option><option value="7">Tây Nam</option><option value="8">Tây Bắc</option></select>
+<input type="text" id="duongrong" name="duongrong">
+<select id="phaply" name="phaply"><option value="0">Chọn</option><option value="1">Sổ đỏ/ Sổ hồng</option><option value="2">Giấy tờ hợp lệ</option></select>
+<input type="text" id="solau" name="solau"><input type="text" id="sophongngu" name="sophongngu">
+<input type="file" id="img" name="img" class="inputimage" multiple accept="image/png, image/gif, image/jpeg, image/jpg"><div class="lst-upload-image"></div>
+<input type="radio" id="htd_tin_thuong" name="hinhthucdang" class="hinhthucdang" value="0" checked><input type="radio" id="htd_vip_ngay" name="hinhthucdang" class="hinhthucdang" value="1">
+<div class="dvagree"><input type="checkbox" id="agree"></div>
+<div class="row"><img class="captchagenerator" src="/CaptchaGenerator.ashx?t=1"><input type="text" id="captcha" name="captcha" class="captcha" maxlength="7"></div>
+<input type="button" value="Lưu nháp" onclick="Draft()"><input type="button" value="Đăng tin" onclick="AddProperty()"><input type="button" value="Nhập lại">
+</form>
+<div class="submit-result-box"><p class="message">Đăng tin thành công.<br>Tin của bạn sẽ được đăng sau khi kiểm duyệt.</p><a href="/quan-ly-ca-nhan.html">Xem tin vừa đăng</a></div>
+</div>
+<div class="member-inform-popup"><div class="title"></div><div class="content"></div></div>
+<iframe id="post_target" name="post_target"></iframe>
+<script>
+${COMMON_JS}
+const post = async u => (await (await fetch(u, { method: 'POST' })).text()).trim();
+const F = id => document.querySelector('.post-content #' + id);
+async function GetDistricts() { F('phuong').innerHTML = '<option value="">---- Phường/Xã ----</option>'; F('duong').innerHTML = '<option value="">---- Đường/Phố ----</option>';
+  F('huyen').innerHTML = await post('/handler/Handler.ashx?command=2&matinh=' + F('tinh').value); }
+async function GetWards() { F('phuong').innerHTML = await post('/handler/Handler.ashx?command=3&mahuyen=' + F('huyen').value); }
+async function GetStreets() { F('duong').innerHTML = await post('/handler/Handler.ashx?command=4&mahuyen=' + F('huyen').value); }
+async function GetProjects() { F('project').innerHTML = await post('/handler/Handler.ashx?command=16&mahuyen=' + F('huyen').value); }
+function Draft() { S.draftClicked = true; save(); }
+function ShowPostError(title, content) { $('.member-inform-popup .content').innerHTML = content; $('.member-inform-popup').classList.add('show'); }
+function FindPhoneInString(str) { str = String(str || '').replace(/[^a-zA-Z0-9]/g, ''); let i = str.indexOf('0');
+  while (i !== -1) { if (str.length - i > 9) { if (/^\\d{10}$/.test(str.substring(i, i + 10))) return true; i = str.indexOf('0', i + 1); } else return false; } return false; }
+let selectedFiles = [];
+F('img').addEventListener('change', event => {
+  selectedFiles = [...selectedFiles, ...Array.from(event.target.files)];
+  for (const file of event.target.files) { const reader = new FileReader(); reader.onload = () => { const item = document.createElement('div'); item.className = 'item'; item.textContent = file.name; $('.lst-upload-image').appendChild(item); }; reader.readAsDataURL(file); }
+});
+function GetImageSize() { const input = F('img'); let size = 0; for (let i = 0; i < input.files.length; i++) size += input.files[0].size; return size / (1024 * 1024); }
+async function AddProperty() {
+  if (await post('/handler/Handler.ashx?command=10') !== '1') { const box = document.createElement('div'); box.innerHTML = '<input type="password">'; document.body.appendChild(box); return; }
+  if (await post('/publish/handler/Handler.ashx?command=14&status=1') != 1) { ShowPostError('Xảy ra lỗi', 'Tài khoản của bạn chưa được chứng thực, bạn chỉ có thể đăng được 2 tin.'); return; }
+  if (!F('agree').checked) { ShowPostError('Xảy ra lỗi', 'Bạn chưa cam kết thông tin mô tả về tài sản là đúng sự thật.'); return; }
+  const v = id => F(id).value; let err = '';
+  if (v('tieude').length < 30 || v('tieude').length > 90) err += '- Tiêu đề từ 30 - 90 ký tự.';
+  if (v('noidung').length < 200) err += '- Nội dung từ 200 - 40000 ký tự.';
+  if (FindPhoneInString(v('noidung'))) err += '- Nội dung không được để số điện thoại.';
+  if (v('duong') === '') err += '- Chưa chọn đường/phố.';
+  if (!/^\\d+$/.test(v('dientich'))) err += '- Diện tích chỉ nhập số nguyên.';
+  if (!/^\\d+$/.test(v('gia'))) err += '- Số tiền chỉ nhập số nguyên.';
+  if (['1','2','3','4'].includes(v('loaibds')) && (!v('solau') || !v('sophongngu'))) err += '- Chưa nhập số lầu / phòng ngủ';
+  if (!v('captcha')) err += '- Chưa nhập mã an toàn.';
+  if (err) { ShowPostError('Xảy ra lỗi', err); return; }
+  if (await post('/handler/Handler.ashx?command=11&captcha=' + v('captcha')) == 1) {
+    Object.assign(S, { loaitin: v('loaitin'), loaibds: v('loaibds'), tinh: v('tinh'), huyen: v('huyen'), phuong: v('phuong'), duong: v('duong'),
+      diachi: v('diachi'), project: v('project'), dientich: v('dientich'), gia: v('gia'), cachtinh: v('cachtinh'), chieungang: v('chieungang'),
+      chieudai: v('chieudai'), huong: v('huong'), duongrong: v('duongrong'), phaply: v('phaply'), solau: v('solau'), sophongngu: v('sophongngu'),
+      tieude: v('tieude'), noidung: v('noidung'), captcha: v('captcha'), photos: F('img').files.length, agree: F('agree').checked,
+      hinhthucdang: document.querySelector('input[name=hinhthucdang]:checked').value, submitted: true });
+    save();
+    F('form1').submit();
+  } else { alert('Mã an toàn không đúng.'); $('img.captchagenerator').src = '/CaptchaGenerator.ashx?t=' + Math.random(); }
+}
+function finish_post(result, message) {
+  if (result == 1) { F('form1').style.display = 'none'; $('.submit-result-box').style.display = 'block'; }
+  else { alert(message || 'Thông tin nhập không hợp lệ.'); $('img.captchagenerator').src = '/CaptchaGenerator.ashx?t=' + Math.random(); }
+}
+</script></body></html>`
+}
+
+module.exports = { batdongsan, nhatot, alonhadat, BATDONGSAN_DONE, NHATOT_DONE }

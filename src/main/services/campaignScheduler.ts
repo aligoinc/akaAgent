@@ -115,6 +115,7 @@ import type { DesktopWebHost, WebUnitSession } from '../engineAdapters/web/deskt
 import { webScanSleepSeconds } from '../engineAdapters/web/desktopWebRunner'
 import { runWebScanTarget, WEB_SCAN_BLOCK_NAMES, type WebBlockRun } from '../engineAdapters/web/webScanTarget'
 import { runListingPostTarget } from '../engineAdapters/web/listingPostTarget'
+import { askListingCaptcha } from './listingCaptchaPrompt'
 import { getListingPost, getListingSiteSpecs } from '../data/repositories/listingPostRepository'
 import { LISTING_POST_ACTION_NAMES, LISTING_POST_DEFAULT_LIMITS, LISTING_SITE_LABELS, getListingSiteByActionId, type ListingCampaignSettings, type ListingPhoto, type ListingSite,
   type ListingSiteSpec } from '../../shared/listingPost'
@@ -6297,6 +6298,7 @@ export class CampaignScheduler {
       api, site, settings, spec, runBlock,
       actionCode: campaign.actionId,
       actionName: LISTING_POST_ACTION_NAMES[site],
+      askCaptcha: (request, signal) => askListingCaptcha({ ...request, campaignId: campaign.id, campaignName: campaign.name, accountName: account.name }, signal),
       loadListing: async id => {
         const stored = await getListingPost(id)
         return stored ? { id: stored.id, draft: stored.draft, media: stored.media } : null

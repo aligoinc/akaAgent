@@ -327,6 +327,32 @@ async function main() {
     assert.ok(await field('title').locator('input').isDisabled(), 'vẫn chỉ xem')
     cases++
 
+    // 8. Hộp nhập mã an toàn (Alonhadat): hai chiến dịch hỏi cùng lúc thì hiện lần lượt; Gửi tin trả mã, Để sau trả null, hết giờ thì đóng.
+    await page.keyboard.press('Escape').catch(() => undefined)
+    const prompt = (id, attempt = 0) => smoke(([i, a]) => window.listingSmoke.state.captchaListener({ requestId: i, site: 'alonhadat',
+      image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', attempt: a,
+      campaignId: 77, campaignName: 'Bán nhà Quận 7 · Alonhadat', accountName: 'Alo Lan', expiresAt: Date.now() + 180000 }), [id, attempt])
+    await page.waitForFunction(() => typeof window.listingSmoke.state.captchaListener === 'function')
+    await prompt('c1')
+    await prompt('c2', 1)
+    const dialog = page.locator('.listing-captcha-dialog')
+    await dialog.getByText('Nhập mã an toàn Alonhadat').waitFor()
+    assert.match(await dialog.innerText(), /Chiến dịch "Bán nhà Quận 7 · Alonhadat" \(tài khoản Alo Lan\) cần mã an toàn/)
+    assert.ok(await dialog.getByRole('button', { name: 'Gửi tin' }).isDisabled(), 'chưa gõ thì chưa gửi được')
+    await shot('captcha')
+    await dialog.locator('input').fill('K7Q2')
+    await dialog.getByRole('button', { name: 'Gửi tin' }).click()
+    await dialog.getByText('Mã vừa nhập chưa đúng, trang đã đổi mã mới.').waitFor()
+    await dialog.getByRole('button', { name: 'Để sau' }).click()
+    await page.waitForFunction(() => window.listingSmoke.state.captchaAnswers.length === 2)
+    assert.deepEqual(await smoke(() => window.listingSmoke.state.captchaAnswers), [{ requestId: 'c1', code: 'K7Q2' }, { requestId: 'c2', code: null }])
+    assert.equal(await page.locator('.listing-captcha-dialog').count(), 0)
+    await prompt('c3')
+    await page.locator('.listing-captcha-dialog').waitFor()
+    await smoke(() => window.listingSmoke.state.captchaCloseListener('c3'))
+    await page.locator('.listing-captcha-dialog').waitFor({ state: 'detached' })
+    cases++
+
     const errors = await smoke(() => window.listingSmoke.state.errors)
     assert.deepEqual(errors, [], 'không có lỗi trên trang')
     console.log(`listing-post form UI: ${cases} nhóm đạt`)

@@ -9,7 +9,32 @@ import {
 } from './listingPost'
 
 /** Trang đã có bộ chạy đăng tin. */
-export const LISTING_POST_RUNNABLE_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot']
+export const LISTING_POST_RUNNABLE_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat']
+
+/** Trang đòi mã an toàn lúc gửi tin: app hiện ảnh mã để khách gõ (anh chốt 06/12/2026, phương án mục 9a câu 6), không tự đọc mã. */
+export const LISTING_POST_CAPTCHA_SITES: readonly ListingSite[] = ['alonhadat']
+/** Chờ khách gõ mã an toàn tối đa (rồi giữ tin, thử lại sau). */
+export const LISTING_CAPTCHA_WAIT_MS = 180_000
+/** Gõ sai mấy lần thì thôi hỏi (trang đổi mã sau mỗi lần sai). */
+export const LISTING_CAPTCHA_MAX_ATTEMPTS = 3
+
+export const LISTING_CAPTCHA_EVENT = 'listing-post:captcha'
+export const LISTING_CAPTCHA_CLOSE_EVENT = 'listing-post:captcha-close'
+export const LISTING_CAPTCHA_ANSWER = 'listing-post:captcha-answer'
+
+/** Hỏi khách mã an toàn (main → giao diện). Ảnh là data URL PNG đọc từ ảnh trang đang hiện. */
+export interface ListingCaptchaPrompt {
+  requestId: string
+  site: ListingSite
+  image: string
+  /** 0 = lần đầu; > 0 = khách vừa gõ sai, trang đã đổi mã. */
+  attempt: number
+  campaignId: number | null
+  campaignName: string
+  accountName: string
+  /** Hết giờ (ms, giờ máy) thì giữ tin, thử lại sau. */
+  expiresAt: number
+}
 
 export const LISTING_POST_BLOCKS = {
   batdongsanFill: '[engine] web_post_batdongsan_fill',
@@ -17,12 +42,16 @@ export const LISTING_POST_BLOCKS = {
   batdongsanConfig: '[engine] web_post_batdongsan_config',
   batdongsanSubmit: '[engine] web_post_batdongsan_submit',
   nhatotFill: '[engine] web_post_nhatot_fill',
-  nhatotSubmit: '[engine] web_post_nhatot_submit'
+  nhatotSubmit: '[engine] web_post_nhatot_submit',
+  alonhadatFill: '[engine] web_post_alonhadat_fill',
+  alonhadatCaptcha: '[engine] web_post_alonhadat_captcha',
+  alonhadatSubmit: '[engine] web_post_alonhadat_submit'
 } as const
 
 export const LISTING_POST_BLOCK_NAMES: Readonly<Partial<Record<ListingSite, readonly string[]>>> = {
   batdongsan: [LISTING_POST_BLOCKS.batdongsanFill, LISTING_POST_BLOCKS.batdongsanPhotos, LISTING_POST_BLOCKS.batdongsanConfig, LISTING_POST_BLOCKS.batdongsanSubmit],
-  nhatot: [LISTING_POST_BLOCKS.nhatotFill, LISTING_POST_BLOCKS.nhatotSubmit]
+  nhatot: [LISTING_POST_BLOCKS.nhatotFill, LISTING_POST_BLOCKS.nhatotSubmit],
+  alonhadat: [LISTING_POST_BLOCKS.alonhadatFill, LISTING_POST_BLOCKS.alonhadatCaptcha, LISTING_POST_BLOCKS.alonhadatSubmit]
 }
 
 /**
@@ -37,7 +66,9 @@ export const LISTING_POST_ERRORS = {
   layoutChanged: { code: 'err_web_post_layout_changed', publicCode: 'WP05' },
   listingInvalid: { code: 'err_web_post_listing_invalid', publicCode: 'WP06' },
   payStep: { code: 'err_web_post_payment_step', publicCode: 'WP07' },
-  photos: { code: 'err_web_post_photos', publicCode: 'WP08' }
+  photos: { code: 'err_web_post_photos', publicCode: 'WP08' },
+  captcha: { code: 'err_web_post_captcha', publicCode: 'WP09' },
+  siteQuota: { code: 'err_web_post_site_quota', publicCode: 'WP10' }
 } as const
 export type ListingPostErrorKey = keyof typeof LISTING_POST_ERRORS
 
@@ -77,11 +108,14 @@ export function listingTypedNumber(value: unknown, decimal: ',' | '.'): string {
   return String(Math.round(n * 100) / 100).replace('.', decimal)
 }
 
-const TYPED_KEYS: Readonly<Partial<Record<ListingSite, Record<string, 'number' | 'money' | 'text'>>>> = {
+/** int: số nguyên (làm tròn); thousand: nghìn đồng, số nguyên (Alonhadat nhập giá theo nghìn đồng). */
+const TYPED_KEYS: Readonly<Partial<Record<ListingSite, Record<string, 'number' | 'money' | 'text' | 'int' | 'thousand'>>>> = {
   batdongsan: { area: 'number', price: 'money', roadWidth: 'number', frontage: 'number', title: 'text', description: 'text' },
-  nhatot: { area: 'number', areaOther: 'number', width: 'number', length: 'number', floors: 'number', title: 'text', price: 'money', description: 'text', houseNumber: 'text' }
+  nhatot: { area: 'number', areaOther: 'number', width: 'number', length: 'number', floors: 'number', title: 'text', price: 'money', description: 'text', houseNumber: 'text' },
+  alonhadat: { title: 'text', description: 'text', houseNumber: 'text', area: 'int', price: 'thousand', width: 'number', length: 'number',
+    roadWidth: 'number', roadWidthOther: 'number', floors: 'int', floorsOther: 'int', bedrooms: 'int', bedroomsOther: 'int' }
 }
-const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: '.' }
+const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: '.', alonhadat: '.' }
 
 /** Đổi tin gốc (+ phần sửa riêng của trang, cài đặt đăng) thành dữ liệu cho block của trang. */
 export function buildListingPostRunInput(
@@ -103,6 +137,8 @@ export function buildListingPostRunInput(
     if (!item) continue
     typed[key] = kind === 'text' ? String(item.value).trim()
       : kind === 'money' ? String(Math.round(Number(item.value)))
+      : kind === 'int' ? String(Math.round(Number(item.value)))
+      : kind === 'thousand' ? String(Math.round(Number(item.value) / 1000))
       : listingTypedNumber(item.value, DECIMAL[site] || ',')
     if (!typed[key] || typed[key] === 'NaN') delete typed[key]
   }

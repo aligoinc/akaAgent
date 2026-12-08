@@ -2,6 +2,7 @@
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import ListingPostFormModal from '../../src/renderer/src/components/ListingPost/ListingPostFormModal'
+import ListingCaptchaHost from '../../src/renderer/src/components/ListingPost/ListingCaptchaHost'
 import { useCampaignStore } from '../../src/renderer/src/stores/campaignStore'
 import { useAuthStore } from '../../src/renderer/src/stores/authStore'
 import { useUiStore } from '../../src/renderer/src/stores/uiStore'
@@ -19,13 +20,17 @@ const accounts = [
 const state: any = {
   calls: [], errors: [], alerts: [], confirms: [], closed: 0, saved: 0,
   latestDraft: null as any, stored: null as any, aiQueue: [] as any[], saveFailures: 0, uploads: [] as any[],
-  group: null as any, updateResult: null as any
+  group: null as any, updateResult: null as any,
+  captchaListener: null as any, captchaCloseListener: null as any, captchaAnswers: [] as any[]
 }
 const ok = (data: any) => ({ ok: true, data })
 const fail = (code: string, message: string) => ({ ok: false, code, message })
 
 ;(window as any).electronAPI = new Proxy({}, { get(_target, key: string) {
   if (key === 'platform') return 'darwin'
+  if (key === 'onListingCaptcha') return (cb: any) => { state.captchaListener = cb; return () => { state.captchaListener = null } }
+  if (key === 'onListingCaptchaClose') return (cb: any) => { state.captchaCloseListener = cb; return () => { state.captchaCloseListener = null } }
+  if (key === 'answerListingCaptcha') return async (requestId: string, code: string | null) => { state.captchaAnswers.push({ requestId, code }); return true }
   if (key.startsWith('on')) return () => () => {}
   return async (...args: any[]) => {
     state.calls.push({ method: key, args: JSON.parse(JSON.stringify(args)) })
@@ -80,8 +85,8 @@ function App() {
   }
   // Ghi mã lần mở lên khung form để bài kiểm chờ đúng form mới.
   React.useEffect(() => { document.querySelector('.listing-post-modal')?.setAttribute('data-smoke-key', String(selection.key)) })
-  if (!selection.open) return null
-  return <ListingPostFormModal key={selection.key} campaign={selection.campaign} startAsClone={selection.clone} startEdit={selection.edit}
-    onSaved={() => { state.saved++ }} onClose={() => { state.closed++; setSelection(old => ({ ...old, open: false })) }} />
+  if (!selection.open) return <ListingCaptchaHost />
+  return <><ListingCaptchaHost /><ListingPostFormModal key={selection.key} campaign={selection.campaign} startAsClone={selection.clone} startEdit={selection.edit}
+    onSaved={() => { state.saved++ }} onClose={() => { state.closed++; setSelection(old => ({ ...old, open: false })) }} /></>
 }
 createRoot(document.getElementById('root')!).render(<App />)

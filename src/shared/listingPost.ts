@@ -28,7 +28,7 @@ export const LISTING_SITE_HOME_URLS: Readonly<Record<ListingSite, string>> = {
 }
 
 /** Trang đã có bộ trường để lưu tin (đợt 1: hai trang đầu theo thứ tự anh chốt). */
-export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot']
+export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat']
 
 export function isListingSite(value: unknown): value is ListingSite {
   return typeof value === 'string' && (LISTING_SITES as readonly string[]).includes(value)
@@ -407,8 +407,8 @@ export interface ListingSiteField {
   options?: ListingSiteOption[]
   /** Trang cho tự ghi khi không có lựa chọn hợp ("Thêm Giấy tờ pháp lý"). */
   allowCustom?: boolean
-  /** Trang cấm SĐT trong ô này. */
-  noPhone?: boolean
+  /** Trang cấm SĐT trong ô này. 'strict': luật của Alonhadat (bỏ mọi ký tự khác chữ / số, thấy "0" + 9 chữ số liền là SĐT). */
+  noPhone?: boolean | 'strict'
   /** Ô giá của trang chỉ nhận tổng giá: giá mỗi m² nhân diện tích; thoả thuận thì để trống. */
   priceAsTotal?: boolean
 }
@@ -577,9 +577,84 @@ export const NHATOT_SPEC: ListingSiteSpec = {
   ]
 }
 
+const ALL_PROPERTY_TYPES = Object.keys(LISTING_PROPERTY_TYPES)
+const propertyTypes = (types: string[], negate = false): ListingWhen =>
+  ({ field: 'propertyType', in: negate ? ALL_PROPERTY_TYPES.filter(type => !types.includes(type)) : types })
+/** Alonhadat: loại BĐS bắt buộc Số phòng ngủ + Số lầu (mã 1–4), Đường trước nhà (mã 1, 2, 3, 9–13), Dự án (mã 4). */
+const ALO_ROOMS = ['street_house', 'shophouse', 'house', 'villa', 'apartment', 'condotel']
+const ALO_ROAD = ['street_house', 'shophouse', 'house', 'villa', 'farm', 'land', 'project_land']
+const ALO_PROJECT = ['apartment', 'condotel']
+const ALO_DIRECTION_CODES: Readonly<Record<string, string>> = {
+  east: '1', west: '2', south: '3', north: '4', south_east: '5', north_east: '6', south_west: '7', north_west: '8'
+}
+
+/**
+ * Alonhadat (alonhadat.com.vn/dang-tin-nha-dat.html, đọc form và code kiểm tra của trang 08/12/2026, đợt 3). Mã = giá trị nút chọn của trang.
+ * Trang đòi đủ Tỉnh, Quận / Huyện, Phường / Xã, Đường (đường không có trong danh sách thì chọn "Không có tên trong đây"); diện tích và giá chỉ
+ * nhận số nguyên (giá theo nghìn đồng, block đổi); không có lựa chọn "Thoả thuận". Tin thường miễn phí; trang đòi mã an toàn lúc gửi.
+ */
+export const ALONHADAT_SPEC: ListingSiteSpec = {
+  site: 'alonhadat',
+  version: 1,
+  paid: false,
+  photos: { min: 0, max: null },
+  packages: [{ value: 'normal', label: 'Tin thường', paid: false }],
+  days: [],
+  requireOneOf: [{ label: 'Phường / Xã', groups: [['oldWard'], ['newWard']] }],
+  fields: [
+    { key: 'deal', label: 'Loại tin', from: 'deal', type: 'select', required: true, options: [
+      { value: 'Cần bán', code: '1', from: ['sell'] }, { value: 'Cho thuê', code: '2', from: ['rent'] }] },
+    { key: 'propertyType', label: 'Loại BĐS', from: 'propertyType', type: 'select', required: true, options: [
+      { value: 'Nhà mặt tiền', code: '1', from: ['street_house', 'shophouse'] },
+      { value: 'Nhà trong hẻm', code: '2', from: ['house'] },
+      { value: 'Biệt thự, nhà liền kề', code: '3', from: ['villa'] },
+      { value: 'Căn hộ chung cư', code: '4', from: ['apartment', 'condotel'] },
+      { value: 'Phòng trọ, nhà trọ', code: '8', from: ['room'] },
+      { value: 'Văn phòng', code: '7', from: ['office'] },
+      { value: 'Kho, xưởng', code: '5', from: ['warehouse'] },
+      { value: 'Trang trại', code: '9', from: ['farm'] },
+      { value: 'Đất thổ cư, đất ở', code: '11', from: ['land'] },
+      { value: 'Đất nền, liền kề, đất dự án', code: '12', from: ['project_land'] },
+      { value: 'Các loại khác', code: '14', from: ['mini_apartment', 'other'] }
+    ] },
+    { key: 'province', label: 'Tỉnh / Thành', from: 'province', type: 'text', required: true },
+    { key: 'district', label: 'Quận / Huyện', from: 'district', type: 'text', required: true },
+    { key: 'oldWard', label: 'Phường / Xã', from: 'oldWard', type: 'text' },
+    { key: 'newWard', label: 'Phường / Xã (địa chỉ mới)', from: 'ward', type: 'text' },
+    { key: 'street', label: 'Đường / Phố', from: 'street', type: 'text', required: true },
+    { key: 'houseNumber', label: 'Số nhà', from: 'houseNumber', type: 'text', max: 100 },
+    { key: 'project', label: 'Dự án', from: 'project', type: 'text', required: true, when: propertyTypes(ALO_PROJECT) },
+    { key: 'projectOther', label: 'Dự án', from: 'project', type: 'text', when: propertyTypes(ALO_PROJECT, true) },
+    { key: 'area', label: 'Diện tích (m², số nguyên)', from: 'area', type: 'number', required: true, min: 1 },
+    { key: 'priceUnit', label: 'Cách tính giá', from: 'priceUnit', type: 'select', required: true, options: [
+      { value: 'Tổng diện tích', code: '1', from: ['total', 'per_month'] }, { value: 'Theo m²', code: '2', from: ['per_m2'] }] },
+    { key: 'price', label: 'Giá', from: 'price', type: 'number', required: true, min: 1000,
+      when: { field: 'priceUnit', in: ['total', 'per_m2', 'per_month'] } },
+    { key: 'width', label: 'Chiều ngang (m)', from: 'width', type: 'number', min: 0 },
+    { key: 'length', label: 'Chiều dài (m)', from: 'length', type: 'number', min: 0 },
+    { key: 'roadWidth', label: 'Đường trước nhà (m)', from: 'roadWidth', type: 'number', required: true, min: 0, when: propertyTypes(ALO_ROAD) },
+    { key: 'roadWidthOther', label: 'Đường trước nhà (m)', from: 'roadWidth', type: 'number', min: 0, when: propertyTypes(ALO_ROAD, true) },
+    { key: 'floors', label: 'Số lầu', from: 'floors', type: 'number', required: true, min: 0, max: 199, when: propertyTypes(ALO_ROOMS) },
+    { key: 'floorsOther', label: 'Số lầu', from: 'floors', type: 'number', min: 0, max: 199, when: propertyTypes(ALO_ROOMS, true) },
+    { key: 'bedrooms', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', required: true, min: 0, max: 99, when: propertyTypes(ALO_ROOMS) },
+    { key: 'bedroomsOther', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99, when: propertyTypes(ALO_ROOMS, true) },
+    { key: 'direction', label: 'Hướng', from: 'direction', type: 'select', options: Object.entries(LISTING_DIRECTIONS)
+      .map(([value, label]) => ({ value: label, code: ALO_DIRECTION_CODES[value], from: [value] })) },
+    // Trang không có lựa chọn cho "Đang chờ sổ" / "Không có sổ" / "Giấy tờ viết tay": để trống (ô không bắt buộc).
+    { key: 'legal', label: 'Pháp lý', from: 'legal', type: 'select', options: [
+      { value: 'Sổ đỏ/ Sổ hồng', code: '1', from: ['red_book'] },
+      { value: 'Giấy tờ hợp lệ', code: '2', from: ['shared_book', 'contract'] },
+      { value: '', from: ['pending', 'none', 'handwritten'] }
+    ] },
+    { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, min: 30, max: 90, noPhone: 'strict' },
+    { key: 'description', label: 'Nội dung', from: 'description', type: 'longtext', required: true, min: 200, max: 40000, noPhone: 'strict' }
+  ]
+}
+
 export const DEFAULT_LISTING_SITE_SPECS: Readonly<Partial<Record<ListingSite, ListingSiteSpec>>> = {
   batdongsan: BATDONGSAN_SPEC,
-  nhatot: NHATOT_SPEC
+  nhatot: NHATOT_SPEC,
+  alonhadat: ALONHADAT_SPEC
 }
 
 function plainObject(value: unknown): value is Record<string, unknown> {
@@ -716,6 +791,16 @@ export function textHasPhoneNumber(text: string): boolean {
   return PHONE_PATTERN.test(text)
 }
 
+/** Luật SĐT của Alonhadat (FindPhoneInString của trang): bỏ thẻ HTML và mọi ký tự khác a-z / 0-9 (cả chữ có dấu), thấy "0" + 9 chữ số là SĐT. */
+export function textHasPhoneStrict(text: string): boolean {
+  const compact = String(text).replace(/<\/?[^>]+(>|$)/g, '').replace(/[^a-zA-Z0-9]/g, '')
+  for (let index = compact.indexOf('0'); index !== -1; index = compact.indexOf('0', index + 1)) {
+    if (compact.length - index <= 9) return false
+    if (/^\d{10}$/.test(compact.slice(index, index + 10))) return true
+  }
+  return false
+}
+
 export function validateListingForSite(
   draft: ListingDraft,
   spec: ListingSiteSpec,
@@ -749,7 +834,7 @@ export function validateListingForSite(
       const length = String(value).trim().length
       if (field.min !== undefined && length < field.min) add(field.key, field.from, 'too_short', `${field.label} cho ${name} có ${length} ký tự, trang cần ít nhất ${field.min}.`)
       if (field.max !== undefined && length > field.max) add(field.key, field.from, 'too_long', `${field.label} cho ${name} dài ${length} ký tự, trang cho tối đa ${field.max}.`)
-      if (field.noPhone && textHasPhoneNumber(String(value))) add(field.key, field.from, 'has_phone', `${name} không cho ghi số điện thoại ở ${field.label.toLowerCase()}.`)
+      if (field.noPhone && (field.noPhone === 'strict' ? textHasPhoneStrict(String(value)) : textHasPhoneNumber(String(value)))) add(field.key, field.from, 'has_phone', `${name} không cho ghi số điện thoại ở ${field.label.toLowerCase()}.`)
     } else if (field.type === 'number') {
       const n = typeof value === 'number' ? value : parseVietnameseNumber(value)
       if (n === null || (field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) {

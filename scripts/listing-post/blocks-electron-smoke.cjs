@@ -105,6 +105,62 @@ async function main() {
     assert.equal(raw(c).ok, true, dump(c))
     assert.equal(c.state.address, 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Tp Hồ Chí Minh')
   })
+  const ALO = ['[engine] web_post_alonhadat_fill', '[engine] web_post_alonhadat_captcha', '[engine] web_post_alonhadat_submit']
+  const alo = res.aloPosted
+  check('alonhadat: đăng được qua 3 block, khách gõ mã một lần', () => {
+    assert.ok(alo, 'không có kết quả')
+    assert.deepEqual(names(alo), ALO, dump(alo))
+    assert.equal(raw(alo).ok, true, dump(alo))
+    assert.equal(begins(alo), 1)
+    assert.deepEqual(alo.asked, [{ attempt: 0, image: true }])
+    assert.deepEqual(raw(alo).data.listingPost, { site: 'alonhadat', listingPostId: 41, listingId: null, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html', fee: null })
+  })
+  check('alonhadat: trang nhận đúng từng ô', () => {
+    const s = alo.state
+    assert.ok(s, 'trang giả không ghi lại gì')
+    assert.deepEqual([s.loaitin, s.loaibds, s.tinh, s.huyen, s.phuong, s.duong, s.diachi], ['1', '2', '2', '138', '845', '1600', '12/3'])
+    assert.deepEqual([s.dientich, s.gia, s.cachtinh, s.chieungang, s.chieudai, s.duongrong, s.huong, s.phaply, s.solau, s.sophongngu],
+      ['63', '8500000', '1', '4', '15.5', '6', '5', '1', '3', '4'])
+    assert.equal(s.tieude, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
+    assert.match(s.noidung, /^Nhà hẻm xe hơi đường Nguyễn Thị Thập/)
+    assert.deepEqual([s.photos, s.agree, s.hinhthucdang, s.submitted], [3, true, '0', true])
+    assert.equal(s.draftClicked, undefined, 'không bấm Lưu nháp')
+  })
+  check('alonhadat: gõ sai mã thì trang đổi mã, hỏi lại; đường không có trong danh sách ghi vào địa chỉ', () => {
+    const c = res.aloWrongThenRight
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.deepEqual(c.asked, [{ attempt: 0, image: true }, { attempt: 1, image: true }])
+    assert.deepEqual(names(c), [ALO[0], ALO[1], ALO[1], ALO[2]])
+    assert.deepEqual([c.state.duong, c.state.diachi], ['0', '12/3 Nguyễn Thị Thập'])
+  })
+  check('alonhadat: khách bấm Để sau thì WP09, chưa bấm gửi', () => {
+    const c = res.aloLater
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_captcha', dump(c))
+    assert.equal(raw(c).phase, 'before_send')
+    assert.equal(begins(c), 0)
+    assert.deepEqual(names(c), [ALO[0]])
+    assert.equal(c.state, null)
+  })
+  check('alonhadat: gõ sai 3 lần thì WP09, chưa bấm gửi', () => {
+    const c = res.aloWrong3
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_captcha', dump(c))
+    assert.equal(c.asked.length, 3)
+    assert.equal(begins(c), 0)
+    assert.match(raw(c).signal.message, /3 lần/)
+  })
+  check('alonhadat: chưa đăng nhập WP01, hết lượt WP10, thiếu liên hệ WP06', () => {
+    assert.equal(raw(res.aloLogin).signal.errorCode, 'err_web_post_login_required', dump(res.aloLogin))
+    assert.equal(raw(res.aloQuota).signal.errorCode, 'err_web_post_site_quota', dump(res.aloQuota))
+    assert.equal(raw(res.aloContact).signal.errorCode, 'err_web_post_listing_invalid', dump(res.aloContact))
+    for (const c of [res.aloLogin, res.aloQuota, res.aloContact]) { assert.equal(begins(c), 0); assert.deepEqual(c.asked, []) }
+  })
+  check('alonhadat: trang từ chối sau khi nhận form thì WP04 kèm câu trang', () => {
+    const c = res.aloRejected
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.equal(raw(c).phase, 'after_send')
+    assert.equal(raw(c).signal.message, 'Tin đăng bị trùng với tin đã có.')
+    assert.equal(begins(c), 1)
+  })
   for (const [name, c] of Object.entries(res)) {
     if (c && Array.isArray(c.blocks)) console.log(`  ${name}: ${c.ms} ms, ${c.blocks.map(b => `${b.name.replace('[engine] web_post_', '')} ${b.ms}ms`).join(', ')}`)
   }
