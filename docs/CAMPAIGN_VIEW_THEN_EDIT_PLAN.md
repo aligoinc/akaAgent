@@ -302,7 +302,7 @@ Nhánh `claude/intelligent-babbage-0a09v3` ở cả hai repo, chưa merge.
 - Menu Hành động "Xem chiến dịch" ([CampaignPanel.tsx](../src/renderer/src/components/CampaignPanels/CampaignPanel.tsx)), mọi trạng thái; mục "Sửa" mở thẳng form, không tạm dừng.
 - [CampaignFormModal.tsx](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx): `initialMode` xem / sửa, khung chặn [campaignFormModeGuard.ts](../src/renderer/src/components/CampaignPanels/campaignFormModeGuard.ts) (mặc định chặn, chỉ cho `data-view-allow` và phần điều hướng), nút Sửa đọc lại cấu hình (lệch phiên bản thì nạp lại form + câu báo), lưu: so P0 / P1 → `prepareSave` → ghép B / P1 / D → chỉ ghi ô đã đổi bằng `editVersion` của D; xung đột thì nạp lại form; đóng form khi form đã dừng chiến dịch mà chưa lưu thì hỏi chạy tiếp.
 - Giữ nhịp: lõi trả `paceRemainingMs` khi lượt bị dừng trước / giữa khoảng nghỉ; bộ lập lịch không nhận lượt mới cho chiến dịch đó tới hết phần nghỉ (`enginePaceHolds`, RAM). Bộ kịch bản S10c.
-- Lõi `packages/campaign-engine` đổi (`runUnit.ts`): phải chép sang ChatApi (`node scripts/sync-campaign-engine.cjs --to <ChatApi>`) ở lần đồng bộ kế; Fly chưa dùng `paceRemainingMs`.
+- Lõi `packages/campaign-engine` đổi (`runUnit.ts`): đã chép sang ChatApi `dev` qua aligoinc/akaAgentChatApi#253 (08/12/2026, `f136c282`); Fly chưa dùng `paceRemainingMs`, nên không cần deploy `worker`.
 
 ### 14.4 Web
 
@@ -348,5 +348,5 @@ Chưa làm: chạy thử app dev với tổ chức 1 và Zalo thật (mục 13 b
 1. Apply V733 ngoài giờ làm việc (khi anh yêu cầu). Có hiệu lực với mọi bản app chạy engine; vá luôn lỗ "dừng → lưu → chạy tiếp" của Zalo Server mục 3.3.
 2. Deploy API / Web.
 3. Build Desktop / App Server (App Server không đổi hành vi ngoài lõi engine).
-4. Chép lõi sang ChatApi, deploy `worker` (chỉ để Fly dùng cùng bản lõi; Fly đã đúng nhờ V733).
+4. ~~Chép lõi sang ChatApi~~ (xong, ChatApi #253). Deploy `worker` không bắt buộc: Fly đã đúng nhờ V733 và chưa đọc `paceRemainingMs`.
 
