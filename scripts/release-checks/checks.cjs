@@ -246,6 +246,10 @@ const CHECKS = [
   ['fb-v702-electron-smoke', 70, 'node scripts/engine-v2-facebook/v702-electron-smoke.cjs'],
   ['fb-v703-smoke', 26, 'LC_ALL=C node scripts/engine-v2-facebook/v703-smoke.cjs'],
   ['fb-v703-electron-smoke', 301, 'node scripts/engine-v2-facebook/v703-electron-smoke.cjs'],
+  // #950 Xem chiến dịch / sửa tạm dừng lúc lưu (08/12/2026): máy trạng thái + so nguyên văn bản WebApp, form thật trên Electron, V733.
+  ['campaign-edit-flow-smoke', 1, 'node scripts/campaign-edit-flow-smoke.cjs'],
+  ['campaign-edit-ui-smoke', 25, 'node scripts/run-campaign-edit-ui-smoke.cjs'],
+  ['campaign-pause-marker-v733-smoke', 3, 'LC_ALL=C node scripts/campaign-pause-marker-v733-smoke.cjs'],
 ]
 
 // Bài dài chỉ chạy khi bản build đổi phần nó kiểm (hoặc đổi chính bài kiểm). Bản x.0.0 hoặc --full thì chạy hết.
@@ -305,7 +309,8 @@ const SOLO = new Set(['fb-v663-smoke', 'fb-v684-smoke', 'sheet-sync-test-v664', 
 
 // Mở cửa sổ Electron mà không đặt thư mục dữ liệu riêng: mỗi lúc chỉ một bài.
 const ELECTRON = new Set(['result-actions-ui-smoke', 'repeat-ui-smoke', 'found-data-export-ui-smoke', 'find-data-form-bundle-ui-smoke', 'find-data-form-group-admin-ui-smoke',
-  'web-scan-form-ui-smoke', 'journey-web-embed-electron-smoke', 'zalo-stranger-media-pacing-ui-smoke', 'parallel-run-ui-smoke', 'staff-management-smoke'])
+  'web-scan-form-ui-smoke', 'journey-web-embed-electron-smoke', 'zalo-stranger-media-pacing-ui-smoke', 'parallel-run-ui-smoke', 'staff-management-smoke',
+  'campaign-edit-ui-smoke'])
 
 // Bài kiểm cũ, hỏng sẵn và chưa có bản vá: chỉ tính là "đã biết" khi log có đúng dấu này.
 const KNOWN = {

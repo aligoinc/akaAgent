@@ -308,11 +308,15 @@ async function main() {
     const cleared = await createCurrentDraft()
     assert.equal(cleared.schedule, '2035-01-01T04:00:00.000Z'); assert.equal(cleared.scheduleEndDate, null)
     // Editing a campaign created from a legacy draft must not truncate its preserved cutoff on the next Save.
+    // Từ #950 form sửa chỉ ghi ô khách đổi (lưu khi chưa đổi gì thì không ghi): đổi tên rồi lưu, ghép bản ghi vào chiến dịch cũ và
+    // kiểm lịch / ngày kết thúc vẫn giữ nguyên.
     await page.evaluate(value => window.scheduleSmoke.openCampaign({ ...value, id: 97 }), directCreated); await save.waitFor()
     const updatesBefore = await page.evaluate(() => window.scheduleSmoke.state.calls.filter(call => call.method === 'updateCampaign').length)
+    await page.getByPlaceholder('Nhập tên chiến dịch...').fill('Mở lại từ nháp cũ')
     await save.click()
     await page.waitForFunction(count => window.scheduleSmoke.state.calls.filter(call => call.method === 'updateCampaign').length > count, updatesBefore)
-    const reopenedUpdate = await page.evaluate(() => window.scheduleSmoke.state.calls.filter(call => call.method === 'updateCampaign').at(-1).args[1])
+    const reopenedUpdate = { ...directCreated, ...await page.evaluate(() => window.scheduleSmoke.state.calls.filter(call => call.method === 'updateCampaign').at(-1).args[1]) }
+    assert.equal(reopenedUpdate.name, 'Mở lại từ nháp cũ')
     assert.equal(reopenedUpdate.schedule, directCreated.schedule)
     assert.equal(reopenedUpdate.scheduleEndDate, directCreated.scheduleEndDate)
     await form.waitFor({ state: 'detached' })
@@ -343,7 +347,9 @@ async function main() {
         continueNextDay: true, refreshData: true }
       await page.evaluate(value => window.scheduleSmoke.openCampaign(value), advanced); await save.waitFor()
       assert.equal(await startTime.inputValue(), '14:00')
-      const unchanged = await saveCurrentCampaign()
+      // Không đổi lịch (chỉ đổi tên, từ #950 chỉ ô đổi được ghi): bản ghi ghép vào chiến dịch cũ phải giữ cả hai mốc.
+      await page.getByPlaceholder('Nhập tên chiến dịch...').fill(`Giữ lịch ${scheduleType}`)
+      const unchanged = { ...advanced, ...await saveCurrentCampaign() }
       assert.equal(unchanged.schedule, advanced.schedule, `${scheduleType}: retain the pending slot`)
       assert.equal(unchanged.originalSchedule, advanced.originalSchedule, `${scheduleType}: retain the first-slot recurrence anchor`)
       assert.equal(unchanged.extraSettings.multiDailyTimeSlots, '08:00,14:00')
@@ -363,7 +369,15 @@ async function main() {
       if (scheduleType === 'daily') {
         await page.evaluate(value => window.scheduleSmoke.openCampaign(value), advanced); await save.waitFor()
         await generate('bỏ giờ dừng'); await resolveAi({ useDailyStopTime: false }); await done()
-        const unrelatedAi = await saveCurrentCampaign()
+        // AI không đổi gì thật trên chiến dịch này: từ #950 form báo "Chưa có thay đổi nào để lưu." và không ghi; có ghi thì chỉ ô đã đổi.
+        const aiCount = await page.evaluate(() => window.scheduleSmoke.state.calls.filter(call => call.method === 'updateCampaign').length)
+        const aiAlerts = await page.evaluate(() => window.scheduleSmoke.state.alerts.length)
+        await save.click()
+        await page.waitForFunction(([count, alerts]) => window.scheduleSmoke.state.calls.filter(call => call.method === 'updateCampaign').length > count ||
+          window.scheduleSmoke.state.alerts.length > alerts, [aiCount, aiAlerts])
+        const aiWrite = await page.evaluate(count => window.scheduleSmoke.state.calls.filter(call => call.method === 'updateCampaign')[count]?.args[1] ?? null, aiCount)
+        if (!aiWrite) assert.deepEqual(await page.evaluate(count => window.scheduleSmoke.state.alerts.slice(count).map(alert => alert.message), aiAlerts), ['Chưa có thay đổi nào để lưu.'])
+        const unrelatedAi = { ...advanced, ...(aiWrite ?? {}) }
         assert.equal(unrelatedAi.schedule, advanced.schedule)
         assert.equal(unrelatedAi.originalSchedule, advanced.originalSchedule, 'AI leaves the recurrence anchor unchanged when not mentioned')
 
