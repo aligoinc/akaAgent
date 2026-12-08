@@ -1135,7 +1135,7 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
 // Kênh IPC của form Đăng tin BĐS và ngữ cảnh gửi AI
 
 export const LISTING_POST_IPC = 'listing-post:call'
-export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn'] as const
+export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'group', 'update'] as const
 export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
 export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
 
@@ -1168,6 +1168,69 @@ export interface ListingSaveResult {
   listingPostId: number
   groupId: string
   campaigns: Array<{ campaignId: number; accountId: number; site: ListingSite; created: boolean }>
+}
+
+/**
+ * Sửa tin đã lưu (đợt 2): một chiến dịch hoặc cả nhóm tạo cùng lúc (cùng groupId). Chiến dịch đã chạy tin (dòng data không còn chờ) không
+ * đổi theo: tin có thể đã lên trang, muốn sửa tin đã đăng phải sửa trên trang đó. Phương án docs/BDS_LISTING_POST_PLAN.md mục 3.8.
+ */
+export type ListingEditScope = 'one' | 'group'
+/** locked: đã chạy tin (đã đăng / trang đã từ chối / không rõ kết quả); busy: đang đăng ngay lúc này. */
+export type ListingMemberState = 'editable' | 'locked' | 'busy'
+
+export interface ListingGroupMember {
+  campaignId: number
+  site: ListingSite
+  accountId: number
+  status: string
+  state: ListingMemberState
+  /** Câu cho khách khi chiến dịch không sửa được. */
+  reason: string | null
+  listingPostId: number
+  overrides: ListingSiteOverrides
+  settings: ListingSiteSettings
+  schedule: string | null
+}
+
+export interface ListingGroupInfo {
+  groupId: string
+  campaignId: number
+  members: ListingGroupMember[]
+}
+
+export interface ListingUpdateRequest {
+  /** Chiến dịch khách mở để sửa. */
+  campaignId: number
+  scope: ListingEditScope
+  /** Mã của lần bấm Lưu (tin gốc mới của lần sửa); bấm Lưu lại khi tin chưa đổi dùng lại mã cũ. */
+  requestId: string
+  draft: ListingDraft
+  /** Chiến dịch sửa được + trang mới thêm vào nhóm (chỉ khi sửa cả nhóm). Không gồm chiến dịch đã khoá. */
+  targets: ListingTarget[]
+  overrides: Partial<Record<ListingSite, ListingSiteOverrides>>
+  settings: Partial<Record<ListingSite, ListingSiteSettings>>
+  schedule: ListingSaveSchedule
+}
+
+export interface ListingUpdateResult {
+  listingPostId: number
+  groupId: string
+  campaigns: Array<{ campaignId: number | null; accountId: number; site: ListingSite; result: 'updated' | 'created' | 'locked' | 'busy'; reason: string | null }>
+}
+
+/** Câu cho khách theo trạng thái chiến dịch trong nhóm (bản nháp, chờ anh duyệt). */
+export const LISTING_EDIT_TEXT = {
+  locked: 'Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó.',
+  busy: 'Chiến dịch đang đăng tin, chưa sửa được. Vui lòng thử lại sau.',
+  resumeFailed: 'Đã sửa nhưng chưa bật lại được, bấm Tiếp tục ở chiến dịch.'
+} as const
+
+/** Chiến dịch trong nhóm còn sửa được không, theo trạng thái chiến dịch và trạng thái dòng data. */
+export function listingMemberState(campaignStatus: string, dataStatuses: readonly string[]): ListingMemberState {
+  if (campaignStatus === 'đang chạy' || dataStatuses.includes('đang chạy')) return 'busy'
+  if (campaignStatus === 'hoàn thành' || campaignStatus === 'lỗi') return 'locked'
+  if (dataStatuses.some(status => status !== 'chờ xử lý' && status !== 'tạm dừng')) return 'locked'
+  return 'editable'
 }
 
 export interface ListingAiSource { name: string; text: string }

@@ -1,12 +1,13 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import {
-  LISTING_POST_IPC, isListingPostIpcAction, type ListingAiTurnRequest, type ListingPostAccess, type ListingPostIpcResult, type ListingSaveRequest
+  LISTING_POST_IPC, isListingPostIpcAction, type ListingAiTurnRequest, type ListingPostAccess, type ListingPostIpcResult, type ListingSaveRequest,
+  type ListingUpdateRequest
 } from '../../../shared/listingPost'
 import { getCurrentUser } from '../../data/currentUser'
 import {
   ListingPostError, deleteListingFormDraft, getListingPost, getListingSiteSpecs, latestListingFormDraft, saveListingFormDraft
 } from '../../data/repositories/listingPostRepository'
-import { ListingSaveError, saveListingPost } from '../../services/listingPostService'
+import { ListingSaveError, getListingGroup, saveListingPost, updateListingPost } from '../../services/listingPostService'
 import { ListingAiError, runListingAiTurn } from '../../services/listingPostAiService'
 
 /** Lượt AI đang chạy của cửa sổ: lượt mới huỷ lượt cũ (khách gửi tiếp khi aka đang đọc). */
@@ -49,6 +50,8 @@ export function registerListingPostHandlers(mainWindow: BrowserWindow): void {
           return { ok: true, data: null }
         case 'get': return { ok: true, data: await getListingPost(Math.floor(Number(body.id))) }
         case 'save': return { ok: true, data: await saveListingPost(body as unknown as ListingSaveRequest) }
+        case 'group': return { ok: true, data: await getListingGroup(Math.floor(Number(body.campaignId))) }
+        case 'update': return { ok: true, data: await updateListingPost(body as unknown as ListingUpdateRequest) }
         case 'ai_turn': {
           aiTurn?.abort()
           const controller = new AbortController()

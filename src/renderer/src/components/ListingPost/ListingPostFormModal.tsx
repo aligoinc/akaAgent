@@ -6,12 +6,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Copy, ExternalLink, Eye, Loader2, Save, Sparkles, X } from 'lucide-react'
+import { Copy, Edit3, ExternalLink, Eye, Loader2, Save, Sparkles, X } from 'lucide-react'
 import {
   LISTING_SITE_HOME_URLS, LISTING_SITE_LABELS, LISTING_SITES_READY, activeSiteFields, defaultListingSiteSettings,
   getListingSiteByActionId, listingSaveBlockers, setListingFieldByUser, validateListingForSite,
-  type ListingFieldKey, type ListingIssue, type ListingPostAccess, type ListingSaveRequest, type ListingSaveResult, type ListingSite,
-  type ListingSiteSettings, type ListingSiteSpec
+  type ListingEditScope, type ListingFieldKey, type ListingGroupInfo, type ListingIssue, type ListingPostAccess, type ListingSaveRequest,
+  type ListingSaveResult, type ListingSite, type ListingSiteSettings, type ListingSiteSpec, type ListingUpdateRequest, type ListingUpdateResult
 } from '../../../../shared/listingPost'
 import type { Campaign } from '../../../../shared/types'
 import { useCampaignStore } from '../../stores/campaignStore'
@@ -19,8 +19,8 @@ import { useUiStore } from '../../stores/uiStore'
 import { useBrowserOpenStore } from '../../stores/browserOpenStore'
 import { callListingPost, ListingPostCallError } from './listingPostApi'
 import {
-  listingFormFingerprint, listingFormHasContent, listingTargets, newListingFormState, newListingId, parseListingFormDraft, serializeListingForm,
-  type ListingFormState
+  listingEditFormState, listingEditSkipped, listingFormFingerprint, listingFormHasContent, listingTargets, listingUpdateMessage,
+  newListingFormState, newListingId, parseListingFormDraft, serializeListingForm, type ListingFormState
 } from './listingFormModel'
 import { ListingFieldInput } from './ListingFieldInput'
 import { ListingSiteCard } from './ListingSiteCard'
@@ -42,10 +42,12 @@ export const LISTING_SAVE_SUCCESS_NOTE = 'Bản app này lưu tin thành chiến
 export const LISTING_SAVE_AUTO_NOTE = 'Tin sẽ được đăng lên trang theo lịch đã chọn khi app đang mở.'
 
 interface Props {
-  /** Mở chiến dịch đăng tin đã lưu (đợt 1 chỉ xem; có Nhân bản tin). */
-  campaign?: Pick<Campaign, 'actionId' | 'accountId' | 'extraSettings'> | null
+  /** Mở chiến dịch đăng tin đã lưu (xem; có Sửa tin, Nhân bản tin). */
+  campaign?: Pick<Campaign, 'id' | 'actionId' | 'accountId' | 'extraSettings'> | null
   /** Mở luôn ở chế độ thêm mới với nội dung của chiến dịch (menu Nhân bản). */
   startAsClone?: boolean
+  /** Mở từ nút Sửa: đọc xong tin thì vào luôn bước sửa (hỏi một chiến dịch / cả nhóm). */
+  startEdit?: boolean
   onClose: () => void
   onSaved?: () => void
 }
@@ -55,12 +57,18 @@ function formatTime(iso: string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
 }
 
-export default function ListingPostFormModal({ campaign, startAsClone, onClose, onSaved }: Props) {
+export default function ListingPostFormModal({ campaign, startAsClone, startEdit, onClose, onSaved }: Props) {
   const showAlert = useUiStore(s => s.showAlert)
   const showConfirm = useUiStore(s => s.showConfirm)
   const allAccounts = useCampaignStore(s => s.accounts)
-  const [mode, setMode] = useState<'create' | 'view'>(campaign && !startAsClone ? 'view' : 'create')
+  const [mode, setMode] = useState<'create' | 'view' | 'edit'>(campaign && !startAsClone ? 'view' : 'create')
   const viewOnly = mode === 'view'
+  const editing = mode === 'edit'
+  // Sửa tin đã lưu: nhóm chiến dịch tạo cùng lúc + phạm vi sửa (một chiến dịch / cả nhóm).
+  const [edit, setEdit] = useState<{ scope: ListingEditScope; group: ListingGroupInfo } | null>(null)
+  const [loadingEdit, setLoadingEdit] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const autoEditRef = useRef(false)
   const [access, setAccess] = useState<ListingPostAccess | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [form, setForm] = useState<ListingFormState>(newListingFormState)
@@ -159,6 +167,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
           setForm(next)
           // Nhân bản: tin mới chưa lưu (đóng form thì hỏi lưu nháp).
           setSavedFingerprint(startAsClone ? '' : listingFormFingerprint(next))
+          setLoaded(true)
           return
         }
         const latest = await callListingPost<{ id: string; data: Record<string, unknown>; updatedAt: string } | null>('draft_latest')
@@ -173,6 +182,50 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
   }, [campaign, startAsClone])
 
   const dirty = !viewOnly && listingFormHasContent(form) && listingFormFingerprint(form) !== savedFingerprint
+
+  const enterEdit = useCallback((scope: ListingEditScope, group: ListingGroupInfo) => {
+    const next = listingEditFormState(formRef.current, group, scope)
+    setForm(next)
+    setEdit({ scope, group })
+    setMode('edit')
+    setSavedFingerprint(listingFormFingerprint(next))
+    attemptRef.current = null
+  }, [])
+
+  // Bấm Sửa tin: đọc nhóm (chiến dịch tạo cùng lúc, chiến dịch nào đã chạy tin), hỏi sửa một chiến dịch hay cả nhóm.
+  const startEditing = useCallback(async () => {
+    if (!campaign?.id || loadingEdit) return
+    setLoadingEdit(true)
+    try {
+      const group = await callListingPost<ListingGroupInfo>('group', { campaignId: campaign.id })
+      const opened = group.members.find(member => member.campaignId === group.campaignId)
+      const others = group.members.filter(member => member.campaignId !== group.campaignId)
+      const othersEditable = others.filter(member => member.state === 'editable').length
+      if (!opened) throw new ListingPostCallError('invalid', 'Không tìm thấy chiến dịch đăng tin này.')
+      if (opened.state !== 'editable') {
+        if (!othersEditable) { showAlert(opened.reason || 'Chiến dịch này không sửa được.', 'info'); return }
+        showConfirm(`${opened.reason || 'Chiến dịch này không sửa được.'} Sửa ${othersEditable} chiến dịch còn lại trong nhóm?`, () => enterEdit('group', group), {
+          title: 'Sửa tin đăng', confirmText: 'Sửa các chiến dịch còn lại', cancelText: 'Không sửa', variant: 'primary'
+        })
+        return
+      }
+      if (!others.length) { enterEdit('one', group); return }
+      showConfirm(`Chiến dịch này thuộc nhóm ${group.members.length} chiến dịch tạo cùng lúc. Sửa riêng chiến dịch này hay cả nhóm?`, () => enterEdit('one', group), {
+        title: 'Sửa tin đăng', confirmText: 'Chỉ chiến dịch này', cancelText: `Cả nhóm (${group.members.length} chiến dịch)`, variant: 'primary',
+        onCancel: () => enterEdit('group', group)
+      })
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Chưa mở được form sửa. Vui lòng thử lại.', 'error')
+    } finally {
+      setLoadingEdit(false)
+    }
+  }, [campaign?.id, enterEdit, loadingEdit, showAlert, showConfirm])
+
+  useEffect(() => {
+    if (!startEdit || !loaded || autoEditRef.current || mode !== 'view') return
+    autoEditRef.current = true
+    void startEditing()
+  }, [loaded, mode, startEdit, startEditing])
 
   const commitField = useCallback((key: ListingFieldKey, raw: string) => {
     const { result } = setListingFieldByUser(formRef.current.draft, key, raw)
@@ -238,6 +291,10 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
   const requestClose = () => {
     if (saving) return
     if (!dirty) { onClose(); return }
+    if (editing) {
+      showConfirm('Các thay đổi chưa lưu sẽ mất. Đóng form?', onClose, { title: 'Đóng form sửa tin', confirmText: 'Bỏ thay đổi', cancelText: 'Tiếp tục sửa' })
+      return
+    }
     showConfirm('Tin chưa lưu. Lưu nháp trước khi đóng?', async () => { if (await saveDraft()) onClose() }, {
       title: 'Đóng form đăng tin', confirmText: 'Lưu nháp', cancelText: 'Bỏ thay đổi', variant: 'primary', onCancel: onClose
     })
@@ -272,6 +329,24 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
         const at = new Date(current.schedule.at)
         if (Number.isNaN(at.getTime())) { showAlert('Giờ hẹn đăng tin không hợp lệ.', 'error'); return }
         scheduleAt = at.toISOString()
+      }
+      if (editing && edit && campaign?.id) {
+        const update: ListingUpdateRequest = {
+          campaignId: campaign.id,
+          scope: edit.scope,
+          requestId: attemptRef.current.requestId,
+          draft: current.draft,
+          targets: listingTargets(current),
+          overrides: current.overrides,
+          settings: Object.fromEntries(listingTargets(current).map(target => [target.site, current.settings[target.site] ?? defaultListingSiteSettings(specs[target.site]!)])),
+          schedule: { mode: current.schedule.mode, at: scheduleAt }
+        }
+        const result = await callListingPost<ListingUpdateResult>('update', update as unknown as Record<string, unknown>)
+        const message = listingUpdateMessage(result)
+        showAlert(message.text, message.ok ? 'success' : 'info')
+        onSaved?.()
+        if (message.ok) onClose()
+        return
       }
       const request: ListingSaveRequest = {
         requestId: attemptRef.current.requestId,
@@ -320,7 +395,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
     overrides: form.overrides[target.site] || {}, settings: settingsOf(target.site), issues: issuesBySite[target.site] || []
   }] : [])
 
-  const header = viewOnly ? 'Tin đăng BĐS' : 'Đăng tin BĐS'
+  const header = viewOnly ? 'Tin đăng BĐS' : editing ? 'Sửa tin đăng BĐS' : 'Đăng tin BĐS'
   const body = loadError ? (
     <div className="listing-post-message">{loadError}</div>
   ) : !access ? (
@@ -347,12 +422,25 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
         ) : null}
         {viewOnly ? (
           <div className="listing-banner">
-            <span>Tin đã lưu. Bản app này chưa sửa được tin đã lưu; muốn đổi thì nhân bản thành tin mới.</span>
+            <span>Tin đã lưu.</span>
+            {campaign?.id ? (
+              <button type="button" className="btn btn-secondary btn-sm" disabled={loadingEdit} onClick={() => void startEditing()}>
+                {loadingEdit ? <Loader2 size={14} className="spin" /> : <Edit3 size={14} />} Sửa tin
+              </button>
+            ) : null}
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
               setMode('create')
               setSavedFingerprint('')
               attemptRef.current = null
             }}><Copy size={14} /> Nhân bản tin</button>
+          </div>
+        ) : null}
+        {editing && edit ? (
+          <div className="listing-banner listing-banner-edit">
+            <span>{edit.scope === 'one'
+              ? 'Đang sửa riêng chiến dịch này. Các chiến dịch khác trong nhóm không đổi.'
+              : `Đang sửa cả nhóm: ${edit.group.members.filter(member => member.state === 'editable').length} chiến dịch đổi theo`
+                + (listingEditSkipped(edit.group, edit.scope).length ? `, ${listingEditSkipped(edit.group, edit.scope).length} chiến dịch không đổi (xem phần Đăng lên đâu).` : '.')}</span>
           </div>
         ) : null}
 
@@ -361,12 +449,24 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
           {readySites.map(site => {
             const accounts = accountsBySite[site] || []
             const selected = form.accounts[site] ?? 0
+            // Sửa: chiến dịch đã có trong nhóm giữ tài khoản; đã chạy tin thì không đổi; sửa một chiến dịch chỉ hiện trang của nó.
+            const member = editing && edit ? edit.group.members.find(item => item.site === site) : undefined
+            if (editing && edit?.scope === 'one' && !(member && member.campaignId === edit.group.campaignId)) return null
+            if (member && member.state !== 'editable') {
+              return (
+                <div key={site} className="listing-site-pick" data-site={site}>
+                  <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
+                  <span className="listing-muted">{accountName(member.accountId)}: không đổi. {member.reason}</span>
+                </div>
+              )
+            }
+            const accountLocked = viewOnly || !!member
             return (
               <div key={site} className="listing-site-pick" data-site={site}>
                 <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
                 {accounts.length ? (
                   <>
-                    <select className="listing-input" value={selected} disabled={viewOnly} onChange={event => setAccount(site, Number(event.target.value))}>
+                    <select className="listing-input" value={selected} disabled={accountLocked} onChange={event => setAccount(site, Number(event.target.value))}>
                       <option value={0}>Không đăng lên {LISTING_SITE_LABELS[site]}</option>
                       {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
                     </select>
@@ -477,11 +577,13 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
             <button type="button" className="btn btn-secondary btn-sm" disabled={!targets.length} onClick={() => setPreviewOpen(true)}><Eye size={14} /> Xem trước tin đăng</button>
             {!viewOnly ? (
               <>
-                <button type="button" className="btn btn-secondary btn-sm" disabled={savingDraft || saving || !listingFormHasContent(form)} onClick={() => void saveDraft()}>
-                  {savingDraft ? <Loader2 size={14} className="spin" /> : <Save size={14} />} Lưu nháp
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" disabled={saving || ai.busy || blockers.reasons.length > 0} onClick={() => void save()}>
-                  {saving ? <Loader2 size={14} className="spin" /> : null} Lưu ({targets.length} chiến dịch)
+                {!editing ? (
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={savingDraft || saving || !listingFormHasContent(form)} onClick={() => void saveDraft()}>
+                    {savingDraft ? <Loader2 size={14} className="spin" /> : <Save size={14} />} Lưu nháp
+                  </button>
+                ) : null}
+                <button type="button" className="btn btn-primary btn-sm" disabled={saving || ai.busy || blockers.reasons.length > 0 || (editing && !dirty)} onClick={() => void save()}>
+                  {saving ? <Loader2 size={14} className="spin" /> : null} {editing ? `Lưu thay đổi (${targets.length} chiến dịch)` : `Lưu (${targets.length} chiến dịch)`}
                 </button>
               </>
             ) : null}

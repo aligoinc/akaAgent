@@ -1836,9 +1836,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   const [showForm, setShowForm] = useState(false)
   const [showAgentForm, setShowAgentForm] = useState(false)
-  // Form Đăng tin BĐS (V738): thêm mới (campaign null), xem chiến dịch đăng tin đã lưu, hoặc nhân bản tin.
+  // Form Đăng tin BĐS (V738): thêm mới (campaign null), xem / sửa chiến dịch đăng tin đã lưu, hoặc nhân bản tin.
   const webPostEnabled = useAuthStore(s => s.user?.webPostEnabled === true)
-  const [listingForm, setListingForm] = useState<{ campaign: CampaignConfig | null; clone: boolean } | null>(null)
+  const [listingForm, setListingForm] = useState<{ campaign: CampaignConfig | null; clone: boolean; edit?: boolean } | null>(null)
   const [showActionManager, setShowActionManager] = useState(false)
   const [showAddInputDataModal, setShowAddInputDataModal] = useState(false)
   const [addDataCampaign, setAddDataCampaign] = useState<CampaignConfig | null>(null)
@@ -2763,7 +2763,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
-    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false }); return }
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false, edit: true }); return }
     if (!canEditCampaign(config.status)) {
       showAlert('Chiến dịch đã đổi trạng thái và không còn có thể chỉnh sửa.', 'info')
       void loadCampaigns({ silent: true })
@@ -5933,7 +5933,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           </div>
         )}
 
-        {listingForm && <ListingPostFormModal campaign={listingForm.campaign} startAsClone={listingForm.clone}
+        {listingForm && <ListingPostFormModal campaign={listingForm.campaign} startAsClone={listingForm.clone} startEdit={listingForm.edit === true}
           onSaved={() => void loadCampaigns({ silent: true })}
           onClose={() => setListingForm(null)} />}
         {showAgentForm && <CampaignAgentFormModal campaign={null}

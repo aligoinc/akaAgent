@@ -18,7 +18,8 @@ const accounts = [
 
 const state: any = {
   calls: [], errors: [], alerts: [], confirms: [], closed: 0, saved: 0,
-  latestDraft: null as any, stored: null as any, aiQueue: [] as any[], saveFailures: 0, uploads: [] as any[]
+  latestDraft: null as any, stored: null as any, aiQueue: [] as any[], saveFailures: 0, uploads: [] as any[],
+  group: null as any, updateResult: null as any
 }
 const ok = (data: any) => ({ ok: true, data })
 const fail = (code: string, message: string) => ({ ok: false, code, message })
@@ -50,6 +51,8 @@ const fail = (code: string, message: string) => ({ ok: false, code, message })
       if (state.saveFailures > 0) { state.saveFailures--; return fail('invalid', 'Lưu chưa xong. Vui lòng bấm Lưu lại.') }
       return ok({ listingPostId: 5, groupId: payload.groupId, campaigns: payload.targets.map((target: any, index: number) => ({ campaignId: 900 + index, ...target, created: true })) })
     }
+    if (action === 'group') return state.group ? ok(state.group) : fail('invalid', 'Chiến dịch này không có tin đăng.')
+    if (action === 'update') return ok(state.updateResult)
     return fail('invalid', 'Lệnh không hợp lệ.')
   }
 } })
@@ -62,23 +65,23 @@ useUiStore.setState({
 useAuthStore.setState({ user: { staffId: 7, organizationId: 9, webPostEnabled: true, webPostLimits: LISTING_POST_DEFAULT_LIMITS } as any })
 useCampaignStore.setState({ accounts: accounts as any, loadAccounts: async () => {} } as any)
 
-interface Selection { key: number; campaign: any; clone: boolean; open: boolean }
+interface Selection { key: number; campaign: any; clone: boolean; edit: boolean; open: boolean }
 let selectionKey = 0
 function App() {
-  const [selection, setSelection] = useState<Selection>({ key: 0, campaign: null, clone: false, open: false })
+  const [selection, setSelection] = useState<Selection>({ key: 0, campaign: null, clone: false, edit: false, open: false })
   ;(window as any).listingSmoke = {
     state,
-    open: (campaign: any = null, clone = false) => {
+    open: (campaign: any = null, clone = false, edit = false) => {
       const key = selectionKey + 1
       selectionKey = key
-      setSelection({ key, campaign, clone, open: true })
+      setSelection({ key, campaign, clone, edit, open: true })
       return key
     }
   }
   // Ghi mã lần mở lên khung form để bài kiểm chờ đúng form mới.
   React.useEffect(() => { document.querySelector('.listing-post-modal')?.setAttribute('data-smoke-key', String(selection.key)) })
   if (!selection.open) return null
-  return <ListingPostFormModal key={selection.key} campaign={selection.campaign} startAsClone={selection.clone}
+  return <ListingPostFormModal key={selection.key} campaign={selection.campaign} startAsClone={selection.clone} startEdit={selection.edit}
     onSaved={() => { state.saved++ }} onClose={() => { state.closed++; setSelection(old => ({ ...old, open: false })) }} />
 }
 createRoot(document.getElementById('root')!).render(<App />)

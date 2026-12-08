@@ -49,8 +49,8 @@ async function main() {
     const calls = action => smoke(a => window.listingSmoke.state.calls.filter(c => c.method === 'listingPostCall' && c.args[0] === a).map(c => c.args[1] ?? null), action)
     const alerts = () => smoke(() => window.listingSmoke.state.alerts.map(a => `${a.type}: ${a.message}`))
     // Chờ đúng form vừa mở (form cũ còn trên trang tới khi React vẽ lại) và đã đọc xong quyền / nháp.
-    const open = async (campaign = null, clone = false) => {
-      const key = await smoke(([c, k]) => window.listingSmoke.open(c, k), [campaign, clone])
+    const open = async (campaign = null, clone = false, edit = false) => {
+      const key = await smoke(([c, k, e]) => window.listingSmoke.open(c, k, e), [campaign, clone, edit])
       await page.locator(`.listing-post-modal[data-smoke-key="${key}"] .listing-post-main`).waitFor()
     }
     const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`) }) }
@@ -260,6 +260,71 @@ async function main() {
     await page.getByRole('button', { name: 'Nhân bản tin' }).click()
     assert.ok(!(await field('title').locator('input').isDisabled()), 'nhân bản: sửa được')
     await saveButton.waitFor()
+    cases++
+
+    // 7. Sửa tin đã lưu (nút Sửa): hỏi một chiến dịch / cả nhóm; cả nhóm bỏ chiến dịch đã chạy tin; Lưu thay đổi gửi update.
+    const member = (campaignId, site, accountId, state) => ({ campaignId, site, accountId, status: state === 'locked' ? 'hoàn thành' : 'chờ xử lý', state,
+      reason: state === 'locked' ? 'Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó.' : null,
+      listingPostId: 5, overrides: {}, settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' ? 'personal' : null }, schedule: null })
+    const editCampaign = { ...campaign, id: 900 }
+    await smoke(() => { const s = window.listingSmoke.state; s.calls = []; s.alerts = []; s.confirms = [] })
+    await setState({
+      stored: { id: 5, groupId: 'g', title: TITLE, createdAt: '', draft: { version: 1, photos: [1, 2, 3].map(i => photo(`p${i}`, `a${i}.png`)), fields: {
+        deal: { value: 'sell', source: { kind: 'user' } }, propertyType: { value: 'house', source: { kind: 'user' } }, province: { value: 'Hồ Chí Minh', source: { kind: 'user' } },
+        district: { value: 'Quận 7', source: { kind: 'user' } }, oldWard: { value: 'Phường Tân Phong', source: { kind: 'user' } }, area: { value: 62, source: { kind: 'user' } },
+        price: { value: 8.5e9, source: { kind: 'user' } }, priceUnit: { value: 'total', source: { kind: 'user' } },
+        title: { value: TITLE, source: { kind: 'user' } }, description: { value: DESCRIPTION, source: { kind: 'user' } } } } },
+      group: { groupId: 'g', campaignId: 900, members: [member(900, 'batdongsan', 21, 'editable'), member(901, 'nhatot', 22, 'locked')] },
+      updateResult: { listingPostId: 6, groupId: 'g', campaigns: [
+        { campaignId: 900, accountId: 21, site: 'batdongsan', result: 'updated', reason: null },
+        { campaignId: 901, accountId: 22, site: 'nhatot', result: 'locked', reason: 'Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó.' }] }
+    })
+    await open(editCampaign, false, true)
+    await page.waitForFunction(() => window.listingSmoke.state.confirms.length === 1)
+    const scopeAsk = await smoke(() => { const c = window.listingSmoke.state.confirms[0]; return { message: c.message, ok: c.options.confirmText, other: c.options.cancelText } })
+    assert.deepEqual(scopeAsk, { message: 'Chiến dịch này thuộc nhóm 2 chiến dịch tạo cùng lúc. Sửa riêng chiến dịch này hay cả nhóm?',
+      ok: 'Chỉ chiến dịch này', other: 'Cả nhóm (2 chiến dịch)' })
+    await smoke(() => window.listingSmoke.state.confirms[0].options.onCancel())
+    await page.getByText('Sửa tin đăng BĐS', { exact: true }).waitFor()
+    await page.getByText('Đang sửa cả nhóm: 1 chiến dịch đổi theo, 1 chiến dịch không đổi (xem phần Đăng lên đâu).').waitFor()
+    assert.match(await page.locator('.listing-site-pick[data-site="nhatot"] .listing-muted').innerText(), /^Nhà Tốt Lan: không đổi\. Tin đã chạy/)
+    assert.ok(await page.locator('.listing-site-pick[data-site="batdongsan"] select').isDisabled(), 'chiến dịch đã có: giữ tài khoản')
+    assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"] select').count(), 0, 'chiến dịch đã chạy tin: không chọn lại')
+    const editSave = page.getByRole('button', { name: /^Lưu thay đổi \(1 chiến dịch\)$/ })
+    assert.ok(await editSave.isDisabled(), 'chưa đổi gì: khoá Lưu thay đổi')
+    assert.equal(await page.getByRole('button', { name: /Lưu nháp/ }).count(), 0, 'sửa: không có Lưu nháp')
+    await fill('title', `${TITLE} giá mới`)
+    await page.locator('.listing-post-main').evaluate(node => { node.scrollTop = 0 })
+    await shot('05-sua-ca-nhom')
+    await queueAi(READY)
+    await editSave.click()
+    await page.waitForFunction(count => window.listingSmoke.state.saved >= count, 4)
+    const [update] = await calls('update')
+    assert.equal(update.campaignId, 900)
+    assert.equal(update.scope, 'group')
+    assert.deepEqual(update.targets, [{ site: 'batdongsan', accountId: 21 }])
+    assert.equal(update.draft.fields.title.value, `${TITLE} giá mới`)
+    assert.equal(update.settings.batdongsan.maxFeeVnd, 50000)
+    assert.equal((await calls('save')).length, 0, 'sửa không gọi save')
+    assert.ok((await alerts()).some(text => text.startsWith('success: Đã lưu thay đổi cho 1 chiến dịch. Nhà Tốt không đổi:')), 'báo kết quả sửa')
+    // Sửa riêng chiến dịch này: chỉ hiện trang của chiến dịch.
+    await smoke(() => { const s = window.listingSmoke.state; s.confirms = [] })
+    await open(editCampaign, false, true)
+    await page.waitForFunction(() => window.listingSmoke.state.confirms.length === 1)
+    await smoke(() => window.listingSmoke.state.confirms[0].onConfirm())
+    await page.getByText('Đang sửa riêng chiến dịch này. Các chiến dịch khác trong nhóm không đổi.').waitFor()
+    assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"]').count(), 0, 'sửa một: không hiện trang khác')
+    // Đóng khi đã đổi: hỏi bỏ thay đổi (không mời lưu nháp).
+    await fill('title', `${TITLE} chính chủ`)
+    await page.getByRole('button', { name: 'Đóng' }).click()
+    assert.deepEqual(await smoke(() => window.listingSmoke.state.confirms.map(c => c.message).slice(1)), ['Các thay đổi chưa lưu sẽ mất. Đóng form?'])
+    // Chiến dịch duy nhất đã chạy tin: báo không sửa được, giữ chế độ xem.
+    await smoke(() => { const s = window.listingSmoke.state; s.confirms = []; s.alerts = [] })
+    await setState({ group: { groupId: 'g', campaignId: 900, members: [member(900, 'batdongsan', 21, 'locked')] } })
+    await open(editCampaign, false, true)
+    await page.waitForFunction(() => window.listingSmoke.state.alerts.length === 1)
+    assert.deepEqual(await alerts(), ['info: Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó.'])
+    assert.ok(await field('title').locator('input').isDisabled(), 'vẫn chỉ xem')
     cases++
 
     const errors = await smoke(() => window.listingSmoke.state.errors)

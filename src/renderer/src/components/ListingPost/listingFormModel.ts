@@ -2,9 +2,9 @@
  * Trạng thái form Đăng tin BĐS (đợt 1) và nháp. Logic tin gốc / trường theo trang / bộ kiểm ở src/shared/listingPost.ts.
  */
 import {
-  LISTING_REVIEW_KINDS, emptyListingDraft, isListingFieldKey, isListingSite,
-  type ListingDraft, type ListingReviewItem, type ListingSite, type ListingSiteOverrides, type ListingSiteSettings,
-  type ListingTarget, type ListingTurnUndo
+  LISTING_REVIEW_KINDS, LISTING_SITE_LABELS, emptyListingDraft, isListingFieldKey, isListingSite,
+  type ListingDraft, type ListingEditScope, type ListingGroupInfo, type ListingGroupMember, type ListingReviewItem, type ListingSite,
+  type ListingSiteOverrides, type ListingSiteSettings, type ListingTarget, type ListingTurnUndo, type ListingUpdateResult
 } from '../../../../shared/listingPost'
 
 export interface ListingChatEntry {
@@ -51,6 +51,54 @@ export function newListingId(): string {
 export function toDateTimeInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/**
+ * Form sửa tin đã lưu: tin gốc giữ nguyên (đã đọc từ chiến dịch mở), tài khoản / sửa riêng / cài đặt lấy từ các chiến dịch sửa được
+ * (sửa một: chỉ chiến dịch mở; cả nhóm: mọi chiến dịch chưa chạy tin). Giờ hẹn còn ở tương lai thì giữ, đã qua thì "Ngay khi lưu".
+ */
+export function listingEditFormState(base: ListingFormState, group: ListingGroupInfo, scope: ListingEditScope, now = new Date()): ListingFormState {
+  const opened = group.members.find(member => member.campaignId === group.campaignId)
+  const members = scope === 'one' ? (opened ? [opened] : []) : group.members.filter(member => member.state === 'editable')
+  const accounts: ListingFormState['accounts'] = {}
+  const overrides: ListingFormState['overrides'] = {}
+  const settings: ListingFormState['settings'] = {}
+  for (const member of members) {
+    accounts[member.site] = member.accountId
+    overrides[member.site] = { ...(member.overrides || {}) }
+    settings[member.site] = member.settings
+  }
+  const reference = (opened && members.includes(opened) ? opened : members[0])?.schedule
+  const at = reference ? new Date(reference) : null
+  const future = !!at && !Number.isNaN(at.getTime()) && at.getTime() > now.getTime() + 60_000
+  return {
+    ...base,
+    accounts,
+    overrides,
+    settings,
+    schedule: future ? { mode: 'at', at: toDateTimeInput(at!) } : { mode: 'now', at: base.schedule.at },
+    items: [],
+    reviewPending: false
+  }
+}
+
+/** Chiến dịch trong nhóm không đổi theo khi sửa (đã chạy tin / đang đăng). */
+export function listingEditSkipped(group: ListingGroupInfo, scope: ListingEditScope): ListingGroupMember[] {
+  return scope === 'one' ? [] : group.members.filter(member => member.state !== 'editable')
+}
+
+/** Câu báo sau khi Lưu thay đổi (bản nháp, chờ anh duyệt). */
+export function listingUpdateMessage(result: ListingUpdateResult): { text: string; ok: boolean } {
+  const updated = result.campaigns.filter(item => item.result === 'updated').length
+  const created = result.campaigns.filter(item => item.result === 'created').length
+  const resumeFailed = result.campaigns.filter(item => item.result === 'updated' && item.reason).length
+  const skipped = result.campaigns.filter(item => item.result === 'locked' || item.result === 'busy')
+  const parts: string[] = []
+  if (updated) parts.push(`Đã lưu thay đổi cho ${updated} chiến dịch.`)
+  if (created) parts.push(`Đã thêm ${created} chiến dịch.`)
+  if (resumeFailed) parts.push(`${resumeFailed} chiến dịch chưa bật lại được, bấm Tiếp tục ở chiến dịch đó.`)
+  for (const item of skipped) parts.push(`${LISTING_SITE_LABELS[item.site]} không đổi: ${item.reason ?? ''}`.trim())
+  return { text: parts.join(' ') || 'Không có chiến dịch nào được sửa.', ok: updated + created > 0 }
 }
 
 export function newListingFormState(): ListingFormState {

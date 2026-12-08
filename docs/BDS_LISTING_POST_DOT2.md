@@ -11,7 +11,7 @@ Làm ngày 08/12/2026, theo [phương án](BDS_LISTING_POST_PLAN.md) mục 3.10�
 - Desktop chưa build / phát hành.
 - **Chưa đăng thật tin nào.** Trang kết quả sau khi bấm gửi của cả hai trang chưa từng thấy (mục 7).
 - Câu cho khách ở mục 5 là bản nháp, chờ anh duyệt.
-- Chưa làm: sửa một tin / cả nhóm chiến dịch trên form.
+- Sửa một tin / cả nhóm đã làm (mục 1a), chỉ kiểm bằng DB giả và form trong Chromium, chưa chạy trong app thật.
 
 ## 1. Đã làm
 
@@ -23,6 +23,22 @@ Làm ngày 08/12/2026, theo [phương án](BDS_LISTING_POST_PLAN.md) mục 3.10�
 | Lưu tin: chiến dịch tạo ở trạng thái tạm dừng, thêm data, rồi mới chuyển "chờ xử lý" khi `autoPost` bật (không để bộ lập lịch nhận chiến dịch trước khi có data) | `src/main/services/listingPostService.ts` |
 | Block `[engine] web_post_<trang>_*`: code ở `scripts/listing-post/blocks/` (`*.block.js` + script trang `*.page.js`), bộ sinh ghép rồi chèn vào DB | `scripts/build-v740-sql.cjs` |
 | DB (V740): hàm `aka_agent_web_post_org_enabled`, vá cổng claim (chiến dịch `web_post_*` theo `web_post.campaigns`, quét data giữ `web_scan.campaigns`), vá hạn mức (`web_post_*` mặc định 5 tin / ngày, trần 20, theo `web_post.campaigns.limits`), 8 mã lỗi + 11 chính sách (gồm NET01 riêng cho đăng tin), 6 block, `autoPost = true` | `migrations/migration_v740_listing_post_runner.sql` |
+
+### 1a. Sửa một tin / cả nhóm (phương án mục 3.8)
+
+| Phần | Chỗ |
+|---|---|
+| Nút **Sửa** ở danh sách chiến dịch mở form tin đã lưu rồi vào luôn bước sửa; form xem có thêm nút **Sửa tin** cạnh Nhân bản tin | `CampaignPanel.tsx`, `ListingPostFormModal.tsx` (`startEdit`, `startEditing`) |
+| Đọc nhóm (chiến dịch tạo cùng lúc, cùng `groupId`) và trạng thái từng chiến dịch: **sửa được** (dòng data còn chờ / tạm dừng), **không đổi** (đã chạy tin: dòng data đã xong, chiến dịch hoàn thành), **đang đăng** | IPC `listing-post:call` `group` → `getListingGroup`; `listingMemberState` ở `src/shared/listingPost.ts` |
+| Nhóm có từ 2 chiến dịch thì hỏi "Chỉ chiến dịch này" / "Cả nhóm (N chiến dịch)". Chiến dịch mở đã chạy tin mà còn chiến dịch khác sửa được thì hỏi sửa các chiến dịch còn lại; không còn gì sửa được thì báo lý do, giữ chế độ xem | `ListingPostFormModal.tsx` |
+| Sửa một: chỉ hiện trang của chiến dịch đó, không đổi tài khoản. Cả nhóm: chiến dịch đã có giữ tài khoản, chiến dịch không đổi hiện lý do ở dòng của trang, chọn được tài khoản cho trang chưa có trong nhóm (thêm chiến dịch vào nhóm). Không bỏ được chiến dịch khỏi nhóm ở đây (muốn bỏ thì xoá chiến dịch) | form + `updateListingPost` |
+| Lưu thay đổi: nội dung mới thành **một tin gốc mới** cùng nhóm; chiến dịch sửa được trỏ sang tin mới (tên, lịch, sửa riêng / cài đặt của trang, dòng data `listing:<mã mới>`), chiến dịch đã chạy tin giữ tin cũ (lịch sử đúng với tin đã đăng). Chiến dịch "chờ xử lý" được tạm dừng trước khi ghi (DB từ chối khi bộ lập lịch đang nhận ⇒ "đang đăng", bỏ qua) rồi bật lại; chiến dịch đang tạm dừng sửa xong vẫn tạm dừng. Tạm dừng xong mà tin vừa chạy xong thì không sửa, trả lại trạng thái cũ | IPC `update` → `updateListingPost`, `updateListingCampaign` |
+| Bấm Lưu lại khi tin chưa đổi dùng lại mã lần lưu: không tạo tin gốc / chiến dịch trùng | `createListingPost` theo `requestId` |
+| Đóng form sửa khi chưa lưu: hỏi bỏ thay đổi (không có Lưu nháp khi sửa) | form |
+
+Không cần đổi DB: dùng lệnh `create` của RPC V738 (cùng `groupId`), `aka_agent_set_desktop_campaign_status_v2` để tạm dừng / bật lại,
+`updateCampaign(..., requireEditReady)` (chỉ ghi khi chiến dịch đang tạm dừng). Dòng data chiến dịch đăng tin chèn thẳng nên không có khoá
+canonical, đổi `uid` được (đã đọc trigger `aka_agent_guard_canonical_campaign_input_payload` production 08/12).
 
 Block theo trang:
 
@@ -106,6 +122,14 @@ Lịch sử / ghi chú chiến dịch (tên mã, câu bước tiếp theo):
 - WP08 "Không tải được ảnh của tin lên trang: {lý do}" · "Kiểm tra ảnh của tin rồi bấm Tiếp tục"
 - Form (khi `autoPost` bật): "Tin sẽ được đăng lên trang theo lịch đã chọn khi app đang mở."
 
+Sửa tin (`LISTING_EDIT_TEXT` ở `src/shared/listingPost.ts`, câu trong form ở `ListingPostFormModal.tsx` / `listingFormModel.ts`):
+- Hỏi phạm vi: "Chiến dịch này thuộc nhóm N chiến dịch tạo cùng lúc. Sửa riêng chiến dịch này hay cả nhóm?" · nút "Chỉ chiến dịch này" / "Cả nhóm (N chiến dịch)"
+- Chiến dịch đã chạy tin: "Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó."
+- Đang đăng: "Chiến dịch đang đăng tin, chưa sửa được. Vui lòng thử lại sau."
+- Dải trên form: "Đang sửa riêng chiến dịch này. Các chiến dịch khác trong nhóm không đổi." / "Đang sửa cả nhóm: N chiến dịch đổi theo, K chiến dịch không đổi (xem phần Đăng lên đâu)."
+- Sau khi lưu: "Đã lưu thay đổi cho N chiến dịch. Đã thêm M chiến dịch. {Trang} không đổi: {lý do}"; bật lại không được: "K chiến dịch chưa bật lại được, bấm Tiếp tục ở chiến dịch đó."
+- Đóng khi chưa lưu: "Các thay đổi chưa lưu sẽ mất. Đóng form?" · "Bỏ thay đổi" / "Tiếp tục sửa"
+
 ## 6. Kiểm thử
 
 | Lệnh | Kiểm |
@@ -115,6 +139,8 @@ Lịch sử / ghi chú chiến dịch (tên mã, câu bước tiếp theo):
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 49: V740 trên PostgreSQL 17 (từ chối khi thiếu V738 / NET01 / thân khác bản đã đọc, apply, công tắc theo tổ chức, hạn mức 5 / 20 tách khỏi quét data, chính sách gồm NET01, gỡ (bỏ cả khoá NET01 của đăng tin) rồi apply lại) |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 54: V738 (thêm `autoPost` của RPC quyền) |
 | `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 7: block thật trong Electron trên trang giả (mục 3) |
+| `node scripts/listing-post/edit-smoke.cjs` | 14: sửa một / cả nhóm bằng dịch vụ thật trên DB giả (không đụng chiến dịch khác, bỏ qua chiến dịch đã chạy / đang đăng, thứ tự tạm dừng → ghi → bật lại, dòng data trỏ tin mới, thêm trang, Lưu lại không trùng, từ chối đổi tài khoản, giờ hẹn) |
+| `node scripts/listing-post/run-form-ui-smoke.cjs` | 7 nhóm: form thật trong Chromium với IPC giả, nhóm 7 là sửa tin (hỏi phạm vi, khoá trang đã chạy tin, Lưu thay đổi, sửa một chỉ hiện trang đó, đóng khi chưa lưu, tin đã chạy thì giữ chế độ xem) |
 
 Thân claim / hạn mức của V740 dựng từ `pg_get_functiondef` production đọc 08/12/2026 (`scripts/fixtures/listing-post/v740-live-20261208.json`);
 migration dừng nếu thân đang chạy khác bản đó (một migration khác đã thay claim / hạn mức thì sinh lại V740 từ thân mới).
@@ -129,7 +155,8 @@ migration dừng nếu thân đang chạy khác bản đó (một migration khá
 - Batdongsan địa chỉ theo bản mới sau sáp nhập (bật nút chuyển, chọn phường mới) và hộp gợi ý phường mới sau khi xác nhận: chưa thử trên trang thật.
 - Nhà Tốt tên đường: lấy gợi ý đầu khớp tên đường, chưa ưu tiên gợi ý cùng phường của tin.
 - Chạy nguyên block trong app Desktop với tài khoản thật: cần V738 + V740 có trên DB (app đọc block từ DB).
-- Sửa một tin / cả nhóm chiến dịch trên form.
+- Sửa tin: tin bị trang từ chối (WP04) cũng tính là đã chạy (dòng data đã xong) nên không sửa được, muốn đăng lại thì Nhân bản tin. Sửa không đổi
+  tin đã lên trang (batdongsan tính phí từ lần sửa thứ 4). Chưa chạy trong app thật.
 
 ## 8. Thứ tự đưa lên
 

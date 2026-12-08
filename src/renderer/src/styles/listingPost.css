@@ -73,6 +73,13 @@
   flex: 1;
 }
 
+/* Sửa tin: dòng phạm vi + mỗi chiến dịch không đổi một dòng. */
+.listing-banner-edit {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
 .listing-section {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
