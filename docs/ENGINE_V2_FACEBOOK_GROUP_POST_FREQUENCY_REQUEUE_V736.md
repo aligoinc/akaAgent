@@ -1,6 +1,6 @@
 # V736: đăng nhóm bị Facebook từ chối vì giới hạn tần suất (FB02): data và nhóm chia sẻ kèm về hàng đợi
 
-**Tình trạng:** chưa apply, chưa merge. Nhánh `claude/fb-error-42392-unk01-2be512`.
+**Tình trạng:** đã apply akachat 11:10:02 VN 08/12/2026 theo yêu cầu ("Mở PR và apply"; sổ `20261208041002`, md5 sổ = file `2a202937…`, không apply lại; dòng chính sách 596; [biên nhận](../migrations/snapshots/engine-facebook-v736/apply-receipt.json)). PR [#953](https://github.com/aligoinc/akaAgent/pull/953) vào `dev_3`, chưa merge.
 
 Câu 42392 của hộp thư lỗi (UNK01 ở bước `share_post` của đăng nhóm: "Không xác nhận được bài đã đăng vào nhóm chia sẻ kèm"). Anh chốt 08/12/2026 qua hộp chọn: "Cả hai về hàng đợi, điều kiện chặt".
 
