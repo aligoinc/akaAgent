@@ -116,7 +116,7 @@ import { webScanSleepSeconds } from '../engineAdapters/web/desktopWebRunner'
 import { runWebScanTarget, WEB_SCAN_BLOCK_NAMES, type WebBlockRun } from '../engineAdapters/web/webScanTarget'
 import { runListingPostTarget } from '../engineAdapters/web/listingPostTarget'
 import { askListingCaptcha } from './listingCaptchaPrompt'
-import { getListingPost, getListingSiteSpecs } from '../data/repositories/listingPostRepository'
+import { addListingReview, getListingPost, getListingSiteSpecs } from '../data/repositories/listingPostRepository'
 import { LISTING_POST_ACTION_NAMES, LISTING_POST_DEFAULT_LIMITS, LISTING_SITE_LABELS, getListingSiteByActionId, type ListingCampaignSettings, type ListingPhoto, type ListingSite,
   type ListingSiteSpec } from '../../shared/listingPost'
 import { LISTING_POST_BLOCK_NAMES, parseListingCampaignSettings } from '../../shared/listingPostRun'
@@ -6299,6 +6299,8 @@ export class CampaignScheduler {
       actionCode: campaign.actionId,
       actionName: LISTING_POST_ACTION_NAMES[site],
       askCaptcha: (request, signal) => askListingCaptcha({ ...request, campaignId: campaign.id, campaignName: campaign.name, accountName: account.name }, signal),
+      trackReview: posted => addListingReview({ accountId: account.id, campaignId: campaign.id, listingPostId: posted.listingPostId, site,
+        listingId: posted.listingId, title: posted.title, link: posted.link, siteStatus: posted.siteStatus, status: posted.unpaid ? 'unpaid' : undefined }),
       loadListing: async id => {
         const stored = await getListingPost(id)
         return stored ? { id: stored.id, draft: stored.draft, media: stored.media } : null

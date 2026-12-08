@@ -32,7 +32,7 @@ const NAMES = {
 function loadShared() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'build-v738-'))
   try {
-    buildSync({ stdin: { contents: `export * from './src/shared/listingPost'`, resolveDir: ROOT }, outfile: path.join(tmp, 'm.cjs'), bundle: true, platform: 'node', logLevel: 'silent' })
+    buildSync({ stdin: { contents: `export * from './src/shared/listingPost'\nexport * from './src/shared/listingPostReview'`, resolveDir: ROOT }, outfile: path.join(tmp, 'm.cjs'), bundle: true, platform: 'node', logLevel: 'silent' })
     return require(path.join(tmp, 'm.cjs'))
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -50,6 +50,12 @@ const json = value => JSON.stringify(value)
 const prompt = name => fs.readFileSync(path.join(ROOT, 'scripts/listing-post/prompts', name), 'utf8').trim()
 
 const SITE_CHECK = `web_site IS NULL OR web_site IN (${SITES.map(quote).join(', ')})`
+// Theo dõi trạng thái duyệt (đợt 3): trạng thái, lịch đọc lại lấy từ src/shared/listingPostReview.ts.
+const REVIEW_STATUSES = m.LISTING_REVIEW_STATUSES.map(quote).join(', ')
+const REVIEW_FINAL = m.LISTING_REVIEW_FINAL.map(quote).join(', ')
+const REVIEW_SITES = m.LISTING_REVIEW_SITES.map(quote).join(', ')
+const REVIEW_DELAYS = m.LISTING_REVIEW_DELAYS_MINUTES.join(',')
+const REVIEW_MAX_DAYS = m.LISTING_REVIEW_MAX_DAYS
 const ACTION_IDS = SITES.map(site => m.listingPostActionId(site))
 const SETTING_VALUE = json({ organizationIds: [1], limits: m.LISTING_POST_DEFAULT_LIMITS })
 const SPECS = SITES.filter(site => m.DEFAULT_LISTING_SITE_SPECS[site]).map(site => m.DEFAULT_LISTING_SITE_SPECS[site])
@@ -162,6 +168,15 @@ DECLARE
   v_draft uuid;
   v_listing jsonb;
   v_media jsonb;
+  v_review private.auto_listing_post_reviews%ROWTYPE;
+  v_account bigint;
+  v_campaign bigint;
+  v_site text;
+  v_listing_id text;
+  v_status text;
+  v_link text;
+  v_ids bigint[];
+  v_prev text;
 BEGIN
   IF coalesce(v_staff, 0) <= 0 THEN RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'listing_post_no_session'; END IF;
   SELECT organization_id INTO v_org FROM public.org_staff WHERE id = v_staff AND is_active IS TRUE AND deleted_at IS NULL;
@@ -255,6 +270,97 @@ BEGIN
     RETURN jsonb_build_object('ok', true, 'deleted', FOUND);
   END IF;
 
+
+  -- Trạng thái duyệt (đợt 3). review_add: bộ chạy ghi tin vừa gửi (tài khoản + chiến dịch của chính nhân viên); review_due: tin tới lượt đọc lại;
+  -- review_save: kết quả đọc Quản lý tin của trang (error = không đọc được, đọc lại theo lịch); review_list: theo chiến dịch (form, tab kết quả).
+  IF p_action = 'review_add' THEN
+    BEGIN
+      v_account := (v_payload->>'accountId')::bigint;
+      v_campaign := (v_payload->>'campaignId')::bigint;
+      v_id := nullif(v_payload->>'listingPostId', '')::bigint;
+    EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END;
+    v_site := v_payload->>'site';
+    v_listing_id := btrim(coalesce(v_payload->>'listingId', ''));
+    v_status := coalesce(nullif(v_payload->>'status', ''), 'pending');
+    v_link := nullif(btrim(coalesce(v_payload->>'link', '')), '');
+    IF v_site IS NULL OR v_site NOT IN (${REVIEW_SITES}) OR v_listing_id !~ '^[0-9A-Za-z_-]{1,40}$' OR v_status NOT IN (${REVIEW_STATUSES})
+       OR (v_link IS NOT NULL AND (v_link !~ '^https://' OR length(v_link) > 500)) THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.auto_accounts a WHERE a.id = v_account AND a.staff_id = v_staff AND a.flatform_type = 'web' AND a.web_site = v_site
+                     AND a.is_delete IS NOT TRUE)
+       OR NOT EXISTS (SELECT 1 FROM public.auto_campaigns c WHERE c.id = v_campaign AND c.staff_id = v_staff AND c.account_id = v_account
+                        AND c.action_id = 'web_post_' || v_site) THEN
+      RETURN jsonb_build_object('ok', false, 'reason', 'not_found');
+    END IF;
+    INSERT INTO private.auto_listing_post_reviews (organization_id, staff_id, account_id, campaign_id, listing_post_id, site, site_listing_id, title, link,
+      status, site_status, next_check_at)
+    VALUES (v_org, v_staff, v_account, v_campaign, v_id, v_site, v_listing_id, left(coalesce(v_payload->>'title', ''), 300), v_link, v_status,
+      nullif(left(btrim(coalesce(v_payload->>'siteStatus', '')), 120), ''), private.aka_agent_listing_review_next(0, clock_timestamp(), v_status))
+    ON CONFLICT (account_id, site, site_listing_id) DO NOTHING
+    RETURNING id INTO v_id;
+    IF v_id IS NULL THEN
+      SELECT id INTO v_id FROM private.auto_listing_post_reviews WHERE account_id = v_account AND site = v_site AND site_listing_id = v_listing_id;
+      RETURN jsonb_build_object('ok', true, 'id', v_id, 'existing', true);
+    END IF;
+    RETURN jsonb_build_object('ok', true, 'id', v_id, 'existing', false);
+  END IF;
+
+  IF p_action = 'review_due' THEN
+    -- Tài khoản đã xoá / không còn của nhân viên: thôi theo dõi.
+    UPDATE private.auto_listing_post_reviews r SET next_check_at = NULL, last_error = 'Tài khoản đã xoá', updated_at = clock_timestamp()
+     WHERE r.staff_id = v_staff AND r.next_check_at <= clock_timestamp()
+       AND NOT EXISTS (SELECT 1 FROM public.auto_accounts a WHERE a.id = r.account_id AND a.staff_id = v_staff AND a.is_delete IS NOT TRUE);
+    RETURN jsonb_build_object('ok', true,
+      'items', coalesce((SELECT jsonb_agg(private.aka_agent_listing_review_json(r) ORDER BY r.next_check_at, r.id)
+        FROM private.auto_listing_post_reviews r WHERE r.id IN (SELECT x.id FROM private.auto_listing_post_reviews x
+          WHERE x.staff_id = v_staff AND x.next_check_at <= clock_timestamp() ORDER BY x.next_check_at, x.id LIMIT 30)), '[]'::jsonb),
+      'nextAt', (SELECT min(x.next_check_at) FROM private.auto_listing_post_reviews x WHERE x.staff_id = v_staff AND x.next_check_at > clock_timestamp()));
+  END IF;
+
+  IF p_action = 'review_save' THEN
+    BEGIN
+      v_id := (v_payload->>'id')::bigint;
+    EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN v_id := NULL;
+    END;
+    SELECT * INTO v_review FROM private.auto_listing_post_reviews WHERE id = v_id AND staff_id = v_staff FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'reason', 'not_found'); END IF;
+    IF nullif(btrim(coalesce(v_payload->>'error', '')), '') IS NOT NULL THEN
+      UPDATE private.auto_listing_post_reviews SET check_count = check_count + 1, checked_at = clock_timestamp(),
+        last_error = left(btrim(v_payload->>'error'), 300), next_check_at = private.aka_agent_listing_review_next(check_count + 1, posted_at, status),
+        updated_at = clock_timestamp()
+      WHERE id = v_id RETURNING * INTO v_review;
+      RETURN jsonb_build_object('ok', true, 'changed', false, 'status', v_review.status, 'nextCheckAt', v_review.next_check_at);
+    END IF;
+    v_status := v_payload->>'status';
+    v_link := nullif(btrim(coalesce(v_payload->>'link', '')), '');
+    IF v_status IS NULL OR v_status NOT IN (${REVIEW_STATUSES}) OR (v_link IS NOT NULL AND (v_link !~ '^https://' OR length(v_link) > 500)) THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END IF;
+    v_prev := v_review.status;
+    UPDATE private.auto_listing_post_reviews SET status = v_status,
+      site_status = nullif(left(btrim(coalesce(v_payload->>'siteStatus', '')), 120), ''),
+      reason = nullif(left(btrim(coalesce(v_payload->>'reason', '')), 500), ''),
+      link = coalesce(v_link, link), check_count = check_count + 1, checked_at = clock_timestamp(), last_error = NULL,
+      changed_at = CASE WHEN v_status IS DISTINCT FROM v_review.status THEN clock_timestamp() ELSE changed_at END,
+      next_check_at = private.aka_agent_listing_review_next(check_count + 1, posted_at, v_status), updated_at = clock_timestamp()
+    WHERE id = v_id RETURNING * INTO v_review;
+    RETURN jsonb_build_object('ok', true, 'changed', v_status IS DISTINCT FROM v_prev, 'previous', v_prev, 'item', private.aka_agent_listing_review_json(v_review));
+  END IF;
+
+  IF p_action = 'review_list' THEN
+    IF jsonb_typeof(v_payload->'campaignIds') IS DISTINCT FROM 'array' OR jsonb_array_length(v_payload->'campaignIds') > 50 THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END IF;
+    BEGIN
+      SELECT array_agg(x::bigint) INTO v_ids FROM jsonb_array_elements_text(v_payload->'campaignIds') x;
+    EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END;
+    RETURN jsonb_build_object('ok', true, 'items', coalesce((SELECT jsonb_agg(private.aka_agent_listing_review_json(r) ORDER BY r.id)
+      FROM private.auto_listing_post_reviews r WHERE r.staff_id = v_staff AND r.campaign_id = ANY (coalesce(v_ids, '{}'))), '[]'::jsonb));
+  END IF;
+
   RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_action';
 END
 $fn$;
@@ -276,7 +382,8 @@ ${ledgerGuard(NAMES.p2, 'V738 p2')}
     RAISE EXCEPTION 'V738 p2: chưa apply p1';
   END IF;
   IF to_regprocedure('private.aka_agent_staff_scope_for_request()') IS NULL THEN RAISE EXCEPTION 'V738 p2: thiếu private.aka_agent_staff_scope_for_request()'; END IF;
-  IF to_regclass('private.auto_listing_posts') IS NOT NULL OR to_regprocedure('public.aka_agent_listing_post_v1(text,jsonb)') IS NOT NULL
+  IF to_regclass('private.auto_listing_posts') IS NOT NULL OR to_regclass('private.auto_listing_post_reviews') IS NOT NULL
+     OR to_regprocedure('public.aka_agent_listing_post_v1(text,jsonb)') IS NOT NULL
      OR EXISTS (SELECT 1 FROM public.auto_system_settings WHERE key = 'web_post.campaigns')
      OR EXISTS (SELECT 1 FROM public.auto_campaign_actions WHERE id LIKE 'web\\_post\\_%')
      OR EXISTS (SELECT 1 FROM public.auto_account_actions WHERE code LIKE 'web\\_post\\_%')
@@ -329,17 +436,67 @@ CREATE TABLE private.auto_listing_post_drafts (
 );
 CREATE INDEX idx_auto_listing_post_drafts_staff ON private.auto_listing_post_drafts (staff_id, updated_at DESC);
 
+-- Trạng thái duyệt của tin đã gửi lên từng trang (đợt 3): Desktop đọc Quản lý tin của trang theo lịch (src/main/services/listingReviewWatcher.ts),
+-- mỗi tin một dòng theo (tài khoản, trang, mã tin của trang). next_check_at trống = thôi đọc lại (trạng thái kết thúc / quá ${REVIEW_MAX_DAYS} ngày / tài khoản đã xoá).
+CREATE TABLE private.auto_listing_post_reviews (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  organization_id bigint NOT NULL,
+  staff_id bigint NOT NULL,
+  account_id bigint NOT NULL,
+  campaign_id bigint NOT NULL,
+  listing_post_id bigint,
+  site text NOT NULL CHECK (site IN (${REVIEW_SITES})),
+  site_listing_id text NOT NULL CHECK (site_listing_id ~ '^[0-9A-Za-z_-]{1,40}$'),
+  title text NOT NULL DEFAULT '' CHECK (length(title) <= 300),
+  link text CHECK (link IS NULL OR (length(link) <= 500 AND link ~ '^https://')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN (${REVIEW_STATUSES})),
+  site_status text CHECK (site_status IS NULL OR length(site_status) <= 120),
+  reason text CHECK (reason IS NULL OR length(reason) <= 500),
+  check_count integer NOT NULL DEFAULT 0 CHECK (check_count >= 0),
+  last_error text CHECK (last_error IS NULL OR length(last_error) <= 300),
+  posted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  checked_at timestamptz,
+  changed_at timestamptz,
+  next_check_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (account_id, site, site_listing_id)
+);
+CREATE INDEX idx_auto_listing_post_reviews_due ON private.auto_listing_post_reviews (staff_id, next_check_at) WHERE next_check_at IS NOT NULL;
+CREATE INDEX idx_auto_listing_post_reviews_campaign ON private.auto_listing_post_reviews (campaign_id);
+
+-- Lần đọc lại kế tiếp: giãn dần theo số lần đã đọc (phút: ${REVIEW_DELAYS}), thôi khi trạng thái kết thúc hoặc quá ${REVIEW_MAX_DAYS} ngày từ lúc đăng.
+CREATE FUNCTION private.aka_agent_listing_review_next(p_check_count integer, p_posted_at timestamptz, p_status text)
+RETURNS timestamptz LANGUAGE sql VOLATILE SET search_path = pg_catalog AS $fn$
+  SELECT CASE
+    WHEN p_status IN (${REVIEW_FINAL}) THEN NULL
+    WHEN clock_timestamp() >= p_posted_at + interval '${REVIEW_MAX_DAYS} days' THEN NULL
+    ELSE clock_timestamp() + make_interval(mins => (ARRAY[${REVIEW_DELAYS}])[least(greatest(coalesce(p_check_count, 0), 0), ${m.LISTING_REVIEW_DELAYS_MINUTES.length - 1}) + 1])
+  END
+$fn$;
+
+CREATE FUNCTION private.aka_agent_listing_review_json(r private.auto_listing_post_reviews)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog AS $fn$
+  SELECT jsonb_build_object('id', r.id, 'accountId', r.account_id, 'campaignId', r.campaign_id, 'listingPostId', r.listing_post_id, 'site', r.site,
+    'listingId', r.site_listing_id, 'title', r.title, 'link', r.link, 'status', r.status, 'siteStatus', r.site_status, 'reason', r.reason,
+    'checkCount', r.check_count, 'lastError', r.last_error, 'postedAt', r.posted_at, 'checkedAt', r.checked_at, 'changedAt', r.changed_at,
+    'nextCheckAt', r.next_check_at)
+$fn$;
+
 ALTER TABLE private.auto_listing_posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.auto_listing_site_specs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.auto_listing_post_drafts ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts FROM PUBLIC;
+ALTER TABLE private.auto_listing_post_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts, private.auto_listing_post_reviews FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.aka_agent_listing_review_next(integer, timestamptz, text), private.aka_agent_listing_review_json(private.auto_listing_post_reviews) FROM PUBLIC;
 DO $grants$
 DECLARE r text;
 BEGIN
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'aka_agent_desktop', 'aka_agent_chat_api'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-      EXECUTE format('REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts FROM %I', r);
-      EXECUTE format('REVOKE ALL ON SEQUENCE private.auto_listing_posts_id_seq FROM %I', r);
+      EXECUTE format('REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts, private.auto_listing_post_reviews FROM %I', r);
+      EXECUTE format('REVOKE ALL ON SEQUENCE private.auto_listing_posts_id_seq, private.auto_listing_post_reviews_id_seq FROM %I', r);
+      EXECUTE format('REVOKE ALL ON FUNCTION private.aka_agent_listing_review_next(integer, timestamptz, text), private.aka_agent_listing_review_json(private.auto_listing_post_reviews) FROM %I', r);
     END IF;
   END LOOP;
 END $grants$;
@@ -389,7 +546,9 @@ BEGIN
      OR has_function_privilege('anon', 'public.aka_agent_listing_post_v1(text,jsonb)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.aka_agent_listing_post_v1(text,jsonb)', 'EXECUTE')
      OR has_table_privilege('aka_agent_desktop', 'private.auto_listing_posts', 'SELECT')
-     OR has_table_privilege('anon', 'private.auto_listing_posts', 'SELECT') THEN
+     OR has_table_privilege('anon', 'private.auto_listing_posts', 'SELECT')
+     OR has_table_privilege('aka_agent_desktop', 'private.auto_listing_post_reviews', 'SELECT')
+     OR has_function_privilege('aka_agent_desktop', 'private.aka_agent_listing_review_next(integer,timestamptz,text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'V738 p2 postflight: quyền';
   END IF;
 ${SPECS.map(spec => `  IF (SELECT md5(spec::text) FROM private.auto_listing_site_specs WHERE site = ${quote(spec.site)}) IS DISTINCT FROM md5(${dollar('spec', json(spec))}::jsonb::text) THEN
@@ -415,6 +574,9 @@ DELETE FROM public.auto_campaign_actions WHERE id LIKE 'web\\_post\\_%';
 DELETE FROM public.auto_account_actions WHERE code LIKE 'web\\_post\\_%';
 DELETE FROM public.auto_system_settings WHERE key = 'web_post.campaigns';
 DROP FUNCTION IF EXISTS public.aka_agent_listing_post_v1(text, jsonb);
+DROP FUNCTION IF EXISTS private.aka_agent_listing_review_json(private.auto_listing_post_reviews);
+DROP FUNCTION IF EXISTS private.aka_agent_listing_review_next(integer, timestamptz, text);
+DROP TABLE IF EXISTS private.auto_listing_post_reviews;
 DROP TABLE IF EXISTS private.auto_listing_post_drafts;
 DROP TABLE IF EXISTS private.auto_listing_site_specs;
 DROP TABLE IF EXISTS private.auto_listing_posts;

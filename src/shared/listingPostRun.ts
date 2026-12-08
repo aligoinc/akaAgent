@@ -127,7 +127,7 @@ const TYPED_KEYS: Readonly<Partial<Record<ListingSite, Record<string, 'number' |
   muaban: { title: 'text', description: 'text', houseNumber: 'text', floors: 'int', livingArea: 'number', landArea: 'number', landAreaRent: 'number',
     width: 'number', length: 'number', price: 'money', bedrooms: 'int', bathrooms: 'int', roadWidth: 'number' }
 }
-const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: '.', alonhadat: '.', cafeland: '.', guland: '.', muaban: ',' }
+const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: ',', alonhadat: '.', cafeland: '.', guland: '.', muaban: ',' }
 
 /** Đổi tin gốc (+ phần sửa riêng của trang, cài đặt đăng) thành dữ liệu cho block của trang. */
 export function buildListingPostRunInput(

@@ -458,6 +458,17 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
                 <div key={site} className="listing-site-pick" data-site={site}>
                   <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
                   <span className="listing-muted">{accountName(member.accountId)}: không đổi. {member.reason}</span>
+                  {member.review ? (
+                    <span className="listing-review" data-status={member.review.status}>
+                      Trên {LISTING_SITE_LABELS[site]}: {member.review.label}
+                      {member.review.reason ? ` (${member.review.reason})` : ''}
+                      {member.review.link ? (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.open(member.review!.link!, '_blank', 'noopener')}>
+                          <ExternalLink size={14} /> Xem tin
+                        </button>
+                      ) : null}
+                    </span>
+                  ) : null}
                 </div>
               )
             }

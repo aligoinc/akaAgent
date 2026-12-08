@@ -168,22 +168,35 @@ function mbHook() {
     return send.apply(this, arguments);
   };
 }
-// Hàng "Tin miễn phí" của bước 2 và nút Tiếp tục cạnh dòng "Tổng cộng".
+// Bước 2 "Chọn dịch vụ". Hai giao diện: cũ (.name, .total-value, nút Tiếp tục bị khoá tới khi chọn) và buy-service-v2 (đọc 08/12/2026 khi đăng
+// thật: tên dịch vụ span.title, ô chọn là ảnh /icons/form/radio-*.svg (đang chọn: radio-active-*), tổng ở span.label "Tổng cộng:" + span.amount,
+// nút Tiếp tục luôn bấm được, nên "đã chọn" xét theo ảnh ô chọn).
+function mbNames() { return Array.from(document.querySelectorAll('.name, span.title')).filter(visible); }
 function mbFreeRow() {
-  const name = Array.from(document.querySelectorAll('.name')).find(el => visible(el) && fold(el.textContent) === 'tin mien phi');
+  const name = mbNames().find(el => fold(el.textContent) === 'tin mien phi');
   if (!name) return null;
   let row = name;
   for (let i = 0; i < 6 && row.parentElement; i++) {
     row = row.parentElement;
-    if (/\d\s*đ/.test(row.innerText || '') && row.querySelectorAll('.name').length === 1) return row;
+    if (/\d\s*đ/.test(row.innerText || '') && row.querySelectorAll('.name, span.title').length === 1) return row;
   }
   return null;
 }
-function mbTotal() { const el = document.querySelector('.total-value'); return el ? parseMoney(el.textContent) : null; }
+// Hàng đã được chọn chưa: null khi giao diện không có ảnh ô chọn (giao diện cũ: xét nút Tiếp tục).
+function mbRowChosen(row) {
+  const radio = row && row.querySelector('img[src*="/radio"]');
+  return radio ? /radio-active/.test(radio.getAttribute('src') || '') : null;
+}
+function mbTotalEl() {
+  const old = document.querySelector('.total-value');
+  if (old) return old;
+  const label = Array.from(document.querySelectorAll('span.label')).find(el => visible(el) && /^tong cong:?$/.test(fold(el.textContent)));
+  return label && label.parentElement ? label.parentElement.querySelector('.amount') : null;
+}
+function mbTotal() { const el = mbTotalEl(); return el ? parseMoney(el.textContent) : null; }
 function mbStep2Button() {
-  const total = document.querySelector('.total-value');
-  let box = total;
-  for (let i = 0; i < 4 && box; i++) {
+  let box = mbTotalEl();
+  for (let i = 0; i < 6 && box; i++) {
     box = box.parentElement;
     const btn = box && Array.from(box.querySelectorAll('button')).find(b => fold(b.textContent) === 'tiep tuc');
     if (btn) return btn;

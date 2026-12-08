@@ -17,7 +17,8 @@ BEGIN
     RAISE EXCEPTION 'V738 p2: chưa apply p1';
   END IF;
   IF to_regprocedure('private.aka_agent_staff_scope_for_request()') IS NULL THEN RAISE EXCEPTION 'V738 p2: thiếu private.aka_agent_staff_scope_for_request()'; END IF;
-  IF to_regclass('private.auto_listing_posts') IS NOT NULL OR to_regprocedure('public.aka_agent_listing_post_v1(text,jsonb)') IS NOT NULL
+  IF to_regclass('private.auto_listing_posts') IS NOT NULL OR to_regclass('private.auto_listing_post_reviews') IS NOT NULL
+     OR to_regprocedure('public.aka_agent_listing_post_v1(text,jsonb)') IS NOT NULL
      OR EXISTS (SELECT 1 FROM public.auto_system_settings WHERE key = 'web_post.campaigns')
      OR EXISTS (SELECT 1 FROM public.auto_campaign_actions WHERE id LIKE 'web\_post\_%')
      OR EXISTS (SELECT 1 FROM public.auto_account_actions WHERE code LIKE 'web\_post\_%')
@@ -70,17 +71,67 @@ CREATE TABLE private.auto_listing_post_drafts (
 );
 CREATE INDEX idx_auto_listing_post_drafts_staff ON private.auto_listing_post_drafts (staff_id, updated_at DESC);
 
+-- Trạng thái duyệt của tin đã gửi lên từng trang (đợt 3): Desktop đọc Quản lý tin của trang theo lịch (src/main/services/listingReviewWatcher.ts),
+-- mỗi tin một dòng theo (tài khoản, trang, mã tin của trang). next_check_at trống = thôi đọc lại (trạng thái kết thúc / quá 7 ngày / tài khoản đã xoá).
+CREATE TABLE private.auto_listing_post_reviews (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  organization_id bigint NOT NULL,
+  staff_id bigint NOT NULL,
+  account_id bigint NOT NULL,
+  campaign_id bigint NOT NULL,
+  listing_post_id bigint,
+  site text NOT NULL CHECK (site IN ('batdongsan', 'nhatot', 'cafeland', 'muaban', 'guland')),
+  site_listing_id text NOT NULL CHECK (site_listing_id ~ '^[0-9A-Za-z_-]{1,40}$'),
+  title text NOT NULL DEFAULT '' CHECK (length(title) <= 300),
+  link text CHECK (link IS NULL OR (length(link) <= 500 AND link ~ '^https://')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'shown', 'rejected', 'hidden', 'expired', 'unpaid', 'deleted', 'missing')),
+  site_status text CHECK (site_status IS NULL OR length(site_status) <= 120),
+  reason text CHECK (reason IS NULL OR length(reason) <= 500),
+  check_count integer NOT NULL DEFAULT 0 CHECK (check_count >= 0),
+  last_error text CHECK (last_error IS NULL OR length(last_error) <= 300),
+  posted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  checked_at timestamptz,
+  changed_at timestamptz,
+  next_check_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (account_id, site, site_listing_id)
+);
+CREATE INDEX idx_auto_listing_post_reviews_due ON private.auto_listing_post_reviews (staff_id, next_check_at) WHERE next_check_at IS NOT NULL;
+CREATE INDEX idx_auto_listing_post_reviews_campaign ON private.auto_listing_post_reviews (campaign_id);
+
+-- Lần đọc lại kế tiếp: giãn dần theo số lần đã đọc (phút: 10,30,60,120,240,480,720), thôi khi trạng thái kết thúc hoặc quá 7 ngày từ lúc đăng.
+CREATE FUNCTION private.aka_agent_listing_review_next(p_check_count integer, p_posted_at timestamptz, p_status text)
+RETURNS timestamptz LANGUAGE sql VOLATILE SET search_path = pg_catalog AS $fn$
+  SELECT CASE
+    WHEN p_status IN ('shown', 'rejected', 'hidden', 'expired', 'deleted') THEN NULL
+    WHEN clock_timestamp() >= p_posted_at + interval '7 days' THEN NULL
+    ELSE clock_timestamp() + make_interval(mins => (ARRAY[10,30,60,120,240,480,720])[least(greatest(coalesce(p_check_count, 0), 0), 6) + 1])
+  END
+$fn$;
+
+CREATE FUNCTION private.aka_agent_listing_review_json(r private.auto_listing_post_reviews)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog AS $fn$
+  SELECT jsonb_build_object('id', r.id, 'accountId', r.account_id, 'campaignId', r.campaign_id, 'listingPostId', r.listing_post_id, 'site', r.site,
+    'listingId', r.site_listing_id, 'title', r.title, 'link', r.link, 'status', r.status, 'siteStatus', r.site_status, 'reason', r.reason,
+    'checkCount', r.check_count, 'lastError', r.last_error, 'postedAt', r.posted_at, 'checkedAt', r.checked_at, 'changedAt', r.changed_at,
+    'nextCheckAt', r.next_check_at)
+$fn$;
+
 ALTER TABLE private.auto_listing_posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.auto_listing_site_specs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.auto_listing_post_drafts ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts FROM PUBLIC;
+ALTER TABLE private.auto_listing_post_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts, private.auto_listing_post_reviews FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.aka_agent_listing_review_next(integer, timestamptz, text), private.aka_agent_listing_review_json(private.auto_listing_post_reviews) FROM PUBLIC;
 DO $grants$
 DECLARE r text;
 BEGIN
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'aka_agent_desktop', 'aka_agent_chat_api'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-      EXECUTE format('REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts FROM %I', r);
-      EXECUTE format('REVOKE ALL ON SEQUENCE private.auto_listing_posts_id_seq FROM %I', r);
+      EXECUTE format('REVOKE ALL ON TABLE private.auto_listing_posts, private.auto_listing_site_specs, private.auto_listing_post_drafts, private.auto_listing_post_reviews FROM %I', r);
+      EXECUTE format('REVOKE ALL ON SEQUENCE private.auto_listing_posts_id_seq, private.auto_listing_post_reviews_id_seq FROM %I', r);
+      EXECUTE format('REVOKE ALL ON FUNCTION private.aka_agent_listing_review_next(integer, timestamptz, text), private.aka_agent_listing_review_json(private.auto_listing_post_reviews) FROM %I', r);
     END IF;
   END LOOP;
 END $grants$;
@@ -109,6 +160,15 @@ DECLARE
   v_draft uuid;
   v_listing jsonb;
   v_media jsonb;
+  v_review private.auto_listing_post_reviews%ROWTYPE;
+  v_account bigint;
+  v_campaign bigint;
+  v_site text;
+  v_listing_id text;
+  v_status text;
+  v_link text;
+  v_ids bigint[];
+  v_prev text;
 BEGIN
   IF coalesce(v_staff, 0) <= 0 THEN RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'listing_post_no_session'; END IF;
   SELECT organization_id INTO v_org FROM public.org_staff WHERE id = v_staff AND is_active IS TRUE AND deleted_at IS NULL;
@@ -200,6 +260,97 @@ BEGIN
     END;
     DELETE FROM private.auto_listing_post_drafts WHERE id = v_draft AND staff_id = v_staff;
     RETURN jsonb_build_object('ok', true, 'deleted', FOUND);
+  END IF;
+
+
+  -- Trạng thái duyệt (đợt 3). review_add: bộ chạy ghi tin vừa gửi (tài khoản + chiến dịch của chính nhân viên); review_due: tin tới lượt đọc lại;
+  -- review_save: kết quả đọc Quản lý tin của trang (error = không đọc được, đọc lại theo lịch); review_list: theo chiến dịch (form, tab kết quả).
+  IF p_action = 'review_add' THEN
+    BEGIN
+      v_account := (v_payload->>'accountId')::bigint;
+      v_campaign := (v_payload->>'campaignId')::bigint;
+      v_id := nullif(v_payload->>'listingPostId', '')::bigint;
+    EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END;
+    v_site := v_payload->>'site';
+    v_listing_id := btrim(coalesce(v_payload->>'listingId', ''));
+    v_status := coalesce(nullif(v_payload->>'status', ''), 'pending');
+    v_link := nullif(btrim(coalesce(v_payload->>'link', '')), '');
+    IF v_site IS NULL OR v_site NOT IN ('batdongsan', 'nhatot', 'cafeland', 'muaban', 'guland') OR v_listing_id !~ '^[0-9A-Za-z_-]{1,40}$' OR v_status NOT IN ('pending', 'approved', 'shown', 'rejected', 'hidden', 'expired', 'unpaid', 'deleted', 'missing')
+       OR (v_link IS NOT NULL AND (v_link !~ '^https://' OR length(v_link) > 500)) THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.auto_accounts a WHERE a.id = v_account AND a.staff_id = v_staff AND a.flatform_type = 'web' AND a.web_site = v_site
+                     AND a.is_delete IS NOT TRUE)
+       OR NOT EXISTS (SELECT 1 FROM public.auto_campaigns c WHERE c.id = v_campaign AND c.staff_id = v_staff AND c.account_id = v_account
+                        AND c.action_id = 'web_post_' || v_site) THEN
+      RETURN jsonb_build_object('ok', false, 'reason', 'not_found');
+    END IF;
+    INSERT INTO private.auto_listing_post_reviews (organization_id, staff_id, account_id, campaign_id, listing_post_id, site, site_listing_id, title, link,
+      status, site_status, next_check_at)
+    VALUES (v_org, v_staff, v_account, v_campaign, v_id, v_site, v_listing_id, left(coalesce(v_payload->>'title', ''), 300), v_link, v_status,
+      nullif(left(btrim(coalesce(v_payload->>'siteStatus', '')), 120), ''), private.aka_agent_listing_review_next(0, clock_timestamp(), v_status))
+    ON CONFLICT (account_id, site, site_listing_id) DO NOTHING
+    RETURNING id INTO v_id;
+    IF v_id IS NULL THEN
+      SELECT id INTO v_id FROM private.auto_listing_post_reviews WHERE account_id = v_account AND site = v_site AND site_listing_id = v_listing_id;
+      RETURN jsonb_build_object('ok', true, 'id', v_id, 'existing', true);
+    END IF;
+    RETURN jsonb_build_object('ok', true, 'id', v_id, 'existing', false);
+  END IF;
+
+  IF p_action = 'review_due' THEN
+    -- Tài khoản đã xoá / không còn của nhân viên: thôi theo dõi.
+    UPDATE private.auto_listing_post_reviews r SET next_check_at = NULL, last_error = 'Tài khoản đã xoá', updated_at = clock_timestamp()
+     WHERE r.staff_id = v_staff AND r.next_check_at <= clock_timestamp()
+       AND NOT EXISTS (SELECT 1 FROM public.auto_accounts a WHERE a.id = r.account_id AND a.staff_id = v_staff AND a.is_delete IS NOT TRUE);
+    RETURN jsonb_build_object('ok', true,
+      'items', coalesce((SELECT jsonb_agg(private.aka_agent_listing_review_json(r) ORDER BY r.next_check_at, r.id)
+        FROM private.auto_listing_post_reviews r WHERE r.id IN (SELECT x.id FROM private.auto_listing_post_reviews x
+          WHERE x.staff_id = v_staff AND x.next_check_at <= clock_timestamp() ORDER BY x.next_check_at, x.id LIMIT 30)), '[]'::jsonb),
+      'nextAt', (SELECT min(x.next_check_at) FROM private.auto_listing_post_reviews x WHERE x.staff_id = v_staff AND x.next_check_at > clock_timestamp()));
+  END IF;
+
+  IF p_action = 'review_save' THEN
+    BEGIN
+      v_id := (v_payload->>'id')::bigint;
+    EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN v_id := NULL;
+    END;
+    SELECT * INTO v_review FROM private.auto_listing_post_reviews WHERE id = v_id AND staff_id = v_staff FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'reason', 'not_found'); END IF;
+    IF nullif(btrim(coalesce(v_payload->>'error', '')), '') IS NOT NULL THEN
+      UPDATE private.auto_listing_post_reviews SET check_count = check_count + 1, checked_at = clock_timestamp(),
+        last_error = left(btrim(v_payload->>'error'), 300), next_check_at = private.aka_agent_listing_review_next(check_count + 1, posted_at, status),
+        updated_at = clock_timestamp()
+      WHERE id = v_id RETURNING * INTO v_review;
+      RETURN jsonb_build_object('ok', true, 'changed', false, 'status', v_review.status, 'nextCheckAt', v_review.next_check_at);
+    END IF;
+    v_status := v_payload->>'status';
+    v_link := nullif(btrim(coalesce(v_payload->>'link', '')), '');
+    IF v_status IS NULL OR v_status NOT IN ('pending', 'approved', 'shown', 'rejected', 'hidden', 'expired', 'unpaid', 'deleted', 'missing') OR (v_link IS NOT NULL AND (v_link !~ '^https://' OR length(v_link) > 500)) THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END IF;
+    v_prev := v_review.status;
+    UPDATE private.auto_listing_post_reviews SET status = v_status,
+      site_status = nullif(left(btrim(coalesce(v_payload->>'siteStatus', '')), 120), ''),
+      reason = nullif(left(btrim(coalesce(v_payload->>'reason', '')), 500), ''),
+      link = coalesce(v_link, link), check_count = check_count + 1, checked_at = clock_timestamp(), last_error = NULL,
+      changed_at = CASE WHEN v_status IS DISTINCT FROM v_review.status THEN clock_timestamp() ELSE changed_at END,
+      next_check_at = private.aka_agent_listing_review_next(check_count + 1, posted_at, v_status), updated_at = clock_timestamp()
+    WHERE id = v_id RETURNING * INTO v_review;
+    RETURN jsonb_build_object('ok', true, 'changed', v_status IS DISTINCT FROM v_prev, 'previous', v_prev, 'item', private.aka_agent_listing_review_json(v_review));
+  END IF;
+
+  IF p_action = 'review_list' THEN
+    IF jsonb_typeof(v_payload->'campaignIds') IS DISTINCT FROM 'array' OR jsonb_array_length(v_payload->'campaignIds') > 50 THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END IF;
+    BEGIN
+      SELECT array_agg(x::bigint) INTO v_ids FROM jsonb_array_elements_text(v_payload->'campaignIds') x;
+    EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_payload';
+    END;
+    RETURN jsonb_build_object('ok', true, 'items', coalesce((SELECT jsonb_agg(private.aka_agent_listing_review_json(r) ORDER BY r.id)
+      FROM private.auto_listing_post_reviews r WHERE r.staff_id = v_staff AND r.campaign_id = ANY (coalesce(v_ids, '{}'))), '[]'::jsonb));
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'listing_post_invalid_action';
@@ -342,7 +493,9 @@ BEGIN
      OR has_function_privilege('anon', 'public.aka_agent_listing_post_v1(text,jsonb)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.aka_agent_listing_post_v1(text,jsonb)', 'EXECUTE')
      OR has_table_privilege('aka_agent_desktop', 'private.auto_listing_posts', 'SELECT')
-     OR has_table_privilege('anon', 'private.auto_listing_posts', 'SELECT') THEN
+     OR has_table_privilege('anon', 'private.auto_listing_posts', 'SELECT')
+     OR has_table_privilege('aka_agent_desktop', 'private.auto_listing_post_reviews', 'SELECT')
+     OR has_function_privilege('aka_agent_desktop', 'private.aka_agent_listing_review_next(integer,timestamptz,text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'V738 p2 postflight: quyền';
   END IF;
   IF (SELECT md5(spec::text) FROM private.auto_listing_site_specs WHERE site = 'batdongsan') IS DISTINCT FROM md5($spec${"site":"batdongsan","version":1,"paid":true,"photos":{"min":3,"max":24},"packages":[{"value":"normal","label":"Tin thường","paid":true}],"days":[15,30,60],"requireOneOf":[{"label":"Địa chỉ","groups":[["province","district","oldWard"],["province","newWard"]]}],"fields":[{"key":"demand","label":"Nhu cầu","from":"deal","type":"select","required":true,"options":[{"value":"Bán","from":["sell"]},{"value":"Cho thuê","from":["rent"]}]},{"key":"province","label":"Tỉnh / Thành","from":"province","type":"text"},{"key":"district","label":"Quận / Huyện","from":"district","type":"text"},{"key":"oldWard","label":"Phường / Xã","from":"oldWard","type":"text"},{"key":"newWard","label":"Phường / Xã (địa chỉ mới)","from":"ward","type":"text"},{"key":"street","label":"Đường / Phố","from":"street","type":"text"},{"key":"address","label":"Địa chỉ chi tiết","from":"houseNumber","type":"text"},{"key":"project","label":"Dự án","from":"project","type":"text"},{"key":"propertyType","label":"Loại bất động sản","from":"propertyType","type":"select","required":true,"options":[{"value":"Căn hộ chung cư","code":"324","from":["apartment"],"when":{"field":"deal","in":["sell"]}},{"value":"Chung cư mini, căn hộ dịch vụ","code":"650","from":["mini_apartment"],"when":{"field":"deal","in":["sell"]}},{"value":"Nhà riêng","code":"41","from":["house"],"when":{"field":"deal","in":["sell"]}},{"value":"Nhà biệt thự, liền kề","code":"325","from":["villa"],"when":{"field":"deal","in":["sell"]}},{"value":"Nhà mặt phố","code":"163","from":["street_house"],"when":{"field":"deal","in":["sell"]}},{"value":"Shophouse, nhà phố thương mại","code":"575","from":["shophouse"],"when":{"field":"deal","in":["sell"]}},{"value":"Đất nền dự án","code":"40","from":["project_land"],"when":{"field":"deal","in":["sell"]}},{"value":"Đất","code":"283","from":["land"],"when":{"field":"deal","in":["sell"]}},{"value":"Trang trại, khu nghỉ dưỡng","code":"44","from":["farm"],"when":{"field":"deal","in":["sell"]}},{"value":"Condotel","code":"562","from":["condotel"],"when":{"field":"deal","in":["sell"]}},{"value":"Kho, nhà xưởng","code":"45","from":["warehouse"],"when":{"field":"deal","in":["sell"]}},{"value":"Loại bất động sản khác","code":"48","from":["other","room","office"],"when":{"field":"deal","in":["sell"]}},{"value":"Căn hộ chung cư","code":"326","from":["apartment","condotel"],"when":{"field":"deal","in":["rent"]}},{"value":"Chung cư mini, căn hộ dịch vụ","code":"651","from":["mini_apartment"],"when":{"field":"deal","in":["rent"]}},{"value":"Nhà riêng","code":"52","from":["house"],"when":{"field":"deal","in":["rent"]}},{"value":"Nhà biệt thự, liền kề","code":"577","from":["villa"],"when":{"field":"deal","in":["rent"]}},{"value":"Nhà mặt phố","code":"51","from":["street_house"],"when":{"field":"deal","in":["rent"]}},{"value":"Shophouse, nhà phố thương mại","code":"576","from":["shophouse"],"when":{"field":"deal","in":["rent"]}},{"value":"Nhà trọ, phòng trọ","code":"57","from":["room"],"when":{"field":"deal","in":["rent"]}},{"value":"Văn phòng","code":"50","from":["office"],"when":{"field":"deal","in":["rent"]}},{"value":"Kho, nhà xưởng, đất","code":"53","from":["warehouse","land","project_land","farm"],"when":{"field":"deal","in":["rent"]}},{"value":"Loại bất động sản khác","code":"59","from":["other"],"when":{"field":"deal","in":["rent"]}}]},{"key":"area","label":"Diện tích (m²)","from":"area","type":"number","required":true,"min":1},{"key":"price","label":"Mức giá","from":"price","type":"number","required":true,"min":1,"when":{"field":"priceUnit","in":["total","per_m2","per_month"]}},{"key":"priceUnit","label":"Đơn vị giá","from":"priceUnit","type":"select","required":true,"options":[{"value":"VND","code":"1","from":["total"],"when":{"field":"deal","in":["sell"]}},{"value":"Giá / m²","code":"2","from":["per_m2"]},{"value":"VND / tháng","code":"1","from":["per_month","total"],"when":{"field":"deal","in":["rent"]}},{"value":"Thoả thuận","code":"0","from":["negotiable"]}]},{"key":"legal","label":"Giấy tờ pháp lý","from":"legal","type":"select","allowCustom":true,"options":[{"value":"Sổ đỏ/ Sổ hồng","from":["red_book"]},{"value":"Hợp đồng mua bán","from":["contract"]},{"value":"Đang chờ sổ","from":["pending"]}]},{"key":"furniture","label":"Nội thất","from":"furniture","type":"select","allowCustom":true,"options":[{"value":"Đầy đủ","from":["full","premium"]},{"value":"Cơ bản","from":["basic"]},{"value":"Không nội thất","from":["none"]}]},{"key":"bedrooms","label":"Số phòng ngủ","from":"bedrooms","type":"number","min":0,"max":99},{"key":"bathrooms","label":"Số phòng tắm, vệ sinh","from":"bathrooms","type":"number","min":0,"max":99},{"key":"floors","label":"Số tầng","from":"floors","type":"number","min":0,"max":199},{"key":"direction","label":"Hướng nhà","from":"direction","type":"select","options":[{"value":"Đông","from":["east"],"code":"1"},{"value":"Tây","from":["west"],"code":"2"},{"value":"Nam","from":["south"],"code":"3"},{"value":"Bắc","from":["north"],"code":"4"},{"value":"Đông Bắc","from":["north_east"],"code":"5"},{"value":"Tây Bắc","from":["north_west"],"code":"6"},{"value":"Đông Nam","from":["south_east"],"code":"8"},{"value":"Tây Nam","from":["south_west"],"code":"7"}]},{"key":"roadWidth","label":"Đường vào (m)","from":"roadWidth","type":"number","min":0},{"key":"frontage","label":"Mặt tiền (m)","from":"frontage","type":"number","min":0},{"key":"title","label":"Tiêu đề","from":"title","type":"text","required":true,"min":30,"max":99,"noPhone":true},{"key":"description","label":"Mô tả","from":"description","type":"longtext","required":true,"min":30,"max":3000}]}$spec$::jsonb::text) THEN

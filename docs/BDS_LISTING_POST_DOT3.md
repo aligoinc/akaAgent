@@ -9,8 +9,12 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
 - **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, Guland, Mua Bán, mã WP09 / WP10, 3 block Alonhadat,
   2 block Cafeland, 2 block Guland, 2 block Mua Bán). V740 nay 873 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
-- Desktop chưa build / phát hành. **Chưa đăng thật tin nào.**
-- Xong: Alonhadat, Cafeland, Guland, Mua Bán, đọc link tin trong AI nhập liệu (mục 9). Chưa làm: theo dõi trạng thái duyệt.
+- Desktop chưa build / phát hành.
+- Xong: Alonhadat, Cafeland, Guland, Mua Bán, đọc link tin trong AI nhập liệu (mục 9), đăng thử thật một tin trên 5 trang và sửa bước sau khi bấm
+  gửi theo trang thật (mục 10), theo dõi trạng thái duyệt (mục 11; cần V738 mới: bảng `private.auto_listing_post_reviews` + 4 lệnh `review_*`).
+- Đăng thử thật 08–09/12/2026 theo câu anh chốt ("Cho đăng thử từng trang", "Cho bấm khi tổng 0 đ"): Batdongsan, Nhà Tốt, Mua Bán, Cafeland,
+  Guland mỗi trang một tin miễn phí (0 đ), đọc trạng thái xong đã **ẩn / hạ cả 5 tin** lúc 02:0x VN 09/12 (không xoá). Alonhadat chưa đăng thử
+  (cần anh đăng nhập lại và tự gõ mã an toàn).
 - Dấu vết thử trên Mua Bán (tài khoản của anh): một tin thử (mã 71427674) tạo khi anh cho bấm "Tiếp tục" bước 1, đã **ẩn** (Mua Bán không có xoá
   tin); hai tên đường thử bị gửi lên danh bạ đường của Mua Bán khi script cũ bấm "Thêm tên đường" (một tên "Ngõ Thử AkaAgent 99" ở Hà Nội / Cầu
   Giấy, mã 117391, chưa duyệt; một lần ở Quận 7, không đọc được tên), app không xoá được, chờ Mua Bán bỏ khi duyệt. Script nay không bấm nút đó.
@@ -264,17 +268,27 @@ nội thất) là WP04 chưa gửi.
   gửi)."; khung AI: "Nhắn cho aka, dán nội dung hoặc link tin, ví dụ: đổi giá thành 8,9 tỷ", "Dán nội dung hoặc link tin, kéo thả ảnh nhà…", "Ảnh,
   tệp và trang của link gửi cho aka sẽ được AI đọc.", dòng chờ "aka đang mở link…".
 
+- Trạng thái duyệt (mục 11): "✅ {trang} đã duyệt tin {mã}, tin đang hiển thị: {link}"; "✅ {trang} đã duyệt tin {mã}, tin sẽ hiển thị theo
+  lịch: {link}"; "❌ {trang} không duyệt tin {mã}. Lý do: {lý do của trang}"; "ℹ️ Tin {mã} trên {trang} đang ẩn ({trạng thái của trang})"; "ℹ️ Tin
+  {mã} trên {trang} đã hết hạn"; "⚠️ Tin {mã} trên {trang} đang chờ thanh toán, chưa hiển thị"; "ℹ️ Tin {mã} trên {trang} đã bị xoá"; "⚠️ Không thấy
+  tin {mã} trong trang quản lý tin của {trang}"; "⏳ Tin {mã} trên {trang} vẫn đang chờ duyệt". Form sửa tin: "Trên {trang}: {Chờ duyệt | Đang hiển
+  thị | Không được duyệt | Đã ẩn | Hết hạn | Chờ thanh toán | Đã xoá | Không thấy tin}" kèm nút "Xem tin". Lỗi đọc (chỉ lưu, không hiện khách):
+  "Tài khoản chưa đăng nhập {trang}", "{trang} đang đòi xác minh (Cloudflare)", "Chưa thấy tin trong trang quản lý tin".
+- WP07 khi tin đã tạo mà chờ thanh toán (Nhà Tốt tổng khác 0 đ): "Nhatot đòi thanh toán {N} đ; tin {mã} đã tạo, chưa hiển thị".
+
 ## 7. Kiểm thử
 
 | Lệnh | Kiểm |
 |---|---|
 | `node scripts/listing-post/logic-smoke.cjs` | 246: thêm tách link khỏi tin nhắn, trang của link, link không mở (Facebook / Zalo / máy nội bộ / kèm mật khẩu / file:), chữ gửi AI |
-| `node scripts/listing-post/runner-smoke.cjs` | 115: thêm Mua Bán (bán nhà, thuê căn hộ, giá thỏa thuận, thuê nhà / đất, bán đất, 4 kiểu ô sai, 8 kiểu dừng khi điền, 6 kiểu sau khi bấm), Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm), Guland (bán nhà, thiếu ô "Sửa riêng", thuê căn hộ, đất thiếu đường, văn phòng bán, 7 kiểu dừng khi điền, 3 kiểu sau khi bấm), luật `when` and / or |
+| `node scripts/listing-post/runner-smoke.cjs` | 121 (thêm 09/12: bước sau khi bấm gửi theo trang thật, `siteStatus`, ghi tin để theo dõi trạng thái duyệt sau khi đã báo kết quả, chờ thanh toán ghi kiểu `unpaid`, ghi lỗi không đổi kết quả): thêm Mua Bán (bán nhà, thuê căn hộ, giá thỏa thuận, thuê nhà / đất, bán đất, 4 kiểu ô sai, 8 kiểu dừng khi điền, 6 kiểu sau khi bấm), Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm), Guland (bán nhà, thiếu ô "Sửa riêng", thuê căn hộ, đất thiếu đường, văn phòng bán, 7 kiểu dừng khi điền, 3 kiểu sau khi bấm), luật `when` and / or |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 26 chính sách (6 trang), WP09 / WP10 |
-| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 62: 6 bộ trường |
-| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 38 (~9 phút): 14 ca Mua Bán trên trang giả 2 bước (bán nhà có tin đang nhập dở, đường không có trong danh sách (không gọi "Thêm tên đường"), giá thỏa thuận, thuê căn hộ Hà Nội, chưa đăng nhập, thiếu liên hệ, hết lượt Tin miễn phí, không tải được phường, ảnh lỗi, từ chối ở bước 1, không có Tin miễn phí, phí khác 0, từ chối ở bước 2, chuyển sang thanh toán); thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
-| `node scripts/listing-post/edit-smoke.cjs` | 14 |
-| `node scripts/listing-post/run-form-ui-smoke.cjs` | 9 nhóm: nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng); nhóm 3b là đọc link (mở bằng tài khoản Website của trang, link Facebook / quá 2 link / link lỗi báo trong khung, chữ + ảnh link vào lượt AI, link đã đọc thay bằng tên nguồn trong tin nhắn, ảnh AI xếp để đăng tải lên thư viện, tin nhắn chỉ có link lỗi thì không gọi AI) |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 94: 6 bộ trường; trạng thái duyệt (`review_add` kiểm tài khoản / chiến dịch của chính nhân viên, lần đầu sau 10 phút, `review_due` ≤ 30 tin + giờ lượt kế, tài khoản đã xoá thì ngừng, `review_save` lỗi giãn lịch / trạng thái kết thúc thì ngừng, `review_list`), quyền, bản gỡ |
+| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 42 (~12 phút; thêm 09/12 theo trang thật: Batdongsan hỏi "Tin đăng cần chỉnh sửa" rồi bước Thanh toán 0 đ / khác 0 đ, Nhà Tốt chọn hạng tin + Xác nhận đơn hàng 0 đ / khác 0 đ, Mua Bán trang thanh toán 0 đ rồi service-succeeds, kiểu trang cũ; Cafeland sang Quản lý tin, Guland trả trang Tin đã đăng): 14 ca Mua Bán trên trang giả 2 bước (bán nhà có tin đang nhập dở, đường không có trong danh sách (không gọi "Thêm tên đường"), giá thỏa thuận, thuê căn hộ Hà Nội, chưa đăng nhập, thiếu liên hệ, hết lượt Tin miễn phí, không tải được phường, ảnh lỗi, từ chối ở bước 1, không có Tin miễn phí, phí khác 0, từ chối ở bước 2, chuyển sang thanh toán); thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
+| `node scripts/listing-post/edit-smoke.cjs` | 15: thêm trạng thái duyệt mới nhất của tin đã đăng trong nhóm, đọc lỗi thì nhóm vẫn mở |
+| `node scripts/listing-post/review-watcher-smoke.cjs` | 16: bộ theo dõi với DB / trang giả (lưu + dòng lịch sử khi trạng thái đổi, lý do từ chối, mỗi tài khoản một cửa sổ, lỗi đọc chỉ lưu, "không thấy tin" từ lần đọc thứ ba, tài khoản không phải Website, không mở được trang, giờ lượt kế, bật theo phiên / ngừng khi lỗi không tạm thời / thử lại sau 5 phút, dừng giữa lượt) và script đọc Batdongsan / Nhà Tốt / Mua Bán trên API giả (cửa sổ còn `about:blank` thì chờ) |
+| `node scripts/listing-post/review-page-electron-smoke.cjs [thư mục ra]` | 8 (~30 giây): cửa sổ đọc thật trên trang giả Cafeland / Guland, trang đăng nhập, Cloudflare, trang không tải xong, không mở được trang, dừng / đóng cửa sổ giữa lúc đọc |
+| `node scripts/listing-post/run-form-ui-smoke.cjs` | 9 nhóm: nhóm 7 có dòng "Trên Nhà Tốt: Chờ duyệt" của chiến dịch đã chạy tin; nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng); nhóm 3b là đọc link (mở bằng tài khoản Website của trang, link Facebook / quá 2 link / link lỗi báo trong khung, chữ + ảnh link vào lượt AI, link đã đọc thay bằng tên nguồn trong tin nhắn, ảnh AI xếp để đăng tải lên thư viện, tin nhắn chỉ có link lỗi thì không gọi AI) |
 | `node scripts/listing-post/link-reader-electron-smoke.cjs [thư mục ra]` | 17 (~25 giây): bộ đọc thật trên trang giả 6 trang + trang thường (chữ đúng, bỏ phần ngoài tin, ảnh đúng của tin), trang Batdongsan không phải tin (chờ 6 giây rồi đọc cách chung), Cloudflare, 404, trang trống, trang tự chuyển sang máy nội bộ, trang mở cửa sổ mới / tải tệp, link Facebook / máy nội bộ (từ chối ngay), huỷ giữa chừng, ảnh lỗi / quá 6 MB / không phải ảnh / quá 10 ảnh, Referer của lượt tải ảnh, chọn hồ sơ theo tài khoản Website |
 
 ## 8. Chưa làm / chưa biết
@@ -282,8 +296,7 @@ nội thất) là WP04 chưa gửi.
 - Alonhadat không trả mã tin: link tin chỉ là trang quản lý tin; đọc link thật phải đọc trang quản lý sau khi gửi (mục đọc link, chưa làm).
 - Alonhadat "số tầng": lấy thẳng "Số tầng" của tin, chưa xét trang hiểu là số lầu hay tổng số tầng.
 - Hạn mức ngày mặc định theo trang (Alonhadat tài khoản chưa chứng thực 2 tin) chưa làm, dựa vào WP10 khoá tới hết ngày.
-- Trang kết quả sau khi bấm gửi chưa từng thấy trên trang thật (như đợt 2); Cafeland đọc theo chữ chung ("thành công", "chờ duyệt", báo lỗi đỏ),
-  Guland đọc `redirect_url` của create-3 (mã tin lấy từ `id=` / `post_id=` / đuôi `-<số>`), sửa khi đăng thật lần đầu.
+- Bước sau khi bấm gửi đã đọc trên trang thật của 5 trang (mục 10); Alonhadat vẫn chưa (đọc theo chữ chung, sửa khi đăng thật lần đầu).
 - Guland, chờ anh chốt:
   1. Số năm xây bắt buộc với nhà để bán; tin chưa có ô này nên khách phải "Sửa riêng" (để trang tự điền 8 năm là sai thông tin).
   2. Diện tích đất ở bắt buộc với nhà / đất để bán: khách "Sửa riêng" hay lấy bằng diện tích của tin?
@@ -355,4 +368,53 @@ Phương án mục 3.5 "Đọc link". Anh giao "Làm tiếp đọc link" (08/12/
   mặt bằng) và trang khác có thể có ảnh sạch. Muốn bỏ tải ảnh của 6 trang thì anh chốt.
 - Link Facebook / Zalo chưa đọc (phương án để sau).
 - Link của trang yêu cầu đăng nhập mới xem (tin nháp, trang quản lý) chỉ đọc được khi khách chọn tài khoản Website của trang đó trong form.
+
+## 10. Đăng thử thật (08–09/12/2026)
+
+Anh cho đăng thử từng trang ("Cho đăng thử từng trang") và chốt 09/12/2026: app (và các lần đăng thử) chỉ bấm nút xác nhận đơn khi tổng tiền trên
+trang đúng 0 đ, đọc ngay trước cú bấm ("Cho bấm khi tổng 0 đ"); Batdongsan hỏi "Tin đăng cần chỉnh sửa" thì bấm "Không, tiếp tục". Mỗi trang một tin
+miễn phí trên tài khoản của anh, tin bán nhà Quận 7 dùng chung cho mọi bài kiểm. Bước sau khi bấm gửi trên trang thật khác các bản đoán trước:
+
+| Trang | Sau khi bấm gửi (trang thật) | Script kết quả nay |
+|---|---|---|
+| Batdongsan | Có thể hiện hộp "Tin đăng cần chỉnh sửa" (cảnh báo, vd giá thấp so với khu vực), rồi bước "Thanh toán" ngay trong `/nguoi-ban/dang-tin`, tổng 0 đ (khuyến mãi tin thường), bấm "Thanh toán" xong trang "Kết quả giao dịch … Mã tin N" (không có link tin) | Bấm "Không, tiếp tục" một lần; đọc "Tổng tiền" của khung có nút, đúng 0 đ thì bấm "Thanh toán" một lần, khác 0 đ thì WP07; link `/nha-dat/tin-pr<mã>` |
+| Nhà Tốt | Chuyển `nhatot.com/dashboard/pos/new/<mã>?created=yes` "Chọn hạng tin đăng" (tin đã tạo, chưa trả phí), hạng Cơ Bản 0 ₫ → "Tiếp tục" → hộp "Xác nhận đơn hàng" TỔNG GIÁ 0 ₫ → "Xác nhận" → "Chúc mừng, bạn được Nhà Tốt tặng tin đăng miễn phí! … Đợi duyệt" | Bấm theo từng bước khi giá đúng 0 ₫; khác 0 ₫ thì WP07 kèm "tin {mã} đã tạo, chưa hiển thị" (tin nằm ở "Cần thanh toán") |
+| Mua Bán | Bước 2 xong chuyển `/thanh-toan` (Tin miễn phí 0đ, MBPay, "Tổng thanh toán: 0đ"), bấm "Thanh toán" → `/service-succeeds` "Cảm ơn bạn đã mua dịch vụ", tin hiện sau vài giây | Đúng 0 đ thì bấm "Thanh toán"; chưa vẽ xong dòng tổng thì chờ; khác 0 đ thì WP07 (tin nằm ở "Cần mua dịch vụ") |
+| Cafeland | Gửi form xong chuyển Quản lý tin (`/tai-khoan/tin-dang.html`, "Thao tác đã được ghi nhận."), hàng tin có `listing_id=<mã>` và cột trạng thái "Chờ duyệt" | Đọc hàng có tiêu đề trùng tin vừa gửi (bộ chạy truyền tiêu đề), lấy mã tin, link, trạng thái |
+| Guland | `redirect_url` là trang "Tin đã đăng" của tài khoản (`/tin-da-dang-<mã tài khoản>?status=0`), không có mã tin | Đọc thẻ đầu của trang "Chờ duyệt" (tin mới nhất), "Mã tin: N" |
+
+Dữ liệu chiến dịch có thêm `siteStatus` (chữ trạng thái trang báo lúc đăng, vd "Chờ duyệt"). Đọc lại bằng script trạng thái duyệt (mục 11) trước khi dọn: cả 5 tin "Đang
+hiển thị". Dọn 02:0x VN 09/12/2026 (cách nhẹ nhất mỗi trang, không xoá): Batdongsan "Hạ tin"
+(lý do "Tôi không muốn bán/cho thuê nữa", hoàn tiền 0 đ), Nhà Tốt "Đã bán / Ẩn tin" (lý do "Không muốn bán nữa"), Mua Bán "Ẩn tin", Cafeland "Ẩn"
+(form `/tai-khoan/tin-dang/<mã>/an`), Guland đổi trạng thái sang "Ngưng bán". Tin thử Mua Bán của lần trước (mục 0) đã ẩn từ trước.
+
+## 11. Theo dõi trạng thái duyệt
+
+- Sau khi đăng (kể cả tin đã tạo mà chờ thanh toán), bộ chạy ghi tin để theo dõi (`addListingReview`, RPC `review_add`) sau khi đã báo kết quả
+  của tin; ghi lỗi không đổi kết quả. Alonhadat không trả mã tin nên không theo dõi.
+- Lịch do DB quyết (V738, bảng `private.auto_listing_post_reviews`): đọc lần đầu 10 phút sau khi đăng, rồi 30 phút, 1, 2, 4, 8, 12 giờ; thôi khi
+  trạng thái là Đang hiển thị / Không được duyệt / Đã ẩn / Hết hạn / Đã xoá hoặc quá 7 ngày; tài khoản đã xoá thì thôi.
+- Desktop ([listingReviewWatcher.ts](../src/main/services/listingReviewWatcher.ts), nối ở [listingReviewHost.ts](../src/main/services/listingReviewHost.ts)):
+  bật khi tổ chức bật đăng tin (chốt lúc đăng nhập), lượt đầu 90 giây sau khi đăng nhập, lượt kế theo giờ DB trả (1–30 phút), 30 tin tới lượt thì
+  đọc tiếp sau 1 phút, DB lỗi thì 5 phút; DB chưa có bảng / tính năng tắt / hết phiên thì ngừng tới lần đăng nhập sau; máy vừa thức sau khi ngủ thì
+  chờ. Mỗi tài khoản mở một cửa sổ ẩn bằng hồ sơ trình duyệt của tài khoản (áp proxy của tài khoản trước; không đọc được proxy thì không mở), mở
+  trang quản lý tin rồi chạy script chỉ đọc ([listingReviewPage.ts](../src/main/services/listingReviewPage.ts)) cho từng tin, không bấm gì.
+  Gọi DB: một `review_due` mỗi lượt, một `review_save` mỗi tin đã đọc.
+- Cách đọc từng trang (thử trên 5 tin thật 09/12/2026; Batdongsan "Đã hạ", Cafeland "Đang ẩn", Guland "Ngưng bán", Nhà Tốt nhóm "Đã ẩn" cũng
+  đọc lại sau khi dọn):
+
+| Trang | Mở | Đọc |
+|---|---|---|
+| Batdongsan | Quản lý tin người bán | POST `api.batdongsan.com.vn/bff-seller/listing-search` (cookie) theo mã tin; `StatusInfo.Status` 7 / 10 đang hiển thị, 6 chờ hiển thị, 2 chờ duyệt, 12 chờ thanh toán, 5 không duyệt (lý do ở `Note`), 9 đã hạ, 8 hết hạn |
+| Nhà Tốt | `chotot.com/my-ads` (cookie `privateToken` chỉ có ở chotot.com) | GET `gateway.chotot.com/v1/private/theia` với header `ad-type` = nhóm (chờ duyệt, đang hiển thị, bị từ chối, đã ẩn, cần thanh toán…), chỉ hỏi nhóm có tin theo `counting`; khớp `ad_id` hoặc `list_id` |
+| Mua Bán | Trang chủ (token ở `localStorage`) | GET `/listing/v1/classifieds/my-classifieds?keyword=<mã>` (Bearer); `status_id` 555 đang hiển thị, 556 chưa hiển thị, 557 tin lỗi (`first_error_message`), `is_hidden` / `is_expired` |
+| Cafeland | `id.cafeland.vn/tai-khoan/tin-dang.html` | Trang `?search=<mã>`, hàng có `listing_id=<mã>`, cột `listing-status-column` |
+| Guland | Trang chủ (lấy mã tài khoản từ link "Tin đã đăng") | Trang "Tin đã đăng" theo từng nhóm (`status` 0 chờ duyệt, 1 cần bán, 1002 bị loại bỏ, 3 quá hạn, 2 / 5 / -1 ngưng bán / đã bán / lưu riêng tư), thẻ "Mã tin: N" |
+
+- Chưa thấy tin trong trang quản lý ngay sau khi đăng (trang chưa kịp liệt kê) thì hai lần đầu lưu là lỗi đọc, từ lần thứ ba mới ghi "không thấy
+  tin". Script chạy khi cửa sổ còn `about:blank` (trang chưa vào) thì coi như đang tải, không hiểu là chưa đăng nhập.
+- Trạng thái đổi thì ghi một dòng vào lịch sử chạy của chiến dịch (câu ở mục 6). Form sửa tin hiện trạng thái mới nhất ở chiến dịch đã chạy tin
+  ("Trên {trang}: …", nút "Xem tin"): mở form sửa gọi thêm một `review_list`; đọc lỗi thì form vẫn mở, chỉ không có dòng này.
+- Chưa làm: tab Kết quả chạy chưa có cột trạng thái duyệt; trạng thái theo dõi chưa có trên Web / iOS; chưa chạy trong app Electron thật với tài
+  khoản thật (script đọc đã thử trên trang thật bằng trình duyệt, cửa sổ ẩn đã thử trên trang giả); câu cho khách chờ anh duyệt.
 

@@ -319,7 +319,8 @@ async function main() {
         district: { value: 'Quận 7', source: { kind: 'user' } }, oldWard: { value: 'Phường Tân Phong', source: { kind: 'user' } }, area: { value: 62, source: { kind: 'user' } },
         price: { value: 8.5e9, source: { kind: 'user' } }, priceUnit: { value: 'total', source: { kind: 'user' } },
         title: { value: TITLE, source: { kind: 'user' } }, description: { value: DESCRIPTION, source: { kind: 'user' } } } } },
-      group: { groupId: 'g', campaignId: 900, members: [member(900, 'batdongsan', 21, 'editable'), member(901, 'nhatot', 22, 'locked')] },
+      group: { groupId: 'g', campaignId: 900, members: [member(900, 'batdongsan', 21, 'editable'), { ...member(901, 'nhatot', 22, 'locked'),
+        review: { listingId: '180641391', status: 'pending', label: 'Chờ duyệt', link: null, reason: null, checkedAt: '2026-12-09T03:00:00Z' } }] },
       updateResult: { listingPostId: 6, groupId: 'g', campaigns: [
         { campaignId: 900, accountId: 21, site: 'batdongsan', result: 'updated', reason: null },
         { campaignId: 901, accountId: 22, site: 'nhatot', result: 'locked', reason: 'Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó.' }] }
@@ -333,6 +334,7 @@ async function main() {
     await page.getByText('Sửa tin đăng BĐS', { exact: true }).waitFor()
     await page.getByText('Đang sửa cả nhóm: 1 chiến dịch đổi theo, 1 chiến dịch không đổi (xem phần Đăng lên đâu).').waitFor()
     assert.match(await page.locator('.listing-site-pick[data-site="nhatot"] .listing-muted').innerText(), /^Nhà Tốt Lan: không đổi\. Tin đã chạy/)
+    assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"] .listing-review').innerText(), 'Trên Nhà Tốt: Chờ duyệt', 'trạng thái duyệt của tin đã đăng')
     assert.ok(await page.locator('.listing-site-pick[data-site="batdongsan"] select').isDisabled(), 'chiến dịch đã có: giữ tài khoản')
     assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"] select').count(), 0, 'chiến dịch đã chạy tin: không chọn lại')
     const editSave = page.getByRole('button', { name: /^Lưu thay đổi \(1 chiến dịch\)$/ })

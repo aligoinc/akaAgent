@@ -8,8 +8,22 @@ if (create) {
   const json = create.json || {};
   if (String(json.status) === '1') {
     const raw = String(json.redirect_url || '');
-    const link = raw ? new URL(raw, location.origin).href : '';
-    const id = (raw.match(/[?&](?:id|post_id)=(\d{4,})/) || raw.match(/-(\d{5,})(?:\.html)?(?:$|[/?#])/) || [])[1] || '';
+    let link = raw ? new URL(raw, location.origin).href : '';
+    // Mã tin chỉ lấy từ tham số hoặc đường dẫn /post/…-<mã>: /tin-da-dang-<số> là trang của tài khoản (đăng thật 08/12/2026: trang trả
+    // "/tin-da-dang-<mã tài khoản>?status=0", không có mã tin).
+    let id = (raw.match(/[?&](?:id|post_id)=(\d{4,})/) || raw.match(/\/post\/[^?#]*-(\d{5,})(?:$|[/?#])/) || [])[1] || '';
+    if (!id && /\/tin-da-dang-\d+/.test(raw)) {
+      // Trang "Chờ duyệt" xếp tin mới đăng lên đầu: thẻ đầu tiên là tin vừa gửi (bộ chạy đăng lần lượt từng tin trên một tài khoản).
+      try {
+        const html = await (await fetch(link, { credentials: 'include' })).text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const card = doc.querySelector('.c-sdb-card__wrap');
+        const post = card && card.querySelector('a[href*="/post/"]');
+        const code = card && (norm(card.textContent).match(/Mã tin:?\s*(\d{5,})/) || [])[1];
+        const fromHref = post ? ((post.getAttribute('href') || '').match(/-(\d{5,})(?:$|[/?#])/) || [])[1] : '';
+        if (code || fromHref) { id = code || fromHref; if (post) link = new URL(post.getAttribute('href'), location.origin).href; }
+      } catch (error) { /* không đọc được trang: để mã trống */ }
+    }
     try { sessionStorage.removeItem('akaGlCreate'); } catch (error) { /* trang chặn */ }
     return { posted: true, link: link.slice(0, 300), listingId: id, message: strip(json.message).slice(0, 200) };
   }

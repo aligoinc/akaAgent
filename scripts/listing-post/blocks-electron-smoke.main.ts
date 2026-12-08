@@ -26,14 +26,18 @@ type CfMode = { login?: boolean; ai?: boolean; noStreet?: boolean; loadError?: b
   result?: 'ok' | 'reject' | 'topUp' }
 type GlMode = { login?: boolean; contact?: boolean; loadError?: boolean; noRoad?: boolean; dup?: boolean; photoFail?: boolean; result?: 'ok' | 'reject' }
 type MbMode = { login?: boolean; contact?: boolean; restore?: boolean; loadError?: boolean; noStreet?: boolean; photoFail?: boolean; quota?: boolean;
-  step1?: 'reject'; step2?: 'noFree'; freePrice?: number; result?: 'ok' | 'reject' | 'pay' }
-let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode; cf?: CfMode; gl?: GlMode; mb?: MbMode } = { bds: {}, nt: {} }
+  step1?: 'reject'; step2?: 'noFree'; freePrice?: number; result?: 'ok' | 'reject' | 'pay'; v1?: boolean }
+let mode: { bds: { mode?: string; fee?: number; warn?: boolean; payTotal?: number }; nt: { mode?: string; pkgPrice?: number; confirmTotal?: number };
+  alo?: AloMode; cf?: CfMode; gl?: GlMode; mb?: MbMode } = { bds: {}, nt: {} }
+// Trang giả chuyển sang tên miền khác (Nhà Tốt: chotot.com → nhatot.com) thì ghi các ô lên đây (POST /__fake-state).
+let fakeState: Record<string, unknown> | null = null
 // Cafeland / Guland giả: form gửi đi (POST) được máy chủ giả ghi lại ở đây.
 let cfPosted: Record<string, string> | null = null
 let glPosted: Record<string, string> | null = null
 const glServer = { dupAsked: 0, uploads: 0, roadSearch: [] as string[] }
 // Mua Bán giả: tin tạo ở bước 1, dịch vụ chọn ở bước 2, số lần trang gửi tên đường mới, lượt hỏi còn Tin miễn phí.
-const mbServer = { created: null as Record<string, unknown> | null, bought: null as Record<string, unknown> | null, streetsAdded: 0, freeAsked: [] as string[] }
+const mbServer = { created: null as Record<string, unknown> | null, bought: null as Record<string, unknown> | null, paid: null as Record<string, unknown> | null,
+  streetsAdded: 0, freeAsked: [] as string[] }
 // Ô "Sửa riêng" của tin cho từng trang (Guland: diện tích đất ở, năm xây).
 let siteOverrides: Record<string, string> = {}
 // Ô của tin khác mặc định (ca cho thuê).
@@ -71,10 +75,13 @@ app.whenReady().then(async () => {
   ses.protocol.handle('https', async request => {
     const url = new URL(request.url)
     const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+    if (request.method === 'POST' && url.pathname === '/__fake-state') {
+      fakeState = { ...(fakeState || {}), ...JSON.parse(await request.text()) }
+      return new Response('{}', { headers: { 'content-type': 'application/json' } })
+    }
     if (url.hostname === 'batdongsan.com.vn' && url.pathname === '/nguoi-ban/dang-tin') return html(FAKE.batdongsan(mode.bds))
-    if (url.hostname === 'batdongsan.com.vn' && url.pathname === '/nguoi-ban/dang-tin-thanh-cong') return html(FAKE.BATDONGSAN_DONE)
     if (url.hostname === 'www.chotot.com' && url.pathname === '/dang-tin') return html(FAKE.nhatot(mode.nt))
-    if (url.hostname === 'www.chotot.com' && url.pathname === '/dang-tin/thanh-cong') return html(FAKE.NHATOT_DONE)
+    if (url.hostname === 'www.nhatot.com' && url.pathname === '/dashboard/pos/new/123456789') return html(FAKE.nhatotPos(mode.nt))
     if (url.hostname === 'cdn.chotot.com') return new Response(PNG, { headers: { 'content-type': 'image/png' } })
     if (url.hostname === 'id.cafeland.vn') {
       const cf = mode.cf || {}
@@ -82,6 +89,7 @@ app.whenReady().then(async () => {
         cfPosted = Object.fromEntries(new URLSearchParams(await request.text()))
         return html(FAKE.cafelandResult(cf.result || 'ok'))
       }
+      if (url.pathname === '/tai-khoan/tin-dang.html') return html(FAKE.CAFELAND_MANAGE)
       if (url.pathname === '/tai-khoan/dang-tin' || url.pathname === '/tai-khoan/dang-tin/cho-thue') {
         return html(cf.login ? FAKE.CAFELAND_LOGIN : FAKE.cafeland({ ...cf, rent: url.pathname.endsWith('/cho-thue') }))
       }
@@ -112,7 +120,7 @@ app.whenReady().then(async () => {
       if (request.method === 'POST' && url.pathname === '/post/create-3') {
         glPosted = Object.fromEntries(new URLSearchParams(await request.text()))
         return json(gl.result === 'reject' ? { status: 0, message: 'Tiêu đề không được chứa số điện thoại' }
-          : { status: 1, message: 'Đăng tin thành công', redirect_url: '/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890' })
+          : { status: 1, message: 'Đăng tin thành công', redirect_url: '/tin-da-dang-1?status=0' })
       }
       if (url.pathname.startsWith('/tin-da-dang-')) return html(FAKE.GULAND_POSTED)
     }
@@ -131,12 +139,18 @@ app.whenReady().then(async () => {
         return mb.step1 === 'reject' ? json({ errors: [{ message: 'Tiêu đề không được chứa số điện thoại' }] }, 400) : json({ id: 90001234, code: 'success' })
       }
       if (request.method === 'POST' && /^\/listing\/v1\/classifieds\/\d+\/services$/.test(url.pathname)) {
-        mbServer.bought = JSON.parse(await request.text())
-        return mb.result === 'reject' ? json({ message: 'Tin đăng vi phạm quy định đăng tin' }, 400)
-          : json({ code: 'success', url: mb.result === 'pay' ? '/thanh-toan?order=55' : '/quan-ly-tin?tab=cho-duyet' })
+        const body = JSON.parse(await request.text())
+        mbServer.bought = { service: body.service }
+        if (mb.result === 'reject') return json({ message: 'Tin đăng vi phạm quy định đăng tin' }, 400)
+        // Giao diện mới: sang trang Thanh toán (Tin miễn phí 0 đ); giao diện cũ: sang Quản lý tin, hoặc Thanh toán khi đòi tiền.
+        if (body.v2) return json({ code: 'success', url: `/thanh-toan?total=${mb.result === 'pay' ? 50000 : 0}` })
+        return json({ code: 'success', url: mb.result === 'pay' ? '/thanh-toan?total=50000' : '/quan-ly-tin?tab=cho-duyet' })
       }
+      if (/^\/listing\/v1\/classifieds\/\d+\/buy-service$/.test(url.pathname)) return json({ url: '/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-id90001234' })
+      if (request.method === 'POST' && url.pathname === '/listing/v1/services/buy-cart') { mbServer.paid = JSON.parse(await request.text()); return json({ code: 'success' }) }
+      if (url.pathname === '/service-succeeds') return html(FAKE.MUABAN_SUCCEEDED)
       if (url.pathname === '/quan-ly-tin') return html(FAKE.MUABAN_DONE)
-      if (url.pathname === '/thanh-toan') return html(FAKE.MUABAN_PAY)
+      if (url.pathname === '/thanh-toan') return html(FAKE.muabanCheckout(Number(url.searchParams.get('total')) || 0))
     }
     if (url.hostname === 'alonhadat.com.vn') {
       const alo = mode.alo || {}
@@ -171,7 +185,8 @@ app.whenReady().then(async () => {
     glServer.dupAsked = 0
     glServer.uploads = 0
     glServer.roadSearch = []
-    Object.assign(mbServer, { created: null, bought: null, streetsAdded: 0, freeAsked: [] })
+    Object.assign(mbServer, { created: null, bought: null, paid: null, streetsAdded: 0, freeAsked: [] })
+    fakeState = null
     const events: Array<Record<string, unknown>> = []
     const blocks: Array<Record<string, unknown>> = []
     const cleaned: number[] = []
@@ -213,7 +228,7 @@ app.whenReady().then(async () => {
       }
     })
     const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
-    const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : null, url: win.webContents.getURL(),
+    const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : fakeState, url: win.webContents.getURL(),
       asked: captcha.asked.slice(), posted: cfPosted || glPosted, gl: { ...glServer, roadSearch: glServer.roadSearch.slice() },
       mb: { ...mbServer, freeAsked: mbServer.freeAsked.slice() } }
     out[name] = result
@@ -226,6 +241,10 @@ app.whenReady().then(async () => {
   try {
     mode = { bds: { mode: 'normal', fee: 0 }, nt: {} }
     await runCase('bdsPosted', 'batdongsan')
+    mode = { bds: { mode: 'normal', fee: 0, warn: true }, nt: {} }
+    await runCase('bdsWarn', 'batdongsan')
+    mode = { bds: { mode: 'normal', fee: 0, payTotal: 30000 }, nt: {} }
+    await runCase('bdsPayFee', 'batdongsan')
     mode = { bds: { mode: 'normal', fee: 66150 }, nt: {} }
     await runCase('bdsFeeOver', 'batdongsan')
     mode = { bds: { mode: 'login' }, nt: {} }
@@ -234,6 +253,8 @@ app.whenReady().then(async () => {
     await runCase('ntPosted', 'nhatot')
     mode = { bds: {}, nt: { mode: 'prefill' } }
     await runCase('ntPrefill', 'nhatot')
+    mode = { bds: {}, nt: { mode: 'normal', confirmTotal: 15000 } }
+    await runCase('ntFee', 'nhatot')
     mode = { bds: {}, nt: {}, alo: {} }
     await runCase('aloPosted', 'alonhadat')
     mode = { bds: {}, nt: {}, alo: { answers: ['SAI', '@'], noStreet: true } }
@@ -325,6 +346,7 @@ app.whenReady().then(async () => {
     await mbCase('mbFee', { freePrice: 5000 })
     await mbCase('mbRejected', { result: 'reject' })
     await mbCase('mbPay', { result: 'pay' })
+    await mbCase('mbOldLayout', { v1: true })
   } catch (error: any) {
     out.fatal = String(error?.stack || error)
   }

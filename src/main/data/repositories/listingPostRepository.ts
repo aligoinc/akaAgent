@@ -8,6 +8,7 @@ import {
   DEFAULT_LISTING_SITE_SPECS, LISTING_POST_DEFAULT_LIMITS, LISTING_SITES_READY, isListingSite, parseListingPostSetting, parseListingSiteSpec,
   type ListingDraft, type ListingPhoto, type ListingPostLimits, type ListingSite, type ListingSiteSpec
 } from '../../../shared/listingPost'
+import { LISTING_REVIEW_SITES, isListingReviewStatus, type ListingReviewRow, type ListingReviewStatus } from '../../../shared/listingPostReview'
 
 const ACCESS_TIMEOUT_MS = 8_000
 const RPC_TIMEOUT_MS = 15_000
@@ -132,4 +133,56 @@ export async function saveListingFormDraft(id: string | null, formData: Record<s
 
 export async function deleteListingFormDraft(id: string): Promise<void> {
   await call('draft_delete', { id })
+}
+
+// ---------------------------------------------------------------------------
+// Trạng thái duyệt (đợt 3, V738 'review_*'): tin đã gửi, tin tới lượt đọc lại Quản lý tin, kết quả đọc, danh sách theo chiến dịch.
+
+function parseReviewRow(raw: unknown): ListingReviewRow | null {
+  const row = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
+  if (!row || !isListingSite(row.site) || !isListingReviewStatus(row.status)) return null
+  const id = Number(row.id), accountId = Number(row.accountId), campaignId = Number(row.campaignId)
+  if (!Number.isSafeInteger(id) || !Number.isSafeInteger(accountId) || !Number.isSafeInteger(campaignId)) return null
+  const text = (value: unknown) => typeof value === 'string' && value ? value : null
+  return {
+    id, accountId, campaignId, site: row.site, status: row.status,
+    listingPostId: Number.isSafeInteger(Number(row.listingPostId)) && row.listingPostId !== null ? Number(row.listingPostId) : null,
+    listingId: String(row.listingId ?? ''), title: String(row.title ?? ''), link: text(row.link), siteStatus: text(row.siteStatus), reason: text(row.reason),
+    checkCount: Number(row.checkCount) || 0, postedAt: String(row.postedAt ?? ''), checkedAt: text(row.checkedAt), nextCheckAt: text(row.nextCheckAt)
+  }
+}
+
+/** Bộ chạy vừa gửi tin thành công: ghi để đọc trạng thái duyệt sau. Trang không trả mã tin (Alonhadat) thì bỏ qua. */
+export async function addListingReview(input: { accountId: number; campaignId: number; listingPostId: number | null; site: ListingSite; listingId: string;
+  title: string; link: string | null; siteStatus: string | null; status?: ListingReviewStatus }): Promise<number | null> {
+  if (!LISTING_REVIEW_SITES.includes(input.site) || !/^[0-9A-Za-z_-]{1,40}$/.test(input.listingId)) return null
+  const data = await call<{ ok?: boolean; id?: unknown }>('review_add', {
+    accountId: input.accountId, campaignId: input.campaignId, listingPostId: input.listingPostId, site: input.site, listingId: input.listingId,
+    title: input.title.slice(0, 300), link: input.link && /^https:\/\//.test(input.link) ? input.link.slice(0, 500) : null, siteStatus: input.siteStatus,
+    status: input.status ?? 'pending'
+  })
+  return data.ok === true && Number.isSafeInteger(Number(data.id)) ? Number(data.id) : null
+}
+
+/** Tin tới lượt đọc lại (tối đa 30) và giờ của lượt kế tiếp. */
+export async function dueListingReviews(): Promise<{ items: ListingReviewRow[]; nextAt: string | null }> {
+  const data = await call<{ items?: unknown; nextAt?: unknown }>('review_due', {})
+  const items = (Array.isArray(data.items) ? data.items : []).map(parseReviewRow).filter((row): row is ListingReviewRow => row !== null)
+  return { items, nextAt: typeof data.nextAt === 'string' ? data.nextAt : null }
+}
+
+/** Lưu kết quả đọc một tin; `error` = không đọc được lần này (đọc lại theo lịch). */
+export async function saveListingReview(id: number, result: { error: string } | { status: ListingReviewStatus; siteStatus?: string; reason?: string; link?: string }):
+  Promise<{ changed: boolean; previous: ListingReviewStatus | null; item: ListingReviewRow | null }> {
+  const data = await call<{ ok?: boolean; changed?: unknown; previous?: unknown; item?: unknown }>('review_save', { id, ...result })
+  if (data.ok !== true) return { changed: false, previous: null, item: null }
+  return { changed: data.changed === true, previous: isListingReviewStatus(data.previous) ? data.previous : null, item: parseReviewRow(data.item) }
+}
+
+/** Trạng thái duyệt các tin của chiến dịch (form Đăng tin BĐS). */
+export async function listListingReviews(campaignIds: number[]): Promise<ListingReviewRow[]> {
+  const ids = campaignIds.filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 50)
+  if (!ids.length) return []
+  const data = await call<{ items?: unknown }>('review_list', { campaignIds: ids })
+  return (Array.isArray(data.items) ? data.items : []).map(parseReviewRow).filter((row): row is ListingReviewRow => row !== null)
 }

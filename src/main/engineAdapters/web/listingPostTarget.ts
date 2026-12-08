@@ -37,6 +37,11 @@ export interface ListingPostTargetDeps {
    * này thì coi như không ai gõ.
    */
   askCaptcha?(request: { site: ListingSite; image: string; attempt: number }, signal: AbortSignal): Promise<string | null>
+  /**
+   * Tin đã lên trang (hoặc đã tạo mà chờ thanh toán): ghi để đọc lại trạng thái duyệt về sau (listingReviewWatcher). Gọi sau khi đã báo kết quả;
+   * lỗi không ảnh hưởng kết quả của tin.
+   */
+  trackReview?(posted: { listingPostId: number; listingId: string; link: string | null; siteStatus: string | null; title: string; unpaid: boolean }): Promise<unknown>
 }
 
 class PostStop {
@@ -187,7 +192,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       : site === 'cafeland' ? LISTING_POST_BLOCKS.cafelandSubmit
       : site === 'guland' ? LISTING_POST_BLOCKS.gulandSubmit
       : site === 'muaban' ? LISTING_POST_BLOCKS.muabanSubmit : LISTING_POST_BLOCKS.nhatotSubmit
-    const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000 })
+    const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000, title: str(input.typed?.title) })
     if (!result.ok) {
       // Lỗi khi bấm / chờ kết quả: không biết tin đã gửi chưa.
       return await end(fail(api.signal.aborted ? 'cancelled' : 'block_failed', result.error, 'in_flight'))
@@ -204,25 +209,41 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       // Bấm rồi mà trang chưa gửi form (vẫn kiểm đăng nhập / mã / ô): tin chưa gửi.
       return await end(fail('layoutChanged', 'trang không gửi tin sau khi bấm nút đăng tin', 'before_send'))
     }
+    const track = async (unpaid: boolean, link: string | null) => {
+      if (!deps.trackReview || !str(out.listingId)) return
+      try {
+        await deps.trackReview({ listingPostId: settings.listingPostId, listingId: str(out.listingId), link, siteStatus: str(out.siteStatus) || null,
+          title: str(input.typed?.title), unpaid })
+      } catch (error) {
+        console.warn('[ListingPost] không ghi được tin để theo dõi trạng thái duyệt:', error instanceof Error ? error.message : error)
+      }
+    }
     if (out.posted === true) {
       const link = str(out.link) || str(out.url)
       api.progress(LISTING_POST_TEXT.posted(site, link), 'success')
-      return await end({
+      const finished = await end({
         ok: true, customerLog: LISTING_POST_TEXT.posted(site, link),
-        data: { listingPost: { site, listingPostId: settings.listingPostId, listingId: str(out.listingId) || null, link: link || null, fee } }
+        data: { listingPost: { site, listingPostId: settings.listingPostId, listingId: str(out.listingId) || null, link: link || null, fee, siteStatus: str(out.siteStatus) || null } }
       })
+      await track(false, link || null)
+      return finished
     }
     if (out.needsTopUp === true) return await end(fail('balance', `${name} báo tài khoản không đủ số dư`, 'before_send'))
     if (out.siteError) {
+      // Lỗi ô của form, form không gửi đi (Nhà Tốt kiểm ô khi bấm "Đăng tin"): tin chưa gửi.
+      if (out.formErrors === true) return await end(fail('siteRejected', str(out.siteError), 'before_send'))
       // Trang báo lỗi ngay lúc gửi (ô sai, tin trùng…): tin chưa được nhận, không gửi lại.
       return await end(fail('siteRejected', str(out.siteError), 'after_send'))
     }
     if (out.payStep === true) {
-      // Muaban: tin đã tạo ở bước 1 (nằm ở "Cần mua dịch vụ", chưa hiển thị) mà bước 2 không có "Tin miễn phí" / tổng tiền khác 0.
-      const created = str(out.listingId) ? `; tin ${str(out.listingId)} đã tạo, nằm ở "Cần mua dịch vụ", chưa hiển thị` : ''
+      // Tin đã tạo mà chưa hiển thị: Mua Bán (bước 1 tạo tin, nằm ở "Cần mua dịch vụ") hoặc Nhà Tốt (gửi form xong tin chờ trả phí) mà đơn khác 0 đ.
+      const created = !str(out.listingId) ? '' : site === 'muaban' ? `; tin ${str(out.listingId)} đã tạo, nằm ở "Cần mua dịch vụ", chưa hiển thị`
+        : `; tin ${str(out.listingId)} đã tạo, chưa hiển thị`
       const reason = out.noFree === true ? `${name} không còn "Tin miễn phí" cho tin này`
         : typeof out.fee === 'number' ? `${name} đòi thanh toán ${out.fee.toLocaleString('vi-VN')} đ` : `${name} đòi thanh toán`
-      return await end(fail('payStep', reason + created, 'after_send'))
+      const finished = await end(fail('payStep', reason + created, 'after_send'))
+      await track(true, null)
+      return finished
     }
     if (out.challenge === true) return await end(fail('challenge', 'Trang đòi xác minh sau khi bấm gửi', 'in_flight'))
     if (str(out.listingId) && out.created === true) {

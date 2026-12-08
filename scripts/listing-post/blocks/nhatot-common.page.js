@@ -14,6 +14,20 @@ function fieldByLabel(labels) {
   }
   return null;
 }
+// Lỗi đỏ dưới ô của form (trang báo khi bấm "Đăng tin", form không gửi): đoạn chữ trong khung ô (id ..._container) tô đỏ. Lớp CSS của trang là mã băm.
+function fieldErrors() {
+  const out = [];
+  for (const p of document.querySelectorAll('[id$="_container"] p')) {
+    if (!visible(p)) continue;
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(p).color || '');
+    const text = norm(p.innerText || p.textContent);
+    if (!m || Number(m[1]) < 180 || Number(m[2]) > 120 || text.length < 4) continue;
+    const box = p.closest('[id$="_container"]');
+    const label = box && box.querySelector('label');
+    out.push(((label ? norm(label.textContent).replace(/\*/g, '').trim() + ': ' : '') + text).slice(0, 200));
+  }
+  return Array.from(new Set(out)).slice(0, 8);
+}
 function chip(text) {
   return Array.from(document.querySelectorAll('button[data-clad="Chip"]')).find(b => visible(b) && fold(b.textContent) === fold(text)) || null;
 }

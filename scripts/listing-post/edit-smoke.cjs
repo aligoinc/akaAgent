@@ -25,7 +25,7 @@ const FAKES = `
 import { DEFAULT_LISTING_SITE_SPECS, LISTING_SITES_READY } from ${JSON.stringify(SHARED)}
 const S: any = (globalThis as any).__fake = (globalThis as any).__fake || {}
 export function reset() {
-  S.campaigns = []; S.inputs = []; S.listings = []; S.calls = []; S.busy = new Set(); S.nextId = 100; S.nextInput = 500
+  S.campaigns = []; S.inputs = []; S.listings = []; S.calls = []; S.busy = new Set(); S.nextId = 100; S.nextInput = 500; S.reviews = []; S.reviewsError = false
   S.accounts = new Map([
     [11, { id: 11, name: 'BDS A', flatformType: 'web', webSite: 'batdongsan', isDelete: false }],
     [12, { id: 12, name: 'BDS B', flatformType: 'web', webSite: 'batdongsan', isDelete: false }],
@@ -38,6 +38,10 @@ export function requireCurrentUser() { return { staffId: 4, organizationId: 1, w
 export function getCurrentUser() { return requireCurrentUser() }
 export async function getAccount(id: number) { return S.accounts.get(id) ?? null }
 export function getListingSiteSpecs() { return Object.fromEntries(LISTING_SITES_READY.map(site => [site, (DEFAULT_LISTING_SITE_SPECS as any)[site]])) }
+export async function listListingReviews(campaignIds: number[]) {
+  if (S.reviewsError) throw new Error('mất mạng')
+  return (S.reviews || []).filter((row: any) => campaignIds.includes(row.campaignId))
+}
 export async function createListingPost(input: any) {
   const found = S.listings.find((row: any) => row.requestId === input.requestId)
   if (found) return { id: found.id, groupId: found.groupId, existing: true }
@@ -219,6 +223,24 @@ async function main() {
     const message = M.model.listingUpdateMessage(result)
     assert.equal(message.ok, true)
     assert.match(message.text, /Đã lưu thay đổi cho 1 chiến dịch\. Nhà Tốt không đổi: Tin đã chạy/)
+  })
+
+  await check('nhóm: trạng thái duyệt mới nhất của tin đã đăng; đọc lỗi thì nhóm vẫn mở', async () => {
+    M.fake.reset()
+    const saved = await saveGroup([BDS, NT])
+    const [a, b] = saved.campaigns.map(c => c.campaignId)
+    const base = { accountId: 21, listingPostId: 1, site: 'nhatot', title: 't', siteStatus: null, reason: null, checkCount: 1, checkedAt: '2026-12-09T03:00:00Z', nextCheckAt: null }
+    F.reviews = [
+      { ...base, id: 1, campaignId: b, listingId: '111', link: null, status: 'pending', postedAt: '2026-12-08T01:00:00Z' },
+      { ...base, id: 2, campaignId: b, listingId: '222', link: 'https://www.nhatot.com/222.htm', status: 'rejected', reason: 'Ảnh mờ', postedAt: '2026-12-09T01:00:00Z' }
+    ]
+    const group = await M.getListingGroup(a)
+    assert.equal(group.members.find(m => m.campaignId === a).review, null)
+    assert.deepEqual(group.members.find(m => m.campaignId === b).review, { listingId: '222', status: 'rejected', label: 'Không được duyệt',
+      link: 'https://www.nhatot.com/222.htm', reason: 'Ảnh mờ', checkedAt: '2026-12-09T03:00:00Z' })
+    F.reviewsError = true
+    const again = await M.getListingGroup(a)
+    assert.deepEqual(again.members.map(m => m.review), [null, null])
   })
 
   await check('sửa cả nhóm: thêm trang chưa có vào nhóm', async () => {

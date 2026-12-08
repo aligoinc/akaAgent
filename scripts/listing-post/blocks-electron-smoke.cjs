@@ -34,7 +34,7 @@ async function main() {
   const electron = require(path.join(ROOT, 'node_modules/electron'))
   const out = path.join(outDir, 'result.json')
   const r = spawnSync(electron, [bundle], { stdio: 'inherit', env: { ...process.env, SMOKE_OUT: out, SMOKE_USERDATA: path.join(outDir, 'userdata'),
-    ELECTRON_ENABLE_LOGGING: '0' }, timeout: 10 * 60 * 1000 })
+    ELECTRON_ENABLE_LOGGING: '0' }, timeout: 15 * 60 * 1000 })
   if (r.status !== 0) console.log('electron exit', r.status, r.signal)
   const res = JSON.parse(fs.readFileSync(out, 'utf8'))
   if (res.fatal) console.log('FATAL', res.fatal)
@@ -50,8 +50,9 @@ async function main() {
       '[engine] web_post_batdongsan_submit'], dump(bds))
     assert.equal(raw(bds).ok, true, dump(bds))
     assert.equal(begins(bds), 1)
+    // Trang kết quả (Kết quả giao dịch) không có link tin: /nha-dat/tin-pr<mã> chuyển sang trang tin.
     assert.deepEqual(raw(bds).data.listingPost, { site: 'batdongsan', listingPostId: 41, listingId: '45678901',
-      link: 'https://batdongsan.com.vn/ban-nha-rieng-duong-nguyen-thi-thap-pr45678901', fee: 0 })
+      link: 'https://batdongsan.com.vn/nha-dat/tin-pr45678901', fee: 0, siteStatus: 'Chờ duyệt' })
     assert.deepEqual(bds.cleaned, [3])
   })
   check('batdongsan: trang nhận đúng từng ô', () => {
@@ -64,7 +65,21 @@ async function main() {
     assert.deepEqual([s.bedrooms, s.bathrooms, s.floors], [4, 3, 3])
     assert.equal(s.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
     assert.match(s.description, /^Nhà hẻm xe hơi đường Nguyễn Thị Thập/)
-    assert.deepEqual([s.photos, s.package, s.days, s.submitted], [3, 'flow=new,type=5', 15, true])
+    assert.deepEqual([s.photos, s.package, s.days, s.submitted, s.paid], [3, 'flow=new,type=5', 15, true, true])
+    assert.equal(s.warned, undefined)
+  })
+  check('batdongsan: hộp "Tin đăng cần chỉnh sửa" thì bấm "Không, tiếp tục" một lần rồi thanh toán 0 đ', () => {
+    const c = res.bdsWarn
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.deepEqual([c.state.warned, c.state.paid], [1, true])
+    assert.equal(raw(c).data.listingPost.listingId, '45678901')
+  })
+  check('batdongsan: bước Thanh toán tổng khác 0 đ thì WP07, không bấm Thanh toán', () => {
+    const c = res.bdsPayFee
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_payment_step', dump(c))
+    assert.equal(raw(c).phase, 'after_send')
+    assert.match(raw(c).signal.message, /30\.000 đ/)
+    assert.equal(c.state.paid, undefined)
   })
   check('batdongsan: phí vượt tối đa thì dừng trước khi bấm gửi', () => {
     const c = res.bdsFeeOver
@@ -86,8 +101,10 @@ async function main() {
     assert.ok(nt, 'không có kết quả')
     assert.deepEqual(names(nt), ['[engine] web_post_nhatot_fill', '[engine] web_post_nhatot_submit'], dump(nt))
     assert.equal(raw(nt).ok, true, dump(nt))
+    // Gửi form xong sang nhatot.com chọn hạng tin (Cơ Bản 0 ₫), xác nhận đơn 0 ₫; trang báo được tặng tin miễn phí, không có link tin.
     assert.deepEqual(raw(nt).data.listingPost, { site: 'nhatot', listingPostId: 41, listingId: '123456789',
-      link: 'https://www.nhatot.com/mua-ban-nha-dat-quan-7/123456789.htm', fee: null })
+      link: 'https://www.nhatot.com/dashboard/pos/new/123456789?created=yes', fee: null, siteStatus: null })
+    assert.equal(nt.state.confirmed, true)
   })
   check('nhà tốt: trang nhận đúng từng ô', () => {
     const s = nt.state
@@ -96,9 +113,17 @@ async function main() {
     assert.equal(s.address, 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Tp Hồ Chí Minh')
     assert.deepEqual([s.houseNumber, s.houseType, s.bedrooms, s.bathrooms, s.direction, s.legal, s.furniture],
       ['12/3', 'Nhà ngõ, hẻm', '4', '3', 'Đông Nam', 'Đã có sổ', 'Nội thất đầy đủ'])
-    assert.deepEqual([s.area, s.width, s.length, s.floors, s.price], ['62.5', '4', '15.5', '3', '8500000000'])
+    // Nhà Tốt nhận phần thập phân bằng dấu phẩy ("Phần thập phân được ngăn cách bởi dấu phẩy").
+    assert.deepEqual([s.area, s.width, s.length, s.floors, s.price], ['62,5', '4', '15,5', '3', '8500000000'])
     assert.equal(s.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
     assert.deepEqual([s.photos, s.submitted], [3, true])
+  })
+  check('nhà tốt: đơn hàng tổng khác 0 ₫ thì WP07, không bấm Xác nhận', () => {
+    const c = res.ntFee
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_payment_step', dump(c))
+    assert.equal(raw(c).phase, 'after_send')
+    assert.match(raw(c).signal.message, /15\.000 đ; tin 123456789 đã tạo, chưa hiển thị/)
+    assert.equal(c.state.confirmed, undefined)
   })
   check('nhà tốt: hộp địa chỉ điền sẵn địa chỉ khác thì xoá rồi chọn lại', () => {
     const c = res.ntPrefill
@@ -113,7 +138,7 @@ async function main() {
     assert.equal(raw(alo).ok, true, dump(alo))
     assert.equal(begins(alo), 1)
     assert.deepEqual(alo.asked, [{ attempt: 0, image: true }])
-    assert.deepEqual(raw(alo).data.listingPost, { site: 'alonhadat', listingPostId: 41, listingId: null, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html', fee: null })
+    assert.deepEqual(raw(alo).data.listingPost, { site: 'alonhadat', listingPostId: 41, listingId: null, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html', fee: null, siteStatus: null })
   })
   check('alonhadat: trang nhận đúng từng ô', () => {
     const s = alo.state
@@ -168,8 +193,9 @@ async function main() {
     assert.deepEqual(names(cf), CF, dump(cf))
     assert.equal(raw(cf).ok, true, dump(cf))
     assert.equal(begins(cf), 1)
+    // Gửi xong trang chuyển sang Quản lý tin: chọn hàng theo tiêu đề (tin cũ khác tiêu đề đứng trước).
     assert.deepEqual(raw(cf).data.listingPost, { site: 'cafeland', listingPostId: 41, listingId: '2145678',
-      link: 'https://nhadat.cafeland.vn/ban-nha-rieng-phuong-tan-hung-2145678.html', fee: 0 })
+      link: 'https://nhadat.cafeland.vn/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-62m2-4-phong-ngu-so-hong-rieng-2145678.html', fee: 0, siteStatus: 'Chờ duyệt' })
     assert.equal(cf.state.aiDone, true, 'không qua hộp hỏi AI')
     assert.deepEqual(cf.cleaned, [3])
   })
@@ -242,8 +268,9 @@ async function main() {
     assert.deepEqual(names(gl), GL, dump(gl))
     assert.equal(raw(gl).ok, true, dump(gl))
     assert.equal(begins(gl), 1)
+    // Trang trả /tin-da-dang-<mã tài khoản>?status=0 (không có mã tin): đọc thẻ tin đầu tiên của trang đó.
     assert.deepEqual(raw(gl).data.listingPost, { site: 'guland', listingPostId: 41, listingId: '4567890',
-      link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890', fee: null })
+      link: 'https://guland.vn/post/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-4567890', fee: null, siteStatus: null })
     assert.equal(gl.gl.dupAsked, 1)
     assert.deepEqual(gl.cleaned, [3])
   })
@@ -311,8 +338,10 @@ async function main() {
     assert.equal(raw(mb).ok, true, dump(mb))
     assert.equal(begins(mb), 1)
     assert.deepEqual(raw(mb).data.listingPost, { site: 'muaban', listingPostId: 41, listingId: '90001234',
-      link: 'https://muaban.net/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-id90001234', fee: null })
+      link: 'https://muaban.net/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-id90001234', fee: null, siteStatus: null })
     assert.deepEqual(mb.mb.bought, { service: 'Tin miễn phí' })
+    // Trang Thanh toán tổng 0 đ: bấm Thanh toán một lần (buy-cart), trang báo "Cảm ơn bạn đã mua dịch vụ".
+    assert.deepEqual(mb.mb.paid, { total: 0 })
     assert.deepEqual(mb.mb.freeAsked, ['Bearer tok-fake'])
     assert.equal(mb.mb.streetsAdded, 0)
     assert.deepEqual(mb.cleaned, [3])
@@ -382,6 +411,15 @@ async function main() {
     assert.equal(raw(p).signal && raw(p).signal.errorCode, 'err_web_post_payment_step', dump(p))
     assert.equal(raw(p).phase, 'after_send')
     assert.deepEqual(p.mb.bought, { service: 'Tin miễn phí' })
+    assert.match(raw(p).signal.message, /50\.000 đ/)
+    assert.equal(p.mb.paid, null, 'không bấm Thanh toán khi tổng khác 0 đ')
+  })
+  check('muaban: giao diện bước 2 cũ (.name / .total-value) vẫn đăng được', () => {
+    const c = res.mbOldLayout
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.deepEqual(c.mb.bought, { service: 'Tin miễn phí' })
+    assert.equal(c.mb.paid, null)
+    assert.equal(raw(c).data.listingPost.link, 'https://muaban.net/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-id90001234')
   })
   check('muaban: trang từ chối ở bước 2 thì WP04', () => {
     const c = res.mbRejected

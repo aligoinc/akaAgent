@@ -10,7 +10,8 @@ import { getSupabaseClient } from '../data/supabaseClient'
 import { requireCurrentUser } from '../data/currentUser'
 import * as accountRepo from '../data/repositories/accountRepository'
 import * as campaignRepo from '../data/repositories/campaignRepository'
-import { createListingPost, getListingSiteSpecs } from '../data/repositories/listingPostRepository'
+import { createListingPost, getListingSiteSpecs, listListingReviews } from '../data/repositories/listingPostRepository'
+import { LISTING_REVIEW_STATUS_LABELS } from '../../shared/listingPostReview'
 import {
   LISTING_EDIT_TEXT, defaultListingSiteSettings, getListingSiteByActionId, isListingSite, listingCampaignName, listingInputUid,
   listingMemberState, listingPostActionId, listingSaveBlockers, listingValue, resolveListingSiteValues,
@@ -275,6 +276,13 @@ export async function getListingGroup(campaignId: number): Promise<ListingGroupI
       settings: (settings.settings as ListingSiteSettings | undefined) ?? (spec ? defaultListingSiteSettings(spec) : settings.settings),
       schedule: row.schedule ?? null
     })
+  }
+  // Trạng thái duyệt của tin đã đăng (đọc lại Quản lý tin theo lịch): không đọc được thì form vẫn mở, chỉ không hiện dòng này.
+  const reviews = await listListingReviews(members.map(member => member.campaignId)).catch(() => [])
+  for (const member of members) {
+    const latest = reviews.filter(row => row.campaignId === member.campaignId).sort((a, b) => b.postedAt.localeCompare(a.postedAt))[0]
+    member.review = latest ? { listingId: latest.listingId, status: latest.status, label: LISTING_REVIEW_STATUS_LABELS[latest.status], link: latest.link,
+      reason: latest.reason, checkedAt: latest.checkedAt } : null
   }
   return { groupId, campaignId: id, members }
 }

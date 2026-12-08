@@ -11,8 +11,10 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
   const uniq = list => Array.from(new Set(list.map(abs).filter(u => /^https?:\/\//.test(u))));
   const host = location.hostname.replace(/^www\./, '').toLowerCase();
   const title = document.title || '';
-  if (/Just a moment|Chờ một chút|Attention Required|Một chút thôi/i.test(title)
-    || document.querySelector('iframe[src*="challenges.cloudflare.com"], #challenge-form, [name="cf-turnstile-response"]')) return { pending: true, challenge: true };
+  // Khung xác minh nhận theo tên máy của khung: khung quảng cáo có thể mang "challenges.cloudflare.com" trong tham số địa chỉ.
+  const cfFrame = Array.from(document.querySelectorAll('iframe[src]')).some(f => { try { return new URL(f.src, location.href).hostname === 'challenges.cloudflare.com' } catch (e) { return false } });
+  if (/Just a moment|Chờ một chút|Attention Required|Một chút thôi/i.test(title) || cfFrame
+    || document.querySelector('#challenge-form, [name="cf-turnstile-response"]')) return { pending: true, challenge: true };
   if (document.readyState === 'loading' || !document.body) return { pending: true };
   const lines = rows => rows.filter(r => r && one(r[1])).map(r => (r[0] ? one(r[0]) + ': ' : '') + one(r[1])).join('\n');
   const htmlText = html => { const d = document.createElement('div'); d.innerHTML = String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n'); return norm(d.textContent) };

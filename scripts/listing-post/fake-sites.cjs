@@ -11,7 +11,9 @@ const $ = (sel, root) => (root || document).querySelector(sel);
 const fold = v => String(v || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 `
 
-function batdongsan({ mode = 'normal', fee = 0 } = {}) {
+// Sau bước 3 (đăng thật 09/12/2026): warn = hộp "Tin đăng cần chỉnh sửa" (bấm "Không, tiếp tục"), rồi bước Thanh toán ngay trong trang
+// (payTotal = tổng tiền, khuyến mãi tin thường là 0 đ), bấm Thanh toán thì hiện "Kết quả giao dịch | Tin đăng đã được ghi nhận | Mã tin".
+function batdongsan({ mode = 'normal', fee = 0, warn = false, payTotal = 0 } = {}) {
   if (mode === 'login') {
     return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng nhập</title></head><body><form><input name="u"><input type="password" name="p"></form></body></html>`
   }
@@ -74,6 +76,8 @@ function batdongsan({ mode = 'normal', fee = 0 } = {}) {
 <script>
 ${COMMON_JS}
 const FEE = ${Number(fee)};
+const WARN = ${warn ? 'true' : 'false'};
+const PAY_TOTAL = ${Number(payTotal)};
 // Bước 2 / 3 chỉ có trong trang khi tới bước đó (như trang thật).
 const mount = id => document.body.appendChild(document.getElementById(id).content.cloneNode(true));
 // Danh sách thả xuống kiểu react-bootstrap: nút chọn (radio) trong mục [data-rr-ui-dropdown-item]; Escape đóng mọi danh sách.
@@ -156,14 +160,28 @@ document.querySelector('[data-tracking-id="click_continue"]').addEventListener('
     photos, package: $('.vip.x_selected').dataset.trackingLabel, days: Number(document.querySelector('input[name=dur]:checked').value), submitted: true
   });
   save();
-  location.href = 'https://batdongsan.com.vn/nguoi-ban/dang-tin-thanh-cong?productId=45678901';
+  const showPay = () => {
+    $('#step3').classList.add('hidden');
+    const box = document.createElement('div');
+    box.id = 'pay';
+    box.innerHTML = '<h2>Thanh toán</h2><div><span>Tổng tiền</span> <b>' + (PAY_TOTAL ? PAY_TOTAL.toLocaleString('vi-VN') : '0') + ' đ</b></div>'
+      + '<button data-tracking-id="click-payment-with-coupon">Thanh toán</button>';
+    document.body.appendChild(box);
+    box.querySelector('button').addEventListener('click', () => {
+      S.paid = true; save();
+      setTimeout(() => { box.innerHTML = '<h2>Kết quả giao dịch</h2><p>Tin đăng đã được ghi nhận</p><p>Trạng thái tin Chờ duyệt</p><p>Mã tin 45678901</p>'; }, 300);
+    });
+  };
+  if (!WARN) return setTimeout(showPay, 300);
+  const modal = document.createElement('div');
+  modal.className = 'modal show';
+  modal.innerHTML = '<div>Tin đăng cần chỉnh sửa</div><p>Giá thấp hơn khu vực</p><button>Chỉnh sửa tin</button><button>Không, tiếp tục</button>';
+  document.body.appendChild(modal);
+  modal.querySelectorAll('button')[1].addEventListener('click', () => { S.warned = (S.warned || 0) + 1; save(); modal.remove(); setTimeout(showPay, 300); });
 });
 }
 </script></body></html>`
 }
-
-const BATDONGSAN_DONE = `<!doctype html><html><head><meta charset="utf-8"><title>Thành công</title></head><body>
-<h1>Đăng tin thành công</h1><p>Tin đăng của bạn đang chờ duyệt.</p><a href="https://batdongsan.com.vn/ban-nha-rieng-duong-nguyen-thi-thap-pr45678901">Xem tin</a></body></html>`
 
 function nhatot({ mode = 'normal' } = {}) {
   const pre = mode === 'prefill' ? { province: 'Tp Hồ Chí Minh', district: 'Quận 1', ward: 'Phường Bến Nghé' } : {}
@@ -265,13 +283,40 @@ $('#submit').addEventListener('click', () => {
     direction: v('Hướng cửa chính'), legal: v('Giấy tờ pháp lý'), furniture: v('Tình trạng nội thất'), area: v('Diện tích đất'), width: v('Chiều ngang'),
     length: v('Chiều dài'), floors: v('Tổng số tầng'), title: v('Tiêu đề tin đăng'), price: v('Giá bán'), description: v('Mô tả chi tiết'), photos, submitted: true });
   save();
-  location.href = 'https://www.chotot.com/dang-tin/thanh-cong?ad_id=123456789';
+  // Trang thật chuyển sang nhatot.com (khác tên miền): ghi lại các ô lên máy chủ giả để bài kiểm đọc.
+  fetch('/__fake-state', { method: 'POST', body: JSON.stringify(S) }).finally(() => {
+    location.href = 'https://www.nhatot.com/dashboard/pos/new/123456789?created=yes';
+  });
 });
 </script></body></html>`
 }
 
-const NHATOT_DONE = `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin thành công</title></head><body>
-<h1>Đăng tin thành công</h1><p>Tin của bạn đang chờ duyệt.</p><a href="https://www.nhatot.com/mua-ban-nha-dat-quan-7/123456789.htm">Xem tin</a></body></html>`
+// Nhà Tốt sau khi gửi form (đăng thật 09/12/2026): nhatot.com/dashboard/pos/new/<mã tin>?created=yes "Chọn hạng tin đăng", hạng Cơ Bản đang chọn
+// (pkgPrice), "Tiếp tục" mở hộp "Xác nhận đơn hàng" TỔNG GIÁ (confirmTotal), "Xác nhận" thì trang tải lại báo "Chúc mừng … tặng tin đăng miễn phí".
+function nhatotPos({ pkgPrice = 0, confirmTotal = 0 } = {}) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin - Nhà Tốt</title><style>.dlg{border:1px solid #888;padding:8px}</style></head><body>
+<div id="root"></div><script>
+const money = n => n ? n.toLocaleString('vi-VN') + ' ₫' : '0 ₫';
+const root = document.getElementById('root');
+if (sessionStorage.getItem('ntPaid')) {
+  root.innerHTML = '<h2>Chúc mừng, bạn được Nhà Tốt tặng tin đăng miễn phí!</h2><p>Tin sẽ được duyệt trong chốc lát.</p><div>Đợi duyệt</div>';
+} else {
+  root.innerHTML = '<h1>Chọn hạng tin đăng</h1><div class="pkg"><b>Cơ Bản</b><span>ĐANG CHỌN</span><p>Ưu đãi từ Chợ Tốt</p><span>' + money(${Number(pkgPrice)}) + '</span></div>'
+    + '<button class="desktopCTAButton" id="next">Tiếp tục</button>';
+  document.getElementById('next').addEventListener('click', () => {
+    if (document.querySelector('.dlg')) return;
+    const d = document.createElement('div');
+    d.className = 'dlg'; d.setAttribute('role', 'dialog');
+    d.innerHTML = '<div><div>Xác nhận đơn hàng</div></div><div>Tin đăng Cơ Bản</div><div><span>TỔNG GIÁ</span> <span>' + money(${Number(confirmTotal)}) + '</span></div>'
+      + '<button>Huỷ</button><button id="ok">Xác nhận</button>';
+    document.body.appendChild(d);
+    d.querySelector('#ok').addEventListener('click', () => {
+      fetch('/__fake-state', { method: 'POST', body: JSON.stringify({ confirmed: true }) }).finally(() => { sessionStorage.setItem('ntPaid', '1'); location.reload(); });
+    });
+  });
+}
+</script></body></html>`
+}
 
 // Alonhadat: form thường (theo trang thật đọc 08/12/2026): chọn tỉnh / quận gọi Handler.ashx nạp danh sách, "Đăng tin" chạy AddProperty (kiểm
 // đăng nhập, quyền đăng, cam kết, ô, mã an toàn) rồi gửi form vào khung ẩn; khung ẩn gọi finish_post. Máy chủ giả ở blocks-electron-smoke.
@@ -535,9 +580,19 @@ const CAFELAND_LOGIN = `<!doctype html><html><head><meta charset="utf-8"><title>
 function cafelandResult(kind) {
   const body = kind === 'reject' ? '<div class="alert alert-danger">Đăng tin thất bại: Tiêu đề trùng với tin bạn đã đăng.</div>'
     : kind === 'topUp' ? '<p>Số dư ví không đủ để thanh toán gói tin. Vui lòng nạp tiền.</p>'
-    : '<div class="alert alert-success">Đăng tin thành công. Tin của bạn đang chờ duyệt.</div><a href="https://nhadat.cafeland.vn/ban-nha-rieng-phuong-tan-hung-2145678.html">Xem tin</a>'
+    : '<p>Đang chuyển trang…</p><script>setTimeout(() => location.replace("/tai-khoan/tin-dang.html"), 300)</script>'
   return `<!doctype html><html><head><meta charset="utf-8"><title>Quản lý tin đăng | CafeLand</title></head><body>${body}</body></html>`
 }
+// Quản lý tin Cafeland (đọc 09/12/2026): mỗi tin một hàng <tr>, trạng thái ở td.listing-status-column, link sửa / xem theo listing_id; tin mới
+// đăng không chắc đứng đầu (bộ chạy chọn hàng theo tiêu đề), nên trang giả để một tin cũ khác tiêu đề lên trước.
+const CAFELAND_MANAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Tin đăng | CafeLand</title></head><body>
+<h1>Tin đăng</h1><div class="app-toast-modal"><div class="toast-body">Thao tác đã được ghi nhận.</div></div>
+<table><tbody>
+<tr><td><a href="https://nhadat.cafeland.vn/cho-thue-can-ho-quan-1-2140000.html">Cho thuê căn hộ Quận 1 view sông</a> Mã 26122140000</td>
+  <td class="listing-status-column">Đang hiển thị</td><td><a href="/tai-khoan/tin-dang/xem?listing_id=2140000">Xem</a></td></tr>
+<tr><td><a href="https://nhadat.cafeland.vn/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-62m2-4-phong-ngu-so-hong-rieng-2145678.html">Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng</a> Mã 26122145678</td>
+  <td class="listing-status-column">Chờ duyệt</td><td><a href="/tai-khoan/tin-dang/xem?listing_id=2145678">Xem</a> <a href="/tai-khoan/chinh-sua/2145678">Sửa</a></td></tr>
+</tbody></table></body></html>`
 
 // jQuery tối giản cho trang Guland giả: chỉ những gì script đăng tin và trang dùng (val, trigger, append, ajax, ajaxSend / ajaxComplete).
 const GL_JQUERY = `(function () {
@@ -737,7 +792,9 @@ sync();
 }
 const GULAND_LOGIN = `<!doctype html><html><head><meta charset="utf-8"><title>Đăng nhập | Guland</title></head><body>
 <form><input type="text" name="phone"><input type="password" name="password"><button>Đăng nhập</button></form></body></html>`
-const GULAND_POSTED = `<!doctype html><html><head><meta charset="utf-8"><title>Tin đã đăng | Guland</title></head><body><h1>Tin đã đăng</h1></body></html>`
+const GULAND_POSTED = `<!doctype html><html><head><meta charset="utf-8"><title>Tin đã đăng | Guland</title></head><body><h1>Tin đã đăng</h1>
+<div class="c-sdb-card__wrap"><a href="/post/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-4567890">Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7</a><span>Mã tin: 4567890</span><span>Chờ duyệt</span></div>
+<div class="c-sdb-card__wrap"><a href="/post/cho-thue-can-ho-quan-1-4560001">Cho thuê căn hộ Quận 1</a><span>Mã tin: 4560001</span></div></body></html>`
 
 
 // Mua Bán (muaban.net/dang-tin) giả theo trang thật 08/12/2026: React, nội dung đang nhập ở localStorage "mbn_posting_classified" (.record), ô
@@ -980,24 +1037,41 @@ function mbPage(cfg) {
       .concat([['Tin VIP 1', 'Hiển thị 30 ngày', 150000], ['Tin VIP 2', 'Hiển thị 15 ngày', 90000], ['Đẩy tin', 'Đẩy lên đầu danh sách', 20000]])
     const s = document.createElement('div')
     s.id = 'step2'
-    s.innerHTML = '<h2>Bước 2: Chọn dịch vụ</h2>' + rows.map(x => '<div class="svc" data-price="' + x[2] + '"><div><p class="name">' + x[0] + '</p><p class="desc">' + x[1]
-      + '</p></div><span>' + x[2].toLocaleString('vi-VN') + ' đ</span></div>').join('')
-      + '<div class="sum"><span>Tổng cộng</span><span class="total-value">0 đ</span><button type="button" id="buy" disabled>Tiếp tục</button></div>'
+    const money = n => Number(n).toLocaleString('vi-VN') + ' đ'
+    if (cfg.v1) {
+      // Giao diện bước 2 cũ (08/12/2026): .name, .total-value, nút Tiếp tục khoá tới khi chọn dịch vụ.
+      s.innerHTML = '<h2>Bước 2: Chọn dịch vụ</h2>' + rows.map(x => '<div class="svc" data-price="' + x[2] + '"><div><p class="name">' + x[0] + '</p><p class="desc">' + x[1]
+        + '</p></div><span>' + money(x[2]) + '</span></div>').join('')
+        + '<div class="sum"><span>Tổng cộng</span><span class="total-value">0 đ</span><button type="button" id="buy" disabled>Tiếp tục</button></div>'
+    } else {
+      // Giao diện buy-service-v2 (đăng thật 09/12/2026): span.title, ô chọn là ảnh radio, tổng "Tổng cộng:" + span.amount (span.amount đầu trang
+      // không phải tổng), nút Tiếp tục luôn bấm được.
+      s.innerHTML = '<div><span class="amount">Số dư 0 đ</span></div><h2>Bước 2: Chọn dịch vụ</h2>' + rows.map(x => '<div class="svc" data-price="' + x[2]
+        + '"><img src="/icons/form/radio-circle-v2.svg"><div><span class="title">' + x[0] + '</span><p class="desc">' + x[1] + '</p></div><span class="price">' + money(x[2])
+        + '</span></div>').join('') + '<div class="sum"><div><span class="label">Tổng cộng:</span><span class="amount">0 đ</span></div><button type="button" id="buy">Tiếp tục</button></div>'
+    }
     document.body.appendChild(s)
+    const total = () => s.querySelector(cfg.v1 ? '.total-value' : '.sum .amount')
     s.addEventListener('click', e => {
       const row = e.target.closest('.svc')
       if (!row) return
-      s.querySelectorAll('.svc').forEach(x => x.classList.remove('on'))
+      s.querySelectorAll('.svc').forEach(x => { x.classList.remove('on'); const r = x.querySelector('img'); if (r) r.src = '/icons/form/radio-circle-v2.svg' })
       row.classList.add('on')
-      s.querySelector('.total-value').textContent = Number(row.dataset.price).toLocaleString('vi-VN') + ' đ'
+      const radio = row.querySelector('img')
+      if (radio) radio.src = '/icons/form/radio-active-orange.svg'
+      total().textContent = money(row.dataset.price)
       s.querySelector('#buy').disabled = false
     })
     s.querySelector('#buy').addEventListener('click', async () => {
+      const on = s.querySelector('.svc.on')
+      if (!on) return
       const res = await fetch('/listing/v1/classifieds/' + id + '/services', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ service: s.querySelector('.svc.on .name').textContent }) })
+        body: JSON.stringify({ service: on.querySelector('.name, .title').textContent, v2: !cfg.v1 }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) return
-      setTimeout(() => { location.href = json.url }, 400)
+      // Trang thật hỏi lại dịch vụ của tin (câu trả lời có link tin) rồi mới chuyển sang Thanh toán.
+      if (!cfg.v1) await fetch('/listing/v1/classifieds/' + id + '/buy-service').catch(() => null)
+      setTimeout(() => { location.href = json.url + (cfg.v1 ? '' : '#classified_id=' + id) }, 400)
     })
   }
 }
@@ -1009,8 +1083,20 @@ function muaban(cfg = {}) {
 }
 const MUABAN_DONE = `<!doctype html><html><head><meta charset="utf-8"><title>Quản lý tin - Muaban.net</title></head><body><h1>Quản lý tin</h1>
 <p>Đăng tin thành công. Tin đang chờ duyệt.</p><a href="/ban-nha-hem-xe-hoi-nguyen-thi-thap-quan-7-id90001234?ref=manage">Tin của bạn</a></body></html>`
-const MUABAN_PAY = `<!doctype html><html><head><meta charset="utf-8"><title>Thanh toán - Muaban.net</title></head><body><h1>Thanh toán</h1>
-<div>Tổng cộng <span class="total-value">50.000 đ</span></div></body></html>`
+// Trang Thanh toán (đăng thật 09/12/2026): Tin miễn phí 0đ, MBPay, "Tổng thanh toán:" + số tiền, nút "Thanh toán" gọi buy-cart rồi /service-succeeds.
+function muabanCheckout(total = 0) {
+  const money = total ? Number(total).toLocaleString('vi-VN') + 'đ' : '0đ'
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Thanh toán - Muaban.net</title></head><body><h1>Thanh toán</h1>
+<div>Tin miễn phí 10 ngày <span>0đ</span></div><div>Phương thức: MBPay</div>
+<div class="pay"><div><span>Tổng thanh toán:</span> <span>${money}</span></div><button type="button" id="pay">Thanh toán</button></div>
+<script>document.getElementById('pay').addEventListener('click', async () => {
+  const res = await fetch('/listing/v1/services/buy-cart', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ total: ${Number(total)} }) });
+  if (res.ok) setTimeout(() => { location.href = '/service-succeeds' }, 300);
+});</script></body></html>`
+}
+const MUABAN_PAY = muabanCheckout(50000)
+const MUABAN_SUCCEEDED = `<!doctype html><html><head><meta charset="utf-8"><title>Mua dịch vụ thành công - Muaban.net</title></head><body>
+<h1>Cảm ơn bạn đã mua dịch vụ</h1><p>Giao dịch đang được xác nhận, dịch vụ sẽ có hiệu lực sau vài phút.</p></body></html>`
 
-module.exports = { batdongsan, nhatot, alonhadat, cafeland, cafelandResult, CAFELAND_LOGIN, BATDONGSAN_DONE, NHATOT_DONE, guland, GULAND_LOGIN, GULAND_POSTED,
-  muaban, MUABAN_DONE, MUABAN_PAY }
+module.exports = { batdongsan, nhatot, nhatotPos, alonhadat, cafeland, cafelandResult, CAFELAND_LOGIN, CAFELAND_MANAGE, guland, GULAND_LOGIN, GULAND_POSTED,
+  muaban, MUABAN_DONE, MUABAN_PAY, muabanCheckout, MUABAN_SUCCEEDED }

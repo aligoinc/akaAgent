@@ -25,7 +25,7 @@ GRANT USAGE ON SCHEMA private TO anon, authenticated, aka_agent_desktop, aka_age
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role, aka_agent_desktop, aka_agent_chat_api;
 CREATE TABLE supabase_migrations.schema_migrations (version text, name text, statements text[]);
 CREATE TABLE public.org_staff (id bigint PRIMARY KEY, organization_id bigint, is_active boolean DEFAULT true, deleted_at timestamptz);
-CREATE TABLE public.auto_accounts (id bigserial PRIMARY KEY, name text, flatform_type text NOT NULL, staff_id bigint, organization_id bigint);
+CREATE TABLE public.auto_accounts (id bigserial PRIMARY KEY, name text, flatform_type text NOT NULL, staff_id bigint, organization_id bigint, is_delete boolean DEFAULT false);
 GRANT SELECT ON public.auto_accounts TO aka_agent_desktop;
 GRANT INSERT (name, flatform_type, staff_id, organization_id), UPDATE (name) ON public.auto_accounts TO aka_agent_desktop;
 GRANT USAGE ON SEQUENCE public.auto_accounts_id_seq TO aka_agent_desktop;
@@ -33,7 +33,7 @@ CREATE TABLE public.auto_system_settings (id bigserial PRIMARY KEY, key text UNI
 CREATE TABLE public.auto_account_actions (id bigserial PRIMARY KEY, flatform_type text, name text, code text UNIQUE, is_active boolean, is_delete boolean, operation_class text);
 CREATE TABLE public.auto_campaign_actions (id text PRIMARY KEY, name text, flatform_type text, is_active boolean, is_delete boolean, workflow_id bigint,
   limit_check_action_codes text[], allow_multiple_accounts boolean, allow_secondary_account boolean, show_staff_delivery_cooldown boolean);
-CREATE TABLE public.auto_campaigns (id bigserial PRIMARY KEY, action_id text);
+CREATE TABLE public.auto_campaigns (id bigserial PRIMARY KEY, action_id text, staff_id bigint, account_id bigint, is_delete boolean DEFAULT false);
 CREATE TABLE public.ai_model (id bigint PRIMARY KEY, provider text, endpoint text, is_active boolean, organization_id bigint);
 INSERT INTO public.ai_model VALUES (39, 'claude', 'https://api.anthropic.com/v1/messages', true, NULL);
 CREATE TABLE public.ai_form_configs (id bigserial PRIMARY KEY, code text UNIQUE CHECK (code ~ '^[a-z][a-z0-9_]{0,119}$'), name text NOT NULL,
@@ -94,7 +94,7 @@ const eq = (actual, expected, label) => { assert.deepEqual(actual, expected, lab
 
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'v738-shared-'))
-  buildSync({ stdin: { contents: `export * from './src/shared/listingPost'`, resolveDir: ROOT }, outfile: path.join(tmp, 'm.cjs'), bundle: true, platform: 'node', logLevel: 'silent' })
+  buildSync({ stdin: { contents: `export * from './src/shared/listingPost'\nexport * from './src/shared/listingPostReview'`, resolveDir: ROOT }, outfile: path.join(tmp, 'm.cjs'), bundle: true, platform: 'node', logLevel: 'silent' })
   const m = require(path.join(tmp, 'm.cjs'))
   fs.rmSync(tmp, { recursive: true, force: true })
   const cluster = startCluster({ port: 55738, label: 'aka-v738-', timeoutMs: 120000 })
@@ -203,9 +203,69 @@ async function main() {
     await rejects(asStaff(11, 'draft_save', { data: [] }), /listing_post_invalid_payload/)
     await rejects(asStaff(11, 'nope'), /listing_post_invalid_action/)
 
+    // Trạng thái duyệt (đợt 3): ghi tin vừa đăng, tin tới lượt đọc lại, lưu kết quả, đọc theo chiến dịch.
+    const webAccount = Number((await db.query(`INSERT INTO public.auto_accounts (name, flatform_type, staff_id, organization_id, web_site) VALUES ('bds', 'web', 11, 1, 'batdongsan') RETURNING id`)).rows[0].id)
+    const otherAccount = Number((await db.query(`INSERT INTO public.auto_accounts (name, flatform_type, staff_id, organization_id, web_site) VALUES ('bds2', 'web', 12, 1, 'batdongsan') RETURNING id`)).rows[0].id)
+    const campaign = Number((await db.query(`INSERT INTO public.auto_campaigns (action_id, staff_id, account_id) VALUES ('web_post_batdongsan', 11, $1) RETURNING id`, [webAccount])).rows[0].id)
+    const add = (staff, extra = {}) => asStaff(staff, 'review_add', { accountId: webAccount, campaignId: campaign, listingPostId: created.id, site: 'batdongsan',
+      listingId: '46655680', title: 'Bán nhà', link: 'https://batdongsan.com.vn/nha-dat/tin-pr46655680', siteStatus: 'Chờ duyệt', ...extra })
+    const added = await add(11)
+    eq([added.ok, added.existing], [true, false], 'ghi tin vừa đăng')
+    eq((await add(11)).id, added.id, 'ghi lại cùng tin trả dòng cũ')
+    eq((await add(11)).existing, true)
+    eq(await add(12), { ok: false, reason: 'not_found' }, 'tài khoản / chiến dịch của nhân viên khác')
+    eq(await add(11, { accountId: otherAccount }), { ok: false, reason: 'not_found' }, 'tài khoản không thuộc nhân viên')
+    eq(await add(11, { site: 'nhatot' }), { ok: false, reason: 'not_found' }, 'trang khác trang của tài khoản')
+    await rejects(add(11, { listingId: '' }), /listing_post_invalid_payload/, 'thiếu mã tin')
+    await rejects(add(11, { site: 'alonhadat' }), /listing_post_invalid_payload/, 'Alonhadat chưa theo dõi được')
+    await rejects(add(11, { listingId: '1; drop' }), /listing_post_invalid_payload/, 'mã tin lạ')
+    await rejects(add(11, { link: 'javascript:alert(1)', listingId: '2' }), /listing_post_invalid_payload/, 'link không https')
+    const firstNext = (await db.query(`SELECT extract(epoch FROM next_check_at - posted_at)::int AS s FROM private.auto_listing_post_reviews WHERE id = $1`, [added.id])).rows[0].s
+    ok(firstNext >= 590 && firstNext <= 610, `lần đọc đầu sau 10 phút (${firstNext} giây)`)
+    eq((await asStaff(11, 'review_due')).items, [], 'chưa tới giờ đọc')
+    ok((await asStaff(11, 'review_due')).nextAt, 'có giờ đọc kế tiếp')
+    await db.query(`UPDATE private.auto_listing_post_reviews SET next_check_at = clock_timestamp() - interval '1 second' WHERE id = $1`, [added.id])
+    const due = await asStaff(11, 'review_due')
+    eq(due.items.map(r => [r.id, r.site, r.listingId, r.status, r.siteStatus, r.accountId, r.campaignId, r.listingPostId]),
+      [[added.id, 'batdongsan', '46655680', 'pending', 'Chờ duyệt', webAccount, campaign, created.id]])
+    eq((await asStaff(12, 'review_due')).items, [], 'nhân viên khác không thấy')
+    // Không đọc được (chưa đăng nhập…): giữ trạng thái, đọc lại sau 30 phút.
+    const failed = await asStaff(11, 'review_save', { id: added.id, error: 'Chưa đăng nhập' })
+    eq([failed.ok, failed.changed, failed.status], [true, false, 'pending'])
+    const afterError = (await db.query(`SELECT check_count, last_error, extract(epoch FROM next_check_at - clock_timestamp())::int AS s FROM private.auto_listing_post_reviews WHERE id = $1`, [added.id])).rows[0]
+    ok(afterError.check_count === 1 && afterError.last_error === 'Chưa đăng nhập' && afterError.s >= 1790 && afterError.s <= 1800, JSON.stringify(afterError))
+    // Vẫn chờ duyệt: không đổi, giãn lịch.
+    const same = await asStaff(11, 'review_save', { id: added.id, status: 'pending', siteStatus: 'Chờ duyệt' })
+    eq([same.changed, same.item.checkCount, same.item.lastError], [false, 2, null])
+    ok(new Date(same.item.nextCheckAt) - Date.now() > 55 * 60000, 'lần thứ 3 sau 60 phút')
+    // Đã duyệt: đổi trạng thái, thôi đọc lại, giữ link.
+    const shown = await asStaff(11, 'review_save', { id: added.id, status: 'shown', siteStatus: 'Đang hiển thị' })
+    eq([shown.changed, shown.previous, shown.item.status, shown.item.nextCheckAt, shown.item.link], [true, 'pending', 'shown', null, 'https://batdongsan.com.vn/nha-dat/tin-pr46655680'])
+    ok(shown.item.changedAt, 'ghi lúc đổi trạng thái')
+    await rejects(asStaff(11, 'review_save', { id: added.id, status: 'duyệt' }), /listing_post_invalid_payload/, 'trạng thái lạ')
+    eq(await asStaff(12, 'review_save', { id: added.id, status: 'rejected' }), { ok: false, reason: 'not_found' }, 'không sửa dòng của người khác')
+    // Lịch đọc lại theo số lần đọc / trạng thái / số ngày từ lúc đăng.
+    const next = async (count, days, status) => (await db.query(`SELECT extract(epoch FROM private.aka_agent_listing_review_next($1, clock_timestamp() - make_interval(days => $2), $3) - clock_timestamp())::int AS s`, [count, days, status])).rows[0].s
+    eq([await next(0, 0, 'pending'), await next(1, 0, 'pending'), await next(6, 0, 'missing'), await next(40, 0, 'unpaid')],
+      m.LISTING_REVIEW_DELAYS_MINUTES.length === 7 ? [600, 1800, 43200, 43200] : null, 'giãn dần, tối đa 12 giờ')
+    eq([await next(1, 8, 'pending'), await next(1, 0, 'rejected'), await next(1, 0, 'hidden')], [null, null, null], 'thôi đọc khi quá 7 ngày / trạng thái kết thúc')
+    // Theo chiến dịch.
+    eq((await asStaff(11, 'review_list', { campaignIds: [campaign, 999] })).items.map(r => [r.id, r.status]), [[added.id, 'shown']])
+    eq((await asStaff(12, 'review_list', { campaignIds: [campaign] })).items, [], 'nhân viên khác không thấy')
+    await rejects(asStaff(11, 'review_list', { campaignIds: 'x' }), /listing_post_invalid_payload/)
+    // Tài khoản đã xoá: thôi theo dõi ở lượt hỏi kế tiếp.
+    const second = await add(11, { listingId: '46655681', link: null })
+    await db.query(`UPDATE private.auto_listing_post_reviews SET next_check_at = clock_timestamp() - interval '1 second' WHERE id = $1`, [second.id])
+    await db.query(`UPDATE public.auto_accounts SET is_delete = true WHERE id = $1`, [webAccount])
+    eq((await asStaff(11, 'review_due')).items, [], 'tài khoản đã xoá không còn tới lượt')
+    eq((await db.query(`SELECT next_check_at, last_error FROM private.auto_listing_post_reviews WHERE id = $1`, [second.id])).rows[0], { next_check_at: null, last_error: 'Tài khoản đã xoá' })
+    await db.query(`UPDATE public.auto_accounts SET is_delete = false WHERE id = $1`, [webAccount])
+    await db.query(`DELETE FROM public.auto_campaigns`)
+
     // Quyền: Desktop / anon không đọc thẳng bảng private, anon không gọi RPC.
     for (const [role, sql] of [['aka_agent_desktop', 'SELECT * FROM private.auto_listing_posts'], ['anon', 'SELECT public.aka_agent_listing_post_v1(\'access\')'],
-      ['authenticated', 'SELECT * FROM private.auto_listing_site_specs'], ['aka_agent_chat_api', 'SELECT * FROM private.auto_listing_post_drafts']]) {
+      ['authenticated', 'SELECT * FROM private.auto_listing_site_specs'], ['aka_agent_chat_api', 'SELECT * FROM private.auto_listing_post_drafts'],
+      ['aka_agent_desktop', 'SELECT * FROM private.auto_listing_post_reviews'], ['aka_agent_desktop', "SELECT private.aka_agent_listing_review_next(0, now(), 'pending')"]]) {
       await db.query('BEGIN')
       await db.query(`SET LOCAL ROLE ${role}`)
       await rejects(db.query(sql), /permission denied/, `${role}: ${sql}`)
@@ -231,9 +291,10 @@ async function main() {
     await db.query(R2)
     await db.query(R1)
     const left = (await db.query(`SELECT to_regclass('private.auto_listing_posts') AS t, to_regprocedure('public.aka_agent_listing_post_v1(text,jsonb)') AS f,
+      to_regclass('private.auto_listing_post_reviews') AS rv,
       (SELECT count(*)::int FROM information_schema.columns WHERE table_name = 'auto_accounts' AND column_name = 'web_site') AS c,
       (SELECT count(*)::int FROM public.ai_form_configs) AS ai, (SELECT count(*)::int FROM supabase_migrations.schema_migrations) AS ledger`)).rows[0]
-    eq(left, { t: null, f: null, c: 0, ai: 0, ledger: 0 }, 'gỡ sạch')
+    eq(left, { t: null, f: null, rv: null, c: 0, ai: 0, ledger: 0 }, 'gỡ sạch')
     await db.query(P1)
     await db.query(P2)
     eq((await asStaff(11, 'access')).enabled, true, 'apply lại sau khi gỡ')

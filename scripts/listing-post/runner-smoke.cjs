@@ -116,6 +116,10 @@ async function runCase(site, opts = {}) {
       if (opts.photosError) throw new Error(opts.photosError)
       return { paths: photos.map(p => `/tmp/${p.name}`), cleanup: () => cleaned.push(photos.length) }
     },
+    ...(opts.track ? { trackReview: async posted => {
+      events.push({ type: 'track', posted })
+      if (opts.track === 'throw') throw new Error('mất mạng')
+    } } : {}),
     ...(opts.noCaptcha ? {} : { askCaptcha: async request => {
       asked.push(request)
       const answers = opts.answers || ['K1']
@@ -153,7 +157,7 @@ async function main() {
     assert.equal(r.reports.length, 1)
     assert.equal(r.raw.ok, true)
     assert.match(r.raw.customerLog, /Batdongsan, chờ trang duyệt: https:\/\/batdongsan\.com\.vn\/ban-nha-rieng-pr45678901/)
-    assert.deepEqual(r.raw.data.listingPost, { site: 'batdongsan', listingPostId: 41, listingId: '45678901', link: 'https://batdongsan.com.vn/ban-nha-rieng-pr45678901', fee: 0 })
+    assert.deepEqual(r.raw.data.listingPost, { site: 'batdongsan', listingPostId: 41, listingId: '45678901', link: 'https://batdongsan.com.vn/ban-nha-rieng-pr45678901', fee: 0, siteStatus: null })
     assert.deepEqual(r.end, { done: true })
     assert.deepEqual(r.cleaned, [3])
     const fill = r.calls[0].input
@@ -305,12 +309,55 @@ async function main() {
     assert.deepEqual(r.names, [B.nhatotFill, B.nhatotSubmit])
     const fill = r.calls[0].input
     assert.equal(fill.poster, 'Cá nhân')
-    assert.equal(fill.typed.length, '15.5')
+    // Nhà Tốt nhận phần thập phân bằng dấu phẩy.
+    assert.equal(fill.typed.length, '15,5')
     assert.equal(fill.typed.houseNumber, '12/3')
     assert.equal(fill.values.category.value, 'Nhà ở')
     assert.equal(r.raw.ok, true)
     assert.equal(r.raw.data.listingPost.link, 'https://www.nhatot.com/123456.htm')
     assert.equal(r.raw.data.listingPost.fee, null)
+  })
+  await check('nhà tốt: form báo ô sai lúc bấm Đăng tin là WP04 trước khi gửi (tin chưa gửi)', async () => {
+    const r = await runCase('nhatot', { blocks: { [B.nhatotSubmit]: () => ({ clicked: true, siteError: 'Diện tích đất: Phần thập phân được ngăn cách bởi dấu phẩy', formErrors: true }) } })
+    assert.equal(errorOf(r.raw), E.siteRejected.code, JSON.stringify(r.raw))
+    assert.equal(r.raw.phase, 'before_send')
+  })
+  await check('nhà tốt: đơn hàng khác 0 đ thì WP07, ghi mã tin đã tạo', async () => {
+    const r = await runCase('nhatot', { blocks: { [B.nhatotSubmit]: () => ({ clicked: true, payStep: true, fee: 15000, listingId: '180641391' }) } })
+    assert.equal(errorOf(r.raw), E.payStep.code, JSON.stringify(r.raw))
+    assert.equal(r.raw.phase, 'after_send')
+    assert.match(r.raw.signal.message, /15\.000 đ; tin 180641391 đã tạo, chưa hiển thị$/)
+  })
+  await check('trạng thái duyệt: đăng xong ghi tin để theo dõi, sau khi đã báo kết quả', async () => {
+    const r = await runCase('nhatot', { track: true })
+    const reportAt = r.events.findIndex(e => e.type === 'report')
+    const trackAt = r.events.findIndex(e => e.type === 'track')
+    assert.ok(reportAt >= 0 && trackAt > reportAt, JSON.stringify(r.events.map(e => e.type)))
+    const posted = r.events[trackAt].posted
+    assert.deepEqual({ ...posted, title: undefined }, { listingPostId: 41, listingId: '123456', link: 'https://www.nhatot.com/123456.htm', siteStatus: null,
+      title: undefined, unpaid: false })
+    assert.match(posted.title, /^Bán nhà hẻm xe hơi/)
+  })
+  await check('trạng thái duyệt: tin đã tạo mà chờ thanh toán ghi theo dõi kiểu chờ thanh toán; không có mã tin thì không ghi', async () => {
+    const r = await runCase('nhatot', { track: true, blocks: { [B.nhatotSubmit]: () => ({ clicked: true, payStep: true, fee: 15000, listingId: '180641391' }) } })
+    const tracked = r.events.filter(e => e.type === 'track')
+    assert.equal(tracked.length, 1)
+    assert.equal(tracked[0].posted.listingId, '180641391')
+    assert.equal(tracked[0].posted.unpaid, true)
+    const none = await runCase('nhatot', { track: true, blocks: { [B.nhatotSubmit]: () => ({ clicked: true, payStep: true, fee: 15000 }) } })
+    assert.equal(none.events.filter(e => e.type === 'track').length, 0)
+    const failed = await runCase('nhatot', { track: true, blocks: { [B.nhatotSubmit]: () => ({ clicked: true, siteError: 'Tin trùng' }) } })
+    assert.equal(failed.events.filter(e => e.type === 'track').length, 0)
+  })
+  await check('trạng thái duyệt: ghi theo dõi lỗi thì kết quả của tin không đổi', async () => {
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      const r = await runCase('nhatot', { track: 'throw' })
+      assert.equal(r.raw.ok, true)
+      assert.equal(r.events.filter(e => e.type === 'track').length, 1)
+      assert.equal(r.end && r.end.ok !== false, true, JSON.stringify(r.end))
+    } finally { console.warn = warn }
   })
   await check('nhà tốt: ảnh lỗi là WP08', async () => {
     const r = await runCase('nhatot', { blocks: { [B.nhatotFill]: () => ({ errors: ['Ảnh vượt dung lượng'] }) } })
@@ -418,6 +465,14 @@ async function main() {
     assert.equal(fill.values.roadWidth.value, 6)
     assert.equal(r.raw.data.listingPost.listingId, '2345678')
     assert.equal(r.raw.data.listingPost.fee, 0)
+    // Block gửi nhận tiêu đề để chọn đúng hàng trong Quản lý tin.
+    assert.equal(r.calls[1].input.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
+  })
+  await check('cafeland: trạng thái trang ghi trong kết quả (Quản lý tin)', async () => {
+    const r = await runCase('cafeland', { noCaptcha: true, blocks: { [B.cafelandSubmit]: () => ({ clicked: true, posted: true, listingId: '3199459',
+      link: 'https://nhadat.cafeland.vn/ban-nha-3199459.html', siteStatus: 'Chờ duyệt' }) } })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.equal(r.raw.data.listingPost.siteStatus, 'Chờ duyệt')
   })
   await check('cafeland cho thuê căn hộ: loại 3-5, giá theo tháng', async () => {
     const draft = sampleDraft({ deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', priceUnit: 'Mỗi tháng', price: '15 triệu' })
@@ -493,7 +548,7 @@ async function main() {
       ['62.5', '62.5', '4', '15.5', '3', '5', '4', '3', '6', '8500000000', '12/3'])
     assert.equal(fill.paths.length, 3)
     assert.deepEqual(r.raw.data.listingPost, { site: 'guland', listingPostId: 41, listingId: '4567890',
-      link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890', fee: null })
+      link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890', fee: null, siteStatus: null })
   })
   await check('guland: nhà riêng để bán thiếu năm xây / diện tích đất ở thì WP06, không mở trang', async () => {
     const r = await runCase('guland', { noCaptcha: true, settings: campaignSettings('guland') })
@@ -582,7 +637,7 @@ async function main() {
     assert.equal(fill.typed.landAreaRent, undefined)
     assert.equal(fill.paths.length, 3)
     assert.deepEqual(r.raw.data.listingPost, { site: 'muaban', listingPostId: 41, listingId: '71427674',
-      link: 'https://muaban.net/bat-dong-san/ban-nha-hem-ngo-quan-7-ho-chi-minh/ban-nha-hem-xe-hoi-id71427674', fee: null })
+      link: 'https://muaban.net/bat-dong-san/ban-nha-hem-ngo-quan-7-ho-chi-minh/ban-nha-hem-xe-hoi-id71427674', fee: null, siteStatus: null })
   })
   await check('muaban cho thuê căn hộ: Chung cư, không pháp lý, không số nhà / diện tích đất, giá tháng', async () => {
     const draft = mbDraft({ deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', priceUnit: 'Mỗi tháng', price: '15 triệu', legal: null, floors: null })

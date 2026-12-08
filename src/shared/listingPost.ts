@@ -1559,6 +1559,18 @@ export interface ListingGroupMember {
   overrides: ListingSiteOverrides
   settings: ListingSiteSettings
   schedule: string | null
+  /** Trạng thái duyệt mới nhất đọc từ Quản lý tin của trang (đợt 3); null = chưa đăng / chưa đọc / trang không theo dõi được. */
+  review?: ListingMemberReview | null
+}
+
+export interface ListingMemberReview {
+  listingId: string
+  status: string
+  /** Nhãn cho khách (LISTING_REVIEW_STATUS_LABELS). */
+  label: string
+  link: string | null
+  reason: string | null
+  checkedAt: string | null
 }
 
 export interface ListingGroupInfo {

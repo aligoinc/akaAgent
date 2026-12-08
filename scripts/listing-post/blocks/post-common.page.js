@@ -18,9 +18,11 @@ function visible(el) {
   const rect = el.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
 }
+// Khung xác minh Cloudflare nhận theo tên máy của khung: khung quảng cáo có thể mang "challenges.cloudflare.com" trong tham số địa chỉ (Nhà Tốt).
 function isChallenge() {
   return /Chờ một chút|Just a moment|Attention Required|Một chút thôi/i.test(document.title || '')
-    || !!document.querySelector('iframe[src*="challenges.cloudflare.com"], [name="cf-turnstile-response"], #challenge-form');
+    || Array.from(document.querySelectorAll('iframe[src]')).some(f => { try { return new URL(f.src, location.href).hostname === 'challenges.cloudflare.com'; } catch (e) { return false; } })
+    || !!document.querySelector('[name="cf-turnstile-response"], #challenge-form');
 }
 // Ô đòi đăng nhập đang hiện (ô mật khẩu nhìn thấy được).
 function hasLoginForm() {

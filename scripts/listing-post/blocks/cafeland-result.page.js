@@ -1,6 +1,8 @@
-// Sau khi bấm "Đồng ý đăng tin": trang gửi form (tải trang mới) hoặc báo ô sai ngay trên form. Không __args.
-// Trả { posted, listingId, link, url } | { notClicked, errors } (chưa gửi) | { siteError } | { needsTopUp } | { pending, submitted }.
-// Chưa từng thấy trang kết quả thật: nhận theo chữ / địa chỉ chung (sửa khi đăng thật lần đầu).
+// Sau khi bấm "Đồng ý đăng tin": trang gửi form rồi chuyển sang Quản lý tin (/tai-khoan/tin-dang.html, hộp "Thao tác đã được ghi nhận."),
+// hoặc báo ô sai ngay trên form. __args[0] = tiêu đề tin vừa gửi (để chọn đúng hàng trong Quản lý tin).
+// Trả { posted, listingId, link, siteStatus } | { notClicked, errors } (chưa gửi) | { siteError } | { needsTopUp } | { pending, submitted }.
+// Trang thật đọc khi đăng thử 09/12/2026: hàng tin <tr> có td.listing-status-column ("Chờ duyệt"), a[href*="listing_id=<mã>"].
+const wantTitle = fold(__args[0] || '');
 if (isChallenge()) return { pending: true, challenge: true };
 if (typeof window.__akaClickAt === 'number') {
   // Vẫn là trang form vừa bấm.
@@ -12,6 +14,19 @@ if (typeof window.__akaClickAt === 'number') {
 }
 const text = norm(document.body ? document.body.innerText : '');
 const url = location.href;
+if (/\/tai-khoan\/tin-dang/i.test(location.pathname)) {
+  // Quản lý tin: chọn hàng có tiêu đề trùng tin vừa gửi (danh sách mới nhất trước); không so được tiêu đề thì lấy hàng đầu.
+  const rows = Array.from(document.querySelectorAll('tr')).filter(tr => tr.querySelector('a[href*="listing_id="]'));
+  if (!rows.length) return document.readyState === 'complete' ? { pending: true, submitted: true, manage: true, url: url.slice(0, 300) } : { pending: true, submitted: true };
+  const titleOf = tr => fold(tr.innerText);
+  const row = (wantTitle && rows.slice(0, 10).find(tr => titleOf(tr).includes(wantTitle.slice(0, 60)))) || (!wantTitle ? rows[0] : null);
+  if (!row) return { pending: true, submitted: true, manage: true, noRow: true, url: url.slice(0, 300) };
+  const idLink = row.querySelector('a[href*="listing_id="]');
+  const id = (idLink.getAttribute('href').match(/listing_id=(\d{4,})/) || [])[1] || '';
+  const view = Array.from(row.querySelectorAll('a[href*="nhadat.cafeland.vn"]')).find(a => /\d{5,}/.test(a.href));
+  const status = row.querySelector('td.listing-status-column');
+  return { posted: true, listingId: id, link: view ? view.href.slice(0, 300) : '', siteStatus: status ? norm(status.innerText).slice(0, 60) : '', url: url.slice(0, 300) };
+}
 const idFrom = s => { const m = String(s).match(/(?:listing_id|post_id|id)=(\d{4,})/i) || String(s).match(/-(\d{6,})\.html/i) || String(s).match(/Mã tin\s*:?\s*(\d{4,})/i); return m ? m[1] : ''; };
 const flashEls = Array.from(document.querySelectorAll('.alert, .toast-body, [role="alert"]')).filter(visible);
 const flash = flashEls.map(el => norm(el.innerText)).filter(Boolean);
