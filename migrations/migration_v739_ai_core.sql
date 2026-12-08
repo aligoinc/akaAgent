@@ -1295,7 +1295,9 @@ BEGIN
     FROM (SELECT coalesce(n.reason, '?') AS reason, count(*) AS n FROM private.ai_core_notices n
            WHERE n.created_at > v_since AND n.status IN ('bo', 'shadow') GROUP BY 1) t;
   SELECT coalesce(jsonb_object_agg(code, n), '{}'::jsonb) INTO v_errors
-    FROM (SELECT e ->> 'code' AS code, count(*) AS n FROM private.ai_core_notices n, jsonb_array_elements(coalesce(n.errors, '[]'::jsonb)) e
+    FROM (SELECT CASE WHEN jsonb_typeof(e) = 'object' AND jsonb_typeof(e -> 'code') = 'string' THEN e ->> 'code' ELSE '?' END AS code, count(*) AS n
+            FROM private.ai_core_notices n,
+                 jsonb_array_elements(CASE WHEN jsonb_typeof(n.errors) = 'array' THEN n.errors ELSE '[]'::jsonb END) e
            WHERE n.created_at > v_since AND n.status = 'tu_choi' GROUP BY 1) t;
   SELECT coalesce(jsonb_object_agg(kind, n), '{}'::jsonb) INTO v_news
     FROM (SELECT nw.kind, count(*) AS n FROM private.ai_core_news nw WHERE nw.created_at > v_since GROUP BY 1) t;
@@ -1414,11 +1416,33 @@ BEGIN
 END
 $fn$;
 
+-- Lịch sử đổi thiết lập (khoá giu:config_history); dạng sai (sửa tay, hỏng) đọc như rỗng.
+CREATE FUNCTION private.ai_core_config_history()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
+  SELECT CASE WHEN jsonb_typeof(v -> 'items') = 'array' THEN v -> 'items' ELSE '[]'::jsonb END
+    FROM (SELECT private.ai_core_state_get('giu:config_history') AS v) t
+$fn$;
+
+-- Gấp chữ để tìm: NFC, chữ thường, bỏ dấu tiếng Việt (không cần extension unaccent).
+CREATE FUNCTION private.ai_core_fold(p text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $fn$
+  SELECT translate(lower(normalize(coalesce(p, ''), NFC)),
+           'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ',
+           'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd')
+$fn$;
+
+-- Chữ số của SĐT, 84xxxxxxxxx (+84) đổi về 0xxxxxxxxx.
+CREATE FUNCTION private.ai_core_phone_digits(p text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $fn$
+  SELECT CASE WHEN length(d) >= 11 AND left(d, 2) = '84' THEN '0' || substr(d, 3) ELSE d END
+    FROM (SELECT regexp_replace(coalesce(p, ''), '[^0-9]', '', 'g') AS d) t
+$fn$;
+
 CREATE FUNCTION private.ai_core_admin(p_action text, p jsonb, c jsonb, p_now timestamptz)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
 DECLARE v_res jsonb; v_n integer; v_limit integer; v_before bigint; v_id bigint; v_staff bigint; v_org bigint; v_cron jsonb;
   v_stored jsonb; v_raw text; v_new jsonb; v_patch jsonb; v_changes jsonb; v_hist jsonb; k text; j private.ai_core_jobs;
-  v_kind text; v_by text := left(coalesce(nullif(p ->> 'by', ''), 'quan_tri'), 120); v_q text; v_digits text; v_day date;
+  v_kind text; v_by text := left(coalesce(nullif(p ->> 'by', ''), 'quan_tri'), 120); v_q text; v_digits text; v_fold text; v_day date;
 BEGIN
   v_limit := CASE WHEN (p ->> 'limit') ~ '^[0-9]{1,3}$' THEN greatest(1, least(100, (p ->> 'limit')::integer)) ELSE 50 END;
   v_before := CASE WHEN (p ->> 'before') ~ '^[1-9][0-9]{0,17}$' THEN (p ->> 'before')::bigint END;
@@ -1437,7 +1461,7 @@ BEGIN
     RETURN jsonb_build_object('ok', true, 'config', c, 'stored', v_stored, 'storedValid', v_stored IS NOT NULL AND jsonb_typeof(v_stored) = 'object',
              'overview', private.ai_core_overview(CASE WHEN (p ->> 'hours') ~ '^[0-9]{1,3}$' THEN (p ->> 'hours')::integer ELSE 24 END, p_now),
              'reports', v_res, 'tick', private.ai_core_state_get('tick'),
-             'configHistory', coalesce(private.ai_core_state_get('giu:config_history') -> 'items', '[]'::jsonb),
+             'configHistory', private.ai_core_config_history(),
              'cron', coalesce(v_cron, jsonb_build_object('exists', false)),
              'open', (SELECT jsonb_build_object('waiting', count(*) FILTER (WHERE status = 'cho'), 'working', count(*) FILTER (WHERE status = 'dang_lam'),
                                                 'pendingNotices', (SELECT count(*) FROM private.ai_core_notices n WHERE n.status = 'cho_gui'))
@@ -1474,7 +1498,7 @@ BEGIN
       RETURN jsonb_build_object('ok', true, 'changed', false, 'config', c);
     END IF;
     UPDATE public.auto_system_settings SET value = v_new::text, updated_at = p_now WHERE key = 'ai_core.config';
-    v_hist := coalesce(private.ai_core_state_get('giu:config_history') -> 'items', '[]'::jsonb);
+    v_hist := private.ai_core_config_history();
     v_hist := jsonb_build_array(jsonb_build_object('at', p_now, 'by', v_by, 'changes', v_changes)) || v_hist;
     PERFORM private.ai_core_state_set('giu:config_history',
       jsonb_build_object('items', (SELECT coalesce(jsonb_agg(x ORDER BY i), '[]'::jsonb) FROM jsonb_array_elements(v_hist) WITH ORDINALITY t(x, i) WHERE i <= 50)));
@@ -1520,6 +1544,9 @@ BEGIN
            updated_at = p_now
      WHERE id = (p ->> 'id')::bigint AND status IN ('cho', 'dang_lam');
     GET DIAGNOSTICS v_n = ROW_COUNT;
+    IF v_n = 0 AND NOT EXISTS (SELECT 1 FROM private.ai_core_jobs WHERE id = (p ->> 'id')::bigint) THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'not_found');
+    END IF;
     RETURN CASE WHEN v_n = 1 THEN jsonb_build_object('ok', true) ELSE jsonb_build_object('ok', false, 'code', 'not_open') END;
   END IF;
 
@@ -1582,7 +1609,9 @@ BEGIN
     UPDATE private.ai_core_reports SET status = p ->> 'status', decided_at = p_now, decided_by = v_by, updated_at = p_now
      WHERE id = (p ->> 'id')::bigint AND kind = 'bai_hoc' AND status = 'cho_duyet';
     GET DIAGNOSTICS v_n = ROW_COUNT;
-    RETURN jsonb_build_object('ok', v_n = 1);
+    IF v_n = 1 THEN RETURN jsonb_build_object('ok', true); END IF;
+    RETURN jsonb_build_object('ok', false, 'code',
+             CASE WHEN EXISTS (SELECT 1 FROM private.ai_core_reports WHERE id = (p ->> 'id')::bigint) THEN 'not_pending' ELSE 'not_found' END);
   END IF;
 
   IF p_action = 'admin_alert_retry' THEN
@@ -1590,6 +1619,9 @@ BEGIN
     UPDATE private.ai_core_reports SET status = 'moi', attempts = 0, last_error = NULL, updated_at = p_now
      WHERE id = (p ->> 'id')::bigint AND kind = 'bao_quan_tri' AND status = 'loi_bao';
     GET DIAGNOSTICS v_n = ROW_COUNT;
+    IF v_n = 0 AND NOT EXISTS (SELECT 1 FROM private.ai_core_reports WHERE id = (p ->> 'id')::bigint) THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'not_found');
+    END IF;
     RETURN CASE WHEN v_n = 1 THEN jsonb_build_object('ok', true) ELSE jsonb_build_object('ok', false, 'code', 'not_failed') END;
   END IF;
 
@@ -1636,16 +1668,18 @@ BEGIN
   IF p_action = 'admin_staff_find' THEN
     v_q := btrim(coalesce(p ->> 'q', ''));
     IF length(v_q) < 2 OR length(v_q) > 80 THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_query'); END IF;
-    v_digits := regexp_replace(v_q, '[^0-9]', '', 'g');
+    v_digits := private.ai_core_phone_digits(v_q);
+    v_fold := private.ai_core_fold(v_q);
     SELECT coalesce(jsonb_agg(jsonb_build_object('staffId', st.id, 'organizationId', st.organization_id, 'staffName', st.name,
              'username', st.username, 'organizationName', o.name, 'isActive', st.is_active IS TRUE AND st.deleted_at IS NULL,
              'isAdminAkabiz', coalesce(st.is_admin_akabiz, false),
              'inAudience', private.ai_core_in_audience(st.id, st.organization_id, c)) ORDER BY st.id), '[]'::jsonb) INTO v_res
       FROM (SELECT * FROM public.org_staff st
              WHERE (v_q ~ '^[0-9]{1,15}$' AND st.id = v_q::bigint)
-                OR st.username ILIKE '%' || replace(replace(v_q, '%', ''), '_', '\_') || '%'
-                OR st.name ILIKE '%' || replace(replace(v_q, '%', ''), '_', '\_') || '%'
-                OR (length(v_digits) >= 6 AND regexp_replace(coalesce(st.phone, ''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
+                OR strpos(private.ai_core_fold(st.username), v_fold) > 0
+                OR strpos(private.ai_core_fold(st.name), v_fold) > 0
+                OR (length(v_digits) >= 6 AND (strpos(private.ai_core_phone_digits(st.phone), v_digits) > 0
+                                               OR strpos(regexp_replace(coalesce(st.username, ''), '[^0-9]', '', 'g'), v_digits) > 0))
              ORDER BY st.id LIMIT 20) st
       LEFT JOIN public.org_organization o ON o.id = st.organization_id;
     RETURN jsonb_build_object('ok', true, 'items', v_res);
@@ -2116,7 +2150,8 @@ REVOKE ALL ON FUNCTION private.ai_core_config(), private.ai_core_active(jsonb), 
   private.ai_core_act(bigint, text, integer), private.ai_core_has_customer_identity(text, bigint, bigint),
   private.ai_core_staff_label(bigint, bigint), private.ai_core_admin_job_row(private.ai_core_jobs, boolean),
   private.ai_core_admin_notice_row(private.ai_core_notices), private.ai_core_admin_report_row(private.ai_core_reports),
-  private.ai_core_config_patch(jsonb), private.ai_core_admin(text, jsonb, jsonb, timestamptz)
+  private.ai_core_config_patch(jsonb), private.ai_core_admin(text, jsonb, jsonb, timestamptz), private.ai_core_config_history(),
+  private.ai_core_fold(text), private.ai_core_phone_digits(text)
   FROM PUBLIC, anon, authenticated, aka_agent_desktop, aka_agent_chat_api;
 REVOKE ALL ON FUNCTION public.aka_agent_ai_core(text, jsonb) FROM PUBLIC, anon, authenticated, aka_agent_desktop, aka_agent_chat_api;
 GRANT EXECUTE ON FUNCTION public.aka_agent_ai_core(text, jsonb) TO service_role;
