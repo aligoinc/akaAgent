@@ -146,7 +146,47 @@ Chạy các đoạn script của block trên trang thật của anh, không bấ
 - Cho thuê căn hộ Hà Nội, chỉ có Phường Cầu Giấy (mới), đường Trần Duy Hưng: chọn phường mới 00166 (không lẫn "Quận Cầu Giấy" cũ), đường 244791,
   chỉ hiện phần căn hộ + giá thuê; bộ kiểm form chỉ báo "Vui lòng bổ sung hình ảnh thực tế" (ca này không tải ảnh), script đọc đúng câu đó.
 
-## 4. Mã lỗi thêm (V740)
+## 4. Mua Bán (đang làm)
+
+### 4a. Form thật bước 1 (đọc 08/12/2026, tài khoản của anh, chỉ đọc + nhập thử, không bấm "Tiếp tục")
+
+Bổ sung cho ghi chép đợt 0 ([mục 2.5](BDS_LISTING_POST_DOT0.md)):
+
+- `muaban.net/dang-tin`, React (Next.js), không có `form.submit`. Trang giữ nội dung đang nhập trong `localStorage` `mbn_posting_classified`
+  và hỏi "Khôi phục" / "Đăng tin mới" khi mở lại (nháp đang có là của lần thử đợt 0).
+- Mọi ô chọn là một khối `#<tên ô>` (`city_id`, `district_id`, `project_id`, `ward_id`, `property_subtype`, `legal_id`, `direction_id`,
+  `balcony_direction_id`, `features`) có ô ẩn `input[name=<tên ô>]` (mã), chữ `.value` và một nút: ô trống thì nút mở hộp chọn, ô có giá trị thì
+  nút là **xoá** (×). Hộp chọn là `.modal-content` có tiêu đề `h6`, ô tìm ("Nhập để tìm …"), mỗi mục là `div > p` (bấm vào `div`); nút sau `h6` là
+  đóng. "Điểm nổi bật" chọn nhiều (ô tích + "Áp dụng").
+- Danh mục: hộp riêng (tiêu đề `h3` "Danh mục đăng tin", nút trước `h3` là lùi một cấp): Bất động sản → Mua bán (Nhà, Căn hộ, Đất) / Cho thuê (Nhà,
+  Căn hộ, Nhà trọ phòng trọ, Văn phòng mặt bằng, Nhà xưởng kho đất). **Đổi danh mục thì trang xoá hết các ô phía sau**: phải chọn danh mục trước.
+- Địa điểm: tỉnh cũ (TP.HCM mã 30), quận cũ (Quận 7 mã 372), phường cũ (Tân Phong mã 11012), rồi trang tự gợi ý "Địa chỉ hiển thị mới" (phường
+  mới sau sáp nhập, ví dụ Tân Phong → "Phường Tân Hưng, TP.HCM", một ô chọn đã chọn sẵn). Tên đường: ô gõ (150) có danh sách đường của quận; gõ thì
+  lọc, bấm tên đường thì có mã (`street_id`, Nguyễn Thị Thập Quận 7 = 86002), không có thì mục "Thêm tên đường "…"" (gõ tay).
+- Ô theo danh mục (sao `*` = bắt buộc):
+  - Mua bán / Nhà: số nhà (50), số tầng, kiểu (Biệt thự, Nhà hẻm ngõ, Nhà mặt tiền)*, diện tích sử dụng*, diện tích đất*, ngang, dài, giá
+    (hoặc "Giá thỏa thuận"), phòng ngủ, WC (ô số có nút + / −), pháp lý* (Sổ đỏ, Sổ hồng, Hợp đồng mua bán, Giấy tờ hợp lệ, Giấy tờ khác), hướng cửa,
+    hướng ban công (8 hướng), đường trước nhà, nội thất (Nội thất cao cấp, Đầy đủ nội thất, Hoàn thiện cơ bản, Nhà thô), điểm nổi bật.
+  - Mua bán / Căn hộ: mã căn (50), block / tháp (50), tầng số, số tầng, kiểu (Officetel, Tập thể cư xá, Căn hộ dịch vụ mini, Penthouse, Chung cư)*,
+    diện tích sử dụng*, giá, phòng ngủ, WC, pháp lý*, hướng cửa, hướng ban công, nội thất, đặc điểm.
+  - Mua bán / Đất: mã lô (50), kiểu (Đất nông nghiệp, Đất thổ cư, Đất dự án)*, diện tích đất*, ngang, dài, giá, pháp lý*, hướng, đặc điểm.
+  - Cho thuê / Nhà: như bán nhưng không có pháp lý, diện tích đất không bắt buộc, không có đường trước nhà.
+  - Cho thuê / Căn hộ: như bán, không pháp lý, kiểu không có Officetel.
+  - Cho thuê / Nhà trọ phòng trọ: số nhà, diện tích sử dụng*, giá, nội thất, đặc điểm (không có kiểu).
+  - Cho thuê / Văn phòng mặt bằng (kiểu: Officetel, Cửa hàng shophouse, Mặt bằng kinh doanh, Văn phòng) và Nhà xưởng kho đất (kiểu: Đất trống, Bãi
+    để xe, Nhà xưởng nhà kho): số nhà, diện tích sử dụng*, giá, đường trước nhà.
+- Nội dung: tiêu đề* (70), mô tả* (2.000), ảnh (`input[type=file]` nhiều tệp, jpeg / gif / png, tối đa 30, mỗi ảnh 6 MB, tải lên
+  `cloud.muaban.net` ngay khi chọn), link Youtube (256); liên hệ: điện thoại*, người liên hệ (lấy sẵn từ tài khoản). Nút cuối: "Xem trước" /
+  "Tiếp tục". Trang có reCAPTCHA (ẩn).
+
+### 4b. Chưa làm
+
+- Bước 2 "Chọn dịch vụ" chỉ có sau khi bấm "Tiếp tục" ở bước 1, mà "Tiếp tục" **tạo tin luôn** trên trang (nằm ở "Cần mua dịch vụ", chưa hiển
+  thị) và Mua Bán **không có nút xoá tin**, chỉ ẩn được. Mở thẳng `dang-tin#classified_id=<mã tin thử đợt 0>` không ra bước 2. Đọc cấu trúc bước 2
+  (chọn "Tin miễn phí" 0 đ, nút xác nhận) cần anh cho bấm "Tiếp tục" một lần (tạo một tin thử rồi ẩn).
+- Bộ trường, block, trang giả, bài kiểm của Mua Bán.
+
+## 5. Mã lỗi thêm (V740)
 
 | Mã | Khi nào | Xử lý |
 |---|---|---|
@@ -158,7 +198,7 @@ Tiếp tục"); Cafeland cũng vậy. Trang không gửi tin sau khi bấm "Đă
 phí Tin Thường miễn phí khác 0 là WP03, nội dung trùng là WP04, không tải được danh sách địa điểm là NET01. Guland không thêm mã: đường bắt buộc mà
 không có trong danh sách và tin trùng là WP04, không tải được danh sách quận / phường là NET01.
 
-## 5. Câu cho khách (bản nháp, chờ anh duyệt)
+## 6. Câu cho khách (bản nháp, chờ anh duyệt)
 
 - WP09 "Chưa có mã an toàn để gửi tin" · "Khi app hiện ảnh mã an toàn, gõ mã rồi bấm Gửi tin"; dòng tiến trình
   "Chưa có mã an toàn để gửi tin lên Alonhadat ({chưa ai nhập mã | nhập sai mã N lần}), thử lại lúc {giờ}".
@@ -169,7 +209,7 @@ không có trong danh sách và tin trùng là WP04, không tải được danh 
 - WP04 của Guland khi đường không có trong danh sách: "Guland không có địa chỉ "{đường} (Guland bắt buộc chọn đường có trong danh sách ở khu vực
   này)" của tin trong danh sách".
 
-## 6. Kiểm thử
+## 7. Kiểm thử
 
 | Lệnh | Kiểm |
 |---|---|
@@ -181,7 +221,7 @@ không có trong danh sách và tin trùng là WP04, không tải được danh 
 | `node scripts/listing-post/edit-smoke.cjs` | 14 |
 | `node scripts/listing-post/run-form-ui-smoke.cjs` | 8 nhóm: nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng) |
 
-## 7. Chưa làm / chưa biết
+## 8. Chưa làm / chưa biết
 
 - Alonhadat không trả mã tin: link tin chỉ là trang quản lý tin; đọc link thật phải đọc trang quản lý sau khi gửi (mục đọc link, chưa làm).
 - Alonhadat "số tầng": lấy thẳng "Số tầng" của tin, chưa xét trang hiểu là số lầu hay tổng số tầng.
