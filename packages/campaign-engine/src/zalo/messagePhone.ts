@@ -22,15 +22,17 @@ import { splitFormattedContentVariants, supportsFormattedContent, transformForma
 import { convertHtmlToZaloMessage, type ZaloStyledText } from '../content/zaloFormattedContent.js'
 import { searchZaloPhone, type PhoneSearchAttempt, type PhoneSearchLimitScope } from '../content/zaloPhoneSearch.js'
 import {
-  firstString, mergeZaloProfileTarget, preparationFailure, renderZaloTemplateText, templateUsesDatabaseDate, zaloFailure, zaloTargetFromFoundUser,
+  firstString, mergeZaloProfileTarget, preparationFailure, renderZaloTemplateText, zaloNameSource, templateUsesDatabaseDate, zaloFailure, zaloTargetFromFoundUser,
   zaloTargetFromInput, zaloTargetLabel, type ZaloFoundUser, type ZaloResolvedTarget
 } from './common.js'
 import {
   ZALO_AUXILIARY_ACTION_NAMES, buildAkaBizTagStep, buildZaloAuxiliarySteps, type ZaloAuxiliaryAccount, type ZaloAuxiliaryPort
 } from './auxiliary.js'
 import {
-  campaignDeclaresMedia, campaignMediaName, campaignMediaSourceHint, hasDeclaredMediaSource, planZaloSend, selectZaloCampaignMedia,
-  type CampaignMediaItem, type ZaloMediaFile
+  ZALO_MEDIA_FENCE_TIMEOUT_MS, ZALO_MEDIA_RETRY_MARGIN_MS, ZALO_TEXT_SEND_TIMEOUT_MS, campaignDeclaresMedia, campaignMediaName,
+  campaignMediaSourceHint, hasDeclaredMediaSource, isZaloMediaNotSent, planZaloSend, zaloMediaCaptionable, selectZaloCampaignMedia, zaloMediaExtension,
+  zaloMediaFileKind, zaloMediaKindLabel, zaloMediaKindOf,
+  type CampaignMediaItem, type ZaloMediaCallStats, type ZaloMediaFile, type ZaloSendCall
 } from './media.js'
 import { advancedContentConfigIssue, advancedContentItems, selectAdvancedContentItem, selectAdvancedContentMedia } from './advancedContent.js'
 import { validateZaloContent, type ConfigIssue } from '../validation.js'
@@ -212,7 +214,13 @@ export interface ZaloMessagePhonePort extends ZaloAuxiliaryPort, ZaloSendExclusi
    * releaseMediaCache: gửi dạng chia sẻ dùng chung tệp đã tải cho cả lô (runtime Fly; Desktop bỏ qua).
    */
   sendMedia(ctx: StepContext, input: { threadId: string; threadType: 'user' | 'group'; files: readonly ZaloMediaFile[];
-    message?: ZaloOutgoingText; stepKey: string; mediaCacheKey?: string; releaseMediaCache?: boolean }): Promise<{ response: unknown; msgId: string | null }>
+    message?: ZaloOutgoingText; stepKey: string; mediaCacheKey?: string; releaseMediaCache?: boolean }):
+    Promise<{ response: unknown; msgId: string | null; media?: ZaloMediaCallStats }>
+  /**
+   * Công tắc gửi tệp (auto_system_settings `zalo.media_send`, V10; thiếu = bật): retryInPlace = thử lại tại chỗ một lần khi hàng rào
+   * xác nhận chưa gửi gì (V5). fenceTimeoutMs: hạn hàng rào một lần gửi tệp của nơi chạy (mặc định 180 giây).
+   */
+  mediaSendSettings?(ctx: StepContext): { retryInPlace?: boolean; fenceTimeoutMs?: number; disabled?: readonly string[] }
   sendFriendRequest(ctx: StepContext, uid: string, message: string): Promise<unknown>
   /** Ghi vết kỹ thuật (không hiện cho khách). */
   trace?(event: { type: string; [key: string]: unknown }): void
@@ -436,6 +444,7 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
   const labelOf = uidType ? zaloUidTargetLabel : zaloMessagePhoneTargetLabel
   // Thao tác nhắn tin của loại: người lạ (SĐT, thành viên nhóm, khách cũ), bạn bè, hoặc group.
   const groupType = campaign.actionId === ZALO_MESSAGE_GROUP
+  const nameSource = zaloNameSource(campaign.actionId)
   const messageAction = groupType ? ZALO_MESSAGE_GROUP : uidType?.messageAction ?? MESSAGE_STRANGER
   const messageName = groupType ? NAME_MESSAGE_GROUP : uidType?.messageName ?? NAME_MESSAGE
   const messageOn = groupType || uidType?.friendMessage === true || extra.enableMessage === true
@@ -756,10 +765,10 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
         const state: StopMessagesRenderState = { hasToken: false }
         const optOut = { linkId, enabled: linkEnabled, state }
         if (formatted) {
-          const html = transformFormattedContentText(raw, text => renderZaloTemplateText(text, inputData(ctx), target, businessNow, optOut))
+          const html = transformFormattedContentText(raw, text => renderZaloTemplateText(text, inputData(ctx), target, businessNow, optOut, nameSource))
           return appendStopMessagesFooter(convertHtmlToZaloMessage(html), linkId, linkEnabled, state.hasToken)
         }
-        const rendered = renderZaloTemplateText(raw, inputData(ctx), target, businessNow, optOut)
+        const rendered = renderZaloTemplateText(raw, inputData(ctx), target, businessNow, optOut, nameSource)
         const out = appendStopMessagesFooter(rendered, linkId, linkEnabled, state.hasToken)
         return typeof out === 'string' ? out : out.msg
       }
@@ -797,7 +806,10 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
           return zaloFailure(error, 'before_send', data)
         }
       }
-      const plan = planZaloSend({ fileCount: files.length, hasText: text.trim() !== '', formatted })
+      // V6 cách A: 1 tệp zca-js không cho làm chú thích (video, tệp thường, gif, ảnh đuôi viết hoa) + chữ thường thì gửi tệp trước rồi chữ
+      // (planZaloSend); quyết định theo luật của zca-js, không theo loại tệp.
+      const separateText = files.length === 1 && !zaloMediaCaptionable(files[0]!)
+      const plan = planZaloSend({ fileCount: files.length, hasText: text.trim() !== '', formatted, separateText })
       if (!text.trim() && files.length === 0) {
         // zca-js từ chối tin rỗng ("Missing message content") trước khi gọi Zalo; Desktop ghi như lỗi Zalo không mã.
         return { ok: false, phase: 'before_send', signal: { kind: 'engine', code: 'empty_content', message: 'Nội dung tin nhắn rỗng' }, data }
@@ -809,36 +821,101 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
       // Theo dõi tương tác (nhắn người lạ / bạn bè, không áp cho group): giữ chỗ ngay trước khi gửi như beginCampaignEngagementSend của
       // Desktop; gửi lỗi hay chỉ tới một phần thì bỏ (abandonCampaignEngagementSend).
       const engagement = groupType ? null : beginZaloEngagement(port, ctx, target.uid, 'message')
+      // Bản ghi kỹ thuật `media` (V7, mục 3.4 của docs/ZALO_VIDEO_SEND_PLAN.md): mọi lượt có tệp, cả lượt gửi được; không có đường dẫn
+      // tệp hay địa chỉ tải, chỉ đuôi, loại, dung lượng và số đo của hàng rào.
+      const mediaKind = zaloMediaKindOf(files)
+      const mediaSettings = files.length > 0 ? (port.mediaSendSettings?.(ctx) ?? {}) : {}
+      let mediaCall: Record<string, unknown> = {}
+      let mediaAttempts = 0
+      let firstAttempt: Record<string, unknown> | null = null
+      let retrySkipped: string | null = null
+      let noMsgId = false
+      const mediaRecord = (): Record<string, unknown> | null => {
+        if (files.length === 0) return null
+        const bytes = files.map(file => file.bytes)
+        return {
+          sequence: plan.sequence, kind: mediaKind,
+          files: files.map(file => ({ ext: zaloMediaExtension(file.uploadName ?? file.name), kind: zaloMediaFileKind(file),
+            ...(typeof file.bytes === 'number' ? { bytes: file.bytes } : {}), ...(typeof file.downloadMs === 'number' ? { downloadMs: file.downloadMs } : {}) })),
+          ...(bytes.every(value => typeof value === 'number') ? { totalBytes: bytes.reduce<number>((sum, value) => sum + (value as number), 0) } : {}),
+          ...mediaCall, attempts: mediaAttempts,
+          ...(firstAttempt ? { firstAttempt } : {}), ...(retrySkipped ? { retrySkipped } : {}), ...(noMsgId ? { noMsgId: true } : {}),
+          ...(mediaSettings.disabled && mediaSettings.disabled.length > 0 ? { disabled: [...mediaSettings.disabled] } : {})
+        }
+      }
+      const callStats = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? { ...(value as Record<string, unknown>) } : {}
+      // Gửi tệp; hàng rào xác nhận chưa gửi gì (V1 / V3) thì thử lại tại chỗ một lần (V5, T5) nếu công tắc bật và còn đủ hạn của bước cho
+      // trọn lần thử lại (hạn hàng rào + gửi chữ còn lại + khoảng dư). Lần thử lại là một lần gửi mới (tải lên mới); trên Fly khoá lệnh mới
+      // `<bước>-retry1` (T6), worker gọi lại cùng khoá thì nhận lại lệnh cũ chứ không gửi lần hai.
+      const sendMediaCall = async (call: ZaloSendCall, index: number): Promise<{ response: unknown; msgId: string | null }> => {
+        const input = { threadId: target.uid, threadType, files, ...(call.kind === 'combined' && text.trim() ? { message } : {}) }
+        try {
+          mediaAttempts = 1
+          const sent = await port.sendMedia(ctx, { ...input, stepKey: call.stepKey })
+          mediaCall = callStats(sent.media)
+          return sent
+        } catch (error) {
+          mediaCall = callStats(error instanceof ZaloPortError ? error.media : undefined)
+          if (!isZaloMediaNotSent(error) || ctx.signal.aborted) throw error
+          const textAfter = plan.calls.slice(index + 1).some(next => next.kind === 'text')
+          const needMs = (mediaSettings.fenceTimeoutMs ?? ZALO_MEDIA_FENCE_TIMEOUT_MS) + (textAfter ? ZALO_TEXT_SEND_TIMEOUT_MS : 0) + ZALO_MEDIA_RETRY_MARGIN_MS
+          const remainingMs = ctx.remainingMs?.() ?? 0
+          if (mediaSettings.retryInPlace === false || remainingMs < needMs) {
+            retrySkipped = mediaSettings.retryInPlace === false ? 'disabled' : 'no_time'
+            throw error
+          }
+          firstAttempt = { stage: mediaCall.stage ?? null, elapsedMs: mediaCall.elapsedMs ?? null,
+            reason: mediaCall.listenerClosed === true ? 'listener_closed' : 'timeout' }
+          ctx.progress(`⚠️ Zalo chưa nhận xong ${zaloMediaKindLabel(files)}, đang gửi lại ${groupType ? 'vào group' : 'cho'} ${zaloTargetLabel(target)}`)
+          port.trace?.({ type: 'zalo_media_retry_in_place', targetRunId: ctx.targetRunId, stepKey: `${call.stepKey}-retry1`, firstAttempt, remainingMs })
+          mediaAttempts = 2
+          try {
+            const sent = await port.sendMedia(ctx, { ...input, stepKey: `${call.stepKey}-retry1` })
+            mediaCall = callStats(sent.media)
+            return sent
+          } catch (retryError) {
+            mediaCall = callStats(retryError instanceof ZaloPortError ? retryError.media : undefined)
+            throw retryError
+          }
+        }
+      }
+      const withMedia = (outcome: RawOutcome): RawOutcome => {
+        const record = mediaRecord()
+        if (!record || outcome.ok) return outcome
+        return { ...outcome, signal: { ...outcome.signal, media: record }, ...(outcome.data ? { data: { ...outcome.data, media: record } } : {}) }
+      }
       try {
         for (const [index, call] of plan.calls.entries()) {
           try {
             const sent = call.kind === 'text'
               ? await (groupType ? port.sendText(ctx, target.uid, message, 'group') : port.sendText(ctx, target.uid, message))
-              : await port.sendMedia(ctx, { threadId: target.uid, threadType, files, stepKey: call.stepKey,
-                  ...(call.kind === 'combined' && text.trim() ? { message } : {}) })
+              : await sendMediaCall(call, index)
             if (index === 0) firstMsgId = sent.msgId
+            if (!sent.msgId) noMsgId = true
             lastResponse = sent.response
             responses.push(sent.response)
             if (call.kind !== 'media') contentSentAt = new Date().toISOString()
           } catch (error) {
-            if (index === 0) return otherAccountOutcome(ctx, target.uid, zaloFailure(error, 'after_send', { ...data, sequence: plan.sequence }))
+            if (index === 0) return otherAccountOutcome(ctx, target.uid, withMedia(zaloFailure(error, 'after_send', { ...data, sequence: plan.sequence })))
             if (!(error instanceof ZaloPortError)) throw error
-            // Lần gửi thứ hai lỗi sau khi lần đầu đã tới (finalizeZaloPartialSendDetail): giao một phần, không gửi lại.
+            // Lần gửi thứ hai lỗi sau khi lần đầu đã tới (finalizeZaloPartialSendDetail): giao một phần, không gửi lại (T4). mediaKind cho
+            // câu "Người nhận đã nhận ảnh / video / tệp nhưng chưa nhận được chữ" (V9).
             const stage = plan.sequence === 'media_then_content' ? 'content_after_media' : 'media_after_content'
-            return {
+            return withMedia({
               ok: false, phase: error.phase ?? 'after_send', signal: error.signal,
-              evidence: { ...(error.evidence ?? {}), partialDelivery: true, partialStage: stage, sequence: plan.sequence, msgId: firstMsgId },
+              evidence: { ...(error.evidence ?? {}), partialDelivery: true, partialStage: stage, sequence: plan.sequence, msgId: firstMsgId, mediaKind },
               data: { ...data, sequence: plan.sequence, partialSend: { stage, sequence: plan.sequence, response: responses[0] ?? null,
-                error: error.message, mediaTimeout: error.code === 'campaign_media_timeout' } }
-            }
+                error: error.message, mediaTimeout: error.code === 'campaign_media_timeout', mediaKind } }
+            })
           }
         }
+        const record = mediaRecord()
         return {
           ok: true,
           customerLog: groupType ? `Đã gửi tin nhắn vào group ${zaloTargetLabel(target)}` : `Đã gửi tin nhắn đến ${zaloTargetLabel(target)}`,
           // Zalo có lúc trả thành công mà không có msgId: vẫn là "đã gửi" như Desktop, ghi lại để đối soát.
           evidence: { msgId: firstMsgId },
-          data: { ...data, ...(files.length > 0 ? { sequence: plan.sequence } : {}),
+          data: { ...data, ...(files.length > 0 ? { sequence: plan.sequence } : {}), ...(record ? { media: record } : {}),
             response: plan.calls.length > 1 ? { sequence: plan.sequence, responses } : lastResponse,
             // Trigger trg_capture_message_opt_out_source ghi nguồn của link từ chối từ trường này; không có link thì không có khoá (như Desktop).
             ...optOutSourceData(linkId, target, contentSentAt),
@@ -863,7 +940,7 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
       // Như zaloSendPhoneFriendRequest: dựng mẫu không có link từ chối, cắt 150 ký tự.
       const build = async (raw: string): Promise<string> => {
         const businessNow = templateUsesDatabaseDate(raw) ? await port.businessNow(ctx) : undefined
-        return renderZaloTemplateText(raw, inputData(ctx), target, businessNow).slice(0, FRIEND_REQUEST_MAX_LENGTH)
+        return renderZaloTemplateText(raw, inputData(ctx), target, businessNow, undefined, nameSource).slice(0, FRIEND_REQUEST_MAX_LENGTH)
       }
       const prepared = await prepare(ctx, ADD_FRIEND, extra.friendRequestMessage, build)
       if (!prepared.ok) return preparationFailure(prepared.cause, { target })

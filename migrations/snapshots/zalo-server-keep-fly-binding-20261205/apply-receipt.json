@@ -1,0 +1,52 @@
+{
+  "what": "Dọn một lần keep_fly_binding: bật lại binding Fly cũ còn phiên và đóng dòng chép cho 96 tài khoản Zalo Server bị ChatApi trả về App Server khi hết gói",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh duyệt từng bước trong phiên: \"Làm phần 1 và 2\", \"Thêm rồi triển khai\", \"chỉ mở pr rồi merge thôi, deploy sẽ deploy sau\", \"đã deploy rồi\", \"Chạy thật\"",
+  "chatapi_fix": {
+    "pr": "https://github.com/aligoinc/akaAgentChatApi/pull/242",
+    "merged": "2026-12-05T04:16:22Z (36cc110c)",
+    "running": "api dev-36cc110-20261205 từ 2026-12-05T04:37:21Z, worker cùng bản từ 04:39:22Z, zalo_runtime giữ dev-60d3d23-20261204; trong máy api có câu listToVps mới và dòng sửa ghi lại phiên (đọc dist)"
+  },
+  "precheck": {
+    "at": "2026-12-05T04:56Z",
+    "check_sql": {
+      "n": 96,
+      "bad": 0,
+      "fingerprint": "b1b65053bdcfd61bb60e66905c588da6"
+    },
+    "rollback_session_md5_match": 96,
+    "handoff_rows_unchanged_since_list": 96,
+    "handoff_rows_changed_since_deploy": 0
+  },
+  "dry_run": {
+    "how": "nguyên văn apply.sql, COMMIT thay bằng câu đếm rồi ROLLBACK",
+    "bindings_active": 96,
+    "handoff_done": 96,
+    "after_rollback": "production không đổi (binding tắt 96, dòng chép như trước 96)"
+  },
+  "apply": {
+    "file": "apply.sql",
+    "file_md5": "500212a93c95c2e78688cd2bd3411b6d",
+    "same_as_dev_3": true,
+    "started": "2026-12-05T04:57:14Z",
+    "committed": "2026-12-05T04:57:15Z",
+    "exit": 0
+  },
+  "after": {
+    "bindings_active_with_session": 96,
+    "handoff_to_fly_completed_released": 96,
+    "handoff_completed_at": "2026-12-05T04:57:15.444476Z – 04:57:15.445364Z",
+    "accounts_12471_12759": "runtime Fly connecting 04:57:26.8Z, ready 04:57:27.8Z (phiên cũ còn dùng được), login_status 'đã đăng nhập'",
+    "to_vps_since_apply_at_04_59_20Z": 0,
+    "return_logs_since_apply_at_04_59_20Z": 0
+  },
+  "rollback": "rollback.sql: tắt lại binding đã bật khi phiên chưa đổi, trả dòng chép về như trước; không cần dùng",
+  "after_6_min": {
+    "at": "2026-12-05T05:03:46Z",
+    "to_vps_since_apply": 0,
+    "handoff_rows_changed_since_apply": 0,
+    "account_12471": "vẫn nối (connected 04:57:27Z, không ngắt), 'đã đăng nhập'",
+    "account_12759": "vẫn nối (connected 04:57:27Z, không ngắt), có sự kiện Zalo lúc 05:00:40Z, 'đã đăng nhập'",
+    "campaigns_waiting_on_12471_12759": 0
+  }
+}

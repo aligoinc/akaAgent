@@ -116,7 +116,8 @@ export function smsContentForDetail(content: unknown, input: JsonObject, detailI
     email: text(detailInput.email, input.email), info1: text(detailInput.info1, input.info1), info2: text(detailInput.info2, input.info2),
     info3: text(detailInput.info3, input.info3), info4: text(detailInput.info4, input.info4), info5: text(detailInput.info5, input.info5)
   }
-  const rendered = renderZaloTemplateText(variants[index] || '', merged, data.target ? target as unknown as ZaloResolvedTarget : null, businessNow)
+  const rendered = renderZaloTemplateText(variants[index] || '', merged, data.target ? target as unknown as ZaloResolvedTarget : null, businessNow,
+    undefined, 'input_first')
   return renderSmsLegacyTokens(rendered, merged, data.target)
 }
 

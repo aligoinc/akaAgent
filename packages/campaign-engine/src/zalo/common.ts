@@ -4,7 +4,7 @@
  */
 import type { Evidence, Phase, RawOutcome, Signal } from '../contracts.js'
 import { CancelledError, DeadlineError, errorMessage, isTransientDbError } from '../boundary.js'
-import { renderCampaignTemplateText } from '../content/campaignContentTemplate.js'
+import { renderCampaignTemplateText, type CampaignNameSource } from '../content/campaignContentTemplate.js'
 import { renderContentSpin } from '../content/contentSpin.js'
 import { normalizeVietnamMobilePhone } from '../content/phone.js'
 import { replaceStopMessagesLink, type StopMessagesRenderState } from '../content/zaloMessageOptOut.js'
@@ -147,13 +147,20 @@ export function renderZaloTemplateText(
   inputData: Record<string, unknown> | undefined,
   target: ZaloResolvedTarget | null | undefined,
   businessNow: Date | undefined,
-  optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState }
+  optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState },
+  nameSource?: CampaignNameSource
 ): string {
   return renderCampaignTemplateText(template, inputData, target, businessNow, {
     spin: text => renderContentSpin(text),
     phone: (...values) => firstNormalizedVietnamMobilePhone(...values),
-    ...(optOut ? { afterSpin: (text: string) => replaceStopMessagesLink(text, optOut.linkId, optOut.enabled, optOut.state) } : {})
+    ...(optOut ? { afterSpin: (text: string) => replaceStopMessagesLink(text, optOut.linkId, optOut.enabled, optOut.state) } : {}),
+    ...(nameSource ? { nameSource } : {})
   })
+}
+
+/** Nguồn tên cho #{FIRST_NAME} / #{LAST_NAME} / #{MIDDLE_NAME}: chiến dịch theo SĐT lấy tên trong file trước, theo UID lấy tên Zalo trước. */
+export function zaloNameSource(actionId: string): CampaignNameSource {
+  return actionId === 'zalo_message_phone' ? 'input_first' : 'target_first'
 }
 
 /**
@@ -165,6 +172,8 @@ export class ZaloPortError extends Error {
   readonly signal: Signal
   readonly phase: Phase | undefined
   readonly evidence: Evidence | undefined
+  /** Số đo của lần gửi tệp hỏng (ZaloMediaCallStats), cổng gắn để lõi ghi vào bản ghi kỹ thuật `media`. */
+  media: Record<string, unknown> | undefined
   constructor(message: string, init: { code?: string | null; signal: Signal; phase?: Phase; evidence?: Evidence }) {
     super(message)
     this.name = 'ZaloPortError'

@@ -22,7 +22,7 @@ Treat the live database definition as the source of truth. Never construct a rep
    - raise an exception for any other definition;
    - raise when the exact signature is missing.
 6. Validate in a transaction that ends with `ROLLBACK`. Do not apply while the preflight, SQL, owner, ACL, or behavior is unverified.
-7. Apply only to the verified linked project and only when the task authorizes the database change. Apply the single intended migration; do not bulk-push unrelated migrations.
+7. Apply only to the verified linked project and only when the task authorizes the database change. Apply the single intended migration; do not bulk-push unrelated migrations. A migration that makes PostgREST reload its schema (function / table / view / trigger / type / COMMENT DDL) is applied outside working hours (AGENTS.md, decided 03/12/2026): every reload flushes the PostgREST pool and, under daytime load, causes a stall now and every 30 minutes for the rest of the day.
 8. After apply, query the exact signature again and verify definition checksum, owner, security mode, volatility, config, and ACL. Run a rollback smoke test for both the changed behavior and preserved concurrency/ownership guards.
 
 ## Hard stops

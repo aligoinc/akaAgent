@@ -27,6 +27,7 @@ import {
   type NotificationTarget
 } from '../components/Notifications/notificationTargets'
 import { useRenewalReminderStore } from '../stores/renewalReminderStore'
+import { notificationTargetEventDetail } from '../../../shared/notificationEvents'
 import '../components/Settings/notificationCenter.css'
 import '../components/Notifications/notifications.css'
 
@@ -326,7 +327,9 @@ function NotificationDetailPanel({ selection, format, onRead, onOpenTarget, chat
 
   // Bấm mở nhanh trước khi chi tiết tải xong thì lượt đánh dấu trong lúc tải bị hủy theo trang;
   // đánh dấu đã đọc ngay tại đây, kết quả cập nhật số trên chuông kể cả khi đã rời trang.
-  const openTarget = (value: NotificationTarget) => {
+  const openTarget = (value: NotificationTarget, actionKind?: string) => {
+    // V728: ghi khách bấm nút (không chờ, lỗi thì bỏ).
+    void window.electronAPI.notificationCenter.event?.('action_click', selection.id, notificationTargetEventDetail(value, actionKind))
     if (!(detail?.readAt ?? selection.item?.readAt)) {
       window.electronAPI.notificationCenter.markRead({ ids: [selection.id] })
         .then(result => { if (result.ok) useNotificationCenterStore.getState().setUnreadCount(result.data.unreadCount) })
@@ -350,7 +353,7 @@ function NotificationDetailPanel({ selection, format, onRead, onOpenTarget, chat
         )}
         {actionTargets.map((action, index) => (
           <button key={index} type="button" className={`btn ${index === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm nc-open-target`}
-            onClick={() => openTarget(action.target)}>
+            onClick={() => openTarget(action.target, action.actionKind)}>
             <ArrowUpRight size={14} />
             <span>{action.label}</span>
           </button>

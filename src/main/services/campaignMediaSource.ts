@@ -4,7 +4,7 @@
  * downloadCampaignMediaUrl, getMediaDownloadExtension, getCampaignMediaName, cleanupCampaignMediaTempFiles) để bộ lập lịch cũ
  * và engine v2 (cổng Zalo Desktop) dùng chung một bản. Sửa ở đây là đổi cả hai.
  */
-import { existsSync, unlinkSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
 import { tmpdir } from 'os'
 import type { CampaignMediaInput } from '../../shared/types'
@@ -57,14 +57,46 @@ export function getCampaignMediaName(item: CampaignMediaInput): string {
     'media'
 }
 
+/** Đuôi zca-js 2.1.2 gửi như ảnh và cho chữ làm chú thích (sendMessage.js:433), so phân biệt hoa thường. */
+const ZCA_PHOTO_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
+
+/**
+ * Đuôi ảnh viết hoa (.JPG, .PNG…) đổi về chữ thường, các đuôi khác giữ nguyên. zca-js tải ảnh lên theo đuôi đã viết thường
+ * (uploadAttachment.js:58) nhưng chỉ ghép chữ làm chú thích khi đuôi viết thường đúng 4 loại trên, nên ảnh .JPG kèm chữ thành hai tin
+ * (chữ trước, ảnh sau) còn .jpg là một tin (anh chốt 07/12/2026 gộp thành một tin). Runtime Fly làm y như vậy (campaignMediaUploadFileName).
+ */
+export function zaloPhotoExtension(ext: string): string {
+  const lower = ext.toLowerCase()
+  return ZCA_PHOTO_EXTENSIONS.has(lower) ? lower : ext
+}
+
+/**
+ * Tệp trên máy có đuôi ảnh viết hoa: chép sang tệp tạm đuôi chữ thường (xoá cùng tệp tạm khác của lượt); chép lỗi thì gửi tệp gốc như
+ * trước. Chỉ dùng ở đường gửi Zalo (cổng engine Desktop, ZaloRuntimeService.sendMessage): resolveCampaignMediaSource dùng chung cho tệp
+ * đính kèm email (người nhận thấy tên tệp) và Facebook nên giữ nguyên tệp gốc. Không phải tệp trên máy (data:, URL) thì trả nguyên.
+ */
+export function zaloSendablePath(path: string, mediaTempPaths: string[]): string {
+  const ext = extname(path)
+  const lower = zaloPhotoExtension(ext)
+  if (lower === ext || path.startsWith('data:') || /^https?:\/\//i.test(path) || !existsSync(path)) return path
+  try {
+    const tempPath = join(tmpdir(), `campaign-media-${Date.now()}-${Math.floor(Math.random() * 1e6)}${lower}`)
+    copyFileSync(path, tempPath)
+    mediaTempPaths.push(tempPath)
+    return tempPath
+  } catch {
+    return path
+  }
+}
+
 export function getMediaDownloadExtension(url: string, contentType: string, mediaName: string): string {
   try {
     const ext = extname(new URL(url).pathname)
-    if (ext) return ext
+    if (ext) return zaloPhotoExtension(ext)
   } catch {}
 
   const nameExt = extname(mediaName)
-  if (nameExt) return nameExt
+  if (nameExt) return zaloPhotoExtension(nameExt)
 
   return getRuntimeMediaDownloadExtensionForMimeType(contentType) || '.bin'
 }

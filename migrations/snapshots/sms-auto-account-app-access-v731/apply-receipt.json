@@ -1,0 +1,45 @@
+{
+  "migration": "migration_v731_sms_auto_account_app_access",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "\"Ok, viết migration đi\", \"Cho tôi chạy thử trên production rồi huỷ / sau đó áp dụng luôn\", rồi \"vậy để áp dụng lúc 17h tránh giờ cao điểm\" (07/12/2026)",
+  "file": "migrations/migration_v731_sms_auto_account_app_access.sql",
+  "file_md5": "411fefd5c5a3d2c956f5e69780d1e731",
+  "rollback_file": "migrations/rollback_v731_sms_auto_account_app_access.sql",
+  "rollback_md5": "e718ddc54ecf62af6930232ce5c56abc",
+  "generator": "node scripts/build-v731-sql.cjs (sinh lại 17:00 VN trước khi apply: không đổi tệp)",
+  "checks_before": {
+    "local_smoke": "bash scripts/sms-auto-account-app-access/v731-smoke.sh: 222/222 trên PostgreSQL 17.12 và 16.15",
+    "prod_read_only_preflight_15_36_vn": "phần kiểm trước khi thay hàm chạy trong giao dịch chỉ đọc: đạt",
+    "prod_trial_rolled_back_15_50_vn": {
+      "method": "một lượt execute_sql (giao dịch ngầm) gồm nguyên thân migration, kết thúc bằng RAISE EXCEPTION mang kết quả nên cả lượt bị huỷ",
+      "before_v731_org_2481": "error app_access_package_required",
+      "after_v731_org_2481": "ok, tài khoản SMS agent=false chat=false",
+      "after_v731_org_7_not_separate": "ok, tài khoản SMS agent=true chat=false",
+      "after_v731_org_27_separate_with_sms": "error app_access_staff_limit (suất nhân viên của tổ chức, không do tài khoản SMS)",
+      "after": "thân hàm vẫn 734f2729…, ACL b257be0d…, 0 nhân viên / tài khoản thử còn lại"
+    },
+    "prod_read_only_17_00_32_vn": "sổ chưa có migration_v731_* (mới nhất: migration_v719_engine_facebook_page_post_reuse_token 20261207090859, migration_v730_facebook_page_inbox_conversation_xpath 20261207084527); thân hàm 734f2729275a42f020bfa6b79222abb4, ACL md5 b257be0dc1313a267e398a36e2bdad60, bốn hàm phụ thuộc đúng md5 đã khoá"
+  },
+  "apply": {
+    "at_vn": "2026-12-07 17:01:32",
+    "method": "Supabase MCP apply_migration, query = nguyên văn tệp",
+    "ledger_version": "20261207100132",
+    "ledger_statements_md5": "411fefd5c5a3d2c956f5e69780d1e731",
+    "do_not_reapply": true
+  },
+  "postflight_17_01_vn": {
+    "function": "public.ensure_sms_auto_account_for_staff(bigint)",
+    "def_md5": "dbe56be11e651351e435676dc09043e5",
+    "attrs": "chủ postgres, SECURITY DEFINER, VOLATILE, PARALLEL UNSAFE, search_path=public, cost 100",
+    "acl_md5": "b257be0dc1313a267e398a36e2bdad60 (không đổi)",
+    "trigger": "trg_ensure_sms_auto_account_on_staff_insert đang bật",
+    "staff_insert_org_2481_rolled_back_17_01_50_vn": "ok, tài khoản SMS agent=false chat=false (lượt tự huỷ, không còn dòng nào)"
+  },
+  "postgrest": {
+    "reload_message_utc": "2026-12-07T10:01:32.759",
+    "schema_cache_queried_ms": 7054.2,
+    "schema_cache_loaded_utc": "2026-12-07T10:01:40.355",
+    "edge_rest_minute_10_01_utc": "20.927 request, 274 quá 1 giây (các phút trước 1–4), 1 lỗi 500 (POST rpc/aka_agent_claim_account_operation của aka_agent_desktop, hết statement timeout 4,0 s lúc nạp lại schema), 0 lỗi 503",
+    "edge_rest_minute_10_02_utc": "0 lỗi 5xx, 0 request quá 1 giây (log đã có tới lúc đọc 17:02 VN)"
+  }
+}

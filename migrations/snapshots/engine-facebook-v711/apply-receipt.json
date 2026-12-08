@@ -1,0 +1,28 @@
+{
+  "migration": "migration_v711_engine_facebook_group_post_page_check",
+  "requestedBy": "anh, 03/12/2026: \"Apply V711\" (sau khi chốt qua hộp chọn: như FB49, mã FB57, chỉ engine)",
+  "appliedAtVN": "2026-12-03 14:54:34",
+  "ledgerVersion": "20261203075434",
+  "ledgerMd5": "c5c53fd5de9bbcc113613e22462aa21b",
+  "fileMd5": "c5c53fd5de9bbcc113613e22462aa21b",
+  "method": "supabase db query --linked -f (bản bọc ghi sổ sinh bằng scripts/make-migration-ledger-apply.cjs)",
+  "preflight": {
+    "ledgerHadV711": false,
+    "block2844Md5": "62b842acb7b45fdf4aad976775db3c56",
+    "block27Md5": "62b842acb7b45fdf4aad976775db3c56",
+    "step1ReviewedMd5": "62b842acb7b45fdf4aad976775db3c56",
+    "fb57Taken": false,
+    "fb49PolicySameAsFixture": true
+  },
+  "postflight": {
+    "block2844Md5": "046052b2cba1559bdd0020f52e306af4",
+    "block27Md5": "62b842acb7b45fdf4aad976775db3c56",
+    "step1ReviewedMd5": "046052b2cba1559bdd0020f52e306af4",
+    "autoErrorId": 205,
+    "policyId": 592,
+    "fb57PolicyEqualsFb49AllPhases": true,
+    "signalClassifiesAs": "err_fb_group_page_not_opened"
+  },
+  "impact": "Chỉ dữ liệu, không DDL: PostgREST không nạp lại schema. edge_logs 07:51–07:55 UTC: 2 lỗi 500 hết giờ 3 giây của Desktop (auto_account_contacts 07:54:29, trước lúc apply; aka_agent_claim_account_operation 07:54:37), không chạm bảng V711 sửa; 0 lỗi 503.",
+  "rollback": "migrations/rollback_v711_engine_facebook_group_post_page_check.sql (chỉ chạy khi block còn đúng bản V711)"
+}

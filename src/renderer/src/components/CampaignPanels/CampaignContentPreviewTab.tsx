@@ -123,7 +123,7 @@ export default function CampaignContentPreviewTab({ campaign, account, preview }
 
   const input = useMemo(() => inputs.find(row => String(row.id) === mode), [inputs, mode])
   const notes = [...preview.notes]
-  if (input && preview.items.some(item => /#\{(?:FULL_NAME|ORIGINAL_NAME|SEX)/.test(`${item.content} ${item.subject}`))) {
+  if (input && preview.items.some(item => /#\{(?:FULL_NAME|ORIGINAL_NAME|FIRST_NAME|LAST_NAME|MIDDLE_NAME|SEX)/.test(`${item.content} ${item.subject}`))) {
     notes.push('Tên và xưng hô từ hồ sơ Facebook/Zalo chỉ được xác định khi chạy. Biến chưa có dữ liệu được giữ nguyên trong preview.')
   }
   if (campaign.extraSettings?.zaloOptOutLinkEnabled) notes.push('Link từ chối nhận tin trong preview là link minh họa.')

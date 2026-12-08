@@ -14,8 +14,11 @@ import { requireCurrentUser } from '../../data/currentUser'
 import { callAiUsing } from '../../services/aiRuntimeService'
 import { imageImportRows, type ImportImageSource, type ImportTableSource } from '../../../shared/campaignImportVerification'
 import { importWorkbookTables, readImportWorkbook } from '../../../shared/campaignImportWorkbook'
+import { IMPORT_SHEET_MESSAGES, importSheetHttpMessage } from '../../../shared/campaignImportReasons'
 import { CAMPAIGN_UID_ACCOUNT_GUARD_IPC } from '../../../shared/campaignUidAccountGuardIpc'
 import { handleUidAccountGuardIpc } from '../../services/campaignUidAccountGuardService'
+import { CAMPAIGN_BLOCKED_TARGETS_IPC } from '../../../shared/campaignBlockedTargetsIpc'
+import { handleBlockedTargetsIpc } from '../../services/campaignBlockedTargetsService'
 import { CAMPAIGN_INPUT_DUPLICATES_IPC, type CampaignInputDuplicatesIpcRequest } from '../../../shared/campaignInputDuplicatesIpc'
 import { handleCampaignInputDuplicatesRequest } from '../../services/campaignInputDuplicatesService'
 import { DATA_GROUP_MEMBER_MATCHES_IPC, type DataGroupMemberMatchesIpcRequest } from '../../../shared/dataGroupMemberMatchesIpc'
@@ -178,7 +181,7 @@ function googleSheetExportUrl(url: URL): string | null {
 
 function resolveSheetDownloadUrl(linkSheet: unknown): string {
   const raw = toText(linkSheet)
-  if (!raw) throw new Error('Vui lòng nhập link sheet.')
+  if (!raw) throw new Error(IMPORT_SHEET_MESSAGES.empty)
 
   let parsed: URL
   try {
@@ -203,12 +206,12 @@ async function fetchSheetWorkbook(linkSheet: unknown, actionId?: string | null, 
     signal: AbortSignal.timeout(SHEET_FETCH_TIMEOUT_MS)
   })
   if (!response.ok) {
-    throw new Error(`Không thể tải link sheet. HTTP ${response.status}.`)
+    throw new Error(importSheetHttpMessage(response.status))
   }
 
   const buffer = Buffer.from(await response.arrayBuffer())
   if (looksLikeHtml(buffer, response.headers.get('content-type') || '')) {
-    throw new Error('Không thể đọc link sheet. Vui lòng bật chia sẻ "Anyone with link" hoặc dùng link CSV/XLS/XLSX export hợp lệ.')
+    throw new Error(IMPORT_SHEET_MESSAGES.notPublic)
   }
 
   if (sourceMode) {
@@ -368,6 +371,11 @@ export function registerCampaignImportHandlers(): void {
   ipcMain.handle(CAMPAIGN_UID_ACCOUNT_GUARD_IPC, async (_, request: unknown) => {
     try { return await handleUidAccountGuardIpc(request) }
     catch (error) { return { ok: false, message: error instanceof Error ? error.message : 'Không kiểm tra được danh sách người nhận.' } }
+  })
+  // Người tài khoản gửi đã chặn trên Zalo (V729): báo trước ở form, bỏ người bị chặn trước khi tạo; chỉ đọc, không ném lỗi.
+  ipcMain.handle(CAMPAIGN_BLOCKED_TARGETS_IPC, async (_, request: unknown) => {
+    try { return await handleBlockedTargetsIpc(request) }
+    catch (error) { return { ok: false, message: error instanceof Error ? error.message : 'Không kiểm được người bị chặn.' } }
   })
   // "Lọc trùng dữ liệu" của cửa sổ Upload (V491/V493): công tắc + một lượt ≤ 2.000 SĐT; {ok,data}|{ok:false,code,message}, không ném lỗi.
   ipcMain.handle(CAMPAIGN_INPUT_DUPLICATES_IPC, (_, request: CampaignInputDuplicatesIpcRequest) => handleCampaignInputDuplicatesRequest(request))

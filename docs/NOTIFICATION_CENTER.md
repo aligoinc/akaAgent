@@ -295,3 +295,24 @@ tạm dừng, đã dừng, đã xóa, nháp, chiến dịch của bản cũ, g�
 phiên; chạy lại và rollback lần hai bị từ chối; rollback khôi phục V465. Sau apply: 0 lỗi 5xx/503, nạp lại schema 4,8 s.
 Phép thử tự rollback trên production chưa chạy vì hộp xác nhận hết hạn. Gỡ: `rollback_v475_journey_campaign_notifications.sql`.
 Biên nhận: `migrations/snapshots/journey-campaign-notifications-v475/apply-receipt.json`.
+
+## V724 — làm mới đăng ký máy iPhone không còn lỗi 23502 (đã apply 04/12/2026 20:30 VN)
+
+`register_device` ghi `is_active = NOT (dv.deactivated_reason = 'user_removed' AND …)`. Máy đang hoạt động có
+`deactivated_reason = NULL`, nên với cùng nhân viên và lượt làm mới tự động (`explicit` không gửi / `false`) biểu thức ra NULL
+và cột NOT NULL báo `23502`: mọi lần app tự làm mới máy đang hoạt động đều hỏng, token mới, quyền thông báo và phiên bản app không
+được lưu. Ngày 04/12/2026 cả 11 máy trên akachat ở trạng thái này, có máy chưa cập nhật được từ 23/11. Thông báo vẫn tới nhờ
+token cũ; khi iOS đổi token thì máy sẽ bị tắt `token_invalid` mà app không sửa được.
+
+`migration_v724_notification_device_reregister_active.sql` chỉ đổi dòng đó thành `NOT coalesce(<cùng điều kiện>, false)`. Luật
+giữ nguyên: máy bị gỡ từ nơi khác (`user_removed`) chỉ bật lại khi chính người đó gửi `explicit: true` hoặc máy chuyển sang người
+khác; `logout` / `staff_changed` như cũ. Migration đọc định nghĩa đang chạy bằng `pg_get_functiondef`, khoá md5 bản đọc
+04/12/2026 (`00d45d1c…`, đích của V621), thay đúng một chỗ rồi kiểm md5 đích `d1e9163d…` và owner / quyền / SECURITY DEFINER /
+search_path không đổi; không chép thân hàm từ migration cũ. Kiểm: `node scripts/test-v724-notification-device-reregister.cjs`
+(PG17 cục bộ: tái hiện lỗi, 7 nhánh luật, chốt chặn sổ / md5 lệch / chạy lại, gỡ rồi apply lại). Gỡ:
+`rollback_v724_notification_device_reregister_active.sql`.
+
+Đã apply lên akachat 20:30:19–20:30:22 VN 04/12/2026 theo yêu cầu của anh (sổ `20261204133019`, md5 sổ = file
+`c985f513…`, không apply lại). Sau apply: md5 hàm `d1e9163d…`, owner / quyền / SECURITY DEFINER / search_path không đổi; phép
+thử tự huỷ trên một máy thật trả `active: true`; 0 lỗi 5xx quanh lúc apply. Biên nhận:
+`migrations/snapshots/notification-device-reregister-v724/apply-receipt.json`.

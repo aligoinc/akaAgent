@@ -1,0 +1,2311 @@
+{
+ "note": "Chụp CHỈ ĐỌC từ production akachat (cgjbsmqtfhqvttudyjzq) ngày 07/12/2026 cho V730: pg_get_functiondef + thuộc tính của hàm, cột và trigger của các bảng liên quan. Không có dữ liệu khách hàng. Dùng cho scripts/build-v730-sql.cjs và scripts/sms-auto-account-app-access/.",
+ "project": "cgjbsmqtfhqvttudyjzq",
+ "timezone": "Asia/Ho_Chi_Minh",
+ "capturedAt": "2026-12-07 15:18:35",
+ "serverVersion": "17.6",
+ "target": "public.ensure_sms_auto_account_for_staff(bigint)",
+ "functions": [
+  {
+   "def": "CREATE OR REPLACE FUNCTION private.aka_agent_guard_account_proxy_scope()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_owner bigint;\n  v_org bigint;\n  v_server boolean;\nBEGIN\n  IF NEW.proxy_id IS NULL OR COALESCE(NEW.is_delete, false) THEN\n    RETURN NEW;\n  END IF;\n  IF TG_OP = 'UPDATE'\n     AND NEW.proxy_id IS NOT DISTINCT FROM OLD.proxy_id\n     AND NEW.staff_id IS NOT DISTINCT FROM OLD.staff_id\n     AND NEW.organization_id IS NOT DISTINCT FROM OLD.organization_id\n     AND NEW.flatform_type IS NOT DISTINCT FROM OLD.flatform_type\n     AND NEW.is_zalo_server IS NOT DISTINCT FROM OLD.is_zalo_server\n     AND NEW.is_zalo_show_web IS NOT DISTINCT FROM OLD.is_zalo_show_web\n     AND NEW.is_delete IS NOT DISTINCT FROM OLD.is_delete THEN\n    RETURN NEW;\n  END IF;\n  SELECT proxy.staff_id, proxy.organization_id INTO v_owner, v_org\n  FROM public.auto_proxies AS proxy WHERE proxy.id = NEW.proxy_id;\n  IF NOT FOUND THEN\n    RETURN NEW; -- FK và trg_lock_auto_account_control_resources báo lỗi proxy không tồn tại.\n  END IF;\n  IF v_org IS DISTINCT FROM NEW.organization_id THEN\n    RAISE EXCEPTION 'proxy_wrong_organization';\n  END IF;\n  IF v_owner IS NOT DISTINCT FROM NEW.staff_id THEN\n    RETURN NEW;\n  END IF;\n  v_server := lower(btrim(COALESCE(NEW.flatform_type, ''))) = 'zalo'\n    AND COALESCE(NEW.is_zalo_server, false) AND NOT COALESCE(NEW.is_zalo_show_web, false);\n  IF NOT private.aka_agent_proxy_shared_runtime_ready(NEW.staff_id, v_server) THEN\n    RAISE EXCEPTION 'proxy_shared_runtime_not_ready'\n      USING DETAIL = CASE WHEN v_server THEN 'server' ELSE 'desktop' END;\n  END IF;\n  RETURN NEW;\nEND;\n$function$\n",
+   "sig": "private.aka_agent_guard_account_proxy_scope()",
+   "name": "aka_agent_guard_account_proxy_scope",
+   "owner": "postgres",
+   "config": [
+    "search_path=pg_catalog, public"
+   ],
+   "defMd5": "f627625f6081c390328be43d27bec454",
+   "schema": "private",
+   "secdef": true,
+   "volatile": "v",
+   "capturedAt": "2026-12-07 15:26:20"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION private.aka_agent_guard_parent_ownership()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE v_staff bigint := private.aka_agent_staff_scope_for_request(); v_org bigint;\nBEGIN\n IF v_staff IS NULL THEN IF TG_OP='DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF; END IF;\n IF v_staff<=0 OR (TG_OP<>'INSERT' AND OLD.staff_id IS DISTINCT FROM v_staff)\n   OR (TG_OP<>'DELETE' AND NEW.staff_id IS DISTINCT FROM v_staff) THEN\n   RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='desktop_parent_owner_denied'; END IF;\n IF TG_OP='DELETE' THEN RETURN OLD; END IF;\n IF TG_OP='INSERT' OR NEW.organization_id IS DISTINCT FROM OLD.organization_id OR NEW.staff_id IS DISTINCT FROM OLD.staff_id THEN\n   SELECT organization_id INTO v_org FROM public.org_staff WHERE id=v_staff;\n   IF NEW.organization_id IS DISTINCT FROM v_org THEN\n     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='desktop_parent_organization_denied'; END IF;\n END IF;\n IF TG_TABLE_NAME='auto_campaigns' THEN\n   PERFORM private.aka_agent_assert_request_ownership(v_staff,NEW.account_id,NEW.id);\n   PERFORM private.aka_agent_assert_request_ownership(v_staff,NEW.secondary_account_id,NULL);\n END IF;\n RETURN NEW;\nEND;\n$function$\n",
+   "sig": "private.aka_agent_guard_parent_ownership()",
+   "name": "aka_agent_guard_parent_ownership",
+   "owner": "postgres",
+   "config": [
+    "search_path=pg_catalog, public"
+   ],
+   "defMd5": "1e72bdc906b4d905f555c3f6d4114dda",
+   "schema": "private",
+   "secdef": true,
+   "volatile": "v",
+   "capturedAt": "2026-12-07 15:26:20"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION private.aka_agent_notification_sender_exclusive()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nBEGIN\n  -- Chỉ một tài khoản gửi thông báo: bật cờ ở tài khoản này thì tắt ở các tài khoản khác.\n  UPDATE public.auto_accounts SET is_send_noti_akabiz = false WHERE is_send_noti_akabiz AND id <> NEW.id;\n  RETURN NULL;\nEND\n$function$\n",
+   "sig": "private.aka_agent_notification_sender_exclusive()",
+   "name": "aka_agent_notification_sender_exclusive",
+   "owner": "postgres",
+   "config": [
+    "search_path=pg_catalog, public"
+   ],
+   "defMd5": "9937edb0d6b26dca7d2407365c60b8d9",
+   "schema": "private",
+   "secdef": true,
+   "volatile": "v",
+   "capturedAt": "2026-12-07 15:26:20"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_guard_account_runtime()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\nDECLARE allowed boolean; req uuid;\nBEGIN\n  IF NOT public.aka_agent_app_access_separate(COALESCE(NEW.organization_id,(SELECT organization_id FROM public.org_staff WHERE id=NEW.staff_id))) THEN RETURN NEW; END IF;\n  IF lower(NEW.flatform_type)='zalo' AND NOT COALESCE(NEW.is_zalo_server,false) AND NOT COALESCE(NEW.is_zalo_show_web,false)\n    AND NEW.zalo_session IS NOT NULL AND (TG_OP='INSERT' OR NEW.zalo_session IS DISTINCT FROM OLD.zalo_session\n      OR NEW.zalo_account_id IS DISTINCT FROM OLD.zalo_account_id) THEN\n    req:=NULLIF(current_setting('aka_agent.app_access_qr_operation',true),'')::uuid;\n    IF NOT EXISTS(SELECT 1 FROM private.app_access_requests r WHERE r.request_id=req AND r.target_type='qr'\n      AND r.target_id=NEW.id AND r.status='completed' AND r.result->>'transactionId'=pg_current_xact_id()::text\n      AND r.result->>'claimToken'=NEW.runtime_operation_claim_token::text\n      AND (r.result->>'zaloAccountId')::bigint=NEW.zalo_account_id) THEN RAISE EXCEPTION 'app_access_qr_required'; END IF;\n  END IF;\n  IF TG_OP='INSERT' THEN RETURN NEW; END IF;\n  IF (NEW.runtime_operation_claim_token IS NOT NULL AND NEW.runtime_operation_claim_token IS DISTINCT FROM OLD.runtime_operation_claim_token)\n    OR (NEW.zalo_session IS NOT NULL AND NEW.zalo_session IS DISTINCT FROM OLD.zalo_session)\n    OR (NEW.zalo_account_id IS NOT NULL AND NEW.zalo_account_id IS DISTINCT FROM OLD.zalo_account_id) THEN\n    PERFORM 1 FROM public.org_staff WHERE id=NEW.staff_id FOR SHARE;\n    IF private.aka_agent_staff_scope_for_request() IS NOT NULL AND NOT public.aka_agent_app_access_staff_allowed(NEW.staff_id,'akaAgent') THEN RAISE EXCEPTION 'app_access_denied'; END IF;\n    allowed:=public.aka_agent_app_access_account_allowed(NEW.id,'akaAgent') OR public.aka_agent_app_access_account_allowed(NEW.id,'akaChat');\n    IF NOT allowed THEN RAISE EXCEPTION 'app_access_denied'; END IF;\n  ELSIF (NEW.status='đang chạy' OR (NEW.status='chờ xử lý' AND OLD.status<>'đang chạy')) AND NEW.status IS DISTINCT FROM OLD.status\n    AND NEW.runtime_operation_claim_token IS NULL AND OLD.runtime_operation_claim_token IS NULL\n    AND NOT public.aka_agent_app_access_account_allowed(NEW.id,'akaAgent') THEN\n    RAISE EXCEPTION 'app_access_denied';\n  END IF;\n  RETURN NEW;\nEND $function$\n",
+   "sig": "private.app_access_guard_account_runtime()",
+   "cost": 100,
+   "name": "app_access_guard_account_runtime",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "c4357bf7f7dc2d756d10db76037e3906",
+   "schema": "private",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "v",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_guard_flags()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\nDECLARE q jsonb; app_name text; assigned boolean; previous boolean; used integer; owner_org bigint; req uuid;\nBEGIN\n  owner_org:=NEW.organization_id;\n  IF owner_org IS NULL AND TG_TABLE_NAME='auto_accounts' THEN\n    SELECT organization_id INTO owner_org FROM public.org_staff WHERE id=(to_jsonb(NEW)->>'staff_id')::bigint;\n  END IF;\n  IF NOT public.aka_agent_app_access_separate(owner_org) THEN RETURN NEW; END IF;\n  IF EXISTS(SELECT 1 FROM private.app_access_requests r WHERE r.organization_id=owner_org AND r.target_type='initialize'\n    AND r.status='processing' AND r.result->>'transactionId'=pg_current_xact_id()::text)\n    THEN RETURN NEW; END IF;\n  IF TG_OP='UPDATE' AND (NEW.is_aka_agent_enabled IS DISTINCT FROM OLD.is_aka_agent_enabled\n    OR NEW.is_akachat_enabled IS DISTINCT FROM OLD.is_akachat_enabled)\n    AND current_setting('role',true)='aka_agent_desktop' THEN\n    req:=NULLIF(current_setting('aka_agent.app_access_request',true),'')::uuid;\n    IF NOT EXISTS(SELECT 1 FROM private.app_access_requests r WHERE r.request_id=req AND r.status='processing'\n      AND r.result->>'transactionId'=pg_current_xact_id()::text AND r.organization_id=owner_org\n      AND r.target_type=CASE TG_TABLE_NAME WHEN 'org_staff' THEN 'staff' ELSE 'account' END\n      AND r.target_id=NEW.id AND r.actor_staff_id=private.aka_agent_staff_scope_for_request())\n      THEN RAISE EXCEPTION 'app_access_denied' USING ERRCODE='42501'; END IF;\n  END IF;\n  IF TG_TABLE_NAME='auto_accounts' THEN\n    PERFORM private.app_access_validate_account(NEW,CASE WHEN TG_OP='UPDATE' THEN OLD ELSE NULL END);\n    RETURN NEW;\n  END IF;\n  IF NEW.deleted_at IS NOT NULL THEN RETURN NEW; END IF;\n  PERFORM pg_advisory_xact_lock(hashtextextended('aka-agent-staff-management:'||owner_org::text,0));\n  FOREACH app_name IN ARRAY ARRAY['akaAgent','akaChat'] LOOP\n    assigned:=CASE app_name WHEN 'akaAgent' THEN NEW.is_aka_agent_enabled ELSE NEW.is_akachat_enabled END;\n    previous:=TG_OP='UPDATE' AND CASE app_name WHEN 'akaAgent' THEN OLD.is_aka_agent_enabled ELSE OLD.is_akachat_enabled END\n      AND OLD.deleted_at IS NULL AND OLD.organization_id=owner_org;\n    IF NOT assigned OR previous THEN CONTINUE; END IF;\n    q:=private.app_access_quota(owner_org,NEW.id,app_name,'staff');\n    IF NOT (q->>'hasPackage')::boolean THEN RAISE EXCEPTION 'app_access_package_required'; END IF;\n    SELECT count(*) INTO used FROM public.org_staff s WHERE s.organization_id=owner_org AND s.id IS DISTINCT FROM NEW.id\n      AND s.deleted_at IS NULL AND CASE app_name WHEN 'akaAgent' THEN s.is_aka_agent_enabled ELSE s.is_akachat_enabled END;\n    IF used >= (q->>'limit')::integer THEN RAISE EXCEPTION 'app_access_staff_limit'; END IF;\n  END LOOP;\n  RETURN NEW;\nEND $function$\n",
+   "sig": "private.app_access_guard_flags()",
+   "cost": 100,
+   "name": "app_access_guard_flags",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "aacbeba11f54e46705182d61915ff928",
+   "schema": "private",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "v",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_packages(p_org bigint, p_app text, p_platform text DEFAULT NULL::text)\n RETURNS TABLE(id bigint, product_id bigint, max_accounts integer, max_staff integer)\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n  SELECT p.id,p.product_id,p.max_accounts,p.max_staff FROM public.org_organization_product p\n  WHERE p.organization_id=p_org AND p.is_deleted=false\n    AND (p.expiration_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >=\n        (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date\n    AND CASE p_app WHEN 'akaChat' THEN p.product_id=5 WHEN 'akaAgent' THEN\n      CASE p_platform WHEN 'zalo' THEN p.product_id IN (16,18)\n        WHEN 'facebook' THEN p.product_id IN (3,10) WHEN 'email' THEN p.product_id=13\n        WHEN 'sms' THEN p.product_id=17 WHEN 'web' THEN p.product_id IN (3,10,13,16,17,18) WHEN NULL THEN false\n        ELSE p_platform IS NULL AND p.product_id IN (3,10,13,16,17,18) END ELSE false END\n$function$\n",
+   "sig": "private.app_access_packages(bigint,text,text)",
+   "cost": 100,
+   "name": "app_access_packages",
+   "rows": 1000,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog, public"
+   ],
+   "defMd5": "034826d2fd6431883c560f7f82a654bd",
+   "schema": "private",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "s",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_policy_enabled()\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT true $function$\n",
+   "sig": "private.app_access_policy_enabled()",
+   "cost": 100,
+   "name": "app_access_policy_enabled",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog"
+   ],
+   "defMd5": "8f87111c086e0e81364c0bad0ccbe65a",
+   "schema": "private",
+   "secdef": false,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "s",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_quota(p_org bigint, p_staff bigint, p_app text, p_type text, p_platform text DEFAULT 'zalo'::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\nDECLARE cap integer; used integer; entitled boolean; products jsonb;\nBEGIN\n  SELECT count(*)>0,CASE WHEN p_type='staff' THEN COALESCE(max(greatest(max_staff,0)),0)\n    WHEN bool_or(max_accounts IS NULL OR max_accounts<=0) THEN NULL ELSE max(max_accounts) END,\n    COALESCE(jsonb_agg(DISTINCT product_id),'[]'::jsonb)\n  INTO entitled,cap,products FROM private.app_access_packages(p_org,p_app,CASE WHEN p_type='staff' THEN NULL ELSE p_platform END);\n  IF p_type='staff' THEN\n    SELECT count(*) INTO used FROM public.org_staff s WHERE s.organization_id=p_org AND s.deleted_at IS NULL\n      AND CASE p_app WHEN 'akaAgent' THEN s.is_aka_agent_enabled ELSE s.is_akachat_enabled END;\n  ELSE\n    SELECT count(*) INTO used FROM public.auto_accounts a JOIN public.org_staff s ON s.id=a.staff_id\n    WHERE s.organization_id=p_org AND a.staff_id=p_staff AND NOT COALESCE(a.is_delete,false)\n      AND (a.organization_id IS NULL OR a.organization_id=p_org)\n      AND CASE p_app WHEN 'akaAgent' THEN a.is_aka_agent_enabled AND lower(a.flatform_type)=p_platform ELSE a.is_akachat_enabled END;\n  END IF;\n  IF NOT entitled THEN cap:=0; END IF;\n  RETURN jsonb_build_object('hasPackage',entitled,'limit',cap,'used',used,\n    'remaining',CASE WHEN cap IS NULL THEN NULL ELSE greatest(cap-used,0) END,\n    'overLimit',cap IS NOT NULL AND used>cap,'productIds',products);\nEND $function$\n",
+   "sig": "private.app_access_quota(bigint,bigint,text,text,text)",
+   "cost": 100,
+   "name": "app_access_quota",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "0ac3b350f4c7871e4661b6a23a495e8a",
+   "schema": "private",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "s",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_reserve_enabled_identity()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\nDECLARE org bigint;\nBEGIN\n  SELECT organization_id INTO org FROM public.org_staff WHERE id=NEW.staff_id;\n  IF EXISTS(SELECT 1 FROM private.app_access_requests r WHERE r.organization_id=org AND r.target_type='initialize'\n    AND r.status='processing' AND r.result->>'transactionId'=pg_current_xact_id()::text) THEN RETURN NEW; END IF;\n  IF TG_OP='UPDATE' AND NEW.is_akachat_enabled IS NOT DISTINCT FROM OLD.is_akachat_enabled\n    AND NEW.zalo_account_id IS NOT DISTINCT FROM OLD.zalo_account_id\n    AND NEW.is_delete IS NOT DISTINCT FROM OLD.is_delete AND NEW.staff_id IS NOT DISTINCT FROM OLD.staff_id\n    AND NEW.organization_id IS NOT DISTINCT FROM OLD.organization_id AND NEW.login_status IS NOT DISTINCT FROM OLD.login_status\n    THEN RETURN NEW; END IF;\n  IF public.aka_agent_app_access_separate(org) AND NEW.is_akachat_enabled AND NOT COALESCE(NEW.is_delete,false)\n    AND NEW.zalo_account_id IS NOT NULL AND NEW.login_status='đã đăng nhập' THEN\n    -- Flags/status confirm the retained binding, not stale legacy metadata.\n    -- New session/identity/owner/tenant changes and undelete still reserve the\n    -- actual candidate; QR commit independently checks its sealed receipt.\n    IF TG_OP='UPDATE'\n      AND (NEW.is_akachat_enabled IS DISTINCT FROM OLD.is_akachat_enabled\n        OR NEW.login_status IS DISTINCT FROM OLD.login_status)\n      AND NEW.zalo_account_id IS NOT DISTINCT FROM OLD.zalo_account_id\n      AND NEW.is_delete IS NOT DISTINCT FROM OLD.is_delete AND NEW.staff_id IS NOT DISTINCT FROM OLD.staff_id\n      AND NEW.organization_id IS NOT DISTINCT FROM OLD.organization_id\n      AND NEW.flatform_type IS NOT DISTINCT FROM OLD.flatform_type\n      AND NEW.is_zalo_server IS NOT DISTINCT FROM OLD.is_zalo_server\n      AND NEW.is_zalo_show_web IS NOT DISTINCT FROM OLD.is_zalo_show_web\n      AND NEW.zalo_session IS NOT DISTINCT FROM OLD.zalo_session\n      AND EXISTS(SELECT 1 FROM public.chat_zalo_account_organization b WHERE b.auto_account_id=NEW.id AND b.organization_id=org)\n      THEN RETURN NEW; END IF;\n    PERFORM private.app_access_reserve_chat_identity(NEW.id,org,NEW.zalo_account_id);\n  END IF;\n  RETURN NEW;\nEND $function$\n",
+   "sig": "private.app_access_reserve_enabled_identity()",
+   "cost": 100,
+   "name": "app_access_reserve_enabled_identity",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "c7a04ca3aad62ebcf30794cd440402a5",
+   "schema": "private",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "v",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_staff_time_allowed(p_staff bigint)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n  SELECT COALESCE((SELECT s.is_active AND s.deleted_at IS NULL AND\n    (NOT o.use_staff_expiration OR s.expiration_date IS NULL OR\n      timezone('Asia/Ho_Chi_Minh',s.expiration_date)::date >= timezone('Asia/Ho_Chi_Minh',now())::date)\n    FROM public.org_staff s JOIN public.org_organization o ON o.id=s.organization_id WHERE s.id=p_staff),false)\n$function$\n",
+   "sig": "private.app_access_staff_time_allowed(bigint)",
+   "cost": 100,
+   "name": "app_access_staff_time_allowed",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog, public"
+   ],
+   "defMd5": "4589a06b40ae8f5f309c1ba83da512c3",
+   "schema": "private",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "s",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION private.app_access_validate_account(n auto_accounts, o auto_accounts DEFAULT NULL::auto_accounts)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\nDECLARE owner_row public.org_staff%ROWTYPE; q jsonb; used integer; app_name text; assigned boolean; previous boolean; uid text; binding_org bigint;\nBEGIN\n  SELECT * INTO owner_row FROM public.org_staff WHERE id=n.staff_id;\n  IF NOT public.aka_agent_app_access_separate(owner_row.organization_id) OR COALESCE(n.is_delete,false) THEN RETURN; END IF;\n  PERFORM pg_advisory_xact_lock(hashtextextended('control-zalo-account:'||n.staff_id::text,0));\n  FOREACH app_name IN ARRAY ARRAY['akaAgent','akaChat'] LOOP\n    assigned:=CASE app_name WHEN 'akaAgent' THEN n.is_aka_agent_enabled ELSE n.is_akachat_enabled END;\n    previous:=CASE app_name WHEN 'akaAgent' THEN o.is_aka_agent_enabled ELSE o.is_akachat_enabled END;\n    IF NOT assigned OR (previous AND NOT COALESCE(o.is_delete,false)\n      AND o.staff_id=n.staff_id AND o.organization_id IS NOT DISTINCT FROM n.organization_id\n      AND o.flatform_type IS NOT DISTINCT FROM n.flatform_type\n      AND o.is_zalo_show_web IS NOT DISTINCT FROM n.is_zalo_show_web\n      AND o.is_zalo_server IS NOT DISTINCT FROM n.is_zalo_server) THEN CONTINUE; END IF;\n    -- Server Chat can be granted by an authorized actor while its owner is locked/expired.\n    -- Agent and local QR still require an active, unexpired owner; keep tenant/deletion guards.\n    IF owner_row.id IS NULL OR owner_row.deleted_at IS NOT NULL\n      OR (n.organization_id IS NOT NULL AND n.organization_id IS DISTINCT FROM owner_row.organization_id)\n      OR ((app_name='akaAgent' OR NOT COALESCE(n.is_zalo_server,false))\n        AND NOT private.app_access_staff_time_allowed(owner_row.id))\n      THEN RAISE EXCEPTION 'app_access_denied'; END IF;\n    q:=private.app_access_quota(owner_row.organization_id,n.staff_id,app_name,'account',lower(n.flatform_type));\n    IF NOT (q->>'hasPackage')::boolean THEN RAISE EXCEPTION 'app_access_package_required'; END IF;\n    SELECT count(*) INTO used FROM public.auto_accounts a WHERE a.staff_id=n.staff_id AND a.id IS DISTINCT FROM n.id\n      AND NOT COALESCE(a.is_delete,false) AND (a.organization_id IS NULL OR a.organization_id=owner_row.organization_id)\n      AND CASE app_name WHEN 'akaAgent' THEN a.is_aka_agent_enabled AND lower(a.flatform_type)=lower(n.flatform_type) ELSE a.is_akachat_enabled END;\n    IF q->>'limit' IS NOT NULL AND used >= (q->>'limit')::integer THEN RAISE EXCEPTION 'app_access_account_limit'; END IF;\n    IF app_name='akaAgent' THEN\n      IF NOT public.aka_agent_app_access_staff_allowed(n.staff_id,'akaAgent') THEN RAISE EXCEPTION 'app_access_owner_agent_required'; END IF;\n      IF lower(n.flatform_type)='zalo' AND NOT EXISTS(SELECT 1 FROM private.resolve_organization_zalo_entitlement_pools(owner_row.organization_id) p\n        WHERE p.entitlement_id IS NOT NULL AND p.account_subtype=CASE WHEN n.is_zalo_show_web THEN 'web' WHEN n.is_zalo_server THEN 'server' ELSE 'qr' END)\n        THEN RAISE EXCEPTION 'zalo_account_capability_unavailable'; END IF;\n    ELSE\n      IF lower(n.flatform_type)<>'zalo' OR COALESCE(n.is_zalo_show_web,false) THEN RAISE EXCEPTION 'app_access_zalo_only'; END IF;\n      IF NOT COALESCE(n.is_zalo_server,false) AND NOT public.aka_agent_app_access_staff_allowed(n.staff_id,'akaAgent')\n        THEN RAISE EXCEPTION 'app_access_local_reader_required'; END IF;\n      -- Match the Chat account list: a retained Chat binding is the canonical identity.\n      SELECT z.zalo_id,b.organization_id INTO uid,binding_org\n        FROM public.chat_zalo_account_organization b JOIN public.chat_zalo_account z ON z.id=b.chat_zalo_account_id\n        WHERE b.auto_account_id=n.id;\n      IF FOUND THEN\n        IF binding_org IS DISTINCT FROM owner_row.organization_id THEN RAISE EXCEPTION 'app_access_denied'; END IF;\n      ELSIF n.login_status='đã đăng nhập' THEN\n        -- Unbound, live sessions still reserve their identity atomically on enable.\n        -- Logged-out legacy IDs are stale metadata, not a completed Chat link.\n        SELECT z.zalo_uid INTO uid FROM public.zalo_accounts z WHERE z.id=n.zalo_account_id;\n      END IF;\n      IF uid IS NOT NULL THEN\n        -- Same identity lock as Chat API QR completion, never another UNIQUE or identity record.\n        PERFORM pg_advisory_xact_lock(hashtextextended(owner_row.organization_id::text||':'||uid,0));\n        IF EXISTS(SELECT 1 FROM public.chat_zalo_account_organization b JOIN public.chat_zalo_account z ON z.id=b.chat_zalo_account_id\n          JOIN public.auto_accounts bound ON bound.id=b.auto_account_id\n          WHERE b.organization_id=owner_row.organization_id AND z.zalo_id=uid AND b.auto_account_id<>n.id AND NOT COALESCE(bound.is_delete,false))\n          THEN RAISE EXCEPTION 'zalo_already_linked'; END IF;\n        IF EXISTS(SELECT 1 FROM public.chat_zalo_account_organization b JOIN public.chat_zalo_account z ON z.id=b.chat_zalo_account_id\n          WHERE b.auto_account_id=n.id AND z.zalo_id<>uid) THEN RAISE EXCEPTION 'account_already_has_another_zalo'; END IF;\n      END IF;\n    END IF;\n  END LOOP;\nEND $function$\n",
+   "sig": "private.app_access_validate_account(auto_accounts,auto_accounts)",
+   "cost": 100,
+   "name": "app_access_validate_account",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "dfda960bf9e0be03ea7516906ee58e3b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "f9f8f66c263a45c7196808f1781a64cf",
+   "schema": "private",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "v",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_desktop=X/postgres,aka_agent_chat_api=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_app_access_account_allowed(p_account bigint, p_app text)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\n  SELECT COALESCE((SELECT CASE WHEN NOT public.aka_agent_app_access_separate(s.organization_id) THEN true ELSE\n    NOT COALESCE(a.is_delete,false) AND s.deleted_at IS NULL\n    AND (a.organization_id IS NULL OR a.organization_id=s.organization_id)\n    AND CASE p_app WHEN 'akaAgent' THEN a.is_aka_agent_enabled\n        AND s.is_active=true AND s.is_aka_agent_enabled\n        AND private.app_access_staff_time_allowed(s.id)\n        AND EXISTS(SELECT 1 FROM private.app_access_packages(s.organization_id,'akaAgent',lower(a.flatform_type)))\n        AND (lower(a.flatform_type)<>'zalo' OR EXISTS(SELECT 1 FROM private.resolve_organization_zalo_entitlement_pools(s.organization_id) p\n          WHERE p.entitlement_id IS NOT NULL AND p.account_subtype=CASE WHEN a.is_zalo_show_web THEN 'web' WHEN a.is_zalo_server THEN 'server' ELSE 'qr' END))\n      WHEN 'akaChat' THEN a.is_akachat_enabled AND lower(a.flatform_type)='zalo' AND NOT COALESCE(a.is_zalo_show_web,false)\n        AND EXISTS(SELECT 1 FROM private.app_access_packages(s.organization_id,'akaChat'))\n      ELSE false END END FROM public.auto_accounts a JOIN public.org_staff s ON s.id=a.staff_id\n    WHERE a.id=p_account),false)\n$function$\n",
+   "sig": "public.aka_agent_app_access_account_allowed(bigint,text)",
+   "cost": 100,
+   "name": "aka_agent_app_access_account_allowed",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "db3ecbc264b306f69d6989cfeeecbe8b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "410005b7e2720a1db565acfcd8c7e197",
+   "schema": "public",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "s",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_desktop=X/postgres,aka_agent_chat_api=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_app_access_separate(p_org bigint)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\n  SELECT private.app_access_policy_enabled() AND EXISTS (\n    SELECT 1 FROM public.org_organization_product WHERE organization_id=p_org AND product_id=5\n  )\n$function$\n",
+   "sig": "public.aka_agent_app_access_separate(bigint)",
+   "cost": 100,
+   "name": "aka_agent_app_access_separate",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "db3ecbc264b306f69d6989cfeeecbe8b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "38a487450a871d167f9df67f9a9c393e",
+   "schema": "public",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "s",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_desktop=X/postgres,aka_agent_chat_api=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION public.aka_agent_app_access_staff_allowed(p_staff bigint, p_app text)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\n  SELECT COALESCE((SELECT CASE WHEN NOT public.aka_agent_app_access_separate(s.organization_id) THEN true\n    ELSE s.deleted_at IS NULL AND s.is_active=true AND private.app_access_staff_time_allowed(s.id)\n      AND CASE p_app WHEN 'akaAgent' THEN s.is_aka_agent_enabled WHEN 'akaChat' THEN s.is_akachat_enabled ELSE false END\n      AND EXISTS (SELECT 1 FROM private.app_access_packages(s.organization_id,p_app)) END\n    FROM public.org_staff s WHERE s.id=p_staff),false)\n$function$\n",
+   "sig": "public.aka_agent_app_access_staff_allowed(bigint,text)",
+   "cost": 100,
+   "name": "aka_agent_app_access_staff_allowed",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "db3ecbc264b306f69d6989cfeeecbe8b",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "1cfd48cf50e988665a42b1f80aa7b408",
+   "schema": "public",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "s",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.enforce_zalo_account_capability_and_quota()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\nDECLARE\n  v_new_platform text := lower(btrim(COALESCE(NEW.flatform_type, '')));\n  v_old_platform text := CASE\n    WHEN TG_OP = 'UPDATE' THEN lower(btrim(COALESCE(OLD.flatform_type, '')))\n    ELSE ''\n  END;\n  v_staff_organization_id bigint;\n  v_organization_id bigint;\n  v_new_subtype text;\n  v_pool record;\n  v_pool_subtypes text[] := ARRAY[]::text[];\n  v_account_count integer := 0;\n  v_requires_capability_check boolean := false;\n  v_requires_quota_check boolean := false;\n  v_is_existing_subtype_change boolean := false;\n  v_is_claimed_subtype_cas boolean := false;\nBEGIN\n  IF v_new_platform <> 'zalo' OR COALESCE(NEW.is_delete, false) THEN\n    RETURN NEW;\n  END IF;\n\n  v_new_subtype := CASE\n    WHEN COALESCE(NEW.is_zalo_show_web, false) THEN 'web'\n    WHEN COALESCE(NEW.is_zalo_server, false) THEN 'server'\n    ELSE 'qr'\n  END;\n\n  -- Backend-only SQL import: preserve expired entitlements, locked staff and existing\n  -- legacy counts. This context is scoped/restored by akabiz_migrate_sql_account_v1.\n  -- Tenant callers cannot opt in, even if they manage to set the custom GUC.\n  IF TG_OP = 'INSERT'\n    AND (current_setting('role', true) = 'service_role'\n      OR (session_user = 'postgres' AND current_setting('role', true) IN ('none','postgres')))\n    AND current_setting('aka_agent.sql_migration_org', true) = NEW.organization_id::text\n    AND NEW.is_zalo_server = true AND NEW.is_zalo_show_web = false\n    AND EXISTS (SELECT 1 FROM public.org_staff s WHERE s.id = NEW.staff_id\n      AND s.organization_id = NEW.organization_id AND s.deleted_at IS NULL)\n  THEN\n    RETURN NEW;\n  END IF;\n\n  IF TG_OP = 'INSERT' THEN\n    v_requires_capability_check := true;\n    v_requires_quota_check := true;\n  ELSE\n    v_is_existing_subtype_change := v_old_platform = 'zalo'\n      AND v_new_platform = 'zalo'\n      AND OLD.id IS NOT DISTINCT FROM NEW.id\n      AND OLD.flatform_type IS NOT DISTINCT FROM NEW.flatform_type\n      AND COALESCE(OLD.is_delete, false) = false\n      AND COALESCE(NEW.is_delete, false) = false\n      AND OLD.staff_id IS NOT DISTINCT FROM NEW.staff_id\n      AND OLD.organization_id IS NOT DISTINCT FROM NEW.organization_id\n      AND (\n        COALESCE(OLD.is_zalo_show_web, false)\n          IS DISTINCT FROM COALESCE(NEW.is_zalo_show_web, false)\n        OR COALESCE(OLD.is_zalo_server, false)\n          IS DISTINCT FROM COALESCE(NEW.is_zalo_server, false)\n      );\n    v_is_claimed_subtype_cas := v_is_existing_subtype_change\n      AND OLD.status = 'đang chạy'\n      AND NEW.status = 'đang chạy'\n      AND OLD.runtime_operation_claim_token IS NOT NULL\n      AND OLD.runtime_operation_claim_token\n        IS NOT DISTINCT FROM NEW.runtime_operation_claim_token;\n    v_requires_capability_check := v_old_platform <> 'zalo'\n      OR COALESCE(OLD.is_delete, false)\n      OR OLD.staff_id IS DISTINCT FROM NEW.staff_id\n      OR OLD.organization_id IS DISTINCT FROM NEW.organization_id\n      OR COALESCE(OLD.is_zalo_show_web, false)\n        IS DISTINCT FROM COALESCE(NEW.is_zalo_show_web, false)\n      OR COALESCE(OLD.is_zalo_server, false)\n        IS DISTINCT FROM COALESCE(NEW.is_zalo_server, false);\n    v_requires_quota_check := v_requires_capability_check;\n  END IF;\n\n  IF NOT v_requires_capability_check AND NOT v_requires_quota_check THEN\n    RETURN NEW;\n  END IF;\n\n  -- Subtype ownership is changed only by the tokenized claim/CAS/release\n  -- protocol. Preserve the existing fail-closed and lock-order behavior.\n  IF v_is_existing_subtype_change AND NOT v_is_claimed_subtype_cas THEN\n    RAISE EXCEPTION 'zalo_account_subtype_change_claim_required';\n  END IF;\n\n  IF v_is_claimed_subtype_cas THEN\n    SELECT staff.organization_id\n    INTO v_staff_organization_id\n    FROM public.org_staff AS staff\n    WHERE staff.id = NEW.staff_id\n      AND staff.is_active = true;\n  ELSE\n    SELECT staff.organization_id\n    INTO v_staff_organization_id\n    FROM public.org_staff AS staff\n    WHERE staff.id = NEW.staff_id\n      AND staff.is_active = true\n    FOR SHARE OF staff;\n  END IF;\n\n  IF NOT FOUND OR v_staff_organization_id IS NULL THEN\n    RAISE EXCEPTION 'zalo_account_staff_not_active';\n  END IF;\n\n  v_organization_id := COALESCE(NEW.organization_id, v_staff_organization_id);\n  IF v_organization_id IS DISTINCT FROM v_staff_organization_id THEN\n    RAISE EXCEPTION 'zalo_account_organization_mismatch';\n  END IF;\n\n  PERFORM pg_advisory_xact_lock_shared(\n    hashtextextended('aka-agent-zalo-runtime-entitlement-mutation', 0)\n  );\n\n  IF public.aka_agent_app_access_separate(v_organization_id) THEN\n    PERFORM private.app_access_validate_account(NEW,CASE WHEN TG_OP='UPDATE' THEN OLD ELSE NULL END);\n    RETURN NEW;\n  END IF;\n\n  SELECT *\n  INTO v_pool\n  FROM private.resolve_organization_zalo_entitlement_pools(v_organization_id)\n  WHERE account_subtype = v_new_subtype;\n\n  IF v_requires_capability_check AND v_pool.entitlement_id IS NULL THEN\n    RAISE EXCEPTION 'zalo_account_capability_unavailable';\n  END IF;\n\n  IF v_requires_quota_check THEN\n    SELECT COALESCE(\n      array_agg(pool.account_subtype ORDER BY pool.account_subtype),\n      ARRAY[]::text[]\n    )\n    INTO v_pool_subtypes\n    FROM private.resolve_organization_zalo_entitlement_pools(\n      v_organization_id\n    ) AS pool\n    WHERE pool.entitlement_id = v_pool.entitlement_id;\n\n    -- This is the same transaction lock used by the atomic Control creator.\n    -- Calls are re-entrant, so the RPC and trigger remain race-safe together.\n    PERFORM pg_advisory_xact_lock(\n      hashtextextended('control-zalo-account:' || NEW.staff_id::text, 0)\n    );\n\n    SELECT count(*)::integer\n    INTO v_account_count\n    FROM public.auto_accounts AS account\n    WHERE account.staff_id = NEW.staff_id\n      AND (\n        account.organization_id IS NULL\n        OR account.organization_id = v_organization_id\n      )\n      AND lower(btrim(COALESCE(account.flatform_type, ''))) = 'zalo'\n      AND COALESCE(account.is_delete, false) = false\n      AND (\n        TG_OP <> 'UPDATE'\n        OR account.id IS DISTINCT FROM NEW.id\n      )\n      AND (\n        CASE\n          WHEN COALESCE(account.is_zalo_show_web, false) THEN 'web'\n          WHEN COALESCE(account.is_zalo_server, false) THEN 'server'\n          ELSE 'qr'\n        END\n      ) = ANY(v_pool_subtypes);\n\n    IF v_pool.max_accounts IS NOT NULL\n      AND v_pool.max_accounts > 0\n      AND v_account_count >= v_pool.max_accounts\n    THEN\n      RAISE EXCEPTION 'zalo_account_limit_reached';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n$function$\n",
+   "sig": "public.enforce_zalo_account_capability_and_quota()",
+   "name": "enforce_zalo_account_capability_and_quota",
+   "owner": "postgres",
+   "config": [
+    "search_path=pg_catalog, public, private"
+   ],
+   "defMd5": "7668b1e0957c6b389c435f0134c0eb94",
+   "schema": "public",
+   "secdef": true,
+   "volatile": "v",
+   "capturedAt": "2026-12-07 15:26:20"
+  },
+  {
+   "acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_message_ingest_owner=X/postgres,authenticator=X/postgres,cli_login_postgres=X/postgres,crm_interest_worker=X/postgres,dashboard_user=X/postgres,pg_checkpoint=X/postgres,pg_create_subscription=X/postgres,pg_database_owner=X/postgres,pg_execute_server_program=X/postgres,pg_maintain=X/postgres,pg_monitor=X/postgres,pg_read_all_data=X/postgres,pg_read_all_settings=X/postgres,pg_read_all_stats=X/postgres,pg_read_server_files=X/postgres,pg_signal_backend=X/postgres,pg_stat_scan_tables=X/postgres,pg_use_reserved_connections=X/postgres,pg_write_all_data=X/postgres,pg_write_server_files=X/postgres,pgbouncer=X/postgres,supabase_admin=X/postgres,supabase_auth_admin=X/postgres,supabase_etl_admin=X/postgres,supabase_functions_admin=X/postgres,supabase_privileged_role=X/postgres,supabase_read_only_user=X/postgres,supabase_realtime_admin=X/postgres,supabase_replication_admin=X/postgres,supabase_storage_admin=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION public.ensure_sms_auto_account_for_staff(p_staff_id bigint)\n RETURNS bigint\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_staff public.org_staff%ROWTYPE;\n  v_phone text;\n  v_primary_username text;\n  v_fallback_username text;\n  v_selected_username text;\n  v_existing_account_id bigint;\nBEGIN\n  PERFORM pg_advisory_xact_lock(hashtextextended('auto_accounts_sms_username', 0));\n\n  SELECT * INTO v_staff\n  FROM public.org_staff\n  WHERE id = p_staff_id;\n\n  IF NOT FOUND THEN\n    RETURN NULL;\n  END IF;\n\n  v_phone := btrim(coalesce(v_staff.phone, ''));\n  IF v_phone = '' THEN\n    RETURN NULL;\n  END IF;\n\n  SELECT id INTO v_existing_account_id\n  FROM public.auto_accounts\n  WHERE staff_id = v_staff.id\n    AND flatform_type = 'sms'\n    AND coalesce(is_delete, false) = false\n  ORDER BY id\n  LIMIT 1;\n\n  IF v_existing_account_id IS NOT NULL THEN\n    RETURN v_existing_account_id;\n  END IF;\n\n  v_primary_username := v_phone;\n  v_fallback_username := v_staff.organization_id::text || '.' || v_phone;\n\n  IF NOT EXISTS (\n    SELECT 1\n    FROM public.auto_accounts\n    WHERE flatform_type = 'sms'\n      AND coalesce(is_delete, false) = false\n      AND btrim(coalesce(username, '')) = v_primary_username\n  ) THEN\n    v_selected_username := v_primary_username;\n  ELSIF NOT EXISTS (\n    SELECT 1\n    FROM public.auto_accounts\n    WHERE flatform_type = 'sms'\n      AND coalesce(is_delete, false) = false\n      AND btrim(coalesce(username, '')) = v_fallback_username\n  ) THEN\n    v_selected_username := v_fallback_username;\n  ELSE\n    RAISE EXCEPTION 'Cannot create SMS account for staff %, username candidates already exist: %, %',\n      v_staff.id, v_primary_username, v_fallback_username;\n  END IF;\n\n  INSERT INTO public.auto_accounts (\n    name,\n    flatform_type,\n    login_status,\n    status,\n    is_active,\n    is_delete,\n    staff_id,\n    organization_id,\n    username,\n    password,\n    created_at,\n    updated_at\n  ) VALUES (\n    v_phone,\n    'sms',\n    'chưa đăng nhập',\n    'chờ xử lý',\n    true,\n    false,\n    v_staff.id,\n    v_staff.organization_id,\n    v_selected_username,\n    '123456',\n    now(),\n    now()\n  )\n  RETURNING id INTO v_existing_account_id;\n\n  RETURN v_existing_account_id;\nEND;\n$function$\n",
+   "sig": "public.ensure_sms_auto_account_for_staff(bigint)",
+   "cost": 100,
+   "name": "ensure_sms_auto_account_for_staff",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "b257be0dc1313a267e398a36e2bdad60",
+   "config": [
+    "search_path=public"
+   ],
+   "defMd5": "734f2729275a42f020bfa6b79222abb4",
+   "schema": "public",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "v",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.lock_auto_account_control_resources()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_old_account_group_id bigint;\n  v_old_proxy_id bigint;\n  v_lock_key bigint;\nBEGIN\n  IF TG_OP = 'UPDATE' THEN\n    v_old_account_group_id := OLD.account_group_id;\n    v_old_proxy_id := OLD.proxy_id;\n  END IF;\n\n  FOR v_lock_key IN\n    SELECT DISTINCT resource.lock_key\n    FROM (\n      VALUES\n        (CASE WHEN v_old_account_group_id IS NULL THEN NULL ELSE hashtextextended(\n          'control-zalo-account-group:' || v_old_account_group_id::text, 0\n        ) END),\n        (CASE WHEN NEW.account_group_id IS NULL THEN NULL ELSE hashtextextended(\n          'control-zalo-account-group:' || NEW.account_group_id::text, 0\n        ) END),\n        (CASE WHEN v_old_proxy_id IS NULL THEN NULL ELSE hashtextextended(\n          'control-zalo-proxy:' || v_old_proxy_id::text, 0\n        ) END),\n        (CASE WHEN NEW.proxy_id IS NULL THEN NULL ELSE hashtextextended(\n          'control-zalo-proxy:' || NEW.proxy_id::text, 0\n        ) END)\n    ) AS resource(lock_key)\n    WHERE resource.lock_key IS NOT NULL\n    ORDER BY resource.lock_key\n  LOOP\n    PERFORM pg_advisory_xact_lock_shared(v_lock_key);\n  END LOOP;\n\n  -- A reference that waited behind a soft delete must fail rather than attach\n  -- to a resource that became invisible while it was blocked on the lock.\n  IF NOT COALESCE(NEW.is_delete, false)\n    AND NEW.account_group_id IS NOT NULL\n    AND NOT EXISTS (\n      SELECT 1\n      FROM public.auto_account_groups AS account_group\n      WHERE account_group.id = NEW.account_group_id\n        AND COALESCE(account_group.is_delete, false) = false\n    )\n  THEN\n    RAISE EXCEPTION 'account_group_not_found';\n  END IF;\n  IF NOT COALESCE(NEW.is_delete, false)\n    AND NEW.proxy_id IS NOT NULL\n    AND NOT EXISTS (\n      SELECT 1\n      FROM public.auto_proxies AS proxy\n      WHERE proxy.id = NEW.proxy_id\n        AND COALESCE(proxy.is_delete, false) = false\n    )\n  THEN\n    RAISE EXCEPTION 'proxy_not_found';\n  END IF;\n\n  RETURN NEW;\nEND;\n$function$\n",
+   "sig": "public.lock_auto_account_control_resources()",
+   "name": "lock_auto_account_control_resources",
+   "owner": "postgres",
+   "config": [
+    "search_path=pg_catalog, public"
+   ],
+   "defMd5": "e2643b7a416182ebaf8a508438ef02a1",
+   "schema": "public",
+   "secdef": true,
+   "volatile": "v",
+   "capturedAt": "2026-12-07 15:26:20"
+  },
+  {
+   "def": "CREATE OR REPLACE FUNCTION public.normalize_legacy_zalo_account_server_owner()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_organization_id bigint;\n  v_legacy_is_zalo_server boolean := false;\nBEGIN\n  -- Explicit true/false is a new-client subtype decision. Only omitted/NULL\n  -- values use the legacy v218 organization-wide owner.\n  IF NEW.is_zalo_server IS NOT NULL THEN\n    RETURN NEW;\n  END IF;\n\n  IF lower(btrim(COALESCE(NEW.flatform_type, ''))) <> 'zalo'\n    OR COALESCE(NEW.is_zalo_show_web, false)\n  THEN\n    NEW.is_zalo_server := false;\n    RETURN NEW;\n  END IF;\n\n  v_organization_id := NEW.organization_id;\n  IF v_organization_id IS NULL AND NEW.staff_id IS NOT NULL THEN\n    SELECT staff.organization_id\n    INTO v_organization_id\n    FROM public.aka_agent_staff_runtime_profile AS staff\n    WHERE staff.id = NEW.staff_id;\n  END IF;\n\n  IF v_organization_id IS NOT NULL THEN\n    SELECT COALESCE(mode.is_zalo_server, false)\n    INTO v_legacy_is_zalo_server\n    FROM public.resolve_organization_zalo_runtime_mode(v_organization_id) AS mode;\n  END IF;\n\n  NEW.is_zalo_server := COALESCE(v_legacy_is_zalo_server, false);\n  RETURN NEW;\nEND;\n$function$\n",
+   "sig": "public.normalize_legacy_zalo_account_server_owner()",
+   "name": "normalize_legacy_zalo_account_server_owner",
+   "owner": "postgres",
+   "config": [
+    "search_path=public"
+   ],
+   "defMd5": "44b3b4efb3dd7032aedef8197674f869",
+   "schema": "public",
+   "secdef": false,
+   "volatile": "v",
+   "capturedAt": "2026-12-07 15:26:20"
+  },
+  {
+   "acl": "{postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_message_ingest_owner=X/postgres,authenticator=X/postgres,cli_login_postgres=X/postgres,crm_interest_worker=X/postgres,dashboard_user=X/postgres,pg_checkpoint=X/postgres,pg_create_subscription=X/postgres,pg_database_owner=X/postgres,pg_execute_server_program=X/postgres,pg_maintain=X/postgres,pg_monitor=X/postgres,pg_read_all_data=X/postgres,pg_read_all_settings=X/postgres,pg_read_all_stats=X/postgres,pg_read_server_files=X/postgres,pg_signal_backend=X/postgres,pg_stat_scan_tables=X/postgres,pg_use_reserved_connections=X/postgres,pg_write_all_data=X/postgres,pg_write_server_files=X/postgres,pgbouncer=X/postgres,supabase_admin=X/postgres,supabase_auth_admin=X/postgres,supabase_etl_admin=X/postgres,supabase_functions_admin=X/postgres,supabase_privileged_role=X/postgres,supabase_read_only_user=X/postgres,supabase_realtime_admin=X/postgres,supabase_replication_admin=X/postgres,supabase_storage_admin=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION public.set_staff_defaults()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'public'\nAS $function$\r\nBEGIN\r\n  IF NEW.username IS NULL OR NEW.username = '' THEN\r\n    NEW.username := NEW.organization_id::TEXT || '.' || NEW.phone;\r\n  END IF;\r\n  RETURN NEW;\r\nEND;\r\n$function$\n",
+   "sig": "public.set_staff_defaults()",
+   "cost": 100,
+   "name": "set_staff_defaults",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "d2836ad4868bde5e65153dba70d51e2c",
+   "config": [
+    "search_path=public"
+   ],
+   "defMd5": "140b74c234a2a71e9ae0455a888dc672",
+   "schema": "public",
+   "secdef": false,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "v",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  },
+  {
+   "acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_chat_api=X/postgres,aka_message_ingest_owner=X/postgres,authenticator=X/postgres,cli_login_postgres=X/postgres,crm_interest_worker=X/postgres,dashboard_user=X/postgres,pg_checkpoint=X/postgres,pg_create_subscription=X/postgres,pg_database_owner=X/postgres,pg_execute_server_program=X/postgres,pg_maintain=X/postgres,pg_monitor=X/postgres,pg_read_all_data=X/postgres,pg_read_all_settings=X/postgres,pg_read_all_stats=X/postgres,pg_read_server_files=X/postgres,pg_signal_backend=X/postgres,pg_stat_scan_tables=X/postgres,pg_use_reserved_connections=X/postgres,pg_write_all_data=X/postgres,pg_write_server_files=X/postgres,pgbouncer=X/postgres,supabase_admin=X/postgres,supabase_auth_admin=X/postgres,supabase_etl_admin=X/postgres,supabase_functions_admin=X/postgres,supabase_privileged_role=X/postgres,supabase_read_only_user=X/postgres,supabase_realtime_admin=X/postgres,supabase_replication_admin=X/postgres,supabase_storage_admin=X/postgres}",
+   "def": "CREATE OR REPLACE FUNCTION public.trg_ensure_sms_auto_account_for_staff()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nBEGIN\n  PERFORM public.ensure_sms_auto_account_for_staff(NEW.id);\n  RETURN NEW;\nEND;\n$function$\n",
+   "sig": "public.trg_ensure_sms_auto_account_for_staff()",
+   "cost": 100,
+   "name": "trg_ensure_sms_auto_account_for_staff",
+   "rows": 0,
+   "owner": "postgres",
+   "aclMd5": "b257be0dc1313a267e398a36e2bdad60",
+   "config": [
+    "search_path=public"
+   ],
+   "defMd5": "9ea42cce15d4ea7b7e474a96fee13681",
+   "schema": "public",
+   "secdef": true,
+   "strict": false,
+   "parallel": "u",
+   "volatile": "v",
+   "leakproof": false,
+   "capturedAt": "2026-12-07 15:18:35"
+  }
+ ],
+ "columns": [
+  {
+   "pos": 1,
+   "type": "uuid",
+   "table": "app_access_requests",
+   "column": "request_id",
+   "schema": "private",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 2,
+   "type": "bigint",
+   "table": "app_access_requests",
+   "column": "organization_id",
+   "schema": "private",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 3,
+   "type": "bigint",
+   "table": "app_access_requests",
+   "column": "actor_staff_id",
+   "schema": "private",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 4,
+   "type": "text",
+   "table": "app_access_requests",
+   "column": "target_type",
+   "schema": "private",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 5,
+   "type": "bigint",
+   "table": "app_access_requests",
+   "column": "target_id",
+   "schema": "private",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 6,
+   "type": "jsonb",
+   "table": "app_access_requests",
+   "column": "payload",
+   "schema": "private",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 7,
+   "type": "jsonb",
+   "table": "app_access_requests",
+   "column": "result",
+   "schema": "private",
+   "default": "'{}'::jsonb",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 8,
+   "type": "text",
+   "table": "app_access_requests",
+   "column": "status",
+   "schema": "private",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 9,
+   "type": "timestamp with time zone",
+   "table": "app_access_requests",
+   "column": "created_at",
+   "schema": "private",
+   "default": "clock_timestamp()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 10,
+   "type": "timestamp with time zone",
+   "table": "app_access_requests",
+   "column": "updated_at",
+   "schema": "private",
+   "default": "clock_timestamp()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 1,
+   "type": "bigint",
+   "table": "auto_accounts",
+   "column": "id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "a",
+   "generated": ""
+  },
+  {
+   "pos": 2,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "name",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 3,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "flatform_type",
+   "schema": "public",
+   "default": "'facebook'::text",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 4,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "login_status",
+   "schema": "public",
+   "default": "'chưa đăng nhập'::text",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 5,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "status",
+   "schema": "public",
+   "default": "'chờ xử lý'::text",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 6,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_active",
+   "schema": "public",
+   "default": "true",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 7,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_delete",
+   "schema": "public",
+   "default": "false",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 8,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "created_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 9,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "updated_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 10,
+   "type": "integer",
+   "table": "auto_accounts",
+   "column": "sleep_between_actions",
+   "schema": "public",
+   "default": "60",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 11,
+   "type": "integer",
+   "table": "auto_accounts",
+   "column": "daily_limit",
+   "schema": "public",
+   "default": "30",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 12,
+   "type": "integer",
+   "table": "auto_accounts",
+   "column": "rate_limit_count",
+   "schema": "public",
+   "default": "9",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 13,
+   "type": "integer",
+   "table": "auto_accounts",
+   "column": "rate_limit_minutes",
+   "schema": "public",
+   "default": "65",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 14,
+   "type": "bigint",
+   "table": "auto_accounts",
+   "column": "staff_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 15,
+   "type": "bigint",
+   "table": "auto_accounts",
+   "column": "organization_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 16,
+   "type": "bigint",
+   "table": "auto_accounts",
+   "column": "account_group_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 17,
+   "type": "bigint",
+   "table": "auto_accounts",
+   "column": "proxy_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 18,
+   "type": "bigint",
+   "table": "auto_accounts",
+   "column": "zalo_account_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 19,
+   "type": "jsonb",
+   "table": "auto_accounts",
+   "column": "zalo_session",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 20,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "zalo_session_updated_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 21,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "zalo_session_last_verified_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 22,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "zalo_session_last_error",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 23,
+   "type": "jsonb",
+   "table": "auto_accounts",
+   "column": "email_session",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 24,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "email_session_updated_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 25,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "email_session_last_verified_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 26,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "email_session_last_error",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 27,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "username",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 28,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "password",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 29,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "mobile_device_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 30,
+   "type": "jsonb",
+   "table": "auto_accounts",
+   "column": "mobile_device_info",
+   "schema": "public",
+   "default": "'{}'::jsonb",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 31,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "mobile_device_registered_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 32,
+   "type": "timestamp with time zone",
+   "table": "auto_accounts",
+   "column": "mobile_device_last_seen_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 33,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_zalo_show_web",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 34,
+   "type": "uuid",
+   "table": "auto_accounts",
+   "column": "runtime_operation_claim_token",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 35,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_zalo_server",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 36,
+   "type": "text",
+   "table": "auto_accounts",
+   "column": "facebook_uid",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 37,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "facebook_login_managed",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 38,
+   "type": "bigint",
+   "table": "auto_accounts",
+   "column": "facebook_login_claim_generation",
+   "schema": "public",
+   "default": "0",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 39,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_gom",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 40,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "facebook_random_run_enabled",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 41,
+   "type": "jsonb",
+   "table": "auto_accounts",
+   "column": "facebook_random_run_config",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 42,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "facebook_web_enrichment_enabled",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 43,
+   "type": "jsonb",
+   "table": "auto_accounts",
+   "column": "facebook_web_enrichment_config",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 44,
+   "type": "jsonb",
+   "table": "auto_accounts",
+   "column": "zalo_phone_check_usage",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 45,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_aka_agent_enabled",
+   "schema": "public",
+   "default": "true",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 46,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_akachat_enabled",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 47,
+   "type": "boolean",
+   "table": "auto_accounts",
+   "column": "is_send_noti_akabiz",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 1,
+   "type": "bigint",
+   "table": "org_organization",
+   "column": "id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "d",
+   "generated": ""
+  },
+  {
+   "pos": 2,
+   "type": "bigint",
+   "table": "org_organization",
+   "column": "customer_id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 3,
+   "type": "text",
+   "table": "org_organization",
+   "column": "name",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 4,
+   "type": "text",
+   "table": "org_organization",
+   "column": "phone",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 5,
+   "type": "text",
+   "table": "org_organization",
+   "column": "email",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 6,
+   "type": "text",
+   "table": "org_organization",
+   "column": "sql_account_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 7,
+   "type": "bigint",
+   "table": "org_organization",
+   "column": "staff_admin_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 8,
+   "type": "integer",
+   "table": "org_organization",
+   "column": "max_staff",
+   "schema": "public",
+   "default": "1",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 9,
+   "type": "timestamp with time zone",
+   "table": "org_organization",
+   "column": "created_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 10,
+   "type": "timestamp with time zone",
+   "table": "org_organization",
+   "column": "updated_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 11,
+   "type": "boolean",
+   "table": "org_organization",
+   "column": "is_admin_akabiz",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 12,
+   "type": "bigint",
+   "table": "org_organization",
+   "column": "staff_id_created",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 13,
+   "type": "bigint",
+   "table": "org_organization",
+   "column": "staff_id_owner",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 14,
+   "type": "bigint",
+   "table": "org_organization",
+   "column": "demo_created_by",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 15,
+   "type": "bigint",
+   "table": "org_organization",
+   "column": "first_sale_by",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 16,
+   "type": "timestamp with time zone",
+   "table": "org_organization",
+   "column": "demo_created_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 17,
+   "type": "timestamp with time zone",
+   "table": "org_organization",
+   "column": "first_sale_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 18,
+   "type": "integer",
+   "table": "org_organization",
+   "column": "staff_duration_days",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 20,
+   "type": "boolean",
+   "table": "org_organization",
+   "column": "use_staff_expiration",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 21,
+   "type": "boolean",
+   "table": "org_organization",
+   "column": "use_new_zalo_runtime",
+   "schema": "public",
+   "default": "true",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 22,
+   "type": "boolean",
+   "table": "org_organization",
+   "column": "zalo_message_sync_enabled",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 26,
+   "type": "boolean",
+   "table": "org_organization",
+   "column": "web_proxy_management_enabled",
+   "schema": "public",
+   "default": "true",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 27,
+   "type": "text[]",
+   "table": "org_organization",
+   "column": "email_list",
+   "schema": "public",
+   "default": "'{}'::text[]",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 28,
+   "type": "boolean",
+   "table": "org_organization",
+   "column": "is_company",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 1,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "d",
+   "generated": ""
+  },
+  {
+   "pos": 2,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "organization_id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 3,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "product_package_id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 4,
+   "type": "text",
+   "table": "org_organization_product",
+   "column": "organization_phone",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 5,
+   "type": "text",
+   "table": "org_organization_product",
+   "column": "organization_email",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 6,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "product_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 7,
+   "type": "text",
+   "table": "org_organization_product",
+   "column": "product_name",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 8,
+   "type": "text",
+   "table": "org_organization_product",
+   "column": "package_name",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 9,
+   "type": "text",
+   "table": "org_organization_product",
+   "column": "package_type",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 10,
+   "type": "integer",
+   "table": "org_organization_product",
+   "column": "max_accounts",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 11,
+   "type": "integer",
+   "table": "org_organization_product",
+   "column": "max_staff",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 12,
+   "type": "integer",
+   "table": "org_organization_product",
+   "column": "duration_days",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 13,
+   "type": "timestamp with time zone",
+   "table": "org_organization_product",
+   "column": "purchase_date",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 14,
+   "type": "timestamp with time zone",
+   "table": "org_organization_product",
+   "column": "trial_start_date",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 15,
+   "type": "timestamp with time zone",
+   "table": "org_organization_product",
+   "column": "expiration_date",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 16,
+   "type": "timestamp with time zone",
+   "table": "org_organization_product",
+   "column": "created_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 17,
+   "type": "boolean",
+   "table": "org_organization_product",
+   "column": "is_deleted",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 18,
+   "type": "timestamp with time zone",
+   "table": "org_organization_product",
+   "column": "updated_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 19,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "created_by",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 20,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "updated_by",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 21,
+   "type": "boolean",
+   "table": "org_organization_product",
+   "column": "is_paid",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 22,
+   "type": "boolean",
+   "table": "org_organization_product",
+   "column": "is_lock",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 23,
+   "type": "integer",
+   "table": "org_organization_product",
+   "column": "max_sends_per_day",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 25,
+   "type": "boolean",
+   "table": "org_organization_product",
+   "column": "is_zalo_server",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 26,
+   "type": "boolean",
+   "table": "org_organization_product",
+   "column": "is_zalo_show_web",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 27,
+   "type": "boolean",
+   "table": "org_organization_product",
+   "column": "is_chat_sync",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 28,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "demo_created_by",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 29,
+   "type": "bigint",
+   "table": "org_organization_product",
+   "column": "first_sale_by",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 30,
+   "type": "timestamp with time zone",
+   "table": "org_organization_product",
+   "column": "demo_created_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 31,
+   "type": "timestamp with time zone",
+   "table": "org_organization_product",
+   "column": "first_sale_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 1,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "d",
+   "generated": ""
+  },
+  {
+   "pos": 2,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "organization_id",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 3,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "customer_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 4,
+   "type": "text",
+   "table": "org_staff",
+   "column": "name",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 5,
+   "type": "text",
+   "table": "org_staff",
+   "column": "phone",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 6,
+   "type": "text",
+   "table": "org_staff",
+   "column": "email",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 7,
+   "type": "text",
+   "table": "org_staff",
+   "column": "username",
+   "schema": "public",
+   "default": null,
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 8,
+   "type": "text",
+   "table": "org_staff",
+   "column": "password",
+   "schema": "public",
+   "default": "'123456'::text",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 9,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_active",
+   "schema": "public",
+   "default": "true",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 10,
+   "type": "timestamp with time zone",
+   "table": "org_staff",
+   "column": "created_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 11,
+   "type": "timestamp with time zone",
+   "table": "org_staff",
+   "column": "updated_at",
+   "schema": "public",
+   "default": "now()",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 12,
+   "type": "text",
+   "table": "org_staff",
+   "column": "device_fingerprint_hash",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 13,
+   "type": "text",
+   "table": "org_staff",
+   "column": "device_label",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 14,
+   "type": "text",
+   "table": "org_staff",
+   "column": "device_platform",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 15,
+   "type": "timestamp with time zone",
+   "table": "org_staff",
+   "column": "device_bound_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 16,
+   "type": "timestamp with time zone",
+   "table": "org_staff",
+   "column": "device_last_seen_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 17,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_admin",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 18,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_created_demo",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 19,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "sql_staff_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 20,
+   "type": "character varying",
+   "table": "org_staff",
+   "column": "name_akabiz",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 21,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_update_product_package",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 22,
+   "type": "uuid",
+   "table": "org_staff",
+   "column": "chat_staff_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 23,
+   "type": "jsonb",
+   "table": "org_staff",
+   "column": "akabiz_integrations",
+   "schema": "public",
+   "default": "'{}'::jsonb",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 24,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_super_admin",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 25,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_data_division",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 26,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "pancake",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 27,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_data_division_support",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 28,
+   "type": "text",
+   "table": "org_staff",
+   "column": "pancake_staff_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 29,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_admin_akabiz",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 30,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "use_test_workflow",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 31,
+   "type": "text",
+   "table": "org_staff",
+   "column": "pancake_staff_name",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 32,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_zalo_server",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 33,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_cskh_expired",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 34,
+   "type": "integer",
+   "table": "org_staff",
+   "column": "kh_hh_chia_toi_da",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 35,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_chia_kh_hh_staff_owner",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 36,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_policy_accepted",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 37,
+   "type": "timestamp with time zone",
+   "table": "org_staff",
+   "column": "policy_accepted_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 38,
+   "type": "timestamp with time zone",
+   "table": "org_staff",
+   "column": "deleted_at",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 39,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "deleted_by_org_staff_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 40,
+   "type": "text",
+   "table": "org_staff",
+   "column": "app_notification",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 41,
+   "type": "integer",
+   "table": "org_staff",
+   "column": "device_changes_remaining",
+   "schema": "public",
+   "default": "5",
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 42,
+   "type": "text",
+   "table": "org_staff",
+   "column": "aka_agent_device_fingerprint_hash",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 43,
+   "type": "timestamp with time zone",
+   "table": "org_staff",
+   "column": "expiration_date",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 44,
+   "type": "integer",
+   "table": "org_staff",
+   "column": "max_running_zalo_web_accounts",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 45,
+   "type": "integer",
+   "table": "org_staff",
+   "column": "max_running_facebook_accounts",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 46,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "browser_run_limits_revision",
+   "schema": "public",
+   "default": "0",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 47,
+   "type": "smallint",
+   "table": "org_staff",
+   "column": "aka_agent_device_identity_version",
+   "schema": "public",
+   "default": "2",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 48,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "aka_agent_device_binding_revision",
+   "schema": "public",
+   "default": "0",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 49,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_aka_agent_enabled",
+   "schema": "public",
+   "default": "true",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 50,
+   "type": "boolean",
+   "table": "org_staff",
+   "column": "is_akachat_enabled",
+   "schema": "public",
+   "default": "false",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 51,
+   "type": "bigint",
+   "table": "org_staff",
+   "column": "akacustomer_id",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 52,
+   "type": "text",
+   "table": "org_staff",
+   "column": "web_campaign_form_version",
+   "schema": "public",
+   "default": null,
+   "notNull": false,
+   "identity": "",
+   "generated": ""
+  },
+  {
+   "pos": 53,
+   "type": "text[]",
+   "table": "org_staff",
+   "column": "email_list",
+   "schema": "public",
+   "default": "'{}'::text[]",
+   "notNull": true,
+   "identity": "",
+   "generated": ""
+  }
+ ],
+ "triggers": [
+  {
+   "def": "CREATE TRIGGER aaa_desktop_parent_ownership BEFORE INSERT OR DELETE OR UPDATE ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION private.aka_agent_guard_parent_ownership()",
+   "name": "aaa_desktop_parent_ownership",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER app_access_finish_stops AFTER UPDATE OF status, runtime_operation_claim_token ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION private.app_access_finish_stops()",
+   "name": "app_access_finish_stops",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER app_access_guard_account_runtime BEFORE INSERT OR UPDATE OF status, runtime_operation_claim_token, zalo_account_id, zalo_session ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION private.app_access_guard_account_runtime()",
+   "name": "app_access_guard_account_runtime",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER app_access_guard_flags BEFORE INSERT OR UPDATE OF is_aka_agent_enabled, is_akachat_enabled, is_delete, staff_id, organization_id, flatform_type, is_zalo_show_web, is_zalo_server ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION private.app_access_guard_flags()",
+   "name": "app_access_guard_flags",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER app_access_reserve_enabled_identity AFTER INSERT OR UPDATE OF is_akachat_enabled, zalo_account_id, is_delete, staff_id, organization_id, login_status ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION private.app_access_reserve_enabled_identity()",
+   "name": "app_access_reserve_enabled_identity",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_account_proxy_scope_guard BEFORE INSERT OR UPDATE OF proxy_id, staff_id, organization_id, flatform_type, is_zalo_server, is_zalo_show_web, is_delete ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION private.aka_agent_guard_account_proxy_scope()",
+   "name": "trg_account_proxy_scope_guard",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_aka_agent_notification_sender_exclusive AFTER INSERT OR UPDATE OF is_send_noti_akabiz ON public.auto_accounts FOR EACH ROW WHEN (new.is_send_noti_akabiz) EXECUTE FUNCTION private.aka_agent_notification_sender_exclusive()",
+   "name": "trg_aka_agent_notification_sender_exclusive",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_aka_agent_notify_account_status AFTER UPDATE OF status, login_status, mobile_device_id ON public.auto_accounts FOR EACH ROW WHEN ((((old.status IS DISTINCT FROM new.status) OR (old.login_status IS DISTINCT FROM new.login_status) OR (old.mobile_device_id IS DISTINCT FROM new.mobile_device_id)) AND (new.staff_id IS NOT NULL))) EXECUTE FUNCTION private.aka_agent_notification_capture_account()",
+   "name": "trg_aka_agent_notify_account_status",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_aka_agent_proactive_account AFTER UPDATE OF login_status ON public.auto_accounts FOR EACH ROW WHEN (((old.login_status IS DISTINCT FROM new.login_status) AND (new.staff_id IS NOT NULL))) EXECUTE FUNCTION private.aka_agent_proactive_account_changed()",
+   "name": "trg_aka_agent_proactive_account",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_auto_accounts_runtime_operation_claim_token BEFORE UPDATE OF status, runtime_operation_claim_token ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION guard_auto_account_runtime_operation_claim_token()",
+   "name": "trg_auto_accounts_runtime_operation_claim_token",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_facebook_account_cleanup BEFORE UPDATE OF is_delete, flatform_type, staff_id, organization_id ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION aka_agent_facebook_account_cleanup()",
+   "name": "trg_facebook_account_cleanup",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_lock_auto_account_control_resources BEFORE INSERT OR UPDATE OF account_group_id, proxy_id, flatform_type, is_zalo_show_web, is_zalo_server, is_delete, staff_id, organization_id ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION lock_auto_account_control_resources()",
+   "name": "trg_lock_auto_account_control_resources",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_normalize_legacy_zalo_account_server_owner BEFORE INSERT ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION normalize_legacy_zalo_account_server_owner()",
+   "name": "trg_normalize_legacy_zalo_account_server_owner",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_validate_zalo_account_capability_and_quota BEFORE INSERT OR UPDATE OF flatform_type, is_zalo_show_web, is_zalo_server, is_delete, staff_id, organization_id ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION enforce_zalo_account_capability_and_quota()",
+   "name": "trg_validate_zalo_account_capability_and_quota",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER trg_zz_facebook_login_claim_generation BEFORE UPDATE OF status, runtime_operation_claim_token ON public.auto_accounts FOR EACH ROW EXECUTE FUNCTION guard_facebook_login_claim_generation()",
+   "name": "trg_zz_facebook_login_claim_generation",
+   "table": "auto_accounts"
+  },
+  {
+   "def": "CREATE TRIGGER aka_agent_invalidate_staff_recovery AFTER UPDATE OF organization_id, username, password, aka_agent_device_fingerprint_hash ON public.org_staff FOR EACH ROW EXECUTE FUNCTION private.aka_agent_invalidate_staff_recovery()",
+   "name": "aka_agent_invalidate_staff_recovery",
+   "table": "org_staff"
+  },
+  {
+   "def": "CREATE TRIGGER aka_agent_track_device_binding BEFORE UPDATE ON public.org_staff FOR EACH ROW EXECUTE FUNCTION private.aka_agent_track_device_binding()",
+   "name": "aka_agent_track_device_binding",
+   "table": "org_staff"
+  },
+  {
+   "def": "CREATE TRIGGER app_access_guard_flags BEFORE INSERT OR UPDATE OF is_aka_agent_enabled, is_akachat_enabled, deleted_at, organization_id ON public.org_staff FOR EACH ROW EXECUTE FUNCTION private.app_access_guard_flags()",
+   "name": "app_access_guard_flags",
+   "table": "org_staff"
+  },
+  {
+   "def": "CREATE TRIGGER group_sharing_staff_scope_changed AFTER UPDATE OF organization_id, deleted_at, is_active ON public.org_staff FOR EACH ROW EXECUTE FUNCTION private.stop_invalid_staff_group_sources()",
+   "name": "group_sharing_staff_scope_changed",
+   "table": "org_staff"
+  },
+  {
+   "def": "CREATE TRIGGER trg_email_list_track BEFORE INSERT OR UPDATE OF email ON public.org_staff FOR EACH ROW EXECUTE FUNCTION private.track_email_list()",
+   "name": "trg_email_list_track",
+   "table": "org_staff"
+  },
+  {
+   "def": "CREATE TRIGGER trg_ensure_sms_auto_account_on_staff_insert AFTER INSERT ON public.org_staff FOR EACH ROW EXECUTE FUNCTION trg_ensure_sms_auto_account_for_staff()",
+   "name": "trg_ensure_sms_auto_account_on_staff_insert",
+   "table": "org_staff"
+  },
+  {
+   "def": "CREATE TRIGGER trg_remap_customer_lifecycle_staff_links AFTER INSERT OR UPDATE OF sql_staff_id, chat_staff_id ON public.org_staff FOR EACH ROW EXECUTE FUNCTION private.trg_remap_customer_lifecycle_staff_links()",
+   "name": "trg_remap_customer_lifecycle_staff_links",
+   "table": "org_staff"
+  },
+  {
+   "def": "CREATE TRIGGER trg_set_staff_defaults BEFORE INSERT ON public.org_staff FOR EACH ROW EXECUTE FUNCTION set_staff_defaults()",
+   "name": "trg_set_staff_defaults",
+   "table": "org_staff"
+  }
+ ]
+}

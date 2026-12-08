@@ -182,6 +182,44 @@ async function bootstrap(db, notes) {
     await db.query(report)
     notes.push('V698 (CFG21 / DAT04 thêm thành viên, câu có giờ khi gửi chia sẻ, hết phiên lúc đọc hồ sơ → Z600): đã apply')
   }
+  // V732 (câu giao một phần theo loại tệp): SCENARIO_V732=1 (kèm SCENARIO_V698=1). DB thử ở mức V501 nên đổi câu V501 thành câu V647 như
+  // production rồi thay đúng đoạn của V732.
+  if (process.env.SCENARIO_V732 === '1') {
+    const V732 = require('../build-v732-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V732.REPORT_SIG])).rows[0].d
+    report = report.replace("ELSE 'Đã gửi file nhưng gửi nội dung thất bại. ' END || v_log;", () => "ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END || v_log;")
+    if (report.split(V732.FROM).length !== 2) throw new Error('V732: không thấy đúng một đoạn câu giao một phần trong report_v1')
+    await db.query(report.replace(V732.FROM, () => V732.TO))
+    notes.push('V732 (câu giao một phần theo loại tệp): đã apply')
+  }
+  // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
+  // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.
+  if (process.env.SCENARIO_V722 === '1') {
+    const V722 = require('../build-v722-sql.cjs')
+    await db.query(`${V722.TIME_FN};\n${V722.DEFER_FN};\n${V722.ACL_BLOCK}`)
+    const def = async sig => (await db.query('SELECT pg_get_functiondef(to_regprocedure($1)) AS d', [sig])).rows[0].d
+    await db.query(V722.patchEngine(await def(V722.SIG.engine)))
+    const legacy = await def(V722.SIG.legacy)
+    if (legacy && legacy.includes(V722.LEGACY_ANCHOR)) await db.query(V722.patchLegacy(legacy))
+    notes.push(`V722 (hai hàm nhận lượt dời lịch sang X khi mở lại giữa đêm): đã vá engine${legacy && legacy.includes(V722.LEGACY_ANCHOR) ? ' + bộ cũ' : ''}`)
+  }
+  // V733 (mốc tạm dừng: lượt giữ chỗ từ trước lần tạm dừng gần nhất tự kết thúc ở lần nhận người kế tiếp): SCENARIO_V733=1 (sau
+  // SCENARIO_V722=1). Thân claim trùng production (md5 c3f83e2a…) thì chạy nguyên p1 + p2; khác thì chạy p1 rồi vá thân đang có bằng đúng
+  // đoạn chèn của p2. Đặt cuối.
+  if (process.env.SCENARIO_V733 === '1') {
+    const V733 = require('../build-v733-sql.cjs')
+    const claim = (await db.query('SELECT pg_get_functiondef(to_regprocedure($1)) AS d', [V733.SIG])).rows[0].d
+    await db.query(V733.p1)
+    let mode = 'nguyên p1 + p2'
+    try {
+      await db.query(V733.p2)
+    } catch (error) {
+      await db.query('ROLLBACK').catch(() => {})
+      await db.query(V733.patchEngine(claim))
+      mode = `p1 + vá thân đang có (p2 không chạy được: ${String(error.message).slice(0, 100)})`
+    }
+    notes.push(`V733 (mốc tạm dừng, lượt giữ chỗ từ trước mốc tự kết thúc): ${mode}`)
+  }
 }
 
 module.exports = { bootstrap }

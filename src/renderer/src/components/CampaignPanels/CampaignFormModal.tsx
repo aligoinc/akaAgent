@@ -8,6 +8,7 @@ import CampaignFacebookAi from './CampaignFacebookAi'
 import { FACEBOOK_AI_SECTIONS, campaignSectionAiSupportsAction, facebookAiSnapshot, type FacebookAiKind, type FacebookAiPatch } from '../../../../shared/campaignFacebookAi'
 import { validateGroupPostShareLinks } from '../../../../shared/facebookGroupPostShare'
 import { ZALO_STRANGER_MEDIA_PACING_WARNING, shouldWarnZaloStrangerMediaPacing } from '../../../../shared/zaloStrangerMediaPacing'
+import { checkZaloMediaForm, zaloMediaSaveBlockMessage, type ZaloMediaFormCheckInput } from '../../../../shared/zaloMediaFormCheck'
 import { useCampaignTypeVisibility } from '../../stores/campaignTypeVisibilityStore'
 import { isCampaignTypeVisible } from '../../../../shared/campaignTypeVisibility'
 import CampaignContentAi from './CampaignContentAi'
@@ -17,8 +18,12 @@ import { useFormAiAvailability } from './useFormAiAvailability'
 import { formAiAvailable, FORM_AI_SECTIONS } from '../../../../shared/campaignFormAiConfig'
 import { GroupSharingBadge } from '../DataGroups/GroupSharingPanel'
 import { campaignEdit, resumeAfterCampaignSave, saveCampaignConfig, useCampaignEditSession, useCampaignSaveCompletion, savedCampaignCompletionError } from './campaignEdit'
+import { useCampaignFormModeGuard } from './campaignFormModeGuard'
+import { campaignEditFallbackBase, campaignEditPayloadChanged, mergeCampaignEdit } from '../../../../shared/campaignEditMerge'
 import CampaignSendExclusions from './CampaignSendExclusions'
 import CampaignSendExclusionsCard, { verifySendExclusionsBeforeSave } from './CampaignSendExclusionsCard'
+import CampaignBlockedTargetsOption from './CampaignBlockedTargetsOption'
+import { blockedTargetsApplyOnSave, blockedTargetsAtRun, blockedTargetsEnabled, blockedTargetsVisible, describeBlockedHoldBody, describeBlockedHoldTitle, describeBlockedRemoved, removeBlockedRows } from '../../../../shared/campaignBlockedTargets'
 import { sendExclusionMultiVisible } from '../../../../shared/campaignSendExclusionMulti'
 import { PENDING_BLOCKLIST_MESSAGE, restorePendingBlocklistAccount } from '../../../../shared/campaignSendExclusionDraft'
 import CampaignScheduleAi from './CampaignScheduleAi'
@@ -27,6 +32,15 @@ import { limitsAiWindowSnapshot, type LimitsAiPatch } from '../../../../shared/c
 import { getDailyTimeSlotMinutes, parseDailyTimeSlots } from '../../../../shared/campaignTimeSlots'
 import { applyScheduleAiPatch, scheduleAiSnapshot, formatScheduleVietnam, scheduleVietnamToIso } from '../../../../shared/campaignScheduleAi'
 import { SCHEDULE_END_HINT, scheduleEndError } from '../../../../shared/campaignScheduleEnd'
+import { NEXT_DAY_START_LABEL, nextDayStartError, nextDayStartTimeFromSettings, normalizeNextDayStartTime, supportsNextDayStart } from '../../../../shared/campaignNextDayStart'
+import {
+  DataGroupSyncFields,
+  applyDataGroupSyncAfterBind,
+  applyDataGroupSyncOnEdit,
+  dataGroupSyncChoiceError,
+  resolveDataGroupSyncChoice,
+  useDataGroupSyncSource
+} from './DataGroupSyncFields'
 import FacebookRestBrowseSettings from './FacebookRestBrowseSettings'
 import NewsfeedMessageRequestSettings from './NewsfeedMessageRequestSettings'
 import { facebookRestBrowseSettings, supportsFacebookRestBrowse, validateFacebookRestBrowse } from '../../../../shared/facebookRestBrowse'
@@ -91,6 +105,11 @@ import {
 } from '../../../../shared/types'
 import { getVietnamMobileCarrier, getVietnamMobileCarrierLabel, normalizeVietnamMobilePhone } from '../../../../shared/phone'
 import {
+  PAGE_INBOX_ALL_UNREACHABLE_MESSAGE,
+  pageInboxUnreachableSkippedNote,
+  splitReachablePageInboxCustomers
+} from '../../../../shared/pageInboxCustomerName'
+import {
   IMAGE_FILE_ACCEPT,
   IMAGE_VIDEO_FILE_ACCEPT,
   runtimeMediaSourceMatchesSelectionMode,
@@ -119,6 +138,9 @@ import {
 import MediaLibraryModal from '../Media/MediaLibraryModal'
 import MediaPreviewHover from '../Media/MediaPreviewHover'
 import { isImageMediaSource, isVideoMediaSource } from '../Media/mediaImage'
+import { assignPagesToAccounts, normalizePageUid, pageContactKeys } from '../../../../shared/facebookPagePost'
+import PagePickerModal from './PagePickerModal'
+import { resolvePagePostAssignment } from './pagePostAssignment'
 import EmailHtmlEditor, { type EmailHtmlEditorHandle } from './EmailHtmlEditor'
 import {
   campaignMediaMatchesRuntimeSelectionMode,
@@ -465,7 +487,21 @@ interface CampaignFormModalProps {
   onSaveDraft?: (draft: InternalCampaignDraft) => void
   modalZIndex?: number
   submitLabel?: string
+  /** Mở chiến dịch đã lưu ở chế độ Xem (chỉ xem, có nút "Sửa") hay Sửa. Tạo mới, nhân bản, nháp luôn là sửa. */
+  initialMode?: 'view' | 'edit'
+  /** Dòng báo ở đầu form khi form được nạp lại (ô khách sửa vừa bị đổi ở nơi khác…). */
+  initialNotice?: string
+  /** Chiến dịch đã được form trước (cùng lần sửa) tạm dừng: đóng form mà chưa lưu thì hỏi cho chạy tiếp. */
+  initialPausedByForm?: boolean
+  /** Nạp lại form theo cấu hình mới (dựng lại form). Không có thì form chỉ báo lỗi. */
+  onReloadCampaign?: (config: CampaignConfig, options: { mode: 'view' | 'edit'; notice?: string; pausedByForm?: boolean }) => void
   onClose: () => void
+}
+
+/** Dữ liệu sẽ lưu của chiến dịch đang sửa: cấu hình + các phần lưu kèm (đồng bộ Nhóm data, đưa khách vào nhóm). */
+interface CampaignEditSnapshot {
+  payload: Record<string, unknown>
+  aux: Record<string, unknown>
 }
 
 interface StepDef {
@@ -1183,6 +1219,11 @@ const normalizeFindDataGoalPriority = (
 }
 
 const MESSAGE_FULL_NAME_TOKEN = '#{FULL_NAME}'
+const MESSAGE_NAME_TOKENS = [
+  { token: '#{FIRST_NAME}', label: 'Tên (Nguyễn Văn An -> An)' },
+  { token: '#{LAST_NAME}', label: 'Họ (Nguyễn Văn An -> Nguyễn)' },
+  { token: '#{MIDDLE_NAME}', label: 'Tên đệm (Nguyễn Văn An -> Văn)' }
+] as const
 const MESSAGE_PHONE_TOKEN = '#{PHONE}'
 const DEFAULT_ZALO_PHONE_ALIAS_TEMPLATE = `${MESSAGE_FULL_NAME_TOKEN} - ${MESSAGE_PHONE_TOKEN}`
 const DEFAULT_ZALO_PROFILE_ALIAS_TEMPLATE = MESSAGE_FULL_NAME_TOKEN
@@ -1793,6 +1834,10 @@ export default function CampaignFormModal({
   onSaveDraft,
   modalZIndex,
   submitLabel,
+  initialMode = 'edit',
+  initialNotice,
+  initialPausedByForm = false,
+  onReloadCampaign,
   onClose
 }: CampaignFormModalProps) {
   const [persistentDraft, setPersistentDraft] = useState(savedDraft)
@@ -1994,6 +2039,9 @@ export default function CampaignFormModal({
     runAsPageName: campaign?.extraSettings?.runAsPageName || '',
     dataTargetSourceMode: (campaign?.dataTargetSourceMode || (initialDataGroup ? 'data_group' : 'direct')) as CampaignDataTargetSourceMode,
     dataGroupId: campaign?.dataGroupId ?? initialDataGroup?.id ?? null as number | null,
+    // Đồng bộ Nhóm data (V723): mặc định tích; ngày rỗng = ngày đặt sẵn theo lịch. Form Sửa đọc lại theo nguồn đã lưu.
+    dataGroupSyncEnabled: true,
+    dataGroupSyncEndDate: '',
     schedule: initSchedule(),
     scheduleType: (campaign?.scheduleType || 'daily') as 'daily' | 'weekly' | 'monthly',
     scheduleEndDate: initEndDate(),
@@ -2004,6 +2052,8 @@ export default function CampaignFormModal({
     continueNextDay: [NEWSFEED_INTERACTION_ACTION_ID, ZALO_MESSAGE_BIRTHDAY_ACTION_ID].includes(lockedActionId || campaign?.actionId || '')
       ? false
       : (campaign?.continueNextDay ?? true),
+    // Không tích "hôm sau tiếp tục": ngày mới chạy tiếp lúc giờ này (src/shared/campaignNextDayStart.ts; chưa lưu = 08:00).
+    nextDayStartTime: nextDayStartTimeFromSettings(campaign?.extraSettings as Record<string, unknown> | undefined),
     refreshData: campaign?.refreshData ?? true,
     // "Chạy cùng lúc" (V670): ô chỉ hiện khi loại được akaBiz bật và tổ chức bật engine v2 (canShowCampaignParallelRun).
     parallelRunEnabled: campaign?.parallelRunEnabled === true,
@@ -2530,6 +2580,12 @@ export default function CampaignFormModal({
       ...(draftPayload?.values ?? {})
     }, campaign?.accountId ?? formData.accountIds[0])
   )
+  // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): tích sẵn, kể cả chiến dịch cũ chưa có khoá.
+  const [zaloSkipBlockedByAccount, setZaloSkipBlockedByAccount] = useCampaignDraftField<boolean>(
+    draftPayload, draftValuesRef, 'zaloSkipBlockedByAccount', () => blockedTargetsEnabled(
+      (draftPayload?.values.formData as Record<string, unknown> | undefined) ?? campaign?.extraSettings ?? {})
+  )
+  const blockedHoldConfirmedRef = useRef(false)
   const [exclusionEditing, setExclusionEditing] = useState(false)
   const canUseSendExclusions = supportsSendExclusion(formData.actionId, formData)
   const zaloTagAccountIds = Array.from(new Set([
@@ -2602,6 +2658,9 @@ export default function CampaignFormModal({
   const isFindDataTargetDraft = draftMode && FIND_DATA_TARGET_PICKER_SOURCE_TYPES.has(draftPickerSourceType ?? '')
   const canUseDataGroupSource = actionSupportsDataGroup(formData.actionId) && !isFindDataTargetDraft
   const isDataGroupSource = canUseDataGroupSource && formData.dataTargetSourceMode === 'data_group'
+  // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): loại áp dụng, data nhập thẳng.
+  const blockedOptionVisible = canUseSendExclusions && blockedTargetsVisible(formData.actionId, isDataGroupSource ? 'data_group' : 'direct')
+  const blockedOptionAtRun = blockedTargetsAtRun(formData.actionId, formData.zaloFriendTargetMode)
   const isMessageCampaign = MESSAGE_CAMPAIGN_ACTIONS.has(formData.actionId)
   const isEmailCampaign = formData.actionId === EMAIL_SEND_ACTION_ID
   const isSmsCampaign = formData.actionId === SMS_SEND_ACTION_ID
@@ -2684,6 +2743,30 @@ export default function CampaignFormModal({
   const canUseRerunAfterCompletion = isFindDataCampaign || isWebFindDataCampaign || isCommentSeedingFeedCampaign || isNewsfeedInteractionCampaign
   const canUseSleepBetweenActions = formData.actionId !== 'facebook_timeline_post' && !isNewsfeedInteractionCampaign && !isFacebookGroupInviteCampaign
   const isEditingSavedCampaign = !!campaign?.id && !cloneFromId
+  // Xem rồi mới Sửa, tạm dừng lúc lưu (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md): chế độ xem chặn thao tác trong thân form; chế độ sửa
+  // chụp mốc "dữ liệu sẽ lưu" để lúc lưu chỉ ghi các ô khách đã đổi.
+  const [formMode, setFormMode] = useState<'view' | 'edit'>(() => isEditingSavedCampaign && initialMode === 'view' ? 'view' : 'edit')
+  const viewMode = isEditingSavedCampaign && formMode === 'view'
+  const [formNotice, setFormNotice] = useState(initialNotice || '')
+  const [enteringEdit, setEnteringEdit] = useState(false)
+  // Cấu hình DB lúc vào chế độ sửa (B) và dữ liệu sẽ lưu dựng lúc đó (P0).
+  const editBaseConfigRef = useRef<CampaignConfig | null>(isEditingSavedCampaign ? campaign ?? null : null)
+  const editBaselineRef = useRef<CampaignEditSnapshot | null>(null)
+  const editTouchedRef = useRef(false)
+  const pausedByFormRef = useRef(initialPausedByForm)
+  const editSavedRef = useRef(false)
+  // Đặt sau khi có `buildEditSnapshot`: lần đụng đầu tiên chụp mốc ngay nếu chưa kịp chụp.
+  const markEditTouchedRef = useRef<() => void>(() => { editTouchedRef.current = true })
+  const modeGuard = useCampaignFormModeGuard({ view: viewMode, onTouch: () => markEditTouchedRef.current() })
+  // Form Sửa chiến dịch Nhóm data: ô đồng bộ theo trạng thái thật của nguồn (đang nhận → tích, đã dừng → không tích).
+  const dataGroupSyncTouchedRef = useRef(false)
+  const { source: savedDataGroupSource } = useDataGroupSyncSource(
+    isEditingSavedCampaign && campaign?.dataTargetSourceMode === 'data_group' ? campaign.id : null,
+    !draftMode,
+    values => {
+      if (!dataGroupSyncTouchedRef.current) setFormData(previous => ({ ...previous, ...values }))
+    }
+  )
   // "Sau khi chạy: đưa khách vào nhóm" (cùng hợp đồng với Web, docs/DESKTOP_RESULT_GROUPS_AND_JOURNEYS_PLAN.md): dòng mới lưu
   // trong nháp; dòng đã có (khi sửa) đọc qua API Web và Tắt / Bật lại / Bỏ có hiệu lực ngay. Không có ở chiến dịch tạm tạo kèm.
   const resultGroups = useCampaignFormResultGroups({
@@ -2950,15 +3033,50 @@ export default function CampaignFormModal({
     ? advancedContentDisplayItems.some(item => item.mediaOption !== 'none' && campaignMediaHasVideo(item.mediaItems || []))
     : formData.imageOption !== 'none' && campaignMediaHasVideo(formData.images))
   // Nhắn người lạ, từ 3 ảnh mỗi tin mà nghỉ dưới 300 giây: Zalo hay chặn phần chữ gửi sau album (V647, anh chốt 24/11/2026).
+  // Tệp gửi kèm Zalo (V8, docs/ZALO_VIDEO_SEND_PLAN.md): tài khoản Zalo trình duyệt chỉ gửi được ảnh (chặn lưu), video trên 20 MB chỉ nhắc.
+  // Sửa chiến dịch chỉ chặn khi lần lưu đổi tệp, loại chiến dịch hoặc tài khoản (tiến trình chính kiểm lại cùng luật).
+  const isZaloBrowserAccountId = (accountId: unknown) => accounts.some(account => account.id === Number(accountId)
+    && account.flatformType === 'zalo' && account.isZaloShowWeb === true)
+  const zaloMediaInput: ZaloMediaFormCheckInput = {
+    actionId: formData.actionId,
+    browserAccount: formData.accountIds.some(isZaloBrowserAccountId),
+    imageOption: formData.imageOption, images: formData.images,
+    advancedContentEnabled: isAdvancedContentMode, advancedContentItems: advancedContentDisplayItems,
+    enableMessage: formData.enableMessage === true
+  }
+  const zaloMediaCheck = checkZaloMediaForm(zaloMediaInput)
+  const zaloMediaNotices = [zaloMediaCheck.blockMessage, ...zaloMediaCheck.warnings].filter((notice): notice is string => Boolean(notice))
+  const zaloMediaSaveBlock = () => {
+    if (!isEditingSavedCampaign || !campaign) return zaloMediaSaveBlockMessage(zaloMediaInput, null)
+    const savedExtra = (campaign.extraSettings || {}) as Record<string, unknown>
+    return zaloMediaSaveBlockMessage(zaloMediaInput, {
+      actionId: campaign.actionId,
+      browserAccount: isZaloBrowserAccountId(campaign.accountId),
+      imageOption: typeof savedExtra.imageOption === 'string' ? savedExtra.imageOption : null,
+      images: Array.isArray(campaign.images) ? campaign.images : [],
+      advancedContentEnabled: savedExtra.advancedContentEnabled === true,
+      advancedContentItems: Array.isArray(savedExtra.advancedContentItems) ? savedExtra.advancedContentItems : [],
+      enableMessage: savedExtra.enableMessage === true
+    })
+  }
+  const renderZaloMediaNotices = () => zaloMediaNotices.length > 0 ? (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, marginTop: 8 }}>
+      {zaloMediaNotices.map(notice => (
+        <span key={notice} className="campaign-manual-content-warning" role="status"><AlertTriangle size={12} />{notice}</span>
+      ))}
+    </div>
+  ) : null
   const showZaloStrangerMediaPacingWarning = canUseSleepBetweenActions && shouldWarnZaloStrangerMediaPacing({
     actionId: formData.actionId, sleepSeconds: formData.sleepBetweenActions,
     imageOption: formData.imageOption, images: formData.images, randomImageCount: formData.randomImageCount,
     advancedContentEnabled: isAdvancedContentMode, advancedContentItems: advancedContentDisplayItems
   })
+  // Đăng fanpage nhiều nick: cột "Đăng bằng nick" (Page chia theo nick quản lý khi lưu).
+  const showPageOwnerColumn = isPagePostCampaign && !isEditingSavedCampaign && formData.accountIds.length > 1
   const detailsColumnCount = (isCommentSeedingPostCampaign || isFindDataSearchCampaign || isFacebookJoinGroupCampaign || isZaloJoinGroupLinkCampaign || isWebFindDataCampaign
     ? (isEditingSavedCampaign ? 2 : 3)
     : isPagePostCampaign
-      ? (isEditingSavedCampaign ? 4 : 5)
+      ? (isEditingSavedCampaign ? 4 : 5) + (showPageOwnerColumn ? 1 : 0)
       : isMobileManagedSmsCampaign
         ? (isEditingSavedCampaign ? 9 : 10)
         : (isEditingSavedCampaign ? 5 : 6)) + (isZaloMessagePhoneCampaign ? 5 : 0)
@@ -4105,18 +4223,40 @@ export default function CampaignFormModal({
   const [details, setDetails] = useCampaignDraftField<Partial<CampaignInputData>[]>(draftPayload, draftValuesRef, 'details', () => normalizeInitialDetails(initialDetails))
   // V657: data chưa lưu để xem trước loại trừ gửi (thẻ "Không gửi cho"); chiến dịch đã lưu thì xem trước trên data trong DB.
   const sendExclusionPreviewTargets = useMemo(() => details.slice(0, 500).map(d => ({ phone: d.phone ?? null, uid: d.uid ?? null })), [details])
+  // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): form sửa không thêm data ở đây nên chỉ báo dòng đang chờ của chiến dịch.
+  const refreshBlockedFriends = async (accountId: number) => {
+    const result = await window.electronAPI.loadFriends(accountId).catch(error => ({ success: false, count: 0, error: error instanceof Error ? error.message : '' }))
+    if (result.success) showAlert(`Đã đọc lại ${result.count.toLocaleString('vi-VN')} bạn bè.`, 'success')
+    else showAlert(result.error || 'Không đọc lại được danh sách bạn bè.', 'error')
+  }
+  const renderBlockedOption = (variant: 'classic' | 'card' = sendExclusionMultiFeatureVisible ? 'card' : 'classic') => blockedOptionVisible ? <CampaignBlockedTargetsOption
+    variant={variant} actionId={formData.actionId} checked={zaloSkipBlockedByAccount} onChange={setZaloSkipBlockedByAccount}
+    accounts={formData.accountIds.map(id => ({ id, name: accounts.find(a => a.id === id)?.name || String(id) }))}
+    uids={blockedOptionUids} split={blockedOptionSplit} atRun={blockedOptionAtRun}
+    campaignId={isEditingSavedCampaign ? campaign?.id ?? null : null} onRefresh={refreshBlockedFriends} disabled={saveBusy} /> : null
   // Chia đều data cho các tài khoản (src/shared/campaignDataSplit.ts): chưa tự chọn thì theo mặc định của loại
   // chiến dịch; loại data gắn với từng tài khoản thì ẩn ô và không chia.
   const canSplitDataAcrossAccounts = campaignDataSplitAvailable(formData.actionId)
   const splitDataAcrossAccounts = resolveSplitDataAcrossAccounts(
     formData.actionId, formData.splitDataAcrossAccounts, formData.splitDataChoiceMade)
   const showSplitDataOption = !isEditingSavedCampaign && formData.accountIds.length > 1 &&
-    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts
+    !hasPendingDirectDataGroupSnapshots && canSplitDataAcrossAccounts && !isPagePostCampaign
   const splitDataPreview = useMemo(
     () => showSplitDataOption && splitDataAcrossAccounts ? dedupeCampaignDataForSplit(formData.actionId, details) : null,
     [showSplitDataOption, splitDataAcrossAccounts, formData.actionId, details])
+  // Ô báo trước dùng đúng danh sách sẽ lưu (normalizeCampaignInputDataForSave: loại có ô này đều cần UID, UID bỏ khoảng trắng
+  // hai đầu); chia đều thì bỏ dòng trùng rồi mới chia theo thứ tự như lúc lưu, để số dòng mỗi tài khoản khớp số sẽ bỏ.
+  const blockedOptionSplit = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
+    !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
+    splitDataAcrossAccounts && formData.accountIds.length > 1
+  const blockedOptionUids = useMemo(() => {
+    if (isEditingSavedCampaign) return []
+    const rows = details.map(d => ({ ...d, uid: String(d.uid ?? '').trim() })).filter(d => d.uid.length > 0)
+    return (blockedOptionSplit ? dedupeCampaignDataForSplit(formData.actionId, rows).rows : rows).map(d => d.uid ?? null)
+  }, [details, isEditingSavedCampaign, blockedOptionSplit, formData.actionId])
   const sharedDataConfirmedRef = useRef(false)
   const contentWarningAcceptedRef = useRef<string | null>(null)
+  const pageAssignmentAcceptedRef = useRef<string | null>(null)
   const [detailsPage, setDetailsPage] = useState(1)
   const detailsPageCount = Math.max(1, Math.ceil(details.length / CAMPAIGN_DETAILS_PAGE_SIZE))
   const visibleDetailsPage = Math.min(detailsPage, detailsPageCount)
@@ -6157,7 +6297,8 @@ export default function CampaignFormModal({
     return true
   }
 
-  const prepareAdvancedContentForSave = async (): Promise<AdvancedContentSaveOverride | null> => {
+  /** `localOnly`: chỉ dựng từ trạng thái form (mốc so "có đổi không"); cần đọc kho mẫu nội dung thì trả `undefined`, không báo gì. */
+  const prepareAdvancedContentForSave = async (options: { localOnly?: boolean } = {}): Promise<AdvancedContentSaveOverride | null | undefined> => {
     if (isSourceContentMode && !isNativeGroupShareMode) {
       return {
         items: [],
@@ -6251,6 +6392,7 @@ export default function CampaignFormModal({
       }
     }
 
+    if (options.localOnly) return undefined
     const groupId = selectedContentTemplateGroupId ?? undefined
     if (!groupId) {
       showAlert('Vui lòng chọn Nhóm mẫu nội dung trước khi lưu chiến dịch.', 'error')
@@ -6412,14 +6554,21 @@ export default function CampaignFormModal({
 
   const buildCampaignSaveBundleItems = (
     detailRows: Partial<CampaignInputData>[] = details,
-    advancedContentOverride?: AdvancedContentSaveOverride
+    advancedContentOverride?: AdvancedContentSaveOverride,
+    // Đăng fanpage (việc 1, anh chốt 04/12/2026): Page đã chia theo nick quản lý; nick không có Page nào thì không tạo chiến dịch.
+    pageRowsByAccount?: Map<number, Partial<CampaignInputData>[]> | null
   ): CampaignSaveBundleItem[] => {
     const accountChunks: Partial<CampaignInputData>[][] = []
-    const numAccounts = formData.accountIds.length
+    const saveAccountIds = pageRowsByAccount
+      ? formData.accountIds.filter(accountId => (pageRowsByAccount.get(accountId) || []).length > 0)
+      : formData.accountIds
+    const numAccounts = saveAccountIds.length
     const shouldDiscardDetailsForSave = formData.actionId === 'facebook_timeline_post' || formData.actionId === NEWSFEED_INTERACTION_ACTION_ID
     const detailSource = isDataGroupSource || shouldDiscardDetailsForSave || hideDetailsSection ? [] : detailRows
 
-    if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
+    if (pageRowsByAccount) {
+      for (const accountId of saveAccountIds) accountChunks.push(pageRowsByAccount.get(accountId) || [])
+    } else if (!isDataGroupSource && !hasPendingDirectDataGroupSnapshots && splitDataAcrossAccounts && numAccounts > 1 && detailSource.length > 0) {
       accountChunks.push(...splitCampaignDataAcrossAccounts(detailSource, numAccounts))
     } else {
       for (let i = 0; i < numAccounts; i++) {
@@ -6427,7 +6576,7 @@ export default function CampaignFormModal({
       }
     }
 
-    return formData.accountIds.map((accountId, index) => {
+    return saveAccountIds.map((accountId, index) => {
       const tagSettings = normalizeZaloAccountTagSettings(zaloTagSettingsByAccountId[String(accountId)])
       const campaignTagAccounts = [accountId, ...(allowsSecondaryAccount && formData.secondaryAccountId !== null ? [formData.secondaryAccountId] : [])]
       const accountRateLimitMinutes = isVoiceCallCampaign
@@ -6491,9 +6640,17 @@ export default function CampaignFormModal({
       const formSchedule = (usesMultiDailyTimeSlots ? preservedDraftSchedule?.multiSlotStart?.iso : undefined)
         ?? toIsoDateTimeValue(scheduleInput)
       // The retained schedule may be a later runtime slot; it must not replace the recurrence anchor.
+      // Hàng ngày không tích "hôm sau tiếp tục": lịch đang lưu là giờ chạy tiếp ở ngày mới do bước cập nhật lịch đặt
+      // (src/shared/campaignNextDayStart.ts). Khách không sửa giờ chạy thì giữ giờ hẹn ban đầu, để tích lại vẫn chạy theo giờ cũ.
+      const minuteOf = (value: string | null | undefined) => Math.floor(Date.parse(String(value || '')) / 60_000)
+      const keepsNextDayStartAnchor = isEditingSavedCampaign && !usesMultiDailyTimeSlots && !!campaign?.originalSchedule &&
+        campaign.scheduleType === 'daily' && campaign.continueNextDay !== true && supportsNextDayStart(campaign.actionId) &&
+        Number.isFinite(minuteOf(formSchedule)) && minuteOf(formSchedule) === minuteOf(campaign.schedule)
       const formOriginalSchedule = isEditingSavedCampaign && usesMultiDailyTimeSlots && preservedDraftSchedule?.multiSlotStart
         ? (campaign?.originalSchedule ?? formSchedule)
-        : formSchedule
+        : keepsNextDayStartAnchor
+          ? campaign!.originalSchedule!
+          : formSchedule
       // Lịch Hàng ngày chỉ có ngày kết thúc khi đang bật "Lặp lại sau khi chạy xong" và người dùng có đặt.
       const normalizedScheduleEndDate = isZaloMessageGroupRealtimeCampaign || isMobileManagedSmsCampaign
         ? null
@@ -6822,6 +6979,7 @@ export default function CampaignFormModal({
             zaloTagId: (isZaloMessagePhoneCampaign || (isZaloMessageFriendCampaign && !isZaloShareMessageMode) || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign) && formData.enableZaloTag ? tagSettings.zaloTagId : null,
             zaloTagName: (isZaloMessagePhoneCampaign || (isZaloMessageFriendCampaign && !isZaloShareMessageMode) || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign) && formData.enableZaloTag ? tagSettings.zaloTagName : '',
             zaloSendExclusionsByAccountId: canUseSendExclusions ? Object.fromEntries(campaignTagAccounts.map(id => [String(id), zaloSendExclusionsByAccountId[String(id)] ?? {groupId: null, blocklistIds: []}])) : undefined,
+            ...(blockedOptionVisible ? { zaloSkipBlockedByAccount } : {}),
             zaloTagSettingsByAccountId: supportsZaloAuxiliaryActions ? pickZaloAccountTagSettings(zaloTagSettingsByAccountId, campaignTagAccounts) : undefined,
             zaloTagSkipIfFriend: supportsZaloAuxiliaryActions && formData.zaloTagSkipIfFriend,
             zaloTagSkipIfHasSelectedTags: supportsZaloAuxiliaryActions && formData.zaloTagSkipIfHasSelectedTags,
@@ -6934,6 +7092,12 @@ export default function CampaignFormModal({
             multiDailyTimeSlots: usesMultiDailyTimeSlots
               ? normalizedMultiDailySlots.join(',')
               : '',
+            // Giờ chạy tiếp ở ngày mới khi không tích "hôm sau tiếp tục" (src/shared/campaignNextDayStart.ts). Luôn ghi cho loại có ô
+            // này để tích rồi bỏ tích lại vẫn giữ giờ khách đã chọn; loại khác không có khoá.
+            ...(supportsNextDayStart(formData.actionId) && !isMobileManagedSmsCampaign ? {
+              nextDayStartTime: normalizeNextDayStartTime(formData.nextDayStartTime)
+                ?? nextDayStartTimeFromSettings(campaign?.extraSettings as Record<string, unknown> | undefined)
+            } : {}),
             // "Gửi lặp lại sau mỗi x phút" (src/shared/zaloShareRepeat.ts): chỉ ghi cho nhắn bạn bè/nhóm Zalo.
             ...((isZaloMessageFriendCampaign || isZaloMessageGroupCampaign) ? {
               zaloShareRepeatEnabled: usesZaloShareRepeat,
@@ -7028,6 +7192,87 @@ export default function CampaignFormModal({
     }
   }
 
+  /** Dữ liệu sẽ lưu của chiến dịch đang sửa, dựng bằng đúng hàm lúc lưu. Không dựng được (cần đọc kho mẫu) thì null. */
+  const buildEditSnapshot = async (advancedOverride?: AdvancedContentSaveOverride): Promise<CampaignEditSnapshot | null> => {
+    const advanced = advancedOverride ?? await prepareAdvancedContentForSave({ localOnly: true })
+    if (!advanced) return null
+    const item = buildCampaignSaveBundleItems(details, advanced, null)[0]
+    if (!item) return null
+    return {
+      payload: item.campaignPayload as Record<string, unknown>,
+      aux: {
+        dataGroupSync: isDataGroupSource ? resolveDataGroupSyncChoice(formData, { scheduleType: formData.scheduleType, scheduleEndDate: formData.scheduleEndDate }) : null,
+        resultGroups: showResultGroupsSection ? resultGroups.rows : [],
+        resultGroupsIncludeExisting: showResultGroupsSection ? resultGroups.includeExisting : false
+      }
+    }
+  }
+  // Mốc P0: dựng lại (sau mỗi lần vẽ, gom 250 ms) tới khi khách đụng vào form, để các phần form tự nạp sau khi mở (tài khoản,
+  // nguồn Nhóm data…) không bị tính là khách đổi. Hẹn giờ chỉ yêu cầu vẽ lại; mốc chụp trong lần vẽ đó, vì lúc hẹn giờ chạy có thể
+  // còn thay đổi đã đặt mà chưa vẽ (máy bận), chụp theo lần vẽ cũ sẽ ra mốc sai.
+  const [editBaselineTick, setEditBaselineTick] = useState(0)
+  const editBaselineTickRef = useRef(0)
+  useEffect(() => {
+    if (!isEditingSavedCampaign || viewMode || editTouchedRef.current || editSavedRef.current) return
+    if (editBaselineTick !== editBaselineTickRef.current) {
+      editBaselineTickRef.current = editBaselineTick
+      void buildEditSnapshot().then(snapshot => {
+        if (!editTouchedRef.current && snapshot) editBaselineRef.current = snapshot
+      }).catch(() => undefined)
+      return
+    }
+    const timer = window.setTimeout(() => { if (!editTouchedRef.current) setEditBaselineTick(tick => tick + 1) }, 250)
+    return () => window.clearTimeout(timer)
+  })
+  // Khách đụng vào form trước khi kịp chụp mốc (form vừa vẽ xong): chụp ngay theo trạng thái lúc đó, trước khi thao tác đổi form.
+  markEditTouchedRef.current = () => {
+    if (isEditingSavedCampaign && !viewMode && !editTouchedRef.current && !editBaselineRef.current) {
+      void buildEditSnapshot().then(snapshot => {
+        if (snapshot && !editBaselineRef.current) editBaselineRef.current = snapshot
+      }).catch(() => undefined)
+    }
+    editTouchedRef.current = true
+  }
+
+  const handleEnterEdit = async () => {
+    if (!campaign?.id || enteringEdit) return
+    setEnteringEdit(true)
+    try {
+      const fresh = await window.electronAPI.getCampaignConfig(campaign.id)
+      if (!fresh) { showAlert('Không tìm thấy chiến dịch.', 'error'); return }
+      if (!['chờ xử lý', 'đang chạy', 'tạm dừng'].includes(fresh.status)) {
+        showAlert('Chiến dịch đã đổi trạng thái và không còn có thể chỉnh sửa.', 'error')
+        return
+      }
+      if (fresh.editVersion && campaign.editVersion && fresh.editVersion !== campaign.editVersion) {
+        if (onReloadCampaign) {
+          onReloadCampaign(fresh, { mode: 'edit', notice: 'Thông tin chiến dịch vừa được thay đổi. Form đã tải lại thông tin mới nhất.', pausedByForm: pausedByFormRef.current })
+          return
+        }
+      }
+      editBaseConfigRef.current = fresh
+      editBaselineRef.current = null
+      editTouchedRef.current = false
+      setFormNotice('')
+      setFormMode('edit')
+    } catch (error) {
+      showAlert(formatIpcErrorMessage(error, 'Không thể tải cấu hình chiến dịch.'), 'error')
+    } finally {
+      setEnteringEdit(false)
+    }
+  }
+
+  /** Đóng form: chiến dịch do form này tạm dừng mà chưa lưu thì hỏi có cho chạy tiếp không (lệnh dừng đã gửi). */
+  const requestClose = () => {
+    const id = campaign?.id
+    if (!id || !isEditingSavedCampaign || !pausedByFormRef.current || editSavedRef.current) { onClose(); return }
+    showConfirm('Chiến dịch đang tạm dừng. Bạn có muốn cho chiến dịch chạy tiếp không?', () => {
+      void resumeAfterCampaignSave([id], saveCompletion.session.current.signal)
+        .catch(error => showAlert(formatIpcErrorMessage(error, 'Chưa cho chiến dịch chạy tiếp được.'), 'error'))
+        .finally(onClose)
+    }, { title: 'Chiến dịch đang tạm dừng', confirmText: 'Chạy tiếp', cancelText: 'Để tạm dừng', variant: 'primary', onCancel: onClose })
+  }
+
   const handleSave = async () => {
     const saveSignal = saveCompletion.session.current.signal
     const sharedDataConfirmed = sharedDataConfirmedRef.current
@@ -7043,7 +7288,7 @@ export default function CampaignFormModal({
       return
     }
     if (formAiBusy || generalSettingsOpen || exclusionEditing) return
-    if (savingCampaign) return
+    if (savingCampaign || viewMode) return
     if (canUseSendExclusions) {
       if (zaloPendingBlocklistAccountId !== null && zaloTagAccountIds.includes(zaloPendingBlocklistAccountId)) {
         showAlert(PENDING_BLOCKLIST_MESSAGE, 'error')
@@ -7455,6 +7700,21 @@ export default function CampaignFormModal({
       const syntaxMode = useDesktopPollingStore.getState().settings.contentSyntaxGuard ?? 'block'
       const syntaxVerdict = checkCampaignContentSyntax(syntaxInput, syntaxMode)
       if (!syntaxVerdict.ok) { showAlert(syntaxVerdict.message, 'error'); return }
+      // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8): không cho lưu video / tệp khác.
+      const zaloMediaBlock = zaloMediaSaveBlock()
+      if (zaloMediaBlock) { showAlert(zaloMediaBlock, 'error'); return }
+      // Sửa chiến dịch mà chưa đổi gì: báo ngay, không hỏi cảnh báo / xác nhận về phần khách không đụng tới (lỗi chặn ở trên vẫn
+      // báo; so lại ở bước ghi).
+      if (isEditingSavedCampaign && campaign?.id) {
+        const editNow = await buildEditSnapshot().catch(() => null)
+        const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : editNow)
+        if (saveSignal.aborted) return
+        if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
+          !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {
+          showAlert('Chưa có thay đổi nào để lưu.', 'info')
+          return
+        }
+      }
       // Dấu ngăn mẫu bị vô hiệu, mẩu vài chữ do dấu | trang trí, biến akaBiz cũ: hỏi một lần, không chặn lưu.
       const contentWarning = campaignContentSaveWarning(syntaxInput, syntaxMode)
       if (contentWarning && contentWarningAcceptedRef.current !== contentWarning.signature) {
@@ -7523,6 +7783,20 @@ export default function CampaignFormModal({
         return
       }
     }
+    // Hàng ngày không tích "hôm sau tiếp tục": giờ chạy tiếp ở ngày mới phải hợp lệ, sớm hơn 23:59 và trước giờ dừng (nếu bật).
+    if (
+      formData.scheduleType === 'daily' && !formData.continueNextDay && !isMobileManagedSmsCampaign &&
+      supportsNextDayStart(formData.actionId)
+    ) {
+      const nextDayStartProblem = nextDayStartError(
+        formData.nextDayStartTime,
+        formData.useDailyStopTime ? (formData.dailyStopTime || DEFAULT_DAILY_STOP_TIME) : null
+      )
+      if (nextDayStartProblem) {
+        showAlert(nextDayStartProblem, 'error')
+        return
+      }
+    }
     // Lịch tuần / tháng luôn phải có ngày kết thúc (tới ngày đó chiến dịch dừng hẳn): chặn ô trống, ngày trước ngày chạy, ngày đã qua.
     if (!isMobileManagedSmsCampaign && !isZaloMessageGroupRealtimeCampaign && formData.scheduleType !== 'daily') {
       const scheduleEndProblem = scheduleEndError({
@@ -7532,6 +7806,18 @@ export default function CampaignFormModal({
       })
       if (scheduleEndProblem) {
         showAlert(scheduleEndProblem, 'error')
+        return
+      }
+    }
+    // Ngày kết thúc đồng bộ Nhóm data: bắt buộc khi tích, từ hôm nay tới hôm nay + 365 (không so với ngày kết thúc chiến dịch).
+    const dataGroupSyncChoice = resolveDataGroupSyncChoice(formData, {
+      scheduleType: formData.scheduleType,
+      scheduleEndDate: formData.scheduleEndDate
+    })
+    if (isDataGroupSource) {
+      const dataGroupSyncProblem = dataGroupSyncChoiceError(dataGroupSyncChoice)
+      if (dataGroupSyncProblem) {
+        showAlert(dataGroupSyncProblem, 'error')
         return
       }
     }
@@ -7598,7 +7884,7 @@ export default function CampaignFormModal({
     // Chia đều cho từ 2 tài khoản: bỏ dòng trùng trước để một người không rơi vào hai tài khoản.
     const splitsDetailsForSave = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
       !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
-      splitDataAcrossAccounts && formData.accountIds.length > 1
+      splitDataAcrossAccounts && formData.accountIds.length > 1 && !isPagePostCampaign
     const validDetails = splitsDetailsForSave
       ? dedupeCampaignDataForSplit(formData.actionId, normalizedDetails).rows
       : normalizedDetails
@@ -7896,6 +8182,45 @@ export default function CampaignFormModal({
       }
     }
 
+    // Đăng fanpage: chia Page theo nick (việc 1, anh chốt 04/12/2026). Mỗi nick chỉ nhận Page có trong danh sách Page đã lấy của nick đó;
+    // Page nhiều nick cùng quản lý giao cho nick đứng trước trong ô Tài khoản; Page không thuộc nick nào thì hỏi trước khi bỏ.
+    let pageRowsByAccount: Map<number, Partial<CampaignInputData>[]> | null = null
+    if (isPagePostCampaign && !isDataGroupSource && !isEditingSavedCampaign && !hasPendingDirectDataGroupSnapshots && validDetails.length > 0) {
+      const pageAssignment = await resolvePagePostAssignment({
+        accountIds: formData.accountIds, rows: validDetails, acceptedSignature: pageAssignmentAcceptedRef.current, signal: saveSignal,
+        nameOf: accountId => accounts.find(account => account.id === accountId)?.name || `Tài khoản ${accountId}`
+      })
+      if (pageAssignment.kind === 'aborted') return
+      if (pageAssignment.kind === 'error') { showAlert(pageAssignment.message, 'error'); return }
+      if (pageAssignment.kind === 'confirm') {
+        showConfirm(pageAssignment.message, () => {
+          pageAssignmentAcceptedRef.current = pageAssignment.signature
+          sharedDataConfirmedRef.current = sharedDataConfirmed
+          window.setTimeout(() => { void handleSave() }, 0)
+        }, { title: pageAssignment.title, confirmText: pageAssignment.confirmText, cancelText: 'Quay lại sửa', variant: 'primary' })
+        return
+      }
+      pageAssignmentAcceptedRef.current = null
+      pageRowsByAccount = pageAssignment.rowsByAccount
+    }
+
+    // Sửa chiến dịch mà ô "Không gửi tin đến Zalo đã bị tài khoản chặn" đang tích (V729): dòng đang chờ trùng người bị chặn chuyển
+    // "Tạm dừng" khi lưu (tiến trình chính làm sau khi lưu). Hỏi một lần; không kiểm được thì lưu như cũ.
+    const blockedHoldAccepted = blockedHoldConfirmedRef.current
+    blockedHoldConfirmedRef.current = false
+    if (!blockedHoldAccepted && isEditingSavedCampaign && campaign?.id && blockedOptionVisible && !blockedOptionAtRun && zaloSkipBlockedByAccount) {
+      const blockedCheck = await window.electronAPI.campaignBlockedTargets({ campaignId: campaign.id }).catch(() => null)
+      if (saveSignal.aborted) return
+      const heldRows = blockedCheck?.ok && blockedCheck.data.available ? blockedCheck.data.campaign?.blockedRows ?? 0 : 0
+      if (heldRows > 0) {
+        showConfirm(describeBlockedHoldBody(heldRows), () => {
+          blockedHoldConfirmedRef.current = true
+          void handleSave()
+        }, { title: describeBlockedHoldTitle(heldRows), confirmText: 'Lưu', cancelText: 'Quay lại', variant: 'primary' })
+        return
+      }
+    }
+
     if (!isDataGroupSource && !isEditingSavedCampaign && !hideDetailsSection) {
       setDetails(validDetails)
     }
@@ -7913,7 +8238,7 @@ export default function CampaignFormModal({
       return
     }
 
-    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave)
+    let saveBundleItems = buildCampaignSaveBundleItems(validDetails, advancedContentForSave, pageRowsByAccount)
     for (const { campaignPayload } of saveBundleItems) {
       const extra = campaignPayload.extraSettings || {}
       const error = validateStopMessagesSettings(campaignPayload.content, extra, campaignPayload.actionId || formData.actionId, formattedContentToPlainText)
@@ -7955,12 +8280,56 @@ export default function CampaignFormModal({
       return
     }
 
-    const selectedSaveStatus = (isEditingSavedCampaign || cloneFromId)
-      ? await campaignEdit.chooseSaveStatus(saveSignal) : null
-    if (((isEditingSavedCampaign || cloneFromId) && !selectedSaveStatus) || saveSignal.aborted) {
-      setSavingCampaign(false)
-      setSaveProgress(null)
-      return
+    // Sửa chiến dịch đã lưu: so với mốc lúc vào chế độ sửa; có đổi thì hỏi một lần, tạm dừng nếu chưa dừng, đọc lại cấu hình (D)
+    // rồi chỉ ghi các ô khách đã đổi (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md mục 5.3–5.5).
+    let editWrite: { updates: Partial<Campaign>; latest: CampaignConfig } | null = null
+    let selectedSaveStatus: 'tạm dừng' | 'chờ xử lý' | null = null
+    if (isEditingSavedCampaign && campaign?.id) {
+      const editNow = await buildEditSnapshot(advancedContentForSave)
+      // Bấm Lưu trước khi kịp chụp mốc mà chưa đụng vào form: khách chưa đổi gì.
+      const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : editNow)
+      if (saveSignal.aborted) return
+      if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
+        !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        showAlert('Chưa có thay đổi nào để lưu.', 'info')
+        return
+      }
+      const before = editBaseConfigRef.current ?? campaign
+      const step = await campaignEdit.prepareSave(campaign.id, { priorStatus: before.status, signal: saveSignal })
+      if (step.pauseSent) pausedByFormRef.current = true
+      if (step.kind !== 'ready' || saveSignal.aborted) {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        return
+      }
+      selectedSaveStatus = step.status
+      const next = saveBundleItems[0]?.campaignPayload as Record<string, unknown> | undefined
+      // Không có mốc (form cần đọc kho mẫu lúc mở, form đang dở): so với cấu hình lúc vào chế độ sửa; khoá bộ chạy tự ghi thì
+      // không tính là khách đổi.
+      const merged = mergeCampaignEdit({
+        base: baseline?.payload ?? campaignEditFallbackBase(before as unknown as Record<string, unknown>, next ?? {}),
+        next: next ?? {},
+        before: before as unknown as Record<string, unknown>,
+        latest: step.campaign as unknown as Record<string, unknown>
+      })
+      if (merged.kind === 'conflict') {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        const notice = 'Phần bạn sửa vừa được thay đổi ở nơi khác. Form đã tải lại thông tin mới, bạn vui lòng sửa lại.'
+        if (onReloadCampaign) onReloadCampaign(step.campaign, { mode: 'edit', notice, pausedByForm: pausedByFormRef.current })
+        else showAlert(notice, 'error')
+        return
+      }
+      editWrite = { updates: merged.kind === 'write' ? merged.updates as Partial<Campaign> : {}, latest: step.campaign }
+    } else if (cloneFromId) {
+      selectedSaveStatus = await campaignEdit.chooseSaveStatus(saveSignal)
+      if (!selectedSaveStatus || saveSignal.aborted) {
+        setSavingCampaign(false)
+        setSaveProgress(null)
+        return
+      }
     }
     if (cloneFromId && selectedSaveStatus) saveBundleItems = saveBundleItems.map(item => ({ ...item, campaignPayload: { ...item.campaignPayload, status: selectedSaveStatus } }))
 
@@ -8166,6 +8535,25 @@ export default function CampaignFormModal({
         updateSaveProgress(getCampaignWorkPercent(), label)
       }
 
+      // Người tài khoản gửi đã chặn trên Zalo (V729): bỏ trước khi ghi data của từng chiến dịch; cộng dồn để báo sau khi lưu.
+      let blockedRemovedTotal = 0
+      const removeBlockedBeforeCreate = async (
+        campaignPayload: Partial<Campaign>,
+        rows: Partial<CampaignInputData>[]
+      ): Promise<Partial<CampaignInputData>[]> => {
+        const accountId = Number(campaignPayload.accountId)
+        if (!accountId || rows.length === 0 || !blockedTargetsApplyOnSave({
+          actionId: campaignPayload.actionId, dataTargetSourceMode: campaignPayload.dataTargetSourceMode, extraSettings: campaignPayload.extraSettings
+        })) return rows
+        const result = await window.electronAPI.campaignBlockedTargets({
+          actionId: String(campaignPayload.actionId), accountIds: [accountId], uids: rows.map(row => row.uid ?? null)
+        }).catch(() => null)
+        const account = result?.ok && result.data.available ? result.data.accounts.find(item => item.accountId === accountId) : undefined
+        if (!account) return rows
+        const filtered = removeBlockedRows(rows, account.blockedUids)
+        blockedRemovedTotal += filtered.removed
+        return filtered.kept
+      }
       const createCampaignWithInputDataSafely = async (
         campaignPayload: Partial<Campaign>,
         campaignDetails: Partial<CampaignInputData>[],
@@ -8298,7 +8686,7 @@ export default function CampaignFormModal({
               return savedCampaign
             }
           } else if (campaignDetails.length > 0) {
-            const rowsToCreate = campaignDetails.map(detail => ({
+            const rowsToCreate = (await removeBlockedBeforeCreate(campaignPayload, campaignDetails)).map(detail => ({
               ...detail,
               id: undefined,
               campaignId: savedCampaign.id
@@ -8336,6 +8724,7 @@ export default function CampaignFormModal({
               groupId: campaignPayload.dataGroupId,
               bundleId: campaignBundleId
             })
+            await applyDataGroupSyncAfterBind(savedCampaign.id, dataGroupSyncChoice, `${saveRequestId}:${savedCampaign.id}:sync`)
             setItemProgress(0.9, 'Đã liên kết chiến dịch với Nhóm data.')
           }
 
@@ -8553,16 +8942,22 @@ export default function CampaignFormModal({
                 throw new Error(reason)
               }
             }
+            // Chỉ các ô khách đã đổi (ghép ba bản), ghi theo phiên bản của cấu hình đọc lại sau khi đã tạm dừng.
+            const editUpdates = editWrite ? editWrite.updates : effectiveCampaignPayload
             const updatePayload = changesDataGroup
               ? {
-                  ...effectiveCampaignPayload,
+                  ...editUpdates,
                   dataTargetSourceMode: undefined,
                   dataGroupId: undefined
                 }
-              : effectiveCampaignPayload
+              : editUpdates
             if (!existingConfigSaved) {
-              await saveCampaignConfig(campaign.id, updatePayload, campaign.updatedAt, saveSignal, campaign.editVersion)
+              const writeBase = editWrite?.latest ?? campaign
+              if (Object.values(updatePayload).some(value => value !== undefined)) {
+                await saveCampaignConfig(campaign.id, updatePayload, writeBase.updatedAt, saveSignal, writeBase.editVersion)
+              }
               if (saveSignal.aborted) return
+              editSavedRef.current = true
               existingConfigSaved = true
               // Keep the exact remaining work once the config write has committed.
               // Retrying must not write again with the form's original CAS version.
@@ -8578,7 +8973,10 @@ export default function CampaignFormModal({
                 groupId: effectiveCampaignPayload.dataGroupId,
                 bundleId: null
               })
+              await applyDataGroupSyncAfterBind(campaign.id, dataGroupSyncChoice, `${saveRequestId}:${campaign.id}:sync`)
               setMainItemProgress(0.8, 'Đã liên kết chiến dịch với Nhóm data.')
+            } else if (isEditingSavedCampaign && effectiveCampaignPayload.dataTargetSourceMode === 'data_group') {
+              await applyDataGroupSyncOnEdit(campaign.id, dataGroupSyncChoice, savedDataGroupSource, `${saveRequestId}:${campaign.id}:sync`)
             }
             savedCampaign = campaign
 
@@ -8742,10 +9140,15 @@ export default function CampaignFormModal({
             .map(item => item.campaignName)
             .join(', ')
           const additionalEmptySnapshotCount = Math.max(0, emptySnapshotCampaigns.length - 3)
+          if (isEditingSavedCampaign) {
+            showAlert(selectedSaveStatus === 'chờ xử lý' ? 'Đã lưu thay đổi. Chiến dịch chạy tiếp.' : 'Đã lưu thay đổi. Chiến dịch đang tạm dừng.', 'success')
+            setTimeout(() => { if (!saveSignal.aborted) onClose() }, 1200)
+            return
+          }
           showAlert(
             emptySnapshotCampaigns.length > 0
               ? `Lưu chiến dịch thành công. Giữ tạm dừng ${emptySnapshotCampaigns.length} campaign con chưa có data phù hợp: ${emptySnapshotCampaignNames}${additionalEmptySnapshotCount > 0 ? ` và ${additionalEmptySnapshotCount} campaign khác` : ''}. Các campaign con còn lại vẫn được kích hoạt.`
-              : 'Lưu chiến dịch thành công!',
+              : `Lưu chiến dịch thành công!${blockedRemovedTotal > 0 ? ` ${describeBlockedRemoved(blockedRemovedTotal)}` : ''}`,
             'success'
           )
           // Delay closing to let user see the toast
@@ -8832,7 +9235,48 @@ export default function CampaignFormModal({
     initialStatusFilter?: 'active' | 'inactive' | 'all'
     allowedActions?: DataScanAction[]
     lockAccount?: boolean
+    /** Mở cho một nick cụ thể (hộp chọn Page nhiều nick: "Lấy danh sách Page" của nick đó). */
+    accountId?: number
   } | null>(null)
+  // Đăng fanpage nhiều nick (việc 1, anh chốt 04/12/2026): danh sách Page đã lấy của từng nick đã chọn, để chọn Page theo nick và hiện
+  // nick đăng từng Page. Đọc lại khi đổi nick hoặc sau khi đóng cửa sổ Quét data Page.
+  const [pagePickerOpen, setPagePickerOpen] = useState(false)
+  const [pageListsRevision, setPageListsRevision] = useState(0)
+  const [pageListsByAccount, setPageListsByAccount] = useState<Map<number, AutoAccountContact[]>>(() => new Map())
+  // Nick đọc danh sách Page lỗi (kiểm thử lặp 04/12/2026: hộp chọn từng ghi "chưa có danh sách Page" trong khi lúc lưu báo không đọc được).
+  const [pageListFailedIds, setPageListFailedIds] = useState<Set<number>>(() => new Set())
+  const pageListAccountKey = formData.actionId === PAGE_POST_ACTION_ID ? formData.accountIds.join(',') : ''
+  useEffect(() => {
+    if (!pageListAccountKey) {
+      setPageListsByAccount(current => (current.size === 0 ? current : new Map()))
+      setPageListFailedIds(current => (current.size === 0 ? current : new Set()))
+      return
+    }
+    let cancelled = false
+    const ids = pageListAccountKey.split(',').map(Number).filter(id => Number.isFinite(id) && id > 0)
+    void Promise.all(ids.map(async id => {
+      try {
+        const pages = await window.electronAPI.listContacts(id, 'page')
+        return [id, (pages || []).filter(contact => contact.contactType === 'page'), false] as const
+      } catch {
+        return [id, [] as AutoAccountContact[], true] as const
+      }
+    })).then(entries => {
+      if (cancelled) return
+      setPageListsByAccount(new Map(entries.map(([id, pages]) => [id, pages])))
+      setPageListFailedIds(new Set(entries.filter(entry => entry[2]).map(([id]) => id)))
+    })
+    return () => { cancelled = true }
+  }, [pageListAccountKey, pageListsRevision])
+  const pageOwnerAssignment = useMemo(() => {
+    if (!showPageOwnerColumn || formData.accountIds.some(id => !pageListsByAccount.has(id))) return null
+    const sets = new Map(formData.accountIds.map(id => [id,
+      new Set((pageListsByAccount.get(id) || []).flatMap(contact => pageContactKeys(contact)))]))
+    return assignPagesToAccounts(details, formData.accountIds, sets)
+  }, [showPageOwnerColumn, formData.accountIds.join(','), pageListsByAccount, details])
+  const pageOwnerName = useCallback((accountId: number) => (
+    accounts.find(account => account.id === accountId)?.name || `Tài khoản ${accountId}`
+  ), [accounts])
   const [isDataUploadModalOpen, setIsDataUploadModalOpen] = useState(false)
   // Lọc trùng với chiến dịch khác của lần tải gần nhất (V491/V493); chỉ trong phiên form, không lưu vào nháp.
   const [importDuplicateNote, setImportDuplicateNote] = useState<ImportDuplicateSummary | null>(null)
@@ -9147,7 +9591,13 @@ export default function CampaignFormModal({
       showAlert('Danh sách hiện tại đang thuộc Page khác. Vui lòng xoá hết data trước khi chọn khách của Page mới.', 'error')
       return
     }
-    const newRows: Partial<CampaignInputData>[] = pageInboxContacts.map(c => ({
+    const { kept: reachableContacts, skipped: unreachableContacts } = splitReachablePageInboxCustomers(pageInboxContacts)
+    if (reachableContacts.length === 0) {
+      showAlert(PAGE_INBOX_ALL_UNREACHABLE_MESSAGE, 'error')
+      return
+    }
+    const skippedNote = pageInboxUnreachableSkippedNote(unreachableContacts.length)
+    const newRows: Partial<CampaignInputData>[] = reachableContacts.map(c => ({
       name: c.name,
       uid: c.uid || '',
       phone: String(c.extraData?.phone || ''),
@@ -9163,10 +9613,10 @@ export default function CampaignFormModal({
     }))
     const addedCount = appendUniqueDetails(newRows)
     if (addedCount === 0) {
-      showAlert('Các khách inbox Page đã chọn đã có trong danh sách.', 'error')
+      showAlert(`Các khách inbox Page đã chọn đã có trong danh sách.${skippedNote}`, 'error')
       return
     }
-    showAlert(`Đã thêm ${addedCount} khách inbox Page.`, 'success')
+    showAlert(`Đã thêm ${addedCount} khách inbox Page.${skippedNote}`, 'success')
   }
 
   const onPageInboxPhonesSelected = (contacts: AutoAccountContact[]) => {
@@ -9728,6 +10178,23 @@ export default function CampaignFormModal({
         : isZaloMessagePhoneCampaign
     const showZaloProfileTokens = isZaloMessagePhoneCampaign || isZaloMessageFriendCampaign || isZaloMessageBirthdayCampaign || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign
     const showDateTokens = !isSmsCampaign
+    // Tên / Họ / Tên đệm tách từ tên khách (docs/NAME_PERSONALIZATION_PLAN.md); nhắn group và gửi dạng chia sẻ không điền tên người.
+    const showNameTokens = (showCustomerTokens || showExcelTokens) && !isZaloMessageGroupCampaign && !isZaloShareMessageMode
+    const renderNameTokens = () => (
+      <div className="message-template-token-row">
+        {MESSAGE_NAME_TOKENS.map(item => (
+          <button
+            key={item.token}
+            type="button"
+            className="message-template-token"
+            title={item.label}
+            onClick={() => insertCampaignContentToken(item.token, target, advancedItemId)}
+          >
+            {item.token}
+          </button>
+        ))}
+      </div>
+    )
     const renderExcelTokens = () => (
       <div className="message-template-token-row">
         {excelTokens.map(token => (
@@ -9784,6 +10251,17 @@ export default function CampaignFormModal({
           onMouseLeave={() => setMessageTemplateDropdownOpen(null)}
         >
           <div className="message-template-title">Chèn thông tin</div>
+
+          {showNameTokens && (
+            <div className="message-template-section">
+              <div className="message-template-section-title">
+                <Users size={16} />
+                <span>Tên, Họ, Tên đệm</span>
+              </div>
+              <label>Tách từ tên khách: Tên, Họ, Tên đệm</label>
+              {renderNameTokens()}
+            </div>
+          )}
 
           {showCustomerTokens && (
             <div className="message-template-section">
@@ -16153,6 +16631,7 @@ export default function CampaignFormModal({
                     <div className="content-template-picker-v2-sample-data">
                       <strong>DỮ LIỆU THAY THẾ KHI GỬI</strong>
                       <span><code>{'#{FULL_NAME}'}</code> Nguyễn Thị Lan</span>
+                      <span><code>{'#{FIRST_NAME}'}</code> Lan</span>
                       <span><code>{'#{PHONE}'}</code> 0938 xxx 214</span>
                     </div>
                   </>
@@ -16459,6 +16938,18 @@ export default function CampaignFormModal({
             <td title={d.email || '-'}>
               <span>{d.email || '-'}</span>
             </td>
+            {showPageOwnerColumn && (() => {
+              const owner = pageOwnerAssignment?.ownerByUid.get(normalizePageUid(d.uid))
+              return (
+                <td data-page-owner-cell="">
+                  {!pageOwnerAssignment
+                    ? <span className="text-muted">…</span>
+                    : owner !== undefined
+                      ? <span>{pageOwnerName(owner)}</span>
+                      : <span style={{ color: 'var(--danger, #b91c1c)' }}>Không thuộc nick nào đã chọn</span>}
+                </td>
+              )
+            })()}
           </>
         ) : (
           <>
@@ -16516,7 +17007,8 @@ export default function CampaignFormModal({
     })
   ), [visibleDetails, detailsPageStartIndex, isCommentSeedingPostCampaign, isFindDataSearchCampaign,
     isFacebookJoinGroupCampaign, isZaloJoinGroupLinkCampaign, isPagePostCampaign, isEditingSavedCampaign,
-    isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow])
+    isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow,
+    showPageOwnerColumn, pageOwnerAssignment, pageOwnerName])
 
   return createPortal(
     <div className="modal-overlay campaign-form-modal-overlay" style={modalZIndex ? { zIndex: modalZIndex } : undefined}>
@@ -16524,15 +17016,25 @@ export default function CampaignFormModal({
         {/* Header */}
         <div className="modal-header">
           <span className="modal-title">
-            {persistentDraft ? 'Nháp chiến dịch' : draftMode ? 'Thêm chiến dịch' : campaign && campaign.id ? 'Sửa chiến dịch' : campaign ? 'Nhân bản chiến dịch' : 'Thêm chiến dịch'}
+            {persistentDraft ? 'Nháp chiến dịch' : draftMode ? 'Thêm chiến dịch' : viewMode ? 'Xem chiến dịch' : campaign && campaign.id ? 'Sửa chiến dịch' : campaign ? 'Nhân bản chiến dịch' : 'Thêm chiến dịch'}
           </span>
-          <button className="btn-icon" onClick={onClose} disabled={saveBusy} aria-label="Đóng">
+          <button className="btn-icon" onClick={requestClose} disabled={saveBusy} aria-label="Đóng">
             <X size={18} />
           </button>
         </div>
+        {isEditingSavedCampaign && (viewMode || formNotice || (campaign && campaign.status !== 'tạm dừng' && !pausedByFormRef.current)) && (
+          <div className="campaign-form-mode-banner" role="status">
+            {formNotice && <div className="campaign-form-mode-notice">{formNotice}</div>}
+            {viewMode
+              ? <div>Bạn đang xem chiến dịch. Bấm "Sửa" để thay đổi thông tin.</div>
+              : campaign && campaign.status !== 'tạm dừng' && !pausedByFormRef.current
+                ? <div>Chiến dịch đang {campaign.status === 'đang chạy' ? 'chạy' : 'chờ chạy'}. Khi bạn lưu thay đổi, chiến dịch sẽ tạm dừng trong giây lát để cập nhật.</div>
+                : null}
+          </div>
+        )}
 
         {/* Keep editors mounted while saving so validation alerts preserve their UI state. */}
-          <div className="stepper-layout" inert={saveBusy || formAiBusy || saveCompletion.pending || undefined} aria-busy={saveBusy || formAiBusy}>
+          <div {...modeGuard} className={`stepper-layout${modeGuard.className ? ` ${modeGuard.className}` : ''}`} inert={saveBusy || formAiBusy || saveCompletion.pending || enteringEdit || undefined} aria-busy={saveBusy || formAiBusy}>
           {/* Left Sidebar - Stepper Navigation */}
           <div className="stepper-sidebar">
             {STEPS.map((step, stepIndex) => {
@@ -17090,6 +17592,16 @@ export default function CampaignFormModal({
                         <Plus size={15} /> {formData.dataGroupId ? 'Đổi nhóm' : 'Chọn nhóm'}
                       </button>
                     </div>
+                    <DataGroupSyncFields
+                      values={formData}
+                      scheduleType={formData.scheduleType}
+                      scheduleEndDate={formData.scheduleEndDate}
+                      isCreating={!isEditingSavedCampaign}
+                      onChange={patch => {
+                        dataGroupSyncTouchedRef.current = true
+                        setFormData(previous => ({ ...previous, ...patch }))
+                      }}
+                    />
                     {selectedDataGroup && dataGroupTargetPreviewStatus === 'ready' && dataGroupTargetPreview.length > 0 &&
                       dataGroupTargetPreview.every(item => item.validTargetCount === 0) && (
                       <div className="schedule-hint found-data-entitlement-note">
@@ -17422,6 +17934,11 @@ export default function CampaignFormModal({
                               showAlert('Vui lòng chọn tài khoản trước.', 'error')
                               return
                             }
+                            if (formData.accountIds.length > 1) {
+                              setPageListsRevision(revision => revision + 1)
+                              setPagePickerOpen(true)
+                              return
+                            }
                             setDataScanPicker({
                               action: 'facebook_pages',
                               mode: 'pages',
@@ -17523,6 +18040,7 @@ export default function CampaignFormModal({
                               <th>Tên fanpage</th>
                               <th>Page ID</th>
                               <th>Link</th>
+                              {showPageOwnerColumn && <th>Đăng bằng nick</th>}
                               {!isEditingSavedCampaign && <th style={{ width: 40 }}></th>}
                             </tr>
                           ) : (
@@ -17563,6 +18081,15 @@ export default function CampaignFormModal({
                           </tbody>
                         </table>
                       </div>
+                      {showPageOwnerColumn && pageOwnerAssignment && details.length > 0 && (
+                        <div className="schedule-hint" data-page-owner-summary="" style={{ marginTop: 8 }}>
+                          {[
+                            ...formData.accountIds.map(id => `${pageOwnerName(id)}: ${(pageOwnerAssignment.rowsByAccount.get(id) || []).length} Page`),
+                            ...(pageOwnerAssignment.unassigned.length > 0 ? [`Không thuộc nick nào: ${pageOwnerAssignment.unassigned.length} Page`] : [])
+                          ].join(' · ')}
+                          <div>Mỗi nick chỉ đăng Page nó quản lý. Lưu xong, mỗi nick có Page là một chiến dịch.</div>
+                        </div>
+                      )}
                       {details.length > 0 && (
                         <div className="campaign-local-data-pager">
                           <span>
@@ -17572,6 +18099,7 @@ export default function CampaignFormModal({
                             <button
                               type="button"
                               className="btn-icon"
+                              data-view-allow
                               onClick={() => setDetailsPage(page => Math.max(1, page - 1))}
                               disabled={visibleDetailsPage <= 1 || loadingDetails}
                               title="Trang trước"
@@ -17582,6 +18110,7 @@ export default function CampaignFormModal({
                             <button
                               type="button"
                               className="btn-icon"
+                              data-view-allow
                               onClick={() => setDetailsPage(page => Math.min(detailsPageCount, page + 1))}
                               disabled={visibleDetailsPage >= detailsPageCount || loadingDetails}
                               title="Trang sau"
@@ -17714,6 +18243,7 @@ export default function CampaignFormModal({
                 zIndex: Math.max(3100, (modalZIndex || 3000) + 100), onBusyChange: setExclusionAiBusy
               }}
               onManage={onOpenGeneralSettings ? () => handleOpenGeneralSettings('zaloBlocklists') : undefined}
+              blockedOption={renderBlockedOption()}
             />}
             {canUseSendExclusions && !sendExclusionMultiFeatureVisible && <CampaignSendExclusions
               accounts={zaloTagAccountIds.map(id => ({id, name: accounts.find(a => a.id === id)?.name || String(id)}))}
@@ -17728,6 +18258,7 @@ export default function CampaignFormModal({
                 zIndex: Math.max(3100, (modalZIndex || 3000) + 100), onBusyChange: setExclusionAiBusy
               }}
               onManage={onOpenGeneralSettings ? () => handleOpenGeneralSettings('zaloBlocklists') : undefined}
+              blockedOption={renderBlockedOption()}
             />}
             {/* Nội dung */}
             {showContentSection && <CampaignContentObserver store={contentStore}>{() => (<div
@@ -17821,6 +18352,7 @@ export default function CampaignFormModal({
                               {renderSmsContentMeta(false)}
                               {!isMobileManagedSmsCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
                               {renderZaloOptOutLinkOption()}
+                              {renderZaloMediaNotices()}
                             </>
                           ) : (
                             <>
@@ -17849,6 +18381,7 @@ export default function CampaignFormModal({
                               )}
 
                               {!isMobileManagedSmsCampaign && !isFacebookJoinGroupCampaign && renderImagePicker('post')}
+                              {renderZaloMediaNotices()}
                             </>
                           )}
                         </>
@@ -18057,11 +18590,16 @@ export default function CampaignFormModal({
                         <span>Nếu chưa chạy hết data, hôm sau chiến dịch sẽ tiếp tục chạy theo thời gian hẹn giờ.</span>
                       </label>
                       {!formData.continueNextDay && (
-                        <p className="schedule-hint">
-                          {String(formData.dailyStopTime || '').trim()
-                            ? 'Không tích: tới giờ dừng của ngày đầu tiên thì chiến dịch dừng hẳn, data còn lại sẽ không được gửi.'
-                            : 'Không tích và không đặt giờ dừng: chiến dịch chạy liên tục, kể cả ban đêm, tới khi hết data.'}
-                        </p>
+                        <label className="schedule-next-day-start">
+                          <span>{NEXT_DAY_START_LABEL}</span>
+                          <input
+                            type="time"
+                            value={formData.nextDayStartTime}
+                            onChange={e => setFormData(p => ({ ...p, nextDayStartTime: e.target.value }))}
+                            className="stepper-input"
+                            aria-label={NEXT_DAY_START_LABEL}
+                          />
+                        </label>
                       )}
                     </div>
                   )}
@@ -18513,7 +19051,14 @@ export default function CampaignFormModal({
           onRetry: () => { void handleSave() }
         })}</div>}
         {/* Footer */}
-        <div className="modal-footer campaign-form-save-footer">
+        {viewMode ? <div className="modal-footer campaign-form-save-footer">
+          <button type="button" className="btn btn-secondary" onClick={requestClose} disabled={enteringEdit}>Đóng</button>
+          {campaign && campaign.status !== 'hoàn thành' && (
+            <button type="button" className="btn btn-primary" onClick={() => { void handleEnterEdit() }} disabled={enteringEdit}>
+              {enteringEdit ? 'Đang tải…' : 'Sửa'}
+            </button>
+          )}
+        </div> : <div className="modal-footer campaign-form-save-footer">
           {!draftMode && !isEditingSavedCampaign && <button type="button" className="btn btn-secondary"
             disabled={formAiBusy || saveBusy || saveCompletion.pending || loadingDetails} onClick={() => { void handleSavePersistentDraft() }}>
             Lưu nháp
@@ -18525,15 +19070,31 @@ export default function CampaignFormModal({
             ref={saveControlsRef}
             idleLabel={saveCompletion.pending ? 'Thử lại hoàn tất' : persistentDraft ? 'Tạo chiến dịch' : submitLabel || (draftMode ? 'Chọn chiến dịch tạm' : 'Lưu chiến dịch')}
             onSave={handleSave}
-            onCancel={onClose}
+            onCancel={requestClose}
             onStartingChange={setSaveStarting}
           />
-        </div>
+        </div>}
       </div>
+      {pagePickerOpen && isPagePostCampaign && (
+        <PagePickerModal
+          accounts={formData.accountIds.map(id => ({ id, name: accounts.find(account => account.id === id)?.name || `Tài khoản ${id}` }))}
+          pagesByAccount={pageListsByAccount}
+          failedAccountIds={pageListFailedIds}
+          onRetry={() => setPageListsRevision(revision => revision + 1)}
+          existingUids={new Set(details.map(row => normalizePageUid(row.uid)).filter(Boolean))}
+          // Trên form, dưới cửa sổ Quét data (z-index 2100) để "Lấy danh sách Page" mở đè lên hộp chọn.
+          zIndex={modalZIndex ? modalZIndex + 50 : 2050}
+          onClose={() => setPagePickerOpen(false)}
+          onConfirm={contacts => { setPagePickerOpen(false); onPagesSelected(contacts) }}
+          onScan={accountId => setDataScanPicker({
+            action: 'facebook_pages', mode: 'pages', initialStatusFilter: 'all', allowedActions: ['facebook_pages'], lockAccount: true, accountId
+          })}
+        />
+      )}
       {dataScanPicker && (formData.accountIds.length > 0 || dataScanPicker.mode === 'pageInboxPhones') && (
         <DataScanModal
           initialAction={dataScanPicker.action}
-          initialAccountId={dataScanPicker.mode === 'pageInboxPhones' ? undefined : formData.accountIds[0]}
+          initialAccountId={dataScanPicker.mode === 'pageInboxPhones' ? undefined : dataScanPicker.accountId ?? formData.accountIds[0]}
           initialStatusFilter={dataScanPicker.initialStatusFilter}
           allowedActions={dataScanPicker.allowedActions}
           lockAction
@@ -18541,6 +19102,7 @@ export default function CampaignFormModal({
           showExcludeZaloGroupLeadershipOption={isZaloMessageGroupMemberCampaign}
           onClose={() => {
             const shouldReloadFacebookGroupInviteGroups = dataScanPicker.mode === 'facebookGroupInviteTarget'
+            if (dataScanPicker.mode === 'pages') setPageListsRevision(revision => revision + 1)
             setDataScanPicker(null)
             if (shouldReloadFacebookGroupInviteGroups) {
               void loadFacebookGroupInviteGroupsFromLocal({ silent: true })

@@ -1,0 +1,88 @@
+{
+ "migration": "migration_v715_drop_redundant_gateway_crm_indexes",
+ "project": "akachat cgjbsmqtfhqvttudyjzq",
+ "requestedBy": "anh, 03/12/2026 khoảng 21:00 VN: \"bỏ các chỉ mục thừa gateway crm luôn đi\"",
+ "scope": "6 chỉ mục đã báo anh là bỏ được ngay. Chưa bỏ: idx_messages_shop_id (chờ chủ báo cáo Zalo), idx_messages_customer_id / idx_messages_agent_qa_cache_id / idx_messages_source (cần chủ xác nhận).",
+ "appliedAtVN": "03/12/2026 21:12:44–21:13:03",
+ "method": "node scripts/apply-v715-drop-redundant-gateway-crm-indexes.cjs --apply --expect-scans=0,0,0,0,0,0 --workdir=/Users/lequangnhut/Repos/akaAgent (supabase db query --linked, mỗi phase một request)",
+ "file": {
+  "path": "migrations/migration_v715_drop_redundant_gateway_crm_indexes.sql",
+  "md5": "e65dd8149e55303aa754b9682c3e054d",
+  "sha256": "5008de8ce7bbe2aa5211de779969f823cf1d0aa2ac843499a5b5886fc6ee7d32",
+  "bytes": 18298
+ },
+ "ledger": {
+  "version": "20261203141303",
+  "statementsMd5": "e65dd8149e55303aa754b9682c3e054d"
+ },
+ "preCheck": {
+  "ledgerVN": "21:00: số cao nhất trong sổ là V714; không repo nào (akaAgent, akaAgentWebApp, akaAgentChatApi, SqlServerDashboard) có migration_v715 trên nhánh nào. Nhánh claude/drop-gateway-crm-indexes đẩy lên 21:07 VN để giữ số.",
+  "measureVN": "21:12:27",
+  "idxScan": {
+   "idx_messages_shop_staff_date": 0,
+   "idx_messages_shop_sender_date": 0,
+   "idx_messages_shop_zalo_conversation_date": 0,
+   "idx_messages_unique": 0,
+   "idx_contacts_last_updated_time": 0,
+   "idx_message_gom_question_embedding": 0,
+   "idx_messages_unique_full": 26956
+  },
+  "bytes": {
+   "idx_messages_shop_staff_date": 0,
+   "idx_messages_shop_sender_date": 0,
+   "idx_messages_shop_zalo_conversation_date": 0,
+   "idx_messages_unique": 10190053376,
+   "idx_contacts_last_updated_time": 777322496,
+   "idx_message_gom_question_embedding": 966156288
+  },
+  "activity": "21:12:27: không giao dịch nào giữ khoá trên messages / contacts / message_gom quá 2 giây, không vacuum, không lệnh dựng chỉ mục",
+  "keeper": "idx_messages_unique_full: UNIQUE (shop_id, uid_from, date_action, type), không điều kiện, NULL coi là khác nhau, hợp lệ",
+  "ingestFunction": "akachat_ingest_messages_v2(jsonb), md5 định nghĩa 2e52931a97aa37806ef5e5abea27535b: bắt unique_violation, đọc CONSTRAINT_NAME, chỉ ném lại khi tên KHÔNG thuộc ('idx_messages_unique', 'idx_messages_unique_full'); 2 lần nhắc tên, cả 2 trong danh sách đó. Không hàm nào khác nhắc tên 6 chỉ mục.",
+  "dependencies": "0 ràng buộc (pg_constraint.conindid), 0 đối tượng phụ thuộc (pg_depend); không chỉ mục nào là khoá chính / exclusion / replica identity / cluster",
+  "callers": "search_gom_history / _v2 (dùng HNSW): 0 lượt REST trong 24 giờ, không có trong pg_stat_statements",
+  "lockRisk": "fn_kcd_apply_v2 / _v3 (LOCK TABLE contacts, messages … IN SHARE ROW EXCLUSIVE MODE): 0 lượt REST trong 24 giờ, không có trong pg_stat_statements. Job cron aka_usage_tick (3 phút một lần từ 21:00 VN) không đọc ba bảng.",
+  "xidAge": {"messages": 105704719, "contacts": 101141771, "message_gom": 128760960}
+ },
+ "phases": {
+  "preflight": "PASS",
+  "gates": "gate_messages / gate_contacts / gate_message_gom: đạt ngay lần đầu",
+  "drop_messages_shop_staff_date": {"ms": 1608, "statementLoggedUTC": "2026-12-03T14:12:44Z"},
+  "drop_messages_shop_sender_date": {"ms": 1679, "statementLoggedUTC": "2026-12-03T14:12:47Z"},
+  "drop_messages_shop_zalo_conversation_date": {"ms": 1555, "statementLoggedUTC": "2026-12-03T14:12:50Z"},
+  "drop_messages_unique": {"ms": 2138, "statementLoggedUTC": "2026-12-03T14:12:54Z"},
+  "drop_contacts_last_updated_time": {"ms": 1699, "statementLoggedUTC": "2026-12-03T14:12:58Z"},
+  "drop_message_gom_question_embedding": {"ms": 1636, "statementLoggedUTC": "2026-12-03T14:13:01Z"},
+  "postflight": "PASS",
+  "ledgerInsert": "PASS, md5 sổ = md5 file"
+ },
+ "postCheck": {
+  "indexesLeftAllValid": true,
+  "indexMbAfter": {"messages": "48.133 → 38.414 MB", "contacts": "2.641 → 1.899 MB", "message_gom": "1.428 → 506 MB"},
+  "databaseSize": "472,3 GB (20:48 VN) → 461,2 GB (21:13 VN)",
+  "postgrestReload": "không (pgrst_drop_watch không xét index)",
+  "postgresLogs14h05to14h16UTC": "chỉ có 6 lệnh DROP; không lỗi, không chờ khoá, không deadlock nào sau apply (trước apply có 2 lỗi không liên quan: quyền auto_system_settings của máy bản cũ, action_result_claim_invalid)",
+  "edgeLogsByMinuteUTC": {
+   "14:10": {"total": 12796, "5xx": 0, "p50ms": 50, "p99ms": 122, "threeTablesRequests": 46, "threeTables5xx": 0},
+   "14:11": {"total": 12722, "5xx": 0, "p50ms": 50, "p99ms": 121, "threeTablesRequests": 29, "threeTables5xx": 0},
+   "14:12": {"total": 11937, "5xx": 0, "p50ms": 50, "p99ms": 122, "threeTablesRequests": 33, "threeTables5xx": 0},
+   "14:13 (một phần)": {"total": 4024, "5xx": 0, "p50ms": 49, "p99ms": 119, "threeTablesRequests": 13, "threeTables5xx": 0}
+  },
+  "threeTablesPaths": "/rest/v1/contacts, /rest/v1/messages, /rest/v1/message_gom, rpc/akachat_ingest_messages_v2, rpc/gom_*",
+  "after10minVN": {
+   "window": "21:12:44–21:22:43 VN, so với 20:53–21:12 VN",
+   "threeTablesApi": "GET contacts 132 lượt p50 17 / p99 105 ms (trước 293 lượt, 17 / 131); GET message_gom 178 lượt 18 / 689 ms (trước 347, 17 / 245); GET messages 55 lượt 17 / 77 ms (trước 204, 17 / 1.889); PATCH / POST / DELETE vài lượt; 0 lỗi 5xx",
+   "wholeApi": "1 lỗi 5xx: rpc/aka_agent_control_campaign_progress hết giờ 8 giây lúc 21:18:43 VN (đọc auto_campaign_input_data, không đụng ba bảng). Cùng lúc 21:18–21:19 VN có một câu kiểm chỉ đọc của phiên này lọc messages theo created_at (không có chỉ mục) chạy 60 giây rồi bị cắt; có thể đã góp tải",
+   "postgresLogs": "không lỗi, không chờ khoá, không deadlock nào ở ba bảng; 24 giờ qua không có lỗi duplicate key nào ở ba bảng",
+   "identityConflicts": "aka_message_private.message_identity_conflicts: 0 dòng trong 24 giờ, trước và sau apply",
+   "writeVolume": "tối nay ghi rất ít: messages n_tup_ins không đổi 21:19:46 → 21:23:14 VN; REST sau apply có 1 POST messages, 3 POST contacts; idx_messages_unique_full 26.956 → 26.962 lượt đọc. Đường ghi sau khi bỏ mới chạy vài lần"
+  }
+ },
+ "keptIndexes": {
+  "idx_messages_agent_qa_cache_id": "phải giữ: khoá ngoại messages_agent_qa_cache_id_fkey (ON DELETE SET NULL) tới agent_qa_cache; xoá một dòng agent_qa_cache phải tìm messages theo cột này, bỏ chỉ mục thì mỗi lần xoá quét cả messages (heap 34 GB). Lượt đọc duy nhất 02/11 11:47 nhiều khả năng là lượt này",
+  "idx_messages_shop_id": "báo cáo Zalo (job 01:15 VN) dùng; bỏ chỉ được 610 MB",
+  "idx_messages_source": "có lượt đọc sáng 03/12 06:37 VN, chưa rõ câu nào",
+  "idx_messages_customer_id": "21 lượt đọc, lần cuối 02/10, chưa rõ câu nào; không có khoá ngoại"
+ },
+ "localRehearsal": "PostgreSQL 17.11 cục bộ, bảng và chỉ mục có pg_get_indexdef trùng production (3 chỉ mục INVALID dựng bằng cách tắt indisvalid / indisready; máy không có pgvector nên HNSW đi nhánh đã bỏ), hàm bắt unique_violation chép đúng đoạn của akachat_ingest_messages_v2: đo; sai số đo (dừng trước preflight); gate dừng khi có giao dịch giữ khoá messages 30 giây (không bỏ gì); preflight chặn hàm chỉ nhắc idx_messages_unique, hàm nhắc tên chỉ mục khác, thiếu idx_messages_unique_full, chỉ mục khác định nghĩa (không bỏ gì); một chỉ mục đã bỏ trước rồi apply đủ; md5 sổ = md5 file; gửi trùng một dòng sau khi bỏ: hàm trả dup với tên idx_messages_unique_full; chạy lại khi sổ đã có V715: preflight chặn; gỡ: hai lệnh dựng ra đúng định nghĩa cũ, postflight gỡ chặn khi thiếu HNSW và giữ dòng sổ",
+ "rollback": "migrations/rollback_v715_drop_redundant_gateway_crm_indexes.sql (md5 068ac107b388372841a837b56498a8e5): dựng lại idx_messages_unique, idx_contacts_last_updated_time, idx_message_gom_question_embedding; 3 chỉ mục INVALID không dựng lại. messages heap 34 GB: cần phiên SET statement_timeout = 0 (psql, anh đồng ý hoặc anh chạy, hoặc cách job pg_cron như V714 p1)"
+}

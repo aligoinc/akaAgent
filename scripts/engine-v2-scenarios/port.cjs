@@ -118,7 +118,7 @@ function makePort(opts) {
     const friend = W.unitRandom(seed, 'friend', campaignId, ident) < 0.12
     return E.normalizeZaloFoundUser({ userId: uid, uid, display_name: W.fakeName(W.mulberry32(W.hash32(seed, ident))), zalo_name: 'Zalo ' + ident.slice(-4),
       gender: g < 0.5 ? 0 : 1, globalId: 'G' + W.hash32(ident), isFr: friend ? 1 : 0, is_friend: friend ? 1 : 0,
-      is_requesting: !friend && g > 0.9 ? 1 : 0, is_requested: 0, avatar: 'https://example.test/a.jpg' })
+      is_requested: !friend && g > 0.9 ? 1 : 0, is_requesting: 0, avatar: 'https://example.test/a.jpg' })
   }
 
   const port = {
@@ -182,6 +182,8 @@ function makePort(opts) {
       const text = typeof message === 'string' ? message : message?.msg
       if (!String(text ?? '').trim()) note('empty_text_sent', { inputDataId: ctx.target.id })
       if (/#\{|\{[^}]*\|[^}]*\}/.test(String(text))) note('unrendered_template_sent', { inputDataId: ctx.target.id, text: String(text).slice(0, 120) })
+      // Nội dung đã giao (kịch bản S17 kiểm lượt cũ không gửi nội dung trước lúc lưu sau khi chiến dịch được cho chạy tiếp).
+      ;(log.texts ||= []).push({ campaignId, inputDataId: Number(ctx.target?.id ?? 0), text: String(text ?? '') })
       return { response: { message: { msgId: msgId() } }, msgId: msgId() }
     }),
     sendMedia: async (ctx, input) => sendOp(ctx, 'media', messageAction, String(input.threadId), () => {

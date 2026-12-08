@@ -70,11 +70,11 @@ function clip(text: string): string {
   return (value || 'Gửi không thành công').slice(0, ERROR_MESSAGE_MAX)
 }
 
-/** Mẫu cần hồ sơ: giới tính, tên gốc, hoặc #{FULL_NAME} mà DB không có tên. */
+/** Mẫu cần hồ sơ: giới tính, tên gốc, hoặc #{FULL_NAME} / biến Tên, Họ, Tên đệm mà DB không có tên. */
 export function eventBotTemplateNeedsProfile(template: string, recipientName: string | null | undefined): boolean {
   const text = String(template ?? '')
   if (/#\{SEX\{/.test(text) || /#\{ORIGINAL_NAME\}/.test(text)) return true
-  return /#\{FULL_NAME\}/.test(text) && !String(recipientName ?? '').trim()
+  return /#\{(FULL_NAME|FIRST_NAME|LAST_NAME|MIDDLE_NAME)\}/.test(text) && !String(recipientName ?? '').trim()
 }
 
 /**

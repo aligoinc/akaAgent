@@ -41,6 +41,11 @@ export interface StepContext {
   gateSettings: Readonly<Record<string, GateSetting>>
   /** Một dòng tiến trình cho khách gắn với data này (cảnh báo của cổng kiểm…). */
   progress(text: string, level?: ProgressLevel): void
+  /**
+   * Số mili giây còn lại trước hạn của bước đang chạy (đồng hồ đơn điệu). Bước gửi tệp dùng để chỉ thử lại tại chỗ khi còn đủ hạn cho trọn
+   * lần thử (T5): hết hạn bước giữa lúc gửi là "không rõ đã tới" (stepFailure), đóng người nhận.
+   */
+  remainingMs?(): number
 }
 
 export interface EngineStep {
@@ -317,6 +322,11 @@ export interface UnitResult {
   leaseToken: string | null
   released: boolean
   detail?: Record<string, unknown>
+  /**
+   * Lượt dừng (tạm dừng, dừng từ ngoài) giữa khoảng nghỉ giữa hai data: phần nghỉ còn lại (ms). Nơi chạy giữ nhịp khi chiến dịch được
+   * chạy tiếp ngay (sửa chiến dịch: dừng → lưu → chạy tiếp), để người kế tiếp không bị gửi sớm hơn khoảng nghỉ.
+   */
+  paceRemainingMs?: number
 }
 
 type Claimed = Extract<ClaimResponse, { status: 'claimed' }>
@@ -351,6 +361,8 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
   let validated = false
   let prepared = false
   let paceMs = 0
+  /** Phần nghỉ còn lại khi lượt bị dừng giữa khoảng nghỉ (UnitResult.paceRemainingMs; dừng trước khi nghỉ thì là paceMs). */
+  let cutPaceMs = 0
   const heartbeatStop = new AbortController()
   let heartbeat: Promise<void> | null = null
 
@@ -405,7 +417,9 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
         deps.events.trace({ type: 'release_failed', error: errorMessage(err) }) // lease tự hết hạn, pg_cron dọn
       }
     }
-    return { reason, targets, leaseToken, released, ...(detail ? { detail } : {}) }
+    // Dừng trước khi nghỉ (khoảng nghỉ còn nguyên) hoặc giữa lúc nghỉ (phần còn lại).
+    const paceRemainingMs = cutPaceMs > 0 ? cutPaceMs : paceMs
+    return { reason, targets, leaseToken, released, ...(detail ? { detail } : {}), ...(paceRemainingMs > 0 ? { paceRemainingMs } : {}) }
   }
 
   const resultKey = (claim: Claimed, stepKey: string): string => `${cfg.resultKeyPrefix ?? 'v2'}:${claim.targetRunId}:${stepKey}`
@@ -471,7 +485,10 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
 
   const runStep = async (step: EngineStep, ctx: StepContext): Promise<RawOutcome> => {
     try {
-      const raw = await withDeadline(`step:${step.key}`, step.timeoutMs ?? cfg.stepTimeoutMs, unit.signal, s => step.run({ ...ctx, signal: s }))
+      const timeoutMs = step.timeoutMs ?? cfg.stepTimeoutMs
+      const deadlineAt = performance.now() + timeoutMs
+      const raw = await withDeadline(`step:${step.key}`, timeoutMs, unit.signal,
+        s => step.run({ ...ctx, signal: s, remainingMs: () => deadlineAt - performance.now() }))
       return isRawOutcome(raw) ? raw : stepFailure(new Error(`Bước ${step.key} trả kết quả không hợp lệ`), step.delivery)
     } catch (err) {
       return stepFailure(err, step.delivery)
@@ -1034,12 +1051,14 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
             if (!(await deps.clock.sleep(chunk, unit.signal))) break
             left -= chunk
           }
+          cutPaceMs = left > 0 ? left : 0
         } else {
           await deps.clock.sleep(delay, unit.signal)
         }
         continue
       }
 
+      cutPaceMs = 0
       const claimCtx: ClaimContext = {
         staffId: cfg.staffId, accountId: cfg.accountId, campaignId: cfg.campaignId, runnerId: cfg.runnerId,
         runtimeTarget: cfg.runtimeTarget, leaseToken, actions: cfg.actions, ...(cfg.requireAny?.length ? { requireAny: cfg.requireAny } : {}),

@@ -1,0 +1,214 @@
+diff --git a/packages/campaign-engine/src/zalo/media.ts b/packages/campaign-engine/src/zalo/media.ts
+index d8eaa644..42c7e6f2 100644
+--- a/packages/campaign-engine/src/zalo/media.ts
++++ b/packages/campaign-engine/src/zalo/media.ts
+@@ -89,12 +89,14 @@ export interface ZaloSendCall { kind: 'media' | 'text' | 'combined'; stepKey: 's
+  * Thứ tự gửi như dispatchZaloMessage (CS:15555): ≥ 2 tệp → album rồi chữ; 1 tệp + chữ định dạng → chữ rồi tệp; 1 tệp còn lại →
+  * một lần (chữ làm chú thích); không tệp → chỉ chữ. stepKey như bộ chạy cũ của Fly (khoá chống gửi trùng của lệnh giữ nguyên).
+  */
+-export function planZaloSend(input: { fileCount: number; hasText: boolean; formatted: boolean }): { sequence: ZaloSendSequence; calls: ZaloSendCall[] } {
++export function planZaloSend(input: { fileCount: number; hasText: boolean; formatted: boolean; captionable?: boolean }): { sequence: ZaloSendSequence; calls: ZaloSendCall[] } {
+   const media: ZaloSendCall = { kind: 'media', stepKey: 'send_media' }
+   const text: ZaloSendCall = { kind: 'text', stepKey: 'send_content' }
+   if (input.fileCount >= 2) return input.hasText ? { sequence: 'media_then_content', calls: [media, text] } : { sequence: 'media_only', calls: [media] }
+   if (input.fileCount === 1) {
+     if (input.formatted) return input.hasText ? { sequence: 'content_then_media', calls: [text, media] } : { sequence: 'media_only', calls: [media] }
++    // PROTO V6 cách A: tệp không làm chú thích được (video, tệp thường) + chữ thường: tệp trước (không kèm chữ, T7) rồi chữ.
++    if (input.captionable === false && input.hasText) return { sequence: 'media_then_content', calls: [media, text] }
+     return { sequence: input.hasText ? 'combined' : 'media_only', calls: [{ kind: 'combined', stepKey: 'send_combined' }] }
+   }
+   return { sequence: 'content_only', calls: [text] }
+diff --git a/packages/campaign-engine/src/zalo/messagePhone.ts b/packages/campaign-engine/src/zalo/messagePhone.ts
+index 984c781c..76e56b61 100644
+--- a/packages/campaign-engine/src/zalo/messagePhone.ts
++++ b/packages/campaign-engine/src/zalo/messagePhone.ts
+@@ -797,7 +797,10 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
+           return zaloFailure(error, 'before_send', data)
+         }
+       }
+-      const plan = planZaloSend({ fileCount: files.length, hasText: text.trim() !== '', formatted })
++      // PROTO V6A: chỉ ảnh jpg / jpeg / png / webp làm chú thích được (zca-js sendMessage.js:433).
++      const captionable = files.length === 1
++        ? /\.(jpe?g|png|webp)$/i.test(String(files[0]?.name ?? '').split(/[?#]/, 1)[0] ?? '') : undefined
++      const plan = planZaloSend({ fileCount: files.length, hasText: text.trim() !== '', formatted, captionable })
+       if (!text.trim() && files.length === 0) {
+         // zca-js từ chối tin rỗng ("Missing message content") trước khi gọi Zalo; Desktop ghi như lỗi Zalo không mã.
+         return { ok: false, phase: 'before_send', signal: { kind: 'engine', code: 'empty_content', message: 'Nội dung tin nhắn rỗng' }, data }
+diff --git a/src/main/engineAdapters/desktopZaloPort.ts b/src/main/engineAdapters/desktopZaloPort.ts
+index 91c092d5..78e79171 100644
+--- a/src/main/engineAdapters/desktopZaloPort.ts
++++ b/src/main/engineAdapters/desktopZaloPort.ts
+@@ -78,6 +78,15 @@ const LOCAL_LABEL_INPUT = /^(?:UID Zalo không hợp lệ|Tag Zalo không hợp
+ /** zaloRuntimeService.sendMessage (ZR:1900-1903): tài khoản Zalo Web gửi tệp không phải ảnh, ném trước mọi yêu cầu. */
+ const ZALO_WEB_IMAGE_ONLY = 'Zalo Web hiện chỉ hỗ trợ ảnh JPG, JPEG, PNG, WEBP hoặc GIF'
+ function sendFailure(error: unknown): Error {
++  // PROTO V1 / V3: hàng rào media xác nhận chưa có yêu cầu gửi nào tới Zalo (hết hạn hoặc kết nối nghe đóng trong lúc chỉ tải tệp lên):
++  // chưa gửi gì. Xét TRƯỚC mã hàng rào (mã vẫn là campaign_media_timeout cho bộ chạy cũ). Tín hiệu kèm errorCode NET01 vì luật 66
++  // (fly_command / campaign_media_timeout, mọi pha) xếp UNK01.
++  const code = String((error as { code?: unknown } | null)?.code ?? '')
++  if (isCampaignMediaUploadNotSent(error) && code === 'campaign_media_timeout') {
++    const message = error instanceof Error ? error.message : code
++    return new ZaloPortError(message, { code, phase: 'before_send',
++      signal: { kind: 'fly_command', code, errorCode: 'err_network_offline', message } })
++  }
+   // Hàng rào media (CampaignMediaExecution): đã đóng thì chưa gửi gì; quá giờ / phiên dừng thì không rõ đã tới.
+   const fence = mediaFenceError(error)
+   if (fence) return fence
+@@ -216,9 +225,19 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
+       }
+       return files
+     },
+-    sendMedia: async (_ctx, input) =>
++    sendMedia: async (_ctx, input) => {
+       // campaignMedia = true như dispatchZaloMessage: tệp đi qua hàng rào media (huỷ yêu cầu dở khi quá giờ).
+-      send(input.threadId, input.message ?? '', input.files.map(file => String(file.ref)), true, input.threadType),
++      const files = input.files.map(file => String(file.ref))
++      try {
++        return await send(input.threadId, input.message ?? '', files, true, input.threadType)
++      } catch (error) {
++        // PROTO V5: thử lại tại chỗ tối đa 1 lần khi lần đầu chắc chắn chưa gửi gì (T5). Bật bằng biến môi trường của bản thử.
++        const notSent = error instanceof ZaloPortError && error.phase === 'before_send' && error.signal?.kind === 'fly_command'
++        if (!notSent || process.env.PROTO_RETRY_IN_PLACE !== '1') throw error
++        ;(globalThis as { __protoRetries?: number }).__protoRetries = ((globalThis as { __protoRetries?: number }).__protoRetries ?? 0) + 1
++        return await send(input.threadId, input.message ?? '', files, true, input.threadType)
++      }
++    },
+     // Gửi dạng chia sẻ: như processZaloShareMessageBatch, một lệnh mforward cho cả lô (forwardMessageToUsers / Groups, tự cắt 90 giây; người
+     // nhận là chính tài khoản trả 114 tại chỗ). Lỗi cả lệnh là lỗi thao tác gửi; kết quả từng người trả nguyên để lõi chốt.
+     // Theo dõi tương tác: đúng các hàm của bộ chạy cũ (zaloCampaignEngagement): giữ chỗ trước khi gửi (giờ gửi theo đồng hồ DB), giữ
+diff --git a/src/main/services/campaignMediaExecution.ts b/src/main/services/campaignMediaExecution.ts
+index f45d8c00..cf613b33 100644
+--- a/src/main/services/campaignMediaExecution.ts
++++ b/src/main/services/campaignMediaExecution.ts
+@@ -9,8 +9,25 @@ interface MediaExecution {
+   zaloRequestStarted: boolean;
+   /** A file upload failed with a transport error before any other Zalo request started. */
+   uploadFailedBeforeSend: boolean;
++  /** PROTO V3: number of zca-js "file_done" waits of this send still pending. */
++  pendingFileDone: number;
++  /** PROTO V2/V3/V7: counters for the technical record. */
++  earlyFileDoneHits: number;
++  listenerClosedCut: boolean;
+ }
+ 
++/** PROTO V3: the Zalo listener closed while this send waited for "file_done"; nothing was sent yet. */
++export class CampaignMediaListenerClosedError extends Error {
++  public readonly code = CAMPAIGN_MEDIA_TIMEOUT_CODE;
++  public constructor() {
++    super("Kết nối nhận sự kiện của Zalo đã đóng khi đang chờ Zalo xử lý tệp; chưa gửi tin nào cho người nhận này.");
++    this.name = "CampaignMediaListenerClosedError";
++  }
++}
++
++/** PROTO V2: how long an early "file_done" is kept for a later wait of the same fileId (T8). */
++const EARLY_FILE_DONE_TTL_MS = 5 * 60_000;
++
+ /**
+  * Marks the error of a campaign media send whose file upload failed (connection reset, socket closed…) before any other Zalo
+  * request: zca-js only calls the send endpoint after every upload finished, so nothing reached the recipient. The engine v2
+@@ -90,6 +107,12 @@ export class CampaignMediaExecution {
+   private readonly scopeKey = Symbol("campaignMediaExecution");
+   private readonly active = new Set<MediaExecution>();
+   private stopped = false;
++  /** PROTO V2: "file_done" that arrived before zca-js registered its wait, by fileId (single use, T8). */
++  private readonly earlyFileDone = new Map<string, { data: { fileUrl: string; fileId: string }; at: number }>();
++  /** PROTO V2: fileIds whose wait was already served (the listener emits upload_attachment after calling the wait). */
++  private readonly servedFileIds = new Map<string, number>();
++  public earlyFileDoneRecorded = 0;
++  public earlyFileDoneUsed = 0;
+ 
+   public constructor(private readonly fetcher: typeof fetch = globalThis.fetch) {}
+ 
+@@ -132,28 +155,77 @@ export class CampaignMediaExecution {
+       const scope = this.currentScope();
+       if (!scope) return originalSet(key, callback);
+       if (scope.controller.signal.aborted) return callbacks;
++      let waiting = true;
+       const cleanup = () => {
+         if (callbacks.get(key) === guarded) callbacks.delete(key);
+         scope.cleanup.delete(cleanup);
++        if (waiting) { waiting = false; scope.pendingFileDone--; }
+       };
+       const guarded: UploadCallback = (data) => {
+         cleanup();
+         if (scope.controller.signal.aborted) return;
++        this.servedFileIds.set(String(key), Date.now());
+         // Restore only this owner's scope, preserving other owners at invocation.
+         return this.runInScope(scope, () => callback(data));
+       };
+       scope.cleanup.add(cleanup);
++      scope.pendingFileDone++;
+       // Scoped entries live only until completion/deadline, without the SDK's
+       // five-minute timer (which can also delete a later entry for the key).
+       Map.prototype.set.call(callbacks, key, guarded);
++      // PROTO V2: "file_done" of this fileId already arrived (before Zalo's HTTP answer reached us): serve it once.
++      const early = this.takeEarlyFileDone(String(key));
++      if (early) {
++        scope.earlyFileDoneHits++;
++        this.earlyFileDoneUsed++;
++        setImmediate(() => { if (callbacks.get(key) === guarded) callbacks.delete(key); void guarded(early); });
++      }
+       return callbacks;
+     };
+   }
+ 
++  /**
++   * PROTO V2: the listener got "file_done" (upload_attachment). If no wait of this fileId was served, keep it for a later
++   * registration (single use, same API session only, TTL 5 minutes).
++   */
++  public recordFileDone(data: { fileUrl: string; fileId: string }): void {
++    const fileId = String(data?.fileId ?? "");
++    if (!fileId) return;
++    this.prune();
++    if (this.servedFileIds.has(fileId)) { this.servedFileIds.delete(fileId); return; }
++    this.earlyFileDone.set(fileId, { data: { fileUrl: data.fileUrl, fileId }, at: Date.now() });
++    this.earlyFileDoneRecorded++;
++  }
++
++  private takeEarlyFileDone(fileId: string): { fileUrl: string; fileId: string } | null {
++    this.prune();
++    const entry = this.earlyFileDone.get(fileId);
++    if (!entry) return null;
++    this.earlyFileDone.delete(fileId);
++    return entry.data;
++  }
++
++  private prune(): void {
++    const cutoff = Date.now() - EARLY_FILE_DONE_TTL_MS;
++    for (const [key, entry] of this.earlyFileDone) if (entry.at < cutoff) this.earlyFileDone.delete(key);
++    for (const [key, at] of this.servedFileIds) if (at < cutoff) this.servedFileIds.delete(key);
++  }
++
++  /** PROTO V3: the Zalo listener closed. Sends still waiting for "file_done" before any send request are cut as "not sent". */
++  public noteListenerClosed(): void {
++    for (const scope of this.active) {
++      if (scope.pendingFileDone > 0 && !scope.zaloRequestStarted && !scope.controller.signal.aborted) {
++        scope.listenerClosedCut = true;
++        scope.controller.abort(new CampaignMediaListenerClosedError());
++      }
++    }
++  }
++
+   public async run<T>(operation: () => Promise<T>, timeoutMs: number): Promise<T> {
+     if (this.stopped) throw closedError();
+     const scope: MediaExecution = {
+-      controller: new AbortController(), cleanup: new Set(), zaloRequestStarted: false, uploadFailedBeforeSend: false
++      controller: new AbortController(), cleanup: new Set(), zaloRequestStarted: false, uploadFailedBeforeSend: false,
++      pendingFileDone: 0, earlyFileDoneHits: 0, listenerClosedCut: false
+     };
+     this.active.add(scope);
+     const timeout = setTimeout(() => scope.controller.abort(new CampaignMediaTimeoutError(timeoutMs)), timeoutMs);
+@@ -171,6 +243,13 @@ export class CampaignMediaExecution {
+         if (scope.uploadFailedBeforeSend && !scope.zaloRequestStarted && !scope.controller.signal.aborted) {
+           markUploadNotSent(error);
+         }
++        // PROTO V1 / V3: deadline or listener closed while only uploads ran: nothing reached the recipient (T1). The fence is
++        // already aborted (no later request can start, T2); `finally` below removes the waits before the caller sees the error.
++        const reason = scope.controller.signal.aborted ? scope.controller.signal.reason : null;
++        if (!scope.zaloRequestStarted && error === reason &&
++            (reason instanceof CampaignMediaTimeoutError || reason instanceof CampaignMediaListenerClosedError)) {
++          markUploadNotSent(error);
++        }
+         throw error;
+       } finally {
+         clearTimeout(timeout);

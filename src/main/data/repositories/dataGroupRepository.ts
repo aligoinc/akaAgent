@@ -10,10 +10,12 @@ import {
 } from '../../../shared/dataGroupIngestChunks'
 import { isFacebookGroupTarget, normalizeFacebookGroupMetadata } from '../../../shared/facebookGroupExport'
 import type { GroupSharing } from '../../../shared/groupSharing'
+import { dataGroupSyncErrorMessage, isDataGroupSyncRpcMissing } from '../../../shared/dataGroupSync'
 import {
   BindCampaignDataGroupSourceRequest,
   CampaignDataGroupChangePreflight,
   CampaignDataGroupSource,
+  SetCampaignDataGroupSyncRequest,
   CampaignCreationBundle,
   CreateCampaignBundleRequest,
   CreateDataGroupRequest,
@@ -244,6 +246,8 @@ function mapSource(row: DbRow): CampaignDataGroupSource {
     stoppedAt: asNullableString(row.stopped_at),
     stopReason: asNullableString(row.stop_reason),
     lastIngestAt: asNullableString(row.last_ingest_at),
+    syncEndDate: asNullableString(row.sync_end_date),
+    syncOnce: row.sync_once === true,
     createdAt: asNullableString(row.created_at) ?? undefined,
     updatedAt: asNullableString(row.updated_at) ?? undefined
   }
@@ -1081,6 +1085,31 @@ export function reactivateCampaignDataGroupSource(
   requestId: string
 ): Promise<CampaignDataGroupSource> {
   return changeSourceState('aka_agent_reactivate_campaign_data_group_source', campaignId, requestId)
+}
+
+/**
+ * V723: đặt / đổi đồng bộ Nhóm data của chiến dịch (ô "Liên tục đồng bộ data mới từ nhóm" + "Ngày kết thúc đồng bộ").
+ * DB chưa có hàm (chưa apply V723) thì trả null để nơi gọi chạy như trước; lỗi khác ném câu cho khách.
+ */
+export async function setCampaignDataGroupSync(
+  request: SetCampaignDataGroupSyncRequest
+): Promise<CampaignDataGroupSource | null> {
+  const { data, error } = await client().rpc('aka_agent_set_campaign_data_group_sync', {
+    ...identityParams(),
+    p_campaign_id: request.campaignId,
+    p_sync_enabled: request.enabled,
+    p_sync_end_date: request.enabled ? request.endDate : null,
+    p_initial: request.initial,
+    p_request_id: request.requestId
+  })
+  if (error) {
+    const raw = `${error.code || ''} ${error.message || ''}`
+    if (isDataGroupSyncRpcMissing(raw)) return null
+    const message = dataGroupSyncErrorMessage(raw)
+    if (message) throw new Error(message)
+    throwRpcError('Failed to set campaign data group sync', error)
+  }
+  return mapSource(unwrapRpcRow(data))
 }
 
 export interface FinalizeDataGroupCampaignResult {

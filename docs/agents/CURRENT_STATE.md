@@ -1,5 +1,30 @@
 # Trạng thái đã xác nhận — cập nhật 14/11/2026
 
+[V730 XPath mở hội thoại inbox Page](https://github.com/aligoinc/akaAgent/pull/938): **đã apply akachat 15:45:29 VN 07/12/2026** (sổ `20261207084527`, md5 sổ = file `c8194900…`, không apply lại; [biên nhận](../../migrations/snapshots/fb-page-inbox-conversation-xpath-v730/apply-receipt.json)). Element `FbPageInboxConversationResult` (id 1556) = `//*[@data-pagelet='GenericBizInboxThreadListViewBody']//*[@role='presentation']` | XPath V67 (`uiScrollableAreaContent`, giữ cho giao diện cũ): Business Inbox mới đặt mục hội thoại sau khi chọn kết quả tìm trong `GenericBizInboxThreadListViewBody`, XPath V67 khớp 0 phần tử nên block 2885 không mở được hội thoại và ra `wrong_conversation`. Chỉ đổi xpath, block / workflow giữ nguyên. Desktop nạp `auto_elements` một lần cho cả vòng đời app: app đang mở phải thoát và mở lại mới nhận XPath mới. Gỡ: `rollback_v730_facebook_page_inbox_conversation_xpath.sql`.
+
+[V724 sửa làm mới đăng ký máy iPhone nhận thông báo](../NOTIFICATION_CENTER.md#v724--làm-mới-đăng-ký-máy-iphone-không-còn-lỗi-23502-đã-apply-04122026-2030-vn): **đã apply akachat 20:30:19 VN 04/12/2026** (sổ `20261204133019`, md5 sổ = file `c985f513…`, không apply lại; [biên nhận](../../migrations/snapshots/notification-device-reregister-v724/apply-receipt.json)). `register_device` của `private.aka_agent_notification_center` ghi `is_active = NOT coalesce(<điều kiện user_removed>, false)`: máy đang hoạt động (`deactivated_reason` NULL) làm mới tự động không còn lỗi 23502. Luật `user_removed` / `explicit` giữ nguyên.
+
+[V717 chỉ mục cho claim engine v2](../ENGINE_CLAIM_COST_V717.md): **p2 đã apply akachat 17:14:31 VN, p1 17:25:14 VN 04/12/2026** (sổ `20261204101447` / `20261204102532`, md5 sổ = file `6808ff1e…` / `7ade9fc7…`, không apply lại; [biên nhận](../../migrations/snapshots/engine-claim-cost-v717/apply-receipt.json)). `auto_campaign_details` có thêm `idx_campaign_details_account_action_created_v717 (account_id, action_code, created_at)` (câu đếm hạn mức khung giờ của claim và `countLimitDetailsInWindow`); `auto_campaign_input_data` có thêm `idx_campaign_input_data_pending_head_v717 (campaign_id, (id + 0)) WHERE status = 'chờ xử lý' AND COALESCE(is_delete, false) = false` (câu chọn data đầu hàng đợi). Không đổi thân hàm. V722 thay thân claim lúc 17:29:49 VN sau p2 nên mọi phiên đã biên dịch lại claim (không còn phiên giữ kế hoạch cũ). Phần p3 viết thêm chưa từng apply, đã bỏ khỏi repo 04/12.
+
+[V715 bỏ 6 chỉ mục thừa ở bảng gateway chat cũ / CRM](../CHAT_GATEWAY_CRM_REDUNDANT_INDEXES_20261203.md): **đã apply akachat 21:13:03 VN 03/12/2026** (sổ `20261203141303`, md5 sổ = file `e65dd814…`, không apply lại; [biên nhận](../../migrations/snapshots/drop-redundant-gateway-crm-indexes-v715/apply-receipt.json)). `messages` không còn `idx_messages_unique` (chặn trùng bằng `idx_messages_unique_full`) và 3 chỉ mục INVALID; `contacts` không còn `idx_contacts_last_updated_time`; `message_gom` không còn HNSW `idx_message_gom_question_embedding`. Còn giữ, chờ chủ xác nhận: `idx_messages_shop_id`, `idx_messages_customer_id`, `idx_messages_agent_qa_cache_id`, `idx_messages_source`.
+
+[V712 bỏ 3 chỉ mục thừa](../DROP_REDUNDANT_RUN_INDEXES_V712.md): **đã apply akachat 17:54:18 VN 03/12/2026** (sổ `20261203105418`, md5 sổ = file `8b1cbfc0…`, không apply lại; [biên nhận](../../migrations/snapshots/drop-redundant-run-indexes-v712/apply-receipt.json)). `auto_run_steps` chỉ còn `auto_run_steps_pkey` + `idx_run_steps_run`; `auto_campaign_run_events` không còn `idx_campaign_run_events_target_type`. Câu app không đổi kế hoạch; câu tay lọc `node_id` / `block_name` đọc theo `run_id` rồi lọc.
+
+[Desktop + App Server 11.4.0](../audits/akaagent-11.4.0-20261207/README.md): **build 18:14–18:18 VN 07/12/2026** từ `codex/release-11.4.0`
+`456206b9` (nền `dev_3` `ca1fcd3c` sau #945; gồm #924, #925, #933, #934, #939, #941, #943). Chưa phát hành, App Server `acdcf282…` chưa cài VPS.
+Bộ kiểm rút gọn 211 đạt, 4 hỏng đã biết, 4 hỏng giống 11.3.0 (đã giải thích trong biên nhận).
+
+[Desktop + App Server 11.3.0](../audits/akaagent-11.3.0-20261204/README.md): **build 19:13–19:31 VN 04/12/2026** từ `codex/release-11.3.0`
+`81f6a203` (nền `dev_3` `7f97520d` sau #918; gồm #893, #908, #912, #913, #914, #915). **Desktop đã phát hành** (anh tải lên 20:03–20:04 VN,
+feed ba nền tảng 11.3.0, cùng số byte bản build). App Server `603b7d0d…`; VPS khởi động lại 20:00–20:02 VN, chưa xác nhận bản trên VPS.
+Cùng đợt: ChatApi `60d3d23` cả ba nhóm (19:32–19:37 VN), Web `8f8bdce3` (sửa build ở WebApp #377), Chat Web `25b1585` (19:58 VN).
+
+[Desktop + App Server 11.2.0](../audits/akaagent-11.2.0-20261202/README.md): **build 20:10–20:15 VN 02/12/2026** từ `codex/release-11.2.0`
+`05357367` (nền `dev_3` `e27b96b8` sau #886; gồm #877, #878 việc bán hàng hôm nay, #884). **Desktop đã phát hành** (anh tải lên 20:27–20:28 VN,
+feed ba nền tảng 11.2.0, cùng số byte bản build). **App Server 11.2.0 chạy trên VPS từ ~20:24:47 VN** (anh tự cài; kiểm 20:45 VN: 694 lượt engine
+`server`, 0 treo, 0 lỗi 4xx / 5xx), `0bc37b54…`, không phát hành. Cùng đợt: ChatApi `api` `c5d2018` (20:14 VN), Chat Web `29109c6` (20:15 VN).
+V699 chưa apply (App Server đã lên VPS, tới lượt việc bán hàng hôm nay).
+
 [App Server 11.1.1 trên VPS](../audits/akaagent-server-11.1.1-20261202/README.md):
 **Đã build 12:45:54–12:46:43 VN và anh cài lên VPS 103.153.72.222, chạy từ 12:53:16 VN, 02/12/2026** (kiểm 12:55 VN: `version.txt`
 11.1.1, `server.log` đã xoay vòng, `[ServerHealth]` có `dbActive` / `dbQueued`, 0 lỗi 4xx / 5xx theo `edge_logs`). Chỉ App Server

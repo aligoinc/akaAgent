@@ -98,7 +98,9 @@ vì về hàng đợi. Desktop gặp đúng lỗi này và đã sửa ở V576.
 - Gắn tag akaBiz: bộ cũ trên VPS gọi `aka_agent_apply_zalo_server_campaign_tags` (kiểm token của bộ cũ), còn cổng Desktop gọi
   `aka_agent_mutate_contact_tags`. Đã kiểm 26/11: hàm này qua `auto_assert_automation_identity`, mà hàm đó cho service_role qua không cần mật
   khẩu, nên cổng Desktop chạy được trên VPS, không phải sửa. Lưu danh bạ dùng chung hàm với bộ cũ VPS.
-- Nhật ký kết quả: SQLite `userData/local-data/campaign_engine_journal.db` của App Server, phạm vi `nhân viên:tài khoản`. Sửa chú thích "App
+- Nhật ký kết quả: SQLite `userData/local-data/campaign_engine_journal.db` của App Server, phạm vi `nhân viên:tài khoản`. Từ 11.2.1
+  App Server ghi với `synchronous = NORMAL` (`AKA_AGENT_SERVER_JOURNAL_SYNC=full` để trả lại FULL), xem
+  [audit 03/12/2026](audits/app-server-journal-sync-20261203/README.md). Sửa chú thích "App
   Server không chạy engine v2" ở [desktopEngineJournal.ts](../src/main/engineAdapters/desktopEngineJournal.ts).
 - Không đổi: tạm dừng / tiếp tục chiến dịch Server vẫn đi DB trước (`aka_agent_set_zalo_server_campaign_status`), bảo trì đầu ngày
   (`maintainZaloServerCampaignSchedules`), khôi phục phiên, QR, group thời gian thực.

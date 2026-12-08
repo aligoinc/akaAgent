@@ -107,10 +107,17 @@ import { createDataGroupRequestId } from '../DataGroups/dataGroupApi'
 import AddDataToCurrentCampaignModal, { isAddDataSupportedForCampaign } from './AddDataToCurrentCampaignModal'
 import { uidAccountGuardApplies } from '../../../../shared/campaignUidAccountGuard'
 import { checkUidAccountGuard, showUidAccountGuard } from '../../lib/uidAccountGuardPrompt'
+import { DataGroupSyncReopenDialog } from './DataGroupSyncFields'
+
+/**
+ * Việc mở màn của chiến dịch từ panel bên phải: các mục của Chẩn đoán (`DiagnosticAction`, cũng là danh mục AI của Chẩn đoán nên không
+ * thêm mục vào đó) cộng các màn chỉ Hỏi đáp chiến dịch cần (`report`: tab Báo cáo, nút "Xem báo cáo" của đầu ra theo loại câu hỏi).
+ */
+export type CampaignPanelAction = DiagnosticAction | 'report'
 
 export interface CampaignDiagnosticActionRequest {
   campaign: CampaignListItem
-  action: DiagnosticAction
+  action: CampaignPanelAction
   requestId: string
 }
 
@@ -1846,6 +1853,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const campaignDrafts = useCampaignDrafts(isActive)
   const editSession = useCampaignEditSession(isActive)
   const [editingCampaign, setEditingCampaign] = useState<CampaignConfig | null>(null)
+  // Xem chiến dịch / Sửa (tạm dừng lúc lưu): chế độ mở form, dòng báo khi nạp lại, form trước đã tạm dừng chiến dịch chưa.
+  const [campaignFormMode, setCampaignFormMode] = useState<'view' | 'edit'>('edit')
+  const [campaignFormNotice, setCampaignFormNotice] = useState<string | undefined>(undefined)
+  const [campaignFormPausedByForm, setCampaignFormPausedByForm] = useState(false)
+  const [campaignFormKey, setCampaignFormKey] = useState(0)
   const [cloneFromId, setCloneFromId] = useState<number | undefined>(undefined)
   const [campaignFormInitialActionId, setCampaignFormInitialActionId] = useState<string | undefined>(undefined)
   const [campaignFormInitialDetails, setCampaignFormInitialDetails] = useState<Partial<CampaignInputData>[] | undefined>(undefined)
@@ -1881,6 +1893,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [openCampaignActionMenuId, setOpenCampaignActionMenuId] = useState<number | null>(null)
   const [dataGroupSourceStatuses, setDataGroupSourceStatuses] = useState<Record<number, CampaignDataGroupSourceStatus | 'loading' | 'error'>>({})
   const dataGroupSourceTogglePendingRef = useRef<Set<number>>(new Set())
+  // "Nhận data mới trở lại": hỏi ngày kết thúc đồng bộ mới trước khi bật lại (V723).
+  const [dataGroupSyncReopenCampaign, setDataGroupSyncReopenCampaign] = useState<CampaignListItem | null>(null)
   const [relatedAutomations, setRelatedAutomations] = useState<Automation[]>([])
   const [relatedAutomationsLoading, setRelatedAutomationsLoading] = useState(false)
   const [relatedAutomationExecutions, setRelatedAutomationExecutions] = useState<AutomationExecution[]>([])
@@ -2066,7 +2080,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           onDataGroupCampaignRequestHandled?.(request.requestId)
           return
         }
-        void campaignEdit.prepare(campaign.id, editSession.current.signal)
+        // Mở thẳng chế độ sửa, chưa tạm dừng: tạm dừng lúc lưu (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md mục 5.7).
+        void loadCampaignConfig(campaign.id, { force: true })
           .then(config => {
             if (handledNavigationRequestRef.current !== request.requestId) return
             if (!config || editSession.current.signal.aborted) return
@@ -2078,7 +2093,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             setCampaignFormInitialActionId(undefined)
             setCampaignFormInitialDetails(undefined)
             setCampaignFormInitialDataGroup(undefined)
-            setEditingCampaign(config)
+            openCampaignForm(config, 'edit')
             setCloneFromId(undefined)
             setCampaignFormModalZIndex(3800)
             setShowForm(true)
@@ -2730,18 +2745,48 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
   }
 
+  const openCampaignForm = (config: CampaignConfig, mode: 'view' | 'edit', options: { notice?: string; pausedByForm?: boolean } = {}) => {
+    setEditingCampaign(config)
+    setCampaignFormMode(mode)
+    setCampaignFormNotice(options.notice)
+    setCampaignFormPausedByForm(options.pausedByForm === true)
+    setCampaignFormKey(value => value + 1)
+  }
+
+  /** Sửa: đọc cấu hình mới nhất rồi mở form ở chế độ sửa; chiến dịch chỉ tạm dừng lúc lưu (khi có thay đổi). */
   const handleEdit = async (campaign: CampaignListItem, section?: 'schedule') => {
-    const config = await campaignEdit.prepare(campaign.id, editSession.current.signal)
-    if (!config || editSession.current.signal.aborted) return
+    const signal = editSession.current.signal
+    const config = await requireCampaignConfig(campaign)
+    if (!config || signal.aborted) return
+    if (!canEditCampaign(config.status)) {
+      showAlert('Chiến dịch đã đổi trạng thái và không còn có thể chỉnh sửa.', 'info')
+      void loadCampaigns({ silent: true })
+      return
+    }
     setCampaignFormInitialActionId(undefined)
     setCampaignFormInitialDetails(undefined)
-    setEditingCampaign(config)
+    openCampaignForm(config, 'edit')
     setCampaignFormSection(section)
     setCloneFromId(undefined)
     setShowForm(true)
   }
 
-  const handleDiagnosticAction = (campaign: CampaignListItem, action: DiagnosticAction) => {
+  /** Xem chiến dịch: mọi trạng thái, không tạm dừng; trong form có nút "Sửa". */
+  const handleView = async (campaign: CampaignListItem) => {
+    const signal = editSession.current.signal
+    const config = await requireCampaignConfig(campaign)
+    if (!config || signal.aborted) return
+    setCampaignFormInitialActionId(undefined)
+    setCampaignFormInitialDetails(undefined)
+    openCampaignForm(config, 'view')
+    setCampaignFormSection(undefined)
+    setCloneFromId(undefined)
+    setShowForm(true)
+  }
+
+  const handleDiagnosticAction = (campaign: CampaignListItem, action: CampaignPanelAction) => {
+    // Cùng cách mở tab Báo cáo của menu chiến dịch: tăng revision để tab đọc lại số liệu mới.
+    if (action === 'report') { setReportOpenRevision(value => value + 1); openCampaignDetailTab(campaign, 'report'); return }
     const account = accounts.find(item => item.id === campaign.accountId)
     if (action === 'schedule') { void handleEdit(campaign, 'schedule'); return }
     if (action === 'limits') { void handleOpenLimitUpdate(campaign); return }
@@ -3190,15 +3235,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           return
         }
         const reactivateBlockReason = getCampaignDataGroupReactivateBlockReason(campaign)
-        if (reactivateBlockReason) {
-          setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: source.status }))
-          return
-        }
-        const updated = await window.electronAPI.reactivateCampaignDataGroupSource(
-          campaign.id,
-          createDataGroupRequestId()
-        )
-        setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: updated.status }))
+        setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: source.status }))
+        if (!reactivateBlockReason) setDataGroupSyncReopenCampaign(campaign)
+        return
       } else {
         if (source.status === 'stopped') {
           setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: source.status }))
@@ -3223,6 +3262,33 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         return next
       })
       showAlert(formatIpcErrorMessage(err, 'Không thể thay đổi trạng thái nhận data của chiến dịch.'), 'error')
+    } finally {
+      dataGroupSourceTogglePendingRef.current.delete(campaign.id)
+    }
+  }
+
+  const confirmDataGroupSyncReopen = async (campaign: CampaignListItem, endDate: string) => {
+    if (dataGroupSourceTogglePendingRef.current.has(campaign.id)) return
+    dataGroupSourceTogglePendingRef.current.add(campaign.id)
+    try {
+      const requestId = createDataGroupRequestId()
+      // DB chưa có V723 thì bật lại như trước (không có ngày kết thúc đồng bộ).
+      const updated = await window.electronAPI.setCampaignDataGroupSync({
+        campaignId: campaign.id,
+        enabled: true,
+        endDate,
+        initial: false,
+        requestId
+      }) ?? await window.electronAPI.reactivateCampaignDataGroupSource(campaign.id, requestId)
+      setDataGroupSourceStatuses(prev => ({ ...prev, [campaign.id]: updated.status }))
+      setDataGroupSyncReopenCampaign(null)
+      try {
+        await loadCampaigns()
+      } catch (refreshError) {
+        console.warn('Không thể làm mới danh sách chiến dịch sau khi đổi trạng thái nguồn Nhóm data:', refreshError)
+      }
+    } catch (err) {
+      throw new Error(formatIpcErrorMessage(err, 'Không thể thay đổi trạng thái nhận data của chiến dịch.'))
     } finally {
       dataGroupSourceTogglePendingRef.current.delete(campaign.id)
     }
@@ -5477,8 +5543,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   return (
     <div className="campaign-panel" style={{ display: 'flex', flexDirection: 'column' }}>
+      {dataGroupSyncReopenCampaign && (
+        <DataGroupSyncReopenDialog
+          key={dataGroupSyncReopenCampaign.id}
+          scheduleType={dataGroupSyncReopenCampaign.scheduleType || 'daily'}
+          scheduleEndDate={dataGroupSyncReopenCampaign.scheduleEndDate}
+          onCancel={() => setDataGroupSyncReopenCampaign(null)}
+          onConfirm={endDate => confirmDataGroupSyncReopen(dataGroupSyncReopenCampaign, endDate)}
+        />
+      )}
       {aiChatStart && <AiChatStartModal key={`${aiChatStart.campaign.id}:${aiChatStart.project.id}`} project={aiChatStart.project}
-        campaign={{ id: aiChatStart.campaign.id, name: aiChatStart.campaign.name, accountName: aiChatStart.campaign.accountName }}
+        campaign={{ id: aiChatStart.campaign.id, name: aiChatStart.campaign.name, accountName: aiChatStart.campaign.accountName, status: aiChatStart.campaign.status }}
         onClose={() => setAiChatStart(null)} onOpened={snapshot => handleAiChatOpened(aiChatStart.campaign, snapshot)} />}
       {viewingRelatedAutomation && createPortal(
         <div
@@ -5868,7 +5943,12 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           account={randomPlanAccount} onClose={() => setRandomPlanAccountId(null)} />}
         {showForm && (
           <CampaignFormModal
+            key={campaignFormKey}
             initialSection={campaignFormSection}
+            initialMode={editingCampaign?.id && !cloneFromId ? campaignFormMode : 'edit'}
+            initialNotice={campaignFormNotice}
+            initialPausedByForm={campaignFormPausedByForm}
+            onReloadCampaign={(config, options) => openCampaignForm(config, options.mode, options)}
             campaign={editingCampaign}
             cloneFromId={cloneFromId}
             lockedActionId={campaignFormInitialActionId}
@@ -5884,6 +5964,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               onDiagnosticsChanged?.()
               campaignDrafts.refresh()
               setEditingCampaign(null)
+              setCampaignFormMode('edit')
+              setCampaignFormNotice(undefined)
+              setCampaignFormPausedByForm(false)
               setCloneFromId(undefined)
               setCampaignFormInitialActionId(undefined)
               setCampaignFormInitialDetails(undefined)
@@ -6192,6 +6275,19 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             {(canPauseCampaign(campaign.status) || canResumeCampaign(campaign.status)) && (
                               <div className="campaign-action-menu-separator" />
                             )}
+                            <button
+                              type="button"
+                              className="campaign-action-menu-item"
+                              onClick={() => {
+                                setOpenCampaignActionMenuId(null)
+                                void handleView(campaign)
+                              }}
+                              title="Xem chiến dịch"
+                              role="menuitem"
+                            >
+                              <Eye size={14} />
+                              <span>Xem chiến dịch</span>
+                            </button>
                             <button
                               type="button"
                               className="campaign-action-menu-item"

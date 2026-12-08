@@ -7,6 +7,7 @@ import { chooseRandomRound, isAiRandomConfig, randomRemaining, type FacebookRand
 import { cancelFacebookRandomAi, ensureFacebookRandomAiPlan } from './facebookRandomAiService'
 import { getPendingCampaignsForRandomAi } from '../data/repositories/campaignRepository'
 import { actionResultSignature, parseActionResultOutput } from '../../shared/actionResultSession'
+import { resolveLegacyPagePostWorkflow } from '../../shared/facebookPagePost'
 import { beginActionResultRun, beginActionResultUnit, endActionResultRun, withActionResultRunContext, managedTargetEffects, managesActionResult, finishActionResultUnit, ActionResultBoundary } from './actionResultRuntime'
 import { ResultContractError } from '../../shared/actionStatusPolicy'
 import { takeCampaignContentIndex } from '../data/repositories/campaignContentRepository'
@@ -14,7 +15,8 @@ import type { CampaignContentVariant, PreparedCampaignContent } from '../../shar
 import { plainTextToFormattedContent } from '../../shared/formattedContent'
 import type { CampaignContentPreparationOptions } from '../v2/runtime/blockHelpers'
 import { prepareCampaignContent } from '../../shared/campaignContentPreparation'
-import { renderCampaignTemplateText } from '../../shared/campaignContentTemplate'
+import { fillCampaignNameTokens, renderCampaignTemplateText, type CampaignNameSource } from '../../shared/campaignContentTemplate'
+import { splitPersonName } from '../../shared/personName'
 import { CAMPAIGN_MEDIA_TIMEOUT_CODE } from './campaignMediaExecution'
 import { stageCampaignEngagementSource, beginCampaignEngagementSend, abandonCampaignEngagementSend, type EngagementSendContext } from './zaloCampaignEngagement'
 import { browserRunLimitWaitNote } from '../../shared/browserRunLimits'
@@ -1030,6 +1032,11 @@ function isSchedulerConnectivityError(error: unknown): boolean {
  * with internal ifElse on extraSettings flags). Scheduler only orchestrates
  * scheduling, rate limits, and per-milestone logging.
  */
+/** Nguồn tên cho biến Tên / Họ / Tên đệm (như zaloNameSource của lõi engine). */
+function zaloCampaignNameSource(actionId: string): CampaignNameSource {
+  return actionId === 'zalo_message_phone' ? 'input_first' : 'target_first'
+}
+
 export class CampaignScheduler {
   private supabase: SupabaseService
   private webviewRegistry: WebviewRegistry
@@ -1075,6 +1082,8 @@ export class CampaignScheduler {
   private engineObservations = new Map<number, EngineClaimObservation>()
   /** Tài khoản "đang chạy" không do máy này → mốc (đồng hồ đơn điệu) được hỏi DB lại bằng lượt engine (staleRunningAccount.ts). */
   private readonly engineStaleStatusProbes = new Map<number, number>()
+  /** Chiến dịch → mốc (đồng hồ đơn điệu) hết phần nghỉ bị lệnh dừng cắt ngang (enginePaceHeld). */
+  private readonly enginePaceHolds = new Map<number, number>()
   private loggedNewsfeedMilestoneKeys = new Set<string>()
   private explicitMilestoneWrites = new Map<number, Map<string, {
     signature: string; write: Promise<CampaignDetail | null>; helperDetail?: ZaloActionDetailOutput | null
@@ -2362,7 +2371,7 @@ export class CampaignScheduler {
       // Khách bỏ tích giữa chừng thì chiến dịch về hàng đợi chính ở lượt quét sau.
       if (!current || current.parallelRunEnabled !== true || current.status !== 'chờ xử lý' || current.isDelete
         || this.isRealtimeCampaignDisabledForRuntime(account, current) || !this.isWithinCampaignDispatchSchedule(current, businessNow)
-        || !engineRunner.support(account, current).ok) continue
+        || !engineRunner.support(account, current).ok || this.enginePaceHeld(current.id)) continue
       const entry = this.activeLaneRuns.get(key)
       if (entry) entry.campaignId = current.id
       let result: Awaited<ReturnType<DesktopEngineRunner['run']>> = null
@@ -2625,6 +2634,7 @@ export class CampaignScheduler {
       // Tài khoản Website (quét data website, V618) không có bộ cũ: không chạy được bằng engine v2 thì bỏ qua, không gọi executeCampaign.
       if (isWebAccountPlatform(account.flatformType) && !(this.engineRunner && engineSupport?.ok)) continue
       if (this.engineRunner && engineSupport?.ok) {
+        if (this.enginePaceHeld(currentCampaign.id)) continue
         this.runtimeCampaignByAccount.set(account.id, currentCampaign.id)
         let engineResult: Awaited<ReturnType<DesktopEngineRunner['run']>> = null
         try {
@@ -4225,7 +4235,22 @@ export class CampaignScheduler {
   }
 
   /** Nhớ (RAM) lần nhận lượt gần nhất mà chiến dịch vẫn phải chờ, để nút "Lý do đang chờ" / tab Chẩn đoán giải thích (R17). */
-  private observeEngineResult(account: AutoAccount, campaign: Campaign, result: { reason: string; detail?: Record<string, unknown> }): void {
+  /**
+   * Sửa chiến dịch đang chạy (dừng → lưu → chạy tiếp, docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md mục 5.6): lệnh dừng cắt khoảng nghỉ giữa hai
+   * data. Lượt trước dừng giữa khoảng nghỉ thì chưa nhận lượt mới tới hết phần nghỉ còn lại, để người kế tiếp không bị gửi sớm. Chỉ trong RAM.
+   */
+  private enginePaceHeld(campaignId: number): boolean {
+    const until = this.enginePaceHolds.get(campaignId)
+    if (until === undefined) return false
+    if (monotonicNow() < until) return true
+    this.enginePaceHolds.delete(campaignId)
+    return false
+  }
+
+  private observeEngineResult(account: AutoAccount, campaign: Campaign, result: { reason: string; detail?: Record<string, unknown>; paceRemainingMs?: number }): void {
+    if (typeof result.paceRemainingMs === 'number' && result.paceRemainingMs > 0) {
+      this.enginePaceHolds.set(campaign.id, monotonicNow() + result.paceRemainingMs)
+    }
     if (!isEngineWaitingReason(result.reason)) {
       this.engineObservations.delete(campaign.id)
       return
@@ -4551,7 +4576,7 @@ export class CampaignScheduler {
         return
       }
 
-      const workflowSelection = this.resolveCampaignWorkflow(action)
+      const workflowSelection = await this.selectLegacyRunWorkflow(campaign, action)
       if (!workflowSelection.workflowId) {
         await this.releaseClaimedCampaignPreflight(account, campaign, workflowSelection.missingNote)
         return
@@ -10654,6 +10679,10 @@ export class CampaignScheduler {
 
     const profiles: ZaloFriendMaterializedProfile[] = []
     const seen = new Set<string>()
+    // V729: bạn bè tài khoản đang chặn không vào chiến dịch khi ô "Không gửi tin đến Zalo đã bị tài khoản chặn" còn tích
+    // (thiếu khoá = tích); vẫn lưu danh bạ để giữ cờ chặn mới nhất. Như lõi engine (materialize.ts).
+    const skipBlocked = campaign.extraSettings?.zaloSkipBlockedByAccount !== false
+    const blocked = new Map<string, ZaloFriendMaterializedProfile>()
     let page = 1
     while (true) {
       this.throwIfZaloRuntimeStopping(campaign.id)
@@ -10670,8 +10699,14 @@ export class CampaignScheduler {
         const profile = this.normalizeZaloFriendProfile(row)
         if (!profile) continue
         const key = this.normalizeUidForCompare(profile.uid)
-        if (!key || seen.has(key)) continue
+        if (!key) continue
         if (allowedUidKeys && !allowedUidKeys.has(key)) continue
+        // Xét cờ chặn cả ở dòng trùng người: một dòng có cờ chặn là coi như đang chặn.
+        if (skipBlocked && (profile.raw.isBlocked === true || Number(profile.raw.isBlocked) === 1)) {
+          if (!blocked.has(key)) blocked.set(key, profile)
+          continue
+        }
+        if (seen.has(key)) continue
         seen.add(key)
         profiles.push(profile)
       }
@@ -10682,11 +10717,16 @@ export class CampaignScheduler {
       }
     }
 
+    if (blocked.size > 0) {
+      const kept = profiles.filter(profile => !blocked.has(this.normalizeUidForCompare(profile.uid)))
+      profiles.splice(0, profiles.length, ...kept)
+    }
     this.throwIfZaloRuntimeStopping(campaign.id)
     await this.upsertZaloApiUserContacts(
-      profiles.map(profile => this.mapZaloApiRawUserContact(account.id, profile.raw, campaign.actionId))
+      [...profiles, ...blocked.values()].map(profile => this.mapZaloApiRawUserContact(account.id, profile.raw, campaign.actionId))
     )
 
+    if (blocked.size > 0) await this.logCampaignProgress(campaign, `ℹ️ Bỏ qua ${blocked.size} bạn bè tài khoản đã chặn`)
     if (profiles.length > 0) {
       this.throwIfZaloRuntimeStopping(campaign.id)
       await this.createMaterializedCampaignInputDataBatch(
@@ -11084,6 +11124,24 @@ export class CampaignScheduler {
         ? 'Loại chiến dịch chưa được liên kết workflow test'
         : 'Loại chiến dịch chưa được liên kết workflow'
     }
+  }
+
+  /**
+   * Workflow của một lượt bộ chạy cũ. Đăng fanpage bằng API (tài khoản bật "Chạy ngẫu nhiên" là trường hợp còn chạy bộ cũ) dùng bản "[engine]"
+   * của workflow: bản chép 1:1, chỉ khác block "[engine] fb_page_post_api" (dùng lại mã Business, báo "Nick không quản lý Page", ảnh lỗi mạng trước
+   * bước đăng bài về hàng đợi). Làm 04/12/2026 cho video; anh bỏ video 07/12/2026 nhưng giữ việc mượn này. Chỉ khi engine Facebook đang bật cho
+   * phiên này: tắt khẩn cấp engine thì bộ chạy cũ về hẳn block cũ. Chưa đọc được danh mục engine thì chạy workflow cũ.
+   */
+  private async selectLegacyRunWorkflow(campaign: Campaign, action: CampaignAction): Promise<{ workflowId?: number; missingNote: string }> {
+    const selection = this.resolveCampaignWorkflow(action)
+    if (campaign.actionId !== PAGE_POST_ACTION_ID || !selection.workflowId || getCurrentUser()?.facebookEngineV2 !== true) return selection
+    const engineCopy = (await loadFacebookEngineCatalog().catch(() => null))?.workflows.get(PAGE_POST_ACTION_ID)
+    const resolved = resolveLegacyPagePostWorkflow({
+      actionId: campaign.actionId, pagePostMode: campaign.extraSettings?.pagePostMode,
+      useTestWorkflow: getCurrentUser()?.useTestWorkflow === true,
+      legacyWorkflowId: selection.workflowId, engineWorkflowId: engineCopy?.workflowId
+    })
+    return { ...selection, workflowId: resolved.workflowId }
   }
 
   private getAccountActionName(actionCode: string): string {
@@ -16183,7 +16241,9 @@ export class CampaignScheduler {
       mergedInputData,
       target as ZaloResolvedTarget | null,
       false,
-      businessNow
+      businessNow,
+      undefined,
+      'input_first'
     )
     return this.renderExternalSmsLegacyTokens(rendered, mergedInputData, target)
   }
@@ -17678,15 +17738,16 @@ export class CampaignScheduler {
     target?: ZaloResolvedTarget | null,
     formatted = false,
     businessNow?: Date,
-    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState }
+    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState },
+    nameSource?: CampaignNameSource
   ): string {
     if (formatted) {
       return transformFormattedContentText(
         template,
-        text => this.renderZaloTemplateText(text, inputData, target, businessNow, optOut)
+        text => this.renderZaloTemplateText(text, inputData, target, businessNow, optOut, nameSource)
       )
     }
-    return this.renderZaloTemplateText(template, inputData, target, businessNow, optOut)
+    return this.renderZaloTemplateText(template, inputData, target, businessNow, optOut, nameSource)
   }
 
   private renderZaloTemplateText(
@@ -17694,12 +17755,15 @@ export class CampaignScheduler {
     inputData: Record<string, unknown> | undefined,
     target?: ZaloResolvedTarget | null,
     businessNow?: Date,
-    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState }
+    optOut?: { linkId: string | null; enabled: boolean; state: StopMessagesRenderState },
+    nameSource?: CampaignNameSource
   ): string {
     return renderCampaignTemplateText(template, inputData, target, businessNow, {
       spin: text => this.renderSpinContent(text),
       phone: (...values) => this.firstNormalizedVietnamMobilePhone(...values),
-      ...(optOut ? { afterSpin: (text: string) => replaceStopMessagesLink(text, optOut.linkId, optOut.enabled, optOut.state) } : {})
+      ...(optOut ? { afterSpin: (text: string) => replaceStopMessagesLink(text, optOut.linkId, optOut.enabled, optOut.state) } : {}),
+      // Biến Tên / Họ / Tên đệm: theo SĐT lấy tên trong file trước, theo UID lấy tên Zalo trước (docs/NAME_PERSONALIZATION_PLAN.md mục 2.2).
+      ...(nameSource ? { nameSource } : {})
     })
   }
 
@@ -17738,7 +17802,8 @@ export class CampaignScheduler {
       campaign.extraSettings?.zaloOptOutLinkEnabled === true &&
       campaign.extraSettings?.zaloMessageSendMode !== ZALO_MESSAGE_SEND_MODE_SHARE
     const state: StopMessagesRenderState = { hasToken: false }
-    const rendered = this.renderZaloTemplate(rawMessage, inputData, target, formatted, businessNow, { linkId, enabled, state })
+    const rendered = this.renderZaloTemplate(rawMessage, inputData, target, formatted, businessNow, { linkId, enabled, state },
+      zaloCampaignNameSource(campaign.actionId))
     const message = appendStopMessagesFooter(
       formatted ? convertHtmlToZaloMessage(rendered) : rendered, linkId, enabled, state.hasToken
     )
@@ -18719,7 +18784,7 @@ export class CampaignScheduler {
     const actionCode = 'zalo_add_friend'
     const actionName = 'Kết bạn'
     const prepareMessage = async (raw: string): Promise<string> => this.renderZaloTemplate(
-      raw, options.inputData, target, false, await this.getTemplateBusinessNow(raw)
+      raw, options.inputData, target, false, await this.getTemplateBusinessNow(raw), undefined, zaloCampaignNameSource(campaign.actionId)
     ).slice(0, 150)
     const message = this.campaignContentPreparationRuns.has(campaign.id)
       ? (await this.prepareSelectedCampaignContent(account, campaign, actionCode, Number(options.inputData?.id) || null,
@@ -19002,7 +19067,9 @@ export class CampaignScheduler {
       options.inputData,
       target,
       false,
-      businessNow
+      businessNow,
+      undefined,
+      zaloCampaignNameSource(campaign.actionId)
     ).trim()
     if (!alias) {
       return {
@@ -20066,12 +20133,14 @@ export class CampaignScheduler {
           /\[content\]/i.test(prompt) ? prompt.replace(/\[content\]/gi, source) : `${prompt}\nNội dung: ${source}`)
       }
       let name = String(options.recipientName || detail?.name || '').trim()
-      if (!name && options.resolveFullNameFromPage && page && /#\{\s*FULL_NAME\s*\}/i.test(variant.content)) {
+      if (!name && options.resolveFullNameFromPage && page && /#\{\s*(FULL_NAME|FIRST_NAME|LAST_NAME|MIDDLE_NAME)\s*\}/i.test(variant.content)) {
         const xpath = "//*[contains(@class,'xxymvpz x1dyh7pn')]"
         if (await page.waitForSelector(xpath, { timeout: 3000 }).catch(() => false)) name = String(await page.getText(xpath).catch(() => '')).trim()
       }
-      const render = (text: string): string => this.renderSpinContent(text)
-        .replace(/#\{\s*FULL_NAME\s*\}/gi, () => name)
+      // Tên / Họ / Tên đệm tách từ cùng tên như #{FULL_NAME} (docs/NAME_PERSONALIZATION_PLAN.md).
+      const nameParts = splitPersonName(name)
+      const render = (text: string): string => fillCampaignNameTokens(this.renderSpinContent(text)
+        .replace(/#\{\s*FULL_NAME\s*\}/gi, () => name), nameParts, { loose: true })
         .replace(/#\{\s*(TODAY|TOMORROW|YESTERDAY)\s*(?:\(\s*(DD\/MM\/YYYY|MM\/DD\/YYYY)\s*\))?\s*\}/gi,
           (_match, key, format) => {
             const date = new Date()

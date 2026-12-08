@@ -20,6 +20,7 @@ import {
   parseNotificationReadResult,
   parseNotificationSettings
 } from '../../../shared/notificationCenter'
+import type { NotificationEventPayload } from '../../../shared/notificationEvents'
 import { getCurrentUser, getCurrentUserCredentials, requireCurrentUser, requireCurrentUserCredentials } from '../currentUser'
 import { getSupabaseClient } from '../supabaseClient'
 
@@ -165,4 +166,53 @@ export async function unregisterNotificationDevice(deviceId: number): Promise<No
   const data = await callNotificationCenter('unregister_device', { deviceId })
   if (!isRecord(data) || data.ok !== true) throw new NotificationCenterError(NOTIFICATION_CENTER_UNAVAILABLE)
   return { ok: true, updated: typeof data.updated === 'number' ? data.updated : 0 }
+}
+
+// ── Tương tác của khách với thông báo (V728, aka_agent_notification_event_desktop) ──────────────────────────────
+// Việc phụ cho trang nội bộ "aka noti app": không ném lỗi, không báo khách. DB chưa có V728 (PGRST202 / 42883) thì
+// ngừng gọi 30 phút để không thêm lượt hỏng; lỗi khác chỉ ghi một dòng cảnh báo mỗi 10 phút.
+const EVENT_RPC_TIMEOUT_MS = 5_000
+const EVENT_NOT_READY_PAUSE_MS = 30 * 60_000
+const EVENT_WARN_INTERVAL_MS = 10 * 60_000
+let eventsPausedUntil = 0
+let lastEventWarnAt = 0
+
+export function resetNotificationEventStateForTest(): void {
+  eventsPausedUntil = 0
+  lastEventWarnAt = 0
+}
+
+/** Trả số dòng đã ghi, hoặc null khi bỏ qua / lỗi. Không bao giờ ném lỗi. */
+export async function recordNotificationEvent(payload: NotificationEventPayload, clientVersion?: string | null,
+  now: () => number = Date.now): Promise<number | null> {
+  if (now() < eventsPausedUntil) return null
+  const user = getCurrentUser()
+  const credentials = getCurrentUserCredentials()
+  if (!user?.staffId || !user.organizationId || !credentials) return null
+  const body: Record<string, unknown> = { ...payload }
+  if (clientVersion) body.clientVersion = String(clientVersion).slice(0, 40)
+  try {
+    const { data, error } = await getSupabaseClient().rpc('aka_agent_notification_event_desktop', {
+      p_staff_id: user.staffId,
+      p_organization_id: user.organizationId,
+      p_auth_username: credentials.username,
+      p_auth_password: credentials.password,
+      p_payload: body
+    }).abortSignal(AbortSignal.timeout(EVENT_RPC_TIMEOUT_MS))
+    if (error) {
+      const sqlState = typeof error.code === 'string' ? error.code : ''
+      if (sqlState === 'PGRST202' || sqlState === '42883') {
+        eventsPausedUntil = now() + EVENT_NOT_READY_PAUSE_MS
+        return null
+      }
+      if (now() - lastEventWarnAt >= EVENT_WARN_INTERVAL_MS) {
+        lastEventWarnAt = now()
+        console.warn(`[notification-center] event ${payload.event} failed${sqlState ? ` (${sqlState})` : ''}`)
+      }
+      return null
+    }
+    return isRecord(data) && typeof data.recorded === 'number' ? data.recorded : 0
+  } catch {
+    return null
+  }
 }

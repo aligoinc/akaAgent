@@ -1,0 +1,30 @@
+{
+  "migration": "migration_v709_engine_facebook_page_inbox_search_check",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "\"ok làm phần 1 + A đi\" rồi \"PR và apply\" (03/12/2026; câu 26488 của hộp thư lỗi, FB23 hộp thư Page)",
+  "pull_request": "https://github.com/aligoinc/akaAgent/pull/892 (dev_3, chưa merge lúc apply)",
+  "applied_at_vn": "2026-12-03 09:50:45",
+  "ledger_version": "20261203025044",
+  "how": "node scripts/make-migration-ledger-apply.cjs (dòng sổ ghi trong cùng giao dịch) rồi supabase db query --linked --workdir <repo chính> -f <file bọc>; rc 0",
+  "file_md5": "07d6b9ec874b7a0bd406e2f7ef181c34",
+  "ledger_statements_md5": "07d6b9ec874b7a0bd406e2f7ef181c34",
+  "preflight_live_09_50_16": {
+    "ledger_v709_rows": 0,
+    "max_migration": "migration_v708_engine_share_batch_limit_overflow",
+    "block_2885_md5": "060031f3fb3c622b00db614169865a56",
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "step_20": { "reviewed_code_md5": "060031f3fb3c622b00db614169865a56", "commit_level": 1, "rows_of_block_2885": 1 },
+    "block_copies_source": 2679
+  },
+  "postflight_live": {
+    "block_2885_md5": "5ac23fa6ab126fd5a3aa651255a73a44",
+    "block_2885_updated_at_vn": "2026-12-03 09:50:45.359",
+    "step_20_reviewed_code_md5": "5ac23fa6ab126fd5a3aa651255a73a44",
+    "legacy_block_2679_md5_unchanged": "86217720edd3c1c04495c7c061d26bea"
+  },
+  "schema_reload": "không (chỉ dữ liệu)",
+  "edge_logs_02_47_02_56_utc": "0 lỗi 503; 1 lỗi 500 lúc 02:50:37 UTC (rpc/aka_agent_list_contact_datasets hết giờ 3 giây, 8 giây trước lúc apply, không liên quan); p50 46–47 ms",
+  "baseline_before": "FB23 tổ chức 441: 22–29/11 1.500 / 8.863 lượt nhắn inbox Page (16,9%), 30/11–03/12 1.525 / 8.926 (17,1%); 24 giờ tới 09:3x VN 03/12: 597 lượt FB23 (441: 589), chưa lượt nào có searchCheck",
+  "read_results": "scripts/engine-v2-facebook/v709-search-check-report.sql (chỉ đọc)",
+  "rollback": "migrations/rollback_v709_engine_facebook_page_inbox_search_check.sql (chỉ chạy khi block 2885 còn đúng bản V709)"
+}

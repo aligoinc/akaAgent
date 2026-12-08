@@ -94,6 +94,18 @@ For Chat, `campaign_label_membership` and `apply_label.labelContextId` use the s
 
 DB facts use canonical Chat akaBiz membership when a conversation exists, including authoritative empty sets; otherwise they use the existing scoped contact fallback. Delivery facts share the extracted existing cooldown history query, same successful statuses, same account, existing UID/phone key normalization and Vietnam calendar dates. No history table, pool, connection source, cron or polling was added.
 
+## Friend-request direction — source change 04/12/2026
+
+`getFriendRequestStatus` describes the looked-up person, not the account: `is_requested = 1` means the account already invited that person, `is_requesting = 1` means that person is inviting the account. Evidence (production 03/12/2026): the account sent a request at 10:41, the customer never sent one back, and the lookup at 15:33 returned `is_requested = 1`. Chat API read-only samples (about 8,000 friend events) agree.
+
+Before this change `readFriendship` mapped the two flags the other way round, so the value `request_sent` ("đã được gửi lời mời kết bạn") never matched people the account had already invited and matched people who were inviting the account instead. Production at the time: 3 exclusion groups use `request_sent`; `friend`, `stranger` and empty groups are unaffected.
+
+- `readFriendship` (`src/shared/campaignSendExclusion.ts` and the engine copy `packages/campaign-engine/src/zalo/sendExclusionRules.ts`, byte-identical to akaAgentChatApi) now returns `request_sent` for `is_requested` and `request_received` for `is_requesting`. No other rule, operator, request or timeout changed.
+- akaChat phone lookup on Desktop-run Zalo accounts (`find_user` in `zaloLocalChatSyncService`) had the same reversal: after the account sent a request, Chat showed "Đã nhận lời mời" with an accept button. It now builds the result with `zaloLookupFriendship` (`src/shared/zaloLookupFriendship.ts`), the Desktop counterpart of Chat API `friendshipFromRequestStatus`. `ZaloFriendRequestStatus` in `zaloRuntimeService` keeps Zalo's own flag names.
+- Chat API receives the engine file through `scripts/sync-campaign-engine.cjs`; its own copy `packages/runtime-protocol/src/campaignSendExclusion.ts` is changed in the same Chat API commit.
+- Verification: `node scripts/send-exclusion-smoke-test.cjs` (parity with Chat API plus both directions, nested profile, string flags, friend wins), `node scripts/zalo-lookup-friendship-smoke.cjs` (7 groups), `node scripts/campaign-engine-boundary-check.cjs`, `campaign-outcome-engine-v504-smoke.cjs`, both typechecks. The engine scenario port now simulates an invited person with `is_requested`.
+- Not released: Desktop / App Server need a build, Chat API needs a deploy of `worker` and `zalo_runtime`. Until then the old mapping keeps running.
+
 ## Verification
 
 - `node scripts/run-send-exclusion-db-smoke.cjs`: isolated PGlite transaction/rollback, source checksums, actual-role permissions, wrong staff/account, revision conflicts, pair/options/cardinality, 1,005 UIDs, account-isolated snapshots after backup group/list deletion, full-map save validation, missing/current-account invalid configuration, runtime claim token and pause CAS, extension by DB rows, in-use definition guards, deactivation, unchanged helpers, cooldown comparison against captured live function at Vietnam day boundaries.

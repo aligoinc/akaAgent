@@ -7,6 +7,9 @@ import type { ContentTemplateChannelName, DataGroupCampaignNavigationRequest } f
 import type { CampaignAssistantMode, CampaignAssistantOpenRequest } from '../../../shared/campaignSupport'
 import { useAiChatAgents, useAiChatAttention } from '../components/AiChat/aiChatStore'
 import { useAuthStore } from '../stores/authStore'
+import { useUpgradePortalStore } from '../stores/upgradePortalStore'
+import type { AiChatGuidePage } from '../../../shared/aiChatGuide'
+import type { CampaignListItem } from '../../../shared/types'
 
 interface CampaignPageProps {
   isActive: boolean
@@ -17,9 +20,11 @@ interface CampaignPageProps {
   onOpenContentTemplates?: (initialChannel?: ContentTemplateChannelName) => void
   dataGroupCampaignRequest?: DataGroupCampaignNavigationRequest | null
   onDataGroupCampaignRequestHandled?: (requestId: number) => void
+  /** Mở hộp Nhóm data hoặc Quét data (nút "Mở trang" của Hỏi đáp chiến dịch). */
+  onOpenDataPage?: (page: 'dataGroups' | 'dataScan') => void
 }
 
-export default function CampaignPage({ isActive, accountOpenRequest, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled }: CampaignPageProps) {
+export default function CampaignPage({ isActive, accountOpenRequest, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, onOpenDataPage }: CampaignPageProps) {
   const [panelWidths, setPanelWidths] = useState([250, -1, 300]) // accountW, auto, logW
   const [filterAccountId, setFilterAccountId] = useState<number | null>(null)
   const [editAccountRequest, setEditAccountRequest] = useState<{ accountId: number; requestId: number } | null>(null)
@@ -94,6 +99,22 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
 
   const handleDiagnosticsChanged = useCallback(() => setDiagnosticsRevision(value => value + 1), [])
 
+  // Nút "Mở trang" của Hỏi đáp chiến dịch (đầu ra theo loại câu hỏi, 07/12/2026): Tài khoản = lọc chiến dịch theo tài khoản và mở
+  // Thông tin tài khoản (như mở tài khoản từ thông báo); Nhóm data, Quét data, Mẫu nội dung mở hộp sẵn có; Nâng cấp mở form Nâng cấp và mua gói.
+  const handleOpenGuidePage = useCallback((page: AiChatGuidePage, campaign: CampaignListItem) => {
+    if (page === 'tai_khoan') {
+      if (campaign.accountId) {
+        setFilterAccountId(campaign.accountId)
+        handleOpenAccountInfo(campaign.accountId)
+      }
+      return
+    }
+    if (page === 'nhom_khach_hang') { onOpenDataPage?.('dataGroups'); return }
+    if (page === 'lay_danh_ba') { onOpenDataPage?.('dataScan'); return }
+    if (page === 'mau_noi_dung') { onOpenContentTemplates?.(); return }
+    useUpgradePortalStore.getState().open({ from: 'menu' })
+  }, [handleOpenAccountInfo, onOpenDataPage, onOpenContentTemplates])
+
   return (
     <div className="campaign-page" ref={containerRef}>
       {/* Account Panel */}
@@ -144,7 +165,8 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
       {/* Log Panel */}
       <div className="campaign-page-panel" style={{ width: panelWidths[2], minWidth: 200 }}>
         <LogPanel assistantOpenRequest={assistantOpenRequest} isActive={isActive} diagnosticsRevision={diagnosticsRevision} aiChatEnabled={!!aiChatAgents}
-          onDiagnosticAction={(campaign, action) => setDiagnosticActionRequest({ campaign, action, requestId: crypto.randomUUID() })} />
+          onDiagnosticAction={(campaign, action) => setDiagnosticActionRequest({ campaign, action, requestId: crypto.randomUUID() })}
+          onOpenPage={handleOpenGuidePage} />
       </div>
     </div>
   )

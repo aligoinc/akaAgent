@@ -1,0 +1,37 @@
+{
+  "migration": "migration_v724_notification_device_reregister_active",
+  "requestedBy": "anh, 04/12/2026: \"Apply V724\" (sau khi xem lỗi is_active null khi app iPhone làm mới đăng ký máy)",
+  "appliedAtVN": "2026-12-04 20:30:19–20:30:22",
+  "ledgerVersion": "20261204133019",
+  "ledgerMd5": "c985f513cb3c2962d158d718cb1fd384",
+  "fileMd5": "c985f513cb3c2962d158d718cb1fd384",
+  "method": "supabase db query --linked -f (bản bọc ghi sổ sinh bằng scripts/make-migration-ledger-apply.cjs), project akachat cgjbsmqtfhqvttudyjzq",
+  "function": "private.aka_agent_notification_center(bigint,bigint,text,text,jsonb,uuid)",
+  "preflight": {
+    "readAtUTC": "2026-12-04T13:30:15Z",
+    "definitionMd5": "00d45d1c0fcad33d75134f8269fa6565",
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres}",
+    "securityDefiner": true,
+    "volatility": "v",
+    "config": "{\"search_path=pg_catalog, public\"}",
+    "ledgerHadV724": false,
+    "activeCallers": 0
+  },
+  "postflight": {
+    "definitionMd5": "d1e9163dd47b507457421ded827c5c4a",
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres}",
+    "securityDefiner": true,
+    "volatility": "v",
+    "config": "{\"search_path=pg_catalog, public\"}",
+    "hasFix": true,
+    "hasOldLine": false,
+    "callerAcl": "public.aka_agent_control_notification_center: {postgres=X/postgres,service_role=X/postgres} (không đổi)"
+  },
+  "smokeTest": "Khối DO luôn RAISE để huỷ: register_device không explicit cho máy đang hoạt động cũ nhất (deviceId 1, cùng token / thông tin, phiên native còn hạn) trả {ok: true, active: true, deviceId: 1}, sau đó is_active = true, deactivated_reason NULL, token giữ nguyên; trước V724 cùng lời gọi báo 23502. Không lưu gì.",
+  "before": "postgres_logs 03/12 13:35 – 04/12 13:34 UTC: 28 dòng lỗi is_active NULL trên auto_notification_devices (mỗi lượt hỏng 2 dòng), lượt cuối 12:40:09 UTC; 11/11 máy đang hoạt động có deactivated_reason NULL, last_registered_at cũ nhất 23/11.",
+  "impact": "DDL trên hàm private, chữ ký không đổi. edge_logs 13:28–13:34 UTC: 0 phản hồi 5xx (200/201/204/206/401).",
+  "localTest": "node scripts/test-v724-notification-device-reregister.cjs: 8/8 bước đạt (PG17 cục bộ).",
+  "rollback": "migrations/rollback_v724_notification_device_reregister_active.sql (chỉ chạy khi hàm đúng bản sau V724, md5 d1e9163d…)"
+}

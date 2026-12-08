@@ -1,0 +1,31 @@
+{
+  "migration": "migration_v719_engine_facebook_page_post_reuse_token",
+  "requestedBy": "anh, 07/12/2026: \"apply luôn đi\" (bản chỉ ảnh sau khi anh chốt \"Bỏ video, giữ việc 1 và 3\")",
+  "appliedAtVN": "2026-12-07 16:09:02",
+  "ledgerVersion": "20261207090859",
+  "ledgerMd5": "4cc8c3989265d8a41a83b57b825cd8f4",
+  "fileMd5": "4cc8c3989265d8a41a83b57b825cd8f4",
+  "method": "supabase db query --linked -f (bản bọc ghi sổ sinh bằng scripts/make-migration-ledger-apply.cjs); trước đó chạy thử nguyên văn trong giao dịch tự huỷ (ROLLBACK) đạt",
+  "numbering": "Sổ chưa có migration_v719_% (mới nhất V730). Số V719 còn ở nhánh claude/anon-rls-lockdown (migration_v719_legacy_rest_roles, chỉ có trên máy, chưa đẩy); nhánh fanpage đẩy V719 lên GitHub từ 04/12 nên giữ số này, nhánh kia phải đổi số trước khi apply.",
+  "preflight": {
+    "ledgerHadV719": false,
+    "block2878Md5": "e8e2097457b5ca0fe6c6a21ab25c8c87",
+    "block2669Md5": "e8e2097457b5ca0fe6c6a21ab25c8c87",
+    "step18ReviewedMd5": "e8e2097457b5ca0fe6c6a21ab25c8c87",
+    "fb58Taken": false,
+    "v719PoliciesBefore": 0
+  },
+  "postflight": {
+    "block2878Md5": "9b0b22e2931f814815a87939713b086b",
+    "block2669Md5": "e8e2097457b5ca0fe6c6a21ab25c8c87",
+    "step18ReviewedMd5": "9b0b22e2931f814815a87939713b086b",
+    "autoErrorId": 207,
+    "autoErrorDetailMode": "inherit",
+    "policyId": 594,
+    "policy": { "action": "fb_post_page", "detailStatusId": 21, "quota": "no_count", "streak": "ignore", "target": "complete", "campaign": "none" },
+    "knownCodesHasFb58": true,
+    "signalClassifiesAs": "err_fb_page_not_managed"
+  },
+  "impact": "Chỉ dữ liệu, không DDL: PostgREST không nạp lại schema. edge_logs 09:06–09:09 UTC: 0 lỗi 5xx ở phút apply (1 lỗi 500 lúc 09:06, trước khi apply), p50 48–50 ms như trước.",
+  "rollback": "migrations/rollback_v719_engine_facebook_page_post_reuse_token.sql (chỉ chạy khi block còn đúng bản V719)"
+}
