@@ -225,6 +225,9 @@ async function main() {
     assert.equal(await page.getByRole('checkbox', { name: 'Đẩy SĐT sang chiến dịch Zalo gửi tin nhắn, kết bạn' }).isChecked(), true)
     assert.equal(await page.getByRole('checkbox', { name: 'Đẩy SĐT sang Nhóm data' }).isChecked(), true)
     await page.getByText('Nhắn tin khách BĐS').first().waitFor()
+    // Từ #950 form sửa chỉ ghi ô khách đổi: đổi giới hạn ngày để form ghi lại extraSettings, rồi kiểm đích vẫn còn trong bản ghi.
+    await page.waitForTimeout(400)
+    await input('Giới hạn trong ngày').fill('70')
     await page.getByRole('button', { name: 'Lưu chiến dịch', exact: true }).click()
     await page.waitForTimeout(300)
     await page.evaluate(() => window.webScanSmoke.selectSaveStatus('tạm dừng'))
@@ -233,6 +236,7 @@ async function main() {
     assert.deepEqual(kept.findPhoneZaloMessagePhoneTargetCampaignIds, [301])
     assert.equal(kept.findDataTargetDataGroups?.phone?.groupId, 77)
     assert.equal(kept.isFindPhone, true)
+    assert.equal(kept.actionLimits.byActionCode.web_nhatot_phone.dailyLimit, 70)
     assert.deepEqual(await errors(), [])
     pass('sửa chiến dịch web có đích: hiện lại và giữ chiến dịch Zalo đích, Nhóm data')
 
