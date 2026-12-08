@@ -1,0 +1,179 @@
+// Bài kiểm thuần logic của src/shared/listingPost.ts: đọc số / tiền tiếng Việt, đổi tin gốc sang trường của trang,
+// bộ kiểm theo bộ trường, gộp kết quả AI theo từng ô (không đè ô khách nhập), Hoàn tác, chặn lưu.
+// Chạy: node scripts/listing-post/logic-smoke.cjs
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os')
+const { buildSync } = require('esbuild')
+const root = path.resolve(__dirname, '../..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'listing-post-logic-'))
+let checks = 0
+const eq = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks++ }
+const ok = (value, label) => { assert.ok(value, label); checks++ }
+try {
+  buildSync({ stdin: { contents: `export * from './src/shared/listingPost'`, resolveDir: root }, outfile: path.join(tmp, 'm.cjs'), bundle: true, platform: 'node', logLevel: 'silent' })
+  const m = require(path.join(tmp, 'm.cjs'))
+
+  // 1. Số và tiền
+  for (const [raw, expected] of [['62', 62], ['62,5 m2', 62.5], ['3.5', 3.5], ['1.200', 1200], ['1.250,5', 1250.5], ['12,000', 12000],
+    ['0,5', 0.5], ['5x12', 5], ['abc', null], ['', null]]) eq(m.parseVietnameseNumber(raw), expected, `số ${raw}`)
+  for (const [raw, expected] of [['8,5 tỷ', 8.5e9], ['8.5 ty', 8.5e9], ['8 tỷ 5', 8.5e9], ['8 tỷ 500', 8.5e9], ['8 tỷ 500 triệu', 8.5e9],
+    ['850tr', 850e6], ['850 triệu', 850e6], ['15 triệu/tháng', 15e6], ['12.000.000', 12e6], ['12 000 000', 12e6], ['3 củ', 3e6],
+    ['Giá 2 tỷ 7', 2.7e9], ['8 tỷ 50', null], ['thoả thuận', null], ['', null], ['500k', 500e3]]) {
+    eq(m.parseVietnameseMoney(raw), expected, `tiền ${raw}`)
+  }
+
+  // 2. Đọc giá trị ô
+  eq(m.parseListingFieldValue('deal', 'Bán'), { ok: true, value: 'sell' })
+  eq(m.parseListingFieldValue('deal', 'cho thuê'), { ok: true, value: 'rent' })
+  eq(m.parseListingFieldValue('legal', 'Sổ hồng'), { ok: true, value: 'red_book' })
+  eq(m.parseListingFieldValue('propertyType', 'nhà hẻm'), { ok: true, value: 'house' })
+  eq(m.parseListingFieldValue('direction', 'Đông Nam'), { ok: true, value: 'south_east' })
+  eq(m.parseListingFieldValue('legal', 'giấy gì đó'), { ok: false, reason: 'invalid' })
+  eq(m.parseListingFieldValue('area', '0'), { ok: false, reason: 'out_of_range' })
+  eq(m.parseListingFieldValue('price', '8,5 tỷ'), { ok: true, value: 8.5e9 })
+  eq(m.parseListingFieldValue('price', '500'), { ok: false, reason: 'out_of_range' }, 'giá 500 đồng là vô lý')
+  eq(m.parseListingFieldValue('title', '  Bán   nhà  '), { ok: true, value: 'Bán nhà' })
+  eq(m.parseListingFieldValue('description', 'Dòng 1  \nDòng 2'), { ok: true, value: 'Dòng 1\nDòng 2' })
+  eq(m.parseListingFieldValue('street', '   '), { ok: false, reason: 'empty' })
+
+  // 3. Tin đủ cho cả hai trang
+  const user = (draft, key, value) => m.setListingFieldByUser(draft, key, value).draft
+  let draft = m.emptyListingDraft()
+  const base = { deal: 'Bán', propertyType: 'Nhà riêng', province: 'Hồ Chí Minh', district: 'Bình Tân', oldWard: 'An Lạc',
+    ward: 'Phường An Lạc', street: 'Kinh Dương Vương', houseNumber: '12/3', area: '62', width: '4', length: '15,5', price: '5 tỷ',
+    priceUnit: 'Tổng giá', legal: 'Sổ hồng', bedrooms: '3', bathrooms: '2', floors: '2', direction: 'Đông Nam', furniture: 'Cơ bản',
+    title: 'Bán nhà riêng 62 m² đường Kinh Dương Vương, Bình Tân, sổ hồng riêng',
+    description: 'Nhà 2 tầng, 3 phòng ngủ, 2 WC, hẻm xe hơi, gần chợ và trường học. Sổ hồng riêng, công chứng ngay.' }
+  for (const [key, value] of Object.entries(base)) draft = user(draft, key, value)
+  draft = { ...draft, photos: [1, 2, 3].map(i => ({ id: `p${i}`, name: `p${i}.jpg`, cloudUrl: `https://x/p${i}.jpg`, source: { kind: 'user' } })) }
+  const bds = m.BATDONGSAN_SPEC, nt = m.NHATOT_SPEC
+  const settings = (spec, extra = {}) => ({ ...m.defaultListingSiteSettings(spec), maxFeeVnd: 100000, ...extra })
+  eq(m.validateListingForSite(draft, bds, {}, settings(bds)), [], 'đủ cho Batdongsan')
+  eq(m.validateListingForSite(draft, nt, {}, settings(nt, { posterType: 'personal' })), [], 'đủ cho Nhà Tốt')
+  const bdsValues = Object.fromEntries(m.resolveListingSiteValues(draft, bds).map(v => [v.key, v]))
+  eq(bdsValues.propertyType.value, 'Nhà riêng')
+  eq(m.BATDONGSAN_SPEC.fields.find(f => f.key === 'propertyType').options.find(o => o.value === bdsValues.propertyType.value && o.when.in[0] === 'sell').code, '41')
+  eq(bdsValues.priceUnit.value, 'VND')
+  eq(bdsValues.legal.value, 'Sổ đỏ / Sổ hồng')
+  eq(bdsValues.price.display, '5 tỷ')
+  eq(bdsValues.area.display, '62 m²')
+  const ntValues = Object.fromEntries(m.resolveListingSiteValues(draft, nt).map(v => [v.key, v]))
+  eq(ntValues.category.value, 'Nhà ở')
+  eq(ntValues.houseType.value, 'Nhà ngõ, hẻm')
+  eq(ntValues.ward.value, 'An Lạc', 'Nhà Tốt dùng phường cũ')
+  eq(ntValues.legal.value, 'Đã có sổ')
+  ok(!('areaOther' in ntValues), 'ô diện tích nhóm khác không hiện ở Nhà ở')
+
+  // 4. Thiếu / sai theo từng trang
+  const codes = issues => issues.map(i => `${i.field}:${i.code}`).sort()
+  let bad = user(draft, 'oldWard', '')
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), [], 'Batdongsan nhận địa chỉ mới khi thiếu phường cũ')
+  eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'broker' }))), ['ward:missing'])
+  bad = user(user(bad, 'ward', ''), 'district', '')
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['district:missing'], 'Batdongsan thiếu cả hai kiểu địa chỉ')
+  bad = user(draft, 'title', 'Bán nhà 0909 123 456 Bình Tân giá tốt chính chủ')
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['title:has_phone'])
+  bad = user(draft, 'title', 'Bán nhà Bình Tân')
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['title:too_short'])
+  eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'personal' }))), [], 'Nhà Tốt không có độ dài tối thiểu')
+  bad = user(draft, 'title', 'x'.repeat(100))
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['title:too_long'])
+  eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'personal' }))), [])
+  bad = user(draft, 'description', 'x'.repeat(1600))
+  eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'personal' }))), ['description:too_long'])
+  bad = { ...draft, photos: draft.photos.slice(0, 2) }
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['photos:too_few_photos'])
+  eq(codes(m.validateListingForSite(draft, bds, {}, m.defaultListingSiteSettings(bds))), ['settings.maxFeeVnd:setting_missing'], 'chưa đặt phí tối đa')
+  eq(codes(m.validateListingForSite(draft, nt, {}, settings(nt))), ['settings.posterType:setting_missing'])
+  bad = user(draft, 'legal', 'Giấy tờ viết tay')
+  eq(Object.fromEntries(m.resolveListingSiteValues(bad, bds).map(v => [v.key, v.value])).legal, 'Giấy tờ viết tay', 'Batdongsan cho tự ghi pháp lý')
+  bad = user(draft, 'propertyType', 'Phòng trọ')
+  eq(Object.fromEntries(m.resolveListingSiteValues(bad, bds).map(v => [v.key, v.value])).propertyType, 'Loại bất động sản khác')
+  ok(!m.resolveListingSiteValues(bad, nt).some(v => v.key === 'houseType'), 'Phòng trọ không có ô Loại hình')
+  // Ô sửa riêng cho trang thắng tin gốc; giá trị không có trong lựa chọn thì báo.
+  eq(codes(m.validateListingForSite(draft, bds, { title: 'Tiêu đề riêng cho Batdongsan dài hơn ba mươi ký tự nhé' }, settings(bds))), [])
+  eq(codes(m.validateListingForSite(draft, bds, { propertyType: 'Nhà trên cây' }, settings(bds))), ['propertyType:not_in_options'])
+  const overridden = m.resolveListingSiteValues(draft, bds, { title: 'Tiêu đề riêng' }).find(v => v.key === 'title')
+  eq([overridden.origin, overridden.value], ['override', 'Tiêu đề riêng'])
+
+  // 5. Giá theo m², thoả thuận, cho thuê
+  let perM2 = user(user(draft, 'price', '80 triệu'), 'priceUnit', 'Mỗi m²')
+  eq(m.listingTotalPrice(perM2), 80e6 * 62)
+  eq(Object.fromEntries(m.resolveListingSiteValues(perM2, nt).map(v => [v.key, v.value])).price, 80e6 * 62, 'Nhà Tốt nhận tổng giá')
+  eq(Object.fromEntries(m.resolveListingSiteValues(perM2, bds).map(v => [v.key, v.value])).priceUnit, 'Giá / m²')
+  const negotiable = user(draft, 'priceUnit', 'Thoả thuận')
+  eq(codes(m.validateListingForSite(negotiable, bds, {}, settings(bds))), [], 'Batdongsan nhận Thoả thuận không cần số')
+  eq(codes(m.validateListingForSite(negotiable, nt, {}, settings(nt, { posterType: 'personal' }))), ['price:missing'])
+  const rent = user(user(draft, 'deal', 'Cho thuê'), 'price', '15 triệu')
+  eq(Object.fromEntries(m.resolveListingSiteValues(rent, bds).map(v => [v.key, v.value])).priceUnit, 'VND / tháng')
+
+  // 6. Gộp kết quả AI: không đè ô khách nhập, ô AI cũ thì cập nhật, Hoàn tác từng lượt
+  let aiDraft = user(m.emptyListingDraft(), 'price', '8,5 tỷ')
+  let r1 = m.applyListingAiUpdates(aiDraft, [
+    { field: 'price', value: '8,9 tỷ', source: 'bang-gia.xlsx dòng 3' },
+    { field: 'area', value: '62 m2', source: 'Tin nhắn', quote: 'dt 62m2' },
+    { field: 'bedrooms', value: 'nhiều', source: 'Tin nhắn' },
+    { field: 'title', value: 'Bán nhà đẹp', source: 'aka viết' },
+    { field: 'nope', value: '1', source: 'x' }
+  ], 1)
+  eq(r1.changed, ['area', 'title'])
+  eq(r1.skipped.map(s => `${s.field}:${s.reason}`), ['price:user_value', 'bedrooms:invalid'])
+  eq(r1.draft.fields.price.value, 8.5e9, 'giữ giá khách nhập')
+  eq(r1.draft.fields.area.source, { kind: 'ai', ref: 'Tin nhắn', quote: 'dt 62m2', turn: 1 })
+  const conflict = m.userConflictItem(r1.skipped[0])
+  eq([conflict.kind, conflict.field, conflict.blocking, conflict.options], ['user_conflict', 'price', true, ['8,5 tỷ', '8,9 tỷ']])
+  ok(conflict.question.includes('bạn nhập 8,5 tỷ') && conflict.question.includes('8,9 tỷ'))
+  let r2 = m.applyListingAiUpdates(r1.draft, [{ field: 'area', value: '63', source: 'Ngang × dài' }, { field: 'floors', value: '3', source: 'Ảnh 2' }], 2)
+  eq(r2.changed, ['area', 'floors'])
+  eq(r2.undo.before.area.value, 62)
+  // Khách sửa số tầng sau lượt 2: Hoàn tác lượt 2 chỉ trả diện tích, giữ số tầng khách nhập.
+  let afterUser = user(r2.draft, 'floors', '4')
+  let undone = m.undoListingAiTurn(afterUser, r2.undo)
+  eq([undone.fields.area.value, undone.fields.area.source.turn, undone.fields.floors.value], [62, 1, 4])
+  undone = m.undoListingAiTurn(undone, r1.undo)
+  ok(!('area' in undone.fields) && !('title' in undone.fields) && undone.fields.price.value === 8.5e9, 'Hoàn tác lượt 1 bỏ ô AI, giữ ô khách')
+  // Cùng giá trị thì không ghi lượt mới; câu trả lời của khách cũng không bị AI đè.
+  eq(m.applyListingAiUpdates(r1.draft, [{ field: 'area', value: '62', source: 'Ảnh 1' }], 3).changed, [])
+  const answered = m.setListingFieldByAnswer(r1.draft, 'area', '63 m²').draft
+  eq(answered.fields.area.source.kind, 'answer')
+  eq(m.applyListingAiUpdates(answered, [{ field: 'area', value: '58,4', source: 'Ảnh sổ' }], 4).skipped[0].reason, 'user_value')
+
+  // 7. Chặn lưu
+  const input = { draft, targets: [{ site: 'batdongsan', accountId: 1 }, { site: 'nhatot', accountId: 2 }],
+    specs: m.DEFAULT_LISTING_SITE_SPECS, overrides: {}, settings: { batdongsan: settings(bds), nhatot: settings(nt, { posterType: 'personal' }) }, openItems: [] }
+  eq(m.listingSaveBlockers(input).reasons, [])
+  eq(m.listingSaveBlockers({ ...input, targets: [] }).reasons, ['Chưa chọn tài khoản nào.'])
+  ok(m.listingSaveBlockers({ ...input, targets: [...input.targets, { site: 'batdongsan', accountId: 3 }] }).reasons[0].includes('hai tài khoản Batdongsan'))
+  eq(m.listingSaveBlockers({ ...input, openItems: [conflict] }).reasons, ['Còn 1 mục aka cần bạn xác nhận.'])
+  eq(m.listingSaveBlockers({ ...input, targets: [{ site: 'muaban', accountId: 9 }] }).reasons, ['Muaban chưa hỗ trợ đăng tin.'])
+  eq(m.listingSaveBlockers({ ...input, draft: user(draft, 'title', '') }).reasons, ['Còn 2 mục chưa đủ theo yêu cầu của trang.'])
+
+  // 8. Công tắc, mã chiến dịch, bộ trường đọc từ DB
+  eq(m.parseListingPostSetting('{"organizationIds":[1,"2",-3]}').organizationIds, [1, 2])
+  eq(m.parseListingPostSetting({ mode: 'all' }).organizationIds, null)
+  eq(m.parseListingPostSetting('rác').organizationIds, [])
+  eq(m.parseListingPostSetting({ limits: { defaultDaily: 50, maxDaily: 10 } }).limits, { defaultDaily: 10, maxDaily: 10, minSleepSeconds: 60 })
+  ok(m.listingPostCoversOrganization(m.parseListingPostSetting({ organizationIds: [1] }), 1) && !m.listingPostCoversOrganization(m.parseListingPostSetting({ organizationIds: [1] }), 2))
+  eq(m.listingPostActionId('nhatot'), 'web_post_nhatot')
+  eq([m.getListingSiteByActionId('web_post_batdongsan'), m.getListingSiteByActionId('web_post_x'), m.getListingSiteByActionId('web_find_data_nhatot')], ['batdongsan', null, null])
+  for (const spec of [bds, nt]) eq(m.parseListingSiteSpec(JSON.stringify(spec)), JSON.parse(JSON.stringify(spec)), `bộ trường ${spec.site} qua JSON`)
+  eq(m.parseListingSiteSpec({ ...bds, fields: [...bds.fields, bds.fields[0]] }), null, 'trùng khoá ô')
+  eq(m.parseListingSiteSpec({ ...bds, fields: [{ ...bds.fields[0], from: 'giaTien' }] }), null, 'ô tin gốc lạ')
+  eq(m.parseListingSiteSpec({ ...bds, requireOneOf: [{ label: 'x', groups: [['khongCo']] }] }), null)
+  eq(m.listingCampaignName('  Bán   nhà  ', 'nhatot', 'Kju'), 'Bán nhà · Nhà Tốt · Kju')
+  eq(m.listingInputUid(42), 'listing:42')
+
+  // 9. Mục của AI điều phối
+  const items = m.normalizeCoordinatorItems([
+    { kind: 'missing', field: 'legal', question: 'Pháp lý: nhà có giấy tờ gì?', options: ['Sổ hồng riêng', 'Sổ hồng riêng', ''], blocking: true },
+    { kind: 'unusable', field: 'photo', question: 'Ảnh 7 có SĐT người khác.', options: [], blocking: false },
+    { kind: 'missing', field: 'legal', question: 'Pháp lý: nhà có giấy tờ gì?', options: [], blocking: true },
+    { kind: 'lạ', field: 'x', question: 'x', options: [], blocking: true },
+    { kind: 'suspect', field: 'price', question: '', options: [], blocking: true }
+  ])
+  eq(items.map(i => [i.kind, i.field, i.options.length, i.blocking]), [['missing', 'legal', 0, true], ['unusable', null, 0, false]], 'gộp trùng, bỏ mục lạ / rỗng')
+  // Khuôn AI không có ô union (Claude từ chối khuôn > 16 ô union).
+  const unions = JSON.stringify([m.LISTING_READ_AI_SCHEMA, m.LISTING_COORDINATOR_AI_SCHEMA]).match(/"type":\[/g) || []
+  eq(unions.length, 0)
+  console.log(`listing-post logic: ${checks} kiểm tra đạt`)
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true })
+}

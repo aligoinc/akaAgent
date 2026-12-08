@@ -1,0 +1,1057 @@
+// Đăng tin BĐS lên các trang (Batdongsan, Nhà Tốt…): hợp đồng dùng chung cho main, renderer, bài kiểm và bộ sinh migration.
+// Phương án: docs/BDS_LISTING_POST_PLAN.md. Form thật của từng trang (đợt 0): docs/BDS_LISTING_POST_DOT0.md.
+// Hai lớp dữ liệu: "tin gốc" (không phụ thuộc trang) và "trường theo trang" (đổi từ tin gốc theo bộ trường của trang).
+// Mọi hàm ở đây thuần logic, không đọc DB / mạng.
+
+export const LISTING_POST_SETTING_KEY = 'web_post.campaigns'
+
+export type ListingSite = 'batdongsan' | 'nhatot' | 'cafeland' | 'alonhadat' | 'muaban' | 'guland'
+export const LISTING_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'cafeland', 'alonhadat', 'muaban', 'guland']
+
+export const LISTING_SITE_LABELS: Readonly<Record<ListingSite, string>> = {
+  batdongsan: 'Batdongsan',
+  nhatot: 'Nhà Tốt',
+  cafeland: 'Cafeland',
+  alonhadat: 'Alonhadat',
+  muaban: 'Muaban',
+  guland: 'Guland'
+}
+
+/** Trang mở đầu của tab Trình duyệt khi tài khoản thuộc trang đó (khách tự đăng nhập ở đây). */
+export const LISTING_SITE_HOME_URLS: Readonly<Record<ListingSite, string>> = {
+  batdongsan: 'https://batdongsan.com.vn/',
+  nhatot: 'https://www.nhatot.com/',
+  cafeland: 'https://nhadat.cafeland.vn/',
+  alonhadat: 'https://alonhadat.com.vn/',
+  muaban: 'https://muaban.net/',
+  guland: 'https://guland.vn/'
+}
+
+/** Trang đã có bộ trường để lưu tin (đợt 1: hai trang đầu theo thứ tự anh chốt). */
+export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot']
+
+export function isListingSite(value: unknown): value is ListingSite {
+  return typeof value === 'string' && (LISTING_SITES as readonly string[]).includes(value)
+}
+
+/** Mã loại chiến dịch và mã thao tác tính hạn mức trùng nhau: mỗi tin gửi đi một lượt. */
+export function listingPostActionId(site: ListingSite): string {
+  return `web_post_${site}`
+}
+
+export const LISTING_POST_ACTION_NAMES: Readonly<Record<ListingSite, string>> = {
+  batdongsan: 'Đăng tin Batdongsan',
+  nhatot: 'Đăng tin Nhà Tốt',
+  cafeland: 'Đăng tin Cafeland',
+  alonhadat: 'Đăng tin Alonhadat',
+  muaban: 'Đăng tin Muaban',
+  guland: 'Đăng tin Guland'
+}
+
+export function getListingSiteByActionId(actionId: string | null | undefined): ListingSite | null {
+  const match = /^web_post_([a-z]+)$/.exec(String(actionId || ''))
+  return match && isListingSite(match[1]) ? match[1] : null
+}
+
+export function isListingPostAction(actionId: string | null | undefined): boolean {
+  return getListingSiteByActionId(actionId) !== null
+}
+
+// ---------------------------------------------------------------------------
+// Công tắc `web_post.campaigns`
+
+export type ListingPostLimits = { defaultDaily: number; maxDaily: number; minSleepSeconds: number }
+export const LISTING_POST_DEFAULT_LIMITS: ListingPostLimits = { defaultDaily: 5, maxDaily: 20, minSleepSeconds: 60 }
+export type ListingPostSetting = { organizationIds: number[] | null; limits: ListingPostLimits }
+
+function intIn(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
+  return Number.isFinite(n) && Math.floor(n) >= min && Math.floor(n) <= max ? Math.floor(n) : fallback
+}
+
+/** Sai / thiếu = không tổ chức nào. `mode: all` = mọi tổ chức. */
+export function parseListingPostSetting(raw: unknown): ListingPostSetting {
+  let value = raw
+  if (typeof raw === 'string') { try { value = JSON.parse(raw) } catch { value = null } }
+  const obj = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  const organizationIds = obj.mode === 'all' ? null : Array.isArray(obj.organizationIds)
+    ? obj.organizationIds.map(Number).filter(id => Number.isInteger(id) && id > 0) : []
+  const l = obj.limits && typeof obj.limits === 'object' ? obj.limits as Record<string, unknown> : {}
+  const maxDaily = intIn(l.maxDaily, LISTING_POST_DEFAULT_LIMITS.maxDaily, 1, 1000)
+  return {
+    organizationIds,
+    limits: {
+      maxDaily,
+      defaultDaily: Math.min(intIn(l.defaultDaily, LISTING_POST_DEFAULT_LIMITS.defaultDaily, 1, 1000), maxDaily),
+      minSleepSeconds: intIn(l.minSleepSeconds, LISTING_POST_DEFAULT_LIMITS.minSleepSeconds, 0, 3600)
+    }
+  }
+}
+
+export function listingPostCoversOrganization(setting: ListingPostSetting, organizationId: number | null | undefined): boolean {
+  if (!organizationId || organizationId <= 0) return false
+  return setting.organizationIds === null || setting.organizationIds.includes(organizationId)
+}
+
+// ---------------------------------------------------------------------------
+// Tin gốc
+
+export const LISTING_DEALS = { sell: 'Bán', rent: 'Cho thuê' } as const
+export const LISTING_PROPERTY_TYPES = {
+  apartment: 'Căn hộ chung cư',
+  mini_apartment: 'Chung cư mini, căn hộ dịch vụ',
+  house: 'Nhà riêng, nhà trong hẻm',
+  street_house: 'Nhà mặt phố',
+  villa: 'Biệt thự, nhà liền kề',
+  shophouse: 'Shophouse, nhà phố thương mại',
+  land: 'Đất',
+  project_land: 'Đất nền dự án',
+  room: 'Phòng trọ',
+  office: 'Văn phòng, mặt bằng kinh doanh',
+  warehouse: 'Kho, nhà xưởng',
+  farm: 'Trang trại, khu nghỉ dưỡng',
+  condotel: 'Condotel',
+  other: 'Loại khác'
+} as const
+export const LISTING_PRICE_UNITS = { total: 'Tổng giá', per_m2: 'Mỗi m²', per_month: 'Mỗi tháng', negotiable: 'Thoả thuận' } as const
+export const LISTING_LEGAL = {
+  red_book: 'Sổ đỏ / sổ hồng riêng',
+  shared_book: 'Sổ chung / vi bằng',
+  pending: 'Đang chờ sổ',
+  contract: 'Hợp đồng mua bán',
+  handwritten: 'Giấy tờ viết tay',
+  none: 'Không có sổ'
+} as const
+export const LISTING_FURNITURE = { premium: 'Cao cấp', full: 'Đầy đủ', basic: 'Cơ bản', none: 'Không nội thất' } as const
+export const LISTING_DIRECTIONS = {
+  east: 'Đông', west: 'Tây', south: 'Nam', north: 'Bắc',
+  north_east: 'Đông Bắc', north_west: 'Tây Bắc', south_east: 'Đông Nam', south_west: 'Tây Nam'
+} as const
+
+export type ListingFieldKey =
+  | 'deal' | 'propertyType'
+  | 'province' | 'ward' | 'district' | 'oldWard' | 'street' | 'houseNumber' | 'project'
+  | 'area' | 'width' | 'length' | 'frontage' | 'roadWidth'
+  | 'price' | 'priceUnit' | 'legal' | 'bedrooms' | 'bathrooms' | 'floors' | 'direction' | 'furniture'
+  | 'title' | 'description'
+
+export type ListingFieldKind = 'enum' | 'text' | 'number' | 'money' | 'longtext'
+
+export interface ListingFieldDef {
+  label: string
+  kind: ListingFieldKind
+  options?: Readonly<Record<string, string>>
+  unit?: string
+  min?: number
+  max?: number
+  /** Ghi chú cho AI: ô này nghĩa là gì. */
+  hint?: string
+}
+
+export const LISTING_FIELDS: Readonly<Record<ListingFieldKey, ListingFieldDef>> = {
+  deal: { label: 'Loại giao dịch', kind: 'enum', options: LISTING_DEALS },
+  propertyType: { label: 'Loại BĐS', kind: 'enum', options: LISTING_PROPERTY_TYPES },
+  province: { label: 'Tỉnh / Thành phố', kind: 'text', max: 100 },
+  ward: { label: 'Phường / Xã (mới)', kind: 'text', max: 100, hint: 'tên phường / xã sau sáp nhập 07/2025' },
+  district: { label: 'Quận / Huyện (cũ)', kind: 'text', max: 100, hint: 'quận / huyện trước sáp nhập 07/2025' },
+  oldWard: { label: 'Phường / Xã (cũ)', kind: 'text', max: 100, hint: 'phường / xã trước sáp nhập 07/2025' },
+  street: { label: 'Đường / Phố', kind: 'text', max: 150 },
+  houseNumber: { label: 'Số nhà, hẻm', kind: 'text', max: 150 },
+  project: { label: 'Dự án', kind: 'text', max: 200 },
+  area: { label: 'Diện tích', kind: 'number', unit: 'm²', min: 1, max: 10_000_000 },
+  width: { label: 'Chiều ngang', kind: 'number', unit: 'm', min: 0.1, max: 10_000 },
+  length: { label: 'Chiều dài', kind: 'number', unit: 'm', min: 0.1, max: 10_000 },
+  frontage: { label: 'Mặt tiền', kind: 'number', unit: 'm', min: 0.1, max: 10_000 },
+  roadWidth: { label: 'Đường vào', kind: 'number', unit: 'm', min: 0.1, max: 1_000 },
+  price: { label: 'Giá', kind: 'money', unit: 'đ', min: 1_000, max: 1e14 },
+  priceUnit: { label: 'Kiểu giá', kind: 'enum', options: LISTING_PRICE_UNITS },
+  legal: { label: 'Pháp lý', kind: 'enum', options: LISTING_LEGAL },
+  bedrooms: { label: 'Số phòng ngủ', kind: 'number', min: 0, max: 100 },
+  bathrooms: { label: 'Số WC', kind: 'number', min: 0, max: 100 },
+  floors: { label: 'Số tầng', kind: 'number', min: 0, max: 200 },
+  direction: { label: 'Hướng', kind: 'enum', options: LISTING_DIRECTIONS },
+  furniture: { label: 'Nội thất', kind: 'enum', options: LISTING_FURNITURE },
+  title: { label: 'Tiêu đề', kind: 'text', min: 1, max: 200 },
+  description: { label: 'Mô tả', kind: 'longtext', min: 1, max: 5000 }
+}
+
+export const LISTING_FIELD_KEYS = Object.keys(LISTING_FIELDS) as ListingFieldKey[]
+/** Ô AI đọc được từ dữ liệu khách (tiêu đề / mô tả do AI điều phối viết, không lấy nguyên văn từ nguồn). */
+export const LISTING_FACT_FIELDS = LISTING_FIELD_KEYS.filter(key => key !== 'title' && key !== 'description')
+
+export function isListingFieldKey(value: unknown): value is ListingFieldKey {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(LISTING_FIELDS, value)
+}
+
+export type ListingSourceKind = 'user' | 'ai' | 'answer'
+export interface ListingFieldSource {
+  kind: ListingSourceKind
+  /** Nguồn khách đọc được: "Tin nhắn", "Ảnh 3", "bang-gia.xlsx dòng 3", "Bạn trả lời aka". */
+  ref?: string
+  /** Đoạn gốc AI đọc ra (để khách đối chiếu khi AI đọc sai). */
+  quote?: string
+  /** Lượt AI đặt giá trị (để Hoàn tác từng lượt). */
+  turn?: number
+}
+export interface ListingFieldState {
+  value: string | number
+  source: ListingFieldSource
+}
+export type ListingFields = Partial<Record<ListingFieldKey, ListingFieldState>>
+
+export interface ListingPhoto {
+  id: string
+  name: string
+  cloudUrl?: string | null
+  localPath?: string | null
+  source: ListingFieldSource
+}
+
+export interface ListingDraft {
+  version: 1
+  fields: ListingFields
+  /** Ảnh sẽ đăng, theo thứ tự; ảnh đầu là ảnh bìa. Ảnh chỉ để lấy thông tin (ảnh sổ) không nằm ở đây. */
+  photos: ListingPhoto[]
+}
+
+export function emptyListingDraft(): ListingDraft {
+  return { version: 1, fields: {}, photos: [] }
+}
+
+export function listingValue(draft: ListingDraft, key: ListingFieldKey): string | number | null {
+  const state = draft.fields[key]
+  return state === undefined ? null : state.value
+}
+
+// ---------------------------------------------------------------------------
+// Đọc giá trị gõ tay / AI trả (chữ) thành giá trị của ô
+
+function fold(value: string): string {
+  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/** Số theo cách viết của người Việt: "62,5" = 62.5; "1.200" = 1200; "1.250,5" = 1250.5. */
+export function parseVietnameseNumber(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  const match = /-?\d[\d.,]*/.exec(String(raw ?? ''))
+  if (!match) return null
+  let text = match[0].replace(/[.,]+$/, '')
+  const dots = (text.match(/\./g) || []).length, commas = (text.match(/,/g) || []).length
+  if (dots && commas) {
+    text = text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
+  } else if (dots + commas > 1) {
+    text = text.replace(/[.,]/g, '')
+  } else if (dots + commas === 1) {
+    const [whole, part] = text.split(/[.,]/)
+    // "1.200" / "12,000": nhóm hàng nghìn; "62,5" / "3.5": phần thập phân.
+    text = part.length === 3 && whole.length <= 3 && whole !== '0' ? whole + part : `${whole}.${part}`
+  }
+  const n = Number(text)
+  return Number.isFinite(n) ? n : null
+}
+
+const MONEY_UNITS: Array<[RegExp, number]> = [
+  [/^(ty|ti)$/, 1e9],
+  [/^(trieu|tr|cu)$/, 1e6],
+  [/^(nghin|ngan|k)$/, 1e3]
+]
+
+function moneyUnit(word: string | undefined): number {
+  return word ? MONEY_UNITS.find(([pattern]) => pattern.test(word))?.[1] ?? 0 : 0
+}
+
+/**
+ * Tiền theo cách viết của người Việt, ra số đồng: "8,5 tỷ", "8 tỷ 5", "8 tỷ 500 triệu", "850tr", "15 triệu/tháng", "12.000.000".
+ * Cách viết hai nghĩa ("8 tỷ 50") hoặc không đọc được thì null: không đoán.
+ */
+export function parseVietnameseMoney(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null
+  const text = String(raw ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+    .replace(/(\d)\s+(?=\d{3}\b)/g, '$1')
+  const tokens = text.match(/\d[\d.,]*|[a-z]+/g) || []
+  let total = 0, lastUnit = 0, started = false
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (!/^\d/.test(token)) {
+      if (started) break
+      continue
+    }
+    if (started && !lastUnit) break
+    const value = parseVietnameseNumber(token)
+    if (value === null) return null
+    const unit = moneyUnit(tokens[i + 1])
+    if (unit) {
+      total += value * unit
+      lastUnit = unit
+      started = true
+      i++
+    } else if (lastUnit) {
+      // "8 tỷ 5" = 8,5 tỷ; "8 tỷ 500" = 8 tỷ 500 triệu; hai chữ số thì hai nghĩa.
+      const digits = token.replace(/\D/g, '').length
+      if (digits === 1) total += value * lastUnit / 10
+      else if (digits === 3) total += value * lastUnit / 1000
+      else return null
+      lastUnit = 0
+    } else {
+      total = value
+      started = true
+    }
+  }
+  return started && total > 0 ? Math.round(total) : null
+}
+
+function parseEnum(key: ListingFieldKey, raw: unknown): string | null {
+  const options = LISTING_FIELDS[key].options || {}
+  const text = String(raw ?? '').trim()
+  if (Object.prototype.hasOwnProperty.call(options, text)) return text
+  const folded = fold(text)
+  if (!folded) return null
+  for (const [value, label] of Object.entries(options)) {
+    if (fold(label) === folded || fold(value) === folded) return value
+  }
+  // Tên gọi hay gặp không trùng nhãn.
+  const aliases: Partial<Record<ListingFieldKey, Record<string, string>>> = {
+    deal: { 'can ban': 'sell', 'ban gap': 'sell', 'thue': 'rent', 'can cho thue': 'rent' },
+    legal: { 'so do': 'red_book', 'so hong': 'red_book', 'so do so hong': 'red_book', 'so rieng': 'red_book', 'so chung': 'shared_book', 'vi bang': 'shared_book', 'cho so': 'pending', 'hdmb': 'contract', 'giay tay': 'handwritten', 'chua co so': 'none' },
+    furniture: { 'full noi that': 'full', 'noi that day du': 'full', 'noi that co ban': 'basic', 'nha tho': 'none', 'ban giao tho': 'none', 'noi that cao cap': 'premium' },
+    propertyType: { 'can ho': 'apartment', 'chung cu': 'apartment', 'nha rieng': 'house', 'nha hem': 'house', 'nha trong hem': 'house', 'nha ngo': 'house', 'nha mat tien': 'street_house', 'biet thu': 'villa', 'lien ke': 'villa', 'dat nen': 'project_land', 'phong tro': 'room', 'van phong': 'office', 'mat bang': 'office', 'kho': 'warehouse', 'nha xuong': 'warehouse' },
+    priceUnit: { 'tong': 'total', 'm2': 'per_m2', 'tren m2': 'per_m2', 'thang': 'per_month', 'tren thang': 'per_month', 'thoa thuan': 'negotiable' },
+    direction: { 'dong nam': 'south_east', 'tay nam': 'south_west', 'dong bac': 'north_east', 'tay bac': 'north_west' }
+  }
+  return aliases[key]?.[folded] ?? null
+}
+
+export type ListingParseResult = { ok: true; value: string | number } | { ok: false; reason: 'empty' | 'invalid' | 'out_of_range' }
+
+/** Đọc một giá trị (chữ khách gõ hoặc AI trả) thành giá trị của ô tin gốc. Không đọc được thì báo, không đoán. */
+export function parseListingFieldValue(key: ListingFieldKey, raw: unknown): ListingParseResult {
+  const def = LISTING_FIELDS[key]
+  if (raw === null || raw === undefined || String(raw).trim() === '') return { ok: false, reason: 'empty' }
+  if (def.kind === 'enum') {
+    const value = parseEnum(key, raw)
+    return value === null ? { ok: false, reason: 'invalid' } : { ok: true, value }
+  }
+  if (def.kind === 'number' || def.kind === 'money') {
+    const value = def.kind === 'money' ? parseVietnameseMoney(raw) : parseVietnameseNumber(raw)
+    if (value === null) return { ok: false, reason: 'invalid' }
+    if ((def.min !== undefined && value < def.min) || (def.max !== undefined && value > def.max)) return { ok: false, reason: 'out_of_range' }
+    return { ok: true, value }
+  }
+  const value = String(raw).replace(/\r\n?/g, '\n').replace(def.kind === 'longtext' ? /[ \t]+$/gm : /\s+/g, def.kind === 'longtext' ? '' : ' ').trim()
+  if (def.max !== undefined && value.length > def.max) return { ok: false, reason: 'out_of_range' }
+  return value ? { ok: true, value } : { ok: false, reason: 'empty' }
+}
+
+/** Giá trị hiển thị trong form / xem trước. */
+export function formatListingValue(key: ListingFieldKey, value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return ''
+  const def = LISTING_FIELDS[key]
+  if (def.kind === 'enum') return def.options?.[String(value)] ?? String(value)
+  if (def.kind === 'money') return formatVnd(Number(value))
+  if (def.kind === 'number') return `${String(value).replace('.', ',')}${def.unit ? ` ${def.unit}` : ''}`
+  return String(value)
+}
+
+export function formatVnd(value: number): string {
+  if (!Number.isFinite(value)) return ''
+  const unit = (n: number, size: number, name: string) => `${String(Math.round(n / size * 100) / 100).replace('.', ',')} ${name}`
+  if (value >= 1e9) return unit(value, 1e9, 'tỷ')
+  if (value >= 1e6) return unit(value, 1e6, 'triệu')
+  return `${Math.round(value).toLocaleString('vi-VN')} đ`
+}
+
+// ---------------------------------------------------------------------------
+// Bộ trường của từng trang (mô tả bằng dữ liệu; bản trong DB thắng bản trong code khi đọc được)
+
+export interface ListingWhen {
+  field: ListingFieldKey
+  in: string[]
+}
+
+export interface ListingSiteOption {
+  /** Giá trị đặt vào ô của trang (chữ hiện trên trang; code chạy chọn theo chữ này). */
+  value: string
+  /** Mã của trang nếu đã đọc được (batdongsan có mã số cho loại BĐS). */
+  code?: string
+  /** Giá trị tin gốc đổi sang lựa chọn này. */
+  from: string[]
+  when?: ListingWhen
+}
+
+export interface ListingSiteField {
+  key: string
+  label: string
+  /** Lấy từ ô nào của tin gốc; null = ô chỉ có ở trang (không có trong đợt 1). */
+  from: ListingFieldKey | null
+  type: 'text' | 'number' | 'select' | 'longtext'
+  required?: boolean
+  /** Ô chỉ có khi tin gốc thoả điều kiện (Loại hình chỉ có ở Nhà ở). */
+  when?: ListingWhen
+  /** text / longtext: độ dài; number: giá trị. */
+  min?: number
+  max?: number
+  options?: ListingSiteOption[]
+  /** Trang cho tự ghi khi không có lựa chọn hợp ("Thêm Giấy tờ pháp lý"). */
+  allowCustom?: boolean
+  /** Trang cấm SĐT trong ô này. */
+  noPhone?: boolean
+  /** Ô giá của trang chỉ nhận tổng giá: giá mỗi m² nhân diện tích; thoả thuận thì để trống. */
+  priceAsTotal?: boolean
+}
+
+export interface ListingSitePackage { value: string; label: string; paid: boolean }
+
+export interface ListingSiteSpec {
+  site: ListingSite
+  version: number
+  fields: ListingSiteField[]
+  /** Phải đủ một trong các nhóm (theo khoá ô của trang). */
+  requireOneOf?: Array<{ label: string; groups: string[][] }>
+  photos: { min: number; max: number | null }
+  packages: ListingSitePackage[]
+  /** Số ngày cho chọn; rỗng = trang tự quyết (đọc ở bước thanh toán). */
+  days: number[]
+  /** Trang hỏi "Bạn là" (Nhà Tốt). */
+  posterTypes?: Array<{ value: string; label: string }>
+  /** Trang tính phí: bắt buộc khách đặt phí tối đa mỗi tin. */
+  paid: boolean
+}
+
+const SELL_ONLY: ListingWhen = { field: 'deal', in: ['sell'] }
+const RENT_ONLY: ListingWhen = { field: 'deal', in: ['rent'] }
+const DIRECTION_OPTIONS: ListingSiteOption[] = Object.entries(LISTING_DIRECTIONS).map(([value, label]) => ({ value: label, from: [value] }))
+
+/** Batdongsan, form "Tạo tin đăng" bước 1–2 (đợt 0, 08/12/2026). Loại BĐS khi Cho thuê chưa đọc mã. */
+export const BATDONGSAN_SPEC: ListingSiteSpec = {
+  site: 'batdongsan',
+  version: 1,
+  paid: true,
+  photos: { min: 3, max: 24 },
+  packages: [{ value: 'normal', label: 'Tin thường', paid: true }],
+  days: [7, 10, 15, 30, 60],
+  requireOneOf: [{
+    label: 'Địa chỉ',
+    groups: [['province', 'district', 'oldWard'], ['province', 'newWard']]
+  }],
+  fields: [
+    { key: 'demand', label: 'Nhu cầu', from: 'deal', type: 'select', required: true, options: [
+      { value: 'Bán', from: ['sell'] }, { value: 'Cho thuê', from: ['rent'] }] },
+    { key: 'province', label: 'Tỉnh / Thành', from: 'province', type: 'text' },
+    { key: 'district', label: 'Quận / Huyện', from: 'district', type: 'text' },
+    { key: 'oldWard', label: 'Phường / Xã', from: 'oldWard', type: 'text' },
+    { key: 'newWard', label: 'Phường / Xã (địa chỉ mới)', from: 'ward', type: 'text' },
+    { key: 'street', label: 'Đường / Phố', from: 'street', type: 'text' },
+    { key: 'address', label: 'Địa chỉ chi tiết', from: 'houseNumber', type: 'text' },
+    { key: 'project', label: 'Dự án', from: 'project', type: 'text' },
+    { key: 'propertyType', label: 'Loại bất động sản', from: 'propertyType', type: 'select', required: true, options: [
+      { value: 'Căn hộ chung cư', code: '324', from: ['apartment'], when: SELL_ONLY },
+      { value: 'Chung cư mini, căn hộ dịch vụ', code: '650', from: ['mini_apartment'], when: SELL_ONLY },
+      { value: 'Nhà riêng', code: '41', from: ['house'], when: SELL_ONLY },
+      { value: 'Nhà biệt thự, liền kề', code: '325', from: ['villa'], when: SELL_ONLY },
+      { value: 'Nhà mặt phố', code: '163', from: ['street_house'], when: SELL_ONLY },
+      { value: 'Shophouse, nhà phố thương mại', code: '575', from: ['shophouse'], when: SELL_ONLY },
+      { value: 'Đất nền dự án', code: '40', from: ['project_land'], when: SELL_ONLY },
+      { value: 'Đất', code: '283', from: ['land'], when: SELL_ONLY },
+      { value: 'Trang trại, khu nghỉ dưỡng', code: '44', from: ['farm'], when: SELL_ONLY },
+      { value: 'Condotel', code: '562', from: ['condotel'], when: SELL_ONLY },
+      { value: 'Kho, nhà xưởng', code: '45', from: ['warehouse'], when: SELL_ONLY },
+      { value: 'Loại bất động sản khác', code: '48', from: ['other', 'room', 'office'], when: SELL_ONLY },
+      { value: 'Căn hộ chung cư', from: ['apartment', 'mini_apartment', 'condotel'], when: RENT_ONLY },
+      { value: 'Nhà riêng', from: ['house'], when: RENT_ONLY },
+      { value: 'Nhà biệt thự, liền kề', from: ['villa'], when: RENT_ONLY },
+      { value: 'Nhà mặt phố', from: ['street_house'], when: RENT_ONLY },
+      { value: 'Shophouse, nhà phố thương mại', from: ['shophouse'], when: RENT_ONLY },
+      { value: 'Nhà trọ, phòng trọ', from: ['room'], when: RENT_ONLY },
+      { value: 'Văn phòng', from: ['office'], when: RENT_ONLY },
+      { value: 'Kho, nhà xưởng, đất', from: ['warehouse', 'land', 'project_land', 'farm'], when: RENT_ONLY },
+      { value: 'Loại bất động sản khác', from: ['other'], when: RENT_ONLY }
+    ] },
+    { key: 'area', label: 'Diện tích (m²)', from: 'area', type: 'number', required: true, min: 1 },
+    { key: 'price', label: 'Mức giá', from: 'price', type: 'number', required: true, min: 1,
+      when: { field: 'priceUnit', in: ['total', 'per_m2', 'per_month'] } },
+    { key: 'priceUnit', label: 'Đơn vị giá', from: 'priceUnit', type: 'select', required: true, options: [
+      { value: 'VND', from: ['total'], when: SELL_ONLY },
+      { value: 'Giá / m²', from: ['per_m2'] },
+      { value: 'VND / tháng', from: ['per_month', 'total'], when: RENT_ONLY },
+      { value: 'Thoả thuận', from: ['negotiable'] }
+    ] },
+    { key: 'legal', label: 'Giấy tờ pháp lý', from: 'legal', type: 'select', allowCustom: true, options: [
+      { value: 'Sổ đỏ / Sổ hồng', from: ['red_book'] },
+      { value: 'Hợp đồng mua bán', from: ['contract'] },
+      { value: 'Đang chờ sổ', from: ['pending'] }
+    ] },
+    { key: 'furniture', label: 'Nội thất', from: 'furniture', type: 'select', allowCustom: true, options: [
+      { value: 'Đầy đủ', from: ['full', 'premium'] },
+      { value: 'Cơ bản', from: ['basic'] },
+      { value: 'Không nội thất', from: ['none'] }
+    ] },
+    { key: 'bedrooms', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99 },
+    { key: 'bathrooms', label: 'Số phòng tắm, vệ sinh', from: 'bathrooms', type: 'number', min: 0, max: 99 },
+    { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', min: 0, max: 199 },
+    { key: 'direction', label: 'Hướng nhà', from: 'direction', type: 'select', options: DIRECTION_OPTIONS },
+    { key: 'roadWidth', label: 'Đường vào (m)', from: 'roadWidth', type: 'number', min: 0 },
+    { key: 'frontage', label: 'Mặt tiền (m)', from: 'frontage', type: 'number', min: 0 },
+    { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, min: 30, max: 99, noPhone: true },
+    { key: 'description', label: 'Mô tả', from: 'description', type: 'longtext', required: true, min: 30, max: 3000 }
+  ]
+}
+
+const NT_HOUSE: ListingWhen = { field: 'propertyType', in: ['house', 'street_house', 'villa', 'shophouse'] }
+
+/** Nhà Tốt (chotot.com/dang-tin), nhóm Nhà ở đã đọc ô bắt buộc (đợt 0, 08/12/2026); các nhóm khác lấy cùng ô chung. */
+export const NHATOT_SPEC: ListingSiteSpec = {
+  site: 'nhatot',
+  version: 1,
+  paid: true,
+  photos: { min: 3, max: null },
+  packages: [{ value: 'normal', label: 'Tin thường', paid: true }],
+  days: [],
+  posterTypes: [{ value: 'personal', label: 'Cá nhân' }, { value: 'broker', label: 'Môi giới' }],
+  fields: [
+    { key: 'category', label: 'Loại bất động sản', from: 'propertyType', type: 'select', required: true, options: [
+      { value: 'Nhà ở', from: ['house', 'street_house', 'villa', 'shophouse'] },
+      { value: 'Căn hộ/Chung cư', from: ['apartment', 'mini_apartment', 'condotel'] },
+      { value: 'Phòng trọ', from: ['room'] },
+      { value: 'Đất', from: ['land', 'project_land', 'farm'] },
+      { value: 'Văn phòng, Mặt bằng kinh doanh', from: ['office', 'warehouse'] }
+    ] },
+    { key: 'want', label: 'Tôi muốn', from: 'deal', type: 'select', required: true, options: [
+      { value: 'Bán', from: ['sell'] }, { value: 'Cho thuê', from: ['rent'] }] },
+    { key: 'project', label: 'Tên toà nhà / khu dân cư / dự án', from: 'project', type: 'text' },
+    { key: 'province', label: 'Tỉnh, thành phố', from: 'province', type: 'text', required: true },
+    { key: 'district', label: 'Quận, huyện, thị xã', from: 'district', type: 'text', required: true },
+    { key: 'ward', label: 'Phường, xã, thị trấn', from: 'oldWard', type: 'text', required: true },
+    { key: 'street', label: 'Tên đường', from: 'street', type: 'text', required: true },
+    { key: 'houseNumber', label: 'Số nhà', from: 'houseNumber', type: 'text' },
+    { key: 'houseType', label: 'Loại hình', from: 'propertyType', type: 'select', required: true, when: NT_HOUSE, options: [
+      { value: 'Nhà mặt phố, mặt tiền', from: ['street_house', 'shophouse'] },
+      { value: 'Nhà ngõ, hẻm', from: ['house'] },
+      { value: 'Nhà biệt thự', from: ['villa'] }
+    ] },
+    { key: 'area', label: 'Diện tích đất (m²)', from: 'area', type: 'number', required: true, min: 1, when: NT_HOUSE },
+    { key: 'areaOther', label: 'Diện tích (m²)', from: 'area', type: 'number', min: 1,
+      when: { field: 'propertyType', in: ['apartment', 'mini_apartment', 'condotel', 'room', 'land', 'project_land', 'farm', 'office', 'warehouse', 'other'] } },
+    { key: 'bedrooms', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', required: true, min: 0, max: 99, when: NT_HOUSE },
+    { key: 'bathrooms', label: 'Số phòng vệ sinh', from: 'bathrooms', type: 'number', min: 0, max: 99 },
+    { key: 'width', label: 'Chiều ngang (m)', from: 'width', type: 'number', min: 0 },
+    { key: 'length', label: 'Chiều dài (m)', from: 'length', type: 'number', min: 0 },
+    { key: 'floors', label: 'Tổng số tầng', from: 'floors', type: 'number', min: 0, max: 199 },
+    { key: 'direction', label: 'Hướng cửa chính', from: 'direction', type: 'select', options: DIRECTION_OPTIONS },
+    { key: 'legal', label: 'Giấy tờ pháp lý', from: 'legal', type: 'select', options: [
+      { value: 'Đã có sổ', from: ['red_book'] },
+      { value: 'Đang chờ sổ', from: ['pending'] },
+      { value: 'Không có sổ', from: ['none'] },
+      { value: 'Sổ chung / công chứng vi bằng', from: ['shared_book'] },
+      { value: 'Giấy tờ viết tay', from: ['handwritten', 'contract'] }
+    ] },
+    { key: 'furniture', label: 'Tình trạng nội thất', from: 'furniture', type: 'select', options: [
+      { value: 'Nội thất cao cấp', from: ['premium'] },
+      { value: 'Nội thất đầy đủ', from: ['full'] },
+      { value: 'Hoàn thiện cơ bản', from: ['basic'] },
+      { value: 'Bàn giao thô', from: ['none'] }
+    ] },
+    { key: 'title', label: 'Tiêu đề tin đăng', from: 'title', type: 'text', required: true, max: 100, noPhone: true },
+    { key: 'price', label: 'Giá', from: 'price', type: 'number', required: true, min: 1, priceAsTotal: true },
+    { key: 'description', label: 'Mô tả', from: 'description', type: 'longtext', required: true, max: 1500 }
+  ]
+}
+
+export const DEFAULT_LISTING_SITE_SPECS: Readonly<Partial<Record<ListingSite, ListingSiteSpec>>> = {
+  batdongsan: BATDONGSAN_SPEC,
+  nhatot: NHATOT_SPEC
+}
+
+function plainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validWhen(value: unknown): boolean {
+  return value === undefined || plainObject(value) && isListingFieldKey(value.field) && Array.isArray(value.in) && value.in.every(item => typeof item === 'string')
+}
+
+/** Kiểm bộ trường đọc từ DB; sai khuôn thì null (app dùng bản trong code). */
+export function parseListingSiteSpec(raw: unknown): ListingSiteSpec | null {
+  let value = raw
+  if (typeof raw === 'string') { try { value = JSON.parse(raw) } catch { return null } }
+  if (!plainObject(value) || !isListingSite(value.site) || !Number.isInteger(value.version) || !Array.isArray(value.fields)) return null
+  const keys = new Set<string>()
+  for (const field of value.fields) {
+    if (!plainObject(field) || typeof field.key !== 'string' || !field.key || keys.has(field.key) || typeof field.label !== 'string') return null
+    if (field.from !== null && !isListingFieldKey(field.from)) return null
+    if (!['text', 'number', 'select', 'longtext'].includes(String(field.type))) return null
+    if (!validWhen(field.when)) return null
+    if (field.type === 'select' && (!Array.isArray(field.options) || !field.options.every(option => plainObject(option)
+      && typeof option.value === 'string' && Array.isArray(option.from) && option.from.every(item => typeof item === 'string') && validWhen(option.when)))) return null
+    keys.add(field.key)
+  }
+  if (value.requireOneOf !== undefined && (!Array.isArray(value.requireOneOf) || !value.requireOneOf.every(rule => plainObject(rule)
+    && typeof rule.label === 'string' && Array.isArray(rule.groups) && rule.groups.every(group => Array.isArray(group) && group.every(key => keys.has(String(key))))))) return null
+  const photos = value.photos
+  if (!plainObject(photos) || !Number.isInteger(photos.min) || !(photos.max === null || Number.isInteger(photos.max))) return null
+  if (!Array.isArray(value.packages) || !value.packages.length || !value.packages.every(p => plainObject(p) && typeof p.value === 'string' && typeof p.label === 'string')) return null
+  if (!Array.isArray(value.days) || !value.days.every(day => Number.isInteger(day) && day > 0)) return null
+  if (typeof value.paid !== 'boolean') return null
+  return value as unknown as ListingSiteSpec
+}
+
+// ---------------------------------------------------------------------------
+// Đổi tin gốc sang trường của trang
+
+/** Phần khách sửa riêng cho một trang: khoá ô của trang → giá trị. Ô đã sửa riêng thì thôi đổi theo tin gốc. */
+export type ListingSiteOverrides = Record<string, string | number>
+
+export interface ListingSiteSettings {
+  packageCode: string
+  /** null = ít nhất trang cho phép. */
+  days: number | null
+  /** Phí tối đa mỗi tin (đồng); null = chưa đặt. App không bao giờ tự nạp tiền. */
+  maxFeeVnd: number | null
+  posterType?: string | null
+}
+
+export function defaultListingSiteSettings(spec: ListingSiteSpec): ListingSiteSettings {
+  return { packageCode: spec.packages[0]?.value ?? 'normal', days: null, maxFeeVnd: null, posterType: null }
+}
+
+function whenMatches(draft: ListingDraft, when: ListingWhen | undefined): boolean {
+  if (!when) return true
+  const value = listingValue(draft, when.field)
+  return value !== null && when.in.includes(String(value))
+}
+
+/** Tổng giá (đồng) theo kiểu giá của tin; thoả thuận / thiếu diện tích khi giá theo m² thì null. */
+export function listingTotalPrice(draft: ListingDraft): number | null {
+  const price = listingValue(draft, 'price'), unit = listingValue(draft, 'priceUnit') ?? 'total'
+  if (typeof price !== 'number' || unit === 'negotiable') return null
+  if (unit !== 'per_m2') return price
+  const area = listingValue(draft, 'area')
+  return typeof area === 'number' ? Math.round(price * area) : null
+}
+
+export interface ListingSiteValue {
+  key: string
+  label: string
+  value: string | number | null
+  /** Giá trị hiển thị (đã đổi sang chữ của trang). */
+  display: string
+  origin: 'listing' | 'override' | 'none'
+  from: ListingFieldKey | null
+  /** Tin gốc có giá trị mà trang không có lựa chọn tương ứng. */
+  unmapped?: boolean
+}
+
+/** Ô của trang đang có (theo điều kiện `when`). */
+export function activeSiteFields(draft: ListingDraft, spec: ListingSiteSpec): ListingSiteField[] {
+  return spec.fields.filter(field => whenMatches(draft, field.when))
+}
+
+export function resolveListingSiteValues(draft: ListingDraft, spec: ListingSiteSpec, overrides: ListingSiteOverrides = {}): ListingSiteValue[] {
+  return activeSiteFields(draft, spec).map(field => {
+    const base = { key: field.key, label: field.label, from: field.from }
+    if (Object.prototype.hasOwnProperty.call(overrides, field.key) && String(overrides[field.key]).trim() !== '') {
+      const value = overrides[field.key]
+      return { ...base, value, display: String(value), origin: 'override' as const }
+    }
+    const source = field.priceAsTotal ? listingTotalPrice(draft) : field.from ? listingValue(draft, field.from) : null
+    if (source === null) return { ...base, value: null, display: '', origin: 'none' as const }
+    if (field.type === 'select') {
+      const option = (field.options || []).find(item => item.from.includes(String(source)) && whenMatches(draft, item.when))
+      if (option) return { ...base, value: option.value, display: option.value, origin: 'listing' as const }
+      if (field.allowCustom && field.from) {
+        const label = formatListingValue(field.from, source)
+        return { ...base, value: label, display: label, origin: 'listing' as const }
+      }
+      return { ...base, value: null, display: '', origin: 'none' as const, unmapped: true }
+    }
+    const display = field.from && field.type === 'number' ? formatListingValue(field.from, source) : String(source)
+    return { ...base, value: source, display, origin: 'listing' as const }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Bộ kiểm (chốt cuối trước khi lưu; AI báo "đủ" nhầm thì vẫn bị chặn ở đây)
+
+export type ListingIssueCode =
+  | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'not_in_options' | 'has_phone'
+  | 'too_few_photos' | 'too_many_photos' | 'setting_missing'
+
+export interface ListingIssue {
+  site: ListingSite
+  /** Khoá ô của trang, hoặc `photos` / `settings.<khoá>`. */
+  field: string
+  listingField: ListingFieldKey | null
+  code: ListingIssueCode
+  message: string
+}
+
+const PHONE_PATTERN = /(?:\+?84|0)(?:[\s.-]?\d){8,10}/
+
+export function textHasPhoneNumber(text: string): boolean {
+  return PHONE_PATTERN.test(text)
+}
+
+export function validateListingForSite(
+  draft: ListingDraft,
+  spec: ListingSiteSpec,
+  overrides: ListingSiteOverrides = {},
+  settings: ListingSiteSettings | null = null
+): ListingIssue[] {
+  const site = spec.site, name = LISTING_SITE_LABELS[site]
+  const issues: ListingIssue[] = []
+  const add = (field: string, listingField: ListingFieldKey | null, code: ListingIssueCode, message: string) =>
+    issues.push({ site, field, listingField, code, message })
+  const values = resolveListingSiteValues(draft, spec, overrides)
+  const byKey = new Map(values.map(item => [item.key, item]))
+  const present = (key: string) => {
+    const item = byKey.get(key)
+    return !!item && item.value !== null && String(item.value).trim() !== ''
+  }
+  for (const field of activeSiteFields(draft, spec)) {
+    const item = byKey.get(field.key)!
+    if (item.unmapped) {
+      add(field.key, field.from, 'not_in_options', `${name} không có lựa chọn "${item.from ? formatListingValue(item.from, listingValue(draft, item.from)) : ''}" cho ${field.label}.`)
+      continue
+    }
+    if (!present(field.key)) {
+      if (field.required) add(field.key, field.from, 'missing', `${name} cần ${field.label}.`)
+      continue
+    }
+    const value = item.value!
+    if (field.type === 'text' || field.type === 'longtext') {
+      const length = String(value).trim().length
+      if (field.min !== undefined && length < field.min) add(field.key, field.from, 'too_short', `${field.label} cho ${name} có ${length} ký tự, trang cần ít nhất ${field.min}.`)
+      if (field.max !== undefined && length > field.max) add(field.key, field.from, 'too_long', `${field.label} cho ${name} dài ${length} ký tự, trang cho tối đa ${field.max}.`)
+      if (field.noPhone && textHasPhoneNumber(String(value))) add(field.key, field.from, 'has_phone', `${name} không cho ghi số điện thoại ở ${field.label.toLowerCase()}.`)
+    } else if (field.type === 'number') {
+      const n = typeof value === 'number' ? value : parseVietnameseNumber(value)
+      if (n === null || (field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) {
+        add(field.key, field.from, 'out_of_range', `${field.label} cho ${name} không hợp lệ.`)
+      }
+    } else if (item.origin === 'override' && !field.allowCustom && !(field.options || []).some(option => option.value === String(value))) {
+      add(field.key, field.from, 'not_in_options', `${field.label} "${value}" không có trong lựa chọn của ${name}.`)
+    }
+  }
+  for (const rule of spec.requireOneOf || []) {
+    if (!rule.groups.some(group => group.every(present))) {
+      const firstMissing = rule.groups[0].find(key => !present(key)) || rule.groups[0][0]
+      const field = spec.fields.find(item => item.key === firstMissing)
+      add(firstMissing, field?.from ?? null, 'missing', `${name} cần đủ ${rule.label}.`)
+    }
+  }
+  const photos = draft.photos.length
+  if (photos < spec.photos.min) add('photos', null, 'too_few_photos', `${name} cần ít nhất ${spec.photos.min} ảnh, tin đang có ${photos}.`)
+  if (spec.photos.max !== null && photos > spec.photos.max) add('photos', null, 'too_many_photos', `${name} nhận tối đa ${spec.photos.max} ảnh, tin đang có ${photos}.`)
+  if (settings) {
+    if (!spec.packages.some(item => item.value === settings.packageCode)) add('settings.packageCode', null, 'setting_missing', `Chưa chọn gói đăng cho ${name}.`)
+    if (spec.paid && (settings.maxFeeVnd === null || !Number.isFinite(settings.maxFeeVnd) || settings.maxFeeVnd < 0)) {
+      add('settings.maxFeeVnd', null, 'setting_missing', `Chưa đặt phí tối đa mỗi tin cho ${name}.`)
+    }
+    if (settings.days !== null && spec.days.length && !spec.days.includes(settings.days)) add('settings.days', null, 'setting_missing', `Số ngày đăng không có trong lựa chọn của ${name}.`)
+    if (spec.posterTypes?.length && !spec.posterTypes.some(item => item.value === settings.posterType)) {
+      add('settings.posterType', null, 'setting_missing', `Chưa chọn "Bạn là" cho ${name}.`)
+    }
+  }
+  return issues
+}
+
+// ---------------------------------------------------------------------------
+// Khách gõ tay, AI điền, Hoàn tác
+
+/** Khách gõ vào ô: nguồn thành "bạn nhập". Ô trống thì bỏ giá trị. */
+export function setListingFieldByUser(draft: ListingDraft, key: ListingFieldKey, raw: unknown): { draft: ListingDraft; result: ListingParseResult } {
+  const result = parseListingFieldValue(key, raw)
+  const fields = { ...draft.fields }
+  if (result.ok) fields[key] = { value: result.value, source: { kind: 'user' } }
+  else if (result.reason === 'empty') delete fields[key]
+  return { draft: { ...draft, fields }, result }
+}
+
+/** Khách trả lời câu hỏi của aka bằng một lựa chọn có giá trị cho ô. */
+export function setListingFieldByAnswer(draft: ListingDraft, key: ListingFieldKey, raw: unknown): { draft: ListingDraft; result: ListingParseResult } {
+  const result = parseListingFieldValue(key, raw)
+  if (!result.ok) return { draft, result }
+  return { draft: { ...draft, fields: { ...draft.fields, [key]: { value: result.value, source: { kind: 'answer', ref: 'Bạn trả lời aka' } } } }, result }
+}
+
+export interface ListingAiUpdate {
+  field: ListingFieldKey
+  value: string
+  /** Nguồn khách đọc được. */
+  source: string
+  quote?: string
+}
+
+export interface ListingTurnUndo {
+  turn: number
+  /** Giá trị trước lượt AI; null = ô trước đó trống. */
+  before: Partial<Record<ListingFieldKey, ListingFieldState | null>>
+}
+
+export interface ListingAiSkipped {
+  field: ListingFieldKey
+  value: string
+  /** user_value: ô khách tự nhập / đã trả lời, AI không ghi đè; invalid: giá trị AI trả không đọc được. */
+  reason: 'user_value' | 'invalid'
+  current?: string | number
+}
+
+function sameValue(a: string | number, b: string | number): boolean {
+  return typeof a === 'number' || typeof b === 'number' ? Number(a) === Number(b) : a.trim() === b.trim()
+}
+
+/**
+ * Gộp kết quả AI theo từng ô. Ô khách tự nhập / đã trả lời không bị ghi đè: giá trị khác thì trả về `skipped`
+ * để form thành mục "Khác với ô bạn nhập". Tiêu đề / mô tả khách đã sửa tay cũng giữ.
+ */
+export function applyListingAiUpdates(draft: ListingDraft, updates: ListingAiUpdate[], turn: number): {
+  draft: ListingDraft; undo: ListingTurnUndo; changed: ListingFieldKey[]; skipped: ListingAiSkipped[]
+} {
+  const fields = { ...draft.fields }
+  const undo: ListingTurnUndo = { turn, before: {} }
+  const changed: ListingFieldKey[] = [], skipped: ListingAiSkipped[] = []
+  for (const update of updates) {
+    if (!isListingFieldKey(update.field)) continue
+    const key = update.field
+    const parsed = parseListingFieldValue(key, update.value)
+    if (!parsed.ok) {
+      if (parsed.reason !== 'empty') skipped.push({ field: key, value: update.value, reason: 'invalid' })
+      continue
+    }
+    const current = fields[key]
+    if (current && current.source.kind !== 'ai') {
+      if (!sameValue(current.value, parsed.value)) skipped.push({ field: key, value: update.value, reason: 'user_value', current: current.value })
+      continue
+    }
+    if (current && sameValue(current.value, parsed.value)) continue
+    if (!Object.prototype.hasOwnProperty.call(undo.before, key)) undo.before[key] = current ?? null
+    fields[key] = { value: parsed.value, source: { kind: 'ai', ref: update.source.slice(0, 120), ...(update.quote ? { quote: update.quote.slice(0, 300) } : {}), turn } }
+    if (!changed.includes(key)) changed.push(key)
+  }
+  return { draft: { ...draft, fields }, undo, changed, skipped }
+}
+
+/** Hoàn tác một lượt AI: chỉ trả lại các ô lượt đó đổi mà khách chưa sửa sau đó. */
+export function undoListingAiTurn(draft: ListingDraft, undo: ListingTurnUndo): ListingDraft {
+  const fields = { ...draft.fields }
+  for (const [key, before] of Object.entries(undo.before) as Array<[ListingFieldKey, ListingFieldState | null]>) {
+    const current = fields[key]
+    if (!current || current.source.kind !== 'ai' || current.source.turn !== undo.turn) continue
+    if (before) fields[key] = before
+    else delete fields[key]
+  }
+  return { ...draft, fields }
+}
+
+// ---------------------------------------------------------------------------
+// Mục cần khách xem (AI điều phối trả về, code thêm mục "Khác với ô bạn nhập")
+
+export type ListingReviewKind = 'missing' | 'conflict' | 'suspect' | 'unclear' | 'site_rule' | 'unusable' | 'user_conflict' | 'not_listing' | 'need_more'
+export const LISTING_REVIEW_KINDS: readonly ListingReviewKind[] = ['missing', 'conflict', 'suspect', 'unclear', 'site_rule', 'unusable', 'user_conflict', 'not_listing', 'need_more']
+export const LISTING_REVIEW_LABELS: Readonly<Record<ListingReviewKind, string>> = {
+  missing: 'Còn thiếu',
+  conflict: 'Hai nguồn khác nhau',
+  suspect: 'Nghi sai',
+  unclear: 'Không đọc rõ',
+  site_rule: 'Không hợp quy định của trang',
+  unusable: 'Ảnh không dùng được',
+  user_conflict: 'Khác với ô bạn nhập',
+  not_listing: 'Dữ liệu không dùng được',
+  need_more: 'Cần thêm dữ liệu'
+}
+
+export interface ListingReviewItem {
+  id: string
+  kind: ListingReviewKind
+  /** Ô tin gốc liên quan (nếu có); khách điền thẳng vào ô thì mục tự đóng. */
+  field: ListingFieldKey | null
+  question: string
+  options: string[]
+  blocking: boolean
+}
+
+export function listingReviewItemId(kind: ListingReviewKind, field: string | null, question: string): string {
+  let hash = 0
+  const text = `${kind}|${field || ''}|${question}`
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0
+  return `r${(hash >>> 0).toString(36)}`
+}
+
+/** Câu cho mục "Khác với ô bạn nhập" (code tạo, không qua AI). */
+export function userConflictItem(skip: ListingAiSkipped): ListingReviewItem {
+  const label = LISTING_FIELDS[skip.field].label
+  const current = formatListingValue(skip.field, skip.current ?? null)
+  const parsed = parseListingFieldValue(skip.field, skip.value)
+  const incoming = parsed.ok ? formatListingValue(skip.field, parsed.value) : skip.value
+  const question = `${label}: bạn nhập ${current}, dữ liệu gửi sau ghi ${incoming}.`
+  return { id: listingReviewItemId('user_conflict', skip.field, question), kind: 'user_conflict', field: skip.field, question, options: [current, incoming], blocking: true }
+}
+
+// ---------------------------------------------------------------------------
+// Lưu
+
+export interface ListingTarget {
+  site: ListingSite
+  accountId: number
+}
+
+export interface ListingSaveInput {
+  draft: ListingDraft
+  targets: ListingTarget[]
+  specs: Partial<Record<ListingSite, ListingSiteSpec>>
+  overrides: Partial<Record<ListingSite, ListingSiteOverrides>>
+  settings: Partial<Record<ListingSite, ListingSiteSettings>>
+  openItems: ListingReviewItem[]
+}
+
+/** Lý do chưa lưu được (rỗng = lưu được). Câu ghi cạnh nút Lưu. */
+export function listingSaveBlockers(input: ListingSaveInput): { reasons: string[]; issues: ListingIssue[] } {
+  const reasons: string[] = []
+  if (!input.targets.length) reasons.push('Chưa chọn tài khoản nào.')
+  const seen = new Set<ListingSite>()
+  for (const target of input.targets) {
+    if (seen.has(target.site)) reasons.push(`Chọn hai tài khoản ${LISTING_SITE_LABELS[target.site]}: một tin chỉ đăng một lần trên mỗi trang.`)
+    seen.add(target.site)
+  }
+  const issues: ListingIssue[] = []
+  for (const site of seen) {
+    const spec = input.specs[site]
+    if (!spec) { reasons.push(`${LISTING_SITE_LABELS[site]} chưa hỗ trợ đăng tin.`); continue }
+    issues.push(...validateListingForSite(input.draft, spec, input.overrides[site], input.settings[site] ?? defaultListingSiteSettings(spec)))
+  }
+  if (issues.length) reasons.push(issues.length === 1 ? issues[0].message : `Còn ${issues.length} mục chưa đủ theo yêu cầu của trang.`)
+  const blocking = input.openItems.filter(item => item.blocking).length
+  if (blocking) reasons.push(`Còn ${blocking} mục aka cần bạn xác nhận.`)
+  return { reasons: [...new Set(reasons)], issues }
+}
+
+/** Tên chiến dịch: "<tiêu đề tin> · <trang> · <tài khoản>". */
+export function listingCampaignName(title: string, site: ListingSite, accountName: string): string {
+  const head = title.trim().replace(/\s+/g, ' ').slice(0, 80) || 'Tin đăng'
+  return `${head} · ${LISTING_SITE_LABELS[site]} · ${accountName}`.slice(0, 200)
+}
+
+/** `extra_settings.listingPost` của một chiến dịch đăng tin. Không chứa nội dung tin (nội dung ở auto_listing_posts). */
+export interface ListingCampaignSettings {
+  site: ListingSite
+  groupId: string
+  listingPostId: number
+  specVersion: number
+  overrides: ListingSiteOverrides
+  settings: ListingSiteSettings
+}
+
+/** Dòng data của chiến dịch: mỗi tin cần đăng một dòng. */
+export function listingInputUid(listingPostId: number): string {
+  return `listing:${listingPostId}`
+}
+
+// ---------------------------------------------------------------------------
+// Khuôn JSON cho AI (contract; bản trong DB chỉ được thêm mô tả / ràng buộc, không đổi khuôn)
+
+export const LISTING_IMAGE_KINDS = ['photo', 'info', 'unusable', 'other'] as const
+export type ListingImageKind = typeof LISTING_IMAGE_KINDS[number]
+
+export const LISTING_READ_AI_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['facts', 'images', 'notListing'],
+  properties: {
+    facts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['field', 'value', 'source', 'quote'],
+        properties: {
+          field: { type: 'string', enum: LISTING_FACT_FIELDS },
+          value: { type: 'string' },
+          source: { type: 'string' },
+          quote: { type: 'string' }
+        }
+      }
+    },
+    images: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['index', 'kind', 'note'],
+        properties: {
+          index: { type: 'integer' },
+          kind: { type: 'string', enum: [...LISTING_IMAGE_KINDS] },
+          note: { type: 'string' }
+        }
+      }
+    },
+    notListing: { type: 'boolean' }
+  }
+} as const
+
+export const LISTING_COORDINATOR_AI_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['updates', 'title', 'description', 'items', 'status'],
+  properties: {
+    updates: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['field', 'value', 'source'],
+        properties: {
+          field: { type: 'string', enum: LISTING_FACT_FIELDS },
+          value: { type: 'string' },
+          source: { type: 'string' }
+        }
+      }
+    },
+    title: { type: 'string' },
+    description: { type: 'string' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['kind', 'field', 'question', 'options', 'blocking'],
+        properties: {
+          kind: { type: 'string', enum: LISTING_REVIEW_KINDS.filter(kind => kind !== 'user_conflict') },
+          field: { type: 'string' },
+          question: { type: 'string' },
+          options: { type: 'array', items: { type: 'string' } },
+          blocking: { type: 'boolean' }
+        }
+      }
+    },
+    status: { type: 'string', enum: ['need_info', 'ready'] }
+  }
+} as const
+
+export interface ListingReadAiResult {
+  facts: Array<{ field: ListingFieldKey; value: string; source: string; quote: string }>
+  images: Array<{ index: number; kind: ListingImageKind; note: string }>
+  notListing: boolean
+}
+
+export interface ListingCoordinatorAiResult {
+  updates: ListingAiUpdate[]
+  title: string
+  description: string
+  items: Array<Omit<ListingReviewItem, 'id' | 'field'> & { field: string }>
+  status: 'need_info' | 'ready'
+}
+
+/** Mục AI điều phối trả về → mục trong form (ô lạ thành null; mục trùng gộp). */
+export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['items']): ListingReviewItem[] {
+  const out = new Map<string, ListingReviewItem>()
+  for (const item of items.slice(0, 30)) {
+    if (!(LISTING_REVIEW_KINDS as readonly string[]).includes(item.kind)) continue
+    const question = String(item.question || '').trim().slice(0, 400)
+    if (!question) continue
+    const field = isListingFieldKey(item.field) ? item.field : null
+    const options = [...new Set((item.options || []).map(option => String(option).trim()).filter(Boolean))].slice(0, 6).map(option => option.slice(0, 120))
+    const id = listingReviewItemId(item.kind, field, question)
+    out.set(id, { id, kind: item.kind, field, question, options, blocking: !!item.blocking })
+  }
+  return [...out.values()].sort((a, b) => Number(b.blocking) - Number(a.blocking))
+}
