@@ -511,7 +511,8 @@ BEGIN
     FROM (SELECT cp.status AS s, count(*) AS n FROM public.auto_campaigns cp
            WHERE cp.staff_id = p_staff_id AND cp.is_delete IS NOT TRUE GROUP BY cp.status) t;
   SELECT coalesce(jsonb_agg(jsonb_build_object('campaignId', cp.id, 'name', private.ai_core_mask(cp.name, 120), 'actionId', cp.action_id,
-           'status', cp.status, 'accountId', cp.account_id, 'schedule', cp.schedule, 'lastRunAt', cp.last_run_at,
+           'status', cp.status, 'accountId', cp.account_id, 'schedule', cp.schedule, 'scheduleVietnam', to_char((cp.schedule) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY'),
+           'lastRunAt', cp.last_run_at, 'lastRunAtVietnam', to_char((cp.last_run_at) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY'),
            'note', private.ai_core_mask(cp.note, 200)) ORDER BY cp.last_run_at DESC NULLS LAST), '[]'::jsonb) INTO v_running
     FROM (SELECT * FROM public.auto_campaigns cp WHERE cp.staff_id = p_staff_id AND cp.is_delete IS NOT TRUE
             AND cp.status IN ('chờ xử lý', 'đang chạy', 'tạm dừng') ORDER BY cp.last_run_at DESC NULLS LAST LIMIT 15) cp;
@@ -525,7 +526,7 @@ BEGIN
             AND EXISTS (SELECT 1 FROM public.auto_campaigns cp WHERE cp.staff_id = p_staff_id AND cp.account_id = a.id
                           AND cp.is_delete IS NOT TRUE AND cp.status IN ('chờ xử lý', 'đang chạy'))
            LIMIT 10) a;
-  SELECT jsonb_build_object('lastSeenAt', max(p.last_seen_at), 'openNow', bool_or(p.ended_at IS NULL AND p.last_seen_at > p_now - interval '5 minutes'),
+  SELECT jsonb_build_object('lastSeenAt', max(p.last_seen_at), 'lastSeenAtVietnam', to_char((max(p.last_seen_at)) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY'), 'openNow', bool_or(p.ended_at IS NULL AND p.last_seen_at > p_now - interval '5 minutes'),
            'appVersion', (array_agg(p.app_version ORDER BY p.last_seen_at DESC))[1]) INTO v_desktop
     FROM public.auto_staff_device_presence p WHERE p.staff_id = p_staff_id AND p.last_seen_at > p_now - interval '30 days';
   SELECT coalesce(jsonb_agg(jsonb_build_object('product', op.product_name, 'expiresOn', (op.expiration_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
@@ -545,7 +546,8 @@ BEGIN
            GROUP BY n.status) t;
   RETURN jsonb_build_object('campaignsByStatus', v_campaigns, 'campaigns', v_running, 'accounts', v_accounts, 'accountsNeedLogin', v_held,
            'desktop', v_desktop, 'packages', v_packages, 'openIssues', v_signals, 'memory', v_memory, 'noticesLast7Days', v_notices,
-           'akachatAllowed', private.ai_core_chat_allowed(p_organization_id, c), 'serverTime', p_now);
+           'akachatAllowed', private.ai_core_chat_allowed(p_organization_id, c), 'serverTime', p_now,
+           'serverTimeVietnam', to_char((p_now) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY'));
 END
 $fn$;
 
