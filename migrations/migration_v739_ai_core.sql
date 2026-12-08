@@ -74,10 +74,7 @@ VALUES ('ai_core.config', '{"mode":"off","audience":"admin_akabiz","organization
 ON CONFLICT (key) DO NOTHING;
 
 -- 2. "Đừng báo loại này" cho phiếu AI ----------------------------------------------------------------------------------------
-ALTER TABLE private.auto_assistant_signal_prefs DROP CONSTRAINT auto_assistant_signal_prefs_code_check;
-ALTER TABLE private.auto_assistant_signal_prefs ADD CONSTRAINT auto_assistant_signal_prefs_code_check CHECK (code = ANY (ARRAY[
-  'A1'::text, 'A2'::text, 'A3'::text, 'A4'::text, 'A5'::text, 'A6'::text,
-  'K1'::text, 'K2'::text, 'K3'::text, 'K4'::text, 'K5'::text, 'K6'::text, 'K7'::text, 'K8'::text, 'K9'::text]));
+-- (Nới ràng buộc mã ở mục 14, ngay trước COMMIT, để khoá bảng chỉ giữ vài mili giây.)
 
 -- 3. Bảng --------------------------------------------------------------------------------------------------------------------
 CREATE TABLE private.ai_core_jobs (
@@ -432,10 +429,6 @@ EXCEPTION WHEN others THEN
 END
 $fn$;
 
-CREATE TRIGGER trg_aka_agent_ai_core_signal_hold
-  BEFORE INSERT OR UPDATE OF status ON private.auto_assistant_signals
-  FOR EACH ROW WHEN (NEW.status = 'pending')
-  EXECUTE FUNCTION private.ai_core_signal_hold();
 
 -- Sau khi ghi tín hiệu: việc "việc kẹt" cho Bộ xử lý. Các tín hiệu của cùng người trong 10 phút gom vào một việc chưa ai nhận.
 CREATE FUNCTION private.ai_core_signal_job()
@@ -480,9 +473,6 @@ EXCEPTION WHEN others THEN
 END
 $fn$;
 
-CREATE TRIGGER trg_aka_agent_ai_core_signal_job
-  AFTER INSERT ON private.auto_assistant_signals
-  FOR EACH ROW EXECUTE FUNCTION private.ai_core_signal_job();
 
 -- Chiến dịch vừa chạy xong: một việc cho Bộ xử lý (mỗi chiến dịch nhiều nhất một việc mỗi giờ, khung giờ nhiều lượt trong ngày).
 CREATE FUNCTION private.ai_core_campaign_done()
@@ -506,11 +496,6 @@ EXCEPTION WHEN others THEN
 END
 $fn$;
 
-CREATE TRIGGER trg_aka_agent_ai_core_campaign_done
-  AFTER UPDATE OF status ON public.auto_campaigns
-  FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'hoàn thành'
-                     AND NEW.is_delete IS NOT TRUE AND NEW.staff_id IS NOT NULL)
-  EXECUTE FUNCTION private.ai_core_campaign_done();
 
 -- 6. Dữ liệu cho Bộ xử lý ----------------------------------------------------------------------------------------------------
 -- Tóm tắt khách (một lần đọc, theo staff_id).
@@ -918,7 +903,8 @@ BEGIN
    WHERE NOT (x2 = ANY (private.ai_core_numbers(v_ev_text)));
   IF v_missing IS NOT NULL THEN
     v_errors := v_errors || jsonb_build_object('field', 'evidence', 'code', 'number_without_evidence',
-      'message', 'Số chưa có trong bằng chứng: ' || array_to_string(v_missing[1:8], ', '));
+      'message', 'Số chưa có trong bằng chứng: ' || array_to_string(v_missing[1:8], ', ')
+                 || '. Thêm số đó vào bằng chứng; số thuộc tên chiến dịch / tài khoản thì đặt cả tên trong ngoặc kép.');
   END IF;
   -- Trùng / đã tắt / nhật báo một lần mỗi ngày.
   v_subject := CASE WHEN v_code = 'K9' THEN 'ngay:' || v_today
@@ -1778,6 +1764,29 @@ BEGIN
   END IF;
 END
 $cron$;
+
+-- 14. Nới ràng buộc mã và tạo trigger sau cùng: ALTER / CREATE TRIGGER khoá auto_assistant_signal_prefs, auto_campaigns,
+--     auto_assistant_signals (chặn ghi) tới hết giao dịch,
+--     nên đặt ngay trước COMMIT để khoá chỉ giữ vài mili giây (bài học V495).
+ALTER TABLE private.auto_assistant_signal_prefs DROP CONSTRAINT auto_assistant_signal_prefs_code_check;
+ALTER TABLE private.auto_assistant_signal_prefs ADD CONSTRAINT auto_assistant_signal_prefs_code_check CHECK (code = ANY (ARRAY[
+  'A1'::text, 'A2'::text, 'A3'::text, 'A4'::text, 'A5'::text, 'A6'::text,
+  'K1'::text, 'K2'::text, 'K3'::text, 'K4'::text, 'K5'::text, 'K6'::text, 'K7'::text, 'K8'::text, 'K9'::text]));
+
+CREATE TRIGGER trg_aka_agent_ai_core_signal_hold
+  BEFORE INSERT OR UPDATE OF status ON private.auto_assistant_signals
+  FOR EACH ROW WHEN (NEW.status = 'pending')
+  EXECUTE FUNCTION private.ai_core_signal_hold();
+
+CREATE TRIGGER trg_aka_agent_ai_core_signal_job
+  AFTER INSERT ON private.auto_assistant_signals
+  FOR EACH ROW EXECUTE FUNCTION private.ai_core_signal_job();
+
+CREATE TRIGGER trg_aka_agent_ai_core_campaign_done
+  AFTER UPDATE OF status ON public.auto_campaigns
+  FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'hoàn thành'
+                     AND NEW.is_delete IS NOT TRUE AND NEW.staff_id IS NOT NULL)
+  EXECUTE FUNCTION private.ai_core_campaign_done();
 
 DO $post$
 BEGIN
