@@ -32,6 +32,7 @@ const V617 = require('../build-v617-sql.cjs')
 const V683 = require('../build-v683-sql.cjs')
 const V703 = require('../build-v703-sql.cjs')
 const V711 = require('../build-v711-sql.cjs')
+const V736 = require('../build-v736-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -1907,6 +1908,106 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
       assert.deepEqual(r.inputs, ['hoàn thành', 'chờ xử lý'])
       assert.notEqual(r.campaign.status, 'tạm dừng')
       for (const o of await streakOf(r.entry.campaign.id)) assert.notEqual(o.streak, 'increment', JSON.stringify(o))
+    })
+
+    // V736 (anh chốt 08/12/2026, câu 42392): Facebook ghi chữ đỏ giới hạn tần suất (FB02) mà hộp Tạo bài viết còn mở, nút Đăng bấm được, không còn
+    // "Đang đăng" thì block 2871 báo chưa gửi: data chính về hàng đợi (vẫn tạm dừng chiến dịch, không tính lượt), nhóm chia sẻ kèm về hàng đợi thay vì
+    // đóng "không rõ đã gửi" (UNK01). Đúng code block 2871 bản V736 (và bản V703 đang chạy để so) qua bộ lập lịch thật kèm bước chọn nhóm chia sẻ.
+    await db.query(`BEGIN;\n${V736.POLICIES_SQL}\nCOMMIT;`)
+    const shrink736 = code => [['180000 : 60000', '1800 : 600'], ['postingMaxMs = 300000', 'postingMaxMs = 3000'],
+      ['Math.min(500, remainingMs) : 500', 'Math.min(50, remainingMs) : 50']]
+      .reduce((text, [from, to]) => { assert.equal(text.split(from).length, 2, from); return text.replace(from, to) }, code)
+    const V736_REAL_CODE = shrink736(V736.NEW_CODE)
+    const V736_BEFORE_CODE = shrink736(V736.LIVE.block.code)
+    const v736Workflow = () => ({
+      id: WORKFLOW_ID, name: '[engine] Đăng nhóm', defaultVariables: {}, edges: [
+        { id: 'w1', source: 'open', target: 'gate' }, { id: 'w2', source: 'gate', target: 'type', sourceHandle: 'true' },
+        { id: 'w3', source: 'type', target: 'share' }, { id: 'w4', source: 'share', target: 'post' }, { id: 'w5', source: 'post', target: 'verify' }
+      ],
+      nodes: [
+        { id: 'open', blockId: 27, blockName: 'fb_open_composer', config: { composerActionCode: 'fb_post_group' } },
+        { id: 'gate', blockId: 0, blockName: 'if_else', systemType: 'ifElse', config: { condition: 'input.opened === true' } },
+        { id: 'type', blockId: 28, blockName: 'fb_type_post_content', config: {} },
+        { id: 'share', blockId: 2794, blockName: 'fb_select_group_post_share_targets', config: {} },
+        { id: 'post', blockId: 30, blockName: 'fb_click_post_button', config: { composerActionCode: 'fb_post_group' } },
+        { id: 'verify', blockId: 2626, blockName: 'fb_verify_group_post_form_closed', config: {} }
+      ]
+    })
+    // Trang giả: chữ đỏ giới hạn tần suất trong hộp còn mở; disabled = nút Đăng có aria-disabled; posting = còn vòng quay "Đang đăng".
+    const FB02_PAGE = { GroupPostSubmitButtonAfterClick: true, GroupPostFrequencyLimitNotice: true }
+    const v736Real = async ({ code = V736_REAL_CODE, state = FB02_PAGE, targets = 3 } = {}) => {
+      const { blocks, workflows } = globalThis.__fbTest
+      const blockBefore = blocks.get(2626)
+      const workflowBefore = workflows.get(WORKFLOW_ID)
+      blocks.set(2626, { ...blockBefore, code })
+      workflows.set(WORKFLOW_ID, v736Workflow())
+      globalThis.__fbTest.runtimeSettings = { errorSigns: v703Signs }
+      try {
+        const entry = await makeCampaign({ targets, extra: { enableComment: false, enableGroupPostShareToJoinedGroups: true } })
+        const { page: fake } = await run(entry, { visible: name => {
+          const enabled = /^\((\w+)\)\[not\(@aria-disabled='true'\)\]$/.exec(name)
+          return enabled ? Boolean(state[enabled[1]]) && !state.disabled : Boolean(state[name])
+        } })
+        const byInput = (await db.query(`SELECT r.input_data_id::bigint AS id, o.phase, o.error_code, o.delivery_state FROM public.auto_engine_outcomes o
+          JOIN public.auto_engine_target_runs r ON r.id = o.target_run_id WHERE o.campaign_id = $1 ORDER BY r.input_data_id, o.created_at`, [entry.campaign.id])).rows
+        const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
+          WHERE account_id = $1 AND action_code = 'fb_post_group'`, [entry.account.id])
+        const all = await inputs(entry.campaign.id)
+        const rows = await details(entry.campaign.id)
+        return { entry, all, rows, quota: quota.n, clicks: fake.clicks.filter(c => c === ELEMENTS.fb_post_button).length,
+          out: byInput.map(o => [Number(o.id) === entry.ids[0] ? 'main' : 'share', o.phase, o.error_code, o.delivery_state]),
+          campaign: await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id]) }
+      } finally {
+        blocks.set(2626, blockBefore)
+        workflows.set(WORKFLOW_ID, workflowBefore)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+    }
+    const UNKNOWN_SHARE = ['share', 'in_flight', 'err_engine_unknown_delivery', 'unknown']
+    const fb02Unknown = r => {
+      assert.deepEqual(r.out, [['main', 'in_flight', V736.FB02.code, 'unknown'], UNKNOWN_SHARE, UNKNOWN_SHARE], JSON.stringify(r.out))
+      assert.deepEqual(r.all.map(x => x.status), ['hoàn thành', 'hoàn thành', 'hoàn thành'])
+      assert.equal(r.rows.filter(x => Number(x.input_data_id) !== r.entry.ids[0]).length, 2, 'mỗi nhóm chia sẻ một dòng "không rõ"')
+      assert.equal(r.campaign.status, 'tạm dừng')
+    }
+
+    await check('V736 code đang chạy (V703): FB02 dò sớm kèm 2 nhóm chia sẻ → data chính đóng, nhóm chia sẻ đóng "không rõ" (UNK01, câu 42392)', async () => {
+      const r = await v736Real({ code: V736_BEFORE_CODE })
+      fb02Unknown(r)
+      assert.equal(r.quota, 2, 'mỗi nhóm chia sẻ "không rõ" tính một lượt, bài chính không tính')
+      assert.ok(progress.some(p => p.startsWith('⚠️ Đăng bài "Nhóm 1"') && p.includes('(FB02)')), progress.join('\n'))
+      assert.equal(progress.filter(p => p.startsWith('⚠️') && p.includes('(UNK01)')).length, 2, progress.join('\n'))
+    })
+
+    await check('V736 code thật: FB02, hộp còn mở, nút Đăng bấm được → data chính + 2 nhóm chia sẻ về hàng đợi, không tính lượt, chiến dịch tạm dừng như cũ', async () => {
+      const r = await v736Real()
+      const quietShare = ['share', 'before_send', 'err_engine_interrupted_before_send', 'not_delivered']
+      assert.deepEqual(r.out, [['main', 'before_send', V736.FB02.code, 'not_delivered'], quietShare, quietShare], JSON.stringify(r.out))
+      assert.deepEqual(r.all.map(x => x.status), ['chờ xử lý', 'chờ xử lý', 'chờ xử lý'])
+      assert.ok(r.all.slice(1).every(x => /SYS01/.test(String(x.note))), JSON.stringify(r.all))
+      assert.deepEqual(r.rows.map(x => [Number(x.input_data_id) === r.entry.ids[0], x.action_code, x.status]), [[true, 'fb_post_group', 'lỗi']],
+        'chỉ một dòng lịch sử của data chính, nhóm chia sẻ không có dòng')
+      assert.equal(r.quota, 0, 'không tính lượt (trả mọi lượt đã giữ chỗ)')
+      assert.equal(r.clicks, 1)
+      assert.equal(r.campaign.status, 'tạm dừng')
+      assert.ok(String(r.campaign.note).includes('(FB02)'), r.campaign.note)
+      assert.ok(progress.some(p => p.startsWith('❌ Đăng bài "Nhóm 1"') && p.includes('(FB02)')), progress.join('\n'))
+      assert.ok(!progress.some(p => /Nhóm [23]/.test(p)), 'nhóm chia sẻ về hàng đợi không in dòng nào: ' + progress.join('\n'))
+    })
+
+    await check('V736 code thật: FB02 mà nút Đăng có aria-disabled, hoặc còn "Đang đăng" → như cũ (không rõ đã gửi, không đăng lại)', async () => {
+      fb02Unknown(await v736Real({ state: { ...FB02_PAGE, disabled: true } }))
+      fb02Unknown(await v736Real({ state: { ...FB02_PAGE, GroupPostPostingNotice: true } }))
+    })
+
+    await check('V736 code thật: chữ đỏ chỉ thấy lúc hết giờ (nhánh element 1710) → như cũ; FB48 / FB49 / hộp đóng không đổi', async () => {
+      fb02Unknown(await v736Real({ state: { GroupPostSubmitButtonAfterClick: true, GroupPostFrequencyLimitError: true } }))
+      const closed = await v736Real({ state: {} })
+      assert.deepEqual(closed.all.map(x => x.status), ['hoàn thành', 'hoàn thành', 'hoàn thành'])
+      assert.ok(closed.out.every(o => o[3] === 'delivered'), JSON.stringify(closed.out))
+      const upload = await v736Real({ state: { GroupPostSubmitButtonAfterClick: true, GroupPostUploadFailedNotice: true } })
+      assert.equal(upload.out[0][2], V597.FB49.code, JSON.stringify(upload.out))
+      assert.deepEqual(upload.out.slice(1).map(o => o[2]), ['err_engine_interrupted_before_send', 'err_engine_interrupted_before_send'])
     })
 
     // V711 (anh chốt 03/12/2026): đăng nhóm chỉ mở ô đăng bài khi trang đang mở là trang nhóm; không phải thì block 2844 trả FB57 (như FB49:
