@@ -160,6 +160,12 @@ async function main() {
     }
     const off = await asStaff(21, 'access')
     eq([off.enabled, off.specs], [false, []], 'tổ chức chưa bật')
+    // autoPost (V740 bật): chỉ true khi tổ chức bật và công tắc có autoPost = true.
+    eq([access.autoPost, off.autoPost], [false, false], 'autoPost mặc định tắt')
+    const rawSetting = (await db.query(`SELECT value FROM public.auto_system_settings WHERE key = 'web_post.campaigns'`)).rows[0].value
+    await db.query(`UPDATE public.auto_system_settings SET value = jsonb_set(value::jsonb, '{autoPost}', 'true')::text WHERE key = 'web_post.campaigns'`)
+    eq([(await asStaff(11, 'access')).autoPost, (await asStaff(21, 'access')).autoPost], [true, false], 'autoPost theo công tắc, chỉ tổ chức bật')
+    await db.query(`UPDATE public.auto_system_settings SET value = $1 WHERE key = 'web_post.campaigns'`, [rawSetting])
     await rejects(asStaff(21, 'create', {}), /listing_post_not_enabled/)
     await rejects(asStaff(null, 'access'), /listing_post_no_session/, 'không có phiên')
     await rejects(asStaff(99, 'access'), /listing_post_no_session/, 'phiên không gắn nhân viên')

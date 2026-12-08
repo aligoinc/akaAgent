@@ -1,0 +1,331 @@
+#!/usr/bin/env node
+// Bài kiểm một lượt data của chiến dịch đăng tin BĐS (src/main/engineAdapters/web/listingPostTarget.ts) với block giả và API lõi giả:
+// thứ tự block, phí so với phí tối đa, dấu "sắp gửi" chỉ ghi ngay trước cú bấm gửi, mã lỗi WP01–WP08 và pha (trước khi gửi / đang gửi /
+// sau khi gửi) của từng kết quả, dọn ảnh tạm. Kèm so mã lỗi / tên block giữa src/shared/listingPostRun.ts và bộ sinh V740.
+// Không ra mạng, không cần DB.   node scripts/listing-post/runner-smoke.cjs
+'use strict'
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { buildSync } = require('esbuild')
+
+const ROOT = path.resolve(__dirname, '../..')
+let pass = 0
+let fail = 0
+async function check(name, fn) {
+  try { await fn(); pass += 1 } catch (error) { fail += 1; console.log('FAIL', name); console.log(error && error.stack || error) }
+}
+
+function load() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'listing-post-runner-'))
+  const entry = path.join(dir, 'entry.ts')
+  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(ROOT, 'src/main/engineAdapters/web/listingPostTarget.ts'))}
+export * as shared from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPost.ts'))}
+export * as run from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPostRun.ts'))}
+`)
+  const out = path.join(dir, 'bundle.cjs')
+  buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'error' })
+  return require(out)
+}
+
+const M = load()
+const B = M.run.LISTING_POST_BLOCKS
+const E = M.run.LISTING_POST_ERRORS
+
+function sampleDraft() {
+  let draft = M.shared.emptyListingDraft()
+  const set = (key, value) => { draft = M.shared.setListingFieldByUser(draft, key, value).draft }
+  const base = { deal: 'Bán', propertyType: 'Nhà riêng', province: 'Hồ Chí Minh', district: 'Quận 7', oldWard: 'Phường Tân Phong',
+    ward: 'Phường Tân Hưng', street: 'Nguyễn Thị Thập', houseNumber: '12/3', area: '62,5', width: '4', length: '15,5', price: '8,5 tỷ',
+    priceUnit: 'Tổng giá', legal: 'Sổ hồng', bedrooms: '4', bathrooms: '3', floors: '3', direction: 'Đông Nam', furniture: 'Đầy đủ',
+    roadWidth: '6', frontage: '4',
+    title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng',
+    description: 'Nhà hẻm xe hơi đường Nguyễn Thị Thập, Quận 7. Diện tích 62m2, ngang 4m dài 15,5m, 1 trệt 2 lầu, 4 phòng ngủ, 3 vệ sinh. Sổ hồng riêng.' }
+  for (const [key, value] of Object.entries(base)) set(key, value)
+  return { ...draft, photos: [1, 2, 3].map(i => ({ id: `p${i}`, name: `p${i}.jpg`, cloudUrl: `https://kho.test/p${i}.jpg`, source: { kind: 'user' } })) }
+}
+
+function campaignSettings(site, extra = {}) {
+  return {
+    site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides: {},
+    settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' ? 'personal' : null, ...extra }
+  }
+}
+
+/** API lõi giả: ghi lại dấu "sắp gửi" và kết quả. */
+function fakeApi(opts = {}) {
+  const events = []
+  const success = () => ({ ok: true, dryRun: false, next: 'continue', pace: null, outcomes: [], target: { done: true, status: 'hoàn thành', note: null, schedule: null },
+    campaign: { effect: 'none', note: null }, account: { effect: 'none', loginEffect: 'none' }, safety: [] })
+  const controller = new AbortController()
+  const api = {
+    targetRunId: 7, leaseToken: 'lease', target: { id: 5, campaign_id: 9, name: 'Bán nhà Quận 7', phone: null, uid: opts.uid ?? 'listing:41', email: null },
+    actions: {}, gateSettings: {}, signal: controller.signal,
+    beginMilestone: async step => { events.push({ type: 'begin', step }); return opts.begin ?? 'ok' },
+    reportMilestone: async (step, raw) => { events.push({ type: 'report', step, raw }); return success() },
+    reportMilestones: async () => success(),
+    claimExtraTargets: async () => ({ items: [] }), beginExtraMilestone: async () => 'ok', reportExtra: async () => success(),
+    shouldStop: () => typeof opts.shouldStop === 'function' ? opts.shouldStop(events) : false,
+    progress: (text, level) => events.push({ type: 'progress', text, level }),
+    trace: () => undefined
+  }
+  return { api, events, controller }
+}
+
+const OK_BLOCKS = {
+  [B.batdongsanFill]: () => ({ step: 2, done: ['demand'], skipped: [] }),
+  [B.batdongsanPhotos]: () => ({ step: 3, count: 3 }),
+  [B.batdongsanConfig]: () => ({ fee: 0, feeText: '0 đ', days: 15 }),
+  [B.batdongsanSubmit]: () => ({ clicked: true, posted: true, listingId: '45678901', link: 'https://batdongsan.com.vn/ban-nha-rieng-pr45678901' }),
+  [B.nhatotFill]: () => ({ ready: true, address: 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Tp Hồ Chí Minh' }),
+  [B.nhatotSubmit]: () => ({ clicked: true, posted: true, listingId: '123456', link: 'https://www.nhatot.com/123456.htm' })
+}
+
+async function runCase(site, opts = {}) {
+  const { api, events, controller } = fakeApi(opts)
+  const calls = []
+  const cleaned = []
+  const blocks = { ...OK_BLOCKS, ...(opts.blocks || {}) }
+  const spec = site === 'batdongsan' ? M.shared.BATDONGSAN_SPEC : M.shared.NHATOT_SPEC
+  const draft = opts.draft ?? sampleDraft()
+  const deps = {
+    api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
+    settings: opts.settings === undefined ? campaignSettings(site, opts.extraSettings) : opts.settings,
+    spec: opts.spec === undefined ? spec : opts.spec,
+    loadListing: async id => opts.listing === null ? null : { id, draft, media: draft.photos },
+    preparePhotos: async photos => {
+      if (opts.photosError) throw new Error(opts.photosError)
+      return { paths: photos.map(p => `/tmp/${p.name}`), cleanup: () => cleaned.push(photos.length) }
+    },
+    runBlock: async (name, input) => {
+      calls.push({ name, input })
+      if (opts.abortAt === name) controller.abort()
+      const fn = blocks[name]
+      if (!fn) return { ok: false, error: 'không có block giả ' + name }
+      const out = await fn(input)
+      if (out && out.__error) return { ok: false, error: out.__error }
+      return { ok: true, output: out }
+    }
+  }
+  const end = await M.runListingPostTarget(deps)
+  const reports = events.filter(e => e.type === 'report')
+  const begins = events.filter(e => e.type === 'begin')
+  return { end, events, calls, reports, begins, cleaned, raw: reports[0] && reports[0].raw, names: calls.map(c => c.name) }
+}
+
+const errorOf = raw => raw && raw.signal && raw.signal.errorCode
+const submitIndex = (r, name) => r.events.findIndex(e => e.type === 'begin') < r.events.length
+
+async function main() {
+  // 1. Batdongsan chạy trọn
+  await check('batdongsan đăng được', async () => {
+    const r = await runCase('batdongsan')
+    assert.deepEqual(r.names, [B.batdongsanFill, B.batdongsanPhotos, B.batdongsanConfig, B.batdongsanSubmit])
+    assert.equal(r.begins.length, 1)
+    // Dấu "sắp gửi" ghi sau bước cấu hình, trước cú bấm gửi.
+    const beginAt = r.events.findIndex(e => e.type === 'begin')
+    const feeAt = r.events.findIndex(e => e.type === 'progress' && /phí đăng tin/.test(e.text))
+    assert.ok(feeAt >= 0 && feeAt < beginAt, 'báo phí trước dấu sắp gửi')
+    assert.equal(r.reports.length, 1)
+    assert.equal(r.raw.ok, true)
+    assert.match(r.raw.customerLog, /Batdongsan, chờ trang duyệt: https:\/\/batdongsan\.com\.vn\/ban-nha-rieng-pr45678901/)
+    assert.deepEqual(r.raw.data.listingPost, { site: 'batdongsan', listingPostId: 41, listingId: '45678901', link: 'https://batdongsan.com.vn/ban-nha-rieng-pr45678901', fee: 0 })
+    assert.deepEqual(r.end, { done: true })
+    assert.deepEqual(r.cleaned, [3])
+    const fill = r.calls[0].input
+    assert.equal(fill.values.propertyType.code, '41')
+    assert.equal(fill.values.priceUnit.code, '1')
+    assert.equal(fill.values.direction.code, '8')
+    assert.equal(fill.typed.area, '62,5')
+    assert.equal(fill.typed.price, '8500000000')
+    assert.deepEqual(r.calls[1].input.paths, ['/tmp/p1.jpg', '/tmp/p2.jpg', '/tmp/p3.jpg'])
+    assert.deepEqual(r.calls[2].input, { packageType: '5', days: 15 })
+    assert.equal(r.calls[3].input.resultWaitMs, 90000)
+  })
+
+  // 2. Phí
+  await check('phí vượt mức tối đa: WP03, không ghi dấu, không bấm gửi', async () => {
+    const r = await runCase('batdongsan', { blocks: { [B.batdongsanConfig]: () => ({ fee: 66150, feeText: '66.150 đ' }) } })
+    assert.equal(errorOf(r.raw), E.feeOverMax.code)
+    assert.equal(r.raw.phase, 'before_send')
+    assert.equal(r.begins.length, 0)
+    assert.ok(!r.names.includes(B.batdongsanSubmit))
+    assert.match(r.raw.signal.message, /66\.150 đ.*50\.000 đ/)
+  })
+  await check('chưa đặt phí tối đa: bộ kiểm chặn trước khi mở trang (WP06)', async () => {
+    const r = await runCase('batdongsan', { extraSettings: { maxFeeVnd: null } })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    assert.match(r.raw.signal.message, /Chưa đặt phí tối đa/)
+    assert.equal(r.calls.length, 0)
+  })
+  await check('phí tối đa 0 đ mà trang báo phí 0 đ: đăng được', async () => {
+    const r = await runCase('batdongsan', { extraSettings: { maxFeeVnd: 0 } })
+    assert.equal(r.raw.ok, true)
+  })
+  await check('phí bằng mức tối đa vẫn đăng', async () => {
+    const r = await runCase('batdongsan', { blocks: { [B.batdongsanConfig]: () => ({ fee: 50000 }) } })
+    assert.equal(r.raw.ok, true)
+  })
+  await check('không đọc được phí: WP05 trước khi gửi', async () => {
+    const r = await runCase('batdongsan', { blocks: { [B.batdongsanConfig]: () => ({ layoutChanged: true, field: 'fee' }) } })
+    assert.equal(errorOf(r.raw), E.layoutChanged.code)
+    assert.equal(r.raw.phase, 'before_send')
+  })
+  await check('không có lựa chọn số ngày: WP05', async () => {
+    const r = await runCase('batdongsan', { extraSettings: { days: 30 }, blocks: { [B.batdongsanConfig]: () => ({ daysNotFound: 30, durations: [15] }) } })
+    assert.equal(errorOf(r.raw), E.layoutChanged.code)
+    assert.match(r.raw.signal.message, /30 ngày/)
+  })
+
+  // 3. Dừng trước khi gửi
+  const before = [
+    ['chưa đăng nhập', { [B.batdongsanFill]: () => ({ loginRequired: true }) }, E.loginRequired.code],
+    ['trang đòi xác minh', { [B.batdongsanFill]: () => ({ challenge: true, title: 'Chờ một chút' }) }, 'err_web_scan_challenge'],
+    ['trang không có địa chỉ', { [B.batdongsanFill]: () => ({ addressNotFound: 'ward', detail: 'not_found' }) }, E.siteRejected.code],
+    ['trang báo ô sai', { [B.batdongsanFill]: () => ({ errors: ['Vui lòng nhập tiêu đề'] }) }, E.siteRejected.code],
+    ['trang đổi giao diện', { [B.batdongsanFill]: () => ({ layoutChanged: true, field: 'title' }) }, E.layoutChanged.code],
+    ['ảnh bị từ chối', { [B.batdongsanPhotos]: () => ({ errors: ['Ảnh quá nhỏ'] }) }, E.photos.code],
+    ['lỗi mạng khi mở trang', { [B.batdongsanFill]: () => ({ __error: 'net::ERR_CONNECTION_RESET loading https://batdongsan.com.vn' }) }, 'err_network_offline'],
+    ['block lỗi khác', { [B.batdongsanFill]: () => ({ __error: 'TypeError: x is undefined' }) }, 'err_undefined']
+  ]
+  for (const [name, blocks, code] of before) {
+    await check(`dừng trước khi gửi: ${name}`, async () => {
+      const r = await runCase('batdongsan', { blocks })
+      assert.equal(errorOf(r.raw), code)
+      assert.equal(r.raw.phase, 'before_send')
+      assert.equal(r.begins.length, 0)
+      assert.ok(!r.names.includes(B.batdongsanSubmit))
+      assert.deepEqual(r.cleaned, [3], 'dọn ảnh tạm')
+    })
+  }
+  await check('không chuẩn bị được ảnh: WP08, không chạy block nào', async () => {
+    const r = await runCase('batdongsan', { photosError: 'Ảnh không còn trên kho' })
+    assert.equal(errorOf(r.raw), E.photos.code)
+    assert.equal(r.calls.length, 0)
+    assert.match(r.raw.signal.message, /không còn trên kho/)
+  })
+  await check('tin gốc không còn: WP06', async () => {
+    const r = await runCase('batdongsan', { listing: null })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    assert.equal(r.calls.length, 0)
+  })
+  await check('chiến dịch thiếu cấu hình: WP06', async () => {
+    const r = await runCase('batdongsan', { settings: null })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+  })
+  await check('cấu hình của trang khác: WP06', async () => {
+    const r = await runCase('batdongsan', { settings: campaignSettings('nhatot') })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+  })
+  await check('data không khớp tin: WP06', async () => {
+    const r = await runCase('batdongsan', { uid: 'listing:99' })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+  })
+  await check('tin thiếu ô bắt buộc của trang: WP06 kèm lý do', async () => {
+    const draft = sampleDraft()
+    const bare = M.shared.setListingFieldByUser(draft, 'title', '').draft
+    const r = await runCase('batdongsan', { draft: bare })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    assert.ok(r.raw.signal.message.length > 0)
+    assert.equal(r.calls.length, 0)
+  })
+  await check('dừng lượt trước cú bấm gửi: RUN01, không ghi dấu', async () => {
+    const r = await runCase('batdongsan', { shouldStop: events => events.some(e => e.type === 'progress' && /phí/.test(e.text)) })
+    assert.equal(errorOf(r.raw), 'err_engine_cancelled')
+    assert.equal(r.raw.phase, 'before_send')
+    assert.equal(r.begins.length, 0)
+  })
+  await check('DB không cho ghi dấu: báo chưa gửi, không bấm', async () => {
+    const r = await runCase('batdongsan', { begin: { refused: 'limit' } })
+    assert.equal(r.raw.ok, false)
+    assert.equal(r.raw.phase, 'before_send')
+    assert.ok(!r.names.includes(B.batdongsanSubmit))
+  })
+  await check('mất lease lúc ghi dấu: dừng lượt, không bấm', async () => {
+    const r = await runCase('batdongsan', { begin: { stop: true, reason: 'ownership_lost' } })
+    assert.equal(r.end.stop, true)
+    assert.equal(r.reports.length, 0)
+    assert.ok(!r.names.includes(B.batdongsanSubmit))
+  })
+
+  // 4. Sau cú bấm gửi
+  const after = [
+    ['không bấm được nút gửi', () => ({ notClicked: true, notFound: true }), E.layoutChanged.code, 'before_send'],
+    ['nút gửi bị khoá vì ô sai', () => ({ notClicked: true, disabled: true, errors: ['Thiếu mô tả'] }), E.siteRejected.code, 'before_send'],
+    ['không đủ số dư', () => ({ clicked: true, needsTopUp: true }), E.balance.code, 'before_send'],
+    ['trang báo lỗi lúc gửi', () => ({ clicked: true, siteError: 'Tin đăng trùng' }), E.siteRejected.code, 'after_send'],
+    ['trang còn bước thanh toán', () => ({ clicked: true, payStep: true, fee: 66150 }), E.payStep.code, 'after_send'],
+    ['không thấy kết quả', () => ({ clicked: true, timedOut: true, url: 'https://batdongsan.com.vn/nguoi-ban/dang-tin' }), 'err_engine_unknown_delivery', 'in_flight'],
+    ['trang đòi xác minh sau khi gửi', () => ({ clicked: true, challenge: true }), 'err_web_scan_challenge', 'in_flight'],
+    ['block gửi lỗi', () => ({ __error: 'Execution context was destroyed' }), 'err_engine_unknown_delivery', 'in_flight']
+  ]
+  for (const [name, submit, code, phase] of after) {
+    await check(`sau cú bấm: ${name}`, async () => {
+      const r = await runCase('batdongsan', { blocks: { [B.batdongsanSubmit]: submit } })
+      assert.equal(r.begins.length, 1)
+      assert.equal(errorOf(r.raw), code)
+      assert.equal(r.raw.phase, phase)
+      assert.equal(r.reports.length, 1)
+      assert.deepEqual(r.cleaned, [3])
+    })
+  }
+  await check('huỷ lượt trong lúc gửi: không rõ kết quả, không gửi lại', async () => {
+    const r = await runCase('batdongsan', { abortAt: B.batdongsanSubmit, blocks: { [B.batdongsanSubmit]: () => ({ __error: 'Block bị huỷ' }) } })
+    assert.equal(errorOf(r.raw), 'err_engine_interrupted_while_sending')
+    assert.equal(r.raw.phase, 'in_flight')
+  })
+
+  // 5. Nhà Tốt
+  await check('nhà tốt đăng được', async () => {
+    const r = await runCase('nhatot')
+    assert.deepEqual(r.names, [B.nhatotFill, B.nhatotSubmit])
+    const fill = r.calls[0].input
+    assert.equal(fill.poster, 'Cá nhân')
+    assert.equal(fill.typed.length, '15.5')
+    assert.equal(fill.typed.houseNumber, '12/3')
+    assert.equal(fill.values.category.value, 'Nhà ở')
+    assert.equal(r.raw.ok, true)
+    assert.equal(r.raw.data.listingPost.link, 'https://www.nhatot.com/123456.htm')
+    assert.equal(r.raw.data.listingPost.fee, null)
+  })
+  await check('nhà tốt: ảnh lỗi là WP08', async () => {
+    const r = await runCase('nhatot', { blocks: { [B.nhatotFill]: () => ({ errors: ['Ảnh vượt dung lượng'] }) } })
+    assert.equal(errorOf(r.raw), E.photos.code)
+  })
+  await check('nhà tốt: ô sai là WP04', async () => {
+    const r = await runCase('nhatot', { blocks: { [B.nhatotFill]: () => ({ errors: ['Tiêu đề quá ngắn'] }) } })
+    assert.equal(errorOf(r.raw), E.siteRejected.code)
+  })
+  await check('nhà tốt: không thấy tên đường là WP04', async () => {
+    const r = await runCase('nhatot', { blocks: { [B.nhatotFill]: () => ({ addressNotFound: 'street', options: [] }) } })
+    assert.equal(errorOf(r.raw), E.siteRejected.code)
+    assert.match(r.raw.signal.message, /Nhà Tốt không có địa chỉ/)
+  })
+  await check('nhà tốt đòi thanh toán sau khi bấm: WP07', async () => {
+    const r = await runCase('nhatot', { blocks: { [B.nhatotSubmit]: () => ({ clicked: true, payStep: true, fee: 25000 }) } })
+    assert.equal(errorOf(r.raw), E.payStep.code)
+    assert.match(r.raw.signal.message, /25\.000 đ/)
+  })
+
+  // 6. Trang chưa có bộ chạy
+  await check('trang chưa có bộ đăng tin: WP06', async () => {
+    const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'alonhadat' }
+    const r = await runCase('alonhadat', { spec, settings: campaignSettings('alonhadat') })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+  })
+
+  // 7. Mã và tên block khớp bộ sinh V740
+  await check('mã lỗi, tên block khớp V740', async () => {
+    const V = require(path.join(ROOT, 'scripts/build-v740-sql.cjs'))
+    assert.deepEqual(Object.fromEntries(V.ERRORS.map(e => [e.key, [e.code, e.publicCode]])),
+      Object.fromEntries(Object.entries(E).map(([key, e]) => [key, [e.code, e.publicCode]])))
+    assert.deepEqual(V.BLOCKS.map(b => b.name).sort(), Object.values(B).sort())
+    for (const site of M.run.LISTING_POST_RUNNABLE_SITES) assert.ok(M.run.LISTING_POST_BLOCK_NAMES[site].length > 0)
+  })
+
+  console.log(`listing-post runner: ${pass} đạt, ${fail} hỏng`)
+  if (fail) process.exit(1)
+}
+
+main().catch(error => { console.error(error); process.exit(1) })
