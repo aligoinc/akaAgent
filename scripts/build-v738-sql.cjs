@@ -170,8 +170,8 @@ BEGIN
     SELECT value::jsonb INTO v_setting FROM public.auto_system_settings WHERE key = 'web_post.campaigns' AND is_active IS TRUE;
   EXCEPTION WHEN invalid_text_representation THEN v_setting := NULL;
   END;
-  v_enabled := jsonb_typeof(v_setting) = 'object' AND (v_setting->>'mode' = 'all'
-    OR (jsonb_typeof(v_setting->'organizationIds') = 'array' AND v_setting->'organizationIds' @> to_jsonb(v_org)));
+  v_enabled := coalesce(jsonb_typeof(v_setting) = 'object' AND (v_setting->>'mode' = 'all'
+    OR (jsonb_typeof(v_setting->'organizationIds') = 'array' AND v_setting->'organizationIds' @> to_jsonb(v_org))), false);
 
   IF p_action = 'access' THEN
     RETURN jsonb_build_object('ok', true, 'enabled', v_enabled, 'limits', coalesce(v_setting->'limits', '{}'::jsonb),
