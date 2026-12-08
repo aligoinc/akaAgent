@@ -203,6 +203,23 @@ async function bootstrap(db, notes) {
     if (legacy && legacy.includes(V722.LEGACY_ANCHOR)) await db.query(V722.patchLegacy(legacy))
     notes.push(`V722 (hai hàm nhận lượt dời lịch sang X khi mở lại giữa đêm): đã vá engine${legacy && legacy.includes(V722.LEGACY_ANCHOR) ? ' + bộ cũ' : ''}`)
   }
+  // V733 (mốc tạm dừng: lượt giữ chỗ từ trước lần tạm dừng gần nhất tự kết thúc ở lần nhận người kế tiếp): SCENARIO_V733=1 (sau
+  // SCENARIO_V722=1). Thân claim trùng production (md5 c3f83e2a…) thì chạy nguyên p1 + p2; khác thì chạy p1 rồi vá thân đang có bằng đúng
+  // đoạn chèn của p2. Đặt cuối.
+  if (process.env.SCENARIO_V733 === '1') {
+    const V733 = require('../build-v733-sql.cjs')
+    const claim = (await db.query('SELECT pg_get_functiondef(to_regprocedure($1)) AS d', [V733.SIG])).rows[0].d
+    await db.query(V733.p1)
+    let mode = 'nguyên p1 + p2'
+    try {
+      await db.query(V733.p2)
+    } catch (error) {
+      await db.query('ROLLBACK').catch(() => {})
+      await db.query(V733.patchEngine(claim))
+      mode = `p1 + vá thân đang có (p2 không chạy được: ${String(error.message).slice(0, 100)})`
+    }
+    notes.push(`V733 (mốc tạm dừng, lượt giữ chỗ từ trước mốc tự kết thúc): ${mode}`)
+  }
 }
 
 module.exports = { bootstrap }

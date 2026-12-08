@@ -182,6 +182,8 @@ function makePort(opts) {
       const text = typeof message === 'string' ? message : message?.msg
       if (!String(text ?? '').trim()) note('empty_text_sent', { inputDataId: ctx.target.id })
       if (/#\{|\{[^}]*\|[^}]*\}/.test(String(text))) note('unrendered_template_sent', { inputDataId: ctx.target.id, text: String(text).slice(0, 120) })
+      // Nội dung đã giao (kịch bản S17 kiểm lượt cũ không gửi nội dung trước lúc lưu sau khi chiến dịch được cho chạy tiếp).
+      ;(log.texts ||= []).push({ campaignId, inputDataId: Number(ctx.target?.id ?? 0), text: String(text ?? '') })
       return { response: { message: { msgId: msgId() } }, msgId: msgId() }
     }),
     sendMedia: async (ctx, input) => sendOp(ctx, 'media', messageAction, String(input.threadId), () => {

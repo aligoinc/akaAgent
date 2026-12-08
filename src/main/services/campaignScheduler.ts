@@ -1082,6 +1082,8 @@ export class CampaignScheduler {
   private engineObservations = new Map<number, EngineClaimObservation>()
   /** Tài khoản "đang chạy" không do máy này → mốc (đồng hồ đơn điệu) được hỏi DB lại bằng lượt engine (staleRunningAccount.ts). */
   private readonly engineStaleStatusProbes = new Map<number, number>()
+  /** Chiến dịch → mốc (đồng hồ đơn điệu) hết phần nghỉ bị lệnh dừng cắt ngang (enginePaceHeld). */
+  private readonly enginePaceHolds = new Map<number, number>()
   private loggedNewsfeedMilestoneKeys = new Set<string>()
   private explicitMilestoneWrites = new Map<number, Map<string, {
     signature: string; write: Promise<CampaignDetail | null>; helperDetail?: ZaloActionDetailOutput | null
@@ -2369,7 +2371,7 @@ export class CampaignScheduler {
       // Khách bỏ tích giữa chừng thì chiến dịch về hàng đợi chính ở lượt quét sau.
       if (!current || current.parallelRunEnabled !== true || current.status !== 'chờ xử lý' || current.isDelete
         || this.isRealtimeCampaignDisabledForRuntime(account, current) || !this.isWithinCampaignDispatchSchedule(current, businessNow)
-        || !engineRunner.support(account, current).ok) continue
+        || !engineRunner.support(account, current).ok || this.enginePaceHeld(current.id)) continue
       const entry = this.activeLaneRuns.get(key)
       if (entry) entry.campaignId = current.id
       let result: Awaited<ReturnType<DesktopEngineRunner['run']>> = null
@@ -2632,6 +2634,7 @@ export class CampaignScheduler {
       // Tài khoản Website (quét data website, V618) không có bộ cũ: không chạy được bằng engine v2 thì bỏ qua, không gọi executeCampaign.
       if (isWebAccountPlatform(account.flatformType) && !(this.engineRunner && engineSupport?.ok)) continue
       if (this.engineRunner && engineSupport?.ok) {
+        if (this.enginePaceHeld(currentCampaign.id)) continue
         this.runtimeCampaignByAccount.set(account.id, currentCampaign.id)
         let engineResult: Awaited<ReturnType<DesktopEngineRunner['run']>> = null
         try {
@@ -4232,7 +4235,22 @@ export class CampaignScheduler {
   }
 
   /** Nhớ (RAM) lần nhận lượt gần nhất mà chiến dịch vẫn phải chờ, để nút "Lý do đang chờ" / tab Chẩn đoán giải thích (R17). */
-  private observeEngineResult(account: AutoAccount, campaign: Campaign, result: { reason: string; detail?: Record<string, unknown> }): void {
+  /**
+   * Sửa chiến dịch đang chạy (dừng → lưu → chạy tiếp, docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md mục 5.6): lệnh dừng cắt khoảng nghỉ giữa hai
+   * data. Lượt trước dừng giữa khoảng nghỉ thì chưa nhận lượt mới tới hết phần nghỉ còn lại, để người kế tiếp không bị gửi sớm. Chỉ trong RAM.
+   */
+  private enginePaceHeld(campaignId: number): boolean {
+    const until = this.enginePaceHolds.get(campaignId)
+    if (until === undefined) return false
+    if (monotonicNow() < until) return true
+    this.enginePaceHolds.delete(campaignId)
+    return false
+  }
+
+  private observeEngineResult(account: AutoAccount, campaign: Campaign, result: { reason: string; detail?: Record<string, unknown>; paceRemainingMs?: number }): void {
+    if (typeof result.paceRemainingMs === 'number' && result.paceRemainingMs > 0) {
+      this.enginePaceHolds.set(campaign.id, monotonicNow() + result.paceRemainingMs)
+    }
     if (!isEngineWaitingReason(result.reason)) {
       this.engineObservations.delete(campaign.id)
       return

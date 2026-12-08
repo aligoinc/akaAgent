@@ -27,6 +27,8 @@ async function fixture(status, failConfig = false, cancel = false) {
     savedCampaignIds: savedIds, savedCampaignPayloadById: new Map(), saveRequestId: 'stable-bind-request',
     isFindDataCampaign: false, targetFindDataField: null,
     selectedSaveStatus: status, savedDraftForCreation: null, emptySnapshotCampaigns: [],
+    // Ghép ba bản lúc lưu (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md): không có thì ghi cả dữ liệu form như trước.
+    editWrite: null, editSavedRef: { current: false }, dataGroupSyncChoice: null, sheetSyncDraft: null, showResultGroupsSection: false, linkedDraftCampaignIdsRef: { current: null }, applyDataGroupSyncAfterBind: async () => {},
     dataGroupBundleRequestIdRef: { current: null }, dataGroupBundleFingerprintRef: { current: null }, dataGroupBundleRetryStorageKey: null,
     clearStoredDataGroupBundleRequestId() {}, updateCampaignWorkProgress() {}, updateCampaignWorkPhase() {},
     completeCampaignLinkSyncProgress() {}, updateSaveProgress() {}, setTimeout() {}, onClose() {},

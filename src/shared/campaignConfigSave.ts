@@ -36,13 +36,17 @@ export function createCampaignConfigSaver(
   return async (id: number, updates: CampaignUpdate, expectedUpdatedAt: string | undefined, signal: AbortSignal, expectedEditVersion?: string): Promise<void> => {
     if (signal.aborted) throw new Error('Form sửa chiến dịch đã đóng.')
     const previous = retries.get(signal)?.get(id)
-    const retry = previous?.originalUpdatedAt === expectedUpdatedAt && previous?.originalEditVersion === expectedEditVersion ? previous?.failure : undefined
+    // Thử lại sau lần lưu dở: form gửi lại phiên bản gốc (dùng phiên bản vừa ghi được), hoặc form đã đọc lại cấu hình sau khi tạm dừng
+    // (sửa chiến dịch, ghép ba bản) nên gửi đúng phiên bản vừa ghi; cả hai giữ việc làm lại lịch của data SMS.
+    const sameOriginal = !!previous && previous.originalUpdatedAt === expectedUpdatedAt && previous.originalEditVersion === expectedEditVersion
+    const sameCommitted = !!previous && previous.failure.editVersion !== undefined && previous.failure.editVersion === expectedEditVersion
+    const retry = sameOriginal || sameCommitted ? previous?.failure : undefined
     try {
       await write(id, updates, {
         refresh: false,
         requireEditReady: true,
-        expectedUpdatedAt: retry?.updatedAt ?? expectedUpdatedAt,
-        expectedEditVersion: retry ? retry.editVersion : expectedEditVersion,
+        expectedUpdatedAt: sameOriginal ? retry?.updatedAt ?? expectedUpdatedAt : expectedUpdatedAt,
+        expectedEditVersion: sameOriginal ? retry?.editVersion : expectedEditVersion,
         retrySmsInputSchedule: retry?.updateSmsSchedule
       })
       retries.get(signal)?.delete(id)

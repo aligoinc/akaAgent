@@ -27961,3 +27961,23 @@ body.theme-light .campaign-table-row:not(.is-draft) .col-actions { --cell-action
   font-size: 12px;
   line-height: 1.55;
 }
+
+/* Xem chiến dịch / Sửa chiến dịch (docs/CAMPAIGN_VIEW_THEN_EDIT_PLAN.md): dòng báo đầu form và chế độ chỉ xem. */
+.campaign-form-mode-banner {
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-accent-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.campaign-form-mode-notice { font-weight: 600; margin-bottom: 2px; }
+.campaign-form-view-mode .campaign-schedule-ai-trigger { display: none; }
+.campaign-form-view-mode .stepper-content :is(input, select, textarea, [contenteditable="true"]) {
+  background: var(--bg-secondary);
+  cursor: default;
+}
+.campaign-form-view-mode .stepper-content :is(button, [role="button"], input[type="checkbox"], input[type="radio"], select):not([data-view-allow]) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

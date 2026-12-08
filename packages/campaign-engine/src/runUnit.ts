@@ -322,6 +322,11 @@ export interface UnitResult {
   leaseToken: string | null
   released: boolean
   detail?: Record<string, unknown>
+  /**
+   * Lượt dừng (tạm dừng, dừng từ ngoài) giữa khoảng nghỉ giữa hai data: phần nghỉ còn lại (ms). Nơi chạy giữ nhịp khi chiến dịch được
+   * chạy tiếp ngay (sửa chiến dịch: dừng → lưu → chạy tiếp), để người kế tiếp không bị gửi sớm hơn khoảng nghỉ.
+   */
+  paceRemainingMs?: number
 }
 
 type Claimed = Extract<ClaimResponse, { status: 'claimed' }>
@@ -356,6 +361,8 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
   let validated = false
   let prepared = false
   let paceMs = 0
+  /** Phần nghỉ còn lại khi lượt bị dừng giữa khoảng nghỉ (UnitResult.paceRemainingMs; dừng trước khi nghỉ thì là paceMs). */
+  let cutPaceMs = 0
   const heartbeatStop = new AbortController()
   let heartbeat: Promise<void> | null = null
 
@@ -410,7 +417,9 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
         deps.events.trace({ type: 'release_failed', error: errorMessage(err) }) // lease tự hết hạn, pg_cron dọn
       }
     }
-    return { reason, targets, leaseToken, released, ...(detail ? { detail } : {}) }
+    // Dừng trước khi nghỉ (khoảng nghỉ còn nguyên) hoặc giữa lúc nghỉ (phần còn lại).
+    const paceRemainingMs = cutPaceMs > 0 ? cutPaceMs : paceMs
+    return { reason, targets, leaseToken, released, ...(detail ? { detail } : {}), ...(paceRemainingMs > 0 ? { paceRemainingMs } : {}) }
   }
 
   const resultKey = (claim: Claimed, stepKey: string): string => `${cfg.resultKeyPrefix ?? 'v2'}:${claim.targetRunId}:${stepKey}`
@@ -1042,12 +1051,14 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
             if (!(await deps.clock.sleep(chunk, unit.signal))) break
             left -= chunk
           }
+          cutPaceMs = left > 0 ? left : 0
         } else {
           await deps.clock.sleep(delay, unit.signal)
         }
         continue
       }
 
+      cutPaceMs = 0
       const claimCtx: ClaimContext = {
         staffId: cfg.staffId, accountId: cfg.accountId, campaignId: cfg.campaignId, runnerId: cfg.runnerId,
         runtimeTarget: cfg.runtimeTarget, leaseToken, actions: cfg.actions, ...(cfg.requireAny?.length ? { requireAny: cfg.requireAny } : {}),
