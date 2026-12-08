@@ -144,7 +144,7 @@ for (const item of ERRORS) item.code = E[item.key].code, item.publicCode = E[ite
 if (ERRORS.length !== Object.keys(E).length) throw new Error('thiếu mã lỗi')
 
 const FAILED = `(SELECT id FROM public.auto_status WHERE code = 'campaign_detail_failed' AND component_type = 'campaign_detail' ORDER BY id LIMIT 1)`
-const policy = (code, o) => `  (${quote(code)}, ${o.actionCode ? quote(o.actionCode) : 'NULL'}, ${o.write ? FAILED : 'NULL'}, ${quote(o.write ? 'write' : 'suppress')}, ${quote(o.log)}, ${quote(o.note)}, 'no_count', 'ignore', NULL, ${quote(o.target)}, 'skip', ${o.lock ? `ARRAY[${quote(o.lock)}]::text[]` : `'{}'::text[]`}, 'fixed_minutes', ${o.lock ? 30 : 'NULL'}, ${quote(o.run)}, 'none', ${quote(o.campaign)}, 'none', 'none', ${quote('[V740] ' + o.desc)}, 'v740')`
+const policy = (code, o) => `  (${quote(code)}, ${o.actionCode ? quote(o.actionCode) : 'NULL'}, ${o.write ? FAILED : 'NULL'}, ${quote(o.write ? 'write' : 'suppress')}, ${quote(o.log)}, ${o.note == null ? 'NULL' : quote(o.note)}, 'no_count', ${quote(o.streak || 'ignore')}, ${o.threshold || 'NULL'}, ${quote(o.target)}, 'skip', ${o.lock ? `ARRAY[${quote(o.lock)}]::text[]` : `'{}'::text[]`}, 'fixed_minutes', ${o.lock ? (o.lockMinutes || 30) : 'NULL'}, ${quote(o.run)}, 'none', ${quote(o.campaign)}, 'none', 'none', ${quote('[V740] ' + o.desc)}, 'v740')`
 const ERR = Object.fromEntries(ERRORS.map(item => [item.key, item]))
 const noteOf = (item, extra = '') => `${item.title} (${item.publicCode})${extra}${item.help ? `. ${item.help}` : ''}`
 const POLICIES = [
@@ -157,7 +157,14 @@ const POLICIES = [
   policy(ERR.layoutChanged.code, { log: `${ERR.layoutChanged.title} ({message})`, note: noteOf(ERR.layoutChanged), target: 'requeue', run: 'end_unit', campaign: 'pause', desc: ERR.layoutChanged.desc }),
   policy(ERR.listingInvalid.code, { log: `${ERR.listingInvalid.title}: {message}`, note: noteOf(ERR.listingInvalid, ': {message}'), target: 'requeue', run: 'end_unit', campaign: 'pause', desc: ERR.listingInvalid.desc }),
   policy(ERR.payStep.code, { write: true, log: `${ERR.payStep.title}: {message}`, note: noteOf(ERR.payStep, ': {message}'), target: 'complete', run: 'end_unit', campaign: 'pause', desc: ERR.payStep.desc }),
-  policy(ERR.photos.code, { log: `${ERR.photos.title}: {message}`, note: noteOf(ERR.photos, ': {message}'), target: 'requeue', run: 'end_unit', campaign: 'pause', desc: ERR.photos.desc })
+  policy(ERR.photos.code, { log: `${ERR.photos.title}: {message}`, note: noteOf(ERR.photos, ': {message}'), target: 'requeue', run: 'end_unit', campaign: 'pause', desc: ERR.photos.desc }),
+  // Lỗi mạng (NET01) trước khi bấm gửi: như NET01 Zalo (V500) / Facebook (V659): tin về hàng đợi, khoá thao tác đăng tin của trang 5 phút,
+  // 4 lần liền thì tạm dừng. Không có dòng này thì dòng chung 100 (chạy lại ngay, không bao giờ dừng) làm lượt mở trang + điền form lặp mỗi
+  // vòng quét khi trang sập. Ghi chú dừng lấy từ câu chung của NET01.
+  ...m.LISTING_POST_RUNNABLE_SITES.map(site => policy('err_network_offline', { actionCode: m.listingPostActionId(site), lock: m.listingPostActionId(site),
+    lockMinutes: 5, streak: 'increment', threshold: 4, log: `Kết nối mạng bị gián đoạn, tạm ngưng đăng tin ${m.LISTING_SITE_LABELS[site]} tới {until}`, note: null,
+    target: 'requeue', run: 'end_unit', campaign: 'pause',
+    desc: `Lỗi mạng khi mở trang / điền tin ${m.LISTING_SITE_LABELS[site]} (trước khi bấm gửi): tin về hàng đợi, khoá 5 phút, 4 lần liền thì tạm dừng.` }))
 ]
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -195,6 +202,7 @@ BEGIN
     RAISE EXCEPTION 'V740: đã có dữ liệu đăng tin (lần chạy trước để lại?)';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = 'err_web_scan_challenge') THEN RAISE EXCEPTION 'V740: thiếu mã WB01 (V618)'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = 'err_network_offline') THEN RAISE EXCEPTION 'V740: thiếu mã NET01'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_status WHERE code = 'campaign_detail_failed' AND component_type = 'campaign_detail') THEN
     RAISE EXCEPTION 'V740: không thấy trạng thái campaign_detail_failed';
   END IF;
@@ -292,7 +300,8 @@ ${LIVE.limit};
 
 UPDATE public.auto_system_settings SET value = (value::jsonb - 'autoPost')::text WHERE key = 'web_post.campaigns' AND pg_input_is_valid(value, 'jsonb');
 DELETE FROM public.auto_outcome_policies WHERE source = 'v740';
-DELETE FROM public.auto_account_action_status WHERE disabled_error_code LIKE 'err\\_web\\_post\\_%';
+DELETE FROM public.auto_account_action_status WHERE disabled_error_code LIKE 'err\\_web\\_post\\_%'
+  OR (action_code LIKE 'web\\_post\\_%' AND disabled_error_code = 'err_network_offline');
 DELETE FROM public.auto_error WHERE error_code LIKE 'err\\_web\\_post\\_%';
 DELETE FROM public.auto_blocks WHERE name LIKE '[engine] web\\_post\\_%';
 DROP FUNCTION public.aka_agent_web_post_org_enabled(bigint);

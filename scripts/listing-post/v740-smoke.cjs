@@ -37,7 +37,8 @@ INSERT INTO public.auto_status (code, component_type) VALUES ('campaign_detail_s
 CREATE TABLE public.auto_error (id bigserial PRIMARY KEY, error_type text, error_name text, error_desc text, error_code text UNIQUE NOT NULL,
   noti_running_process text, noti_campaign text, public_code text, customer_title text, customer_help text, detail_status text,
   counts_toward_limit boolean, counts_toward_bad_target boolean);
-INSERT INTO public.auto_error (error_type, error_name, error_code, public_code) VALUES ('engine', 'Trang đòi xác minh', 'err_web_scan_challenge', 'WB01');
+INSERT INTO public.auto_error (error_type, error_name, error_code, public_code) VALUES ('engine', 'Trang đòi xác minh', 'err_web_scan_challenge', 'WB01'),
+  ('system', 'Kết nối mạng tạm thời gián đoạn', 'err_network_offline', 'NET01');
 CREATE TABLE public.auto_outcome_policies (id bigserial PRIMARY KEY, error_code text REFERENCES public.auto_error(error_code), action_code text,
   detail_status_id bigint REFERENCES public.auto_status(id), detail_mode text, log_template text, campaign_note_template text, quota_effect text,
   target_streak_effect text, streak_threshold int, target_effect text, remaining_steps text, lock_action_codes text[], lock_mode text, lock_minutes int,
@@ -98,6 +99,9 @@ async function main() {
     await db.query(`UPDATE public.auto_error SET error_code = 'err_web_scan_challenge_x' WHERE error_code = 'err_web_scan_challenge'`)
     await rejects(V.SQL, /thiếu mã WB01/, 'chưa có V618')
     await db.query(`UPDATE public.auto_error SET error_code = 'err_web_scan_challenge' WHERE error_code = 'err_web_scan_challenge_x'`)
+    await db.query(`UPDATE public.auto_error SET error_code = 'err_network_offline_x' WHERE error_code = 'err_network_offline'`)
+    await rejects(V.SQL, /thiếu mã NET01/, 'thiếu NET01')
+    await db.query(`UPDATE public.auto_error SET error_code = 'err_network_offline' WHERE error_code = 'err_network_offline_x'`)
 
     // 2. Apply
     await db.query(V.SQL)
@@ -112,7 +116,13 @@ async function main() {
       V.ERRORS.map(e => ({ error_code: e.code, public_code: e.publicCode })).sort((a, b) => a.public_code.localeCompare(b.public_code)), 'mã lỗi WP01–WP08')
     const policies = (await db.query(`SELECT error_code, action_code, target_effect, campaign_effect, lock_action_codes, lock_minutes, detail_status_id IS NOT NULL AS writes
       FROM public.auto_outcome_policies WHERE source = 'v740' ORDER BY error_code, action_code NULLS LAST`)).rows
-    eq(policies.length, 9, '9 chính sách')
+    eq(policies.length, 11, '11 chính sách')
+    const net = policies.filter(p => p.error_code === 'err_network_offline')
+    eq(net.map(p => [p.action_code, p.lock_action_codes, p.lock_minutes, p.target_effect, p.campaign_effect]),
+      [['web_post_batdongsan', ['web_post_batdongsan'], 5, 'requeue', 'pause'], ['web_post_nhatot', ['web_post_nhatot'], 5, 'requeue', 'pause']],
+      'NET01: khoá riêng thao tác đăng tin 5 phút, tin giữ lại')
+    eq((await db.query(`SELECT target_streak_effect, streak_threshold FROM public.auto_outcome_policies WHERE source = 'v740' AND error_code = 'err_network_offline'`)).rows,
+      [{ target_streak_effect: 'increment', streak_threshold: 4 }, { target_streak_effect: 'increment', streak_threshold: 4 }], 'NET01: 4 lần liền thì tạm dừng')
     const wp01 = policies.filter(p => p.error_code === 'err_web_post_login_required')
     eq(wp01.map(p => [p.action_code, p.lock_action_codes, p.lock_minutes, p.target_effect, p.campaign_effect]),
       [['web_post_batdongsan', ['web_post_batdongsan'], 30, 'requeue', 'none'], ['web_post_nhatot', ['web_post_nhatot'], 30, 'requeue', 'none']],
@@ -172,7 +182,8 @@ async function main() {
     eq(await limit(602, 'web_post_batdongsan'), { daily: 8, windowCount: 8, windowMinutes: 60 }, 'trần đổi theo công tắc')
 
     // 5. Gỡ rồi apply lại
-    await db.query(`INSERT INTO public.auto_account_action_status (account_id, action_code, disabled_error_code) VALUES (501, 'web_post_batdongsan', 'err_web_post_login_required')`)
+    await db.query(`INSERT INTO public.auto_account_action_status (account_id, action_code, disabled_error_code) VALUES (501, 'web_post_batdongsan', 'err_web_post_login_required'),
+      (502, 'web_post_nhatot', 'err_network_offline'), (503, 'zalo_message_friend', 'err_network_offline')`)
     await db.query(V.ROLLBACK_SQL)
     eq(await md5Of(CLAIM_SIG), V.LIVE_MD5.claim, 'gỡ: claim về bản production')
     eq(await md5Of(LIMIT_SIG), V.LIVE_MD5.limit, 'gỡ: hạn mức về bản production')
@@ -184,6 +195,8 @@ async function main() {
       to_regprocedure('public.aka_agent_web_post_org_enabled(bigint)') IS NULL AS dropped,
       (SELECT value::jsonb ? 'autoPost' FROM public.auto_system_settings WHERE key = 'web_post.campaigns') AS auto_post`)),
       { blocks: 0, errors: 0, policies: 0, locks: 0, dropped: true, auto_post: false }, 'gỡ sạch')
+    eq((await db.query(`SELECT account_id, action_code FROM public.auto_account_action_status WHERE disabled_error_code = 'err_network_offline' ORDER BY account_id`)).rows
+      .map(r => [Number(r.account_id), r.action_code]), [[503, 'zalo_message_friend']], 'gỡ: bỏ khoá NET01 của đăng tin, giữ khoá của thao tác khác')
     await rejects(V.ROLLBACK_SQL, /không phải bản V740/, 'gỡ hai lần')
     await db.query(V.SQL)
     eq(await md5Of(CLAIM_SIG), V.NEXT_MD5.claim, 'apply lại sau khi gỡ')

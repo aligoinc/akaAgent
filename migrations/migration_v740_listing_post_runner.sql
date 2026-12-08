@@ -30,6 +30,7 @@ BEGIN
     RAISE EXCEPTION 'V740: đã có dữ liệu đăng tin (lần chạy trước để lại?)';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = 'err_web_scan_challenge') THEN RAISE EXCEPTION 'V740: thiếu mã WB01 (V618)'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = 'err_network_offline') THEN RAISE EXCEPTION 'V740: thiếu mã NET01'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_status WHERE code = 'campaign_detail_failed' AND component_type = 'campaign_detail') THEN
     RAISE EXCEPTION 'V740: không thấy trạng thái campaign_detail_failed';
   END IF;
@@ -1169,7 +1170,9 @@ INSERT INTO public.auto_outcome_policies (error_code, action_code, detail_status
   ('err_web_post_layout_changed', NULL, NULL, 'suppress', 'Không điền được form đăng tin trên trang ({message})', 'Không điền được form đăng tin trên trang (WP05)', 'no_count', 'ignore', NULL, 'requeue', 'skip', '{}'::text[], 'fixed_minutes', NULL, 'end_unit', 'none', 'pause', 'none', 'none', '[V740] V740: Không thấy ô / nút của form (thường là trang đổi giao diện): tạm dừng chiến dịch, tin giữ lại.', 'v740'),
   ('err_web_post_listing_invalid', NULL, NULL, 'suppress', 'Tin chưa đủ thông tin để đăng lên trang: {message}', 'Tin chưa đủ thông tin để đăng lên trang (WP06): {message}. Sửa tin rồi bấm Tiếp tục', 'no_count', 'ignore', NULL, 'requeue', 'skip', '{}'::text[], 'fixed_minutes', NULL, 'end_unit', 'none', 'pause', 'none', 'none', '[V740] V740: Tin gốc không còn / không qua bộ kiểm của trang lúc chạy: tạm dừng chiến dịch, tin giữ lại.', 'v740'),
   ('err_web_post_payment_step', NULL, (SELECT id FROM public.auto_status WHERE code = 'campaign_detail_failed' AND component_type = 'campaign_detail' ORDER BY id LIMIT 1), 'write', 'Trang đòi thanh toán sau khi gửi tin: {message}', 'Trang đòi thanh toán sau khi gửi tin (WP07): {message}. Kiểm tra tin trong trang quản lý tin của trang', 'no_count', 'ignore', NULL, 'complete', 'skip', '{}'::text[], 'fixed_minutes', NULL, 'end_unit', 'none', 'pause', 'none', 'none', '[V740] V740: Sau khi bấm gửi trang còn đòi thanh toán: đóng tin, không gửi lại, tạm dừng chiến dịch để khách kiểm tra.', 'v740'),
-  ('err_web_post_photos', NULL, NULL, 'suppress', 'Không tải được ảnh của tin lên trang: {message}', 'Không tải được ảnh của tin lên trang (WP08): {message}. Kiểm tra ảnh của tin rồi bấm Tiếp tục', 'no_count', 'ignore', NULL, 'requeue', 'skip', '{}'::text[], 'fixed_minutes', NULL, 'end_unit', 'none', 'pause', 'none', 'none', '[V740] V740: Ảnh của tin không có trên máy / kho hoặc trang không nhận ảnh: tạm dừng chiến dịch, tin giữ lại.', 'v740');
+  ('err_web_post_photos', NULL, NULL, 'suppress', 'Không tải được ảnh của tin lên trang: {message}', 'Không tải được ảnh của tin lên trang (WP08): {message}. Kiểm tra ảnh của tin rồi bấm Tiếp tục', 'no_count', 'ignore', NULL, 'requeue', 'skip', '{}'::text[], 'fixed_minutes', NULL, 'end_unit', 'none', 'pause', 'none', 'none', '[V740] V740: Ảnh của tin không có trên máy / kho hoặc trang không nhận ảnh: tạm dừng chiến dịch, tin giữ lại.', 'v740'),
+  ('err_network_offline', 'web_post_batdongsan', NULL, 'suppress', 'Kết nối mạng bị gián đoạn, tạm ngưng đăng tin Batdongsan tới {until}', NULL, 'no_count', 'increment', 4, 'requeue', 'skip', ARRAY['web_post_batdongsan']::text[], 'fixed_minutes', 5, 'end_unit', 'none', 'pause', 'none', 'none', '[V740] Lỗi mạng khi mở trang / điền tin Batdongsan (trước khi bấm gửi): tin về hàng đợi, khoá 5 phút, 4 lần liền thì tạm dừng.', 'v740'),
+  ('err_network_offline', 'web_post_nhatot', NULL, 'suppress', 'Kết nối mạng bị gián đoạn, tạm ngưng đăng tin Nhà Tốt tới {until}', NULL, 'no_count', 'increment', 4, 'requeue', 'skip', ARRAY['web_post_nhatot']::text[], 'fixed_minutes', 5, 'end_unit', 'none', 'pause', 'none', 'none', '[V740] Lỗi mạng khi mở trang / điền tin Nhà Tốt (trước khi bấm gửi): tin về hàng đợi, khoá 5 phút, 4 lần liền thì tạm dừng.', 'v740');
 
 -- 6. Desktop mới thấy autoPost thì Lưu tạo chiến dịch chờ chạy (không còn tạm dừng chờ bản có tự đăng).
 UPDATE public.auto_system_settings SET value = jsonb_set(value::jsonb, '{autoPost}', 'true'::jsonb)::text
@@ -1187,7 +1190,7 @@ BEGIN
   IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] web_post_nhatot_fill') IS DISTINCT FROM '819e44bbaa7ab0e7c84f6b4eb335e5e6' THEN RAISE EXCEPTION 'V740 postflight: code [engine] web_post_nhatot_fill'; END IF;
   IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] web_post_nhatot_submit') IS DISTINCT FROM 'ba3a80d3833ac156578234fc6b1202c9' THEN RAISE EXCEPTION 'V740 postflight: code [engine] web_post_nhatot_submit'; END IF;
   IF (SELECT count(*) FROM public.auto_error WHERE error_code LIKE 'err\_web\_post\_%') <> 8 THEN RAISE EXCEPTION 'V740 postflight: mã lỗi'; END IF;
-  IF (SELECT count(*) FROM public.auto_outcome_policies WHERE source = 'v740') <> 9 THEN RAISE EXCEPTION 'V740 postflight: chính sách'; END IF;
+  IF (SELECT count(*) FROM public.auto_outcome_policies WHERE source = 'v740') <> 11 THEN RAISE EXCEPTION 'V740 postflight: chính sách'; END IF;
   IF (SELECT value::jsonb->'autoPost' FROM public.auto_system_settings WHERE key = 'web_post.campaigns') IS DISTINCT FROM 'true'::jsonb THEN
     RAISE EXCEPTION 'V740 postflight: autoPost';
   END IF;

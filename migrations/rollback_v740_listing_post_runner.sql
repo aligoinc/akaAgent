@@ -837,7 +837,8 @@ END $function$
 
 UPDATE public.auto_system_settings SET value = (value::jsonb - 'autoPost')::text WHERE key = 'web_post.campaigns' AND pg_input_is_valid(value, 'jsonb');
 DELETE FROM public.auto_outcome_policies WHERE source = 'v740';
-DELETE FROM public.auto_account_action_status WHERE disabled_error_code LIKE 'err\_web\_post\_%';
+DELETE FROM public.auto_account_action_status WHERE disabled_error_code LIKE 'err\_web\_post\_%'
+  OR (action_code LIKE 'web\_post\_%' AND disabled_error_code = 'err_network_offline');
 DELETE FROM public.auto_error WHERE error_code LIKE 'err\_web\_post\_%';
 DELETE FROM public.auto_blocks WHERE name LIKE '[engine] web\_post\_%';
 DROP FUNCTION public.aka_agent_web_post_org_enabled(bigint);
