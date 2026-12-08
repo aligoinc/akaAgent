@@ -1,0 +1,251 @@
+// Form Đăng tin BĐS thật (src/renderer/src/components/ListingPost) trong Chromium của Playwright với IPC giả lập, chặn mọi request http.
+// Chạy: node scripts/listing-post/run-form-ui-smoke.cjs   (LISTING_UI_CHROMIUM=<đường dẫn Chrome> nếu Playwright chưa có Chromium;
+// LISTING_UI_SHOTS=<thư mục> để chụp màn hình)
+const assert = require('node:assert/strict')
+const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = require('node:fs')
+const { join } = require('node:path')
+const { tmpdir } = require('node:os')
+const { pathToFileURL } = require('node:url')
+const { build } = require('esbuild')
+const { chromium } = require('playwright')
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+const PNG_URL = `data:image/png;base64,${PNG.toString('base64')}`
+const photo = (id, name) => ({ id, name, cloudUrl: PNG_URL, localPath: null, source: { kind: 'user' } })
+const DESCRIPTION = 'Nhà hẻm xe hơi rộng 6 m, kết cấu 1 trệt 2 lầu, 4 phòng ngủ, gần chợ và trường học, sổ hồng riêng chính chủ.'
+const TITLE = 'Bán nhà hẻm xe hơi 62 m² quận 7, sổ hồng riêng'
+const READY = { read: null, coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }
+
+async function launch() {
+  const executablePath = process.env.LISTING_UI_CHROMIUM
+  try {
+    return await chromium.launch({ ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] })
+  } catch (error) {
+    if (executablePath) throw error
+    return await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] })
+  }
+}
+
+async function main() {
+  const directory = mkdtempSync(join(tmpdir(), 'akaagent-listing-form-ui-'))
+  await build({ entryPoints: [join(__dirname, 'form-ui-smoke.tsx')], outdir: directory,
+    bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', target: 'chrome120',
+    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"file:///smoke"' },
+    loader: { '.png': 'dataurl', '.svg': 'dataurl' }, logLevel: 'warning' })
+  writeFileSync(join(directory, 'index.html'), '<!doctype html><html lang="vi"><meta charset="utf-8"><link rel="stylesheet" href="form-ui-smoke.css"><body><div id="root"></div><script src="form-ui-smoke.js"></script></body></html>')
+  const browser = await launch()
+  const shots = process.env.LISTING_UI_SHOTS
+  if (shots) mkdirSync(shots, { recursive: true })
+  let cases = 0
+  try {
+    const context = await browser.newContext({ viewport: { width: 1500, height: 1000 }, timezoneId: 'Asia/Ho_Chi_Minh' })
+    await context.route(/^https?:/, route => route.abort())
+    const page = await context.newPage(); page.setDefaultTimeout(15000)
+    await page.goto(pathToFileURL(join(directory, 'index.html')).href)
+    await page.waitForFunction(() => window.listingSmoke)
+    const smoke = (fn, arg) => page.evaluate(fn, arg)
+    const setState = patch => smoke(p => Object.assign(window.listingSmoke.state, p), patch)
+    const queueAi = (...responses) => smoke(r => { window.listingSmoke.state.aiQueue.push(...r) }, responses)
+    const calls = action => smoke(a => window.listingSmoke.state.calls.filter(c => c.method === 'listingPostCall' && c.args[0] === a).map(c => c.args[1] ?? null), action)
+    const alerts = () => smoke(() => window.listingSmoke.state.alerts.map(a => `${a.type}: ${a.message}`))
+    // Chờ đúng form vừa mở (form cũ còn trên trang tới khi React vẽ lại) và đã đọc xong quyền / nháp.
+    const open = async (campaign = null, clone = false) => {
+      const key = await smoke(([c, k]) => window.listingSmoke.open(c, k), [campaign, clone])
+      await page.locator(`.listing-post-modal[data-smoke-key="${key}"] .listing-post-main`).waitFor()
+    }
+    const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`) }) }
+    const field = key => page.locator(`.listing-field[data-field="${key}"]`)
+    const fill = async (key, value) => {
+      const input = field(key).locator('input, textarea').first()
+      await input.fill(value)
+      await input.press('Tab')
+    }
+    const choose = (key, label) => field(key).locator('select').selectOption({ label })
+    const inputValue = key => field(key).locator('input, textarea, select').first().inputValue()
+    const pickAccount = (site, id) => page.locator(`.listing-site-pick[data-site="${site}"] select`).selectOption(String(id))
+    const saveButton = page.getByRole('button', { name: /^Lưu \(\d+ chiến dịch\)$/ })
+    const fillValidBds = async () => {
+      await pickAccount('batdongsan', 21)
+      await choose('deal', 'Bán')
+      await choose('propertyType', 'Nhà riêng, nhà trong hẻm')
+      await fill('province', 'Hồ Chí Minh')
+      await fill('district', 'Quận 7')
+      await fill('oldWard', 'Phường Tân Phong')
+      await fill('area', '62')
+      await fill('price', '8,5 tỷ')
+      await choose('priceUnit', 'Tổng giá')
+      await fill('title', TITLE)
+      await fill('description', DESCRIPTION)
+      const fee = page.getByPlaceholder('Ví dụ: 50 nghìn')
+      await fee.fill('50 nghìn')
+      await fee.press('Tab')
+    }
+    const draftWithPhotos = n => ({ id: 'draft-x', updatedAt: '2026-12-08T02:30:00.000Z', data: { kind: 'listing_post_form', version: 1,
+      state: { draft: { version: 1, fields: {}, photos: Array.from({ length: n }, (_, i) => photo(`p${i}`, `nha-${i + 1}.png`)) } } } })
+    const waitSaved = n => page.waitForFunction(count => window.listingSmoke.state.saved >= count, n)
+
+    // 1. Nhập tay đủ cho Batdongsan (ảnh từ nháp): nút Lưu khoá kèm lý do tới khi đủ; bấm Lưu thì aka kiểm một lượt rồi lưu.
+    await setState({ latestDraft: draftWithPhotos(3) })
+    await open()
+    await page.getByText('Bạn có nháp tin đăng').waitFor()
+    await page.getByRole('button', { name: 'Mở nháp' }).click()
+    assert.equal(await page.locator('.listing-photo img').count(), 3, 'mở nháp: 3 ảnh')
+    assert.ok(await saveButton.isDisabled(), 'chưa chọn tài khoản: khoá nút Lưu')
+    await page.getByText('Chưa chọn tài khoản nào.').waitFor()
+    await fillValidBds()
+    assert.equal(await inputValue('price'), '8,5 tỷ')
+    assert.equal(await field('price').locator('.listing-field-source').innerText(), 'Bạn nhập')
+    await page.getByText('Đủ thông tin').waitFor()
+    await shot('01-nhap-tay')
+    await page.getByRole('button', { name: 'Xem trước tin đăng' }).click()
+    const preview = page.getByRole('dialog', { name: 'Xem trước tin đăng' })
+    await preview.getByText(TITLE).waitFor()
+    await preview.getByText('8,5 tỷ').first().waitFor()
+    await shot('02-xem-truoc')
+    await preview.getByRole('button', { name: 'Đóng' }).click()
+    assert.ok(!(await saveButton.isDisabled()), 'đủ thông tin: mở nút Lưu')
+    await queueAi(READY)
+    await saveButton.click()
+    await waitSaved(1)
+    const turns1 = await calls('ai_turn')
+    assert.equal(turns1.length, 1, 'bấm Lưu khi có ô tự nhập: aka kiểm một lượt')
+    assert.equal(turns1[0].message, '')
+    assert.deepEqual(turns1[0].sites, ['batdongsan'])
+    const [request1] = await calls('save')
+    assert.deepEqual(request1.targets, [{ site: 'batdongsan', accountId: 21 }])
+    assert.equal(request1.settings.batdongsan.maxFeeVnd, 50000)
+    assert.equal(request1.draft.fields.price.value, 8.5e9)
+    assert.equal(request1.draft.fields.price.source.kind, 'user')
+    assert.equal(request1.draft.photos.length, 3)
+    assert.deepEqual(request1.schedule, { mode: 'now', at: null })
+    assert.deepEqual(await calls('draft_delete'), [{ id: 'draft-x' }], 'lưu xong: xoá nháp đã mở')
+    assert.ok((await alerts()).some(text => text.startsWith('success: Đã lưu 1 chiến dịch')), 'báo lưu xong')
+    cases++
+
+    // 2. aka nhập liệu: chữ + 3 ảnh → điền ô, thêm 2 ảnh để đăng, hỏi pháp lý; bấm trả lời → aka kiểm lại; Hoàn tác lượt đầu giữ câu trả lời.
+    await setState({ latestDraft: null, calls: [], uploads: [] })
+    await open()
+    await pickAccount('nhatot', 22)
+    await queueAi({
+      read: { facts: [{ field: 'area', value: '62', source: 'Tin nhắn', quote: 'nhà 62m2' }],
+        images: [{ index: 1, kind: 'photo', note: '' }, { index: 2, kind: 'photo', note: '' }, { index: 3, kind: 'info', note: 'ảnh sổ' }], notListing: false },
+      coordinator: {
+        updates: [{ field: 'deal', value: 'Bán', source: 'Tin nhắn' }, { field: 'propertyType', value: 'Nhà riêng / nhà trong hẻm', source: 'Tin nhắn' },
+          { field: 'area', value: '62', source: 'Tin nhắn' }, { field: 'price', value: '8,5 tỷ', source: 'Tin nhắn' }],
+        title: TITLE, description: DESCRIPTION,
+        items: [{ kind: 'missing', field: 'legal', question: 'Pháp lý: nhà có giấy tờ gì?', options: ['Sổ đỏ / sổ hồng riêng', 'Đang chờ sổ'], blocking: true }],
+        status: 'need_info'
+      }
+    }, READY)
+    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill('Bán nhà hẻm 62m2 giá 8,5 tỷ')
+    await page.locator('.listing-ai-composer input[type=file]').setInputFiles([1, 2, 3].map(i => ({ name: `anh-${i}.png`, mimeType: 'image/png', buffer: PNG })))
+    await page.getByRole('button', { name: 'Gửi' }).click()
+    await page.getByText(/^Đã điền 6 ô/).waitFor()
+    assert.equal(await inputValue('area'), '62')
+    assert.equal(await field('area').locator('.listing-field-source').innerText(), 'aka điền · Tin nhắn')
+    assert.equal(await field('title').locator('.listing-field-source').innerText(), 'aka viết')
+    await page.waitForFunction(() => document.querySelectorAll('.listing-photo img').length === 2)
+    const [turn2] = await calls('ai_turn')
+    assert.equal(turn2.message, 'Bán nhà hẻm 62m2 giá 8,5 tỷ')
+    assert.equal(turn2.images.length, 3)
+    assert.ok(turn2.images.every(image => image.dataUrl.startsWith('data:image/jpeg;base64,')), 'ảnh gửi AI: JPEG thu nhỏ')
+    assert.deepEqual(turn2.sites, ['nhatot'])
+    assert.deepEqual(await smoke(() => window.listingSmoke.state.uploads), [['anh-1.png', 'anh-2.png']], 'chỉ tải 2 ảnh để đăng')
+    assert.ok(await field('legal').evaluate(node => node.classList.contains('is-review')), 'ô có mục cần xem: viền cam')
+    await shot('03-aka-nhap-lieu')
+    await page.getByRole('button', { name: 'Sổ đỏ / sổ hồng riêng' }).click()
+    await page.waitForFunction(() => window.listingSmoke.state.calls.filter(c => c.args[0] === 'ai_turn').length === 2)
+    await page.waitForFunction(() => !document.querySelector('.listing-ai-item'))
+    assert.equal(await inputValue('legal'), 'red_book')
+    assert.equal(await field('legal').locator('.listing-field-source').innerText(), 'Bạn trả lời aka')
+    const turn3 = (await calls('ai_turn'))[1]
+    assert.equal(turn3.message, '')
+    assert.deepEqual(turn3.answered, [{ question: 'Pháp lý: nhà có giấy tờ gì?', answer: 'Sổ đỏ / sổ hồng riêng' }])
+    await page.getByRole('button', { name: 'Hoàn tác lượt này' }).first().click()
+    assert.equal(await inputValue('area'), '', 'hoàn tác: bỏ ô aka điền')
+    assert.equal(await inputValue('legal'), 'red_book', 'hoàn tác: giữ câu trả lời của khách')
+    assert.equal(await page.locator('.listing-photo img').count(), 0, 'hoàn tác: bỏ ảnh lượt đó thêm')
+    // Đóng khi chưa lưu: hỏi lưu nháp.
+    await page.getByRole('button', { name: 'Đóng' }).click()
+    const confirms = await smoke(() => window.listingSmoke.state.confirms.map(c => c.message))
+    assert.deepEqual(confirms, ['Tin chưa lưu. Lưu nháp trước khi đóng?'])
+    cases++
+
+    // 3. Ô khách tự nhập không bị aka đè: dữ liệu gửi sau khác thì thành mục "Khác với ô bạn nhập".
+    await setState({ confirms: [], calls: [] })
+    await open()
+    await fill('price', '8,5 tỷ')
+    await queueAi({ read: { facts: [{ field: 'price', value: '8,9 tỷ', source: 'Tin nhắn', quote: 'giá 8,9 tỷ' }], images: [], notListing: false },
+      coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }, READY)
+    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill('giá 8,9 tỷ')
+    await page.getByRole('button', { name: 'Gửi' }).click()
+    await page.getByText('Giá: bạn nhập 8,5 tỷ, dữ liệu gửi sau ghi 8,9 tỷ.').waitFor()
+    assert.equal(await inputValue('price'), '8,5 tỷ', 'aka không đè ô khách nhập')
+    await page.locator('.listing-ai-item').getByRole('button', { name: '8,9 tỷ' }).click()
+    await page.waitForFunction(() => !document.querySelector('.listing-ai-item'))
+    assert.equal(await inputValue('price'), '8,9 tỷ')
+    assert.equal(await field('price').locator('.listing-field-source').innerText(), 'Bạn trả lời aka')
+    // Chờ lượt aka kiểm lại sau câu trả lời xong.
+    await page.waitForFunction(() => window.listingSmoke.state.calls.filter(c => c.args[0] === 'ai_turn').length === 2 && !document.querySelector('.listing-ai-msg.is-busy'))
+    cases++
+
+    // 4. Lưu hỏng: bấm Lưu lại khi tin chưa đổi dùng lại mã lần lưu; đổi tin rồi lưu thì mã mới.
+    await smoke(() => { const s = window.listingSmoke.state; s.calls = []; s.alerts = [] })
+    await setState({ latestDraft: draftWithPhotos(3), saveFailures: 2 })
+    await open()
+    await page.getByRole('button', { name: 'Mở nháp' }).click()
+    await fillValidBds()
+    await queueAi(READY)
+    await saveButton.click()
+    await page.waitForFunction(() => window.listingSmoke.state.alerts.some(a => a.type === 'error'))
+    await saveButton.click()
+    await page.waitForFunction(() => window.listingSmoke.state.alerts.filter(a => a.type === 'error').length === 2)
+    await fill('title', `${TITLE} chính chủ`)
+    await queueAi(READY)
+    await saveButton.click()
+    await waitSaved(2)
+    const attempts = await calls('save')
+    assert.equal(attempts.length, 3)
+    assert.equal(attempts[0].requestId, attempts[1].requestId, 'tin chưa đổi: cùng mã lần lưu')
+    assert.notEqual(attempts[2].requestId, attempts[1].requestId, 'tin đã đổi: mã mới')
+    assert.equal((await calls('ai_turn')).length, 2, 'aka kiểm lại sau khi khách sửa ô')
+    cases++
+
+    // 5. aka lỗi lúc kiểm trước khi lưu: vẫn lưu khi bộ kiểm của code đạt.
+    await smoke(() => { const s = window.listingSmoke.state; s.calls = [] })
+    await setState({ latestDraft: draftWithPhotos(3) })
+    await open()
+    await page.getByRole('button', { name: 'Mở nháp' }).click()
+    await fillValidBds()
+    await queueAi({ fail: true })
+    await saveButton.click()
+    await waitSaved(3)
+    assert.equal((await calls('save')).length, 1)
+    cases++
+
+    // 6. Mở chiến dịch đã lưu: chỉ xem; Nhân bản tin thì sửa được và có nút Lưu.
+    await setState({ stored: { id: 5, groupId: 'g', title: TITLE, createdAt: '', draft: { version: 1, photos: [photo('p1', 'a.png')],
+      fields: { title: { value: TITLE, source: { kind: 'user' } }, area: { value: 62, source: { kind: 'ai', ref: 'Ảnh 2', turn: 1 } } } } } })
+    const campaign = { actionId: 'web_post_batdongsan', accountId: 21, extraSettings: { listingPost: { site: 'batdongsan', groupId: 'g', listingPostId: 5,
+      specVersion: 1, overrides: {}, settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: null } } } }
+    await open(campaign)
+    await page.getByText('Tin đã lưu.', { exact: false }).waitFor()
+    assert.equal(await inputValue('title'), TITLE)
+    assert.ok(await field('title').locator('input').isDisabled(), 'chỉ xem: ô khoá')
+    assert.equal(await saveButton.count(), 0, 'chỉ xem: không có nút Lưu')
+    await shot('04-chi-xem')
+    await page.getByRole('button', { name: 'Nhân bản tin' }).click()
+    assert.ok(!(await field('title').locator('input').isDisabled()), 'nhân bản: sửa được')
+    await saveButton.waitFor()
+    cases++
+
+    const errors = await smoke(() => window.listingSmoke.state.errors)
+    assert.deepEqual(errors, [], 'không có lỗi trên trang')
+    console.log(`listing-post form UI: ${cases} nhóm đạt`)
+  } finally {
+    await browser.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+main().catch(error => { console.error(error); process.exit(1) })

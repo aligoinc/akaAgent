@@ -19,10 +19,12 @@ import { canCheckCampaignPendingReason } from '../../../../shared/campaignPendin
 import type { DesktopCampaignFilters, DesktopCampaignSelection } from '../../../../shared/desktopUiReads'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown } from 'lucide-react'
+import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown, Building2 } from 'lucide-react'
 import { loadSelectedCampaignInputData } from '../../../../shared/campaignInputDataSelection'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useAuthStore } from '../../stores/authStore'
+import ListingPostFormModal from '../ListingPost/ListingPostFormModal'
+import { isListingPostAction } from '../../../../shared/listingPost'
 import { useUiStore } from '../../stores/uiStore'
 import {
   CAMPAIGN_STATUSES,
@@ -1834,6 +1836,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   const [showForm, setShowForm] = useState(false)
   const [showAgentForm, setShowAgentForm] = useState(false)
+  // Form Đăng tin BĐS (V738): thêm mới (campaign null), xem chiến dịch đăng tin đã lưu, hoặc nhân bản tin.
+  const webPostEnabled = useAuthStore(s => s.user?.webPostEnabled === true)
+  const [listingForm, setListingForm] = useState<{ campaign: CampaignConfig | null; clone: boolean } | null>(null)
   const [showActionManager, setShowActionManager] = useState(false)
   const [showAddInputDataModal, setShowAddInputDataModal] = useState(false)
   const [addDataCampaign, setAddDataCampaign] = useState<CampaignConfig | null>(null)
@@ -2758,6 +2763,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false }); return }
     if (!canEditCampaign(config.status)) {
       showAlert('Chiến dịch đã đổi trạng thái và không còn có thể chỉnh sửa.', 'info')
       void loadCampaigns({ silent: true })
@@ -2776,6 +2782,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false }); return }
     setCampaignFormInitialActionId(undefined)
     setCampaignFormInitialDetails(undefined)
     openCampaignForm(config, 'view')
@@ -2832,6 +2839,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: true }); return }
     const cloneData: CampaignConfig = {
       ...config,
       id: 0,
@@ -5763,6 +5771,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             <button className="btn btn-secondary btn-sm" onClick={() => setShowAgentForm(true)} title="Thêm bằng Agent">
               <Sparkles size={14} /><span>Thêm bằng Agent</span>
             </button>
+            {webPostEnabled ? (
+              <button className="btn btn-secondary btn-sm" onClick={() => setListingForm({ campaign: null, clone: false })} title="Đăng tin BĐS">
+                <Building2 size={14} /><span>Đăng tin BĐS</span>
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -5920,6 +5933,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           </div>
         )}
 
+        {listingForm && <ListingPostFormModal campaign={listingForm.campaign} startAsClone={listingForm.clone}
+          onSaved={() => void loadCampaigns({ silent: true })}
+          onClose={() => setListingForm(null)} />}
         {showAgentForm && <CampaignAgentFormModal campaign={null}
           onOpenGeneralSettings={onOpenGeneralSettings} onOpenContentTemplates={onOpenContentTemplates}
           onClose={() => { setShowAgentForm(false); campaignDrafts.refresh(); void loadCampaigns({ silent: true }) }} />}

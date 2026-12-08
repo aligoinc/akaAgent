@@ -60,7 +60,8 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
   const actionId = listingPostActionId(sites[0])
   let read: ListingReadAiResult | null = null
   try {
-    if (sources.length || images.length) {
+    // Chữ khách nhắn cũng là dữ liệu (dán nguyên tin, "đổi giá thành 8,9 tỷ"); lượt chỉ bấm trả lời nhanh / kiểm trước khi lưu thì không đọc.
+    if (sources.length || images.length || message) {
       // Ảnh chia lượt 5; nguồn chữ chỉ gửi ở lượt đầu để không đọc trùng dữ kiện.
       const chunks = images.length ? Array.from({ length: Math.ceil(images.length / LISTING_AI_MAX_IMAGES_PER_CALL) },
         (_, i) => images.slice(i * LISTING_AI_MAX_IMAGES_PER_CALL, (i + 1) * LISTING_AI_MAX_IMAGES_PER_CALL)) : [[]]

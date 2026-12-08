@@ -78,54 +78,67 @@ export async function saveListingPost(request: ListingSaveRequest, now = new Dat
   for (const row of existingRows || []) existing.set(`${row.account_id}:${row.action_id}`, Number(row.id))
 
   const campaigns: ListingSaveResult['campaigns'] = []
-  for (const target of targets) {
-    const actionId = listingPostActionId(target.site)
-    const spec = specs[target.site]!
-    let campaignId = existing.get(`${target.accountId}:${actionId}`)
-    const created = campaignId === undefined
-    if (created) {
-      const listingPost: ListingCampaignSettings = {
-        site: target.site,
-        groupId: listing.groupId,
-        listingPostId: listing.id,
-        specVersion: spec.version,
-        overrides: request.overrides?.[target.site] ?? {},
-        settings: request.settings?.[target.site] ?? defaultListingSiteSettings(spec)
+  // Lưu hỏng giữa chừng: gỡ các chiến dịch vừa tạo ở lần này (xoá mềm) để lần lưu lại không để lại chiến dịch dở với nội dung cũ.
+  const createdNow: number[] = []
+  try {
+    for (const target of targets) {
+      const actionId = listingPostActionId(target.site)
+      const spec = specs[target.site]!
+      let campaignId = existing.get(`${target.accountId}:${actionId}`)
+      const created = campaignId === undefined
+      if (created) {
+        const listingPost: ListingCampaignSettings = {
+          site: target.site,
+          groupId: listing.groupId,
+          listingPostId: listing.id,
+          specVersion: spec.version,
+          overrides: request.overrides?.[target.site] ?? {},
+          settings: request.settings?.[target.site] ?? defaultListingSiteSettings(spec)
+        }
+        const campaign = await campaignRepo.createCampaign({
+          name: listingCampaignName(siteTitle(request, target.site), target.site, accounts.get(target.accountId)!.name),
+          actionId,
+          accountId: target.accountId,
+          status: 'tạm dừng',
+          note: LISTING_SAVED_NOTE,
+          schedule,
+          originalSchedule: schedule,
+          scheduleType: 'daily',
+          scheduleEndDate: null,
+          continueNextDay: false,
+          refreshData: false,
+          content: '',
+          extraSettings: { listingPost }
+        })
+        campaignId = campaign.id
+        createdNow.push(campaign.id)
       }
-      const campaign = await campaignRepo.createCampaign({
-        name: listingCampaignName(siteTitle(request, target.site), target.site, accounts.get(target.accountId)!.name),
-        actionId,
-        accountId: target.accountId,
-        status: 'tạm dừng',
-        note: LISTING_SAVED_NOTE,
-        schedule,
-        originalSchedule: schedule,
-        scheduleType: 'daily',
-        scheduleEndDate: null,
-        continueNextDay: false,
-        refreshData: false,
-        content: '',
-        extraSettings: { listingPost }
-      })
-      campaignId = campaign.id
+      // Dòng data của tin: thiếu thì thêm (lần lưu trước có thể dừng giữa lúc tạo chiến dịch và thêm dòng).
+      const { count, error: countError } = await getSupabaseClient()
+        .from('auto_campaign_input_data')
+        .select('id', { count: 'exact', head: true })
+        .eq('campaign_id', campaignId!)
+        .eq('is_delete', false)
+      if (countError) throw new ListingSaveError('Không kiểm được dữ liệu của chiến dịch. Vui lòng bấm Lưu lại.')
+      if (!count) {
+        const values = Object.fromEntries(resolveListingSiteValues(request.draft, spec, request.overrides?.[target.site]).map(item => [item.key, item.value]))
+        await campaignRepo.createCampaignInputDataBatch([{
+          campaignId: campaignId!,
+          uid: listingInputUid(listing.id),
+          name: String(values.title ?? title).slice(0, 200),
+          status: 'chờ xử lý'
+        }])
+      }
+      campaigns.push({ campaignId: campaignId!, accountId: target.accountId, site: target.site, created })
     }
-    // Dòng data của tin: thiếu thì thêm (lần lưu trước có thể dừng giữa lúc tạo chiến dịch và thêm dòng).
-    const { count, error: countError } = await getSupabaseClient()
-      .from('auto_campaign_input_data')
-      .select('id', { count: 'exact', head: true })
-      .eq('campaign_id', campaignId!)
-      .eq('is_delete', false)
-    if (countError) throw new ListingSaveError('Không kiểm được dữ liệu của chiến dịch. Vui lòng bấm Lưu lại.')
-    if (!count) {
-      const values = Object.fromEntries(resolveListingSiteValues(request.draft, spec, request.overrides?.[target.site]).map(item => [item.key, item.value]))
-      await campaignRepo.createCampaignInputDataBatch([{
-        campaignId: campaignId!,
-        uid: listingInputUid(listing.id),
-        name: String(values.title ?? title).slice(0, 200),
-        status: 'chờ xử lý'
-      }])
+  } catch (error) {
+    for (const id of createdNow) {
+      try { await campaignRepo.deleteCampaign(id) } catch (cleanupError) {
+        console.warn('[listing-post] Không gỡ được chiến dịch lưu dở', id, cleanupError instanceof Error ? cleanupError.message : cleanupError)
+      }
     }
-    campaigns.push({ campaignId: campaignId!, accountId: target.accountId, site: target.site, created })
+    if (error instanceof ListingSaveError) throw error
+    throw new ListingSaveError(error instanceof Error && error.message ? error.message : 'Lưu chưa xong. Vui lòng bấm Lưu lại.')
   }
   return { listingPostId: listing.id, groupId: listing.groupId, campaigns }
 }

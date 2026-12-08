@@ -1,0 +1,189 @@
+import { useState } from 'react'
+import { CheckCircle2, CircleAlert, Pencil, RotateCcw } from 'lucide-react'
+import {
+  LISTING_SITE_LABELS, formatVnd, listingValue, parseVietnameseMoney, resolveListingSiteValues,
+  type ListingDraft, type ListingIssue, type ListingSite, type ListingSiteField, type ListingSiteOverrides,
+  type ListingSiteSettings, type ListingSiteSpec
+} from '../../../../shared/listingPost'
+
+/** Lựa chọn của ô trang đang hợp với tin gốc (theo điều kiện `when`), bỏ trùng. */
+function siteFieldOptions(draft: ListingDraft, field: ListingSiteField): string[] {
+  const out: string[] = []
+  for (const option of field.options || []) {
+    if (option.when) {
+      const value = listingValue(draft, option.when.field)
+      if (value === null || !option.when.in.includes(String(value))) continue
+    }
+    if (!out.includes(option.value)) out.push(option.value)
+  }
+  return out
+}
+
+interface Props {
+  site: ListingSite
+  spec: ListingSiteSpec
+  draft: ListingDraft
+  accountName: string
+  overrides: ListingSiteOverrides
+  settings: ListingSiteSettings
+  issues: ListingIssue[]
+  disabled?: boolean
+  onOverride: (key: string, value: string | number | null) => void
+  onSettings: (patch: Partial<ListingSiteSettings>) => void
+}
+
+export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, onOverride, onSettings }: Props) {
+  const [editing, setEditing] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+  const [feeText, setFeeText] = useState(settings.maxFeeVnd === null ? '' : formatVnd(settings.maxFeeVnd))
+  const [feeError, setFeeError] = useState<string | null>(null)
+  const values = resolveListingSiteValues(draft, spec, overrides)
+  const fieldsByKey = new Map(spec.fields.map(field => [field.key, field]))
+  const issueByKey = new Map<string, string>()
+  for (const issue of issues) if (!issueByKey.has(issue.field)) issueByKey.set(issue.field, issue.message)
+  const rows = values.filter(item => {
+    const field = fieldsByKey.get(item.key)
+    return item.origin !== 'none' || field?.required || issueByKey.has(item.key) || item.unmapped
+  })
+  const name = LISTING_SITE_LABELS[site]
+  const rowKeys = new Set(rows.map(item => item.key))
+  const otherIssues = issues.filter(issue => !rowKeys.has(issue.field))
+
+  const startEdit = (key: string, display: string) => {
+    setEditing(key)
+    setEditText(display)
+  }
+  const finishEdit = (field: ListingSiteField) => {
+    const text = editText.trim()
+    setEditing(null)
+    if (!text) return
+    onOverride(field.key, field.type === 'number' ? (Number(text.replace(',', '.')) || text) : text)
+  }
+
+  return (
+    <div className="listing-site-card">
+      <div className="listing-site-card-head">
+        <div>
+          <div className="listing-site-card-title">{name}</div>
+          <div className="listing-site-card-account">Tài khoản: {accountName}</div>
+        </div>
+        {issues.length ? (
+          <span className="listing-chip is-warning"><CircleAlert size={13} /> Chưa đủ: {issues.length} mục</span>
+        ) : (
+          <span className="listing-chip is-success"><CheckCircle2 size={13} /> Đủ thông tin</span>
+        )}
+      </div>
+
+      <div className="listing-site-values">
+        {rows.map(item => {
+          const field = fieldsByKey.get(item.key)!
+          const issue = issueByKey.get(item.key)
+          const isEditing = editing === item.key
+          const options = field.type === 'select' ? siteFieldOptions(draft, field) : []
+          return (
+            <div key={item.key} className={`listing-site-row${issue ? ' has-error' : ''}`}>
+              <div className="listing-site-row-label">{item.label}{field.required ? <span className="listing-field-required"> *</span> : null}</div>
+              <div className="listing-site-row-value">
+                {isEditing ? (
+                  field.type === 'select' && !field.allowCustom ? (
+                    <select className="listing-input" autoFocus value={editText} onChange={event => setEditText(event.target.value)} onBlur={() => finishEdit(field)}>
+                      <option value="">Chưa chọn</option>
+                      {options.map(option => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  ) : field.type === 'longtext' ? (
+                    <textarea className="listing-input listing-textarea" autoFocus rows={6} value={editText}
+                      onChange={event => setEditText(event.target.value)} onBlur={() => finishEdit(field)} />
+                  ) : (
+                    <input className="listing-input" autoFocus value={editText} list={options.length ? `listing-opt-${site}-${item.key}` : undefined}
+                      onChange={event => setEditText(event.target.value)} onBlur={() => finishEdit(field)}
+                      onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
+                  )
+                ) : (
+                  <span className={item.display ? (field.type === 'longtext' ? 'listing-site-longtext' : '') : 'listing-muted'}>
+                    {item.display || 'Chưa có'}
+                  </span>
+                )}
+                {options.length && field.allowCustom ? (
+                  <datalist id={`listing-opt-${site}-${item.key}`}>{options.map(option => <option key={option} value={option} />)}</datalist>
+                ) : null}
+                {issue ? <div className="listing-field-error">{issue}</div> : null}
+              </div>
+              <div className="listing-site-row-actions">
+                {item.origin === 'override' ? <span className="listing-chip is-accent">Sửa riêng</span> : null}
+                {!disabled && !isEditing ? (
+                  item.origin === 'override' ? (
+                    <button type="button" className="btn-icon" title="Đưa về giá trị chung" onClick={() => onOverride(item.key, null)}>
+                      <RotateCcw size={14} />
+                    </button>
+                  ) : (
+                    <button type="button" className="btn-icon" title={`Sửa riêng cho ${name}`} onClick={() => startEdit(item.key, item.display)}>
+                      <Pencil size={14} />
+                    </button>
+                  )
+                ) : null}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {otherIssues.length ? (
+        <ul className="listing-issue-list">
+          {otherIssues.map(issue => <li key={issue.field + issue.code}>{issue.message}</li>)}
+        </ul>
+      ) : null}
+
+      <div className="listing-site-settings">
+        <div className="listing-site-settings-title">Cài đặt đăng</div>
+        <div className="listing-site-settings-grid">
+          <label className="listing-field">
+            <span className="listing-field-label">Gói đăng</span>
+            <select className="listing-input" value={settings.packageCode} disabled={disabled}
+              onChange={event => onSettings({ packageCode: event.target.value })}>
+              {spec.packages.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          {spec.days.length ? (
+            <label className="listing-field">
+              <span className="listing-field-label">Số ngày đăng</span>
+              <select className="listing-input" value={settings.days === null ? '' : String(settings.days)} disabled={disabled}
+                onChange={event => onSettings({ days: event.target.value ? Number(event.target.value) : null })}>
+                <option value="">Ít nhất trang cho phép</option>
+                {spec.days.map(day => <option key={day} value={day}>{day} ngày</option>)}
+              </select>
+            </label>
+          ) : null}
+          {spec.posterTypes?.length ? (
+            <label className="listing-field">
+              <span className="listing-field-label"><span>Bạn là<span className="listing-field-required"> *</span></span></span>
+              <select className="listing-input" value={settings.posterType || ''} disabled={disabled}
+                onChange={event => onSettings({ posterType: event.target.value || null })}>
+                <option value="">Chưa chọn</option>
+                {spec.posterTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </label>
+          ) : null}
+          {spec.paid ? (
+            <label className="listing-field">
+              <span className="listing-field-label"><span>Phí tối đa mỗi tin<span className="listing-field-required"> *</span></span></span>
+              <input className="listing-input" value={feeText} disabled={disabled} placeholder="Ví dụ: 50 nghìn"
+                onChange={event => setFeeText(event.target.value)}
+                onBlur={() => {
+                  const text = feeText.trim()
+                  if (!text) { setFeeError(null); onSettings({ maxFeeVnd: null }); return }
+                  const value = /^0+$/.test(text) ? 0 : parseVietnameseMoney(text)
+                  if (value === null) { setFeeError('Không đọc được số tiền này.'); return }
+                  setFeeError(null)
+                  setFeeText(value === 0 ? '0' : formatVnd(value))
+                  onSettings({ maxFeeVnd: value })
+                }} />
+              <span className="listing-field-meta">
+                {feeError ? <span className="listing-field-error">{feeError}</span> : <span className="listing-muted">App không tự nạp tiền vào tài khoản trang.</span>}
+              </span>
+            </label>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}

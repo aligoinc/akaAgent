@@ -170,6 +170,50 @@ try {
     { kind: 'suspect', field: 'price', question: '', options: [], blocking: true }
   ])
   eq(items.map(i => [i.kind, i.field, i.options.length, i.blocking]), [['missing', 'legal', 0, true], ['unusable', null, 0, false]], 'gộp trùng, bỏ mục lạ / rỗng')
+  // 10. Gộp một lượt AI vào form: không đè ô khách nhập, tiêu đề AI viết chỉ khi ô trống / do AI viết, mục thiếu đã có giá trị thì bỏ
+  {
+    let d = m.emptyListingDraft()
+    d = m.setListingFieldByUser(d, 'price', '8,5 tỷ').draft
+    const turnResult = {
+      read: { facts: [{ field: 'area', value: '62', source: 'Ảnh 2', quote: 'DT 62m2' }, { field: 'price', value: '8,9 tỷ', source: 'Tin nhắn', quote: 'giá 8,9 tỷ' }],
+        images: [{ index: 1, kind: 'photo', note: '' }, { index: 2, kind: 'info', note: 'ảnh sổ' }, { index: 3, kind: 'unusable', note: 'có SĐT' }], notListing: false },
+      coordinator: {
+        updates: [{ field: 'area', value: '62', source: 'Ảnh 2' }, { field: 'price', value: '8,9 tỷ', source: 'Tin nhắn' }, { field: 'deal', value: 'Bán', source: 'Tin nhắn' }],
+        title: 'Bán nhà hẻm 62 m² quận 7, sổ hồng riêng, giá tốt',
+        description: '',
+        items: [{ kind: 'missing', field: 'area', question: 'Diện tích bao nhiêu?', options: [], blocking: true },
+          { kind: 'missing', field: 'legal', question: 'Pháp lý: nhà có giấy tờ gì?', options: ['Sổ đỏ / sổ hồng riêng'], blocking: true }],
+        status: 'need_info'
+      }
+    }
+    const r = m.applyListingAiTurnResult(d, turnResult, 1)
+    eq(r.draft.fields.price.value, 8.5e9, 'giữ giá khách nhập')
+    eq(r.draft.fields.area.source, { kind: 'ai', ref: 'Ảnh 2', quote: 'DT 62m2', turn: 1 }, 'nguồn kèm đoạn gốc')
+    eq(r.draft.fields.title.source.ref, 'aka viết')
+    eq(r.changed.sort(), ['area', 'deal', 'title'])
+    eq(r.items.map(i => i.kind).sort(), ['missing', 'user_conflict'], 'mục thiếu diện tích bỏ (đã có), thêm mục khác với ô bạn nhập')
+    eq(r.photoIndexes, [1])
+    eq(r.unusableImages, [{ index: 3, note: 'có SĐT' }])
+    // Khách sửa tay tiêu đề: lượt sau không viết lại; mục đã đóng không hiện lại.
+    let d2 = m.setListingFieldByUser(r.draft, 'title', 'Tiêu đề tôi tự viết cho căn nhà hẻm quận 7').draft
+    const legalId = r.items.find(i => i.field === 'legal').id
+    const r2 = m.applyListingAiTurnResult(d2, { read: null, coordinator: { ...turnResult.coordinator, updates: [], title: 'Tiêu đề khác hẳn do AI viết lại lần nữa' } }, 2, [legalId])
+    eq(r2.draft.fields.title.value, 'Tiêu đề tôi tự viết cho căn nhà hẻm quận 7')
+    eq(r2.items.some(i => i.id === legalId), false, 'mục đã đóng không hiện lại')
+    // Hoàn tác lượt 1 trả lại ô AI đổi, giữ ô khách nhập.
+    const back = m.undoListingAiTurn(r.draft, r.undo)
+    eq(Object.keys(back.fields).sort(), ['price'])
+    // Dữ kiện AI đọc khác ô khách nhập (AI điều phối không đề xuất ô đó): vẫn thành mục, không trùng khi AI điều phối cũng đề xuất.
+    const r3 = m.applyListingAiTurnResult(d, { read: { facts: [{ field: 'price', value: '8,9 tỷ', source: 'Tin nhắn', quote: '' }, { field: 'price', value: '8.9 ty', source: 'Ảnh 1', quote: '' }],
+      images: [], notListing: false }, coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }, 3)
+    eq(r3.items.map(i => [i.kind, i.field, i.options]), [['user_conflict', 'price', ['8,5 tỷ', '8,9 tỷ']]])
+    eq(r3.draft.fields.price.value, 8.5e9)
+    eq(m.applyListingAiTurnResult(d, { read: { facts: [{ field: 'price', value: '8,5 tỷ', source: 'x', quote: '' }], images: [], notListing: false },
+      coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }, 4).items, [], 'cùng giá trị: không hỏi')
+    eq(m.listingAnswerValue('legal', 'Sổ đỏ / sổ hồng riêng'), { ok: true, value: 'red_book' })
+    eq(m.listingAnswerValue('legal', 'Đúng như tôi nhập'), null)
+    eq(m.listingAnswerValue(null, 'x'), null)
+  }
   // Khuôn AI không có ô union (Claude từ chối khuôn > 16 ô union).
   const unions = JSON.stringify([m.LISTING_READ_AI_SCHEMA, m.LISTING_COORDINATOR_AI_SCHEMA]).match(/"type":\[/g) || []
   eq(unions.length, 0)

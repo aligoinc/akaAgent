@@ -1162,3 +1162,87 @@ export function normalizeReadResult(raw: ListingReadAiResult, imageCount: number
     notListing: raw.notListing === true
   }
 }
+
+// ---------------------------------------------------------------------------
+// Gộp kết quả một lượt AI vào form (thuần logic, dùng ở renderer và bài kiểm)
+
+export interface ListingTurnApplied {
+  draft: ListingDraft
+  undo: ListingTurnUndo
+  /** Ô lượt này đổi (gồm tiêu đề / mô tả). */
+  changed: ListingFieldKey[]
+  /** Mục cần khách xem sau lượt này (AI điều phối + "Khác với ô bạn nhập"), đã bỏ mục khách đã đóng. */
+  items: ListingReviewItem[]
+  /** Ảnh của lượt (đánh số từ 1 theo thứ tự gửi) AI xếp là ảnh để đăng. */
+  photoIndexes: number[]
+  unusableImages: Array<{ index: number; note: string }>
+}
+
+const AI_WRITER_REF = 'aka viết'
+
+/** Tiêu đề / mô tả do AI viết: chỉ đặt khi ô trống hoặc đang là bản AI viết (khách sửa tay thì giữ). */
+function applyAiText(
+  fields: ListingFields, undo: ListingTurnUndo, changed: ListingFieldKey[], key: 'title' | 'description', text: string, turn: number
+): void {
+  const value = text.trim()
+  if (!value) return
+  const current = fields[key]
+  if (current && current.source.kind !== 'ai') return
+  const parsed = parseListingFieldValue(key, value)
+  if (!parsed.ok || (current && sameValue(current.value, parsed.value))) return
+  if (!Object.prototype.hasOwnProperty.call(undo.before, key)) undo.before[key] = current ?? null
+  fields[key] = { value: parsed.value, source: { kind: 'ai', ref: AI_WRITER_REF, turn } }
+  changed.push(key)
+}
+
+export function applyListingAiTurnResult(draft: ListingDraft, result: ListingAiTurnResult, turn: number, dismissed: readonly string[] = []): ListingTurnApplied {
+  const facts = result.read?.facts ?? []
+  // Đoạn gốc của dữ kiện đi kèm ô AI điền (để khách đối chiếu khi AI đọc sai).
+  const updates: ListingAiUpdate[] = (result.coordinator.updates || []).filter(update => isListingFieldKey(update.field)).map(update => {
+    const fact = facts.find(item => item.field === update.field && item.source === update.source) ?? facts.find(item => item.field === update.field)
+    return { field: update.field, value: String(update.value ?? ''), source: String(update.source || 'aka'), ...(fact?.quote ? { quote: fact.quote } : {}) }
+  })
+  const applied = applyListingAiUpdates(draft, updates, turn)
+  const fields = { ...applied.draft.fields }
+  const changed = [...applied.changed]
+  applyAiText(fields, applied.undo, changed, 'title', String(result.coordinator.title || ''), turn)
+  applyAiText(fields, applied.undo, changed, 'description', String(result.coordinator.description || ''), turn)
+  const nextDraft: ListingDraft = { ...applied.draft, fields }
+
+  // Dữ kiện mới khác ô khách tự nhập / đã trả lời: AI điều phối không điền ô đó, phần mềm hỏi khách (mục "Khác với ô bạn nhập").
+  const conflicts: ListingAiSkipped[] = applied.skipped.filter(entry => entry.reason === 'user_value')
+  for (const fact of facts) {
+    if (!isListingFieldKey(fact.field)) continue
+    const current = draft.fields[fact.field]
+    if (!current || current.source.kind === 'ai') continue
+    const parsed = parseListingFieldValue(fact.field, fact.value)
+    if (!parsed.ok || sameValue(current.value, parsed.value)) continue
+    if (conflicts.some(entry => entry.field === fact.field && parseListingFieldValue(fact.field, entry.value).ok
+      && sameValue((parseListingFieldValue(fact.field, entry.value) as { value: string | number }).value, parsed.value))) continue
+    conflicts.push({ field: fact.field, value: fact.value, reason: 'user_value', current: current.value })
+  }
+  const skip = new Set(dismissed)
+  const items = new Map<string, ListingReviewItem>()
+  for (const item of [...conflicts.map(userConflictItem), ...normalizeCoordinatorItems(result.coordinator.items || [])]) {
+    if (skip.has(item.id) || items.has(item.id)) continue
+    // Ô đã có giá trị thì mục "Còn thiếu" của ô đó không còn đúng.
+    if (item.kind === 'missing' && item.field && nextDraft.fields[item.field]) continue
+    items.set(item.id, item)
+  }
+  const images = result.read?.images ?? []
+  return {
+    draft: nextDraft,
+    undo: applied.undo,
+    changed,
+    items: Array.from(items.values()).sort((a, b) => Number(b.blocking) - Number(a.blocking)),
+    photoIndexes: images.filter(image => image.kind === 'photo').map(image => image.index),
+    unusableImages: images.filter(image => image.kind === 'unusable').map(image => ({ index: image.index, note: image.note }))
+  }
+}
+
+/** Đổi lựa chọn trả lời nhanh thành giá trị ô (nếu đọc được). */
+export function listingAnswerValue(field: ListingFieldKey | null, option: string): ListingParseResult | null {
+  if (!field) return null
+  const result = parseListingFieldValue(field, option)
+  return result.ok ? result : null
+}
