@@ -141,7 +141,9 @@ SELECT fixture_assert((fx_rpc('notice_check', :'j'::jsonb || '{"notice":{"code":
                        -> 'errors') @> '[{"code":"count"}]', 'quá 2 nút bị chặn');
 SELECT fixture_assert((fx_rpc('notice_check', :'j'::jsonb || '{"notice":{"code":"K1","title":"Chiến dịch dừng","body":"Chiến dịch của bạn đang dừng.","evidence":["x"],"campaignId":601,"actions":[{"kind":"delete_campaign"}]}}')
                        -> 'errors') @> '[{"code":"invalid"}]', 'loại nút lạ bị chặn');
-\set good '{"code":"K1","title":"Chiến dịch đang dừng vì Zalo tạm khoá","body":"Chiến dịch “Chăm khách tháng 11” dừng lúc 09:12 vì Zalo tạm khoá nhắn người lạ tới 14:00. Bấm chạy tiếp sau 14:00.","evidence":["Chiến dịch dừng lúc 09:12","Zalo khoá tới 14:00"],"campaignId":601,"urgency":"gap","actions":[{"kind":"resume_campaign"},{"kind":"open_campaign"}]}'
+SELECT fixture_assert((fx_rpc('notice_check', :'j'::jsonb || '{"notice":{"code":"K1","title":"Chiến dịch dừng","body":"Quý khách bấm chạy tiếp.","evidence":["x"],"campaignId":601}}')
+                       -> 'errors') @> '[{"code":"no_address"},{"code":"address"}]', 'phiếu không gọi anh / chị, gọi quý khách bị chặn');
+\set good '{"code":"K1","title":"Chiến dịch đang dừng vì Zalo tạm khoá","body":"Chiến dịch “Chăm khách tháng 11” dừng lúc 09:12 vì Zalo tạm khoá nhắn người lạ tới 14:00. Anh / chị bấm chạy tiếp sau 14:00.","evidence":["Chiến dịch dừng lúc 09:12","Zalo khoá tới 14:00"],"campaignId":601,"urgency":"gap","actions":[{"kind":"resume_campaign"},{"kind":"open_campaign"}]}'
 SELECT fixture_assert((fx_rpc('notice_check', :'j'::jsonb || jsonb_build_object('notice', :'good'::jsonb)) ->> 'valid') = 'true', 'phiếu đúng qua kiểm');
 SELECT fixture_assert((fx_rpc('notice_submit', :'j'::jsonb || jsonb_build_object('notice', :'good'::jsonb)) ->> 'ok') = 'true', 'nộp phiếu');
 SELECT fixture_assert((SELECT status = 'cho_gui' AND actions -> 0 ->> 'kind' = 'resume_campaign' AND (actions -> 0 ->> 'campaignId') = '601'

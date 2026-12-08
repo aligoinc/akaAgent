@@ -902,6 +902,13 @@ BEGIN
      OR v_text ~* 'err_[a-z0-9_]+' THEN
     v_errors := v_errors || jsonb_build_object('field', 'body', 'code', 'internal_code', 'message', 'Không ghi mã lỗi nội bộ (ví dụ Z127, FB42, err_...)');
   END IF;
+  -- Gọi khách "anh / chị" ít nhất một lần (văn bản nhiệm vụ: xưng em, gọi anh / chị); không gọi "quý khách", "bạn".
+  IF v_body !~* 'anh ?/ ?chị|anh chị' THEN
+    v_errors := v_errors || jsonb_build_object('field', 'body', 'code', 'no_address', 'message', 'Thân phiếu phải gọi khách "anh / chị" ít nhất một lần');
+  END IF;
+  IF v_text ~* 'quý khách' THEN
+    v_errors := v_errors || jsonb_build_object('field', 'body', 'code', 'address', 'message', 'Gọi khách là "anh / chị", không gọi "quý khách"');
+  END IF;
   -- Mỗi con số trong phiếu (ngoài tên trong ngoặc kép) phải có trong bằng chứng.
   SELECT string_agg(e #>> '{}', E'\n') INTO v_ev_text FROM jsonb_array_elements(v_evidence) e;
   SELECT array_agg(x2) INTO v_missing FROM unnest(private.ai_core_numbers(regexp_replace(v_text, '"[^"]*"|“[^”]*”', '', 'g'))) x2
