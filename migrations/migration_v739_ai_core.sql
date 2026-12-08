@@ -1858,6 +1858,11 @@ BEGIN
       v_summary := left(btrim(coalesce(p ->> 'summary', '')), 1500);
       IF length(v_summary) < 5 THEN RETURN jsonb_build_object('ok', false, 'code', 'summary_required'); END IF;
       SELECT acts INTO v_data FROM private.ai_core_jobs WHERE id = j.id;
+      -- Kết quả ghi rõ một hành động thì việc phải có hành động đó (ví dụ phieu_bao mà chưa nộp được phiếu nào).
+      IF v_outcome IN ('phieu_bao', 'tin_moi', 'bao_cao', 'giao_vai', 'hen_lai', 'ghi_nho')
+         AND (v_data ->> CASE v_outcome WHEN 'phieu_bao' THEN 'phieu' WHEN 'tin_moi' THEN 'tin' ELSE v_outcome END) IS NULL THEN
+        RETURN jsonb_build_object('ok', false, 'code', 'outcome_without_act');
+      END IF;
       v_outcome := coalesce(v_outcome,
         CASE WHEN (v_data ->> 'phieu') IS NOT NULL THEN 'phieu_bao' WHEN (v_data ->> 'tin') IS NOT NULL THEN 'tin_moi'
              WHEN (v_data ->> 'bao_cao') IS NOT NULL THEN 'bao_cao' WHEN (v_data ->> 'giao_vai') IS NOT NULL THEN 'giao_vai'

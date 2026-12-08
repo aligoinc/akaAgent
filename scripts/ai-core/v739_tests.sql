@@ -254,6 +254,8 @@ SELECT fixture_assert((fx_rpc('delegate', :'j2'::jsonb || '{"toRole":"trinh_sat"
                       'giao chủ đề hợp lệ');
 SELECT fixture_assert((SELECT count(*) = 1 FROM private.ai_core_topic_followers f JOIN private.ai_core_topics t ON t.id = f.topic_id WHERE f.staff_id = 1 AND t.name = 'Căn hộ Thủ Đức'),
                       'khách được ghi theo dõi chủ đề');
+SELECT fixture_assert((fx_rpc('close', :'j2'::jsonb || '{"summary":"Lập hồ sơ","outcome":"phieu_bao"}') ->> 'code') = 'outcome_without_act',
+                      'đóng việc phieu_bao khi chưa nộp phiếu bị chặn');
 SELECT fixture_assert((fx_rpc('close', :'j2'::jsonb || '{"summary":"Lập hồ sơ"}') ->> 'outcome') = 'giao_vai', 'đóng việc lần đầu');
 UPDATE private.ai_core_jobs SET available_at = now() - interval '1 second' WHERE status = 'cho';
 SELECT fx_take('trinh_sat', ARRAY['tim_tin']) AS t1 \gset
