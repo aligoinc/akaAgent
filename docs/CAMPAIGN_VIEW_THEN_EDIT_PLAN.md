@@ -318,6 +318,7 @@ Lưu bản sửa không còn ghi các giá trị form tự chuẩn hoá khi khá
 
 - Chiến dịch chạy bằng Nhóm data mà cấu hình còn bật nhiều khung giờ / làm mới data (form ẩn hai ô này): trước đây mở form rồi lưu thì ghi về tắt, nay giữ nguyên trong DB. Bộ chạy cũ vẫn đọc `multiDailyTimeSlotsEnabled` không xét nguồn data ([campaignScheduler.ts:3076](../src/main/services/campaignScheduler.ts:3076)), như với mọi chiến dịch chưa từng được mở lưu. Form tạo mới và form sửa khi khách đổi nguồn data vẫn ghi giá trị tắt (P1 khác P0).
 - Chiến dịch nhập từ akaBiz có tag không còn (form hiện tắt): không ghi về tắt; bộ chạy gặp tag không có thì ghi "Tag Zalo không tồn tại" ([auxiliary.ts:137](../packages/campaign-engine/src/zalo/auxiliary.ts:137)), như trước khi khách mở form.
+- Bấm Lưu khi chưa đổi gì (08/12/2026, tìm ra khi chạy giao diện với cấu hình thật): bước so "chưa đổi" nay đứng trước các câu hỏi xác nhận (cảnh báo nội dung có sẵn kiểu biến akaBiz cũ / dấu `|` trang trí, giữ người bị chặn…), nên khách chỉ thấy "Chưa có thay đổi nào để lưu."; trước đó hộp "Nội dung có chỗ cần xem lại" hiện trước. Lỗi chặn của cấu hình đang lưu (ngày kết thúc đã qua, thiếu tag, nhóm loại trừ không còn…) vẫn báo trước như cũ để khách biết cấu hình đang sai. Desktop [CampaignFormModal.tsx](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx) (ngay trước `campaignContentSaveWarning`), Web `CampaignFormPage.tsx` (cùng chỗ); form Facebook không có câu hỏi nào trước bước so nên không đổi.
 - Form 2: nội dung form tự ghép lại không đổi thì không ghi; mở rồi bấm "Lưu và chạy tiếp" mà không đổi gì thì báo "Chưa có thay đổi nào để lưu." và không chạy tiếp chiến dịch (chạy tiếp ở menu Hành động).
 
 ### 14.5 Kiểm thử (07/12/2026)
@@ -334,10 +335,13 @@ Lưu bản sửa không còn ghi các giá trị form tự chuẩn hoá khi khá
 | WebApp `CAMPAIGN_EDIT_REAL_SAMPLES=<119 cấu hình Zalo thật, chỉ đọc, ngoài repo> npx vitest run src/test/CampaignFormPage.test.tsx -t "cấu hình thật"` (mục 11.3 / 11.4: mở form sửa, đổi tên, lưu) | 84 mẫu chỉ gửi đúng ô tên, 35 bị kiểm tra hợp lệ của form chặn (dữ liệu giả thiếu tài khoản / người nhận), 0 mẫu gửi ô khác |
 | Playwright WebApp (Chromium cài sẵn, config tạm đặt `executablePath`): `campaign-edit-flow`, `campaign-form-v2`, `campaign-diagnostics`, `sql-zalo-import-form`, `control`, `facebook-campaign-form` viết lại theo luồng mới, cộng 10 bài khác đụng danh sách / form chiến dịch | Đạt, trừ 2 ca hỏng y hệt trên mã gốc (`control` "Zalo UID: thêm Excel custom", `facebook-campaigns` danh sách ghi thêm `event-bot` / `sheet-sync`). `sql-zalo-import-form` hỏng trên mã gốc vì lịch tuần bắt buộc ngày kết thúc từ 27/11: dữ liệu giả thêm `ScheduleDateFinish` |
 | Hai typecheck Desktop, `npm run typecheck` WebApp | Đạt |
+| Desktop giao diện với cấu hình thật (08/12/2026): `AKA_UI_SMOKE_SHOW=1 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/run-campaign-edit-realdata-ui-smoke.cjs <120 cấu hình thật ngoài repo> [--shots <thư mục>] [--only i,j]`: CampaignPanel + form thật trên Electron, IPC giả; mỗi mẫu: menu Hành động → Xem chiến dịch (không gõ được, không có nút Lưu) → Sửa (không tạm dừng) → Lưu khi chưa đổi → đổi tên → Lưu → hộp "Lưu thay đổi" (nút mặc định theo trạng thái) → tạm dừng / chờ dừng hẳn → chỉ ghi ô tên → chạy tiếp hoặc để tạm dừng; xoay vòng ba trạng thái chờ chạy / tạm dừng / đang chạy | 111/120 đạt trọn luồng (chờ chạy 39, tạm dừng 36, đang chạy 36), 0 hỏng; 9 bị kiểm tra của form chặn, không ghi, không tạm dừng: 3 thật (ngày kết thúc đã qua), 6 do dữ liệu giả thiếu tag akaBiz / tag Zalo nguồn / nhóm loại trừ |
+| Web giao diện `e2e/campaign-view-then-edit-ui.spec.ts` (08/12/2026): danh sách → Hành động → Xem chiến dịch → Sửa → Lưu chưa đổi (nội dung có biến akaBiz cũ: không hỏi) → đổi tên → cảnh báo nội dung → Lưu và chạy tiếp → chờ dừng → PATCH chỉ `name` → chạy tiếp; ảnh từng bước ở thư mục kết quả | Đạt |
+| WebApp bài đơn vị mới "sửa mà chưa đổi gì: báo chưa có thay đổi, không hỏi cảnh báo nội dung có sẵn" | Đạt; hỏng trên mã trước chỗ sửa |
 
 Bài Playwright tìm ra hai lỗi bài kiểm đơn vị không bắt được: form Web còn chặn lưu chiến dịch "đang chạy" (mục 14.4), và form Facebook đọc lại chiến dịch qua đường cấu hình chung (mục 14.4). Cả hai đã sửa.
 
-Chưa làm: mục 11.3 / 11.4 trên Desktop với mẫu thật (Web đã làm); chạy thử app dev với tổ chức 1 (mục 13 bước 6); iOS.
+Chưa làm: chạy thử app dev với tổ chức 1 và Zalo thật (mục 13 bước 6); iOS.
 
 ### 14.6 Thứ tự đưa lên
 

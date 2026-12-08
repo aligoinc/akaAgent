@@ -7703,6 +7703,18 @@ export default function CampaignFormModal({
       // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8): không cho lưu video / tệp khác.
       const zaloMediaBlock = zaloMediaSaveBlock()
       if (zaloMediaBlock) { showAlert(zaloMediaBlock, 'error'); return }
+      // Sửa chiến dịch mà chưa đổi gì: báo ngay, không hỏi cảnh báo / xác nhận về phần khách không đụng tới (lỗi chặn ở trên vẫn
+      // báo; so lại ở bước ghi).
+      if (isEditingSavedCampaign && campaign?.id) {
+        const editNow = await buildEditSnapshot().catch(() => null)
+        const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : editNow)
+        if (saveSignal.aborted) return
+        if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
+          !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {
+          showAlert('Chưa có thay đổi nào để lưu.', 'info')
+          return
+        }
+      }
       // Dấu ngăn mẫu bị vô hiệu, mẩu vài chữ do dấu | trang trí, biến akaBiz cũ: hỏi một lần, không chặn lưu.
       const contentWarning = campaignContentSaveWarning(syntaxInput, syntaxMode)
       if (contentWarning && contentWarningAcceptedRef.current !== contentWarning.signature) {
