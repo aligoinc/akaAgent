@@ -1,6 +1,7 @@
 /**
  * Form Đăng tin BĐS (V738, đợt 1): cột trái là cài đặt + tin gốc (ô nhập thật, aka điền được, khách gõ đè được) + thẻ theo từng trang;
- * cột phải là aka nhập liệu. Lưu = một tin gốc + mỗi tài khoản một chiến dịch web_post_<trang> (main: listingPostService). Đợt 1 chưa tự đăng.
+ * cột phải là aka nhập liệu. Lưu = một tin gốc + mỗi tài khoản một chiến dịch web_post_<trang> (main: listingPostService). DB chưa có bộ chạy
+ * đăng tin (access.autoPost = false) thì chiến dịch lưu ở trạng thái tạm dừng.
  * Phương án docs/BDS_LISTING_POST_PLAN.md mục 3.4–3.7.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -37,6 +38,8 @@ const FIELD_GROUPS: Array<{ title: string; keys: ListingFieldKey[] }> = [
 ]
 
 export const LISTING_SAVE_SUCCESS_NOTE = 'Bản app này lưu tin thành chiến dịch, chưa tự đăng lên trang.'
+/** Câu sau khi lưu khi đã có tự đăng (bản nháp, chờ anh duyệt). */
+export const LISTING_SAVE_AUTO_NOTE = 'Tin sẽ được đăng lên trang theo lịch đã chọn khi app đang mở.'
 
 interface Props {
   /** Mở chiến dịch đăng tin đã lưu (đợt 1 chỉ xem; có Nhân bản tin). */
@@ -281,7 +284,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
       }
       const result = await callListingPost<ListingSaveResult>('save', request as unknown as Record<string, unknown>)
       if (draftRecord) void callListingPost('draft_delete', { id: draftRecord.id }).catch(() => undefined)
-      showAlert(`Đã lưu ${result.campaigns.length} chiến dịch đăng tin. ${LISTING_SAVE_SUCCESS_NOTE}`, 'success')
+      showAlert(`Đã lưu ${result.campaigns.length} chiến dịch đăng tin. ${access?.autoPost ? LISTING_SAVE_AUTO_NOTE : LISTING_SAVE_SUCCESS_NOTE}`, 'success')
       onSaved?.()
       onClose()
     } catch (error) {
@@ -468,7 +471,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, onClose, 
               ) : form.reviewPending ? (
                 <span className="listing-muted">Bấm Lưu: aka kiểm các ô bạn vừa nhập trước khi lưu.</span>
               ) : (
-                <span className="listing-muted">{LISTING_SAVE_SUCCESS_NOTE}</span>
+                <span className="listing-muted">{access?.autoPost ? LISTING_SAVE_AUTO_NOTE : LISTING_SAVE_SUCCESS_NOTE}</span>
               )}
             </div>
             <button type="button" className="btn btn-secondary btn-sm" disabled={!targets.length} onClick={() => setPreviewOpen(true)}><Eye size={14} /> Xem trước tin đăng</button>

@@ -1,0 +1,181 @@
+/**
+ * Một lượt data của chiến dịch đăng tin BĐS (web_post_<trang>, đợt 2): mỗi chiến dịch một tin, data `listing:<mã tin gốc>`. Phương án
+ * docs/BDS_LISTING_POST_PLAN.md mục 3.10–3.12.
+ *
+ * Việc trên trang nằm ở các block "[engine] web_post_<trang>_*" trong DB (sửa khi trang đổi giao diện không cần phát hành app). Ở đây: đọc
+ * tin gốc, đổi sang dữ liệu của trang, tải ảnh về máy, chạy block theo thứ tự, so phí trang báo với phí tối đa, ghi dấu "sắp gửi" ngay trước
+ * cú bấm gửi, báo kết quả. Đã bấm gửi mà không rõ kết quả thì không gửi lại (chống đăng trùng, chống trừ tiền hai lần).
+ *
+ * Không phụ thuộc Electron: bài kiểm chạy hàm này với block giả (scripts/listing-post/runner-smoke.cjs).
+ */
+import {
+  LISTING_SITE_LABELS, listingInputUid, type ListingCampaignSettings, type ListingDraft, type ListingPhoto, type ListingSite, type ListingSiteSpec
+} from '../../../shared/listingPost'
+import {
+  LISTING_POST_BLOCKS, LISTING_POST_ERRORS, LISTING_POST_TEXT, buildListingPostRunInput, listingFeeAllowed,
+  type ListingPostErrorKey, type ListingPostRunInput
+} from '../../../shared/listingPostRun'
+import type { RawOutcome, WorkflowMilestone, WorkflowStop, WorkflowTargetApi, WorkflowTargetEnd } from '../../../../packages/campaign-engine/src/index'
+import type { WebBlockRun } from './webScanTarget'
+
+export interface StoredListing { id: number; draft: ListingDraft; media: ListingPhoto[] }
+
+export interface ListingPostTargetDeps {
+  api: WorkflowTargetApi
+  site: ListingSite
+  actionCode: string
+  actionName: string
+  /** extraSettings.listingPost của chiến dịch (null = chiến dịch thiếu cấu hình). */
+  settings: ListingCampaignSettings | null
+  spec: ListingSiteSpec | null
+  loadListing(id: number): Promise<StoredListing | null>
+  /** Ảnh của tin ra đường dẫn trên máy (tải từ kho nếu cần). Ném lỗi khi ảnh không dùng được. */
+  preparePhotos(photos: readonly ListingPhoto[]): Promise<{ paths: string[]; cleanup(): void }>
+  runBlock(name: string, input: Record<string, unknown>): Promise<WebBlockRun>
+}
+
+class PostStop {
+  constructor(readonly key: ListingPostErrorKey | 'challenge' | 'network' | 'cancelled' | 'block_failed', readonly message?: string) {}
+}
+
+const str = (value: unknown): string => typeof value === 'string' ? value.trim() : value == null ? '' : String(value).trim()
+const obj = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+const isNetworkError = (message: string): boolean => /\bERR_[A-Z_]+\b|net::|ECONNRESET|ETIMEDOUT|ENOTFOUND|fetch failed|Mở trang quá \d+ giây/i.test(message)
+const firstText = (value: unknown): string => Array.isArray(value) ? value.map(str).filter(Boolean)[0] || '' : str(value)
+
+/** Mã trang trả về khi block dừng trước cú bấm gửi → lý do dừng. */
+function stopOf(site: ListingSite, out: Record<string, unknown>): PostStop {
+  const name = LISTING_SITE_LABELS[site]
+  if (out.challenge === true) return new PostStop('challenge', str(out.title))
+  if (out.loginRequired === true) return new PostStop('loginRequired')
+  if (out.addressNotFound) return new PostStop('siteRejected', `${name} không có địa chỉ "${str(out.addressNotFound)}" của tin trong danh sách`)
+  if (Array.isArray(out.errors) && out.errors.length) return new PostStop('siteRejected', firstText(out.errors))
+  if (out.packageNotFound || out.daysNotFound) return new PostStop('layoutChanged', out.packageNotFound ? 'không thấy gói tin thường' : `không có lựa chọn ${str(out.daysNotFound)} ngày`)
+  return new PostStop('layoutChanged', str(out.field) || 'form')
+}
+
+export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise<WorkflowTargetEnd> {
+  const { api, site, actionCode, actionName } = deps
+  const name = LISTING_SITE_LABELS[site]
+  const step: WorkflowMilestone = { key: 'post', actionCode, actionName, quietOk: true }
+  let marked = false
+  let cleanup: (() => void) | null = null
+
+  const checkStop = (): void => {
+    if (api.signal.aborted || api.shouldStop()) throw new PostStop('cancelled')
+  }
+  const run = async (block: string, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    checkStop()
+    const result = await deps.runBlock(block, input)
+    if (!result.ok) {
+      if (api.signal.aborted) throw new PostStop('cancelled')
+      throw new PostStop(isNetworkError(result.error) ? 'network' : 'block_failed', result.error)
+    }
+    return obj(result.output)
+  }
+
+  const fail = (key: PostStop['key'], message: string | undefined, phase: 'before_send' | 'in_flight' | 'after_send'): RawOutcome => {
+    const errorCode = key === 'challenge' ? 'err_web_scan_challenge'
+      : key === 'network' ? 'err_network_offline'
+      : key === 'cancelled' ? (phase === 'before_send' ? 'err_engine_cancelled' : 'err_engine_interrupted_while_sending')
+      : key === 'block_failed' ? (phase === 'before_send' ? 'err_undefined' : 'err_engine_unknown_delivery')
+      : LISTING_POST_ERRORS[key].code
+    return { ok: false, phase, signal: { kind: 'block', code: `web_post:${key}`, errorCode, ...(message ? { message: message.slice(0, 500) } : {}) } }
+  }
+  const end = async (raw: RawOutcome): Promise<WorkflowTargetEnd> => {
+    const res = await api.reportMilestone(step, raw)
+    if ('stop' in res) return res as WorkflowStop
+    return { done: true }
+  }
+
+  try {
+    // 1. Tin gốc + dữ liệu của trang
+    const settings = deps.settings
+    if (!settings || settings.site !== site || !Number.isSafeInteger(settings.listingPostId) || settings.listingPostId <= 0 || !deps.spec) {
+      throw new PostStop('listingInvalid', 'Chiến dịch thiếu thông tin tin đăng')
+    }
+    if (str(api.target.uid) && str(api.target.uid) !== listingInputUid(settings.listingPostId)) {
+      throw new PostStop('listingInvalid', 'Dữ liệu của chiến dịch không khớp tin đăng')
+    }
+    const listing = await deps.loadListing(settings.listingPostId)
+    if (!listing) throw new PostStop('listingInvalid', 'Không còn tin đăng gốc')
+    const input: ListingPostRunInput = buildListingPostRunInput(listing.draft, deps.spec, settings.overrides || {}, settings.settings || null)
+    if (input.issues.length) throw new PostStop('listingInvalid', input.issues[0])
+    checkStop()
+
+    // 2. Ảnh
+    let paths: string[] = []
+    try {
+      const prepared = await deps.preparePhotos(listing.draft.photos)
+      paths = prepared.paths
+      cleanup = prepared.cleanup
+    } catch (error) {
+      throw new PostStop('photos', error instanceof Error ? error.message : String(error))
+    }
+
+    // 3. Điền form tới trước cú bấm gửi
+    let fee: number | null = null
+    if (site === 'batdongsan') {
+      const filled = await run(LISTING_POST_BLOCKS.batdongsanFill, { values: input.values, typed: input.typed })
+      if (filled.step !== 2) throw stopOf(site, filled)
+      const photos = await run(LISTING_POST_BLOCKS.batdongsanPhotos, { paths })
+      if (photos.step !== 3) throw Array.isArray(photos.errors) ? new PostStop('photos', firstText(photos.errors)) : stopOf(site, photos)
+      const config = await run(LISTING_POST_BLOCKS.batdongsanConfig, { packageType: input.packageType, days: input.days })
+      if (typeof config.fee !== 'number') throw stopOf(site, config)
+      fee = config.fee
+      api.progress(LISTING_POST_TEXT.fee(site, fee), 'info')
+      if (!listingFeeAllowed(fee, input.maxFeeVnd)) {
+        throw new PostStop('feeOverMax', `${name} báo phí ${fee.toLocaleString('vi-VN')} đ, mức tối đa đã đặt ${(input.maxFeeVnd ?? 0).toLocaleString('vi-VN')} đ`)
+      }
+    } else if (site === 'nhatot') {
+      const filled = await run(LISTING_POST_BLOCKS.nhatotFill, { values: input.values, typed: input.typed, poster: input.poster, paths })
+      if (filled.ready !== true) throw Array.isArray(filled.errors) && /ảnh|video/i.test(firstText(filled.errors)) ? new PostStop('photos', firstText(filled.errors)) : stopOf(site, filled)
+    } else {
+      throw new PostStop('listingInvalid', `${name} chưa có bộ đăng tin tự động`)
+    }
+
+    // 4. Ghi dấu "sắp gửi" rồi mới bấm gửi
+    checkStop()
+    const begin = await api.beginMilestone(step)
+    if (begin !== 'ok') {
+      if ('stop' in begin) return begin as WorkflowStop
+      return await end({ ok: false, phase: 'before_send', signal: { kind: 'engine', code: `mark_${begin.refused}`, message: begin.refused } })
+    }
+    marked = true
+    const submitBlock = site === 'batdongsan' ? LISTING_POST_BLOCKS.batdongsanSubmit : LISTING_POST_BLOCKS.nhatotSubmit
+    const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000 })
+    if (!result.ok) {
+      // Lỗi khi bấm / chờ kết quả: không biết tin đã gửi chưa.
+      return await end(fail(api.signal.aborted ? 'cancelled' : 'block_failed', result.error, 'in_flight'))
+    }
+    const out = obj(result.output)
+    if (out.notClicked === true) {
+      // Chưa bấm được nút gửi: tin chưa gửi (dấu "sắp gửi" ghi nhận là chưa giao).
+      return await end(fail(Array.isArray(out.errors) && out.errors.length ? 'siteRejected' : 'layoutChanged',
+        firstText(out.errors) || 'không thấy nút gửi tin', 'before_send'))
+    }
+    if (out.posted === true) {
+      const link = str(out.link) || str(out.url)
+      api.progress(LISTING_POST_TEXT.posted(site, link), 'success')
+      return await end({
+        ok: true, customerLog: LISTING_POST_TEXT.posted(site, link),
+        data: { listingPost: { site, listingPostId: settings.listingPostId, listingId: str(out.listingId) || null, link: link || null, fee } }
+      })
+    }
+    if (out.needsTopUp === true) return await end(fail('balance', `${name} báo tài khoản không đủ số dư`, 'before_send'))
+    if (out.siteError) {
+      // Trang báo lỗi ngay lúc gửi (ô sai, tin trùng…): tin chưa được nhận, không gửi lại.
+      return await end(fail('siteRejected', str(out.siteError), 'after_send'))
+    }
+    if (out.payStep === true) {
+      return await end(fail('payStep', typeof out.fee === 'number' ? `${name} đòi thanh toán ${out.fee.toLocaleString('vi-VN')} đ` : `${name} đòi thanh toán`, 'after_send'))
+    }
+    if (out.challenge === true) return await end(fail('challenge', 'Trang đòi xác minh sau khi bấm gửi', 'in_flight'))
+    return await end(fail('block_failed', `Không thấy trang báo kết quả sau khi gửi (${str(out.url).slice(0, 120)})`, 'in_flight'))
+  } catch (error) {
+    if (!(error instanceof PostStop)) throw error
+    return await end(fail(error.key, error.message, marked ? 'in_flight' : 'before_send'))
+  } finally {
+    try { cleanup?.() } catch { /* tệp tạm */ }
+  }
+}

@@ -62,7 +62,8 @@ export function isListingPostAction(actionId: string | null | undefined): boolea
 
 export type ListingPostLimits = { defaultDaily: number; maxDaily: number; minSleepSeconds: number }
 export const LISTING_POST_DEFAULT_LIMITS: ListingPostLimits = { defaultDaily: 5, maxDaily: 20, minSleepSeconds: 60 }
-export type ListingPostSetting = { organizationIds: number[] | null; limits: ListingPostLimits }
+/** autoPost: DB đã có bộ chạy đăng tin (V740 đặt true); false thì Lưu chỉ lưu tin, chiến dịch tạm dừng chờ bản có tự đăng. */
+export type ListingPostSetting = { organizationIds: number[] | null; limits: ListingPostLimits; autoPost: boolean }
 
 function intIn(value: unknown, fallback: number, min: number, max: number): number {
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
@@ -80,6 +81,7 @@ export function parseListingPostSetting(raw: unknown): ListingPostSetting {
   const maxDaily = intIn(l.maxDaily, LISTING_POST_DEFAULT_LIMITS.maxDaily, 1, 1000)
   return {
     organizationIds,
+    autoPost: obj.autoPost === true,
     limits: {
       maxDaily,
       defaultDaily: Math.min(intIn(l.defaultDaily, LISTING_POST_DEFAULT_LIMITS.defaultDaily, 1, 1000), maxDaily),
@@ -432,15 +434,21 @@ export interface ListingSiteSpec {
 const SELL_ONLY: ListingWhen = { field: 'deal', in: ['sell'] }
 const RENT_ONLY: ListingWhen = { field: 'deal', in: ['rent'] }
 const DIRECTION_OPTIONS: ListingSiteOption[] = Object.entries(LISTING_DIRECTIONS).map(([value, label]) => ({ value: label, from: [value] }))
+/** Mã hướng của Batdongsan (giá trị nút chọn trong danh sách Hướng nhà / Hướng ban công, đọc 08/12/2026). */
+const BDS_DIRECTION_CODES: Readonly<Record<string, string>> = {
+  east: '1', west: '2', south: '3', north: '4', north_east: '5', north_west: '6', south_west: '7', south_east: '8'
+}
+const BDS_DIRECTION_OPTIONS: ListingSiteOption[] = Object.entries(LISTING_DIRECTIONS)
+  .map(([value, label]) => ({ value: label, from: [value], ...(BDS_DIRECTION_CODES[value] ? { code: BDS_DIRECTION_CODES[value] } : {}) }))
 
-/** Batdongsan, form "Tạo tin đăng" bước 1–2 (đợt 0, 08/12/2026). Loại BĐS khi Cho thuê chưa đọc mã. */
+/** Batdongsan, form "Tạo tin đăng" 3 bước (đợt 0 và khảo sát đợt 2, 08/12/2026). Mã = giá trị nút chọn của trang; code chạy chọn theo mã, không có mã thì theo chữ. */
 export const BATDONGSAN_SPEC: ListingSiteSpec = {
   site: 'batdongsan',
   version: 1,
   paid: true,
   photos: { min: 3, max: 24 },
   packages: [{ value: 'normal', label: 'Tin thường', paid: true }],
-  days: [7, 10, 15, 30, 60],
+  days: [15, 30, 60],
   requireOneOf: [{
     label: 'Địa chỉ',
     groups: [['province', 'district', 'oldWard'], ['province', 'newWard']]
@@ -468,27 +476,28 @@ export const BATDONGSAN_SPEC: ListingSiteSpec = {
       { value: 'Condotel', code: '562', from: ['condotel'], when: SELL_ONLY },
       { value: 'Kho, nhà xưởng', code: '45', from: ['warehouse'], when: SELL_ONLY },
       { value: 'Loại bất động sản khác', code: '48', from: ['other', 'room', 'office'], when: SELL_ONLY },
-      { value: 'Căn hộ chung cư', from: ['apartment', 'mini_apartment', 'condotel'], when: RENT_ONLY },
-      { value: 'Nhà riêng', from: ['house'], when: RENT_ONLY },
-      { value: 'Nhà biệt thự, liền kề', from: ['villa'], when: RENT_ONLY },
-      { value: 'Nhà mặt phố', from: ['street_house'], when: RENT_ONLY },
-      { value: 'Shophouse, nhà phố thương mại', from: ['shophouse'], when: RENT_ONLY },
-      { value: 'Nhà trọ, phòng trọ', from: ['room'], when: RENT_ONLY },
-      { value: 'Văn phòng', from: ['office'], when: RENT_ONLY },
-      { value: 'Kho, nhà xưởng, đất', from: ['warehouse', 'land', 'project_land', 'farm'], when: RENT_ONLY },
-      { value: 'Loại bất động sản khác', from: ['other'], when: RENT_ONLY }
+      { value: 'Căn hộ chung cư', code: '326', from: ['apartment', 'condotel'], when: RENT_ONLY },
+      { value: 'Chung cư mini, căn hộ dịch vụ', code: '651', from: ['mini_apartment'], when: RENT_ONLY },
+      { value: 'Nhà riêng', code: '52', from: ['house'], when: RENT_ONLY },
+      { value: 'Nhà biệt thự, liền kề', code: '577', from: ['villa'], when: RENT_ONLY },
+      { value: 'Nhà mặt phố', code: '51', from: ['street_house'], when: RENT_ONLY },
+      { value: 'Shophouse, nhà phố thương mại', code: '576', from: ['shophouse'], when: RENT_ONLY },
+      { value: 'Nhà trọ, phòng trọ', code: '57', from: ['room'], when: RENT_ONLY },
+      { value: 'Văn phòng', code: '50', from: ['office'], when: RENT_ONLY },
+      { value: 'Kho, nhà xưởng, đất', code: '53', from: ['warehouse', 'land', 'project_land', 'farm'], when: RENT_ONLY },
+      { value: 'Loại bất động sản khác', code: '59', from: ['other'], when: RENT_ONLY }
     ] },
     { key: 'area', label: 'Diện tích (m²)', from: 'area', type: 'number', required: true, min: 1 },
     { key: 'price', label: 'Mức giá', from: 'price', type: 'number', required: true, min: 1,
       when: { field: 'priceUnit', in: ['total', 'per_m2', 'per_month'] } },
     { key: 'priceUnit', label: 'Đơn vị giá', from: 'priceUnit', type: 'select', required: true, options: [
-      { value: 'VND', from: ['total'], when: SELL_ONLY },
-      { value: 'Giá / m²', from: ['per_m2'] },
-      { value: 'VND / tháng', from: ['per_month', 'total'], when: RENT_ONLY },
-      { value: 'Thoả thuận', from: ['negotiable'] }
+      { value: 'VND', code: '1', from: ['total'], when: SELL_ONLY },
+      { value: 'Giá / m²', code: '2', from: ['per_m2'] },
+      { value: 'VND / tháng', code: '1', from: ['per_month', 'total'], when: RENT_ONLY },
+      { value: 'Thoả thuận', code: '0', from: ['negotiable'] }
     ] },
     { key: 'legal', label: 'Giấy tờ pháp lý', from: 'legal', type: 'select', allowCustom: true, options: [
-      { value: 'Sổ đỏ / Sổ hồng', from: ['red_book'] },
+      { value: 'Sổ đỏ/ Sổ hồng', from: ['red_book'] },
       { value: 'Hợp đồng mua bán', from: ['contract'] },
       { value: 'Đang chờ sổ', from: ['pending'] }
     ] },
@@ -500,7 +509,7 @@ export const BATDONGSAN_SPEC: ListingSiteSpec = {
     { key: 'bedrooms', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99 },
     { key: 'bathrooms', label: 'Số phòng tắm, vệ sinh', from: 'bathrooms', type: 'number', min: 0, max: 99 },
     { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', min: 0, max: 199 },
-    { key: 'direction', label: 'Hướng nhà', from: 'direction', type: 'select', options: DIRECTION_OPTIONS },
+    { key: 'direction', label: 'Hướng nhà', from: 'direction', type: 'select', options: BDS_DIRECTION_OPTIONS },
     { key: 'roadWidth', label: 'Đường vào (m)', from: 'roadWidth', type: 'number', min: 0 },
     { key: 'frontage', label: 'Mặt tiền (m)', from: 'frontage', type: 'number', min: 0 },
     { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, min: 30, max: 99, noPhone: true },
@@ -1136,6 +1145,8 @@ export function isListingPostIpcAction(value: unknown): value is ListingPostIpcA
 
 export interface ListingPostAccess {
   enabled: boolean
+  /** DB đã có bộ chạy đăng tin: Lưu tạo chiến dịch chờ chạy (không thì tạm dừng, chờ bản có tự đăng). */
+  autoPost: boolean
   limits: ListingPostLimits
   specs: Partial<Record<ListingSite, ListingSiteSpec>>
 }

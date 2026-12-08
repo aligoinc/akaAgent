@@ -39,7 +39,7 @@ export function registerListingPostHandlers(mainWindow: BrowserWindow): void {
       if (!user) return { ok: false, code: 'no_session', message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' }
       switch (action) {
         case 'access': {
-          const data: ListingPostAccess = { enabled: user.webPostEnabled === true, limits: user.webPostLimits!, specs: getListingSiteSpecs() }
+          const data: ListingPostAccess = { enabled: user.webPostEnabled === true, autoPost: user.webPostAutoPost === true, limits: user.webPostLimits!, specs: getListingSiteSpecs() }
           return { ok: true, data }
         }
         case 'draft_latest': return { ok: true, data: await latestListingFormDraft() }

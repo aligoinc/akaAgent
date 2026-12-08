@@ -52,7 +52,7 @@ try {
   eq(bdsValues.propertyType.value, 'Nhà riêng')
   eq(m.BATDONGSAN_SPEC.fields.find(f => f.key === 'propertyType').options.find(o => o.value === bdsValues.propertyType.value && o.when.in[0] === 'sell').code, '41')
   eq(bdsValues.priceUnit.value, 'VND')
-  eq(bdsValues.legal.value, 'Sổ đỏ / Sổ hồng')
+  eq(bdsValues.legal.value, 'Sổ đỏ/ Sổ hồng')
   eq(bdsValues.price.display, '5 tỷ')
   eq(bdsValues.area.display, '62 m²')
   const ntValues = Object.fromEntries(m.resolveListingSiteValues(draft, nt).map(v => [v.key, v]))

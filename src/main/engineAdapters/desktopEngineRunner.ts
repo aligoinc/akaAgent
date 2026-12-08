@@ -443,7 +443,7 @@ export class DesktopEngineRunner {
         campaignName: campaign.name,
         accountName: account.name,
         campaignNote: campaign.note ?? null,
-        ...webUnitConfig(campaign, session, web.limits()),
+        ...webUnitConfig(campaign, session, web.limits(), web.postLimits()),
         stepTimeoutMs: STEP_TIMEOUT_MS,
         heartbeatMs: HEARTBEAT_MS,
         retry: DEFAULT_RETRY,

@@ -1,7 +1,8 @@
 /**
  * Form Đăng tin BĐS (V738, đợt 1): lưu = một tin gốc + mỗi tài khoản đã chọn một chiến dịch web_post_<trang> cùng group_id, mỗi
  * chiến dịch một dòng data `listing:<mã tin gốc>`. Bấm Lưu lại sau khi lưu dở (cùng requestId / groupId) chỉ tạo phần còn thiếu.
- * Đợt 1 chưa có bộ chạy đăng tin: chiến dịch lưu ở trạng thái tạm dừng (bộ lập lịch bỏ qua loại này, xem webEngineSupport).
+ * DB đã có bộ chạy đăng tin (web_post.campaigns.autoPost, V740) và trang đã có block: chiến dịch lưu "chờ xử lý", bộ lập lịch đăng theo lịch.
+ * Chưa có: lưu ở trạng thái tạm dừng kèm ghi chú (như đợt 1; bộ lập lịch bỏ qua, xem webEngineSupport).
  * Phương án docs/BDS_LISTING_POST_PLAN.md mục 3.7.
  */
 import { getSupabaseClient } from '../data/supabaseClient'
@@ -13,6 +14,7 @@ import {
   defaultListingSiteSettings, isListingSite, listingCampaignName, listingInputUid, listingPostActionId, listingSaveBlockers,
   listingValue, resolveListingSiteValues, type ListingCampaignSettings, type ListingSaveRequest, type ListingSaveResult, type ListingSite
 } from '../../shared/listingPost'
+import { LISTING_POST_RUNNABLE_SITES } from '../../shared/listingPostRun'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export const LISTING_SAVED_NOTE = 'Đã lưu tin, chờ bản app có tự đăng tin.'
@@ -86,6 +88,7 @@ export async function saveListingPost(request: ListingSaveRequest, now = new Dat
       const spec = specs[target.site]!
       let campaignId = existing.get(`${target.accountId}:${actionId}`)
       const created = campaignId === undefined
+      const runnable = user.webPostAutoPost === true && LISTING_POST_RUNNABLE_SITES.includes(target.site)
       if (created) {
         const listingPost: ListingCampaignSettings = {
           site: target.site,
@@ -95,12 +98,14 @@ export async function saveListingPost(request: ListingSaveRequest, now = new Dat
           overrides: request.overrides?.[target.site] ?? {},
           settings: request.settings?.[target.site] ?? defaultListingSiteSettings(spec)
         }
+        // Tạo ở trạng thái tạm dừng: chiến dịch "chờ xử lý" chưa có dòng data thì bộ lập lịch có thể nhận rồi đóng "hoàn thành" vì hết data.
+        // Có tự đăng thì bật chạy sau khi đã thêm dòng data (bên dưới).
         const campaign = await campaignRepo.createCampaign({
           name: listingCampaignName(siteTitle(request, target.site), target.site, accounts.get(target.accountId)!.name),
           actionId,
           accountId: target.accountId,
           status: 'tạm dừng',
-          note: LISTING_SAVED_NOTE,
+          note: runnable ? null : LISTING_SAVED_NOTE,
           schedule,
           originalSchedule: schedule,
           scheduleType: 'daily',
@@ -128,6 +133,13 @@ export async function saveListingPost(request: ListingSaveRequest, now = new Dat
           name: String(values.title ?? title).slice(0, 200),
           status: 'chờ xử lý'
         }])
+      }
+      if (created && runnable) {
+        const resumed = await campaignRepo.setDesktopCampaignStatusV2(campaignId!, target.accountId, 'chờ xử lý').catch(error => {
+          console.warn('[listing-post] Chưa bật được chiến dịch', campaignId, error instanceof Error ? error.message : error)
+          return null
+        })
+        if (resumed && !resumed.ok) console.warn('[listing-post] Chưa bật được chiến dịch', campaignId, resumed.reason)
       }
       campaigns.push({ campaignId: campaignId!, accountId: target.accountId, site: target.site, created })
     }

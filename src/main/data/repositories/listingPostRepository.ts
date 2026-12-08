@@ -70,9 +70,9 @@ async function call<T = Record<string, unknown>>(action: string, payload: Record
 }
 
 /** Lúc đăng nhập: tổ chức có bật đăng tin không (web_post.campaigns), kèm giới hạn và bộ trường. Lỗi = tắt. */
-export async function loadListingPostAccess(): Promise<{ enabled: boolean; limits: ListingPostLimits }> {
+export async function loadListingPostAccess(): Promise<{ enabled: boolean; autoPost: boolean; limits: ListingPostLimits }> {
   try {
-    const data = await call<{ enabled?: unknown; limits?: unknown; specs?: unknown }>('access', {}, ACCESS_TIMEOUT_MS)
+    const data = await call<{ enabled?: unknown; autoPost?: unknown; limits?: unknown; specs?: unknown }>('access', {}, ACCESS_TIMEOUT_MS)
     dbReady = true
     const specs: Partial<Record<ListingSite, ListingSiteSpec>> = {}
     for (const row of Array.isArray(data.specs) ? data.specs : []) {
@@ -80,11 +80,11 @@ export async function loadListingPostAccess(): Promise<{ enabled: boolean; limit
       if (spec && isListingSite(spec.site)) specs[spec.site] = spec
     }
     dbSpecs = specs
-    return { enabled: data.enabled === true, limits: parseListingPostSetting({ limits: data.limits }).limits }
+    return { enabled: data.enabled === true, autoPost: data.enabled === true && data.autoPost === true, limits: parseListingPostSetting({ limits: data.limits }).limits }
   } catch (error) {
     if (error instanceof ListingPostError && error.code === 'not_installed') dbReady = false
     else console.warn('[auth] Không đọc được thiết lập đăng tin BĐS:', error instanceof Error ? error.message : error)
-    return { enabled: false, limits: LISTING_POST_DEFAULT_LIMITS }
+    return { enabled: false, autoPost: false, limits: LISTING_POST_DEFAULT_LIMITS }
   }
 }
 

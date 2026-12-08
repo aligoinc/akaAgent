@@ -98,19 +98,22 @@ export async function recordWebScanSeen(campaignId: number, site: WebScanSite, i
   }
 }
 
-let blocksCache: { at: number; value: Map<string, string> } | null = null
+// Mỗi bộ block (quét data, đăng tin từng trang) giữ riêng, không đè nhau.
+const blocksCache = new Map<string, { at: number; value: Map<string, string> }>()
 
-/** Code block "[engine] web_*" (V618) theo tên; giữ 5 phút như danh mục engine Facebook (sửa block ở DB có hiệu lực ở lượt sau đó). */
+/** Code block "[engine] web_*" (V618, V740) theo tên; giữ 5 phút như danh mục engine Facebook (sửa block ở DB có hiệu lực ở lượt sau đó). */
 export async function loadWebScanBlocks(names: readonly string[], signal?: AbortSignal): Promise<Map<string, string>> {
-  if (blocksCache && Date.now() - blocksCache.at < 5 * 60_000 && names.every(name => blocksCache!.value.has(name))) return blocksCache.value
+  const key = [...names].sort().join('\n')
+  const cached = blocksCache.get(key)
+  if (cached && Date.now() - cached.at < 5 * 60_000 && names.every(name => cached.value.has(name))) return cached.value
   const { data, error } = await getSupabaseClient()
     .from('auto_blocks')
     .select('name, code')
     .in('name', [...names])
     .abortSignal(signal ? AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]) : AbortSignal.timeout(RPC_TIMEOUT_MS))
-  if (error) throw new Error(`Không đọc được block quét data website: ${error.message}`)
+  if (error) throw new Error(`Không đọc được block web: ${error.message}`)
   const value = new Map<string, string>()
   for (const row of (data || []) as Array<{ name: string; code: string | null }>) if (row.code) value.set(row.name, row.code)
-  blocksCache = { at: Date.now(), value }
+  blocksCache.set(key, { at: Date.now(), value })
   return value
 }

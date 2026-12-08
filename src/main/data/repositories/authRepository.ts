@@ -221,6 +221,7 @@ async function buildAuthUser(staffRow: StaffRow, deviceRecord: StaffDeviceColumn
     webScanLimits: webScan.limits,
     webPostEnabled: webPost.enabled,
     webPostLimits: webPost.limits,
+    webPostAutoPost: webPost.autoPost,
     appAccess,
     chatSyncProducts,
     deviceLabel: deviceRecord.device_label || null,

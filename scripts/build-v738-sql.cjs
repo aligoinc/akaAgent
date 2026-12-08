@@ -175,6 +175,7 @@ BEGIN
 
   IF p_action = 'access' THEN
     RETURN jsonb_build_object('ok', true, 'enabled', v_enabled, 'limits', coalesce(v_setting->'limits', '{}'::jsonb),
+      'autoPost', coalesce(v_enabled AND v_setting->'autoPost' = 'true'::jsonb, false),
       'specs', CASE WHEN v_enabled THEN coalesce((SELECT jsonb_agg(jsonb_build_object('site', s.site, 'version', s.version, 'spec', s.spec) ORDER BY s.site)
         FROM private.auto_listing_site_specs s), '[]'::jsonb) ELSE '[]'::jsonb END);
   END IF;

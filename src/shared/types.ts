@@ -3205,6 +3205,8 @@ export interface AuthUser {
   /** V738: tổ chức nằm trong web_post.campaigns (tài khoản theo trang BĐS + form Đăng tin BĐS). Chốt lúc đăng nhập. */
   webPostEnabled?: boolean
   webPostLimits?: import('./listingPost').ListingPostLimits
+  /** web_post.campaigns.autoPost (V740): DB đã có bộ chạy đăng tin. */
+  webPostAutoPost?: boolean
   /** Desktop Chat menu snapshot, fixed until the next authenticated app session. */
   chatWebEnabledAtLogin?: boolean
   /** Opaque desktop login generation; never a Chat authentication token. */
