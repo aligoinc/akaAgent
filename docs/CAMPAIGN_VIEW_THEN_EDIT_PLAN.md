@@ -284,7 +284,7 @@ Anh chốt cả sáu câu mục 12 theo đề xuất: Desktop + Web cùng đợt
 
 Nhánh `claude/intelligent-babbage-0a09v3` ở cả hai repo, chưa merge.
 
-### 14.1 DB: V733 (chưa apply)
+### 14.1 DB: V733 (đã apply 08/12/2026: p1 08:49 VN, p2 16:46 VN bằng bản gọn `migrations/tests/migration_v733_campaign_pause_marker_p2_paste.sql`; [biên nhận](../migrations/snapshots/campaign-pause-marker-v733/apply-receipt.json))
 
 - [p1](../migrations/migration_v733_campaign_pause_marker_p1.sql): cột `auto_campaigns.last_paused_at` + trigger `BEFORE UPDATE OF status` ghi mốc khi chiến dịch chuyển sang "tạm dừng". [p2](../migrations/migration_v733_campaign_pause_marker_p2.sql): `aka_agent_engine_claim_target_v1` (dựng trên thân V722, md5 `c3f83e2a…`) và bước nhận lô trả `campaign_paused` cho lượt giữ chỗ từ trước mốc. [Gỡ](../migrations/rollback_v733_campaign_pause_marker.sql). Sinh bằng `node scripts/build-v733-sql.cjs`.
 - Worker Fly (ChatApi `flyEngineRunner.ts`) xếp `campaign_paused` vào nhóm "DB đã đặt trạng thái", không hoãn: lượt kế nhận lại ngay với cấu hình mới. Lõi mọi bản đã xử lý `campaign_paused`.
@@ -302,7 +302,7 @@ Nhánh `claude/intelligent-babbage-0a09v3` ở cả hai repo, chưa merge.
 - Menu Hành động "Xem chiến dịch" ([CampaignPanel.tsx](../src/renderer/src/components/CampaignPanels/CampaignPanel.tsx)), mọi trạng thái; mục "Sửa" mở thẳng form, không tạm dừng.
 - [CampaignFormModal.tsx](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx): `initialMode` xem / sửa, khung chặn [campaignFormModeGuard.ts](../src/renderer/src/components/CampaignPanels/campaignFormModeGuard.ts) (mặc định chặn, chỉ cho `data-view-allow` và phần điều hướng), nút Sửa đọc lại cấu hình (lệch phiên bản thì nạp lại form + câu báo), lưu: so P0 / P1 → `prepareSave` → ghép B / P1 / D → chỉ ghi ô đã đổi bằng `editVersion` của D; xung đột thì nạp lại form; đóng form khi form đã dừng chiến dịch mà chưa lưu thì hỏi chạy tiếp.
 - Giữ nhịp: lõi trả `paceRemainingMs` khi lượt bị dừng trước / giữa khoảng nghỉ; bộ lập lịch không nhận lượt mới cho chiến dịch đó tới hết phần nghỉ (`enginePaceHolds`, RAM). Bộ kịch bản S10c.
-- Lõi `packages/campaign-engine` đổi (`runUnit.ts`): phải chép sang ChatApi (`node scripts/sync-campaign-engine.cjs --to <ChatApi>`) ở lần đồng bộ kế; Fly chưa dùng `paceRemainingMs`.
+- Lõi `packages/campaign-engine` đổi (`runUnit.ts`): đã chép sang ChatApi `dev` qua aligoinc/akaAgentChatApi#253 (08/12/2026, `f136c282`); Fly chưa dùng `paceRemainingMs`, nên không cần deploy `worker`.
 
 ### 14.4 Web
 
@@ -348,5 +348,5 @@ Chưa làm: chạy thử app dev với tổ chức 1 và Zalo thật (mục 13 b
 1. Apply V733 ngoài giờ làm việc (khi anh yêu cầu). Có hiệu lực với mọi bản app chạy engine; vá luôn lỗ "dừng → lưu → chạy tiếp" của Zalo Server mục 3.3.
 2. Deploy API / Web.
 3. Build Desktop / App Server (App Server không đổi hành vi ngoài lõi engine).
-4. Chép lõi sang ChatApi, deploy `worker` (chỉ để Fly dùng cùng bản lõi; Fly đã đúng nhờ V733).
+4. ~~Chép lõi sang ChatApi~~ (xong, ChatApi #253). Deploy `worker` không bắt buộc: Fly đã đúng nhờ V733 và chưa đọc `paceRemainingMs`.
 
