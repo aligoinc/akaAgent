@@ -284,7 +284,7 @@ Anh chốt cả sáu câu mục 12 theo đề xuất: Desktop + Web cùng đợt
 
 Nhánh `claude/intelligent-babbage-0a09v3` ở cả hai repo, chưa merge.
 
-### 14.1 DB: V733 (chưa apply)
+### 14.1 DB: V733 (đã apply 08/12/2026: p1 08:49 VN, p2 16:46 VN bằng bản gọn `migrations/tests/migration_v733_campaign_pause_marker_p2_paste.sql`; [biên nhận](../migrations/snapshots/campaign-pause-marker-v733/apply-receipt.json))
 
 - [p1](../migrations/migration_v733_campaign_pause_marker_p1.sql): cột `auto_campaigns.last_paused_at` + trigger `BEFORE UPDATE OF status` ghi mốc khi chiến dịch chuyển sang "tạm dừng". [p2](../migrations/migration_v733_campaign_pause_marker_p2.sql): `aka_agent_engine_claim_target_v1` (dựng trên thân V722, md5 `c3f83e2a…`) và bước nhận lô trả `campaign_paused` cho lượt giữ chỗ từ trước mốc. [Gỡ](../migrations/rollback_v733_campaign_pause_marker.sql). Sinh bằng `node scripts/build-v733-sql.cjs`.
 - Worker Fly (ChatApi `flyEngineRunner.ts`) xếp `campaign_paused` vào nhóm "DB đã đặt trạng thái", không hoãn: lượt kế nhận lại ngay với cấu hình mới. Lõi mọi bản đã xử lý `campaign_paused`.
