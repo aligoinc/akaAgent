@@ -12,6 +12,8 @@
 --   * trigger mới AFTER UPDATE OF status trên auto_campaigns (chỉ khi chuyển sang "hoàn thành"): việc "chiến dịch vừa chạy xong";
 --   * job pg_cron `aka-agent-ai-core` mỗi phút: lease hết hạn, việc hằng ngày / dự báo / sức khoẻ / đánh giá tuần / chủ đề thị
 --     trường, gửi phiếu (giờ yên lặng, khung giờ theo mức gấp, trần mỗi ngày, khách tắt loại), dọn dữ liệu cũ;
+--   * hành động quản trị admin_* (trang "Quản trị Trợ lý aka" của dashboard nội bộ, API Web): xem hàng việc / phiếu / báo cáo /
+--     chủ đề / trí nhớ theo khách, sửa thiết lập (kiểm từng khoá, ghi lịch sử), duyệt bài học, bỏ việc, giao việc thử;
 --   * RPC public.aka_agent_ai_core(action, payload) chỉ service_role (cổng công cụ trong API Web). Không nhận mã khách từ AI: mọi
 --     lệnh dữ liệu đi qua việc AI đang giữ (jobId + token) và vai do API gắn theo khoá.
 -- Phiếu đi tới khách như tin `assistant.proactive` đã sẵn sàng (trigger V624 chép vào hộp Trợ lý aka, đẩy iPhone theo thiết bị).
@@ -165,6 +167,7 @@ CREATE INDEX idx_ai_core_notices_staff ON private.ai_core_notices (staff_id, cre
 CREATE INDEX idx_ai_core_notices_subject ON private.ai_core_notices (staff_id, code, subject_key, created_at DESC);
 CREATE INDEX idx_ai_core_notices_notification ON private.ai_core_notices (notification_id) WHERE notification_id IS NOT NULL;
 CREATE INDEX idx_ai_core_notices_created ON private.ai_core_notices (created_at);
+CREATE INDEX idx_ai_core_notices_job ON private.ai_core_notices (job_id);
 
 CREATE TABLE private.ai_core_topics (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -1244,8 +1247,10 @@ BEGIN
   DELETE FROM private.ai_core_notices WHERE id IN (SELECT id FROM private.ai_core_notices WHERE created_at < p_now - interval '90 days' LIMIT 2000);
   DELETE FROM private.ai_core_news WHERE id IN (SELECT id FROM private.ai_core_news WHERE created_at < p_now - interval '90 days' LIMIT 2000);
   DELETE FROM private.ai_core_reports WHERE id IN (SELECT id FROM private.ai_core_reports WHERE created_at < p_now - interval '180 days' LIMIT 500);
-  DELETE FROM private.ai_core_state WHERE updated_at < p_now - interval '14 days';
-  RETURN v_out || jsonb_build_object('mode', c ->> 'mode', 'ms', round(extract(epoch FROM clock_timestamp() - v_start) * 1000));
+  DELETE FROM private.ai_core_state WHERE updated_at < p_now - interval '14 days' AND key NOT LIKE 'giu:%';
+  v_out := v_out || jsonb_build_object('mode', c ->> 'mode', 'ms', round(extract(epoch FROM clock_timestamp() - v_start) * 1000));
+  PERFORM private.ai_core_state_set('tick', v_out || jsonb_build_object('at', p_now));
+  RETURN v_out;
 END
 $fn$;
 
@@ -1303,6 +1308,379 @@ BEGIN
   RETURN jsonb_build_object('since', v_since, 'until', p_now, 'jobs', v_jobs, 'queue', v_queue, 'workers', v_workers, 'notices', v_notices,
            'noticesWeekBefore', v_prev, 'dropReasons', v_reasons, 'rejectReasons', v_errors, 'news', v_news, 'lessonsPending', v_lessons,
            'mode', private.ai_core_config() ->> 'mode');
+END
+$fn$;
+
+-- 10b. Quản trị (trang "Quản trị Trợ lý aka" của dashboard nội bộ; API Web /admin/ai-core) -------------------------------------
+-- Chỉ gọi qua public.aka_agent_ai_core (service_role). Người gọi là quản trị nội bộ: thấy tên / tên đăng nhập của khách (nhân viên
+-- akaAgent), không thấy dữ liệu người nhận (phiếu, trí nhớ, việc đã che từ lúc ghi).
+CREATE FUNCTION private.ai_core_staff_label(p_staff_id bigint, p_organization_id bigint)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+  SELECT jsonb_build_object('staffName', (SELECT st.name FROM public.org_staff st WHERE st.id = p_staff_id),
+           'username', (SELECT st.username FROM public.org_staff st WHERE st.id = p_staff_id),
+           'organizationName', (SELECT o.name FROM public.org_organization o WHERE o.id = p_organization_id))
+$fn$;
+
+CREATE FUNCTION private.ai_core_admin_job_row(j private.ai_core_jobs, p_full boolean)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+  SELECT jsonb_build_object('id', j.id, 'role', j.role, 'kind', j.kind, 'staffId', j.staff_id, 'organizationId', j.organization_id,
+           'campaignId', j.campaign_id, 'accountId', j.account_id, 'topicId', j.topic_id, 'priority', j.priority, 'status', j.status,
+           'outcome', j.outcome, 'summary', CASE WHEN p_full THEN j.summary ELSE left(j.summary, 300) END, 'note', j.note,
+           'attempts', j.attempts, 'workerId', j.worker_id, 'createdAt', j.created_at, 'availableAt', j.available_at,
+           'claimedAt', j.claimed_at, 'closedAt', j.closed_at, 'expiresAt', j.expires_at, 'parentJobId', j.parent_job_id)
+         || CASE WHEN j.staff_id IS NOT NULL THEN private.ai_core_staff_label(j.staff_id, j.organization_id) ELSE '{}'::jsonb END
+         || CASE WHEN p_full THEN jsonb_build_object('payload', j.payload, 'acts', j.acts, 'leaseUntil', j.lease_until, 'dedupeKey', j.dedupe_key)
+                 ELSE '{}'::jsonb END
+$fn$;
+
+CREATE FUNCTION private.ai_core_admin_notice_row(n private.ai_core_notices)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+  SELECT jsonb_build_object('id', n.id, 'jobId', n.job_id, 'staffId', n.staff_id, 'organizationId', n.organization_id, 'code', n.code,
+           'label', private.ai_core_code_label(n.code), 'campaignId', n.campaign_id, 'accountId', n.account_id, 'title', n.title,
+           'body', n.body, 'evidence', n.evidence, 'actions', n.actions, 'urgency', n.urgency, 'status', n.status, 'reason', n.reason,
+           'errors', n.errors, 'notificationId', n.notification_id, 'pushed', n.pushed, 'createdAt', n.created_at, 'sendAfter', n.send_after,
+           'sentAt', n.sent_at,
+           'readAt', (SELECT an.read_at FROM public.auto_notifications an WHERE an.id = n.notification_id),
+           'clicked', n.notification_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.auto_notification_events e WHERE e.notification_id = n.notification_id
+                                                                 AND e.event IN ('action_click', 'push_open', 'toast_click')))
+         || private.ai_core_staff_label(n.staff_id, n.organization_id)
+$fn$;
+
+CREATE FUNCTION private.ai_core_admin_report_row(r private.ai_core_reports)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog AS $fn$
+  SELECT jsonb_build_object('id', r.id, 'kind', r.kind, 'source', r.source, 'content', r.content, 'data', r.data, 'status', r.status,
+           'attempts', r.attempts, 'lastError', r.last_error, 'jobId', r.job_id, 'decidedAt', r.decided_at, 'decidedBy', r.decided_by,
+           'createdAt', r.created_at)
+$fn$;
+
+-- Kiểm và chuẩn hoá một phần thiết lập do quản trị gửi. Trả {value, errors}.
+CREATE FUNCTION private.ai_core_config_patch(p_patch jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog AS $fn$
+DECLARE k text; v jsonb; v_out jsonb := '{}'::jsonb; v_errors jsonb := '[]'::jsonb; v_ids jsonb; x jsonb; v_int integer;
+  v_ranges jsonb := '{"fallbackMinutes":[5,240],"leaseSeconds":[60,1800],"maxAttempts":[1,10],"dailyCap":[1,20],"urgentExtra":[0,10],"dataDays":[1,7],"packageDays":[1,14]}';
+  v_producers text[] := ARRAY['viec_ket', 'chay_xong', 'du_bao', 'xem_ngay', 'suc_khoe', 'danh_gia_tuan', 'chu_de'];
+BEGIN
+  IF jsonb_typeof(p_patch) <> 'object' OR p_patch = '{}'::jsonb THEN
+    RETURN jsonb_build_object('value', '{}'::jsonb, 'errors', jsonb_build_array('Không có thay đổi nào.'));
+  END IF;
+  FOR k, v IN SELECT * FROM jsonb_each(p_patch) LOOP
+    IF k = 'mode' THEN
+      IF v #>> '{}' IN ('off', 'shadow', 'send') AND jsonb_typeof(v) = 'string' THEN v_out := v_out || jsonb_build_object(k, v);
+      ELSE v_errors := v_errors || to_jsonb('mode phải là off, shadow hoặc send.'::text); END IF;
+    ELSIF k = 'audience' THEN
+      IF v #>> '{}' IN ('admin_akabiz', 'orgs', 'all') AND jsonb_typeof(v) = 'string' THEN v_out := v_out || jsonb_build_object(k, v);
+      ELSE v_errors := v_errors || to_jsonb('audience phải là admin_akabiz, orgs hoặc all.'::text); END IF;
+    ELSIF k IN ('organizationIds', 'chatOrganizationIds') THEN
+      IF jsonb_typeof(v) <> 'array' OR jsonb_array_length(v) > 500 THEN
+        v_errors := v_errors || to_jsonb(k || ' phải là danh sách mã tổ chức (tối đa 500).');
+      ELSE
+        v_ids := '[]'::jsonb;
+        FOR x IN SELECT * FROM jsonb_array_elements(v) LOOP
+          IF (x #>> '{}') ~ '^[1-9][0-9]{0,15}$' AND jsonb_typeof(x) IN ('number', 'string') THEN
+            IF NOT v_ids @> jsonb_build_array((x #>> '{}')::bigint) THEN v_ids := v_ids || jsonb_build_array((x #>> '{}')::bigint); END IF;
+          ELSE
+            v_errors := v_errors || to_jsonb(k || ': mã tổ chức không hợp lệ (' || left(x::text, 30) || ').');
+          END IF;
+        END LOOP;
+        v_out := v_out || jsonb_build_object(k, v_ids);
+      END IF;
+    ELSIF k = 'producers' THEN
+      IF jsonb_typeof(v) <> 'object' THEN
+        v_errors := v_errors || to_jsonb('producers phải là đối tượng {tên: true/false}.'::text);
+      ELSE
+        FOR x IN SELECT to_jsonb(t.kk) FROM jsonb_object_keys(v) AS t(kk) LOOP
+          IF NOT ((x #>> '{}') = ANY (v_producers)) OR jsonb_typeof(v -> (x #>> '{}')) <> 'boolean' THEN
+            v_errors := v_errors || to_jsonb('producers: ' || left(x #>> '{}', 40) || ' không hợp lệ.');
+          END IF;
+        END LOOP;
+        v_out := v_out || jsonb_build_object(k, v);
+      END IF;
+    ELSIF k IN ('takeOverSignals', 'push') THEN
+      IF jsonb_typeof(v) = 'boolean' THEN v_out := v_out || jsonb_build_object(k, v);
+      ELSE v_errors := v_errors || to_jsonb(k || ' phải là true hoặc false.'); END IF;
+    ELSIF v_ranges ? k THEN
+      IF jsonb_typeof(v) = 'number' AND (v #>> '{}') ~ '^[0-9]{1,5}$' THEN v_int := (v #>> '{}')::integer; ELSE v_int := NULL; END IF;
+      IF v_int IS NULL OR v_int < (v_ranges -> k ->> 0)::integer OR v_int > (v_ranges -> k ->> 1)::integer THEN
+        v_errors := v_errors || to_jsonb(format('%s phải là số nguyên từ %s đến %s.', k, v_ranges -> k ->> 0, v_ranges -> k ->> 1));
+      ELSE v_out := v_out || jsonb_build_object(k, v_int); END IF;
+    ELSIF k IN ('quietStart', 'quietEnd', 'dailyAt', 'healthAt', 'weeklyAt') THEN
+      IF jsonb_typeof(v) = 'string' AND (v #>> '{}') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' THEN v_out := v_out || jsonb_build_object(k, v);
+      ELSE v_errors := v_errors || to_jsonb(k || ' phải có dạng HH:MM.'); END IF;
+    ELSE
+      v_errors := v_errors || to_jsonb('Không có thiết lập ' || left(k, 40) || '.');
+    END IF;
+  END LOOP;
+  RETURN jsonb_build_object('value', v_out, 'errors', v_errors);
+END
+$fn$;
+
+CREATE FUNCTION private.ai_core_admin(p_action text, p jsonb, c jsonb, p_now timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+DECLARE v_res jsonb; v_n integer; v_limit integer; v_before bigint; v_id bigint; v_staff bigint; v_org bigint; v_cron jsonb;
+  v_stored jsonb; v_raw text; v_new jsonb; v_patch jsonb; v_changes jsonb; v_hist jsonb; k text; j private.ai_core_jobs;
+  v_kind text; v_by text := left(coalesce(nullif(p ->> 'by', ''), 'quan_tri'), 120); v_q text; v_digits text; v_day date;
+BEGIN
+  v_limit := CASE WHEN (p ->> 'limit') ~ '^[0-9]{1,3}$' THEN greatest(1, least(100, (p ->> 'limit')::integer)) ELSE 50 END;
+  v_before := CASE WHEN (p ->> 'before') ~ '^[1-9][0-9]{0,17}$' THEN (p ->> 'before')::bigint END;
+  v_staff := CASE WHEN (p ->> 'staffId') ~ '^[1-9][0-9]{0,15}$' THEN (p ->> 'staffId')::bigint END;
+  v_day := (p_now AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+
+  IF p_action = 'admin_state' THEN
+    SELECT coalesce(jsonb_agg(private.ai_core_admin_report_row(r) ORDER BY r.id DESC), '[]'::jsonb) INTO v_res
+      FROM private.ai_core_reports r WHERE r.id IN (SELECT r2.id FROM private.ai_core_reports r2 ORDER BY r2.id DESC LIMIT 50);
+    SELECT value INTO v_raw FROM public.auto_system_settings WHERE key = 'ai_core.config';
+    BEGIN v_stored := v_raw::jsonb; EXCEPTION WHEN others THEN v_stored := NULL; END;
+    IF to_regclass('cron.job') IS NOT NULL THEN
+      EXECUTE 'SELECT jsonb_build_object(''exists'', true, ''active'', active, ''schedule'', schedule) FROM cron.job WHERE jobname = $1'
+        INTO v_cron USING 'aka-agent-ai-core';
+    END IF;
+    RETURN jsonb_build_object('ok', true, 'config', c, 'stored', v_stored, 'storedValid', v_stored IS NOT NULL AND jsonb_typeof(v_stored) = 'object',
+             'overview', private.ai_core_overview(CASE WHEN (p ->> 'hours') ~ '^[0-9]{1,3}$' THEN (p ->> 'hours')::integer ELSE 24 END, p_now),
+             'reports', v_res, 'tick', private.ai_core_state_get('tick'),
+             'configHistory', coalesce(private.ai_core_state_get('giu:config_history') -> 'items', '[]'::jsonb),
+             'cron', coalesce(v_cron, jsonb_build_object('exists', false)),
+             'open', (SELECT jsonb_build_object('waiting', count(*) FILTER (WHERE status = 'cho'), 'working', count(*) FILTER (WHERE status = 'dang_lam'),
+                                                'pendingNotices', (SELECT count(*) FROM private.ai_core_notices n WHERE n.status = 'cho_gui'))
+                        FROM private.ai_core_jobs WHERE status IN ('cho', 'dang_lam')),
+             'now', p_now);
+  END IF;
+
+  IF p_action = 'admin_config_set' THEN
+    v_patch := private.ai_core_config_patch(p -> 'patch');
+    IF jsonb_array_length(v_patch -> 'errors') > 0 THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'invalid_config', 'errors', v_patch -> 'errors');
+    END IF;
+    SELECT value INTO v_raw FROM public.auto_system_settings WHERE key = 'ai_core.config' FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'missing_config'); END IF;
+    BEGIN v_stored := v_raw::jsonb; EXCEPTION WHEN others THEN v_stored := NULL; END;
+    IF v_stored IS NULL OR jsonb_typeof(v_stored) <> 'object' THEN v_stored := '{"mode":"off"}'::jsonb; END IF;
+    v_patch := v_patch -> 'value';
+    IF v_patch ? 'producers' THEN
+      v_patch := v_patch || jsonb_build_object('producers',
+        CASE WHEN jsonb_typeof(v_stored -> 'producers') = 'object' THEN v_stored -> 'producers' ELSE '{}'::jsonb END || (v_patch -> 'producers'));
+    END IF;
+    v_new := v_stored || v_patch;
+    IF coalesce(v_new ->> 'audience', 'admin_akabiz') = 'orgs'
+       AND coalesce(jsonb_typeof(v_new -> 'organizationIds') <> 'array' OR jsonb_array_length(v_new -> 'organizationIds') = 0, true) THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'invalid_config', 'errors', jsonb_build_array('Nhóm "orgs" cần ít nhất một mã tổ chức.'));
+    END IF;
+    v_changes := '[]'::jsonb;
+    FOR k IN SELECT jsonb_object_keys(v_patch) LOOP
+      IF (v_stored -> k) IS DISTINCT FROM (v_new -> k) THEN
+        v_changes := v_changes || jsonb_build_array(jsonb_build_object('key', k, 'from', v_stored -> k, 'to', v_new -> k));
+      END IF;
+    END LOOP;
+    IF jsonb_array_length(v_changes) = 0 THEN
+      RETURN jsonb_build_object('ok', true, 'changed', false, 'config', c);
+    END IF;
+    UPDATE public.auto_system_settings SET value = v_new::text, updated_at = p_now WHERE key = 'ai_core.config';
+    v_hist := coalesce(private.ai_core_state_get('giu:config_history') -> 'items', '[]'::jsonb);
+    v_hist := jsonb_build_array(jsonb_build_object('at', p_now, 'by', v_by, 'changes', v_changes)) || v_hist;
+    PERFORM private.ai_core_state_set('giu:config_history',
+      jsonb_build_object('items', (SELECT coalesce(jsonb_agg(x ORDER BY i), '[]'::jsonb) FROM jsonb_array_elements(v_hist) WITH ORDINALITY t(x, i) WHERE i <= 50)));
+    RETURN jsonb_build_object('ok', true, 'changed', true, 'changes', v_changes, 'config', private.ai_core_config());
+  END IF;
+
+  IF p_action = 'admin_jobs' THEN
+    SELECT coalesce(jsonb_agg(private.ai_core_admin_job_row(j2, false) || jsonb_build_object('notices',
+             (SELECT count(*) FROM private.ai_core_notices n WHERE n.job_id = j2.id)) ORDER BY j2.id DESC), '[]'::jsonb) INTO v_res
+      FROM private.ai_core_jobs j2
+     WHERE j2.id IN (SELECT x.id FROM private.ai_core_jobs x
+                      WHERE (v_before IS NULL OR x.id < v_before)
+                        AND (p ->> 'role' IS NULL OR x.role = p ->> 'role') AND (p ->> 'kind' IS NULL OR x.kind = p ->> 'kind')
+                        AND (p ->> 'status' IS NULL OR x.status = p ->> 'status') AND (p ->> 'outcome' IS NULL OR x.outcome = p ->> 'outcome')
+                        AND (v_staff IS NULL OR x.staff_id = v_staff)
+                      ORDER BY x.id DESC LIMIT v_limit);
+    RETURN jsonb_build_object('ok', true, 'items', v_res, 'limit', v_limit);
+  END IF;
+
+  IF p_action = 'admin_job' THEN
+    IF coalesce(p ->> 'id', '') !~ '^[1-9][0-9]{0,17}$' THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_id'); END IF;
+    SELECT * INTO j FROM private.ai_core_jobs WHERE id = (p ->> 'id')::bigint;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'not_found'); END IF;
+    RETURN jsonb_build_object('ok', true, 'job', private.ai_core_admin_job_row(j, true)
+             || jsonb_build_object('campaignName', (SELECT cp.name FROM public.auto_campaigns cp WHERE cp.id = j.campaign_id),
+                                   'accountName', (SELECT a.name FROM public.auto_accounts a WHERE a.id = j.account_id),
+                                   'topicName', (SELECT t.name FROM private.ai_core_topics t WHERE t.id = j.topic_id)),
+             'notices', (SELECT coalesce(jsonb_agg(private.ai_core_admin_notice_row(n) ORDER BY n.id), '[]'::jsonb) FROM private.ai_core_notices n WHERE n.job_id = j.id),
+             'children', (SELECT coalesce(jsonb_agg(private.ai_core_admin_job_row(c2, false) ORDER BY c2.id), '[]'::jsonb) FROM private.ai_core_jobs c2 WHERE c2.parent_job_id = j.id),
+             'parent', (SELECT private.ai_core_admin_job_row(p2, false) FROM private.ai_core_jobs p2 WHERE p2.id = j.parent_job_id),
+             'memory', (SELECT coalesce(jsonb_agg(jsonb_build_object('key', m.key, 'content', m.content, 'evidence', m.evidence, 'confirmed', m.confirmed,
+                                                                     'updatedAt', m.updated_at) ORDER BY m.key), '[]'::jsonb)
+                          FROM private.ai_core_memory m WHERE m.source_job_id = j.id),
+             'news', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', nw.id, 'summary', nw.summary, 'url', nw.url, 'kind', nw.kind,
+                                                                   'certainty', nw.certainty) ORDER BY nw.id), '[]'::jsonb)
+                        FROM private.ai_core_news nw WHERE nw.job_id = j.id),
+             'reports', (SELECT coalesce(jsonb_agg(private.ai_core_admin_report_row(r) ORDER BY r.id), '[]'::jsonb) FROM private.ai_core_reports r WHERE r.job_id = j.id));
+  END IF;
+
+  IF p_action = 'admin_job_drop' THEN
+    IF coalesce(p ->> 'id', '') !~ '^[1-9][0-9]{0,17}$' THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_id'); END IF;
+    UPDATE private.ai_core_jobs SET status = 'bo', note = 'quan_tri:' || v_by, closed_at = p_now, claim_token = NULL, lease_until = NULL,
+           updated_at = p_now
+     WHERE id = (p ->> 'id')::bigint AND status IN ('cho', 'dang_lam');
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN CASE WHEN v_n = 1 THEN jsonb_build_object('ok', true) ELSE jsonb_build_object('ok', false, 'code', 'not_open') END;
+  END IF;
+
+  IF p_action = 'admin_enqueue' THEN
+    IF NOT private.ai_core_active(c) THEN RETURN jsonb_build_object('ok', false, 'code', 'mode_off'); END IF;
+    v_kind := p ->> 'kind';
+    IF v_kind = 'xem_ngay' THEN
+      IF v_staff IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_staff'); END IF;
+      SELECT st.organization_id INTO v_org FROM public.org_staff st WHERE st.id = v_staff AND st.is_active IS TRUE AND st.deleted_at IS NULL;
+      IF v_org IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'staff_not_found'); END IF;
+      IF NOT private.ai_core_in_audience(v_staff, v_org, c) THEN RETURN jsonb_build_object('ok', false, 'code', 'ngoai_nhom'); END IF;
+      IF (p ->> 'campaignId') IS NOT NULL THEN
+        IF (p ->> 'campaignId') !~ '^[1-9][0-9]{0,15}$' OR NOT EXISTS (SELECT 1 FROM public.auto_campaigns cp WHERE cp.id = (p ->> 'campaignId')::bigint
+                                                                          AND cp.staff_id = v_staff AND cp.is_delete IS NOT TRUE) THEN
+          RETURN jsonb_build_object('ok', false, 'code', 'campaign_not_found');
+        END IF;
+      END IF;
+      v_id := private.ai_core_enqueue('xu_ly',
+                CASE WHEN EXISTS (SELECT 1 FROM private.ai_core_memory m WHERE m.staff_id = v_staff AND m.key = 'ho_so') THEN 'xem_ngay' ELSE 'lan_dau' END,
+                v_staff, v_org, (p ->> 'campaignId')::bigint, NULL, NULL, 2,
+                jsonb_build_object('day', v_day, 'thuHai', extract(isodow FROM v_day) = 1, 'quanTri', true),
+                'tay:' || v_staff || ':' || to_char(p_now AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYYMMDDHH24MI'), p_now, p_now + interval '12 hours');
+    ELSIF v_kind IN ('suc_khoe', 'danh_gia_tuan') THEN
+      v_id := private.ai_core_enqueue('dieu_hanh', v_kind, NULL, NULL, NULL, NULL, NULL, 2,
+                CASE WHEN v_kind = 'suc_khoe' THEN jsonb_build_object('day', v_day, 'hours', 24, 'quanTri', true)
+                     ELSE jsonb_build_object('weekOf', v_day, 'hours', 168, 'quanTri', true) END,
+                'tay:' || v_kind || ':' || to_char(p_now AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYYMMDDHH24MI'), p_now, p_now + interval '12 hours');
+    ELSE
+      RETURN jsonb_build_object('ok', false, 'code', 'invalid_kind');
+    END IF;
+    IF v_id IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'duplicate'); END IF;
+    RETURN jsonb_build_object('ok', true, 'jobId', v_id);
+  END IF;
+
+  IF p_action = 'admin_notices' THEN
+    SELECT coalesce(jsonb_agg(private.ai_core_admin_notice_row(n) ORDER BY n.id DESC), '[]'::jsonb) INTO v_res
+      FROM private.ai_core_notices n
+     WHERE n.id IN (SELECT x.id FROM private.ai_core_notices x
+                     WHERE (v_before IS NULL OR x.id < v_before)
+                       AND (p ->> 'code' IS NULL OR x.code = p ->> 'code') AND (p ->> 'status' IS NULL OR x.status = p ->> 'status')
+                       AND (p ->> 'urgency' IS NULL OR x.urgency = p ->> 'urgency') AND (v_staff IS NULL OR x.staff_id = v_staff)
+                     ORDER BY x.id DESC LIMIT v_limit);
+    RETURN jsonb_build_object('ok', true, 'items', v_res, 'limit', v_limit);
+  END IF;
+
+  IF p_action = 'admin_reports' THEN
+    SELECT coalesce(jsonb_agg(private.ai_core_admin_report_row(r) ORDER BY r.id DESC), '[]'::jsonb) INTO v_res
+      FROM private.ai_core_reports r
+     WHERE r.id IN (SELECT x.id FROM private.ai_core_reports x
+                     WHERE (v_before IS NULL OR x.id < v_before) AND (p ->> 'kind' IS NULL OR x.kind = p ->> 'kind')
+                       AND (p ->> 'status' IS NULL OR x.status = p ->> 'status')
+                     ORDER BY x.id DESC LIMIT v_limit);
+    RETURN jsonb_build_object('ok', true, 'items', v_res, 'limit', v_limit);
+  END IF;
+
+  IF p_action = 'admin_lesson' THEN
+    IF coalesce(p ->> 'id', '') !~ '^[1-9][0-9]{0,17}$' OR p ->> 'status' NOT IN ('da_duyet', 'bo') THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'invalid_input');
+    END IF;
+    UPDATE private.ai_core_reports SET status = p ->> 'status', decided_at = p_now, decided_by = v_by, updated_at = p_now
+     WHERE id = (p ->> 'id')::bigint AND kind = 'bai_hoc' AND status = 'cho_duyet';
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN jsonb_build_object('ok', v_n = 1);
+  END IF;
+
+  IF p_action = 'admin_alert_retry' THEN
+    IF coalesce(p ->> 'id', '') !~ '^[1-9][0-9]{0,17}$' THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_id'); END IF;
+    UPDATE private.ai_core_reports SET status = 'moi', attempts = 0, last_error = NULL, updated_at = p_now
+     WHERE id = (p ->> 'id')::bigint AND kind = 'bao_quan_tri' AND status = 'loi_bao';
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN CASE WHEN v_n = 1 THEN jsonb_build_object('ok', true) ELSE jsonb_build_object('ok', false, 'code', 'not_failed') END;
+  END IF;
+
+  IF p_action = 'admin_topics' THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'topicKey', t.topic_key, 'name', t.name, 'region', t.region,
+             'lastQuestion', t.last_question, 'scanEveryHours', t.scan_every_hours, 'nextScanAt', t.next_scan_at, 'lastScanAt', t.last_scan_at,
+             'isPlatform', t.is_platform, 'isActive', t.is_active, 'createdAt', t.created_at,
+             'followers', (SELECT count(*) FROM private.ai_core_topic_followers f WHERE f.topic_id = t.id AND f.renewed_at > p_now - interval '30 days'),
+             'news7d', (SELECT count(*) FROM private.ai_core_news nw WHERE nw.topic_id = t.id AND nw.created_at > p_now - interval '7 days'),
+             'lastNewsAt', (SELECT max(nw.created_at) FROM private.ai_core_news nw WHERE nw.topic_id = t.id))
+             ORDER BY t.is_platform DESC, t.is_active DESC, t.next_scan_at NULLS LAST, t.id), '[]'::jsonb) INTO v_res
+      FROM (SELECT * FROM private.ai_core_topics ORDER BY id DESC LIMIT 300) t;
+    RETURN jsonb_build_object('ok', true, 'items', v_res);
+  END IF;
+
+  IF p_action = 'admin_topic' THEN
+    IF coalesce(p ->> 'id', '') !~ '^[1-9][0-9]{0,17}$' THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_id'); END IF;
+    IF (p ? 'scanEveryHours') AND ((p ->> 'scanEveryHours') !~ '^[0-9]{1,3}$' OR (p ->> 'scanEveryHours')::integer NOT BETWEEN 6 AND 168) THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'invalid_input');
+    END IF;
+    IF (p ? 'isActive') AND jsonb_typeof(p -> 'isActive') <> 'boolean' THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_input'); END IF;
+    UPDATE private.ai_core_topics
+       SET is_active = CASE WHEN p ? 'isActive' THEN (p ->> 'isActive')::boolean ELSE is_active END,
+           scan_every_hours = CASE WHEN p ? 'scanEveryHours' THEN (p ->> 'scanEveryHours')::integer ELSE scan_every_hours END,
+           next_scan_at = CASE WHEN coalesce(p ->> 'scanNow', 'false') = 'true' THEN p_now ELSE next_scan_at END,
+           updated_at = p_now
+     WHERE id = (p ->> 'id')::bigint;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN CASE WHEN v_n = 1 THEN jsonb_build_object('ok', true) ELSE jsonb_build_object('ok', false, 'code', 'not_found') END;
+  END IF;
+
+  IF p_action = 'admin_news' THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id', nw.id, 'topicId', nw.topic_id, 'topicName', t.name, 'summary', nw.summary, 'url', nw.url,
+             'publishedOn', nw.published_on, 'kind', nw.kind, 'certainty', nw.certainty, 'jobId', nw.job_id, 'createdAt', nw.created_at)
+             ORDER BY nw.id DESC), '[]'::jsonb) INTO v_res
+      FROM (SELECT * FROM private.ai_core_news nw
+             WHERE (v_before IS NULL OR nw.id < v_before)
+               AND ((p ->> 'topicId') IS NULL OR ((p ->> 'topicId') ~ '^[1-9][0-9]{0,17}$' AND nw.topic_id = (p ->> 'topicId')::bigint))
+             ORDER BY nw.id DESC LIMIT v_limit) nw
+      LEFT JOIN private.ai_core_topics t ON t.id = nw.topic_id;
+    RETURN jsonb_build_object('ok', true, 'items', v_res, 'limit', v_limit);
+  END IF;
+
+  IF p_action = 'admin_staff_find' THEN
+    v_q := btrim(coalesce(p ->> 'q', ''));
+    IF length(v_q) < 2 OR length(v_q) > 80 THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_query'); END IF;
+    v_digits := regexp_replace(v_q, '[^0-9]', '', 'g');
+    SELECT coalesce(jsonb_agg(jsonb_build_object('staffId', st.id, 'organizationId', st.organization_id, 'staffName', st.name,
+             'username', st.username, 'organizationName', o.name, 'isActive', st.is_active IS TRUE AND st.deleted_at IS NULL,
+             'isAdminAkabiz', coalesce(st.is_admin_akabiz, false),
+             'inAudience', private.ai_core_in_audience(st.id, st.organization_id, c)) ORDER BY st.id), '[]'::jsonb) INTO v_res
+      FROM (SELECT * FROM public.org_staff st
+             WHERE (v_q ~ '^[0-9]{1,15}$' AND st.id = v_q::bigint)
+                OR st.username ILIKE '%' || replace(replace(v_q, '%', ''), '_', '\_') || '%'
+                OR st.name ILIKE '%' || replace(replace(v_q, '%', ''), '_', '\_') || '%'
+                OR (length(v_digits) >= 6 AND regexp_replace(coalesce(st.phone, ''), '[^0-9]', '', 'g') LIKE '%' || v_digits || '%')
+             ORDER BY st.id LIMIT 20) st
+      LEFT JOIN public.org_organization o ON o.id = st.organization_id;
+    RETURN jsonb_build_object('ok', true, 'items', v_res);
+  END IF;
+
+  IF p_action = 'admin_customer' THEN
+    IF v_staff IS NULL THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_staff'); END IF;
+    SELECT st.organization_id INTO v_org FROM public.org_staff st WHERE st.id = v_staff;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'staff_not_found'); END IF;
+    RETURN jsonb_build_object('ok', true,
+             'staff', jsonb_build_object('staffId', v_staff, 'organizationId', v_org,
+                        'isActive', (SELECT st.is_active IS TRUE AND st.deleted_at IS NULL FROM public.org_staff st WHERE st.id = v_staff),
+                        'isAdminAkabiz', (SELECT coalesce(st.is_admin_akabiz, false) FROM public.org_staff st WHERE st.id = v_staff),
+                        'inAudience', private.ai_core_in_audience(v_staff, v_org, c), 'chatAllowed', private.ai_core_chat_allowed(v_org, c))
+                      || private.ai_core_staff_label(v_staff, v_org),
+             'memory', (SELECT coalesce(jsonb_agg(jsonb_build_object('key', m.key, 'content', m.content, 'evidence', m.evidence,
+                          'confirmed', m.confirmed, 'sourceJobId', m.source_job_id, 'createdAt', m.created_at, 'updatedAt', m.updated_at)
+                          ORDER BY m.key), '[]'::jsonb) FROM private.ai_core_memory m WHERE m.staff_id = v_staff),
+             'jobs', (SELECT coalesce(jsonb_agg(private.ai_core_admin_job_row(j2, false) ORDER BY j2.id DESC), '[]'::jsonb)
+                        FROM private.ai_core_jobs j2
+                       WHERE j2.id IN (SELECT x.id FROM private.ai_core_jobs x WHERE x.staff_id = v_staff ORDER BY x.created_at DESC LIMIT 30)),
+             'notices', (SELECT coalesce(jsonb_agg(private.ai_core_admin_notice_row(n) ORDER BY n.id DESC), '[]'::jsonb)
+                           FROM private.ai_core_notices n
+                          WHERE n.id IN (SELECT x.id FROM private.ai_core_notices x WHERE x.staff_id = v_staff ORDER BY x.created_at DESC LIMIT 30)),
+             'topics', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'region', t.region, 'renewedAt', f.renewed_at)
+                          ORDER BY t.name), '[]'::jsonb)
+                          FROM private.ai_core_topic_followers f JOIN private.ai_core_topics t ON t.id = f.topic_id WHERE f.staff_id = v_staff),
+             'muted', (SELECT coalesce(jsonb_agg(pr.code ORDER BY pr.code), '[]'::jsonb) FROM private.auto_assistant_signal_prefs pr
+                         WHERE pr.staff_id = v_staff AND pr.mode = 'off'),
+             'sentToday', (SELECT count(*) FROM private.ai_core_notices n WHERE n.staff_id = v_staff AND n.status = 'da_gui'
+                             AND n.sent_at >= private.ai_core_at(v_day, '00:00')),
+             'dailyCap', private.ai_core_int(c, 'dailyCap', 4, 1, 20));
+  END IF;
+
+  RETURN jsonb_build_object('ok', false, 'code', 'invalid_action');
 END
 $fn$;
 
@@ -1710,21 +2088,7 @@ BEGIN
      WHERE id = (p ->> 'id')::bigint AND kind = 'bao_quan_tri';
     RETURN jsonb_build_object('ok', true);
   END IF;
-  IF p_action = 'admin_state' THEN
-    SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'kind', r.kind, 'source', r.source, 'content', r.content, 'data', r.data,
-             'status', r.status, 'createdAt', r.created_at) ORDER BY r.id DESC), '[]'::jsonb) INTO v_res
-      FROM (SELECT * FROM private.ai_core_reports r ORDER BY r.id DESC LIMIT 50) r;
-    RETURN jsonb_build_object('ok', true, 'config', c, 'overview', private.ai_core_overview(24, v_now), 'reports', v_res);
-  END IF;
-  IF p_action = 'admin_lesson' THEN
-    IF coalesce(p ->> 'id', '') !~ '^[1-9][0-9]{0,17}$' OR p ->> 'status' NOT IN ('da_duyet', 'bo') THEN
-      RETURN jsonb_build_object('ok', false, 'code', 'invalid_input');
-    END IF;
-    UPDATE private.ai_core_reports SET status = p ->> 'status', decided_at = v_now, decided_by = left(p ->> 'by', 120), updated_at = v_now
-     WHERE id = (p ->> 'id')::bigint AND kind = 'bai_hoc' AND status = 'cho_duyet';
-    GET DIAGNOSTICS v_n = ROW_COUNT;
-    RETURN jsonb_build_object('ok', v_n = 1);
-  END IF;
+  IF p_action LIKE 'admin\_%' THEN RETURN private.ai_core_admin(p_action, p, c, v_now); END IF;
 
   RETURN jsonb_build_object('ok', false, 'code', 'invalid_action');
 EXCEPTION WHEN raise_exception THEN
@@ -1749,7 +2113,10 @@ REVOKE ALL ON FUNCTION private.ai_core_config(), private.ai_core_active(jsonb), 
   private.ai_core_produce_daily(timestamptz, jsonb, interval), private.ai_core_produce_forecast(timestamptz, jsonb, interval),
   private.ai_core_produce_ops(timestamptz, jsonb), private.ai_core_tick(timestamptz), private.ai_core_overview(integer, timestamptz),
   private.ai_core_fail(text), private.ai_core_held(jsonb, text[]), private.ai_core_job_view(private.ai_core_jobs),
-  private.ai_core_act(bigint, text, integer), private.ai_core_has_customer_identity(text, bigint, bigint)
+  private.ai_core_act(bigint, text, integer), private.ai_core_has_customer_identity(text, bigint, bigint),
+  private.ai_core_staff_label(bigint, bigint), private.ai_core_admin_job_row(private.ai_core_jobs, boolean),
+  private.ai_core_admin_notice_row(private.ai_core_notices), private.ai_core_admin_report_row(private.ai_core_reports),
+  private.ai_core_config_patch(jsonb), private.ai_core_admin(text, jsonb, jsonb, timestamptz)
   FROM PUBLIC, anon, authenticated, aka_agent_desktop, aka_agent_chat_api;
 REVOKE ALL ON FUNCTION public.aka_agent_ai_core(text, jsonb) FROM PUBLIC, anon, authenticated, aka_agent_desktop, aka_agent_chat_api;
 GRANT EXECUTE ON FUNCTION public.aka_agent_ai_core(text, jsonb) TO service_role;

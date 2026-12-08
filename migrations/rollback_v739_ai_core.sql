@@ -24,6 +24,12 @@ UPDATE private.auto_assistant_signals SET status = 'dropped', reason = 'expired'
  WHERE status = 'shadow' AND reason = 'ai_core';
 
 DROP FUNCTION IF EXISTS public.aka_agent_ai_core(text, jsonb);
+DROP FUNCTION IF EXISTS private.ai_core_admin(text, jsonb, jsonb, timestamptz);
+DROP FUNCTION IF EXISTS private.ai_core_config_patch(jsonb);
+DROP FUNCTION IF EXISTS private.ai_core_admin_report_row(private.ai_core_reports);
+DROP FUNCTION IF EXISTS private.ai_core_admin_notice_row(private.ai_core_notices);
+DROP FUNCTION IF EXISTS private.ai_core_admin_job_row(private.ai_core_jobs, boolean);
+DROP FUNCTION IF EXISTS private.ai_core_staff_label(bigint, bigint);
 DROP FUNCTION IF EXISTS private.ai_core_tick(timestamptz);
 DROP FUNCTION IF EXISTS private.ai_core_dispatch(timestamptz, jsonb, interval);
 DROP FUNCTION IF EXISTS private.ai_core_emit(bigint, boolean, timestamptz);

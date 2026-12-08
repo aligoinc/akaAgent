@@ -17,6 +17,7 @@ base_v739() {
   psql_ -f "$ROOT/migrations/migration_v701_aka_assistant_reply_waiting.sql" >/dev/null
   psql_ -c "INSERT INTO supabase_migrations.schema_migrations VALUES ('20261201110730', 'migration_v701_aka_assistant_reply_waiting', '{}')" >/dev/null
   psql_ >/dev/null <<'SQL'
+ALTER TABLE public.org_staff ADD COLUMN IF NOT EXISTS phone text;  -- production có cột này (V739 tìm khách theo SĐT)
 CREATE TABLE IF NOT EXISTS public.aka_email_loi (
   email text PRIMARY KEY, is_email_loi boolean NOT NULL DEFAULT true, loai_loi text NOT NULL, chan_den timestamptz, ma_loi text,
   smtp_code integer, chi_tiet text, tieu_de_thu text, so_lan_loi integer NOT NULL DEFAULT 1, lan_dau_at timestamptz NOT NULL DEFAULT now(),

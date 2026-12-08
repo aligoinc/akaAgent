@@ -295,4 +295,72 @@ SELECT fixture_assert((fx_rpc('followup', :'j4'::jsonb || '{"afterMinutes":2,"no
 SELECT fixture_assert((fx_rpc('release', :'j4'::jsonb || '{"reason":"Thiếu dữ liệu"}') ->> 'ok') = 'true', 'trả việc');
 SELECT fixture_assert((fx_rpc('next', '{"role":"xu_ly","workerId":"bad id!"}') ->> 'code') = 'invalid_worker', 'mã máy sai dạng bị chặn');
 SELECT fixture_assert((fx_rpc('pending_counts', '{}') -> 'roles' -> 'xu_ly' ->> 'waiting')::integer >= 0, 'đếm hàng việc cho API chờ dài');
+\echo '== quản trị (dashboard)'
+SELECT fixture_assert((fx_rpc('admin_state', '{"hours":48}') ->> 'ok') = 'true' AND (fx_rpc('admin_state', '{}') -> 'overview' -> 'jobs') IS NOT NULL
+                      AND (fx_rpc('admin_state', '{}') -> 'cron' ->> 'exists') = 'false' AND (fx_rpc('admin_state', '{}') -> 'tick' ->> 'at') IS NOT NULL
+                      AND (fx_rpc('admin_state', '{}') -> 'open' ->> 'waiting') IS NOT NULL, 'trạng thái: toàn cảnh, lần chạy job cuối, việc mở');
+SELECT fixture_assert((fx_rpc('admin_config_set', '{"patch":{"mode":"bat"}}') ->> 'code') = 'invalid_config', 'thiết lập: mode lạ bị chặn');
+SELECT fixture_assert((fx_rpc('admin_config_set', '{"patch":{"dailyCap":50,"abc":1}}') -> 'errors') @> '["dailyCap phải là số nguyên từ 1 đến 20.","Không có thiết lập abc."]',
+                      'thiết lập: số ngoài khoảng, khoá lạ bị chặn, báo từng lỗi');
+SELECT fixture_assert((fx_rpc('admin_config_set', '{"patch":{"quietStart":"25:00","producers":{"x":true}}}') ->> 'code') = 'invalid_config', 'thiết lập: giờ sai, bộ sinh lạ bị chặn');
+SELECT fixture_assert((fx_rpc('admin_config_set', '{"patch":{"audience":"orgs"}}') ->> 'code') = 'invalid_config', 'thiết lập: nhóm orgs thiếu mã tổ chức bị chặn');
+SELECT fixture_assert((fx_rpc('admin_config_set', '{"patch":{"dailyCap":3,"producers":{"chu_de":false},"chatOrganizationIds":[5,"5",7]},"by":"staff:9"}') ->> 'changed') = 'true',
+                      'thiết lập: lưu được');
+SELECT fixture_assert((private.ai_core_config() ->> 'dailyCap') = '3' AND (private.ai_core_config() -> 'producers' ->> 'chu_de') = 'false'
+                      AND (private.ai_core_config() -> 'producers' ->> 'xem_ngay') = 'true' AND (private.ai_core_config() -> 'chatOrganizationIds') = '[5,7]'
+                      AND (private.ai_core_config() ->> 'mode') = 'shadow', 'thiết lập: gộp vào bản đang lưu, bỏ mã trùng, giữ khoá khác');
+SELECT fixture_assert((fx_rpc('admin_config_set', '{"patch":{"dailyCap":3}}') ->> 'changed') = 'false', 'thiết lập: không đổi thì không ghi');
+SELECT fixture_assert(jsonb_array_length(fx_rpc('admin_state', '{}') -> 'configHistory') = 1
+                      AND (fx_rpc('admin_state', '{}') -> 'configHistory' -> 0 ->> 'by') = 'staff:9'
+                      AND jsonb_array_length(fx_rpc('admin_state', '{}') -> 'configHistory' -> 0 -> 'changes') = 3, 'thiết lập: lịch sử ghi người sửa và từng khoá');
+UPDATE private.ai_core_state SET updated_at = now() - interval '30 days' WHERE key = 'giu:config_history';
+SELECT private.ai_core_tick(now());
+SELECT fixture_assert(jsonb_array_length(fx_rpc('admin_state', '{}') -> 'configHistory') = 1, 'thiết lập: lịch sử không bị job dọn');
+SELECT fixture_assert((SELECT bool_and(x ->> 'role' = 'xu_ly') FROM jsonb_array_elements(fx_rpc('admin_jobs', '{"role":"xu_ly"}') -> 'items') x)
+                      AND jsonb_array_length(fx_rpc('admin_jobs', '{"limit":2}') -> 'items') = 2, 'danh sách việc: lọc theo vai, giới hạn');
+SELECT fx_rpc('admin_jobs', '{"limit":1}') -> 'items' -> 0 AS first_job \gset
+SELECT fixture_assert(NOT EXISTS (SELECT 1 FROM jsonb_array_elements(fx_rpc('admin_jobs', jsonb_build_object('before', :'first_job'::jsonb -> 'id')) -> 'items') x
+                                   WHERE (x ->> 'id')::bigint >= (:'first_job'::jsonb ->> 'id')::bigint), 'danh sách việc: trang sau theo mã');
+SELECT fixture_assert((fx_rpc('admin_job', jsonb_build_object('id', (SELECT min(id) FROM private.ai_core_jobs WHERE role = 'xu_ly'))) -> 'job' -> 'payload') IS NOT NULL
+                      AND jsonb_typeof(fx_rpc('admin_job', jsonb_build_object('id', (SELECT min(id) FROM private.ai_core_jobs WHERE role = 'xu_ly'))) -> 'notices') = 'array',
+                      'chi tiết việc');
+SELECT fixture_assert((fx_rpc('admin_job', '{"id":"x"}') ->> 'code') = 'invalid_id' AND (fx_rpc('admin_job', '{"id":999999999}') ->> 'code') = 'not_found', 'chi tiết việc: mã sai');
+SELECT fixture_assert(jsonb_typeof(fx_rpc('admin_notices', '{}') -> 'items') = 'array'
+                      AND (SELECT bool_and(x ->> 'code' = 'K1') FROM jsonb_array_elements(fx_rpc('admin_notices', '{"code":"K1"}') -> 'items') x) IS NOT FALSE,
+                      'danh sách phiếu');
+SELECT fixture_assert((fx_rpc('admin_reports', '{"kind":"bai_hoc"}') -> 'items' -> 0 ->> 'status') = 'da_duyet', 'danh sách báo cáo theo loại');
+UPDATE private.ai_core_reports SET status = 'loi_bao', attempts = 5 WHERE id = (SELECT min(id) FROM private.ai_core_reports WHERE kind = 'bao_quan_tri');
+SELECT fixture_assert((fx_rpc('admin_alert_retry', jsonb_build_object('id', (SELECT min(id) FROM private.ai_core_reports WHERE kind = 'bao_quan_tri'))) ->> 'ok') = 'true',
+                      'báo Lark lỗi: gửi lại');
+SELECT fixture_assert((SELECT status = 'moi' AND attempts = 0 FROM private.ai_core_reports WHERE id = (SELECT min(id) FROM private.ai_core_reports WHERE kind = 'bao_quan_tri')),
+                      'báo Lark lỗi: về hàng gửi');
+SELECT fixture_assert(jsonb_array_length(fx_rpc('admin_topics', '{}') -> 'items') >= 1 AND jsonb_typeof(fx_rpc('admin_news', '{}') -> 'items') = 'array', 'chủ đề, tin');
+SELECT fixture_assert((fx_rpc('admin_topic', jsonb_build_object('id', (SELECT min(id) FROM private.ai_core_topics), 'isActive', false, 'scanNow', true)) ->> 'ok') = 'true',
+                      'chủ đề: tắt, quét ngay');
+SELECT fixture_assert((SELECT NOT is_active AND next_scan_at > now() - interval '1 minute' FROM private.ai_core_topics WHERE id = (SELECT min(id) FROM private.ai_core_topics))
+                      AND (fx_rpc('admin_topic', jsonb_build_object('id', (SELECT min(id) FROM private.ai_core_topics), 'scanEveryHours', 3)) ->> 'code') = 'invalid_input',
+                      'chủ đề: đã tắt, chặn chu kỳ sai');
+SELECT fixture_assert((fx_rpc('admin_staff_find', '{"q":"Thu Hà"}') -> 'items' -> 0 ->> 'staffId') = '1'
+                      AND (fx_rpc('admin_staff_find', '{"q":"Thu Hà"}') -> 'items' -> 0 ->> 'inAudience') = 'true'
+                      AND (fx_rpc('admin_staff_find', '{"q":"x"}') ->> 'code') = 'invalid_query'
+                      AND (fx_rpc('admin_staff_find', '{"q":"%_"}') ->> 'ok') = 'true', 'tìm khách');
+SELECT fixture_assert((fx_rpc('admin_customer', '{"staffId":1}') ->> 'ok') = 'true' AND (fx_rpc('admin_customer', '{"staffId":1}') ->> 'dailyCap') = '3'
+                      AND jsonb_typeof(fx_rpc('admin_customer', '{"staffId":1}') -> 'memory') = 'array'
+                      AND (fx_rpc('admin_customer', '{"staffId":1}') -> 'staff' ->> 'staffName') = 'Trần Thu Hà', 'theo khách: trí nhớ, việc, phiếu');
+SELECT fixture_assert((fx_rpc('admin_enqueue', '{"kind":"xem_ngay","staffId":2}') ->> 'code') = 'ngoai_nhom'
+                      AND (fx_rpc('admin_enqueue', '{"kind":"xem_ngay","staffId":1,"campaignId":607}') ->> 'code') = 'campaign_not_found'
+                      AND (fx_rpc('admin_enqueue', '{"kind":"xx"}') ->> 'code') = 'invalid_kind', 'giao việc thử: chặn khách ngoài nhóm, chiến dịch người khác');
+SELECT fx_rpc('admin_enqueue', '{"kind":"xem_ngay","staffId":1,"campaignId":601,"by":"staff:9"}') ->> 'jobId' AS tay_id \gset
+SELECT fixture_assert((SELECT role = 'xu_ly' AND campaign_id = 601 AND status = 'cho' AND payload ->> 'quanTri' = 'true' FROM private.ai_core_jobs WHERE id = :'tay_id'::bigint),
+                      'giao việc thử cho Bộ xử lý');
+SELECT fixture_assert((fx_rpc('admin_enqueue', '{"kind":"xem_ngay","staffId":1,"campaignId":601}') ->> 'code') = 'duplicate', 'giao việc thử: chặn bấm trùng trong một phút');
+SELECT fixture_assert((fx_rpc('admin_enqueue', '{"kind":"suc_khoe"}') ->> 'ok') = 'true', 'giao việc thử cho Điều hành');
+SELECT fixture_assert((fx_rpc('admin_job_drop', jsonb_build_object('id', :'tay_id'::bigint, 'by', 'staff:9')) ->> 'ok') = 'true', 'bỏ việc');
+SELECT fixture_assert((SELECT status = 'bo' AND note = 'quan_tri:staff:9' FROM private.ai_core_jobs WHERE id = :'tay_id'::bigint)
+                      AND (fx_rpc('admin_job_drop', jsonb_build_object('id', :'tay_id'::bigint)) ->> 'code') = 'not_open', 'bỏ việc: ghi người bỏ, bỏ lần hai bị chặn');
+SELECT fixture_assert((fx_rpc('admin_x', '{}') ->> 'code') = 'invalid_action', 'hành động quản trị lạ');
+SELECT fixture_assert(NOT has_function_privilege('anon', 'private.ai_core_admin(text,jsonb,jsonb,timestamptz)', 'EXECUTE')
+                      AND NOT has_function_privilege('authenticated', 'private.ai_core_config_patch(jsonb)', 'EXECUTE'), 'hàm quản trị không lộ quyền');
+SELECT fx_rpc('admin_config_set', '{"patch":{"mode":"off"}}');
+SELECT fixture_assert((fx_rpc('admin_enqueue', '{"kind":"suc_khoe"}') ->> 'code') = 'mode_off', 'tắt thì không giao việc thử');
 \echo 'PASS'
