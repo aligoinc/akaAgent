@@ -49,6 +49,9 @@ Ngay khi apply với mọi máy chạy engine Facebook: Desktop đọc code bloc
   - Chromium, chạy nguyên code block 2871 bản đang chạy và bản V736 trên trang nhóm giả dựng theo DOM thật: chữ đỏ tiếng Việt / tiếng Anh trong hộp, nút bấm được → bản mới báo chưa gửi sau 3,5 giây (bản cũ ném lỗi cùng lúc); nút `aria-disabled`, còn "Đang đăng", chữ chỉ ở ngoài hộp, hộp đóng → y như cũ. DOM thật yêu cầu 90: bản cũ ném lỗi, bản mới báo chưa gửi. 10/10.
 - `CHAT_REPO=… FB_DESKTOP_ONLY=V736 LC_ALL=C node scripts/engine-v2-facebook/desktop-fb-smoke.cjs`: bộ lập lịch Desktop thật + PostgreSQL 17, đăng nhóm kèm 2 nhóm chia sẻ, code block 2871 thật. Bản đang chạy tái hiện lỗi (data chính + 2 nhóm chia sẻ đóng "không rõ"); bản V736: cả 3 về hàng đợi, nhóm chia sẻ SYS01 không dòng lịch sử, lượt đăng nhóm 0, chiến dịch tạm dừng với câu FB02; nút `aria-disabled` / "Đang đăng" / nhánh hết giờ như cũ; FB49 và hộp đóng không đổi. 4/4.
 
+- Cùng 4 ca Desktop chạy trên cây mã của bản đã phát hành (08/12; 24 giờ qua 164 nhân viên dùng 11.3, 88 dùng 11.4): 11.3.0 (`81f6a203`) 4/4, 11.4.0 (`456206b9`) 4/4. Cách dựng: `git archive <commit> src packages package.json tsconfig*.json` vào một thư mục, chép `scripts/` và `migrations/` của nhánh này vào, nối `node_modules`, rồi chạy bộ kiểm trong thư mục đó (bộ kiểm dựng bộ lập lịch từ `src/` cạnh nó).
+- Chạy thử trên production trong một giao dịch rồi huỷ (08/12 11:02 VN): chốt chặn trước / sau đều qua, block ra md5 `26463824…`, dòng chính sách mới là dòng duy nhất nguồn `v736`, chính sách gộp FB02 ở đăng nhóm mọi pha chỉ đổi `target_effect` sang `requeue` (không tính lượt, tạm dừng chiến dịch giữ nguyên), FB02 ở kết bạn không lấy dòng mới. Đọc lại sau đó: block vẫn `9345a22b…`, không dòng nguồn `v736`, sổ chưa có V736.
+
 ## Theo dõi sau apply
 
 ```sql
