@@ -1,0 +1,30 @@
+{
+  "migration": "migration_v735_engine_facebook_group_post_frequency_english",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "Mở PR rồi apply (08/12/2026)",
+  "pr": "https://github.com/aligoinc/akaAgent/pull/952",
+  "applied_at_utc": "2026-12-08T03:05:30Z",
+  "applied_at_vn": "2026-12-08 10:05:30",
+  "ledger_version": "20261208030529",
+  "file_md5": "7a092f41f2c485b44ecb56aef638fc8b",
+  "ledger_statements_md5": "7a092f41f2c485b44ecb56aef638fc8b",
+  "method": "supabase db query --linked -f (file bọc bằng scripts/make-migration-ledger-apply.cjs, dòng sổ trong cùng giao dịch)",
+  "dry_run": "08/12 ~10:04 VN: thân migration trong giao dịch kết thúc ROLLBACK, XPath ra md5 dddb59c0…, sau đó production vẫn 8826e833…",
+  "before": {
+    "element_1823_xpath_md5": "8826e8339e483da28ba74ce958bfbef3",
+    "element_1823_updated_at": "2026-11-26T23:15:51.874757+00:00",
+    "element_1710_xpath_md5": "382348ec7df318f0305b9740997faa5d",
+    "block_2871_md5": "9345a22bb8817271980987dbc9225aaf"
+  },
+  "after": {
+    "element_1823_xpath_md5": "dddb59c074c390f10c88c8e33acbfe92",
+    "element_1823_updated_at": "2026-12-08T03:05:30.458143+00:00",
+    "element_1710_xpath_md5": "382348ec7df318f0305b9740997faa5d",
+    "block_2871_md5": "9345a22bb8817271980987dbc9225aaf"
+  },
+  "notes": [
+    "Chỉ dữ liệu, không DDL, không nạp lại schema PostgREST.",
+    "Desktop giữ element trong bộ nhớ: máy đang mở app nhận XPath mới ở lần mở app sau (hoặc khi app nạp lại element).",
+    "Không apply lại. Gỡ: migrations/rollback_v735_engine_facebook_group_post_frequency_english.sql."
+  ]
+}

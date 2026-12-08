@@ -1,5 +1,7 @@
 # V735: đăng nhóm, giới hạn tần suất bằng tiếng Anh ra FB02
 
+**Tình trạng:** đã apply akachat 10:05:30 VN 08/12/2026 (sổ `20261208030529`, md5 sổ = file `7a092f41…`, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v735/apply-receipt.json)); PR [#952](https://github.com/aligoinc/akaAgent/pull/952) vào `dev_3`.
+
 Câu 11890 của hộp thư lỗi (FB42 "Form đăng bài chưa đóng"), đo lại sau V703 ngày 08/12/2026. Anh bảo "Làm cả hai" (sửa câu tiếng Anh, xin ảnh tổ chức 1421 / 215).
 
 ## Lỗi
