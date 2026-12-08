@@ -1419,7 +1419,11 @@ $fn$;
 -- Lịch sử đổi thiết lập (khoá giu:config_history); dạng sai (sửa tay, hỏng) đọc như rỗng.
 CREATE FUNCTION private.ai_core_config_history()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
-  SELECT CASE WHEN jsonb_typeof(v -> 'items') = 'array' THEN v -> 'items' ELSE '[]'::jsonb END
+  -- Chỉ giữ mục đúng dạng (object có mảng changes); mục hỏng (sửa tay) bị bỏ ở lần đọc / ghi kế.
+  SELECT coalesce((SELECT jsonb_agg(e ORDER BY i)
+                      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v -> 'items') = 'array' THEN v -> 'items' ELSE '[]'::jsonb END)
+                           WITH ORDINALITY AS x(e, i)
+                     WHERE jsonb_typeof(e) = 'object' AND jsonb_typeof(e -> 'changes') = 'array'), '[]'::jsonb)
     FROM (SELECT private.ai_core_state_get('giu:config_history') AS v) t
 $fn$;
 
