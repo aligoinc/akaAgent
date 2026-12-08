@@ -5,9 +5,12 @@
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { read, utils } from 'xlsx'
 import {
-  LISTING_AI_MAX_IMAGES_PER_TURN, LISTING_AI_MAX_SOURCE_CHARS, LISTING_FIELDS, applyListingAiTurnResult, listingAnswerValue,
-  setListingFieldByAnswer, undoListingAiTurn,
-  type ListingAiImage, type ListingAiSource, type ListingAiTurnResult, type ListingPhoto, type ListingReviewItem, type ListingSite
+  LISTING_AI_MAX_IMAGES_PER_TURN, LISTING_AI_MAX_SOURCE_CHARS, LISTING_FIELDS, LISTING_LINK_MAX_PER_TURN, applyListingAiTurnResult,
+  extractListingLinks, listingAnswerValue, listingLinkRefusal, listingLinkSite, listingLinkSourceName, listingLinkSourceText, listingMessageWithoutLinks,
+  setListingFieldByAnswer,
+  undoListingAiTurn,
+  type ListingAiImage, type ListingAiSource, type ListingAiTurnResult, type ListingLinkImage, type ListingLinkReadResult, type ListingPhoto,
+  type ListingReviewItem, type ListingSite
 } from '../../../../shared/listingPost'
 import { callListingPost, ListingPostCallError } from './listingPostApi'
 import { newListingId, type ListingChatEntry, type ListingFormState } from './listingFormModel'
@@ -63,6 +66,16 @@ async function fileText(file: File): Promise<string> {
   }).filter(Boolean).join('\n\n')
 }
 
+/** Ảnh tải từ link (data URL) thành tệp như ảnh khách đính kèm: đi chung đường đọc AI + tải lên thư viện. */
+function linkImageFile(image: ListingLinkImage): File {
+  const [head, data] = image.dataUrl.split(',', 2)
+  const mime = (head.match(/^data:([^;]+);base64$/) || [])[1] || 'image/jpeg'
+  const binary = atob(data || '')
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return new File([bytes], image.name, { type: mime })
+}
+
 function fieldLabels(keys: string[]): string {
   return keys.map(key => LISTING_FIELDS[key as keyof typeof LISTING_FIELDS]?.label ?? key).join(', ')
 }
@@ -90,6 +103,8 @@ interface Options {
   /** Trang gửi cho AI (yêu cầu của trang). */
   getSites: () => ListingSite[]
   getIssues: () => Array<{ site: ListingSite; field: string; message: string }>
+  /** Tài khoản đã chọn theo trang: link của trang đó mở bằng hồ sơ của tài khoản (đã qua Cloudflare). */
+  getAccounts?: () => Partial<Record<ListingSite, number>>
 }
 
 export interface ListingAiTurnInput {
@@ -109,7 +124,7 @@ export interface ListingAiTurnOutcome {
   blocking: number
 }
 
-export function useListingAi({ formRef, setForm, getSites, getIssues }: Options) {
+export function useListingAi({ formRef, setForm, getSites, getIssues, getAccounts }: Options) {
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState('')
   const sequence = useRef(0)
@@ -123,6 +138,7 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
   const runTurn = useCallback(async (input: ListingAiTurnInput): Promise<ListingAiTurnOutcome> => {
     const id = ++sequence.current
     const images = input.attachments.filter(item => item.kind === 'image')
+    const links = input.extraSources ? [] : extractListingLinks(input.text)
     const files = input.attachments.filter(item => item.kind === 'file')
     if (input.showUser) pushChat({ role: 'user', text: input.text, attachments: input.attachments.map(item => item.name) })
     if (images.length > LISTING_AI_MAX_IMAGES_PER_TURN) {
@@ -144,6 +160,44 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
       setStage(input.attachments.length ? 'aka đang đọc dữ liệu…' : 'aka đang kiểm tin…')
       const sources: ListingAiSource[] = []
       let budget = LISTING_AI_MAX_SOURCE_CHARS
+      // Link trong tin nhắn: app mở trang, lấy chữ + ảnh của tin rồi gửi AI như dữ liệu khách gửi.
+      // Link không mở (Facebook / Zalo, máy nội bộ...) báo ngay, không tính vào số link mỗi lượt.
+      const readable = links.filter(url => {
+        const refusal = listingLinkRefusal(url)
+        if (refusal) pushChat({ role: 'aka', text: refusal, error: true })
+        return !refusal
+      })
+      if (readable.length > LISTING_LINK_MAX_PER_TURN) pushChat({ role: 'aka', text: `Mỗi lần aka mở tối đa ${LISTING_LINK_MAX_PER_TURN} link, các link sau bạn gửi lượt sau.`, error: true })
+      let linkImages = 0
+      const linksRead: Array<{ url: string; name: string }> = []
+      for (const url of readable.slice(0, LISTING_LINK_MAX_PER_TURN)) {
+        setStage('aka đang mở link…')
+        try {
+          const site = listingLinkSite(url)
+          const read = await callListingPost<ListingLinkReadResult>('read_link', { url, accountId: site ? getAccounts?.()[site] ?? null : null })
+          if (id !== sequence.current) return { status: 'cancelled', blocking: 0 }
+          const text = listingLinkSourceText(read).slice(0, Math.max(0, budget))
+          budget -= text.length
+          if (text) sources.push({ name: listingLinkSourceName(read), text })
+          linksRead.push({ url, name: listingLinkSourceName(read) })
+          const room = Math.max(0, LISTING_AI_MAX_IMAGES_PER_TURN - images.length)
+          // Tên ảnh không trùng giữa các link (tải lên thư viện ghép ảnh theo tên).
+          for (const image of read.images.slice(0, room)) {
+            const name = `Ảnh link ${++linkImages}.${(image.name.match(/\.(\w+)$/) || [])[1] || 'jpg'}`
+            images.push({ id: newListingId(), kind: 'image', name, file: linkImageFile({ ...image, name }) })
+          }
+          const left = read.skippedImages + Math.max(0, read.images.length - room)
+          if (left) pushChat({ role: 'aka', text: `${listingLinkSourceName(read)}: có ${left} ảnh aka chưa lấy được (lỗi tải, không phải ảnh JPEG / PNG / WebP, hoặc quá ${LISTING_AI_MAX_IMAGES_PER_TURN} ảnh mỗi lần gửi).` })
+        } catch (error) {
+          if (id !== sequence.current || (error instanceof ListingPostCallError && error.code === 'cancelled')) return { status: 'cancelled', blocking: 0 }
+          pushChat({ role: 'aka', text: error instanceof Error && error.message ? error.message : `Không đọc được link ${url.slice(0, 80)}.`, error: true })
+        }
+      }
+      // Tin nhắn chỉ có link mà không đọc được link nào: không gọi AI (không có gì để đọc), câu lỗi đã báo ở trên.
+      const rest = links.reduce((text, url) => text.split(url).join(' '), input.text).trim()
+      if (links.length && !rest && !sources.length && !images.length && !files.length) return { status: 'failed', blocking: 0 }
+      if (links.length) setStage('aka đang đọc dữ liệu…')
+      const message = listingMessageWithoutLinks(input.text.trim(), linksRead)
       for (const file of files) {
         try {
           const text = (await fileText(file.file)).trim().slice(0, Math.max(0, budget))
@@ -164,15 +218,15 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
       // Chờ các setForm vừa gọi (câu trả lời, mở khoá tiêu đề) được vẽ xong để formRef là bản mới nhất.
       await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
       const form = formRef.current
-      if (!input.extraSources && (input.text.trim() || sources.length)) {
-        lastSources.current = [...(input.text.trim() ? [{ name: 'Tin nhắn trước', text: input.text.trim() }] : []), ...sources]
+      if (!input.extraSources && (message || sources.length)) {
+        lastSources.current = [...(message ? [{ name: 'Tin nhắn trước', text: message }] : []), ...sources]
       }
       const result = await callListingPost<ListingAiTurnResult>('ai_turn', {
         draft: form.draft,
         sites: getSites(),
         photoCount: form.draft.photos.length,
         answered: form.answered.slice(-20),
-        message: input.text.trim(),
+        message,
         sources: [...(input.extraSources || []), ...sources],
         images: aiImages,
         issues: getIssues().slice(0, 40)
@@ -234,7 +288,7 @@ export function useListingAi({ formRef, setForm, getSites, getIssues }: Options)
         setStage('')
       }
     }
-  }, [formRef, getIssues, getSites, pushChat, setForm])
+  }, [formRef, getAccounts, getIssues, getSites, pushChat, setForm])
 
   /**
    * Khách trả lời một mục bằng nút: áp giá trị (nếu là giá trị ô), đóng mục, rồi aka kiểm lại (không đọc lại dữ liệu).

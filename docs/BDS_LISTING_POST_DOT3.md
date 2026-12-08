@@ -10,7 +10,7 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, Guland, Mua Bán, mã WP09 / WP10, 3 block Alonhadat,
   2 block Cafeland, 2 block Guland, 2 block Mua Bán). V740 nay 873 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
 - Desktop chưa build / phát hành. **Chưa đăng thật tin nào.**
-- Xong: Alonhadat, Cafeland, Guland, Mua Bán. Chưa làm: đọc link tin, theo dõi trạng thái duyệt.
+- Xong: Alonhadat, Cafeland, Guland, Mua Bán, đọc link tin trong AI nhập liệu (mục 9). Chưa làm: theo dõi trạng thái duyệt.
 - Dấu vết thử trên Mua Bán (tài khoản của anh): một tin thử (mã 71427674) tạo khi anh cho bấm "Tiếp tục" bước 1, đã **ẩn** (Mua Bán không có xoá
   tin); hai tên đường thử bị gửi lên danh bạ đường của Mua Bán khi script cũ bấm "Thêm tên đường" (một tên "Ngõ Thử AkaAgent 99" ở Hà Nội / Cầu
   Giấy, mã 117391, chưa duyệt; một lần ở Quận 7, không đọc được tên), app không xoá được, chờ Mua Bán bỏ khi duyệt. Script nay không bấm nút đó.
@@ -256,18 +256,26 @@ nội thất) là WP04 chưa gửi.
   tạo, nằm ở "Cần mua dịch vụ", chưa hiển thị" (hoặc "Muaban đòi thanh toán {N} đ; …"); WP04 "Muaban không có lựa chọn "{giá trị}" cho {Kiểu bất
   động sản | Giấy tờ pháp lý | Hướng cửa chính | Tình trạng nội thất}"; không thấy kết quả sau bước 2: "Muaban đã tạo tin {mã} nhưng chưa thấy trang
   báo kết quả (…)".
+- Đọc link (mục 9): "aka chưa đọc được link Facebook / Zalo / TikTok. Bạn chép nội dung tin rồi dán vào đây."; "aka chỉ mở link trang web công
+  khai."; "aka không mở link có kèm tên đăng nhập / mật khẩu."; "Mỗi lần aka mở tối đa 2 link, các link sau bạn gửi lượt sau."; "Trang đang đòi
+  xác minh (Cloudflare). Bạn mở link trong tab Trình duyệt của tài khoản trang đó, qua bước xác minh rồi gửi lại link."; "Trang báo lỗi {mã} khi
+  mở link."; "Không mở được link ({lỗi})."; "Không đọc được nội dung link trong 45 giây."; "Link không có nội dung tin để đọc."; "Trang chuyển sang
+  link aka không mở: {lý do}"; "{Link Batdongsan}: có {N} ảnh aka chưa lấy được (lỗi tải, không phải ảnh JPEG / PNG / WebP, hoặc quá 15 ảnh mỗi lần
+  gửi)."; khung AI: "Nhắn cho aka, dán nội dung hoặc link tin, ví dụ: đổi giá thành 8,9 tỷ", "Dán nội dung hoặc link tin, kéo thả ảnh nhà…", "Ảnh,
+  tệp và trang của link gửi cho aka sẽ được AI đọc.", dòng chờ "aka đang mở link…".
 
 ## 7. Kiểm thử
 
 | Lệnh | Kiểm |
 |---|---|
-| `node scripts/listing-post/logic-smoke.cjs` | 209 |
+| `node scripts/listing-post/logic-smoke.cjs` | 246: thêm tách link khỏi tin nhắn, trang của link, link không mở (Facebook / Zalo / máy nội bộ / kèm mật khẩu / file:), chữ gửi AI |
 | `node scripts/listing-post/runner-smoke.cjs` | 115: thêm Mua Bán (bán nhà, thuê căn hộ, giá thỏa thuận, thuê nhà / đất, bán đất, 4 kiểu ô sai, 8 kiểu dừng khi điền, 6 kiểu sau khi bấm), Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm), Guland (bán nhà, thiếu ô "Sửa riêng", thuê căn hộ, đất thiếu đường, văn phòng bán, 7 kiểu dừng khi điền, 3 kiểu sau khi bấm), luật `when` and / or |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 26 chính sách (6 trang), WP09 / WP10 |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 62: 6 bộ trường |
 | `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 38 (~9 phút): 14 ca Mua Bán trên trang giả 2 bước (bán nhà có tin đang nhập dở, đường không có trong danh sách (không gọi "Thêm tên đường"), giá thỏa thuận, thuê căn hộ Hà Nội, chưa đăng nhập, thiếu liên hệ, hết lượt Tin miễn phí, không tải được phường, ảnh lỗi, từ chối ở bước 1, không có Tin miễn phí, phí khác 0, từ chối ở bước 2, chuyển sang thanh toán); thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
 | `node scripts/listing-post/edit-smoke.cjs` | 14 |
-| `node scripts/listing-post/run-form-ui-smoke.cjs` | 8 nhóm: nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng) |
+| `node scripts/listing-post/run-form-ui-smoke.cjs` | 9 nhóm: nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng); nhóm 3b là đọc link (mở bằng tài khoản Website của trang, link Facebook / quá 2 link / link lỗi báo trong khung, chữ + ảnh link vào lượt AI, link đã đọc thay bằng tên nguồn trong tin nhắn, ảnh AI xếp để đăng tải lên thư viện, tin nhắn chỉ có link lỗi thì không gọi AI) |
+| `node scripts/listing-post/link-reader-electron-smoke.cjs [thư mục ra]` | 17 (~25 giây): bộ đọc thật trên trang giả 6 trang + trang thường (chữ đúng, bỏ phần ngoài tin, ảnh đúng của tin), trang Batdongsan không phải tin (chờ 6 giây rồi đọc cách chung), Cloudflare, 404, trang trống, trang tự chuyển sang máy nội bộ, trang mở cửa sổ mới / tải tệp, link Facebook / máy nội bộ (từ chối ngay), huỷ giữa chừng, ảnh lỗi / quá 6 MB / không phải ảnh / quá 10 ảnh, Referer của lượt tải ảnh, chọn hồ sơ theo tài khoản Website |
 
 ## 8. Chưa làm / chưa biết
 
@@ -295,3 +303,56 @@ nội thất) là WP04 chưa gửi.
   4. Đường không có trong danh sách của Mua Bán thì ghi kèm số nhà, không thêm tên đường mới; không tích "Hiển thị số nhà".
   5. Chỉ "Tin miễn phí" (10 ngày, tặng sau mỗi 30 ngày): hết lượt thì WP10 khoá tới hết ngày, tin giữ lại tới ngày có lượt mới.
 - Mua Bán để lại tin ở "Cần mua dịch vụ" khi bước 2 không chọn được "Tin miễn phí" (WP07): app chưa tự ẩn / mua dịch vụ, khách tự xử lý trên trang.
+
+## 9. Đọc link trong AI nhập liệu
+
+Phương án mục 3.5 "Đọc link". Anh giao "Làm tiếp đọc link" (08/12/2026).
+
+### 9a. Cách chạy
+
+- Khách dán link tin vào khung AI. Renderer ([useListingAi.ts](../src/renderer/src/components/ListingPost/useListingAi.ts)) tách link khỏi tin nhắn
+  (`extractListingLinks`), báo ngay link không mở (`listingLinkRefusal`: Facebook / Zalo / TikTok / Instagram / Messenger, máy trong mạng nội bộ,
+  link kèm tên đăng nhập, không phải http / https), mở tối đa 2 link mỗi lượt qua IPC `read_link` (link sau báo gửi lượt sau). Lượt `read_link`
+  mới huỷ lượt đang chạy.
+- Main ([listingLinkReader.ts](../src/main/services/listingLinkReader.ts)): cửa sổ ẩn riêng (sandbox, tắt tiếng, chặn cửa sổ mới / tải tệp, chặn
+  trang tự chuyển sang link không mở), hồ sơ là `persist:account_<id>` khi khách đã chọn tài khoản Website của đúng trang đó trong form và tài
+  khoản là của chính nhân viên (cookie đã qua Cloudflare), còn lại phiên tạm trong RAM `listing-link-read`. UA mặc định của Electron (UA giả bị
+  Cloudflare của Batdongsan giữ, xem CLAUDE.md). Không chờ `loadURL` xong (trang có quảng cáo treo), đọc trang 800 ms / lần qua
+  `mainFrame.executeJavaScript`, tối đa 45 giây.
+- Script trang ([listingLinkPage.ts](../src/main/services/listingLinkPage.ts)), cấu trúc đọc trên trang thật 08/12/2026:
+  - Mua Bán: `__NEXT_DATA__` `props.pageProps.classified` (danh mục, giá, địa chỉ, địa chỉ mới, thông số, mô tả HTML, ảnh `url` / `source_url`).
+  - Nhà Tốt: `__NEXT_DATA__` `props.initialState.adView.adInfo` (`ad`, `ad_params`; loại tin theo `ad.type`: `s` bán, `u` cho thuê; danh mục
+    của Nhà Tốt không ghi bán / thuê).
+  - Batdongsan: `h1.re__pr-title`, đường dẫn danh mục, khối đặc điểm, địa chỉ, mô tả; ảnh `file4…/resize/1275x717` và `crop/…` (bỏ ảnh chia sẻ
+    600x315).
+  - Alonhadat: `article.property` (bỏ form phản ánh, tin liên quan); ảnh `/files/properties/…/images/`.
+  - Cafeland: cột trái của `h1.head-title` (bỏ ghi chú, bản đồ, gợi ý tìm kiếm); ảnh `member-listings/images/`.
+  - Guland: `.dtl-col-lft` + `h1.dtl-tle`; ảnh tìm theo mã tin trong mã trang (`/images/posts/<mã>/detail/`), ảnh nạp chậm nên không đọc thẻ img.
+  - Trang khác (và trang của 6 trang mà không phải trang tin, chờ thêm 6 giây): `og:title`, `og:description`, chữ của `main` / `article` / body bỏ
+    menu, chân trang, quảng cáo; ảnh `og:image` + ảnh trong trang từ 400×250.
+  - Cloudflare (tiêu đề "Just a moment" / "Chờ một chút", khung Turnstile) thì chờ tiếp; hết 45 giây báo câu Cloudflare.
+- Ảnh: tải bằng phiên của cửa sổ đọc (`ses.fetch`), tối đa 10 ảnh mỗi link, mỗi ảnh ≤ 6 MB, tổng ≤ 30 MB, chỉ nhận JPEG / PNG / WebP theo byte đầu.
+  Referer như trình duyệt: ảnh cùng tên miền gửi cả đường dẫn trang, khác tên miền chỉ gửi tên miền trang (gửi cả đường dẫn thì Chromium huỷ lượt
+  tải: "Cancelling request … with invalid referrer"; lần thử đầu chỉ Alonhadat tải được ảnh vì ảnh cùng tên miền).
+- Renderer đưa chữ link thành một nguồn "Link {trang}" (trong ngân sách chữ chung 30.000), ảnh link thành ảnh đính kèm "Ảnh link N" (trong 15 ảnh
+  mỗi lượt), đi chung đường đọc AI + tải ảnh AI xếp "để đăng" lên thư viện. Link đã đọc được thay bằng "[Link {trang}]" trong tin nhắn gửi AI, và với
+  6 trang có bộ đọc riêng không gửi đường dẫn: trang giữ đường dẫn cũ khi người đăng sửa tin (thử thật: đường dẫn Batdongsan ghi "90m2", tin đã
+  sửa thành 80 m²), AI đọc đường dẫn thì hỏi lại diện tích. Trang khác vẫn gửi đường dẫn kèm câu "khác nội dung thì theo nội dung". Tin nhắn chỉ có
+  link mà không đọc được link nào thì không gọi AI.
+
+### 9b. Thử trên trang thật (08/12/2026, chỉ đọc trang công khai)
+
+- Bộ đọc thật (Electron, phiên tạm, không đăng nhập) trên một tin công khai của mỗi trang: đọc đủ chữ cả 6 trang trong 1–3 giây / link, không gặp
+  Cloudflare; ảnh: Batdongsan 5, Nhà Tốt 10, Mua Bán 1, Alonhadat 5, Cafeland 6, Guland 6 (sau khi sửa Referer). Trang tin tức (VnExpress) đọc
+  theo cách chung.
+- Một lượt AI thật (model 39, qua đường gọi của `live-ai-lib.cjs`, không ghi dữ liệu app) với chữ + ảnh của 3 link: Nhà Tốt điền 15 ô, Mua Bán 14 ô,
+  Batdongsan 17 ô (sau khi bỏ đường dẫn), tiêu đề / mô tả không có SĐT. AI không lấy ảnh nào để đăng: ảnh trên 6 trang đều có logo của trang
+  (Batdongsan, Chợ Tốt), đúng luật đang có (ảnh có logo / SĐT người khác không dùng); AI báo khách gửi ảnh gốc.
+
+### 9c. Chưa làm / chờ anh chốt
+
+- Ảnh tải từ link gần như luôn có logo của trang nên không dùng để đăng được; vẫn tải (tốn token đọc ảnh) vì có ảnh thông tin (lịch thanh toán,
+  mặt bằng) và trang khác có thể có ảnh sạch. Muốn bỏ tải ảnh của 6 trang thì anh chốt.
+- Link Facebook / Zalo chưa đọc (phương án để sau).
+- Link của trang yêu cầu đăng nhập mới xem (tin nháp, trang quản lý) chỉ đọc được khi khách chọn tài khoản Website của trang đó trong form.
+

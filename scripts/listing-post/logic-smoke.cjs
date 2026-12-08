@@ -305,6 +305,36 @@ try {
   // Khuôn AI không có ô union (Claude từ chối khuôn > 16 ô union).
   const unions = JSON.stringify([m.LISTING_READ_AI_SCHEMA, m.LISTING_COORDINATOR_AI_SCHEMA]).match(/"type":\[/g) || []
   eq(unions.length, 0)
+  // Đọc link (đợt 3): tách link khỏi tin nhắn, trang nào, link nào không mở, chữ gửi AI.
+  eq(m.extractListingLinks('xem giúp https://batdongsan.com.vn/ban-nha-q7-pr123. và (https://guland.vn/post/a-1) nhé https://batdongsan.com.vn/ban-nha-q7-pr123'),
+    ['https://batdongsan.com.vn/ban-nha-q7-pr123', 'https://guland.vn/post/a-1'])
+  eq(m.extractListingLinks('https://vi.wikipedia.org/wiki/Nhà_(định_hướng)'), ['https://vi.wikipedia.org/wiki/Nhà_(định_hướng)'], 'ngoặc trong link')
+  eq(m.extractListingLinks('không có link, chỉ batdongsan.com.vn'), [])
+  for (const [url, site] of [['https://batdongsan.com.vn/x', 'batdongsan'], ['https://www.nhatot.com/a/1.htm', 'nhatot'], ['https://xe.chotot.com/a', 'nhatot'],
+    ['https://muaban.net/bat-dong-san/a-id1', 'muaban'], ['https://alonhadat.com.vn/a.html', 'alonhadat'], ['https://nhadat.cafeland.vn/a.html', 'cafeland'],
+    ['https://guland.vn/post/a-1', 'guland'], ['https://batdongsan.com.vn.evil.com/x', null], ['https://example.com/', null], ['nope', null]]) {
+    eq(m.listingLinkSite(url), site, `trang của ${url}`)
+  }
+  eq(m.listingLinkRefusal('https://batdongsan.com.vn/x'), null)
+  eq(m.listingLinkRefusal('https://example.com/tin?id=1'), null)
+  ok(m.listingLinkRefusal('https://www.facebook.com/groups/1/posts/2').includes('Facebook'), 'link Facebook')
+  ok(m.listingLinkRefusal('https://zalo.me/g/abc').includes('Zalo'), 'link Zalo')
+  ok(m.listingLinkRefusal('https://m.me/abc').includes('Facebook'), 'link Messenger')
+  for (const url of ['http://localhost:3000/', 'http://127.0.0.1/', 'http://192.168.1.5/a', 'http://10.0.0.2/', 'http://172.20.1.1/', 'http://[::1]/',
+    'http://intranet/', 'http://may.local/', 'http://2130706433/']) eq(m.listingLinkRefusal(url), 'aka chỉ mở link trang web công khai.', url)
+  eq(m.listingLinkRefusal('https://user:pass@example.com/'), 'aka không mở link có kèm tên đăng nhập / mật khẩu.')
+  ok(m.listingLinkRefusal('file:///etc/hosts').startsWith('Link không hợp lệ'), 'file://')
+  ok(m.listingLinkRefusal('javascript:alert(1)').startsWith('Link không hợp lệ'), 'javascript:')
+  eq(m.listingLinkSourceName({ url: 'https://guland.vn/post/a-1', site: 'guland' }), 'Link Guland')
+  eq(m.listingLinkSourceName({ url: 'https://www.example.com/a', site: null }), 'Link example.com')
+  eq(m.listingLinkSourceText({ url: 'https://a.vn/x', site: null, title: 'Bán nhà', text: 'Giá 3 tỷ' }),
+    'Link (chữ trong đường dẫn có thể là tên cũ của tin, khác nội dung bên dưới thì theo nội dung): https://a.vn/x\nTiêu đề: Bán nhà\nGiá 3 tỷ')
+  eq(m.listingLinkSourceText({ url: 'https://batdongsan.com.vn/ban-nha-90m2-pr1', site: 'batdongsan', title: 'Nhà 80m2', text: 'Diện tích: 80 m²' }),
+    'Tiêu đề: Nhà 80m2\nDiện tích: 80 m²', 'trang có bộ đọc riêng: không gửi đường dẫn (tên cũ của tin)')
+  eq(m.listingLinkSourceText({ url: 'https://a.vn/x', site: null, title: '', text: 'x'.repeat(20000) }).length, m.LISTING_LINK_MAX_TEXT_CHARS, 'chữ một link có trần')
+  eq(m.listingMessageWithoutLinks('Đăng tin https://batdongsan.com.vn/a-90m2 và https://x.vn/1', [{ url: 'https://batdongsan.com.vn/a-90m2', name: 'Link Batdongsan' }]),
+    'Đăng tin [Link Batdongsan] và https://x.vn/1')
+  ok(m.LISTING_POST_IPC_ACTIONS.includes('read_link'), 'IPC read_link')
   console.log(`listing-post logic: ${checks} kiểm tra đạt`)
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })

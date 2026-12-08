@@ -1504,7 +1504,7 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
 // Kênh IPC của form Đăng tin BĐS và ngữ cảnh gửi AI
 
 export const LISTING_POST_IPC = 'listing-post:call'
-export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'group', 'update'] as const
+export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update'] as const
 export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
 export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
 
@@ -1626,6 +1626,87 @@ export interface ListingAiTurnResult {
 export const LISTING_AI_MAX_IMAGES_PER_CALL = 5
 export const LISTING_AI_MAX_IMAGES_PER_TURN = 15
 export const LISTING_AI_MAX_SOURCE_CHARS = 30_000
+
+// ---- Đọc link (AI nhập liệu, đợt 3): khách dán link tin, app mở trang trong cửa sổ ẩn rồi đưa chữ + ảnh của tin vào lượt AI như dữ liệu khách gửi.
+
+export const LISTING_LINK_MAX_PER_TURN = 2
+export const LISTING_LINK_MAX_IMAGES = 10
+/** Chữ của một link gửi cho AI (trong ngân sách chung LISTING_AI_MAX_SOURCE_CHARS). */
+export const LISTING_LINK_MAX_TEXT_CHARS = 12_000
+
+export interface ListingLinkReadRequest {
+  url: string
+  /** Tài khoản Website của trang (khách đã chọn trong form): mở bằng hồ sơ của tài khoản đó (đã qua Cloudflare). */
+  accountId?: number | null
+}
+export interface ListingLinkImage { name: string; dataUrl: string }
+export interface ListingLinkReadResult {
+  url: string
+  site: ListingSite | null
+  title: string
+  text: string
+  images: ListingLinkImage[]
+  /** Ảnh của tin không lấy được (lỗi tải, quá lớn, không phải PNG / JPEG / WebP, quá số ảnh). */
+  skippedImages: number
+}
+
+const LISTING_LINK_HOSTS: ReadonlyArray<[RegExp, ListingSite]> = [
+  [/(^|\.)batdongsan\.com\.vn$/, 'batdongsan'], [/(^|\.)(nhatot|chotot)\.com$/, 'nhatot'], [/(^|\.)muaban\.net$/, 'muaban'],
+  [/(^|\.)alonhadat\.com\.vn$/, 'alonhadat'], [/(^|\.)cafeland\.vn$/, 'cafeland'], [/(^|\.)guland\.vn$/, 'guland']
+]
+const LISTING_LINK_SOCIAL = /(^|\.)(facebook\.com|fb\.com|fb\.watch|m\.me|messenger\.com|instagram\.com|zalo\.me|zaloapp\.com|tiktok\.com)$/
+
+/** Các link trong tin khách nhắn (bỏ dấu câu dính cuối link), không trùng, theo thứ tự. */
+export function extractListingLinks(text: string): string[] {
+  const out: string[] = []
+  for (const raw of String(text || '').match(/https?:\/\/[^\s<>"'`]+/gi) || []) {
+    let url = raw.replace(/[.,;:!?)\]}>»"']+$/, '')
+    if (url.includes('(') && !url.includes(')') && raw.charAt(url.length) === ')') url += ')'
+    if (!out.includes(url)) out.push(url)
+  }
+  return out
+}
+
+/** Link thuộc trang nào trong 6 trang (null: trang khác). */
+export function listingLinkSite(url: string): ListingSite | null {
+  let host = ''
+  try { host = new URL(url).hostname.toLowerCase() } catch { return null }
+  return LISTING_LINK_HOSTS.find(([pattern]) => pattern.test(host))?.[1] ?? null
+}
+
+/** Lý do không mở link (null: mở được). Chỉ mở trang web công khai (http / https, không phải máy trong mạng nội bộ). */
+export function listingLinkRefusal(url: string): string | null {
+  let parsed: URL
+  try { parsed = new URL(url) } catch { return `Link không hợp lệ: ${url.slice(0, 120)}` }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return `Link không hợp lệ: ${url.slice(0, 120)}`
+  if (parsed.username || parsed.password) return 'aka không mở link có kèm tên đăng nhập / mật khẩu.'
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (LISTING_LINK_SOCIAL.test(host)) return 'aka chưa đọc được link Facebook / Zalo / TikTok. Bạn chép nội dung tin rồi dán vào đây.'
+  const privateHost = host === 'localhost' || /\.(localhost|local|internal|lan|home)$/.test(host) || !host.includes('.')
+    || /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host.includes(':')
+  if (privateHost) return 'aka chỉ mở link trang web công khai.'
+  return null
+}
+
+/** Tên nguồn của link trong lượt AI ("Link Batdongsan", "Link example.com"). */
+export function listingLinkSourceName(result: Pick<ListingLinkReadResult, 'url' | 'site'>): string {
+  if (result.site) return `Link ${LISTING_SITE_LABELS[result.site]}`
+  try { return `Link ${new URL(result.url).hostname.replace(/^www\./, '')}` } catch { return 'Link' }
+}
+
+/**
+ * Chữ của link gửi cho AI: tiêu đề và nội dung trang đọc được. Đường dẫn chỉ gửi với trang khác (6 trang có bộ đọc riêng đã có loại tin, danh mục):
+ * trang giữ đường dẫn cũ khi người đăng sửa tin (Batdongsan: đường dẫn "90m2", tin đã sửa thành 80m2), AI đọc cả đường dẫn thì hỏi lại số đã cũ.
+ */
+export function listingLinkSourceText(result: Pick<ListingLinkReadResult, 'url' | 'site' | 'title' | 'text'>): string {
+  return [result.site ? '' : `Link (chữ trong đường dẫn có thể là tên cũ của tin, khác nội dung bên dưới thì theo nội dung): ${result.url}`,
+    result.title ? `Tiêu đề: ${result.title}` : '', result.text].filter(Boolean).join('\n').slice(0, LISTING_LINK_MAX_TEXT_CHARS)
+}
+
+/** Tin nhắn gửi AI: link đã đọc được thay bằng tên nguồn (chữ trong đường dẫn có thể là tên cũ của tin, nội dung link đã gửi ở nguồn). */
+export function listingMessageWithoutLinks(text: string, read: ReadonlyArray<{ url: string; name: string }>): string {
+  return read.reduce((message, link) => message.split(link.url).join(`[${link.name}]`), text)
+}
 
 /** Yêu cầu của một trang gửi cho AI điều phối: ô tin gốc trang bắt buộc (theo tin hiện tại), độ dài tiêu đề / mô tả, số ảnh. */
 export function listingSiteRequirements(draft: ListingDraft, spec: ListingSiteSpec) {

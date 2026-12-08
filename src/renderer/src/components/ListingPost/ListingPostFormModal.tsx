@@ -139,7 +139,8 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
     return owned.length ? owned : [...readySites]
   }, [accountsBySite, readySites])
   const getIssues = useCallback(() => Object.values(issuesBySite).flatMap(list => (list || []).map(issue => ({ site: issue.site, field: issue.field, message: issue.message }))), [issuesBySite])
-  const ai = useListingAi({ formRef, setForm, getSites, getIssues })
+  const getAccounts = useCallback(() => Object.fromEntries(listingTargets(formRef.current).map(target => [target.site, target.accountId])) as Partial<Record<ListingSite, number>>, [])
+  const ai = useListingAi({ formRef, setForm, getSites, getIssues, getAccounts })
 
   // Mở form: đọc quyền + bộ trường; xem chiến dịch thì đọc tin gốc; thêm mới thì xem có nháp không.
   useEffect(() => {

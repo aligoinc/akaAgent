@@ -90,8 +90,8 @@ export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, 
       <div className="listing-ai-log" ref={logRef}>
         {!chat.length ? (
           <div className="listing-ai-empty">
-            <p>Dán nội dung tin, kéo thả ảnh nhà, ảnh chụp tin nhắn / sổ, hoặc tệp Excel vào đây.</p>
-            <p className="listing-muted">Ảnh và tệp gửi cho aka sẽ được AI đọc.</p>
+            <p>Dán nội dung hoặc link tin, kéo thả ảnh nhà, ảnh chụp tin nhắn / sổ, hoặc tệp Excel vào đây.</p>
+            <p className="listing-muted">Ảnh, tệp và trang của link gửi cho aka sẽ được AI đọc.</p>
           </div>
         ) : chat.map(entry => (
           <div key={entry.id} className={`listing-ai-msg is-${entry.role}${entry.error ? ' is-error' : ''}${entry.undone ? ' is-undone' : ''}`}>
@@ -151,7 +151,7 @@ export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, 
             className="listing-input listing-ai-input"
             rows={3}
             value={text}
-            placeholder="Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ"
+            placeholder="Nhắn cho aka, dán nội dung hoặc link tin, ví dụ: đổi giá thành 8,9 tỷ"
             onChange={event => setText(event.target.value)}
             onPaste={onPaste}
             onKeyDown={event => {

@@ -15,6 +15,7 @@ const photo = (id, name) => ({ id, name, cloudUrl: PNG_URL, localPath: null, sou
 const DESCRIPTION = 'Nhà hẻm xe hơi rộng 6 m, kết cấu 1 trệt 2 lầu, 4 phòng ngủ, gần chợ và trường học, sổ hồng riêng chính chủ.'
 const TITLE = 'Bán nhà hẻm xe hơi 62 m² quận 7, sổ hồng riêng'
 const READY = { read: null, coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }
+const COMPOSER = 'Nhắn cho aka, dán nội dung hoặc link tin, ví dụ: đổi giá thành 8,9 tỷ'
 
 async function launch() {
   const executablePath = process.env.LISTING_UI_CHROMIUM
@@ -137,7 +138,7 @@ async function main() {
         status: 'need_info'
       }
     }, READY)
-    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill('Bán nhà hẻm 62m2 giá 8,5 tỷ')
+    await page.getByPlaceholder(COMPOSER).fill('Bán nhà hẻm 62m2 giá 8,5 tỷ')
     await page.locator('.listing-ai-composer input[type=file]').setInputFiles([1, 2, 3].map(i => ({ name: `anh-${i}.png`, mimeType: 'image/png', buffer: PNG })))
     await page.getByRole('button', { name: 'Gửi' }).click()
     await page.getByText(/^Đã điền 6 ô/).waitFor()
@@ -177,7 +178,7 @@ async function main() {
     await fill('price', '8,5 tỷ')
     await queueAi({ read: { facts: [{ field: 'price', value: '8,9 tỷ', source: 'Tin nhắn', quote: 'giá 8,9 tỷ' }], images: [], notListing: false },
       coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }, READY)
-    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill('giá 8,9 tỷ')
+    await page.getByPlaceholder(COMPOSER).fill('giá 8,9 tỷ')
     await page.getByRole('button', { name: 'Gửi' }).click()
     await page.getByText('Giá: bạn nhập 8,5 tỷ, dữ liệu gửi sau ghi 8,9 tỷ.').waitFor()
     assert.equal(await inputValue('price'), '8,5 tỷ', 'aka không đè ô khách nhập')
@@ -191,7 +192,7 @@ async function main() {
     await fill('street', 'Nguyễn Thị Thập')
     await queueAi({ read: null, coordinator: { updates: [], title: '', description: '',
       items: [{ kind: 'suspect', field: 'street', question: 'Đường Nguyễn Thị Thập có đúng không?', options: [], blocking: true }], status: 'need_info' } }, READY)
-    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill('kiểm lại giúp')
+    await page.getByPlaceholder(COMPOSER).fill('kiểm lại giúp')
     await page.getByRole('button', { name: 'Gửi' }).click()
     await page.getByText('Đường Nguyễn Thị Thập có đúng không?').waitFor()
     await page.locator('.listing-ai-item').getByRole('button', { name: 'Giữ như hiện tại' }).click()
@@ -203,13 +204,57 @@ async function main() {
     await queueAi({ read: { facts: [], images: [], notListing: false }, coordinator: { updates: [], title: '', description: '',
       items: [{ kind: 'need_more', field: '', question: 'Tin có 2 căn, bạn đăng căn nào?', options: ['Căn 1: Nhà hẻm Bùi Đình Túy', 'Căn 2: Căn hộ Saigon Pearl'], blocking: true }],
       status: 'need_info' } }, READY)
-    await page.getByPlaceholder('Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ').fill(twoHomes)
+    await page.getByPlaceholder(COMPOSER).fill(twoHomes)
     await page.getByRole('button', { name: 'Gửi' }).click()
     await page.locator('.listing-ai-item').getByRole('button', { name: 'Căn 2: Căn hộ Saigon Pearl' }).click()
     await page.waitForFunction(() => window.listingSmoke.state.calls.filter(c => c.args[0] === 'ai_turn').length === 6 && !document.querySelector('.listing-ai-msg.is-busy'))
     const reread = (await calls('ai_turn')).at(-1)
     assert.equal(reread.message, 'Căn 2: Căn hộ Saigon Pearl', 'gửi lựa chọn làm lời nhắn')
     assert.deepEqual(reread.sources, [{ name: 'Tin nhắn trước', text: twoHomes }], 'đọc lại chữ lượt trước')
+    cases++
+
+    // 3b. Link trong tin nhắn: mở link (tài khoản Website của trang đó), chữ + ảnh của link vào lượt AI; link Facebook / quá 2 link / link lỗi báo trong khung chat.
+    await smoke(() => { const s = window.listingSmoke.state; s.calls = []; s.uploads = [] })
+    await open()
+    await pickAccount('batdongsan', 21)
+    const linkPhoto = { name: 'Ảnh 1.png', dataUrl: PNG_URL }
+    await setState({ linkQueue: [
+      { site: 'batdongsan', title: 'Bán nhà hẻm xe hơi Q7', text: 'Danh mục: Bán / Nhà riêng\nMức giá: 8,5 tỷ\nDiện tích: 62 m²', images: [linkPhoto, { ...linkPhoto, name: 'Ảnh 2.png' }], skippedImages: 1 },
+      { fail: 'Trang báo lỗi 404 khi mở link.' }
+    ] })
+    await queueAi({ read: { facts: [{ field: 'price', value: '8,5 tỷ', source: 'Link Batdongsan', quote: 'Mức giá: 8,5 tỷ' }],
+      images: [{ index: 1, kind: 'photo', note: '' }, { index: 2, kind: 'info', note: '' }], notListing: false },
+      coordinator: { updates: [{ field: 'price', value: '8,5 tỷ', source: 'Link Batdongsan' }], title: '', description: '', items: [], status: 'ready' } }, READY)
+    const bdsLink = 'https://batdongsan.com.vn/ban-nha-rieng-q7-pr45678901'
+    await page.getByPlaceholder(COMPOSER).fill(`Đăng giúp tin này ${bdsLink}, ảnh ở https://www.facebook.com/abc và https://het.example.vn/tin-1 , https://khac.example.vn/3`)
+    await page.getByRole('button', { name: 'Gửi' }).click()
+    await page.getByText(/^Đã điền \d+ ô/).waitFor()
+    assert.deepEqual(await calls('read_link'), [{ url: bdsLink, accountId: 21 }, { url: 'https://het.example.vn/tin-1', accountId: null }],
+      'mở 2 link đầu được phép (bỏ link Facebook), link Batdongsan mở bằng tài khoản 21')
+    const chatText = await page.locator('.listing-ai-log').innerText()
+    for (const line of ['Mỗi lần aka mở tối đa 2 link, các link sau bạn gửi lượt sau.', 'aka chưa đọc được link Facebook / Zalo / TikTok. Bạn chép nội dung tin rồi dán vào đây.',
+      'Link Batdongsan: có 1 ảnh aka chưa lấy được', 'Trang báo lỗi 404 khi mở link.']) assert.ok(chatText.includes(line), `khung chat thiếu: ${line}\n${chatText}`)
+    const [linkTurn] = await calls('ai_turn')
+    assert.deepEqual(linkTurn.sources.map(source => source.name), ['Link Batdongsan'])
+    assert.equal(linkTurn.sources[0].text, 'Tiêu đề: Bán nhà hẻm xe hơi Q7\nDanh mục: Bán / Nhà riêng\nMức giá: 8,5 tỷ\nDiện tích: 62 m²')
+    assert.equal(linkTurn.message, 'Đăng giúp tin này [Link Batdongsan], ảnh ở https://www.facebook.com/abc và https://het.example.vn/tin-1 , https://khac.example.vn/3',
+      'link đã đọc thay bằng tên nguồn (AI không đọc chữ trong đường dẫn)')
+    assert.equal(linkTurn.images.length, 2, 'ảnh của link gửi AI như ảnh khách gửi')
+    assert.deepEqual(linkTurn.images.map(image => image.name), ['Ảnh link 1.png', 'Ảnh link 2.png'])
+    assert.equal(await inputValue('price'), '8,5 tỷ')
+    assert.equal(await field('price').locator('.listing-field-source').innerText(), 'aka điền · Link Batdongsan')
+    await page.waitForFunction(() => document.querySelectorAll('.listing-photo img').length === 1)
+    assert.deepEqual(await smoke(() => window.listingSmoke.state.uploads), [['Ảnh link 1.png']], 'ảnh link AI xếp để đăng: tải lên thư viện')
+    await shot('03b-doc-link')
+    // Tin nhắn chỉ có link mà không đọc được: không gọi AI.
+    await page.waitForFunction(() => !document.querySelector('.listing-ai-msg.is-busy'))
+    const turnsBefore = (await calls('ai_turn')).length
+    await setState({ linkQueue: [{ fail: 'Trang đang đòi xác minh (Cloudflare). Bạn mở link trong tab Trình duyệt của tài khoản trang đó, qua bước xác minh rồi gửi lại link.' }] })
+    await page.getByPlaceholder(COMPOSER).fill('https://batdongsan.com.vn/ban-dat-pr1')
+    await page.getByRole('button', { name: 'Gửi' }).click()
+    await page.getByText('Trang đang đòi xác minh (Cloudflare).', { exact: false }).waitFor()
+    await page.waitForFunction(() => !document.querySelector('.listing-ai-msg.is-busy'))
+    assert.equal((await calls('ai_turn')).length, turnsBefore, 'chỉ có link lỗi: không gọi lượt AI')
     cases++
 
     // 4. Lưu hỏng: bấm Lưu lại khi tin chưa đổi dùng lại mã lần lưu; đổi tin rồi lưu thì mã mới.

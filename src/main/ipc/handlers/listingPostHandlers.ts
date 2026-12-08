@@ -1,6 +1,6 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import {
-  LISTING_POST_IPC, isListingPostIpcAction, type ListingAiTurnRequest, type ListingPostAccess, type ListingPostIpcResult, type ListingSaveRequest,
+  LISTING_POST_IPC, isListingPostIpcAction, type ListingAiTurnRequest, type ListingLinkReadRequest, type ListingPostAccess, type ListingPostIpcResult, type ListingSaveRequest,
   type ListingUpdateRequest
 } from '../../../shared/listingPost'
 import { getCurrentUser } from '../../data/currentUser'
@@ -9,16 +9,20 @@ import {
 } from '../../data/repositories/listingPostRepository'
 import { ListingSaveError, getListingGroup, saveListingPost, updateListingPost } from '../../services/listingPostService'
 import { ListingAiError, runListingAiTurn } from '../../services/listingPostAiService'
+import { ListingLinkError, readListingLink } from '../../services/listingLinkReader'
 import { registerListingCaptchaPrompt } from '../../services/listingCaptchaPrompt'
 
 /** Lượt AI đang chạy của cửa sổ: lượt mới huỷ lượt cũ (khách gửi tiếp khi aka đang đọc). */
 let aiTurn: AbortController | null = null
+/** Link đang đọc: lượt gửi mới huỷ lượt đọc cũ. */
+let linkRead: AbortController | null = null
 const MAX_PAYLOAD_CHARS = 40_000_000
 
 function failure(error: unknown, action: string): ListingPostIpcResult {
   if (error instanceof ListingPostError) return { ok: false, code: error.code, message: error.message }
   if (error instanceof ListingSaveError) return { ok: false, code: 'invalid', message: error.message }
   if (error instanceof ListingAiError) return { ok: false, code: 'ai_unavailable', message: error.message }
+  if (error instanceof ListingLinkError) return { ok: false, code: 'link_unreadable', message: error.message }
   if (error instanceof Error && error.name === 'AbortError') return { ok: false, code: 'cancelled', message: 'Đã huỷ.' }
   console.warn(`[listing-post] ${action} thất bại:`, error instanceof Error ? error.message : error)
   return { ok: false, code: 'unavailable', message: error instanceof Error && error.message ? error.message : 'Không thực hiện được. Vui lòng thử lại.' }
@@ -54,6 +58,17 @@ export function registerListingPostHandlers(mainWindow: BrowserWindow): void {
         case 'save': return { ok: true, data: await saveListingPost(body as unknown as ListingSaveRequest) }
         case 'group': return { ok: true, data: await getListingGroup(Math.floor(Number(body.campaignId))) }
         case 'update': return { ok: true, data: await updateListingPost(body as unknown as ListingUpdateRequest) }
+        case 'read_link': {
+          if (user.webPostEnabled !== true) return { ok: false, code: 'forbidden', message: 'Tính năng này chưa được kích hoạt hoặc đã hết hạn.' }
+          linkRead?.abort()
+          const controller = new AbortController()
+          linkRead = controller
+          try {
+            return { ok: true, data: await readListingLink(body as unknown as ListingLinkReadRequest, controller.signal) }
+          } finally {
+            if (linkRead === controller) linkRead = null
+          }
+        }
         case 'ai_turn': {
           aiTurn?.abort()
           const controller = new AbortController()

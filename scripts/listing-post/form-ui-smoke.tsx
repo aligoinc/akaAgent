@@ -19,7 +19,7 @@ const accounts = [
 
 const state: any = {
   calls: [], errors: [], alerts: [], confirms: [], closed: 0, saved: 0,
-  latestDraft: null as any, stored: null as any, aiQueue: [] as any[], saveFailures: 0, uploads: [] as any[],
+  latestDraft: null as any, stored: null as any, aiQueue: [] as any[], linkQueue: [] as any[], saveFailures: 0, uploads: [] as any[],
   group: null as any, updateResult: null as any,
   captchaListener: null as any, captchaCloseListener: null as any, captchaAnswers: [] as any[]
 }
@@ -46,6 +46,12 @@ const fail = (code: string, message: string) => ({ ok: false, code, message })
     if (action === 'draft_save') return ok({ id: payload.id || 'draft-1', updatedAt: '2026-12-08T03:00:00.000Z' })
     if (action === 'draft_delete') return ok(null)
     if (action === 'get') return ok(state.stored)
+    if (action === 'read_link') {
+      const next = state.linkQueue.shift()
+      if (!next) return fail('link_unreadable', 'Không đọc được nội dung link trong 45 giây.')
+      if (next.fail) return fail('link_unreadable', next.fail)
+      return ok({ url: payload.url, ...next })
+    }
     if (action === 'ai_turn') {
       const next = state.aiQueue.shift()
       if (!next) return ok({ read: null, coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } })
