@@ -764,10 +764,10 @@ BEGIN
 END
 $fn$;
 
--- Số trong chữ (bỏ dấu chấm / phẩy ngăn cách).
+-- Số trong chữ (bỏ dấu chấm / phẩy ngăn cách và số 0 đứng đầu: "03:55" và "3:55", "09/12" và "9/12" là cùng số).
 CREATE FUNCTION private.ai_core_numbers(p text)
 RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $fn$
-  SELECT coalesce(array_agg(DISTINCT regexp_replace(m[1], '[.,]', '', 'g')), '{}'::text[])
+  SELECT coalesce(array_agg(DISTINCT coalesce(nullif(ltrim(regexp_replace(m[1], '[.,]', '', 'g'), '0'), ''), '0')), '{}'::text[])
     FROM regexp_matches(coalesce(p, ''), '([0-9]+(?:[.,][0-9]+)*)', 'g') AS m
 $fn$;
 

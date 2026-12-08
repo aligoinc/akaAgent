@@ -131,6 +131,8 @@ SELECT fixture_assert((fx_rpc('chat_waiting', :'j'::jsonb) ->> 'code') = 'akacha
 \echo '== kiểm phiếu'
 SELECT fixture_assert((fx_rpc('notice_check', :'j'::jsonb || '{"notice":{"code":"K1","title":"Chiến dịch dừng 3 lần","body":"Chiến dịch \"Chăm khách tháng 11\" bị dừng.","evidence":["Dừng lúc 09:12"],"campaignId":601}}')
                        -> 'errors') @> '[{"code":"number_without_evidence"}]', 'số không có trong bằng chứng bị chặn (tên trong ngoặc kép được bỏ qua)');
+SELECT fixture_assert(NOT ((fx_rpc('notice_check', :'j'::jsonb || '{"notice":{"code":"K1","title":"Chiến dịch dừng từ sáng","body":"App tắt từ 3:55 ngày 9/12, chiến dịch chưa chạy.","evidence":["App tắt lúc 03:55 ngày 09/12"],"campaignId":601}}')
+                       -> 'errors') @> '[{"code":"number_without_evidence"}]'), 'số 0 đứng đầu không làm lệch bằng chứng (3:55 = 03:55, 9/12 = 09/12)');
 SELECT fixture_assert((fx_rpc('notice_check', :'j'::jsonb || '{"notice":{"code":"K1","title":"Gửi lỗi","body":"Người nhận 0912 345 678 chặn tin (Z122).","evidence":["Z122"],"campaignId":601}}')
                        -> 'errors') @> '[{"code":"recipient_data"},{"code":"internal_code"}]', 'SĐT người nhận và mã nội bộ bị chặn');
 SELECT fixture_assert((fx_rpc('notice_check', :'j'::jsonb || '{"notice":{"code":"K1","title":"Chiến dịch dừng","body":"Chiến dịch của bạn đang dừng.","evidence":["x"],"campaignId":607}}')
