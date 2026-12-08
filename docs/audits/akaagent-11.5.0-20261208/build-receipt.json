@@ -1,0 +1,208 @@
+{
+ "markers_prev_files_missing": [
+  "dist/build-10.0.0-work/markers-new.json",
+  "dist/build-10.1.0-work/markers-new.json",
+  "dist/build-10.2.0-work/markers-new.json",
+  "dist/build-10.3.0-work/markers-new.json",
+  "dist/build-10.4.0-work/markers-new.json",
+  "dist/build-10.5.0-work/markers-new.json",
+  "dist/build-10.6.0-work/markers-new.json",
+  "dist/build-10.7.0-work/markers-new.json",
+  "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+  "dist/build-10.8.0-work/markers-new.json",
+  "dist/build-10.9.0-work/markers-new.json",
+  "dist/build-11.0.0-work/markers-new.json",
+  "dist/build-11.1.0-work/markers-new.json",
+  "dist/build-11.2.0-work/markers-new.json",
+  "dist/build-11.3.0-work/markers-new.json"
+ ],
+ "markers_prev_checked": 30,
+ "version": "11.5.0",
+ "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.5.0",
+ "source_branch": "codex/release-11.5.0",
+ "source_commit": "ae3d1cd50f6d285559a88948db4cd1347560d126",
+ "source_base_commit": "9b7cbe56efd063cc9b5bff003077baa5e21f3dd8",
+ "version_overlay": [
+  "package.json",
+  "package-lock.json",
+  "version.txt"
+ ],
+ "version_note": "Commit đổi version ae3d1cd5 trên nhánh codex/release-11.5.0 (nền dev_3 9b7cbe56 sau #958).",
+ "worktree_used": true,
+ "verified_at": "2026-12-08T15:12:39.196Z",
+ "source_inputs_verified": 2524,
+ "checks": {
+  "typecheck_node": "passed",
+  "typecheck_renderer": "passed",
+  "packaged_output_parity": "passed",
+  "desktop_secret_absence": "passed",
+  "source_markers": "passed",
+  "existing_installers_preserved": 7,
+  "host_native_restored": true
+ },
+ "artifacts": [
+  {
+   "id": "win",
+   "platform": "Windows x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.5.0/dist/akaAgent-Setup-11.5.0.exe",
+   "version": "11.5.0",
+   "resource_version": "11.5.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 627,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 53,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "pe_versions": {
+    "installer": {
+     "version": "11.5.0",
+     "file_version_ms": 720901,
+     "string_file_version": [
+      "11.5.0"
+     ],
+     "string_product_version": [
+      "11.5.0"
+     ],
+     "machine": "14c",
+     "authenticode_present": false
+    },
+    "app": {
+     "version": "11.5.0",
+     "file_version_ms": 720901,
+     "string_file_version": [
+      "11.5.0"
+     ],
+     "string_product_version": [
+      "11.5.0.0"
+     ],
+     "machine": "8664",
+     "authenticode_present": false
+    }
+   },
+   "installer_payload_parity": true,
+   "bytes": 153903666,
+   "sha256": "9f590cae0ad2e03464b08dadadf6fec971cce00bb031833e773b68a2eb8620ff",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.5.0/akaAgent-Setup-11.5.0.exe"
+  },
+  {
+   "id": "arm",
+   "platform": "macOS ARM64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.5.0/dist/akaAgent.dmg",
+   "version": "11.5.0",
+   "resource_version": "11.5.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 53,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "arm64",
+    "bundle_short_version": "11.5.0",
+    "bundle_version": "11.5.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 183439159,
+   "sha256": "411e2bba3038f3fd1f47e2ab1f141bdff28c6551e60f27d2fd870ae7bbe80c86",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.5.0/akaAgent.dmg"
+  },
+  {
+   "id": "intel",
+   "platform": "macOS Intel x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.5.0/dist/akaAgentIntel.dmg",
+   "version": "11.5.0",
+   "resource_version": "11.5.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 53,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "x86_64",
+    "bundle_short_version": "11.5.0",
+    "bundle_version": "11.5.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 190626651,
+   "sha256": "f690b570d202e4f0d4a5e7e86cc1c368c5c8553f3dbfa583a1572ad4c3320427",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.5.0/akaAgentIntel.dmg"
+  }
+ ],
+ "uploaded": true,
+ "published": {
+  "desktop": "Anh tải lên 22:16–22:17 VN 08/12: feed Windows, Mac, Mac Intel trả 11.5.0, ba bộ cài trên feed cùng số byte bản build.",
+  "app_server": "VPS khởi động lại App Server 22:16 VN (recover_server_zalo_running_state), nạp phiên 22:17–22:19 (claim_account_operation), 0 lỗi 5xx; chưa xem version.txt trên VPS."
+ },
+ "database_changed": false,
+ "app_server_built": true,
+ "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.5.0-work",
+ "release_checks": {
+  "command": "node scripts/release-checks/run.cjs --base 456206b9",
+  "minutes": 15.1,
+  "passed": 203,
+  "known_failures": 4,
+  "failures_explained_after_run": 10,
+  "skipped_unchanged": 21,
+  "skipped_missing_data": 3,
+  "explained": {
+   "post-bump-fixes-smoke": "Như 11.4.0: bản chép patched-post-bump so chữ lời gọi isAtOrAfterDailyDrainTime(nextSchedule) mà #913 đổi tham số.",
+   "result-actions-ui-smoke": "Như 11.4.0: bản giả xlsx của bài kiểm thiếu SSF mà #912 import.",
+   "sheet-sync-rows-smoke": "Như 11.4.0: core.generated.js của Edge đồng bộ Google Sheet chưa sinh lại sau #912; không thuộc bộ cài.",
+   "schedule-fixes-sim": "Như 11.4.0: đúng 2 ca oracle≠engine (monthly / weekly, làm mới data, bỏ tích hôm sau tiếp tục).",
+   "repeat-v561-smoke": "Chạy lúc 22:28 VN: bài có nhánh theo giờ coi từ 22:00 VN là quá giờ (đã ghi ở build 10.2.0), sai trong 22:00–22:59.",
+   "repeat-v561-with-v585-smoke": "Như repeat-v561-smoke.",
+   "campaign-schedule-ai-ui-smoke": "Bài kiểm cũ chưa theo #950: dựng riêng form sửa, bản giả getCampaignConfig trả null và không có hộp Lưu thay đổi nên form đứng ở bước chuẩn bị. Đạt ở b7319aa4 (ngay trước #950), hỏng từ 37d1a36c.",
+   "web-scan-form-ui-smoke": "Như campaign-schedule-ai-ui-smoke (ca 9: sửa rồi bấm Lưu).",
+   "next-day-start-ui-smoke": "Như campaign-schedule-ai-ui-smoke (ca 4: sửa rồi bấm Lưu; dò lúc quá hạn: lời gọi duy nhất là getCampaignConfig(7), form ở Đang chuẩn bị 1%).",
+   "schedule-end-ui-fuzz": "Như campaign-schedule-ai-ui-smoke: mỗi ca sửa chờ 15 giây nên quá 4 phút (exit 124)."
+  },
+  "pr_specific_checks_run_separately": {
+   "campaign-edit-flow-smoke (#950)": "đạt (WebApp f35e5d72 đặt cạnh repo)",
+   "run-campaign-edit-ui-smoke (#950)": "đạt (menu thật, xem / sửa, lưu không đổi, tạm dừng lúc lưu với một hộp thoại, chỉ ghi ô đã đổi)",
+   "campaign-pause-marker-v733-smoke (#950)": "8 đạt, 0 hỏng",
+   "ai-chat guide_contract_smoke (#949)": "đạt"
+  },
+  "followup_pr_959": "Sau build: #959 (merge dev_3 23:11 VN 08/12/2026, 555367c2) sửa bản giả của 4 bài form cũ theo luồng lưu #950, thêm campaign-edit-flow-smoke / campaign-edit-ui-smoke / campaign-pause-marker-v733-smoke vào checks.cjs; chạy lại cả 8 đạt. Khi sửa tìm ra form Desktop không ghi ngày kết thúc mặc định (hôm nay + 7) khi sửa chiến dịch tuần / tháng cũ chưa có ngày kết thúc; sửa cùng #959, chưa có trong bộ cài 11.5.0."
+ },
+ "app_server": {
+  "file": "dist-server/akaAgent-Zalo-Server-Internal-Setup-11.5.0.exe",
+  "bytes": 140717844,
+  "sha256": "b06e649527346096fdf92bd764e4c922c6a0d7bf98f40337dd80acb69181b56b",
+  "private_dir": "dist-server/private/2026-12-08T15-10-20-956Z (worktree release-11.5.0)",
+  "graph_files": 289,
+  "changed_since_server_1140": [
+   "packages/campaign-engine/src/runUnit.ts",
+   "src/main/services/campaignScheduler.ts",
+   "src/shared/campaignConfigSave.ts"
+  ]
+ }
+}
