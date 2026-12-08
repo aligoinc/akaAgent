@@ -9,7 +9,7 @@ import {
 } from './listingPost'
 
 /** Trang đã có bộ chạy đăng tin. */
-export const LISTING_POST_RUNNABLE_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat']
+export const LISTING_POST_RUNNABLE_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland']
 
 /** Trang đòi mã an toàn lúc gửi tin: app hiện ảnh mã để khách gõ (anh chốt 06/12/2026, phương án mục 9a câu 6), không tự đọc mã. */
 export const LISTING_POST_CAPTCHA_SITES: readonly ListingSite[] = ['alonhadat']
@@ -45,13 +45,16 @@ export const LISTING_POST_BLOCKS = {
   nhatotSubmit: '[engine] web_post_nhatot_submit',
   alonhadatFill: '[engine] web_post_alonhadat_fill',
   alonhadatCaptcha: '[engine] web_post_alonhadat_captcha',
-  alonhadatSubmit: '[engine] web_post_alonhadat_submit'
+  alonhadatSubmit: '[engine] web_post_alonhadat_submit',
+  cafelandFill: '[engine] web_post_cafeland_fill',
+  cafelandSubmit: '[engine] web_post_cafeland_submit'
 } as const
 
 export const LISTING_POST_BLOCK_NAMES: Readonly<Partial<Record<ListingSite, readonly string[]>>> = {
   batdongsan: [LISTING_POST_BLOCKS.batdongsanFill, LISTING_POST_BLOCKS.batdongsanPhotos, LISTING_POST_BLOCKS.batdongsanConfig, LISTING_POST_BLOCKS.batdongsanSubmit],
   nhatot: [LISTING_POST_BLOCKS.nhatotFill, LISTING_POST_BLOCKS.nhatotSubmit],
-  alonhadat: [LISTING_POST_BLOCKS.alonhadatFill, LISTING_POST_BLOCKS.alonhadatCaptcha, LISTING_POST_BLOCKS.alonhadatSubmit]
+  alonhadat: [LISTING_POST_BLOCKS.alonhadatFill, LISTING_POST_BLOCKS.alonhadatCaptcha, LISTING_POST_BLOCKS.alonhadatSubmit],
+  cafeland: [LISTING_POST_BLOCKS.cafelandFill, LISTING_POST_BLOCKS.cafelandSubmit]
 }
 
 /**
@@ -113,9 +116,11 @@ const TYPED_KEYS: Readonly<Partial<Record<ListingSite, Record<string, 'number' |
   batdongsan: { area: 'number', price: 'money', roadWidth: 'number', frontage: 'number', title: 'text', description: 'text' },
   nhatot: { area: 'number', areaOther: 'number', width: 'number', length: 'number', floors: 'number', title: 'text', price: 'money', description: 'text', houseNumber: 'text' },
   alonhadat: { title: 'text', description: 'text', houseNumber: 'text', area: 'int', price: 'thousand', width: 'number', length: 'number',
-    roadWidth: 'number', roadWidthOther: 'number', floors: 'int', floorsOther: 'int', bedrooms: 'int', bedroomsOther: 'int' }
+    roadWidth: 'number', roadWidthOther: 'number', floors: 'int', floorsOther: 'int', bedrooms: 'int', bedroomsOther: 'int' },
+  cafeland: { title: 'text', description: 'text', houseNumber: 'text', area: 'number', price: 'money', width: 'number', length: 'number', bedrooms: 'int',
+    bathrooms: 'int' }
 }
-const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: '.', alonhadat: '.' }
+const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: '.', alonhadat: '.', cafeland: '.' }
 
 /** Đổi tin gốc (+ phần sửa riêng của trang, cài đặt đăng) thành dữ liệu cho block của trang. */
 export function buildListingPostRunInput(

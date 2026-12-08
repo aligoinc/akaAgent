@@ -359,4 +359,184 @@ function finish_post(result, message) {
 </script></body></html>`
 }
 
-module.exports = { batdongsan, nhatot, alonhadat, BATDONGSAN_DONE, NHATOT_DONE }
+// Cafeland: form 6 bước (theo trang thật đọc 08/12/2026): chọn loại tin thì trang tự sang bước Vị trí; vị trí chọn trong hộp #locationModal
+// (tỉnh → phường / xã → đường, danh sách tải chậm, đường không có thì gõ tay); ảnh tải lên ngay khi chọn (mỗi ảnh có mã, nhóm ảnh); bước 6 trang
+// chọn sẵn gói trả tiền; "Đồng ý đăng tin" gửi form thường (POST) sang /tai-khoan/dang-tin/ban-mua. Máy chủ giả ở blocks-electron-smoke.
+// Chế độ: ai (hiện hộp AI khi chọn loại), noStreet (đường không có trong danh sách), loadError (không tải được phường / xã), dup (nội dung trùng),
+// photoFail (một ảnh tải lỗi), fee (phí tin thường miễn phí khác 0), contact (false = chưa có tên / SĐT liên hệ).
+function cafeland({ rent = false, ai = false, noStreet = false, loadError = false, dup = false, photoFail = false, fee = 0, contact = true } = {}) {
+  const sale = [['1-2', 'Bán nhà riêng', '1'], ['1-1', 'Bán nhà phố dự án', '1'], ['1-5', 'Bán căn hộ chung cư', '1'], ['2-11', 'Bán đất', '2']]
+  const lease = [['3-2', 'Cho thuê nhà riêng', '3'], ['3-5', 'Cho thuê căn hộ', '3'], ['3-15', 'Cho thuê phòng trọ', '3']]
+  const cats = (rent ? lease : sale).map(([code, label, group]) => `<div class="cat" data-group="${group}"><input type="radio" name="listingCategory"
+    id="listingType-${code}" value="${code}" style="opacity:0;position:absolute"><label for="listingType-${code}">${label}</label></div>`).join('')
+  const opts = (pairs) => pairs.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')
+  const nums = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [String(a + i), String(a + i)])
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin nhà đất | CafeLand</title><style>
+.cl-section{display:none}.cl-section.is-active-step{display:block}.d-none{display:none!important}
+.modal{display:none}.modal.show{display:block}#stepError{display:none}#stepError.is-visible{display:block}
+input,select,textarea,button{display:block;margin:2px}#locationManualStreetMount{display:none}</style></head><body>
+<form id="propertyForm" method="post" action="/tai-khoan/dang-tin/ban-mua">
+<input type="hidden" name="purpose" value="${rent ? 'rent' : 'sale'}">
+<section class="cl-section is-active-step" data-step="0">
+${rent ? '' : `<input type="radio" name="listingSaleCategory" id="saleCategory1" value="1" checked><label for="saleCategory1">Nhà bán</label>
+<input type="radio" name="listingSaleCategory" id="saleCategory2" value="2"><label for="saleCategory2">Đất bán</label>`}
+<div id="cats">${cats}</div></section>
+<section class="cl-section" data-step="1">
+<button type="button" id="provinceControl">Chọn tỉnh</button><button type="button" id="wardControl" disabled>Chọn phường</button>
+<button type="button" id="streetControl" disabled>Chọn đường</button>
+<select id="province" name="province"><option value="">--</option></select><select id="ward" name="ward"><option value="">--</option></select>
+<select id="street" name="street"><option value="">--</option></select>
+<input type="text" id="houseNumber" name="house_number" maxlength="100"></section>
+<section class="cl-section" data-step="2">
+<input type="text" id="landArea" name="land_area"><input type="text" id="floorArea" name="floor_area">
+<input type="text" id="price" name="price"><input type="checkbox" id="negotiable" name="negotiable" value="1">
+<input type="text" id="width" name="width"><input type="text" id="depth" name="depth">
+<input type="text" id="bedrooms" name="bedrooms"><input type="text" id="bathrooms" name="bathrooms">
+<select id="floors" name="floors"><option value="">--</option>${opts(nums(1, 50))}</select>
+<select id="houseDirection" name="house_direction"><option value="">--</option>${opts([['1', 'Đông'], ['2', 'Tây'], ['3', 'Nam'], ['4', 'Bắc'], ['5', 'Đông Bắc'], ['6', 'Đông Nam'], ['7', 'Tây Bắc'], ['8', 'Tây Nam']])}</select>
+<select id="legal" name="legal"><option value="">--</option>${opts([['1', 'Sổ hồng'], ['3', 'Giấy tay'], ['5', 'Đang hợp thức hóa'], ['7', 'Hợp đồng']])}</select>
+<select id="furniture" name="furniture"><option value="">--</option>${opts([['1', 'Không'], ['2', 'Cơ bản'], ['3', 'Đầy đủ']])}</select>
+<select id="roadWidth" name="road_width"><option value="">--</option>${opts(nums(2, 18))}</select></section>
+<section class="cl-section" data-step="3">
+<input type="text" id="listingTitle" name="title" maxlength="100"><textarea id="description" name="description" maxlength="2000"></textarea>
+<input type="text" id="contactName" name="contact_name" value="${contact ? 'Lan' : ''}"><input type="text" id="contactMobile" name="contact_mobile" value="${contact ? '0900000000' : ''}">
+<div id="duplicateContentWarning" class="d-none" data-block-checking="Đang đối chiếu tiêu đề và mô tả. Vui lòng chờ kết quả trước khi tiếp tục."></div></section>
+<section class="cl-section" data-step="4">
+<div id="previewGrid"></div><select id="bulkImageRoleSelect"><option value="">--</option><option value="cover">Ảnh đại diện</option><option value="plan">Mặt bằng</option></select>
+<button type="button" id="applyBulkImageRole">Áp dụng</button><input type="hidden" name="images" id="imagesField"></section>
+<section class="cl-section" data-step="5">
+<input type="radio" name="listing_package_choice" id="listingPackage_standard" value="standard" checked><label for="listingPackage_standard">Tin thường 33.000 đ/tuần</label>
+<input type="radio" name="listing_package_choice" id="listingPackage_standard_free" value="standard_free"><label for="listingPackage_standard_free">Tin Thường (miễn phí)</label>
+<select id="listingPackageWeeks" name="listing_package_weeks"><option value="1">1 tuần</option><option value="2" selected>2 tuần</option></select>
+<input type="hidden" name="listing_package_id" value="standard"><input type="hidden" name="listing_package_total" value="66000"></section>
+</form>
+<input type="file" id="imageInput" multiple accept="image/*">
+<div id="stepError"><span></span></div><button type="button" id="nextStepBtn">Tiếp tục</button>
+<div class="modal" id="aiEntryModal"><button type="button" id="chooseManualBtn">Tự nhập</button></div>
+<div class="modal" id="locationModal"><strong id="locationModalCurrent"></strong>
+<label id="locationManualStreetToggle"><input type="checkbox" id="locationManualStreetCheckbox"> Nhập tên đường, phố khác</label>
+<div class="cl-location-modal-options" id="locationModalOptions"></div>
+<div id="locationManualStreetMount"><input type="text" id="locationManualStreetInput" maxlength="100"><button type="button" class="cl-location-manual-street-submit">Dùng tên đường này</button></div></div>
+<script>
+${COMMON_JS}
+S.nextClicks = 0; save();
+const FEE = ${Number(fee)};
+const MODE = ${JSON.stringify({ ai, noStreet, loadError, dup, photoFail })};
+const CHECKING = 'Đang đối chiếu tiêu đề và mô tả. Vui lòng chờ kết quả trước khi tiếp tục.';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const form = $('#propertyForm'), btn = $('#nextStepBtn'), stepError = $('#stepError'), modal = $('#locationModal');
+const sections = Array.from(document.querySelectorAll('.cl-section'));
+const active = () => sections.findIndex(s => s.classList.contains('is-active-step'));
+function go(i) { sections.forEach((s, j) => s.classList.toggle('is-active-step', j === i)); btn.textContent = i === 5 ? 'Đồng ý đăng tin' : 'Tiếp tục'; hideError(); }
+function showError(t) { stepError.querySelector('span').textContent = t; stepError.classList.add('is-visible'); }
+function hideError() { stepError.classList.remove('is-visible'); }
+// 1. Loại tin: chọn xong trang tự sang bước Vị trí (có khi hỏi "dùng AI hay tự nhập" trước).
+const syncCats = () => { const g = (document.querySelector('input[name=listingSaleCategory]:checked') || {}).value;
+  document.querySelectorAll('#cats .cat').forEach(c => { c.style.display = !g || c.dataset.group === g || c.dataset.group === '3' ? 'block' : 'none'; }); };
+document.querySelectorAll('input[name=listingSaleCategory]').forEach(r => r.addEventListener('change', syncCats)); syncCats();
+document.querySelectorAll('input[name=listingCategory]').forEach(r => r.addEventListener('change', async () => {
+  S.category = r.value; save();
+  const land = ['1-1', '1-2', '2-11'].includes(r.value);
+  $('#landArea').style.display = land ? 'block' : 'none'; $('#landArea').required = land; $('#floorArea').style.display = land ? 'none' : 'block'; $('#floorArea').required = !land;
+  await sleep(300);
+  if (MODE.ai && !S.aiDone) { $('#aiEntryModal').classList.add('show'); return; }
+  go(1);
+}));
+$('#chooseManualBtn').addEventListener('click', () => { S.aiDone = true; save(); $('#aiEntryModal').classList.remove('show'); go(1); });
+// 2. Vị trí
+const LOC = { provinces: ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng'], wards: { 'TP. Hồ Chí Minh': ['Tân Hưng', 'Tân Mỹ', 'Bến Thành', 'Thủ Dầu Một'], 'Hà Nội': ['Hoàn Kiếm'] },
+  streets: { 'Tân Hưng': MODE.noStreet ? ['Bác sĩ Yersin', 'Lê Văn Lương'] : ['Bác sĩ Yersin', 'Lê Văn Lương', 'Nguyễn Thị Thập', 'Cầu vượt Nguyễn Thị Thập'] } };
+let stage = '';
+const choose = (id, value) => { const sel = $('#' + id); if (!Array.from(sel.options).some(o => o.value === value)) sel.add(new Option(value, value)); sel.value = value; };
+async function render() {
+  $('#locationModalCurrent').textContent = stage === 'province' ? 'Tỉnh/Thành phố' : stage === 'ward' ? 'Phường/Xã' : 'Đường';
+  $('#locationManualStreetToggle').style.display = stage === 'street' ? 'flex' : 'none';
+  $('#locationManualStreetCheckbox').checked = false; $('#locationManualStreetMount').style.display = 'none';
+  const box = $('#locationModalOptions'); box.classList.remove('d-none');
+  box.innerHTML = '<div class="cl-location-modal-empty">Đang tải dữ liệu...</div>';
+  const mine = stage;
+  await sleep(stage === 'street' ? 1500 : 500);
+  if (stage !== mine) return;
+  if (stage === 'ward' && MODE.loadError) { box.innerHTML = '<div class="cl-location-modal-empty"><strong>Không tải được danh sách phường/xã</strong> Vui lòng thử lại</div>'; return; }
+  const list = stage === 'province' ? LOC.provinces : stage === 'ward' ? (LOC.wards[$('#province').value] || []) : (LOC.streets[$('#ward').value] || []);
+  if (!list.length) { box.innerHTML = '<div class="cl-location-modal-empty">Không tìm thấy dữ liệu</div>'; return; }
+  box.innerHTML = list.map(t => '<button type="button" class="cl-location-modal-option"><span class="cl-location-option-label">' + t + '</span></button>').join('');
+  box.querySelectorAll('.cl-location-modal-option').forEach(b => b.addEventListener('click', () => pick(b.innerText.trim())));
+}
+function pick(label) {
+  if (stage === 'province') { choose('province', label); $('#ward').value = ''; $('#street').value = ''; $('#wardControl').disabled = false; $('#streetControl').disabled = true; stage = 'ward'; render(); return; }
+  if (stage === 'ward') { choose('ward', label); $('#street').value = ''; $('#streetControl').disabled = false; stage = 'street'; render(); return; }
+  choose('street', label); S.manualStreet = false; save(); modal.classList.remove('show');
+}
+$('#locationManualStreetCheckbox').addEventListener('change', e => { $('#locationModalOptions').classList.toggle('d-none', e.target.checked); $('#locationManualStreetMount').style.display = e.target.checked ? 'block' : 'none'; });
+document.querySelector('.cl-location-manual-street-submit').addEventListener('click', () => {
+  const v = $('#locationManualStreetInput').value.trim(); if (!v) return; choose('street', v); S.manualStreet = true; save(); modal.classList.remove('show');
+});
+for (const [id, st] of [['provinceControl', 'province'], ['wardControl', 'ward'], ['streetControl', 'street']]) {
+  $('#' + id).addEventListener('click', () => { stage = st; modal.classList.add('show'); render(); });
+}
+// 3. Giá: trang tự thêm dấu chấm ngăn nghìn.
+$('#price').addEventListener('input', e => { const d = e.target.value.replace(/[^0-9]/g, ''); e.target.value = d.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.'); });
+// 5. Ảnh: tải lên ngay khi chọn, mỗi ảnh có mã; trang gán nhóm "Ảnh đại diện" cho mọi ảnh, chỉ ảnh đầu là ảnh bìa.
+let photoIndex = 0;
+$('#imageInput').addEventListener('change', e => {
+  for (const file of Array.from(e.target.files)) {
+    const i = photoIndex++; const item = document.createElement('div'); item.className = 'cl-preview-item is-uploading'; item.dataset.filename = file.name;
+    item.innerHTML = '<input type="checkbox" class="cl-preview-select">' + file.name; $('#previewGrid').appendChild(item);
+    setTimeout(() => {
+      item.classList.remove('is-uploading');
+      if (MODE.photoFail && i === 1) { item.classList.add('is-error'); showError('Ảnh ' + file.name + ' không tải lên được, vui lòng chọn ảnh khác.'); return; }
+      item.dataset.token = 'tok' + i; item.dataset.role = 'cover'; item.dataset.isCover = i === 0 ? '1' : '0'; item.classList.add('is-assigned');
+    }, 400 + i * 200);
+  }
+  e.target.value = '';
+});
+$('#applyBulkImageRole').addEventListener('click', () => { const role = $('#bulkImageRoleSelect').value; if (!role) return;
+  document.querySelectorAll('#previewGrid .cl-preview-item').forEach(it => { const box = it.querySelector('.cl-preview-select'); if (box.checked) { it.dataset.role = role; box.checked = false; } }); S.roleApplied = (S.roleApplied || 0) + 1; save(); });
+// 6. Gói: chọn Tin Thường miễn phí thì chỉ còn 1 tuần.
+document.querySelectorAll('input[name=listing_package_choice]').forEach(r => r.addEventListener('change', () => {
+  const free = r.value === 'standard_free';
+  form.querySelector('[name=listing_package_id]').value = r.value;
+  form.querySelector('[name=listing_package_total]').value = String(free ? FEE : 66000);
+  $('#listingPackageWeeks').innerHTML = free ? '<option value="1">1 tuần</option>' : '<option value="1">1 tuần</option><option value="2" selected>2 tuần</option>';
+}));
+function validate(i) {
+  if (i === 1 && (!$('#province').value || !$('#ward').value || !$('#street').value)) return 'Vui lòng chọn đầy đủ vị trí.';
+  if (i === 2) { const area = $('#landArea').required ? $('#landArea') : $('#floorArea'); if (!(Number(area.value) > 0)) return 'Vui lòng nhập diện tích.';
+    if (!$('#price').value && !$('#negotiable').checked) return 'Vui lòng nhập giá hoặc chọn thỏa thuận.'; }
+  if (i === 3) { if ($('#listingTitle').value.trim().length < 10) return 'Tiêu đề tối thiểu 10 ký tự.'; if (!$('#description').value.trim()) return 'Vui lòng nhập mô tả.';
+    if (!$('#contactName').value || !$('#contactMobile').value) return 'Vui lòng nhập thông tin liên hệ.'; }
+  if (i === 4) { const items = Array.from(document.querySelectorAll('#previewGrid .cl-preview-item')); if (!items.length) return 'Vui lòng tải lên ít nhất 1 ảnh.';
+    if (items.some((it, k) => !it.dataset.token || (k > 0 && it.dataset.role === 'cover'))) return 'Vui lòng gán nhóm cho từng ảnh.'; }
+  return '';
+}
+btn.addEventListener('click', async () => {
+  const i = active(); S.nextClicks += 1; save();
+  const err = validate(i); if (err) { showError(err); return; }
+  if (i === 3) {
+    showError(CHECKING); btn.disabled = true; await sleep(1200); btn.disabled = false;
+    if (MODE.dup) { showError('Phát hiện tin tương đồng 86% trong khu vực đã chọn. Bạn cần chỉnh nội dung để tiếp tục.'); return; }
+  }
+  if (i === 5) {
+    $('#imagesField').value = JSON.stringify(Array.from(document.querySelectorAll('#previewGrid .cl-preview-item')).map(it => ({ token: it.dataset.token, role: it.dataset.role, cover: it.dataset.isCover })));
+    S.submitted = true; save();
+    window.CAFELAND_REALPOST_SUBMITTING = true;
+    HTMLFormElement.prototype.submit.call(form);
+    return;
+  }
+  go(i + 1);
+});
+</script></body></html>`
+}
+
+const CAFELAND_LOGIN = `<!doctype html><html><head><meta charset="utf-8"><title>Đăng nhập | CafeLand</title></head><body>
+<form><input type="text" name="email"><input type="password" name="password"><button>Đăng nhập</button></form></body></html>`
+// Trang sau khi gửi: thành công, trang từ chối, hoặc thiếu số dư.
+function cafelandResult(kind) {
+  const body = kind === 'reject' ? '<div class="alert alert-danger">Đăng tin thất bại: Tiêu đề trùng với tin bạn đã đăng.</div>'
+    : kind === 'topUp' ? '<p>Số dư ví không đủ để thanh toán gói tin. Vui lòng nạp tiền.</p>'
+    : '<div class="alert alert-success">Đăng tin thành công. Tin của bạn đang chờ duyệt.</div><a href="https://nhadat.cafeland.vn/ban-nha-rieng-phuong-tan-hung-2145678.html">Xem tin</a>'
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Quản lý tin đăng | CafeLand</title></head><body>${body}</body></html>`
+}
+
+module.exports = { batdongsan, nhatot, alonhadat, cafeland, cafelandResult, CAFELAND_LOGIN, BATDONGSAN_DONE, NHATOT_DONE }

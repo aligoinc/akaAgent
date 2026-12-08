@@ -28,7 +28,7 @@ export const LISTING_SITE_HOME_URLS: Readonly<Record<ListingSite, string>> = {
 }
 
 /** Trang đã có bộ trường để lưu tin (đợt 1: hai trang đầu theo thứ tự anh chốt). */
-export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat']
+export const LISTING_SITES_READY: readonly ListingSite[] = ['batdongsan', 'nhatot', 'alonhadat', 'cafeland']
 
 export function isListingSite(value: unknown): value is ListingSite {
   return typeof value === 'string' && (LISTING_SITES as readonly string[]).includes(value)
@@ -651,10 +651,82 @@ export const ALONHADAT_SPEC: ListingSiteSpec = {
   ]
 }
 
+/** Mã hướng của Cafeland (giá trị ô Hướng nhà, đọc 08/12/2026). */
+const CAFELAND_DIRECTION_CODES: Readonly<Record<string, string>> = {
+  east: '1', west: '2', south: '3', north: '4', north_east: '5', south_east: '6', north_west: '7', south_west: '8'
+}
+
+/**
+ * Cafeland (id.cafeland.vn/tai-khoan/dang-tin, cho thuê ở .../dang-tin/cho-thue; đọc form và code của trang 08/12/2026, đợt 3). Form 6 bước,
+ * chỉ địa chỉ mới (34 tỉnh → Phường / Xã → Đường; đường không có trong danh sách thì gõ tay; tỉnh cũ thì block đổi sang tỉnh mới). Mã loại
+ * "<nhóm>-<loại>" = id nút chọn của trang (listingType-<nhóm>-<loại>). Giá bán là tổng giá, giá thuê theo tháng; không có giá thì đánh dấu
+ * "Thương lượng". Tin Thường miễn phí 1 tuần (trang chọn sẵn gói "Tin Thường Ưu Tiên" có phí, block chọn lại); trang bắt ít nhất 1 ảnh.
+ * Người liên hệ / SĐT lấy theo tài khoản (trang điền sẵn).
+ */
+export const CAFELAND_SPEC: ListingSiteSpec = {
+  site: 'cafeland',
+  version: 1,
+  paid: false,
+  photos: { min: 1, max: 16 },
+  packages: [{ value: 'normal', label: 'Tin Thường (miễn phí)', paid: false }],
+  days: [],
+  fields: [
+    { key: 'deal', label: 'Nhu cầu', from: 'deal', type: 'select', required: true, options: [
+      { value: 'Bán', code: 'sale', from: ['sell'] }, { value: 'Cho thuê', code: 'rent', from: ['rent'] }] },
+    { key: 'category', label: 'Loại bất động sản', from: 'propertyType', type: 'select', required: true, options: [
+      { value: 'Bán nhà riêng', code: '1-2', from: ['house', 'street_house'], when: SELL_ONLY },
+      { value: 'Bán nhà phố dự án', code: '1-1', from: ['shophouse'], when: SELL_ONLY },
+      { value: 'Bán biệt thự', code: '1-3', from: ['villa'], when: SELL_ONLY },
+      { value: 'Bán căn hộ chung cư', code: '1-5', from: ['apartment', 'condotel'], when: SELL_ONLY },
+      { value: 'Bán căn hộ Mini, Dịch vụ', code: '1-56', from: ['mini_apartment'], when: SELL_ONLY },
+      { value: 'Bán đất nền dự án', code: '2-8', from: ['project_land'], when: SELL_ONLY },
+      { value: 'Bán đất thổ cư', code: '2-11', from: ['land'], when: SELL_ONLY },
+      { value: 'Bán đất nông, lâm nghiệp', code: '2-10', from: ['farm'], when: SELL_ONLY },
+      { value: 'Bán kho, nhà xưởng', code: '1-14', from: ['warehouse'], when: SELL_ONLY },
+      { value: 'Nhà phố', code: '3-1', from: ['street_house', 'shophouse'], when: RENT_ONLY },
+      { value: 'Nhà riêng', code: '3-2', from: ['house'], when: RENT_ONLY },
+      { value: 'Biệt thự', code: '3-3', from: ['villa'], when: RENT_ONLY },
+      { value: 'Căn hộ chung cư', code: '3-5', from: ['apartment', 'condotel', 'mini_apartment'], when: RENT_ONLY },
+      { value: 'Văn phòng', code: '3-6', from: ['office'], when: RENT_ONLY },
+      { value: 'Nhà Kho - Xưởng', code: '3-14', from: ['warehouse'], when: RENT_ONLY },
+      { value: 'Phòng trọ', code: '3-15', from: ['room'], when: RENT_ONLY }
+    ] },
+    { key: 'province', label: 'Tỉnh / Thành', from: 'province', type: 'text', required: true },
+    { key: 'ward', label: 'Phường / Xã (địa chỉ mới)', from: 'ward', type: 'text', required: true },
+    { key: 'street', label: 'Đường', from: 'street', type: 'text', required: true, max: 100 },
+    { key: 'houseNumber', label: 'Số nhà', from: 'houseNumber', type: 'text', max: 100 },
+    { key: 'area', label: 'Diện tích (m²)', from: 'area', type: 'number', required: true, min: 0.1 },
+    { key: 'price', label: 'Giá', from: 'price', type: 'number', min: 1000, priceAsTotal: true,
+      when: { field: 'priceUnit', in: ['total', 'per_m2', 'per_month'] } },
+    { key: 'width', label: 'Chiều rộng (m)', from: 'width', type: 'number', min: 0 },
+    { key: 'length', label: 'Chiều sâu (m)', from: 'length', type: 'number', min: 0 },
+    { key: 'roadWidth', label: 'Đường / hẻm trước nhà (m)', from: 'roadWidth', type: 'number', min: 0 },
+    { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', min: 1, max: 50 },
+    { key: 'bedrooms', label: 'Phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99 },
+    { key: 'bathrooms', label: 'Phòng tắm / WC', from: 'bathrooms', type: 'number', min: 0, max: 99 },
+    { key: 'direction', label: 'Hướng nhà', from: 'direction', type: 'select', options: Object.entries(LISTING_DIRECTIONS)
+      .map(([value, label]) => ({ value: label, from: [value], code: CAFELAND_DIRECTION_CODES[value] })) },
+    { key: 'legal', label: 'Pháp lý', from: 'legal', type: 'select', options: [
+      { value: 'Sổ hồng', code: '1', from: ['red_book'] },
+      { value: 'Giấy tay', code: '3', from: ['handwritten'] },
+      { value: 'Đang hợp thức hóa', code: '5', from: ['pending'] },
+      { value: 'Hợp đồng', code: '7', from: ['contract'] }
+    ] },
+    { key: 'furniture', label: 'Nội thất', from: 'furniture', type: 'select', options: [
+      { value: 'Đầy đủ nội thất', code: '3', from: ['full', 'premium'] },
+      { value: 'Nội thất cơ bản', code: '2', from: ['basic'] },
+      { value: 'Không nội thất', code: '1', from: ['none'] }
+    ] },
+    { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, max: 100 },
+    { key: 'description', label: 'Mô tả chi tiết', from: 'description', type: 'longtext', required: true, max: 2000 }
+  ]
+}
+
 export const DEFAULT_LISTING_SITE_SPECS: Readonly<Partial<Record<ListingSite, ListingSiteSpec>>> = {
   batdongsan: BATDONGSAN_SPEC,
   nhatot: NHATOT_SPEC,
-  alonhadat: ALONHADAT_SPEC
+  alonhadat: ALONHADAT_SPEC,
+  cafeland: CAFELAND_SPEC
 }
 
 function plainObject(value: unknown): value is Record<string, unknown> {

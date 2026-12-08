@@ -161,6 +161,80 @@ async function main() {
     assert.equal(raw(c).signal.message, 'Tin đăng bị trùng với tin đã có.')
     assert.equal(begins(c), 1)
   })
+  const CF = ['[engine] web_post_cafeland_fill', '[engine] web_post_cafeland_submit']
+  const cf = res.cfPosted
+  check('cafeland: đăng được qua 2 block, qua hộp hỏi AI, chọn Tin Thường miễn phí', () => {
+    assert.ok(cf, 'không có kết quả')
+    assert.deepEqual(names(cf), CF, dump(cf))
+    assert.equal(raw(cf).ok, true, dump(cf))
+    assert.equal(begins(cf), 1)
+    assert.deepEqual(raw(cf).data.listingPost, { site: 'cafeland', listingPostId: 41, listingId: '2145678',
+      link: 'https://nhadat.cafeland.vn/ban-nha-rieng-phuong-tan-hung-2145678.html', fee: 0 })
+    assert.equal(cf.state.aiDone, true, 'không qua hộp hỏi AI')
+    assert.deepEqual(cf.cleaned, [3])
+  })
+  check('cafeland: trang nhận đúng từng ô', () => {
+    const p = cf.posted
+    assert.ok(p, 'máy chủ giả không nhận được form')
+    assert.deepEqual([p.purpose, p.listingSaleCategory, p.listingCategory], ['sale', '1', '1-2'])
+    assert.deepEqual([p.province, p.ward, p.street, p.house_number], ['TP. Hồ Chí Minh', 'Tân Hưng', 'Nguyễn Thị Thập', '12/3'])
+    assert.equal(cf.state.manualStreet, false, 'đường có trong danh sách thì phải chọn, không gõ tay')
+    assert.deepEqual([p.land_area, p.floor_area, p.price, p.negotiable], ['62.5', '', '8.500.000.000', undefined])
+    assert.deepEqual([p.width, p.depth, p.bedrooms, p.bathrooms, p.floors], ['4', '15.5', '4', '3', '3'])
+    assert.deepEqual([p.house_direction, p.legal, p.furniture, p.road_width], ['6', '1', '3', '6'])
+    assert.equal(p.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
+    assert.match(p.description, /^Nhà hẻm xe hơi đường Nguyễn Thị Thập/)
+    assert.deepEqual([p.contact_name, p.contact_mobile], ['Lan', '0900000000'])
+    assert.deepEqual(JSON.parse(p.images).map(i => [i.role, i.cover]), [['cover', '1'], ['plan', '0'], ['plan', '0']])
+    assert.deepEqual([p.listing_package_id, p.listing_package_total, p.listing_package_weeks], ['standard_free', '0', '1'])
+  })
+  check('cafeland: cho thuê căn hộ, đường không có trong danh sách thì gõ tay', () => {
+    const c = res.cfRent
+    assert.equal(raw(c).ok, true, dump(c))
+    const p = c.posted
+    assert.deepEqual([p.purpose, p.listingSaleCategory, p.listingCategory], ['rent', undefined, '3-5'])
+    assert.deepEqual([p.street, c.state.manualStreet], ['Nguyễn Thị Thập', true])
+    assert.deepEqual([p.land_area, p.floor_area, p.price, p.floors, p.furniture], ['', '62.5', '15.000.000', '', '2'])
+  })
+  check('cafeland: phí tin thường khác 0 thì dừng trước khi bấm gửi (WP03)', () => {
+    const c = res.cfFee
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_fee_over_max', dump(c))
+    assert.equal(raw(c).phase, 'before_send')
+    assert.equal(begins(c), 0)
+    assert.deepEqual(names(c), [CF[0]])
+    assert.equal(c.posted, null, 'không gửi form')
+    assert.match(raw(c).signal.message, /5\.000 đ/)
+  })
+  check('cafeland: chưa đăng nhập WP01, thiếu liên hệ WP06, không tải được phường / xã NET01', () => {
+    assert.equal(raw(res.cfLogin).signal.errorCode, 'err_web_post_login_required', dump(res.cfLogin))
+    assert.equal(raw(res.cfContact).signal.errorCode, 'err_web_post_listing_invalid', dump(res.cfContact))
+    assert.equal(raw(res.cfLoadError).signal.errorCode, 'err_network_offline', dump(res.cfLoadError))
+    assert.match(raw(res.cfLoadError).signal.message, /Không tải được danh sách phường\/xã/)
+    for (const c of [res.cfLogin, res.cfContact, res.cfLoadError]) { assert.equal(begins(c), 0); assert.equal(c.posted, null); assert.equal(raw(c).phase, 'before_send') }
+  })
+  check('cafeland: trang báo nội dung trùng thì WP04 kèm câu trang, chưa gửi', () => {
+    const c = res.cfDup
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.equal(raw(c).phase, 'before_send')
+    assert.match(raw(c).signal.message, /^Phát hiện tin tương đồng 86%/)
+    assert.equal(begins(c), 0)
+    assert.equal(c.posted, null)
+  })
+  check('cafeland: ảnh tải lỗi thì WP08, chưa gửi', () => {
+    const c = res.cfPhotoFail
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_photos', dump(c))
+    assert.match(raw(c).signal.message, /không tải lên được/)
+    assert.equal(begins(c), 0)
+    assert.equal(c.posted, null)
+  })
+  check('cafeland: trang từ chối sau khi gửi WP04, thiếu số dư WP02', () => {
+    const c = res.cfRejected
+    assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
+    assert.equal(raw(c).phase, 'after_send')
+    assert.equal(raw(c).signal.message, 'Đăng tin thất bại: Tiêu đề trùng với tin bạn đã đăng.')
+    assert.equal(begins(c), 1)
+    assert.equal(raw(res.cfTopUp).signal && raw(res.cfTopUp).signal.errorCode, 'err_web_post_balance', dump(res.cfTopUp))
+  })
   for (const [name, c] of Object.entries(res)) {
     if (c && Array.isArray(c.blocks)) console.log(`  ${name}: ${c.ms} ms, ${c.blocks.map(b => `${b.name.replace('[engine] web_post_', '')} ${b.ms}ms`).join(', ')}`)
   }

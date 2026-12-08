@@ -7,9 +7,10 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 ## 0. Tình trạng
 
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
-- **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, mã WP09 / WP10, 3 block Alonhadat).
+- **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, mã WP09 / WP10, 3 block Alonhadat, 2 block Cafeland).
+  V740 nay 516 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
 - Desktop chưa build / phát hành. **Chưa đăng thật tin nào.**
-- Xong: Alonhadat. Đang làm: Cafeland. Chưa làm: Guland, Mua Bán, đọc link tin, theo dõi trạng thái duyệt.
+- Xong: Alonhadat, Cafeland. Chưa làm: Guland, Mua Bán, đọc link tin, theo dõi trạng thái duyệt.
 
 ## 1. Alonhadat
 
@@ -54,18 +55,46 @@ Hà Nội / Cầu Giấy; Quận 1 Phường 07 không có trong danh sách mớ
 lượt trả lời danh sách dự án / quận muộn của lần chọn trước ghi đè lần chọn sau (xoá danh sách phụ thuộc trước khi đổi). Đọc ảnh mã an toàn ra PNG
 được, không gõ mã, không bấm Đăng tin. Tải lại trang sau khi thử để xoá dữ liệu đã gõ.
 
-## 2. Cafeland (đang làm)
+## 2. Cafeland
 
-Đọc 08/12/2026 (tài khoản của anh, chỉ đọc):
-- `id.cafeland.vn/tai-khoan/dang-tin?draft_id=…`: **trang tự tạo nháp mỗi lần mở** (phải xoá nháp thử). Form `#propertyForm`, 6 bước (Nhu cầu, Vị
-  trí, Thông tin nhà, Nội dung, Hình ảnh & Video, Loại tin đăng), nút Quay lại / Lưu nháp / Tiếp tục; `form.submit` bị trang chặn để chuyển bước.
-- Nhu cầu Bán / Cho thuê; nhóm Nhà bán / Đất bán; loại BĐS (bán: nhà riêng, nhà phố dự án, biệt thự, căn hộ chung cư, căn hộ mini / dịch vụ, đất nền
-  dự án, đất thổ cư, đất nông lâm nghiệp, nhà hàng – khách sạn, kho xưởng; thuê: nhà phố, nhà riêng, biệt thự, căn hộ, văn phòng, mặt bằng, nhà hàng –
-  khách sạn, kho xưởng, phòng trọ, đất khu công nghiệp).
-- Địa chỉ theo đơn vị hành chính mới (tỉnh 35 mục, phường, đường bắt buộc, số nhà), kiểm trùng vị trí.
-- Ô: diện tích đất / sàn / xây dựng, ngang, dài, đường trước nhà, hẻm, số tầng, phòng ngủ, WC, hướng, pháp lý, nội thất, dự án; giá (bắt buộc) + ô
-  "Thương lượng"; tiêu đề ≤ 100, nội dung ≤ 2.000; tên / SĐT / email liên hệ.
-- Ảnh tải lên ngay khi chọn (trả mã ảnh). Gói: "Tin Thường (miễn phí)" và các gói trả phí (60.000 đ…), số tuần 1–4.
+### 2a. Form thật (đọc 08/12/2026, tài khoản của anh, chỉ đọc + nhập thử)
+
+- `id.cafeland.vn/tai-khoan/dang-tin` (bán), `/tai-khoan/dang-tin/cho-thue` (thuê): form `#propertyForm`, 6 bước (`.cl-section[data-step]`,
+  bước đang hiện có `is-active-step`), một nút `#nextStepBtn` ("Tiếp tục", bước cuối "Đồng ý đăng tin"), lỗi của bước ở `#stepError`. Code của
+  trang nằm trong một hàm đóng: chỉ bấm / chọn như người dùng.
+- **Trang tự lưu nháp** (`?draft_id=…`, danh sách `/tai-khoan/tin-nhap.html`) ngay khi chọn loại tin, kể cả khi chưa nhập gì thêm.
+- Bước 1: chọn loại (bán: nhóm Nhà bán / Đất bán rồi loại; thuê: loại) là trang tự sang bước Vị trí; có lúc trang hỏi "dùng AI hay tự nhập"
+  (`#aiEntryModal`, nút `#chooseManualBtn`).
+- Bước 2: hộp chọn `#locationModal` theo đơn vị hành chính mới: tỉnh (34 mục) → phường / xã → đường, danh sách đường tải 2–12 giây. Đường không
+  có trong danh sách: tích "Nhập tên đường, phố khác" (trang **ẩn danh sách đường**, hiện ô gõ) rồi "Dùng tên đường này". Số nhà ở cùng bước.
+- Bước 3: diện tích (nhà riêng / nhà phố dự án / đất / kho cho thuê là "diện tích đất", còn lại "diện tích sàn"), giá tổng (đồng, trang tự thêm
+  dấu chấm) hoặc "Thương lượng", ngang, dài, phòng ngủ, WC; ô chọn số tầng, hướng, pháp lý, nội thất, đường trước nhà (theo khoảng).
+- Bước 4: tiêu đề ≤ 100, mô tả ≤ 2.000, tên / SĐT liên hệ lấy sẵn từ tài khoản; trang đối chiếu nội dung trùng tin khác (≥ 70%) khi bấm Tiếp tục.
+- Bước 5: ảnh tải lên ngay khi chọn (≤ 16 ảnh, mỗi ảnh có mã); trang gán nhóm "Ảnh đại diện" cho mọi ảnh, chỉ ảnh đầu là ảnh bìa, ảnh còn lại phải
+  gán nhóm khác (chọn ảnh + "Áp dụng"). Cảnh báo chất lượng ảnh chỉ là nhắc.
+- Bước 6: trang **chọn sẵn gói trả phí** ("Tin thường" 2 tuần); "Tin Thường (miễn phí)" chỉ có 1 tuần, phí 0 (`listing_package_total`).
+  "Đồng ý đăng tin" gửi form thường (POST `/tai-khoan/dang-tin/ban-mua`, cả tin thuê). **Chưa từng thấy trang kết quả.**
+
+### 2b. Đã làm
+
+- Bộ trường `CAFELAND_SPEC`: Bán / Cho thuê, loại theo mã của trang (bán 9 loại, thuê 7 loại; văn phòng chỉ có khi thuê), tỉnh, phường / xã mới,
+  đường (bắt buộc), số nhà, diện tích, giá (tổng đồng; giá theo m² đổi ra tổng như các trang khác; không giá thì chọn "Thương lượng"), ngang, dài,
+  đường trước nhà, số tầng (1–50), phòng ngủ, WC, hướng, pháp lý (Sổ hồng / Giấy tay / Đang hợp thức hoá / Hợp đồng), nội thất, tiêu đề ≤ 100,
+  mô tả ≤ 2.000, ảnh 1–16. Chỉ Tin Thường miễn phí.
+- 2 block `[engine] web_post_cafeland_fill | submit` (`scripts/listing-post/blocks/cafeland-*.js`):
+  - fill: mở trang bán / thuê, kiểm đăng nhập + liên hệ, chọn loại, qua hộp hỏi AI nếu có; chọn tỉnh (tỉnh cũ đổi sang tỉnh mới theo Nghị quyết
+    202/2025), phường / xã, đường (trùng tên mới chọn, không thì gõ tay; không chọn theo "tên chứa tên" vì danh sách có "Cầu vượt …"); gõ ô chữ, chọn
+    ô chọn theo mã; tiêu đề, mô tả; tải ảnh, chờ đủ mã, gán nhóm "Mặt bằng" cho ảnh không phải ảnh bìa; chọn Tin Thường miễn phí 1 tuần, đọc phí.
+  - submit: bấm "Đồng ý đăng tin" (chỉ sau dấu "sắp gửi"), theo dõi form có gửi đi không, đọc trang kết quả (báo lỗi xét trước báo thành công).
+- Bộ chạy: phí khác 0 thì WP03, không bấm gửi; trang không tải được danh sách địa điểm là NET01 (chưa gửi); trang báo nội dung trùng / ô sai là WP04
+  kèm câu của trang; ảnh lỗi WP08.
+
+### 2c. Thử trên trang thật (08/12/2026, nhập thử, không đăng)
+
+Chạy đủ các đoạn script của block trên trang thật của anh, tin Bán nhà riêng, tỉnh cũ "Bình Dương" (ra TP. Hồ Chí Minh), phường Thủ Dầu Một, đường
+"Yersin" (danh sách chỉ có "Bác sĩ Yersin" ⇒ gõ tay), 2 ảnh: qua đủ 6 bước, dừng ở bước Loại tin đăng với phí 0 đ, nút "Đồng ý đăng tin",
+**không bấm**. Tìm ra và sửa: khi đã bật ô gõ tay tên đường trang ẩn danh sách đường, script cũ coi là "đang tải" và chờ mãi (nay xét ô gõ tay
+trước). Lần thử này để lại 3 tin nháp (lần thử trước + lần này), đã xoá hết (danh sách tin nháp về 0).
 
 ## 3. Mã lỗi thêm (V740)
 
@@ -75,7 +104,8 @@ lượt trả lời danh sách dự án / quận muộn của lần chọn trư�
 | WP10 | Trang báo tài khoản hết số tin được đăng (Alonhadat: tài khoản chưa chứng thực chỉ đăng được 2 tin) | Tin giữ lại, khoá thao tác đăng tin của trang tới hết ngày; chiến dịch chạy tiếp |
 
 Tài khoản chưa có tên / SĐT liên hệ trên Alonhadat dùng WP06 ("Tài khoản … chưa có tên hoặc số điện thoại liên hệ, cập nhật trên trang rồi bấm
-Tiếp tục"). Trang không gửi tin sau khi bấm "Đăng tin" (không có lượt gửi nào) là WP05, chưa gửi.
+Tiếp tục"); Cafeland cũng vậy. Trang không gửi tin sau khi bấm "Đăng tin" (không có lượt gửi nào) là WP05, chưa gửi. Cafeland không thêm mã:
+phí Tin Thường miễn phí khác 0 là WP03, nội dung trùng là WP04, không tải được danh sách địa điểm là NET01.
 
 ## 4. Câu cho khách (bản nháp, chờ anh duyệt)
 
@@ -91,10 +121,10 @@ Tiếp tục"). Trang không gửi tin sau khi bấm "Đăng tin" (không có l�
 | Lệnh | Kiểm |
 |---|---|
 | `node scripts/listing-post/logic-smoke.cjs` | 209 |
-| `node scripts/listing-post/runner-smoke.cjs` | 58: thêm Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ) |
-| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 17 chính sách, WP09 / WP10 |
-| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 56: 3 bộ trường |
-| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 14: thêm 7 ca Alonhadat trên trang giả (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối) |
+| `node scripts/listing-post/runner-smoke.cjs` | 76: thêm Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm) |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 20 chính sách (4 trang), WP09 / WP10 |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 58: 4 bộ trường |
+| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 22: thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối) và 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) |
 | `node scripts/listing-post/edit-smoke.cjs` | 14 |
 | `node scripts/listing-post/run-form-ui-smoke.cjs` | 8 nhóm: nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng) |
 
@@ -103,4 +133,8 @@ Tiếp tục"). Trang không gửi tin sau khi bấm "Đăng tin" (không có l�
 - Alonhadat không trả mã tin: link tin chỉ là trang quản lý tin; đọc link thật phải đọc trang quản lý sau khi gửi (mục đọc link, chưa làm).
 - Alonhadat "số tầng": lấy thẳng "Số tầng" của tin, chưa xét trang hiểu là số lầu hay tổng số tầng.
 - Hạn mức ngày mặc định theo trang (Alonhadat tài khoản chưa chứng thực 2 tin) chưa làm, dựa vào WP10 khoá tới hết ngày.
-- Trang kết quả sau khi bấm gửi chưa từng thấy trên trang thật (như đợt 2).
+- Trang kết quả sau khi bấm gửi chưa từng thấy trên trang thật (như đợt 2); Cafeland đọc theo chữ chung ("thành công", "chờ duyệt", báo lỗi đỏ),
+  sửa khi đăng thật lần đầu.
+- Cafeland để lại tin nháp trên tài khoản khách khi lượt điền dừng giữa chừng (trang tự lưu nháp ngay từ bước 1). Chưa xoá tự động.
+- Cafeland: chưa chọn dự án; giá thuê gửi là giá tháng (trang không hỏi đơn vị); đường gần giống tên ("Yersin" / "Bác sĩ Yersin") thì gõ tay, trang
+  có thể hiện thành đường mới.

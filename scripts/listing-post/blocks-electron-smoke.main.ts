@@ -9,7 +9,7 @@ import * as path from 'node:path'
 import { PageController } from '../../src/main/v2/runtime/pageController'
 import { BlockExecutor } from '../../src/main/v2/runtime/blockExecutor'
 import { runListingPostTarget } from '../../src/main/engineAdapters/web/listingPostTarget'
-import { ALONHADAT_SPEC, BATDONGSAN_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
+import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
 
 declare const __BLOCKS__: Record<string, string>
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -22,7 +22,13 @@ if (process.env.SMOKE_USERDATA) app.setPath('userData', process.env.SMOKE_USERDA
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64')
 
 type AloMode = { login?: boolean; quota?: boolean; contact?: boolean; reject?: string; answers?: Array<string | null>; noStreet?: boolean }
-let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode } = { bds: {}, nt: {} }
+type CfMode = { login?: boolean; ai?: boolean; noStreet?: boolean; loadError?: boolean; dup?: boolean; photoFail?: boolean; fee?: number; contact?: boolean;
+  result?: 'ok' | 'reject' | 'topUp' }
+let mode: { bds: { mode?: string; fee?: number }; nt: { mode?: string }; alo?: AloMode; cf?: CfMode } = { bds: {}, nt: {} }
+// Cafeland giả: form gửi đi (POST) được máy chủ giả ghi lại ở đây.
+let cfPosted: Record<string, string> | null = null
+// Ô của tin khác mặc định (ca cho thuê).
+let draftOverride: Record<string, string> = {}
 // Máy chủ Alonhadat giả: mỗi lần tải ảnh mã là mã mới (như trang thật).
 const captcha = { version: 0, asked: [] as Array<{ attempt: number; image: boolean }> }
 const ALO_LISTS: Record<string, string> = {
@@ -47,7 +53,7 @@ function draft(): ListingDraft {
     roadWidth: '6', frontage: '4', title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng',
     description: 'Nhà hẻm xe hơi đường Nguyễn Thị Thập, Quận 7. Diện tích 62m2, ngang 4m dài 15,5m, 1 trệt 2 lầu, 4 phòng ngủ, 3 vệ sinh. Sổ hồng riêng.'
       + ' Hẻm trước nhà rộng 6m, xe hơi vào tận cửa, gần chợ Tân Mỹ, trường học, bệnh viện. Khu dân cư an ninh, yên tĩnh, thuận tiện đi lại về trung tâm.' }
-  for (const [key, value] of Object.entries(base)) set(key, value)
+  for (const [key, value] of Object.entries({ ...base, ...draftOverride })) set(key, value)
   return { ...d, photos: [1, 2, 3].map(i => ({ id: `p${i}`, name: `p${i}.jpg`, cloudUrl: `https://kho.test/p${i}.jpg`, source: { kind: 'user' } })) } as ListingDraft
 }
 
@@ -61,6 +67,16 @@ app.whenReady().then(async () => {
     if (url.hostname === 'www.chotot.com' && url.pathname === '/dang-tin') return html(FAKE.nhatot(mode.nt))
     if (url.hostname === 'www.chotot.com' && url.pathname === '/dang-tin/thanh-cong') return html(FAKE.NHATOT_DONE)
     if (url.hostname === 'cdn.chotot.com') return new Response(PNG, { headers: { 'content-type': 'image/png' } })
+    if (url.hostname === 'id.cafeland.vn') {
+      const cf = mode.cf || {}
+      if (request.method === 'POST' && url.pathname === '/tai-khoan/dang-tin/ban-mua') {
+        cfPosted = Object.fromEntries(new URLSearchParams(await request.text()))
+        return html(FAKE.cafelandResult(cf.result || 'ok'))
+      }
+      if (url.pathname === '/tai-khoan/dang-tin' || url.pathname === '/tai-khoan/dang-tin/cho-thue') {
+        return html(cf.login ? FAKE.CAFELAND_LOGIN : FAKE.cafeland({ ...cf, rent: url.pathname.endsWith('/cho-thue') }))
+      }
+    }
     if (url.hostname === 'alonhadat.com.vn') {
       const alo = mode.alo || {}
       const q = url.searchParams
@@ -87,8 +103,9 @@ app.whenReady().then(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'listing-post-photos-'))
   const out: Record<string, unknown> = { startedAt: new Date().toISOString() }
 
-  async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat', settingsExtra: Record<string, unknown> = {}) {
+  async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat' | 'cafeland', settingsExtra: Record<string, unknown> = {}) {
     captcha.asked = []
+    cfPosted = null
     const events: Array<Record<string, unknown>> = []
     const blocks: Array<Record<string, unknown>> = []
     const cleaned: number[] = []
@@ -108,7 +125,7 @@ app.whenReady().then(async () => {
       api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
       settings: { site, groupId: 'g1', listingPostId: 41, specVersion: 1, overrides: {},
         settings: { packageCode: 'normal', days: null, maxFeeVnd: 50000, posterType: site === 'nhatot' ? 'personal' : null, ...settingsExtra } } as any,
-      spec: site === 'batdongsan' ? BATDONGSAN_SPEC : site === 'alonhadat' ? ALONHADAT_SPEC : NHATOT_SPEC,
+      spec: site === 'batdongsan' ? BATDONGSAN_SPEC : site === 'alonhadat' ? ALONHADAT_SPEC : site === 'cafeland' ? CAFELAND_SPEC : NHATOT_SPEC,
       askCaptcha: async ({ attempt, image }) => {
         captcha.asked.push({ attempt, image: /^data:image\/png;base64,/.test(image) })
         const answers = mode.alo?.answers || ['@']
@@ -130,7 +147,7 @@ app.whenReady().then(async () => {
     })
     const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
     const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : null, url: win.webContents.getURL(),
-      asked: captcha.asked.slice() }
+      asked: captcha.asked.slice(), posted: cfPosted }
     out[name] = result
     fs.writeFileSync(OUT, JSON.stringify(out, null, 1))
     // Mỗi ca bắt đầu từ phiên trang sạch.
@@ -165,6 +182,28 @@ app.whenReady().then(async () => {
     await runCase('aloContact', 'alonhadat')
     mode = { bds: {}, nt: {}, alo: { reject: 'Tin đăng bị trùng với tin đã có.' } }
     await runCase('aloRejected', 'alonhadat')
+    mode = { bds: {}, nt: {}, cf: { ai: true } }
+    await runCase('cfPosted', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { noStreet: true } }
+    draftOverride = { deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', price: '15 triệu', priceUnit: 'Mỗi tháng', floors: '', furniture: 'Cơ bản' }
+    await runCase('cfRent', 'cafeland')
+    draftOverride = {}
+    mode = { bds: {}, nt: {}, cf: { fee: 5000 } }
+    await runCase('cfFee', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { login: true } }
+    await runCase('cfLogin', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { contact: false } }
+    await runCase('cfContact', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { loadError: true } }
+    await runCase('cfLoadError', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { dup: true } }
+    await runCase('cfDup', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { photoFail: true } }
+    await runCase('cfPhotoFail', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { result: 'reject' } }
+    await runCase('cfRejected', 'cafeland')
+    mode = { bds: {}, nt: {}, cf: { result: 'topUp' } }
+    await runCase('cfTopUp', 'cafeland')
   } catch (error: any) {
     out.fatal = String(error?.stack || error)
   }

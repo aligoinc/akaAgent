@@ -33,7 +33,7 @@ const M = load()
 const B = M.run.LISTING_POST_BLOCKS
 const E = M.run.LISTING_POST_ERRORS
 
-function sampleDraft() {
+function sampleDraft(changes = {}) {
   let draft = M.shared.emptyListingDraft()
   const set = (key, value) => { draft = M.shared.setListingFieldByUser(draft, key, value).draft }
   const base = { deal: 'Bán', propertyType: 'Nhà riêng', province: 'Hồ Chí Minh', district: 'Quận 7', oldWard: 'Phường Tân Phong',
@@ -43,7 +43,7 @@ function sampleDraft() {
     title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng',
     description: 'Nhà hẻm xe hơi đường Nguyễn Thị Thập, Quận 7. Diện tích 62m2, ngang 4m dài 15,5m, 1 trệt 2 lầu, 4 phòng ngủ, 3 vệ sinh. Sổ hồng riêng.'
       + ' Hẻm trước nhà rộng 6m, xe hơi vào tận cửa, gần chợ Tân Mỹ, trường học, bệnh viện. Khu dân cư an ninh, yên tĩnh, thuận tiện đi lại về trung tâm.' }
-  for (const [key, value] of Object.entries(base)) set(key, value)
+  for (const [key, value] of Object.entries({ ...base, ...changes })) if (value !== null) set(key, value)
   return { ...draft, photos: [1, 2, 3].map(i => ({ id: `p${i}`, name: `p${i}.jpg`, cloudUrl: `https://kho.test/p${i}.jpg`, source: { kind: 'user' } })) }
 }
 
@@ -83,7 +83,9 @@ const OK_BLOCKS = {
   [B.nhatotSubmit]: () => ({ clicked: true, posted: true, listingId: '123456', link: 'https://www.nhatot.com/123456.htm' }),
   [B.alonhadatFill]: () => ({ ready: true, captcha: 'data:image/png;base64,AAAA', address: 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Hồ Chí Minh' }),
   [B.alonhadatCaptcha]: input => input.code === 'K1' ? { match: true } : { match: false, captcha: 'data:image/png;base64,BBBB' },
-  [B.alonhadatSubmit]: () => ({ clicked: true, posted: true, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html' })
+  [B.alonhadatSubmit]: () => ({ clicked: true, posted: true, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html' }),
+  [B.cafelandFill]: () => ({ ready: true, fee: 0, address: 'Nguyễn Thị Thập, Tân Hưng, TP. Hồ Chí Minh' }),
+  [B.cafelandSubmit]: () => ({ clicked: true, posted: true, listingId: '2345678', link: 'https://nhadat.cafeland.vn/ban-nha-rieng-2345678.html' })
 }
 
 async function runCase(site, opts = {}) {
@@ -91,7 +93,8 @@ async function runCase(site, opts = {}) {
   const calls = []
   const cleaned = []
   const blocks = { ...OK_BLOCKS, ...(opts.blocks || {}) }
-  const spec = site === 'batdongsan' ? M.shared.BATDONGSAN_SPEC : site === 'alonhadat' ? M.shared.ALONHADAT_SPEC : M.shared.NHATOT_SPEC
+  const spec = site === 'batdongsan' ? M.shared.BATDONGSAN_SPEC : site === 'alonhadat' ? M.shared.ALONHADAT_SPEC
+    : site === 'cafeland' ? M.shared.CAFELAND_SPEC : M.shared.NHATOT_SPEC
   const asked = []
   const draft = opts.draft ?? sampleDraft()
   const deps = {
@@ -389,10 +392,84 @@ async function main() {
     assert.equal(M.shared.textHasPhoneStrict('0912345'), false)
   })
 
+  // 6b. Cafeland: không mã an toàn, chỉ đăng Tin Thường miễn phí
+  await check('cafeland đăng được (bán)', async () => {
+    const r = await runCase('cafeland', { noCaptcha: true })
+    assert.deepEqual(r.names, [B.cafelandFill, B.cafelandSubmit])
+    assert.equal(r.begins.length, 1)
+    assert.equal(r.raw.ok, true)
+    const fill = r.calls[0].input
+    assert.deepEqual([fill.values.deal.code, fill.values.category.code, fill.values.direction.code, fill.values.legal.code, fill.values.furniture.code],
+      ['sale', '1-2', '6', '1', '3'])
+    assert.deepEqual([fill.values.province.value, fill.values.ward.value, fill.values.street.value], ['Hồ Chí Minh', 'Phường Tân Hưng', 'Nguyễn Thị Thập'])
+    assert.deepEqual([fill.typed.area, fill.typed.price, fill.typed.width, fill.typed.length, fill.typed.bedrooms, fill.typed.bathrooms, fill.typed.houseNumber],
+      ['62.5', '8500000000', '4', '15.5', '4', '3', '12/3'])
+    assert.equal(fill.values.floors.value, 3)
+    assert.equal(fill.values.roadWidth.value, 6)
+    assert.equal(r.raw.data.listingPost.listingId, '2345678')
+    assert.equal(r.raw.data.listingPost.fee, 0)
+  })
+  await check('cafeland cho thuê căn hộ: loại 3-5, giá theo tháng', async () => {
+    const draft = sampleDraft({ deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', priceUnit: 'Mỗi tháng', price: '15 triệu' })
+    const r = await runCase('cafeland', { noCaptcha: true, draft })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    const fill = r.calls[0].input
+    assert.deepEqual([fill.values.deal.code, fill.values.category.code, fill.typed.price], ['rent', '3-5', '15000000'])
+  })
+  await check('cafeland giá mỗi m²: gõ tổng giá; thoả thuận: không gõ giá', async () => {
+    let r = await runCase('cafeland', { noCaptcha: true, draft: sampleDraft({ priceUnit: 'Mỗi m²', price: '100 triệu', area: '60' }) })
+    assert.equal(r.calls[0].input.typed.price, '6000000000')
+    r = await runCase('cafeland', { noCaptcha: true, draft: sampleDraft({ priceUnit: 'Thoả thuận', price: null }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.equal(r.calls[0].input.values.price, undefined)
+    assert.equal(r.calls[0].input.typed.price, undefined)
+  })
+  await check('cafeland: tin thiếu phường / xã mới thì WP06, không mở trang', async () => {
+    const r = await runCase('cafeland', { noCaptcha: true, draft: sampleDraft({ ward: null }) })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    assert.deepEqual(r.names, [])
+  })
+  await check('cafeland: văn phòng để bán không có loại trên trang thì WP06', async () => {
+    const r = await runCase('cafeland', { noCaptcha: true, draft: sampleDraft({ propertyType: 'Văn phòng' }) })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+  })
+  for (const [name, out, code] of [
+    ['trang báo phí khác 0', { ready: true, fee: 30000 }, E.feeOverMax.code],
+    ['không đọc được phí', { ready: true }, E.layoutChanged.code],
+    ['chưa đăng nhập', { loginRequired: true }, E.loginRequired.code],
+    ['thiếu tên / SĐT liên hệ', { contactMissing: true }, E.listingInvalid.code],
+    ['không có phường của tin', { addressNotFound: 'Phường Tân Hưng' }, E.siteRejected.code],
+    ['trang không tải được danh sách địa điểm', { loadError: 'Không tải được danh sách Phường/Xã.' }, 'err_network_offline'],
+    ['nội dung trùng tin khác', { errors: ['Nội dung tương tự tin đã có, vui lòng sửa trước khi tiếp tục.'] }, E.siteRejected.code],
+    ['trang không nhận ảnh', { errors: ['Vui lòng tải lên ít nhất một hình ảnh bất động sản.'] }, E.photos.code],
+    ['trang đổi giao diện', { layoutChanged: true, field: 'address' }, E.layoutChanged.code]
+  ]) {
+    await check(`cafeland: ${name}`, async () => {
+      const r = await runCase('cafeland', { noCaptcha: true, blocks: { [B.cafelandFill]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, 'before_send')
+      assert.equal(r.begins.length, 0)
+      assert.ok(!r.names.includes(B.cafelandSubmit))
+    })
+  }
+  for (const [name, out, code, phase] of [
+    ['trang báo ô sai, chưa gửi', { notClicked: true, errors: ['Giá bán chưa hợp lệ.'] }, E.siteRejected.code, 'before_send'],
+    ['bấm rồi trang không gửi form', { clicked: true, timedOut: true, submitted: false }, E.layoutChanged.code, 'before_send'],
+    ['đã gửi form, trang báo lỗi', { clicked: true, siteError: 'Tin đăng bị trùng vị trí' }, E.siteRejected.code, 'after_send'],
+    ['đã gửi form, không thấy kết quả', { clicked: true, timedOut: true, submitted: true }, 'err_engine_unknown_delivery', 'in_flight']
+  ]) {
+    await check(`cafeland sau cú bấm: ${name}`, async () => {
+      const r = await runCase('cafeland', { noCaptcha: true, blocks: { [B.cafelandSubmit]: () => out } })
+      assert.equal(errorOf(r.raw), code, JSON.stringify(r.raw))
+      assert.equal(r.raw.phase, phase)
+      assert.equal(r.begins.length, 1)
+    })
+  }
+
   // 7. Trang chưa có bộ chạy
   await check('trang chưa có bộ đăng tin: WP06', async () => {
-    const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'cafeland' }
-    const r = await runCase('cafeland', { spec, settings: campaignSettings('cafeland') })
+    const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'muaban' }
+    const r = await runCase('muaban', { spec, settings: campaignSettings('muaban') })
     assert.equal(errorOf(r.raw), E.listingInvalid.code)
   })
 

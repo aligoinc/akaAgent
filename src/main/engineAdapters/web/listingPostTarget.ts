@@ -56,6 +56,8 @@ function stopOf(site: ListingSite, out: Record<string, unknown>): PostStop {
   if (out.quota === true) return new PostStop('siteQuota', site === 'alonhadat' ? 'tài khoản chưa được chứng thực chỉ đăng được 2 tin' : str(out.message) || 'hết số tin được đăng')
   if (out.contactMissing === true) return new PostStop('listingInvalid', `Tài khoản ${name} chưa có tên hoặc số điện thoại liên hệ, cập nhật trên trang rồi bấm Tiếp tục`)
   if (out.addressNotFound) return new PostStop('siteRejected', `${name} không có địa chỉ "${str(out.addressNotFound)}" của tin trong danh sách`)
+  // Trang không tải được danh sách địa điểm (máy chủ của trang lỗi / mạng): chưa gửi gì, thử lại như lỗi mạng.
+  if (out.loadError) return new PostStop('network', `${name} không tải được danh sách địa điểm: ${str(out.loadError)}`)
   if (Array.isArray(out.errors) && out.errors.length) return new PostStop('siteRejected', firstText(out.errors))
   if (out.packageNotFound || out.daysNotFound) return new PostStop('layoutChanged', out.packageNotFound ? 'không thấy gói tin thường' : `không có lựa chọn ${str(out.daysNotFound)} ngày`)
   return new PostStop('layoutChanged', str(out.field) || 'form')
@@ -153,6 +155,13 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
         if (attempt + 1 >= LISTING_CAPTCHA_MAX_ATTEMPTS) throw new PostStop('captcha', `nhập sai mã ${attempt + 1} lần`)
         image = str(checked.captcha)
       }
+    } else if (site === 'cafeland') {
+      const filled = await run(LISTING_POST_BLOCKS.cafelandFill, { values: input.values, typed: input.typed, paths })
+      if (filled.ready !== true) throw Array.isArray(filled.errors) && /ảnh|image/i.test(firstText(filled.errors)) ? new PostStop('photos', firstText(filled.errors)) : stopOf(site, filled)
+      // Chỉ đăng Tin Thường miễn phí: trang báo phí khác 0 thì không gửi.
+      if (typeof filled.fee !== 'number') throw new PostStop('layoutChanged', 'không đọc được phí đăng tin')
+      fee = filled.fee
+      if (fee !== 0) throw new PostStop('feeOverMax', `${name} báo phí ${fee.toLocaleString('vi-VN')} đ cho tin thường miễn phí`)
     } else {
       throw new PostStop('listingInvalid', `${name} chưa có bộ đăng tin tự động`)
     }
@@ -166,7 +175,8 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     }
     marked = true
     const submitBlock = site === 'batdongsan' ? LISTING_POST_BLOCKS.batdongsanSubmit
-      : site === 'alonhadat' ? LISTING_POST_BLOCKS.alonhadatSubmit : LISTING_POST_BLOCKS.nhatotSubmit
+      : site === 'alonhadat' ? LISTING_POST_BLOCKS.alonhadatSubmit
+      : site === 'cafeland' ? LISTING_POST_BLOCKS.cafelandSubmit : LISTING_POST_BLOCKS.nhatotSubmit
     const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000 })
     if (!result.ok) {
       // Lỗi khi bấm / chờ kết quả: không biết tin đã gửi chưa.
@@ -181,8 +191,8 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
         firstText(out.errors) || 'không thấy nút gửi tin', 'before_send'))
     }
     if (out.timedOut === true && out.submitted === false) {
-      // Bấm rồi mà trang chưa gửi form (vẫn kiểm đăng nhập / mã): tin chưa gửi.
-      return await end(fail('layoutChanged', 'trang không gửi tin sau khi bấm Đăng tin', 'before_send'))
+      // Bấm rồi mà trang chưa gửi form (vẫn kiểm đăng nhập / mã / ô): tin chưa gửi.
+      return await end(fail('layoutChanged', 'trang không gửi tin sau khi bấm nút đăng tin', 'before_send'))
     }
     if (out.posted === true) {
       const link = str(out.link) || str(out.url)

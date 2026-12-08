@@ -3,7 +3,15 @@
 async function evaluateReady(script, waitMs, ...args) {
   const started = Date.now();
   for (;;) {
-    const result = await page.evaluate(script, ...args);
+    let result;
+    try {
+      result = await page.evaluate(script, ...args);
+    } catch (error) {
+      // Trang đang chuyển (form gửi đi, trang tự tải lại): chạy lại script tới hạn, quá hạn thì báo lỗi.
+      if (Date.now() - started >= waitMs) throw error;
+      await helpers.sleep(800, signal);
+      continue;
+    }
     if (!result || !result.pending) return result || {};
     if (Date.now() - started >= waitMs) {
       const out = Object.assign({}, result, { timedOut: true });

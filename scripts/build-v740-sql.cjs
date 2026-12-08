@@ -88,8 +88,9 @@ const COMMON = read('post-common.page.js')
 const NHATOT_COMMON = read('nhatot-common.page.js')
 const BDS_COMMON = read('bds-common.page.js')
 const ALONHADAT_COMMON = read('alonhadat-common.page.js')
+const CAFELAND_COMMON = read('cafeland-common.page.js')
 const siteCommon = name => name.startsWith('nhatot-') ? NHATOT_COMMON + '\n' : name.startsWith('bds-') ? BDS_COMMON + '\n'
-  : name.startsWith('alonhadat-') ? ALONHADAT_COMMON + '\n' : ''
+  : name.startsWith('alonhadat-') ? ALONHADAT_COMMON + '\n' : name.startsWith('cafeland-') ? CAFELAND_COMMON + '\n' : ''
 const pageScript = name => JSON.stringify(COMMON + '\n' + siteCommon(name) + read(`${name}.page.js`))
 const BLOCK_COMMON = read('block-common.js')
 const B = m.LISTING_POST_BLOCKS
@@ -113,7 +114,13 @@ const BLOCKS = [
   { name: B.alonhadatCaptcha, file: 'alonhadat-captcha', icon: 'KeyRound', pages: { CHECK_CAPTCHA: 'alonhadat-captcha-check', CAPTCHA: 'alonhadat-captcha' },
     description: 'Alonhadat: ghi mã an toàn khách gõ, hỏi trang mã có đúng không (chưa gửi tin); sai thì lấy ảnh mã mới.' },
   { name: B.alonhadatSubmit, file: 'alonhadat-submit', icon: 'Send', pages: { SUBMIT: 'alonhadat-submit', RESULT: 'alonhadat-result' },
-    description: 'Alonhadat: bấm "Đăng tin" và đọc kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
+    description: 'Alonhadat: bấm "Đăng tin" và đọc kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' },
+  { name: B.cafelandFill, file: 'cafeland-fill', icon: 'FileText', pages: { READY: 'cafeland-ready', CLASSIFY: 'cafeland-classify', NEXT: 'cafeland-next',
+    ADDRESS: 'cafeland-address', DETAILS: 'cafeland-details', CONTENT: 'cafeland-content', PHOTOS: 'cafeland-photos', PHOTOS_WAIT: 'cafeland-photos-wait',
+    PACKAGE: 'cafeland-package' },
+    description: 'Cafeland: mở trang đăng tin (bán / cho thuê), điền loại, vị trí, thông tin nhà, giá, nội dung, tải ảnh, chọn Tin Thường miễn phí, đọc phí (không bấm "Đồng ý đăng tin").' },
+  { name: B.cafelandSubmit, file: 'cafeland-submit', icon: 'Send', pages: { SUBMIT: 'cafeland-submit', RESULT: 'cafeland-result' },
+    description: 'Cafeland: bấm "Đồng ý đăng tin" và đọc kết quả (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
 ]
 for (const block of BLOCKS) {
   let code = fs.readFileSync(path.join(BLOCK_DIR, `${block.file}.block.js`), 'utf8')
