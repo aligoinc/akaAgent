@@ -13,8 +13,10 @@ facts: mỗi dữ kiện đọc được là một dòng { field, value, source,
   bedrooms (số phòng ngủ), bathrooms (số WC), floors (số tầng, kể cả trệt), direction (Đông, Tây, Nam, Bắc, Đông Bắc, Tây Bắc, Đông Nam, Tây Nam), furniture (Cao cấp, Đầy đủ, Cơ bản, Không nội thất).
 - value: ghi theo dữ liệu, gọn, không kèm chữ thừa. Với ô lựa chọn, dùng đúng một tên trong ngoặc ở trên.
 - Địa chỉ: chỉ tách những phần dữ liệu ghi rõ. Không tự đổi tên phường / quận cũ sang mới hay ngược lại. Dữ liệu chỉ ghi "quận 7" thì district = "Quận 7".
+- Phường / xã ghi kèm quận / huyện ("P. Tân Hưng, Q7") là địa chỉ cũ: ghi oldWard, không ghi thêm ward. Chỉ ghi ward khi dữ liệu ghi phường / xã mà không có quận / huyện, hoặc ghi rõ là địa chỉ mới.
 - source: nơi đọc, ngắn: "Tin nhắn", tên nguồn chữ, "Ảnh 2", "<tên tệp> dòng 3".
-- quote: đoạn gốc ngắn chứa dữ kiện (tối đa 100 ký tự). Với ảnh, chép chữ đọc được trên ảnh.
+- quote: bắt buộc, không để trống. Chép nguyên văn đoạn gốc ngắn chứa dữ kiện (tối đa 100 ký tự), kể cả với deal (ví dụ "Bán đất nền KDC…"). Với ảnh, chép chữ đọc được trên ảnh. Không tìm được đoạn gốc thì không ghi dữ kiện đó.
+- Đọc hết mọi nguồn (chữ, tệp, từng ảnh) và ghi đủ mọi dữ kiện đọc được, không dừng sau vài dòng đầu.
 - Hai nguồn ghi khác nhau (tin nhắn 62 m², ảnh sổ 58,4 m²) thì ghi cả hai dòng, không chọn hộ.
 - Diện tích ghi theo ngang × dài thì ghi width và length; chỉ ghi area khi dữ liệu ghi diện tích.
 - Tệp có nhiều tin (nhiều dòng, mỗi dòng một BĐS): chỉ đọc dòng khách chỉ định trong chữ; không có chỉ định thì không đọc tệp đó, ghi notListing = false và không thêm dữ kiện từ tệp.

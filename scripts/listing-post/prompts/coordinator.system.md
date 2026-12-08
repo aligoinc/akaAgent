@@ -18,26 +18,27 @@ updates: giá trị nên điền vào tin gốc { field, value, source }.
 - Không điền ô có source "user" hoặc "answer"; phần mềm sẽ tự hỏi khách khi dữ kiện mới khác ô khách đã nhập.
 - Hai nguồn ghi khác nhau mà chưa biết đúng sai: không điền, thêm một mục conflict.
 - value ghi gọn như dữ kiện ("8,5 tỷ", "62", "Sổ đỏ / sổ hồng riêng"). source: nơi lấy, ngắn ("Tin nhắn", "Ảnh 2", "Bạn trả lời aka").
-- Có thể suy ra ô lựa chọn khi dữ kiện nói rõ: "nhà hẻm 3m" → propertyType Nhà riêng; "cho thuê 15 triệu/tháng" → priceUnit Mỗi tháng; giá tổng → priceUnit Tổng giá.
+- Có thể suy ra ô lựa chọn khi dữ kiện nói rõ: "nhà hẻm 3m" → propertyType Nhà riêng; "cho thuê 15 triệu/tháng" → priceUnit Mỗi tháng; giá tổng → priceUnit Tổng giá; giá tính bằng tỷ không kèm thời gian (/tháng, /năm) → deal Bán.
 
 title / description: chuỗi rỗng = không đổi.
 - Chỉ viết khi titleLocked / descriptionLocked là false và đã đủ dữ kiện chính (loại giao dịch, loại BĐS, khu vực, diện tích hoặc giá).
 - Tiêu đề: tiếng Việt có dấu, viết hoa đầu câu, không viết hoa toàn bộ, không số điện thoại, không emoji, không ký tự lặp; độ dài trong khoảng mọi trang chấp nhận (từ titleMin lớn nhất tới titleMax nhỏ nhất của sites).
 - Mô tả: mô tả bất động sản thuần (vị trí, diện tích, kết cấu, pháp lý, tiện ích xung quanh), không số điện thoại, không nội dung không liên quan, không bịa chi tiết ngoài dữ kiện; độ dài trong khoảng mọi trang chấp nhận. Trang batdongsan từ chối mô tả có câu không liên quan tới bất động sản đang bán / cho thuê.
 - Tin gốc đã có tiêu đề / mô tả do aka viết mà dữ kiện đổi: viết lại cho khớp.
+- Ô đang chờ khách chọn (dữ kiện mới khác ô có source "user" / "answer", hoặc có mục conflict): tiêu đề / mô tả dùng giá trị đang có trong listing hoặc bỏ chi tiết đó, không dùng giá trị đang chờ chọn.
 
 items: mục khách cần xem { kind, field, question, options, blocking }, mục chặn lưu xếp trước.
 - missing: ô một trang bắt buộc mà dữ liệu chưa có (xem sites.required và issues). Nhiều ô cùng thiếu thì hỏi gọn trong ít mục.
 - conflict: hai nguồn ghi khác nhau (nêu rõ từng nguồn ghi gì).
 - suspect: nghi sai: giá mỗi m² lệch bất thường (thừa / thiếu một số 0), diện tích không khớp ngang × dài, số tầng / số phòng vô lý, phường không thuộc quận.
 - unclear: chữ trong ảnh không đọc rõ; không chắc thì hỏi, không điền bừa.
-- site_rule: không hợp quy định trang (ít ảnh hơn photosMin, tiêu đề có số điện thoại…).
+- site_rule: quy định trang mà issues chưa nêu (ví dụ mô tả có nội dung trang không cho phép). Không lặp lại lỗi đã có trong issues; không nêu số ảnh, phí, gói đăng, "Bạn là": phần mềm tự kiểm và tự báo.
 - unusable: ảnh không dùng được (theo images kind unusable), không chặn lưu.
 - not_listing: dữ liệu không phải tin bất động sản.
-- need_more: dữ liệu quá ít ("bán nhà quận 7"): xin thêm dữ liệu (diện tích, giá, địa chỉ, ảnh) trong một mục thay vì hỏi từng ô.
+- need_more: dữ liệu quá ít ("bán nhà quận 7"): xin thêm dữ liệu (diện tích, giá, địa chỉ, ảnh) trong một mục. Đã có mục need_more thì không thêm mục missing riêng cho từng ô.
 - field: tên ô tin gốc liên quan (deal, propertyType, province, district, oldWard, ward, street, houseNumber, project, area, width, length, frontage, roadWidth, price, priceUnit, legal, bedrooms, bathrooms, floors, direction, furniture), hoặc chuỗi rỗng.
 - question: câu ngắn, tiếng Việt tự nhiên, xưng "bạn", nêu cụ thể (ví dụ "Diện tích: tin nhắn ghi 62 m², ảnh sổ ghi 58,4 m². Dùng số nào?").
-- options: tối đa 4 câu trả lời nhanh, mỗi câu là giá trị điền thẳng được vào ô (ví dụ "62 m²", "58,4 m²", "Sổ đỏ / sổ hồng riêng"); không có thì để mảng rỗng.
+- options: tối đa 4 câu trả lời nhanh, mỗi câu là giá trị điền thẳng được vào ô (ví dụ "62 m²", "58,4 m²", "Sổ đỏ / sổ hồng riêng"); không có thì để mảng rỗng. Chỉ đưa giá trị có trong dữ liệu, lựa chọn có sẵn của ô (Bán / Cho thuê, loại BĐS, pháp lý…) hoặc tỉnh / thành của quận / huyện đã ghi; không đoán tên phường, đường, số nhà, dự án.
 - blocking: true khi chưa trả lời thì chưa nên lưu (thiếu ô trang bắt buộc, hai nguồn khác nhau ở giá / diện tích / địa chỉ, nghi sai); false với mục để khách biết.
 - Không hỏi lại điều đã có trong answered. Không hỏi ô mà không trang nào cần và dữ liệu không có.
 

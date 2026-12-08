@@ -8,8 +8,9 @@ và giao em code đợt 1.
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
 - Migration **V738 chưa apply** (p1 + p2 + hai bản gỡ ở `migrations/`, sinh bằng `node scripts/build-v738-sql.cjs`, `--check` so tệp).
 - Desktop chưa build / phát hành. Không đổi API / Web / ChatApi.
-- **AI chưa gọi thật lần nào**: hai dòng `ai_form_configs` (`listing.post.read`, `listing.post.coordinator`, model 39 Sonnet 5.5) do V738 tạo; lời dặn
-  ở `scripts/listing-post/prompts/`. Bài kiểm giao diện dùng câu trả lời AI giả.
+- AI đã gọi thật 08/12/2026 trên 8 tin mẫu tự soạn (mục 6), bằng thân yêu cầu y như app nhưng gửi thẳng Anthropic, không qua API Web (cấu hình
+  `ai_form_configs` của V738 chưa có trên DB). Hai dòng `ai_form_configs` (`listing.post.read`, `listing.post.coordinator`, model 39 Sonnet 5.5)
+  do V738 tạo; lời dặn ở `scripts/listing-post/prompts/`. Bài kiểm giao diện dùng câu trả lời AI giả.
 - Câu cho khách ở mục 4 là bản nháp, chờ anh duyệt.
 
 ## 1. Đã làm
@@ -91,10 +92,36 @@ Khác:
 
 | Lệnh | Nội dung | Kết quả 08/12 |
 |---|---|---|
-| `node scripts/listing-post/logic-smoke.cjs` | đọc số / tiền tiếng Việt, đổi tin gốc sang trường trang, bộ kiểm, gộp lượt AI (không đè ô khách nhập, mục "Khác với ô bạn nhập", ảnh để đăng), Hoàn tác, chặn lưu | 126 đạt |
+| `node scripts/listing-post/logic-smoke.cjs` | đọc số / tiền tiếng Việt, đổi tin gốc sang trường trang, bộ kiểm, gộp lượt AI (không đè ô khách nhập, mục "Khác với ô bạn nhập", ảnh để đăng), Hoàn tác, chặn lưu | 145 đạt |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | V738 p1 / p2 / gỡ trên PG17, RPC theo phiên Desktop, quyền, bản DB tin gốc trùng bản code | 52 đạt |
 | `node scripts/build-v738-sql.cjs --check` | tệp migration trùng bản sinh | đạt |
 | `node scripts/listing-post/run-form-ui-smoke.cjs` (`LISTING_UI_CHROMIUM`, `LISTING_UI_SHOTS`) | form thật trong Chromium với IPC giả: nhập tay đủ cho Batdongsan rồi lưu (aka kiểm trước), xem trước, aka nhập liệu (chữ + 3 ảnh, 2 ảnh để đăng), trả lời nhanh, Hoàn tác, ô khách nhập không bị đè, lưu hỏng rồi lưu lại (cùng / khác mã lần lưu), aka lỗi vẫn lưu được, chỉ xem + nhân bản | 6 nhóm đạt |
 | `npx tsc --noEmit -p tsconfig.node.json`, `-p tsconfig.web.json`, `electron-vite build` | | đạt |
 
-Chưa chạy: Electron thật, DB thật (V738 chưa apply), AI thật.
+Chưa chạy: Electron thật, DB thật (V738 chưa apply), AI qua đường API Web của app.
+
+## 6. Gọi AI thật (08/12/2026)
+
+`node scripts/listing-post/ai-live-check.cjs [--only a,b] [--repeat N] [--read-only] [--effort high] --out <thư mục>`: 8 tin mẫu tự soạn
+(`live-samples.cjs`: nhà hẻm Q7, cho thuê căn hộ, tin quá ít, đất nền giá theo m², tin không phải BĐS, ảnh tin nhắn + ảnh sổ hồng dựng bằng HTML, tin khác
+ô khách đã nhập, tệp CSV nhiều dòng). Dựng thân yêu cầu như app (ảnh JPEG trước chữ, `output_config` json_schema), gửi Anthropic qua `pg_net` trên DB
+production (khoá lấy trong `ai_model` 39, không rời DB, không ghi dữ liệu app), kiểm khuôn bằng `compileFormAiSchema`, gộp bằng
+`applyListingAiTurnResult` rồi in báo cáo. Mỗi bước 13–20 giây; tin có 2 ảnh ~5.000 token vào.
+
+Tìm ra và đã sửa:
+
+| Vấn đề | Sửa |
+|---|---|
+| AI đọc đôi khi trả về dở dang: một dữ kiện `quote` trống (thường `deal`) rồi dừng, bỏ cả ảnh (lượt đầu 6/46 lượt trả lời được ở effort medium / high; mọi lượt hỏng đều mở đầu bằng `quote` trống) | lời dặn: `quote` bắt buộc, đọc hết mọi nguồn (còn 1/20); service đọc lại một lần khi gặp dấu hiệu (`listingReadLooksCut`) |
+| AI điều phối đôi khi trả về một mục có câu hỏi trống và không điền gì (1/16) | service gọi lại một lần (`listingCoordinatorLooksCut`) |
+| Phường ghi kèm quận cũ ("P. Tân Hưng, Q7") có lượt ghi cả `ward` | lời dặn: ghi kèm quận / huyện là địa chỉ cũ, chỉ ghi `oldWard` |
+| Thiếu Bán / Cho thuê thì Batdongsan báo nhầm "không có lựa chọn Nhà riêng / Tổng giá" | lựa chọn còn tuỳ ô khác chưa điền (`waitingFor`) không báo, chỉ báo thiếu Nhu cầu |
+| AI nêu mục chặn lưu về số ảnh / quy định trang mà bộ kiểm đã báo, khách không đóng được | `site_rule` luôn không chặn; lời dặn: không lặp lỗi đã có trong `issues` |
+| Có mục "xin thêm dữ liệu" mà vẫn hỏi từng ô thiếu | đã có `need_more` thì bỏ các mục `missing` |
+| Dữ kiện mới khác ô khách nhập (giá 8,9 tỷ / 8,5 tỷ) mà AI viết tiêu đề theo giá mới | còn mục "Khác với ô bạn nhập" thì chưa viết tiêu đề / mô tả lượt đó; khách chọn xong lượt kiểm lại sẽ viết |
+| AI đưa phường / đường đoán thử làm lựa chọn trả lời nhanh | lời dặn: lựa chọn chỉ là giá trị có trong dữ liệu, lựa chọn sẵn của ô hoặc tỉnh / thành của quận đã ghi |
+
+Lần chạy cuối (16 lượt, mỗi tin 2 lần): AI đọc 16/16 đủ dữ kiện, 0 lượt phải đọc lại; tiêu đề / mô tả không có SĐT; diện tích tin nhắn 58,8 m² và ảnh sổ
+56,7 m² thành mục chọn số; tin không phải BĐS và tin quá ít ra đúng một mục. Còn lại, chấp nhận được: tỉnh / thành lúc AI tự suy từ quận ("Bình Thạnh" →
+Hồ Chí Minh, ghi nguồn), lúc hỏi kèm nút chọn sẵn; một lượt AI vừa điền Bán vừa hỏi Bán / Cho thuê nên chưa viết tiêu đề (bấm Lưu thì aka kiểm lại và
+viết). Mỗi lần gọi lại tốn thêm một lượt AI, chỉ khi gặp dấu hiệu dở dang.

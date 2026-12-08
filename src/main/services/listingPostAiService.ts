@@ -12,7 +12,7 @@ import { getListingSiteSpecs } from '../data/repositories/listingPostRepository'
 import { FORM_AI_SECTIONS } from '../../shared/campaignFormAiConfig'
 import {
   LISTING_AI_MAX_IMAGES_PER_CALL, LISTING_AI_MAX_IMAGES_PER_TURN, LISTING_AI_MAX_SOURCE_CHARS, isListingSite, listingFieldsForAi,
-  listingPostActionId, listingSiteRequirements, normalizeReadResult,
+  listingCoordinatorLooksCut, listingPostActionId, listingReadLooksCut, listingSiteRequirements, normalizeReadResult,
   type ListingAiTurnRequest, type ListingAiTurnResult, type ListingCoordinatorAiResult, type ListingReadAiResult
 } from '../../shared/listingPost'
 
@@ -69,10 +69,14 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
       for (let i = 0; i < chunks.length; i++) {
         const offset = i * LISTING_AI_MAX_IMAGES_PER_CALL
         const chunk = chunks[i]
-        const raw = await structured<ListingReadAiResult>(FORM_AI_SECTIONS.listingRead, actionId, {
+        const context = {
           sources: i === 0 ? [...(message ? [{ name: 'Tin nhắn', text: message }] : []), ...sources] : [],
           images: chunk.map((image, index) => `Ảnh ${offset + index + 1}${image.name ? ` (${image.name})` : ''}`)
-        }, signal, chunk.map(image => image.dataUrl))
+        }
+        const dataUrls = chunk.map(image => image.dataUrl)
+        let raw = await structured<ListingReadAiResult>(FORM_AI_SECTIONS.listingRead, actionId, context, signal, dataUrls)
+        // Mô hình đôi khi trả về dở dang (một dữ kiện, quote trống, bỏ ảnh): đọc lại một lần.
+        if (listingReadLooksCut(raw, chunk.length)) raw = await structured<ListingReadAiResult>(FORM_AI_SECTIONS.listingRead, actionId, context, signal, dataUrls)
         const normalized = normalizeReadResult(raw, chunk.length, offset)
         read.facts.push(...normalized.facts)
         read.images.push(...normalized.images)
@@ -80,7 +84,7 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
       }
     }
     const specs = getListingSiteSpecs()
-    const coordinator = await structured<ListingCoordinatorAiResult>(FORM_AI_SECTIONS.listingCoordinator, actionId, {
+    const coordinatorContext = {
       listing: listingFieldsForAi(request.draft),
       facts: read?.facts ?? [],
       images: read?.images ?? [],
@@ -91,7 +95,11 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
       titleLocked: !!request.draft.fields.title && request.draft.fields.title.source.kind !== 'ai',
       descriptionLocked: !!request.draft.fields.description && request.draft.fields.description.source.kind !== 'ai',
       message
-    }, signal)
+    }
+    let coordinator = await structured<ListingCoordinatorAiResult>(FORM_AI_SECTIONS.listingCoordinator, actionId, coordinatorContext, signal)
+    if (listingCoordinatorLooksCut(coordinator, coordinatorContext.facts.length)) {
+      coordinator = await structured<ListingCoordinatorAiResult>(FORM_AI_SECTIONS.listingCoordinator, actionId, coordinatorContext, signal)
+    }
     return { read, coordinator }
   } catch (error) {
     if (signal.aborted || error instanceof ListingAiError) throw error

@@ -77,6 +77,12 @@ try {
   bad = user(draft, 'title', 'x'.repeat(100))
   eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['title:too_long'])
   eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'personal' }))), [])
+  // Chưa có Bán / Cho thuê: chỉ báo thiếu Nhu cầu, không báo "không có lựa chọn" cho loại BĐS / đơn vị giá.
+  bad = user(draft, 'deal', '')
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['demand:missing'], 'thiếu deal chỉ báo một lỗi')
+  eq(m.resolveListingSiteValues(bad, bds).find(v => v.key === 'propertyType').waitingFor, 'deal')
+  bad = user(draft, 'deal', 'Cho thuê')
+  eq(m.resolveListingSiteValues(user(bad, 'propertyType', 'Condotel'), bds).find(v => v.key === 'propertyType').value, 'Căn hộ chung cư')
   bad = user(draft, 'description', 'x'.repeat(1600))
   eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'personal' }))), ['description:too_long'])
   bad = { ...draft, photos: draft.photos.slice(0, 2) }
@@ -189,8 +195,11 @@ try {
     const r = m.applyListingAiTurnResult(d, turnResult, 1)
     eq(r.draft.fields.price.value, 8.5e9, 'giữ giá khách nhập')
     eq(r.draft.fields.area.source, { kind: 'ai', ref: 'Ảnh 2', quote: 'DT 62m2', turn: 1 }, 'nguồn kèm đoạn gốc')
-    eq(r.draft.fields.title.source.ref, 'aka viết')
-    eq(r.changed.sort(), ['area', 'deal', 'title'])
+    eq(r.draft.fields.title, undefined, 'còn mục khác với ô bạn nhập (giá) nên chưa viết tiêu đề')
+    eq(r.changed.sort(), ['area', 'deal'])
+    const rNoConflict = m.applyListingAiTurnResult(m.emptyListingDraft(), turnResult, 1)
+    eq(rNoConflict.draft.fields.title.source.ref, 'aka viết')
+    eq(rNoConflict.changed.sort(), ['area', 'deal', 'price', 'title'])
     eq(r.items.map(i => i.kind).sort(), ['missing', 'user_conflict'], 'mục thiếu diện tích bỏ (đã có), thêm mục khác với ô bạn nhập')
     eq(r.photoIndexes, [1])
     eq(r.unusableImages, [{ index: 3, note: 'có SĐT' }])
@@ -210,10 +219,36 @@ try {
     eq(r3.draft.fields.price.value, 8.5e9)
     eq(m.applyListingAiTurnResult(d, { read: { facts: [{ field: 'price', value: '8,5 tỷ', source: 'x', quote: '' }], images: [], notListing: false },
       coordinator: { updates: [], title: '', description: '', items: [], status: 'ready' } }, 4).items, [], 'cùng giá trị: không hỏi')
+    // Còn mục "Khác với ô bạn nhập": chưa viết tiêu đề / mô tả; khách đã chọn (mục đóng) thì viết.
+    const conflictTurn = { read: { facts: [{ field: 'price', value: '8,9 tỷ', source: 'Tin nhắn', quote: 'giá chốt 8,9 tỷ' }], images: [], notListing: false },
+      coordinator: { updates: [], title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7 giá 8,9 tỷ', description: 'Nhà 4x15 hẻm xe hơi, giá 8,9 tỷ.', items: [], status: 'ready' } }
+    const r5 = m.applyListingAiTurnResult(d, conflictTurn, 5)
+    eq([r5.draft.fields.title, r5.draft.fields.description], [undefined, undefined], 'không viết tiêu đề khi còn mục khác ô bạn nhập')
+    const r6 = m.applyListingAiTurnResult(d, conflictTurn, 6, [r5.items[0].id])
+    eq(r6.draft.fields.title.value, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7 giá 8,9 tỷ')
+    // AI điều phối trả về dở dang thì service gọi lại.
+    const coordinator = extra => ({ updates: [], title: '', description: '', items: [], status: 'need_info', ...extra })
+    ok(m.listingCoordinatorLooksCut(coordinator({ items: [{ kind: 'missing', field: 'street', question: '', options: [], blocking: true }] }), 13), 'câu hỏi trống')
+    ok(m.listingCoordinatorLooksCut(coordinator(), 5), 'có dữ kiện mà không điền gì')
+    ok(!m.listingCoordinatorLooksCut(coordinator({ items: [{ kind: 'need_more', field: '', question: 'Gửi thêm', options: [], blocking: true }] }), 2), 'tin quá ít')
+    ok(!m.listingCoordinatorLooksCut(coordinator({ items: [{ kind: 'not_listing', field: '', question: 'Không phải tin', options: [], blocking: true }] }), 0))
     eq(m.listingAnswerValue('legal', 'Sổ đỏ / sổ hồng riêng'), { ok: true, value: 'red_book' })
     eq(m.listingAnswerValue('legal', 'Đúng như tôi nhập'), null)
     eq(m.listingAnswerValue(null, 'x'), null)
   }
+  // AI đọc trả về dở dang thì service đọc lại.
+  const fact = (field, quote) => ({ field, value: 'x', source: 'Tin nhắn', quote })
+  ok(m.listingReadLooksCut({ facts: [fact('deal', '')], images: [], notListing: false }, 0), 'một dữ kiện quote trống')
+  ok(!m.listingReadLooksCut({ facts: [fact('deal', 'bán nhà')], images: [], notListing: false }, 0), 'một dữ kiện có quote')
+  ok(!m.listingReadLooksCut({ facts: [], images: [], notListing: false }, 0), 'không dữ kiện (tệp chưa chỉ dòng)')
+  ok(!m.listingReadLooksCut({ facts: [], images: [], notListing: true }, 0), 'không phải tin')
+  ok(m.listingReadLooksCut({ facts: [fact('deal', 'a'), fact('area', 'b')], images: [{ index: 1, kind: 'info', note: '' }], notListing: false }, 2), 'bỏ sót ảnh')
+  // Mục AI điều phối: quy định trang không chặn; đã có need_more thì bỏ từng ô thiếu.
+  const coordinatorItem = (kind, blocking, field = '') => ({ kind, field, question: `${kind} ${field}`, options: [], blocking })
+  eq(m.normalizeCoordinatorItems([coordinatorItem('site_rule', true)]).map(i => i.blocking), [false])
+  eq(m.normalizeCoordinatorItems([coordinatorItem('missing', true, 'area'), coordinatorItem('need_more', true), coordinatorItem('unclear', false, 'legal')])
+    .map(i => i.kind), ['need_more', 'unclear'])
+  eq(m.normalizeCoordinatorItems([coordinatorItem('missing', true, 'area')]).map(i => i.kind), ['missing'])
   // Khuôn AI không có ô union (Claude từ chối khuôn > 16 ô union).
   const unions = JSON.stringify([m.LISTING_READ_AI_SCHEMA, m.LISTING_COORDINATOR_AI_SCHEMA]).match(/"type":\[/g) || []
   eq(unions.length, 0)

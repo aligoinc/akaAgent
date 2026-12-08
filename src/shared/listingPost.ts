@@ -639,6 +639,8 @@ export interface ListingSiteValue {
   from: ListingFieldKey | null
   /** Tin gốc có giá trị mà trang không có lựa chọn tương ứng. */
   unmapped?: boolean
+  /** Trang có lựa chọn cho giá trị này nhưng còn tuỳ ô khác chưa điền (ví dụ "Nhà riêng" tuỳ Bán / Cho thuê). */
+  waitingFor?: ListingFieldKey
 }
 
 /** Ô của trang đang có (theo điều kiện `when`). */
@@ -656,8 +658,11 @@ export function resolveListingSiteValues(draft: ListingDraft, spec: ListingSiteS
     const source = field.priceAsTotal ? listingTotalPrice(draft) : field.from ? listingValue(draft, field.from) : null
     if (source === null) return { ...base, value: null, display: '', origin: 'none' as const }
     if (field.type === 'select') {
-      const option = (field.options || []).find(item => item.from.includes(String(source)) && whenMatches(draft, item.when))
+      const candidates = (field.options || []).filter(item => item.from.includes(String(source)))
+      const option = candidates.find(item => whenMatches(draft, item.when))
       if (option) return { ...base, value: option.value, display: option.value, origin: 'listing' as const }
+      const waiting = candidates.find(item => item.when && listingValue(draft, item.when.field) === null)
+      if (waiting?.when) return { ...base, value: null, display: '', origin: 'none' as const, waitingFor: waiting.when.field }
       if (field.allowCustom && field.from) {
         const label = formatListingValue(field.from, source)
         return { ...base, value: label, display: label, origin: 'listing' as const }
@@ -713,6 +718,8 @@ export function validateListingForSite(
       add(field.key, field.from, 'not_in_options', `${name} không có lựa chọn "${item.from ? formatListingValue(item.from, listingValue(draft, item.from)) : ''}" cho ${field.label}.`)
       continue
     }
+    // Chờ ô khác (Bán / Cho thuê…): ô đó tự báo thiếu, không báo thêm ở đây.
+    if (item.waitingFor) continue
     if (!present(field.key)) {
       if (field.required) add(field.key, field.from, 'missing', `${name} cần ${field.label}.`)
       continue
@@ -1051,9 +1058,13 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
     const field = isListingFieldKey(item.field) ? item.field : null
     const options = Array.from(new Set((item.options || []).map(option => String(option).trim()).filter(Boolean))).slice(0, 6).map(option => option.slice(0, 120))
     const id = listingReviewItemId(item.kind, field, question)
-    out.set(id, { id, kind: item.kind, field, question, options, blocking: !!item.blocking })
+    // Quy định trang (số ảnh, phí, "Bạn là"…) do bộ kiểm của phần mềm chặn lưu; mục AI nêu chỉ để khách biết, không tự đóng được.
+    out.set(id, { id, kind: item.kind, field, question, options, blocking: item.kind === 'site_rule' ? false : !!item.blocking })
   }
-  return Array.from(out.values()).sort((a, b) => Number(b.blocking) - Number(a.blocking))
+  const all = Array.from(out.values())
+  // Đã xin thêm dữ liệu trong một mục need_more thì không hỏi thêm từng ô thiếu.
+  const list = all.some(item => item.kind === 'need_more') ? all.filter(item => item.kind !== 'missing') : all
+  return list.sort((a, b) => Number(b.blocking) - Number(a.blocking))
 }
 
 // ---------------------------------------------------------------------------
@@ -1151,6 +1162,23 @@ export function listingFieldsForAi(draft: ListingDraft): Record<string, { value:
 }
 
 /** Kết quả AI đọc → chỉ giữ dữ kiện có ô hợp lệ và ảnh trong phạm vi. */
+/**
+ * Lượt AI đọc trả về dở dang: đo 08/12/2026 trên mô hình thật, khoảng 1/20 lượt chỉ ra một dữ kiện có quote trống (thường "deal") rồi dừng,
+ * kể cả khi tin có hàng chục dữ kiện, và bỏ qua ảnh đính kèm. Service gọi lại một lần khi gặp dấu hiệu này.
+ */
+export function listingReadLooksCut(raw: ListingReadAiResult, imageCount: number): boolean {
+  if (raw.notListing === true) return false
+  const facts = raw.facts || []
+  if (imageCount > 0 && (raw.images || []).length < imageCount) return true
+  return facts.length === 1 && !String(facts[0]?.quote || '').trim()
+}
+
+/** AI điều phối trả về dở dang: mục có câu hỏi trống, hoặc có dữ kiện mới mà không điền / viết gì (đo 08/12/2026, khoảng 1/16 lượt). */
+export function listingCoordinatorLooksCut(raw: ListingCoordinatorAiResult, factCount: number): boolean {
+  if ((raw.items || []).some(item => !String(item.question || '').trim())) return true
+  return factCount >= 3 && !(raw.updates || []).length && !String(raw.title || '').trim() && !String(raw.description || '').trim()
+}
+
 export function normalizeReadResult(raw: ListingReadAiResult, imageCount: number, indexOffset = 0): ListingReadAiResult {
   return {
     facts: (raw.facts || []).filter(fact => isListingFieldKey(fact.field) && fact.field !== 'title' && fact.field !== 'description'
@@ -1205,9 +1233,6 @@ export function applyListingAiTurnResult(draft: ListingDraft, result: ListingAiT
   const applied = applyListingAiUpdates(draft, updates, turn)
   const fields = { ...applied.draft.fields }
   const changed = [...applied.changed]
-  applyAiText(fields, applied.undo, changed, 'title', String(result.coordinator.title || ''), turn)
-  applyAiText(fields, applied.undo, changed, 'description', String(result.coordinator.description || ''), turn)
-  const nextDraft: ListingDraft = { ...applied.draft, fields }
 
   // Dữ kiện mới khác ô khách tự nhập / đã trả lời: AI điều phối không điền ô đó, phần mềm hỏi khách (mục "Khác với ô bạn nhập").
   const conflicts: ListingAiSkipped[] = applied.skipped.filter(entry => entry.reason === 'user_value')
@@ -1222,8 +1247,16 @@ export function applyListingAiTurnResult(draft: ListingDraft, result: ListingAiT
     conflicts.push({ field: fact.field, value: fact.value, reason: 'user_value', current: current.value })
   }
   const skip = new Set(dismissed)
+  const conflictItems = conflicts.map(userConflictItem).filter(item => !skip.has(item.id))
+  // Còn mục "Khác với ô bạn nhập" thì chưa viết tiêu đề / mô tả lượt này: AI hay đưa giá trị đang chờ chọn vào bài (đo 08/12/2026).
+  // Khách chọn xong, lượt kiểm lại sẽ viết.
+  if (!conflictItems.length) {
+    applyAiText(fields, applied.undo, changed, 'title', String(result.coordinator.title || ''), turn)
+    applyAiText(fields, applied.undo, changed, 'description', String(result.coordinator.description || ''), turn)
+  }
+  const nextDraft: ListingDraft = { ...applied.draft, fields }
   const items = new Map<string, ListingReviewItem>()
-  for (const item of [...conflicts.map(userConflictItem), ...normalizeCoordinatorItems(result.coordinator.items || [])]) {
+  for (const item of [...conflictItems, ...normalizeCoordinatorItems(result.coordinator.items || [])]) {
     if (skip.has(item.id) || items.has(item.id)) continue
     // Ô đã có giá trị thì mục "Còn thiếu" của ô đó không còn đúng.
     if (item.kind === 'missing' && item.field && nextDraft.fields[item.field]) continue
