@@ -63,6 +63,8 @@ export interface AutoAccount {
   id: number
   name: string
   flatformType: string
+  /** V738: trang BĐS của tài khoản Website (batdongsan, nhatot…); null = tài khoản Website chung (quét data). */
+  webSite?: import('./listingPost').ListingSite | null
   /** Last verified Facebook identity; retained after logout. Not unique. */
   facebookUid?: string | null
   facebookLoginManaged?: boolean
@@ -569,6 +571,8 @@ export interface NewsfeedMessageRequestRule {
 export interface CampaignExtraSettings {
   /** Quét data website (V618, docs/WEB_DATA_SCAN_PLAN.md): cài đặt của ba loại chiến dịch Tìm data website. */
   webScan?: import('./webScan').WebScanCampaignSettings
+  /** Đăng tin BĐS (V738): trang, nhóm lưu, mã tin gốc, phần sửa riêng và cài đặt đăng của chiến dịch (nội dung tin ở auto_listing_posts). */
+  listingPost?: import('./listingPost').ListingCampaignSettings
   facebookRestBrowse?: import('./facebookRestBrowse').FacebookRestBrowseSettings
   zaloSendExclusionsByAccountId?: SendExclusionsByAccount
   runAsPage?: boolean             // Facebook: một Page quản lý cho toàn bộ lượt chạy
@@ -3198,6 +3202,11 @@ export interface AuthUser {
   webScanEnabled?: boolean
   /** V618: mặc định / trần giới hạn ngày và thời gian nghỉ của quét data website (web_scan.campaigns.limits). */
   webScanLimits?: import('./webScan').WebScanLimits
+  /** V738: tổ chức nằm trong web_post.campaigns (tài khoản theo trang BĐS + form Đăng tin BĐS). Chốt lúc đăng nhập. */
+  webPostEnabled?: boolean
+  webPostLimits?: import('./listingPost').ListingPostLimits
+  /** web_post.campaigns.autoPost (V740): DB đã có bộ chạy đăng tin. */
+  webPostAutoPost?: boolean
   /** Desktop Chat menu snapshot, fixed until the next authenticated app session. */
   chatWebEnabledAtLogin?: boolean
   /** Opaque desktop login generation; never a Chat authentication token. */
@@ -3693,6 +3702,7 @@ export const IPC_EVENTS = {
   // Account Actions
   ACCOUNT_CHECK_FB_LOGIN: 'account:check-fb-login',
   ACCOUNT_CHECK_ZALO_WEB_LOGIN: 'account:check-zalo-web-login',
+  ACCOUNT_CHECK_WEBSITE_LOGIN: 'account:check-website-login',
   ACCOUNT_LOGOUT_ZALO_WEB: 'account:logout-zalo-web',
   ACCOUNT_RELOAD_PAGE: 'account:reload-page',
   ACCOUNT_STATUS_UPDATED: 'account:status-updated',

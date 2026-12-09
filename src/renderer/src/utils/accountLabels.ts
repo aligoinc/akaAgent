@@ -1,4 +1,5 @@
 import type { AutoAccount } from '../../../shared/types'
+import { LISTING_SITE_LABELS } from '../../../shared/listingPost'
 
 export const isZaloWebAccount = (account: Pick<AutoAccount, 'flatformType' | 'isZaloShowWeb'>): boolean => (
   account.flatformType === 'zalo' && account.isZaloShowWeb === true
@@ -13,11 +14,11 @@ export const isZaloServerAccount = (
 )
 
 export const getAccountPlatformLabel = (
-  account: Pick<AutoAccount, 'flatformType' | 'isZaloShowWeb' | 'isZaloServer'>
+  account: Pick<AutoAccount, 'flatformType' | 'isZaloShowWeb' | 'isZaloServer'> & { webSite?: AutoAccount['webSite'] }
 ): string => {
   switch (account.flatformType) {
     case 'facebook': return 'Facebook'
-    case 'web': return 'Website'
+    case 'web': return account.webSite ? LISTING_SITE_LABELS[account.webSite] : 'Website'
     case 'zalo': return isZaloServerAccount(account)
       ? 'Zalo (web) - Chạy trên server'
       : isZaloWebAccount(account)

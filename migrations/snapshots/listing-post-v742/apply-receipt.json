@@ -1,0 +1,47 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "Anh: \"Apply V742, chạy lại\" (09/12/2026).",
+  "method": "node scripts/make-migration-ledger-apply.cjs migrations/migration_v742_listing_post_block_fixes.sql migration_v742_listing_post_block_fixes <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "migration": {
+    "name": "migration_v742_listing_post_block_fixes",
+    "version": "20261209063653",
+    "applied_at_vn": "2026-12-09 13:36:53",
+    "file_md5": "079d2e7c493cfb8c826d34f3a7cd184f",
+    "ledger_md5": "079d2e7c493cfb8c826d34f3a7cd184f"
+  },
+  "data_only": "Chỉ UPDATE auto_blocks.code (7 block), không DDL, PostgREST không nạp lại schema.",
+  "blocks": {
+    "[engine] web_post_batdongsan_fill": {
+      "from": "dce09659979c855c1d75d078ca0873a9",
+      "to": "4e36634a6f20446329df40659af1481c"
+    },
+    "[engine] web_post_batdongsan_photos": {
+      "from": "c43ca987001e402e67e0f2388e926276",
+      "to": "fa389b5bc847bfc5f280c508ae777a96"
+    },
+    "[engine] web_post_batdongsan_config": {
+      "from": "ba19e4aecff1ffb78964767f43b10b4f",
+      "to": "9b8e5b90bc768c2100a455a10819d2aa"
+    },
+    "[engine] web_post_batdongsan_submit": {
+      "from": "84af5d5240441e087f05f1622e4c3aab",
+      "to": "48b34aaaa901a061cfb0d7b00af0f84e"
+    },
+    "[engine] web_post_nhatot_fill": {
+      "from": "5264b71effcef8b22e7e330c6ccf79c3",
+      "to": "6f087330170741332ebf42fc628153df"
+    },
+    "[engine] web_post_batdongsan_precheck": {
+      "from": "09e1479a49a507f7d11e5ebb0d37920d",
+      "to": "cb1c33edea67fe146cbd99c37db494dc"
+    },
+    "[engine] web_post_nhatot_precheck": {
+      "from": "c02e153707c74276046e0538196f9ab8",
+      "to": "98a048d2bbc7f129888cdae4c2e2658b"
+    }
+  },
+  "post_check": "Đọc lại 09/12/2026: md5 sổ = file; 21 block [engine] web_post_* đúng md5 bản V740 + V742 (scripts/listing-post/block-fix-sql.cjs appliedBlocks).",
+  "rerun_after_apply": "Chạy thử bằng app dev (AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1, dừng trước nút đăng): Batdongsan v2 (Cầu Giấy) đi qua địa chỉ, dừng WP03 phí 54.600 đ; Batdongsan v4 dừng đúng trước nút đăng; Batdongsan v6 (văn phòng, không có ô Pháp lý) qua phần sau của form, dừng WP03 phí 52.500 đ; Nhà Tốt v3 và Cafeland v3 dừng đúng trước nút đăng. Không tin nào được gửi.",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v742_listing_post_block_fixes.sql (gỡ V743 trước nếu đã apply)."
+}

@@ -4,6 +4,7 @@ import { useCampaignStore } from '../stores/campaignStore'
 import { AutoAccount } from '../../../shared/types'
 import { mergeBrowserPreview, type BrowserPreview } from '../../../shared/browserPreview'
 import { getAccountPlatformLabel, isZaloWebAccount } from '../utils/accountLabels'
+import { LISTING_SITE_HOME_URLS } from '../../../shared/listingPost'
 
 const PLATFORM_URLS: Record<string, string> = {
   facebook: 'https://www.facebook.com',
@@ -208,7 +209,8 @@ export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPa
   }, [])
 
   const getInitialUrl = (account: AutoAccount) => {
-    if (account.flatformType === 'web') return WEB_ACCOUNT_HOME
+    // V738: tài khoản theo trang BĐS mở thẳng trang đó để khách tự đăng nhập.
+    if (account.flatformType === 'web') return account.webSite ? LISTING_SITE_HOME_URLS[account.webSite] : WEB_ACCOUNT_HOME
     return PLATFORM_URLS[account.flatformType] || 'about:blank'
   }
 

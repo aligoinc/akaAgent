@@ -68,6 +68,16 @@ function resolveAllSelector(selector) {
   }
   return Array.from(document.querySelectorAll(selector));
 }
+// Ô chọn tệp: trang thật hay ẩn ô (display:none / opacity 0) rồi mở bằng nút khác, nên nhận cả ô ẩn khi bộ chọn trúng thẳng input[type=file].
+function resolveFileInput(selector) {
+  var el = resolveSelector(selector);
+  if (el) return el;
+  var all = resolveAllSelector(selector);
+  for (var i = 0; i < all.length; i++) {
+    if (all[i] && all[i].tagName === 'INPUT' && all[i].type === 'file') return all[i];
+  }
+  return null;
+}
 `
 
 const safeJS = (v: string) => JSON.stringify(v)
@@ -209,34 +219,56 @@ export class PageController {
    * Mở trang, xong khi trang mới dựng xong DOM (dom-ready), không chờ mọi tài nguyên như navigate: trang có tài nguyên tải mãi (nhatot, thử
    * 21/11/2026: trang danh sách mất 31 giây, trang tin không bao giờ xong) làm navigate treo. Lỗi mở trang (mất mạng…) ném câu như loadURL;
    * quá timeoutMs thì ném lỗi. Dữ liệu dựng sau dom-ready thì block tự chờ phần tử.
+   * Trang đang mở có hộp "Rời trang?" (beforeunload: Cafeland khi form đăng tin điền dở, thử thật 09/12/2026) thì bỏ qua hộp như navigate: lượt
+   * mở đầu báo ERR_FAILED (-2), mở lại một lần (sau một nhịp, không gọi loadURL ngay trong lúc lượt trước vừa hỏng).
    */
   async open(url: string, timeoutMs = 30000): Promise<void> {
     if (!this.isConnected()) throw new Error('Browser page is not connected')
     const wc = this.wc
     await new Promise<void>((resolve, reject) => {
       let done = false
+      let preventedUnload = false
+      let retried = false
       const finish = (error?: Error): void => {
         if (done) return
         done = true
         clearTimeout(timer)
         wc.removeListener('dom-ready', onDomReady)
         wc.removeListener('did-fail-load', onFail)
+        wc.removeListener('will-prevent-unload', onWillPreventUnload)
         wc.removeListener('destroyed', onDestroyed)
         if (error) reject(error)
         else resolve()
       }
+      const load = (): void => {
+        wc.loadURL(url).catch(error => {
+          if (isNavigationAbortError(error)) return
+          // Lượt bị hộp "Rời trang?" chặn: onFail đã hẹn mở lại.
+          if (retried && isNavigationFailedError(error)) return
+          finish(error instanceof Error ? error : new Error(String(error)))
+        })
+      }
+      const onWillPreventUnload = (event: Event): void => {
+        preventedUnload = true
+        event.preventDefault()
+      }
       const onDomReady = (): void => finish()
       const onFail = (_event: unknown, code: number, description: string, validatedUrl: string, isMainFrame: boolean): void => {
-        if (isMainFrame && code !== -3) finish(new Error(`${description} (${code}) loading '${validatedUrl}'`))
+        if (!isMainFrame || code === -3) return
+        if (code === -2 && preventedUnload && !retried) {
+          retried = true
+          setTimeout(() => { if (!done) load() }, 0)
+          return
+        }
+        finish(new Error(`${description} (${code}) loading '${validatedUrl}'`))
       }
       const onDestroyed = (): void => finish(new Error('Browser page is not connected'))
       const timer = setTimeout(() => finish(new Error(`Mở trang quá ${Math.round(timeoutMs / 1000)} giây: ${url}`)), timeoutMs)
       wc.on('dom-ready', onDomReady)
       wc.on('did-fail-load', onFail)
+      wc.on('will-prevent-unload', onWillPreventUnload)
       wc.once('destroyed', onDestroyed)
-      wc.loadURL(url).catch(error => {
-        if (!isNavigationAbortError(error)) finish(error instanceof Error ? error : new Error(String(error)))
-      })
+      load()
     })
   }
 
@@ -885,11 +917,18 @@ export class PageController {
   async uploadFile(selector: string, filePaths: string[]): Promise<{ fileCount: number }> {
     if (!filePaths || filePaths.length === 0) return { fileCount: 0 }
     const resolved = await this.resolveFilePaths(filePaths)
-    await this.waitForSelector(selector, { timeout: 15000 })
+    // Chờ phần tử hiện như trước, hoặc ô chọn tệp ẩn mà bộ chọn trúng thẳng (đăng tin BĐS: các trang đều ẩn ô chọn ảnh).
+    const startedAt = monotonicNow()
+    for (;;) {
+      const found = await this.exec<boolean>(`return !!resolveFileInput(${safeJS(selector)});`).catch(() => false)
+      if (found) break
+      if (monotonicNow() - startedAt >= 15000) throw new Error(`waitForSelector timeout: ${selector}`)
+      await new Promise(r => setTimeout(r, 200))
+    }
 
     const uniqueId = `__upload_${Date.now()}_${Math.random().toString(36).slice(2)}`
     await this.exec(`
-      var el = resolveSelector(${safeJS(selector)});
+      var el = resolveFileInput(${safeJS(selector)});
       if (!el) throw new Error("File input not found: " + ${safeJS(selector)});
       if (el.tagName !== 'INPUT' || el.type !== 'file') {
         var fi = el.querySelector('input[type="file"]');

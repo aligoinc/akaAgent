@@ -15,6 +15,8 @@ function load(file, imports = {}) {
   return mod.exports
 }
 const shared = load('src/shared/campaignPendingReason.ts')
+const listingPost = load('src/shared/listingPost.ts')
+const listingPostRun = load('src/shared/listingPostRun.ts', { './listingPost': listingPost })
 const randomChecks = load('src/shared/facebookRandomRunDiagnostics.ts', { './facebookRandomRun': load('src/shared/facebookRandomRun.ts') })
 const base = { id: 1, name: 'Pending', actionId: 'facebook_message_uid', accountId: 2,
   status: 'chờ xử lý', note: null, isDelete: false, schedule: '2026-10-12T02:00:00Z',
@@ -49,6 +51,8 @@ const service = load('src/main/services/campaignPendingReasonService.ts', {
   '../../shared/zaloShareRepeat': load('src/shared/zaloShareRepeat.ts'),
   '../../shared/campaignNextDayStart': load('src/shared/campaignNextDayStart.ts'),
   '../../shared/webScan': load('src/shared/webScan.ts'),
+  '../../shared/listingPost': listingPost,
+  '../../shared/listingPostRun': listingPostRun,
   '../data/currentUser': { requireCurrentUser: () => user, requireCurrentUserCredentials: () => ({ username: 'fixture', password: 'fixture' }) },
   '../data/repositories/runtimeClockRepository': { getDatabaseRuntimeClock: async () => ({ dbNow: clock }) },
   '../data/repositories/entitlementRepository': { canUseCampaignActionWithEntitlements: () => authorized,
@@ -191,6 +195,19 @@ async function main() {
   reset(); action = { ...action, workflowId: null }
   assert.equal((await inspect()).message, 'Loại chiến dịch chưa có cấu hình chạy hợp lệ.', 'loại khác thiếu workflow vẫn báo')
   console.log('PASS quét data website: không đòi workflow; loại chiến dịch khác thiếu workflow vẫn báo')
+  // Đăng tin BĐS: tổ chức chưa bật tự đăng thì báo bản app chưa tự đăng; bật rồi thì xét như chiến dịch engine (không đòi workflow).
+  reset(); campaign = { ...base, actionId: 'web_post_batdongsan' }; account.flatformType = 'web'
+  action = { id: 'web_post_batdongsan', name: 'Đăng tin Batdongsan', workflowId: null }
+  assert.equal((await inspect()).message, 'Hệ thống chưa bật tự đăng tin. Tin đã lưu sẽ được đăng khi bật.')
+  user.webPostAutoPost = true
+  reset(); campaign = { ...base, actionId: 'web_post_batdongsan' }; account.flatformType = 'web'
+  action = { id: 'web_post_batdongsan', name: 'Đăng tin Batdongsan', workflowId: null }
+  assert.match((await inspect()).message, /Chưa phát hiện điều kiện chặn/)
+  reset(); campaign = { ...base, actionId: 'web_post_batdongsan' }; account.flatformType = 'web'; account.loginStatus = 'chưa đăng nhập'
+  action = { id: 'web_post_batdongsan', name: 'Đăng tin Batdongsan', workflowId: null }
+  assert.equal((await inspect()).message, 'Tài khoản chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.')
+  delete user.webPostAutoPost
+  console.log('PASS đăng tin BĐS: hệ thống chưa bật tự đăng thì báo; bật rồi xét tiếp, không đòi workflow')
   await verifyIpcBoundary()
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

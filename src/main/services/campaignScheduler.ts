@@ -44,7 +44,7 @@ import { buildMessageOptOutSource } from '../../shared/messageOptOutSource'
 import { resolveAccountActionLimitConfig } from '../../shared/accountActionLimits'
 import { BrowserWindow } from 'electron'
 import { createHash, randomUUID } from 'crypto'
-import { existsSync, unlinkSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
 import { tmpdir } from 'os'
 import { SupabaseService } from './supabase'
@@ -114,6 +114,12 @@ import type { DesktopFacebookHost, FacebookUnitSession } from '../engineAdapters
 import type { DesktopWebHost, WebUnitSession } from '../engineAdapters/web/desktopWebRunner'
 import { webScanSleepSeconds } from '../engineAdapters/web/desktopWebRunner'
 import { runWebScanTarget, WEB_SCAN_BLOCK_NAMES, type WebBlockRun } from '../engineAdapters/web/webScanTarget'
+import { runListingPostTarget } from '../engineAdapters/web/listingPostTarget'
+import { askListingCaptcha } from './listingCaptchaPrompt'
+import { addListingReview, getListingPost, getListingSiteSpecs } from '../data/repositories/listingPostRepository'
+import { LISTING_POST_ACTION_NAMES, LISTING_POST_DEFAULT_LIMITS, LISTING_SITE_LABELS, getListingSiteByActionId, type ListingCampaignSettings, type ListingPhoto, type ListingSite,
+  type ListingSiteSpec } from '../../shared/listingPost'
+import { LISTING_POST_BLOCK_NAMES, parseListingCampaignSettings } from '../../shared/listingPostRun'
 import { loadWebScanBlocks, loadWebScanSeen, recordWebScanSeen } from '../data/repositories/webScanRepository'
 import {
   WEB_SCAN_DEFAULT_LIMITS, getWebScanSite, isWebAccountPlatform, isWebFindDataAction, normalizeWebScanCampaignSettings, webScanInfoValues,
@@ -536,6 +542,11 @@ interface FacebookEngineTargetState {
   marked: number
   /** auto_runs.id của lượt workflow (có ngay khi workflow tạo dòng lượt). */
   runId: number | null
+}
+
+/** Chạy block web theo tên; kèm chụp ảnh + DOM của trang lúc lỗi (đăng tin BĐS). */
+type WebBlockRunner = ((name: string, input: Record<string, unknown>) => Promise<WebBlockRun>) & {
+  captureEvidence(failure: { block: string; code: string; message: string | null }): Promise<string | null>
 }
 
 class CampaignRunUnitOwnershipLostError extends Error {
@@ -6224,11 +6235,15 @@ export class CampaignScheduler {
     return {
       enabled: () => getCurrentUser()?.webScanEnabled === true,
       limits: () => getCurrentUser()?.webScanLimits ?? WEB_SCAN_DEFAULT_LIMITS,
+      postEnabled: () => getCurrentUser()?.webPostEnabled === true && getCurrentUser()?.webPostAutoPost === true,
+      postLimits: () => getCurrentUser()?.webPostLimits ?? LISTING_POST_DEFAULT_LIMITS,
       openUnit: (account, campaign, signal) => this.openWebEngineUnit(account, campaign, signal)
     }
   }
 
   private async openWebEngineUnit(account: AutoAccount, campaign: Campaign, signal: AbortSignal): Promise<WebUnitSession> {
+    const postSite = getListingSiteByActionId(campaign.actionId)
+    if (postSite) return this.openListingPostUnit(account, campaign, postSite, signal)
     const issues: ConfigIssue[] = []
     const site = getWebScanSite(campaign.actionId) as WebScanSite
     const settings = normalizeWebScanCampaignSettings(campaign.extraSettings?.webScan, site)
@@ -6251,12 +6266,91 @@ export class CampaignScheduler {
   }
 
   /**
-   * Một từ khoá của chiến dịch quét data website: block "[engine] web_*" chạy trên trang chạy ngầm của tài khoản (cùng phiên trình duyệt
-   * với tab Trình duyệt, giữ UA thật của Electron vì Cloudflare của batdongsan chặn UA giả). Block treo (5 phút không thao tác nào) thì gỡ
-   * lời gọi đang chờ để block thoát, như engine Facebook.
+   * Chiến dịch đăng tin BĐS (web_post_<trang>, V740): block "[engine] web_post_<trang>_*" của DB trên trang chạy ngầm của tài khoản theo trang.
+   * Thiếu block (DB chưa có V740) thì lõi báo SYS03 và dừng lượt; tài khoản không phải tài khoản của trang thì CFG02.
    */
-  private async runWebEngineTarget(account: AutoAccount, campaign: Campaign, site: WebScanSite, settings: WebScanCampaignSettings,
-    blocks: ReadonlyMap<string, string>, sleepSeconds: number, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+  private async openListingPostUnit(account: AutoAccount, campaign: Campaign, site: ListingSite, signal: AbortSignal): Promise<WebUnitSession> {
+    const issues: ConfigIssue[] = []
+    const names = LISTING_POST_BLOCK_NAMES[site] || []
+    let blocks = new Map<string, string>()
+    try {
+      if (names.length) blocks = await loadWebScanBlocks(names, signal)
+    } catch (error) {
+      console.error('[CampaignEngine] failed to load listing post blocks', { campaignId: campaign.id, error })
+    }
+    if (!names.length || names.some(name => !blocks.has(name))) {
+      issues.push({ errorCode: 'err_system_block_load', publicCode: 'SYS03', scope: 'campaign', field: 'workflow',
+        message: 'Chưa tải được các bước đăng tin, vui lòng thử lại sau' })
+    }
+    if (account.webSite && account.webSite !== site) {
+      issues.push({ errorCode: 'err_campaign_config_invalid', publicCode: 'CFG02', scope: 'campaign', field: 'account',
+        message: `Tài khoản đã chọn không phải tài khoản ${LISTING_SITE_LABELS[site]}` })
+    }
+    const settings = parseListingCampaignSettings(campaign.extraSettings?.listingPost)
+    const spec = getListingSiteSpecs()[site] ?? null
+    return {
+      issues,
+      runTarget: api => this.runListingPostEngineTarget(account, campaign, site, settings, spec, blocks, api),
+      close: async () => { this.stopBackgroundPreview(account.id, campaign.id) }
+    }
+  }
+
+  /** Một tin của chiến dịch đăng tin: đọc tin gốc, tải ảnh về máy, chạy block của trang, báo kết quả (listingPostTarget.ts). */
+  private async runListingPostEngineTarget(account: AutoAccount, campaign: Campaign, site: ListingSite, settings: ListingCampaignSettings | null,
+    spec: ListingSiteSpec | null, blocks: ReadonlyMap<string, string>, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+    // Chỉ máy dev đặt biến này: điền form như thật rồi dừng trước nút đăng tin (listingPostTarget.ts stopBeforeSubmit).
+    const stopBeforeSubmit = process.env.AKA_LISTING_POST_STOP_BEFORE_SUBMIT === '1'
+    // Chỉ máy dev, khi chạy thử: script đọc form (scripts/listing-post/audit/form-audit.page.js) chạy như một block trên trang vừa điền.
+    const auditPath = stopBeforeSubmit ? process.env.AKA_LISTING_POST_AUDIT_SCRIPT || '' : ''
+    const auditBlock = '[dev] listing_post_form_audit'
+    let runBlocks = blocks
+    if (auditPath) {
+      try {
+        const script = readFileSync(auditPath, 'utf8')
+        runBlocks = new Map([...blocks, [auditBlock, `return await page.evaluate(${JSON.stringify(script)}, input.site);`]])
+      } catch (error) {
+        console.warn('[ListingPostDryRun] không đọc được script đọc form', auditPath, error instanceof Error ? error.message : error)
+      }
+    }
+    const runBlock = await this.webBlockRunner(account, campaign, runBlocks, api)
+    return runListingPostTarget({
+      api, site, settings, spec, runBlock, stopBeforeSubmit,
+      captureEvidence: runBlock.captureEvidence,
+      dryRunAudit: runBlocks.has(auditBlock) ? () => runBlock(auditBlock, { site }) : undefined,
+      onDryRunStep: (block, output) => console.info('[ListingPostDryRun]', JSON.stringify({ campaignId: campaign.id, site, block,
+        output: Object.fromEntries(Object.entries(output).map(([key, value]) => [key, typeof value === 'string' && value.length > 300 ? `${value.slice(0, 300)}…(${value.length})` : value])) })),
+      actionCode: campaign.actionId,
+      actionName: LISTING_POST_ACTION_NAMES[site],
+      askCaptcha: (request, signal) => askListingCaptcha({ ...request, campaignId: campaign.id, campaignName: campaign.name, accountName: account.name }, signal),
+      trackReview: posted => addListingReview({ accountId: account.id, campaignId: campaign.id, listingPostId: posted.listingPostId, site,
+        listingId: posted.listingId, title: posted.title, link: posted.link, siteStatus: posted.siteStatus, status: posted.unpaid ? 'unpaid' : undefined }),
+      loadListing: async id => {
+        const stored = await getListingPost(id)
+        return stored ? { id: stored.id, draft: stored.draft, media: stored.media } : null
+      },
+      preparePhotos: async (photos: readonly ListingPhoto[]) => {
+        const temp: string[] = []
+        const cleanup = () => { for (const file of temp) { try { unlinkSync(file) } catch { /* đã xoá */ } } }
+        try {
+          const paths: string[] = []
+          for (const photo of photos) {
+            paths.push(await resolveCampaignMediaSource({ name: photo.name, localPath: photo.localPath ?? undefined, cloudUrl: photo.cloudUrl ?? undefined }, temp))
+          }
+          return { paths, cleanup }
+        } catch (error) {
+          cleanup()
+          throw error
+        }
+      }
+    })
+  }
+
+  /**
+   * Chạy block web theo tên trên trang chạy ngầm của tài khoản (cùng phiên trình duyệt với tab Trình duyệt, giữ UA thật của Electron vì
+   * Cloudflare của batdongsan chặn UA giả). Block treo (5 phút không thao tác nào) thì gỡ lời gọi đang chờ để block thoát, như engine Facebook.
+   */
+  private async webBlockRunner(account: AutoAccount, campaign: Campaign, blocks: ReadonlyMap<string, string>, api: WorkflowTargetApi):
+    Promise<WebBlockRunner> {
     const page = (await this.getAutomationPage(account, campaign.id)).page
     if (!page) throw new Error('Không mở được trang chạy ngầm của tài khoản Website')
     this.startBackgroundPreview(account.id, campaign.id, page)
@@ -6296,6 +6390,30 @@ export class CampaignScheduler {
         api.signal.removeEventListener('abort', onAbort)
       }
     }
+    // Ảnh + DOM lúc lỗi (như engine Facebook, cùng kho và cùng trần: 3 lần mỗi lượt data, 5 lần mỗi mã lỗi mỗi chiến dịch mỗi giờ); ảnh chờ tối
+    // đa 5 giây, DOM tối đa 2 giây. Đường dẫn chỉ giữ origin + path (bỏ tham số).
+    const captureEvidence = async (failure: { block: string; code: string; message: string | null }): Promise<string | null> => {
+      if (!page.isConnected() || !screenshotAllowed(api.targetRunId, campaign.id, failure.code)) return null
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const jpeg = await Promise.race([page.captureJpeg(70, 1280), new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 5_000) })])
+        .catch(() => null)
+        .finally(() => { if (timer) clearTimeout(timer) })
+      const dom = page.isConnected() ? await readFacebookPageDom(page) : null
+      const domGzip = dom ? await gzipErrorDom(dom) : null
+      let url = ''
+      try { const parsed = new URL(page.getURL()); url = `${parsed.origin}${parsed.pathname}`.slice(0, 300) } catch { /* trang đã đóng */ }
+      return saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id, accountId: account.id, inputDataId,
+        targetRunId: api.targetRunId, stepKey: `web:${failure.block}`, blockName: failure.block, url, code: failure.code,
+        message: failure.message?.slice(0, 500) ?? null })
+    }
+    return Object.assign(runBlock, { captureEvidence })
+  }
+
+  /** Một từ khoá của chiến dịch quét data website: block "[engine] web_*" trên trang chạy ngầm của tài khoản. */
+  private async runWebEngineTarget(account: AutoAccount, campaign: Campaign, site: WebScanSite, settings: WebScanCampaignSettings,
+    blocks: ReadonlyMap<string, string>, sleepSeconds: number, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+    const runBlock = await this.webBlockRunner(account, campaign, blocks, api)
+    const inputDataId = Number(api.target.id) > 0 ? Number(api.target.id) : null
     return runWebScanTarget({
       api, site, settings, sleepSeconds, runBlock,
       loadSeen: keys => loadWebScanSeen(campaign.id, site, keys, api.signal),

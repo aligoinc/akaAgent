@@ -23,6 +23,11 @@ import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp
 import { loadSelectedCampaignInputData } from '../../../../shared/campaignInputDataSelection'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useAuthStore } from '../../stores/authStore'
+import ListingPostFormModal from '../ListingPost/ListingPostFormModal'
+import ListingSourceFormModal from '../ListingPost/ListingSourceFormModal'
+import { ListingEntryMenu } from '../ListingPost/ListingEntryMenu'
+import { isListingSourceCampaignSettings } from '../../../../shared/listingSource'
+import { isListingPostAction } from '../../../../shared/listingPost'
 import { useUiStore } from '../../stores/uiStore'
 import {
   CAMPAIGN_STATUSES,
@@ -1834,6 +1839,12 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   const [showForm, setShowForm] = useState(false)
   const [showAgentForm, setShowAgentForm] = useState(false)
+  // Form Đăng tin BĐS (V738): thêm mới (campaign null), xem / sửa chiến dịch đăng tin đã lưu, hoặc nhân bản tin.
+  const webPostEnabled = useAuthStore(s => s.user?.webPostEnabled === true)
+  const [listingForm, setListingForm] = useState<{ campaign: CampaignConfig | null; clone: boolean; edit?: boolean } | null>(null)
+  // Đăng tin BĐS "Copy từ nguồn": mở chiến dịch của nguồn (xem / duyệt tin), nhân bản, hoặc thêm nguồn mới.
+  const [listingSourceForm, setListingSourceForm] = useState<{ campaignId: number | null; cloneFrom: number | null } | null>(null)
+  const isListingSourceConfig = (config: CampaignConfig) => isListingSourceCampaignSettings((config.extraSettings as Record<string, unknown> | undefined)?.listingPost)
   const [showActionManager, setShowActionManager] = useState(false)
   const [showAddInputDataModal, setShowAddInputDataModal] = useState(false)
   const [addDataCampaign, setAddDataCampaign] = useState<CampaignConfig | null>(null)
@@ -2758,6 +2769,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId) && isListingSourceConfig(config)) { setListingSourceForm({ campaignId: config.id, cloneFrom: null }); return }
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false, edit: true }); return }
     if (!canEditCampaign(config.status)) {
       showAlert('Chiến dịch đã đổi trạng thái và không còn có thể chỉnh sửa.', 'info')
       void loadCampaigns({ silent: true })
@@ -2776,6 +2789,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId) && isListingSourceConfig(config)) { setListingSourceForm({ campaignId: config.id, cloneFrom: null }); return }
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false }); return }
     setCampaignFormInitialActionId(undefined)
     setCampaignFormInitialDetails(undefined)
     openCampaignForm(config, 'view')
@@ -2832,6 +2847,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId) && isListingSourceConfig(config)) { setListingSourceForm({ campaignId: null, cloneFrom: config.id }); return }
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: true }); return }
     const cloneData: CampaignConfig = {
       ...config,
       id: 0,
@@ -5763,6 +5780,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             <button className="btn btn-secondary btn-sm" onClick={() => setShowAgentForm(true)} title="Thêm bằng Agent">
               <Sparkles size={14} /><span>Thêm bằng Agent</span>
             </button>
+            {webPostEnabled ? (
+              <ListingEntryMenu onManual={() => setListingForm({ campaign: null, clone: false })}
+                onSource={() => setListingSourceForm({ campaignId: null, cloneFrom: null })} />
+            ) : null}
           </div>
         </div>
 
@@ -5920,6 +5941,12 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           </div>
         )}
 
+        {listingForm && <ListingPostFormModal campaign={listingForm.campaign} startAsClone={listingForm.clone} startEdit={listingForm.edit === true}
+          onSaved={() => void loadCampaigns({ silent: true })}
+          onClose={() => setListingForm(null)} />}
+        {listingSourceForm && <ListingSourceFormModal campaignId={listingSourceForm.campaignId} cloneFromCampaignId={listingSourceForm.cloneFrom}
+          onSaved={() => void loadCampaigns({ silent: true })}
+          onClose={() => setListingSourceForm(null)} />}
         {showAgentForm && <CampaignAgentFormModal campaign={null}
           onOpenGeneralSettings={onOpenGeneralSettings} onOpenContentTemplates={onOpenContentTemplates}
           onClose={() => { setShowAgentForm(false); campaignDrafts.refresh(); void loadCampaigns({ silent: true }) }} />}
