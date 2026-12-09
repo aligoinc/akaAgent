@@ -21,6 +21,7 @@ facts: mỗi dữ kiện đọc được là một dòng { field, value, source,
 - Đọc hết mọi nguồn (chữ, tệp, từng ảnh) và ghi đủ mọi dữ kiện đọc được, không dừng sau vài dòng đầu.
 - Hai nguồn ghi khác nhau (tin nhắn 62 m², ảnh sổ 58,4 m²) thì ghi cả hai dòng, không chọn hộ.
 - Diện tích ghi theo ngang × dài thì ghi width và length; chỉ ghi area khi dữ liệu ghi diện tích.
+- Diện tích ghi kèm số tầng ("90 m2 x3 tầng", "DT 45m2 x 5 tầng"): area là số đứng trước "x" (diện tích một sàn / diện tích đất), số tầng ghi vào floors. Số đi kèm là tổng các sàn ("x3 tầng 270 m2", "tổng sàn 225m2", "DTSD 225m2"): đó là diện tích sử dụng, không phải nguồn ghi khác diện tích, nên không ghi thêm dòng area cho số đó khi dữ liệu đã có diện tích đất hoặc diện tích một sàn. Dữ liệu chỉ ghi diện tích sử dụng thì ghi area theo số đó.
 - Dữ liệu có nhiều BĐS (tệp nhiều dòng, mỗi dòng một BĐS; tin nhắn kể nhiều căn): chỉ đọc căn khách chỉ định trong "Tin nhắn" (ví dụ "dòng 2", "căn 2", "căn hộ Saigon Pearl"); không có chỉ định thì không ghi dữ kiện của căn nào, ghi notListing = false. "Tin nhắn trước" là dữ liệu khách đã gửi ở lượt trước, đọc như các nguồn khác.
 - houseNumber chỉ ghi số nhà / số hẻm cụ thể ("12/3", "hẻm 45"), không ghi độ rộng hẻm ("hẻm 6m" là roadWidth 6).
 

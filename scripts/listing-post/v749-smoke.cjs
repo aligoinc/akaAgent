@@ -17,7 +17,7 @@ const P1 = read('migration_v738_listing_post_p1'), P2 = read('migration_v738_lis
 const V749 = read('migration_v749_listing_post_read_site_facts'), R749 = read('rollback_v749_listing_post_read_site_facts')
 const v738Smoke = fs.readFileSync(path.join(__dirname, 'v738-smoke.cjs'), 'utf8')
 const BASE = v738Smoke.slice(v738Smoke.indexOf('const BASE = `') + 'const BASE = `'.length, v738Smoke.indexOf('`\n\nlet checks'))
-const NEW_PROMPT = fs.readFileSync(path.join(ROOT, 'scripts/listing-post/prompts/read.system.md'), 'utf8').trim()
+const NEW_PROMPT = fs.readFileSync(path.join(ROOT, 'scripts/listing-post/prompts/read.system.v749.md'), 'utf8').trim()
 const OLD_PROMPT_MD5 = '8fc305514f477ad8687933822c0ce979'
 
 let checks = 0

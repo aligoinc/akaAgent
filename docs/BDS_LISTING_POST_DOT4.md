@@ -198,7 +198,7 @@ Trước đây tài khoản Website lúc tạo luôn ghi "đã đăng nhập" v�
 App dev (`AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1`, dừng trước nút đăng), nguồn là trang cá nhân Mua Bán, 6 tài khoản thử của anh.
 
 - **Ô riêng của trang**: tin bán nhà 71415767 điền "Diện tích đất 35" cho Mua Bán (`siteOverrides.muaban.landArea`). Tin không ghi năm xây / số phòng ngủ / thời hạn thuê thì không đăng lên Guland / Nhà Tốt / Cafeland, đúng chốt.
-- **AI đọc tin chưa ổn định** (chưa sửa, chờ anh quyết): tin 71413746 ("Diện tích: 100m² x 4 tầng", tiêu đề "DTSD 323 m2") hai lần AI để trống diện tích nên bị bỏ ở cả 6 trang; tin 71429608 ("85 m2 x2 tầng 170 m2") lần đầu bỏ trống, lần sau đọc được; tin 71408341 một lần thiếu loại BĐS. Hướng sửa: lời dặn đọc "N m² x K tầng" là diện tích N, DTSD / tổng sàn là diện tích sử dụng (migration lời dặn mới + chạy bộ mẫu).
+- **AI đọc tin chưa ổn định** (đã sửa lời dặn, mục 10): tin 71413746 ("Diện tích: 100m² x 4 tầng", tiêu đề "DTSD 323 m2") hai lần AI để trống diện tích nên bị bỏ ở cả 6 trang; tin 71429608 ("85 m2 x2 tầng 170 m2") lần đầu bỏ trống, lần sau đọc được; tin 71408341 một lần thiếu loại BĐS. Hướng sửa: lời dặn đọc "N m² x K tầng" là diện tích N, DTSD / tổng sàn là diện tích sử dụng (migration lời dặn mới + chạy bộ mẫu).
 - **Bỏ SĐT, sửa trong app** (commit `b47af43b`):
   - dòng chỉ còn nhãn liên hệ thì bỏ cả nhãn: trước còn sót "LH: -", "Liên hệ :". Tin thật: "…Miễn trung gian, Tel. 0912. 010. 638" thành "…Miễn trung gian"; dòng "Liên hệ : 070. 818. 9999" bỏ hẳn; "LH: anh Quốc, Tel. 0913…" thành "LH: anh Quốc".
   - Batdongsan: nội dung có số lạ thì trang mở hộp "SĐT chưa xác thực" (số không phải số đã xác thực của tài khoản) và không cho sang bước 2. Tin nguồn nay bỏ SĐT ở nội dung khi đăng lên Batdongsan (`SOURCE_STRIP_PHONE_FIELDS`). Tin nhập tay vẫn giữ nguyên.
@@ -215,3 +215,26 @@ App dev (`AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1`, dừng trước nút đăng), 
   - `source-logic-smoke.cjs` 16, `source-service-smoke.cjs` 15, `blocks-electron-smoke.cjs` 74, hai typecheck.
   - Script V750 chạy trên trang thật: hộp SĐT ra đúng câu; bước địa chỉ Nhà Tốt 3/3.
 - **Dữ liệu thử**: nguồn 1–5 đã tắt. Chiến dịch 72947 (Mua Bán, hẹn chạy tiếp 10/12) đã tạm dừng; các chiến dịch thử khác đều tạm dừng hoặc hoàn thành. Batdongsan tự lưu nháp ở bước 1 nên tài khoản thử có thêm nháp; chưa xoá.
+
+## 10. Lời dặn AI đọc diện tích kèm số tầng (anh: "Sửa lời dặn AI", 09/12/2026)
+
+- **Lỗi** (đọc `ai_log` của lượt chạy thật mục 9): AI đọc gặp diện tích ghi kèm số tầng thì ghi hai dòng `area` khác nhau, AI điều phối có lần hỏi lại, có lần bỏ trống.
+  - Tin "85 m2 x2 tầng 170 m2" (kèm ô "Diện tích đất: 85 m²"): `area` 85 và 170.
+  - Tin "Diện tích: 100m² x 4 tầng" (kèm ô "Diện tích đất: 323 m²"): `area` 323 và 100. Riêng tin này hai nguồn trong tin thật sự ghi khác nhau, nên AI điều phối hỏi lại vẫn là đúng.
+- **Sửa**: thêm một dòng vào lời dặn [read.system.md](../scripts/listing-post/prompts/read.system.md). `area` là số đứng trước "x", số tầng ghi vào `floors`. Tổng các sàn / diện tích sử dụng không ghi thêm dòng `area` khi đã có diện tích đất hoặc diện tích một sàn. Tin chỉ ghi diện tích sử dụng thì vẫn ghi `area` theo số đó.
+- **[V751](../migrations/migration_v751_listing_post_read_area_floors.sql)** (chưa apply; sinh bằng `node scripts/build-v751-sql.cjs`; + bản gỡ):
+  - Chỉ dữ liệu: đổi lời dặn của `ai_form_configs` `listing.post.read`, md5 `0e84231e…` (V749) → `363169f5…`. Khuôn JSON giữ nguyên, không DDL, không nạp lại schema PostgREST.
+  - Chạy thử phần kiểm trước khi sửa trên production (chỉ đọc, 09/12 tối): đúng một dòng, lời dặn đúng md5 V749, khuôn đúng bản trong code.
+  - Lời dặn V749 đóng băng ở `prompts/read.system.v749.md`. `build-v749-sql.cjs` và `v749-smoke.cjs` đọc file đó; sinh lại V749 ra đúng file đã apply.
+- **Kiểm với AI thật** (Sonnet 5.5 qua `pg_net`, không ghi dữ liệu app):
+  - Hai tin thật trên, mỗi lời dặn 4 lần:
+    - "100m² x 4 tầng": bản cũ 4/4 lần ra hai diện tích 323 / 100, bản mới 4/4 lần ra `area` 100, `landArea` 323.
+    - "85 m2 x2 tầng": bản cũ 1/4 lần ra 85 / 170, bản mới 4/4 lần ra 85.
+  - Bộ chấm thêm 3 ca (`dien-tich-x-tang-tong-san`, `dien-tich-x-tang-dtsd`, `chi-co-dtsd`):
+    - Bản cũ (3 lần mỗi ca): "90 m2 x3 tầng 270 m2" ra hai diện tích 2/3 lần; tin chỉ ghi DTSD bỏ trống diện tích 2/3 lần.
+    - Bản mới (5 lần mỗi ca): 160/160 ô đúng, không lần nào ra hai diện tích.
+  - Bộ chấm đủ 34 ca × 2 lần:
+    - Ô đọc đúng 592/592, bắt lỗi cố ý 26/26, đủ để lưu 64/64, ô sai khi xong 0.
+    - Còn 4 lượt thiếu số phòng ngủ căn hộ, như trước.
+- **Kiểm khác**: `v751-smoke.cjs` 13, `v749-smoke.cjs` 20, `logic-smoke.cjs` 246.
+- `build-v738-sql.cjs --check` báo khác ở p2 từ V749: V738 đã apply với lời dặn cũ. Không đổi gì ở bản này.

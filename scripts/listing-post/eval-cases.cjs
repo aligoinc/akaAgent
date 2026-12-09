@@ -331,5 +331,33 @@ module.exports = [
     choose: 'căn 2|saigon pearl',
     user: { deal: 'Bán', propertyType: 'Căn hộ chung cư', project: 'Saigon Pearl', bedrooms: '3', area: '140', price: '9,2 tỷ', priceUnit: 'Tổng giá',
       ...HCM, district: 'Bình Thạnh', oldWard: '22', street: 'Nguyễn Hữu Cảnh' }
+  },
+  // ---------- Diện tích kèm số tầng (Copy từ nguồn 09/12/2026: "85 m2 x2 tầng 170 m2" bị đọc thành hai diện tích khác nhau) ----------
+  {
+    name: 'dien-tich-x-tang-tong-san',
+    note: 'Tin lấy từ link: ô "Diện tích đất 90 m²", mô tả "90 m2 x3 tầng 270 m2": diện tích 90, 3 tầng, 270 là tổng sàn',
+    sources: [{ name: 'Link Mua Bán', text: 'Tiêu đề: Cho thuê nhà nguyên căn ngõ phố Khương Trung, Thanh Xuân\nDanh mục: Bất động sản / Cho thuê / Hà Nội / Quận Thanh Xuân / Phường Khương Trung\nGiá: 18 triệu/tháng\nĐịa chỉ: Đường Khương Trung, Phường Khương Trung, Quận Thanh Xuân, Hà Nội\nLoại hình bất động sản: Nhà hẻm ngõ\nDiện tích đất: 90 m²\nMô tả:\nCho thuê nhà nguyên căn ngõ phố Khương Trung, nhà rỗng 90 m2 x3 tầng 270 m2, có 6 phòng, phù hợp làm văn phòng hoặc ở hộ gia đình. Giá 18 triệu/tháng.' }],
+    expect: { deal: 'Cho thuê', propertyType: 'Nhà riêng', street: 'Khương Trung', district: 'Thanh Xuân', area: '90', floors: '3', price: '18 triệu/tháng',
+      priceUnit: 'Mỗi tháng', province: 'Hà Nội' },
+    loose: ['oldWard', 'ward', 'bedrooms'],
+    noAsk: ['area'],
+    user: { bedrooms: '6' }
+  },
+  {
+    name: 'dien-tich-x-tang-dtsd',
+    note: 'Tin nhắn "DT 45m2 x 5 tầng, tổng sàn 225m2": diện tích 45, không hỏi diện tích',
+    message: 'Bán nhà ngõ 120 phố Thái Hà, phường Trung Liệt, quận Đống Đa, Hà Nội. DT 45m2 x 5 tầng, tổng sàn sử dụng 225m2, 4PN 5WC, sổ đỏ chính chủ. Giá 9,5 tỷ.',
+    expect: { deal: 'Bán', propertyType: 'Nhà riêng', street: 'Thái Hà', oldWard: 'Trung Liệt', district: 'Đống Đa', province: 'Hà Nội', area: '45', floors: '5',
+      bedrooms: '4', bathrooms: '5', legal: 'Sổ đỏ', price: '9,5 tỷ', priceUnit: 'Tổng giá' },
+    noAsk: ['area']
+  },
+  {
+    name: 'chi-co-dtsd',
+    note: 'Tin chỉ ghi diện tích sử dụng, không ghi diện tích đất: AI đọc area 120 (điều phối có thể hỏi lại, như trước)',
+    message: 'Cho thuê nhà nguyên căn hẻm 6m Lê Văn Sỹ, P.14, Q.3, DTSD 120m2, 3 tầng, 4PN, giá 25 triệu/tháng.',
+    expect: { deal: 'Cho thuê', propertyType: 'Nhà riêng', street: 'Lê Văn Sỹ', oldWard: '14', district: 'Quận 3', roadWidth: '6', area: '120', floors: '3',
+      bedrooms: '4', price: '25 triệu/tháng', priceUnit: 'Mỗi tháng' },
+    loose: ['area'],
+    user: { ...HCM, area: '120' }
   }
 ].map(item => ({ sites: BOTH, loose: [], user: {}, ask: [], noFill: [], noAsk: [], titleNot: [], ...item }))

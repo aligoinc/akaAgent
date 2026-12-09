@@ -3,7 +3,7 @@
 // tối thiểu, số người ở tối đa) khi dữ liệu ghi rõ. Anh chốt 09/12/2026 ("AI lấy khi nguồn ghi rõ"): Copy từ nguồn điền ô riêng của trang đích
 // (Mua Bán Diện tích đất, Guland Thời gian đã xây, Cafeland Thời hạn thuê tối thiểu / Số người tối đa), không có thì không đăng lên trang đó.
 //
-// Chỉ dữ liệu: một dòng ai_form_configs (listing.post.read): lời dặn (scripts/listing-post/prompts/read.system.md) và khuôn JSON
+// Chỉ dữ liệu: một dòng ai_form_configs (listing.post.read): lời dặn (scripts/listing-post/prompts/read.system.v749.md) và khuôn JSON
 // (LISTING_READ_AI_SCHEMA, thêm 5 giá trị vào danh sách field). Không DDL, không nạp lại schema PostgREST. App cũ (trước bản này) và app mới
 // đều đọc được khuôn mới (app so khuôn theo khoá, không so danh sách giá trị); app cũ bỏ qua dữ kiện lạ.
 // Chạy: node scripts/build-v749-sql.cjs (ghi migration + bản gỡ). Không sửa tay các file sinh ra.
@@ -39,7 +39,8 @@ const dollar = (tag, text) => {
   if (text.includes(`$${tag}$`)) throw new Error(`nội dung chứa $${tag}$`)
   return `$${tag}$${text}$${tag}$`
 }
-const NEW_PROMPT = fs.readFileSync(path.join(ROOT, 'scripts/listing-post/prompts/read.system.md'), 'utf8').trim()
+// V749 đã apply 09/12/2026: lời dặn lấy bản đóng băng (read.system.v749.md); lời dặn sửa sau đi bằng migration riêng (build-v751-sql.cjs).
+const NEW_PROMPT = fs.readFileSync(path.join(ROOT, 'scripts/listing-post/prompts/read.system.v749.md'), 'utf8').trim()
 if (!ADDED.test(NEW_PROMPT)) throw new Error('lời dặn chưa có đoạn ô riêng của trang')
 const OLD_PROMPT = NEW_PROMPT.replace(ADDED, '')
 if (md5(OLD_PROMPT) !== OLD_PROMPT_MD5) throw new Error(`lời dặn bỏ đoạn mới không ra bản đang chạy (${md5(OLD_PROMPT)})`)
