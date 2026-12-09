@@ -711,5 +711,11 @@ Bài kiểm: `precheck-smoke` (18; luật Guland, câu tin cùng tiêu đề), `
 cùng tiêu đề không khoá Lưu). Tra tin cùng tiêu đề chạy trên DB thật bằng app dev: chiến dịch chờ đăng hẹn ngày mai (72808, đã xoá mềm sau khi thử)
 được tìm ra; tài khoản khác, nhóm đang sửa, tiêu đề có thêm dấu cách đều đúng.
 
-Còn lại: câu cho khách của luật Guland và tin cùng tiêu đề chờ anh duyệt; apply V746 / V747; các chiến dịch thử 72670–72807 (tạm dừng / xong) và nháp
+Câu cho khách anh duyệt 09/12/2026 (qua hộp chọn):
+
+- Guland, tiêu đề có link (chặn lưu): "Guland không cho ghi đường dẫn hoặc link ở tiêu đề."
+- Tin cùng tiêu đề đã đăng (chỉ báo): "Tài khoản này đã đăng tin cùng tiêu đề lên {trang} ngày {dd/mm/yyyy}."
+- Tin cùng tiêu đề đang chờ đăng (chỉ báo): "Tài khoản này đã có chiến dịch đăng tin cùng tiêu đề lên {trang} đang chờ đăng."
+
+Còn lại: apply V746 / V747; các chiến dịch thử 72670–72807 (tạm dừng / xong) và nháp
 trang tự lưu chưa dọn.
