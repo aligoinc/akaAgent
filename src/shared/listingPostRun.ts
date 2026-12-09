@@ -179,7 +179,9 @@ export function parseListingCampaignSettings(raw: unknown): ListingCampaignSetti
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null
   if (!o || !isListingSite(o.site)) return null
   const listingPostId = Number(o.listingPostId)
-  if (!Number.isSafeInteger(listingPostId) || listingPostId <= 0) return null
+  // Chiến dịch Copy từ nguồn: listingPostId = 0, tin theo từng dòng data.
+  const source = o.source === true
+  if (!Number.isSafeInteger(listingPostId) || (source ? listingPostId < 0 : listingPostId <= 0)) return null
   const overrides: ListingSiteOverrides = {}
   if (o.overrides && typeof o.overrides === 'object' && !Array.isArray(o.overrides)) {
     for (const [key, value] of Object.entries(o.overrides as Record<string, unknown>)) {
@@ -195,6 +197,7 @@ export function parseListingCampaignSettings(raw: unknown): ListingCampaignSetti
     listingPostId,
     specVersion: Number(o.specVersion) || 1,
     overrides,
+    ...(source ? { source: true } : {}),
     settings: {
       packageCode: typeof st.packageCode === 'string' && st.packageCode ? st.packageCode : 'normal',
       days: num(st.days),

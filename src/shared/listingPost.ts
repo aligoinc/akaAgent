@@ -1496,6 +1496,11 @@ export interface ListingCampaignSettings {
   specVersion: number
   overrides: ListingSiteOverrides
   settings: ListingSiteSettings
+  /**
+   * Chiến dịch của nguồn Copy từ nguồn (đợt 4, src/shared/listingSource.ts): mỗi tin lấy về là một dòng data "listing:<mã tin gốc>",
+   * listingPostId = 0, giá trị riêng của trang nằm trong tin gốc (siteOverrides).
+   */
+  source?: boolean
 }
 
 /** Dòng data của chiến dịch: mỗi tin cần đăng một dòng. */
@@ -1621,7 +1626,8 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
 // Kênh IPC của form Đăng tin BĐS và ngữ cảnh gửi AI
 
 export const LISTING_POST_IPC = 'listing-post:call'
-export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'history'] as const
+export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'history',
+  'source_check', 'source_save', 'source_view', 'source_update', 'source_decide', 'source_run_now'] as const
 export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
 export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
 
@@ -1809,6 +1815,10 @@ export interface ListingLinkReadResult {
   images: ListingLinkImage[]
   /** Ảnh của tin không lấy được (lỗi tải, quá lớn, không phải PNG / JPEG / WebP, quá số ảnh). */
   skippedImages: number
+  /** Ngày đăng đọc được ở trang tin (mili giây, chuỗi ISO, hoặc chữ "Hôm nay" / "dd/mm/yyyy"); Copy từ nguồn dùng để lấy tin hôm nay. */
+  posted?: string | number | null
+  /** Mô tả của tin (khi trang tách được khối mô tả); Copy từ nguồn giữ nguyên mô tả của nguồn. */
+  description?: string | null
 }
 
 const LISTING_LINK_HOSTS: ReadonlyArray<[RegExp, ListingSite]> = [

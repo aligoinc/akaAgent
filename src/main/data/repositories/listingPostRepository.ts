@@ -46,10 +46,16 @@ export function getListingSiteSpecs(): Partial<Record<ListingSite, ListingSiteSp
 }
 
 async function call<T = Record<string, unknown>>(action: string, payload: Record<string, unknown>, timeoutMs = RPC_TIMEOUT_MS): Promise<T> {
+  return callListingRpc<T>('aka_agent_listing_post_v1', action, payload, timeoutMs)
+}
+
+/** RPC của Đăng tin BĐS (V738 aka_agent_listing_post_v1, V748 aka_agent_listing_source_v1): lỗi đổi sang ListingPostError. */
+export async function callListingRpc<T = Record<string, unknown>>(fn: 'aka_agent_listing_post_v1' | 'aka_agent_listing_source_v1', action: string,
+  payload: Record<string, unknown>, timeoutMs = RPC_TIMEOUT_MS): Promise<T> {
   let result
   try {
     result = await getSupabaseClient()
-      .rpc('aka_agent_listing_post_v1', { p_action: action, p_payload: payload })
+      .rpc(fn, { p_action: action, p_payload: payload })
       .abortSignal(AbortSignal.timeout(timeoutMs))
   } catch {
     throw new ListingPostError('unavailable', MESSAGES.unavailable)

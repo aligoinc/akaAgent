@@ -17,6 +17,7 @@ import {
 } from '../../../shared/listingPostRun'
 import type { RawOutcome, WorkflowMilestone, WorkflowStop, WorkflowTargetApi, WorkflowTargetEnd } from '../../../../packages/campaign-engine/src/index'
 import type { WebBlockRun } from './webScanTarget'
+import { listingPostIdFromInputUid, type ListingSourceDraft } from '../../../shared/listingSource'
 
 export interface StoredListing { id: number; draft: ListingDraft; media: ListingPhoto[] }
 
@@ -137,15 +138,19 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
   try {
     // 1. Tin gốc + dữ liệu của trang
     const settings = deps.settings
-    if (!settings || settings.site !== site || !Number.isSafeInteger(settings.listingPostId) || settings.listingPostId <= 0 || !deps.spec) {
+    // Chiến dịch Copy từ nguồn: mỗi dòng data là một tin ("listing:<mã tin gốc>"), giá trị riêng của trang lưu trong tin gốc.
+    const sourceMode = settings?.source === true
+    const listingPostId = sourceMode ? listingPostIdFromInputUid(api.target.uid) : settings?.listingPostId
+    if (!settings || settings.site !== site || !Number.isSafeInteger(listingPostId) || !listingPostId || listingPostId <= 0 || !deps.spec) {
       throw new PostStop('listingInvalid', 'Chiến dịch thiếu thông tin tin đăng')
     }
-    if (str(api.target.uid) && str(api.target.uid) !== listingInputUid(settings.listingPostId)) {
+    if (!sourceMode && str(api.target.uid) && str(api.target.uid) !== listingInputUid(listingPostId)) {
       throw new PostStop('listingInvalid', 'Dữ liệu của chiến dịch không khớp tin đăng')
     }
-    const listing = await deps.loadListing(settings.listingPostId)
+    const listing = await deps.loadListing(listingPostId)
     if (!listing) throw new PostStop('listingInvalid', 'Không còn tin đăng gốc')
-    const input: ListingPostRunInput = buildListingPostRunInput(listing.draft, deps.spec, settings.overrides || {}, settings.settings || null)
+    const overrides = sourceMode ? ((listing.draft as ListingSourceDraft).siteOverrides?.[site] ?? {}) : settings.overrides || {}
+    const input: ListingPostRunInput = buildListingPostRunInput(listing.draft, deps.spec, overrides, settings.settings || null)
     if (input.issues.length) throw new PostStop('listingInvalid', input.issues[0])
     checkStop()
 
@@ -246,7 +251,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     const track = async (unpaid: boolean, link: string | null) => {
       if (!deps.trackReview || !str(out.listingId)) return
       try {
-        await deps.trackReview({ listingPostId: settings.listingPostId, listingId: str(out.listingId), link, siteStatus: str(out.siteStatus) || null,
+        await deps.trackReview({ listingPostId, listingId: str(out.listingId), link, siteStatus: str(out.siteStatus) || null,
           title: str(input.typed?.title), unpaid })
       } catch (error) {
         console.warn('[ListingPost] không ghi được tin để theo dõi trạng thái duyệt:', error instanceof Error ? error.message : error)
@@ -257,7 +262,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       api.progress(LISTING_POST_TEXT.posted(site, link), 'success')
       const finished = await end({
         ok: true, customerLog: LISTING_POST_TEXT.posted(site, link),
-        data: { listingPost: { site, listingPostId: settings.listingPostId, listingId: str(out.listingId) || null, link: link || null, fee, siteStatus: str(out.siteStatus) || null } }
+        data: { listingPost: { site, listingPostId, listingId: str(out.listingId) || null, link: link || null, fee, siteStatus: str(out.siteStatus) || null } }
       })
       await track(false, link || null)
       return finished

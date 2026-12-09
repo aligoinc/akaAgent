@@ -66,7 +66,7 @@ function checkListingContent(request: ListingContent): { targets: ListingTargetI
 }
 
 /** Tài khoản phải là tài khoản Website của đúng trang, thuộc nhân viên đang đăng nhập. */
-async function loadTargetAccounts(targets: readonly ListingTargetInput[]): Promise<Map<number, Account>> {
+export async function loadTargetAccounts(targets: readonly ListingTargetInput[]): Promise<Map<number, Account>> {
   const accounts = new Map<number, Account>()
   for (const target of targets) {
     const account = await accountRepo.getAccount(target.accountId)
@@ -139,7 +139,7 @@ async function createListingCampaign(input: {
   return campaign.id
 }
 
-async function resumeListingCampaign(campaignId: number, accountId: number): Promise<boolean> {
+export async function resumeListingCampaign(campaignId: number, accountId: number): Promise<boolean> {
   const resumed = await campaignRepo.setDesktopCampaignStatusV2(campaignId, accountId, 'chờ xử lý').catch(error => {
     console.warn('[listing-post] Chưa bật được chiến dịch', campaignId, error instanceof Error ? error.message : error)
     return null
@@ -187,7 +187,7 @@ export async function saveListingPost(request: ListingSaveRequest, now = new Dat
   return { listingPostId: listing.id, groupId: listing.groupId, campaigns }
 }
 
-async function removeCampaigns(ids: readonly number[]): Promise<void> {
+export async function removeCampaigns(ids: readonly number[]): Promise<void> {
   for (const id of ids) {
     try { await campaignRepo.deleteCampaign(id) } catch (cleanupError) {
       console.warn('[listing-post] Không gỡ được chiến dịch lưu dở', id, cleanupError instanceof Error ? cleanupError.message : cleanupError)
@@ -195,7 +195,7 @@ async function removeCampaigns(ids: readonly number[]): Promise<void> {
   }
 }
 
-interface GroupCampaignRow {
+export interface GroupCampaignRow {
   id: number
   account_id: number
   action_id: string
@@ -205,7 +205,7 @@ interface GroupCampaignRow {
 }
 
 /** Chiến dịch đăng tin (chưa xoá) của nhân viên đang đăng nhập trong một nhóm. */
-async function readGroupCampaigns(groupId: string): Promise<GroupCampaignRow[]> {
+export async function readGroupCampaigns(groupId: string): Promise<GroupCampaignRow[]> {
   const user = requireCurrentUser()
   const { data, error } = await getSupabaseClient()
     .from('auto_campaigns')

@@ -10,6 +10,7 @@ import {
   type ListingLinkReadResult, type ListingSite
 } from '../../shared/listingPost'
 import { LISTING_LINK_PAGE_SCRIPT } from './listingLinkPage'
+import { LISTING_SOURCE_PAGE_SCRIPT } from './listingSourcePage'
 import { getAccount } from '../data/repositories/accountRepository'
 import { requireCurrentUser } from '../data/currentUser'
 
@@ -32,6 +33,8 @@ interface PageRead {
   title?: string
   text?: string
   images?: string[]
+  posted?: string | number | null
+  description?: string | null
 }
 
 export interface ListingLinkReaderOptions {
@@ -104,12 +107,16 @@ async function downloadImages(ses: Session, urls: string[], referer: string, sig
   return { images, skipped }
 }
 
-/** Mở link, đọc tin. Ném ListingLinkError với câu cho khách khi không đọc được. */
-export async function readListingLink(request: ListingLinkReadRequest, signal: AbortSignal, options: ListingLinkReaderOptions = {}): Promise<ListingLinkReadResult> {
-  const url = String(request?.url || '').trim()
-  const refusal = listingLinkRefusal(url)
-  if (refusal) throw new ListingLinkError(refusal)
-  const partition = options.partition || await partitionFor(url, request.accountId, signal)
+interface ReadOnlyPage {
+  wc: Electron.WebContents
+  ses: Session
+  /** Lỗi điều hướng đã thấy (trang lỗi, chuyển sang link không mở): ném ListingLinkError. */
+  check(): void
+  close(): void
+}
+
+/** Mở link trong cửa sổ ẩn chỉ đọc (không cửa sổ mới, không tải tệp, chặn chuyển sang link không mở). */
+function openReadOnlyPage(url: string, partition: string): ReadOnlyPage {
   const win = new BrowserWindow({
     width: 1366, height: 900, show: false, skipTaskbar: true, frame: false, paintWhenInitiallyHidden: true,
     webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, offscreen: true }
@@ -134,9 +141,33 @@ export async function readListingLink(request: ListingLinkReadRequest, signal: A
   ses.on('will-download', noDownload)
   wc.on('did-navigate', (_event, _url, code) => { status = code })
   wc.on('did-fail-load', (_event, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) failed = description || String(code) })
+  // loadURL chỉ xong khi mọi tài nguyên tải xong (trang có quảng cáo treo rất lâu): không chờ, đọc trang theo nhịp.
+  wc.loadURL(url).catch(() => undefined)
+  return {
+    wc, ses,
+    check: () => {
+      if (blocked) throw new ListingLinkError(blocked)
+      if (failed) throw new ListingLinkError(`Không mở được link (${failed}).`)
+      if (status >= 400) throw new ListingLinkError(`Trang báo lỗi ${status} khi mở link.`)
+    },
+    close: () => {
+      ses.removeListener('will-download', noDownload)
+      if (!win.isDestroyed()) win.destroy()
+    }
+  }
+}
+
+const CHALLENGE_MESSAGE = 'Trang đang đòi xác minh (Cloudflare). Bạn mở link trong tab Trình duyệt của tài khoản trang đó, qua bước xác minh rồi gửi lại link.'
+
+/** Mở link, đọc tin. Ném ListingLinkError với câu cho khách khi không đọc được. */
+export async function readListingLink(request: ListingLinkReadRequest, signal: AbortSignal, options: ListingLinkReaderOptions = {}): Promise<ListingLinkReadResult> {
+  const url = String(request?.url || '').trim()
+  const refusal = listingLinkRefusal(url)
+  if (refusal) throw new ListingLinkError(refusal)
+  const partition = options.partition || await partitionFor(url, request.accountId, signal)
+  const page = openReadOnlyPage(url, partition)
+  const { wc, ses } = page
   try {
-    // loadURL chỉ xong khi mọi tài nguyên tải xong (trang có quảng cáo treo rất lâu): không chờ, đọc trang theo nhịp.
-    wc.loadURL(url).catch(() => undefined)
     const timeout = options.pageTimeoutMs ?? PAGE_TIMEOUT_MS
     const started = Date.now()
     let read: PageRead | null = null
@@ -144,9 +175,7 @@ export async function readListingLink(request: ListingLinkReadRequest, signal: A
     let genericSince = 0
     while (Date.now() - started < timeout) {
       await delay(POLL_MS, signal)
-      if (blocked) throw new ListingLinkError(blocked)
-      if (failed) throw new ListingLinkError(`Không mở được link (${failed}).`)
-      if (status >= 400) throw new ListingLinkError(`Trang báo lỗi ${status} khi mở link.`)
+      page.check()
       const result = await wc.mainFrame.executeJavaScript(LISTING_LINK_PAGE_SCRIPT).catch(() => null) as PageRead | null
       if (!result || result.pending) { challenge = !!result?.challenge; continue }
       // Trang của 6 trang mà đọc theo cách chung: chờ thêm một lúc (khối của tin có thể vẽ muộn) rồi mới nhận.
@@ -155,19 +184,60 @@ export async function readListingLink(request: ListingLinkReadRequest, signal: A
       break
     }
     if (!read?.ok) {
-      throw new ListingLinkError(challenge
-        ? 'Trang đang đòi xác minh (Cloudflare). Bạn mở link trong tab Trình duyệt của tài khoản trang đó, qua bước xác minh rồi gửi lại link.'
-        : 'Không đọc được nội dung link trong 45 giây.')
+      throw new ListingLinkError(challenge ? CHALLENGE_MESSAGE : 'Không đọc được nội dung link trong 45 giây.')
     }
     const text = String(read.text || '').trim()
     if (text.length < 40 && !read.images?.length) throw new ListingLinkError('Link không có nội dung tin để đọc.')
     const { images, skipped } = await downloadImages(ses, (read.images || []).map(String), wc.getURL() || url, signal)
+    const posted = typeof read.posted === 'number' || typeof read.posted === 'string' ? read.posted : null
     return {
       url, site: read.site && isListingSite(read.site) ? read.site : listingLinkSite(url), title: String(read.title || '').slice(0, 300), text,
-      images, skippedImages: skipped
+      images, skippedImages: skipped, posted, description: read.description ? String(read.description).trim().slice(0, 11000) : null
     }
   } finally {
-    ses.removeListener('will-download', noDownload)
-    if (!win.isDestroyed()) win.destroy()
+    page.close()
+  }
+}
+
+export interface ListingSourceListEntry { url: string; posted: string | number | null }
+
+/**
+ * Copy từ nguồn: mở trang nguồn (trang cá nhân / trang danh sách tin), đọc link tin của 6 trang kèm chữ ngày đăng trên thẻ tin
+ * (script ở listingSourcePage.ts). Mở bằng phiên tạm không cookie (trang công khai). Ném ListingLinkError khi không đọc được.
+ */
+export async function readListingSourceList(url: string, signal: AbortSignal, options: ListingLinkReaderOptions = {}):
+  Promise<{ site: ListingSite | null; entries: ListingSourceListEntry[] }> {
+  const refusal = listingLinkRefusal(url)
+  if (refusal) throw new ListingLinkError(refusal)
+  const page = openReadOnlyPage(url, options.partition || LISTING_LINK_PARTITION)
+  try {
+    const timeout = options.pageTimeoutMs ?? PAGE_TIMEOUT_MS
+    const started = Date.now()
+    let challenge = false
+    let last: { site?: unknown; entries?: unknown } | null = null
+    let emptySince = 0
+    while (Date.now() - started < timeout) {
+      await delay(POLL_MS, signal)
+      page.check()
+      const result = await page.wc.mainFrame.executeJavaScript(LISTING_SOURCE_PAGE_SCRIPT).catch(() => null) as
+        { ok?: boolean; pending?: boolean; challenge?: boolean; site?: unknown; entries?: unknown } | null
+      if (!result || result.pending) { challenge = !!result?.challenge; continue }
+      last = result
+      // Danh sách tin có thể vẽ muộn (trang Next.js, trang tải thêm bằng JS): chưa thấy tin thì chờ thêm một lúc.
+      if (!Array.isArray(result.entries) || !result.entries.length) {
+        if (Date.now() - (emptySince ||= Date.now()) < 8_000) continue
+      }
+      break
+    }
+    if (!last) throw new ListingLinkError(challenge ? CHALLENGE_MESSAGE : 'Không đọc được trang nguồn trong 45 giây.')
+    const entries: ListingSourceListEntry[] = []
+    for (const raw of Array.isArray(last.entries) ? last.entries : []) {
+      const item = raw as { url?: unknown; posted?: unknown }
+      if (typeof item?.url !== 'string') continue
+      entries.push({ url: item.url, posted: typeof item.posted === 'number' || typeof item.posted === 'string' ? item.posted : null })
+    }
+    return { site: isListingSite(last.site) ? last.site : listingLinkSite(url), entries }
+  } finally {
+    page.close()
   }
 }

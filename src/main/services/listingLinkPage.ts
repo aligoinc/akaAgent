@@ -28,7 +28,11 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
   const meta = n => { const m = document.querySelector('meta[property="' + n + '"],meta[name="' + n + '"]'); return m ? one(m.content) : '' };
   const imgSrcs = (root, test) => uniq(Array.from(root.querySelectorAll('img, a[href], [data-src], [data-lazy], [data-original]')).flatMap(el =>
     ['data-src', 'data-lazy', 'data-original', 'src', 'href'].map(a => el.getAttribute(a) || '')).filter(u => test.test(u)));
-  const done = (site, t, text, images) => ({ ok: true, site, title: one(t), text: norm(text).slice(0, 11000), images: images.slice(0, 30) });
+  // Ngày đăng / cập nhật ghi trên trang tin (Copy từ nguồn lấy tin đăng hôm nay): "Ngày đăng: Hôm nay", "Ngày đăng 09/12/2026", "Cập nhật 7 giờ trước".
+  const postedText = () => { const m = (document.body.innerText || '').match(/(?:Ngày đăng|Ngày cập nhật|Cập nhật)\s*:?\s*(hôm nay|hôm qua|vừa xong|\d+\s*(?:giây|phút|giờ|tiếng|ngày|tuần|tháng|năm)\s*trước|\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/i); return m ? m[1] : null };
+  const textOf = el => el ? norm(el.innerText || el.textContent || '') : null;
+  const done = (site, t, text, images, extra) => Object.assign({ ok: true, site, title: one(t), text: norm(text).slice(0, 11000), images: images.slice(0, 30) },
+    { posted: (extra && extra.posted != null) ? extra.posted : postedText(), description: extra && extra.description ? String(extra.description).slice(0, 11000) : null });
 
   if (/(^|\.)muaban\.net$/.test(host)) {
     const data = next();
@@ -36,7 +40,8 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
     if (c && c.title) {
       const crumbs = (c.breadcrumbs || []).map(b => one(b && b.name)).filter(n => n && n !== 'Trang chủ');
       return done('muaban', c.title, lines([['Danh mục', crumbs.join(' / ')], ['Giá', c.price_display], ['Địa chỉ', c.address], ['Địa chỉ mới', c.merge_address]]
-        .concat((c.parameters || []).map(p => [p && p.label, p && p.value]))) + '\nMô tả:\n' + htmlText(c.body), uniq((c.images || []).map(i => i && (i.url || i.source_url || i.thumb_url))));
+        .concat((c.parameters || []).map(p => [p && p.label, p && p.value]))) + '\nMô tả:\n' + htmlText(c.body), uniq((c.images || []).map(i => i && (i.url || i.source_url || i.thumb_url))),
+        { posted: c.created_at || c.publish_at || null, description: htmlText(c.body) });
     }
   }
   if (/(^|\.)(nhatot|chotot)\.com$/.test(host)) {
@@ -47,7 +52,7 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
       const params = view.adInfo.ad_params || {};
       // Loại tin theo ad.type (đọc 08/12/2026: s = bán, u = cho thuê); Danh mục của Nhà Tốt không ghi bán / thuê.
       return done('nhatot', ad.subject, lines([['Loại tin', ({ s: 'Bán', u: 'Cho thuê' })[ad.type]], ['Danh mục', ad.category_name], ['Giá', ad.price_string]].concat(Object.keys(params).map(k => [params[k] && params[k].label, params[k] && params[k].value])))
-        + '\nMô tả:\n' + norm(ad.body), uniq((ad.images || []).map(String)));
+        + '\nMô tả:\n' + norm(ad.body), uniq((ad.images || []).map(String)), { posted: ad.orig_list_time || ad.list_time || null, description: norm(ad.body) });
     }
   }
   if (/(^|\.)batdongsan\.com\.vn$/.test(host)) {
@@ -59,20 +64,26 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
       const addr = document.querySelector('.re__ldp-address, .js__pr-address');
       const desc = document.querySelector('.re__pr-description .re__section-body');
       return done('batdongsan', h1.textContent, lines([['Danh mục', crumbs.join(' / ')], ['Địa chỉ', addr && addr.textContent]].concat(specs))
-        + '\nMô tả:\n' + (desc ? norm(desc.innerText) : ''), imgSrcs(document, /file\d*\.batdongsan\.com\.vn\/(resize\/1275x717|crop)\//).filter(u => !/\/crop\/600x315\//.test(u)));
+        + '\nMô tả:\n' + (desc ? norm(desc.innerText) : ''), imgSrcs(document, /file\d*\.batdongsan\.com\.vn\/(resize\/1275x717|crop)\//).filter(u => !/\/crop\/600x315\//.test(u)),
+        { description: textOf(desc) });
     }
   }
   if (/(^|\.)alonhadat\.com\.vn$/.test(host)) {
     const root = document.querySelector('article.property');
     if (root && root.querySelector('h1')) {
+      const detail = root.querySelector('section.detail.text-content');
+      const heading = detail && detail.querySelector('h2, h3, h4');
       return done('alonhadat', root.querySelector('h1').textContent, blockText(root, 'script,style,form,aside,.reflect-form,.check-ignore,.notices'),
-        imgSrcs(root, /\/files\/properties\/.+\/images\//));
+        imgSrcs(root, /\/files\/properties\/.+\/images\//), { description: detail ? norm((detail.innerText || '').replace(heading ? heading.innerText : '', '')) : null });
     }
   }
   if (/(^|\.)cafeland\.vn$/.test(host)) {
     const h1 = document.querySelector('h1.head-title');
     const root = h1 && (h1.closest('.col-left') || h1.parentElement);
-    if (root) return done('cafeland', h1.textContent, blockText(root, 'script,style,form,.modal,.offcanvas,select,.reals-gallery,.reals-map,.reals-location-tool,.reals-notes,.block-list-tool-profile,.reals-goiy-timkiem'), imgSrcs(root, /member-listings\/images\//));
+    // Ảnh của tin nằm trong khung ảnh (.reals-gallery); tin của môi giới dùng đường dẫn /sgd/news/ (đọc 09/12/2026).
+    if (root) return done('cafeland', h1.textContent, blockText(root, 'script,style,form,.modal,.offcanvas,select,.reals-gallery,.reals-map,.reals-location-tool,.reals-notes,.block-list-tool-profile,.reals-goiy-timkiem'),
+      uniq((root.querySelector('.reals-gallery') ? imgSrcs(root.querySelector('.reals-gallery'), /(member-listings\/images\/|\/sgd\/news\/)/) : []).concat(imgSrcs(root, /member-listings\/images\//))),
+      { description: textOf(root.querySelector('.reals-description .blk-content')) });
   }
   if (/(^|\.)guland\.vn$/.test(host)) {
     const root = document.querySelector('.dtl-col-lft');
@@ -81,7 +92,7 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
       const id = (location.pathname.match(/-(\d+)\/?$/) || [])[1] || '';
       const html = document.documentElement.innerHTML;
       const images = id ? uniq(html.match(new RegExp('https://[a-z0-9.]*guland\\.vn/images/posts/' + id + '/detail/[^"\' )]+', 'g')) || []) : [];
-      return done('guland', h1.textContent, blockText(root, 'script,style,form,.modal,select'), images);
+      return done('guland', h1.textContent, blockText(root, 'script,style,form,.modal,select'), images, { description: textOf(root.querySelector('.dtl-inf__dsr')) });
     }
   }
   // Trang khác (hoặc trang của 6 trang mà không phải trang một tin): chữ chính của trang.
