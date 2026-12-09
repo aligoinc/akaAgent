@@ -443,21 +443,18 @@ async function main() {
     await shot('10-chua-dang-nhap')
     cases++
 
-    // 10b. Trang báo hết lượt đăng: chỉ báo (không khoá Lưu), có "Kiểm tra lại"; tin cùng tiêu đề tài khoản đã đăng lên trang: chỉ báo.
-    await smoke(() => window.listingSmoke.state.precheckQueue.push(
-      { status: 'ok', checked: ['contact', 'address'], quota: 'tài khoản hết lượt "Tin miễn phí", lượt mới từ 20/12/2026' }))
+    // 10b. Tin cùng tiêu đề tài khoản đã đăng lên trang: chỉ báo, không khoá Lưu.
     await setState({ latestDraft: draftWithPhotos(3), history: [{ site: 'batdongsan', accountId: 21, campaignId: 9, posted: true, postedAt: '2026-12-01T03:00:00Z', link: null }] })
     await open()
     await page.getByRole('button', { name: 'Mở nháp' }).click()
     await fillValidBds()
-    const quotaCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
-    await quotaCard.getByText('Batdongsan đang báo tài khoản hết lượt "Tin miễn phí", lượt mới từ 20/12/2026: tin chưa đăng được ngay, app thử lại mỗi ngày tới khi trang cho đăng.').waitFor()
-    await quotaCard.getByText('Tài khoản này đã đăng tin cùng tiêu đề lên Batdongsan ngày 01/12/2026.').waitFor()
-    assert.ok(!(await saveButton.isDisabled()), 'hết lượt / tin cùng tiêu đề: không chặn lưu')
-    await quotaCard.getByRole('button', { name: 'Kiểm tra lại' }).waitFor()
+    const historyCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
+    await historyCard.getByText('Tài khoản này đã đăng tin cùng tiêu đề lên Batdongsan ngày 01/12/2026.').waitFor()
+    await historyCard.getByText('Đã kiểm tra trên Batdongsan.').waitFor()
+    assert.ok(!(await saveButton.isDisabled()), 'tin cùng tiêu đề: không chặn lưu')
     const historyCalls = await calls('history')
     assert.ok(historyCalls.length >= 1 && historyCalls[historyCalls.length - 1].targets.some(t => t.site === 'batdongsan' && t.accountId === 21), JSON.stringify(historyCalls.slice(-1)))
-    await shot('10b-het-luot-tin-cung-tieu-de')
+    await shot('10b-tin-cung-tieu-de')
     await setState({ history: [] })
     cases++
 

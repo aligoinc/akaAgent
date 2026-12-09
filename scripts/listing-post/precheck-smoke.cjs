@@ -150,31 +150,7 @@ async function main() {
     assert.equal(P.listingPrecheckNote('guland', { checking: false, result: { status: 'contact_missing' } }), null)
   })
 
-  // 3b. Tin trùng, hết lượt đăng, luật Guland (09/12/2026, anh: "Làm cả 3")
-  await check('kiểm trên trang: Cafeland tin trùng chặn lưu ở ô tiêu đề, lấy tin giống nhất', async () => {
-    const result = P.listingPrecheckResultOf({ duplicate: [{ title: 'Tin A', percent: 72 }, { title: 'Tin B', percent: 89.4 }] })
-    assert.deepEqual(result, { status: 'duplicate', matches: [{ title: 'Tin A', percent: 72 }, { title: 'Tin B', percent: 89 }] })
-    const issues = P.listingPrecheckIssues('cafeland', result, key => key)
-    assert.equal(issues.length, 1)
-    assert.equal(issues[0].field, 'title')
-    assert.ok(/"Tin B" giống 89%/.test(issues[0].message), issues[0].message)
-    assert.equal(P.listingPrecheckNote('cafeland', { checking: false, result }), null)
-    // Bản ghi ok kèm 'duplicate' = đã kiểm không trùng.
-    assert.deepEqual(P.listingPrecheckResultOf({ ok: true, checked: ['contact', 'duplicate', 'la'] }), { status: 'ok', checked: ['contact', 'duplicate'] })
-  })
-
-  await check('kiểm trên trang: hết lượt đăng chỉ báo, không chặn lưu', async () => {
-    const result = P.listingPrecheckResultOf({ ok: true, checked: ['contact', 'address'], quota: 'tài khoản hết lượt "Tin miễn phí", lượt mới từ 10/12/2026' })
-    assert.equal(result.status, 'ok')
-    assert.deepEqual(P.listingPrecheckIssues('muaban', result, key => key), [])
-    assert.ok(/^Mua Bán đang báo tài khoản hết lượt/.test(P.listingPrecheckNote('muaban', { checking: false, result })))
-    assert.equal(P.listingPrecheckNote('muaban', { checking: false, result: { status: 'ok', checked: [] } }), 'Đã kiểm tra trên Mua Bán.')
-  })
-
-  await check('Cafeland kiểm lại khi đổi tiêu đề / mô tả / loại / tỉnh', async () => {
-    for (const key of ['title', 'description', 'category', 'province', 'deal']) assert.ok(P.LISTING_PRECHECK_KEYS.cafeland.includes(key), key)
-  })
-
+  // 3b. Luật Guland biết sẵn (đọc code trang 09/12/2026), tin cùng tiêu đề (anh: "Làm cả 3"; chỉ chặn ở form thứ biết sẵn)
   await check('Guland: tiêu đề có link, "Thời gian đã xây" ngoài 1–50 hoặc lẻ thì form chặn', async () => {
     assert.equal(S.textHasLink('Bán nhà xem tại https://abc'), true)
     assert.equal(S.textHasLink('Bán nhà www.nha-dep'), true)

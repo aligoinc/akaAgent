@@ -88,8 +88,7 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
   // Địa chỉ của tin không có trong danh sách của trang: cho chọn ngay trong danh sách trang trả về.
   const siteList = precheck?.result?.status === 'address_not_found' && precheck.result.options.length ? precheck.result : null
   const precheckNote = precheck ? listingPrecheckNote(site, precheck) : null
-  // Đã kiểm mà trang báo hết lượt đăng: không phải "kiểm xong" (khách có thể mua thêm lượt rồi kiểm lại).
-  const precheckOk = precheck?.result?.status === 'ok' && !precheck.result.quota
+  const precheckOk = precheck?.result?.status === 'ok'
   const canRecheck = !!precheck?.key && !precheck.checking && !!precheck.result && !precheckOk
   const rowKeys = new Set(rows.map(item => item.key))
   const otherIssues = issues.filter(issue => !rowKeys.has(issue.field))

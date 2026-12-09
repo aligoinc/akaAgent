@@ -275,13 +275,12 @@ async function main() {
     await db.query(Z.SQL)
     eq(await blockMd5(), Z.AFTER, 'apply V745 lại sau khi gỡ')
 
-    // 10. V746 (bước kiểm lúc soạn tin: Cafeland tin trùng, Mua Bán / Alonhadat hết lượt; Batdongsan chờ ô số ngày) trên V740 + V742 + V743 + V745.
+    // 10. V746 (Batdongsan bước 3: chờ ô số ngày) trên V740 + V742 + V743 + V745.
     eq(A.APPLIED, Z.AFTER, 'V746 dựng trên code đang chạy V740 + V742 + V743 + V745')
     await db.query(A.SQL)
     eq(await blockMd5(), A.AFTER, 'V746: code block đúng bản sinh')
     eq(A.AFTER, Object.fromEntries(V.BLOCKS.map(b => [b.name, b.md5])), 'code block sau V746 = bộ sinh hiện tại (không còn sửa nào chưa có migration)')
-    eq(A.CHANGED.map(b => b.name).sort(), ['[engine] web_post_alonhadat_precheck', '[engine] web_post_batdongsan_config', '[engine] web_post_cafeland_precheck',
-      '[engine] web_post_muaban_precheck'], 'V746 đổi đúng 4 block')
+    eq(A.CHANGED.map(b => b.name), ['[engine] web_post_batdongsan_config'], 'V746 chỉ đổi block cấu hình Batdongsan')
     await rejects(A.SQL, /khác bản đang chạy/, 'V746 chạy lại')
     await db.query(A.ROLLBACK_SQL)
     eq(await blockMd5(), Z.AFTER, 'gỡ V746: code block về bản V740 + V742 + V743 + V745')

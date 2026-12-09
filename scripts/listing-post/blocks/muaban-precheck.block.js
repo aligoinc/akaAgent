@@ -2,8 +2,7 @@
 // chọn danh mục và địa điểm như lúc đăng rồi dừng. Không bấm "Tiếp tục" (bấm là trang tạo tin), không bấm "Thêm tên đường"; nháp trên trình duyệt
 // của tài khoản trả về như trước khi kiểm.
 // input: values (khoá ô của trang → { value, code }), waitMs.
-// Trả { ok, checked, quota? } | { loginRequired } | { challenge } | { contactMissing } | { addressNotFound, field, options } | { loadError } |
-// { layoutChanged, field }. quota = câu trang báo khi tài khoản hết lượt "Tin miễn phí" (không chặn lưu: lúc đăng tin chờ tới khi có lượt).
+// Trả { ok, checked } | { loginRequired } | { challenge } | { contactMissing } | { addressNotFound, field, options } | { loadError } | { layoutChanged, field }.
 const waitMs = Number(input.waitMs) || 30000;
 const values = input.values || {};
 await page.open('https://muaban.net/dang-tin', waitMs);
@@ -21,10 +20,6 @@ try {
     if (ready.contactMissing) return { contactMissing: true };
     return { layoutChanged: true, field: 'form' };
   }
-  // Còn lượt "Tin miễn phí" không: hỏi đúng API trang gọi ở bước chọn dịch vụ (chỉ đọc), như bộ chạy hỏi trước khi tạo tin.
-  const free = await page.evaluate(__PAGE_FREE__);
-  if (free && free.loginRequired) return { loginRequired: true };
-  const quota = free && free.quota ? String(free.message || 'tài khoản hết lượt "Tin miễn phí"') : '';
   const dealText = values.deal ? String(values.deal.value) : '';
   const categoryText = values.category ? String(values.category.value) : '';
   if (!dealText || !categoryText) return { layoutChanged: true, field: 'category' };
@@ -32,7 +27,7 @@ try {
   if (!category || !category.ok) return category || { layoutChanged: true, field: 'category' };
   const addr = await page.evaluate(__PAGE_ADDRESS__, values);
   if (!addr || !addr.ok) return addr || { layoutChanged: true, field: 'address' };
-  return quota ? { ok: true, checked: ['contact', 'address'], quota } : { ok: true, checked: ['contact', 'address'] };
+  return { ok: true, checked: ['contact', 'address'] };
 } finally {
   if (draftBefore !== undefined) {
     await page.evaluate('if (__args[1] == null) localStorage.removeItem(__args[0]); else localStorage.setItem(__args[0], __args[1]); return true;',

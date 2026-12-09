@@ -524,16 +524,7 @@ async function main() {
     assert.equal(c.result.field, 'oldWard')
     assert.deepEqual(c.result.options, ['Phường Tân Hưng', 'Phường Tân Phong'])
   })
-  // Cafeland kiểm tin trùng bằng lệnh của trang (không chọn loại tin trên trang): đủ mã loại / tỉnh / tiêu đề / mô tả.
-  pre('preCfOk', 'ok', c => {
-    assert.deepEqual(c.result.checked, ['contact', 'duplicate'])
-    assert.equal(c.cfDup.length, 1)
-    assert.deepEqual([c.cfDup[0].cat_id, c.cfDup[0].type_id, c.cfDup[0].city_id], [1, 2, 79])
-    assert.ok(String(c.cfDup[0].title).length >= 10 && String(c.cfDup[0].detail).length > 0, JSON.stringify(c.cfDup[0]))
-  })
-  pre('preCfDup', 'duplicate', c => assert.deepEqual(c.result.matches, [{ title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng', percent: 89 }]))
-  pre('preAloQuota', 'ok', c => assert.equal(c.result.quota, 'tài khoản chưa được chứng thực chỉ đăng được 2 tin'))
-  pre('preMbQuota', 'ok', c => { assert.ok(/^tài khoản hết lượt "Tin miễn phí", lượt mới từ 20\/12\/2026$/.test(c.result.quota), c.result.quota); assert.equal(c.mb.draft, null) })
+  pre('preCfOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact']))
   pre('preCfLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
   pre('preCfContact', 'contact_missing')
   pre('preGlOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact', 'address']))
