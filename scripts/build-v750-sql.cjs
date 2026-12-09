@@ -5,19 +5,13 @@
 // - Nhà Tốt: nút "Bạn là" (Cá nhân / Môi giới) vẽ sau các ô đặc điểm, đọc ngay thì chưa có (WP05 "posterType:no_chip"): chờ tới 5 giây.
 // - Batdongsan: nội dung tin có SĐT chưa xác thực thì trang mở hộp "SĐT chưa xác thực" và không cho sang bước 2; trước báo WP05 "continue_2",
 //   nay trả câu của trang (WP04 "Trang không nhận tin: …").
-// Chỉ dữ liệu (auto_blocks.code). Bộ sinh: scripts/listing-post/block-fix-sql.cjs. Ghi file: node scripts/build-v750-sql.cjs; so file: --check.
+// ĐÃ APPLY akachat 22:19:43 VN 09/12/2026 (sổ 20261209151943, md5 sổ = file 96dac919…): không sinh lại, module đọc lại file đã apply
+// (scripts/listing-post/block-fix-sql.cjs frozenFix). Kiểm file còn đúng bản đã apply: node scripts/build-v750-sql.cjs --check.
 const F = require('./listing-post/block-fix-sql.cjs')
 
-module.exports = F.buildBlockFix({
-  version: 'V750',
-  name: 'migration_v750_listing_post_nhatot_bds_run_fixes',
-  rollback: 'rollback_v750_listing_post_nhatot_bds_run_fixes',
-  generator: 'scripts/build-v750-sql.cjs',
-  title: 'LISTING POST NHATOT ADDRESS / POSTER, BDS UNVERIFIED PHONE',
-  notes: [
-    'Nhà Tốt: bấm ô "Chọn địa chỉ" kèm focus / focusin (cửa sổ chạy ngầm không có tiêu điểm); chờ nút "Bạn là" tới 5 giây.',
-    'Batdongsan: hộp "SĐT chưa xác thực" thì trả câu của trang (WP04) thay vì WP05.'
-  ]
-})
+module.exports = F.frozenFix('V750')
 
-if (require.main === module) F.writeFix(module.exports)
+if (require.main === module) {
+  console.log(`${module.exports.NAME}.sql đúng bản đã apply (${module.exports.CHANGED.length} block)`)
+  if (!process.argv.includes('--check')) { console.error('V750 đã apply, không sinh lại. Sửa block: viết bản sửa mới bằng scripts/listing-post/block-fix-sql.cjs'); process.exit(1) }
+}

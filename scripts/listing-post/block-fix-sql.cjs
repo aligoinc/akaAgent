@@ -22,7 +22,9 @@ const APPLIED_FIXES = [
   { version: 'V745', file: 'migrations/migration_v745_listing_post_cafeland_photos_address.sql', md5: 'fffff5e23beccaa7677c334a90a6f1dc',
     rollback: 'migrations/rollback_v745_listing_post_cafeland_photos_address.sql' },
   { version: 'V746', file: 'migrations/migration_v746_listing_post_bds_duration_wait.sql', md5: 'd9ceeef1e21c6698b96732bc42a79789',
-    rollback: 'migrations/rollback_v746_listing_post_bds_duration_wait.sql' }
+    rollback: 'migrations/rollback_v746_listing_post_bds_duration_wait.sql' },
+  { version: 'V750', file: 'migrations/migration_v750_listing_post_nhatot_bds_run_fixes.sql', md5: '96dac91970c2cab10f3f5a930a182bfd',
+    rollback: 'migrations/rollback_v750_listing_post_nhatot_bds_run_fixes.sql' }
 ]
 
 function readChecked(item) {
