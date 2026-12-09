@@ -11,7 +11,7 @@ psql_() { "$BIN/psql" -X -h "$TMP" -p "$PORT" -U postgres -d postgres -v ON_ERRO
 stop_pg() { "${AS[@]}" "$BIN/pg_ctl" -D "$TMP/db" -m immediate -w stop >/dev/null 2>&1 || true; }
 fresh() {
   stop_pg; rm -rf "$TMP/db"
-  "${AS[@]}" "$BIN/initdb" -D "$TMP/db" -A trust -U postgres --encoding=UTF8 --locale=C >/dev/null
+  "${AS[@]}" "$BIN/initdb" -D "$TMP/db" -A trust -U postgres --encoding=UTF8 --locale="${NOTIFY_PG_LOCALE:-C}" >/dev/null
   "${AS[@]}" "$BIN/pg_ctl" -D "$TMP/db" -l "$TMP/log" -o "-h '' -k $TMP -p $PORT" -w start >/dev/null
   psql_ -f "$ROOT/scripts/notification-center/setup.sql" >/dev/null
   psql_ -c "REVOKE UPDATE, INSERT ON public.auto_accounts FROM aka_agent_desktop;" >/dev/null 2>&1 || true

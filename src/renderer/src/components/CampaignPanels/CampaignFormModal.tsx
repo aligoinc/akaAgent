@@ -7207,6 +7207,14 @@ export default function CampaignFormModal({
       }
     }
   }
+  // Chiến dịch tuần / tháng cũ chưa có ngày kết thúc: form tự điền hôm nay + 7 ngày (#825). Mốc so sánh giữ ngày kết thúc như trong DB
+  // (chưa có), để lúc lưu ngày đang hiện trên form được tính là thay đổi và được ghi; không thì form hiện một ngày kết thúc mà chiến dịch
+  // vẫn chạy không hạn. Lịch Hàng ngày không có ngày kết thúc trong dữ liệu lưu nên không đổi gì.
+  const pinSavedScheduleEnd = (snapshot: CampaignEditSnapshot | null): CampaignEditSnapshot | null => {
+    const saved = editBaseConfigRef.current ?? campaign
+    if (!snapshot || saved?.scheduleEndDate || snapshot.payload.scheduleEndDate == null) return snapshot
+    return { ...snapshot, payload: { ...snapshot.payload, scheduleEndDate: null } }
+  }
   // Mốc P0: dựng lại (sau mỗi lần vẽ, gom 250 ms) tới khi khách đụng vào form, để các phần form tự nạp sau khi mở (tài khoản,
   // nguồn Nhóm data…) không bị tính là khách đổi. Hẹn giờ chỉ yêu cầu vẽ lại; mốc chụp trong lần vẽ đó, vì lúc hẹn giờ chạy có thể
   // còn thay đổi đã đặt mà chưa vẽ (máy bận), chụp theo lần vẽ cũ sẽ ra mốc sai.
@@ -7217,7 +7225,7 @@ export default function CampaignFormModal({
     if (editBaselineTick !== editBaselineTickRef.current) {
       editBaselineTickRef.current = editBaselineTick
       void buildEditSnapshot().then(snapshot => {
-        if (!editTouchedRef.current && snapshot) editBaselineRef.current = snapshot
+        if (!editTouchedRef.current && snapshot) editBaselineRef.current = pinSavedScheduleEnd(snapshot)
       }).catch(() => undefined)
       return
     }
@@ -7228,7 +7236,7 @@ export default function CampaignFormModal({
   markEditTouchedRef.current = () => {
     if (isEditingSavedCampaign && !viewMode && !editTouchedRef.current && !editBaselineRef.current) {
       void buildEditSnapshot().then(snapshot => {
-        if (snapshot && !editBaselineRef.current) editBaselineRef.current = snapshot
+        if (snapshot && !editBaselineRef.current) editBaselineRef.current = pinSavedScheduleEnd(snapshot)
       }).catch(() => undefined)
     }
     editTouchedRef.current = true
@@ -7707,7 +7715,7 @@ export default function CampaignFormModal({
       // báo; so lại ở bước ghi).
       if (isEditingSavedCampaign && campaign?.id) {
         const editNow = await buildEditSnapshot().catch(() => null)
-        const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : editNow)
+        const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : pinSavedScheduleEnd(editNow))
         if (saveSignal.aborted) return
         if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
           !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {
@@ -8287,7 +8295,7 @@ export default function CampaignFormModal({
     if (isEditingSavedCampaign && campaign?.id) {
       const editNow = await buildEditSnapshot(advancedContentForSave)
       // Bấm Lưu trước khi kịp chụp mốc mà chưa đụng vào form: khách chưa đổi gì.
-      const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : editNow)
+      const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : pinSavedScheduleEnd(editNow))
       if (saveSignal.aborted) return
       if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
         !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {

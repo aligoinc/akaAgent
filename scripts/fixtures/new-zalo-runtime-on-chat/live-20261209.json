@@ -1,0 +1,16 @@
+{
+ "chat_runtime": {
+  "def": "CREATE OR REPLACE FUNCTION public.aka_agent_app_access_chat_runtime(p_org bigint, p_server boolean DEFAULT false)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\n  SELECT CASE WHEN public.aka_agent_app_access_separate(p_org) THEN\n    EXISTS(SELECT 1 FROM private.app_access_packages(p_org,'akaChat'))\n    OR EXISTS(SELECT 1 FROM public.resolve_organization_zalo_account_capabilities(p_org) c\n      WHERE c.qr_enabled AND (NOT p_server OR c.server_enabled))\n    OR EXISTS(SELECT 1 FROM public.auto_accounts a JOIN public.org_staff s ON s.id=a.staff_id\n      WHERE s.organization_id=p_org AND lower(a.flatform_type)='zalo'\n        AND (a.runtime_operation_claim_token IS NOT NULL OR a.status='đang chạy'\n          OR EXISTS(SELECT 1 FROM public.auto_campaigns c WHERE (c.account_id=a.id OR c.secondary_account_id=a.id)\n            AND (c.runtime_claim_token IS NOT NULL OR c.runtime_unit_token IS NOT NULL))))\n  ELSE EXISTS(SELECT 1 FROM public.org_organization_product p WHERE p.organization_id=p_org\n      AND p.product_id IN (16,18) AND p.is_deleted=false AND p.is_chat_sync=true\n      AND (p.expiration_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)\n    AND (NOT p_server OR EXISTS(SELECT 1 FROM public.resolve_organization_zalo_account_capabilities(p_org) c\n      WHERE c.qr_enabled AND c.server_enabled)) END\n$function$\n",
+  "md5": "875dd3c7e002a614dca11d23a979ab58"
+ },
+ "policy": {
+  "def": "CREATE OR REPLACE FUNCTION private.app_access_policy_enabled()\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT true $function$\n",
+  "md5": "8f87111c086e0e81364c0bad0ccbe65a"
+ },
+ "read_at": "2026-12-09T05:10:43.203266+00:00",
+ "separate": {
+  "def": "CREATE OR REPLACE FUNCTION public.aka_agent_app_access_separate(p_org bigint)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\n  SELECT private.app_access_policy_enabled() AND EXISTS (\n    SELECT 1 FROM public.org_organization_product WHERE organization_id=p_org AND product_id=5\n  )\n$function$\n",
+  "md5": "38a487450a871d167f9df67f9a9c393e"
+ },
+ "source": "pg_get_functiondef trên akachat (cgjbsmqtfhqvttudyjzq), chỉ đọc; dùng cho bài kiểm V741"
+}

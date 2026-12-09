@@ -124,13 +124,15 @@ async function main() {
     assert.equal(ok.saved?.extraSettings?.nextDayStartTime, '17:59', ok.alert)
     cases++
 
-    // 4. Sửa chiến dịch đã lưu X 07:15 → ô hiện 07:15, lưu giữ 07:15. Chiến dịch cũ chưa có X → ô hiện 08:00.
+    // 4. Sửa chiến dịch đã lưu X 07:15 → ô hiện 07:15, lưu không làm mất 07:15. Chiến dịch cũ chưa có X → ô hiện 08:00.
     await open('edit', false, { nextDayStartTime: '07:15' })
     await settle()
     await timeInput.waitFor()
     assert.equal(await timeInput.inputValue(), '07:15')
     const edited = await save('Sửa giữ giờ', 'updated')
-    assert.equal(edited.saved?.extraSettings?.nextDayStartTime, '07:15', edited.alert)
+    // Từ #950 form sửa chỉ ghi ô khách đổi: đổi tên thì không ghi lại extraSettings, giờ chạy tiếp đã lưu giữ nguyên.
+    assert.equal(edited.saved?.name, 'Sửa giữ giờ', edited.alert)
+    if (edited.saved.extraSettings) assert.equal(edited.saved.extraSettings.nextDayStartTime, '07:15')
     await open('edit', false, {})
     await settle()
     await timeInput.waitFor()
@@ -143,8 +145,10 @@ async function main() {
     await open('edit', false, {}, null, rolled, original)
     await settle()
     const kept = await save('Giữ giờ hẹn gốc', 'updated')
-    assert.equal(kept.saved?.originalSchedule, original, kept.alert)
-    assert.equal(kept.saved.schedule, rolled)
+    // Không đổi giờ chạy: form không ghi lịch (hoặc ghi đúng lịch cũ), giờ hẹn gốc giữ nguyên.
+    assert.equal(kept.saved?.name, 'Giữ giờ hẹn gốc', kept.alert)
+    assert.equal(kept.saved.originalSchedule ?? original, original)
+    assert.equal(kept.saved.schedule ?? rolled, rolled)
     await open('edit', false, {}, null, rolled, original)
     await settle()
     await page.locator('.schedule-time-field input[type="time"]').fill('09:30')

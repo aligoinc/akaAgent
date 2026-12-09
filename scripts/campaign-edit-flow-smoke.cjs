@@ -4,10 +4,12 @@ const { mkdtempSync, rmSync, readFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 const dir = mkdtempSync(join(tmpdir(), 'campaign-edit-flow-'))
+// Bản akaAgentWebApp để so nguyên văn: WEBAPP_REPO (bộ kiểm phát hành truyền vào), không có thì checkout nằm cạnh repo này.
+const webapp = process.env.WEBAPP_REPO ? resolve(process.env.WEBAPP_REPO) : resolve(__dirname, '../../akaAgentWebApp')
 const tick = () => new Promise(resolve => setImmediate(resolve))
 async function main() {
   const desktop = resolve(__dirname, '../src/shared/campaignEditFlow.ts')
-  const web = resolve(__dirname, '../../akaAgentWebApp/apps/web/src/lib/campaignEditFlow.ts')
+  const web = join(webapp, 'apps/web/src/lib/campaignEditFlow.ts')
   assert.equal(readFileSync(desktop, 'utf8'), readFileSync(web, 'utf8'), 'both applications obey the same state machine')
   buildSync({ entryPoints: [desktop], outfile: join(dir, 'flow.cjs'), bundle: true, platform: 'node', format: 'cjs' })
   const { CampaignEditFlow, resumeSavedCampaigns } = require(join(dir, 'flow.cjs'))
@@ -86,7 +88,7 @@ async function main() {
   }
   {
     const desktopMerge = resolve(__dirname, '../src/shared/campaignEditMerge.ts')
-    const webMerge = resolve(__dirname, '../../akaAgentWebApp/packages/control-api/src/campaignEditMerge.ts')
+    const webMerge = join(webapp, 'packages/control-api/src/campaignEditMerge.ts')
     assert.equal(readFileSync(desktopMerge, 'utf8'), readFileSync(webMerge, 'utf8'), 'campaignEditMerge.ts chép nguyên văn từ WebApp')
     buildSync({ entryPoints: [desktopMerge], outfile: join(dir, 'merge.cjs'), bundle: true, platform: 'node', format: 'cjs' })
     const { mergeCampaignEdit } = require(join(dir, 'merge.cjs'))
