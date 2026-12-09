@@ -443,7 +443,7 @@ function finish_post(result, message) {
 // photoFail (một ảnh tải lỗi), fee (phí tin thường miễn phí khác 0), contact (false = chưa có tên / SĐT liên hệ).
 function cafeland({ rent = false, ai = false, noStreet = false, loadError = false, dup = false, photoFail = false, fee = 0, contact = true } = {}) {
   const sale = [['1-2', 'Bán nhà riêng', '1'], ['1-1', 'Bán nhà phố dự án', '1'], ['1-5', 'Bán căn hộ chung cư', '1'], ['2-11', 'Bán đất', '2']]
-  const lease = [['3-2', 'Cho thuê nhà riêng', '3'], ['3-5', 'Cho thuê căn hộ', '3'], ['3-15', 'Cho thuê phòng trọ', '3']]
+  const lease = [['3-2', 'Cho thuê nhà riêng', '3'], ['3-5', 'Cho thuê căn hộ', '3'], ['3-6', 'Cho thuê văn phòng', '3'], ['3-15', 'Cho thuê phòng trọ', '3']]
   const cats = (rent ? lease : sale).map(([code, label, group]) => `<div class="cat" data-group="${group}"><input type="radio" name="listingCategory"
     id="listingType-${code}" value="${code}" style="opacity:0;position:absolute"><label for="listingType-${code}">${label}</label></div>`).join('')
   const opts = (pairs) => pairs.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')
@@ -469,6 +469,8 @@ ${rent ? '' : `<input type="radio" name="listingSaleCategory" id="saleCategory1"
 <input type="text" id="price" name="price"><input type="checkbox" id="negotiable" name="negotiable" value="1">
 <input type="text" id="width" name="width"><input type="text" id="depth" name="depth">
 <input type="text" id="bedrooms" name="bedrooms"><input type="text" id="bathrooms" name="bathrooms">
+<input type="number" id="maxOccupants" name="max_occupants" min="1"><input type="number" id="minimumLeaseTerm" name="minimum_lease_term" min="1">
+<select id="minimumLeaseTermUnit" name="minimum_lease_term_unit"><option value="month">Tháng</option><option value="year" selected>Năm</option></select>
 <select id="floors" name="floors"><option value="">--</option>${opts(nums(1, 50))}</select>
 <select id="houseDirection" name="house_direction"><option value="">--</option>${opts([['1', 'Đông'], ['2', 'Tây'], ['3', 'Nam'], ['4', 'Bắc'], ['5', 'Đông Bắc'], ['6', 'Đông Nam'], ['7', 'Tây Bắc'], ['8', 'Tây Nam']])}</select>
 <select id="legal" name="legal"><option value="">--</option>${opts([['1', 'Sổ hồng'], ['3', 'Giấy tay'], ['5', 'Đang hợp thức hóa'], ['7', 'Hợp đồng']])}</select>
@@ -515,6 +517,12 @@ document.querySelectorAll('input[name=listingCategory]').forEach(r => r.addEvent
   S.category = r.value; save();
   const land = ['1-1', '1-2', '2-11'].includes(r.value);
   $('#landArea').style.display = land ? 'block' : 'none'; $('#landArea').required = land; $('#floorArea').style.display = land ? 'none' : 'block'; $('#floorArea').required = !land;
+  // Ô bắt buộc theo loại (form thật 09/12/2026): căn hộ cần phòng ngủ, phòng trọ cần số người tối đa, nhà / văn phòng cho thuê cần thời hạn thuê
+  // tối thiểu. Trang giả để sẵn đơn vị Năm (trang thật để Tháng) để kiểm block chọn Tháng.
+  const show = (id, on) => { $('#' + id).style.display = on ? 'block' : 'none'; $('#' + id).required = on && id !== 'minimumLeaseTermUnit'; };
+  show('bedrooms', !['3-6', '3-15'].includes(r.value)); $('#bedrooms').required = ['1-5', '3-5'].includes(r.value);
+  show('maxOccupants', r.value === '3-15');
+  show('minimumLeaseTerm', ['3-1', '3-2', '3-3', '3-6'].includes(r.value)); show('minimumLeaseTermUnit', ['3-1', '3-2', '3-3', '3-6'].includes(r.value));
   await sleep(300);
   if (MODE.ai && !S.aiDone) { $('#aiEntryModal').classList.add('show'); return; }
   go(1);
@@ -580,7 +588,10 @@ document.querySelectorAll('input[name=listing_package_choice]').forEach(r => r.a
 function validate(i) {
   if (i === 1 && (!$('#province').value || !$('#ward').value || !$('#street').value)) return 'Vui lòng chọn đầy đủ vị trí.';
   if (i === 2) { const area = $('#landArea').required ? $('#landArea') : $('#floorArea'); if (!(Number(area.value) > 0)) return 'Vui lòng nhập diện tích.';
-    if (!$('#price').value && !$('#negotiable').checked) return 'Vui lòng nhập giá hoặc chọn thỏa thuận.'; }
+    if (!$('#price').value && !$('#negotiable').checked) return 'Vui lòng nhập giá hoặc chọn thỏa thuận.';
+    if ($('#bedrooms').required && !$('#bedrooms').value) return 'Số phòng ngủ là thông tin bắt buộc.';
+    if ($('#maxOccupants').required && !$('#maxOccupants').value) return 'Số người tối đa là thông tin bắt buộc.';
+    if ($('#minimumLeaseTerm').required && !$('#minimumLeaseTerm').value) return 'Thời hạn thuê tối thiểu là thông tin bắt buộc.'; }
   if (i === 3) { if ($('#listingTitle').value.trim().length < 10) return 'Tiêu đề tối thiểu 10 ký tự.'; if (!$('#description').value.trim()) return 'Vui lòng nhập mô tả.';
     if (!$('#contactName').value || !$('#contactMobile').value) return 'Vui lòng nhập thông tin liên hệ.'; }
   if (i === 4) { const items = Array.from(document.querySelectorAll('#previewGrid .cl-preview-item')); if (!items.length) return 'Vui lòng tải lên ít nhất 1 ảnh.';

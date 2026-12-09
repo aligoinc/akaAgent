@@ -374,8 +374,8 @@ COMMIT;
 module.exports = { NAME, ROLLBACK, SQL, ROLLBACK_SQL, BLOCKS, ERRORS, POLICIES, LIVE, LIVE_MD5, NEXT, NEXT_MD5, pageScript, BLOCK_COMMON }
 
 if (require.main === module) {
-  // V740 đã apply 09/12/2026 (sổ = file md5 89d6fbe1…): không ghi đè file; sửa block thì viết migration mới (V742: build-v742-sql.cjs).
-  if (process.env.V740_REWRITE !== '1') { console.error('V740 đã apply, không ghi đè migration. Sửa block: node scripts/build-v742-sql.cjs'); process.exit(1) }
+  // V740 đã apply 09/12/2026 (sổ = file md5 89d6fbe1…): không ghi đè file; sửa block thì viết bản sửa mới (scripts/listing-post/block-fix-sql.cjs; V742, V743).
+  if (process.env.V740_REWRITE !== '1') { console.error('V740 đã apply, không ghi đè migration. Sửa block: viết bản sửa mới bằng scripts/listing-post/block-fix-sql.cjs (như build-v743-sql.cjs)'); process.exit(1) }
   fs.writeFileSync(path.join(ROOT, 'migrations', `${NAME}.sql`), SQL)
   fs.writeFileSync(path.join(ROOT, 'migrations', `${ROLLBACK}.sql`), ROLLBACK_SQL)
   console.log(`${NAME}.sql md5 ${md5(SQL)} (${(SQL.length / 1024).toFixed(1)} KB); claim ${NEXT_MD5.claim}, limit ${NEXT_MD5.limit}`)

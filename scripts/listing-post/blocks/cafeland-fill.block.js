@@ -4,8 +4,11 @@
 // Trả { ready: true, fee, address, done } | { loginRequired } | { challenge } | { contactMissing } | { layoutChanged, field } | { addressNotFound } |
 // { loadError } | { errors } | { packageNotFound }.
 const waitMs = Number(input.waitMs) || 30000;
-const typed = input.typed || {};
-const values = input.values || {};
+const typed = Object.assign({}, input.typed || {});
+const values = Object.assign({}, input.values || {});
+// Phòng ngủ: app tách ô bắt buộc (căn hộ) và không bắt buộc, trang chỉ có một ô.
+if (!values.bedrooms && values.bedroomsOther) values.bedrooms = values.bedroomsOther;
+if (typed.bedrooms == null && typed.bedroomsOther != null) typed.bedrooms = typed.bedroomsOther;
 const paths = Array.isArray(input.paths) ? input.paths.map(String) : [];
 const rent = !!(values.deal && values.deal.code === 'rent');
 // Trang không sang bước sau: trang báo ô sai thì trả câu của trang, hết giờ thì coi là trang đổi giao diện.
@@ -30,7 +33,7 @@ if (!step.ok) return stepStop(step, 'address');
 // 3. Thông tin nhà + giá
 const details = await page.evaluate(__PAGE_DETAILS__, values);
 if (!details || !details.marks) return details || { layoutChanged: true, field: 'details' };
-for (const key of ['area', 'price', 'width', 'length', 'bedrooms', 'bathrooms']) {
+for (const key of ['area', 'price', 'width', 'length', 'bedrooms', 'bathrooms', 'maxOccupants', 'minLeaseTerm']) {
   const selector = details.marks[key];
   if (!selector || typed[key] == null || String(typed[key]) === '') continue;
   if (await typeInto(selector, typed[key]) === null) return { layoutChanged: true, field: key };

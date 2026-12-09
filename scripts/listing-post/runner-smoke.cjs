@@ -475,8 +475,9 @@ async function main() {
     assert.deepEqual([fill.values.deal.code, fill.values.category.code, fill.values.direction.code, fill.values.legal.code, fill.values.furniture.code],
       ['sale', '1-2', '6', '1', '3'])
     assert.deepEqual([fill.values.province.value, fill.values.ward.value, fill.values.street.value], ['Hồ Chí Minh', 'Phường Tân Hưng', 'Nguyễn Thị Thập'])
-    assert.deepEqual([fill.typed.area, fill.typed.price, fill.typed.width, fill.typed.length, fill.typed.bedrooms, fill.typed.bathrooms, fill.typed.houseNumber],
-      ['62.5', '8500000000', '4', '15.5', '4', '3', '12/3'])
+    // Nhà riêng: phòng ngủ không bắt buộc ở Cafeland nên nằm ở ô bedroomsOther (block điền vào ô "Phòng ngủ" của trang).
+    assert.deepEqual([fill.typed.area, fill.typed.price, fill.typed.width, fill.typed.length, fill.typed.bedrooms, fill.typed.bedroomsOther, fill.typed.bathrooms,
+      fill.typed.houseNumber], ['62.5', '8500000000', '4', '15.5', undefined, '4', '3', '12/3'])
     assert.equal(fill.values.floors.value, 3)
     assert.equal(fill.values.roadWidth.value, 6)
     assert.equal(r.raw.data.listingPost.listingId, '2345678')
@@ -496,6 +497,27 @@ async function main() {
     assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
     const fill = r.calls[0].input
     assert.deepEqual([fill.values.deal.code, fill.values.category.code, fill.typed.price], ['rent', '3-5', '15000000'])
+    // Căn hộ: trang bắt buộc phòng ngủ (ô bedrooms của app bắt buộc).
+    assert.deepEqual([fill.typed.bedrooms, fill.typed.bedroomsOther], ['4', undefined])
+    const noBed = await runCase('cafeland', { noCaptcha: true, draft: sampleDraft({ deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', priceUnit: 'Mỗi tháng',
+      price: '15 triệu', bedrooms: null }) })
+    assert.equal(errorOf(noBed.raw), E.listingInvalid.code)
+    assert.deepEqual(noBed.names, [])
+  })
+  await check('cafeland cho thuê phòng trọ / văn phòng: ô riêng của trang bắt buộc, thiếu thì WP06 không mở trang', async () => {
+    const room = sampleDraft({ deal: 'Cho thuê', propertyType: 'Phòng trọ', priceUnit: 'Mỗi tháng', price: '3,5 triệu', bedrooms: null })
+    let r = await runCase('cafeland', { noCaptcha: true, draft: room })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    assert.deepEqual(r.names, [])
+    r = await runCase('cafeland', { noCaptcha: true, draft: room, settings: campaignSettings('cafeland', undefined, { maxOccupants: '3' }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.deepEqual([r.calls[0].input.values.category.code, r.calls[0].input.typed.maxOccupants], ['3-15', '3'])
+    const office = sampleDraft({ deal: 'Cho thuê', propertyType: 'Văn phòng', priceUnit: 'Mỗi tháng', price: '50 triệu', bedrooms: null })
+    r = await runCase('cafeland', { noCaptcha: true, draft: office })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    r = await runCase('cafeland', { noCaptcha: true, draft: office, settings: campaignSettings('cafeland', undefined, { minLeaseTerm: '12' }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.deepEqual([r.calls[0].input.values.category.code, r.calls[0].input.typed.minLeaseTerm], ['3-6', '12'])
   })
   await check('cafeland giá mỗi m²: gõ tổng giá; thoả thuận: không gõ giá', async () => {
     let r = await runCase('cafeland', { noCaptcha: true, draft: sampleDraft({ priceUnit: 'Mỗi m²', price: '100 triệu', area: '60' }) })

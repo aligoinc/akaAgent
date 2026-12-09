@@ -9,7 +9,9 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
 - **V738 + V740 đã apply akachat 11:51–11:56 VN 09/12/2026** theo yêu cầu ("ok apply rồi test bằng app thật đi"; sổ `20261209045113` /
   `…045114` / `…045625`, md5 sổ = file, không apply lại; biên nhận `migrations/snapshots/listing-post-v738-v740/apply-receipt.json`). Công tắc
-  `web_post.campaigns` chỉ tổ chức 1. **V742 (sửa 7 block sau khi chạy thử bằng app thật, mục 13) chưa apply.**
+  `web_post.campaigns` chỉ tổ chức 1. **V742 (sửa 7 block sau khi chạy thử bằng app thật, mục 13) đã apply akachat 13:36:53 VN 09/12/2026**
+  theo yêu cầu ("Apply V742, chạy lại"; sổ `20261209063653`, md5 sổ = file `079d2e7c…`, không apply lại; biên nhận
+  `migrations/snapshots/listing-post-v742/apply-receipt.json`). **V743 (Cafeland: ô bắt buộc của tin cho thuê, mục 13.1) chưa apply.**
 - Desktop chưa build / phát hành.
 - 09/12/2026 ("Sửa cả 4 chỗ"): chặn ở form lúc soạn tin thay vì báo lúc chạy (mục 12): ô riêng của trang nhập ngay trong phần của trang, ảnh sai
   định dạng / quá nặng, liên hệ của tài khoản và địa chỉ không có trong danh sách của trang (kiểm trên trang bằng 6 block `_precheck` mới của V740).
@@ -553,12 +555,12 @@ biệt thự Thủ Dầu Một (tỉnh cũ); v8 bán nhà mặt phố Cần Thơ
 | Tin | Batdongsan | Nhà Tốt | Alonhadat | Cafeland | Guland |
 |---|---|---|---|---|---|
 | v1 | tới bước phí: 66.900 đ, dừng WP03 | hộp địa chỉ không mở (WP05) → sửa; lần 2 điền xong | điền xong | trang từ chối nội dung trùng ≥ 70% tin thử hôm trước | tải ảnh lỗi → sửa; lần 2 điền xong |
-| v2 | báo nhầm không có "Quận Cầu Giấy" (WP04, đóng tin) → sửa | điền xong | điền xong | điền xong | điền xong |
-| v3 | WP03 66.150 đ | hộp địa chỉ không mở (WP05) → sửa | điền xong | mở trang báo mất mạng (NET01) → sửa | điền xong |
-| v4 | không có ô "Pháp lý" (WP05) → sửa | điền xong | điền xong | NET01 → sửa | form chặn: thiếu số tầng, vị trí đường |
+| v2 | báo nhầm không có "Quận Cầu Giấy" (WP04, đóng tin) → sửa; sau V742: WP03 54.600 đ | điền xong | điền xong | điền xong | điền xong |
+| v3 | WP03 66.150 đ | hộp địa chỉ không mở (WP05) → sửa; sau V742: điền xong | điền xong | mở trang báo mất mạng (NET01) → sửa; lần 2: điền xong | điền xong |
+| v4 | không có ô "Pháp lý" (WP05) → sửa; sau V742: điền xong | điền xong | điền xong | NET01 → sửa; lần 2: trang bắt "Số người tối đa" (WP04) → sửa (V743) | form chặn: thiếu số tầng, vị trí đường |
 | v5 | WP03 60.300 đ | form chặn: thiếu giá | form chặn: không có "Thoả thuận" | NET01 → sửa | form chặn: thiếu tổng giá |
-| v6 | không có ô "Pháp lý" (WP05) → sửa | điền xong | điền xong | NET01 → sửa | form chặn: thiếu vị trí đường |
-| v7 | WP03 47.550 đ | điền xong | điền xong | NET01 → sửa | điền xong |
+| v6 | không có ô "Pháp lý" (WP05) → sửa; sau V742: WP03 52.500 đ | điền xong | điền xong | NET01 → sửa; lần 2: trang bắt "Thời hạn thuê tối thiểu" (WP04) → sửa (V743) | form chặn: thiếu vị trí đường |
+| v7 | WP03 47.550 đ | điền xong | điền xong | NET01 → sửa; lần 2: bước địa chỉ quá 90 giây (WP05) | điền xong |
 | v8 | form chặn: cần ≥ 3 ảnh | form chặn: cần ≥ 3 ảnh | form chặn: thiếu đường trước nhà | NET01 → sửa | điền xong |
 
 Batdongsan dừng ở WP03 là đúng: tài khoản thử hết tin miễn phí nên trang báo phí, mức tối đa đặt 0 đ. Mua Bán không chạy được quá bước kiểm lượt
@@ -588,12 +590,42 @@ Lỗi tìm ra và sửa:
 Sửa 5–7 là code block trong DB: V740 đã apply nên không sửa file V740 (bộ sinh V740 nay từ chối ghi đè), viết
 [V742](../migrations/migration_v742_listing_post_block_fixes.sql) (`node scripts/build-v742-sql.cjs`, `--check` so file): chỉ UPDATE code 7 block đổi
 (5 block Batdongsan vì `pick` nằm trong script chung của trang này, `web_post_nhatot_fill` / `_precheck`), kiểm md5 code V740 trước khi ghi
-(đọc từ chốt postflight của file V740, khớp production 09/12) và md5 sau; không DDL. Bản gỡ trả lại đúng code V740. **V742 chưa apply.**
+(đọc từ chốt postflight của file V740, khớp production 09/12) và md5 sau; không DDL. Bản gỡ trả lại đúng code V740. **V742 đã apply 13:36:53 VN
+09/12/2026** (biên nhận `migrations/snapshots/listing-post-v742/apply-receipt.json`); bộ sinh nay đọc lại file đã apply, không sinh lại.
 Đã chạy code mới trên trang thật qua cửa sổ ngầm của app (chỉ điền, không bấm đăng): Batdongsan v4 / v6 tới được tiêu đề / mô tả; Nhà Tốt v3 mở
 hộp địa chỉ 3/3. (Batdongsan v2 chạy lại bằng code cũ đã chọn được Quận Cầu Giấy, nên lỗi 6 chỉ dựng lại được trên trang giả.)
 
 Bài kiểm: `v740-smoke` thêm phần V742 (dựng trên đúng file V740 đã apply, apply, chạy lại bị từ chối, gỡ, apply lại; 98 đạt), `blocks-electron-smoke`
 thêm `bdsNoLegal`, `bdsSlowList`, `ntLostClick`, `runner-smoke` thêm ô số sửa riêng và chế độ chạy thử (135 đạt).
 
-Còn lại: apply V742 rồi chạy lại trên app các tin lỗi; dọn nháp trang tự lưu trong lúc chạy thử (Batdongsan "Tin nháp", Cafeland "Tin nháp");
-các chiến dịch thử (72401–72406, 72420–72449) đang tạm dừng / đã xong, data v2 Batdongsan (72423) đã bị đóng vì lỗi 6.
+Chạy lại sau khi apply V742 (app dev, chạy thử): Batdongsan v2 (72483, soạn lại vì data 72423 đã đóng) chọn được Quận Cầu Giấy, dừng WP03 phí
+54.600 đ; Batdongsan v4 (72433) dừng đúng trước nút đăng; Batdongsan v6 (72439) qua phần sau của form, dừng WP03 phí 52.500 đ; Nhà Tốt v3 (72429),
+Cafeland v3 (72431) dừng đúng trước nút đăng. Không tin nào được gửi.
+
+### 13.1 Cafeland: ô bắt buộc của tin cho thuê (V743)
+
+Lần chạy lại Cafeland (13:27–13:30 VN, đã có bản sửa `page.open`) tới được bước 3 và trang từ chối: v4 phòng trọ "Số người tối đa là thông tin bắt
+buộc.", v6 văn phòng "Thời hạn thuê tối thiểu là thông tin bắt buộc." (WP04, đóng tin). Đọc form thật từng loại (khung riêng trong cửa sổ ngầm của
+tài khoản Cafeland, chỉ điền tới bước 3, không gửi): ô bắt buộc ở bước 3 ngoài diện tích + giá là `maxOccupants` (số, ≥ 1) ở Phòng trọ (3-15),
+`minimumLeaseTerm` (số, ≥ 1) + đơn vị `minimumLeaseTermUnit` (Tháng / Năm, sẵn Tháng) ở Nhà phố, Nhà riêng, Biệt thự, Văn phòng (3-1, 3-2, 3-3,
+3-6), `bedrooms` ở Bán căn hộ chung cư (1-5) và thuê Căn hộ chung cư (3-5); các loại bán / thuê khác chỉ diện tích + giá.
+
+Sửa: spec Cafeland thêm hai ô riêng của trang "Số người tối đa" (`maxOccupants`) và "Thời hạn thuê tối thiểu (tháng)" (`minLeaseTerm`), bắt buộc
+đúng loại như trên; phòng ngủ tách `bedrooms` (bắt buộc ở căn hộ) / `bedroomsOther`. Form chặn lúc soạn tin như các ô riêng khác (câu mẫu đã duyệt:
+"Cafeland cần Số người tối đa. Nhập ở phần Cafeland."). Block: `cafeland-details.page.js` đánh dấu hai ô mới, chọn đơn vị Tháng;
+`cafeland-fill.block.js` gõ hai ô, lấy phòng ngủ từ cả hai ô của app. Code block đổi nên viết
+[V743](../migrations/migration_v743_listing_post_cafeland_rent_fields.sql) (`node scripts/build-v743-sql.cjs`, `--check`): chỉ UPDATE
+`[engine] web_post_cafeland_fill` (`533e0116…` → `cf26fa11…`), dựng trên code đang chạy V740 + V742 (khớp production đọc 09/12). Bộ sinh chung cho
+các bản sửa block sau V740: `scripts/listing-post/block-fix-sql.cjs` (V742 nay đọc lại file đã apply). **V743 chưa apply.** Thử phần điền mới trên
+trang thật (khung riêng, script trang mới): v4 / v6 / v7 qua bước 3 sang bước 4.
+
+v7 (biệt thự Bình Dương → TP. Hồ Chí Minh, Phường Phú Lợi, đường Yersin gõ tay): lần 13:28 bước địa chỉ quá 90 giây (WP05); chạy lại bước địa chỉ
+trên trang thật xong trong 4 giây, nên chưa rõ nguyên nhân (nghi trang chậm lúc đó), xem lại khi chạy lại sau V743.
+
+Bài kiểm: `v740-smoke` thêm phần V743 (trên V740 + V742: apply, chạy lại bị từ chối, gỡ về V740 + V742, apply lại; 105 đạt), `blocks-electron-smoke`
+thêm `cfRoom` / `cfOffice` (trang giả bắt ô theo loại như trang thật, để sẵn đơn vị Năm để kiểm block chọn Tháng; 73 đạt), `runner-smoke` thêm thiếu
+ô thì WP06 không mở trang (136 đạt), `logic-smoke` 246, form UI 12 nhóm.
+
+Còn lại: apply V743, khởi động lại app dev (spec nằm trong tiến trình chính), chạy lại v4 / v6 / v7 Cafeland; dọn nháp các trang tự lưu trong lúc
+chạy thử (Cafeland "Tin nháp" 30 bản, tự xoá sau 30 ngày; Batdongsan "Tin nháp"); các chiến dịch thử (72401–72406, 72420–72449, 72483) đang tạm dừng /
+đã xong.

@@ -342,6 +342,18 @@ app.whenReady().then(async () => {
     draftOverride = { deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', price: '15 triệu', priceUnit: 'Mỗi tháng', floors: '', furniture: 'Cơ bản' }
     await runCase('cfRent', 'cafeland')
     draftOverride = {}
+    // Ô bắt buộc riêng của tin cho thuê (form thật 09/12/2026): phòng trọ "Số người tối đa", văn phòng "Thời hạn thuê tối thiểu" (block chọn
+    // đơn vị Tháng); bản block cũ (V742) bỏ trống, trang báo thiếu.
+    mode = { bds: {}, nt: {}, cf: {} }
+    draftOverride = { deal: 'Cho thuê', propertyType: 'Phòng trọ', price: '3,5 triệu', priceUnit: 'Mỗi tháng', area: '20', bedrooms: '', floors: '', legal: '' }
+    siteOverrides = { maxOccupants: '3' }
+    await runCase('cfRoom', 'cafeland')
+    draftOverride = { deal: 'Cho thuê', propertyType: 'Văn phòng, mặt bằng kinh doanh', price: '50 triệu', priceUnit: 'Mỗi tháng', area: '120', bedrooms: '',
+      floors: '', legal: '' }
+    siteOverrides = { minLeaseTerm: '12' }
+    await runCase('cfOffice', 'cafeland')
+    draftOverride = {}
+    siteOverrides = {}
     mode = { bds: {}, nt: {}, cf: { fee: 5000 } }
     await runCase('cfFee', 'cafeland')
     mode = { bds: {}, nt: {}, cf: { login: true } }

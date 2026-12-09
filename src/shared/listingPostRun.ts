@@ -121,7 +121,7 @@ const TYPED_KEYS: Readonly<Partial<Record<ListingSite, Record<string, 'number' |
   alonhadat: { title: 'text', description: 'text', houseNumber: 'text', area: 'int', price: 'thousand', width: 'number', length: 'number',
     roadWidth: 'number', roadWidthOther: 'number', floors: 'int', floorsOther: 'int', bedrooms: 'int', bedroomsOther: 'int' },
   cafeland: { title: 'text', description: 'text', houseNumber: 'text', area: 'number', price: 'money', width: 'number', length: 'number', bedrooms: 'int',
-    bathrooms: 'int' },
+    bedroomsOther: 'int', bathrooms: 'int', maxOccupants: 'int', minLeaseTerm: 'int' },
   guland: { title: 'text', description: 'text', houseNumber: 'text', area: 'number', residentialArea: 'number', width: 'number', length: 'number',
     buildArea: 'number', floors: 'int', builtYears: 'int', bedrooms: 'int', bedroomsApartment: 'int', bathrooms: 'int', roadWidth: 'number',
     priceSale: 'money', priceRent: 'money' },

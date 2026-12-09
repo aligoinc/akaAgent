@@ -668,6 +668,18 @@ const CAFELAND_DIRECTION_CODES: Readonly<Record<string, string>> = {
   east: '1', west: '2', south: '3', north: '4', north_east: '5', south_east: '6', north_west: '7', south_west: '8'
 }
 
+/** Cafeland bắt buộc phòng ngủ ở Bán căn hộ chung cư (1-5) và thuê Căn hộ chung cư (3-5, cả căn hộ mini); Bán căn hộ mini (1-56) thì không. */
+const CF_APARTMENT = ['apartment', 'condotel']
+const CF_BEDROOMS: ListingWhen = { field: 'propertyType', in: CF_APARTMENT, or: { field: 'propertyType', in: ['mini_apartment'], and: RENT_ONLY } }
+const CF_BEDROOMS_OTHER: ListingWhen = {
+  field: 'propertyType', in: ALL_PROPERTY_TYPES.filter(type => !CF_APARTMENT.includes(type) && type !== 'mini_apartment'),
+  or: { field: 'propertyType', in: ['mini_apartment'], and: SELL_ONLY }
+}
+/** Ô bắt buộc riêng của tin cho thuê (đọc form 09/12/2026): Phòng trọ (3-15) "Số người tối đa"; Nhà phố, Nhà riêng, Biệt thự, Văn phòng
+ * (3-1, 3-2, 3-3, 3-6) "Thời hạn thuê tối thiểu" (block chọn đơn vị Tháng). */
+const CF_ROOM: ListingWhen = { field: 'propertyType', in: ['room'], and: RENT_ONLY }
+const CF_LEASE_TERM: ListingWhen = { field: 'propertyType', in: ['street_house', 'shophouse', 'house', 'villa', 'office'], and: RENT_ONLY }
+
 /**
  * Cafeland (id.cafeland.vn/tai-khoan/dang-tin, cho thuê ở .../dang-tin/cho-thue; đọc form và code của trang 08/12/2026, đợt 3). Form 6 bước,
  * chỉ địa chỉ mới (34 tỉnh → Phường / Xã → Đường; đường không có trong danh sách thì gõ tay; tỉnh cũ thì block đổi sang tỉnh mới). Mã loại
@@ -714,8 +726,11 @@ export const CAFELAND_SPEC: ListingSiteSpec = {
     { key: 'length', label: 'Chiều sâu (m)', from: 'length', type: 'number', min: 0 },
     { key: 'roadWidth', label: 'Đường / hẻm trước nhà (m)', from: 'roadWidth', type: 'number', min: 0 },
     { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', min: 1, max: 50 },
-    { key: 'bedrooms', label: 'Phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99 },
+    { key: 'bedrooms', label: 'Phòng ngủ', from: 'bedrooms', type: 'number', required: true, min: 0, max: 99, when: CF_BEDROOMS },
+    { key: 'bedroomsOther', label: 'Phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99, when: CF_BEDROOMS_OTHER },
     { key: 'bathrooms', label: 'Phòng tắm / WC', from: 'bathrooms', type: 'number', min: 0, max: 99 },
+    { key: 'maxOccupants', label: 'Số người tối đa', from: null, type: 'number', required: true, min: 1, max: 999, when: CF_ROOM },
+    { key: 'minLeaseTerm', label: 'Thời hạn thuê tối thiểu (tháng)', from: null, type: 'number', required: true, min: 1, max: 600, when: CF_LEASE_TERM },
     { key: 'direction', label: 'Hướng nhà', from: 'direction', type: 'select', options: Object.entries(LISTING_DIRECTIONS)
       .map(([value, label]) => ({ value: label, from: [value], code: CAFELAND_DIRECTION_CODES[value] })) },
     { key: 'legal', label: 'Pháp lý', from: 'legal', type: 'select', options: [

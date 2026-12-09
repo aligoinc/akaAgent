@@ -251,6 +251,19 @@ async function main() {
     assert.deepEqual([p.street, c.state.manualStreet], ['Nguyễn Thị Thập', true])
     assert.deepEqual([p.land_area, p.floor_area, p.price, p.floors, p.furniture], ['', '62.5', '15.000.000', '', '2'])
   })
+  check('cafeland: cho thuê phòng trọ điền "Số người tối đa"', () => {
+    const c = res.cfRoom
+    assert.equal(raw(c).ok, true, dump(c))
+    const p = c.posted
+    assert.deepEqual([p.purpose, p.listingCategory, p.floor_area, p.price, p.max_occupants, p.bedrooms], ['rent', '3-15', '20', '3.500.000', '3', ''])
+  })
+  check('cafeland: cho thuê văn phòng điền "Thời hạn thuê tối thiểu" theo tháng', () => {
+    const c = res.cfOffice
+    assert.equal(raw(c).ok, true, dump(c))
+    const p = c.posted
+    assert.deepEqual([p.purpose, p.listingCategory, p.floor_area, p.price, p.minimum_lease_term, p.minimum_lease_term_unit],
+      ['rent', '3-6', '120', '50.000.000', '12', 'month'])
+  })
   check('cafeland: phí tin thường khác 0 thì dừng trước khi bấm gửi (WP03)', () => {
     const c = res.cfFee
     assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_fee_over_max', dump(c))
