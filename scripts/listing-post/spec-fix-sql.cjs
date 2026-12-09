@@ -20,7 +20,9 @@ const V738_P2 = { version: 'V738 p2', file: 'migrations/migration_v738_listing_p
 /** Bản sửa bộ trường đã apply, theo thứ tự apply. */
 const APPLIED_SPEC_FIXES = [
   { version: 'V744', file: 'migrations/migration_v744_listing_post_cafeland_spec.sql', md5: 'acc905329c9bfcdfda4cbc9f586e6689',
-    rollback: 'migrations/rollback_v744_listing_post_cafeland_spec.sql' }
+    rollback: 'migrations/rollback_v744_listing_post_cafeland_spec.sql' },
+  { version: 'V747', file: 'migrations/migration_v747_listing_post_guland_spec.sql', md5: 'ce9c387985c67df1ab571b2d73488997',
+    rollback: 'migrations/rollback_v747_listing_post_guland_spec.sql' }
 ]
 
 function readChecked(item) {

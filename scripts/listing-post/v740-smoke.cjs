@@ -254,14 +254,14 @@ async function main() {
     const canonAll = specs => Object.fromEntries(Object.entries(specs).map(([site, spec]) => [site, S.canon(spec)]))
     eq(canonAll(await specsNow()), canonAll(S.seededSpecs()), 'bộ trường trong DB = bản V738 gieo')
     await db.query(Y.SQL)
-    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs()), 'V744: bộ trường mọi trang = bản đã apply (V738 gieo + V744)')
+    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs(1)), 'V744: bộ trường mọi trang = bản đã apply (V738 gieo + V744)')
     eq(Y.changed.map(item => item.site), ['cafeland'], 'V744 chỉ đổi Cafeland')
     await rejects(Y.SQL, /khác bản đang chạy/, 'V744 chạy lại')
     await db.query(Y.ROLLBACK_SQL)
     eq(canonAll(await specsNow()), canonAll(S.seededSpecs()), 'gỡ V744: bộ trường về bản V738 gieo')
     await rejects(Y.ROLLBACK_SQL, /khác bản V744/, 'gỡ V744 hai lần')
     await db.query(Y.SQL)
-    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs()), 'apply V744 lại sau khi gỡ')
+    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs(1)), 'apply V744 lại sau khi gỡ')
 
     // 9. V745 (Cafeland: nhóm ảnh theo tên, hộp địa chỉ đứng "Đang tải") trên V740 + V742 + V743: apply / chạy lại / gỡ.
     eq(Z.APPLIED, X.AFTER, 'V745 dựng trên code đang chạy V740 + V742 + V743')
@@ -275,10 +275,10 @@ async function main() {
     await db.query(Z.SQL)
     eq(await blockMd5(), Z.AFTER, 'apply V745 lại sau khi gỡ')
 
-    // 10. V746 (Batdongsan bước 3: chờ ô số ngày) trên V740 + V742 + V743 + V745.
+    // 10. V746 (Batdongsan bước 3: chờ ô số ngày; đã apply 09/12/2026) trên V740 + V742 + V743 + V745.
     eq(A.APPLIED, Z.AFTER, 'V746 dựng trên code đang chạy V740 + V742 + V743 + V745')
     await db.query(A.SQL)
-    eq(await blockMd5(), A.AFTER, 'V746: code block đúng bản sinh')
+    eq(await blockMd5(), A.AFTER, 'V746: code block đúng bản đã apply')
     eq(A.AFTER, Object.fromEntries(V.BLOCKS.map(b => [b.name, b.md5])), 'code block sau V746 = bộ sinh hiện tại (không còn sửa nào chưa có migration)')
     eq(A.CHANGED.map(b => b.name), ['[engine] web_post_batdongsan_config'], 'V746 chỉ đổi block cấu hình Batdongsan')
     await rejects(A.SQL, /khác bản đang chạy/, 'V746 chạy lại')
@@ -288,15 +288,16 @@ async function main() {
     await db.query(A.SQL)
     eq(await blockMd5(), A.AFTER, 'apply V746 lại sau khi gỡ')
 
-    // 11. V747 (bộ trường Guland: tiêu đề không link, "Thời gian đã xây" số nguyên 1–50) trên bộ trường đang chạy (V738 gieo + V744).
-    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs()), 'trước V747: bộ trường = bản đang chạy')
+    // 11. V747 (bộ trường Guland: tiêu đề không link, "Thời gian đã xây" số nguyên 1–50; đã apply 09/12/2026) trên V738 gieo + V744.
+    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs(1)), 'trước V747: bộ trường = V738 gieo + V744')
     await db.query(B.SQL)
     const afterV747 = await specsNow()
-    eq(canonAll(afterV747), canonAll(S.codeSpecs()), 'V747: bộ trường mọi trang = bản trong code (không còn sửa nào chưa có migration)')
+    eq(canonAll(afterV747), canonAll(S.appliedSpecs()), 'V747: bộ trường mọi trang = bản đã apply (V738 gieo + V744 + V747)')
+    eq(canonAll(afterV747), canonAll(S.codeSpecs()), 'V747: bộ trường = bản trong code (không còn sửa nào chưa có migration)')
     eq(B.changed.map(item => item.site), ['guland'], 'V747 chỉ đổi Guland')
     await rejects(B.SQL, /khác bản đang chạy/, 'V747 chạy lại')
     await db.query(B.ROLLBACK_SQL)
-    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs()), 'gỡ V747: bộ trường về bản đang chạy')
+    eq(canonAll(await specsNow()), canonAll(S.appliedSpecs(1)), 'gỡ V747: bộ trường về V738 gieo + V744')
     await rejects(B.ROLLBACK_SQL, /khác bản V747/, 'gỡ V747 hai lần')
     await db.query(B.SQL)
     eq(canonAll(await specsNow()), canonAll(afterV747), 'apply V747 lại sau khi gỡ')

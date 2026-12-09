@@ -709,7 +709,10 @@ soạn tin, đã gỡ.
   giống 89 / 72 / 72%); Guland `/post/check-dup` trả `status: 1` cho cả tiêu đề tin đã đăng, tức không kiểm theo tiêu đề. Lúc chạy, Cafeland trùng
   tin dừng ở bước Nội dung (WP04 kèm câu của trang), hết lượt ra WP10 (về hàng đợi, khoá tới hết ngày).
 
-**Chưa apply** (V746, V747).
+**V746 + V747 đã apply akachat 18:04:30 / 18:04:35 VN 09/12/2026** theo yêu cầu ("apply xong rồi làm phần copy từ nguồn đi"; sổ
+`20261209110430` / `20261209110435`, md5 sổ = file `d9ceeef1…` / `ce9c3879…`, không apply lại; biên nhận
+`migrations/snapshots/listing-post-v746/`, `listing-post-v747/`). App đọc bộ trường lúc đăng nhập nên luật Guland có hiệu lực ở lần đăng nhập sau,
+với bản Desktop có khoá `noLink` / `integer`.
 
 Bài kiểm: `form-rules-smoke` (trước tên `precheck-smoke`; luật Guland, câu tin cùng tiêu đề), `v740-smoke` (134; apply / chạy lại / gỡ V746,
 V747), form UI (ca tin cùng tiêu đề không khoá Lưu). Tra tin cùng tiêu đề chạy trên DB thật bằng app dev: chiến dịch chờ đăng hẹn ngày mai (72808, đã xoá mềm sau khi thử)
@@ -721,7 +724,7 @@ Câu cho khách anh duyệt 09/12/2026 (qua hộp chọn):
 - Tin cùng tiêu đề đã đăng (chỉ báo): "Tài khoản này đã đăng tin cùng tiêu đề lên {trang} ngày {dd/mm/yyyy}."
 - Tin cùng tiêu đề đang chờ đăng (chỉ báo): "Tài khoản này đã có chiến dịch đăng tin cùng tiêu đề lên {trang} đang chờ đăng."
 
-Còn lại: apply V746 / V747; các chiến dịch thử 72670–72807 (tạm dừng / xong) và nháp
+Còn lại: các chiến dịch thử 72670–72807 (tạm dừng / xong) và nháp
 trang tự lưu chưa dọn.
 
 ## 15. Gỡ bước kiểm trên trang lúc soạn tin (09/12/2026)
