@@ -222,7 +222,7 @@ App dev (`AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1`, dừng trước nút đăng), 
   - Tin "85 m2 x2 tầng 170 m2" (kèm ô "Diện tích đất: 85 m²"): `area` 85 và 170.
   - Tin "Diện tích: 100m² x 4 tầng" (kèm ô "Diện tích đất: 323 m²"): `area` 323 và 100. Riêng tin này hai nguồn trong tin thật sự ghi khác nhau, nên AI điều phối hỏi lại vẫn là đúng.
 - **Sửa**: thêm một dòng vào lời dặn [read.system.md](../scripts/listing-post/prompts/read.system.md). `area` là số đứng trước "x", số tầng ghi vào `floors`. Tổng các sàn / diện tích sử dụng không ghi thêm dòng `area` khi đã có diện tích đất hoặc diện tích một sàn. Tin chỉ ghi diện tích sử dụng thì vẫn ghi `area` theo số đó.
-- **[V751](../migrations/migration_v751_listing_post_read_area_floors.sql)** (chưa apply; sinh bằng `node scripts/build-v751-sql.cjs`; + bản gỡ):
+- **[V751](../migrations/migration_v751_listing_post_read_area_floors.sql)** (**đã apply akachat 22:47:55 VN 09/12/2026** theo yêu cầu ("Apply V751"); sổ `20261209154755`, md5 sổ = file `656084d3…`, không apply lại; [biên nhận](../migrations/snapshots/listing-post-v751/apply-receipt.json); sinh bằng `node scripts/build-v751-sql.cjs`; + bản gỡ):
   - Chỉ dữ liệu: đổi lời dặn của `ai_form_configs` `listing.post.read`, md5 `0e84231e…` (V749) → `363169f5…`. Khuôn JSON giữ nguyên, không DDL, không nạp lại schema PostgREST.
   - Chạy thử phần kiểm trước khi sửa trên production (chỉ đọc, 09/12 tối): đúng một dòng, lời dặn đúng md5 V749, khuôn đúng bản trong code.
   - Lời dặn V749 đóng băng ở `prompts/read.system.v749.md`. `build-v749-sql.cjs` và `v749-smoke.cjs` đọc file đó; sinh lại V749 ra đúng file đã apply.
