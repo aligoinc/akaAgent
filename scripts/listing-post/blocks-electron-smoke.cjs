@@ -473,6 +473,11 @@ async function main() {
   })
   pre('preNtOk', 'ok')
   pre('preNtWard', 'address_not_found', c => { assert.equal(c.result.field, 'ward'); assert.ok(c.result.options.length > 0, JSON.stringify(c.result)) })
+  pre('preNtStep', 'ok')
+  pre('preNtStepWard', 'address_not_found', c => {
+    assert.equal(c.result.field, 'ward')
+    assert.deepEqual(c.result.options, ['Phường Bến Nghé', 'Phường Tân Phong', 'Phường Tân Hưng'])
+  })
   pre('preAloOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact', 'address']))
   pre('preAloLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
   pre('preAloContact', 'contact_missing')
@@ -487,12 +492,16 @@ async function main() {
   pre('preGlLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
   pre('preGlContact', 'contact_missing')
   pre('preGlRoad', 'address_not_found', c => { assert.equal(c.result.field, 'street'); assert.equal(c.result.street, true) })
-  pre('preMbOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact', 'address']))
+  // Bước kiểm không để lại nháp trên trình duyệt của tài khoản (trang thật lưu nháp vào localStorage khi chọn danh mục / địa điểm).
+  pre('preMbOk', 'ok', c => { assert.deepEqual(c.result.checked, ['contact', 'address']); assert.equal(c.mb.draft, null) })
   pre('preMbLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
   pre('preMbContact', 'contact_missing')
-  pre('preMbWard', 'address_not_found', c => { assert.equal(c.result.field, 'oldWard'); assert.ok(c.result.options.length > 0, JSON.stringify(c.result)) })
+  pre('preMbWard', 'address_not_found', c => {
+    assert.equal(c.result.field, 'oldWard'); assert.ok(c.result.options.length > 0, JSON.stringify(c.result)); assert.equal(c.mb.draft, null)
+  })
   // Mua Bán cho ghi đường không có trong danh sách (ghi kèm số nhà lúc đăng): kiểm trên trang không chặn.
-  pre('preMbNoStreet', 'ok')
+  pre('preMbNoStreet', 'ok', c => assert.equal(c.mb.draft, null))
+  pre('preMbRestore', 'ok', c => assert.deepEqual(JSON.parse(c.mb.draft), { record: { title: 'Tin cũ đang nhập dở' } }))
   for (const [name, c] of Object.entries(res)) {
     if (c && c.precheck) console.log(`  ${name}: ${c.ms} ms, ${c.result.status}`)
     if (c && Array.isArray(c.blocks)) console.log(`  ${name}: ${c.ms} ms, ${c.blocks.map(b => `${b.name.replace('[engine] web_post_', '')} ${b.ms}ms`).join(', ')}`)

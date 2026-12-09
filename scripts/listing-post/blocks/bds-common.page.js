@@ -41,6 +41,8 @@ async function pick(input, wanted, opts) {
   const label = item => norm(item.innerText || item.textContent);
   const radio = item => item.querySelector('input[type="radio"], input[type="checkbox"]');
   const byCode = () => wanted.code != null ? items().find(item => { const r = radio(item); return r && String(r.value) === String(wanted.code); }) : null;
+  // Danh sách đầy đủ lúc vừa mở (trước khi gõ tìm): xoá ô tìm xong trang vẽ lại danh sách dần, đọc ngay thì thiếu (trang thật 09/12/2026: 4 / 10 phường).
+  const initial = items().map(label).filter(Boolean);
   let item = byCode() || bestMatch(items(), label, wanted.value);
   const search = menu.querySelector('input[placeholder="Tìm kiếm"]');
   if (!item && search && opts && opts.search) {
@@ -50,7 +52,8 @@ async function pick(input, wanted, opts) {
     if (!item) { setNative(search, ''); await delay(300); }
   }
   if (!item) {
-    pickMissOptions = items().map(label).filter(Boolean).slice(0, 300);
+    const now = items().map(label).filter(Boolean);
+    pickMissOptions = (initial.length >= now.length ? initial : now).slice(0, 300);
     closeMenus();
     return 'not_found';
   }

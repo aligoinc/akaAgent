@@ -257,6 +257,11 @@ app.whenReady().then(async () => {
   // Kiểm trên trang lúc soạn tin: chạy block kiểm thật như tiến trình chính (listingPrecheckService), giá trị dựng như form (useListingPrecheck).
   const SPECS: Record<ListingSite, ListingSiteSpec> = { batdongsan: BATDONGSAN_SPEC, nhatot: NHATOT_SPEC, alonhadat: ALONHADAT_SPEC, cafeland: CAFELAND_SPEC,
     guland: GULAND_SPEC, muaban: MUABAN_SPEC }
+  const PRECHECK_URL: Record<string, string> = {
+    batdongsan: 'https://batdongsan.com.vn/nguoi-ban/dang-tin', nhatot: 'https://www.chotot.com/dang-tin?category_group=1',
+    alonhadat: 'https://alonhadat.com.vn/dang-tin-nha-dat.html', cafeland: 'https://id.cafeland.vn/tai-khoan/dang-tin', guland: 'https://guland.vn/ky-gui',
+    muaban: 'https://muaban.net/dang-tin'
+  }
   async function runPrecheck(name: string, site: ListingSite) {
     captcha.asked = []
     cfPosted = null
@@ -265,6 +270,9 @@ app.whenReady().then(async () => {
     glServer.roadSearch = []
     Object.assign(mbServer, { created: null, bought: null, paid: null, streetsAdded: 0, freeAsked: [] })
     fakeState = null
+    // Ca đăng Nhà Tốt kết thúc ở nhatot.com nên trạng thái giả của chotot.com (sessionStorage) còn sót "submitted": mở trang của ca kiểm rồi xoá trước.
+    await win.loadURL(PRECHECK_URL[site]).catch(() => undefined)
+    await win.webContents.executeJavaScript(`sessionStorage.removeItem('fake')`).catch(() => undefined)
     const spec = SPECS[site]
     const settings = { ...defaultListingSiteSettings(spec), posterType: site === 'nhatot' || site === 'guland' ? 'personal' : null } as any
     const input = buildListingPostRunInput(draft(), spec, siteOverrides as any, settings)
@@ -278,7 +286,8 @@ app.whenReady().then(async () => {
       result: listingPrecheckResultOf(r.success ? r.output : null, r.success ? undefined : String(r.error || '')), values: Object.keys(values),
       state: state ? JSON.parse(state) : fakeState, url: win.webContents.getURL(), asked: captcha.asked.slice(), posted: cfPosted || glPosted,
       alo: { posted: !!mode.alo?.posted }, gl: { uploads: glServer.uploads, roadSearch: glServer.roadSearch.slice() },
-      mb: { created: mbServer.created, streetsAdded: mbServer.streetsAdded } }
+      mb: { created: mbServer.created, streetsAdded: mbServer.streetsAdded,
+        draft: site === 'muaban' ? await win.webContents.executeJavaScript(`localStorage.getItem('mbn_posting_classified')`).catch(() => 'ERR') : undefined } }
     out[name] = result
     fs.writeFileSync(OUT, JSON.stringify(out, null, 1))
     await win.webContents.executeJavaScript(`sessionStorage.clear()`).catch(() => undefined)
@@ -422,6 +431,9 @@ app.whenReady().then(async () => {
     await pre('preNtOk', 'nhatot', { bds: {}, nt: { mode: 'normal' } })
     // Nhà Tốt chọn phường theo địa chỉ cũ (oldWard); Alonhadat thử phường cũ rồi phường mới.
     await pre('preNtWard', 'nhatot', { bds: {}, nt: { mode: 'normal' } }, { oldWard: 'Phường Không Có' })
+    // Hộp nhớ địa chỉ lần trước (TP.HCM) mà tin ở Hà Nội: trang mở danh sách từng bước sau khi xoá tỉnh (trang thật 09/12/2026).
+    await pre('preNtStep', 'nhatot', { bds: {}, nt: { mode: 'stepdrawer' } }, { province: 'Hà Nội' })
+    await pre('preNtStepWard', 'nhatot', { bds: {}, nt: { mode: 'stepdrawer' } }, { province: 'Hà Nội', oldWard: 'Phường Không Có' })
     await pre('preAloOk', 'alonhadat', { bds: {}, nt: {}, alo: {} })
     await pre('preAloLogin', 'alonhadat', { bds: {}, nt: {}, alo: { login: false } })
     await pre('preAloContact', 'alonhadat', { bds: {}, nt: {}, alo: { contact: false } })
@@ -438,6 +450,8 @@ app.whenReady().then(async () => {
     await pre('preMbContact', 'muaban', { bds: {}, nt: {}, mb: { contact: false } })
     await pre('preMbWard', 'muaban', { bds: {}, nt: {}, mb: {} }, { oldWard: 'Phường Không Có' }, { landArea: '80' })
     await pre('preMbNoStreet', 'muaban', { bds: {}, nt: {}, mb: { noStreet: true } }, {}, { landArea: '80' })
+    // Khách đang có nháp trên trang (trang hỏi khôi phục): bước kiểm bấm "Đăng tin mới" rồi phải trả nháp về như cũ.
+    await pre('preMbRestore', 'muaban', { bds: {}, nt: {}, mb: { restore: true } }, {}, { landArea: '80' })
   } catch (error: any) {
     out.fatal = String(error?.stack || error)
   }

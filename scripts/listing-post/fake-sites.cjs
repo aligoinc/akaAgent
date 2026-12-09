@@ -184,7 +184,8 @@ document.querySelector('[data-tracking-id="click_continue"]').addEventListener('
 }
 
 function nhatot({ mode = 'normal' } = {}) {
-  const pre = mode === 'prefill' ? { province: 'Tp Hồ Chí Minh', district: 'Quận 1', ward: 'Phường Bến Nghé' } : {}
+  const pre = mode === 'prefill' ? { province: 'Tp Hồ Chí Minh', district: 'Quận 1', ward: 'Phường Bến Nghé' }
+    : mode === 'stepdrawer' ? { province: 'Tp Hồ Chí Minh', district: 'Quận 7', ward: 'Phường Tân Phong' } : {}
   const field = (label, opts = {}) => `<div data-clad="Input"><div><${opts.textarea ? 'textarea' : 'input'} ${opts.readonly ? 'readonly' : ''} data-label="${label}"
     ${opts.list ? `data-list="${opts.list}"` : ''} ${opts.value ? `value="${opts.value}"` : ''}>${opts.textarea ? '</textarea>' : ''}<label>${label}${opts.required ? ' *' : ''}</label>
     ${opts.clear ? '<button tabindex="-1" type="button">x</button>' : ''}${opts.list ? '<ul role="listbox" class="hidden"></ul>' : ''}</div></div>`
@@ -205,6 +206,7 @@ function nhatot({ mode = 'normal' } = {}) {
   ${field('Số nhà')}
   <button data-clad="Button" type="button" id="done">Xong</button>
 </div>
+<div data-clad="Drawer" class="hidden" id="step"></div>
 ${field('Loại hình', { required: true, readonly: true, list: 'Nhà mặt phố, mặt tiền|Nhà ngõ, hẻm|Nhà biệt thự|Nhà phố liền kề' })}
 ${field('Số phòng ngủ', { required: true, readonly: true, list: '1|2|3|4|5|6|7|8|9|10|Nhiều hơn 10' })}
 ${field('Số phòng vệ sinh', { readonly: true, list: '1|2|3|4|5|6|Nhiều hơn 6' })}
@@ -229,16 +231,35 @@ const openDrawer = () => $('#drawer').classList.remove('hidden');
 addr.addEventListener('click', openDrawer); addr.addEventListener('focus', openDrawer);
 // Danh sách địa chỉ: chỉ mở khi ô trống (như trang thật); nút x xoá ô.
 const LEVELS = { 'Tỉnh, thành phố': 'Tp Hồ Chí Minh|Hà Nội', 'Quận, huyện, thị xã': 'Quận 1|Quận 7', 'Phường, xã, thị trấn': 'Phường Bến Nghé|Phường Tân Phong|Phường Tân Hưng' };
+// mode 'stepdrawer' theo trang thật 09/12/2026 khi hộp nhớ địa chỉ lần trước: xoá một cấp thì xoá luôn các cấp dưới; mở một cấp thì hộp "Chọn địa chỉ"
+// ẩn đi, hiện drawer riêng "Chọn tỉnh/thành phố" (…) chỉ có danh sách; danh sách vừa mở chưa nhận cú bấm trong 500 ms (hiệu ứng mở).
+const STEP = ${JSON.stringify(mode === 'stepdrawer')};
+const HEAD = { 'Tỉnh, thành phố': 'Chọn tỉnh/thành phố', 'Quận, huyện, thị xã': 'Chọn quận/huyện', 'Phường, xã, thị trấn': 'Chọn phường/xã' };
+const ORDER = Object.keys(LEVELS);
+const openStep = label => {
+  const st = $('#step');
+  st.innerHTML = '<div>' + HEAD[label] + '</div>' + LEVELS[label].split('|').map(t => '<div data-clad="List Item">' + t + '</div>').join('');
+  $('#drawer').classList.add('hidden'); st.classList.remove('hidden');
+  const at = Date.now();
+  st.querySelectorAll('[data-clad="List Item"]').forEach(it => it.addEventListener('click', () => {
+    if (Date.now() - at < 500) { S.earlyClicks = (S.earlyClicks || 0) + 1; save(); return; }
+    byLabel(label).value = it.innerText.trim(); st.classList.add('hidden'); $('#drawer').classList.remove('hidden');
+  }));
+};
 Object.keys(LEVELS).forEach(label => {
   const input = byLabel(label);
   input.addEventListener('click', () => {
     if (input.value) return;
+    if (STEP) return openStep(label);
     const box = $('#levels');
     box.innerHTML = LEVELS[label].split('|').map(t => '<div data-clad="List Item">' + t + '</div>').join('');
     box.classList.remove('hidden');
     box.querySelectorAll('[data-clad="List Item"]').forEach(it => it.addEventListener('click', () => { input.value = it.innerText.trim(); box.classList.add('hidden'); }));
   });
-  input.parentElement.querySelector('button').addEventListener('click', () => { input.value = ''; });
+  input.parentElement.querySelector('button').addEventListener('click', () => {
+    input.value = '';
+    if (STEP) ORDER.slice(ORDER.indexOf(label) + 1).forEach(l => { byLabel(l).value = ''; });
+  });
 });
 const street = byLabel('Tên đường');
 street.addEventListener('input', () => {

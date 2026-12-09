@@ -18,20 +18,53 @@ box.scrollIntoView({ block: 'center' });
 box.click();
 box.focus();
 if (!await waitFor(() => addressModal(), 5000)) return { layoutChanged: true, field: 'address_modal' };
-// Mỗi ô mở một danh sách con [data-clad="List Item"]; chọn xong trang dựng lại ô nên tìm lại ô theo nhãn ở mỗi bước.
+// Mỗi ô mở một danh sách con [data-clad="List Item"]; chọn xong trang dựng lại ô nên tìm lại ô theo nhãn ở mỗi bước. Hộp đã tự điền tỉnh / quận
+// của lần trước thì ô còn lại mở danh sách thả xuống `ul#search-input-listbox li[role="menuitem"]` (trang thật 09/12/2026): nhận cả hai kiểu.
+function levelItems(input) {
+  const list = Array.from(document.querySelectorAll('[data-clad="List Item"]')).filter(visible);
+  if (list.length) return list;
+  const combo = input.closest('[role="combobox"]');
+  const id = combo && combo.getAttribute('aria-controls');
+  const box = (id && document.getElementById(id)) || nearestListbox(input);
+  if (!box || !visible(box)) return null;
+  const menu = Array.from(box.querySelectorAll('li[role="menuitem"]')).filter(visible);
+  return menu.length ? menu : null;
+}
+// Hộp có thể mở thẳng danh sách từng bước ("Chọn tỉnh/thành phố", "Chọn quận/huyện", "Chọn phường/xã") thay cho form có nhãn (trang thật
+// 09/12/2026, khi trang nhớ một phần địa chỉ lần trước): danh sách đang mở đúng cấp thì chọn luôn trong đó.
+const STEP_HEAD = { province: /^chon tinh/, district: /^chon quan/, ward: /^chon phuong/ };
+function stepList(key) {
+  const drawer = Array.from(document.querySelectorAll('[data-clad="Drawer"]')).find(d => visible(d) && d.querySelector('[data-clad="List Item"]'));
+  if (!drawer) return null;
+  const head = fold(String(drawer.innerText || '').split('\n')[0]);
+  if (!STEP_HEAD[key].test(head)) return null;
+  const list = Array.from(drawer.querySelectorAll('[data-clad="List Item"]')).filter(visible);
+  return list.length ? list : null;
+}
 async function level(labels, wanted, key) {
-  const input = await waitFor(() => fieldByLabel(labels), 4000);
-  if (!input) return { layoutChanged: true, field: key };
-  // Hộp tự điền địa chỉ lần trước: ô đã đúng thì giữ; ô khác thì bấm nút xoá của ô (trang chỉ mở danh sách khi ô trống).
-  if (input.value && bestMatch([input], el => el.value, wanted.value)) return null;
-  if (input.value) {
-    const clear = input.parentElement && input.parentElement.querySelector('button');
-    if (clear) { pointerClick(clear); await waitFor(() => !input.value, 2000); await delay(300); }
+  let input = null;
+  let items = null;
+  await waitFor(() => (items = stepList(key)) || (input = fieldByLabel(labels)), 4000);
+  if (!items) {
+    if (!input) return { layoutChanged: true, field: key };
+    // Hộp tự điền địa chỉ lần trước: ô đã đúng thì giữ; ô khác thì bấm nút xoá của ô (trang chỉ mở danh sách khi ô trống).
+    if (input.value && bestMatch([input], el => el.value, wanted.value)) return null;
+    if (input.value) {
+      const clear = input.parentElement && input.parentElement.querySelector('button');
+      if (clear) { pointerClick(clear); await waitFor(() => !input.value, 2000); await delay(300); }
+    }
+    // Cửa sổ chạy ngầm không có tiêu điểm (document.hasFocus() false) nên focus() không phát sự kiện; danh sách mở theo onFocus của React
+    // (nghe focusin): phát tay như pickList. Thiếu bước này thì ô quận / phường không mở khi hộp đã tự điền tỉnh lần trước (trang thật 09/12/2026).
+    input.click();
+    input.focus();
+    input.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    items = await waitFor(() => stepList(key) || levelItems(input), 5000);
+    if (!items) return { layoutChanged: true, field: key + '_list' };
   }
-  input.click();
-  input.focus();
-  const items = await waitFor(() => { const list = Array.from(document.querySelectorAll('[data-clad="List Item"]')).filter(visible); return list.length ? list : null; }, 5000);
-  if (!items) return { layoutChanged: true, field: key + '_list' };
+  // Danh sách vừa mở còn chạy hiệu ứng: bấm ngay thì trang bỏ qua cú bấm (trang thật 09/12/2026). Chờ rồi đọc lại danh sách.
+  await delay(500);
+  items = stepList(key) || items;
   const item = bestMatch(items, el => norm(el.innerText), wanted.value);
   if (!item) return { addressNotFound: String(wanted.value), field: key, options: items.slice(0, 300).map(el => norm(el.innerText)).filter(Boolean) };
   pointerClick(item);

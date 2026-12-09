@@ -13,6 +13,9 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - 09/12/2026 ("Sửa cả 4 chỗ"): chặn ở form lúc soạn tin thay vì báo lúc chạy (mục 12): ô riêng của trang nhập ngay trong phần của trang, ảnh sai
   định dạng / quá nặng, liên hệ của tài khoản và địa chỉ không có trong danh sách của trang (kiểm trên trang bằng 6 block `_precheck` mới của V740).
   Câu cho khách mới anh duyệt từng câu cùng ngày.
+- 09/12/2026 ("Thử thật bước kiểm"): chạy 6 block kiểm trên trang đăng tin thật bằng tài khoản của anh, đạt cả 6 sau 6 chỗ sửa script trong trang
+  (Batdongsan danh sách phường đủ; Nhà Tốt ba kiểu danh sách địa chỉ, sự kiện focus ở cửa sổ ẩn, chờ hiệu ứng, không bấm "Thêm tên đường"; Mua Bán
+  trả nháp trên trình duyệt về như cũ), không để lại tin / nháp nào (mục 12a).
 - 09/12/2026 ("Chốt các câu hỏi"): anh chốt 10 câu Guland / Mua Bán + lịch theo dõi (mục 8, 11) và duyệt từng câu cho khách của cả 3 đợt
   (đợt 1 mục 4, đợt 2 mục 5, mục 6 ở đây; tên trang "Muaban" đổi thành "Mua Bán"). Sửa kèm: "Lý do đang chờ" của chiến dịch đăng tin khi hệ thống
   đã bật tự đăng nay xét như chiến dịch engine (trước luôn báo "Bản app này chưa tự đăng tin", không đòi workflow); bài kiểm
@@ -490,6 +493,46 @@ Kiểm:
 |---|---|
 | `node scripts/listing-post/precheck-smoke.cjs` | 16: định dạng / dung lượng ảnh theo trang, bộ kiểm lúc lưu có lỗi ảnh, bộ trường nhận / từ chối khoá ảnh mới, câu ô riêng; giá trị gửi kiểm (chỉ ô block cần, khoá ổn định), kết quả block → kết quả kiểm (block bản trước không có `field` thì không chặn), lỗi chặn lưu + dòng trong phần của trang; phần chạy ở tiến trình chính với cửa sổ giả (đúng tài khoản, khác trang / khác nhân viên / không phải Website thì từ chối không mở trang, đang chạy chiến dịch thì không mở trang, DB chưa có block, huỷ giữa chừng, quá giờ, tối đa 2 cửa sổ, mỗi tài khoản một lượt) |
 | `node scripts/listing-post/run-form-ui-smoke.cjs` | 12 nhóm: thêm nhóm 9 (phường không có trên Batdongsan → chặn lưu, chọn trong danh sách trang trả về, kiểm lại đạt thì mở Lưu), 10 (thiếu liên hệ chặn lưu, "Kiểm tra lại", chưa đăng nhập thì không chặn), 11 (ảnh WebP chặn lưu với Batdongsan, bỏ ảnh thì hết; Mua Bán nhập "Diện tích đất" ngay ở phần trang); nhóm 1 chờ "Đã kiểm tra trên Batdongsan." trước khi mở Lưu |
-| `SMOKE_ONLY=pre node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 21 ca (~1 phút): 6 block kiểm thật trên trang giả, giá trị dựng như form; đạt / chưa đăng nhập / thiếu liên hệ / phường không có trong danh sách (trả danh sách của trang; Alonhadat thử phường cũ rồi phường mới) / Guland đường không có / Mua Bán đường không có thì vẫn đạt; mọi ca kiểm trang giả không ghi thao tác gửi, không tạo tin, không bấm "Thêm tên đường", không hỏi mã an toàn, không tải ảnh. Bài đầy đủ (không `SMOKE_ONLY`) 65 ca, 44 ca đăng tin cũ vẫn đạt sau khi sửa script địa chỉ |
+| `SMOKE_ONLY=pre node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 24 ca (~2 phút): 6 block kiểm thật trên trang giả, giá trị dựng như form; đạt / chưa đăng nhập / thiếu liên hệ / phường không có trong danh sách (trả danh sách của trang; Alonhadat thử phường cũ rồi phường mới) / Guland đường không có / Mua Bán đường không có thì vẫn đạt; Nhà Tốt mở danh sách từng bước khi hộp nhớ địa chỉ tỉnh khác (mục 12a); Mua Bán không để lại nháp, nháp cũ của khách trả về như cũ; mọi ca kiểm trang giả không ghi thao tác gửi, không tạo tin, không bấm "Thêm tên đường", không hỏi mã an toàn, không tải ảnh. Bài đầy đủ (không `SMOKE_ONLY`) 68 ca, 44 ca đăng tin cũ vẫn đạt sau khi sửa script địa chỉ |
 | `node scripts/listing-post/runner-smoke.cjs` | 126: danh sách block của V740 gồm 6 block kiểm |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` / `v740-smoke.cjs` | 95 / 51, sau khi sinh lại V738 (khoá ảnh của bộ trường) và V740 (6 block kiểm) |
+
+### 12a. Thử thật bước kiểm (09/12/2026)
+
+Anh yêu cầu ("Thử thật bước kiểm"). Chạy đúng script trong trang của 6 block kiểm (V740) trên trang đăng tin thật, tài khoản của anh trong trình duyệt
+của app: nạp script vào trang, `page.open` không làm gì (đã mở trang sẵn), `page.evaluate` gọi thẳng hàm. Không bấm gửi / "Tiếp tục" / "Lưu nháp" /
+"Thêm tên đường", không gõ mã an toàn. Địa chỉ thử: Quận 7 TP.HCM (Phường Tân Phong, cũ; Phường Tân Hưng, mới; đường Nguyễn Thị Thập) và một
+phường không có thật.
+
+| Trang | Kết quả (sau khi sửa) |
+|---|---|
+| Batdongsan | đúng địa chỉ: đạt; phường không có: trả đủ 10 phường của trang |
+| Nhà Tốt | TP.HCM: đạt (2,5 giây); phường không có: trả 10 phường; tin ở Hà Nội khi hộp còn nhớ địa chỉ TP.HCM lần trước: đạt (6,5 giây) |
+| Alonhadat | đạt (0,9 giây); phường cũ lẫn phường mới đều không có: trả 12 phường |
+| Cafeland | trang bán và trang cho thuê: đạt (có tên + SĐT liên hệ) |
+| Guland | đạt, đường chọn được trong danh sách (7,7 giây); phường cũ không có mà phường mới có: đạt theo phường mới; cả hai không có: trả 10 phường |
+| Mua Bán | đạt (15 giây); phường không có: trả 10 phường |
+
+Sửa (chỉ ở script trong trang, V740 sinh lại; Nhà Tốt và Batdongsan dùng chung script địa chỉ với lúc đăng nên lúc đăng cũng được sửa theo):
+
+1. Batdongsan: phường không có thì danh sách trả về chỉ có 4 / 10 phường (xoá ô tìm xong trang vẽ lại danh sách dần): lấy danh sách lúc vừa mở
+   (`bds-common.page.js`, `pick`).
+2. Nhà Tốt: hộp địa chỉ có ba kiểu danh sách: danh sách từng bước trong hộp (`[data-clad="List Item"]`), danh sách thả xuống
+   (`li[role="menuitem"]`, khi hộp tự điền tỉnh / quận lần trước) và drawer riêng "Chọn tỉnh/thành phố" / "Chọn quận/huyện" / "Chọn phường/xã" (mở
+   một cấp vừa xoá; hộp "Chọn địa chỉ" ẩn đi). Script nhận cả ba (`levelItems`, `stepList` trong `nhatot-address.page.js`).
+3. Nhà Tốt: cửa sổ chạy ngầm không có tiêu điểm (`document.hasFocus()` false) nên `focus()` không phát sự kiện, ô quận / phường không mở danh
+   sách: phát tay `focus` + `focusin`.
+4. Nhà Tốt: danh sách vừa mở còn chạy hiệu ứng, bấm ngay thì trang bỏ qua cú bấm: chờ 0,5 giây rồi đọc lại danh sách mới chọn.
+5. Nhà Tốt: block kiểm gọi chung script chọn đường với lúc đăng nên bấm "+ Thêm tên đường" khi trang không có gợi ý (chỉ ghi tên vào ô, không gửi
+   gì); nay block kiểm truyền `noAdd` (`nhatot-street.page.js`), thấy nút là đủ, không bấm.
+6. Mua Bán: chọn danh mục / địa điểm thì trang lưu nháp vào localStorage "mbn_posting_classified" của tài khoản, lần mở trang sau hỏi "khôi phục"
+   (trước khi kiểm không có khoá này). Block kiểm ghi lại nháp trước khi làm gì và trả về đúng như cũ khi xong, kể cả khi trang đang hỏi khôi phục nháp
+   của khách và block bấm "Đăng tin mới" (`muaban-precheck.block.js`).
+
+Không để lại gì trên tài khoản: không trang nào có tin mới hay nháp mới; Nhà Tốt chỉ còn khoá localStorage sẵn có của trang; Batdongsan không có khoá
+nháp; Mua Bán sau khi sửa không còn khoá nháp, mở lại trang không hỏi khôi phục; Cafeland localStorage / sessionStorage không đổi. Script thử chỉ để
+trong `sessionStorage` của tab, đã xoá.
+
+Bài kiểm thêm (`blocks-electron-smoke`): trang Nhà Tốt giả có chế độ `stepdrawer` (drawer riêng từng cấp, xoá một cấp xoá các cấp dưới, danh sách bỏ
+qua cú bấm trong 500 ms đầu), ca `preNtStep` / `preNtStepWard` (script trước khi sửa hỏng cả hai); `preMbRestore` (nháp cũ trả về đúng), các ca Mua
+Bán khác kiểm không còn nháp.
