@@ -116,6 +116,32 @@ async function main() {
     assert.equal(past.alert, TEXT.SCHEDULE_END_PAST_ERROR)
     cases++
 
+    // 6. Chiến dịch tuần cũ chưa có ngày kết thúc: form hiện hôm nay + 7 ngày; lưu mà không đổi gì thì ghi đúng ngày đang hiện (không
+    //    báo "chưa có thay đổi", không để chiến dịch chạy không hạn). Lịch Hàng ngày không có ngày kết thúc: lưu không đổi gì thì báo
+    //    chưa có thay đổi, không ghi gì.
+    const saveUnchanged = async () => {
+      const before = await page.evaluate(() => [window.scheduleEndSmoke.state.updated.length, window.scheduleEndSmoke.state.alerts.length])
+      await page.getByRole('button', { name: /Lưu chiến dịch|Lưu thay đổi/ }).first().click()
+      await page.waitForFunction(([u, a]) => window.scheduleEndSmoke.state.updated.length > u || window.scheduleEndSmoke.state.alerts.length > a,
+        before, { timeout: 15000 })
+      return page.evaluate(([u, a]) => ({ updated: window.scheduleEndSmoke.state.updated[u]?.data ?? null,
+        alerts: window.scheduleEndSmoke.state.alerts.slice(a).map(x => x.message) }), before)
+    }
+    // Ngày chạy ngày mai (lịch mặc định của bài là 2035, sau hôm nay + 7 ngày nên ngày kết thúc mặc định sẽ bị báo trước ngày chạy).
+    await open('edit', 'weekly', null, `${dateKey(1)}T02:00:00.000Z`)
+    await settle()
+    await endInput.waitFor()
+    assert.equal(await endInput.inputValue(), dateKey(7), 'chưa có ngày kết thúc: hiện hôm nay + 7 ngày')
+    const filled = await saveUnchanged()
+    assert.ok(filled.updated, `phải ghi ngày kết thúc (${filled.alerts.join(' | ')})`)
+    assert.equal(Date.parse(filled.updated.scheduleEndDate), Date.parse(`${dateKey(7)}T23:59:59+07:00`))
+    await open('edit', 'daily', null)
+    await settle()
+    const dailyUnchanged = await saveUnchanged()
+    assert.equal(dailyUnchanged.updated, null)
+    assert.deepEqual(dailyUnchanged.alerts, ['Chưa có thay đổi nào để lưu.'])
+    cases++
+
     const errors = await page.evaluate(() => window.scheduleEndSmoke.state.errors)
     assert.deepEqual(errors, [], 'không có lỗi trên trang')
     console.log(`PASS Ngày kết thúc trên form Desktop: ${cases} ca`)

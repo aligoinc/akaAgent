@@ -1,0 +1,27 @@
+{
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "requestedBy": "anh (\"Áp đi\" 08:47 VN 08/12/2026, chọn \"Áp ngay bây giờ\"; dừng sau p1 \"Đừng\"; \"Áp tiếp đi\" 16:45 VN)",
+  "tool": "Supabase MCP apply_migration",
+  "p1": {
+    "ledgerVersion": "20261208014907",
+    "appliedAtVN": "2026-12-08 08:49",
+    "file": "migrations/migration_v733_campaign_pause_marker_p1.sql",
+    "fileMd5": "440d9756062b129fcc88849229f85f7a",
+    "ledgerMd5": "440d9756062b129fcc88849229f85f7a",
+    "result": "cột auto_campaigns.last_paused_at + private.aka_agent_campaign_mark_paused() + trg_aka_agent_campaign_mark_paused; postflight md5 trigger d7e07410… đạt; 16:45 VN đã có 883 chiến dịch mang mốc"
+  },
+  "p2": {
+    "ledgerVersion": "20261208094623",
+    "appliedAtVN": "2026-12-08 16:46",
+    "file": "migrations/tests/migration_v733_campaign_pause_marker_p2_paste.sql",
+    "fileMd5": "d771c9a31cdc33331547032d3865f6e9",
+    "ledgerMd5": "d771c9a31cdc33331547032d3865f6e9",
+    "note": "Bản gọn 4 KB thay bản đầy đủ 62 KB (migrations/migration_v733_campaign_pause_marker_p2.sql) để không chép tay thân hàm qua MCP: đọc thân claim đang chạy, chèn đúng ANCHOR + CHECK của scripts/build-v733-sql.cjs (so chữ bằng node: khớp), EXECUTE, kiểm md5 thân mới. Sổ ghi bản gọn, không phải bản đầy đủ.",
+    "claimMd5Before": "c3f83e2ac7971d8722d6942bec9a6745",
+    "claimMd5After": "df8abcf632bcab8afe71cd0776093c2a",
+    "ownerAclConfig": "giữ nguyên (kiểm trong migration)"
+  },
+  "health": "edge_logs 16:40–16:46 VN: 0 lỗi 5xx / 503, claim engine ~500–550 lượt/phút không lỗi; phút apply p2 có 95 request quá 1 giây (PostgREST nạp lại schema)",
+  "rollback": "migrations/rollback_v733_campaign_pause_marker.sql (gỡ p2 rồi p1)",
+  "doNotReapply": true
+}
