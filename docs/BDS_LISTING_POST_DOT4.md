@@ -238,3 +238,17 @@ App dev (`AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1`, dừng trước nút đăng), 
     - Còn 4 lượt thiếu số phòng ngủ căn hộ, như trước.
 - **Kiểm khác**: `v751-smoke.cjs` 13, `v749-smoke.cjs` 20, `logic-smoke.cjs` 246.
 - `build-v738-sql.cjs --check` báo khác ở p2 từ V749: V738 đã apply với lời dặn cũ. Không đổi gì ở bản này.
+
+## 11. Ảnh + DOM lúc đăng tin lỗi (anh: "Làm luôn", 09/12/2026)
+
+- Trước đây bộ chạy đăng tin (`webBlockRunner` trong `campaignScheduler.ts`) chỉ trả câu lỗi của bước, không chụp gì.
+- **Nay giống engine Facebook:**
+  - Tin lỗi sau khi đã chạy ít nhất một bước trên trang thì chụp ảnh trang (JPEG) và DOM cả trang. Script, style và giá trị ô ẩn bị bỏ khỏi DOM.
+  - Ảnh + DOM lưu cùng kho với ảnh lỗi Facebook trên máy khách (`engine-screenshots`, giữ 14 ngày / 1 GB), cùng giới hạn: 3 lần mỗi lượt data, 5 lần mỗi mã lỗi mỗi chiến dịch mỗi giờ.
+  - Mã ảnh gắn vào `auto_engine_outcomes.signal.screenshotId`, lấy về bằng yêu cầu chẩn đoán như Facebook. Tệp mô tả ghi bước lỗi (`stepKey` `web:<tên block>`), mã lỗi, câu lỗi, đường dẫn trang (bỏ tham số).
+- **Không chụp:** lượt bị ngắt (tạm dừng, thoát app), lần dừng trước nút đăng của chế độ chạy thử, lỗi trước khi mở trang (tin thiếu thông tin, ảnh của tin hỏng). Lỗi thật trong lúc chạy thử thì vẫn chụp.
+- **Code:** hook `captureEvidence` của `runListingPostTarget` ([listingPostTarget.ts](../src/main/engineAdapters/web/listingPostTarget.ts)), cài ở `webBlockRunner`. Quét data website dùng chung bộ chạy nhưng chưa nối.
+- **Kiểm:**
+  - `runner-smoke.cjs` 144 (thêm 6 ca), hai typecheck, build.
+  - Chạy thật bằng app dev (chiến dịch 72971, Batdongsan, 22:58 VN): tin dừng WP03 ở bước phí. Kho có ảnh (47 KB, đúng bước 3 "Tổng tiền 56.850 đ") và DOM (38 nghìn ký tự, 0 thẻ script, 0 ô ẩn có giá trị); `auto_engine_outcomes` có mã ảnh.
+  - Chưa thử gửi về bằng yêu cầu chẩn đoán (ghi DB); đường gửi dùng chung với Facebook.

@@ -544,6 +544,11 @@ interface FacebookEngineTargetState {
   runId: number | null
 }
 
+/** Chạy block web theo tên; kèm chụp ảnh + DOM của trang lúc lỗi (đăng tin BĐS). */
+type WebBlockRunner = ((name: string, input: Record<string, unknown>) => Promise<WebBlockRun>) & {
+  captureEvidence(failure: { block: string; code: string; message: string | null }): Promise<string | null>
+}
+
 class CampaignRunUnitOwnershipLostError extends Error {
   constructor(campaignId: number) {
     super(`Campaign ${campaignId} no longer owns its run-unit lease`)
@@ -6310,6 +6315,7 @@ export class CampaignScheduler {
     const runBlock = await this.webBlockRunner(account, campaign, runBlocks, api)
     return runListingPostTarget({
       api, site, settings, spec, runBlock, stopBeforeSubmit,
+      captureEvidence: runBlock.captureEvidence,
       dryRunAudit: runBlocks.has(auditBlock) ? () => runBlock(auditBlock, { site }) : undefined,
       onDryRunStep: (block, output) => console.info('[ListingPostDryRun]', JSON.stringify({ campaignId: campaign.id, site, block,
         output: Object.fromEntries(Object.entries(output).map(([key, value]) => [key, typeof value === 'string' && value.length > 300 ? `${value.slice(0, 300)}…(${value.length})` : value])) })),
@@ -6344,7 +6350,7 @@ export class CampaignScheduler {
    * Cloudflare của batdongsan chặn UA giả). Block treo (5 phút không thao tác nào) thì gỡ lời gọi đang chờ để block thoát, như engine Facebook.
    */
   private async webBlockRunner(account: AutoAccount, campaign: Campaign, blocks: ReadonlyMap<string, string>, api: WorkflowTargetApi):
-    Promise<(name: string, input: Record<string, unknown>) => Promise<WebBlockRun>> {
+    Promise<WebBlockRunner> {
     const page = (await this.getAutomationPage(account, campaign.id)).page
     if (!page) throw new Error('Không mở được trang chạy ngầm của tài khoản Website')
     this.startBackgroundPreview(account.id, campaign.id, page)
@@ -6384,7 +6390,23 @@ export class CampaignScheduler {
         api.signal.removeEventListener('abort', onAbort)
       }
     }
-    return runBlock
+    // Ảnh + DOM lúc lỗi (như engine Facebook, cùng kho và cùng trần: 3 lần mỗi lượt data, 5 lần mỗi mã lỗi mỗi chiến dịch mỗi giờ); ảnh chờ tối
+    // đa 5 giây, DOM tối đa 2 giây. Đường dẫn chỉ giữ origin + path (bỏ tham số).
+    const captureEvidence = async (failure: { block: string; code: string; message: string | null }): Promise<string | null> => {
+      if (!page.isConnected() || !screenshotAllowed(api.targetRunId, campaign.id, failure.code)) return null
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const jpeg = await Promise.race([page.captureJpeg(70, 1280), new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 5_000) })])
+        .catch(() => null)
+        .finally(() => { if (timer) clearTimeout(timer) })
+      const dom = page.isConnected() ? await readFacebookPageDom(page) : null
+      const domGzip = dom ? await gzipErrorDom(dom) : null
+      let url = ''
+      try { const parsed = new URL(page.getURL()); url = `${parsed.origin}${parsed.pathname}`.slice(0, 300) } catch { /* trang đã đóng */ }
+      return saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id, accountId: account.id, inputDataId,
+        targetRunId: api.targetRunId, stepKey: `web:${failure.block}`, blockName: failure.block, url, code: failure.code,
+        message: failure.message?.slice(0, 500) ?? null })
+    }
+    return Object.assign(runBlock, { captureEvidence })
   }
 
   /** Một từ khoá của chiến dịch quét data website: block "[engine] web_*" trên trang chạy ngầm của tài khoản. */

@@ -129,6 +129,11 @@ async function runCase(site, opts = {}) {
       return answers[Math.min(request.attempt, answers.length - 1)]
     } }),
     ...(opts.dryRun ? { stopBeforeSubmit: true, onDryRunStep: block => events.push({ type: 'dry', block }) } : {}),
+    ...(opts.evidence ? { captureEvidence: async failure => {
+      events.push({ type: 'evidence', failure })
+      if (opts.evidence === 'throw') throw new Error('không chụp được')
+      return opts.evidence === 'none' ? null : 'shot-1'
+    } } : {}),
     runBlock: async (name, input) => {
       calls.push({ name, input })
       if (opts.abortAt === name) controller.abort()
@@ -866,6 +871,52 @@ async function main() {
     const r = await runCase('batdongsan', { uid: 'abc', settings })
     assert.equal(errorOf(r.raw), E.listingInvalid.code)
     assert.equal(r.calls.length, 0)
+  })
+
+  // 7b. Ảnh + DOM lúc lỗi (như engine Facebook): chỉ khi đã chạy bước trên trang, gắn mã ảnh vào tín hiệu
+  const evidenceOf = r => r.events.filter(e => e.type === 'evidence').map(e => e.failure)
+  await check('lỗi trên trang: chụp ảnh + DOM, gắn mã ảnh, ghi bước lỗi và mã lỗi', async () => {
+    const r = await runCase('batdongsan', { evidence: true, blocks: { [B.batdongsanConfig]: () => ({ fee: 66150, feeText: '66.150 đ' }) } })
+    assert.equal(errorOf(r.raw), E.feeOverMax.code)
+    assert.equal(r.raw.signal.screenshotId, 'shot-1')
+    assert.deepEqual(evidenceOf(r), [{ block: B.batdongsanConfig, code: E.feeOverMax.code, message: r.raw.signal.message }])
+    // Chụp xong mới báo kết quả.
+    assert.ok(r.events.findIndex(e => e.type === 'evidence') < r.events.findIndex(e => e.type === 'report'))
+  })
+  await check('lỗi khi bấm gửi: bước lỗi là bước gửi', async () => {
+    const r = await runCase('batdongsan', { evidence: true, blocks: { [B.batdongsanSubmit]: () => ({ __error: 'Không thấy nút Đăng tin' }) } })
+    assert.equal(r.raw.signal.screenshotId, 'shot-1')
+    assert.equal(evidenceOf(r)[0].block, B.batdongsanSubmit)
+  })
+  await check('chưa chạy bước nào trên trang (tin thiếu thông tin, ảnh lỗi): không chụp', async () => {
+    for (const opts of [{ listing: null }, { photosError: 'ảnh hỏng' }]) {
+      const r = await runCase('batdongsan', { evidence: true, ...opts })
+      assert.equal(r.raw.ok, false)
+      assert.deepEqual(evidenceOf(r), [])
+      assert.equal(r.raw.signal.screenshotId, undefined)
+    }
+  })
+  await check('lượt bị ngắt, chạy thử dừng trước nút đăng, đăng được: không chụp', async () => {
+    const cancelled = await runCase('batdongsan', { evidence: true, abortAt: B.batdongsanSubmit, blocks: { [B.batdongsanSubmit]: () => ({ __error: 'Block bị huỷ' }) } })
+    assert.deepEqual(evidenceOf(cancelled), [])
+    const dry = await runCase('batdongsan', { evidence: true, dryRun: true })
+    assert.deepEqual(evidenceOf(dry), [])
+    const ok = await runCase('batdongsan', { evidence: true })
+    assert.equal(ok.raw.ok, true)
+    assert.deepEqual(evidenceOf(ok), [])
+  })
+  await check('chạy thử mà lỗi thật trước nút đăng: vẫn chụp', async () => {
+    const r = await runCase('batdongsan', { evidence: true, dryRun: true, blocks: { [B.batdongsanConfig]: () => ({ fee: 66150 }) } })
+    assert.equal(errorOf(r.raw), E.feeOverMax.code)
+    assert.equal(r.raw.signal.screenshotId, 'shot-1')
+  })
+  await check('không chụp được (lỗi / không có gì): báo kết quả như thường, không có mã ảnh', async () => {
+    for (const evidence of ['throw', 'none']) {
+      const r = await runCase('nhatot', { evidence, blocks: { [B.nhatotFill]: () => ({ ready: false, layoutChanged: true, field: 'address_modal' }) } })
+      assert.equal(errorOf(r.raw), E.layoutChanged.code)
+      assert.equal(r.raw.signal.screenshotId, undefined)
+      assert.equal(evidenceOf(r).length, 1)
+    }
   })
 
   // 8. Mã và tên block khớp bộ sinh V740

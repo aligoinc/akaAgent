@@ -55,7 +55,15 @@ export interface ListingPostTargetDeps {
    * lỗi trang đang hiện) để quét các loại tin mà trang chỉ kiểm lúc bấm đăng (Nhà Tốt, Alonhadat, Guland). Kết quả ghi vào câu dừng chạy thử.
    */
   dryRunAudit?(): Promise<WebBlockRun>
+  /**
+   * Tin lỗi sau khi đã chạy bước trên trang: chụp ảnh + DOM của trang lúc đó (như engine Facebook: lưu cùng kho trên máy, chỉ gửi về khi có
+   * yêu cầu chẩn đoán), trả mã ảnh hoặc null. Không gọi khi lượt bị ngắt, hay khi chạy thử dừng trước nút đăng (lỗi thật lúc chạy thử vẫn chụp).
+   */
+  captureEvidence?(failure: { block: string; code: string; message: string | null }): Promise<string | null>
 }
+
+/** Lượt bị ngắt (tạm dừng, thoát app): trang không có lỗi gì để chụp. */
+const NO_EVIDENCE_CODES = new Set(['err_engine_cancelled', 'err_engine_interrupted_while_sending'])
 
 class PostStop {
   constructor(readonly key: ListingPostErrorKey | 'challenge' | 'network' | 'cancelled' | 'block_failed', readonly message?: string) {}
@@ -91,12 +99,15 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
   const step: WorkflowMilestone = { key: 'post', actionCode, actionName, quietOk: true }
   let marked = false
   let cleanup: (() => void) | null = null
+  /** Bước cuối đã chạy trên trang (null: chưa chạy bước nào, lỗi không phải của trang). */
+  let lastBlock: string | null = null
 
   const checkStop = (): void => {
     if (api.signal.aborted || api.shouldStop()) throw new PostStop('cancelled')
   }
   const run = async (block: string, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
     checkStop()
+    lastBlock = block
     const result = await deps.runBlock(block, input)
     if (!result.ok) {
       if (api.signal.aborted) throw new PostStop('cancelled')
@@ -129,8 +140,15 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       : LISTING_POST_ERRORS[key].code
     return { ok: false, phase, signal: { kind: 'block', code: `web_post:${key}`, errorCode, ...(message ? { message: message.slice(0, 500) } : {}) } }
   }
-  const end = async (raw: RawOutcome): Promise<WorkflowTargetEnd> => {
-    const res = await api.reportMilestone(step, raw)
+  const withEvidence = async (raw: RawOutcome): Promise<RawOutcome> => {
+    if (raw.ok || !lastBlock || !deps.captureEvidence || raw.signal.kind !== 'block' || api.signal.aborted
+      || NO_EVIDENCE_CODES.has(raw.signal.errorCode ?? '')) return raw
+    const screenshotId = await deps.captureEvidence({ block: lastBlock, code: raw.signal.errorCode || raw.signal.code || 'unknown',
+      message: raw.signal.message ?? null }).catch(() => null)
+    return screenshotId ? { ...raw, signal: { ...raw.signal, screenshotId } } : raw
+  }
+  const end = async (raw: RawOutcome, evidence = true): Promise<WorkflowTargetEnd> => {
+    const res = await api.reportMilestone(step, evidence ? await withEvidence(raw) : raw)
     if ('stop' in res) return res as WorkflowStop
     return { done: true }
   }
@@ -231,6 +249,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
       : site === 'cafeland' ? LISTING_POST_BLOCKS.cafelandSubmit
       : site === 'guland' ? LISTING_POST_BLOCKS.gulandSubmit
       : site === 'muaban' ? LISTING_POST_BLOCKS.muabanSubmit : LISTING_POST_BLOCKS.nhatotSubmit
+    lastBlock = submitBlock
     const result = await deps.runBlock(submitBlock, { resultWaitMs: 90_000, title: str(input.typed?.title) })
     if (!result.ok) {
       // Lỗi khi bấm / chờ kết quả: không biết tin đã gửi chưa.
@@ -293,7 +312,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     if (error instanceof DryRunStop) {
       const note = `Chạy thử: đã điền xong form ${name}, dừng trước nút đăng tin (không đăng)${error.audit ? `; form: ${error.audit}` : ''}`
       api.progress(`🧪 ${note}`, 'info')
-      return await end(fail('listingInvalid', note, 'before_send'))
+      return await end(fail('listingInvalid', note, 'before_send'), false)
     }
     if (!(error instanceof PostStop)) throw error
     return await end(fail(error.key, error.message, marked ? 'in_flight' : 'before_send'))
