@@ -13,8 +13,8 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - Xong: Alonhadat, Cafeland, Guland, Mua Bán, đọc link tin trong AI nhập liệu (mục 9), đăng thử thật một tin trên 5 trang và sửa bước sau khi bấm
   gửi theo trang thật (mục 10), theo dõi trạng thái duyệt (mục 11; cần V738 mới: bảng `private.auto_listing_post_reviews` + 4 lệnh `review_*`).
 - Đăng thử thật 08–09/12/2026 theo câu anh chốt ("Cho đăng thử từng trang", "Cho bấm khi tổng 0 đ"): Batdongsan, Nhà Tốt, Mua Bán, Cafeland,
-  Guland mỗi trang một tin miễn phí (0 đ), đọc trạng thái xong đã **ẩn / hạ cả 5 tin** lúc 02:0x VN 09/12 (không xoá). Alonhadat chưa đăng thử
-  (cần anh đăng nhập lại và tự gõ mã an toàn).
+  Guland mỗi trang một tin miễn phí (0 đ), đọc trạng thái xong đã **ẩn / hạ cả 5 tin** lúc 02:0x VN 09/12 (không xoá). Alonhadat đăng thử
+  07:10 VN 09/12 (anh đăng nhập lại và tự gõ mã an toàn), tin đã **tạm dừng** ngay khi còn chờ duyệt (mục 10).
 - Dấu vết thử trên Mua Bán (tài khoản của anh): một tin thử (mã 71427674) tạo khi anh cho bấm "Tiếp tục" bước 1, đã **ẩn** (Mua Bán không có xoá
   tin); hai tên đường thử bị gửi lên danh bạ đường của Mua Bán khi script cũ bấm "Thêm tên đường" (một tên "Ngõ Thử AkaAgent 99" ở Hà Nội / Cầu
   Giấy, mã 117391, chưa duyệt; một lần ở Quận 7, không đọc được tên), app không xoá được, chờ Mua Bán bỏ khi duyệt. Script nay không bấm nút đó.
@@ -293,10 +293,11 @@ nội thất) là WP04 chưa gửi.
 
 ## 8. Chưa làm / chưa biết
 
-- Alonhadat không trả mã tin: link tin chỉ là trang quản lý tin; đọc link thật phải đọc trang quản lý sau khi gửi (mục đọc link, chưa làm).
+- Alonhadat không trả mã tin: link tin chỉ là trang quản lý tin. Trang quản lý có sẵn danh sách theo nhóm (mục 11) với mã tin và link tin, nên
+  đọc được mã tin sau khi gửi bằng cách tìm tiêu đề ở nhóm chờ duyệt; chưa làm.
 - Alonhadat "số tầng": lấy thẳng "Số tầng" của tin, chưa xét trang hiểu là số lầu hay tổng số tầng.
 - Hạn mức ngày mặc định theo trang (Alonhadat tài khoản chưa chứng thực 2 tin) chưa làm, dựa vào WP10 khoá tới hết ngày.
-- Bước sau khi bấm gửi đã đọc trên trang thật của 5 trang (mục 10); Alonhadat vẫn chưa (đọc theo chữ chung, sửa khi đăng thật lần đầu).
+- Bước sau khi bấm gửi đã đọc trên trang thật của cả 6 trang (mục 10).
 - Guland, chờ anh chốt:
   1. Số năm xây bắt buộc với nhà để bán; tin chưa có ô này nên khách phải "Sửa riêng" (để trang tự điền 8 năm là sai thông tin).
   2. Diện tích đất ở bắt buộc với nhà / đất để bán: khách "Sửa riêng" hay lấy bằng diện tích của tin?
@@ -382,16 +383,22 @@ miễn phí trên tài khoản của anh, tin bán nhà Quận 7 dùng chung cho
 | Mua Bán | Bước 2 xong chuyển `/thanh-toan` (Tin miễn phí 0đ, MBPay, "Tổng thanh toán: 0đ"), bấm "Thanh toán" → `/service-succeeds` "Cảm ơn bạn đã mua dịch vụ", tin hiện sau vài giây | Đúng 0 đ thì bấm "Thanh toán"; chưa vẽ xong dòng tổng thì chờ; khác 0 đ thì WP07 (tin nằm ở "Cần mua dịch vụ") |
 | Cafeland | Gửi form xong chuyển Quản lý tin (`/tai-khoan/tin-dang.html`, "Thao tác đã được ghi nhận."), hàng tin có `listing_id=<mã>` và cột trạng thái "Chờ duyệt" | Đọc hàng có tiêu đề trùng tin vừa gửi (bộ chạy truyền tiêu đề), lấy mã tin, link, trạng thái |
 | Guland | `redirect_url` là trang "Tin đã đăng" của tài khoản (`/tin-da-dang-<mã tài khoản>?status=0`), không có mã tin | Đọc thẻ đầu của trang "Chờ duyệt" (tin mới nhất), "Mã tin: N" |
+| Alonhadat | Ở lại trang đăng tin, hộp `.submit-result-box` "Đăng tin thành công. Tin của bạn sẽ được đăng sau khi kiểm duyệt." với link "Xem tin vừa đăng" trỏ `/quan-ly-ca-nhan.html` (không có mã tin); không có bước thanh toán | Như bản đoán: `posted`, link là trang quản lý (block điền 10,4 giây, 3 ảnh; mã an toàn anh tự gõ, khối kiểm mã trả đúng; bấm "Đăng tin" tới kết quả 1,5 giây) |
 
 Dữ liệu chiến dịch có thêm `siteStatus` (chữ trạng thái trang báo lúc đăng, vd "Chờ duyệt"). Đọc lại bằng script trạng thái duyệt (mục 11) trước khi dọn: cả 5 tin "Đang
 hiển thị". Dọn 02:0x VN 09/12/2026 (cách nhẹ nhất mỗi trang, không xoá): Batdongsan "Hạ tin"
 (lý do "Tôi không muốn bán/cho thuê nữa", hoàn tiền 0 đ), Nhà Tốt "Đã bán / Ẩn tin" (lý do "Không muốn bán nữa"), Mua Bán "Ẩn tin", Cafeland "Ẩn"
-(form `/tai-khoan/tin-dang/<mã>/an`), Guland đổi trạng thái sang "Ngưng bán". Tin thử Mua Bán của lần trước (mục 0) đã ẩn từ trước.
+(form `/tai-khoan/tin-dang/<mã>/an`), Guland đổi trạng thái sang "Ngưng bán". Alonhadat (đăng 07:10 VN 09/12, mã 19272090) "Tạm dừng" lúc còn
+chờ duyệt bằng đúng lệnh của nút (`Handler.ashx?command=32&id=<mã>`, trang trả "1;Đã tạm dừng"), tin sang nhóm "Tin tạm dừng đăng"; chưa đọc được
+lúc đã duyệt (Alonhadat duyệt trong giờ làm việc, không để tin thử hiện công khai). Tin thử Mua Bán của lần trước (mục 0) đã ẩn từ trước.
 
 ## 11. Theo dõi trạng thái duyệt
 
 - Sau khi đăng (kể cả tin đã tạo mà chờ thanh toán), bộ chạy ghi tin để theo dõi (`addListingReview`, RPC `review_add`) sau khi đã báo kết quả
-  của tin; ghi lỗi không đổi kết quả. Alonhadat không trả mã tin nên không theo dõi.
+  của tin; ghi lỗi không đổi kết quả. Alonhadat không trả mã tin nên chưa theo dõi. Trang quản lý của Alonhadat (`/quan-ly-ca-nhan.html`) liệt kê
+  tin theo nhóm bằng `POST /publish/handler/Handler.ashx?command=1&status=<nhóm>` (cookie; 1 đã duyệt, 0 chờ duyệt, 2 không được duyệt, 4 tạm
+  dừng đăng, 5 hết hạn), mỗi hàng có `input#id` = mã tin, link `/…-<mã>.html`, tiêu đề, ngày đăng / hết hạn (đọc 09/12/2026 trên tin thử); chưa
+  có script đọc cho trang này.
 - Lịch do DB quyết (V738, bảng `private.auto_listing_post_reviews`): đọc lần đầu 10 phút sau khi đăng, rồi 30 phút, 1, 2, 4, 8, 12 giờ; thôi khi
   trạng thái là Đang hiển thị / Không được duyệt / Đã ẩn / Hết hạn / Đã xoá hoặc quá 7 ngày; tài khoản đã xoá thì thôi.
 - Desktop ([listingReviewWatcher.ts](../src/main/services/listingReviewWatcher.ts), nối ở [listingReviewHost.ts](../src/main/services/listingReviewHost.ts)):
