@@ -144,11 +144,11 @@ const BLOCKS = [
     description: 'Nhà Tốt, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập, chọn loại, nhu cầu, địa chỉ, tên đường rồi dừng.' },
   { name: P.alonhadat, file: 'alonhadat-precheck', icon: 'SearchCheck', pages: { READY: 'alonhadat-ready', ADDRESS: 'alonhadat-address' },
     description: 'Alonhadat, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập + liên hệ của tài khoản, chọn địa chỉ rồi dừng.' },
-  { name: P.cafeland, file: 'cafeland-precheck', icon: 'SearchCheck', pages: { READY: 'cafeland-ready' },
+  { name: P.cafeland, file: 'cafeland-precheck', icon: 'SearchCheck', pages: { READY: 'cafeland-ready', DUP: 'cafeland-dupcheck' },
     description: 'Cafeland, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập + liên hệ của tài khoản (không chọn loại tin: trang lưu nháp ngay khi chọn).' },
   { name: P.guland, file: 'guland-precheck', icon: 'SearchCheck', pages: { READY: 'guland-ready', BASICS: 'guland-basics', ADDRESS: 'guland-address' },
     description: 'Guland, kiểm lúc soạn tin: mở trang ký gửi, kiểm đăng nhập + liên hệ, chọn nhu cầu, loại, vị trí, đường rồi dừng.' },
-  { name: P.muaban, file: 'muaban-precheck', icon: 'SearchCheck', pages: { READY: 'muaban-ready', CATEGORY: 'muaban-category', ADDRESS: 'muaban-address' },
+  { name: P.muaban, file: 'muaban-precheck', icon: 'SearchCheck', pages: { READY: 'muaban-ready', CATEGORY: 'muaban-category', ADDRESS: 'muaban-address', FREE: 'muaban-free' },
     description: 'Mua Bán, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập + liên hệ, chọn danh mục và địa điểm rồi dừng (không bấm Tiếp tục).' }
 ]
 for (const block of BLOCKS) {

@@ -15,6 +15,7 @@ import { LISTING_REVIEW_STATUS_LABELS } from '../../shared/listingPostReview'
 import {
   LISTING_EDIT_TEXT, defaultListingSiteSettings, getListingSiteByActionId, isListingSite, listingCampaignName, listingInputUid,
   listingMemberState, listingPostActionId, listingSaveBlockers, listingValue, resolveListingSiteValues,
+  LISTING_SITE_LABELS, type ListingHistoryItem, type ListingHistoryRequest,
   type ListingCampaignSettings, type ListingDraft, type ListingGroupInfo, type ListingGroupMember, type ListingSaveRequest, type ListingSaveResult,
   type ListingSite, type ListingSiteOverrides, type ListingSiteSettings, type ListingSiteSpec, type ListingUpdateRequest, type ListingUpdateResult
 } from '../../shared/listingPost'
@@ -245,6 +246,53 @@ function settingsOfRow(row: GroupCampaignRow): ListingCampaignSettings | null {
   const site = getListingSiteByActionId(String(row.action_id))
   if (!site || settings.site !== site || !Number.isSafeInteger(Number(settings.listingPostId))) return null
   return settings
+}
+
+/**
+ * Tin cùng tiêu đề tài khoản này đã đăng / đang chờ đăng lên trang (form báo, không chặn lưu). So theo tên chiến dịch ("<tiêu đề> · <trang> · …",
+ * listingCampaignName) của chiến dịch đăng tin chưa xoá; đã đăng = có dòng theo dõi Quản lý tin (review_list). Bỏ nhóm đang sửa.
+ */
+export async function findListingHistory(input: ListingHistoryRequest): Promise<ListingHistoryItem[]> {
+  const user = requireCurrentUser()
+  const head = String(input.title || '').trim().replace(/\s+/g, ' ').slice(0, 80)
+  const targets = (Array.isArray(input.targets) ? input.targets : [])
+    .filter(target => isListingSite(target.site) && Number.isSafeInteger(Number(target.accountId)) && Number(target.accountId) > 0).slice(0, 10)
+  if (head.length < 10 || !targets.length) return []
+  const wanted = new Set(targets.map(target => `${target.site}:${Number(target.accountId)}`))
+  const escapeLike = (text: string) => text.replace(/[\\%_]/g, char => `\\${char}`)
+  const { data, error } = await getSupabaseClient()
+    .from('auto_campaigns')
+    .select('id, account_id, action_id, status, name, created_at, extra_settings')
+    .eq('staff_id', user.staffId)
+    .eq('organization_id', user.organizationId)
+    .eq('is_delete', false)
+    .in('action_id', Array.from(new Set(targets.map(target => listingPostActionId(target.site)))))
+    .in('account_id', Array.from(new Set(targets.map(target => Number(target.accountId)))))
+    .like('name', `${escapeLike(head)} · %`)
+    .order('id', { ascending: false })
+    .limit(20)
+  if (error) throw new ListingSaveError('Không đọc được tin đã đăng. Vui lòng thử lại.')
+  const exclude = String(input.excludeGroupId || '')
+  const rows = ((data || []) as Array<GroupCampaignRow & { name: string; created_at: string }>).filter(row => {
+    const site = getListingSiteByActionId(String(row.action_id))
+    if (!site || !wanted.has(`${site}:${Number(row.account_id)}`)) return false
+    if (!String(row.name || '').startsWith(`${head} · ${LISTING_SITE_LABELS[site]} · `)) return false
+    return !exclude || String((row.extra_settings as Record<string, any> | null)?.listingPost?.groupId || '') !== exclude
+  })
+  if (!rows.length) return []
+  const reviews = await listListingReviews(rows.map(row => Number(row.id))).catch(() => [])
+  const out: ListingHistoryItem[] = []
+  for (const row of rows) {
+    const site = getListingSiteByActionId(String(row.action_id))!
+    const review = reviews.filter(item => item.campaignId === Number(row.id)).sort((a, b) => b.id - a.id)[0]
+    // Tin đã đăng mà trang đã gỡ / không còn thì không tính.
+    if (review && (review.status === 'deleted' || review.status === 'missing' || review.status === 'expired')) continue
+    const queued = row.status === 'chờ xử lý' || row.status === 'đang chạy'
+    if (!review && !queued) continue
+    out.push({ site, accountId: Number(row.account_id), campaignId: Number(row.id), posted: !!review, postedAt: review ? review.postedAt : null,
+      link: review ? review.link : null })
+  }
+  return out
 }
 
 /** Nhóm của một chiến dịch đăng tin: các chiến dịch tạo cùng lúc, chiến dịch nào còn sửa được. */

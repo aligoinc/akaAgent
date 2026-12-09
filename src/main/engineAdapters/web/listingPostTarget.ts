@@ -49,6 +49,11 @@ export interface ListingPostTargetDeps {
   stopBeforeSubmit?: boolean
   /** Kết quả từng block khi chạy thử (ghi log để xem trang đã nhận gì). */
   onDryRunStep?(block: string, output: Record<string, unknown>): void
+  /**
+   * Chỉ khi chạy thử, và máy dev đặt thêm AKA_LISTING_POST_AUDIT_SCRIPT: điền xong thì đọc form trên trang (ô trang đánh dấu bắt buộc mà còn trống,
+   * lỗi trang đang hiện) để quét các loại tin mà trang chỉ kiểm lúc bấm đăng (Nhà Tốt, Alonhadat, Guland). Kết quả ghi vào câu dừng chạy thử.
+   */
+  dryRunAudit?(): Promise<WebBlockRun>
 }
 
 class PostStop {
@@ -101,11 +106,18 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     return output
   }
   /** Chạy thử: dừng trước cú bấm gửi (tin về hàng đợi, chiến dịch tạm dừng như WP06), không ghi dấu "sắp gửi". */
-  class DryRunStop {}
-  const dryRunCheckpoint = (): void => {
+  class DryRunStop { constructor(readonly audit: string) {} }
+  const dryRunCheckpoint = async (): Promise<void> => {
     if (!deps.stopBeforeSubmit) return
     checkStop()
-    throw new DryRunStop()
+    let audit = ''
+    if (deps.dryRunAudit) {
+      const result = await deps.dryRunAudit().catch(error => ({ ok: false as const, error: error instanceof Error ? error.message : String(error) }))
+      const output = result.ok ? obj(result.output) : { error: result.error }
+      deps.onDryRunStep?.('audit', output)
+      audit = JSON.stringify(output)
+    }
+    throw new DryRunStop(audit)
   }
 
   const fail = (key: PostStop['key'], message: string | undefined, phase: 'before_send' | 'in_flight' | 'after_send'): RawOutcome => {
@@ -167,7 +179,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     } else if (site === 'alonhadat') {
       const filled = await run(LISTING_POST_BLOCKS.alonhadatFill, { values: input.values, typed: input.typed, paths })
       if (filled.ready !== true) throw Array.isArray(filled.errors) && /ảnh|MB/i.test(firstText(filled.errors)) ? new PostStop('photos', firstText(filled.errors)) : stopOf(site, filled)
-      dryRunCheckpoint()
+      await dryRunCheckpoint()
       // Mã an toàn: khách gõ trong app, app hỏi trang mã có đúng không (chưa gửi tin); sai thì trang đổi mã, hỏi lại.
       let image = str(filled.captcha)
       for (let attempt = 0; ; attempt++) {
@@ -201,7 +213,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     }
 
     // 4. Ghi dấu "sắp gửi" rồi mới bấm gửi
-    dryRunCheckpoint()
+    await dryRunCheckpoint()
     checkStop()
     const begin = await api.beginMilestone(step)
     if (begin !== 'ok') {
@@ -274,7 +286,7 @@ export async function runListingPostTarget(deps: ListingPostTargetDeps): Promise
     return await end(fail('block_failed', `Không thấy trang báo kết quả sau khi gửi (${str(out.url).slice(0, 120)})`, 'in_flight'))
   } catch (error) {
     if (error instanceof DryRunStop) {
-      const note = `Chạy thử: đã điền xong form ${name}, dừng trước nút đăng tin (không đăng)`
+      const note = `Chạy thử: đã điền xong form ${name}, dừng trước nút đăng tin (không đăng)${error.audit ? `; form: ${error.audit}` : ''}`
       api.progress(`🧪 ${note}`, 'info')
       return await end(fail('listingInvalid', note, 'before_send'))
     }

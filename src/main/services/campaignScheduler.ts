@@ -44,7 +44,7 @@ import { buildMessageOptOutSource } from '../../shared/messageOptOutSource'
 import { resolveAccountActionLimitConfig } from '../../shared/accountActionLimits'
 import { BrowserWindow } from 'electron'
 import { createHash, randomUUID } from 'crypto'
-import { existsSync, unlinkSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
 import { tmpdir } from 'os'
 import { SupabaseService } from './supabase'
@@ -6293,11 +6293,24 @@ export class CampaignScheduler {
   /** Một tin của chiến dịch đăng tin: đọc tin gốc, tải ảnh về máy, chạy block của trang, báo kết quả (listingPostTarget.ts). */
   private async runListingPostEngineTarget(account: AutoAccount, campaign: Campaign, site: ListingSite, settings: ListingCampaignSettings | null,
     spec: ListingSiteSpec | null, blocks: ReadonlyMap<string, string>, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
-    const runBlock = await this.webBlockRunner(account, campaign, blocks, api)
     // Chỉ máy dev đặt biến này: điền form như thật rồi dừng trước nút đăng tin (listingPostTarget.ts stopBeforeSubmit).
     const stopBeforeSubmit = process.env.AKA_LISTING_POST_STOP_BEFORE_SUBMIT === '1'
+    // Chỉ máy dev, khi chạy thử: script đọc form (scripts/listing-post/audit/form-audit.page.js) chạy như một block trên trang vừa điền.
+    const auditPath = stopBeforeSubmit ? process.env.AKA_LISTING_POST_AUDIT_SCRIPT || '' : ''
+    const auditBlock = '[dev] listing_post_form_audit'
+    let runBlocks = blocks
+    if (auditPath) {
+      try {
+        const script = readFileSync(auditPath, 'utf8')
+        runBlocks = new Map([...blocks, [auditBlock, `return await page.evaluate(${JSON.stringify(script)}, input.site);`]])
+      } catch (error) {
+        console.warn('[ListingPostDryRun] không đọc được script đọc form', auditPath, error instanceof Error ? error.message : error)
+      }
+    }
+    const runBlock = await this.webBlockRunner(account, campaign, runBlocks, api)
     return runListingPostTarget({
       api, site, settings, spec, runBlock, stopBeforeSubmit,
+      dryRunAudit: runBlocks.has(auditBlock) ? () => runBlock(auditBlock, { site }) : undefined,
       onDryRunStep: (block, output) => console.info('[ListingPostDryRun]', JSON.stringify({ campaignId: campaign.id, site, block,
         output: Object.fromEntries(Object.entries(output).map(([key, value]) => [key, typeof value === 'string' && value.length > 300 ? `${value.slice(0, 300)}…(${value.length})` : value])) })),
       actionCode: campaign.actionId,

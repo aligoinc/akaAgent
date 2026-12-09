@@ -16,7 +16,11 @@ const durationOf = el => {
   const m = norm(el.innerText).match(/(\d+)\s*ngày/i);
   return m ? Number(m[1]) : null;
 };
-const durationEls = Array.from(document.querySelectorAll('div[data-tracking-id="click-choose-duration"]')).filter(visible);
+// Ô số ngày vẽ sau thẻ gói (chạy quét 09/12/2026: đọc ngay sau khi chọn gói thì có lúc chưa có, báo nhầm trang đổi giao diện): chờ tới 10 giây.
+const durationEls = await waitFor(() => {
+  const els = Array.from(document.querySelectorAll('div[data-tracking-id="click-choose-duration"]')).filter(visible);
+  return els.length ? els : null;
+}, 10000) || [];
 const durations = durationEls.map(durationOf).filter(Boolean);
 if (!durationEls.length) return { layoutChanged: true, field: 'duration' };
 const target = days > 0 ? durationEls.find(el => durationOf(el) === days) : durationEls.slice().sort((a, b) => (durationOf(a) || 999) - (durationOf(b) || 999))[0];

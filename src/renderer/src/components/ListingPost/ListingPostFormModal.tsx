@@ -30,6 +30,8 @@ import { ListingAiPanel } from './ListingAiPanel'
 import { useListingAi, type ListingAiAttachment } from './useListingAi'
 import { useListingPrecheck, type ListingPrecheckState } from './useListingPrecheck'
 import { listingPrecheckIssues } from '../../../../shared/listingPostPrecheck'
+import { listingHistoryNote } from '../../../../shared/listingPost'
+import { useListingHistory } from './useListingHistory'
 import '../../styles/listingPost.css'
 
 const FIELD_GROUPS: Array<{ title: string; keys: ListingFieldKey[] }> = [
@@ -134,6 +136,8 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
   const precheck = useListingPrecheck({
     enabled: !viewOnly && access?.enabled === true, targets, draft: form.draft, overrides: form.overrides, settings: form.settings, specs
   })
+  // Tin cùng tiêu đề tài khoản đã đăng / đang chờ đăng lên trang: chỉ báo ở phần của trang.
+  const history = useListingHistory({ enabled: !viewOnly && access?.enabled === true, draft: form.draft, targets, excludeGroupId: edit?.group.groupId ?? null })
   const precheckIssuesBySite = useMemo(() => {
     const out: Partial<Record<ListingSite, ListingIssue[]>> = {}
     for (const target of targets) {
@@ -599,6 +603,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
                 accountName={accountName(target.accountId)} overrides={form.overrides[target.site] || {}} settings={settingsOf(target.site)}
                 issues={[...(issuesBySite[target.site] || []), ...(precheckIssuesBySite[target.site] || [])]} disabled={viewOnly}
                 precheck={viewOnly ? undefined : precheck.states[target.site]} onRecheck={() => precheck.recheck(target.site)}
+                historyNote={viewOnly ? null : listingHistoryNote(target.site, history.filter(item => item.accountId === target.accountId))}
                 onOverride={(key, value) => setOverride(target.site, key, value)} onSettings={patch => setSettings(target.site, patch)} />
             ) : null)}
           </section>

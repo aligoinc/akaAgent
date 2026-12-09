@@ -664,3 +664,56 @@ thử). Cùng với 72550 phòng trọ (v4), cả 3 tin Cafeland trước đây 
 
 Còn lại: dọn nháp các trang tự lưu trong lúc chạy thử (Cafeland "Tin nháp", tự xoá sau 30 ngày; Batdongsan
 "Tin nháp"); các chiến dịch thử (72401–72406, 72420–72449, 72483, 72550–72552, 72595–72596) đang tạm dừng / đã xong.
+
+## 14. Quét đủ tổ hợp, chặn ở form thay vì để chạy rồi mới lỗi (09/12/2026)
+
+Anh hỏi "đảm bảo việc nếu cần chặn thì chặn ở bước lên chiến dịch chưa, không cần phải chạy gặp lỗi thì mới kêu khách edit", rồi "Làm cả 3": quét đủ
+tổ hợp bằng app thật, chặn tin trùng ở form, báo tình trạng tài khoản ở form.
+
+### 14.1 Quét đủ loại BĐS × Bán / Cho thuê
+
+App dev chạy với `AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1` và `AKA_LISTING_POST_AUDIT_SCRIPT=scripts/listing-post/audit/form-audit.page.js` (chỉ máy
+dev): tới bước dừng trước nút đăng, bộ chạy chạy script đọc form của trang (ô bắt buộc còn trống, chữ lỗi đang hiện; Guland gọi thêm
+`validatePropertyConsignmentForm()` và `/post/check-dup` của trang) rồi ghi kết quả vào câu WP06 (`; form: {…}`). Mỗi tổ hợp là một tin tối thiểu:
+chỉ điền thêm ô mà form của app báo thiếu, rồi qua bước kiểm trên trang và lưu (chỉ một trang mỗi chiến dịch).
+
+Kết quả 139 tổ hợp (5 trang × 14 loại × Bán / Cho thuê, trừ tổ hợp trùng): 12 bị form chặn, đều là loại trang không có (Cafeland không có "Đất"
+khi cho thuê, Guland / Nhà Tốt không có "Loại khác"…), form chỉ khách chọn ở phần của trang. 127 lưu được, không tổ hợp nào bị bước kiểm trên trang
+chặn. Nhà Tốt 25, Alonhadat 28, Cafeland 21, Guland 25 điền xong tới trước nút đăng mà trang không báo ô thiếu / chữ lỗi nào. Batdongsan 28: 21 dừng
+ở bước phí (WP03, tài khoản thử không có lượt miễn phí, phí Tin Thường 40.500–75.000 đ), 4 báo nhầm WP05 "duration" (ô số ngày vẽ sau thẻ gói, sửa ở
+V746), 2 SYS99 "Could not find node with given id" ở bước ảnh (cả hai lúc em đang nối CDP vào cửa sổ chạy ngầm để đọc trang; 3 ngày không có lần nào
+khác), 1 tới bước cuối. Mua Bán không quét: trang tạo tin ngay khi bấm "Tiếp tục" ở bước 1 nên không chạy thử được mà không đăng.
+
+Luật trang chỉ kiểm lúc bấm Đăng (đọc code trang, dry-run không thấy): Alonhadat khớp bộ trường; Guland thiếu hai luật, thêm ở V747.
+
+### 14.2 Bản sửa
+
+- **Guland** (bộ trường, [V747](../migrations/migration_v747_listing_post_guland_spec.sql), `node scripts/build-v747-sql.cjs`): tiêu đề không được có
+  đường dẫn / link (khoá mới `noLink`, luật như `titleContainsLink` của trang), "Thời gian đã xây" chỉ nhận số nguyên 1–50 (khoá mới `integer`, trước
+  là 0–200). App cũ bỏ qua khoá mới, vẫn kiểm khoảng 1–50.
+- **Cafeland tin trùng** (block kiểm, V746): bước kiểm gọi đúng lệnh trang gọi ở bước Nội dung (`form.dataset.duplicateContentCheckUrl`, POST
+  `cat_id / type_id / city_id / title / detail`, chỉ kiểm, không lưu), mã loại đọc từ nút loại (`data-cat-id`, `data-type-id`), mã tỉnh từ
+  `/khu-vuc/tinh-thanh` (không chọn loại trên trang vì trang tự lưu nháp). Có tin giống từ 70% thì form chặn ở ô tiêu đề. Thử trên trang thật: tiêu đề
+  tin thử đã đăng ra 3 tin giống 89 / 72 / 72%; tiêu đề lạ và tỉnh cũ Bình Dương không ra gì. Đổi tiêu đề / mô tả / loại / tỉnh thì kiểm lại.
+- **Guland tin trùng**: không làm. `/post/check-dup` trả `status: 1` cho cả tiêu đề tin thử đã đăng và 23 / 23 tổ hợp quét, tức trang không chặn trùng
+  theo tiêu đề.
+- **Hết lượt đăng** (block kiểm, V746; chỉ báo, không chặn lưu, có "Kiểm tra lại"): Mua Bán hỏi API lượt "Tin miễn phí" (cùng API bộ chạy hỏi trước
+  khi tạo tin); Alonhadat khi lệnh 14 của trang khác 1 (code trang chỉ có một câu cho trường hợp này: chưa được chứng thực, chỉ đăng được 2 tin).
+  Lúc chạy, hết lượt ra WP10: tin về hàng đợi, khoá tới hết ngày, hôm sau thử lại.
+- **Batdongsan bước 3** (V746): chờ ô số ngày tới 10 giây.
+- **Tin cùng tiêu đề tài khoản đã đăng** (app, không đổi DB): `listing-post:call history` tìm chiến dịch đăng tin chưa xoá của nhân viên, cùng trang,
+  cùng tài khoản, tên bắt đầu bằng đúng tiêu đề (`listingCampaignName`, 80 ký tự đầu); đã đăng = có dòng theo dõi Quản lý tin (`review_list`, bỏ tin
+  trang đã gỡ / hết hạn / không còn), chưa có thì chỉ tính chiến dịch đang chờ / đang chạy; bỏ nhóm đang sửa. Chỉ báo, không chặn lưu.
+- **Batdongsan phí**: không có câu báo riêng. Trang chỉ hiện phí ở bước 3 sau khi điền xong tin; form đã bắt nhập "Phí tối đa mỗi tin", lúc chạy phí cao
+  hơn thì dừng WP03 trước khi bấm thanh toán.
+
+[V746](../migrations/migration_v746_listing_post_precheck_dup_quota.sql) (`node scripts/build-v746-sql.cjs`): UPDATE 4 block
+(`web_post_cafeland_precheck`, `web_post_muaban_precheck`, `web_post_alonhadat_precheck`, `web_post_batdongsan_config`), dựng trên V740 + V742 +
+V743 + V745. Chỉ dữ liệu. **Chưa apply** (V746, V747).
+
+Bài kiểm: `precheck-smoke` (21; thêm tin trùng, hết lượt, luật Guland, câu tin cùng tiêu đề), `v740-smoke` (134; apply / chạy lại / gỡ V746, V747),
+`blocks-electron-smoke` (trang giả: `preCfOk` kiểm đủ mã loại / tỉnh / tiêu đề / mô tả gửi trang, `preCfDup`, `preAloQuota`, `preMbQuota`), form UI
+(13; ca 10b dòng hết lượt + tin cùng tiêu đề không khoá Lưu). Tra tin cùng tiêu đề chạy trên DB thật bằng app dev: chiến dịch chờ đăng hẹn ngày mai
+(72808, đã xoá mềm sau khi thử) được tìm ra; tài khoản khác, nhóm đang sửa, tiêu đề có thêm dấu cách đều đúng.
+
+Còn lại: câu cho khách của mục này chờ anh duyệt; apply V746 / V747; các chiến dịch thử 72670–72807 (tạm dừng / xong) và nháp trang tự lưu chưa dọn.

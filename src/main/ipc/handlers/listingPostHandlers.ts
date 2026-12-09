@@ -7,12 +7,13 @@ import { getCurrentUser } from '../../data/currentUser'
 import {
   ListingPostError, deleteListingFormDraft, getListingPost, getListingSiteSpecs, latestListingFormDraft, saveListingFormDraft
 } from '../../data/repositories/listingPostRepository'
-import { ListingSaveError, getListingGroup, saveListingPost, updateListingPost } from '../../services/listingPostService'
+import { ListingSaveError, findListingHistory, getListingGroup, saveListingPost, updateListingPost } from '../../services/listingPostService'
 import { ListingAiError, runListingAiTurn } from '../../services/listingPostAiService'
 import { ListingLinkError, readListingLink } from '../../services/listingLinkReader'
 import { registerListingCaptchaPrompt } from '../../services/listingCaptchaPrompt'
 import { ListingPrecheckError, createDesktopListingPrecheckDeps, runListingPrecheck, type ListingPrecheckDeps } from '../../services/listingPrecheckService'
 import type { ListingPrecheckRequest } from '../../../shared/listingPostPrecheck'
+import type { ListingHistoryRequest } from '../../../shared/listingPost'
 import type { ProxyRuntimeService } from '../../services/proxyRuntimeService'
 
 /** Lượt AI đang chạy của cửa sổ: lượt mới huỷ lượt cũ (khách gửi tiếp khi aka đang đọc). */
@@ -69,6 +70,7 @@ export function registerListingPostHandlers(mainWindow: BrowserWindow): void {
         case 'get': return { ok: true, data: await getListingPost(Math.floor(Number(body.id))) }
         case 'save': return { ok: true, data: await saveListingPost(body as unknown as ListingSaveRequest) }
         case 'group': return { ok: true, data: await getListingGroup(Math.floor(Number(body.campaignId))) }
+        case 'history': return { ok: true, data: await findListingHistory(body as unknown as ListingHistoryRequest) }
         case 'update': return { ok: true, data: await updateListingPost(body as unknown as ListingUpdateRequest) }
         case 'read_link': {
           if (user.webPostEnabled !== true) return { ok: false, code: 'forbidden', message: 'Tính năng này chưa được kích hoạt hoặc đã hết hạn.' }

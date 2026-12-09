@@ -24,6 +24,7 @@ const state: any = {
   group: null as any, updateResult: null as any,
   // Kiểm trên trang lúc soạn tin: lấy lần lượt từ hàng đợi, hết thì trả "đã kiểm".
   precheckQueue: [] as any[],
+  history: [] as any[],
   captchaListener: null as any, captchaCloseListener: null as any, captchaAnswers: [] as any[]
 }
 const ok = (data: any) => ({ ok: true, data })
@@ -66,6 +67,7 @@ const fail = (code: string, message: string) => ({ ok: false, code, message })
       return ok({ listingPostId: 5, groupId: payload.groupId, campaigns: payload.targets.map((target: any, index: number) => ({ campaignId: 900 + index, ...target, created: true })) })
     }
     if (action === 'precheck') return ok(state.precheckQueue.shift() || { status: 'ok', checked: ['address'] })
+    if (action === 'history') return ok(state.history)
     if (action === 'group') return state.group ? ok(state.group) : fail('invalid', 'Chiến dịch này không có tin đăng.')
     if (action === 'update') return ok(state.updateResult)
     return fail('invalid', 'Lệnh không hợp lệ.')

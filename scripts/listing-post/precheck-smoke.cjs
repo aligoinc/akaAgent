@@ -150,6 +150,60 @@ async function main() {
     assert.equal(P.listingPrecheckNote('guland', { checking: false, result: { status: 'contact_missing' } }), null)
   })
 
+  // 3b. Tin trùng, hết lượt đăng, luật Guland (09/12/2026, anh: "Làm cả 3")
+  await check('kiểm trên trang: Cafeland tin trùng chặn lưu ở ô tiêu đề, lấy tin giống nhất', async () => {
+    const result = P.listingPrecheckResultOf({ duplicate: [{ title: 'Tin A', percent: 72 }, { title: 'Tin B', percent: 89.4 }] })
+    assert.deepEqual(result, { status: 'duplicate', matches: [{ title: 'Tin A', percent: 72 }, { title: 'Tin B', percent: 89 }] })
+    const issues = P.listingPrecheckIssues('cafeland', result, key => key)
+    assert.equal(issues.length, 1)
+    assert.equal(issues[0].field, 'title')
+    assert.ok(/"Tin B" giống 89%/.test(issues[0].message), issues[0].message)
+    assert.equal(P.listingPrecheckNote('cafeland', { checking: false, result }), null)
+    // Bản ghi ok kèm 'duplicate' = đã kiểm không trùng.
+    assert.deepEqual(P.listingPrecheckResultOf({ ok: true, checked: ['contact', 'duplicate', 'la'] }), { status: 'ok', checked: ['contact', 'duplicate'] })
+  })
+
+  await check('kiểm trên trang: hết lượt đăng chỉ báo, không chặn lưu', async () => {
+    const result = P.listingPrecheckResultOf({ ok: true, checked: ['contact', 'address'], quota: 'tài khoản hết lượt "Tin miễn phí", lượt mới từ 10/12/2026' })
+    assert.equal(result.status, 'ok')
+    assert.deepEqual(P.listingPrecheckIssues('muaban', result, key => key), [])
+    assert.ok(/^Mua Bán đang báo tài khoản hết lượt/.test(P.listingPrecheckNote('muaban', { checking: false, result })))
+    assert.equal(P.listingPrecheckNote('muaban', { checking: false, result: { status: 'ok', checked: [] } }), 'Đã kiểm tra trên Mua Bán.')
+  })
+
+  await check('Cafeland kiểm lại khi đổi tiêu đề / mô tả / loại / tỉnh', async () => {
+    for (const key of ['title', 'description', 'category', 'province', 'deal']) assert.ok(P.LISTING_PRECHECK_KEYS.cafeland.includes(key), key)
+  })
+
+  await check('Guland: tiêu đề có link, "Thời gian đã xây" ngoài 1–50 hoặc lẻ thì form chặn', async () => {
+    assert.equal(S.textHasLink('Bán nhà xem tại https://abc'), true)
+    assert.equal(S.textHasLink('Bán nhà www.nha-dep'), true)
+    assert.equal(S.textHasLink('Bán nhà nhadep.vn giá tốt'), true)
+    assert.equal(S.textHasLink('Bán nhà 4.5 tỷ, 62.5m2, sổ hồng riêng'), false)
+    const spec = S.GULAND_SPEC
+    const title = spec.fields.find(field => field.key === 'title')
+    const years = spec.fields.find(field => field.key === 'builtYears')
+    assert.equal(title.noLink, true)
+    assert.deepEqual([years.min, years.max, years.integer], [1, 50, true])
+    const base = { deal: 'sell', propertyType: 'house', title: 'Bán nhà hẻm xe hơi Quận 7 xem thêm tại nhadep.vn', description: 'x'.repeat(80) }
+    const issues = S.validateListingForSite(draftOf(base), spec, { builtYears: '2.5' })
+    assert.ok(issues.some(issue => issue.field === 'title' && issue.code === 'has_link'), JSON.stringify(issues.map(i => i.code)))
+    assert.ok(issues.some(issue => issue.field === 'builtYears' && issue.code === 'out_of_range'))
+    const ok = S.validateListingForSite(draftOf({ ...base, title: 'Bán nhà hẻm xe hơi Quận 7, 62m2, sổ hồng riêng, giá tốt' }), spec, { builtYears: '12' })
+    assert.ok(!ok.some(issue => issue.field === 'title' || issue.field === 'builtYears'), JSON.stringify(ok.map(i => [i.field, i.code])))
+    const zero = S.validateListingForSite(draftOf(base), spec, { builtYears: '0' })
+    assert.ok(zero.some(issue => issue.field === 'builtYears' && issue.code === 'out_of_range'))
+  })
+
+  await check('tin cùng tiêu đề: đã đăng thì báo ngày đăng gần nhất, chỉ chờ đăng thì báo đang chờ, trang khác không báo', async () => {
+    const item = (extra) => ({ site: 'guland', accountId: 5, campaignId: 1, posted: false, postedAt: null, link: null, ...extra })
+    assert.equal(S.listingHistoryNote('guland', []), null)
+    assert.equal(S.listingHistoryNote('nhatot', [item({})]), null)
+    assert.equal(S.listingHistoryNote('guland', [item({})]), 'Tài khoản này đã có chiến dịch đăng tin cùng tiêu đề lên Guland đang chờ đăng.')
+    const note = S.listingHistoryNote('guland', [item({}), item({ posted: true, postedAt: '2026-12-01T03:00:00Z' }), item({ posted: true, postedAt: '2026-12-08T20:00:00Z' })])
+    assert.equal(note, 'Tài khoản này đã đăng tin cùng tiêu đề lên Guland ngày 09/12/2026.')
+  })
+
   // 4. Phần chạy ở tiến trình chính (cửa sổ giả)
   const account = (id, extra = {}) => ({ id, flatformType: 'web', webSite: 'guland', staffId: 7, status: 'chờ xử lý', ...extra })
   function deps(overrides = {}) {

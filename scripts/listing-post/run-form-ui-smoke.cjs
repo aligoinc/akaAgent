@@ -443,6 +443,24 @@ async function main() {
     await shot('10-chua-dang-nhap')
     cases++
 
+    // 10b. Trang báo hết lượt đăng: chỉ báo (không khoá Lưu), có "Kiểm tra lại"; tin cùng tiêu đề tài khoản đã đăng lên trang: chỉ báo.
+    await smoke(() => window.listingSmoke.state.precheckQueue.push(
+      { status: 'ok', checked: ['contact', 'address'], quota: 'tài khoản hết lượt "Tin miễn phí", lượt mới từ 20/12/2026' }))
+    await setState({ latestDraft: draftWithPhotos(3), history: [{ site: 'batdongsan', accountId: 21, campaignId: 9, posted: true, postedAt: '2026-12-01T03:00:00Z', link: null }] })
+    await open()
+    await page.getByRole('button', { name: 'Mở nháp' }).click()
+    await fillValidBds()
+    const quotaCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
+    await quotaCard.getByText('Batdongsan đang báo tài khoản hết lượt "Tin miễn phí", lượt mới từ 20/12/2026: tin chưa đăng được ngay, app thử lại mỗi ngày tới khi trang cho đăng.').waitFor()
+    await quotaCard.getByText('Tài khoản này đã đăng tin cùng tiêu đề lên Batdongsan ngày 01/12/2026.').waitFor()
+    assert.ok(!(await saveButton.isDisabled()), 'hết lượt / tin cùng tiêu đề: không chặn lưu')
+    await quotaCard.getByRole('button', { name: 'Kiểm tra lại' }).waitFor()
+    const historyCalls = await calls('history')
+    assert.ok(historyCalls.length >= 1 && historyCalls[historyCalls.length - 1].targets.some(t => t.site === 'batdongsan' && t.accountId === 21), JSON.stringify(historyCalls.slice(-1)))
+    await shot('10b-het-luot-tin-cung-tieu-de')
+    await setState({ history: [] })
+    cases++
+
     // 11. Ảnh trang không nhận (WebP với Batdongsan) chặn lưu; ô riêng của Mua Bán nhập ngay ở phần của trang (không cần bấm "Sửa riêng").
     await setState({ latestDraft: { id: 'draft-y', updatedAt: '2026-12-08T02:30:00.000Z', data: { kind: 'listing_post_form', version: 1, state: { draft: {
       version: 1, fields: {}, photos: [photo('p0', 'nha-1.png'), photo('p1', 'nha-2.png'), { ...photo('p2', 'so-do.webp'), mimeType: 'image/webp', sizeBytes: 120000 }]

@@ -445,14 +445,14 @@ function cafeland({ rent = false, ai = false, noStreet = false, loadError = fals
   const sale = [['1-2', 'Bán nhà riêng', '1'], ['1-1', 'Bán nhà phố dự án', '1'], ['1-5', 'Bán căn hộ chung cư', '1'], ['2-11', 'Bán đất', '2']]
   const lease = [['3-2', 'Cho thuê nhà riêng', '3'], ['3-5', 'Cho thuê căn hộ', '3'], ['3-6', 'Cho thuê văn phòng', '3'], ['3-15', 'Cho thuê phòng trọ', '3']]
   const cats = (rent ? lease : sale).map(([code, label, group]) => `<div class="cat" data-group="${group}"><input type="radio" name="listingCategory"
-    id="listingType-${code}" value="${code}" style="opacity:0;position:absolute"><label for="listingType-${code}">${label}</label></div>`).join('')
+    id="listingType-${code}" value="${code}" data-cat-id="${code.split('-')[0]}" data-type-id="${code.split('-')[1]}" style="opacity:0;position:absolute"><label for="listingType-${code}">${label}</label></div>`).join('')
   const opts = (pairs) => pairs.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')
   const nums = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [String(a + i), String(a + i)])
   return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng tin nhà đất | CafeLand</title><style>
 .cl-section{display:none}.cl-section.is-active-step{display:block}.d-none{display:none!important}
 .modal{display:none}.modal.show{display:block}#stepError{display:none}#stepError.is-visible{display:block}
 input,select,textarea,button{display:block;margin:2px}#locationManualStreetMount{display:none}</style></head><body>
-<form id="propertyForm" method="post" action="/tai-khoan/dang-tin/ban-mua">
+<form id="propertyForm" method="post" action="/tai-khoan/dang-tin/ban-mua" data-duplicate-content-check-url="/tai-khoan/dang-tin/kiem-tra-noi-dung-trung">
 <input type="hidden" name="purpose" value="${rent ? 'rent' : 'sale'}">
 <section class="cl-section is-active-step" data-step="0">
 ${rent ? '' : `<input type="radio" name="listingSaleCategory" id="saleCategory1" value="1" checked><label for="saleCategory1">Nhà bán</label>

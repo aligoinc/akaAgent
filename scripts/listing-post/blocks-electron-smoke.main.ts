@@ -35,6 +35,7 @@ let mode: { bds: { mode?: string; fee?: number; warn?: boolean; payTotal?: numbe
 let fakeState: Record<string, unknown> | null = null
 // Cafeland / Guland giả: form gửi đi (POST) được máy chủ giả ghi lại ở đây.
 let cfPosted: Record<string, string> | null = null
+let cfDupAsked: Array<Record<string, unknown>> = []
 let glPosted: Record<string, string> | null = null
 const glServer = { dupAsked: 0, uploads: 0, roadSearch: [] as string[] }
 // Mua Bán giả: tin tạo ở bước 1, dịch vụ chọn ở bước 2, số lần trang gửi tên đường mới, lượt hỏi còn Tin miễn phí.
@@ -95,6 +96,14 @@ app.whenReady().then(async () => {
         return html(FAKE.cafelandResult(cf.result || 'ok'))
       }
       if (url.pathname === '/tai-khoan/tin-dang.html') return html(FAKE.CAFELAND_MANAGE)
+      if (url.pathname === '/khu-vuc/tinh-thanh') {
+        return new Response(JSON.stringify({ data: [{ id: '1', name: 'Hà Nội' }, { id: '79', name: 'Hồ Chí Minh' }] }), { headers: { 'content-type': 'application/json' } })
+      }
+      if (request.method === 'POST' && url.pathname === '/tai-khoan/dang-tin/kiem-tra-noi-dung-trung') {
+        cfDupAsked.push(JSON.parse(await request.text()))
+        const matches = cf.dup ? [{ title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng', title_percent: 89.2 }] : []
+        return new Response(JSON.stringify({ matches }), { headers: { 'content-type': 'application/json' } })
+      }
       if (url.pathname === '/tai-khoan/dang-tin' || url.pathname === '/tai-khoan/dang-tin/cho-thue') {
         return html(cf.login ? FAKE.CAFELAND_LOGIN : FAKE.cafeland({ ...cf, rent: url.pathname.endsWith('/cho-thue') }))
       }
@@ -270,6 +279,7 @@ app.whenReady().then(async () => {
     glServer.roadSearch = []
     Object.assign(mbServer, { created: null, bought: null, paid: null, streetsAdded: 0, freeAsked: [] })
     fakeState = null
+    cfDupAsked = []
     // Ca đăng Nhà Tốt kết thúc ở nhatot.com nên trạng thái giả của chotot.com (sessionStorage) còn sót "submitted": mở trang của ca kiểm rồi xoá trước.
     await win.loadURL(PRECHECK_URL[site]).catch(() => undefined)
     await win.webContents.executeJavaScript(`sessionStorage.removeItem('fake')`).catch(() => undefined)
@@ -284,7 +294,7 @@ app.whenReady().then(async () => {
     const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
     const result = { precheck: true, ms: Date.now() - started, success: r.success, error: r.error, output: r.output,
       result: listingPrecheckResultOf(r.success ? r.output : null, r.success ? undefined : String(r.error || '')), values: Object.keys(values),
-      state: state ? JSON.parse(state) : fakeState, url: win.webContents.getURL(), asked: captcha.asked.slice(), posted: cfPosted || glPosted,
+      state: state ? JSON.parse(state) : fakeState, url: win.webContents.getURL(), asked: captcha.asked.slice(), posted: cfPosted || glPosted, cfDup: cfDupAsked.slice(),
       alo: { posted: !!mode.alo?.posted }, gl: { uploads: glServer.uploads, roadSearch: glServer.roadSearch.slice() },
       mb: { created: mbServer.created, streetsAdded: mbServer.streetsAdded,
         draft: site === 'muaban' ? await win.webContents.executeJavaScript(`localStorage.getItem('mbn_posting_classified')`).catch(() => 'ERR') : undefined } }
@@ -462,6 +472,9 @@ app.whenReady().then(async () => {
     await pre('preCfOk', 'cafeland', { bds: {}, nt: {}, cf: {} })
     await pre('preCfLogin', 'cafeland', { bds: {}, nt: {}, cf: { login: true } })
     await pre('preCfContact', 'cafeland', { bds: {}, nt: {}, cf: { contact: false } })
+    await pre('preCfDup', 'cafeland', { bds: {}, nt: {}, cf: { dup: true } })
+    await pre('preAloQuota', 'alonhadat', { bds: {}, nt: {}, alo: { quota: true } })
+    await pre('preMbQuota', 'muaban', { bds: {}, nt: {}, mb: { quota: true } }, {}, { landArea: '80' })
     await pre('preGlOk', 'guland', { bds: {}, nt: {}, gl: {} }, {}, { builtYears: '5' })
     await pre('preGlLogin', 'guland', { bds: {}, nt: {}, gl: { login: true } })
     await pre('preGlContact', 'guland', { bds: {}, nt: {}, gl: { contact: false } })

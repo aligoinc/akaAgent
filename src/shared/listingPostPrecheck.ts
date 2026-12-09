@@ -22,7 +22,8 @@ export const LISTING_PRECHECK_KEYS: Readonly<Record<ListingSite, readonly string
   batdongsan: ['demand', 'province', 'district', 'oldWard', 'newWard', 'street', 'project', 'address'],
   nhatot: ['category', 'want', 'province', 'district', 'ward', 'street'],
   alonhadat: ['province', 'district', 'oldWard', 'newWard', 'street', 'project', 'projectOther'],
-  cafeland: ['deal'],
+  // Tiêu đề / mô tả: Cafeland kiểm tin trùng (tương đồng từ 70% với tin cùng loại trong tỉnh), đổi thì kiểm lại.
+  cafeland: ['deal', 'category', 'province', 'title', 'description'],
   guland: ['deal', 'category', 'province', 'district', 'oldWard', 'ward', 'street'],
   muaban: ['deal', 'category', 'province', 'district', 'oldWard', 'street']
 }
@@ -36,9 +37,14 @@ export interface ListingPrecheckRequest {
   poster?: string | null
 }
 
+export type ListingPrecheckCheck = 'contact' | 'address' | 'duplicate'
+
 export type ListingPrecheckResult =
-  | { status: 'ok'; checked: Array<'contact' | 'address'> }
+  /** quota = câu trang báo tài khoản hết lượt đăng (Mua Bán hết "Tin miễn phí", Alonhadat chưa chứng thực): không chặn lưu, chỉ báo. */
+  | { status: 'ok'; checked: ListingPrecheckCheck[]; quota?: string }
   | { status: 'contact_missing' }
+  /** Trang báo tiêu đề / mô tả tương đồng với tin khác (Cafeland: từ 70%, tin cùng loại trong tỉnh). */
+  | { status: 'duplicate'; matches: Array<{ title: string; percent: number }> }
   /** field = khoá ô của trang; options = tên trong danh sách của trang (cho khách chọn). street = trang bắt buộc chọn đường trong danh sách. */
   | { status: 'address_not_found'; field: string; value: string; options: string[]; street?: boolean }
   /** Không kiểm được, không chặn lưu. */
@@ -68,8 +74,17 @@ const strings = (value: unknown): string[] => Array.isArray(value)
 export function listingPrecheckResultOf(output: Record<string, unknown> | null, error?: string): ListingPrecheckResult {
   if (!output) return { status: 'unchecked', reason: 'error', ...(error ? { message: error.slice(0, 200) } : {}) }
   if (output.ok === true) {
-    const checked = Array.isArray(output.checked) ? output.checked.filter((item): item is 'contact' | 'address' => item === 'contact' || item === 'address') : []
-    return { status: 'ok', checked }
+    const checked = Array.isArray(output.checked)
+      ? output.checked.filter((item): item is ListingPrecheckCheck => item === 'contact' || item === 'address' || item === 'duplicate') : []
+    const quota = str(output.quota).slice(0, 200)
+    return quota ? { status: 'ok', checked, quota } : { status: 'ok', checked }
+  }
+  if (Array.isArray(output.duplicate) && output.duplicate.length) {
+    const matches = output.duplicate.slice(0, 5).map(item => {
+      const row = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+      return { title: str(row.title).slice(0, 150), percent: Math.round(Number(row.percent) || 0) }
+    })
+    return { status: 'duplicate', matches }
   }
   if (output.loginRequired === true) return { status: 'unchecked', reason: 'login' }
   if (output.challenge === true) return { status: 'unchecked', reason: 'challenge' }
@@ -95,6 +110,12 @@ export function listingPrecheckIssues(site: ListingSite, result: ListingPrecheck
     return [{ site, field: 'precheck.contact', listingField: null, code: 'site_check', message:
       `Tài khoản ${name} chưa có tên hoặc số điện thoại liên hệ. Cập nhật thông tin cá nhân trên ${name} trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".` }]
   }
+  if (result.status === 'duplicate') {
+    const top = [...result.matches].sort((a, b) => b.percent - a.percent)[0]
+    return [{ site, field: 'title', listingField: 'title', code: 'site_check', message: top && top.title
+      ? `${name} không nhận tin có tiêu đề giống tin khác từ 70%: tin "${top.title}" giống ${top.percent}%. Sửa tiêu đề hoặc mô tả của tin.`
+      : `${name} không nhận tin có tiêu đề giống tin khác từ 70%. Sửa tiêu đề hoặc mô tả của tin.` }]
+  }
   if (result.status === 'address_not_found') {
     const label = fieldLabel(result.field)
     const message = result.street
@@ -111,7 +132,9 @@ export function listingPrecheckNote(site: ListingSite, state: { checking: boolea
   if (state.checking) return `Đang kiểm tra tin trên ${name}…`
   const result = state.result
   if (!result) return null
-  if (result.status === 'ok') return `Đã kiểm tra trên ${name}.`
+  if (result.status === 'ok') {
+    return result.quota ? `${name} đang báo ${result.quota}: tin chưa đăng được ngay, app thử lại mỗi ngày tới khi trang cho đăng.` : `Đã kiểm tra trên ${name}.`
+  }
   if (result.status !== 'unchecked') return null
   if (result.reason === 'login') return `Tài khoản chưa đăng nhập ${name}. Đăng nhập trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".`
   if (result.reason === 'challenge') return `${name} đang đòi xác minh. Mở tab Trình duyệt của tài khoản để kiểm tra rồi bấm "Kiểm tra lại".`

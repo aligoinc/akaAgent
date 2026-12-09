@@ -64,12 +64,14 @@ interface Props {
   disabled?: boolean
   /** Kết quả kiểm trên trang lúc soạn tin (không có khi chỉ xem). */
   precheck?: ListingPrecheckState
+  /** Tin cùng tiêu đề tài khoản đã đăng / đang chờ đăng lên trang (chỉ báo). */
+  historyNote?: string | null
   onRecheck?: () => void
   onOverride: (key: string, value: string | number | null) => void
   onSettings: (patch: Partial<ListingSiteSettings>) => void
 }
 
-export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, precheck, onRecheck, onOverride, onSettings }: Props) {
+export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, precheck, historyNote, onRecheck, onOverride, onSettings }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [feeText, setFeeText] = useState(settings.maxFeeVnd === null ? '' : formatVnd(settings.maxFeeVnd))
@@ -86,7 +88,9 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
   // Địa chỉ của tin không có trong danh sách của trang: cho chọn ngay trong danh sách trang trả về.
   const siteList = precheck?.result?.status === 'address_not_found' && precheck.result.options.length ? precheck.result : null
   const precheckNote = precheck ? listingPrecheckNote(site, precheck) : null
-  const canRecheck = !!precheck?.key && !precheck.checking && !!precheck.result && precheck.result.status !== 'ok'
+  // Đã kiểm mà trang báo hết lượt đăng: không phải "kiểm xong" (khách có thể mua thêm lượt rồi kiểm lại).
+  const precheckOk = precheck?.result?.status === 'ok' && !precheck.result.quota
+  const canRecheck = !!precheck?.key && !precheck.checking && !!precheck.result && !precheckOk
   const rowKeys = new Set(rows.map(item => item.key))
   const otherIssues = issues.filter(issue => !rowKeys.has(issue.field))
 
@@ -117,9 +121,15 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
       </div>
 
       {precheckNote ? (
-        <div className={`listing-site-precheck${precheck?.result?.status === 'ok' ? ' is-ok' : ''}`}>
-          {precheck?.checking ? <Loader2 size={13} className="spin" /> : precheck?.result?.status === 'ok' ? <CheckCircle2 size={13} /> : <CircleAlert size={13} />}
+        <div className={`listing-site-precheck${precheckOk ? ' is-ok' : ''}`}>
+          {precheck?.checking ? <Loader2 size={13} className="spin" /> : precheckOk ? <CheckCircle2 size={13} /> : <CircleAlert size={13} />}
           <span>{precheckNote}</span>
+        </div>
+      ) : null}
+      {historyNote ? (
+        <div className="listing-site-precheck">
+          <CircleAlert size={13} />
+          <span>{historyNote}</span>
         </div>
       ) : null}
       {canRecheck && onRecheck && !disabled ? (

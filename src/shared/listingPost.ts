@@ -416,6 +416,10 @@ export interface ListingSiteField {
   allowCustom?: boolean
   /** Trang cấm SĐT trong ô này. 'strict': luật của Alonhadat (bỏ mọi ký tự khác chữ / số, thấy "0" + 9 chữ số liền là SĐT). */
   noPhone?: boolean | 'strict'
+  /** Trang cấm đường dẫn / link trong ô này (Guland: "http://", "www.", hay tên miền .com / .vn…). */
+  noLink?: boolean
+  /** number: chỉ nhận số nguyên (Guland "Thời gian đã xây" chỉ nhận 1–50 năm, số nguyên). */
+  integer?: boolean
   /** Ô giá của trang chỉ nhận tổng giá: giá mỗi m² nhân diện tích; thoả thuận thì để trống. */
   priceAsTotal?: boolean
   /** Giá theo m² cần diện tích: tin có giá theo m² mà thiếu diện tích thì báo thiếu (không để trống thành giá thỏa thuận). */
@@ -801,7 +805,8 @@ export const GULAND_SPEC: ListingSiteSpec = {
     { key: 'length', label: 'Chiều dài (m)', from: 'length', type: 'number', min: 0.1, when: GL_LAND_SECTION },
     { key: 'buildArea', label: 'Diện tích xây dựng (m², để trống = bằng diện tích)', from: null, type: 'number', min: 1, when: GL_BUILD_SECTION },
     { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', required: true, min: 1, max: 200, when: GL_BUILD_SECTION },
-    { key: 'builtYears', label: 'Thời gian đã xây (năm)', from: null, type: 'number', required: true, min: 0, max: 200, when: GL_BUILD_SECTION },
+    // Trang chỉ nhận số nguyên 1–50 (code trang 09/12/2026: /^\d+$/, 1 ≤ năm ≤ 50).
+    { key: 'builtYears', label: 'Thời gian đã xây (năm)', from: null, type: 'number', required: true, min: 1, max: 50, integer: true, when: GL_BUILD_SECTION },
     { key: 'constructionType', label: 'Loại công trình (để trống = trang tự chọn theo số tầng)', from: null, type: 'select',
       when: { field: 'propertyType', in: GL_HOUSE }, options: [
         { value: 'Nhà đơn giản / Nhà ở xã hội', code: 'cap4-don-gian', from: [] },
@@ -845,7 +850,8 @@ export const GULAND_SPEC: ListingSiteSpec = {
     ] },
     { key: 'priceSale', label: 'Tổng giá bán', from: 'price', type: 'number', required: true, min: 100_000_000, priceAsTotal: true, when: SELL_ONLY },
     { key: 'priceRent', label: 'Giá thuê theo tháng', from: 'price', type: 'number', required: true, min: 1000, priceAsTotal: true, when: RENT_ONLY },
-    { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, min: 30 },
+    // Trang không nhận tiêu đề có link (code trang 09/12/2026, titleContainsLink).
+    { key: 'title', label: 'Tiêu đề', from: 'title', type: 'text', required: true, min: 30, noLink: true },
     { key: 'description', label: 'Mô tả', from: 'description', type: 'longtext', required: true, min: 60 }
   ]
 }
@@ -1090,7 +1096,7 @@ export function resolveListingSiteValues(draft: ListingDraft, spec: ListingSiteS
 // Bộ kiểm (chốt cuối trước khi lưu; AI báo "đủ" nhầm thì vẫn bị chặn ở đây)
 
 export type ListingIssueCode =
-  | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'not_in_options' | 'has_phone'
+  | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'not_in_options' | 'has_phone' | 'has_link'
   | 'too_few_photos' | 'too_many_photos' | 'photo_format' | 'photo_too_large' | 'photos_too_large' | 'setting_missing' | 'site_check'
 
 export interface ListingIssue {
@@ -1170,6 +1176,12 @@ export function listingPhotoIssues(photos: readonly ListingPhoto[], spec: Listin
  * Số của ô trang (tin gốc hoặc khách gõ ở phần của trang): chuỗi đọc theo cách viết của người Việt ("1.200" = 1200, "62,5"), ô giá đọc
  * như tiền ("8,5 tỷ", "15 triệu"). Không đọc được thì null.
  */
+/** Có đường dẫn / link không: đúng luật titleContainsLink của Guland (http(s)://, "www.", tên miền .com / .vn / .net…). */
+export function textHasLink(text: string): boolean {
+  if (/https?:\/\//i.test(text) || /www\./i.test(text)) return true
+  return /\b[a-z0-9][-a-z0-9]*\.(?:com|vn|net|org|io|me|link|xyz|info|biz|online|site|shop|store|app|top|asia|pro|tv|cc|co)(?:\/[^\s]*)?/i.test(text)
+}
+
 export function listingSiteNumber(field: Pick<ListingSiteField, 'from' | 'priceAsTotal'>, value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   return field.from === 'price' || field.priceAsTotal ? parseVietnameseMoney(value) : parseVietnameseNumber(value)
@@ -1221,9 +1233,10 @@ export function validateListingForSite(
       if (field.min !== undefined && length < field.min) add(field.key, field.from, 'too_short', `${field.label} cho ${name} có ${length} ký tự, trang cần ít nhất ${field.min}.`)
       if (field.max !== undefined && length > field.max) add(field.key, field.from, 'too_long', `${field.label} cho ${name} dài ${length} ký tự, trang cho tối đa ${field.max}.`)
       if (field.noPhone && (field.noPhone === 'strict' ? textHasPhoneStrict(String(value)) : textHasPhoneNumber(String(value)))) add(field.key, field.from, 'has_phone', `${name} không cho ghi số điện thoại ở ${field.label.toLowerCase()}.`)
+      if (field.noLink && textHasLink(String(value))) add(field.key, field.from, 'has_link', `${name} không cho ghi đường dẫn hoặc link ở ${field.label.toLowerCase()}.`)
     } else if (field.type === 'number') {
       const n = listingSiteNumber(field, value)
-      if (n === null || (field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) {
+      if (n === null || (field.integer && !Number.isInteger(n)) || (field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) {
         add(field.key, field.from, 'out_of_range', `${field.label} cho ${name} không hợp lệ.`)
       }
     } else if (item.origin === 'override' && !field.allowCustom && !(field.options || []).some(option => option.value === String(value))) {
@@ -1608,7 +1621,7 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
 // Kênh IPC của form Đăng tin BĐS và ngữ cảnh gửi AI
 
 export const LISTING_POST_IPC = 'listing-post:call'
-export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'precheck'] as const
+export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'precheck', 'history'] as const
 export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
 export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
 
@@ -1675,6 +1688,38 @@ export interface ListingMemberReview {
   link: string | null
   reason: string | null
   checkedAt: string | null
+}
+
+/** Tin cùng tiêu đề tài khoản đã đăng / đang chờ đăng lên trang (form báo, không chặn lưu). */
+export interface ListingHistoryRequest {
+  title: string
+  targets: Array<{ site: ListingSite; accountId: number }>
+  /** Nhóm đang sửa: không tính chính nó. */
+  excludeGroupId?: string | null
+}
+
+export interface ListingHistoryItem {
+  site: ListingSite
+  accountId: number
+  campaignId: number
+  /** true = trang đã có tin (theo dõi Quản lý tin); false = chiến dịch đang chờ đăng. */
+  posted: boolean
+  postedAt: string | null
+  link: string | null
+}
+
+/** Câu báo ở phần của trang (không chặn lưu). */
+export function listingHistoryNote(site: ListingSite, items: readonly ListingHistoryItem[]): string | null {
+  const mine = items.filter(item => item.site === site)
+  if (!mine.length) return null
+  const name = LISTING_SITE_LABELS[site]
+  const posted = mine.filter(item => item.posted).sort((a, b) => String(b.postedAt || '').localeCompare(String(a.postedAt || '')))[0]
+  if (posted) {
+    const at = posted.postedAt ? new Date(posted.postedAt) : null
+    const day = at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+    return `Tài khoản này đã đăng tin cùng tiêu đề lên ${name}${day ? ` ngày ${day}` : ''}.`
+  }
+  return `Tài khoản này đã có chiến dịch đăng tin cùng tiêu đề lên ${name} đang chờ đăng.`
 }
 
 export interface ListingGroupInfo {
