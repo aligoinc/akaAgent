@@ -29,7 +29,7 @@ type CfMode = { login?: boolean; ai?: boolean; noStreet?: boolean; loadError?: b
 type GlMode = { login?: boolean; contact?: boolean; loadError?: boolean; noRoad?: boolean; dup?: boolean; photoFail?: boolean; result?: 'ok' | 'reject' }
 type MbMode = { login?: boolean; contact?: boolean; restore?: boolean; loadError?: boolean; noStreet?: boolean; photoFail?: boolean; quota?: boolean;
   step1?: 'reject'; step2?: 'noFree'; freePrice?: number; result?: 'ok' | 'reject' | 'pay'; v1?: boolean }
-let mode: { bds: { mode?: string; fee?: number; warn?: boolean; payTotal?: number }; nt: { mode?: string; pkgPrice?: number; confirmTotal?: number };
+let mode: { bds: { mode?: string; fee?: number; warn?: boolean; payTotal?: number; noLegal?: boolean; slowDistricts?: boolean }; nt: { mode?: string; pkgPrice?: number; confirmTotal?: number; lostClicks?: number };
   alo?: AloMode; cf?: CfMode; gl?: GlMode; mb?: MbMode } = { bds: {}, nt: {} }
 // Trang giả chuyển sang tên miền khác (Nhà Tốt: chotot.com → nhatot.com) thì ghi các ô lên đây (POST /__fake-state).
 let fakeState: Record<string, unknown> | null = null
@@ -298,6 +298,10 @@ app.whenReady().then(async () => {
     if (process.env.SMOKE_ONLY !== 'pre') {
     mode = { bds: { mode: 'normal', fee: 0 }, nt: {} }
     await runCase('bdsPosted', 'batdongsan')
+    mode = { bds: { mode: 'normal', fee: 0, noLegal: true }, nt: {} }
+    await runCase('bdsNoLegal', 'batdongsan')
+    mode = { bds: { mode: 'normal', fee: 0, slowDistricts: true }, nt: {} }
+    await runCase('bdsSlowList', 'batdongsan')
     mode = { bds: { mode: 'normal', fee: 0, warn: true }, nt: {} }
     await runCase('bdsWarn', 'batdongsan')
     mode = { bds: { mode: 'normal', fee: 0, payTotal: 30000 }, nt: {} }
@@ -310,6 +314,8 @@ app.whenReady().then(async () => {
     await runCase('ntPosted', 'nhatot')
     mode = { bds: {}, nt: { mode: 'prefill' } }
     await runCase('ntPrefill', 'nhatot')
+    mode = { bds: {}, nt: { mode: 'normal', lostClicks: 1 } }
+    await runCase('ntLostClick', 'nhatot')
     mode = { bds: {}, nt: { mode: 'normal', confirmTotal: 15000 } }
     await runCase('ntFee', 'nhatot')
     mode = { bds: {}, nt: {}, alo: {} }

@@ -11,6 +11,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { startCluster } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 const V = require('../build-v740-sql.cjs')
+const W = require('../build-v742-sql.cjs')
 
 const ROOT = path.resolve(__dirname, '../..')
 const read = name => fs.readFileSync(path.join(ROOT, 'migrations', `${name}.sql`), 'utf8')
@@ -31,7 +32,7 @@ CREATE TABLE public.auto_account_groups (id bigint PRIMARY KEY, settings jsonb);
 CREATE TABLE public.org_organization_product (organization_id bigint, product_id int, is_deleted boolean, max_sends_per_day int, package_type text,
   expiration_date timestamptz);
 CREATE TABLE public.auto_blocks (id bigserial PRIMARY KEY, name text UNIQUE NOT NULL, description text, icon text, category text, kind text, code text,
-  config_schema jsonb, output_schema jsonb, default_config jsonb, is_builtin boolean);
+  config_schema jsonb, output_schema jsonb, default_config jsonb, is_builtin boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
 CREATE TABLE public.auto_status (id bigserial PRIMARY KEY, code text, component_type text);
 INSERT INTO public.auto_status (code, component_type) VALUES ('campaign_detail_success', 'campaign_detail'), ('campaign_detail_failed', 'campaign_detail');
 CREATE TABLE public.auto_error (id bigserial PRIMARY KEY, error_type text, error_name text, error_desc text, error_code text UNIQUE NOT NULL,
@@ -44,6 +45,9 @@ CREATE TABLE public.auto_outcome_policies (id bigserial PRIMARY KEY, error_code 
   target_streak_effect text, streak_threshold int, target_effect text, remaining_steps text, lock_action_codes text[], lock_mode text, lock_minutes int,
   run_effect text, pace_mode text, campaign_effect text, account_effect text, login_effect text, description text, source text);
 CREATE TABLE public.auto_account_action_status (id bigserial PRIMARY KEY, account_id bigint, action_code text, disabled_error_code text);
+-- Chỉ để dịch thân claim khi bật check_function_bodies (biến %ROWTYPE); cột không dùng trong bài này.
+CREATE TABLE IF NOT EXISTS public.auto_engine_leases (account_id bigint, lease_token uuid);
+CREATE TABLE IF NOT EXISTS public.auto_campaign_input_data (id bigint PRIMARY KEY, campaign_id bigint, status text);
 -- Hai hàm số của engine: nguyên văn V495.
 CREATE FUNCTION public.aka_agent_engine_number(p_value jsonb) RETURNS numeric
 LANGUAGE sql IMMUTABLE SET search_path = '' AS $f$
@@ -78,6 +82,8 @@ async function main() {
     await db.query('SET check_function_bodies = off')
     await db.query(V.LIVE.claim)
     await db.query(V.LIVE.limit)
+    // Bật lại kiểm thân hàm như production: V740 phải dịch được (lỗi cú pháp PL/pgSQL chỉ lộ ra khi bật).
+    await db.query('SET check_function_bodies = on')
   }
   const setting = async value => db.query(`UPDATE public.auto_system_settings SET value = $1 WHERE key = 'web_post.campaigns'`, [value])
   const enabled = async org => (await one('SELECT public.aka_agent_web_post_org_enabled($1) AS v', [org])).v
@@ -204,6 +210,24 @@ async function main() {
     await rejects(V.ROLLBACK_SQL, /không phải bản V740/, 'gỡ hai lần')
     await db.query(V.SQL)
     eq(await md5Of(CLAIM_SIG), V.NEXT_MD5.claim, 'apply lại sau khi gỡ')
+
+    // 6. V742 (sửa code block sau khi thử bằng app thật): dựng trên đúng file V740 đã apply (code block bản cũ), apply / chạy lại / gỡ.
+    const blockMd5 = async () => Object.fromEntries((await db.query(`SELECT name, md5(code) AS m FROM public.auto_blocks WHERE name LIKE '[engine] web\\_post\\_%'`)).rows
+      .map(r => [r.name, r.m]))
+    await db.query(V.ROLLBACK_SQL)
+    await db.query(read('migration_v740_listing_post_runner'))
+    eq(await blockMd5(), W.APPLIED, 'file V740: code block đúng md5 đã apply')
+    await db.query(W.SQL)
+    const after = await blockMd5()
+    for (const block of W.CHANGED) eq(after[block.name], block.to, `V742: ${block.name} sang code mới`)
+    for (const [name, m] of Object.entries(W.APPLIED)) if (!W.CHANGED.some(b => b.name === name)) eq(after[name], m, `V742: ${name} giữ nguyên`)
+    for (const block of V.BLOCKS) eq(after[block.name], block.md5, `V742: ${block.name} trùng bộ sinh hiện tại`)
+    await rejects(W.SQL, /khác bản V740 đã đọc/, 'V742 chạy lại')
+    await db.query(W.ROLLBACK_SQL)
+    eq(await blockMd5(), W.APPLIED, 'gỡ V742: code block về bản V740')
+    await rejects(W.ROLLBACK_SQL, /khác bản V742/, 'gỡ V742 hai lần')
+    await db.query(W.SQL)
+    eq(await blockMd5(), Object.fromEntries(V.BLOCKS.map(b => [b.name, b.md5])), 'apply V742 lại sau khi gỡ')
     console.log(`listing-post v740: ${checks} kiểm tra đạt`)
   } finally {
     await db.end().catch(() => undefined)

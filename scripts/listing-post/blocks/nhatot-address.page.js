@@ -14,10 +14,21 @@ if (!w) return { layoutChanged: true, field: 'want' };
 if (!chipActive(w)) { pointerClick(w); await delay(800); }
 const box = await waitFor(() => Array.from(document.querySelectorAll('textarea[placeholder="Chọn địa chỉ"]')).find(visible), 5000);
 if (!box) return { layoutChanged: true, field: 'address' };
-box.scrollIntoView({ block: 'center' });
-box.click();
-box.focus();
-if (!await waitFor(() => addressModal(), 5000)) return { layoutChanged: true, field: 'address_modal' };
+// Bấm ô mở hộp "Chọn địa chỉ" (hoặc thẳng danh sách từng cấp khi trang nhớ địa chỉ lần trước). Cú bấm lúc trang còn dựng lại sau khi đổi loại BĐS
+// có thể mất (app thật 09/12/2026: tin đất báo không mở được hộp, chạy tay lại thì mở): chưa thấy hộp thì bấm lại, tối đa 3 lần.
+function openStepDrawer() {
+  return Array.from(document.querySelectorAll('[data-clad="Drawer"]')).find(d => visible(d) && d.querySelector('[data-clad="List Item"]')
+    && /^chon (tinh|quan|phuong)/.test(fold(String(d.innerText || '').split('\n')[0]))) || null;
+}
+let opened = null;
+for (let attempt = 0; attempt < 3 && !opened; attempt++) {
+  const target = Array.from(document.querySelectorAll('textarea[placeholder="Chọn địa chỉ"]')).find(visible) || box;
+  target.scrollIntoView({ block: 'center' });
+  target.click();
+  target.focus();
+  opened = await waitFor(() => addressModal() || openStepDrawer(), attempt === 0 ? 3000 : 4000);
+}
+if (!opened) return { layoutChanged: true, field: 'address_modal' };
 // Mỗi ô mở một danh sách con [data-clad="List Item"]; chọn xong trang dựng lại ô nên tìm lại ô theo nhãn ở mỗi bước. Hộp đã tự điền tỉnh / quận
 // của lần trước thì ô còn lại mở danh sách thả xuống `ul#search-input-listbox li[role="menuitem"]` (trang thật 09/12/2026): nhận cả hai kiểu.
 function levelItems(input) {

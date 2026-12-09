@@ -5,7 +5,7 @@ BEGIN;
 SET LOCAL lock_timeout = '3s';
 DO $pre$
 BEGIN
-  IF md5(pg_get_functiondef('public.aka_agent_engine_claim_target_v1(jsonb)'::regprocedure)) IS DISTINCT FROM '51b68737a08785f36b363fa148c0744c'
+  IF md5(pg_get_functiondef('public.aka_agent_engine_claim_target_v1(jsonb)'::regprocedure)) IS DISTINCT FROM '21a050de2ce76b9763191a03ec559dab'
      OR md5(pg_get_functiondef('public.aka_agent_engine_action_limit(bigint,bigint,text)'::regprocedure)) IS DISTINCT FROM '199996f4e55e0da2fa1718ff0ba6c702' THEN
     RAISE EXCEPTION 'Gỡ V740: thân claim / hạn mức không phải bản V740 (migration sau đã thay), gỡ migration đó trước';
   END IF;

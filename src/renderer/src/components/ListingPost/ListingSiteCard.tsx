@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, CircleAlert, Loader2, Pencil, RefreshCw, RotateCcw } from 'lucide-react'
 import {
-  LISTING_SITE_LABELS, formatVnd, listingWhenMatches, parseVietnameseMoney, resolveListingSiteValues,
+  LISTING_SITE_LABELS, formatVnd, listingSiteNumber, listingWhenMatches, parseVietnameseMoney, resolveListingSiteValues,
   type ListingDraft, type ListingIssue, type ListingSite, type ListingSiteField, type ListingSiteOverrides,
   type ListingSiteSettings, type ListingSiteSpec
 } from '../../../../shared/listingPost'
@@ -98,7 +98,8 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
     const text = editText.trim()
     setEditing(null)
     if (!text) return
-    onOverride(field.key, field.type === 'number' ? (Number(text.replace(',', '.')) || text) : text)
+    // Số theo cách viết của người Việt ("1.200" = 1200, giá "8,5 tỷ"); không đọc được thì giữ chữ để bộ kiểm báo.
+    onOverride(field.key, field.type === 'number' ? (listingSiteNumber(field, text) ?? text) : text)
   }
 
   return (

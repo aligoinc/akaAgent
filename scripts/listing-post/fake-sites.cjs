@@ -13,7 +13,9 @@ const fold = v => String(v || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,
 
 // Sau bước 3 (đăng thật 09/12/2026): warn = hộp "Tin đăng cần chỉnh sửa" (bấm "Không, tiếp tục"), rồi bước Thanh toán ngay trong trang
 // (payTotal = tổng tiền, khuyến mãi tin thường là 0 đ), bấm Thanh toán thì hiện "Kết quả giao dịch | Tin đăng đã được ghi nhận | Mã tin".
-function batdongsan({ mode = 'normal', fee = 0, warn = false, payTotal = 0 } = {}) {
+// noLegal: loại BĐS không có ô "Pháp lý" (thuê văn phòng, phòng trọ: trang thật 09/12/2026).
+// slowDistricts: danh sách quận chỉ có đủ 1,5 giây sau khi chọn tỉnh (trang thật 09/12/2026: lần đầu báo không có "Quận Cầu Giấy").
+function batdongsan({ mode = 'normal', fee = 0, warn = false, payTotal = 0, noLegal = false, slowDistricts = false } = {}) {
   if (mode === 'login') {
     return `<!doctype html><html><head><meta charset="utf-8"><title>Đăng nhập</title></head><body><form><input name="u"><input type="password" name="p"></form></body></html>`
   }
@@ -42,7 +44,7 @@ function batdongsan({ mode = 'normal', fee = 0, warn = false, payTotal = 0 } = {
   <input id="lcp-price-input" placeholder="Nhập giá">
   <div class="dd" data-key="unit" data-tracking="click-choose-currency" data-items="1:VND|2:Giá / m²|0:Thoả thuận"></div>
   <div id="more" class="hidden">
-    <div id="lcp-legality-input" class="dd" data-key="legal" data-items="Sổ đỏ/ Sổ hồng|Hợp đồng mua bán|Đang chờ sổ"></div>
+    ${noLegal ? '' : '<div id="lcp-legality-input" class="dd" data-key="legal" data-items="Sổ đỏ/ Sổ hồng|Hợp đồng mua bán|Đang chờ sổ"></div>'}
     <div id="lcp-furniture-input" class="dd" data-key="furniture" data-items="Đầy đủ|Cơ bản|Không nội thất"></div>
     <div id="lcp-bedroom-input" class="counter" data-key="bedrooms"></div>
     <div id="lcp-bathroom-input" class="counter" data-key="bathrooms"></div>
@@ -58,7 +60,7 @@ function batdongsan({ mode = 'normal', fee = 0, warn = false, payTotal = 0 } = {
 </div>
 <template id="t2"><div id="step2">
   <div>Bước 2. Hình ảnh &amp; video</div>
-  <input type="file" accept=".png, .jpg, .jpeg, .jpe, .gif" multiple id="files">
+  <input type="file" style="display:none" accept=".png, .jpg, .jpeg, .jpe, .gif" multiple id="files">
   <span id="count">(0/25)</span><div id="toast"></div><div id="err2"></div>
   <button data-tracking-label="product_type=normal_listing" id="next2">Tiếp tục</button>
 </div></template>
@@ -102,6 +104,12 @@ document.querySelectorAll('.dd').forEach(box => {
   }));
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.dropdown-menu.show').forEach(m => m.classList.remove('show')); });
+if (${slowDistricts ? 'true' : 'false'}) {
+  const dmenu = $('#lcp-district-input .dropdown-menu');
+  const late = Array.from(dmenu.querySelectorAll('[data-rr-ui-dropdown-item]')).find(el => el.textContent.includes('Quận 7'));
+  late.remove();
+  $('#lcp-city-input').addEventListener('change', () => setTimeout(() => dmenu.appendChild(late), 1500));
+}
 document.querySelectorAll('.counter').forEach(box => {
   box.innerHTML = '<p>' + box.dataset.key + '</p><div><button type="button"><div class="hui-svgicon hui-svgicon--minus-large-o"></div></button>' +
     '<p class="text-center">0</p><button type="button"><div class="hui-svgicon hui-svgicon--plus-2-o"></div></button></div>';
@@ -183,7 +191,8 @@ document.querySelector('[data-tracking-id="click_continue"]').addEventListener('
 </script></body></html>`
 }
 
-function nhatot({ mode = 'normal' } = {}) {
+// lostClicks: ô địa chỉ bỏ qua N cú bấm đầu và không mở khi chỉ được focus (như trang thật: cú bấm lúc trang đang dựng lại sau khi đổi loại BĐS bị mất).
+function nhatot({ mode = 'normal', lostClicks = 0 } = {}) {
   const pre = mode === 'prefill' ? { province: 'Tp Hồ Chí Minh', district: 'Quận 1', ward: 'Phường Bến Nghé' }
     : mode === 'stepdrawer' ? { province: 'Tp Hồ Chí Minh', district: 'Quận 7', ward: 'Phường Tân Phong' } : {}
   const field = (label, opts = {}) => `<div data-clad="Input"><div><${opts.textarea ? 'textarea' : 'input'} ${opts.readonly ? 'readonly' : ''} data-label="${label}"
@@ -216,7 +225,7 @@ ${field('Tình trạng nội thất', { readonly: true, list: 'Nội thất cao 
 ${field('Diện tích đất', { required: true })}${field('Diện tích sử dụng')}${field('Chiều ngang')}${field('Chiều dài')}${field('Tổng số tầng')}
 ${field('Tiêu đề tin đăng', { required: true })}${field('Giá bán', { required: true })}${field('Mô tả chi tiết', { required: true, textarea: true })}
 <div>Bạn là</div><button data-clad="Chip" class="chip poster">Cá nhân</button><button data-clad="Chip" class="chip poster">Môi giới</button>
-<div id="media"><input type="file" accept="video/*,image/*" multiple id="files"></div>
+<div id="media"><input type="file" style="display:none" accept="video/*,image/*" multiple id="files"></div>
 <div id="err"></div>
 <button type="button">Xem trước</button><button type="button">Lưu nháp</button><button type="submit" id="submit">Đăng tin</button>
 <script>
@@ -228,7 +237,9 @@ document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () =
 }));
 const addr = $('#addr');
 const openDrawer = () => $('#drawer').classList.remove('hidden');
-addr.addEventListener('click', openDrawer); addr.addEventListener('focus', openDrawer);
+let lost = ${Number(lostClicks)};
+addr.addEventListener('click', () => { if (lost > 0) { lost--; S.lostClicks = (S.lostClicks || 0) + 1; save(); return; } openDrawer(); });
+if (!${Number(lostClicks)}) addr.addEventListener('focus', openDrawer);
 // Danh sách địa chỉ: chỉ mở khi ô trống (như trang thật); nút x xoá ô.
 const LEVELS = { 'Tỉnh, thành phố': 'Tp Hồ Chí Minh|Hà Nội', 'Quận, huyện, thị xã': 'Quận 1|Quận 7', 'Phường, xã, thị trấn': 'Phường Bến Nghé|Phường Tân Phong|Phường Tân Hưng' };
 // mode 'stepdrawer' theo trang thật 09/12/2026 khi hộp nhớ địa chỉ lần trước: xoá một cấp thì xoá luôn các cấp dưới; mở một cấp thì hộp "Chọn địa chỉ"
@@ -365,7 +376,7 @@ input,textarea,select{display:block;margin:2px}</style></head><body>
 <input type="text" id="duongrong" name="duongrong">
 <select id="phaply" name="phaply"><option value="0">Chọn</option><option value="1">Sổ đỏ/ Sổ hồng</option><option value="2">Giấy tờ hợp lệ</option></select>
 <input type="text" id="solau" name="solau"><input type="text" id="sophongngu" name="sophongngu">
-<input type="file" id="img" name="img" class="inputimage" multiple accept="image/png, image/gif, image/jpeg, image/jpg"><div class="lst-upload-image"></div>
+<input type="file" style="display:none" id="img" name="img" class="inputimage" multiple accept="image/png, image/gif, image/jpeg, image/jpg"><div class="lst-upload-image"></div>
 <input type="radio" id="htd_tin_thuong" name="hinhthucdang" class="hinhthucdang" value="0" checked><input type="radio" id="htd_vip_ngay" name="hinhthucdang" class="hinhthucdang" value="1">
 <div class="dvagree"><input type="checkbox" id="agree"></div>
 <div class="row"><img class="captchagenerator" src="/CaptchaGenerator.ashx?t=1"><input type="text" id="captcha" name="captcha" class="captcha" maxlength="7"></div>
@@ -476,7 +487,7 @@ ${rent ? '' : `<input type="radio" name="listingSaleCategory" id="saleCategory1"
 <select id="listingPackageWeeks" name="listing_package_weeks"><option value="1">1 tuần</option><option value="2" selected>2 tuần</option></select>
 <input type="hidden" name="listing_package_id" value="standard"><input type="hidden" name="listing_package_total" value="66000"></section>
 </form>
-<input type="file" id="imageInput" multiple accept="image/*">
+<input type="file" style="display:none" id="imageInput" multiple accept="image/*">
 <div id="stepError"><span></span></div><button type="button" id="nextStepBtn">Tiếp tục</button>
 <div class="modal" id="aiEntryModal"><button type="button" id="chooseManualBtn">Tự nhập</button></div>
 <div class="modal" id="locationModal"><strong id="locationModalCurrent"></strong>
@@ -698,7 +709,7 @@ function guland({ loadError = false, contact = true } = {}) {
 <span class="help-block-error" data-for="area">Vui lòng nhập diện tích</span>
 <textarea name="title"></textarea><span class="help-block-error" data-for="title">Tiêu đề tối thiểu 30 ký tự</span>
 <textarea name="amenity"></textarea><span class="help-block-error" data-for="amenity">Mô tả tối thiểu 60 ký tự</span>
-<input type="file" id="file_real" multiple accept="image/*"><div id="image_reals"></div>
+<input type="file" style="display:none" id="file_real" multiple accept="image/*"><div id="image_reals"></div>
 <span class="help-block-error" data-for="images">Vui lòng bổ sung hình ảnh thực tế</span>
 <label><input type="radio" name="user_type" value="1"> Môi giới</label><label><input type="radio" name="user_type" value="2"> Chính chủ</label>
 <input name="user_create_name" value="${contact ? 'Lan' : ''}"><input name="user_create_phone" value="${contact ? '0900000000' : ''}">
@@ -976,7 +987,7 @@ function mbPage(cfg) {
     + '<div id="dyn"></div>'
     + '<div class="field" data-name="title"><span>Tiêu đề*</span><input type="text" name="title" maxlength="70"></div>'
     + '<div class="field" data-name="body"><span>Mô tả*</span><textarea name="body" maxlength="2000"></textarea></div>'
-    + '<div id="images"><span>Hình ảnh</span><input type="file" multiple accept="image/*"><div class="err" role="alert" style="display:none"></div></div>'
+    + '<div id="images"><span>Hình ảnh</span><input type="file" style="display:none" multiple accept="image/*"><div class="err" role="alert" style="display:none"></div></div>'
     + '<div class="contact"><div><div><span>Điện thoại*</span><input type="text" name="phone" readonly value="' + (cfg.contact === false ? '' : '0901234567') + '"></div></div>'
     + '<div><div><span>Người liên hệ</span><input type="text" name="contact_name" readonly value="' + (cfg.contact === false ? '' : 'Người bán thử') + '"></div></div></div>'
     + '<button type="button">Xem trước</button><button type="button" id="next">Tiếp tục</button></form>'

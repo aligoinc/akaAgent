@@ -1151,6 +1151,15 @@ export function listingPhotoIssues(photos: readonly ListingPhoto[], spec: Listin
   return out
 }
 
+/**
+ * Số của ô trang (tin gốc hoặc khách gõ ở phần của trang): chuỗi đọc theo cách viết của người Việt ("1.200" = 1200, "62,5"), ô giá đọc
+ * như tiền ("8,5 tỷ", "15 triệu"). Không đọc được thì null.
+ */
+export function listingSiteNumber(field: Pick<ListingSiteField, 'from' | 'priceAsTotal'>, value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  return field.from === 'price' || field.priceAsTotal ? parseVietnameseMoney(value) : parseVietnameseNumber(value)
+}
+
 export function validateListingForSite(
   draft: ListingDraft,
   spec: ListingSiteSpec,
@@ -1198,7 +1207,7 @@ export function validateListingForSite(
       if (field.max !== undefined && length > field.max) add(field.key, field.from, 'too_long', `${field.label} cho ${name} dài ${length} ký tự, trang cho tối đa ${field.max}.`)
       if (field.noPhone && (field.noPhone === 'strict' ? textHasPhoneStrict(String(value)) : textHasPhoneNumber(String(value)))) add(field.key, field.from, 'has_phone', `${name} không cho ghi số điện thoại ở ${field.label.toLowerCase()}.`)
     } else if (field.type === 'number') {
-      const n = typeof value === 'number' ? value : parseVietnameseNumber(value)
+      const n = listingSiteNumber(field, value)
       if (n === null || (field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) {
         add(field.key, field.from, 'out_of_range', `${field.label} cho ${name} không hợp lệ.`)
       }

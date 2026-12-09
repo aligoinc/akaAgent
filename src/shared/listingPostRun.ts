@@ -3,8 +3,8 @@
  * block của từng trang. Thuần logic (không Electron, không DB): bộ chạy ở main, bộ sinh migration V740 và bài kiểm dùng chung.
  */
 import {
-  LISTING_SITE_LABELS, activeSiteFields, isListingSite, listingWhenMatches, resolveListingSiteValues, validateListingForSite,
-  type ListingCampaignSettings, type ListingDraft, type ListingSite, type ListingSiteOverrides, type ListingSiteSettings, type ListingSiteSpec,
+  LISTING_SITE_LABELS, activeSiteFields, isListingSite, listingSiteNumber, listingWhenMatches, parseVietnameseNumber, resolveListingSiteValues,
+  validateListingForSite, type ListingCampaignSettings, type ListingDraft, type ListingSite, type ListingSiteOverrides, type ListingSiteSettings, type ListingSiteSpec,
   type ListingWhen
 } from './listingPost'
 
@@ -107,7 +107,8 @@ const whenMatches = (draft: ListingDraft, when: ListingWhen | undefined): boolea
 
 /** Số gõ vào ô của trang: số nguyên giữ nguyên; số lẻ theo dấu thập phân của trang. */
 export function listingTypedNumber(value: unknown, decimal: ',' | '.'): string {
-  const n = typeof value === 'number' ? value : Number(String(value).replace(',', '.'))
+  // Chuỗi (khách gõ ở phần của trang) đọc theo cách viết của người Việt: "1.200" là 1200, không phải 1,2.
+  const n = typeof value === 'number' ? value : parseVietnameseNumber(value) ?? NaN
   if (!Number.isFinite(n)) return ''
   if (Number.isInteger(n)) return String(n)
   return String(Math.round(n * 100) / 100).replace('.', decimal)
@@ -147,11 +148,15 @@ export function buildListingPostRunInput(
   for (const [key, kind] of Object.entries(TYPED_KEYS[site] || {})) {
     const item = values[key]
     if (!item) continue
+    const field = fields.get(key)
+    // Số đọc như bộ kiểm (ô giá đọc như tiền); không đọc được thì bỏ ô (bộ kiểm đã báo).
+    const n = kind === 'text' ? NaN : field ? listingSiteNumber(field, item.value) ?? NaN
+      : typeof item.value === 'number' ? item.value : parseVietnameseNumber(item.value) ?? NaN
     typed[key] = kind === 'text' ? String(item.value).trim()
-      : kind === 'money' ? String(Math.round(Number(item.value)))
-      : kind === 'int' ? String(Math.round(Number(item.value)))
-      : kind === 'thousand' ? String(Math.round(Number(item.value) / 1000))
-      : listingTypedNumber(item.value, DECIMAL[site] || ',')
+      : kind === 'money' ? String(Math.round(n))
+      : kind === 'int' ? String(Math.round(n))
+      : kind === 'thousand' ? String(Math.round(n / 1000))
+      : listingTypedNumber(n, DECIMAL[site] || ',')
     if (!typed[key] || typed[key] === 'NaN') delete typed[key]
   }
   const days = settings?.days ?? (spec.days.length ? Math.min(...spec.days) : null)

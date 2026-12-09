@@ -17,6 +17,7 @@ import {
 import { ZALO_SHARE_REPEAT_SETTING_KEY, parseZaloShareRepeatSetting } from '../../../shared/zaloShareRepeat'
 import { RENEWAL_REMINDER_SETTING_KEY, parseRenewalReminderSettings } from '../../../shared/renewalReminder'
 import { serverAccountsUseChatApi } from '../../../shared/zaloServerOnFly'
+import { isListingPostDbReady } from './listingPostRepository'
 import { AFF_PARTNER_SETTING_KEY, parseAffPartnerAudience } from '../../../shared/affPartner'
 import { SEND_EXCLUSION_MULTI_SETTING_KEY, parseSendExclusionMultiAudience } from '../../../shared/campaignSendExclusionMulti'
 
@@ -126,9 +127,30 @@ export async function getDesktopAccountSnapshot(version?: string): Promise<Deskt
     ...await scope(), p_catalog_version: version ?? null
   }).abortSignal(AbortSignal.timeout(60_000))
   if (error) throw new Error(`Không thể tải tài khoản: ${error.message}`)
+  const rows: Array<Record<string, unknown>> | null = data.catalog === null ? null : data.catalog
+  if (rows) await attachWebSites(rows)
   return {
     version: data.version, states: data.states,
-    catalog: data.catalog === null ? null : data.catalog.map((row: Record<string, unknown>) => mapAccountFromDB(row))
+    catalog: rows === null ? null : rows.map(row => mapAccountFromDB(row))
+  }
+}
+
+/**
+ * V738: hàm snapshot của DB không trả trang của tài khoản Website (auto_accounts.web_site), thiếu thì tab Trình duyệt mở trang quét data
+ * thay vì trang đăng tin và form đăng tin không có tài khoản để chọn. Đọc thêm một lần cho các tài khoản Website khi danh sách đổi (trang chỉ
+ * đặt lúc tạo tài khoản nên phiên bản danh sách không cần tính cột này). Đọc lỗi thì giữ như cũ.
+ */
+async function attachWebSites(rows: Array<Record<string, unknown>>): Promise<void> {
+  const ids = rows.filter(row => row.flatform_type === 'web' && Number.isSafeInteger(Number(row.id))).map(row => Number(row.id))
+  if (!ids.length || !isListingPostDbReady()) return
+  try {
+    const { data, error } = await getSupabaseClient().from('auto_accounts').select('id, web_site').in('id', ids)
+      .abortSignal(AbortSignal.timeout(15_000))
+    if (error) throw new Error(error.message)
+    const sites = new Map((data || []).map(row => [Number(row.id), row.web_site]))
+    for (const row of rows) if (sites.has(Number(row.id))) row.web_site = sites.get(Number(row.id)) ?? null
+  } catch (error) {
+    console.warn('[DesktopUi] không đọc được trang của tài khoản Website:', error instanceof Error ? error.message : error)
   }
 }
 

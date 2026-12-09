@@ -7,7 +7,9 @@ const done = [];
 const skipped = [];
 const missing = [];
 if (isChallenge()) return { pending: true, challenge: true };
-if (!q('#lcp-title-input') || !q('#lcp-legality-input')) return { pending: true, layoutChanged: true, field: 'more_info' };
+// Tiêu đề / mô tả chỉ hiện sau khi trang nhận giá. Ô "Pháp lý" không có ở mọi loại BĐS (thuê văn phòng, phòng trọ: trang thật 09/12/2026), nên
+// không đợi ô đó.
+if (!q('#lcp-title-input') || !q('#lcp-description-input')) return { pending: true, layoutChanged: true, field: 'more_info' };
 async function step(name, fn) {
   try {
     const result = await fn();
@@ -17,7 +19,7 @@ async function step(name, fn) {
 }
 const marks = {};
 const markInput = (key, sel) => { const el = inputOf(q(sel)); if (el) marks[key] = mark(el, key); else if (v(key)) missing.push(key); };
-if (v('legal')) await step('legal', () => pick(inputOf(q('#lcp-legality-input')), v('legal'), {}));
+if (v('legal')) { if (q('#lcp-legality-input')) await step('legal', () => pick(inputOf(q('#lcp-legality-input')), v('legal'), {})); else missing.push('legal'); }
 if (v('furniture')) await step('furniture', () => pick(inputOf(q('#lcp-furniture-input')), v('furniture'), {}));
 if (v('bedrooms')) await step('bedrooms', () => counter('#lcp-bedroom-input', v('bedrooms').value));
 if (v('bathrooms')) await step('bathrooms', () => counter('#lcp-bathroom-input', v('bathrooms').value));

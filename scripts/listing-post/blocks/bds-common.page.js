@@ -37,18 +37,23 @@ async function pick(input, wanted, opts) {
   await delay(150);
   const menu = await openMenu(input);
   if (!menu) return 'no_menu';
-  const items = () => Array.from(menu.querySelectorAll('[data-rr-ui-dropdown-item]'));
+  // Trang vẽ lại danh sách khi tải xong: phần tử menu cũ bị thay thì đọc menu đang mở.
+  const live = () => menu.isConnected ? menu : (document.querySelector('.dropdown-menu.show') || menu);
+  const items = () => Array.from(live().querySelectorAll('[data-rr-ui-dropdown-item]'));
   const label = item => norm(item.innerText || item.textContent);
   const radio = item => item.querySelector('input[type="radio"], input[type="checkbox"]');
   const byCode = () => wanted.code != null ? items().find(item => { const r = radio(item); return r && String(r.value) === String(wanted.code); }) : null;
+  // Danh sách có thể còn đang tải (đổi tỉnh xong trang mới tải quận: trang thật 09/12/2026 có lần báo không có "Quận Cầu Giấy", chạy lại thì có):
+  // chưa thấy thì đợi tối đa 3 giây rồi mới kết luận.
+  const match = () => byCode() || bestMatch(items(), label, wanted.value);
+  let item = match() || await waitFor(match, 3000, 250);
   // Danh sách đầy đủ lúc vừa mở (trước khi gõ tìm): xoá ô tìm xong trang vẽ lại danh sách dần, đọc ngay thì thiếu (trang thật 09/12/2026: 4 / 10 phường).
   const initial = items().map(label).filter(Boolean);
-  let item = byCode() || bestMatch(items(), label, wanted.value);
   const search = menu.querySelector('input[placeholder="Tìm kiếm"]');
   if (!item && search && opts && opts.search) {
     setNative(search, place(wanted.value) || String(wanted.value));
     await delay(600);
-    item = byCode() || bestMatch(items(), label, wanted.value);
+    item = match() || await waitFor(match, 2000, 250);
     if (!item) { setNative(search, ''); await delay(300); }
   }
   if (!item) {

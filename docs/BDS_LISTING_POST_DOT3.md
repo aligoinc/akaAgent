@@ -7,8 +7,9 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 ## 0. Tình trạng
 
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
-- **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, Guland, Mua Bán, mã WP09 / WP10, 3 block Alonhadat,
-  2 block Cafeland, 2 block Guland, 2 block Mua Bán). V740 nay 873 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
+- **V738 + V740 đã apply akachat 11:51–11:56 VN 09/12/2026** theo yêu cầu ("ok apply rồi test bằng app thật đi"; sổ `20261209045113` /
+  `…045114` / `…045625`, md5 sổ = file, không apply lại; biên nhận `migrations/snapshots/listing-post-v738-v740/apply-receipt.json`). Công tắc
+  `web_post.campaigns` chỉ tổ chức 1. **V742 (sửa 7 block sau khi chạy thử bằng app thật, mục 13) chưa apply.**
 - Desktop chưa build / phát hành.
 - 09/12/2026 ("Sửa cả 4 chỗ"): chặn ở form lúc soạn tin thay vì báo lúc chạy (mục 12): ô riêng của trang nhập ngay trong phần của trang, ảnh sai
   định dạng / quá nặng, liên hệ của tài khoản và địa chỉ không có trong danh sách của trang (kiểm trên trang bằng 6 block `_precheck` mới của V740).
@@ -536,3 +537,63 @@ trong `sessionStorage` của tab, đã xoá.
 Bài kiểm thêm (`blocks-electron-smoke`): trang Nhà Tốt giả có chế độ `stepdrawer` (drawer riêng từng cấp, xoá một cấp xoá các cấp dưới, danh sách bỏ
 qua cú bấm trong 500 ms đầu), ca `preNtStep` / `preNtStepWard` (script trước khi sửa hỏng cả hai); `preMbRestore` (nháp cũ trả về đúng), các ca Mua
 Bán khác kiểm không còn nháp.
+
+## 13. Chạy thử bằng app thật, dừng trước nút đăng (09/12/2026)
+
+Anh yêu cầu ("ok apply rồi test bằng app thật đi, dừng ở bước click đăng tin cuối cùng là được, chạy giả lập nhiều loại data lên xem coi có lỗi
+gì ko"). V738 + V740 apply 11:51–11:56 VN (biên nhận `migrations/snapshots/listing-post-v738-v740/apply-receipt.json`). App dev (nhánh này) chạy với
+biến `AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1`: bộ chạy làm mọi bước tới ngay trước cú bấm đăng (Alonhadat: trước mã an toàn) rồi dừng tin với WP06
+"Chạy thử: đã điền xong form <trang>, dừng trước nút đăng tin (không đăng)", không ghi dấu gửi. Biến này chỉ có ở máy chạy thử; bản phát hành không
+đặt. Tài khoản: nhân viên 4 (tổ chức 1), 6 tài khoản Website mới, anh tự đăng nhập từng trang.
+
+8 tin thử soạn qua đúng IPC của form (`listingPostCall` kiểm, lưu): v1 bán nhà hẻm Quận 7; v2 cho thuê căn hộ Cầu Giấy có dự án; v3 bán đất Đà Nẵng
+giá theo m²; v4 cho thuê phòng trọ Bình Thạnh; v5 bán căn hộ Thủ Đức giá thoả thuận, mô tả có emoji, 6 ảnh; v6 cho thuê văn phòng Hoàn Kiếm; v7 bán
+biệt thự Thủ Dầu Một (tỉnh cũ); v8 bán nhà mặt phố Cần Thơ chỉ 1 ảnh.
+
+| Tin | Batdongsan | Nhà Tốt | Alonhadat | Cafeland | Guland |
+|---|---|---|---|---|---|
+| v1 | tới bước phí: 66.900 đ, dừng WP03 | hộp địa chỉ không mở (WP05) → sửa; lần 2 điền xong | điền xong | trang từ chối nội dung trùng ≥ 70% tin thử hôm trước | tải ảnh lỗi → sửa; lần 2 điền xong |
+| v2 | báo nhầm không có "Quận Cầu Giấy" (WP04, đóng tin) → sửa | điền xong | điền xong | điền xong | điền xong |
+| v3 | WP03 66.150 đ | hộp địa chỉ không mở (WP05) → sửa | điền xong | mở trang báo mất mạng (NET01) → sửa | điền xong |
+| v4 | không có ô "Pháp lý" (WP05) → sửa | điền xong | điền xong | NET01 → sửa | form chặn: thiếu số tầng, vị trí đường |
+| v5 | WP03 60.300 đ | form chặn: thiếu giá | form chặn: không có "Thoả thuận" | NET01 → sửa | form chặn: thiếu tổng giá |
+| v6 | không có ô "Pháp lý" (WP05) → sửa | điền xong | điền xong | NET01 → sửa | form chặn: thiếu vị trí đường |
+| v7 | WP03 47.550 đ | điền xong | điền xong | NET01 → sửa | điền xong |
+| v8 | form chặn: cần ≥ 3 ảnh | form chặn: cần ≥ 3 ảnh | form chặn: thiếu đường trước nhà | NET01 → sửa | điền xong |
+
+Batdongsan dừng ở WP03 là đúng: tài khoản thử hết tin miễn phí nên trang báo phí, mức tối đa đặt 0 đ. Mua Bán không chạy được quá bước kiểm lượt
+miễn phí: tài khoản thử hết lượt tới 08/01/2027 (WP10, đúng). Ô "form chặn" là bước kiểm lúc soạn tin báo đúng (dữ liệu thiếu cho trang đó).
+
+Lỗi tìm ra và sửa:
+
+1. Tab Trình duyệt của tài khoản Website hiện trang quét data thay cho trang đăng tin, form thiếu tài khoản: snapshot tài khoản Desktop
+   (`aka_agent_desktop_account_snapshot`) không trả `web_site`; app đọc thêm `web_site` cho dòng Website (`attachWebSites` ở
+   `desktopUiRepository.ts`).
+2. Ô số sửa riêng cho trang ("1.200", "62,5", "8,5 tỷ") đọc sai (1.200 thành 1,2): `listingSiteNumber` dùng chung cho bộ kiểm, ô nhập
+   (`ListingSiteCard`) và dữ liệu gửi block (`listingPostRun.ts`).
+3. Tải ảnh lỗi `waitForSelector timeout: [data-aka-post="photos"]` (Batdongsan, Alonhadat, Guland): trang thật ẩn ô chọn tệp, `page.uploadFile`
+   chỉ nhận phần tử đang hiện; nay nhận cả `input[type=file]` ẩn (`resolveFileInput`, `pageController.ts`). Trang giả ẩn ô chọn tệp như trang thật.
+4. Cafeland: lượt sau báo "ERR_FAILED (-2) loading …" (NET01, 4 lần liền là tạm dừng): form lượt trước còn dở, trang gắn hộp "Rời trang?"
+   (beforeunload, trang có thao tác thật nên Chromium hỏi), `page.open` không bỏ qua hộp như `navigate`. Sửa `open` (`pageController.ts`): bỏ qua hộp,
+   lượt đầu hỏng -2 thì mở lại một lần sau một nhịp. Nhà Tốt cũng gắn hộp này. Bài kiểm `node scripts/listing-post/page-open-unload-smoke.cjs`
+   (Electron, trang cục bộ có beforeunload: bản cũ hỏng 6/6 đúng câu của Cafeland, bản sửa đạt 6/6).
+5. Batdongsan, cho thuê văn phòng / phòng trọ: trang không có ô "Pháp lý" mà bước điền phần sau đợi đúng ô đó; nay đợi tiêu đề + mô tả (chỉ hiện sau
+   khi trang nhận giá), tin có pháp lý mà trang không có ô thì ghi vào `missing` (`bds-fill-more.page.js`). Trang giả có chế độ `noLegal`.
+6. Batdongsan: "không có Quận Cầu Giấy" chỉ xảy ra một lần, chạy lại thì có: danh sách quận đọc lúc còn đang tải sau khi đổi tỉnh, mà WP04 đóng
+   luôn tin. `pick` (`bds-common.page.js`) chưa thấy thì đợi tối đa 3 giây (sau khi gõ tìm thêm 2 giây), đọc menu đang mở nếu trang vẽ lại menu.
+   Trang giả có chế độ `slowDistricts` (quận có đủ 1,5 giây sau khi chọn tỉnh).
+7. Nhà Tốt: hộp địa chỉ không mở (2 lần, tin nhà và tin đất), chạy tay lại trên trang thật thì mở (3/3): cú bấm vào ô rơi đúng lúc trang dựng lại sau
+   khi đổi loại BĐS. `nhatot-address.page.js` chưa thấy hộp thì bấm lại, tối đa 3 lần, nhận cả drawer chọn từng cấp. Trang giả có `lostClicks`.
+
+Sửa 5–7 là code block trong DB: V740 đã apply nên không sửa file V740 (bộ sinh V740 nay từ chối ghi đè), viết
+[V742](../migrations/migration_v742_listing_post_block_fixes.sql) (`node scripts/build-v742-sql.cjs`, `--check` so file): chỉ UPDATE code 7 block đổi
+(5 block Batdongsan vì `pick` nằm trong script chung của trang này, `web_post_nhatot_fill` / `_precheck`), kiểm md5 code V740 trước khi ghi
+(đọc từ chốt postflight của file V740, khớp production 09/12) và md5 sau; không DDL. Bản gỡ trả lại đúng code V740. **V742 chưa apply.**
+Đã chạy code mới trên trang thật qua cửa sổ ngầm của app (chỉ điền, không bấm đăng): Batdongsan v4 / v6 tới được tiêu đề / mô tả; Nhà Tốt v3 mở
+hộp địa chỉ 3/3. (Batdongsan v2 chạy lại bằng code cũ đã chọn được Quận Cầu Giấy, nên lỗi 6 chỉ dựng lại được trên trang giả.)
+
+Bài kiểm: `v740-smoke` thêm phần V742 (dựng trên đúng file V740 đã apply, apply, chạy lại bị từ chối, gỡ, apply lại; 98 đạt), `blocks-electron-smoke`
+thêm `bdsNoLegal`, `bdsSlowList`, `ntLostClick`, `runner-smoke` thêm ô số sửa riêng và chế độ chạy thử (135 đạt).
+
+Còn lại: apply V742 rồi chạy lại trên app các tin lỗi; dọn nháp trang tự lưu trong lúc chạy thử (Batdongsan "Tin nháp", Cafeland "Tin nháp");
+các chiến dịch thử (72401–72406, 72420–72449) đang tạm dừng / đã xong, data v2 Batdongsan (72423) đã bị đóng vì lỗi 6.

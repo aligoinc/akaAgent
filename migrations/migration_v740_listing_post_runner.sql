@@ -1,6 +1,6 @@
 -- V740 LISTING POST RUNNER. SINH TỪ scripts/build-v740-sql.cjs, không sửa tay.
 -- Đăng tin BĐS đợt 2–3: tự đăng Batdongsan + Nhà Tốt + Alonhadat. Hàm công tắc web_post, vá cổng nhận lượt + hạn mức (md5 trước → sau:
---   claim df8abcf632bcab8afe71cd0776093c2a → 51b68737a08785f36b363fa148c0744c; limit dc5f819d9e16e5e63d34e5b26eb10db0 → 199996f4e55e0da2fa1718ff0ba6c702),
+--   claim df8abcf632bcab8afe71cd0776093c2a → 21a050de2ce76b9763191a03ec559dab; limit dc5f819d9e16e5e63d34e5b26eb10db0 → 199996f4e55e0da2fa1718ff0ba6c702),
 --   mã lỗi WP01–WP10 + chính sách, 6 block "[engine] web_post_*", web_post.campaigns.autoPost = true.
 -- Có DDL: apply ngoài giờ làm việc. Phải apply sau V738. Gỡ: rollback_v740_listing_post_runner.sql.
 BEGIN;
@@ -243,9 +243,10 @@ BEGIN
   IF lower(btrim(coalesce(a.flatform_type, ''))) = 'web' THEN
     IF v_runtime <> 'desktop' THEN RETURN jsonb_build_object('status', 'runtime_not_owner'); END IF;
     -- V740: đăng tin BĐS (web_post_*) theo web_post.campaigns; quét data theo web_scan.campaigns.
-    IF NOT CASE WHEN c.action_id LIKE 'web\_post\_%'
-                THEN public.aka_agent_web_post_org_enabled(coalesce(c.organization_id, a.organization_id))
-                ELSE public.aka_agent_web_scan_org_enabled(coalesce(c.organization_id, a.organization_id)) END THEN
+    -- CASE trong ngoặc: PL/pgSQL cắt điều kiện IF ở chữ THEN đầu tiên ngoài ngoặc.
+    IF NOT (CASE WHEN c.action_id LIKE 'web\_post\_%'
+                 THEN public.aka_agent_web_post_org_enabled(coalesce(c.organization_id, a.organization_id))
+                 ELSE public.aka_agent_web_scan_org_enabled(coalesce(c.organization_id, a.organization_id)) END) THEN
       RETURN jsonb_build_object('status', 'not_enabled');
     END IF;
   END IF;
@@ -2058,7 +2059,7 @@ UPDATE public.auto_system_settings SET value = jsonb_set(value::jsonb, '{autoPos
 
 DO $post$
 BEGIN
-  IF md5(pg_get_functiondef('public.aka_agent_engine_claim_target_v1(jsonb)'::regprocedure)) IS DISTINCT FROM '51b68737a08785f36b363fa148c0744c' THEN RAISE EXCEPTION 'V740 postflight: claim'; END IF;
+  IF md5(pg_get_functiondef('public.aka_agent_engine_claim_target_v1(jsonb)'::regprocedure)) IS DISTINCT FROM '21a050de2ce76b9763191a03ec559dab' THEN RAISE EXCEPTION 'V740 postflight: claim'; END IF;
   IF md5(pg_get_functiondef('public.aka_agent_engine_action_limit(bigint,bigint,text)'::regprocedure)) IS DISTINCT FROM '199996f4e55e0da2fa1718ff0ba6c702' THEN RAISE EXCEPTION 'V740 postflight: hạn mức'; END IF;
   IF (SELECT count(*) FROM public.auto_blocks WHERE name LIKE '[engine] web\_post\_%') <> 21 THEN RAISE EXCEPTION 'V740 postflight: block'; END IF;
   IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] web_post_batdongsan_fill') IS DISTINCT FROM 'dce09659979c855c1d75d078ca0873a9' THEN RAISE EXCEPTION 'V740 postflight: code [engine] web_post_batdongsan_fill'; END IF;

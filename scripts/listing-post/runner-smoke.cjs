@@ -128,6 +128,7 @@ async function runCase(site, opts = {}) {
       const answers = opts.answers || ['K1']
       return answers[Math.min(request.attempt, answers.length - 1)]
     } }),
+    ...(opts.dryRun ? { stopBeforeSubmit: true, onDryRunStep: block => events.push({ type: 'dry', block }) } : {}),
     runBlock: async (name, input) => {
       calls.push({ name, input })
       if (opts.abortAt === name) controller.abort()
@@ -779,6 +780,50 @@ async function main() {
     const spec = { ...M.shared.BATDONGSAN_SPEC, site: 'khac' }
     const r = await runCase('khac', { spec, settings: campaignSettings('khac') })
     assert.equal(errorOf(r.raw), E.listingInvalid.code)
+  })
+
+  // 7a. Ô riêng của trang khách gõ chữ: đọc số / tiền theo cách viết của người Việt như bộ kiểm (09/12/2026: "1.200" từng thành 1,2)
+  await check('ô riêng của trang: "1.200" là 1200, "62,5" giữ số lẻ, giá "8,5 tỷ" / "15 triệu" đọc như tiền', async () => {
+    const typedOf = (site, spec, overrides, draft = sampleDraft()) => M.run.buildListingPostRunInput(draft, spec, overrides, null).typed
+    assert.equal(typedOf('muaban', M.shared.MUABAN_SPEC, { landArea: '1.200' }).landArea, '1200')
+    assert.equal(typedOf('muaban', M.shared.MUABAN_SPEC, { landArea: '62,5' }).landArea, '62,5')
+    assert.equal(typedOf('muaban', M.shared.MUABAN_SPEC, { landArea: '62.5' }).landArea, '62,5')
+    assert.equal(typedOf('batdongsan', M.shared.BATDONGSAN_SPEC, { price: '8,5 tỷ' }).price, '8500000000')
+    assert.equal(typedOf('batdongsan', M.shared.BATDONGSAN_SPEC, { area: '1.250,5' }).area, '1250,5')
+    assert.equal(typedOf('alonhadat', M.shared.ALONHADAT_SPEC, { price: '15 triệu' }).price, '15000')
+    const issues = M.shared.validateListingForSite(sampleDraft(), M.shared.BATDONGSAN_SPEC, { price: '8,5 tỷ' }, null).filter(i => i.field === 'price')
+    assert.deepEqual(issues, [])
+    // Không đọc được: bộ kiểm báo, bộ chạy không gõ số sai.
+    assert.ok(M.shared.validateListingForSite(sampleDraft(), M.shared.MUABAN_SPEC, { landArea: 'tám mươi' }, null).some(i => i.field === 'landArea'))
+    assert.equal(typedOf('muaban', M.shared.MUABAN_SPEC, { landArea: 'tám mươi' }).landArea, undefined)
+  })
+
+  // 7b. Chạy thử (máy dev): điền form rồi dừng trước dấu "sắp gửi" / cú bấm đăng, Alonhadat dừng trước bước mã an toàn
+  const DRY = {
+    batdongsan: [B.batdongsanFill, B.batdongsanPhotos, B.batdongsanConfig], nhatot: [B.nhatotFill], alonhadat: [B.alonhadatFill],
+    cafeland: [B.cafelandFill], guland: [B.gulandFill], muaban: [B.muabanFill]
+  }
+  for (const [site, names] of Object.entries(DRY)) {
+    await check(`chạy thử ${site}: điền xong thì dừng, không ghi dấu, không bấm gửi`, async () => {
+      const r = await runCase(site, { dryRun: true, ...(site === 'guland' ? { settings: campaignSettings('guland', {}, GL_OVERRIDES) } : {}) })
+      assert.deepEqual(r.names, names)
+      assert.equal(r.begins.length, 0)
+      assert.equal(r.asked.length, 0, 'không hỏi mã an toàn')
+      assert.equal(errorOf(r.raw), E.listingInvalid.code)
+      assert.match(r.raw.signal.message, /^Chạy thử: đã điền xong form .+, dừng trước nút đăng tin \(không đăng\)$/)
+      assert.equal(r.raw.phase, 'before_send')
+      assert.deepEqual(r.events.filter(e => e.type === 'dry').map(e => e.block), names)
+      assert.ok(r.events.some(e => e.type === 'progress' && /^🧪 Chạy thử/.test(e.text)))
+      assert.deepEqual(r.cleaned, [site === 'muaban' ? mbDraft().photos.length : 3])
+    })
+  }
+  await check('chạy thử: điền lỗi thì báo lỗi như thường, không thành "chạy thử"', async () => {
+    const r = await runCase('nhatot', { dryRun: true, blocks: { [B.nhatotFill]: () => ({ ready: false, loginRequired: true }) } })
+    assert.equal(errorOf(r.raw), E.loginRequired.code)
+  })
+  await check('chạy thử: batdongsan phí vượt mức vẫn WP03 trước khi dừng', async () => {
+    const r = await runCase('batdongsan', { dryRun: true, blocks: { [B.batdongsanConfig]: () => ({ fee: 99_000_000, feeText: '99 triệu', days: 15 }) } })
+    assert.equal(errorOf(r.raw), E.feeOverMax.code)
   })
 
   // 8. Mã và tên block khớp bộ sinh V740

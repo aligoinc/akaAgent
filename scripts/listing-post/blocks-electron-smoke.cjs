@@ -70,6 +70,18 @@ async function main() {
     assert.deepEqual([s.photos, s.package, s.days, s.submitted, s.paid], [3, 'flow=new,type=5', 15, true, true])
     assert.equal(s.warned, undefined)
   })
+  check('batdongsan: loại BĐS không có ô "Pháp lý" (thuê văn phòng, phòng trọ) vẫn điền tiếp, ghi legal vào missing', () => {
+    const c = res.bdsNoLegal
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.deepEqual(c.blocks[0].output.missing, ['legal'], dump(c))
+    assert.equal(c.state.legal, undefined)
+    assert.equal(c.state.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
+  })
+  check('batdongsan: danh sách quận tải chậm sau khi chọn tỉnh thì đợi, không báo nhầm "không có địa chỉ"', () => {
+    const c = res.bdsSlowList
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.equal(c.state.district.label, 'Quận 7')
+  })
   check('batdongsan: hộp "Tin đăng cần chỉnh sửa" thì bấm "Không, tiếp tục" một lần rồi thanh toán 0 đ', () => {
     const c = res.bdsWarn
     assert.equal(raw(c).ok, true, dump(c))
@@ -130,6 +142,12 @@ async function main() {
   check('nhà tốt: hộp địa chỉ điền sẵn địa chỉ khác thì xoá rồi chọn lại', () => {
     const c = res.ntPrefill
     assert.equal(raw(c).ok, true, dump(c))
+    assert.equal(c.state.address, 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Tp Hồ Chí Minh')
+  })
+  check('nhà tốt: cú bấm đầu vào ô địa chỉ bị mất thì bấm lại, không báo trang đổi giao diện', () => {
+    const c = res.ntLostClick
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.equal(c.state.lostClicks, 1)
     assert.equal(c.state.address, 'Đường Nguyễn Thị Thập, Phường Tân Phong, Quận 7, Tp Hồ Chí Minh')
   })
   const ALO = ['[engine] web_post_alonhadat_fill', '[engine] web_post_alonhadat_captcha', '[engine] web_post_alonhadat_submit']

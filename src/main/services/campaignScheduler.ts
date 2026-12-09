@@ -6294,8 +6294,12 @@ export class CampaignScheduler {
   private async runListingPostEngineTarget(account: AutoAccount, campaign: Campaign, site: ListingSite, settings: ListingCampaignSettings | null,
     spec: ListingSiteSpec | null, blocks: ReadonlyMap<string, string>, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
     const runBlock = await this.webBlockRunner(account, campaign, blocks, api)
+    // Chỉ máy dev đặt biến này: điền form như thật rồi dừng trước nút đăng tin (listingPostTarget.ts stopBeforeSubmit).
+    const stopBeforeSubmit = process.env.AKA_LISTING_POST_STOP_BEFORE_SUBMIT === '1'
     return runListingPostTarget({
-      api, site, settings, spec, runBlock,
+      api, site, settings, spec, runBlock, stopBeforeSubmit,
+      onDryRunStep: (block, output) => console.info('[ListingPostDryRun]', JSON.stringify({ campaignId: campaign.id, site, block,
+        output: Object.fromEntries(Object.entries(output).map(([key, value]) => [key, typeof value === 'string' && value.length > 300 ? `${value.slice(0, 300)}…(${value.length})` : value])) })),
       actionCode: campaign.actionId,
       actionName: LISTING_POST_ACTION_NAMES[site],
       askCaptcha: (request, signal) => askListingCaptcha({ ...request, campaignId: campaign.id, campaignName: campaign.name, accountName: account.name }, signal),
