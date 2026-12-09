@@ -56,26 +56,35 @@ async function main() {
     assert.equal(M.listingSourceUrlProblem('https://batdongsan.com.vn/nha-moi-gioi/nguyen-van-a-pb123456'), null)
     assert.equal(M.listingSourceUrlProblem('https://www.chotot.com/user/abc123'), null)
   })
-  await check('ngày đăng: hôm nay theo giờ Việt Nam', () => {
-    const today = ['hôm nay', 'Đăng hôm nay', 'Hôm nay', 'vừa xong', '30 phút trước', '7 giờ trước', '09/12/2026', '9-12-2026', NOW - 3600_000,
-      '2026-12-08T18:00:00Z', String(NOW - 60_000)]
-    const older = ['hôm qua', '11 giờ trước', '3 ngày trước', '1 tuần trước', '08/12/2026', '2026-12-08T16:59:00Z', NOW - 86400_000]
-    for (const v of today) assert.equal(M.listingPostedState(v, NOW), 'today', String(v))
-    for (const v of older) assert.equal(M.listingPostedState(v, NOW), 'older', String(v))
-    for (const v of [null, undefined, '', 'abc', 'Cập nhật']) assert.equal(M.listingPostedState(v, NOW), 'unknown', String(v))
+  await check('lúc đăng đọc được ở trang danh sách (gần đúng)', () => {
+    const H = 3600_000, D = 24 * H
+    const cases = [['hôm nay', NOW], ['Đăng hôm nay', NOW], ['vừa xong', NOW], ['30 phút trước', NOW - 30 * 60_000], ['Cập nhật 7 giờ trước', NOW - 7 * H],
+      ['hôm qua', NOW - D], ['3 ngày trước', NOW - 3 * D], ['2 tuần trước', NOW - 14 * D], [NOW - H, NOW - H], [String(NOW - H), NOW - H],
+      [Math.floor((NOW - H) / 1000), Math.floor((NOW - H) / 1000) * 1000], ['2026-12-08T18:00:00Z', Date.parse('2026-12-08T18:00:00Z')],
+      ['09/12/2026', Date.parse('2026-12-09T05:00:00Z')], ['8-12-2026', Date.parse('2026-12-08T05:00:00Z')]]
+    for (const [value, ms] of cases) assert.equal(M.listingPostedMs(value, NOW), ms, String(value))
+    for (const v of [null, undefined, '', 'abc', 'Cập nhật', '32/13/2026']) assert.equal(M.listingPostedMs(v, NOW), null, String(v))
+  })
+  await check('thứ tự lấy tin: mới nhất trước khi trang ghi lúc đăng cho mọi tin, không thì giữ thứ tự trang', () => {
+    const e = (url, posted) => ({ url, posted })
+    assert.deepEqual(M.orderListingSourceEntries([e('vip', '3 ngày trước'), e('a', 'hôm nay'), e('b', '2 giờ trước'), e('c', '2 giờ trước')], NOW).map(x => x.url),
+      ['a', 'b', 'c', 'vip'], 'tin VIP cũ ghim đầu trang xếp xuống')
+    assert.deepEqual(M.orderListingSourceEntries([e('x', null), e('a', 'hôm nay'), e('b', '3 ngày trước')], NOW).map(x => x.url), ['x', 'a', 'b'])
+    assert.deepEqual(M.orderListingSourceEntries([], NOW), [])
   })
   await check('cài đặt nguồn: chuẩn hoá và lỗi', () => {
     const base = { url: 'https://guland.vn/moi-gioi/nguyen-van-c-55', targets: [{ site: 'batdongsan', accountId: 3 }, { site: 'batdongsan', accountId: 3 }, { site: 'nhatot', accountId: 4 }],
-      mode: 'auto', perRun: '5', perDay: 10, times: ['14:00', '8h', '08:00'], siteSettings: { batdongsan: { packageCode: 'normal' }, alonhadat: { packageCode: 'x' } }, committed: true }
+      mode: 'auto', perRun: '5', perDay: 10, times: ['14:00', '8h', '08:00'], siteSettings: { batdongsan: { packageCode: 'normal' }, alonhadat: { packageCode: 'x' } } }
     const ok = M.normalizeListingSourceSettings(base)
     assert.equal(ok.ok, true, JSON.stringify(ok))
     assert.equal(ok.settings.site, 'guland')
     assert.deepEqual(ok.settings.targets, [{ site: 'batdongsan', accountId: 3 }, { site: 'nhatot', accountId: 4 }])
     assert.deepEqual(ok.settings.times, ['08:00', '14:00'])
     assert.deepEqual(Object.keys(ok.settings.siteSettings), ['batdongsan'], 'bỏ cài đặt của trang không chọn')
-    const bad = M.normalizeListingSourceSettings({ ...base, perRun: 12, perDay: 10, times: ['25:00'], committed: false, targets: [] })
+    const bad = M.normalizeListingSourceSettings({ ...base, perRun: 12, perDay: 10, times: ['25:00'], targets: [] })
     assert.equal(bad.ok, false)
-    assert.deepEqual(bad.reasons, [T.noTargets, T.perRunOverDay, T.timesInvalid, T.notCommitted])
+    assert.deepEqual(bad.reasons, [T.noTargets, T.perRunOverDay, T.timesInvalid])
+    assert.equal(M.normalizeListingSourceSettings({ ...base, times: ['8h', '08:00'] }).ok, true, 'giờ trùng gộp làm một')
     assert.ok(M.normalizeListingSourceSettings({ ...base, perRun: 0 }).reasons.includes(T.perRunInvalid(M.LISTING_SOURCE_LIMITS.perRunMax)))
     assert.ok(M.normalizeListingSourceSettings({ ...base, times: ['1:00', '2:00', '3:00', '4:00', '5:00', '6:00', '7:00'] }).reasons
       .includes(T.tooManyTimes(M.LISTING_SOURCE_LIMITS.timesMax)))

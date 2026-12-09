@@ -47,7 +47,7 @@ const fail = (code: string, message: string) => ({ ok: false, code, message })
     }
     if (action === 'source_view') return state.view ? ok(state.view) : fail('invalid', 'Không tìm thấy nguồn của chiến dịch này.')
     if (action === 'source_update') {
-      if (payload.settings) state.view.source.settings = { ...payload.settings, site: state.view.source.settings.site, committed: true }
+      if (payload.settings) state.view.source.settings = { ...payload.settings, site: state.view.source.settings.site }
       if (typeof payload.active === 'boolean') state.view.source.active = payload.active
       return ok(state.view)
     }

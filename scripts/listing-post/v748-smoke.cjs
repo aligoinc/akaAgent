@@ -41,7 +41,7 @@ async function main() {
   }
   const settings = (patch = {}) => ({
     url: 'https://muaban.net/trang-ca-nhan/1704297', site: 'muaban', targets: [{ site: 'nhatot', accountId: 5 }, { site: 'batdongsan', accountId: 6 }, { site: 'batdongsan', accountId: 7 }],
-    mode: 'review', perRun: 5, perDay: 10, times: ['08:00', '14:30'], siteSettings: {}, committed: true, ...patch
+    mode: 'review', perRun: 5, perDay: 10, times: ['08:00', '14:30'], siteSettings: {}, ...patch
   })
   try {
     await db.query(BASE)
@@ -62,7 +62,7 @@ async function main() {
     // Lưu nguồn
     const request = 'aaaaaaaa-0000-4000-8000-000000000101', group = 'bbbbbbbb-0000-4000-8000-000000000101'
     for (const bad of [
-      settings({ committed: false }), settings({ times: [] }), settings({ times: ['25:00'] }), settings({ perRun: 0 }), settings({ perRun: 11, perDay: 10 }),
+      settings({ mode: 'manual' }), settings({ times: [] }), settings({ times: ['25:00'] }), settings({ perRun: 0 }), settings({ perRun: 11, perDay: 10 }),
       settings({ perDay: 51 }), settings({ mode: 'x' }), settings({ targets: [] }), settings({ targets: [{ site: 'x', accountId: 1 }] }), settings({ url: 'ftp://a.b/cdef' })
     ]) await rejects(call(11, 'save', { requestId: request, groupId: group, settings: bad }), /listing_post_invalid_payload/, `cài đặt sai: ${JSON.stringify(bad).slice(0, 60)}`)
     const saved = await call(11, 'save', { requestId: request, groupId: group, settings: settings() })
@@ -85,7 +85,7 @@ async function main() {
     // Sổ tin đã lấy + tin gốc
     const listing = { version: 1, fields: { title: { value: 'Bán nhà', source: { kind: 'user' } } }, photos: [], siteOverrides: { batdongsan: { title: 'Bán' } } }
     await rejects(call(11, 'item_save', { sourceId: id, runToken: token, key: 'MUABAN:1', url: 'https://muaban.net/a-id71415790', status: 'review', listing }), /invalid_payload/, 'khoá sai')
-    eq((await call(11, 'item_save', { sourceId: id, runToken: 'cccccccc-0000-4000-8000-000000000001', key: 'muaban:71415790', url: 'https://muaban.net/a-id71415790', status: 'old' })).reason, 'lease_lost', 'sai mã giữ chỗ')
+    eq((await call(11, 'item_save', { sourceId: id, runToken: 'cccccccc-0000-4000-8000-000000000001', key: 'muaban:71415790', url: 'https://muaban.net/a-id71415790', status: 'skipped' })).reason, 'lease_lost', 'sai mã giữ chỗ')
     const item1 = await call(11, 'item_save', { sourceId: id, runToken: token, key: 'muaban:71415790', url: 'https://muaban.net/a-id71415790', status: 'review', title: 'Bán nhà',
       listing, media: [{ id: 'p' }], targets: [{ site: 'nhatot', accountId: 5, campaignId: 100 }], siteIssues: { batdongsan: 'Batdongsan cần Pháp lý.' }, rotation: { nhatot: 1 } })
     eq([item1.ok, item1.existing, item1.item.status, item1.item.siteIssues], [true, false, 'review', { batdongsan: 'Batdongsan cần Pháp lý.' }])
@@ -96,7 +96,7 @@ async function main() {
     const dup = await call(11, 'item_save', { sourceId: id, runToken: token, key: 'muaban:71415790', url: 'https://muaban.net/a-id71415790', status: 'review', listing })
     eq([dup.existing, dup.item.id], [true, item1.item.id], 'không lấy trùng')
     eq((await db.query(`SELECT count(*)::int n FROM private.auto_listing_posts WHERE source = 'copy'`)).rows[0].n, 1, 'không tạo tin gốc thứ hai')
-    await call(11, 'item_save', { sourceId: id, runToken: token, key: 'muaban:71393119', url: 'https://muaban.net/b-id71393119', status: 'old', reason: 'Không phải tin đăng hôm nay.' })
+    await call(11, 'item_save', { sourceId: id, runToken: token, key: 'muaban:71393119', url: 'https://muaban.net/b-id71393119', status: 'skipped', reason: 'Trang này không phải một tin bất động sản.' })
     await call(11, 'item_save', { sourceId: id, runToken: token, key: 'muaban:71000001', url: 'https://muaban.net/c-id71000001', status: 'queued', title: 'Tự đăng', listing, targets: [] })
     eq((await call(11, 'seen', { sourceId: id, keys: ['muaban:71415790', 'muaban:71393119', 'muaban:99999999'] })).keys.sort(), ['muaban:71393119', 'muaban:71415790'])
     eq((await call(11, 'get', { id })).source.todayTaken, 2, 'tin lấy hôm nay: chờ duyệt + đã đưa vào hàng đăng')
@@ -121,7 +121,7 @@ async function main() {
     eq((await call(11, 'seen', { sourceId: id, keys: ['muaban:71393119'] })).keys, [], 'tin quá 180 ngày đã dọn')
     eq((await db.query(`SELECT run_token FROM private.auto_listing_sources WHERE id = $1`, [id])).rows[0].run_token, null)
     ok((await call(11, 'due')).nextAt, 'có giờ lượt kế cho bộ hẹn giờ')
-    eq((await call(11, 'item_save', { sourceId: id, runToken: token, key: 'muaban:1234567', url: 'https://muaban.net/d-id1234567', status: 'old' })).reason, 'lease_lost', 'hết giữ chỗ')
+    eq((await call(11, 'item_save', { sourceId: id, runToken: token, key: 'muaban:1234567', url: 'https://muaban.net/d-id1234567', status: 'skipped' })).reason, 'lease_lost', 'hết giữ chỗ')
 
     // Giờ VN: 08:00 và 14:30 → lượt kế sau 08:00 VN là 14:30 VN cùng ngày, sau 14:30 là 08:00 hôm sau
     const at = async (from) => (await db.query(`SELECT to_char(private.aka_agent_listing_source_next('["14:30","08:00"]', $1::timestamptz) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') t`, [from])).rows[0].t

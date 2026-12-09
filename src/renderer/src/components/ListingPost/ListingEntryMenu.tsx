@@ -24,7 +24,7 @@ export function ListingEntryMenu({ onManual, onSource }: { onManual: () => void;
             <PenLine size={14} /><span><strong>Nhập tin</strong><small>Nhập một tin, aka điền giúp và đăng lên nhiều trang.</small></span>
           </button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onSource() }}>
-            <ClipboardCopy size={14} /><span><strong>Copy từ nguồn</strong><small>Dán link trang tin của bạn, mỗi ngày aka lấy tin mới đăng.</small></span>
+            <ClipboardCopy size={14} /><span><strong>Copy từ nguồn</strong><small>Dán link trang tin của bạn, mỗi ngày aka lấy tin mới.</small></span>
           </button>
         </div>
       ) : null}

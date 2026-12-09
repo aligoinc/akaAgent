@@ -10,7 +10,7 @@ import { callListingRpc } from './listingPostRepository'
 
 const call = <T = Record<string, unknown>>(action: string, payload: Record<string, unknown> = {}) => callListingRpc<T>('aka_agent_listing_source_v1', action, payload)
 
-const ITEM_STATUSES: readonly ListingSourceItemStatus[] = ['review', 'queued', 'approved', 'rejected', 'skipped', 'old']
+const ITEM_STATUSES: readonly ListingSourceItemStatus[] = ['review', 'queued', 'approved', 'rejected', 'skipped']
 
 function parseSource(raw: unknown): ListingSourceRow | null {
   const row = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
@@ -102,7 +102,7 @@ export class ListingSourceLeaseLost extends Error {
 
 /** Ghi tin vào sổ của nguồn (kèm tin gốc khi chờ duyệt / tự đăng). Trùng khoá thì trả dòng đã có. */
 export async function saveListingSourceItem(input: {
-  sourceId: number; runToken: string; key: string; url: string; status: Extract<ListingSourceItemStatus, 'review' | 'queued' | 'skipped' | 'old'>
+  sourceId: number; runToken: string; key: string; url: string; status: Extract<ListingSourceItemStatus, 'review' | 'queued' | 'skipped'>
   reason?: string | null; title?: string; listing?: ListingSourceDraft; media?: ListingPhoto[]; targets?: ListingSourceItemTarget[]
   siteIssues?: Partial<Record<ListingSite, string>>; rotation?: Partial<Record<ListingSite, number>>
 }): Promise<{ item: ListingSourceItemRow; existing: boolean }> {

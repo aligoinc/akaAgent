@@ -27,8 +27,7 @@ import '../../styles/listingPost.css'
 /** Câu cho khách của form (bản nháp, chờ anh duyệt: docs/BDS_LISTING_POST_DOT4.md mục 5). */
 export const LISTING_SOURCE_FORM_TEXT = {
   title: 'Copy tin từ nguồn',
-  intro: 'Dán link trang cá nhân hoặc trang danh sách tin của bạn. Mỗi ngày aka lấy các tin mới đăng trong ngày, không lấy lại tin đã lấy.',
-  commit: 'Tôi có quyền đăng lại các tin từ nguồn này.',
+  intro: 'Dán link trang cá nhân hoặc trang danh sách tin của bạn. Mỗi ngày aka lấy các tin mới của trang, không lấy lại tin đã lấy.',
   modeReview: 'Chờ tôi duyệt rồi mới đăng',
   modeAuto: 'Tự đăng, không cần duyệt',
   checkHint: 'Bấm "Kiểm nguồn" để xem aka đọc được gì từ link này.',
@@ -44,20 +43,19 @@ interface FormState {
   perDay: string
   times: string[]
   siteSettings: Partial<Record<ListingSite, ListingSiteSettings>>
-  committed: boolean
 }
 
 function newFormState(): FormState {
   return {
     url: '', targets: [], mode: 'review', perRun: String(LISTING_SOURCE_DEFAULTS.perRun), perDay: String(LISTING_SOURCE_DEFAULTS.perDay),
-    times: [...LISTING_SOURCE_DEFAULTS.times], siteSettings: {}, committed: false
+    times: [...LISTING_SOURCE_DEFAULTS.times], siteSettings: {}
   }
 }
 
-function formFromSettings(settings: ListingSourceSettings, committed: boolean): FormState {
+function formFromSettings(settings: ListingSourceSettings): FormState {
   return {
     url: settings.url, targets: settings.targets.map(target => ({ ...target })), mode: settings.mode, perRun: String(settings.perRun),
-    perDay: String(settings.perDay), times: [...settings.times], siteSettings: { ...settings.siteSettings }, committed
+    perDay: String(settings.perDay), times: [...settings.times], siteSettings: { ...settings.siteSettings }
   }
 }
 
@@ -72,7 +70,7 @@ export function listingSourceRunSummary(result: ListingSourceRunResult | null): 
   if (!result) return 'Chưa lấy tin lần nào.'
   const at = formatTime(result.at)
   if (result.error) return `Lượt ${at}: ${result.error}`
-  if (!result.taken && !result.skipped) return `Lượt ${at}: không có tin mới đăng hôm nay.`
+  if (!result.taken && !result.skipped) return `Lượt ${at}: không có tin mới.`
   const parts: string[] = []
   if (result.review) parts.push(`${result.review} tin chờ duyệt`)
   if (result.queued) parts.push(`${result.queued} tin đưa vào hàng đăng`)
@@ -120,7 +118,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   const loadView = useCallback(async (id: number) => {
     const data = await callListingPost<ListingSourceView>('source_view', { campaignId: id })
     setView(data)
-    const next = formFromSettings(data.source.settings, true)
+    const next = formFromSettings(data.source.settings)
     setForm(next)
     setSavedForm(JSON.stringify(next))
     return data
@@ -136,7 +134,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
         if (campaignId) await loadView(campaignId)
         else if (cloneFromCampaignId) {
           const source = await callListingPost<ListingSourceView>('source_view', { campaignId: cloneFromCampaignId })
-          if (alive) setForm(formFromSettings(source.source.settings, false))
+          if (alive) setForm(formFromSettings(source.source.settings))
         }
       } catch (error) {
         if (alive) setLoadError(error instanceof Error ? error.message : 'Không mở được. Vui lòng thử lại.')
@@ -151,7 +149,6 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   const settingsFor = useCallback((value: FormState): Partial<ListingSourceSettings> => ({
     url: value.url, targets: value.targets, mode: value.mode, perRun: Number(value.perRun), perDay: Number(value.perDay), times: value.times,
     siteSettings: Object.fromEntries(listingSourceTargetSites(value.targets).filter(site => specs[site]).map(site => [site, value.siteSettings[site] ?? defaultListingSiteSettings(specs[site]!)])),
-    committed: value.committed
   }), [specs])
 
   // Lỗi chặn lưu: luật biết sẵn (link, tài khoản, số, giờ, xác nhận, cài đặt đăng bắt buộc của trang đích).
@@ -215,7 +212,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
     try {
       const data = await callListingPost<ListingSourceView>('source_update', { id: view.source.id, settings: settingsFor(form) })
       setView(data)
-      const next = formFromSettings(data.source.settings, true)
+      const next = formFromSettings(data.source.settings)
       setForm(next)
       setSavedForm(JSON.stringify(next))
       onSaved?.()
@@ -314,12 +311,12 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
       {checkError ? <span className="listing-field-error">{checkError}</span> : null}
       {check ? (
         <div className="listing-source-check" data-testid="source-check">
-          <div>Đọc được {check.listed} tin trên trang: {check.today} tin đăng hôm nay{check.unknown ? `, ${check.unknown} tin phải mở tin mới biết ngày đăng` : ''}.</div>
+          <div>Đọc được {check.listed} tin trên trang.</div>
           {check.sample ? (
             <div className="listing-source-sample">
               <div className="listing-source-sample-title">
                 Tin đọc thử: <button type="button" className="listing-link" onClick={() => window.open(check.sample!.url, '_blank', 'noopener')}>{check.sample.title || check.sample.url}</button>
-                <span className="listing-muted"> · {check.sample.posted === 'today' ? 'đăng hôm nay' : check.sample.posted === 'older' ? 'không phải tin hôm nay' : 'chưa rõ ngày đăng'} · {check.sample.photos} ảnh</span>
+                <span className="listing-muted"> · {check.sample.photos} ảnh</span>
               </div>
               {check.sample.sites.map(item => (
                 <div key={item.site} className="listing-source-sample-site" data-ok={item.ok}>
@@ -332,12 +329,6 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
             <div className="listing-muted">Trang chưa có tin nào để đọc thử.</div>
           )}
         </div>
-      ) : null}
-      {!viewing ? (
-        <label className="listing-radio">
-          <input type="checkbox" checked={form.committed} disabled={disabled} onChange={event => setForm(prev => ({ ...prev, committed: event.target.checked }))} />
-          {LISTING_SOURCE_FORM_TEXT.commit}
-        </label>
       ) : null}
     </section>
   )
@@ -421,7 +412,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
           </button>
         ) : null}
       </div>
-      <span className="listing-muted">Chỉ lấy tin đăng trong ngày, không lấy lại tin đã lấy. Tin thiếu thông tin cho trang nào thì không đăng lên trang đó.</span>
+      <span className="listing-muted">Lấy tin mới nhất trước, không lấy lại tin đã lấy. Tin thiếu thông tin cho trang nào thì không đăng lên trang đó.</span>
     </section>
   )
 

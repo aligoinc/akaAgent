@@ -50,7 +50,7 @@ CREATE TABLE private.auto_listing_source_items (
   staff_id bigint NOT NULL,
   item_key text NOT NULL CHECK (item_key ~ '^[a-z]{3,12}:[0-9A-Za-z_-]{1,40}$'),
   item_url text NOT NULL CHECK (length(item_url) BETWEEN 10 AND 1000 AND item_url ~ '^https?://'),
-  status text NOT NULL CHECK (status IN ('review', 'queued', 'approved', 'rejected', 'skipped', 'old')),
+  status text NOT NULL CHECK (status IN ('review', 'queued', 'approved', 'rejected', 'skipped')),
   reason text CHECK (reason IS NULL OR length(reason) <= 500),
   title text NOT NULL DEFAULT '' CHECK (length(title) <= 300),
   listing_post_id bigint,
@@ -85,7 +85,7 @@ DECLARE
   v_per_day int;
 BEGIN
   IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR octet_length(p::text) > 20000 THEN RETURN false; END IF;
-  IF p->'committed' IS DISTINCT FROM 'true'::jsonb OR coalesce(p->>'mode', '') NOT IN ('review', 'auto') THEN RETURN false; END IF;
+  IF coalesce(p->>'mode', '') NOT IN ('review', 'auto') THEN RETURN false; END IF;
   IF jsonb_typeof(p->'times') IS DISTINCT FROM 'array' OR jsonb_array_length(p->'times') NOT BETWEEN 1 AND 6
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(p->'times') t WHERE jsonb_typeof(t) <> 'string' OR NOT (t #>> '{}') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') THEN
     RETURN false;
@@ -266,7 +266,7 @@ BEGIN
 
   IF p_action = 'item_save' THEN
     v_status := v_payload->>'status';
-    IF coalesce(v_status, '') NOT IN ('review', 'queued', 'skipped', 'old') OR coalesce(v_payload->>'key', '') !~ '^[a-z]{3,12}:[0-9A-Za-z_-]{1,40}$'
+    IF coalesce(v_status, '') NOT IN ('review', 'queued', 'skipped') OR coalesce(v_payload->>'key', '') !~ '^[a-z]{3,12}:[0-9A-Za-z_-]{1,40}$'
        OR coalesce(v_payload->>'url', '') !~ '^https?://' OR length(v_payload->>'url') > 1000
        OR (v_payload ? 'targets' AND jsonb_typeof(v_payload->'targets') <> 'array')
        OR (v_payload ? 'siteIssues' AND jsonb_typeof(v_payload->'siteIssues') <> 'object') THEN

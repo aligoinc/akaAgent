@@ -46,11 +46,15 @@ Hệ quả:
 1. Loại nguồn: **chỉ link dán vào** (trang cá nhân / trang môi giới công khai); không lấy "Quản lý tin" của tài khoản trong app.
 2. Ảnh: **cứ lấy ảnh của tin nguồn**, kể cả ảnh có dấu / logo của trang nguồn (Batdongsan `_wm`, Alonhadat).
 3. Trang đích trùng trang nguồn: **cho phép**.
+4. **Bỏ ô xác nhận** "Tôi có quyền đăng lại các tin từ nguồn này".
+5. **Tin mới = mọi tin chưa lấy**, không cần là tin đăng hôm nay: lần lấy đầu lấy cả các tin đang có trên trang (mới nhất trước, theo số tin mỗi
+   lượt / mỗi ngày), các lượt sau lấy tiếp tin chưa lấy, không lấy trùng. (Thay ý "lấy tin mới nhất trong ngày" của yêu cầu ban đầu.)
+6. Câu cho khách: dùng bản nháp (mục 5), trừ ô xác nhận đã bỏ.
 
 ## 4. Đã làm (09/12/2026, nhánh `claude/bds-listing-post`, commit trên máy, chưa đẩy)
 
 Khác đề xuất mục 2: "Kiểm nguồn" chỉ báo kết quả, **không chặn lưu** (form chỉ chặn luật biết sẵn: link, tài khoản, số, giờ, xác nhận, cài đặt đăng
-bắt buộc của trang đích); một nguồn một link; tin chờ duyệt nằm trong form của nguồn, chưa có "sửa tin trước khi duyệt".
+bắt buộc của trang đích; không có ô xác nhận); một nguồn một link; tin chờ duyệt nằm trong form của nguồn, chưa có "sửa tin trước khi duyệt".
 
 - **DB** [V748](../migrations/migration_v748_listing_post_sources.sql) (+ [gỡ](../migrations/rollback_v748_listing_post_sources.sql); **chưa apply**, có DDL nên
   apply ngoài giờ làm việc; cần V738): bảng `private.auto_listing_sources` (nguồn: link, cài đặt, lượt kế, giữ chỗ lượt 20 phút, vòng chia tài khoản),
@@ -64,8 +68,9 @@ bắt buộc của trang đích); một nguồn một link; tin chờ duyệt n�
   Bộ đọc tin trả thêm ngày đăng và mô tả của tin (sửa ảnh Cafeland của trang môi giới).
 - **Lượt lấy tin** [listingSourceService.ts](../src/main/services/listingSourceService.ts) `runListingSourceOnce`, bộ hẹn giờ
   [listingSourceWatcher.ts](../src/main/services/listingSourceWatcher.ts) (hỏi DB nguồn đến giờ, lượt kế 1–30 phút theo giờ DB; tắt khi tổ chức không bật
-  đăng tin / đăng xuất / thoát app): đọc danh sách → bỏ tin đã lấy và tin "không phải hôm nay" theo chữ ngày → mở từng tin (tối đa 25 tin mỗi lượt,
-  dừng khi liền 3 tin cũ) → tin hôm nay: tiêu đề / mô tả giữ nguyên của nguồn (chỉ cắt cho vừa từng trang, lưu `siteOverrides` trong tin gốc), các ô
+  đăng tin / đăng xuất / thoát app): đọc danh sách → bỏ tin đã lấy (sổ của nguồn) → xếp mới nhất trước (trang ghi lúc đăng cho mọi tin thì theo lúc
+  đăng, không thì theo thứ tự trang) → mở từng tin (tối đa 25 tin mỗi lượt) → tiêu đề / mô tả giữ nguyên của nguồn (chỉ cắt cho vừa từng trang, lưu
+  `siteOverrides` trong tin gốc), các ô
   khác AI đọc, ảnh nhà + ảnh có dấu (bỏ ảnh giấy tờ), không quá số ảnh tối đa của trang đích → kiểm theo từng trang đích như form nhập tay → giao lần
   lượt cho một tài khoản mỗi trang → chờ duyệt, hoặc tự đăng (thêm dòng `listing:<mã tin gốc>` vào chiến dịch của tài khoản, bật chạy khi hệ thống có tự
   đăng). Tin không đọc được lần này không ghi sổ (lượt sau thử lại).
@@ -74,16 +79,21 @@ bắt buộc của trang đích); một nguồn một link; tin chờ duyệt n�
 - **Giao diện**: nút "Đăng tin BĐS" chọn Nhập tin / Copy từ nguồn ([ListingEntryMenu.tsx](../src/renderer/src/components/ListingPost/ListingEntryMenu.tsx));
   form [ListingSourceFormModal.tsx](../src/renderer/src/components/ListingPost/ListingSourceFormModal.tsx) (tạo, xem / đổi cài đặt, tạm dừng, lấy tin ngay,
   tin chờ duyệt: Xem / Duyệt / Bỏ / Duyệt tất cả); mở / sửa / nhân bản chiến dịch nguồn ở danh sách chiến dịch thì vào form này.
-- **Kiểm** (đều đạt 09/12): `node scripts/listing-post/source-logic-smoke.cjs` (10), `node scripts/listing-post/source-list-electron-smoke.cjs` (12, trang giả
+- **Kiểm** (đều đạt 09/12): `node scripts/listing-post/source-logic-smoke.cjs` (11), `node scripts/listing-post/source-list-electron-smoke.cjs` (12, trang giả
   6 trang trong Electron), `node scripts/listing-post/source-service-smoke.cjs` (11, mã thật của dịch vụ, giả trang / AI / DB theo luật V748),
   `node scripts/listing-post/runner-smoke.cjs` (138, có 2 ca chế độ nguồn), `node scripts/listing-post/run-source-form-ui-smoke.cjs` (4 ca giao diện),
   hai typecheck, `electron-vite build`; bài cũ đạt lại (form nhập tin 11, logic 246, link reader 17, theo dõi duyệt 16).
 - **Chưa làm**: apply V748; chạy với trang nguồn thật và tài khoản thật; build Desktop.
 - **Giới hạn đã biết**: Mua Bán (bán nhà) đòi "Diện tích đất" và Guland (nhà riêng) đòi "Thời gian đã xây" nhập riêng cho trang, tin nguồn không có
-  hai ô này nên các tin đó không đăng lên hai trang này (ghi lý do ở tin). Cafeland không ghi ngày trên thẻ tin nên phải mở từng tin; Guland chỉ ghi
-  "Cập nhật …" (tin cũ vừa đẩy lên sẽ được coi là tin hôm nay nếu trang tin không ghi ngày đăng).
+  hai ô này nên các tin đó không đăng lên hai trang này (ghi lý do ở tin). Lần lấy đầu với trang nhiều tin: tin cũ có sẵn cũng được lấy dần (theo số
+  tin mỗi ngày). Tin không đọc được (mạng, AI lỗi) không ghi sổ, lượt sau thử lại.
 
-## 5. Câu cho khách (bản nháp, chờ anh duyệt)
+## 5. Câu cho khách (anh duyệt bản nháp 09/12/2026, bỏ ô xác nhận)
+
+Sau khi đổi sang "tin mới = tin chưa lấy" (mục 3.5), sửa chữ cho đúng nghĩa, **chờ anh duyệt lại**: lời giới thiệu "Mỗi ngày aka lấy các tin mới của
+trang, không lấy lại tin đã lấy.", ghi chú "Lấy tin mới nhất trước, không lấy lại tin đã lấy. Tin thiếu thông tin cho trang nào thì không đăng lên trang
+đó.", menu "Dán link trang tin của bạn, mỗi ngày aka lấy tin mới.", lượt không có tin "Lượt …: không có tin mới.", kết quả kiểm nguồn "Đọc được N tin
+trên trang." Bỏ: câu "Không phải tin đăng hôm nay", nhãn "Không phải tin hôm nay", câu ô xác nhận.
 
 `LISTING_SOURCE_TEXT` ([listingSource.ts](../src/shared/listingSource.ts)), `LISTING_SOURCE_FORM_TEXT` và `listingSourceRunSummary`
 ([ListingSourceFormModal.tsx](../src/renderer/src/components/ListingPost/ListingSourceFormModal.tsx)), `LISTING_SOURCE_STATUS_LABELS`, menu "Đăng tin BĐS".

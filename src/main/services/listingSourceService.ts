@@ -11,8 +11,8 @@ import {
   type ListingSiteSettings, type ListingSiteSpec
 } from '../../shared/listingPost'
 import {
-  LISTING_SOURCE_TEXT, fitListingTextForSite, listingPostedState, listingSourceItemOf, listingSourcePhotoKind, listingSourceTargetSites,
-  normalizeListingSourceSettings, pickListingSourceAccounts, type ListingPostedState, type ListingSourceCheckResult, type ListingSourceItemRow,
+  LISTING_SOURCE_TEXT, fitListingTextForSite, listingSourceItemOf, orderListingSourceEntries, listingSourcePhotoKind, listingSourceTargetSites,
+  normalizeListingSourceSettings, pickListingSourceAccounts, type ListingSourceCheckResult, type ListingSourceItemRow,
   type ListingSourceItemTarget, type ListingSourceRunResult, type ListingSourceSaveRequest, type ListingSourceSaveResult, type ListingSourceSettings,
   type ListingSourceTarget, type ListingSourceView
 } from '../../shared/listingSource'
@@ -54,7 +54,6 @@ function specsFor(sites: readonly ListingSite[]): Partial<Record<ListingSite, Li
 interface BuiltListing {
   read: ListingLinkReadResult
   title: string
-  posted: ListingPostedState
   notListing: boolean
   draft: ListingDraft
   /** Ảnh để đăng (data URL) theo thứ tự. */
@@ -72,9 +71,8 @@ function dataUrlBytes(dataUrl: string): number {
  * (kể cả ảnh có dấu của trang nguồn). Kiểm tin theo từng trang đích như form nhập tay.
  */
 async function buildSourceListing(url: string, settings: Pick<ListingSourceSettings, 'siteSettings'>, sites: readonly ListingSite[],
-  specs: Partial<Record<ListingSite, ListingSiteSpec>>, signal: AbortSignal, now: number): Promise<BuiltListing> {
+  specs: Partial<Record<ListingSite, ListingSiteSpec>>, signal: AbortSignal): Promise<BuiltListing> {
   const read = await readListingLink({ url }, signal)
-  const posted = listingPostedState(read.posted ?? null, now)
   let draft = emptyListingDraft()
   if (read.title) draft = setListingFieldByUser(draft, 'title', read.title).draft
   if (read.description && read.description.trim().length >= 20) draft = setListingFieldByUser(draft, 'description', read.description).draft
@@ -105,35 +103,30 @@ async function buildSourceListing(url: string, settings: Pick<ListingSourceSetti
     return { site, ok: issues.length === 0, issues: Array.from(new Set(issues)), overrides }
   })
   return {
-    read, title: String(draft.fields.title?.value ?? read.title ?? '').slice(0, 300), posted, notListing: result.read?.notListing === true,
+    read, title: String(draft.fields.title?.value ?? read.title ?? '').slice(0, 300), notListing: result.read?.notListing === true,
     draft, photoData: chosen, sites: siteResults
   }
 }
 
-/** Kiểm nguồn trong form: đọc trang nguồn, đếm tin hôm nay, đọc thử tin mới nhất và kiểm theo từng trang đích (không lưu gì). */
+/** Kiểm nguồn trong form: đọc trang nguồn, đếm tin, đọc thử tin mới nhất và kiểm theo từng trang đích (không lưu gì). */
 export async function checkListingSource(request: { url: string; targets: ListingSourceTarget[]; siteSettings?: ListingSourceSettings['siteSettings'] },
   signal: AbortSignal, now = Date.now()): Promise<ListingSourceCheckResult> {
   if (requireCurrentUser().webPostEnabled !== true) throw new ListingSourceError('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
   const normalized = normalizeListingSourceSettings({
-    url: request.url, targets: request.targets, mode: 'review', perRun: 1, perDay: 1, times: ['08:00'], siteSettings: request.siteSettings || {}, committed: true
+    url: request.url, targets: request.targets, mode: 'review', perRun: 1, perDay: 1, times: ['08:00'], siteSettings: request.siteSettings || {}
   })
   if (!normalized.ok) throw new ListingSourceError(normalized.reasons[0])
   const settings = normalized.settings
   const sites = listingSourceTargetSites(settings.targets)
   const specs = specsFor(sites)
   const list = await readListingSourceList(settings.url, signal)
-  const entries = list.entries.filter(entry => listingSourceItemOf(entry.url))
-  const states = entries.map(entry => listingPostedState(entry.posted, now))
-  const result: ListingSourceCheckResult = {
-    url: settings.url, site: settings.site, listed: entries.length,
-    today: states.filter(state => state === 'today').length, unknown: states.filter(state => state === 'unknown').length, sample: null
-  }
-  const index = states.findIndex(state => state === 'today')
-  const sample = entries[index >= 0 ? index : 0]
+  const entries = orderListingSourceEntries(list.entries.filter(entry => listingSourceItemOf(entry.url)), now)
+  const result: ListingSourceCheckResult = { url: settings.url, site: settings.site, listed: entries.length, sample: null }
+  const sample = entries[0]
   if (!sample) return result
-  const built = await buildSourceListing(sample.url, settings, sites, specs, signal, now)
+  const built = await buildSourceListing(sample.url, settings, sites, specs, signal)
   result.sample = {
-    url: built.read.url, title: built.title, posted: built.posted, photos: built.photoData.length,
+    url: built.read.url, title: built.title, photos: built.photoData.length,
     sites: built.notListing ? sites.map(site => ({ site, ok: false, issues: [LISTING_SOURCE_TEXT.notListing] })) : built.sites.map(({ site, ok, issues }) => ({ site, ok, issues }))
   }
   return result
@@ -228,10 +221,8 @@ function emptyResult(): ListingSourceRunResult {
   return { error: null, listed: 0, fresh: 0, taken: 0, review: 0, queued: 0, skipped: 0, at: new Date().toISOString() }
 }
 
-/** Giới hạn số tin mở trong một lượt (kể cả tin không lấy): tránh lượt chạy quá lâu khi trang nguồn nhiều tin cũ. */
+/** Giới hạn số tin mở trong một lượt (kể cả tin không lấy được): tránh lượt chạy quá lâu khi trang nguồn nhiều tin thiếu thông tin / lỗi. */
 const MAX_OPEN_PER_RUN = 25
-/** Mở liền 3 tin không phải tin hôm nay thì thôi (trang nguồn xếp tin mới trước). */
-const MAX_OLD_IN_A_ROW = 3
 
 /** Một lượt lấy tin của nguồn (bộ hẹn giờ gọi khi nguồn đến giờ; nguồn đã được giữ chỗ). Luôn ghi kết quả lượt, trừ khi mất giữ chỗ / bị huỷ. */
 export async function runListingSourceOnce(source: DueListingSource, signal: AbortSignal, now = () => Date.now()): Promise<ListingSourceRunResult> {
@@ -258,14 +249,15 @@ async function collect(source: DueListingSource, result: ListingSourceRunResult,
   const sites = listingSourceTargetSites(settings.targets)
   const specs = specsFor(sites)
   const list = await readListingSourceList(settings.url, signal)
-  const refs = list.entries.flatMap(entry => {
+  // Tin mới = tin chưa lấy (anh chốt 09/12/2026: không cần là tin đăng hôm nay), mới nhất trước.
+  const refs = orderListingSourceEntries(list.entries, now()).flatMap(entry => {
     const ref = listingSourceItemOf(entry.url)
-    return ref ? [{ ref, state: listingPostedState(entry.posted, now()) }] : []
+    return ref ? [{ ref }] : []
   })
   result.listed = refs.length
   if (!refs.length) return
   const seen = await seenListingSourceKeys(source.id, refs.map(item => item.ref.key))
-  const fresh = refs.filter(item => item.state !== 'older' && !seen.has(item.ref.key))
+  const fresh = refs.filter(item => !seen.has(item.ref.key))
   result.fresh = fresh.length
   let remaining = Math.max(0, Math.min(settings.perRun, settings.perDay - source.todayTaken))
   if (!remaining || !fresh.length) return
@@ -273,14 +265,13 @@ async function collect(source: DueListingSource, result: ListingSourceRunResult,
   const campaignOf = (target: ListingSourceTarget) => groupCampaigns.find(row => Number(row.account_id) === target.accountId && row.action_id === listingPostActionId(target.site))
   let rotation = { ...source.rotation }
   let opened = 0
-  let oldInARow = 0
   for (const { ref } of fresh) {
-    if (remaining <= 0 || opened >= MAX_OPEN_PER_RUN || oldInARow >= MAX_OLD_IN_A_ROW) break
+    if (remaining <= 0 || opened >= MAX_OPEN_PER_RUN) break
     signal.throwIfAborted()
     opened++
     let built: BuiltListing
     try {
-      built = await buildSourceListing(ref.url, settings, sites, specs, signal, now())
+      built = await buildSourceListing(ref.url, settings, sites, specs, signal)
     } catch (error) {
       signal.throwIfAborted()
       // Tin không đọc được lần này (lỗi mạng, trang chậm, AI lỗi): không ghi sổ, lượt sau thử lại.
@@ -288,12 +279,6 @@ async function collect(source: DueListingSource, result: ListingSourceRunResult,
       continue
     }
     const base = { sourceId: source.id, runToken: source.runToken, key: ref.key, url: ref.url, title: built.title }
-    if (built.posted === 'older') {
-      oldInARow++
-      await saveListingSourceItem({ ...base, status: 'old', reason: LISTING_SOURCE_TEXT.notToday })
-      continue
-    }
-    oldInARow = 0
     if (built.notListing) {
       result.skipped++
       await saveListingSourceItem({ ...base, status: 'skipped', reason: LISTING_SOURCE_TEXT.notListing })

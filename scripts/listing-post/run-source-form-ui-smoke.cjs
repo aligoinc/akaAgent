@@ -28,7 +28,7 @@ function viewData() {
       id: 7, groupId: '11111111-1111-4111-8111-111111111111', active: true, nextRunAt: '2026-12-09T07:00:00.000Z', lastRunAt: '2026-12-09T01:00:00.000Z',
       lastResult: { error: null, listed: 12, fresh: 4, taken: 3, review: 2, queued: 0, skipped: 1, at: '2026-12-09T01:00:00.000Z' }, todayTaken: 3, rotation: {}, createdAt: '',
       settings: { url: PROFILE, site: 'batdongsan', targets: [{ site: 'batdongsan', accountId: 21 }, { site: 'batdongsan', accountId: 25 }, { site: 'alonhadat', accountId: 26 }],
-        mode: 'review', perRun: 3, perDay: 6, times: ['08:00', '14:00'], committed: true,
+        mode: 'review', perRun: 3, perDay: 6, times: ['08:00', '14:00'],
         siteSettings: { batdongsan: { packageCode: 'normal', days: null, maxFeeVnd: 0, posterType: null }, alonhadat: { packageCode: 'normal', days: null, maxFeeVnd: null, posterType: null } } }
     },
     campaigns: [{ campaignId: 900, accountId: 21, site: 'batdongsan', status: 'tạm dừng' }],
@@ -84,7 +84,7 @@ async function main() {
     // 2. Tạo nguồn: luật biết sẵn chặn lưu, kiểm nguồn chỉ báo, lưu đủ cài đặt
     await open()
     assert.ok(await saveButton().isDisabled())
-    assert.equal(await blocker(), 'Dán link trang danh sách tin của bạn. (và 2 lý do khác)')
+    assert.equal(await blocker(), 'Dán link trang danh sách tin của bạn. (và 1 lý do khác)')
     await page.getByLabel('Link nguồn').fill('https://batdongsan.com.vn/ban-nha-q7-pr45678901')
     await page.getByText('Đây là link một tin. Dán link trang cá nhân hoặc trang danh sách tin.').first().waitFor()
     await page.getByLabel('Link nguồn').fill(PROFILE)
@@ -92,22 +92,21 @@ async function main() {
     await account('BDS Lan').check(); await account('BDS Hùng').check(); await account('Alonhadat Lan').check()
     assert.equal(await page.locator('.listing-site-pick', { hasText: 'Zalo 11' }).count(), 0, 'tài khoản không phải Website không hiện')
     await page.getByText('Nhiều tài khoản cùng một trang: mỗi tin giao lần lượt cho một tài khoản.').waitFor()
-    assert.equal(await blocker(), 'Tích ô xác nhận bạn có quyền đăng các tin từ nguồn này. (và 1 lý do khác)')
-    await page.getByText('Tôi có quyền đăng lại các tin từ nguồn này.').click()
     assert.match(await blocker(), /^Batdongsan: .*phí tối đa/i, 'Batdongsan tính phí: phải đặt phí tối đa')
+    assert.equal(await page.getByText('Tôi có quyền đăng lại các tin từ nguồn này.').count(), 0, 'không có ô xác nhận (anh bỏ 09/12/2026)')
     await siteSettings('Batdongsan').getByPlaceholder('Ví dụ: 50 nghìn').fill('0')
     await siteSettings('Batdongsan').getByPlaceholder('Ví dụ: 50 nghìn').blur()
     assert.equal(await page.locator('.listing-post-blockers .listing-field-error').count(), 0)
     // Kiểm nguồn: lỗi rồi kết quả; không chặn lưu.
     await page.getByRole('button', { name: 'Kiểm nguồn' }).click()
     await page.getByText('Không đọc được trang nguồn trong 45 giây.').waitFor()
-    await smoke(() => window.sourceSmoke.state.checkQueue.push({ url: 'x', site: 'batdongsan', listed: 12, today: 3, unknown: 2,
-      sample: { url: 'https://batdongsan.com.vn/ban-nha-q7-pr45678901', title: 'Bán nhà Quận 7 hẻm xe hơi', posted: 'today', photos: 1,
+    await smoke(() => window.sourceSmoke.state.checkQueue.push({ url: 'x', site: 'batdongsan', listed: 12,
+      sample: { url: 'https://batdongsan.com.vn/ban-nha-q7-pr45678901', title: 'Bán nhà Quận 7 hẻm xe hơi', photos: 1,
         sites: [{ site: 'batdongsan', ok: false, issues: ['Batdongsan cần ít nhất 3 ảnh, tin đang có 1.'] }, { site: 'alonhadat', ok: true, issues: [] }] } }))
     await page.getByRole('button', { name: 'Kiểm nguồn' }).click()
     await page.getByTestId('source-check').waitFor()
     const checkText = await page.getByTestId('source-check').innerText()
-    assert.match(checkText, /Đọc được 12 tin trên trang: 3 tin đăng hôm nay, 2 tin phải mở tin mới biết ngày đăng\./)
+    assert.match(checkText, /Đọc được 12 tin trên trang\.\s+Tin đọc thử: Bán nhà Quận 7 hẻm xe hơi · 1 ảnh/)
     assert.match(checkText, /Batdongsan: Batdongsan cần ít nhất 3 ảnh/)
     assert.match(checkText, /Alonhadat: đủ thông tin để đăng/)
     const checkPayload = (await calls('source_check')).at(-1)
@@ -139,7 +138,8 @@ async function main() {
     const st = saves[1].settings
     assert.equal(st.url, PROFILE)
     assert.deepEqual(st.targets, [{ site: 'batdongsan', accountId: 21 }, { site: 'batdongsan', accountId: 25 }, { site: 'alonhadat', accountId: 26 }])
-    assert.deepEqual([st.mode, st.perRun, st.perDay, st.times, st.committed], ['auto', 4, 8, ['08:00', '17:30'], true])
+    assert.deepEqual([st.mode, st.perRun, st.perDay, st.times], ['auto', 4, 8, ['08:00', '17:30']])
+    assert.equal('committed' in st, false)
     assert.equal(st.siteSettings.batdongsan.maxFeeVnd, 0)
     assert.ok(st.siteSettings.alonhadat && st.siteSettings.alonhadat.packageCode, 'cài đặt mặc định của Alonhadat')
     assert.deepEqual(await alerts(), ['error: Lưu chưa xong. Vui lòng bấm Lưu lại.', 'success: Đã lưu. aka sẽ lấy tin theo giờ đã chọn khi app đang mở.'])
@@ -198,7 +198,7 @@ async function main() {
     await open(null, 900)
     assert.equal(await page.getByLabel('Link nguồn').inputValue(), PROFILE)
     assert.equal(await page.getByLabel('Link nguồn').isDisabled(), false)
-    assert.equal(await blocker(), 'Tích ô xác nhận bạn có quyền đăng các tin từ nguồn này.')
+    assert.equal(await saveButton().isDisabled(), false, 'nhân bản đủ cài đặt thì lưu được ngay')
     assert.ok(await account('BDS Hùng').isChecked())
     cases++
 

@@ -119,7 +119,7 @@ function settings(extra = {}) {
     targets: [{ site: 'batdongsan', accountId: 11 }, { site: 'batdongsan', accountId: 12 }, { site: 'alonhadat', accountId: 21 }],
     mode: 'review', perRun: 3, perDay: 4, times: ['08:00'],
     siteSettings: { batdongsan: { packageCode: 'normal', days: null, maxFeeVnd: 0, posterType: null }, alonhadat: { packageCode: 'normal', days: null, maxFeeVnd: null, posterType: null } },
-    committed: true, ...extra
+    ...extra
   }
 }
 
@@ -141,40 +141,37 @@ const run = (S, now = DAY) => M.runListingSourceOnce(due(S), new AbortController
 
 async function main() {
   M = await load()
-  await check('lượt lấy tin: bỏ tin cũ / đã lấy theo danh sách; mở tin chưa rõ ngày; giữ chờ duyệt; bỏ qua tin không phải tin / thiếu thông tin; dừng ở số tin mỗi lượt', async () => {
+  await check('lượt lấy tin: mọi tin chưa lấy (kể cả tin cũ), bỏ tin đã lấy; giữ chờ duyệt; bỏ qua tin không phải tin / thiếu thông tin; dừng ở số tin mỗi lượt', async () => {
     const S = reset()
     S.items.push({ id: 99, sourceId: 7, key: 'batdongsan:45678903', status: 'approved', targets: [] })
     S.list = [
       { url: bds(1), posted: 'hôm nay' }, { url: bds(2), posted: 'hôm qua' }, { url: bds(3), posted: '2 giờ trước' }, { url: bds(4), posted: null },
-      { url: bds(5), posted: 'hôm nay' }, { url: bds(6), posted: 'hôm nay' }, { url: bds(7), posted: 'hôm nay' }, { url: bds(8), posted: 'hôm nay' },
-      { url: bds(9), posted: 'hôm nay' }, { url: 'https://batdongsan.com.vn/tin-tuc/abc', posted: 'hôm nay' }
+      { url: bds(5), posted: '3 ngày trước' }, { url: bds(6), posted: 'hôm nay' }, { url: bds(7), posted: 'hôm nay' }, { url: 'https://batdongsan.com.vn/tin-tuc/abc', posted: 'hôm nay' }
     ]
     S.pages = {
       [bds(1)]: page(1),
-      [bds(4)]: page(4, { posted: DAY - 3 * 86400_000 }),
-      [bds(5)]: page(5, { notListing: true }),
-      [bds(6)]: page(6, { fields: { deal: 'Bán', province: 'Hồ Chí Minh' } }),
-      [bds(7)]: page(7, { images: ['photo', 'info'] }), // 1 ảnh: thiếu ảnh cho Batdongsan (ít nhất 3), Mua Bán vẫn đăng được
-      [bds(8)]: page(8),
-      [bds(9)]: page(9)
+      [bds(2)]: page(2, { notListing: true }),
+      [bds(4)]: page(4, { fields: { deal: 'Bán', province: 'Hồ Chí Minh' } }),
+      [bds(5)]: page(5, { images: ['photo', 'info'] }), // 1 ảnh: thiếu ảnh cho Batdongsan (ít nhất 3), Alonhadat vẫn đăng được
+      [bds(6)]: page(6),
+      [bds(7)]: page(7)
     }
     const r = await run(S)
     assert.equal(r.error, null)
-    assert.equal(r.listed, 9, 'link không phải tin bị bỏ')
-    assert.equal(r.fresh, 7, 'bỏ tin "hôm qua" và tin đã lấy')
-    assert.deepEqual(S.opened, [bds(1), bds(4), bds(5), bds(6), bds(7), bds(8)], 'dừng sau 3 tin lấy được (1, 7, 8)')
+    assert.equal(r.listed, 7, 'link không phải tin bị bỏ')
+    assert.equal(r.fresh, 6, 'bỏ tin đã lấy')
+    assert.deepEqual(S.opened, [bds(1), bds(2), bds(4), bds(5), bds(6)], 'giữ thứ tự trang (có tin không ghi ngày); dừng sau 3 tin lấy được (1, 5, 6)')
     assert.deepEqual({ taken: r.taken, review: r.review, queued: r.queued, skipped: r.skipped }, { taken: 3, review: 3, queued: 0, skipped: 2 })
     const byKey = k => S.items.find(i => i.key === `batdongsan:4567890${k}`)
-    assert.equal(byKey(4).status, 'old'); assert.equal(byKey(4).reason, M.source.LISTING_SOURCE_TEXT.notToday); assert.equal(byKey(4).listingPostId, null)
-    assert.equal(byKey(5).status, 'skipped'); assert.equal(byKey(5).reason, M.source.LISTING_SOURCE_TEXT.notListing)
-    assert.equal(byKey(6).status, 'skipped'); assert.equal(byKey(6).reason, M.source.LISTING_SOURCE_TEXT.noSiteFits)
-    assert.ok(byKey(6).siteIssues.batdongsan && byKey(6).siteIssues.alonhadat, JSON.stringify(byKey(6).siteIssues))
-    for (const k of [1, 7, 8]) assert.equal(byKey(k).status, 'review')
-    // Chia tài khoản Batdongsan lần lượt; tin 7 thiếu ảnh nên chỉ Alonhadat (không đòi ảnh).
+    assert.equal(byKey(2).status, 'skipped'); assert.equal(byKey(2).reason, M.source.LISTING_SOURCE_TEXT.notListing); assert.equal(byKey(2).listingPostId, null)
+    assert.equal(byKey(4).status, 'skipped'); assert.equal(byKey(4).reason, M.source.LISTING_SOURCE_TEXT.noSiteFits)
+    assert.ok(byKey(4).siteIssues.batdongsan && byKey(4).siteIssues.alonhadat, JSON.stringify(byKey(4).siteIssues))
+    for (const k of [1, 5, 6]) assert.equal(byKey(k).status, 'review')
+    // Chia tài khoản Batdongsan lần lượt; tin 5 thiếu ảnh nên chỉ Alonhadat (không đòi ảnh).
     assert.deepEqual(byKey(1).targets.map(t => [t.site, t.accountId, t.campaignId]), [['batdongsan', 11, 511], ['alonhadat', 21, 521]])
-    assert.deepEqual(byKey(7).targets.map(t => t.site), ['alonhadat'])
-    assert.ok(byKey(7).siteIssues.batdongsan, 'lý do không đăng Batdongsan')
-    assert.deepEqual(byKey(8).targets.map(t => [t.site, t.accountId]), [['batdongsan', 12], ['alonhadat', 21]])
+    assert.deepEqual(byKey(5).targets.map(t => t.site), ['alonhadat'])
+    assert.ok(byKey(5).siteIssues.batdongsan, 'lý do không đăng Batdongsan')
+    assert.deepEqual(byKey(6).targets.map(t => [t.site, t.accountId]), [['batdongsan', 12], ['alonhadat', 21]])
     assert.deepEqual(S.source.rotation, { batdongsan: 2, alonhadat: 3 })
     // Tin gốc: tiêu đề / mô tả của nguồn (khách), không phải chữ AI viết; ảnh nhà + ảnh có dấu, bỏ ảnh giấy tờ.
     const listing = S.listings[byKey(1).listingPostId]
@@ -194,12 +191,12 @@ async function main() {
     assert.equal(S.finished.length, 1)
     assert.deepEqual(S.finished[0], r)
   })
-  await check('lượt sau: tin đã lấy không lấy lại; còn 1 tin trong giới hạn ngày', async () => {
+  await check('lượt sau: tin đã lấy / đã bỏ qua không mở lại; còn 1 tin trong giới hạn ngày', async () => {
     const S = globalThis.__S
     S.source.todayTaken = 3
     S.opened = []
     const r = await run(S)
-    assert.deepEqual(S.opened, [bds(9)], 'chỉ còn tin 9; tin 2 cũ không mở')
+    assert.deepEqual(S.opened, [bds(7)])
     assert.equal(r.taken, 1)
     S.source.todayTaken = 4
     S.opened = []
@@ -209,17 +206,18 @@ async function main() {
     assert.equal(r2.taken, 0)
     assert.deepEqual(S.opened, [], 'đủ số tin mỗi ngày thì không mở tin nào')
   })
-  await check('tin không đọc được (mạng / AI lỗi): không ghi sổ, lượt sau thử lại; liền 3 tin cũ thì thôi', async () => {
-    const S = reset()
-    S.list = [{ url: bds(1), posted: 'hôm nay' }, { url: bds(2), posted: null }, { url: bds(3), posted: null }, { url: bds(4), posted: null },
-      { url: bds(5), posted: null }, { url: bds(6), posted: 'hôm nay' }]
-    const old = n => page(n, { posted: DAY - 5 * 86400_000 })
-    S.pages = { [bds(2)]: old(2), [bds(3)]: old(3), [bds(4)]: old(4), [bds(5)]: page(5), [bds(6)]: page(6) }
+  await check('mới nhất trước (trang ghi lúc đăng mọi tin); tin không đọc được không ghi sổ, lượt sau thử lại', async () => {
+    const S = reset({ settings: { perRun: 2 } })
+    S.list = [{ url: bds(1), posted: '3 ngày trước' }, { url: bds(2), posted: 'hôm nay' }, { url: bds(3), posted: '2 giờ trước' }, { url: bds(4), posted: '09/12/2025' }]
+    S.pages = { [bds(1)]: page(1), [bds(3)]: page(3), [bds(4)]: page(4) }
     const r = await run(S)
-    assert.deepEqual(S.opened, [bds(1), bds(2), bds(3), bds(4)], 'tin 1 lỗi; 3 tin cũ liền thì dừng')
-    assert.equal(S.items.length, 3)
-    assert.ok(!S.items.some(i => i.key === 'batdongsan:45678901'))
-    assert.equal(r.error, null)
+    assert.deepEqual(S.opened, [bds(2), bds(3), bds(1)], 'tin 2 lỗi đọc; lấy 3 rồi 1 (cũ hơn), tin năm ngoái chưa tới lượt')
+    assert.equal(r.taken, 2)
+    assert.ok(!S.items.some(i => i.key === 'batdongsan:45678902'))
+    S.opened = []
+    S.pages[bds(2)] = page(2)
+    await run(S)
+    assert.deepEqual(S.opened, [bds(2), bds(4)], 'lượt sau thử lại tin 2')
   })
   await check('Tự đăng: tin vào hàng đăng ngay (data listing:<mã> từng chiến dịch, bật chạy khi hệ thống có tự đăng), không thêm trùng', async () => {
     const S = reset({ settings: { mode: 'auto', perRun: 2 }, autoPost: true })
@@ -311,16 +309,14 @@ async function main() {
     // Batdongsan tính phí: thiếu phí tối đa thì chặn.
     const missingFee = settings({ siteSettings: { batdongsan: { packageCode: 'normal', days: null, maxFeeVnd: null, posterType: null } } })
     await assert.rejects(() => M.saveListingSource({ ...request, requestId: '44444444-4444-4444-8444-444444444444', groupId: '55555555-5555-4555-8555-555555555555', settings: missingFee }))
-    await assert.rejects(() => M.saveListingSource({ ...request, settings: settings({ committed: false }) }), /quyền đăng/)
   })
-  await check('kiểm nguồn: đếm tin hôm nay / chưa rõ ngày, đọc thử tin mới nhất hôm nay và kiểm từng trang (không ghi gì)', async () => {
+  await check('kiểm nguồn: đếm tin, đọc thử tin mới nhất và kiểm từng trang (không ghi gì)', async () => {
     const S = reset()
-    S.list = [{ url: bds(1), posted: 'hôm qua' }, { url: bds(2), posted: 'hôm nay' }, { url: bds(3), posted: null }]
+    S.list = [{ url: bds(1), posted: 'hôm qua' }, { url: bds(2), posted: 'hôm nay' }, { url: bds(3), posted: '2 giờ trước' }]
     S.pages = { [bds(2)]: page(2, { images: ['photo'] }) }
     const r = await M.checkListingSource({ url: settings().url, targets: settings().targets, siteSettings: settings().siteSettings }, new AbortController().signal, DAY)
-    assert.deepEqual({ listed: r.listed, today: r.today, unknown: r.unknown }, { listed: 3, today: 1, unknown: 1 })
-    assert.equal(r.sample.url, bds(2))
-    assert.equal(r.sample.posted, 'today')
+    assert.equal(r.listed, 3)
+    assert.equal(r.sample.url, bds(2), 'tin mới nhất')
     assert.equal(r.sample.photos, 1)
     assert.deepEqual(r.sample.sites.map(s => [s.site, s.ok]), [['batdongsan', false], ['alonhadat', true]], JSON.stringify(r.sample.sites))
     assert.ok(r.sample.sites[0].issues.length)

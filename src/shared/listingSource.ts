@@ -75,52 +75,45 @@ export function listingSourceUrlProblem(url: string): string | null {
 const VN_OFFSET_MS = 7 * 3600_000
 const DAY_MS = 86_400_000
 
-/** Ngày theo giờ Việt Nam ("2026-12-09"). */
-export function listingVnDateKey(ms: number): string {
-  return new Date(ms + VN_OFFSET_MS).toISOString().slice(0, 10)
+function fromDayMonthYear(day: number, month: number, year: number): number | null {
+  if (!(year >= 2000 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null
+  // Giữa trưa giờ Việt Nam của ngày đó.
+  return Date.UTC(year, month - 1, day, 12) - VN_OFFSET_MS
 }
 
-export type ListingPostedState = 'today' | 'older' | 'unknown'
+const AGO_MS: Readonly<Record<string, number>> = { phút: 60_000, giờ: 3600_000, tiếng: 3600_000, ngày: DAY_MS, tuần: 7 * DAY_MS, tháng: 30 * DAY_MS, năm: 365 * DAY_MS }
 
-function fromDayMonthYear(day: number, month: number, year: number): string | null {
-  if (!(year >= 2000 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+/**
+ * Lúc đăng (gần đúng, mili giây) đọc được ở trang danh sách: số mili giây / giây, chuỗi ISO, "Hôm nay", "Đăng hôm nay", "N phút / giờ / ngày /
+ * tuần / tháng / năm trước", "hôm qua", "dd/mm/yyyy", "dd-mm-yyyy". Không đọc được thì null. Chỉ dùng để xếp tin mới nhất trước.
+ */
+export function listingPostedMs(value: unknown, now: number): number | null {
+  if (typeof value === 'string' && /^\d{9,13}$/.test(value.trim())) value = Number(value.trim())
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value < 1e11 ? value * 1000 : value
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+  if (!text) return null
+  if (/^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}/.test(text)) {
+    const ms = Date.parse(text)
+    if (Number.isFinite(ms)) return ms
+  }
+  if (/vừa xong|vừa đăng|giây trước/.test(text)) return now
+  const ago = text.match(/(\d+)\s*(phút|giờ|tiếng|ngày|tuần|tháng|năm)\s*trước/)
+  if (ago) return now - Number(ago[1]) * AGO_MS[ago[2]]
+  if (/hôm nay/.test(text)) return now
+  if (/hôm qua/.test(text)) return now - DAY_MS
+  const dmy = text.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/)
+  return dmy ? fromDayMonthYear(Number(dmy[1]), Number(dmy[2]), Number(dmy[3])) : null
 }
 
 /**
- * Ngày đăng đọc được ở trang danh sách / trang tin → hôm nay, ngày trước, chưa rõ. Nhận: số mili giây, chuỗi ISO, "Hôm nay", "Đăng hôm nay",
- * "N phút / giờ trước", "hôm qua", "N ngày / tuần / tháng / năm trước", "dd/mm/yyyy", "dd-mm-yyyy".
+ * Thứ tự lấy tin: mới nhất trước. Trang ghi lúc đăng cho mọi tin thì xếp theo lúc đăng (trang môi giới hay đẩy tin VIP lên đầu); thiếu ở tin nào
+ * thì giữ thứ tự của trang (trang danh sách tin của người đăng xếp tin mới trước).
  */
-export function listingPostedState(value: unknown, now: number): ListingPostedState {
-  const today = listingVnDateKey(now)
-  // Mốc thời gian dạng chuỗi số (mili giây / giây) như dạng số.
-  if (typeof value === 'string' && /^\d{9,13}$/.test(value.trim())) value = Number(value.trim())
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    const ms = value < 1e11 ? value * 1000 : value
-    return listingVnDateKey(ms) === today ? 'today' : ms < now ? 'older' : 'today'
-  }
-  const text = String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
-  if (!text) return 'unknown'
-  if (/^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}/.test(text)) {
-    const ms = Date.parse(text)
-    if (Number.isFinite(ms)) return listingVnDateKey(ms) === today ? 'today' : 'older'
-  }
-  if (/hôm nay|vừa xong|vừa đăng|giây trước/.test(text)) return 'today'
-  if (/hôm qua/.test(text)) return 'older'
-  const ago = text.match(/(\d+)\s*(phút|giờ|tiếng|ngày|tuần|tháng|năm)\s*trước/)
-  if (ago) {
-    const n = Number(ago[1])
-    const unit = ago[2]
-    if (unit === 'phút') return listingVnDateKey(now - n * 60_000) === today ? 'today' : 'older'
-    if (unit === 'giờ' || unit === 'tiếng') return listingVnDateKey(now - n * 3600_000) === today ? 'today' : 'older'
-    return n === 0 && unit === 'ngày' ? 'today' : 'older'
-  }
-  const dmy = text.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/)
-  if (dmy) {
-    const key = fromDayMonthYear(Number(dmy[1]), Number(dmy[2]), Number(dmy[3]))
-    if (key) return key === today ? 'today' : key < today ? 'older' : 'today'
-  }
-  return 'unknown'
+export function orderListingSourceEntries<T extends { posted: unknown }>(entries: readonly T[], now: number): T[] {
+  const ms = entries.map(entry => listingPostedMs(entry.posted, now))
+  if (!entries.length || ms.some(value => value === null)) return [...entries]
+  return entries.map((entry, index) => ({ entry, index, at: ms[index]! }))
+    .sort((x, y) => y.at - x.at || x.index - y.index).map(item => item.entry)
 }
 
 // ---------------------------------------------------------------------------
@@ -145,8 +138,6 @@ export interface ListingSourceSettings {
   times: string[]
   /** Cài đặt đăng theo trang đích (gói, số ngày, phí tối đa, Bạn là). */
   siteSettings: Partial<Record<ListingSite, ListingSiteSettings>>
-  /** Khách tích "Tôi có quyền đăng các tin từ nguồn này". */
-  committed: boolean
 }
 
 export const LISTING_SOURCE_LIMITS = { perRunMax: 20, perDayMax: 50, timesMax: 6, targetsMax: 12 } as const
@@ -192,7 +183,6 @@ export function normalizeListingSourceSettings(input: Partial<ListingSourceSetti
   const times = Array.from(new Set(parsedTimes.filter((t): t is string => t !== null))).sort()
   if (!times.length || parsedTimes.some(t => t === null)) reasons.push(LISTING_SOURCE_TEXT.timesInvalid)
   if (times.length > LISTING_SOURCE_LIMITS.timesMax) reasons.push(LISTING_SOURCE_TEXT.tooManyTimes(LISTING_SOURCE_LIMITS.timesMax))
-  if (input?.committed !== true) reasons.push(LISTING_SOURCE_TEXT.notCommitted)
   const mode: ListingSourceMode = input?.mode === 'auto' ? 'auto' : 'review'
   const siteSettings: Partial<Record<ListingSite, ListingSiteSettings>> = {}
   for (const target of targets) {
@@ -200,7 +190,7 @@ export function normalizeListingSourceSettings(input: Partial<ListingSourceSetti
     if (value && typeof value === 'object') siteSettings[target.site] = value
   }
   if (reasons.length || !site) return { ok: false, reasons: Array.from(new Set(reasons)) }
-  return { ok: true, settings: { url, site, targets, mode, perRun, perDay, times, siteSettings, committed: true } }
+  return { ok: true, settings: { url, site, targets, mode, perRun, perDay, times, siteSettings } }
 }
 
 /** Các trang đích (không trùng), theo thứ tự tài khoản đã chọn. */
@@ -266,7 +256,7 @@ export type ListingSourceDraft = ListingDraft & { siteOverrides?: Partial<Record
 // ---------------------------------------------------------------------------
 // Sổ tin đã lấy, hàng chờ duyệt
 
-export type ListingSourceItemStatus = 'review' | 'queued' | 'approved' | 'rejected' | 'skipped' | 'old'
+export type ListingSourceItemStatus = 'review' | 'queued' | 'approved' | 'rejected' | 'skipped'
 
 export interface ListingSourceItemTarget { site: ListingSite; accountId: number; campaignId: number }
 
@@ -302,7 +292,7 @@ export interface ListingSourceRow {
 export interface ListingSourceRunResult {
   /** Đọc được trang nguồn không; lỗi thì câu lỗi. */
   error: string | null
-  /** Số tin đọc được trên trang nguồn / số tin hôm nay chưa lấy. */
+  /** Số tin đọc được trên trang nguồn / số tin chưa lấy. */
   listed: number
   fresh: number
   taken: number
@@ -316,15 +306,12 @@ export interface ListingSourceRunResult {
 export interface ListingSourceCheckResult {
   url: string
   site: ListingSite
-  /** Số tin đọc được trên trang, số tin đăng hôm nay, số tin chưa rõ ngày (phải mở tin mới biết). */
+  /** Số tin đọc được trên trang. */
   listed: number
-  today: number
-  unknown: number
   /** Tin mới nhất đọc thử (null: trang không có tin nào). */
   sample: null | {
     url: string
     title: string
-    posted: ListingPostedState
     photos: number
     /** Theo từng trang đích: đủ để đăng hay thiếu gì. */
     sites: Array<{ site: ListingSite; ok: boolean; issues: string[] }>
@@ -365,9 +352,7 @@ export const LISTING_SOURCE_TEXT = {
   perRunOverDay: 'Số tin mỗi lượt không được lớn hơn số tin mỗi ngày.',
   timesInvalid: 'Giờ lấy tin không hợp lệ.',
   tooManyTimes: (max: number) => `Chọn tối đa ${max} giờ lấy tin mỗi ngày.`,
-  notCommitted: 'Tích ô xác nhận bạn có quyền đăng các tin từ nguồn này.',
   listEmpty: 'Không thấy tin nào trên trang này.',
-  notToday: 'Không phải tin đăng hôm nay.',
   notListing: 'Trang này không phải một tin bất động sản.',
   noSiteFits: 'Tin thiếu thông tin cho mọi trang đã chọn.'
 } as const
@@ -377,8 +362,7 @@ export const LISTING_SOURCE_STATUS_LABELS: Readonly<Record<ListingSourceItemStat
   queued: 'Đã đưa vào hàng đăng',
   approved: 'Đã duyệt',
   rejected: 'Đã bỏ',
-  skipped: 'Bỏ qua',
-  old: 'Không phải tin hôm nay'
+  skipped: 'Bỏ qua'
 }
 
 /** `extra_settings.listingPost.source` của chiến dịch đăng tin tạo từ nguồn. */
