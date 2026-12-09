@@ -11,31 +11,19 @@ import { ListingSaveError, findListingHistory, getListingGroup, saveListingPost,
 import { ListingAiError, runListingAiTurn } from '../../services/listingPostAiService'
 import { ListingLinkError, readListingLink } from '../../services/listingLinkReader'
 import { registerListingCaptchaPrompt } from '../../services/listingCaptchaPrompt'
-import { ListingPrecheckError, createDesktopListingPrecheckDeps, runListingPrecheck, type ListingPrecheckDeps } from '../../services/listingPrecheckService'
-import type { ListingPrecheckRequest } from '../../../shared/listingPostPrecheck'
 import type { ListingHistoryRequest } from '../../../shared/listingPost'
-import type { ProxyRuntimeService } from '../../services/proxyRuntimeService'
 
 /** Lượt AI đang chạy của cửa sổ: lượt mới huỷ lượt cũ (khách gửi tiếp khi aka đang đọc). */
 let aiTurn: AbortController | null = null
 /** Link đang đọc: lượt gửi mới huỷ lượt đọc cũ. */
 let linkRead: AbortController | null = null
 const MAX_PAYLOAD_CHARS = 40_000_000
-/** Kiểm trên trang lúc soạn tin: mỗi trang một lượt, lượt mới (khách vừa sửa địa chỉ) huỷ lượt cũ. */
-const precheckRuns = new Map<string, AbortController>()
-let precheckDeps: Promise<ListingPrecheckDeps> | null = null
-
-/** Gọi sau khi có ProxyRuntimeService (handlers.ts): bước kiểm trên trang cần áp proxy của tài khoản. */
-export function configureListingPrecheck(proxyRuntime: ProxyRuntimeService): void {
-  precheckDeps = createDesktopListingPrecheckDeps({ proxyRuntime })
-}
 
 function failure(error: unknown, action: string): ListingPostIpcResult {
   if (error instanceof ListingPostError) return { ok: false, code: error.code, message: error.message }
   if (error instanceof ListingSaveError) return { ok: false, code: 'invalid', message: error.message }
   if (error instanceof ListingAiError) return { ok: false, code: 'ai_unavailable', message: error.message }
   if (error instanceof ListingLinkError) return { ok: false, code: 'link_unreadable', message: error.message }
-  if (error instanceof ListingPrecheckError) return { ok: false, code: 'invalid', message: error.message }
   if (error instanceof Error && error.name === 'AbortError') return { ok: false, code: 'cancelled', message: 'Đã huỷ.' }
   console.warn(`[listing-post] ${action} thất bại:`, error instanceof Error ? error.message : error)
   return { ok: false, code: 'unavailable', message: error instanceof Error && error.message ? error.message : 'Không thực hiện được. Vui lòng thử lại.' }
@@ -81,19 +69,6 @@ export function registerListingPostHandlers(mainWindow: BrowserWindow): void {
             return { ok: true, data: await readListingLink(body as unknown as ListingLinkReadRequest, controller.signal) }
           } finally {
             if (linkRead === controller) linkRead = null
-          }
-        }
-        case 'precheck': {
-          if (user.webPostEnabled !== true) return { ok: false, code: 'forbidden', message: 'Tính năng này chưa được kích hoạt hoặc đã hết hạn.' }
-          if (!precheckDeps) return { ok: false, code: 'unavailable', message: 'Chưa kiểm tra được trên trang.' }
-          const siteKey = String(body.site || '')
-          precheckRuns.get(siteKey)?.abort()
-          const controller = new AbortController()
-          precheckRuns.set(siteKey, controller)
-          try {
-            return { ok: true, data: await runListingPrecheck(body as unknown as ListingPrecheckRequest, controller.signal, await precheckDeps) }
-          } finally {
-            if (precheckRuns.get(siteKey) === controller) precheckRuns.delete(siteKey)
           }
         }
         case 'ai_turn': {

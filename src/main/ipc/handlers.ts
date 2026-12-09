@@ -87,7 +87,7 @@ import { registerKeywordBotHandlers } from './handlers/keywordBotHandlers'
 import { registerCampaignSheetSyncHandlers } from './handlers/campaignSheetSyncHandlers'
 import { registerEngineErrorReviewHandlers } from './handlers/engineErrorReviewHandlers'
 import { registerAiChatHandlers } from './handlers/aiChatHandlers'
-import { configureListingPrecheck, registerListingPostHandlers } from './handlers/listingPostHandlers'
+import { registerListingPostHandlers } from './handlers/listingPostHandlers'
 import { registerCampaignResultGroupsHandlers } from './handlers/campaignResultGroupsHandlers'
 import { emitAutomationUpdated, registerAutomationHandlers } from './handlers/automationHandlers'
 import {
@@ -452,7 +452,6 @@ export function registerIpcHandlers(
   const keywordBot = registerKeywordBotHandlers(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
   // Đăng tin BĐS: đọc lại trạng thái duyệt của tin đã đăng theo lịch của DB (chỉ khi tổ chức bật đăng tin).
   const listingReview = createDesktopListingReviewWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
-  configureListingPrecheck(proxyRuntime)
 
   let restartRequiredActivation: Promise<void> | null = null
   let desktopZaloOwnershipRelinquished = false

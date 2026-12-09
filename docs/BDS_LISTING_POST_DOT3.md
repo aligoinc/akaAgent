@@ -23,6 +23,8 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - 09/12/2026 ("Thử thật bước kiểm"): chạy 6 block kiểm trên trang đăng tin thật bằng tài khoản của anh, đạt cả 6 sau 6 chỗ sửa script trong trang
   (Batdongsan danh sách phường đủ; Nhà Tốt ba kiểu danh sách địa chỉ, sự kiện focus ở cửa sổ ẩn, chờ hiệu ứng, không bấm "Thêm tên đường"; Mua Bán
   trả nháp trên trình duyệt về như cũ), không để lại tin / nháp nào (mục 12a).
+- 09/12/2026 (anh: "gỡ đi, lúc tạo thì ko có kiểm gì cả vì kiểm vậy dễ xảy ra nhiều vấn đề"): **đã gỡ bước kiểm trên trang lúc soạn tin** (mục 12
+  phần 3–4, mục 15). Form chỉ chặn luật biết sẵn; liên hệ thiếu / địa chỉ không có trong danh sách của trang báo lúc chạy.
 - 09/12/2026 ("Chốt các câu hỏi"): anh chốt 10 câu Guland / Mua Bán + lịch theo dõi (mục 8, 11) và duyệt từng câu cho khách của cả 3 đợt
   (đợt 1 mục 4, đợt 2 mục 5, mục 6 ở đây; tên trang "Muaban" đổi thành "Mua Bán"). Sửa kèm: "Lý do đang chờ" của chiến dịch đăng tin khi hệ thống
   đã bật tự đăng nay xét như chiến dịch engine (trước luôn báo "Bản app này chưa tự đăng tin", không đòi workflow); bài kiểm
@@ -457,6 +459,8 @@ lúc đã duyệt (Alonhadat duyệt trong giờ làm việc, không để tin t
 
 ## 12. Chặn ở form lúc soạn tin (09/12/2026)
 
+> Phần kiểm trên trang (liên hệ, địa chỉ; ý 3–4 dưới đây và mục 12a) **đã gỡ khỏi app** cùng ngày, xem mục 15. Ý 1–2 (ô riêng của trang, ảnh) vẫn giữ.
+
 Anh yêu cầu ("…cần thông tin nào thì yêu cầu khách hàng nhập thông tin vào form, chặn ở bước tạo chiến dịch, chứ ko phải chạy xong tới bước đó cần
 rồi mới thông báo khách hàng…", rồi "Sửa cả 4 chỗ"). Rà lại: form đã chặn lưu khi thiếu ô bắt buộc, quá độ dài, SĐT trong tiêu đề, lựa chọn không có
 trên trang, thiếu ảnh, gói / phí. Bốn chỗ trước đây chỉ lộ ra lúc chạy, nay chặn ở form:
@@ -707,8 +711,8 @@ soạn tin, đã gỡ.
 
 **Chưa apply** (V746, V747).
 
-Bài kiểm: `precheck-smoke` (18; luật Guland, câu tin cùng tiêu đề), `v740-smoke` (134; apply / chạy lại / gỡ V746, V747), form UI (13; ca 10b tin
-cùng tiêu đề không khoá Lưu). Tra tin cùng tiêu đề chạy trên DB thật bằng app dev: chiến dịch chờ đăng hẹn ngày mai (72808, đã xoá mềm sau khi thử)
+Bài kiểm: `form-rules-smoke` (trước tên `precheck-smoke`; luật Guland, câu tin cùng tiêu đề), `v740-smoke` (134; apply / chạy lại / gỡ V746,
+V747), form UI (ca tin cùng tiêu đề không khoá Lưu). Tra tin cùng tiêu đề chạy trên DB thật bằng app dev: chiến dịch chờ đăng hẹn ngày mai (72808, đã xoá mềm sau khi thử)
 được tìm ra; tài khoản khác, nhóm đang sửa, tiêu đề có thêm dấu cách đều đúng.
 
 Câu cho khách anh duyệt 09/12/2026 (qua hộp chọn):
@@ -719,3 +723,18 @@ Câu cho khách anh duyệt 09/12/2026 (qua hộp chọn):
 
 Còn lại: apply V746 / V747; các chiến dịch thử 72670–72807 (tạm dừng / xong) và nháp
 trang tự lưu chưa dọn.
+
+## 15. Gỡ bước kiểm trên trang lúc soạn tin (09/12/2026)
+
+Anh chốt: "gỡ đi, lúc tạo thì ko có kiểm gì cả vì kiểm vậy dễ xảy ra nhiều vấn đề"; form chỉ chặn luật biết sẵn (ô bắt buộc, độ dài, khoảng số,
+định dạng / dung lượng ảnh, luật Guland), thứ phải hỏi trang mới biết để lúc chạy báo. Giữ dòng báo tin cùng tiêu đề (tra DB của app, không mở trang,
+chỉ báo; anh chọn giữ). Lịch hàng tuần / hàng tháng: anh hỏi rồi chốt "tạm thời chưa cần" (vẫn chỉ đăng một lần, mục 3.9 của phương án).
+
+- App: bỏ lệnh `listing-post:call precheck`, `listingPrecheckService.ts`, `useListingPrecheck.ts`, dòng "Đang kiểm tra / Đã kiểm tra trên …", nút
+  "Kiểm tra lại", danh sách địa chỉ của trang để chọn; nút Lưu không còn chờ bước kiểm. Ô riêng của trang vẫn nhập ngay trong phần của trang.
+- Lúc chạy vẫn như cũ: tài khoản thiếu liên hệ / địa chỉ không có trong danh sách của trang thì bộ chạy dừng tin với mã WP của trang (câu đã duyệt ở
+  mục 6), khách sửa chiến dịch rồi chạy lại.
+- DB: 6 block `[engine] web_post_<trang>_precheck` (V740) vẫn còn, không ai gọi; không viết migration xoá. Hàm dùng chung của block chuyển từ
+  `src/shared/listingPostPrecheck.ts` sang `scripts/listing-post/precheck-blocks.ts` (bộ sinh V740 và bài kiểm block Electron còn dùng).
+- Bài kiểm: `precheck-smoke.cjs` đổi tên `form-rules-smoke.cjs` (8: ảnh, câu ô riêng, luật Guland, câu tin cùng tiêu đề; bỏ phần kiểm trên trang),
+  form UI 11 nhóm (bỏ ca địa chỉ không có trên trang / thiếu liên hệ, thêm kiểm "không gọi kiểm trên trang").

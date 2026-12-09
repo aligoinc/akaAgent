@@ -372,7 +372,7 @@
   margin-top: 4px;
 }
 
-.listing-site-precheck {
+.listing-site-history {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -381,25 +381,9 @@
   color: var(--text-secondary);
 }
 
-.listing-site-precheck.is-ok {
-  color: var(--success-color);
-}
-
-.listing-site-precheck svg {
+.listing-site-history svg {
   flex: 0 0 auto;
   margin-top: 2px;
-}
-
-.listing-site-precheck .spin {
-  animation: listing-precheck-spin 0.9s linear infinite;
-}
-
-@keyframes listing-precheck-spin {
-  to { transform: rotate(360deg); }
-}
-
-.listing-site-precheck-actions {
-  margin: 0 0 8px;
 }
 
 .listing-site-longtext {

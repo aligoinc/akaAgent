@@ -23,7 +23,7 @@ function load() {
   fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(ROOT, 'src/main/engineAdapters/web/listingPostTarget.ts'))}
 export * as shared from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPost.ts'))}
 export * as run from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPostRun.ts'))}
-export * as precheck from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPostPrecheck.ts'))}
+export * as precheck from ${JSON.stringify(path.join(ROOT, 'scripts/listing-post/precheck-blocks.ts'))}
 `)
   const out = path.join(dir, 'bundle.cjs')
   buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'error' })

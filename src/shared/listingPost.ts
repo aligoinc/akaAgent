@@ -1621,7 +1621,7 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
 // Kênh IPC của form Đăng tin BĐS và ngữ cảnh gửi AI
 
 export const LISTING_POST_IPC = 'listing-post:call'
-export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'precheck', 'history'] as const
+export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'history'] as const
 export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
 export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
 

@@ -104,13 +104,9 @@ async function main() {
     await preview.getByText('8,5 tỷ').first().waitFor()
     await shot('02-xem-truoc')
     await preview.getByRole('button', { name: 'Đóng' }).click()
-    // Kiểm trên trang xong (giả lập trả "đã kiểm") mới mở nút Lưu.
-    await page.getByText('Đã kiểm tra trên Batdongsan.').waitFor()
-    assert.ok(!(await saveButton.isDisabled()), 'đủ thông tin: mở nút Lưu')
-    const firstCheck = (await calls('precheck'))[0]
-    assert.equal(firstCheck.site, 'batdongsan')
-    assert.equal(firstCheck.accountId, 21)
-    assert.deepEqual(Object.keys(firstCheck.values).sort(), ['demand', 'district', 'oldWard', 'province'])
+    // Đủ thông tin thì mở nút Lưu ngay: lúc soạn tin không mở trang kiểm gì (anh chốt 09/12/2026).
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /^Lưu \(\d+ chiến dịch\)$/.test(b.textContent.trim()) && !b.disabled))
+    assert.equal((await calls('precheck')).length, 0, 'không gọi kiểm trên trang')
     await queueAi(READY)
     await saveButton.click()
     await waitSaved(1)
@@ -406,59 +402,22 @@ async function main() {
     await page.locator('.listing-captcha-dialog').waitFor({ state: 'detached' })
     cases++
 
-    // 9. Kiểm trên trang: phường không có trong danh sách của trang → chọn trong danh sách trang trả về → kiểm lại đạt thì mở nút Lưu.
-    await smoke(() => window.listingSmoke.state.precheckQueue.push(
-      { status: 'address_not_found', field: 'oldWard', value: 'Phường Tân Phong', options: ['Phường Tân Phong A', 'Phường Tân Phú'] },
-      { status: 'ok', checked: ['address'] }))
-    const prechecksBefore = (await calls('precheck')).length
-    await setState({ latestDraft: draftWithPhotos(3) })
-    await open()
-    await page.getByRole('button', { name: 'Mở nháp' }).click()
-    await fillValidBds()
-    const bdsCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
-    await bdsCard.getByText('Batdongsan không có Phường / Xã "Phường Tân Phong" trong danh sách. Chọn ở phần Batdongsan.').waitFor()
-    assert.ok(await saveButton.isDisabled(), 'địa chỉ không có trên trang: khoá nút Lưu')
-    await shot('09-dia-chi-khong-co')
-    await bdsCard.locator('select.listing-site-inline').selectOption({ label: 'Phường Tân Phong A' })
-    await bdsCard.getByText('Đã kiểm tra trên Batdongsan.').waitFor()
-    assert.ok(!(await saveButton.isDisabled()), 'chọn phường của trang: mở nút Lưu')
-    const rechecks = (await calls('precheck')).slice(prechecksBefore)
-    assert.equal(rechecks.length, 2)
-    assert.equal(rechecks[1].values.oldWard.value, 'Phường Tân Phong A')
-    await bdsCard.locator('.listing-chip', { hasText: 'Sửa riêng' }).waitFor()
-    cases++
-
-    // 10. Tài khoản chưa có liên hệ: chặn lưu, "Kiểm tra lại"; chưa đăng nhập trang thì báo nhưng không chặn.
-    await smoke(() => window.listingSmoke.state.precheckQueue.push({ status: 'contact_missing' }, { status: 'unchecked', reason: 'login' }))
-    await setState({ latestDraft: draftWithPhotos(3) })
-    await open()
-    await page.getByRole('button', { name: 'Mở nháp' }).click()
-    await fillValidBds()
-    const contactCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
-    await contactCard.getByText('Tài khoản Batdongsan chưa có tên hoặc số điện thoại liên hệ. Cập nhật thông tin cá nhân trên Batdongsan trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".').waitFor()
-    assert.ok(await saveButton.isDisabled(), 'thiếu liên hệ: khoá nút Lưu')
-    await contactCard.getByRole('button', { name: 'Kiểm tra lại' }).click()
-    await contactCard.getByText('Tài khoản chưa đăng nhập Batdongsan. Đăng nhập trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".').waitFor()
-    assert.ok(!(await saveButton.isDisabled()), 'chưa đăng nhập trang: không chặn lưu')
-    await shot('10-chua-dang-nhap')
-    cases++
-
-    // 10b. Tin cùng tiêu đề tài khoản đã đăng lên trang: chỉ báo, không khoá Lưu.
+    // 9. Tin cùng tiêu đề tài khoản đã đăng lên trang: chỉ báo, không khoá Lưu.
     await setState({ latestDraft: draftWithPhotos(3), history: [{ site: 'batdongsan', accountId: 21, campaignId: 9, posted: true, postedAt: '2026-12-01T03:00:00Z', link: null }] })
     await open()
     await page.getByRole('button', { name: 'Mở nháp' }).click()
     await fillValidBds()
     const historyCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
     await historyCard.getByText('Tài khoản này đã đăng tin cùng tiêu đề lên Batdongsan ngày 01/12/2026.').waitFor()
-    await historyCard.getByText('Đã kiểm tra trên Batdongsan.').waitFor()
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /^Lưu \(\d+ chiến dịch\)$/.test(b.textContent.trim()) && !b.disabled))
     assert.ok(!(await saveButton.isDisabled()), 'tin cùng tiêu đề: không chặn lưu')
     const historyCalls = await calls('history')
     assert.ok(historyCalls.length >= 1 && historyCalls[historyCalls.length - 1].targets.some(t => t.site === 'batdongsan' && t.accountId === 21), JSON.stringify(historyCalls.slice(-1)))
-    await shot('10b-tin-cung-tieu-de')
+    await shot('09-tin-cung-tieu-de')
     await setState({ history: [] })
     cases++
 
-    // 11. Ảnh trang không nhận (WebP với Batdongsan) chặn lưu; ô riêng của Mua Bán nhập ngay ở phần của trang (không cần bấm "Sửa riêng").
+    // 10. Ảnh trang không nhận (WebP với Batdongsan) chặn lưu; ô riêng của Mua Bán nhập ngay ở phần của trang (không cần bấm "Sửa riêng").
     await setState({ latestDraft: { id: 'draft-y', updatedAt: '2026-12-08T02:30:00.000Z', data: { kind: 'listing_post_form', version: 1, state: { draft: {
       version: 1, fields: {}, photos: [photo('p0', 'nha-1.png'), photo('p1', 'nha-2.png'), { ...photo('p2', 'so-do.webp'), mimeType: 'image/webp', sizeBytes: 120000 }]
     } } } } })

@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, CircleAlert, Loader2, Pencil, RefreshCw, RotateCcw } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Pencil, RotateCcw } from 'lucide-react'
 import {
   LISTING_SITE_LABELS, formatVnd, listingSiteNumber, listingWhenMatches, parseVietnameseMoney, resolveListingSiteValues,
   type ListingDraft, type ListingIssue, type ListingSite, type ListingSiteField, type ListingSiteOverrides,
   type ListingSiteSettings, type ListingSiteSpec
 } from '../../../../shared/listingPost'
-import { listingPrecheckNote } from '../../../../shared/listingPostPrecheck'
-import type { ListingPrecheckState } from './useListingPrecheck'
 
 /** Lựa chọn của ô trang đang hợp với tin gốc (theo điều kiện `when`), bỏ trùng. */
 function siteFieldOptions(draft: ListingDraft, field: ListingSiteField): string[] {
@@ -62,16 +60,13 @@ interface Props {
   settings: ListingSiteSettings
   issues: ListingIssue[]
   disabled?: boolean
-  /** Kết quả kiểm trên trang lúc soạn tin (không có khi chỉ xem). */
-  precheck?: ListingPrecheckState
   /** Tin cùng tiêu đề tài khoản đã đăng / đang chờ đăng lên trang (chỉ báo). */
   historyNote?: string | null
-  onRecheck?: () => void
   onOverride: (key: string, value: string | number | null) => void
   onSettings: (patch: Partial<ListingSiteSettings>) => void
 }
 
-export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, precheck, historyNote, onRecheck, onOverride, onSettings }: Props) {
+export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, historyNote, onOverride, onSettings }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [feeText, setFeeText] = useState(settings.maxFeeVnd === null ? '' : formatVnd(settings.maxFeeVnd))
@@ -85,11 +80,6 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
     return item.origin !== 'none' || field?.required || issueByKey.has(item.key) || item.unmapped
   })
   const name = LISTING_SITE_LABELS[site]
-  // Địa chỉ của tin không có trong danh sách của trang: cho chọn ngay trong danh sách trang trả về.
-  const siteList = precheck?.result?.status === 'address_not_found' && precheck.result.options.length ? precheck.result : null
-  const precheckNote = precheck ? listingPrecheckNote(site, precheck) : null
-  const precheckOk = precheck?.result?.status === 'ok'
-  const canRecheck = !!precheck?.key && !precheck.checking && !!precheck.result && !precheckOk
   const rowKeys = new Set(rows.map(item => item.key))
   const otherIssues = issues.filter(issue => !rowKeys.has(issue.field))
 
@@ -119,21 +109,10 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
         )}
       </div>
 
-      {precheckNote ? (
-        <div className={`listing-site-precheck${precheckOk ? ' is-ok' : ''}`}>
-          {precheck?.checking ? <Loader2 size={13} className="spin" /> : precheckOk ? <CheckCircle2 size={13} /> : <CircleAlert size={13} />}
-          <span>{precheckNote}</span>
-        </div>
-      ) : null}
       {historyNote ? (
-        <div className="listing-site-precheck">
+        <div className="listing-site-history">
           <CircleAlert size={13} />
           <span>{historyNote}</span>
-        </div>
-      ) : null}
-      {canRecheck && onRecheck && !disabled ? (
-        <div className="listing-site-precheck-actions">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onRecheck}><RefreshCw size={13} /> Kiểm tra lại</button>
         </div>
       ) : null}
 
@@ -144,8 +123,7 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
           const isEditing = editing === item.key
           const options = field.type === 'select' ? siteFieldOptions(draft, field) : []
           // Ô chỉ trang có / trang không có lựa chọn cho giá trị của tin: khách điền ngay ở đây.
-          const listed = siteList && siteList.field === item.key ? siteList.options : null
-          const inline = !disabled && !isEditing && (!!listed || (item.origin !== 'override' && (field.from === null || !!item.unmapped)))
+          const inline = !disabled && !isEditing && item.origin !== 'override' && (field.from === null || !!item.unmapped)
           return (
             <div key={item.key} className={`listing-site-row${issue ? ' has-error' : ''}`}>
               <div className="listing-site-row-label">{item.label}{field.required ? <span className="listing-field-required"> *</span> : null}</div>
@@ -166,8 +144,8 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
                   )
                 ) : inline ? (
                   <>
-                    {(item.unmapped || listed) && item.display ? <span className="listing-muted">{item.display}</span> : null}
-                    <InlineSiteInput field={listed ? { ...field, type: 'select', allowCustom: false } : field} options={listed || options} label={item.label}
+                    {item.unmapped && item.display ? <span className="listing-muted">{item.display}</span> : null}
+                    <InlineSiteInput field={field} options={options} label={item.label}
                       listId={`listing-opt-${site}-${item.key}`} onCommit={value => onOverride(field.key, value)} />
                   </>
                 ) : (

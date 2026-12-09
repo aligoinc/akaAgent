@@ -11,7 +11,7 @@ import { BlockExecutor } from '../../src/main/v2/runtime/blockExecutor'
 import { runListingPostTarget } from '../../src/main/engineAdapters/web/listingPostTarget'
 import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, GULAND_SPEC, MUABAN_SPEC, NHATOT_SPEC, defaultListingSiteSettings, emptyListingDraft, setListingFieldByUser, type ListingDraft, type ListingSite, type ListingSiteSpec } from '../../src/shared/listingPost'
 import { buildListingPostRunInput } from '../../src/shared/listingPostRun'
-import { LISTING_PRECHECK_BLOCKS, listingPrecheckResultOf, listingPrecheckValues } from '../../src/shared/listingPostPrecheck'
+import { LISTING_PRECHECK_BLOCKS, listingPrecheckResultOf, listingPrecheckValues } from './precheck-blocks'
 
 declare const __BLOCKS__: Record<string, string>
 // eslint-disable-next-line @typescript-eslint/no-var-requires

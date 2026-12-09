@@ -32,7 +32,7 @@ for (const key of Object.keys(LIVE_MD5)) {
 function loadShared() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'build-v740-'))
   try {
-    buildSync({ stdin: { contents: `export * from './src/shared/listingPost'; export * from './src/shared/listingPostRun'; export * from './src/shared/listingPostPrecheck'`, resolveDir: ROOT },
+    buildSync({ stdin: { contents: `export * from './src/shared/listingPost'; export * from './src/shared/listingPostRun'; export * from './scripts/listing-post/precheck-blocks'`, resolveDir: ROOT },
       outfile: path.join(tmp, 'm.cjs'), bundle: true, platform: 'node', logLevel: 'silent' })
     return require(path.join(tmp, 'm.cjs'))
   } finally {
@@ -137,7 +137,7 @@ const BLOCKS = [
   { name: B.muabanSubmit, file: 'muaban-submit', icon: 'Send', pages: { SUBMIT: 'muaban-submit', CREATED: 'muaban-created', STEP2: 'muaban-step2',
     FINAL: 'muaban-final', RESULT: 'muaban-result' },
     description: 'Muaban: bấm "Tiếp tục" (tạo tin), chọn "Tin miễn phí" 0 đ ở bước chọn dịch vụ rồi bấm "Tiếp tục" (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' },
-  // Kiểm trên trang lúc khách soạn tin (form của app, src/shared/listingPostPrecheck.ts): chỉ đọc / chọn, không gửi gì.
+  // Kiểm trên trang lúc khách soạn tin (app không còn gọi, scripts/listing-post/precheck-blocks.ts): chỉ đọc / chọn, không gửi gì.
   { name: P.batdongsan, file: 'bds-precheck', icon: 'SearchCheck', pages: { READY: 'bds-ready', FILL: 'bds-fill' },
     description: 'Batdongsan, kiểm lúc soạn tin: mở Tạo tin đăng, kiểm đăng nhập, chọn nhu cầu + địa chỉ rồi dừng (không bấm Tiếp tục).' },
   { name: P.nhatot, file: 'nhatot-precheck', icon: 'SearchCheck', pages: { READY: 'nhatot-ready', ADDRESS: 'nhatot-address', STREET: 'nhatot-street' },
