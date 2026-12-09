@@ -417,6 +417,10 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   )
 
   const itemTargets = (item: ListingSourceItemRow) => item.targets.map(target => `${LISTING_SITE_LABELS[target.site]} (${accountName(target.accountId)})`).join(', ')
+  // Lý do không đăng lên từng trang (tin bị bỏ: mọi trang; tin đã lấy: các trang tin thiếu thông tin).
+  const itemSiteIssues = (item: ListingSourceItemRow) => Object.entries(item.siteIssues).map(([site, issue]) => (
+    <span key={site} className="listing-muted" data-testid="source-item-site-issue">Không đăng lên {LISTING_SITE_LABELS[site as ListingSite]}: {issue}</span>
+  ))
   const reviewSection = view ? (
     <section className="listing-section">
       <div className="listing-source-head">
@@ -432,9 +436,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
           <div className="listing-source-item-main">
             <button type="button" className="listing-link" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
             <span className="listing-muted">Lấy lúc {formatTime(item.createdAt)} · Đăng lên: {itemTargets(item)}</span>
-            {Object.entries(item.siteIssues).map(([site, issue]) => (
-              <span key={site} className="listing-muted">Không đăng lên {LISTING_SITE_LABELS[site as ListingSite]}: {issue}</span>
-            ))}
+            {itemSiteIssues(item)}
           </div>
           <div className="listing-source-item-actions">
             <button type="button" className="btn btn-ghost btn-sm" disabled={!item.listingPostId} onClick={() => void openPreview(item)}><Eye size={14} /> Xem</button>
@@ -454,6 +456,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
                   {formatTime(item.createdAt)} · {LISTING_SOURCE_STATUS_LABELS[item.status]}{item.reason ? `: ${item.reason}` : ''}
                   {item.targets.length && (item.status === 'queued' || item.status === 'approved') ? ` · ${itemTargets(item)}` : ''}
                 </span>
+                {item.status === 'rejected' ? null : itemSiteIssues(item)}
               </div>
             </div>
           ))}

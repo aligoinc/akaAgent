@@ -278,7 +278,10 @@ async function main() {
     const ai = (await db.query(`SELECT desktop_section_id, output_schema, campaign_action_ids, prompt_user FROM public.ai_form_configs ORDER BY desktop_section_id`)).rows
     eq(ai.map(row => row.desktop_section_id), ['listing.post.coordinator', 'listing.post.read'])
     eq(ai[0].output_schema, JSON.parse(JSON.stringify(m.LISTING_COORDINATOR_AI_SCHEMA)))
-    eq(ai[1].output_schema, JSON.parse(JSON.stringify(m.LISTING_READ_AI_SCHEMA)))
+    // Khuôn AI đọc trong app đã thêm field ô riêng của trang (V749 đưa lên DB): khuôn V738 = khuôn hiện tại bỏ các field đó.
+    const readV738 = JSON.parse(JSON.stringify(m.LISTING_READ_AI_SCHEMA))
+    readV738.properties.facts.items.properties.field.enum = readV738.properties.facts.items.properties.field.enum.filter(f => !m.LISTING_SITE_FACT_FIELDS.includes(f))
+    eq(ai[1].output_schema, readV738)
     eq(ai[0].campaign_action_ids, m.LISTING_SITES.map(m.listingPostActionId))
     eq(ai.map(row => row.prompt_user), ['{{listingContext}}', '{{listingContext}}'])
     eq((await db.query(`SELECT id, is_active, limit_check_action_codes FROM public.auto_campaign_actions ORDER BY id`)).rows.map(r => [r.id, r.is_active, r.limit_check_action_codes[0]]),

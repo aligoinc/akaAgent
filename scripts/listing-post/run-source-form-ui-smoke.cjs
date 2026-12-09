@@ -40,7 +40,8 @@ function viewData() {
     ],
     recent: [
       { id: 40, sourceId: 7, key: 'batdongsan:45678900', url: 'https://batdongsan.com.vn/cho-thue-pr45678900', status: 'skipped', reason: 'Tin thiếu thông tin cho mọi trang đã chọn.',
-        title: 'Cho thuê nhà', listingPostId: null, targets: [], siteIssues: {}, createdAt: '2026-12-09T01:00:00.000Z' }
+        title: 'Cho thuê nhà', listingPostId: null, targets: [],
+        siteIssues: { batdongsan: 'Batdongsan cần ít nhất 3 ảnh, tin đang có 1.', alonhadat: 'Alonhadat không cho ghi số điện thoại ở nội dung.' }, createdAt: '2026-12-09T01:00:00.000Z' }
     ]
   }
 }
@@ -153,7 +154,7 @@ async function main() {
     assert.match(banner, /Đang lấy tin · Lượt .*: lấy 3 tin \(2 tin chờ duyệt, bỏ qua 1 tin\)\. Lượt kế: .*\. Hôm nay đã lấy 3\/6 tin\./)
     assert.ok(await page.getByLabel('Link nguồn').isDisabled(), 'không đổi link nguồn')
     assert.equal(await page.getByTestId('source-review-item').count(), 2)
-    await page.getByText('Không đăng lên Batdongsan: Batdongsan cần ít nhất 3 ảnh, tin đang có 1.').waitFor()
+    await page.getByTestId('source-review-item').getByText('Không đăng lên Batdongsan: Batdongsan cần ít nhất 3 ảnh, tin đang có 1.').waitFor()
     await page.getByText('Tin thiếu thông tin cho mọi trang đã chọn.', { exact: false }).waitFor()
     await shot('source-view')
     // Xem: bản dựng tin theo trang, tiêu đề riêng của Batdongsan.
@@ -171,6 +172,11 @@ async function main() {
     await page.getByText('Chưa có tin chờ duyệt.').waitFor()
     assert.deepEqual((await calls('source_decide'))[1], { sourceId: 7, itemIds: [42], decision: 'reject' })
     assert.match(await page.locator('.listing-source-item[data-status="approved"]').innerText(), /Đã duyệt · Batdongsan \(BDS Lan\), Alonhadat \(Alonhadat Lan\)/)
+    // Tin bị bỏ, tin đã duyệt: hiện lý do không đăng lên từng trang; tin khách bỏ thì không.
+    const skipped = await page.locator('.listing-source-item[data-status="skipped"]').innerText()
+    assert.match(skipped, /Không đăng lên Batdongsan: Batdongsan cần ít nhất 3 ảnh/)
+    assert.match(skipped, /Không đăng lên Alonhadat: Alonhadat không cho ghi số điện thoại/)
+    assert.equal(await page.locator('.listing-source-item[data-status="rejected"] [data-testid="source-item-site-issue"]').count(), 0)
     // Tạm dừng, chạy tiếp.
     await page.getByRole('button', { name: 'Tạm dừng' }).click()
     await page.getByText(/^Đã tạm dừng/).waitFor()

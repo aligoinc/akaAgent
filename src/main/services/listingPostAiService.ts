@@ -65,7 +65,7 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
       // Ảnh chia lượt 5; nguồn chữ chỉ gửi ở lượt đầu để không đọc trùng dữ kiện.
       const chunks = images.length ? Array.from({ length: Math.ceil(images.length / LISTING_AI_MAX_IMAGES_PER_CALL) },
         (_, i) => images.slice(i * LISTING_AI_MAX_IMAGES_PER_CALL, (i + 1) * LISTING_AI_MAX_IMAGES_PER_CALL)) : [[]]
-      read = { facts: [], images: [], notListing: false }
+      read = { facts: [], siteFacts: [], images: [], notListing: false }
       for (let i = 0; i < chunks.length; i++) {
         const offset = i * LISTING_AI_MAX_IMAGES_PER_CALL
         const chunk = chunks[i]
@@ -83,6 +83,7 @@ export async function runListingAiTurn(request: ListingAiTurnRequest, signal: Ab
         }
         const normalized = normalizeReadResult(raw, chunk.length, offset)
         read.facts.push(...normalized.facts)
+        read.siteFacts!.push(...(normalized.siteFacts ?? []))
         read.images.push(...normalized.images)
         read.notListing = read.notListing || normalized.notListing
       }

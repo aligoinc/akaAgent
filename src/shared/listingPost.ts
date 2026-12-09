@@ -181,6 +181,16 @@ export const LISTING_FIELD_KEYS = Object.keys(LISTING_FIELDS) as ListingFieldKey
 /** Ô AI đọc được từ dữ liệu khách (tiêu đề / mô tả do AI điều phối viết, không lấy nguyên văn từ nguồn). */
 export const LISTING_FACT_FIELDS = LISTING_FIELD_KEYS.filter(key => key !== 'title' && key !== 'description')
 
+/**
+ * Dữ kiện chỉ một vài trang đòi (ô riêng của trang, tin gốc không có): AI đọc tin chỉ ghi khi dữ liệu ghi rõ. Copy từ nguồn dùng để điền ô riêng
+ * của trang đích (anh chốt 09/12/2026: AI lấy khi nguồn ghi rõ, không có thì không đăng lên trang đó); form nhập tay chưa dùng.
+ */
+export const LISTING_SITE_FACT_FIELDS = ['landArea', 'builtYear', 'builtYears', 'minLeaseTerm', 'maxOccupants'] as const
+export type ListingSiteFactField = typeof LISTING_SITE_FACT_FIELDS[number]
+export function isListingSiteFactField(value: unknown): value is ListingSiteFactField {
+  return typeof value === 'string' && (LISTING_SITE_FACT_FIELDS as readonly string[]).includes(value)
+}
+
 export function isListingFieldKey(value: unknown): value is ListingFieldKey {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(LISTING_FIELDS, value)
 }
@@ -1526,7 +1536,7 @@ export const LISTING_READ_AI_SCHEMA = {
         additionalProperties: false,
         required: ['field', 'value', 'source', 'quote'],
         properties: {
-          field: { type: 'string', enum: LISTING_FACT_FIELDS },
+          field: { type: 'string', enum: [...LISTING_FACT_FIELDS, ...LISTING_SITE_FACT_FIELDS] },
           value: { type: 'string' },
           source: { type: 'string' },
           quote: { type: 'string' }
@@ -1591,6 +1601,8 @@ export const LISTING_COORDINATOR_AI_SCHEMA = {
 
 export interface ListingReadAiResult {
   facts: Array<{ field: ListingFieldKey; value: string; source: string; quote: string }>
+  /** Dữ kiện ô riêng của trang (LISTING_SITE_FACT_FIELDS); AI trả chung mảng facts, normalizeReadResult tách ra. */
+  siteFacts?: Array<{ field: ListingSiteFactField; value: string; source: string; quote: string }>
   images: Array<{ index: number; kind: ListingImageKind; note: string }>
   notListing: boolean
 }
@@ -1953,11 +1965,15 @@ export function listingCoordinatorLooksCut(raw: ListingCoordinatorAiResult, fact
 
 /** Kết quả AI đọc → chỉ giữ dữ kiện có ô hợp lệ và ảnh trong phạm vi. */
 export function normalizeReadResult(raw: ListingReadAiResult, imageCount: number, indexOffset = 0): ListingReadAiResult {
+  const clean = <T extends string>(fact: { field: T; value: string; source: string; quote: string }) => ({
+    field: fact.field, value: String(fact.value).slice(0, 300), source: String(fact.source || '').slice(0, 120), quote: String(fact.quote || '').slice(0, 300)
+  })
+  const raws = (raw.facts || []) as Array<{ field: string; value: string; source: string; quote: string }>
   return {
-    facts: (raw.facts || []).filter(fact => isListingFieldKey(fact.field) && fact.field !== 'title' && fact.field !== 'description'
-      && String(fact.value || '').trim()).slice(0, 80).map(fact => ({
-      field: fact.field, value: String(fact.value).slice(0, 300), source: String(fact.source || '').slice(0, 120), quote: String(fact.quote || '').slice(0, 300)
-    })),
+    facts: raws.filter((fact): fact is ListingReadAiResult['facts'][number] => isListingFieldKey(fact.field) && fact.field !== 'title' && fact.field !== 'description'
+      && !!String(fact.value || '').trim()).slice(0, 80).map(clean),
+    siteFacts: raws.filter((fact): fact is NonNullable<ListingReadAiResult['siteFacts']>[number] => isListingSiteFactField(fact.field)
+      && !!String(fact.value || '').trim()).slice(0, 20).map(clean),
     images: (raw.images || []).filter(image => Number.isInteger(image.index) && image.index >= 1 && image.index <= imageCount
       && (LISTING_IMAGE_KINDS as readonly string[]).includes(image.kind)).map(image => ({ index: image.index + indexOffset, kind: image.kind, note: String(image.note || '').slice(0, 120) })),
     notListing: raw.notListing === true

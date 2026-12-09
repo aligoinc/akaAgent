@@ -11,7 +11,7 @@ import {
   type ListingSiteSettings, type ListingSiteSpec
 } from '../../shared/listingPost'
 import {
-  LISTING_SOURCE_TEXT, fitListingTextForSite, listingSourceItemOf, orderListingSourceEntries, listingSourcePhotoKind, listingSourceTargetSites,
+  LISTING_SOURCE_TEXT, fitListingTextForSite, listingSourceIssueText, listingSourceItemOf, listingSourceSiteFactOverrides, orderListingSourceEntries, listingSourcePhotoKind, listingSourceTargetSites,
   normalizeListingSourceSettings, pickListingSourceAccounts, type ListingSourceCheckResult, type ListingSourceItemRow,
   type ListingSourceItemTarget, type ListingSourceRunResult, type ListingSourceSaveRequest, type ListingSourceSaveResult, type ListingSourceSettings,
   type ListingSourceTarget, type ListingSourceView
@@ -101,10 +101,12 @@ async function buildSourceListing(url: string, settings: Pick<ListingSourceSetti
       id: `probe-${index}`, name: image.name, mimeType: image.dataUrl.slice(5, image.dataUrl.indexOf(';')), sizeBytes: dataUrlBytes(image.dataUrl), source: { kind: 'ai' as const }
     }))
   }
+  const sourceText = listingLinkSourceText(read)
+  const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric' }).format(new Date()))
   const siteResults = sites.map(site => {
     const spec = specs[site]!
-    const overrides = fitListingTextForSite(probe, spec)
-    const issues = validateListingForSite(probe, spec, overrides, siteSettingsOf(settings, spec)).map(issue => issue.message)
+    const overrides = { ...fitListingTextForSite(probe, spec), ...listingSourceSiteFactOverrides(probe, spec, result.read?.siteFacts, sourceText, year) }
+    const issues = validateListingForSite(probe, spec, overrides, siteSettingsOf(settings, spec)).map(issue => listingSourceIssueText(issue.message))
     return { site, ok: issues.length === 0, issues: Array.from(new Set(issues)), overrides }
   })
   return {

@@ -6,8 +6,9 @@
  * nguồn, cho phép trang đích trùng trang nguồn.
  */
 import {
-  LISTING_SITES, LISTING_SITE_LABELS, isListingSite, listingLinkRefusal, listingLinkSite, resolveListingSiteValues,
-  type ListingDraft, type ListingImageKind, type ListingSite, type ListingSiteOverrides, type ListingSiteSettings, type ListingSiteSpec
+  LISTING_SITES, LISTING_SITE_LABELS, activeSiteFields, isListingSite, listingLinkRefusal, listingLinkSite, listingSiteNumber, resolveListingSiteValues,
+  type ListingDraft, type ListingImageKind, type ListingReadAiResult, type ListingSite, type ListingSiteFactField, type ListingSiteOverrides,
+  type ListingSiteSettings, type ListingSiteSpec
 } from './listingPost'
 
 // ---------------------------------------------------------------------------
@@ -236,19 +237,88 @@ export function fitListingText(text: string, max: number): string {
 }
 
 /**
- * Ô chữ của trang (tiêu đề, mô tả…) dài hơn trang cho: cắt cho vừa (không viết lại, chỉ cắt; anh chốt 06/12 AI chỉ được chỉnh cho vừa giới hạn).
- * Trả giá trị riêng của trang để lưu kèm tin.
+ * Số điện thoại Việt Nam trong chữ: 0 / 84 / +84, rồi 9–10 chữ số (có thể cách bằng khoảng trắng, chấm, gạch, ngoặc). Không nhận số nằm trong
+ * số dài hơn ("10.000.000.000" là giá, không phải SĐT): trước số không được là chữ số / dấu chấm / dấu phẩy.
+ */
+const LISTING_PHONE_SPAN = /(?<![\d.,])\(?(?:\+84|84|0)[\s.\-()]{0,2}[1-9](?:[\s.\-()]{0,2}\d){7,9}(?!\d)/g
+
+/**
+ * Bỏ số điện thoại khỏi chữ (anh chốt 09/12/2026: tin nguồn đăng lên trang cấm SĐT thì xoá số, phần chữ khác giữ nguyên; liên hệ lấy từ tài
+ * khoản đăng). Chỉ bỏ số đúng dạng SĐT; chữ vẫn bị trang coi là SĐT (số viết lẫn chữ, giá dài) thì để nguyên, bộ kiểm báo như form nhập tay.
+ */
+export function stripListingPhones(text: string): string {
+  const value = String(text || '')
+  const stripped = value.replace(LISTING_PHONE_SPAN, '')
+  if (stripped === value) return value
+  return stripped
+    .replace(/\(\s*\)/g, '')
+    .split('\n').map(line => line.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]+$/, '')).join('\n')
+    .trim()
+}
+
+/**
+ * Ô chữ của trang (tiêu đề, mô tả…) cho tin lấy từ nguồn: trang cấm SĐT ở ô đó thì bỏ số điện thoại; dài hơn trang cho thì cắt cho vừa (không viết
+ * lại, chỉ cắt; anh chốt 06/12 AI chỉ được chỉnh cho vừa giới hạn). Trả giá trị riêng của trang để lưu kèm tin.
  */
 export function fitListingTextForSite(draft: ListingDraft, spec: ListingSiteSpec): ListingSiteOverrides {
   const overrides: ListingSiteOverrides = {}
   const fields = new Map(spec.fields.map(field => [field.key, field]))
   for (const item of resolveListingSiteValues(draft, spec)) {
     const field = fields.get(item.key)
-    if (!field || (field.type !== 'text' && field.type !== 'longtext') || field.max === undefined || item.value === null) continue
-    const value = String(item.value)
-    if (value.trim().length > field.max) overrides[field.key] = fitListingText(value, field.max)
+    if (!field || (field.type !== 'text' && field.type !== 'longtext') || item.value === null) continue
+    const original = String(item.value)
+    let value = field.noPhone ? stripListingPhones(original) : original
+    if (field.max !== undefined && value.trim().length > field.max) value = fitListingText(value, field.max)
+    if (value !== original) overrides[field.key] = value
   }
   return overrides
+}
+
+/**
+ * Ô riêng của trang (tin gốc không có) điền từ dữ kiện AI đọc của tin nguồn: [trang] → ô của trang → dữ kiện. Guland "Thời gian đã xây" lấy số
+ * năm đã xây, không có thì tính từ năm xây.
+ */
+export const LISTING_SITE_FACT_TARGETS: Readonly<Partial<Record<ListingSite, Readonly<Record<string, ListingSiteFactField>>>>> = {
+  muaban: { landArea: 'landArea' },
+  guland: { builtYears: 'builtYears' },
+  cafeland: { minLeaseTerm: 'minLeaseTerm', maxOccupants: 'maxOccupants' }
+}
+
+const factText = (text: string) => String(text || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
+
+/**
+ * Điền ô riêng của trang cho tin lấy từ nguồn (anh chốt 09/12/2026: AI lấy khi nguồn ghi rõ, không có thì không đăng lên trang đó). Chỉ nhận dữ kiện
+ * có đoạn trích nằm nguyên văn trong tin nguồn; hai dữ kiện khác giá trị cho cùng ô thì bỏ (không chọn hộ). Chỉ điền ô đang dùng theo loại tin.
+ */
+export function listingSourceSiteFactOverrides(draft: ListingDraft, spec: ListingSiteSpec, facts: ListingReadAiResult['siteFacts'], sourceText: string,
+  year: number): ListingSiteOverrides {
+  const targets = LISTING_SITE_FACT_TARGETS[spec.site]
+  if (!targets || !facts?.length) return {}
+  const source = factText(sourceText)
+  const quoted = facts.filter(fact => { const quote = factText(fact.quote); return quote.length >= 3 && source.includes(quote) })
+  const numbers = (field: ListingSiteFactField, read: (value: string) => number | null) => {
+    const values = Array.from(new Set(quoted.filter(fact => fact.field === field).map(fact => read(fact.value)).filter((n): n is number => n !== null)))
+    return values.length === 1 ? values[0] : null
+  }
+  const overrides: ListingSiteOverrides = {}
+  for (const field of activeSiteFields(draft, spec)) {
+    const fact = field.from === null ? targets[field.key] : undefined
+    if (!fact) continue
+    const plain = (value: string) => listingSiteNumber(field, value)
+    let value = numbers(fact, plain)
+    if (value === null && fact === 'builtYears') {
+      const built = numbers('builtYear', raw => { const y = Number(String(raw).trim()); return Number.isInteger(y) && y >= 1900 && y <= year ? y : null })
+      // Xây trong năm nay: trang chỉ nhận từ 1 năm.
+      if (built !== null) value = Math.max(1, year - built)
+    }
+    if (value !== null) overrides[field.key] = value
+  }
+  return overrides
+}
+
+/** Lý do không đăng của tin lấy từ nguồn: bỏ đuôi chỉ chỗ nhập của form nhập tay ("Nhập ở phần Guland."), khách không nhập được cho tin nguồn. */
+export function listingSourceIssueText(message: string): string {
+  return String(message || '').replace(/\s*(?:Nhập|Chọn) ở phần [^.]+\.\s*$/, '')
 }
 
 /** Tin gốc lưu kèm giá trị riêng từng trang (tiêu đề / mô tả đã cắt cho vừa). */

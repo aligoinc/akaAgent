@@ -104,6 +104,78 @@ async function main() {
     assert.equal(M.fitListingText('Bánnhàhẻmxehơigiátốt', 10), 'Bánnhàhẻmx')
     assert.ok(M.fitListingText('a'.repeat(30) + ' ' + 'b'.repeat(30), 40).length <= 40)
   })
+  await check('bỏ SĐT khỏi chữ: chỉ số đúng dạng SĐT, giá / diện tích giữ nguyên', () => {
+    const cases = [
+      ['Nhà đẹp, liên hệ 0909.123.456 chính chủ', 'Nhà đẹp, liên hệ chính chủ'],
+      ['Gọi 0909 123 456 hoặc 0912-345-678 để xem nhà', 'Gọi hoặc để xem nhà'],
+      ['LH (028) 3812 3456 giờ hành chính', 'LH giờ hành chính'],
+      ['Zalo +84 909 123 456\nGiá 10.000.000.000 đ', 'Zalo\nGiá 10.000.000.000 đ'],
+      ['Giá 10.000.000.000 đ, DT 100 m2, ngang 5m', 'Giá 10.000.000.000 đ, DT 100 m2, ngang 5m'],
+      ['Mã tin 136285278', 'Mã tin 136285278']
+    ]
+    for (const [input, want] of cases) assert.equal(M.stripListingPhones(input), want, input)
+    const text = 'Không có số'
+    assert.equal(M.stripListingPhones(text), text)
+  })
+  await check('ô chữ của trang cấm SĐT: tin nguồn bỏ SĐT (Alonhadat tiêu đề + nội dung, Batdongsan tiêu đề); trang khác giữ nguyên', () => {
+    const S = M.shared
+    let draft = S.emptyListingDraft()
+    draft = S.setListingFieldByUser(draft, 'title', 'Bán nhà hẻm xe hơi Quận 7, gọi 0909123456 xem nhà ngay hôm nay').draft
+    draft = S.setListingFieldByUser(draft, 'description', 'Nhà 3 tầng, sổ hồng riêng. Liên hệ 0909.123.456 (chính chủ). ' + 'Nhà mới xây, nội thất đầy đủ. '.repeat(8)).draft
+    const alo = M.fitListingTextForSite(draft, S.DEFAULT_LISTING_SITE_SPECS.alonhadat)
+    assert.ok(!/0909/.test(alo.title) && !/0909/.test(alo.description), JSON.stringify(alo))
+    assert.match(alo.description, /Liên hệ \(chính chủ\)|Liên hệ chính chủ/)
+    assert.equal(S.validateListingForSite(draft, S.DEFAULT_LISTING_SITE_SPECS.alonhadat, alo, null).some(i => i.code === 'has_phone'), false)
+    const bds = M.fitListingTextForSite(draft, S.DEFAULT_LISTING_SITE_SPECS.batdongsan)
+    assert.ok(!/0909/.test(bds.title))
+    assert.equal(bds.description, undefined, 'Batdongsan không cấm SĐT ở mô tả')
+    const muaban = M.fitListingTextForSite(draft, S.DEFAULT_LISTING_SITE_SPECS.muaban)
+    assert.equal(muaban.title, undefined)
+  })
+  await check('ô riêng của trang từ dữ kiện AI: chỉ khi trích dẫn có trong tin nguồn, không chọn hộ khi lệch', () => {
+    const S = M.shared
+    const draftOf = (pairs) => pairs.reduce((d, [k, v]) => S.setListingFieldByUser(d, k, v).draft, S.emptyListingDraft())
+    const fact = (field, value, quote) => ({ field, value, source: 'Batdongsan', quote })
+    const source = 'Loại tin: Bán\nDiện tích đất: 50 m²\nDiện tích sử dụng: 210 m²\nNhà xây năm 2018, hoàn công đủ.\nCho thuê tối thiểu 12 tháng, tối đa 2 người.'
+    const sell = draftOf([['deal', 'Bán'], ['propertyType', 'Nhà riêng, nhà trong hẻm']])
+    const mb = S.DEFAULT_LISTING_SITE_SPECS.muaban, gl = S.DEFAULT_LISTING_SITE_SPECS.guland, cf = S.DEFAULT_LISTING_SITE_SPECS.cafeland
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, mb, [fact('landArea', '50', 'Diện tích đất: 50 m²')], source, 2026), { landArea: 50 })
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, mb, [fact('landArea', '50', 'Diện tích đất 50m2')], source, 2026), {}, 'trích dẫn không có trong nguồn')
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, mb, [fact('landArea', '50', 'Diện tích đất: 50 m²'), fact('landArea', '48', 'Loại tin: Bán')], source, 2026), {}, 'hai số khác nhau')
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, gl, [fact('builtYear', '2018', 'Nhà xây năm 2018')], source, 2026), { builtYears: 8 })
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, gl, [fact('builtYear', '2026', 'Nhà xây năm 2018')], source, 2026), { builtYears: 1 }, 'xây năm nay: 1 năm')
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, gl, [fact('builtYears', '5', 'Nhà xây năm 2018'), fact('builtYear', '2018', 'Nhà xây năm 2018')], source, 2026), { builtYears: 5 })
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, gl, [fact('builtYear', '1850', 'Nhà xây năm 2018')], source, 2026), {})
+    const room = draftOf([['deal', 'Cho thuê'], ['propertyType', 'Phòng trọ']])
+    const house = draftOf([['deal', 'Cho thuê'], ['propertyType', 'Nhà riêng, nhà trong hẻm']])
+    const rentFacts = [fact('minLeaseTerm', '12', 'thuê tối thiểu 12 tháng'), fact('maxOccupants', '2', 'tối đa 2 người')]
+    assert.deepEqual(M.listingSourceSiteFactOverrides(room, cf, rentFacts, source, 2026), { maxOccupants: 2 }, 'phòng trọ: Cafeland chỉ hỏi số người')
+    assert.deepEqual(M.listingSourceSiteFactOverrides(house, cf, rentFacts, source, 2026), { minLeaseTerm: 12 }, 'thuê nhà: Cafeland chỉ hỏi thời hạn')
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, cf, [fact('minLeaseTerm', '12', 'thuê tối thiểu 12 tháng')], source, 2026), {}, 'tin bán không có ô thời hạn thuê')
+    assert.deepEqual(M.listingSourceSiteFactOverrides(sell, S.DEFAULT_LISTING_SITE_SPECS.batdongsan, [fact('landArea', '50', 'Diện tích đất: 50 m²')], source, 2026), {})
+    // Điền xong thì bộ kiểm không còn báo thiếu ô đó.
+    const issues = S.validateListingForSite(sell, gl, { builtYears: 8 }, null).map(i => i.field)
+    assert.ok(!issues.includes('builtYears'), issues.join(','))
+  })
+  await check('kết quả AI đọc: tách dữ kiện ô riêng của trang khỏi dữ kiện tin gốc', () => {
+    const S = M.shared
+    const out = S.normalizeReadResult({ facts: [
+      { field: 'area', value: '50', source: 'a', quote: 'Diện tích 50' },
+      { field: 'landArea', value: '50', source: 'a', quote: 'Diện tích đất 50' },
+      { field: 'builtYear', value: '2018', source: 'a', quote: 'xây 2018' },
+      { field: 'bogus', value: '1', source: 'a', quote: 'x' },
+      { field: 'maxOccupants', value: ' ', source: 'a', quote: 'x' }
+    ], images: [], notListing: false }, 0)
+    assert.deepEqual(out.facts.map(f => f.field), ['area'])
+    assert.deepEqual(out.siteFacts.map(f => f.field), ['landArea', 'builtYear'])
+    const enumValues = S.LISTING_READ_AI_SCHEMA.properties.facts.items.properties.field.enum
+    for (const field of S.LISTING_SITE_FACT_FIELDS) assert.ok(enumValues.includes(field), field)
+  })
+  await check('lý do không đăng của tin nguồn: bỏ đuôi chỉ chỗ nhập của form nhập tay', () => {
+    assert.equal(M.listingSourceIssueText('Guland cần Thời gian đã xây (năm). Nhập ở phần Guland.'), 'Guland cần Thời gian đã xây (năm).')
+    assert.equal(M.listingSourceIssueText('Nhà Tốt không có lựa chọn "x" cho Loại hình. Chọn ở phần Nhà Tốt.'), 'Nhà Tốt không có lựa chọn "x" cho Loại hình.')
+    assert.equal(M.listingSourceIssueText('Cafeland cần Diện tích (m²).'), 'Cafeland cần Diện tích (m²).')
+  })
   await check('ảnh của tin nguồn: ảnh nhà + ảnh có dấu; bỏ giấy tờ / ảnh khác', () => {
     assert.deepEqual(['photo', 'unusable', 'info', 'other'].map(M.listingSourcePhotoKind), [true, true, false, false])
   })

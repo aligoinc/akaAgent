@@ -85,7 +85,7 @@ bắt buộc của trang đích; không có ô xác nhận); một nguồn một
   hai typecheck, `electron-vite build`; bài cũ đạt lại (form nhập tin 11, logic 246, link reader 18, theo dõi duyệt 16, sửa tin 15, V748 trên PostgreSQL 62).
 - **V748 đã apply akachat 19:38:48 VN 09/12/2026** theo yêu cầu ("tự test thật đi, dừng ở bước click đăng là được"; sổ `20261209123848`, md5 sổ = file
   `5a7db663…`, không apply lại; biên nhận `migrations/snapshots/listing-post-v748/apply-receipt.json`).
-- **Chưa làm**: build Desktop; câu cho khách đã sửa theo "tin mới" (mục 5) chờ anh duyệt lại; hiện lý do từng trang của tin bị bỏ qua (mục 6).
+- **Chưa làm**: build Desktop; apply V749 (mục 7).
 
 ## 6. Chạy thật bằng app dev, dừng trước nút đăng (09/12/2026, 19:40–20:10 VN)
 
@@ -119,7 +119,8 @@ Lỗi tìm ra và sửa (bài kiểm cập nhật theo từng lỗi):
 
 Còn lại (chưa sửa, chờ anh):
 
-- Tin bị bỏ qua chỉ hiện "Tin thiếu thông tin cho mọi trang đã chọn." trong form nguồn; lý do từng trang (đã lưu ở `siteIssues`) chưa hiện.
+- Tin bị bỏ qua chỉ hiện "Tin thiếu thông tin cho mọi trang đã chọn." trong form nguồn; lý do từng trang (đã lưu ở `siteIssues`) chưa hiện. Đã làm
+  (mục 7).
 - Chạy thử để lại tin nháp trên tài khoản thử (Cafeland tự lưu nháp từ bước 1, Batdongsan lưu nháp khi bấm Tiếp tục): đã xoá theo yêu cầu ("Xoá
   nháp thử") 20:2x VN 09/12, Cafeland 73 nháp, Batdongsan 37 nháp, đều tạo ngày 09/12 từ các lượt chạy thử đợt 3 / 4; danh sách nháp của cả hai về 0.
 - Dữ liệu thử đã dọn trong app: 2 nguồn tắt, 8 chiến dịch xoá mềm; tin gốc 144–146 và ảnh đã tải lên kho giữ nguyên.
@@ -129,10 +130,45 @@ Còn lại (chưa sửa, chờ anh):
 
 ## 5. Câu cho khách (anh duyệt bản nháp 09/12/2026, bỏ ô xác nhận)
 
-Sau khi đổi sang "tin mới = tin chưa lấy" (mục 3.5), sửa chữ cho đúng nghĩa, **chờ anh duyệt lại**: lời giới thiệu "Mỗi ngày aka lấy các tin mới của
+Sau khi đổi sang "tin mới = tin chưa lấy" (mục 3.5), sửa chữ cho đúng nghĩa, **anh duyệt lại nguyên văn cả 5 câu 09/12/2026 (qua hộp chọn)**: lời giới thiệu "Mỗi ngày aka lấy các tin mới của
 trang, không lấy lại tin đã lấy.", ghi chú "Lấy tin mới nhất trước, không lấy lại tin đã lấy. Tin thiếu thông tin cho trang nào thì không đăng lên trang
 đó.", menu "Dán link trang tin của bạn, mỗi ngày aka lấy tin mới.", lượt không có tin "Lượt …: không có tin mới.", kết quả kiểm nguồn "Đọc được N tin
 trên trang." Bỏ: câu "Không phải tin đăng hôm nay", nhãn "Không phải tin hôm nay", câu ô xác nhận.
 
 `LISTING_SOURCE_TEXT` ([listingSource.ts](../src/shared/listingSource.ts)), `LISTING_SOURCE_FORM_TEXT` và `listingSourceRunSummary`
 ([ListingSourceFormModal.tsx](../src/renderer/src/components/ListingPost/ListingSourceFormModal.tsx)), `LISTING_SOURCE_STATUS_LABELS`, menu "Đăng tin BĐS".
+
+## 7. Tin nguồn thiếu ô riêng của trang, có SĐT (anh chốt 09/12/2026 qua hộp chọn, "làm 3 mục đi")
+
+Từ 5 tin lấy được ở lượt chạy thật (mục 6), tin bị bỏ khỏi một trang chủ yếu vì trang đòi ô chỉ trang đó có (Guland "Thời gian đã xây", Cafeland
+"Thời hạn thuê tối thiểu" / "Số người tối đa", Mua Bán bán nhà "Diện tích đất"), Alonhadat cấm SĐT, Cafeland chỉ nhận phường mới. Anh chốt:
+
+| Việc | Chốt |
+|---|---|
+| Tin nguồn có SĐT, trang đích cấm SĐT (Alonhadat tiêu đề + nội dung, Batdongsan / Nhà Tốt tiêu đề) | Bỏ số điện thoại khi đăng lên trang đó, chữ khác giữ nguyên |
+| Ô riêng của trang | AI lấy khi tin nguồn ghi rõ (không đoán); không có thì không đăng lên trang đó như cũ |
+| Phường cũ / mới | Giữ như cũ: không tự đổi |
+| Lý do không đăng của tin nguồn | Bỏ đuôi "Nhập ở phần …" / "Chọn ở phần …" (khách không nhập được cho tin nguồn) |
+
+Đã làm (nhánh `claude/bds-listing-post`, commit trên máy):
+
+- **Bỏ SĐT** (`stripListingPhones`, `fitListingTextForSite` ở [listingSource.ts](../src/shared/listingSource.ts)): chỉ bỏ số đúng dạng SĐT (0 / 84 /
+  +84 rồi 9–10 chữ số, cách bằng khoảng trắng / chấm / gạch / ngoặc), không bỏ số nằm trong số dài hơn ("10.000.000.000" là giá). Chữ vẫn bị trang
+  coi là SĐT thì để nguyên, bộ kiểm báo như form nhập tay. Tin gốc giữ nguyên, giá trị riêng của trang lưu ở `siteOverrides`.
+- **Ô riêng của trang**: AI đọc tin ghi thêm dữ kiện `landArea`, `builtYear`, `builtYears`, `minLeaseTerm`, `maxOccupants` vào `facts` khi dữ liệu
+  ghi rõ (lời dặn [read.system.md](../scripts/listing-post/prompts/read.system.md), khuôn `LISTING_READ_AI_SCHEMA`); `normalizeReadResult` tách thành
+  `siteFacts` (AI điều phối không thấy, form nhập tay chưa dùng). Copy từ nguồn điền ô riêng của trang đích (`listingSourceSiteFactOverrides`,
+  bảng `LISTING_SITE_FACT_TARGETS`: Mua Bán `landArea`, Guland `builtYears` (không có thì năm nay − năm xây, ít nhất 1), Cafeland `minLeaseTerm` /
+  `maxOccupants`) chỉ khi đoạn trích dẫn nằm nguyên văn trong tin nguồn, hai dữ kiện khác giá trị thì bỏ, chỉ ô đang dùng theo loại tin.
+- **Lý do không đăng**: `listingSourceIssueText` bỏ đuôi chỉ chỗ nhập; tin trong "Tin lấy gần đây" (bị bỏ, đã vào hàng đăng, đã duyệt) hiện lý do
+  từng trang như tin chờ duyệt ("Không đăng lên <trang>: …").
+- **[V749](../migrations/migration_v749_listing_post_read_site_facts.sql)** (chưa apply; chỉ dữ liệu, không DDL; sinh bằng `node
+  scripts/build-v749-sql.cjs`, + bản gỡ): sửa lời dặn + khuôn JSON của `ai_form_configs` `listing.post.read`; preflight đòi lời dặn đúng md5 đang
+  chạy (`8fc30551…`, đọc production 09/12) và khuôn bằng khuôn V738 (đã so trên production). Chưa apply thì AI không trả dữ kiện ô riêng, Copy từ
+  nguồn chạy như trước (vẫn bỏ SĐT, vẫn bỏ đuôi câu lý do).
+- **Kiểm**: `source-logic-smoke.cjs` 16, `source-service-smoke.cjs` 15 (tin có SĐT + diện tích đất; trích dẫn không có trong nguồn thì không điền),
+  `run-source-form-ui-smoke.cjs` 4 ca, `LC_ALL=C CHAT_REPO=… node scripts/listing-post/v749-smoke.cjs` 20 (apply, chặn chạy lại, chặn khi lời dặn /
+  khuôn khác, gỡ về đúng bản cũ, khuôn mới qua bộ so khuôn của app), V738 95 (sửa: khuôn V738 = khuôn hiện tại bỏ field ô riêng), V740 135, V748 62,
+  bộ chạy 138, logic 246, hai typecheck, build. Mô hình thật (Sonnet 5.5 qua pg_net, lời dặn mới trong repo, 6 tin mẫu × 2 lần): đọc đúng diện tích
+  đất, năm xây, số năm đã xây, "tối thiểu 1 năm" = 12 tháng, "tối đa 2 người"; tin không ghi thì không thêm.
+

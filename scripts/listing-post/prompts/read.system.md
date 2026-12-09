@@ -11,6 +11,8 @@ facts: mỗi dữ kiện đọc được là một dòng { field, value, source,
   price (giá, ghi như dữ liệu: "8,5 tỷ", "850 triệu", "15 triệu/tháng"), priceUnit (Tổng giá | Mỗi m² | Mỗi tháng | Thoả thuận),
   legal (Sổ đỏ / sổ hồng riêng | Sổ chung / vi bằng | Đang chờ sổ | Hợp đồng mua bán | Giấy tờ viết tay | Không có sổ),
   bedrooms (số phòng ngủ), bathrooms (số WC), floors (số tầng, kể cả trệt), direction (Đông | Tây | Nam | Bắc | Đông Bắc | Tây Bắc | Đông Nam | Tây Nam), furniture (Cao cấp | Đầy đủ | Cơ bản | Không nội thất).
+- Ô riêng của vài trang, cũng ghi vào facts, chỉ khi dữ liệu ghi rõ đúng ý đó (không tính từ ô khác, không suy ra từ ảnh nhà):
+  landArea (diện tích đất / diện tích lô m², ghi thêm khi dữ liệu ghi rõ là diện tích đất, vẫn ghi area như trên), builtYear (năm xây / năm hoàn công, 4 chữ số), builtYears (nhà đã xây được bao nhiêu năm), minLeaseTerm (thời hạn thuê tối thiểu, đổi ra số tháng: "tối thiểu 1 năm" là 12), maxOccupants (số người ở tối đa).
 - value: ghi theo dữ liệu, gọn, không kèm chữ thừa. Với ô lựa chọn, chép nguyên văn đúng một tên trong ngoặc ở trên (các tên cách nhau bằng dấu |).
 - Địa chỉ: chỉ tách những phần dữ liệu ghi rõ. Không tự đổi tên phường / quận cũ sang mới hay ngược lại. Dữ liệu chỉ ghi "quận 7" thì district = "Quận 7".
 - Phường / xã ghi kèm quận / huyện ("P. Tân Hưng, Q7") là địa chỉ cũ: ghi oldWard, không ghi thêm ward. Chỉ ghi ward khi dữ liệu ghi phường / xã mà không có quận / huyện, hoặc ghi rõ là địa chỉ mới.

@@ -39,7 +39,7 @@ const STUBS = {
     exports.readListingSourceList = async (url, signal) => { const S = globalThis.__S; S.listReads++; if (S.listError) throw new ListingLinkError(S.listError); return { site: 'batdongsan', entries: S.list } }
     exports.readListingLink = async ({ url }, signal) => { const S = globalThis.__S; S.opened.push(url); const r = S.pages[url]; if (!r) throw new Error('mất mạng'); return { url, site: 'batdongsan', title: r.title, text: r.text || 'Mô tả: x', description: r.description, posted: r.posted, images: (r.images || []).map((k, i) => ({ name: 'Ảnh ' + (i + 1) + '.jpg', dataUrl: 'data:image/jpeg;base64,' + 'A'.repeat(400), kind: k })), skippedImages: 0 } }`,
   listingPostAiService: `exports.runListingAiTurn = async (request) => { const S = globalThis.__S; S.aiCalls.push(request); const url = request.sources[0].text; const page = Object.values(S.pages).find(p => p.title && request.draft.fields.title && p.title === request.draft.fields.title.value) || {}
-    return { read: { facts: [], images: (page.images || []).map((kind, i) => ({ index: i + 1, kind, note: '' })), notListing: !!page.notListing },
+    return { read: { facts: [], siteFacts: page.siteFacts || [], images: (page.images || []).map((kind, i) => ({ index: i + 1, kind, note: '' })), notListing: !!page.notListing },
       coordinator: { updates: Object.entries(page.fields || {}).map(([field, value]) => ({ field, value, source: 'Link' })), title: 'AI không được đổi tiêu đề', description: 'AI không được đổi mô tả', items: [], status: 'ready' } } }`,
   listingPostService: `
     class ListingSaveError extends Error {}
@@ -251,6 +251,34 @@ async function main() {
     await run(S)
     assert.equal(S.inputRows.length, 2)
     assert.deepEqual(S.resumed, [])
+  })
+  await check('tin nguồn có SĐT, có diện tích đất: bỏ SĐT khi đăng lên Alonhadat (giữ ở Batdongsan), điền Diện tích đất cho Mua Bán', async () => {
+    const S = reset({ settings: { targets: [{ site: 'batdongsan', accountId: 11 }, { site: 'alonhadat', accountId: 21 }, { site: 'muaban', accountId: 31 }],
+      siteSettings: { batdongsan: { packageCode: 'normal', days: null, maxFeeVnd: 0, posterType: null }, alonhadat: { packageCode: 'normal', days: null, maxFeeVnd: null, posterType: null } } } })
+    const desc = DESC + ' Liên hệ chính chủ 0909.123.456 để xem nhà.'
+    S.list = [{ url: bds(1), posted: 'hôm nay' }]
+    S.pages = { [bds(1)]: page(1, { description: desc, text: 'Diện tích đất: 62,5 m²\nMô tả: ' + desc,
+      siteFacts: [{ field: 'landArea', value: '62,5', source: 'Batdongsan', quote: 'Diện tích đất: 62,5 m²' }] }) }
+    const r = await run(S)
+    assert.equal(r.taken, 1)
+    const listing = S.listings[S.items[0].listingPostId]
+    const over = listing.draft.siteOverrides
+    assert.ok(!/0909/.test(over.alonhadat.description), 'Alonhadat: bỏ SĐT')
+    assert.match(over.alonhadat.description, /Liên hệ chính chủ để xem nhà\./)
+    assert.ok(!over.batdongsan || !over.batdongsan.description, 'Batdongsan cho SĐT ở mô tả: giữ nguyên tin gốc')
+    assert.match(listing.draft.fields.description.value, /0909\.123\.456/, 'tin gốc giữ nguyên')
+    assert.equal(over.muaban.landArea, 62.5)
+    assert.equal(S.items[0].siteIssues.muaban, undefined, JSON.stringify(S.items[0].siteIssues))
+    assert.deepEqual(S.items[0].targets.map(t => t.site).sort(), ['alonhadat', 'batdongsan', 'muaban'])
+  })
+  await check('tin nguồn thiếu ô riêng của trang (không có dữ kiện AI): không đăng lên trang đó, lý do không có đuôi "Nhập ở phần…"', async () => {
+    const S = reset({ settings: { targets: [{ site: 'batdongsan', accountId: 11 }, { site: 'muaban', accountId: 31 }],
+      siteSettings: { batdongsan: { packageCode: 'normal', days: null, maxFeeVnd: 0, posterType: null } } } })
+    S.list = [{ url: bds(1), posted: 'hôm nay' }]
+    S.pages = { [bds(1)]: page(1, { siteFacts: [{ field: 'landArea', value: '62,5', source: 'Batdongsan', quote: 'Diện tích đất: 62,5 m²' }] }) }
+    await run(S)
+    assert.equal(S.items[0].siteIssues.muaban, 'Mua Bán cần Diện tích đất (m²).', 'trích dẫn không có trong tin nguồn thì không điền')
+    assert.deepEqual(S.items[0].targets.map(t => t.site), ['batdongsan'])
   })
   await check('khách đã xoá hết chiến dịch của nguồn: thôi lấy tin (tắt nguồn), không đọc trang', async () => {
     const S = reset()
