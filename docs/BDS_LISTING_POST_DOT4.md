@@ -85,7 +85,7 @@ bắt buộc của trang đích; không có ô xác nhận); một nguồn một
   hai typecheck, `electron-vite build`; bài cũ đạt lại (form nhập tin 11, logic 246, link reader 18, theo dõi duyệt 16, sửa tin 15, V748 trên PostgreSQL 62).
 - **V748 đã apply akachat 19:38:48 VN 09/12/2026** theo yêu cầu ("tự test thật đi, dừng ở bước click đăng là được"; sổ `20261209123848`, md5 sổ = file
   `5a7db663…`, không apply lại; biên nhận `migrations/snapshots/listing-post-v748/apply-receipt.json`).
-- **Chưa làm**: build Desktop; apply V749 (mục 7).
+- **Chưa làm**: build Desktop.
 
 ## 6. Chạy thật bằng app dev, dừng trước nút đăng (09/12/2026, 19:40–20:10 VN)
 
@@ -162,7 +162,7 @@ Từ 5 tin lấy được ở lượt chạy thật (mục 6), tin bị bỏ kh�
   `maxOccupants`) chỉ khi đoạn trích dẫn nằm nguyên văn trong tin nguồn, hai dữ kiện khác giá trị thì bỏ, chỉ ô đang dùng theo loại tin.
 - **Lý do không đăng**: `listingSourceIssueText` bỏ đuôi chỉ chỗ nhập; tin trong "Tin lấy gần đây" (bị bỏ, đã vào hàng đăng, đã duyệt) hiện lý do
   từng trang như tin chờ duyệt ("Không đăng lên <trang>: …").
-- **[V749](../migrations/migration_v749_listing_post_read_site_facts.sql)** (chưa apply; chỉ dữ liệu, không DDL; sinh bằng `node
+- **[V749](../migrations/migration_v749_listing_post_read_site_facts.sql)** (**đã apply akachat 20:43:36 VN 09/12/2026** theo yêu cầu ("Apply V749"; sổ `20261209134334`, md5 sổ = file `ab3cb81a…`, không apply lại; [biên nhận](../migrations/snapshots/listing-post-v749/apply-receipt.json)); chỉ dữ liệu, không DDL; sinh bằng `node
   scripts/build-v749-sql.cjs`, + bản gỡ): sửa lời dặn + khuôn JSON của `ai_form_configs` `listing.post.read`; preflight đòi lời dặn đúng md5 đang
   chạy (`8fc30551…`, đọc production 09/12) và khuôn bằng khuôn V738 (đã so trên production). Chưa apply thì AI không trả dữ kiện ô riêng, Copy từ
   nguồn chạy như trước (vẫn bỏ SĐT, vẫn bỏ đuôi câu lý do).
