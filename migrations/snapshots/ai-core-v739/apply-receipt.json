@@ -1,0 +1,26 @@
+{
+  "migration": "migrations/migration_v739_ai_core.sql",
+  "ledger": { "version": "20261209121605", "name": "migration_v739_ai_core", "statements_md5": "8cf3aaf47f30ffa17ea6c7ec8fb587c1" },
+  "file_md5": "8cf3aaf47f30ffa17ea6c7ec8fb587c1",
+  "source": "origin/dev_3 sau khi merge aligoinc/akaAgent#962 (f088c087)",
+  "requested_by_user": "\"Pr và mege. Sau đó áp\" (09/12/2026)",
+  "applied_at_vn": "2026-12-09 19:16:05",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "method": "Nạp nguyên văn tệp vào dòng id=739 của bảng tạm có sẵn public.ops_migration_stage_20261201 bằng REST (không DDL mới), so md5 = tệp, rồi một khối DO chạy EXECUTE phần giữa BEGIN;/COMMIT; và ghi dòng sổ statements = ARRAY[tệp] trong cùng giao dịch, kiểm md5 sổ trước khi xong.",
+  "dry_run": "Cùng khối trong giao dịch tự huỷ lúc ~19:15 VN: 197 ms; 9 bảng private.ai_core_*, 50 hàm, 3 trigger, 1 job, ai_core.config mode off.",
+  "postcheck": {
+    "cron_job": "aka-agent-ai-core '* * * * *' active; lượt đầu 19:17:00 VN succeeded 12 ms",
+    "triggers": ["trg_aka_agent_ai_core_campaign_done on auto_campaigns", "trg_aka_agent_ai_core_signal_hold on private.auto_assistant_signals", "trg_aka_agent_ai_core_signal_job on private.auto_assistant_signals"],
+    "rpc_execute_roles": ["service_role"],
+    "ai_core_config": "{\"mode\":\"off\",\"audience\":\"admin_akabiz\",\"organizationIds\":[]}",
+    "auto_assistant_signal_prefs_code_check": "A1–A6 + K1–K9",
+    "ai_core_jobs_rows": 0
+  },
+  "impact": {
+    "postgrest_schema_reload": "nhận lệnh 19:16:05.33 VN, truy vấn schema 4.492,9 ms",
+    "edge_logs": "phút 19:16 VN: 13.378 request, 177 quá 1 giây, p99 1.225 ms, 0 lỗi 5xx / 503; phút 19:17 về bình thường (p99 109 ms, 1 quá 1 giây)",
+    "postgres_errors": "0 lỗi lock / statement timeout liên quan (1 statement timeout của aka_agent_chat_api lúc 19:15:49, trước khi apply)"
+  },
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v739_ai_core.sql"
+}
