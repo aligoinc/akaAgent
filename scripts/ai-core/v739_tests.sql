@@ -22,6 +22,8 @@ CREATE OR REPLACE FUNCTION public.fx_sig(p_staff bigint, p_code text, p_campaign
   RETURNING id
 $$;
 -- Nhận việc của vai rồi trả {jobId, role} để các lệnh sau gửi kèm (không có token: dùng nội bộ).
+SELECT fixture_assert(NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'private' AND table_name LIKE 'ai\_core\_%'
+                        AND (column_name ILIKE '%token%' OR column_name ILIKE '%secret%')), 'bảng Trung tâm AI không có cột token / secret');
 CREATE OR REPLACE FUNCTION public.fx_take(p_role text, p_kinds text[] DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE r jsonb;
 BEGIN
@@ -304,7 +306,7 @@ UPDATE private.ai_core_jobs SET available_at = now() - interval '1 second' WHERE
 SELECT fx_take('xu_ly') AS j3 \gset
 UPDATE private.ai_core_jobs SET lease_until = now() - interval '1 second' WHERE id = (:'j3'::jsonb ->> 'jobId')::bigint;
 SELECT private.ai_core_tick(now());
-SELECT fixture_assert((SELECT status = 'cho' AND claim_token IS NULL FROM private.ai_core_jobs WHERE id = (:'j3'::jsonb ->> 'jobId')::bigint), 'lease hết hạn: việc về hàng');
+SELECT fixture_assert((SELECT status = 'cho' AND lease_until IS NULL AND worker_id IS NOT NULL FROM private.ai_core_jobs WHERE id = (:'j3'::jsonb ->> 'jobId')::bigint), 'lease hết hạn: việc về hàng');
 SELECT fixture_assert((fx_rpc('summary', :'j3'::jsonb) ->> 'code') = 'job_not_held', 'phiên quá lease gọi tiếp: việc không còn giữ');
 UPDATE private.ai_core_jobs SET available_at = now() - interval '1 second' WHERE id = (:'j3'::jsonb ->> 'jobId')::bigint;
 SELECT fx_take('xu_ly') AS j4 \gset

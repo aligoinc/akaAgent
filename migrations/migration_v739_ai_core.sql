@@ -96,7 +96,6 @@ CREATE TABLE private.ai_core_jobs (
   status text NOT NULL DEFAULT 'cho' CHECK (status IN ('cho', 'dang_lam', 'xong', 'tra', 'het_han', 'bo')),
   available_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   expires_at timestamptz,
-  claim_token uuid,  -- dấu nhận việc nội bộ (mỗi lần nhận một mã mới); không đưa cho AI
   worker_id text,
   claimed_at timestamptz,
   lease_until timestamptz,
@@ -1212,7 +1211,7 @@ BEGIN
      SET status = CASE WHEN attempts >= v_max THEN 'bo' ELSE 'cho' END,
          note = CASE WHEN attempts >= v_max THEN 'het_lease' ELSE note END,
          closed_at = CASE WHEN attempts >= v_max THEN p_now END,
-         available_at = p_now + interval '30 seconds', claim_token = NULL, lease_until = NULL, updated_at = p_now
+         available_at = p_now + interval '30 seconds', lease_until = NULL, updated_at = p_now
    WHERE status = 'dang_lam' AND lease_until < p_now;
   GET DIAGNOSTICS v_n = ROW_COUNT; v_out := v_out || jsonb_build_object('leaseExpired', v_n);
   -- b. Việc quá hạn chưa ai nhận.
@@ -1553,7 +1552,7 @@ BEGIN
 
   IF p_action = 'admin_job_drop' THEN
     IF coalesce(p ->> 'id', '') !~ '^[1-9][0-9]{0,17}$' THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_id'); END IF;
-    UPDATE private.ai_core_jobs SET status = 'bo', note = 'quan_tri:' || v_by, closed_at = p_now, claim_token = NULL, lease_until = NULL,
+    UPDATE private.ai_core_jobs SET status = 'bo', note = 'quan_tri:' || v_by, closed_at = p_now, lease_until = NULL,
            updated_at = p_now
      WHERE id = (p ->> 'id')::bigint AND status IN ('cho', 'dang_lam');
     GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -1739,8 +1738,8 @@ BEGIN
 END
 $fn$;
 
--- Việc AI đang giữ: đúng id, đúng vai do API gắn theo đường của vai, còn đang làm. Không có token: dùng nội bộ (người dùng
--- chốt 09/12/2026). Một việc chỉ một lần đang làm; phiên quá lease thì việc về hàng, phiên cũ gọi tiếp sẽ nhận job_not_held.
+-- Việc AI đang giữ: đúng id, đúng vai do API gắn theo đường của vai, còn đang làm. Không có token hay mã nhận việc nào: dùng
+-- nội bộ (người dùng chốt 09/12/2026). Một việc chỉ một lần đang làm; phiên quá lease thì việc về hàng, phiên cũ gọi tiếp sẽ nhận job_not_held.
 CREATE FUNCTION private.ai_core_held(p jsonb, p_roles text[])
 RETURNS private.ai_core_jobs LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
 DECLARE j private.ai_core_jobs;
@@ -1790,7 +1789,7 @@ CREATE FUNCTION public.aka_agent_ai_core(p_action text, p_payload jsonb DEFAULT 
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public SET statement_timeout = '20s' AS $fn$
 DECLARE
   p jsonb := coalesce(p_payload, '{}'::jsonb); c jsonb := private.ai_core_config(); v_now timestamptz := clock_timestamp();
-  j private.ai_core_jobs; v_role text; v_worker text; v_id bigint; v_token uuid; v_lease integer; v_res jsonb; v_out jsonb;
+  j private.ai_core_jobs; v_role text; v_worker text; v_id bigint; v_lease integer; v_res jsonb; v_out jsonb;
   v_kinds text[]; v_cand record; v_minutes integer; v_note text; v_topic text; v_region text; v_question text; v_key text; v_tid bigint;
   v_outcome text; v_n integer; v_url text; v_kind text; v_cert text; v_pub date; v_summary text; v_platform boolean; f record;
   v_content text; v_data jsonb; v_status text;
@@ -1821,8 +1820,7 @@ BEGIN
         CONTINUE WHEN NOT pg_try_advisory_xact_lock(hashtext('ai_core_staff'), hashtext(v_cand.staff_id::text));
         CONTINUE WHEN EXISTS (SELECT 1 FROM private.ai_core_jobs o WHERE o.staff_id = v_cand.staff_id AND o.status = 'dang_lam');
       END IF;
-      v_token := gen_random_uuid();
-      UPDATE private.ai_core_jobs SET status = 'dang_lam', claim_token = v_token, worker_id = v_worker, claimed_at = v_now,
+      UPDATE private.ai_core_jobs SET status = 'dang_lam', worker_id = v_worker, claimed_at = v_now,
              lease_until = v_now + make_interval(secs => v_lease), attempts = attempts + 1, updated_at = v_now
        WHERE id = (SELECT id FROM private.ai_core_jobs WHERE id = v_cand.id AND status = 'cho' FOR UPDATE SKIP LOCKED)
       RETURNING * INTO j;
@@ -1877,7 +1875,7 @@ BEGIN
              WHEN (v_data ->> 'hen_lai') IS NOT NULL THEN 'hen_lai' WHEN (v_data ->> 'ghi_nho') IS NOT NULL THEN 'ghi_nho'
              WHEN j.role = 'trinh_sat' THEN 'khong_co_gi_moi' ELSE 'im_lang' END);
       UPDATE private.ai_core_jobs SET status = 'xong', outcome = v_outcome, summary = v_summary, closed_at = v_now, lease_until = NULL,
-             claim_token = NULL, updated_at = v_now WHERE id = j.id;
+             updated_at = v_now WHERE id = j.id;
       UPDATE private.ai_core_workers SET jobs_done = jobs_done + 1 WHERE role = j.role AND worker_id = j.worker_id;
       IF j.role = 'trinh_sat' AND j.topic_id IS NOT NULL THEN
         UPDATE private.ai_core_topics SET last_scan_at = v_now, updated_at = v_now WHERE id = j.topic_id;
@@ -1889,7 +1887,7 @@ BEGIN
       IF length(v_note) < 3 THEN RETURN jsonb_build_object('ok', false, 'code', 'reason_required'); END IF;
       UPDATE private.ai_core_jobs
          SET status = CASE WHEN attempts >= private.ai_core_int(c, 'maxAttempts', 3, 1, 10) THEN 'tra' ELSE 'cho' END,
-             note = v_note, available_at = v_now + interval '2 minutes', claim_token = NULL, lease_until = NULL,
+             note = v_note, available_at = v_now + interval '2 minutes', lease_until = NULL,
              closed_at = CASE WHEN attempts >= private.ai_core_int(c, 'maxAttempts', 3, 1, 10) THEN v_now END, updated_at = v_now
        WHERE id = j.id RETURNING status INTO v_status;
       RETURN jsonb_build_object('ok', true, 'status', v_status);
