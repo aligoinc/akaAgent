@@ -136,7 +136,7 @@ async function main() {
     assert.deepEqual(P.listingPrecheckIssues('guland', { status: 'ok', checked: [] }, label), [])
     assert.deepEqual(P.listingPrecheckIssues('guland', { status: 'unchecked', reason: 'login' }, label), [])
     const contact = P.listingPrecheckIssues('alonhadat', { status: 'contact_missing' }, label)
-    assert.equal(contact[0].message, 'Tài khoản Alonhadat chưa có tên hoặc số điện thoại liên hệ. Cập nhật trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".')
+    assert.equal(contact[0].message, 'Tài khoản Alonhadat chưa có tên hoặc số điện thoại liên hệ. Cập nhật thông tin cá nhân trên Alonhadat trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".')
     const ward = P.listingPrecheckIssues('muaban', { status: 'address_not_found', field: 'oldWard', value: 'Phường X', options: ['Phường A'] }, label)
     assert.equal(ward[0].field, 'oldWard')
     assert.equal(ward[0].message, 'Mua Bán không có Phường / Xã (cũ) "Phường X" trong danh sách. Chọn ở phần Mua Bán.')

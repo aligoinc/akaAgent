@@ -12,7 +12,7 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - Desktop chưa build / phát hành.
 - 09/12/2026 ("Sửa cả 4 chỗ"): chặn ở form lúc soạn tin thay vì báo lúc chạy (mục 12): ô riêng của trang nhập ngay trong phần của trang, ảnh sai
   định dạng / quá nặng, liên hệ của tài khoản và địa chỉ không có trong danh sách của trang (kiểm trên trang bằng 6 block `_precheck` mới của V740).
-  Câu cho khách mới là bản nháp, chờ anh duyệt.
+  Câu cho khách mới anh duyệt từng câu cùng ngày.
 - 09/12/2026 ("Chốt các câu hỏi"): anh chốt 10 câu Guland / Mua Bán + lịch theo dõi (mục 8, 11) và duyệt từng câu cho khách của cả 3 đợt
   (đợt 1 mục 4, đợt 2 mục 5, mục 6 ở đây; tên trang "Muaban" đổi thành "Mua Bán"). Sửa kèm: "Lý do đang chờ" của chiến dịch đăng tin khi hệ thống
   đã bật tự đăng nay xét như chiến dịch engine (trước luôn báo "Bản app này chưa tự đăng tin", không đòi workflow); bài kiểm
@@ -268,9 +268,9 @@ nội thất) là WP04 chưa gửi.
   tạo, nằm ở "Cần mua dịch vụ", chưa hiển thị" (hoặc "Muaban đòi thanh toán {N} đ; …"); WP04 "Muaban không có lựa chọn "{giá trị}" cho {Kiểu bất
   động sản | Giấy tờ pháp lý | Hướng cửa chính | Tình trạng nội thất}"; không thấy kết quả sau bước 2: "Muaban đã tạo tin {mã} nhưng chưa thấy trang
   báo kết quả (…)". (duyệt; tên trang đổi "Muaban" thành "Mua Bán" ở mọi câu, anh chốt 09/12/2026)
-- Bộ kiểm lúc lưu / lúc chạy (anh duyệt 09/12/2026): lựa chọn của tin không có trên trang: "{trang} không có lựa chọn "{giá trị}" cho {ô}. Bấm
-  "Sửa riêng" ở phần {trang} để chọn."; thiếu ô riêng của trang (tin không có ô này): "{trang} cần {ô}. Bấm "Sửa riêng" ở phần {trang} để {nhập |
-  chọn}."; ô của tin vẫn "{trang} cần {ô}."; giá theo m² thiếu diện tích: "{trang} cần diện tích để tính tổng giá vì giá của tin ghi theo m²".
+- Bộ kiểm lúc lưu / lúc chạy (anh duyệt 09/12/2026, duyệt lại cùng ngày khi ô hiện ngay ở phần của trang, mục 12): lựa chọn của tin không có trên
+  trang: "{trang} không có lựa chọn "{giá trị}" cho {ô}. Chọn ở phần {trang}."; thiếu ô riêng của trang (tin không có ô này): "{trang} cần {ô}. {Nhập |
+  Chọn} ở phần {trang}."; ô của tin vẫn "{trang} cần {ô}."; giá theo m² thiếu diện tích: "{trang} cần diện tích để tính tổng giá vì giá của tin ghi theo m²".
 - Đọc link (mục 9): "aka chưa đọc được link Facebook / Zalo / TikTok. Bạn chép nội dung tin rồi dán vào đây."; "aka chỉ mở link trang web công
   khai."; "aka không mở link có kèm tên đăng nhập / mật khẩu."; "Mỗi lần aka mở tối đa 2 link, các link sau bạn gửi lượt sau."; "Trang đang đòi
   xác minh (Cloudflare). Bạn mở link trong tab Trình duyệt của tài khoản trang đó, qua bước xác minh rồi gửi lại link."; "Trang báo lỗi {mã} khi
@@ -452,8 +452,8 @@ rồi mới thông báo khách hàng…", rồi "Sửa cả 4 chỗ"). Rà lại
 trên trang, thiếu ảnh, gói / phí. Bốn chỗ trước đây chỉ lộ ra lúc chạy, nay chặn ở form:
 
 1. **Ô riêng của trang** (tin không có ô này, ví dụ Mua Bán "Diện tích đất", Guland "Số năm xây") và **lựa chọn trang không có**: ô nhập / chọn hiện
-   ngay trong phần của trang ở form (`InlineSiteInput` trong `ListingSiteCard.tsx`), không cần bấm "Sửa riêng". Câu đổi theo (bản nháp, thay câu
-   đã duyệt "Bấm "Sửa riêng" ở phần {trang} để…").
+   ngay trong phần của trang ở form (`InlineSiteInput` trong `ListingSiteCard.tsx`), không cần bấm "Sửa riêng". Câu đổi theo (anh duyệt lại
+   09/12/2026, thay câu "Bấm "Sửa riêng" ở phần {trang} để…").
 2. **Ảnh**: bộ trường của từng trang có `photos.formats` / `maxBytes` / `maxTotalBytes` (Batdongsan JPG / PNG / GIF ≤ 15 MB; Nhà Tốt thêm WebP;
    Alonhadat tổng ≤ 29 MB; Cafeland JPG / PNG ≤ 10 MB; Guland JPG / PNG / GIF / WebP; Mua Bán JPG / PNG / GIF ≤ 6 MB; theo trang thật đọc 08/12).
    Form lấy loại tệp và dung lượng từ thư viện media (`mimeType`, `sizeBytes` lưu vào ảnh của tin); ảnh không rõ thì bỏ qua (`listingPhotoIssues`).
@@ -468,14 +468,15 @@ trên trang, thiếu ảnh, gói / phí. Bốn chỗ trước đây chỉ lộ r
    mở trang thì báo một dòng và **không chặn** (lúc đăng bộ chạy vẫn kiểm lại như trước). Tối đa 2 cửa sổ cùng lúc, mỗi tài khoản một lượt, hạn 120
    giây; sửa địa chỉ trong lúc kiểm thì huỷ lượt cũ. Kết quả giữ theo giá trị (sửa tiêu đề không kiểm lại); nút "Kiểm tra lại".
 
-Câu cho khách mới (bản nháp, chờ anh duyệt):
+Câu cho khách mới (anh duyệt từng câu 09/12/2026 qua hộp chọn; câu thiếu liên hệ anh chọn nói rõ chỗ cập nhật):
 
 - Ô riêng: "{trang} cần {ô}. Nhập ở phần {trang}." / "… Chọn ở phần {trang}."; lựa chọn không có: "{trang} không có lựa chọn "{giá trị}" cho {ô}.
   Chọn ở phần {trang}."
 - Ảnh: "{trang} chỉ nhận ảnh {JPG, PNG, …}; ảnh "{tên}" là {ĐUÔI}." (nhiều ảnh: "…; N ảnh của tin không đúng định dạng (ví dụ "{tên}")."); "{trang}
   nhận mỗi ảnh tối đa {N} MB; ảnh "{tên}" nặng {M} MB." (nhiều ảnh: "…; N ảnh của tin nặng hơn (ví dụ "{tên}" {M} MB)."); "{trang} nhận tổng dung
   lượng ảnh tối đa {N} MB; ảnh của tin nặng {M} MB."
-- Kiểm trên trang: "Tài khoản {trang} chưa có tên hoặc số điện thoại liên hệ. Cập nhật trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".";
+- Kiểm trên trang: "Tài khoản {trang} chưa có tên hoặc số điện thoại liên hệ. Cập nhật thông tin cá nhân trên {trang} trong tab Trình duyệt của tài
+  khoản rồi bấm "Kiểm tra lại".";
   "{trang} không có {ô} "{giá trị}" trong danh sách. Chọn ở phần {trang}." (trang không trả danh sách: "… Sửa địa chỉ của tin."); "Guland bắt buộc
   chọn đường trong danh sách của khu vực này, không có đường "{đường}". Chọn đường ở phần Guland." (không có danh sách: "… Sửa tên đường của tin.");
   dòng trong phần của trang: "Đang kiểm tra tin trên {trang}…", "Đã kiểm tra trên {trang}.", "Tài khoản chưa đăng nhập {trang}. Đăng nhập trong tab

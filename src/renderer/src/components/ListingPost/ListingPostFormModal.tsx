@@ -58,7 +58,7 @@ interface Props {
 
 /**
  * Lý do chặn lưu từ bước kiểm trên trang: đang kiểm thì chờ, thiếu liên hệ / địa chỉ không có trong danh sách của trang thì chặn. Không kiểm được thì
- * không chặn (lúc đăng bộ chạy kiểm lại). Bản nháp câu chờ anh duyệt (09/12/2026).
+ * không chặn (lúc đăng bộ chạy kiểm lại). Câu anh duyệt 09/12/2026.
  */
 function withPrecheckBlockers(
   base: { reasons: string[]; issues: ListingIssue[] },

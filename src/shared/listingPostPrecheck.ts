@@ -85,7 +85,7 @@ export function listingPrecheckResultOf(output: Record<string, unknown> | null, 
 }
 
 /**
- * Lỗi chặn lưu từ kết quả kiểm trên trang. Bản nháp câu chờ anh duyệt (09/12/2026).
+ * Lỗi chặn lưu từ kết quả kiểm trên trang. Câu anh duyệt 09/12/2026.
  * fieldLabel: nhãn ô của trang (lấy từ bộ trường); không có thì dùng khoá.
  */
 export function listingPrecheckIssues(site: ListingSite, result: ListingPrecheckResult | null | undefined, fieldLabel: (key: string) => string): ListingIssue[] {
@@ -93,7 +93,7 @@ export function listingPrecheckIssues(site: ListingSite, result: ListingPrecheck
   const name = LISTING_SITE_LABELS[site]
   if (result.status === 'contact_missing') {
     return [{ site, field: 'precheck.contact', listingField: null, code: 'site_check', message:
-      `Tài khoản ${name} chưa có tên hoặc số điện thoại liên hệ. Cập nhật trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".` }]
+      `Tài khoản ${name} chưa có tên hoặc số điện thoại liên hệ. Cập nhật thông tin cá nhân trên ${name} trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".` }]
   }
   if (result.status === 'address_not_found') {
     const label = fieldLabel(result.field)
@@ -105,7 +105,7 @@ export function listingPrecheckIssues(site: ListingSite, result: ListingPrecheck
   return []
 }
 
-/** Câu một dòng ở phần của trang (không chặn lưu). Bản nháp câu chờ anh duyệt (09/12/2026). */
+/** Câu một dòng ở phần của trang (không chặn lưu). Câu anh duyệt 09/12/2026. */
 export function listingPrecheckNote(site: ListingSite, state: { checking: boolean; result: ListingPrecheckResult | null }): string | null {
   const name = LISTING_SITE_LABELS[site]
   if (state.checking) return `Đang kiểm tra tin trên ${name}…`

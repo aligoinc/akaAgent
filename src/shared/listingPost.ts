@@ -1115,7 +1115,7 @@ export function listingPhotoFormat(photo: Pick<ListingPhoto, 'name' | 'cloudUrl'
 
 const formatMb = (bytes: number): string => (Math.ceil(bytes / (1024 * 1024) * 10) / 10).toLocaleString('vi-VN')
 
-/** Ảnh trang không nhận (định dạng, dung lượng một ảnh, tổng dung lượng). Ảnh không rõ định dạng / dung lượng thì bỏ qua. Bản nháp câu chờ anh duyệt. */
+/** Ảnh trang không nhận (định dạng, dung lượng một ảnh, tổng dung lượng). Ảnh không rõ định dạng / dung lượng thì bỏ qua. Câu anh duyệt 09/12/2026. */
 export function listingPhotoIssues(photos: readonly ListingPhoto[], spec: ListingSiteSpec): Array<{ code: ListingIssueCode; message: string }> {
   const name = LISTING_SITE_LABELS[spec.site]
   const out: Array<{ code: ListingIssueCode; message: string }> = []
@@ -1170,7 +1170,7 @@ export function validateListingForSite(
   for (const field of activeSiteFields(draft, spec)) {
     const item = byKey.get(field.key)!
     if (item.unmapped) {
-      // Ô chọn nằm ngay ở phần của trang (ListingSiteCard), câu chỉ chỗ chọn. Bản nháp chờ anh duyệt (09/12/2026).
+      // Ô chọn nằm ngay ở phần của trang (ListingSiteCard), câu chỉ chỗ chọn (anh duyệt 09/12/2026).
       add(field.key, field.from, 'not_in_options',
         `${name} không có lựa chọn "${item.from ? formatListingValue(item.from, listingValue(draft, item.from)) : ''}" cho ${field.label}. Chọn ở phần ${name}.`)
       continue
@@ -1183,7 +1183,7 @@ export function validateListingForSite(
         add(field.key, 'area', 'missing', `${name} cần diện tích để tính tổng giá vì giá của tin ghi theo m².`)
         continue
       }
-      // Ô riêng của trang (tin không có ô này): ô nhập nằm ngay ở phần của trang, câu chỉ chỗ nhập. Bản nháp chờ anh duyệt (09/12/2026).
+      // Ô riêng của trang (tin không có ô này): ô nhập nằm ngay ở phần của trang, câu chỉ chỗ nhập (anh duyệt 09/12/2026).
       if (field.required) {
         add(field.key, field.from, 'missing', field.from === null
           ? `${name} cần ${field.label}. ${field.type === 'select' ? 'Chọn' : 'Nhập'} ở phần ${name}.`

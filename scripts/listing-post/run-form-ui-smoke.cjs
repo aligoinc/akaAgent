@@ -435,7 +435,7 @@ async function main() {
     await page.getByRole('button', { name: 'Mở nháp' }).click()
     await fillValidBds()
     const contactCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
-    await contactCard.getByText('Tài khoản Batdongsan chưa có tên hoặc số điện thoại liên hệ. Cập nhật trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".').waitFor()
+    await contactCard.getByText('Tài khoản Batdongsan chưa có tên hoặc số điện thoại liên hệ. Cập nhật thông tin cá nhân trên Batdongsan trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".').waitFor()
     assert.ok(await saveButton.isDisabled(), 'thiếu liên hệ: khoá nút Lưu')
     await contactCard.getByRole('button', { name: 'Kiểm tra lại' }).click()
     await contactCard.getByText('Tài khoản chưa đăng nhập Batdongsan. Đăng nhập trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".').waitFor()
