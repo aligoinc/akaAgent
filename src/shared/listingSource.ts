@@ -248,18 +248,37 @@ const LISTING_PHONE_SPAN = /(?<![\d.,])\(?(?:\+84|84|0)[\s.\-()]{0,2}[1-9](?:[\s
  */
 export function stripListingPhones(text: string): string {
   const value = String(text || '')
-  const stripped = value.replace(LISTING_PHONE_SPAN, '')
-  if (stripped === value) return value
-  return stripped
-    .replace(/\(\s*\)/g, '')
-    .split('\n').map(line => line.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]+$/, '')).join('\n')
-    .trim()
+  const marked = value.replace(LISTING_PHONE_SPAN, PHONE_MARK)
+  if (marked === value) return value
+  const lines: string[] = []
+  for (const raw of marked.replace(PHONE_RUN, PHONE_MARK).split('\n')) {
+    if (!raw.includes(PHONE_MARK)) { lines.push(raw); continue }
+    // Số đứng cuối dòng (sau "LH:", "Liên hệ :", "Tel."…): bỏ cả nhãn liên hệ và dấu treo, không để trơ "LH: -" / "Liên hệ :".
+    const line = raw.replace(PHONE_AT_END, '').replace(/[ \t]*[:\-–—,;/|]+[ \t]*$/, '').replace(new RegExp(PHONE_MARK, 'g'), '')
+      .replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]+$/, '')
+    if (line.trim() && !CONTACT_LABEL_ONLY.test(line)) lines.push(line)
+  }
+  return lines.join('\n').trim()
 }
+
+const PHONE_MARK = '\u0001'
+/** Nhiều số liền nhau ("0909… - 0378…", "0909… hoặc 0912…"): gộp thành một chỗ. */
+const PHONE_RUN = new RegExp('\\u0001(?:[ \\t]*(?:[-–—/,;|&+]|hoặc|và)[ \\t]*\\u0001)+', 'giu')
+const CONTACT_LABEL = '(?:liên hệ|lh|sđt|sdt|đt|điện thoại|hotline|zalo|tel|phone|mobile|di động|gọi|call)'
+const PHONE_AT_END = new RegExp(`[ \\t]*(?:(?<![\\p{L}\\p{N}])${CONTACT_LABEL}\\.?[ \\t]*[:.\\-]?[ \\t]*)?\\u0001[\\s.,;:!\\-–—]*$`, 'iu')
+/** Dòng chỉ còn nhãn liên hệ ("Zalo", "LH:"): bỏ cả dòng. */
+const CONTACT_LABEL_ONLY = new RegExp(`^[\\s\\p{Extended_Pictographic}\\-–—•*]*${CONTACT_LABEL}[\\s.:\\-–—/]*$`, 'iu')
 
 /**
  * Ô chữ của trang (tiêu đề, mô tả…) cho tin lấy từ nguồn: trang cấm SĐT ở ô đó thì bỏ số điện thoại; dài hơn trang cho thì cắt cho vừa (không viết
  * lại, chỉ cắt; anh chốt 06/12 AI chỉ được chỉnh cho vừa giới hạn). Trả giá trị riêng của trang để lưu kèm tin.
  */
+/**
+ * Ô chữ trang không ghi cấm SĐT trong bộ trường nhưng thực tế chặn số lạ: Batdongsan chỉ cho số đã xác thực của tài khoản trong nội dung, số khác thì
+ * hiện hộp "SĐT chưa xác thực" và không cho sang bước 2 (chạy thật 09/12/2026). Số trong tin nguồn là của người đăng gốc nên bỏ khi đăng.
+ */
+const SOURCE_STRIP_PHONE_FIELDS: Partial<Record<string, readonly string[]>> = { batdongsan: ['description'] }
+
 export function fitListingTextForSite(draft: ListingDraft, spec: ListingSiteSpec): ListingSiteOverrides {
   const overrides: ListingSiteOverrides = {}
   const fields = new Map(spec.fields.map(field => [field.key, field]))
@@ -267,7 +286,7 @@ export function fitListingTextForSite(draft: ListingDraft, spec: ListingSiteSpec
     const field = fields.get(item.key)
     if (!field || (field.type !== 'text' && field.type !== 'longtext') || item.value === null) continue
     const original = String(item.value)
-    let value = field.noPhone ? stripListingPhones(original) : original
+    let value = field.noPhone || SOURCE_STRIP_PHONE_FIELDS[spec.site]?.includes(field.key) ? stripListingPhones(original) : original
     if (field.max !== undefined && value.trim().length > field.max) value = fitListingText(value, field.max)
     if (value !== original) overrides[field.key] = value
   }

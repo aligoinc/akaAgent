@@ -252,7 +252,7 @@ async function main() {
     assert.equal(S.inputRows.length, 2)
     assert.deepEqual(S.resumed, [])
   })
-  await check('tin nguồn có SĐT, có diện tích đất: bỏ SĐT khi đăng lên Alonhadat (giữ ở Batdongsan), điền Diện tích đất cho Mua Bán', async () => {
+  await check('tin nguồn có SĐT, có diện tích đất: bỏ SĐT khi đăng lên Alonhadat và Batdongsan (trang chặn số chưa xác thực), giữ ở Mua Bán, điền Diện tích đất cho Mua Bán', async () => {
     const S = reset({ settings: { targets: [{ site: 'batdongsan', accountId: 11 }, { site: 'alonhadat', accountId: 21 }, { site: 'muaban', accountId: 31 }],
       siteSettings: { batdongsan: { packageCode: 'normal', days: null, maxFeeVnd: 0, posterType: null }, alonhadat: { packageCode: 'normal', days: null, maxFeeVnd: null, posterType: null } } } })
     const desc = DESC + ' Liên hệ chính chủ 0909.123.456 để xem nhà.'
@@ -265,7 +265,8 @@ async function main() {
     const over = listing.draft.siteOverrides
     assert.ok(!/0909/.test(over.alonhadat.description), 'Alonhadat: bỏ SĐT')
     assert.match(over.alonhadat.description, /Liên hệ chính chủ để xem nhà\./)
-    assert.ok(!over.batdongsan || !over.batdongsan.description, 'Batdongsan cho SĐT ở mô tả: giữ nguyên tin gốc')
+    assert.ok(over.batdongsan && !/0909/.test(over.batdongsan.description), 'Batdongsan chặn số chưa xác thực trong nội dung: bỏ SĐT')
+    assert.ok(!over.muaban.description, 'Mua Bán cho SĐT ở mô tả: giữ nguyên tin gốc')
     assert.match(listing.draft.fields.description.value, /0909\.123\.456/, 'tin gốc giữ nguyên')
     assert.equal(over.muaban.landArea, 62.5)
     assert.equal(S.items[0].siteIssues.muaban, undefined, JSON.stringify(S.items[0].siteIssues))

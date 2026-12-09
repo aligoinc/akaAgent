@@ -23,9 +23,13 @@ function openStepDrawer() {
 let opened = null;
 for (let attempt = 0; attempt < 3 && !opened; attempt++) {
   const target = Array.from(document.querySelectorAll('textarea[placeholder="Chọn địa chỉ"]')).find(visible) || box;
+  // Cửa sổ chạy ngầm không có tiêu điểm nên focus() không phát sự kiện; hộp mở theo onFocus của React (nghe focusin): phát tay như level().
+  // Thiếu bước này thì chạy thật trong app hỏng 2 / 2 lần (09/12/2026), còn chạy qua công cụ gỡ lỗi thì qua (bấm vẫn mở được).
   target.scrollIntoView({ block: 'center' });
-  target.click();
+  pointerClick(target);
   target.focus();
+  target.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
+  target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   opened = await waitFor(() => addressModal() || openStepDrawer(), attempt === 0 ? 3000 : 4000);
 }
 if (!opened) return { layoutChanged: true, field: 'address_modal' };

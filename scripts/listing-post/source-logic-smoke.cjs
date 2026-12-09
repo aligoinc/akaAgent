@@ -107,9 +107,15 @@ async function main() {
   await check('bỏ SĐT khỏi chữ: chỉ số đúng dạng SĐT, giá / diện tích giữ nguyên', () => {
     const cases = [
       ['Nhà đẹp, liên hệ 0909.123.456 chính chủ', 'Nhà đẹp, liên hệ chính chủ'],
-      ['Gọi 0909 123 456 hoặc 0912-345-678 để xem nhà', 'Gọi hoặc để xem nhà'],
+      ['Gọi 0909 123 456 hoặc 0912-345-678 để xem nhà', 'Gọi để xem nhà'],
       ['LH (028) 3812 3456 giờ hành chính', 'LH giờ hành chính'],
-      ['Zalo +84 909 123 456\nGiá 10.000.000.000 đ', 'Zalo\nGiá 10.000.000.000 đ'],
+      ['Zalo +84 909 123 456\nGiá 10.000.000.000 đ', 'Giá 10.000.000.000 đ'],
+      // Tin Mua Bán thật 09/12/2026: số ở cuối dòng thì bỏ cả nhãn liên hệ, không để trơ "LH: -" / "Liên hệ :".
+      ['Địa chỉ: Trung Kính, Cầu Giấy\nLH: 0912 345 657 - 0378 123 480', 'Địa chỉ: Trung Kính, Cầu Giấy'],
+      ['Giá thuê: 15 triệu/tháng.\nLiên hệ : 0779 123 499', 'Giá thuê: 15 triệu/tháng.'],
+      ['có 7 phòng nhé.\nLH: anh Quốc, Tel. 0912 345 686', 'có 7 phòng nhé.\nLH: anh Quốc'],
+      ['📲 Liên hệ làm việc trực tiếp chính chủ: 0779 123 499', '📲 Liên hệ làm việc trực tiếp chính chủ'],
+      ['Hotel 0909 123 456', 'Hotel'],
       ['Giá 10.000.000.000 đ, DT 100 m2, ngang 5m', 'Giá 10.000.000.000 đ, DT 100 m2, ngang 5m'],
       ['Mã tin 136285278', 'Mã tin 136285278']
     ]
@@ -117,7 +123,7 @@ async function main() {
     const text = 'Không có số'
     assert.equal(M.stripListingPhones(text), text)
   })
-  await check('ô chữ của trang cấm SĐT: tin nguồn bỏ SĐT (Alonhadat tiêu đề + nội dung, Batdongsan tiêu đề); trang khác giữ nguyên', () => {
+  await check('ô chữ của trang cấm SĐT: tin nguồn bỏ SĐT (Alonhadat tiêu đề + nội dung, Batdongsan tiêu đề + nội dung); trang khác giữ nguyên', () => {
     const S = M.shared
     let draft = S.emptyListingDraft()
     draft = S.setListingFieldByUser(draft, 'title', 'Bán nhà hẻm xe hơi Quận 7, gọi 0909123456 xem nhà ngay hôm nay').draft
@@ -128,7 +134,8 @@ async function main() {
     assert.equal(S.validateListingForSite(draft, S.DEFAULT_LISTING_SITE_SPECS.alonhadat, alo, null).some(i => i.code === 'has_phone'), false)
     const bds = M.fitListingTextForSite(draft, S.DEFAULT_LISTING_SITE_SPECS.batdongsan)
     assert.ok(!/0909/.test(bds.title))
-    assert.equal(bds.description, undefined, 'Batdongsan không cấm SĐT ở mô tả')
+    // Batdongsan chặn số chưa xác thực trong nội dung (hộp "SĐT chưa xác thực", chạy thật 09/12/2026): tin nguồn bỏ số ở nội dung.
+    assert.ok(bds.description && !/0909/.test(bds.description), JSON.stringify(bds))
     const muaban = M.fitListingTextForSite(draft, S.DEFAULT_LISTING_SITE_SPECS.muaban)
     assert.equal(muaban.title, undefined)
   })

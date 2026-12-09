@@ -27,7 +27,8 @@ for (const [key, labels] of [['bedrooms', ['Số phòng ngủ']], ['bathrooms', 
   if (result === 'ok') done.push(key); else (key === 'bedrooms' ? missing : skipped).push(key + ':' + result);
 }
 if (poster) {
-  const p = chip(poster);
+  // Phần "Bạn là" vẽ sau các ô đặc điểm: đọc ngay thì có lúc chưa có nút (chạy thật 09/12/2026, nút hiện khoảng 1 giây sau). Chờ tới 5 giây.
+  const p = await waitFor(() => chip(poster), 5000);
   if (p) { if (!chipActive(p)) { pointerClick(p); await delay(300); } done.push('posterType'); } else missing.push('posterType:no_chip');
 }
 const markField = (key, labels, required) => {
