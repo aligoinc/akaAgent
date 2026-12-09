@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+// Bài kiểm phần chung của Copy từ nguồn (src/shared/listingSource.ts) và bộ hẹn giờ (src/main/services/listingSourceWatcher.ts).
+//   node scripts/listing-post/source-logic-smoke.cjs
+'use strict'
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { buildSync } = require('esbuild')
+
+const ROOT = path.resolve(__dirname, '../..')
+let pass = 0
+let fail = 0
+async function check(name, fn) {
+  try { await fn(); pass += 1 } catch (error) { fail += 1; console.log('FAIL', name); console.log(error && error.stack || error) }
+}
+function load() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'listing-source-logic-'))
+  const entry = path.join(dir, 'entry.ts')
+  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(ROOT, 'src/shared/listingSource.ts'))}
+export { ListingSourceWatcher } from ${JSON.stringify(path.join(ROOT, 'src/main/services/listingSourceWatcher.ts'))}
+export * as shared from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPost.ts'))}
+`)
+  const out = path.join(dir, 'bundle.cjs')
+  buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'error' })
+  return require(out)
+}
+const M = load()
+const T = M.LISTING_SOURCE_TEXT
+// 10:00 giờ Việt Nam ngày 09/12/2026.
+const NOW = Date.parse('2026-12-09T03:00:00Z')
+
+async function main() {
+  await check('link tin của 6 trang: nhận ra mã tin, bỏ tham số', () => {
+    const cases = [
+      ['https://batdongsan.com.vn/ban-nha-rieng-quan-7-pr45678901?x=1#y', 'batdongsan:45678901'],
+      ['https://www.nhatot.com/mua-ban-nha-dat-quan-7/136285278.htm', 'nhatot:136285278'],
+      ['https://www.nhatot.com/136285278.htm', 'nhatot:136285278'],
+      ['https://www.chotot.com/136285278.htm', 'nhatot:136285278'],
+      ['https://muaban.net/bat-dong-san/ban-nha/ban-nha-quan-7-id71347129', 'muaban:71347129'],
+      ['https://alonhadat.com.vn/gan-cv-hoang-van-thu-4-tang-19265119.html', 'alonhadat:19265119'],
+      ['https://nhadat.cafeland.vn/can-cuoi-cung-mat-tien-3199196.html', 'cafeland:3199196'],
+      ['https://guland.vn/post/chinh-chu-ban-lo-dat-2927777', 'guland:2927777']
+    ]
+    for (const [url, key] of cases) assert.equal(M.listingSourceItemOf(url)?.key, key, url)
+    for (const url of ['https://batdongsan.com.vn/nha-moi-gioi/a-pb123', 'https://guland.vn/moi-gioi/a-55', 'https://www.chotot.com/user/abc',
+      'https://muaban.net/trang-ca-nhan/a', 'https://cafeland.vn/tin-tuc/abc-3199196.html', 'https://example.vn/x-pr45678901']) {
+      assert.equal(M.listingSourceItemOf(url), null, url)
+    }
+  })
+  await check('link nguồn: luật biết sẵn', () => {
+    assert.equal(M.listingSourceUrlProblem(''), T.urlMissing)
+    assert.equal(M.listingSourceUrlProblem('abc'), T.urlInvalid)
+    assert.equal(M.listingSourceUrlProblem('https://example.vn/a'), T.urlNotSite)
+    assert.equal(M.listingSourceUrlProblem('https://batdongsan.com.vn/ban-nha-rieng-quan-7-pr45678901'), T.urlIsItem)
+    assert.equal(M.listingSourceUrlProblem('https://batdongsan.com.vn/nha-moi-gioi/nguyen-van-a-pb123456'), null)
+    assert.equal(M.listingSourceUrlProblem('https://www.chotot.com/user/abc123'), null)
+  })
+  await check('ngày đăng: hôm nay theo giờ Việt Nam', () => {
+    const today = ['hôm nay', 'Đăng hôm nay', 'Hôm nay', 'vừa xong', '30 phút trước', '7 giờ trước', '09/12/2026', '9-12-2026', NOW - 3600_000,
+      '2026-12-08T18:00:00Z', String(NOW - 60_000)]
+    const older = ['hôm qua', '11 giờ trước', '3 ngày trước', '1 tuần trước', '08/12/2026', '2026-12-08T16:59:00Z', NOW - 86400_000]
+    for (const v of today) assert.equal(M.listingPostedState(v, NOW), 'today', String(v))
+    for (const v of older) assert.equal(M.listingPostedState(v, NOW), 'older', String(v))
+    for (const v of [null, undefined, '', 'abc', 'Cập nhật']) assert.equal(M.listingPostedState(v, NOW), 'unknown', String(v))
+  })
+  await check('cài đặt nguồn: chuẩn hoá và lỗi', () => {
+    const base = { url: 'https://guland.vn/moi-gioi/nguyen-van-c-55', targets: [{ site: 'batdongsan', accountId: 3 }, { site: 'batdongsan', accountId: 3 }, { site: 'nhatot', accountId: 4 }],
+      mode: 'auto', perRun: '5', perDay: 10, times: ['14:00', '8h', '08:00'], siteSettings: { batdongsan: { packageCode: 'normal' }, alonhadat: { packageCode: 'x' } }, committed: true }
+    const ok = M.normalizeListingSourceSettings(base)
+    assert.equal(ok.ok, true, JSON.stringify(ok))
+    assert.equal(ok.settings.site, 'guland')
+    assert.deepEqual(ok.settings.targets, [{ site: 'batdongsan', accountId: 3 }, { site: 'nhatot', accountId: 4 }])
+    assert.deepEqual(ok.settings.times, ['08:00', '14:00'])
+    assert.deepEqual(Object.keys(ok.settings.siteSettings), ['batdongsan'], 'bỏ cài đặt của trang không chọn')
+    const bad = M.normalizeListingSourceSettings({ ...base, perRun: 12, perDay: 10, times: ['25:00'], committed: false, targets: [] })
+    assert.equal(bad.ok, false)
+    assert.deepEqual(bad.reasons, [T.noTargets, T.perRunOverDay, T.timesInvalid, T.notCommitted])
+    assert.ok(M.normalizeListingSourceSettings({ ...base, perRun: 0 }).reasons.includes(T.perRunInvalid(M.LISTING_SOURCE_LIMITS.perRunMax)))
+    assert.ok(M.normalizeListingSourceSettings({ ...base, times: ['1:00', '2:00', '3:00', '4:00', '5:00', '6:00', '7:00'] }).reasons
+      .includes(T.tooManyTimes(M.LISTING_SOURCE_LIMITS.timesMax)))
+  })
+  await check('chia tài khoản lần lượt theo trang', () => {
+    const targets = [{ site: 'batdongsan', accountId: 1 }, { site: 'batdongsan', accountId: 2 }, { site: 'nhatot', accountId: 3 }]
+    let rotation = {}
+    const picks = []
+    for (let i = 0; i < 3; i++) { const r = M.pickListingSourceAccounts(targets, ['batdongsan', 'nhatot'], rotation); rotation = r.rotation; picks.push(r.picks.map(p => p.accountId)) }
+    assert.deepEqual(picks, [[1, 3], [2, 3], [1, 3]])
+    assert.deepEqual(M.pickListingSourceAccounts(targets, ['nhatot'], { batdongsan: 5 }).rotation, { batdongsan: 5, nhatot: 1 })
+    assert.deepEqual(M.pickListingSourceAccounts(targets, ['guland'], {}).picks, [])
+  })
+  await check('cắt chữ cho vừa trang: cắt ở khoảng trắng, bỏ dấu câu treo', () => {
+    assert.equal(M.fitListingText('Bán nhà hẻm xe hơi, giá tốt', 100), 'Bán nhà hẻm xe hơi, giá tốt')
+    assert.equal(M.fitListingText('Bán nhà hẻm xe hơi, giá tốt', 20), 'Bán nhà hẻm xe hơi')
+    assert.equal(M.fitListingText('Bánnhàhẻmxehơigiátốt', 10), 'Bánnhàhẻmx')
+    assert.ok(M.fitListingText('a'.repeat(30) + ' ' + 'b'.repeat(30), 40).length <= 40)
+  })
+  await check('ảnh của tin nguồn: ảnh nhà + ảnh có dấu; bỏ giấy tờ / ảnh khác', () => {
+    assert.deepEqual(['photo', 'unusable', 'info', 'other'].map(M.listingSourcePhotoKind), [true, true, false, false])
+  })
+  await check('mã tin gốc từ mã data, nhận ra chiến dịch Copy từ nguồn', () => {
+    assert.equal(M.listingPostIdFromInputUid('listing:77'), 77)
+    for (const v of ['listing:0', 'listing:abc', 'abc', null, 'listing:77x']) assert.equal(M.listingPostIdFromInputUid(v), null, String(v))
+    assert.equal(M.isListingSourceCampaignSettings({ source: true }), true)
+    assert.equal(M.isListingSourceCampaignSettings({ source: 'true' }), false)
+    assert.equal(M.isListingSourceCampaignSettings(null), false)
+  })
+
+  // ---- Bộ hẹn giờ ----
+  const watcher = (deps = {}) => {
+    const runs = []
+    const w = new M.ListingSourceWatcher({ enabled: () => true, canStartWork: () => true, due: async () => ({ items: [], nextAt: null }),
+      run: async (s) => { runs.push(s.id) }, isFatal: () => false, now: () => NOW, ...deps })
+    return { w, runs }
+  }
+  await check('bộ hẹn giờ: tính lượt kế theo giờ DB (1–30 phút), chạy lần lượt nguồn đến giờ', async () => {
+    assert.equal(await watcher({ enabled: () => false }).w.runOnce(), 30 * 60_000, 'tắt: 30 phút')
+    assert.equal(await watcher({ canStartWork: () => false }).w.runOnce(), 60_000, 'máy vừa thức: 1 phút')
+    const busy = watcher({ due: async () => ({ items: [{ id: 1 }, { id: 2 }], nextAt: null }) })
+    assert.equal(await busy.w.runOnce(), 60_000)
+    assert.deepEqual(busy.runs, [1, 2])
+    assert.equal(await watcher({ due: async () => ({ items: [], nextAt: new Date(NOW + 10 * 60_000).toISOString() }) }).w.runOnce(), 10 * 60_000 + 1000)
+    assert.equal(await watcher({ due: async () => ({ items: [], nextAt: new Date(NOW + 5 * 3600_000).toISOString() }) }).w.runOnce(), 30 * 60_000)
+    assert.equal(await watcher({ due: async () => ({ items: [], nextAt: new Date(NOW - 5000).toISOString() }) }).w.runOnce(), 60_000)
+  })
+  await check('bộ hẹn giờ: dừng thì huỷ lượt đang chạy; lỗi không phải tạm thời thì ngừng', async () => {
+    let signal = null
+    const { w } = watcher({ due: async () => ({ items: [{ id: 1 }], nextAt: null }), run: async (_s, sig) => { signal = sig; await new Promise(r => setTimeout(r, 50)) } })
+    const p = w.runOnce()
+    await new Promise(r => setTimeout(r, 10))
+    w.stop()
+    await p.catch(() => {})
+    assert.equal(signal.aborted, true)
+    let calls = 0
+    const fatal = new M.ListingSourceWatcher({ enabled: () => true, canStartWork: () => true, now: () => NOW,
+      due: async () => { calls++; throw Object.assign(new Error('tắt'), { fatal: true }) }, run: async () => {}, isFatal: e => e.fatal === true })
+    // Lượt hẹn giờ thật (2 phút đầu) dùng setTimeout: kiểm qua runOnce + isFatal ở đường hẹn giờ thì cần đồng hồ giả, ở đây chỉ kiểm runOnce ném lỗi.
+    await assert.rejects(() => fatal.runOnce())
+    assert.equal(calls, 1)
+  })
+
+  console.log(`listing-post source logic: ${pass} đạt, ${fail} hỏng`)
+  if (fail) process.exit(1)
+}
+main().catch(error => { console.error(error); process.exit(1) })

@@ -114,7 +114,7 @@ async function runCase(site, opts = {}) {
     api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
     settings: opts.settings === undefined ? campaignSettings(site, opts.extraSettings, site === 'muaban' ? MB_OVERRIDES : {}) : opts.settings,
     spec: opts.spec === undefined ? spec : opts.spec,
-    loadListing: async id => opts.listing === null ? null : { id, draft, media: draft.photos },
+    loadListing: async id => { events.push({ type: 'load', id }); return opts.listing === null ? null : { id, draft, media: draft.photos } },
     preparePhotos: async photos => {
       if (opts.photosError) throw new Error(opts.photosError)
       return { paths: photos.map(p => `/tmp/${p.name}`), cleanup: () => cleaned.push(photos.length) }
@@ -846,6 +846,26 @@ async function main() {
   await check('chạy thử: batdongsan phí vượt mức vẫn WP03 trước khi dừng', async () => {
     const r = await runCase('batdongsan', { dryRun: true, blocks: { [B.batdongsanConfig]: () => ({ fee: 99_000_000, feeText: '99 triệu', days: 15 }) } })
     assert.equal(errorOf(r.raw), E.feeOverMax.code)
+  })
+
+  // 7b. Chiến dịch Copy từ nguồn: tin theo từng dòng data, giá trị riêng của trang lưu trong tin gốc.
+  await check('Copy từ nguồn: tin gốc theo mã data, tiêu đề đã cắt cho trang lấy từ tin gốc', async () => {
+    const cut = 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7 (đã cắt cho vừa Batdongsan)'
+    const draft = { ...sampleDraft(), siteOverrides: { batdongsan: { title: cut } } }
+    const settings = { ...campaignSettings('batdongsan'), listingPostId: 0, source: true }
+    const r = await runCase('batdongsan', { uid: 'listing:77', draft, settings })
+    assert.deepEqual(r.events.filter(e => e.type === 'load').map(e => e.id), [77])
+    assert.equal(r.raw.ok, true)
+    assert.equal(r.raw.data.listingPost.listingPostId, 77)
+    assert.ok(JSON.stringify(r.calls[0].input).includes(cut), 'tiêu đề riêng của trang')
+    assert.equal(M.run.parseListingCampaignSettings(settings).source, true)
+    assert.equal(M.run.parseListingCampaignSettings({ ...settings, source: undefined }), null, 'chiến dịch thường phải có mã tin')
+  })
+  await check('Copy từ nguồn: dòng data không phải tin (thiếu mã) thì báo thiếu thông tin, không mở trang', async () => {
+    const settings = { ...campaignSettings('batdongsan'), listingPostId: 0, source: true }
+    const r = await runCase('batdongsan', { uid: 'abc', settings })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code)
+    assert.equal(r.calls.length, 0)
   })
 
   // 8. Mã và tên block khớp bộ sinh V740

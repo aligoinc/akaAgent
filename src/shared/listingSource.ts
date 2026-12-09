@@ -93,6 +93,8 @@ function fromDayMonthYear(day: number, month: number, year: number): string | nu
  */
 export function listingPostedState(value: unknown, now: number): ListingPostedState {
   const today = listingVnDateKey(now)
+  // Mốc thời gian dạng chuỗi số (mili giây / giây) như dạng số.
+  if (typeof value === 'string' && /^\d{9,13}$/.test(value.trim())) value = Number(value.trim())
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
     const ms = value < 1e11 ? value * 1000 : value
     return listingVnDateKey(ms) === today ? 'today' : ms < now ? 'older' : 'today'
@@ -185,8 +187,10 @@ export function normalizeListingSourceSettings(input: Partial<ListingSourceSetti
   if (!(perDay >= 1 && perDay <= LISTING_SOURCE_LIMITS.perDayMax)) reasons.push(LISTING_SOURCE_TEXT.perDayInvalid(LISTING_SOURCE_LIMITS.perDayMax))
   else if (perRun >= 1 && perRun > perDay) reasons.push(LISTING_SOURCE_TEXT.perRunOverDay)
   const rawTimes = Array.isArray(input?.times) ? input!.times : []
-  const times = Array.from(new Set(rawTimes.map(normalizeListingSourceTime).filter((t): t is string => t !== null))).sort()
-  if (!times.length || times.length !== rawTimes.length) reasons.push(LISTING_SOURCE_TEXT.timesInvalid)
+  const parsedTimes = rawTimes.map(normalizeListingSourceTime)
+  // Giờ trùng nhau (8h và 08:00) gộp làm một; giờ không đọc được thì báo.
+  const times = Array.from(new Set(parsedTimes.filter((t): t is string => t !== null))).sort()
+  if (!times.length || parsedTimes.some(t => t === null)) reasons.push(LISTING_SOURCE_TEXT.timesInvalid)
   if (times.length > LISTING_SOURCE_LIMITS.timesMax) reasons.push(LISTING_SOURCE_TEXT.tooManyTimes(LISTING_SOURCE_LIMITS.timesMax))
   if (input?.committed !== true) reasons.push(LISTING_SOURCE_TEXT.notCommitted)
   const mode: ListingSourceMode = input?.mode === 'auto' ? 'auto' : 'review'

@@ -43,9 +43,12 @@ export interface ListingLinkReaderOptions {
   pageTimeoutMs?: number
 }
 
+// Gỡ bộ nghe huỷ khi hết giờ: một lượt Copy từ nguồn dùng chung một tín hiệu cho nhiều trang, mỗi trang chờ hàng chục lần.
 const delay = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
-  const timer = setTimeout(resolve, ms)
-  signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason ?? new Error('Đã huỷ.')) }, { once: true })
+  if (signal.aborted) { reject(signal.reason ?? new Error('Đã huỷ.')); return }
+  const onAbort = () => { clearTimeout(timer); reject(signal.reason ?? new Error('Đã huỷ.')) }
+  const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, ms)
+  signal.addEventListener('abort', onAbort, { once: true })
 })
 
 /** Hồ sơ mở link: tài khoản Website của đúng trang mà nhân viên đang dùng, không thì phiên tạm. */

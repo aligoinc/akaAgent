@@ -69,8 +69,6 @@ interface Props {
 export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, historyNote, onOverride, onSettings }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
-  const [feeText, setFeeText] = useState(settings.maxFeeVnd === null ? '' : formatVnd(settings.maxFeeVnd))
-  const [feeError, setFeeError] = useState<string | null>(null)
   const values = resolveListingSiteValues(draft, spec, overrides)
   const fieldsByKey = new Map(spec.fields.map(field => [field.key, field]))
   const issueByKey = new Map<string, string>()
@@ -183,56 +181,70 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
         </ul>
       ) : null}
 
-      <div className="listing-site-settings">
-        <div className="listing-site-settings-title">Cài đặt đăng</div>
-        <div className="listing-site-settings-grid">
+      <ListingSiteSettingsFields spec={spec} settings={settings} disabled={disabled} onSettings={onSettings} />
+    </div>
+  )
+}
+
+/** Cài đặt đăng của một trang (gói, số ngày, "Bạn là", phí tối đa): form nhập tay và form Copy từ nguồn dùng chung. */
+export function ListingSiteSettingsFields({ spec, settings, disabled, onSettings }: {
+  spec: ListingSiteSpec
+  settings: ListingSiteSettings
+  disabled?: boolean
+  onSettings: (patch: Partial<ListingSiteSettings>) => void
+}) {
+  const [feeText, setFeeText] = useState(settings.maxFeeVnd === null ? '' : formatVnd(settings.maxFeeVnd))
+  const [feeError, setFeeError] = useState<string | null>(null)
+  return (
+    <div className="listing-site-settings">
+      <div className="listing-site-settings-title">Cài đặt đăng</div>
+      <div className="listing-site-settings-grid">
+        <label className="listing-field">
+          <span className="listing-field-label">Gói đăng</span>
+          <select className="listing-input" value={settings.packageCode} disabled={disabled}
+            onChange={event => onSettings({ packageCode: event.target.value })}>
+            {spec.packages.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </select>
+        </label>
+        {spec.days.length ? (
           <label className="listing-field">
-            <span className="listing-field-label">Gói đăng</span>
-            <select className="listing-input" value={settings.packageCode} disabled={disabled}
-              onChange={event => onSettings({ packageCode: event.target.value })}>
-              {spec.packages.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+            <span className="listing-field-label">Số ngày đăng</span>
+            <select className="listing-input" value={settings.days === null ? '' : String(settings.days)} disabled={disabled}
+              onChange={event => onSettings({ days: event.target.value ? Number(event.target.value) : null })}>
+              <option value="">Ít nhất trang cho phép</option>
+              {spec.days.map(day => <option key={day} value={day}>{day} ngày</option>)}
             </select>
           </label>
-          {spec.days.length ? (
-            <label className="listing-field">
-              <span className="listing-field-label">Số ngày đăng</span>
-              <select className="listing-input" value={settings.days === null ? '' : String(settings.days)} disabled={disabled}
-                onChange={event => onSettings({ days: event.target.value ? Number(event.target.value) : null })}>
-                <option value="">Ít nhất trang cho phép</option>
-                {spec.days.map(day => <option key={day} value={day}>{day} ngày</option>)}
-              </select>
-            </label>
-          ) : null}
-          {spec.posterTypes?.length ? (
-            <label className="listing-field">
-              <span className="listing-field-label"><span>Bạn là<span className="listing-field-required"> *</span></span></span>
-              <select className="listing-input" value={settings.posterType || ''} disabled={disabled}
-                onChange={event => onSettings({ posterType: event.target.value || null })}>
-                <option value="">Chưa chọn</option>
-                {spec.posterTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-          ) : null}
-          {spec.paid ? (
-            <label className="listing-field">
-              <span className="listing-field-label"><span>Phí tối đa mỗi tin<span className="listing-field-required"> *</span></span></span>
-              <input className="listing-input" value={feeText} disabled={disabled} placeholder="Ví dụ: 50 nghìn"
-                onChange={event => setFeeText(event.target.value)}
-                onBlur={() => {
-                  const text = feeText.trim()
-                  if (!text) { setFeeError(null); onSettings({ maxFeeVnd: null }); return }
-                  const value = /^0+$/.test(text) ? 0 : parseVietnameseMoney(text)
-                  if (value === null) { setFeeError('Không đọc được số tiền này.'); return }
-                  setFeeError(null)
-                  setFeeText(value === 0 ? '0' : formatVnd(value))
-                  onSettings({ maxFeeVnd: value })
-                }} />
-              <span className="listing-field-meta">
-                {feeError ? <span className="listing-field-error">{feeError}</span> : <span className="listing-muted">App không tự nạp tiền vào tài khoản trang.</span>}
-              </span>
-            </label>
-          ) : null}
-        </div>
+        ) : null}
+        {spec.posterTypes?.length ? (
+          <label className="listing-field">
+            <span className="listing-field-label"><span>Bạn là<span className="listing-field-required"> *</span></span></span>
+            <select className="listing-input" value={settings.posterType || ''} disabled={disabled}
+              onChange={event => onSettings({ posterType: event.target.value || null })}>
+              <option value="">Chưa chọn</option>
+              {spec.posterTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+        ) : null}
+        {spec.paid ? (
+          <label className="listing-field">
+            <span className="listing-field-label"><span>Phí tối đa mỗi tin<span className="listing-field-required"> *</span></span></span>
+            <input className="listing-input" value={feeText} disabled={disabled} placeholder="Ví dụ: 50 nghìn"
+              onChange={event => setFeeText(event.target.value)}
+              onBlur={() => {
+                const text = feeText.trim()
+                if (!text) { setFeeError(null); onSettings({ maxFeeVnd: null }); return }
+                const value = /^0+$/.test(text) ? 0 : parseVietnameseMoney(text)
+                if (value === null) { setFeeError('Không đọc được số tiền này.'); return }
+                setFeeError(null)
+                setFeeText(value === 0 ? '0' : formatVnd(value))
+                onSettings({ maxFeeVnd: value })
+              }} />
+            <span className="listing-field-meta">
+              {feeError ? <span className="listing-field-error">{feeError}</span> : <span className="listing-muted">App không tự nạp tiền vào tài khoản trang.</span>}
+            </span>
+          </label>
+        ) : null}
       </div>
     </div>
   )
