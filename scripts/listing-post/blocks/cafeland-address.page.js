@@ -35,10 +35,22 @@ if (!open) {
 }
 const empty = modal.querySelector('.cl-location-modal-empty');
 const emptyText = empty ? norm(empty.innerText) : '';
-if (/Đang tải/i.test(emptyText)) return { pending: true, loading: true };
-if (empty && !/Không tìm thấy dữ liệu/i.test(emptyText)) return { loadError: norm((empty.querySelector('strong') || empty).innerText) || emptyText };
 const stageNode = cfId('locationModalCurrent') || modal.querySelector('[id*="Current"]');
 const stage = fold(stageNode ? stageNode.innerText : '');
+if (/Đang tải/i.test(emptyText)) {
+  // Hộp mở trước khi trang tải xong danh sách (bấm ngay sau khi trang mở, chạy thật 09/12/2026: danh sách tỉnh về sau cú bấm 0,14 giây) thì trang
+  // không vẽ lại, đứng "Đang tải" mãi: quá lâu thì đóng hộp, lần gọi sau mở lại. Danh sách đường của trang tải chậm (tới ~15 giây) nên chờ lâu hơn.
+  if (S.loadingStage !== stage) { S.loadingStage = stage; S.loadingSince = now; }
+  const close = modal.querySelector('.btn-close, [data-bs-dismiss="modal"]');
+  if (close && now - S.loadingSince > (/duong/.test(stage) ? 25000 : 6000)) {
+    S.loadingStage = ''; S.actedAt = now;
+    pointerClick(close);
+    return { pending: true, reopen: stage };
+  }
+  return { pending: true, loading: true };
+}
+S.loadingStage = '';
+if (empty && !/Không tìm thấy dữ liệu/i.test(emptyText)) return { loadError: norm((empty.querySelector('strong') || empty).innerText) || emptyText };
 const buttons = Array.from(modal.querySelectorAll('.cl-location-modal-option')).filter(visible);
 const act = button => { S.actedAt = Date.now(); pointerClick(button); };
 if (/tinh|thanh pho/.test(stage)) {

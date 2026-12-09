@@ -58,7 +58,9 @@ const REVIEW_DELAYS = m.LISTING_REVIEW_DELAYS_MINUTES.join(',')
 const REVIEW_MAX_DAYS = m.LISTING_REVIEW_MAX_DAYS
 const ACTION_IDS = SITES.map(site => m.listingPostActionId(site))
 const SETTING_VALUE = json({ organizationIds: [1], limits: m.LISTING_POST_DEFAULT_LIMITS })
-const SPECS = SITES.filter(site => m.DEFAULT_LISTING_SITE_SPECS[site]).map(site => m.DEFAULT_LISTING_SITE_SPECS[site])
+// V738 đã apply: bộ trường lấy đúng bản đã gieo (bộ trường trong code có thể đã sửa sau, đi bằng migration riêng); V738_REWRITE=1 thì lấy từ code.
+const SEEDED = process.env.V738_REWRITE === '1' ? null : require('./listing-post/spec-fix-sql.cjs').seededSpecs()
+const SPECS = SITES.filter(site => (SEEDED || m.DEFAULT_LISTING_SITE_SPECS)[site]).map(site => (SEEDED || m.DEFAULT_LISTING_SITE_SPECS)[site])
 for (const spec of SPECS) {
   if (!m.parseListingSiteSpec(JSON.parse(json(spec)))) throw new Error(`bộ trường ${spec.site} không qua bộ đọc của app`)
 }
@@ -585,6 +587,11 @@ COMMIT;
 `
 
 const out = { p1, p2, r1, r2 }
+// V738 đã apply 09/12/2026 (sổ = file): không ghi đè; bộ trường sửa sau V738 đi bằng migration riêng (scripts/listing-post/spec-fix-sql.cjs).
+if (!process.argv.includes('--check') && process.env.V738_REWRITE !== '1') {
+  console.error('V738 đã apply, không ghi đè migration. Sửa bộ trường: viết bản sửa mới bằng scripts/listing-post/spec-fix-sql.cjs (như build-v744-sql.cjs)')
+  process.exit(1)
+}
 const written = []
 for (const [key, sql] of Object.entries(out)) {
   const file = path.join(ROOT, 'migrations', `${NAMES[key]}.sql`)

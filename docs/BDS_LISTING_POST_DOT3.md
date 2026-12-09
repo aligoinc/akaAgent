@@ -11,7 +11,10 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
   `…045114` / `…045625`, md5 sổ = file, không apply lại; biên nhận `migrations/snapshots/listing-post-v738-v740/apply-receipt.json`). Công tắc
   `web_post.campaigns` chỉ tổ chức 1. **V742 (sửa 7 block sau khi chạy thử bằng app thật, mục 13) đã apply akachat 13:36:53 VN 09/12/2026**
   theo yêu cầu ("Apply V742, chạy lại"; sổ `20261209063653`, md5 sổ = file `079d2e7c…`, không apply lại; biên nhận
-  `migrations/snapshots/listing-post-v742/apply-receipt.json`). **V743 (Cafeland: ô bắt buộc của tin cho thuê, mục 13.1) chưa apply.**
+  `migrations/snapshots/listing-post-v742/apply-receipt.json`). **V743 (block) + V744 (bộ trường) Cafeland: ô bắt buộc của tin cho thuê, mục 13.1,
+  đã apply akachat 14:17 / 14:21:42 VN 09/12/2026** theo yêu cầu ("Apply V743, chạy lại"; V744 hỏi thêm, anh chọn "Apply V744, chạy lại"; sổ
+  `20261209071700` / `20261209072142`, md5 sổ = file, không apply lại; biên nhận `migrations/snapshots/listing-post-v743-v744/apply-receipt.json`).
+  **V745 (Cafeland: nhóm ảnh theo tên, hộp địa chỉ đứng "Đang tải", mục 13.2) chưa apply.**
 - Desktop chưa build / phát hành.
 - 09/12/2026 ("Sửa cả 4 chỗ"): chặn ở form lúc soạn tin thay vì báo lúc chạy (mục 12): ô riêng của trang nhập ngay trong phần của trang, ảnh sai
   định dạng / quá nặng, liên hệ của tài khoản và địa chỉ không có trong danh sách của trang (kiểm trên trang bằng 6 block `_precheck` mới của V740).
@@ -616,8 +619,18 @@ Sửa: spec Cafeland thêm hai ô riêng của trang "Số người tối đa" (
 `cafeland-fill.block.js` gõ hai ô, lấy phòng ngủ từ cả hai ô của app. Code block đổi nên viết
 [V743](../migrations/migration_v743_listing_post_cafeland_rent_fields.sql) (`node scripts/build-v743-sql.cjs`, `--check`): chỉ UPDATE
 `[engine] web_post_cafeland_fill` (`533e0116…` → `cf26fa11…`), dựng trên code đang chạy V740 + V742 (khớp production đọc 09/12). Bộ sinh chung cho
-các bản sửa block sau V740: `scripts/listing-post/block-fix-sql.cjs` (V742 nay đọc lại file đã apply). **V743 chưa apply.** Thử phần điền mới trên
-trang thật (khung riêng, script trang mới): v4 / v6 / v7 qua bước 3 sang bước 4.
+các bản sửa block sau V740: `scripts/listing-post/block-fix-sql.cjs` (V742 nay đọc lại file đã apply). Thử phần điền mới trên trang thật (khung
+riêng, script trang mới): v4 / v6 / v7 qua bước 3 sang bước 4.
+
+**Bộ trường từng trang nằm trong DB** (`private.auto_listing_site_specs`, V738 p2 gieo), app đọc lúc đăng nhập và ưu tiên hơn bản trong code
+(`getListingSiteSpecs`). Sau khi apply V743, chạy lại vẫn chưa có hai ô mới; so bộ trường DB với code thì chỉ Cafeland lệch (phần sửa hôm nay), 5 trang
+kia trùng. [V744](../migrations/migration_v744_listing_post_cafeland_spec.sql) (`scripts/listing-post/spec-fix-sql.cjs`, cùng kiểu bản sửa block:
+bộ trường đang chạy = V738 gieo + các bản sửa đã apply, UPDATE kiểm bản cũ trước khi ghi) cập nhật dòng Cafeland. Sửa bộ trường trong code về sau
+phải viết bản sửa như V744; `v740-smoke` báo khi bộ trường đã apply khác bản trong code. V743 + V744 đã apply 14:17 / 14:21 VN (biên nhận
+`migrations/snapshots/listing-post-v743-v744/apply-receipt.json`); bộ sinh V738 / V743 / V744 nay đọc lại file đã apply.
+
+Chạy lại sau V743 + V744 (app dev đăng nhập lại): 72550 phòng trọ (v4) điền xong, dừng đúng trước nút đăng; 72551 văn phòng (v6) qua bước 3, dừng ở
+bước ảnh (WP08 "Không gán được nhóm cho ảnh"); 72552 biệt thự (v7) lại quá 90 giây ở bước địa chỉ (WP05). Hai lỗi này ở mục 13.2.
 
 v7 (biệt thự Bình Dương → TP. Hồ Chí Minh, Phường Phú Lợi, đường Yersin gõ tay): lần 13:28 bước địa chỉ quá 90 giây (WP05); chạy lại bước địa chỉ
 trên trang thật xong trong 4 giây, nên chưa rõ nguyên nhân (nghi trang chậm lúc đó), xem lại khi chạy lại sau V743.
@@ -626,6 +639,23 @@ Bài kiểm: `v740-smoke` thêm phần V743 (trên V740 + V742: apply, chạy l�
 thêm `cfRoom` / `cfOffice` (trang giả bắt ô theo loại như trang thật, để sẵn đơn vị Năm để kiểm block chọn Tháng; 73 đạt), `runner-smoke` thêm thiếu
 ô thì WP06 không mở trang (136 đạt), `logic-smoke` 246, form UI 12 nhóm.
 
-Còn lại: apply V743, khởi động lại app dev (spec nằm trong tiến trình chính), chạy lại v4 / v6 / v7 Cafeland; dọn nháp các trang tự lưu trong lúc
-chạy thử (Cafeland "Tin nháp" 30 bản, tự xoá sau 30 ngày; Batdongsan "Tin nháp"); các chiến dịch thử (72401–72406, 72420–72449, 72483) đang tạm dừng /
-đã xong.
+### 13.2 Cafeland: nhóm ảnh và hộp địa chỉ (V745)
+
+- **Ảnh** (v6 văn phòng): nhóm "Hình ảnh chung" có ở mọi loại BĐS nhưng mã khác nhau theo loại (đọc form thật 09/12 cả 21 loại của app: `plan`; văn
+  phòng `office_amenities`; kho, xưởng `warehouse_common_area`), block tìm cứng `plan` nên văn phòng và kho xưởng đều hỏng. `cafeland-photos-wait`
+  chọn nhóm theo tên.
+- **Địa chỉ** (v7, lặp lại được): trang tải danh sách tỉnh (`/khu-vuc/tinh-thanh`) ngay khi mở; block bấm mở hộp chọn tỉnh lúc 14:24:28.258, danh
+  sách về lúc 14:24:28.400. Hộp mở trước khi có dữ liệu thì trang không vẽ lại, đứng "Đang tải danh sách địa điểm" mãi (đóng hộp mở lại thì có đủ 34
+  tỉnh). Khung thử trước đó đợi 7 giây sau khi mở trang nên không gặp. `cafeland-address`: hộp đứng "Đang tải" quá 6 giây (danh sách đường 25 giây, trang
+  tải chậm) thì đóng hộp, lần gọi sau mở lại (vẫn tính vào giới hạn 12 lần mở).
+
+[V745](../migrations/migration_v745_listing_post_cafeland_photos_address.sql) (`node scripts/build-v745-sql.cjs`): chỉ UPDATE
+`[engine] web_post_cafeland_fill` (`cf26fa11…` → `7ec5e2cc…`), dựng trên V740 + V742 + V743. **V745 chưa apply.** Thử toàn bộ luồng điền của block
+(script mới) trên trang thật trong khung riêng, nhịp nhanh như app, tới bước chọn gói (không gửi): v6 gán ảnh `office_amenities`, phí 0 đ; v7 gặp lại
+hộp tỉnh đứng "Đang tải", đóng ở giây thứ 8, mở lại, đi tiếp tới bước chọn gói, phí 0 đ.
+
+Bài kiểm: `v740-smoke` thêm phần V744 + V745 (120 đạt), `blocks-electron-smoke` thêm `cfLateList` (trang giả: danh sách tỉnh về sau 2 giây, hộp mở
+trước thì đứng "Đang tải"), `cfOffice` kiểm nhóm ảnh `office_amenities`.
+
+Còn lại: apply V745, chạy lại v6 / v7 Cafeland; dọn nháp các trang tự lưu trong lúc chạy thử (Cafeland "Tin nháp", tự xoá sau 30 ngày; Batdongsan
+"Tin nháp"); các chiến dịch thử (72401–72406, 72420–72449, 72483, 72550–72552) đang tạm dừng / đã xong.

@@ -263,6 +263,14 @@ async function main() {
     const p = c.posted
     assert.deepEqual([p.purpose, p.listingCategory, p.floor_area, p.price, p.minimum_lease_term, p.minimum_lease_term_unit],
       ['rent', '3-6', '120', '50.000.000', '12', 'month'])
+    // Văn phòng: nhóm "Hình ảnh chung" có mã riêng (office_amenities), block chọn theo tên.
+    assert.deepEqual(JSON.parse(p.images).map(i => i.role), ['cover', 'office_amenities', 'office_amenities'])
+  })
+  check('cafeland: danh sách tỉnh về sau khi đã mở hộp chọn thì đóng hộp mở lại', () => {
+    const c = res.cfLateList
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.equal(c.state.modalClosed, 1, 'đóng hộp đúng một lần')
+    assert.deepEqual([c.posted.province, c.posted.ward, c.posted.street], ['TP. Hồ Chí Minh', 'Tân Hưng', 'Nguyễn Thị Thập'])
   })
   check('cafeland: phí tin thường khác 0 thì dừng trước khi bấm gửi (WP03)', () => {
     const c = res.cfFee

@@ -156,7 +156,8 @@ async function main() {
     for (const row of access.specs) {
       const parsed = m.parseListingSiteSpec(row.spec)
       ok(parsed, `bộ trường ${row.site} trong DB qua bộ đọc của app`)
-      eq(parsed, JSON.parse(JSON.stringify(m.DEFAULT_LISTING_SITE_SPECS[row.site])), `bộ trường ${row.site} trong DB = bản trong app`)
+      // V738 p2 đã apply: so với bản V738 gieo (bộ trường sửa sau V738 đi bằng migration riêng, scripts/listing-post/spec-fix-sql.cjs).
+      eq(parsed, require('./spec-fix-sql.cjs').seededSpecs()[row.site], `bộ trường ${row.site} trong DB = bản V738 gieo`)
     }
     const off = await asStaff(21, 'access')
     eq([off.enabled, off.specs], [false, []], 'tổ chức chưa bật')

@@ -14,11 +14,14 @@ if (ready.length < want) return { pending: true, count: ready.length };
 const loose = items.filter((it, index) => it.dataset.role === 'unassigned' || (index > 0 && it.dataset.role === 'cover' && it.dataset.isCover !== '1'));
 if (loose.length) {
   const bulk = cfId('bulkImageRoleSelect'), apply = cfId('applyBulkImageRole');
-  if (!bulk || !apply || !Array.from(bulk.options).some(o => o.value === 'plan')) return { errors: ['Không gán được nhóm cho ảnh'], count: items.length };
+  // Nhóm "Hình ảnh chung" có ở mọi loại BĐS nhưng mã khác nhau theo loại (plan; văn phòng office_amenities; kho, xưởng warehouse_common_area;
+  // đọc 09/12/2026): chọn theo tên.
+  const general = bulk ? Array.from(bulk.options).find(o => o.value && fold(o.text) === 'hinh anh chung') || Array.from(bulk.options).find(o => o.value === 'plan') : null;
+  if (!bulk || !apply || !general) return { errors: ['Không gán được nhóm cho ảnh'], count: items.length };
   if (window.__akaRoleAt && Date.now() - window.__akaRoleAt < 1500) return { pending: true, count: ready.length };
   window.__akaRoleAt = Date.now();
   for (const it of loose) { const box = it.querySelector('.cl-preview-select'); if (box && !box.checked) box.click(); }
-  bulk.value = 'plan';
+  bulk.value = general.value;
   bulk.dispatchEvent(new Event('change', { bubbles: true }));
   await delay(150);
   apply.click();

@@ -441,7 +441,7 @@ function finish_post(result, message) {
 // chọn sẵn gói trả tiền; "Đồng ý đăng tin" gửi form thường (POST) sang /tai-khoan/dang-tin/ban-mua. Máy chủ giả ở blocks-electron-smoke.
 // Chế độ: ai (hiện hộp AI khi chọn loại), noStreet (đường không có trong danh sách), loadError (không tải được phường / xã), dup (nội dung trùng),
 // photoFail (một ảnh tải lỗi), fee (phí tin thường miễn phí khác 0), contact (false = chưa có tên / SĐT liên hệ).
-function cafeland({ rent = false, ai = false, noStreet = false, loadError = false, dup = false, photoFail = false, fee = 0, contact = true } = {}) {
+function cafeland({ rent = false, ai = false, noStreet = false, loadError = false, dup = false, photoFail = false, fee = 0, contact = true, lateList = false } = {}) {
   const sale = [['1-2', 'Bán nhà riêng', '1'], ['1-1', 'Bán nhà phố dự án', '1'], ['1-5', 'Bán căn hộ chung cư', '1'], ['2-11', 'Bán đất', '2']]
   const lease = [['3-2', 'Cho thuê nhà riêng', '3'], ['3-5', 'Cho thuê căn hộ', '3'], ['3-6', 'Cho thuê văn phòng', '3'], ['3-15', 'Cho thuê phòng trọ', '3']]
   const cats = (rent ? lease : sale).map(([code, label, group]) => `<div class="cat" data-group="${group}"><input type="radio" name="listingCategory"
@@ -481,7 +481,7 @@ ${rent ? '' : `<input type="radio" name="listingSaleCategory" id="saleCategory1"
 <input type="text" id="contactName" name="contact_name" value="${contact ? 'Lan' : ''}"><input type="text" id="contactMobile" name="contact_mobile" value="${contact ? '0900000000' : ''}">
 <div id="duplicateContentWarning" class="d-none" data-block-checking="Đang đối chiếu tiêu đề và mô tả. Vui lòng chờ kết quả trước khi tiếp tục."></div></section>
 <section class="cl-section" data-step="4">
-<div id="previewGrid"></div><select id="bulkImageRoleSelect"><option value="">--</option><option value="cover">Ảnh đại diện</option><option value="plan">Mặt bằng</option></select>
+<div id="previewGrid"></div><select id="bulkImageRoleSelect"><option value="">Chọn nhóm</option><option value="plan">Hình ảnh chung</option><option value="front">Mặt tiền</option></select>
 <button type="button" id="applyBulkImageRole">Áp dụng</button><input type="hidden" name="images" id="imagesField"></section>
 <section class="cl-section" data-step="5">
 <input type="radio" name="listing_package_choice" id="listingPackage_standard" value="standard" checked><label for="listingPackage_standard">Tin thường 33.000 đ/tuần</label>
@@ -492,7 +492,7 @@ ${rent ? '' : `<input type="radio" name="listingSaleCategory" id="saleCategory1"
 <input type="file" style="display:none" id="imageInput" multiple accept="image/*">
 <div id="stepError"><span></span></div><button type="button" id="nextStepBtn">Tiếp tục</button>
 <div class="modal" id="aiEntryModal"><button type="button" id="chooseManualBtn">Tự nhập</button></div>
-<div class="modal" id="locationModal"><strong id="locationModalCurrent"></strong>
+<div class="modal" id="locationModal"><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button><strong id="locationModalCurrent"></strong>
 <label id="locationManualStreetToggle"><input type="checkbox" id="locationManualStreetCheckbox"> Nhập tên đường, phố khác</label>
 <div class="cl-location-modal-options" id="locationModalOptions"></div>
 <div id="locationManualStreetMount"><input type="text" id="locationManualStreetInput" maxlength="100"><button type="button" class="cl-location-manual-street-submit">Dùng tên đường này</button></div></div>
@@ -500,7 +500,7 @@ ${rent ? '' : `<input type="radio" name="listingSaleCategory" id="saleCategory1"
 ${COMMON_JS}
 S.nextClicks = 0; save();
 const FEE = ${Number(fee)};
-const MODE = ${JSON.stringify({ ai, noStreet, loadError, dup, photoFail })};
+const MODE = ${JSON.stringify({ ai, noStreet, loadError, dup, photoFail, lateList })};
 const CHECKING = 'Đang đối chiếu tiêu đề và mô tả. Vui lòng chờ kết quả trước khi tiếp tục.';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const form = $('#propertyForm'), btn = $('#nextStepBtn'), stepError = $('#stepError'), modal = $('#locationModal');
@@ -523,6 +523,10 @@ document.querySelectorAll('input[name=listingCategory]').forEach(r => r.addEvent
   show('bedrooms', !['3-6', '3-15'].includes(r.value)); $('#bedrooms').required = ['1-5', '3-5'].includes(r.value);
   show('maxOccupants', r.value === '3-15');
   show('minimumLeaseTerm', ['3-1', '3-2', '3-3', '3-6'].includes(r.value)); show('minimumLeaseTermUnit', ['3-1', '3-2', '3-3', '3-6'].includes(r.value));
+  // Nhóm ảnh theo loại (form thật 09/12/2026): văn phòng có bộ nhóm riêng, "Hình ảnh chung" mã office_amenities.
+  $('#bulkImageRoleSelect').innerHTML = r.value === '3-6'
+    ? '<option value="">Chọn nhóm</option><option value="office_amenities">Hình ảnh chung</option><option value="office_space">Không gian văn phòng</option>'
+    : '<option value="">Chọn nhóm</option><option value="plan">Hình ảnh chung</option><option value="front">Mặt tiền</option>';
   await sleep(300);
   if (MODE.ai && !S.aiDone) { $('#aiEntryModal').classList.add('show'); return; }
   go(1);
@@ -532,6 +536,10 @@ $('#chooseManualBtn').addEventListener('click', () => { S.aiDone = true; save();
 const LOC = { provinces: ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng'], wards: { 'TP. Hồ Chí Minh': ['Tân Hưng', 'Tân Mỹ', 'Bến Thành', 'Thủ Dầu Một'], 'Hà Nội': ['Hoàn Kiếm'] },
   streets: { 'Tân Hưng': MODE.noStreet ? ['Bác sĩ Yersin', 'Lê Văn Lương'] : ['Bác sĩ Yersin', 'Lê Văn Lương', 'Nguyễn Thị Thập', 'Cầu vượt Nguyễn Thị Thập'] } };
 let stage = '';
+// lateList: danh sách tỉnh về sau 2 giây; hộp mở trước lúc đó thì đứng "Đang tải" mãi (trang thật không vẽ lại), mở lại sau mới có.
+let provincesReady = !MODE.lateList;
+if (MODE.lateList) setTimeout(() => { provincesReady = true; }, 2000);
+$('#locationModal .btn-close').addEventListener('click', () => { modal.classList.remove('show'); S.modalClosed = (S.modalClosed || 0) + 1; save(); });
 const choose = (id, value) => { const sel = $('#' + id); if (!Array.from(sel.options).some(o => o.value === value)) sel.add(new Option(value, value)); sel.value = value; };
 async function render() {
   $('#locationModalCurrent').textContent = stage === 'province' ? 'Tỉnh/Thành phố' : stage === 'ward' ? 'Phường/Xã' : 'Đường';
@@ -539,6 +547,7 @@ async function render() {
   $('#locationManualStreetCheckbox').checked = false; $('#locationManualStreetMount').style.display = 'none';
   const box = $('#locationModalOptions'); box.classList.remove('d-none');
   box.innerHTML = '<div class="cl-location-modal-empty">Đang tải dữ liệu...</div>';
+  if (stage === 'province' && !provincesReady) { box.innerHTML = '<div class="cl-location-modal-empty">Đang tải danh sách địa điểm Vui lòng đợi trong giây lát.</div>'; return; }
   const mine = stage;
   await sleep(stage === 'street' ? 1500 : 500);
   if (stage !== mine) return;

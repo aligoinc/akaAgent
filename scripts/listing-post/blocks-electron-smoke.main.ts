@@ -354,6 +354,9 @@ app.whenReady().then(async () => {
     await runCase('cfOffice', 'cafeland')
     draftOverride = {}
     siteOverrides = {}
+    // Danh sách tỉnh về sau khi block đã mở hộp chọn (chạy thật 09/12/2026): hộp đứng "Đang tải", block đóng rồi mở lại.
+    mode = { bds: {}, nt: {}, cf: { lateList: true } }
+    await runCase('cfLateList', 'cafeland')
     mode = { bds: {}, nt: {}, cf: { fee: 5000 } }
     await runCase('cfFee', 'cafeland')
     mode = { bds: {}, nt: {}, cf: { login: true } }
