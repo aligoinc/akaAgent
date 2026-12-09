@@ -37,7 +37,9 @@ const FIELD_GROUPS: Array<{ title: string; keys: ListingFieldKey[] }> = [
   { title: 'Đặc điểm', keys: ['legal', 'bedrooms', 'bathrooms', 'floors', 'direction', 'furniture'] }
 ]
 
-export const LISTING_SAVE_SUCCESS_NOTE = 'Bản app này lưu tin thành chiến dịch, chưa tự đăng lên trang.'
+// Câu anh duyệt 09/12/2026 (chỉ hiện khi hệ thống chưa bật tự đăng tin: web_post.campaigns.autoPost).
+export const LISTING_SAVE_SUCCESS_NOTE = 'Tin đã lưu, sẽ được đăng khi hệ thống bật tự đăng tin.'
+export const LISTING_AUTO_POST_OFF_NOTE = 'Hệ thống chưa bật tự đăng tin. Tin đã lưu sẽ được đăng khi bật.'
 /** Câu sau khi lưu khi đã có tự đăng (bản nháp, chờ anh duyệt). */
 export const LISTING_SAVE_AUTO_NOTE = 'Tin sẽ được đăng lên trang theo lịch đã chọn khi app đang mở.'
 
@@ -211,8 +213,9 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
         return
       }
       if (!others.length) { enterEdit('one', group); return }
-      showConfirm(`Chiến dịch này thuộc nhóm ${group.members.length} chiến dịch tạo cùng lúc. Sửa riêng chiến dịch này hay cả nhóm?`, () => enterEdit('one', group), {
-        title: 'Sửa tin đăng', confirmText: 'Chỉ chiến dịch này', cancelText: `Cả nhóm (${group.members.length} chiến dịch)`, variant: 'primary',
+      // Câu anh duyệt 09/12/2026 (một tin chỉ một tài khoản mỗi trang nên N trang = N chiến dịch).
+      showConfirm(`Tin này đăng lên ${group.members.length} trang (mỗi trang một chiến dịch). Sửa riêng chiến dịch này hay cả ${group.members.length} chiến dịch?`, () => enterEdit('one', group), {
+        title: 'Sửa tin đăng', confirmText: 'Chỉ chiến dịch này', cancelText: `Cả ${group.members.length} chiến dịch`, variant: 'primary',
         onCancel: () => enterEdit('group', group)
       })
     } catch (error) {
@@ -583,7 +586,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
               ) : form.reviewPending ? (
                 <span className="listing-muted">Bấm Lưu: aka kiểm các ô bạn vừa nhập trước khi lưu.</span>
               ) : (
-                <span className="listing-muted">{access?.autoPost ? LISTING_SAVE_AUTO_NOTE : LISTING_SAVE_SUCCESS_NOTE}</span>
+                <span className="listing-muted">{access?.autoPost ? LISTING_SAVE_AUTO_NOTE : LISTING_AUTO_POST_OFF_NOTE}</span>
               )}
             </div>
             <button type="button" className="btn btn-secondary btn-sm" disabled={!targets.length} onClick={() => setPreviewOpen(true)}><Eye size={14} /> Xem trước tin đăng</button>

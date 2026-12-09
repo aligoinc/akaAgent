@@ -21,7 +21,7 @@ if (process.env.SMOKE_USERDATA) app.setPath('userData', process.env.SMOKE_USERDA
 // 1x1 PNG trắng cho ảnh trên kho Nhà Tốt giả.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64')
 
-type AloMode = { login?: boolean; quota?: boolean; contact?: boolean; reject?: string; answers?: Array<string | null>; noStreet?: boolean }
+type AloMode = { login?: boolean; quota?: boolean; contact?: boolean; reject?: string; answers?: Array<string | null>; noStreet?: boolean; posted?: boolean; listError?: boolean }
 type CfMode = { login?: boolean; ai?: boolean; noStreet?: boolean; loadError?: boolean; dup?: boolean; photoFail?: boolean; fee?: number; contact?: boolean;
   result?: 'ok' | 'reject' | 'topUp' }
 type GlMode = { login?: boolean; contact?: boolean; loadError?: boolean; noRoad?: boolean; dup?: boolean; photoFail?: boolean; result?: 'ok' | 'reject' }
@@ -44,6 +44,9 @@ let siteOverrides: Record<string, string> = {}
 let draftOverride: Record<string, string> = {}
 // Máy chủ Alonhadat giả: mỗi lần tải ảnh mã là mã mới (như trang thật).
 const captcha = { version: 0, asked: [] as Array<{ attempt: number; image: boolean }> }
+// Quản lý tin Alonhadat giả: tiêu đề tin thử, các lượt đọc danh sách (nhóm:trước / sau khi gửi form).
+const ALO_TITLE = 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng'
+const aloLists: string[] = []
 const ALO_LISTS: Record<string, string> = {
   '2:2': '<option value="0">---- Tất cả ----</option><option value="132">Quận 1</option><option value="138">Quận 7</option>',
   '2:14': '<option value="0">---- Tất cả ----</option><option value="591">Thành phố Thủ Dầu Một</option>',
@@ -165,8 +168,18 @@ app.whenReady().then(async () => {
         if (command === '4') return text(aloStreets(q.get('mahuyen') || ''))
         return text(ALO_LISTS[`${command}:${q.get('matinh') || q.get('mahuyen')}`] || '<option value="">----</option>')
       }
+      if (url.pathname === '/publish/handler/Handler.ashx' && q.get('command') === '1') {
+        // Quản lý tin (trang thật đọc 09/12/2026): nhóm 1 có sẵn một tin cũ cùng tiêu đề, tin vừa đăng hiện ở nhóm chờ duyệt.
+        if (alo.listError) return new Response('lỗi', { status: 500 })
+        const row = (id: number) => `<tr><td>1</td><td><input type='hidden' id='id' value='${id}'/><span class='matin'>${id}</span></td><td></td><td><div class='title'><a href='/ban-nha-hem-xe-hoi-${id}.html'>${ALO_TITLE}</a></div></td></tr>`
+        const rows = q.get('status') === '0' && alo.posted ? [row(19272090)] : q.get('status') === '1' ? [row(19000001)] : []
+        aloLists.push(`${q.get('status')}:${alo.posted ? 'sau' : 'trước'}`)
+        return text(rows.length ? `<input type='hidden' id='status' value='0'/><div class='list-property'><table><tr><th>STT</th></tr>${rows.join('')}</table></div>`
+          : "<div class='notfound'>Không tìm thấy kết quả</div>")
+      }
       if (url.pathname === '/publish/handler/Handler.ashx') return text(alo.quota ? '0' : '1')
       if (url.pathname === '/publish/handler/AddPropertyHandler.ashx') {
+        if (!alo.reject) alo.posted = true
         return html(alo.reject ? `<script>parent.finish_post(0, ${JSON.stringify(alo.reject)})</script>` : '<script>parent.finish_post(1, "")</script>')
       }
     }
@@ -180,6 +193,7 @@ app.whenReady().then(async () => {
 
   async function runCase(name: string, site: 'batdongsan' | 'nhatot' | 'alonhadat' | 'cafeland' | 'guland' | 'muaban', settingsExtra: Record<string, unknown> = {}) {
     captcha.asked = []
+    aloLists.length = 0
     cfPosted = null
     glPosted = null
     glServer.dupAsked = 0
@@ -229,7 +243,7 @@ app.whenReady().then(async () => {
     })
     const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
     const result = { ms: Date.now() - started, end, events, blocks, cleaned, state: state ? JSON.parse(state) : fakeState, url: win.webContents.getURL(),
-      asked: captcha.asked.slice(), posted: cfPosted || glPosted, gl: { ...glServer, roadSearch: glServer.roadSearch.slice() },
+      asked: captcha.asked.slice(), aloLists: aloLists.slice(), posted: cfPosted || glPosted, gl: { ...glServer, roadSearch: glServer.roadSearch.slice() },
       mb: { ...mbServer, freeAsked: mbServer.freeAsked.slice() } }
     out[name] = result
     fs.writeFileSync(OUT, JSON.stringify(out, null, 1))
@@ -271,6 +285,8 @@ app.whenReady().then(async () => {
     await runCase('aloContact', 'alonhadat')
     mode = { bds: {}, nt: {}, alo: { reject: 'Tin đăng bị trùng với tin đã có.' } }
     await runCase('aloRejected', 'alonhadat')
+    mode = { bds: {}, nt: {}, alo: { listError: true } }
+    await runCase('aloNoList', 'alonhadat')
     mode = { bds: {}, nt: {}, cf: { ai: true } }
     await runCase('cfPosted', 'cafeland')
     mode = { bds: {}, nt: {}, cf: { noStreet: true } }
@@ -293,8 +309,8 @@ app.whenReady().then(async () => {
     await runCase('cfRejected', 'cafeland')
     mode = { bds: {}, nt: {}, cf: { result: 'topUp' } }
     await runCase('cfTopUp', 'cafeland')
-    // Guland: nhà riêng để bán cần "Sửa riêng" diện tích đất ở + số năm xây.
-    siteOverrides = { residentialArea: '62,5', builtYears: '5' }
+    // Guland: nhà riêng để bán cần "Sửa riêng" số năm xây; diện tích đất ở mặc định bằng diện tích tin (anh chốt 09/12/2026).
+    siteOverrides = { builtYears: '5' }
     mode = { bds: {}, nt: {}, gl: {} }
     await runCase('glPosted', 'guland')
     mode = { bds: {}, nt: {}, gl: { noRoad: true } }
@@ -311,6 +327,11 @@ app.whenReady().then(async () => {
     await runCase('glDup', 'guland')
     mode = { bds: {}, nt: {}, gl: { result: 'reject' } }
     await runCase('glRejected', 'guland')
+    // Tin chờ lấy sổ: không để "Tình trạng sổ" chọn sẵn "Sổ sẵn" (anh chốt 09/12/2026).
+    mode = { bds: {}, nt: {}, gl: {} }
+    draftOverride = { legal: 'Chờ sổ' }
+    await runCase('glPendingBook', 'guland')
+    draftOverride = {}
     siteOverrides = {}
     draftOverride = { deal: 'Cho thuê', propertyType: 'Căn hộ chung cư', province: 'Hà Nội', district: '', oldWard: '', ward: 'Phường Cầu Giấy',
       street: 'Trần Duy Hưng', houseNumber: 'Tòa A', area: '75', price: '15 triệu', priceUnit: 'Mỗi tháng', legal: '', floors: '', roadWidth: '', frontage: '',
@@ -325,8 +346,11 @@ app.whenReady().then(async () => {
     const mbCase = async (name: string, mb: MbMode, extra: Record<string, string> = {}) => {
       mode = { bds: {}, nt: {}, mb }
       draftOverride = { title: MB_TITLE, ...extra }
+      // Bán nhà: diện tích đất nhập ở thẻ Mua Bán (anh chốt 09/12/2026).
+      siteOverrides = { landArea: '80' }
       await runCase(name, 'muaban')
       draftOverride = {}
+      siteOverrides = {}
     }
     await mbCase('mbPosted', { restore: true })
     await mbCase('mbNoStreet', { noStreet: true })

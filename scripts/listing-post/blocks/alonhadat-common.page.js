@@ -48,3 +48,39 @@ function aloPopup() {
 function aloRequireErrors() {
   return Array.from(document.querySelectorAll('.post-content .require')).filter(visible).map(el => norm(el.innerText)).filter(Boolean).slice(0, 5);
 }
+// Tin trong Quản lý tin có tiêu đề trùng hẳn (so sau khi bỏ dấu; trang hiện đủ tiêu đề), ở nhóm chờ duyệt rồi đã duyệt, đọc bằng đúng lệnh của
+// trang Quản lý (POST /publish/handler/Handler.ashx?command=1&status=<nhóm>, 20 tin mới nhất). Trang thật đọc 09/12/2026: hàng <tr> có
+// input#id = mã tin, .title a = link tin. Trả [{ id, link, siteStatus }] (đọc lỗi thì null).
+async function aloTitleRows(title) {
+  const want = fold(title || '');
+  if (!want) return null;
+  const out = [];
+  for (const [status, label] of [['0', 'Chờ duyệt'], ['1', 'Đã duyệt']]) {
+    const res = await fetch('/publish/handler/Handler.ashx?command=1&status=' + status, { method: 'POST', credentials: 'same-origin',
+      signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!res || !res.ok) return null;
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    for (const tr of doc.querySelectorAll('.list-property tr')) {
+      const id = tr.querySelector('input#id');
+      const a = tr.querySelector('.title a');
+      if (!id || !a || !/^\d{4,}$/.test(String(id.value || '').trim()) || fold(a.textContent) !== want) continue;
+      let link = '';
+      try { link = new URL(a.getAttribute('href') || '', location.href).href.slice(0, 300); } catch (e) { link = ''; }
+      out.push({ id: String(id.value).trim(), link, siteStatus: label });
+    }
+  }
+  return out;
+}
+// Tin vừa đăng (trang không trả mã tin sau khi đăng): tin có tiêu đề trùng mà chưa có trong danh sách ghi lại ngay trước khi bấm "Đăng tin"
+// (window.__akaAloBefore, aloSnapshotTitle), mã lớn nhất. Không ghi lại được trước khi bấm thì lấy mã lớn nhất. Trả { listingId, link, siteStatus } | null.
+async function aloFindPosted(title) {
+  const rows = await aloTitleRows(title);
+  if (!rows) return null;
+  const before = Array.isArray(window.__akaAloBefore) ? window.__akaAloBefore : null;
+  const fresh = rows.filter(r => !before || !before.includes(r.id)).sort((x, y) => Number(y.id) - Number(x.id));
+  return fresh.length ? { listingId: fresh[0].id, link: fresh[0].link, siteStatus: fresh[0].siteStatus } : null;
+}
+async function aloSnapshotTitle(title) {
+  const rows = await aloTitleRows(title).catch(() => null);
+  window.__akaAloBefore = rows ? rows.map(r => r.id) : null;
+}

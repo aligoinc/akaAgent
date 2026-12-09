@@ -45,5 +45,15 @@ if (glShown('#info-phap-ly') && code('legal')) {
   if (!radio.checked) pointerClick(radio.closest('label') || radio);
   if (!radio.checked) { radio.checked = true; gl$()(radio).trigger('change'); }
   if (radio.checked) done.push('legal');
+  // "Tình trạng sổ" (Sổ sẵn / Đang cầm ngân hàng, không bắt buộc, trang chọn sẵn "Sổ sẵn"): tin chờ lấy sổ / không có sổ thì bỏ chọn để không ghi
+  // sai là sổ sẵn (anh chốt 09/12/2026 "sổ theo pháp lý"; trang thật đọc 09/12/2026, ô hiện với mọi loại sổ).
+  if (code('legal') === 'cho-lay-so' || code('legal') === 'chua-co-so') {
+    for (const box of document.querySelectorAll('#form-create-post input[name="legal_book_status"]')) {
+      if (!box.checked) continue;
+      box.checked = false;
+      gl$()(box).trigger('change');
+    }
+    done.push('bookStatus:none');
+  }
 }
 return { marks, done };

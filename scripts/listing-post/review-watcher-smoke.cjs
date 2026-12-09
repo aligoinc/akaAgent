@@ -293,7 +293,7 @@ async function main() {
     const R = M.review
     for (const status of R.LISTING_REVIEW_STATUSES) assert.ok(R.listingReviewText('guland', '7', status).length > 10, status)
     assert.deepEqual([0, 1, 6, 9].map(R.listingReviewDelayMinutes), [10, 30, 720, 720])
-    assert.ok(!R.LISTING_REVIEW_SITES.includes('alonhadat'))
+    assert.ok(R.LISTING_REVIEW_SITES.includes('alonhadat'))
   })
 
   console.log(`listing-post review watcher: ${pass} đạt, ${fail} hỏng`)

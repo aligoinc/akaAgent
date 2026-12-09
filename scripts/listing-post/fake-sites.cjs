@@ -672,6 +672,7 @@ function guland({ loadError = false, contact = true } = {}) {
 <div id="info-gia-ban" class="d-none"><input name="price"><span class="help-block-error" data-for="price-ban">Vui lòng nhập giá bán</span></div>
 <div id="info-gia-thue" class="d-none"><input name="price"><span class="help-block-error" data-for="price-thue">Vui lòng nhập giá thuê</span></div>
 <div id="info-phap-ly" class="d-none">${['so-hong', 'so-chung', 'cho-lay-so', 'chua-co-so'].map(v => `<label><input type="radio" name="legal_book_type" value="${v}"> ${v}</label>`).join('')}
+<label class="form-label">Tình trạng sổ</label><label><input type="radio" name="legal_book_status" value="so-san" checked> Sổ sẵn</label><label><input type="radio" name="legal_book_status" value="cam-ngan-hang"> Đang cầm ngân hàng</label>
 <span class="help-block-error" data-for="legal">Vui lòng chọn pháp lý</span></div>
 <span class="help-block-error" data-for="area">Vui lòng nhập diện tích</span>
 <textarea name="title"></textarea><span class="help-block-error" data-for="title">Tiêu đề tối thiểu 30 ký tự</span>
@@ -774,7 +775,7 @@ function collect() {
     if (!shown(id)) continue;
     $('#' + id).querySelectorAll('input[name], select[name]').forEach(el => { if (el.value !== '') out[el.name] = el.name === 'price' ? el.value.replace(/\\./g, '') : el.value; });
   }
-  if (shown('info-phap-ly')) out.legal_book_type = checked('legal_book_type');
+  if (shown('info-phap-ly')) { out.legal_book_type = checked('legal_book_type'); out.legal_book_status = checked('legal_book_status'); }
   return out;
 }
 // Nút đăng: hỏi tin trùng, kiểm form, rồi mới gửi tin.

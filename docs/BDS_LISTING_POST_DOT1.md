@@ -11,7 +11,7 @@ và giao em code đợt 1.
 - AI đã gọi thật 08/12/2026 trên 8 tin mẫu tự soạn (mục 6) và chấm bằng 31 tin có đáp án, có hỏi đáp nhiều lượt (mục 7), bằng thân yêu cầu y như
   app nhưng gửi thẳng Anthropic, không qua API Web (cấu hình `ai_form_configs` của V738 chưa có trên DB). Hai dòng `ai_form_configs` (`listing.post.read`, `listing.post.coordinator`, model 39 Sonnet 5.5)
   do V738 tạo; lời dặn ở `scripts/listing-post/prompts/`. Bài kiểm giao diện dùng câu trả lời AI giả.
-- Câu cho khách ở mục 4 là bản nháp, chờ anh duyệt.
+- Câu cho khách ở mục 4: anh đã duyệt từng câu 09/12/2026 (qua hộp chọn).
 
 ## 1. Đã làm
 
@@ -35,10 +35,10 @@ bản gốc lên thư viện media rồi thêm vào phần Ảnh; ảnh gửi AI
 
 ## 2. Chưa làm (theo phương án)
 
-- Bộ chạy đăng tin, mã lỗi, hạn mức, phí tối đa khi chạy, "Điền thử lên trang", sửa một / cả nhóm chiến dịch: đợt 2.
-- Chọn đúng mục trong danh sách địa chỉ / dự án của từng trang (code so tên): cần danh mục của trang, làm cùng bộ chạy ở đợt 2. Đợt 1 giữ chữ AI tách.
-- Đọc PDF / Word, đọc link: để sau (app chưa có bộ đọc). Tệp nhiều tin (mỗi dòng một tin): sau đợt 2.
-- 4 trang còn lại (Cafeland, Alonhadat, Muaban, Guland): sau 2 trang đầu.
+- Bộ chạy đăng tin, mã lỗi, hạn mức, phí tối đa khi chạy, "Điền thử lên trang", sửa một / cả nhóm chiến dịch: đợt 2. (duyệt)
+- Chọn đúng mục trong danh sách địa chỉ / dự án của từng trang (code so tên): cần danh mục của trang, làm cùng bộ chạy ở đợt 2. Đợt 1 giữ chữ AI tách. (duyệt)
+- Đọc PDF / Word, đọc link: để sau (app chưa có bộ đọc). Tệp nhiều tin (mỗi dòng một tin): sau đợt 2. (duyệt)
+- 4 trang còn lại (Cafeland, Alonhadat, Muaban, Guland): sau 2 trang đầu. (duyệt)
 
 ## 3. Thứ tự đưa lên
 
@@ -47,50 +47,59 @@ bản gốc lên thư viện media rồi thêm vào phần Ảnh; ảnh gửi AI
 3. Thử với tổ chức 1 (`web_post.campaigns` = `{"organizationIds":[1]}`): tạo tài khoản Batdongsan / Nhà Tốt, nhập tin bằng aka với dữ liệu thật,
    lưu, xem chiến dịch.
 
-## 4. Câu cho khách (bản nháp, chờ anh duyệt)
+## 4. Câu cho khách (anh duyệt từng câu từ 09/12/2026; dòng ghi "duyệt" là đã chốt, còn lại là bản nháp)
 
 Form:
-- Nút "Đăng tin BĐS"; tiêu đề "Đăng tin BĐS" / "Tin đăng BĐS" (chỉ xem).
-- "Đăng lên đâu", "Không đăng lên {trang}", "Chưa có tài khoản {trang}. Thêm ở Tài khoản, chọn loại {trang}.", "Mở trình duyệt".
-- "Thời gian đăng": "Ngay khi lưu" / "Hẹn giờ".
+- Nút "Đăng tin BĐS"; tiêu đề "Đăng tin BĐS" / "Tin đăng BĐS" (chỉ xem). (duyệt) (duyệt)
+- "Đăng lên đâu", "Không đăng lên {trang}", "Chưa có tài khoản {trang}. Thêm ở Tài khoản, chọn loại {trang}.", "Mở trình duyệt". (duyệt) (duyệt)
+- "Thời gian đăng": "Ngay khi lưu" / "Hẹn giờ". (duyệt) (duyệt)
 - "Thông tin tin đăng" (Loại tin, Địa chỉ, Diện tích và giá, Đặc điểm, Tiêu đề và mô tả, Ảnh); nguồn dưới ô: "Bạn nhập", "Bạn trả lời aka",
-  "aka điền · {nguồn}", "aka viết"; lỗi ô: "Không đọc được giá trị này.", "Giá trị ngoài khoảng cho phép."; "Nhờ aka viết lại".
-- Ảnh: "Ảnh bìa", "Thêm ảnh", "{trang} 3–24 ảnh", "{trang} ít nhất 3 ảnh".
+  "aka điền · {nguồn}", "aka viết"; lỗi ô: "Không đọc được giá trị này.", "Giá trị ngoài khoảng cho phép."; "Nhờ aka viết lại". (duyệt) (duyệt)
+- Ảnh: "Ảnh bìa", "Thêm ảnh", "{trang} 3–24 ảnh", "{trang} ít nhất 3 ảnh". (duyệt) (duyệt)
 - "Theo từng trang": "Đủ thông tin" / "Chưa đủ: N mục", "Sửa riêng", "Đưa về giá trị chung", "Chưa có", "Cài đặt đăng", "Gói đăng", "Số ngày đăng",
-  "Ít nhất trang cho phép", "Bạn là", "Phí tối đa mỗi tin", "App không tự nạp tiền vào tài khoản trang.", "Không đọc được số tiền này.".
-- Chân form: "Xem trước tin đăng", "Lưu nháp", "Lưu (N chiến dịch)", "Bấm Lưu: aka kiểm các ô bạn vừa nhập trước khi lưu.",
-  "Bản app này lưu tin thành chiến dịch, chưa tự đăng lên trang."
-- Lưu xong: "Đã lưu N chiến dịch đăng tin. Bản app này lưu tin thành chiến dịch, chưa tự đăng lên trang."
-- aka còn mục chặn lúc bấm Lưu: "aka cần bạn xác nhận N mục trước khi lưu (xem cột bên phải)."
+  "Ít nhất trang cho phép", "Bạn là", "Phí tối đa mỗi tin", "App không tự nạp tiền vào tài khoản trang.", "Không đọc được số tiền này.". (duyệt) (duyệt)
+- Chân form: "Xem trước tin đăng", "Lưu nháp", "Lưu (N chiến dịch)", "Bấm Lưu: aka kiểm các ô bạn vừa nhập trước khi lưu."
+  (duyệt; dòng ghi chú tự đăng ở mục "Lưu xong") (duyệt)
+- Lưu xong: "Đã lưu N chiến dịch đăng tin. {Tin sẽ được đăng lên trang theo lịch đã chọn khi app đang mở. | Tin đã lưu, sẽ được đăng khi hệ
+  thống bật tự đăng tin.}" (duyệt; câu sau chỉ khi hệ thống chưa bật tự đăng, anh chọn "nói theo hệ thống"; chân form lúc đó: "Hệ thống chưa bật
+  tự đăng tin. Tin đã lưu sẽ được đăng khi bật.") (duyệt)
+- aka còn mục chặn lúc bấm Lưu: "aka cần bạn xác nhận N mục trước khi lưu (xem cột bên phải)." (duyệt) (duyệt)
 - Nháp: "Bạn có nháp tin đăng lưu lúc {giờ}." ("Mở nháp" / "Bỏ nháp"), "Nháp lưu lúc {giờ}", đóng khi chưa lưu: "Tin chưa lưu. Lưu nháp trước khi đóng?"
-  ("Lưu nháp" / "Bỏ thay đổi").
-- Chỉ xem: "Tin đã lưu. Bản app này chưa sửa được tin đã lưu; muốn đổi thì nhân bản thành tin mới." ("Nhân bản tin").
-- Xem trước: "Đây là bản dựng của app, không phải giao diện thật của trang."
-- Tổ chức chưa bật: "Tính năng này chưa được kích hoạt hoặc đã hết hạn."
+  ("Lưu nháp" / "Bỏ thay đổi"). (duyệt) (duyệt)
+- Chỉ xem: "Tin đã lưu." kèm nút "Sửa tin" / "Nhân bản tin" (duyệt; câu "chưa sửa được tin đã lưu" bỏ từ đợt 2). (duyệt)
+- Xem trước: "Đây là bản dựng của app, không phải giao diện thật của trang." (duyệt) (duyệt)
+- Tổ chức chưa bật: "Tính năng này chưa được kích hoạt hoặc đã hết hạn." (duyệt) (duyệt)
 
 aka nhập liệu:
-- "aka nhập liệu", "Gửi chữ, ảnh hoặc tệp; aka điền vào form. Bạn vẫn sửa được mọi ô."
-- Khi trống: "Dán nội dung tin, kéo thả ảnh nhà, ảnh chụp tin nhắn / sổ, hoặc tệp Excel vào đây." "Ảnh và tệp gửi cho aka sẽ được AI đọc."
-- Ô nhắn: "Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ"; "Ảnh / tệp", "Gửi"; tệp không nhận: "Chưa đọc được: {tên}. aka nhận ảnh (PNG, JPEG, WebP), Excel, CSV, TXT."
+- "aka nhập liệu", "Gửi chữ, ảnh hoặc tệp; aka điền vào form. Bạn vẫn sửa được mọi ô." (duyệt)
+- Khi trống: "Dán nội dung tin, kéo thả ảnh nhà, ảnh chụp tin nhắn / sổ, hoặc tệp Excel vào đây." "Ảnh và tệp gửi cho aka sẽ được AI đọc." (duyệt)
+- Ô nhắn: "Nhắn cho aka, ví dụ: đổi giá thành 8,9 tỷ"; "Ảnh / tệp", "Gửi"; tệp không nhận: "Chưa đọc được: {tên}. aka nhận ảnh (PNG, JPEG, WebP), Excel, CSV, TXT." (duyệt)
 - Sau mỗi lượt: "Đã điền N ô: {ô}." / "Không có thông tin mới để điền.", "Đã thêm N ảnh vào phần Ảnh.", "N ảnh chỉ dùng để lấy thông tin, không đăng.",
   "N ảnh không nên đăng.", "Dữ liệu gửi lên không giống tin bất động sản.", "Còn N mục cần bạn xác nhận." / "Có N mục để bạn xem." /
-  "Tin đã đủ thông tin cho các trang đã chọn."
-- "Hoàn tác lượt này", "Đã hoàn tác.", "Mục cần bạn xem (N)", "Giữ như hiện tại", "Bỏ qua".
+  "Tin đã đủ thông tin cho các trang đã chọn." (duyệt)
+- "Hoàn tác lượt này", "Đã hoàn tác.", "Mục cần bạn xem (N)", "Giữ như hiện tại", "Bỏ qua". (duyệt)
 - Mục code tạo: "Diện tích: tin ghi {a} m², nhưng ngang × dài là {w} m × {l} m = {b} m². Dùng số nào?"; khi AI điều phối trả về dở dang hai lần,
-  ô có hai giá trị: "{ô}: {nguồn 1} ghi {giá trị 1}, {nguồn 2} ghi {giá trị 2}. Dùng giá trị nào?".
+  ô có hai giá trị: "{ô}: {nguồn 1} ghi {giá trị 1}, {nguồn 2} ghi {giá trị 2}. Dùng giá trị nào?". (duyệt)
 - Loại mục: Còn thiếu, Hai nguồn khác nhau, Nghi sai, Không đọc rõ, Không hợp quy định của trang, Ảnh không dùng được, Khác với ô bạn nhập,
-  Dữ liệu không dùng được, Cần thêm dữ liệu. Mục "Khác với ô bạn nhập": "{ô}: bạn nhập {giá trị}, dữ liệu gửi sau ghi {giá trị}."
+  Dữ liệu không dùng được, Cần thêm dữ liệu. Mục "Khác với ô bạn nhập": "{ô}: bạn nhập {giá trị}, dữ liệu gửi sau ghi {giá trị}." (duyệt)
 - Lỗi: "aka chưa kiểm được lần này. Bạn vẫn có thể tự điền và lưu khi đủ thông tin.", "Mỗi lần gửi tối đa 15 ảnh. Bạn gửi bớt rồi gửi tiếp phần
   còn lại.", "Không đọc được tệp {tên}.", "Không đọc được ảnh {tên}.", "Không tải được N ảnh lên thư viện.", "Chọn ít nhất một trang để aka biết
-  yêu cầu của trang."
+  yêu cầu của trang." (duyệt)
 
 Khác:
 - Thêm tài khoản: "Tài khoản {trang} là một trình duyệt riêng để đăng tin lên {trang}. Lưu xong, mở trình duyệt của tài khoản này và tự đăng nhập
-  {trang}; app không lưu mật khẩu."
-- Ghi chú chiến dịch đã lưu: "Đã lưu tin, chờ bản app có tự đăng tin."; "Lý do đang chờ": "Bản app này chưa tự đăng tin. Tin đã lưu sẽ được đăng khi
-  có bản cập nhật."
+  {trang}; app không lưu mật khẩu." (duyệt)
+- Ghi chú chiến dịch đã lưu và "Lý do đang chờ" khi hệ thống chưa bật tự đăng: "Hệ thống chưa bật tự đăng tin. Tin đã lưu sẽ được đăng
+  khi bật." (duyệt, anh chọn "nói theo hệ thống"; bật rồi thì "Lý do đang chờ" xét như mọi chiến dịch, sửa 09/12/2026).
 - Câu của bộ kiểm (thiếu ô, quá dài, có SĐT, thiếu ảnh, chưa đặt phí tối đa, chưa chọn "Bạn là"…) ở `validateListingForSite` và `listingSaveBlockers`
-  trong `src/shared/listingPost.ts`.
+  trong `src/shared/listingPost.ts`. (duyệt 09/12/2026: "{ô} cho {trang} có {n} ký tự, trang cần ít nhất {min}.", "{ô} cho {trang} dài {n} ký tự,
+  trang cho tối đa {max}.", "{trang} không cho ghi số điện thoại ở {ô}.", "{ô} cho {trang} không hợp lệ.", "{ô} "{giá trị}" không có trong lựa chọn
+  của {trang}.", "{trang} cần đủ {…}.", "{trang} cần ít nhất {min} ảnh, tin đang có {n}.", "{trang} nhận tối đa {max} ảnh, tin đang có {n}.",
+  "Chưa chọn gói đăng cho {trang}.", "Chưa đặt phí tối đa mỗi tin cho {trang}.", "Số ngày đăng không có trong lựa chọn của {trang}.", "Chưa chọn
+  "Bạn là" cho {trang}.", "Chưa chọn tài khoản nào.", "Chọn hai tài khoản {trang}: một tin chỉ đăng một lần trên mỗi trang.", "{trang} chưa hỗ
+  trợ đăng tin.", "Còn {n} mục chưa đủ theo yêu cầu của trang.", "Còn {n} mục aka cần bạn xác nhận."; thiếu ô / lựa chọn không có xem đợt 3 mục 6;
+  lúc chạy: "Tài khoản {trang} chưa có tên hoặc số điện thoại liên hệ, cập nhật trên trang rồi bấm Tiếp tục", "{trang} không tải được danh sách
+  địa điểm: {lỗi}", "{trang} không có địa chỉ "{giá trị}" của tin trong danh sách")
 
 ## 5. Kiểm thử
 

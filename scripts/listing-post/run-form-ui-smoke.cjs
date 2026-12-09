@@ -328,8 +328,8 @@ async function main() {
     await open(editCampaign, false, true)
     await page.waitForFunction(() => window.listingSmoke.state.confirms.length === 1)
     const scopeAsk = await smoke(() => { const c = window.listingSmoke.state.confirms[0]; return { message: c.message, ok: c.options.confirmText, other: c.options.cancelText } })
-    assert.deepEqual(scopeAsk, { message: 'Chiến dịch này thuộc nhóm 2 chiến dịch tạo cùng lúc. Sửa riêng chiến dịch này hay cả nhóm?',
-      ok: 'Chỉ chiến dịch này', other: 'Cả nhóm (2 chiến dịch)' })
+    assert.deepEqual(scopeAsk, { message: 'Tin này đăng lên 2 trang (mỗi trang một chiến dịch). Sửa riêng chiến dịch này hay cả 2 chiến dịch?',
+      ok: 'Chỉ chiến dịch này', other: 'Cả 2 chiến dịch' })
     await smoke(() => window.listingSmoke.state.confirms[0].options.onCancel())
     await page.getByText('Sửa tin đăng BĐS', { exact: true }).waitFor()
     await page.getByText('Đang sửa cả nhóm: 1 chiến dịch đổi theo, 1 chiến dịch không đổi (xem phần Đăng lên đâu).').waitFor()

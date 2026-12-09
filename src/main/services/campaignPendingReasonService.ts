@@ -10,7 +10,8 @@ import { readChatPendingLimitReason } from '../data/repositories/campaignPending
 import { checkFacebookRandomConfiguration } from '../../shared/facebookRandomRunDiagnostics'
 import { parseZaloShareRepeatMinutes } from '../../shared/zaloShareRepeat'
 import { isWebFindDataAction } from '../../shared/webScan'
-import { isListingPostAction } from '../../shared/listingPost'
+import { getListingSiteByActionId, isListingPostAction } from '../../shared/listingPost'
+import { LISTING_POST_RUNNABLE_SITES } from '../../shared/listingPostRun'
 import { campaignUsesNextDayStart } from '../../shared/campaignNextDayStart'
 
 export interface PendingReasonRuntime {
@@ -134,8 +135,12 @@ export async function inspectPendingCampaign(
     || !canUseAccountWithEntitlementsAndCapabilities(account, user.entitlements, getUserZaloAccountCapabilities(user))) {
     return finish(`Chưa có quyền sử dụng ${account.isZaloServer ? 'Zalo Server' : account.isZaloShowWeb ? 'Zalo trình duyệt' : account.flatformType}, hoặc gói sử dụng đã hết hạn.`)
   }
-  // Đăng tin BĐS (V738) đợt 1 chỉ có form + lưu; bộ chạy đăng tin có ở đợt 2.
-  if (isListingPostAction(campaign.actionId)) return finish('Bản app này chưa tự đăng tin. Tin đã lưu sẽ được đăng khi có bản cập nhật.')
+  // Đăng tin BĐS (V738): chỉ chạy khi tổ chức bật tự đăng (web_post.campaigns.autoPost, V740, chốt lúc đăng nhập) và trang đã có block;
+  // có thì xét tiếp như mọi chiến dịch (lịch, tài khoản, tab trình duyệt, hạn mức, data).
+  const listingSite = getListingSiteByActionId(campaign.actionId)
+  if (isListingPostAction(campaign.actionId) && !(user.webPostAutoPost === true && listingSite && LISTING_POST_RUNNABLE_SITES.includes(listingSite))) {
+    return finish('Hệ thống chưa bật tự đăng tin. Tin đã lưu sẽ được đăng khi bật.')
+  }
   if (account.isDelete) return finish('Tài khoản đã bị xóa, không thể chạy chiến dịch.')
   if (!account.isActive) return finish('Tài khoản đã bị vô hiệu hóa, không thể chạy chiến dịch.')
   if (campaign.provisioningState === 'failed') return finish('Chuẩn bị data chiến dịch chưa hoàn tất. Vui lòng kiểm tra lại chiến dịch.')
@@ -173,8 +178,8 @@ export async function inspectPendingCampaign(
   if (!action || isChatManaged && (!action.isActive || action.isDelete || action.flatformType !== 'zalo')) {
     return finish('Loại chiến dịch chưa có cấu hình chạy hợp lệ.')
   }
-  // Quét data website (V618) chạy bằng engine, không qua workflow (loại chiến dịch để workflow_id NULL).
-  const requiresWorkflow = !mobileManaged(campaign) && !isChatManaged && !isWebFindDataAction(campaign.actionId)
+  // Quét data website (V618) và đăng tin BĐS (V740) chạy bằng engine, không qua workflow (loại chiến dịch để workflow_id NULL).
+  const requiresWorkflow = !mobileManaged(campaign) && !isChatManaged && !isWebFindDataAction(campaign.actionId) && !isListingPostAction(campaign.actionId)
   const configuration = runtime.configurationReason(campaign, action, requiresWorkflow)
   if (configuration) return finish(configuration)
   if (requiresWorkflow) {

@@ -34,7 +34,7 @@ const houseText = [typed.houseNumber || '', addr.streetChosen ? '' : street].fil
 const details = await page.evaluate(__PAGE_DETAILS__, values, Object.assign({}, typed, { houseNumber: houseText }));
 if (!details || !details.ok) {
   const labels = { subtype: 'Kiểu bất động sản', legal: 'Giấy tờ pháp lý', direction: 'Hướng cửa chính', furniture: 'Tình trạng nội thất' };
-  if (details && details.notInOptions) return { errors: ['Muaban không có lựa chọn "' + (values[details.field] ? values[details.field].value : '') + '" cho ' + (labels[details.field] || details.field)] };
+  if (details && details.notInOptions) return { errors: ['Mua Bán không có lựa chọn "' + (values[details.field] ? values[details.field].value : '') + '" cho ' + (labels[details.field] || details.field)] };
   return details || { layoutChanged: true, field: 'details' };
 }
 // 5. Tiêu đề, mô tả
@@ -56,7 +56,7 @@ const need = ['category_id', 'city_id', 'district_id', 'ward_id', 'title', 'body
 if (values.subtype) need.push('property_subtype');
 if (values.legal) need.push('legal_id');
 if (typed.livingArea) need.push('living_area');
-if (typed.landArea) need.push('land_area');
+if (typed.landArea || typed.landAreaLand) need.push('land_area');
 if (typed.price) need.push('price');
 if (paths.length) need.push('images');
 const check = await page.evaluate(__PAGE_CHECK__, need);

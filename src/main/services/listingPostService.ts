@@ -21,7 +21,8 @@ import {
 import { LISTING_POST_RUNNABLE_SITES } from '../../shared/listingPostRun'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-export const LISTING_SAVED_NOTE = 'Đã lưu tin, chờ bản app có tự đăng tin.'
+// Câu anh duyệt 09/12/2026.
+export const LISTING_SAVED_NOTE = 'Hệ thống chưa bật tự đăng tin. Tin đã lưu sẽ được đăng khi bật.'
 
 export class ListingSaveError extends Error {}
 

@@ -1,7 +1,7 @@
 // Guland: mở trang đăng tin, kiểm đăng nhập + liên hệ, điền đủ form (vị trí, loại, ô theo phần, tiêu đề, mô tả, ảnh), chạy bộ kiểm form của
 // trang. Không bấm "Đăng bán ngay". Tin thường miễn phí, chế độ "Đăng công khai".
 // input: values (khoá ô của trang → { value, code }), typed (khoá → chữ cần gõ), poster (nhãn "Bạn là"), paths (ảnh), waitMs.
-// Trả { ready: true, address, done, count } | { loginRequired } | { challenge } | { contactMissing } | { layoutChanged, field } | { addressNotFound } |
+// Trả { ready: true, address, done, count } | { loginRequired } | { challenge } | { contactMissing } | { layoutChanged, field } | { addressNotFound } | { streetNotInList } |
 // { loadError } | { errors } | { photos, errors } (lỗi tải ảnh).
 const waitMs = Number(input.waitMs) || 30000;
 const typed = input.typed || {};

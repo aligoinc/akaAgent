@@ -13,7 +13,7 @@ for (const [name, key] of [['property_subtype', 'subtype'], ['legal_id', 'legal'
   if (!picked.ok) return picked.loadError ? { layoutChanged: true, field: key } : picked;
   done.push(key);
 }
-const map = { street_number: typed.houseNumber, floors: typed.floors, living_area: typed.livingArea, land_area: typed.landArea || typed.landAreaRent,
+const map = { street_number: typed.houseNumber, floors: typed.floors, living_area: typed.livingArea, land_area: typed.landArea || typed.landAreaLand || typed.landAreaRent,
   width: typed.width, length: typed.length, price: typed.price, bedroom: typed.bedrooms, bathroom: typed.bathrooms, road_width: typed.roadWidth };
 for (const [name, text] of Object.entries(map)) {
   if (text == null || String(text) === '') continue;

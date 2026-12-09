@@ -1,7 +1,8 @@
 /**
  * Theo dõi trạng thái duyệt của tin đã gửi lên trang BĐS (đợt 3): sau khi đăng, Desktop đọc lại Quản lý tin của trang theo lịch, ghi trạng thái
  * vào private.auto_listing_post_reviews (RPC aka_agent_listing_post_v1 'review_*', V738), báo khách khi trạng thái đổi. Cách đọc từng trang
- * (thử trên tin thật 09/12/2026): src/main/services/listingReviewPage.ts. Alonhadat không trả mã tin nên chưa theo dõi được.
+ * (thử trên tin thật 09/12/2026): src/main/services/listingReviewPage.ts. Alonhadat không trả mã tin lúc đăng: bộ đăng tìm mã trong Quản lý tin
+ * theo tiêu đề; không tìm được thì không theo dõi tin đó.
  */
 import { LISTING_SITE_LABELS, type ListingSite } from './listingPost'
 
@@ -14,7 +15,7 @@ export const LISTING_REVIEW_STATUSES: readonly ListingReviewStatus[] = ['pending
 /** Trạng thái kết thúc: không đọc lại nữa. */
 export const LISTING_REVIEW_FINAL: readonly ListingReviewStatus[] = ['shown', 'rejected', 'hidden', 'expired', 'deleted']
 /** Trang đọc được trạng thái (có mã tin sau khi đăng). */
-export const LISTING_REVIEW_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'cafeland', 'muaban', 'guland']
+export const LISTING_REVIEW_SITES: readonly ListingSite[] = ['batdongsan', 'nhatot', 'cafeland', 'muaban', 'guland', 'alonhadat']
 
 export const LISTING_REVIEW_STATUS_LABELS: Readonly<Record<ListingReviewStatus, string>> = {
   pending: 'Chờ duyệt', approved: 'Đã duyệt, chờ hiển thị', shown: 'Đang hiển thị', rejected: 'Không được duyệt', hidden: 'Đã ẩn',

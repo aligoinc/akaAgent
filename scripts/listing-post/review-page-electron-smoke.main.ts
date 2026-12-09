@@ -26,9 +26,34 @@ function gulandCards(status: string): string {
     <span>Mã tin: ${id}</span></div>`).join('') || '<p>Không có tin</p>'
 }
 
+// Alonhadat giả (theo trang thật đọc 09/12/2026): Quản lý tin trả từng nhóm bằng POST /publish/handler/Handler.ashx?command=1&status=<nhóm>
+// với ô tìm id; lệnh 10 kiểm đăng nhập.
+const alo = { login: true, asked: [] as string[] }
+function alonhadatRows(status: string, id: string): string {
+  const byStatus: Record<string, string> = { '0': '19272090', '1': '19272091', '2': '19272092', '4': '19272094' }
+  if (byStatus[status] !== id) return "<input type='hidden' id='status' value='" + status + "'/><div class='notfound'>Không tìm thấy kết quả</div>"
+  const why = status === '2' ? "<div class='date'>Ngày đăng: <span>07:10 09/12/2026</span> | Lý do: Tin trùng</div>" : ''
+  return `<input type='hidden' id='status' value='${status}'/><div class='list-property'><table><tr><th>STT</th></tr><tr><td>1</td><td>
+    <input type='hidden' id='id' value='${id}'/><span class='matin'>${id}</span></td><td></td><td><div class='title'>
+    <a href='/ban-nha-quan-7-${id}.html' target='_blank'>Bán nhà Quận 7</a></div>${why}</td></tr></table></div>`
+}
+
 function handler(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url || '/', 'http://local')
   const send = (body: string, status = 200) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }); res.end(body) }
+  if (url.pathname === '/quan-ly-ca-nhan.html') return send(html('<div class="manage-menu">Quản lý tin đăng</div>'))
+  if (url.pathname === '/forbidden.aspx') return send(html('Đăng nhập trước khi xử lý thao tác này'))
+  if (url.pathname === '/handler/Handler.ashx' && url.searchParams.get('command') === '10') return send(alo.login ? '1' : '0')
+  if (url.pathname === '/publish/handler/Handler.ashx' && url.searchParams.get('command') === '1') {
+    let body = ''
+    req.on('data', chunk => { body += chunk })
+    req.on('end', () => {
+      const id = new URLSearchParams(body).get('id') || ''
+      alo.asked.push(`${url.searchParams.get('status')}:${id}`)
+      send(alonhadatRows(url.searchParams.get('status') || '', id))
+    })
+    return
+  }
   if (url.pathname === '/hang') return // không trả lời: trang không bao giờ tải xong
   if (url.pathname === '/cf') return send(html('<iframe src="https://challenges.cloudflare.com/x"></iframe>', 'Just a moment...'))
   if (url.pathname === '/cafeland/dang-nhap') return send(html('<form><input type="password" name="pw"></form>'))
@@ -45,7 +70,7 @@ async function main(): Promise<Record<string, unknown>> {
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const out: Record<string, unknown> = {}
   const partition = 'persist:review-smoke'
-  const read = async (key: string, site: 'cafeland' | 'guland' | 'batdongsan', url: string, id: string, pageTimeoutMs = 20_000) => {
+  const read = async (key: string, site: 'cafeland' | 'guland' | 'batdongsan' | 'alonhadat', url: string, id: string, pageTimeoutMs = 20_000) => {
     const started = Date.now()
     const page = openListingReviewPage(partition, site, { url, pageTimeoutMs })
     try {
@@ -65,6 +90,19 @@ async function main(): Promise<Record<string, unknown>> {
   await read('glRejected', 'guland', `${base}/guland`, '3283122')
   await read('glMissing', 'guland', `${base}/guland`, '1')
   await read('glLogin', 'guland', `${base}/guland-logout`, '1')
+  alo.asked.length = 0
+  await read('aloPending', 'alonhadat', `${base}/quan-ly-ca-nhan.html`, '19272090')
+  out.aloPendingAsked = alo.asked.slice()
+  await read('aloShown', 'alonhadat', `${base}/quan-ly-ca-nhan.html`, '19272091')
+  await read('aloRejected', 'alonhadat', `${base}/quan-ly-ca-nhan.html`, '19272092')
+  await read('aloHidden', 'alonhadat', `${base}/quan-ly-ca-nhan.html`, '19272094')
+  alo.asked.length = 0
+  await read('aloMissing', 'alonhadat', `${base}/quan-ly-ca-nhan.html`, '1')
+  out.aloMissingAsked = alo.asked.slice()
+  await read('aloForbidden', 'alonhadat', `${base}/forbidden.aspx`, '19272090')
+  alo.login = false
+  await read('aloLogin', 'alonhadat', `${base}/quan-ly-ca-nhan.html`, '19272090')
+  alo.login = true
   await read('challenge', 'batdongsan', `${base}/cf`, '1', 4_000)
   await read('hang', 'cafeland', `${base}/hang`, '1', 4_000)
   await read('refused', 'cafeland', 'http://127.0.0.1:9/', '1', 10_000)

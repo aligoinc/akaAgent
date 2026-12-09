@@ -45,6 +45,18 @@ async function main() {
     assert.deepEqual(result('glMissing'), { found: false, status: 'missing' })
     assert.deepEqual(result('glLogin'), { loginRequired: true })
   })
+  check('alonhadat: tìm theo mã trong từng nhóm của Quản lý tin, link tin, lý do không duyệt, chưa đăng nhập', () => {
+    assert.deepEqual(result('aloPending'), { found: true, status: 'pending', siteStatus: 'Chờ duyệt', reason: '',
+      link: 'https://alonhadat.com.vn/ban-nha-quan-7-19272090.html' })
+    assert.deepEqual(res.aloPendingAsked, ['0:19272090'])
+    assert.equal(result('aloShown').status, 'shown')
+    assert.deepEqual([result('aloRejected').status, result('aloRejected').reason], ['rejected', 'Tin trùng'])
+    assert.deepEqual([result('aloHidden').status, result('aloHidden').siteStatus], ['hidden', 'Tạm dừng đăng'])
+    assert.deepEqual(result('aloMissing'), { found: false, status: 'missing' })
+    assert.deepEqual(res.aloMissingAsked, ['0:1', '1:1', '2:1', '4:1', '5:1'])
+    assert.deepEqual(result('aloForbidden'), { loginRequired: true })
+    assert.deepEqual(result('aloLogin'), { loginRequired: true })
+  })
   check('cloudflare: chờ tới hết hạn, trả "đang đòi xác minh"', () => {
     assert.deepEqual(result('challenge'), { pending: true, challenge: true })
     assert.ok(res.challenge.ms >= 3_500 && res.challenge.ms < 9_000, String(res.challenge.ms))

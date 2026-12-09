@@ -138,7 +138,10 @@ async function main() {
     assert.equal(raw(alo).ok, true, dump(alo))
     assert.equal(begins(alo), 1)
     assert.deepEqual(alo.asked, [{ attempt: 0, image: true }])
-    assert.deepEqual(raw(alo).data.listingPost, { site: 'alonhadat', listingPostId: 41, listingId: null, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html', fee: null, siteStatus: null })
+    // Trước khi bấm ghi lại tin cùng tiêu đề đang có (19000001), sau khi đăng nhận tin mới ở nhóm chờ duyệt.
+    assert.deepEqual(raw(alo).data.listingPost, { site: 'alonhadat', listingPostId: 41, listingId: '19272090',
+      link: 'https://alonhadat.com.vn/ban-nha-hem-xe-hoi-19272090.html', fee: null, siteStatus: 'Chờ duyệt' })
+    assert.deepEqual(alo.aloLists, ['0:trước', '1:trước', '0:sau', '1:sau'])
   })
   check('alonhadat: trang nhận đúng từng ô', () => {
     const s = alo.state
@@ -185,6 +188,12 @@ async function main() {
     assert.equal(raw(c).phase, 'after_send')
     assert.equal(raw(c).signal.message, 'Tin đăng bị trùng với tin đã có.')
     assert.equal(begins(c), 1)
+  })
+  check('alonhadat: không đọc được Quản lý tin thì vẫn đã đăng, link trang quản lý, không mã tin', () => {
+    const c = res.aloNoList
+    assert.equal(raw(c).ok, true, dump(c))
+    assert.deepEqual(raw(c).data.listingPost, { site: 'alonhadat', listingPostId: 41, listingId: null, link: 'https://alonhadat.com.vn/quan-ly-ca-nhan.html', fee: null, siteStatus: null })
+    assert.ok(c.blocks.find(b => b.name === ALO[2]).ms >= 3000, 'thử lại 3 lần cách 1 giây')
   })
   const CF = ['[engine] web_post_cafeland_fill', '[engine] web_post_cafeland_submit']
   const cf = res.cfPosted
@@ -283,10 +292,17 @@ async function main() {
     assert.deepEqual([p.size, p.size_with_people, p.horizontal, p.long, p.direction], ['62.5', '62.5', '4', '15.5', '6'])
     assert.deepEqual([p.size_floor, p.number_floor, p.built_years, p.number_bed_room, p.number_bath_room, p.direction_door, p.furniture_status],
       ['62.5', '3', '5', '4', '3', '6', 'day-du'])
-    assert.deepEqual([p.construction_type, p.road, p.road_position, p.legal_book_type, p.price], ['nha-pho-2-3-tang', '6', 'hem-o-to-lon', 'so-hong', '8500000000'])
+    assert.deepEqual([p.construction_type, p.road, p.road_position, p.legal_book_type, p.legal_book_status, p.price],
+      ['nha-pho-2-3-tang', '6', 'hem-o-to-lon', 'so-hong', 'so-san', '8500000000'])
     assert.equal(p.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ, sổ hồng riêng')
     assert.match(p.amenity, /^Nhà hẻm xe hơi đường Nguyễn Thị Thập/)
     assert.equal(p.images.split(',').length, 3)
+  })
+  check('guland: tin chờ lấy sổ thì chọn "Chờ lấy sổ" và bỏ chọn "Sổ sẵn"', () => {
+    const r = res.glPendingBook
+    assert.ok(r && r.posted, 'máy chủ giả không nhận được form ' + dump(r))
+    assert.equal(raw(r).ok, true, dump(r))
+    assert.deepEqual([r.posted.legal_book_type, r.posted.legal_book_status], ['cho-lay-so', ''])
   })
   check('guland: cho thuê căn hộ Hà Nội, chỉ có phường mới', () => {
     const c = res.glRent
@@ -299,7 +315,7 @@ async function main() {
   check('guland: đường không có trong danh sách (trang bắt buộc) thì WP04, chưa gửi', () => {
     const c = res.glNoRoad
     assert.equal(raw(c).signal && raw(c).signal.errorCode, 'err_web_post_site_rejected', dump(c))
-    assert.match(raw(c).signal.message, /Nguyễn Thị Thập \(Guland bắt buộc chọn đường/)
+    assert.equal(raw(c).signal.message, 'Guland không có đường "Nguyễn Thị Thập" trong danh sách đường của khu vực này (Guland bắt buộc chọn đường trong danh sách)')
     assert.equal(begins(c), 0)
     assert.equal(c.posted, null)
   })
@@ -354,7 +370,7 @@ async function main() {
       ['169', '30', '372', '11012', '11009', '86002', '12/3'])
     assert.deepEqual([r.property_subtype, r.legal_id, r.direction_id, r.furnishing], ['2522', '402', '416', '420'])
     assert.deepEqual([r.floors, r.living_area, r.land_area, r.width, r.length, r.price, r.bedroom, r.bathroom, r.road_width, r.negotiable],
-      [3, 62.5, 62.5, 4, 15.5, 8500000000, 4, 3, 6, undefined])
+      [3, 62.5, 80, 4, 15.5, 8500000000, 4, 3, 6, undefined])
     assert.equal(r.title, 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ')
     assert.match(r.body, /^Nhà hẻm xe hơi đường Nguyễn Thị Thập/)
     assert.equal(r.images.length, 3)

@@ -61,6 +61,10 @@ function stopOf(site: ListingSite, out: Record<string, unknown>): PostStop {
   if (out.quota === true) return new PostStop('siteQuota', site === 'alonhadat' ? 'tài khoản chưa được chứng thực chỉ đăng được 2 tin' : str(out.message) || 'hết số tin được đăng')
   if (out.contactMissing === true) return new PostStop('listingInvalid', `Tài khoản ${name} chưa có tên hoặc số điện thoại liên hệ, cập nhật trên trang rồi bấm Tiếp tục`)
   if (out.addressNotFound) return new PostStop('siteRejected', `${name} không có địa chỉ "${str(out.addressNotFound)}" của tin trong danh sách`)
+  // Câu anh duyệt 09/12/2026 (Guland bắt buộc chọn đường trong danh sách của khu vực).
+  if (typeof out.streetNotInList === 'string') {
+    return new PostStop('siteRejected', `${name} không có đường "${str(out.streetNotInList)}" trong danh sách đường của khu vực này (${name} bắt buộc chọn đường trong danh sách)`)
+  }
   // Trang không tải được danh sách địa điểm (máy chủ của trang lỗi / mạng): chưa gửi gì, thử lại như lỗi mạng.
   if (out.loadError) return new PostStop('network', `${name} không tải được danh sách địa điểm: ${str(out.loadError)}`)
   if (Array.isArray(out.errors) && out.errors.length) return new PostStop('siteRejected', firstText(out.errors))

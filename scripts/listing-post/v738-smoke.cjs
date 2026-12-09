@@ -217,7 +217,8 @@ async function main() {
     eq(await add(11, { accountId: otherAccount }), { ok: false, reason: 'not_found' }, 'tài khoản không thuộc nhân viên')
     eq(await add(11, { site: 'nhatot' }), { ok: false, reason: 'not_found' }, 'trang khác trang của tài khoản')
     await rejects(add(11, { listingId: '' }), /listing_post_invalid_payload/, 'thiếu mã tin')
-    await rejects(add(11, { site: 'alonhadat' }), /listing_post_invalid_payload/, 'Alonhadat chưa theo dõi được')
+    eq(await add(11, { site: 'alonhadat' }), { ok: false, reason: 'not_found' }, 'Alonhadat nhận được, nhưng phải đúng trang của tài khoản')
+    await rejects(add(11, { site: 'abc' }), /listing_post_invalid_payload/, 'trang không theo dõi được')
     await rejects(add(11, { listingId: '1; drop' }), /listing_post_invalid_payload/, 'mã tin lạ')
     await rejects(add(11, { link: 'javascript:alert(1)', listingId: '2' }), /listing_post_invalid_payload/, 'link không https')
     const firstNext = (await db.query(`SELECT extract(epoch FROM next_check_at - posted_at)::int AS s FROM private.auto_listing_post_reviews WHERE id = $1`, [added.id])).rows[0].s

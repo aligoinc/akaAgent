@@ -13,7 +13,7 @@ export const LISTING_SITE_LABELS: Readonly<Record<ListingSite, string>> = {
   nhatot: 'Nhà Tốt',
   cafeland: 'Cafeland',
   alonhadat: 'Alonhadat',
-  muaban: 'Muaban',
+  muaban: 'Mua Bán',
   guland: 'Guland'
 }
 
@@ -44,7 +44,7 @@ export const LISTING_POST_ACTION_NAMES: Readonly<Record<ListingSite, string>> = 
   nhatot: 'Đăng tin Nhà Tốt',
   cafeland: 'Đăng tin Cafeland',
   alonhadat: 'Đăng tin Alonhadat',
-  muaban: 'Đăng tin Muaban',
+  muaban: 'Đăng tin Mua Bán',
   guland: 'Đăng tin Guland'
 }
 
@@ -415,6 +415,8 @@ export interface ListingSiteField {
   noPhone?: boolean | 'strict'
   /** Ô giá của trang chỉ nhận tổng giá: giá mỗi m² nhân diện tích; thoả thuận thì để trống. */
   priceAsTotal?: boolean
+  /** Giá theo m² cần diện tích: tin có giá theo m² mà thiếu diện tích thì báo thiếu (không để trống thành giá thỏa thuận). */
+  priceNeedsArea?: boolean
 }
 
 export interface ListingSitePackage { value: string; label: string; paid: boolean }
@@ -768,10 +770,12 @@ export const GULAND_SPEC: ListingSiteSpec = {
     { key: 'district', label: 'Quận / Huyện (cũ)', from: 'district', type: 'text' },
     { key: 'oldWard', label: 'Phường / Xã (cũ)', from: 'oldWard', type: 'text' },
     { key: 'ward', label: 'Phường / Xã (mới)', from: 'ward', type: 'text' },
-    { key: 'street', label: 'Đường / Thông ra đường', from: 'street', type: 'text', max: 150 },
+    // Bắt buộc ở form (anh chốt 09/12/2026): ở TP.HCM / Hà Nội Guland bắt chọn đường trong danh sách của trang; đường trang không có thì WP04.
+    { key: 'street', label: 'Đường / Thông ra đường', from: 'street', type: 'text', required: true, max: 150 },
     { key: 'houseNumber', label: 'Số nhà, ngõ / hẻm', from: 'houseNumber', type: 'text', max: 150 },
     { key: 'area', label: 'Diện tích (m²)', from: 'area', type: 'number', required: true, min: 1 },
-    { key: 'residentialArea', label: 'Diện tích thổ cư (m²)', from: null, type: 'number', required: true, min: 0, when: GL_LAND_SECTION },
+    // Mặc định bằng diện tích của tin, khách sửa riêng nếu khác (anh chốt 09/12/2026).
+    { key: 'residentialArea', label: 'Diện tích thổ cư (m²)', from: 'area', type: 'number', required: true, min: 0, when: GL_LAND_SECTION },
     { key: 'width', label: 'Rộng mặt tiền (m)', from: 'width', type: 'number', required: true, min: 0.1, when: GL_LAND_SECTION },
     { key: 'length', label: 'Chiều dài (m)', from: 'length', type: 'number', min: 0.1, when: GL_LAND_SECTION },
     { key: 'buildArea', label: 'Diện tích xây dựng (m², để trống = bằng diện tích)', from: null, type: 'number', min: 1, when: GL_BUILD_SECTION },
@@ -893,21 +897,26 @@ export const MUABAN_SPEC: ListingSiteSpec = {
     { key: 'houseNumber', label: 'Số nhà', from: 'houseNumber', type: 'text', max: 50, when: MB_STREET_NUMBER },
     { key: 'floors', label: 'Số tầng', from: 'floors', type: 'number', min: 1, max: 200, when: MB_NHA },
     { key: 'livingArea', label: 'Diện tích sử dụng (m²)', from: 'area', type: 'number', required: true, min: 1, when: MB_LIVING_AREA },
-    { key: 'landArea', label: 'Diện tích đất (m²)', from: 'area', type: 'number', required: true, min: 1,
-      when: { field: 'propertyType', in: [...MB_HOUSE, ...MB_LAND], and: SELL_ONLY } },
+    // Bán nhà: diện tích đất khách nhập ở thẻ Mua Bán, không lấy bằng diện tích của tin (anh chốt 09/12/2026); bán đất thì diện tích tin là đất.
+    { key: 'landArea', label: 'Diện tích đất (m²)', from: null, type: 'number', required: true, min: 1,
+      when: { field: 'propertyType', in: MB_HOUSE, and: SELL_ONLY } },
+    { key: 'landAreaLand', label: 'Diện tích đất (m²)', from: 'area', type: 'number', required: true, min: 1,
+      when: { field: 'propertyType', in: MB_LAND, and: SELL_ONLY } },
     { key: 'landAreaRent', label: 'Diện tích đất (m²)', from: 'area', type: 'number', min: 1,
       when: { field: 'propertyType', in: ['house', 'street_house', 'villa'], and: RENT_ONLY } },
     { key: 'width', label: 'Chiều ngang (m)', from: 'width', type: 'number', min: 0.1, when: MB_NHA_OR_LAND_SELL },
     { key: 'length', label: 'Chiều dài (m)', from: 'length', type: 'number', min: 0.1, when: MB_NHA_OR_LAND_SELL },
-    { key: 'price', label: 'Giá (để trống = Giá thỏa thuận)', from: 'price', type: 'number', min: 1000, priceAsTotal: true },
+    // Giá theo m² mà tin thiếu diện tích thì báo thiếu, không đăng thành "Giá thỏa thuận" (anh chốt 09/12/2026).
+    { key: 'price', label: 'Giá (để trống = Giá thỏa thuận)', from: 'price', type: 'number', min: 1000, priceAsTotal: true, priceNeedsArea: true },
     { key: 'bedrooms', label: 'Số phòng ngủ', from: 'bedrooms', type: 'number', min: 0, max: 99, when: MB_NHA_OR_APT },
     { key: 'bathrooms', label: 'Số phòng vệ sinh', from: 'bathrooms', type: 'number', min: 0, max: 99, when: MB_NHA_OR_APT },
     { key: 'legal', label: 'Giấy tờ pháp lý', from: 'legal', type: 'select', required: true, when: SELL_ONLY, options: [
       { value: 'Sổ hồng', code: '402', from: ['red_book'], when: { field: 'propertyType', in: [...MB_HOUSE, ...MB_APARTMENT] } },
       { value: 'Sổ đỏ', from: ['red_book'], when: { field: 'propertyType', in: MB_LAND } },
       { value: 'Hợp đồng mua bán', from: ['contract'] },
+      // Sổ chung / chờ sổ / giấy tay / không có sổ: khách chọn ở thẻ Mua Bán (anh chốt 09/12/2026 "Không khớp thì bắt khách chọn").
       { value: 'Giấy tờ hợp lệ', from: [] },
-      { value: 'Giấy tờ khác', from: ['shared_book', 'pending', 'handwritten', 'none'] }
+      { value: 'Giấy tờ khác', from: [] }
     ] },
     { key: 'direction', label: 'Hướng cửa chính', from: 'direction', type: 'select',
       when: { field: 'propertyType', in: ['house', 'street_house', 'villa', ...MB_APARTMENT], or: { field: 'propertyType', in: ['shophouse', ...MB_LAND], and: SELL_ONLY } },
@@ -1103,13 +1112,25 @@ export function validateListingForSite(
   for (const field of activeSiteFields(draft, spec)) {
     const item = byKey.get(field.key)!
     if (item.unmapped) {
-      add(field.key, field.from, 'not_in_options', `${name} không có lựa chọn "${item.from ? formatListingValue(item.from, listingValue(draft, item.from)) : ''}" cho ${field.label}.`)
+      // Câu anh duyệt 09/12/2026: chỉ cách chọn.
+      add(field.key, field.from, 'not_in_options',
+        `${name} không có lựa chọn "${item.from ? formatListingValue(item.from, listingValue(draft, item.from)) : ''}" cho ${field.label}. Bấm "Sửa riêng" ở phần ${name} để chọn.`)
       continue
     }
     // Chờ ô khác (Bán / Cho thuê…): ô đó tự báo thiếu, không báo thêm ở đây.
     if (item.waitingFor) continue
     if (!present(field.key)) {
-      if (field.required) add(field.key, field.from, 'missing', `${name} cần ${field.label}.`)
+      // Giá ghi theo m² mà tin thiếu diện tích: không tính được tổng giá, báo thiếu diện tích (không để trống thành giá thỏa thuận).
+      if (field.priceNeedsArea && typeof listingValue(draft, 'price') === 'number' && listingValue(draft, 'priceUnit') === 'per_m2') {
+        add(field.key, 'area', 'missing', `${name} cần diện tích để tính tổng giá vì giá của tin ghi theo m².`)
+        continue
+      }
+      // Ô riêng của trang (tin không có ô này): chỉ chỗ nhập (câu anh duyệt 09/12/2026).
+      if (field.required) {
+        add(field.key, field.from, 'missing', field.from === null
+          ? `${name} cần ${field.label}. Bấm "Sửa riêng" ở phần ${name} để ${field.type === 'select' ? 'chọn' : 'nhập'}.`
+          : `${name} cần ${field.label}.`)
+      }
       continue
     }
     const value = item.value!
@@ -1602,7 +1623,7 @@ export interface ListingUpdateResult {
 /** Câu cho khách theo trạng thái chiến dịch trong nhóm (bản nháp, chờ anh duyệt). */
 export const LISTING_EDIT_TEXT = {
   locked: 'Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó.',
-  busy: 'Chiến dịch đang đăng tin, chưa sửa được. Vui lòng thử lại sau.',
+  busy: 'Chiến dịch đang đăng tin, chưa sửa được. Bạn thử lại sau vài phút.',
   resumeFailed: 'Đã sửa nhưng chưa bật lại được, bấm Tiếp tục ở chiến dịch.'
 } as const
 

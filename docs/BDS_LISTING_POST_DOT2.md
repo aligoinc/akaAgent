@@ -10,7 +10,7 @@ Làm ngày 08/12/2026, theo [phương án](BDS_LISTING_POST_PLAN.md) mục 3.10�
   V738 cũng đổi trong đợt này (RPC quyền trả thêm `autoPost`), vẫn chưa apply.
 - Desktop chưa build / phát hành.
 - **Chưa đăng thật tin nào.** Trang kết quả sau khi bấm gửi của cả hai trang chưa từng thấy (mục 7).
-- Câu cho khách ở mục 5 là bản nháp, chờ anh duyệt.
+- Câu cho khách ở mục 5: anh đã duyệt từng câu 09/12/2026 (qua hộp chọn).
 - Sửa một tin / cả nhóm đã làm (mục 1a), chỉ kiểm bằng DB giả và form trong Chromium, chưa chạy trong app thật.
 
 ## 1. Đã làm
@@ -103,32 +103,32 @@ thấy trang kết quả, trang đòi xác minh sau khi gửi) thì "không rõ 
 | WP07 | Sau khi bấm gửi trang còn đòi thanh toán | Đóng tin, không gửi lại, tạm dừng chiến dịch |
 | WP08 | Ảnh không có trên máy / kho hoặc trang không nhận ảnh | Tạm dừng chiến dịch, tin giữ lại |
 
-Trang đòi xác minh truy cập trước khi gửi dùng lại WB01 của quét data; dừng lượt RUN01. Lỗi mạng trước khi bấm gửi là NET01, V740 thêm chính sách riêng cho hai thao tác đăng tin giống NET01 của Zalo (V500) và Facebook (V659): tin về hàng đợi, khoá thao tác đăng tin của trang đó 5 phút, 4 lần liền thì tạm dừng chiến dịch, dòng tiến trình "Kết nối mạng bị gián đoạn, tạm ngưng đăng tin <trang> tới <giờ>". Không có dòng này thì dòng chung (chạy lại ngay, không bao giờ dừng) làm lượt mở trang + điền tin lặp lại mỗi vòng quét khi trang sập. Đây là em chọn theo cách anh đã chốt cho Zalo / Facebook, anh xem lại.
+Trang đòi xác minh truy cập trước khi gửi dùng lại WB01 của quét data; dừng lượt RUN01. Lỗi mạng trước khi bấm gửi là NET01, V740 thêm chính sách riêng cho hai thao tác đăng tin giống NET01 của Zalo (V500) và Facebook (V659): tin về hàng đợi, khoá thao tác đăng tin của trang đó 5 phút, 4 lần liền thì tạm dừng chiến dịch, dòng tiến trình "Kết nối mạng bị gián đoạn, tạm ngưng đăng tin <trang> tới <giờ>" (anh duyệt câu 09/12/2026). Không có dòng này thì dòng chung (chạy lại ngay, không bao giờ dừng) làm lượt mở trang + điền tin lặp lại mỗi vòng quét khi trang sập. Đây là em chọn theo cách anh đã chốt cho Zalo / Facebook, anh xem lại.
 
-## 5. Câu cho khách (bản nháp, chờ anh duyệt)
+## 5. Câu cho khách (anh duyệt từng câu từ 09/12/2026; dòng ghi "duyệt" là đã chốt, còn lại là bản nháp)
 
 Tiến trình:
-- `📝 Đã gửi tin lên {trang}, chờ trang duyệt: {link}`
-- `ℹ️ {trang} báo phí đăng tin {phí} đ`
+- `📝 Đã đăng tin lên {trang}, đang chờ duyệt: {link}` (duyệt, anh đổi từ "Đã gửi tin lên {trang}, chờ trang duyệt")
+- `ℹ️ Phí đăng tin trên {trang}: {phí} đ` (duyệt, anh đổi cách viết)
 
 Lịch sử / ghi chú chiến dịch (tên mã, câu bước tiếp theo):
-- WP01 "Chưa đăng nhập {trang}" · "Mở tab Trình duyệt của tài khoản, đăng nhập trang rồi chờ chiến dịch tự chạy lại"
-- WP02 "Tài khoản trên trang không đủ số dư để đăng tin" · "Nạp tiền trên trang rồi bấm Tiếp tục chiến dịch"
-- WP03 "Phí đăng tin cao hơn mức tối đa đã đặt: {Batdongsan báo phí 66.150 đ, mức tối đa đã đặt 50.000 đ}" · "Sửa phí tối đa của chiến dịch rồi bấm Tiếp tục"
-- WP04 "Trang không nhận tin: {câu trang báo}"
-- WP05 "Không điền được form đăng tin trên trang"
-- WP06 "Tin chưa đủ thông tin để đăng lên trang: {lý do}" · "Sửa tin rồi bấm Tiếp tục"
-- WP07 "Trang đòi thanh toán sau khi gửi tin: {…}" · "Kiểm tra tin trong trang quản lý tin của trang"
-- WP08 "Không tải được ảnh của tin lên trang: {lý do}" · "Kiểm tra ảnh của tin rồi bấm Tiếp tục"
-- Form (khi `autoPost` bật): "Tin sẽ được đăng lên trang theo lịch đã chọn khi app đang mở."
+- WP01 "Chưa đăng nhập {trang}" · "Mở tab Trình duyệt của tài khoản, đăng nhập trang rồi chờ chiến dịch tự chạy lại" (duyệt)
+- WP02 "Tài khoản trên trang không đủ số dư để đăng tin" · "Nạp tiền trên trang rồi bấm Tiếp tục chiến dịch" (duyệt)
+- WP03 "Phí đăng tin cao hơn mức tối đa đã đặt: {Batdongsan báo phí 66.150 đ, mức tối đa đã đặt 50.000 đ}" · "Sửa phí tối đa của chiến dịch rồi bấm Tiếp tục" (duyệt)
+- WP04 "Trang không nhận tin: {câu trang báo}" (duyệt)
+- WP05 "Không điền được form đăng tin trên trang" (duyệt)
+- WP06 "Tin chưa đủ thông tin để đăng lên trang: {lý do}" · "Sửa tin rồi bấm Tiếp tục" (duyệt)
+- WP07 "Trang đòi thanh toán sau khi gửi tin: {…}" · "Kiểm tra tin trong trang quản lý tin của trang" (duyệt)
+- WP08 "Không tải được ảnh của tin lên trang: {lý do}" · "Kiểm tra ảnh của tin rồi bấm Tiếp tục" (duyệt)
+- Form (khi `autoPost` bật): "Tin sẽ được đăng lên trang theo lịch đã chọn khi app đang mở." (duyệt)
 
 Sửa tin (`LISTING_EDIT_TEXT` ở `src/shared/listingPost.ts`, câu trong form ở `ListingPostFormModal.tsx` / `listingFormModel.ts`):
-- Hỏi phạm vi: "Chiến dịch này thuộc nhóm N chiến dịch tạo cùng lúc. Sửa riêng chiến dịch này hay cả nhóm?" · nút "Chỉ chiến dịch này" / "Cả nhóm (N chiến dịch)"
-- Chiến dịch đã chạy tin: "Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó."
-- Đang đăng: "Chiến dịch đang đăng tin, chưa sửa được. Vui lòng thử lại sau."
-- Dải trên form: "Đang sửa riêng chiến dịch này. Các chiến dịch khác trong nhóm không đổi." / "Đang sửa cả nhóm: N chiến dịch đổi theo, K chiến dịch không đổi (xem phần Đăng lên đâu)."
-- Sau khi lưu: "Đã lưu thay đổi cho N chiến dịch. Đã thêm M chiến dịch. {Trang} không đổi: {lý do}"; bật lại không được: "K chiến dịch chưa bật lại được, bấm Tiếp tục ở chiến dịch đó."
-- Đóng khi chưa lưu: "Các thay đổi chưa lưu sẽ mất. Đóng form?" · "Bỏ thay đổi" / "Tiếp tục sửa"
+- Hỏi phạm vi: "Tin này đăng lên N trang (mỗi trang một chiến dịch). Sửa riêng chiến dịch này hay cả N chiến dịch?" (duyệt, anh chọn nói theo trang) · nút "Chỉ chiến dịch này" / "Cả N chiến dịch" (duyệt)
+- Chiến dịch đã chạy tin: "Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó." (duyệt)
+- Đang đăng: "Chiến dịch đang đăng tin, chưa sửa được. Bạn thử lại sau vài phút." (duyệt, anh bỏ "Vui lòng")
+- Dải trên form: "Đang sửa riêng chiến dịch này. Các chiến dịch khác trong nhóm không đổi." / "Đang sửa cả nhóm: N chiến dịch đổi theo, K chiến dịch không đổi (xem phần Đăng lên đâu)." (duyệt)
+- Sau khi lưu: "Đã lưu thay đổi cho N chiến dịch. Đã thêm M chiến dịch. {Trang} không đổi: {lý do}"; bật lại không được: "K chiến dịch chưa bật lại được, bấm Tiếp tục ở chiến dịch đó." (duyệt)
+- Đóng khi chưa lưu: "Các thay đổi chưa lưu sẽ mất. Đóng form?" · "Bỏ thay đổi" / "Tiếp tục sửa" (duyệt)
 
 ## 6. Kiểm thử
 

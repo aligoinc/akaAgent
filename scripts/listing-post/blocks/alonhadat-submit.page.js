@@ -1,6 +1,8 @@
-// Bấm "Đăng tin" (trang kiểm đăng nhập, quyền đăng, ô, mã an toàn rồi mới gửi form vào khung ẩn). Không __args.
+// Bấm "Đăng tin" (trang kiểm đăng nhập, quyền đăng, ô, mã an toàn rồi mới gửi form vào khung ẩn). __args[0] = tiêu đề tin: trước khi bấm ghi
+// lại các tin cùng tiêu đề đang có trong Quản lý tin để sau khi đăng nhận ra tin mới (aloSnapshotTitle).
 // Ghi dấu khi form thật sự được gửi để phân biệt "trang từ chối trước khi gửi" với "đã gửi, chờ kết quả". Trả { clicked } | { notFound }.
 aloHooks();
+await aloSnapshotTitle(__args[0]);
 window.__akaAlerts.length = 0;
 window.__akaSubmitted = false;
 const form = aloField('form1');

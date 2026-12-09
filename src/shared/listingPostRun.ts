@@ -124,7 +124,7 @@ const TYPED_KEYS: Readonly<Partial<Record<ListingSite, Record<string, 'number' |
   guland: { title: 'text', description: 'text', houseNumber: 'text', area: 'number', residentialArea: 'number', width: 'number', length: 'number',
     buildArea: 'number', floors: 'int', builtYears: 'int', bedrooms: 'int', bedroomsApartment: 'int', bathrooms: 'int', roadWidth: 'number',
     priceSale: 'money', priceRent: 'money' },
-  muaban: { title: 'text', description: 'text', houseNumber: 'text', floors: 'int', livingArea: 'number', landArea: 'number', landAreaRent: 'number',
+  muaban: { title: 'text', description: 'text', houseNumber: 'text', floors: 'int', livingArea: 'number', landArea: 'number', landAreaLand: 'number', landAreaRent: 'number',
     width: 'number', length: 'number', price: 'money', bedrooms: 'int', bathrooms: 'int', roadWidth: 'number' }
 }
 const DECIMAL: Readonly<Partial<Record<ListingSite, ',' | '.'>>> = { batdongsan: ',', nhatot: ',', alonhadat: '.', cafeland: '.', guland: '.', muaban: ',' }
@@ -206,6 +206,7 @@ export function listingFeeAllowed(fee: number | null, maxFeeVnd: number | null):
 
 /** Câu tiến trình / lịch sử (bản nháp, chờ anh duyệt). */
 export const LISTING_POST_TEXT = {
-  posted: (site: ListingSite, link: string) => `📝 Đã gửi tin lên ${LISTING_SITE_LABELS[site]}, chờ trang duyệt${link ? `: ${link}` : ''}`,
-  fee: (site: ListingSite, fee: number) => `ℹ️ ${LISTING_SITE_LABELS[site]} báo phí đăng tin ${fee.toLocaleString('vi-VN')} đ`
+  // Câu anh duyệt 09/12/2026.
+  posted: (site: ListingSite, link: string) => `📝 Đã đăng tin lên ${LISTING_SITE_LABELS[site]}, đang chờ duyệt${link ? `: ${link}` : ''}`,
+  fee: (site: ListingSite, fee: number) => `ℹ️ Phí đăng tin trên ${LISTING_SITE_LABELS[site]}: ${fee.toLocaleString('vi-VN')} đ`
 }

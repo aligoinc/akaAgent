@@ -1,6 +1,6 @@
 // Vị trí: tỉnh (danh sách tỉnh cũ) → "Quận / Huyện (cũ)" + "Phường / Xã (cũ)", hoặc thẳng "Phường / Xã (mới)" (cùng một ô với quận cũ) → đường.
 // Mỗi lần gọi làm một việc rồi trả { pending } (block gọi lại tới khi xong). __args[0] = values.
-// Trả { ok, address, roadChosen, addressInput } | { addressNotFound } | { loadError } | { layoutChanged, field } | { pending }.
+// Trả { ok, address, roadChosen, addressInput } | { addressNotFound } | { streetNotInList } (đường bắt buộc mà không có trong danh sách) | { loadError } | { layoutChanged, field } | { pending }.
 const values = __args[0] || {};
 const text = key => values[key] && values[key].value != null ? norm(values[key].value) : '';
 const want = { province: text('province'), district: text('district'), oldWard: text('oldWard'), ward: text('ward'), street: text('street') };
@@ -82,7 +82,7 @@ if (!S.roadTried) {
     }
   }
 }
-if (!S.roadChosen && required) return { addressNotFound: want.street ? want.street + ' (Guland bắt buộc chọn đường có trong danh sách ở khu vực này)' : 'đường (Guland bắt buộc với khu vực này)' };
+if (!S.roadChosen && required) return { streetNotInList: want.street || '' };
 const label = select => { const o = select.options[select.selectedIndex]; return o && o.value ? norm(o.text) : ''; };
 return { ok: true, roadChosen: !!S.roadChosen, address: [S.roadChosen ? S.roadText : '', label(ward), label(dist), label(prov)].filter(Boolean).join(', '),
   addressInput: mark(addressInput, 'houseNumber') };

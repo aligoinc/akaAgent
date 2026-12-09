@@ -56,6 +56,8 @@ function campaignSettings(site, extra = {}, overrides = {}) {
 // Muaban: tiêu đề tối đa 70 ký tự.
 const MB_TITLE = 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ'
 const mbDraft = (changes = {}) => sampleDraft({ title: MB_TITLE, ...changes })
+// Muaban: bán nhà cần "Sửa riêng" diện tích đất (anh chốt 09/12/2026: không lấy bằng diện tích của tin).
+const MB_OVERRIDES = { landArea: '80' }
 // Guland: nhà riêng để bán cần "Sửa riêng" diện tích đất ở + số năm xây.
 const GL_OVERRIDES = { residentialArea: '62,5', builtYears: '5' }
 
@@ -109,7 +111,7 @@ async function runCase(site, opts = {}) {
   const draft = opts.draft ?? (site === 'muaban' ? mbDraft() : sampleDraft())
   const deps = {
     api, site, actionCode: `web_post_${site}`, actionName: 'Đăng tin',
-    settings: opts.settings === undefined ? campaignSettings(site, opts.extraSettings) : opts.settings,
+    settings: opts.settings === undefined ? campaignSettings(site, opts.extraSettings, site === 'muaban' ? MB_OVERRIDES : {}) : opts.settings,
     spec: opts.spec === undefined ? spec : opts.spec,
     loadListing: async id => opts.listing === null ? null : { id, draft, media: draft.photos },
     preparePhotos: async photos => {
@@ -152,11 +154,11 @@ async function main() {
     assert.equal(r.begins.length, 1)
     // Dấu "sắp gửi" ghi sau bước cấu hình, trước cú bấm gửi.
     const beginAt = r.events.findIndex(e => e.type === 'begin')
-    const feeAt = r.events.findIndex(e => e.type === 'progress' && /phí đăng tin/.test(e.text))
+    const feeAt = r.events.findIndex(e => e.type === 'progress' && /phí đăng tin/i.test(e.text))
     assert.ok(feeAt >= 0 && feeAt < beginAt, 'báo phí trước dấu sắp gửi')
     assert.equal(r.reports.length, 1)
     assert.equal(r.raw.ok, true)
-    assert.match(r.raw.customerLog, /Batdongsan, chờ trang duyệt: https:\/\/batdongsan\.com\.vn\/ban-nha-rieng-pr45678901/)
+    assert.match(r.raw.customerLog, /Batdongsan, đang chờ duyệt: https:\/\/batdongsan\.com\.vn\/ban-nha-rieng-pr45678901/)
     assert.deepEqual(r.raw.data.listingPost, { site: 'batdongsan', listingPostId: 41, listingId: '45678901', link: 'https://batdongsan.com.vn/ban-nha-rieng-pr45678901', fee: 0, siteStatus: null })
     assert.deepEqual(r.end, { done: true })
     assert.deepEqual(r.cleaned, [3])
@@ -258,7 +260,7 @@ async function main() {
     assert.equal(r.calls.length, 0)
   })
   await check('dừng lượt trước cú bấm gửi: RUN01, không ghi dấu', async () => {
-    const r = await runCase('batdongsan', { shouldStop: events => events.some(e => e.type === 'progress' && /phí/.test(e.text)) })
+    const r = await runCase('batdongsan', { shouldStop: events => events.some(e => e.type === 'progress' && /phí/i.test(e.text)) })
     assert.equal(errorOf(r.raw), 'err_engine_cancelled')
     assert.equal(r.raw.phase, 'before_send')
     assert.equal(r.begins.length, 0)
@@ -392,6 +394,18 @@ async function main() {
     assert.deepEqual([fill.typed.area, fill.typed.price, fill.typed.width, fill.typed.length, fill.typed.roadWidth, fill.typed.floors, fill.typed.bedrooms],
       ['63', '8500000', '4', '15.5', '6', '3', '4'])
     assert.equal(r.raw.data.listingPost.link, 'https://alonhadat.com.vn/quan-ly-ca-nhan.html')
+  })
+  await check('alonhadat: block tìm được mã tin trong Quản lý tin thì ghi tin để theo dõi; không có mã thì không', async () => {
+    const r = await runCase('alonhadat', { track: true, blocks: { [B.alonhadatSubmit]: () => ({ clicked: true, posted: true, listingId: '19272090',
+      link: 'https://alonhadat.com.vn/ban-nha-19272090.html', siteStatus: 'Chờ duyệt' }) } })
+    assert.equal(r.raw.ok, true)
+    assert.equal(r.raw.data.listingPost.listingId, '19272090')
+    const tracked = r.events.filter(e => e.type === 'track')
+    assert.equal(tracked.length, 1)
+    assert.deepEqual([tracked[0].posted.listingId, tracked[0].posted.link, tracked[0].posted.siteStatus, tracked[0].posted.unpaid],
+      ['19272090', 'https://alonhadat.com.vn/ban-nha-19272090.html', 'Chờ duyệt', false])
+    const none = await runCase('alonhadat', { track: true })
+    assert.equal(none.events.filter(e => e.type === 'track').length, 0)
   })
   await check('alonhadat: gõ sai thì hỏi lại bằng ảnh mã mới', async () => {
     const r = await runCase('alonhadat', { answers: ['SAI', 'K1'] })
@@ -550,7 +564,16 @@ async function main() {
     assert.deepEqual(r.raw.data.listingPost, { site: 'guland', listingPostId: 41, listingId: '4567890',
       link: 'https://guland.vn/tin-da-dang-1/mua-ban-bat-dong-san?post_id=4567890', fee: null, siteStatus: null })
   })
-  await check('guland: nhà riêng để bán thiếu năm xây / diện tích đất ở thì WP06, không mở trang', async () => {
+  await check('guland: diện tích đất ở mặc định bằng diện tích tin; thiếu đường thì WP06', async () => {
+    let r = await runCase('guland', { noCaptcha: true, settings: campaignSettings('guland', {}, { builtYears: '5' }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.equal(r.calls[0].input.typed.residentialArea, '62.5')
+    r = await runCase('guland', { noCaptcha: true, draft: sampleDraft({ street: null }), settings: campaignSettings('guland', {}, GL_OVERRIDES) })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code, JSON.stringify(r.raw))
+    assert.match(r.raw.signal.message, /Đường/)
+    assert.deepEqual(r.names, [])
+  })
+  await check('guland: nhà riêng để bán thiếu năm xây thì WP06, không mở trang', async () => {
     const r = await runCase('guland', { noCaptcha: true, settings: campaignSettings('guland') })
     assert.equal(errorOf(r.raw), E.listingInvalid.code)
     assert.deepEqual(r.names, [])
@@ -582,7 +605,7 @@ async function main() {
   for (const [name, out, code] of [
     ['chưa đăng nhập', { loginRequired: true }, E.loginRequired.code],
     ['thiếu tên / SĐT liên hệ', { contactMissing: true }, E.listingInvalid.code],
-    ['đường bắt buộc mà không có trong danh sách', { addressNotFound: 'Nguyễn Thị Thập (Guland bắt buộc chọn đường có trong danh sách ở khu vực này)' }, E.siteRejected.code],
+    ['đường bắt buộc mà không có trong danh sách', { streetNotInList: 'Nguyễn Thị Thập' }, E.siteRejected.code],
     ['trang không tải được danh sách', { loadError: 'Không tải được danh sách quận / huyện' }, 'err_network_offline'],
     ['ảnh tải lỗi', { photos: true, errors: ['Ảnh không đúng định dạng'] }, E.photos.code],
     ['trang báo form thiếu ô', { errors: ['Vui lòng nhập số năm xây dựng'] }, E.siteRejected.code],
@@ -594,6 +617,8 @@ async function main() {
       assert.equal(r.raw.phase, 'before_send')
       assert.equal(r.begins.length, 0)
       assert.ok(!r.names.includes(B.gulandSubmit))
+      if (out.streetNotInList) assert.equal(r.raw.signal.message,
+        'Guland không có đường "Nguyễn Thị Thập" trong danh sách đường của khu vực này (Guland bắt buộc chọn đường trong danh sách)')
     })
   }
   for (const [name, out, code, phase] of [
@@ -633,7 +658,7 @@ async function main() {
     assert.deepEqual([fill.values.province.value, fill.values.district.value, fill.values.oldWard.value, fill.values.street.value],
       ['Hồ Chí Minh', 'Quận 7', 'Phường Tân Phong', 'Nguyễn Thị Thập'])
     assert.deepEqual([fill.typed.livingArea, fill.typed.landArea, fill.typed.width, fill.typed.length, fill.typed.floors, fill.typed.bedrooms,
-      fill.typed.bathrooms, fill.typed.roadWidth, fill.typed.price, fill.typed.houseNumber], ['62,5', '62,5', '4', '15,5', '3', '4', '3', '6', '8500000000', '12/3'])
+      fill.typed.bathrooms, fill.typed.roadWidth, fill.typed.price, fill.typed.houseNumber], ['62,5', '80', '4', '15,5', '3', '4', '3', '6', '8500000000', '12/3'])
     assert.equal(fill.typed.landAreaRent, undefined)
     assert.equal(fill.paths.length, 3)
     assert.deepEqual(r.raw.data.listingPost, { site: 'muaban', listingPostId: 41, listingId: '71427674',
@@ -668,8 +693,37 @@ async function main() {
     const r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ propertyType: 'Đất', floors: null, bedrooms: null, bathrooms: null, furniture: null }) })
     assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
     const fill = r.calls[0].input
-    assert.deepEqual([fill.values.category.value, fill.values.subtype.value, fill.values.legal.value, fill.typed.landArea, fill.typed.livingArea, fill.typed.houseNumber],
-      ['Đất', 'Đất thổ cư', 'Sổ đỏ', '62,5', undefined, undefined])
+    assert.deepEqual([fill.values.category.value, fill.values.subtype.value, fill.values.legal.value, fill.typed.landAreaLand, fill.typed.landArea, fill.typed.livingArea,
+      fill.typed.houseNumber], ['Đất', 'Đất thổ cư', 'Sổ đỏ', '62,5', undefined, undefined, undefined])
+  })
+  await check('muaban: bán nhà chưa nhập diện tích đất ở thẻ Mua Bán thì WP06, không lấy bằng diện tích tin', async () => {
+    const r = await runCase('muaban', { noCaptcha: true, settings: campaignSettings('muaban') })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code, JSON.stringify(r.raw))
+    assert.equal(r.raw.signal.message, 'Mua Bán cần Diện tích đất (m²). Bấm "Sửa riêng" ở phần Mua Bán để nhập.')
+    assert.deepEqual(r.names, [])
+  })
+  await check('muaban: sổ chung / chờ sổ / giấy tay / không sổ thì bắt chọn pháp lý ở thẻ Mua Bán', async () => {
+    for (const legal of ['Sổ chung', 'Chờ sổ', 'Giấy tay', 'Không có sổ']) {
+      const r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ legal }) })
+      assert.equal(errorOf(r.raw), E.listingInvalid.code, legal + ' ' + JSON.stringify(r.raw))
+      assert.deepEqual(r.names, [])
+    }
+    const legalIssue = M.shared.validateListingForSite(mbDraft({ legal: 'Sổ chung' }), M.shared.MUABAN_SPEC, MB_OVERRIDES).find(i => i.field === 'legal')
+    assert.equal(legalIssue && legalIssue.message, 'Mua Bán không có lựa chọn "Sổ chung / vi bằng" cho Giấy tờ pháp lý. Bấm "Sửa riêng" ở phần Mua Bán để chọn.')
+    const r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ legal: 'Sổ chung' }),
+      settings: campaignSettings('muaban', {}, { ...MB_OVERRIDES, legal: 'Giấy tờ khác' }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.equal(r.calls[0].input.values.legal.value, 'Giấy tờ khác')
+  })
+  await check('muaban: giá theo m² thiếu diện tích thì báo thiếu diện tích, không đăng thành giá thỏa thuận', async () => {
+    let r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ priceUnit: 'Mỗi m²', price: '120 triệu', area: null }) })
+    assert.equal(errorOf(r.raw), E.listingInvalid.code, JSON.stringify(r.raw))
+    assert.deepEqual(r.names, [])
+    const issues = M.shared.validateListingForSite(mbDraft({ priceUnit: 'Mỗi m²', price: '120 triệu', area: null }), M.shared.MUABAN_SPEC, MB_OVERRIDES)
+    assert.ok(issues.some(i => i.field === 'price' && i.listingField === 'area' && /diện tích để tính tổng giá/.test(i.message)), JSON.stringify(issues))
+    r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ priceUnit: 'Mỗi m²', price: '120 triệu' }) })
+    assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
+    assert.equal(r.calls[0].input.typed.price, '7500000000')
   })
   for (const [name, changes] of [
     ['văn phòng để bán không có danh mục', { propertyType: 'Văn phòng' }],
@@ -690,7 +744,7 @@ async function main() {
     ['không có địa chỉ', { addressNotFound: 'Phường Tân Phong' }, E.siteRejected.code],
     ['trang không tải được danh sách', { loadError: 'danh sách quận / huyện' }, 'err_network_offline'],
     ['ảnh tải lỗi', { photos: true, errors: ['Ảnh vượt quá 6MB'] }, E.photos.code],
-    ['không có lựa chọn', { errors: ['Muaban không có lựa chọn "Nhà thô" cho Tình trạng nội thất'] }, E.siteRejected.code],
+    ['không có lựa chọn', { errors: ['Mua Bán không có lựa chọn "Nhà thô" cho Tình trạng nội thất'] }, E.siteRejected.code],
     ['trang đổi giao diện', { layoutChanged: true, field: 'category' }, E.layoutChanged.code]
   ]) {
     await check(`muaban: ${name}`, async () => {

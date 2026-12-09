@@ -10,6 +10,8 @@
  * - Cafeland: GET /tai-khoan/tin-dang.html?search=<mã>, hàng <tr> có listing_id=<mã>, td.listing-status-column.
  * - Guland: /tin-da-dang-<mã tài khoản>?status=<mã nhóm> (0 Chờ duyệt, 1 Cần bán, 1002 Bị loại bỏ, 3 Quá hạn, 2 Ngưng bán, 5 Đã bán, -1 Lưu riêng
  *   tư), thẻ .c-sdb-card__wrap "Mã tin: N"; mã tài khoản lấy từ link "Tin đã đăng" của trang.
+ * - Alonhadat: POST /publish/handler/Handler.ashx?command=1&status=<nhóm> với ô tìm id=<mã> (như nút "Tìm" của Quản lý cá nhân; 1 Tin đã duyệt,
+ *   0 Chờ duyệt, 2 Không được duyệt, 4 Tạm dừng đăng, 5 Hết hạn), hàng có input#id = mã tin, .title a = link tin; đăng nhập kiểm bằng lệnh 10.
  * Trả ListingReviewRead (src/shared/listingPostReview.ts). Chuỗi JS thuần (không backtick, không ${), chạy bằng mainFrame.executeJavaScript.
  */
 export function listingReviewScript(site: string, listingId: string): string {
@@ -124,6 +126,29 @@ const LISTING_REVIEW_FN = String.raw`async (site, id) => {
       if (!card) continue;
       const post = card.querySelector('a[href*="/post/"]');
       return { found: true, status, siteStatus: label, link: post ? abs(post.getAttribute('href'), 'https://guland.vn/') : '' };
+    }
+    return { found: false, status: 'missing' };
+  }
+
+  if (site === 'alonhadat') {
+    if (/forbidden|dang-nhap|login/i.test(location.pathname)) return { loginRequired: true };
+    const post = (url, body) => fetch(url, { method: 'POST', credentials: 'include', headers: body ? { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' } : {}, body });
+    const login = await post('/handler/Handler.ashx?command=10');
+    if (!login.ok) return { error: 'Alonhadat trả lỗi HTTP ' + login.status };
+    if ((await login.text()).trim() !== '1') return { loginRequired: true };
+    const groups = [['0', 'pending', 'Chờ duyệt'], ['1', 'shown', 'Tin đã duyệt'], ['2', 'rejected', 'Không được duyệt'], ['4', 'hidden', 'Tạm dừng đăng'],
+      ['5', 'expired', 'Hết hạn']];
+    for (const [code, status, label] of groups) {
+      const r = await post('/publish/handler/Handler.ashx?command=1&status=' + code,
+        new URLSearchParams({ id, demand: '0', propertytype: '0', ward: '0', createdate: '', page: '1', rowshow: '20' }).toString());
+      if (!r.ok) return { error: 'Alonhadat trả lỗi HTTP ' + r.status };
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      const row = Array.from(doc.querySelectorAll('.list-property tr')).find(tr => { const x = tr.querySelector('input#id'); return x && String(x.value).trim() === id; });
+      if (!row) continue;
+      const a = row.querySelector('.title a');
+      const note = row.querySelector('.reason, .note, .lydo, .ly-do');
+      const why = norm(note ? note.textContent : (norm(row.textContent).match(/Lý do:?\s*([^|]+)/i) || [])[1]);
+      return { found: true, status, siteStatus: label, reason: status === 'rejected' ? why.slice(0, 300) : '', link: a ? abs(a.getAttribute('href'), 'https://alonhadat.com.vn/') : '' };
     }
     return { found: false, status: 'missing' };
   }
