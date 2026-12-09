@@ -3702,6 +3702,7 @@ export const IPC_EVENTS = {
   // Account Actions
   ACCOUNT_CHECK_FB_LOGIN: 'account:check-fb-login',
   ACCOUNT_CHECK_ZALO_WEB_LOGIN: 'account:check-zalo-web-login',
+  ACCOUNT_CHECK_WEBSITE_LOGIN: 'account:check-website-login',
   ACCOUNT_LOGOUT_ZALO_WEB: 'account:logout-zalo-web',
   ACCOUNT_RELOAD_PAGE: 'account:reload-page',
   ACCOUNT_STATUS_UPDATED: 'account:status-updated',

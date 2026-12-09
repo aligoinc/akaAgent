@@ -95,3 +95,11 @@ export function listingReviewText(site: ListingSite, listingId: string, status: 
     default: return `⏳ Tin ${listingId} trên ${name} vẫn đang chờ duyệt`
   }
 }
+
+/** Câu báo khi khách bấm "Kiểm tra đăng nhập" ở menu tài khoản Website đăng tin (site là tên trang, ví dụ "Batdongsan"). */
+export function websiteLoginCheckText(accountName: string, site: string, result: 'logged_in' | 'logged_out' | 'challenge' | 'unknown'): string {
+  if (result === 'logged_in') return `✅ ${accountName}: Đã đăng nhập ${site}`
+  if (result === 'logged_out') return `❌ ${accountName}: Chưa đăng nhập ${site}. Mở tab Trình duyệt của tài khoản, đăng nhập ${site} rồi kiểm tra lại.`
+  if (result === 'challenge') return `❌ ${accountName}: ${site} đang đòi xác minh. Mở tab Trình duyệt của tài khoản để xác minh rồi kiểm tra lại.`
+  return `❌ ${accountName}: Chưa kiểm tra được đăng nhập ${site}. Vui lòng thử lại sau.`
+}

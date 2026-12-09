@@ -961,6 +961,10 @@ const electronAPI = {
   checkZaloWebLogin: (accountId: number): Promise<{ loggedIn: boolean; status: string; reason?: string }> =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_CHECK_ZALO_WEB_LOGIN, accountId),
 
+  /** Tài khoản Website đăng tin BĐS: kiểm ngay còn đăng nhập trang không (cửa sổ ẩn, chỉ đọc). */
+  checkWebsiteLogin: (accountId: number): Promise<{ result: 'logged_in' | 'logged_out' | 'challenge' | 'unknown'; site: string | null }> =>
+    ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_CHECK_WEBSITE_LOGIN, accountId),
+
   logoutZaloWeb: (accountId: number): Promise<{ success: boolean; reason?: string }> =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_LOGOUT_ZALO_WEB, accountId),
 

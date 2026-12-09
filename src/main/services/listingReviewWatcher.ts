@@ -12,7 +12,7 @@ import {
   LISTING_REVIEW_PAGE_URLS, listingReviewText, type ListingReviewRead, type ListingReviewRow, type ListingReviewStatus
 } from '../../shared/listingPostReview'
 import { LISTING_SITE_LABELS, type ListingSite } from '../../shared/listingPost'
-import { listingReviewScript } from './listingReviewPage'
+import { listingLoginScript, listingReviewScript } from './listingReviewPage'
 
 const MIN_DELAY_MS = 60_000
 const MAX_DELAY_MS = 30 * 60_000
@@ -24,8 +24,13 @@ const POLL_MS = 1_000
 /** Chưa thấy tin trong Quản lý tin ngay sau khi đăng (trang chưa kịp liệt kê): chỉ ghi "không thấy tin" từ lần đọc thứ ba. */
 const MISSING_AFTER_CHECKS = 2
 
+/** Kết quả kiểm đăng nhập trang (listingLoginScript). */
+export type ListingLoginRead = { loggedIn?: boolean; loginRequired?: boolean; pending?: boolean; challenge?: boolean; error?: string }
+
 export interface ListingReviewPage {
   read(listingId: string, signal: AbortSignal): Promise<ListingReviewRead>
+  /** Tài khoản còn đăng nhập trang không (vòng kiểm đăng nhập tài khoản Website). */
+  checkLogin(signal: AbortSignal): Promise<ListingLoginRead>
   close(): void
 }
 
@@ -188,10 +193,10 @@ export function openListingReviewPage(partition: string, site: ListingSite, opti
   wc.loadURL(options.url || LISTING_REVIEW_PAGE_URLS[site]).catch(() => undefined)
   const timeout = options.pageTimeoutMs ?? PAGE_TIMEOUT_MS
   const closed = new Promise<null>(resolve => win.once('closed', () => resolve(null)))
-  const run = async (listingId: string, signal: AbortSignal): Promise<ListingReviewRead> => {
+  const run = <T extends { pending?: boolean }>(script: string) => async (signal: AbortSignal): Promise<T> => {
     const started = Date.now()
     const aborted = new Promise<null>(resolve => signal.addEventListener('abort', () => resolve(null), { once: true }))
-    let last: ListingReviewRead = { pending: true }
+    let last = { pending: true } as T
     while (Date.now() - started < timeout) {
       if (signal.aborted) throw signal.reason ?? new Error('Đã huỷ.')
       if (win.isDestroyed()) throw new Error('Cửa sổ đọc trạng thái đã đóng')
@@ -199,7 +204,7 @@ export function openListingReviewPage(partition: string, site: ListingSite, opti
       let timer: NodeJS.Timeout | undefined
       // Electron 33: lời gọi executeJavaScript đang chờ không tự kết thúc khi cửa sổ bị huỷ, nên tự đặt hạn và thôi chờ khi dừng / đóng cửa sổ.
       const result = await Promise.race([
-        wc.mainFrame.executeJavaScript(listingReviewScript(site, listingId)).catch(() => null) as Promise<ListingReviewRead | null>,
+        wc.mainFrame.executeJavaScript(script).catch(() => null) as Promise<T | null>,
         new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), SCRIPT_TIMEOUT_MS) }),
         aborted, closed
       ]).finally(() => clearTimeout(timer))
@@ -211,7 +216,8 @@ export function openListingReviewPage(partition: string, site: ListingSite, opti
     return last
   }
   return {
-    read: run,
+    read: (listingId, signal) => run<ListingReviewRead>(listingReviewScript(site, listingId))(signal),
+    checkLogin: signal => run<ListingLoginRead>(listingLoginScript(site))(signal),
     close: () => {
       ses.removeListener('will-download', noDownload)
       if (!win.isDestroyed()) win.destroy()

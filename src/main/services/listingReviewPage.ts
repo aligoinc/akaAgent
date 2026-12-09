@@ -155,3 +155,62 @@ const LISTING_REVIEW_FN = String.raw`async (site, id) => {
 
   return { error: 'Chưa đọc được trạng thái tin của trang này' };
 }`
+
+/**
+ * Script kiểm tài khoản Website còn đăng nhập trang không (vòng kiểm đăng nhập, websiteLoginWatcher.ts). Chạy trong trang quản lý tin
+ * (LISTING_REVIEW_PAGE_URLS) bằng hồ sơ trình duyệt của tài khoản, cùng cách nhận biết đăng nhập với script đọc trạng thái ở trên, chỉ một lệnh đọc
+ * (không đọc danh sách tin). Trả { loggedIn: true } | { loginRequired: true } | { pending, challenge? } | { error }.
+ */
+export function listingLoginScript(site: string): string {
+  return `(${LISTING_LOGIN_FN})(${JSON.stringify(site)})`
+}
+
+const LISTING_LOGIN_FN = String.raw`async site => {
+  const cfFrame = Array.from(document.querySelectorAll('iframe[src]')).some(f => { try { return new URL(f.src, location.href).hostname === 'challenges.cloudflare.com' } catch (e) { return false } });
+  if (/Just a moment|Chờ một chút|Attention Required|Một chút thôi/i.test(document.title || '') || cfFrame
+    || document.querySelector('#challenge-form, [name="cf-turnstile-response"]')) return { pending: true, challenge: true };
+  if (!/^https?:$/.test(location.protocol) || document.readyState === 'loading' || !document.body) return { pending: true };
+  const loginPage = () => !!document.querySelector('input[type="password"]') || /dang-nhap|login|signin/i.test(location.pathname);
+
+  if (site === 'batdongsan') {
+    const d = x => x.toISOString().slice(0, 10);
+    const body = { pageIndex: 1, pageSize: 1, textSearch: '', fromDate: d(new Date(Date.now() - 30 * 86400000)), toDate: d(new Date(Date.now() + 86400000)),
+      status: 0, productType: 0, vipTypes: '7', cateIds: '', cityCodes: '', listDistrictIds: [], isAddOn: false, sortDirection: 1, groupBy: 0, ListProjectIds: [],
+      SortBy: null, isListingV2: true };
+    const r = await fetch('https://api.batdongsan.com.vn/bff-seller/listing-search', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.status === 401 || r.status === 403 || (!r.ok && loginPage())) return { loginRequired: true };
+    return r.ok ? { loggedIn: true } : { error: 'Batdongsan trả lỗi HTTP ' + r.status };
+  }
+  if (site === 'nhatot') {
+    const m = document.cookie.match(/(?:^|; )privateToken=([^;]+)/);
+    if (!m) return { loginRequired: true };
+    const r = await fetch('https://gateway.chotot.com/v1/private/theia?limit=1', { headers: { Authorization: 'Bearer ' + decodeURIComponent(m[1]), 'ad-type': 'accepted' } });
+    if (r.status === 401 || r.status === 403) return { loginRequired: true };
+    return r.ok ? { loggedIn: true } : { error: 'Nhà Tốt trả lỗi HTTP ' + r.status };
+  }
+  if (site === 'muaban') {
+    let token = '';
+    try { token = localStorage.getItem('token') || ''; } catch (e) { token = ''; }
+    try { const p = JSON.parse(token); if (typeof p === 'string') token = p; } catch (e) { /* chuỗi thường */ }
+    if (!token) return { loginRequired: true };
+    const r = await fetch('/listing/v1/classifieds/my-classifieds?limit=1', { headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 401 || r.status === 403) return { loginRequired: true };
+    return r.ok ? { loggedIn: true } : { error: 'Mua Bán trả lỗi HTTP ' + r.status };
+  }
+  if (site === 'cafeland') {
+    if (loginPage()) return { loginRequired: true };
+    return /\/tai-khoan\//.test(location.pathname) ? { loggedIn: true } : { error: 'Cafeland không mở được trang tài khoản' };
+  }
+  if (site === 'guland') {
+    if (/\/tin-da-dang-\d+/.test(document.documentElement.innerHTML)) return { loggedIn: true };
+    return loginPage() || !document.querySelector('a[href*="dang-xuat"], a[href*="logout"]') ? { loginRequired: true } : { error: 'Không thấy link Tin đã đăng của Guland' };
+  }
+  if (site === 'alonhadat') {
+    if (/forbidden|dang-nhap|login/i.test(location.pathname)) return { loginRequired: true };
+    const r = await fetch('/handler/Handler.ashx?command=10', { method: 'POST', credentials: 'include' });
+    if (!r.ok) return { error: 'Alonhadat trả lỗi HTTP ' + r.status };
+    return (await r.text()).trim() === '1' ? { loggedIn: true } : { loginRequired: true };
+  }
+  return { error: 'Chưa kiểm được đăng nhập của trang này' };
+}`
+

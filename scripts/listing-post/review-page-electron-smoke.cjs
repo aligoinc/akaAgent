@@ -57,6 +57,16 @@ async function main() {
     assert.deepEqual(result('aloForbidden'), { loginRequired: true })
     assert.deepEqual(result('aloLogin'), { loginRequired: true })
   })
+  check('kiểm đăng nhập: Cafeland / Guland / Alonhadat đã đăng nhập, trang đăng nhập / forbidden / lệnh 10 trả 0 là chưa, Cloudflare chưa kết luận', () => {
+    assert.deepEqual(result('loginCfOk'), { loggedIn: true })
+    assert.deepEqual(result('loginCfNo'), { loginRequired: true })
+    assert.deepEqual(result('loginGlOk'), { loggedIn: true })
+    assert.deepEqual(result('loginGlNo'), { loginRequired: true })
+    assert.deepEqual(result('loginAloOk'), { loggedIn: true })
+    assert.deepEqual(result('loginAloForbidden'), { loginRequired: true })
+    assert.deepEqual(result('loginAloNo'), { loginRequired: true })
+    assert.deepEqual(result('loginChallenge'), { pending: true, challenge: true })
+  })
   check('cloudflare: chờ tới hết hạn, trả "đang đòi xác minh"', () => {
     assert.deepEqual(result('challenge'), { pending: true, challenge: true })
     assert.ok(res.challenge.ms >= 3_500 && res.challenge.ms < 9_000, String(res.challenge.ms))

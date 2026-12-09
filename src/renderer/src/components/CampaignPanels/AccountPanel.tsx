@@ -26,6 +26,7 @@ import { useUiStore } from '../../stores/uiStore'
 import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlements'
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
 import { LISTING_SITE_LABELS, LISTING_SITES_READY, isListingSite, type ListingSite } from '../../../../shared/listingPost'
+import { websiteLoginCheckText } from '../../../../shared/listingPostReview'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
 import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
@@ -882,6 +883,10 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   }
 
   const handleCheckLogin = async (account: AutoAccount) => {
+    if (account.flatformType === 'web') {
+      await handleCheckWebsiteLogin(account)
+      return
+    }
     if (!window.electronAPI?.checkFacebookLogin) {
       useUiStore.getState().showAlert('Tính năng này cần Electron API', 'error')
       return
@@ -894,6 +899,23 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       } else {
         useUiStore.getState().showAlert(`❌ ${account.name}: ${result.reason || 'Chưa đăng nhập'}`, 'error')
       }
+    } catch (err: any) {
+      useUiStore.getState().showAlert(`Lỗi kiểm tra: ${err.message}`, 'error')
+    }
+  }
+
+  // Tài khoản Website đăng tin BĐS: kiểm ngay còn đăng nhập trang không (cửa sổ ẩn, chỉ đọc), cập nhật trạng thái theo kết quả.
+  const handleCheckWebsiteLogin = async (account: AutoAccount) => {
+    if (!window.electronAPI?.checkWebsiteLogin) {
+      useUiStore.getState().showAlert('Tính năng này cần Electron API', 'error')
+      return
+    }
+    try {
+      const { result, site } = await window.electronAPI.checkWebsiteLogin(account.id)
+      await loadAccounts()
+      const name = site && isListingSite(site) ? LISTING_SITE_LABELS[site] : 'trang'
+      if (result === 'logged_in') useUiStore.getState().showAlert(websiteLoginCheckText(account.name, name, 'logged_in'), 'success')
+      else useUiStore.getState().showAlert(websiteLoginCheckText(account.name, name, result), 'error')
     } catch (err: any) {
       useUiStore.getState().showAlert(`Lỗi kiểm tra: ${err.message}`, 'error')
     }

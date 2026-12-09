@@ -172,3 +172,19 @@ Từ 5 tin lấy được ở lượt chạy thật (mục 6), tin bị bỏ kh�
   bộ chạy 138, logic 246, hai typecheck, build. Mô hình thật (Sonnet 5.5 qua pg_net, lời dặn mới trong repo, 6 tin mẫu × 2 lần): đọc đúng diện tích
   đất, năm xây, số năm đã xây, "tối thiểu 1 năm" = 12 tháng, "tối đa 2 người"; tin không ghi thì không thêm.
 
+
+## 8. Kiểm đăng nhập tài khoản Website (anh: "Làm phương án", 09/12/2026)
+
+Trước đây tài khoản Website lúc tạo luôn ghi "đã đăng nhập" và không ai kiểm lại, nên khách chỉ biết bị đăng xuất khi chiến dịch báo WP01.
+
+- [websiteLoginWatcher.ts](../src/main/services/websiteLoginWatcher.ts), nối ở `listingReviewHost.ts` (`createDesktopWebsiteLoginWatcher`), bật cùng điều kiện với theo dõi duyệt tin (`webPostEnabled`). Chỉ kiểm tài khoản Website có `web_site`, đang bật, không đang chạy chiến dịch.
+- Mỗi lần kiểm mở trang quản lý tin của trang trong cửa sổ ẩn bằng hồ sơ trình duyệt của tài khoản (áp proxy trước), chạy script chỉ đọc `listingLoginScript` ([listingReviewPage.ts](../src/main/services/listingReviewPage.ts)), không bấm gì, không đụng tab Trình duyệt của khách. Cách nhận biết đăng nhập giống script đọc trạng thái duyệt: Batdongsan API `listing-search`, Nhà Tốt cookie `privateToken` + API `theia`, Mua Bán `localStorage.token` + API `my-classifieds`, Cafeland trang tài khoản, Guland link "Tin đã đăng", Alonhadat lệnh 10.
+- Nhịp: kiểm lần đầu 1 phút sau khi đăng nhập app; tài khoản đã đăng nhập 30 phút một lần, chưa đăng nhập 5 phút một lần; tối đa 3 tài khoản mỗi lượt. Hạ "chưa đăng nhập" chỉ khi hai lần liền (cách 1 phút) thấy trang đòi đăng nhập; trang đòi xác minh (Cloudflare), chưa tải xong, lỗi mạng thì không đổi. Thấy đã đăng nhập thì nâng lại ngay.
+- Gọi DB: `listAccounts` khi có tài khoản tới hạn, chậm nhất 5 phút một lần; `updateAccount` khi trạng thái đổi (ghi nhật ký tài khoản; trigger DB có sẵn gửi thông báo "tài khoản bị đăng xuất" cho khách bật loại đó và tin nhắc A2 của Trợ lý aka khi tài khoản đang giữ chiến dịch). Bộ lập lịch đã bỏ qua tài khoản chưa đăng nhập, khách đăng nhập lại thì chiến dịch chạy tiếp ở lần kiểm sau.
+- Menu chuột phải tài khoản Website có "Kiểm tra đăng nhập" (IPC `account:check-website-login`, kiểm ngay một lần, đổi trạng thái theo kết quả). 4 câu báo anh duyệt nguyên văn 09/12/2026 (`websiteLoginCheckText` ở `src/shared/listingPostReview.ts`):
+  - `✅ {tài khoản}: Đã đăng nhập {trang}`
+  - `❌ {tài khoản}: Chưa đăng nhập {trang}. Mở tab Trình duyệt của tài khoản, đăng nhập {trang} rồi kiểm tra lại.`
+  - `❌ {tài khoản}: {trang} đang đòi xác minh. Mở tab Trình duyệt của tài khoản để xác minh rồi kiểm tra lại.`
+  - `❌ {tài khoản}: Chưa kiểm tra được đăng nhập {trang}. Vui lòng thử lại sau.`
+- Kiểm: `node scripts/listing-post/website-login-smoke.cjs` (15: chọn tài khoản, nhịp, hai lần liền mới hạ, bấm kiểm ngay, script Batdongsan / Nhà Tốt / Mua Bán với API giả), `node scripts/listing-post/review-page-electron-smoke.cjs` (thêm ca kiểm đăng nhập Cafeland / Guland / Alonhadat / Cloudflare trên trang giả). Trang thật 09/12: hồ sơ trống ra "chưa đăng nhập" cả 6 trang (1–6 giây); 6 tài khoản thử của anh qua app dev ra "đã đăng nhập" (1,4–3 giây), không ghi gì; bấm "Kiểm tra đăng nhập" trên giao diện ra đúng câu 1; ghi "chưa đăng nhập" bằng vai trò Desktop thử trong giao dịch tự huỷ (DB nhận).
+- Chưa làm: thông báo Web hiện nguồn là "web" (chữ thường) vì `PLATFORM_LABELS` của `apps/api/src/modules/notifications/notifications.render.ts` (akaAgentWebApp) chưa có `web`.

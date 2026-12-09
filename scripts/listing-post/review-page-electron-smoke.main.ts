@@ -103,6 +103,27 @@ async function main(): Promise<Record<string, unknown>> {
   alo.login = false
   await read('aloLogin', 'alonhadat', `${base}/quan-ly-ca-nhan.html`, '19272090')
   alo.login = true
+  // Kiểm đăng nhập (vòng kiểm đăng nhập tài khoản Website, listingLoginScript) trên cùng trang giả.
+  const login = async (key: string, site: 'cafeland' | 'guland' | 'batdongsan' | 'alonhadat', url: string, pageTimeoutMs = 20_000) => {
+    const page = openListingReviewPage(partition, site, { url, pageTimeoutMs })
+    try {
+      out[key] = { result: await page.checkLogin(new AbortController().signal) }
+    } catch (error) {
+      out[key] = { error: error instanceof Error ? error.message : String(error) }
+    } finally {
+      page.close()
+    }
+  }
+  await login('loginCfOk', 'cafeland', `${base}/tai-khoan/tin-dang.html`)
+  await login('loginCfNo', 'cafeland', `${base}/cafeland/dang-nhap`)
+  await login('loginGlOk', 'guland', `${base}/guland`)
+  await login('loginGlNo', 'guland', `${base}/guland-logout`)
+  await login('loginAloOk', 'alonhadat', `${base}/quan-ly-ca-nhan.html`)
+  await login('loginAloForbidden', 'alonhadat', `${base}/forbidden.aspx`)
+  alo.login = false
+  await login('loginAloNo', 'alonhadat', `${base}/quan-ly-ca-nhan.html`)
+  alo.login = true
+  await login('loginChallenge', 'batdongsan', `${base}/cf`, 4_000)
   await read('challenge', 'batdongsan', `${base}/cf`, '1', 4_000)
   await read('hang', 'cafeland', `${base}/hang`, '1', 4_000)
   await read('refused', 'cafeland', 'http://127.0.0.1:9/', '1', 10_000)

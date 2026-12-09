@@ -5,13 +5,14 @@
  */
 import type { BrowserWindow } from 'electron'
 import { getCurrentUser } from '../data/currentUser'
-import { getAccount } from '../data/repositories/accountRepository'
+import { getAccount, listAccounts, updateAccount } from '../data/repositories/accountRepository'
 import { appendCampaignLog } from '../data/repositories/campaignRepository'
 import { ListingPostError, dueListingReviews, saveListingReview } from '../data/repositories/listingPostRepository'
 import { formatCampaignLogMessage } from '../../shared/campaignLogFormat'
 import { IPC_EVENTS } from '../../shared/types'
 import { ListingReviewWatcher, openListingReviewPage } from './listingReviewWatcher'
 import type { ProxyRuntimeService } from './proxyRuntimeService'
+import { WebsiteLoginWatcher } from './websiteLoginWatcher'
 
 export function createDesktopListingReviewWatcher(mainWindow: BrowserWindow, options: {
   proxyRuntime: ProxyRuntimeService
@@ -39,5 +40,31 @@ export function createDesktopListingReviewWatcher(mainWindow: BrowserWindow, opt
       return openListingReviewPage(options.proxyRuntime.getAccountPartition(account.id), site)
     },
     isFatal: error => error instanceof ListingPostError && (error.code === 'not_installed' || error.code === 'not_enabled' || error.code === 'no_session')
+  })
+}
+
+/**
+ * Kiểm đăng nhập định kỳ của tài khoản Website đăng tin (websiteLoginWatcher.ts). Bật cùng điều kiện với theo dõi duyệt tin; đổi trạng thái đăng nhập
+ * qua updateAccount (ghi nhật ký tài khoản) rồi báo giao diện tải lại danh sách tài khoản.
+ */
+export function createDesktopWebsiteLoginWatcher(mainWindow: BrowserWindow, options: {
+  proxyRuntime: ProxyRuntimeService
+  canStartWork: () => boolean
+}): WebsiteLoginWatcher {
+  return new WebsiteLoginWatcher({
+    enabled: () => getCurrentUser()?.webPostEnabled === true,
+    canStartWork: options.canStartWork,
+    listAccounts: () => listAccounts(),
+    openPage: async (account, site, signal) => {
+      await options.proxyRuntime.prepareAccountSession(account, { reuseApplied: true })
+      signal.throwIfAborted()
+      return openListingReviewPage(options.proxyRuntime.getAccountPartition(account.id), site)
+    },
+    setLoginStatus: async (account, status) => {
+      await updateAccount(account.id, { loginStatus: status })
+      console.log(`[WebsiteLogin] Account ${account.id}: ${account.loginStatus} -> ${status}`)
+      if (mainWindow.isDestroyed()) return
+      try { mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED) } catch { /* cửa sổ đã đóng */ }
+    }
   })
 }

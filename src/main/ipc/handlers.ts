@@ -24,7 +24,7 @@ import { registerFacebookLoginHandlers } from './handlers/facebookLoginHandlers'
 import { ZaloRuntimeService } from '../services/zaloRuntimeService'
 import { ZaloRealtimeGroupCampaignManager } from '../services/zaloRealtimeGroupCampaignManager'
 import { createDesktopEventBot } from '../services/eventBotHost'
-import { createDesktopListingReviewWatcher } from '../services/listingReviewHost'
+import { createDesktopListingReviewWatcher, createDesktopWebsiteLoginWatcher } from '../services/listingReviewHost'
 import { createDesktopListingSourceWatcher } from '../services/listingSourceHost'
 import type { EventBotRuntime } from '../services/eventBotRuntime'
 import { EmailRuntimeService } from '../services/emailRuntimeService'
@@ -453,6 +453,13 @@ export function registerIpcHandlers(
   const keywordBot = registerKeywordBotHandlers(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
   // Đăng tin BĐS: đọc lại trạng thái duyệt của tin đã đăng theo lịch của DB (chỉ khi tổ chức bật đăng tin).
   const listingReview = createDesktopListingReviewWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  // Đăng tin BĐS: kiểm định kỳ tài khoản Website còn đăng nhập trang không (cửa sổ ẩn, chỉ đọc).
+  const websiteLogin = createDesktopWebsiteLoginWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  ipcMain.handle(IPC_EVENTS.ACCOUNT_CHECK_WEBSITE_LOGIN, async (_, accountId: number) => {
+    const account = await supabase.getAccount(Number(accountId))
+    if (!account) return { result: 'unknown', site: null }
+    return websiteLogin.checkNow(account)
+  })
   // Đăng tin BĐS, Copy từ nguồn: lấy tin của nguồn theo giờ khách chọn (chỉ khi tổ chức bật đăng tin).
   const listingSource = createDesktopListingSourceWatcher({ canStartWork: () => sleepGuard.canStartWork() })
 
@@ -900,6 +907,7 @@ export function registerIpcHandlers(
       await keywordBot.runtime.stop()
       listingReview.stop()
       listingSource.stop()
+      websiteLogin.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
@@ -1030,6 +1038,7 @@ export function registerIpcHandlers(
         keywordBot.sync()
         listingReview.sync()
         listingSource.sync()
+        websiteLogin.sync()
         notifyRendererUserUpdated(updatedUser)
       } else {
         setCurrentUser(updatedUser)
@@ -1390,6 +1399,7 @@ export function registerIpcHandlers(
         await keywordBot.runtime.stop()
         listingReview.stop()
         listingSource.stop()
+        websiteLogin.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop()
@@ -1521,6 +1531,7 @@ export function registerIpcHandlers(
         keywordBot.sync()
         listingReview.sync()
         listingSource.sync()
+        websiteLogin.sync()
         facebookLogin.startSession()
         void refreshSleepGuardSwitch()
         campaignScheduler.start({ initialDelayMs: CAMPAIGN_SCHEDULER_START_DELAY_MS })
@@ -1538,6 +1549,7 @@ export function registerIpcHandlers(
         await keywordBot.runtime.stop()
         listingReview.stop()
         listingSource.stop()
+        websiteLogin.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop().catch(() => {})
@@ -1582,6 +1594,7 @@ export function registerIpcHandlers(
       await keywordBot.runtime.stop()
       listingReview.stop()
       listingSource.stop()
+      websiteLogin.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
