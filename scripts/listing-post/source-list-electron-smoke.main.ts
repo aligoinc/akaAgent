@@ -34,6 +34,10 @@ const PAGES: Record<string, () => string> = {
     { url: '/bat-dong-san/ban-nha/ban-nha-quan-7-id71347129', created_at: '2026-12-09T02:00:00Z', publish_at: '2026-12-09T03:00:00Z' },
     { url: 'https://muaban.net/bat-dong-san/ban-dat/ban-dat-id71347130', publish_at: '2026-12-01T03:00:00Z' }
   ] } } })),
+  // Mua Bán: trang cá nhân có mã số (như trang thật 09/12/2026): dữ liệu Next.js chỉ có chuyên mục đầu (ở đây "Đối tác"), tin BĐS hỏi API của trang.
+  'muaban.net/trang-ca-nhan/1472135': () => page('<div>Khung</div>' + next({ props: { pageProps: { classifieds: [
+    { url: '/doi-tac/thong-bao-nhan-tin-ha-noi/thu-moi-thau-id71424358', publish_at: '2026-12-09T00:00:02+07:00' }
+  ] } } })),
   // Alonhadat: trang danh sách, chữ ngày "Hôm nay".
   'alonhadat.com.vn/nha-dat/can-ban/nha-dat/ho-chi-minh.html': () => page(`<div class="content-items">
     <div class="content-item"><a href="/gan-cv-hoang-van-thu-4-tang-19265119.html">Gần CV Hoàng Văn Thụ</a><time>Hôm nay</time></div>
@@ -68,6 +72,27 @@ function handle(partition: string) {
       ] } : { ads: [] }
       return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } })
     }
+    if (url.hostname === 'muaban.net' && url.pathname === '/listing/v1/classifieds/agent-listing') {
+      apiHits.push({ url: url.href, origin: request.headers.get('origin') || '', cookie: request.headers.get('cookie') || '' })
+      const offset = Number(url.searchParams.get('offset') || 0)
+      const ok = url.searchParams.get('user_id') === '1472135' && url.searchParams.get('category_id') === '33'
+      const items = !ok ? [] : offset === 0
+        ? Array.from({ length: 20 }, (_, i) => ({ url: `/bat-dong-san/ban-nha/nha-${i}-id${71413700 + i}`, created_at: null, publish_at: `2026-12-09T${String(18 - Math.floor(i / 2)).padStart(2, '0')}:00:00+07:00` }))
+        : offset === 20 ? [{ url: '/bat-dong-san/ban-dat/dat-id71413800', publish_at: '2026-12-01T08:00:00+07:00' }, { url: '/viec-lam/x/y-id71413801', publish_at: '2026-12-01T08:00:00+07:00' }] : []
+      return new Response(JSON.stringify({ total: ok ? 22 : 0, items }), { headers: { 'content-type': 'application/json' } })
+    }
+    // Cloudflare: lần đầu trả 403 kèm trang xác minh, trang tự tải lại sau 1,5 giây và qua (như Batdongsan thật 09/12/2026).
+    if (url.hostname + url.pathname === 'batdongsan.com.vn/nha-moi-gioi/cf-403-pb2') {
+      if (url.searchParams.get('cf') !== 'ok') {
+        return new Response(`<!doctype html><html><head><title>Just a moment...</title></head><body><div id="challenge-form">Đang kiểm tra</div>
+          <script>setTimeout(() => location.replace(location.pathname + '?cf=ok'), 1500)</script></body></html>`, { status: 403, headers: { 'content-type': 'text/html; charset=utf-8' } })
+      }
+      return new Response(page('<div><a href="/ban-nha-pr45670009">Nhà</a><span>Đăng hôm nay</span></div>'), { headers: { 'content-type': 'text/html; charset=utf-8' } })
+    }
+    // Trang 403 thật (không phải bước xác minh): báo lỗi.
+    if (url.hostname + url.pathname === 'guland.vn/moi-gioi/cam-57') {
+      return new Response(page('<main>Bạn không có quyền xem trang này.</main>'), { status: 403, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    }
     const make = PAGES[url.hostname + url.pathname]
     if (!make) return new Response(null, { status: 204 })
     return new Response(make(), { headers: { 'content-type': 'text/html; charset=utf-8' } })
@@ -98,12 +123,15 @@ app.whenReady().then(async () => {
     out.nhatotUser = await run('https://www.chotot.com/user/abc123')
     out.nhatotSearch = await run('https://www.nhatot.com/mua-ban-nha-dat-quan-7')
     out.muaban = await run('https://muaban.net/trang-ca-nhan/nguoi-ban-a')
+    out.muabanUser = await run('https://muaban.net/trang-ca-nhan/1472135#cat_id=634')
     out.alonhadat = await run('https://alonhadat.com.vn/nha-dat/can-ban/nha-dat/ho-chi-minh.html')
     out.cafeland = await run('https://nhadat.cafeland.vn/moi-gioi/nguyen-van-b-123/')
     out.guland = await run('https://guland.vn/moi-gioi/nguyen-van-c-55')
     out.late = await run('https://batdongsan.com.vn/nha-moi-gioi/ve-muon-pb999')
     out.empty = await run('https://guland.vn/moi-gioi/trong-56')
     out.challenge = await run('https://batdongsan.com.vn/nha-moi-gioi/cloudflare-pb1', { pageTimeoutMs: 3000 })
+    out.cf403 = await run('https://batdongsan.com.vn/nha-moi-gioi/cf-403-pb2')
+    out.forbidden = await run('https://guland.vn/moi-gioi/cam-57')
     out.facebook = await run('https://www.facebook.com/groups/1')
     out.aborted = await run('https://batdongsan.com.vn/nha-moi-gioi/cloudflare-pb1', { abortAfterMs: 1200, pageTimeoutMs: 20_000 })
     out.apiHits = apiHits

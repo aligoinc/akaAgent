@@ -44,7 +44,7 @@ async function main() {
     ]
     for (const [url, key] of cases) assert.equal(M.listingSourceItemOf(url)?.key, key, url)
     for (const url of ['https://batdongsan.com.vn/nha-moi-gioi/a-pb123', 'https://guland.vn/moi-gioi/a-55', 'https://www.chotot.com/user/abc',
-      'https://muaban.net/trang-ca-nhan/a', 'https://cafeland.vn/tin-tuc/abc-3199196.html', 'https://example.vn/x-pr45678901']) {
+      'https://muaban.net/trang-ca-nhan/a', 'https://muaban.net/viec-lam/tuyen-ke-toan-id71413801', 'https://cafeland.vn/tin-tuc/abc-3199196.html', 'https://example.vn/x-pr45678901']) {
       assert.equal(M.listingSourceItemOf(url), null, url)
     }
   })

@@ -79,11 +79,50 @@ bắt buộc của trang đích; không có ô xác nhận); một nguồn một
 - **Giao diện**: nút "Đăng tin BĐS" chọn Nhập tin / Copy từ nguồn ([ListingEntryMenu.tsx](../src/renderer/src/components/ListingPost/ListingEntryMenu.tsx));
   form [ListingSourceFormModal.tsx](../src/renderer/src/components/ListingPost/ListingSourceFormModal.tsx) (tạo, xem / đổi cài đặt, tạm dừng, lấy tin ngay,
   tin chờ duyệt: Xem / Duyệt / Bỏ / Duyệt tất cả); mở / sửa / nhân bản chiến dịch nguồn ở danh sách chiến dịch thì vào form này.
-- **Kiểm** (đều đạt 09/12): `node scripts/listing-post/source-logic-smoke.cjs` (11), `node scripts/listing-post/source-list-electron-smoke.cjs` (12, trang giả
-  6 trang trong Electron), `node scripts/listing-post/source-service-smoke.cjs` (11, mã thật của dịch vụ, giả trang / AI / DB theo luật V748),
+- **Kiểm** (đều đạt 09/12, sau chạy thật): `node scripts/listing-post/source-logic-smoke.cjs` (11), `node scripts/listing-post/source-list-electron-smoke.cjs` (15, trang giả
+  6 trang trong Electron), `node scripts/listing-post/source-service-smoke.cjs` (13, mã thật của dịch vụ, giả trang / AI / DB theo luật V748),
   `node scripts/listing-post/runner-smoke.cjs` (138, có 2 ca chế độ nguồn), `node scripts/listing-post/run-source-form-ui-smoke.cjs` (4 ca giao diện),
-  hai typecheck, `electron-vite build`; bài cũ đạt lại (form nhập tin 11, logic 246, link reader 17, theo dõi duyệt 16).
-- **Chưa làm**: apply V748; chạy với trang nguồn thật và tài khoản thật; build Desktop.
+  hai typecheck, `electron-vite build`; bài cũ đạt lại (form nhập tin 11, logic 246, link reader 18, theo dõi duyệt 16, sửa tin 15, V748 trên PostgreSQL 62).
+- **V748 đã apply akachat 19:38:48 VN 09/12/2026** theo yêu cầu ("tự test thật đi, dừng ở bước click đăng là được"; sổ `20261209123848`, md5 sổ = file
+  `5a7db663…`, không apply lại; biên nhận `migrations/snapshots/listing-post-v748/apply-receipt.json`).
+- **Chưa làm**: build Desktop; câu cho khách đã sửa theo "tin mới" (mục 5) chờ anh duyệt lại; hiện lý do từng trang của tin bị bỏ qua (mục 6).
+
+## 6. Chạy thật bằng app dev, dừng trước nút đăng (09/12/2026, 19:40–20:10 VN)
+
+App dev với `AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1`, nhân viên 4, tài khoản Website thử của 6 trang; nguồn là trang công khai của người đăng khác
+(không ghi link ở đây). Không tin nào được gửi.
+
+| Nguồn | Đọc được | Kết quả |
+|---|---|---|
+| Trang cá nhân Nhà Tốt (1 tin) | 1 tin | Chờ duyệt → duyệt → Nhà Tốt, Alonhadat điền xong form, dừng trước nút đăng; Batdongsan dừng ở bước phí 68.250 đ (WP03, tài khoản thử hết tin miễn phí); Cafeland bỏ (thiếu phường theo địa chỉ mới), Guland bỏ (thiếu "Thời gian đã xây"). Lượt thứ hai không lấy lại tin cũ. |
+| Trang cá nhân Mua Bán (49 tin BĐS, chế độ Tự đăng) | 49 tin | Lấy 2 tin vào hàng đăng ngay, bỏ 2 tin thiếu thông tin cho mọi trang (có lý do từng trang); Nhà Tốt, Cafeland điền xong form, dừng trước nút đăng. |
+| Trang thành viên Cafeland | 24 tin | Kiểm nguồn: tin mẫu đủ cho Cafeland, thiếu cho trang khác (giá thoả thuận, địa chỉ mới). |
+| Trang môi giới Guland (`/tin-da-dang-<mã>/mua-ban-bat-dong-san`) | 45 tin | Kiểm nguồn: tin mẫu tự mâu thuẫn giá ("1,35 tỷ" / "1 tỷ 1") nên AI để trống giá; ảnh duy nhất là ảnh sổ nên bỏ. Đúng. |
+| Trang môi giới Batdongsan (`/<tên>-ib<mã>`) | 10 tin | Kiểm nguồn (sau bản sửa 3): tin mẫu đủ cho Nhà Tốt, Batdongsan. |
+
+Lỗi tìm ra và sửa (bài kiểm cập nhật theo từng lỗi):
+
+1. Nhà Tốt ghi cả `size` (diện tích đất = ngang × dài) lẫn `living_size` cùng nhãn "Diện tích sử dụng": AI gặp hai số cùng tên, bỏ trống diện tích,
+   tin bị báo thiếu diện tích ở cả 5 trang. Bộ đọc tin (`listingLinkPage.ts`) gọi `size` là "Diện tích đất" khi có cả hai. Dùng chung cho đọc link ở
+   form nhập tin.
+2. Trang cá nhân Mua Bán chỉ đưa sẵn tin của chuyên mục đầu (trang thật: "Đối tác", 3 tin), tin BĐS chỉ tải khi bấm thẻ "Bất động sản": bộ đọc nguồn
+   hỏi API của trang `listing/v1/classifieds/agent-listing?user_id=…&category_id=33` (20 tin mỗi lượt, tối đa 3 lượt); mẫu link tin Mua Bán chỉ nhận
+   `/bat-dong-san/…` (trước nhận cả tin việc làm, xe…).
+3. Batdongsan: bước xác minh Cloudflare trả mã 403 rồi tự chuyển sang trang thật, mà bộ đọc báo "Trang báo lỗi 403" ngay; nay chưa xét mã lỗi khi
+   trang còn đang tải / đang xác minh. Copy từ nguồn mở trang nguồn và từng tin bằng hồ sơ tài khoản Website của đúng trang nguồn (nếu khách chọn tài
+   khoản đó để đăng), như đọc link ở form.
+4. Tự đăng: tin mới vào thì bật lại mọi chiến dịch đang tạm dừng, kể cả chiến dịch dừng vì lỗi cần khách sửa (chạy thử: WP06) hoặc khách tự tạm
+   dừng; chiến dịch chạy lại tin lỗi rồi dừng, tin mới không tới lượt. Nay chỉ bật chiến dịch tạm dừng với ghi chú "Chờ tin lấy từ nguồn." (lúc lưu
+   nguồn); chiến dịch khác giữ nguyên, tin mới nằm chờ tới khi khách bấm Tiếp tục. Duyệt tin cũng theo luật này.
+5. Khách xoá hết chiến dịch của nguồn thì nguồn vẫn lấy tin mỗi ngày (đọc trang, gọi AI, tải ảnh) mà không đăng đi đâu: lượt lấy tin thấy nhóm không
+   còn chiến dịch thì tắt nguồn.
+
+Còn lại (chưa sửa, chờ anh):
+
+- Tin bị bỏ qua chỉ hiện "Tin thiếu thông tin cho mọi trang đã chọn." trong form nguồn; lý do từng trang (đã lưu ở `siteIssues`) chưa hiện.
+- Chạy thử để lại tin nháp trên tài khoản thử: Cafeland tự lưu nháp từ bước 1 (tài khoản thử đang có 73 nháp, 1 từ lượt này, còn lại từ các lượt
+  chạy thử đợt 3), Batdongsan lưu nháp khi bấm Tiếp tục (có nháp từ lượt này). Chưa xoá.
+- Dữ liệu thử đã dọn trong app: 2 nguồn tắt, 8 chiến dịch xoá mềm; tin gốc 144–146 và ảnh đã tải lên kho giữ nguyên.
 - **Giới hạn đã biết**: Mua Bán (bán nhà) đòi "Diện tích đất" và Guland (nhà riêng) đòi "Thời gian đã xây" nhập riêng cho trang, tin nguồn không có
   hai ô này nên các tin đó không đăng lên hai trang này (ghi lý do ở tin). Lần lấy đầu với trang nhiều tin: tin cũ có sẵn cũng được lấy dần (theo số
   tin mỗi ngày). Tin không đọc được (mạng, AI lỗi) không ghi sổ, lượt sau thử lại.

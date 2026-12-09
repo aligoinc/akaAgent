@@ -1,7 +1,7 @@
 /**
  * Form "Copy từ nguồn" (Đăng tin BĐS đợt 4, docs/BDS_LISTING_POST_DOT4.md): khách dán link trang cá nhân / danh sách tin của mình, chọn tài khoản
- * đăng, cách lấy, giới hạn và giờ lấy tin. Lưu = một nguồn + mỗi tài khoản một chiến dịch web_post_<trang>; bộ hẹn giờ trong main lấy tin đăng
- * hôm nay chưa lấy (listingSourceService). Mở chiến dịch đã lưu: xem nguồn, đổi giới hạn / giờ / cách lấy, tạm dừng, lấy tin ngay, duyệt tin.
+ * đăng, cách lấy, giới hạn và giờ lấy tin. Lưu = một nguồn + mỗi tài khoản một chiến dịch web_post_<trang>; bộ hẹn giờ trong main lấy các tin
+ * chưa lấy, mới nhất trước (listingSourceService). Mở chiến dịch đã lưu: xem nguồn, đổi giới hạn / giờ / cách lấy, tạm dừng, lấy tin ngay, duyệt tin.
  * Form chỉ chặn luật biết sẵn (link, số, giờ, cài đặt đăng); "Kiểm nguồn" chỉ báo kết quả, không chặn lưu.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -151,7 +151,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
     siteSettings: Object.fromEntries(listingSourceTargetSites(value.targets).filter(site => specs[site]).map(site => [site, value.siteSettings[site] ?? defaultListingSiteSettings(specs[site]!)])),
   }), [specs])
 
-  // Lỗi chặn lưu: luật biết sẵn (link, tài khoản, số, giờ, xác nhận, cài đặt đăng bắt buộc của trang đích).
+  // Lỗi chặn lưu: luật biết sẵn (link, tài khoản, số, giờ, cài đặt đăng bắt buộc của trang đích).
   const blockers = useMemo(() => {
     const normalized = normalizeListingSourceSettings(settingsFor(form))
     const reasons = normalized.ok ? [] : [...normalized.reasons]

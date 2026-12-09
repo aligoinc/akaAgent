@@ -200,6 +200,7 @@ export interface GroupCampaignRow {
   account_id: number
   action_id: string
   status: string
+  note: string | null
   schedule: string | null
   extra_settings: Record<string, unknown> | null
 }
@@ -209,7 +210,7 @@ export async function readGroupCampaigns(groupId: string): Promise<GroupCampaign
   const user = requireCurrentUser()
   const { data, error } = await getSupabaseClient()
     .from('auto_campaigns')
-    .select('id, account_id, action_id, status, schedule, extra_settings')
+    .select('id, account_id, action_id, status, note, schedule, extra_settings')
     .eq('staff_id', user.staffId)
     .eq('organization_id', user.organizationId)
     .eq('is_delete', false)

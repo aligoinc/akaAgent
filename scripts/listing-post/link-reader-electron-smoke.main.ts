@@ -41,6 +41,11 @@ const PAGES: Record<string, () => string> = {
       images: ['a.jpg', 'b.png', 'c.webp', 'html.jpg', 'huge.jpg', 'missing.jpg', 'g.jpg', 'h.jpg', 'i.jpg', 'j.jpg', 'k.jpg', 'l.jpg'].map(n => `https://cdn.chotot.com/plain/${n}`) },
     ad_params: { rooms: { label: 'Số phòng ngủ', value: '2 phòng' }, size: { label: 'Diện tích', value: '70 m²' }, address: { label: 'Địa chỉ', value: 'Sunrise City, Quận 7, Tp Hồ Chí Minh' } }
   } } } } })),
+  // Nhà Tốt, tin nhà: size (đất) và living_size cùng nhãn "Diện tích sử dụng" như trang thật 09/12/2026.
+  'www.nhatot.com/mua-ban-nha-dat-quan-go-vap-tp-ho-chi-minh/136296377.htm': () => page(next({ props: { initialState: { adView: { adInfo: {
+    ad: { type: 's', subject: 'Nhà 3 lầu hẻm xe hơi Gò Vấp', category_name: 'Nhà ở', price_string: '7,85 tỷ', body: 'Nhà 3 lầu, 6 phòng, hẻm xe hơi.', images: [] },
+    ad_params: { size: { label: 'Diện tích sử dụng', value: '50 m²' }, living_size: { label: 'Diện tích sử dụng', value: '210 m²' }, width: { label: 'Chiều ngang', value: '4,2 m' } }
+  } } } } })),
   // Mua Bán: dữ liệu tin Next.js, mô tả dạng HTML.
   'muaban.net/bat-dong-san/ban-nha-mat-tien-quan-7/ban-nha-mat-tien-khu-my-van-id71347129': () => page('<div>Khung trang</div>' + next({ props: { pageProps: { classified: {
     title: 'BÁN NHÀ MẶT TIỀN KHU MỸ VĂN', price_display: '52,2 tỷ', address: 'Phường Tân Phong, Quận 7, TP.HCM', merge_address: 'Phường Tân Hưng, TP.HCM',
@@ -134,6 +139,7 @@ app.whenReady().then(async () => {
     }
     out.batdongsan = await run('https://batdongsan.com.vn/ban-nha-rieng-duong-nguyen-thi-thap-pr45678901')
     out.nhatot = await run('https://www.nhatot.com/mua-ban-can-ho-chung-cu-quan-7-tp-ho-chi-minh/136285278.htm#px=SR-stickyad')
+    out.nhatotHouse = await run('https://www.nhatot.com/mua-ban-nha-dat-quan-go-vap-tp-ho-chi-minh/136296377.htm')
     out.muaban = await run('https://muaban.net/bat-dong-san/ban-nha-mat-tien-quan-7/ban-nha-mat-tien-khu-my-van-id71347129')
     out.alonhadat = await run('https://alonhadat.com.vn/gan-cv-hoang-van-thu-4-tang-19265119.html')
     out.cafeland = await run('https://nhadat.cafeland.vn/can-cuoi-cung-mat-tien-duong-le-trong-tan-47m-3199196.html')

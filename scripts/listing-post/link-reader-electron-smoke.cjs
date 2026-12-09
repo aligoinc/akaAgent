@@ -76,6 +76,10 @@ async function main() {
     assert.equal(r.skippedImages, 5, '3 ảnh hỏng + 2 ảnh quá 10')
     assert.ok(!hits('cdn.chotot.com').some(h => /\/(k|l)\.jpg$/.test(h.path)), 'không tải ảnh thứ 11, 12')
   })
+  check('nhatot tin nhà: size và living_size cùng nhãn thì size gọi là "Diện tích đất"', () => {
+    const r = good(res.nhatotHouse)
+    has(r.text, 'Diện tích đất: 50 m²', 'Diện tích sử dụng: 210 m²', 'Chiều ngang: 4,2 m')
+  })
   check('muaban: dữ liệu tin Next.js, mô tả HTML thành dòng, ảnh url / source_url', () => {
     const r = good(res.muaban)
     assert.equal(r.site, 'muaban')

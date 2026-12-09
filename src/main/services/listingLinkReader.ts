@@ -41,6 +41,8 @@ export interface ListingLinkReaderOptions {
   /** Bài kiểm: phiên riêng (máy chủ giả), bỏ bước tìm tài khoản. */
   partition?: string
   pageTimeoutMs?: number
+  /** Trang nguồn: tài khoản Website của trang đó (khách đã chọn làm tài khoản đăng), mở bằng hồ sơ đã qua Cloudflare. */
+  accountId?: number | null
 }
 
 // Gỡ bộ nghe huỷ khi hết giờ: một lượt Copy từ nguồn dùng chung một tín hiệu cho nhiều trang, mỗi trang chờ hàng chục lần.
@@ -113,8 +115,8 @@ async function downloadImages(ses: Session, urls: string[], referer: string, sig
 interface ReadOnlyPage {
   wc: Electron.WebContents
   ses: Session
-  /** Lỗi điều hướng đã thấy (trang lỗi, chuyển sang link không mở): ném ListingLinkError. */
-  check(): void
+  /** Lỗi điều hướng đã thấy (trang lỗi, chuyển sang link không mở): ném ListingLinkError. challenge: trang đang ở bước xác minh. */
+  check(challenge?: boolean): void
   close(): void
 }
 
@@ -148,10 +150,12 @@ function openReadOnlyPage(url: string, partition: string): ReadOnlyPage {
   wc.loadURL(url).catch(() => undefined)
   return {
     wc, ses,
-    check: () => {
+    // challenge: trang đang ở bước xác minh của Cloudflare. Bước này trả mã 403 / 503 rồi tự chuyển sang trang thật khi qua (Batdongsan, đọc
+    // 09/12/2026), nên chưa coi mã đó là lỗi.
+    check: (challenge = false) => {
       if (blocked) throw new ListingLinkError(blocked)
       if (failed) throw new ListingLinkError(`Không mở được link (${failed}).`)
-      if (status >= 400) throw new ListingLinkError(`Trang báo lỗi ${status} khi mở link.`)
+      if (status >= 400 && !challenge) throw new ListingLinkError(`Trang báo lỗi ${status} khi mở link.`)
     },
     close: () => {
       ses.removeListener('will-download', noDownload)
@@ -178,8 +182,9 @@ export async function readListingLink(request: ListingLinkReadRequest, signal: A
     let genericSince = 0
     while (Date.now() - started < timeout) {
       await delay(POLL_MS, signal)
-      page.check()
       const result = await wc.mainFrame.executeJavaScript(LISTING_LINK_PAGE_SCRIPT).catch(() => null) as PageRead | null
+      // Trang chưa đọc được (đang tải / đang xác minh): chưa xét mã lỗi, bước xác minh Cloudflare tự chuyển sang trang thật.
+      page.check(!result || !!result.pending || !!result.challenge)
       if (!result || result.pending) { challenge = !!result?.challenge; continue }
       // Trang của 6 trang mà đọc theo cách chung: chờ thêm một lúc (khối của tin có thể vẽ muộn) rồi mới nhận.
       if (result.generic && listingLinkSite(url) && Date.now() - (genericSince ||= Date.now()) < 6_000) { read = result; continue }
@@ -206,13 +211,14 @@ export interface ListingSourceListEntry { url: string; posted: string | number |
 
 /**
  * Copy từ nguồn: mở trang nguồn (trang cá nhân / trang danh sách tin), đọc link tin của 6 trang kèm chữ ngày đăng trên thẻ tin
- * (script ở listingSourcePage.ts). Mở bằng phiên tạm không cookie (trang công khai). Ném ListingLinkError khi không đọc được.
+ * (script ở listingSourcePage.ts). Mở bằng hồ sơ tài khoản Website của trang đó nếu có (options.accountId), không thì phiên tạm không cookie.
+ * Ném ListingLinkError khi không đọc được.
  */
 export async function readListingSourceList(url: string, signal: AbortSignal, options: ListingLinkReaderOptions = {}):
   Promise<{ site: ListingSite | null; entries: ListingSourceListEntry[] }> {
   const refusal = listingLinkRefusal(url)
   if (refusal) throw new ListingLinkError(refusal)
-  const page = openReadOnlyPage(url, options.partition || LISTING_LINK_PARTITION)
+  const page = openReadOnlyPage(url, options.partition || await partitionFor(url, options.accountId, signal))
   try {
     const timeout = options.pageTimeoutMs ?? PAGE_TIMEOUT_MS
     const started = Date.now()
@@ -221,9 +227,10 @@ export async function readListingSourceList(url: string, signal: AbortSignal, op
     let emptySince = 0
     while (Date.now() - started < timeout) {
       await delay(POLL_MS, signal)
-      page.check()
       const result = await page.wc.mainFrame.executeJavaScript(LISTING_SOURCE_PAGE_SCRIPT).catch(() => null) as
         { ok?: boolean; pending?: boolean; challenge?: boolean; site?: unknown; entries?: unknown } | null
+      // Trang chưa đọc được (đang tải / đang xác minh): chưa xét mã lỗi, bước xác minh Cloudflare tự chuyển sang trang thật.
+      page.check(!result || !!result.pending || !!result.challenge)
       if (!result || result.pending) { challenge = !!result?.challenge; continue }
       last = result
       // Danh sách tin có thể vẽ muộn (trang Next.js, trang tải thêm bằng JS): chưa thấy tin thì chờ thêm một lúc.

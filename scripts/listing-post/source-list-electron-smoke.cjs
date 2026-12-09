@@ -56,9 +56,10 @@ async function main() {
       { url: 'https://www.nhatot.com/136285301.htm', posted: Date.parse('2026-12-09T01:00:00Z') },
       { url: 'https://www.nhatot.com/136285302.htm', posted: Date.parse('2026-11-20T01:00:00Z') }
     ])
-    assert.equal(res.apiHits.length, 1, JSON.stringify(res.apiHits))
-    assert.ok(res.apiHits[0].url.includes('account_id=991122') && res.apiHits[0].url.includes('cg=1000'))
-    assert.equal(res.apiHits[0].cookie, '')
+    const hits = res.apiHits.filter(h => h.url.includes('gateway.chotot.com'))
+    assert.equal(hits.length, 1, JSON.stringify(hits))
+    assert.ok(hits[0].url.includes('account_id=991122') && hits[0].url.includes('cg=1000'))
+    assert.equal(hits[0].cookie, '')
   })
   check('Nhà Tốt trang tìm kiếm: link tin trong trang', () => {
     assert.deepEqual(good(res.nhatotSearch, 'nhatot'), [
@@ -71,6 +72,22 @@ async function main() {
       { url: 'https://muaban.net/bat-dong-san/ban-nha/ban-nha-quan-7-id71347129', posted: '2026-12-09T02:00:00Z' },
       { url: 'https://muaban.net/bat-dong-san/ban-dat/ban-dat-id71347130', posted: '2026-12-01T03:00:00Z' }
     ])
+  })
+  check('Mua Bán trang cá nhân có mã: bỏ tin "Đối tác" của dữ liệu sẵn, lấy tin BĐS qua API (2 lượt), bỏ link không phải BĐS', () => {
+    const list = good(res.muabanUser, 'muaban')
+    assert.equal(list.length, 21, JSON.stringify(list))
+    assert.ok(list.every(e => e.url.startsWith('https://muaban.net/bat-dong-san/')))
+    assert.deepEqual(list[0], { url: 'https://muaban.net/bat-dong-san/ban-nha/nha-0-id71413700', posted: '2026-12-09T18:00:00+07:00' })
+    assert.equal(list[20].url, 'https://muaban.net/bat-dong-san/ban-dat/dat-id71413800')
+    const hits = res.apiHits.filter(h => h.url.includes('agent-listing'))
+    assert.deepEqual(hits.map(h => new URL(h.url).searchParams.get('offset')), ['0', '20'])
+  })
+  check('Cloudflare trả 403 ở bước xác minh rồi tự qua: chờ, đọc được trang thật', () => {
+    assert.deepEqual(good(res.cf403, 'batdongsan'), [{ url: 'https://batdongsan.com.vn/ban-nha-pr45670009', posted: 'hôm nay' }])
+  })
+  check('Trang 403 thật (không phải bước xác minh): báo lỗi', () => {
+    assert.equal(res.forbidden.ok, false)
+    assert.equal(res.forbidden.error, 'Trang báo lỗi 403 khi mở link.')
   })
   check('Alonhadat: "Hôm nay" và ngày dd/mm/yyyy', () => {
     assert.deepEqual(good(res.alonhadat, 'alonhadat'), [

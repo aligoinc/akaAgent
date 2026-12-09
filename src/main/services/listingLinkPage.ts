@@ -28,7 +28,7 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
   const meta = n => { const m = document.querySelector('meta[property="' + n + '"],meta[name="' + n + '"]'); return m ? one(m.content) : '' };
   const imgSrcs = (root, test) => uniq(Array.from(root.querySelectorAll('img, a[href], [data-src], [data-lazy], [data-original]')).flatMap(el =>
     ['data-src', 'data-lazy', 'data-original', 'src', 'href'].map(a => el.getAttribute(a) || '')).filter(u => test.test(u)));
-  // Ngày đăng / cập nhật ghi trên trang tin (Copy từ nguồn lấy tin đăng hôm nay): "Ngày đăng: Hôm nay", "Ngày đăng 09/12/2026", "Cập nhật 7 giờ trước".
+  // Ngày đăng / cập nhật ghi trên trang tin (Copy từ nguồn xếp tin mới nhất trước): "Ngày đăng: Hôm nay", "Ngày đăng 09/12/2026", "Cập nhật 7 giờ trước".
   const postedText = () => { const m = (document.body.innerText || '').match(/(?:Ngày đăng|Ngày cập nhật|Cập nhật)\s*:?\s*(hôm nay|hôm qua|vừa xong|\d+\s*(?:giây|phút|giờ|tiếng|ngày|tuần|tháng|năm)\s*trước|\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/i); return m ? m[1] : null };
   const textOf = el => el ? norm(el.innerText || el.textContent || '') : null;
   const done = (site, t, text, images, extra) => Object.assign({ ok: true, site, title: one(t), text: norm(text).slice(0, 11000), images: images.slice(0, 30) },
@@ -50,8 +50,11 @@ export const LISTING_LINK_PAGE_SCRIPT = String.raw`(() => {
     const ad = view && view.adInfo && view.adInfo.ad;
     if (ad && ad.subject) {
       const params = view.adInfo.ad_params || {};
+      // Nhà Tốt ghi cả size (diện tích đất, = ngang × dài) và living_size cùng nhãn "Diện tích sử dụng" (đọc 09/12/2026, tin nhà): hai số cùng tên
+      // thì AI bỏ trống diện tích, nên khi có cả hai thì gọi size là "Diện tích đất".
+      const label = k => (k === 'size' && params.living_size && params.size ? 'Diện tích đất' : params[k] && params[k].label);
       // Loại tin theo ad.type (đọc 08/12/2026: s = bán, u = cho thuê); Danh mục của Nhà Tốt không ghi bán / thuê.
-      return done('nhatot', ad.subject, lines([['Loại tin', ({ s: 'Bán', u: 'Cho thuê' })[ad.type]], ['Danh mục', ad.category_name], ['Giá', ad.price_string]].concat(Object.keys(params).map(k => [params[k] && params[k].label, params[k] && params[k].value])))
+      return done('nhatot', ad.subject, lines([['Loại tin', ({ s: 'Bán', u: 'Cho thuê' })[ad.type]], ['Danh mục', ad.category_name], ['Giá', ad.price_string]].concat(Object.keys(params).map(k => [label(k), params[k] && params[k].value])))
         + '\nMô tả:\n' + norm(ad.body), uniq((ad.images || []).map(String)), { posted: ad.orig_list_time || ad.list_time || null, description: norm(ad.body) });
     }
   }

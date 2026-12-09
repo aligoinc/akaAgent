@@ -47,7 +47,7 @@ const STUBS = {
     exports.loadTargetAccounts = async targets => { const m = new Map(); for (const t of targets) m.set(t.accountId, { id: t.accountId, name: 'TK ' + t.accountId }); return m }
     exports.readGroupCampaigns = async groupId => globalThis.__S.campaigns.filter(c => c.extra_settings && c.extra_settings.listingPost && c.extra_settings.listingPost.groupId === groupId)
     exports.removeCampaigns = async ids => { const S = globalThis.__S; S.campaigns = S.campaigns.filter(c => !ids.includes(c.id)) }
-    exports.resumeListingCampaign = async (id) => { const S = globalThis.__S; S.resumed.push(id); const c = S.campaigns.find(x => x.id === id); if (c) c.status = 'chờ xử lý' }`,
+    exports.resumeListingCampaign = async (id) => { const S = globalThis.__S; S.resumed.push(id); const c = S.campaigns.find(x => x.id === id); if (c) c.status = 'chờ xử lý'; return true }`,
   // Sổ nguồn V748 trong bộ nhớ: theo luật của aka_agent_listing_source_v1 (khoá tin trùng trả tin cũ, giữ chỗ lượt, tin gốc cho review / queued).
   listingSourceRepository: `
     class ListingSourceLeaseLost extends Error { constructor() { super('Lượt lấy tin đã hết giữ chỗ.') } }
@@ -133,7 +133,7 @@ function reset(extra = {}) {
   }
   // Chiến dịch của nhóm (như lúc lưu nguồn).
   for (const t of st.targets) globalThis.__S.campaigns.push({ id: 500 + t.accountId, account_id: t.accountId, action_id: M.shared.listingPostActionId(t.site),
-    status: 'tạm dừng', extra_settings: { listingPost: { site: t.site, groupId: GROUP, listingPostId: 0, source: true } } })
+    status: 'tạm dừng', note: M.LISTING_SOURCE_CAMPAIGN_NOTE, extra_settings: { listingPost: { site: t.site, groupId: GROUP, listingPostId: 0, source: true } } })
   return globalThis.__S
 }
 const due = S => ({ ...S.source, runToken: 'tok' })
@@ -234,6 +234,16 @@ async function main() {
     assert.deepEqual(S.resumed, [511, 512], 'chiến dịch tạm dừng bật chạy')
     assert.deepEqual(S.reopened, [521], 'chiến dịch hoàn thành mở lại một lần (lần sau đã "chờ xử lý")')
   })
+  await check('Tự đăng: chiến dịch tạm dừng vì lỗi (hoặc khách tự tạm dừng) không bị bật lại; tin mới nằm chờ tới khi khách bấm Tiếp tục', async () => {
+    const S = reset({ settings: { mode: 'auto', perRun: 1 }, autoPost: true })
+    S.campaigns.find(c => c.id === 511).note = 'Tin chưa đủ thông tin để đăng lên trang (WP06): … Sửa tin rồi bấm Tiếp tục'
+    S.campaigns.find(c => c.id === 521).note = null
+    S.list = [{ url: bds(1), posted: 'hôm nay' }]
+    S.pages = { [bds(1)]: page(1) }
+    await run(S)
+    assert.deepEqual(S.inputRows.map(x => x.campaignId), [511, 521], 'vẫn thêm data')
+    assert.deepEqual(S.resumed, [], 'không bật lại')
+  })
   await check('Tự đăng khi hệ thống chưa bật tự đăng: thêm data, không bật chiến dịch', async () => {
     const S = reset({ settings: { mode: 'auto', perRun: 1 }, autoPost: false })
     S.list = [{ url: bds(1), posted: 'hôm nay' }]
@@ -241,6 +251,17 @@ async function main() {
     await run(S)
     assert.equal(S.inputRows.length, 2)
     assert.deepEqual(S.resumed, [])
+  })
+  await check('khách đã xoá hết chiến dịch của nguồn: thôi lấy tin (tắt nguồn), không đọc trang', async () => {
+    const S = reset()
+    S.campaigns = []
+    S.list = [{ url: bds(1), posted: 'hôm nay' }]
+    S.pages = { [bds(1)]: page(1) }
+    const r = await run(S)
+    assert.equal(S.listReads, 0)
+    assert.equal(S.source.active, false)
+    assert.equal(r.taken, 0)
+    assert.equal(S.finished.length, 1)
   })
   await check('đọc trang nguồn lỗi: ghi câu lỗi vào kết quả lượt', async () => {
     const S = reset()

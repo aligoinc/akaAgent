@@ -17,7 +17,8 @@ import {
 export const LISTING_SOURCE_ITEM_PATTERNS: Readonly<Record<ListingSite, { host: string; path: string }>> = {
   batdongsan: { host: '(^|\\.)batdongsan\\.com\\.vn$', path: '-pr(\\d{5,})/?$' },
   nhatot: { host: '(^|\\.)(nhatot|chotot)\\.com$', path: '(?:^|/)(\\d{6,})\\.htm$' },
-  muaban: { host: '(^|\\.)muaban\\.net$', path: '-id(\\d{5,})/?$' },
+  // Chỉ chuyên mục Bất động sản (trang cá nhân có cả tin việc làm, xe...).
+  muaban: { host: '(^|\\.)muaban\\.net$', path: '^/bat-dong-san/.+-id(\\d{5,})/?$' },
   // Một tầng đường dẫn: bỏ /tin-tuc-c4/..., /nha-moi-gioi.html.
   alonhadat: { host: '(^|\\.)alonhadat\\.com\\.vn$', path: '^/[^/]+-(\\d{5,})\\.html$' },
   // Một tầng đường dẫn: bỏ /moi-gioi/<tên>-<mã>.html.

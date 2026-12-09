@@ -1,6 +1,6 @@
 /**
  * Copy từ nguồn (Đăng tin BĐS đợt 4, docs/BDS_LISTING_POST_DOT4.md): kiểm nguồn trong form, lưu nguồn + chiến dịch của từng tài khoản, lượt lấy
- * tin theo lịch (đọc trang nguồn → tin đăng hôm nay chưa lấy → đọc từng tin + AI đọc → tin gốc → chờ duyệt / đưa vào hàng đăng), duyệt / bỏ tin.
+ * tin theo lịch (đọc trang nguồn → tin chưa lấy, mới nhất trước → đọc từng tin + AI đọc → tin gốc → chờ duyệt / đưa vào hàng đăng), duyệt / bỏ tin.
  *
  * Gọi DB mỗi lượt: due (bộ hẹn giờ), seen theo lô 200 khoá, đọc chiến dịch của nhóm một lần, item_save mỗi tin, run_done một lần.
  */
@@ -70,9 +70,14 @@ function dataUrlBytes(dataUrl: string): number {
  * Đọc một tin của nguồn thành tin gốc: tiêu đề và mô tả giữ nguyên của nguồn (chỉ cắt cho vừa trang), các ô khác do AI đọc, ảnh nhà / đất
  * (kể cả ảnh có dấu của trang nguồn). Kiểm tin theo từng trang đích như form nhập tay.
  */
-async function buildSourceListing(url: string, settings: Pick<ListingSourceSettings, 'siteSettings'>, sites: readonly ListingSite[],
+/** Tài khoản Website khách chọn ở đúng trang nguồn (trang đích trùng trang nguồn): mở trang nguồn bằng hồ sơ đó (đã qua Cloudflare). */
+function sourceAccountId(settings: Pick<ListingSourceSettings, 'site' | 'targets'>): number | null {
+  return settings.targets.find(target => target.site === settings.site)?.accountId ?? null
+}
+
+async function buildSourceListing(url: string, settings: Pick<ListingSourceSettings, 'siteSettings' | 'site' | 'targets'>, sites: readonly ListingSite[],
   specs: Partial<Record<ListingSite, ListingSiteSpec>>, signal: AbortSignal): Promise<BuiltListing> {
-  const read = await readListingLink({ url }, signal)
+  const read = await readListingLink({ url, accountId: sourceAccountId(settings) }, signal)
   let draft = emptyListingDraft()
   if (read.title) draft = setListingFieldByUser(draft, 'title', read.title).draft
   if (read.description && read.description.trim().length >= 20) draft = setListingFieldByUser(draft, 'description', read.description).draft
@@ -119,7 +124,7 @@ export async function checkListingSource(request: { url: string; targets: Listin
   const settings = normalized.settings
   const sites = listingSourceTargetSites(settings.targets)
   const specs = specsFor(sites)
-  const list = await readListingSourceList(settings.url, signal)
+  const list = await readListingSourceList(settings.url, signal, { accountId: sourceAccountId(settings) })
   const entries = orderListingSourceEntries(list.entries.filter(entry => listingSourceItemOf(entry.url)), now)
   const result: ListingSourceCheckResult = { url: settings.url, site: settings.site, listed: entries.length, sample: null }
   const sample = entries[0]
@@ -212,8 +217,14 @@ async function addItemRows(item: Pick<ListingSourceItemRow, 'listingPostId' | 't
     if (!count) await campaignRepo.createCampaignInputDataBatch([{ campaignId: target.campaignId, uid, name: item.title.slice(0, 200) || 'Tin đăng', status: 'chờ xử lý' }])
     const runnable = user.webPostAutoPost === true && LISTING_POST_RUNNABLE_SITES.includes(target.site)
     if (!runnable) continue
-    if (campaign.status === 'hoàn thành') await campaignRepo.reopenCompletedCampaignAfterInputInsert(target.campaignId, campaign.action_id)
-    else if (campaign.status === 'tạm dừng') await resumeListingCampaign(target.campaignId, target.accountId)
+    if (campaign.status === 'hoàn thành') {
+      await campaignRepo.reopenCompletedCampaignAfterInputInsert(target.campaignId, campaign.action_id)
+      campaign.status = 'chờ xử lý'
+    } else if (campaign.status === 'tạm dừng' && campaign.note === LISTING_SOURCE_CAMPAIGN_NOTE) {
+      // Chỉ bật chiến dịch đang chờ tin (tạm dừng từ lúc lưu nguồn). Chiến dịch tạm dừng vì lỗi cần khách sửa, hoặc khách tự tạm dừng: giữ
+      // nguyên, tin mới nằm chờ tới khi khách bấm Tiếp tục (bật lại thì chiến dịch chạy lại tin lỗi rồi dừng, tin mới không tới lượt).
+      if (await resumeListingCampaign(target.campaignId, target.accountId)) { campaign.status = 'chờ xử lý'; campaign.note = null }
+    }
   }
 }
 
@@ -246,9 +257,15 @@ export async function runListingSourceOnce(source: DueListingSource, signal: Abo
 
 async function collect(source: DueListingSource, result: ListingSourceRunResult, signal: AbortSignal, now: () => number): Promise<void> {
   const settings = source.settings
+  // Khách đã xoá hết chiến dịch của nguồn (nguồn chỉ mở được từ chiến dịch): thôi lấy tin, không đọc trang / gọi AI / tải ảnh vô ích.
+  const groupCampaigns = await readGroupCampaigns(source.groupId)
+  if (!groupCampaigns.length) {
+    await updateListingSource(source.id, { active: false })
+    return
+  }
   const sites = listingSourceTargetSites(settings.targets)
   const specs = specsFor(sites)
-  const list = await readListingSourceList(settings.url, signal)
+  const list = await readListingSourceList(settings.url, signal, { accountId: sourceAccountId(settings) })
   // Tin mới = tin chưa lấy (anh chốt 09/12/2026: không cần là tin đăng hôm nay), mới nhất trước.
   const refs = orderListingSourceEntries(list.entries, now()).flatMap(entry => {
     const ref = listingSourceItemOf(entry.url)
@@ -261,7 +278,6 @@ async function collect(source: DueListingSource, result: ListingSourceRunResult,
   result.fresh = fresh.length
   let remaining = Math.max(0, Math.min(settings.perRun, settings.perDay - source.todayTaken))
   if (!remaining || !fresh.length) return
-  const groupCampaigns = await readGroupCampaigns(source.groupId)
   const campaignOf = (target: ListingSourceTarget) => groupCampaigns.find(row => Number(row.account_id) === target.accountId && row.action_id === listingPostActionId(target.site))
   let rotation = { ...source.rotation }
   let opened = 0
