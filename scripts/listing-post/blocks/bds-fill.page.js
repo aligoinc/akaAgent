@@ -1,6 +1,7 @@
 // Bước 1 của form Tạo tin đăng batdongsan, phần đầu: nhu cầu, địa chỉ (hộp "Nhập địa chỉ"), loại BĐS, đơn vị giá. Diện tích và giá chỉ đánh
 // dấu để block gõ chữ thật; phần "Thông tin khác", liên hệ, tiêu đề, mô tả chỉ hiện sau khi trang nhận giá (bds-fill-more.page.js).
-// __args: [values] với values[khoá ô của trang] = { value, code? } (code = giá trị nút chọn của trang). Trả { marks, done, skipped, missing } hoặc lỗi.
+// __args: [values, { addressOnly }] với values[khoá ô của trang] = { value, code? } (code = giá trị nút chọn của trang). Trả { marks, done, skipped,
+// missing } hoặc lỗi; addressOnly thì dừng sau khi xác nhận địa chỉ ({ addressOk, done }).
 const values = __args[0] || {};
 const v = key => values[key] && values[key].value != null && String(values[key].value) !== '' ? values[key] : null;
 const done = [];
@@ -43,21 +44,25 @@ const toggle = Array.from(document.querySelectorAll('.modal.show input.toggle-in
 if (toggle && toggle.checked !== useNew) { pointerClick(toggle.closest('label') || toggle); await delay(500); }
 if (!v('province')) return { error: 'missing_province' };
 const cityInput = inputOf(q('#lcp-city-input'));
+// Không có trong danh sách của trang: trả tên khách đã nhập, khoá ô của trang và danh sách của trang (cho khách chọn).
+const notFound = (key, result) => result === 'not_found'
+  ? { addressNotFound: String(v(key).value), field: key, options: pickMissOptions }
+  : { layoutChanged: true, field: key, detail: result };
 const city = await pick(cityInput, v('province'), { search: true });
-if (city !== 'ok') return { addressNotFound: 'province', detail: city };
+if (city !== 'ok') return notFound('province', city);
 done.push('province');
 await delay(400);
 if (!useNew) {
   const district = await pick(inputOf(q('#lcp-district-input')), v('district'), { search: true });
-  if (district !== 'ok') return { addressNotFound: 'district', detail: district };
+  if (district !== 'ok') return notFound('district', district);
   done.push('district');
   await delay(400);
   const ward = await pick(inputOf(q('#lcp-ward-input')), v('oldWard'), { search: true });
-  if (ward !== 'ok') return { addressNotFound: 'ward', detail: ward };
+  if (ward !== 'ok') return notFound('oldWard', ward);
   done.push('oldWard');
 } else {
   const ward = await pick(inputOf(q('#lcp-ward-input')), v('newWard'), { search: true });
-  if (ward !== 'ok') return { addressNotFound: 'ward', detail: ward };
+  if (ward !== 'ok') return notFound('newWard', ward);
   done.push('newWard');
 }
 await delay(400);
@@ -84,6 +89,8 @@ if (second) {
 const closed = await waitFor(() => !q('#lcp-city-input') && !q('button[data-tracking-id="click-confirm"]'), 5000);
 if (!closed) return { layoutChanged: true, field: 'address_close', errors: visibleErrors() };
 done.push('addressConfirmed');
+// Kiểm trên trang lúc soạn tin (block precheck): chỉ tới địa chỉ, không điền phần sau.
+if (__args[1] && __args[1].addressOnly) return { addressOk: true, done };
 
 // 3. Thông tin chính
 const category = await pick(inputOf(q('#lcp-category-input')), v('propertyType') || { value: '' }, {});

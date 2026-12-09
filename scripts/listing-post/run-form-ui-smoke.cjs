@@ -104,7 +104,13 @@ async function main() {
     await preview.getByText('8,5 tỷ').first().waitFor()
     await shot('02-xem-truoc')
     await preview.getByRole('button', { name: 'Đóng' }).click()
+    // Kiểm trên trang xong (giả lập trả "đã kiểm") mới mở nút Lưu.
+    await page.getByText('Đã kiểm tra trên Batdongsan.').waitFor()
     assert.ok(!(await saveButton.isDisabled()), 'đủ thông tin: mở nút Lưu')
+    const firstCheck = (await calls('precheck'))[0]
+    assert.equal(firstCheck.site, 'batdongsan')
+    assert.equal(firstCheck.accountId, 21)
+    assert.deepEqual(Object.keys(firstCheck.values).sort(), ['demand', 'district', 'oldWard', 'province'])
     await queueAi(READY)
     await saveButton.click()
     await waitSaved(1)
@@ -398,6 +404,67 @@ async function main() {
     await page.locator('.listing-captcha-dialog').waitFor()
     await smoke(() => window.listingSmoke.state.captchaCloseListener('c3'))
     await page.locator('.listing-captcha-dialog').waitFor({ state: 'detached' })
+    cases++
+
+    // 9. Kiểm trên trang: phường không có trong danh sách của trang → chọn trong danh sách trang trả về → kiểm lại đạt thì mở nút Lưu.
+    await smoke(() => window.listingSmoke.state.precheckQueue.push(
+      { status: 'address_not_found', field: 'oldWard', value: 'Phường Tân Phong', options: ['Phường Tân Phong A', 'Phường Tân Phú'] },
+      { status: 'ok', checked: ['address'] }))
+    const prechecksBefore = (await calls('precheck')).length
+    await setState({ latestDraft: draftWithPhotos(3) })
+    await open()
+    await page.getByRole('button', { name: 'Mở nháp' }).click()
+    await fillValidBds()
+    const bdsCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
+    await bdsCard.getByText('Batdongsan không có Phường / Xã "Phường Tân Phong" trong danh sách. Chọn ở phần Batdongsan.').waitFor()
+    assert.ok(await saveButton.isDisabled(), 'địa chỉ không có trên trang: khoá nút Lưu')
+    await shot('09-dia-chi-khong-co')
+    await bdsCard.locator('select.listing-site-inline').selectOption({ label: 'Phường Tân Phong A' })
+    await bdsCard.getByText('Đã kiểm tra trên Batdongsan.').waitFor()
+    assert.ok(!(await saveButton.isDisabled()), 'chọn phường của trang: mở nút Lưu')
+    const rechecks = (await calls('precheck')).slice(prechecksBefore)
+    assert.equal(rechecks.length, 2)
+    assert.equal(rechecks[1].values.oldWard.value, 'Phường Tân Phong A')
+    await bdsCard.locator('.listing-chip', { hasText: 'Sửa riêng' }).waitFor()
+    cases++
+
+    // 10. Tài khoản chưa có liên hệ: chặn lưu, "Kiểm tra lại"; chưa đăng nhập trang thì báo nhưng không chặn.
+    await smoke(() => window.listingSmoke.state.precheckQueue.push({ status: 'contact_missing' }, { status: 'unchecked', reason: 'login' }))
+    await setState({ latestDraft: draftWithPhotos(3) })
+    await open()
+    await page.getByRole('button', { name: 'Mở nháp' }).click()
+    await fillValidBds()
+    const contactCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
+    await contactCard.getByText('Tài khoản Batdongsan chưa có tên hoặc số điện thoại liên hệ. Cập nhật trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".').waitFor()
+    assert.ok(await saveButton.isDisabled(), 'thiếu liên hệ: khoá nút Lưu')
+    await contactCard.getByRole('button', { name: 'Kiểm tra lại' }).click()
+    await contactCard.getByText('Tài khoản chưa đăng nhập Batdongsan. Đăng nhập trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".').waitFor()
+    assert.ok(!(await saveButton.isDisabled()), 'chưa đăng nhập trang: không chặn lưu')
+    await shot('10-chua-dang-nhap')
+    cases++
+
+    // 11. Ảnh trang không nhận (WebP với Batdongsan) chặn lưu; ô riêng của Mua Bán nhập ngay ở phần của trang (không cần bấm "Sửa riêng").
+    await setState({ latestDraft: { id: 'draft-y', updatedAt: '2026-12-08T02:30:00.000Z', data: { kind: 'listing_post_form', version: 1, state: { draft: {
+      version: 1, fields: {}, photos: [photo('p0', 'nha-1.png'), photo('p1', 'nha-2.png'), { ...photo('p2', 'so-do.webp'), mimeType: 'image/webp', sizeBytes: 120000 }]
+    } } } } })
+    await open()
+    await page.getByRole('button', { name: 'Mở nháp' }).click()
+    await fillValidBds()
+    await page.getByText('Batdongsan chỉ nhận ảnh JPG, PNG, GIF; ảnh "so-do.webp" là WEBP.').first().waitFor()
+    assert.ok(await saveButton.isDisabled(), 'ảnh WebP: khoá nút Lưu')
+    await page.locator('.listing-photo[title="so-do.webp"]').hover()
+    await page.locator('.listing-photo[title="so-do.webp"]').getByTitle('Bỏ ảnh').click()
+    await page.locator('.listing-photo[title="so-do.webp"]').waitFor({ state: 'detached' })
+    await pickAccount('muaban', 24)
+    await choose('legal', 'Sổ đỏ / sổ hồng riêng')
+    const mbCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: Mua Bán Lan' })
+    await mbCard.getByText('Mua Bán cần Diện tích đất (m²). Nhập ở phần Mua Bán.').waitFor()
+    const landInput = mbCard.getByLabel('Diện tích đất (m²)')
+    await landInput.fill('80')
+    await landInput.press('Enter')
+    await mbCard.getByText('Mua Bán cần Diện tích đất (m²). Nhập ở phần Mua Bán.').waitFor({ state: 'detached' })
+    await mbCard.locator('.listing-chip', { hasText: 'Sửa riêng' }).waitFor()
+    await shot('11-o-rieng-mua-ban')
     cases++
 
     const errors = await smoke(() => window.listingSmoke.state.errors)

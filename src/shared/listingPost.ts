@@ -206,6 +206,9 @@ export interface ListingPhoto {
   name: string
   cloudUrl?: string | null
   localPath?: string | null
+  /** Lấy từ thư viện media lúc thêm ảnh (ảnh cũ không có thì bỏ qua bước kiểm định dạng / dung lượng của trang). */
+  mimeType?: string | null
+  sizeBytes?: number | null
   source: ListingFieldSource
 }
 
@@ -427,7 +430,10 @@ export interface ListingSiteSpec {
   fields: ListingSiteField[]
   /** Phải đủ một trong các nhóm (theo khoá ô của trang). */
   requireOneOf?: Array<{ label: string; groups: string[][]; when?: ListingWhen }>
-  photos: { min: number; max: number | null }
+  /**
+   * formats: đuôi ảnh trang nhận (chữ thường, "jpg" gồm cả jpeg); maxBytes: mỗi ảnh; maxTotalBytes: tổng ảnh của tin. Không ghi = không kiểm.
+   */
+  photos: { min: number; max: number | null; formats?: string[]; maxBytes?: number | null; maxTotalBytes?: number | null }
   packages: ListingSitePackage[]
   /** Số ngày cho chọn; rỗng = trang tự quyết (đọc ở bước thanh toán). */
   days: number[]
@@ -452,7 +458,7 @@ export const BATDONGSAN_SPEC: ListingSiteSpec = {
   site: 'batdongsan',
   version: 1,
   paid: true,
-  photos: { min: 3, max: 24 },
+  photos: { min: 3, max: 24, formats: ['jpg', 'png', 'gif'], maxBytes: 15 * 1024 * 1024 },
   packages: [{ value: 'normal', label: 'Tin thường', paid: true }],
   days: [15, 30, 60],
   requireOneOf: [{
@@ -530,7 +536,7 @@ export const NHATOT_SPEC: ListingSiteSpec = {
   site: 'nhatot',
   version: 1,
   paid: true,
-  photos: { min: 3, max: null },
+  photos: { min: 3, max: null, formats: ['jpg', 'png', 'gif', 'webp'] },
   packages: [{ value: 'normal', label: 'Tin thường', paid: true }],
   days: [],
   posterTypes: [{ value: 'personal', label: 'Cá nhân' }, { value: 'broker', label: 'Môi giới' }],
@@ -603,7 +609,7 @@ export const ALONHADAT_SPEC: ListingSiteSpec = {
   site: 'alonhadat',
   version: 1,
   paid: false,
-  photos: { min: 0, max: null },
+  photos: { min: 0, max: null, formats: ['jpg', 'png', 'gif'], maxTotalBytes: 29 * 1024 * 1024 },
   packages: [{ value: 'normal', label: 'Tin thường', paid: false }],
   days: [],
   requireOneOf: [{ label: 'Phường / Xã', groups: [['oldWard'], ['newWard']] }],
@@ -673,7 +679,7 @@ export const CAFELAND_SPEC: ListingSiteSpec = {
   site: 'cafeland',
   version: 1,
   paid: false,
-  photos: { min: 1, max: 16 },
+  photos: { min: 1, max: 16, formats: ['jpg', 'png'], maxBytes: 10 * 1024 * 1024 },
   packages: [{ value: 'normal', label: 'Tin Thường (miễn phí)', paid: false }],
   days: [],
   fields: [
@@ -746,7 +752,7 @@ export const GULAND_SPEC: ListingSiteSpec = {
   site: 'guland',
   version: 1,
   paid: false,
-  photos: { min: 1, max: null },
+  photos: { min: 1, max: null, formats: ['jpg', 'png', 'gif', 'webp'] },
   packages: [{ value: 'normal', label: 'Tin thường (miễn phí)', paid: false }],
   days: [],
   posterTypes: [{ value: 'personal', label: 'Chính chủ' }, { value: 'broker', label: 'Môi giới' }],
@@ -856,7 +862,7 @@ export const MUABAN_SPEC: ListingSiteSpec = {
   site: 'muaban',
   version: 1,
   paid: false,
-  photos: { min: 0, max: 30 },
+  photos: { min: 0, max: 30, formats: ['jpg', 'png', 'gif'], maxBytes: 6 * 1024 * 1024 },
   packages: [{ value: 'normal', label: 'Tin miễn phí (hiển thị 10 ngày)', paid: false }],
   days: [],
   fields: [
@@ -973,6 +979,10 @@ export function parseListingSiteSpec(raw: unknown): ListingSiteSpec | null {
     && validWhen(rule.when)))) return null
   const photos = value.photos
   if (!plainObject(photos) || !Number.isInteger(photos.min) || !(photos.max === null || Number.isInteger(photos.max))) return null
+  if (photos.formats !== undefined && (!Array.isArray(photos.formats) || !photos.formats.every(item => typeof item === 'string' && !!item))) return null
+  for (const key of ['maxBytes', 'maxTotalBytes'] as const) {
+    if (photos[key] !== undefined && photos[key] !== null && !(Number.isInteger(photos[key]) && Number(photos[key]) > 0)) return null
+  }
   if (!Array.isArray(value.packages) || !value.packages.length || !value.packages.every(p => plainObject(p) && typeof p.value === 'string' && typeof p.label === 'string')) return null
   if (!Array.isArray(value.days) || !value.days.every(day => Number.isInteger(day) && day > 0)) return null
   if (typeof value.paid !== 'boolean') return null
@@ -1066,7 +1076,7 @@ export function resolveListingSiteValues(draft: ListingDraft, spec: ListingSiteS
 
 export type ListingIssueCode =
   | 'missing' | 'too_short' | 'too_long' | 'out_of_range' | 'not_in_options' | 'has_phone'
-  | 'too_few_photos' | 'too_many_photos' | 'setting_missing'
+  | 'too_few_photos' | 'too_many_photos' | 'photo_format' | 'photo_too_large' | 'photos_too_large' | 'setting_missing' | 'site_check'
 
 export interface ListingIssue {
   site: ListingSite
@@ -1093,6 +1103,54 @@ export function textHasPhoneStrict(text: string): boolean {
   return false
 }
 
+/** Đuôi ảnh (chữ thường, jpeg / jpe → jpg) theo loại tệp, không có thì theo tên / đường dẫn. Không biết thì null. */
+export function listingPhotoFormat(photo: Pick<ListingPhoto, 'name' | 'cloudUrl' | 'localPath' | 'mimeType'>): string | null {
+  const fromMime = String(photo.mimeType || '').toLowerCase().match(/^image\/(?:x-)?([a-z0-9.+-]+)$/)
+  const raw = fromMime ? fromMime[1]
+    : [photo.name, photo.localPath, photo.cloudUrl].map(value => String(value || '').split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i)?.[1]).find(Boolean) || ''
+  const ext = raw.toLowerCase().replace(/^svg\+xml$/, 'svg')
+  if (!ext) return null
+  return ext === 'jpeg' || ext === 'jpe' || ext === 'pjpeg' ? 'jpg' : ext
+}
+
+const formatMb = (bytes: number): string => (Math.ceil(bytes / (1024 * 1024) * 10) / 10).toLocaleString('vi-VN')
+
+/** Ảnh trang không nhận (định dạng, dung lượng một ảnh, tổng dung lượng). Ảnh không rõ định dạng / dung lượng thì bỏ qua. Bản nháp câu chờ anh duyệt. */
+export function listingPhotoIssues(photos: readonly ListingPhoto[], spec: ListingSiteSpec): Array<{ code: ListingIssueCode; message: string }> {
+  const name = LISTING_SITE_LABELS[spec.site]
+  const out: Array<{ code: ListingIssueCode; message: string }> = []
+  const formats = (spec.photos.formats || []).map(item => item.toLowerCase().replace(/^jpeg$/, 'jpg'))
+  if (formats.length) {
+    const bad = photos.filter(photo => { const format = listingPhotoFormat(photo); return !!format && !formats.includes(format) })
+    if (bad.length) {
+      const list = formats.map(item => item.toUpperCase()).join(', ')
+      const first = bad[0]
+      out.push({ code: 'photo_format', message: bad.length === 1
+        ? `${name} chỉ nhận ảnh ${list}; ảnh "${first.name}" là ${String(listingPhotoFormat(first)).toUpperCase()}.`
+        : `${name} chỉ nhận ảnh ${list}; ${bad.length} ảnh của tin không đúng định dạng (ví dụ "${first.name}").` })
+    }
+  }
+  const sized = photos.filter(photo => typeof photo.sizeBytes === 'number' && Number.isFinite(photo.sizeBytes) && photo.sizeBytes > 0)
+  const maxBytes = spec.photos.maxBytes
+  if (maxBytes) {
+    const big = sized.filter(photo => photo.sizeBytes! > maxBytes)
+    if (big.length) {
+      const first = big[0]
+      out.push({ code: 'photo_too_large', message: big.length === 1
+        ? `${name} nhận mỗi ảnh tối đa ${formatMb(maxBytes)} MB; ảnh "${first.name}" nặng ${formatMb(first.sizeBytes!)} MB.`
+        : `${name} nhận mỗi ảnh tối đa ${formatMb(maxBytes)} MB; ${big.length} ảnh của tin nặng hơn (ví dụ "${first.name}" ${formatMb(first.sizeBytes!)} MB).` })
+    }
+  }
+  const maxTotal = spec.photos.maxTotalBytes
+  if (maxTotal) {
+    const total = sized.reduce((sum, photo) => sum + photo.sizeBytes!, 0)
+    if (total > maxTotal) {
+      out.push({ code: 'photos_too_large', message: `${name} nhận tổng dung lượng ảnh tối đa ${formatMb(maxTotal)} MB; ảnh của tin nặng ${formatMb(total)} MB.` })
+    }
+  }
+  return out
+}
+
 export function validateListingForSite(
   draft: ListingDraft,
   spec: ListingSiteSpec,
@@ -1112,9 +1170,9 @@ export function validateListingForSite(
   for (const field of activeSiteFields(draft, spec)) {
     const item = byKey.get(field.key)!
     if (item.unmapped) {
-      // Câu anh duyệt 09/12/2026: chỉ cách chọn.
+      // Ô chọn nằm ngay ở phần của trang (ListingSiteCard), câu chỉ chỗ chọn. Bản nháp chờ anh duyệt (09/12/2026).
       add(field.key, field.from, 'not_in_options',
-        `${name} không có lựa chọn "${item.from ? formatListingValue(item.from, listingValue(draft, item.from)) : ''}" cho ${field.label}. Bấm "Sửa riêng" ở phần ${name} để chọn.`)
+        `${name} không có lựa chọn "${item.from ? formatListingValue(item.from, listingValue(draft, item.from)) : ''}" cho ${field.label}. Chọn ở phần ${name}.`)
       continue
     }
     // Chờ ô khác (Bán / Cho thuê…): ô đó tự báo thiếu, không báo thêm ở đây.
@@ -1125,10 +1183,10 @@ export function validateListingForSite(
         add(field.key, 'area', 'missing', `${name} cần diện tích để tính tổng giá vì giá của tin ghi theo m².`)
         continue
       }
-      // Ô riêng của trang (tin không có ô này): chỉ chỗ nhập (câu anh duyệt 09/12/2026).
+      // Ô riêng của trang (tin không có ô này): ô nhập nằm ngay ở phần của trang, câu chỉ chỗ nhập. Bản nháp chờ anh duyệt (09/12/2026).
       if (field.required) {
         add(field.key, field.from, 'missing', field.from === null
-          ? `${name} cần ${field.label}. Bấm "Sửa riêng" ở phần ${name} để ${field.type === 'select' ? 'chọn' : 'nhập'}.`
+          ? `${name} cần ${field.label}. ${field.type === 'select' ? 'Chọn' : 'Nhập'} ở phần ${name}.`
           : `${name} cần ${field.label}.`)
       }
       continue
@@ -1159,6 +1217,7 @@ export function validateListingForSite(
   const photos = draft.photos.length
   if (photos < spec.photos.min) add('photos', null, 'too_few_photos', `${name} cần ít nhất ${spec.photos.min} ảnh, tin đang có ${photos}.`)
   if (spec.photos.max !== null && photos > spec.photos.max) add('photos', null, 'too_many_photos', `${name} nhận tối đa ${spec.photos.max} ảnh, tin đang có ${photos}.`)
+  for (const issue of listingPhotoIssues(draft.photos, spec)) add('photos', null, issue.code, issue.message)
   if (settings) {
     if (!spec.packages.some(item => item.value === settings.packageCode)) add('settings.packageCode', null, 'setting_missing', `Chưa chọn gói đăng cho ${name}.`)
     if (spec.paid && (settings.maxFeeVnd === null || !Number.isFinite(settings.maxFeeVnd) || settings.maxFeeVnd < 0)) {
@@ -1525,7 +1584,7 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
 // Kênh IPC của form Đăng tin BĐS và ngữ cảnh gửi AI
 
 export const LISTING_POST_IPC = 'listing-post:call'
-export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update'] as const
+export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'precheck'] as const
 export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
 export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
 

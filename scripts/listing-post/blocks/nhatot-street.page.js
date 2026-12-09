@@ -8,4 +8,4 @@ const hit = items.find(li => place(head(li)) === place(wanted)) || items.find(li
 if (hit) { pointerClick(hit); await delay(400); return { street: 'ok', text: norm(hit.innerText).slice(0, 120) }; }
 const add = items.find(li => /Thêm tên đường/i.test(norm(li.innerText)));
 if (add) { pointerClick(add); await delay(400); return { street: 'added' }; }
-return { street: 'not_found', options: items.slice(0, 5).map(li => norm(li.innerText).slice(0, 80)) };
+return { street: 'not_found', options: items.slice(0, 30).map(li => head(li)).filter(Boolean) };

@@ -1,10 +1,12 @@
-import { useState } from 'react'
-import { CheckCircle2, CircleAlert, Pencil, RotateCcw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CheckCircle2, CircleAlert, Loader2, Pencil, RefreshCw, RotateCcw } from 'lucide-react'
 import {
   LISTING_SITE_LABELS, formatVnd, listingWhenMatches, parseVietnameseMoney, resolveListingSiteValues,
   type ListingDraft, type ListingIssue, type ListingSite, type ListingSiteField, type ListingSiteOverrides,
   type ListingSiteSettings, type ListingSiteSpec
 } from '../../../../shared/listingPost'
+import { listingPrecheckNote } from '../../../../shared/listingPostPrecheck'
+import type { ListingPrecheckState } from './useListingPrecheck'
 
 /** Lựa chọn của ô trang đang hợp với tin gốc (theo điều kiện `when`), bỏ trùng. */
 function siteFieldOptions(draft: ListingDraft, field: ListingSiteField): string[] {
@@ -16,6 +18,41 @@ function siteFieldOptions(draft: ListingDraft, field: ListingSiteField): string[
   return out
 }
 
+/**
+ * Ô khách phải điền cho riêng trang này (ô chỉ trang có, hoặc trang không có lựa chọn cho giá trị của tin): hiện ô nhập / ô chọn ngay ở dòng,
+ * không cần bấm "Sửa riêng". Chọn là lưu; ô chữ / số lưu khi rời ô hoặc Enter.
+ */
+function InlineSiteInput({ field, options, label, listId, onCommit }: {
+  field: ListingSiteField
+  options: string[]
+  label: string
+  listId: string
+  onCommit: (value: string | number) => void
+}) {
+  const [text, setText] = useState('')
+  useEffect(() => { setText('') }, [field.key])
+  if (field.type === 'select' && !field.allowCustom) {
+    return (
+      <select className="listing-input listing-site-inline" aria-label={label} value=""
+        onChange={event => { if (event.target.value) onCommit(event.target.value) }}>
+        <option value="">Chọn {label.toLowerCase()}</option>
+        {options.map(option => <option key={option} value={option}>{option}</option>)}
+      </select>
+    )
+  }
+  const commit = () => {
+    const value = text.trim()
+    if (!value) return
+    onCommit(field.type === 'number' ? (Number(value.replace(',', '.')) || value) : value)
+  }
+  return (
+    <input className="listing-input listing-site-inline" aria-label={label} value={text} inputMode={field.type === 'number' ? 'decimal' : undefined}
+      placeholder={field.type === 'number' ? 'Nhập số' : 'Nhập'} list={options.length && field.allowCustom ? listId : undefined}
+      onChange={event => setText(event.target.value)} onBlur={commit}
+      onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
+  )
+}
+
 interface Props {
   site: ListingSite
   spec: ListingSiteSpec
@@ -25,11 +62,14 @@ interface Props {
   settings: ListingSiteSettings
   issues: ListingIssue[]
   disabled?: boolean
+  /** Kết quả kiểm trên trang lúc soạn tin (không có khi chỉ xem). */
+  precheck?: ListingPrecheckState
+  onRecheck?: () => void
   onOverride: (key: string, value: string | number | null) => void
   onSettings: (patch: Partial<ListingSiteSettings>) => void
 }
 
-export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, onOverride, onSettings }: Props) {
+export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, precheck, onRecheck, onOverride, onSettings }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [feeText, setFeeText] = useState(settings.maxFeeVnd === null ? '' : formatVnd(settings.maxFeeVnd))
@@ -43,6 +83,10 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
     return item.origin !== 'none' || field?.required || issueByKey.has(item.key) || item.unmapped
   })
   const name = LISTING_SITE_LABELS[site]
+  // Địa chỉ của tin không có trong danh sách của trang: cho chọn ngay trong danh sách trang trả về.
+  const siteList = precheck?.result?.status === 'address_not_found' && precheck.result.options.length ? precheck.result : null
+  const precheckNote = precheck ? listingPrecheckNote(site, precheck) : null
+  const canRecheck = !!precheck?.key && !precheck.checking && !!precheck.result && precheck.result.status !== 'ok'
   const rowKeys = new Set(rows.map(item => item.key))
   const otherIssues = issues.filter(issue => !rowKeys.has(issue.field))
 
@@ -71,12 +115,27 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
         )}
       </div>
 
+      {precheckNote ? (
+        <div className={`listing-site-precheck${precheck?.result?.status === 'ok' ? ' is-ok' : ''}`}>
+          {precheck?.checking ? <Loader2 size={13} className="spin" /> : precheck?.result?.status === 'ok' ? <CheckCircle2 size={13} /> : <CircleAlert size={13} />}
+          <span>{precheckNote}</span>
+        </div>
+      ) : null}
+      {canRecheck && onRecheck && !disabled ? (
+        <div className="listing-site-precheck-actions">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onRecheck}><RefreshCw size={13} /> Kiểm tra lại</button>
+        </div>
+      ) : null}
+
       <div className="listing-site-values">
         {rows.map(item => {
           const field = fieldsByKey.get(item.key)!
           const issue = issueByKey.get(item.key)
           const isEditing = editing === item.key
           const options = field.type === 'select' ? siteFieldOptions(draft, field) : []
+          // Ô chỉ trang có / trang không có lựa chọn cho giá trị của tin: khách điền ngay ở đây.
+          const listed = siteList && siteList.field === item.key ? siteList.options : null
+          const inline = !disabled && !isEditing && (!!listed || (item.origin !== 'override' && (field.from === null || !!item.unmapped)))
           return (
             <div key={item.key} className={`listing-site-row${issue ? ' has-error' : ''}`}>
               <div className="listing-site-row-label">{item.label}{field.required ? <span className="listing-field-required"> *</span> : null}</div>
@@ -95,6 +154,12 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
                       onChange={event => setEditText(event.target.value)} onBlur={() => finishEdit(field)}
                       onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
                   )
+                ) : inline ? (
+                  <>
+                    {(item.unmapped || listed) && item.display ? <span className="listing-muted">{item.display}</span> : null}
+                    <InlineSiteInput field={listed ? { ...field, type: 'select', allowCustom: false } : field} options={listed || options} label={item.label}
+                      listId={`listing-opt-${site}-${item.key}`} onCommit={value => onOverride(field.key, value)} />
+                  </>
                 ) : (
                   <span className={item.display ? (field.type === 'longtext' ? 'listing-site-longtext' : '') : 'listing-muted'}>
                     {item.display || 'Chưa có'}
@@ -107,7 +172,7 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
               </div>
               <div className="listing-site-row-actions">
                 {item.origin === 'override' ? <span className="listing-chip is-accent">Sửa riêng</span> : null}
-                {!disabled && !isEditing ? (
+                {!disabled && !isEditing && !inline ? (
                   item.origin === 'override' ? (
                     <button type="button" className="btn-icon" title="Đưa về giá trị chung" onClick={() => onOverride(item.key, null)}>
                       <RotateCcw size={14} />

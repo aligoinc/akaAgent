@@ -16,7 +16,9 @@ const outDir = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmpdi
 fs.mkdirSync(outDir, { recursive: true })
 let pass = 0
 let fail = 0
+// SMOKE_ONLY=pre: chỉ chạy các ca kiểm trên trang lúc soạn tin (~1 phút).
 function check(name, fn) {
+  if (process.env.SMOKE_ONLY === 'pre' && !name.startsWith('kiểm trên trang')) return
   try { fn(); pass += 1 } catch (error) { fail += 1; console.log('FAIL', name); console.log(error && error.message || error) }
 }
 
@@ -443,7 +445,56 @@ async function main() {
     assert.equal(raw(c).phase, 'after_send')
     assert.equal(raw(c).signal.message, 'Tin đăng vi phạm quy định đăng tin')
   })
+  // Kiểm trên trang lúc soạn tin (block web_post_<trang>_precheck, mục 12 của tài liệu đợt 3): không gửi gì lên trang.
+  const notSent = (name, c) => {
+    assert.ok(c, 'không có kết quả')
+    assert.equal(c.success, true, String(c.error))
+    const st = c.state || {}
+    assert.ok(!st.submitted && !st.paid && !st.warned && !st.draftClicked && !st.posted && !(st.nextClicks > 0) && !(st.saveClicks > 0), `${name}: trang ghi lại thao tác gửi ${JSON.stringify(st).slice(0, 300)}`)
+    assert.equal(c.posted, null, `${name}: máy chủ giả nhận form`)
+    assert.equal(c.mb.created, null, `${name}: Mua Bán tạo tin`)
+    assert.equal(c.mb.streetsAdded, 0, `${name}: bấm Thêm tên đường`)
+    assert.equal(c.asked.length, 0, `${name}: hỏi mã an toàn`)
+    assert.equal(c.alo.posted, false)
+    assert.equal(c.gl.uploads, 0, `${name}: tải ảnh lên Guland`)
+  }
+  const pre = (name, expected, extra) => check(`kiểm trên trang: ${name}`, () => {
+    const c = res[name]
+    notSent(name, c)
+    assert.equal(c.result.status, expected, JSON.stringify(c.output))
+    if (extra) extra(c)
+  })
+  pre('preBdsOk', 'ok', c => assert.deepEqual(c.values, ['demand', 'province', 'district', 'oldWard', 'newWard', 'street', 'address']))
+  pre('preBdsLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
+  pre('preBdsWard', 'address_not_found', c => {
+    assert.equal(c.result.field, 'oldWard')
+    assert.equal(c.result.value, 'Phường Không Có')
+    assert.ok(c.result.options.includes('Phường Tân Phong'), JSON.stringify(c.result.options))
+  })
+  pre('preNtOk', 'ok')
+  pre('preNtWard', 'address_not_found', c => { assert.equal(c.result.field, 'ward'); assert.ok(c.result.options.length > 0, JSON.stringify(c.result)) })
+  pre('preAloOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact', 'address']))
+  pre('preAloLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
+  pre('preAloContact', 'contact_missing')
+  pre('preAloWard', 'address_not_found', c => {
+    assert.equal(c.result.field, 'oldWard')
+    assert.deepEqual(c.result.options, ['Phường Tân Hưng', 'Phường Tân Phong'])
+  })
+  pre('preCfOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact']))
+  pre('preCfLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
+  pre('preCfContact', 'contact_missing')
+  pre('preGlOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact', 'address']))
+  pre('preGlLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
+  pre('preGlContact', 'contact_missing')
+  pre('preGlRoad', 'address_not_found', c => { assert.equal(c.result.field, 'street'); assert.equal(c.result.street, true) })
+  pre('preMbOk', 'ok', c => assert.deepEqual(c.result.checked, ['contact', 'address']))
+  pre('preMbLogin', 'unchecked', c => assert.equal(c.result.reason, 'login'))
+  pre('preMbContact', 'contact_missing')
+  pre('preMbWard', 'address_not_found', c => { assert.equal(c.result.field, 'oldWard'); assert.ok(c.result.options.length > 0, JSON.stringify(c.result)) })
+  // Mua Bán cho ghi đường không có trong danh sách (ghi kèm số nhà lúc đăng): kiểm trên trang không chặn.
+  pre('preMbNoStreet', 'ok')
   for (const [name, c] of Object.entries(res)) {
+    if (c && c.precheck) console.log(`  ${name}: ${c.ms} ms, ${c.result.status}`)
     if (c && Array.isArray(c.blocks)) console.log(`  ${name}: ${c.ms} ms, ${c.blocks.map(b => `${b.name.replace('[engine] web_post_', '')} ${b.ms}ms`).join(', ')}`)
   }
   console.log(`listing-post electron: ${pass} đạt, ${fail} hỏng (${out})`)

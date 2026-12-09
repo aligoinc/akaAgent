@@ -1,15 +1,16 @@
 // Địa điểm: tỉnh, quận (cũ), phường (cũ) bằng hộp chọn; trang tự gợi ý "Địa chỉ hiển thị mới" (phường sau sáp nhập, giữ gợi ý của trang); tên
 // đường: gõ rồi bấm tên đường trong danh sách của quận (trùng tên); không có thì để trống (block ghi tên đường kèm số nhà). __args[0] = values.
-// Trả { ok, address, streetChosen } | { addressNotFound } | { loadError } | { layoutChanged, field }.
+// Trả { ok, address, streetChosen } | { addressNotFound, field, options } | { loadError } | { layoutChanged, field }. field = khoá ô của trang; options =
+// tên trong danh sách của trang (cho khách chọn).
 const values = __args[0] || {};
 const v = key => values[key] && values[key].value != null ? norm(values[key].value) : '';
-const steps = [['city_id', v('province'), mbProvinceKey], ['district_id', v('district'), mbDistrictKey], ['ward_id', v('oldWard'), mbPlace]];
+const steps = [['city_id', v('province'), mbProvinceKey, 'province'], ['district_id', v('district'), mbDistrictKey, 'district'], ['ward_id', v('oldWard'), mbPlace, 'oldWard']];
 const chosen = [];
-for (const [name, wanted, keyOf] of steps) {
+for (const [name, wanted, keyOf, siteKey] of steps) {
   if (!wanted) return { layoutChanged: true, field: name };
   const picked = await mbPick(name, wanted, keyOf);
   if (picked.loadError) return { loadError: 'danh sách ' + (name === 'city_id' ? 'tỉnh' : name === 'district_id' ? 'quận / huyện' : 'phường / xã') };
-  if (picked.notFound) return { addressNotFound: wanted };
+  if (picked.notFound) return { addressNotFound: wanted, field: siteKey, options: picked.options || [] };
   if (!picked.ok) return picked;
   chosen.push(picked.text);
 }

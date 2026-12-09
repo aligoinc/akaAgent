@@ -23,6 +23,7 @@ function load() {
   fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(ROOT, 'src/main/engineAdapters/web/listingPostTarget.ts'))}
 export * as shared from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPost.ts'))}
 export * as run from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPostRun.ts'))}
+export * as precheck from ${JSON.stringify(path.join(ROOT, 'src/shared/listingPostPrecheck.ts'))}
 `)
   const out = path.join(dir, 'bundle.cjs')
   buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'error' })
@@ -699,7 +700,7 @@ async function main() {
   await check('muaban: bán nhà chưa nhập diện tích đất ở thẻ Mua Bán thì WP06, không lấy bằng diện tích tin', async () => {
     const r = await runCase('muaban', { noCaptcha: true, settings: campaignSettings('muaban') })
     assert.equal(errorOf(r.raw), E.listingInvalid.code, JSON.stringify(r.raw))
-    assert.equal(r.raw.signal.message, 'Mua Bán cần Diện tích đất (m²). Bấm "Sửa riêng" ở phần Mua Bán để nhập.')
+    assert.equal(r.raw.signal.message, 'Mua Bán cần Diện tích đất (m²). Nhập ở phần Mua Bán.')
     assert.deepEqual(r.names, [])
   })
   await check('muaban: sổ chung / chờ sổ / giấy tay / không sổ thì bắt chọn pháp lý ở thẻ Mua Bán', async () => {
@@ -709,7 +710,7 @@ async function main() {
       assert.deepEqual(r.names, [])
     }
     const legalIssue = M.shared.validateListingForSite(mbDraft({ legal: 'Sổ chung' }), M.shared.MUABAN_SPEC, MB_OVERRIDES).find(i => i.field === 'legal')
-    assert.equal(legalIssue && legalIssue.message, 'Mua Bán không có lựa chọn "Sổ chung / vi bằng" cho Giấy tờ pháp lý. Bấm "Sửa riêng" ở phần Mua Bán để chọn.')
+    assert.equal(legalIssue && legalIssue.message, 'Mua Bán không có lựa chọn "Sổ chung / vi bằng" cho Giấy tờ pháp lý. Chọn ở phần Mua Bán.')
     const r = await runCase('muaban', { noCaptcha: true, draft: mbDraft({ legal: 'Sổ chung' }),
       settings: campaignSettings('muaban', {}, { ...MB_OVERRIDES, legal: 'Giấy tờ khác' }) })
     assert.equal(r.raw.ok, true, JSON.stringify(r.raw))
@@ -785,7 +786,7 @@ async function main() {
     const V = require(path.join(ROOT, 'scripts/build-v740-sql.cjs'))
     assert.deepEqual(Object.fromEntries(V.ERRORS.map(e => [e.key, [e.code, e.publicCode]])),
       Object.fromEntries(Object.entries(E).map(([key, e]) => [key, [e.code, e.publicCode]])))
-    assert.deepEqual(V.BLOCKS.map(b => b.name).sort(), Object.values(B).sort())
+    assert.deepEqual(V.BLOCKS.map(b => b.name).sort(), [...Object.values(B), ...Object.values(M.precheck.LISTING_PRECHECK_BLOCKS)].sort())
     for (const site of M.run.LISTING_POST_RUNNABLE_SITES) assert.ok(M.run.LISTING_POST_BLOCK_NAMES[site].length > 0)
   })
 

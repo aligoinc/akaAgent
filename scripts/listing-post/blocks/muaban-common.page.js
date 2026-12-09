@@ -88,7 +88,7 @@ async function mbPick(name, wanted, keyOf) {
   }
   if (!items.length) { await mbCloseModal(); return { loadError: name }; }
   if (!found) {
-    const options = items.map(p => norm(p.textContent)).slice(0, 30);
+    const options = items.map(p => norm(p.textContent)).filter(Boolean).slice(0, 300);
     await mbCloseModal();
     return { notFound: true, options };
   }

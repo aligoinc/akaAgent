@@ -266,6 +266,7 @@ export function useListingAi({ formRef, setForm, getSites, getIssues, getAccount
             const index = photoInputs.findIndex(item => item.name === file.originalName)
             return {
               id: newListingId(), name: file.originalName, cloudUrl: file.cloudUrl, localPath: file.localPath ?? null,
+              mimeType: file.mimeType ?? null, sizeBytes: file.sizeBytes ?? null,
               source: { kind: 'ai', ref: `Ảnh ${index >= 0 ? applied.photoIndexes[index] : ''}`.trim(), turn }
             }
           })

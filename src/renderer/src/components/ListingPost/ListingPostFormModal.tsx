@@ -28,6 +28,8 @@ import { ListingPhotos } from './ListingPhotos'
 import { ListingPreviewModal, type ListingPreviewSite } from './ListingPreviewModal'
 import { ListingAiPanel } from './ListingAiPanel'
 import { useListingAi, type ListingAiAttachment } from './useListingAi'
+import { useListingPrecheck, type ListingPrecheckState } from './useListingPrecheck'
+import { listingPrecheckIssues } from '../../../../shared/listingPostPrecheck'
 import '../../styles/listingPost.css'
 
 const FIELD_GROUPS: Array<{ title: string; keys: ListingFieldKey[] }> = [
@@ -52,6 +54,27 @@ interface Props {
   startEdit?: boolean
   onClose: () => void
   onSaved?: () => void
+}
+
+/**
+ * Lý do chặn lưu từ bước kiểm trên trang: đang kiểm thì chờ, thiếu liên hệ / địa chỉ không có trong danh sách của trang thì chặn. Không kiểm được thì
+ * không chặn (lúc đăng bộ chạy kiểm lại). Bản nháp câu chờ anh duyệt (09/12/2026).
+ */
+function withPrecheckBlockers(
+  base: { reasons: string[]; issues: ListingIssue[] },
+  targets: Array<{ site: ListingSite }>,
+  states: Partial<Record<ListingSite, ListingPrecheckState>>,
+  issuesBySite: Partial<Record<ListingSite, ListingIssue[]>>
+): { reasons: string[]; issues: ListingIssue[] } {
+  const reasons = [...base.reasons]
+  const issues = [...base.issues]
+  for (const target of targets) {
+    const extra = issuesBySite[target.site] || []
+    issues.push(...extra)
+    for (const issue of extra) reasons.push(issue.message)
+    if (states[target.site]?.checking) reasons.push(`Đang kiểm tra tin trên ${LISTING_SITE_LABELS[target.site]}…`)
+  }
+  return { reasons: Array.from(new Set(reasons)), issues }
 }
 
 function formatTime(iso: string): string {
@@ -107,9 +130,25 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
     }
     return out
   }, [form.draft, form.overrides, settingsOf, specs, targets])
-  const blockers = useMemo(() => listingSaveBlockers({
+  // Kiểm trên trang lúc soạn tin (tài khoản có tên / SĐT liên hệ, địa chỉ có trong danh sách của trang).
+  const precheck = useListingPrecheck({
+    enabled: !viewOnly && access?.enabled === true, targets, draft: form.draft, overrides: form.overrides, settings: form.settings, specs
+  })
+  const precheckIssuesBySite = useMemo(() => {
+    const out: Partial<Record<ListingSite, ListingIssue[]>> = {}
+    for (const target of targets) {
+      const spec = specs[target.site]
+      if (!spec) continue
+      const labelOf = (key: string) => spec.fields.find(field => field.key === key)?.label ?? key
+      out[target.site] = listingPrecheckIssues(target.site, precheck.states[target.site]?.result, labelOf)
+    }
+    return out
+  }, [precheck.states, specs, targets])
+  const precheckRef = useRef({ states: precheck.states, issues: precheckIssuesBySite })
+  precheckRef.current = { states: precheck.states, issues: precheckIssuesBySite }
+  const blockers = useMemo(() => withPrecheckBlockers(listingSaveBlockers({
     draft: form.draft, targets, specs, overrides: form.overrides, settings: form.settings, openItems: form.items
-  }), [form.draft, form.items, form.overrides, form.settings, specs, targets])
+  }), targets, precheck.states, precheckIssuesBySite), [form.draft, form.items, form.overrides, form.settings, precheck.states, precheckIssuesBySite, specs, targets])
 
   // Ô tin gốc trang đã chọn bắt buộc, lỗi bộ kiểm theo ô, ô có mục aka cần xem.
   const requiredFields = useMemo(() => {
@@ -319,7 +358,9 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
         await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
       }
       const current = formRef.current
-      const check = listingSaveBlockers({ draft: current.draft, targets: listingTargets(current), specs, overrides: current.overrides, settings: current.settings, openItems: current.items })
+      const check = withPrecheckBlockers(
+        listingSaveBlockers({ draft: current.draft, targets: listingTargets(current), specs, overrides: current.overrides, settings: current.settings, openItems: current.items }),
+        listingTargets(current), precheckRef.current.states, precheckRef.current.issues)
       if (check.reasons.length) {
         showAlert(check.reasons[0], 'error')
         return
@@ -556,7 +597,8 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
             {targets.map(target => specs[target.site] ? (
               <ListingSiteCard key={target.site} site={target.site} spec={specs[target.site]!} draft={form.draft}
                 accountName={accountName(target.accountId)} overrides={form.overrides[target.site] || {}} settings={settingsOf(target.site)}
-                issues={issuesBySite[target.site] || []} disabled={viewOnly}
+                issues={[...(issuesBySite[target.site] || []), ...(precheckIssuesBySite[target.site] || [])]} disabled={viewOnly}
+                precheck={viewOnly ? undefined : precheck.states[target.site]} onRecheck={() => precheck.recheck(target.site)}
                 onOverride={(key, value) => setOverride(target.site, key, value)} onSettings={patch => setSettings(target.site, patch)} />
             ) : null)}
           </section>

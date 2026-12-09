@@ -14,7 +14,7 @@ const street = values.street && values.street.value ? String(values.street.value
 if (street) {
   await typeInto(addr.marks.street, street.replace(/^(đường|phố)\s+/i, ''));
   const picked = await evaluateReady(__PAGE_STREET__, 8000, street);
-  if (picked.street !== 'ok' && picked.street !== 'added') return { addressNotFound: 'street', options: picked.options || [] };
+  if (picked.street !== 'ok' && picked.street !== 'added') return { addressNotFound: street, field: 'street', options: picked.options || [] };
 }
 if (addr.marks.houseNumber && typed.houseNumber) await typeInto(addr.marks.houseNumber, typed.houseNumber);
 const closed = await page.evaluate(__PAGE_ADDRESS_DONE__);

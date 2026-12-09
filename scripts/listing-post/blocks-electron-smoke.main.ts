@@ -9,7 +9,9 @@ import * as path from 'node:path'
 import { PageController } from '../../src/main/v2/runtime/pageController'
 import { BlockExecutor } from '../../src/main/v2/runtime/blockExecutor'
 import { runListingPostTarget } from '../../src/main/engineAdapters/web/listingPostTarget'
-import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, GULAND_SPEC, MUABAN_SPEC, NHATOT_SPEC, emptyListingDraft, setListingFieldByUser, type ListingDraft } from '../../src/shared/listingPost'
+import { ALONHADAT_SPEC, BATDONGSAN_SPEC, CAFELAND_SPEC, GULAND_SPEC, MUABAN_SPEC, NHATOT_SPEC, defaultListingSiteSettings, emptyListingDraft, setListingFieldByUser, type ListingDraft, type ListingSite, type ListingSiteSpec } from '../../src/shared/listingPost'
+import { buildListingPostRunInput } from '../../src/shared/listingPostRun'
+import { LISTING_PRECHECK_BLOCKS, listingPrecheckResultOf, listingPrecheckValues } from '../../src/shared/listingPostPrecheck'
 
 declare const __BLOCKS__: Record<string, string>
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -252,7 +254,39 @@ app.whenReady().then(async () => {
     return result
   }
 
+  // Kiểm trên trang lúc soạn tin: chạy block kiểm thật như tiến trình chính (listingPrecheckService), giá trị dựng như form (useListingPrecheck).
+  const SPECS: Record<ListingSite, ListingSiteSpec> = { batdongsan: BATDONGSAN_SPEC, nhatot: NHATOT_SPEC, alonhadat: ALONHADAT_SPEC, cafeland: CAFELAND_SPEC,
+    guland: GULAND_SPEC, muaban: MUABAN_SPEC }
+  async function runPrecheck(name: string, site: ListingSite) {
+    captcha.asked = []
+    cfPosted = null
+    glPosted = null
+    glServer.uploads = 0
+    glServer.roadSearch = []
+    Object.assign(mbServer, { created: null, bought: null, paid: null, streetsAdded: 0, freeAsked: [] })
+    fakeState = null
+    const spec = SPECS[site]
+    const settings = { ...defaultListingSiteSettings(spec), posterType: site === 'nhatot' || site === 'guland' ? 'personal' : null } as any
+    const input = buildListingPostRunInput(draft(), spec, siteOverrides as any, settings)
+    const values = listingPrecheckValues(site, input.values)
+    const started = Date.now()
+    const blockName = LISTING_PRECHECK_BLOCKS[site]
+    const r = await exec.execute({ code: __BLOCKS__[blockName], blockName, timeoutMs: 120000 },
+      { input: { values, poster: input.poster, waitMs: 30000 }, page, vars: {}, signal: new AbortController().signal, onLog: () => undefined })
+    const state = await win.webContents.executeJavaScript(`sessionStorage.getItem('fake')`).catch(() => null)
+    const result = { precheck: true, ms: Date.now() - started, success: r.success, error: r.error, output: r.output,
+      result: listingPrecheckResultOf(r.success ? r.output : null, r.success ? undefined : String(r.error || '')), values: Object.keys(values),
+      state: state ? JSON.parse(state) : fakeState, url: win.webContents.getURL(), asked: captcha.asked.slice(), posted: cfPosted || glPosted,
+      alo: { posted: !!mode.alo?.posted }, gl: { uploads: glServer.uploads, roadSearch: glServer.roadSearch.slice() },
+      mb: { created: mbServer.created, streetsAdded: mbServer.streetsAdded } }
+    out[name] = result
+    fs.writeFileSync(OUT, JSON.stringify(out, null, 1))
+    await win.webContents.executeJavaScript(`sessionStorage.clear()`).catch(() => undefined)
+    return result
+  }
+
   try {
+    if (process.env.SMOKE_ONLY !== 'pre') {
     mode = { bds: { mode: 'normal', fee: 0 }, nt: {} }
     await runCase('bdsPosted', 'batdongsan')
     mode = { bds: { mode: 'normal', fee: 0, warn: true }, nt: {} }
@@ -371,6 +405,39 @@ app.whenReady().then(async () => {
     await mbCase('mbRejected', { result: 'reject' })
     await mbCase('mbPay', { result: 'pay' })
     await mbCase('mbOldLayout', { v1: true })
+    }
+
+    // Kiểm trên trang (block web_post_<trang>_precheck): đạt / chưa đăng nhập / thiếu liên hệ / địa chỉ không có trên trang. Không gửi gì.
+    const pre = async (name: string, site: ListingSite, m: typeof mode, extra: Record<string, string> = {}, overrides: Record<string, string> = {}) => {
+      mode = m
+      draftOverride = extra
+      siteOverrides = overrides
+      await runPrecheck(name, site)
+      draftOverride = {}
+      siteOverrides = {}
+    }
+    await pre('preBdsOk', 'batdongsan', { bds: { mode: 'normal', fee: 0 }, nt: {} })
+    await pre('preBdsLogin', 'batdongsan', { bds: { mode: 'login' }, nt: {} })
+    await pre('preBdsWard', 'batdongsan', { bds: { mode: 'normal', fee: 0 }, nt: {} }, { oldWard: 'Phường Không Có' })
+    await pre('preNtOk', 'nhatot', { bds: {}, nt: { mode: 'normal' } })
+    // Nhà Tốt chọn phường theo địa chỉ cũ (oldWard); Alonhadat thử phường cũ rồi phường mới.
+    await pre('preNtWard', 'nhatot', { bds: {}, nt: { mode: 'normal' } }, { oldWard: 'Phường Không Có' })
+    await pre('preAloOk', 'alonhadat', { bds: {}, nt: {}, alo: {} })
+    await pre('preAloLogin', 'alonhadat', { bds: {}, nt: {}, alo: { login: false } })
+    await pre('preAloContact', 'alonhadat', { bds: {}, nt: {}, alo: { contact: false } })
+    await pre('preAloWard', 'alonhadat', { bds: {}, nt: {}, alo: {} }, { oldWard: 'Phường Không Có', ward: 'Phường Cũng Không Có' })
+    await pre('preCfOk', 'cafeland', { bds: {}, nt: {}, cf: {} })
+    await pre('preCfLogin', 'cafeland', { bds: {}, nt: {}, cf: { login: true } })
+    await pre('preCfContact', 'cafeland', { bds: {}, nt: {}, cf: { contact: false } })
+    await pre('preGlOk', 'guland', { bds: {}, nt: {}, gl: {} }, {}, { builtYears: '5' })
+    await pre('preGlLogin', 'guland', { bds: {}, nt: {}, gl: { login: true } })
+    await pre('preGlContact', 'guland', { bds: {}, nt: {}, gl: { contact: false } })
+    await pre('preGlRoad', 'guland', { bds: {}, nt: {}, gl: { noRoad: true } }, {}, { builtYears: '5' })
+    await pre('preMbOk', 'muaban', { bds: {}, nt: {}, mb: {} }, { title: 'Bán nhà hẻm xe hơi Nguyễn Thị Thập Quận 7, 62m2, 4 phòng ngủ' }, { landArea: '80' })
+    await pre('preMbLogin', 'muaban', { bds: {}, nt: {}, mb: { login: true } })
+    await pre('preMbContact', 'muaban', { bds: {}, nt: {}, mb: { contact: false } })
+    await pre('preMbWard', 'muaban', { bds: {}, nt: {}, mb: {} }, { oldWard: 'Phường Không Có' }, { landArea: '80' })
+    await pre('preMbNoStreet', 'muaban', { bds: {}, nt: {}, mb: { noStreet: true } }, {}, { landArea: '80' })
   } catch (error: any) {
     out.fatal = String(error?.stack || error)
   }

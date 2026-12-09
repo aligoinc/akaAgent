@@ -10,6 +10,9 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - **V738 / V740 chưa apply** (sinh lại trong đợt này: thêm bộ trường Alonhadat, Cafeland, Guland, Mua Bán, mã WP09 / WP10, 3 block Alonhadat,
   2 block Cafeland, 2 block Guland, 2 block Mua Bán). V740 nay 873 KB: apply bằng cách chép qua bảng tạm (như V525), không gửi nguyên văn qua MCP.
 - Desktop chưa build / phát hành.
+- 09/12/2026 ("Sửa cả 4 chỗ"): chặn ở form lúc soạn tin thay vì báo lúc chạy (mục 12): ô riêng của trang nhập ngay trong phần của trang, ảnh sai
+  định dạng / quá nặng, liên hệ của tài khoản và địa chỉ không có trong danh sách của trang (kiểm trên trang bằng 6 block `_precheck` mới của V740).
+  Câu cho khách mới là bản nháp, chờ anh duyệt.
 - 09/12/2026 ("Chốt các câu hỏi"): anh chốt 10 câu Guland / Mua Bán + lịch theo dõi (mục 8, 11) và duyệt từng câu cho khách của cả 3 đợt
   (đợt 1 mục 4, đợt 2 mục 5, mục 6 ở đây; tên trang "Muaban" đổi thành "Mua Bán"). Sửa kèm: "Lý do đang chờ" của chiến dịch đăng tin khi hệ thống
   đã bật tự đăng nay xét như chiến dịch engine (trước luôn báo "Bản app này chưa tự đăng tin", không đòi workflow); bài kiểm
@@ -292,11 +295,11 @@ nội thất) là WP04 chưa gửi.
 | `node scripts/listing-post/runner-smoke.cjs` | 126 (thêm 09/12 theo câu anh chốt: Mua Bán bán nhà thiếu diện tích đất, pháp lý không khớp phải chọn, giá theo m² thiếu diện tích; Guland diện tích đất ở mặc định, thiếu đường; Alonhadat block trả mã tin thì ghi tin để theo dõi, không có mã thì không; bước sau khi bấm gửi theo trang thật, `siteStatus`, ghi tin để theo dõi trạng thái duyệt sau khi đã báo kết quả, chờ thanh toán ghi kiểu `unpaid`, ghi lỗi không đổi kết quả): thêm Mua Bán (bán nhà, thuê căn hộ, giá thỏa thuận, thuê nhà / đất, bán đất, 4 kiểu ô sai, 8 kiểu dừng khi điền, 6 kiểu sau khi bấm), Alonhadat (đăng được, sai mã rồi đúng, WP09 ba kiểu, ô sai, sau khi bấm, SĐT chen chữ), Cafeland (bán, thuê, giá theo m², thương lượng, thiếu phường, loại không có, 9 kiểu dừng khi điền, sau khi bấm), Guland (bán nhà, thiếu ô "Sửa riêng", thuê căn hộ, đất thiếu đường, văn phòng bán, 7 kiểu dừng khi điền, 3 kiểu sau khi bấm), luật `when` and / or |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v740-smoke.cjs` | 51: 26 chính sách (6 trang), WP09 / WP10 |
 | `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` | 95 (Alonhadat theo dõi được, phải đúng trang của tài khoản): 6 bộ trường; trạng thái duyệt (`review_add` kiểm tài khoản / chiến dịch của chính nhân viên, lần đầu sau 10 phút, `review_due` ≤ 30 tin + giờ lượt kế, tài khoản đã xoá thì ngừng, `review_save` lỗi giãn lịch / trạng thái kết thúc thì ngừng, `review_list`), quyền, bản gỡ |
-| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 44 (~12 phút; Guland tin chờ lấy sổ bỏ chọn "Sổ sẵn", diện tích đất ở mặc định bằng diện tích tin, Mua Bán diện tích đất nhập riêng; Alonhadat đăng được thì tìm mã tin mới ở Quản lý tin (bỏ tin cũ cùng tiêu đề ghi lại trước cú bấm), không đọc được Quản lý tin thì vẫn đã đăng, không mã tin; thêm 09/12 theo trang thật: Batdongsan hỏi "Tin đăng cần chỉnh sửa" rồi bước Thanh toán 0 đ / khác 0 đ, Nhà Tốt chọn hạng tin + Xác nhận đơn hàng 0 đ / khác 0 đ, Mua Bán trang thanh toán 0 đ rồi service-succeeds, kiểu trang cũ; Cafeland sang Quản lý tin, Guland trả trang Tin đã đăng): 14 ca Mua Bán trên trang giả 2 bước (bán nhà có tin đang nhập dở, đường không có trong danh sách (không gọi "Thêm tên đường"), giá thỏa thuận, thuê căn hộ Hà Nội, chưa đăng nhập, thiếu liên hệ, hết lượt Tin miễn phí, không tải được phường, ảnh lỗi, từ chối ở bước 1, không có Tin miễn phí, phí khác 0, từ chối ở bước 2, chuyển sang thanh toán); thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
+| `node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 65 (~13 phút; 21 ca kiểm trên trang ở mục 12, chạy riêng bằng `SMOKE_ONLY=pre` ~1 phút; Guland tin chờ lấy sổ bỏ chọn "Sổ sẵn", diện tích đất ở mặc định bằng diện tích tin, Mua Bán diện tích đất nhập riêng; Alonhadat đăng được thì tìm mã tin mới ở Quản lý tin (bỏ tin cũ cùng tiêu đề ghi lại trước cú bấm), không đọc được Quản lý tin thì vẫn đã đăng, không mã tin; thêm 09/12 theo trang thật: Batdongsan hỏi "Tin đăng cần chỉnh sửa" rồi bước Thanh toán 0 đ / khác 0 đ, Nhà Tốt chọn hạng tin + Xác nhận đơn hàng 0 đ / khác 0 đ, Mua Bán trang thanh toán 0 đ rồi service-succeeds, kiểu trang cũ; Cafeland sang Quản lý tin, Guland trả trang Tin đã đăng): 14 ca Mua Bán trên trang giả 2 bước (bán nhà có tin đang nhập dở, đường không có trong danh sách (không gọi "Thêm tên đường"), giá thỏa thuận, thuê căn hộ Hà Nội, chưa đăng nhập, thiếu liên hệ, hết lượt Tin miễn phí, không tải được phường, ảnh lỗi, từ chối ở bước 1, không có Tin miễn phí, phí khác 0, từ chối ở bước 2, chuyển sang thanh toán); thêm 7 ca Alonhadat (đăng được, sai mã rồi đúng, Để sau, sai 3 lần, chưa đăng nhập, hết số tin, thiếu liên hệ, trang từ chối), 10 ca Cafeland trên trang giả 6 bước (đăng được qua hộp hỏi AI, cho thuê + đường gõ tay, phí khác 0, chưa đăng nhập, thiếu liên hệ, không tải được phường / xã, nội dung trùng, ảnh lỗi, trang từ chối sau khi gửi, thiếu số dư) và 9 ca Guland trên trang giả kèm jQuery tối giản (bán nhà quận cũ + phường cũ, thuê căn hộ phường mới, đường không có, chưa đăng nhập, thiếu liên hệ, không tải được quận, ảnh lỗi, tin trùng, trang từ chối sau khi gửi; trang nhận đúng 3 ảnh) |
 | `node scripts/listing-post/edit-smoke.cjs` | 15: thêm trạng thái duyệt mới nhất của tin đã đăng trong nhóm, đọc lỗi thì nhóm vẫn mở |
 | `node scripts/listing-post/review-watcher-smoke.cjs` | 16: bộ theo dõi với DB / trang giả (lưu + dòng lịch sử khi trạng thái đổi, lý do từ chối, mỗi tài khoản một cửa sổ, lỗi đọc chỉ lưu, "không thấy tin" từ lần đọc thứ ba, tài khoản không phải Website, không mở được trang, giờ lượt kế, bật theo phiên / ngừng khi lỗi không tạm thời / thử lại sau 5 phút, dừng giữa lượt) và script đọc Batdongsan / Nhà Tốt / Mua Bán trên API giả (cửa sổ còn `about:blank` thì chờ) |
 | `node scripts/listing-post/review-page-electron-smoke.cjs [thư mục ra]` | 9 (~30 giây): cửa sổ đọc thật trên trang giả Cafeland / Guland / Alonhadat (từng nhóm, lý do, `/forbidden.aspx`, lệnh 10 báo chưa đăng nhập), trang đăng nhập, Cloudflare, trang không tải xong, không mở được trang, dừng / đóng cửa sổ giữa lúc đọc |
-| `node scripts/listing-post/run-form-ui-smoke.cjs` | 9 nhóm: nhóm 7 có dòng "Trên Nhà Tốt: Chờ duyệt" của chiến dịch đã chạy tin; nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng); nhóm 3b là đọc link (mở bằng tài khoản Website của trang, link Facebook / quá 2 link / link lỗi báo trong khung, chữ + ảnh link vào lượt AI, link đã đọc thay bằng tên nguồn trong tin nhắn, ảnh AI xếp để đăng tải lên thư viện, tin nhắn chỉ có link lỗi thì không gọi AI) |
+| `node scripts/listing-post/run-form-ui-smoke.cjs` | 12 nhóm (nhóm 9–11 ở mục 12): nhóm 7 có dòng "Trên Nhà Tốt: Chờ duyệt" của chiến dịch đã chạy tin; nhóm 8 là hộp nhập mã (xếp hàng, Gửi tin, Để sau, đóng); nhóm 3b là đọc link (mở bằng tài khoản Website của trang, link Facebook / quá 2 link / link lỗi báo trong khung, chữ + ảnh link vào lượt AI, link đã đọc thay bằng tên nguồn trong tin nhắn, ảnh AI xếp để đăng tải lên thư viện, tin nhắn chỉ có link lỗi thì không gọi AI) |
 | `node scripts/listing-post/link-reader-electron-smoke.cjs [thư mục ra]` | 17 (~25 giây): bộ đọc thật trên trang giả 6 trang + trang thường (chữ đúng, bỏ phần ngoài tin, ảnh đúng của tin), trang Batdongsan không phải tin (chờ 6 giây rồi đọc cách chung), Cloudflare, 404, trang trống, trang tự chuyển sang máy nội bộ, trang mở cửa sổ mới / tải tệp, link Facebook / máy nội bộ (từ chối ngay), huỷ giữa chừng, ảnh lỗi / quá 6 MB / không phải ảnh / quá 10 ảnh, Referer của lượt tải ảnh, chọn hồ sơ theo tài khoản Website |
 
 ## 8. Chưa làm / chưa biết
@@ -441,3 +444,51 @@ lúc đã duyệt (Alonhadat duyệt trong giờ làm việc, không để tin t
 - Chưa làm: tab Kết quả chạy chưa có cột trạng thái duyệt; trạng thái theo dõi chưa có trên Web / iOS; chưa chạy trong app Electron thật với tài
   khoản thật (script đọc đã thử trên trang thật bằng trình duyệt, cửa sổ ẩn đã thử trên trang giả); câu cho khách anh đã duyệt 09/12/2026 (mục 6).
 
+
+## 12. Chặn ở form lúc soạn tin (09/12/2026)
+
+Anh yêu cầu ("…cần thông tin nào thì yêu cầu khách hàng nhập thông tin vào form, chặn ở bước tạo chiến dịch, chứ ko phải chạy xong tới bước đó cần
+rồi mới thông báo khách hàng…", rồi "Sửa cả 4 chỗ"). Rà lại: form đã chặn lưu khi thiếu ô bắt buộc, quá độ dài, SĐT trong tiêu đề, lựa chọn không có
+trên trang, thiếu ảnh, gói / phí. Bốn chỗ trước đây chỉ lộ ra lúc chạy, nay chặn ở form:
+
+1. **Ô riêng của trang** (tin không có ô này, ví dụ Mua Bán "Diện tích đất", Guland "Số năm xây") và **lựa chọn trang không có**: ô nhập / chọn hiện
+   ngay trong phần của trang ở form (`InlineSiteInput` trong `ListingSiteCard.tsx`), không cần bấm "Sửa riêng". Câu đổi theo (bản nháp, thay câu
+   đã duyệt "Bấm "Sửa riêng" ở phần {trang} để…").
+2. **Ảnh**: bộ trường của từng trang có `photos.formats` / `maxBytes` / `maxTotalBytes` (Batdongsan JPG / PNG / GIF ≤ 15 MB; Nhà Tốt thêm WebP;
+   Alonhadat tổng ≤ 29 MB; Cafeland JPG / PNG ≤ 10 MB; Guland JPG / PNG / GIF / WebP; Mua Bán JPG / PNG / GIF ≤ 6 MB; theo trang thật đọc 08/12).
+   Form lấy loại tệp và dung lượng từ thư viện media (`mimeType`, `sizeBytes` lưu vào ảnh của tin); ảnh không rõ thì bỏ qua (`listingPhotoIssues`).
+   Cần V738 sinh lại để bộ trường trong DB có các khoá này.
+3. **Liên hệ của tài khoản** và 4. **địa chỉ không có trong danh sách của trang**: kiểm trên trang lúc soạn (`src/shared/listingPostPrecheck.ts`).
+   Khi đã chọn tài khoản của trang và ô địa chỉ không còn lỗi, form chờ 1,5 giây rồi nhờ app (`listing-post:call` lệnh `precheck`,
+   `src/main/services/listingPrecheckService.ts`) mở trang đăng tin trong cửa sổ ẩn bằng phiên + proxy của tài khoản, chạy block
+   `[engine] web_post_<trang>_precheck` (V740) rồi đóng. Block kiểm đăng nhập, tên / SĐT liên hệ (Alonhadat, Cafeland, Guland, Mua Bán), chọn địa
+   chỉ như lúc đăng rồi **dừng: không bấm gửi / "Tiếp tục" / "Lưu nháp", không gõ mã an toàn, không bấm "Thêm tên đường"**. Cafeland chỉ kiểm liên
+   hệ (chọn loại tin là trang tự lưu nháp). Địa chỉ không có thì block trả danh sách của trang, form hiện ô chọn trong phần của trang (ghi vào ô
+   riêng của trang). Thiếu liên hệ / địa chỉ không có thì chặn lưu; chưa đăng nhập, trang đòi xác minh, tài khoản đang chạy chiến dịch, lỗi
+   mở trang thì báo một dòng và **không chặn** (lúc đăng bộ chạy vẫn kiểm lại như trước). Tối đa 2 cửa sổ cùng lúc, mỗi tài khoản một lượt, hạn 120
+   giây; sửa địa chỉ trong lúc kiểm thì huỷ lượt cũ. Kết quả giữ theo giá trị (sửa tiêu đề không kiểm lại); nút "Kiểm tra lại".
+
+Câu cho khách mới (bản nháp, chờ anh duyệt):
+
+- Ô riêng: "{trang} cần {ô}. Nhập ở phần {trang}." / "… Chọn ở phần {trang}."; lựa chọn không có: "{trang} không có lựa chọn "{giá trị}" cho {ô}.
+  Chọn ở phần {trang}."
+- Ảnh: "{trang} chỉ nhận ảnh {JPG, PNG, …}; ảnh "{tên}" là {ĐUÔI}." (nhiều ảnh: "…; N ảnh của tin không đúng định dạng (ví dụ "{tên}")."); "{trang}
+  nhận mỗi ảnh tối đa {N} MB; ảnh "{tên}" nặng {M} MB." (nhiều ảnh: "…; N ảnh của tin nặng hơn (ví dụ "{tên}" {M} MB)."); "{trang} nhận tổng dung
+  lượng ảnh tối đa {N} MB; ảnh của tin nặng {M} MB."
+- Kiểm trên trang: "Tài khoản {trang} chưa có tên hoặc số điện thoại liên hệ. Cập nhật trong tab Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".";
+  "{trang} không có {ô} "{giá trị}" trong danh sách. Chọn ở phần {trang}." (trang không trả danh sách: "… Sửa địa chỉ của tin."); "Guland bắt buộc
+  chọn đường trong danh sách của khu vực này, không có đường "{đường}". Chọn đường ở phần Guland." (không có danh sách: "… Sửa tên đường của tin.");
+  dòng trong phần của trang: "Đang kiểm tra tin trên {trang}…", "Đã kiểm tra trên {trang}.", "Tài khoản chưa đăng nhập {trang}. Đăng nhập trong tab
+  Trình duyệt của tài khoản rồi bấm "Kiểm tra lại".", "{trang} đang đòi xác minh. Mở tab Trình duyệt của tài khoản để kiểm tra rồi bấm "Kiểm tra
+  lại".", "Tài khoản đang đăng tin khác, chưa kiểm tra được trên {trang}. App kiểm lại khi đăng.", "Chưa kiểm tra được tin trên {trang}. App kiểm lại
+  khi đăng."; nút "Kiểm tra lại"; dòng chân form khi đang kiểm: "Đang kiểm tra tin trên {trang}…".
+
+Kiểm:
+
+| Lệnh | Kiểm |
+|---|---|
+| `node scripts/listing-post/precheck-smoke.cjs` | 16: định dạng / dung lượng ảnh theo trang, bộ kiểm lúc lưu có lỗi ảnh, bộ trường nhận / từ chối khoá ảnh mới, câu ô riêng; giá trị gửi kiểm (chỉ ô block cần, khoá ổn định), kết quả block → kết quả kiểm (block bản trước không có `field` thì không chặn), lỗi chặn lưu + dòng trong phần của trang; phần chạy ở tiến trình chính với cửa sổ giả (đúng tài khoản, khác trang / khác nhân viên / không phải Website thì từ chối không mở trang, đang chạy chiến dịch thì không mở trang, DB chưa có block, huỷ giữa chừng, quá giờ, tối đa 2 cửa sổ, mỗi tài khoản một lượt) |
+| `node scripts/listing-post/run-form-ui-smoke.cjs` | 12 nhóm: thêm nhóm 9 (phường không có trên Batdongsan → chặn lưu, chọn trong danh sách trang trả về, kiểm lại đạt thì mở Lưu), 10 (thiếu liên hệ chặn lưu, "Kiểm tra lại", chưa đăng nhập thì không chặn), 11 (ảnh WebP chặn lưu với Batdongsan, bỏ ảnh thì hết; Mua Bán nhập "Diện tích đất" ngay ở phần trang); nhóm 1 chờ "Đã kiểm tra trên Batdongsan." trước khi mở Lưu |
+| `SMOKE_ONLY=pre node scripts/listing-post/blocks-electron-smoke.cjs [thư mục ra]` | 21 ca (~1 phút): 6 block kiểm thật trên trang giả, giá trị dựng như form; đạt / chưa đăng nhập / thiếu liên hệ / phường không có trong danh sách (trả danh sách của trang; Alonhadat thử phường cũ rồi phường mới) / Guland đường không có / Mua Bán đường không có thì vẫn đạt; mọi ca kiểm trang giả không ghi thao tác gửi, không tạo tin, không bấm "Thêm tên đường", không hỏi mã an toàn, không tải ảnh. Bài đầy đủ (không `SMOKE_ONLY`) 65 ca, 44 ca đăng tin cũ vẫn đạt sau khi sửa script địa chỉ |
+| `node scripts/listing-post/runner-smoke.cjs` | 126: danh sách block của V740 gồm 6 block kiểm |
+| `LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/listing-post/v738-smoke.cjs` / `v740-smoke.cjs` | 95 / 51, sau khi sinh lại V738 (khoá ảnh của bộ trường) và V740 (6 block kiểm) |

@@ -1,6 +1,6 @@
 // Bước 2: chọn Tỉnh → Phường / Xã → Đường trong hộp chọn của trang, mỗi lần gọi làm một việc rồi trả { pending } (block gọi lại tới khi xong).
 // Tỉnh cũ đổi sang tỉnh mới; đường không có trong danh sách (hoặc danh sách trống) thì gõ tay ("Dùng tên đường này"). __args[0] = values.
-// Trả { ok, address, houseNumber } | { addressNotFound } | { loadError } | { layoutChanged, field } | { pending }.
+// Trả { ok, address, houseNumber } | { addressNotFound, field, options } | { loadError } | { layoutChanged, field } | { pending }.
 const values = __args[0] || {};
 const text = key => values[key] && values[key].value != null ? norm(values[key].value) : '';
 const want = { province: text('province'), ward: text('ward'), street: text('street') };
@@ -42,9 +42,9 @@ const stage = fold(stageNode ? stageNode.innerText : '');
 const buttons = Array.from(modal.querySelectorAll('.cl-location-modal-option')).filter(visible);
 const act = button => { S.actedAt = Date.now(); pointerClick(button); };
 if (/tinh|thanh pho/.test(stage)) {
-  if (!buttons.length) return empty ? { addressNotFound: want.province } : { pending: true, loading: true };
+  if (!buttons.length) return empty ? { addressNotFound: want.province, field: 'province', options: [] } : { pending: true, loading: true };
   const hit = cfPick(buttons, want.province, cfProvinceKey, false);
-  if (!hit) return { addressNotFound: want.province };
+  if (!hit) return { addressNotFound: want.province, field: 'province', options: buttons.map(cfLabel).filter(Boolean).slice(0, 300) };
   S.province = cfLabel(hit);
   S.ward = ''; S.street = '';
   act(hit);
@@ -53,7 +53,7 @@ if (/tinh|thanh pho/.test(stage)) {
 if (/phuong|xa/.test(stage)) {
   if (!buttons.length && !empty) return { pending: true, loading: true };
   const hit = cfPick(buttons, want.ward, cfPlace, true);
-  if (!hit) return { addressNotFound: want.ward };
+  if (!hit) return { addressNotFound: want.ward, field: 'ward', options: buttons.map(cfLabel).filter(Boolean).slice(0, 300) };
   S.ward = cfLabel(hit);
   S.street = '';
   act(hit);

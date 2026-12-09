@@ -29,6 +29,8 @@ async function openMenu(input) {
   return m && m.classList.contains('show') ? m : null;
 }
 // Chọn trong danh sách thả xuống của trang (mục [data-rr-ui-dropdown-item] có nút chọn; bấm nút chọn, bấm mục không ăn).
+// Danh sách của ô vừa chọn không thấy mục khớp (để báo khách chọn trong danh sách của trang).
+let pickMissOptions = [];
 async function pick(input, wanted, opts) {
   if (!input) return 'no_input';
   closeMenus();
@@ -47,7 +49,11 @@ async function pick(input, wanted, opts) {
     item = byCode() || bestMatch(items(), label, wanted.value);
     if (!item) { setNative(search, ''); await delay(300); }
   }
-  if (!item) { closeMenus(); return 'not_found'; }
+  if (!item) {
+    pickMissOptions = items().map(label).filter(Boolean).slice(0, 300);
+    closeMenus();
+    return 'not_found';
+  }
   const target = radio(item) || item;
   pointerClick(target);
   await delay(350);

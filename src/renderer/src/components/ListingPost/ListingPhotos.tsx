@@ -34,7 +34,8 @@ export function ListingPhotos({ photos, requirement, issue, disabled, onChange }
       const key = item.cloudUrl || item.localPath
       if (!key || known.has(key)) continue
       known.add(key)
-      added.push({ id: newListingId(), name: item.name, cloudUrl: item.cloudUrl ?? null, localPath: item.localPath ?? null, source: { kind: 'user' } })
+      added.push({ id: newListingId(), name: item.name, cloudUrl: item.cloudUrl ?? null, localPath: item.localPath ?? null,
+        mimeType: item.mimeType ?? null, sizeBytes: item.sizeBytes ?? null, source: { kind: 'user' } })
     }
     onChange([...photos, ...added].slice(0, LISTING_FORM_MAX_PHOTOS))
     setLibraryOpen(false)

@@ -1,6 +1,8 @@
 // Vị trí: tỉnh (danh sách tỉnh cũ) → "Quận / Huyện (cũ)" + "Phường / Xã (cũ)", hoặc thẳng "Phường / Xã (mới)" (cùng một ô với quận cũ) → đường.
 // Mỗi lần gọi làm một việc rồi trả { pending } (block gọi lại tới khi xong). __args[0] = values.
-// Trả { ok, address, roadChosen, addressInput } | { addressNotFound } | { streetNotInList } (đường bắt buộc mà không có trong danh sách) | { loadError } | { layoutChanged, field } | { pending }.
+// Trả { ok, address, roadChosen, addressInput } | { addressNotFound, field, options } | { streetNotInList, field, options } (đường bắt buộc mà không có trong
+// danh sách) | { loadError } | { layoutChanged, field } | { pending }. field = khoá ô của trang; options = tên trong danh sách của trang (cho khách chọn).
+const names = list => list.map(o => o.text).filter(Boolean).slice(0, 300);
 const values = __args[0] || {};
 const text = key => values[key] && values[key].value != null ? norm(values[key].value) : '';
 const want = { province: text('province'), district: text('district'), oldWard: text('oldWard'), ward: text('ward'), street: text('street') };
@@ -21,7 +23,7 @@ const waitList = (select, before, label) => {
 };
 // 1. Tỉnh
 const pOpt = glPick(glOptions(prov), want.province, glProvinceKey);
-if (!pOpt) return { addressNotFound: want.province };
+if (!pOpt) return { addressNotFound: want.province, field: 'province', options: names(glOptions(prov)) };
 if (prov.value !== pOpt.value) {
   S.distBefore = sig(dist); S.mode = ''; S.roadTried = false;
   glSet(prov, pOpt.value); act();
@@ -44,11 +46,14 @@ if (S.mode === 'old') {
   if (!wOpt) {
     // Phường / xã cũ không có trong danh sách: thử phường / xã mới.
     if (newWard) { S.mode = 'new'; return { pending: true, fallback: 'newWard' }; }
-    return { addressNotFound: want.oldWard };
+    return { addressNotFound: want.oldWard, field: 'oldWard', options: names(glOptions(ward)) };
   }
   if (ward.value !== wOpt.value) { glSet(ward, wOpt.value); S.roadTried = false; act(); return { pending: true, picked: 'oldWard' }; }
 } else {
-  if (!newWard) return { addressNotFound: want.ward || want.district };
+  if (!newWard) {
+    return want.ward ? { addressNotFound: want.ward, field: 'ward', options: names(dOpts.filter(o => o.value.length >= 5)) }
+      : { addressNotFound: want.district, field: 'district', options: names(dOpts.filter(o => o.value.length < 5)) };
+  }
   if (dist.value !== newWard.value) { glSet(dist, newWard.value); S.roadTried = false; act(); return { pending: true, picked: 'ward' }; }
 }
 // 2. Đường: trang hỏi lại máy chủ xem khu vực này có bắt buộc đường không, chờ một chút sau khi chọn xong vị trí.
@@ -66,6 +71,7 @@ if (!S.roadTried) {
         { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       const data = await response.json();
       const items = Array.isArray(data && data.data) ? data.data : [];
+      S.roadOptions = items.map(item => norm(String(item.text || ''))).filter(Boolean).slice(0, 50);
       const same = items.filter(item => glPlace(item.text) === glPlace(want.street));
       found = same.length ? same[0] : null;
     } catch (error) {
@@ -82,7 +88,7 @@ if (!S.roadTried) {
     }
   }
 }
-if (!S.roadChosen && required) return { streetNotInList: want.street || '' };
+if (!S.roadChosen && required) return { streetNotInList: want.street || '', field: 'street', options: S.roadOptions || [] };
 const label = select => { const o = select.options[select.selectedIndex]; return o && o.value ? norm(o.text) : ''; };
 return { ok: true, roadChosen: !!S.roadChosen, address: [S.roadChosen ? S.roadText : '', label(ward), label(dist), label(prov)].filter(Boolean).join(', '),
   addressInput: mark(addressInput, 'houseNumber') };

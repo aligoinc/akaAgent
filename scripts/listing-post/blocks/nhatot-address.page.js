@@ -1,5 +1,6 @@
 // Loại BĐS, nhu cầu, rồi hộp "Chọn địa chỉ": tỉnh, quận, phường (tên cũ, theo danh sách của trang). Đánh dấu ô "Tên đường" để block gõ.
-// __args: [values]. Trả { marks: { street } } | { addressNotFound } | lỗi.
+// __args: [values]. Trả { marks: { street } } | { addressNotFound, field, options } (field = khoá ô của trang, options = tên trong danh sách của
+// trang) | lỗi.
 const values = __args[0] || {};
 const v = key => values[key] && values[key].value != null && String(values[key].value) !== '' ? values[key] : null;
 const category = v('category');
@@ -32,7 +33,7 @@ async function level(labels, wanted, key) {
   const items = await waitFor(() => { const list = Array.from(document.querySelectorAll('[data-clad="List Item"]')).filter(visible); return list.length ? list : null; }, 5000);
   if (!items) return { layoutChanged: true, field: key + '_list' };
   const item = bestMatch(items, el => norm(el.innerText), wanted.value);
-  if (!item) return { addressNotFound: key, options: items.slice(0, 5).map(el => norm(el.innerText)) };
+  if (!item) return { addressNotFound: String(wanted.value), field: key, options: items.slice(0, 300).map(el => norm(el.innerText)).filter(Boolean) };
   pointerClick(item);
   await delay(700);
   return null;

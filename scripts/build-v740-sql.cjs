@@ -32,7 +32,7 @@ for (const key of Object.keys(LIVE_MD5)) {
 function loadShared() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'build-v740-'))
   try {
-    buildSync({ stdin: { contents: `export * from './src/shared/listingPost'; export * from './src/shared/listingPostRun'`, resolveDir: ROOT },
+    buildSync({ stdin: { contents: `export * from './src/shared/listingPost'; export * from './src/shared/listingPostRun'; export * from './src/shared/listingPostPrecheck'`, resolveDir: ROOT },
       outfile: path.join(tmp, 'm.cjs'), bundle: true, platform: 'node', logLevel: 'silent' })
     return require(path.join(tmp, 'm.cjs'))
   } finally {
@@ -97,6 +97,7 @@ const siteCommon = name => name.startsWith('nhatot-') ? NHATOT_COMMON + '\n' : n
 const pageScript = name => JSON.stringify(COMMON + '\n' + siteCommon(name) + read(`${name}.page.js`))
 const BLOCK_COMMON = read('block-common.js')
 const B = m.LISTING_POST_BLOCKS
+const P = m.LISTING_PRECHECK_BLOCKS
 const BLOCKS = [
   { name: B.batdongsanFill, file: 'bds-fill', icon: 'FileText', pages: { READY: 'bds-ready', FILL: 'bds-fill', FILL_MORE: 'bds-fill-more', NEXT: 'bds-next' },
     description: 'Batdongsan bước 1: mở Tạo tin đăng, điền nhu cầu, địa chỉ, loại BĐS, giá, đặc điểm, tiêu đề, mô tả rồi bấm Tiếp tục (trang tự lưu nháp).' },
@@ -134,7 +135,20 @@ const BLOCKS = [
     description: 'Muaban: mở trang đăng tin, kiểm đăng nhập, liên hệ và lượt "Tin miễn phí", chọn danh mục, địa điểm, ô theo danh mục, tiêu đề, mô tả, tải ảnh (không bấm "Tiếp tục": bấm là tạo tin).' },
   { name: B.muabanSubmit, file: 'muaban-submit', icon: 'Send', pages: { SUBMIT: 'muaban-submit', CREATED: 'muaban-created', STEP2: 'muaban-step2',
     FINAL: 'muaban-final', RESULT: 'muaban-result' },
-    description: 'Muaban: bấm "Tiếp tục" (tạo tin), chọn "Tin miễn phí" 0 đ ở bước chọn dịch vụ rồi bấm "Tiếp tục" (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' }
+    description: 'Muaban: bấm "Tiếp tục" (tạo tin), chọn "Tin miễn phí" 0 đ ở bước chọn dịch vụ rồi bấm "Tiếp tục" (bộ chạy ghi dấu "sắp gửi" trước khi gọi).' },
+  // Kiểm trên trang lúc khách soạn tin (form của app, src/shared/listingPostPrecheck.ts): chỉ đọc / chọn, không gửi gì.
+  { name: P.batdongsan, file: 'bds-precheck', icon: 'SearchCheck', pages: { READY: 'bds-ready', FILL: 'bds-fill' },
+    description: 'Batdongsan, kiểm lúc soạn tin: mở Tạo tin đăng, kiểm đăng nhập, chọn nhu cầu + địa chỉ rồi dừng (không bấm Tiếp tục).' },
+  { name: P.nhatot, file: 'nhatot-precheck', icon: 'SearchCheck', pages: { READY: 'nhatot-ready', ADDRESS: 'nhatot-address', STREET: 'nhatot-street' },
+    description: 'Nhà Tốt, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập, chọn loại, nhu cầu, địa chỉ, tên đường rồi dừng.' },
+  { name: P.alonhadat, file: 'alonhadat-precheck', icon: 'SearchCheck', pages: { READY: 'alonhadat-ready', ADDRESS: 'alonhadat-address' },
+    description: 'Alonhadat, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập + liên hệ của tài khoản, chọn địa chỉ rồi dừng.' },
+  { name: P.cafeland, file: 'cafeland-precheck', icon: 'SearchCheck', pages: { READY: 'cafeland-ready' },
+    description: 'Cafeland, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập + liên hệ của tài khoản (không chọn loại tin: trang lưu nháp ngay khi chọn).' },
+  { name: P.guland, file: 'guland-precheck', icon: 'SearchCheck', pages: { READY: 'guland-ready', BASICS: 'guland-basics', ADDRESS: 'guland-address' },
+    description: 'Guland, kiểm lúc soạn tin: mở trang ký gửi, kiểm đăng nhập + liên hệ, chọn nhu cầu, loại, vị trí, đường rồi dừng.' },
+  { name: P.muaban, file: 'muaban-precheck', icon: 'SearchCheck', pages: { READY: 'muaban-ready', CATEGORY: 'muaban-category', ADDRESS: 'muaban-address' },
+    description: 'Mua Bán, kiểm lúc soạn tin: mở trang đăng tin, kiểm đăng nhập + liên hệ, chọn danh mục và địa điểm rồi dừng (không bấm Tiếp tục).' }
 ]
 for (const block of BLOCKS) {
   let code = fs.readFileSync(path.join(BLOCK_DIR, `${block.file}.block.js`), 'utf8')
@@ -145,7 +159,7 @@ for (const block of BLOCKS) {
   block.code = code
   block.md5 = md5(code)
 }
-if (BLOCKS.length !== Object.keys(B).length) throw new Error('thiếu block')
+if (BLOCKS.length !== Object.keys(B).length + Object.keys(P).length) throw new Error('thiếu block')
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Mã lỗi + chính sách (câu cho khách: bản nháp)
