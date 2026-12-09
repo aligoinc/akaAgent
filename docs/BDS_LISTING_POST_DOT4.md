@@ -192,3 +192,26 @@ Trước đây tài khoản Website lúc tạo luôn ghi "đã đăng nhập" v�
   - tài khoản Guland tạm 14551 (hồ sơ trống, lúc tạo app vẫn ghi "đã đăng nhập"): vòng kiểm thấy trang đòi đăng nhập lúc 21:22:05, kiểm lại 21:23:06, hạ "chưa đăng nhập" lúc 21:23:07; nhật ký tài khoản có dòng "Trạng thái đăng nhập: đã đăng nhập → chưa đăng nhập" (desktop); bấm "Kiểm tra đăng nhập" ra đúng câu 2. Đã xoá (xoá mềm).
   - nâng lại: đặt tạm tài khoản thử Guland 14491 về "chưa đăng nhập" trong DB, bấm "Kiểm tra đăng nhập" ra câu 1, app ghi "đã đăng nhập" lúc 21:23:47 (nhật ký "chưa đăng nhập → đã đăng nhập").
 - Thông báo Web từng ghi "Tài khoản web đã đăng xuất" vì `PLATFORM_LABELS` của `apps/api/src/modules/notifications/notifications.render.ts` (akaAgentWebApp) chưa có `web`: đã sửa thành "Website" trên nhánh akaAgentWebApp `claude/notification-web-platform-label` (từ `dev_1`, commit `887a23ea`, kèm bài kiểm), chưa đẩy / chưa deploy API Web.
+
+## 9. Chạy thật Copy từ nguồn sau V749 (anh: "Chạy thật Copy từ nguồn", 09/12/2026 21:30–22:30 VN)
+
+App dev (`AKA_LISTING_POST_STOP_BEFORE_SUBMIT=1`, dừng trước nút đăng), nguồn là trang cá nhân Mua Bán, 6 tài khoản thử của anh.
+
+- **Ô riêng của trang**: tin bán nhà 71415767 điền "Diện tích đất 35" cho Mua Bán (`siteOverrides.muaban.landArea`). Tin không ghi năm xây / số phòng ngủ / thời hạn thuê thì không đăng lên Guland / Nhà Tốt / Cafeland, đúng chốt.
+- **AI đọc tin chưa ổn định** (chưa sửa, chờ anh quyết): tin 71413746 ("Diện tích: 100m² x 4 tầng", tiêu đề "DTSD 323 m2") hai lần AI để trống diện tích nên bị bỏ ở cả 6 trang; tin 71429608 ("85 m2 x2 tầng 170 m2") lần đầu bỏ trống, lần sau đọc được; tin 71408341 một lần thiếu loại BĐS. Hướng sửa: lời dặn đọc "N m² x K tầng" là diện tích N, DTSD / tổng sàn là diện tích sử dụng (migration lời dặn mới + chạy bộ mẫu).
+- **Bỏ SĐT, sửa trong app** (commit `b47af43b`):
+  - dòng chỉ còn nhãn liên hệ thì bỏ cả nhãn: trước còn sót "LH: -", "Liên hệ :". Tin thật: "…Miễn trung gian, Tel. 0912. 010. 638" thành "…Miễn trung gian"; dòng "Liên hệ : 070. 818. 9999" bỏ hẳn; "LH: anh Quốc, Tel. 0913…" thành "LH: anh Quốc".
+  - Batdongsan: nội dung có số lạ thì trang mở hộp "SĐT chưa xác thực" (số không phải số đã xác thực của tài khoản) và không cho sang bước 2. Tin nguồn nay bỏ SĐT ở nội dung khi đăng lên Batdongsan (`SOURCE_STRIP_PHONE_FIELDS`). Tin nhập tay vẫn giữ nguyên.
+- **[V750](../migrations/migration_v750_listing_post_nhatot_bds_run_fixes.sql)** (**đã apply akachat 22:19:43 VN 09/12/2026** theo yêu cầu ("Apply rồi chạy lại"); sổ `20261209151943`, md5 sổ = file `96dac919…`, không apply lại; [biên nhận](../migrations/snapshots/listing-post-v750/apply-receipt.json); chỉ dữ liệu, 4 block):
+  - Nhà Tốt: hộp "Chọn địa chỉ" không mở trong cửa sổ chạy ngầm (WP05 "address_modal", 2/2 lần). Bấm ô nay phát kèm `focus` / `focusin`. Gắn công cụ gỡ lỗi (CDP) vào cửa sổ thì hộp vẫn mở bình thường, nên chạy thử qua CDP không thấy lỗi; phải chạy qua bộ chạy của app mà không gắn CDP mới lộ.
+  - Nhà Tốt: nút "Bạn là" (Cá nhân / Môi giới) vẽ sau các ô đặc điểm, đọc ngay thì chưa có (WP05 "posterType:no_chip"). Nay chờ tới 5 giây.
+  - Batdongsan: hộp "SĐT chưa xác thực" trả câu của trang thành WP04 "Trang không nhận tin: Nội dung tin đăng chứa SĐT chưa xác thực. Vui lòng xác thực hoặc xoá SĐT … để tiếp tục đăng tin." (trước là WP05 "continue_2").
+- **Chạy lại sau V750** (nguồn 5, Nhà Tốt + Batdongsan):
+  - Nhà Tốt điền xong cả form, dừng ở nút đăng; lần này không gắn CDP.
+  - Batdongsan với tin cho thuê nhà Nam Ngư (lần trước vướng hộp SĐT) qua bước 2 tới bước phí, dừng WP03 (56.850 đ, tài khoản thử hết tin miễn phí).
+  - Mua Bán báo WP10 (tài khoản thử hết lượt miễn phí hôm nay).
+  - Cafeland điền xong, dừng ở nút đăng.
+- **Kiểm**:
+  - `source-logic-smoke.cjs` 16, `source-service-smoke.cjs` 15, `blocks-electron-smoke.cjs` 74, hai typecheck.
+  - Script V750 chạy trên trang thật: hộp SĐT ra đúng câu; bước địa chỉ Nhà Tốt 3/3.
+- **Dữ liệu thử**: nguồn 1–5 đã tắt. Chiến dịch 72947 (Mua Bán, hẹn chạy tiếp 10/12) đã tạm dừng; các chiến dịch thử khác đều tạm dừng hoặc hoàn thành. Batdongsan tự lưu nháp ở bước 1 nên tài khoản thử có thêm nháp; chưa xoá.
