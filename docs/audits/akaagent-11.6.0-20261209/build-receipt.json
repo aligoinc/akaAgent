@@ -1,0 +1,165 @@
+{
+  "markers_prev_files_missing": [
+    "dist/build-10.0.0-work/markers-new.json",
+    "dist/build-10.1.0-work/markers-new.json",
+    "dist/build-10.2.0-work/markers-new.json",
+    "dist/build-10.3.0-work/markers-new.json",
+    "dist/build-10.4.0-work/markers-new.json",
+    "dist/build-10.5.0-work/markers-new.json",
+    "dist/build-10.6.0-work/markers-new.json",
+    "dist/build-10.7.0-work/markers-new.json",
+    "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+    "dist/build-10.8.0-work/markers-new.json",
+    "dist/build-10.9.0-work/markers-new.json",
+    "dist/build-11.0.0-work/markers-new.json",
+    "dist/build-11.1.0-work/markers-new.json",
+    "dist/build-11.2.0-work/markers-new.json",
+    "dist/build-11.3.0-work/markers-new.json"
+  ],
+  "markers_prev_checked": 39,
+  "version": "11.6.0",
+  "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.6.0",
+  "source_branch": "codex/release-11.6.0",
+  "source_commit": "34eca4fba0edc620cae83fde60449f4ea4c12d5d",
+  "source_base_commit": "57c16a2072bdc9012396bbbc9d2034a47b60880c",
+  "version_overlay": [
+    "package.json",
+    "package-lock.json",
+    "version.txt"
+  ],
+  "version_note": "Commit đổi version 34eca4fb trên nhánh codex/release-11.6.0 (nền dev_3 57c16a20 sau #964).",
+  "worktree_used": true,
+  "verified_at": "2026-12-09T16:35:20.798Z",
+  "source_inputs_verified": 2717,
+  "checks": {
+    "typecheck_node": "passed",
+    "typecheck_renderer": "passed",
+    "packaged_output_parity": "passed",
+    "desktop_secret_absence": "passed",
+    "source_markers": "passed",
+    "existing_installers_preserved": 11,
+    "host_native_restored": true
+  },
+  "artifacts": [
+    {
+      "id": "win",
+      "platform": "Windows x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.6.0/dist/akaAgent-Setup-11.6.0.exe",
+      "version": "11.6.0",
+      "resource_version": "11.6.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 627,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 59,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "pe_versions": {
+        "installer": {
+          "version": "11.6.0",
+          "file_version_ms": 720902,
+          "string_file_version": [
+            "11.6.0"
+          ],
+          "string_product_version": [
+            "11.6.0"
+          ],
+          "machine": "14c",
+          "authenticode_present": false
+        },
+        "app": {
+          "version": "11.6.0",
+          "file_version_ms": 720902,
+          "string_file_version": [
+            "11.6.0"
+          ],
+          "string_product_version": [
+            "11.6.0.0"
+          ],
+          "machine": "8664",
+          "authenticode_present": false
+        }
+      },
+      "installer_payload_parity": true,
+      "bytes": 154218866,
+      "sha256": "ed43ef07e9a5b1c9b2bf066d7c46fd4df5bec83d4b39fbafba04190764fc7103",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.6.0/akaAgent-Setup-11.6.0.exe"
+    },
+    {
+      "id": "arm",
+      "platform": "macOS ARM64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.6.0/dist/akaAgent.dmg",
+      "version": "11.6.0",
+      "resource_version": "11.6.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 59,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "arm64",
+        "bundle_short_version": "11.6.0",
+        "bundle_version": "11.6.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 183558611,
+      "sha256": "dfa8d033dbd797d8742d462443505fdb729feeb21e83271fe748a938de68395c",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.6.0/akaAgent.dmg"
+    },
+    {
+      "id": "intel",
+      "platform": "macOS Intel x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.6.0/dist/akaAgentIntel.dmg",
+      "version": "11.6.0",
+      "resource_version": "11.6.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 59,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "x86_64",
+        "bundle_short_version": "11.6.0",
+        "bundle_version": "11.6.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 190739894,
+      "sha256": "b7de0413409475702fa0be79c80fb970aaa0102a61d0cd8958698fc4a1755360",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.6.0/akaAgentIntel.dmg"
+    }
+  ],
+  "uploaded": false,
+  "published": false,
+  "database_changed": false,
+  "app_server_built": true,
+  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.6.0-work"
+}
