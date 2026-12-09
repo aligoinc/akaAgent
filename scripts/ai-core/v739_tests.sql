@@ -21,14 +21,15 @@ CREATE OR REPLACE FUNCTION public.fx_sig(p_staff bigint, p_code text, p_campaign
                                    ELSE 'x' END || ':' || gen_random_uuid(), p_campaign, p_account, p_data, 'pending')
   RETURNING id
 $$;
--- Nhận việc của vai rồi trả {jobId, token, role} để các lệnh sau gửi kèm.
+-- Nhận việc của vai rồi trả {jobId, role} để các lệnh sau gửi kèm (không có token: dùng nội bộ).
 CREATE OR REPLACE FUNCTION public.fx_take(p_role text, p_kinds text[] DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE r jsonb;
 BEGIN
   r := public.aka_agent_ai_core('next', jsonb_build_object('role', p_role, 'workerId', 'thu-' || p_role)
         || CASE WHEN p_kinds IS NOT NULL THEN jsonb_build_object('kinds', to_jsonb(p_kinds)) ELSE '{}'::jsonb END);
   IF r -> 'job' IS NULL OR jsonb_typeof(r -> 'job') = 'null' THEN RETURN NULL; END IF;
-  RETURN jsonb_build_object('jobId', r -> 'job' -> 'jobId', 'token', r -> 'job' ->> 'token', 'role', p_role, 'kind', r -> 'job' ->> 'kind',
+  IF r -> 'job' ? 'token' THEN RAISE EXCEPTION 'việc trả về còn token'; END IF;
+  RETURN jsonb_build_object('jobId', r -> 'job' -> 'jobId', 'role', p_role, 'kind', r -> 'job' ->> 'kind',
            'payload', r -> 'job' -> 'payload', 'owner', r -> 'owner');
 END $$;
 CREATE OR REPLACE FUNCTION public.fx_reset() RETURNS void LANGUAGE sql AS $$
@@ -104,12 +105,14 @@ SELECT fixture_assert((SELECT count(*) = 1 FROM private.ai_core_jobs), 'người
 SELECT fixture_assert((SELECT bool_and(status = 'pending') FROM private.auto_assistant_signals), 'shadow: tín hiệu không bị giữ');
 UPDATE private.ai_core_jobs SET available_at = now() - interval '1 second';
 
-\echo '== nhận việc, sai vai, sai token, một khách một việc'
+\echo '== nhận việc, sai vai, việc không giữ, một khách một việc'
 SELECT fx_rpc('next', '{"role":"trinh_sat","workerId":"ts"}') -> 'job' IS NULL OR jsonb_typeof(fx_rpc('next', '{"role":"trinh_sat","workerId":"ts"}') -> 'job') = 'null';
 SELECT fx_take('xu_ly') AS j \gset
 SELECT fixture_assert((:'j'::jsonb ->> 'kind') = 'viec_ket' AND (:'j'::jsonb -> 'owner' ->> 'staffId') = '1', 'Bộ xử lý nhận việc kẹt của Hà');
 SELECT fixture_assert((fx_rpc('summary', :'j'::jsonb || '{"role":"trinh_sat"}') ->> 'code') = 'wrong_role', 'vai khác gọi bằng việc này bị từ chối');
-SELECT fixture_assert((fx_rpc('summary', (:'j'::jsonb) || '{"token":"00000000-0000-0000-0000-000000000000"}') ->> 'code') = 'job_not_held', 'sai token bị từ chối');
+SELECT fixture_assert((fx_rpc('summary', '{"jobId":999999999,"role":"xu_ly"}') ->> 'code') = 'job_not_held', 'việc không ai đang giữ bị từ chối');
+SELECT fixture_assert((fx_rpc('summary', '{"jobId":"abc","role":"xu_ly"}') ->> 'code') = 'invalid_job', 'jobId sai dạng bị từ chối');
+SELECT fixture_assert((fx_rpc('summary', (:'j'::jsonb) || '{"token":"00000000-0000-0000-0000-000000000000"}') ->> 'ok') = 'true', 'gửi kèm token cũ vẫn chạy (bỏ qua)');
 SELECT fx_rpc('followup', :'j'::jsonb || '{"afterMinutes":5,"note":"Xem lại chiến dịch dừng"}') ->> 'ok' = 'true';
 UPDATE private.ai_core_jobs SET available_at = now() - interval '1 second' WHERE kind = 'hen_lai';
 SELECT fixture_assert(fx_take('xu_ly') IS NULL, 'khách đang có việc đang làm: việc thứ hai của cùng khách chưa được giao');
@@ -152,7 +155,7 @@ SELECT fixture_assert((fx_rpc('notice_submit', :'j'::jsonb || jsonb_build_object
                       'phiếu trùng trong 24 giờ bị chặn');
 SELECT fixture_assert((SELECT count(*) = 1 FROM private.ai_core_notices WHERE status = 'tu_choi'), 'phiếu bị từ chối được lưu để Điều hành chấm');
 SELECT fixture_assert((fx_rpc('close', :'j'::jsonb || '{"summary":"Báo khách chiến dịch dừng"}') ->> 'outcome') = 'phieu_bao', 'đóng việc, kết quả tự suy ra phiếu báo');
-SELECT fixture_assert((fx_rpc('summary', :'j'::jsonb) ->> 'code') = 'job_not_held', 'việc đã đóng: token hết dùng được');
+SELECT fixture_assert((fx_rpc('summary', :'j'::jsonb) ->> 'code') = 'job_not_held', 'việc đã đóng: không gọi tiếp được');
 
 \echo '== shadow: bộ gửi chỉ lưu'
 UPDATE private.ai_core_notices SET send_after = fx_vn('11:59') WHERE status = 'cho_gui';
@@ -288,6 +291,13 @@ SELECT fx_rpc('alert_mark', jsonb_build_object('id', (SELECT min(id) FROM privat
 SELECT fixture_assert((SELECT count(*) = 1 FROM private.ai_core_reports WHERE status = 'da_bao'), 'đánh dấu đã báo');
 SELECT fixture_assert((fx_rpc('admin_lesson', jsonb_build_object('id', (SELECT id FROM private.ai_core_reports WHERE kind = 'bai_hoc'), 'status', 'da_duyet', 'by', 'admin')) ->> 'ok') = 'true',
                       'duyệt bài học');
+SELECT fixture_assert((fx_rpc('report_list', :'d1'::jsonb || '{"reportKind":"bai_hoc"}') -> 'items' -> 0 ->> 'status') = 'da_duyet'
+                      AND (fx_rpc('report_list', :'d1'::jsonb || '{"reportKind":"bai_hoc"}') -> 'items' -> 0 ->> 'content') = 'Gộp phiếu K3 vào nhật báo',
+                      'Điều hành đọc lại bài học đã ghi, thấy đã duyệt');
+SELECT fixture_assert(jsonb_array_length(fx_rpc('report_list', :'d1'::jsonb || '{"limit":1}') -> 'items') = 1
+                      AND jsonb_array_length(fx_rpc('report_list', :'d1'::jsonb) -> 'items') >= 3, 'đọc báo cáo đã ghi: giới hạn số mục');
+SELECT fixture_assert((fx_rpc('report_list', :'d1'::jsonb || '{"reportKind":"khac"}') ->> 'code') = 'invalid_kind', 'đọc báo cáo: loại lạ bị chặn');
+SELECT fixture_assert((fx_rpc('report_list', :'j'::jsonb) ->> 'code') IN ('wrong_role', 'job_not_held'), 'Bộ xử lý không đọc báo cáo của Điều hành');
 
 \echo '== lease hết hạn, trả việc, hẹn lại'
 UPDATE private.ai_core_jobs SET available_at = now() - interval '1 second' WHERE status = 'cho';
@@ -295,6 +305,7 @@ SELECT fx_take('xu_ly') AS j3 \gset
 UPDATE private.ai_core_jobs SET lease_until = now() - interval '1 second' WHERE id = (:'j3'::jsonb ->> 'jobId')::bigint;
 SELECT private.ai_core_tick(now());
 SELECT fixture_assert((SELECT status = 'cho' AND claim_token IS NULL FROM private.ai_core_jobs WHERE id = (:'j3'::jsonb ->> 'jobId')::bigint), 'lease hết hạn: việc về hàng');
+SELECT fixture_assert((fx_rpc('summary', :'j3'::jsonb) ->> 'code') = 'job_not_held', 'phiên quá lease gọi tiếp: việc không còn giữ');
 UPDATE private.ai_core_jobs SET available_at = now() - interval '1 second' WHERE id = (:'j3'::jsonb ->> 'jobId')::bigint;
 SELECT fx_take('xu_ly') AS j4 \gset
 SELECT fixture_assert((fx_rpc('followup', :'j4'::jsonb || '{"afterMinutes":2,"note":"x"}') ->> 'code') = 'invalid_after_minutes', 'hẹn dưới 5 phút bị chặn');

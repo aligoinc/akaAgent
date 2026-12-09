@@ -15,7 +15,7 @@
 --   * hành động quản trị admin_* (trang "Quản trị Trợ lý aka" của dashboard nội bộ, API Web): xem hàng việc / phiếu / báo cáo /
 --     chủ đề / trí nhớ theo khách, sửa thiết lập (kiểm từng khoá, ghi lịch sử), duyệt bài học, bỏ việc, giao việc thử;
 --   * RPC public.aka_agent_ai_core(action, payload) chỉ service_role (cổng công cụ trong API Web). Không nhận mã khách từ AI: mọi
---     lệnh dữ liệu đi qua việc AI đang giữ (jobId + token) và vai do API gắn theo khoá.
+--     lệnh dữ liệu đi qua việc AI đang giữ (jobId) và vai do API gắn theo đường của vai.
 -- Phiếu đi tới khách như tin `assistant.proactive` đã sẵn sàng (trigger V624 chép vào hộp Trợ lý aka, đẩy iPhone theo thiết bị).
 -- Gỡ: migrations/rollback_v739_ai_core.sql.
 
@@ -96,7 +96,7 @@ CREATE TABLE private.ai_core_jobs (
   status text NOT NULL DEFAULT 'cho' CHECK (status IN ('cho', 'dang_lam', 'xong', 'tra', 'het_han', 'bo')),
   available_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   expires_at timestamptz,
-  claim_token uuid,
+  claim_token uuid,  -- dấu nhận việc nội bộ (mỗi lần nhận một mã mới); không đưa cho AI
   worker_id text,
   claimed_at timestamptz,
   lease_until timestamptz,
@@ -1739,16 +1739,17 @@ BEGIN
 END
 $fn$;
 
--- Việc AI đang giữ: đúng id + token, đúng vai do API gắn theo khoá, còn đang làm.
+-- Việc AI đang giữ: đúng id, đúng vai do API gắn theo đường của vai, còn đang làm. Không có token: dùng nội bộ (người dùng
+-- chốt 09/12/2026). Một việc chỉ một lần đang làm; phiên quá lease thì việc về hàng, phiên cũ gọi tiếp sẽ nhận job_not_held.
 CREATE FUNCTION private.ai_core_held(p jsonb, p_roles text[])
 RETURNS private.ai_core_jobs LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
 DECLARE j private.ai_core_jobs;
 BEGIN
-  IF coalesce(p ->> 'jobId', '') !~ '^[1-9][0-9]{0,17}$' OR coalesce(p ->> 'token', '') !~ '^[0-9a-fA-F-]{36}$' THEN
+  IF coalesce(p ->> 'jobId', '') !~ '^[1-9][0-9]{0,17}$' THEN
     PERFORM private.ai_core_fail('invalid_job');
   END IF;
   SELECT * INTO j FROM private.ai_core_jobs WHERE id = (p ->> 'jobId')::bigint;
-  IF NOT FOUND OR j.claim_token IS DISTINCT FROM (p ->> 'token')::uuid OR j.status <> 'dang_lam' THEN PERFORM private.ai_core_fail('job_not_held'); END IF;
+  IF NOT FOUND OR j.status <> 'dang_lam' THEN PERFORM private.ai_core_fail('job_not_held'); END IF;
   IF j.role IS DISTINCT FROM (p ->> 'role') OR NOT (j.role = ANY (p_roles)) THEN PERFORM private.ai_core_fail('wrong_role'); END IF;
   RETURN j;
 END
@@ -1756,7 +1757,7 @@ $fn$;
 
 CREATE FUNCTION private.ai_core_job_view(j private.ai_core_jobs)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
-  SELECT jsonb_build_object('jobId', j.id, 'token', j.claim_token, 'role', j.role, 'kind', j.kind, 'priority', j.priority,
+  SELECT jsonb_build_object('jobId', j.id, 'role', j.role, 'kind', j.kind, 'priority', j.priority,
            'urgent', j.priority = 1, 'campaignId', j.campaign_id, 'accountId', j.account_id, 'payload', j.payload,
            'createdAt', j.created_at, 'leaseUntil', j.lease_until, 'attempts', j.attempts, 'parentJobId', j.parent_job_id,
            'akachatAllowed', CASE WHEN j.role = 'xu_ly' THEN private.ai_core_chat_allowed(j.organization_id, private.ai_core_config()) END)
@@ -2088,7 +2089,7 @@ BEGIN
   END IF;
 
   -- Điều hành -------------------------------------------------------------------------------------------------------------------
-  IF p_action IN ('overview', 'notice_sample', 'report_write') THEN
+  IF p_action IN ('overview', 'notice_sample', 'report_write', 'report_list') THEN
     j := private.ai_core_held(p, ARRAY['dieu_hanh']);
     UPDATE private.ai_core_workers SET last_seen_at = v_now WHERE role = j.role AND worker_id = j.worker_id;
     IF p_action = 'overview' THEN
@@ -2107,6 +2108,19 @@ BEGIN
                ORDER BY random() LIMIT v_n) n
         LEFT JOIN public.auto_notifications an ON an.id = n.notification_id;
       RETURN jsonb_build_object('ok', true, 'sample', v_res);
+    END IF;
+    IF p_action = 'report_list' THEN
+      -- Điều hành đọc lại báo cáo ngày / bài học / báo quản trị đã ghi (so với hôm qua, không đề xuất trùng). Mới nhất trước.
+      v_kind := nullif(p ->> 'reportKind', '');
+      IF v_kind IS NOT NULL AND v_kind NOT IN ('bao_cao_ngay', 'bai_hoc', 'bao_quan_tri') THEN RETURN jsonb_build_object('ok', false, 'code', 'invalid_kind'); END IF;
+      v_n := CASE WHEN (p ->> 'limit') ~ '^[0-9]{1,2}$' THEN least(20, greatest(1, (p ->> 'limit')::integer)) ELSE 10 END;
+      SELECT coalesce(jsonb_agg(jsonb_build_object('reportId', r.id, 'kind', r.kind, 'source', r.source, 'status', r.status, 'content', r.content,
+               'data', r.data, 'createdAt', r.created_at, 'decidedAt', r.decided_at) ORDER BY r.id DESC), '[]'::jsonb) INTO v_res
+        FROM (SELECT * FROM private.ai_core_reports r
+               WHERE (v_kind IS NULL OR r.kind = v_kind)
+                 AND r.created_at > v_now - make_interval(days => CASE WHEN (p ->> 'days') ~ '^[0-9]{1,2}$' THEN greatest(1, least(90, (p ->> 'days')::integer)) ELSE 7 END)
+               ORDER BY r.id DESC LIMIT v_n) r;
+      RETURN jsonb_build_object('ok', true, 'items', v_res);
     END IF;
     -- report_write
     v_kind := p ->> 'kind';
