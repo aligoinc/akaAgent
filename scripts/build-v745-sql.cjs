@@ -1,23 +1,15 @@
 #!/usr/bin/env node
 'use strict'
-// V745: Cafeland, sửa sau khi chạy lại bằng app thật 09/12/2026 (sau V743 + V744):
-//   - Ảnh: nhóm "Hình ảnh chung" có mã khác nhau theo loại BĐS (plan; văn phòng office_amenities; kho, xưởng warehouse_common_area), block chọn theo
-//     tên thay vì mã plan (văn phòng / kho xưởng báo "Không gán được nhóm cho ảnh").
-//   - Địa chỉ: block mở hộp chọn tỉnh trước khi trang tải xong danh sách thì trang đứng "Đang tải" mãi (quá 90 giây, WP05); đứng quá 6 giây
-//     (danh sách đường 25 giây) thì đóng hộp, mở lại.
-// Chỉ dữ liệu (auto_blocks.code). Bộ sinh: scripts/listing-post/block-fix-sql.cjs (so code mới với code đang chạy V740 + V742 + V743).
-// Ghi file: node scripts/build-v745-sql.cjs; so file với bộ sinh: --check.
+// V745: Cafeland, sửa sau khi chạy lại bằng app thật 09/12/2026 (sau V743 + V744): nhóm ảnh "Hình ảnh chung" chọn theo tên (mã khác nhau theo loại
+// BĐS: plan; văn phòng office_amenities; kho, xưởng warehouse_common_area); hộp chọn địa chỉ mở trước khi trang tải xong danh sách thì đứng
+// "Đang tải" mãi, đứng quá 6 giây (danh sách đường 25 giây) thì đóng hộp, mở lại.
+// ĐÃ APPLY akachat 14:52:37 VN 09/12/2026 (sổ 20261209075237, md5 sổ = file fffff5e2…): không sinh lại, module đọc lại file đã apply
+// (scripts/listing-post/block-fix-sql.cjs frozenFix). Kiểm file còn đúng bản đã apply: node scripts/build-v745-sql.cjs --check.
 const F = require('./listing-post/block-fix-sql.cjs')
 
-module.exports = F.buildBlockFix({
-  version: 'V745',
-  name: 'migration_v745_listing_post_cafeland_photos_address',
-  rollback: 'rollback_v745_listing_post_cafeland_photos_address',
-  generator: 'scripts/build-v745-sql.cjs',
-  title: 'LISTING POST CAFELAND PHOTOS ADDRESS',
-  notes: [
-    'Cafeland: chọn nhóm ảnh "Hình ảnh chung" theo tên (mã khác nhau theo loại BĐS); hộp chọn địa chỉ đứng "Đang tải" quá lâu thì đóng, mở lại.'
-  ]
-})
+module.exports = F.frozenFix('V745')
 
-if (require.main === module) F.writeFix(module.exports)
+if (require.main === module) {
+  console.log(`${module.exports.NAME}.sql đúng bản đã apply (${module.exports.CHANGED.length} block)`)
+  if (!process.argv.includes('--check')) { console.error('V745 đã apply, không sinh lại. Sửa block: viết bản sửa mới bằng scripts/listing-post/block-fix-sql.cjs'); process.exit(1) }
+}

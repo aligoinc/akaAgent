@@ -265,7 +265,8 @@ async function main() {
     // 9. V745 (Cafeland: nhóm ảnh theo tên, hộp địa chỉ đứng "Đang tải") trên V740 + V742 + V743: apply / chạy lại / gỡ.
     eq(Z.APPLIED, X.AFTER, 'V745 dựng trên code đang chạy V740 + V742 + V743')
     await db.query(Z.SQL)
-    eq(await blockMd5(), Object.fromEntries(V.BLOCKS.map(b => [b.name, b.md5])), 'V745: mọi block trùng bộ sinh hiện tại')
+    eq(await blockMd5(), Z.AFTER, 'V745: code block đúng bản đã apply')
+    eq(Z.AFTER, Object.fromEntries(V.BLOCKS.map(b => [b.name, b.md5])), 'code block đã apply = bộ sinh hiện tại (không còn sửa nào chưa có migration)')
     eq(Z.CHANGED.map(b => b.name), ['[engine] web_post_cafeland_fill'], 'V745 chỉ đổi block điền Cafeland')
     await rejects(Z.SQL, /khác bản đang chạy/, 'V745 chạy lại')
     await db.query(Z.ROLLBACK_SQL)

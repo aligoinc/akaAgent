@@ -18,7 +18,9 @@ const APPLIED_FIXES = [
   { version: 'V742', file: 'migrations/migration_v742_listing_post_block_fixes.sql', md5: '079d2e7c493cfb8c826d34f3a7cd184f',
     rollback: 'migrations/rollback_v742_listing_post_block_fixes.sql' },
   { version: 'V743', file: 'migrations/migration_v743_listing_post_cafeland_rent_fields.sql', md5: '7d9116790533e94d2609cde12171246a',
-    rollback: 'migrations/rollback_v743_listing_post_cafeland_rent_fields.sql' }
+    rollback: 'migrations/rollback_v743_listing_post_cafeland_rent_fields.sql' },
+  { version: 'V745', file: 'migrations/migration_v745_listing_post_cafeland_photos_address.sql', md5: 'fffff5e23beccaa7677c334a90a6f1dc',
+    rollback: 'migrations/rollback_v745_listing_post_cafeland_photos_address.sql' }
 ]
 
 function readChecked(item) {

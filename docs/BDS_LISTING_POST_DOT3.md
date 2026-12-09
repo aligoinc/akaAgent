@@ -14,7 +14,8 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
   `migrations/snapshots/listing-post-v742/apply-receipt.json`). **V743 (block) + V744 (bộ trường) Cafeland: ô bắt buộc của tin cho thuê, mục 13.1,
   đã apply akachat 14:17 / 14:21:42 VN 09/12/2026** theo yêu cầu ("Apply V743, chạy lại"; V744 hỏi thêm, anh chọn "Apply V744, chạy lại"; sổ
   `20261209071700` / `20261209072142`, md5 sổ = file, không apply lại; biên nhận `migrations/snapshots/listing-post-v743-v744/apply-receipt.json`).
-  **V745 (Cafeland: nhóm ảnh theo tên, hộp địa chỉ đứng "Đang tải", mục 13.2) chưa apply.**
+  **V745 (Cafeland: nhóm ảnh theo tên, hộp địa chỉ đứng "Đang tải", mục 13.2) đã apply akachat 14:52:37 VN 09/12/2026** theo yêu cầu ("Apply V745,
+  chạy lại"; sổ `20261209075237`, md5 sổ = file `fffff5e2…`, không apply lại; biên nhận `migrations/snapshots/listing-post-v745/apply-receipt.json`).
 - Desktop chưa build / phát hành.
 - 09/12/2026 ("Sửa cả 4 chỗ"): chặn ở form lúc soạn tin thay vì báo lúc chạy (mục 12): ô riêng của trang nhập ngay trong phần của trang, ảnh sai
   định dạng / quá nặng, liên hệ của tài khoản và địa chỉ không có trong danh sách của trang (kiểm trên trang bằng 6 block `_precheck` mới của V740).
@@ -650,12 +651,16 @@ thêm `cfRoom` / `cfOffice` (trang giả bắt ô theo loại như trang thật,
   tải chậm) thì đóng hộp, lần gọi sau mở lại (vẫn tính vào giới hạn 12 lần mở).
 
 [V745](../migrations/migration_v745_listing_post_cafeland_photos_address.sql) (`node scripts/build-v745-sql.cjs`): chỉ UPDATE
-`[engine] web_post_cafeland_fill` (`cf26fa11…` → `7ec5e2cc…`), dựng trên V740 + V742 + V743. **V745 chưa apply.** Thử toàn bộ luồng điền của block
+`[engine] web_post_cafeland_fill` (`cf26fa11…` → `7ec5e2cc…`), dựng trên V740 + V742 + V743. **Đã apply 14:52:37 VN 09/12/2026** (bộ sinh nay đọc
+lại file đã apply). Thử toàn bộ luồng điền của block
 (script mới) trên trang thật trong khung riêng, nhịp nhanh như app, tới bước chọn gói (không gửi): v6 gán ảnh `office_amenities`, phí 0 đ; v7 gặp lại
 hộp tỉnh đứng "Đang tải", đóng ở giây thứ 8, mở lại, đi tiếp tới bước chọn gói, phí 0 đ.
 
 Bài kiểm: `v740-smoke` thêm phần V744 + V745 (120 đạt), `blocks-electron-smoke` thêm `cfLateList` (trang giả: danh sách tỉnh về sau 2 giây, hộp mở
 trước thì đứng "Đang tải"), `cfOffice` kiểm nhóm ảnh `office_amenities`.
 
-Còn lại: apply V745, chạy lại v6 / v7 Cafeland; dọn nháp các trang tự lưu trong lúc chạy thử (Cafeland "Tin nháp", tự xoá sau 30 ngày; Batdongsan
-"Tin nháp"); các chiến dịch thử (72401–72406, 72420–72449, 72483, 72550–72552) đang tạm dừng / đã xong.
+Chạy lại bằng app dev sau khi apply V745: 72595 văn phòng (v6) và 72596 biệt thự (v7) điền xong form Cafeland, dừng đúng trước nút đăng (WP06 chạy
+thử). Cùng với 72550 phòng trọ (v4), cả 3 tin Cafeland trước đây hỏng nay đều tới bước cuối. Không tin nào được gửi.
+
+Còn lại: dọn nháp các trang tự lưu trong lúc chạy thử (Cafeland "Tin nháp", tự xoá sau 30 ngày; Batdongsan
+"Tin nháp"); các chiến dịch thử (72401–72406, 72420–72449, 72483, 72550–72552, 72595–72596) đang tạm dừng / đã xong.
