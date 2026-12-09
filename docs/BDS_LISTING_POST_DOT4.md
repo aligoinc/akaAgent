@@ -120,8 +120,8 @@ Lỗi tìm ra và sửa (bài kiểm cập nhật theo từng lỗi):
 Còn lại (chưa sửa, chờ anh):
 
 - Tin bị bỏ qua chỉ hiện "Tin thiếu thông tin cho mọi trang đã chọn." trong form nguồn; lý do từng trang (đã lưu ở `siteIssues`) chưa hiện.
-- Chạy thử để lại tin nháp trên tài khoản thử: Cafeland tự lưu nháp từ bước 1 (tài khoản thử đang có 73 nháp, 1 từ lượt này, còn lại từ các lượt
-  chạy thử đợt 3), Batdongsan lưu nháp khi bấm Tiếp tục (có nháp từ lượt này). Chưa xoá.
+- Chạy thử để lại tin nháp trên tài khoản thử (Cafeland tự lưu nháp từ bước 1, Batdongsan lưu nháp khi bấm Tiếp tục): đã xoá theo yêu cầu ("Xoá
+  nháp thử") 20:2x VN 09/12, Cafeland 73 nháp, Batdongsan 37 nháp, đều tạo ngày 09/12 từ các lượt chạy thử đợt 3 / 4; danh sách nháp của cả hai về 0.
 - Dữ liệu thử đã dọn trong app: 2 nguồn tắt, 8 chiến dịch xoá mềm; tin gốc 144–146 và ảnh đã tải lên kho giữ nguyên.
 - **Giới hạn đã biết**: Mua Bán (bán nhà) đòi "Diện tích đất" và Guland (nhà riêng) đòi "Thời gian đã xây" nhập riêng cho trang, tin nguồn không có
   hai ô này nên các tin đó không đăng lên hai trang này (ghi lý do ở tin). Lần lấy đầu với trang nhiều tin: tin cũ có sẵn cũng được lấy dần (theo số
