@@ -52,13 +52,17 @@ async function main() {
       await page.locator('.account-form-modal').waitFor({ state: 'detached' })
     }
 
-    // 1. Danh sách: tài khoản khác trước, rồi nhóm theo trang theo thứ tự trang, Website chung cuối; nút Mở trình duyệt.
-    await page.locator('.account-website-group').first().waitFor()
-    const groups = await page.locator('.account-website-group').evaluateAll(nodes => nodes.map(node => ({
-      title: node.querySelector('.account-website-group-title')?.textContent,
+    // 1. Danh sách xếp theo loại tài khoản (như form thêm tài khoản), rồi Website theo trang, Website chung cuối; nút Mở trình duyệt.
+    await page.locator('.account-type-group').first().waitFor()
+    const groups = await page.locator('.account-type-group').evaluateAll(nodes => nodes.map(node => ({
+      title: node.querySelector('.account-type-group-title')?.textContent,
       names: [...node.querySelectorAll('.account-card-name-text')].map(item => item.textContent)
     })))
     assert.deepEqual(groups, [
+      { title: 'Facebook', names: ['Facebook Lan', 'Facebook Hùng'] },
+      { title: 'Zalo (mã QR)', names: ['Zalo Lan'] },
+      { title: 'Zalo (web) - Chạy trên server', names: ['Zalo Server Lan'] },
+      { title: 'Email', names: ['Email Lan'] },
       { title: 'Batdongsan', names: ['BDS Lan', 'BDS Hùng'] },
       { title: 'Nhà Tốt', names: ['Nhà Tốt Lan'] },
       { title: 'Website chung', names: ['Website quét'] },
@@ -75,10 +79,8 @@ async function main() {
     // Chưa đăng nhập trang thì nút Mở trình duyệt nổi bật.
     assert.match(await cardOf('BDS Hùng').locator('.account-card-browser').getAttribute('class'), /btn-primary/)
     assert.match(await cardOf('BDS Lan').locator('.account-card-browser').getAttribute('class'), /btn-secondary/)
-    const allNames = await page.locator('.account-card-name-text').allTextContents()
-    assert.deepEqual(allNames.slice(0, 2), ['Zalo Lan', 'Facebook Lan'], 'tài khoản không phải Website đứng trước')
     assert.equal(await page.getByRole('button', { name: 'Mở trình duyệt', exact: true }).count(), 4, 'mỗi tài khoản Website một nút')
-    await page.locator('.account-website-group', { hasText: 'Nhà Tốt' }).getByRole('button', { name: 'Mở trình duyệt', exact: true }).click()
+    await page.locator('.account-type-group', { hasText: 'Nhà Tốt' }).getByRole('button', { name: 'Mở trình duyệt', exact: true }).click()
     assert.deepEqual((await smoke()).navs, [{ accountId: 22, reloadAfterOpen: false }])
     await shot('01-danh-sach')
     passed++

@@ -59,13 +59,15 @@ export function useListingCampaignIndex(campaigns: ReadonlyArray<{ id: number; s
   return index
 }
 
-export interface ListingGroupRow<T> {
+export interface ListingGroupRow<T, R = unknown> {
   kind: 'listing-group'
   groupId: string
   source: boolean
   title: string
   createdAt: string
   members: T[]
+  /** Dòng bảng của các chiến dịch trong nhóm: vẽ trong khung của nhóm để tách khỏi chiến dịch khác. */
+  rows: R[]
 }
 
 /**
@@ -74,7 +76,7 @@ export interface ListingGroupRow<T> {
  */
 export function groupListingRows<R extends { kind: string; item: unknown }, C extends { id: number; name: string }>(
   rows: readonly R[], campaignOf: (row: R) => C | null, index: ReadonlyMap<number, ListingCampaignIndexItem>
-): Array<R | ListingGroupRow<C>> {
+): Array<R | ListingGroupRow<C, R>> {
   const members = new Map<string, C[]>()
   for (const row of rows) {
     const campaign = campaignOf(row)
@@ -89,7 +91,7 @@ export function groupListingRows<R extends { kind: string; item: unknown }, C ex
     const campaign = campaignOf(row)
     if (campaign) rowById.set(campaign.id, row)
   }
-  const out: Array<R | ListingGroupRow<C>> = []
+  const out: Array<R | ListingGroupRow<C, R>> = []
   const placed = new Set<string>()
   for (const row of rows) {
     const campaign = campaignOf(row)
@@ -99,11 +101,8 @@ export function groupListingRows<R extends { kind: string; item: unknown }, C ex
     placed.add(item.groupId)
     const list = members.get(item.groupId) ?? [campaign]
     const createdAt = list.map(member => index.get(member.id)?.createdAt || '').filter(Boolean).sort()[0] || ''
-    out.push({ kind: 'listing-group', groupId: item.groupId, source: item.source, title: listingGroupTitle(campaign.name), createdAt, members: list })
-    for (const member of list) {
-      const memberRow = rowById.get(member.id)
-      if (memberRow) out.push(memberRow)
-    }
+    const memberRows = list.flatMap(member => { const memberRow = rowById.get(member.id); return memberRow ? [memberRow] : [] })
+    out.push({ kind: 'listing-group', groupId: item.groupId, source: item.source, title: listingGroupTitle(campaign.name), createdAt, members: list, rows: memberRows })
   }
   return out
 }

@@ -42,19 +42,25 @@ async function main() {
 
     // 1. Gom theo nhóm tin: chiến dịch cùng tin đứng liền nhau dưới dòng tiêu đề; chiến dịch khác giữ chỗ.
     await page.getByTestId('listing-group-header').first().waitFor()
-    const order = await page.locator('.campaign-table > div').evaluateAll(nodes => nodes.flatMap(node => {
-      if (node.matches('[data-testid="listing-group-header"]')) return [`# ${node.querySelector('.listing-group-count')?.textContent} | ${node.querySelector('.listing-group-title')?.textContent}`]
-      const name = node.querySelector('.campaign-name-line')?.textContent
-      return name ? [name] : []
+    const order = await page.locator('.campaign-table [data-testid="listing-group-header"], .campaign-table .campaign-table-row').evaluateAll(nodes => nodes.map(node => {
+      if (node.matches('[data-testid="listing-group-header"]')) return `# ${node.querySelector('.listing-group-count')?.textContent} | ${node.querySelector('.listing-group-title')?.textContent}`
+      const inBlock = !!node.closest('[data-testid="listing-group-block"]')
+      return `${inBlock ? '  ' : ''}${node.querySelector('.campaign-name-line')?.textContent}`
     }))
     assert.deepEqual(order, [
       '# Nhóm tin · 2 | Bán nhà Q7 hẻm xe hơi',
-      'Bán nhà Q7 hẻm xe hơi · Batdongsan · BDS Lan',
-      'Bán nhà Q7 hẻm xe hơi · Nhà Tốt · Nhà Tốt Lan',
+      '  Bán nhà Q7 hẻm xe hơi · Batdongsan · BDS Lan',
+      '  Bán nhà Q7 hẻm xe hơi · Nhà Tốt · Nhà Tốt Lan',
       'Nhắn tin khách cũ',
       '# Nhóm tin · 1 | Bán đất Long An',
-      'Bán đất Long An · Alonhadat · Alonhadat Lan'
-    ])
+      '  Bán đất Long An · Alonhadat · Alonhadat Lan'
+    ], 'chiến dịch cùng tin nằm trong khung nhóm, chiến dịch khác nằm ngoài')
+    const gap = await page.evaluate(() => {
+      const block = document.querySelector('[data-testid="listing-group-block"]').getBoundingClientRect()
+      const other = [...document.querySelectorAll('.campaign-table-row')].find(row => row.textContent.includes('Nhắn tin khách cũ')).getBoundingClientRect()
+      return Math.round(other.top - block.bottom)
+    })
+    assert.ok(gap >= 8, `có khoảng cách giữa khung nhóm và chiến dịch khác (${gap}px)`)
     assert.match(await page.getByTestId('listing-group-header').first().innerText(), /Tạo 09\/12 08:12/)
     const indexCalls = await listingCalls('campaign_index')
     assert.equal(indexCalls.length, 1, 'đọc nhóm tin một lần cho cả trang')

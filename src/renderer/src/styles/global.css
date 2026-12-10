@@ -28000,11 +28000,15 @@ body.theme-light .campaign-table-row:not(.is-draft) .col-actions { --cell-action
   opacity: 0.5;
 }
 
-.account-website-group {
+.account-type-group {
   margin-top: 10px;
 }
 
-.account-website-group-title {
+.account-type-group:first-child {
+  margin-top: 0;
+}
+
+.account-type-group-title {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;

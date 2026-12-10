@@ -33,22 +33,25 @@
   grid-template-columns: 240px minmax(0, 1fr) 380px;
 }
 
-/* Panel trái như form thêm chiến dịch (dùng lại lớp stepper-*). */
-.listing-stepper {
+/* Panel trái như form thêm chiến dịch (dùng lại lớp stepper-*). Viết kèm .stepper-sidebar để thắng
+   luật chung của global.css (width 260px) bất kể thứ tự nạp CSS; cột tự cuộn khi nhiều ô. */
+.stepper-sidebar.listing-stepper {
   width: auto;
+  min-width: 0;
   min-height: 0;
+  height: 100%;
+  overflow-y: auto;
 }
 
-.listing-stepper .stepper-step-fields {
-  max-height: 260px;
-  overflow: hidden;
+.stepper-sidebar.listing-stepper .stepper-step {
+  flex-shrink: 0;
 }
 
 @media (max-width: 1180px) {
   .listing-post-body.has-stepper {
     grid-template-columns: minmax(0, 1fr) 360px;
   }
-  .listing-stepper {
+  .stepper-sidebar.listing-stepper {
     display: none;
   }
 }
@@ -1311,7 +1314,8 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 9px 12px;
+  min-height: 40px;
+  padding: 5px 12px;
   border-radius: 8px;
   border: 1px solid var(--border-default);
   background: var(--bg-primary);
@@ -1327,6 +1331,8 @@
 .listing-option .listing-input-time {
   margin-left: auto;
   width: 210px;
+  height: 28px;
+  padding: 3px 8px;
 }
 
 .listing-option-tag {
@@ -1659,13 +1665,14 @@ label.listing-account-row {
   display: flex;
 }
 
-.listing-source-layout .listing-stepper {
+.listing-source-layout .stepper-sidebar.listing-stepper {
   width: 240px;
   flex-shrink: 0;
+  height: auto;
 }
 
 @media (max-width: 1000px) {
-  .listing-source-layout .listing-stepper {
+  .listing-source-layout .stepper-sidebar.listing-stepper {
     display: none;
   }
 }
@@ -1696,13 +1703,30 @@ label.listing-account-row {
 }
 
 /* Danh sách chiến dịch: dòng tiêu đề nhóm tin + nút theo tình huống của chiến dịch đăng tin. */
+/* Khung một nhóm tin trên danh sách chiến dịch: tách khỏi chiến dịch Facebook / Zalo đứng trước và sau.
+   Không dùng overflow hidden để không cắt menu Hành động của dòng cuối; viền vẽ bằng outline (không đổi bề rộng cột). */
+.listing-group-block {
+  margin: 10px 0;
+  border-radius: 8px;
+  outline: 1px solid var(--accent-primary);
+  outline-offset: -1px;
+  background: var(--bg-accent-subtle);
+}
+
+.listing-group-block > .campaign-table-row:last-child {
+  border-bottom: none;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
 .listing-group-header {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px 12px 6px;
-  margin-top: 6px;
   border-bottom: 1px solid var(--border-default);
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
   background: var(--bg-secondary);
   font-size: 12px;
 }

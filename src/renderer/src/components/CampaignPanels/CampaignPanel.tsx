@@ -6125,10 +6125,15 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   <span>Đang tải danh sách chiến dịch...</span>
                 </div>
               )}
-              {campaignDisplayRows.map(row => {
+              {campaignDisplayRows.map(function renderCampaignDisplayRow(row): ReactNode {
                 if (row.kind === 'listing-group') {
                   const first = row.members[0]
-                  return <ListingGroupHeader key={`listing-group:${row.groupId}`} group={row} onEdit={() => { if (first) void handleEdit(first) }} />
+                  return (
+                    <div key={`listing-group:${row.groupId}`} className="listing-group-block" data-testid="listing-group-block">
+                      <ListingGroupHeader group={row} onEdit={() => { if (first) void handleEdit(first) }} />
+                      {row.rows.map(renderCampaignDisplayRow)}
+                    </div>
+                  )
                 }
                 if (row.kind === 'draft') {
                   const draft = row.item
