@@ -80,6 +80,11 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
   const name = LISTING_SITE_LABELS[site]
   const rowKeys = new Set(rows.map(item => item.key))
   const otherIssues = issues.filter(issue => !rowKeys.has(issue.field))
+  // Dòng "Chưa đủ: …" đầu thẻ: tên các mục trang còn thiếu / sai.
+  const settingLabels: Record<string, string> = { packageCode: 'Gói đăng', days: 'Số ngày đăng', posterType: 'Bạn là', maxFeeVnd: 'Phí tối đa mỗi tin' }
+  const missingLabels = Array.from(new Set(issues.map(issue => issue.field === 'photos' ? 'Ảnh'
+    : issue.field.startsWith('settings.') ? settingLabels[issue.field.slice(9)] ?? 'Cài đặt đăng'
+    : fieldsByKey.get(issue.field)?.label ?? issue.message)))
 
   const startEdit = (key: string, display: string) => {
     setEditing(key)
@@ -106,6 +111,13 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
           <span className="listing-chip is-success"><CheckCircle2 size={13} /> Đủ thông tin</span>
         )}
       </div>
+
+      {issues.length && !disabled ? (
+        <div className="listing-site-missing">
+          <CircleAlert size={14} />
+          <span>Chưa đủ: {missingLabels.join(', ')}</span>
+        </div>
+      ) : null}
 
       {historyNote ? (
         <div className="listing-site-history">

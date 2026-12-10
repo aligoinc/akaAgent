@@ -5943,9 +5943,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
         {listingForm && <ListingPostFormModal campaign={listingForm.campaign} startAsClone={listingForm.clone} startEdit={listingForm.edit === true}
           onSaved={() => void loadCampaigns({ silent: true })}
+          onSwitchToSource={!listingForm.campaign ? () => { setListingForm(null); setListingSourceForm({ campaignId: null, cloneFrom: null }) } : undefined}
           onClose={() => setListingForm(null)} />}
         {listingSourceForm && <ListingSourceFormModal campaignId={listingSourceForm.campaignId} cloneFromCampaignId={listingSourceForm.cloneFrom}
           onSaved={() => void loadCampaigns({ silent: true })}
+          onSwitchToManual={!listingSourceForm.campaignId && !listingSourceForm.cloneFrom ? () => { setListingSourceForm(null); setListingForm({ campaign: null, clone: false }) } : undefined}
           onClose={() => setListingSourceForm(null)} />}
         {showAgentForm && <CampaignAgentFormModal campaign={null}
           onOpenGeneralSettings={onOpenGeneralSettings} onOpenContentTemplates={onOpenContentTemplates}

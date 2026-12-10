@@ -72,8 +72,8 @@ async function main() {
     }
     const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }) }
     const blocker = () => page.locator('.listing-post-blockers .listing-field-error').textContent().catch(() => null)
-    const saveButton = () => page.getByRole('button', { name: /^Lưu \(/ })
-    const account = name => page.locator('.listing-site-pick label.listing-radio', { hasText: name }).locator('input')
+    const saveButton = () => page.getByRole('button', { name: /^Lưu \d+ chiến dịch$/ })
+    const account = name => page.locator('.listing-site-pick label.listing-account-row', { hasText: name }).locator('input')
     const siteSettings = site => page.locator('.listing-source-site-settings', { hasText: site })
 
     // 1. Nút "Đăng tin BĐS": hai cách
@@ -155,8 +155,12 @@ async function main() {
     assert.ok(await page.getByLabel('Link nguồn').isDisabled(), 'không đổi link nguồn')
     assert.equal(await page.getByTestId('source-review-item').count(), 2)
     await page.getByTestId('source-review-item').getByText('Không đăng lên Batdongsan: Batdongsan cần ít nhất 3 ảnh, tin đang có 1.').waitFor()
-    await page.getByText('Tin thiếu thông tin cho mọi trang đã chọn.', { exact: false }).waitFor()
     await shot('source-view')
+    // Tin lấy gần đây nằm ở tab riêng.
+    await page.getByRole('tab', { name: /^Lấy gần đây/ }).click()
+    await page.getByText('Tin thiếu thông tin cho mọi trang đã chọn.', { exact: false }).waitFor()
+    await shot('source-view-recent')
+    await page.getByRole('tab', { name: /^Chờ duyệt/ }).click()
     // Xem: bản dựng tin theo trang, tiêu đề riêng của Batdongsan.
     await page.getByTestId('source-review-item').first().getByRole('button', { name: 'Xem' }).click()
     assert.deepEqual(await calls('get'), [{ id: 1001 }])
@@ -171,6 +175,7 @@ async function main() {
     await page.getByTestId('source-review-item').first().getByRole('button', { name: 'Bỏ' }).click()
     await page.getByText('Chưa có tin chờ duyệt.').waitFor()
     assert.deepEqual((await calls('source_decide'))[1], { sourceId: 7, itemIds: [42], decision: 'reject' })
+    await page.getByRole('tab', { name: /^Lấy gần đây/ }).click()
     assert.match(await page.locator('.listing-source-item[data-status="approved"]').innerText(), /Đã duyệt · Batdongsan \(BDS Lan\), Alonhadat \(Alonhadat Lan\)/)
     // Tin bị bỏ, tin đã duyệt: hiện lý do không đăng lên từng trang; tin khách bỏ thì không.
     const skipped = await page.locator('.listing-source-item[data-status="skipped"]').innerText()
