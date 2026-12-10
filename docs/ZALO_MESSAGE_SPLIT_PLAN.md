@@ -2,7 +2,7 @@
 
 10/12/2026. Anh yêu cầu "Thêm tính năng gửi nhiều lượt tương ứng với 1 tin nhắn zalo … tối đa 3 lượt, lấy dấu chấm làm phân tách", đồng ý cách hiểu và các đề xuất của em, rồi "Lên phương án".
 
-**Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên production.** Anh đồng ý cả 4 đề xuất ở mục 10 (10/12/2026, "Đông ý đề xuất") và yêu cầu bản thiết kế giao diện: https://claude.ai/artifact/37txdehHzEoP1VQLQ9p8oA
+**Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên production.** Anh đồng ý cả 4 đề xuất ở mục 10 (10/12/2026, "Đông ý đề xuất") và yêu cầu bản thiết kế giao diện: https://claude.ai/artifact/37txdehHzEoP1VQLQ9p8oA. Cùng ngày anh chốt trạng thái của từng người nhận (mục 5.1) và yêu cầu tính năng độc lập với luồng hiện tại, bật / tắt bằng ô chọn (mục 5.6). Các câu cho khách còn chờ anh duyệt ở mục 11.
 
 ## 1. Tính năng (đã chốt)
 
@@ -13,7 +13,8 @@
 - Giữa hai lượt nghỉ ngẫu nhiên vài giây.
 - Hạn mức và lịch sử: 1 người nhận vẫn là 1 lượt của chiến dịch, 1 dòng lịch sử.
 - Ảnh / tệp đi cùng lượt cuối.
-- Lượt đầu tới rồi mà lượt sau lỗi: ghi "đã gửi một phần", không gửi lại.
+- Lượt đầu tới rồi mà lượt sau lỗi: ghi Thất bại kèm "mới nhận được N/3 lượt tin", không gửi lại (mục 5.1).
+- Độc lập với luồng hiện tại: không tích thì bước gửi chạy đúng code hiện tại (mục 5.6).
 
 ## 2. Số đo (production, chỉ đọc, 10/12/2026)
 
@@ -71,12 +72,25 @@ Giữa hai lượt nghỉ ngẫu nhiên 2–5 giây (đổi được bằng dòn
 
 ## 5. Xử lý khi chạy
 
-### 5.1 Kết quả và hạn mức
+### 5.1 Trạng thái của từng người nhận (anh chốt 10/12/2026)
 
-- Gửi đủ: 1 dòng lịch sử "Đã gửi tin nhắn đến …" như hiện tại, tính 1 lượt hạn mức. Dữ liệu kỹ thuật của dòng ghi thêm số lượt và mã tin từng lượt (để đối soát, theo dõi tương tác, đồng bộ trạng thái đã nhận / đã xem).
-- Lượt 1 lỗi: chưa gửi gì, xử lý theo đúng chính sách của mã lỗi như hiện tại.
-- Lượt 2 hoặc 3 (hoặc tệp ở lượt cuối) lỗi: **giao một phần**. Data đóng, không gửi lại, tính 1 lượt hạn mức. Dòng lịch sử ghi câu mới, đề xuất: **"Người nhận mới nhận được 1/3 lượt tin."** kèm lý do của Zalo. Câu này dựng trong hàm DB `aka_agent_engine_report_v1`, hiện chỉ biết hai kiểu "đã nhận ảnh chưa nhận chữ" và ngược lại, nên cần một migration thêm kiểu thứ ba.
-- Bấm Tạm dừng / thoát app giữa hai lượt: dừng ngay, ghi giao một phần, không gửi lại.
+Mỗi người nhận 1 dòng lịch sử và 1 trạng thái, xét theo các lượt gộp lại. Trước lượt 1 chưa có gì tới người nhận nên được gửi lại; từ lượt 2 trở đi không bao giờ gửi lại.
+
+| Tình huống | Lịch sử hành động | Data | Hạn mức | Gửi lại |
+|---|---|---|---|---|
+| Nhận đủ các lượt | Thành công, "Đã gửi tin nhắn đến … (3 lượt)" | Hoàn thành | 1 lượt | Không |
+| Lượt 1 lỗi (chưa có gì tới) | Theo chính sách của mã lỗi như hiện tại | Theo mã lỗi | Theo mã lỗi | Có, nếu mã lỗi cho về hàng đợi |
+| Lượt 2 / 3 (hoặc tệp ở lượt cuối) lỗi | Thất bại, "Người nhận mới nhận được 1/3 lượt tin." kèm lý do của Zalo | Hoàn thành | 1 lượt | Không |
+| Lượt 2 / 3 không rõ đã tới chưa (hết giờ chờ Zalo) | Thất bại, "Người nhận đã nhận 1/3 lượt tin, lượt 2 chưa rõ đã tới chưa." | Hoàn thành | 1 lượt | Không |
+| Thoát app / máy ngủ giữa các lượt | Như hiện tại (lượt bị ngắt, không rõ kết quả) | Hoàn thành | Như hiện tại | Không |
+
+- **Giao một phần giữ trạng thái Thất bại** (anh chốt, không thêm trạng thái mới "Gửi một phần"): báo cáo, bộ lọc, Tự động hóa không phải sửa. Tính 1 lượt hạn mức; khoá thao tác theo mã lỗi vẫn áp (ví dụ Z127 khi nhắn người lạ khoá 30 phút).
+- **Giao một phần của tính năng này có cộng chuỗi lỗi liên tiếp** (anh chốt): 4 người liền chỉ nhận một phần thì tạm dừng chiến dịch, kèm câu nhắc tắt ô "Mỗi tin gửi thành nhiều lượt" hoặc tăng "Nghỉ giữa 2 lần" (câu ở mục 11, chờ duyệt). Ca "ảnh tới, chữ không tới" hiện có giữ nguyên: không cộng chuỗi.
+- Câu giao một phần dựng trong hàm DB `aka_agent_engine_report_v1`, hiện chỉ biết hai kiểu "đã nhận ảnh chưa nhận chữ" và ngược lại, nên cần một migration thêm kiểu thứ ba.
+- Bấm Tạm dừng: gửi xong các lượt của người đang gửi rồi mới dừng, như hiện tại.
+- Theo dõi tương tác (đã nhận / đã xem / đã phản hồi): dùng mã tin của mọi lượt; chỉ ca gửi đủ mới theo dõi, như hiện tại.
+- Zalo báo gửi được mà không trả mã tin cho một lượt (dấu hiệu vượt khoảng 30 tin chữ / 30 phút): vẫn Thành công như hiện tại, dòng lịch sử thêm "Zalo chưa xác nhận lượt N", dữ liệu kỹ thuật ghi lượt nào thiếu mã tin.
+- Dữ liệu kỹ thuật của dòng ghi số lượt và mã tin từng lượt (để đối soát, theo dõi tương tác, đồng bộ trạng thái đã nhận / đã xem).
 - Tiến trình chiến dịch không in từng lượt, để không nhiễu.
 
 ### 5.2 Hạn giờ của bước gửi
@@ -92,6 +106,8 @@ Worker Fly chống gửi trùng bằng khoá `chiến dịch : data : lượt ch
 
 ### 5.4 Công tắc
 
+Bật / tắt cho từng chiến dịch là ô chọn trên form (mục 5.6). Dòng công tắc dưới đây chỉ để giới hạn ai thấy ô trong lúc thử và để tắt khẩn; chiến dịch không tích không đọc tới nó.
+
 Một dòng `auto_system_settings` `zalo.message_split`, ví dụ `{"audience":"admin_akabiz","enabled":true,"delayMinMs":2000,"delayMaxMs":5000}`:
 
 - `audience` (`off` / `admin_akabiz` / `all`): ai thấy ô chọn trên form. Thiếu dòng = ẩn.
@@ -100,6 +116,23 @@ Một dòng `auto_system_settings` `zalo.message_split`, ví dụ `{"audience":"
 ### 5.5 Bản app cũ và bộ chạy cũ
 
 Ô chọn lưu ở `extra_settings.zaloMessageSplitEnabled`. Bản Desktop / App Server / Fly chưa có lõi mới, và các trường hợp còn chạy bộ cũ, bỏ qua khoá này và gửi 1 tin như trước. Không lỗi, không cần chặn ở DB.
+
+### 5.6 Độc lập với luồng gửi hiện tại (anh yêu cầu 10/12/2026)
+
+Anh yêu cầu: tính năng độc lập với luồng hiện tại, bật / tắt bằng ô chọn. Cách làm:
+
+- **Không tích**: bước gửi chạy đúng các dòng code hiện tại. Đường gửi cũ không sửa dòng nào, chỉ thêm một câu rẽ nhánh ngay trước lúc gửi: ô được tích, nơi chạy có `sendTextPart`, công tắc không tắt và nội dung tách được từ 2 lượt thì sang đường mới; không thì đi tiếp đường cũ.
+- **Đường mới nằm ở file riêng trong lõi**: tự gửi các lượt, tự nghỉ giữa lượt, tự dựng kết quả. Nó gọi lại các hàm sẵn có (dựng nội dung, kế hoạch gửi tệp cho lượt cuối, theo dõi tương tác), không sửa các hàm đó.
+- Mọi thứ đi kèm chỉ có hiệu lực khi ô được tích: hạn bước dài hơn (cùng cách với ô "Viết nội dung cho mỗi lượt chạy" hiện nay, `messagePhone.ts` `messageStepTimeoutMs`), nghỉ giữa lượt, câu "N/3 lượt", cộng chuỗi lỗi.
+- Cổng Zalo thêm hàm mới `sendTextPart`; hàm `sendText` và `sendMedia` giữ nguyên.
+- **Chỗ dùng chung duy nhất phải sửa** là hàm DB `aka_agent_engine_report_v1`: thêm một nhánh cho kết quả mang dấu riêng của tính năng (`partialStage = 'split_part'`). Kết quả không mang dấu này đi đúng các nhánh cũ.
+- Bỏ tích rồi lưu: từ lượt chạy kế tiếp gửi 1 tin như cũ.
+- Bản app cũ và bộ chạy cũ (mục 5.5) không biết ô này nên luôn gửi 1 tin.
+
+Kiểm chứng tính độc lập (thêm vào mục 9):
+
+- Phát lại chiến dịch thật không tích (`scripts/engine-v2-realdata/replay.cjs`) trên lõi trước và sau: dòng lịch sử, tiến trình, số lệnh gửi Zalo phải giống hệt.
+- Migration: so kết quả cũ / mới của `aka_agent_engine_report_v1` trên mọi mã lỗi với danh mục production mới đọc, phải giống hệt (cách của `engine-v2-wrong-cause-v698-diff.cjs`).
 
 ## 6. Phạm vi
 
@@ -116,12 +149,12 @@ Một dòng `auto_system_settings` `zalo.message_split`, ví dụ `{"audience":"
 
 | Nơi | Việc |
 |---|---|
-| **akaAgent, lõi** `packages/campaign-engine` | Module tách lượt; bước `message` trong `zalo/messagePhone.ts` gửi các lượt đầu rồi chạy kế hoạch gửi hiện tại cho lượt cuối; kết quả giao một phần kiểu mới; hạn bước; đọc công tắc qua cổng |
+| **akaAgent, lõi** `packages/campaign-engine` | Module tách lượt; đường gửi nhiều lượt ở file riêng (gửi các lượt đầu rồi chạy kế hoạch gửi hiện tại cho lượt cuối, kết quả giao một phần kiểu mới); `zalo/messagePhone.ts` chỉ thêm câu rẽ nhánh và hạn bước khi ô được tích (mục 5.6); đọc công tắc qua cổng |
 | **akaAgent, Desktop / App Server** | `desktopZaloPort.ts` thêm `sendTextPart`; đọc dòng `zalo.message_split` (theo mẫu `zaloMediaSendSettings.ts`); build Desktop + App Server |
 | **akaAgent, form Desktop** | Ô chọn ở `CampaignFormModal.tsx` và `CampaignAgentFormModal.tsx` (cạnh ô "Viết nội dung cho mỗi lượt chạy"), sửa nhanh nội dung, trang xem chiến dịch, xem trước nội dung hiện từng lượt |
 | **akaAgentChatApi** | Chép lõi (`scripts/sync-campaign-engine.cjs`); `flyZaloPort.ts` thêm `sendTextPart` với khoá riêng từng lượt; hạn bước; đọc công tắc; deploy `worker` |
 | **akaAgentWebApp** | `campaign-core` (module tách lượt, `campaignFormLogic.ts`, hợp đồng `runtimeOptions`); ô chọn ở `CampaignContentForm.tsx`, sửa nhanh, xem chiến dịch, xem trước; API trả công tắc. iOS: thêm công tắc ở `apps/mobile/.../Content.tsx`, phát hành ở bản iOS kế tiếp |
-| **DB** | 1 migration: câu giao một phần kiểu mới trong `aka_agent_engine_report_v1` (dựng trên thân production lúc làm, kiểm md5) + dòng công tắc. Có `CREATE OR REPLACE FUNCTION` nên apply ngoài giờ làm việc. Không thêm bảng, cột |
+| **DB** | 1 migration: nhánh giao một phần kiểu mới trong `aka_agent_engine_report_v1` (câu "N/3 lượt", cộng chuỗi lỗi, 4 người liền thì tạm dừng chiến dịch; dựng trên thân production lúc làm, kiểm md5) + dòng công tắc. Có `CREATE OR REPLACE FUNCTION` nên apply ngoài giờ làm việc. Không thêm bảng, cột |
 
 ## 8. Rủi ro với Zalo
 
@@ -142,7 +175,8 @@ Kiểm thử:
 - Module tách lượt: bộ ca cố định + chạy trên nội dung thật của chiến dịch (chỉ đọc) để soát các chỗ cắt lạ; so 3 bản chép bằng md5.
 - Lõi: bài kiểm với Zalo giả cho từng trường hợp ở mục 4 và 5.1 (đủ lượt, lỗi lượt 1 / 2 / 3, lỗi tệp ở lượt cuối, tạm dừng giữa chừng, hết giờ, nơi chạy không có `sendTextPart`, công tắc tắt).
 - Fly: 3 lượt ra 3 lệnh khác khoá; gọi lại cùng khoá không gửi lần hai.
-- Migration: apply / gỡ trên Postgres cục bộ, so mọi câu giao một phần cũ không đổi.
+- Migration: apply / gỡ trên Postgres cục bộ, so mọi câu giao một phần cũ không đổi; so kết quả cũ / mới trên mọi mã lỗi (mục 5.6); 4 người liền giao một phần thì tạm dừng, ca ảnh / chữ cũ không cộng chuỗi.
+- Độc lập: phát lại chiến dịch thật không tích trên lõi trước và sau, kết quả giống hệt (mục 5.6).
 - Form: bài kiểm giao diện Desktop và Web (tích, lưu, mở lại, ẩn khi chia sẻ / định dạng, cảnh báo).
 - **Thử thật** bằng tài khoản thử của anh trên cả ba nơi chạy (Desktop, App Server, Fly): người lạ, bạn bè, group; có và không có ảnh.
 
@@ -160,3 +194,18 @@ Thứ tự:
 2. **Tin có từ 2 ảnh**: giữ "chữ 1 → chữ 2 → album → chữ 3" (đúng ý ảnh đi cùng lượt cuối, đề xuất), hay gửi hết chữ rồi mới gửi album?
 3. **Dấu `?` và `!`**: em để chỉ dấu chấm. Anh muốn tính thêm thì báo.
 4. **Nội dung định dạng**: đợt 1 ẩn ô (đề xuất), hay phải có ngay?
+5. **Trạng thái người nhận** (mục 5.1): giao một phần giữ "Thất bại" kèm "N/3 lượt", không thêm trạng thái mới.
+6. **Chuỗi lỗi**: giao một phần của tính năng này có cộng chuỗi, 4 người liền thì tạm dừng chiến dịch.
+7. **Độc lập** (mục 5.6): bật / tắt bằng ô chọn; không tích thì chạy đúng luồng hiện tại.
+
+## 11. Câu cho khách chờ anh duyệt
+
+- Dưới ô chọn, khi nội dung không tách được: "Nội dung chưa có câu nào để tách, sẽ gửi 1 tin."
+- Cảnh báo khi nhắn người lạ kèm ảnh: "Gửi nhiều tin liền nhau kèm ảnh cho người lạ thì Zalo hay chặn các tin sau. Nên đặt "Nghỉ giữa 2 lần" từ 300 giây."
+- Cảnh báo khi giới hạn × 3 vượt trần: "Giới hạn đang đặt 30 người / 60 phút, mỗi người 3 tin là 90 tin. Zalo chỉ cho khoảng 30 tin chữ mỗi 30 phút, tin vượt mức có thể không tới người nhận. Nên đặt tối đa 10 người / 30 phút."
+- Trang xem chiến dịch: "Gửi thành nhiều lượt: Bật, tối đa 3 lượt".
+- Dòng lịch sử khi gửi đủ: "Đã gửi tin nhắn đến … (3 lượt)".
+- Lượt sau không rõ kết quả: "Người nhận đã nhận 1/3 lượt tin, lượt 2 chưa rõ đã tới chưa."
+- Zalo không trả mã tin của một lượt: "Zalo chưa xác nhận lượt 3."
+- Tạm dừng sau 4 người liền chỉ nhận một phần: "4 người liền chỉ nhận được một phần tin nên chiến dịch tạm dừng. Tắt "Mỗi tin gửi thành nhiều lượt" hoặc tăng "Nghỉ giữa 2 lần" rồi bấm Tiếp tục."
+- Lưu ý tên gọi: form đã có ô "Viết nội dung cho mỗi lượt chạy" ("lượt" = lượt chạy), ô mới dùng "lượt" = phần của tin. Nếu anh muốn tránh trùng chữ: "Mỗi tin gửi thành nhiều tin nhỏ, tối đa 3 tin".
