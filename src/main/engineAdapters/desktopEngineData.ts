@@ -5,7 +5,7 @@
  */
 import { getSupabaseClient } from '../data/supabaseClient'
 import {
-  MaterializeRpcError, SendExclusionRpcError, type BatchClaimResponse, type BatchReportResponse, type CallOptions, type ClaimContext, type ClaimResponse,
+  MaterializeRpcError, SendExclusionRpcError, type BatchClaimResponse, type BlockedPeople, type BatchReportResponse, type CallOptions, type ClaimContext, type ClaimResponse,
   type EngineDataPort, type FinishResponse, type HeartbeatResponse, type MarkResponse, type ReleaseResponse, type ReportOutcome,
   type ReportResponse
 } from '../../../packages/campaign-engine/src/index'
@@ -57,6 +57,18 @@ export async function engineSendExclusion<T>(targetRunId: number, leaseToken: st
     { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_operation: operation, p_payload: payload }, opts)
   if (result.ok !== true) throw new SendExclusionRpcError(result.reason || 'invalid_response', result.message || undefined)
   return (operation === 'snapshot' ? result.snapshot : operation === 'facts' ? result.facts : operation === 'remote' ? result.remote : result.blocklist) as T
+}
+
+/**
+ * Người tài khoản gửi đã chặn (V754, aka_agent_engine_blocked_people_v1) cho bước kiểm sau Tìm SĐT của Nhắn tin theo SĐT, xác thực bằng
+ * lease engine. DB từ chối ({ ok: false, reason }) hoặc DB chưa có V754 thì ném lỗi: lõi gửi như thường.
+ */
+export async function engineBlockedPeople(targetRunId: number, leaseToken: string, opts: CallOptions): Promise<BlockedPeople> {
+  const result = await call<{ ok?: boolean; reason?: string; enabled?: boolean; uids?: unknown; globalIds?: unknown }>(
+    'aka_agent_engine_blocked_people_v1', { p_target_run_id: targetRunId, p_lease_token: leaseToken }, opts)
+  if (result.ok !== true) throw new Error(`aka_agent_engine_blocked_people_v1: ${result.reason || 'invalid_response'}`)
+  const list = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+  return { enabled: result.enabled === true, uids: list(result.uids), globalIds: list(result.globalIds) }
 }
 
 /**

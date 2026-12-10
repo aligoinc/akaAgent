@@ -31,7 +31,7 @@ import { isZaloGroupLinkError } from '../services/zaloGroupLinkError'
 import { isCampaignMediaUploadNotSent, type CampaignMediaRunOptions, type CampaignMediaRunStats } from '../services/campaignMediaExecution'
 import { zaloMediaSendSwitches, zaloMediaSendSwitchesReady } from '../services/zaloMediaSendSettings'
 import { monotonicNow } from '../../shared/monotonicNow'
-import { engineMaterialize, engineSendExclusion, engineSmsPush, takeEngineContentIndex } from './desktopEngineData'
+import { engineBlockedPeople, engineMaterialize, engineSendExclusion, engineSmsPush, takeEngineContentIndex } from './desktopEngineData'
 
 export interface DesktopZaloPortHost {
   zaloRuntime: ZaloRuntimeService
@@ -360,6 +360,8 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
     sendExclusionFacts: (ctx, payload) => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'facts', { ...payload },
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
+    // Nhắn tin theo SĐT: người tài khoản gửi đã chặn (V754), lõi đọc một lần mỗi lượt rồi so sau bước Tìm SĐT.
+    blockedPeople: ctx => engineBlockedPeople(ctx.targetRunId, ctx.leaseToken, { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
     // Danh sách không gửi tin kiểu cũ (getZaloFriendBlocklistUidSnapshot của bộ cũ) qua RPC V504.
     friendBlocklist: ctx => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'friend_blocklist', {},
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
