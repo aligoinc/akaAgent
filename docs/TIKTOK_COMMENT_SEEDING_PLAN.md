@@ -1,8 +1,8 @@
-# TikTok - Comment seeding: phương án (bản nháp, chờ anh duyệt)
+# TikTok - Comment seeding: phương án (bản 2, chờ anh duyệt)
 
-Viết 10/12/2026 theo yêu cầu "Thêm chiến dịch: Tiktok - Comment seeding. Thêm loại tài khoản tiktok tương ứng … Nghiên cứu và lên phương án chi tiết. Chưa code", rồi "hiểu flow sau đó tập trung đưa ra UI Form chiến dịch", "Lên phương án chưa code". **Chưa code, chưa đổi gì trên DB.** Số liệu DB đọc chỉ đọc ngày 10/12/2026.
+Viết 10/12/2026 theo yêu cầu "Thêm chiến dịch: Tiktok - Comment seeding. Thêm loại tài khoản tiktok tương ứng … Nghiên cứu và lên phương án chi tiết. Chưa code", rồi "hiểu flow sau đó tập trung đưa ra UI Form chiến dịch", "Lên phương án chưa code". **Bản 2 (10/12/2026)** theo câu trả lời của anh: "1- không, 2- không, 3- là chủ video, 4- do người dùng soạn - tương tự fb, 6- do người dùng cài đặt" và "các bộ cài đặt chung, thời gian, giới hạn, tài khoản, data từ form … phải giữ nguyên như các chiến dịch comment seeding fb". **Chưa code, chưa đổi gì trên DB.** Số liệu DB đọc chỉ đọc ngày 10/12/2026.
 
-Trọng tâm là **form chiến dịch** (mục 2). Luồng chạy ở mục 1; nghiên cứu TikTok web, phần kỹ thuật, rủi ro ở mục 3–6; câu chờ anh chốt ở mục 7.
+Trọng tâm là **form chiến dịch** (mục 2; phần chung giữ nguyên như Comment seeding Facebook, mục 2.0). Luồng chạy ở mục 1; nghiên cứu TikTok web, phần kỹ thuật, rủi ro ở mục 3–6; những gì anh đã chốt và câu còn chờ ở mục 7.
 
 ## 0. Yêu cầu, em hiểu như sau
 
@@ -11,14 +11,15 @@ Trọng tâm là **form chiến dịch** (mục 2). Luồng chạy ở mục 1; 
   - **Bài mới trong danh sách tài khoản**: khách đưa danh sách tài khoản TikTok, app lấy video mới nhất của từng tài khoản để comment.
   - **Tìm theo danh sách từ khoá**, hai cách: lấy danh sách **tài khoản** theo từ khoá rồi comment video mới nhất của từng tài khoản; hoặc lấy danh sách **video** theo từ khoá để comment.
 - Điều kiện: **caption có ý nghĩa gì** (AI đọc caption, như "Ý nghĩa bài viết là (dùng AI)" của Facebook).
-- **Nội dung comment do AI** viết.
-- Ô chọn **"Lấy data đẩy vào Nhóm data"**: tài khoản, danh sách video đã comment, email / SĐT / tên / link … → Nhóm data.
+- **Nội dung comment**: người dùng tự soạn như Comment seeding Facebook, có tuỳ chọn AI viết lại mỗi lượt (anh chốt 10/12).
+- Ô chọn **"Lấy data đẩy vào Nhóm data"**: tài khoản (chủ video, anh chốt 10/12), danh sách video đã comment, email / SĐT / tên / link … → Nhóm data.
+- Các bộ cài đặt chung (tài khoản, data, lịch chạy, giới hạn …) **giữ nguyên như Comment seeding Facebook** (anh chốt 10/12).
 
 ## 1. Luồng chạy
 
 ### 1.1 Một loại chiến dịch, ba nguồn video
 
-Mã `tiktok_comment_seeding`, tên "TikTok - Comment seeding", nền tảng `tiktok`. Một loại với ba nguồn (không tách ba loại) vì phần sau khi đã có video (lọc caption, viết comment, comment, lấy data) giống hệt nhau.
+Mã `tiktok_comment_seeding`, tên "TikTok - Comment seeding", nền tảng `tiktok`. Một loại với ba nguồn (không tách ba loại) vì phần sau khi đã có video (lọc caption, lấy nội dung comment, comment, lấy data) giống hệt nhau.
 
 | Nguồn ("Comment theo") | Mỗi data | Cách lấy video |
 |---|---|---|
@@ -26,7 +27,7 @@ Mã `tiktok_comment_seeding`, tên "TikTok - Comment seeding", nền tảng `tik
 | **B1. Từ khoá → tài khoản → bài mới nhất** | Một từ khoá | Tìm tài khoản theo từ khoá, lấy tối đa M tài khoản chưa xét, mỗi tài khoản làm như A |
 | **B2. Từ khoá → video** | Một từ khoá | Tìm video theo từ khoá, lấy tối đa N video chưa comment |
 
-Đề xuất thêm **C. Danh sách link video** (comment thẳng, như "Comment seeding vào danh sách bài post" của Facebook): rẻ vì dùng lại phần comment, và là đích tự nhiên của Nhóm data "TikTok · Link video" (mục 2.7). Anh chọn có làm không (mục 7).
+Không làm nguồn "Danh sách link video" (anh chốt 10/12).
 
 Mỗi data đầu vào là một dòng `auto_campaign_input_data` (như Comment seeding Facebook: mỗi data một group / page / profile). Một data cho ra nhiều comment, **mỗi comment một dòng Lịch sử hành động**.
 
@@ -38,7 +39,7 @@ Mỗi data đầu vào là một dòng `auto_campaign_input_data` (như Comment 
 4. Với mỗi video được chọn (tối đa N, không quá số lượt hạn mức còn lại):
    1. Mở trang video. Tắt comment / chỉ bạn bè / đã xoá → bỏ, không tốn lượt.
    2. Thả tim nếu bật.
-   3. Lấy nội dung comment (mẫu / AI). AI lỗi hoặc từ chối → bỏ video này.
+   3. Lấy nội dung comment như Comment seeding Facebook: xoay vòng các nội dung khách soạn (dấu `|`); bật "Viết nội dung comment cho mỗi lượt chạy" thì AI viết lại, AI lỗi thì xử lý như Facebook.
    4. Ghi dấu "sắp gửi" ngay trước cú bấm Đăng (như Đăng tin BĐS), gõ, bấm Đăng.
    5. Xác nhận comment đã lên. Không xác nhận được thì "không rõ đã gửi", **không gửi lại**.
    6. Ghi dòng Lịch sử hành động "Comment", ghi sổ "video đã comment", nghỉ.
@@ -47,147 +48,121 @@ Mỗi data đầu vào là một dòng `auto_campaign_input_data` (như Comment 
 
 ### 1.3 Không comment trùng
 
-Comment seeding Facebook hiện **không** chống comment lại bài đã comment ở lượt trước ("Chỉ comment vào bài mới nhất…" chỉ được lưu, bộ chạy không đọc, [types.ts:610](../src/shared/types.ts:610)). TikTok phải có từ đầu vì nguồn A chạy lặp hằng ngày trên cùng danh sách:
+Comment seeding Facebook hiện **không** chống comment lại bài đã comment ở lượt trước ("Chỉ comment vào bài mới nhất…" chỉ được lưu, bộ chạy không đọc, [types.ts:610](../src/shared/types.ts:610)). TikTok phải có từ đầu vì nguồn "bài mới của danh sách tài khoản" chạy lặp hằng ngày trên cùng danh sách:
 
 - Sổ "video đã comment" theo tài khoản TikTok của mình (bảng mới trong DB, như sổ tin đã quét của Website).
 - **Một tài khoản TikTok không bao giờ comment lại video đã comment.**
-- Trong **một chiến dịch** nhiều tài khoản: mặc định mỗi video chỉ một tài khoản comment (nhiều tài khoản cùng tổ chức comment cùng video dễ bị coi là spam phối hợp); có ô cho phép (mục 2.4).
+- Nhiều tài khoản trong một chiến dịch: như Comment seeding Facebook. "Chia đều data cho các tài khoản" mặc định tắt, mỗi tài khoản chạy hết danh sách, nên một video có thể được nhiều tài khoản của khách cùng comment (đúng nghĩa seeding). Muốn mỗi tài khoản một phần danh sách thì bật "Chia đều data".
 
 ## 2. Form chiến dịch (trọng tâm)
 
-Theo khung form hiện có: cột bước bên trái, mỗi bước một khung ([CampaignFormModal.tsx:1676](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx:1676) `ALL_STEPS`). Ở bước chọn loại, thêm nút nền tảng **"TikTok"** (nút tự có khi có loại chiến dịch nền tảng `tiktok`, `renderActionPlatformSwitcher` lọc theo `flatform_type`).
+### 2.0 Nguyên tắc: phần chung giữ nguyên như Comment seeding Facebook
 
-Các bước, theo thứ tự:
+Anh chốt 10/12/2026: các bộ cài đặt chung (thời gian, giới hạn, tài khoản, data từ form …) **giữ nguyên như chiến dịch "Facebook - Comment seeding vào danh sách group/page/profile"** (`facebook_comment_seeding`): cùng khung, cùng ô, cùng chữ, cùng mặc định, cùng kiểm khi lưu, cùng khoá lưu. Chỉ đổi từ "group / page / profile / bài post" sang "tài khoản / từ khoá / video". Phần riêng TikTok chỉ có ba: **Comment theo**, các ô video trong **Điều kiện tìm kiếm video**, **Lấy data đẩy vào Nhóm data**.
 
-| # | Bước | Hiện khi |
+Đối chiếu từng bước (thứ tự bước của form Facebook ở [CampaignFormModal.tsx:3871](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx:3871)):
+
+| Bước Comment seeding Facebook | Bước TikTok | |
 |---|---|---|
-| 1 | Cài đặt chung | Luôn |
-| 2 | Comment theo | Luôn |
-| 3 | Danh sách tài khoản / từ khoá / link video | Luôn (tên đổi theo nguồn) |
-| 4 | Chọn video | Luôn (ô đổi theo nguồn) |
-| 5 | Điều kiện caption | Luôn |
-| 6 | Nội dung comment | Luôn |
-| 7 | Lấy data đẩy vào Nhóm data | Luôn (nội dung mở khi tích) |
-| 8 | Lịch chạy | Luôn |
-| 9 | Giới hạn hành động | Luôn |
-| 10 | Cài đặt thêm | Luôn |
+| 1. Cài đặt chung | 1. Cài đặt chung | Giữ nguyên, không có "Chạy bằng Page" |
+| | 2. **Comment theo** | Riêng TikTok |
+| 2. Cách thêm data vào chiến dịch | 3. Cách thêm data vào chiến dịch | Giữ nguyên |
+| 3. Danh sách group/page/profile | 4. Danh sách tài khoản TikTok / Danh sách từ khoá | Giữ nguyên, đổi chữ |
+| 4. Điều kiện tìm kiếm bài post | 5. Điều kiện tìm kiếm video | Giữ khung; ô sắp xếp bài thay bằng ô video |
+| 5. Nội dung | 6. Nội dung | Giữ nguyên, trừ media |
+| | 7. **Lấy data đẩy vào Nhóm data** | Riêng TikTok |
+| 6. Lịch chạy | 8. Lịch chạy | Giữ nguyên |
+| 7. Giới hạn hành động | 9. Giới hạn hành động | Giữ nguyên, người dùng tự đặt |
+| 8. Facebook: Kiêm nghỉ và lướt Facebook | (không có ở đợt đầu) | Riêng Facebook |
+| 9. Cài đặt thêm | 10. Cài đặt thêm | Giữ nguyên |
+| 10. Sau khi chạy: đưa khách vào nhóm | 11. Sau khi chạy: đưa khách vào nhóm | Giữ nguyên |
 
-Mọi cài đặt riêng của TikTok lưu trong một khoá `extraSettings.tiktokSeeding` (tên khoá ghi ở từng ô); phần dùng chung giữ khoá sẵn có (`commentContent`, `rewriteCommentContentEachRun`, `actionLimits`, `findDataTargetDataGroups`, lịch).
+Khi code: TikTok đi cùng nhánh comment seeding sẵn có của form (`isCommentSeedingCampaign`, các hàm render của Facebook), không dựng khung mới; chỉ thêm ba phần riêng. Khoá lưu dùng lại đúng khoá của Facebook: `accountIds`, `splitDataAcrossAccounts`, `commentContent`, `rewriteCommentContentEachRun`, `postsPerTarget`, `enablePostLike`, `isFindPostByKeywords` / `postKeywords` / `isFindPostByContentAI` / `postContentAI`, `actionLimits` (`sleepBetweenActions`, `byActionCode`, `continueWhenActionLimitReached`), lịch, `findDataTargetDataGroups`. Phần riêng TikTok lưu ở `extraSettings.tiktokSeeding`.
 
-### 2.1 Bước 1: Cài đặt chung
+### 2.1 Cài đặt chung (giữ nguyên)
 
-| Ô | Kiểu | Mặc định | Ghi chú |
-|---|---|---|---|
-| Hành động | Đã chọn "TikTok - Comment seeding" | | |
-| Tài khoản | Chọn nhiều tài khoản TikTok | | Tài khoản "chưa đăng nhập" hiện mờ kèm chữ "Chưa đăng nhập TikTok" và nút "Mở trình duyệt"; vẫn cho chọn và lưu (như Facebook), lúc chạy chiến dịch chờ |
-| Chia đều data cho các tài khoản | Ô chọn (khi chọn ≥ 2 tài khoản) | **Bật** | Cơ chế sẵn có (`campaignDataSplit.ts`). Đề xuất bật sẵn cho TikTok vì tắt thì mọi tài khoản đi cùng một danh sách, đụng luật "mỗi video một tài khoản" (mục 7) |
-| Tên chiến dịch | Chữ | | |
+- **Hành động**: "TikTok - Comment seeding" (ở bước chọn loại có thêm nút nền tảng **TikTok**; nút tự có khi có loại chiến dịch nền tảng `tiktok`).
+- **Tài khoản \***: chọn nhiều, bộ chọn theo nhóm tài khoản, nút "Chọn tất cả", trạng thái thao tác từng tài khoản, như Facebook. Dòng loại chiến dịch đặt `allow_multiple_accounts = true`, `allow_secondary_account = false` như dòng `facebook_comment_seeding` (đọc DB 10/12). Không có "Chạy bằng Page", không có tài khoản phụ. Tài khoản "chưa đăng nhập" vẫn chọn và lưu được như Facebook; lúc chạy, chiến dịch chờ.
+- **Tên chiến dịch \***.
+- Ngôi sao "aka Cài đặt" của bước: như Facebook (cấu hình AI Cài đặt chung dùng chung mọi nền tảng; khi code thêm nền tảng `tiktok` vào danh mục nó nhận).
 
-### 2.2 Bước 2: Comment theo
+### 2.2 Comment theo (riêng TikTok)
 
 ```
 Comment theo
- ( ) Bài mới của danh sách tài khoản
+ (•) Bài mới của danh sách tài khoản
      Mỗi dòng một tài khoản TikTok. App comment các video mới nhất của từng tài khoản.
  ( ) Tìm theo từ khoá
        (•) Tìm tài khoản, rồi comment video mới nhất của họ
        ( ) Tìm video, rồi comment vào video đó
      Mỗi dòng một từ khoá.
- ( ) Danh sách link video                      ← nếu anh chọn làm nguồn C
-     Mỗi dòng một link video TikTok.
 ```
 
-- Khoá: `tiktokSeeding.source` = `accounts` | `keyword_accounts` | `keyword_videos` | `video_links`. Mặc định `accounts`.
-- Đổi nguồn khi đã nhập danh sách: hỏi "Danh sách đang nhập là <tài khoản>, đổi sang <từ khoá> sẽ xoá danh sách. Đổi?" (data đầu vào khác loại).
+- Khoá: `tiktokSeeding.source` = `accounts` | `keyword_accounts` | `keyword_videos`. Mặc định `accounts`.
+- Không có nguồn "Danh sách link video" (anh chốt 10/12).
+- Đổi nguồn khi đã nhập danh sách: hỏi "Danh sách đang nhập là tài khoản, đổi sang từ khoá sẽ xoá danh sách. Đổi?".
 
-### 2.3 Bước 3: Danh sách (tên bước đổi theo nguồn)
+### 2.3 Cách thêm data vào chiến dịch (giữ nguyên)
 
-Dùng lại "Cách thêm data vào chiến dịch" sẵn có: **Nhập trực tiếp** / **Tải file** / **Chọn Nhóm data**.
+"Nhập trực tiếp" / "Chọn nhóm data" như Facebook (`facebook_comment_seeding` là loại "portable", [types.ts:1093](../src/shared/types.ts:1093); thêm `tiktok_comment_seeding` vào cùng danh sách). Nhóm data chọn được theo nguồn: tài khoản → "TikTok · Tài khoản", từ khoá → "TikTok · Từ khoá" (hai loại Nhóm data mới, mục 4.1).
 
-| Nguồn | Tên bước | Chữ mờ trong ô nhập | Chuẩn hoá khi nhập | Loại Nhóm data chọn được |
+### 2.4 Danh sách tài khoản TikTok / Danh sách từ khoá (giữ nguyên)
+
+Khung "Danh sách group/page/profile" của Facebook: bảng data, "Thêm data", tải file, xoá, phân trang, kiểm data khi nhập, **"Chia đều data cho các tài khoản"** (hiện khi chọn từ 2 tài khoản; **mặc định tắt** như Comment seeding Facebook, tức mọi tài khoản chạy hết danh sách). Chỉ khác chữ và cách chuẩn hoá:
+
+| Nguồn | Tên bước | Chữ mờ | Chuẩn hoá khi nhập |
+|---|---|---|---|
+| Bài mới của danh sách tài khoản | Danh sách tài khoản TikTok | `@shopabc` / `https://www.tiktok.com/@shopxyz` | Về `@username` chữ thường, bỏ trùng; dòng không phải tài khoản TikTok bị loại kèm lý do |
+| Tìm theo từ khoá | Danh sách từ khoá | `quán ăn quận 7` / `review mỹ phẩm` | Bỏ khoảng trắng thừa, bỏ trùng |
+
+### 2.5 Điều kiện tìm kiếm video (khung như "Điều kiện tìm kiếm bài post")
+
+Facebook có: "Tùy chọn sắp xếp bài post", ô "Chỉ comment vào bài mới nhất (Không comment trùng lặp …)", rồi "Điều kiện nội dung bài viết" (từ khoá bài viết, ý nghĩa bài viết (AI), từ khoá comment, ý nghĩa comment (AI)). TikTok giữ khung và phần điều kiện nội dung, thay các ô đầu bằng ô video:
+
+| Ô TikTok | Thay cho ô Facebook | Mặc định | Hiện khi | Khoá |
 |---|---|---|---|---|
-| A | Danh sách tài khoản TikTok | `@shopabc` / `https://www.tiktok.com/@shopxyz` | Về `@username` chữ thường, bỏ trùng | TikTok · Tài khoản (mới) |
-| B1, B2 | Danh sách từ khoá | `quán ăn quận 7` / `review mỹ phẩm` | Bỏ khoảng trắng thừa, bỏ trùng | TikTok · Từ khoá (mới) |
-| C | Danh sách link video | `https://www.tiktok.com/@abc/video/7…` | Về mã video, bỏ trùng; nhận cả link rút gọn `vt.tiktok.com` (mở ra lúc chạy) | TikTok · Link video (mới) |
+| Chỉ video đăng trong … ngày (0 = không giới hạn) | Tùy chọn sắp xếp bài post (trang tài khoản TikTok luôn xếp mới nhất) | 7 (theo tài khoản), 30 (tìm video) | Mọi nguồn | `tiktokSeeding.maxVideoAgeDays` |
+| Bỏ qua video ghim | | Bật | Theo tài khoản | `tiktokSeeding.skipPinned` |
+| Số tài khoản lấy trên mỗi từ khoá | | 5 | Tìm tài khoản | `tiktokSeeding.accountsPerKeyword` |
+| Lượt xem tối thiểu | | 0 | Tìm video | `tiktokSeeding.minViews` |
+| Dòng cố định "Không comment trùng lặp: video nào tài khoản đã comment thì tài khoản đó không comment lại." | Ô "Chỉ comment vào bài mới nhất …" (bên Facebook ô này chỉ được lưu, bộ chạy chưa đọc, [types.ts:610](../src/shared/types.ts:610)) | Luôn bật | Mọi nguồn | |
 
-- Dưới ô hiện "12 tài khoản hợp lệ · 1 dòng bị bỏ (dòng 3: không phải tài khoản TikTok)", như kiểm file data hiện có.
-- Tải file: mẫu Excel một cột (Tài khoản / Từ khoá / Link video).
-
-### 2.4 Bước 4: Chọn video
-
-| Ô | Kiểu | Mặc định | Hiện khi | Khoá |
-|---|---|---|---|---|
-| Số video comment trên mỗi tài khoản | Số 1–10 | 3 | A, B1 | `videosPerTarget` |
-| Số video comment trên mỗi từ khoá | Số 1–20 | 5 | B2 | `videosPerTarget` |
-| Số tài khoản lấy trên mỗi từ khoá | Số 1–20 | 5 | B1 | `accountsPerKeyword` |
-| Chỉ video đăng trong … ngày | Số, 0 = không giới hạn | 7 (A, B1), 30 (B2) | A, B1, B2 | `maxVideoAgeDays` |
-| Bỏ qua video ghim | Ô chọn | Bật | A, B1 | `skipPinned` |
-| Lượt xem tối thiểu | Số | 0 | B2 | `minViews` |
-| Cho nhiều tài khoản cùng comment một video | Ô chọn | Tắt | Chọn ≥ 2 tài khoản | `allowSharedVideo` |
-
-Dòng dặn cố định: "Video đã comment bằng tài khoản nào thì tài khoản đó không comment lại."
-
-Trần các số để ở DB (`tiktok.campaigns`), như `facebook.max_comments`.
-
-### 2.5 Bước 5: Điều kiện caption
-
-Giống khung "Điều kiện nội dung bài viết" của Comment seeding Facebook ([CampaignFormModal.tsx:13532](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx:13532)), đổi chữ sang caption:
+**Điều kiện nội dung video**: giữ nguyên hai ô đầu của "Điều kiện nội dung bài viết" ([CampaignFormModal.tsx:13530](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx:13530)), đổi chữ:
 
 ```
-Điều kiện caption video
+Điều kiện nội dung video
  [ ] Caption phải chứa 1 trong các từ khoá (cách nhau dấu phẩy)
      [ review, ăn thử, quận 7                                   ]
  [ ] Ý nghĩa caption là (dùng AI)
      [ Ví dụ: Video review quán ăn ở TP.HCM. Loại bỏ: video      ]
      [ quảng cáo của chính quán, video tuyển dụng.               ]
-     Viết như đang dặn nhân viên. Muốn bỏ loại video nào thì ghi "Loại bỏ: …".
      AI đọc caption và hashtag, không xem video.
 ```
 
-- Khoá: `captionKeywordsEnabled`, `captionKeywords`, `captionMeaningEnabled`, `captionMeaning`.
-- Tích AI mà để trống: chặn lưu, báo đỏ dưới ô (như `isCampaignAiFilterEmpty`).
-- Bật cả hai: từ khoá lọc trước, AI đọc sau (như Facebook).
-- Nguồn A (khách đã chọn tài khoản cụ thể): dòng gợi ý "Có thể để trống: mọi video mới của tài khoản đều được comment."
+- Khoá, kiểm khi lưu (tích AI mà trống thì chặn, báo đỏ dưới ô), lời dặn và mô hình AI lọc (Haiku 5.5, dự phòng gpt-6-luna) giữ như Facebook.
+- Không có hai ô "Comment phải chứa …" / "Ý nghĩa comment là (dùng AI)": phải đọc comment dưới từng video, chưa làm ở đợt đầu.
 
-### 2.6 Bước 6: Nội dung comment
+### 2.6 Nội dung (giữ nguyên, người dùng tự soạn)
 
-```
-Cách tạo comment
- ( ) Dùng mẫu nội dung
- ( ) Dùng mẫu, AI viết lại mỗi lượt
- (•) AI viết theo caption từng video
+Anh chốt: nội dung comment do người dùng soạn, như Facebook. Khung "Nội dung" của Comment seeding Facebook (`renderCommentSeedingSettings`): ô **"Nội dung comment \*"** kèm thanh AI (viết giúp / tạo nhiều phiên bản) và "Mẫu nội dung", dấu `|` để xoay vòng nhiều nội dung, ô **"Viết nội dung comment cho mỗi lượt chạy"** (AI viết lại mỗi lượt, khoá `rewriteCommentContentEachRun`), chế độ nội dung nâng cao. Khác Facebook:
 
- Hướng dẫn cho AI *
- [ Mình là shop mỹ phẩm X. Khen video tự nhiên, nhắc nhẹ shop  ]
- [ có ưu đãi 20% tháng này, không để link, không để SĐT.       ]
- Comment dự phòng khi AI lỗi (tuỳ chọn)
- [ Video hay quá ạ {❤️|🔥}                                       ]
- Tối đa 150 ký tự mỗi comment.
-```
+- Không có "Media comment" ở đợt đầu: chưa biết TikTok web có cho gửi ảnh trong comment không (kiểm ở đợt 0; có thì bật lại đúng ô của Facebook).
+- TikTok giới hạn độ dài comment (thường nói 150 ký tự, mục 3.2): nội dung chắc chắn vượt thì lúc lưu hỏi "Sửa giúp / Vẫn lưu" (luật độ dài của bộ kiểm cú pháp nội dung, thêm kênh TikTok).
+- Biến `#{FULL_NAME}` = tên hiển thị của chủ video.
+- Mẫu nội dung: dùng chung kênh comment của Facebook hay thêm kênh TikTok, chốt khi code.
 
-| Cách | Ô hiện | Khoá |
-|---|---|---|
-| Dùng mẫu nội dung | Ô "Nội dung comment" (biến thể `|`, spin, chèn biến, nút "Mẫu nội dung") như Comment seeding Facebook | `commentMode = template`, `commentContent` |
-| Dùng mẫu, AI viết lại mỗi lượt | Ô mẫu + dòng "AI viết lại câu mẫu cho mỗi video, giữ ý chính" | `commentMode = template_ai_rewrite`, `commentContent`, `rewriteCommentContentEachRun = true` |
-| AI viết theo caption từng video | "Hướng dẫn cho AI" (bắt buộc, tối đa 1.000 ký tự) + "Comment dự phòng khi AI lỗi" (tuỳ chọn) | `commentMode = ai_caption`, `aiGuide`, `aiFallbackComment` |
+### 2.7 Lấy data đẩy vào Nhóm data (riêng TikTok)
 
-- Mặc định: **AI viết theo caption** (đúng ý "Nội dung comment - AI"); anh chốt mặc định ở mục 7.
-- Biến chèn được: `#{FULL_NAME}` = tên hiển thị chủ video. Không có biến SĐT / ngày sinh (TikTok không có).
-- Bộ đếm ký tự dưới ô mẫu; mẫu chắc chắn vượt 150 ký tự thì hỏi lúc lưu (như kiểm cú pháp nội dung hiện có).
-- Đợt đầu **chỉ chữ** (không ảnh / sticker trong comment).
-- Không có nút "Xem thử AI" ở đợt đầu (mỗi lần bấm là một lượt AI); có thể thêm sau.
-
-### 2.7 Bước 7: Lấy data đẩy vào Nhóm data
+Anh chốt: "lấy tài khoản" là **chủ video** (không lấy người comment dưới video).
 
 ```
  [x] Lấy data đẩy vào Nhóm data
-     Lấy từ: (•) Chủ các video đã comment
-             ( ) Mọi tài khoản đã xét (cả tài khoản không có video phù hợp)
+     Lấy chủ các video đã comment.
 
-     [x] Đẩy tài khoản TikTok sang Nhóm data   [ TikTok KH quận 7  v ] [Tạo nhóm mới]
-     [x] Đẩy SĐT sang Nhóm data                 [ SĐT TikTok        v ] [Tạo nhóm mới]
-     [ ] Đẩy Email sang Nhóm data               [ Chọn nhóm         v ] [Tạo nhóm mới]
-     [ ] Đẩy link video đã comment sang Nhóm data [ Chọn nhóm       v ] [Tạo nhóm mới]
+     [x] Đẩy tài khoản TikTok sang Nhóm data     [ TikTok KH quận 7  v ] [Tạo nhóm mới]
+     [x] Đẩy SĐT sang Nhóm data                   [ SĐT TikTok        v ] [Tạo nhóm mới]
+     [ ] Đẩy Email sang Nhóm data                 [ Chọn nhóm         v ] [Tạo nhóm mới]
+     [ ] Đẩy link video đã comment sang Nhóm data [ Chọn nhóm         v ] [Tạo nhóm mới]
      SĐT, email chỉ có khi chủ tài khoản tự ghi vào phần giới thiệu.
 
      Thông tin lấy thêm
@@ -198,67 +173,69 @@ Cách tạo comment
                   Info4 [Link video v]  Info5 [— v]
 ```
 
-- Khoá: `tiktokSeeding.collect` = `{ enabled, scope: 'commented' | 'all_seen', fields: [...], infoMap: {info1..info5} }`; Nhóm data đích ở `findDataTargetDataGroups` với 4 loại đích mới `tiktok_account`, `tiktok_video`, `phone`, `email` (`email` chưa có trong `FindDataGroupDestinationKind`, [types.ts:558](../src/shared/types.ts:558)).
-- Mỗi dòng đích dùng lại khung `FIND_DATA_GROUP_DESTINATION_CONFIG` ([CampaignFormModal.tsx:835](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx:835)): chỉ hiện Nhóm data đúng loại, nút "Tạo nhóm mới" khoá loại theo dòng (`QuickCreateDataGroupDialog`).
-- "Thông tin lấy thêm" + "Đưa vào cột" dùng lại khung "Thông tin lấy thêm" của Tìm data Website (`WebScanFormSections.tsx`). Trường đã chọn mà không vào Info thì vẫn có ở tab "Data tìm được" và file Excel.
-- Kiểm khi lưu: tích "Lấy data" mà không chọn Nhóm data nào → chặn ("Chọn ít nhất một Nhóm data để đẩy data"). Không tích → không lấy gì, tab "Data tìm được" không hiện.
-- Dòng dặn nhỏ: "Dữ liệu cá nhân lấy từ TikTok: chỉ dùng để chăm sóc khách có liên quan." (câu anh duyệt khi code; lý do ở mục 3.4).
-- Người đã comment dưới video: không lấy ở đợt đầu (mục 7).
+- Khoá: `tiktokSeeding.collect` = `{ enabled, fields: [...], infoMap: {info1..info5} }`; Nhóm data đích ở `findDataTargetDataGroups` với 4 loại đích mới `tiktok_account`, `tiktok_video`, `phone`, `email` (`email` chưa có trong `FindDataGroupDestinationKind`, [types.ts:558](../src/shared/types.ts:558)).
+- Mỗi dòng đích dùng lại khung `FIND_DATA_GROUP_DESTINATION_CONFIG` của các chiến dịch tìm data ([CampaignFormModal.tsx:835](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx:835)): chỉ hiện Nhóm data đúng loại, nút "Tạo nhóm mới" khoá loại theo dòng.
+- "Thông tin lấy thêm" + "Đưa vào cột" dùng lại khung của Tìm data Website (`WebScanFormSections.tsx`).
+- Kiểm khi lưu: tích "Lấy data" mà không chọn Nhóm data nào thì chặn ("Chọn ít nhất một Nhóm data để đẩy data").
+- Khác bước 2.11: bước này lấy **chủ video** (với nguồn tìm theo từ khoá đó là người mới), bước 2.11 xếp lại chính data khách đã nhập theo kết quả.
 
-### 2.8 Bước 8: Lịch chạy
+### 2.8 Lịch chạy (giữ nguyên)
 
-Dùng nguyên bước "Lịch chạy" có sẵn (Một lần / Hằng ngày / Hằng tuần / Hằng tháng, giờ dừng, "Lặp lại sau khi chạy xong"). Dòng gợi ý khi nguồn A: "Muốn mỗi ngày comment video mới của các tài khoản này: chọn Hằng ngày."
+Nguyên bước "Lịch chạy" của Comment seeding Facebook: Lịch Hàng ngày / Theo tuần / Theo tháng, Giờ chạy, Ngày chạy, Ngày kết thúc (bắt buộc với tuần / tháng), nhiều khung giờ, "Nếu chưa chạy hết data, hôm sau chiến dịch sẽ tiếp tục chạy theo thời gian hẹn giờ" (kèm giờ chạy tiếp ngày mới), "Giờ dừng chạy trong ngày", "Dữ liệu sẽ được làm mới lại khi chạy hết data" (tuần / tháng), "Lặp lại sau khi chạy xong" / "Chạy lại sau mỗi (giờ)" (`facebook_comment_seeding` có trong `campaignRepeat.ts`; thêm loại TikTok cùng danh sách).
 
-### 2.9 Bước 9: Giới hạn hành động
+Nhờ luật không comment trùng (mục 1.3), nguồn "bài mới của danh sách tài khoản" chạy Hàng ngày là mỗi ngày comment video mới của cùng danh sách.
 
-Dùng khung giới hạn theo từng thao tác có sẵn (`actionLimits.byActionCode`):
+### 2.9 Giới hạn hành động (giữ nguyên, người dùng tự đặt)
 
-| Thao tác | Trong ngày | Trong giờ | Nghỉ giữa 2 lần | Ghi chú |
-|---|---|---|---|---|
-| Comment TikTok (`tiktok_comment`) | 20 (trần 100) | 8 / 60 phút | 90 giây (thấp nhất 60) | Luôn hiện |
-| Thả tim TikTok (`tiktok_like`) | 30 (trần 150) | | trong lúc mở video | Chỉ khi bật thả tim |
+Anh chốt: giới hạn do người dùng cài đặt. Khung và mặc định như Comment seeding Facebook (mặc định đọc ở form và chiến dịch thật 10/12):
 
-- Số là đề xuất thận trọng: TikTok không công bố mức an toàn (mục 3.3). Mặc định và trần để ở DB (`tiktok.campaigns.limits`), sửa không phát hành app.
-- Dòng dặn: "TikTok không công bố mức an toàn. Tài khoản mới tạo nên để dưới 10 comment mỗi ngày."
-- Nhập quá trần / nghỉ dưới mức thấp nhất: kẹp lại và báo, như Website.
+| Ô | Mặc định |
+|---|---|
+| Nghỉ giữa 2 lần (giây) | 30 |
+| Thẻ "Comment TikTok" (`tiktok_comment`): Giới hạn trong ngày (đến 24h) / Giới hạn trong giờ (65 phút) | 30 / 9 |
+| Thẻ "Thả tim TikTok" (`tiktok_like`), chỉ hiện khi bật thả tim ở bước 2.10 | 30 / 9 |
+| "Chiến dịch sẽ tiếp tục chạy khi 1 trong các hành động đạt giới hạn" | Bật (chiến dịch mới) |
+| "Số video cần comment trên mỗi tài khoản" (nguồn tài khoản) / "… trên mỗi từ khoá" (tìm video) | 3, trần theo setting như `facebook.max_comments` (20) |
 
-### 2.10 Bước 10: Cài đặt thêm
+- Tài khoản thuộc nhóm tài khoản thì giới hạn của nhóm được ưu tiên, như Facebook.
+- Loại chiến dịch đặt `limit_check_action_codes = ['tiktok_comment']` như Facebook `['fb_comment']`.
+- Không có mức trần / mức thấp nhất riêng cho TikTok, không câu dặn riêng.
 
-| Ô | Mặc định | Khoá |
-|---|---|---|
-| Thả tim video trước khi comment | Tắt | `likeBeforeComment` |
+### 2.10 Cài đặt thêm (giữ nguyên)
 
-### 2.11 Kiểm khi bấm Lưu
+"Thả tim video khi comment" (Facebook: "Like bài post khi comment", khoá `enablePostLike`), mặc định tắt.
+
+### 2.11 Sau khi chạy: đưa khách vào nhóm (giữ nguyên)
+
+Khung `CampaignResultGroups` như Facebook: đưa data đầu vào (tài khoản TikTok / từ khoá) vào Nhóm data theo kết quả comment. Khi code thêm `tiktok_comment_seeding` vào `campaignResultGroups.ts` (thao tác `tiktok_comment`, loại data TikTok).
+
+### 2.12 Kiểm khi bấm Lưu
+
+Mọi luật của Comment seeding Facebook giữ nguyên (chưa chọn tài khoản, danh sách trống, nội dung comment trống, tích AI mà trống, giới hạn / lịch sai …), thêm hai luật riêng:
 
 | Trường hợp | Xử lý |
 |---|---|
-| Chưa chọn tài khoản TikTok | Chặn |
-| Danh sách trống (không chọn Nhóm data) | Chặn |
-| Tích từ khoá caption / AI ý nghĩa mà trống | Chặn, báo đỏ dưới ô |
-| Cách "AI viết theo caption" mà "Hướng dẫn cho AI" trống | Chặn |
-| Cách "Dùng mẫu" mà nội dung trống | Chặn |
-| Mẫu comment chắc chắn vượt 150 ký tự | Hỏi "Sửa giúp / Vẫn lưu" |
+| Nội dung comment chắc chắn vượt độ dài TikTok cho phép | Hỏi "Sửa giúp / Vẫn lưu" |
 | Tích "Lấy data" mà chưa chọn Nhóm data | Chặn |
-| Tài khoản đã chọn đang "chưa đăng nhập" | Cho lưu, nhắc "Mở trình duyệt đăng nhập TikTok trước khi chạy" |
 
-### 2.12 Form tài khoản TikTok
+### 2.13 Form tài khoản TikTok
 
-Ở trang Tài khoản, nút Thêm tài khoản có thêm nền tảng **TikTok** (chỉ khi tổ chức được bật, mục 4.5):
+Ở trang Tài khoản, nút Thêm tài khoản có thêm nền tảng **TikTok**:
 
 - Ô: Tên gợi nhớ, Proxy (tuỳ chọn), Nhóm tài khoản. Không có ô mật khẩu.
 - Dòng dặn: "Sau khi lưu, mở Trình duyệt của tài khoản để đăng nhập TikTok (quét mã QR bằng app TikTok). Tài khoản phải xác thực SĐT Việt Nam mới comment được."
 - Trạng thái trên danh sách: "Đã đăng nhập" / "Chưa đăng nhập" (đọc cookie phiên, không mở trang TikTok theo nhịp).
 - Menu chuột phải: "Mở trình duyệt", "Kiểm tra đăng nhập".
 
-### 2.13 Chi tiết chiến dịch (sau khi lưu)
+### 2.14 Chi tiết chiến dịch (sau khi lưu)
 
 | Tab | Nội dung |
 |---|---|
 | Lịch sử hành động | Mỗi comment một dòng "💬 Comment" — "Đã comment vào video của @abc: <nội dung>", kèm link video; thả tim một dòng "Thả tim" |
 | Tiến trình | "🔎 "quán ăn quận 7": 23 video, 4 video phù hợp", "ℹ️ Không có video mới của @abc trong 7 ngày", "📥 Đã đẩy 3 tài khoản, 1 SĐT sang Nhóm data" |
-| Log tìm video (mới, như "Log tìm bài" của Facebook) | Mỗi video đã xét một dòng: link, chủ video, caption, ngày đăng, kết quả (Đã comment / Đã comment trước đó / Quá 7 ngày / Không chứa từ khoá / AI: không khớp + lý do / Tắt comment) |
+| Log tìm video (như "Log tìm bài" của Facebook) | Mỗi video đã xét một dòng: link, chủ video, caption, ngày đăng, kết quả (Đã comment / Đã comment trước đó / Quá 7 ngày / Không chứa từ khoá / AI: không khớp + lý do / Tắt comment) |
 | Data tìm được (khi bật lấy data) | Cột theo "Thông tin lấy thêm", SĐT / email hiện đầy đủ, nút Xuất Excel |
-| Hành động, Báo cáo | Như các loại khác (cần thêm loại mới vào `campaignActionDescriptors.ts`) |
+| Hành động, Báo cáo | Như các loại khác (thêm loại mới vào `campaignActionDescriptors.ts`) |
 
 ## 3. TikTok web hôm nay (nghiên cứu 10/12/2026)
 
@@ -302,7 +279,7 @@ Display API và Content Posting API chỉ làm việc với tài khoản của c
 
 - **p1** (DDL ngắn): CHECK `auto_outcome_signal_rules.platform` thêm `tiktok`; bảng sổ `private.auto_tiktok_commented_videos` (tài khoản + mã video, chiến dịch, thời điểm) và `private.auto_tiktok_seen_accounts` (B1); 3 dòng `category_item` loại 5: `tiktok_person` "TikTok · Tài khoản", `tiktok_video_url` "TikTok · Link video", `tiktok_search_keyword` "TikTok · Từ khoá".
 - **p2** (thân hàm, sinh từ thân production bằng script, kiểm md5 trước / sau, bản gỡ, chạy thử trong giao dịch huỷ, apply ngoài giờ làm việc): nhánh `tiktok` trong `aka_agent_engine_claim_target_v1` (chỉ Desktop, tổ chức bật, trả lượt còn lại), `report_v1` (dòng "Tìm data" không mã thao tác), `action_limit` (mặc định / trần từ setting), `finish_campaign_v2`, `close_run_v1`, snapshot tài khoản Desktop, `aka_agent_campaign_drafts`, nạp Nhóm data (`aka_agent_ingest_data_group_v186_internal` hiện chỉ nhận `facebook` / `zalo` / `email` / `sms` và `web`; nền tảng khác bị bỏ im lặng); RPC Desktop đọc / ghi sổ video đã comment.
-- **p3** (dữ liệu): setting `tiktok.campaigns` = `{"organizationIds":[1], "limits":{…}}`; mã thao tác `tiktok_comment`, `tiktok_like` (`delivery`); loại chiến dịch `is_active = false` (Desktop bản cũ coi nền tảng lạ là Facebook, [campaignActionRepository.ts:85](../src/main/data/repositories/campaignActionRepository.ts:85)); `auto_campaign_action_data_types`; block + element + workflow + bước gửi mức 3; mã lỗi TT01–TT10 + chính sách; `ai_using` / `ai_prompt` cho lọc caption (Haiku 5.5, dự phòng gpt-6-luna, như V640) và viết comment (**gpt-6-luna, không dùng Claude**: Haiku 5.5 từng từ chối viết nội dung quảng cáo và trả câu từ chối).
+- **p3** (dữ liệu): setting `tiktok.max_comments` (trần "Số video cần comment trên mỗi tài khoản / từ khoá", như `facebook.max_comments`), cách bật cho khách theo câu 1 (mục 7); mã thao tác `tiktok_comment`, `tiktok_like` (`delivery`); loại chiến dịch (`allow_multiple_accounts = true`, `allow_secondary_account = false`, `limit_check_action_codes = [tiktok_comment]` như `facebook_comment_seeding`) `is_active = false` (Desktop bản cũ coi nền tảng lạ là Facebook, [campaignActionRepository.ts:85](../src/main/data/repositories/campaignActionRepository.ts:85)); `auto_campaign_action_data_types`; block + element + workflow + bước gửi mức 3; mã lỗi TT01–TT10 + chính sách; `ai_using` / `ai_prompt` cho lọc caption (Haiku 5.5, dự phòng gpt-6-luna, như V640 / V646) và viết lại comment mỗi lượt (cùng mô hình với bản viết lại comment của Facebook, **không dùng Claude**: Haiku 5.5 từng từ chối viết lại nội dung quảng cáo và trả câu từ chối).
 
 ### 4.2 Mã lỗi đề xuất
 
@@ -316,7 +293,7 @@ Display API và Content Posting API chỉ làm việc với tài khoản của c
 | TT06 | Tài khoản của mình bị hạn chế comment | Tạm dừng chiến dịch |
 | TT07 | Không thấy ô comment / nút Đăng | Thất bại, 4 data liền thì tạm dừng (như FB41) |
 | TT08 | Đã bấm Đăng mà không xác nhận được | "Không rõ đã gửi", không gửi lại |
-| TT09 | AI lỗi / từ chối cả hai mô hình | Bỏ video; nhiều lần liền thì tạm dừng (như FB53) |
+| TT09 | AI lọc caption lỗi cả hai mô hình | Bỏ video; nhiều lần liền thì tạm dừng (như FB53) |
 | TT10 | Trang trả "200 rỗng" / "Something went wrong" | Data về hàng đợi, khoá 60 phút, 3 lần liền thì tạm dừng kèm "Mở trình duyệt" |
 
 Câu cho khách anh duyệt từng câu khi code.
@@ -325,40 +302,49 @@ Câu cho khách anh duyệt từng câu khi code.
 
 - Theo danh sách điểm sửa của Website: cờ đăng nhập `AuthUser.tiktokEnabled` ([authRepository.ts:191](../src/main/data/repositories/authRepository.ts:191)), quyền nền tảng ([entitlementRepository.ts:744](../src/main/data/repositories/entitlementRepository.ts:744) + bản renderer), AccountPanel ([AccountPanel.tsx:194](../src/renderer/src/components/CampaignPanels/AccountPanel.tsx:194)), nhãn, UA (tab Trình duyệt và cửa sổ chạy ngầm **không đặt UA giả Chrome 120** cho TikTok, như Website, [BrowserPage.tsx:493](../src/renderer/src/pages/BrowserPage.tsx:493); thử ở đợt 0), AutoCheck đọc cookie TikTok ([accountPoller.ts:59](../src/main/domain/accounts/accountPoller.ts:59) đang bỏ qua mọi tài khoản khác Facebook).
 - Engine adapter mới `src/main/engineAdapters/tiktok/` (host như `desktopWebRunner.ts`, phần ghi dấu "sắp gửi" như `listingPostTarget.ts`), host mới trong `DesktopEngineRunner`, bộ lập lịch như `runWebEngineTarget`; lõi `packages/campaign-engine/src/tiktok/registry.ts`. `PageController` thêm cách đọc phản hồi mạng theo mẫu link (hiện chỉ dùng `debugger` cho `uploadFile`).
-- Form: phần riêng `TiktokSeedingFormSections.tsx` (như `WebScanFormSections.tsx`), nhánh trong `CampaignFormModal.tsx`; `campaignActionDescriptors.ts`; "Lý do đang chờ"; tab Log tìm video, Data tìm được. Form Agent (AI) và "aka Cài đặt": không làm đợt đầu.
+- Form: đi cùng nhánh comment seeding sẵn có trong `CampaignFormModal.tsx` (mục 2.0), chỉ thêm ba phần riêng (Comment theo, ô video, Lấy data) trong `TiktokSeedingFormSections.tsx`; `campaignActionDescriptors.ts`, `campaignRepeat.ts`, `campaignResultGroups.ts`, danh sách loại "portable" ở `types.ts`; "Lý do đang chờ"; tab Log tìm video, Data tìm được. "aka Cài đặt" của Cài đặt chung / Lịch / Giới hạn như Facebook; form Agent (AI) không làm đợt đầu.
 - `src/shared/tiktok.ts`: chuẩn hoá @username / link video, tách SĐT / email từ giới thiệu, hằng số.
 
 ### 4.4 Web / iOS / App Server / Fly
 
 Không làm đợt đầu. Kiểm Web / iOS không vỡ khi gặp tài khoản / chiến dịch nền tảng `tiktok`.
 
-### 4.5 Bật theo tổ chức
+### 4.5 Bật cho khách
 
-`tiktok.campaigns.organizationIds` đọc chung câu đọc cài đặt lúc đăng nhập (không thêm request): hiện loại tài khoản TikTok, hiện loại chiến dịch, claim từ chối tổ chức không bật. Lúc đầu chỉ tổ chức 1.
+Chờ câu 1 (mục 7). Dù cách nào, loại chiến dịch phải `is_active = false` tới khi bản Desktop có TikTok phát hành (Desktop cũ coi nền tảng lạ là Facebook).
 
 ## 5. Các đợt
 
 | Đợt | Nội dung |
 |---|---|
 | 0 | Thử thật bằng tài khoản TikTok thử của anh trong Electron của app: đăng nhập (UA thật / UA giả), cookie, đọc trang tài khoản / tìm kiếm / video khi đã đăng nhập, đăng 3–5 comment cách 90 giây, cách xác nhận comment đã lên, captcha xuất hiện lúc nào, tỷ lệ tài khoản có SĐT / email trong giới thiệu. Không có đợt 0 thì luồng ở mục 1.2 chỉ là giả định |
-| 1 | Tài khoản TikTok, form đủ 10 bước, nguồn A + B2, mẫu + AI viết lại, lọc từ khoá + AI caption, sổ video đã comment, Lịch sử hành động, Log tìm video; tổ chức 1 |
-| 2 | Nguồn B1 (và C nếu làm), AI viết theo caption, thả tim, lấy data + Nhóm data loại mới + tab Data tìm được |
-| 3 | Mở cho khách (setting / gói), câu cho khách hoàn chỉnh |
+| 1 | Tài khoản TikTok; form với phần chung như Comment seeding Facebook (mục 2.0); nguồn "theo tài khoản" + "tìm video"; nội dung như Facebook (kể cả AI viết lại mỗi lượt); lọc từ khoá + AI caption; sổ video đã comment; Lịch sử hành động, Log tìm video |
+| 2 | Nguồn "tìm tài khoản", thả tim, lấy data + Nhóm data loại mới + tab Data tìm được, "Sau khi chạy: đưa khách vào nhóm" |
+| 3 | Mở cho khách (theo câu 1), câu cho khách hoàn chỉnh |
 
 ## 6. Rủi ro
 
 - **Tài khoản TikTok của khách bị hạn chế / khoá**, comment bị ẩn mà khách không biết: rủi ro sản phẩm lớn nhất, không loại được, chỉ giảm bằng giới hạn thấp, nghỉ dài, comment khác nhau, dừng ngay khi có dấu hiệu.
 - TikTok đổi giao diện / cách chặn thường xuyên: code trên trang để ở DB, có mã lỗi riêng cho "không thấy phần tử" và "bị chặn".
 - Vi phạm điều khoản TikTok và rủi ro dữ liệu cá nhân (mục 3.4): nên có câu báo trước cho khách khi bật tính năng.
-- Mức giới hạn đề xuất là phỏng đoán; cần số đo từ tài khoản thật sau đợt 1.
+- Giới hạn do người dùng tự đặt; mặc định lấy theo Comment seeding Facebook (30 / ngày, 9 / 65 phút, nghỉ 30 giây) chưa biết có an toàn với TikTok. Cần số đo từ tài khoản thật sau đợt 1 rồi mới bàn có đổi mặc định không.
 
-## 7. Câu chờ anh chốt
+## 7. Anh đã chốt, câu còn chờ
 
-1. **Bật cho khách bằng gì**: setting theo tổ chức như Website (đề xuất, lúc đầu tổ chức 1) hay tạo gói "akaAgent TikTok" trong CRM?
-2. **Nguồn C "Danh sách link video"**: làm thêm không (đề xuất có, ở đợt 2)?
-3. **"Lấy tài khoản"** là chủ video (đề xuất) hay cả **người comment dưới video** (mỗi người mở thêm một trang, chậm và dễ bị chặn)?
-4. **Mặc định cách tạo comment**: "AI viết theo caption" (đề xuất) hay "Dùng mẫu, AI viết lại"?
-5. **Nhiều tài khoản cùng comment một video** trong một chiến dịch: mặc định tắt (đề xuất)? Và "Chia đều data cho các tài khoản" bật sẵn?
-6. **Giới hạn mặc định**: Comment 20 / ngày (trần 100), 8 / giờ, nghỉ 90 giây (thấp nhất 60); Thả tim 30 / ngày.
-7. **Gặp captcha**: tạm dừng chiến dịch, khách tự xác minh trong tab Trình duyệt rồi bấm Tiếp tục (đề xuất), không tự giải.
-8. **Đợt 0**: anh cho một tài khoản TikTok thử (đã xác thực SĐT Việt Nam) và cho đăng vài comment thật lên video công khai hoặc video của chính tài khoản thử.
+Anh chốt 10/12/2026:
+
+| # | Câu | Anh chốt | Đã sửa ở |
+|---|---|---|---|
+| 2 | Nguồn "Danh sách link video" | Không làm | 1.1, 2.2 |
+| 3 | "Lấy tài khoản" | Chủ video | 2.7 |
+| 4 | Nội dung comment | Người dùng soạn, như Facebook | 1.2, 2.6 |
+| 6 | Giới hạn | Người dùng tự cài đặt | 2.9 |
+| | Cài đặt chung, thời gian, giới hạn, tài khoản, data từ form | Giữ nguyên như Comment seeding Facebook | 2.0 và các mục 2.x |
+
+Câu 5 (nhiều tài khoản cùng comment một video, "Chia đều data" bật sẵn) anh chưa trả lời; em làm theo "giữ nguyên như Facebook": "Chia đều data" mặc định tắt, nhiều tài khoản có thể cùng comment một video, mỗi tài khoản không comment lại video đã comment (1.3).
+
+Còn chờ:
+
+1. **Câu 1, bật cho khách bằng gì**: anh trả lời "không" (không bật theo setting từng tổ chức như Website). Em chưa rõ ý anh là (a) mở cho mọi khách đang có gói akaAgent, hay (b) làm gói "akaAgent TikTok" riêng trong CRM như gói Facebook.
+2. **Gặp captcha**: tạm dừng chiến dịch, khách tự xác minh trong tab Trình duyệt rồi bấm Tiếp tục (đề xuất), không tự giải.
+3. **Đợt 0**: anh cho một tài khoản TikTok thử (đã xác thực SĐT Việt Nam) và cho đăng vài comment thật lên video công khai hoặc video của chính tài khoản thử.
