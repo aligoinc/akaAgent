@@ -211,7 +211,7 @@ làm việc. Tắt nhanh không DDL: `campaign.skip_blocked_by_account` = `off` 
 
 ## 10. Tình trạng code tầng 2 + form (10/12/2026)
 
-Anh: "làm tầng 2 luôn đi, làm cho hoàn chỉnh luôn đi". **PR mở 10/12/2026 ("Commit và mở PR"): aligoinc/akaAgent#969 vào `dev_3`, aligoinc/akaAgentWebApp#403 vào `dev_1`, aligoinc/akaAgentChatApi#262 vào `dev`; chưa merge, chưa apply, chưa deploy / build.** Ba nhánh:
+Anh: "làm tầng 2 luôn đi, làm cho hoàn chỉnh luôn đi". **PR mở 10/12/2026 ("Commit và mở PR"): aligoinc/akaAgent#969 vào `dev_3`, aligoinc/akaAgentWebApp#403 vào `dev_1`, aligoinc/akaAgentChatApi#262 vào `dev`; đã merge 10/12/2026 ("merge luôn"). V753 đã apply 17:31:50 VN, V754 17:32:02 VN 10/12/2026 ("apply luôn đi"; biên nhận `migrations/snapshots/zalo-blocked-phone-v753-v754/apply-receipt.json`). Chưa deploy / build.** Ba nhánh:
 
 | Repo | Nhánh / worktree | Phần |
 |---|---|---|
