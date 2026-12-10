@@ -8,8 +8,9 @@ const { buildSync } = require('esbuild')
 
 const root = path.resolve(__dirname, '../..')
 const WORKDIR = process.env.SUPABASE_WORKDIR || '/Users/lequangnhut/Repos/akaAgent'
-const MODEL_ID = 39
-const MODEL = 'claude-sonnet-5-5'
+// LISTING_AI_MODEL_ID / LISTING_AI_MODEL: thử mô hình khác (vd 24 claude-haiku-5-5) trước khi đổi ai_form_configs 50 / 51.
+const MODEL_ID = Number(process.env.LISTING_AI_MODEL_ID || 39)
+const MODEL = process.env.LISTING_AI_MODEL || 'claude-sonnet-5-5'
 const ENDPOINT = 'https://api.anthropic.com/v1/messages'
 /** Số yêu cầu gửi cùng lúc qua pg_net. */
 const CONCURRENCY = Number(process.env.LISTING_AI_CONCURRENCY || 20)

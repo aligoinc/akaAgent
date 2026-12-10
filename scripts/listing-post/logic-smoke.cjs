@@ -69,8 +69,44 @@ try {
   eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'broker' }))), ['ward:missing'])
   bad = user(user(bad, 'ward', ''), 'district', '')
   eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['district:missing'], 'Batdongsan thiếu cả hai kiểu địa chỉ')
+  // Tự bỏ SĐT (10/12/2026): ô trang cấm số thì bản của trang đã bỏ số, không báo has_phone; giá trị khách sửa riêng có số thì vẫn báo.
   bad = user(draft, 'title', 'Bán nhà 0909 123 456 Bình Tân giá tốt chính chủ')
-  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['title:has_phone'])
+  eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), [], 'Batdongsan tự bỏ số ở tiêu đề')
+  {
+    const title = m.resolveListingSiteValues(bad, bds).find(v => v.key === 'title')
+    eq([title.value, title.origin, title.phoneRemoved], ['Bán nhà Bình Tân giá tốt chính chủ', 'listing', true], 'tiêu đề Batdongsan đã bỏ số')
+    eq(codes(m.validateListingForSite(bad, bds, { title: 'Bán nhà 0909 123 456 Bình Tân giá tốt chính chủ' }, settings(bds))), ['title:has_phone'],
+      'sửa riêng có số vẫn báo')
+  }
+  {
+    const alo = m.DEFAULT_LISTING_SITE_SPECS.alonhadat
+    const desc = 'Nhà 2 tầng, 3 phòng ngủ, 2 WC, hẻm xe hơi, gần chợ và trường học. Sổ hồng riêng, công chứng ngay. Nhà mới xây năm 2022, '
+      + 'nội thất cơ bản, khu dân cư an ninh, đường trước nhà rộng 6 m, xe hơi vào tận nơi, tiện kinh doanh nhỏ, cho thuê văn phòng.\nLH: 0909.123.456'
+    const phoned = user(user(draft, 'description', desc), 'title', 'Bán nhà riêng 62 m² Kinh Dương Vương, Bình Tân, LH 0912 345 678')
+    const aloValues = Object.fromEntries(m.resolveListingSiteValues(phoned, alo).map(v => [v.key, v]))
+    ok(aloValues.description.phoneRemoved && !aloValues.description.value.includes('0909') && !/LH:/.test(aloValues.description.value),
+      'Alonhadat bỏ số và dòng chỉ còn nhãn liên hệ ở mô tả')
+    ok(aloValues.description.value.startsWith('Nhà 2 tầng') && aloValues.description.value.endsWith('cho thuê văn phòng.'), 'phần chữ khác giữ nguyên')
+    eq([aloValues.title.value, aloValues.title.phoneRemoved], ['Bán nhà riêng 62 m² Kinh Dương Vương, Bình Tân', true], 'Alonhadat bỏ số ở tiêu đề')
+    ok(!m.validateListingForSite(phoned, alo, {}, settings(alo)).some(i => i.code === 'has_phone'), 'Alonhadat không còn chặn vì số')
+    // Trang không cấm số ở mô tả giữ nguyên chữ của tin.
+    const ntDesc = m.resolveListingSiteValues(phoned, nt).find(v => v.key === 'description')
+    eq([ntDesc.value, ntDesc.phoneRemoved], [desc, undefined], 'Nhà Tốt giữ số trong mô tả')
+    const bdsDesc = m.resolveListingSiteValues(phoned, bds).find(v => v.key === 'description')
+    eq(bdsDesc.value, desc, 'Batdongsan giữ số trong mô tả (form thường)')
+    // Bộ chặn lưu: nhóm có Alonhadat vẫn lưu được khi chữ chung có số.
+    const blockers = m.listingSaveBlockers({ draft: phoned, targets: [{ site: 'alonhadat', accountId: 1 }, { site: 'nhatot', accountId: 2 }],
+      specs: m.DEFAULT_LISTING_SITE_SPECS, overrides: {}, settings: { alonhadat: settings(alo), nhatot: settings(nt, { posterType: 'personal' }) }, openItems: [] })
+    ok(!blockers.issues.some(i => i.code === 'has_phone'), 'bộ chặn lưu không còn báo số cho Alonhadat')
+    // Tiêu đề chỉ có số: bỏ xong trống thì báo thiếu, không lưu nhầm tiêu đề rỗng.
+    const onlyPhone = m.resolveListingSiteValues(user(draft, 'title', '0909123456'), alo).find(v => v.key === 'title')
+    eq([onlyPhone.value, onlyPhone.origin, onlyPhone.phoneRemoved], [null, 'none', true], 'tiêu đề chỉ có số thành trống')
+    ok(m.validateListingForSite(user(draft, 'title', '0909123456'), alo, {}, settings(alo)).some(i => i.field === 'title' && i.code === 'missing'),
+      'tiêu đề trống báo thiếu')
+    // Chữ không có số: không đổi, không gắn cờ.
+    const clean = m.resolveListingSiteValues(draft, alo).find(v => v.key === 'description')
+    eq([clean.value, clean.phoneRemoved], [draft.fields.description.value, undefined], 'mô tả không có số giữ nguyên')
+  }
   bad = user(draft, 'title', 'Bán nhà Bình Tân')
   eq(codes(m.validateListingForSite(bad, bds, {}, settings(bds))), ['title:too_short'])
   eq(codes(m.validateListingForSite(bad, nt, {}, settings(nt, { posterType: 'personal' }))), [], 'Nhà Tốt không có độ dài tối thiểu')

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
-import { FileText, Image as ImageIcon, Loader2, Paperclip, Send, Sparkles, Undo2, X } from 'lucide-react'
+import { CheckCircle2, FileText, Image as ImageIcon, Loader2, Paperclip, Send, Sparkles, Undo2, Upload, X } from 'lucide-react'
 import { LISTING_REVIEW_LABELS, type ListingReviewItem } from '../../../../shared/listingPost'
 import type { ListingChatEntry } from './listingFormModel'
 import { newListingId } from './listingFormModel'
@@ -12,6 +12,8 @@ interface Props {
   stage: string
   disabled?: boolean
   keepLabel: string
+  /** Mọi trang đã đủ thông tin, không còn mục cần xem: tên các trang (hiện thẻ "Đủ thông tin"). */
+  doneSites?: string[] | null
   onSend: (text: string, attachments: ListingAiAttachment[]) => void
   onAnswer: (item: ListingReviewItem, option: string) => void
   onKeep: (item: ListingReviewItem) => void
@@ -21,7 +23,7 @@ interface Props {
 
 const ACCEPT = [...LISTING_IMAGE_TYPES, '.xlsx', '.xls', '.csv', '.txt'].join(',')
 
-export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, onSend, onAnswer, onKeep, onDismiss, onUndo }: Props) {
+export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, doneSites, onSend, onAnswer, onKeep, onDismiss, onUndo }: Props) {
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<ListingAiAttachment[]>([])
   const [rejected, setRejected] = useState<string | null>(null)
@@ -72,25 +74,49 @@ export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, 
     if (!disabled) addFiles(Array.from(event.dataTransfer.files || []))
   }
 
+  // Lượt aka gần nhất chưa hoàn tác (nút "Hoàn tác lượt cuối" ở đầu khung).
+  const lastTurn = [...chat].reverse().find(entry => entry.role === 'aka' && entry.turn && !entry.undone)?.turn ?? null
+  // Ảnh / tệp bạn đã gửi cho aka (chỉ tên; nội dung không lưu vào nháp).
+  const sent = chat.filter(entry => entry.role === 'user' && !entry.undone).flatMap(entry => entry.attachments || [])
+
   return (
     <div
       className={`listing-ai${dragging ? ' is-dragging' : ''}`}
-      onDragOver={event => { event.preventDefault(); if (!disabled) setDragging(true) }}
+      onDragOver={event => { if (!event.dataTransfer.types.includes('Files')) return; event.preventDefault(); if (!disabled) setDragging(true) }}
       onDragLeave={event => { if (event.currentTarget === event.target) setDragging(false) }}
       onDrop={onDrop}
     >
       <div className="listing-ai-head">
         <Sparkles size={16} />
-        <div>
+        <div className="listing-ai-head-text">
           <div className="listing-ai-title">aka nhập liệu</div>
           <div className="listing-muted">Gửi chữ, ảnh hoặc tệp; aka điền vào form. Bạn vẫn sửa được mọi ô.</div>
         </div>
+        {lastTurn && !disabled ? (
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onUndo(lastTurn)}><Undo2 size={13} /> Hoàn tác lượt cuối</button>
+        ) : null}
       </div>
+
+      {sent.length ? (
+        <div className="listing-ai-sent">
+          <div className="listing-ai-sent-title">Dữ liệu bạn đã gửi</div>
+          {sent.map((name, index) => (
+            <div key={`${name}-${index}`} className="listing-ai-sent-item">
+              {/\.(png|jpe?g|webp|gif)$/i.test(name) ? <ImageIcon size={13} /> : <FileText size={13} />}
+              <span>{name}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <div className="listing-ai-log" ref={logRef}>
         {!chat.length ? (
           <div className="listing-ai-empty">
+            <Upload size={22} />
             <p>Dán nội dung hoặc link tin, kéo thả ảnh nhà, ảnh chụp tin nhắn / sổ, hoặc tệp Excel vào đây.</p>
+            {!disabled ? (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => fileInput.current?.click()}><Paperclip size={14} /> Chọn ảnh hoặc tệp</button>
+            ) : null}
             <p className="listing-muted">Ảnh, tệp và trang của link gửi cho aka sẽ được AI đọc.</p>
           </div>
         ) : chat.map(entry => (
@@ -110,7 +136,7 @@ export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, 
 
       {items.length ? (
         <div className="listing-ai-items">
-          <div className="listing-ai-items-title">Mục cần bạn xem ({items.length})</div>
+          <div className="listing-ai-items-title">Còn {items.length} mục cần bạn xem</div>
           {items.map(item => (
             <div key={item.id} className={`listing-ai-item${item.blocking ? ' is-blocking' : ''}`}>
               <div className="listing-ai-item-head">
@@ -131,6 +157,11 @@ export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, 
             </div>
           ))}
         </div>
+      ) : doneSites?.length && !busy ? (
+        <div className="listing-ai-done">
+          <div className="listing-ai-done-title"><CheckCircle2 size={15} /> Đủ thông tin để lưu</div>
+          {doneSites.map(name => <div key={name} className="listing-ai-done-site"><CheckCircle2 size={12} /> {name}</div>)}
+        </div>
       ) : null}
 
       {!disabled ? (
@@ -147,30 +178,32 @@ export function ListingAiPanel({ chat, items, busy, stage, disabled, keepLabel, 
             </div>
           ) : null}
           {rejected ? <div className="listing-field-error">{rejected}</div> : null}
-          <textarea
-            className="listing-input listing-ai-input"
-            rows={3}
-            value={text}
-            placeholder="Nhắn cho aka, dán nội dung hoặc link tin, ví dụ: đổi giá thành 8,9 tỷ"
-            onChange={event => setText(event.target.value)}
-            onPaste={onPaste}
-            onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                send()
-              }
-            }}
-          />
-          <div className="listing-ai-composer-actions">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileInput.current?.click()}><Paperclip size={14} /> Ảnh / tệp</button>
-            <input ref={fileInput} type="file" hidden multiple accept={ACCEPT}
-              onChange={event => { addFiles(Array.from(event.target.files || [])); event.target.value = '' }} />
-            <button type="button" className="btn btn-primary btn-sm" disabled={busy || (!text.trim() && !attachments.length)} onClick={send}>
-              <Send size={14} /> Gửi
-            </button>
+          <div className="listing-ai-composer-box">
+            <textarea
+              className="listing-input listing-ai-input"
+              rows={3}
+              value={text}
+              placeholder="Nhắn cho aka, dán nội dung hoặc link tin, ví dụ: đổi giá thành 8,9 tỷ"
+              onChange={event => setText(event.target.value)}
+              onPaste={onPaste}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  send()
+                }
+              }}
+            />
+            <div className="listing-ai-composer-actions">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileInput.current?.click()}><Paperclip size={14} /> Ảnh / tệp</button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy || (!text.trim() && !attachments.length)} onClick={send}>
+                <Send size={14} /> Gửi
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
+      <input ref={fileInput} type="file" hidden multiple accept={ACCEPT}
+        onChange={event => { addFiles(Array.from(event.target.files || [])); event.target.value = '' }} />
     </div>
   )
 }

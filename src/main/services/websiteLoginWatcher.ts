@@ -1,6 +1,7 @@
 /**
- * Kiểm đăng nhập định kỳ của tài khoản Website đăng tin BĐS (tài khoản có web_site). Tài khoản Website lúc tạo luôn ghi "đã đăng nhập" và trước
- * đây không ai kiểm lại, nên khách chỉ biết bị đăng xuất khi chiến dịch báo WP01 (anh chốt 09/12/2026 làm phần kiểm này).
+ * Kiểm đăng nhập định kỳ của tài khoản Website đăng tin BĐS (tài khoản có web_site). Trước đây không ai kiểm lại, nên khách chỉ biết bị
+ * đăng xuất khi chiến dịch báo WP01 (anh chốt 09/12/2026 làm phần kiểm này). Tài khoản theo trang tạo ra "chưa đăng nhập" (từ 10/12/2026;
+ * trước đó ghi "đã đăng nhập" nên sai vài phút đầu tới khi vòng kiểm này hạ xuống), vòng kiểm nâng lên khi khách đã đăng nhập trong tab.
  *
  * Mở trang quản lý tin của trang BĐS trong cửa sổ ẩn bằng hồ sơ trình duyệt của tài khoản (cùng cookie với tab Trình duyệt, áp proxy của tài khoản),
  * chạy script chỉ đọc (listingLoginScript), không bấm gì. Kết quả ghi vào auto_accounts.login_status qua updateAccount (nhật ký tài khoản, thông báo

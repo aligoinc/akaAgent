@@ -72,8 +72,8 @@ async function main() {
     }
     const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }) }
     const blocker = () => page.locator('.listing-post-blockers .listing-field-error').textContent().catch(() => null)
-    const saveButton = () => page.getByRole('button', { name: /^Lưu \(/ })
-    const account = name => page.locator('.listing-site-pick label.listing-radio', { hasText: name }).locator('input')
+    const saveButton = () => page.getByRole('button', { name: /^Lưu \d+ chiến dịch$/ })
+    const account = name => page.locator('.listing-site-pick label.listing-account-row', { hasText: name }).locator('input')
     const siteSettings = site => page.locator('.listing-source-site-settings', { hasText: site })
 
     // 1. Nút "Đăng tin BĐS": hai cách
@@ -155,11 +155,30 @@ async function main() {
     assert.ok(await page.getByLabel('Link nguồn').isDisabled(), 'không đổi link nguồn')
     assert.equal(await page.getByTestId('source-review-item').count(), 2)
     await page.getByTestId('source-review-item').getByText('Không đăng lên Batdongsan: Batdongsan cần ít nhất 3 ảnh, tin đang có 1.').waitFor()
-    await page.getByText('Tin thiếu thông tin cho mọi trang đã chọn.', { exact: false }).waitFor()
+    // Ảnh bìa + dòng giá · diện tích của tin chờ duyệt: đọc tin đã lưu, mỗi tin một lần.
+    await page.getByTestId('source-review-item').first().locator('.listing-source-item-facts', { hasText: '8,5 tỷ · 62 m²' }).waitFor()
+    await page.waitForFunction(() => window.sourceSmoke.state.calls.filter(c => c.args[0] === 'get').length === 2)
+    assert.deepEqual((await calls('get')).map(c => c.id).sort(), [1001, 1002])
+    // 4 tab, nút duyệt cả loạt.
+    assert.deepEqual(await page.getByRole('tab').allInnerTexts(), ['Chờ duyệt · 2', 'Bỏ qua vì thiếu thông tin · 1', 'Đã đăng · 0', 'Đã bỏ · 0'])
+    await page.getByRole('button', { name: 'Duyệt và đăng 2 tin đủ thông tin' }).waitFor()
+    // Panel trái như form thêm chiến dịch.
+    assert.deepEqual(await page.locator('.listing-stepper .stepper-step-title').allInnerTexts(), ['Tin lấy về', 'Trang đích và tài khoản', 'Nguồn tin', 'Cách lấy và đăng', 'Lịch chạy'])
+    await page.locator('.listing-stepper .stepper-step', { hasText: 'Lịch chạy' }).click()
+    await page.waitForFunction(() => document.querySelector('.listing-stepper .stepper-step.active')?.textContent?.includes('Lịch chạy'))
+    await page.waitForFunction(() => document.querySelector('.listing-source-body').scrollTop > 0)
+    await page.waitForTimeout(1000)
+    assert.match(await page.locator('.listing-stepper .stepper-step.active').innerText(), /Lịch chạy/, 'cuộn xong vẫn sáng đúng mục đã bấm')
     await shot('source-view')
+    // Tin bị bỏ qua nằm ở tab riêng.
+    await page.getByRole('tab', { name: /^Bỏ qua vì thiếu thông tin/ }).click()
+    await page.getByText('Tin thiếu thông tin cho mọi trang đã chọn.', { exact: false }).waitFor()
+    await shot('source-view-skipped')
+    await page.getByRole('tab', { name: /^Chờ duyệt/ }).click()
     // Xem: bản dựng tin theo trang, tiêu đề riêng của Batdongsan.
-    await page.getByTestId('source-review-item').first().getByRole('button', { name: 'Xem' }).click()
-    assert.deepEqual(await calls('get'), [{ id: 1001 }])
+    await page.getByTestId('source-review-item').first().getByRole('button', { name: 'Xem trước' }).click()
+    await page.waitForFunction(() => window.sourceSmoke.state.calls.filter(c => c.args[0] === 'get').length === 3)
+    assert.deepEqual((await calls('get'))[2], { id: 1001 })
     await page.getByText('Bán nhà Quận 7 (riêng Batdongsan)').first().waitFor()
     await page.keyboard.press('Escape').catch(() => {})
     const close = page.locator('[role="dialog"]').last().getByRole('button', { name: 'Đóng' })
@@ -171,11 +190,19 @@ async function main() {
     await page.getByTestId('source-review-item').first().getByRole('button', { name: 'Bỏ' }).click()
     await page.getByText('Chưa có tin chờ duyệt.').waitFor()
     assert.deepEqual((await calls('source_decide'))[1], { sourceId: 7, itemIds: [42], decision: 'reject' })
-    assert.match(await page.locator('.listing-source-item[data-status="approved"]').innerText(), /Đã duyệt · Batdongsan \(BDS Lan\), Alonhadat \(Alonhadat Lan\)/)
-    // Tin bị bỏ, tin đã duyệt: hiện lý do không đăng lên từng trang; tin khách bỏ thì không.
+    assert.deepEqual(await page.getByRole('tab').allInnerTexts(), ['Chờ duyệt · 0', 'Bỏ qua vì thiếu thông tin · 1', 'Đã đăng · 1', 'Đã bỏ · 1'])
+    await page.getByRole('tab', { name: /^Đã đăng/ }).click()
+    const posted = await page.locator('.listing-source-item[data-status="approved"]').innerText()
+    assert.match(posted, /Đã duyệt/)
+    assert.match(posted, /Batdongsan · BDS Lan/)
+    assert.match(posted, /Alonhadat · Alonhadat Lan/)
+    // Tin bị bỏ qua: hiện lý do không đăng lên từng trang; tin khách bỏ thì không.
+    await page.getByRole('tab', { name: /^Bỏ qua vì thiếu thông tin/ }).click()
     const skipped = await page.locator('.listing-source-item[data-status="skipped"]').innerText()
     assert.match(skipped, /Không đăng lên Batdongsan: Batdongsan cần ít nhất 3 ảnh/)
     assert.match(skipped, /Không đăng lên Alonhadat: Alonhadat không cho ghi số điện thoại/)
+    await page.getByRole('tab', { name: /^Đã bỏ/ }).click()
+    await page.locator('.listing-source-item[data-status="rejected"]').waitFor()
     assert.equal(await page.locator('.listing-source-item[data-status="rejected"] [data-testid="source-item-site-issue"]').count(), 0)
     // Tạm dừng, chạy tiếp.
     await page.getByRole('button', { name: 'Tạm dừng' }).click()

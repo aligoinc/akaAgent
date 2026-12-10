@@ -40,6 +40,7 @@ import { ZaloPortError } from './common.js'
 import {
   checkZaloSendExclusion, exclusionProfileTarget, sendExclusionActive, validateSendExclusionConfig, type ZaloSendExclusionPort
 } from './sendExclusion.js'
+import { blockedPhoneActive, checkBlockedPerson, type ZaloBlockedPeoplePort } from './blockedPeople.js'
 import { checkZaloFriendBlocklist, friendBlocklistActive, validateFriendBlocklistConfig, type ZaloFriendBlocklistPort } from './friendBlocklist.js'
 import { ZALO_MESSAGE_BIRTHDAY, ZALO_MESSAGE_FRIEND_RECOMMENDATION } from './materialize.js'
 
@@ -158,7 +159,8 @@ const outgoingText = (message: ZaloOutgoingText): string => typeof message === '
  * Thao tác thật với Zalo và DB. Mỗi hàm nhận ngữ cảnh của bước (lượt data, lease, data, tín hiệu huỷ): Fly dùng
  * lượt data làm khoá chống gửi trùng cho lệnh. Lỗi của Zalo ném ZaloPortError (zaloPortErrorFrom); lỗi khác là lỗi code.
  */
-export interface ZaloMessagePhonePort extends ZaloAuxiliaryPort, ZaloSendExclusionPort, ZaloFriendBlocklistPort, ZaloEngagementPort {
+export interface ZaloMessagePhonePort extends ZaloAuxiliaryPort, ZaloSendExclusionPort, ZaloFriendBlocklistPort, ZaloEngagementPort,
+  ZaloBlockedPeoplePort {
   /** Một lần tra SĐT với reqSrc. Không có hồ sơ thì trả null (đã chuẩn hoá như normalizeFoundUser). */
   findUser(ctx: StepContext, phone: string, reqSrc: 32 | 40): Promise<ZaloFoundUser | null>
   /** Giới hạn tra số của mã lỗi theo chính sách hiện có (phoneSearchLimitScope của Desktop); không có thì null. */
@@ -456,6 +458,8 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
   const exclusionOn = sendExclusionActive(campaign)
   // Danh sách không gửi tin kiểu cũ: nhắn bạn bè chưa có cấu hình loại trừ mới.
   const blocklistOn = friendBlocklistActive(campaign)
+  // Nhắn tin theo SĐT: không gửi cho người tài khoản gửi đã chặn (tầng 2, V754): so người vừa tra được với danh sách chặn của tài khoản.
+  const blockedOn = !uidType && !groupType && blockedPhoneActive(campaign) && typeof port.blockedPeople === 'function'
 
   /**
    * Chọn và dựng nội dung như prepareSelectedCampaignContent: biến thể bỏ dòng rỗng, chỉ lấy vị trí xoay vòng khi có
@@ -666,6 +670,13 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
     requires: [uidType ? 'resolve' : 'lookup'],
     run: async ctx => {
       const target = resolvedTarget(ctx)
+      // Người tài khoản gửi đã chặn (tầng 2, V754): kiểm trước từ chối nhận tin vì so trên máy, không tốn lần gọi DB cho từng data.
+      // Chặn cả nhắn tin, kết bạn, kiêm SMS của data (anh chốt 10/12/2026). Đọc danh sách lỗi thì gửi như thường.
+      if (blockedOn) {
+        const blockedOutcome = await checkBlockedPerson(port, ctx, { campaign, uid: firstString(target.uid, ctx.target.uid),
+          globalId: firstString(target.globalId), trace: event => port.trace?.(event) })
+        if (blockedOutcome) return blockedOutcome
+      }
       const label = labelOf(ctx.target)
       const warnings: string[] = []
       const closedOnError = ctx.gateSettings.opt_out?.onError === 'closed'
