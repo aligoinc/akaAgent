@@ -27,6 +27,7 @@ import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlement
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
 import { LISTING_SITE_LABELS, LISTING_SITES_READY, isListingSite, type ListingSite } from '../../../../shared/listingPost'
 import { websiteLoginCheckText } from '../../../../shared/listingPostReview'
+import { WEB_SCAN_SITES, type WebScanSite } from '../../../../shared/webScan'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
 import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
@@ -147,6 +148,17 @@ const mapServerQrOperation = (operation: ZaloServerOperationSnapshot): ZaloLogin
     avatarUrl: typeof result.avatarUrl === 'string' ? result.avatarUrl : undefined
   }
 }
+
+/** Câu cho khách của tài khoản Website theo trang (bản thiết kế "Tài khoản theo trang"). */
+/** Thứ tự nhóm loại tài khoản trên trang Tài khoản (như danh sách loại của form thêm tài khoản); Website theo trang đứng sau. */
+const ACCOUNT_TYPE_GROUP_ORDER = ['facebook', 'zalo_qr', 'zalo_web', 'zalo_server', 'email', 'sms']
+
+export const WEBSITE_ACCOUNT_TEXT = {
+  post: 'Đăng tin',
+  findData: 'Tìm data',
+  noLogin: 'Không cần đăng nhập',
+  empty: 'Chưa có tài khoản. Bấm nút + (Thêm tài khoản) rồi chọn trang.'
+} as const
 
 export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan }: AccountPanelProps) {
   const [randomConfig, setRandomConfig] = useState<{ account: AutoAccount; enable: boolean } | null>(null)
@@ -550,20 +562,45 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     }
   }), [accounts, loginStatusFilter, runStatusFilter, webEnrichmentIds])
 
-  // Tài khoản Website xếp theo trang (Batdongsan, Nhà Tốt…, Website chung), sau các tài khoản khác (bản thiết kế "Tài khoản theo trang").
-  const websiteAccountGroups = useMemo(() => {
-    const groups: Array<{ key: string; label: string; accounts: AutoAccount[] }> = []
+  // Tài khoản xếp theo loại (Facebook, Zalo mã QR / trình duyệt / server, Email, SMS) rồi tới Website theo trang
+  // (Batdongsan, Nhà Tốt…, Website chung); tên nhóm là tên loại của form thêm tài khoản.
+  const accountTypeGroups = useMemo(() => {
+    const groups: Array<{ key: string; label: string; order: number; accounts: AutoAccount[] }> = []
     for (const account of filteredAccounts) {
-      if (account.flatformType !== 'web') continue
-      const key = account.webSite && isListingSite(account.webSite) ? account.webSite : 'general'
-      const label = key === 'general' ? 'Website chung' : LISTING_SITE_LABELS[key as ListingSite]
+      let key: string
+      let label: string
+      let order: number
+      if (account.flatformType === 'web') {
+        const site = account.webSite && isListingSite(account.webSite) ? account.webSite : null
+        key = site ? `web:${site}` : 'web:general'
+        label = site ? LISTING_SITE_LABELS[site] : 'Website chung'
+        order = 100 + (site ? LISTING_SITES_READY.indexOf(site) : 99)
+      } else {
+        key = account.flatformType === 'zalo'
+          ? (isZaloServerAccount(account) ? 'zalo_server' : isZaloWebAccount(account) ? 'zalo_web' : 'zalo_qr')
+          : account.flatformType
+        label = getAccountPlatformLabel(account)
+        const index = ACCOUNT_TYPE_GROUP_ORDER.indexOf(key)
+        order = index >= 0 ? index : ACCOUNT_TYPE_GROUP_ORDER.length
+      }
       let group = groups.find(item => item.key === key)
-      if (!group) { group = { key, label, accounts: [] }; groups.push(group) }
+      if (!group) { group = { key, label, order, accounts: [] }; groups.push(group) }
       group.accounts.push(account)
     }
-    const order = (key: string) => key === 'general' ? 99 : LISTING_SITES_READY.indexOf(key as ListingSite)
-    return groups.sort((left, right) => order(left.key) - order(right.key))
+    return groups.sort((left, right) => left.order - right.order)
   }, [filteredAccounts])
+  // Trang đăng tin chưa có tài khoản nào: một dòng nhắc thêm (chỉ khi không lọc, không thì dễ hiểu nhầm là chưa có).
+  const emptyListingSites = useMemo(() => !canUseListingAccount || loginStatusFilter !== 'all' || runStatusFilter !== 'all' ? []
+    : LISTING_SITES_READY.filter(site => !accounts.some(account => account.flatformType === 'web' && account.webSite === site)),
+  [accounts, canUseListingAccount, loginStatusFilter, runStatusFilter])
+  // Việc tài khoản Website làm được: trang đăng tin thì Đăng tin, trang có quét data (Batdongsan, Nhà Tốt) hoặc Website chung thì Tìm data.
+  const websiteCapabilityText = (account: AutoAccount) => {
+    const site = account.webSite && isListingSite(account.webSite) ? account.webSite : null
+    const parts: string[] = []
+    if (site && canUseListingAccount) parts.push(WEBSITE_ACCOUNT_TEXT.post)
+    if (canUseWebAccount && (!site || (WEB_SCAN_SITES as readonly string[]).includes(site as WebScanSite))) parts.push(WEBSITE_ACCOUNT_TEXT.findData)
+    return parts.join(' · ')
+  }
 
   const runningCampaignNamesByAccountId = useMemo(() => {
     const namesByAccountId = new Map<number, string[]>()
@@ -1234,10 +1271,13 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                     : getLoginColor(account.loginStatus)
                 }}
               >
-                {account.loginStatus}
+                {account.flatformType === 'web' && !account.webSite ? WEBSITE_ACCOUNT_TEXT.noLogin : account.loginStatus}
               </span>
             )}
           </div>
+          {account.flatformType === 'web' && websiteCapabilityText(account) ? (
+            <div className="account-card-capability">{websiteCapabilityText(account)}</div>
+          ) : null}
           {showSecondaryMeta && (
             <div className="account-card-meta">
               {!isSmsAccount && (
@@ -1260,7 +1300,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           )}
           {account.facebookRandomRunEnabled && <span className="random-mode-badge">Chạy ngẫu nhiên</span>}
           {account.flatformType === 'web' && account.isActive && (
-            <button type="button" className="btn btn-secondary btn-sm account-card-browser"
+            <button type="button" className={`btn btn-sm account-card-browser ${account.webSite && account.loginStatus !== 'đã đăng nhập' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={event => { event.stopPropagation(); handleViewBrowser(account.id) }}
               onKeyDown={event => event.stopPropagation()}>
               <ExternalLink size={12} /> Mở trình duyệt
@@ -1547,13 +1587,18 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           <div className="empty-state"><div className="empty-state-text">Không có tài khoản phù hợp bộ lọc</div></div>
         ) : (
           <>
-            {filteredAccounts.filter(account => account.flatformType !== 'web').map(renderAccountCard)}
-            {websiteAccountGroups.map(group => (
-              <div key={group.key} className="account-website-group">
-                <div className="account-website-group-title">{group.label}</div>
+            {accountTypeGroups.map(group => (
+              <div key={group.key} className="account-type-group" data-group={group.key}>
+                <div className="account-type-group-title">{group.label}</div>
                 {group.accounts.map(renderAccountCard)}
               </div>
             ))}
+            {emptyListingSites.length ? (
+              <div className="account-type-group" data-testid="account-website-empty">
+                <div className="account-type-group-title">{emptyListingSites.map(site => LISTING_SITE_LABELS[site]).join(' · ')}</div>
+                <div className="account-website-empty">{WEBSITE_ACCOUNT_TEXT.empty}</div>
+              </div>
+            ) : null}
           </>
         )}
       </div>

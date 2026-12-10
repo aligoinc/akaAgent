@@ -52,21 +52,35 @@ async function main() {
       await page.locator('.account-form-modal').waitFor({ state: 'detached' })
     }
 
-    // 1. Danh sách: tài khoản khác trước, rồi nhóm theo trang theo thứ tự trang, Website chung cuối; nút Mở trình duyệt.
-    await page.locator('.account-website-group').first().waitFor()
-    const groups = await page.locator('.account-website-group').evaluateAll(nodes => nodes.map(node => ({
-      title: node.querySelector('.account-website-group-title')?.textContent,
+    // 1. Danh sách xếp theo loại tài khoản (như form thêm tài khoản), rồi Website theo trang, Website chung cuối; nút Mở trình duyệt.
+    await page.locator('.account-type-group').first().waitFor()
+    const groups = await page.locator('.account-type-group').evaluateAll(nodes => nodes.map(node => ({
+      title: node.querySelector('.account-type-group-title')?.textContent,
       names: [...node.querySelectorAll('.account-card-name-text')].map(item => item.textContent)
     })))
     assert.deepEqual(groups, [
+      { title: 'Facebook', names: ['Facebook Lan', 'Facebook Hùng'] },
+      { title: 'Zalo (mã QR)', names: ['Zalo Lan'] },
+      { title: 'Zalo (web) - Chạy trên server', names: ['Zalo Server Lan'] },
+      { title: 'Email', names: ['Email Lan'] },
       { title: 'Batdongsan', names: ['BDS Lan', 'BDS Hùng'] },
       { title: 'Nhà Tốt', names: ['Nhà Tốt Lan'] },
-      { title: 'Website chung', names: ['Website quét'] }
+      { title: 'Website chung', names: ['Website quét'] },
+      { title: 'Alonhadat · Cafeland · Guland · Mua Bán', names: [] }
     ])
-    const allNames = await page.locator('.account-card-name-text').allTextContents()
-    assert.deepEqual(allNames.slice(0, 2), ['Zalo Lan', 'Facebook Lan'], 'tài khoản không phải Website đứng trước')
+    // Trang chưa có tài khoản: một dòng nhắc; việc làm được của từng tài khoản; Website chung không cần đăng nhập.
+    assert.match(await page.getByTestId('account-website-empty').innerText(), /Chưa có tài khoản\. Bấm nút \+ \(Thêm tài khoản\) rồi chọn trang\./)
+    const cardOf = name => page.locator('.account-card', { hasText: name })
+    assert.equal(await cardOf('BDS Lan').locator('.account-card-capability').innerText(), 'Đăng tin · Tìm data')
+    assert.equal(await cardOf('Nhà Tốt Lan').locator('.account-card-capability').innerText(), 'Đăng tin · Tìm data')
+    assert.equal(await cardOf('Website quét').locator('.account-card-capability').innerText(), 'Tìm data')
+    assert.equal(await cardOf('Website quét').locator('.account-card-login-status').innerText(), 'Không cần đăng nhập')
+    assert.equal(await cardOf('Zalo Lan').locator('.account-card-capability').count(), 0)
+    // Chưa đăng nhập trang thì nút Mở trình duyệt nổi bật.
+    assert.match(await cardOf('BDS Hùng').locator('.account-card-browser').getAttribute('class'), /btn-primary/)
+    assert.match(await cardOf('BDS Lan').locator('.account-card-browser').getAttribute('class'), /btn-secondary/)
     assert.equal(await page.getByRole('button', { name: 'Mở trình duyệt', exact: true }).count(), 4, 'mỗi tài khoản Website một nút')
-    await page.locator('.account-website-group', { hasText: 'Nhà Tốt' }).getByRole('button', { name: 'Mở trình duyệt', exact: true }).click()
+    await page.locator('.account-type-group', { hasText: 'Nhà Tốt' }).getByRole('button', { name: 'Mở trình duyệt', exact: true }).click()
     assert.deepEqual((await smoke()).navs, [{ accountId: 22, reloadAfterOpen: false }])
     await shot('01-danh-sach')
     passed++

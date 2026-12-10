@@ -24,6 +24,9 @@ const base = { isActive: true, isDelete: false, isZaloServer: false, isZaloShowW
 const accounts = [
   { id: 11, name: 'Zalo Lan', flatformType: 'zalo', webSite: null, loginStatus: 'đã đăng nhập' },
   { id: 12, name: 'Facebook Lan', flatformType: 'facebook', webSite: null, loginStatus: 'đã đăng nhập' },
+  { id: 13, name: 'Email Lan', flatformType: 'email', webSite: null, loginStatus: 'đã đăng nhập' },
+  { id: 14, name: 'Zalo Server Lan', flatformType: 'zalo', isZaloServer: true, webSite: null, loginStatus: 'đã đăng nhập' },
+  { id: 15, name: 'Facebook Hùng', flatformType: 'facebook', webSite: null, loginStatus: 'chưa đăng nhập' },
   { id: 23, name: 'Website quét', flatformType: 'web', webSite: null, loginStatus: 'đã đăng nhập' },
   { id: 22, name: 'Nhà Tốt Lan', flatformType: 'web', webSite: 'nhatot', loginStatus: 'đã đăng nhập' },
   { id: 21, name: 'BDS Lan', flatformType: 'web', webSite: 'batdongsan', loginStatus: 'đã đăng nhập' },

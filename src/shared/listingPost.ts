@@ -1639,7 +1639,21 @@ export function normalizeCoordinatorItems(items: ListingCoordinatorAiResult['ite
 
 export const LISTING_POST_IPC = 'listing-post:call'
 export const LISTING_POST_IPC_ACTIONS = ['access', 'draft_latest', 'draft_save', 'draft_delete', 'save', 'get', 'ai_turn', 'read_link', 'group', 'update', 'history',
-  'source_check', 'source_save', 'source_view', 'source_update', 'source_decide', 'source_run_now'] as const
+  'campaign_index', 'source_check', 'source_save', 'source_view', 'source_update', 'source_decide', 'source_run_now'] as const
+
+/** Nhóm tin + trạng thái trên trang của các chiến dịch đăng tin đang hiện ở danh sách chiến dịch (gom dòng theo nhóm tin). */
+export interface ListingCampaignIndexItem {
+  campaignId: number
+  groupId: string | null
+  /** Chiến dịch của nguồn Copy từ nguồn. */
+  source: boolean
+  createdAt: string
+  /** Lần đọc Quản lý tin gần nhất của tin đã đăng (không có: chưa đăng / chưa đọc). */
+  review: { status: string; label: string; link: string | null; reason: string | null } | null
+}
+
+/** Số chiến dịch tối đa mỗi lần đọc nhóm tin. */
+export const LISTING_CAMPAIGN_INDEX_MAX = 200
 export type ListingPostIpcAction = typeof LISTING_POST_IPC_ACTIONS[number]
 export type ListingPostIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string }
 
