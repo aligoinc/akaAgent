@@ -1,0 +1,21 @@
+{
+  "what": "Đổi mô hình AI của Đăng tin BĐS từ Sonnet 5.5 sang Haiku 5.5",
+  "requestedBy": "anh, 10/12/2026: \"đổi sang haiku đi\"",
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "appliedAt": "2026-12-10T01:49:58Z (08:49:58 VN 10/12/2026)",
+  "statement": "update public.ai_form_configs set model_id = 24 where id in (50, 51) and model_id = 39 and desktop_section_id in ('listing.post.read', 'listing.post.coordinator')",
+  "rows": [
+    { "id": 50, "code": "app_listing_post_read", "section": "listing.post.read", "modelBefore": 39, "modelAfter": 24 },
+    { "id": 51, "code": "app_listing_post_coordinator", "section": "listing.post.coordinator", "modelBefore": 39, "modelAfter": 24 }
+  ],
+  "models": {
+    "39": "campaign_form_aka_settings_sonnet_5_5, claude-sonnet-5-5, max_tokens 16384",
+    "24": "app_campaign_content_haiku_5_5, claude-haiku-5-5, max_tokens 16384"
+  },
+  "unchanged": "request_options (output_config.effort medium), prompt, output_schema, is_active",
+  "evalBefore": "Sonnet 5.5, 34 ca x 2 (09/12): đọc đúng 592/592 ô, bắt lỗi 26/26, lưu được 64/64, ô sai khi xong 0, thiếu 4, hỏi ô khách không biết 0, khách tự gõ ô aka không hỏi 0",
+  "evalAfter": "Haiku 5.5, 34 ca x 2 (10/12, LISTING_AI_MODEL_ID=24 LISTING_AI_MODEL=claude-haiku-5-5 node scripts/listing-post/ai-eval.cjs --repeat 2): đọc đúng 588/592 ô (bỏ sót 4, sai 0), bắt lỗi 26/26, lưu được 64/64, ô sai khi xong 1, thiếu 5, hỏi ô khách không biết 10 (đều hỏi phường mới sau sáp nhập khi tin ghi phường cũ), khách tự gõ ô aka không hỏi 7 (tỉnh / thành khi tin chỉ ghi quận của TP.HCM), 273 giây / 222 lượt gọi",
+  "liveCheck": "app dev (nhân viên 4), một lượt ai_turn thật: ai_log 2317006 (đọc, 5,4 s) và 2317011 (điều phối, 9,2 s), model_id 24, success; Sonnet trước đó p50 6,4 s / 6,3 s",
+  "scope": "web_post.campaigns chỉ bật cho tổ chức 1 lúc đổi",
+  "rollback": "update public.ai_form_configs set model_id = 39 where id in (50, 51) and model_id = 24"
+}
