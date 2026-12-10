@@ -27,6 +27,7 @@ import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlement
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
 import { LISTING_SITE_LABELS, LISTING_SITES_READY, isListingSite, type ListingSite } from '../../../../shared/listingPost'
 import { websiteLoginCheckText } from '../../../../shared/listingPostReview'
+import { WEB_SCAN_SITES, type WebScanSite } from '../../../../shared/webScan'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
 import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
@@ -147,6 +148,14 @@ const mapServerQrOperation = (operation: ZaloServerOperationSnapshot): ZaloLogin
     avatarUrl: typeof result.avatarUrl === 'string' ? result.avatarUrl : undefined
   }
 }
+
+/** Câu cho khách của tài khoản Website theo trang (bản thiết kế "Tài khoản theo trang"). */
+export const WEBSITE_ACCOUNT_TEXT = {
+  post: 'Đăng tin',
+  findData: 'Tìm data',
+  noLogin: 'Không cần đăng nhập',
+  empty: 'Chưa có tài khoản. Bấm nút + (Thêm tài khoản) rồi chọn trang.'
+} as const
 
 export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan }: AccountPanelProps) {
   const [randomConfig, setRandomConfig] = useState<{ account: AutoAccount; enable: boolean } | null>(null)
@@ -564,6 +573,18 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     const order = (key: string) => key === 'general' ? 99 : LISTING_SITES_READY.indexOf(key as ListingSite)
     return groups.sort((left, right) => order(left.key) - order(right.key))
   }, [filteredAccounts])
+  // Trang đăng tin chưa có tài khoản nào: một dòng nhắc thêm (chỉ khi không lọc, không thì dễ hiểu nhầm là chưa có).
+  const emptyListingSites = useMemo(() => !canUseListingAccount || loginStatusFilter !== 'all' || runStatusFilter !== 'all' ? []
+    : LISTING_SITES_READY.filter(site => !accounts.some(account => account.flatformType === 'web' && account.webSite === site)),
+  [accounts, canUseListingAccount, loginStatusFilter, runStatusFilter])
+  // Việc tài khoản Website làm được: trang đăng tin thì Đăng tin, trang có quét data (Batdongsan, Nhà Tốt) hoặc Website chung thì Tìm data.
+  const websiteCapabilityText = (account: AutoAccount) => {
+    const site = account.webSite && isListingSite(account.webSite) ? account.webSite : null
+    const parts: string[] = []
+    if (site && canUseListingAccount) parts.push(WEBSITE_ACCOUNT_TEXT.post)
+    if (canUseWebAccount && (!site || (WEB_SCAN_SITES as readonly string[]).includes(site as WebScanSite))) parts.push(WEBSITE_ACCOUNT_TEXT.findData)
+    return parts.join(' · ')
+  }
 
   const runningCampaignNamesByAccountId = useMemo(() => {
     const namesByAccountId = new Map<number, string[]>()
@@ -1234,10 +1255,13 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                     : getLoginColor(account.loginStatus)
                 }}
               >
-                {account.loginStatus}
+                {account.flatformType === 'web' && !account.webSite ? WEBSITE_ACCOUNT_TEXT.noLogin : account.loginStatus}
               </span>
             )}
           </div>
+          {account.flatformType === 'web' && websiteCapabilityText(account) ? (
+            <div className="account-card-capability">{websiteCapabilityText(account)}</div>
+          ) : null}
           {showSecondaryMeta && (
             <div className="account-card-meta">
               {!isSmsAccount && (
@@ -1260,7 +1284,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           )}
           {account.facebookRandomRunEnabled && <span className="random-mode-badge">Chạy ngẫu nhiên</span>}
           {account.flatformType === 'web' && account.isActive && (
-            <button type="button" className="btn btn-secondary btn-sm account-card-browser"
+            <button type="button" className={`btn btn-sm account-card-browser ${account.webSite && account.loginStatus !== 'đã đăng nhập' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={event => { event.stopPropagation(); handleViewBrowser(account.id) }}
               onKeyDown={event => event.stopPropagation()}>
               <ExternalLink size={12} /> Mở trình duyệt
@@ -1554,6 +1578,12 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                 {group.accounts.map(renderAccountCard)}
               </div>
             ))}
+            {emptyListingSites.length ? (
+              <div className="account-website-group" data-testid="account-website-empty">
+                <div className="account-website-group-title">{emptyListingSites.map(site => LISTING_SITE_LABELS[site]).join(' · ')}</div>
+                <div className="account-website-empty">{WEBSITE_ACCOUNT_TEXT.empty}</div>
+              </div>
+            ) : null}
           </>
         )}
       </div>

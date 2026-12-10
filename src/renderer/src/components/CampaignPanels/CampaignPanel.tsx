@@ -27,7 +27,9 @@ import ListingPostFormModal from '../ListingPost/ListingPostFormModal'
 import ListingSourceFormModal from '../ListingPost/ListingSourceFormModal'
 import { ListingEntryMenu } from '../ListingPost/ListingEntryMenu'
 import { isListingSourceCampaignSettings } from '../../../../shared/listingSource'
-import { isListingPostAction } from '../../../../shared/listingPost'
+import { LISTING_SITE_HOME_URLS, getListingSiteByActionId, isListingPostAction, type ListingSite } from '../../../../shared/listingPost'
+import { ListingCampaignRowExtras, ListingCampaignTab, LISTING_CAMPAIGN_LIST_TEXT, ListingGroupHeader, groupListingRows, listingRowAction, useListingCampaignIndex } from '../ListingPost/ListingCampaignList'
+import { useBrowserOpenStore } from '../../stores/browserOpenStore'
 import { useUiStore } from '../../stores/uiStore'
 import {
   CAMPAIGN_STATUSES,
@@ -145,7 +147,7 @@ interface CampaignPanelProps {
   onDataGroupCampaignRequestHandled?: (requestId: number) => void
 }
 
-type DetailTab = 'randomRun' | 'info' | 'data' | 'actions' | 'report' | 'accountActions' | 'contentPreview' | 'automation' | 'automationActivation' | 'emailLinks' | 'runLog' | 'accountInfo' | 'foundData' | 'findDataLog' | 'postSearchLog' | 'findDataCampaigns' | 'sourceCampaigns'
+type DetailTab = 'listingPost' | 'randomRun' | 'info' | 'data' | 'actions' | 'report' | 'accountActions' | 'contentPreview' | 'automation' | 'automationActivation' | 'emailLinks' | 'runLog' | 'accountInfo' | 'foundData' | 'findDataLog' | 'postSearchLog' | 'findDataCampaigns' | 'sourceCampaigns'
 type CampaignTimePreset = 'all' | 'today' | 'yesterday' | '7_days' | '30_days' | 'this_month' | 'last_month' | '60_days' | '90_days' | 'custom'
 type CampaignFilterDropdown = 'time' | 'account' | 'status' | 'platform' | 'action'
 type DetailFilterDropdown = 'inputDataTime' | 'inputDataStatus' | 'inputDataOrigin' | 'inputDataSort' | 'actionsTime' | 'actionsStatus' | 'actionsSort' | 'actionsAction' | 'findDataLogScope'
@@ -2056,6 +2058,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (detailTab === 'randomRun' && !randomRunAccount) setDetailTab('info')
   }, [detailTab, randomRunAccount])
   const selectedCampaignConfig = selectedCampaignId ? campaignConfigs[selectedCampaignId] : undefined
+  // Tab "Tin đăng" của chiến dịch đăng tin (không có ở chiến dịch Copy từ nguồn: tin nằm ở form nguồn).
+  const selectedListingSettings = (selectedCampaignConfig?.extraSettings as Record<string, any> | undefined)?.listingPost as Record<string, any> | undefined
+  const selectedListingSite = webPostEnabled && selectedCampaignSummary && isListingPostAction(selectedCampaignSummary.actionId) && selectedListingSettings?.source !== true
+    ? getListingSiteByActionId(selectedCampaignSummary.actionId) : null
+  const selectedListingPostId = Number(selectedListingSettings?.listingPostId) > 0 ? Number(selectedListingSettings?.listingPostId) : null
+  useEffect(() => {
+    if (detailTab === 'listingPost' && !selectedListingSite) setDetailTab('info')
+  }, [detailTab, selectedListingSite])
   useEffect(() => { setFoundDataView('groups') }, [selectedCampaignId])
   const selectedContentPreview = useMemo(
     () => selectedCampaignConfig ? buildCampaignContentPreview(selectedCampaignConfig) : null,
@@ -5219,6 +5229,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return row ? [row] : []
     })
   }, [filteredCampaigns, filteredCampaignDrafts, showCampaignTableLoading, campaignPage, campaignPageError])
+  // Đăng tin BĐS: chiến dịch cùng một tin đứng liền nhau dưới dòng tiêu đề nhóm (bản thiết kế "Danh sách chiến dịch + kết quả chạy").
+  const listingCampaignsShown = useMemo(() => campaignTableRows.flatMap(row => row.kind === 'campaign' && isListingPostAction(row.item.actionId)
+    ? [{ id: row.item.id, status: row.item.status }] : []), [campaignTableRows])
+  const listingIndex = useListingCampaignIndex(listingCampaignsShown, webPostEnabled)
+  const campaignDisplayRows = useMemo(() => groupListingRows(campaignTableRows, row => row.kind === 'campaign' ? row.item : null, listingIndex),
+    [campaignTableRows, listingIndex])
+  const openListingBrowser = (campaign: CampaignListItem, site: ListingSite, url?: string) => {
+    if (!useBrowserOpenStore.getState().open({ accountId: campaign.accountId, openUrl: url ?? LISTING_SITE_HOME_URLS[site] })) {
+      showAlert('Chưa mở được trình duyệt của tài khoản. Vui lòng mở trang Trình duyệt.', 'error')
+    }
+  }
   // Đồng bộ Google Sheet (V662): biểu tượng cạnh tên + mục "Tắt đồng bộ Google Sheet" trong menu Hành động.
   const sheetSyncList = useCampaignSheetSyncList(useMemo(() => campaignTableRows.flatMap(row => row.kind === 'campaign'
     ? [{ id: row.item.id, actionId: row.item.actionId }] : []), [campaignTableRows]))
@@ -6104,7 +6125,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   <span>Đang tải danh sách chiến dịch...</span>
                 </div>
               )}
-              {campaignTableRows.map(row => {
+              {campaignDisplayRows.map(row => {
+                if (row.kind === 'listing-group') {
+                  const first = row.members[0]
+                  return <ListingGroupHeader key={`listing-group:${row.groupId}`} group={row} onEdit={() => { if (first) void handleEdit(first) }} />
+                }
                 if (row.kind === 'draft') {
                   const draft = row.item
                   return <CampaignDraftRow key={`draft:${draft.id}`} draft={draft}
@@ -6174,6 +6199,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   ? `${dataGroupName}\nNhóm đã xoá`
                   : dataGroupName
                 const displayedNote = pendingReasons.displayedNote(campaign)
+                const listingSite = webPostEnabled && isListingPostAction(campaign.actionId) ? getListingSiteByActionId(campaign.actionId) : null
 
                 return (
                   <div
@@ -6214,6 +6240,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             {pendingReasons.checkingId === campaign.id ? 'Đang kiểm tra…' : 'Tại sao CD không chạy?'}
                           </button>
                         )}
+                        {listingSite ? (
+                          <ListingCampaignRowExtras site={listingSite} item={listingIndex.get(campaign.id)}
+                            action={listingRowAction(displayedNote, account?.loginStatus, campaign.status)}
+                            onEditFee={() => void handleEdit(campaign)}
+                            onOpenBrowser={() => openListingBrowser(campaign, listingSite)}
+                            onOpenLink={link => openListingBrowser(campaign, listingSite, link)} />
+                        ) : null}
                       </div>
                     </div>
                     <div className="campaign-col col-toggle" onClick={e => e.stopPropagation()}>
@@ -6702,6 +6735,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 >
                   Báo cáo
                 </button>
+                {selectedListingSite && (
+                  <button className={`detail-dock-tab ${detailTab === 'listingPost' ? 'active' : ''}`} onClick={() => setDetailTab('listingPost')}>
+                    {LISTING_CAMPAIGN_LIST_TEXT.tab}
+                  </button>
+                )}
                 {supportsContentPreview && (
                   <button
                     className={`detail-dock-tab ${detailTab === 'contentPreview' ? 'active' : ''}`}
@@ -6805,6 +6843,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     onAddData={campaign => void handleOpenAddDataToCurrentCampaignModal(campaign)}
                   />
                 </div>
+              )}
+              {/* Tab: Tin đăng (chiến dịch đăng tin BĐS) */}
+              {detailTab === 'listingPost' && selectedListingSite && selectedCampaignSummary && (
+                <ListingCampaignTab key={selectedCampaignSummary.id} name={selectedCampaignSummary.name} site={selectedListingSite}
+                  accountName={selectedCampaignSummary.accountName || accountById.get(selectedCampaignSummary.accountId)?.name || ''}
+                  listingPostId={selectedListingPostId} item={listingIndex.get(selectedCampaignSummary.id)}
+                  onView={() => void handleView(selectedCampaignSummary)} onEdit={() => void handleEdit(selectedCampaignSummary)}
+                  onOpenLink={link => openListingBrowser(selectedCampaignSummary, selectedListingSite, link)} />
               )}
               {/* Tab: Campaign info */}
               {detailTab === 'info' && (

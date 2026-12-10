@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleAlert, Copy, Edit3, ExternalLink, Eye, Loader2, Save, Sparkles, X } from 'lucide-react'
 import {
-  LISTING_SITE_HOME_URLS, LISTING_SITE_LABELS, LISTING_SITES_READY, activeSiteFields, defaultListingSiteSettings,
+  LISTING_FIELDS, LISTING_SITE_HOME_URLS, LISTING_SITE_LABELS, LISTING_SITES_READY, activeSiteFields, defaultListingSiteSettings,
   getListingSiteByActionId, listingSaveBlockers, setListingFieldByUser, validateListingForSite,
   type ListingEditScope, type ListingFieldKey, type ListingGroupInfo, type ListingIssue, type ListingPostAccess, type ListingSaveRequest,
   type ListingSaveResult, type ListingSite, type ListingSiteSettings, type ListingSiteSpec, type ListingUpdateRequest, type ListingUpdateResult
@@ -31,7 +31,7 @@ import { useListingAi, type ListingAiAttachment } from './useListingAi'
 import { listingHistoryNote } from '../../../../shared/listingPost'
 import { useListingHistory } from './useListingHistory'
 import { ListingEditScopeModal } from './ListingEditScopeModal'
-import { ListingStep, ListingModeSwitch, listingLoginText } from './ListingStep'
+import { ListingStep, ListingStepper, ListingModeSwitch, listingLoginText, type ListingStepperItem } from './ListingStep'
 import '../../styles/listingPost.css'
 
 /** Ô tin gốc theo thứ tự hiện trên form (một lưới, theo bản thiết kế KhGgd5QFKRNuL7Lrf7HHWP). */
@@ -103,6 +103,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
   const [previewOpen, setPreviewOpen] = useState(false)
   // Mã của lần lưu: bấm Lưu lại khi tin chưa đổi thì dùng lại để không tạo trùng; tin đổi thì mã mới.
   const attemptRef = useRef<{ requestId: string; groupId: string; fingerprint: string } | null>(null)
+  const mainRef = useRef<HTMLDivElement | null>(null)
 
   const specs = useMemo<Partial<Record<ListingSite, ListingSiteSpec>>>(() => access?.specs ?? {}, [access])
   const readySites = useMemo(() => LISTING_SITES_READY.filter(site => !!specs[site]), [specs])
@@ -459,6 +460,25 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
       onCommit={raw => commitField(key, raw)} {...extra} />
   )
 
+  // Panel trái như form thêm chiến dịch: mỗi mục một dòng, chấm xanh khi ô đó xong.
+  const filled = (key: ListingFieldKey) => !!form.draft.fields[key] && !issueByField.has(key)
+  const requiredKeys = [...FIELD_ORDER, 'title' as const, 'description' as const].filter(key => requiredBy.has(key))
+  const infoKeys: ListingFieldKey[] = requiredKeys.length ? requiredKeys : ['title', 'description', 'price', 'area', 'province']
+  const stepperItems: ListingStepperItem[] = [
+    { key: '1', n: 1, title: 'Loại tài khoản', fields: pickedSites.map(site => ({ label: LISTING_SITE_LABELS[site], done: true })) },
+    { key: '2', n: 2, title: 'Chọn tài khoản', fields: pickedSites.map(site => ({ label: LISTING_SITE_LABELS[site], done: !!form.accounts[site] || !!memberOf(site) })) },
+    { key: '3', n: 3, title: 'Lịch chạy', fields: [form.schedule.mode === 'at'
+      ? { label: 'Hẹn giờ', done: !!form.schedule.at }
+      : { label: 'Đăng ngay khi lưu', done: true }] },
+    { key: '4', n: 4, title: 'Thông tin tin đăng', fields: [
+      ...infoKeys.map(key => ({ label: LISTING_FIELDS[key].label, done: filled(key) })),
+      { label: 'Ảnh', done: form.draft.photos.length > 0 && !photoIssue },
+      ...(form.items.length && !viewOnly ? [{ label: `${form.items.length} mục cần xác nhận`, done: false }] : [])
+    ] },
+    ...(targets.length ? [{ key: '5', n: 5, title: 'Thông tin riêng theo trang',
+      fields: targets.map(target => ({ label: LISTING_SITE_LABELS[target.site], done: !(issuesBySite[target.site] || []).length })) }] : [])
+  ]
+
   const body = loadError ? (
     <div className="listing-post-message">{loadError}</div>
   ) : !access ? (
@@ -466,8 +486,9 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
   ) : !access.enabled && !viewOnly ? (
     <div className="listing-post-message">Tính năng này chưa được kích hoạt hoặc đã hết hạn.</div>
   ) : (
-    <div className="listing-post-body">
-      <div className="listing-post-main" inert={saving || undefined}>
+    <div className="listing-post-body has-stepper">
+      <ListingStepper items={stepperItems} scrollRef={mainRef} />
+      <div className="listing-post-main" ref={mainRef} inert={saving || undefined}>
         {pendingDraft && !viewOnly ? (
           <div className="listing-banner">
             <span>Bạn có nháp tin đăng lưu lúc {formatTime(pendingDraft.updatedAt)}.</span>

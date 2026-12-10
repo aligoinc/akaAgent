@@ -61,8 +61,20 @@ async function main() {
     assert.deepEqual(groups, [
       { title: 'Batdongsan', names: ['BDS Lan', 'BDS Hùng'] },
       { title: 'Nhà Tốt', names: ['Nhà Tốt Lan'] },
-      { title: 'Website chung', names: ['Website quét'] }
+      { title: 'Website chung', names: ['Website quét'] },
+      { title: 'Alonhadat · Cafeland · Guland · Mua Bán', names: [] }
     ])
+    // Trang chưa có tài khoản: một dòng nhắc; việc làm được của từng tài khoản; Website chung không cần đăng nhập.
+    assert.match(await page.getByTestId('account-website-empty').innerText(), /Chưa có tài khoản\. Bấm nút \+ \(Thêm tài khoản\) rồi chọn trang\./)
+    const cardOf = name => page.locator('.account-card', { hasText: name })
+    assert.equal(await cardOf('BDS Lan').locator('.account-card-capability').innerText(), 'Đăng tin · Tìm data')
+    assert.equal(await cardOf('Nhà Tốt Lan').locator('.account-card-capability').innerText(), 'Đăng tin · Tìm data')
+    assert.equal(await cardOf('Website quét').locator('.account-card-capability').innerText(), 'Tìm data')
+    assert.equal(await cardOf('Website quét').locator('.account-card-login-status').innerText(), 'Không cần đăng nhập')
+    assert.equal(await cardOf('Zalo Lan').locator('.account-card-capability').count(), 0)
+    // Chưa đăng nhập trang thì nút Mở trình duyệt nổi bật.
+    assert.match(await cardOf('BDS Hùng').locator('.account-card-browser').getAttribute('class'), /btn-primary/)
+    assert.match(await cardOf('BDS Lan').locator('.account-card-browser').getAttribute('class'), /btn-secondary/)
     const allNames = await page.locator('.account-card-name-text').allTextContents()
     assert.deepEqual(allNames.slice(0, 2), ['Zalo Lan', 'Facebook Lan'], 'tài khoản không phải Website đứng trước')
     assert.equal(await page.getByRole('button', { name: 'Mở trình duyệt', exact: true }).count(), 4, 'mỗi tài khoản Website một nút')

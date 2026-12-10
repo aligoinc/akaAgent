@@ -6,8 +6,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, CheckCircle2, CircleAlert, ExternalLink, Eye, Loader2, Pause, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
-import { ListingModeSwitch, ListingStep, listingLoginText } from './ListingStep'
+import { Check, CheckCircle2, CircleAlert, ExternalLink, Eye, Image as ImageIcon, Loader2, Pause, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { ListingModeSwitch, ListingStep, ListingStepper, listingLoginText, type ListingStepperItem } from './ListingStep'
+import { useListingItemSummaries } from './listingItemSummary'
 import {
   LISTING_SITE_LABELS, LISTING_SITES_READY, defaultListingSiteSettings, validateListingForSite, emptyListingDraft,
   type ListingDraft, type ListingPostAccess, type ListingSite, type ListingSiteSettings, type ListingSiteSpec
@@ -33,8 +34,22 @@ export const LISTING_SOURCE_FORM_TEXT = {
   modeAuto: 'Tự đăng, không cần duyệt',
   checkHint: 'Bấm "Kiểm nguồn" để xem aka đọc được gì từ link này.',
   saved: 'Đã lưu. aka sẽ lấy tin theo giờ đã chọn khi app đang mở.',
-  noReview: 'Chưa có tin chờ duyệt.'
+  noReview: 'Chưa có tin chờ duyệt.',
+  approveAll: (count: number) => `Duyệt và đăng ${count} tin đủ thông tin`,
+  reviewNote: 'Duyệt thì tin vào hàng đăng của đúng tài khoản đã giao, theo hạn mức mỗi ngày của tài khoản. Chọn "Tự đăng, không cần duyệt" ở mục Cách lấy và đăng thì tin lấy về đăng luôn.',
+  noSkipped: 'Chưa có tin nào bị bỏ qua.',
+  noPosted: 'Chưa có tin nào được duyệt đăng.',
+  noRejected: 'Chưa bỏ tin nào.'
 } as const
+
+/** Tab của phần Tin lấy về (bản thiết kế "Tin lấy về chờ duyệt"). */
+type ItemTab = 'review' | 'skipped' | 'posted' | 'rejected'
+const ITEM_TABS: ReadonlyArray<{ key: ItemTab; label: string }> = [
+  { key: 'review', label: 'Chờ duyệt' },
+  { key: 'skipped', label: 'Bỏ qua vì thiếu thông tin' },
+  { key: 'posted', label: 'Đã đăng' },
+  { key: 'rejected', label: 'Đã bỏ' }
+]
 
 interface FormState {
   url: string
@@ -104,7 +119,8 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ draft: ListingDraft; sites: ListingPreviewSite[] } | null>(null)
-  const [itemTab, setItemTab] = useState<'review' | 'recent'>('review')
+  const [itemTab, setItemTab] = useState<ItemTab>('review')
+  const bodyRef = useRef<HTMLDivElement | null>(null)
   const attemptRef = useRef<{ requestId: string; groupId: string; fingerprint: string } | null>(null)
 
   const specs = useMemo<Partial<Record<ListingSite, ListingSiteSpec>>>(() => access?.specs ?? {}, [access])
@@ -465,48 +481,72 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
     <span key={`${target.site}-${target.accountId}`} className="listing-chip is-success">{LISTING_SITE_LABELS[target.site]} · {accountName(target.accountId)}</span>
   ))
 
-  // Tin lấy về: tab Chờ duyệt / Tin lấy gần đây (bản thiết kế "Tin lấy về chờ duyệt").
+  // Tin lấy về: 4 tab Chờ duyệt / Bỏ qua vì thiếu thông tin / Đã đăng / Đã bỏ (bản thiết kế "Tin lấy về chờ duyệt").
+  const itemsByTab: Record<ItemTab, ListingSourceItemRow[]> = {
+    review: view?.review ?? [],
+    skipped: (view?.recent ?? []).filter(item => item.status === 'skipped'),
+    posted: (view?.recent ?? []).filter(item => item.status === 'queued' || item.status === 'approved'),
+    rejected: (view?.recent ?? []).filter(item => item.status === 'rejected')
+  }
+  const shownItems = itemsByTab[itemTab]
+  const summaries = useListingItemSummaries(shownItems.map(item => item.listingPostId ?? 0).filter(id => id > 0))
+  const emptyText: Record<ItemTab, string> = {
+    review: LISTING_SOURCE_FORM_TEXT.noReview, skipped: LISTING_SOURCE_FORM_TEXT.noSkipped,
+    posted: LISTING_SOURCE_FORM_TEXT.noPosted, rejected: LISTING_SOURCE_FORM_TEXT.noRejected
+  }
+  const itemRow = (item: ListingSourceItemRow) => {
+    const summary = item.listingPostId ? summaries.get(item.listingPostId) : undefined
+    const showReason = item.status === 'skipped' || item.status === 'rejected'
+    return (
+      <div key={item.id} className="listing-source-item" data-status={item.status} data-testid={item.status === 'review' ? 'source-review-item' : 'source-item'}>
+        <div className="listing-source-thumb" aria-hidden="true">
+          {summary?.cover ? <img src={summary.cover} alt="" loading="lazy" /> : <ImageIcon size={18} />}
+        </div>
+        <div className="listing-source-item-main">
+          <button type="button" className="listing-link listing-source-item-title" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
+          {summary?.facts ? <span className="listing-source-item-facts">{summary.facts}</span> : null}
+          <span className="listing-muted">
+            Lấy về {formatTime(item.createdAt)}
+            {item.status === 'queued' || item.status === 'approved' ? ` · ${LISTING_SOURCE_STATUS_LABELS[item.status]}` : ''}
+            {showReason && item.reason ? ` · ${item.reason}` : ''}
+          </span>
+          <div className="listing-source-item-chips">
+            {item.status === 'review' || item.status === 'queued' || item.status === 'approved' ? itemTargetChips(item) : null}
+            {item.status === 'rejected' ? null : itemSiteIssues(item)}
+          </div>
+        </div>
+        <div className="listing-source-item-actions">
+          <button type="button" className="btn btn-secondary btn-sm" disabled={!item.listingPostId} onClick={() => void openPreview(item)}><Eye size={14} /> Xem trước</button>
+          {item.status === 'review' ? (
+            <>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => void decide([item], 'reject')}>Bỏ</button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={disabled} onClick={() => void decide([item], 'approve')}>Duyệt</button>
+            </>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
   const reviewSection = view ? (
-    <section className="listing-section listing-source-items">
+    <section className="listing-section listing-source-items" data-step="items">
       <div className="listing-source-head">
         <h3 className="listing-section-title">Tin lấy về</h3>
-        {view.review.length > 1 ? (
+        {view.review.length ? (
           <button type="button" className="btn btn-primary btn-sm" disabled={disabled} onClick={() => void decide(view.review, 'approve')}>
-            {busy === 'approve' ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Duyệt tất cả
+            {busy === 'approve' ? <Loader2 size={14} className="spin" /> : <Check size={14} />} {LISTING_SOURCE_FORM_TEXT.approveAll(view.review.length)}
           </button>
         ) : null}
       </div>
       <div className="listing-site-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={itemTab === 'review'} className={`listing-site-tab${itemTab === 'review' ? ' is-active' : ''}`}
-          onClick={() => setItemTab('review')}>Chờ duyệt · {view.review.length}</button>
-        <button type="button" role="tab" aria-selected={itemTab === 'recent'} className={`listing-site-tab${itemTab === 'recent' ? ' is-active' : ''}`}
-          onClick={() => setItemTab('recent')}>Lấy gần đây · {view.recent.length}</button>
+        {ITEM_TABS.map(tab => (
+          <button key={tab.key} type="button" role="tab" aria-selected={itemTab === tab.key}
+            className={`listing-site-tab${itemTab === tab.key ? ' is-active' : ''}`} onClick={() => setItemTab(tab.key)}>
+            {tab.label} · {itemsByTab[tab.key].length}
+          </button>
+        ))}
       </div>
-      {itemTab === 'review' ? (view.review.length ? view.review.map(item => (
-        <div key={item.id} className="listing-source-item" data-testid="source-review-item">
-          <div className="listing-source-item-main">
-            <button type="button" className="listing-link listing-source-item-title" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
-            <span className="listing-muted">Lấy lúc {formatTime(item.createdAt)} · Đăng lên: {itemTargets(item)}</span>
-            <div className="listing-source-item-chips">{itemTargetChips(item)}{itemSiteIssues(item)}</div>
-          </div>
-          <div className="listing-source-item-actions">
-            <button type="button" className="btn btn-secondary btn-sm" disabled={!item.listingPostId} onClick={() => void openPreview(item)}><Eye size={14} /> Xem</button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => void decide([item], 'reject')}>Bỏ</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={disabled} onClick={() => void decide([item], 'approve')}>Duyệt</button>
-          </div>
-        </div>
-      )) : <span className="listing-muted">{LISTING_SOURCE_FORM_TEXT.noReview}</span>) : (view.recent.length ? view.recent.map(item => (
-        <div key={item.id} className="listing-source-item" data-status={item.status}>
-          <div className="listing-source-item-main">
-            <button type="button" className="listing-link listing-source-item-title" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
-            <span className="listing-muted">
-              {formatTime(item.createdAt)} · {LISTING_SOURCE_STATUS_LABELS[item.status]}{item.reason ? `: ${item.reason}` : ''}
-              {item.targets.length && (item.status === 'queued' || item.status === 'approved') ? ` · ${itemTargets(item)}` : ''}
-            </span>
-            {item.status === 'rejected' ? null : <div className="listing-source-item-chips">{itemSiteIssues(item)}</div>}
-          </div>
-        </div>
-      )) : <span className="listing-muted">Chưa lấy tin lần nào.</span>)}
+      {shownItems.length ? shownItems.map(itemRow) : <span className="listing-muted">{emptyText[itemTab]}</span>}
+      {itemTab === 'review' && view.review.length ? <span className="listing-muted">{LISTING_SOURCE_FORM_TEXT.reviewNote}</span> : null}
     </section>
   ) : null
 
@@ -526,6 +566,28 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
     </div>
   ) : null
 
+  // Panel trái như form thêm chiến dịch.
+  const perRunOk = Number.isInteger(Number(form.perRun)) && Number(form.perRun) >= 1 && Number(form.perRun) <= LISTING_SOURCE_LIMITS.perRunMax
+  const perDayOk = Number.isInteger(Number(form.perDay)) && Number(form.perDay) >= 1 && Number(form.perDay) <= LISTING_SOURCE_LIMITS.perDayMax
+  const siteSettingsOk = (site: ListingSite) => !specs[site] || !validateListingForSite(emptyListingDraft(), specs[site]!, {}, settingsOf(site))
+    .some(issue => issue.field.startsWith('settings.'))
+  const stepperItems: ListingStepperItem[] = [
+    ...(view ? [{ key: 'items', title: 'Tin lấy về', info: true, fields: ITEM_TABS.filter(tab => tab.key === 'review' || itemsByTab[tab.key].length)
+      .map(tab => ({ label: `${tab.label} · ${itemsByTab[tab.key].length}`, done: tab.key !== 'review' || !view.review.length })) }] : []),
+    { key: '1', n: 1, title: 'Trang đích và tài khoản', fields: form.targets.map(target => ({
+      label: `${LISTING_SITE_LABELS[target.site]} · ${accountName(target.accountId)}`, done: true })) },
+    { key: '2', n: 2, title: 'Nguồn tin', fields: [{ label: 'Link nguồn', done: !!form.url.trim() && !urlProblem }] },
+    { key: '3', n: 3, title: 'Cách lấy và đăng', fields: [
+      { label: 'Số tin mỗi lượt', done: perRunOk },
+      { label: 'Số tin mỗi ngày', done: perDayOk && (!perRunOk || Number(form.perRun) <= Number(form.perDay)) },
+      { label: form.mode === 'auto' ? LISTING_SOURCE_FORM_TEXT.modeAuto : LISTING_SOURCE_FORM_TEXT.modeReview, done: true }
+    ] },
+    { key: '4', n: 4, title: 'Lịch chạy', fields: [
+      { label: 'Giờ lấy tin mỗi ngày', done: form.times.length > 0 && form.times.every(time => /^([01]\d|2[0-3]):[0-5]\d$/.test(time)) },
+      ...sites.map(site => ({ label: LISTING_SITE_LABELS[site], done: siteSettingsOk(site) }))
+    ] }
+  ]
+
   const body = loadError ? (
     <div className="listing-post-message">{loadError}</div>
   ) : !access || (viewing && !view) ? (
@@ -533,13 +595,16 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   ) : !access.enabled ? (
     <div className="listing-post-message">Tính năng này chưa được kích hoạt hoặc đã hết hạn.</div>
   ) : (
-    <div className="listing-source-body">
+    <div className="listing-source-layout">
+      <ListingStepper items={stepperItems} scrollRef={bodyRef} />
+      <div className="listing-source-body" ref={bodyRef}>
       {statusBanner}
       {reviewSection}
       {accountSection}
       {sourceSection}
       {howSection}
       {scheduleSection}
+      </div>
     </div>
   )
 

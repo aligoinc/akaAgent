@@ -28013,6 +28013,20 @@ body.theme-light .campaign-table-row:not(.is-draft) .col-actions { --cell-action
   padding: 4px 2px 6px;
 }
 
+.account-card .account-card-capability {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.account-website-empty {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  padding: 8px 10px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+}
+
 .account-card .account-card-browser {
   margin-top: 6px;
   align-self: flex-start;

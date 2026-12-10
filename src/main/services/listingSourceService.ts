@@ -360,7 +360,8 @@ export async function viewListingSource(query: { campaignId?: number; groupId?: 
   const [rows, review, recent] = await Promise.all([
     readGroupCampaigns(groupId),
     listListingSourceItems(source.id, ['review'], 100),
-    listListingSourceItems(source.id, ['queued', 'approved', 'rejected', 'skipped'], 30)
+    // Ba tab Bỏ qua / Đã đăng / Đã bỏ của màn Tin lấy về chia từ danh sách này (lệnh items nhận tối đa 200).
+    listListingSourceItems(source.id, ['queued', 'approved', 'rejected', 'skipped'], 150)
   ])
   return {
     source, review, recent,

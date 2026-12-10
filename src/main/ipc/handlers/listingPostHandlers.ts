@@ -7,7 +7,7 @@ import { getCurrentUser } from '../../data/currentUser'
 import {
   ListingPostError, deleteListingFormDraft, getListingPost, getListingSiteSpecs, latestListingFormDraft, saveListingFormDraft
 } from '../../data/repositories/listingPostRepository'
-import { ListingSaveError, findListingHistory, getListingGroup, saveListingPost, updateListingPost } from '../../services/listingPostService'
+import { ListingSaveError, findListingHistory, getListingGroup, indexListingCampaigns, saveListingPost, updateListingPost } from '../../services/listingPostService'
 import { ListingAiError, runListingAiTurn } from '../../services/listingPostAiService'
 import { ListingLinkError, readListingLink } from '../../services/listingLinkReader'
 import {
@@ -67,6 +67,7 @@ export function registerListingPostHandlers(mainWindow: BrowserWindow): void {
         case 'save': return { ok: true, data: await saveListingPost(body as unknown as ListingSaveRequest) }
         case 'group': return { ok: true, data: await getListingGroup(Math.floor(Number(body.campaignId))) }
         case 'history': return { ok: true, data: await findListingHistory(body as unknown as ListingHistoryRequest) }
+        case 'campaign_index': return { ok: true, data: await indexListingCampaigns(Array.isArray(body.campaignIds) ? body.campaignIds.map(Number) : []) }
         case 'update': return { ok: true, data: await updateListingPost(body as unknown as ListingUpdateRequest) }
         case 'read_link': {
           if (user.webPostEnabled !== true) return { ok: false, code: 'forbidden', message: 'Tính năng này chưa được kích hoạt hoặc đã hết hạn.' }
