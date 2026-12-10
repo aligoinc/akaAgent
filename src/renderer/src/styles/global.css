@@ -9523,6 +9523,13 @@ td.report-account-col span {
   overflow: visible;
 }
 
+/* Luật chung ".campaign-col > div { min-width: 0 }" mạnh hơn: dòng có tên + ghi chú dài (nhóm tin đăng)
+   ép khung ô chọn còn 2px, ô chọn méo thành vạch. Giữ cố định 18px, phần tên co lại thay. */
+.campaign-col > .campaign-row-select {
+  min-width: 18px;
+  flex-shrink: 0;
+}
+
 .campaign-list-select-checkbox {
   width: 14px;
   height: 14px;
