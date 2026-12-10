@@ -478,6 +478,28 @@ async function main() {
     await shot('11-o-rieng-mua-ban')
     cases++
 
+    // 11. Tự bỏ SĐT (10/12/2026): tiêu đề chung có số thì thẻ Batdongsan hiện bản đã bỏ số + nhãn "Đã bỏ SĐT", vẫn lưu được.
+    const bdsTabChip = page.locator('.listing-site-tab', { hasText: 'Batdongsan' }).locator('.listing-chip')
+    const chipBefore = (await bdsTabChip.textContent()).trim()
+    await fill('title', TITLE + ' LH 0909 123 456')
+    await page.locator('.listing-site-tab', { hasText: 'Batdongsan' }).click()
+    const bdsCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
+    const removed = bdsCard.locator('[data-testid="listing-phone-removed"]')
+    await removed.waitFor()
+    assert.equal((await removed.textContent()).trim(), 'Đã bỏ SĐT')
+    assert.equal(await removed.getAttribute('title'),
+      'Batdongsan không cho ghi số điện thoại ở tiêu đề nên app bỏ số khi đăng lên Batdongsan. Các trang khác vẫn giữ số.')
+    assert.ok(!(await bdsCard.textContent()).includes('0909 123 456'), 'thẻ Batdongsan không còn số')
+    assert.ok(!(await bdsCard.textContent()).includes('không cho ghi số điện thoại'), 'không báo lỗi có số')
+    assert.equal(await inputValue('title'), TITLE + ' LH 0909 123 456', 'ô tiêu đề chung giữ nguyên chữ khách gõ')
+    // Số có trong tiêu đề không thêm mục thiếu nào cho Batdongsan (nút Lưu còn tuỳ mục khác của ca 10; bộ chặn lưu kiểm ở logic-smoke).
+    assert.equal((await bdsTabChip.textContent()).trim(), chipBefore, 'số trong tiêu đề không thêm mục thiếu')
+    assert.ok(!(await page.locator('.listing-post-modal').textContent()).includes('không cho ghi số điện thoại'), 'cả form không báo lỗi có số')
+    await shot('12-tu-bo-sdt')
+    await fill('title', TITLE)
+    await removed.waitFor({ state: 'detached' })
+    cases++
+
     const errors = await smoke(() => window.listingSmoke.state.errors)
     assert.deepEqual(errors, [], 'không có lỗi trên trang')
     console.log(`listing-post form UI: ${cases} nhóm đạt`)

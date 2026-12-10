@@ -17,7 +17,8 @@ function load(file, imports = {}) {
 
 const limitsModule = load('src/shared/accountActionLimits.ts')
 const webScan = load('src/shared/webScan.ts')
-const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan })
+const listingPost = load('src/shared/listingPost.ts')
+const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan, './listingPost': listingPost })
 const limitShared = load('src/shared/campaignLimitProgress.ts')
 const shared = load('src/shared/campaignAccountActions.ts')
 

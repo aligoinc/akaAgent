@@ -1069,6 +1069,8 @@ export interface ListingSiteValue {
   unmapped?: boolean
   /** Trang có lựa chọn cho giá trị này nhưng còn tuỳ ô khác chưa điền (ví dụ "Nhà riêng" tuỳ Bán / Cho thuê). */
   waitingFor?: ListingFieldKey
+  /** Ô trang cấm SĐT (`noPhone`) mà chữ chung của tin có số: giá trị của trang đã bỏ số (stripListingPhones). */
+  phoneRemoved?: boolean
 }
 
 /** Ô của trang đang có (theo điều kiện `when`). */
@@ -1097,6 +1099,15 @@ export function resolveListingSiteValues(draft: ListingDraft, spec: ListingSiteS
       }
       return { ...base, value: null, display: '', origin: 'none' as const, unmapped: true }
     }
+    // Ô trang cấm SĐT (Alonhadat tiêu đề + mô tả, Batdongsan / Nhà Tốt tiêu đề): bỏ số ở bản của trang này, các trang khác giữ nguyên chữ của tin
+    // (anh: "làm tính năng tự bỏ sđt luôn đi" 10/12/2026). Giá trị khách sửa riêng cho trang (override) giữ nguyên, bộ kiểm vẫn báo nếu còn số.
+    if (field.noPhone && (field.type === 'text' || field.type === 'longtext')) {
+      const text = String(source), stripped = stripListingPhones(text)
+      if (stripped !== text) {
+        if (!stripped.trim()) return { ...base, value: null, display: '', origin: 'none' as const, phoneRemoved: true }
+        return { ...base, value: stripped, display: stripped, origin: 'listing' as const, phoneRemoved: true }
+      }
+    }
     const display = field.from && field.type === 'number' ? formatListingValue(field.from, source) : String(source)
     return { ...base, value: source, display, origin: 'listing' as const }
   })
@@ -1123,6 +1134,52 @@ const PHONE_PATTERN = /(?:\+?84|0)(?:[\s.-]?\d){8,10}/
 export function textHasPhoneNumber(text: string): boolean {
   return PHONE_PATTERN.test(text)
 }
+
+/**
+ * Số điện thoại Việt Nam trong chữ: 0 / 84 / +84, rồi 9–10 chữ số (có thể cách bằng khoảng trắng, chấm, gạch, ngoặc). Không nhận số nằm trong
+ * số dài hơn ("10.000.000.000" là giá, không phải SĐT): trước số không được là chữ số / dấu chấm / dấu phẩy.
+ */
+const LISTING_PHONE_SPAN = /(?<![\d.,])\(?(?:\+84|84|0)[\s.\-()]{0,2}[1-9](?:[\s.\-()]{0,2}\d){7,9}(?!\d)/g
+
+/**
+ * Bỏ số điện thoại khỏi chữ (anh chốt 09/12/2026: tin nguồn đăng lên trang cấm SĐT thì xoá số, phần chữ khác giữ nguyên; liên hệ lấy từ tài
+ * khoản đăng; 10/12/2026 áp cả tin nhập tay: ô trang cấm SĐT thì bỏ số ở bản của trang đó, xem resolveListingSiteValues). Chỉ bỏ số đúng dạng SĐT; chữ vẫn bị trang coi là SĐT (số viết lẫn chữ, giá dài) thì để nguyên, bộ kiểm báo như form nhập tay.
+ */
+export function stripListingPhones(text: string): string {
+  const value = String(text || '')
+  const marked = value.replace(LISTING_PHONE_SPAN, PHONE_MARK)
+  if (marked === value) return value
+  const lines: string[] = []
+  for (const raw of marked.replace(PHONE_RUN, PHONE_MARK).split('\n')) {
+    if (!raw.includes(PHONE_MARK)) { lines.push(raw); continue }
+    // Số đứng cuối dòng (sau "LH:", "Liên hệ :", "Tel."…): bỏ cả nhãn liên hệ và dấu treo, không để trơ "LH: -" / "Liên hệ :".
+    // Số giữa câu: nhãn dính liền số ("sđt0909…", "Zalo: 0909…") bỏ cùng số; bỏ cả dấu chấm / phẩy dính sau số khi câu còn tiếp
+    // ("Gọi 0909…. để xem nhà" → "Gọi để xem nhà").
+    const line = raw.replace(PHONE_AT_END, '').replace(/[ \t]*[:\-–—,;/|]+[ \t]*$/, '').replace(PHONE_LABEL_GLUED, PHONE_MARK).replace(PHONE_MID_PUNCT, '').replace(new RegExp(PHONE_MARK, 'g'), '')
+      .replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]+$/, '')
+      // Nhãn liên hệ còn trơ cuối dòng ("liên hệ điện thoại", "SĐT/Zalo") thì bỏ; nhãn + tên trong ngoặc thì bỏ ngoặc
+      // ("Hotline: (Mr. Long)" → "Hotline: Mr. Long"). Kiểm bằng tin thật 10/12/2026 (scripts/listing-post/source-logic-smoke.cjs).
+      .replace(CONTACT_LABEL_TAIL, '').replace(CONTACT_LABEL_PAREN_NAME, '$1$2')
+    if (line.trim() && !CONTACT_LABEL_ONLY.test(line)) lines.push(line)
+  }
+  return lines.join('\n').trim()
+}
+
+const PHONE_MARK = '\u0001'
+/** Nhiều số liền nhau ("0909… - 0378…", "0909… hoặc 0912…"): gộp thành một chỗ. */
+const PHONE_RUN = new RegExp('\\u0001(?:[ \\t]*(?:[-–—/,;|&+]|hoặc|và)[ \\t]*\\u0001)+', 'giu')
+const CONTACT_LABEL = '(?:liên hệ|lh|sđt|sdt|đt|điện thoại|hotline|zalo|tel|phone|mobile|di động|gọi|call)'
+/** Chuỗi nhãn liền nhau: "liên hệ điện thoại/zalo", "SĐT/Zalo", "Hotline và Zalo". */
+const CONTACT_LABEL_CHAIN = `${CONTACT_LABEL}(?:[ \\t]*(?:[/,&+]|và|hoặc)?[ \\t]*${CONTACT_LABEL})*`
+const PHONE_AT_END = new RegExp(`[ \\t]*(?:(?<![\\p{L}\\p{N}])${CONTACT_LABEL_CHAIN}\\.?[ \\t]*[:.\\-]?[ \\t]*)?\\u0001[\\s.,;:!\\-–—]*$`, 'iu')
+/** Nhãn dính liền số giữa câu ("sđt0909…", "Zalo: 0909…"); sau số là tên trong ngoặc thì giữ nhãn ("Hotline: 0909… (Mr. Long)" → "Hotline: Mr. Long"). */
+const PHONE_LABEL_GLUED = new RegExp(`(?<![\\p{L}\\p{N}])${CONTACT_LABEL}(?:[ \\t]*:[ \\t]*)?\\u0001(?![.,;:]?[ \\t]*\\()`, 'giu')
+const PHONE_MID_PUNCT = new RegExp('\\u0001[.,;:]?(?=[ \\t]+[\\p{Ll}(])', 'gu')
+/** Nhãn liên hệ còn trơ ở cuối dòng sau khi bỏ số (dòng vẫn còn chữ khác). */
+const CONTACT_LABEL_TAIL = new RegExp(`[ \\t,;]*(?<![\\p{L}\\p{N}])${CONTACT_LABEL_CHAIN}[\\s.:\\-–—/]*$`, 'iu')
+const CONTACT_LABEL_PAREN_NAME = new RegExp(`((?<![\\p{L}\\p{N}])${CONTACT_LABEL}[ \\t]*:?[ \\t]*)\\(([^()\\d]{1,40})\\)`, 'iu')
+/** Dòng chỉ còn nhãn liên hệ ("Zalo", "LH:", "SĐT/Zalo"): bỏ cả dòng. */
+const CONTACT_LABEL_ONLY = new RegExp(`^[\\s\\p{Extended_Pictographic}\\-–—•*]*${CONTACT_LABEL_CHAIN}[\\s.:\\-–—/]*$`, 'iu')
 
 /** Luật SĐT của Alonhadat (FindPhoneInString của trang): bỏ thẻ HTML và mọi ký tự khác a-z / 0-9 (cả chữ có dấu), thấy "0" + 9 chữ số là SĐT. */
 export function textHasPhoneStrict(text: string): boolean {
