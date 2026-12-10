@@ -640,6 +640,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       let createdZaloAccount: AutoAccount | null = null
       let changedZaloAccount: AutoAccount | null = null
       let createdFacebookAccount: AutoAccount | null = null
+      let createdWebsiteAccount: AutoAccount | null = null
       if (editingAccount) {
         const zaloSubtypeChanged = editingAccount.flatformType === 'zalo'
           && (
@@ -722,6 +723,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           createdZaloAccount = created
         } else if (created.flatformType === 'facebook') {
           createdFacebookAccount = created
+        } else if (created.flatformType === 'web' && created.webSite && isListingSite(created.webSite)) {
+          createdWebsiteAccount = created
         }
       }
 
@@ -754,6 +757,22 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
               action: {
                 label: 'Đăng nhập FB',
                 onClick: () => onNavigateToBrowser({ accountId: createdFacebookAccount.id, reloadAfterOpen: true })
+              }
+            }
+            : undefined
+        )
+      } else if (createdWebsiteAccount?.webSite && isListingSite(createdWebsiteAccount.webSite)) {
+        // Tài khoản theo trang BĐS tạo ra "chưa đăng nhập": mời khách mở tab Trình duyệt để tự đăng nhập trang (như Facebook).
+        const website = createdWebsiteAccount
+        const siteName = LISTING_SITE_LABELS[createdWebsiteAccount.webSite]
+        useUiStore.getState().showAlert(
+          `Đã thêm tài khoản ${siteName} "${website.name}" thành công.`,
+          'success',
+          onNavigateToBrowser
+            ? {
+              action: {
+                label: `Đăng nhập ${siteName}`,
+                onClick: () => onNavigateToBrowser({ accountId: website.id, reloadAfterOpen: true })
               }
             }
             : undefined
