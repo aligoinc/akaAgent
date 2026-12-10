@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, CheckCircle2, CircleAlert, ExternalLink, Eye, Loader2, Pause, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { ListingModeSwitch, ListingStep, listingLoginText } from './ListingStep'
 import {
   LISTING_SITE_LABELS, LISTING_SITES_READY, defaultListingSiteSettings, validateListingForSite, emptyListingDraft,
   type ListingDraft, type ListingPostAccess, type ListingSite, type ListingSiteSettings, type ListingSiteSpec
@@ -85,9 +86,11 @@ interface Props {
   cloneFromCampaignId?: number | null
   onClose: () => void
   onSaved?: () => void
+  /** Chuyển sang Nhập tin (chỉ khi thêm nguồn mới). */
+  onSwitchToManual?: () => void
 }
 
-export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId, onClose, onSaved }: Props) {
+export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId, onClose, onSaved, onSwitchToManual }: Props) {
   const showAlert = useUiStore(s => s.showAlert)
   const allAccounts = useCampaignStore(s => s.accounts)
   const viewing = !!campaignId
@@ -101,6 +104,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ draft: ListingDraft; sites: ListingPreviewSite[] } | null>(null)
+  const [itemTab, setItemTab] = useState<'review' | 'recent'>('review')
   const attemptRef = useRef<{ requestId: string; groupId: string; fingerprint: string } | null>(null)
 
   const specs = useMemo<Partial<Record<ListingSite, ListingSiteSpec>>>(() => access?.specs ?? {}, [access])
@@ -288,17 +292,71 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   const disabled = busy !== null
   const header = viewing ? 'Copy tin từ nguồn' : LISTING_SOURCE_FORM_TEXT.title
 
+  // 1. Trang đích và tài khoản: mỗi tài khoản một dòng (chọn được nhiều tài khoản, kể cả cùng một trang).
+  const accountSection = (
+    <ListingStep n={1} title="Trang đích và tài khoản">
+      {readySites.map(site => {
+        const accounts = accountsBySite[site] || []
+        const chosen = form.targets.filter(target => target.site === site)
+        if (viewing) {
+          if (!chosen.length) return null
+          return (
+            <div key={site} className="listing-site-pick" data-site={site}>
+              {chosen.map(target => {
+                const account = accounts.find(item => item.id === target.accountId)
+                const login = listingLoginText(account?.loginStatus)
+                return (
+                  <div key={target.accountId} className="listing-account-row is-locked is-selected listing-account-row-plain">
+                    <span className="listing-account-site">{LISTING_SITE_LABELS[site]}</span>
+                    <span className="listing-account-name">{accountName(target.accountId)}</span>
+                    {login ? <span className="listing-account-login" data-ok={login.ok}>{login.text}</span> : <span />}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        }
+        return (
+          <div key={site} className="listing-site-pick" data-site={site}>
+            {accounts.length ? accounts.map(account => {
+              const checked = chosen.some(target => target.accountId === account.id)
+              const login = listingLoginText(account.loginStatus)
+              return (
+                <label key={account.id} className={`listing-account-row${checked ? ' is-selected' : ''}`}>
+                  <input type="checkbox" checked={checked} disabled={disabled}
+                    onChange={event => toggleAccount(site, account.id, event.target.checked)} />
+                  <span className="listing-account-site">{LISTING_SITE_LABELS[site]}</span>
+                  <span className="listing-account-name">{account.name}</span>
+                  {login ? <span className="listing-account-login" data-ok={login.ok}>{login.text}</span> : <span />}
+                </label>
+              )
+            }) : (
+              <div className="listing-account-row is-locked listing-account-row-plain">
+                <span className="listing-account-site">{LISTING_SITE_LABELS[site]}</span>
+                <span className="listing-muted">Chưa có tài khoản {LISTING_SITE_LABELS[site]}.</span>
+                <span />
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {!viewing && form.targets.length > 1 && sites.length < form.targets.length ? (
+        <span className="listing-muted">Nhiều tài khoản cùng một trang: mỗi tin giao lần lượt cho một tài khoản.</span>
+      ) : null}
+    </ListingStep>
+  )
+
+  // 2. Nguồn tin: link + Kiểm nguồn (chỉ báo, không chặn lưu).
   const sourceSection = (
-    <section className="listing-section">
-      <h3 className="listing-section-title">Nguồn tin</h3>
-      {!viewing ? <span className="listing-muted">{LISTING_SOURCE_FORM_TEXT.intro}</span> : null}
+    <ListingStep n={2} title="Nguồn tin">
+      <span className="listing-field-label">Link trang danh sách tin của bạn</span>
       <div className="listing-source-url">
         <input className="listing-input" value={form.url} disabled={viewing || disabled} placeholder="https://…"
           aria-label="Link nguồn" onChange={event => { setForm(prev => ({ ...prev, url: event.target.value })); setCheck(null); setCheckError(null) }} />
         {viewing ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.open(form.url, '_blank', 'noopener')}><ExternalLink size={14} /> Mở</button>
         ) : (
-          <button type="button" className="btn btn-secondary btn-sm" disabled={checking || !!urlProblem || !form.url.trim() || !form.targets.length} onClick={() => void runCheck()}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={checking || !!urlProblem || !form.url.trim() || !form.targets.length} onClick={() => void runCheck()}>
             {checking ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Kiểm nguồn
           </button>
         )}
@@ -310,8 +368,11 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
       {checking ? <span className="listing-muted">Đang đọc trang nguồn và tin mới nhất (có thể mất một phút)…</span> : null}
       {checkError ? <span className="listing-field-error">{checkError}</span> : null}
       {check ? (
-        <div className="listing-source-check" data-testid="source-check">
-          <div>Đọc được {check.listed} tin trên trang.</div>
+        <div className="listing-source-check" data-testid="source-check" data-ok={!!check.sample && check.sample.sites.every(item => item.ok)}>
+          <div className="listing-source-check-head">
+            <strong>{LISTING_SITE_LABELS[check.site]}</strong>
+            <span>Đọc được {check.listed} tin trên trang.</span>
+          </div>
           {check.sample ? (
             <div className="listing-source-sample">
               <div className="listing-source-sample-title">
@@ -330,59 +391,13 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
           )}
         </div>
       ) : null}
-    </section>
+    </ListingStep>
   )
 
-  const accountSection = (
-    <section className="listing-section">
-      <h3 className="listing-section-title">Đăng lên đâu</h3>
-      {readySites.map(site => {
-        const accounts = accountsBySite[site] || []
-        const chosen = form.targets.filter(target => target.site === site)
-        if (viewing) {
-          if (!chosen.length) return null
-          return (
-            <div key={site} className="listing-site-pick" data-site={site}>
-              <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
-              <span>{chosen.map(target => accountName(target.accountId)).join(', ')}</span>
-            </div>
-          )
-        }
-        return (
-          <div key={site} className="listing-site-pick" data-site={site}>
-            <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
-            {accounts.length ? accounts.map(account => (
-              <label key={account.id} className="listing-radio">
-                <input type="checkbox" checked={chosen.some(target => target.accountId === account.id)} disabled={disabled}
-                  onChange={event => toggleAccount(site, account.id, event.target.checked)} /> {account.name}
-              </label>
-            )) : <span className="listing-muted">Chưa có tài khoản {LISTING_SITE_LABELS[site]}.</span>}
-          </div>
-        )
-      })}
-      {!viewing && form.targets.length > 1 && sites.length < form.targets.length ? (
-        <span className="listing-muted">Nhiều tài khoản cùng một trang: mỗi tin giao lần lượt cho một tài khoản.</span>
-      ) : null}
-      {sites.map(site => specs[site] ? (
-        <div key={site} className="listing-source-site-settings">
-          <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
-          <ListingSiteSettingsFields spec={specs[site]!} settings={settingsOf(site)} disabled={disabled}
-            onSettings={patch => setForm(prev => ({ ...prev, siteSettings: { ...prev.siteSettings, [site]: { ...(prev.siteSettings[site] ?? defaultListingSiteSettings(specs[site]!)), ...patch } } }))} />
-        </div>
-      ) : null)}
-    </section>
-  )
-
+  // 3. Cách lấy và đăng: số tin, chờ duyệt / tự đăng.
   const howSection = (
-    <section className="listing-section">
-      <h3 className="listing-section-title">Cách lấy tin</h3>
-      <div className="listing-site-pick">
-        <label className="listing-radio"><input type="radio" checked={form.mode === 'review'} disabled={disabled}
-          onChange={() => setForm(prev => ({ ...prev, mode: 'review' }))} /> {LISTING_SOURCE_FORM_TEXT.modeReview}</label>
-        <label className="listing-radio"><input type="radio" checked={form.mode === 'auto'} disabled={disabled}
-          onChange={() => setForm(prev => ({ ...prev, mode: 'auto' }))} /> {LISTING_SOURCE_FORM_TEXT.modeAuto}</label>
-      </div>
-      <div className="listing-field-grid">
+    <ListingStep n={3} title="Cách lấy và đăng">
+      <div className="listing-source-limits">
         <label className="listing-field">
           <span className="listing-field-label">Số tin mỗi lượt</span>
           <input className="listing-input" type="number" min={1} max={LISTING_SOURCE_LIMITS.perRunMax} value={form.perRun} disabled={disabled}
@@ -394,8 +409,27 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
             aria-label="Số tin mỗi ngày" onChange={event => setForm(prev => ({ ...prev, perDay: event.target.value }))} />
         </label>
       </div>
-      <div className="listing-site-pick">
-        <div className="listing-site-pick-name">Giờ lấy tin</div>
+      <span className="listing-muted">Lấy tin mới nhất trước, không lấy lại tin đã lấy. Tin thiếu thông tin cho trang nào thì không đăng lên trang đó.</span>
+      <span className="listing-field-label">Trước khi đăng</span>
+      <div className="listing-options listing-options-stack">
+        <label className={`listing-option${form.mode === 'review' ? ' is-selected' : ''}`}>
+          <input type="radio" checked={form.mode === 'review'} disabled={disabled} onChange={() => setForm(prev => ({ ...prev, mode: 'review' }))} />
+          <span>{LISTING_SOURCE_FORM_TEXT.modeReview}</span>
+          <span className="listing-option-tag">Mặc định</span>
+        </label>
+        <label className={`listing-option${form.mode === 'auto' ? ' is-selected' : ''}`}>
+          <input type="radio" checked={form.mode === 'auto'} disabled={disabled} onChange={() => setForm(prev => ({ ...prev, mode: 'auto' }))} />
+          <span>{LISTING_SOURCE_FORM_TEXT.modeAuto}</span>
+        </label>
+      </div>
+    </ListingStep>
+  )
+
+  // 4. Lịch chạy: giờ lấy tin + cài đặt đăng của từng trang đích.
+  const scheduleSection = (
+    <ListingStep n={4} title="Lịch chạy">
+      <span className="listing-field-label">Giờ lấy tin mỗi ngày</span>
+      <div className="listing-source-times">
         {form.times.map((time, index) => (
           <span key={index} className="listing-source-time">
             <input type="time" className="listing-input listing-input-time" value={time} disabled={disabled} aria-label={`Giờ lấy tin ${index + 1}`}
@@ -412,56 +446,67 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
           </button>
         ) : null}
       </div>
-      <span className="listing-muted">Lấy tin mới nhất trước, không lấy lại tin đã lấy. Tin thiếu thông tin cho trang nào thì không đăng lên trang đó.</span>
-    </section>
+      {sites.map(site => specs[site] ? (
+        <div key={site} className="listing-source-site-settings">
+          <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
+          <ListingSiteSettingsFields spec={specs[site]!} settings={settingsOf(site)} disabled={disabled}
+            onSettings={patch => setForm(prev => ({ ...prev, siteSettings: { ...prev.siteSettings, [site]: { ...(prev.siteSettings[site] ?? defaultListingSiteSettings(specs[site]!)), ...patch } } }))} />
+        </div>
+      ) : null)}
+    </ListingStep>
   )
 
   const itemTargets = (item: ListingSourceItemRow) => item.targets.map(target => `${LISTING_SITE_LABELS[target.site]} (${accountName(target.accountId)})`).join(', ')
   // Lý do không đăng lên từng trang (tin bị bỏ: mọi trang; tin đã lấy: các trang tin thiếu thông tin).
   const itemSiteIssues = (item: ListingSourceItemRow) => Object.entries(item.siteIssues).map(([site, issue]) => (
-    <span key={site} className="listing-muted" data-testid="source-item-site-issue">Không đăng lên {LISTING_SITE_LABELS[site as ListingSite]}: {issue}</span>
+    <span key={site} className="listing-chip is-warning listing-chip-wrap" data-testid="source-item-site-issue">Không đăng lên {LISTING_SITE_LABELS[site as ListingSite]}: {issue}</span>
   ))
+  const itemTargetChips = (item: ListingSourceItemRow) => item.targets.map(target => (
+    <span key={`${target.site}-${target.accountId}`} className="listing-chip is-success">{LISTING_SITE_LABELS[target.site]} · {accountName(target.accountId)}</span>
+  ))
+
+  // Tin lấy về: tab Chờ duyệt / Tin lấy gần đây (bản thiết kế "Tin lấy về chờ duyệt").
   const reviewSection = view ? (
-    <section className="listing-section">
+    <section className="listing-section listing-source-items">
       <div className="listing-source-head">
-        <h3 className="listing-section-title">Tin chờ duyệt ({view.review.length})</h3>
+        <h3 className="listing-section-title">Tin lấy về</h3>
         {view.review.length > 1 ? (
-          <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => void decide(view.review, 'approve')}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={disabled} onClick={() => void decide(view.review, 'approve')}>
             {busy === 'approve' ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Duyệt tất cả
           </button>
         ) : null}
       </div>
-      {view.review.length ? view.review.map(item => (
+      <div className="listing-site-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={itemTab === 'review'} className={`listing-site-tab${itemTab === 'review' ? ' is-active' : ''}`}
+          onClick={() => setItemTab('review')}>Chờ duyệt · {view.review.length}</button>
+        <button type="button" role="tab" aria-selected={itemTab === 'recent'} className={`listing-site-tab${itemTab === 'recent' ? ' is-active' : ''}`}
+          onClick={() => setItemTab('recent')}>Lấy gần đây · {view.recent.length}</button>
+      </div>
+      {itemTab === 'review' ? (view.review.length ? view.review.map(item => (
         <div key={item.id} className="listing-source-item" data-testid="source-review-item">
           <div className="listing-source-item-main">
-            <button type="button" className="listing-link" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
+            <button type="button" className="listing-link listing-source-item-title" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
             <span className="listing-muted">Lấy lúc {formatTime(item.createdAt)} · Đăng lên: {itemTargets(item)}</span>
-            {itemSiteIssues(item)}
+            <div className="listing-source-item-chips">{itemTargetChips(item)}{itemSiteIssues(item)}</div>
           </div>
           <div className="listing-source-item-actions">
-            <button type="button" className="btn btn-ghost btn-sm" disabled={!item.listingPostId} onClick={() => void openPreview(item)}><Eye size={14} /> Xem</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={disabled} onClick={() => void decide([item], 'approve')}>Duyệt</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!item.listingPostId} onClick={() => void openPreview(item)}><Eye size={14} /> Xem</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => void decide([item], 'reject')}>Bỏ</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={disabled} onClick={() => void decide([item], 'approve')}>Duyệt</button>
           </div>
         </div>
-      )) : <span className="listing-muted">{LISTING_SOURCE_FORM_TEXT.noReview}</span>}
-      {view.recent.length ? (
-        <>
-          <h3 className="listing-section-title">Tin lấy gần đây</h3>
-          {view.recent.map(item => (
-            <div key={item.id} className="listing-source-item" data-status={item.status}>
-              <div className="listing-source-item-main">
-                <button type="button" className="listing-link" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
-                <span className="listing-muted">
-                  {formatTime(item.createdAt)} · {LISTING_SOURCE_STATUS_LABELS[item.status]}{item.reason ? `: ${item.reason}` : ''}
-                  {item.targets.length && (item.status === 'queued' || item.status === 'approved') ? ` · ${itemTargets(item)}` : ''}
-                </span>
-                {item.status === 'rejected' ? null : itemSiteIssues(item)}
-              </div>
-            </div>
-          ))}
-        </>
-      ) : null}
+      )) : <span className="listing-muted">{LISTING_SOURCE_FORM_TEXT.noReview}</span>) : (view.recent.length ? view.recent.map(item => (
+        <div key={item.id} className="listing-source-item" data-status={item.status}>
+          <div className="listing-source-item-main">
+            <button type="button" className="listing-link listing-source-item-title" onClick={() => window.open(item.url, '_blank', 'noopener')}>{item.title || item.url}</button>
+            <span className="listing-muted">
+              {formatTime(item.createdAt)} · {LISTING_SOURCE_STATUS_LABELS[item.status]}{item.reason ? `: ${item.reason}` : ''}
+              {item.targets.length && (item.status === 'queued' || item.status === 'approved') ? ` · ${itemTargets(item)}` : ''}
+            </span>
+            {item.status === 'rejected' ? null : <div className="listing-source-item-chips">{itemSiteIssues(item)}</div>}
+          </div>
+        </div>
+      )) : <span className="listing-muted">Chưa lấy tin lần nào.</span>)}
     </section>
   ) : null
 
@@ -491,9 +536,10 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
     <div className="listing-source-body">
       {statusBanner}
       {reviewSection}
-      {sourceSection}
       {accountSection}
+      {sourceSection}
       {howSection}
+      {scheduleSection}
     </div>
   )
 
@@ -501,8 +547,14 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
   return createPortal(
     <div className="modal-overlay campaign-form-modal-overlay">
       <div className="campaign-full-modal listing-post-modal listing-source-modal" role="dialog" aria-label={header}>
-        <div className="modal-header">
-          <span className="modal-title">{header}</span>
+        <div className="modal-header listing-post-head">
+          <div className="listing-post-head-text">
+            <span className="modal-title">{header}</span>
+            {!viewing ? <span className="listing-muted">{LISTING_SOURCE_FORM_TEXT.intro}</span> : null}
+          </div>
+          {!viewing && onSwitchToManual ? (
+            <ListingModeSwitch active="source" disabled={busy === 'save'} onManual={onSwitchToManual} onSource={() => undefined} />
+          ) : null}
           <button type="button" className="btn-icon" onClick={onClose} disabled={busy === 'save'} aria-label="Đóng"><X size={18} /></button>
         </div>
         {body}
@@ -521,7 +573,7 @@ export default function ListingSourceFormModal({ campaignId, cloneFromCampaignId
               </button>
             ) : (
               <button type="button" className="btn btn-primary btn-sm" disabled={disabled || blockers.length > 0} onClick={() => void save()}>
-                {busy === 'save' ? <Loader2 size={14} className="spin" /> : null} Lưu ({form.targets.length} chiến dịch)
+                {busy === 'save' ? <Loader2 size={14} className="spin" /> : null} Lưu {form.targets.length} chiến dịch
               </button>
             )}
           </div>

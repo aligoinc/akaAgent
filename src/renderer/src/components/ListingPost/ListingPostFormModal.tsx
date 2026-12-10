@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Copy, Edit3, ExternalLink, Eye, Loader2, Save, Sparkles, X } from 'lucide-react'
+import { CircleAlert, Copy, Edit3, ExternalLink, Eye, Loader2, Save, Sparkles, X } from 'lucide-react'
 import {
   LISTING_SITE_HOME_URLS, LISTING_SITE_LABELS, LISTING_SITES_READY, activeSiteFields, defaultListingSiteSettings,
   getListingSiteByActionId, listingSaveBlockers, setListingFieldByUser, validateListingForSite,
@@ -30,14 +30,25 @@ import { ListingAiPanel } from './ListingAiPanel'
 import { useListingAi, type ListingAiAttachment } from './useListingAi'
 import { listingHistoryNote } from '../../../../shared/listingPost'
 import { useListingHistory } from './useListingHistory'
+import { ListingEditScopeModal } from './ListingEditScopeModal'
+import { ListingStep, ListingModeSwitch, listingLoginText } from './ListingStep'
 import '../../styles/listingPost.css'
 
-const FIELD_GROUPS: Array<{ title: string; keys: ListingFieldKey[] }> = [
-  { title: 'Loại tin', keys: ['deal', 'propertyType', 'project'] },
-  { title: 'Địa chỉ', keys: ['province', 'ward', 'district', 'oldWard', 'street', 'houseNumber'] },
-  { title: 'Diện tích và giá', keys: ['area', 'width', 'length', 'frontage', 'roadWidth', 'price', 'priceUnit'] },
-  { title: 'Đặc điểm', keys: ['legal', 'bedrooms', 'bathrooms', 'floors', 'direction', 'furniture'] }
+/** Ô tin gốc theo thứ tự hiện trên form (một lưới, theo bản thiết kế KhGgd5QFKRNuL7Lrf7HHWP). */
+const FIELD_ORDER: ListingFieldKey[] = [
+  'deal', 'propertyType', 'project', 'province',
+  'district', 'oldWard', 'ward', 'street', 'houseNumber',
+  'area', 'width', 'length', 'frontage', 'roadWidth', 'price', 'priceUnit',
+  'legal', 'bedrooms', 'bathrooms', 'floors', 'direction', 'furniture'
 ]
+
+/** Câu dưới tiêu đề form và các thẻ (chờ anh duyệt). */
+export const LISTING_FORM_TEXT = {
+  subtitle: 'Gửi chữ, ảnh hoặc tệp để aka điền, hoặc tự gõ vào các ô. Hai cách dùng song song được. Mỗi tài khoản một chiến dịch, cùng một nhóm.',
+  accountHint: 'Mỗi trang chọn một tài khoản.',
+  scheduleNote: 'Tin đăng một lần, đăng xong thì chiến dịch hoàn thành. App Desktop phải đang mở.',
+  fieldsHint: 'Ô nào cũng gõ được. Ô bạn tự nhập, aka không ghi đè.'
+} as const
 
 // Câu anh duyệt 09/12/2026 (chỉ hiện khi hệ thống chưa bật tự đăng tin: web_post.campaigns.autoPost).
 export const LISTING_SAVE_SUCCESS_NOTE = 'Tin đã lưu, sẽ được đăng khi hệ thống bật tự đăng tin.'
@@ -54,6 +65,8 @@ interface Props {
   startEdit?: boolean
   onClose: () => void
   onSaved?: () => void
+  /** Chuyển sang Copy từ nguồn (chỉ khi thêm mới). */
+  onSwitchToSource?: () => void
 }
 
 function formatTime(iso: string): string {
@@ -61,7 +74,7 @@ function formatTime(iso: string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
 }
 
-export default function ListingPostFormModal({ campaign, startAsClone, startEdit, onClose, onSaved }: Props) {
+export default function ListingPostFormModal({ campaign, startAsClone, startEdit, onClose, onSaved, onSwitchToSource }: Props) {
   const showAlert = useUiStore(s => s.showAlert)
   const showConfirm = useUiStore(s => s.showConfirm)
   const allAccounts = useCampaignStore(s => s.accounts)
@@ -71,6 +84,10 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
   // Sửa tin đã lưu: nhóm chiến dịch tạo cùng lúc + phạm vi sửa (một chiến dịch / cả nhóm).
   const [edit, setEdit] = useState<{ scope: ListingEditScope; group: ListingGroupInfo } | null>(null)
   const [loadingEdit, setLoadingEdit] = useState(false)
+  // Nhóm có nhiều chiến dịch: hỏi sửa một chiến dịch hay cả nhóm bằng hộp chọn có bảng chiến dịch.
+  const [scopeAsk, setScopeAsk] = useState<ListingGroupInfo | null>(null)
+  // Thẻ "Thông tin riêng theo trang": trang đang mở.
+  const [activeSite, setActiveSite] = useState<ListingSite | null>(null)
   const [loaded, setLoaded] = useState(false)
   const autoEditRef = useRef(false)
   const [access, setAccess] = useState<ListingPostAccess | null>(null)
@@ -115,16 +132,21 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
     draft: form.draft, targets, specs, overrides: form.overrides, settings: form.settings, openItems: form.items
   }), [form.draft, form.items, form.overrides, form.settings, specs, targets])
 
-  // Ô tin gốc trang đã chọn bắt buộc, lỗi bộ kiểm theo ô, ô có mục aka cần xem.
-  const requiredFields = useMemo(() => {
-    const out = new Set<ListingFieldKey>()
+  // Ô tin gốc trang đã chọn bắt buộc (kèm trang cần ô đó), lỗi bộ kiểm theo ô, ô có mục aka cần xem.
+  const requiredBy = useMemo(() => {
+    const out = new Map<ListingFieldKey, ListingSite[]>()
+    const add = (key: ListingFieldKey, site: ListingSite) => {
+      const sites = out.get(key) ?? []
+      if (!sites.includes(site)) sites.push(site)
+      out.set(key, sites)
+    }
     for (const target of targets) {
       const spec = specs[target.site]
       if (!spec) continue
-      for (const field of activeSiteFields(form.draft, spec)) if (field.required && field.from) out.add(field.from)
+      for (const field of activeSiteFields(form.draft, spec)) if (field.required && field.from) add(field.from, target.site)
       for (const rule of spec.requireOneOf || []) {
         const sets = rule.groups.map(group => group.map(key => spec.fields.find(field => field.key === key)?.from).filter(Boolean))
-        for (const key of sets[0] || []) if (sets.every(set => set.includes(key))) out.add(key as ListingFieldKey)
+        for (const key of sets[0] || []) if (sets.every(set => set.includes(key))) add(key as ListingFieldKey, target.site)
       }
     }
     return out
@@ -136,7 +158,12 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
     }
     return out
   }, [issuesBySite])
-  const reviewFields = useMemo(() => new Set(form.items.map(item => item.field).filter(Boolean) as ListingFieldKey[]), [form.items])
+  const reviewByField = useMemo(() => {
+    const out = new Map<ListingFieldKey, string>()
+    for (const item of form.items) if (item.field && !out.has(item.field)) out.set(item.field, item.question)
+    return out
+  }, [form.items])
+  const missingSitesText = (key: ListingFieldKey) => (requiredBy.get(key) || []).map(site => LISTING_SITE_LABELS[site]).join(', ')
 
   const getSites = useCallback((): ListingSite[] => {
     const chosen = listingTargets(formRef.current).map(target => target.site)
@@ -217,11 +244,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
         return
       }
       if (!others.length) { enterEdit('one', group); return }
-      // Câu anh duyệt 09/12/2026 (một tin chỉ một tài khoản mỗi trang nên N trang = N chiến dịch).
-      showConfirm(`Tin này đăng lên ${group.members.length} trang (mỗi trang một chiến dịch). Sửa riêng chiến dịch này hay cả ${group.members.length} chiến dịch?`, () => enterEdit('one', group), {
-        title: 'Sửa tin đăng', confirmText: 'Chỉ chiến dịch này', cancelText: `Cả ${group.members.length} chiến dịch`, variant: 'primary',
-        onCancel: () => enterEdit('group', group)
-      })
+      setScopeAsk(group)
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Chưa mở được form sửa. Vui lòng thử lại.', 'error')
     } finally {
@@ -255,6 +278,7 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
   }, [])
 
   const setAccount = (site: ListingSite, accountId: number) => {
+    if (accountId > 0 && !formRef.current.accounts[site]) setActiveSite(site)
     setForm(prev => {
       const accounts = { ...prev.accounts }
       if (accountId > 0) accounts[site] = accountId
@@ -296,15 +320,16 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
     }
   }
 
-  const requestClose = () => {
+  // Đóng form (hoặc chuyển sang Copy từ nguồn): tin chưa lưu thì hỏi như cũ.
+  const requestClose = (leave: () => void = onClose) => {
     if (saving) return
-    if (!dirty) { onClose(); return }
+    if (!dirty) { leave(); return }
     if (editing) {
-      showConfirm('Các thay đổi chưa lưu sẽ mất. Đóng form?', onClose, { title: 'Đóng form sửa tin', confirmText: 'Bỏ thay đổi', cancelText: 'Tiếp tục sửa' })
+      showConfirm('Các thay đổi chưa lưu sẽ mất. Đóng form?', leave, { title: 'Đóng form sửa tin', confirmText: 'Bỏ thay đổi', cancelText: 'Tiếp tục sửa' })
       return
     }
-    showConfirm('Tin chưa lưu. Lưu nháp trước khi đóng?', async () => { if (await saveDraft()) onClose() }, {
-      title: 'Đóng form đăng tin', confirmText: 'Lưu nháp', cancelText: 'Bỏ thay đổi', variant: 'primary', onCancel: onClose
+    showConfirm('Tin chưa lưu. Lưu nháp trước khi đóng?', async () => { if (await saveDraft()) leave() }, {
+      title: 'Đóng form đăng tin', confirmText: 'Lưu nháp', cancelText: 'Bỏ thay đổi', variant: 'primary', onCancel: leave
     })
   }
 
@@ -404,6 +429,36 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
   }] : [])
 
   const header = viewOnly ? 'Tin đăng BĐS' : editing ? 'Sửa tin đăng BĐS' : 'Đăng tin BĐS'
+  // Sửa: chiến dịch đã có trong nhóm giữ tài khoản; đã chạy tin thì không đổi; sửa một chiến dịch chỉ hiện trang của nó.
+  const memberOf = (site: ListingSite) => editing && edit ? edit.group.members.find(item => item.site === site) : undefined
+  const siteVisible = (site: ListingSite) => {
+    if (!(editing && edit?.scope === 'one')) return true
+    const member = memberOf(site)
+    return !!member && member.campaignId === edit.group.campaignId
+  }
+  const visibleSites = readySites.filter(siteVisible)
+  const siteOn = (site: ListingSite) => !!form.accounts[site] || !!memberOf(site)
+  const pickedSites = visibleSites.filter(site => siteOn(site) && (!viewOnly || !!form.accounts[site]))
+  const toggleSite = (site: ListingSite) => {
+    if (form.accounts[site]) { setAccount(site, 0); return }
+    const accounts = accountsBySite[site] || []
+    const pick = accounts.find(account => account.loginStatus === 'đã đăng nhập') ?? accounts[0]
+    if (pick) setAccount(site, pick.id)
+  }
+
+  const akaFilled = Object.values(form.draft.fields).filter(state => state && state.source.kind !== 'user').length
+  const missingCount = Array.from(requiredBy.keys()).filter(key => !form.draft.fields[key]).length
+  const shownSite = targets.find(target => target.site === activeSite)?.site ?? targets[0]?.site ?? null
+  const shownTarget = targets.find(target => target.site === shownSite) ?? null
+  const doneSites = !viewOnly && form.chat.length > 0 && targets.length > 0 && !form.items.length && !blockers.reasons.length
+    ? targets.map(target => LISTING_SITE_LABELS[target.site]) : null
+
+  const fieldInput = (key: ListingFieldKey, extra: Partial<Parameters<typeof ListingFieldInput>[0]> = {}) => (
+    <ListingFieldInput key={key} fieldKey={key} state={form.draft.fields[key]} required={requiredBy.has(key)} missingSites={missingSitesText(key)}
+      needsReview={reviewByField.has(key)} reviewNote={reviewByField.get(key)} issue={issueByField.get(key)} disabled={viewOnly}
+      onCommit={raw => commitField(key, raw)} {...extra} />
+  )
+
   const body = loadError ? (
     <div className="listing-post-message">{loadError}</div>
   ) : !access ? (
@@ -448,127 +503,162 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
             <span>{edit.scope === 'one'
               ? 'Đang sửa riêng chiến dịch này. Các chiến dịch khác trong nhóm không đổi.'
               : `Đang sửa cả nhóm: ${edit.group.members.filter(member => member.state === 'editable').length} chiến dịch đổi theo`
-                + (listingEditSkipped(edit.group, edit.scope).length ? `, ${listingEditSkipped(edit.group, edit.scope).length} chiến dịch không đổi (xem phần Đăng lên đâu).` : '.')}</span>
+                + (listingEditSkipped(edit.group, edit.scope).length ? `, ${listingEditSkipped(edit.group, edit.scope).length} chiến dịch không đổi (xem phần Chọn tài khoản).` : '.')}</span>
           </div>
         ) : null}
 
-        <section className="listing-section">
-          <h3 className="listing-section-title">Đăng lên đâu</h3>
-          {readySites.map(site => {
-            const accounts = accountsBySite[site] || []
-            const selected = form.accounts[site] ?? 0
-            // Sửa: chiến dịch đã có trong nhóm giữ tài khoản; đã chạy tin thì không đổi; sửa một chiến dịch chỉ hiện trang của nó.
-            const member = editing && edit ? edit.group.members.find(item => item.site === site) : undefined
-            if (editing && edit?.scope === 'one' && !(member && member.campaignId === edit.group.campaignId)) return null
-            if (member && member.state !== 'editable') {
+        <ListingStep n={1} title="Loại tài khoản">
+          <div className="listing-site-chips">
+            {visibleSites.map(site => {
+              const accounts = accountsBySite[site] || []
+              const member = memberOf(site)
+              const on = siteOn(site)
+              const locked = viewOnly || !!member || !accounts.length
               return (
-                <div key={site} className="listing-site-pick" data-site={site}>
-                  <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
-                  <span className="listing-muted">{accountName(member.accountId)}: không đổi. {member.reason}</span>
-                  {member.review ? (
-                    <span className="listing-review" data-status={member.review.status}>
-                      Trên {LISTING_SITE_LABELS[site]}: {member.review.label}
-                      {member.review.reason ? ` (${member.review.reason})` : ''}
-                      {member.review.link ? (
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.open(member.review!.link!, '_blank', 'noopener')}>
-                          <ExternalLink size={14} /> Xem tin
-                        </button>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </div>
-              )
-            }
-            const accountLocked = viewOnly || !!member
-            return (
-              <div key={site} className="listing-site-pick" data-site={site}>
-                <div className="listing-site-pick-name">{LISTING_SITE_LABELS[site]}</div>
-                {accounts.length ? (
-                  <>
-                    <select className="listing-input" value={selected} disabled={accountLocked} onChange={event => setAccount(site, Number(event.target.value))}>
-                      <option value={0}>Không đăng lên {LISTING_SITE_LABELS[site]}</option>
-                      {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-                    </select>
-                    {selected ? (
-                      <button type="button" className="btn btn-ghost btn-sm" title="Mở trình duyệt của tài khoản để đăng nhập trang" onClick={() => openBrowser(site, selected)}>
-                        <ExternalLink size={14} /> Mở trình duyệt
-                      </button>
-                    ) : null}
-                  </>
-                ) : (
-                  <span className="listing-muted">Chưa có tài khoản {LISTING_SITE_LABELS[site]}. Thêm ở Tài khoản, chọn loại {LISTING_SITE_LABELS[site]}.</span>
-                )}
-              </div>
-            )
-          })}
-          <div className="listing-site-pick">
-            <div className="listing-site-pick-name">Thời gian đăng</div>
-            <label className="listing-radio"><input type="radio" checked={form.schedule.mode === 'now'} disabled={viewOnly}
-              onChange={() => setForm(prev => ({ ...prev, schedule: { ...prev.schedule, mode: 'now' } }))} /> Ngay khi lưu</label>
-            <label className="listing-radio"><input type="radio" checked={form.schedule.mode === 'at'} disabled={viewOnly}
-              onChange={() => setForm(prev => ({ ...prev, schedule: { ...prev.schedule, mode: 'at' } }))} /> Hẹn giờ</label>
-            {form.schedule.mode === 'at' ? (
-              <input type="datetime-local" className="listing-input listing-input-time" value={form.schedule.at} disabled={viewOnly}
-                onChange={event => setForm(prev => ({ ...prev, schedule: { ...prev.schedule, at: event.target.value } }))} />
-            ) : null}
-          </div>
-        </section>
-
-        <section className="listing-section">
-          <h3 className="listing-section-title">Thông tin tin đăng</h3>
-          {FIELD_GROUPS.map(group => (
-            <div key={group.title} className="listing-field-group">
-              <div className="listing-field-group-title">{group.title}</div>
-              <div className="listing-field-grid">
-                {group.keys.map(key => (
-                  <ListingFieldInput key={key} fieldKey={key} state={form.draft.fields[key]} required={requiredFields.has(key)}
-                    needsReview={reviewFields.has(key)} issue={issueByField.get(key)} disabled={viewOnly}
-                    onCommit={raw => commitField(key, raw)} />
-                ))}
-              </div>
-            </div>
-          ))}
-          <div className="listing-field-group">
-            <div className="listing-field-group-title">Tiêu đề và mô tả</div>
-            {(['title', 'description'] as const).map(key => {
-              const value = form.draft.fields[key]
-              const length = value ? String(value.value).length : 0
-              const limits = textLimits(key)
-              return (
-                <ListingFieldInput key={key} fieldKey={key} state={value} wide required={requiredFields.has(key)}
-                  needsReview={reviewFields.has(key)} issue={issueByField.get(key)} disabled={viewOnly}
-                  counter={<span className="listing-muted">{length} ký tự{limits ? ` · ${limits}` : ''}</span>}
-                  actions={!viewOnly ? (
-                    <button type="button" className="listing-link" disabled={ai.busy} onClick={() => rewriteText(key)}>
-                      <Sparkles size={12} /> Nhờ aka viết lại
-                    </button>
-                  ) : null}
-                  onCommit={raw => commitField(key, raw)} />
+                <button key={site} type="button" className={`listing-site-chip${on ? ' is-on' : ''}`} data-site={site} aria-pressed={on}
+                  disabled={locked} onClick={() => toggleSite(site)}
+                  title={!accounts.length ? `Chưa có tài khoản ${LISTING_SITE_LABELS[site]}. Thêm ở Tài khoản, chọn loại ${LISTING_SITE_LABELS[site]}.` : undefined}>
+                  <span className="listing-site-chip-box" aria-hidden="true" />
+                  {LISTING_SITE_LABELS[site]}
+                  {!accounts.length && !member ? <span className="listing-site-chip-note">Chưa có tài khoản</span> : null}
+                </button>
               )
             })}
           </div>
-          <div className="listing-field-group">
-            <div className="listing-field-group-title">Ảnh</div>
-            <ListingPhotos photos={form.draft.photos} requirement={photoRequirement} issue={photoIssue} disabled={viewOnly}
-              onChange={photos => setForm(prev => ({ ...prev, draft: { ...prev.draft, photos } }))} />
+        </ListingStep>
+
+        <ListingStep n={2} title="Chọn tài khoản" aside={!viewOnly ? LISTING_FORM_TEXT.accountHint : undefined}>
+          {pickedSites.length ? pickedSites.map(site => {
+            const member = memberOf(site)
+            if (member && member.state !== 'editable') {
+              return (
+                <div key={site} className="listing-site-pick" data-site={site}>
+                  <div className="listing-account-row is-locked">
+                    <span className="listing-account-site">{LISTING_SITE_LABELS[site]}</span>
+                    <span className="listing-muted">{accountName(member.accountId)}: không đổi. {member.reason}</span>
+                    {member.review ? (
+                      <span className="listing-review" data-status={member.review.status}>
+                        Trên {LISTING_SITE_LABELS[site]}: {member.review.label}
+                        {member.review.reason ? ` (${member.review.reason})` : ''}
+                        {member.review.link ? (
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.open(member.review!.link!, '_blank', 'noopener')}>
+                            <ExternalLink size={14} /> Xem tin
+                          </button>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            }
+            const selected = form.accounts[site] ?? 0
+            const accountLocked = viewOnly || !!member
+            const accounts = accountsBySite[site] || []
+            const rows = accountLocked ? accounts.filter(account => account.id === selected) : accounts
+            const rowList = rows.length || !selected ? rows.map(account => ({ id: account.id, name: account.name, loginStatus: account.loginStatus }))
+              : [{ id: selected, name: accountName(selected), loginStatus: '' }]
+            return (
+              <div key={site} className="listing-site-pick" data-site={site} role="radiogroup" aria-label={`Tài khoản ${LISTING_SITE_LABELS[site]}`}>
+                {rowList.map(account => {
+                  const checked = account.id === selected
+                  const login = listingLoginText(account.loginStatus)
+                  return (
+                    <div key={account.id} className={`listing-account-row${checked ? ' is-selected' : ''}${accountLocked ? ' is-locked' : ''}`}
+                      onClick={() => { if (!accountLocked && !checked) setAccount(site, account.id) }}>
+                      <input type="radio" name={`listing-account-${site}`} value={account.id} checked={checked} disabled={accountLocked}
+                        aria-label={`${LISTING_SITE_LABELS[site]}: ${account.name}`} onChange={() => setAccount(site, account.id)} />
+                      <span className="listing-account-site">{LISTING_SITE_LABELS[site]}</span>
+                      <span className="listing-account-name">{account.name}</span>
+                      {login ? <span className="listing-account-login" data-ok={login.ok}>{login.text}</span> : <span />}
+                      {checked ? (
+                        <button type="button" className="btn btn-ghost btn-sm" title="Mở trình duyệt của tài khoản để đăng nhập trang"
+                          onClick={event => { event.stopPropagation(); openBrowser(site, account.id) }}>
+                          <ExternalLink size={14} /> Mở trình duyệt
+                        </button>
+                      ) : <span />}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          }) : <span className="listing-muted">{viewOnly ? 'Chưa chọn tài khoản.' : 'Chọn trang ở mục 1 để chọn tài khoản đăng.'}</span>}
+        </ListingStep>
+
+        <ListingStep n={3} title="Lịch chạy">
+          <div className="listing-options">
+            <label className={`listing-option${form.schedule.mode === 'now' ? ' is-selected' : ''}`}>
+              <input type="radio" checked={form.schedule.mode === 'now'} disabled={viewOnly}
+                onChange={() => setForm(prev => ({ ...prev, schedule: { ...prev.schedule, mode: 'now' } }))} />
+              <span>Đăng ngay khi lưu</span>
+            </label>
+            <label className={`listing-option${form.schedule.mode === 'at' ? ' is-selected' : ''}`}>
+              <input type="radio" checked={form.schedule.mode === 'at'} disabled={viewOnly}
+                onChange={() => setForm(prev => ({ ...prev, schedule: { ...prev.schedule, mode: 'at' } }))} />
+              <span>Hẹn giờ</span>
+              {form.schedule.mode === 'at' ? (
+                <input type="datetime-local" className="listing-input listing-input-time" value={form.schedule.at} disabled={viewOnly}
+                  onChange={event => setForm(prev => ({ ...prev, schedule: { ...prev.schedule, at: event.target.value } }))} />
+              ) : null}
+            </label>
           </div>
-        </section>
+          <span className="listing-muted">{LISTING_FORM_TEXT.scheduleNote}</span>
+        </ListingStep>
+
+        <ListingStep n={4} title="Thông tin tin đăng" badge={viewOnly ? undefined : 'aka điền, bạn sửa hoặc tự nhập được'}>
+          {!viewOnly ? (
+            <div className="listing-fill-summary">
+              <span><Sparkles size={13} /> aka điền <strong>{akaFilled}</strong> ô · <strong>{form.items.length}</strong> mục cần xác nhận · <strong>{missingCount}</strong> ô còn thiếu</span>
+              <span className="listing-muted">{LISTING_FORM_TEXT.fieldsHint}</span>
+            </div>
+          ) : null}
+          <div className="listing-field-grid">
+            {FIELD_ORDER.map(key => fieldInput(key))}
+          </div>
+          {(['title', 'description'] as const).map(key => {
+            const value = form.draft.fields[key]
+            const length = value ? String(value.value).length : 0
+            const limits = textLimits(key)
+            return fieldInput(key, {
+              wide: true,
+              counter: <span className="listing-muted">{length} ký tự{limits ? ` · ${limits}` : ''}</span>,
+              actions: !viewOnly ? (
+                <button type="button" className="listing-link" disabled={ai.busy} onClick={() => rewriteText(key)}>
+                  <Sparkles size={12} /> Nhờ aka viết lại
+                </button>
+              ) : null
+            })
+          })}
+          <ListingPhotos photos={form.draft.photos} requirement={photoRequirement} issue={photoIssue} disabled={viewOnly}
+            onChange={photos => setForm(prev => ({ ...prev, draft: { ...prev.draft, photos } }))} />
+        </ListingStep>
 
         {targets.length ? (
-          <section className="listing-section">
-            <h3 className="listing-section-title">Theo từng trang</h3>
-            {targets.map(target => specs[target.site] ? (
-              <ListingSiteCard key={target.site} site={target.site} spec={specs[target.site]!} draft={form.draft}
-                accountName={accountName(target.accountId)} overrides={form.overrides[target.site] || {}} settings={settingsOf(target.site)}
-                issues={issuesBySite[target.site] || []} disabled={viewOnly}
-                historyNote={viewOnly ? null : listingHistoryNote(target.site, history.filter(item => item.accountId === target.accountId))}
-                onOverride={(key, value) => setOverride(target.site, key, value)} onSettings={patch => setSettings(target.site, patch)} />
-            ) : null)}
-          </section>
+          <ListingStep n={5} title="Thông tin riêng theo trang" badge={viewOnly ? undefined : 'aka đổi từ mục 4, bạn sửa riêng từng trang được'}>
+            <div className="listing-site-tabs" role="tablist">
+              {targets.map(target => {
+                const count = (issuesBySite[target.site] || []).length
+                return (
+                  <button key={target.site} type="button" role="tab" aria-selected={target.site === shownSite}
+                    className={`listing-site-tab${target.site === shownSite ? ' is-active' : ''}`} onClick={() => setActiveSite(target.site)}>
+                    {LISTING_SITE_LABELS[target.site]}
+                    <span className={`listing-chip ${count ? 'is-warning' : 'is-success'}`}>{count ? `Còn ${count} mục` : 'Đủ'}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {shownTarget && specs[shownTarget.site] ? (
+              <ListingSiteCard key={shownTarget.site} site={shownTarget.site} spec={specs[shownTarget.site]!} draft={form.draft}
+                accountName={accountName(shownTarget.accountId)} overrides={form.overrides[shownTarget.site] || {}} settings={settingsOf(shownTarget.site)}
+                issues={issuesBySite[shownTarget.site] || []} disabled={viewOnly}
+                historyNote={viewOnly ? null : listingHistoryNote(shownTarget.site, history.filter(item => item.accountId === shownTarget.accountId))}
+                onOverride={(key, value) => setOverride(shownTarget.site, key, value)} onSettings={patch => setSettings(shownTarget.site, patch)} />
+            ) : null}
+          </ListingStep>
         ) : null}
       </div>
 
       <ListingAiPanel chat={form.chat} items={form.items} busy={ai.busy} stage={ai.stage} disabled={viewOnly} keepLabel={ai.keepLabel}
+        doneSites={doneSites}
         onSend={sendToAi} onAnswer={ai.answerItem} onKeep={ai.keepItem} onDismiss={ai.dismissItem} onUndo={ai.undoTurn} />
     </div>
   )
@@ -577,17 +667,25 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
   return createPortal(
     <div className="modal-overlay campaign-form-modal-overlay">
       <div className="campaign-full-modal listing-post-modal" role="dialog" aria-label={header}>
-        <div className="modal-header">
-          <span className="modal-title">{header}</span>
+        <div className="modal-header listing-post-head">
+          <div className="listing-post-head-text">
+            <span className="modal-title">{header}</span>
+            {mode === 'create' ? <span className="listing-muted">{LISTING_FORM_TEXT.subtitle}</span> : null}
+          </div>
           {draftRecord && !viewOnly ? <span className="listing-muted listing-post-draft-note">Nháp lưu lúc {formatTime(draftRecord.updatedAt)}</span> : null}
-          <button type="button" className="btn-icon" onClick={requestClose} disabled={saving} aria-label="Đóng"><X size={18} /></button>
+          {mode === 'create' && onSwitchToSource ? (
+            <ListingModeSwitch active="manual" disabled={saving} onManual={() => undefined} onSource={() => requestClose(onSwitchToSource)} />
+          ) : null}
+          <button type="button" className="btn-icon" onClick={() => requestClose()} disabled={saving} aria-label="Đóng"><X size={18} /></button>
         </div>
         {body}
         {showFooter ? (
           <div className="listing-post-footer">
             <div className="listing-post-blockers">
               {viewOnly ? null : blockers.reasons.length ? (
-                <span className="listing-field-error">{blockers.reasons[0]}{blockers.reasons.length > 1 ? ` (và ${blockers.reasons.length - 1} lý do khác)` : ''}</span>
+                <span className="listing-field-error">
+                  <CircleAlert size={13} /> Chưa lưu được: {blockers.reasons[0]}{blockers.reasons.length > 1 ? ` (và ${blockers.reasons.length - 1} lý do khác)` : ''}
+                </span>
               ) : form.reviewPending ? (
                 <span className="listing-muted">Bấm Lưu: aka kiểm các ô bạn vừa nhập trước khi lưu.</span>
               ) : (
@@ -603,13 +701,20 @@ export default function ListingPostFormModal({ campaign, startAsClone, startEdit
                   </button>
                 ) : null}
                 <button type="button" className="btn btn-primary btn-sm" disabled={saving || ai.busy || blockers.reasons.length > 0 || (editing && !dirty)} onClick={() => void save()}>
-                  {saving ? <Loader2 size={14} className="spin" /> : null} {editing ? `Lưu thay đổi (${targets.length} chiến dịch)` : `Lưu (${targets.length} chiến dịch)`}
+                  {saving ? <Loader2 size={14} className="spin" /> : null} {editing ? `Lưu thay đổi (${targets.length} chiến dịch)` : `Lưu ${targets.length} chiến dịch`}
                 </button>
               </>
             ) : null}
           </div>
         ) : null}
-        {previewOpen ? <ListingPreviewModal draft={form.draft} sites={previewSites} onClose={() => setPreviewOpen(false)} /> : null}
+        {previewOpen ? (
+          <ListingPreviewModal draft={form.draft} sites={previewSites} schedule={form.schedule} onClose={() => setPreviewOpen(false)} />
+        ) : null}
+        {scopeAsk ? (
+          <ListingEditScopeModal group={scopeAsk} accountName={accountName}
+            onPick={scope => { const group = scopeAsk; setScopeAsk(null); enterEdit(scope, group) }}
+            onClose={() => setScopeAsk(null)} />
+        ) : null}
       </div>
     </div>,
     document.body

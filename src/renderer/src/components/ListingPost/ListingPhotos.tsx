@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, ImagePlus, Image as ImageIcon, X } from 'lucide-react'
 import MediaLibraryModal from '../Media/MediaLibraryModal'
@@ -20,6 +20,16 @@ interface Props {
 
 export function ListingPhotos({ photos, requirement, issue, disabled, onChange }: Props) {
   const [libraryOpen, setLibraryOpen] = useState(false)
+  // Kéo ảnh để đổi thứ tự (ảnh đầu là ảnh bìa); nút mũi tên vẫn dùng được.
+  const dragFrom = useRef<number | null>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
+  const moveTo = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= photos.length || to >= photos.length) return
+    const next = [...photos]
+    const [item] = next.splice(from, 1)
+    next.splice(to, 0, item)
+    onChange(next)
+  }
   const move = (index: number, delta: number) => {
     const next = [...photos]
     const target = index + delta
@@ -44,12 +54,20 @@ export function ListingPhotos({ photos, requirement, issue, disabled, onChange }
   return (
     <div className={`listing-photos${issue ? ' has-error' : ''}`}>
       <div className="listing-photos-head">
-        <span className="listing-muted">{requirement || 'Ảnh đầu tiên là ảnh bìa.'}</span>
-        <span className="listing-muted">{photos.length} ảnh</span>
+        <span className="listing-photos-title">
+          Ảnh đăng ({photos.length})<span className="listing-muted"> · ảnh 1 làm ảnh bìa{!disabled && photos.length > 1 ? ' · kéo để đổi thứ tự' : ''}</span>
+        </span>
+        {requirement ? <span className="listing-muted">{requirement}</span> : null}
       </div>
       <div className="listing-photos-grid">
         {photos.map((photo, index) => (
-          <div key={photo.id} className="listing-photo" title={photo.name}>
+          <div key={photo.id} className={`listing-photo${dropAt === index ? ' is-drop' : ''}`} title={photo.name}
+            draggable={!disabled}
+            onDragStart={event => { dragFrom.current = index; event.dataTransfer.effectAllowed = 'move' }}
+            onDragOver={event => { if (dragFrom.current === null) return; event.preventDefault(); if (dropAt !== index) setDropAt(index) }}
+            onDragLeave={() => { if (dropAt === index) setDropAt(null) }}
+            onDrop={event => { event.preventDefault(); if (dragFrom.current !== null) moveTo(dragFrom.current, index); dragFrom.current = null; setDropAt(null) }}
+            onDragEnd={() => { dragFrom.current = null; setDropAt(null) }}>
             {photo.cloudUrl ? <img src={photo.cloudUrl} alt="" loading="lazy" /> : <div className="listing-photo-empty"><ImageIcon size={20} /></div>}
             {index === 0 ? <span className="listing-photo-badge">Ảnh bìa</span> : null}
             {photo.source.kind === 'ai' ? <span className="listing-photo-source">aka · {photo.source.ref}</span> : null}
