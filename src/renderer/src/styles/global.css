@@ -7463,6 +7463,29 @@ body:not(.theme-light) .media-library-footer-actions > i {
   flex-direction: column;
   gap: 5px;
   min-width: 0;
+  /* Cửa sổ thấp: chỉ danh sách mục lăn, đầu menu và nút tài khoản ở chân luôn hiện. Lề âm + padding giữ
+     bề rộng mục như cũ và chừa sẵn chỗ thanh cuộn 4px trong padding của menu (mục không xô khi thanh hiện). */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin: -2px -6px -2px -2px;
+  padding: 2px 2px 2px 2px;
+  scrollbar-gutter: stable;
+}
+
+.app-sidebar-nav::-webkit-scrollbar {
+  width: 4px;
+}
+
+/* Mục giữ cao 40px; thiếu chỗ thì danh sách lăn chứ không ép mục thấp lại. */
+.app-sidebar-nav > * {
+  flex-shrink: 0;
+}
+
+.app-sidebar-header,
+.app-sidebar > .nc-bell {
+  flex-shrink: 0;
 }
 
 .app-sidebar-nav-item,
@@ -7562,10 +7585,11 @@ body:not(.theme-light) .media-library-footer-actions > i {
   position: relative;
 }
 
+/* Danh sách mục lăn được (overflow) nên ô phải là fixed để không bị cắt; TopBar đặt toạ độ khi rê chuột / chọn. */
 .app-sidebar-nav-tooltip {
-  position: absolute;
-  left: calc(100% + 10px);
-  top: -8px;
+  position: fixed;
+  left: var(--app-sidebar-tip-left, 0px);
+  top: var(--app-sidebar-tip-top, 0px);
   z-index: 2400;
   width: 248px;
   box-sizing: border-box;
@@ -7680,6 +7704,7 @@ body:not(.theme-light) .media-library-footer-actions > i {
 
 .app-sidebar-footer {
   position: relative;
+  flex-shrink: 0;
   margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--border-default);
