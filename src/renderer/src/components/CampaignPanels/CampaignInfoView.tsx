@@ -21,6 +21,7 @@ import { campaignRepeatIntervalLabel, readCampaignRepeat } from '../../../../sha
 import { normalizeAdvancedContentItems } from '../../../../shared/advancedContent'
 import { CAMPAIGN_PARALLEL_RUN_SHORT_LABEL, canShowCampaignParallelRun } from '../../../../shared/campaignParallelRun'
 import { NEXT_DAY_START_INFO_LABEL, campaignUsesNextDayStart, nextDayStartTimeFromSettings } from '../../../../shared/campaignNextDayStart'
+import { formatGroupSearchPostYearLabel, parseGroupSearchKeywords } from '../../../../shared/groupSearchKeywords'
 import { useAuthStore } from '../../stores/authStore'
 
 interface CampaignInfoViewProps {
@@ -717,8 +718,12 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'Chế độ theo đuổi mục tiêu', value: onOff(extra.findDataGoalModeEnabled), hidden: !extra.findDataGoalModeEnabled },
     { label: 'Ưu tiên mục tiêu', value: extra.findDataGoalPriority ? FIND_DATA_GOAL_PRIORITY_LABELS[extra.findDataGoalPriority] : '-', hidden: !extra.findDataGoalModeEnabled },
     { label: 'Số lượng mục tiêu/ngày', value: extra.findDataGoalDailyLimit ?? 30, hidden: !extra.findDataGoalModeEnabled },
-    { label: 'Sort bài post', value: POST_SORT_LABELS[extra.sortTypePost || 'most_relevant'], hidden: !extra.isFindInPost && !extra.isFindNewInteractors },
-    { label: 'Số post tối đa / group', value: extra.countPostFindData ?? '-', hidden: !extra.isFindInPost && !extra.isFindNewInteractors },
+    { label: 'Tìm trong group theo từ khóa', value: 'Bật', hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
+    { label: 'Từ khóa tìm trong group', value: formatActionCodeChips(parseGroupSearchKeywords(extra.groupSearchKeywords)), fullWidth: true, hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
+    { label: 'Mới đây nhất (tìm trong group)', value: onOff(extra.groupSearchRecentOnly), hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
+    { label: 'Ngày đăng (tìm trong group)', value: formatGroupSearchPostYearLabel(extra.groupSearchPostYear), hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
+    { label: 'Sort bài post', value: POST_SORT_LABELS[extra.sortTypePost || 'most_relevant'], hidden: (!extra.isFindInPost && !extra.isFindNewInteractors) || (actionId === 'facebook_find_data_group' && Boolean(extra.isFindInGroupByKeywords)) },
+    { label: actionId === 'facebook_find_data_group' && extra.isFindInGroupByKeywords ? 'Số post tối đa / từ khóa trong group' : 'Số post tối đa / group', value: extra.countPostFindData ?? '-', hidden: !extra.isFindInPost && !extra.isFindInComment && !extra.isFindPostLink && !extra.isFindNewInteractors },
     { label: 'Sort comment', value: COMMENT_SORT_LABELS[extra.sortTypeComment || 'most_relevant'], hidden: !extra.isFindInComment && !extra.isFindNewInteractors },
     { label: 'Số comment tối đa / post', value: extra.countCommentFindData ?? '-', hidden: !extra.isFindInComment && !extra.isFindNewInteractors },
     { label: 'Số thành viên group tối đa', value: extra.countGroupMemberFindData ?? '-', hidden: !extra.isFindInGroupMembers },

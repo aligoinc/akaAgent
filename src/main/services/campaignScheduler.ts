@@ -55,6 +55,7 @@ import { AccountActionLimitStatus, ActionLimitConfig, AkaBizIntegrationInfo, Aut
 import { formatCampaignLogMessage } from '../../shared/campaignLogFormat'
 import { readFacebookSearchGroupCardFields, type FacebookSearchGroupCardFields } from '../../shared/facebookSearchGroupCard'
 import { formatFacebookGroupAdminsLine, readFacebookGroupAdminFields, type FacebookGroupAdminFields } from '../../shared/facebookGroupAdmins'
+import { normalizeGroupSearchPostYear, parseGroupSearchKeywords } from '../../shared/groupSearchKeywords'
 import { buildFindDataGroupAdminRows } from '../../shared/findDataGroupAdminRows'
 import { normalizeVietnamMobilePhone as normalizeSharedVietnamMobilePhone } from '../../shared/phone'
 import {
@@ -763,6 +764,7 @@ interface FindDataUidProfile {
   name: string
   url: string
   source: string
+  searchKeyword?: string
 }
 
 interface FindDataPhoneProfile {
@@ -771,6 +773,14 @@ interface FindDataPhoneProfile {
   uid: string
   url: string
   source: string
+  searchKeyword?: string
+}
+
+interface FindDataValueKeywords {
+  phone?: Record<string, string[]>
+  uid?: Record<string, string[]>
+  zalo?: Record<string, string[]>
+  postLink?: Record<string, string[]>
 }
 
 interface FindDataFacebookGroup extends FacebookSearchGroupCardFields, FacebookGroupAdminFields {
@@ -13158,6 +13168,22 @@ export class CampaignScheduler {
       isFindInPost: extra.isFindInPost ?? false,
       sortTypePost: extra.sortTypePost ?? 'most_relevant',
       countPostFindData: extra.countPostFindData ?? 10,
+      ...(() => {
+        const keywordList = (
+          campaign.actionId === FIND_DATA_GROUP_ACTION_ID &&
+          extra.isFindInGroupByKeywords === true &&
+          extra.isFindNewInteractors !== true &&
+          (extra.isFindInPost === true || extra.isFindInComment === true || extra.isFindPostLink === true)
+        ) ? parseGroupSearchKeywords(extra.groupSearchKeywords) : []
+        const enabled = keywordList.length > 0
+        return {
+          isFindInGroupByKeywords: enabled,
+          groupSearchKeywords: enabled ? keywordList.join(', ') : '',
+          groupSearchKeywordList: keywordList,
+          groupSearchRecentOnly: enabled ? (extra.groupSearchRecentOnly === true) : false,
+          groupSearchPostYear: enabled ? normalizeGroupSearchPostYear(extra.groupSearchPostYear) : 'all'
+        }
+      })(),
       isFindInComment: extra.isFindInComment ?? false,
       sortTypeComment: extra.sortTypeComment ?? 'most_relevant',
       countCommentFindData: extra.countCommentFindData ?? 30,
@@ -14136,6 +14162,8 @@ export class CampaignScheduler {
         facebookGroups?: unknown[]
         uidProfiles?: unknown[]
         phoneProfiles?: unknown[]
+        valueKeywords?: unknown
+        groupSearchKeywords?: unknown
         sourceCounts?: unknown
         message?: string
         groupUrl?: string
@@ -14180,6 +14208,15 @@ export class CampaignScheduler {
       const facebookGroups = this.filterNewFacebookGroups(rawFacebookGroups, previousInputValues.facebookGroups)
       const uidProfiles = this.filterUidProfilesByUids(rawUidProfiles, uids)
       const phoneProfiles = this.filterPhoneProfilesByPhones(rawPhoneProfiles, phones)
+      const valueKeywords = this.normalizeFoundValueKeywords(out.valueKeywords, {
+        phones,
+        uids,
+        linkGroupZalos,
+        postLinks
+      })
+      const groupSearchKeywords = Array.isArray(out.groupSearchKeywords)
+        ? Array.from(new Set(out.groupSearchKeywords.map(k => String(k || '').trim()).filter(Boolean)))
+        : []
       const groupMemberNameByUid = new Map<string, string>()
       for (const member of groupMembers) {
         const key = this.normalizeUidForCompare(member.uid)
@@ -14296,6 +14333,8 @@ export class CampaignScheduler {
             facebookGroups,
             uidProfiles,
             phoneProfiles,
+            ...(valueKeywords ? { valueKeywords } : {}),
+            ...(groupSearchKeywords.length > 0 ? { groupSearchKeywords } : {}),
             counts: filteredCounts,
             rawCounts,
             duplicateCounts,
@@ -15664,15 +15703,17 @@ export class CampaignScheduler {
     const map = new Map<string, FindDataUidProfile>()
     for (const rawProfile of rawProfiles) {
       if (!rawProfile || typeof rawProfile !== 'object') continue
-      const profile = rawProfile as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown }
+      const profile = rawProfile as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
       const uid = String(profile.uid || '').trim()
       const key = this.normalizeUidForCompare(uid)
       if (!uid || !key) continue
+      const searchKeyword = String(profile.searchKeyword || '').trim()
       const nextProfile: FindDataUidProfile = {
         uid,
         name: String(profile.name || '').trim(),
         url: String(profile.url || '').trim(),
-        source: String(profile.source || '').trim()
+        source: String(profile.source || '').trim(),
+        ...(searchKeyword ? { searchKeyword } : {})
       }
       const current = map.get(key)
       map.set(key, current ? this.mergeFindDataUidProfile(current, nextProfile) : nextProfile)
@@ -15685,16 +15726,18 @@ export class CampaignScheduler {
     const map = new Map<string, FindDataPhoneProfile>()
     for (const rawProfile of rawProfiles) {
       if (!rawProfile || typeof rawProfile !== 'object') continue
-      const profile = rawProfile as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown }
+      const profile = rawProfile as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
       const phone = String(profile.phone || '').trim()
       const key = this.normalizeExternalValueForCompare(phone)
       if (!phone || !key) continue
+      const searchKeyword = String(profile.searchKeyword || '').trim()
       const nextProfile: FindDataPhoneProfile = {
         phone,
         name: String(profile.name || '').trim(),
         uid: String(profile.uid || '').trim(),
         url: String(profile.url || '').trim(),
-        source: String(profile.source || '').trim()
+        source: String(profile.source || '').trim(),
+        ...(searchKeyword ? { searchKeyword } : {})
       }
       const current = map.get(key)
       map.set(key, current ? this.mergeFindDataPhoneProfile(current, nextProfile) : nextProfile)
@@ -15703,21 +15746,67 @@ export class CampaignScheduler {
   }
 
   private mergeFindDataUidProfile(current: FindDataUidProfile, next: FindDataUidProfile): FindDataUidProfile {
+    const searchKeyword = current.searchKeyword || next.searchKeyword
     return {
       uid: current.uid || next.uid,
       name: current.name || next.name,
       url: current.url || next.url,
-      source: current.source || next.source
+      source: current.source || next.source,
+      ...(searchKeyword ? { searchKeyword } : {})
     }
   }
 
   private mergeFindDataPhoneProfile(current: FindDataPhoneProfile, next: FindDataPhoneProfile): FindDataPhoneProfile {
+    const searchKeyword = current.searchKeyword || next.searchKeyword
     return {
       phone: current.phone || next.phone,
       name: current.name || next.name,
       uid: current.uid || next.uid,
       url: current.url || next.url,
-      source: current.source || next.source
+      source: current.source || next.source,
+      ...(searchKeyword ? { searchKeyword } : {})
+    }
+  }
+
+  private normalizeFoundValueKeywords(
+    rawValueKeywords: unknown,
+    allowed: { phones: string[]; uids: string[]; linkGroupZalos: string[]; postLinks: string[] }
+  ): FindDataValueKeywords | undefined {
+    if (!rawValueKeywords || typeof rawValueKeywords !== 'object' || Array.isArray(rawValueKeywords)) return undefined
+    const source = rawValueKeywords as Record<string, unknown>
+    const toKeywordList = (value: unknown): string[] => {
+      if (typeof value === 'string') return value.trim() ? [value.trim()] : []
+      if (!Array.isArray(value)) return []
+      return Array.from(new Set(value.map(v => String(v || '').trim()).filter(Boolean)))
+    }
+    const buildSection = (
+      rawSection: unknown,
+      allowedValues: string[],
+      normalizeKey: (value: string) => string
+    ): Record<string, string[]> | undefined => {
+      if (!rawSection || typeof rawSection !== 'object' || Array.isArray(rawSection)) return undefined
+      const allowedKeys = new Set(allowedValues.map(normalizeKey).filter(Boolean))
+      if (allowedKeys.size === 0) return undefined
+      const out: Record<string, string[]> = {}
+      for (const [rawKey, rawKw] of Object.entries(rawSection as Record<string, unknown>)) {
+        const key = normalizeKey(rawKey)
+        if (!key || !allowedKeys.has(key)) continue
+        const keywords = toKeywordList(rawKw)
+        if (keywords.length === 0) continue
+        out[key] = Array.from(new Set([...(out[key] || []), ...keywords]))
+      }
+      return Object.keys(out).length > 0 ? out : undefined
+    }
+    const phone = buildSection(source.phone, allowed.phones, v => v.replace(/[\s.\-()+]/g, '').toLowerCase())
+    const uid = buildSection(source.uid, allowed.uids, v => this.normalizeUidForCompare(v))
+    const zalo = buildSection(source.zalo, allowed.linkGroupZalos, v => this.normalizeExternalValueForCompare(v))
+    const postLink = buildSection(source.postLink, allowed.postLinks, v => this.cleanPostLinkForStorage(v).replace(/\/+$/g, '').toLowerCase())
+    if (!phone && !uid && !zalo && !postLink) return undefined
+    return {
+      ...(phone ? { phone } : {}),
+      ...(uid ? { uid } : {}),
+      ...(zalo ? { zalo } : {}),
+      ...(postLink ? { postLink } : {})
     }
   }
 

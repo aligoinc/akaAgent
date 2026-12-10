@@ -199,6 +199,13 @@ interface CampaignActionMenuAnchorRect {
   bottom: number
 }
 
+interface FoundValueKeywords {
+  phone: Map<string, string[]>
+  uid: Map<string, string[]>
+  zalo: Map<string, string[]>
+  postLink: Map<string, string[]>
+}
+
 interface FoundDataPayload {
   phones: string[]
   linkGroupZalos: string[]
@@ -208,6 +215,7 @@ interface FoundDataPayload {
   facebookGroups: FoundFacebookGroup[]
   uidProfiles: FoundUidProfile[]
   phoneProfiles: FoundPhoneProfile[]
+  valueKeywords: FoundValueKeywords
   groupUrl: string
   total: number
 }
@@ -223,6 +231,7 @@ interface FoundUidProfile {
   name: string
   url: string
   source: string
+  searchKeyword?: string
 }
 
 interface FoundPhoneProfile {
@@ -231,6 +240,7 @@ interface FoundPhoneProfile {
   uid: string
   url: string
   source: string
+  searchKeyword?: string
 }
 
 interface FoundDataItem {
@@ -244,6 +254,8 @@ interface FoundDataItem {
   profileUrl?: string
   /** Nơi tìm ra SĐT/UID: post | comment | new_interactor | group_member. */
   source?: string
+  /** Danh sách từ khóa tìm trong group đã tìm ra data này (nếu bật tìm kiếm theo từ khóa trong group). */
+  searchKeywords?: string[]
   groupUrl: string
   createdAt?: string
   accountId?: number
@@ -813,15 +825,17 @@ const toUidProfileList = (value: unknown): FoundUidProfile[] => {
   const profiles: FoundUidProfile[] = []
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
-    const profile = item as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown }
+    const profile = item as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
     const uid = String(profile.uid || '').trim()
     if (!uid || seen.has(uid)) continue
     seen.add(uid)
+    const searchKeyword = String(profile.searchKeyword || '').trim()
     profiles.push({
       uid,
       name: String(profile.name || '').trim(),
       url: String(profile.url || '').trim(),
-      source: String(profile.source || '').trim()
+      source: String(profile.source || '').trim(),
+      ...(searchKeyword ? { searchKeyword } : {})
     })
   }
   return profiles
@@ -833,20 +847,49 @@ const toPhoneProfileList = (value: unknown): FoundPhoneProfile[] => {
   const profiles: FoundPhoneProfile[] = []
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
-    const profile = item as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown }
+    const profile = item as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
     const phone = String(profile.phone || '').trim()
     const key = phone.toLowerCase()
     if (!phone || seen.has(key)) continue
     seen.add(key)
+    const searchKeyword = String(profile.searchKeyword || '').trim()
     profiles.push({
       phone,
       name: String(profile.name || '').trim(),
       uid: String(profile.uid || '').trim(),
       url: String(profile.url || '').trim(),
-      source: String(profile.source || '').trim()
+      source: String(profile.source || '').trim(),
+      ...(searchKeyword ? { searchKeyword } : {})
     })
   }
   return profiles
+}
+
+const toValueKeywordMap = (raw: unknown, normalizeKey: (key: string) => string): Map<string, string[]> => {
+  const out = new Map<string, string[]>()
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [rawKey, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    const key = normalizeKey(rawKey)
+    if (!key) continue
+    const list = typeof rawVal === 'string'
+      ? (rawVal.trim() ? [rawVal.trim()] : [])
+      : Array.isArray(rawVal)
+        ? rawVal.map(v => String(v || '').trim()).filter(Boolean)
+        : []
+    if (list.length === 0) continue
+    out.set(key, Array.from(new Set([...(out.get(key) || []), ...list])))
+  }
+  return out
+}
+
+const toFoundValueKeywords = (raw: unknown): FoundValueKeywords => {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
+  return {
+    phone: toValueKeywordMap(obj.phone, v => v.replace(/[\s.\-()+]/g, '').toLowerCase()),
+    uid: toValueKeywordMap(obj.uid, v => v.trim().toLowerCase()),
+    zalo: toValueKeywordMap(obj.zalo, v => v.trim().toLowerCase()),
+    postLink: toValueKeywordMap(obj.postLink, v => v.trim().replace(/\/+$/g, '').toLowerCase())
+  }
 }
 
 const getFindDataPayload = (detail: CampaignDetail): FoundDataPayload => {
@@ -859,6 +902,7 @@ const getFindDataPayload = (detail: CampaignDetail): FoundDataPayload => {
   const facebookGroups = toFacebookGroupList(data.facebookGroups)
   const uidProfiles = toUidProfileList(data.uidProfiles)
   const phoneProfiles = toPhoneProfileList(data.phoneProfiles)
+  const valueKeywords = toFoundValueKeywords(data.valueKeywords)
   const groupUrl = typeof data.groupUrl === 'string' ? data.groupUrl : ''
   return {
     phones,
@@ -869,6 +913,7 @@ const getFindDataPayload = (detail: CampaignDetail): FoundDataPayload => {
     facebookGroups,
     uidProfiles,
     phoneProfiles,
+    valueKeywords,
     groupUrl,
     total: phones.length + linkGroupZalos.length + uids.length + postLinks.length + groupMembers.length + facebookGroups.length
   }
@@ -3698,6 +3743,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       const memberUidSet = new Set(payload.groupMembers.map(member => member.uid))
       const uidProfileByUid = new Map(payload.uidProfiles.map(profile => [profile.uid, profile]))
       const phoneProfileByPhone = new Map(payload.phoneProfiles.map(profile => [profile.phone.toLowerCase(), profile]))
+      const mergeKeywords = (list: string[] | undefined, fallback?: string): string[] | undefined => {
+        const merged = Array.from(new Set([...(list || []), ...(fallback ? [fallback] : [])].map(v => v.trim()).filter(Boolean)))
+        return merged.length > 0 ? merged : undefined
+      }
       const uidItems: FoundDataItem[] = [
         ...[...payload.groupMembers]
           .sort((a, b) => Number(!a.name) - Number(!b.name))
@@ -3725,6 +3774,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               name: memberByUid.get(value)?.name || profile?.name || '',
               profileUrl: profile?.url || '',
               source: profile?.source || '',
+              searchKeywords: mergeKeywords(payload.valueKeywords.uid.get(value.trim().toLowerCase()), profile?.searchKeyword),
               groupUrl,
               createdAt,
               accountId
@@ -3742,6 +3792,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             name: profile?.name || '',
             profileUrl: profile?.url || '',
             source: profile?.source || '',
+            searchKeywords: mergeKeywords(payload.valueKeywords.phone.get(value.replace(/[\s.\-()+]/g, '').toLowerCase()), profile?.searchKeyword),
             groupUrl,
             createdAt,
             accountId
@@ -3752,6 +3803,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           kind: 'zalo' as const,
           label: getFoundDataKindLabel('zalo'),
           value,
+          searchKeywords: mergeKeywords(payload.valueKeywords.zalo.get(value.trim().toLowerCase())),
           groupUrl,
           createdAt,
           accountId
@@ -3762,6 +3814,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           kind: 'postLink' as const,
           label: getFoundDataKindLabel('postLink'),
           value,
+          searchKeywords: mergeKeywords(payload.valueKeywords.postLink.get(value.trim().replace(/\/+$/g, '').toLowerCase())),
           groupUrl,
           createdAt,
           accountId
@@ -3821,13 +3874,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     return { item, name: item.name || group.name || '', group: describeFacebookGroup(group) }
   }), [foundDataItems, foundGroupCards])
   const {
-    showGroupColumns: foundDataShowsGroupColumns, showAdminColumn: foundDataShowsAdminColumn, showProfileColumns: foundDataShowsProfileColumns
+    showGroupColumns: foundDataShowsGroupColumns,
+    showAdminColumn: foundDataShowsAdminColumn,
+    showProfileColumns: foundDataShowsProfileColumns,
+    showSearchKeywordColumn: foundDataShowsSearchKeywordColumn
   } = useMemo(() => ({
     showGroupColumns: foundDataItems.some(item => item.kind === 'facebookGroup'),
     // Chỉ có cột khi có group đã quét quản trị viên (chiến dịch bật "Lấy thông tin quản trị viên của group").
     showAdminColumn: foundDataItems.some(item => item.kind === 'facebookGroup' && Boolean(item.facebookGroup?.adminScan)),
     showProfileColumns: foundDataItems.some(item =>
-      (item.kind === 'phone' || item.kind === 'uid') && Boolean(item.profileUrl || item.source))
+      (item.kind === 'phone' || item.kind === 'uid') && Boolean(item.profileUrl || item.source)),
+    showSearchKeywordColumn: foundDataItems.some(item => (item.searchKeywords?.length ?? 0) > 0)
   }), [foundDataItems])
   // Các dòng bảng ghi nhớ theo dữ liệu: khung chi tiết vẽ lại nhiều lần khi chiến dịch chạy, bảng có thể hàng nghìn dòng.
   const foundDataTableRows = useMemo(() => detailTab !== 'foundData' ? [] : foundDataRows.map(({ item, name, group }) => {
@@ -3874,12 +3931,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         ) : <td colSpan={2} />)}
         <td className="find-data-nowrap-cell" title={accountName}>{accountName}</td>
         <td className="find-data-group-cell" title={item.groupUrl}>{item.groupUrl}</td>
+        {foundDataShowsSearchKeywordColumn && (
+          <td className="find-data-nowrap-cell" title={(item.searchKeywords || []).join(', ') || '-'}>
+            {foundDataText((item.searchKeywords || []).join(', '))}
+          </td>
+        )}
         <td title={createdAtLabel} style={{ whiteSpace: 'nowrap' }}>
           {createdAtLabel}
         </td>
       </tr>
     )
-  }), [detailTab, foundDataRows, foundDataShowsGroupColumns, foundDataShowsAdminColumn, foundDataShowsProfileColumns, foundDataAccountNameById])
+  }), [detailTab, foundDataRows, foundDataShowsGroupColumns, foundDataShowsAdminColumn, foundDataShowsProfileColumns, foundDataShowsSearchKeywordColumn, foundDataAccountNameById])
 
   // Cách xem "Danh sách quản trị viên": chỉ chiến dịch tìm bằng search có lấy quản trị viên (cài đặt bật, hoặc kết quả đã có quản trị viên).
   const foundDataAdminViewAvailable = isSelectedFindDataSearchCampaign && (
@@ -3896,7 +3958,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       value: item.value,
       name: item.name,
       facebookGroup,
-      keywords: item.kind === 'facebookGroup' && item.groupUrl && item.groupUrl !== '-' ? [item.groupUrl] : [],
+      keywords: item.kind === 'facebookGroup' && item.groupUrl && item.groupUrl !== '-'
+        ? [item.groupUrl]
+        : (item.searchKeywords || []),
       accountNames: accountName ? [accountName] : [],
       foundAt: item.createdAt
     }
@@ -8202,7 +8266,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   ) : (
                     <div className="find-data-result-table-wrap">
                     <table
-                      className={`campaign-grid find-data-result-grid${foundDataShowsGroupColumns || foundDataShowsProfileColumns ? ' find-data-result-grid-wide' : ''}`}
+                      className={`campaign-grid find-data-result-grid${foundDataShowsGroupColumns || foundDataShowsProfileColumns || foundDataShowsSearchKeywordColumn ? ' find-data-result-grid-wide' : ''}`}
                       style={{ fontSize: 12 }}
                     >
                       <thead>
@@ -8232,6 +8296,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                           )}
                           <th>Tài khoản</th>
                           <th>{isSelectedFindDataSearchCampaign ? 'Từ khóa' : 'Group'}</th>
+                          {foundDataShowsSearchKeywordColumn && <th title="Từ khóa tìm kiếm trong group đã ra data này">Từ khóa tìm</th>}
                           <th>Thời gian</th>
                         </tr>
                       </thead>

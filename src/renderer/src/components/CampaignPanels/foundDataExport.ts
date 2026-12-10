@@ -298,16 +298,22 @@ export const buildFoundDataWorkbook = (
   const workbook = utils.book_new()
 
   if (templateItems.length > 0 || groups.length === 0) {
+    // Chỉ thêm cột "Từ khóa tìm" khi có data (SĐT/UID/Zalo/Link bài) tìm được bằng từ khóa trong group; file cũ giữ nguyên đúng mẫu 9 cột.
+    const hasSearchKeywords = templateItems.some(item => item.kind !== 'facebookGroup' && (item.keywords?.length ?? 0) > 0)
     const sheet = utils.aoa_to_sheet([
-      TEMPLATE_HEADERS,
+      hasSearchKeywords ? [...TEMPLATE_HEADERS, 'Từ khóa tìm'] : TEMPLATE_HEADERS,
       ...templateItems.map(item => [
         item.name || '',
         item.kind === 'phone' ? '' : item.value,
         item.kind === 'phone' ? item.value : '',
-        '', '', '', '', '', ''
+        '', '', '', '', '', '',
+        ...(hasSearchKeywords ? [(item.keywords || []).join(', ')] : [])
       ])
     ])
-    sheet['!cols'] = [24, 48, 18, 28, 14, 14, 14, 14, 14].map(wch => ({ wch }))
+    sheet['!cols'] = (hasSearchKeywords
+      ? [24, 48, 18, 28, 14, 14, 14, 14, 14, 28]
+      : [24, 48, 18, 28, 14, 14, 14, 14, 14]
+    ).map(wch => ({ wch }))
     utils.book_append_sheet(workbook, sheet, 'Sheet1')
   }
 
