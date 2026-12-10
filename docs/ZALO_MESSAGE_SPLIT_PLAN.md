@@ -2,7 +2,7 @@
 
 10/12/2026. Anh yêu cầu "Thêm tính năng gửi nhiều lượt tương ứng với 1 tin nhắn zalo … tối đa 3 lượt, lấy dấu chấm làm phân tách", đồng ý cách hiểu và các đề xuất của em, rồi "Lên phương án".
 
-**Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên production.** Bốn câu chờ anh chốt ở mục 10.
+**Tình trạng: chỉ có phương án, chưa code, chưa đổi gì trên production.** Anh đồng ý cả 4 đề xuất ở mục 10 (10/12/2026, "Đông ý đề xuất") và yêu cầu bản thiết kế giao diện: https://claude.ai/artifact/37txdehHzEoP1VQLQ9p8oA
 
 ## 1. Tính năng (đã chốt)
 
@@ -154,7 +154,7 @@ Thứ tự:
 4. Thử thật với `admin_akabiz`, xem số đo.
 5. Mở `all`. iOS theo bản phát hành kế tiếp.
 
-## 10. Câu chờ anh chốt
+## 10. Đã chốt (10/12/2026, anh đồng ý đề xuất)
 
 1. **Câu cho khách**: nhãn ô "Mỗi tin gửi thành nhiều lượt, tối đa 3 lượt" (lời anh); dòng gợi ý dưới ô: "Nội dung được tách theo dấu chấm và gửi lần lượt thành tối đa 3 tin."; câu giao một phần: "Người nhận mới nhận được 1/3 lượt tin."
 2. **Tin có từ 2 ảnh**: giữ "chữ 1 → chữ 2 → album → chữ 3" (đúng ý ảnh đi cùng lượt cuối, đề xuất), hay gửi hết chữ rồi mới gửi album?
