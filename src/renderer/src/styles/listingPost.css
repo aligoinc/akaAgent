@@ -379,6 +379,8 @@
   grid-template-areas: 'label actions' 'value value';
   gap: 4px 8px;
   align-items: center;
+  /* Ô thấp nằm cùng hàng với ô cao (tiêu đề cạnh nội dung): giữ nhãn và giá trị ở trên, không giãn đều. */
+  align-content: start;
   padding: 8px 10px;
   border: 1px solid var(--border-default);
   border-radius: 8px;
