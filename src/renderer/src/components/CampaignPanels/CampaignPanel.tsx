@@ -28,6 +28,16 @@ import ListingSourceFormModal from '../ListingPost/ListingSourceFormModal'
 import { ListingEntryMenu } from '../ListingPost/ListingEntryMenu'
 import { isListingSourceCampaignSettings } from '../../../../shared/listingSource'
 import { isListingPostAction } from '../../../../shared/listingPost'
+import {
+  FIND_DATA_SOURCE_COLUMN_LABEL,
+  FIND_DATA_SOURCES_LOOKUP_MAX,
+  findDataValueLookupKey,
+  normalizeFacebookProfileUrl,
+  type FindDataValueKind,
+  type FindDataValueSourceSummary
+} from '../../../../shared/findDataSources'
+import type { FindDataSourcesDetailData, FindDataSourcesValuesData } from '../../../../shared/findDataSourcesDesktop'
+import { FindDataSourceCell, FindDataSourcesPanel } from '../FindDataSources/FindDataSourcesPanel'
 import { useUiStore } from '../../stores/uiStore'
 import {
   CAMPAIGN_STATUSES,
@@ -259,6 +269,48 @@ interface FoundDataItem {
   groupUrl: string
   createdAt?: string
   accountId?: number
+}
+
+// Loại data của tab Data tìm được → loại giá trị của bảng nguồn V755.
+const FOUND_DATA_SOURCE_VALUE_KIND: Record<FoundDataKind, FindDataValueKind> = {
+  phone: 'phone', uid: 'uid', zalo: 'zalo_group', postLink: 'post_link', facebookGroup: 'facebook_group'
+}
+
+const uniqueFoundDataSourceValues = (items: ReadonlyArray<{ kind: FoundDataKind; value: string }>): Array<{ kind: FindDataValueKind; value: string }> => {
+  const seen = new Set<string>()
+  const out: Array<{ kind: FindDataValueKind; value: string }> = []
+  for (const item of items) {
+    const kind = FOUND_DATA_SOURCE_VALUE_KIND[item.kind]
+    const value = item.value.trim()
+    const key = findDataValueLookupKey(kind, value)
+    if (!kind || !value || seen.has(key)) continue
+    seen.add(key)
+    out.push({ kind, value })
+  }
+  return out
+}
+
+/** Đọc nguồn của các data (1.000 data mỗi lời gọi). null = DB chưa có V755 hoặc đọc lỗi (giao diện bỏ qua cột nguồn). */
+const loadFoundDataValueSources = async (
+  campaignId: number,
+  values: Array<{ kind: FindDataValueKind; value: string }>,
+  includeContent: boolean
+): Promise<Map<string, FindDataValueSourceSummary> | null> => {
+  const call = window.electronAPI?.findDataSourcesCall
+  if (!call) return null
+  const byKey = new Map<string, FindDataValueSourceSummary>()
+  try {
+    for (let offset = 0; offset < values.length; offset += FIND_DATA_SOURCES_LOOKUP_MAX) {
+      const result = await call<FindDataSourcesValuesData>({
+        action: 'campaign_values', campaignId, values: values.slice(offset, offset + FIND_DATA_SOURCES_LOOKUP_MAX), includeContent
+      })
+      if (!result.ok || !result.data) return null
+      for (const item of result.data.items) byKey.set(findDataValueLookupKey(item.kind, item.value), item)
+    }
+  } catch {
+    return null
+  }
+  return byKey
 }
 
 interface FoundDataRow {
@@ -813,7 +865,7 @@ const toGroupMemberList = (value: unknown): FoundGroupMember[] => {
     members.push({
       uid,
       name: String(member.name || '').trim(),
-      url: String(member.url || '').trim()
+      url: normalizeFacebookProfileUrl(member.url, uid)
     })
   }
   return members
@@ -833,7 +885,7 @@ const toUidProfileList = (value: unknown): FoundUidProfile[] => {
     profiles.push({
       uid,
       name: String(profile.name || '').trim(),
-      url: String(profile.url || '').trim(),
+      url: normalizeFacebookProfileUrl(profile.url, uid),
       source: String(profile.source || '').trim(),
       ...(searchKeyword ? { searchKeyword } : {})
     })
@@ -857,7 +909,7 @@ const toPhoneProfileList = (value: unknown): FoundPhoneProfile[] => {
       phone,
       name: String(profile.name || '').trim(),
       uid: String(profile.uid || '').trim(),
-      url: String(profile.url || '').trim(),
+      url: normalizeFacebookProfileUrl(profile.url, profile.uid),
       source: String(profile.source || '').trim(),
       ...(searchKeyword ? { searchKeyword } : {})
     })
@@ -1981,6 +2033,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   )
   // Tab Data tìm được của chiến dịch tìm group bằng search: xem theo group (mặc định) hoặc theo quản trị viên; đổi chiến dịch thì về group.
   const [foundDataView, setFoundDataView] = useState<'groups' | 'admins'>('groups')
+  // Nguồn data (V755) của tab Data tìm được: đọc một lần khi mở tab (tối đa 2.000 data đầu), bấm ô thì mở bảng "Nguồn data".
+  const [foundDataSources, setFoundDataSources] = useState<{ campaignId: number; byKey: Map<string, FindDataValueSourceSummary> } | null>(null)
+  const [foundSourcePanelItem, setFoundSourcePanelItem] = useState<{ campaignId: number; kind: FindDataValueKind; value: string; label: string } | null>(null)
   const defaultTimeRange = useMemo(() => getCampaignDateRange(DEFAULT_CAMPAIGN_TIME_PRESET), [])
   const [timePreset, setTimePreset] = useState<CampaignTimePreset>(DEFAULT_CAMPAIGN_TIME_PRESET)
   const [dateFrom, setDateFrom] = useState(defaultTimeRange.fromDate)
@@ -3868,6 +3923,40 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     () => new Map<number, string>(JSON.parse(foundDataAccountNames) as Array<[number, string]>),
     [foundDataAccountNames]
   )
+  const foundDataSourcesByKey = foundDataSources && foundDataSources.campaignId === selectedCampaignId ? foundDataSources.byKey : null
+  const foundDataShowsSourceColumn = (foundDataSourcesByKey?.size ?? 0) > 0
+  // Chỉ đọc lại khi tập data đổi (danh sách kết quả tải lại theo nhịp lúc chiến dịch chạy nhưng thường không đổi data).
+  const foundDataSourceLookup = useMemo(() => {
+    const values = detailTab === 'foundData' && isSelectedFindDataCampaign
+      ? uniqueFoundDataSourceValues(foundDataItems).slice(0, FIND_DATA_SOURCES_LOOKUP_MAX * 2)
+      : []
+    return { values, signature: values.map(item => findDataValueLookupKey(item.kind, item.value)).join('\n') }
+  }, [detailTab, isSelectedFindDataCampaign, foundDataItems])
+  const foundDataSourceLookupRef = useRef(foundDataSourceLookup)
+  foundDataSourceLookupRef.current = foundDataSourceLookup
+  useEffect(() => {
+    const campaignId = selectedCampaignId
+    const call = window.electronAPI?.findDataSourcesCall
+    if (!call || !campaignId || detailTab !== 'foundData' || !foundDataDetailsReady || !isSelectedFindDataCampaign) return
+    const values = foundDataSourceLookupRef.current.values
+    if (values.length === 0) {
+      setFoundDataSources({ campaignId, byKey: new Map() })
+      return
+    }
+    let cancelled = false
+    void loadFoundDataValueSources(campaignId, values, false).then(byKey => {
+      if (!cancelled) setFoundDataSources({ campaignId, byKey: byKey || new Map() })
+    })
+    return () => { cancelled = true }
+  }, [selectedCampaignId, detailTab, foundDataDetailsReady, isSelectedFindDataCampaign, foundDataSourceLookup.signature])
+  const foundSourcePanelLoader = useCallback(async () => {
+    const call = window.electronAPI?.findDataSourcesCall
+    if (!call || !foundSourcePanelItem) return { ok: true as const, data: null }
+    return call<FindDataSourcesDetailData>({
+      action: 'campaign_detail', campaignId: foundSourcePanelItem.campaignId, kind: foundSourcePanelItem.kind, value: foundSourcePanelItem.value
+    })
+  }, [foundSourcePanelItem])
+
   const foundDataRows = useMemo<FoundDataRow[]>(() => foundDataItems.map(item => {
     if (item.kind !== 'facebookGroup' || !item.facebookGroup) return { item, name: item.name || '' }
     const group = applyFacebookGroupCard(item.facebookGroup, foundGroupCards?.byKey.get(facebookGroupUrlKey(item.value)))
@@ -3936,12 +4025,22 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             {foundDataText((item.searchKeywords || []).join(', '))}
           </td>
         )}
+        {foundDataShowsSourceColumn && (
+          <td className="find-data-nowrap-cell">
+            <FindDataSourceCell
+              summary={foundDataSourcesByKey?.get(findDataValueLookupKey(FOUND_DATA_SOURCE_VALUE_KIND[item.kind], item.value))}
+              onOpen={() => selectedCampaignId && setFoundSourcePanelItem({
+                campaignId: selectedCampaignId, kind: FOUND_DATA_SOURCE_VALUE_KIND[item.kind], value: item.value.trim(), label: name || item.value
+              })}
+            />
+          </td>
+        )}
         <td title={createdAtLabel} style={{ whiteSpace: 'nowrap' }}>
           {createdAtLabel}
         </td>
       </tr>
     )
-  }), [detailTab, foundDataRows, foundDataShowsGroupColumns, foundDataShowsAdminColumn, foundDataShowsProfileColumns, foundDataShowsSearchKeywordColumn, foundDataAccountNameById])
+  }), [detailTab, foundDataRows, foundDataShowsGroupColumns, foundDataShowsAdminColumn, foundDataShowsProfileColumns, foundDataShowsSearchKeywordColumn, foundDataAccountNameById, foundDataShowsSourceColumn, foundDataSourcesByKey, selectedCampaignId])
 
   // Cách xem "Danh sách quản trị viên": chỉ chiến dịch tìm bằng search có lấy quản trị viên (cài đặt bật, hoặc kết quả đã có quản trị viên).
   const foundDataAdminViewAvailable = isSelectedFindDataSearchCampaign && (
@@ -4569,6 +4668,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     ).map(item => toFoundDataExportItem(item))
     setExportingFoundData(true)
     try {
+      // Cột nguồn (đủ nội dung bài) cho sheet data; không đọc được nguồn thì xuất như cũ.
+      if (!adminMode && FIND_DATA_ACTION_IDS.has(campaign.actionId)) {
+        const sources = await loadFoundDataValueSources(campaign.id, uniqueFoundDataSourceValues(selectedFoundDataItems), true)
+        if (sources && sources.size > 0) {
+          items = items.map(item => ({
+            ...item,
+            sources: item.kind === 'facebookGroup' ? null : sources.get(findDataValueLookupKey(FOUND_DATA_SOURCE_VALUE_KIND[item.kind], item.value)) || null
+          }))
+        }
+      }
       // Chiến dịch tìm bằng search: dùng thẻ nhóm trong log chạy (đã đọc khi mở tab, quá cũ thì đọc lại) để file đủ
       // dữ liệu (số bài giao diện tiếng Anh, trạng thái tham gia, bạn bè...). Không đọc được vẫn xuất phần đã có.
       let note = ''
@@ -8297,6 +8406,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                           <th>Tài khoản</th>
                           <th>{isSelectedFindDataSearchCampaign ? 'Từ khóa' : 'Group'}</th>
                           {foundDataShowsSearchKeywordColumn && <th title="Từ khóa tìm kiếm trong group đã ra data này">Từ khóa tìm</th>}
+                          {foundDataShowsSourceColumn && <th title="Bài / comment / group đã ra data này; bấm để xem đủ nguồn">{FIND_DATA_SOURCE_COLUMN_LABEL}</th>}
                           <th>Thời gian</th>
                         </tr>
                       </thead>
@@ -8305,6 +8415,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </tbody>
                     </table>
                     </div>
+                  )}
+                  {foundSourcePanelItem && foundSourcePanelItem.campaignId === selectedCampaignId && (
+                    <FindDataSourcesPanel
+                      subtitle={foundSourcePanelItem.label}
+                      showCampaign={false}
+                      load={foundSourcePanelLoader}
+                      onClose={() => setFoundSourcePanelItem(null)}
+                    />
                   )}
                 </>
               )}

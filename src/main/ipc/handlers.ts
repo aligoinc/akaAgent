@@ -83,6 +83,7 @@ import { registerBrowserRunLimitsHandlers } from './handlers/browserRunLimitsHan
 import { registerCampaignTypeVisibilityHandlers } from './handlers/campaignTypeVisibilityHandlers'
 import { registerNotificationCenterHandlers } from './handlers/notificationCenterHandlers'
 import { registerAffPartnerHandlers } from './handlers/affPartnerHandlers'
+import { registerFindDataSourcesHandlers } from './handlers/findDataSourcesHandlers'
 import { registerEmailPromptHandlers } from './handlers/emailPromptHandlers'
 import { registerKeywordBotHandlers } from './handlers/keywordBotHandlers'
 import { registerCampaignSheetSyncHandlers } from './handlers/campaignSheetSyncHandlers'
@@ -210,6 +211,7 @@ export function registerIpcHandlers(
   registerListingPostHandlers(mainWindow)
   registerCampaignResultGroupsHandlers(mainWindow)
   registerAffPartnerHandlers(mainWindow)
+  registerFindDataSourcesHandlers(mainWindow)
   registerEmailPromptHandlers(mainWindow)
   registerCampaignSheetSyncHandlers(mainWindow)
   registerEngineErrorReviewHandlers(mainWindow)

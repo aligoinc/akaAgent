@@ -1,4 +1,5 @@
 import {
+  GROUP_SEARCH_KEYWORD_MAX,
   getGroupSearchPostYearOptions,
   normalizeGroupSearchPostYear,
   parseGroupSearchKeywords
@@ -90,8 +91,8 @@ export default function GroupKeywordSearchSection({
                 Danh sách từ khóa tìm trong group <span style={{ color: 'var(--accent-error, #ef4444)' }}>*</span>
               </label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                <span style={{ color: keywords.length > 0 ? 'var(--accent-primary, #3b82f6)' : 'var(--accent-error, #ef4444)', fontWeight: 600 }}>
-                  {keywords.length} từ khóa hợp lệ
+                <span style={{ color: keywords.length > 0 && keywords.length <= GROUP_SEARCH_KEYWORD_MAX ? 'var(--accent-primary, #3b82f6)' : 'var(--accent-error, #ef4444)', fontWeight: 600 }}>
+                  {keywords.length > GROUP_SEARCH_KEYWORD_MAX ? `${keywords.length}/${GROUP_SEARCH_KEYWORD_MAX} từ khóa` : `${keywords.length} từ khóa hợp lệ`}
                 </span>
                 {keywords.length > 0 && (
                   <button
@@ -119,15 +120,19 @@ export default function GroupKeywordSearchSection({
               data-agent-field="groupSearchKeywords"
               data-agent-filled={agentChanged?.('groupSearchKeywords')}
               onChange={e => onChangeKeywordsText(e.target.value)}
-              placeholder="Nhập các từ khóa cần tìm trong group, cách nhau bằng dấu phẩy (,) hoặc xuống dòng&#10;Ví dụ: cần mua căn hộ, tìm nguồn sỉ, báo giá thi công"
+              placeholder="Nhập các từ khóa cần tìm trong group, cách nhau bằng dấu phẩy (,), chấm phẩy (;) hoặc xuống dòng, tối đa 20 từ khóa&#10;Ví dụ: cần mua căn hộ, tìm nguồn sỉ, báo giá thi công"
             />
             {keywords.length === 0 ? (
               <div className="schedule-hint" style={{ color: 'var(--accent-error, #ef4444)', marginTop: 4 }}>
                 Vui lòng nhập ít nhất 1 từ khóa khi bật tìm kiếm trong group.
               </div>
+            ) : keywords.length > GROUP_SEARCH_KEYWORD_MAX ? (
+              <div className="schedule-hint" style={{ color: 'var(--accent-error, #ef4444)', marginTop: 4 }}>
+                Chỉ nhập tối đa {GROUP_SEARCH_KEYWORD_MAX} từ khóa (đang có {keywords.length}).
+              </div>
             ) : (
               <div className="schedule-hint" style={{ marginTop: 4 }}>
-                Phân tách bằng dấu phẩy (,) hoặc xuống dòng. Tối đa {keywords.length} từ khóa × {safeMaxPosts} bài = {keywords.length * safeMaxPosts} bài / group (tự bỏ bài trùng giữa các từ khóa).
+                Phân tách bằng dấu phẩy (,), chấm phẩy (;) hoặc xuống dòng, tối đa {GROUP_SEARCH_KEYWORD_MAX} từ khóa. Tối đa {keywords.length} từ khóa × {safeMaxPosts} bài = {keywords.length * safeMaxPosts} bài / group (tự bỏ bài trùng giữa các từ khóa).
               </div>
             )}
             {keywords.length > 0 && (

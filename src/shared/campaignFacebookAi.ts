@@ -1,6 +1,5 @@
 import { CAMPAIGN_FORM_AI_MAX_PROMPT, type CampaignFormAiResult } from './campaignFormAi'
 import { supportsFacebookPageIdentity } from './facebookPageIdentity'
-import { getGroupSearchPostYearOptions, parseGroupSearchKeywords } from './groupSearchKeywords'
 
 export const FACEBOOK_AI_IPC = { generate: 'campaign-facebook-ai:generate', cancel: 'campaign-facebook-ai:cancel' } as const
 export const FACEBOOK_AI_SECTIONS = {
@@ -37,7 +36,6 @@ const postFields = {
   isFindPostByContentAI: b('Lọc nội dung bài viết bằng AI'), postContentAI: s('Mô tả nội dung bài viết cần tìm')
 }
 const sortPost = ['most_relevant', 'recent_activity', 'new_posts']
-const groupSearchYears = getGroupSearchPostYearOptions().map(o => o.value)
 export const FACEBOOK_AI_FIELDS: Record<FacebookAiKind, Record<string, Field>> = {
   general: { name: s('Tên chiến dịch'), accountIds: { type: 'ids', label: 'Tài khoản chính; ID trong danh mục' },
     runAsPage: b('Chạy bằng Page'), runAsPageUid: s('UID Page trong danh mục, phải thuộc tài khoản chính') },
@@ -48,11 +46,7 @@ export const FACEBOOK_AI_FIELDS: Record<FacebookAiKind, Record<string, Field>> =
     isFindNewInteractors: b('Tìm UID người tương tác mới (chỉ tìm trong group)'), isFindInGroupMembers: b('Tìm UID thành viên group (chỉ tìm trong group)'),
     findDataGoalModeEnabled: b('Bật mục tiêu thu thập trong ngày'), findDataGoalPriority: s('Loại data ưu tiên', ['phone', 'zalo_group_link', 'facebook_uid', 'post_link', 'facebook_group']),
     findDataGoalDailyLimit: n('Số data mục tiêu/ngày'), sortTypePost: s('Sắp xếp bài viết: liên quan/hoạt động mới/bài mới', sortPost),
-    countSearchPostFindData: n('Số bài quét trên mỗi từ khóa (search)'), countPostFindData: n('Số bài quét mỗi group (hoặc mỗi từ khóa khi tìm theo từ khóa trong group)'),
-    isFindInGroupByKeywords: b('Tìm kiếm bài viết theo từ khóa bên trong từng group'),
-    groupSearchKeywords: s('Danh sách từ khóa tìm trong group, ngăn bằng dấu phẩy hoặc xuống dòng'),
-    groupSearchRecentOnly: b('Bật lọc "Mới đây nhất" khi tìm trong group'),
-    groupSearchPostYear: s('Lọc Ngày đăng theo năm khi tìm trong group', groupSearchYears),
+    countSearchPostFindData: n('Số bài quét trên mỗi từ khóa (search)'), countPostFindData: n('Số bài quét mỗi group'),
     searchPostRecentOnly: b('Bài viết gần đây (search)'), searchPostSeenOnly: b('Bài đã xem (search)'),
     searchPostDateFilter: s('Ngày đăng (search)', ['all', 'today', 'this_week', 'this_month']),
     searchPostAuthorFilter: s('Người đăng (search)', ['all', 'you', 'friends', 'groups_pages']),
@@ -133,8 +127,7 @@ export function facebookAiSchema(kind: FacebookAiKind) {
     changes: { type: 'object', additionalProperties: false, required: Object.keys(properties), properties }
   } }
 }
-const groupOnly = ['isFindNewInteractors', 'isFindInGroupMembers', 'countGroupMemberFindData', 'countPostFindData',
-  'isFindInGroupByKeywords', 'groupSearchKeywords', 'groupSearchRecentOnly', 'groupSearchPostYear']
+const groupOnly = ['isFindNewInteractors', 'isFindInGroupMembers', 'countGroupMemberFindData', 'countPostFindData']
 const searchOnly = ['isFindFacebookGroup', 'countSearchPostFindData', 'searchPostRecentOnly', 'searchPostSeenOnly', 'searchPostDateFilter',
   'searchPostAuthorFilter', 'searchPostTaggedLocation', 'countSearchGroupFindData', 'minSearchGroupMembers', 'minSearchGroupPostsPerDay',
   'searchGroupCity', 'searchGroupNearMe', 'searchGroupPublicOnly', 'searchGroupMineOnly']
@@ -194,15 +187,12 @@ export function parseFacebookAiResponse(content: string, request: FacebookAiRequ
       const usesPosts = next.isFindInPost || next.isFindInComment || next.isFindPostLink || next.isFindNewInteractors
       const usesComments = next.isFindInComment || next.isFindNewInteractors
       const changed = (names: string[]) => names.some(key => patch[key] !== undefined)
-      if (!usesPosts && changed(['sortTypePost', 'countSearchPostFindData', 'countPostFindData', 'isFindInGroupByKeywords', 'groupSearchKeywords', 'groupSearchRecentOnly', 'groupSearchPostYear', 'searchPostRecentOnly', 'searchPostSeenOnly', 'searchPostDateFilter', 'searchPostAuthorFilter', 'searchPostTaggedLocation'])
+      if (!usesPosts && changed(['sortTypePost', 'countSearchPostFindData', 'countPostFindData', 'searchPostRecentOnly', 'searchPostSeenOnly', 'searchPostDateFilter', 'searchPostAuthorFilter', 'searchPostTaggedLocation'])
         || !(next.isFindInPost || next.isFindInComment || next.isFindPostLink) && changed(Object.keys(postFields))
         || !usesComments && changed(['sortTypeComment', 'countCommentFindData'])
         || !next.isFindInComment && changed(['isFindCommentByKeywords', 'commentKeywords', 'isFindCommentByContentAI', 'commentContentAI'])
         || !next.isFindInGroupMembers && changed(['countGroupMemberFindData'])
         || !next.isFindFacebookGroup && changed(searchOnly.filter(key => key !== 'isFindFacebookGroup' && !key.startsWith('searchPost') && key !== 'countSearchPostFindData'))) return invalid()
-      if (next.isFindInGroupByKeywords && next.isFindNewInteractors) return invalid()
-      if (next.isFindInGroupByKeywords && changed(['isFindInGroupByKeywords', 'groupSearchKeywords']) && parseGroupSearchKeywords(next.groupSearchKeywords).length === 0) return invalid()
-      if (!next.isFindInGroupByKeywords && changed(['groupSearchKeywords', 'groupSearchRecentOnly', 'groupSearchPostYear'])) return invalid()
       if (next.findDataGoalModeEnabled) {
         const target = { phone: 'isFindPhone', zalo_group_link: 'isFindLinkGroupZalo', facebook_uid: 'isFindUid', post_link: 'isFindPostLink', facebook_group: 'isFindFacebookGroup' }[String(next.findDataGoalPriority)]
         if (!target || !next[target]) return invalid()

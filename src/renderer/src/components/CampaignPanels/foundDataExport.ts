@@ -1,3 +1,4 @@
+import { FIND_DATA_SOURCE_EXCEL_COLUMNS, findDataSourceExcelCells, type FindDataSourceSummary } from '../../../../shared/findDataSources'
 import { utils, type WorkBook } from 'xlsx'
 import {
   cleanFacebookGroupName, facebookGroupUrlKey, readFacebookSearchGroupCardFields,
@@ -31,9 +32,20 @@ export interface FoundDataExportItem {
   accountNames?: string[]
   /** Thời điểm lượt chạy sớm nhất tìm ra data (ISO). */
   foundAt?: string
+  /** Nguồn data (V755): nguồn mới nhất + tổng số nguồn; có thì sheet data thêm các cột nguồn. */
+  sources?: FindDataSourceSummary | null
 }
 
 const TEMPLATE_HEADERS = ['Tên', 'Uid', 'Sđt', 'Email', 'Info1', 'Info2', 'Info3', 'Info4', 'Info5']
+export const FOUND_DATA_KIND_EXCEL_COLUMN = 'Loại data'
+// Nhãn như cột loại của bảng Data tìm được (Desktop getFoundDataKindLabel, Web FOUND_DATA_KIND_LABELS).
+export const FOUND_DATA_KIND_EXCEL_LABELS: Readonly<Record<FoundDataKind, string>> = {
+  phone: 'Số điện thoại',
+  zalo: 'Link group Zalo',
+  uid: 'UID',
+  postLink: 'Link bài post',
+  facebookGroup: 'Link group Facebook'
+}
 // Sáu cột đầu giữ đúng mẫu akaBizAuto; các cột sau là dữ liệu thêm (docs/FACEBOOK_SEARCH_GROUP_EXPORT_PLAN.md).
 const GROUP_HEADERS = [
   'Tên', 'UID', 'Số thành viên', 'Số bài', 'Đơn vị bài', 'Privacy',
@@ -234,7 +246,8 @@ const getUniqueItems = (items: readonly FoundDataExportItem[]): FoundDataExportI
       ...preferred,
       keywords: mergeList(first.keywords, second.keywords),
       accountNames: mergeList(first.accountNames, second.accountNames),
-      foundAt: earliest(existing.foundAt, item.foundAt)
+      foundAt: earliest(existing.foundAt, item.foundAt),
+      sources: existing.sources || item.sources
     }
     if (item.kind === 'facebookGroup') {
       // Bổ sung tên không được thay số liệu của dòng mới hơn (dòng đến trước).
@@ -300,20 +313,34 @@ export const buildFoundDataWorkbook = (
   if (templateItems.length > 0 || groups.length === 0) {
     // Chỉ thêm cột "Từ khóa tìm" khi có data (SĐT/UID/Zalo/Link bài) tìm được bằng từ khóa trong group; file cũ giữ nguyên đúng mẫu 9 cột.
     const hasSearchKeywords = templateItems.some(item => item.kind !== 'facebookGroup' && (item.keywords?.length ?? 0) > 0)
+    // Cột nguồn (bài mới nhất) chỉ khi có data đã lưu nguồn; "Từ khóa tìm" đã có thì không lặp.
+    const sourceColumns = templateItems.some(item => (item.sources?.total ?? 0) > 0)
+      ? FIND_DATA_SOURCE_EXCEL_COLUMNS.filter(column => !(hasSearchKeywords && column === 'Từ khóa tìm'))
+      : []
+    // Cột "Loại data" ngay sau 9 cột mẫu khi file có từ 2 loại data (UID, link group Zalo, link bài cùng nằm ở cột Uid); một loại thì giữ mẫu cũ.
+    const hasKindColumn = new Set(templateItems.map(item => item.kind)).size > 1
     const sheet = utils.aoa_to_sheet([
-      hasSearchKeywords ? [...TEMPLATE_HEADERS, 'Từ khóa tìm'] : TEMPLATE_HEADERS,
-      ...templateItems.map(item => [
-        item.name || '',
-        item.kind === 'phone' ? '' : item.value,
-        item.kind === 'phone' ? item.value : '',
-        '', '', '', '', '', '',
-        ...(hasSearchKeywords ? [(item.keywords || []).join(', ')] : [])
-      ])
+      [...TEMPLATE_HEADERS, ...(hasKindColumn ? [FOUND_DATA_KIND_EXCEL_COLUMN] : []), ...(hasSearchKeywords ? ['Từ khóa tìm'] : []), ...sourceColumns],
+      ...templateItems.map(item => {
+        const sourceCells = sourceColumns.length > 0 ? findDataSourceExcelCells(item.sources) : null
+        return [
+          item.name || '',
+          item.kind === 'phone' ? '' : item.value,
+          item.kind === 'phone' ? item.value : '',
+          '', '', '', '', '', '',
+          ...(hasKindColumn ? [FOUND_DATA_KIND_EXCEL_LABELS[item.kind]] : []),
+          ...(hasSearchKeywords ? [(item.keywords || []).join(', ')] : []),
+          ...sourceColumns.map(column => sourceCells ? sourceCells[column] : '')
+        ]
+      })
     ])
-    sheet['!cols'] = (hasSearchKeywords
-      ? [24, 48, 18, 28, 14, 14, 14, 14, 14, 28]
-      : [24, 48, 18, 28, 14, 14, 14, 14, 14]
-    ).map(wch => ({ wch }))
+    const sourceWidths: Record<string, number> = { 'Nơi đăng': 30, 'Link nơi đăng': 40, 'Link bài': 40, 'Nội dung bài': 60, 'Comment': 40, 'Từ khóa tìm': 20, 'AI đánh giá': 14, 'Lý do AI': 40, 'Số nơi tìm thấy': 14 }
+    sheet['!cols'] = [
+      24, 48, 18, 28, 14, 14, 14, 14, 14,
+      ...(hasKindColumn ? [18] : []),
+      ...(hasSearchKeywords ? [28] : []),
+      ...sourceColumns.map(column => sourceWidths[column] || 20)
+    ].map(wch => ({ wch }))
     utils.book_append_sheet(workbook, sheet, 'Sheet1')
   }
 

@@ -87,6 +87,22 @@ const handlers: Record<string, any> = {
       uidProfiles: [{ uid: '12345678901234567890', name: '', url: '', source: 'mystery_source' }],
       groupMembers: [{ uid: '100000000000009', name: 'Thành viên mới', url: 'https://www.facebook.com/100000000000009' }] }
   }],
+  // Nguồn data (V755): chỉ có khi bài kiểm bật state.sources (các ca cũ chạy như DB chưa có V755).
+  findDataSourcesCall: async (request: any) => {
+    state.sourceCalls = [...(state.sourceCalls || []), request]
+    if (!state.sources) return { ok: true, data: null }
+    const source = { id: 51, campaignId: 92, campaignName: 'Sort campaign 92', kind: 'post', containerKind: 'group', containerName: 'Nhóm Hải Hậu',
+      containerUrl: 'https://www.facebook.com/groups/haihau', postUrl: 'https://www.facebook.com/groups/haihau/posts/9', commentUrl: '',
+      authorName: 'Người đăng', authorUrl: 'https://www.facebook.com/profile.php?id=100000000000001', postContent: 'Cần thuê phòng gần chợ, gọi 0901234567',
+      commentContent: '', contentTruncated: false, searchKeyword: 'thuê phòng', keywordFilter: '', aiPrompt: 'người cần thuê phòng', aiMatched: true,
+      aiReason: 'Người viết đang tìm phòng', firstFoundAt: '2026-12-10T01:00:00.000Z', foundAt: '2026-12-10T01:00:00.000Z' }
+    if (request.action === 'campaign_values') {
+      return { ok: true, data: { items: request.values.filter((item: any) => item.kind === 'phone' && item.value === '0901234567')
+        .map((item: any) => ({ kind: item.kind, value: item.value, total: 2, latest: source })) } }
+    }
+    if (request.action === 'campaign_detail') return { ok: true, data: { sources: [source, { ...source, id: 52, kind: 'comment', commentContent: 'Mình cũng cần' }], restricted: false } }
+    return { ok: true, data: null }
+  },
   getFoundFacebookGroupCards: async (request: any) => {
     state.cardCalls.push(request)
     if (state.holdCards) await new Promise(resolve => { state.releaseCards = resolve })

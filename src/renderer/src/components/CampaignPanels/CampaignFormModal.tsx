@@ -44,7 +44,7 @@ import {
 import FacebookRestBrowseSettings from './FacebookRestBrowseSettings'
 import NewsfeedMessageRequestSettings from './NewsfeedMessageRequestSettings'
 import GroupKeywordSearchSection from './GroupKeywordSearchSection'
-import { normalizeGroupSearchPostYear, parseGroupSearchKeywords } from '../../../../shared/groupSearchKeywords'
+import { GROUP_SEARCH_KEYWORD_MAX, normalizeGroupSearchPostYear, parseGroupSearchKeywords } from '../../../../shared/groupSearchKeywords'
 import { facebookRestBrowseSettings, supportsFacebookRestBrowse, validateFacebookRestBrowse } from '../../../../shared/facebookRestBrowse'
 import { supportsSendExclusion, validateExclusionGroup, type SendExclusionsByAccount } from '../../../../shared/campaignSendExclusion'
 import ZaloCampaignTagSettings from './ZaloCampaignTagSettings'
@@ -2849,6 +2849,10 @@ export default function CampaignFormModal({
   const canUseFindDataCommentSource = formData.isFindPhone || formData.isFindLinkGroupZalo || formData.isFindUid
   const canUseFindDataUidOnlySources = formData.isFindUid && isFindDataGroupCampaign
   const usesFindDataPostFeed = formData.isFindInPost || formData.isFindInComment || formData.isFindPostLink || formData.isFindNewInteractors
+  // Tìm theo từ khóa trong group chỉ có hiệu lực khi đang quét bài / comment / link bài: cờ còn bật mà đã bỏ hết nguồn đó thì không khoá
+  // "Những người tương tác mới" (phần từ khóa bị ẩn nên khách không tắt được cờ).
+  const groupKeywordSearchActive = !isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !formData.isFindNewInteractors
+    && (formData.isFindInPost || formData.isFindInComment || formData.isFindPostLink)
   const usesFindDataCommentFeed = formData.isFindInComment || formData.isFindNewInteractors
   const usesFindDataSearchGroup = isFindDataSearchCampaign && formData.isFindFacebookGroup
   const usesFindDataFeed = usesFindDataPostFeed || usesFindDataCommentFeed
@@ -7935,8 +7939,13 @@ export default function CampaignFormModal({
         return
       }
       if (!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !normalizedFindData.isFindNewInteractors && (normalizedFindData.isFindInPost || normalizedFindData.isFindInComment || normalizedFindData.isFindPostLink)) {
-        if (parseGroupSearchKeywords(formData.groupSearchKeywords).length === 0) {
+        const groupKeywordCount = parseGroupSearchKeywords(formData.groupSearchKeywords).length
+        if (groupKeywordCount === 0) {
           showAlert('Vui lòng nhập ít nhất 1 từ khóa tìm kiếm trong group.', 'error')
+          return
+        }
+        if (groupKeywordCount > GROUP_SEARCH_KEYWORD_MAX) {
+          showAlert(`Chỉ nhập tối đa ${GROUP_SEARCH_KEYWORD_MAX} từ khóa tìm kiếm trong group (đang có ${groupKeywordCount}).`, 'error')
           return
         }
       }
@@ -12164,11 +12173,11 @@ export default function CampaignFormModal({
               </label>
             )}
             {canUseFindDataUidOnlySources && (
-              <label className="schedule-checkbox-label find-data-source-option" style={{ opacity: formData.isFindInGroupByKeywords ? 0.6 : 1 }}>
+              <label className="schedule-checkbox-label find-data-source-option" style={{ opacity: groupKeywordSearchActive ? 0.6 : 1 }}>
                 <input
                   type="checkbox"
                   checked={formData.isFindNewInteractors}
-                  disabled={formData.isFindInGroupByKeywords}
+                  disabled={groupKeywordSearchActive}
                   onChange={e => {
                     const checked = e.target.checked
                     setFormData(p => sanitizeFindDataSourceSelection({
@@ -12181,7 +12190,7 @@ export default function CampaignFormModal({
                 <span className="find-data-source-option-text">
                   <span className="find-data-source-option-title">Những người tương tác mới</span>
                   <span className="find-data-source-option-description">
-                    {formData.isFindInGroupByKeywords
+                    {groupKeywordSearchActive
                       ? 'Không dùng đồng thời với "Tìm kiếm bài viết theo từ khóa trong group" ở bước Điều kiện chạy.'
                       : 'Là những người đăng bài hoặc comment trong 1 phiên chạy mới hoặc trong 1 ngày'}
                   </span>

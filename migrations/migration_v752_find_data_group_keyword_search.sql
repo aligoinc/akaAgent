@@ -1,57 +1,67 @@
--- Migration v752: Tìm kiếm bài viết theo từ khóa bên trong từng group (facebook_find_data_group)
--- Snapshot nguồn live akachat (cgjbsmqtfhqvttudyjzq): migrations/snapshots/find-data-group-keyword-search-v752/before.json
--- Chỉ cập nhật dữ liệu auto_blocks và auto_workflows (không DDL schema, không reload PostgREST).
--- Rollback: migrations/rollback_v752_find_data_group_keyword_search.sql
-
+-- V752: "Tìm kiếm data trong group" (Facebook) tìm bài viết theo từ khóa bên trong từng group: mỗi từ khóa mở trang tìm kiếm của group, áp bộ lọc
+-- "Mới đây nhất" / "Ngày đăng" theo năm, tải bài viết + comment trả về; data tìm được ghi kèm từ khóa (valueKeywords, searchKeyword).
+-- Chỉ workflow engine 318: nhánh tìm theo từ khóa (if 2838 → vòng lặp 2839 → merge 2840, node "Tìm từ khóa trong group" dùng block mới "[engine] fb_open_group_keyword_search"),
+-- block 2860 / 2861 / 2862 / 2863 / 2864 / 2866 đổi code, biến mới isFindInGroupByKeywords, groupSearchKeywords, groupSearchRecentOnly, groupSearchPostYear. Bộ cũ (workflow 206 / 246,
+-- block 2599–2605) không đổi. App chưa gửi biến tìm theo từ khóa: đi nhánh false, đúng chuỗi node như trước.
+-- SINH TỪ scripts/build-v752-sql.cjs (nguồn guard: scripts/fixtures/engine-v2-facebook/v752-live-20261210.json), không sửa tay.
+-- Chỉ dữ liệu, không DDL (không nạp lại schema PostgREST). Desktop nạp workflow / block khi mở lượt. Block mới không phải mốc gửi nên không có
+-- dòng danh mục bước (engine coi là bước đọc). Gỡ: rollback_v752_find_data_group_keyword_search.sql.
 BEGIN;
+SET LOCAL lock_timeout = '3s';
+SET LOCAL statement_timeout = '60s';
 
-DO $preflight$
+DO $pre$
+DECLARE v_n integer;
 BEGIN
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2599) IS DISTINCT FROM 'e7e1c871b792dc43cc3abf193e551a61' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_blocks id=2599 (fb_open_group_discussion) changed on live';
+  IF to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name LIKE 'migration_v752_%') THEN
+      RAISE EXCEPTION 'V752 đã có trong sổ migration, không chạy lại';
+    END IF;
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2600) IS DISTINCT FROM '4447307bc327781dae154ee8f06d96d1' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_blocks id=2600 (fb_sort_group_posts) changed on live';
+  IF to_regclass('public.auto_engine_workflows') IS NULL THEN RAISE EXCEPTION 'V752 cần V556–V560 (workflow engine Facebook)'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.auto_engine_workflows WHERE purpose = 'facebook_find_data_group' AND workflow_id = 318 AND is_active) THEN
+    RAISE EXCEPTION 'V752: workflow engine của facebook_find_data_group không còn là 318';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2601) IS DISTINCT FROM 'ddce66dba9f4a21a183c77e6a01baee8' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_blocks id=2601 (fb_collect_group_posts) changed on live';
+  SELECT count(*) INTO v_n FROM public.auto_workflows w
+   WHERE w.id = 318 AND w.name = '[engine] [Built-in] Facebook - Tìm kiếm data trong group' AND md5(w.nodes::text || w.edges::text) = '2023dd9e518b2f1d2dccaeac9036547d'
+     AND md5(w.variables_schema::text || w.default_variables::text) = '2d90c43384c78efd5daf49a073bbe1de';
+  IF v_n <> 1 THEN RAISE EXCEPTION 'V752: workflow 318 khác bản đã đọc (md5 2023dd9e518b2f1d2dccaeac9036547d), đọc lại và sinh lại'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2860 AND name = '[engine] fb_open_group_discussion' AND md5(code) = 'e7e1c871b792dc43cc3abf193e551a61') THEN
+    RAISE EXCEPTION 'V752: block 2860 khác bản đã đọc (md5 e7e1c871b792dc43cc3abf193e551a61), đọc lại và sinh lại';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2602) IS DISTINCT FROM '1716cf0e653949d72decaf6b7b633d15' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_blocks id=2602 (fb_extract_data_from_group_posts) changed on live';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2861 AND name = '[engine] fb_sort_group_posts' AND md5(code) = '4447307bc327781dae154ee8f06d96d1') THEN
+    RAISE EXCEPTION 'V752: block 2861 khác bản đã đọc (md5 4447307bc327781dae154ee8f06d96d1), đọc lại và sinh lại';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2603) IS DISTINCT FROM '24c0f8b97db8a5467280603dbdc99cc9' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_blocks id=2603 (fb_collect_group_comments) changed on live';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2862 AND name = '[engine] fb_collect_group_posts' AND md5(code) = 'ddce66dba9f4a21a183c77e6a01baee8') THEN
+    RAISE EXCEPTION 'V752: block 2862 khác bản đã đọc (md5 ddce66dba9f4a21a183c77e6a01baee8), đọc lại và sinh lại';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2605) IS DISTINCT FROM '683ec3378ed300612211e91a7163b72a' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_blocks id=2605 (fb_find_group_data_summary) changed on live';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2863 AND name = '[engine] fb_extract_data_from_group_posts' AND md5(code) = 'c966c4608a3cbee3f524915fb4c090eb') THEN
+    RAISE EXCEPTION 'V752: block 2863 khác bản đã đọc (md5 c966c4608a3cbee3f524915fb4c090eb), đọc lại và sinh lại';
   END IF;
-  IF (SELECT md5(nodes::text) FROM public.auto_workflows WHERE id = 206) IS DISTINCT FROM '9dad5a0fe472f84a6c2214f91297dd48'
-     OR (SELECT md5(edges::text) FROM public.auto_workflows WHERE id = 206) IS DISTINCT FROM '482492de3e842d329e48da19a4c235c1' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_workflows id=206 changed on live';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2864 AND name = '[engine] fb_collect_group_comments' AND md5(code) = '905a88740cee819e0e34feb1351a0476') THEN
+    RAISE EXCEPTION 'V752: block 2864 khác bản đã đọc (md5 905a88740cee819e0e34feb1351a0476), đọc lại và sinh lại';
   END IF;
-  IF (SELECT md5(nodes::text) FROM public.auto_workflows WHERE id = 246) IS DISTINCT FROM '9dad5a0fe472f84a6c2214f91297dd48'
-     OR (SELECT md5(edges::text) FROM public.auto_workflows WHERE id = 246) IS DISTINCT FROM '482492de3e842d329e48da19a4c235c1' THEN
-    RAISE EXCEPTION 'v752 preflight drift: auto_workflows id=246 changed on live';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2866 AND name = '[engine] fb_find_group_data_summary' AND md5(code) = '683ec3378ed300612211e91a7163b72a') THEN
+    RAISE EXCEPTION 'V752: block 2866 khác bản đã đọc (md5 683ec3378ed300612211e91a7163b72a), đọc lại và sinh lại';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.auto_blocks WHERE name = 'fb_open_group_keyword_search') THEN
-    RAISE EXCEPTION 'v752 preflight drift: block fb_open_group_keyword_search already exists';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2865 AND name = '[engine] fb_extract_data_from_group_comments' AND md5(code) = '20b1a8e8f90d5d83811ba24cae1249ce') THEN
+    RAISE EXCEPTION 'V752: block 2865 khác bản đã đọc (md5 20b1a8e8f90d5d83811ba24cae1249ce)';
   END IF;
-END
-$preflight$;
+  IF (SELECT count(*) FROM public.auto_blocks WHERE kind = 'system' AND ((id = 2838 AND system_type = 'ifElse') OR (id = 2839 AND system_type = 'loop')
+      OR (id = 2840 AND system_type = 'merge'))) <> 3 THEN
+    RAISE EXCEPTION 'V752: không thấy đủ block hệ thống if / loop / merge của engine (2838 / 2839 / 2840)';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.auto_engine_block_steps WHERE block_id IN (2860, 2861, 2862, 2863, 2864, 2866)) THEN
+    RAISE EXCEPTION 'V752: block tìm data group đã có dòng danh mục bước (V752 coi là bước đọc), xem lại trước khi chạy';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.auto_blocks WHERE name = '[engine] fb_open_group_keyword_search') THEN
+    RAISE EXCEPTION 'V752: đã có block "[engine] fb_open_group_keyword_search" (lần chạy trước để lại?), dọn trước rồi chạy lại';
+  END IF;
+END $pre$;
 
--- 1. Thêm block atomic mới: fb_open_group_keyword_search
-INSERT INTO public.auto_blocks (
-  name, description, icon, category, kind, system_type, code,
-  config_schema, output_schema, default_config, is_builtin, staff_id, organization_id, updated_at
-)
-VALUES (
-  'fb_open_group_keyword_search',
-  'Mở trang tìm kiếm bài viết theo từ khóa bên trong group Facebook và áp bộ lọc (tự bật Xem bài viết ở group Mua bán thuần; áp Mới đây nhất / Ngày đăng theo năm ở group chuẩn).',
-  'Search',
-  'facebook',
-  'js',
-  NULL,
-  $blk_group_kw_search$const pass = vars.loopItem && typeof vars.loopItem === 'object' ? vars.loopItem : null;
+-- 1. Block mới (chỉ đọc trang, không phải mốc gửi).
+INSERT INTO public.auto_blocks (name, description, icon, category, kind, code, config_schema, output_schema, default_config, is_builtin)
+VALUES ('[engine] fb_open_group_keyword_search', 'Mở trang tìm kiếm bài viết theo từ khóa bên trong group Facebook và áp bộ lọc (tự bật Xem bài viết ở group Mua bán thuần; áp Mới đây nhất / Ngày đăng theo năm ở group chuẩn).', 'Search', 'facebook', 'js', $v752_block$const pass = vars.loopItem && typeof vars.loopItem === 'object' ? vars.loopItem : null;
 if (!pass || pass.mode !== 'group_search') {
   vars.findDataCurrentSearchKeyword = '';
   return { skipped: true, mode: 'feed' };
@@ -110,11 +120,11 @@ const filterResult = await page.evaluate(`
   function norm(value) {
     return String(value || '')
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\\u0300-\\u036f]/g, '')
       .replace(/đ/g, 'd')
       .replace(/Đ/g, 'D')
       .toLowerCase()
-      .replace(/\s+/g, ' ')
+      .replace(/\\s+/g, ' ')
       .trim();
   }
 
@@ -169,7 +179,7 @@ const filterResult = await page.evaluate(`
       clickSynthetic(viewPostsSwitch);
       await delay(3500);
     }
-    state.viewPostsEnabled = viewPostsSwitch.getAttribute('aria-checked') === 'true' || true;
+    state.viewPostsEnabled = viewPostsSwitch.getAttribute('aria-checked') === 'true';
     return state;
   }
 
@@ -232,20 +242,11 @@ return {
   passTotal,
   searchUrl,
   filterResult
-};$blk_group_kw_search$,
-  '[]'::jsonb,
-  '[{"name":"keyword","type":"string","label":"Từ khóa"},{"name":"searchUrl","type":"string","label":"URL tìm kiếm"}]'::jsonb,
-  '{}'::jsonb,
-  true,
-  NULL,
-  NULL,
-  now()
-);
+};$v752_block$,
+        '[]'::jsonb, '[{"name":"keyword","type":"string","label":"Từ khóa"},{"name":"searchUrl","type":"string","label":"URL tìm kiếm"}]'::jsonb, '{}'::jsonb, true);
 
--- 2. Cập nhật các block của facebook_find_data_group (giữ nguyên toàn bộ patch live hiện có)
--- Update block 2599 (fb_open_group_discussion) | e7e1c871b792dc43cc3abf193e551a61 -> 957beb2ffa45d65ba954ed9c41cf319a
-UPDATE public.auto_blocks
-SET code = $blk_2599$
+-- 2. Code block engine.
+UPDATE public.auto_blocks SET code = $v752_block$
 const raw = String(vars.targetUrl || vars.inputDataUid || input.raw || '').trim();
 if (!raw) throw new Error('Thiếu link hoặc UID group');
 
@@ -294,9 +295,10 @@ function parseGroupSearchKeywords(listInput, rawText) {
     for (const item of listInput) push(item);
   }
   if (out.length === 0 && typeof rawText === 'string') {
-    for (const part of rawText.split(/[\r\n,]+/)) push(part);
+    for (const part of rawText.split(/[\r\n,;]+/)) push(part);
   }
-  return out;
+  // Tối đa 20 từ khóa mỗi chiến dịch (form chặn khi lưu; chiến dịch cũ lưu nhiều hơn thì lấy 20 từ khóa đầu).
+  return out.slice(0, 20);
 }
 
 // Khởi tạo sẵn object tham chiếu chia sẻ trước vòng lặp (engine v2 copy shallow vars cho mỗi iteration).
@@ -386,13 +388,9 @@ try {
 } catch {}
 
 return { groupUrl };
-$blk_2599$,
-    updated_at = now()
-WHERE id = 2599;
-
--- Update block 2600 (fb_sort_group_posts) | 4447307bc327781dae154ee8f06d96d1 -> 5e15c961287d07745c833b2309652123
-UPDATE public.auto_blocks
-SET code = $blk_2600$// Opt-in for comment feeds; the existing find-data branch below stays unchanged.
+$v752_block$, updated_at = now()
+ WHERE id = 2860 AND md5(code) = 'e7e1c871b792dc43cc3abf193e551a61';
+UPDATE public.auto_blocks SET code = $v752_block$// Opt-in for comment feeds; the existing find-data branch below stays unchanged.
 if (input.commentFeedSort === true) {
   const sortType = ['most_relevant', 'new_posts'].includes(vars.commentPostSort)
     ? vars.commentPostSort : 'recent_activity';
@@ -528,13 +526,9 @@ try {
 }
 
 return { postSort: sortType };
-$blk_2600$,
-    updated_at = now()
-WHERE id = 2600;
-
--- Update block 2601 (fb_collect_group_posts) | ddce66dba9f4a21a183c77e6a01baee8 -> e5b1fd40619b77e316a76e74618f0758
-UPDATE public.auto_blocks
-SET code = $blk_2601$
+$v752_block$, updated_at = now()
+ WHERE id = 2861 AND md5(code) = '4447307bc327781dae154ee8f06d96d1';
+UPDATE public.auto_blocks SET code = $v752_block$
 const needsFeed = vars.isFindInPost === true || vars.isFindInComment === true || vars.isFindPostLink === true || vars.isFindNewInteractors === true;
 if (!needsFeed) {
   vars.findDataPosts = [];
@@ -560,6 +554,12 @@ const currentSearchKeyword = isGroupSearchPass
   : '';
 const seenPostKeysObj = (vars.findDataGroupSearchState && vars.findDataGroupSearchState.seenPostKeys) || {};
 const knownPostKeys = isGroupSearchPass ? Object.keys(seenPostKeysObj) : [];
+// Bài đã đọc ở các lượt trước (bộ lập lịch đọc từ DB, 30 ngày, theo chiến dịch + group + điều kiện tìm).
+const historyPostKeys = isGroupSearchPass && Array.isArray(vars.findDataSeenPostKeys)
+  ? vars.findDataSeenPostKeys.map(key => String(key || '')).filter(Boolean).slice(0, 5000)
+  : [];
+// Chỉ dừng cuộn sớm khi bật "Mới đây nhất" (kết quả xếp theo thời gian thì gặp bài cũ liên tiếp là đã tới mốc lần trước).
+const stopAfterSeen = isGroupSearchPass && vars.groupSearchRecentOnly === true ? 10 : 0;
 
 const posts = await page.evaluate(`
   const selectors = __args[0];
@@ -567,6 +567,8 @@ const posts = await page.evaluate(`
   const collectPostLinks = __args[2] === true;
   const isGroupSearchPass = __args[3] === true;
   const knownPostKeys = new Set(Array.isArray(__args[4]) ? __args[4] : []);
+  const historyPostKeys = new Set(Array.isArray(__args[5]) ? __args[5] : []);
+  const stopAfterSeen = Number(__args[6]) || 0;
 
   function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -739,34 +741,27 @@ const posts = await page.evaluate(`
   }
 
   function buildPostDedupKey(postLink, rawPostLink, authorUid, content) {
-    const link = String(postLink || '').trim().replace(/\/+$/g, '').toLowerCase();
+    const link = String(postLink || '').trim().replace(/\\/+$/g, '').toLowerCase();
     if (link) return 'link:' + link;
-    const raw = String(rawPostLink || '').trim().replace(/\/+$/g, '').toLowerCase();
+    const raw = String(rawPostLink || '').trim().replace(/\\/+$/g, '').toLowerCase();
     if (raw && !raw.includes('/search/?') && !raw.includes('/search?')) return 'raw:' + raw;
-    const snippet = String(content || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 140);
+    const snippet = String(content || '').replace(/\\s+/g, ' ').trim().toLowerCase().slice(0, 140);
     if (!snippet) return '';
     return 'text:' + String(authorUid || '').trim().toLowerCase() + '|' + snippet;
   }
 
-  const targetScrollCount = isGroupSearchPass ? limit + Math.min(knownPostKeys.size, limit * 2) : limit;
-  let postElements = readCandidatePosts();
-  const startedAt = Date.now();
-  let stableCount = 0;
-  while (postElements.length < targetScrollCount && Date.now() - startedAt < 5 * 60 * 1000 && stableCount < 2) {
-    const oldCount = postElements.length;
-    if (postElements.length > 0) {
-      postElements[postElements.length - 1].scrollIntoView(true);
-    }
-    await delay(2500);
-    postElements = readCandidatePosts();
-    stableCount = postElements.length <= oldCount ? stableCount + 1 : 0;
+  // Đánh dấu bài đã lấy để bước tải comment tìm lại đúng bài (không dựa vào thứ tự trên trang).
+  if (isGroupSearchPass) {
+    document.querySelectorAll('[data-aka-gs-post]').forEach(el => el.removeAttribute('data-aka-gs-post'));
   }
 
   const rows = [];
   let skippedDuplicates = 0;
-  const maxInspect = isGroupSearchPass ? postElements.length : Math.min(postElements.length, limit);
-  for (let i = 0; i < maxInspect && rows.length < limit; i++) {
-    const post = postElements[i];
+  let skippedSeen = 0;
+  let consecutiveSeen = 0;
+  let stoppedBySeen = false;
+
+  async function inspectPost(post, i) {
     try {
       const seeMoreButtons = xpathAll(selectors.seeMore, post).filter(isVisible).slice(0, 5);
       for (const btn of seeMoreButtons) {
@@ -789,9 +784,19 @@ const posts = await page.evaluate(`
       : '';
     if (isGroupSearchPass && dedupKey && knownPostKeys.has(dedupKey)) {
       skippedDuplicates++;
-      continue;
+      return;
     }
+    if (isGroupSearchPass && dedupKey && historyPostKeys.has(dedupKey)) {
+      skippedSeen++;
+      consecutiveSeen++;
+      if (stopAfterSeen > 0 && consecutiveSeen >= stopAfterSeen) stoppedBySeen = true;
+      return;
+    }
+    consecutiveSeen = 0;
     if (isGroupSearchPass && dedupKey) knownPostKeys.add(dedupKey);
+    if (isGroupSearchPass) {
+      try { post.setAttribute('data-aka-gs-post', String(rows.length + 1)); } catch {}
+    }
     rows.push({
       index: rows.length + 1,
       domIndex: i,
@@ -805,13 +810,55 @@ const posts = await page.evaluate(`
     });
   }
 
-  return { rows, skippedDuplicates };
-`, selectors, limit, collectPostLinks, isGroupSearchPass, knownPostKeys);
+  const startedAt = Date.now();
+  let stableCount = 0;
+  let postElements = readCandidatePosts();
+  if (!isGroupSearchPass) {
+    // Lướt feed thường: giữ nguyên cách cũ (cuộn đủ số bài rồi mới đọc).
+    while (postElements.length < limit && Date.now() - startedAt < 5 * 60 * 1000 && stableCount < 2) {
+      const oldCount = postElements.length;
+      if (postElements.length > 0) {
+        postElements[postElements.length - 1].scrollIntoView(true);
+      }
+      await delay(2500);
+      postElements = readCandidatePosts();
+      stableCount = postElements.length <= oldCount ? stableCount + 1 : 0;
+    }
+    const maxInspect = Math.min(postElements.length, limit);
+    for (let i = 0; i < maxInspect && rows.length < limit; i++) {
+      await inspectPost(postElements[i], i);
+    }
+  } else {
+    // Tìm từ khóa: đọc dần từng đợt bài vừa tải, bỏ bài đã lấy, dừng cuộn khi đủ bài mới hoặc gặp nhiều bài cũ liên tiếp.
+    let inspected = 0;
+    // Giới hạn số bài đọc như trước (tối đa gấp 3 số bài cần lấy), thêm gấp 2 khi có bài đã lấy ở lần trước để vượt qua chúng.
+    const maxInspect = limit * 3 + (historyPostKeys.size > 0 ? limit * 2 : 0);
+    while (true) {
+      while (inspected < postElements.length && inspected < maxInspect && rows.length < limit && !stoppedBySeen) {
+        await inspectPost(postElements[inspected], inspected);
+        inspected++;
+      }
+      if (rows.length >= limit || stoppedBySeen || inspected >= maxInspect) break;
+      if (Date.now() - startedAt >= 5 * 60 * 1000 || stableCount >= 2) break;
+      const oldCount = postElements.length;
+      if (postElements.length > 0) {
+        postElements[postElements.length - 1].scrollIntoView(true);
+      }
+      await delay(2500);
+      postElements = readCandidatePosts();
+      stableCount = postElements.length <= oldCount ? stableCount + 1 : 0;
+    }
+  }
+
+  return { rows, skippedDuplicates, skippedSeen, stoppedBySeen };
+`, selectors, limit, collectPostLinks, isGroupSearchPass, knownPostKeys, historyPostKeys, stopAfterSeen);
 
 const collectedRows = Array.isArray(posts)
   ? posts
   : (posts && Array.isArray(posts.rows) ? posts.rows : []);
 const skippedDuplicates = posts && typeof posts.skippedDuplicates === 'number' ? posts.skippedDuplicates : 0;
+const skippedSeen = posts && typeof posts.skippedSeen === 'number' ? posts.skippedSeen : 0;
+const stoppedBySeen = Boolean(posts && posts.stoppedBySeen);
 if (isGroupSearchPass) {
   if (!vars.findDataGroupSearchState || typeof vars.findDataGroupSearchState !== 'object') {
     vars.findDataGroupSearchState = { seenPostKeys: {} };
@@ -828,7 +875,9 @@ if (isGroupSearchPass) {
 vars.findDataPosts = collectedRows;
 helpers.log(
   isGroupSearchPass
-    ? ('Từ khóa "' + currentSearchKeyword + '": đã tải ' + vars.findDataPosts.length + ' bài viết mới' + (skippedDuplicates > 0 ? ' (bỏ qua ' + skippedDuplicates + ' bài trùng)' : ''))
+    ? ('Từ khóa "' + currentSearchKeyword + '": đã tải ' + vars.findDataPosts.length + ' bài viết mới'
+      + (skippedDuplicates > 0 ? ' (bỏ qua ' + skippedDuplicates + ' bài trùng)' : '')
+      + (skippedSeen > 0 ? ' (bỏ qua ' + skippedSeen + ' bài đã lấy ở lần trước' + (stoppedBySeen ? ', dừng cuộn' : '') + ')' : ''))
     : ('Đã tải ' + vars.findDataPosts.length + ' bài viết trong group')
 );
 await helpers.logRunEvent({
@@ -850,16 +899,12 @@ await helpers.logRunEvent({
   xpath: selectors.posts,
   elementCount: vars.findDataPosts.length,
   message: 'Lấy được ' + vars.findDataPosts.length + ' bài viết trong group',
-  debugData: { limit, collectPostLinks }
+  debugData: { limit, collectPostLinks, skippedDuplicates, skippedSeen, stoppedBySeen }
 });
 return { posts: vars.findDataPosts };
-$blk_2601$,
-    updated_at = now()
-WHERE id = 2601;
-
--- Update block 2602 (fb_extract_data_from_group_posts) | 1716cf0e653949d72decaf6b7b633d15 -> 487b475034618c1f6b7d3e3954dc169d
-UPDATE public.auto_blocks
-SET code = $blk_2602$// Centralized AI find-data filter via ai_using.
+$v752_block$, updated_at = now()
+ WHERE id = 2862 AND md5(code) = 'ddce66dba9f4a21a183c77e6a01baee8';
+UPDATE public.auto_blocks SET code = $v752_block$// Centralized AI find-data filter via ai_using.
 const __aiFindDataUsingCode = "fb_extract_data_from_group_posts_ai_filter_v2";
 const __extractAIText = (value) => {
   if (value === null || value === undefined) return '';
@@ -917,7 +962,7 @@ async function __aiFilterCall(usingCode, payload) {
       if (hopeless(lastError)) break
     }
   }
-  return { ok: false, error: lastError }
+  throw new Error(__AI_FILTER_UNAVAILABLE + ' (' + String(lastError).slice(0, 200) + ')')
 }
 const __callCentralAI = async (usingCode, payload) => {
   if (!usingCode) throw new Error('Thiếu mã cấu hình AI');
@@ -977,7 +1022,8 @@ const checkMeaningAI = async (options = {}) => {
     rawResult,
     reason,
     provider: result.provider || '',
-    model: result.model || ''
+    model: result.model || '',
+    logId: result.logId ?? result.log_id ?? null
   };
 };
 
@@ -994,6 +1040,7 @@ function ensureResults() {
   if (!Array.isArray(results.phoneProfiles)) results.phoneProfiles = [];
   if (!Array.isArray(results.postLinks)) results.postLinks = [];
   if (!Array.isArray(results.groupMembers)) results.groupMembers = [];
+  if (!Array.isArray(results.sources)) results.sources = [];
   if (!results.sourceData || typeof results.sourceData !== 'object') results.sourceData = {};
   if (!results.sourceData.post || typeof results.sourceData.post !== 'object') results.sourceData.post = {};
   if (!Array.isArray(results.sourceData.post.phones)) results.sourceData.post.phones = [];
@@ -1008,6 +1055,54 @@ function ensureResults() {
   if (!results.valueKeywords.zalo || typeof results.valueKeywords.zalo !== 'object') results.valueKeywords.zalo = {};
   if (!results.valueKeywords.postLink || typeof results.valueKeywords.postLink !== 'object') results.valueKeywords.postLink = {};
   return results;
+}
+
+// Nguồn của data (V755): mỗi bài / comment đã ra data một mục, bộ lập lịch ghi vào DB sau lượt chạy.
+function __fdsPostKey(post) {
+  const fromDedup = String((post && post.dedupKey) || '').trim();
+  if (fromDedup) return fromDedup.slice(0, 300);
+  const link = String((post && (post.postLink || post.rawPostLink)) || '').trim().replace(/\/+$/g, '').toLowerCase();
+  if (link && !link.includes('/search/?') && !link.includes('/search?')) return ('link:' + link).slice(0, 300);
+  return '';
+}
+function __fdsCleanValues(values) {
+  const out = {};
+  for (const kind of ['phone', 'uid', 'zalo_group', 'post_link']) {
+    const list = Array.isArray(values && values[kind]) ? values[kind] : [];
+    const clean = Array.from(new Set(list.map(v => String(v || '').trim()).filter(Boolean))).slice(0, 100);
+    if (clean.length > 0) out[kind] = clean;
+  }
+  return out;
+}
+function __fdsPush(results, entry) {
+  if (!results || !entry) return;
+  if (!Array.isArray(results.sources)) results.sources = [];
+  const values = __fdsCleanValues(entry.values);
+  if (Object.keys(values).length === 0 || results.sources.length >= 300) return;
+  const keywordEnabled = vars.isFindPostByKeywords === true && String(vars.postKeywords || '').trim().length > 0;
+  const ai = entry.ai && typeof entry.ai === 'object' ? entry.ai : null;
+  results.sources.push({
+    kind: entry.kind,
+    postKey: String(entry.postKey || '').slice(0, 300) || undefined,
+    commentKey: entry.commentKey ? String(entry.commentKey).slice(0, 280) : undefined,
+    containerKind: 'group',
+    containerName: String(vars.inputDataName || '').trim().slice(0, 500) || undefined,
+    containerUrl: String(vars.findDataGroupUrl || '').trim() || undefined,
+    postUrl: String(entry.postUrl || '').trim() || undefined,
+    commentUrl: String(entry.commentUrl || '').trim() || undefined,
+    authorName: String(entry.authorName || '').trim() || undefined,
+    authorUid: String(entry.authorUid || '').trim() || undefined,
+    authorUrl: String(entry.authorUrl || '').trim() || undefined,
+    postContent: String(entry.postContent || '').slice(0, 20000) || undefined,
+    commentContent: entry.commentContent ? String(entry.commentContent).slice(0, 20000) : undefined,
+    searchKeyword: String(entry.searchKeyword || '').trim() || undefined,
+    keywordFilter: entry.keywordFilter !== undefined ? (entry.keywordFilter || undefined) : (keywordEnabled ? String(vars.postKeywords || '').trim() : undefined),
+    aiPrompt: ai && ai.enabled ? (String(ai.prompt !== undefined ? ai.prompt : vars.postContentAI || '').trim() || undefined) : undefined,
+    aiMatched: ai && ai.enabled ? (ai.matched === true) : undefined,
+    aiReason: ai && ai.enabled ? (String(ai.reason || '').trim().slice(0, 4000) || undefined) : undefined,
+    aiLogId: ai && ai.enabled && ai.logId ? ai.logId : undefined,
+    values
+  });
 }
 
 function recordValueKeyword(results, bucketName, rawValue, keyword) {
@@ -1089,7 +1184,8 @@ function normalizeMeaningAiCheck(result) {
     finalPrompt: String(raw.finalPrompt || raw.final_prompt || ''),
     rawResult: String(raw.rawResult || raw.raw_result || ''),
     reason: String(raw.reason || raw.error || ''),
-    error: String(raw.error || '')
+    error: String(raw.error || ''),
+    logId: raw.logId ?? null
   };
 }
 
@@ -1307,8 +1403,10 @@ if (vars.isFindInPost || vars.isFindInComment || vars.isFindPostLink || vars.isF
       if (postFilterEnabled) matchedPostIndexes.push(postIndexForFilter);
 
       const postSearchKeyword = String((post && post.searchKeyword) || vars.findDataCurrentSearchKeyword || '').trim();
+      const sourceValues = { phone: [], uid: [], zalo_group: [], post_link: [] };
       if (vars.isFindInPost && vars.isFindPhone) {
         const phones = findPhones(content);
+        sourceValues.phone.push(...phones);
         results.phones.push(...phones);
         sourcePost.phones.push(...phones);
         for (const phone of phones) {
@@ -1325,12 +1423,14 @@ if (vars.isFindInPost || vars.isFindInComment || vars.isFindPostLink || vars.isF
       }
       if (vars.isFindInPost && vars.isFindLinkGroupZalo) {
         const linkGroupZalos = findZaloLinks(content);
+        sourceValues.zalo_group.push(...linkGroupZalos);
         results.linkGroupZalos.push(...linkGroupZalos);
         sourcePost.linkGroupZalos.push(...linkGroupZalos);
         for (const link of linkGroupZalos) recordValueKeyword(results, 'zalo', link, postSearchKeyword);
       }
       const authorUid = authorUidFromItem(post);
       if (vars.isFindInPost && vars.isFindUid && authorUid) {
+        sourceValues.uid.push(authorUid);
         results.uids.push(authorUid);
         sourcePost.uids.push(authorUid);
         results.uidProfiles.push({
@@ -1343,13 +1443,38 @@ if (vars.isFindInPost || vars.isFindInComment || vars.isFindPostLink || vars.isF
         recordValueKeyword(results, 'uid', authorUid, postSearchKeyword);
       }
       if (vars.isFindPostLink && post && post.postLink) {
+        sourceValues.post_link.push(String(post.postLink));
         results.postLinks.push(String(post.postLink));
         sourcePost.postLinks.push(String(post.postLink));
         recordValueKeyword(results, 'postLink', String(post.postLink), postSearchKeyword);
       }
+      __fdsPush(results, {
+        kind: 'post',
+        postKey: __fdsPostKey(post),
+        postUrl: String(post && post.postLink ? post.postLink : ''),
+        authorName: postAuthorNameForLog,
+        authorUid: postAuthorUidForLog,
+        authorUrl: String(post && post.authorUrl ? post.authorUrl : ''),
+        postContent: content,
+        searchKeyword: postSearchKeyword,
+        ai: { enabled: isMeaningAiEnabled(), matched: meaningAiCheck.matched === true, reason: meaningAiCheck.reason, logId: meaningAiCheck.logId },
+        values: sourceValues
+      });
     }
     const newInteractorUid = authorUidFromItem(post);
     if (vars.isFindNewInteractors && vars.isFindUid && newInteractorUid) {
+      __fdsPush(results, {
+        kind: 'post',
+        postKey: __fdsPostKey(post),
+        postUrl: String(post && post.postLink ? post.postLink : ''),
+        authorName: postAuthorNameForLog,
+        authorUid: newInteractorUid,
+        authorUrl: String(post && post.authorUrl ? post.authorUrl : ''),
+        postContent: content,
+        ai: { enabled: false },
+        keywordFilter: '',
+        values: { uid: [newInteractorUid] }
+      });
       results.uids.push(newInteractorUid);
       sourceNewInteractors.uids.push(newInteractorUid);
       results.uidProfiles.push({
@@ -1429,13 +1554,9 @@ return {
     }
   }
 };
-$blk_2602$,
-    updated_at = now()
-WHERE id = 2602;
-
--- Update block 2603 (fb_collect_group_comments) | 24c0f8b97db8a5467280603dbdc99cc9 -> ca494464bcefd76155be2cc9f3e7664d
-UPDATE public.auto_blocks
-SET code = $blk_2603$// Centralized AI find-data filter via ai_using.
+$v752_block$, updated_at = now()
+ WHERE id = 2863 AND md5(code) = 'c966c4608a3cbee3f524915fb4c090eb';
+UPDATE public.auto_blocks SET code = $v752_block$// Centralized AI find-data filter via ai_using.
 const __aiFindDataUsingCode = "fb_collect_group_comments_ai_filter_v2";
 const __extractAIText = (value) => {
   if (value === null || value === undefined) return '';
@@ -1493,7 +1614,7 @@ async function __aiFilterCall(usingCode, payload) {
       if (hopeless(lastError)) break
     }
   }
-  return { ok: false, error: lastError }
+  throw new Error(__AI_FILTER_UNAVAILABLE + ' (' + String(lastError).slice(0, 200) + ')')
 }
 const __callCentralAI = async (usingCode, payload) => {
   if (!usingCode) throw new Error('Thiếu mã cấu hình AI');
@@ -1553,7 +1674,8 @@ const checkMeaningAI = async (options = {}) => {
     rawResult,
     reason,
     provider: result.provider || '',
-    model: result.model || ''
+    model: result.model || '',
+    logId: result.logId ?? result.log_id ?? null
   };
 };
 
@@ -1565,6 +1687,7 @@ if (vars.isFindInComment !== true && vars.isFindNewInteractors !== true) {
 const selectors = {
   posts: await helpers.element('fb_post_in_uid'),
   commentButton: await helpers.element('fb_comment_in_post_btn'),
+  uidInPost: await helpers.element('fb_uid_in_post_in_uid'),
   mostRelevant: await helpers.element('fb_most_relevant_btn'),
   allComments: await helpers.element('fb_all_comments_btn'),
   newestComments: await helpers.element('fb_newest_comments_btn'),
@@ -1674,6 +1797,7 @@ const commentResult = await page.evaluate(`
     return candidates[0] || (comment.innerText || comment.textContent || '').trim();
   }
 
+  // Cùng điều kiện với bước tải bài viết (fb_collect_group_posts), để thứ tự dự phòng khớp nhau.
   function isRealSearchPost(el) {
     if (!isGroupSearchPass) return true;
     if (!el || el.nodeType !== 1) return false;
@@ -1681,7 +1805,19 @@ const commentResult = await page.evaluate(`
     if (el.querySelector('[role="status"][aria-label*="Đang tải"], [role="status"][aria-label*="Loading"]')) {
       if (!el.querySelector('[data-focus="feed_story"], h2, h3, h4')) return false;
     }
-    return true;
+    if (el.querySelector('[data-focus="feed_story"]')) return true;
+    if (xpathAll(selectors.uidInPost, el).some(node => node === el || el.contains(node))) return true;
+    if (el.querySelector('[role="button"][aria-label*="Bình luận"], [role="button"][aria-label*="Comment"]')) return true;
+    return false;
+  }
+
+  // Bài đã lấy ở bước tải bài viết mang dấu data-aka-gs-post = số thứ tự; không còn dấu thì dùng thứ tự trên trang.
+  function findCollectedPost(entry, domPosts) {
+    try {
+      const marked = document.querySelector('[data-aka-gs-post="' + String(entry.postIndex) + '"]');
+      if (marked) return marked;
+    } catch {}
+    return domPosts[entry.domIndex] || null;
   }
 
   function findCommentButton(postEl) {
@@ -1700,7 +1836,7 @@ const commentResult = await page.evaluate(`
   const postCommentStats = [];
   const allDomPosts = xpathAll(selectors.posts).filter(isRealSearchPost);
   const targetEntries = collectedPostTargets
-    ? collectedPostTargets.map(entry => ({ postIndex: entry.postIndex, post: allDomPosts[entry.domIndex] || null })).filter(entry => entry.post)
+    ? collectedPostTargets.map(entry => ({ postIndex: entry.postIndex, post: findCollectedPost(entry, allDomPosts) })).filter(entry => entry.post)
     : allDomPosts.slice(0, postLimit).map((post, idx) => ({ postIndex: idx + 1, post }));
   for (let p = 0; p < targetEntries.length; p++) {
     const post = targetEntries[p].post;
@@ -1817,6 +1953,7 @@ function ensureResults() {
   if (!Array.isArray(results.phoneProfiles)) results.phoneProfiles = [];
   if (!Array.isArray(results.postLinks)) results.postLinks = [];
   if (!Array.isArray(results.groupMembers)) results.groupMembers = [];
+  if (!Array.isArray(results.sources)) results.sources = [];
   if (!results.sourceData || typeof results.sourceData !== 'object') results.sourceData = {};
   if (!results.sourceData.comment || typeof results.sourceData.comment !== 'object') results.sourceData.comment = {};
   if (!Array.isArray(results.sourceData.comment.phones)) results.sourceData.comment.phones = [];
@@ -1830,6 +1967,54 @@ function ensureResults() {
   if (!results.valueKeywords.zalo || typeof results.valueKeywords.zalo !== 'object') results.valueKeywords.zalo = {};
   if (!results.valueKeywords.postLink || typeof results.valueKeywords.postLink !== 'object') results.valueKeywords.postLink = {};
   return results;
+}
+
+// Nguồn của data (V755): mỗi bài / comment đã ra data một mục, bộ lập lịch ghi vào DB sau lượt chạy.
+function __fdsPostKey(post) {
+  const fromDedup = String((post && post.dedupKey) || '').trim();
+  if (fromDedup) return fromDedup.slice(0, 300);
+  const link = String((post && (post.postLink || post.rawPostLink)) || '').trim().replace(/\/+$/g, '').toLowerCase();
+  if (link && !link.includes('/search/?') && !link.includes('/search?')) return ('link:' + link).slice(0, 300);
+  return '';
+}
+function __fdsCleanValues(values) {
+  const out = {};
+  for (const kind of ['phone', 'uid', 'zalo_group', 'post_link']) {
+    const list = Array.isArray(values && values[kind]) ? values[kind] : [];
+    const clean = Array.from(new Set(list.map(v => String(v || '').trim()).filter(Boolean))).slice(0, 100);
+    if (clean.length > 0) out[kind] = clean;
+  }
+  return out;
+}
+function __fdsPush(results, entry) {
+  if (!results || !entry) return;
+  if (!Array.isArray(results.sources)) results.sources = [];
+  const values = __fdsCleanValues(entry.values);
+  if (Object.keys(values).length === 0 || results.sources.length >= 300) return;
+  const keywordEnabled = vars.isFindPostByKeywords === true && String(vars.postKeywords || '').trim().length > 0;
+  const ai = entry.ai && typeof entry.ai === 'object' ? entry.ai : null;
+  results.sources.push({
+    kind: entry.kind,
+    postKey: String(entry.postKey || '').slice(0, 300) || undefined,
+    commentKey: entry.commentKey ? String(entry.commentKey).slice(0, 280) : undefined,
+    containerKind: 'group',
+    containerName: String(vars.inputDataName || '').trim().slice(0, 500) || undefined,
+    containerUrl: String(vars.findDataGroupUrl || '').trim() || undefined,
+    postUrl: String(entry.postUrl || '').trim() || undefined,
+    commentUrl: String(entry.commentUrl || '').trim() || undefined,
+    authorName: String(entry.authorName || '').trim() || undefined,
+    authorUid: String(entry.authorUid || '').trim() || undefined,
+    authorUrl: String(entry.authorUrl || '').trim() || undefined,
+    postContent: String(entry.postContent || '').slice(0, 20000) || undefined,
+    commentContent: entry.commentContent ? String(entry.commentContent).slice(0, 20000) : undefined,
+    searchKeyword: String(entry.searchKeyword || '').trim() || undefined,
+    keywordFilter: entry.keywordFilter !== undefined ? (entry.keywordFilter || undefined) : (keywordEnabled ? String(vars.postKeywords || '').trim() : undefined),
+    aiPrompt: ai && ai.enabled ? (String(ai.prompt !== undefined ? ai.prompt : vars.postContentAI || '').trim() || undefined) : undefined,
+    aiMatched: ai && ai.enabled ? (ai.matched === true) : undefined,
+    aiReason: ai && ai.enabled ? (String(ai.reason || '').trim().slice(0, 4000) || undefined) : undefined,
+    aiLogId: ai && ai.enabled && ai.logId ? ai.logId : undefined,
+    values
+  });
 }
 
 function recordValueKeyword(results, bucketName, rawValue, keyword) {
@@ -1912,7 +2097,8 @@ function normalizeMeaningAiCheck(result) {
     finalPrompt: String(raw.finalPrompt || raw.final_prompt || ''),
     rawResult: String(raw.rawResult || raw.raw_result || ''),
     reason: String(raw.reason || raw.error || ''),
-    error: String(raw.error || '')
+    error: String(raw.error || ''),
+    logId: raw.logId ?? null
   };
 }
 
@@ -2150,7 +2336,9 @@ for (const rawStat of commentPostStats) {
     if (vars.isFindInComment && contentMatches && meaningAiAccepted) {
       matchedComments++;
       const commentSearchKeyword = String((sourcePost && sourcePost.searchKeyword) || currentSearchKeyword || '').trim();
+      const sourceValues = { phone: [], uid: [], zalo_group: [] };
       if (vars.isFindPhone) {
+        sourceValues.phone.push(...commentPhonesForLog);
         results.phones.push(...commentPhonesForLog);
         sourceComment.phones.push(...commentPhonesForLog);
         for (const phone of commentPhonesForLog) {
@@ -2166,11 +2354,13 @@ for (const rawStat of commentPostStats) {
         }
       }
       if (vars.isFindLinkGroupZalo) {
+        sourceValues.zalo_group.push(...commentZaloLinksForLog);
         results.linkGroupZalos.push(...commentZaloLinksForLog);
         sourceComment.linkGroupZalos.push(...commentZaloLinksForLog);
         for (const link of commentZaloLinksForLog) recordValueKeyword(results, 'zalo', link, commentSearchKeyword);
       }
       if (vars.isFindUid && commentAuthorUidForLog) {
+        sourceValues.uid.push(commentAuthorUidForLog);
         results.uids.push(commentAuthorUidForLog);
         sourceComment.uids.push(commentAuthorUidForLog);
         results.uidProfiles.push({
@@ -2182,10 +2372,37 @@ for (const rawStat of commentPostStats) {
         });
         recordValueKeyword(results, 'uid', commentAuthorUidForLog, commentSearchKeyword);
       }
+      __fdsPush(results, {
+        kind: 'comment',
+        postKey: __fdsPostKey(sourcePost),
+        postUrl,
+        authorName: commentAuthorNameForLog,
+        authorUid: commentAuthorUidForLog,
+        authorUrl: String(comment && comment.authorUrl ? comment.authorUrl : ''),
+        postContent: String(sourcePost && sourcePost.content ? sourcePost.content : ''),
+        commentContent: content,
+        searchKeyword: commentSearchKeyword,
+        keywordFilter: vars.isFindCommentByKeywords === true ? String(vars.commentKeywords || '').trim() : '',
+        ai: { enabled: isMeaningAiEnabled(), prompt: String(vars.commentContentAI || ''), matched: meaningAiCheck.matched === true, reason: meaningAiCheck.reason, logId: meaningAiCheck.logId },
+        values: sourceValues
+      });
     }
 
     const newInteractorUid = authorUidFromItem(comment);
     if (vars.isFindNewInteractors && vars.isFindUid && newInteractorUid) {
+      __fdsPush(results, {
+        kind: 'comment',
+        postKey: __fdsPostKey(sourcePost),
+        postUrl,
+        authorName: commentAuthorNameForLog,
+        authorUid: newInteractorUid,
+        authorUrl: String(comment && comment.authorUrl ? comment.authorUrl : ''),
+        postContent: String(sourcePost && sourcePost.content ? sourcePost.content : ''),
+        commentContent: content,
+        keywordFilter: '',
+        ai: { enabled: false },
+        values: { uid: [newInteractorUid] }
+      });
       results.uids.push(newInteractorUid);
       sourceNewInteractors.uids.push(newInteractorUid);
       results.uidProfiles.push({
@@ -2320,13 +2537,9 @@ return {
       uids: sourceNewInteractors.uids.length
     }
   }
-};$blk_2603$,
-    updated_at = now()
-WHERE id = 2603;
-
--- Update block 2605 (fb_find_group_data_summary) | 683ec3378ed300612211e91a7163b72a -> aefd1a294c83be816c9489c9bfa91b5a
-UPDATE public.auto_blocks
-SET code = $blk_2605$
+};$v752_block$, updated_at = now()
+ WHERE id = 2864 AND md5(code) = '905a88740cee819e0e34feb1351a0476';
+UPDATE public.auto_blocks SET code = $v752_block$
 function unique(arr) {
   return Array.from(new Set((arr || []).map(x => String(x || '').trim()).filter(Boolean)));
 }
@@ -2424,6 +2637,14 @@ const uidProfiles = uniqueUidProfiles(results.uidProfiles, uids);
 const phoneProfiles = uniquePhoneProfiles(results.phoneProfiles, phones);
 const valueKeywords = results.valueKeywords && typeof results.valueKeywords === 'object' ? results.valueKeywords : undefined;
 const groupSearchKeywords = Array.isArray(results.groupSearchKeywords) ? unique(results.groupSearchKeywords) : [];
+// Nguồn của data (bài / comment đã ra data) và bài đã đọc khi tìm từ khóa, cho bộ lập lịch ghi DB (V755).
+const sources = Array.isArray(results.sources) ? results.sources.slice(0, 300) : [];
+const isGroupSearchRun = Array.isArray(vars.findDataGroupPasses) && vars.findDataGroupPasses.length > 0
+  && vars.findDataGroupPasses[0] && vars.findDataGroupPasses[0].mode === 'group_search';
+const seenPostKeys = isGroupSearchRun && vars.findDataGroupSearchState && vars.findDataGroupSearchState.seenPostKeys
+  && typeof vars.findDataGroupSearchState.seenPostKeys === 'object'
+  ? Object.keys(vars.findDataGroupSearchState.seenPostKeys).filter(Boolean).slice(0, 3000)
+  : [];
 const sourceCounts = {
   post: {
     phones: sourceData.post.phones.length,
@@ -2507,65 +2728,60 @@ return {
   phoneProfiles,
   ...(valueKeywords ? { valueKeywords } : {}),
   ...(groupSearchKeywords.length > 0 ? { groupSearchKeywords } : {}),
+  ...(sources.length > 0 ? { sources } : {}),
+  ...(seenPostKeys.length > 0 ? { seenPostKeys } : {}),
   sourceCounts,
   total,
   message
 };
-$blk_2605$,
-    updated_at = now()
-WHERE id = 2605;
+$v752_block$, updated_at = now()
+ WHERE id = 2866 AND md5(code) = '683ec3378ed300612211e91a7163b72a';
 
--- 3. Cập nhật workflows 206 (production) và 246 (test) với node vòng lặp từ khóa
-DO $update_workflows$
-DECLARE
-  v_search_block_id integer;
-  v_nodes jsonb;
-  v_edges jsonb;
+-- 3. Workflow 318: nhánh tìm theo từ khóa, biến mới (mặc định tắt).
+UPDATE public.auto_workflows w
+   SET nodes = replace('[{"blockId":2860,"blockName":"fb_open_group_discussion","config":{},"id":"node-open-group","label":"Mở group","position":{"x":0,"y":0}},{"blockId":2861,"blockName":"fb_sort_group_posts","config":{},"id":"node-sort-posts","label":"Sắp xếp bài viết","position":{"x":260,"y":0}},{"blockId":2862,"blockName":"fb_collect_group_posts","config":{},"id":"node-collect-posts","label":"Tải bài viết","position":{"x":520,"y":0}},{"blockId":2863,"blockName":"fb_extract_data_from_group_posts","config":{},"id":"node-extract-posts","label":"Lọc data từ bài viết","position":{"x":780,"y":0}},{"blockId":2864,"blockName":"fb_collect_group_comments","config":{},"id":"node-collect-comments","label":"Tải comment","position":{"x":1040,"y":0}},{"blockId":2865,"blockName":"fb_extract_data_from_group_comments","config":{},"id":"node-extract-comments","label":"Lọc data từ comment","position":{"x":1300,"y":0}},{"blockId":2866,"blockName":"fb_find_group_data_summary","config":{},"id":"node-summary","label":"Tổng kết","position":{"x":1560,"y":0}},{"blockId":2876,"blockName":"fb_open_group_members","config":{},"id":"node-open-members","label":"Mở danh sách thành viên","position":{"x":1560,"y":180}},{"blockId":2877,"blockName":"fb_collect_group_members","config":{},"id":"node-collect-members","label":"Lấy thành viên group","position":{"x":1820,"y":180}},{"blockId":2838,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && vars.pageIdentityRestoreOnly === true"},"id":"page_identity_restore_only","label":"Chỉ chuyển về danh tính ban đầu?","position":{"x":0,"y":-920},"systemType":"ifElse"},{"blockId":2838,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && vars.pageIdentityReady !== true"},"id":"page_identity_needs_switch","label":"Cần chuyển sang Page?","position":{"x":0,"y":-790},"systemType":"ifElse"},{"blockId":2879,"blockName":"fb_get_current_identity_name","config":{},"id":"page_identity_original","label":"Nhớ danh tính ban đầu","position":{"x":-220,"y":-660}},{"blockId":2880,"blockName":"fb_switch_identity_by_name","config":{"identityNameFromVars":"runAsPageName"},"id":"page_identity_switch","label":"Chuyển sang Page đã chọn","position":{"x":-220,"y":-530}},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"ready"},"id":"page_identity_ready","label":"Kiểm tra đã chuyển Page","position":{"x":-220,"y":-400}},{"blockId":2840,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_enter","label":"Chạy hành động chiến dịch","position":{"x":0,"y":-240},"systemType":"merge"},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"capture_result"},"id":"page_identity_capture_result","label":"Giữ kết quả hành động","position":{"x":0,"y":440}},{"blockId":2840,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_restore_join","label":"Kết thúc phần hành động","position":{"x":400,"y":570},"systemType":"merge"},{"blockId":2838,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && !!vars.originalIdentityName && (vars.pageIdentityRestoreOnly === true || vars.pageIdentityRestoreAfterTarget !== false)"},"id":"page_identity_needs_restore","label":"Cần chuyển về danh tính ban đầu?","position":{"x":400,"y":700},"systemType":"ifElse"},{"blockId":2880,"blockName":"fb_switch_identity_by_name","config":{"useOriginalIdentity":true},"id":"page_identity_restore","label":"Chuyển về danh tính ban đầu","position":{"x":180,"y":830}},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"restored"},"id":"page_identity_restored","label":"Kiểm tra đã chuyển về","position":{"x":180,"y":960}},{"blockId":2840,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_result_join","label":"Kết thúc phiên Page","position":{"x":400,"y":1090},"systemType":"merge"},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"result"},"id":"page_identity_result","label":"Trả kết quả hành động","position":{"x":400,"y":1220}},{"id":"node-if-group-search","blockId":2838,"blockName":"if_else","systemType":"ifElse","label":"Tìm theo từ khóa?","position":{"x":130,"y":-120},"config":{"condition":"Array.isArray(vars.findDataGroupPasses) && vars.findDataGroupPasses.length > 0 && !!vars.findDataGroupPasses[0] && vars.findDataGroupPasses[0].mode === \"group_search\""}},{"id":"node-group-pass-loop","blockId":2839,"blockName":"loop","systemType":"loop","label":"Lặp từng từ khóa","position":{"x":260,"y":-240},"config":{"loopType":"forEach","itemsExpr":"vars.findDataGroupPasses"}},{"id":"node-open-group-keyword-search","blockId":"__V752_KW_BLOCK_ID__","blockName":"fb_open_group_keyword_search","config":{},"label":"Tìm từ khóa trong group","position":{"x":390,"y":-360}},{"id":"node-gs-sort-posts","blockId":2861,"blockName":"fb_sort_group_posts","config":{},"label":"Sắp xếp bài viết (tìm từ khóa)","position":{"x":520,"y":-360}},{"id":"node-gs-collect-posts","blockId":2862,"blockName":"fb_collect_group_posts","config":{},"label":"Tải bài viết (tìm từ khóa)","position":{"x":780,"y":-360}},{"id":"node-gs-extract-posts","blockId":2863,"blockName":"fb_extract_data_from_group_posts","config":{},"label":"Lọc data từ bài viết (tìm từ khóa)","position":{"x":1040,"y":-360}},{"id":"node-gs-collect-comments","blockId":2864,"blockName":"fb_collect_group_comments","config":{},"label":"Tải comment (tìm từ khóa)","position":{"x":1300,"y":-360}},{"id":"node-gs-extract-comments","blockId":2865,"blockName":"fb_extract_data_from_group_comments","config":{},"label":"Lọc data từ comment (tìm từ khóa)","position":{"x":1560,"y":-360}},{"id":"node-merge-group-search","blockId":2840,"blockName":"merge","systemType":"merge","label":"Gộp","position":{"x":1430,"y":180},"config":{"mode":"any"}}]', '"__V752_KW_BLOCK_ID__"', (SELECT id FROM public.auto_blocks WHERE name = '[engine] fb_open_group_keyword_search')::text)::jsonb,
+       edges = '[{"id":"e-sort-collect-posts","source":"node-sort-posts","target":"node-collect-posts"},{"id":"e-collect-extract-posts","source":"node-collect-posts","target":"node-extract-posts"},{"id":"e-extract-posts-collect-comments","source":"node-extract-posts","target":"node-collect-comments"},{"id":"e-collect-comments-extract","source":"node-collect-comments","target":"node-extract-comments"},{"id":"e-open-members-collect","source":"node-open-members","target":"node-collect-members"},{"id":"e-collect-members-summary","source":"node-collect-members","target":"node-summary"},{"id":"e-page_identity_restore_only-page_identity_restore_join-true","source":"page_identity_restore_only","sourceHandle":"true","target":"page_identity_restore_join"},{"id":"e-page_identity_restore_only-page_identity_needs_switch-false","source":"page_identity_restore_only","sourceHandle":"false","target":"page_identity_needs_switch"},{"id":"e-page_identity_needs_switch-page_identity_original-true","source":"page_identity_needs_switch","sourceHandle":"true","target":"page_identity_original"},{"id":"e-page_identity_needs_switch-page_identity_enter-false","source":"page_identity_needs_switch","sourceHandle":"false","target":"page_identity_enter"},{"id":"e-page_identity_original-page_identity_switch","source":"page_identity_original","target":"page_identity_switch"},{"id":"e-page_identity_switch-page_identity_ready","source":"page_identity_switch","target":"page_identity_ready"},{"id":"e-page_identity_ready-page_identity_enter","source":"page_identity_ready","target":"page_identity_enter"},{"id":"e-page_identity_original-page_identity_restore_join","source":"page_identity_original","target":"page_identity_restore_join"},{"id":"e-page_identity_enter-node-open-group","source":"page_identity_enter","target":"node-open-group"},{"id":"e-node-summary-page_identity_capture_result","source":"node-summary","target":"page_identity_capture_result"},{"id":"e-page_identity_capture_result-page_identity_restore_join","source":"page_identity_capture_result","target":"page_identity_restore_join"},{"id":"e-page_identity_restore_join-page_identity_needs_restore","source":"page_identity_restore_join","target":"page_identity_needs_restore"},{"id":"e-page_identity_needs_restore-page_identity_restore-true","source":"page_identity_needs_restore","sourceHandle":"true","target":"page_identity_restore"},{"id":"e-page_identity_needs_restore-page_identity_result_join-false","source":"page_identity_needs_restore","sourceHandle":"false","target":"page_identity_result_join"},{"id":"e-page_identity_restore-page_identity_restored","source":"page_identity_restore","target":"page_identity_restored"},{"id":"e-page_identity_restored-page_identity_result_join","source":"page_identity_restored","target":"page_identity_result_join"},{"id":"e-page_identity_result_join-page_identity_result","source":"page_identity_result_join","target":"page_identity_result"},{"id":"e-open-group-if-group-search","source":"node-open-group","target":"node-if-group-search"},{"id":"e-if-group-search-sort-false","source":"node-if-group-search","sourceHandle":"false","target":"node-sort-posts"},{"id":"e-if-group-search-loop-true","source":"node-if-group-search","sourceHandle":"true","target":"node-group-pass-loop"},{"id":"e-group-pass-loop-body","source":"node-group-pass-loop","sourceHandle":"body","target":"node-open-group-keyword-search"},{"id":"e-open-group-keyword-search-gs-sort-posts","source":"node-open-group-keyword-search","target":"node-gs-sort-posts"},{"id":"e-gs-sort-posts-gs-collect-posts","source":"node-gs-sort-posts","target":"node-gs-collect-posts"},{"id":"e-gs-collect-posts-gs-extract-posts","source":"node-gs-collect-posts","target":"node-gs-extract-posts"},{"id":"e-gs-extract-posts-gs-collect-comments","source":"node-gs-extract-posts","target":"node-gs-collect-comments"},{"id":"e-gs-collect-comments-gs-extract-comments","source":"node-gs-collect-comments","target":"node-gs-extract-comments"},{"id":"e-group-pass-loop-done-merge","source":"node-group-pass-loop","sourceHandle":"done","target":"node-merge-group-search"},{"id":"e-extract-comments-merge","source":"node-extract-comments","target":"node-merge-group-search"},{"id":"e-merge-group-search-open-members","source":"node-merge-group-search","target":"node-open-members"}]'::jsonb,
+       variables_schema = '[{"label":"Group URL/UID","name":"targetUrl","type":"string"},{"default":false,"label":"Tìm số điện thoại","name":"isFindPhone","type":"boolean"},{"default":false,"label":"Tìm link group Zalo","name":"isFindLinkGroupZalo","type":"boolean"},{"default":false,"label":"Tìm UID","name":"isFindUid","type":"boolean"},{"default":false,"label":"Tìm link bài post","name":"isFindPostLink","type":"boolean"},{"default":false,"label":"Tìm trên post","name":"isFindInPost","type":"boolean"},{"default":"most_relevant","label":"Sắp xếp post","name":"sortTypePost","type":"string"},{"default":10,"label":"Số post tối đa","name":"countPostFindData","type":"number"},{"default":false,"label":"Tìm trong comment","name":"isFindInComment","type":"boolean"},{"default":"most_relevant","label":"Sắp xếp comment","name":"sortTypeComment","type":"string"},{"default":30,"label":"Số comment tối đa","name":"countCommentFindData","type":"number"},{"default":false,"label":"Tìm thành viên group","name":"isFindInGroupMembers","type":"boolean"},{"default":100,"label":"Số thành viên tối đa","name":"countGroupMemberFindData","type":"number"},{"default":false,"label":"Tìm người tương tác mới","name":"isFindNewInteractors","type":"boolean"},{"default":false,"label":"Lọc từ khoá bài viết","name":"isFindPostByKeywords","type":"boolean"},{"default":"","label":"Từ khoá bài viết","name":"postKeywords","type":"string"},{"default":false,"label":"Lọc ý nghĩa bài viết bằng AI","name":"isFindPostByContentAI","type":"boolean"},{"default":"","label":"Ý nghĩa bài viết","name":"postContentAI","type":"string"},{"default":false,"label":"Lọc từ khoá comment","name":"isFindCommentByKeywords","type":"boolean"},{"default":"","label":"Từ khoá comment","name":"commentKeywords","type":"string"},{"default":false,"label":"Lọc ý nghĩa comment bằng AI","name":"isFindCommentByContentAI","type":"boolean"},{"default":"","label":"Ý nghĩa comment","name":"commentContentAI","type":"string"},{"default":false,"label":"Chạy bằng Page","name":"runAsPage","type":"boolean"},{"default":"","label":"ID Page","name":"runAsPageUid","type":"string"},{"default":"","label":"Tên Page","name":"runAsPageName","type":"string"},{"default":false,"label":"Đã chuyển Page trong lượt","name":"pageIdentityReady","type":"boolean"},{"default":"","label":"Danh tính ban đầu","name":"originalIdentityName","type":"string"},{"default":false,"label":"Chỉ chuyển về danh tính ban đầu","name":"pageIdentityRestoreOnly","type":"boolean"},{"default":true,"label":"Chuyển về sau target (chạy thử)","name":"pageIdentityRestoreAfterTarget","type":"boolean"},{"default":false,"label":"Tìm bài viết theo từ khóa trong group","name":"isFindInGroupByKeywords","type":"boolean"},{"default":"","label":"Từ khóa tìm trong group","name":"groupSearchKeywords","type":"string"},{"default":false,"label":"Mới đây nhất (tìm trong group)","name":"groupSearchRecentOnly","type":"boolean"},{"default":"all","label":"Ngày đăng theo năm (tìm trong group)","name":"groupSearchPostYear","type":"string"}]'::jsonb,
+       default_variables = '{"commentContentAI":"","commentKeywords":"","countCommentFindData":30,"countGroupMemberFindData":100,"countPostFindData":10,"isFindCommentByContentAI":false,"isFindCommentByKeywords":false,"isFindInComment":false,"isFindInGroupMembers":false,"isFindInPost":false,"isFindLinkGroupZalo":false,"isFindNewInteractors":false,"isFindPhone":true,"isFindPostByContentAI":false,"isFindPostByKeywords":false,"isFindPostLink":false,"isFindUid":false,"originalIdentityName":"","pageIdentityReady":false,"pageIdentityRestoreAfterTarget":true,"pageIdentityRestoreOnly":false,"postContentAI":"","postKeywords":"","runAsPage":false,"runAsPageName":"","runAsPageUid":"","sortTypeComment":"most_relevant","sortTypePost":"most_relevant","targetUrl":"","isFindInGroupByKeywords":false,"groupSearchKeywords":"","groupSearchRecentOnly":false,"groupSearchPostYear":"all"}'::jsonb,
+       updated_at = now()
+ WHERE w.id = 318 AND md5(w.nodes::text || w.edges::text) = '2023dd9e518b2f1d2dccaeac9036547d';
+
+DO $post$
+DECLARE v_kw bigint;
 BEGIN
-  SELECT id INTO v_search_block_id
-  FROM public.auto_blocks
-  WHERE name = 'fb_open_group_keyword_search';
-
-  IF v_search_block_id IS NULL THEN
-    RAISE EXCEPTION 'v752: không tìm thấy id block fb_open_group_keyword_search';
+  SELECT id INTO v_kw FROM public.auto_blocks WHERE name = '[engine] fb_open_group_keyword_search' AND md5(code) = 'ec91406f58b1d6d2a03fde00d8b20ac0' AND kind = 'js';
+  IF v_kw IS NULL THEN RAISE EXCEPTION 'V752 postflight: không thấy block mới đúng code (md5 ec91406f58b1d6d2a03fde00d8b20ac0)'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2860 AND md5(code) = '9f3853f97a32fc29226cabd71af96539') THEN
+    RAISE EXCEPTION 'V752 postflight: block 2860 không phải bản mới (md5 9f3853f97a32fc29226cabd71af96539)';
   END IF;
-
-  v_nodes := replace($wf_nodes$[{"blockId":2599,"blockName":"fb_open_group_discussion","config":{},"id":"node-open-group","label":"Mở group","position":{"x":0,"y":0}},{"id":"node-group-pass-loop","blockId":2,"blockName":"loop","systemType":"loop","label":"Lặp lượt tìm trong group","position":{"x":130,"y":0},"config":{"loopType":"forEach","itemsExpr":"vars.findDataGroupPasses || [{ mode: \"feed\", keyword: \"\", index: 0, total: 1 }]"}},{"id":"node-open-group-keyword-search","blockId":"__NEW_BLOCK_ID__","blockName":"fb_open_group_keyword_search","label":"Tìm từ khóa trong group","position":{"x":200,"y":0},"config":{}},{"blockId":2600,"blockName":"fb_sort_group_posts","config":{},"id":"node-sort-posts","label":"Sắp xếp bài viết","position":{"x":260,"y":0}},{"blockId":2601,"blockName":"fb_collect_group_posts","config":{},"id":"node-collect-posts","label":"Tải bài viết","position":{"x":520,"y":0}},{"blockId":2602,"blockName":"fb_extract_data_from_group_posts","config":{},"id":"node-extract-posts","label":"Lọc data từ bài viết","position":{"x":780,"y":0}},{"blockId":2603,"blockName":"fb_collect_group_comments","config":{},"id":"node-collect-comments","label":"Tải comment","position":{"x":1040,"y":0}},{"blockId":2604,"blockName":"fb_extract_data_from_group_comments","config":{},"id":"node-extract-comments","label":"Lọc data từ comment","position":{"x":1300,"y":0}},{"blockId":2605,"blockName":"fb_find_group_data_summary","config":{},"id":"node-summary","label":"Tổng kết","position":{"x":1560,"y":0}},{"blockId":2638,"blockName":"fb_open_group_members","config":{},"id":"node-open-members","label":"Mở danh sách thành viên","position":{"x":1560,"y":180}},{"blockId":2639,"blockName":"fb_collect_group_members","config":{},"id":"node-collect-members","label":"Lấy thành viên group","position":{"x":1820,"y":180}},{"blockId":1,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && vars.pageIdentityRestoreOnly === true"},"id":"page_identity_restore_only","label":"Chỉ chuyển về danh tính ban đầu?","position":{"x":0,"y":-920},"systemType":"ifElse"},{"blockId":1,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && vars.pageIdentityReady !== true"},"id":"page_identity_needs_switch","label":"Cần chuyển sang Page?","position":{"x":0,"y":-790},"systemType":"ifElse"},{"blockId":2670,"blockName":"fb_get_current_identity_name","config":{},"id":"page_identity_original","label":"Nhớ danh tính ban đầu","position":{"x":-220,"y":-660}},{"blockId":2671,"blockName":"fb_switch_identity_by_name","config":{"identityNameFromVars":"runAsPageName"},"id":"page_identity_switch","label":"Chuyển sang Page đã chọn","position":{"x":-220,"y":-530}},{"blockId":2829,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"ready"},"id":"page_identity_ready","label":"Kiểm tra đã chuyển Page","position":{"x":-220,"y":-400}},{"blockId":4,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_enter","label":"Chạy hành động chiến dịch","position":{"x":0,"y":-240},"systemType":"merge"},{"blockId":2829,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"capture_result"},"id":"page_identity_capture_result","label":"Giữ kết quả hành động","position":{"x":0,"y":440}},{"blockId":4,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_restore_join","label":"Kết thúc phần hành động","position":{"x":400,"y":570},"systemType":"merge"},{"blockId":1,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && !!vars.originalIdentityName && (vars.pageIdentityRestoreOnly === true || vars.pageIdentityRestoreAfterTarget !== false)"},"id":"page_identity_needs_restore","label":"Cần chuyển về danh tính ban đầu?","position":{"x":400,"y":700},"systemType":"ifElse"},{"blockId":2671,"blockName":"fb_switch_identity_by_name","config":{"useOriginalIdentity":true},"id":"page_identity_restore","label":"Chuyển về danh tính ban đầu","position":{"x":180,"y":830}},{"blockId":2829,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"restored"},"id":"page_identity_restored","label":"Kiểm tra đã chuyển về","position":{"x":180,"y":960}},{"blockId":4,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_result_join","label":"Kết thúc phiên Page","position":{"x":400,"y":1090},"systemType":"merge"},{"blockId":2829,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"result"},"id":"page_identity_result","label":"Trả kết quả hành động","position":{"x":400,"y":1220}}]$wf_nodes$, '"__NEW_BLOCK_ID__"', v_search_block_id::text)::jsonb;
-  v_edges := $wf_edges$[{"id":"e-open-group-pass-loop","source":"node-open-group","target":"node-group-pass-loop"},{"id":"e-group-pass-loop-body","source":"node-group-pass-loop","sourceHandle":"body","target":"node-open-group-keyword-search"},{"id":"e-keyword-search-sort","source":"node-open-group-keyword-search","target":"node-sort-posts"},{"id":"e-sort-collect-posts","source":"node-sort-posts","target":"node-collect-posts"},{"id":"e-collect-extract-posts","source":"node-collect-posts","target":"node-extract-posts"},{"id":"e-extract-posts-collect-comments","source":"node-extract-posts","target":"node-collect-comments"},{"id":"e-collect-comments-extract","source":"node-collect-comments","target":"node-extract-comments"},{"id":"e-group-pass-loop-done-members","source":"node-group-pass-loop","sourceHandle":"done","target":"node-open-members"},{"id":"e-open-members-collect","source":"node-open-members","target":"node-collect-members"},{"id":"e-collect-members-summary","source":"node-collect-members","target":"node-summary"},{"id":"e-page_identity_restore_only-page_identity_restore_join-true","source":"page_identity_restore_only","sourceHandle":"true","target":"page_identity_restore_join"},{"id":"e-page_identity_restore_only-page_identity_needs_switch-false","source":"page_identity_restore_only","sourceHandle":"false","target":"page_identity_needs_switch"},{"id":"e-page_identity_needs_switch-page_identity_original-true","source":"page_identity_needs_switch","sourceHandle":"true","target":"page_identity_original"},{"id":"e-page_identity_needs_switch-page_identity_enter-false","source":"page_identity_needs_switch","sourceHandle":"false","target":"page_identity_enter"},{"id":"e-page_identity_original-page_identity_switch","source":"page_identity_original","target":"page_identity_switch"},{"id":"e-page_identity_switch-page_identity_ready","source":"page_identity_switch","target":"page_identity_ready"},{"id":"e-page_identity_ready-page_identity_enter","source":"page_identity_ready","target":"page_identity_enter"},{"id":"e-page_identity_original-page_identity_restore_join","source":"page_identity_original","target":"page_identity_restore_join"},{"id":"e-page_identity_enter-node-open-group","source":"page_identity_enter","target":"node-open-group"},{"id":"e-node-summary-page_identity_capture_result","source":"node-summary","target":"page_identity_capture_result"},{"id":"e-page_identity_capture_result-page_identity_restore_join","source":"page_identity_capture_result","target":"page_identity_restore_join"},{"id":"e-page_identity_restore_join-page_identity_needs_restore","source":"page_identity_restore_join","target":"page_identity_needs_restore"},{"id":"e-page_identity_needs_restore-page_identity_restore-true","source":"page_identity_needs_restore","sourceHandle":"true","target":"page_identity_restore"},{"id":"e-page_identity_needs_restore-page_identity_result_join-false","source":"page_identity_needs_restore","sourceHandle":"false","target":"page_identity_result_join"},{"id":"e-page_identity_restore-page_identity_restored","source":"page_identity_restore","target":"page_identity_restored"},{"id":"e-page_identity_restored-page_identity_result_join","source":"page_identity_restored","target":"page_identity_result_join"},{"id":"e-page_identity_result_join-page_identity_result","source":"page_identity_result_join","target":"page_identity_result"}]$wf_edges$::jsonb;
-
-  UPDATE public.auto_workflows
-  SET nodes = v_nodes,
-      edges = v_edges,
-      updated_at = now()
-  WHERE id IN (206, 246);
-END
-$update_workflows$;
-
--- 4. Post-check checksum sau cập nhật
-DO $postcheck$
-BEGIN
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2599) IS DISTINCT FROM '957beb2ffa45d65ba954ed9c41cf319a' THEN
-    RAISE EXCEPTION 'v752 postcheck failed: auto_blocks id=2599';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2861 AND md5(code) = '5e15c961287d07745c833b2309652123') THEN
+    RAISE EXCEPTION 'V752 postflight: block 2861 không phải bản mới (md5 5e15c961287d07745c833b2309652123)';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2600) IS DISTINCT FROM '5e15c961287d07745c833b2309652123' THEN
-    RAISE EXCEPTION 'v752 postcheck failed: auto_blocks id=2600';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2862 AND md5(code) = '9d000b94701a3e6c8092eb362718a12d') THEN
+    RAISE EXCEPTION 'V752 postflight: block 2862 không phải bản mới (md5 9d000b94701a3e6c8092eb362718a12d)';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2601) IS DISTINCT FROM 'e5b1fd40619b77e316a76e74618f0758' THEN
-    RAISE EXCEPTION 'v752 postcheck failed: auto_blocks id=2601';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2863 AND md5(code) = '38ef61d88cc9ee9d26eb178dd4420848') THEN
+    RAISE EXCEPTION 'V752 postflight: block 2863 không phải bản mới (md5 38ef61d88cc9ee9d26eb178dd4420848)';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2602) IS DISTINCT FROM '487b475034618c1f6b7d3e3954dc169d' THEN
-    RAISE EXCEPTION 'v752 postcheck failed: auto_blocks id=2602';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2864 AND md5(code) = '7cf9bad96d20dced730275dcdb55bd60') THEN
+    RAISE EXCEPTION 'V752 postflight: block 2864 không phải bản mới (md5 7cf9bad96d20dced730275dcdb55bd60)';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2603) IS DISTINCT FROM 'ca494464bcefd76155be2cc9f3e7664d' THEN
-    RAISE EXCEPTION 'v752 postcheck failed: auto_blocks id=2603';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_blocks WHERE id = 2866 AND md5(code) = 'e922fd11435a913ca57a93ae17211a4b') THEN
+    RAISE EXCEPTION 'V752 postflight: block 2866 không phải bản mới (md5 e922fd11435a913ca57a93ae17211a4b)';
   END IF;
-  IF (SELECT md5(coalesce(code, '')) FROM public.auto_blocks WHERE id = 2605) IS DISTINCT FROM 'aefd1a294c83be816c9489c9bfa91b5a' THEN
-    RAISE EXCEPTION 'v752 postcheck failed: auto_blocks id=2605';
+  IF NOT EXISTS (SELECT 1 FROM public.auto_workflows w WHERE w.id = 318
+                    AND w.nodes = replace('[{"blockId":2860,"blockName":"fb_open_group_discussion","config":{},"id":"node-open-group","label":"Mở group","position":{"x":0,"y":0}},{"blockId":2861,"blockName":"fb_sort_group_posts","config":{},"id":"node-sort-posts","label":"Sắp xếp bài viết","position":{"x":260,"y":0}},{"blockId":2862,"blockName":"fb_collect_group_posts","config":{},"id":"node-collect-posts","label":"Tải bài viết","position":{"x":520,"y":0}},{"blockId":2863,"blockName":"fb_extract_data_from_group_posts","config":{},"id":"node-extract-posts","label":"Lọc data từ bài viết","position":{"x":780,"y":0}},{"blockId":2864,"blockName":"fb_collect_group_comments","config":{},"id":"node-collect-comments","label":"Tải comment","position":{"x":1040,"y":0}},{"blockId":2865,"blockName":"fb_extract_data_from_group_comments","config":{},"id":"node-extract-comments","label":"Lọc data từ comment","position":{"x":1300,"y":0}},{"blockId":2866,"blockName":"fb_find_group_data_summary","config":{},"id":"node-summary","label":"Tổng kết","position":{"x":1560,"y":0}},{"blockId":2876,"blockName":"fb_open_group_members","config":{},"id":"node-open-members","label":"Mở danh sách thành viên","position":{"x":1560,"y":180}},{"blockId":2877,"blockName":"fb_collect_group_members","config":{},"id":"node-collect-members","label":"Lấy thành viên group","position":{"x":1820,"y":180}},{"blockId":2838,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && vars.pageIdentityRestoreOnly === true"},"id":"page_identity_restore_only","label":"Chỉ chuyển về danh tính ban đầu?","position":{"x":0,"y":-920},"systemType":"ifElse"},{"blockId":2838,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && vars.pageIdentityReady !== true"},"id":"page_identity_needs_switch","label":"Cần chuyển sang Page?","position":{"x":0,"y":-790},"systemType":"ifElse"},{"blockId":2879,"blockName":"fb_get_current_identity_name","config":{},"id":"page_identity_original","label":"Nhớ danh tính ban đầu","position":{"x":-220,"y":-660}},{"blockId":2880,"blockName":"fb_switch_identity_by_name","config":{"identityNameFromVars":"runAsPageName"},"id":"page_identity_switch","label":"Chuyển sang Page đã chọn","position":{"x":-220,"y":-530}},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"ready"},"id":"page_identity_ready","label":"Kiểm tra đã chuyển Page","position":{"x":-220,"y":-400}},{"blockId":2840,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_enter","label":"Chạy hành động chiến dịch","position":{"x":0,"y":-240},"systemType":"merge"},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"capture_result"},"id":"page_identity_capture_result","label":"Giữ kết quả hành động","position":{"x":0,"y":440}},{"blockId":2840,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_restore_join","label":"Kết thúc phần hành động","position":{"x":400,"y":570},"systemType":"merge"},{"blockId":2838,"blockName":"if_else","config":{"condition":"vars.runAsPage === true && !!vars.originalIdentityName && (vars.pageIdentityRestoreOnly === true || vars.pageIdentityRestoreAfterTarget !== false)"},"id":"page_identity_needs_restore","label":"Cần chuyển về danh tính ban đầu?","position":{"x":400,"y":700},"systemType":"ifElse"},{"blockId":2880,"blockName":"fb_switch_identity_by_name","config":{"useOriginalIdentity":true},"id":"page_identity_restore","label":"Chuyển về danh tính ban đầu","position":{"x":180,"y":830}},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"restored"},"id":"page_identity_restored","label":"Kiểm tra đã chuyển về","position":{"x":180,"y":960}},{"blockId":2840,"blockName":"merge","config":{"mode":"any"},"id":"page_identity_result_join","label":"Kết thúc phiên Page","position":{"x":400,"y":1090},"systemType":"merge"},{"blockId":2915,"blockName":"fb_campaign_page_identity_state","config":{"pageIdentityStateOperation":"result"},"id":"page_identity_result","label":"Trả kết quả hành động","position":{"x":400,"y":1220}},{"id":"node-if-group-search","blockId":2838,"blockName":"if_else","systemType":"ifElse","label":"Tìm theo từ khóa?","position":{"x":130,"y":-120},"config":{"condition":"Array.isArray(vars.findDataGroupPasses) && vars.findDataGroupPasses.length > 0 && !!vars.findDataGroupPasses[0] && vars.findDataGroupPasses[0].mode === \"group_search\""}},{"id":"node-group-pass-loop","blockId":2839,"blockName":"loop","systemType":"loop","label":"Lặp từng từ khóa","position":{"x":260,"y":-240},"config":{"loopType":"forEach","itemsExpr":"vars.findDataGroupPasses"}},{"id":"node-open-group-keyword-search","blockId":"__V752_KW_BLOCK_ID__","blockName":"fb_open_group_keyword_search","config":{},"label":"Tìm từ khóa trong group","position":{"x":390,"y":-360}},{"id":"node-gs-sort-posts","blockId":2861,"blockName":"fb_sort_group_posts","config":{},"label":"Sắp xếp bài viết (tìm từ khóa)","position":{"x":520,"y":-360}},{"id":"node-gs-collect-posts","blockId":2862,"blockName":"fb_collect_group_posts","config":{},"label":"Tải bài viết (tìm từ khóa)","position":{"x":780,"y":-360}},{"id":"node-gs-extract-posts","blockId":2863,"blockName":"fb_extract_data_from_group_posts","config":{},"label":"Lọc data từ bài viết (tìm từ khóa)","position":{"x":1040,"y":-360}},{"id":"node-gs-collect-comments","blockId":2864,"blockName":"fb_collect_group_comments","config":{},"label":"Tải comment (tìm từ khóa)","position":{"x":1300,"y":-360}},{"id":"node-gs-extract-comments","blockId":2865,"blockName":"fb_extract_data_from_group_comments","config":{},"label":"Lọc data từ comment (tìm từ khóa)","position":{"x":1560,"y":-360}},{"id":"node-merge-group-search","blockId":2840,"blockName":"merge","systemType":"merge","label":"Gộp","position":{"x":1430,"y":180},"config":{"mode":"any"}}]', '"__V752_KW_BLOCK_ID__"', (v_kw)::text)::jsonb
+                    AND w.edges = '[{"id":"e-sort-collect-posts","source":"node-sort-posts","target":"node-collect-posts"},{"id":"e-collect-extract-posts","source":"node-collect-posts","target":"node-extract-posts"},{"id":"e-extract-posts-collect-comments","source":"node-extract-posts","target":"node-collect-comments"},{"id":"e-collect-comments-extract","source":"node-collect-comments","target":"node-extract-comments"},{"id":"e-open-members-collect","source":"node-open-members","target":"node-collect-members"},{"id":"e-collect-members-summary","source":"node-collect-members","target":"node-summary"},{"id":"e-page_identity_restore_only-page_identity_restore_join-true","source":"page_identity_restore_only","sourceHandle":"true","target":"page_identity_restore_join"},{"id":"e-page_identity_restore_only-page_identity_needs_switch-false","source":"page_identity_restore_only","sourceHandle":"false","target":"page_identity_needs_switch"},{"id":"e-page_identity_needs_switch-page_identity_original-true","source":"page_identity_needs_switch","sourceHandle":"true","target":"page_identity_original"},{"id":"e-page_identity_needs_switch-page_identity_enter-false","source":"page_identity_needs_switch","sourceHandle":"false","target":"page_identity_enter"},{"id":"e-page_identity_original-page_identity_switch","source":"page_identity_original","target":"page_identity_switch"},{"id":"e-page_identity_switch-page_identity_ready","source":"page_identity_switch","target":"page_identity_ready"},{"id":"e-page_identity_ready-page_identity_enter","source":"page_identity_ready","target":"page_identity_enter"},{"id":"e-page_identity_original-page_identity_restore_join","source":"page_identity_original","target":"page_identity_restore_join"},{"id":"e-page_identity_enter-node-open-group","source":"page_identity_enter","target":"node-open-group"},{"id":"e-node-summary-page_identity_capture_result","source":"node-summary","target":"page_identity_capture_result"},{"id":"e-page_identity_capture_result-page_identity_restore_join","source":"page_identity_capture_result","target":"page_identity_restore_join"},{"id":"e-page_identity_restore_join-page_identity_needs_restore","source":"page_identity_restore_join","target":"page_identity_needs_restore"},{"id":"e-page_identity_needs_restore-page_identity_restore-true","source":"page_identity_needs_restore","sourceHandle":"true","target":"page_identity_restore"},{"id":"e-page_identity_needs_restore-page_identity_result_join-false","source":"page_identity_needs_restore","sourceHandle":"false","target":"page_identity_result_join"},{"id":"e-page_identity_restore-page_identity_restored","source":"page_identity_restore","target":"page_identity_restored"},{"id":"e-page_identity_restored-page_identity_result_join","source":"page_identity_restored","target":"page_identity_result_join"},{"id":"e-page_identity_result_join-page_identity_result","source":"page_identity_result_join","target":"page_identity_result"},{"id":"e-open-group-if-group-search","source":"node-open-group","target":"node-if-group-search"},{"id":"e-if-group-search-sort-false","source":"node-if-group-search","sourceHandle":"false","target":"node-sort-posts"},{"id":"e-if-group-search-loop-true","source":"node-if-group-search","sourceHandle":"true","target":"node-group-pass-loop"},{"id":"e-group-pass-loop-body","source":"node-group-pass-loop","sourceHandle":"body","target":"node-open-group-keyword-search"},{"id":"e-open-group-keyword-search-gs-sort-posts","source":"node-open-group-keyword-search","target":"node-gs-sort-posts"},{"id":"e-gs-sort-posts-gs-collect-posts","source":"node-gs-sort-posts","target":"node-gs-collect-posts"},{"id":"e-gs-collect-posts-gs-extract-posts","source":"node-gs-collect-posts","target":"node-gs-extract-posts"},{"id":"e-gs-extract-posts-gs-collect-comments","source":"node-gs-extract-posts","target":"node-gs-collect-comments"},{"id":"e-gs-collect-comments-gs-extract-comments","source":"node-gs-collect-comments","target":"node-gs-extract-comments"},{"id":"e-group-pass-loop-done-merge","source":"node-group-pass-loop","sourceHandle":"done","target":"node-merge-group-search"},{"id":"e-extract-comments-merge","source":"node-extract-comments","target":"node-merge-group-search"},{"id":"e-merge-group-search-open-members","source":"node-merge-group-search","target":"node-open-members"}]'::jsonb
+                    AND w.variables_schema = '[{"label":"Group URL/UID","name":"targetUrl","type":"string"},{"default":false,"label":"Tìm số điện thoại","name":"isFindPhone","type":"boolean"},{"default":false,"label":"Tìm link group Zalo","name":"isFindLinkGroupZalo","type":"boolean"},{"default":false,"label":"Tìm UID","name":"isFindUid","type":"boolean"},{"default":false,"label":"Tìm link bài post","name":"isFindPostLink","type":"boolean"},{"default":false,"label":"Tìm trên post","name":"isFindInPost","type":"boolean"},{"default":"most_relevant","label":"Sắp xếp post","name":"sortTypePost","type":"string"},{"default":10,"label":"Số post tối đa","name":"countPostFindData","type":"number"},{"default":false,"label":"Tìm trong comment","name":"isFindInComment","type":"boolean"},{"default":"most_relevant","label":"Sắp xếp comment","name":"sortTypeComment","type":"string"},{"default":30,"label":"Số comment tối đa","name":"countCommentFindData","type":"number"},{"default":false,"label":"Tìm thành viên group","name":"isFindInGroupMembers","type":"boolean"},{"default":100,"label":"Số thành viên tối đa","name":"countGroupMemberFindData","type":"number"},{"default":false,"label":"Tìm người tương tác mới","name":"isFindNewInteractors","type":"boolean"},{"default":false,"label":"Lọc từ khoá bài viết","name":"isFindPostByKeywords","type":"boolean"},{"default":"","label":"Từ khoá bài viết","name":"postKeywords","type":"string"},{"default":false,"label":"Lọc ý nghĩa bài viết bằng AI","name":"isFindPostByContentAI","type":"boolean"},{"default":"","label":"Ý nghĩa bài viết","name":"postContentAI","type":"string"},{"default":false,"label":"Lọc từ khoá comment","name":"isFindCommentByKeywords","type":"boolean"},{"default":"","label":"Từ khoá comment","name":"commentKeywords","type":"string"},{"default":false,"label":"Lọc ý nghĩa comment bằng AI","name":"isFindCommentByContentAI","type":"boolean"},{"default":"","label":"Ý nghĩa comment","name":"commentContentAI","type":"string"},{"default":false,"label":"Chạy bằng Page","name":"runAsPage","type":"boolean"},{"default":"","label":"ID Page","name":"runAsPageUid","type":"string"},{"default":"","label":"Tên Page","name":"runAsPageName","type":"string"},{"default":false,"label":"Đã chuyển Page trong lượt","name":"pageIdentityReady","type":"boolean"},{"default":"","label":"Danh tính ban đầu","name":"originalIdentityName","type":"string"},{"default":false,"label":"Chỉ chuyển về danh tính ban đầu","name":"pageIdentityRestoreOnly","type":"boolean"},{"default":true,"label":"Chuyển về sau target (chạy thử)","name":"pageIdentityRestoreAfterTarget","type":"boolean"},{"default":false,"label":"Tìm bài viết theo từ khóa trong group","name":"isFindInGroupByKeywords","type":"boolean"},{"default":"","label":"Từ khóa tìm trong group","name":"groupSearchKeywords","type":"string"},{"default":false,"label":"Mới đây nhất (tìm trong group)","name":"groupSearchRecentOnly","type":"boolean"},{"default":"all","label":"Ngày đăng theo năm (tìm trong group)","name":"groupSearchPostYear","type":"string"}]'::jsonb
+                    AND w.default_variables = '{"commentContentAI":"","commentKeywords":"","countCommentFindData":30,"countGroupMemberFindData":100,"countPostFindData":10,"isFindCommentByContentAI":false,"isFindCommentByKeywords":false,"isFindInComment":false,"isFindInGroupMembers":false,"isFindInPost":false,"isFindLinkGroupZalo":false,"isFindNewInteractors":false,"isFindPhone":true,"isFindPostByContentAI":false,"isFindPostByKeywords":false,"isFindPostLink":false,"isFindUid":false,"originalIdentityName":"","pageIdentityReady":false,"pageIdentityRestoreAfterTarget":true,"pageIdentityRestoreOnly":false,"postContentAI":"","postKeywords":"","runAsPage":false,"runAsPageName":"","runAsPageUid":"","sortTypeComment":"most_relevant","sortTypePost":"most_relevant","targetUrl":"","isFindInGroupByKeywords":false,"groupSearchKeywords":"","groupSearchRecentOnly":false,"groupSearchPostYear":"all"}'::jsonb) THEN
+    RAISE EXCEPTION 'V752 postflight: workflow 318 không phải bản mới';
   END IF;
-  IF (SELECT count(*) FROM public.auto_workflows WHERE id IN (206, 246) AND nodes::text LIKE '%node-group-pass-loop%' AND nodes::text LIKE '%node-open-group-keyword-search%') <> 2 THEN
-    RAISE EXCEPTION 'v752 postcheck failed: workflows 206/246 missing new nodes';
+  -- Bộ cũ không được đổi.
+  IF NOT EXISTS (SELECT 1 FROM public.auto_workflows WHERE id = 206 AND md5(nodes::text || edges::text) = '0805b2f6a9e5062ac22c9c6b83549329')
+     OR NOT EXISTS (SELECT 1 FROM public.auto_workflows WHERE id = 246 AND md5(nodes::text || edges::text) = '0805b2f6a9e5062ac22c9c6b83549329')
+     OR (SELECT count(*) FROM public.auto_blocks WHERE (id = 2599 AND md5(code) = 'e7e1c871b792dc43cc3abf193e551a61') OR (id = 2600 AND md5(code) = '4447307bc327781dae154ee8f06d96d1') OR (id = 2601 AND md5(code) = 'ddce66dba9f4a21a183c77e6a01baee8') OR (id = 2602 AND md5(code) = '1716cf0e653949d72decaf6b7b633d15') OR (id = 2603 AND md5(code) = '24c0f8b97db8a5467280603dbdc99cc9') OR (id = 2604 AND md5(code) = '20b1a8e8f90d5d83811ba24cae1249ce') OR (id = 2605 AND md5(code) = '683ec3378ed300612211e91a7163b72a')) <> 7 THEN
+    RAISE EXCEPTION 'V752: workflow / block bộ cũ đã đổi (V752 không đụng bộ cũ)';
   END IF;
-END
-$postcheck$;
+END $post$;
 
 COMMIT;

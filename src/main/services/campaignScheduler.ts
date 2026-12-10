@@ -55,7 +55,15 @@ import { AccountActionLimitStatus, ActionLimitConfig, AkaBizIntegrationInfo, Aut
 import { formatCampaignLogMessage } from '../../shared/campaignLogFormat'
 import { readFacebookSearchGroupCardFields, type FacebookSearchGroupCardFields } from '../../shared/facebookSearchGroupCard'
 import { formatFacebookGroupAdminsLine, readFacebookGroupAdminFields, type FacebookGroupAdminFields } from '../../shared/facebookGroupAdmins'
-import { normalizeGroupSearchPostYear, parseGroupSearchKeywords } from '../../shared/groupSearchKeywords'
+import { normalizeGroupSearchPostYear } from '../../shared/groupSearchKeywords'
+import {
+  buildFindDataGroupSources,
+  findDataSeenScope,
+  getGroupSearchKeywordList,
+  normalizeFindDataBlockSources,
+  normalizeFindDataSeenPostKeys,
+  type FindDataSeenScope
+} from './findDataSourceRecord'
 import { buildFindDataGroupAdminRows } from '../../shared/findDataGroupAdminRows'
 import { normalizeVietnamMobilePhone as normalizeSharedVietnamMobilePhone } from '../../shared/phone'
 import {
@@ -832,6 +840,9 @@ type FindDataTargetCampaignField =
 
 const FIND_DATA_GROUP_ACTION_ID = 'facebook_find_data_group'
 const FIND_DATA_SEARCH_ACTION_ID = 'facebook_find_data_search'
+/** Bước của node vòng lặp lỗi chỉ vì một bước trong thân vòng lỗi (câu của workflowEngine.execLoop). */
+const isLoopIterationFailure = (step: RunStepV2): boolean =>
+  step.blockName === 'loop' && /^Body iteration( #\d+)? lỗi$/.test(String(step.error ?? ''))
 /**
  * Khoá extra_settings bật loại đầu ra và khoá chứa id chiến dịch đích nội bộ, theo auto_campaign_data_link_rules (V608).
  * Chỉ dùng để bỏ qua lời gọi DB khi chiến dịch không liên kết đích nào; DB mới là nơi quyết định đích nào nhận được.
@@ -7362,7 +7373,11 @@ export class CampaignScheduler {
 
       // 4. Workflow lỗi ở bước không phải mốc gửi (mở trang, tìm ô nhập…) mà bước đó chưa có kết quả: báo lỗi trước khi gửi theo vết thao tác.
       if (!state.stopped && result.status === 'failed') {
-        const failure = [...result.steps].reverse().find(step => step.status === 'error')
+        const errorSteps = [...result.steps].reverse().filter(step => step.status === 'error')
+        // Tìm data trong group theo từ khóa (V752): bước trong thân vòng lặp từ khóa lỗi thì vòng lặp lỗi theo ("Body iteration #N lỗi");
+        // báo bước đó như khi không có vòng lặp. Vòng comment của đăng nhóm giữ như cũ.
+        const failure = (campaign.actionId === FIND_DATA_GROUP_ACTION_ID
+          ? errorSteps.find(step => !isLoopIterationFailure(step)) : undefined) ?? errorSteps[0]
         const key = failure?.stepKey ?? failure?.nodeId ?? '__workflow'
         if (!resolvedSteps.has(key) && !marks.has(key)) {
           const entry = failure?.stepKey ? stepsInfo.get(failure.stepKey) : undefined
@@ -13065,6 +13080,11 @@ export class CampaignScheduler {
     const findDataAdminSkipGroupKeys = findFacebookGroupAdmins
       ? Array.from((await this.getPreviouslyFoundValuesForInputData(campaign.id, detail?.id)).facebookGroups)
       : []
+    // Tìm từ khóa trong group: bài đã đọc ở các lượt trước (30 ngày, cùng điều kiện tìm) để block bỏ qua (V755). Chỉ đọc DB khi bật tìm từ khóa.
+    const groupSearchKeywordList = getGroupSearchKeywordList(campaign.actionId, extra as Record<string, unknown>)
+    const findDataSeenPostKeys = groupSearchKeywordList.length > 0
+      ? await this.loadFindDataSeenPostKeys(campaign.id, findDataSeenScope(campaign.actionId, extra as Record<string, unknown>, detail))
+      : []
 
     return {
       campaignId: campaign.id,
@@ -13169,19 +13189,15 @@ export class CampaignScheduler {
       sortTypePost: extra.sortTypePost ?? 'most_relevant',
       countPostFindData: extra.countPostFindData ?? 10,
       ...(() => {
-        const keywordList = (
-          campaign.actionId === FIND_DATA_GROUP_ACTION_ID &&
-          extra.isFindInGroupByKeywords === true &&
-          extra.isFindNewInteractors !== true &&
-          (extra.isFindInPost === true || extra.isFindInComment === true || extra.isFindPostLink === true)
-        ) ? parseGroupSearchKeywords(extra.groupSearchKeywords) : []
+        const keywordList = groupSearchKeywordList
         const enabled = keywordList.length > 0
         return {
           isFindInGroupByKeywords: enabled,
           groupSearchKeywords: enabled ? keywordList.join(', ') : '',
           groupSearchKeywordList: keywordList,
           groupSearchRecentOnly: enabled ? (extra.groupSearchRecentOnly === true) : false,
-          groupSearchPostYear: enabled ? normalizeGroupSearchPostYear(extra.groupSearchPostYear) : 'all'
+          groupSearchPostYear: enabled ? normalizeGroupSearchPostYear(extra.groupSearchPostYear) : 'all',
+          findDataSeenPostKeys
         }
       })(),
       isFindInComment: extra.isFindInComment ?? false,
@@ -14164,6 +14180,8 @@ export class CampaignScheduler {
         phoneProfiles?: unknown[]
         valueKeywords?: unknown
         groupSearchKeywords?: unknown
+        sources?: unknown
+        seenPostKeys?: unknown
         sourceCounts?: unknown
         message?: string
         groupUrl?: string
@@ -14422,6 +14440,7 @@ export class CampaignScheduler {
             ...this.getFindDataConfiguredTargetCampaignIds(findZaloGroupLinkAkaBizDesktopTargetCampaignIds, campaign.id)
           ].length > 0
         })
+        await this.recordFindDataSourcesAfterRun(campaign, accountId, detail, summaryStep, out, rawFacebookGroups)
         await this.pushFoundDataToDataGroups(campaign, accountId, detail, summaryStep, targetName, {
           phones: scanPhones,
           linkGroupZalos: scanLinkGroupZalos,
@@ -15004,6 +15023,59 @@ export class CampaignScheduler {
    * Gọi lại khi lỗi mạng / máy chủ tạm thời (1 s, 3 s, 9 s) cho các lệnh gửi lại an toàn của nhánh "Tìm data" (cùng mã yêu cầu thì DB
    * trả lại kết quả cũ). Lỗi khác (dữ liệu sai, xung đột mã yêu cầu, hết quyền) ném ngay.
    */
+  /** Bài đã đọc ở các lượt trước (V755). Lỗi / DB chưa có hàm thì trả rỗng: block đọc lại như chưa có phần nhớ bài. */
+  private async loadFindDataSeenPostKeys(campaignId: number, scope: FindDataSeenScope | null): Promise<string[]> {
+    if (!scope) return []
+    try {
+      return (await this.retryFindDataTransient(() => this.supabase.listFindDataSeenPostKeys({ campaignId, ...scope }))) ?? []
+    } catch (error) {
+      console.error('Failed to load find-data seen posts:', error)
+      return []
+    }
+  }
+
+  /**
+   * Ghi nguồn của data vừa tìm được (V755): bài / comment do block trả về + group / quản trị viên group (tìm bằng search), rồi bài đã đọc
+   * khi tìm từ khóa trong group. Không làm hỏng lượt chạy: lỗi chỉ ghi console, DB chưa có hàm thì bỏ qua.
+   */
+  private async recordFindDataSourcesAfterRun(
+    campaign: Campaign,
+    accountId: number,
+    detail: CampaignInputData | null,
+    summaryStep: any,
+    out: { sources?: unknown; seenPostKeys?: unknown },
+    facebookGroups: FindDataFacebookGroup[]
+  ): Promise<void> {
+    const runId = Number(summaryStep?.runId)
+    const inputDataId = Number(detail?.id)
+    const sources = [
+      ...normalizeFindDataBlockSources(out.sources),
+      ...(campaign.actionId === FIND_DATA_SEARCH_ACTION_ID ? buildFindDataGroupSources(facebookGroups) : [])
+    ]
+    try {
+      for (let offset = 0; offset < sources.length; offset += 500) {
+        const result = await this.retryFindDataTransient(() => this.supabase.recordFindDataSources({
+          campaignId: campaign.id,
+          accountId: Number.isSafeInteger(accountId) && accountId > 0 ? accountId : null,
+          inputDataId: Number.isSafeInteger(inputDataId) && inputDataId > 0 ? inputDataId : null,
+          runId: Number.isSafeInteger(runId) && runId > 0 ? runId : null,
+          sources: sources.slice(offset, offset + 500)
+        }))
+        if (result === null) return
+      }
+    } catch (error) {
+      console.error('Failed to record find-data sources:', error)
+    }
+    const scope = findDataSeenScope(campaign.actionId, campaign.extraSettings as Record<string, unknown>, detail)
+    const postKeys = normalizeFindDataSeenPostKeys(out.seenPostKeys)
+    if (!scope || postKeys.length === 0) return
+    try {
+      await this.retryFindDataTransient(() => this.supabase.recordFindDataSeenPostKeys({ campaignId: campaign.id, ...scope, postKeys }))
+    } catch (error) {
+      console.error('Failed to record find-data seen posts:', error)
+    }
+  }
+
   private async retryFindDataTransient<T>(run: () => Promise<T>): Promise<T> {
     const retryDelaysMs = [1_000, 3_000, 9_000]
     for (let attempt = 0; ; attempt += 1) {
