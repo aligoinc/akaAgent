@@ -1,0 +1,878 @@
+{
+  "projectRef": "cgjbsmqtfhqvttudyjzq",
+  "capturedAt": "2026-12-10T08:24:29.322Z",
+  "blocks": [
+    {
+      "id": 2599,
+      "name": "fb_open_group_discussion",
+      "code_md5": "e7e1c871b792dc43cc3abf193e551a61",
+      "updated_at": "2026-06-05 19:38:44.307+00",
+      "code": "\nconst raw = String(vars.targetUrl || vars.inputDataUid || input.raw || '').trim();\nif (!raw) throw new Error('Thiếu link hoặc UID group');\n\nfunction normalizeGroupUrl(value) {\n  const trimmed = String(value || '').trim();\n  if (!trimmed) return '';\n\n  if (/^https?:\\/\\//i.test(trimmed) || /^(www\\.)?facebook\\.com\\//i.test(trimmed)) {\n    const urlText = /^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed.replace(/^https?:\\/\\//i, '');\n    try {\n      const url = new URL(urlText);\n      const parts = url.pathname.split('/').filter(Boolean);\n      const groupIndex = parts.findIndex(part => part.toLowerCase() === 'groups');\n      if (groupIndex >= 0 && parts[groupIndex + 1]) {\n        return 'https://www.facebook.com/groups/' + parts[groupIndex + 1];\n      }\n      url.hash = '';\n      url.search = '';\n      return url.href.replace(/\\/+$/g, '');\n    } catch {}\n  }\n\n  const cleaned = trimmed.replace(/^\\/+|\\/+$/g, '');\n  const parts = cleaned.split('/').filter(Boolean);\n  if (parts[0] && parts[0].toLowerCase() === 'groups' && parts[1]) {\n    return 'https://www.facebook.com/groups/' + parts[1];\n  }\n  return 'https://www.facebook.com/groups/' + cleaned;\n}\n\nconst groupUrl = normalizeGroupUrl(raw);\nvars.findDataGroupUrl = groupUrl;\n\nconst needsFeed = vars.isFindInPost === true || vars.isFindInComment === true || vars.isFindPostLink === true || vars.isFindNewInteractors === true;\nif (!needsFeed) {\n  return { groupUrl, skippedFeed: true };\n}\n\nhelpers.log('Mở group ' + (String(vars.inputDataName || '').trim() || groupUrl));\n\nawait page.navigate(groupUrl);\nawait helpers.sleep(5000, signal);\nawait helpers.logRunEvent({\n  eventType: 'open_group',\n  eventName: 'Mở group',\n  targetType: 'group',\n  status: 'success',\n  isUserVisible: false,\n  targetUrl: groupUrl,\n  message: 'Đã mở group ' + (String(vars.inputDataName || '').trim() || groupUrl)\n});\n\ntry {\n  const discussionTab = await helpers.element('fb_group_discussion_tab');\n  if (await page.$(discussionTab)) {\n    await page.click(discussionTab);\n    await helpers.logRunEvent({\n      eventType: 'open_discussion_tab',\n      eventName: 'Mở tab thảo luận',\n      targetType: 'group',\n      status: 'success',\n      isUserVisible: false,\n      xpath: discussionTab,\n      targetUrl: groupUrl\n    });\n    await helpers.sleep(2000, signal);\n  }\n} catch {}\n\nreturn { groupUrl };\n"
+    },
+    {
+      "id": 2600,
+      "name": "fb_sort_group_posts",
+      "code_md5": "4447307bc327781dae154ee8f06d96d1",
+      "updated_at": "2026-10-20 15:35:04.739982+00",
+      "code": "// Opt-in for comment feeds; the existing find-data branch below stays unchanged.\nif (input.commentFeedSort === true) {\n  const sortType = ['most_relevant', 'new_posts'].includes(vars.commentPostSort)\n    ? vars.commentPostSort : 'recent_activity';\n  const labels = {\n    most_relevant: 'Phù hợp nhất',\n    recent_activity: 'Hoạt động mới đây',\n    new_posts: 'Bài viết mới'\n  };\n  const optionNames = {\n    most_relevant: 'fb_feed_most_relevant_post_option',\n    recent_activity: 'fb_recent_activity_post_btn',\n    new_posts: 'fb_new_post_btn'\n  };\n  const checkAbort = () => {\n    if (signal && signal.aborted) throw new Error('Đã hủy sắp xếp bài viết');\n  };\n  const recordSort = async (status, reason, message, xpath) => {\n    helpers.log(message);\n    await helpers.logRunEvent({\n      eventType: 'sort_posts',\n      eventName: 'Sắp xếp bài viết',\n      targetType: 'feed',\n      status,\n      isUserVisible: false,\n      message,\n      ...(xpath ? { xpath } : {}),\n      debugData: { sortType, reason }\n    });\n    return { postSort: sortType, postSortApplied: status === 'success', postSortReason: reason };\n  };\n  checkAbort();\n  let menuOpened = false;\n  try {\n    const sortButton = await helpers.element('fb_feed_post_sort_button');\n    checkAbort();\n    const button = await page.$(sortButton);\n    checkAbort();\n    if (!button) {\n      return await recordSort('skipped', 'sort_unavailable',\n        'ℹ️ Trang này không có tùy chọn sắp xếp bài viết; giữ thứ tự đang hiển thị.');\n    }\n    await page.click(sortButton);\n    menuOpened = true;\n    await helpers.sleep(1000, signal);\n    checkAbort();\n    const option = await helpers.element(optionNames[sortType]);\n    checkAbort();\n    const available = await page.$(option);\n    checkAbort();\n    if (!available) {\n      await page.press('Escape');\n      menuOpened = false;\n      checkAbort();\n      return await recordSort('skipped', 'option_unavailable',\n        'ℹ️ Trang này không có lựa chọn “' + labels[sortType] + '”; giữ thứ tự đang hiển thị.');\n    }\n    await page.click(option);\n    menuOpened = false;\n    await helpers.sleep(2500, signal);\n    checkAbort();\n    return await recordSort('success', 'selected',\n      'Đã sắp xếp bài viết: ' + labels[sortType] + '.', option);\n  } catch (err) {\n    checkAbort();\n    if (menuOpened) {\n      try { await page.press('Escape'); } catch (_) {}\n      checkAbort();\n    }\n    return await recordSort('failed', 'sort_failed',\n      'Không đổi được sắp xếp bài viết; tiếp tục theo thứ tự đang hiển thị.');\n  }\n}\n\n\nconst needsFeed = vars.isFindInPost === true || vars.isFindInComment === true || vars.isFindPostLink === true || vars.isFindNewInteractors === true;\nif (!needsFeed) {\n  const skippedSort = String(vars.sortTypePost || input.sortTypePost || 'most_relevant');\n  return { postSort: skippedSort, skippedFeed: true };\n}\n\nconst sortType = String(vars.sortTypePost || input.sortTypePost || 'most_relevant');\nif (sortType === 'most_relevant') {\n  await helpers.logRunEvent({\n    eventType: 'sort_posts',\n    eventName: 'Sắp xếp bài viết',\n    targetType: 'feed',\n    status: 'success',\n    isUserVisible: false,\n    message: 'Giữ sắp xếp phù hợp nhất',\n    debugData: { sortType }\n  });\n  return { postSort: sortType };\n}\n\ntry {\n  const sortButton = await helpers.element('fb_most_relevant_btn');\n  if (await page.$(sortButton)) {\n    await page.click(sortButton);\n    await helpers.sleep(1000, signal);\n    const optionName = sortType === 'new_posts' ? 'fb_new_post_btn' : 'fb_recent_activity_post_btn';\n    const option = await helpers.element(optionName);\n    if (await page.$(option)) {\n      await page.click(option);\n      await helpers.sleep(2500, signal);\n      await helpers.logRunEvent({\n        eventType: 'sort_posts',\n        eventName: 'Sắp xếp bài viết',\n        targetType: 'feed',\n        status: 'success',\n        isUserVisible: false,\n        xpath: option,\n        message: 'Đã đổi sắp xếp bài viết',\n        debugData: { sortType, optionName }\n      });\n    }\n  }\n} catch (err) {\n  const message = err && err.message ? err.message : String(err);\n  helpers.log('Không đổi được sắp xếp bài viết: ' + message);\n  await helpers.logRunEvent({\n    eventType: 'sort_posts',\n    eventName: 'Sắp xếp bài viết',\n    targetType: 'feed',\n    status: 'failed',\n    isUserVisible: false,\n    message,\n    debugData: { sortType }\n  });\n}\n\nreturn { postSort: sortType };\n"
+    },
+    {
+      "id": 2601,
+      "name": "fb_collect_group_posts",
+      "code_md5": "ddce66dba9f4a21a183c77e6a01baee8",
+      "updated_at": "2026-06-05 19:38:44.557+00",
+      "code": "\nconst needsFeed = vars.isFindInPost === true || vars.isFindInComment === true || vars.isFindPostLink === true || vars.isFindNewInteractors === true;\nif (!needsFeed) {\n  vars.findDataPosts = [];\n  return { posts: [], skippedFeed: true };\n}\n\nconst limit = Math.max(1, Number(vars.countPostFindData || input.countPostFindData || 10));\nconst collectPostDetails = vars.isFindInPost === true || vars.isFindPostLink === true;\nconst useUidOnlyPostScan = vars.isFindNewInteractors === true && collectPostDetails !== true;\n\nconst selectors = {\n  posts: await helpers.element('fb_post_in_uid'),\n  seeMore: await helpers.element('fb_see_more_content_post_btn'),\n  uidInPost: await helpers.element('fb_uid_in_post_in_uid'),\n  content: await helpers.element('fb_content_in_post_in_uid'),\n  rawPostLink: await helpers.element('RawPostLinkInUid'),\n  postLink: await helpers.element('PostLinkInUid')\n};\nconst collectPostLinks = true;\n\nconst posts = await page.evaluate(`\n  const selectors = __args[0];\n  const limit = __args[1];\n  const collectPostLinks = __args[2] === true;\n\n  function delay(ms) {\n    return new Promise(resolve => setTimeout(resolve, ms));\n  }\n\n  function isVisible(el) {\n    if (!el) return false;\n    const style = window.getComputedStyle(el);\n    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;\n    const rect = el.getBoundingClientRect();\n    return rect.width > 0 && rect.height > 0;\n  }\n\n  function xpathAll(xpath, root) {\n    const out = [];\n    if (!xpath) return out;\n    const context = root || document;\n    try {\n      const result = document.evaluate(xpath, context, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n      for (let i = 0; i < result.snapshotLength; i++) out.push(result.snapshotItem(i));\n    } catch {}\n    const filtered = out.filter(Boolean);\n    if (root && root !== document && root.nodeType === 1) {\n      return filtered.filter(el => el === root || (root.contains && root.contains(el)));\n    }\n    return filtered;\n  }\n\n  function clickSynthetic(el) {\n    if (!el) return;\n    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}\n    const init = { bubbles: true, cancelable: true, view: window };\n    try { el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({}, init, { pointerId: 1, pointerType: 'mouse' }))); } catch {}\n    try { el.dispatchEvent(new MouseEvent('mousedown', init)); } catch {}\n    try { el.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, init, { pointerId: 1, pointerType: 'mouse' }))); } catch {}\n    try { el.dispatchEvent(new MouseEvent('mouseup', init)); } catch {}\n    try { el.click(); } catch {}\n  }\n\n  function simulateFocusin(element) {\n    if (!element) return;\n    try {\n      let event = new FocusEvent(\"focusin\", {\n        view: window,\n        bubbles: true,\n        cancelable: true,\n      });\n\n      element.dispatchEvent(event);\n    } catch {\n      try { element.dispatchEvent(new Event('focusin', { bubbles: true, cancelable: true })); } catch {}\n    }\n  }\n\n  function hrefOf(el) {\n    return el ? (el.href || el.getAttribute('href') || '') : '';\n  }\n\n  function cleanPostHref(href) {\n    if (!href) return '';\n    try {\n      const url = new URL(href, location.href);\n      if (/^(m|mbasic|mobile)\\.facebook\\.com$/i.test(url.hostname)) {\n        url.hostname = 'www.facebook.com';\n      }\n      url.hash = '';\n      Array.from(url.searchParams.keys()).forEach(key => {\n        if (\n          key.startsWith('__') ||\n          key === 'mibextid' ||\n          key === 'ref' ||\n          key === 'locale' ||\n          key === 'comment_id' ||\n          key === 'reply_comment_id'\n        ) {\n          url.searchParams.delete(key);\n        }\n      });\n      return url.href;\n    } catch {\n      return String(href || '').trim();\n    }\n  }\n\n  function normalizeHref(href) {\n    return cleanPostHref(href);\n  }\n\n  function isCommentPermalink(href) {\n    if (!href) return false;\n    try {\n      const url = new URL(href, location.href);\n      if (url.searchParams.has('comment_id') || url.searchParams.has('reply_comment_id')) return true;\n      const rawQuery = String(url.search || '').toLowerCase();\n      return rawQuery.includes('comment_id=') || rawQuery.includes('reply_comment_id=');\n    } catch {\n      const raw = String(href || '').toLowerCase();\n      return raw.includes('comment_id=') || raw.includes('reply_comment_id=');\n    }\n  }\n\n  function isPostPermalink(href) {\n    if (!href || isCommentPermalink(href)) return false;\n    return href.includes('/posts/') || href.includes('story_fbid=');\n  }\n\n  function firstPostLink(post) {\n    const links = xpathAll(selectors.postLink, post)\n      .map(el => normalizeHref(hrefOf(el)))\n      .filter(Boolean)\n      .filter(isPostPermalink);\n    return links[0] || '';\n  }\n\n  async function resolvePostLink(post) {\n    let rawPostLink = '';\n    let postLink = firstPostLink(post);\n    if (postLink) return { rawPostLink, postLink };\n\n    const rawLinks = xpathAll(selectors.rawPostLink, post)\n      .filter(el => !isCommentPermalink(normalizeHref(hrefOf(el))))\n      .slice(0, 5);\n    for (const rawLinkEl of rawLinks) {\n      rawPostLink = rawPostLink || cleanPostHref(hrefOf(rawLinkEl));\n      try { rawLinkEl.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch {}\n      simulateFocusin(rawLinkEl);\n      await delay(500);\n      postLink = firstPostLink(post);\n      if (postLink) break;\n    }\n\n    return { rawPostLink, postLink };\n  }\n\n  function extractUid(href) {\n    if (!href) return '';\n    try {\n      const url = new URL(href, location.href);\n      const id = url.searchParams.get('id');\n      if (id) return id;\n      const parts = url.pathname.split('/').filter(Boolean);\n      const userIndex = parts.indexOf('user');\n      if (userIndex >= 0 && parts[userIndex + 1]) return parts[userIndex + 1];\n      return parts[parts.length - 1] || '';\n    } catch {\n      return String(href || '').trim();\n    }\n  }\n\n  let postElements = xpathAll(selectors.posts);\n  const startedAt = Date.now();\n  let stableCount = 0;\n  while (postElements.length < limit && Date.now() - startedAt < 5 * 60 * 1000 && stableCount < 2) {\n    const oldCount = postElements.length;\n    if (postElements.length > 0) {\n      postElements[postElements.length - 1].scrollIntoView(true);\n    }\n    await delay(2500);\n    postElements = xpathAll(selectors.posts);\n    stableCount = postElements.length <= oldCount ? stableCount + 1 : 0;\n  }\n\n  const rows = [];\n  const selected = postElements.slice(0, limit);\n  for (let i = 0; i < selected.length; i++) {\n    const post = selected[i];\n    try {\n      const seeMoreButtons = xpathAll(selectors.seeMore, post).filter(isVisible).slice(0, 5);\n      for (const btn of seeMoreButtons) {\n        clickSynthetic(btn);\n        await delay(300);\n      }\n    } catch {}\n\n    const contentParts = xpathAll(selectors.content, post)\n      .map(el => (el.innerText || el.textContent || '').trim())\n      .filter(Boolean);\n    const content = Array.from(new Set(contentParts)).join('\\\\n').trim() || (post.innerText || post.textContent || '').trim();\n    const authorLink = xpathAll(selectors.uidInPost, post)[0];\n    const authorUrl = authorLink ? (authorLink.href || authorLink.getAttribute('href') || '') : '';\n    const authorName = authorLink ? (authorLink.innerText || authorLink.textContent || '').trim() : '';\n    const linkInfo = collectPostLinks ? await resolvePostLink(post) : { rawPostLink: '', postLink: '' };\n    rows.push({\n      index: i + 1,\n      content,\n      authorUrl,\n      authorName,\n      authorUid: extractUid(authorUrl),\n      rawPostLink: linkInfo.rawPostLink || '',\n      postLink: linkInfo.postLink || ''\n    });\n  }\n\n  return rows;\n`, selectors, limit, collectPostLinks);\n\nvars.findDataPosts = Array.isArray(posts) ? posts : [];\nhelpers.log('Đã tải ' + vars.findDataPosts.length + ' bài viết trong group');\nawait helpers.logRunEvent({\n  eventType: 'scroll_feed',\n  eventName: 'Cuộn feed',\n  targetType: 'feed',\n  status: 'success',\n  isUserVisible: false,\n  xpath: selectors.posts,\n  message: 'Đã cuộn feed để tải bài viết',\n  debugData: { limit, collectPostLinks, useUidOnlyPostScan }\n});\nawait helpers.logRunEvent({\n  eventType: 'collect_posts',\n  eventName: 'Lấy danh sách bài post',\n  targetType: 'post',\n  status: 'success',\n  isUserVisible: true,\n  xpath: selectors.posts,\n  elementCount: vars.findDataPosts.length,\n  message: 'Lấy được ' + vars.findDataPosts.length + ' bài viết trong group',\n  debugData: { limit, collectPostLinks }\n});\nreturn { posts: vars.findDataPosts };\n"
+    },
+    {
+      "id": 2602,
+      "name": "fb_extract_data_from_group_posts",
+      "code_md5": "1716cf0e653949d72decaf6b7b633d15",
+      "updated_at": "2026-11-24 08:55:56.117712+00",
+      "code": "// Centralized AI find-data filter via ai_using.\nconst __aiFindDataUsingCode = \"fb_extract_data_from_group_posts_ai_filter_v2\";\nconst __extractAIText = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'string') return value.trim();\n  if (typeof value === 'number' || typeof value === 'boolean') return String(value).trim();\n  if (Array.isArray(value)) return value.map(__extractAIText).filter(Boolean).join('\\n').trim();\n  if (typeof value === 'object') {\n    const data = value;\n    const direct = data.content ?? data.data ?? data.Data ?? data.text ?? data.output ?? data.response ?? data.message ?? data.Message ?? data.answer ?? data.result;\n    if (direct !== undefined && direct !== null && direct !== value) {\n      const directText = __extractAIText(direct);\n      if (directText) return directText;\n    }\n    try { return JSON.stringify(value); } catch { return String(value); }\n  }\n  return String(value || '').trim();\n};\n// AI lọc bài / comment: thử lại rồi gọi mô hình dự phòng. Câu trả lời phải là JSON có \"matched\" true / false, sai khuôn cũng tính là lỗi.\n// Lỗi không thử lại được (hết tiền, sai khoá, thiếu cấu hình) thì chuyển ngay sang mô hình dự phòng.\nconst __AI_FILTER_FALLBACK_CODE = 'fb_ai_content_filter_fallback'\nconst __AI_FILTER_UNAVAILABLE = 'AI lọc bài tạm thời không dùng được'\nasync function __aiFilterCall(usingCode, payload) {\n  const readText = result => {\n    const value = result && (result.content ?? result.data ?? result.text ?? result.output ?? result.response)\n    if (typeof value === 'string') return value\n    if (value === undefined || value === null) return ''\n    try { return JSON.stringify(value) } catch (e) { return String(value) }\n  }\n  const usable = result => {\n    if (!result || result.ok !== true) return false\n    const text = readText(result).trim()\n    const fenced = text.match(/```(?:json)?\\s*([\\s\\S]*?)```/i)\n    const body = (fenced ? fenced[1] : text).trim()\n    const start = body.indexOf('{')\n    const end = body.lastIndexOf('}')\n    if (start < 0 || end <= start) return false\n    try {\n      const parsed = JSON.parse(body.slice(start, end + 1))\n      return typeof parsed.matched === 'boolean' || typeof parsed.match === 'boolean'\n    } catch (e) {\n      return false\n    }\n  }\n  const hopeless = message => /lỗi (?:400|401|402|403|404)\\b|Không tìm thấy cấu hình AI|Thiếu mã cấu hình AI|no credits|insufficient|credit_balance/i.test(message)\n  const abortSignal = typeof signal !== 'undefined' ? signal : undefined\n  const plan = [[usingCode, 3], [__AI_FILTER_FALLBACK_CODE, 2]]\n  let lastError = 'AI lỗi'\n  for (const [code, tries] of plan) {\n    for (let attempt = 0; attempt < tries; attempt++) {\n      if (attempt > 0) await helpers.sleep(attempt === 1 ? 2000 : 5000, abortSignal)\n      const result = await helpers.callAIUsing(code, payload)\n      if (result && result.unsupported) return result\n      if (usable(result)) return result\n      lastError = result && result.ok === true ? 'AI trả lời sai khuôn' : String((result && (result.error || result.message)) || 'AI lỗi')\n      if (hopeless(lastError)) break\n    }\n  }\n  return { ok: false, error: lastError }\n}\nconst __callCentralAI = async (usingCode, payload) => {\n  if (!usingCode) throw new Error('Thiếu mã cấu hình AI');\n  if (typeof helpers.callAIUsing !== 'function') throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  const result = await __aiFilterCall(usingCode, payload || {});\n  if (result && result.unsupported) throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  if (!result || result.ok !== true) throw new Error(String(result && result.error ? result.error : 'AI lỗi'));\n  return result;\n};\nconst __splitMeaningTraits = (prompt) => {\n  const lines = String(prompt || '')\n    .split(/\\r?\\n/)\n    .map(line => line.replace(/^\\s*(?:[-*\\u2022]|\\d+[.)])\\s*/, '').trim())\n    .filter(Boolean);\n  return lines.length > 0 ? lines : [String(prompt || '').trim()].filter(Boolean);\n};\nconst __extractJsonText = (raw) => {\n  const trimmed = String(raw || '').trim();\n  const fenced = trimmed.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);\n  const text = (fenced ? fenced[1] : trimmed).trim();\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  return start >= 0 && end > start ? text.slice(start, end + 1) : text;\n};\nconst checkMeaningAI = async (options = {}) => {\n  const prompt = String(options.prompt || '').trim();\n  const contentText = String(options.contentText || '').trim();\n  const entityType = String(options.entityType || 'content').trim() || 'content';\n  const traits = __splitMeaningTraits(prompt);\n  const criteria = traits.map((trait, index) => (index + 1) + '. ' + trait).join('\\n');\n  const result = await __callCentralAI(__aiFindDataUsingCode, {\n    prompt,\n    criteria,\n    entity_type: entityType,\n    entityType,\n    content: JSON.stringify(contentText),\n    contentText\n  });\n  const rawResult = __extractAIText(result && (result.content ?? result.data ?? result.text ?? result.output ?? result.response ?? result.rawResponse ?? result));\n  let matched = false;\n  let reason = '';\n  try {\n    const parsed = JSON.parse(__extractJsonText(rawResult));\n    matched = parsed.matched === true || parsed.match === true || String(parsed.result || parsed.checkResult || '').toLowerCase() === 'matched';\n    reason = String(parsed.reason || parsed.explanation || parsed.message || '').trim();\n  } catch {\n    const normalized = rawResult.toLowerCase();\n    matched = normalized.includes('matched') || normalized.includes('true') || normalized.includes('phù hợp') || normalized.includes('phu hop') || normalized.includes('có');\n    reason = rawResult.slice(0, 500);\n  }\n  return {\n    ok: true,\n    matched,\n    checkResult: matched ? 'matched' : 'not_matched',\n    prompt,\n    finalPrompt: String(result.renderedUserPrompt || result.rendered_user_prompt || ''),\n    rawResult,\n    reason,\n    provider: result.provider || '',\n    model: result.model || ''\n  };\n};\n\n\nfunction ensureResults() {\n  if (!vars.findDataResults || typeof vars.findDataResults !== 'object') {\n    vars.findDataResults = {};\n  }\n  const results = vars.findDataResults;\n  if (!Array.isArray(results.phones)) results.phones = [];\n  if (!Array.isArray(results.linkGroupZalos)) results.linkGroupZalos = [];\n  if (!Array.isArray(results.uids)) results.uids = [];\n  if (!Array.isArray(results.uidProfiles)) results.uidProfiles = [];\n  if (!Array.isArray(results.phoneProfiles)) results.phoneProfiles = [];\n  if (!Array.isArray(results.postLinks)) results.postLinks = [];\n  if (!Array.isArray(results.groupMembers)) results.groupMembers = [];\n  if (!results.sourceData || typeof results.sourceData !== 'object') results.sourceData = {};\n  if (!results.sourceData.post || typeof results.sourceData.post !== 'object') results.sourceData.post = {};\n  if (!Array.isArray(results.sourceData.post.phones)) results.sourceData.post.phones = [];\n  if (!Array.isArray(results.sourceData.post.linkGroupZalos)) results.sourceData.post.linkGroupZalos = [];\n  if (!Array.isArray(results.sourceData.post.uids)) results.sourceData.post.uids = [];\n  if (!Array.isArray(results.sourceData.post.postLinks)) results.sourceData.post.postLinks = [];\n  if (!results.sourceData.newInteractors || typeof results.sourceData.newInteractors !== 'object') results.sourceData.newInteractors = {};\n  if (!Array.isArray(results.sourceData.newInteractors.uids)) results.sourceData.newInteractors.uids = [];\n  return results;\n}\n\nfunction normalizeKeywordText(value) {\n  return String(value || '')\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/đ/g, 'd')\n    .replace(/Đ/g, 'D')\n    .toLowerCase();\n}\nfunction keywordList() {\n  return String(vars.postKeywords || '')\n    .split(',')\n    .map(x => normalizeKeywordText(x.trim()))\n    .filter(Boolean);\n}\n\nfunction matchesContent(text) {\n  if (!vars.isFindPostByKeywords) return true;\n  const words = keywordList();\n  if (words.length === 0) return true;\n  const haystack = normalizeKeywordText(text);\n  return words.some(word => haystack.includes(word));\n}\n\nfunction isMeaningAiEnabled() {\n  return vars.isFindPostByContentAI === true && String(vars.postContentAI || '').trim().length > 0;\n}\n\nfunction createEmptyMeaningAiCheck() {\n  return {\n    ok: true,\n    matched: true,\n    checkResult: '',\n    prompt: String(vars.postContentAI || ''),\n    finalPrompt: '',\n    rawResult: '',\n    reason: '',\n    error: ''\n  };\n}\n\nfunction normalizeMeaningAiCheck(result) {\n  if (result && result.unsupported) {\n    return {\n      ok: false,\n      matched: false,\n      checkResult: 'error',\n      prompt: String(vars.postContentAI || ''),\n      finalPrompt: '',\n      rawResult: '',\n      reason: 'Runtime chưa hỗ trợ helper callAIUsing',\n      error: 'Runtime chưa hỗ trợ helper callAIUsing'\n    };\n  }\n  const raw = result && typeof result === 'object' ? result : {};\n  const checkResult = String(raw.checkResult || raw.check_result || (raw.ok === true ? (raw.matched === true ? 'matched' : 'not_matched') : 'error'));\n  return {\n    ok: raw.ok === true,\n    matched: raw.matched === true,\n    checkResult,\n    prompt: String(raw.prompt || vars.postContentAI || ''),\n    finalPrompt: String(raw.finalPrompt || raw.final_prompt || ''),\n    rawResult: String(raw.rawResult || raw.raw_result || ''),\n    reason: String(raw.reason || raw.error || ''),\n    error: String(raw.error || '')\n  };\n}\n\nasync function checkMeaningAi(content, entityType) {\n  if (!isMeaningAiEnabled()) return createEmptyMeaningAiCheck();\n  const result = await checkMeaningAI({\n    contentText: String(content || ''),\n    prompt: String(vars.postContentAI || ''),\n    entityType\n  });\n  return normalizeMeaningAiCheck(result);\n}\n\nfunction isMeaningAiAccepted(aiCheck) {\n  return !isMeaningAiEnabled() || (aiCheck && aiCheck.ok === true && aiCheck.matched === true);\n}\n\nfunction isMeaningAiFailed(aiCheck) {\n  return isMeaningAiEnabled() && (!aiCheck || aiCheck.ok !== true);\n}\n\nfunction getMeaningAiMessage(aiCheck) {\n  if (isMeaningAiFailed(aiCheck)) return 'Lỗi kiểm tra ý nghĩa AI: ' + String(aiCheck && (aiCheck.error || aiCheck.reason) ? (aiCheck.error || aiCheck.reason) : 'Không rõ nguyên nhân');\n  if (isMeaningAiEnabled() && aiCheck && aiCheck.matched !== true) return 'Không đúng ý nghĩa AI';\n  return 'Đúng ý nghĩa AI';\n}\n\nfunction buildFilterData(matchedKeyword, aiCheck) {\n  const keywordEnabled = vars.isFindPostByKeywords === true && String(vars.postKeywords || '').trim().length > 0;\n  const rawResult = String(aiCheck && aiCheck.rawResult ? aiCheck.rawResult : '');\n  const reason = String(aiCheck && aiCheck.reason ? aiCheck.reason : '');\n  return {\n    keywordEnabled,\n    keyword: keywordEnabled ? String(vars.postKeywords || '') : null,\n    matchedKeyword: keywordEnabled ? matchedKeyword : null,\n    aiPrompt: String(vars.postContentAI || '') || null,\n    aiFinalPrompt: String(aiCheck && aiCheck.finalPrompt ? aiCheck.finalPrompt : ''),\n    aiRawResult: rawResult,\n    aiCheckResult: String(aiCheck && aiCheck.checkResult ? aiCheck.checkResult : ''),\n    aiMatched: aiCheck && typeof aiCheck.matched === 'boolean' ? aiCheck.matched : null,\n    aiReason: reason || null,\n    aiResult: rawResult || null\n  };\n}\n\n\nfunction normalizePhone(value) {\n  const raw = String(value || '').trim();\n  const compact = raw.replace(/[\\s.\\-]/g, '');\n  let digits = compact.replace(/[^\\d+]/g, '');\n  if (digits.startsWith('+84')) digits = '0' + digits.slice(3);\n  else if (digits.startsWith('84')) digits = '0' + digits.slice(2);\n  digits = digits.replace(/\\D/g, '');\n  if (/^0[35789]\\d{8}$/.test(digits)) return digits;\n  return '';\n}\n\nfunction findPhones(text) {\n  const matches = String(text || '').match(/(?:\\+84|84|0)[\\s.\\-]?[35789](?:[\\s.\\-]?\\d){8}\\b/g) || [];\n  return matches.map(normalizePhone).filter(Boolean);\n}\n\nfunction findZaloLinks(text) {\n  const matches = String(text || '').match(/(?:https?:\\/\\/)?zalo\\.me\\/g\\/[a-z0-9]+/gi) || [];\n  return matches.map(x => x.trim()).filter(Boolean);\n}\n\nfunction unique(arr) {\n  return Array.from(new Set((arr || []).map(x => String(x || '').trim()).filter(Boolean)));\n}\n\nfunction authorUidFromItem(item) {\n  const rawHref = String(item && item.authorUrl ? item.authorUrl : '').trim();\n  const fallbackUid = String(item && item.authorUid ? item.authorUid : '').trim();\n\n  try {\n    const url = new URL(rawHref, 'https://www.facebook.com');\n    const parts = url.pathname\n      .split('/')\n      .map(part => {\n        try { return decodeURIComponent(part); } catch { return part; }\n      })\n      .map(part => part.trim())\n      .filter(Boolean);\n    const lowerParts = parts.map(part => part.toLowerCase());\n    const firstPathPart = lowerParts[0] || '';\n\n    if (firstPathPart === 'profile.php') {\n      const id = url.searchParams.get('id');\n      return id ? id.trim() : '';\n    }\n\n    const userIndex = lowerParts.indexOf('user');\n    if (userIndex >= 0 && parts[userIndex + 1]) return parts[userIndex + 1];\n\n    if (firstPathPart === 'groups') return '';\n\n    const blockedPathParts = new Set(['posts', 'permalink', 'permalink.php', 'story.php', 'photo.php', 'photos', 'watch', 'reel', 'videos', 'video.php']);\n    if (lowerParts.some(part => blockedPathParts.has(part))) return '';\n\n    if (parts.length === 1 && parts[0]) return parts[0];\n  } catch {}\n\n  return fallbackUid;\n}\n\nconst results = ensureResults();\nconst sourcePost = results.sourceData.post;\nconst sourceNewInteractors = results.sourceData.newInteractors;\nconst posts = Array.isArray(input.posts) ? input.posts : (Array.isArray(vars.findDataPosts) ? vars.findDataPosts : []);\n\nlet matchedPosts = 0;\nconst postFilterEnabled = (\n  vars.isFindPostByKeywords === true && String(vars.postKeywords || '').trim().length > 0\n) || (\n  vars.isFindPostByContentAI === true && String(vars.postContentAI || '').trim().length > 0\n);\nconst matchedPostIndexes = [];\nvars.findDataPostFilterEnabled = postFilterEnabled;\nvars.findDataMatchedPostIndexes = [];\n\n\nif (vars.isFindInPost || vars.isFindInComment || vars.isFindPostLink || vars.isFindNewInteractors) {\n  for (let postLoopIndex = 0; postLoopIndex < posts.length; postLoopIndex++) {\n    const post = posts[postLoopIndex];\n    const content = String(post && post.content ? post.content : '');\n    const postIndexForFilter = Math.max(1, Number(post && post.index ? post.index : postLoopIndex + 1));\n    const contentMatches = matchesContent(content);\n    const shouldExtractPostData = vars.isFindInPost || vars.isFindPostLink;\n    const shouldFilterPostForComments = vars.isFindInComment === true && postFilterEnabled;\n    const shouldEvaluatePostContent = shouldExtractPostData || shouldFilterPostForComments;\n    const meaningAiCheck = shouldEvaluatePostContent && contentMatches ? await checkMeaningAi(content, 'post') : createEmptyMeaningAiCheck();\n    const meaningAiAccepted = isMeaningAiAccepted(meaningAiCheck);\n    const postAuthorUidForLog = authorUidFromItem(post);\n    const postAuthorNameForLog = String(post && post.authorName ? post.authorName : '').trim();\n    const postPhonesForLog = findPhones(content);\n    const postZaloLinksForLog = findZaloLinks(content);\n    const postLinksForLog = post && post.postLink ? [String(post.postLink)] : [];\n\n    if (shouldEvaluatePostContent && !contentMatches) {\n      await helpers.logRunEvent({\n        eventType: 'extract_post_data',\n        eventName: 'Lấy thông tin bài post',\n        targetType: 'post',\n        status: 'skipped',\n        isUserVisible: true,\n        itemIndex: post && post.index ? post.index : null,\n        targetUrl: String(post && post.postLink ? post.postLink : ''),\n        message: 'Không chứa keyword',\n        extractedData: {\n          entity: {\n            type: 'post',\n            url: String(post && post.postLink ? post.postLink : ''),\n            name: postAuthorNameForLog || null,\n            uid: postAuthorUidForLog || null,\n            contentText: content\n          },\n          filters: buildFilterData(false, createEmptyMeaningAiCheck()),\n          values: {\n            phones: postPhonesForLog,\n            zaloGroupLinks: postZaloLinksForLog,\n            postLinks: postLinksForLog,\n            uids: unique([postAuthorUidForLog].filter(Boolean))\n          }\n        },\n        debugData: {\n          postIndex: post && post.index ? post.index : null,\n          authorName: postAuthorNameForLog,\n          authorUrl: String(post && post.authorUrl ? post.authorUrl : ''),\n          rawPostLink: String(post && post.rawPostLink ? post.rawPostLink : '')\n        }\n      });\n    }\n\n    if (shouldEvaluatePostContent && contentMatches && !meaningAiAccepted) {\n      await helpers.logRunEvent({\n        eventType: 'extract_post_data',\n        eventName: 'Lấy thông tin bài post',\n        targetType: 'post',\n        status: isMeaningAiFailed(meaningAiCheck) ? 'failed' : 'skipped',\n        isUserVisible: true,\n        itemIndex: post && post.index ? post.index : null,\n        targetUrl: String(post && post.postLink ? post.postLink : ''),\n        message: getMeaningAiMessage(meaningAiCheck),\n        extractedData: {\n          entity: {\n            type: 'post',\n            url: String(post && post.postLink ? post.postLink : ''),\n            name: postAuthorNameForLog || null,\n            uid: postAuthorUidForLog || null,\n            contentText: content\n          },\n          filters: buildFilterData(true, meaningAiCheck),\n          values: {\n            phones: postPhonesForLog,\n            zaloGroupLinks: postZaloLinksForLog,\n            postLinks: postLinksForLog,\n            uids: unique([postAuthorUidForLog].filter(Boolean))\n          }\n        },\n        debugData: {\n          postIndex: post && post.index ? post.index : null,\n          authorName: postAuthorNameForLog,\n          authorUrl: String(post && post.authorUrl ? post.authorUrl : ''),\n          rawPostLink: String(post && post.rawPostLink ? post.rawPostLink : '')\n        }\n      });\n    }\n\n    if (shouldEvaluatePostContent && contentMatches && meaningAiAccepted) {\n      matchedPosts++;\n      if (postFilterEnabled) matchedPostIndexes.push(postIndexForFilter);\n\n      if (vars.isFindInPost && vars.isFindPhone) {\n        const phones = findPhones(content);\n        results.phones.push(...phones);\n        sourcePost.phones.push(...phones);\n        for (const phone of phones) {\n          results.phoneProfiles.push({\n            phone,\n            name: postAuthorNameForLog,\n            uid: authorUidFromItem(post),\n            url: String(post && post.authorUrl ? post.authorUrl : ''),\n            source: 'post'\n          });\n        }\n      }\n      if (vars.isFindInPost && vars.isFindLinkGroupZalo) {\n        const linkGroupZalos = findZaloLinks(content);\n        results.linkGroupZalos.push(...linkGroupZalos);\n        sourcePost.linkGroupZalos.push(...linkGroupZalos);\n      }\n      const authorUid = authorUidFromItem(post);\n      if (vars.isFindInPost && vars.isFindUid && authorUid) {\n        results.uids.push(authorUid);\n        sourcePost.uids.push(authorUid);\n        results.uidProfiles.push({\n          uid: authorUid,\n          name: postAuthorNameForLog,\n          url: String(post && post.authorUrl ? post.authorUrl : ''),\n          source: 'post'\n        });\n      }\n      if (vars.isFindPostLink && post && post.postLink) {\n        results.postLinks.push(String(post.postLink));\n        sourcePost.postLinks.push(String(post.postLink));\n      }\n    }\n    const newInteractorUid = authorUidFromItem(post);\n    if (vars.isFindNewInteractors && vars.isFindUid && newInteractorUid) {\n      results.uids.push(newInteractorUid);\n      sourceNewInteractors.uids.push(newInteractorUid);\n      results.uidProfiles.push({\n        uid: newInteractorUid,\n        name: postAuthorNameForLog,\n        url: String(post && post.authorUrl ? post.authorUrl : ''),\n        source: 'new_interactor'\n      });\n    }\n    const shouldLogPostExtract = (shouldEvaluatePostContent && contentMatches && meaningAiAccepted) || (vars.isFindNewInteractors && vars.isFindUid && newInteractorUid);\n    if (shouldLogPostExtract) {\n      await helpers.logRunEvent({\n        eventType: 'extract_post_data',\n        eventName: 'Lấy thông tin bài post',\n        targetType: 'post',\n        status: 'success',\n        isUserVisible: true,\n        itemIndex: post && post.index ? post.index : null,\n        targetUrl: String(post && post.postLink ? post.postLink : ''),\n        message: 'Đã duyệt bài viết' + (post && post.index ? ' #' + post.index : ''),\n        extractedData: {\n          entity: {\n            type: 'post',\n            url: String(post && post.postLink ? post.postLink : ''),\n            name: postAuthorNameForLog || null,\n            uid: postAuthorUidForLog || newInteractorUid || null,\n            contentText: content\n          },\n          filters: buildFilterData(contentMatches, meaningAiCheck),\n          values: {\n            phones: postPhonesForLog,\n            zaloGroupLinks: postZaloLinksForLog,\n            postLinks: postLinksForLog,\n            uids: unique([postAuthorUidForLog, newInteractorUid].filter(Boolean))\n          }\n        },\n        debugData: {\n          postIndex: post && post.index ? post.index : null,\n          authorName: postAuthorNameForLog,\n          authorUrl: String(post && post.authorUrl ? post.authorUrl : ''),\n          rawPostLink: String(post && post.rawPostLink ? post.rawPostLink : ''),\n          source: vars.isFindNewInteractors ? 'new_interactors_or_post' : 'post'\n        }\n      });\n    }\n  }\n}\n\nresults.phones = unique(results.phones);\nresults.linkGroupZalos = unique(results.linkGroupZalos);\nresults.uids = unique(results.uids);\nresults.postLinks = unique(results.postLinks);\nsourcePost.phones = unique(sourcePost.phones);\nsourcePost.linkGroupZalos = unique(sourcePost.linkGroupZalos);\nsourcePost.uids = unique(sourcePost.uids);\nsourcePost.postLinks = unique(sourcePost.postLinks);\nsourceNewInteractors.uids = unique(sourceNewInteractors.uids);\n\nvars.findDataMatchedPostIndexes = unique(matchedPostIndexes);\nvars.findDataPostFilterEnabled = postFilterEnabled;\n\nreturn {\n  matchedPosts,\n  phones: results.phones,\n  linkGroupZalos: results.linkGroupZalos,\n  uids: results.uids,\n  postLinks: results.postLinks,\n  sourceCounts: {\n    post: {\n      phones: sourcePost.phones.length,\n      linkGroupZalos: sourcePost.linkGroupZalos.length,\n      uids: sourcePost.uids.length,\n      postLinks: sourcePost.postLinks.length\n    },\n    newInteractors: {\n      uids: sourceNewInteractors.uids.length\n    }\n  }\n};\n"
+    },
+    {
+      "id": 2603,
+      "name": "fb_collect_group_comments",
+      "code_md5": "24c0f8b97db8a5467280603dbdc99cc9",
+      "updated_at": "2026-11-24 08:55:56.117712+00",
+      "code": "// Centralized AI find-data filter via ai_using.\nconst __aiFindDataUsingCode = \"fb_collect_group_comments_ai_filter_v2\";\nconst __extractAIText = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'string') return value.trim();\n  if (typeof value === 'number' || typeof value === 'boolean') return String(value).trim();\n  if (Array.isArray(value)) return value.map(__extractAIText).filter(Boolean).join('\\n').trim();\n  if (typeof value === 'object') {\n    const data = value;\n    const direct = data.content ?? data.data ?? data.Data ?? data.text ?? data.output ?? data.response ?? data.message ?? data.Message ?? data.answer ?? data.result;\n    if (direct !== undefined && direct !== null && direct !== value) {\n      const directText = __extractAIText(direct);\n      if (directText) return directText;\n    }\n    try { return JSON.stringify(value); } catch { return String(value); }\n  }\n  return String(value || '').trim();\n};\n// AI lọc bài / comment: thử lại rồi gọi mô hình dự phòng. Câu trả lời phải là JSON có \"matched\" true / false, sai khuôn cũng tính là lỗi.\n// Lỗi không thử lại được (hết tiền, sai khoá, thiếu cấu hình) thì chuyển ngay sang mô hình dự phòng.\nconst __AI_FILTER_FALLBACK_CODE = 'fb_ai_content_filter_fallback'\nconst __AI_FILTER_UNAVAILABLE = 'AI lọc bài tạm thời không dùng được'\nasync function __aiFilterCall(usingCode, payload) {\n  const readText = result => {\n    const value = result && (result.content ?? result.data ?? result.text ?? result.output ?? result.response)\n    if (typeof value === 'string') return value\n    if (value === undefined || value === null) return ''\n    try { return JSON.stringify(value) } catch (e) { return String(value) }\n  }\n  const usable = result => {\n    if (!result || result.ok !== true) return false\n    const text = readText(result).trim()\n    const fenced = text.match(/```(?:json)?\\s*([\\s\\S]*?)```/i)\n    const body = (fenced ? fenced[1] : text).trim()\n    const start = body.indexOf('{')\n    const end = body.lastIndexOf('}')\n    if (start < 0 || end <= start) return false\n    try {\n      const parsed = JSON.parse(body.slice(start, end + 1))\n      return typeof parsed.matched === 'boolean' || typeof parsed.match === 'boolean'\n    } catch (e) {\n      return false\n    }\n  }\n  const hopeless = message => /lỗi (?:400|401|402|403|404)\\b|Không tìm thấy cấu hình AI|Thiếu mã cấu hình AI|no credits|insufficient|credit_balance/i.test(message)\n  const abortSignal = typeof signal !== 'undefined' ? signal : undefined\n  const plan = [[usingCode, 3], [__AI_FILTER_FALLBACK_CODE, 2]]\n  let lastError = 'AI lỗi'\n  for (const [code, tries] of plan) {\n    for (let attempt = 0; attempt < tries; attempt++) {\n      if (attempt > 0) await helpers.sleep(attempt === 1 ? 2000 : 5000, abortSignal)\n      const result = await helpers.callAIUsing(code, payload)\n      if (result && result.unsupported) return result\n      if (usable(result)) return result\n      lastError = result && result.ok === true ? 'AI trả lời sai khuôn' : String((result && (result.error || result.message)) || 'AI lỗi')\n      if (hopeless(lastError)) break\n    }\n  }\n  return { ok: false, error: lastError }\n}\nconst __callCentralAI = async (usingCode, payload) => {\n  if (!usingCode) throw new Error('Thiếu mã cấu hình AI');\n  if (typeof helpers.callAIUsing !== 'function') throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  const result = await __aiFilterCall(usingCode, payload || {});\n  if (result && result.unsupported) throw new Error('Runtime chưa hỗ trợ helper callAIUsing');\n  if (!result || result.ok !== true) throw new Error(String(result && result.error ? result.error : 'AI lỗi'));\n  return result;\n};\nconst __splitMeaningTraits = (prompt) => {\n  const lines = String(prompt || '')\n    .split(/\\r?\\n/)\n    .map(line => line.replace(/^\\s*(?:[-*\\u2022]|\\d+[.)])\\s*/, '').trim())\n    .filter(Boolean);\n  return lines.length > 0 ? lines : [String(prompt || '').trim()].filter(Boolean);\n};\nconst __extractJsonText = (raw) => {\n  const trimmed = String(raw || '').trim();\n  const fenced = trimmed.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);\n  const text = (fenced ? fenced[1] : trimmed).trim();\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  return start >= 0 && end > start ? text.slice(start, end + 1) : text;\n};\nconst checkMeaningAI = async (options = {}) => {\n  const prompt = String(options.prompt || '').trim();\n  const contentText = String(options.contentText || '').trim();\n  const entityType = String(options.entityType || 'content').trim() || 'content';\n  const traits = __splitMeaningTraits(prompt);\n  const criteria = traits.map((trait, index) => (index + 1) + '. ' + trait).join('\\n');\n  const result = await __callCentralAI(__aiFindDataUsingCode, {\n    prompt,\n    criteria,\n    entity_type: entityType,\n    entityType,\n    content: JSON.stringify(contentText),\n    contentText\n  });\n  const rawResult = __extractAIText(result && (result.content ?? result.data ?? result.text ?? result.output ?? result.response ?? result.rawResponse ?? result));\n  let matched = false;\n  let reason = '';\n  try {\n    const parsed = JSON.parse(__extractJsonText(rawResult));\n    matched = parsed.matched === true || parsed.match === true || String(parsed.result || parsed.checkResult || '').toLowerCase() === 'matched';\n    reason = String(parsed.reason || parsed.explanation || parsed.message || '').trim();\n  } catch {\n    const normalized = rawResult.toLowerCase();\n    matched = normalized.includes('matched') || normalized.includes('true') || normalized.includes('phù hợp') || normalized.includes('phu hop') || normalized.includes('có');\n    reason = rawResult.slice(0, 500);\n  }\n  return {\n    ok: true,\n    matched,\n    checkResult: matched ? 'matched' : 'not_matched',\n    prompt,\n    finalPrompt: String(result.renderedUserPrompt || result.rendered_user_prompt || ''),\n    rawResult,\n    reason,\n    provider: result.provider || '',\n    model: result.model || ''\n  };\n};\n\nif (vars.isFindInComment !== true && vars.isFindNewInteractors !== true) {\n  vars.findDataComments = [];\n  return { commentItems: [] };\n}\n\nconst selectors = {\n  posts: await helpers.element('fb_post_in_uid'),\n  commentButton: await helpers.element('fb_comment_in_post_btn'),\n  mostRelevant: await helpers.element('fb_most_relevant_btn'),\n  allComments: await helpers.element('fb_all_comments_btn'),\n  newestComments: await helpers.element('fb_newest_comments_btn'),\n  dialog: await helpers.element('fb_dialog'),\n  commentElement: await helpers.element('fb_cmt_element_full'),\n  uidInComment: await helpers.element('fb_uid_in_cmt_element'),\n  contentInComment: await helpers.element('fb_content_in_cmt_element'),\n  closeDialog: await helpers.element('fb_close_dialog_btn')\n};\nconst postLimit = Math.max(1, Number(vars.countPostFindData || 10));\nconst commentLimit = Math.max(1, Number(vars.countCommentFindData || 30));\nconst sortType = String(vars.sortTypeComment || 'most_relevant');\nconst postFilterEnabled = vars.findDataPostFilterEnabled === true;\nconst matchedPostIndexesForComments = Array.isArray(vars.findDataMatchedPostIndexes)\n  ? vars.findDataMatchedPostIndexes.map(value => Math.max(1, Number(value) || 0)).filter(Boolean)\n  : [];\n\nconst commentResult = await page.evaluate(`\n  const selectors = __args[0];\n  const postLimit = __args[1];\n  const commentLimit = __args[2];\n  const sortType = __args[3];\n  const postFilterEnabled = __args[4] === true;\n  const matchedPostIndexes = new Set((Array.isArray(__args[5]) ? __args[5] : []).map(value => Math.max(1, Number(value) || 0)).filter(Boolean));\n\n  function delay(ms) {\n    return new Promise(resolve => setTimeout(resolve, ms));\n  }\n\n  function isVisible(el) {\n    if (!el) return false;\n    const style = window.getComputedStyle(el);\n    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;\n    const rect = el.getBoundingClientRect();\n    return rect.width > 0 && rect.height > 0;\n  }\n\n  function xpathAll(xpath, root) {\n    const out = [];\n    if (!xpath) return out;\n    try {\n      const result = document.evaluate(xpath, root || document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n      for (let i = 0; i < result.snapshotLength; i++) out.push(result.snapshotItem(i));\n    } catch {}\n    return out.filter(Boolean);\n  }\n\n  function first(xpath, root) {\n    return xpathAll(xpath, root)[0] || null;\n  }\n\n  function clickSynthetic(el) {\n    if (!el) return false;\n    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}\n    const init = { bubbles: true, cancelable: true, view: window };\n    try { el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({}, init, { pointerId: 1, pointerType: 'mouse' }))); } catch {}\n    try { el.dispatchEvent(new MouseEvent('mousedown', init)); } catch {}\n    try { el.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, init, { pointerId: 1, pointerType: 'mouse' }))); } catch {}\n    try { el.dispatchEvent(new MouseEvent('mouseup', init)); } catch {}\n    try { el.click(); return true; } catch {}\n    return false;\n  }\n\n  async function waitFor(fn, timeoutMs) {\n    const started = Date.now();\n    while (Date.now() - started < timeoutMs) {\n      const value = fn();\n      if (value) return value;\n      await delay(300);\n    }\n    return null;\n  }\n\n  function extractUid(href) {\n    if (!href) return '';\n    try {\n      const url = new URL(href, location.href);\n      const id = url.searchParams.get('id');\n      if (id) return id;\n      const parts = url.pathname.split('/').filter(Boolean);\n      const userIndex = parts.indexOf('user');\n      if (userIndex >= 0 && parts[userIndex + 1]) return parts[userIndex + 1];\n      return parts[parts.length - 1] || '';\n    } catch {\n      return String(href || '').trim();\n    }\n  }\n\n  function commentContentOf(comment, authorLink, messageXpath) {\n    const candidates = xpathAll(messageXpath, comment)\n      .filter(isVisible)\n      .filter(el => !authorLink || el !== authorLink && !(el.contains && el.contains(authorLink)))\n      .map(el => (el.innerText || el.textContent || '').trim())\n      .filter(Boolean);\n    return candidates[0] || (comment.innerText || comment.textContent || '').trim();\n  }\n\n  const rows = [];\n  const postCommentStats = [];\n  const posts = xpathAll(selectors.posts).slice(0, postLimit);\n  for (let p = 0; p < posts.length; p++) {\n    const post = posts[p];\n    const postStat = {\n      postIndex: p + 1,\n      opened: false,\n      sorted: sortType === 'most_relevant',\n      commentsCount: 0,\n      error: '',\n      filteredByPostContent: false\n    };\n    if (postFilterEnabled && !matchedPostIndexes.has(p + 1)) {\n      postStat.filteredByPostContent = true;\n      postStat.error = 'Không đạt điều kiện nội dung bài viết';\n      postCommentStats.push(postStat);\n      continue;\n    }\n    try {\n      post.scrollIntoView(true);\n      await delay(700);\n      const button = first(selectors.commentButton, post);\n      if (!button) {\n        postStat.error = 'Không tìm thấy nút comment';\n        continue;\n      }\n      clickSynthetic(button);\n      postStat.opened = true;\n      await delay(2000);\n\n      let root = await waitFor(() => first(selectors.dialog, document), 5000);\n      if (!root) root = document.documentElement;\n\n      if (sortType !== 'most_relevant') {\n        postStat.sorted = false;\n        const sortButton = first(selectors.mostRelevant, root) || first(selectors.mostRelevant, document);\n        if (sortButton) {\n          clickSynthetic(sortButton);\n          await delay(800);\n          const optionXpath = sortType === 'newest' ? selectors.newestComments : selectors.allComments;\n          const option = first(optionXpath, document);\n          if (option) {\n            clickSynthetic(option);\n            postStat.sorted = true;\n            await delay(2000);\n          } else {\n            postStat.error = 'Không tìm thấy lựa chọn sắp xếp comment';\n          }\n        } else {\n          postStat.error = 'Không tìm thấy nút sắp xếp comment';\n        }\n      }\n\n      let comments = xpathAll(selectors.commentElement, root);\n      const startedAt = Date.now();\n      let stableCount = 0;\n      while (comments.length < commentLimit && Date.now() - startedAt < 90 * 1000 && stableCount < 3) {\n        const oldCount = comments.length;\n        if (comments.length > 0) comments[comments.length - 1].scrollIntoView(true);\n        await delay(1500);\n        comments = xpathAll(selectors.commentElement, root);\n        stableCount = comments.length <= oldCount ? stableCount + 1 : 0;\n      }\n\n      const selectedComments = comments.slice(0, commentLimit);\n      postStat.commentsCount = selectedComments.length;\n      selectedComments.forEach((comment, i) => {\n        const link = first(selectors.uidInComment, comment);\n        const href = link ? (link.href || link.getAttribute('href') || '') : '';\n        const authorName = link ? (link.innerText || link.textContent || '').trim() : '';\n        const content = commentContentOf(comment, link, selectors.contentInComment);\n        rows.push({\n          postIndex: p + 1,\n          commentIndex: i + 1,\n          content,\n          authorName,\n          authorUrl: href,\n          authorUid: extractUid(href)\n        });\n      });\n    } catch (err) {\n      postStat.error = err && err.message ? err.message : String(err || 'Lỗi mở comment');\n    } finally {\n      const closeButton = first(selectors.closeDialog, document);\n      if (closeButton) {\n        clickSynthetic(closeButton);\n        await delay(1000);\n      }\n      postCommentStats.push(postStat);\n    }\n  }\n\n  return { rows, postCommentStats };\n`, selectors, postLimit, commentLimit, sortType, postFilterEnabled, matchedPostIndexesForComments);\n\nconst commentItems = Array.isArray(commentResult)\n  ? commentResult\n  : (commentResult && Array.isArray(commentResult.rows) ? commentResult.rows : []);\nconst commentPostStats = commentResult && Array.isArray(commentResult.postCommentStats)\n  ? commentResult.postCommentStats\n  : [];\nvars.findDataComments = commentItems;\nhelpers.log('Đã tải ' + vars.findDataComments.length + ' comment trong group');\n\nfunction ensureResults() {\n  if (!vars.findDataResults || typeof vars.findDataResults !== 'object') {\n    vars.findDataResults = {};\n  }\n  const results = vars.findDataResults;\n  if (!Array.isArray(results.phones)) results.phones = [];\n  if (!Array.isArray(results.linkGroupZalos)) results.linkGroupZalos = [];\n  if (!Array.isArray(results.uids)) results.uids = [];\n  if (!Array.isArray(results.uidProfiles)) results.uidProfiles = [];\n  if (!Array.isArray(results.phoneProfiles)) results.phoneProfiles = [];\n  if (!Array.isArray(results.postLinks)) results.postLinks = [];\n  if (!Array.isArray(results.groupMembers)) results.groupMembers = [];\n  if (!results.sourceData || typeof results.sourceData !== 'object') results.sourceData = {};\n  if (!results.sourceData.comment || typeof results.sourceData.comment !== 'object') results.sourceData.comment = {};\n  if (!Array.isArray(results.sourceData.comment.phones)) results.sourceData.comment.phones = [];\n  if (!Array.isArray(results.sourceData.comment.linkGroupZalos)) results.sourceData.comment.linkGroupZalos = [];\n  if (!Array.isArray(results.sourceData.comment.uids)) results.sourceData.comment.uids = [];\n  if (!results.sourceData.newInteractors || typeof results.sourceData.newInteractors !== 'object') results.sourceData.newInteractors = {};\n  if (!Array.isArray(results.sourceData.newInteractors.uids)) results.sourceData.newInteractors.uids = [];\n  return results;\n}\n\nfunction normalizeKeywordText(value) {\n  return String(value || '')\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/đ/g, 'd')\n    .replace(/Đ/g, 'D')\n    .toLowerCase();\n}\n\nfunction keywordList() {\n  return String(vars.commentKeywords || '')\n    .split(',')\n    .map(x => normalizeKeywordText(x.trim()))\n    .filter(Boolean);\n}\n\nfunction matchesContent(text) {\n  if (!vars.isFindCommentByKeywords) return true;\n  const words = keywordList();\n  if (words.length === 0) return true;\n  const haystack = normalizeKeywordText(text);\n  return words.some(word => haystack.includes(word));\n}\n\nfunction isMeaningAiEnabled() {\n  return vars.isFindCommentByContentAI === true && String(vars.commentContentAI || '').trim().length > 0;\n}\n\nfunction createEmptyMeaningAiCheck() {\n  return {\n    ok: true,\n    matched: true,\n    checkResult: '',\n    prompt: String(vars.commentContentAI || ''),\n    finalPrompt: '',\n    rawResult: '',\n    reason: '',\n    error: ''\n  };\n}\n\nfunction normalizeMeaningAiCheck(result) {\n  if (result && result.unsupported) {\n    return {\n      ok: false,\n      matched: false,\n      checkResult: 'error',\n      prompt: String(vars.commentContentAI || ''),\n      finalPrompt: '',\n      rawResult: '',\n      reason: 'Runtime chưa hỗ trợ helper callAIUsing',\n      error: 'Runtime chưa hỗ trợ helper callAIUsing'\n    };\n  }\n  const raw = result && typeof result === 'object' ? result : {};\n  const checkResult = String(raw.checkResult || raw.check_result || (raw.ok === true ? (raw.matched === true ? 'matched' : 'not_matched') : 'error'));\n  return {\n    ok: raw.ok === true,\n    matched: raw.matched === true,\n    checkResult,\n    prompt: String(raw.prompt || vars.commentContentAI || ''),\n    finalPrompt: String(raw.finalPrompt || raw.final_prompt || ''),\n    rawResult: String(raw.rawResult || raw.raw_result || ''),\n    reason: String(raw.reason || raw.error || ''),\n    error: String(raw.error || '')\n  };\n}\n\nasync function checkMeaningAi(content, entityType) {\n  if (!isMeaningAiEnabled()) return createEmptyMeaningAiCheck();\n  const result = await checkMeaningAI({\n    contentText: String(content || ''),\n    prompt: String(vars.commentContentAI || ''),\n    entityType\n  });\n  return normalizeMeaningAiCheck(result);\n}\n\nfunction isMeaningAiAccepted(aiCheck) {\n  return !isMeaningAiEnabled() || (aiCheck && aiCheck.ok === true && aiCheck.matched === true);\n}\n\nfunction isMeaningAiFailed(aiCheck) {\n  return isMeaningAiEnabled() && (!aiCheck || aiCheck.ok !== true);\n}\n\nfunction getMeaningAiMessage(aiCheck) {\n  if (isMeaningAiFailed(aiCheck)) return 'Lỗi kiểm tra ý nghĩa AI: ' + String(aiCheck && (aiCheck.error || aiCheck.reason) ? (aiCheck.error || aiCheck.reason) : 'Không rõ nguyên nhân');\n  if (isMeaningAiEnabled() && aiCheck && aiCheck.matched !== true) return 'Không đúng ý nghĩa AI';\n  return 'Đúng ý nghĩa AI';\n}\n\nfunction buildFilterData(matchedKeyword, aiCheck) {\n  const keywordEnabled = vars.isFindCommentByKeywords === true && String(vars.commentKeywords || '').trim().length > 0;\n  const rawResult = String(aiCheck && aiCheck.rawResult ? aiCheck.rawResult : '');\n  const reason = String(aiCheck && aiCheck.reason ? aiCheck.reason : '');\n  return {\n    keywordEnabled,\n    keyword: keywordEnabled ? String(vars.commentKeywords || '') : null,\n    matchedKeyword: keywordEnabled ? matchedKeyword : null,\n    aiPrompt: String(vars.commentContentAI || '') || null,\n    aiFinalPrompt: String(aiCheck && aiCheck.finalPrompt ? aiCheck.finalPrompt : ''),\n    aiRawResult: rawResult,\n    aiCheckResult: String(aiCheck && aiCheck.checkResult ? aiCheck.checkResult : ''),\n    aiMatched: aiCheck && typeof aiCheck.matched === 'boolean' ? aiCheck.matched : null,\n    aiReason: reason || null,\n    aiResult: rawResult || null\n  };\n}\n\n\nfunction normalizePhone(value) {\n  const raw = String(value || '').trim();\n  const compact = raw.replace(/[\\s.\\-]/g, '');\n  let digits = compact.replace(/[^\\d+]/g, '');\n  if (digits.startsWith('+84')) digits = '0' + digits.slice(3);\n  else if (digits.startsWith('84')) digits = '0' + digits.slice(2);\n  digits = digits.replace(/\\D/g, '');\n  if (/^0[35789]\\d{8}$/.test(digits)) return digits;\n  return '';\n}\n\nfunction findPhones(text) {\n  const matches = String(text || '').match(/(?:\\+84|84|0)[\\s.\\-]?[35789](?:[\\s.\\-]?\\d){8}\\b/g) || [];\n  return matches.map(normalizePhone).filter(Boolean);\n}\n\nfunction findZaloLinks(text) {\n  const matches = String(text || '').match(/(?:https?:\\/\\/)?zalo\\.me\\/g\\/[a-z0-9]+/gi) || [];\n  return matches.map(x => x.trim()).filter(Boolean);\n}\n\nfunction unique(arr) {\n  return Array.from(new Set((arr || []).map(x => String(x || '').trim()).filter(Boolean)));\n}\n\nfunction authorUidFromItem(item) {\n  const rawHref = String(item && item.authorUrl ? item.authorUrl : '').trim();\n  const fallbackUid = String(item && item.authorUid ? item.authorUid : '').trim();\n\n  try {\n    const url = new URL(rawHref, 'https://www.facebook.com');\n    const parts = url.pathname\n      .split('/')\n      .map(part => {\n        try { return decodeURIComponent(part); } catch { return part; }\n      })\n      .map(part => part.trim())\n      .filter(Boolean);\n    const lowerParts = parts.map(part => part.toLowerCase());\n    const firstPathPart = lowerParts[0] || '';\n\n    if (firstPathPart === 'profile.php') {\n      const id = url.searchParams.get('id');\n      return id ? id.trim() : '';\n    }\n\n    const userIndex = lowerParts.indexOf('user');\n    if (userIndex >= 0 && parts[userIndex + 1]) return parts[userIndex + 1];\n\n    if (firstPathPart === 'groups') return '';\n\n    const blockedPathParts = new Set(['posts', 'permalink', 'permalink.php', 'story.php', 'photo.php', 'photos', 'watch', 'reel', 'videos', 'video.php']);\n    if (lowerParts.some(part => blockedPathParts.has(part))) return '';\n\n    if (parts.length === 1 && parts[0]) return parts[0];\n  } catch {}\n\n  return fallbackUid;\n}\n\nconst results = ensureResults();\nconst sourceComment = results.sourceData.comment;\nconst sourceNewInteractors = results.sourceData.newInteractors;\nconst commentSourcePosts = Array.isArray(vars.findDataPosts) ? vars.findDataPosts : [];\nconst commentsByPost = new Map();\nfor (const comment of vars.findDataComments) {\n  const postIndex = Math.max(1, Number(comment && comment.postIndex ? comment.postIndex : 0));\n  if (!commentsByPost.has(postIndex)) commentsByPost.set(postIndex, []);\n  commentsByPost.get(postIndex).push(comment);\n}\n\nconst commentLogEvents = [];\nlet matchedComments = 0;\nlet globalCommentIndex = 0;\n\nfor (const rawStat of commentPostStats) {\n  const stat = rawStat && typeof rawStat === 'object' ? rawStat : {};\n  const postIndex = Math.max(1, Number(stat.postIndex || 0));\n  const commentsCount = Math.max(0, Number(stat.commentsCount || 0));\n  const opened = stat.opened === true;\n  const sorted = stat.sorted === true;\n  const error = String(stat.error || '').trim();\n  const sourcePost = commentSourcePosts[postIndex - 1] || {};\n  const postUrl = String(sourcePost && sourcePost.postLink ? sourcePost.postLink : '');\n  const commentsForPost = commentsByPost.get(postIndex) || [];\n\n  commentLogEvents.push({\n    eventType: 'open_comments',\n    eventName: 'Mở comment',\n    targetType: 'comment',\n    status: opened ? 'success' : 'skipped',\n    isUserVisible: false,\n    xpath: selectors.commentButton,\n    itemIndex: postIndex,\n    targetUrl: postUrl,\n    message: opened ? 'Đã mở comment của bài post #' + postIndex : 'Bỏ qua mở comment của bài post #' + postIndex,\n    debugData: { postLimit, commentLimit, sortType, postIndex, postUrl, error }\n  });\n\n  if (sortType !== 'most_relevant' && opened) {\n    commentLogEvents.push({\n      eventType: 'sort_comments',\n      eventName: 'Sắp xếp comment',\n      targetType: 'comment',\n      status: sorted ? 'success' : 'failed',\n      isUserVisible: false,\n      itemIndex: postIndex,\n      targetUrl: postUrl,\n      message: sorted ? 'Đã đổi sắp xếp comment của bài post #' + postIndex : (error || 'Không sắp xếp được comment của bài post #' + postIndex),\n      debugData: {\n        sortType,\n        postIndex,\n        postUrl,\n        error,\n        selectors: {\n          sortButton: selectors.mostRelevant,\n          allComments: selectors.allComments,\n          newestComments: selectors.newestComments\n        }\n      }\n    });\n  }\n\n  commentLogEvents.push({\n    eventType: 'collect_comments',\n    eventName: 'Lấy danh sách comment',\n    targetType: 'comment',\n    status: opened ? 'success' : 'skipped',\n    isUserVisible: true,\n    xpath: selectors.commentElement,\n    elementCount: commentsCount,\n    itemIndex: postIndex,\n    targetUrl: postUrl,\n    message: 'Bài post #' + postIndex + ': lấy được ' + commentsCount + ' comment',\n    debugData: { postLimit, commentLimit, sortType, postIndex, postUrl, error }\n  });\n\n  for (const comment of commentsForPost) {\n    globalCommentIndex++;\n    const content = String(comment && comment.content ? comment.content : '');\n    const contentMatches = matchesContent(content);\n    const meaningAiCheck = vars.isFindInComment && contentMatches ? await checkMeaningAi(content, 'comment') : createEmptyMeaningAiCheck();\n    const meaningAiAccepted = isMeaningAiAccepted(meaningAiCheck);\n    const commentAuthorUidForLog = authorUidFromItem(comment);\n    const commentAuthorNameForLog = String(comment && comment.authorName ? comment.authorName : '').trim();\n    const commentPhonesForLog = findPhones(content);\n    const commentZaloLinksForLog = findZaloLinks(content);\n    const commentPostLinksForLog = postUrl ? [postUrl] : [];\n\n    if (vars.isFindInComment && contentMatches && !meaningAiAccepted) {\n      commentLogEvents.push({\n        eventType: 'extract_comment_data',\n        eventName: 'Lấy thông tin comment',\n        targetType: 'comment',\n        status: isMeaningAiFailed(meaningAiCheck) ? 'failed' : 'skipped',\n        isUserVisible: true,\n        itemIndex: Math.max(1, Number(comment && comment.commentIndex ? comment.commentIndex : 0)),\n        targetUrl: String(comment && comment.authorUrl ? comment.authorUrl : ''),\n        message: getMeaningAiMessage(meaningAiCheck),\n        extractedData: {\n          entity: {\n            type: 'comment',\n            url: String(comment && comment.authorUrl ? comment.authorUrl : ''),\n            name: String(comment && comment.authorName ? comment.authorName : '').trim() || null,\n            uid: authorUidFromItem(comment) || null,\n            contentText: content\n          },\n          filters: buildFilterData(true, meaningAiCheck),\n          values: {\n            phones: findPhones(content),\n            zaloGroupLinks: findZaloLinks(content),\n            postLinks: postUrl ? [postUrl] : [],\n            uids: unique([authorUidFromItem(comment)].filter(Boolean))\n          }\n        },\n        debugData: {\n          postIndex,\n          commentIndexInPost: Math.max(1, Number(comment && comment.commentIndex ? comment.commentIndex : 0)),\n          postUrl,\n          authorName: String(comment && comment.authorName ? comment.authorName : '').trim(),\n          authorUrl: String(comment && comment.authorUrl ? comment.authorUrl : '')\n        }\n      });\n    }\n\n    if (vars.isFindInComment && contentMatches && meaningAiAccepted) {\n      matchedComments++;\n      if (vars.isFindPhone) {\n        results.phones.push(...commentPhonesForLog);\n        sourceComment.phones.push(...commentPhonesForLog);\n        for (const phone of commentPhonesForLog) {\n          results.phoneProfiles.push({\n            phone,\n            name: commentAuthorNameForLog,\n            uid: commentAuthorUidForLog,\n            url: String(comment && comment.authorUrl ? comment.authorUrl : ''),\n            source: 'comment'\n          });\n        }\n      }\n      if (vars.isFindLinkGroupZalo) {\n        results.linkGroupZalos.push(...commentZaloLinksForLog);\n        sourceComment.linkGroupZalos.push(...commentZaloLinksForLog);\n      }\n      if (vars.isFindUid && commentAuthorUidForLog) {\n        results.uids.push(commentAuthorUidForLog);\n        sourceComment.uids.push(commentAuthorUidForLog);\n        results.uidProfiles.push({\n          uid: commentAuthorUidForLog,\n          name: commentAuthorNameForLog,\n          url: String(comment && comment.authorUrl ? comment.authorUrl : ''),\n          source: 'comment'\n        });\n      }\n    }\n\n    const newInteractorUid = authorUidFromItem(comment);\n    if (vars.isFindNewInteractors && vars.isFindUid && newInteractorUid) {\n      results.uids.push(newInteractorUid);\n      sourceNewInteractors.uids.push(newInteractorUid);\n      results.uidProfiles.push({\n        uid: newInteractorUid,\n        name: commentAuthorNameForLog,\n        url: String(comment && comment.authorUrl ? comment.authorUrl : ''),\n        source: 'new_interactor'\n      });\n    }\n\n    const shouldLogCommentSuccess = (vars.isFindInComment && contentMatches && meaningAiAccepted) || (vars.isFindNewInteractors && vars.isFindUid && newInteractorUid);\n    const commentIndexInPost = Math.max(1, Number(comment && comment.commentIndex ? comment.commentIndex : 0));\n    const authorUrl = String(comment && comment.authorUrl ? comment.authorUrl : '');\n\n    if (shouldLogCommentSuccess) {\n      commentLogEvents.push({\n        eventType: 'extract_comment_data',\n        eventName: 'Lấy thông tin comment',\n        targetType: 'comment',\n        status: 'success',\n        isUserVisible: true,\n        itemIndex: commentIndexInPost,\n        targetUrl: authorUrl,\n        message: 'Đã duyệt comment #' + commentIndexInPost,\n        extractedData: {\n          entity: {\n            type: 'comment',\n            url: authorUrl,\n            name: commentAuthorNameForLog || null,\n            uid: commentAuthorUidForLog || newInteractorUid || null,\n            contentText: content\n          },\n          filters: buildFilterData(contentMatches, meaningAiCheck),\n          values: {\n            phones: commentPhonesForLog,\n            zaloGroupLinks: commentZaloLinksForLog,\n            postLinks: commentPostLinksForLog,\n            uids: unique([commentAuthorUidForLog, newInteractorUid].filter(Boolean))\n          }\n        },\n        debugData: {\n          postIndex,\n          commentIndexInPost,\n          globalCommentIndex,\n          postUrl,\n          authorName: commentAuthorNameForLog,\n          authorUrl,\n          source: vars.isFindNewInteractors ? 'new_interactors_or_comment' : 'comment'\n        }\n      });\n    } else if (vars.isFindInComment && !contentMatches) {\n      commentLogEvents.push({\n        eventType: 'extract_comment_data',\n        eventName: 'Lấy thông tin comment',\n        targetType: 'comment',\n        status: 'skipped',\n        isUserVisible: true,\n        itemIndex: commentIndexInPost,\n        targetUrl: authorUrl,\n        message: 'Không chứa keyword',\n        extractedData: {\n          entity: {\n            type: 'comment',\n            url: authorUrl,\n            name: commentAuthorNameForLog || null,\n            uid: commentAuthorUidForLog || null,\n            contentText: content\n          },\n          filters: buildFilterData(false, createEmptyMeaningAiCheck()),\n          values: {\n            phones: commentPhonesForLog,\n            zaloGroupLinks: commentZaloLinksForLog,\n            postLinks: commentPostLinksForLog,\n            uids: unique([commentAuthorUidForLog].filter(Boolean))\n          }\n        },\n        debugData: { postIndex, commentIndexInPost, globalCommentIndex, postUrl, authorName: commentAuthorNameForLog, authorUrl }\n      });\n    }\n  }\n}\n\nif (commentLogEvents.length === 0) {\n  commentLogEvents.push({\n    eventType: 'collect_comments',\n    eventName: 'Lấy danh sách comment',\n    targetType: 'comment',\n    status: 'skipped',\n    isUserVisible: true,\n    xpath: selectors.commentElement,\n    elementCount: 0,\n    message: 'Không thấy bài post để lấy comment',\n    debugData: { postLimit, commentLimit, sortType }\n  });\n}\n\nresults.phones = unique(results.phones);\nresults.linkGroupZalos = unique(results.linkGroupZalos);\nresults.uids = unique(results.uids);\nsourceComment.phones = unique(sourceComment.phones);\nsourceComment.linkGroupZalos = unique(sourceComment.linkGroupZalos);\nsourceComment.uids = unique(sourceComment.uids);\nsourceNewInteractors.uids = unique(sourceNewInteractors.uids);\n\ncommentLogEvents.push({\n  eventType: 'collect_comments_summary',\n  eventName: 'Tổng kết comment',\n  targetType: 'comment',\n  status: 'success',\n  isUserVisible: true,\n  xpath: selectors.commentElement,\n  elementCount: vars.findDataComments.length,\n  message: 'Tổng cộng lấy được ' + vars.findDataComments.length + ' comment từ ' + commentPostStats.length + ' bài post',\n  debugData: { postLimit, commentLimit, sortType, postCount: commentPostStats.length }\n});\n\nawait helpers.logRunEvents(commentLogEvents);\nreturn {\n  commentItems: vars.findDataComments,\n  commentPostStats,\n  matchedComments,\n  phones: results.phones,\n  linkGroupZalos: results.linkGroupZalos,\n  uids: results.uids,\n  sourceCounts: {\n    comment: {\n      phones: sourceComment.phones.length,\n      linkGroupZalos: sourceComment.linkGroupZalos.length,\n      uids: sourceComment.uids.length\n    },\n    newInteractors: {\n      uids: sourceNewInteractors.uids.length\n    }\n  }\n};"
+    },
+    {
+      "id": 2605,
+      "name": "fb_find_group_data_summary",
+      "code_md5": "683ec3378ed300612211e91a7163b72a",
+      "updated_at": "2026-06-08 16:20:19.449485+00",
+      "code": "\nfunction unique(arr) {\n  return Array.from(new Set((arr || []).map(x => String(x || '').trim()).filter(Boolean)));\n}\n\nfunction uniqueMembers(arr) {\n  const seen = new Set();\n  const out = [];\n  for (const item of arr || []) {\n    if (!item || typeof item !== 'object') continue;\n    const uid = String(item.uid || '').trim();\n    if (!uid || seen.has(uid)) continue;\n    const name = String(item.name || '').trim();\n    if (!name) continue;\n    seen.add(uid);\n    out.push({\n      uid,\n      name,\n      url: String(item.url || '').trim()\n    });\n  }\n  return out;\n}\n\nfunction uniqueUidProfiles(arr, allowedUids) {\n  const allowed = new Set(unique(allowedUids));\n  const map = new Map();\n  for (const item of arr || []) {\n    if (!item || typeof item !== 'object') continue;\n    const uid = String(item.uid || '').trim();\n    if (!uid || !allowed.has(uid)) continue;\n    const current = map.get(uid) || { uid, name: '', url: '', source: '' };\n    map.set(uid, {\n      uid,\n      name: current.name || String(item.name || '').trim(),\n      url: current.url || String(item.url || '').trim(),\n      source: current.source || String(item.source || '').trim()\n    });\n  }\n  return Array.from(map.values());\n}\n\nfunction uniquePhoneProfiles(arr, allowedPhones) {\n  const allowed = new Set(unique(allowedPhones).map(phone => phone.toLowerCase()));\n  const map = new Map();\n  for (const item of arr || []) {\n    if (!item || typeof item !== 'object') continue;\n    const phone = String(item.phone || '').trim();\n    const key = phone.toLowerCase();\n    if (!phone || !allowed.has(key)) continue;\n    const current = map.get(key) || { phone, name: '', uid: '', url: '', source: '' };\n    map.set(key, {\n      phone: current.phone || phone,\n      name: current.name || String(item.name || '').trim(),\n      uid: current.uid || String(item.uid || '').trim(),\n      url: current.url || String(item.url || '').trim(),\n      source: current.source || String(item.source || '').trim()\n    });\n  }\n  return Array.from(map.values());\n}\n\nfunction ensureSourceData(results) {\n  if (!results.sourceData || typeof results.sourceData !== 'object') results.sourceData = {};\n  if (!results.sourceData.post || typeof results.sourceData.post !== 'object') results.sourceData.post = {};\n  if (!Array.isArray(results.sourceData.post.phones)) results.sourceData.post.phones = [];\n  if (!Array.isArray(results.sourceData.post.linkGroupZalos)) results.sourceData.post.linkGroupZalos = [];\n  if (!Array.isArray(results.sourceData.post.uids)) results.sourceData.post.uids = [];\n  if (!Array.isArray(results.sourceData.post.postLinks)) results.sourceData.post.postLinks = [];\n  if (!results.sourceData.comment || typeof results.sourceData.comment !== 'object') results.sourceData.comment = {};\n  if (!Array.isArray(results.sourceData.comment.phones)) results.sourceData.comment.phones = [];\n  if (!Array.isArray(results.sourceData.comment.linkGroupZalos)) results.sourceData.comment.linkGroupZalos = [];\n  if (!Array.isArray(results.sourceData.comment.uids)) results.sourceData.comment.uids = [];\n  if (!results.sourceData.groupMembers || typeof results.sourceData.groupMembers !== 'object') results.sourceData.groupMembers = {};\n  if (!Array.isArray(results.sourceData.groupMembers.uids)) results.sourceData.groupMembers.uids = [];\n  if (!results.sourceData.newInteractors || typeof results.sourceData.newInteractors !== 'object') results.sourceData.newInteractors = {};\n  if (!Array.isArray(results.sourceData.newInteractors.uids)) results.sourceData.newInteractors.uids = [];\n  return results.sourceData;\n}\n\nconst results = vars.findDataResults || { phones: [], linkGroupZalos: [], uids: [], postLinks: [], groupMembers: [] };\nconst groupMembers = uniqueMembers(results.groupMembers || vars.findDataGroupMembers || []);\nconst groupMemberUids = unique(groupMembers.map(member => member.uid));\nconst sourceData = ensureSourceData(results);\nsourceData.groupMembers.uids = unique([...(sourceData.groupMembers.uids || []), ...groupMemberUids]);\n\nconst phones = unique(results.phones);\nconst linkGroupZalos = unique(results.linkGroupZalos);\nconst uids = unique([...(results.uids || []), ...groupMemberUids]);\nconst postLinks = unique(results.postLinks);\nconst uidProfiles = uniqueUidProfiles(results.uidProfiles, uids);\nconst phoneProfiles = uniquePhoneProfiles(results.phoneProfiles, phones);\nconst sourceCounts = {\n  post: {\n    phones: sourceData.post.phones.length,\n    linkGroupZalos: sourceData.post.linkGroupZalos.length,\n    uids: sourceData.post.uids.length,\n    postLinks: sourceData.post.postLinks.length\n  },\n  comment: {\n    phones: sourceData.comment.phones.length,\n    linkGroupZalos: sourceData.comment.linkGroupZalos.length,\n    uids: sourceData.comment.uids.length\n  },\n  groupMembers: {\n    uids: sourceData.groupMembers.uids.length\n  },\n  newInteractors: {\n    uids: sourceData.newInteractors.uids.length\n  }\n};\nconst total = phones.length + linkGroupZalos.length + uids.length + postLinks.length;\nconst notes = [];\nif (vars.isFindPhone) notes.push('Đã tìm được ' + phones.length + ' số điện thoại');\nif (vars.isFindLinkGroupZalo) notes.push('Đã tìm được ' + linkGroupZalos.length + ' link group Zalo');\nif (vars.isFindUid) notes.push('Đã tìm được ' + uids.length + ' UID');\nif (vars.isFindPostLink) notes.push('Đã tìm được ' + postLinks.length + ' link bài post');\nconst message = notes.join(' - ') || 'Không có loại data nào được chọn';\n\nvars.findDataResults = { phones, linkGroupZalos, uids, postLinks, groupMembers, uidProfiles, phoneProfiles, sourceData, sourceCounts };\nhelpers.log(message);\nawait helpers.logRunEvent({\n  eventType: 'find_data_source_summary',\n  eventName: 'Tổng kết tìm data',\n  targetType: 'group',\n  status: 'success',\n  isUserVisible: true,\n  targetUrl: String(vars.findDataGroupUrl || vars.targetUrl || vars.inputDataUid || ''),\n  elementCount: total,\n  message,\n  extractedData: {\n    entity: {\n      type: 'group',\n      url: String(vars.findDataGroupUrl || vars.targetUrl || vars.inputDataUid || ''),\n      name: String(vars.inputDataName || ''),\n      uid: String(vars.inputDataUid || ''),\n      contentText: ''\n    },\n    filters: {\n      keywordEnabled: false,\n      keyword: null,\n      matchedKeyword: null,\n      aiPrompt: null,\n      aiFinalPrompt: '',\n      aiRawResult: '',\n      aiCheckResult: '',\n      aiMatched: null,\n      aiReason: null,\n      aiResult: null\n    },\n    values: {\n      phones,\n      zaloGroupLinks: linkGroupZalos,\n      postLinks,\n      uids,\n      groupMembers,\n      uidProfiles,\n      phoneProfiles\n    }\n  },\n  debugData: { sourceCounts }\n});\n\nreturn {\n  ok: true,\n  groupUrl: vars.findDataGroupUrl || vars.targetUrl || vars.inputDataUid || '',\n  phones,\n  linkGroupZalos,\n  uids,\n  postLinks,\n  groupMembers,\n  uidProfiles,\n  phoneProfiles,\n  sourceCounts,\n  total,\n  message\n};\n"
+    }
+  ],
+  "workflows": [
+    {
+      "id": 206,
+      "name": "[Built-in] Facebook - Tìm kiếm data trong group",
+      "nodes_md5": "9dad5a0fe472f84a6c2214f91297dd48",
+      "edges_md5": "482492de3e842d329e48da19a4c235c1",
+      "updated_at": "2026-09-15 12:13:24.600083+00",
+      "nodes": [
+        {
+          "blockId": 2599,
+          "blockName": "fb_open_group_discussion",
+          "config": {},
+          "id": "node-open-group",
+          "label": "Mở group",
+          "position": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2600,
+          "blockName": "fb_sort_group_posts",
+          "config": {},
+          "id": "node-sort-posts",
+          "label": "Sắp xếp bài viết",
+          "position": {
+            "x": 260,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2601,
+          "blockName": "fb_collect_group_posts",
+          "config": {},
+          "id": "node-collect-posts",
+          "label": "Tải bài viết",
+          "position": {
+            "x": 520,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2602,
+          "blockName": "fb_extract_data_from_group_posts",
+          "config": {},
+          "id": "node-extract-posts",
+          "label": "Lọc data từ bài viết",
+          "position": {
+            "x": 780,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2603,
+          "blockName": "fb_collect_group_comments",
+          "config": {},
+          "id": "node-collect-comments",
+          "label": "Tải comment",
+          "position": {
+            "x": 1040,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2604,
+          "blockName": "fb_extract_data_from_group_comments",
+          "config": {},
+          "id": "node-extract-comments",
+          "label": "Lọc data từ comment",
+          "position": {
+            "x": 1300,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2605,
+          "blockName": "fb_find_group_data_summary",
+          "config": {},
+          "id": "node-summary",
+          "label": "Tổng kết",
+          "position": {
+            "x": 1560,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2638,
+          "blockName": "fb_open_group_members",
+          "config": {},
+          "id": "node-open-members",
+          "label": "Mở danh sách thành viên",
+          "position": {
+            "x": 1560,
+            "y": 180
+          }
+        },
+        {
+          "blockId": 2639,
+          "blockName": "fb_collect_group_members",
+          "config": {},
+          "id": "node-collect-members",
+          "label": "Lấy thành viên group",
+          "position": {
+            "x": 1820,
+            "y": 180
+          }
+        },
+        {
+          "blockId": 1,
+          "blockName": "if_else",
+          "config": {
+            "condition": "vars.runAsPage === true && vars.pageIdentityRestoreOnly === true"
+          },
+          "id": "page_identity_restore_only",
+          "label": "Chỉ chuyển về danh tính ban đầu?",
+          "position": {
+            "x": 0,
+            "y": -920
+          },
+          "systemType": "ifElse"
+        },
+        {
+          "blockId": 1,
+          "blockName": "if_else",
+          "config": {
+            "condition": "vars.runAsPage === true && vars.pageIdentityReady !== true"
+          },
+          "id": "page_identity_needs_switch",
+          "label": "Cần chuyển sang Page?",
+          "position": {
+            "x": 0,
+            "y": -790
+          },
+          "systemType": "ifElse"
+        },
+        {
+          "blockId": 2670,
+          "blockName": "fb_get_current_identity_name",
+          "config": {},
+          "id": "page_identity_original",
+          "label": "Nhớ danh tính ban đầu",
+          "position": {
+            "x": -220,
+            "y": -660
+          }
+        },
+        {
+          "blockId": 2671,
+          "blockName": "fb_switch_identity_by_name",
+          "config": {
+            "identityNameFromVars": "runAsPageName"
+          },
+          "id": "page_identity_switch",
+          "label": "Chuyển sang Page đã chọn",
+          "position": {
+            "x": -220,
+            "y": -530
+          }
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "ready"
+          },
+          "id": "page_identity_ready",
+          "label": "Kiểm tra đã chuyển Page",
+          "position": {
+            "x": -220,
+            "y": -400
+          }
+        },
+        {
+          "blockId": 4,
+          "blockName": "merge",
+          "config": {
+            "mode": "any"
+          },
+          "id": "page_identity_enter",
+          "label": "Chạy hành động chiến dịch",
+          "position": {
+            "x": 0,
+            "y": -240
+          },
+          "systemType": "merge"
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "capture_result"
+          },
+          "id": "page_identity_capture_result",
+          "label": "Giữ kết quả hành động",
+          "position": {
+            "x": 0,
+            "y": 440
+          }
+        },
+        {
+          "blockId": 4,
+          "blockName": "merge",
+          "config": {
+            "mode": "any"
+          },
+          "id": "page_identity_restore_join",
+          "label": "Kết thúc phần hành động",
+          "position": {
+            "x": 400,
+            "y": 570
+          },
+          "systemType": "merge"
+        },
+        {
+          "blockId": 1,
+          "blockName": "if_else",
+          "config": {
+            "condition": "vars.runAsPage === true && !!vars.originalIdentityName && (vars.pageIdentityRestoreOnly === true || vars.pageIdentityRestoreAfterTarget !== false)"
+          },
+          "id": "page_identity_needs_restore",
+          "label": "Cần chuyển về danh tính ban đầu?",
+          "position": {
+            "x": 400,
+            "y": 700
+          },
+          "systemType": "ifElse"
+        },
+        {
+          "blockId": 2671,
+          "blockName": "fb_switch_identity_by_name",
+          "config": {
+            "useOriginalIdentity": true
+          },
+          "id": "page_identity_restore",
+          "label": "Chuyển về danh tính ban đầu",
+          "position": {
+            "x": 180,
+            "y": 830
+          }
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "restored"
+          },
+          "id": "page_identity_restored",
+          "label": "Kiểm tra đã chuyển về",
+          "position": {
+            "x": 180,
+            "y": 960
+          }
+        },
+        {
+          "blockId": 4,
+          "blockName": "merge",
+          "config": {
+            "mode": "any"
+          },
+          "id": "page_identity_result_join",
+          "label": "Kết thúc phiên Page",
+          "position": {
+            "x": 400,
+            "y": 1090
+          },
+          "systemType": "merge"
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "result"
+          },
+          "id": "page_identity_result",
+          "label": "Trả kết quả hành động",
+          "position": {
+            "x": 400,
+            "y": 1220
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-open-sort",
+          "source": "node-open-group",
+          "target": "node-sort-posts"
+        },
+        {
+          "id": "e-sort-collect-posts",
+          "source": "node-sort-posts",
+          "target": "node-collect-posts"
+        },
+        {
+          "id": "e-collect-extract-posts",
+          "source": "node-collect-posts",
+          "target": "node-extract-posts"
+        },
+        {
+          "id": "e-extract-posts-collect-comments",
+          "source": "node-extract-posts",
+          "target": "node-collect-comments"
+        },
+        {
+          "id": "e-collect-comments-extract",
+          "source": "node-collect-comments",
+          "target": "node-extract-comments"
+        },
+        {
+          "id": "e-extract-comments-open-members",
+          "source": "node-extract-comments",
+          "target": "node-open-members"
+        },
+        {
+          "id": "e-open-members-collect",
+          "source": "node-open-members",
+          "target": "node-collect-members"
+        },
+        {
+          "id": "e-collect-members-summary",
+          "source": "node-collect-members",
+          "target": "node-summary"
+        },
+        {
+          "id": "e-page_identity_restore_only-page_identity_restore_join-true",
+          "source": "page_identity_restore_only",
+          "sourceHandle": "true",
+          "target": "page_identity_restore_join"
+        },
+        {
+          "id": "e-page_identity_restore_only-page_identity_needs_switch-false",
+          "source": "page_identity_restore_only",
+          "sourceHandle": "false",
+          "target": "page_identity_needs_switch"
+        },
+        {
+          "id": "e-page_identity_needs_switch-page_identity_original-true",
+          "source": "page_identity_needs_switch",
+          "sourceHandle": "true",
+          "target": "page_identity_original"
+        },
+        {
+          "id": "e-page_identity_needs_switch-page_identity_enter-false",
+          "source": "page_identity_needs_switch",
+          "sourceHandle": "false",
+          "target": "page_identity_enter"
+        },
+        {
+          "id": "e-page_identity_original-page_identity_switch",
+          "source": "page_identity_original",
+          "target": "page_identity_switch"
+        },
+        {
+          "id": "e-page_identity_switch-page_identity_ready",
+          "source": "page_identity_switch",
+          "target": "page_identity_ready"
+        },
+        {
+          "id": "e-page_identity_ready-page_identity_enter",
+          "source": "page_identity_ready",
+          "target": "page_identity_enter"
+        },
+        {
+          "id": "e-page_identity_original-page_identity_restore_join",
+          "source": "page_identity_original",
+          "target": "page_identity_restore_join"
+        },
+        {
+          "id": "e-page_identity_enter-node-open-group",
+          "source": "page_identity_enter",
+          "target": "node-open-group"
+        },
+        {
+          "id": "e-node-summary-page_identity_capture_result",
+          "source": "node-summary",
+          "target": "page_identity_capture_result"
+        },
+        {
+          "id": "e-page_identity_capture_result-page_identity_restore_join",
+          "source": "page_identity_capture_result",
+          "target": "page_identity_restore_join"
+        },
+        {
+          "id": "e-page_identity_restore_join-page_identity_needs_restore",
+          "source": "page_identity_restore_join",
+          "target": "page_identity_needs_restore"
+        },
+        {
+          "id": "e-page_identity_needs_restore-page_identity_restore-true",
+          "source": "page_identity_needs_restore",
+          "sourceHandle": "true",
+          "target": "page_identity_restore"
+        },
+        {
+          "id": "e-page_identity_needs_restore-page_identity_result_join-false",
+          "source": "page_identity_needs_restore",
+          "sourceHandle": "false",
+          "target": "page_identity_result_join"
+        },
+        {
+          "id": "e-page_identity_restore-page_identity_restored",
+          "source": "page_identity_restore",
+          "target": "page_identity_restored"
+        },
+        {
+          "id": "e-page_identity_restored-page_identity_result_join",
+          "source": "page_identity_restored",
+          "target": "page_identity_result_join"
+        },
+        {
+          "id": "e-page_identity_result_join-page_identity_result",
+          "source": "page_identity_result_join",
+          "target": "page_identity_result"
+        }
+      ]
+    },
+    {
+      "id": 246,
+      "name": "[Built-in] Facebook - Tìm kiếm data trong group__test__facebook_find_data_group",
+      "nodes_md5": "9dad5a0fe472f84a6c2214f91297dd48",
+      "edges_md5": "482492de3e842d329e48da19a4c235c1",
+      "updated_at": "2026-09-15 12:13:24.600083+00",
+      "nodes": [
+        {
+          "blockId": 2599,
+          "blockName": "fb_open_group_discussion",
+          "config": {},
+          "id": "node-open-group",
+          "label": "Mở group",
+          "position": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2600,
+          "blockName": "fb_sort_group_posts",
+          "config": {},
+          "id": "node-sort-posts",
+          "label": "Sắp xếp bài viết",
+          "position": {
+            "x": 260,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2601,
+          "blockName": "fb_collect_group_posts",
+          "config": {},
+          "id": "node-collect-posts",
+          "label": "Tải bài viết",
+          "position": {
+            "x": 520,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2602,
+          "blockName": "fb_extract_data_from_group_posts",
+          "config": {},
+          "id": "node-extract-posts",
+          "label": "Lọc data từ bài viết",
+          "position": {
+            "x": 780,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2603,
+          "blockName": "fb_collect_group_comments",
+          "config": {},
+          "id": "node-collect-comments",
+          "label": "Tải comment",
+          "position": {
+            "x": 1040,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2604,
+          "blockName": "fb_extract_data_from_group_comments",
+          "config": {},
+          "id": "node-extract-comments",
+          "label": "Lọc data từ comment",
+          "position": {
+            "x": 1300,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2605,
+          "blockName": "fb_find_group_data_summary",
+          "config": {},
+          "id": "node-summary",
+          "label": "Tổng kết",
+          "position": {
+            "x": 1560,
+            "y": 0
+          }
+        },
+        {
+          "blockId": 2638,
+          "blockName": "fb_open_group_members",
+          "config": {},
+          "id": "node-open-members",
+          "label": "Mở danh sách thành viên",
+          "position": {
+            "x": 1560,
+            "y": 180
+          }
+        },
+        {
+          "blockId": 2639,
+          "blockName": "fb_collect_group_members",
+          "config": {},
+          "id": "node-collect-members",
+          "label": "Lấy thành viên group",
+          "position": {
+            "x": 1820,
+            "y": 180
+          }
+        },
+        {
+          "blockId": 1,
+          "blockName": "if_else",
+          "config": {
+            "condition": "vars.runAsPage === true && vars.pageIdentityRestoreOnly === true"
+          },
+          "id": "page_identity_restore_only",
+          "label": "Chỉ chuyển về danh tính ban đầu?",
+          "position": {
+            "x": 0,
+            "y": -920
+          },
+          "systemType": "ifElse"
+        },
+        {
+          "blockId": 1,
+          "blockName": "if_else",
+          "config": {
+            "condition": "vars.runAsPage === true && vars.pageIdentityReady !== true"
+          },
+          "id": "page_identity_needs_switch",
+          "label": "Cần chuyển sang Page?",
+          "position": {
+            "x": 0,
+            "y": -790
+          },
+          "systemType": "ifElse"
+        },
+        {
+          "blockId": 2670,
+          "blockName": "fb_get_current_identity_name",
+          "config": {},
+          "id": "page_identity_original",
+          "label": "Nhớ danh tính ban đầu",
+          "position": {
+            "x": -220,
+            "y": -660
+          }
+        },
+        {
+          "blockId": 2671,
+          "blockName": "fb_switch_identity_by_name",
+          "config": {
+            "identityNameFromVars": "runAsPageName"
+          },
+          "id": "page_identity_switch",
+          "label": "Chuyển sang Page đã chọn",
+          "position": {
+            "x": -220,
+            "y": -530
+          }
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "ready"
+          },
+          "id": "page_identity_ready",
+          "label": "Kiểm tra đã chuyển Page",
+          "position": {
+            "x": -220,
+            "y": -400
+          }
+        },
+        {
+          "blockId": 4,
+          "blockName": "merge",
+          "config": {
+            "mode": "any"
+          },
+          "id": "page_identity_enter",
+          "label": "Chạy hành động chiến dịch",
+          "position": {
+            "x": 0,
+            "y": -240
+          },
+          "systemType": "merge"
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "capture_result"
+          },
+          "id": "page_identity_capture_result",
+          "label": "Giữ kết quả hành động",
+          "position": {
+            "x": 0,
+            "y": 440
+          }
+        },
+        {
+          "blockId": 4,
+          "blockName": "merge",
+          "config": {
+            "mode": "any"
+          },
+          "id": "page_identity_restore_join",
+          "label": "Kết thúc phần hành động",
+          "position": {
+            "x": 400,
+            "y": 570
+          },
+          "systemType": "merge"
+        },
+        {
+          "blockId": 1,
+          "blockName": "if_else",
+          "config": {
+            "condition": "vars.runAsPage === true && !!vars.originalIdentityName && (vars.pageIdentityRestoreOnly === true || vars.pageIdentityRestoreAfterTarget !== false)"
+          },
+          "id": "page_identity_needs_restore",
+          "label": "Cần chuyển về danh tính ban đầu?",
+          "position": {
+            "x": 400,
+            "y": 700
+          },
+          "systemType": "ifElse"
+        },
+        {
+          "blockId": 2671,
+          "blockName": "fb_switch_identity_by_name",
+          "config": {
+            "useOriginalIdentity": true
+          },
+          "id": "page_identity_restore",
+          "label": "Chuyển về danh tính ban đầu",
+          "position": {
+            "x": 180,
+            "y": 830
+          }
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "restored"
+          },
+          "id": "page_identity_restored",
+          "label": "Kiểm tra đã chuyển về",
+          "position": {
+            "x": 180,
+            "y": 960
+          }
+        },
+        {
+          "blockId": 4,
+          "blockName": "merge",
+          "config": {
+            "mode": "any"
+          },
+          "id": "page_identity_result_join",
+          "label": "Kết thúc phiên Page",
+          "position": {
+            "x": 400,
+            "y": 1090
+          },
+          "systemType": "merge"
+        },
+        {
+          "blockId": 2829,
+          "blockName": "fb_campaign_page_identity_state",
+          "config": {
+            "pageIdentityStateOperation": "result"
+          },
+          "id": "page_identity_result",
+          "label": "Trả kết quả hành động",
+          "position": {
+            "x": 400,
+            "y": 1220
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-open-sort",
+          "source": "node-open-group",
+          "target": "node-sort-posts"
+        },
+        {
+          "id": "e-sort-collect-posts",
+          "source": "node-sort-posts",
+          "target": "node-collect-posts"
+        },
+        {
+          "id": "e-collect-extract-posts",
+          "source": "node-collect-posts",
+          "target": "node-extract-posts"
+        },
+        {
+          "id": "e-extract-posts-collect-comments",
+          "source": "node-extract-posts",
+          "target": "node-collect-comments"
+        },
+        {
+          "id": "e-collect-comments-extract",
+          "source": "node-collect-comments",
+          "target": "node-extract-comments"
+        },
+        {
+          "id": "e-extract-comments-open-members",
+          "source": "node-extract-comments",
+          "target": "node-open-members"
+        },
+        {
+          "id": "e-open-members-collect",
+          "source": "node-open-members",
+          "target": "node-collect-members"
+        },
+        {
+          "id": "e-collect-members-summary",
+          "source": "node-collect-members",
+          "target": "node-summary"
+        },
+        {
+          "id": "e-page_identity_restore_only-page_identity_restore_join-true",
+          "source": "page_identity_restore_only",
+          "sourceHandle": "true",
+          "target": "page_identity_restore_join"
+        },
+        {
+          "id": "e-page_identity_restore_only-page_identity_needs_switch-false",
+          "source": "page_identity_restore_only",
+          "sourceHandle": "false",
+          "target": "page_identity_needs_switch"
+        },
+        {
+          "id": "e-page_identity_needs_switch-page_identity_original-true",
+          "source": "page_identity_needs_switch",
+          "sourceHandle": "true",
+          "target": "page_identity_original"
+        },
+        {
+          "id": "e-page_identity_needs_switch-page_identity_enter-false",
+          "source": "page_identity_needs_switch",
+          "sourceHandle": "false",
+          "target": "page_identity_enter"
+        },
+        {
+          "id": "e-page_identity_original-page_identity_switch",
+          "source": "page_identity_original",
+          "target": "page_identity_switch"
+        },
+        {
+          "id": "e-page_identity_switch-page_identity_ready",
+          "source": "page_identity_switch",
+          "target": "page_identity_ready"
+        },
+        {
+          "id": "e-page_identity_ready-page_identity_enter",
+          "source": "page_identity_ready",
+          "target": "page_identity_enter"
+        },
+        {
+          "id": "e-page_identity_original-page_identity_restore_join",
+          "source": "page_identity_original",
+          "target": "page_identity_restore_join"
+        },
+        {
+          "id": "e-page_identity_enter-node-open-group",
+          "source": "page_identity_enter",
+          "target": "node-open-group"
+        },
+        {
+          "id": "e-node-summary-page_identity_capture_result",
+          "source": "node-summary",
+          "target": "page_identity_capture_result"
+        },
+        {
+          "id": "e-page_identity_capture_result-page_identity_restore_join",
+          "source": "page_identity_capture_result",
+          "target": "page_identity_restore_join"
+        },
+        {
+          "id": "e-page_identity_restore_join-page_identity_needs_restore",
+          "source": "page_identity_restore_join",
+          "target": "page_identity_needs_restore"
+        },
+        {
+          "id": "e-page_identity_needs_restore-page_identity_restore-true",
+          "source": "page_identity_needs_restore",
+          "sourceHandle": "true",
+          "target": "page_identity_restore"
+        },
+        {
+          "id": "e-page_identity_needs_restore-page_identity_result_join-false",
+          "source": "page_identity_needs_restore",
+          "sourceHandle": "false",
+          "target": "page_identity_result_join"
+        },
+        {
+          "id": "e-page_identity_restore-page_identity_restored",
+          "source": "page_identity_restore",
+          "target": "page_identity_restored"
+        },
+        {
+          "id": "e-page_identity_restored-page_identity_result_join",
+          "source": "page_identity_restored",
+          "target": "page_identity_result_join"
+        },
+        {
+          "id": "e-page_identity_result_join-page_identity_result",
+          "source": "page_identity_result_join",
+          "target": "page_identity_result"
+        }
+      ]
+    }
+  ]
+}

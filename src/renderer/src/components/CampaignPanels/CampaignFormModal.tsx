@@ -43,6 +43,8 @@ import {
 } from './DataGroupSyncFields'
 import FacebookRestBrowseSettings from './FacebookRestBrowseSettings'
 import NewsfeedMessageRequestSettings from './NewsfeedMessageRequestSettings'
+import GroupKeywordSearchSection from './GroupKeywordSearchSection'
+import { GROUP_SEARCH_KEYWORD_MAX, normalizeGroupSearchPostYear, parseGroupSearchKeywords } from '../../../../shared/groupSearchKeywords'
 import { facebookRestBrowseSettings, supportsFacebookRestBrowse, validateFacebookRestBrowse } from '../../../../shared/facebookRestBrowse'
 import { supportsSendExclusion, validateExclusionGroup, type SendExclusionsByAccount } from '../../../../shared/campaignSendExclusion'
 import ZaloCampaignTagSettings from './ZaloCampaignTagSettings'
@@ -2244,6 +2246,10 @@ export default function CampaignFormModal({
     ...initialFindDataFlags,
     sortTypePost: (campaign?.extraSettings?.sortTypePost || 'most_relevant') as CampaignExtraSettings['sortTypePost'],
     countPostFindData: campaign?.extraSettings?.countPostFindData ?? 10,
+    isFindInGroupByKeywords: campaign?.extraSettings?.isFindInGroupByKeywords ?? false,
+    groupSearchKeywords: campaign?.extraSettings?.groupSearchKeywords || '',
+    groupSearchRecentOnly: campaign?.extraSettings?.groupSearchRecentOnly ?? true,
+    groupSearchPostYear: normalizeGroupSearchPostYear(campaign?.extraSettings?.groupSearchPostYear),
     sortTypeComment: (campaign?.extraSettings?.sortTypeComment || 'most_relevant') as CampaignExtraSettings['sortTypeComment'],
     countCommentFindData: campaign?.extraSettings?.countCommentFindData ?? 30,
     countGroupMemberFindData: campaign?.extraSettings?.countGroupMemberFindData ?? 100,
@@ -2843,6 +2849,10 @@ export default function CampaignFormModal({
   const canUseFindDataCommentSource = formData.isFindPhone || formData.isFindLinkGroupZalo || formData.isFindUid
   const canUseFindDataUidOnlySources = formData.isFindUid && isFindDataGroupCampaign
   const usesFindDataPostFeed = formData.isFindInPost || formData.isFindInComment || formData.isFindPostLink || formData.isFindNewInteractors
+  // Tìm theo từ khóa trong group chỉ có hiệu lực khi đang quét bài / comment / link bài: cờ còn bật mà đã bỏ hết nguồn đó thì không khoá
+  // "Những người tương tác mới" (phần từ khóa bị ẩn nên khách không tắt được cờ).
+  const groupKeywordSearchActive = !isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !formData.isFindNewInteractors
+    && (formData.isFindInPost || formData.isFindInComment || formData.isFindPostLink)
   const usesFindDataCommentFeed = formData.isFindInComment || formData.isFindNewInteractors
   const usesFindDataSearchGroup = isFindDataSearchCampaign && formData.isFindFacebookGroup
   const usesFindDataFeed = usesFindDataPostFeed || usesFindDataCommentFeed
@@ -7058,6 +7068,18 @@ export default function CampaignFormModal({
             isFindInPost: normalizedFindData.isFindInPost,
             sortTypePost: saveFindDataPostSort,
             countPostFindData: formData.countPostFindData,
+            isFindInGroupByKeywords: !isFindDataSearchCampaign && !normalizedFindData.isFindNewInteractors && (normalizedFindData.isFindInPost || normalizedFindData.isFindInComment || normalizedFindData.isFindPostLink)
+              ? formData.isFindInGroupByKeywords === true
+              : false,
+            groupSearchKeywords: !isFindDataSearchCampaign && !normalizedFindData.isFindNewInteractors && formData.isFindInGroupByKeywords
+              ? formData.groupSearchKeywords.trim()
+              : '',
+            groupSearchRecentOnly: !isFindDataSearchCampaign && !normalizedFindData.isFindNewInteractors && formData.isFindInGroupByKeywords
+              ? formData.groupSearchRecentOnly === true
+              : false,
+            groupSearchPostYear: !isFindDataSearchCampaign && !normalizedFindData.isFindNewInteractors && formData.isFindInGroupByKeywords
+              ? normalizeGroupSearchPostYear(formData.groupSearchPostYear)
+              : 'all',
             isFindInComment: normalizedFindData.isFindInComment,
             sortTypeComment: saveFindDataCommentSort,
             countCommentFindData: formData.countCommentFindData,
@@ -7915,6 +7937,17 @@ export default function CampaignFormModal({
           'error'
         )
         return
+      }
+      if (!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !normalizedFindData.isFindNewInteractors && (normalizedFindData.isFindInPost || normalizedFindData.isFindInComment || normalizedFindData.isFindPostLink)) {
+        const groupKeywordCount = parseGroupSearchKeywords(formData.groupSearchKeywords).length
+        if (groupKeywordCount === 0) {
+          showAlert('Vui lòng nhập ít nhất 1 từ khóa tìm kiếm trong group.', 'error')
+          return
+        }
+        if (groupKeywordCount > GROUP_SEARCH_KEYWORD_MAX) {
+          showAlert(`Chỉ nhập tối đa ${GROUP_SEARCH_KEYWORD_MAX} từ khóa tìm kiếm trong group (đang có ${groupKeywordCount}).`, 'error')
+          return
+        }
       }
       const requiredDataGroupDestinations: Array<{
         kind: FindDataGroupDestinationKind
@@ -12140,21 +12173,27 @@ export default function CampaignFormModal({
               </label>
             )}
             {canUseFindDataUidOnlySources && (
-              <label className="schedule-checkbox-label find-data-source-option">
+              <label className="schedule-checkbox-label find-data-source-option" style={{ opacity: groupKeywordSearchActive ? 0.6 : 1 }}>
                 <input
                   type="checkbox"
                   checked={formData.isFindNewInteractors}
+                  disabled={groupKeywordSearchActive}
                   onChange={e => {
                     const checked = e.target.checked
                     setFormData(p => sanitizeFindDataSourceSelection({
                       ...p,
-                      isFindNewInteractors: checked
+                      isFindNewInteractors: checked,
+                      isFindInGroupByKeywords: checked ? false : p.isFindInGroupByKeywords
                     }, { isSearchCampaign: isFindDataSearchCampaign }))
                   }}
                 />
                 <span className="find-data-source-option-text">
                   <span className="find-data-source-option-title">Những người tương tác mới</span>
-                  <span className="find-data-source-option-description">Là những người đăng bài hoặc comment trong 1 phiên chạy mới hoặc trong 1 ngày</span>
+                  <span className="find-data-source-option-description">
+                    {groupKeywordSearchActive
+                      ? 'Không dùng đồng thời với "Tìm kiếm bài viết theo từ khóa trong group" ở bước Điều kiện chạy.'
+                      : 'Là những người đăng bài hoặc comment trong 1 phiên chạy mới hoặc trong 1 ngày'}
+                  </span>
                 </span>
               </label>
             )}
@@ -13626,20 +13665,42 @@ export default function CampaignFormModal({
       {usesFindDataPostFeed && (
         <div className="extra-comment-options">
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>Bài viết</div>
+          {!isFindDataSearchCampaign && (
+            <GroupKeywordSearchSection
+              enabled={formData.isFindInGroupByKeywords && !formData.isFindNewInteractors}
+              keywordsText={formData.groupSearchKeywords}
+              recentOnly={formData.groupSearchRecentOnly}
+              postYear={formData.groupSearchPostYear}
+              maxPostsPerKeyword={formData.countPostFindData}
+              disabledByNewInteractors={formData.isFindNewInteractors}
+              onToggleEnabled={checked => setFormData(p => ({ ...p, isFindInGroupByKeywords: checked }))}
+              onChangeKeywordsText={value => setFormData(p => ({ ...p, groupSearchKeywords: value }))}
+              onChangeRecentOnly={checked => setFormData(p => ({ ...p, groupSearchRecentOnly: checked }))}
+              onChangePostYear={value => setFormData(p => ({ ...p, groupSearchPostYear: value }))}
+            />
+          )}
           <div className="stepper-form-row">
-            <div className="stepper-form-group half">
-              <label>{isFindDataSearchCampaign ? 'Cách hiển thị bài post search' : 'Cách hiển thị bài post trong group'}</label>
-              <select
-                value={effectiveFindDataPostSort}
-                onChange={e => setFormData(p => ({ ...p, sortTypePost: e.target.value as CampaignExtraSettings['sortTypePost'] }))}
-                disabled={formData.isFindNewInteractors}
-                className="stepper-input"
-              >
-                {POST_SORT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-              </select>
-            </div>
-            <div className="stepper-form-group half">
-              <label>{isFindDataSearchCampaign ? 'Số post tối đa / từ khóa' : 'Số post tối đa trong 1 group'}</label>
+            {(isFindDataSearchCampaign || !formData.isFindInGroupByKeywords || formData.isFindNewInteractors) && (
+              <div className="stepper-form-group half">
+                <label>{isFindDataSearchCampaign ? 'Cách hiển thị bài post search' : 'Cách hiển thị bài post trong group'}</label>
+                <select
+                  value={effectiveFindDataPostSort}
+                  onChange={e => setFormData(p => ({ ...p, sortTypePost: e.target.value as CampaignExtraSettings['sortTypePost'] }))}
+                  disabled={formData.isFindNewInteractors}
+                  className="stepper-input"
+                >
+                  {POST_SORT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                </select>
+              </div>
+            )}
+            <div className={(!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !formData.isFindNewInteractors) ? 'stepper-form-group' : 'stepper-form-group half'}>
+              <label>
+                {isFindDataSearchCampaign
+                  ? 'Số post tối đa / từ khóa'
+                  : (formData.isFindInGroupByKeywords && !formData.isFindNewInteractors)
+                    ? 'Số post tối đa / từ khóa trong 1 group'
+                    : 'Số post tối đa trong 1 group'}
+              </label>
               <input
                 type="number"
                 min={1}
