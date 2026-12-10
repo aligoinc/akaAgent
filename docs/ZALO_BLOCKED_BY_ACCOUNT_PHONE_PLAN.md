@@ -180,7 +180,7 @@ lúc chạy; bỏ cả data (không nhắn tin, không kết bạn, không kiêm
 
 ## 9. Tình trạng code tầng 1 (10/12/2026)
 
-Anh: "Code tầng 1". Nhánh `claude/zalo-blocked-phone` (worktree `.claude/worktrees/zalo-blocked-phone`), **chưa commit, chưa apply**.
+Anh: "Code tầng 1". Nhánh `claude/zalo-blocked-phone` (worktree `.claude/worktrees/zalo-blocked-phone`), **cùng PR #969, chưa apply**.
 
 | Phần | Ở đâu |
 |---|---|
@@ -211,7 +211,7 @@ làm việc. Tắt nhanh không DDL: `campaign.skip_blocked_by_account` = `off` 
 
 ## 10. Tình trạng code tầng 2 + form (10/12/2026)
 
-Anh: "làm tầng 2 luôn đi, làm cho hoàn chỉnh luôn đi". **Chưa commit, chưa apply, chưa deploy / build.** Ba nhánh cùng tên:
+Anh: "làm tầng 2 luôn đi, làm cho hoàn chỉnh luôn đi". **PR mở 10/12/2026 ("Commit và mở PR"): aligoinc/akaAgent#969 vào `dev_3`, aligoinc/akaAgentWebApp#403 vào `dev_1`, aligoinc/akaAgentChatApi#262 vào `dev`; chưa merge, chưa apply, chưa deploy / build.** Ba nhánh:
 
 | Repo | Nhánh / worktree | Phần |
 |---|---|---|
