@@ -1153,8 +1153,13 @@ export function stripListingPhones(text: string): string {
   for (const raw of marked.replace(PHONE_RUN, PHONE_MARK).split('\n')) {
     if (!raw.includes(PHONE_MARK)) { lines.push(raw); continue }
     // Số đứng cuối dòng (sau "LH:", "Liên hệ :", "Tel."…): bỏ cả nhãn liên hệ và dấu treo, không để trơ "LH: -" / "Liên hệ :".
-    const line = raw.replace(PHONE_AT_END, '').replace(/[ \t]*[:\-–—,;/|]+[ \t]*$/, '').replace(new RegExp(PHONE_MARK, 'g'), '')
+    // Số giữa câu: nhãn dính liền số ("sđt0909…", "Zalo: 0909…") bỏ cùng số; bỏ cả dấu chấm / phẩy dính sau số khi câu còn tiếp
+    // ("Gọi 0909…. để xem nhà" → "Gọi để xem nhà").
+    const line = raw.replace(PHONE_AT_END, '').replace(/[ \t]*[:\-–—,;/|]+[ \t]*$/, '').replace(PHONE_LABEL_GLUED, PHONE_MARK).replace(PHONE_MID_PUNCT, '').replace(new RegExp(PHONE_MARK, 'g'), '')
       .replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]+$/, '')
+      // Nhãn liên hệ còn trơ cuối dòng ("liên hệ điện thoại", "SĐT/Zalo") thì bỏ; nhãn + tên trong ngoặc thì bỏ ngoặc
+      // ("Hotline: (Mr. Long)" → "Hotline: Mr. Long"). Kiểm bằng tin thật 10/12/2026 (scripts/listing-post/source-logic-smoke.cjs).
+      .replace(CONTACT_LABEL_TAIL, '').replace(CONTACT_LABEL_PAREN_NAME, '$1$2')
     if (line.trim() && !CONTACT_LABEL_ONLY.test(line)) lines.push(line)
   }
   return lines.join('\n').trim()
@@ -1164,9 +1169,17 @@ const PHONE_MARK = '\u0001'
 /** Nhiều số liền nhau ("0909… - 0378…", "0909… hoặc 0912…"): gộp thành một chỗ. */
 const PHONE_RUN = new RegExp('\\u0001(?:[ \\t]*(?:[-–—/,;|&+]|hoặc|và)[ \\t]*\\u0001)+', 'giu')
 const CONTACT_LABEL = '(?:liên hệ|lh|sđt|sdt|đt|điện thoại|hotline|zalo|tel|phone|mobile|di động|gọi|call)'
-const PHONE_AT_END = new RegExp(`[ \\t]*(?:(?<![\\p{L}\\p{N}])${CONTACT_LABEL}\\.?[ \\t]*[:.\\-]?[ \\t]*)?\\u0001[\\s.,;:!\\-–—]*$`, 'iu')
-/** Dòng chỉ còn nhãn liên hệ ("Zalo", "LH:"): bỏ cả dòng. */
-const CONTACT_LABEL_ONLY = new RegExp(`^[\\s\\p{Extended_Pictographic}\\-–—•*]*${CONTACT_LABEL}[\\s.:\\-–—/]*$`, 'iu')
+/** Chuỗi nhãn liền nhau: "liên hệ điện thoại/zalo", "SĐT/Zalo", "Hotline và Zalo". */
+const CONTACT_LABEL_CHAIN = `${CONTACT_LABEL}(?:[ \\t]*(?:[/,&+]|và|hoặc)?[ \\t]*${CONTACT_LABEL})*`
+const PHONE_AT_END = new RegExp(`[ \\t]*(?:(?<![\\p{L}\\p{N}])${CONTACT_LABEL_CHAIN}\\.?[ \\t]*[:.\\-]?[ \\t]*)?\\u0001[\\s.,;:!\\-–—]*$`, 'iu')
+/** Nhãn dính liền số giữa câu ("sđt0909…", "Zalo: 0909…"); sau số là tên trong ngoặc thì giữ nhãn ("Hotline: 0909… (Mr. Long)" → "Hotline: Mr. Long"). */
+const PHONE_LABEL_GLUED = new RegExp(`(?<![\\p{L}\\p{N}])${CONTACT_LABEL}(?:[ \\t]*:[ \\t]*)?\\u0001(?![.,;:]?[ \\t]*\\()`, 'giu')
+const PHONE_MID_PUNCT = new RegExp('\\u0001[.,;:]?(?=[ \\t]+[\\p{Ll}(])', 'gu')
+/** Nhãn liên hệ còn trơ ở cuối dòng sau khi bỏ số (dòng vẫn còn chữ khác). */
+const CONTACT_LABEL_TAIL = new RegExp(`[ \\t,;]*(?<![\\p{L}\\p{N}])${CONTACT_LABEL_CHAIN}[\\s.:\\-–—/]*$`, 'iu')
+const CONTACT_LABEL_PAREN_NAME = new RegExp(`((?<![\\p{L}\\p{N}])${CONTACT_LABEL}[ \\t]*:?[ \\t]*)\\(([^()\\d]{1,40})\\)`, 'iu')
+/** Dòng chỉ còn nhãn liên hệ ("Zalo", "LH:", "SĐT/Zalo"): bỏ cả dòng. */
+const CONTACT_LABEL_ONLY = new RegExp(`^[\\s\\p{Extended_Pictographic}\\-–—•*]*${CONTACT_LABEL_CHAIN}[\\s.:\\-–—/]*$`, 'iu')
 
 /** Luật SĐT của Alonhadat (FindPhoneInString của trang): bỏ thẻ HTML và mọi ký tự khác a-z / 0-9 (cả chữ có dấu), thấy "0" + 9 chữ số là SĐT. */
 export function textHasPhoneStrict(text: string): boolean {
