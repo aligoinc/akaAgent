@@ -7,9 +7,12 @@
  */
 import {
   LISTING_SITES, LISTING_SITE_LABELS, activeSiteFields, isListingSite, listingLinkRefusal, listingLinkSite, listingSiteNumber, resolveListingSiteValues,
+  stripListingPhones,
   type ListingDraft, type ListingImageKind, type ListingReadAiResult, type ListingSite, type ListingSiteFactField, type ListingSiteOverrides,
   type ListingSiteSettings, type ListingSiteSpec
 } from './listingPost'
+
+export { stripListingPhones }
 
 // ---------------------------------------------------------------------------
 // Link tin của từng trang (đọc trang thật 09/12/2026)
@@ -236,38 +239,6 @@ export function fitListingText(text: string, max: number): string {
   return out.slice(0, max)
 }
 
-/**
- * Số điện thoại Việt Nam trong chữ: 0 / 84 / +84, rồi 9–10 chữ số (có thể cách bằng khoảng trắng, chấm, gạch, ngoặc). Không nhận số nằm trong
- * số dài hơn ("10.000.000.000" là giá, không phải SĐT): trước số không được là chữ số / dấu chấm / dấu phẩy.
- */
-const LISTING_PHONE_SPAN = /(?<![\d.,])\(?(?:\+84|84|0)[\s.\-()]{0,2}[1-9](?:[\s.\-()]{0,2}\d){7,9}(?!\d)/g
-
-/**
- * Bỏ số điện thoại khỏi chữ (anh chốt 09/12/2026: tin nguồn đăng lên trang cấm SĐT thì xoá số, phần chữ khác giữ nguyên; liên hệ lấy từ tài
- * khoản đăng). Chỉ bỏ số đúng dạng SĐT; chữ vẫn bị trang coi là SĐT (số viết lẫn chữ, giá dài) thì để nguyên, bộ kiểm báo như form nhập tay.
- */
-export function stripListingPhones(text: string): string {
-  const value = String(text || '')
-  const marked = value.replace(LISTING_PHONE_SPAN, PHONE_MARK)
-  if (marked === value) return value
-  const lines: string[] = []
-  for (const raw of marked.replace(PHONE_RUN, PHONE_MARK).split('\n')) {
-    if (!raw.includes(PHONE_MARK)) { lines.push(raw); continue }
-    // Số đứng cuối dòng (sau "LH:", "Liên hệ :", "Tel."…): bỏ cả nhãn liên hệ và dấu treo, không để trơ "LH: -" / "Liên hệ :".
-    const line = raw.replace(PHONE_AT_END, '').replace(/[ \t]*[:\-–—,;/|]+[ \t]*$/, '').replace(new RegExp(PHONE_MARK, 'g'), '')
-      .replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]+$/, '')
-    if (line.trim() && !CONTACT_LABEL_ONLY.test(line)) lines.push(line)
-  }
-  return lines.join('\n').trim()
-}
-
-const PHONE_MARK = '\u0001'
-/** Nhiều số liền nhau ("0909… - 0378…", "0909… hoặc 0912…"): gộp thành một chỗ. */
-const PHONE_RUN = new RegExp('\\u0001(?:[ \\t]*(?:[-–—/,;|&+]|hoặc|và)[ \\t]*\\u0001)+', 'giu')
-const CONTACT_LABEL = '(?:liên hệ|lh|sđt|sdt|đt|điện thoại|hotline|zalo|tel|phone|mobile|di động|gọi|call)'
-const PHONE_AT_END = new RegExp(`[ \\t]*(?:(?<![\\p{L}\\p{N}])${CONTACT_LABEL}\\.?[ \\t]*[:.\\-]?[ \\t]*)?\\u0001[\\s.,;:!\\-–—]*$`, 'iu')
-/** Dòng chỉ còn nhãn liên hệ ("Zalo", "LH:"): bỏ cả dòng. */
-const CONTACT_LABEL_ONLY = new RegExp(`^[\\s\\p{Extended_Pictographic}\\-–—•*]*${CONTACT_LABEL}[\\s.:\\-–—/]*$`, 'iu')
 
 /**
  * Ô chữ của trang (tiêu đề, mô tả…) cho tin lấy từ nguồn: trang cấm SĐT ở ô đó thì bỏ số điện thoại; dài hơn trang cho thì cắt cho vừa (không viết
@@ -288,7 +259,9 @@ export function fitListingTextForSite(draft: ListingDraft, spec: ListingSiteSpec
     const original = String(item.value)
     let value = field.noPhone || SOURCE_STRIP_PHONE_FIELDS[spec.site]?.includes(field.key) ? stripListingPhones(original) : original
     if (field.max !== undefined && value.trim().length > field.max) value = fitListingText(value, field.max)
-    if (value !== original) overrides[field.key] = value
+    // Ô trang cấm SĐT: resolveListingSiteValues đã bỏ số (phoneRemoved); vẫn lưu bản đã bỏ làm giá trị riêng như trước để bản app cũ chạy tin
+    // nguồn cũng không gửi số.
+    if (value !== original || item.phoneRemoved) overrides[field.key] = value
   }
   return overrides
 }

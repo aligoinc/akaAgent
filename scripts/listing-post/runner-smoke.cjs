@@ -825,6 +825,19 @@ async function main() {
     assert.equal(typedOf('muaban', M.shared.MUABAN_SPEC, { landArea: 'tám mươi' }).landArea, undefined)
   })
 
+  // 7a2. Tự bỏ SĐT (10/12/2026): ô trang cấm số thì dữ liệu gửi lên trang đó đã bỏ số, trang không cấm giữ nguyên chữ của tin
+  await check('tự bỏ SĐT: Alonhadat gửi tiêu đề / mô tả đã bỏ số, Nhà Tốt giữ số trong mô tả', async () => {
+    const base = sampleDraft()
+    const phoned = sampleDraft({ title: base.fields.title.value + ' LH 0909 123 456', description: base.fields.description.value + '\nLH: 0909.123.456' })
+    const alo = M.run.buildListingPostRunInput(phoned, M.shared.ALONHADAT_SPEC, {}, null)
+    assert.equal(alo.values.title.value, base.fields.title.value)
+    assert.equal(alo.values.description.value, base.fields.description.value)
+    assert.equal(alo.typed.title, base.fields.title.value)
+    const nt = M.run.buildListingPostRunInput(phoned, M.shared.NHATOT_SPEC, {}, null)
+    assert.equal(nt.values.title.value, base.fields.title.value, 'Nhà Tốt cấm số ở tiêu đề')
+    assert.equal(nt.values.description.value, phoned.fields.description.value, 'Nhà Tốt giữ số trong mô tả')
+  })
+
   // 7b. Chạy thử (máy dev): điền form rồi dừng trước dấu "sắp gửi" / cú bấm đăng, Alonhadat dừng trước bước mã an toàn
   const DRY = {
     batdongsan: [B.batdongsanFill, B.batdongsanPhotos, B.batdongsanConfig], nhatot: [B.nhatotFill], alonhadat: [B.alonhadatFill],
