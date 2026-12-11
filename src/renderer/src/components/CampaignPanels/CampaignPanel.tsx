@@ -6460,7 +6460,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </div>
                     })()}
                     <div className="campaign-col col-actions" onClick={e => e.stopPropagation()}>
-                      {/* Nút "Trợ lý aka" nằm chung cột Hành động (11/11/2026); không có agent thì chỉ còn nút Hành động. */}
+                      {/* Nút "Hỏi đáp" (trước 11/12/2026 tên "Trợ lý aka") nằm chung cột Hành động (11/11/2026); không có agent thì chỉ còn nút Hành động. */}
                       {(() => {
                         // Desktop có nhóm agent riêng; chấm báo chỉ tính hội thoại của các agent trong menu này
                         // (hội thoại hỏi từ Web/iOS thuộc agent khác, vẫn xem được ở Hội thoại gần đây).

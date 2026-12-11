@@ -18,9 +18,16 @@ import {
   CustomerFeedbackReportType,
   MEDIA_IMAGE_MAX_SIZE_BYTES
 } from '../../../../shared/types'
+import { create } from 'zustand'
 import { useUiStore } from '../../stores/uiStore'
 
-type FeedbackFormKind = 'support_rating' | 'report_feature'
+export type FeedbackFormKind = 'support_rating' | 'report_feature'
+
+/** Mở hộp Góp ý / Báo lỗi từ nơi khác (menu của nút Trợ lý aka). `seq` tăng để mở lại cùng loại vẫn có tác dụng. */
+export const useCustomerFeedbackStore = create<{ request: { kind: FeedbackFormKind; seq: number } | null; open(kind: FeedbackFormKind): void }>(set => ({
+  request: null,
+  open: kind => set(state => ({ request: { kind, seq: (state.request?.seq ?? 0) + 1 } }))
+}))
 
 interface FeedbackImageDraft {
   id: string
@@ -86,7 +93,11 @@ function createImageId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export default function CustomerFeedbackLauncher() {
+/**
+ * Hai hộp Góp ý dịch vụ / Báo lỗi – đề xuất tính năng. `hideLauncher`: không hiện nút tròn riêng (đã gộp vào nút Trợ lý aka,
+ * hộp mở qua `useCustomerFeedbackStore`).
+ */
+export default function CustomerFeedbackLauncher({ hideLauncher = false }: { hideLauncher?: boolean } = {}) {
   const showAlert = useUiStore(s => s.showAlert)
   const launcherRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -213,6 +224,14 @@ export default function CustomerFeedbackLauncher() {
     setActiveForm(kind)
     setMenuOpen(false)
   }, [resetForm])
+
+  const externalRequest = useCustomerFeedbackStore(store => store.request)
+  const handledRequest = useRef(externalRequest?.seq ?? 0)
+  useEffect(() => {
+    if (!externalRequest || externalRequest.seq === handledRequest.current) return
+    handledRequest.current = externalRequest.seq
+    if (!submitting) openForm(externalRequest.kind)
+  }, [externalRequest, openForm, submitting])
 
   const closeForm = useCallback(() => {
     if (submitting) return
@@ -483,7 +502,7 @@ export default function CustomerFeedbackLauncher() {
 
   return createPortal(
     <>
-      <div
+      {!hideLauncher && <div
         ref={launcherRef}
         className={`customer-feedback-launcher${dragging ? ' is-dragging' : ''}`}
         style={{ left: position.x, top: position.y }}
@@ -526,7 +545,7 @@ export default function CustomerFeedbackLauncher() {
         >
           <MessageCircleQuestion size={18} />
         </button>
-      </div>
+      </div>}
 
       {activeForm && (
         <div className="modal-overlay customer-feedback-overlay" onClick={closeForm}>
