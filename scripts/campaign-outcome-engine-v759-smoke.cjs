@@ -32,8 +32,9 @@ const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8')
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 const FRESH = process.env.V759_CATALOG
 const CATALOG = JSON.parse(FRESH ? fs.readFileSync(FRESH, 'utf8') : read('scripts/fixtures/engine-v2-facebook/engine-catalog-20261211.json'))
-const { CODE, NET01, ACTIONS, TITLE, HELP, LOG } = V759
+const { CODE, CODE_SEND, NET01, ACTIONS, TITLE, TITLE_SEND, HELP, LOG } = V759
 const STOP_NOTE = `Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): ${TITLE} (Z112). ${HELP}`
+const STOP_NOTE_SEND = `Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): ${TITLE_SEND} (Z112). ${HELP}`
 const OLD_STOP_NOTE = `Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): ${V727.TITLE} (Z112). Rút ngắn nội dung tin nhắn rồi chạy tiếp chiến dịch. Gửi kèm đúng 1 ảnh thì chữ thành chú thích ảnh, Zalo chỉ nhận khoảng 2.000 ký tự.`
 const OLD_LINE = `${V727.TEXT} (Z112)`
 const UPLOAD_MEDIA = { sequence: 'media_then_content', stage: 'wait_file_done', zaloRequestStarted: false, uploads: 3 }
@@ -84,9 +85,9 @@ async function catalogPart() {
     pass('trước V759: 112 ở bước tải tệp lên ra "Nội dung quá dài" (người lạ / bạn bè) hoặc Z112 nhóm, như ca 11/12')
 
     const dump = async (where = '') => md5(JSON.stringify([
-      (await db.query(`SELECT to_jsonb(e) - 'updated_at' r FROM public.auto_error e ${where ? `WHERE error_code <> '${CODE}'` : ''} ORDER BY id`)).rows,
+      (await db.query(`SELECT to_jsonb(e) - 'updated_at' r FROM public.auto_error e ${where ? `WHERE error_code NOT IN ('${CODE}', '${CODE_SEND}')` : ''} ORDER BY id`)).rows,
       (await db.query(`SELECT to_jsonb(p) - 'revision' - 'updated_at' - 'updated_by' r FROM public.auto_outcome_policies p
-        ${where ? `WHERE error_code <> '${CODE}'` : ''} ORDER BY id`)).rows,
+        ${where ? `WHERE error_code NOT IN ('${CODE}', '${CODE_SEND}')` : ''} ORDER BY id`)).rows,
       (await db.query('SELECT to_jsonb(p) r FROM public.auto_outcome_signal_rules p ORDER BY id')).rows,
       (await db.query('SELECT to_jsonb(p) r FROM public.auto_status p ORDER BY id')).rows,
       (await db.query('SELECT to_jsonb(p) r FROM public.auto_system_settings p ORDER BY id')).rows]))
@@ -138,12 +139,17 @@ async function catalogPart() {
       assert.deepEqual([p.log_template, p.target_effect, p.lock_minutes, p.streak_threshold, p.target_streak_effect, p.campaign_effect, p.quota_effect],
         [LOG, 'requeue', 5, 4, 'increment', 'pause', 'no_count'], action)
     }
-    const err = (await db.query(`SELECT public_code, error_class, customer_title, customer_help, zalo_error_codes, is_active FROM public.auto_error WHERE error_code = $1`, [CODE])).rows[0]
-    assert.deepEqual([err.public_code, err.error_class, err.customer_title, err.customer_help, err.zalo_error_codes, err.is_active],
-      ['Z112', 'transient', TITLE, HELP, [], true])
+    for (const [code, title] of [[CODE, TITLE], [CODE_SEND, TITLE_SEND]]) {
+      const err = (await db.query(`SELECT public_code, error_class, customer_title, customer_help, zalo_error_codes, is_active FROM public.auto_error WHERE error_code = $1`, [code])).rows[0]
+      assert.deepEqual([err.public_code, err.error_class, err.customer_title, err.customer_help, err.zalo_error_codes, err.is_active],
+        ['Z112', 'transient', title, HELP, [], true], code)
+      for (const rt of ['desktop', 'fly', 'server']) for (const phase of ['before_send', 'in_flight', 'after_send']) {
+        assert.deepEqual(strip(await policy(code, 'zalo_message_stranger', rt, phase)), strip(await policy(NET01, 'zalo_message_stranger', rt, phase)), `${code} ${rt} ${phase}`)
+      }
+    }
     assert.equal(await dump('others'), others0, 'mã, chính sách khác, luật, trạng thái, thiết lập giữ nguyên')
     for (const [i, [content, extra, images, record, expected]] of V759.HELPER_SAMPLES.entries()) {
-      assert.equal(await val('SELECT private.aka_agent_engine_zalo_short_text_media($1, $2::jsonb, $3::jsonb, $4)',
+      assert.equal(await val('SELECT private.aka_agent_engine_zalo_112_short_kind($1, $2::jsonb, $3::jsonb, $4)',
         [content, JSON.stringify(extra), JSON.stringify(images), record]), expected, `hàm đo chữ ngắn, mẫu ${i + 1}`)
     }
     for (const role of ['anon', 'authenticated', 'service_role', 'aka_agent_desktop', 'aka_agent_chat_api']) {
@@ -159,14 +165,14 @@ async function catalogPart() {
     assert.deepEqual([await fnMd5(V759.SIG), await fnMd5(V759.REPORT_SIG)], [V759.OLD_MD5, V759.REPORT_OLD_MD5])
     for (const [i, [action, phase, signal]] of V759.SAMPLES.entries()) assert.equal(await classify(action, phase, signal), before[i], `mẫu ${i} sau khi gỡ`)
     assert.equal(await dump('others'), others0, 'gỡ trả mọi dữ liệu khác như trước')
-    assert.equal(await val(`SELECT count(*) FROM public.auto_outcome_policies WHERE error_code = $1`, [CODE]), '0')
-    assert.equal(await val(`SELECT is_delete FROM public.auto_error WHERE error_code = $1`, [CODE]), true)
+    assert.equal(await val(`SELECT count(*) FROM public.auto_outcome_policies WHERE error_code IN ($1, $2)`, [CODE, CODE_SEND]), '0')
+    assert.equal(await val(`SELECT bool_and(is_delete) FROM public.auto_error WHERE error_code IN ($1, $2)`, [CODE, CODE_SEND]), true)
     assert.equal(await val(`SELECT to_regprocedure('${V759.HELPER_SIG}') IS NULL`), true, 'gỡ xoá hàm đo chữ ngắn')
     await assert.rejects(db.query(V759.rollback), /không phải bản V759/)
     await db.query('ROLLBACK')
     await db.query(V759.migration)
     assert.deepEqual([await fnMd5(V759.SIG), await fnMd5(V759.REPORT_SIG)], [V759.NEW_MD5, V759.REPORT_NEW_MD5])
-    assert.equal(await val(`SELECT is_active AND NOT is_delete FROM public.auto_error WHERE error_code = $1`, [CODE]), true)
+    assert.equal(await val(`SELECT bool_and(is_active AND NOT is_delete) FROM public.auto_error WHERE error_code IN ($1, $2)`, [CODE, CODE_SEND]), true)
     pass('bản gỡ trả đúng thân hàm và phân loại cũ, gỡ lần hai bị từ chối, apply lại sau khi gỡ được')
   } finally { await db.end().catch(() => {}); stop() }
 }
@@ -329,6 +335,13 @@ async function enginePart(E) {
       show(label, r)
     }
     await beforeScenario('trước V759')
+    const FORMATTED = { content: '<p>Chào #{FULL_NAME}, bên em có ưu đãi</p>', extra: { formattedContentEnabled: true }, images: ['/x/a.jpg'] }
+    const PARTIAL_STATS = { ...UPLOAD, uploads: 1 }
+    const partialBefore = await make({ n: 5, ...FORMATTED })
+    const rp0 = await run(partialBefore, { media: () => PARTIAL_STATS })
+    assert.deepEqual([rp0.status, rp0.details.map(d => d.error_code)], ['tạm dừng', ['err_engine_zalo_112_message_too_long']], rp0.lines.join('\n'))
+    assert.match(String(rp0.note), /Nội dung quá dài/)
+    show('trước V759, chữ đã tới rồi ảnh bị 112', rp0)
     pass('trước V759 (dựng lại ca 11/12): Zalo trả 112 ở bước tải ảnh lên 4 lần liền thì 4 người nhận bị đóng "thất bại" dù chưa nhận gì, chiến dịch dừng với câu "Nội dung quá dài"')
 
     // Áp V759 như migration: dữ liệu + hai thân hàm (bảng sổ, lint view… không có trên DB thử nên không chạy cả tệp; phần A đã chạy cả tệp).
@@ -393,6 +406,39 @@ async function enginePart(E) {
         assert.deepEqual([r.status, r.note], ['tạm dừng', OLD_STOP_NOTE], `${label} 4, ${name}: ${r.lines.join('\n')}`)
         assert.deepEqual(r.details.map(d => d.error_code), Array(4).fill('err_engine_zalo_112_message_too_long'), `${label} 4, ${name}`)
       }
+      // 5. Tin chỉ có chữ, chữ ngắn: như lỗi tạm thời, câu "khi gửi tin"; 4 lần liền dừng với câu dừng của mã đó. Chữ dài: như cũ.
+      const textOnly = await make({ n: 5, images: [] })
+      let rt
+      for (let i = 0; i < 4; i++) {
+        rt = await run(textOnly, { text: () => true })
+        if (i === 0) {
+          assert.deepEqual([rt.status, st(rt), rt.details.length], ['chờ xử lý', Array(5).fill('chờ xử lý'), 0], `${label} 5: ${rt.lines.join('\n')}`)
+          assert.ok(rt.lines.some(l => /^⚠️ Nhắn tin người lạ "0912000001": Zalo báo lỗi khi gửi tin; thử lại lúc .*\(Z112\)$/.test(l)), rt.lines.join('\n'))
+          assert.ok(Number(await val(`SELECT count(*) FROM public.auto_account_action_status WHERE account_id = $1 AND is_disable AND disabled_error_code = $2
+            AND date_enable BETWEEN now() + interval '4 minutes' AND now() + interval '6 minutes'`, [textOnly.account, CODE_SEND])) > 0, 'tạm ngưng tài khoản 5 phút')
+        }
+        if (i < 3) await unlock(textOnly)
+      }
+      assert.deepEqual([rt.status, rt.note, st(rt)], ['tạm dừng', STOP_NOTE_SEND, Array(5).fill('chờ xử lý')], `${label} 5: ${rt.lines.join('\n')}`)
+      assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`, [textOnly.campaign, CODE_SEND]), '4')
+      show(`${label}, chỉ có chữ, chữ ngắn`, rt)
+      const textLong = await make({ n: 5, images: [], content: 'a'.repeat(1501) })
+      const rtl = await run(textLong, { text: () => true })
+      assert.deepEqual([rtl.status, rtl.note], ['tạm dừng', OLD_STOP_NOTE], `${label} 5, chữ dài: ${rtl.lines.join('\n')}`)
+      // 6. Giao một phần, chữ đã tới rồi ảnh bị 112: như lỗi tải tệp; người nhận không gửi lại; 4 lần liền mới dừng, câu dừng mới.
+      const partialMedia = await make({ n: 5, ...FORMATTED })
+      let rp
+      for (let i = 0; i < 4; i++) {
+        rp = await run(partialMedia, { media: () => PARTIAL_STATS })
+        assert.deepEqual(rp.details.map(d => [d.status, d.error_code, d.log]).at(-1),
+          ['thất bại', CODE, `Người nhận đã nhận chữ nhưng chưa nhận được ảnh. ${TITLE} (Z112)`], `${label} 6, lần ${i + 1}: ${rp.lines.join('\n')}`)
+        assert.equal(rp.inputs[i].status, 'hoàn thành', 'người nhận đã nhận chữ: không gửi lại')
+        if (i < 3) { assert.equal(rp.status, 'chờ xử lý', `${label} 6, lần ${i + 1}: còn chạy`); await unlock(partialMedia) }
+      }
+      assert.deepEqual([rp.status, rp.note], ['tạm dừng', STOP_NOTE], `${label} 6: ${rp.lines.join('\n')}`)
+      assert.equal(rp.calls.filter(x => x.startsWith('text:')).length, 1, 'mỗi lượt chỉ gửi chữ cho người nhận mới, không gửi lại chữ')
+      show(`${label}, chữ đã tới rồi ảnh bị 112`, rp)
+      // 7. Giao một phần, ảnh đã tới rồi chữ bị 112: như cũ.
       const part = await make({ n: 1 })
       const r5 = await run(part, { text: () => true })
       assert.deepEqual(r5.details.map(d => d.error_code), ['err_engine_zalo_112_message_too_long'], `${label} giao một phần: ${r5.lines.join('\n')}`)
@@ -402,6 +448,7 @@ async function enginePart(E) {
     await afterScenarios('sau V759')
     pass(`sau V759: lỗi một lần thì data về hàng đợi, tạm ngưng tài khoản 5 phút ("${LOG.replace('{until}', '…')} (Z112)"), hết khoá gửi lại đủ, không trùng; 4 lần liền thì dừng với "${STOP_NOTE}", không ai bị đóng; 112 sau khi đã gửi giữ như cũ`)
     pass(`sau V759, bản không gửi số đo: chữ ngắn thì như lỗi lúc tải tệp lên (4 lần liền dừng với câu mới, không ai bị đóng); mẫu chữ trên ${V759.SHORT_TEXT_MAX} ký tự, AI viết lại, ảnh đã tới mà chữ bị 112 thì như cũ`)
+    pass(`sau V759: tin chỉ có chữ, chữ ngắn thì "${TITLE_SEND}; thử lại lúc …", 4 lần liền dừng với "${STOP_NOTE_SEND}" (chữ dài như cũ); chữ đã tới rồi ảnh bị 112 thì người nhận không gửi lại, câu "Người nhận đã nhận chữ nhưng chưa nhận được ảnh. ${TITLE} (Z112)", 4 lần liền mới dừng`)
 
     // ---- Gỡ -------------------------------------------------------------------------------------------------------------------------
     const cutRb = (from, to) => V759.rollback.slice(V759.rollback.indexOf(from), V759.rollback.indexOf(to))

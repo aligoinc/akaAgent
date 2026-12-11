@@ -14,8 +14,12 @@
 //   2. auto_outcome_policies: chép các dòng NET01 của Zalo (dòng chung + từng thao tác Zalo), chỉ thay câu.
 //   3. aka_agent_engine_classify_signal: nhánh mới trước bước xét mã gửi kèm: tín hiệu zalo_code 112 khi nhắn người lạ / bạn bè / nhóm, số đo media
 //      ghi chưa có yêu cầu gửi nào và đã có lượt tải lên, không phải lượt chữ đã tới trước (content_then_media: giao một phần, giữ như cũ).
-//   4. aka_agent_engine_report_v1: câu dừng khi đủ ngưỡng của mã mới là tên mã kèm bước tiếp theo (chung nhánh của Z112 V727).
-// Bản app không gửi số đo hàng rào (Desktop dưới 11.4, Zalo trình duyệt) vẫn như cũ. Không cần build Desktop / App Server hay deploy Fly.
+//   4. aka_agent_engine_report_v1: câu dừng khi đủ ngưỡng của mã mới là tên mã kèm bước tiếp theo (chung nhánh của Z112 V727); đổi "Nội dung quá
+//      dài" của người lạ / bạn bè khi 112 không thể do chữ dài (anh chốt 11/12/2026): giao một phần mà chữ đã tới rồi tệp lỗi (cộng chuỗi, 4 lần liền
+//      mới dừng, người nhận không gửi lại, câu không có "thử lại lúc"); không có số đo hàng rào (Zalo trình duyệt, Desktop dưới 11.4, tin chỉ có chữ)
+//      mà mẫu chữ dài nhất của chiến dịch ≤ 1.500 ký tự, không AI viết lại: có tệp ra mã tải tệp, chỉ có chữ ra mã thứ hai err_engine_zalo_send_rejected
+//      ("Zalo báo lỗi khi gửi tin"), cùng chính sách NET01. Hàm đo private.aka_agent_engine_zalo_112_short_kind.
+// Không cần build Desktop / App Server hay deploy Fly.
 // Nguồn: thân production đọc 11/12/2026 (classify = bản V698, report_v1 = bản V732; md5 kiểm trước khi thay).
 // Chạy: node scripts/build-v759-sql.cjs   Kiểm: CHAT_REPO=<akaAgentChatApi> LC_ALL=C V759_CATALOG=<tệp export-engine-catalog.cjs> node scripts/campaign-outcome-engine-v759-smoke.cjs
 'use strict'
@@ -41,6 +45,16 @@ const ACTIONS = Object.keys(OLD_CODES)
 const TITLE = 'Zalo báo lỗi khi tải ảnh, video hoặc tệp lên'
 const HELP = 'Bấm Tiếp tục chiến dịch để chạy lại.'
 const LOG = `${TITLE}; thử lại lúc {until}`
+// Tin chỉ có chữ, chữ ngắn mà Zalo trả 112 (anh chốt 11/12/2026: thêm luật; chưa từng xảy ra): Zalo đã trả lỗi cho lệnh gửi duy nhất nên
+// người nhận chưa nhận gì; cùng chính sách NET01, câu riêng vì không có tệp.
+const CODE_SEND = 'err_engine_zalo_send_rejected'
+const TITLE_SEND = 'Zalo báo lỗi khi gửi tin'
+const LOG_SEND = `${TITLE_SEND}; thử lại lúc {until}`
+/** [mã, tên mã, câu, câu từng lần, mô tả]. */
+const NEW_CODES = [
+  [CODE, 'Zalo báo lỗi khi tải tệp lên (112)', TITLE, LOG, 'Zalo trả mã 112 cho yêu cầu tải ảnh / video / tệp lên khi chưa có yêu cầu gửi tin nào, hoặc sau khi chữ đã tới (giao một phần), hoặc bản app không gửi số đo mà chữ của chiến dịch ngắn'],
+  [CODE_SEND, 'Zalo báo lỗi khi gửi tin (112)', TITLE_SEND, LOG_SEND, 'Zalo trả mã 112 khi gửi tin chỉ có chữ mà chữ của chiến dịch ngắn (không thể do nội dung quá dài), người nhận chưa nhận gì']
+]
 const SIG = V698.SIG
 const META = V687.META
 const REPORT_SIG = V732.REPORT_SIG
@@ -76,24 +90,26 @@ const REPORT_OLD_DEF = V732.REPORT_NEW_DEF
 const REPORT_OLD_MD5 = V732.REPORT_NEW_MD5
 const STOP_FROM = `          (SELECT e.customer_title || ' (' || e.public_code || ')' || coalesce('. ' || nullif(btrim(e.customer_help), ''), '')
              FROM public.auto_error e WHERE v_last_error_code = 'err_engine_zalo_112_message_too_long' AND e.error_code = v_last_error_code),`
-const STOP_TO = `          -- V${NUMBER}: Zalo trả 112 ở bước tải tệp lên 4 lần liền cũng dừng với tên mã kèm bước tiếp theo (anh chốt ${READ}).
+const STOP_TO = `          -- V${NUMBER}: Zalo trả 112 ở bước tải tệp lên / khi gửi tin chữ ngắn 4 lần liền cũng dừng với tên mã kèm bước tiếp theo (anh chốt ${READ}).
           (SELECT e.customer_title || ' (' || e.public_code || ')' || coalesce('. ' || nullif(btrim(e.customer_help), ''), '')
-             FROM public.auto_error e WHERE v_last_error_code IN ('err_engine_zalo_112_message_too_long', '${CODE}') AND e.error_code = v_last_error_code),`
-// Bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ): xét độ dài chữ của chiến dịch (anh chốt "Bổ sung" 11/12/2026). Chữ ngắn thì
-// 112 không phải do nội dung quá dài (Zalo nhận khoảng 2.100 ký tự khi làm chú thích ảnh, dài hơn khi gửi chữ riêng), xử lý như lỗi lúc tải tệp lên.
+             FROM public.auto_error e WHERE v_last_error_code IN ('err_engine_zalo_112_message_too_long', '${CODE}', '${CODE_SEND}') AND e.error_code = v_last_error_code),`
+// Bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ) và tin chỉ có chữ: không biết 112 ở bước nào, xét độ dài chữ của chiến dịch
+// (anh chốt "Bổ sung" và luật tin chỉ có chữ 11/12/2026). Zalo trả lỗi nên người nhận chưa nhận gì; chữ ngắn thì 112 không phải do nội dung quá dài
+// (Zalo nhận khoảng 2.100 ký tự khi làm chú thích ảnh, dài hơn khi gửi chữ riêng).
 const SHORT_TEXT_MAX = 1500
-const HELPER_SIG = 'private.aka_agent_engine_zalo_short_text_media(text, jsonb, jsonb, boolean)'
-const HELPER = String.raw`CREATE OR REPLACE FUNCTION private.aka_agent_engine_zalo_short_text_media(p_content text, p_extra jsonb, p_images jsonb,
+const HELPER_SIG = 'private.aka_agent_engine_zalo_112_short_kind(text, jsonb, jsonb, boolean)'
+const HELPER = String.raw`CREATE OR REPLACE FUNCTION private.aka_agent_engine_zalo_112_short_kind(p_content text, p_extra jsonb, p_images jsonb,
   p_has_media_record boolean)
-RETURNS boolean
+RETURNS text
 LANGUAGE plpgsql
 IMMUTABLE
 SET search_path = ''
 AS $fn$
--- Chiến dịch nhắn tin Zalo có tệp và mẫu chữ dài nhất không quá ${SHORT_TEXT_MAX} ký tự (đo trên nội dung đã lưu, trước khi điền biến; đếm như
--- độ dài chuỗi của lõi: ký tự ngoài BMP như emoji tính 2).
+-- Mẫu chữ dài nhất của chiến dịch nhắn tin Zalo không quá ${SHORT_TEXT_MAX} ký tự (đo trên nội dung đã lưu, trước khi điền biến; đếm như độ dài chuỗi
+-- của lõi: ký tự ngoài BMP như emoji tính 2) thì trả 'media' (chắc chắn có tệp) hoặc 'text' (không có tệp, hoặc nội dung nâng cao có mục có tệp
+-- lẫn mục không); chữ dài hơn, hoặc AI viết lại mỗi lượt (chữ gửi đi có thể dài hơn), trả NULL.
 -- Mẫu tách như splitContentVariants của lõi: dấu | ngoài mọi cặp ngoặc {…}, ký tự sau \ được giữ; ngoặc { không đóng thì phần sau không tách.
--- Nội dung định dạng bỏ thẻ HTML trước khi đo; nội dung nâng cao mỗi mục là một mẫu. AI viết lại mỗi lượt: không xét (chữ gửi đi có thể dài hơn).
+-- Nội dung định dạng bỏ thẻ HTML trước khi đo; nội dung nâng cao mỗi mục là một mẫu.
 DECLARE
   v_extra jsonb := CASE WHEN jsonb_typeof(p_extra) = 'object' THEN p_extra ELSE '{}'::jsonb END;
   v_items jsonb := CASE WHEN jsonb_typeof(p_extra->'advancedContentItems') = 'array' THEN p_extra->'advancedContentItems' ELSE '[]'::jsonb END;
@@ -104,19 +120,18 @@ DECLARE
   v_seg integer := 0;
   v_max integer := 0;
   v_ch text;
+  v_with integer;
 BEGIN
-  IF v_extra->>'rewriteContentEachRun' = 'true' THEN RETURN false; END IF;
+  IF v_extra->>'rewriteContentEachRun' = 'true' THEN RETURN NULL; END IF;
   IF v_extra->>'advancedContentEnabled' = 'true' THEN
-    IF NOT (coalesce(p_has_media_record, false) OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_items) it
-        WHERE coalesce(it->>'mediaOption', 'none') <> 'none' AND jsonb_typeof(it->'mediaItems') = 'array' AND jsonb_array_length(it->'mediaItems') > 0)) THEN
-      RETURN false;
+    IF coalesce((SELECT max(char_length(coalesce(it->>'content', '')) + (SELECT count(*) FROM regexp_split_to_table(coalesce(it->>'content', ''), '') ch
+        WHERE ascii(ch) > 65535)) FROM jsonb_array_elements(v_items) it), 0) > ${SHORT_TEXT_MAX} THEN
+      RETURN NULL;
     END IF;
-    RETURN coalesce((SELECT max(char_length(coalesce(it->>'content', '')) + (SELECT count(*) FROM regexp_split_to_table(coalesce(it->>'content', ''), '') ch
-      WHERE ascii(ch) > 65535)) FROM jsonb_array_elements(v_items) it), 0) <= ${SHORT_TEXT_MAX};
-  END IF;
-  IF NOT (coalesce(p_has_media_record, false) OR (coalesce(v_extra->>'imageOption', 'all') <> 'none' AND jsonb_typeof(p_images) = 'array'
-      AND jsonb_array_length(p_images) > 0)) THEN
-    RETURN false;
+    SELECT count(*) FILTER (WHERE coalesce(it->>'mediaOption', 'none') <> 'none' AND jsonb_typeof(it->'mediaItems') = 'array'
+             AND jsonb_array_length(it->'mediaItems') > 0)
+      INTO v_with FROM jsonb_array_elements(v_items) it;
+    RETURN CASE WHEN coalesce(p_has_media_record, false) OR (v_with > 0 AND v_with = jsonb_array_length(v_items)) THEN 'media' ELSE 'text' END;
   END IF;
   v_chars := regexp_split_to_array(CASE WHEN v_extra->>'formattedContentEnabled' = 'true'
     THEN regexp_replace(coalesce(p_content, ''), '<[^>]*>', '', 'g') ELSE coalesce(p_content, '') END, '');
@@ -141,7 +156,9 @@ BEGIN
     v_seg := v_seg + CASE WHEN ascii(v_ch) > 65535 THEN 2 ELSE 1 END;
     v_i := v_i + 1;
   END LOOP;
-  RETURN greatest(v_max, v_seg) <= ${SHORT_TEXT_MAX};
+  IF greatest(v_max, v_seg) > ${SHORT_TEXT_MAX} THEN RETURN NULL; END IF;
+  RETURN CASE WHEN coalesce(p_has_media_record, false) OR (coalesce(v_extra->>'imageOption', 'all') <> 'none' AND jsonb_typeof(p_images) = 'array'
+    AND jsonb_array_length(p_images) > 0) THEN 'media' ELSE 'text' END;
 END
 $fn$`
 const HELPER_ACL = `REVOKE ALL ON FUNCTION ${HELPER_SIG} FROM PUBLIC;
@@ -153,17 +170,39 @@ BEGIN
   END LOOP;
 END $acl$;`
 const OVR_FROM = `        v_error_code := coalesce(v_error_code, 'err_undefined');\n`
-const OVR_TO = OVR_FROM + `        -- V${NUMBER}: bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ) mà Zalo trả 112 khi nhắn người lạ / bạn bè có tệp: chữ của
-        -- chiến dịch ngắn thì không phải nội dung quá dài, xử lý như lỗi lúc tải tệp lên (anh chốt ${READ}). Giao một phần giữ như cũ.
+const OVR_TO = OVR_FROM + `        -- V${NUMBER} (anh chốt ${READ}): Zalo trả 112 khi nhắn người lạ / bạn bè mà không phải do chữ dài thì xử lý như lỗi tạm thời của Zalo.
+        --   * Giao một phần, chữ đã tới rồi tệp bị 112: chữ đi được nên không phải nội dung quá dài (lỗi lúc tải tệp lên).
+        --   * Không có số đo hàng rào (Zalo trình duyệt, Desktop cũ, tin chỉ có chữ): Zalo đã trả lỗi nên người nhận chưa nhận gì; chữ của chiến dịch
+        --     ngắn thì lỗi lúc tải tệp lên (có tệp) hoặc khi gửi tin (chỉ có chữ).
+        -- Có số đo thì phân loại đã quyết định theo số đo; giao một phần khác (tệp đã tới rồi chữ bị 112) giữ như cũ.
         IF v_error_code = 'err_engine_zalo_112_message_too_long' AND v_signal->>'kind' = 'zalo_code' AND v_signal->>'code' = '112'
-           AND v_signal->'media'->>'zaloRequestStarted' IS NULL AND coalesce(v_evidence->>'partialDelivery', '') <> 'true'
-           AND EXISTS (SELECT 1 FROM public.auto_error e WHERE e.error_code = '${CODE}' AND e.is_active AND NOT e.is_delete)
-           AND private.aka_agent_engine_zalo_short_text_media(c.content, c.extra_settings, to_jsonb(c.images), v_signal->'media' IS NOT NULL) THEN
-          v_error_code := '${CODE}';
-          v_matched_by := 'v${NUMBER}_short_text';
+           AND (SELECT count(*) FROM public.auto_error e WHERE e.error_code IN ('${CODE}', '${CODE_SEND}') AND e.is_active AND NOT e.is_delete) = 2 THEN
+          IF coalesce(v_evidence->>'partialDelivery', '') = 'true' THEN
+            IF v_evidence->>'partialStage' = 'media_after_content' THEN
+              v_error_code := '${CODE}';
+              v_matched_by := 'v${NUMBER}_partial_media';
+            END IF;
+          ELSIF v_signal->'media'->>'zaloRequestStarted' IS NULL THEN
+            v_error_code := coalesce(CASE private.aka_agent_engine_zalo_112_short_kind(c.content, c.extra_settings, to_jsonb(c.images), v_signal->'media' IS NOT NULL)
+                                       WHEN 'media' THEN '${CODE}' WHEN 'text' THEN '${CODE_SEND}' END, v_error_code);
+            IF v_error_code <> 'err_engine_zalo_112_message_too_long' THEN v_matched_by := 'v${NUMBER}_short_text'; END IF;
+          END IF;
         END IF;
 `
-const REPORT_PAIRS = [['câu dừng', STOP_FROM, STOP_TO], ['lượt không có số đo', OVR_FROM, OVR_TO]]
+// Giao một phần mang mã lỗi tải tệp lên: cộng chuỗi data lỗi, 4 lần liền mới dừng (như lỗi tải tệp, anh chốt ${READ}); người nhận không gửi lại
+// vì đã nhận chữ (khối giao một phần đặt target_effect = complete).
+const STREAK_FROM = `          'target_streak_effect', CASE WHEN v_signal->>'code' = 'campaign_media_timeout' THEN v_policy->>'target_streak_effect' ELSE 'ignore' END,\n`
+const STREAK_TO = `          'target_streak_effect', CASE WHEN v_signal->>'code' = 'campaign_media_timeout' OR v_error_code = '${CODE}'
+                                       THEN v_policy->>'target_streak_effect' ELSE 'ignore' END,\n`
+const EFFECT_FROM = `          'campaign_effect', CASE WHEN v_signal->>'code' IS DISTINCT FROM 'campaign_media_timeout' AND (v_policy->>'streak_threshold') IS NOT NULL\n`
+const EFFECT_TO = `          'campaign_effect', CASE WHEN v_signal->>'code' IS DISTINCT FROM 'campaign_media_timeout' AND (v_policy->>'streak_threshold') IS NOT NULL
+                                       AND v_error_code IS DISTINCT FROM '${CODE}'\n`
+// Câu của giao một phần mang mã lỗi tải tệp lên: không có "thử lại lúc …" vì người nhận này không được gửi lại.
+const PLOG_FROM = `            ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END || v_log;\n`
+const PLOG_TO = `            ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END
+                 || CASE WHEN v_error_code = '${CODE}' THEN v_err.customer_title || ' (' || v_err.public_code || ')' ELSE v_log END;\n`
+const REPORT_PAIRS = [['câu dừng', STOP_FROM, STOP_TO], ['đổi mã 112', OVR_FROM, OVR_TO], ['chuỗi lỗi của giao một phần', STREAK_FROM, STREAK_TO],
+  ['ngưỡng dừng của giao một phần', EFFECT_FROM, EFFECT_TO], ['câu của giao một phần', PLOG_FROM, PLOG_TO]]
 const REPORT_NEW_DEF = REPORT_PAIRS.reduce((def, [label, from, to]) => once(def, from, to, `report_v1 (${label})`), REPORT_OLD_DEF)
 const REPORT_NEW_MD5 = md5(REPORT_NEW_DEF)
 if ([...REPORT_PAIRS].reverse().reduce((def, [, from, to]) => def.replace(to, () => from), REPORT_NEW_DEF) !== REPORT_OLD_DEF
@@ -175,27 +214,31 @@ if ([...REPORT_PAIRS].reverse().reduce((def, [, from, to]) => def.replace(to, ()
 const IMG = [{ name: 'a.jpg', cloudUrl: 'https://cdn/a.jpg' }]
 const long = n => 'a'.repeat(n)
 const HELPER_SAMPLES = [
-  ['Chào #{FULL_NAME}, bên em có ưu đãi', {}, IMG, false, true],
-  [long(1500), {}, IMG, false, true],
-  [long(1501), {}, IMG, false, false],
-  [`${long(1400)}${'😀'.repeat(50)}`, {}, IMG, false, true],
-  [`${long(1400)}${'😀'.repeat(51)}`, {}, IMG, false, false],
-  [`${long(1400)}|${long(1400)}|${long(900)}`, {}, IMG, false, true],
-  [`{${long(800)}|${long(800)}}`, {}, IMG, false, false],
-  [`${long(1400)}\\|${long(200)}`, {}, IMG, false, false],
-  [`${long(1400)}{chưa đóng|${long(200)}`, {}, IMG, false, false],
-  ['Ngắn', { rewriteContentEachRun: true }, IMG, false, false],
-  ['Ngắn', {}, [], false, false],
-  ['Ngắn', {}, [], true, true],
-  ['Ngắn', { imageOption: 'none' }, IMG, false, false],
-  [`<p>${long(1400)}</p>${'<b></b>'.repeat(100)}`, { formattedContentEnabled: true }, IMG, false, true],
-  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }] }, [], false, true],
-  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: long(1600), mediaOption: 'all', mediaItems: IMG }] }, [], false, false],
-  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'none', mediaItems: [] }] }, IMG, false, false]
+  ['Chào #{FULL_NAME}, bên em có ưu đãi', {}, IMG, false, 'media'],
+  [long(1500), {}, IMG, false, 'media'],
+  [long(1501), {}, IMG, false, null],
+  [`${long(1400)}${'😀'.repeat(50)}`, {}, IMG, false, 'media'],
+  [`${long(1400)}${'😀'.repeat(51)}`, {}, IMG, false, null],
+  [`${long(1400)}|${long(1400)}|${long(900)}`, {}, IMG, false, 'media'],
+  [`{${long(800)}|${long(800)}}`, {}, IMG, false, null],
+  [`${long(1400)}\\|${long(200)}`, {}, IMG, false, null],
+  [`${long(1400)}{chưa đóng|${long(200)}`, {}, IMG, false, null],
+  ['Ngắn', { rewriteContentEachRun: true }, IMG, false, null],
+  ['Ngắn', { rewriteContentEachRun: true }, [], false, null],
+  ['Ngắn', {}, [], false, 'text'],
+  [long(1501), {}, [], false, null],
+  ['Ngắn', {}, [], true, 'media'],
+  ['Ngắn', { imageOption: 'none' }, IMG, false, 'text'],
+  [`<p>${long(1400)}</p>${'<b></b>'.repeat(100)}`, { formattedContentEnabled: true }, IMG, false, 'media'],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }] }, [], false, 'media'],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: long(1600), mediaOption: 'all', mediaItems: IMG }] }, [], false, null],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'none', mediaItems: [] }] }, IMG, false, 'text'],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }, { content: 'Ngắn', mediaOption: 'none' }] }, [], false, 'text'],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }, { content: 'Ngắn', mediaOption: 'none' }] }, [], true, 'media']
 ]
 const helperChecks = HELPER_SAMPLES.map(([content, extra, images, record, expected], i) =>
-  `  IF private.aka_agent_engine_zalo_short_text_media(${sqlText(content)}, ${sqlText(JSON.stringify(extra))}::jsonb, ${sqlText(JSON.stringify(images))}::jsonb, ${record})
-     IS DISTINCT FROM ${expected} THEN RAISE EXCEPTION 'Hàm đo chữ ngắn sai ở mẫu ${i + 1}'; END IF;`).join('\n')
+  `  IF private.aka_agent_engine_zalo_112_short_kind(${sqlText(content)}, ${sqlText(JSON.stringify(extra))}::jsonb, ${sqlText(JSON.stringify(images))}::jsonb, ${record})
+     IS DISTINCT FROM ${expected === null ? 'NULL' : sqlText(expected)} THEN RAISE EXCEPTION 'Hàm đo chữ ngắn sai ở mẫu ${i + 1}'; END IF;`).join('\n')
 
 // ---- khối SQL -----------------------------------------------------------------------------------------------------------------------
 const guard = (label, sig, meta, expected, err) => `DO $${label}$
@@ -266,28 +309,28 @@ const COLS = `error_class, status_id, action_code, campaign_action_id, runtime_t
 const COPIED = COLS.split(',').map(c => 'p.' + c.trim()).join(', ')
 const TEXT_KEYS = `'revisions' - 'policy_ids' - 'log_template' - 'campaign_note_template'`
 const ZALO_ACTIONS = `(SELECT code FROM public.auto_account_actions WHERE code LIKE 'zalo\\_%')`
-/** Chính sách của mã mới = NET01 (bỏ câu) ở mọi thao tác Zalo × nơi chạy × pha; câu của 3 thao tác nhắn tin đúng câu đã duyệt. */
-const policyChecks = label => `  SELECT count(*) INTO n FROM ${ZALO_ACTIONS} a(code), (VALUES ('desktop'), ('fly'), ('server')) rt(t),
+/** Chính sách của hai mã mới = NET01 (bỏ câu) ở mọi thao tác Zalo × nơi chạy × pha; câu của 3 thao tác nhắn tin đúng câu đã duyệt. */
+const policyChecks = label => NEW_CODES.map(([code, , , log]) => `  SELECT count(*) INTO n FROM ${ZALO_ACTIONS} a(code), (VALUES ('desktop'), ('fly'), ('server')) rt(t),
        (VALUES ('before_send'), ('in_flight'), ('after_send')) ph(p)
-   WHERE (public.aka_agent_engine_resolve_policy('${CODE}', NULL, a.code, NULL, rt.t, ph.p) - ${TEXT_KEYS})
+   WHERE (public.aka_agent_engine_resolve_policy('${code}', NULL, a.code, NULL, rt.t, ph.p) - ${TEXT_KEYS})
          IS DISTINCT FROM (public.aka_agent_engine_resolve_policy('${NET01}', NULL, a.code, NULL, rt.t, ph.p) - ${TEXT_KEYS});
-  IF n > 0 THEN RAISE EXCEPTION '${label}: % cặp (thao tác Zalo, nơi chạy, pha) có chính sách khác NET01', n; END IF;
+  IF n > 0 THEN RAISE EXCEPTION '${label}: % cặp (thao tác Zalo, nơi chạy, pha) của ${code} có chính sách khác NET01', n; END IF;
   FOREACH a IN ARRAY ${sqlArr(ACTIONS)} LOOP
     FOREACH t IN ARRAY ARRAY['desktop', 'fly', 'server'] LOOP
-      p := public.aka_agent_engine_resolve_policy('${CODE}', NULL, a, NULL, t, 'after_send');
-      IF p->>'log_template' IS DISTINCT FROM ${sqlText(LOG)} OR p->>'target_effect' IS DISTINCT FROM 'requeue' OR p->>'lock_minutes' IS DISTINCT FROM '5'
+      p := public.aka_agent_engine_resolve_policy('${code}', NULL, a, NULL, t, 'after_send');
+      IF p->>'log_template' IS DISTINCT FROM ${sqlText(log)} OR p->>'target_effect' IS DISTINCT FROM 'requeue' OR p->>'lock_minutes' IS DISTINCT FROM '5'
          OR p->>'streak_threshold' IS DISTINCT FROM '4' OR p->>'campaign_effect' IS DISTINCT FROM 'pause' OR p->>'quota_effect' IS DISTINCT FROM 'no_count' THEN
-        RAISE EXCEPTION '${label}: chính sách % × % chưa đúng: %', a, t, p;
+        RAISE EXCEPTION '${label}: chính sách ${code} % × % chưa đúng: %', a, t, p;
       END IF;
     END LOOP;
-  END LOOP;`
+  END LOOP;`).join('\n')
 /** Chính sách đã gộp của mọi mã khác × thao tác Zalo × nơi chạy × pha, trước / sau: phải y nguyên. */
 const SNAPSHOT = name => `CREATE TEMP TABLE ${name} ON COMMIT DROP AS
 SELECT e.error_code, a.code AS action_code, rt.t AS runtime_target, ph.p AS phase,
        public.aka_agent_engine_resolve_policy(e.error_code, NULL, a.code, NULL, rt.t, ph.p) - 'revisions' AS p
   FROM public.auto_error e CROSS JOIN ${ZALO_ACTIONS} a(code)
  CROSS JOIN (VALUES ('desktop'), ('fly'), ('server')) rt(t) CROSS JOIN (VALUES ('before_send'), ('in_flight'), ('after_send')) ph(p)
- WHERE e.is_active AND NOT e.is_delete AND e.error_code <> '${CODE}';
+ WHERE e.is_active AND NOT e.is_delete AND e.error_code NOT IN ('${CODE}', '${CODE_SEND}');
 CREATE TEMP TABLE ${name}_lint ON COMMIT DROP AS SELECT issue, subject FROM public.aka_agent_engine_policy_lint;`
 const sameAsBefore = (name, label) => `  SELECT count(*) INTO n FROM ${name} b
    WHERE (public.aka_agent_engine_resolve_policy(b.error_code, NULL, b.action_code, NULL, b.runtime_target, b.phase) - 'revisions') IS DISTINCT FROM b.p;
@@ -295,6 +338,24 @@ const sameAsBefore = (name, label) => `  SELECT count(*) INTO n FROM ${name} b
   SELECT count(*) INTO n FROM public.aka_agent_engine_policy_lint l
    WHERE NOT EXISTS (SELECT 1 FROM ${name}_lint b WHERE b.issue IS NOT DISTINCT FROM l.issue AND b.subject IS NOT DISTINCT FROM l.subject);
   IF n > 0 THEN RAISE EXCEPTION '${label}: % dòng lint mới', n; END IF;`
+
+const insertCode = ([code, name, title, log, desc]) => `INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, noti_running_process, noti_campaign,
+  disable_action_codes, counts_toward_limit, counts_toward_bad_target, disable_action_mode, zalo_error_codes, zalo_action_codes,
+  is_active, is_delete, public_code, error_class, customer_title, customer_help)
+VALUES ('engine v2', '${code}', ${sqlText(name)},
+  ${sqlText(`V${NUMBER} (engine v2): ${desc}. Chính sách của NET01: data về hàng đợi, tạm ngưng tài khoản 5 phút, 4 lần liền mới tạm dừng (anh chốt ${READ}).`)},
+  NULL, NULL, '{}', false, false, 'fixed_minutes', '{}', '{}', true, false, 'Z112', 'transient', ${sqlText(title)}, ${sqlText(HELP)})
+-- Gỡ chỉ tắt dòng (is_delete): apply lại sau khi gỡ bật lại đúng dòng đó.
+ON CONFLICT (error_code) DO UPDATE SET is_active = true, is_delete = false, public_code = EXCLUDED.public_code, error_class = EXCLUDED.error_class,
+  error_name = EXCLUDED.error_name, error_desc = EXCLUDED.error_desc, customer_title = EXCLUDED.customer_title, customer_help = EXCLUDED.customer_help
+  WHERE public.auto_error.error_type = 'engine v2';
+
+INSERT INTO public.auto_outcome_policies (error_code, description, source, log_template, campaign_note_template, ${COLS})
+SELECT '${code}', '[V${NUMBER}] Chép từ ${NET01} (id ' || p.id || ') chỉ thay câu: ${title} (112) (anh chốt ${READ}).', '${SOURCE}',
+  CASE WHEN p.log_template IS NULL THEN NULL WHEN position('{until}' IN p.log_template) > 0 THEN ${sqlText(log)} ELSE ${sqlText(title)} END,
+  CASE WHEN p.campaign_note_template IS NULL THEN NULL ELSE ${sqlText(title)} END,
+  ${COPIED}
+  FROM public.auto_outcome_policies p WHERE ${BASE_ROWS};`
 
 const pre = `DO $pre$
 DECLARE
@@ -308,8 +369,8 @@ BEGIN
       RAISE EXCEPTION 'Chính sách NET01 của % khác bản đã đọc ${READ}: %', a, p;
     END IF;
   END LOOP;
-  IF EXISTS (SELECT 1 FROM public.auto_error WHERE error_code = '${CODE}' AND NOT is_delete)
-     OR EXISTS (SELECT 1 FROM public.auto_outcome_policies WHERE (error_code = '${CODE}' OR source = '${SOURCE}') AND NOT is_delete) THEN
+  IF EXISTS (SELECT 1 FROM public.auto_error WHERE error_code IN ('${CODE}', '${CODE_SEND}') AND NOT is_delete)
+     OR EXISTS (SELECT 1 FROM public.auto_outcome_policies WHERE (error_code IN ('${CODE}', '${CODE_SEND}') OR source = '${SOURCE}') AND NOT is_delete) THEN
     RAISE EXCEPTION 'Đã có mã hoặc chính sách của V${NUMBER}, dừng';
   END IF;
   IF (SELECT count(*) FROM public.auto_error WHERE error_code IN ('err_engine_zalo_112_message_too_long', 'err_zalo_112_message_group')
@@ -323,10 +384,13 @@ const migration = `-- V${NUMBER} (${READ}): Zalo trả mã 112 cho yêu cầu t�
 -- câu "Rút ngắn nội dung tin nhắn", ~1.000 người nhận bị đóng dù chưa nhận gì.
 --   * Mã nội bộ mới ${CODE} (Z112, "${TITLE}"): chính sách của NET01 (data về hàng đợi, tạm ngưng tài khoản 5 phút,
 --     không tính lượt, 4 lần liền mới tạm dừng chiến dịch), câu từng lần "${LOG}", câu dừng "${TITLE} (Z112). ${HELP}" (anh chốt ${READ}).
---   * Nhận ra theo số đo hàng rào media của lần gửi (zaloRequestStarted = false, có lượt tải lên), chỉ khi nhắn người lạ / bạn bè / nhóm, trừ lượt
---     chữ đã tới trước (content_then_media). 112 sau khi đã có yêu cầu gửi, 114 / 600 ở bước tải lên, bản app không gửi số đo: giữ nguyên.
--- Thay thân aka_agent_engine_classify_signal (md5 ${OLD_MD5} → ${NEW_MD5}) và một chỗ trong aka_agent_engine_report_v1
--- (md5 ${REPORT_OLD_MD5} → ${REPORT_NEW_MD5}); thêm 1 dòng auto_error, chép dòng chính sách NET01 của Zalo.
+--   * Nhận ra theo số đo hàng rào media của lần gửi (zaloRequestStarted = false, có lượt tải lên), chỉ khi nhắn người lạ / bạn bè / nhóm.
+--   * Người lạ / bạn bè, 112 không thể do chữ dài: giao một phần mà chữ đã tới rồi tệp lỗi (4 lần liền mới dừng, người nhận không gửi lại); không có
+--     số đo (Zalo trình duyệt, Desktop dưới 11.4, tin chỉ có chữ) mà mẫu chữ dài nhất ≤ ${SHORT_TEXT_MAX} ký tự, không AI viết lại. Tin chỉ có chữ ra mã
+--     ${CODE_SEND} ("${TITLE_SEND}"), cùng chính sách.
+--   * Giữ nguyên: 112 sau khi đã có yêu cầu gửi (có số đo), giao một phần mà tệp đã tới rồi chữ lỗi, chữ dài / AI viết lại, 114 / 600.
+-- Thay thân aka_agent_engine_classify_signal (md5 ${OLD_MD5} → ${NEW_MD5}) và ${REPORT_PAIRS.length} chỗ trong aka_agent_engine_report_v1
+-- (md5 ${REPORT_OLD_MD5} → ${REPORT_NEW_MD5}); thêm hàm đo, 2 dòng auto_error, chép dòng chính sách NET01 của Zalo cho mỗi mã.
 -- Có hiệu lực ngay ở mọi bản app chạy engine v2. Sinh bằng: node scripts/build-v${NUMBER}-sql.cjs   Kiểm: scripts/campaign-outcome-engine-v${NUMBER}-smoke.cjs
 -- Gỡ: migrations/${ROLLBACK_NAME}.sql. Thay thân hàm làm PostgREST nạp lại schema: apply ngoài giờ làm việc.
 BEGIN;
@@ -342,23 +406,7 @@ ${pre}
 
 ${SNAPSHOT(`v${NUMBER}_before`)}
 
-INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, noti_running_process, noti_campaign,
-  disable_action_codes, counts_toward_limit, counts_toward_bad_target, disable_action_mode, zalo_error_codes, zalo_action_codes,
-  is_active, is_delete, public_code, error_class, customer_title, customer_help)
-VALUES ('engine v2', '${CODE}', 'Zalo báo lỗi khi tải tệp lên (112)',
-  ${sqlText(`V${NUMBER} (engine v2): Zalo trả mã 112 cho yêu cầu tải ảnh / video / tệp lên khi chưa có yêu cầu gửi tin nào (người nhận chưa nhận gì). Chính sách của NET01: data về hàng đợi, tạm ngưng tài khoản 5 phút, 4 lần liền mới tạm dừng (anh chốt ${READ}).`)},
-  NULL, NULL, '{}', false, false, 'fixed_minutes', '{}', '{}', true, false, 'Z112', 'transient', ${sqlText(TITLE)}, ${sqlText(HELP)})
--- Gỡ chỉ tắt dòng (is_delete): apply lại sau khi gỡ bật lại đúng dòng đó.
-ON CONFLICT (error_code) DO UPDATE SET is_active = true, is_delete = false, public_code = EXCLUDED.public_code, error_class = EXCLUDED.error_class,
-  error_name = EXCLUDED.error_name, error_desc = EXCLUDED.error_desc, customer_title = EXCLUDED.customer_title, customer_help = EXCLUDED.customer_help
-  WHERE public.auto_error.error_type = 'engine v2';
-
-INSERT INTO public.auto_outcome_policies (error_code, description, source, log_template, campaign_note_template, ${COLS})
-SELECT '${CODE}', '[V${NUMBER}] Chép từ ${NET01} (id ' || p.id || ') chỉ thay câu: Zalo trả 112 ở bước tải tệp lên (anh chốt ${READ}).', '${SOURCE}',
-  CASE WHEN p.log_template IS NULL THEN NULL WHEN position('{until}' IN p.log_template) > 0 THEN ${sqlText(LOG)} ELSE ${sqlText(TITLE)} END,
-  CASE WHEN p.campaign_note_template IS NULL THEN NULL ELSE ${sqlText(TITLE)} END,
-  ${COPIED}
-  FROM public.auto_outcome_policies p WHERE ${BASE_ROWS};
+${NEW_CODES.map(insertCode).join('\n\n')}
 
 ${NEW};
 
@@ -388,7 +436,8 @@ END $post$;
 COMMIT;
 `
 
-const rollback = `-- Gỡ V${NUMBER}: trả aka_agent_engine_classify_signal và aka_agent_engine_report_v1 về thân đọc ${READ}, bỏ chính sách và tắt mã ${CODE}.
+const rollback = `-- Gỡ V${NUMBER}: trả aka_agent_engine_classify_signal và aka_agent_engine_report_v1 về thân đọc ${READ}, bỏ chính sách và tắt mã ${CODE},
+-- ${CODE_SEND}.
 -- Sinh bằng scripts/build-v${NUMBER}-sql.cjs. Thay thân hàm làm PostgREST nạp lại schema: chạy ngoài giờ làm việc.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
@@ -400,8 +449,8 @@ ${OLD};
 
 ${patchReport('report', [...REPORT_PAIRS].reverse().map(([, from, to]) => [to, from]), REPORT_NEW_MD5, REPORT_OLD_MD5)}
 DROP FUNCTION IF EXISTS ${HELPER_SIG};
-DELETE FROM public.auto_outcome_policies WHERE source = '${SOURCE}' AND error_code = '${CODE}';
-UPDATE public.auto_error SET is_active = false, is_delete = true WHERE error_type = 'engine v2' AND error_code = '${CODE}';
+DELETE FROM public.auto_outcome_policies WHERE source = '${SOURCE}' AND error_code IN ('${CODE}', '${CODE_SEND}');
+UPDATE public.auto_error SET is_active = false, is_delete = true WHERE error_type = 'engine v2' AND error_code IN ('${CODE}', '${CODE_SEND}');
 
 ${guard('post', SIG, META, OLD_MD5, 'Thân phân loại sau khi gỡ không như bản đã đọc')}
 ${guard('postreport', REPORT_SIG, REPORT_META, REPORT_OLD_MD5, 'Thân report_v1 sau khi gỡ không như bản đã đọc')}
@@ -421,5 +470,6 @@ if (require.main === module) {
   console.log(`${ROLLBACK_NAME}.sql md5 ${md5(rollback)}`)
 }
 module.exports = { NUMBER, NAME, ROLLBACK_NAME, SOURCE, READ, CODE, NET01, OLD_CODES, ACTIONS, TITLE, HELP, LOG, SIG, META, REPORT_SIG, REPORT_META,
+  CODE_SEND, TITLE_SEND, LOG_SEND, NEW_CODES,
   OLD, NEW, OLD_MD5, NEW_MD5, REPORT_OLD_DEF, REPORT_NEW_DEF, REPORT_OLD_MD5, REPORT_NEW_MD5, STOP_FROM, STOP_TO, OVR_FROM, OVR_TO, REPORT_PAIRS,
   SHORT_TEXT_MAX, HELPER, HELPER_SIG, HELPER_ACL, HELPER_SAMPLES, SAMPLES, migration, rollback }
