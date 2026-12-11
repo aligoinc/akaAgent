@@ -156,6 +156,7 @@ Sau đó anh bỏ lệnh `/` tạo chiến dịch trên Desktop: ô soạn khôn
 
 - `WEBAPP_REPO=../akaAgentWebApp node scripts/ai-assistant/contract_smoke.cjs` (12): md5 bản chép, danh sách lệnh, bảng đổi đường dẫn.
 - `node scripts/ai-assistant/desktop_api_smoke.cjs` (6): token, mã lỗi, 404, làm sạch tham số, chưa đăng nhập, vé tải tệp.
+- `node scripts/run-aka-assistant-desktop-app-ui-smoke.cjs` (15, 11/12/2026): cả app thật (`App.tsx`) với IPC giả trên Chromium: nút góc phải không đè nút nào (cả cửa sổ 1024×640), số chưa đọc, cột Hành động có "Hỏi đáp", gõ `/` không mở danh sách, gửi câu, nút trong câu trả lời mở đúng chiến dịch / Nhóm data / form tạo chiến dịch, Ctrl+J / Esc, cột phải, Hẹn lịch + Cài đặt, tab mép ở trang Trình duyệt, giao diện tối, khung không đè thanh trên cùng (lỗi tìm ra khi kiểm: khung nổi ở cửa sổ thấp và cột phải che nút Cập nhật / Đăng xuất trên Windows; đã sửa bằng `--aka-assistant-top`).
 - `node scripts/run-aka-assistant-desktop-ui-smoke.cjs` (16, có ca gõ `/` không mở danh sách, Chromium + IPC giả): nút, khung, gửi câu, Esc / Ctrl+J giữ bản nháp, ghim, Hẹn lịch, Cài đặt, Góp ý, số 9+, nhích theo thông báo nổi, kéo + đặt lại, tab mép, mở mục từ thông báo, vòng quay + "Đã xong", chế độ chỉ Góp ý.
 - `node scripts/run-campaign-diagnostics-ui-smoke.cjs` theo tên nút mới.
 - Hai typecheck 0 lỗi, `npm run build` đạt. Web: typecheck, `CampaignsPage.test.tsx` 113/113.
