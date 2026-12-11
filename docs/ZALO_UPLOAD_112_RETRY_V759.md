@@ -98,3 +98,12 @@ phân loại mẫu, chính sách mới = NET01, mọi chính sách / lint khác 
 Đã apply 21:21:48 VN 11/12/2026: chạy thử nguyên migration trong giao dịch tự huỷ lúc 21:20:58 (0 lỗi 5xx), rồi apply bằng
 `scripts/make-migration-ledger-apply.cjs` + `supabase db query --linked`; sau apply hai hàm đúng md5 bản sinh, mã 222 / 223, 24 dòng chính sách,
 lint không thêm dòng, PostgREST nạp lại schema 3,2 s, 0 lỗi 5xx / 503, engine vẫn báo kết quả (88 kết quả / 35 chiến dịch trong 33 giây đầu).
+
+## Sửa ghi chú chiến dịch dừng oan (21:30 VN 11/12/2026)
+
+Anh yêu cầu sửa ghi chú cho khách khỏi tưởng do nội dung, chiến dịch vẫn để tạm dừng. Đã đổi ghi chú của 89 chiến dịch đang tạm dừng (chỉ `note` +
+`updated_at`, không đổi trạng thái, không đụng data): 75 chiến dịch dừng sau 4 lần liền ở sự cố 11/12 sang câu dừng V759 "Dừng sau 4 data lỗi/thất
+bại liên tiếp (ngưỡng 4): Zalo báo lỗi khi tải ảnh, video hoặc tệp lên (Z112). Bấm Tiếp tục chiến dịch để chạy lại."; 14 chiến dịch bị dừng ngay sau
+1 lần (9 giao một phần ở sự cố 11/12, 5 của đợt Zalo lỗi 04/12 14:24, chữ ngắn) sang "Zalo báo lỗi khi tải ảnh, video hoặc tệp lên (Z112). Bấm Tiếp
+tục chiến dịch để chạy lại." Giữ nguyên 21901 / 38890 (chữ dài thật). Dòng lịch sử chạy và thông báo đã gửi lúc dừng vẫn giữ câu cũ. Biên nhận và
+danh sách mã: `migrations/snapshots/zalo-upload-112-v759/note-fix-receipt.json`.
