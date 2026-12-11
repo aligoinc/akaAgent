@@ -234,7 +234,11 @@ INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, n
   is_active, is_delete, public_code, error_class, customer_title, customer_help)
 VALUES ('engine v2', '${CODE}', 'Zalo báo lỗi khi tải tệp lên (112)',
   ${sqlText(`V${NUMBER} (engine v2): Zalo trả mã 112 cho yêu cầu tải ảnh / video / tệp lên khi chưa có yêu cầu gửi tin nào (người nhận chưa nhận gì). Chính sách của NET01: data về hàng đợi, tạm ngưng tài khoản 5 phút, 4 lần liền mới tạm dừng (anh chốt ${READ}).`)},
-  NULL, NULL, '{}', false, false, 'fixed_minutes', '{}', '{}', true, false, 'Z112', 'transient', ${sqlText(TITLE)}, ${sqlText(HELP)});
+  NULL, NULL, '{}', false, false, 'fixed_minutes', '{}', '{}', true, false, 'Z112', 'transient', ${sqlText(TITLE)}, ${sqlText(HELP)})
+-- Gỡ chỉ tắt dòng (is_delete): apply lại sau khi gỡ bật lại đúng dòng đó.
+ON CONFLICT (error_code) DO UPDATE SET is_active = true, is_delete = false, public_code = EXCLUDED.public_code, error_class = EXCLUDED.error_class,
+  error_name = EXCLUDED.error_name, error_desc = EXCLUDED.error_desc, customer_title = EXCLUDED.customer_title, customer_help = EXCLUDED.customer_help
+  WHERE public.auto_error.error_type = 'engine v2';
 
 INSERT INTO public.auto_outcome_policies (error_code, description, source, log_template, campaign_note_template, ${COLS})
 SELECT '${CODE}', '[V${NUMBER}] Chép từ ${NET01} (id ' || p.id || ') chỉ thay câu: Zalo trả 112 ở bước tải tệp lên (anh chốt ${READ}).', '${SOURCE}',

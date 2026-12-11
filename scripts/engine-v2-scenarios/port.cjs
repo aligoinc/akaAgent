@@ -4,6 +4,7 @@
 // Lỗi tải tệp của chiến dịch tiêm vào (kiểu câu thật của Desktop / App Server / Fly); chỉ khi chạy kèm V687.
 const MEDIA_FAIL = process.env.SCENARIO_V687 ? Number(process.env.SCENARIO_MEDIA_FAIL ?? 0.15) : 0
 const MEDIA_REASONS = ['fetch failed', 'The operation was aborted due to timeout', 'terminated', 'HTTP 429', 'HTTP 503', 'HTTP 404']
+const UPLOAD_112 = Number(process.env.SCENARIO_UPLOAD_112 ?? 0)
 const crypto = require('node:crypto')
 const W = require('./world.cjs')
 
@@ -188,6 +189,11 @@ function makePort(opts) {
     }),
     sendMedia: async (ctx, input) => sendOp(ctx, 'media', messageAction, String(input.threadId), () => {
       if (!input.files?.length) note('media_without_files', { inputDataId: ctx.target.id })
+      // Zalo trả 112 cho yêu cầu tải tệp lên, chưa có yêu cầu gửi (ca 11/12/2026): số đo hàng rào gắn vào lỗi như cổng Desktop / Fly.
+      if (!opts.forceOk && UPLOAD_112 > 0 && callRandom() < UPLOAD_112) {
+        throw Object.assign(W.renderError(E, { code: '112', message: 'Lỗi không xác định' }, rt, 'send'),
+          { media: { stage: 'wait_file_done', zaloRequestStarted: false, uploads: input.files?.length ?? 1, uploadMs: 800, elapsedMs: 1200 } })
+      }
       return { response: { media: input.files.length }, msgId: msgId() }
     }),
     sendFriendRequest: async (ctx, uid, message) => sendOp(ctx, 'friend', 'zalo_add_friend', String(uid), () => {

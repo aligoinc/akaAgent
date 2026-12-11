@@ -89,7 +89,11 @@ INSERT INTO public.auto_error (error_type, error_code, error_name, error_desc, n
   is_active, is_delete, public_code, error_class, customer_title, customer_help)
 VALUES ('engine v2', 'err_engine_zalo_upload_rejected', 'Zalo báo lỗi khi tải tệp lên (112)',
   'V759 (engine v2): Zalo trả mã 112 cho yêu cầu tải ảnh / video / tệp lên khi chưa có yêu cầu gửi tin nào (người nhận chưa nhận gì). Chính sách của NET01: data về hàng đợi, tạm ngưng tài khoản 5 phút, 4 lần liền mới tạm dừng (anh chốt 11/12/2026).',
-  NULL, NULL, '{}', false, false, 'fixed_minutes', '{}', '{}', true, false, 'Z112', 'transient', 'Zalo báo lỗi khi tải ảnh, video hoặc tệp lên', 'Bấm Tiếp tục chiến dịch để chạy lại.');
+  NULL, NULL, '{}', false, false, 'fixed_minutes', '{}', '{}', true, false, 'Z112', 'transient', 'Zalo báo lỗi khi tải ảnh, video hoặc tệp lên', 'Bấm Tiếp tục chiến dịch để chạy lại.')
+-- Gỡ chỉ tắt dòng (is_delete): apply lại sau khi gỡ bật lại đúng dòng đó.
+ON CONFLICT (error_code) DO UPDATE SET is_active = true, is_delete = false, public_code = EXCLUDED.public_code, error_class = EXCLUDED.error_class,
+  error_name = EXCLUDED.error_name, error_desc = EXCLUDED.error_desc, customer_title = EXCLUDED.customer_title, customer_help = EXCLUDED.customer_help
+  WHERE public.auto_error.error_type = 'engine v2';
 
 INSERT INTO public.auto_outcome_policies (error_code, description, source, log_template, campaign_note_template, error_class, status_id, action_code, campaign_action_id, runtime_target, detail_mode, detail_status_id, sub_status_id,
   quota_effect, target_streak_effect, streak_threshold, target_effect, requeue_after_minutes, remaining_steps,
