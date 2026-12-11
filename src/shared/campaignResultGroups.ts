@@ -52,12 +52,18 @@ export const CAMPAIGN_RESULT_FACEBOOK_ACTIONS = [
   'facebook_group_post', 'facebook_join_group', 'facebook_comment_seeding_post', 'facebook_comment_seeding'
 ] as const
 
-/** Loại chiến dịch có khung (Zalo/SMS gửi tới từng người, và Facebook). Gửi tin vào group Zalo, tham gia group Zalo, email: không có. */
+/**
+ * TikTok - Comment seeding (V758): khách là chủ video đã comment, vào nhóm data loại "TikTok · Tài khoản". Form chỉ hiện khung khi chiến
+ * dịch lấy video từ danh sách tài khoản (data là chính tài khoản đó).
+ */
+export const CAMPAIGN_RESULT_TIKTOK_ACTIONS = ['tiktok_comment_seeding'] as const
+
+/** Loại chiến dịch có khung (Zalo/SMS gửi tới từng người, Facebook, TikTok). Gửi tin vào group Zalo, tham gia group Zalo, email: không có. */
 export const CAMPAIGN_RESULT_GROUP_ACTIONS = [
   'zalo_message_phone', 'zalo_message_friend', 'zalo_message_group_member', 'zalo_message_group_realtime',
   'zalo_message_remarketing_customer', 'zalo_message_friend_recommendation', 'zalo_message_birthday',
   'zalo_add_group_member', 'zalo_cancel_sent_friend_request', 'sms_send', 'voice_call',
-  ...CAMPAIGN_RESULT_FACEBOOK_ACTIONS
+  ...CAMPAIGN_RESULT_FACEBOOK_ACTIONS, ...CAMPAIGN_RESULT_TIKTOK_ACTIONS
 ] as const
 
 export const campaignResultIsFacebook = (actionId: string | null | undefined): boolean =>
@@ -83,7 +89,8 @@ export const CAMPAIGN_RESULT_ACTION_CODES_BY_TYPE: Readonly<Record<string, reado
   facebook_group_post: ['fb_post_group', 'fb_comment'],
   facebook_join_group: ['fb_join_group'],
   facebook_comment_seeding_post: ['fb_comment'],
-  facebook_comment_seeding: ['fb_comment']
+  facebook_comment_seeding: ['fb_comment'],
+  tiktok_comment_seeding: ['tiktok_comment', 'tiktok_like']
 }
 
 /** Công tắc của form quyết định hành động nào thật sự chạy (tìm SĐT, nhắn tin bạn bè, SMS… luôn chạy). */
@@ -94,6 +101,8 @@ export interface CampaignResultActionFlags {
   enableZaloAlias?: boolean
   /** Facebook đăng nhóm: "Kiêm comment" (extra_settings.enableComment). */
   enableComment?: boolean
+  /** TikTok: "Thả tim video khi comment" (extra_settings.enablePostLike). */
+  enablePostLike?: boolean
 }
 
 /** Hành động đang bật của chiến dịch theo form; kết quả của hành động đang tắt bị bỏ khi lưu. */
@@ -104,6 +113,7 @@ export function campaignResultEnabledActionCodes(actionId: string | null | undef
     if (code === 'fb_add_friend') return flags.enableAddFriend === true
     if (code === 'fb_message_stranger') return flags.enableMessage !== false
     if (code === 'fb_comment' && actionId === 'facebook_group_post') return flags.enableComment === true
+    if (code === 'tiktok_like') return flags.enablePostLike === true
     if (code === 'zalo_add_friend') return flags.enableAddFriend === true
     if (code === 'zalo_message_stranger') return flags.enableMessage === true
     if (code === 'zalo_tag_contact') return flags.enableZaloTag === true
@@ -140,11 +150,13 @@ export const CAMPAIGN_RESULT_ACTION_NAMES: Readonly<Record<string, string>> = {
   fb_message_page_inbox_customer: 'Nhắn tin khách inbox Page',
   fb_post_group: 'Đăng bài',
   fb_comment: 'Comment',
-  fb_join_group: 'Tham gia group'
+  fb_join_group: 'Tham gia group',
+  tiktok_comment: 'Comment TikTok',
+  tiktok_like: 'Thả tim TikTok'
 }
 
 export type CampaignResultFacebookGroupType = 'facebook_person' | 'facebook_group' | 'facebook_page' | 'facebook_post_url' | 'facebook_page_inbox_customer'
-export type CampaignResultGroupType = 'phone' | 'zalo_person' | CampaignResultFacebookGroupType
+export type CampaignResultGroupType = 'phone' | 'zalo_person' | CampaignResultFacebookGroupType | 'tiktok_person'
 export const CAMPAIGN_RESULT_GROUP_TYPE_LABELS: Readonly<Record<CampaignResultGroupType, string>> = {
   phone: 'theo SĐT',
   zalo_person: 'theo UID',
@@ -152,7 +164,8 @@ export const CAMPAIGN_RESULT_GROUP_TYPE_LABELS: Readonly<Record<CampaignResultGr
   facebook_group: 'Group Facebook',
   facebook_page: 'Page Facebook',
   facebook_post_url: 'Link bài viết Facebook',
-  facebook_page_inbox_customer: 'Khách inbox Page'
+  facebook_page_inbox_customer: 'Khách inbox Page',
+  tiktok_person: 'Tài khoản TikTok'
 }
 const CAMPAIGN_RESULT_GROUP_TYPE_CODES = Object.keys(CAMPAIGN_RESULT_GROUP_TYPE_LABELS) as CampaignResultGroupType[]
 
@@ -173,6 +186,7 @@ export function campaignResultGroupTypes(actionId: string | null | undefined): C
   if (actionId === 'facebook_group_post' || actionId === 'facebook_join_group') return ['facebook_group']
   if (actionId === 'facebook_comment_seeding_post') return ['facebook_post_url']
   if (actionId === 'facebook_comment_seeding') return ['facebook_group', 'facebook_page', 'facebook_person']
+  if (actionId === 'tiktok_comment_seeding') return ['tiktok_person']
   return ['zalo_person']
 }
 
@@ -191,9 +205,10 @@ export function campaignResultTargetKind(actionId: string | null | undefined): C
   return 'person'
 }
 
-/** Nhóm chưa đặt loại có nhận được không: chỉ khi đối tượng là một người và không phải khách inbox Page. */
+/** Nhóm chưa đặt loại có nhận được không: chỉ khi đối tượng là một người, không phải khách inbox Page / tài khoản TikTok. */
 export const campaignResultUntypedGroupAccepted = (actionId: string | null | undefined): boolean =>
   campaignResultGroupsSupported(actionId) && campaignResultTargetKind(actionId) === 'person' && actionId !== 'facebook_page_to_message'
+  && actionId !== 'tiktok_comment_seeding'
 
 /** Nhóm có nhận được khách của loại chiến dịch không (nhóm loại khác, ví dụ group Zalo cho chiến dịch nhắn tin, thì không). */
 export function campaignResultGroupAccepts(actionId: string | null | undefined, groupTypeCode: string | null | undefined): boolean {

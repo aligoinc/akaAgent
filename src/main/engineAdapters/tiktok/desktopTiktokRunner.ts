@@ -12,7 +12,7 @@ import {
 } from '../../../shared/tiktok'
 import type { TargetRow, V2Support, WorkflowTargetApi } from '../../../../packages/campaign-engine/src/index'
 import type { WebUnitSession } from '../web/desktopWebRunner'
-import { TIKTOK_COMMENT_ACTION_NAME } from './tiktokSeedingTarget'
+import { TIKTOK_COMMENT_ACTION_NAME, TIKTOK_LIKE_ACTION_NAME } from './tiktokSeedingTarget'
 
 /** Nghỉ tối thiểu giữa hai comment / hai data của TikTok (giây), kể cả khi chiến dịch đặt thấp hơn. */
 export const TIKTOK_MIN_SLEEP_SECONDS = 30
@@ -51,14 +51,23 @@ export function clampTiktokSleepSeconds(value: unknown): number {
   return Math.max(TIKTOK_MIN_SLEEP_SECONDS, Number.isFinite(n) && n > 0 ? n : 0)
 }
 
+/**
+ * Thao tác cho claim: "Comment TikTok" bắt buộc (khoá + hạn mức, DB trả số lượt còn lại, V758); bật "Thả tim video khi comment" thì thêm
+ * "Thả tim TikTok" không bắt buộc: hết lượt / bị khoá thì DB vẫn giao data, bộ chạy chỉ không thả tim.
+ */
+export function tiktokClaimActions(campaign: Pick<Campaign, 'extraSettings'>): Array<{ code: string; required?: boolean }> {
+  const actions: Array<{ code: string; required?: boolean }> = [{ code: TIKTOK_COMMENT_ACTION_CODE }]
+  if (campaign.extraSettings?.enablePostLike === true) actions.push({ code: TIKTOK_LIKE_ACTION_CODE, required: false })
+  return actions
+}
+
 /** Cấu hình runUnit cho chiến dịch TikTok (phần riêng; phần chung do DesktopEngineRunner gắn). */
-export function tiktokUnitConfig(session: WebUnitSession, sleepSeconds: number) {
+export function tiktokUnitConfig(session: WebUnitSession, sleepSeconds: number, campaign: Pick<Campaign, 'extraSettings'>) {
   return {
     targetLabel: tiktokTargetLabel,
     actionName: (code: string) => code === TIKTOK_COMMENT_ACTION_CODE ? TIKTOK_COMMENT_ACTION_NAME
-      : code === TIKTOK_LIKE_ACTION_CODE ? 'Thả tim TikTok' : code,
-    // Claim kiểm khoá + hạn mức của "Comment TikTok" và trả số lượt còn lại (V758); thả tim chưa có ở đợt 1.
-    actions: [{ code: TIKTOK_COMMENT_ACTION_CODE }],
+      : code === TIKTOK_LIKE_ACTION_CODE ? TIKTOK_LIKE_ACTION_NAME : code,
+    actions: tiktokClaimActions(campaign),
     buildSteps: () => [],
     validateCampaign: () => session.issues,
     workflow: { runTarget: (api: WorkflowTargetApi) => session.runTarget(api) },

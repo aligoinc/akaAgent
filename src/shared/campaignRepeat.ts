@@ -42,11 +42,12 @@ export const CAMPAIGN_REPEAT_PERSONAL_ACTIONS: readonly string[] = [
 /** Nhắn bạn bè / group đang gửi dạng chia sẻ được lặp theo phút (gộp từ "Gửi lặp lại sau mỗi x phút"). */
 export const CAMPAIGN_REPEAT_SHARE_ACTIONS: readonly string[] = ['zalo_message_friend', 'zalo_message_group']
 /**
- * Bốn loại Facebook trước đây chỉ có "Chạy lại sau mỗi x giờ" (`findDataRerun*`): lặp theo phút, giờ hoặc ngày. Chiến dịch lịch tuần /
- * tháng của bốn loại này vẫn dùng cài đặt cũ.
+ * Bốn loại Facebook trước đây chỉ có "Chạy lại sau mỗi x giờ" (`findDataRerun*`) và TikTok - Comment seeding (V758): lặp theo phút, giờ
+ * hoặc ngày. Chiến dịch lịch tuần / tháng của các loại này vẫn dùng cài đặt cũ.
  */
 export const CAMPAIGN_REPEAT_FIND_DATA_ACTIONS: readonly string[] = [
   'facebook_find_data_group', 'facebook_find_data_search', 'facebook_comment_seeding', 'facebook_newsfeed_interaction',
+  'tiktok_comment_seeding',
 ]
 /** Loại chạy được mà không cần data trong danh sách (không có data vẫn lặp). */
 export const CAMPAIGN_REPEAT_NO_DATA_ACTIONS: readonly string[] = ['facebook_timeline_post', 'facebook_newsfeed_interaction']

@@ -23,6 +23,7 @@ function scenario(opts = {}) {
   const reports = []
   const progress = []
   const logs = []
+  const pushed = []
   const videos = opts.videos ?? []
   // Nguồn "tìm tài khoản": opts.profiles = { tênTàiKhoản: { state?, videos: [...] } }; video của các tài khoản cũng mở được.
   const profileVideos = Object.entries(opts.profiles ?? {}).flatMap(([username, p]) => (p.videos ?? []).map(v => ({ username, ...v })))
@@ -33,7 +34,8 @@ function scenario(opts = {}) {
     targetRunId: 77,
     leaseToken: 'lease',
     target: { id: 5, campaign_id: 9, name: opts.targetName ?? '@shop.abc', uid: opts.targetUid ?? '@shop.abc', phone: null, email: null },
-    actions: { tiktok_comment: { decision: 'allow', required: true, remainingDaily: opts.remainingDaily ?? 50, remainingWindow: opts.remainingWindow ?? 9 } },
+    actions: { tiktok_comment: { decision: 'allow', required: true, remainingDaily: opts.remainingDaily ?? 50, remainingWindow: opts.remainingWindow ?? 9 },
+      ...(opts.likeGate ? { tiktok_like: opts.likeGate } : {}) },
     gateSettings: {},
     signal: controller.signal,
     async beginMilestone(step) {
@@ -64,6 +66,12 @@ function scenario(opts = {}) {
     captionAiPrompt: opts.captionAiPrompt ?? '',
     commentMaxChars: opts.commentMaxChars ?? 150,
     sleepSeconds: opts.sleepSeconds ?? 0,
+    enablePostLike: opts.enablePostLike === true,
+    pushOwners: opts.noPush ? undefined : async list => {
+      calls.push(`push:${list.map(o => o.username).join(',')}`)
+      pushed.push(...list)
+      if (opts.pushError) throw new Error('push lỗi')
+    },
     async runBlock(name, input) {
       calls.push(`block:${name.replace('[engine] tiktok_', '')}${input.videoId ? `:${input.videoId}` : ''}${opts.profiles && input.username ? `:${input.username}` : ''}`)
       if (opts.blocks && opts.blocks[name]) {
@@ -95,9 +103,11 @@ function scenario(opts = {}) {
         const v = byId.get(input.videoId)
         if (!v || v.gone) return { ok: true, output: { state: 'not_found', self: 'me' } }
         return { ok: true, output: { state: 'ok', self: 'me', video: { id: v.id, desc: v.desc ?? '', createTime: v.createTime ?? null,
-          isAd: !!v.isAd, author: { uniqueId: v.username ?? 'shop.abc', nickname: v.nickname ?? 'Shop ABC' } } } }
+          isAd: !!v.isAd, digged: !!v.digged, author: { uniqueId: v.username ?? 'shop.abc', nickname: v.nickname ?? 'Shop ABC',
+            signature: v.bio ?? '', followerCount: v.followers ?? 0, videoCount: v.videoCount ?? null, bioLink: v.bioLink ?? '' } } } }
       }
       if (name === T.TIKTOK_BLOCKS.type) return { ok: true, output: { ready: true, typed: input.text } }
+      if (name === T.TIKTOK_BLOCKS.like) return { ok: true, output: { liked: true } }
       if (name === T.TIKTOK_BLOCKS.submit) {
         submitCount++
         return { ok: true, output: { posted: true, cid: `c${submitCount}`, commentStatus: 0 } }
@@ -136,7 +146,7 @@ function scenario(opts = {}) {
     now: () => NOW,
     captureEvidence: opts.evidence ? async failure => { calls.push(`evidence:${failure.code}`); return 'shot-1' } : undefined
   }
-  return { deps, calls, reports, progress, logs, controller, run: () => T.runTiktokSeedingTarget(deps) }
+  return { deps, calls, reports, progress, logs, pushed, controller, run: () => T.runTiktokSeedingTarget(deps) }
 }
 
 const errOf = r => r.raw.ok ? null : r.raw.signal.errorCode
@@ -489,6 +499,81 @@ async function main() {
       profiles: { a1: { videos: [{ id: daysAgoId(1, 1), pinned: true }, { id: daysAgoId(1, 2), views: 5 }] } } })
     await s.run()
     ok('23i bỏ ghim, không xét lượt xem', s.calls.includes(`ledger:mark:${daysAgoId(1, 2)}`) && !s.calls.includes(`ledger:mark:${daysAgoId(1, 1)}`), s.calls)
+  }
+
+  // 24. Thả tim sau comment: chỉ khi bật + claim cho, bỏ video đã thả tim, theo lượt còn lại, mỗi lần một dòng "Thả tim TikTok"
+  {
+    const like = { decision: 'allow', required: false, remainingDaily: 1, remainingWindow: 5 }
+    const vids = [{ id: daysAgoId(1, 1), digged: true }, { id: daysAgoId(1, 2) }, { id: daysAgoId(1, 3) }]
+    const s = scenario({ videos: vids, postsPerTarget: 3, enablePostLike: true, likeGate: like })
+    await s.run()
+    const likeBlocks = s.calls.filter(c => c.startsWith('block:like'))
+    const likeReports = s.reports.filter(r => r.step.actionCode === 'tiktok_like')
+    ok('24 bỏ video đã thả tim, theo lượt còn lại (1)', likeBlocks.length === 1 && s.calls.includes(`begin:like:${daysAgoId(1, 2)}`), s.calls)
+    ok('24 dòng thả tim', likeReports.length === 1 && likeReports[0].raw.ok === true && likeReports[0].step.actionName === 'Thả tim TikTok', likeReports)
+    ok('24 tiến trình thả tim', s.progress.some(p => p.text === '👍 Đã thả tim video của @shop.abc'), s.progress)
+    ok('24 thả tim sau comment', s.calls.indexOf(`report:comment:${daysAgoId(1, 2)}`) < s.calls.indexOf(`begin:like:${daysAgoId(1, 2)}`), s.calls)
+    const off = scenario({ videos: vids, postsPerTarget: 3, enablePostLike: false, likeGate: like })
+    await off.run()
+    ok('24 tắt thả tim', !off.calls.some(c => c.includes('like')), off.calls)
+    const blocked = scenario({ videos: vids, postsPerTarget: 3, enablePostLike: true, likeGate: { ...like, decision: 'blocked' } })
+    await blocked.run()
+    ok('24 claim không cho thả tim', !blocked.calls.some(c => c.includes('like')), blocked.calls)
+    const noGate = scenario({ videos: vids, postsPerTarget: 3, enablePostLike: true })
+    await noGate.run()
+    ok('24 claim không có thao tác thả tim', !noGate.calls.some(c => c.includes('like')), noGate.calls)
+  }
+
+  // 24b. Thả tim lỗi: không bấm được / TikTok từ chối → TT12 trước khi gửi, không rõ → TT13; comment vẫn chạy tiếp
+  {
+    const like = { decision: 'allow', required: false, remainingDaily: 9, remainingWindow: 9 }
+    const vids = [{ id: daysAgoId(1, 1) }, { id: daysAgoId(1, 2) }, { id: daysAgoId(1, 3) }]
+    const answers = [{ notClicked: true, reason: 'không thấy nút' }, { rejected: true, statusCode: 8 }, {}]
+    let n = 0
+    const s = scenario({ videos: vids, postsPerTarget: 3, enablePostLike: true, likeGate: like,
+      blocks: { [T.TIKTOK_BLOCKS.like]: async () => ({ ok: true, output: answers[n++] }) } })
+    await s.run()
+    const likeReports = s.reports.filter(r => r.step.actionCode === 'tiktok_like')
+    const codes = likeReports.map(r => `${r.raw.signal?.errorCode}:${r.raw.phase}`)
+    ok('24b mã lỗi thả tim', JSON.stringify(codes) === JSON.stringify(['err_tiktok_like_failed:before_send', 'err_tiktok_like_failed:before_send',
+      'err_tiktok_like_unknown:in_flight']), codes)
+    ok('24b comment vẫn đủ 3', s.reports.filter(r => r.step.actionCode === 'tiktok_comment' && r.raw.ok).length === 3, s.calls)
+    const blockErr = scenario({ videos: [vids[0]], postsPerTarget: 1, enablePostLike: true, likeGate: like,
+      blocks: { [T.TIKTOK_BLOCKS.like]: async () => ({ ok: false, error: 'treo' }) } })
+    await blockErr.run()
+    const r = blockErr.reports.find(x => x.step.actionCode === 'tiktok_like')
+    ok('24b block thả tim lỗi = không rõ', r && r.raw.signal.errorCode === 'err_tiktok_like_unknown' && r.raw.evidence?.deliveryState === 'unknown', r)
+    const captcha = scenario({ videos: vids, postsPerTarget: 3, enablePostLike: true, likeGate: like,
+      blocks: { [T.TIKTOK_BLOCKS.like]: async () => ({ ok: true, output: { challenge: true } }) } })
+    await captcha.run()
+    ok('24b captcha khi thả tim dừng data', captcha.reports.filter(x => x.step.actionCode === 'tiktok_comment' && x.raw.ok).length === 1
+      && captcha.reports.some(x => x.raw.signal?.errorCode === 'err_tiktok_challenge'), captcha.calls)
+    const dbNo = scenario({ videos: vids, postsPerTarget: 3, enablePostLike: true, likeGate: like,
+      begin: step => step.actionCode === 'tiktok_like' ? { skip: true } : 'ok' })
+    await dbNo.run()
+    ok('24b DB không cho ghi dấu thả tim: bỏ thả tim, comment tiếp', dbNo.calls.filter(c => c.startsWith('begin:like')).length === 1
+      && !dbNo.calls.some(c => c.startsWith('block:like')) && dbNo.reports.filter(x => x.step.actionCode === 'tiktok_comment' && x.raw.ok).length === 3, dbNo.calls)
+  }
+
+  // 25. Chủ video: ghi trong dòng comment, đẩy một lần ở cuối data; lỗi đẩy không làm hỏng data
+  {
+    const vids = [{ id: daysAgoId(1, 1), username: 'shop.abc', bio: 'Zalo 0909 123 456 · a@b.vn', followers: 1200, videoCount: 33, bioLink: 'https://x.vn' },
+      { id: daysAgoId(1, 2), username: 'shop.abc' }]
+    const s = scenario({ videos: vids, postsPerTarget: 2 })
+    await s.run()
+    const row = s.reports.find(r => r.step.actionCode === 'tiktok_comment' && r.raw.ok)
+    const author = row?.raw.data?.tiktok?.author
+    ok('25 dòng comment có chủ video', author && author.username === 'shop.abc' && author.followers === 1200 && author.videoCount === 33
+      && author.bioLink.includes('https://x.vn'), author)
+    ok('25 đẩy một lần ở cuối', s.calls.filter(c => c.startsWith('push:')).length === 1 && s.calls.includes('push:shop.abc,shop.abc')
+      && s.calls.indexOf('push:shop.abc,shop.abc') > s.calls.lastIndexOf(`report:comment:${daysAgoId(1, 2)}`), s.calls)
+    ok('25 bản ghi chủ video', s.pushed[0].videoUrl.endsWith(`/video/${daysAgoId(1, 1)}`) && s.pushed[0].commentText.length > 0, s.pushed[0])
+    const bad = scenario({ videos: vids, postsPerTarget: 1, pushError: true })
+    await bad.run()
+    ok('25 lỗi đẩy không ném', bad.calls.some(c => c.startsWith('push:')) && bad.logs.length === 1, bad.calls)
+    const none = scenario({ videos: [{ id: daysAgoId(20, 1) }], postsPerTarget: 1 })
+    await none.run()
+    ok('25 không comment thì không đẩy', !none.calls.some(c => c.startsWith('push:')), none.calls)
   }
 
   // 22. Hàm phụ

@@ -52,6 +52,14 @@ const handlers: Record<string, any> = {
   createCampaignInputDataBatch: (rows: any[]) => rows.length,
   getCampaignTypeVisibility: () => ({ organizationId: 1, revision: 1, hiddenActionIds: [], updatedAt: null, canEdit: false }),
   getCampaign: (id: number) => ({ id, status: 'chờ xử lý', updatedAt: new Date().toISOString() }),
+  listDataTypeCategoryItems: () => [
+    { id: 34, code: 'phone', name: 'Số điện thoại', sortOrder: 10, isActive: true },
+    { id: 36, code: 'email', name: 'Email', sortOrder: 30, isActive: true },
+    { id: 101, code: 'tiktok_person', name: 'TikTok · Tài khoản', sortOrder: 110, isActive: true },
+    { id: 102, code: 'tiktok_video_url', name: 'TikTok · Link video', sortOrder: 120, isActive: true }
+  ],
+  createDataGroup: (input: any) => ({ id: 88, name: input.name, dataTypeCategoryItemId: input.dataTypeCategoryItemId, color: input.color,
+    memberCount: 0, isDelete: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }),
   getCampaignConfig: (id: number) => { const current = (window as any).tiktokSmoke?.current; return current && current.id === id ? structuredClone(current) : null }
 }
 window.electronAPI = new Proxy(handlers, { get(target, key: string) {

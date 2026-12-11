@@ -59,6 +59,49 @@ eq('bio giá không phải SĐT', t.extractTiktokBioContacts('Giá 10.000.000.00
 eq('bio trùng', t.extractTiktokBioContacts('0909123456 - 0909 123 456'), { phones: ['0909123456'], emails: [] })
 eq('bio trống', t.extractTiktokBioContacts(null), { phones: [], emails: [] })
 
+// Lấy data đẩy vào Nhóm data (src/shared/tiktokCollect.ts)
+const outCollect = path.join(require('os').tmpdir(), `tiktok-collect-${process.pid}.cjs`)
+buildSync({ entryPoints: [path.join(__dirname, '../../src/shared/tiktokCollect.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: outCollect, logLevel: 'silent' })
+const c = require(outCollect)
+const def = c.normalizeTiktokCollectSettings(undefined)
+eq('collect mặc định', def, { enabled: false, groups: {}, fields: ['nickname', 'username', 'profileUrl', 'bio', 'followers', 'videoUrl'],
+  infoMap: { info1: 'username', info2: 'profileUrl', info3: 'followers', info4: 'videoUrl', info5: '' } })
+eq('collect bỏ trường lạ, nhóm sai', c.normalizeTiktokCollectSettings({ enabled: true, fields: ['bio', 'x', 'bio'], infoMap: { info1: 'x', info2: 'bio' },
+  groups: { account: { groupId: 5, groupName: ' A ' }, phone: { groupId: 'abc' }, video: { groupId: -1 } } }),
+  { enabled: true, groups: { account: { groupId: 5, groupName: 'A' } }, fields: ['bio'],
+    infoMap: { info1: '', info2: 'bio', info3: '', info4: '', info5: '' } })
+eq('collect chặn lưu', c.tiktokCollectSaveIssue({ ...def, enabled: true }), 'Chọn ít nhất một Nhóm data để đẩy data')
+eq('collect tắt không chặn', c.tiktokCollectSaveIssue(def), null)
+eq('collect có nhóm không chặn', c.tiktokCollectSaveIssue({ ...def, enabled: true, groups: { email: { groupId: 1, groupName: '' } } }), null)
+eq('bio link', c.tiktokBioLinks('https://linktr.ee/abc', 'Xem www.shop.vn, https://linktr.ee/abc).'), 'https://linktr.ee/abc www.shop.vn')
+
+const rec = (u, extra = {}) => ({ username: u, nickname: '', bio: '', bioLink: '', followers: 10, videoCount: null, caption: 'cap',
+  videoUrl: `https://www.tiktok.com/@${u}/video/7717655516993834292`, commentText: 'hay', ...extra })
+const settings = { ...def, enabled: true, fields: ['username', 'followers', 'videoCount'] }
+const rows = c.tiktokCollectRows(settings, [
+  rec('Shop.ABC', { nickname: 'Shop ABC', bio: 'Zalo 0909 123 456, mail a@b.vn' }),
+  rec('shop.abc', { videoUrl: 'https://www.tiktok.com/@shop.abc/video/7717655516993834299' }),
+  rec('bad name!'),
+  rec('quan7', { bio: '0909123456', videoUrl: 'https://vm.tiktok.com/x' })
+], { campaignId: 9 })
+eq('rows tài khoản bỏ trùng + bỏ tên sai', rows.account.map(r => [r.uid, r.name, r.url, r.contactType, r.flatformType]), [
+  ['@shop.abc', 'Shop ABC', 'https://www.tiktok.com/@shop.abc', 'person', 'tiktok'],
+  ['@quan7', '@quan7', 'https://www.tiktok.com/@quan7', 'person', 'tiktok']])
+eq('rows info + extra', [rows.account[0].info1, rows.account[0].info3, rows.account[0].info5, rows.account[0].extraData],
+  ['@shop.abc', '10', undefined, { campaignId: 9, tiktok: { username: '@shop.abc', followers: '10' } }])
+eq('rows SĐT bỏ trùng giữa tài khoản', rows.phone.map(r => [r.uid, r.phone, r.email, r.contactType, r.flatformType]), [['0909123456', '0909123456', 'a@b.vn', 'phone', null]])
+eq('rows email', rows.email.map(r => [r.uid, r.phone, r.flatformType]), [['a@b.vn', '0909123456', 'email']])
+eq('rows video bỏ link sai', rows.video.map(r => [r.uid, r.contactType, r.flatformType, r.name]), [
+  ['https://www.tiktok.com/@Shop.ABC/video/7717655516993834292', 'campaign_input', 'tiktok', 'cap'],
+  ['https://www.tiktok.com/@shop.abc/video/7717655516993834299', 'campaign_input', 'tiktok', 'cap']])
+
+eq('đọc dòng comment', c.readTiktokOwnerRecord({ tiktok: { owner: 'shop.abc', ownerName: 'Shop', url: 'u', caption: 'cap', text: 'hay',
+  author: { username: 'Shop.ABC', nickname: '', bio: 'b', bioLink: '', followers: '12', videoCount: null } } }),
+  { username: 'shop.abc', nickname: 'Shop', bio: 'b', bioLink: '', followers: 12, videoCount: null, videoUrl: 'u', caption: 'cap', commentText: 'hay' })
+eq('đọc dòng thả tim (không có author)', c.readTiktokOwnerRecord({ tiktok: { owner: 'shop.abc', url: 'u' } }), null)
+eq('đọc dòng sai', c.readTiktokOwnerRecord(null), null)
+
+require('fs').unlinkSync(outCollect)
 require('fs').unlinkSync(out)
 console.log(`tiktok shared smoke: ${pass} đạt, ${fail} hỏng`)
 process.exit(fail ? 1 : 0)

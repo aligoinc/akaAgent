@@ -423,7 +423,7 @@ export class DesktopEngineRunner {
     const tiktok = this.host.tiktok
     if (!tiktok) return Promise.resolve(null)
     return this.runSessionUnit(account, campaign, 'tiktok', this.tiktokDisabled, signal => tiktok.openUnit(account, campaign, signal),
-      session => tiktokUnitConfig(session, tiktok.sleepSeconds(account, campaign)))
+      session => tiktokUnitConfig(session, tiktok.sleepSeconds(account, campaign), campaign))
   }
 
   /** Lượt chế độ workflow có phiên của bộ lập lịch (Website, TikTok): mở phiên, chạy lõi, đóng phiên, hoàn tất tạm dừng. */

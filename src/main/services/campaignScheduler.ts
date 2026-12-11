@@ -130,8 +130,12 @@ import {
 } from '../engineAdapters/tiktok/tiktokSeedingTarget'
 import { loadTiktokCommented, loadTiktokSeenAccounts, markTiktokCommented, markTiktokSeenAccount } from '../data/repositories/tiktokRepository'
 import {
-  TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_DEFAULT_MAX_COMMENTS, isTiktokPlatform, normalizeTiktokSeedingSettings
+  TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, isTiktokPlatform,
+  normalizeTiktokSeedingSettings
 } from '../../shared/tiktok'
+import {
+  TIKTOK_COLLECT_DATA_TYPE, TIKTOK_COLLECT_DESTINATIONS, tiktokCollectRows, type TiktokCollectDestination, type TiktokOwnerRecord
+} from '../../shared/tiktokCollect'
 import { runListingPostTarget } from '../engineAdapters/web/listingPostTarget'
 import { askListingCaptcha } from './listingCaptchaPrompt'
 import { addListingReview, getListingPost, getListingSiteSpecs } from '../data/repositories/listingPostRepository'
@@ -6486,6 +6490,10 @@ export class CampaignScheduler {
       issues.push({ errorCode: 'err_system_block_load', publicCode: 'SYS03', scope: 'campaign', field: 'workflow',
         message: 'Chưa tải được các bước comment TikTok, vui lòng thử lại sau' })
     }
+    const advancedError = this.getAdvancedContentConfigError(campaign, false)
+    if (advancedError) {
+      issues.push({ errorCode: 'err_cfg_advanced_content_invalid', publicCode: 'CFG16', scope: 'campaign', field: 'content', message: advancedError })
+    }
     const sleepSeconds = clampTiktokSleepSeconds(this.getEffectiveSleepBetweenActions(account, campaign.extraSettings?.actionLimits))
     return {
       issues,
@@ -6527,6 +6535,8 @@ export class CampaignScheduler {
         captionAiPrompt: extra.isFindPostByContentAI === true ? String(extra.postContentAI || '').trim() : '',
         commentMaxChars: limits?.commentMaxChars ?? TIKTOK_COMMENT_PLATFORM_MAX_CHARS,
         sleepSeconds,
+        enablePostLike: extra.enablePostLike === true,
+        pushOwners: owners => this.pushTiktokOwners(account, campaign, inputDataId, api.targetRunId, owners),
         runBlock,
         captureEvidence: runBlock.captureEvidence,
         loadCommented: ids => loadTiktokCommented(api.targetRunId, api.leaseToken, ids, api.signal),
@@ -6552,6 +6562,53 @@ export class CampaignScheduler {
       })
     } finally {
       this.engineContentIndexTakers.delete(campaign.id)
+    }
+  }
+
+  /**
+   * TikTok - Comment seeding, "Lấy data đẩy vào Nhóm data" (mục 2.7): chủ các video vừa comment của một data vào Nhóm data đã chọn theo từng
+   * nơi nhận (tài khoản TikTok, SĐT / email trong giới thiệu, link video). Mỗi nơi nhận một lượt nạp kiểu "scan" (mã yêu cầu theo lượt data +
+   * nội dung, gọi lại không thêm trùng). Lỗi chỉ in cảnh báo, không đổi kết quả của data.
+   */
+  private async pushTiktokOwners(account: AutoAccount, campaign: Campaign, inputDataId: number | null, targetRunId: number,
+    owners: readonly TiktokOwnerRecord[]): Promise<void> {
+    const collect = normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).collect
+    if (!collect.enabled || owners.length === 0) return
+    const rows = tiktokCollectRows(collect, owners, {
+      sourceCampaignId: campaign.id, sourceCampaignActionId: campaign.actionId, sourceInputDataId: inputDataId
+    })
+    const noun: Record<TiktokCollectDestination, string> = { account: 'tài khoản TikTok', phone: 'SĐT', email: 'email', video: 'link video' }
+    let dataTypes: Awaited<ReturnType<typeof this.supabase.listDataTypeCategoryItems>> | null = null
+    for (const destination of TIKTOK_COLLECT_DESTINATIONS) {
+      const group = collect.groups[destination]
+      const list = rows[destination]
+      if (!group || list.length === 0) continue
+      const groupName = group.groupName || `Nhóm #${group.groupId}`
+      try {
+        dataTypes ??= await this.retryFindDataTransient(() => this.supabase.listDataTypeCategoryItems())
+        const dataTypeCategoryItemId = dataTypes.find(item => item.code === TIKTOK_COLLECT_DATA_TYPE[destination])?.id
+        if (!dataTypeCategoryItemId) throw new Error('Máy chủ chưa có loại Nhóm data này. Vui lòng thử lại sau.')
+        const ingestRows: DataGroupIngestRow[] = list.map(row => ({ ...row, contactType: row.contactType as ContactType }))
+        const payloadHash = createHash('sha256').update(JSON.stringify(ingestRows)).digest('hex')
+        const result = await this.retryFindDataTransient(() => this.supabase.ingestDataGroup({
+          requestId: ['tiktok-collect', campaign.id, inputDataId ?? 'none', targetRunId, destination, group.groupId, payloadHash.slice(0, 24), 'v1'].join(':'),
+          groupId: group.groupId,
+          kind: 'scan',
+          rows: ingestRows,
+          sourceAccountId: account.id,
+          sourceName: `Chiến dịch TikTok: ${campaign.name}`.slice(0, 255),
+          payloadHash,
+          dataTypeCategoryItemId: Number(dataTypeCategoryItemId)
+        }))
+        const added = result.insertedMembershipCount + result.reactivatedMembershipCount
+        const skipped = result.invalidCount + result.incompatibleCount + result.conflictCount
+        const detail = [`${added} mới`, result.alreadyMemberCount > 0 ? `${result.alreadyMemberCount} đã có` : '',
+          skipped > 0 ? `${skipped} không hợp lệ/không tương thích` : ''].filter(Boolean).join(' · ')
+        await this.logCampaignProgress(campaign, `✅ Đã đẩy ${ingestRows.length} ${noun[destination]} sang Nhóm data "${groupName}" (${detail}).`)
+      } catch (error) {
+        console.error(`Failed to push TikTok owners (${destination}) to Data Group ${group.groupId}:`, error)
+        await this.logCampaignProgress(campaign, `⚠️ Không thể đẩy ${noun[destination]} sang Nhóm data "${groupName}": ${describeFindDataGroupIngestError(error)}`)
+      }
     }
   }
 
@@ -20377,7 +20434,8 @@ export class CampaignScheduler {
   private shouldUseAdvancedCommentContent(campaign: Campaign): boolean {
     return this.isAdvancedContentEnabled(campaign) && (
       campaign.actionId === COMMENT_SEEDING_FEED_ACTION_ID ||
-      campaign.actionId === COMMENT_SEEDING_POST_ACTION_ID
+      campaign.actionId === COMMENT_SEEDING_POST_ACTION_ID ||
+      campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
     )
   }
 
@@ -20417,6 +20475,7 @@ export class CampaignScheduler {
       campaign.actionId === FIND_DATA_SEARCH_ACTION_ID ||
       campaign.actionId === COMMENT_SEEDING_FEED_ACTION_ID ||
       campaign.actionId === COMMENT_SEEDING_POST_ACTION_ID ||
+      campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID ||
       campaign.actionId === NEWSFEED_INTERACTION_ACTION_ID ||
       campaign.actionId === FACEBOOK_JOIN_GROUP_ACTION_ID ||
       campaign.actionId === FACEBOOK_GROUP_INVITE_ACTION_ID ||
@@ -20511,7 +20570,8 @@ export class CampaignScheduler {
         if (kind === 'main') {
           media = await this.resolveCampaignMediaForIndex(campaign, index, postWithBackground, mediaTempPaths,
             extra.postAsReels === true ? 1 : undefined)
-        } else if (kind === 'comment') {
+        } else if (kind === 'comment' && campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID) {
+          // TikTok: comment chỉ có chữ (form không cho chọn media), không tải media của mục nội dung nâng cao.
           media = advanced ? await this.resolveAdvancedCommentMedia(item, mediaTempPaths)
             : await this.resolveAdvancedCommentMedia({ id: 'comment', content: '', mediaItems: extra.commentImages || [],
               mediaOption: extra.commentImageOption || 'none', randomMediaCount: 1 }, mediaTempPaths)

@@ -58,7 +58,15 @@ const LIVE = {
   finish: { sig: 'public.aka_agent_engine_finish_campaign_v2(bigint,uuid,text)', file: 'aka_agent_engine_finish_campaign_v2.sql', md5: 'e998853516d029ca9edf005e389372e0' },
   closeRun: { sig: 'public.aka_agent_engine_close_run_v1(bigint,text)', file: 'aka_agent_engine_close_run_v1.sql', md5: '4de95bc591469af1b738927e5d853e0d' },
   packages: { sig: 'private.app_access_packages(bigint,text,text)', file: 'private.app_access_packages.sql', md5: '034826d2fd6431883c560f7f82a654bd' },
-  drafts: { sig: 'public.aka_agent_campaign_drafts(bigint,bigint,text,text,text,uuid,jsonb)', file: 'aka_agent_campaign_drafts.sql', md5: 'f21afaf32a95ba722947f1749998a61e' }
+  drafts: { sig: 'public.aka_agent_campaign_drafts(bigint,bigint,text,text,text,uuid,jsonb)', file: 'aka_agent_campaign_drafts.sql', md5: 'f21afaf32a95ba722947f1749998a61e' },
+  ingest: { sig: 'public.aka_agent_ingest_data_group_v186_internal(bigint,bigint,text,bigint,text,jsonb,bigint,text,text,bigint,text,text)',
+    file: 'aka_agent_ingest_data_group_v186_internal.sql', md5: 'dc8b8c7fdcba4adce08efbc17e1fb005' },
+  repeatConfig: { sig: 'private.aka_agent_campaign_repeat_config(public.auto_campaigns)', file: 'private.aka_agent_campaign_repeat_config.sql',
+    md5: 'a2a046f16832e00921734af3182de7b1' },
+  groupAdds: { sig: 'private.aka_agent_journey_engine_group_adds(jsonb)', file: 'private.aka_agent_journey_engine_group_adds.sql',
+    md5: 'ce93148fdbea8c3cdfd36756665fce09' },
+  nonPerson: { sig: 'private.aka_agent_journey_non_person_action(text)', file: 'private.aka_agent_journey_non_person_action.sql',
+    md5: 'aaaf5c1035d9649b70c65ee7b5cc6b63' }
 }
 
 function readLive(key) {
@@ -107,6 +115,32 @@ const DRAFTS_FROM = `        AND (is_active = true OR (flatform_type = 'web' AND
 const DRAFTS_TO = `        AND (is_active = true OR (flatform_type = 'web' AND public.aka_agent_web_scan_org_enabled(p_organization_id))
           OR (flatform_type = 'tiktok' AND public.aka_agent_tiktok_org_enabled(p_organization_id)))) THEN`
 
+// nạp Nhóm data: nhận dòng TikTok (chủ video đã comment: tài khoản, SĐT / email trong giới thiệu, link video; mục 2.7).
+const INGEST_FROM = `            AND NOT (v_platform = 'web' AND v_contact_type = 'phone'))`
+const INGEST_TO = `            AND NOT (v_platform = 'web' AND v_contact_type = 'phone')
+            -- ${V}: TikTok - Comment seeding đẩy chủ video (tài khoản, SĐT / email trong giới thiệu, link video) vào Nhóm data.
+            AND NOT (v_platform = 'tiktok' AND v_contact_type IN ('person', 'phone', 'email', 'campaign_input')))`
+
+// lặp lại sau khi chạy xong: đơn vị phút nhận TikTok (như Comment seeding Facebook).
+const REPEAT_FROM = `    IF NOT (c.action_id IN ('facebook_find_data_group', 'facebook_find_data_search', 'facebook_comment_seeding', 'facebook_newsfeed_interaction')`
+const REPEAT_TO = `    IF NOT (c.action_id IN ('facebook_find_data_group', 'facebook_find_data_search', 'facebook_comment_seeding', 'facebook_newsfeed_interaction',
+                            '${ACTION_ID}')`
+
+// "Sau khi chạy: đưa khách vào nhóm": nhóm loại "TikTok · Tài khoản" nhận chủ video của dòng kết quả TikTok, trước bước loại khách là nhóm.
+const GROUP_ADDS_FROM = `    ELSIF e.contact ->> 'targetKind' = 'group' THEN
+      v_reason := 'not_person';`
+const GROUP_ADDS_TO = `    ELSIF g.type_code = 'tiktok_person' THEN
+      -- ${V}: nhóm "TikTok · Tài khoản" chỉ nhận chủ video từ kết quả chiến dịch TikTok - Comment seeding.
+      v_fb := private.aka_agent_journey_tiktok_group_row(e.id, g.type_code, g.type_id);
+      v_reason := v_fb ->> 'reason';
+      v_row := v_fb -> 'row';
+` + GROUP_ADDS_FROM
+
+// Quy trình: khách của chiến dịch TikTok là tài khoản TikTok, không gửi Zalo / SMS hay ghi vào chiến dịch gửi tới từng người.
+const NON_PERSON_FROM = `'facebook_comment_seeding_post', 'facebook_page_post', 'facebook_timeline_post', 'facebook_newsfeed_interaction'])`
+const NON_PERSON_TO = `'facebook_comment_seeding_post', 'facebook_page_post', 'facebook_timeline_post', 'facebook_newsfeed_interaction',
+    '${ACTION_ID}'])`
+
 const live = Object.fromEntries(Object.keys(LIVE).map(key => [key, readLive(key)]))
 const next = {
   claim: patch(patch(live.claim, CLAIM_GATE_ANCHOR, CLAIM_GATE + CLAIM_GATE_ANCHOR, 'claim: cổng tiktok'),
@@ -114,7 +148,11 @@ const next = {
   finish: patch(live.finish, FINISH_FROM, FINISH_TO, 'finish: chạy lại sau N giờ'),
   closeRun: patch(live.closeRun, CLOSE_RUN_FROM, CLOSE_RUN_TO, 'closeRun: lượt tiktok về hàng đợi'),
   packages: patch(live.packages, PACKAGES_FROM, PACKAGES_TO, 'packages: nền tảng tiktok'),
-  drafts: patch(live.drafts, DRAFTS_FROM, DRAFTS_TO, 'drafts: loại chiến dịch tiktok')
+  drafts: patch(live.drafts, DRAFTS_FROM, DRAFTS_TO, 'drafts: loại chiến dịch tiktok'),
+  ingest: patch(live.ingest, INGEST_FROM, INGEST_TO, 'ingest: dòng tiktok'),
+  repeatConfig: patch(live.repeatConfig, REPEAT_FROM, REPEAT_TO, 'repeatConfig: phút cho tiktok'),
+  groupAdds: patch(live.groupAdds, GROUP_ADDS_FROM, GROUP_ADDS_TO, 'groupAdds: nhóm tiktok_person'),
+  nonPerson: patch(live.nonPerson, NON_PERSON_FROM, NON_PERSON_TO, 'nonPerson: tiktok')
 }
 const NEXT_MD5 = Object.fromEntries(Object.entries(next).map(([key, text]) => [key, md5(text)]))
 
@@ -131,6 +169,8 @@ const BLOCKS = [
     description: 'Mở trang một tài khoản TikTok, đọc thông tin chủ tài khoản và lưới video mới nhất (chỉ đọc).' },
   { name: '[engine] tiktok_search_videos', file: 'search-videos', pages: { SCRIPT: 'search' }, icon: 'Search',
     description: 'Tìm video TikTok theo từ khoá và đọc các thẻ video (chỉ đọc).' },
+  { name: '[engine] tiktok_like_video', file: 'like-video', pages: { SCRIPT: 'like', RESULT: 'like-result' }, icon: 'Heart',
+    description: 'Thả tim video TikTok đang mở (bỏ qua nếu đã thả tim), chờ phản hồi của TikTok.' },
   { name: '[engine] tiktok_search_accounts', file: 'search-accounts', pages: { SCRIPT: 'search-users' }, icon: 'Users',
     description: 'Tìm tài khoản TikTok theo từ khoá và đọc các thẻ tài khoản (chỉ đọc).' },
   { name: '[engine] tiktok_open_video', file: 'open-video', pages: { SCRIPT: 'video' }, icon: 'Video',
@@ -159,6 +199,7 @@ const ELEMENTS = [
   { name: 'tiktok_comment_post', xpath: `//*[@data-e2e='comment-post']`, description: 'TikTok: nút Đăng comment' },
   { name: 'tiktok_profile_video_item', xpath: `//*[@data-e2e='user-post-item']`, description: 'TikTok: ô video ở lưới trang tài khoản' },
   { name: 'tiktok_search_video_item', xpath: `//*[@data-e2e='search_video-item']`, description: 'TikTok: thẻ video ở trang tìm video' },
+  { name: 'tiktok_like_icon', xpath: `//*[@data-e2e='like-icon']`, description: 'TikTok: nút thả tim cạnh video' },
   { name: 'tiktok_search_user_results', xpath: `//*[@data-e2e='search-user-results']`, description: 'TikTok: khung kết quả ở trang tìm tài khoản' }
 ]
 
@@ -216,7 +257,17 @@ const ERRORS = [
     title: 'Không có video mới phù hợp để comment', help: null,
     policy: { detail_mode: 'suppress', quota_effect: 'no_count', target_streak_effect: 'ignore', target_effect: 'complete', remaining_steps: 'skip',
       run_effect: 'continue', pace_mode: 'none', campaign_effect: 'none' },
-    description: 'Data không có video nào hợp điều kiện (đã comment hết, quá số ngày, tắt comment…): data hoàn thành, không ghi dòng, không tính lượt.' }
+    description: 'Data không có video nào hợp điều kiện (đã comment hết, quá số ngày, tắt comment…): data hoàn thành, không ghi dòng, không tính lượt.' },
+  { code: 'err_tiktok_like_failed', public: 'TT12', cls: 'target_temporary', name: 'Không thả tim được video TikTok',
+    title: 'Không thả tim được video này', help: null, detailStatus: 'thất bại', statusCode: 'campaign_detail_failed',
+    policy: { detail_mode: 'write', quota_effect: 'no_count', target_streak_effect: 'ignore', target_effect: 'complete', remaining_steps: 'continue',
+      run_effect: 'continue', pace_mode: 'none', campaign_effect: 'none' },
+    description: 'TikTok từ chối thả tim / không thấy nút thả tim: dòng "Thả tim TikTok" thất bại, comment vẫn chạy tiếp, không tính lượt.' },
+  { code: 'err_tiktok_like_unknown', public: 'TT13', cls: 'unknown_delivery', name: 'Không xác nhận được thả tim TikTok',
+    title: 'Chưa xác nhận được đã thả tim video này', help: null, detailStatus: 'thất bại', statusCode: 'campaign_detail_failed',
+    policy: { detail_mode: 'write', quota_effect: 'count_if_committed', target_streak_effect: 'ignore', target_effect: 'complete', remaining_steps: 'continue',
+      run_effect: 'continue', pace_mode: 'none', campaign_effect: 'none' },
+    description: 'Đã bấm thả tim mà không thấy TikTok trả lời: không rõ đã thả, không bấm lại; comment vẫn chạy tiếp.' }
 ]
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -427,6 +478,58 @@ BEGIN
   GET DIAGNOSTICS v_seen = ROW_COUNT;
   RETURN jsonb_build_object('seenAccounts', v_seen);
 END $function$;
+
+-- "Sau khi chạy: đưa khách vào nhóm" của TikTok - Comment seeding: dòng Nhóm data "TikTok · Tài khoản" cho một khách của quy trình (chủ video
+-- của dòng kết quả; dòng không ghi chủ video thì lấy tài khoản trong danh sách nếu data là @username). Như dòng Facebook (V627).
+CREATE FUNCTION private.aka_agent_journey_tiktok_group_row(p_enrollment_id bigint, p_type_code text, p_type_id bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+DECLARE
+  e public.auto_journey_enrollments%ROWTYPE;
+  v_action text;
+  v_uid text;
+  v_account bigint;
+  v_name text;
+BEGIN
+  IF p_type_code IS DISTINCT FROM 'tiktok_person' THEN
+    RETURN jsonb_build_object('reason', 'group_type');
+  END IF;
+  SELECT * INTO e FROM public.auto_journey_enrollments WHERE id = p_enrollment_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('reason', 'invalid');
+  END IF;
+  IF e.source_kind IS DISTINCT FROM 'campaign_result' OR e.source_campaign_id IS NULL OR e.source_ref IS NULL THEN
+    RETURN jsonb_build_object('reason', 'group_type');
+  END IF;
+  SELECT c.action_id INTO v_action FROM public.auto_campaigns c
+  WHERE c.id = e.source_campaign_id AND c.staff_id = e.staff_id AND c.organization_id = e.organization_id;
+  IF v_action IS DISTINCT FROM '${ACTION_ID}' THEN
+    RETURN jsonb_build_object('reason', 'group_type');
+  END IF;
+  SELECT lower(ltrim(btrim(coalesce(nullif(btrim(d.data #>> '{tiktok,owner}'), ''),
+           CASE WHEN btrim(coalesce(i.uid, '')) LIKE '@%' THEN btrim(i.uid) END, '')), '@')),
+         d.account_id,
+         nullif(btrim(coalesce(nullif(d.data #>> '{tiktok,author,nickname}', ''), d.data #>> '{tiktok,ownerName}', '')), '')
+  INTO v_uid, v_account, v_name
+  FROM public.auto_campaign_details d LEFT JOIN public.auto_campaign_input_data i ON i.id = d.input_data_id
+  WHERE d.id = e.source_ref AND d.campaign_id = e.source_campaign_id;
+  IF v_uid IS NULL OR v_uid !~ '^[a-z0-9_.]{2,24}$' THEN
+    RETURN jsonb_build_object('reason', 'no_target');
+  END IF;
+  -- Tài khoản không còn của nhân viên: nạp không kèm tài khoản (hàm nạp coi dòng có tài khoản lạ là không hợp lệ).
+  IF v_account IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.auto_accounts a
+      WHERE a.id = v_account AND a.staff_id = e.staff_id AND (a.organization_id IS NULL OR a.organization_id = e.organization_id)) THEN
+    v_account := NULL;
+  END IF;
+  RETURN jsonb_build_object('row', jsonb_strip_nulls(jsonb_build_object(
+    'contact_type', 'person', 'flatform_type', 'tiktok', 'uid', '@' || v_uid, 'url', 'https://www.tiktok.com/@' || v_uid,
+    'name', coalesce(v_name, '@' || v_uid), 'source_account_id', v_account,
+    'info1', e.contact ->> 'info1', 'info2', e.contact ->> 'info2', 'info3', e.contact ->> 'info3',
+    'info4', e.contact ->> 'info4', 'info5', e.contact ->> 'info5')));
+END $function$;
 `
 
 const NEW_SIGS = [
@@ -435,10 +538,11 @@ const NEW_SIGS = [
   'public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text)',
   'public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[])',
   'public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text)',
-  'public.aka_agent_tiktok_retention_v1()'
+  'public.aka_agent_tiktok_retention_v1()',
+  'private.aka_agent_journey_tiktok_group_row(bigint,text,bigint)'
 ]
 const DESKTOP_SIGS = NEW_SIGS.slice(1, 5)
-const PATCH_ORDER = ['claim', 'finish', 'closeRun', 'packages', 'drafts']
+const PATCH_ORDER = ['claim', 'finish', 'closeRun', 'packages', 'drafts', 'ingest', 'repeatConfig', 'groupAdds', 'nonPerson']
 
 const preflightPatched = (from, labelPrefix) => PATCH_ORDER.map(key => `  v_oid := to_regprocedure('${LIVE[key].sig}');
   IF v_oid IS NULL THEN RAISE EXCEPTION '${labelPrefix}: không có ${LIVE[key].sig}'; END IF;
@@ -527,6 +631,7 @@ BEGIN
     END IF;
   END IF;
 END $cron$;
+DROP FUNCTION private.aka_agent_journey_tiktok_group_row(bigint,text,bigint);
 DROP FUNCTION public.aka_agent_tiktok_retention_v1();
 DROP FUNCTION public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text);
 DROP FUNCTION public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[]);
@@ -555,7 +660,7 @@ const policyRows = ERRORS.map(e => {
 
 const P3 = header('p3: dữ liệu TikTok - Comment seeding (setting, loại mẫu nội dung, mã thao tác, loại chiến dịch, block, element, mã lỗi, chính sách)', [
   'Chỉ dữ liệu, không DDL. Loại chiến dịch chèn is_active = false (Desktop đang phát hành coi nền tảng lạ là Facebook); Desktop mới đọc riêng',
-  'loại này khi tổ chức bật tiktok.campaigns. Câu cho khách của TT01–TT11 anh duyệt 11/12/2026. Gỡ: ' + NAMES.r3 + '.sql.'
+  'loại này khi tổ chức bật tiktok.campaigns. Câu cho khách của TT01–TT11 anh duyệt 11/12/2026, TT12 / TT13 anh duyệt 11/12/2026. Gỡ: ' + NAMES.r3 + '.sql.'
 ]) + `
 DO $pre$
 BEGIN
@@ -567,7 +672,9 @@ ${ledgerGuard('p3')}
      OR EXISTS (SELECT 1 FROM public.auto_blocks WHERE name LIKE '[engine] tiktok\\_%')
      OR EXISTS (SELECT 1 FROM public.auto_elements WHERE name LIKE 'tiktok\\_%')
      OR EXISTS (SELECT 1 FROM public.aka_crm_status WHERE type = 'content_type' AND name = 'tiktok_comment')
-     OR EXISTS (SELECT 1 FROM public.auto_error WHERE error_code LIKE 'err\\_tiktok\\_%' OR public_code LIKE 'TT%') THEN
+     OR EXISTS (SELECT 1 FROM public.auto_error WHERE error_code LIKE 'err\\_tiktok\\_%' OR public_code LIKE 'TT%')
+     OR EXISTS (SELECT 1 FROM public.category_item ci JOIN public.category_type t ON t.id = ci.category_type_id
+                WHERE t.namespace = 'common' AND t.code = 'data_type' AND ci.code LIKE 'tiktok\\_%') THEN
     RAISE EXCEPTION '${V} p3: đã có dữ liệu TikTok (lần chạy trước để lại?)';
   END IF;
   IF (SELECT count(*) FROM public.auto_status WHERE component_type = 'campaign_detail' AND code IN ('campaign_detail_failed', 'campaign_detail_not_found')) <> 2 THEN
@@ -591,7 +698,17 @@ INSERT INTO public.auto_account_actions (flatform_type, name, code, is_active, i
 -- 4. Loại chiến dịch (tắt sẵn, xem đầu file; nhiều tài khoản như Comment seeding Facebook, không tài khoản phụ).
 INSERT INTO public.auto_campaign_actions (id, name, flatform_type, is_active, is_delete, workflow_id, limit_check_action_codes, allow_multiple_accounts,
   allow_secondary_account, show_staff_delivery_cooldown) VALUES
-  (${q(ACTION_ID)}, ${q(CAMPAIGN_NAME)}, 'tiktok', false, false, NULL, ARRAY[${q(ACTION_CODES.comment)}]::text[], true, false, false);
+  (${q(ACTION_ID)}, ${q(CAMPAIGN_NAME)}, 'tiktok', false, false, NULL, ARRAY[${q(ACTION_CODES.comment)}, ${q(ACTION_CODES.like)}]::text[], true, false, false);
+
+-- 4b. Loại Nhóm data TikTok (mục 2.7): "TikTok · Tài khoản" (chủ video đã comment), "TikTok · Link video" (video đã comment).
+INSERT INTO public.category_item (category_type_id, code, name, managed_by, description, sort_order, external_id, metadata, is_active)
+SELECT t.id, v.code, v.name, 'system', v.description, v.sort_order, v.code, '{"transportCodes": []}'::jsonb, true
+FROM public.category_type t
+CROSS JOIN (VALUES
+  ('tiktok_person', 'TikTok · Tài khoản', 'Tài khoản TikTok (chủ video đã comment).', 110),
+  ('tiktok_video_url', 'TikTok · Link video', 'Link video TikTok đã comment.', 120)
+) AS v(code, name, description, sort_order)
+WHERE t.namespace = 'common' AND t.code = 'data_type';
 
 -- 5. Block (code ở scripts/tiktok/blocks; TikTok đổi giao diện thì sửa ở đó rồi viết migration mới).
 ${BLOCKS.map(block => `INSERT INTO public.auto_blocks (name, description, icon, category, kind, code, config_schema, output_schema, default_config, is_builtin)
@@ -617,6 +734,9 @@ BEGIN
   IF (SELECT count(*) FROM public.auto_blocks WHERE name LIKE '[engine] tiktok\\_%') <> ${BLOCKS.length} THEN RAISE EXCEPTION '${V} p3 postflight: block'; END IF;
   IF (SELECT count(*) FROM public.auto_elements WHERE name LIKE 'tiktok\\_%') <> ${ELEMENTS.length} THEN RAISE EXCEPTION '${V} p3 postflight: element'; END IF;
   IF (SELECT count(*) FROM public.auto_outcome_policies WHERE source = '${VERSION}') <> ${ERRORS.length} THEN RAISE EXCEPTION '${V} p3 postflight: chính sách'; END IF;
+  IF (SELECT count(*) FROM public.category_item ci JOIN public.category_type t ON t.id = ci.category_type_id
+      WHERE t.namespace = 'common' AND t.code = 'data_type' AND t.managed_by = 'system' AND ci.code IN ('tiktok_person', 'tiktok_video_url')
+        AND ci.managed_by = 'system' AND ci.is_active) <> 2 THEN RAISE EXCEPTION '${V} p3 postflight: loại Nhóm data TikTok'; END IF;
   IF EXISTS (SELECT 1 FROM public.auto_outcome_policies WHERE source = '${VERSION}' AND detail_mode = 'write' AND detail_status_id IS NULL) THEN
     RAISE EXCEPTION '${V} p3 postflight: chính sách ghi dòng thiếu trạng thái';
   END IF;
@@ -642,6 +762,9 @@ DELETE FROM public.auto_error WHERE error_code IN (${ERRORS.map(e => q(e.code)).
 DELETE FROM public.auto_elements WHERE name IN (${ELEMENTS.map(e => q(e.name)).join(', ')});
 DELETE FROM public.auto_blocks WHERE name IN (${BLOCKS.map(b => q(b.name)).join(', ')});
 DELETE FROM public.auto_campaign_actions WHERE id = '${ACTION_ID}';
+DELETE FROM public.category_item ci USING public.category_type t
+WHERE t.id = ci.category_type_id AND t.namespace = 'common' AND t.code = 'data_type' AND ci.code IN ('tiktok_person', 'tiktok_video_url')
+  AND NOT EXISTS (SELECT 1 FROM public.auto_account_contact_groups g WHERE g.data_type_category_item_id = ci.id);
 DELETE FROM public.auto_account_actions WHERE code IN (${Object.values(ACTION_CODES).map(q).join(', ')});
 DELETE FROM public.aka_crm_status WHERE type = 'content_type' AND name = 'tiktok_comment';
 DELETE FROM public.auto_system_settings WHERE key IN (${SETTINGS.map(s => q(s.key)).join(', ')});

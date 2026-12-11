@@ -409,6 +409,8 @@ export type DataTypeCategoryCode =
   | 'facebook_page_inbox_customer'
   | 'zalo_person'
   | 'zalo_group'
+  | 'tiktok_person'
+  | 'tiktok_video_url'
 
 export interface DataTypeCategoryItem {
   id: number

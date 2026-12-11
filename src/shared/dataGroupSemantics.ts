@@ -50,6 +50,10 @@ export const inferDataTypeCodeFromContact = (
     if (contactType === 'person') return 'zalo_person'
     if (contactType === 'group') return 'zalo_group'
   }
+  if (platform === 'tiktok') {
+    if (contactType === 'person') return 'tiktok_person'
+    if (contactType === 'campaign_input') return 'tiktok_video_url'
+  }
   return null
 }
 
@@ -58,7 +62,7 @@ export const getContactTypeForDataTypeCode = (
 ): ContactType | null => {
   if (code === 'phone') return 'phone'
   if (code === 'email') return 'email'
-  if (code === 'facebook_person' || code === 'zalo_person') return 'person'
+  if (code === 'facebook_person' || code === 'zalo_person' || code === 'tiktok_person') return 'person'
   if (code === 'facebook_group' || code === 'zalo_group') return 'group'
   if (code === 'facebook_page') return 'page'
   if (code === 'facebook_page_inbox_customer') return 'page_inbox_customer'
@@ -85,7 +89,9 @@ export const getDataTypeDisplayName = (
     facebook_page: 'Facebook · Page',
     facebook_page_inbox_customer: 'Facebook · Khách inbox Page',
     zalo_person: 'Zalo · User',
-    zalo_group: 'Zalo · Group'
+    zalo_group: 'Zalo · Group',
+    tiktok_person: 'TikTok · Tài khoản',
+    tiktok_video_url: 'TikTok · Link video'
   }
   return code ? labels[code] || code : 'Mọi loại dữ liệu'
 }

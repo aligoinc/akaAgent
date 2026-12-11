@@ -225,6 +225,8 @@ import type { ContentTemplateGroupCandidate } from './contentTemplateCampaignUti
 import { useCampaignFormResultGroups, CampaignResultGroupSaveError } from '../CampaignResultGroups/useCampaignFormResultGroups'
 import { WebScanFieldSettings, WebScanKeywordInput, WebScanSearchSettings, formatWebScanKeywordRows, invalidWebScanLinks, parseWebScanKeywordRows } from './WebScanFormSections'
 import { TiktokSourceSettings, TiktokTargetInput, TiktokVideoSearchSettings } from './TiktokSeedingFormSections'
+import { TiktokCollectSection } from './TiktokCollectSection'
+import { tiktokCollectSaveIssue } from '../../../../shared/tiktokCollect'
 import {
   TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, defaultTiktokMaxVideoAgeDays, formatTiktokTargetRows,
   normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokCommentLength, tiktokSourceChangesTargetKind, tiktokSourceUsesKeywords,
@@ -2805,8 +2807,9 @@ export default function CampaignFormModal({
     draftPayload, draftValuesRef, actionId: formData.actionId, accountIds: formData.accountIds,
     accounts: formData.accountIds.map(id => ({ id, name: accounts.find(account => account.id === id)?.name || `Tài khoản ${id}` })),
     flags: { enableMessage: formData.enableMessage, enableAddFriend: formData.enableAddFriend, enableComment: formData.enableComment,
-      enableZaloTag: formData.enableZaloTag, enableZaloAlias: formData.enableZaloAlias },
-    allowed: !draftMode,
+      enableZaloTag: formData.enableZaloTag, enableZaloAlias: formData.enableZaloAlias, enablePostLike: formData.enablePostLike },
+    // TikTok: chỉ khi lấy video theo danh sách tài khoản (khách là chính tài khoản trong danh sách); từ khoá / link video thì không có khung.
+    allowed: !draftMode && (!isTiktokSeedingCampaign || tiktokSeedingSettings.source === 'accounts'),
     campaignId: isEditingSavedCampaign ? campaign?.id ?? null : null,
     cloneFromCampaignId: cloneFromId && !savedDraft ? cloneFromId : null
   })
@@ -2888,7 +2891,7 @@ export default function CampaignFormModal({
   const effectiveFindDataCommentSort = formData.isFindNewInteractors ? 'newest' : formData.sortTypeComment
   const showFindDataConditionsSection = isFindDataCampaign && (usesFindDataFeed || formData.isFindInGroupMembers || usesFindDataSearchGroup)
   // TikTok: thả tim là đợt 2 nên chưa có bước Cài đặt thêm.
-  const showExtraSection = isFacebookGroupPostCampaign || (isCommentSeedingCampaign && !isTiktokSeedingCampaign)
+  const showExtraSection = isFacebookGroupPostCampaign || isCommentSeedingCampaign
   const supportsFindDataSourceLink = !!targetFindDataField && !hideDetailsSection
   // Source links are configured from the find-data campaign. Keep relation
   // support for target drafts created there, but hide the reverse picker here.
@@ -2959,9 +2962,8 @@ export default function CampaignFormModal({
   const savedAdvancedContentTargetChannel = getContentTemplateChannelForAction(campaign?.actionId)
   const savedGroupSnapshotMatchesTargetChannel = savedAdvancedContentTargetChannel !== null &&
     savedAdvancedContentTargetChannel === advancedContentTargetChannel
-  // TikTok đợt 1: bộ chạy đọc commentContent (chọn mẫu thì đổ nội dung mẫu vào ô), chưa đọc nội dung nâng cao.
+  // TikTok: nội dung nâng cao chỉ có chữ (comment TikTok không gửi kèm media), bộ chạy đọc như Comment seeding Facebook.
   const canUseAdvancedContentMode = canShowContentSection && !isVoiceCallCampaign && advancedContentTargetChannel !== null
-    && !isTiktokSeedingCampaign
   const isAdvancedContentMode = canUseAdvancedContentMode && formData.advancedContentEnabled && !isSourceContentMode
   const isAdvancedGroupSource = isAdvancedContentMode && advancedContentSourceMode === 'group'
   const isManualAdvancedSource = isAdvancedContentMode && advancedContentSourceMode === 'manual'
@@ -3925,7 +3927,9 @@ export default function CampaignFormModal({
         { id: 'tiktokVideoSearch', title: 'Điều kiện tìm kiếm video', fields: [{ key: 'tiktokVideoSearch', label: 'Điều kiện video' }] },
         { ...pick('content'), title: 'Nội dung', fields: [{ key: 'commentContent', label: 'Nội dung comment' }] },
         pick('schedule'),
-        { ...limitStep, fields: [...limitStep.fields, { key: 'postsPerTarget', label: postsPerTargetLabel }] }
+        { ...limitStep, fields: [...limitStep.fields, { key: 'postsPerTarget', label: postsPerTargetLabel }] },
+        { ...pick('extra'), fields: [{ key: 'enablePostLike', label: 'Thả tim video khi comment' }] },
+        { id: 'tiktokCollect', title: 'Lấy data đẩy vào Nhóm data', fields: [{ key: 'tiktokCollect', label: 'Đẩy chủ video vào Nhóm data' }] }
       ]
     }
     if (isCommentSeedingCampaign) {
@@ -5443,6 +5447,7 @@ export default function CampaignFormModal({
       case 'findDataSources': return true
       case 'webScanSearch': return true
       case 'tiktokSource': return true
+      case 'tiktokCollect': return !tiktokCollectSaveIssue(tiktokSeedingSettings.collect)
       case 'tiktokVideoSearch': return !isCampaignAiFilterEmpty(formData.isFindPostByContentAI, formData.postContentAI)
       case 'webScanFields': return true
       case 'messageActions':
@@ -6308,7 +6313,8 @@ export default function CampaignFormModal({
     }
 
     const invalidIndex = findInvalidAdvancedContentItemIndex(normalizedAdvancedContentItems, {
-      allowMediaOnly: !isMobileManagedSmsCampaign,
+      // TikTok: comment chỉ có chữ, mục chỉ có media là mục rỗng.
+      allowMediaOnly: !isMobileManagedSmsCampaign && !isTiktokSeedingCampaign,
       contentIsEmpty: isRichContentEditorEnabled ? isFormattedContentEmpty : undefined
     })
     if (invalidIndex < 0) {
@@ -7483,6 +7489,15 @@ export default function CampaignFormModal({
         return
       }
     }
+    if (isTiktokSeedingCampaign) {
+      const collectIssue = tiktokCollectSaveIssue(tiktokSeedingSettings.collect)
+      if (collectIssue) {
+        setCollapsedSections(prev => ({ ...prev, tiktokCollect: false }))
+        sectionRefs.current['tiktokCollect']?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        showAlert(collectIssue, 'error')
+        return
+      }
+    }
     if (showResultGroupsSection) {
       const resultGroupsError = resultGroups.validate()
       if (resultGroupsError) {
@@ -7864,9 +7879,12 @@ export default function CampaignFormModal({
       // TikTok: nội dung dài hơn trần comment (setting tiktok.comment_max_chars) thì hỏi một lần, không chặn lưu (mục 2.12).
       if (isTiktokSeedingCampaign) {
         const maxChars = authUser?.tiktokLimits?.commentMaxChars ?? TIKTOK_COMMENT_PLATFORM_MAX_CHARS
-        const variants = splitContentVariants(formData.commentContent)
+        // Nội dung nâng cao: mỗi mục là một comment; cơ bản: mỗi biến thể "|" là một comment.
+        const variants = isAdvancedContentMode && !isAdvancedGroupSource
+          ? normalizeAdvancedContentItems(formData.advancedContentItems).map(item => item.content)
+          : splitContentVariants(formData.commentContent)
         const tooLongIndex = variants.findIndex(variant => tiktokCommentLength(renderContentSpinMax(variant)) > maxChars)
-        const signature = `tiktok-length:${maxChars}:${formData.commentContent}`
+        const signature = `tiktok-length:${maxChars}:${JSON.stringify(variants)}`
         if (tooLongIndex >= 0 && contentWarningAcceptedRef.current !== signature) {
           const length = tiktokCommentLength(renderContentSpinMax(variants[tooLongIndex]))
           showConfirm(
@@ -15363,14 +15381,18 @@ export default function CampaignFormModal({
       : isManualAdvancedMode
         ? isSmsCampaign
           ? 'Tạo nhiều nội dung SMS thủ công, mỗi nội dung là một biến thể hoàn chỉnh.'
-          : 'Tạo nhiều nội dung thủ công, mỗi nội dung là một biến thể hoàn chỉnh với media riêng.'
+          : isTiktokSeedingCampaign
+            ? 'Tạo nhiều nội dung comment thủ công, mỗi nội dung là một biến thể hoàn chỉnh.'
+            : 'Tạo nhiều nội dung thủ công, mỗi nội dung là một biến thể hoàn chỉnh với media riêng.'
         : isDataGroupMode
           ? 'Dùng snapshot từ một nhóm mẫu có sẵn. Mỗi lượt chạy sẽ xoay vòng qua các nội dung phù hợp trong nhóm.'
           : isRichContentEditorEnabled
             ? 'Dùng dấu | để phân tách các nội dung có định dạng gửi luân phiên. Nhập \\| nếu muốn hiển thị dấu |.'
             : isSmsCampaign
               ? 'Dùng một nội dung SMS cho chiến dịch. Có thể nhập nhiều biến thể bằng dấu | để xoay vòng khi gửi.'
-              : 'Dùng một nội dung và bộ media chung cho chiến dịch. Có thể nhập nhiều biến thể bằng dấu |. Mỗi lượt chạy sẽ xoay vòng qua các biến thể.'
+              : isTiktokSeedingCampaign
+                ? 'Dùng một nội dung comment cho chiến dịch. Có thể nhập nhiều biến thể bằng dấu | để xoay vòng khi comment.'
+                : 'Dùng một nội dung và bộ media chung cho chiến dịch. Có thể nhập nhiều biến thể bằng dấu |. Mỗi lượt chạy sẽ xoay vòng qua các biến thể.'
 
     return (
       <div className="campaign-content-mode-row">
@@ -15420,7 +15442,7 @@ export default function CampaignFormModal({
   }
 
   const renderAdvancedContentItemMedia = (item: CampaignAdvancedContentItem) => {
-    if (isMobileManagedSmsCampaign) return null
+    if (isMobileManagedSmsCampaign || isTiktokSeedingCampaign) return null
 
     const mediaItems = item.mediaItems || []
     const mediaOption = item.mediaOption || 'none'
@@ -15594,7 +15616,9 @@ export default function CampaignFormModal({
                   ? `Đã thêm ${items.length} nội dung. Mở modal để thêm hoặc chỉnh sửa biến thể.`
                   : isSmsCampaign
                     ? 'Thêm các biến thể nội dung SMS riêng trong modal.'
-                    : 'Thêm các biến thể nội dung và media riêng trong modal.'}
+                    : isTiktokSeedingCampaign
+                      ? 'Thêm các biến thể nội dung comment riêng trong modal.'
+                      : 'Thêm các biến thể nội dung và media riêng trong modal.'}
               </span>
             </div>
           </div>
@@ -15624,7 +15648,7 @@ export default function CampaignFormModal({
   const getManualAdvancedItemWarning = (item: CampaignAdvancedContentItem): string => {
     const plainText = getManualAdvancedItemPlainText(item)
     const mediaItems = item.mediaItems || []
-    const hasSendableMedia = !isMobileManagedSmsCampaign && !isPostBackgroundActive && item.mediaOption !== 'none' && mediaItems.length > 0
+    const hasSendableMedia = !isMobileManagedSmsCampaign && !isTiktokSeedingCampaign && !isPostBackgroundActive && item.mediaOption !== 'none' && mediaItems.length > 0
     const randomMediaCount = isCommentSeedingCampaign ? 1 : (item.randomMediaCount || 3)
     if (isPostBackgroundActive && renderContentSpinMax(plainText).length > 130) return 'Vượt 130 ký tự của phông nền'
     if (isPostBackgroundActive && plainText.split(/\r?\n/).length > 3) return 'Phông nền chỉ hiển thị tối đa 3 dòng'
@@ -19147,7 +19171,7 @@ export default function CampaignFormModal({
                           checked={formData.enablePostLike}
                           onChange={e => setFormData(p => ({ ...p, enablePostLike: e.target.checked }))}
                         />
-                        <span>Like bài post khi comment</span>
+                        <span>{isTiktokSeedingCampaign ? 'Thả tim video khi comment' : 'Like bài post khi comment'}</span>
                       </label>
                     </div>
                   )}
@@ -19253,6 +19277,29 @@ export default function CampaignFormModal({
                 {!collapsedSections['externalSms'] && (
                   <div className="stepper-section-body">
                     {renderExternalSmsPushOption()}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isTiktokSeedingCampaign && (
+              <div className="stepper-section" ref={el => { sectionRefs.current['tiktokCollect'] = el }}>
+                <div className="stepper-section-header" onClick={() => toggleSection('tiktokCollect')}>
+                  <div className="stepper-section-header-left">
+                    <span className="stepper-section-num">{getSectionNumber('tiktokCollect')}</span>
+                    <span className="stepper-section-title">Lấy data đẩy vào Nhóm data</span>
+                  </div>
+                  {collapsedSections['tiktokCollect'] ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+                </div>
+                {!collapsedSections['tiktokCollect'] && (
+                  <div className="stepper-section-body">
+                    <TiktokCollectSection
+                      settings={tiktokSeedingSettings.collect}
+                      onChange={collect => setFormData(previous => ({
+                        ...previous, tiktokSeeding: { ...normalizeTiktokSeedingSettings(previous.tiktokSeeding), collect }
+                      }))}
+                      onNotice={(message, kind) => showAlert(message, kind)}
+                    />
                   </div>
                 )}
               </div>

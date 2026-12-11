@@ -2,7 +2,7 @@
  * TikTok - Comment seeding: hằng số và hàm chuẩn hoá dùng chung (main + renderer + lõi engine).
  * Phương án: docs/TIKTOK_COMMENT_SEEDING_PLAN.md. Số đo TikTok web ở mục 3.5 (đợt 0, 11/12/2026).
  */
-import { normalizeVietnamMobilePhone } from './phone'
+import { normalizeTiktokCollectSettings, type TiktokCollectSettings } from './tiktokCollect'
 
 export const TIKTOK_PLATFORM = 'tiktok'
 export const TIKTOK_COMMENT_SEEDING_ACTION_ID = 'tiktok_comment_seeding'
@@ -199,27 +199,8 @@ export function tiktokCommentLength(value: unknown): number {
   return Array.from(String(value ?? '')).length
 }
 
-/** SĐT trong phần giới thiệu: số viết liền hoặc ngăn bằng dấu cách / chấm / gạch, có thể +84. */
-const BIO_PHONE_SPAN = /(?<![\d.,])\(?(?:\+84|84|0)[\s.\-()]{0,2}[1-9](?:[\s.\-()]{0,2}\d){7,9}(?!\d)/g
-const BIO_EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi
-
-export type TiktokBioContacts = { phones: string[]; emails: string[] }
-
-/** SĐT di động Việt Nam và email chủ tài khoản tự ghi trong giới thiệu (mục 2.7); bỏ trùng, giữ thứ tự xuất hiện. */
-export function extractTiktokBioContacts(bio: unknown): TiktokBioContacts {
-  const text = String(bio ?? '')
-  const phones: string[] = []
-  for (const match of Array.from(text.matchAll(BIO_PHONE_SPAN))) {
-    const phone = normalizeVietnamMobilePhone(match[0])
-    if (phone && !phones.includes(phone)) phones.push(phone)
-  }
-  const emails: string[] = []
-  for (const match of Array.from(text.matchAll(BIO_EMAIL))) {
-    const email = match[0].replace(/\.+$/, '').toLowerCase()
-    if (!emails.includes(email)) emails.push(email)
-  }
-  return { phones, emails }
-}
+// SĐT / email trong phần giới thiệu: src/shared/tiktokCollect.ts (dùng chung với phần lấy data).
+export { extractTiktokBioContacts, type TiktokBioContacts } from './tiktokCollect'
 
 /** Cài đặt riêng TikTok của chiến dịch (`extraSettings.tiktokSeeding`), mục 2.2 / 2.5 của phương án. */
 export interface TiktokSeedingSettings {
@@ -232,6 +213,8 @@ export interface TiktokSeedingSettings {
   accountsPerKeyword: number
   /** Nguồn "tìm video": lượt xem tối thiểu. */
   minViews: number
+  /** Lấy chủ các video đã comment đẩy vào Nhóm data (mục 2.7). */
+  collect: TiktokCollectSettings
 }
 
 export const TIKTOK_MAX_VIDEO_AGE_DAYS = 365
@@ -257,7 +240,8 @@ export function normalizeTiktokSeedingSettings(raw: unknown): TiktokSeedingSetti
     maxVideoAgeDays: boundedInteger(value.maxVideoAgeDays, 0, TIKTOK_MAX_VIDEO_AGE_DAYS, defaultTiktokMaxVideoAgeDays(source)),
     skipPinned: value.skipPinned !== false,
     accountsPerKeyword: boundedInteger(value.accountsPerKeyword, 1, TIKTOK_MAX_ACCOUNTS_PER_KEYWORD, 5),
-    minViews: boundedInteger(value.minViews, 0, 1_000_000_000_000, 0)
+    minViews: boundedInteger(value.minViews, 0, 1_000_000_000_000, 0),
+    collect: normalizeTiktokCollectSettings(value.collect)
   }
 }
 

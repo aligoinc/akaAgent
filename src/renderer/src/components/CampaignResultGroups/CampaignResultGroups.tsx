@@ -61,7 +61,8 @@ const CREATE_TYPE_LABELS: Record<CampaignResultGroupType, string> = {
   facebook_group: 'Group Facebook',
   facebook_page: 'Page Facebook',
   facebook_post_url: 'Link bài viết Facebook',
-  facebook_page_inbox_customer: 'Khách inbox Page'
+  facebook_page_inbox_customer: 'Khách inbox Page',
+  tiktok_person: 'Tài khoản TikTok'
 }
 
 export const openAutomationFromCampaigns = () => { useAutomationNavStore.getState().open('campaigns') }

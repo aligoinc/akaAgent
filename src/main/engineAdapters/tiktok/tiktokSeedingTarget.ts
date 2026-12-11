@@ -11,10 +11,11 @@
  * Không phụ thuộc Electron: bài kiểm chạy hàm này với block giả (scripts/tiktok/runner-smoke.cjs).
  */
 import {
-  TIKTOK_COMMENT_ACTION_CODE, normalizeTiktokCommentText, normalizeTiktokKeyword, normalizeTiktokUsername, tiktokIdUnixSeconds,
+  TIKTOK_COMMENT_ACTION_CODE, TIKTOK_LIKE_ACTION_CODE, normalizeTiktokCommentText, normalizeTiktokKeyword, normalizeTiktokUsername, tiktokIdUnixSeconds,
   type TiktokSeedingSettings
 } from '../../../shared/tiktok'
 import { monotonicNow } from '../../../shared/monotonicNow'
+import { tiktokBioLinks, type TiktokOwnerRecord } from '../../../shared/tiktokCollect'
 import type { RawOutcome, ReportSuccess, WorkflowMilestone, WorkflowStop, WorkflowTargetApi, WorkflowTargetEnd } from '../../../../packages/campaign-engine/src/index'
 import type { WebBlockRun } from '../web/webScanTarget'
 
@@ -24,11 +25,13 @@ export const TIKTOK_BLOCKS = {
   searchAccounts: '[engine] tiktok_search_accounts',
   video: '[engine] tiktok_open_video',
   type: '[engine] tiktok_comment_type',
-  submit: '[engine] tiktok_comment_submit'
+  submit: '[engine] tiktok_comment_submit',
+  like: '[engine] tiktok_like_video'
 } as const
 export const TIKTOK_BLOCK_NAMES: readonly string[] = Object.values(TIKTOK_BLOCKS)
 
 export const TIKTOK_COMMENT_ACTION_NAME = 'Comment TikTok'
+export const TIKTOK_LIKE_ACTION_NAME = 'Thả tim TikTok'
 
 /** Mã lỗi V758 (TT01–TT11) + mã dùng chung. */
 export const TIKTOK_ERRORS = {
@@ -42,6 +45,10 @@ export const TIKTOK_ERRORS = {
   rejected: 'err_tiktok_comment_rejected',
   pageError: 'err_tiktok_page_error',
   noVideo: 'err_tiktok_no_video',
+  /** TT12: TikTok từ chối thả tim / không thấy nút thả tim (chỉ dòng thả tim, comment chạy tiếp). */
+  likeFailed: 'err_tiktok_like_failed',
+  /** TT13: đã bấm thả tim mà không thấy TikTok trả lời. */
+  likeUnknown: 'err_tiktok_like_unknown',
   /** FB53 (V640): AI lọc nội dung lỗi cả mô hình chính lẫn dự phòng; tạm dừng chiến dịch, data về hàng đợi. */
   aiUnavailable: 'err_fb_ai_filter_unavailable',
   network: 'err_network_offline',
@@ -78,6 +85,10 @@ export interface TiktokSeedingTargetDeps {
   commentMaxChars: number
   /** Nghỉ giữa hai comment trong cùng data (giây). */
   sleepSeconds: number
+  /** "Thả tim video khi comment" (extraSettings.enablePostLike): thả tim video vừa comment thành công. */
+  enablePostLike?: boolean
+  /** "Lấy data đẩy vào Nhóm data" bật: nhận chủ các video đã comment của data này (gọi một lần ở cuối data, lỗi chỉ ghi cảnh báo). */
+  pushOwners?(owners: readonly TiktokOwnerRecord[]): Promise<void>
   runBlock(name: string, input: Record<string, unknown>): Promise<WebBlockRun>
   /** Trong các mã video: video tài khoản của lượt đã comment trong chiến dịch (sổ V758). */
   loadCommented(videoIds: readonly string[]): Promise<ReadonlySet<string>>
@@ -171,10 +182,18 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
   let lastCommentAt: number | null = null
   /** Số video liền nhau không tải được trang (block đã mở lại một lần); tới 2 thì coi là trang TikTok lỗi (TT10). */
   let videoLoadFailures = 0
+  /** Chủ các video đã comment (đẩy Nhóm data ở cuối data). */
+  const owners: TiktokOwnerRecord[] = []
+  // Thả tim: thao tác không bắt buộc của claim (hết lượt / bị khoá thì DB vẫn giao data, chỉ không thả tim).
+  const likeGate = api.actions[TIKTOK_LIKE_ACTION_CODE]
+  let likesLeft = deps.enablePostLike === true && likeGate?.decision === 'allow'
+    ? Math.min(finite(likeGate.remainingDaily), finite(likeGate.remainingWindow)) : 0
 
   const commentStep = (videoId: string): WorkflowMilestone =>
     ({ key: `comment:${videoId}`, actionCode: TIKTOK_COMMENT_ACTION_CODE, actionName: TIKTOK_COMMENT_ACTION_NAME, quietOk: true })
   const endStep = (key: string): WorkflowMilestone => ({ key, actionCode: TIKTOK_COMMENT_ACTION_CODE, actionName: TIKTOK_COMMENT_ACTION_NAME })
+  const likeStep = (videoId: string): WorkflowMilestone =>
+    ({ key: `like:${videoId}`, actionCode: TIKTOK_LIKE_ACTION_CODE, actionName: TIKTOK_LIKE_ACTION_NAME, quietOk: true })
 
   const interrupted = (): boolean => api.signal.aborted || api.shouldStop()
 
@@ -228,6 +247,7 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
 
   const label = str(api.target.name) || str(api.target.uid)
   const finishLog = async (): Promise<void> => {
+    if (owners.length > 0 && deps.pushOwners) await deps.pushOwners(owners.splice(0)).catch(() => undefined)
     const summary = settings.source === 'keyword_accounts'
       ? `${label}: xét ${accountsExamined} tài khoản, ${examined} video, comment ${commented}`
       : `${label}: xét ${examined} video, comment ${commented}`
@@ -235,10 +255,61 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
   }
 
   /**
+   * Thả tim video đang mở, ngay sau khi comment thành công (mỗi lần thả tim một dòng Lịch sử hành động "Thả tim TikTok"). Lỗi thả tim không
+   * dừng data (chính sách TT12 / TT13 cho chạy tiếp), trừ captcha (TT01) và lượt bị dừng. true = dừng cả data.
+   */
+  const likeVideo = async (candidate: Candidate): Promise<boolean> => {
+    const step = likeStep(candidate.id)
+    const begin = await api.beginMilestone(step)
+    if (begin !== 'ok') {
+      if ('stop' in begin) throw new LeaseStop(begin)
+      // DB không cho ghi dấu thả tim (hết lượt / bị khoá giữa chừng): bỏ thả tim, comment chạy tiếp.
+      likesLeft = 0
+      return false
+    }
+    lastBlock = TIKTOK_BLOCKS.like
+    const result = await deps.runBlock(TIKTOK_BLOCKS.like, { resultWaitMs: 10_000 })
+    const who = `@${candidate.username}`
+    let res: ReportSuccess
+    if (!result.ok) {
+      res = await report(step, await failure(new Stop(api.signal.aborted ? 'err_engine_interrupted_while_sending' : TIKTOK_ERRORS.likeUnknown,
+        result.error, 'in_flight', TIKTOK_BLOCKS.like, 'tiktok:like_failed')))
+      return res.target.done
+    }
+    const out = obj(result.output)
+    if (out.liked === true) {
+      const line = `👍 Đã thả tim video của ${who}`
+      api.progress(line, 'success')
+      res = await report(step, { ok: true, customerLog: line, data: { tiktok: { videoId: candidate.id, url: candidate.url, owner: candidate.username,
+        alreadyLiked: out.already === true } } })
+      return res.target.done
+    }
+    if (out.challenge === true) {
+      await report(step, await failure(new Stop(TIKTOK_ERRORS.challenge, 'TikTok bắt giải captcha sau khi bấm thả tim', 'in_flight', TIKTOK_BLOCKS.like,
+        'tiktok:challenge')))
+      return true
+    }
+    if (out.notClicked === true) {
+      res = await report(step, await failure(new Stop(TIKTOK_ERRORS.likeFailed, `Không bấm được nút thả tim (${str(out.reason) || 'không thấy nút'})`,
+        'before_send', TIKTOK_BLOCKS.like, 'tiktok:like_not_clicked')))
+      return res.target.done
+    }
+    if (out.rejected === true) {
+      res = await report(step, await failure(new Stop(TIKTOK_ERRORS.likeFailed, `TikTok trả lỗi ${str(out.statusCode)}${out.statusMsg ? `: ${str(out.statusMsg)}` : ''}`,
+        'before_send', TIKTOK_BLOCKS.like, `tiktok:like_rejected:${str(out.statusCode)}`)))
+      return res.target.done
+    }
+    res = await report(step, await failure(new Stop(TIKTOK_ERRORS.likeUnknown, 'Không thấy TikTok trả lời sau khi bấm thả tim', 'in_flight',
+      TIKTOK_BLOCKS.like, 'tiktok:like_timeout')))
+    return res.target.done
+  }
+
+  /**
    * Lọc rồi comment các video của một danh sách (lưới trang tài khoản hoặc thẻ tìm kiếm), dừng khi đủ `target` comment. true = dừng cả data
    * (lượt bị dừng, lõi báo data đã xong, lỗi sau cú bấm Đăng); lỗi trên trang trước khi gửi thì ném Stop như cũ.
    */
-  const commentVideos = async (candidates: Candidate[], target: number, profileGrid: boolean): Promise<boolean> => {
+  const commentVideos = async (candidates: Candidate[], target: number, profileGrid: boolean,
+    profileOwner: Record<string, unknown> = {}): Promise<boolean> => {
     // 2. Lọc nhanh trên danh sách (không mở trang)
     let commentedBefore: ReadonlySet<string>
     try {
@@ -379,10 +450,29 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
         api.progress(line, 'success')
         // Anh chốt 11/12: dòng tiến trình kèm link video.
         if (candidate.url) api.progress(`🔗 ${candidate.url}`, 'info')
+        // Chủ video (mục 2.7): trang video có giới thiệu / người theo dõi / số video; trang tài khoản (nguồn theo tài khoản) có thêm link
+        // giới thiệu. Ghi vào dòng Lịch sử hành động (tab "Data tìm được") và đẩy Nhóm data ở cuối data.
+        const ownerName = str(author.uniqueId).replace(/^@+/, '').toLowerCase() || candidate.username.toLowerCase()
+        const bio = str(author.signature) || str(profileOwner.signature)
+        const count = (value: unknown): number | null => value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
+          ? null : Number(value)
+        const owner: TiktokOwnerRecord = {
+          username: ownerName, nickname: str(author.nickname) || str(profileOwner.nickname), bio,
+          bioLink: tiktokBioLinks(str(author.bioLink) || str(profileOwner.bioLink), bio),
+          followers: count(author.followerCount ?? profileOwner.followerCount), videoCount: count(author.videoCount ?? profileOwner.videoCount),
+          videoUrl: candidate.url, caption, commentText: text
+        }
+        owners.push(owner)
         const res = await report(step, { ok: true, customerLog: line, data: { tiktok: {
           videoId: candidate.id, url: candidate.url, owner: candidate.username, ownerName: authorName, cid: cid || null,
-          commentStatus: Number.isFinite(commentStatus) ? commentStatus : null, text } } })
+          commentStatus: Number.isFinite(commentStatus) ? commentStatus : null, text, caption: caption.slice(0, 1000),
+          author: { username: owner.username, nickname: owner.nickname, bio: owner.bio, bioLink: owner.bioLink, followers: owner.followers,
+            videoCount: owner.videoCount } } } })
         if (res.target.done) return true
+        if (likesLeft > 0 && video.digged !== true && !interrupted()) {
+          likesLeft -= 1
+          if (await likeVideo(candidate)) return true
+        }
         continue
       }
       if (sent.rejected === true) {
@@ -465,7 +555,7 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
           continue
         }
         const attemptedBefore = attempted
-        if (await commentVideos(candidates, Math.min(perTarget, want - commented), true)) {
+        if (await commentVideos(candidates, Math.min(perTarget, want - commented), true, obj(profile.owner))) {
           // Dừng giữa tài khoản: đã comment / thử comment video của tài khoản này thì vẫn ghi đã xét (không xét lại ở lượt sau).
           if (attempted > attemptedBefore && !api.signal.aborted) await deps.markSeenAccount(username).catch(() => undefined)
           break
@@ -482,7 +572,7 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
       if (notReady) throw notReady
       const candidates = readCandidates(out.videos)
       if (candidates.length === 0) throw new Stop(TIKTOK_ERRORS.noVideo, `${parsed.username} chưa có video`, 'before_send', null, 'tiktok:no_video')
-      await commentVideos(candidates, want, true)
+      await commentVideos(candidates, want, true, obj(out.owner))
     }
 
     await finishLog()

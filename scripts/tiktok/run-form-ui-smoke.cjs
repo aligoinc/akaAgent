@@ -94,7 +94,10 @@ async function main() {
     let created = (await calls('createCampaign'))[0][0]
     assert.equal(created.actionId, 'tiktok_comment_seeding')
     assert.equal(created.accountId, 31)
-    assert.deepEqual(created.extraSettings.tiktokSeeding, { source: 'accounts', maxVideoAgeDays: 7, skipPinned: true, accountsPerKeyword: 5, minViews: 0 })
+    assert.deepEqual(created.extraSettings.tiktokSeeding, { source: 'accounts', maxVideoAgeDays: 7, skipPinned: true, accountsPerKeyword: 5, minViews: 0,
+      collect: { enabled: false, groups: {}, fields: ['nickname', 'username', 'profileUrl', 'bio', 'followers', 'videoUrl'],
+      infoMap: { info1: 'username', info2: 'profileUrl', info3: 'followers', info4: 'videoUrl', info5: '' } } })
+    assert.notEqual(created.extraSettings.enablePostLike, true)
     assert.equal(created.extraSettings.commentContent, 'Nhìn ngon quá|Quán xinh ghê')
     assert.equal(Number(created.extraSettings.postsPerTarget), 3)
     assert.equal(Number(created.extraSettings.actionLimits.sleepBetweenActions), 30)
@@ -147,7 +150,9 @@ async function main() {
     await save()
     assert.deepEqual(await alerts(), [])
     created = (await calls('createCampaign'))[0][0]
-    assert.deepEqual(created.extraSettings.tiktokSeeding, { source: 'keyword_accounts', maxVideoAgeDays: 7, skipPinned: true, accountsPerKeyword: 4, minViews: 0 })
+    assert.deepEqual(created.extraSettings.tiktokSeeding, { source: 'keyword_accounts', maxVideoAgeDays: 7, skipPinned: true, accountsPerKeyword: 4, minViews: 0,
+      collect: { enabled: false, groups: {}, fields: ['nickname', 'username', 'profileUrl', 'bio', 'followers', 'videoUrl'],
+      infoMap: { info1: 'username', info2: 'profileUrl', info3: 'followers', info4: 'videoUrl', info5: '' } } })
     assert.equal(Number(created.extraSettings.postsPerTarget), 2)
     assert.deepEqual((await rowsSaved()).map(r => r.uid), ['quán ăn quận 7', 'trà sữa'])
     assert.deepEqual(await errors(), [])
@@ -182,7 +187,7 @@ async function main() {
     assert.equal(created.extraSettings.postContentAI, 'Video giới thiệu quán cà phê')
     pass('lọc caption bằng từ khoá + AI: lưu isFindPostByKeywords / postKeywords / isFindPostByContentAI / postContentAI')
 
-    // 6. Chọn mẫu: chỉ mẫu có kênh Comment TikTok, áp vào ô nội dung comment; không có "Nội dung nâng cao".
+    // 6. Chọn mẫu: chỉ mẫu có kênh Comment TikTok, áp vào ô nội dung comment.
     await open('tiktok_comment_seeding')
     await page.getByRole('button', { name: 'Chọn mẫu', exact: true }).first().click()
     await page.getByText('Mẫu comment TikTok').first().waitFor()
@@ -192,9 +197,8 @@ async function main() {
     const applyButton = page.getByRole('button', { name: /^(Dùng mẫu|Áp dụng|Chọn mẫu này)/ }).last()
     if (await applyButton.count()) await applyButton.click()
     await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(t => t.value.includes('Nhìn ngon quá')), null, { timeout: 8000 })
-    assert.equal(await page.getByText('Nội dung nâng cao').count(), 0)
     assert.deepEqual(await errors(), [])
-    pass('chọn mẫu: chỉ mẫu kênh Comment TikTok, nội dung vào ô comment, không có chế độ nâng cao')
+    pass('chọn mẫu: chỉ mẫu kênh Comment TikTok, nội dung vào ô comment')
 
     // 7. Sửa chiến dịch nguồn từ khoá: hiện lại cài đặt, danh sách khoá (không sửa danh sách đã lưu), lưu giữ tiktokSeeding.
     await open('tiktok_comment_seeding', 'edit', { tiktokSeeding: { source: 'keyword_videos', maxVideoAgeDays: 14, skipPinned: true, minViews: 500 },
@@ -227,6 +231,64 @@ async function main() {
     assert.deepEqual(made, [31, 32])
     assert.deepEqual(await errors(), [])
     pass('hai tài khoản TikTok: mỗi tài khoản một chiến dịch')
+
+    // 9. Cài đặt thêm: "Thả tim video khi comment" lưu enablePostLike.
+    await open('tiktok_comment_seeding')
+    await page.getByPlaceholder('Nhập tên chiến dịch...').fill('Thả tim')
+    await targets().fill('@shop.abc')
+    await comment().fill('Hay quá')
+    await page.getByRole('checkbox', { name: 'Thả tim video khi comment' }).check()
+    await save()
+    assert.deepEqual(await alerts(), [])
+    created = (await calls('createCampaign'))[0][0]
+    assert.equal(created.extraSettings.enablePostLike, true)
+    assert.deepEqual(await errors(), [])
+    pass('cài đặt thêm: thả tim video khi comment')
+
+    // 10. Lấy data đẩy vào Nhóm data: bật mà chưa chọn nhóm thì chặn lưu; tạo nhóm mới ngay trong ô, chỉnh Info, lưu đủ cài đặt.
+    await open('tiktok_comment_seeding')
+    await page.getByPlaceholder('Nhập tên chiến dịch...').fill('Lấy data')
+    await targets().fill('@shop.abc')
+    await comment().fill('Hay quá')
+    await page.getByRole('checkbox', { name: 'Đẩy chủ các video đã comment vào Nhóm data' }).check()
+    await page.getByRole('button', { name: 'Lưu chiến dịch', exact: true }).click()
+    await page.waitForFunction(() => window.tiktokSmoke.state.alerts.length > 0, null, { timeout: 20000 })
+    assert.deepEqual(await alerts(), [{ message: 'Chọn ít nhất một Nhóm data để đẩy data', type: 'error' }])
+    assert.equal((await calls('createCampaign')).length, 0)
+    await page.evaluate(() => { window.tiktokSmoke.state.alerts = [] })
+    const accountRow = page.locator('[data-tiktok-collect="account"]')
+    await accountRow.getByRole('button', { name: 'Tạo nhóm mới', exact: true }).click()
+    await page.getByRole('button', { name: 'Tạo và chọn nhóm', exact: true }).click()
+    await accountRow.getByText(/^Nhóm "Tài khoản TikTok đã comment/).waitFor()
+    await page.getByRole('checkbox', { name: 'Số video', exact: true }).check()
+    await page.getByLabel('Info5').selectOption({ label: 'Giới thiệu' })
+    if (shots) {
+      await accountRow.scrollIntoViewIfNeeded()
+      await page.locator('[data-tiktok-collect="account"]').evaluate(el => el.closest('.stepper-section')?.scrollIntoView({ block: 'start' }))
+    }
+    await shot('collect')
+    await page.evaluate(() => { window.tiktokSmoke.state.alerts = [] })
+    await save()
+    assert.deepEqual(await alerts(), [])
+    created = (await calls('createCampaign'))[0][0]
+    const collect = created.extraSettings.tiktokSeeding.collect
+    assert.equal(collect.enabled, true)
+    assert.equal(collect.groups.account.groupId, 88)
+    assert.ok(collect.groups.account.groupName.startsWith('Tài khoản TikTok đã comment'), collect.groups.account.groupName)
+    assert.deepEqual(collect.fields, ['nickname', 'username', 'profileUrl', 'bio', 'followers', 'videoCount', 'videoUrl'])
+    assert.equal(collect.infoMap.info5, 'bio')
+    const typed = (await calls('createDataGroup'))[0][0]
+    assert.equal(typed.dataTypeCategoryItemId, 101)
+    assert.deepEqual(await errors(), [])
+    pass('lấy data: chặn lưu khi chưa chọn nhóm, tạo nhóm "TikTok · Tài khoản" ngay trong ô, lưu trường + Info')
+
+    // 11. Nội dung nâng cao cho TikTok: mỗi mục là một comment, không có ô media.
+    await open('tiktok_comment_seeding')
+    await page.getByRole('group', { name: 'Chế độ nội dung' }).getByRole('button', { name: 'Nâng cao', exact: true }).click()
+    await page.getByText('Thêm các biến thể nội dung comment riêng trong modal.').waitFor()
+    assert.equal(await page.getByText(/media/i).count(), 0)
+    assert.deepEqual(await errors(), [])
+    pass('nội dung nâng cao: bật được cho TikTok, không nhắc media')
 
     console.log(`\n${cases} ca đạt`)
   } catch (error) {

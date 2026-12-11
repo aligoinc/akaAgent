@@ -67,7 +67,7 @@ async function scrollToBottom() {
 // Chỗ tìm phần tử (auto_elements, sửa ở màn Element khi TikTok đổi giao diện): đọc một lần mỗi block rồi đưa vào script trang.
 async function tiktokSelectors() {
   const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
-    'tiktok_search_video_item', 'tiktok_search_user_results'];
+    'tiktok_search_video_item', 'tiktok_search_user_results', 'tiktok_like_icon'];
   const out = {};
   for (const name of names) out[name] = await helpers.element(name);
   return out;

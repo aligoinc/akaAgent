@@ -15,6 +15,7 @@ if (!user.uniqueId) return { state: 'not_found', self };
 const owner = {
   uniqueId: String(user.uniqueId), nickname: norm(user.nickname), signature: String(user.signature || '').slice(0, 1000),
   followerCount: Number(stats.followerCount) || 0, videoCount: Number(stats.videoCount) || 0,
+  bioLink: String((user.bioLink && user.bioLink.link) || '').slice(0, 500),
   privateAccount: user.privateAccount === true, secUid: String(user.secUid || '')
 };
 if (want && owner.uniqueId.toLowerCase() !== want) return { pending: true, self, owner };

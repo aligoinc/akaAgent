@@ -5,6 +5,7 @@
 //   node scripts/tiktok/live-blocks-cdp.cjs --cdp http://127.0.0.1:9342 profile <username>
 //   node scripts/tiktok/live-blocks-cdp.cjs --cdp ... search <từ khoá>
 //   node scripts/tiktok/live-blocks-cdp.cjs --cdp ... accounts <từ khoá>   (tìm tài khoản)
+//   node scripts/tiktok/live-blocks-cdp.cjs --cdp ... like <link video>    (THẢ TIM thật)
 //   node scripts/tiktok/live-blocks-cdp.cjs --cdp ... video <link video>
 //   node scripts/tiktok/live-blocks-cdp.cjs --cdp ... comment <link video> <nội dung>   (ĐĂNG comment thật)
 'use strict'
@@ -55,6 +56,11 @@ const short = out => JSON.stringify(out, (k, v) => (typeof v === 'string' && v.l
   else if (cmd === 'search') r = await runBlock(pw, block('search_videos'), { keyword: rest.join(' '), want: Number(process.env.TT_WANT || 12), maxScrolls: 3 })
   else if (cmd === 'accounts') r = await runBlock(pw, block('search_accounts'), { keyword: rest.join(' '), want: 25, maxScrolls: 3 })
   else if (cmd === 'video') r = await runBlock(pw, block('open_video'), { url: rest[0], videoId: (rest[0].match(/\/(\d+)/) || [])[1] })
+  else if (cmd === 'like') {
+    const opened = await runBlock(pw, block('open_video'), { url: rest[0], videoId: (rest[0].match(/\/(\d+)/) || [])[1] })
+    console.log('open', short(opened))
+    r = await runBlock(pw, block('like_video'), {})
+  }
   else if (cmd === 'type') {
     const opened = await runBlock(pw, block('open_video'), { url: rest[0], videoId: (rest[0].match(/\/(\d+)/) || [])[1] })
     console.log('open', short(opened))
@@ -66,7 +72,7 @@ const short = out => JSON.stringify(out, (k, v) => (typeof v === 'string' && v.l
     console.log('type', short(typed))
     if (typed.out.ready !== true) { await browser.close(); return }
     r = await runBlock(pw, block('comment_submit'), { resultWaitMs: 20000 })
-  } else throw new Error('lệnh: profile | search | accounts | video | type | comment')
+  } else throw new Error('lệnh: profile | search | accounts | video | like | type | comment')
   console.log(cmd, short(r))
   await browser.close()
 })().catch(error => { console.error('ERR', error.stack || error.message); process.exit(1) })
