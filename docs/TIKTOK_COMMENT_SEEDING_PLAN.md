@@ -399,7 +399,7 @@ Nhánh `claude/tiktok-comment-seeding` (worktree `.claude/worktrees/tiktok-seedi
 
 Phần comment bị ẩn (`comment.status` 2) để xử lý sau cùng. Đã code, chưa commit, chưa apply V758:
 
-- [tiktokSeedingTarget.ts](../src/main/engineAdapters/tiktok/tiktokSeedingTarget.ts): một data (một tài khoản TikTok / một từ khoá). Đọc lưới video (trang tài khoản) hoặc kết quả tìm kiếm; bỏ video đã comment trong chiến dịch (sổ V758), video ghim, quá ngày (theo mã video, rồi theo `createTime` của trang video), ít lượt xem, video quảng cáo, caption không khớp từ khoá / AI; gõ comment, ghi dấu "sắp gửi" + ghi sổ video rồi mới bấm Đăng. Số comment mỗi data = min("Số video cần comment", lượt còn lại trong ngày / khung giờ do claim trả). Mỗi comment một mốc (`quietOk`, dòng tiến trình "💬 Đã comment vào video của @…: "…"" do bộ chạy in, câu chờ duyệt). Nghỉ giữa hai comment cùng data = nghỉ giữa hai data (`sleepBetweenActions`, tối thiểu 30 giây, `TIKTOK_MIN_SLEEP_SECONDS`, số chờ duyệt).
+- [tiktokSeedingTarget.ts](../src/main/engineAdapters/tiktok/tiktokSeedingTarget.ts): một data (một tài khoản TikTok / một từ khoá). Đọc lưới video (trang tài khoản) hoặc kết quả tìm kiếm; bỏ video đã comment trong chiến dịch (sổ V758), video ghim, quá ngày (theo mã video, rồi theo `createTime` của trang video), ít lượt xem, video quảng cáo, caption không khớp từ khoá / AI; gõ comment, ghi dấu "sắp gửi" + ghi sổ video rồi mới bấm Đăng. Số comment mỗi data = min("Số video cần comment", lượt còn lại trong ngày / khung giờ do claim trả). Mỗi comment một mốc (`quietOk`, dòng tiến trình "💬 Đã comment vào video của @…: "…"" do bộ chạy in, kèm dòng "🔗 <link video>"). Nghỉ giữa hai comment cùng data = nghỉ giữa hai data (`sleepBetweenActions`, tối thiểu 30 giây, `TIKTOK_MIN_SLEEP_SECONDS`, anh chốt 11/12).
 - Mã lỗi: trang captcha TT01, chưa đăng nhập TT02, TikTok trả lỗi "quá nhanh" TT03 / "bị hạn chế" TT06 / lỗi khác TT09 (đều chưa gửi), tài khoản trong data không còn / riêng tư TT05, ô bình luận / nút Đăng không dùng được TT07, đã bấm Đăng mà không rõ kết quả TT08 (không comment lại vì video đã vào sổ), trang tài khoản / tìm kiếm lỗi hoặc hai video liền nhau không tải được TT10, không còn video phù hợp TT11, AI lọc caption lỗi cả mô hình chính lẫn dự phòng FB53 (dùng chung với Comment seeding Facebook), lỗi mạng NET01. Một video tắt bình luận / không tải được thì bỏ video đó, xét video kế.
 - AI lọc caption dùng chung lời dặn + mô hình của bộ lọc bài Facebook (`fb_prepare_seeding_iterations_ai_filter_v2` thử 3 lần, `fb_ai_content_filter_fallback` thử 2 lần). Nội dung comment qua `prepareFacebookCampaignContent` (xoay vòng theo lease, spin, biến, AI viết lại `fb_comment_at_position_rewrite`, `#{FULL_NAME}` = tên chủ video).
 - [desktopTiktokRunner.ts](../src/main/engineAdapters/tiktok/desktopTiktokRunner.ts) + `DesktopEngineRunner.runTiktok` (dùng chung phần chạy lượt với Website, `runSessionUnit`) + bộ lập lịch (`createTiktokEngineHost`, `openTiktokEngineUnit`, `runTiktokEngineTarget`, `checkTiktokCaption`, `logTiktokSearch`); tài khoản TikTok không có bộ cũ nên engine không nhận thì bộ lập lịch bỏ qua. Tab "Log tìm video" (cùng tab Log tìm bài, `extract_post_data` + tổng kết).
@@ -408,6 +408,27 @@ Phần comment bị ẩn (`comment.status` 2) để xử lý sau cùng. Đã cod
 - Mẫu nội dung kênh `tiktok_comment` (11/12, anh: "Làm vậy đi"): `ContentTemplateChannelName` thêm `tiktok_comment`, repository nhận kênh này (0 ảnh) và bỏ qua kênh đang tắt mà DB chưa có loại nội dung (DB chưa có V758 p3 thì lưu mẫu không lỗi); màn Mẫu nội dung chỉ hiện "Comment TikTok" khi tổ chức bật TikTok và DB có loại `tiktok_comment`, xem trước dạng comment dưới video; form TikTok chọn / lưu mẫu theo kênh `tiktok_comment`. Form TikTok không có chế độ nội dung nâng cao (bộ chạy chỉ đọc `commentContent`). Nhãn giới hạn "Comment TikTok" / "Thả tim TikTok", đơn vị "comment" / "tim" (trước hiện mã thô `tiktok_comment`).
 - Kiểm form: `node scripts/tiktok/run-form-ui-smoke.cjs` (8 ca, form thật trên Electron ẩn, IPC giả, chặn mạng; `TIKTOK_FORM_SHOTS=<thư mục>` để chụp, `TIKTOK_FORM_EXPLORE=1` in nội dung form): nút TikTok, tạo theo tài khoản (chuẩn hoá `@username`, bỏ trùng, báo dòng sai), theo từ khoá (30 ngày, lượt xem tối thiểu), comment quá dài hỏi một lần, lọc caption từ khoá + AI, chọn mẫu chỉ kênh TikTok, sửa chiến dịch giữ `tiktokSeeding`, hai tài khoản ra hai chiến dịch.
 - Chưa làm: chạy trọn đường trong app (cần V758 trên DB), "Lặp lại sau khi chạy xong" (sửa `campaignRepeat.ts` ở WebApp trước), nội dung nâng cao cho TikTok, comment bị ẩn.
+
+### 5.3 Câu cho khách anh duyệt (11/12/2026, anh: "Duyệt câu ngay", chốt qua hộp chọn)
+
+| Mã | Câu (tiến trình / Lịch sử hành động; ghi chú chiến dịch thêm câu hướng dẫn nếu có) |
+|---|---|
+| TT01 | "TikTok yêu cầu giải captcha để xác minh tài khoản" + "Mở trình duyệt của tài khoản, giải captcha trên TikTok rồi bấm Kiểm tra đăng nhập" (anh hỏi "sao ko nói liên quan tới captcha cho khách hiểu?") |
+| TT02 | "Tài khoản TikTok đã bị đăng xuất" + "Mở trình duyệt của tài khoản và đăng nhập lại TikTok" |
+| TT03 | "TikTok báo tài khoản bình luận quá nhanh" |
+| TT05 | "Tài khoản TikTok không tồn tại hoặc đang để riêng tư" (anh tự viết) |
+| TT06 | "TikTok đang hạn chế tài khoản bình luận" |
+| TT07 | "Không thấy ô bình luận dưới video" |
+| TT08 | "Chưa xác nhận được comment đã lên video này, không comment lại để tránh trùng" (cùng giọng FB56 / V737) |
+| TT09 | "TikTok từ chối comment này" |
+| TT10 | "TikTok không tải được trang" |
+| TT11 | "Không có video mới phù hợp để comment" |
+
+- Tài khoản checkpoint: giữ như Facebook, "Tài khoản đang bị TikTok yêu cầu xác minh (checkpoint)".
+- Dòng tiến trình mỗi comment: "💬 Đã comment vào video của @<tài khoản>: "<nội dung rút gọn>"" rồi dòng "🔗 <link video>".
+- Lý do trong tab "Log tìm video": giữ danh sách ở mục 5.2, chỉ đổi "TikTok đòi xác minh sau khi bấm Đăng" thành "TikTok bắt giải captcha sau khi bấm Đăng"; dòng tổng kết "<tài khoản / từ khoá>: xét N video, comment M".
+- Mẫu nội dung: "Nội dung comment TikTok, chỉ gửi chữ trên một dòng.", "Comment TikTok chỉ gửi chữ nên không đính kèm ảnh.", "Video mẫu".
+- Hai con số: nghỉ tối thiểu 30 giây giữa hai comment; `tiktok.comment_max_chars` = 2.200 (trần TikTok web, đổi bằng setting không cần migration).
 
 ## 6. Rủi ro
 

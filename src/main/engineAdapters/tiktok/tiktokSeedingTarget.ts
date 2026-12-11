@@ -378,6 +378,8 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
         const line = `💬 Đã comment vào video của @${candidate.username}: "${shortText(text)}"`
         log.push({ index: log.length + 1, ...logBase, status: 'success', reason: 'Đã comment' })
         api.progress(line, 'success')
+        // Anh chốt 11/12: dòng tiến trình kèm link video.
+        if (candidate.url) api.progress(`🔗 ${candidate.url}`, 'info')
         const res = await report(step, { ok: true, customerLog: line, data: { tiktok: {
           videoId: candidate.id, url: candidate.url, owner: candidate.username, ownerName: authorName, cid: cid || null,
           commentStatus: Number.isFinite(commentStatus) ? commentStatus : null, text } } })
@@ -394,8 +396,8 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
         continue
       }
       if (sent.challenge === true) {
-        log.push({ index: log.length + 1, ...logBase, status: 'failed', reason: 'TikTok đòi xác minh sau khi bấm Đăng' })
-        await report(step, await failure(new Stop(TIKTOK_ERRORS.challenge, 'TikTok đòi xác minh sau khi bấm Đăng', 'in_flight', TIKTOK_BLOCKS.submit,
+        log.push({ index: log.length + 1, ...logBase, status: 'failed', reason: 'TikTok bắt giải captcha sau khi bấm Đăng' })
+        await report(step, await failure(new Stop(TIKTOK_ERRORS.challenge, 'TikTok bắt giải captcha sau khi bấm Đăng', 'in_flight', TIKTOK_BLOCKS.submit,
           'tiktok:challenge')))
         break
       }

@@ -142,7 +142,8 @@ async function main() {
     ok('1 không mở video thứ 3', !s.calls.includes(`block:open_video:${fresh3}`), s.calls)
     ok('1 thứ tự dấu → sổ → bấm Đăng', order(s.calls, `begin:comment:${fresh1}`, `ledger:mark:${fresh1}`, 'block:comment_submit', `report:comment:${fresh1}`), s.calls)
     ok('1 gõ trước khi ghi dấu', order(s.calls, 'block:comment_type', `begin:comment:${fresh1}`), s.calls)
-    ok('1 dòng tiến trình', s.progress.length === 2 && s.progress[0].text.startsWith('💬 Đã comment vào video của @shop.abc'), s.progress)
+    ok('1 dòng tiến trình kèm link video', s.progress.length === 4 && s.progress[0].text.startsWith('💬 Đã comment vào video của @shop.abc')
+      && s.progress[1].text === `🔗 https://www.tiktok.com/@shop.abc/video/${fresh1}`, s.progress)
     ok('1 log bỏ qua ghim / đã comment / quá ngày', ['Video ghim', 'Đã comment video này trong chiến dịch'].every(reason =>
       s.logs[0].entries.some(e => e.reason === reason)) && s.logs[0].entries.some(e => e.reason.startsWith('Đăng quá 7 ngày')), s.logs[0])
     ok('1 data có cid', s.reports[0].raw.data.tiktok.cid === 'c1' && s.reports[0].raw.data.tiktok.videoId === fresh1, s.reports[0].raw.data)

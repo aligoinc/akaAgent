@@ -160,17 +160,17 @@ const ELEMENTS = [
 ]
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// Mã lỗi + chính sách (cách xử lý anh duyệt 11/12/2026, mục 4.2; câu cho khách là bản nháp, anh duyệt từng câu)
+// Mã lỗi + chính sách (cách xử lý anh duyệt 11/12/2026, mục 4.2; câu cho khách anh duyệt từng câu 11/12/2026, mục 5.3)
 
 const lockComment = [ACTION_CODES.comment]
 const ERRORS = [
-  { code: 'err_tiktok_challenge', public: 'TT01', cls: 'auth', name: 'TikTok yêu cầu xác minh tài khoản',
-    title: 'TikTok yêu cầu xác minh tài khoản', help: 'Mở trình duyệt của tài khoản, xác minh trên TikTok rồi bấm Kiểm tra đăng nhập',
+  { code: 'err_tiktok_challenge', public: 'TT01', cls: 'auth', name: 'TikTok yêu cầu giải captcha',
+    title: 'TikTok yêu cầu giải captcha để xác minh tài khoản', help: 'Mở trình duyệt của tài khoản, giải captcha trên TikTok rồi bấm Kiểm tra đăng nhập',
     policy: { detail_mode: 'suppress', quota_effect: 'no_count', target_streak_effect: 'ignore', target_effect: 'requeue', remaining_steps: 'skip',
       run_effect: 'stop_account', pace_mode: 'none', campaign_effect: 'none', login_effect: 'checkpoint' },
     description: 'Trang xác minh / captcha: tài khoản sang "checkpoint", data về hàng đợi, mọi chiến dịch của tài khoản chờ (như FB04).' },
-  { code: 'err_tiktok_logged_out', public: 'TT02', cls: 'auth', name: 'Tài khoản TikTok chưa đăng nhập',
-    title: 'Tài khoản TikTok chưa đăng nhập', help: 'Mở trình duyệt của tài khoản và đăng nhập TikTok',
+  { code: 'err_tiktok_logged_out', public: 'TT02', cls: 'auth', name: 'Tài khoản TikTok bị đăng xuất',
+    title: 'Tài khoản TikTok đã bị đăng xuất', help: 'Mở trình duyệt của tài khoản và đăng nhập lại TikTok',
     policy: { detail_mode: 'suppress', quota_effect: 'no_count', target_streak_effect: 'ignore', target_effect: 'requeue', remaining_steps: 'skip',
       run_effect: 'stop_account', pace_mode: 'none', campaign_effect: 'none', login_effect: 'logged_out' },
     description: 'Phiên TikTok hết / chưa đăng nhập: hạ tài khoản "chưa đăng nhập", data về hàng đợi (như FB43).' },
@@ -180,7 +180,7 @@ const ERRORS = [
       run_effect: 'end_unit', pace_mode: 'none', campaign_effect: 'none', lock: lockComment, lock_minutes: 1440 },
     description: 'Bình luận quá nhanh / bị chặn comment tạm thời: khoá "Comment TikTok" của tài khoản 24 giờ, data về hàng đợi.' },
   { code: 'err_tiktok_target_not_found', public: 'TT05', cls: 'target_permanent', name: 'Tài khoản / video TikTok không còn',
-    title: 'Tài khoản TikTok không còn hoặc đang để riêng tư', help: null, detailStatus: 'không tồn tại', statusCode: 'campaign_detail_not_found',
+    title: 'Tài khoản TikTok không tồn tại hoặc đang để riêng tư', help: null, detailStatus: 'không tồn tại', statusCode: 'campaign_detail_not_found',
     policy: { detail_mode: 'write', quota_effect: 'no_count', target_streak_effect: 'ignore', target_effect: 'complete', remaining_steps: 'skip',
       run_effect: 'continue', pace_mode: 'none', campaign_effect: 'none' },
     description: 'Tài khoản trong danh sách không còn / riêng tư: data hoàn thành "không tồn tại", không tính lượt.' },
@@ -195,12 +195,12 @@ const ERRORS = [
       remaining_steps: 'skip', run_effect: 'continue', pace_mode: 'full', campaign_effect: 'pause' },
     description: 'Không thấy nút / ô comment / nút Đăng, hoặc gõ không vào: thất bại, 4 lần liền thì tạm dừng chiến dịch (như FB41).' },
   { code: 'err_tiktok_comment_unknown', public: 'TT08', cls: 'unknown_delivery', name: 'Không xác nhận được comment TikTok',
-    title: 'Đã bấm Đăng nhưng không xác nhận được comment; không gửi lại để tránh trùng', help: null, detailStatus: 'thất bại', statusCode: 'campaign_detail_failed',
+    title: 'Chưa xác nhận được comment đã lên video này, không comment lại để tránh trùng', help: null, detailStatus: 'thất bại', statusCode: 'campaign_detail_failed',
     policy: { detail_mode: 'write', quota_effect: 'count_if_committed', target_streak_effect: 'ignore', target_effect: 'complete', remaining_steps: 'skip',
       run_effect: 'continue', pace_mode: 'full', campaign_effect: 'none' },
     description: 'Đã bấm Đăng mà không thấy TikTok trả lời: không rõ đã gửi, không gửi lại (video đã vào sổ trước cú bấm).' },
   { code: 'err_tiktok_comment_rejected', public: 'TT09', cls: 'target_temporary', name: 'TikTok từ chối comment',
-    title: 'TikTok không nhận comment', help: null, detailStatus: 'thất bại', statusCode: 'campaign_detail_failed',
+    title: 'TikTok từ chối comment này', help: null, detailStatus: 'thất bại', statusCode: 'campaign_detail_failed',
     policy: { detail_mode: 'write', quota_effect: 'no_count', target_streak_effect: 'increment', streak_threshold: 4, target_effect: 'complete',
       remaining_steps: 'skip', run_effect: 'continue', pace_mode: 'full', campaign_effect: 'pause' },
     description: 'TikTok trả lỗi cho lệnh đăng comment (không phải bình luận quá nhanh / bị hạn chế): thất bại, 4 lần liền thì tạm dừng chiến dịch.' },
@@ -507,7 +507,7 @@ const policyRows = ERRORS.map(e => {
 
 const P3 = header('p3: dữ liệu TikTok - Comment seeding (setting, loại mẫu nội dung, mã thao tác, loại chiến dịch, block, element, mã lỗi, chính sách)', [
   'Chỉ dữ liệu, không DDL. Loại chiến dịch chèn is_active = false (Desktop đang phát hành coi nền tảng lạ là Facebook); Desktop mới đọc riêng',
-  'loại này khi tổ chức bật tiktok.campaigns. Câu cho khách của TT01–TT11 là bản nháp, anh duyệt từng câu. Gỡ: ' + NAMES.r3 + '.sql.'
+  'loại này khi tổ chức bật tiktok.campaigns. Câu cho khách của TT01–TT11 anh duyệt 11/12/2026. Gỡ: ' + NAMES.r3 + '.sql.'
 ]) + `
 DO $pre$
 BEGIN
@@ -553,7 +553,7 @@ VALUES (${q(block.name)}, ${q(block.description)}, ${q(block.icon)}, 'tiktok', '
 INSERT INTO public.auto_elements (name, xpath, description, category, is_builtin) VALUES
 ${ELEMENTS.map(e => `  (${q(e.name)}, ${q(e.xpath)}, ${q(e.description)}, 'tiktok', true)`).join(',\n')};
 
--- 7. Mã lỗi (câu cho khách: bản nháp).
+-- 7. Mã lỗi (câu cho khách anh duyệt 11/12/2026).
 INSERT INTO public.auto_error (error_type, error_name, error_desc, error_code, noti_running_process, noti_campaign, public_code, customer_title, customer_help,
   detail_status, counts_toward_limit, counts_toward_bad_target, error_class) VALUES
 ${errorRows};
