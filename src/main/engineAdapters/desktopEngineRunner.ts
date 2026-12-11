@@ -25,6 +25,7 @@ import { SqliteEngineJournal } from './desktopEngineJournal'
 import { createDesktopZaloPort } from './desktopZaloPort'
 import { facebookEngineSupport, facebookUnitConfig, type DesktopFacebookHost, type FacebookUnitSession } from './facebook/desktopFacebookRunner'
 import { isWebAccount, webEngineSupport, webUnitConfig, type DesktopWebHost, type WebUnitSession } from './web/desktopWebRunner'
+import { isTiktokAccount, tiktokEngineSupport, tiktokUnitConfig, type DesktopTiktokHost } from './tiktok/desktopTiktokRunner'
 
 /** Lời gọi Zalo dài nhất của một bước: gửi chữ 90 giây (zaloRuntimeService), tra số tối đa 2 lần. */
 const STEP_TIMEOUT_MS = 150_000
@@ -85,6 +86,8 @@ export interface DesktopEngineHost {
   facebook?: DesktopFacebookHost
   /** Quét data website (V618): tài khoản Website chỉ chạy bằng engine v2, không có bộ cũ. */
   web?: DesktopWebHost
+  /** TikTok - Comment seeding (V758): tài khoản TikTok chỉ chạy bằng engine v2, không có bộ cũ. */
+  tiktok?: DesktopTiktokHost
 }
 
 function toCoreCampaign(campaign: Campaign): ZaloCampaign {
@@ -130,6 +133,8 @@ export class DesktopEngineRunner {
   private readonly facebookDisabled = new Set<number>()
   /** Chiến dịch web mà claim trả not_enabled (tổ chức vừa bị tắt web_scan.campaigns): không chạy tới hết phiên. */
   private readonly webDisabled = new Set<number>()
+  /** Chiến dịch TikTok mà claim trả not_enabled (tổ chức vừa bị tắt tiktok.campaigns): không chạy tới hết phiên. */
+  private readonly tiktokDisabled = new Set<number>()
   /** App Server: chiến dịch mà claim trả not_enabled → mốc (đồng hồ đơn điệu) được xét lại; trước đó chạy bộ cũ. */
   private readonly serverDisabledUntil = new Map<number, number>()
 
@@ -143,6 +148,7 @@ export class DesktopEngineRunner {
     if (this.target === 'server') return this.serverSupport(account, campaign)
     if (isFacebookAccount(account)) return facebookEngineSupport(this.host.facebook, this.facebookDisabled, account, campaign)
     if (isWebAccount(account)) return webEngineSupport(this.host.web, this.webDisabled, account, campaign)
+    if (isTiktokAccount(account)) return tiktokEngineSupport(this.host.tiktok, this.tiktokDisabled, account, campaign)
     // Công tắc theo tổ chức (V513): cờ tắt, chưa đọc được hay DB chưa có hàm thì chạy bộ cũ như bản chưa có engine v2.
     // Cờ chốt lúc đăng nhập, nên không đổi bộ chạy giữa lúc chiến dịch đang chạy dở.
     if (!this.host.engineEnabled()) return { ok: false, reason: 'org_flag_off' }
@@ -201,6 +207,7 @@ export class DesktopEngineRunner {
   async run(account: AutoAccount, campaign: Campaign, lane: string = PARALLEL_RUN_MAIN_LANE): Promise<UnitResult | null> {
     if (isFacebookAccount(account)) return lane === PARALLEL_RUN_MAIN_LANE ? this.runFacebook(account, campaign) : null
     if (isWebAccount(account)) return lane === PARALLEL_RUN_MAIN_LANE ? this.runWeb(account, campaign) : null
+    if (isTiktokAccount(account)) return lane === PARALLEL_RUN_MAIN_LANE ? this.runTiktok(account, campaign) : null
     const zaloRuntime = this.host.zaloRuntime()
     const staffId = this.host.staffId()
     const key = runKey(account.id, lane)
@@ -401,11 +408,31 @@ export class DesktopEngineRunner {
    * Chiến dịch quét data website: lõi chạy chế độ workflow, phiên của bộ lập lịch chạy từng từ khoá (trang chạy ngầm của tài khoản Website,
    * block "[engine] web_*" của DB). Mỗi tài khoản một lượt; tạm dừng giữa từ khoá thì từ khoá về hàng đợi sau lần mở trang đang chạy.
    */
-  private async runWeb(account: AutoAccount, campaign: Campaign): Promise<UnitResult | null> {
+  private runWeb(account: AutoAccount, campaign: Campaign): Promise<UnitResult | null> {
     const web = this.host.web
+    if (!web) return Promise.resolve(null)
+    return this.runSessionUnit(account, campaign, 'web', this.webDisabled, signal => web.openUnit(account, campaign, signal),
+      session => webUnitConfig(campaign, session, web.limits(), web.postLimits()))
+  }
+
+  /**
+   * Chiến dịch TikTok - Comment seeding (V758): như quét data website, mỗi data một tài khoản TikTok / một từ khoá, chạy trên trang chạy ngầm
+   * của tài khoản TikTok bằng block "[engine] tiktok_*" của DB.
+   */
+  private runTiktok(account: AutoAccount, campaign: Campaign): Promise<UnitResult | null> {
+    const tiktok = this.host.tiktok
+    if (!tiktok) return Promise.resolve(null)
+    return this.runSessionUnit(account, campaign, 'tiktok', this.tiktokDisabled, signal => tiktok.openUnit(account, campaign, signal),
+      session => tiktokUnitConfig(session, tiktok.sleepSeconds(account, campaign)))
+  }
+
+  /** Lượt chế độ workflow có phiên của bộ lập lịch (Website, TikTok): mở phiên, chạy lõi, đóng phiên, hoàn tất tạm dừng. */
+  private async runSessionUnit(account: AutoAccount, campaign: Campaign, kind: 'web' | 'tiktok', disabled: Set<number>,
+    openUnit: (signal: AbortSignal) => Promise<WebUnitSession>,
+    unitConfig: (session: WebUnitSession) => ReturnType<typeof webUnitConfig> | ReturnType<typeof tiktokUnitConfig>): Promise<UnitResult | null> {
     const staffId = this.host.staffId()
     const key = runKey(account.id, PARALLEL_RUN_MAIN_LANE)
-    if (!web || !staffId || this.runs.has(key)) return null
+    if (!staffId || this.runs.has(key)) return null
     const controller = new AbortController()
     this.runs.set(key, controller)
     let progress: Promise<void> = Promise.resolve()
@@ -427,7 +454,7 @@ export class DesktopEngineRunner {
     let session: WebUnitSession | null = null
     let result: UnitResult | null = null
     try {
-      session = await web.openUnit(account, campaign, controller.signal)
+      session = await openUnit(controller.signal)
       result = await runUnit({
         data: desktopEngineData,
         journal: new SqliteEngineJournal(journalScope(staffId, account.id, PARALLEL_RUN_MAIN_LANE)),
@@ -443,7 +470,7 @@ export class DesktopEngineRunner {
         campaignName: campaign.name,
         accountName: account.name,
         campaignNote: campaign.note ?? null,
-        ...webUnitConfig(campaign, session, web.limits(), web.postLimits()),
+        ...unitConfig(session),
         stepTimeoutMs: STEP_TIMEOUT_MS,
         heartbeatMs: HEARTBEAT_MS,
         retry: DEFAULT_RETRY,
@@ -452,11 +479,11 @@ export class DesktopEngineRunner {
         formatTime: formatVietnamTime,
         shouldStopAfterTarget: () => !this.host.acceptingWork() || this.host.isPauseRequested(campaign.id)
       }, controller.signal)
-      if (result.reason === 'not_enabled') this.webDisabled.add(campaign.id)
+      if (result.reason === 'not_enabled') disabled.add(campaign.id)
       return result
     } finally {
       this.runs.delete(key)
-      if (session) await session.close().catch(error => console.error('[CampaignEngine] failed to close web unit', { campaignId: campaign.id, error }))
+      if (session) await session.close().catch(error => console.error(`[CampaignEngine] failed to close ${kind} unit`, { campaignId: campaign.id, error }))
       await progress
       if (result && this.host.isPauseRequested(campaign.id)) {
         await this.host.completeReleasedPause(campaign).catch(error => {
@@ -465,7 +492,7 @@ export class DesktopEngineRunner {
       }
       await this.host.broadcastCampaign(campaign.id).catch(() => undefined)
       this.host.broadcastAccounts()
-      if (result) console.info('[CampaignEngine] web unit ended', { campaignId: campaign.id, accountId: account.id, reason: result.reason, targets: result.targets })
+      if (result) console.info(`[CampaignEngine] ${kind} unit ended`, { campaignId: campaign.id, accountId: account.id, reason: result.reason, targets: result.targets })
     }
   }
 }

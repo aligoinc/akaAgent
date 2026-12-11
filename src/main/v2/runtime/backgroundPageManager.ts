@@ -61,7 +61,8 @@ export class BackgroundPageManager {
 
     win.setMenuBarVisibility(false)
     // V618: tài khoản Website giữ UA thật của Electron (Cloudflare của batdongsan bắt xác minh mãi với UA giả; cookie xác minh gắn với UA).
-    if (platformType !== 'web') win.webContents.setUserAgent(DEFAULT_USER_AGENT)
+    // V758: tài khoản TikTok cũng giữ UA thật (UA giả lệch dấu vân tay trình duyệt; tab Trình duyệt của tài khoản dùng cùng UA).
+    if (platformType !== 'web' && platformType !== 'tiktok') win.webContents.setUserAgent(DEFAULT_USER_AGENT)
     win.webContents.setBackgroundThrottling(false)
     // Cửa sổ ẩn không ai xem: tắt tiếng để video tự phát trong feed không phát ra loa máy khách.
     // Tắt ở cấp app, trang không thấy (video vẫn phát, video.muted vẫn false).
@@ -70,7 +71,7 @@ export class BackgroundPageManager {
     win.on('closed', () => this.pages.delete(accountId))
 
     // Tài khoản Website: script chạy ngay, không đợi trang tải xong hẳn (xem PageControllerOptions.immediateScripts).
-    const page = new PageController(win.webContents, { immediateScripts: platformType === 'web' })
+    const page = new PageController(win.webContents, { immediateScripts: platformType === 'web' || platformType === 'tiktok' })
     this.pages.set(accountId, { win, page })
 
     const initialUrl = PLATFORM_URLS[platformType] || 'about:blank'

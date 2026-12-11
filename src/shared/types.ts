@@ -571,6 +571,8 @@ export interface NewsfeedMessageRequestRule {
 export interface CampaignExtraSettings {
   /** Quét data website (V618, docs/WEB_DATA_SCAN_PLAN.md): cài đặt của ba loại chiến dịch Tìm data website. */
   webScan?: import('./webScan').WebScanCampaignSettings
+  /** TikTok - Comment seeding (V758, docs/TIKTOK_COMMENT_SEEDING_PLAN.md mục 2.2 / 2.5): nguồn video và điều kiện video. */
+  tiktokSeeding?: import('./tiktok').TiktokSeedingSettings
   /** Đăng tin BĐS (V738): trang, nhóm lưu, mã tin gốc, phần sửa riêng và cài đặt đăng của chiến dịch (nội dung tin ở auto_listing_posts). */
   listingPost?: import('./listingPost').ListingCampaignSettings
   facebookRestBrowse?: import('./facebookRestBrowse').FacebookRestBrowseSettings
@@ -2757,6 +2759,8 @@ export type ContentTemplateChannelName =
   | 'facebook_message'
   | 'facebook_comment'
   | 'email'
+  /** Comment TikTok (loại nội dung V758): chỉ chữ, một dòng. Chỉ hiện khi DB đã có loại này và tổ chức bật TikTok. */
+  | 'tiktok_comment'
 
 export interface ContentTemplateVariant {
   text: string
@@ -3211,6 +3215,13 @@ export interface AuthUser {
   webPostLimits?: import('./listingPost').ListingPostLimits
   /** web_post.campaigns.autoPost (V740): DB đã có bộ chạy đăng tin. */
   webPostAutoPost?: boolean
+  /**
+   * V758: tổ chức nằm trong tiktok.campaigns (tài khoản TikTok + loại chiến dịch "TikTok - Comment seeding"). Chốt lúc đăng nhập; claim kiểm
+   * lại mỗi lượt nên tắt có hiệu lực ngay cho việc chạy.
+   */
+  tiktokEnabled?: boolean
+  /** V758: trần ô "Số video cần comment" (tiktok.max_comments) và độ dài comment (tiktok.comment_max_chars). */
+  tiktokLimits?: import('./tiktok').TiktokLimits
   /** Desktop Chat menu snapshot, fixed until the next authenticated app session. */
   chatWebEnabledAtLogin?: boolean
   /** Opaque desktop login generation; never a Chat authentication token. */

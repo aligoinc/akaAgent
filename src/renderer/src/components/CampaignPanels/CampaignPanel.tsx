@@ -1,6 +1,7 @@
 import { ZaloTagAutoAddBanner } from './ZaloTagAutoAddBanner'
 import { useCampaignTypeVisibility } from '../../stores/campaignTypeVisibilityStore'
 import { CampaignSheetSyncCard } from '../CampaignSheetSync/CampaignSheetSyncCard'
+import { TIKTOK_COMMENT_SEEDING_ACTION_ID } from '../../../../shared/tiktok'
 import { supportsCampaignSheetSync, campaignSheetSyncErrorMessage } from '../../../../shared/campaignSheetSync'
 import { useCampaignSheetSyncList } from '../CampaignSheetSync/useCampaignSheetSyncList'
 import { isCampaignTypeVisible } from '../../../../shared/campaignTypeVisibility'
@@ -3645,7 +3646,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const isSelectedMobileManagedSmsCampaign = isSelectedSmsCampaign || isSelectedVoiceCallCampaign
   const isSelectedZaloMessagePhoneCampaign = selectedCampaignSummary?.actionId === ZALO_MESSAGE_PHONE_ACTION_ID
   const isSelectedEmailClickTrackingCampaign = isSelectedEmailCampaign && selectedCampaignSummary?.relationSettings.emailCheckLinkClicks === true
-  const isSelectedCommentSeedingFeedCampaign = selectedCampaignSummary?.actionId === COMMENT_SEEDING_FEED_ACTION_ID
+  const isSelectedTiktokSeedingCampaign = selectedCampaignSummary?.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+  // Tab "Log tìm bài" dùng chung cho Comment seeding Facebook và TikTok (TikTok gọi là "Log tìm video").
+  const isSelectedCommentSeedingFeedCampaign = selectedCampaignSummary?.actionId === COMMENT_SEEDING_FEED_ACTION_ID || isSelectedTiktokSeedingCampaign
+  const postSearchLogLabel = isSelectedTiktokSeedingCampaign ? 'Log tìm video' : 'Log tìm bài'
   const relatedAutomationById = useMemo(
     () => new Map(relatedAutomations.map(automation => [automation.id, automation])),
     [relatedAutomations]
@@ -4810,7 +4814,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return
     }
     if (!isSelectedCommentSeedingFeedCampaign) {
-      showAlert('Tab Log tìm bài chỉ hỗ trợ chiến dịch comment seeding group/page/profile.', 'info')
+      showAlert(`Tab ${postSearchLogLabel} chỉ hỗ trợ chiến dịch comment seeding.`, 'info')
       return
     }
     if (postSearchLogRows.length === 0) {
@@ -4914,7 +4918,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return
     }
     if (!isSelectedCommentSeedingFeedCampaign) {
-      showAlert('Tab Log tìm bài chỉ hỗ trợ chiến dịch comment seeding group/page/profile.', 'info')
+      showAlert(`Tab ${postSearchLogLabel} chỉ hỗ trợ chiến dịch comment seeding.`, 'info')
       return
     }
     loadCampaignRunEvents(selectedCampaignId, {
@@ -7001,7 +7005,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     className={`detail-dock-tab ${detailTab === 'postSearchLog' ? 'active' : ''}`}
                     onClick={() => setDetailTab('postSearchLog')}
                   >
-                    Log tìm bài ({postSearchLogRows.length})
+                    {postSearchLogLabel} ({postSearchLogRows.length})
                   </button>
                 )}
                   </>
@@ -8052,7 +8056,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         className="btn btn-secondary"
                         onClick={handleLoadPostSearchLog}
                         disabled={loadingCampaignRunEvents}
-                        title="Tải lại log tìm bài"
+                        title={`Tải lại ${postSearchLogLabel.toLowerCase()}`}
                       >
                         <RefreshCw size={14} className={loadingCampaignRunEvents ? 'spin' : ''} /> Tải lại
                       </button>
@@ -8062,7 +8066,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         className="btn btn-secondary"
                         onClick={handleExportPostSearchLog}
                         disabled={loadingCampaignRunEvents || postSearchLogRows.length === 0}
-                        title="Xuất log tìm bài ra Excel"
+                        title={`Xuất ${postSearchLogLabel.toLowerCase()} ra Excel`}
                       >
                         <Download size={14} /> Xuất Excel
                       </button>
@@ -8071,7 +8075,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   {loadingCampaignRunEvents ? (
                     <div className="find-data-log-empty text-center text-secondary">Đang tải...</div>
                   ) : postSearchLogRows.length === 0 ? (
-                    <div className="find-data-log-empty text-center text-muted">Chưa có log tìm bài</div>
+                    <div className="find-data-log-empty text-center text-muted">Chưa có {postSearchLogLabel.toLowerCase()}</div>
                   ) : (
                     <div className="find-data-log-table-shell">
                       <div
@@ -8090,8 +8094,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                               <th>Hành động</th>
                               <th>Trạng thái</th>
                               <th>STT</th>
-                              <th>Link bài</th>
-                              <th>Nội dung bài</th>
+                              <th>{isSelectedTiktokSeedingCampaign ? 'Link video' : 'Link bài'}</th>
+                              <th>{isSelectedTiktokSeedingCampaign ? 'Caption' : 'Nội dung bài'}</th>
                               <th>Keyword</th>
                               <th>Chứa keyword</th>
                               <th>Prompt gửi AI</th>

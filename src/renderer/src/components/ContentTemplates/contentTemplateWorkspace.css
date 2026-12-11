@@ -2943,3 +2943,15 @@ body.theme-light .ctw-workspace {
     flex-wrap: wrap;
   }
 }
+
+/* Comment TikTok (V758) */
+.ctw-preview-avatar.tiktok {
+  background: linear-gradient(135deg, #111827, #fe2c55);
+}
+
+.ctw-channel-badge.tiktok_comment,
+.ctw-channel-rail-item.tiktok_comment .ctw-channel-mono,
+.ctw-channel-hero-icon.tiktok_comment {
+  color: #e11d48;
+  background: color-mix(in srgb, #e11d48 12%, transparent);
+}

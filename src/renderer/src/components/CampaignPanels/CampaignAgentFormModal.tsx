@@ -264,7 +264,8 @@ const CAMPAIGN_ACTION_PLATFORM_ORDER: Record<string, number> = {
   zalo: 1,
   email: 2,
   sms: 3,
-  web: 4
+  web: 4,
+  tiktok: 5
 }
 
 const CAMPAIGN_ACTION_PLATFORM_LABELS: Record<string, string> = {
@@ -272,7 +273,8 @@ const CAMPAIGN_ACTION_PLATFORM_LABELS: Record<string, string> = {
   zalo: 'Zalo',
   email: 'Email',
   sms: 'SMS',
-  web: 'Website'
+  web: 'Website',
+  tiktok: 'TikTok'
 }
 
 const CAMPAIGN_DETAILS_PAGE_SIZE = 100
@@ -576,7 +578,8 @@ const getAdvancedContentCampaignLabel = (channelName: ContentTemplateChannelName
     facebook_post: 'Đăng bài Facebook',
     facebook_message: 'Tin nhắn Facebook',
     facebook_comment: 'Comment Facebook',
-    email: 'Email'
+    email: 'Email',
+    tiktok_comment: 'Comment TikTok'
   }
   return labels[channelName]
 }
@@ -587,7 +590,8 @@ const CONTENT_TEMPLATE_PREVIEW_CHANNEL_ORDER: readonly ContentTemplateChannelNam
   'facebook_post',
   'facebook_message',
   'facebook_comment',
-  'email'
+  'email',
+  'tiktok_comment'
 ]
 
 const FACEBOOK_CONTENT_TEMPLATE_CHANNELS: readonly ContentTemplateChannelName[] = [
