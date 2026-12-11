@@ -25,6 +25,7 @@ import { ZaloRuntimeService } from '../services/zaloRuntimeService'
 import { ZaloRealtimeGroupCampaignManager } from '../services/zaloRealtimeGroupCampaignManager'
 import { createDesktopEventBot } from '../services/eventBotHost'
 import { createDesktopListingReviewWatcher, createDesktopWebsiteLoginWatcher } from '../services/listingReviewHost'
+import { WebsiteLoginTabCheck } from '../services/websiteLoginTabCheck'
 import { createDesktopListingSourceWatcher } from '../services/listingSourceHost'
 import type { EventBotRuntime } from '../services/eventBotRuntime'
 import { EmailRuntimeService } from '../services/emailRuntimeService'
@@ -83,6 +84,7 @@ import { registerBrowserRunLimitsHandlers } from './handlers/browserRunLimitsHan
 import { registerCampaignTypeVisibilityHandlers } from './handlers/campaignTypeVisibilityHandlers'
 import { registerNotificationCenterHandlers } from './handlers/notificationCenterHandlers'
 import { registerAffPartnerHandlers } from './handlers/affPartnerHandlers'
+import { registerFindDataSourcesHandlers } from './handlers/findDataSourcesHandlers'
 import { registerEmailPromptHandlers } from './handlers/emailPromptHandlers'
 import { registerKeywordBotHandlers } from './handlers/keywordBotHandlers'
 import { registerCampaignSheetSyncHandlers } from './handlers/campaignSheetSyncHandlers'
@@ -210,6 +212,7 @@ export function registerIpcHandlers(
   registerListingPostHandlers(mainWindow)
   registerCampaignResultGroupsHandlers(mainWindow)
   registerAffPartnerHandlers(mainWindow)
+  registerFindDataSourcesHandlers(mainWindow)
   registerEmailPromptHandlers(mainWindow)
   registerCampaignSheetSyncHandlers(mainWindow)
   registerEngineErrorReviewHandlers(mainWindow)
@@ -459,6 +462,12 @@ export function registerIpcHandlers(
     const account = await supabase.getAccount(Number(accountId))
     if (!account) return { result: 'unknown', site: null }
     return websiteLogin.checkNow(account)
+  })
+  // Khách đăng nhập trong tab Trình duyệt của tài khoản Website: kiểm ngay khi tab chuyển trang thay vì chờ vòng 5 phút.
+  const websiteLoginTab = new WebsiteLoginTabCheck({
+    enabled: () => getCurrentUser()?.webPostEnabled === true,
+    getAccount: id => supabase.getAccount(id),
+    checkNow: account => websiteLogin.checkNow(account)
   })
   // Đăng tin BĐS, Copy từ nguồn: lấy tin của nguồn theo giờ khách chọn (chỉ khi tổ chức bật đăng tin).
   const listingSource = createDesktopListingSourceWatcher({ canStartWork: () => sleepGuard.canStartWork() })
@@ -1652,6 +1661,7 @@ export function registerIpcHandlers(
         facebookLogin.watch(accountId)
         facebookLogin.startupBrowserRegistered(accountId, webContents)
       }
+      if (platformType === 'web') websiteLoginTab.attach(accountId, webContents)
       // Facebook and other browser platforms must not depend on an extra DB
       // round trip before their initial URL can load. ZaloRuntimeService still
       // verifies the account/platform server-side before attaching Web mode.
@@ -1660,6 +1670,7 @@ export function registerIpcHandlers(
     },
     onUnregister: (accountId) => {
       facebookLogin.detachStartupBrowser(accountId)
+      websiteLoginTab.cancel(accountId)
       zaloRuntime.detachWebSession(accountId)
     }
   })

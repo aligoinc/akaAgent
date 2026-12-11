@@ -419,8 +419,12 @@ export async function createAccount(account: Partial<AutoAccount>): Promise<Auto
     flatform_type: flatformType,
     is_zalo_show_web: isZaloShowWeb,
     is_zalo_server: isZaloServer,
-    // V618: tài khoản Website không có đăng nhập (trình duyệt riêng để quét data), luôn sẵn sàng.
-    login_status: flatformType === 'web' ? '\u0111\u00e3 \u0111\u0103ng nh\u1eadp' : account.loginStatus || 'ch\u01b0a \u0111\u0103ng nh\u1eadp',
+    // V618: tài khoản Website chung (quét data) không có đăng nhập, luôn sẵn sàng. Tài khoản theo trang BĐS (V738) tạo ra "chưa đăng nhập" vì
+    // trình duyệt của tài khoản mới còn trống: khách đăng nhập trong tab Trình duyệt rồi bấm "Kiểm tra đăng nhập", hoặc bộ kiểm đăng nhập
+    // (websiteLoginWatcher, 5 phút một lần với tài khoản chưa đăng nhập) tự nâng lên. Trước đây ghi "đã đăng nhập" nên sai mấy phút đầu.
+    login_status: flatformType === 'web'
+      ? (webSite ? 'ch\u01b0a \u0111\u0103ng nh\u1eadp' : '\u0111\u00e3 \u0111\u0103ng nh\u1eadp')
+      : account.loginStatus || 'ch\u01b0a \u0111\u0103ng nh\u1eadp',
     status: account.status || 'ch\u1edd x\u1eed l\u00fd',
     is_active: account.isActive ?? true,
     rate_limit_minutes: normalizeRateLimitMinutes(account.rateLimitMinutes),

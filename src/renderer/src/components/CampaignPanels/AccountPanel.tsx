@@ -2,7 +2,7 @@ import FacebookRandomRunConfigModal from './FacebookRandomRunConfigModal'
 import WebEnrichmentModal from './WebEnrichmentModal'
 import { useWebEnrichmentState } from '../../hooks/useWebEnrichmentState'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { FolderCog, Loader2, Play, Plus, ServerCog, X } from 'lucide-react'
+import { ExternalLink, FolderCog, Loader2, Play, Plus, ServerCog, X } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useAuthStore } from '../../stores/authStore'
 import { AutoAccount, ZaloLoginQrEvent, EmailAccountConfig, type CampaignConfig } from '../../../../shared/types'
@@ -27,6 +27,7 @@ import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlement
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
 import { LISTING_SITE_LABELS, LISTING_SITES_READY, isListingSite, type ListingSite } from '../../../../shared/listingPost'
 import { websiteLoginCheckText } from '../../../../shared/listingPostReview'
+import { WEB_SCAN_SITES, type WebScanSite } from '../../../../shared/webScan'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
 import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
@@ -147,6 +148,17 @@ const mapServerQrOperation = (operation: ZaloServerOperationSnapshot): ZaloLogin
     avatarUrl: typeof result.avatarUrl === 'string' ? result.avatarUrl : undefined
   }
 }
+
+/** Câu cho khách của tài khoản Website theo trang (bản thiết kế "Tài khoản theo trang"). */
+/** Thứ tự nhóm loại tài khoản trên trang Tài khoản (như danh sách loại của form thêm tài khoản); Website theo trang đứng sau. */
+const ACCOUNT_TYPE_GROUP_ORDER = ['facebook', 'zalo_qr', 'zalo_web', 'zalo_server', 'email', 'sms']
+
+export const WEBSITE_ACCOUNT_TEXT = {
+  post: 'Đăng tin',
+  findData: 'Tìm data',
+  noLogin: 'Không cần đăng nhập',
+  empty: 'Chưa có tài khoản. Bấm nút + (Thêm tài khoản) rồi chọn trang.'
+} as const
 
 export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan }: AccountPanelProps) {
   const [randomConfig, setRandomConfig] = useState<{ account: AutoAccount; enable: boolean } | null>(null)
@@ -511,7 +523,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   const activeProxies = proxies.filter(proxy => proxy.isActive && !proxy.isDelete)
   const formAccountType = formData.flatformType === 'zalo'
     ? (formData.isZaloServer ? 'zalo_server' : formData.isZaloShowWeb ? 'zalo_web' : 'zalo_qr')
-    : formData.flatformType === 'web' && formData.webSite ? `web:${formData.webSite}` : formData.flatformType
+    : formData.flatformType
   const editingZaloAccount = editingAccount?.flatformType === 'zalo'
   const showZaloQrOption = canUseZaloQr || Boolean(
     editingAccount && editingZaloAccount && !isZaloWebAccount(editingAccount) && !isZaloServerAccount(editingAccount)
@@ -550,6 +562,46 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     }
   }), [accounts, loginStatusFilter, runStatusFilter, webEnrichmentIds])
 
+  // Tài khoản xếp theo loại (Facebook, Zalo mã QR / trình duyệt / server, Email, SMS) rồi tới Website theo trang
+  // (Batdongsan, Nhà Tốt…, Website chung); tên nhóm là tên loại của form thêm tài khoản.
+  const accountTypeGroups = useMemo(() => {
+    const groups: Array<{ key: string; label: string; order: number; accounts: AutoAccount[] }> = []
+    for (const account of filteredAccounts) {
+      let key: string
+      let label: string
+      let order: number
+      if (account.flatformType === 'web') {
+        const site = account.webSite && isListingSite(account.webSite) ? account.webSite : null
+        key = site ? `web:${site}` : 'web:general'
+        label = site ? LISTING_SITE_LABELS[site] : 'Website chung'
+        order = 100 + (site ? LISTING_SITES_READY.indexOf(site) : 99)
+      } else {
+        key = account.flatformType === 'zalo'
+          ? (isZaloServerAccount(account) ? 'zalo_server' : isZaloWebAccount(account) ? 'zalo_web' : 'zalo_qr')
+          : account.flatformType
+        label = getAccountPlatformLabel(account)
+        const index = ACCOUNT_TYPE_GROUP_ORDER.indexOf(key)
+        order = index >= 0 ? index : ACCOUNT_TYPE_GROUP_ORDER.length
+      }
+      let group = groups.find(item => item.key === key)
+      if (!group) { group = { key, label, order, accounts: [] }; groups.push(group) }
+      group.accounts.push(account)
+    }
+    return groups.sort((left, right) => left.order - right.order)
+  }, [filteredAccounts])
+  // Trang đăng tin chưa có tài khoản nào: một dòng nhắc thêm (chỉ khi không lọc, không thì dễ hiểu nhầm là chưa có).
+  const emptyListingSites = useMemo(() => !canUseListingAccount || loginStatusFilter !== 'all' || runStatusFilter !== 'all' ? []
+    : LISTING_SITES_READY.filter(site => !accounts.some(account => account.flatformType === 'web' && account.webSite === site)),
+  [accounts, canUseListingAccount, loginStatusFilter, runStatusFilter])
+  // Việc tài khoản Website làm được: trang đăng tin thì Đăng tin, trang có quét data (Batdongsan, Nhà Tốt) hoặc Website chung thì Tìm data.
+  const websiteCapabilityText = (account: AutoAccount) => {
+    const site = account.webSite && isListingSite(account.webSite) ? account.webSite : null
+    const parts: string[] = []
+    if (site && canUseListingAccount) parts.push(WEBSITE_ACCOUNT_TEXT.post)
+    if (canUseWebAccount && (!site || (WEB_SCAN_SITES as readonly string[]).includes(site as WebScanSite))) parts.push(WEBSITE_ACCOUNT_TEXT.findData)
+    return parts.join(' · ')
+  }
+
   const runningCampaignNamesByAccountId = useMemo(() => {
     const namesByAccountId = new Map<number, string[]>()
     ;(campaignPage?.runningCampaigns || []).forEach(campaign => {
@@ -560,11 +612,18 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     return namesByAccountId
   }, [campaignPage])
 
+  // Website: chọn trang ở lưới "Trang" ngay dưới (Batdongsan, Nhà Tốt… hoặc Website chung chỉ để tìm data).
+  const websiteSites = LISTING_SITES_READY.filter(site => editingAccount
+    ? editingAccount.flatformType === 'web' && editingAccount.webSite === site
+    : canUseListingAccount)
+  const showGeneralWebsite = (!editingAccount || (editingAccount.flatformType === 'web' && !editingAccount.webSite)) && canUseWebAccount
   const handleAccountTypeChange = (value: string) => {
-    const site = value.startsWith('web:') ? value.slice(4) : null
+    const site = value.startsWith('web:') ? value.slice(4)
+      : value === 'web' ? (formData.flatformType === 'web' ? formData.webSite : showGeneralWebsite ? null : websiteSites[0] ?? null)
+      : null
     const nextPlatform = value === 'zalo_qr' || value === 'zalo_web' || value === 'zalo_server'
       ? 'zalo'
-      : site ? 'web' : value
+      : value === 'web' || value.startsWith('web:') ? 'web' : value
     setFormData(prev => ({
       ...prev,
       flatformType: nextPlatform,
@@ -640,6 +699,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       let createdZaloAccount: AutoAccount | null = null
       let changedZaloAccount: AutoAccount | null = null
       let createdFacebookAccount: AutoAccount | null = null
+      let createdWebsiteAccount: AutoAccount | null = null
       if (editingAccount) {
         const zaloSubtypeChanged = editingAccount.flatformType === 'zalo'
           && (
@@ -722,6 +782,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           createdZaloAccount = created
         } else if (created.flatformType === 'facebook') {
           createdFacebookAccount = created
+        } else if (created.flatformType === 'web' && created.webSite && isListingSite(created.webSite)) {
+          createdWebsiteAccount = created
         }
       }
 
@@ -754,6 +816,22 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
               action: {
                 label: 'Đăng nhập FB',
                 onClick: () => onNavigateToBrowser({ accountId: createdFacebookAccount.id, reloadAfterOpen: true })
+              }
+            }
+            : undefined
+        )
+      } else if (createdWebsiteAccount?.webSite && isListingSite(createdWebsiteAccount.webSite)) {
+        // Tài khoản theo trang BĐS tạo ra "chưa đăng nhập": mời khách mở tab Trình duyệt để tự đăng nhập trang (như Facebook).
+        const website = createdWebsiteAccount
+        const siteName = LISTING_SITE_LABELS[createdWebsiteAccount.webSite]
+        useUiStore.getState().showAlert(
+          `Đã thêm tài khoản ${siteName} "${website.name}" thành công.`,
+          'success',
+          onNavigateToBrowser
+            ? {
+              action: {
+                label: `Đăng nhập ${siteName}`,
+                onClick: () => onNavigateToBrowser({ accountId: website.id, reloadAfterOpen: true })
               }
             }
             : undefined
@@ -1149,6 +1227,99 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     }
   }
 
+  const renderAccountCard = (account: AutoAccount) => {
+    const isSmsAccount = account.flatformType === 'sms'
+    const showSecondaryMeta = !isSmsAccount || account.accountGroupName || account.proxyName
+    const isBrowsing = account.isActive && account.status !== 'tạm dừng' && webEnrichmentIds.has(account.id)
+    const visualState = isBrowsing ? 'running' : getAccountVisualState(account)
+    const visualClass = `status-${visualState}`
+    const runningCampaignNames = runningCampaignNamesByAccountId.get(account.id) || []
+    const runningCampaignLabel = runningCampaignNames.length > 1
+      ? `${runningCampaignNames[0]} +${runningCampaignNames.length - 1}`
+      : runningCampaignNames[0] || ''
+
+    return (
+      <div
+        key={account.id}
+        className={`account-card ${visualClass} ${!account.isActive ? 'disabled' : ''}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => onOpenAccountInfo(account.id)}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          onOpenAccountInfo(account.id)
+        }}
+        onContextMenu={(e) => handleContextMenu(e, account)}
+        title="Click để mở tab Tài khoản; nhấn chuột phải để mở menu"
+      >
+        <div className="account-card-info">
+          <div className="account-card-name">
+            <span className="account-status-dot" aria-hidden="true" />
+            <span className="account-card-name-text" title={account.name}>{account.name}</span>
+          </div>
+          <div className="account-card-meta">
+            <span className="account-tag" style={{ color: 'var(--accent-info)' }}>
+              {isZaloServerAccount(account) ? 'Zalo (web)' : getAccountPlatformLabel(account)}
+            </span>
+            {!isSmsAccount && (
+              <span
+                className="account-card-login-status"
+                style={{
+                  color: visualState === 'disabled' || visualState === 'restricted'
+                    ? 'var(--account-card-accent)'
+                    : getLoginColor(account.loginStatus)
+                }}
+              >
+                {account.flatformType === 'web' && !account.webSite ? WEBSITE_ACCOUNT_TEXT.noLogin : account.loginStatus}
+              </span>
+            )}
+          </div>
+          {account.flatformType === 'web' && websiteCapabilityText(account) ? (
+            <div className="account-card-capability">{websiteCapabilityText(account)}</div>
+          ) : null}
+          {showSecondaryMeta && (
+            <div className="account-card-meta">
+              {!isSmsAccount && (
+                <span className="account-card-status">
+                  {isBrowsing ? 'đang chạy' : account.isActive ? account.status : 'vô hiệu hóa'}
+                </span>
+              )}
+              {account.hasDisabledActions && account.isActive && (
+                <span className="account-restricted-tag">hạn chế hành động</span>
+              )}
+              {account.accountGroupName && (
+                <span className="account-group-tag" title={account.accountGroupName}>{account.accountGroupName}</span>
+              )}
+              {account.proxyName && (
+                <span className="account-group-tag" title={`${account.proxyProtocol}://${account.proxyHost}:${account.proxyPort}`}>
+                  {account.proxyName}
+                </span>
+              )}
+            </div>
+          )}
+          {account.facebookRandomRunEnabled && <span className="random-mode-badge">Chạy ngẫu nhiên</span>}
+          {account.flatformType === 'web' && account.isActive && (
+            <button type="button" className={`btn btn-sm account-card-browser ${account.webSite && account.loginStatus !== 'đã đăng nhập' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={event => { event.stopPropagation(); handleViewBrowser(account.id) }}
+              onKeyDown={event => event.stopPropagation()}>
+              <ExternalLink size={12} /> Mở trình duyệt
+            </button>
+          )}
+          {(isBrowsing || runningCampaignNames.length > 0) && (
+            <div
+              className="account-card-running-campaign"
+              title={`Đang chạy: ${isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignNames.join(', ')}`}
+            >
+              <Play size={10} fill="currentColor" aria-hidden="true" />
+              <strong>{isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignLabel}</strong>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="campaign-panel">
       <div className="campaign-panel-header">
@@ -1221,22 +1392,38 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                     {(!editingAccount || editingAccount.flatformType === 'email') && canUseEmailFeature && (
                       <option value="email">Email</option>
                     )}
-                    {(!editingAccount || (editingAccount.flatformType === 'web' && !editingAccount.webSite)) && canUseWebAccount && (
+                    {(showGeneralWebsite || websiteSites.length > 0) && (
                       <option value="web">Website</option>
                     )}
-                    {LISTING_SITES_READY.filter(site => editingAccount
-                      ? editingAccount.flatformType === 'web' && editingAccount.webSite === site
-                      : canUseListingAccount).map(site => (
-                      <option key={site} value={`web:${site}`}>{LISTING_SITE_LABELS[site]}</option>
-                    ))}
                   </select>
+                  {formData.flatformType === 'web' && (websiteSites.length > 0 || showGeneralWebsite) && (
+                    <div className="account-website-sites" role="radiogroup" aria-label="Trang">
+                      <span className="account-website-sites-label">Trang</span>
+                      <div className="account-website-sites-grid">
+                        {websiteSites.map(site => (
+                          <button key={site} type="button" role="radio" aria-checked={formData.webSite === site}
+                            className={`account-website-site${formData.webSite === site ? ' is-active' : ''}`}
+                            disabled={!!editingAccount} onClick={() => handleAccountTypeChange(`web:${site}`)}>
+                            {LISTING_SITE_LABELS[site]}
+                          </button>
+                        ))}
+                        {showGeneralWebsite && (
+                          <button type="button" role="radio" aria-checked={!formData.webSite}
+                            className={`account-website-site is-wide${!formData.webSite ? ' is-active' : ''}`}
+                            disabled={!!editingAccount} onClick={() => handleAccountTypeChange('web:')}>
+                            Website chung (chỉ để tìm data)
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {formData.flatformType === 'web' && formData.webSite && (
                     <div className="account-form-hint">
                       Tài khoản {LISTING_SITE_LABELS[formData.webSite]} là một trình duyệt riêng để đăng tin lên {LISTING_SITE_LABELS[formData.webSite]}.
                       Lưu xong, mở trình duyệt của tài khoản này và tự đăng nhập {LISTING_SITE_LABELS[formData.webSite]}; app không lưu mật khẩu.
                     </div>
                   )}
-                  {formAccountType === 'web' && (
+                  {formData.flatformType === 'web' && !formData.webSite && (
                     <div className="account-form-hint">
                       Tài khoản Website là một trình duyệt riêng để quét data từ batdongsan, Trang Vàng, nhatot. Không cần đăng nhập. Muốn lấy SĐT
                       batdongsan thì mở trình duyệt của tài khoản này và đăng nhập batdongsan.
@@ -1399,88 +1586,20 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
         ) : filteredAccounts.length === 0 ? (
           <div className="empty-state"><div className="empty-state-text">Không có tài khoản phù hợp bộ lọc</div></div>
         ) : (
-          filteredAccounts.map(account => {
-            const isSmsAccount = account.flatformType === 'sms'
-            const showSecondaryMeta = !isSmsAccount || account.accountGroupName || account.proxyName
-            const isBrowsing = account.isActive && account.status !== 'tạm dừng' && webEnrichmentIds.has(account.id)
-            const visualState = isBrowsing ? 'running' : getAccountVisualState(account)
-            const visualClass = `status-${visualState}`
-            const runningCampaignNames = runningCampaignNamesByAccountId.get(account.id) || []
-            const runningCampaignLabel = runningCampaignNames.length > 1
-              ? `${runningCampaignNames[0]} +${runningCampaignNames.length - 1}`
-              : runningCampaignNames[0] || ''
-
-            return (
-              <div
-                key={account.id}
-                className={`account-card ${visualClass} ${!account.isActive ? 'disabled' : ''}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => onOpenAccountInfo(account.id)}
-                onKeyDown={event => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return
-                  event.preventDefault()
-                  onOpenAccountInfo(account.id)
-                }}
-                onContextMenu={(e) => handleContextMenu(e, account)}
-                title="Click để mở tab Tài khoản; nhấn chuột phải để mở menu"
-              >
-                <div className="account-card-info">
-                  <div className="account-card-name">
-                    <span className="account-status-dot" aria-hidden="true" />
-                    <span className="account-card-name-text" title={account.name}>{account.name}</span>
-                  </div>
-                  <div className="account-card-meta">
-                    <span className="account-tag" style={{ color: 'var(--accent-info)' }}>
-                      {isZaloServerAccount(account) ? 'Zalo (web)' : getAccountPlatformLabel(account)}
-                    </span>
-                    {!isSmsAccount && (
-                      <span
-                        className="account-card-login-status"
-                        style={{
-                          color: visualState === 'disabled' || visualState === 'restricted'
-                            ? 'var(--account-card-accent)'
-                            : getLoginColor(account.loginStatus)
-                        }}
-                      >
-                        {account.loginStatus}
-                      </span>
-                    )}
-                  </div>
-                  {showSecondaryMeta && (
-                    <div className="account-card-meta">
-                      {!isSmsAccount && (
-                        <span className="account-card-status">
-                          {isBrowsing ? 'đang chạy' : account.isActive ? account.status : 'vô hiệu hóa'}
-                        </span>
-                      )}
-                      {account.hasDisabledActions && account.isActive && (
-                        <span className="account-restricted-tag">hạn chế hành động</span>
-                      )}
-                      {account.accountGroupName && (
-                        <span className="account-group-tag" title={account.accountGroupName}>{account.accountGroupName}</span>
-                      )}
-                      {account.proxyName && (
-                        <span className="account-group-tag" title={`${account.proxyProtocol}://${account.proxyHost}:${account.proxyPort}`}>
-                          {account.proxyName}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {account.facebookRandomRunEnabled && <span className="random-mode-badge">Chạy ngẫu nhiên</span>}
-                  {(isBrowsing || runningCampaignNames.length > 0) && (
-                    <div
-                      className="account-card-running-campaign"
-                      title={`Đang chạy: ${isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignNames.join(', ')}`}
-                    >
-                      <Play size={10} fill="currentColor" aria-hidden="true" />
-                      <strong>{isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignLabel}</strong>
-                    </div>
-                  )}
-                </div>
+          <>
+            {accountTypeGroups.map(group => (
+              <div key={group.key} className="account-type-group" data-group={group.key}>
+                <div className="account-type-group-title">{group.label}</div>
+                {group.accounts.map(renderAccountCard)}
               </div>
-            )
-          })
+            ))}
+            {emptyListingSites.length ? (
+              <div className="account-type-group" data-testid="account-website-empty">
+                <div className="account-type-group-title">{emptyListingSites.map(site => LISTING_SITE_LABELS[site]).join(' · ')}</div>
+                <div className="account-website-empty">{WEBSITE_ACCOUNT_TEXT.empty}</div>
+              </div>
+            ) : null}
+          </>
         )}
       </div>
 

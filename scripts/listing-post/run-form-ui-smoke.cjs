@@ -63,8 +63,13 @@ async function main() {
     }
     const choose = (key, label) => field(key).locator('select').selectOption({ label })
     const inputValue = key => field(key).locator('input, textarea, select').first().inputValue()
-    const pickAccount = (site, id) => page.locator(`.listing-site-pick[data-site="${site}"] select`).selectOption(String(id))
-    const saveButton = page.getByRole('button', { name: /^Lưu \(\d+ chiến dịch\)$/ })
+    // Mục 1 bật trang (ô chọn), mục 2 chọn tài khoản của trang (một tài khoản mỗi trang).
+    const pickAccount = async (site, id) => {
+      const chip = page.locator(`.listing-site-chip[data-site="${site}"]`)
+      if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click()
+      await page.locator(`.listing-site-pick[data-site="${site}"] input[type=radio][value="${id}"]`).check()
+    }
+    const saveButton = page.getByRole('button', { name: /^Lưu \d+ chiến dịch$/ })
     const fillValidBds = async () => {
       await pickAccount('batdongsan', 21)
       await choose('deal', 'Bán')
@@ -97,6 +102,37 @@ async function main() {
     assert.equal(await inputValue('price'), '8,5 tỷ')
     assert.equal(await field('price').locator('.listing-field-source').innerText(), 'Bạn nhập')
     await page.getByText('Đủ thông tin').waitFor()
+    // Panel trái như form thêm chiến dịch: 5 mục, mục nào đủ thì dấu tích; bấm mục thì cuộn tới phần đó.
+    assert.deepEqual(await page.locator('.listing-stepper .stepper-step-title').allInnerTexts(),
+      ['Loại tài khoản', 'Chọn tài khoản', 'Lịch chạy', 'Thông tin tin đăng', 'Thông tin riêng theo trang'])
+    const stepCount = title => page.locator('.listing-stepper .stepper-step', { hasText: title }).locator('.stepper-step-count').innerText()
+    assert.equal(await stepCount('Chọn tài khoản'), '1 / 1')
+    const infoCount = (await stepCount('Thông tin tin đăng')).split(' / ')
+    assert.equal(infoCount[0], infoCount[1], 'đủ ô bắt buộc của Batdongsan: mục 4 đủ')
+    assert.equal(await page.locator('.listing-stepper .stepper-step', { hasText: 'Thông tin riêng theo trang' }).locator('.stepper-number svg').count(), 1)
+    await page.locator('.listing-stepper .stepper-step', { hasText: 'Thông tin riêng theo trang' }).click()
+    await page.waitForFunction(() => document.querySelector('.listing-stepper .stepper-step.active')?.textContent?.includes('Thông tin riêng theo trang'))
+    await page.waitForFunction(() => document.querySelector('.listing-post-main').scrollTop > 0)
+    await page.waitForTimeout(1000)
+    assert.match(await page.locator('.listing-stepper .stepper-step.active').innerText(), /Thông tin riêng theo trang/, 'cuộn xong vẫn sáng đúng mục đã bấm')
+    // Cột mục nằm gọn trong cột 240px kể cả khi luật chung .stepper-sidebar (rộng 260px) nạp sau (app dev nạp CSS theo thứ tự khác bản dựng),
+    // mọi ô của mục hiện đủ (không cắt) và cột tự cuộn được khi cao hơn khung.
+    await page.addStyleTag({ content: '.stepper-sidebar { width: 260px; }' })
+    const stepper = await page.evaluate(() => { const el = document.querySelector('.listing-stepper')
+      return { width: Math.round(el.getBoundingClientRect().width), clipped: [...el.querySelectorAll('.stepper-step-fields')].some(f => f.scrollHeight > f.clientHeight + 1) } })
+    assert.deepEqual(stepper, { width: 240, clipped: false })
+    await page.setViewportSize({ width: 1500, height: 520 })
+    await page.locator('.listing-stepper').hover()
+    await page.mouse.wheel(0, 400)
+    await page.waitForFunction(() => document.querySelector('.listing-stepper').scrollTop > 0)
+    await page.setViewportSize({ width: 1500, height: 1000 })
+    // Chọn Hẹn giờ: ô chọn ngày giờ nằm trong thẻ, thẻ không đổi cỡ.
+    const scheduleCards = () => page.locator('.listing-option').evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return `${Math.round(box.width)}x${Math.round(box.height)}` }))
+    const beforeCards = await scheduleCards()
+    await page.locator('.listing-option', { hasText: 'Hẹn giờ' }).click()
+    await page.locator('.listing-option input[type=datetime-local]').waitFor()
+    assert.deepEqual(await scheduleCards(), beforeCards, 'chọn Hẹn giờ không làm thẻ to ra')
+    await page.locator('.listing-option', { hasText: 'Đăng ngay khi lưu' }).click()
     await shot('01-nhap-tay')
     await page.getByRole('button', { name: 'Xem trước tin đăng' }).click()
     const preview = page.getByRole('dialog', { name: 'Xem trước tin đăng' })
@@ -105,7 +141,7 @@ async function main() {
     await shot('02-xem-truoc')
     await preview.getByRole('button', { name: 'Đóng' }).click()
     // Đủ thông tin thì mở nút Lưu ngay: lúc soạn tin không mở trang kiểm gì (anh chốt 09/12/2026).
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /^Lưu \(\d+ chiến dịch\)$/.test(b.textContent.trim()) && !b.disabled))
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /^Lưu \d+ chiến dịch$/.test(b.textContent.trim()) && !b.disabled))
     assert.equal((await calls('precheck')).length, 0, 'không gọi kiểm trên trang')
     await queueAi(READY)
     await saveButton.click()
@@ -141,7 +177,7 @@ async function main() {
       }
     }, READY)
     await page.getByPlaceholder(COMPOSER).fill('Bán nhà hẻm 62m2 giá 8,5 tỷ')
-    await page.locator('.listing-ai-composer input[type=file]').setInputFiles([1, 2, 3].map(i => ({ name: `anh-${i}.png`, mimeType: 'image/png', buffer: PNG })))
+    await page.locator('.listing-ai input[type=file]').setInputFiles([1, 2, 3].map(i => ({ name: `anh-${i}.png`, mimeType: 'image/png', buffer: PNG })))
     await page.getByRole('button', { name: 'Gửi' }).click()
     await page.getByText(/^Đã điền 6 ô/).waitFor()
     assert.equal(await inputValue('area'), '62')
@@ -328,17 +364,19 @@ async function main() {
         { campaignId: 901, accountId: 22, site: 'nhatot', result: 'locked', reason: 'Tin đã chạy (đã đăng hoặc trang đã trả kết quả), không đổi theo. Muốn sửa tin đã đăng phải sửa trên trang đó.' }] }
     })
     await open(editCampaign, false, true)
-    await page.waitForFunction(() => window.listingSmoke.state.confirms.length === 1)
-    const scopeAsk = await smoke(() => { const c = window.listingSmoke.state.confirms[0]; return { message: c.message, ok: c.options.confirmText, other: c.options.cancelText } })
-    assert.deepEqual(scopeAsk, { message: 'Tin này đăng lên 2 trang (mỗi trang một chiến dịch). Sửa riêng chiến dịch này hay cả 2 chiến dịch?',
-      ok: 'Chỉ chiến dịch này', other: 'Cả 2 chiến dịch' })
-    await smoke(() => window.listingSmoke.state.confirms[0].options.onCancel())
+    // Hộp chọn phạm vi sửa: câu hỏi anh duyệt + bảng chiến dịch của nhóm (chiến dịch đã chạy tin: Không đổi).
+    const scopeDialog = page.getByRole('dialog', { name: 'Sửa tin đăng' })
+    await scopeDialog.getByText('Tin này đăng lên 2 trang (mỗi trang một chiến dịch). Sửa riêng chiến dịch này hay cả 2 chiến dịch?').waitFor()
+    assert.match(await scopeDialog.locator('.listing-scope-table').innerText(), /Nhà Tốt[\s\S]*Không đổi/)
+    await shot('05a-chon-pham-vi-sua')
+    await scopeDialog.getByText('Cả 2 chiến dịch', { exact: true }).click()
+    await scopeDialog.getByRole('button', { name: 'Sửa cả 2 chiến dịch' }).click()
     await page.getByText('Sửa tin đăng BĐS', { exact: true }).waitFor()
-    await page.getByText('Đang sửa cả nhóm: 1 chiến dịch đổi theo, 1 chiến dịch không đổi (xem phần Đăng lên đâu).').waitFor()
+    await page.getByText('Đang sửa cả nhóm: 1 chiến dịch đổi theo, 1 chiến dịch không đổi (xem phần Chọn tài khoản).').waitFor()
     assert.match(await page.locator('.listing-site-pick[data-site="nhatot"] .listing-muted').innerText(), /^Nhà Tốt Lan: không đổi\. Tin đã chạy/)
     assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"] .listing-review').innerText(), 'Trên Nhà Tốt: Chờ duyệt', 'trạng thái duyệt của tin đã đăng')
-    assert.ok(await page.locator('.listing-site-pick[data-site="batdongsan"] select').isDisabled(), 'chiến dịch đã có: giữ tài khoản')
-    assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"] select').count(), 0, 'chiến dịch đã chạy tin: không chọn lại')
+    assert.ok(await page.locator('.listing-site-pick[data-site="batdongsan"] input[type=radio]').isDisabled(), 'chiến dịch đã có: giữ tài khoản')
+    assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"] input[type=radio]').count(), 0, 'chiến dịch đã chạy tin: không chọn lại')
     const editSave = page.getByRole('button', { name: /^Lưu thay đổi \(1 chiến dịch\)$/ })
     assert.ok(await editSave.isDisabled(), 'chưa đổi gì: khoá Lưu thay đổi')
     assert.equal(await page.getByRole('button', { name: /Lưu nháp/ }).count(), 0, 'sửa: không có Lưu nháp')
@@ -359,14 +397,13 @@ async function main() {
     // Sửa riêng chiến dịch này: chỉ hiện trang của chiến dịch.
     await smoke(() => { const s = window.listingSmoke.state; s.confirms = [] })
     await open(editCampaign, false, true)
-    await page.waitForFunction(() => window.listingSmoke.state.confirms.length === 1)
-    await smoke(() => window.listingSmoke.state.confirms[0].onConfirm())
+    await page.getByRole('dialog', { name: 'Sửa tin đăng' }).getByRole('button', { name: 'Sửa chiến dịch này' }).click()
     await page.getByText('Đang sửa riêng chiến dịch này. Các chiến dịch khác trong nhóm không đổi.').waitFor()
     assert.equal(await page.locator('.listing-site-pick[data-site="nhatot"]').count(), 0, 'sửa một: không hiện trang khác')
     // Đóng khi đã đổi: hỏi bỏ thay đổi (không mời lưu nháp).
     await fill('title', `${TITLE} chính chủ`)
     await page.getByRole('button', { name: 'Đóng' }).click()
-    assert.deepEqual(await smoke(() => window.listingSmoke.state.confirms.map(c => c.message).slice(1)), ['Các thay đổi chưa lưu sẽ mất. Đóng form?'])
+    assert.deepEqual(await smoke(() => window.listingSmoke.state.confirms.map(c => c.message)), ['Các thay đổi chưa lưu sẽ mất. Đóng form?'])
     // Chiến dịch duy nhất đã chạy tin: báo không sửa được, giữ chế độ xem.
     await smoke(() => { const s = window.listingSmoke.state; s.confirms = []; s.alerts = [] })
     await setState({ group: { groupId: 'g', campaignId: 900, members: [member(900, 'batdongsan', 21, 'locked')] } })
@@ -409,7 +446,7 @@ async function main() {
     await fillValidBds()
     const historyCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
     await historyCard.getByText('Tài khoản này đã đăng tin cùng tiêu đề lên Batdongsan ngày 01/12/2026.').waitFor()
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /^Lưu \(\d+ chiến dịch\)$/.test(b.textContent.trim()) && !b.disabled))
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /^Lưu \d+ chiến dịch$/.test(b.textContent.trim()) && !b.disabled))
     assert.ok(!(await saveButton.isDisabled()), 'tin cùng tiêu đề: không chặn lưu')
     const historyCalls = await calls('history')
     assert.ok(historyCalls.length >= 1 && historyCalls[historyCalls.length - 1].targets.some(t => t.site === 'batdongsan' && t.accountId === 21), JSON.stringify(historyCalls.slice(-1)))
@@ -439,6 +476,28 @@ async function main() {
     await mbCard.getByText('Mua Bán cần Diện tích đất (m²). Nhập ở phần Mua Bán.').waitFor({ state: 'detached' })
     await mbCard.locator('.listing-chip', { hasText: 'Sửa riêng' }).waitFor()
     await shot('11-o-rieng-mua-ban')
+    cases++
+
+    // 11. Tự bỏ SĐT (10/12/2026): tiêu đề chung có số thì thẻ Batdongsan hiện bản đã bỏ số + nhãn "Đã bỏ SĐT", vẫn lưu được.
+    const bdsTabChip = page.locator('.listing-site-tab', { hasText: 'Batdongsan' }).locator('.listing-chip')
+    const chipBefore = (await bdsTabChip.textContent()).trim()
+    await fill('title', TITLE + ' LH 0909 123 456')
+    await page.locator('.listing-site-tab', { hasText: 'Batdongsan' }).click()
+    const bdsCard = page.locator('.listing-site-card').filter({ hasText: 'Tài khoản: BDS Lan' })
+    const removed = bdsCard.locator('[data-testid="listing-phone-removed"]')
+    await removed.waitFor()
+    assert.equal((await removed.textContent()).trim(), 'Đã bỏ SĐT')
+    assert.equal(await removed.getAttribute('title'),
+      'Batdongsan không cho ghi số điện thoại ở tiêu đề nên app bỏ số khi đăng lên Batdongsan. Các trang khác vẫn giữ số.')
+    assert.ok(!(await bdsCard.textContent()).includes('0909 123 456'), 'thẻ Batdongsan không còn số')
+    assert.ok(!(await bdsCard.textContent()).includes('không cho ghi số điện thoại'), 'không báo lỗi có số')
+    assert.equal(await inputValue('title'), TITLE + ' LH 0909 123 456', 'ô tiêu đề chung giữ nguyên chữ khách gõ')
+    // Số có trong tiêu đề không thêm mục thiếu nào cho Batdongsan (nút Lưu còn tuỳ mục khác của ca 10; bộ chặn lưu kiểm ở logic-smoke).
+    assert.equal((await bdsTabChip.textContent()).trim(), chipBefore, 'số trong tiêu đề không thêm mục thiếu')
+    assert.ok(!(await page.locator('.listing-post-modal').textContent()).includes('không cho ghi số điện thoại'), 'cả form không báo lỗi có số')
+    await shot('12-tu-bo-sdt')
+    await fill('title', TITLE)
+    await removed.waitFor({ state: 'detached' })
     cases++
 
     const errors = await smoke(() => window.listingSmoke.state.errors)

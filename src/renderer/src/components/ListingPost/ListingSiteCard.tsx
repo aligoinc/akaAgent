@@ -66,6 +66,12 @@ interface Props {
   onSettings: (patch: Partial<ListingSiteSettings>) => void
 }
 
+/** Nhãn ô đã tự bỏ SĐT (câu anh duyệt 10/12/2026). */
+export const LISTING_PHONE_REMOVED_TEXT = {
+  chip: 'Đã bỏ SĐT',
+  title: (site: string, label: string) => `${site} không cho ghi số điện thoại ở ${label.toLowerCase()} nên app bỏ số khi đăng lên ${site}. Các trang khác vẫn giữ số.`
+}
+
 export function ListingSiteCard({ site, spec, draft, accountName, overrides, settings, issues, disabled, historyNote, onOverride, onSettings }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
@@ -80,6 +86,11 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
   const name = LISTING_SITE_LABELS[site]
   const rowKeys = new Set(rows.map(item => item.key))
   const otherIssues = issues.filter(issue => !rowKeys.has(issue.field))
+  // Dòng "Chưa đủ: …" đầu thẻ: tên các mục trang còn thiếu / sai.
+  const settingLabels: Record<string, string> = { packageCode: 'Gói đăng', days: 'Số ngày đăng', posterType: 'Bạn là', maxFeeVnd: 'Phí tối đa mỗi tin' }
+  const missingLabels = Array.from(new Set(issues.map(issue => issue.field === 'photos' ? 'Ảnh'
+    : issue.field.startsWith('settings.') ? settingLabels[issue.field.slice(9)] ?? 'Cài đặt đăng'
+    : fieldsByKey.get(issue.field)?.label ?? issue.message)))
 
   const startEdit = (key: string, display: string) => {
     setEditing(key)
@@ -106,6 +117,13 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
           <span className="listing-chip is-success"><CheckCircle2 size={13} /> Đủ thông tin</span>
         )}
       </div>
+
+      {issues.length && !disabled ? (
+        <div className="listing-site-missing">
+          <CircleAlert size={14} />
+          <span>Chưa đủ: {missingLabels.join(', ')}</span>
+        </div>
+      ) : null}
 
       {historyNote ? (
         <div className="listing-site-history">
@@ -158,6 +176,10 @@ export function ListingSiteCard({ site, spec, draft, accountName, overrides, set
               </div>
               <div className="listing-site-row-actions">
                 {item.origin === 'override' ? <span className="listing-chip is-accent">Sửa riêng</span> : null}
+                {item.phoneRemoved && item.origin !== 'override' ? (
+                  <span className="listing-chip is-accent" data-testid="listing-phone-removed"
+                    title={LISTING_PHONE_REMOVED_TEXT.title(name, field.label)}>{LISTING_PHONE_REMOVED_TEXT.chip}</span>
+                ) : null}
                 {!disabled && !isEditing && !inline ? (
                   item.origin === 'override' ? (
                     <button type="button" className="btn-icon" title="Đưa về giá trị chung" onClick={() => onOverride(item.key, null)}>

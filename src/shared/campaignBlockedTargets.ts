@@ -7,6 +7,8 @@
  *
  * Không kiểm được (DB chưa có hàm, lỗi, hết giờ, công tắc `campaign.skip_blocked_by_account` = off) thì lưu như cũ, không lọc.
  * Nhắn tin bạn bè "toàn bộ" / "theo tag" không có danh sách lúc lưu: bộ chạy bỏ người bị chặn ở bước lấy danh sách bạn bè đầu lượt.
+ * Nhắn tin theo SĐT (akaAgent V753 / V754, docs/ZALO_BLOCKED_BY_ACCOUNT_PHONE_PLAN.md; anh chốt 10/12/2026: không lọc lúc lưu, chỉ lúc
+ * chạy): bộ chạy engine v2 bỏ người bị chặn trước bước Tìm SĐT (người app đã biết SĐT) và ngay sau khi tìm thấy.
  */
 import { normalizeGuardUid } from './campaignUidAccountGuard.js'
 
@@ -19,28 +21,49 @@ export const BLOCKED_TARGETS_MAX_ACCOUNTS = 50
 /** Hạn chờ cả lượt kiểm ở bên gọi (hàm DB tự dừng ở 15 giây). */
 export const BLOCKED_TARGETS_DEADLINE_MS = 20_000
 
-/** Loại chiến dịch có ô chọn (cùng danh sách với private.aka_agent_blocked_target_action). Nhắn tin theo SĐT chưa làm. */
+/** Loại chiến dịch lọc lúc lưu (cùng danh sách với private.aka_agent_blocked_target_action). */
 export const BLOCKED_TARGETS_ACTIONS: readonly string[] = [
   'zalo_message_group_member',
   'zalo_message_friend',
   'zalo_message_remarketing_customer',
+]
+/** Loại chiến dịch chỉ lọc lúc chạy (lúc lưu chưa có Zalo ID): ô chọn hiện cả khi chạy bằng Nhóm data. */
+export const BLOCKED_TARGETS_RUN_ACTIONS: readonly string[] = [
+  'zalo_message_phone',
 ]
 
 export const BLOCKED_TARGETS_LABEL = 'Không gửi tin đến Zalo đã bị tài khoản chặn'
 export const BLOCKED_TARGETS_NOTE = 'Không gửi vì tài khoản đã chặn người này.'
 export const BLOCKED_TARGETS_CHECK_FAILED = 'Chưa kiểm được người bị chặn. Chiến dịch vẫn lưu được nhưng lần lưu này chưa lọc.'
 export const BLOCKED_TARGETS_AT_RUN = 'Danh sách bạn bè được lấy lúc bắt đầu chạy. Người tài khoản đã chặn sẽ được bỏ ở bước đó.'
+/** Dòng dưới ô ở Nhắn tin theo SĐT (câu anh duyệt 10/12/2026). */
+export const BLOCKED_TARGETS_AT_RUN_PHONE = 'Người tài khoản đã chặn sẽ được bỏ lúc chạy, trước khi tìm SĐT hoặc ngay sau khi tìm thấy.'
 
-/** Ô chọn hiện ở loại chiến dịch này không. Chạy bằng Nhóm data thì không (data không qua bước lưu của form). */
+/** Loại chiến dịch có ô chọn (lọc lúc lưu hoặc chỉ lúc chạy). */
+export function blockedTargetsHasOption(actionId: unknown): boolean {
+  return typeof actionId === 'string' && (BLOCKED_TARGETS_ACTIONS.includes(actionId) || BLOCKED_TARGETS_RUN_ACTIONS.includes(actionId))
+}
+
+/**
+ * Ô chọn hiện ở loại chiến dịch này không. Loại lọc lúc lưu: chạy bằng Nhóm data thì không (data không qua bước lưu của form). Loại chỉ
+ * lọc lúc chạy: hiện cả khi chạy bằng Nhóm data.
+ */
 export function blockedTargetsVisible(actionId: unknown, dataTargetSourceMode?: unknown): boolean {
+  if (typeof actionId === 'string' && BLOCKED_TARGETS_RUN_ACTIONS.includes(actionId)) return true
   if (typeof actionId !== 'string' || !BLOCKED_TARGETS_ACTIONS.includes(actionId)) return false
   const mode = typeof dataTargetSourceMode === 'string' && dataTargetSourceMode.trim() ? dataTargetSourceMode.trim() : 'direct'
   return mode === 'direct'
 }
 
-/** Nhắn tin bạn bè "toàn bộ" / "theo tag": danh sách có lúc chạy, không lọc lúc lưu. */
+/** Nhắn tin bạn bè "toàn bộ" / "theo tag" (danh sách có lúc chạy) và loại chỉ lọc lúc chạy: không lọc lúc lưu. */
 export function blockedTargetsAtRun(actionId: unknown, friendTargetMode: unknown): boolean {
+  if (typeof actionId === 'string' && BLOCKED_TARGETS_RUN_ACTIONS.includes(actionId)) return true
   return actionId === 'zalo_message_friend' && (friendTargetMode === 'all_friends' || friendTargetMode === 'tagged_friends')
+}
+
+/** Dòng dưới ô khi chỉ lọc lúc chạy. */
+export function blockedTargetsAtRunNote(actionId: unknown): string {
+  return typeof actionId === 'string' && BLOCKED_TARGETS_RUN_ACTIONS.includes(actionId) ? BLOCKED_TARGETS_AT_RUN_PHONE : BLOCKED_TARGETS_AT_RUN
 }
 
 /** Ô đang tích: mọi giá trị trừ `false` (chưa có khoá = tích). */
@@ -209,14 +232,18 @@ export function countBlockedRows(rows: readonly { uid?: unknown }[], blockedUids
 /** Số người / dòng cho câu cho khách: số không hữu hạn hay âm thành 0 (không bao giờ hiện "NaN"). */
 const vn = (value: number): string => (Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0).toLocaleString('vi-VN')
 
-/** Dòng báo dưới ô chọn cho một tài khoản gửi. `rowsToRemove`: số dòng trong danh sách sẽ bỏ. */
-export function describeBlockedPreview(account: BlockedAccountResult, rowsToRemove: number): string {
+/**
+ * Dòng báo dưới ô chọn cho một tài khoản gửi. `rowsToRemove`: số dòng trong danh sách sẽ bỏ. `atRun`: chỉ lọc lúc chạy (danh sách không được
+ * kiểm lúc soạn) thì chỉ báo tài khoản đang chặn bao nhiêu người.
+ */
+export function describeBlockedPreview(account: BlockedAccountResult, rowsToRemove: number, atRun = false): string {
   const name = account.accountName || `#${account.accountId}`
   if (!account.known && account.blockedTotal === 0) {
     return `Chưa đọc danh sách bạn bè của tài khoản ${name} nên chưa biết ai đang bị chặn.`
   }
   if (account.blockedTotal === 0) return `Tài khoản ${name} chưa chặn ai.`
   const head = `Tài khoản ${name} đang chặn ${vn(account.blockedTotal)} người.`
+  if (atRun) return head
   return rowsToRemove > 0
     ? `${head} ${vn(rowsToRemove)} người trong danh sách sẽ không được đưa vào chiến dịch.`
     : `${head} Không ai trong danh sách nhận tin bị chặn.`

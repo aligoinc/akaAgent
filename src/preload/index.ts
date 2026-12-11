@@ -71,6 +71,7 @@ import { LISTING_CAPTCHA_ANSWER, LISTING_CAPTCHA_CLOSE_EVENT, LISTING_CAPTCHA_EV
 import type { AiChatImageUpload } from '../shared/aiChat'
 import { AFF_PARTNER_IPC, type AffPartnerIpcResult, type AffPartnerOpenPortalResult } from '../shared/affPartnerDesktop'
 import type { AffPartnerResponse } from '../shared/affPartner'
+import { FIND_DATA_SOURCES_IPC, type FindDataSourcesDesktopRequest, type FindDataSourcesIpcResult } from '../shared/findDataSourcesDesktop'
 import { CAMPAIGN_SHEET_SYNC_IPC, type CampaignSheetSyncRequest, type CampaignSheetSyncResult } from '../shared/campaignSheetSync'
 import { KEYWORD_BOT_IPC_CALL, KEYWORD_BOT_IPC_STATE, type KeywordBotCallResult, type KeywordBotStates, type KeywordBotUiAction } from '../shared/keywordBot'
 import { EMAIL_PROMPT_IPC, type EmailPromptAction, type EmailPromptIpcResult, type EmailPromptSaveRequest } from '../shared/emailPromptDesktop'
@@ -327,6 +328,10 @@ const electronAPI = {
     ipcRenderer.invoke(AFF_PARTNER_IPC.summary),
   affPartnerOpenPortal: (): Promise<AffPartnerIpcResult<AffPartnerOpenPortalResult>> =>
     ipcRenderer.invoke(AFF_PARTNER_IPC.openPortal),
+
+  // Nguồn data tìm được (V755): chỉ đọc khi tải trang danh sách / mở bảng "Nguồn data" / xuất Excel.
+  findDataSourcesCall: <T = unknown>(request: FindDataSourcesDesktopRequest): Promise<FindDataSourcesIpcResult<T>> =>
+    ipcRenderer.invoke(FIND_DATA_SOURCES_IPC, request),
 
   // Đồng bộ Google Sheet vào data chiến dịch (V662): một kênh, tiến trình chính gọi RPC bằng phiên Desktop.
   campaignSheetSyncCall: <T = unknown>(request: CampaignSheetSyncRequest): Promise<CampaignSheetSyncResult<T>> =>

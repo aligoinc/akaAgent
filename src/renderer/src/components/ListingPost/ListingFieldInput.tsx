@@ -33,6 +33,10 @@ interface Props {
   needsReview?: boolean
   /** Lỗi bộ kiểm của trang trên ô này. */
   issue?: string | null
+  /** Trang cần ô này mà ô còn trống, ví dụ "Batdongsan, Nhà Tốt". */
+  missingSites?: string
+  /** Câu hỏi aka đang chờ bạn xác nhận trên ô này. */
+  reviewNote?: string | null
   disabled?: boolean
   placeholder?: string
   label?: string
@@ -43,7 +47,7 @@ interface Props {
 }
 
 export function ListingFieldInput({
-  fieldKey, state, required, needsReview, issue, disabled, placeholder, label, counter, actions, wide, onCommit
+  fieldKey, state, required, needsReview, issue, missingSites, reviewNote, disabled, placeholder, label, counter, actions, wide, onCommit
 }: Props) {
   const def = LISTING_FIELDS[fieldKey]
   const [text, setText] = useState(() => listingInputText(fieldKey, state))
@@ -130,7 +134,9 @@ export function ListingFieldInput({
       <div className="listing-field-meta">
         {error ? <span className="listing-field-error">{error}</span>
           : issue ? <span className="listing-field-error">{issue}</span>
+          : needsReview ? <span className="listing-field-note is-warning" title={reviewNote || undefined}>Cần xác nhận · xem ở khung aka</span>
           : source ? <span className="listing-field-source" title={state?.source.quote || undefined}>{source}</span>
+          : missing ? <span className="listing-field-note is-warning">Còn thiếu{missingSites ? ` · ${missingSites} cần` : ''}</span>
           : null}
         {actions}
       </div>

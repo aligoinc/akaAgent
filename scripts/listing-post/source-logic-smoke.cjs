@@ -117,7 +117,23 @@ async function main() {
       ['📲 Liên hệ làm việc trực tiếp chính chủ: 0779 123 499', '📲 Liên hệ làm việc trực tiếp chính chủ'],
       ['Hotel 0909 123 456', 'Hotel'],
       ['Giá 10.000.000.000 đ, DT 100 m2, ngang 5m', 'Giá 10.000.000.000 đ, DT 100 m2, ngang 5m'],
-      ['Mã tin 136285278', 'Mã tin 136285278']
+      ['Mã tin 136285278', 'Mã tin 136285278'],
+      // Kiểm bằng tin thật 10/12/2026: nhãn liên hệ còn trơ sau khi bỏ số.
+      ['Giá thuê: 7 triệu/tháng, nhận nhà ngay\nliên hệ điện thoại/zalo 0831 234 567', 'Giá thuê: 7 triệu/tháng, nhận nhà ngay'],
+      ['📞 Hotline: 0901.234.567 (Mr. Long)', '📞 Hotline: Mr. Long'],
+      ['Nhà đẹp. Gọi 0909123456. để xem nhà, giá 5 tỷ.', 'Nhà đẹp. Gọi để xem nhà, giá 5 tỷ.'],
+      ['Nhà đẹp, giá 5 tỷ. LH: sđt0909123456', 'Nhà đẹp, giá 5 tỷ.'],
+      ['Nhà đẹp.\nSĐT/Zalo: 0909 123 456', 'Nhà đẹp.'],
+      ['Gọi 0909 123 456, anh Hùng', 'Gọi anh Hùng'],
+      // Dòng không có số giữ nguyên kể cả khi cuối dòng là chữ giống nhãn.
+      ['Nhà có điện thoại bàn\nLH 0909 123 456', 'Nhà có điện thoại bàn'],
+      ['Liên hệ chủ nhà 0909 123 456 (Mr Hùng) xem nhà.', 'Liên hệ chủ nhà (Mr Hùng) xem nhà.'],
+      // Nhãn dính liền số giữa câu bỏ cùng số; dấu chấm sau số trước ngoặc cũng bỏ.
+      ['Nhà đẹp. Gọi sđt0909123456 để xem nhà.', 'Nhà đẹp. Gọi để xem nhà.'],
+      ['Liên hệ chủ nhà Zalo:0909123456 (Mr Hùng) xem nhà.', 'Liên hệ chủ nhà Zalo: Mr Hùng xem nhà.'],
+      ['LH: sđt0909123456 xem nhà.', 'LH: xem nhà.'],
+      ['📞 Hotline: 0909123456. (Mr. Long)', '📞 Hotline: Mr. Long'],
+      ['Liên hệ chủ nhà 0909123456. (Mr Hùng) xem nhà.', 'Liên hệ chủ nhà (Mr Hùng) xem nhà.']
     ]
     for (const [input, want] of cases) assert.equal(M.stripListingPhones(input), want, input)
     const text = 'Không có số'

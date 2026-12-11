@@ -1,5 +1,13 @@
 import { ColumnFilterHeader, ColumnFilterBar, useColumnFilters } from '../DataFilters/ColumnFilters'
 import { appendFacebookGroupExportColumns } from '../../../../shared/facebookGroupExport'
+import {
+  FIND_DATA_SOURCE_COLUMN_LABEL,
+  FIND_DATA_SOURCES_LOOKUP_MAX,
+  findDataSourceExcelCells,
+  type FindDataSourceSummary
+} from '../../../../shared/findDataSources'
+import type { FindDataSourcesDetailData, FindDataSourcesMembersData } from '../../../../shared/findDataSourcesDesktop'
+import { FindDataSourceCell, FindDataSourcesPanel } from '../FindDataSources/FindDataSourcesPanel'
 import { canManageGroup } from '../../../../shared/groupSharing'
 import { GroupSharingButton, GroupSharingBadge } from '../DataGroups/GroupSharingPanel'
 import {
@@ -648,6 +656,11 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
   const [seenAccounts, setSeenAccounts] = useState<AccountFilterOption[]>([])
   const [datasetOptions, setDatasetOptions] = useState<DatasetFilterOption[]>([])
   const [provenanceMember, setProvenanceMember] = useState<DataGroupMember | null>(null)
+  // Nguồn data tìm được (V755): cột "Nguồn bài" hiện khi trang data của nhóm có nguồn (giữ cột cho nhóm đó tới khi đổi nhóm).
+  const [memberSources, setMemberSources] = useState<Map<number, FindDataSourceSummary>>(new Map())
+  const [sourceColumnGroupId, setSourceColumnGroupId] = useState<number | null>(null)
+  const [sourcePanelMember, setSourcePanelMember] = useState<DataGroupMember | null>(null)
+  const memberSourcesSeqRef = useRef(0)
 
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [importModalOpen, setImportModalOpen] = useState(false)
@@ -1038,6 +1051,36 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
   ])
   memberSelectionScopeRef.current = memberSelectionScopeKey
   const memberSearchPending = memberSearch !== debouncedMemberSearch
+
+  // Một lời gọi đọc nguồn cho trang data đang hiện (chỉ đọc). DB chưa có V755 / nhóm được chia sẻ / không có nguồn thì không hiện cột.
+  useEffect(() => {
+    const seq = ++memberSourcesSeqRef.current
+    const call = window.electronAPI?.findDataSourcesCall
+    const groupId = activeGroupId
+    const memberIds = members.map(member => member.id).slice(0, FIND_DATA_SOURCES_LOOKUP_MAX)
+    if (!call || !groupId || memberIds.length === 0) {
+      setMemberSources(current => current.size === 0 ? current : new Map())
+      return
+    }
+    call<FindDataSourcesMembersData>({ action: 'members', groupId, memberIds })
+      .then(result => {
+        if (seq !== memberSourcesSeqRef.current) return
+        const items = result.ok && result.data && !result.data.restricted ? result.data.items : []
+        setMemberSources(current => current.size === 0 && items.length === 0 ? current : new Map(items.map(item => [item.memberId, item])))
+        if (items.length > 0) setSourceColumnGroupId(groupId)
+        else if (result.ok && (!result.data || result.data.restricted)) setSourceColumnGroupId(null)
+      })
+      .catch(() => { if (seq === memberSourcesSeqRef.current) setMemberSources(current => current.size === 0 ? current : new Map()) })
+  }, [members, activeGroupId])
+  // Đổi nhóm thì bỏ cột; trang đầu của nhóm mới có nguồn thì cột hiện lại (trong một nhóm, trang không có nguồn vẫn giữ cột).
+  useEffect(() => { setSourceColumnGroupId(null) }, [activeGroupId])
+  const showSourceColumn = sourceColumnGroupId !== null && sourceColumnGroupId === activeGroupId
+  const memberTableColumns = showSourceColumn ? 13 : 12
+  const sourcePanelLoader = useCallback(async () => {
+    const call = window.electronAPI?.findDataSourcesCall
+    if (!call || !activeGroupId || !sourcePanelMember) return { ok: true as const, data: null }
+    return call<FindDataSourcesDetailData>({ action: 'member_detail', groupId: activeGroupId, memberId: sourcePanelMember.id })
+  }, [activeGroupId, sourcePanelMember])
 
   const loadMembers = useCallback(async (options: BackgroundRefreshOptions = {}) => {
     if (!memberQuery) {
@@ -1610,6 +1653,25 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
     }
   }
 
+  // Excel: cột nguồn (đủ nội dung bài) chỉ khi nhóm có data tìm được (V755); lỗi đọc nguồn thì xuất như cũ.
+  const loadExportMemberSources = async (groupId: number, memberIds: number[]): Promise<Map<number, FindDataSourceSummary> | null> => {
+    const call = window.electronAPI?.findDataSourcesCall
+    if (!call || memberIds.length === 0) return null
+    const map = new Map<number, FindDataSourceSummary>()
+    try {
+      for (let offset = 0; offset < memberIds.length; offset += FIND_DATA_SOURCES_LOOKUP_MAX) {
+        const result = await call<FindDataSourcesMembersData>({
+          action: 'members', groupId, memberIds: memberIds.slice(offset, offset + FIND_DATA_SOURCES_LOOKUP_MAX), includeContent: true
+        })
+        if (!result.ok || !result.data || result.data.restricted) return null
+        for (const item of result.data.items) map.set(item.memberId, item)
+      }
+    } catch {
+      return null
+    }
+    return map.size > 0 ? map : null
+  }
+
   const handleExport = async () => {
     const api = getDataGroupApi()
     if (!api || !activeGroupId || !activeGroup) return
@@ -1623,6 +1685,7 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
         showAlert('Không có data để xuất.', 'error')
         return
       }
+      const exportSources = await loadExportMemberSources(activeGroupId, exportedMembers.map(member => member.id))
       const rows = exportedMembers.map(member => {
         const account = getAccountDisplay(member)
         return {
@@ -1638,7 +1701,8 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
           'Trạng thái': getMemberStatus(member).label,
           'Danh sách': getMemberDatasetText(member) === '—' ? '' : getMemberDatasetText(member),
           'Nguồn data': getMemberSourceText(member) === '—' ? '' : getMemberSourceText(member),
-          'Tự động hóa': getMemberAutomationText(member) === '—' ? '' : getMemberAutomationText(member)
+          'Tự động hóa': getMemberAutomationText(member) === '—' ? '' : getMemberAutomationText(member),
+          ...(exportSources ? findDataSourceExcelCells(exportSources.get(member.id)) : {})
         }
       })
       const worksheet = utils.json_to_sheet(appendFacebookGroupExportColumns(rows, exportedMembers.map(member => member.facebookGroupMetadata)))
@@ -2365,17 +2429,18 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
                     <ColumnFilterHeader controller={columnFilters} field="dataType">Loại data</ColumnFilterHeader>
                     <ColumnFilterHeader controller={columnFilters} field="status">Trạng thái</ColumnFilterHeader>
                     <ColumnFilterHeader controller={columnFilters} field="source" className="is-source">Nguồn data chính</ColumnFilterHeader>
+                    {showSourceColumn && <th className="is-source">{FIND_DATA_SOURCE_COLUMN_LABEL}</th>}
                     <ColumnFilterHeader controller={columnFilters} field="automation" className="is-automation">Tự động hóa</ColumnFilterHeader>
                     <th className="is-action"></th>
                   </tr>
                 </thead>
                 <tbody>
                   {!activeGroupId ? (
-                    <tr><td colSpan={12}><div className="data-group-manager-table-empty"><Database size={36} /><span>Chọn một nhóm ở bên trái để xem data.</span></div></td></tr>
+                    <tr><td colSpan={memberTableColumns}><div className="data-group-manager-table-empty"><Database size={36} /><span>Chọn một nhóm ở bên trái để xem data.</span></div></td></tr>
                   ) : membersLoading ? (
-                    <tr><td colSpan={12}><div className="data-group-manager-table-empty"><LoaderCircle size={24} className="spin" /><span>Đang tải data trong nhóm...</span></div></td></tr>
+                    <tr><td colSpan={memberTableColumns}><div className="data-group-manager-table-empty"><LoaderCircle size={24} className="spin" /><span>Đang tải data trong nhóm...</span></div></td></tr>
                   ) : members.length === 0 ? (
-                    <tr><td colSpan={12}><div className="data-group-manager-table-empty"><Database size={36} /><span>Không có data phù hợp với bộ lọc.</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => setAddMenuOpen(true)}><Plus size={13} /> Thêm data vào nhóm</button></div></td></tr>
+                    <tr><td colSpan={memberTableColumns}><div className="data-group-manager-table-empty"><Database size={36} /><span>Không có data phù hợp với bộ lọc.</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => setAddMenuOpen(true)}><Plus size={13} /> Thêm data vào nhóm</button></div></td></tr>
                   ) : members.map(member => {
                     const account = getAccountDisplay(member)
                     const status = getMemberStatus(member)
@@ -2411,6 +2476,11 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
                             </button>
                           )}
                         </td>
+                        {showSourceColumn && (
+                          <td className="is-source">
+                            <FindDataSourceCell summary={memberSources.get(member.id)} onOpen={() => setSourcePanelMember(member)} />
+                          </td>
+                        )}
                         <td className="is-automation" title={getMemberAutomationText(member) === '—' ? undefined : getMemberAutomationText(member)}>
                           {getMemberAutomationText(member) === '—' ? '—' : (
                             <button type="button" className="data-group-manager-source-button" onClick={() => setProvenanceMember(member)}>
@@ -2845,6 +2915,15 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
             </footer>
           </section>
         </div>
+      )}
+
+      {sourcePanelMember && activeGroupId && (
+        <FindDataSourcesPanel
+          subtitle={sourcePanelMember.name || sourcePanelMember.uid || sourcePanelMember.phone || sourcePanelMember.email || 'Data trong nhóm'}
+          showCampaign
+          load={sourcePanelLoader}
+          onClose={() => setSourcePanelMember(null)}
+        />
       )}
 
       {provenanceMember && (

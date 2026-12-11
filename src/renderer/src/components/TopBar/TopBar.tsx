@@ -89,6 +89,13 @@ interface SidebarNavItem {
   tooltip?: ReactNode
 }
 
+/** Ô rê chuột của mục menu là position: fixed (danh sách mục lăn được nên ô absolute bị cắt): đặt toạ độ theo mục lúc rê chuột / chọn. */
+function placeNavTooltip(event: { currentTarget: HTMLElement }) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  event.currentTarget.style.setProperty('--app-sidebar-tip-left', `${Math.round(rect.right + 10)}px`)
+  event.currentTarget.style.setProperty('--app-sidebar-tip-top', `${Math.round(rect.top - 8)}px`)
+}
+
 function UpdateBadgeIcon() {
   return (
     <span className="app-sidebar-update-icon" aria-hidden="true">
@@ -399,7 +406,7 @@ export default function TopBar({
           )
           if (!item.tooltip) return button
           return (
-            <div key={item.key} className="app-sidebar-nav-entry">
+            <div key={item.key} className="app-sidebar-nav-entry" onMouseEnter={placeNavTooltip} onFocus={placeNavTooltip}>
               {button}
               {item.tooltip}
             </div>

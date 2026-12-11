@@ -15,7 +15,7 @@ import { LISTING_REVIEW_STATUS_LABELS } from '../../shared/listingPostReview'
 import {
   LISTING_EDIT_TEXT, defaultListingSiteSettings, getListingSiteByActionId, isListingSite, listingCampaignName, listingInputUid,
   listingMemberState, listingPostActionId, listingSaveBlockers, listingValue, resolveListingSiteValues,
-  LISTING_SITE_LABELS, type ListingHistoryItem, type ListingHistoryRequest,
+  LISTING_CAMPAIGN_INDEX_MAX, LISTING_SITE_LABELS, type ListingCampaignIndexItem, type ListingHistoryItem, type ListingHistoryRequest,
   type ListingCampaignSettings, type ListingDraft, type ListingGroupInfo, type ListingGroupMember, type ListingSaveRequest, type ListingSaveResult,
   type ListingSite, type ListingSiteOverrides, type ListingSiteSettings, type ListingSiteSpec, type ListingUpdateRequest, type ListingUpdateResult
 } from '../../shared/listingPost'
@@ -297,6 +297,40 @@ export async function findListingHistory(input: ListingHistoryRequest): Promise<
 }
 
 /** Nhóm của một chiến dịch đăng tin: các chiến dịch tạo cùng lúc, chiến dịch nào còn sửa được. */
+/**
+ * Nhóm tin và trạng thái trên trang của các chiến dịch đăng tin (danh sách chiến dịch gom dòng theo nhóm tin). Chỉ đọc chiến dịch của nhân viên
+ * đang đăng nhập; trạng thái duyệt đọc theo lô 50 chiến dịch, đọc lỗi thì bỏ qua phần này.
+ */
+export async function indexListingCampaigns(campaignIds: readonly number[]): Promise<ListingCampaignIndexItem[]> {
+  const ids = Array.from(new Set(campaignIds.map(id => Math.floor(Number(id))).filter(id => Number.isSafeInteger(id) && id > 0))).slice(0, LISTING_CAMPAIGN_INDEX_MAX)
+  if (!ids.length) return []
+  const user = requireCurrentUser()
+  const { data, error } = await getSupabaseClient()
+    .from('auto_campaigns')
+    .select('id, action_id, created_at, groupId:extra_settings->listingPost->>groupId, source:extra_settings->listingPost->>source')
+    .eq('staff_id', user.staffId)
+    .eq('organization_id', user.organizationId)
+    .in('id', ids)
+  if (error) throw new ListingSaveError('Không đọc được chiến dịch đăng tin. Vui lòng thử lại.')
+  const rows = ((data || []) as Array<{ id: number; action_id: string; created_at: string; groupId: string | null; source: string | null }>)
+    .filter(row => getListingSiteByActionId(String(row.action_id)) !== null)
+  const reviews: Awaited<ReturnType<typeof listListingReviews>> = []
+  for (let i = 0; i < rows.length; i += 50) {
+    reviews.push(...await listListingReviews(rows.slice(i, i + 50).map(row => Number(row.id))).catch(() => []))
+  }
+  return rows.map(row => {
+    const latest = reviews.filter(item => item.campaignId === Number(row.id)).sort((a, b) => b.postedAt.localeCompare(a.postedAt))[0]
+    const groupId = String(row.groupId || '')
+    return {
+      campaignId: Number(row.id),
+      groupId: UUID.test(groupId) ? groupId : null,
+      source: row.source === 'true',
+      createdAt: String(row.created_at || ''),
+      review: latest ? { status: latest.status, label: LISTING_REVIEW_STATUS_LABELS[latest.status], link: latest.link, reason: latest.reason } : null
+    }
+  })
+}
+
 export async function getListingGroup(campaignId: number): Promise<ListingGroupInfo> {
   const id = Math.floor(Number(campaignId))
   if (!Number.isSafeInteger(id) || id <= 0) throw new ListingSaveError('Chiến dịch không hợp lệ.')

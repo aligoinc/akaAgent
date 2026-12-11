@@ -408,6 +408,45 @@ return { uids: ['100001', '100002'], phones: ['0901234567'], linkGroupZalos: [],
   groupUrl: 'https://www.facebook.com/groups/g1', total: 3 }` }
 const findWorkflow = () => ({ id: FIND_WORKFLOW_ID, name: '[engine] Tìm data trong group', defaultVariables: {}, edges: [],
   nodes: [{ id: 'summary', blockId: 2605, blockName: 'fb_find_group_data_summary', config: {} }] })
+// V752: workflow tìm data group có vòng lặp lượt tìm (block hệ thống "[engine] loop" 2839) như production sau V752: mở group đặt
+// vars.findDataGroupPasses, thân vòng đọc feed, xong vòng thì tổng kết. So với workflow không vòng lặp (production trước V752): thân vòng lỗi
+// thì kết quả phải y như bước đó lỗi khi không có vòng lặp (không thêm lỗi chung "Body iteration" của vòng lặp).
+const FIND_LOOP_BLOCKS = [
+  { id: 2838, name: '[engine] if_else', code: '' }, { id: 2839, name: '[engine] loop', code: '' }, { id: 2840, name: '[engine] merge', code: '' },
+  { id: 9701, name: 'fb_open_group_discussion', code: `vars.findDataResults = { uids: [] }
+vars.findDataGroupPasses = vars.isFindInGroupByKeywords === true
+  ? [{ mode: 'group_search', keyword: 'a', index: 0, total: 2 }, { mode: 'group_search', keyword: 'b', index: 1, total: 2 }]
+  : [{ mode: 'feed', keyword: '', index: 0, total: 1 }]
+return { groupUrl: 'https://www.facebook.com/groups/g1' }` },
+  { id: 9702, name: 'fb_collect_group_posts', code: `
+await page.waitForSelector(await helpers.element('fb_group_feed'), { timeout: 100 })
+if (!vars.loopItem || vars.loopItem.index === 0) vars.findDataResults.uids.push('100001', '100002')
+return { posts: [] }` },
+  { id: 9703, name: 'fb_find_group_data_summary', code: `
+return { uids: vars.findDataResults.uids, phones: [], linkGroupZalos: [], postLinks: [], groupMembers: [], facebookGroups: [],
+  groupUrl: 'https://www.facebook.com/groups/g1', total: vars.findDataResults.uids.length }` }
+]
+const findLinearWorkflow = () => ({ id: FIND_WORKFLOW_ID, name: '[engine] Tìm data trong group', defaultVariables: {},
+  nodes: [{ id: 'node-open-group', blockId: 9701, blockName: 'fb_open_group_discussion', config: {} },
+    { id: 'node-collect-posts', blockId: 9702, blockName: 'fb_collect_group_posts', config: {} },
+    { id: 'node-summary', blockId: 9703, blockName: 'fb_find_group_data_summary', config: {} }],
+  edges: [{ id: 'e1', source: 'node-open-group', target: 'node-collect-posts' }, { id: 'e2', source: 'node-collect-posts', target: 'node-summary' }] })
+const findLoopWorkflow = () => ({ id: FIND_WORKFLOW_ID, name: '[engine] Tìm data trong group', defaultVariables: {},
+  nodes: [{ id: 'node-open-group', blockId: 9701, blockName: 'fb_open_group_discussion', config: {} },
+    { id: 'node-if-group-search', blockId: 2838, blockName: 'if_else', systemType: 'ifElse',
+      config: { condition: 'Array.isArray(vars.findDataGroupPasses) && vars.findDataGroupPasses.length > 0 && !!vars.findDataGroupPasses[0] && vars.findDataGroupPasses[0].mode === "group_search"' } },
+    { id: 'node-collect-posts', blockId: 9702, blockName: 'fb_collect_group_posts', config: {} },
+    { id: 'node-group-pass-loop', blockId: 2839, blockName: 'loop', systemType: 'loop', config: { loopType: 'forEach', itemsExpr: 'vars.findDataGroupPasses' } },
+    { id: 'node-gs-collect-posts', blockId: 9702, blockName: 'fb_collect_group_posts', config: {} },
+    { id: 'node-merge-group-search', blockId: 2840, blockName: 'merge', systemType: 'merge', config: { mode: 'any' } },
+    { id: 'node-summary', blockId: 9703, blockName: 'fb_find_group_data_summary', config: {} }],
+  edges: [{ id: 'e1', source: 'node-open-group', target: 'node-if-group-search' },
+    { id: 'e2', source: 'node-if-group-search', sourceHandle: 'false', target: 'node-collect-posts' },
+    { id: 'e3', source: 'node-if-group-search', sourceHandle: 'true', target: 'node-group-pass-loop' },
+    { id: 'e4', source: 'node-group-pass-loop', sourceHandle: 'body', target: 'node-gs-collect-posts' },
+    { id: 'e5', source: 'node-group-pass-loop', sourceHandle: 'done', target: 'node-merge-group-search' },
+    { id: 'e6', source: 'node-collect-posts', target: 'node-merge-group-search' },
+    { id: 'e7', source: 'node-merge-group-search', target: 'node-summary' }] })
 
 // Newsfeed chỉ lướt (không like / comment): không có thao tác nào, bộ cũ không ghi dòng lịch sử (thử thật 17/11).
 const NEWSFEED_WORKFLOW_ID = 5005
@@ -523,7 +562,7 @@ async function main() {
       userData, client: fakeClient(db), runs: [], runSteps: [], elements: ELEMENTS,
       user: { staffId: STAFF, organizationId: ORG, facebookEngineV2: true, campaignEngineV2: false,
         entitlements: { facebookCore: true, facebookFanpage: false, email: false, zalo: false, sms: false } },
-      blocks: new Map([...BLOCKS, ...ADJUST_BLOCKS, INVITE_BLOCK, FIND_BLOCK, NEWSFEED_BLOCK, SUGGEST_BLOCK, SEND_BLOCK]
+      blocks: new Map([...BLOCKS, ...ADJUST_BLOCKS, INVITE_BLOCK, FIND_BLOCK, ...FIND_LOOP_BLOCKS, NEWSFEED_BLOCK, SUGGEST_BLOCK, SEND_BLOCK]
         .map(b => [b.id, { ...b, configSchema: [], defaultConfig: {}, isBuiltin: false }])),
       workflows: new Map([[WORKFLOW_ID, workflow()], [TIMELINE_WORKFLOW_ID, timelineWorkflow()], [INVITE_WORKFLOW_ID, inviteWorkflow()],
         [FIND_WORKFLOW_ID, findWorkflow()], [NEWSFEED_WORKFLOW_ID, newsfeedWorkflow()], [SUGGEST_WORKFLOW_ID, suggestWorkflow()],
@@ -1436,6 +1475,40 @@ return { commented: true, position: 1, text: 'Bình luận 1' }`
       assert.equal(input.status, 'hoàn thành'); assert.match(String(input.note), /Lỗi tìm data/)
       assert.equal((await one(`SELECT count_consecutive_bad_targets AS n FROM public.auto_campaign_error_state WHERE campaign_id = $1`,
         [entry.campaign.id])).n, 1)
+    })
+
+    await check('V752 tìm data: không tìm theo từ khóa thì y như workflow trước V752; tìm theo từ khóa (vòng lặp) cũng ra kết quả như vậy, cả lúc bước lỗi', async () => {
+      const workflows = globalThis.__fbTest.workflows
+      const runWith = async (wf, scenario, extra = {}) => {
+        workflows.set(FIND_WORKFLOW_ID, wf)
+        const entry = await makeCampaign({ actionId: 'facebook_find_data_group', targets: 1, extra: { isFindUid: true, isFindInPost: true, ...extra } })
+        await run(entry, scenario)
+        const rows = (await detailsOf(entry.ids[0])).map(r => [r.action_code, r.action_name, r.status, r.log])
+        const out = (await outcomes(entry.campaign.id)).map(o => [o.action_code, o.ok, o.phase, o.error_code,
+          String(o.result_key).replace(/^v2:\d+:/, '').replace(/^node-gs-/, 'node-').replace(/#\d+(?=:|$)/, '')])
+        const input = (await inputs(entry.campaign.id))[0]
+        const streak = (await one(`SELECT count_consecutive_bad_targets AS n FROM public.auto_campaign_error_state WHERE campaign_id = $1`,
+          [entry.campaign.id]))?.n ?? 0
+        return { rows, out, input: [input.status, input.note], streak, keys: (await outcomes(entry.campaign.id)).map(o => o.result_key) }
+      }
+      const strip = r => ({ ...r, keys: undefined })
+      try {
+        for (const scenario of [{}, { missing: [ELEMENTS.fb_group_feed] }]) {
+          const linear = await runWith(findLinearWorkflow(), scenario)
+          const v752 = await runWith(findLoopWorkflow(), scenario)
+          assert.deepEqual(v752, { ...v752, keys: v752.keys }, '')
+          assert.deepEqual(strip(v752), strip(linear), JSON.stringify({ linear, v752 }))
+          assert.deepEqual(v752.keys.map(k => k.replace(/^v2:\d+:/, '')), linear.keys.map(k => k.replace(/^v2:\d+:/, '')), 'không từ khóa: cùng khoá kết quả')
+          const stepsBefore = globalThis.__fbTest.runSteps.length
+          const keyword = await runWith(findLoopWorkflow(), scenario, { isFindInGroupByKeywords: true, groupSearchKeywords: 'a, b' })
+          const ranNodes = globalThis.__fbTest.runSteps.slice(stepsBefore).map(step => step.nodeId ?? step.node_id)
+          assert.ok(ranNodes.includes('node-gs-collect-posts') && !ranNodes.includes('node-collect-posts'), JSON.stringify(ranNodes))
+          assert.deepEqual(strip(keyword), strip(linear), JSON.stringify({ linear, keyword }))
+          assert.ok(keyword.keys.every(k => !/loop/.test(k)), JSON.stringify(keyword.keys))
+        }
+      } finally {
+        workflows.set(FIND_WORKFLOW_ID, findWorkflow())
+      }
     })
 
     await check('script tra lỗi (R1): hàm trace_v1 / health_v1 trên kết quả thật của bài này, bản in không lỗi và có vết thao tác, mã ảnh', async () => {

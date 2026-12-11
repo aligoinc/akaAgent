@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Ban, RefreshCw, X } from 'lucide-react'
 import {
-  BLOCKED_TARGETS_AT_RUN, BLOCKED_TARGETS_LABEL, countBlockedRows, describeBlockedPreview, describeBlockedUnchecked,
+  BLOCKED_TARGETS_LABEL, blockedTargetsAtRunNote, countBlockedRows, describeBlockedPreview, describeBlockedUnchecked,
   type BlockedAccountResult, type BlockedCampaignResult, type BlockedPerson,
 } from '../../../../shared/campaignBlockedTargets'
 import type { BlockedTargetsCheck, BlockedTargetsIpcRequest } from '../../../../shared/campaignBlockedTargetsIpc'
@@ -94,7 +94,7 @@ export default function CampaignBlockedTargetsOption({ variant, actionId, checke
   const data = state.status === 'ready' ? state.data : null
   const lines = (data?.accounts ?? []).map(account => {
     const rows = atRun ? 0 : countBlockedRows(rowsFor(account.accountId), account.blockedUids)
-    return { account, rows, text: describeBlockedPreview(account, rows) }
+    return { account, rows, text: describeBlockedPreview(account, rows, atRun) }
   })
   const totalRows = lines.reduce((sum, line) => sum + line.rows, 0)
   const pendingRows = data?.campaign?.blockedRows ?? 0
@@ -107,7 +107,7 @@ export default function CampaignBlockedTargetsOption({ variant, actionId, checke
       <span className="blocked-option-title">{BLOCKED_TARGETS_LABEL}</span>
     </label>
     <div className="blocked-option-body" aria-live="polite">
-      {atRun && <p className="blocked-option-note">{BLOCKED_TARGETS_AT_RUN}</p>}
+      {atRun && <p className="blocked-option-note">{blockedTargetsAtRunNote(actionId)}</p>}
       {state.status === 'loading' && <p className="blocked-option-muted">Đang kiểm người bị chặn…</p>}
       {state.status === 'error' && <p className="blocked-option-muted">Chưa kiểm được người bị chặn. <button type="button" className="exclusion-link" onClick={() => setReload(value => value + 1)}>Thử lại</button></p>}
       {lines.map(({ account, rows, text }) => <p key={account.accountId} className="blocked-option-line">

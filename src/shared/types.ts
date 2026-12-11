@@ -736,6 +736,10 @@ export interface CampaignExtraSettings {
   isFindInPost?: boolean
   sortTypePost?: 'most_relevant' | 'recent_activity' | 'new_posts'
   countPostFindData?: number
+  isFindInGroupByKeywords?: boolean
+  groupSearchKeywords?: string
+  groupSearchRecentOnly?: boolean
+  groupSearchPostYear?: string
   isFindInComment?: boolean
   sortTypeComment?: 'most_relevant' | 'all_comments' | 'newest'
   countCommentFindData?: number

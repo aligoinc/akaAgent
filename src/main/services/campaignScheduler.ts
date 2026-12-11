@@ -55,6 +55,15 @@ import { AccountActionLimitStatus, ActionLimitConfig, AkaBizIntegrationInfo, Aut
 import { formatCampaignLogMessage } from '../../shared/campaignLogFormat'
 import { readFacebookSearchGroupCardFields, type FacebookSearchGroupCardFields } from '../../shared/facebookSearchGroupCard'
 import { formatFacebookGroupAdminsLine, readFacebookGroupAdminFields, type FacebookGroupAdminFields } from '../../shared/facebookGroupAdmins'
+import { normalizeGroupSearchPostYear } from '../../shared/groupSearchKeywords'
+import {
+  buildFindDataGroupSources,
+  findDataSeenScope,
+  getGroupSearchKeywordList,
+  normalizeFindDataBlockSources,
+  normalizeFindDataSeenPostKeys,
+  type FindDataSeenScope
+} from './findDataSourceRecord'
 import { buildFindDataGroupAdminRows } from '../../shared/findDataGroupAdminRows'
 import { normalizeVietnamMobilePhone as normalizeSharedVietnamMobilePhone } from '../../shared/phone'
 import {
@@ -763,6 +772,7 @@ interface FindDataUidProfile {
   name: string
   url: string
   source: string
+  searchKeyword?: string
 }
 
 interface FindDataPhoneProfile {
@@ -771,6 +781,14 @@ interface FindDataPhoneProfile {
   uid: string
   url: string
   source: string
+  searchKeyword?: string
+}
+
+interface FindDataValueKeywords {
+  phone?: Record<string, string[]>
+  uid?: Record<string, string[]>
+  zalo?: Record<string, string[]>
+  postLink?: Record<string, string[]>
 }
 
 interface FindDataFacebookGroup extends FacebookSearchGroupCardFields, FacebookGroupAdminFields {
@@ -822,6 +840,9 @@ type FindDataTargetCampaignField =
 
 const FIND_DATA_GROUP_ACTION_ID = 'facebook_find_data_group'
 const FIND_DATA_SEARCH_ACTION_ID = 'facebook_find_data_search'
+/** Bước của node vòng lặp lỗi chỉ vì một bước trong thân vòng lỗi (câu của workflowEngine.execLoop). */
+const isLoopIterationFailure = (step: RunStepV2): boolean =>
+  step.blockName === 'loop' && /^Body iteration( #\d+)? lỗi$/.test(String(step.error ?? ''))
 /**
  * Khoá extra_settings bật loại đầu ra và khoá chứa id chiến dịch đích nội bộ, theo auto_campaign_data_link_rules (V608).
  * Chỉ dùng để bỏ qua lời gọi DB khi chiến dịch không liên kết đích nào; DB mới là nơi quyết định đích nào nhận được.
@@ -7352,7 +7373,11 @@ export class CampaignScheduler {
 
       // 4. Workflow lỗi ở bước không phải mốc gửi (mở trang, tìm ô nhập…) mà bước đó chưa có kết quả: báo lỗi trước khi gửi theo vết thao tác.
       if (!state.stopped && result.status === 'failed') {
-        const failure = [...result.steps].reverse().find(step => step.status === 'error')
+        const errorSteps = [...result.steps].reverse().filter(step => step.status === 'error')
+        // Tìm data trong group theo từ khóa (V752): bước trong thân vòng lặp từ khóa lỗi thì vòng lặp lỗi theo ("Body iteration #N lỗi");
+        // báo bước đó như khi không có vòng lặp. Vòng comment của đăng nhóm giữ như cũ.
+        const failure = (campaign.actionId === FIND_DATA_GROUP_ACTION_ID
+          ? errorSteps.find(step => !isLoopIterationFailure(step)) : undefined) ?? errorSteps[0]
         const key = failure?.stepKey ?? failure?.nodeId ?? '__workflow'
         if (!resolvedSteps.has(key) && !marks.has(key)) {
           const entry = failure?.stepKey ? stepsInfo.get(failure.stepKey) : undefined
@@ -13055,6 +13080,11 @@ export class CampaignScheduler {
     const findDataAdminSkipGroupKeys = findFacebookGroupAdmins
       ? Array.from((await this.getPreviouslyFoundValuesForInputData(campaign.id, detail?.id)).facebookGroups)
       : []
+    // Tìm từ khóa trong group: bài đã đọc ở các lượt trước (30 ngày, cùng điều kiện tìm) để block bỏ qua (V755). Chỉ đọc DB khi bật tìm từ khóa.
+    const groupSearchKeywordList = getGroupSearchKeywordList(campaign.actionId, extra as Record<string, unknown>)
+    const findDataSeenPostKeys = groupSearchKeywordList.length > 0
+      ? await this.loadFindDataSeenPostKeys(campaign.id, findDataSeenScope(campaign.actionId, extra as Record<string, unknown>, detail))
+      : []
 
     return {
       campaignId: campaign.id,
@@ -13158,6 +13188,18 @@ export class CampaignScheduler {
       isFindInPost: extra.isFindInPost ?? false,
       sortTypePost: extra.sortTypePost ?? 'most_relevant',
       countPostFindData: extra.countPostFindData ?? 10,
+      ...(() => {
+        const keywordList = groupSearchKeywordList
+        const enabled = keywordList.length > 0
+        return {
+          isFindInGroupByKeywords: enabled,
+          groupSearchKeywords: enabled ? keywordList.join(', ') : '',
+          groupSearchKeywordList: keywordList,
+          groupSearchRecentOnly: enabled ? (extra.groupSearchRecentOnly === true) : false,
+          groupSearchPostYear: enabled ? normalizeGroupSearchPostYear(extra.groupSearchPostYear) : 'all',
+          findDataSeenPostKeys
+        }
+      })(),
       isFindInComment: extra.isFindInComment ?? false,
       sortTypeComment: extra.sortTypeComment ?? 'most_relevant',
       countCommentFindData: extra.countCommentFindData ?? 30,
@@ -14136,6 +14178,10 @@ export class CampaignScheduler {
         facebookGroups?: unknown[]
         uidProfiles?: unknown[]
         phoneProfiles?: unknown[]
+        valueKeywords?: unknown
+        groupSearchKeywords?: unknown
+        sources?: unknown
+        seenPostKeys?: unknown
         sourceCounts?: unknown
         message?: string
         groupUrl?: string
@@ -14180,6 +14226,15 @@ export class CampaignScheduler {
       const facebookGroups = this.filterNewFacebookGroups(rawFacebookGroups, previousInputValues.facebookGroups)
       const uidProfiles = this.filterUidProfilesByUids(rawUidProfiles, uids)
       const phoneProfiles = this.filterPhoneProfilesByPhones(rawPhoneProfiles, phones)
+      const valueKeywords = this.normalizeFoundValueKeywords(out.valueKeywords, {
+        phones,
+        uids,
+        linkGroupZalos,
+        postLinks
+      })
+      const groupSearchKeywords = Array.isArray(out.groupSearchKeywords)
+        ? Array.from(new Set(out.groupSearchKeywords.map(k => String(k || '').trim()).filter(Boolean)))
+        : []
       const groupMemberNameByUid = new Map<string, string>()
       for (const member of groupMembers) {
         const key = this.normalizeUidForCompare(member.uid)
@@ -14296,6 +14351,8 @@ export class CampaignScheduler {
             facebookGroups,
             uidProfiles,
             phoneProfiles,
+            ...(valueKeywords ? { valueKeywords } : {}),
+            ...(groupSearchKeywords.length > 0 ? { groupSearchKeywords } : {}),
             counts: filteredCounts,
             rawCounts,
             duplicateCounts,
@@ -14383,6 +14440,7 @@ export class CampaignScheduler {
             ...this.getFindDataConfiguredTargetCampaignIds(findZaloGroupLinkAkaBizDesktopTargetCampaignIds, campaign.id)
           ].length > 0
         })
+        await this.recordFindDataSourcesAfterRun(campaign, accountId, detail, summaryStep, out, rawFacebookGroups)
         await this.pushFoundDataToDataGroups(campaign, accountId, detail, summaryStep, targetName, {
           phones: scanPhones,
           linkGroupZalos: scanLinkGroupZalos,
@@ -14965,6 +15023,59 @@ export class CampaignScheduler {
    * Gọi lại khi lỗi mạng / máy chủ tạm thời (1 s, 3 s, 9 s) cho các lệnh gửi lại an toàn của nhánh "Tìm data" (cùng mã yêu cầu thì DB
    * trả lại kết quả cũ). Lỗi khác (dữ liệu sai, xung đột mã yêu cầu, hết quyền) ném ngay.
    */
+  /** Bài đã đọc ở các lượt trước (V755). Lỗi / DB chưa có hàm thì trả rỗng: block đọc lại như chưa có phần nhớ bài. */
+  private async loadFindDataSeenPostKeys(campaignId: number, scope: FindDataSeenScope | null): Promise<string[]> {
+    if (!scope) return []
+    try {
+      return (await this.retryFindDataTransient(() => this.supabase.listFindDataSeenPostKeys({ campaignId, ...scope }))) ?? []
+    } catch (error) {
+      console.error('Failed to load find-data seen posts:', error)
+      return []
+    }
+  }
+
+  /**
+   * Ghi nguồn của data vừa tìm được (V755): bài / comment do block trả về + group / quản trị viên group (tìm bằng search), rồi bài đã đọc
+   * khi tìm từ khóa trong group. Không làm hỏng lượt chạy: lỗi chỉ ghi console, DB chưa có hàm thì bỏ qua.
+   */
+  private async recordFindDataSourcesAfterRun(
+    campaign: Campaign,
+    accountId: number,
+    detail: CampaignInputData | null,
+    summaryStep: any,
+    out: { sources?: unknown; seenPostKeys?: unknown },
+    facebookGroups: FindDataFacebookGroup[]
+  ): Promise<void> {
+    const runId = Number(summaryStep?.runId)
+    const inputDataId = Number(detail?.id)
+    const sources = [
+      ...normalizeFindDataBlockSources(out.sources),
+      ...(campaign.actionId === FIND_DATA_SEARCH_ACTION_ID ? buildFindDataGroupSources(facebookGroups) : [])
+    ]
+    try {
+      for (let offset = 0; offset < sources.length; offset += 500) {
+        const result = await this.retryFindDataTransient(() => this.supabase.recordFindDataSources({
+          campaignId: campaign.id,
+          accountId: Number.isSafeInteger(accountId) && accountId > 0 ? accountId : null,
+          inputDataId: Number.isSafeInteger(inputDataId) && inputDataId > 0 ? inputDataId : null,
+          runId: Number.isSafeInteger(runId) && runId > 0 ? runId : null,
+          sources: sources.slice(offset, offset + 500)
+        }))
+        if (result === null) return
+      }
+    } catch (error) {
+      console.error('Failed to record find-data sources:', error)
+    }
+    const scope = findDataSeenScope(campaign.actionId, campaign.extraSettings as Record<string, unknown>, detail)
+    const postKeys = normalizeFindDataSeenPostKeys(out.seenPostKeys)
+    if (!scope || postKeys.length === 0) return
+    try {
+      await this.retryFindDataTransient(() => this.supabase.recordFindDataSeenPostKeys({ campaignId: campaign.id, ...scope, postKeys }))
+    } catch (error) {
+      console.error('Failed to record find-data seen posts:', error)
+    }
+  }
+
   private async retryFindDataTransient<T>(run: () => Promise<T>): Promise<T> {
     const retryDelaysMs = [1_000, 3_000, 9_000]
     for (let attempt = 0; ; attempt += 1) {
@@ -15664,15 +15775,17 @@ export class CampaignScheduler {
     const map = new Map<string, FindDataUidProfile>()
     for (const rawProfile of rawProfiles) {
       if (!rawProfile || typeof rawProfile !== 'object') continue
-      const profile = rawProfile as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown }
+      const profile = rawProfile as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
       const uid = String(profile.uid || '').trim()
       const key = this.normalizeUidForCompare(uid)
       if (!uid || !key) continue
+      const searchKeyword = String(profile.searchKeyword || '').trim()
       const nextProfile: FindDataUidProfile = {
         uid,
         name: String(profile.name || '').trim(),
         url: String(profile.url || '').trim(),
-        source: String(profile.source || '').trim()
+        source: String(profile.source || '').trim(),
+        ...(searchKeyword ? { searchKeyword } : {})
       }
       const current = map.get(key)
       map.set(key, current ? this.mergeFindDataUidProfile(current, nextProfile) : nextProfile)
@@ -15685,16 +15798,18 @@ export class CampaignScheduler {
     const map = new Map<string, FindDataPhoneProfile>()
     for (const rawProfile of rawProfiles) {
       if (!rawProfile || typeof rawProfile !== 'object') continue
-      const profile = rawProfile as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown }
+      const profile = rawProfile as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
       const phone = String(profile.phone || '').trim()
       const key = this.normalizeExternalValueForCompare(phone)
       if (!phone || !key) continue
+      const searchKeyword = String(profile.searchKeyword || '').trim()
       const nextProfile: FindDataPhoneProfile = {
         phone,
         name: String(profile.name || '').trim(),
         uid: String(profile.uid || '').trim(),
         url: String(profile.url || '').trim(),
-        source: String(profile.source || '').trim()
+        source: String(profile.source || '').trim(),
+        ...(searchKeyword ? { searchKeyword } : {})
       }
       const current = map.get(key)
       map.set(key, current ? this.mergeFindDataPhoneProfile(current, nextProfile) : nextProfile)
@@ -15703,21 +15818,67 @@ export class CampaignScheduler {
   }
 
   private mergeFindDataUidProfile(current: FindDataUidProfile, next: FindDataUidProfile): FindDataUidProfile {
+    const searchKeyword = current.searchKeyword || next.searchKeyword
     return {
       uid: current.uid || next.uid,
       name: current.name || next.name,
       url: current.url || next.url,
-      source: current.source || next.source
+      source: current.source || next.source,
+      ...(searchKeyword ? { searchKeyword } : {})
     }
   }
 
   private mergeFindDataPhoneProfile(current: FindDataPhoneProfile, next: FindDataPhoneProfile): FindDataPhoneProfile {
+    const searchKeyword = current.searchKeyword || next.searchKeyword
     return {
       phone: current.phone || next.phone,
       name: current.name || next.name,
       uid: current.uid || next.uid,
       url: current.url || next.url,
-      source: current.source || next.source
+      source: current.source || next.source,
+      ...(searchKeyword ? { searchKeyword } : {})
+    }
+  }
+
+  private normalizeFoundValueKeywords(
+    rawValueKeywords: unknown,
+    allowed: { phones: string[]; uids: string[]; linkGroupZalos: string[]; postLinks: string[] }
+  ): FindDataValueKeywords | undefined {
+    if (!rawValueKeywords || typeof rawValueKeywords !== 'object' || Array.isArray(rawValueKeywords)) return undefined
+    const source = rawValueKeywords as Record<string, unknown>
+    const toKeywordList = (value: unknown): string[] => {
+      if (typeof value === 'string') return value.trim() ? [value.trim()] : []
+      if (!Array.isArray(value)) return []
+      return Array.from(new Set(value.map(v => String(v || '').trim()).filter(Boolean)))
+    }
+    const buildSection = (
+      rawSection: unknown,
+      allowedValues: string[],
+      normalizeKey: (value: string) => string
+    ): Record<string, string[]> | undefined => {
+      if (!rawSection || typeof rawSection !== 'object' || Array.isArray(rawSection)) return undefined
+      const allowedKeys = new Set(allowedValues.map(normalizeKey).filter(Boolean))
+      if (allowedKeys.size === 0) return undefined
+      const out: Record<string, string[]> = {}
+      for (const [rawKey, rawKw] of Object.entries(rawSection as Record<string, unknown>)) {
+        const key = normalizeKey(rawKey)
+        if (!key || !allowedKeys.has(key)) continue
+        const keywords = toKeywordList(rawKw)
+        if (keywords.length === 0) continue
+        out[key] = Array.from(new Set([...(out[key] || []), ...keywords]))
+      }
+      return Object.keys(out).length > 0 ? out : undefined
+    }
+    const phone = buildSection(source.phone, allowed.phones, v => v.replace(/[\s.\-()+]/g, '').toLowerCase())
+    const uid = buildSection(source.uid, allowed.uids, v => this.normalizeUidForCompare(v))
+    const zalo = buildSection(source.zalo, allowed.linkGroupZalos, v => this.normalizeExternalValueForCompare(v))
+    const postLink = buildSection(source.postLink, allowed.postLinks, v => this.cleanPostLinkForStorage(v).replace(/\/+$/g, '').toLowerCase())
+    if (!phone && !uid && !zalo && !postLink) return undefined
+    return {
+      ...(phone ? { phone } : {}),
+      ...(uid ? { uid } : {}),
+      ...(zalo ? { zalo } : {}),
+      ...(postLink ? { postLink } : {})
     }
   }
 
