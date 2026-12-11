@@ -52,10 +52,10 @@ Mỗi data đầu vào là một dòng `auto_campaign_input_data` (như Comment 
 
 Comment seeding Facebook hiện **không** chống comment lại bài đã comment ở lượt trước ("Chỉ comment vào bài mới nhất…" chỉ được lưu, bộ chạy không đọc, [types.ts:610](../src/shared/types.ts:610)). TikTok phải có từ đầu vì nguồn "bài mới của danh sách tài khoản" chạy lặp hằng ngày trên cùng danh sách:
 
-- Sổ "video đã comment" theo tài khoản TikTok của mình (bảng mới trong DB, như sổ tin đã quét của Website).
-- **Một tài khoản TikTok không bao giờ comment lại video đã comment.**
+- Sổ "video đã comment" **theo chiến dịch** (anh chốt 11/12, "khách có thể lên nhiều chiến dịch với nhiều mục đích khác nhau, như fb"): mỗi dòng là chiến dịch + tài khoản TikTok của mình + mã video (bảng mới trong DB, như sổ tin đã quét của Website).
+- **Trong một chiến dịch, một tài khoản TikTok không comment lại video đã comment.** Chiến dịch khác vẫn comment được video đó, kể cả bằng cùng tài khoản, như Facebook (Facebook hiện không chặn trùng ở cả hai mức).
 - Nhiều tài khoản trong một chiến dịch: như Comment seeding Facebook (anh chốt 11/12). "Chia đều data cho các tài khoản" mặc định tắt, mỗi tài khoản chạy hết danh sách, nên một video có thể được nhiều tài khoản của khách cùng comment (đúng nghĩa seeding). Muốn mỗi tài khoản một phần danh sách thì bật "Chia đều data".
-- Sổ "video đã comment" **giữ mãi** (anh chốt 11/12): mục đích là không bao giờ comment lại, nên không dọn theo ngày như các bảng nhật ký của engine (30 ngày). Mỗi dòng chỉ có tài khoản, mã video, chiến dịch, thời điểm.
+- Sổ "video đã comment" **giữ mãi** (anh chốt 11/12): trong chiến dịch không bao giờ comment lại, nên không dọn theo ngày như các bảng nhật ký của engine (30 ngày). Mỗi dòng chỉ có chiến dịch, tài khoản, mã video, thời điểm.
 - Nguồn "tìm tài khoản" (B1) có thêm sổ **"tài khoản đã xét"** (anh chốt 11/12). Chỉ có tác dụng khi chiến dịch chạy lại cùng từ khoá ("Lặp lại sau khi chạy xong", lịch tuần / tháng có làm mới data, khách thêm lại từ khoá). Không có sổ thì lượt nào cũng lấy đúng mấy tài khoản đầu của kết quả tìm kiếm: không tới được người mới, và cùng mấy người đó bị comment mỗi ngày (dễ bị coi là spam).
   - Tính **theo chiến dịch**: chiến dịch khác cùng từ khoá vẫn lấy được tài khoản đó.
   - **Giữ 90 ngày**: trong 90 ngày chiến dịch không lấy lại tài khoản đó, sau đó được xét lại. Sổ chỉ chặn việc lấy lại tài khoản; khi được lấy lại, video mới chưa comment vẫn được comment (sổ "video đã comment" bỏ video cũ).
@@ -134,7 +134,7 @@ Facebook có: "Tùy chọn sắp xếp bài post", ô "Chỉ comment vào bài m
 | Bỏ qua video ghim | | Bật | Theo tài khoản, tìm tài khoản (anh chốt 11/12; kết quả tìm video không có video ghim) | `tiktokSeeding.skipPinned` |
 | Số tài khoản lấy trên mỗi từ khoá | | 5, dòng dặn "Lấy tài khoản chưa xét ở lượt trước." (sổ ở mục 1.3) | Tìm tài khoản | `tiktokSeeding.accountsPerKeyword` |
 | Lượt xem tối thiểu | | 0 | Tìm video | `tiktokSeeding.minViews` |
-| Dòng cố định "Không comment trùng lặp: video nào tài khoản đã comment thì tài khoản đó không comment lại." | Ô "Chỉ comment vào bài mới nhất …" (bên Facebook ô này chỉ được lưu, bộ chạy chưa đọc, [types.ts:610](../src/shared/types.ts:610)) | Luôn bật | Mọi nguồn | |
+| Dòng cố định "Không comment trùng lặp: trong chiến dịch này, video nào tài khoản đã comment thì tài khoản đó không comment lại." | Ô "Chỉ comment vào bài mới nhất …" (bên Facebook ô này chỉ được lưu, bộ chạy chưa đọc, [types.ts:610](../src/shared/types.ts:610)) | Luôn bật | Mọi nguồn | |
 
 **Điều kiện nội dung video**: giữ nguyên hai ô đầu của "Điều kiện nội dung bài viết" ([CampaignFormModal.tsx:13530](../src/renderer/src/components/CampaignPanels/CampaignFormModal.tsx:13530)), đổi chữ:
 
@@ -288,7 +288,7 @@ Display API và Content Posting API chỉ làm việc với tài khoản của c
 
 ### 4.1 DB (một nhánh migration chia phần như V618; số lấy ngay trước khi apply)
 
-- **p1** (DDL ngắn): CHECK `auto_outcome_signal_rules.platform` thêm `tiktok`; bảng sổ `private.auto_tiktok_commented_videos` (tài khoản + mã video, chiến dịch, thời điểm; giữ mãi) và `private.auto_tiktok_seen_accounts` (B1: chiến dịch + tài khoản TikTok được tìm ra + thời điểm; dọn sau 90 ngày) (anh chốt 11/12, mục 1.3); 3 dòng `category_item` loại 5: `tiktok_person` "TikTok · Tài khoản", `tiktok_video_url` "TikTok · Link video", `tiktok_search_keyword` "TikTok · Từ khoá".
+- **p1** (DDL ngắn): CHECK `auto_outcome_signal_rules.platform` thêm `tiktok`; bảng sổ `private.auto_tiktok_commented_videos` (chiến dịch + tài khoản + mã video, thời điểm; khoá duy nhất theo chiến dịch + tài khoản + mã video; giữ mãi) và `private.auto_tiktok_seen_accounts` (B1: chiến dịch + tài khoản TikTok được tìm ra + thời điểm; dọn sau 90 ngày) (anh chốt 11/12, mục 1.3); 3 dòng `category_item` loại 5: `tiktok_person` "TikTok · Tài khoản", `tiktok_video_url` "TikTok · Link video", `tiktok_search_keyword` "TikTok · Từ khoá".
 - **p2** (thân hàm, sinh từ thân production bằng script, kiểm md5 trước / sau, bản gỡ, chạy thử trong giao dịch huỷ, apply ngoài giờ làm việc): nhánh `tiktok` trong `aka_agent_engine_claim_target_v1` (chỉ Desktop, tổ chức bật, trả lượt còn lại), `report_v1` (dòng "Tìm data" không mã thao tác), `action_limit` (mặc định / trần từ setting), `finish_campaign_v2`, `close_run_v1`, snapshot tài khoản Desktop, `aka_agent_campaign_drafts`, nạp Nhóm data (`aka_agent_ingest_data_group_v186_internal` hiện chỉ nhận `facebook` / `zalo` / `email` / `sms` và `web`; nền tảng khác bị bỏ im lặng); RPC Desktop đọc / ghi sổ video đã comment.
 - **p3** (dữ liệu): setting `tiktok.max_comments` (trần "Số video cần comment trên mỗi tài khoản / từ khoá", như `facebook.max_comments`); setting `tiktok.comment_max_chars` (độ dài comment tối đa, mục 2.6); setting bật cho khách `tiktok.campaigns` (mục 4.5); dòng loại nội dung `tiktok_comment` "Comment TikTok" trong `aka_crm_status` (`type = 'content_type'`, bảng dùng chung với CRM, nơi Desktop đọc danh sách kênh mẫu nội dung, [contentTemplateRepository.ts:377](../src/main/data/repositories/contentTemplateRepository.ts:377)); mã thao tác `tiktok_comment`, `tiktok_like` (`delivery`); loại chiến dịch (`allow_multiple_accounts = true`, `allow_secondary_account = false`, `limit_check_action_codes = [tiktok_comment]` như `facebook_comment_seeding`) `is_active = false` (Desktop bản cũ coi nền tảng lạ là Facebook, [campaignActionRepository.ts:85](../src/main/data/repositories/campaignActionRepository.ts:85)); `auto_campaign_action_data_types`; block + element + workflow + bước gửi mức 3; mã lỗi TT01–TT10 + chính sách; `ai_using` / `ai_prompt` cho lọc caption (Haiku 5.5, dự phòng gpt-6-luna, như V640 / V646) và viết lại comment mỗi lượt (cùng mô hình với bản viết lại comment của Facebook, **không dùng Claude**: Haiku 5.5 từng từ chối viết lại nội dung quảng cáo và trả câu từ chối).
 
@@ -339,6 +339,7 @@ Dù vậy, loại chiến dịch vẫn phải `is_active = false` tới khi bả
 ## 6. Rủi ro
 
 - **Tài khoản TikTok của khách bị hạn chế / khoá**, comment bị ẩn mà khách không biết: rủi ro sản phẩm lớn nhất, không loại được, chỉ giảm bằng giới hạn thấp, nghỉ dài, comment khác nhau, dừng ngay khi có dấu hiệu.
+- Sổ "video đã comment" tính theo chiến dịch (anh chốt 11/12), nên khi khách nhân bản / tạo lại chiến dịch cùng danh sách, hoặc chạy hai chiến dịch có từ khoá gần nhau, cùng một tài khoản có thể comment lại video đã comment ở chiến dịch kia. Đây là chủ ý (mỗi chiến dịch một mục đích, như Facebook); TikTok có thể coi là spam.
 - TikTok đổi giao diện / cách chặn thường xuyên: code trên trang để ở DB, có mã lỗi riêng cho "không thấy phần tử" và "bị chặn".
 - Vi phạm điều khoản TikTok và rủi ro dữ liệu cá nhân (mục 3.4): nên có câu báo trước cho khách khi bật tính năng.
 - Giới hạn do người dùng tự đặt; mặc định lấy theo Comment seeding Facebook (30 / ngày, 9 / 65 phút, nghỉ 30 giây) chưa biết có an toàn với TikTok. Cần số đo từ tài khoản thật sau đợt 1 rồi mới bàn có đổi mặc định không.
@@ -367,7 +368,7 @@ Anh chốt 11/12/2026 (hộp chọn):
 | Nguồn tìm tài khoản: "Số video cần comment" | Tính trên mỗi tài khoản | 2.9 |
 | Đổi giữa hai cách tìm theo từ khoá | Giữ danh sách, không hỏi | 2.2 |
 | Mẫu nội dung | Thêm loại mẫu TikTok riêng | 2.6, 4.1 p3, 4.3 |
-| Sổ "video đã comment" | Giữ mãi | 1.3, 4.1 p1 |
+| Sổ "video đã comment" | Theo chiến dịch (như Facebook, chiến dịch khác vẫn comment được), giữ mãi | 1.3, 2.5, 4.1 p1, 6 |
 | Sổ "tài khoản đã xét" (nguồn tìm tài khoản) | Theo chiến dịch, giữ 90 ngày, ghi cả tài khoản không có video hợp điều kiện | 1.3, 4.1 p1 |
 
 Còn chờ:
