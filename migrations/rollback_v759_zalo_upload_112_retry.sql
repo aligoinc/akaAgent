@@ -24,8 +24,8 @@ DECLARE
   v_md5 text := md5(pg_get_functiondef(v_oid));
   p record;
 BEGIN
-  IF v_md5 IS DISTINCT FROM '6a1e5383a67b82e22c5800a9547b8a51' THEN
-    RAISE EXCEPTION 'Thân public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean) không phải bản V759, dừng (md5 %, cần 6a1e5383a67b82e22c5800a9547b8a51)', coalesce(v_md5, 'không có hàm');
+  IF v_md5 IS DISTINCT FROM 'cc8ec6fc8159389d1289f7a2d4d382d2' THEN
+    RAISE EXCEPTION 'Thân public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean) không phải bản V759, dừng (md5 %, cần cc8ec6fc8159389d1289f7a2d4d382d2)', coalesce(v_md5, 'không có hàm');
   END IF;
   SELECT pg_get_userbyid(proowner) AS owner, prosecdef, provolatile, proconfig, proacl::text AS acl INTO p FROM pg_proc WHERE oid = v_oid;
   IF p.owner IS DISTINCT FROM 'postgres' OR p.prosecdef IS DISTINCT FROM true OR p.provolatile IS DISTINCT FROM 'v'
@@ -92,14 +92,28 @@ END $function$
 DO $report$
 DECLARE v_def text := pg_get_functiondef('public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)'::regprocedure);
 BEGIN
-  IF md5(v_def) IS DISTINCT FROM '6a1e5383a67b82e22c5800a9547b8a51' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 khác bản đã đọc 11/12/2026 (md5 %)', md5(v_def); END IF;
-  EXECUTE replace(v_def, '          -- V759: Zalo trả 112 ở bước tải tệp lên 4 lần liền cũng dừng với tên mã kèm bước tiếp theo (anh chốt 11/12/2026).
+  IF md5(v_def) IS DISTINCT FROM 'cc8ec6fc8159389d1289f7a2d4d382d2' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 khác bản đã đọc 11/12/2026 (md5 %)', md5(v_def); END IF;
+  v_def := replace(v_def, '        v_error_code := coalesce(v_error_code, ''err_undefined'');
+        -- V759: bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ) mà Zalo trả 112 khi nhắn người lạ / bạn bè có tệp: chữ của
+        -- chiến dịch ngắn thì không phải nội dung quá dài, xử lý như lỗi lúc tải tệp lên (anh chốt 11/12/2026). Giao một phần giữ như cũ.
+        IF v_error_code = ''err_engine_zalo_112_message_too_long'' AND v_signal->>''kind'' = ''zalo_code'' AND v_signal->>''code'' = ''112''
+           AND v_signal->''media''->>''zaloRequestStarted'' IS NULL AND coalesce(v_evidence->>''partialDelivery'', '''') <> ''true''
+           AND EXISTS (SELECT 1 FROM public.auto_error e WHERE e.error_code = ''err_engine_zalo_upload_rejected'' AND e.is_active AND NOT e.is_delete)
+           AND private.aka_agent_engine_zalo_short_text_media(c.content, c.extra_settings, to_jsonb(c.images), v_signal->''media'' IS NOT NULL) THEN
+          v_error_code := ''err_engine_zalo_upload_rejected'';
+          v_matched_by := ''v759_short_text'';
+        END IF;
+', '        v_error_code := coalesce(v_error_code, ''err_undefined'');
+');
+  v_def := replace(v_def, '          -- V759: Zalo trả 112 ở bước tải tệp lên 4 lần liền cũng dừng với tên mã kèm bước tiếp theo (anh chốt 11/12/2026).
           (SELECT e.customer_title || '' ('' || e.public_code || '')'' || coalesce(''. '' || nullif(btrim(e.customer_help), ''''), '''')
              FROM public.auto_error e WHERE v_last_error_code IN (''err_engine_zalo_112_message_too_long'', ''err_engine_zalo_upload_rejected'') AND e.error_code = v_last_error_code),', '          (SELECT e.customer_title || '' ('' || e.public_code || '')'' || coalesce(''. '' || nullif(btrim(e.customer_help), ''''), '''')
              FROM public.auto_error e WHERE v_last_error_code = ''err_engine_zalo_112_message_too_long'' AND e.error_code = v_last_error_code),');
+  EXECUTE v_def;
   v_def := pg_get_functiondef('public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)'::regprocedure);
   IF md5(v_def) IS DISTINCT FROM '79de5ad3da1f41655ffd862e339aaf8a' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 sau khi thay không như bản sinh (md5 %)', md5(v_def); END IF;
 END $report$;
+DROP FUNCTION IF EXISTS private.aka_agent_engine_zalo_short_text_media(text, jsonb, jsonb, boolean);
 DELETE FROM public.auto_outcome_policies WHERE source = 'v759' AND error_code = 'err_engine_zalo_upload_rejected';
 UPDATE public.auto_error SET is_active = false, is_delete = true WHERE error_type = 'engine v2' AND error_code = 'err_engine_zalo_upload_rejected';
 

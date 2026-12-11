@@ -193,17 +193,21 @@ async function bootstrap(db, notes) {
     notes.push('V732 (câu giao một phần theo loại tệp): đã apply')
   }
   // V759 (Zalo trả 112 ở bước tải tệp lên thì thử lại như NET01): SCENARIO_V759=1 (kèm SCENARIO_V698=1) nạp mã + chính sách, thân phân loại
-  // nguyên văn và vá câu dừng của report_v1 nếu có đoạn V727 (DB thử chưa có V725 / V727 thì câu dừng là câu chung). port.cjs tiêm 112 lúc tải
-  // tệp lên kèm số đo hàng rào (SCENARIO_UPLOAD_112, mặc định 0).
+  // nguyên văn, hàm đo chữ ngắn, và vá report_v1 ở chỗ có trong thân của DB thử (câu dừng cần đoạn V727; lượt không có số đo). port.cjs tiêm
+  // 112 lúc tải tệp lên kèm số đo hàng rào (SCENARIO_UPLOAD_112, mặc định 0).
   if (process.env.SCENARIO_V759 === '1') {
     if (process.env.SCENARIO_V698 !== '1') throw new Error('SCENARIO_V759=1 cần SCENARIO_V698=1 (V759 dựng trên thân phân loại V698)')
     const V759 = require('../build-v759-sql.cjs')
     const report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V759.REPORT_SIG])).rows[0].d
     await db.query(V759.migration.slice(V759.migration.indexOf('INSERT INTO public.auto_error'), V759.migration.indexOf('CREATE OR REPLACE FUNCTION')))
     await db.query(V759.NEW)
-    const patched = report.split(V759.STOP_FROM).length === 2
-    if (patched) await db.query(report.replace(V759.STOP_FROM, () => V759.STOP_TO))
-    notes.push(`V759 (112 lúc tải tệp lên → thử lại như NET01): đã apply${patched ? '' : ' (report_v1 chưa có đoạn V727, giữ câu dừng chung)'}`)
+    await db.query(V759.HELPER)
+    // Hai chỗ vá report_v1 (câu dừng, lượt không có số đo): vá chỗ nào có trong thân của DB thử.
+    let def = report
+    const applied = V759.REPORT_PAIRS.filter(([, from]) => def.split(from).length === 2)
+    for (const [, from, to] of applied) def = def.replace(from, () => to)
+    if (applied.length > 0) await db.query(def)
+    notes.push(`V759 (112 lúc tải tệp lên → thử lại như NET01): đã apply, report_v1 vá ${applied.map(([label]) => label).join(' + ') || 'không chỗ nào'}`)
   }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.

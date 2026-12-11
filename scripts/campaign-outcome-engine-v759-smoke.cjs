@@ -142,6 +142,14 @@ async function catalogPart() {
     assert.deepEqual([err.public_code, err.error_class, err.customer_title, err.customer_help, err.zalo_error_codes, err.is_active],
       ['Z112', 'transient', TITLE, HELP, [], true])
     assert.equal(await dump('others'), others0, 'mã, chính sách khác, luật, trạng thái, thiết lập giữ nguyên')
+    for (const [i, [content, extra, images, record, expected]] of V759.HELPER_SAMPLES.entries()) {
+      assert.equal(await val('SELECT private.aka_agent_engine_zalo_short_text_media($1, $2::jsonb, $3::jsonb, $4)',
+        [content, JSON.stringify(extra), JSON.stringify(images), record]), expected, `hàm đo chữ ngắn, mẫu ${i + 1}`)
+    }
+    for (const role of ['anon', 'authenticated', 'service_role', 'aka_agent_desktop', 'aka_agent_chat_api']) {
+      if (await val('SELECT count(*) FROM pg_roles WHERE rolname = $1', [role]) === '0') continue
+      assert.equal(await val(`SELECT has_function_privilege($1, '${V759.HELPER_SIG}', 'EXECUTE')`, [role]), false, `${role} gọi được hàm đo`)
+    }
     await assert.rejects(db.query(V759.migration), /V759|khác bản đã đọc|Đã có mã/)
     await db.query('ROLLBACK')
     pass(`apply thật (${applyMs} ms): 112 ở bước tải tệp lên ra ${CODE}; chính sách = NET01 ở mọi thao tác Zalo / nơi chạy / pha, câu "${LOG}"; ${clsCount} cặp (mã Zalo, thao tác, pha) khác giữ phân loại; mọi thứ khác giữ nguyên; chạy lại bị chặn`)
@@ -153,6 +161,7 @@ async function catalogPart() {
     assert.equal(await dump('others'), others0, 'gỡ trả mọi dữ liệu khác như trước')
     assert.equal(await val(`SELECT count(*) FROM public.auto_outcome_policies WHERE error_code = $1`, [CODE]), '0')
     assert.equal(await val(`SELECT is_delete FROM public.auto_error WHERE error_code = $1`, [CODE]), true)
+    assert.equal(await val(`SELECT to_regprocedure('${V759.HELPER_SIG}') IS NULL`), true, 'gỡ xoá hàm đo chữ ngắn')
     await assert.rejects(db.query(V759.rollback), /không phải bản V759/)
     await db.query('ROLLBACK')
     await db.query(V759.migration)
@@ -241,19 +250,19 @@ async function enginePart(E) {
     await db.query('INSERT INTO public.org_staff(id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [STAFF])
     let nextId = 759000
     const phonesOf = n => Array.from({ length: n }, (_, i) => `09120000${String(i + 1).padStart(2, '0')}`)
-    const make = async ({ images = ['/x/a.jpg', '/x/b.jpg'], n = 2 } = {}) => {
+    const make = async ({ images = ['/x/a.jpg', '/x/b.jpg'], n = 2, content = 'Chào #{FULL_NAME}', extra: more = {} } = {}) => {
       const account = ++nextId, campaign = ++nextId
       await db.query(`INSERT INTO public.auto_accounts(id, name, flatform_type, login_status, status, is_active, is_delete, staff_id, organization_id, is_zalo_server)
         OVERRIDING SYSTEM VALUE VALUES ($1, 'Zalo', 'zalo', 'đã đăng nhập', 'chờ xử lý', true, false, $2, $3, false)`, [account, STAFF, ORG])
-      const extra = { enableMessage: true }
+      const extra = { enableMessage: true, ...more }
       await db.query(`INSERT INTO public.auto_campaigns(id, name, action_id, account_id, status, schedule, is_delete, staff_id, organization_id, content,
         extra_settings, images) OVERRIDING SYSTEM VALUE VALUES ($1, 'Nhắn SĐT', 'zalo_message_phone', $2, 'chờ xử lý', now() - interval '1 minute', false,
-        $3, $4, 'Chào #{FULL_NAME}', $5::jsonb, $6::jsonb)`, [campaign, account, STAFF, ORG, JSON.stringify(extra), JSON.stringify(images)])
+        $3, $4, $7, $5::jsonb, $6::jsonb)`, [campaign, account, STAFF, ORG, JSON.stringify(extra), JSON.stringify(images), content])
       for (const phone of phonesOf(n)) {
         await db.query(`INSERT INTO public.auto_campaign_input_data(id, campaign_id, name, phone, status, is_delete) OVERRIDING SYSTEM VALUE
           VALUES ($1, $2, 'Khách', $3, 'chờ xử lý', false)`, [++nextId, campaign, phone])
       }
-      return { account, campaign, images, extra }
+      return { account, campaign, images, extra, content }
     }
     /** Lỗi như cổng Desktop khi Zalo trả 112 cho yêu cầu tải lên: số đo hàng rào gắn vào lỗi (desktopZaloPort.sendMedia). */
     const z112 = stats => Object.assign(E.zaloPortErrorFrom(Object.assign(new Error('Lỗi không xác định'), { code: 112 }), { operation: 'send', answered: true }),
@@ -269,7 +278,11 @@ async function enginePart(E) {
         findUser: async (_ctx, phone) => E.normalizeZaloFoundUser({ userId: `uid-${phone}`, display_name: 'Lan', zalo_name: 'Lan', globalId: `g-${phone}` }),
         phoneSearchLimitScope: async () => null, saveFoundUser: async () => {}, isOptedOut: async () => false,
         takeContentIndex: async () => 0, businessNow: async () => new Date(),
-        sendText: async (_ctx, uid) => { calls.push(`text:${uid}`); return { response: { msgId: 'mt' }, msgId: 'mt' } },
+        sendText: async (_ctx, uid) => {
+          calls.push(`text:${uid}`)
+          if (b.text?.()) throw z112(null)
+          return { response: { msgId: 'mt' }, msgId: 'mt' }
+        },
         prepareMedia: async (_ctx, items) => items.map(item => ({ name: E.campaignMediaName(item), ref: `/tmp/${E.campaignMediaName(item)}` })),
         sendMedia: async (_ctx, input) => {
           calls.push(`media:${input.threadId}`)
@@ -280,7 +293,7 @@ async function enginePart(E) {
         sendFriendRequest: async () => ({}), rewriteMessage: async (_ctx, content) => content, friendStatus: async () => null,
         applyLabel: async () => ({ kind: 'applied', labelText: null }), mirrorLabel: async () => {}, changeAlias: async () => '', applyAkaBizTags: async () => 1
       }
-      const core = { id: c.campaign, actionId: 'zalo_message_phone', accountId: c.account, content: 'Chào #{FULL_NAME}', extraSettings: c.extra,
+      const core = { id: c.campaign, actionId: 'zalo_message_phone', accountId: c.account, content: c.content, extraSettings: c.extra,
         images: c.images, dataTargetSourceMode: null }
       const result = await E.runUnit({ data, journal: new E.MemoryJournal(), clock: testClock(), events: { progress: l => lines.push(l.text), trace: () => {} } }, {
         runnerId: 'desktop:v759', runtimeTarget: 'desktop', staffId: STAFF, accountId: c.account, campaignId: c.campaign,
@@ -322,7 +335,7 @@ async function enginePart(E) {
     const cut759 = (from, to) => V759.migration.slice(V759.migration.indexOf(from), V759.migration.indexOf(to))
     const apply759 = async () => {
       await db.query(cut759('INSERT INTO public.auto_error', 'CREATE OR REPLACE FUNCTION'))
-      await db.query(V759.NEW); await db.query(V759.REPORT_NEW_DEF)
+      await db.query(V759.NEW); await db.query(V759.HELPER); await db.query(V759.REPORT_NEW_DEF)
     }
     await apply759()
     assert.deepEqual([await fnMd5(V759.SIG), await fnMd5(V759.REPORT_SIG)], [V759.NEW_MD5, V759.REPORT_NEW_MD5])
@@ -363,17 +376,36 @@ async function enginePart(E) {
       const r3 = await run(sent, { media: () => SEND })
       assert.deepEqual([r3.status, r3.note], ['tạm dừng', OLD_STOP_NOTE])
       assert.deepEqual(r3.details.map(d => d.error_code), Array(4).fill('err_engine_zalo_112_message_too_long'))
-      // 4. Bản app không gửi số đo hàng rào: như trước.
+      // 4. Bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ), chữ ngắn: như lỗi lúc tải tệp lên (phần bổ sung).
       const nostats = await make({ n: 5 })
-      const r4 = await run(nostats, { media: () => ({}) })
-      assert.deepEqual([r4.status, r4.note], ['tạm dừng', OLD_STOP_NOTE])
+      let r4
+      for (let i = 0; i < 4; i++) {
+        r4 = await run(nostats, { media: () => ({}) })
+        if (i < 3) { assert.deepEqual([r4.status, st(r4)], ['chờ xử lý', Array(5).fill('chờ xử lý')], `${label} 4, lần ${i + 1}: ${r4.lines.join('\n')}`); await unlock(nostats) }
+      }
+      assert.deepEqual([r4.status, r4.note, st(r4), r4.details.length], ['tạm dừng', STOP_NOTE, Array(5).fill('chờ xử lý'), 0], `${label} 4: ${r4.lines.join('\n')}`)
+      assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`, [nostats.campaign, CODE]), '4')
+      // Mẫu chữ dài nhất trên 1.500 ký tự, chiến dịch AI viết lại, hoặc ảnh đã tới mà chữ bị 112: như trước.
+      for (const [name, opts] of [['chữ dài', { content: `${'Ngắn|'.repeat(3)}${'a'.repeat(1501)}` }],
+        ['AI viết lại', { extra: { rewriteContentEachRun: true } }]]) {
+        const c4 = await make({ n: 5, ...opts })
+        const r = await run(c4, { media: () => ({}) })
+        assert.deepEqual([r.status, r.note], ['tạm dừng', OLD_STOP_NOTE], `${label} 4, ${name}: ${r.lines.join('\n')}`)
+        assert.deepEqual(r.details.map(d => d.error_code), Array(4).fill('err_engine_zalo_112_message_too_long'), `${label} 4, ${name}`)
+      }
+      const part = await make({ n: 1 })
+      const r5 = await run(part, { text: () => true })
+      assert.deepEqual(r5.details.map(d => d.error_code), ['err_engine_zalo_112_message_too_long'], `${label} giao một phần: ${r5.lines.join('\n')}`)
+      assert.equal(await val(`SELECT delivery_state FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code IS NOT NULL`, [part.campaign]), 'partial')
+      show(`${label}, không có số đo, chữ ngắn`, r4)
     }
     await afterScenarios('sau V759')
-    pass(`sau V759: lỗi một lần thì data về hàng đợi, tạm ngưng tài khoản 5 phút ("${LOG.replace('{until}', '…')} (Z112)"), hết khoá gửi lại đủ, không trùng; 4 lần liền thì dừng với "${STOP_NOTE}", không ai bị đóng; 112 sau khi đã gửi / bản không có số đo giữ như cũ`)
+    pass(`sau V759: lỗi một lần thì data về hàng đợi, tạm ngưng tài khoản 5 phút ("${LOG.replace('{until}', '…')} (Z112)"), hết khoá gửi lại đủ, không trùng; 4 lần liền thì dừng với "${STOP_NOTE}", không ai bị đóng; 112 sau khi đã gửi giữ như cũ`)
+    pass(`sau V759, bản không gửi số đo: chữ ngắn thì như lỗi lúc tải tệp lên (4 lần liền dừng với câu mới, không ai bị đóng); mẫu chữ trên ${V759.SHORT_TEXT_MAX} ký tự, AI viết lại, ảnh đã tới mà chữ bị 112 thì như cũ`)
 
     // ---- Gỡ -------------------------------------------------------------------------------------------------------------------------
     const cutRb = (from, to) => V759.rollback.slice(V759.rollback.indexOf(from), V759.rollback.indexOf(to))
-    await db.query(V759.OLD); await db.query(V759.REPORT_OLD_DEF)
+    await db.query(V759.OLD); await db.query(V759.REPORT_OLD_DEF); await db.query(`DROP FUNCTION ${V759.HELPER_SIG}`)
     await db.query(cutRb('DELETE FROM public.auto_outcome_policies', '\nDO $post$'))
     assert.deepEqual([await fnMd5(V759.SIG), await fnMd5(V759.REPORT_SIG)], [V759.OLD_MD5, V759.REPORT_OLD_MD5])
     await beforeScenario('sau khi gỡ')

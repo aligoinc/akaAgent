@@ -79,11 +79,123 @@ const STOP_FROM = `          (SELECT e.customer_title || ' (' || e.public_code |
 const STOP_TO = `          -- V${NUMBER}: Zalo trả 112 ở bước tải tệp lên 4 lần liền cũng dừng với tên mã kèm bước tiếp theo (anh chốt ${READ}).
           (SELECT e.customer_title || ' (' || e.public_code || ')' || coalesce('. ' || nullif(btrim(e.customer_help), ''), '')
              FROM public.auto_error e WHERE v_last_error_code IN ('err_engine_zalo_112_message_too_long', '${CODE}') AND e.error_code = v_last_error_code),`
-const REPORT_NEW_DEF = once(REPORT_OLD_DEF, STOP_FROM, STOP_TO, 'report_v1')
+// Bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ): xét độ dài chữ của chiến dịch (anh chốt "Bổ sung" 11/12/2026). Chữ ngắn thì
+// 112 không phải do nội dung quá dài (Zalo nhận khoảng 2.100 ký tự khi làm chú thích ảnh, dài hơn khi gửi chữ riêng), xử lý như lỗi lúc tải tệp lên.
+const SHORT_TEXT_MAX = 1500
+const HELPER_SIG = 'private.aka_agent_engine_zalo_short_text_media(text, jsonb, jsonb, boolean)'
+const HELPER = String.raw`CREATE OR REPLACE FUNCTION private.aka_agent_engine_zalo_short_text_media(p_content text, p_extra jsonb, p_images jsonb,
+  p_has_media_record boolean)
+RETURNS boolean
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $fn$
+-- Chiến dịch nhắn tin Zalo có tệp và mẫu chữ dài nhất không quá ${SHORT_TEXT_MAX} ký tự (đo trên nội dung đã lưu, trước khi điền biến; đếm như
+-- độ dài chuỗi của lõi: ký tự ngoài BMP như emoji tính 2).
+-- Mẫu tách như splitContentVariants của lõi: dấu | ngoài mọi cặp ngoặc {…}, ký tự sau \ được giữ; ngoặc { không đóng thì phần sau không tách.
+-- Nội dung định dạng bỏ thẻ HTML trước khi đo; nội dung nâng cao mỗi mục là một mẫu. AI viết lại mỗi lượt: không xét (chữ gửi đi có thể dài hơn).
+DECLARE
+  v_extra jsonb := CASE WHEN jsonb_typeof(p_extra) = 'object' THEN p_extra ELSE '{}'::jsonb END;
+  v_items jsonb := CASE WHEN jsonb_typeof(p_extra->'advancedContentItems') = 'array' THEN p_extra->'advancedContentItems' ELSE '[]'::jsonb END;
+  v_chars text[];
+  v_n integer;
+  v_i integer := 1;
+  v_depth integer := 0;
+  v_seg integer := 0;
+  v_max integer := 0;
+  v_ch text;
+BEGIN
+  IF v_extra->>'rewriteContentEachRun' = 'true' THEN RETURN false; END IF;
+  IF v_extra->>'advancedContentEnabled' = 'true' THEN
+    IF NOT (coalesce(p_has_media_record, false) OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_items) it
+        WHERE coalesce(it->>'mediaOption', 'none') <> 'none' AND jsonb_typeof(it->'mediaItems') = 'array' AND jsonb_array_length(it->'mediaItems') > 0)) THEN
+      RETURN false;
+    END IF;
+    RETURN coalesce((SELECT max(char_length(coalesce(it->>'content', '')) + (SELECT count(*) FROM regexp_split_to_table(coalesce(it->>'content', ''), '') ch
+      WHERE ascii(ch) > 65535)) FROM jsonb_array_elements(v_items) it), 0) <= ${SHORT_TEXT_MAX};
+  END IF;
+  IF NOT (coalesce(p_has_media_record, false) OR (coalesce(v_extra->>'imageOption', 'all') <> 'none' AND jsonb_typeof(p_images) = 'array'
+      AND jsonb_array_length(p_images) > 0)) THEN
+    RETURN false;
+  END IF;
+  v_chars := regexp_split_to_array(CASE WHEN v_extra->>'formattedContentEnabled' = 'true'
+    THEN regexp_replace(coalesce(p_content, ''), '<[^>]*>', '', 'g') ELSE coalesce(p_content, '') END, '');
+  v_n := coalesce(array_length(v_chars, 1), 0);
+  WHILE v_i <= v_n LOOP
+    v_ch := v_chars[v_i];
+    IF v_ch = '\' AND v_i < v_n AND v_chars[v_i + 1] IN ('{', '}', '|', '\') THEN
+      v_seg := v_seg + 1 + CASE WHEN ascii(v_chars[v_i + 1]) > 65535 THEN 2 ELSE 1 END;
+      v_i := v_i + 2;
+      CONTINUE;
+    END IF;
+    IF v_ch = '{' THEN
+      v_depth := v_depth + 1;
+    ELSIF v_ch = '}' AND v_depth > 0 THEN
+      v_depth := v_depth - 1;
+    ELSIF v_ch = '|' AND v_depth = 0 THEN
+      v_max := greatest(v_max, v_seg);
+      v_seg := 0;
+      v_i := v_i + 1;
+      CONTINUE;
+    END IF;
+    v_seg := v_seg + CASE WHEN ascii(v_ch) > 65535 THEN 2 ELSE 1 END;
+    v_i := v_i + 1;
+  END LOOP;
+  RETURN greatest(v_max, v_seg) <= ${SHORT_TEXT_MAX};
+END
+$fn$`
+const HELPER_ACL = `REVOKE ALL ON FUNCTION ${HELPER_SIG} FROM PUBLIC;
+DO $acl$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'aka_agent_desktop', 'aka_agent_chat_api'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('REVOKE ALL ON FUNCTION ${HELPER_SIG} FROM %I', r); END IF;
+  END LOOP;
+END $acl$;`
+const OVR_FROM = `        v_error_code := coalesce(v_error_code, 'err_undefined');\n`
+const OVR_TO = OVR_FROM + `        -- V${NUMBER}: bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ) mà Zalo trả 112 khi nhắn người lạ / bạn bè có tệp: chữ của
+        -- chiến dịch ngắn thì không phải nội dung quá dài, xử lý như lỗi lúc tải tệp lên (anh chốt ${READ}). Giao một phần giữ như cũ.
+        IF v_error_code = 'err_engine_zalo_112_message_too_long' AND v_signal->>'kind' = 'zalo_code' AND v_signal->>'code' = '112'
+           AND v_signal->'media'->>'zaloRequestStarted' IS NULL AND coalesce(v_evidence->>'partialDelivery', '') <> 'true'
+           AND EXISTS (SELECT 1 FROM public.auto_error e WHERE e.error_code = '${CODE}' AND e.is_active AND NOT e.is_delete)
+           AND private.aka_agent_engine_zalo_short_text_media(c.content, c.extra_settings, to_jsonb(c.images), v_signal->'media' IS NOT NULL) THEN
+          v_error_code := '${CODE}';
+          v_matched_by := 'v${NUMBER}_short_text';
+        END IF;
+`
+const REPORT_PAIRS = [['câu dừng', STOP_FROM, STOP_TO], ['lượt không có số đo', OVR_FROM, OVR_TO]]
+const REPORT_NEW_DEF = REPORT_PAIRS.reduce((def, [label, from, to]) => once(def, from, to, `report_v1 (${label})`), REPORT_OLD_DEF)
 const REPORT_NEW_MD5 = md5(REPORT_NEW_DEF)
-if (REPORT_NEW_DEF.replace(STOP_TO, () => STOP_FROM) !== REPORT_OLD_DEF || NEW.replace(INSERT + ANCHOR, () => ANCHOR) !== OLD) {
+if ([...REPORT_PAIRS].reverse().reduce((def, [, from, to]) => def.replace(to, () => from), REPORT_NEW_DEF) !== REPORT_OLD_DEF
+  || NEW.replace(INSERT + ANCHOR, () => ANCHOR) !== OLD) {
   throw new Error('bản gỡ không ra đúng thân cũ')
 }
+
+/** [nội dung, extra_settings, images, có bản ghi media, kết quả]: kiểm hàm đo trong migration và bài kiểm. */
+const IMG = [{ name: 'a.jpg', cloudUrl: 'https://cdn/a.jpg' }]
+const long = n => 'a'.repeat(n)
+const HELPER_SAMPLES = [
+  ['Chào #{FULL_NAME}, bên em có ưu đãi', {}, IMG, false, true],
+  [long(1500), {}, IMG, false, true],
+  [long(1501), {}, IMG, false, false],
+  [`${long(1400)}${'😀'.repeat(50)}`, {}, IMG, false, true],
+  [`${long(1400)}${'😀'.repeat(51)}`, {}, IMG, false, false],
+  [`${long(1400)}|${long(1400)}|${long(900)}`, {}, IMG, false, true],
+  [`{${long(800)}|${long(800)}}`, {}, IMG, false, false],
+  [`${long(1400)}\\|${long(200)}`, {}, IMG, false, false],
+  [`${long(1400)}{chưa đóng|${long(200)}`, {}, IMG, false, false],
+  ['Ngắn', { rewriteContentEachRun: true }, IMG, false, false],
+  ['Ngắn', {}, [], false, false],
+  ['Ngắn', {}, [], true, true],
+  ['Ngắn', { imageOption: 'none' }, IMG, false, false],
+  [`<p>${long(1400)}</p>${'<b></b>'.repeat(100)}`, { formattedContentEnabled: true }, IMG, false, true],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }] }, [], false, true],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: long(1600), mediaOption: 'all', mediaItems: IMG }] }, [], false, false],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'none', mediaItems: [] }] }, IMG, false, false]
+]
+const helperChecks = HELPER_SAMPLES.map(([content, extra, images, record, expected], i) =>
+  `  IF private.aka_agent_engine_zalo_short_text_media(${sqlText(content)}, ${sqlText(JSON.stringify(extra))}::jsonb, ${sqlText(JSON.stringify(images))}::jsonb, ${record})
+     IS DISTINCT FROM ${expected} THEN RAISE EXCEPTION 'Hàm đo chữ ngắn sai ở mẫu ${i + 1}'; END IF;`).join('\n')
 
 // ---- khối SQL -----------------------------------------------------------------------------------------------------------------------
 const guard = (label, sig, meta, expected, err) => `DO $${label}$
@@ -101,11 +213,12 @@ BEGIN
     RAISE EXCEPTION 'Chủ / quyền / cấu hình của ${sig} khác bản đã đọc ${READ}: %', row_to_json(p);
   END IF;
 END $${label}$;`
-const patchReport = (label, from, to, before, after) => `DO $${label}$
+const patchReport = (label, pairs, before, after) => `DO $${label}$
 DECLARE v_def text := pg_get_functiondef('${REPORT_SIG}'::regprocedure);
 BEGIN
   IF md5(v_def) IS DISTINCT FROM '${before}' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 khác bản đã đọc ${READ} (md5 %)', md5(v_def); END IF;
-  EXECUTE replace(v_def, ${sqlText(from)}, ${sqlText(to)});
+${pairs.map(([from, to]) => `  v_def := replace(v_def, ${sqlText(from)}, ${sqlText(to)});`).join('\n')}
+  EXECUTE v_def;
   v_def := pg_get_functiondef('${REPORT_SIG}'::regprocedure);
   IF md5(v_def) IS DISTINCT FROM '${after}' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 sau khi thay không như bản sinh (md5 %)', md5(v_def); END IF;
 END $${label}$;`
@@ -249,7 +362,10 @@ SELECT '${CODE}', '[V${NUMBER}] Chép từ ${NET01} (id ' || p.id || ') chỉ th
 
 ${NEW};
 
-${patchReport('report', STOP_FROM, STOP_TO, REPORT_OLD_MD5, REPORT_NEW_MD5)}
+${HELPER};
+${HELPER_ACL}
+
+${patchReport('report', REPORT_PAIRS.map(([, from, to]) => [from, to]), REPORT_OLD_MD5, REPORT_NEW_MD5)}
 
 ${guard('post', SIG, META, NEW_MD5, 'Thân phân loại mới không như bản sinh')}
 ${guard('postreport', REPORT_SIG, REPORT_META, REPORT_NEW_MD5, 'Thân report_v1 mới không như bản sinh')}
@@ -263,6 +379,8 @@ DECLARE
   p jsonb;
 BEGIN
 ${sampleChecks}
+${helperChecks}
+  IF has_function_privilege('service_role', '${HELPER_SIG}', 'EXECUTE') THEN RAISE EXCEPTION 'Hàm đo chữ ngắn còn quyền gọi'; END IF;
 ${policyChecks(`V${NUMBER} postflight`)}
 ${sameAsBefore(`v${NUMBER}_before`, `V${NUMBER} postflight`)}
 END $post$;
@@ -280,7 +398,8 @@ ${guard('prereport', REPORT_SIG, REPORT_META, REPORT_NEW_MD5, `Thân ${REPORT_SI
 
 ${OLD};
 
-${patchReport('report', STOP_TO, STOP_FROM, REPORT_NEW_MD5, REPORT_OLD_MD5)}
+${patchReport('report', [...REPORT_PAIRS].reverse().map(([, from, to]) => [to, from]), REPORT_NEW_MD5, REPORT_OLD_MD5)}
+DROP FUNCTION IF EXISTS ${HELPER_SIG};
 DELETE FROM public.auto_outcome_policies WHERE source = '${SOURCE}' AND error_code = '${CODE}';
 UPDATE public.auto_error SET is_active = false, is_delete = true WHERE error_type = 'engine v2' AND error_code = '${CODE}';
 
@@ -302,4 +421,5 @@ if (require.main === module) {
   console.log(`${ROLLBACK_NAME}.sql md5 ${md5(rollback)}`)
 }
 module.exports = { NUMBER, NAME, ROLLBACK_NAME, SOURCE, READ, CODE, NET01, OLD_CODES, ACTIONS, TITLE, HELP, LOG, SIG, META, REPORT_SIG, REPORT_META,
-  OLD, NEW, OLD_MD5, NEW_MD5, REPORT_OLD_DEF, REPORT_NEW_DEF, REPORT_OLD_MD5, REPORT_NEW_MD5, STOP_FROM, STOP_TO, SAMPLES, migration, rollback }
+  OLD, NEW, OLD_MD5, NEW_MD5, REPORT_OLD_DEF, REPORT_NEW_DEF, REPORT_OLD_MD5, REPORT_NEW_MD5, STOP_FROM, STOP_TO, OVR_FROM, OVR_TO, REPORT_PAIRS,
+  SHORT_TEXT_MAX, HELPER, HELPER_SIG, HELPER_ACL, HELPER_SAMPLES, SAMPLES, migration, rollback }
