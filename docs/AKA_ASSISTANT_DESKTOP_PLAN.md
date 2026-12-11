@@ -166,3 +166,9 @@ Sau đó anh bỏ lệnh `/` tạo chiến dịch trên Desktop: ô soạn khôn
 
 1. Merge + deploy API WebApp (route Desktop + tên nút Web).
 2. Build Desktop, chạy thử trên app thật với tổ chức 1, rồi phát hành. Desktop bản mới gặp API cũ thì ẩn Trợ lý, giữ Góp ý / Báo lỗi.
+
+## 6. Mở rộng: Trợ lý aka nổi trên Web + thông báo app iPhone (phương án 11/12/2026, chưa code)
+
+Anh yêu cầu đưa nút nổi Trợ lý aka lên Web (giữ nguyên menu trái "Trợ lý aka") và thêm thông báo "akaBiz đã có trên iPhone" cho cả Web lẫn app Desktop. Phương án: akaAgentWebApp `docs/AKA_ASSISTANT_WEB_FLOAT_AND_IOS_PROMO_PLAN.md`; thiết kế ở hàng thứ ba của canvas trên (`#artboard-WebMain`, `#artboard-WebPhone`, `#artboard-IosPromo`).
+
+Phần Desktop (chưa làm): `src/shared/iosAppPromo.ts` chép nguyên văn WebApp `packages/control-api`; `AkaAssistantHost.tsx` thêm thẻ giới thiệu một lần cạnh nút và mục "Tải app iPhone" trong menu; `IphoneAppInvite.tsx` đổi lời. Dấu "đã có app iPhone" là điều kiện thẻ mời trang Thông báo đang dùng (có thiết bị nhận thông báo đẩy đang bật), không thêm API.
