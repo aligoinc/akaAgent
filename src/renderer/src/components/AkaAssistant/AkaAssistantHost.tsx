@@ -11,7 +11,7 @@ import { AssistantSchedules } from './AssistantSchedules'
 import { BusinessProfileSettings } from './BusinessProfileSettings'
 import { ProactivePrefsSection } from './AssistantProactive'
 import { AssistantNavigationProvider } from './navigation'
-import { useAssistantCommands, useAssistantStream } from './useAssistantStream'
+import { useAssistantStream } from './useAssistantStream'
 import { useAkaAssistantStore, type AkaAssistantTab } from '../../stores/akaAssistantStore'
 import { useNotificationCenterStore } from '../../stores/notificationCenterStore'
 import { useUiStore } from '../../stores/uiStore'
@@ -124,7 +124,6 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
 
   const chatVisible = open && tab === 'chat'
   const stream = useAssistantStream(scope, chatVisible, { unreadCount, onUnreadCount: setUnreadCount })
-  const commands = useAssistantCommands(scope, everOpened && stream.state.status === 'ready')
 
   // Máy chủ chưa có Trợ lý cho Desktop / tài khoản không dùng được: chỉ còn nút Góp ý / Báo lỗi.
   useEffect(() => {
@@ -281,7 +280,7 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
           <div className="aka-assistant-body">
             <div className="assistant-pane" hidden={tab !== 'chat'}>
               <AssistantChat stream={stream} onOpenSchedule={openSchedule} mediaPath={mediaAvailable ? '/media' : null}
-                commands={commands.commands} onNeedCommands={commands.reload} focusNotificationId={focusNotificationId}
+                focusNotificationId={focusNotificationId}
                 visible={chatVisible} />
             </div>
             <div className="assistant-pane" hidden={tab !== 'schedules'}>

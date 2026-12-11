@@ -9,7 +9,7 @@ Bản thiết kế (6 bảng): https://claude.ai/artifact/297cDAQZdgQybjWw6G8RaQ
 | # | Câu hỏi | Chốt |
 |---|---------|------|
 | 1 | Trợ lý nào | Trợ lý aka của khách, giống Web `/assistant` và tab aka của iOS (không phải aka Crm, không phải Hỏi đáp chiến dịch) |
-| 2 | Phạm vi | Đủ như Web: Trò chuyện, Hẹn lịch aka, dải "Cần bạn xử lý", ảnh / tệp đính kèm, gõ `/` gọi agent, hồ sơ doanh nghiệp, tùy chọn nhắc việc |
+| 2 | Phạm vi | Đủ như Web: Trò chuyện, Hẹn lịch aka, dải "Cần bạn xử lý", ảnh / tệp đính kèm, hồ sơ doanh nghiệp, tùy chọn nhắc việc |
 | 3 | Nút Góp ý / Báo lỗi đang có | Gộp vào nút mới |
 | 4 | Cách làm khung | Viết riêng trong Desktop (không nhúng trang Web) |
 | 5 | Chi tiết khác | Theo đề xuất: số chưa đọc trên nút, bấm thông báo nổi mở khung; ở Trình duyệt / Chat / Tin nhắn Facebook nút thu thành tab mỏng mép phải |
@@ -45,7 +45,7 @@ Bản thiết kế (6 bảng): https://claude.ai/artifact/297cDAQZdgQybjWw6G8RaQ
   - Nút tròn "Xuống tin mới nhất" khi đang cuộn lên trên.
 - Ô soạn:
   - Enter gửi, Shift+Enter xuống dòng.
-  - Gõ `/` ở đầu ô: hiện danh sách agent, ↑↓ chọn, Enter gọi, Esc đóng.
+  - Không có lệnh `/` gọi agent (anh bỏ 11/12/2026).
   - Khi đang trong phiên agent: thanh tím "Đang làm việc với … · bước x/y" và nút Kết thúc.
   - Đính kèm: kẹp giấy, kéo thả vào khung, dán ảnh (Ctrl+V). Mỗi tệp một chip có tên, dung lượng, tiến độ tải, nút bỏ.
 
@@ -133,6 +133,8 @@ Không cần migration DB nếu hai điểm trên đúng.
 
 Nhánh `claude/adoring-planck-696qp9` ở akaAgent và akaAgentWebApp, chưa mở PR.
 
+Sau đó anh bỏ lệnh `/` tạo chiến dịch trên Desktop: ô soạn không mở danh sách agent sau `/`, không đọc `/ai-assistant/commands` (main cũng chặn đường này), nút "Tạo chiến dịch" trong câu trả lời mở form tạo chiến dịch của Desktop. Phiên agent khách đã mở từ Web vẫn hiện và vẫn kết thúc được. Web / iOS giữ nguyên.
+
 ### 5.1 WebApp
 
 - `a0116c4`: route `/api/aka-agent/desktop/v1/ai-assistant/*` (xác thực token Desktop, `p_client = 'desktop'`).
@@ -154,7 +156,7 @@ Nhánh `claude/adoring-planck-696qp9` ở akaAgent và akaAgentWebApp, chưa m�
 
 - `WEBAPP_REPO=../akaAgentWebApp node scripts/ai-assistant/contract_smoke.cjs` (12): md5 bản chép, danh sách lệnh, bảng đổi đường dẫn.
 - `node scripts/ai-assistant/desktop_api_smoke.cjs` (6): token, mã lỗi, 404, làm sạch tham số, chưa đăng nhập, vé tải tệp.
-- `node scripts/run-aka-assistant-desktop-ui-smoke.cjs` (15, Chromium + IPC giả): nút, khung, gửi câu, Esc / Ctrl+J giữ bản nháp, ghim, Hẹn lịch, Cài đặt, Góp ý, số 9+, nhích theo thông báo nổi, kéo + đặt lại, tab mép, mở mục từ thông báo, vòng quay + "Đã xong", chế độ chỉ Góp ý.
+- `node scripts/run-aka-assistant-desktop-ui-smoke.cjs` (16, có ca gõ `/` không mở danh sách, Chromium + IPC giả): nút, khung, gửi câu, Esc / Ctrl+J giữ bản nháp, ghim, Hẹn lịch, Cài đặt, Góp ý, số 9+, nhích theo thông báo nổi, kéo + đặt lại, tab mép, mở mục từ thông báo, vòng quay + "Đã xong", chế độ chỉ Góp ý.
 - `node scripts/run-campaign-diagnostics-ui-smoke.cjs` theo tên nút mới.
 - Hai typecheck 0 lỗi, `npm run build` đạt. Web: typecheck, `CampaignsPage.test.tsx` 113/113.
 - Chưa chạy trong Electron thật, chưa gọi API thật (route chưa deploy).

@@ -65,6 +65,16 @@ async function main() {
     await shot('2-khung-mo')
     ok('bấm nút mở khung 440px, con trỏ vào ô soạn')
 
+    // 2b. Desktop bỏ lệnh "/": gõ "/" không mở danh sách agent, không đọc danh bạ agent, gợi ý không nhắc "/".
+    assert.doesNotMatch(await composer.getAttribute('placeholder'), /\//)
+    await composer.fill('/tao')
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('.assistant-command-menu, [role="listbox"]').count(), 0, 'không có danh sách sau "/"')
+    assert.ok(!(await calls()).includes('GET /ai-assistant/commands'), 'không đọc danh bạ agent')
+    assert.equal(await page.getByText('Gõ / để tạo chiến dịch').count(), 0)
+    await composer.fill('')
+    ok('gõ "/" không mở danh sách tạo chiến dịch')
+
     // 3. Gửi câu hỏi: gọi turn và hiện câu trả lời.
     await composer.fill('Chiến dịch A thế nào?')
     await composer.press('Enter')

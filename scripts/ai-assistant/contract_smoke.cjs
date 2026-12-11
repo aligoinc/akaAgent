@@ -36,7 +36,7 @@ function load(entry) {
 
 const desktop = load(path.join(repo, 'src/shared/aiAssistantDesktop.ts'))
 const accepted = [
-  ['GET', '/ai-assistant/stream?limit=30&notices=1'], ['POST', '/ai-assistant/turn'], ['GET', '/ai-assistant/commands'],
+  ['GET', '/ai-assistant/stream?limit=30&notices=1'], ['POST', '/ai-assistant/turn'],
   ['POST', '/ai-assistant/sync'], ['POST', '/ai-assistant/read'], ['POST', '/ai-assistant/attachments'],
   ['POST', '/ai-assistant/attachments/12/complete'], ['POST', '/ai-assistant/agent-sessions/5/close'],
   ['POST', '/ai-assistant/works/9/cancel'], ['POST', '/ai-assistant/works/9/rating'], ['GET', '/ai-assistant/business-profile'],
@@ -48,7 +48,8 @@ for (const [method, url] of accepted) {
 ok(`cho qua ${accepted.length} đường API của Trợ lý`)
 const refused = [
   ['GET', '/campaigns'], ['POST', '/ai-assistant/../campaigns'], ['GET', 'https://evil.example/ai-assistant/stream'],
-  ['GET', '//evil.example/ai-assistant/stream'], ['POST', '/ai-assistant/turn\n'], ['DELETE', '/accounts/1'], ['GET', '']
+  ['GET', '//evil.example/ai-assistant/stream'], ['POST', '/ai-assistant/turn\n'], ['DELETE', '/accounts/1'], ['GET', ''],
+  ['GET', '/ai-assistant/commands']
 ]
 for (const [method, url] of refused) {
   assert.equal(desktop.isAiAssistantDesktopRequest({ method, path: url }), false, `${method} ${JSON.stringify(url)} phải bị chặn`)

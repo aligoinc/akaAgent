@@ -38,7 +38,7 @@ export interface AiAssistantDesktopUpload {
 
 const ID = '[1-9][0-9]{0,15}'
 const QUERY = '(?:\\?[A-Za-z0-9_=&,.%-]{0,200})?'
-const PATHS = new RegExp(`^(?:/ai-assistant/(?:turn|commands|stream|sync|read|attachments|attachments/${ID}(?:/complete)?|agent-sessions/${ID}/close|works/${ID}/(?:cancel|rating)|proactive(?:/(?:feedback|acted|prefs))?|business-profile)`
+const PATHS = new RegExp(`^(?:/ai-assistant/(?:turn|stream|sync|read|attachments|attachments/${ID}(?:/complete)?|agent-sessions/${ID}/close|works/${ID}/(?:cancel|rating)|proactive(?:/(?:feedback|acted|prefs))?|business-profile)`
   + `|/ai-schedules(?:/preview|/${ID}(?:/(?:pause|resume|restore|read|run-now|runs))?)?)${QUERY}$`)
 
 const METHODS: readonly AiAssistantDesktopMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
