@@ -1,0 +1,43 @@
+{
+  "migration": "migrations/migration_v759_zalo_upload_112_retry.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh (11/12/2026 21:20 VN: \"vậy thôi apply luôn bây giờ đi\")",
+  "preflight": {
+    "checked_at_vn": "2026-12-11 21:20:37",
+    "ledger_has_v759": false,
+    "other_branches_with_v759": "chỉ nhánh claude/zalo-upload-112",
+    "classify_signal_md5_before": "e9942d850f7ac3b5d42992bdc0123a42",
+    "report_v1_md5_before": "79de5ad3da1f41655ffd862e339aaf8a"
+  },
+  "dry_run": {
+    "at_vn": "2026-12-11 21:20:58 - 21:21:28",
+    "method": "nguyên migration, COMMIT cuối thay bằng ROLLBACK, supabase db query --linked",
+    "result": "chạy hết preflight + thân + postflight, ROLLBACK",
+    "rest_5xx": 0
+  },
+  "apply": {
+    "at_vn": "2026-12-11 21:21:48 - 21:22:17",
+    "method": "node scripts/make-migration-ledger-apply.cjs (dòng sổ chèn trước COMMIT, cùng giao dịch) rồi supabase db query --linked",
+    "ledger_version": "20261211142148",
+    "ledger_name": "migration_v759_zalo_upload_112_retry",
+    "ledger_md5": "0319caaa635f5c40ea78f01d6012995d",
+    "file_md5": "0319caaa635f5c40ea78f01d6012995d"
+  },
+  "postcheck": {
+    "classify_signal_md5_after": "4af5d0ffef08dc3c313f56e70fbe2cc5",
+    "report_v1_md5_after": "6205677d49956df2eaf2cfdb5299473b",
+    "helper": "private.aka_agent_engine_zalo_112_short_kind(text, jsonb, jsonb, boolean), EXECUTE chỉ postgres",
+    "auto_error": [
+      { "id": 222, "error_code": "err_engine_zalo_upload_rejected", "public_code": "Z112", "customer_title": "Zalo báo lỗi khi tải ảnh, video hoặc tệp lên" },
+      { "id": 223, "error_code": "err_engine_zalo_send_rejected", "public_code": "Z112", "customer_title": "Zalo báo lỗi khi gửi tin" }
+    ],
+    "outcome_policies_new": 24,
+    "policy_lint_rows": "14, không thêm dòng mới (postflight so với trước khi apply)",
+    "postgrest_schema_reload": "14:22:16 UTC nhận lệnh nạp lại, truy vấn schema 3.163,7 ms",
+    "rest_5xx_14_21_30_to_14_22_40_utc": 0,
+    "rest_503": 0,
+    "engine_outcomes_after_apply": "88 kết quả / 35 chiến dịch trong 33 giây đầu (21:22:17 - 21:22:50 VN), engine vẫn báo kết quả bình thường"
+  },
+  "rollback": "migrations/rollback_v759_zalo_upload_112_retry.sql (md5 5e24d0d9c17ae434d87d957cfb686d8e)",
+  "do_not_reapply": true
+}

@@ -1,0 +1,32 @@
+{
+  "migration": "migrations/migration_v760_zalo_112_customer_text.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh 11/12/2026: câu \"Zalo báo lỗi ...\" khách không hiểu là lỗi gì; chốt qua hộp chọn: lỗi tải tệp \"thường do\" + gợi ý đổi tệp (phòng ca do chính tệp), lỗi gửi tin \"Lỗi tạm thời phía Zalo khi gửi tin\"",
+  "evidence": "09-11/12: 383 chiến dịch bị 112 lúc tải tệp lên, 379 gửi được chính các tệp đó trong 24 giờ trước, 295 gửi được sau, 382/383 trước hoặc sau; 10 ngày 112 lúc tải lên chỉ ở 6 giờ (đợt cùng lúc trên hàng trăm tài khoản); lỗi do tệp thì Zalo trả 114 (4 tài khoản) hoặc app báo CFG01 / CFG20",
+  "dry_run_vn": "2026-12-11 21:41 (giao dịch tự huỷ, in câu dừng / giao một phần / từng lần)",
+  "apply": {
+    "at_vn": "2026-12-11 21:42:13",
+    "ledger_version": "20261211144213",
+    "ledger_name": "migration_v760_zalo_112_customer_text",
+    "ledger_md5": "b910146283d38e640be080e650d4a538",
+    "file_md5": "b910146283d38e640be080e650d4a538",
+    "schema_reload": "không (chỉ dữ liệu, bảng tạm pg_temp)"
+  },
+  "texts_after": {
+    "err_engine_zalo_upload_rejected": {
+      "customer_title": "Zalo không nhận ảnh, video hoặc tệp, thường do lỗi tạm thời phía Zalo",
+      "customer_help": "Bấm Tiếp tục chiến dịch để chạy lại; nếu vẫn dừng vì lỗi này, thử thay ảnh, video hoặc tệp khác.",
+      "tung_lan": "Zalo không nhận ảnh, video hoặc tệp, thường do lỗi tạm thời phía Zalo; thử lại lúc {until}",
+      "dung_chien_dich": "Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Zalo không nhận ảnh, video hoặc tệp, thường do lỗi tạm thời phía Zalo (Z112). Bấm Tiếp tục chiến dịch để chạy lại; nếu vẫn dừng vì lỗi này, thử thay ảnh, video hoặc tệp khác."
+    },
+    "err_engine_zalo_send_rejected": {
+      "customer_title": "Lỗi tạm thời phía Zalo khi gửi tin",
+      "customer_help": "Bấm Tiếp tục chiến dịch để chạy lại.",
+      "tung_lan": "Lỗi tạm thời phía Zalo khi gửi tin; thử lại lúc {until}",
+      "dung_chien_dich": "Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Lỗi tạm thời phía Zalo khi gửi tin (Z112). Bấm Tiếp tục chiến dịch để chạy lại."
+    }
+  },
+  "policies_updated": 24,
+  "rollback": "migrations/rollback_v760_zalo_112_customer_text.sql",
+  "do_not_reapply": true
+}
