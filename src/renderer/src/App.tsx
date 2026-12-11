@@ -33,6 +33,9 @@ import AccountProfileModal from './components/Settings/AccountProfileModal'
 import MediaLibraryModal from './components/Media/MediaLibraryModal'
 import ProxyManagerModal from './components/CampaignPanels/ProxyManagerModal'
 import CustomerFeedbackLauncher from './components/CustomerFeedback/CustomerFeedbackLauncher'
+import AkaAssistantHost from './components/AkaAssistant/AkaAssistantHost'
+import { assistantDesktopRoute } from './components/AkaAssistant/desktopRoutes'
+import { useAkaAssistantStore } from './stores/akaAssistantStore'
 import ZaloRuntimeRestartRequiredModal from './components/ZaloRuntimeRestartRequiredModal'
 import AppNotificationBar from './components/AppNotificationBar/AppNotificationBar'
 import RenewalReminderBanner from './components/RenewalReminder/RenewalReminderBanner'
@@ -98,6 +101,8 @@ export default function App() {
   const canOpenStaffManagement = canManageStaff(user)
   // Default to campaigns; workflow-editor is only available for akaBiz admin staff.
   const [activePage, setActivePage] = useState<AppPage>('campaigns')
+  // Khung Trợ lý aka đang mở: thông báo nổi không hiện đè lên khung (mục thông báo đã có trong hộp trò chuyện).
+  const assistantOpen = useAkaAssistantStore(state => state.open)
   const [chatOpenedSessionId, setChatOpenedSessionId] = useState<string | null>(null)
   // "Trả lời khách" của tin nhắc Trợ lý aka (V701): mở hội thoại Chat Web ở trang Chat.
   const [chatOpenRequest, setChatOpenRequest] = useState<{ conversationId: string; requestId: number } | null>(null)
@@ -237,6 +242,57 @@ export default function App() {
     setActivePage('campaigns')
     setDataGroupCampaignRequest({ requestId: ++dataGroupCampaignRequestSeq.current, mode: 'create' })
   }, [])
+
+  // Thông báo nổi: mở trong khung Trợ lý aka (mục thông báo của hộp); Trợ lý không dùng được thì mở trang Thông báo như cũ.
+  const openNotificationFromToast = useCallback((notificationId: number) => {
+    const assistant = useAkaAssistantStore.getState()
+    if (assistant.available !== true) {
+      openNotifications(notificationId)
+      return
+    }
+    assistant.openPanel({ notificationId, fallback: () => openNotifications(notificationId) })
+  }, [openNotifications])
+
+  // Nút / link trong câu trả lời của Trợ lý aka (đường dẫn kiểu Web) → màn tương ứng của Desktop.
+  const openAssistantPath = useCallback((path: string) => {
+    const route = assistantDesktopRoute(path)
+    if (!route) return
+    switch (route.kind) {
+      case 'campaign':
+      case 'account':
+        openNotificationTarget({ kind: route.kind, id: route.id })
+        return
+      case 'campaigns':
+      case 'accounts':
+        setActivePage('campaigns')
+        return
+      case 'dataGroup':
+        setDataGroupInitialId(route.id)
+        setShowDataGroups(true)
+        return
+      case 'notification':
+        openNotifications(route.id ?? undefined)
+        return
+      case 'newCampaign':
+        openNewCampaignForm()
+        return
+      case 'facebookMessages':
+        if (facebookMessagesKey) setActivePage('fb-messages')
+        return
+      case 'emailNotifications':
+        setGeneralSettingsRequest({ menu: 'emailNotifications', returnFocusTo: null })
+        return
+      case 'media':
+        setShowMediaLibrary(true)
+        return
+      case 'chat':
+        if (chatSessionId) openNotificationTarget({ kind: 'chat', conversationId: route.conversationId })
+        else window.open(`https://chat.akabiz.biz/c/${encodeURIComponent(route.conversationId)}`, '_blank', 'noopener')
+        return
+      case 'external':
+        window.open(route.url, '_blank', 'noopener')
+    }
+  }, [chatSessionId, facebookMessagesKey, openNewCampaignForm, openNotificationTarget, openNotifications])
 
   // Link "Tự động hóa › Từ chiến dịch" / "Xem tự động hóa" ở form chiến dịch và dòng nhóm.
   useEffect(() => {
@@ -778,14 +834,21 @@ export default function App() {
           onClose={handleCloseUpdateModal}
         />
       )}
-      <CustomerFeedbackLauncher />
+      {/* Nút nổi của Trợ lý aka gộp cả Góp ý / Báo lỗi: hộp của CustomerFeedbackLauncher mở qua useCustomerFeedbackStore. */}
+      <CustomerFeedbackLauncher hideLauncher />
+      <AkaAssistantHost
+        scope={`${user.organizationId}:${user.staffId}`}
+        activePage={activePage}
+        onOpenPath={openAssistantPath}
+        mediaAvailable
+      />
       <RenewalReminderHost scope={`${user.organizationId}:${user.staffId}`} />
       <EmailPromptHost scope={`${user.organizationId}:${user.staffId}`} />
       <ListingCaptchaHost />
       <NotificationToast
         scope={`${user.organizationId}:${user.staffId}`}
-        suppressed={activePage === 'notifications'}
-        onOpen={openNotifications}
+        suppressed={activePage === 'notifications' || assistantOpen}
+        onOpen={openNotificationFromToast}
       />
       <UpgradePortalHost scope={`${user.organizationId}:${user.staffId}`} />
     </div>

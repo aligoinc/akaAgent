@@ -1,6 +1,6 @@
 # Trợ lý aka trên app Desktop: phương án
 
-Ngày 11/12/2026. Trạng thái: phương án, chưa code, chưa đổi gì trên DB / API / app.
+Ngày 11/12/2026. Trạng thái: đã code (mục 5), chưa deploy API, chưa build / phát hành Desktop. Không đổi DB.
 
 Bản thiết kế (6 bảng): https://claude.ai/artifact/297cDAQZdgQybjWw6G8RaQ
 
@@ -123,8 +123,43 @@ Không cần migration DB nếu hai điểm trên đúng.
 - Smoke giao diện (Chromium + IPC giả): nút (kéo, số, vòng quay, tab mép phải, menu chuột phải), khung (mở / thu / phóng to, giữ bản nháp qua đổi trang, Esc), `/` agent, đính kèm, Hẹn lịch, Cài đặt, bấm thông báo nổi mở đúng mục, hai chủ đề sáng / tối.
 - Chạy thử trên app thật với tổ chức 1 trước khi phát hành.
 
-## 4. Cần anh chốt thêm
+## 4. Anh chốt thêm (11/12/2026)
 
-1. Nút "Trợ lý aka" của cột Hành động (Hỏi đáp chiến dịch): đổi tên thành "Hỏi đáp", hay cho nó mở Trợ lý aka?
-2. Phím tắt Ctrl+J có được không?
-3. Có bật Trợ lý cho mọi khách ngay khi phát hành, hay dùng công tắc theo tổ chức như Web lúc đầu?
+1. Nút "Trợ lý aka" của cột Hành động (Hỏi đáp chiến dịch) đổi tên thành "Hỏi đáp" (tiêu đề "Hỏi đáp chiến dịch"), cả Desktop và Web.
+2. Phím tắt Ctrl+J (⌘J trên Mac).
+3. Bật cho mọi khách khi phát hành, không công tắc riêng. Khách nào API trả `ai_assistant_not_ready` / `disabled` / `access_denied` thì nút chỉ còn Góp ý / Báo lỗi.
+
+## 5. Đã làm (11/12/2026)
+
+Nhánh `claude/adoring-planck-696qp9` ở akaAgent và akaAgentWebApp, chưa mở PR.
+
+### 5.1 WebApp
+
+- `a0116c4`: route `/api/aka-agent/desktop/v1/ai-assistant/*` (xác thực token Desktop, `p_client = 'desktop'`).
+- Đổi tên nút cột Hành động thành "Hỏi đáp" (`apps/web/src/features/CampaignAssistantMenu.tsx`), sửa bài kiểm theo tên mới. App iOS không đổi.
+
+### 5.2 Desktop
+
+- Hợp đồng `src/shared/aiAssistant*.ts` chép nguyên văn WebApp `packages/control-api/src/`; phần riêng Desktop ở `src/shared/aiAssistantDesktop.ts` (danh sách lệnh được gửi, kiểm vé tải tệp).
+- Tiến trình chính: `src/main/services/aiAssistantApi.ts` + `src/main/ipc/handlers/aiAssistantHandlers.ts`, kênh `ai-assistant:call` và tải tệp `ai-assistant:upload` (chỉ PUT tới địa chỉ vừa nhận trong vé, vé dùng một lần, 30 phút). Route 404 → `ai_assistant_not_ready`.
+- Giao diện `src/renderer/src/components/AkaAssistant/`:
+  - `AkaAssistantHost.tsx`: nút góc dưới phải (kéo được, bám mép, nhớ vị trí, số chưa đọc của chuông, vòng quay khi đang làm, chấm + câu "Đã xong" khi xong lúc khung đóng, menu chuột phải / nhấn giữ), khung 440px (thu, ghim cạnh, Esc, Ctrl+J), ba tab Trò chuyện / Hẹn lịch aka / Cài đặt, menu ⋯ (Cài đặt, Đánh giá hỗ trợ, Báo lỗi / đề xuất), tab mép phải ở trang Trình duyệt / Chat / Tin nhắn Facebook (tắt được trong Cài đặt).
+  - Các phần trò chuyện / đính kèm / agent / hẹn lịch / nhắc việc / hồ sơ doanh nghiệp chép từ Web, CSS Desktop ở `akaAssistantDesktop.css`.
+  - `desktopRoutes.ts` đổi đường dẫn Web trong câu trả lời sang màn Desktop (chiến dịch, tài khoản, Nhóm data, Thông báo, tạo chiến dịch, Tin nhắn Facebook, email thông báo, thư viện media, Chat); đường dẫn lạ mở trình duyệt ngoài.
+- `CustomerFeedbackLauncher` không còn nút nổi riêng; Góp ý / Báo lỗi mở từ nút Trợ lý.
+- Thông báo nổi: bấm mở khung tại đúng mục (4 giây không thấy mục thì về trang Thông báo); nút Trợ lý nhích lên khi thông báo nổi đang hiện (`--nc-toast-offset`).
+- Lượng gọi API: khung đóng không có việc thì 0 lượt; khung mở hỏi theo `aiAssistantPollDelayMs`; khung đóng còn việc 12 giây / lần.
+
+### 5.3 Kiểm
+
+- `WEBAPP_REPO=../akaAgentWebApp node scripts/ai-assistant/contract_smoke.cjs` (12): md5 bản chép, danh sách lệnh, bảng đổi đường dẫn.
+- `node scripts/ai-assistant/desktop_api_smoke.cjs` (6): token, mã lỗi, 404, làm sạch tham số, chưa đăng nhập, vé tải tệp.
+- `node scripts/run-aka-assistant-desktop-ui-smoke.cjs` (15, Chromium + IPC giả): nút, khung, gửi câu, Esc / Ctrl+J giữ bản nháp, ghim, Hẹn lịch, Cài đặt, Góp ý, số 9+, nhích theo thông báo nổi, kéo + đặt lại, tab mép, mở mục từ thông báo, vòng quay + "Đã xong", chế độ chỉ Góp ý.
+- `node scripts/run-campaign-diagnostics-ui-smoke.cjs` theo tên nút mới.
+- Hai typecheck 0 lỗi, `npm run build` đạt. Web: typecheck, `CampaignsPage.test.tsx` 113/113.
+- Chưa chạy trong Electron thật, chưa gọi API thật (route chưa deploy).
+
+### 5.4 Còn lại
+
+1. Merge + deploy API WebApp (route Desktop + tên nút Web).
+2. Build Desktop, chạy thử trên app thật với tổ chức 1, rồi phát hành. Desktop bản mới gặp API cũ thì ẩn Trợ lý, giữ Góp ý / Báo lỗi.
