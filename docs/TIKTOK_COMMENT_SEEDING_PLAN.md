@@ -411,7 +411,7 @@ Phần comment bị ẩn (`comment.status` 2) để xử lý sau cùng. Đã cod
 
 ### 5.2b Nguồn "Tìm tài khoản, rồi comment video mới nhất của họ" (11/12/2026, anh: "làm nguồn tìm tài khoản đi")
 
-Đã code, chưa commit, chưa apply V758:
+Đã code, commit `e5dba4f6` đẩy GitHub 11/12 (nhánh `claude/tiktok-comment-seeding`), chưa apply V758:
 
 - Block mới `[engine] tiktok_search_accounts` (`scripts/tiktok/blocks/search-accounts.block.js` + `search-users.page.js`): mở `https://www.tiktok.com/search/user?q=<từ khoá>`, đọc thẻ tài khoản trong element mới `tiktok_search_user_results` (`//*[@data-e2e='search-user-results']`, link `/@tên`), chỉ đọc DOM, không tự gọi API của TikTok. Trang tải 10 tài khoản đầu, cuộn thêm 10 mỗi lần, nhưng cuộn trong thẻ `<main>` chứ không cuộn cửa sổ (đo 11/12): hàm chung `scrollToBottom` (block-common) cuộn mọi phần tử cuộn được từ `<main>` trở lên; block tìm video dùng chung: trước đó tìm video chỉ lấy được lượt tải đầu (đo 11/12: trang "trà sữa hà nội" 24 video, cuộn cửa sổ vẫn 24, cuộn `<main>` lên 36; block tìm video nay lấy được 48 video với 3 lần cuộn).
 - V758 p2 thêm `aka_agent_tiktok_seen_accounts_v1(run, lease, usernames[])` (tài khoản đã xét trong chiến dịch + tài khoản của khách trong 90 ngày, tối đa 200 tên một lần) và `aka_agent_tiktok_seen_account_mark_v1(run, lease, username)` (xét lại sau 90 ngày thì làm mới mốc); xác thực bằng lease engine như sổ video, chỉ Desktop / service_role gọi.
