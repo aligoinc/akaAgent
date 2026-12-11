@@ -118,5 +118,20 @@
     "status_after": "89/89 vẫn 'tạm dừng'"
   },
   "not_changed": "Dòng lịch sử chạy (auto_campaign_logs) và thông báo đã gửi lúc dừng vẫn giữ câu cũ; data người nhận đã đóng giữ nguyên (anh chốt không đưa lại).",
-  "rollback_sql": "UPDATE public.auto_campaigns SET note = <old_note> WHERE id = ANY(<ids>) AND note = <new_note>; (theo từng nhóm)"
+  "rollback_sql": "UPDATE public.auto_campaigns SET note = <old_note> WHERE id = ANY(<ids>) AND note = <new_note>; (theo từng nhóm)",
+  "second_pass": {
+    "at_vn": "2026-12-11 21:42:26",
+    "why": "đổi theo câu mới của V760",
+    "group_a": {
+      "updated": 75,
+      "from": "Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Zalo báo lỗi khi tải ảnh, video hoặc tệp lên (Z112). Bấm Tiếp tục chiến dịch để chạy lại.",
+      "to": "Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Zalo không nhận ảnh, video hoặc tệp, thường do lỗi tạm thời phía Zalo (Z112). Bấm Tiếp tục chiến dịch để chạy lại; nếu vẫn dừng vì lỗi này, thử thay ảnh, video hoặc tệp khác."
+    },
+    "group_b": {
+      "updated": 14,
+      "from": "Zalo báo lỗi khi tải ảnh, video hoặc tệp lên (Z112). Bấm Tiếp tục chiến dịch để chạy lại.",
+      "to": "Zalo không nhận ảnh, video hoặc tệp, thường do lỗi tạm thời phía Zalo (Z112). Bấm Tiếp tục chiến dịch để chạy lại; nếu vẫn dừng vì lỗi này, thử thay ảnh, video hoặc tệp khác."
+    },
+    "status_after": "89/89 vẫn 'tạm dừng'"
+  }
 }

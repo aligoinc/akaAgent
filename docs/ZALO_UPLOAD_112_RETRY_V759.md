@@ -107,3 +107,17 @@ bại liên tiếp (ngưỡng 4): Zalo báo lỗi khi tải ảnh, video hoặc 
 1 lần (9 giao một phần ở sự cố 11/12, 5 của đợt Zalo lỗi 04/12 14:24, chữ ngắn) sang "Zalo báo lỗi khi tải ảnh, video hoặc tệp lên (Z112). Bấm Tiếp
 tục chiến dịch để chạy lại." Giữ nguyên 21901 / 38890 (chữ dài thật). Dòng lịch sử chạy và thông báo đã gửi lúc dừng vẫn giữ câu cũ. Biên nhận và
 danh sách mã: `migrations/snapshots/zalo-upload-112-v759/note-fix-receipt.json`.
+
+## Câu cho khách đổi ở V760 (21:42 VN 11/12/2026)
+
+Anh thấy "Zalo báo lỗi khi …" không cho khách biết là lỗi gì, và lo trường hợp lỗi do chính tệp. Số đo 09–11/12: 383 chiến dịch bị
+112 lúc tải tệp lên, 382 gửi được chính các tệp đó trước hoặc sau đợt lỗi; 112 lúc tải lên chỉ xảy ra theo đợt cùng lúc trên hàng trăm tài
+khoản, còn lỗi do tệp thì Zalo trả 114 hoặc app báo CFG01 / CFG20. Anh chốt qua hộp chọn, [V760](../migrations/migration_v760_zalo_112_customer_text.sql)
+(chỉ dữ liệu, đã apply 21:42:13 VN, sổ `20261211144213`):
+
+- Tải tệp lên: "Zalo không nhận ảnh, video hoặc tệp, thường do lỗi tạm thời phía Zalo"; từng lần "…; thử lại lúc {until}"; dừng chiến dịch
+  "… (Z112). Bấm Tiếp tục chiến dịch để chạy lại; nếu vẫn dừng vì lỗi này, thử thay ảnh, video hoặc tệp khác."
+- Gửi tin: "Lỗi tạm thời phía Zalo khi gửi tin"; từng lần "…; thử lại lúc {until}"; dừng chiến dịch "… (Z112). Bấm Tiếp tục chiến dịch để chạy lại."
+
+Ghi chú của 89 chiến dịch dừng oan đổi theo câu mới lúc 21:42:26 VN, vẫn tạm dừng. Các câu "Zalo báo lỗi khi …" ở trên là bản V759,
+đã thay.
