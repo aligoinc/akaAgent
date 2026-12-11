@@ -1,6 +1,6 @@
 # Build akaAgent 11.8.0 — 11/12/2026
 
-Yêu cầu của anh (11/12 tối): "sync code mới về đi, rồi check xem cần deploy hay build gì thì làm đi".
+Yêu cầu của anh (11/12 tối): "sync code mới về đi, rồi check xem cần deploy hay build gì thì làm đi". Sau khi build, anh báo "đã phát hành app rồi".
 
 Sau khi sync, phần mới so với bản đang chạy:
 - akaAgent `dev_3`: #979 (Trợ lý aka trên Desktop, của dung688) và #978 (V759 / V760, chỉ SQL, đã apply 11/12).
@@ -19,8 +19,10 @@ Lượt này chỉ build Desktop (Windows x64, macOS ARM64, macOS Intel) từ `d
 - **Nguồn:** worktree `release-11.8.0`, nhánh `codex/release-11.8.0` `0e8ad8aa`. Commit này chỉ đổi version 11.7.0 → 11.8.0, trên nền `dev_3` `73ed9cd3` (sau #978).
 - **Thời gian build:** 21:51:45–21:55:07 VN. Đầu vào build (2.827 tệp) không đổi giữa trước và sau khi build.
 - **Nơi lưu:** bộ cài ở `dist/build-11.8.0/`; bằng chứng ở `dist/build-11.8.0-work/`.
-- **Phát hành:** chưa phát hành.
-- **Chạy thử trước khi phát hành:** phương án của #979 ([AKA_ASSISTANT_DESKTOP_PLAN.md](../../AKA_ASSISTANT_DESKTOP_PLAN.md) mục 3.3, 5) đề nghị chạy thử trên app thật với tổ chức 1 trước khi phát hành. Bản này mới kiểm bằng IPC giả trên Chromium, chưa chạy trong Electron thật với API thật.
+- **Phát hành:** đã phát hành.
+  - Anh tải lên lúc 22:12:15–22:12:25 VN 11/12.
+  - Feed của cả ba nền tảng trả 11.8.0. Ba bộ cài trên feed cùng số byte với bản build (chưa tải về để so sha256).
+- **Chạy thử trước khi phát hành (đề nghị của #979):** phương án của #979 ([AKA_ASSISTANT_DESKTOP_PLAN.md](../../AKA_ASSISTANT_DESKTOP_PLAN.md) mục 3.3, 5) đề nghị chạy thử trên app thật với tổ chức 1 trước khi phát hành. Bản này mới kiểm bằng IPC giả trên Chromium, chưa chạy trong Electron thật với API thật.
 
 ## Mới so với 11.7.0
 
