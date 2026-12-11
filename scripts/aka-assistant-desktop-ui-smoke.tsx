@@ -10,7 +10,9 @@ import { useAkaAssistantStore } from '../src/renderer/src/stores/akaAssistantSto
 import { useNotificationCenterStore } from '../src/renderer/src/stores/notificationCenterStore'
 import '../src/renderer/src/styles/global.css'
 
-const state: any = { calls: [], errors: [], scenario: 'ready', opened: [], fallbacks: 0, nextId: 20, pendingWork: false }
+// devices: máy iPhone nhận thông báo (mặc định đã có app nên thẻ "akaBiz đã có trên iPhone" không hiện ở các ca cũ).
+const state: any = { calls: [], errors: [], scenario: 'ready', opened: [], fallbacks: 0, nextId: 20, pendingWork: false, scope: '9:7',
+  devices: [{ id: 1, enabled: true, hasToken: true }], settingsCalls: 0 }
 window.addEventListener('error', event => state.errors.push(String(event.message)))
 window.addEventListener('unhandledrejection', event => state.errors.push(String((event as PromiseRejectionEvent).reason)))
 
@@ -56,6 +58,12 @@ const fail = (code: string, status = 404) => Promise.resolve({ ok: false, code, 
     if (path.startsWith('/ai-assistant/proactive')) return respond({ enabled: false, prefs: [] })
     return fail('not_found')
   },
+  notificationCenter: {
+    getSettings: () => {
+      state.settingsCalls += 1
+      return Promise.resolve({ ok: true, data: { channels: { push: { devices: state.devices } } } })
+    }
+  },
   aiAssistantUpload: () => Promise.resolve({ ok: false, code: 'not_supported', status: 0, message: 'Không hỗ trợ trong bài kiểm' }),
   submitCustomerFeedback: () => Promise.resolve({ ok: true })
 }
@@ -66,7 +74,7 @@ function App() {
   return <>
     <main style={{ padding: 24 }}><h1>Trang {page}</h1></main>
     <CustomerFeedbackLauncher hideLauncher />
-    <AkaAssistantHost scope="9:7" activePage={page} mediaAvailable onOpenPath={path => state.opened.push(path)} />
+    <AkaAssistantHost scope={state.scope} activePage={page} mediaAvailable onOpenPath={path => state.opened.push(path)} />
     <AlertModal />
     <ConfirmModal />
   </>
@@ -77,9 +85,10 @@ function App() {
   setUnread: (count: number) => { useNotificationCenterStore.getState().setScope('9:7'); useNotificationCenterStore.getState().setUnreadCount(count) },
   store: () => useAkaAssistantStore.getState(),
   openNotice: (notificationId: number) => useAkaAssistantStore.getState().openPanel({ notificationId, fallback: () => { state.fallbacks += 1 } }),
-  mount: (scenario: string, pendingWork = false) => {
+  mount: (scenario: string, pendingWork = false, scope = '9:7') => {
     state.scenario = scenario
     state.pendingWork = pendingWork
+    state.scope = scope
     state.calls = []
     const root = document.getElementById('root')!
     ;(window as any).akaSmokeRoot?.unmount()

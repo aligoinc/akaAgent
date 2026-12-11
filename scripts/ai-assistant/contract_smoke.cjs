@@ -13,7 +13,9 @@ const repo = path.resolve(__dirname, '../..')
 const webapp = path.resolve(process.env.WEBAPP_REPO || path.join(repo, '../akaAgentWebApp'))
 const COPIES = [
   'aiAssistant.ts', 'aiAssistantAgents.ts', 'aiAssistantAnswerActions.ts', 'aiAssistantAttachments.ts',
-  'aiAssistantBusinessProfile.ts', 'aiAssistantForm.ts', 'aiAssistantProactive.ts', 'aiAssistantSalesMorning.ts', 'aiAssistantStream.ts'
+  'aiAssistantBusinessProfile.ts', 'aiAssistantForm.ts', 'aiAssistantProactive.ts', 'aiAssistantSalesMorning.ts', 'aiAssistantStream.ts',
+  // Lời mời "akaBiz đã có trên iPhone" (thẻ cạnh nút Trợ lý aka, mục menu, thẻ trên trang Thông báo).
+  'iosAppPromo.ts'
 ]
 let passed = 0
 const ok = (name) => { passed += 1; console.log(`PASS ${name}`) }

@@ -205,6 +205,33 @@ async function main() {
     await page.keyboard.press('Escape')
     ok('cửa sổ 1024×640')
 
+    // 15. Chưa có iPhone nhận thông báo: thẻ "akaBiz đã có trên iPhone" trên nút ở trang Chiến dịch; không có trên trang Thông báo
+    //     (trang đó có thẻ riêng cùng lời); "Để sau" ẩn cả hai.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.evaluate(() => localStorage.setItem('smoke.noIphone', '1'))
+    await page.reload()
+    await page.getByText('Mời khách cũ tháng 12').first().waitFor({ timeout: 15000 })
+    const promoCard = page.locator('.ios-app-promo-card')
+    await promoCard.waitFor()
+    // Hai lượt: thông báo nổi đọc mốc báo cáo (có từ trước) + thẻ iPhone đọc một lần cho cả lần mở app.
+    const settingsReads = (await state()).ipc['notificationCenter.getSettings']
+    assert.ok(settingsReads <= 2, `lượt đọc cài đặt thông báo khi mở app: ${settingsReads}`)
+    await page.waitForTimeout(250)
+    const cardBox = await promoCard.boundingBox()
+    const launcherBox = await launcher.boundingBox()
+    assert.ok(cardBox.y + cardBox.height <= launcherBox.y && cardBox.y >= await topbarBottom(), `thẻ nằm trên nút: ${JSON.stringify(cardBox)}`)
+    await shot('15-the-iphone')
+    await page.getByRole('button', { name: /^Thông báo/ }).first().click()
+    await page.locator('.nc-bell-popover').getByRole('button', { name: 'Xem tất cả' }).click()
+    await page.locator('section.nc-ios-invite').waitFor()
+    assert.equal(await promoCard.count(), 0, 'trang Thông báo: không có thẻ nổi trùng')
+    assert.equal((await state()).ipc['notificationCenter.getSettings'], settingsReads, 'trang Thông báo dùng lại kết quả đã đọc')
+    await shot('15b-trang-thong-bao')
+    await page.locator('section.nc-ios-invite').getByRole('button', { name: 'Để sau' }).click()
+    assert.equal(await page.locator('section.nc-ios-invite').count(), 0)
+    await page.evaluate(() => localStorage.removeItem('smoke.noIphone'))
+    ok('chưa có app iPhone: thẻ trên nút, trang Thông báo có thẻ riêng, Để sau ẩn')
+
     assert.deepEqual(pageErrors, [], 'không có lỗi trang')
     ok('không có lỗi trang')
   } catch (error) {

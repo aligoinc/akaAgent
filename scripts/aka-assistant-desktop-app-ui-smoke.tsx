@@ -5,7 +5,9 @@ import { createRoot } from 'react-dom/client'
 import App from '../src/renderer/src/App'
 import '../src/renderer/src/styles/global.css'
 
-const state: any = { calls: [], ipc: {}, errors: [], opened: [], external: [], nextId: 40, campaignForms: 0 }
+const state: any = { calls: [], ipc: {}, errors: [], opened: [], external: [], nextId: 40, campaignForms: 0,
+  // Máy iPhone nhận thông báo: mặc định đã có app (thẻ "akaBiz đã có trên iPhone" không hiện); ca cuối tải lại trang với `smoke.noIphone`.
+  devices: localStorage.getItem('smoke.noIphone') ? [] : [{ id: 1, enabled: true, hasToken: true }] }
 window.addEventListener('error', event => state.errors.push(String(event.message)))
 window.addEventListener('unhandledrejection', event => state.errors.push(String((event as PromiseRejectionEvent).reason)))
 window.open = ((url?: string | URL) => { state.external.push(String(url)); return null }) as typeof window.open
@@ -101,6 +103,7 @@ const overrides: Record<string, (...args: any[]) => unknown> = {
       projects: [{ id: 2, code: 'hoi-dap-chien-dich-desktop', name: 'Hỏi đáp chiến dịch', description: 'Hỏi về chiến dịch này', appliesTo: { platforms: [], actionIds: [] } }] }] })
     : fail('ai_chat_not_ready'),
   'notificationCenter.unreadCount': () => respond(2),
+  'notificationCenter.getSettings': () => respond({ channels: { push: { devices: state.devices } } }),
   listDataGroups: () => Promise.resolve({ total: 1, groups: [{ id: 77, name: 'Hội chợ Đà Nẵng', color: '#6366f1', sortOrder: 1, revision: 1,
     dataTypeCategoryItemId: 1, dataTypeCode: 'phone', dataTypeName: 'Số điện thoại', activeMembershipCount: 386, isDelete: false, staffId: 7,
     organizationId: 9, createdAt: iso(-86_400_000 * 5), updatedAt: iso(-3_600_000), access: { canManage: true, isOwner: true } }] }),

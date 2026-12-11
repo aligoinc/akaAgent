@@ -167,8 +167,19 @@ Sau đó anh bỏ lệnh `/` tạo chiến dịch trên Desktop: ô soạn khôn
 1. Merge + deploy API WebApp (route Desktop + tên nút Web).
 2. Build Desktop, chạy thử trên app thật với tổ chức 1, rồi phát hành. Desktop bản mới gặp API cũ thì ẩn Trợ lý, giữ Góp ý / Báo lỗi.
 
-## 6. Mở rộng: Trợ lý aka nổi trên Web + thông báo app iPhone (phương án 11/12/2026, chưa code)
+## 6. Mở rộng: Trợ lý aka nổi trên Web + thông báo app iPhone (phương án 11/12/2026, đã code cùng ngày)
 
 Anh yêu cầu đưa nút nổi Trợ lý aka lên Web (giữ nguyên menu trái "Trợ lý aka") và thêm thông báo "akaBiz đã có trên iPhone" cho cả Web lẫn app Desktop. Phương án: akaAgentWebApp `docs/AKA_ASSISTANT_WEB_FLOAT_AND_IOS_PROMO_PLAN.md`; thiết kế ở hàng thứ ba của canvas trên (`#artboard-WebMain`, `#artboard-WebPhone`, `#artboard-IosPromo`).
 
-Phần Desktop (chưa làm): `src/shared/iosAppPromo.ts` chép nguyên văn WebApp `packages/control-api`; `AkaAssistantHost.tsx` thêm thẻ giới thiệu một lần cạnh nút và mục "Tải app iPhone" trong menu; `IphoneAppInvite.tsx` đổi lời. Dấu "đã có app iPhone" là điều kiện thẻ mời trang Thông báo đang dùng (có thiết bị nhận thông báo đẩy đang bật), không thêm API.
+Phần Desktop (kế hoạch ban đầu): `src/shared/iosAppPromo.ts` chép nguyên văn WebApp `packages/control-api`; `AkaAssistantHost.tsx` thêm thẻ giới thiệu một lần cạnh nút và mục "Tải app iPhone" trong menu; `IphoneAppInvite.tsx` đổi lời. Dấu "đã có app iPhone" là điều kiện thẻ mời trang Thông báo đang dùng (có thiết bị nhận thông báo đẩy đang bật), không thêm API.
+
+### Đã làm phần Desktop (11/12/2026, anh: "1- bỏ, 2- đồng ý, 3- đồng ý, 4- đồng ý / thực thi")
+
+- `src/shared/iosAppPromo.ts` chép nguyên văn WebApp `packages/control-api/src/iosAppPromo.ts` (luật hiện / ẩn, lời đã duyệt); `scripts/ai-assistant/contract_smoke.cjs` so md5.
+- `components/IosAppPromo/useIosAppPromo.ts`: trạng thái theo tài khoản ở localStorage `aka.iosAppPromo.v1:<tổ chức>:<nhân viên>` (`dismissedAt`, `storeOpenedAt`, `menuSeen`), đọc ngay khi đổi tài khoản; lần ẩn của thẻ cũ (`aka.iphoneAppInvite.hiddenAt:*`) vẫn tính. "Đã có app iPhone" đọc từ `notificationCenter.getSettings` một lần cho mỗi tài khoản trong một lần mở app (dùng chung cho thẻ nổi, mục menu và trang Thông báo); đã bấm Mở App Store thì không đọc nữa; đọc lỗi thì không mời. Khi mở app có thêm đúng một lượt đọc cài đặt (thông báo nổi vẫn đọc mốc báo cáo như cũ).
+- `IosAppPromoCard.tsx`: thẻ "akaBiz đã có trên iPhone" ngay trên nút (góc dưới phải, nhích lên khi có thông báo nổi). Không tự hiện khi khung đang mở, ở trang Trình duyệt / Chat / Tin nhắn Facebook (tab mép phải) và trang Thông báo. "Mở App Store" mở trình duyệt của máy và thôi hẳn; "Để sau" / đóng / Esc ẩn 30 ngày.
+- Menu của nút và menu ⋯: mục "Tải app iPhone" (nhãn "Mới" lần mở menu đầu, chấm xanh trên nút tới lúc đó) khi chưa biết là đã có app; bấm thì mở lại thẻ.
+- `IphoneAppInvite.tsx` (trang Thông báo): dùng chung lời và trạng thái, thêm nút Mở App Store / Để sau.
+- Kiểm: contract smoke 13, `run-aka-assistant-desktop-ui-smoke.cjs` 22 (6 ca thẻ iPhone), `run-aka-assistant-desktop-app-ui-smoke.cjs` 16 (ca thẻ trong app thật + trang Thông báo), `notification-toast-desktop/run-iphone-invite-ui-smoke.cjs` 7 nhóm, hai typecheck, build. Chưa chạy trong Electron thật.
+- Thứ tự đưa lên: deploy API / Web (WebApp `claude/adoring-planck-696qp9`) trước, rồi build Desktop. Không đổi DB.
+

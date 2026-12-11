@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import {
   Bug, CalendarClock, ChevronDown, Lightbulb, Maximize2, MessageCircle, MessageCircleQuestion, Minimize2, MoreHorizontal,
-  RotateCcw, Settings, Sparkles, Star
+  RotateCcw, Settings, Smartphone, Sparkles, Star
 } from 'lucide-react'
 import { isAiAssistantActive, type AiAssistantBusinessProfile } from './contract'
 import { controlApi } from './assistantApi'
@@ -16,6 +16,9 @@ import { useAkaAssistantStore, type AkaAssistantTab } from '../../stores/akaAssi
 import { useNotificationCenterStore } from '../../stores/notificationCenterStore'
 import { useUiStore } from '../../stores/uiStore'
 import { useCustomerFeedbackStore, type FeedbackFormKind } from '../CustomerFeedback/CustomerFeedbackLauncher'
+import { IosAppPromoCard } from '../IosAppPromo/IosAppPromoCard'
+import { useIosAppPromo } from '../IosAppPromo/useIosAppPromo'
+import { IOS_APP_PROMO_COPY } from '../../../../shared/iosAppPromo'
 import './assistant.css'
 import './akaAssistantDesktop.css'
 
@@ -28,6 +31,8 @@ const POSITION_KEY = 'aka.assistant.launcher.v1'
 const PREFS_KEY = 'aka.assistant.prefs.v1'
 /** Trang có nội dung web nhúng sát mép phải (nút gửi tin): nút thu thành tab mỏng ở mép phải. */
 const EDGE_PAGES = new Set(['browsers', 'chat', 'fb-messages'])
+/** Thẻ "akaBiz đã có trên iPhone" không tự hiện ở các trang này (trang Thông báo có thẻ riêng). */
+const NO_PROMO_PAGES = new Set([...EDGE_PAGES, 'notifications'])
 const IS_MAC = (window.electronAPI?.platform ?? navigator.platform).toLowerCase().includes('darwin') || /mac/i.test(navigator.platform)
 export const AKA_ASSISTANT_SHORTCUT_LABEL = IS_MAC ? '⌘J' : 'Ctrl+J'
 
@@ -81,7 +86,7 @@ function isShortcut(event: KeyboardEvent): boolean {
   return event.key === 'j' || event.key === 'J' || event.code === 'KeyJ'
 }
 
-interface MenuState { x: number; y: number; from: 'launcher' | 'header' }
+interface MenuState { x: number; y: number; from: 'launcher' | 'header'; promoNew?: boolean }
 
 export interface AkaAssistantHostProps {
   /** `${organizationId}:${staffId}`: đổi tài khoản thì mọi thứ của tài khoản cũ bị bỏ. */
@@ -97,6 +102,7 @@ export interface AkaAssistantHostProps {
  * Trợ lý aka trên Desktop: nút nổi góc dưới phải (gộp Góp ý / Báo lỗi), khung trò chuyện 440×680 hoặc cột phải, phím tắt Ctrl+J.
  * Dùng chung giao diện và hợp đồng với Trợ lý aka của Web (`components/AkaAssistant/*` chép từ akaAgentWebApp).
  * Gọi API: một lượt đọc hộp khi đăng nhập; khung đóng mà không còn việc thì không hỏi gì thêm.
+ * Thẻ "akaBiz đã có trên iPhone" (khi nhân viên chưa có iPhone nhận thông báo) hiện ngay trên nút và có mục trong menu của nút.
  */
 export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaAvailable }: AkaAssistantHostProps) {
   const open = useAkaAssistantStore(store => store.open)
@@ -110,13 +116,17 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
   const [everOpened, setEverOpened] = useState(false)
   const [prefs, setPrefs] = useState(readPrefs)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  const [cardOpenedFromMenu, setCardOpenedFromMenu] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const store = useAkaAssistantStore.getState
+  const promo = useIosAppPromo(scope)
 
   // Đổi tài khoản / đăng xuất: đóng khung, bỏ trạng thái của tài khoản cũ.
   useEffect(() => {
     store().reset()
     setEverOpened(false)
+    setMenu(null)
+    setCardOpenedFromMenu(false)
     return () => store().reset()
   }, [scope, store])
 
@@ -218,6 +228,18 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
     useCustomerFeedbackStore.getState().open(kind)
   }, [])
 
+  // Nhãn "Mới" giữ trong lần mở menu này; lần mở sau thì thôi.
+  const openMenu = useCallback((next: MenuState) => {
+    setMenu({ ...next, promoNew: promo.menuDot })
+    if (promo.menuDot) promo.markMenuSeen()
+  }, [promo])
+
+  const openPromo = useCallback(() => {
+    setMenu(null)
+    store().closePanel()
+    setCardOpenedFromMenu(true)
+  }, [store])
+
   const savePrefs = (next: AssistantPrefs) => {
     setPrefs(next)
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)) } catch { /* bỏ qua */ }
@@ -226,6 +248,12 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
   const status = stream.state.status
   const subtitle = working > 0 ? `Đang làm ${working} việc` : status === 'unavailable' ? (stream.state.error ?? 'Chưa dùng được') : 'Trợ lý của bạn trên akaAgent'
   const edgeMode = prefs.edgeTab && EDGE_PAGES.has(activePage)
+  const cardVisible = !open && (cardOpenedFromMenu ? promo.menuItemVisible : promo.cardVisible && !NO_PROMO_PAGES.has(activePage))
+  const closeCard = (storeOpened: boolean) => {
+    if (storeOpened) promo.markStoreOpened()
+    else promo.dismiss()
+    setCardOpenedFromMenu(false)
+  }
 
   return createPortal(
     <AssistantNavigationProvider navigate={navigate}>
@@ -236,15 +264,24 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
         unread={unreadCount ?? 0}
         working={working > 0}
         doneDot={doneDot}
+        newDot={promo.menuDot}
         doneNotice={doneNotice}
         onToggle={() => store().togglePanel()}
-        onMenu={setMenu}
+        onMenu={openMenu}
       />
-      {menu && <AssistantMenu menu={menu} available={available !== false} onClose={() => setMenu(null)}
+      {menu && <AssistantMenu menu={menu} available={available !== false} promoItem={promo.menuItemVisible} promoNew={!!menu.promoNew}
+        onClose={() => setMenu(null)}
         onOpenAssistant={() => { setMenu(null); store().openPanel() }}
         onOpenSettings={() => { setMenu(null); store().openPanel({ tab: 'settings' }) }}
         onFeedback={openFeedback}
+        onPromo={openPromo}
         onResetPosition={() => { setMenu(null); window.dispatchEvent(new Event('aka-assistant:reset-launcher')) }} />}
+      {cardVisible && (
+        <div className="ios-app-promo-slot">
+          <IosAppPromoCard storeUrl={promo.storeUrl} autoFocus={cardOpenedFromMenu}
+            onOpenStore={() => closeCard(true)} onLater={() => closeCard(false)} />
+        </div>
+      )}
       {everOpened && available !== false && (
         <div ref={panelRef} className={`aka-assistant-root aka-assistant-panel${docked ? ' is-docked' : ''}`} hidden={!open}
           role="dialog" aria-label="Trợ lý aka" onKeyDown={onPanelKeyDown}>
@@ -261,7 +298,7 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
             <button type="button" className="aka-assistant-icon-btn" title="Thêm" aria-label="Thêm" aria-haspopup="menu"
               onClick={event => {
                 const rect = event.currentTarget.getBoundingClientRect()
-                setMenu({ x: rect.right, y: rect.bottom + 4, from: 'header' })
+                openMenu({ x: rect.right, y: rect.bottom + 4, from: 'header' })
               }}>
               <MoreHorizontal size={17} />
             </button>
@@ -353,9 +390,9 @@ function AssistantSettings({ scope, prefs, onPrefs, onFeedback }: {
   )
 }
 
-function AssistantMenu({ menu, available, onClose, onOpenAssistant, onOpenSettings, onFeedback, onResetPosition }: {
-  menu: MenuState; available: boolean; onClose(): void; onOpenAssistant(): void; onOpenSettings(): void
-  onFeedback(kind: FeedbackFormKind): void; onResetPosition(): void
+function AssistantMenu({ menu, available, promoItem, promoNew, onClose, onOpenAssistant, onOpenSettings, onFeedback, onPromo, onResetPosition }: {
+  menu: MenuState; available: boolean; promoItem: boolean; promoNew: boolean; onClose(): void; onOpenAssistant(): void; onOpenSettings(): void
+  onFeedback(kind: FeedbackFormKind): void; onPromo(): void; onResetPosition(): void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState({ left: menu.x, top: menu.y })
@@ -393,6 +430,13 @@ function AssistantMenu({ menu, available, onClose, onOpenAssistant, onOpenSettin
       {available && <hr />}
       <button type="button" role="menuitem" onClick={() => onFeedback('support_rating')}><Star size={15} /> Đánh giá hỗ trợ khách hàng</button>
       <button type="button" role="menuitem" onClick={() => onFeedback('report_feature')}><Lightbulb size={15} /> Báo lỗi / đề xuất tính năng</button>
+      {promoItem && <>
+        <hr />
+        <button type="button" role="menuitem" onClick={onPromo}>
+          <Smartphone size={15} /> {IOS_APP_PROMO_COPY.menuItem}
+          {promoNew && <span className="aka-assistant-new">{IOS_APP_PROMO_COPY.newBadge}</span>}
+        </button>
+      </>}
       {menu.from === 'launcher' && <>
         <hr />
         <button type="button" role="menuitem" onClick={onResetPosition}><RotateCcw size={15} /> Đưa nút về góc phải</button>
@@ -401,8 +445,8 @@ function AssistantMenu({ menu, available, onClose, onOpenAssistant, onOpenSettin
   )
 }
 
-function Launcher({ available, open, edgeMode, unread, working, doneDot, doneNotice, onToggle, onMenu }: {
-  available: boolean | null; open: boolean; edgeMode: boolean; unread: number; working: boolean; doneDot: boolean
+function Launcher({ available, open, edgeMode, unread, working, doneDot, newDot, doneNotice, onToggle, onMenu }: {
+  available: boolean | null; open: boolean; edgeMode: boolean; unread: number; working: boolean; doneDot: boolean; newDot: boolean
   doneNotice: string | null; onToggle(): void; onMenu(menu: MenuState): void
 }) {
   const [position, setPosition] = useState(() => positionFromSaved(readSavedPosition()))
@@ -519,6 +563,7 @@ function Launcher({ available, open, edgeMode, unread, working, doneDot, doneNot
         {!feedbackOnly && working && <span className="aka-assistant-launcher-ring" aria-hidden="true" />}
         {!feedbackOnly && badge && <span className="aka-assistant-badge">{badge}</span>}
         {!feedbackOnly && !badge && doneDot && <span className="aka-assistant-done-dot" aria-hidden="true" />}
+        {!badge && !doneDot && newDot && <span className="aka-assistant-new-dot" aria-hidden="true" />}
       </button>
       {!open && !dragging && (hover || doneNotice) && (
         <span className={`aka-assistant-tip${doneNotice && !hover ? ' is-done' : ''}`} role={doneNotice && !hover ? 'status' : undefined}
