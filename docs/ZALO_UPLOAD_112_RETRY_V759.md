@@ -1,6 +1,7 @@
 # V759: Zalo trả 112 lúc tải ảnh / video / tệp lên thì thử lại như lỗi mạng
 
-Trạng thái (11/12/2026): code trên nhánh `claude/zalo-upload-112`, **chưa apply production**. Chỉ đổi DB, không cần build Desktop / App Server hay deploy Fly.
+Trạng thái (11/12/2026): code trên nhánh `claude/zalo-upload-112` (PR #978), **đã apply akachat 21:21:48 VN 11/12/2026** (sổ `20261211142148`, md5 sổ = file
+`0319caaa…`, không apply lại; [biên nhận](../migrations/snapshots/zalo-upload-112-v759/apply-receipt.json)). Chỉ đổi DB, không cần build Desktop / App Server hay deploy Fly.
 Thay thân hai hàm nên PostgREST nạp lại schema: apply ngoài giờ làm việc.
 
 ## Sự cố
@@ -93,3 +94,7 @@ Không đổi:
 
 Apply `migrations/migration_v759_zalo_upload_112_retry.sql` ngoài giờ làm việc (kiểm sổ, md5 + quyền của hai hàm, chính sách NET01 trước khi chạy;
 phân loại mẫu, chính sách mới = NET01, mọi chính sách / lint khác giữ nguyên sau khi chạy). Gỡ: `migrations/rollback_v759_zalo_upload_112_retry.sql`.
+
+Đã apply 21:21:48 VN 11/12/2026: chạy thử nguyên migration trong giao dịch tự huỷ lúc 21:20:58 (0 lỗi 5xx), rồi apply bằng
+`scripts/make-migration-ledger-apply.cjs` + `supabase db query --linked`; sau apply hai hàm đúng md5 bản sinh, mã 222 / 223, 24 dòng chính sách,
+lint không thêm dòng, PostgREST nạp lại schema 3,2 s, 0 lỗi 5xx / 503, engine vẫn báo kết quả (88 kết quả / 35 chiến dịch trong 33 giây đầu).
