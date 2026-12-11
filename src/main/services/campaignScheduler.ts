@@ -128,7 +128,7 @@ import {
   TIKTOK_BLOCK_NAMES, TIKTOK_CAPTION_AI_PLAN, TIKTOK_CAPTION_AI_RETRY_MS, isHopelessAiError, parseTiktokCaptionAiResult, runTiktokSeedingTarget,
   tiktokCaptionAiPayload, type TiktokCaptionCheck, type TiktokSearchLogEntry
 } from '../engineAdapters/tiktok/tiktokSeedingTarget'
-import { loadTiktokCommented, markTiktokCommented } from '../data/repositories/tiktokRepository'
+import { loadTiktokCommented, loadTiktokSeenAccounts, markTiktokCommented, markTiktokSeenAccount } from '../data/repositories/tiktokRepository'
 import {
   TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_DEFAULT_MAX_COMMENTS, isTiktokPlatform, normalizeTiktokSeedingSettings
 } from '../../shared/tiktok'
@@ -6531,6 +6531,8 @@ export class CampaignScheduler {
         captureEvidence: runBlock.captureEvidence,
         loadCommented: ids => loadTiktokCommented(api.targetRunId, api.leaseToken, ids, api.signal),
         markCommented: (videoId, url) => markTiktokCommented(api.targetRunId, api.leaseToken, videoId, url, api.signal),
+        loadSeenAccounts: usernames => loadTiktokSeenAccounts(api.targetRunId, api.leaseToken, usernames, api.signal),
+        markSeenAccount: username => markTiktokSeenAccount(api.targetRunId, api.leaseToken, username, api.signal),
         checkCaption: caption => this.checkTiktokCaption(String(extra.postContentAI || '').trim(), caption, metadata, api.signal),
         prepareComment: async video => (await this.prepareFacebookCampaignContent(account, campaign, null, null, {
           kind: 'comment', actionCode: TIKTOK_COMMENT_ACTION_CODE, rewriteCode: 'fb_comment_at_position_rewrite', recipientName: video.authorName

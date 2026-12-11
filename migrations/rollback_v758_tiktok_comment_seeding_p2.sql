@@ -1430,6 +1430,8 @@ BEGIN
   END IF;
 END $cron$;
 DROP FUNCTION public.aka_agent_tiktok_retention_v1();
+DROP FUNCTION public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text);
+DROP FUNCTION public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[]);
 DROP FUNCTION public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text);
 DROP FUNCTION public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]);
 DROP FUNCTION public.aka_agent_tiktok_org_enabled(bigint);

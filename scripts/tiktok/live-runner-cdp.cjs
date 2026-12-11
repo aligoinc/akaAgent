@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Chạy bộ chạy một data TikTok (tiktokSeedingTarget.ts) trên TikTok thật, với block thật (code V758 sinh ra), qua một trình duyệt đã đăng nhập
 // mở cổng CDP. Sổ video, báo kết quả, nội dung comment là bản giả in ra màn hình (không ghi DB). Tắt tiếng video.
-//   node scripts/tiktok/live-runner-cdp.cjs [--cdp http://127.0.0.1:9342] [--source accounts|keyword_videos] [--posts 1] [--age 30]
+//   node scripts/tiktok/live-runner-cdp.cjs [--cdp http://127.0.0.1:9342] [--source accounts|keyword_accounts|keyword_videos] [--posts 1] [--age 30]
+//        [--accounts 5]
 //        [--keywords "a, b"] [--min-views 0] [--content "Nội dung"] [--dry] <@tài khoản | từ khoá>
 // --dry: dừng ngay trước cú bấm Đăng (DB giả không cho ghi dấu). Không --dry thì ĐĂNG comment thật.
 'use strict'
@@ -32,6 +33,7 @@ const posts = Number(opt('--posts', '1'))
 const age = Number(opt('--age', '30'))
 const keywords = opt('--keywords', '')
 const minViews = Number(opt('--min-views', '0'))
+const accountsPerKeyword = Number(opt('--accounts', '5'))
 const content = opt('--content', 'Nhìn ngon quá')
 const dry = flag('--dry')
 const target = args.join(' ').trim()
@@ -103,7 +105,7 @@ async function mute(pw) {
   }
   const end = await T.runTiktokSeedingTarget({
     api,
-    settings: { source, maxVideoAgeDays: age, skipPinned: true, accountsPerKeyword: 5, minViews },
+    settings: { source, maxVideoAgeDays: age, skipPinned: true, accountsPerKeyword, minViews },
     postsPerTarget: posts,
     captionKeywords: keywords,
     captionAiPrompt: '',
@@ -112,6 +114,8 @@ async function mute(pw) {
     runBlock,
     loadCommented: async ids => { console.log(`SỔ đọc ${ids.length} video`); return new Set() },
     markCommented: async (id, url) => { console.log(`SỔ ghi ${id} ${url}`) },
+    loadSeenAccounts: async names => { console.log(`SỔ tài khoản đọc ${names.join(', ')}`); return new Set() },
+    markSeenAccount: async name => { console.log(`SỔ tài khoản ghi ${name}`) },
     checkCaption: async () => ({ ok: true, matched: true, reason: '', raw: '' }),
     prepareComment: async video => { console.log(`NỘI DUNG cho ${video.authorName}`); return content },
     logSearch: async (entries, summary) => {

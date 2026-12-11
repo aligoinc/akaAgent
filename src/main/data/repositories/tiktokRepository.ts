@@ -67,3 +67,30 @@ export async function markTiktokCommented(targetRunId: number, leaseToken: strin
   const result = (data || {}) as { ok?: boolean; reason?: string }
   if (result.ok !== true) throw new TiktokLedgerRefusedError(String(result.reason || 'unknown'))
 }
+
+/** Nguồn "tìm tài khoản": trong các tài khoản vừa tìm được, tài khoản nào tài khoản của lượt đã xét trong chiến dịch này trong 90 ngày (V758). */
+export async function loadTiktokSeenAccounts(targetRunId: number, leaseToken: string, usernames: readonly string[], signal?: AbortSignal): Promise<Set<string>> {
+  const names = [...new Set(usernames.filter(name => /^[a-z0-9_.]{2,24}$/.test(name)))]
+  if (!names.length) return new Set()
+  const out = new Set<string>()
+  for (let i = 0; i < names.length; i += 200) {
+    const { data, error } = await getSupabaseClient()
+      .rpc('aka_agent_tiktok_seen_accounts_v1', { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_usernames: names.slice(i, i + 200) })
+      .abortSignal(withTimeout(signal))
+    if (error) throw new Error(`aka_agent_tiktok_seen_accounts_v1: ${error.message}`)
+    const result = (data || {}) as { ok?: boolean; reason?: string; seen?: unknown }
+    if (result.ok !== true) throw new TiktokLedgerRefusedError(String(result.reason || 'unknown'))
+    for (const name of Array.isArray(result.seen) ? result.seen : []) out.add(String(name))
+  }
+  return out
+}
+
+/** Ghi tài khoản vào sổ "đã xét" sau khi xét xong (kể cả không có video hợp điều kiện). */
+export async function markTiktokSeenAccount(targetRunId: number, leaseToken: string, username: string, signal?: AbortSignal): Promise<void> {
+  const { data, error } = await getSupabaseClient()
+    .rpc('aka_agent_tiktok_seen_account_mark_v1', { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_username: username })
+    .abortSignal(withTimeout(signal))
+  if (error) throw new Error(`aka_agent_tiktok_seen_account_mark_v1: ${error.message}`)
+  const result = (data || {}) as { ok?: boolean; reason?: string }
+  if (result.ok !== true) throw new TiktokLedgerRefusedError(String(result.reason || 'unknown'))
+}

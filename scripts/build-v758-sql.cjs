@@ -131,6 +131,8 @@ const BLOCKS = [
     description: 'Mở trang một tài khoản TikTok, đọc thông tin chủ tài khoản và lưới video mới nhất (chỉ đọc).' },
   { name: '[engine] tiktok_search_videos', file: 'search-videos', pages: { SCRIPT: 'search' }, icon: 'Search',
     description: 'Tìm video TikTok theo từ khoá và đọc các thẻ video (chỉ đọc).' },
+  { name: '[engine] tiktok_search_accounts', file: 'search-accounts', pages: { SCRIPT: 'search-users' }, icon: 'Users',
+    description: 'Tìm tài khoản TikTok theo từ khoá và đọc các thẻ tài khoản (chỉ đọc).' },
   { name: '[engine] tiktok_open_video', file: 'open-video', pages: { SCRIPT: 'video' }, icon: 'Video',
     description: 'Mở trang một video TikTok, đọc caption, thời điểm đăng, trạng thái comment và chủ video (chỉ đọc).' },
   { name: '[engine] tiktok_comment_type', file: 'comment-type', pages: { SCRIPT: 'comment-open', READ: 'comment-read' }, icon: 'MessageSquare',
@@ -156,7 +158,8 @@ const ELEMENTS = [
   { name: 'tiktok_comment_editor', xpath: `//*[@data-e2e='comment-input']//*[@contenteditable='true']`, description: 'TikTok: ô nhập comment (Draft.js)' },
   { name: 'tiktok_comment_post', xpath: `//*[@data-e2e='comment-post']`, description: 'TikTok: nút Đăng comment' },
   { name: 'tiktok_profile_video_item', xpath: `//*[@data-e2e='user-post-item']`, description: 'TikTok: ô video ở lưới trang tài khoản' },
-  { name: 'tiktok_search_video_item', xpath: `//*[@data-e2e='search_video-item']`, description: 'TikTok: thẻ video ở trang tìm video' }
+  { name: 'tiktok_search_video_item', xpath: `//*[@data-e2e='search_video-item']`, description: 'TikTok: thẻ video ở trang tìm video' },
+  { name: 'tiktok_search_user_results', xpath: `//*[@data-e2e='search-user-results']`, description: 'TikTok: khung kết quả ở trang tìm tài khoản' }
 ]
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -368,6 +371,47 @@ ${RUN_AUTH}
   RETURN jsonb_build_object('ok', true, 'inserted', v_inserted > 0);
 END $function$;
 
+-- Desktop (nguồn "tìm tài khoản theo từ khoá"): trong các tài khoản vừa tìm được, tài khoản nào tài khoản của lượt đã xét trong chiến dịch này
+-- trong 90 ngày (anh chốt 11/12/2026). Xác thực bằng lease engine.
+CREATE FUNCTION public.aka_agent_tiktok_seen_accounts_v1(p_target_run_id bigint, p_lease_token uuid, p_usernames text[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+ SET statement_timeout TO '10s'
+AS $function$
+DECLARE
+  r public.auto_engine_target_runs%ROWTYPE;
+  v_names text[];
+BEGIN
+${RUN_AUTH}
+  SELECT coalesce(array_agg(DISTINCT k), '{}') INTO v_names FROM unnest(coalesce(p_usernames, '{}'::text[])) k WHERE k ~ '^[a-z0-9_.]{2,24}$';
+  IF cardinality(v_names) > 200 THEN RETURN jsonb_build_object('ok', false, 'reason', 'too_many_ids'); END IF;
+  RETURN jsonb_build_object('ok', true,
+    'seen', coalesce((SELECT jsonb_agg(s.username ORDER BY s.username) FROM private.auto_tiktok_seen_accounts s
+                       WHERE s.campaign_id = r.campaign_id AND s.account_id = r.account_id AND s.username = ANY (v_names)
+                         AND s.seen_at > clock_timestamp() - interval '90 days'), '[]'::jsonb));
+END $function$;
+
+-- Desktop: ghi tài khoản vào sổ "đã xét" sau khi xét xong (kể cả không có video hợp điều kiện); xét lại sau 90 ngày thì làm mới mốc.
+CREATE FUNCTION public.aka_agent_tiktok_seen_account_mark_v1(p_target_run_id bigint, p_lease_token uuid, p_username text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ VOLATILE SECURITY DEFINER
+ SET search_path TO ''
+ SET statement_timeout TO '10s'
+AS $function$
+DECLARE
+  r public.auto_engine_target_runs%ROWTYPE;
+BEGIN
+  IF p_username IS NULL OR p_username !~ '^[a-z0-9_.]{2,24}$' THEN RETURN jsonb_build_object('ok', false, 'reason', 'invalid_username'); END IF;
+${RUN_AUTH}
+  INSERT INTO private.auto_tiktok_seen_accounts (campaign_id, account_id, username)
+  VALUES (r.campaign_id, r.account_id, p_username)
+  ON CONFLICT (campaign_id, account_id, username) DO UPDATE SET seen_at = clock_timestamp();
+  RETURN jsonb_build_object('ok', true);
+END $function$;
+
 -- Dọn sổ tài khoản đã xét quá 90 ngày (mỗi lượt tối đa 20.000 dòng). Sổ video đã comment giữ mãi.
 CREATE FUNCTION public.aka_agent_tiktok_retention_v1()
  RETURNS jsonb
@@ -389,9 +433,11 @@ const NEW_SIGS = [
   'public.aka_agent_tiktok_org_enabled(bigint)',
   'public.aka_agent_tiktok_commented_v1(bigint,uuid,text[])',
   'public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text)',
+  'public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[])',
+  'public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text)',
   'public.aka_agent_tiktok_retention_v1()'
 ]
-const DESKTOP_SIGS = NEW_SIGS.slice(1, 3)
+const DESKTOP_SIGS = NEW_SIGS.slice(1, 5)
 const PATCH_ORDER = ['claim', 'finish', 'closeRun', 'packages', 'drafts']
 
 const preflightPatched = (from, labelPrefix) => PATCH_ORDER.map(key => `  v_oid := to_regprocedure('${LIVE[key].sig}');
@@ -482,6 +528,8 @@ BEGIN
   END IF;
 END $cron$;
 DROP FUNCTION public.aka_agent_tiktok_retention_v1();
+DROP FUNCTION public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text);
+DROP FUNCTION public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[]);
 DROP FUNCTION public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text);
 DROP FUNCTION public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]);
 DROP FUNCTION public.aka_agent_tiktok_org_enabled(bigint);

@@ -2761,7 +2761,7 @@ export default function CampaignFormModal({
   const tiktokUsesKeywords = tiktokSourceUsesKeywords(tiktokSeedingSettings.source)
   const seedingMaxComments = isTiktokSeedingCampaign ? (authUser?.tiktokLimits?.maxComments ?? TIKTOK_DEFAULT_MAX_COMMENTS) : facebookMaxComments
   const postsPerTargetLabel = isTiktokSeedingCampaign
-    ? (tiktokUsesKeywords ? 'Số video cần comment trên mỗi từ khoá' : 'Số video cần comment trên mỗi tài khoản')
+    ? (tiktokSeedingSettings.source === 'keyword_videos' ? 'Số video cần comment trên mỗi từ khoá' : 'Số video cần comment trên mỗi tài khoản')
     : 'Số bài cần comment trên mỗi group/page/profile'
   const isReelsMediaMode = formData.actionId === 'facebook_timeline_post' && formData.postAsReels && !isSourceContentMode
   const mainMediaSelectionMode: MediaSelectionMode = isZaloMessageCampaign || isEmailCampaign
@@ -19020,6 +19020,12 @@ export default function CampaignFormModal({
                           />
                           <span className="stepper-input-unit">{isTiktokSeedingCampaign ? 'video' : 'bài'}</span>
                         </div>
+                        {isTiktokSeedingCampaign && tiktokSeedingSettings.source === 'keyword_accounts' && (
+                          <div className="schedule-hint" data-tiktok-keyword-max style={{ marginTop: 4 }}>
+                            {/* Câu theo bản vẽ bổ sung nguồn tìm theo từ khoá (phương án mục 2.9). */}
+                            Mỗi từ khoá comment tối đa {tiktokSeedingSettings.accountsPerKeyword} tài khoản × {formData.postsPerTarget} video = {tiktokSeedingSettings.accountsPerKeyword * (Number(formData.postsPerTarget) || 0)} video, và không quá số lượt "Comment TikTok" còn lại trong ngày / trong giờ.
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

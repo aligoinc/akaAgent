@@ -132,6 +132,57 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'inserted', v_inserted > 0);
 END $function$;
 
+-- Desktop (nguồn "tìm tài khoản theo từ khoá"): trong các tài khoản vừa tìm được, tài khoản nào tài khoản của lượt đã xét trong chiến dịch này
+-- trong 90 ngày (anh chốt 11/12/2026). Xác thực bằng lease engine.
+CREATE FUNCTION public.aka_agent_tiktok_seen_accounts_v1(p_target_run_id bigint, p_lease_token uuid, p_usernames text[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+ SET statement_timeout TO '10s'
+AS $function$
+DECLARE
+  r public.auto_engine_target_runs%ROWTYPE;
+  v_names text[];
+BEGIN
+  SELECT * INTO r FROM public.auto_engine_target_runs WHERE id = p_target_run_id;
+  IF NOT FOUND OR r.completed_at IS NOT NULL THEN RETURN jsonb_build_object('ok', false, 'reason', 'run_closed'); END IF;
+  IF r.lease_token IS DISTINCT FROM p_lease_token OR NOT EXISTS (
+       SELECT 1 FROM public.auto_engine_leases l WHERE l.account_id = r.account_id AND l.lease_token = p_lease_token AND l.expires_at > clock_timestamp()) THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'ownership_lost');
+  END IF;
+  SELECT coalesce(array_agg(DISTINCT k), '{}') INTO v_names FROM unnest(coalesce(p_usernames, '{}'::text[])) k WHERE k ~ '^[a-z0-9_.]{2,24}$';
+  IF cardinality(v_names) > 200 THEN RETURN jsonb_build_object('ok', false, 'reason', 'too_many_ids'); END IF;
+  RETURN jsonb_build_object('ok', true,
+    'seen', coalesce((SELECT jsonb_agg(s.username ORDER BY s.username) FROM private.auto_tiktok_seen_accounts s
+                       WHERE s.campaign_id = r.campaign_id AND s.account_id = r.account_id AND s.username = ANY (v_names)
+                         AND s.seen_at > clock_timestamp() - interval '90 days'), '[]'::jsonb));
+END $function$;
+
+-- Desktop: ghi tài khoản vào sổ "đã xét" sau khi xét xong (kể cả không có video hợp điều kiện); xét lại sau 90 ngày thì làm mới mốc.
+CREATE FUNCTION public.aka_agent_tiktok_seen_account_mark_v1(p_target_run_id bigint, p_lease_token uuid, p_username text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ VOLATILE SECURITY DEFINER
+ SET search_path TO ''
+ SET statement_timeout TO '10s'
+AS $function$
+DECLARE
+  r public.auto_engine_target_runs%ROWTYPE;
+BEGIN
+  IF p_username IS NULL OR p_username !~ '^[a-z0-9_.]{2,24}$' THEN RETURN jsonb_build_object('ok', false, 'reason', 'invalid_username'); END IF;
+  SELECT * INTO r FROM public.auto_engine_target_runs WHERE id = p_target_run_id;
+  IF NOT FOUND OR r.completed_at IS NOT NULL THEN RETURN jsonb_build_object('ok', false, 'reason', 'run_closed'); END IF;
+  IF r.lease_token IS DISTINCT FROM p_lease_token OR NOT EXISTS (
+       SELECT 1 FROM public.auto_engine_leases l WHERE l.account_id = r.account_id AND l.lease_token = p_lease_token AND l.expires_at > clock_timestamp()) THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'ownership_lost');
+  END IF;
+  INSERT INTO private.auto_tiktok_seen_accounts (campaign_id, account_id, username)
+  VALUES (r.campaign_id, r.account_id, p_username)
+  ON CONFLICT (campaign_id, account_id, username) DO UPDATE SET seen_at = clock_timestamp();
+  RETURN jsonb_build_object('ok', true);
+END $function$;
+
 -- Dọn sổ tài khoản đã xét quá 90 ngày (mỗi lượt tối đa 20.000 dòng). Sổ video đã comment giữ mãi.
 CREATE FUNCTION public.aka_agent_tiktok_retention_v1()
  RETURNS jsonb
@@ -1531,20 +1582,20 @@ END;
 $function$
 ;
 
-REVOKE ALL ON FUNCTION public.aka_agent_tiktok_org_enabled(bigint), public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text), public.aka_agent_tiktok_retention_v1() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.aka_agent_tiktok_org_enabled(bigint), public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text), public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[]), public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text), public.aka_agent_tiktok_retention_v1() FROM PUBLIC;
 DO $grants$
 DECLARE r text;
 BEGIN
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'aka_agent_chat_api'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-      EXECUTE format('REVOKE ALL ON FUNCTION public.aka_agent_tiktok_org_enabled(bigint), public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text), public.aka_agent_tiktok_retention_v1() FROM %I', r);
+      EXECUTE format('REVOKE ALL ON FUNCTION public.aka_agent_tiktok_org_enabled(bigint), public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text), public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[]), public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text), public.aka_agent_tiktok_retention_v1() FROM %I', r);
     END IF;
   END LOOP;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aka_agent_desktop') THEN
-    GRANT EXECUTE ON FUNCTION public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text) TO aka_agent_desktop;
+    GRANT EXECUTE ON FUNCTION public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text), public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[]), public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text) TO aka_agent_desktop;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
-    GRANT EXECUTE ON FUNCTION public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text) TO service_role;
+    GRANT EXECUTE ON FUNCTION public.aka_agent_tiktok_commented_v1(bigint,uuid,text[]), public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text), public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[]), public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text) TO service_role;
   END IF;
   -- Dọn mỗi ngày 02:47 giờ VN (19:47 UTC), ngoài giờ cao điểm.
   IF to_regclass('cron.job') IS NOT NULL THEN

@@ -24,7 +24,9 @@ function scenario(opts = {}) {
   const progress = []
   const logs = []
   const videos = opts.videos ?? []
-  const byId = new Map(videos.map(v => [v.id, v]))
+  // Nguồn "tìm tài khoản": opts.profiles = { tênTàiKhoản: { state?, videos: [...] } }; video của các tài khoản cũng mở được.
+  const profileVideos = Object.entries(opts.profiles ?? {}).flatMap(([username, p]) => (p.videos ?? []).map(v => ({ username, ...v })))
+  const byId = new Map([...videos, ...profileVideos].map(v => [v.id, v]))
   const controller = new AbortController()
   let submitCount = 0
   const api = {
@@ -63,13 +65,22 @@ function scenario(opts = {}) {
     commentMaxChars: opts.commentMaxChars ?? 150,
     sleepSeconds: opts.sleepSeconds ?? 0,
     async runBlock(name, input) {
-      calls.push(`block:${name.replace('[engine] tiktok_', '')}${input.videoId ? `:${input.videoId}` : ''}`)
+      calls.push(`block:${name.replace('[engine] tiktok_', '')}${input.videoId ? `:${input.videoId}` : ''}${opts.profiles && input.username ? `:${input.username}` : ''}`)
       if (opts.blocks && opts.blocks[name]) {
         const res = await opts.blocks[name](input, { byId, submitCount })
         if (res !== undefined) {
           if (name === T.TIKTOK_BLOCKS.submit) submitCount++
           return res
         }
+      }
+      if (name === T.TIKTOK_BLOCKS.searchAccounts) {
+        return { ok: true, output: { state: 'ok', self: 'me', accounts: (opts.accounts ?? []).map(username => ({ username, url: `https://www.tiktok.com/@${username}` })) } }
+      }
+      if (name === T.TIKTOK_BLOCKS.profile && opts.profiles) {
+        const p = opts.profiles[input.username] ?? { state: 'not_found' }
+        if (p.state && p.state !== 'ok') return { ok: true, output: { state: p.state, self: 'me' } }
+        return { ok: true, output: { state: 'ok', self: 'me', owner: { uniqueId: input.username }, videos: (p.videos ?? []).map(v => ({ id: v.id, kind: 'video',
+          username: input.username, url: `https://www.tiktok.com/@${input.username}/video/${v.id}`, pinned: !!v.pinned, views: v.views ?? 100, caption: '' })) } }
       }
       if (name === T.TIKTOK_BLOCKS.profile) {
         return { ok: true, output: { state: 'ok', self: 'me', owner: { uniqueId: 'shop.abc' }, videos: videos.map(v => ({ id: v.id, kind: 'video',
@@ -101,6 +112,15 @@ function scenario(opts = {}) {
     async markCommented(id) {
       calls.push(`ledger:mark:${id}`)
       if (opts.markCommented) return opts.markCommented(id)
+    },
+    async loadSeenAccounts(names) {
+      calls.push(`seen:load:${names.join(',')}`)
+      if (opts.loadSeen) return opts.loadSeen(names)
+      return new Set(opts.seen ?? [])
+    },
+    async markSeenAccount(name) {
+      calls.push(`seen:mark:${name}`)
+      if (opts.markSeen) return opts.markSeen(name)
     },
     async checkCaption(caption) {
       calls.push('ai')
@@ -375,6 +395,100 @@ async function main() {
     const s = scenario({ videos: [{ id: daysAgoId(1, 1) }, { id: daysAgoId(1, 2) }] })
     await s.run()
     ok('21 tổng kết', s.logs.length === 1 && s.logs[0].summary === '@shop.abc: xét 2 video, comment 2', s.logs[0] && s.logs[0].summary)
+  }
+
+  // 23. Tìm tài khoản: bỏ chính mình + tài khoản đã xét, lấy 2 tài khoản, mỗi tài khoản tối đa 2 video, ghi sổ đã xét
+  {
+    const a1 = [daysAgoId(1, 11), daysAgoId(2, 12), daysAgoId(3, 13)], a3 = [daysAgoId(1, 31), daysAgoId(30, 32)]
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts', accountsPerKeyword: 2 },
+      accounts: ['me', 'a1', 'a2', 'a3', 'a4'], seen: ['a2'],
+      profiles: { a1: { videos: a1.map(id => ({ id })) }, a3: { videos: a3.map(id => ({ id })) }, a4: { videos: [{ id: daysAgoId(1, 41) }] } } })
+    const end = await s.run()
+    ok('23 kết thúc', end.done === true, end)
+    ok('23 ba comment', s.reports.length === 3 && s.reports.every(r => r.raw.ok), s.reports.map(r => r.raw))
+    ok('23 hỏi sổ không có chính mình', s.calls.includes('seen:load:a1,a2,a3,a4'), s.calls)
+    ok('23 thứ tự', order(s.calls, 'block:search_accounts', 'seen:load:a1,a2,a3,a4', 'block:profile_videos:a1', `ledger:mark:${a1[0]}`,
+      `ledger:mark:${a1[1]}`, 'seen:mark:a1', 'block:profile_videos:a3', `ledger:mark:${a3[0]}`, 'seen:mark:a3'), s.calls)
+    ok('23 không mở a2 / a4 / video thứ 3 của a1', !s.calls.includes('block:profile_videos:a2') && !s.calls.includes('block:profile_videos:a4')
+      && !s.calls.includes(`ledger:mark:${a1[2]}`), s.calls)
+    ok('23 tổng kết', s.logs[0] && s.logs[0].summary === 'quán ăn: xét 2 tài khoản, 3 video, comment 3', s.logs[0] && s.logs[0].summary)
+  }
+
+  // 23b. Cả từ khoá không vượt số comment còn được (3): a1 hai video, a2 một video, a3 không mở
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts', accountsPerKeyword: 3 }, remainingWindow: 3,
+      accounts: ['a1', 'a2', 'a3'],
+      profiles: { a1: { videos: [{ id: daysAgoId(1, 1) }, { id: daysAgoId(1, 2) }] }, a2: { videos: [{ id: daysAgoId(1, 3) }, { id: daysAgoId(1, 4) }] },
+        a3: { videos: [{ id: daysAgoId(1, 5) }] } } })
+    await s.run()
+    ok('23b ba comment', s.reports.filter(r => r.raw.ok).length === 3, s.reports.map(r => r.raw))
+    ok('23b không mở a3', !s.calls.includes('block:profile_videos:a3'), s.calls)
+    ok('23b a2 một video', s.calls.includes(`ledger:mark:${daysAgoId(1, 3)}`) && !s.calls.includes(`ledger:mark:${daysAgoId(1, 4)}`), s.calls)
+  }
+
+  // 23c. Tài khoản riêng tư / chưa có video / video đều cũ: bỏ qua, vẫn ghi đã xét; cuối cùng TT11
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts', accountsPerKeyword: 5 },
+      accounts: ['a1', 'a2', 'a3'], profiles: { a1: { state: 'private' }, a2: { videos: [] }, a3: { videos: [{ id: daysAgoId(40, 1) }] } } })
+    const end = await s.run()
+    ok('23c kết thúc', end.done === true, end)
+    ok('23c ghi đã xét cả ba', ['a1', 'a2', 'a3'].every(n => s.calls.includes(`seen:mark:${n}`)), s.calls)
+    ok('23c TT11', s.reports.length === 1 && errOf(s.reports[0]) === 'err_tiktok_no_video'
+      && s.reports[0].raw.signal.message === 'Đã xét 3 tài khoản, 0 video, không có video phù hợp', s.reports.map(r => r.raw))
+    const reasons = s.logs[0].entries.map(e => e.reason)
+    ok('23c log tài khoản', reasons.includes('Tài khoản không tồn tại hoặc để riêng tư') && reasons.includes('Tài khoản chưa có video'), reasons)
+  }
+
+  // 23d. Mọi tài khoản tìm được đã xét → TT11, không mở trang tài khoản nào
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts' }, accounts: ['a1', 'a2'], seen: ['a1', 'a2'], profiles: {} })
+    await s.run()
+    ok('23d TT11', s.reports.length === 1 && errOf(s.reports[0]) === 'err_tiktok_no_video' && s.reports[0].raw.signal.code === 'tiktok:no_new_account', s.reports.map(r => r.raw))
+    ok('23d không mở tài khoản', !s.calls.some(c => c.startsWith('block:profile_videos')), s.calls)
+  }
+
+  // 23e. Không tìm thấy tài khoản nào (chỉ có chính mình) → TT11
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts' }, accounts: ['me'], profiles: {} })
+    await s.run()
+    ok('23e TT11', s.reports.length === 1 && s.reports[0].raw.signal.code === 'tiktok:no_account', s.reports.map(r => r.raw))
+    ok('23e không hỏi sổ', !s.calls.some(c => c.startsWith('seen:')), s.calls)
+  }
+
+  // 23f. Sổ tài khoản lỗi mạng → NET01, chưa mở tài khoản
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts' }, accounts: ['a1'], profiles: { a1: { videos: [] } },
+      loadSeen: async () => { throw new Error('fetch failed') } })
+    await s.run()
+    ok('23f NET01', s.reports.length === 1 && errOf(s.reports[0]) === 'err_network_offline', s.reports.map(r => r.raw))
+    ok('23f chưa mở tài khoản', !s.calls.some(c => c.startsWith('block:profile_videos')), s.calls)
+  }
+
+  // 23g. Lượt bị dừng sau comment đầu ở a1: vẫn ghi a1 đã xét, không mở a2
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts', accountsPerKeyword: 2 }, accounts: ['a1', 'a2'],
+      profiles: { a1: { videos: [{ id: daysAgoId(1, 1) }, { id: daysAgoId(1, 2) }] }, a2: { videos: [{ id: daysAgoId(1, 3) }] } },
+      shouldStop: calls => calls.filter(c => c.startsWith('report:comment:')).length >= 1 })
+    await s.run()
+    ok('23g một comment', s.reports.length === 1 && s.reports[0].raw.ok, s.reports.map(r => r.raw))
+    ok('23g ghi a1 đã xét', s.calls.includes('seen:mark:a1') && !s.calls.includes('block:profile_videos:a2'), s.calls)
+  }
+
+  // 23h. Lỗi trang tài khoản (TT10) giữa chừng: không ghi tài khoản đó đã xét
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts', accountsPerKeyword: 2 }, accounts: ['a1', 'a2'],
+      profiles: { a1: { state: 'error_page' }, a2: { videos: [{ id: daysAgoId(1, 3) }] } } })
+    await s.run()
+    ok('23h TT10', s.reports.length === 1 && errOf(s.reports[0]) === 'err_tiktok_page_error', s.reports.map(r => r.raw))
+    ok('23h không ghi đã xét', !s.calls.some(c => c.startsWith('seen:mark:')), s.calls)
+  }
+
+  // 23i. Bỏ video ghim nhưng không xét lượt xem tối thiểu (chỉ nguồn "tìm video")
+  {
+    const s = scenario({ targetName: 'quán ăn', targetUid: 'quán ăn', settings: { source: 'keyword_accounts', accountsPerKeyword: 1, minViews: 1000 }, accounts: ['a1'],
+      profiles: { a1: { videos: [{ id: daysAgoId(1, 1), pinned: true }, { id: daysAgoId(1, 2), views: 5 }] } } })
+    await s.run()
+    ok('23i bỏ ghim, không xét lượt xem', s.calls.includes(`ledger:mark:${daysAgoId(1, 2)}`) && !s.calls.includes(`ledger:mark:${daysAgoId(1, 1)}`), s.calls)
   }
 
   // 22. Hàm phụ

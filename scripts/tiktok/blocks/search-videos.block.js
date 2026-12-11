@@ -9,7 +9,7 @@ const sel = await tiktokSelectors();
 let result = await openReady('https://www.tiktok.com/search/video?q=' + encodeURIComponent(keyword), __PAGE_SCRIPT__, waitMs, sel);
 for (let i = 0; i < maxScrolls && result.state === 'ok' && (result.videos || []).length < want && (result.videos || []).length > 0; i++) {
   const before = result.videos.length;
-  await page.evaluate('window.scrollTo(0, document.body.scrollHeight); return true;');
+  await scrollToBottom();
   await helpers.sleep(2500, signal);
   result = await evaluateReady(__PAGE_SCRIPT__, 8000, sel);
   if ((result.videos || []).length <= before) break;

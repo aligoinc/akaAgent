@@ -140,7 +140,8 @@ async function main() {
     })
     await check('quyền gọi hàm: Desktop / service_role gọi được sổ video; anon / authenticated / chat_api không gọi được hàm nào', async () => {
       const sigs = ['public.aka_agent_tiktok_org_enabled(bigint)', 'public.aka_agent_tiktok_commented_v1(bigint,uuid,text[])',
-        'public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text)', 'public.aka_agent_tiktok_retention_v1()']
+        'public.aka_agent_tiktok_comment_mark_v1(bigint,uuid,text,text)', 'public.aka_agent_tiktok_retention_v1()',
+        'public.aka_agent_tiktok_seen_accounts_v1(bigint,uuid,text[])', 'public.aka_agent_tiktok_seen_account_mark_v1(bigint,uuid,text)']
       for (const role of ['anon', 'authenticated', 'aka_agent_chat_api']) {
         for (const sig of sigs) assert.equal((await one(db, `SELECT has_function_privilege($1, $2, 'EXECUTE') AS x`, [role, sig])).x, false, `${role} ${sig}`)
       }
@@ -148,6 +149,8 @@ async function main() {
         assert.equal((await one(db, `SELECT has_function_privilege($1, $2, 'EXECUTE') AS x`, [role, sigs[1]])).x, true)
         assert.equal((await one(db, `SELECT has_function_privilege($1, $2, 'EXECUTE') AS x`, [role, sigs[2]])).x, true)
         assert.equal((await one(db, `SELECT has_function_privilege($1, $2, 'EXECUTE') AS x`, [role, sigs[3]])).x, false)
+        assert.equal((await one(db, `SELECT has_function_privilege($1, $2, 'EXECUTE') AS x`, [role, sigs[4]])).x, true)
+        assert.equal((await one(db, `SELECT has_function_privilege($1, $2, 'EXECUTE') AS x`, [role, sigs[5]])).x, true)
       }
     })
     await check('công tắc tiktok.campaigns: tổ chức 1 bật, tổ chức khác tắt; mode all; JSON hỏng / thiếu = tắt', async () => {
@@ -193,6 +196,29 @@ async function main() {
       await seedRun(db, LEASE, { completed: true })
       assert.deepEqual(await mark(LEASE), { ok: false, reason: 'run_closed' })
       assert.equal((await one(db, `SELECT count(*)::int AS n FROM private.auto_tiktok_commented_videos WHERE video_id = '7708368281052335381'`)).n, 0)
+    })
+    await check('sổ tài khoản đã xét: ghi / đọc theo chiến dịch + tài khoản, quá 90 ngày coi như chưa xét, ghi lại làm mới mốc; lease sai từ chối', async () => {
+      await seedRun(db, LEASE)
+      const mark = (name, lease = LEASE) => asRole(db, 'aka_agent_desktop',
+        `SELECT public.aka_agent_tiktok_seen_account_mark_v1($1, $2, $3) AS r`, [RUN, lease, name]).then(r => r.r)
+      const read = (names, lease = LEASE) => asRole(db, 'aka_agent_desktop',
+        `SELECT public.aka_agent_tiktok_seen_accounts_v1($1, $2, $3) AS r`, [RUN, lease, names]).then(r => r.r)
+      assert.deepEqual(await read(['quan.an7', 'b_b']), { ok: true, seen: [] })
+      assert.deepEqual(await mark('quan.an7'), { ok: true })
+      assert.deepEqual(await mark('quan.an7'), { ok: true })
+      assert.deepEqual(await mark('Hoa Hồng'), { ok: false, reason: 'invalid_username' })
+      assert.deepEqual(await read(['quan.an7', 'b_b', 'KHÔNG HỢP LỆ', null]), { ok: true, seen: ['quan.an7'] })
+      await db.query(`UPDATE private.auto_tiktok_seen_accounts SET seen_at = now() - interval '91 days' WHERE username = 'quan.an7'`)
+      assert.deepEqual(await read(['quan.an7']), { ok: true, seen: [] })
+      assert.deepEqual(await mark('quan.an7'), { ok: true })
+      assert.deepEqual(await read(['quan.an7']), { ok: true, seen: ['quan.an7'] })
+      const row = await one(db, `SELECT campaign_id, account_id, seen_at > now() - interval '1 minute' AS fresh FROM private.auto_tiktok_seen_accounts WHERE username = 'quan.an7'`)
+      assert.deepEqual([Number(row.campaign_id), Number(row.account_id), row.fresh], [CAMPAIGN, ACCOUNT, true])
+      const many = Array.from({ length: 201 }, (_, i) => `u${i}x`)
+      assert.deepEqual(await read(many), { ok: false, reason: 'too_many_ids' })
+      assert.deepEqual(await mark('b_b', OTHER), { ok: false, reason: 'ownership_lost' })
+      assert.deepEqual(await read(['b_b'], OTHER), { ok: false, reason: 'ownership_lost' })
+      await db.query(`DELETE FROM private.auto_tiktok_seen_accounts`)
     })
     await check('dọn sổ tài khoản đã xét quá 90 ngày, giữ sổ video', async () => {
       await db.query(`INSERT INTO private.auto_tiktok_seen_accounts (campaign_id, account_id, username, seen_at) VALUES

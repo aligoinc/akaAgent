@@ -20,6 +20,18 @@ async function typeOnce(retry) {
     read = await page.evaluate(__PAGE_READ__, sel);
     if (read.found && read.text === text) break;
   }
+  // Chữ không vào ô (ô vẫn trống, gặp 11/12/2026 khi trang vừa dựng lại khung comment): mở lại khung, gõ thêm một lần.
+  if (!alreadyTyped && read.found && !read.text) {
+    const again = await evaluateReady(__PAGE_SCRIPT__, waitMs, sel);
+    if (again.state === 'ok' && again.ready === true) {
+      await page.insertText(text);
+      for (let i = 0; i < 6; i++) {
+        await helpers.sleep(400, signal);
+        read = await page.evaluate(__PAGE_READ__, sel);
+        if (read.found && read.text === text) break;
+      }
+    }
+  }
   if (!read.found) return { ready: false, reason: 'no_editor' };
   if (read.text !== text) return { ready: false, reason: 'typed_mismatch', typed: String(read.text || '').slice(0, 200) };
   if (!read.postEnabled) return { ready: false, reason: 'post_disabled' };

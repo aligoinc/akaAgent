@@ -59,10 +59,15 @@ async function openReady(url, script, waitMs, ...args) {
     }
   }
 }
+// Cuộn xuống cuối để trang tải thêm kết quả. Trang tìm kiếm của TikTok cuộn trong thẻ <main> (overflow auto), cuộn window không tải thêm
+// (đo 11/12/2026): cuộn mọi phần tử cuộn được từ <main> trở lên, rồi cuộn window.
+async function scrollToBottom() {
+  await page.evaluate("let n = document.querySelector('main'); while (n) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) n.scrollTop = n.scrollHeight; n = n.parentElement; } window.scrollTo(0, document.body.scrollHeight); return true;");
+}
 // Chỗ tìm phần tử (auto_elements, sửa ở màn Element khi TikTok đổi giao diện): đọc một lần mỗi block rồi đưa vào script trang.
 async function tiktokSelectors() {
   const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
-    'tiktok_search_video_item'];
+    'tiktok_search_video_item', 'tiktok_search_user_results'];
   const out = {};
   for (const name of names) out[name] = await helpers.element(name);
   return out;

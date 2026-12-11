@@ -7,8 +7,8 @@ import {
   type TiktokSeedingSettings, type TiktokSeedingSource, type TiktokTargetRejection
 } from '../../../../shared/tiktok'
 
-/** Nguồn chạy được ở bản này: "Tìm tài khoản" là đợt 2 nên chưa hiện (form không hiện tính năng chưa chạy). */
-export const TIKTOK_SOURCES_READY: readonly TiktokSeedingSource[] = ['accounts', 'keyword_videos']
+/** Nguồn chạy được ở bản này (form không hiện tính năng chưa chạy); "Tìm tài khoản" thêm 11/12/2026. */
+export const TIKTOK_SOURCES_READY: readonly TiktokSeedingSource[] = ['accounts', 'keyword_accounts', 'keyword_videos']
 
 const clampInt = (value: string, min: number, max: number, fallback: number): number => {
   const n = Math.floor(Number(value))
@@ -32,7 +32,8 @@ interface SourceProps {
 /** "Comment theo" (mục 2.2). */
 export function TiktokSourceSettings({ source, disabled, onChange }: SourceProps) {
   const usesKeywords = tiktokSourceUsesKeywords(source)
-  const keywordSource: TiktokSeedingSource = usesKeywords ? source : 'keyword_videos'
+  // Bấm "Tìm theo từ khoá" thì chọn sẵn "Tìm tài khoản …" như bản vẽ mục 2.2 (bản chưa có nguồn này thì "Tìm video").
+  const keywordSource: TiktokSeedingSource = usesKeywords ? source : TIKTOK_SOURCES_READY.includes('keyword_accounts') ? 'keyword_accounts' : 'keyword_videos'
   return (
     <div className="stepper-form-group">
       <label className="schedule-checkbox-label">
@@ -54,6 +55,11 @@ export function TiktokSourceSettings({ source, disabled, onChange }: SourceProps
                 onChange={() => onChange('keyword_accounts')} />
               <span>Tìm tài khoản, rồi comment video mới nhất của họ</span>
             </label>
+          )}
+          {source === 'keyword_accounts' && (
+            <div className="schedule-hint" style={{ marginLeft: 24 }}>
+              App tìm tài khoản theo từng từ khoá, rồi làm như nguồn "Bài mới của danh sách tài khoản" với các tài khoản tìm được.
+            </div>
           )}
           <label className="schedule-checkbox-label">
             <input type="radio" name="tiktok-seeding-keyword-source" checked={source === 'keyword_videos'} disabled={disabled}

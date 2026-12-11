@@ -105,9 +105,12 @@ async function openReady(url, script, waitMs, ...args) {
     }
   }
 }
+async function scrollToBottom() {
+  await page.evaluate("let n = document.querySelector('main'); while (n) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) n.scrollTop = n.scrollHeight; n = n.parentElement; } window.scrollTo(0, document.body.scrollHeight); return true;");
+}
 async function tiktokSelectors() {
   const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
-    'tiktok_search_video_item'];
+    'tiktok_search_video_item', 'tiktok_search_user_results'];
   const out = {};
   for (const name of names) out[name] = await helpers.element(name);
   return out;
@@ -178,9 +181,12 @@ async function openReady(url, script, waitMs, ...args) {
     }
   }
 }
+async function scrollToBottom() {
+  await page.evaluate("let n = document.querySelector('main'); while (n) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) n.scrollTop = n.scrollHeight; n = n.parentElement; } window.scrollTo(0, document.body.scrollHeight); return true;");
+}
 async function tiktokSelectors() {
   const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
-    'tiktok_search_video_item'];
+    'tiktok_search_video_item', 'tiktok_search_user_results'];
   const out = {};
   for (const name of names) out[name] = await helpers.element(name);
   return out;
@@ -197,10 +203,96 @@ const sel = await tiktokSelectors();
 let result = await openReady('https://www.tiktok.com/search/video?q=' + encodeURIComponent(keyword), "const SEL = (__args && __args[0]) || {};\nfunction delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\nfunction norm(value) { return value == null ? '' : String(value).replace(/\\s+/g, ' ').trim(); }\nfunction isXpath(selector) { return /^\\s*(\\/|\\(|\\.\\/)/.test(String(selector || '')); }\nfunction findAll(selector, context) {\n  const root = context || document;\n  if (!selector) return [];\n  if (isXpath(selector)) {\n    const out = [];\n    const snap = document.evaluate(selector, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < snap.snapshotLength; i++) out.push(snap.snapshotItem(i));\n    return out;\n  }\n  return Array.from(root.querySelectorAll(selector));\n}\nfunction findOne(selector, context) { return findAll(selector, context)[0] || null; }\nfunction visible(el) {\n  if (!el) return false;\n  const style = window.getComputedStyle(el);\n  if (style.display === 'none' || style.visibility === 'hidden') return false;\n  const rect = el.getBoundingClientRect();\n  return rect.width > 0 && rect.height > 0;\n}\nfunction inViewport(el) {\n  if (!visible(el)) return false;\n  const rect = el.getBoundingClientRect();\n  return rect.bottom > 0 && rect.top < (window.innerHeight || 800);\n}\nfunction scope() {\n  const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');\n  if (!node) return null;\n  try { return JSON.parse(node.textContent || '{}').__DEFAULT_SCOPE__ || null; } catch (e) { return null; }\n}\nfunction loggedInUser(data) {\n  const ctx = data && data['webapp.app-context'];\n  if (!ctx) return null;\n  return ctx.user && ctx.user.uniqueId ? String(ctx.user.uniqueId) : '';\n}\nfunction isChallenge() {\n  if (findAll(SEL.tiktok_captcha).some(visible)) return true;\n  return /captcha|verify to continue|xác minh để tiếp tục/i.test(document.title || '');\n}\nfunction isErrorPage() {\n  const main = document.querySelector('main') || document.body;\n  const text = norm(main && main.innerText).slice(0, 4000);\n  return /Something went wrong|Đã xảy ra lỗi|Có lỗi xảy ra/i.test(text) && !!Array.from(document.querySelectorAll('button')).find(b => /Thử lại|Refresh|Try again|Làm mới/i.test(norm(b.innerText)));\n}\nfunction parseCount(text) {\n  const raw = norm(text).replace(/\\s/g, '').toUpperCase();\n  const match = raw.match(/^([\\d.,]+)(K|M|B|N|TR|T|TỶ)?/);\n  if (!match) return null;\n  let num = match[1];\n  if (match[2]) num = num.replace(',', '.');\n  else num = num.replace(/[.,]/g, '');\n  const value = Number(num);\n  if (!Number.isFinite(value)) return null;\n  const mult = { K: 1e3, N: 1e3, M: 1e6, TR: 1e6, B: 1e9, T: 1e9, 'TỶ': 1e9 }[match[2] || ''] || 1;\n  return Math.round(value * mult);\n}\nfunction videoRef(href) {\n  const match = String(href || '').match(/\\/@([^/?#]+)\\/(video|photo)\\/(\\d{8,25})/);\n  return match ? { username: decodeURIComponent(match[1]).toLowerCase(), id: match[3], kind: match[2] } : null;\n}\n\nif (isChallenge()) return { state: 'challenge' };\nconst data = scope();\nconst self = loggedInUser(data);\nconst cards = findAll(SEL.tiktok_search_video_item);\nif (!cards.length) {\n  const text = norm((document.querySelector('main') || document.body).innerText).slice(0, 3000);\n  if (/Không tìm thấy kết quả|No results found|Không có kết quả/i.test(text)) return { state: 'ok', self, videos: [] };\n  if (isErrorPage()) return { state: 'error_page', self };\n  return { pending: true, self };\n}\nconst videos = [];\nconst seen = new Set();\nfor (const card of cards) {\n  const link = card.querySelector('a[href*=\"/video/\"], a[href*=\"/photo/\"]');\n  const ref = link ? videoRef(link.getAttribute('href')) : null;\n  if (!ref || seen.has(ref.id)) continue;\n  seen.add(ref.id);\n  const caption = card.querySelector('[data-e2e=\"search-card-video-caption\"]');\n  const views = card.querySelector('[data-e2e=\"video-views\"]');\n  videos.push({ id: ref.id, kind: ref.kind, username: ref.username, url: 'https://www.tiktok.com/@' + ref.username + '/' + ref.kind + '/' + ref.id,\n    caption: caption ? norm(caption.innerText).slice(0, 500) : '', views: views ? parseCount(views.innerText) : null });\n}\nreturn { state: 'ok', self, videos };\n", waitMs, sel);
 for (let i = 0; i < maxScrolls && result.state === 'ok' && (result.videos || []).length < want && (result.videos || []).length > 0; i++) {
   const before = result.videos.length;
-  await page.evaluate('window.scrollTo(0, document.body.scrollHeight); return true;');
+  await scrollToBottom();
   await helpers.sleep(2500, signal);
   result = await evaluateReady("const SEL = (__args && __args[0]) || {};\nfunction delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\nfunction norm(value) { return value == null ? '' : String(value).replace(/\\s+/g, ' ').trim(); }\nfunction isXpath(selector) { return /^\\s*(\\/|\\(|\\.\\/)/.test(String(selector || '')); }\nfunction findAll(selector, context) {\n  const root = context || document;\n  if (!selector) return [];\n  if (isXpath(selector)) {\n    const out = [];\n    const snap = document.evaluate(selector, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < snap.snapshotLength; i++) out.push(snap.snapshotItem(i));\n    return out;\n  }\n  return Array.from(root.querySelectorAll(selector));\n}\nfunction findOne(selector, context) { return findAll(selector, context)[0] || null; }\nfunction visible(el) {\n  if (!el) return false;\n  const style = window.getComputedStyle(el);\n  if (style.display === 'none' || style.visibility === 'hidden') return false;\n  const rect = el.getBoundingClientRect();\n  return rect.width > 0 && rect.height > 0;\n}\nfunction inViewport(el) {\n  if (!visible(el)) return false;\n  const rect = el.getBoundingClientRect();\n  return rect.bottom > 0 && rect.top < (window.innerHeight || 800);\n}\nfunction scope() {\n  const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');\n  if (!node) return null;\n  try { return JSON.parse(node.textContent || '{}').__DEFAULT_SCOPE__ || null; } catch (e) { return null; }\n}\nfunction loggedInUser(data) {\n  const ctx = data && data['webapp.app-context'];\n  if (!ctx) return null;\n  return ctx.user && ctx.user.uniqueId ? String(ctx.user.uniqueId) : '';\n}\nfunction isChallenge() {\n  if (findAll(SEL.tiktok_captcha).some(visible)) return true;\n  return /captcha|verify to continue|xác minh để tiếp tục/i.test(document.title || '');\n}\nfunction isErrorPage() {\n  const main = document.querySelector('main') || document.body;\n  const text = norm(main && main.innerText).slice(0, 4000);\n  return /Something went wrong|Đã xảy ra lỗi|Có lỗi xảy ra/i.test(text) && !!Array.from(document.querySelectorAll('button')).find(b => /Thử lại|Refresh|Try again|Làm mới/i.test(norm(b.innerText)));\n}\nfunction parseCount(text) {\n  const raw = norm(text).replace(/\\s/g, '').toUpperCase();\n  const match = raw.match(/^([\\d.,]+)(K|M|B|N|TR|T|TỶ)?/);\n  if (!match) return null;\n  let num = match[1];\n  if (match[2]) num = num.replace(',', '.');\n  else num = num.replace(/[.,]/g, '');\n  const value = Number(num);\n  if (!Number.isFinite(value)) return null;\n  const mult = { K: 1e3, N: 1e3, M: 1e6, TR: 1e6, B: 1e9, T: 1e9, 'TỶ': 1e9 }[match[2] || ''] || 1;\n  return Math.round(value * mult);\n}\nfunction videoRef(href) {\n  const match = String(href || '').match(/\\/@([^/?#]+)\\/(video|photo)\\/(\\d{8,25})/);\n  return match ? { username: decodeURIComponent(match[1]).toLowerCase(), id: match[3], kind: match[2] } : null;\n}\n\nif (isChallenge()) return { state: 'challenge' };\nconst data = scope();\nconst self = loggedInUser(data);\nconst cards = findAll(SEL.tiktok_search_video_item);\nif (!cards.length) {\n  const text = norm((document.querySelector('main') || document.body).innerText).slice(0, 3000);\n  if (/Không tìm thấy kết quả|No results found|Không có kết quả/i.test(text)) return { state: 'ok', self, videos: [] };\n  if (isErrorPage()) return { state: 'error_page', self };\n  return { pending: true, self };\n}\nconst videos = [];\nconst seen = new Set();\nfor (const card of cards) {\n  const link = card.querySelector('a[href*=\"/video/\"], a[href*=\"/photo/\"]');\n  const ref = link ? videoRef(link.getAttribute('href')) : null;\n  if (!ref || seen.has(ref.id)) continue;\n  seen.add(ref.id);\n  const caption = card.querySelector('[data-e2e=\"search-card-video-caption\"]');\n  const views = card.querySelector('[data-e2e=\"video-views\"]');\n  videos.push({ id: ref.id, kind: ref.kind, username: ref.username, url: 'https://www.tiktok.com/@' + ref.username + '/' + ref.kind + '/' + ref.id,\n    caption: caption ? norm(caption.innerText).slice(0, 500) : '', views: views ? parseCount(views.innerText) : null });\n}\nreturn { state: 'ok', self, videos };\n", 8000, sel);
   if ((result.videos || []).length <= before) break;
+}
+return Object.assign({ keyword }, result);
+$ttblock$, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb, true);
+INSERT INTO public.auto_blocks (name, description, icon, category, kind, code, config_schema, output_schema, default_config, is_builtin)
+VALUES ('[engine] tiktok_search_accounts', 'Tìm tài khoản TikTok theo từ khoá và đọc các thẻ tài khoản (chỉ đọc).', 'Users', 'tiktok', 'js', $ttblock$// Sinh từ scripts/tiktok/blocks/search-accounts.block.js (+ block-common.js, search-users.page.js), không sửa tay trong DB.
+async function evaluateReady(script, waitMs, ...args) {
+  const started = Date.now();
+  for (;;) {
+    let result;
+    try {
+      result = await page.evaluate(script, ...args);
+    } catch (error) {
+      if (Date.now() - started >= waitMs) throw error;
+      await helpers.sleep(700, signal);
+      continue;
+    }
+    if (!result || !result.pending) return result || {};
+    if (Date.now() - started >= waitMs) {
+      const out = Object.assign({}, result, { timedOut: true });
+      delete out.pending;
+      return out;
+    }
+    await helpers.sleep(700, signal);
+  }
+}
+async function openReady(url, script, waitMs, ...args) {
+  for (let attempt = 0; ; attempt++) {
+    await page.open(url, waitMs);
+    const started = Date.now();
+    let blankSince = 0;
+    for (;;) {
+      let result;
+      try {
+        result = await page.evaluate(script, ...args);
+      } catch (error) {
+        if (Date.now() - started >= waitMs) throw error;
+        await helpers.sleep(700, signal);
+        continue;
+      }
+      if (!result || !result.pending) return result || {};
+      if (attempt === 0) {
+        let blank = false;
+        try {
+          blank = await page.evaluate("return document.readyState === 'complete' && !(document.body && document.body.childElementCount) && document.documentElement.outerHTML.length < 300;");
+        } catch (error) {
+          blank = false;
+        }
+        if (!blank) blankSince = 0;
+        else if (!blankSince) blankSince = Date.now();
+        else if (Date.now() - blankSince >= 5000) break;
+      }
+      if (Date.now() - started >= waitMs) {
+        const out = Object.assign({}, result, { timedOut: true });
+        delete out.pending;
+        return out;
+      }
+      await helpers.sleep(700, signal);
+    }
+  }
+}
+async function scrollToBottom() {
+  await page.evaluate("let n = document.querySelector('main'); while (n) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) n.scrollTop = n.scrollHeight; n = n.parentElement; } window.scrollTo(0, document.body.scrollHeight); return true;");
+}
+async function tiktokSelectors() {
+  const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
+    'tiktok_search_video_item', 'tiktok_search_user_results'];
+  const out = {};
+  for (const name of names) out[name] = await helpers.element(name);
+  return out;
+}
+
+// Tìm tài khoản TikTok theo từ khoá (trang /search/user của TikTok) và đọc thẻ tài khoản; cuộn thêm tới khi đủ `want` tài khoản hoặc hết lượt
+// cuộn. Chỉ đọc. input: keyword, want, maxScrolls, waitMs.
+const keyword = String(input.keyword || '').replace(/\s+/g, ' ').trim();
+if (!keyword) throw new Error('Thiếu từ khoá');
+const waitMs = Number(input.waitMs) || 30000;
+const want = Math.max(1, Math.min(Number(input.want) || 10, 100));
+const maxScrolls = Math.max(0, Math.min(Number(input.maxScrolls) || 3, 8));
+const sel = await tiktokSelectors();
+let result = await openReady('https://www.tiktok.com/search/user?q=' + encodeURIComponent(keyword), "const SEL = (__args && __args[0]) || {};\nfunction delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\nfunction norm(value) { return value == null ? '' : String(value).replace(/\\s+/g, ' ').trim(); }\nfunction isXpath(selector) { return /^\\s*(\\/|\\(|\\.\\/)/.test(String(selector || '')); }\nfunction findAll(selector, context) {\n  const root = context || document;\n  if (!selector) return [];\n  if (isXpath(selector)) {\n    const out = [];\n    const snap = document.evaluate(selector, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < snap.snapshotLength; i++) out.push(snap.snapshotItem(i));\n    return out;\n  }\n  return Array.from(root.querySelectorAll(selector));\n}\nfunction findOne(selector, context) { return findAll(selector, context)[0] || null; }\nfunction visible(el) {\n  if (!el) return false;\n  const style = window.getComputedStyle(el);\n  if (style.display === 'none' || style.visibility === 'hidden') return false;\n  const rect = el.getBoundingClientRect();\n  return rect.width > 0 && rect.height > 0;\n}\nfunction inViewport(el) {\n  if (!visible(el)) return false;\n  const rect = el.getBoundingClientRect();\n  return rect.bottom > 0 && rect.top < (window.innerHeight || 800);\n}\nfunction scope() {\n  const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');\n  if (!node) return null;\n  try { return JSON.parse(node.textContent || '{}').__DEFAULT_SCOPE__ || null; } catch (e) { return null; }\n}\nfunction loggedInUser(data) {\n  const ctx = data && data['webapp.app-context'];\n  if (!ctx) return null;\n  return ctx.user && ctx.user.uniqueId ? String(ctx.user.uniqueId) : '';\n}\nfunction isChallenge() {\n  if (findAll(SEL.tiktok_captcha).some(visible)) return true;\n  return /captcha|verify to continue|xác minh để tiếp tục/i.test(document.title || '');\n}\nfunction isErrorPage() {\n  const main = document.querySelector('main') || document.body;\n  const text = norm(main && main.innerText).slice(0, 4000);\n  return /Something went wrong|Đã xảy ra lỗi|Có lỗi xảy ra/i.test(text) && !!Array.from(document.querySelectorAll('button')).find(b => /Thử lại|Refresh|Try again|Làm mới/i.test(norm(b.innerText)));\n}\nfunction parseCount(text) {\n  const raw = norm(text).replace(/\\s/g, '').toUpperCase();\n  const match = raw.match(/^([\\d.,]+)(K|M|B|N|TR|T|TỶ)?/);\n  if (!match) return null;\n  let num = match[1];\n  if (match[2]) num = num.replace(',', '.');\n  else num = num.replace(/[.,]/g, '');\n  const value = Number(num);\n  if (!Number.isFinite(value)) return null;\n  const mult = { K: 1e3, N: 1e3, M: 1e6, TR: 1e6, B: 1e9, T: 1e9, 'TỶ': 1e9 }[match[2] || ''] || 1;\n  return Math.round(value * mult);\n}\nfunction videoRef(href) {\n  const match = String(href || '').match(/\\/@([^/?#]+)\\/(video|photo)\\/(\\d{8,25})/);\n  return match ? { username: decodeURIComponent(match[1]).toLowerCase(), id: match[3], kind: match[2] } : null;\n}\n\nif (isChallenge()) return { state: 'challenge' };\nconst data = scope();\nconst self = loggedInUser(data);\nconst box = findOne(SEL.tiktok_search_user_results);\nconst links = box ? Array.from(box.querySelectorAll('a[href]')) : [];\nconst accounts = [];\nconst seen = new Set();\nfor (const link of links) {\n  const match = String(link.getAttribute('href') || '').match(/^(?:https:\\/\\/www\\.tiktok\\.com)?\\/@([^/?#]+)\\/?(?:[?#].*)?$/);\n  if (!match) continue;\n  let username = '';\n  try { username = decodeURIComponent(match[1]).toLowerCase(); } catch (e) { continue; }\n  if (!/^[a-z0-9_.]{2,24}$/.test(username) || seen.has(username)) continue;\n  seen.add(username);\n  const text = norm(link.innerText);\n  const followers = text.match(/([\\d.,]+\\s*(?:K|M|B|N|Tr)?)\\s*(?:Follower|người theo dõi)/i);\n  accounts.push({ username, url: 'https://www.tiktok.com/@' + username, text: text.slice(0, 200), followers: followers ? parseCount(followers[1]) : null });\n}\nif (!accounts.length) {\n  const text = norm((document.querySelector('main') || document.body).innerText).slice(0, 3000);\n  if (/Không tìm thấy kết quả|No results found|Không có kết quả/i.test(text)) return { state: 'ok', self, accounts: [] };\n  if (isErrorPage()) return { state: 'error_page', self };\n  return { pending: true, self };\n}\nreturn { state: 'ok', self, accounts };\n", waitMs, sel);
+for (let i = 0; i < maxScrolls && result.state === 'ok' && (result.accounts || []).length < want && (result.accounts || []).length > 0; i++) {
+  const before = result.accounts.length;
+  await scrollToBottom();
+  await helpers.sleep(2500, signal);
+  result = await evaluateReady("const SEL = (__args && __args[0]) || {};\nfunction delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\nfunction norm(value) { return value == null ? '' : String(value).replace(/\\s+/g, ' ').trim(); }\nfunction isXpath(selector) { return /^\\s*(\\/|\\(|\\.\\/)/.test(String(selector || '')); }\nfunction findAll(selector, context) {\n  const root = context || document;\n  if (!selector) return [];\n  if (isXpath(selector)) {\n    const out = [];\n    const snap = document.evaluate(selector, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < snap.snapshotLength; i++) out.push(snap.snapshotItem(i));\n    return out;\n  }\n  return Array.from(root.querySelectorAll(selector));\n}\nfunction findOne(selector, context) { return findAll(selector, context)[0] || null; }\nfunction visible(el) {\n  if (!el) return false;\n  const style = window.getComputedStyle(el);\n  if (style.display === 'none' || style.visibility === 'hidden') return false;\n  const rect = el.getBoundingClientRect();\n  return rect.width > 0 && rect.height > 0;\n}\nfunction inViewport(el) {\n  if (!visible(el)) return false;\n  const rect = el.getBoundingClientRect();\n  return rect.bottom > 0 && rect.top < (window.innerHeight || 800);\n}\nfunction scope() {\n  const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');\n  if (!node) return null;\n  try { return JSON.parse(node.textContent || '{}').__DEFAULT_SCOPE__ || null; } catch (e) { return null; }\n}\nfunction loggedInUser(data) {\n  const ctx = data && data['webapp.app-context'];\n  if (!ctx) return null;\n  return ctx.user && ctx.user.uniqueId ? String(ctx.user.uniqueId) : '';\n}\nfunction isChallenge() {\n  if (findAll(SEL.tiktok_captcha).some(visible)) return true;\n  return /captcha|verify to continue|xác minh để tiếp tục/i.test(document.title || '');\n}\nfunction isErrorPage() {\n  const main = document.querySelector('main') || document.body;\n  const text = norm(main && main.innerText).slice(0, 4000);\n  return /Something went wrong|Đã xảy ra lỗi|Có lỗi xảy ra/i.test(text) && !!Array.from(document.querySelectorAll('button')).find(b => /Thử lại|Refresh|Try again|Làm mới/i.test(norm(b.innerText)));\n}\nfunction parseCount(text) {\n  const raw = norm(text).replace(/\\s/g, '').toUpperCase();\n  const match = raw.match(/^([\\d.,]+)(K|M|B|N|TR|T|TỶ)?/);\n  if (!match) return null;\n  let num = match[1];\n  if (match[2]) num = num.replace(',', '.');\n  else num = num.replace(/[.,]/g, '');\n  const value = Number(num);\n  if (!Number.isFinite(value)) return null;\n  const mult = { K: 1e3, N: 1e3, M: 1e6, TR: 1e6, B: 1e9, T: 1e9, 'TỶ': 1e9 }[match[2] || ''] || 1;\n  return Math.round(value * mult);\n}\nfunction videoRef(href) {\n  const match = String(href || '').match(/\\/@([^/?#]+)\\/(video|photo)\\/(\\d{8,25})/);\n  return match ? { username: decodeURIComponent(match[1]).toLowerCase(), id: match[3], kind: match[2] } : null;\n}\n\nif (isChallenge()) return { state: 'challenge' };\nconst data = scope();\nconst self = loggedInUser(data);\nconst box = findOne(SEL.tiktok_search_user_results);\nconst links = box ? Array.from(box.querySelectorAll('a[href]')) : [];\nconst accounts = [];\nconst seen = new Set();\nfor (const link of links) {\n  const match = String(link.getAttribute('href') || '').match(/^(?:https:\\/\\/www\\.tiktok\\.com)?\\/@([^/?#]+)\\/?(?:[?#].*)?$/);\n  if (!match) continue;\n  let username = '';\n  try { username = decodeURIComponent(match[1]).toLowerCase(); } catch (e) { continue; }\n  if (!/^[a-z0-9_.]{2,24}$/.test(username) || seen.has(username)) continue;\n  seen.add(username);\n  const text = norm(link.innerText);\n  const followers = text.match(/([\\d.,]+\\s*(?:K|M|B|N|Tr)?)\\s*(?:Follower|người theo dõi)/i);\n  accounts.push({ username, url: 'https://www.tiktok.com/@' + username, text: text.slice(0, 200), followers: followers ? parseCount(followers[1]) : null });\n}\nif (!accounts.length) {\n  const text = norm((document.querySelector('main') || document.body).innerText).slice(0, 3000);\n  if (/Không tìm thấy kết quả|No results found|Không có kết quả/i.test(text)) return { state: 'ok', self, accounts: [] };\n  if (isErrorPage()) return { state: 'error_page', self };\n  return { pending: true, self };\n}\nreturn { state: 'ok', self, accounts };\n", 8000, sel);
+  if ((result.accounts || []).length <= before) break;
 }
 return Object.assign({ keyword }, result);
 $ttblock$, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb, true);
@@ -261,9 +353,12 @@ async function openReady(url, script, waitMs, ...args) {
     }
   }
 }
+async function scrollToBottom() {
+  await page.evaluate("let n = document.querySelector('main'); while (n) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) n.scrollTop = n.scrollHeight; n = n.parentElement; } window.scrollTo(0, document.body.scrollHeight); return true;");
+}
 async function tiktokSelectors() {
   const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
-    'tiktok_search_video_item'];
+    'tiktok_search_video_item', 'tiktok_search_user_results'];
   const out = {};
   for (const name of names) out[name] = await helpers.element(name);
   return out;
@@ -334,9 +429,12 @@ async function openReady(url, script, waitMs, ...args) {
     }
   }
 }
+async function scrollToBottom() {
+  await page.evaluate("let n = document.querySelector('main'); while (n) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) n.scrollTop = n.scrollHeight; n = n.parentElement; } window.scrollTo(0, document.body.scrollHeight); return true;");
+}
 async function tiktokSelectors() {
   const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
-    'tiktok_search_video_item'];
+    'tiktok_search_video_item', 'tiktok_search_user_results'];
   const out = {};
   for (const name of names) out[name] = await helpers.element(name);
   return out;
@@ -363,6 +461,18 @@ async function typeOnce(retry) {
     await helpers.sleep(400, signal);
     read = await page.evaluate("const SEL = (__args && __args[0]) || {};\nfunction delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\nfunction norm(value) { return value == null ? '' : String(value).replace(/\\s+/g, ' ').trim(); }\nfunction isXpath(selector) { return /^\\s*(\\/|\\(|\\.\\/)/.test(String(selector || '')); }\nfunction findAll(selector, context) {\n  const root = context || document;\n  if (!selector) return [];\n  if (isXpath(selector)) {\n    const out = [];\n    const snap = document.evaluate(selector, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < snap.snapshotLength; i++) out.push(snap.snapshotItem(i));\n    return out;\n  }\n  return Array.from(root.querySelectorAll(selector));\n}\nfunction findOne(selector, context) { return findAll(selector, context)[0] || null; }\nfunction visible(el) {\n  if (!el) return false;\n  const style = window.getComputedStyle(el);\n  if (style.display === 'none' || style.visibility === 'hidden') return false;\n  const rect = el.getBoundingClientRect();\n  return rect.width > 0 && rect.height > 0;\n}\nfunction inViewport(el) {\n  if (!visible(el)) return false;\n  const rect = el.getBoundingClientRect();\n  return rect.bottom > 0 && rect.top < (window.innerHeight || 800);\n}\nfunction scope() {\n  const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');\n  if (!node) return null;\n  try { return JSON.parse(node.textContent || '{}').__DEFAULT_SCOPE__ || null; } catch (e) { return null; }\n}\nfunction loggedInUser(data) {\n  const ctx = data && data['webapp.app-context'];\n  if (!ctx) return null;\n  return ctx.user && ctx.user.uniqueId ? String(ctx.user.uniqueId) : '';\n}\nfunction isChallenge() {\n  if (findAll(SEL.tiktok_captcha).some(visible)) return true;\n  return /captcha|verify to continue|xác minh để tiếp tục/i.test(document.title || '');\n}\nfunction isErrorPage() {\n  const main = document.querySelector('main') || document.body;\n  const text = norm(main && main.innerText).slice(0, 4000);\n  return /Something went wrong|Đã xảy ra lỗi|Có lỗi xảy ra/i.test(text) && !!Array.from(document.querySelectorAll('button')).find(b => /Thử lại|Refresh|Try again|Làm mới/i.test(norm(b.innerText)));\n}\nfunction parseCount(text) {\n  const raw = norm(text).replace(/\\s/g, '').toUpperCase();\n  const match = raw.match(/^([\\d.,]+)(K|M|B|N|TR|T|TỶ)?/);\n  if (!match) return null;\n  let num = match[1];\n  if (match[2]) num = num.replace(',', '.');\n  else num = num.replace(/[.,]/g, '');\n  const value = Number(num);\n  if (!Number.isFinite(value)) return null;\n  const mult = { K: 1e3, N: 1e3, M: 1e6, TR: 1e6, B: 1e9, T: 1e9, 'TỶ': 1e9 }[match[2] || ''] || 1;\n  return Math.round(value * mult);\n}\nfunction videoRef(href) {\n  const match = String(href || '').match(/\\/@([^/?#]+)\\/(video|photo)\\/(\\d{8,25})/);\n  return match ? { username: decodeURIComponent(match[1]).toLowerCase(), id: match[3], kind: match[2] } : null;\n}\n\nconst editor = findAll(SEL.tiktok_comment_editor).find(visible);\nif (!editor) return { found: false };\nconst post = findAll(SEL.tiktok_comment_post).find(visible);\nreturn { found: true, text: norm(editor.innerText), postEnabled: !!post && !post.disabled && post.getAttribute('aria-disabled') !== 'true' };\n", sel);
     if (read.found && read.text === text) break;
+  }
+  // Chữ không vào ô (ô vẫn trống, gặp 11/12/2026 khi trang vừa dựng lại khung comment): mở lại khung, gõ thêm một lần.
+  if (!alreadyTyped && read.found && !read.text) {
+    const again = await evaluateReady("const SEL = (__args && __args[0]) || {};\nfunction delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\nfunction norm(value) { return value == null ? '' : String(value).replace(/\\s+/g, ' ').trim(); }\nfunction isXpath(selector) { return /^\\s*(\\/|\\(|\\.\\/)/.test(String(selector || '')); }\nfunction findAll(selector, context) {\n  const root = context || document;\n  if (!selector) return [];\n  if (isXpath(selector)) {\n    const out = [];\n    const snap = document.evaluate(selector, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < snap.snapshotLength; i++) out.push(snap.snapshotItem(i));\n    return out;\n  }\n  return Array.from(root.querySelectorAll(selector));\n}\nfunction findOne(selector, context) { return findAll(selector, context)[0] || null; }\nfunction visible(el) {\n  if (!el) return false;\n  const style = window.getComputedStyle(el);\n  if (style.display === 'none' || style.visibility === 'hidden') return false;\n  const rect = el.getBoundingClientRect();\n  return rect.width > 0 && rect.height > 0;\n}\nfunction inViewport(el) {\n  if (!visible(el)) return false;\n  const rect = el.getBoundingClientRect();\n  return rect.bottom > 0 && rect.top < (window.innerHeight || 800);\n}\nfunction scope() {\n  const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');\n  if (!node) return null;\n  try { return JSON.parse(node.textContent || '{}').__DEFAULT_SCOPE__ || null; } catch (e) { return null; }\n}\nfunction loggedInUser(data) {\n  const ctx = data && data['webapp.app-context'];\n  if (!ctx) return null;\n  return ctx.user && ctx.user.uniqueId ? String(ctx.user.uniqueId) : '';\n}\nfunction isChallenge() {\n  if (findAll(SEL.tiktok_captcha).some(visible)) return true;\n  return /captcha|verify to continue|xác minh để tiếp tục/i.test(document.title || '');\n}\nfunction isErrorPage() {\n  const main = document.querySelector('main') || document.body;\n  const text = norm(main && main.innerText).slice(0, 4000);\n  return /Something went wrong|Đã xảy ra lỗi|Có lỗi xảy ra/i.test(text) && !!Array.from(document.querySelectorAll('button')).find(b => /Thử lại|Refresh|Try again|Làm mới/i.test(norm(b.innerText)));\n}\nfunction parseCount(text) {\n  const raw = norm(text).replace(/\\s/g, '').toUpperCase();\n  const match = raw.match(/^([\\d.,]+)(K|M|B|N|TR|T|TỶ)?/);\n  if (!match) return null;\n  let num = match[1];\n  if (match[2]) num = num.replace(',', '.');\n  else num = num.replace(/[.,]/g, '');\n  const value = Number(num);\n  if (!Number.isFinite(value)) return null;\n  const mult = { K: 1e3, N: 1e3, M: 1e6, TR: 1e6, B: 1e9, T: 1e9, 'TỶ': 1e9 }[match[2] || ''] || 1;\n  return Math.round(value * mult);\n}\nfunction videoRef(href) {\n  const match = String(href || '').match(/\\/@([^/?#]+)\\/(video|photo)\\/(\\d{8,25})/);\n  return match ? { username: decodeURIComponent(match[1]).toLowerCase(), id: match[3], kind: match[2] } : null;\n}\n\nif (isChallenge()) return { state: 'challenge' };\nconst data = scope();\nconst self = loggedInUser(data);\nif (self === '') return { state: 'login_required' };\nconst disabledText = () => {\n  const text = norm((document.querySelector('[class*=\"CommentList\"], [class*=\"comment-list\"], main') || document.body).innerText).slice(0, 6000);\n  return /Bình luận (?:đã bị|bị) tắt|đã tắt bình luận|Comments are turned off|turned off commenting|Chỉ bạn bè mới có thể bình luận|Only friends can comment/i.test(text);\n};\nlet editor = findAll(SEL.tiktok_comment_editor).find(visible);\nif (!editor) {\n  if (disabledText()) return { state: 'disabled' };\n  const icon = findAll(SEL.tiktok_comment_icon).find(inViewport);\n  if (!icon) return { pending: true, reason: 'no_button' };\n  if (!window.__akaTtOpenedAt || Date.now() - window.__akaTtOpenedAt > 4000) {\n    window.__akaTtOpenedAt = Date.now();\n    const button = icon.tagName === 'BUTTON' ? icon : (icon.querySelector('button') || icon);\n    button.click();\n  }\n  return { pending: true, reason: 'no_editor' };\n}\nif (norm(editor.innerText)) return { state: 'ok', ready: false, reason: 'not_empty', text: norm(editor.innerText).slice(0, 200) };\nconst focused = () => document.activeElement === editor || editor.contains(document.activeElement);\neditor.focus();\nif (!focused()) { editor.click(); editor.focus(); }\nif (!focused()) return { pending: true, reason: 'not_focused' };\nreturn { state: 'ok', ready: true, self };\n", waitMs, sel);
+    if (again.state === 'ok' && again.ready === true) {
+      await page.insertText(text);
+      for (let i = 0; i < 6; i++) {
+        await helpers.sleep(400, signal);
+        read = await page.evaluate("const SEL = (__args && __args[0]) || {};\nfunction delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }\nfunction norm(value) { return value == null ? '' : String(value).replace(/\\s+/g, ' ').trim(); }\nfunction isXpath(selector) { return /^\\s*(\\/|\\(|\\.\\/)/.test(String(selector || '')); }\nfunction findAll(selector, context) {\n  const root = context || document;\n  if (!selector) return [];\n  if (isXpath(selector)) {\n    const out = [];\n    const snap = document.evaluate(selector, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    for (let i = 0; i < snap.snapshotLength; i++) out.push(snap.snapshotItem(i));\n    return out;\n  }\n  return Array.from(root.querySelectorAll(selector));\n}\nfunction findOne(selector, context) { return findAll(selector, context)[0] || null; }\nfunction visible(el) {\n  if (!el) return false;\n  const style = window.getComputedStyle(el);\n  if (style.display === 'none' || style.visibility === 'hidden') return false;\n  const rect = el.getBoundingClientRect();\n  return rect.width > 0 && rect.height > 0;\n}\nfunction inViewport(el) {\n  if (!visible(el)) return false;\n  const rect = el.getBoundingClientRect();\n  return rect.bottom > 0 && rect.top < (window.innerHeight || 800);\n}\nfunction scope() {\n  const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');\n  if (!node) return null;\n  try { return JSON.parse(node.textContent || '{}').__DEFAULT_SCOPE__ || null; } catch (e) { return null; }\n}\nfunction loggedInUser(data) {\n  const ctx = data && data['webapp.app-context'];\n  if (!ctx) return null;\n  return ctx.user && ctx.user.uniqueId ? String(ctx.user.uniqueId) : '';\n}\nfunction isChallenge() {\n  if (findAll(SEL.tiktok_captcha).some(visible)) return true;\n  return /captcha|verify to continue|xác minh để tiếp tục/i.test(document.title || '');\n}\nfunction isErrorPage() {\n  const main = document.querySelector('main') || document.body;\n  const text = norm(main && main.innerText).slice(0, 4000);\n  return /Something went wrong|Đã xảy ra lỗi|Có lỗi xảy ra/i.test(text) && !!Array.from(document.querySelectorAll('button')).find(b => /Thử lại|Refresh|Try again|Làm mới/i.test(norm(b.innerText)));\n}\nfunction parseCount(text) {\n  const raw = norm(text).replace(/\\s/g, '').toUpperCase();\n  const match = raw.match(/^([\\d.,]+)(K|M|B|N|TR|T|TỶ)?/);\n  if (!match) return null;\n  let num = match[1];\n  if (match[2]) num = num.replace(',', '.');\n  else num = num.replace(/[.,]/g, '');\n  const value = Number(num);\n  if (!Number.isFinite(value)) return null;\n  const mult = { K: 1e3, N: 1e3, M: 1e6, TR: 1e6, B: 1e9, T: 1e9, 'TỶ': 1e9 }[match[2] || ''] || 1;\n  return Math.round(value * mult);\n}\nfunction videoRef(href) {\n  const match = String(href || '').match(/\\/@([^/?#]+)\\/(video|photo)\\/(\\d{8,25})/);\n  return match ? { username: decodeURIComponent(match[1]).toLowerCase(), id: match[3], kind: match[2] } : null;\n}\n\nconst editor = findAll(SEL.tiktok_comment_editor).find(visible);\nif (!editor) return { found: false };\nconst post = findAll(SEL.tiktok_comment_post).find(visible);\nreturn { found: true, text: norm(editor.innerText), postEnabled: !!post && !post.disabled && post.getAttribute('aria-disabled') !== 'true' };\n", sel);
+        if (read.found && read.text === text) break;
+      }
+    }
   }
   if (!read.found) return { ready: false, reason: 'no_editor' };
   if (read.text !== text) return { ready: false, reason: 'typed_mismatch', typed: String(read.text || '').slice(0, 200) };
@@ -435,9 +545,12 @@ async function openReady(url, script, waitMs, ...args) {
     }
   }
 }
+async function scrollToBottom() {
+  await page.evaluate("let n = document.querySelector('main'); while (n) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) n.scrollTop = n.scrollHeight; n = n.parentElement; } window.scrollTo(0, document.body.scrollHeight); return true;");
+}
 async function tiktokSelectors() {
   const names = ['tiktok_captcha', 'tiktok_comment_icon', 'tiktok_comment_editor', 'tiktok_comment_post', 'tiktok_profile_video_item',
-    'tiktok_search_video_item'];
+    'tiktok_search_video_item', 'tiktok_search_user_results'];
   const out = {};
   for (const name of names) out[name] = await helpers.element(name);
   return out;
@@ -472,7 +585,8 @@ INSERT INTO public.auto_elements (name, xpath, description, category, is_builtin
   ('tiktok_comment_editor', '//*[@data-e2e=''comment-input'']//*[@contenteditable=''true'']', 'TikTok: ô nhập comment (Draft.js)', 'tiktok', true),
   ('tiktok_comment_post', '//*[@data-e2e=''comment-post'']', 'TikTok: nút Đăng comment', 'tiktok', true),
   ('tiktok_profile_video_item', '//*[@data-e2e=''user-post-item'']', 'TikTok: ô video ở lưới trang tài khoản', 'tiktok', true),
-  ('tiktok_search_video_item', '//*[@data-e2e=''search_video-item'']', 'TikTok: thẻ video ở trang tìm video', 'tiktok', true);
+  ('tiktok_search_video_item', '//*[@data-e2e=''search_video-item'']', 'TikTok: thẻ video ở trang tìm video', 'tiktok', true),
+  ('tiktok_search_user_results', '//*[@data-e2e=''search-user-results'']', 'TikTok: khung kết quả ở trang tìm tài khoản', 'tiktok', true);
 
 -- 7. Mã lỗi (câu cho khách anh duyệt 11/12/2026).
 INSERT INTO public.auto_error (error_type, error_name, error_desc, error_code, noti_running_process, noti_campaign, public_code, customer_title, customer_help,
@@ -505,17 +619,18 @@ INSERT INTO public.auto_outcome_policies (error_code, detail_status_id, detail_m
 
 DO $post$
 BEGIN
-  IF (SELECT count(*) FROM public.auto_blocks WHERE name LIKE '[engine] tiktok\_%') <> 5 THEN RAISE EXCEPTION 'V758 p3 postflight: block'; END IF;
-  IF (SELECT count(*) FROM public.auto_elements WHERE name LIKE 'tiktok\_%') <> 6 THEN RAISE EXCEPTION 'V758 p3 postflight: element'; END IF;
+  IF (SELECT count(*) FROM public.auto_blocks WHERE name LIKE '[engine] tiktok\_%') <> 6 THEN RAISE EXCEPTION 'V758 p3 postflight: block'; END IF;
+  IF (SELECT count(*) FROM public.auto_elements WHERE name LIKE 'tiktok\_%') <> 7 THEN RAISE EXCEPTION 'V758 p3 postflight: element'; END IF;
   IF (SELECT count(*) FROM public.auto_outcome_policies WHERE source = 'v758') <> 10 THEN RAISE EXCEPTION 'V758 p3 postflight: chính sách'; END IF;
   IF EXISTS (SELECT 1 FROM public.auto_outcome_policies WHERE source = 'v758' AND detail_mode = 'write' AND detail_status_id IS NULL) THEN
     RAISE EXCEPTION 'V758 p3 postflight: chính sách ghi dòng thiếu trạng thái';
   END IF;
-  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_profile_videos') IS DISTINCT FROM '0060737741c2fbb5ca74f822cf57606b' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_profile_videos'; END IF;
-  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_search_videos') IS DISTINCT FROM '2464b8c1c8df41026883b20f571f8e74' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_search_videos'; END IF;
-  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_open_video') IS DISTINCT FROM '7214b085cf800e3707ba9afdbb46f666' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_open_video'; END IF;
-  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_comment_type') IS DISTINCT FROM '8600628cb7eacd8648dc53cf4e7738c2' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_comment_type'; END IF;
-  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_comment_submit') IS DISTINCT FROM 'af7ec2bdabeb6ff1cf44be8c8ccc372a' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_comment_submit'; END IF;
+  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_profile_videos') IS DISTINCT FROM '3583f05745b4f20db6bdf04a8425075d' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_profile_videos'; END IF;
+  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_search_videos') IS DISTINCT FROM '8000a70f357ba8aa9bc8714f6f6c1dd0' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_search_videos'; END IF;
+  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_search_accounts') IS DISTINCT FROM 'dc6c243f0639d991a6158e8c3f53ac9d' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_search_accounts'; END IF;
+  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_open_video') IS DISTINCT FROM '64444177f9137b52ffb2f9700228e893' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_open_video'; END IF;
+  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_comment_type') IS DISTINCT FROM 'b068557350c4f6333be7fab38486480a' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_comment_type'; END IF;
+  IF (SELECT md5(code) FROM public.auto_blocks WHERE name = '[engine] tiktok_comment_submit') IS DISTINCT FROM '8fcca22f17506a6b4b7e0e883cd7aec3' THEN RAISE EXCEPTION 'V758 p3 postflight: code [engine] tiktok_comment_submit'; END IF;
 END $post$;
 
 COMMIT;
