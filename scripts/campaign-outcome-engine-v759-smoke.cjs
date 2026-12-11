@@ -401,7 +401,7 @@ async function enginePart(E) {
       assert.deepEqual([r3.status, r3.note, st(r3)], ['tạm dừng', STOP_NOTE_SEND, Array(5).fill('chờ xử lý')], `${label} 3: ${r3.lines.join('\n')}`)
       assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`, [sent.campaign, CODE_SEND]), '4')
       show(`${label}, đã gửi yêu cầu gửi tin, chữ ngắn`, r3)
-      const sentLong = await make({ n: 5, content: 'a'.repeat(1501) })
+      const sentLong = await make({ n: 5, content: 'a'.repeat(V759.SHORT_TEXT_MAX + 1) })
       const r3l = await run(sentLong, { media: () => SEND })
       assert.deepEqual([r3l.status, r3l.note], ['tạm dừng', OLD_STOP_NOTE], `${label} 3, chữ dài: ${r3l.lines.join('\n')}`)
       assert.deepEqual(r3l.details.map(d => d.error_code), Array(4).fill('err_engine_zalo_112_message_too_long'))
@@ -414,8 +414,8 @@ async function enginePart(E) {
       }
       assert.deepEqual([r4.status, r4.note, st(r4), r4.details.length], ['tạm dừng', STOP_NOTE, Array(5).fill('chờ xử lý'), 0], `${label} 4: ${r4.lines.join('\n')}`)
       assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`, [nostats.campaign, CODE]), '4')
-      // Mẫu chữ dài nhất trên 1.500 ký tự hoặc chiến dịch AI viết lại: như trước.
-      for (const [name, opts] of [['chữ dài', { content: `${'Ngắn|'.repeat(3)}${'a'.repeat(1501)}` }],
+      // Mẫu chữ dài nhất trên mốc chữ ngắn hoặc chiến dịch AI viết lại: như trước.
+      for (const [name, opts] of [['chữ dài', { content: `${'Ngắn|'.repeat(3)}${'a'.repeat(V759.SHORT_TEXT_MAX + 1)}` }],
         ['AI viết lại', { extra: { rewriteContentEachRun: true } }]]) {
         const c4 = await make({ n: 5, ...opts })
         const r = await run(c4, { media: () => ({}) })
@@ -438,7 +438,7 @@ async function enginePart(E) {
       assert.deepEqual([rt.status, rt.note, st(rt)], ['tạm dừng', STOP_NOTE_SEND, Array(5).fill('chờ xử lý')], `${label} 5: ${rt.lines.join('\n')}`)
       assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`, [textOnly.campaign, CODE_SEND]), '4')
       show(`${label}, chỉ có chữ, chữ ngắn`, rt)
-      const textLong = await make({ n: 5, images: [], content: 'a'.repeat(1501) })
+      const textLong = await make({ n: 5, images: [], content: 'a'.repeat(V759.SHORT_TEXT_MAX + 1) })
       const rtl = await run(textLong, { text: () => true })
       assert.deepEqual([rtl.status, rtl.note], ['tạm dừng', OLD_STOP_NOTE], `${label} 5, chữ dài: ${rtl.lines.join('\n')}`)
       // 6. Giao một phần, chữ đã tới rồi ảnh bị 112: như lỗi tải tệp; người nhận không gửi lại; 4 lần liền mới dừng, câu dừng mới.
@@ -474,7 +474,7 @@ async function enginePart(E) {
       const rtf = await run(textFirst, { text: () => true })
       assert.deepEqual([rtf.status, st(rtf), rtf.calls], ['chờ xử lý', ['chờ xử lý'], ['text:uid-0912000001']], `${label} 7, chữ trước: ${rtf.lines.join('\n')}`)
       assert.equal(await val(`SELECT error_code FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code IS NOT NULL`, [textFirst.campaign]), CODE_SEND)
-      const part = await make({ n: 1, content: 'a'.repeat(1501) })
+      const part = await make({ n: 1, content: 'a'.repeat(V759.SHORT_TEXT_MAX + 1) })
       const r5 = await run(part, { text: () => true })
       assert.deepEqual(r5.details.map(d => d.error_code), ['err_engine_zalo_112_message_too_long'], `${label} giao một phần, chữ dài: ${r5.lines.join('\n')}`)
       assert.equal(await val(`SELECT delivery_state FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code IS NOT NULL`, [part.campaign]), 'partial')

@@ -25,8 +25,8 @@ DECLARE
   v_md5 text := md5(pg_get_functiondef(v_oid));
   p record;
 BEGIN
-  IF v_md5 IS DISTINCT FROM '0588de5ff58abb8cddd256a649d7337f' THEN
-    RAISE EXCEPTION 'Thân public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean) không phải bản V759, dừng (md5 %, cần 0588de5ff58abb8cddd256a649d7337f)', coalesce(v_md5, 'không có hàm');
+  IF v_md5 IS DISTINCT FROM '6205677d49956df2eaf2cfdb5299473b' THEN
+    RAISE EXCEPTION 'Thân public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean) không phải bản V759, dừng (md5 %, cần 6205677d49956df2eaf2cfdb5299473b)', coalesce(v_md5, 'không có hàm');
   END IF;
   SELECT pg_get_userbyid(proowner) AS owner, prosecdef, provolatile, proconfig, proacl::text AS acl INTO p FROM pg_proc WHERE oid = v_oid;
   IF p.owner IS DISTINCT FROM 'postgres' OR p.prosecdef IS DISTINCT FROM true OR p.provolatile IS DISTINCT FROM 'v'
@@ -93,7 +93,7 @@ END $function$
 DO $report$
 DECLARE v_def text := pg_get_functiondef('public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)'::regprocedure);
 BEGIN
-  IF md5(v_def) IS DISTINCT FROM '0588de5ff58abb8cddd256a649d7337f' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 khác bản đã đọc 11/12/2026 (md5 %)', md5(v_def); END IF;
+  IF md5(v_def) IS DISTINCT FROM '6205677d49956df2eaf2cfdb5299473b' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 khác bản đã đọc 11/12/2026 (md5 %)', md5(v_def); END IF;
   v_def := replace(v_def, '            ELSE ''Người nhận đã nhận ảnh nhưng chưa nhận được chữ. '' END
                  || CASE WHEN v_error_code IN (''err_engine_zalo_upload_rejected'', ''err_engine_zalo_send_rejected'') THEN v_err.customer_title || '' ('' || v_err.public_code || '')'' ELSE v_log END;
 ', '            ELSE ''Người nhận đã nhận ảnh nhưng chưa nhận được chữ. '' END || v_log;
@@ -109,7 +109,7 @@ BEGIN
   v_def := replace(v_def, '        v_error_code := coalesce(v_error_code, ''err_undefined'');
         -- V759 (anh chốt 11/12/2026): Zalo trả 112 khi nhắn người lạ / bạn bè mà không phải do chữ dài thì xử lý như lỗi tạm thời của Zalo.
         --   * Giao một phần, chữ đã tới rồi tệp bị 112: chữ đi được nên không phải nội dung quá dài (lỗi lúc tải tệp lên).
-        --   * Còn lại (không có số đo, đã gửi yêu cầu gửi tin, tệp đã tới rồi chữ bị 112): chữ của chiến dịch ngắn (mẫu dài nhất ≤ 1500 ký
+        --   * Còn lại (không có số đo, đã gửi yêu cầu gửi tin, tệp đã tới rồi chữ bị 112): chữ của chiến dịch ngắn (mẫu dài nhất ≤ 2000 ký
         --     tự, không AI viết lại) thì không thể do chữ dài: lỗi lúc tải tệp lên khi chưa có yêu cầu gửi tin nào và có tệp, còn lại lỗi khi gửi
         --     tin. Zalo đã trả lỗi nên người nhận chưa nhận gì ở lần gửi đó. Chữ dài / AI viết lại thì giữ "Nội dung quá dài".
         IF v_error_code = ''err_engine_zalo_112_message_too_long'' AND v_signal->>''kind'' = ''zalo_code'' AND v_signal->>''code'' = ''112''

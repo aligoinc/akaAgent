@@ -17,7 +17,7 @@
 //   4. aka_agent_engine_report_v1: câu dừng khi đủ ngưỡng của mã mới là tên mã kèm bước tiếp theo (chung nhánh của Z112 V727); đổi "Nội dung quá
 //      dài" của người lạ / bạn bè khi 112 không thể do chữ dài (anh chốt 11/12/2026): giao một phần mà chữ đã tới rồi tệp lỗi (mã tải tệp, cộng chuỗi,
 //      4 lần liền mới dừng, người nhận không gửi lại, câu không có "thử lại lúc"); mọi trường hợp còn lại (không có số đo, đã gửi yêu cầu gửi tin, tệp
-//      đã tới rồi chữ bị 112) mà mẫu chữ dài nhất của chiến dịch ≤ 1.500 ký tự, không AI viết lại ("Áp luật chữ ngắn"): chưa có yêu cầu gửi tin và có
+//      đã tới rồi chữ bị 112) mà mẫu chữ dài nhất của chiến dịch ≤ 2.000 ký tự, không AI viết lại ("Áp luật chữ ngắn"): chưa có yêu cầu gửi tin và có
 //      tệp ra mã tải tệp, còn lại ra mã thứ hai err_engine_zalo_send_rejected ("Zalo báo lỗi khi gửi tin"), cùng chính sách NET01 (giao một phần thì
 //      người nhận không gửi lại). Hàm đo private.aka_agent_engine_zalo_112_short_kind.
 // Không cần build Desktop / App Server hay deploy Fly.
@@ -97,7 +97,7 @@ const STOP_TO = `          -- V${NUMBER}: Zalo trả 112 ở bước tải tệp
 // Bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ) và tin chỉ có chữ: không biết 112 ở bước nào, xét độ dài chữ của chiến dịch
 // (anh chốt "Bổ sung" và luật tin chỉ có chữ 11/12/2026). Zalo trả lỗi nên người nhận chưa nhận gì; chữ ngắn thì 112 không phải do nội dung quá dài
 // (Zalo nhận khoảng 2.100 ký tự khi làm chú thích ảnh, dài hơn khi gửi chữ riêng).
-const SHORT_TEXT_MAX = 1500
+const SHORT_TEXT_MAX = 2000
 const HELPER_SIG = 'private.aka_agent_engine_zalo_112_short_kind(text, jsonb, jsonb, boolean)'
 const HELPER = String.raw`CREATE OR REPLACE FUNCTION private.aka_agent_engine_zalo_112_short_kind(p_content text, p_extra jsonb, p_images jsonb,
   p_has_media_record boolean)
@@ -223,23 +223,23 @@ const IMG = [{ name: 'a.jpg', cloudUrl: 'https://cdn/a.jpg' }]
 const long = n => 'a'.repeat(n)
 const HELPER_SAMPLES = [
   ['Chào #{FULL_NAME}, bên em có ưu đãi', {}, IMG, false, 'media'],
-  [long(1500), {}, IMG, false, 'media'],
-  [long(1501), {}, IMG, false, null],
-  [`${long(1400)}${'😀'.repeat(50)}`, {}, IMG, false, 'media'],
-  [`${long(1400)}${'😀'.repeat(51)}`, {}, IMG, false, null],
+  [long(SHORT_TEXT_MAX), {}, IMG, false, 'media'],
+  [long(SHORT_TEXT_MAX + 1), {}, IMG, false, null],
+  [`${long(SHORT_TEXT_MAX - 100)}${'😀'.repeat(50)}`, {}, IMG, false, 'media'],
+  [`${long(SHORT_TEXT_MAX - 100)}${'😀'.repeat(51)}`, {}, IMG, false, null],
   [`${long(1400)}|${long(1400)}|${long(900)}`, {}, IMG, false, 'media'],
-  [`{${long(800)}|${long(800)}}`, {}, IMG, false, null],
-  [`${long(1400)}\\|${long(200)}`, {}, IMG, false, null],
-  [`${long(1400)}{chưa đóng|${long(200)}`, {}, IMG, false, null],
+  [`{${long(SHORT_TEXT_MAX / 2 + 100)}|${long(SHORT_TEXT_MAX / 2 + 100)}}`, {}, IMG, false, null],
+  [`${long(SHORT_TEXT_MAX - 100)}\\|${long(200)}`, {}, IMG, false, null],
+  [`${long(SHORT_TEXT_MAX - 100)}{chưa đóng|${long(200)}`, {}, IMG, false, null],
   ['Ngắn', { rewriteContentEachRun: true }, IMG, false, null],
   ['Ngắn', { rewriteContentEachRun: true }, [], false, null],
   ['Ngắn', {}, [], false, 'text'],
-  [long(1501), {}, [], false, null],
+  [long(SHORT_TEXT_MAX + 1), {}, [], false, null],
   ['Ngắn', {}, [], true, 'media'],
   ['Ngắn', { imageOption: 'none' }, IMG, false, 'text'],
   [`<p>${long(1400)}</p>${'<b></b>'.repeat(100)}`, { formattedContentEnabled: true }, IMG, false, 'media'],
   ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }] }, [], false, 'media'],
-  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: long(1600), mediaOption: 'all', mediaItems: IMG }] }, [], false, null],
+  ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: long(SHORT_TEXT_MAX + 100), mediaOption: 'all', mediaItems: IMG }] }, [], false, null],
   ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'none', mediaItems: [] }] }, IMG, false, 'text'],
   ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }, { content: 'Ngắn', mediaOption: 'none' }] }, [], false, 'text'],
   ['x', { advancedContentEnabled: true, advancedContentItems: [{ content: 'Ngắn', mediaOption: 'all', mediaItems: IMG }, { content: 'Ngắn', mediaOption: 'none' }] }, [], true, 'media']

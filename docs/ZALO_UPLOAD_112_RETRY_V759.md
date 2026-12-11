@@ -45,11 +45,12 @@ nhận gì (Zalo đã trả lỗi cho lệnh gửi; ảnh tới mà chữ lỗi 
   ảnh, video hoặc tệp lên (Z112)", không có "thử lại lúc" vì người nhận này không được gửi lại.
 - **Mọi trường hợp còn lại mà chữ ngắn** (không có số đo; đã gửi yêu cầu gửi tin rồi bị 112; tệp đã tới rồi chữ bị 112): hàm
   `private.aka_agent_engine_zalo_112_short_kind(content, extra_settings, images, có bản ghi media)` trả `media` / `text` khi không bật AI viết lại
-  mỗi lượt và mẫu chữ dài nhất không quá 1.500 ký tự, NULL khi không. Mốc 1.500: đo 12/11/2026 chữ làm chú thích ảnh gửi được tới 2.157 ký tự, 112 do
+  mỗi lượt và mẫu chữ dài nhất không quá 2.000 ký tự, NULL khi không. Mốc 2.000: đo 12/11/2026 chữ làm chú thích ảnh gửi được tới 2.157 ký tự, 112 do
   chữ dài ngắn nhất 2.341 ký tự, chữ gửi riêng 2.757 ký tự vẫn đi; hàm đo mẫu (biến như tên khách chưa điền) nên chừa khoảng cho phần điền thêm.
   Tra lại 11/12 (nhật ký lỗi Zalo của Desktop / VPS từ 06/2026): 17 chiến dịch bị 112 ngay data đầu có chữ 2.341 – 3.591 ký tự (một chiến dịch
-  26.623), khách sửa ngắn lại là gửi được; chưa lần nào chữ dưới 2.341 ký tự bị chặn vì dài; vùng 2.300 – 2.900 lúc được lúc không. Anh chốt giữ
-  mốc 1.500.
+  26.623), khách sửa ngắn lại là gửi được; chưa lần nào chữ dưới 2.341 ký tự bị chặn vì dài; vùng 2.300 – 2.900 lúc được lúc không. Anh chốt nâng
+  mốc từ 1.500 lên 2.000 (11/12; còn chừa ~340 ký tự cho phần điền thêm): 74 chiến dịch nhắn người lạ / bạn bè đang dùng có mẫu dài nhất 1.501 –
+  2.000 ký tự được xếp đúng lỗi tạm thời; 235 chiến dịch 2.001 – 2.340 ký tự và 222 chiến dịch AI viết lại vẫn như cũ.
   - Chưa có yêu cầu gửi tin nào và chắc chắn có tệp (`media`) → mã tải tệp.
   - Đã gửi yêu cầu gửi tin (`zaloRequestStarted = true`), chữ gửi trước tệp (`content_then_media`) mà chữ lỗi, tin chỉ có chữ, hoặc nội dung nâng
     cao có mục có tệp lẫn mục không (`text`) → mã thứ hai `err_engine_zalo_send_rejected` (Z112) "Zalo báo lỗi khi gửi tin", câu từng lần "Zalo báo
@@ -64,12 +65,12 @@ dung định dạng bỏ thẻ HTML trước khi đo, nội dung nâng cao mỗi
 `v759_partial_media` / `v759_partial_text` / `v759_short_send` / `v759_short_text`. Hàm đo không vai trò nào gọi được (report_v1 chạy SECURITY DEFINER).
 
 Đo trên dữ liệu thật (chỉ đọc, 21 ngày tới 11/12): hàm đo khớp cách lõi tách mẫu ở 486 / 486 chiến dịch bị 112. 1.273 lượt 112 khi nhắn người lạ /
-bạn bè: 1.030 nhận ra bằng số đo, 26 giao một phần chữ đã tới rồi tệp lỗi (26 chiến dịch từng bị dừng ngay, 19 trong sự cố 11/12), 213 không có số
-đo chữ ngắn; còn 4 lượt giữ "Nội dung quá dài" (3 bật AI viết lại, 1 chữ trên 1.500 ký tự). Không lượt nào là tin chỉ có chữ, đã gửi yêu cầu gửi
+bạn bè: 1.030 nhận ra bằng số đo, 26 giao một phần chữ đã tới rồi tệp lỗi (26 chiến dịch từng bị dừng ngay, 19 trong sự cố 11/12), 214 không có số
+đo chữ ngắn; còn 3 lượt giữ "Nội dung quá dài" (bật AI viết lại). Không lượt nào là tin chỉ có chữ, đã gửi yêu cầu gửi
 tin, hay tệp đã tới rồi chữ bị 112 (từ khi có số đo 09/12 chưa gặp): luật chữ ngắn cho các trường hợp này là để phòng khi Zalo lỗi đúng bước gửi tin.
 
 Không đổi:
-- Chữ dài hơn 1.500 ký tự hoặc bật AI viết lại (mọi trường hợp, kể cả giao một phần tệp đã tới rồi chữ lỗi): giữ "Nội dung quá dài" (V509 /
+- Chữ dài hơn 2.000 ký tự hoặc bật AI viết lại (mọi trường hợp, kể cả giao một phần tệp đã tới rồi chữ lỗi): giữ "Nội dung quá dài" (V509 /
   V725 / V727).
 - Nhắn nhóm ngoài trường hợp có số đo lúc tải tệp: giữ "Zalo từ chối gửi nội dung vào nhóm này" (V471).
 - 114 ở bước tải lên: lỗi của tệp hoặc người nhận ("Tham số không hợp lệ"; chiến dịch 69828 ảnh lưu từ Zalo không đuôi, 39391 lỗi với mọi người
@@ -78,7 +79,7 @@ Không đổi:
 
 ## Kiểm
 
-- `node scripts/build-v759-sql.cjs` sinh migration + bản gỡ (md5 thân phân loại `e9942d85…` → `4af5d0ff…`, report_v1 `79de5ad3…` → `0588de5f…`).
+- `node scripts/build-v759-sql.cjs` sinh migration + bản gỡ (md5 thân phân loại `e9942d85…` → `4af5d0ff…`, report_v1 `79de5ad3…` → `6205677d…`).
 - `CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/campaign-outcome-engine-v759-smoke.cjs` (11 nhóm): bản sao danh mục production 11/12
   (`scripts/fixtures/engine-v2-facebook/engine-catalog-20261211.json`, hoặc `V759_CATALOG=<tệp>` đọc mới bằng
   `scripts/engine-v2-facebook/export-engine-catalog.cjs`) chạy nguyên migration / bản gỡ (kèm 21 mẫu hàm đo, quyền gọi của hàm); lõi engine thật +
