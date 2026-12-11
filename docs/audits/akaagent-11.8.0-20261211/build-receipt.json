@@ -1,0 +1,175 @@
+{
+ "markers_prev_files_missing": [
+  "dist/build-10.0.0-work/markers-new.json",
+  "dist/build-10.1.0-work/markers-new.json",
+  "dist/build-10.2.0-work/markers-new.json",
+  "dist/build-10.3.0-work/markers-new.json",
+  "dist/build-10.4.0-work/markers-new.json",
+  "dist/build-10.5.0-work/markers-new.json",
+  "dist/build-10.6.0-work/markers-new.json",
+  "dist/build-10.7.0-work/markers-new.json",
+  "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+  "dist/build-10.8.0-work/markers-new.json",
+  "dist/build-10.9.0-work/markers-new.json",
+  "dist/build-11.0.0-work/markers-new.json",
+  "dist/build-11.1.0-work/markers-new.json",
+  "dist/build-11.2.0-work/markers-new.json",
+  "dist/build-11.3.0-work/markers-new.json"
+ ],
+ "markers_prev_checked": 71,
+ "version": "11.8.0",
+ "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.8.0",
+ "source_branch": "codex/release-11.8.0",
+ "source_commit": "0e8ad8aa696e070b6008bd3e4047b3d3b27a2ff1",
+ "source_base_commit": "73ed9cd35a4b167cb2584a69473a29bc34bb82fa",
+ "version_overlay": [
+  "package.json",
+  "package-lock.json",
+  "version.txt"
+ ],
+ "version_note": "Commit đổi version 0e8ad8aa trên nhánh codex/release-11.8.0 (nền dev_3 73ed9cd3 sau #978).",
+ "worktree_used": true,
+ "verified_at": "2026-12-11T14:56:28.756Z",
+ "source_inputs_verified": 2827,
+ "checks": {
+  "typecheck_node": "passed",
+  "typecheck_renderer": "passed",
+  "packaged_output_parity": "passed",
+  "desktop_secret_absence": "passed",
+  "source_markers": "passed",
+  "existing_installers_preserved": 21,
+  "host_native_restored": true
+ },
+ "artifacts": [
+  {
+   "id": "win",
+   "platform": "Windows x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.8.0/dist/akaAgent-Setup-11.8.0.exe",
+   "version": "11.8.0",
+   "resource_version": "11.8.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 627,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 91,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "pe_versions": {
+    "installer": {
+     "version": "11.8.0",
+     "file_version_ms": 720904,
+     "string_file_version": [
+      "11.8.0"
+     ],
+     "string_product_version": [
+      "11.8.0"
+     ],
+     "machine": "14c",
+     "authenticode_present": false
+    },
+    "app": {
+     "version": "11.8.0",
+     "file_version_ms": 720904,
+     "string_file_version": [
+      "11.8.0"
+     ],
+     "string_product_version": [
+      "11.8.0.0"
+     ],
+     "machine": "8664",
+     "authenticode_present": false
+    }
+   },
+   "installer_payload_parity": true,
+   "bytes": 154242256,
+   "sha256": "f1687a4e41380c9d24aec2c4ce262a9597f2fb9a35c9787e7a980a2312f3f811",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.8.0/akaAgent-Setup-11.8.0.exe"
+  },
+  {
+   "id": "arm",
+   "platform": "macOS ARM64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.8.0/dist/akaAgent.dmg",
+   "version": "11.8.0",
+   "resource_version": "11.8.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 91,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "arm64",
+    "bundle_short_version": "11.8.0",
+    "bundle_version": "11.8.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 183668321,
+   "sha256": "4c648d95c253db4357f753bf7e0888c4b806a8f0542a00fe132b797a64d8a50b",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.8.0/akaAgent.dmg"
+  },
+  {
+   "id": "intel",
+   "platform": "macOS Intel x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.8.0/dist/akaAgentIntel.dmg",
+   "version": "11.8.0",
+   "resource_version": "11.8.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 91,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "x86_64",
+    "bundle_short_version": "11.8.0",
+    "bundle_version": "11.8.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 190839508,
+   "sha256": "91c6a0f47172a0e8d6bbf98812eeec130ffdbecd968bdaa528da0e8a35789cac",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.8.0/akaAgentIntel.dmg"
+  }
+ ],
+ "uploaded": false,
+ "published": false,
+ "database_changed": false,
+ "app_server_built": false,
+ "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.8.0-work",
+ "published_note": "Chưa phát hành: anh tự tải lên. Phương án #979 (docs/AKA_ASSISTANT_DESKTOP_PLAN.md) đề nghị chạy thử trên app thật với tổ chức 1 trước khi phát hành.",
+ "app_server": {
+  "built": false,
+  "reason": "server-graph.cjs: 0 / 301 tệp của gói App Server đổi so với 11.7.0 (b3a443c8); VPS giữ App Server 11.7.0."
+ },
+ "deploys": {
+  "web": "Không deploy lại: máy Web đã chạy dev1-9c781a803cc3-20261211 (đầu dev_1, gồm WebApp #407) từ 19:01 VN 11/12; /api/aka-agent/desktop/v1/ai-assistant/sync trả 401 khi không đăng nhập.",
+  "chatapi": "Không đổi: đầu dev c8dfc95 chỉ khác 7b7f4b1 đang chạy ở tài liệu.",
+  "chatweb": "Không đổi: dev_1 d15a54c chỉ khác 1df3e08 đang chạy ở tài liệu."
+ }
+}
