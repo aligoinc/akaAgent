@@ -3,7 +3,7 @@
 //   node scripts/run-aka-assistant-desktop-app-ui-smoke.cjs
 //   AKA_ASSISTANT_UI_SHOTS=<thư mục> node scripts/run-aka-assistant-desktop-app-ui-smoke.cjs   # kiểm + chụp màn hình
 const assert = require('node:assert/strict')
-const { mkdtempSync, writeFileSync, mkdirSync, existsSync } = require('node:fs')
+const { mkdtempSync, writeFileSync, mkdirSync, existsSync, cpSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { build } = require('esbuild')
@@ -21,9 +21,11 @@ async function main() {
   if (shots) mkdirSync(shots, { recursive: true })
   await build({ entryPoints: [join(__dirname, 'aka-assistant-desktop-app-ui-smoke.tsx')], outdir: directory,
     bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', target: 'chrome120', plugins: [stubMonaco],
-    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"file:///smoke.js"' },
+    // Ảnh nạp bằng new URL(..., import.meta.url) (mã QR iPhone): trỏ vào bản chép thư mục assets cạnh trang thử.
+    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': JSON.stringify(`file://${directory}/components/IosAppPromo/smoke.js`) },
     loader: { '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl', '.mp3': 'dataurl', '.wav': 'dataurl' },
     logLevel: 'error' })
+  cpSync(join(__dirname, '..', 'src', 'renderer', 'src', 'assets'), join(directory, 'assets'), { recursive: true })
   writeFileSync(join(directory, 'index.html'), '<!doctype html><html lang="vi" data-theme="light"><meta charset="utf-8"><link rel="stylesheet" href="aka-assistant-desktop-app-ui-smoke.css"><body><div id="root"></div><script src="aka-assistant-desktop-app-ui-smoke.js"></script></body></html>')
   const chromiumPath = process.env.AKA_ASSISTANT_UI_CHROMIUM || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : '')
   const browser = await chromium.launch(chromiumPath ? { executablePath: chromiumPath, args: ['--no-sandbox'] } : {})
@@ -220,15 +222,24 @@ async function main() {
     const cardBox = await promoCard.boundingBox()
     const launcherBox = await launcher.boundingBox()
     assert.ok(cardBox.y + cardBox.height <= launcherBox.y && cardBox.y >= await topbarBottom(), `thẻ nằm trên nút: ${JSON.stringify(cardBox)}`)
+    await promoCard.locator('img').evaluate(img => img.complete ? null : new Promise(done => { img.onload = done; img.onerror = done }))
+    assert.ok(await promoCard.locator('img').evaluate(img => img.naturalWidth > 0), 'ảnh mã QR không tải được')
     await shot('15-the-iphone')
     await page.getByRole('button', { name: /^Thông báo/ }).first().click()
     await page.locator('.nc-bell-popover').getByRole('button', { name: 'Xem tất cả' }).click()
     await page.locator('section.nc-ios-invite').waitFor()
     assert.equal(await promoCard.count(), 0, 'trang Thông báo: không có thẻ nổi trùng')
     assert.equal((await state()).ipc['notificationCenter.getSettings'], settingsReads, 'trang Thông báo dùng lại kết quả đã đọc')
+    await page.locator('section.nc-ios-invite').locator('img').evaluate(img => img.complete ? null : new Promise(done => { img.onload = done; img.onerror = done }))
+    assert.ok(await page.locator('section.nc-ios-invite').locator('img').evaluate(img => img.naturalWidth > 0), 'ảnh mã QR không tải được')
     await shot('15b-trang-thong-bao')
     await page.locator('section.nc-ios-invite').getByRole('button', { name: 'Để sau' }).click()
     assert.equal(await page.locator('section.nc-ios-invite').count(), 0)
+    // Cùng một trạng thái: về trang Chiến dịch, thẻ trên nút cũng không hiện.
+    await page.getByRole('button', { name: /^Chiến dịch/ }).first().click()
+    await page.getByText('Mời khách cũ tháng 12').first().waitFor({ timeout: 15000 })
+    await page.waitForTimeout(300)
+    assert.equal(await promoCard.count(), 0, 'Để sau ở trang Thông báo cũng ẩn thẻ trên nút')
     await page.evaluate(() => localStorage.removeItem('smoke.noIphone'))
     ok('chưa có app iPhone: thẻ trên nút, trang Thông báo có thẻ riêng, Để sau ẩn')
 

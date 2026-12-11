@@ -3,7 +3,7 @@
 //   node scripts/run-aka-assistant-desktop-ui-smoke.cjs
 //   AKA_ASSISTANT_UI_SHOTS=<thư mục> node scripts/run-aka-assistant-desktop-ui-smoke.cjs   # kiểm + chụp màn hình
 const assert = require('node:assert/strict')
-const { mkdtempSync, writeFileSync, mkdirSync, existsSync } = require('node:fs')
+const { mkdtempSync, writeFileSync, mkdirSync, existsSync, cpSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { build } = require('esbuild')
@@ -15,8 +15,10 @@ async function main() {
   if (shots) mkdirSync(shots, { recursive: true })
   await build({ entryPoints: [join(__dirname, 'aka-assistant-desktop-ui-smoke.tsx')], outdir: directory,
     bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', target: 'chrome120',
-    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"file:///smoke.js"' },
+    // Ảnh nạp bằng new URL(..., import.meta.url) (mã QR iPhone): trỏ vào bản chép thư mục assets cạnh trang thử.
+    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': JSON.stringify(`file://${directory}/components/IosAppPromo/smoke.js`) },
     loader: { '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl' }, logLevel: 'warning' })
+  cpSync(join(__dirname, '..', 'src', 'renderer', 'src', 'assets'), join(directory, 'assets'), { recursive: true })
   writeFileSync(join(directory, 'index.html'), '<!doctype html><html lang="vi" data-theme="light"><meta charset="utf-8"><link rel="stylesheet" href="aka-assistant-desktop-ui-smoke.css"><body><div id="root"></div><script src="aka-assistant-desktop-ui-smoke.js"></script></body></html>')
   const chromiumPath = process.env.AKA_ASSISTANT_UI_CHROMIUM || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : '')
   const browser = await chromium.launch(chromiumPath ? { executablePath: chromiumPath, args: ['--no-sandbox'] } : {})
@@ -212,6 +214,9 @@ async function main() {
     assert.match(await promoCard.innerText(), /Xem chiến dịch, nhận báo ngay khi chiến dịch dừng hoặc khách hỏi giá, và hỏi Trợ lý aka ngay trên điện thoại\./)
     assert.match(await promoCard.innerText(), /Quét mã bằng camera iPhone để tải app akaBiz Agent\./)
     assert.equal(await promoCard.locator('img').getAttribute('alt'), 'Mã QR tải app akaBiz Agent trên App Store')
+    await promoCard.locator('img').evaluate(img => img.complete ? null : new Promise(done => { img.onload = done; img.onerror = done }))
+    assert.ok(await promoCard.locator('img').evaluate(img => img.naturalWidth > 0), 'ảnh mã QR không tải được')
+    if (shots) await page.screenshot({ path: join(shots, '15-the-iphone-tren-nut.png') })
     const storeLink = promoCard.getByRole('link', { name: 'Mở App Store' })
     assert.equal(await storeLink.getAttribute('href'), 'https://apps.apple.com/vn/app/akabiz-agent/id6814697156')
     assert.equal(await storeLink.getAttribute('target'), '_blank')

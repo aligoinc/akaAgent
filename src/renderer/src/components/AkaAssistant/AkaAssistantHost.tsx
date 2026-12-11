@@ -196,7 +196,10 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
     const onKeyDown = (event: KeyboardEvent) => {
       // Esc khi con trỏ không nằm ở đâu (vừa đóng hộp khác, bấm ra nền): thu nhỏ khung đang mở.
       // Con trỏ trong ô / hộp khác thì Esc là của nơi đó.
-      if (event.key === 'Escape' && !event.defaultPrevented && store().open && (!document.activeElement || document.activeElement === document.body)) {
+      // Con trỏ còn ở nút (vừa bấm chuột mở khung, ô soạn chưa kịp nhận con trỏ) cũng tính là "không ở đâu".
+      const active = document.activeElement
+      const idle = !active || active === document.body || active.classList.contains('aka-assistant-launcher')
+      if (event.key === 'Escape' && !event.defaultPrevented && store().open && idle) {
         store().closePanel()
         return
       }
@@ -209,9 +212,19 @@ export default function AkaAssistantHost({ scope, activePage, onOpenPath, mediaA
   }, [store])
 
   // Mở khung: đưa con trỏ vào ô soạn; đóng: trả về nút.
+  // Ô soạn chưa có ngay (khung đang nạp): chờ tối đa 3 giây, và không lấy con trỏ khi khách đã bấm sang chỗ khác.
   useEffect(() => {
     if (!open || tab !== 'chat') return
-    const timer = window.setTimeout(() => panelRef.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true }), 30)
+    let tries = 0
+    let timer = 0
+    const tryFocus = () => {
+      const input = panelRef.current?.querySelector<HTMLTextAreaElement>('textarea')
+      const active = document.activeElement
+      const free = !active || active === document.body || active.classList.contains('aka-assistant-launcher')
+      if (input) { if (free || tries === 0) input.focus({ preventScroll: true }); return }
+      if (++tries < 60) timer = window.setTimeout(tryFocus, 50)
+    }
+    timer = window.setTimeout(tryFocus, 30)
     return () => window.clearTimeout(timer)
   }, [open, tab])
 
