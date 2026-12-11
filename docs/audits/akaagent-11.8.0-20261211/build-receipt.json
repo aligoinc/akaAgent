@@ -157,12 +157,12 @@
    "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.8.0/akaAgentIntel.dmg"
   }
  ],
- "uploaded": false,
- "published": false,
+ "uploaded": true,
+ "published": true,
  "database_changed": false,
  "app_server_built": false,
  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.8.0-work",
- "published_note": "Chưa phát hành: anh tự tải lên. Phương án #979 (docs/AKA_ASSISTANT_DESKTOP_PLAN.md) đề nghị chạy thử trên app thật với tổ chức 1 trước khi phát hành.",
+ "published_note": "Đã phát hành: anh tải lên 22:12:15–22:12:25 VN 11/12/2026; version_win.txt / version_mac.txt / version_mac_intel.txt trả 11.8.0; akaAgent.exe 154242256, akaAgent.dmg 183668321, akaAgentIntel.dmg 190839508 byte, cùng số byte với bản build (chưa so sha256 bản trên feed).",
  "app_server": {
   "built": false,
   "reason": "server-graph.cjs: 0 / 301 tệp của gói App Server đổi so với 11.7.0 (b3a443c8); VPS giữ App Server 11.7.0."
