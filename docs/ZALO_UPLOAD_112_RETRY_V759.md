@@ -32,7 +32,7 @@ Nhận ra trong `aka_agent_engine_classify_signal` (nhánh mới trước bướ
 nhóm, `signal.media.zaloRequestStarted = false`, `signal.media.uploads` ≥ 1, không phải lượt chữ đã tới trước (`sequence = content_then_media`, giao
 một phần). Chính sách chép từ các dòng NET01 của Zalo, chỉ thay câu. `aka_agent_engine_report_v1`: câu dừng của mã mới dùng chung nhánh Z112 của V727.
 
-### Khi nào 112 không thể do chữ dài (anh chốt 11/12/2026: "Bổ sung", luật tin chỉ có chữ, giao một phần)
+### Khi nào 112 không thể do chữ dài (anh chốt 11/12/2026: "Bổ sung", luật tin chỉ có chữ, giao một phần, "Áp luật chữ ngắn")
 
 "Số đo" là bản ghi của app về lượt gửi tệp (đã tải tệp lên chưa, đã gửi yêu cầu gửi tin chưa, lỗi ở bước nào). Có số đo: Desktop từ 11.4, App Server
 trên VPS, Fly. Không có số đo: Zalo trình duyệt (gửi không qua hàng rào), Desktop dưới 11.4, mọi tin chỉ có chữ. Thiếu số đo vẫn biết người nhận chưa
@@ -43,36 +43,45 @@ nhận gì (Zalo đã trả lỗi cho lệnh gửi; ảnh tới mà chữ lỗi 
   được nên không phải chữ dài → mã tải tệp. Người nhận không gửi lại (đã nhận chữ), cộng chuỗi, 4 lần liền mới dừng với câu dừng mới (trước đó V725
   dừng chiến dịch ngay từ lần đầu với "Nội dung quá dài"). Câu từng lần: "Người nhận đã nhận chữ nhưng chưa nhận được ảnh. Zalo báo lỗi khi tải
   ảnh, video hoặc tệp lên (Z112)", không có "thử lại lúc" vì người nhận này không được gửi lại.
-- **Không có số đo, không giao một phần, chữ ngắn**: hàm `private.aka_agent_engine_zalo_112_short_kind(content, extra_settings, images, có bản ghi
-  media)` trả `media` / `text` khi không bật AI viết lại mỗi lượt và mẫu chữ dài nhất không quá 1.500 ký tự (Zalo nhận khoảng 2.100 ký tự khi chữ làm
-  chú thích ảnh và dài hơn khi gửi chữ riêng, đo 12/11/2026), NULL khi không. `media` (chắc chắn có tệp) → mã tải tệp; `text` (tin chỉ có chữ, hoặc
-  nội dung nâng cao có mục có tệp lẫn mục không) → mã thứ hai `err_engine_zalo_send_rejected` (Z112) "Zalo báo lỗi khi gửi tin", câu từng lần
-  "Zalo báo lỗi khi gửi tin; thử lại lúc … (Z112)", câu dừng "… Zalo báo lỗi khi gửi tin (Z112). Bấm Tiếp tục chiến dịch để chạy lại.". Hai mã
-  cùng chính sách NET01 (người nhận về hàng đợi).
+- **Mọi trường hợp còn lại mà chữ ngắn** (không có số đo; đã gửi yêu cầu gửi tin rồi bị 112; tệp đã tới rồi chữ bị 112): hàm
+  `private.aka_agent_engine_zalo_112_short_kind(content, extra_settings, images, có bản ghi media)` trả `media` / `text` khi không bật AI viết lại
+  mỗi lượt và mẫu chữ dài nhất không quá 1.500 ký tự, NULL khi không. Mốc 1.500: đo 12/11/2026 chữ làm chú thích ảnh gửi được tới 2.157 ký tự, 112 do
+  chữ dài ngắn nhất 2.341 ký tự, chữ gửi riêng 2.757 ký tự vẫn đi; hàm đo mẫu (biến như tên khách chưa điền) nên chừa khoảng cho phần điền thêm.
+  - Chưa có yêu cầu gửi tin nào và chắc chắn có tệp (`media`) → mã tải tệp.
+  - Đã gửi yêu cầu gửi tin (`zaloRequestStarted = true`), chữ gửi trước tệp (`content_then_media`) mà chữ lỗi, tin chỉ có chữ, hoặc nội dung nâng
+    cao có mục có tệp lẫn mục không (`text`) → mã thứ hai `err_engine_zalo_send_rejected` (Z112) "Zalo báo lỗi khi gửi tin", câu từng lần "Zalo báo
+    lỗi khi gửi tin; thử lại lúc … (Z112)", câu dừng "… Zalo báo lỗi khi gửi tin (Z112). Bấm Tiếp tục chiến dịch để chạy lại.". Zalo đã trả lỗi
+    nên người nhận chưa nhận gì ở lần gửi đó, gửi lại không trùng.
+  - Tệp đã tới rồi chữ bị 112 (`partialStage = content_after_media`) → mã gửi tin, người nhận không gửi lại (đã nhận ảnh), cộng chuỗi, 4 lần liền mới
+    dừng (trước đó V725 dừng ngay); câu "Người nhận đã nhận ảnh nhưng chưa nhận được chữ. Zalo báo lỗi khi gửi tin (Z112)".
+  Hai mã cùng chính sách NET01 (người nhận về hàng đợi trừ khi giao một phần, tạm ngưng mọi thao tác Zalo của tài khoản 5 phút).
 
 Mẫu tách như `splitContentVariants` của lõi (dấu `|` ngoài mọi cặp ngoặc, ký tự sau `\` giữ nguyên, ngoặc không đóng thì phần sau không tách), nội
 dung định dạng bỏ thẻ HTML trước khi đo, nội dung nâng cao mỗi mục là một mẫu, emoji tính 2 như độ dài chuỗi của lõi. Kết quả ghi `matchedBy`
-`v759_partial_media` / `v759_short_text`. Hàm đo không vai trò nào gọi được (report_v1 chạy SECURITY DEFINER).
+`v759_partial_media` / `v759_partial_text` / `v759_short_send` / `v759_short_text`. Hàm đo không vai trò nào gọi được (report_v1 chạy SECURITY DEFINER).
 
 Đo trên dữ liệu thật (chỉ đọc, 21 ngày tới 11/12): hàm đo khớp cách lõi tách mẫu ở 486 / 486 chiến dịch bị 112. 1.273 lượt 112 khi nhắn người lạ /
 bạn bè: 1.030 nhận ra bằng số đo, 26 giao một phần chữ đã tới rồi tệp lỗi (26 chiến dịch từng bị dừng ngay, 19 trong sự cố 11/12), 213 không có số
-đo chữ ngắn; còn 4 lượt giữ "Nội dung quá dài" (3 bật AI viết lại, 1 chữ trên 1.500 ký tự). Không lượt nào là tin chỉ có chữ.
+đo chữ ngắn; còn 4 lượt giữ "Nội dung quá dài" (3 bật AI viết lại, 1 chữ trên 1.500 ký tự). Không lượt nào là tin chỉ có chữ, đã gửi yêu cầu gửi
+tin, hay tệp đã tới rồi chữ bị 112 (từ khi có số đo 09/12 chưa gặp): luật chữ ngắn cho các trường hợp này là để phòng khi Zalo lỗi đúng bước gửi tin.
 
 Không đổi:
-- 112 sau khi đã có yêu cầu gửi (chữ dài, nhóm từ chối chữ sau khi tệp đã vào): giữ V509 / V725 / V471.
+- Chữ dài hơn 1.500 ký tự hoặc bật AI viết lại (mọi trường hợp, kể cả giao một phần tệp đã tới rồi chữ lỗi): giữ "Nội dung quá dài" (V509 /
+  V725 / V727).
+- Nhắn nhóm ngoài trường hợp có số đo lúc tải tệp: giữ "Zalo từ chối gửi nội dung vào nhóm này" (V471).
 - 114 ở bước tải lên: lỗi của tệp hoặc người nhận ("Tham số không hợp lệ"; chiến dịch 69828 ảnh lưu từ Zalo không đuôi, 39391 lỗi với mọi người
   nhận cả lúc kết bạn), thử lại không chữa được.
-- Không có số đo mà chữ dài hơn 1.500 ký tự hoặc bật AI viết lại; giao một phần mà tệp đã tới rồi chữ bị 112: giữ "Nội dung quá dài".
 - Bộ chạy cũ (tổ chức chưa bật engine v2).
 
 ## Kiểm
 
-- `node scripts/build-v759-sql.cjs` sinh migration + bản gỡ (md5 thân phân loại `e9942d85…` → `4af5d0ff…`, report_v1 `79de5ad3…` → `44d36902…`).
-- `CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/campaign-outcome-engine-v759-smoke.cjs` (10 nhóm): bản sao danh mục production 11/12
+- `node scripts/build-v759-sql.cjs` sinh migration + bản gỡ (md5 thân phân loại `e9942d85…` → `4af5d0ff…`, report_v1 `79de5ad3…` → `0588de5f…`).
+- `CHAT_REPO=<akaAgentChatApi> LC_ALL=C node scripts/campaign-outcome-engine-v759-smoke.cjs` (11 nhóm): bản sao danh mục production 11/12
   (`scripts/fixtures/engine-v2-facebook/engine-catalog-20261211.json`, hoặc `V759_CATALOG=<tệp>` đọc mới bằng
   `scripts/engine-v2-facebook/export-engine-catalog.cjs`) chạy nguyên migration / bản gỡ (kèm 21 mẫu hàm đo, quyền gọi của hàm); lõi engine thật +
   cổng Zalo giả dựng lại ca 11/12 trước / sau / sau khi gỡ, kèm lượt không có số đo (chữ ngắn, chữ dài, AI viết lại), tin chỉ có chữ (ngắn / dài),
-  giao một phần (chữ đã tới rồi ảnh lỗi: trước V759 dừng ngay, sau V759 4 lần liền; ảnh đã tới rồi chữ lỗi: như cũ).
+  giao một phần (chữ đã tới rồi ảnh lỗi: trước V759 dừng ngay, sau V759 4 lần liền; ảnh đã tới rồi chữ ngắn lỗi: 4 lần liền, chữ dài: như cũ),
+  đã gửi yêu cầu gửi tin (chữ ngắn / dài), chữ gửi trước ảnh mà chữ lỗi.
 - Bộ kịch bản sự cố: `SCENARIO_V687=1 SCENARIO_V698=1 SCENARIO_V732=1 SCENARIO_V759=1 SCENARIO_UPLOAD_112=0.05 node scripts/engine-v2-scenarios/run.cjs
   --rounds 4 --targets 30 --chaos 3 --inject 0.01 --dbchaos 0.01` (11/12, bản cuối: 824 lượt, 4.053 lần gửi, 0 vi phạm mới).
 

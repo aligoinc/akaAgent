@@ -13,12 +13,13 @@
 //   1. auto_error: mã nội bộ mới err_engine_zalo_upload_rejected (Z112, nhóm transient), không gắn mã Zalo nên bộ chạy cũ không khớp.
 //   2. auto_outcome_policies: chép các dòng NET01 của Zalo (dòng chung + từng thao tác Zalo), chỉ thay câu.
 //   3. aka_agent_engine_classify_signal: nhánh mới trước bước xét mã gửi kèm: tín hiệu zalo_code 112 khi nhắn người lạ / bạn bè / nhóm, số đo media
-//      ghi chưa có yêu cầu gửi nào và đã có lượt tải lên, không phải lượt chữ đã tới trước (content_then_media: giao một phần, giữ như cũ).
+//      ghi chưa có yêu cầu gửi nào và đã có lượt tải lên, không phải lượt chữ đã tới trước (content_then_media: để report_v1 xét).
 //   4. aka_agent_engine_report_v1: câu dừng khi đủ ngưỡng của mã mới là tên mã kèm bước tiếp theo (chung nhánh của Z112 V727); đổi "Nội dung quá
-//      dài" của người lạ / bạn bè khi 112 không thể do chữ dài (anh chốt 11/12/2026): giao một phần mà chữ đã tới rồi tệp lỗi (cộng chuỗi, 4 lần liền
-//      mới dừng, người nhận không gửi lại, câu không có "thử lại lúc"); không có số đo hàng rào (Zalo trình duyệt, Desktop dưới 11.4, tin chỉ có chữ)
-//      mà mẫu chữ dài nhất của chiến dịch ≤ 1.500 ký tự, không AI viết lại: có tệp ra mã tải tệp, chỉ có chữ ra mã thứ hai err_engine_zalo_send_rejected
-//      ("Zalo báo lỗi khi gửi tin"), cùng chính sách NET01. Hàm đo private.aka_agent_engine_zalo_112_short_kind.
+//      dài" của người lạ / bạn bè khi 112 không thể do chữ dài (anh chốt 11/12/2026): giao một phần mà chữ đã tới rồi tệp lỗi (mã tải tệp, cộng chuỗi,
+//      4 lần liền mới dừng, người nhận không gửi lại, câu không có "thử lại lúc"); mọi trường hợp còn lại (không có số đo, đã gửi yêu cầu gửi tin, tệp
+//      đã tới rồi chữ bị 112) mà mẫu chữ dài nhất của chiến dịch ≤ 1.500 ký tự, không AI viết lại ("Áp luật chữ ngắn"): chưa có yêu cầu gửi tin và có
+//      tệp ra mã tải tệp, còn lại ra mã thứ hai err_engine_zalo_send_rejected ("Zalo báo lỗi khi gửi tin"), cùng chính sách NET01 (giao một phần thì
+//      người nhận không gửi lại). Hàm đo private.aka_agent_engine_zalo_112_short_kind.
 // Không cần build Desktop / App Server hay deploy Fly.
 // Nguồn: thân production đọc 11/12/2026 (classify = bản V698, report_v1 = bản V732; md5 kiểm trước khi thay).
 // Chạy: node scripts/build-v759-sql.cjs   Kiểm: CHAT_REPO=<akaAgentChatApi> LC_ALL=C V759_CATALOG=<tệp export-engine-catalog.cjs> node scripts/campaign-outcome-engine-v759-smoke.cjs
@@ -172,35 +173,42 @@ END $acl$;`
 const OVR_FROM = `        v_error_code := coalesce(v_error_code, 'err_undefined');\n`
 const OVR_TO = OVR_FROM + `        -- V${NUMBER} (anh chốt ${READ}): Zalo trả 112 khi nhắn người lạ / bạn bè mà không phải do chữ dài thì xử lý như lỗi tạm thời của Zalo.
         --   * Giao một phần, chữ đã tới rồi tệp bị 112: chữ đi được nên không phải nội dung quá dài (lỗi lúc tải tệp lên).
-        --   * Không có số đo hàng rào (Zalo trình duyệt, Desktop cũ, tin chỉ có chữ): Zalo đã trả lỗi nên người nhận chưa nhận gì; chữ của chiến dịch
-        --     ngắn thì lỗi lúc tải tệp lên (có tệp) hoặc khi gửi tin (chỉ có chữ).
-        -- Có số đo thì phân loại đã quyết định theo số đo; giao một phần khác (tệp đã tới rồi chữ bị 112) giữ như cũ.
+        --   * Còn lại (không có số đo, đã gửi yêu cầu gửi tin, tệp đã tới rồi chữ bị 112): chữ của chiến dịch ngắn (mẫu dài nhất ≤ ${SHORT_TEXT_MAX} ký
+        --     tự, không AI viết lại) thì không thể do chữ dài: lỗi lúc tải tệp lên khi chưa có yêu cầu gửi tin nào và có tệp, còn lại lỗi khi gửi
+        --     tin. Zalo đã trả lỗi nên người nhận chưa nhận gì ở lần gửi đó. Chữ dài / AI viết lại thì giữ "Nội dung quá dài".
         IF v_error_code = 'err_engine_zalo_112_message_too_long' AND v_signal->>'kind' = 'zalo_code' AND v_signal->>'code' = '112'
            AND (SELECT count(*) FROM public.auto_error e WHERE e.error_code IN ('${CODE}', '${CODE_SEND}') AND e.is_active AND NOT e.is_delete) = 2 THEN
-          IF coalesce(v_evidence->>'partialDelivery', '') = 'true' THEN
-            IF v_evidence->>'partialStage' = 'media_after_content' THEN
-              v_error_code := '${CODE}';
-              v_matched_by := 'v${NUMBER}_partial_media';
+          IF coalesce(v_evidence->>'partialDelivery', '') = 'true' AND v_evidence->>'partialStage' = 'media_after_content' THEN
+            v_error_code := '${CODE}';
+            v_matched_by := 'v${NUMBER}_partial_media';
+          ELSE
+            v_error_code := coalesce((
+              SELECT CASE WHEN k.kind IS NULL THEN NULL
+                          WHEN coalesce(v_evidence->>'partialDelivery', '') = 'true' THEN '${CODE_SEND}'
+                          WHEN v_signal->'media'->>'zaloRequestStarted' = 'true' OR v_signal->'media'->>'sequence' = 'content_then_media'
+                               OR k.kind = 'text' THEN '${CODE_SEND}'
+                          ELSE '${CODE}' END
+                FROM private.aka_agent_engine_zalo_112_short_kind(c.content, c.extra_settings, to_jsonb(c.images), v_signal->'media' IS NOT NULL) AS k(kind)), v_error_code);
+            IF v_error_code <> 'err_engine_zalo_112_message_too_long' THEN
+              v_matched_by := CASE WHEN coalesce(v_evidence->>'partialDelivery', '') = 'true' THEN 'v${NUMBER}_partial_text'
+                                   WHEN v_signal->'media'->>'zaloRequestStarted' = 'true' THEN 'v${NUMBER}_short_send'
+                                   ELSE 'v${NUMBER}_short_text' END;
             END IF;
-          ELSIF v_signal->'media'->>'zaloRequestStarted' IS NULL THEN
-            v_error_code := coalesce(CASE private.aka_agent_engine_zalo_112_short_kind(c.content, c.extra_settings, to_jsonb(c.images), v_signal->'media' IS NOT NULL)
-                                       WHEN 'media' THEN '${CODE}' WHEN 'text' THEN '${CODE_SEND}' END, v_error_code);
-            IF v_error_code <> 'err_engine_zalo_112_message_too_long' THEN v_matched_by := 'v${NUMBER}_short_text'; END IF;
           END IF;
         END IF;
 `
-// Giao một phần mang mã lỗi tải tệp lên: cộng chuỗi data lỗi, 4 lần liền mới dừng (như lỗi tải tệp, anh chốt ${READ}); người nhận không gửi lại
-// vì đã nhận chữ (khối giao một phần đặt target_effect = complete).
+// Giao một phần mang mã mới (chữ đã tới rồi tệp bị 112; tệp đã tới rồi chữ ngắn bị 112): cộng chuỗi data lỗi, 4 lần liền mới dừng (anh chốt
+// ${READ}); người nhận không gửi lại vì đã nhận một phần (khối giao một phần đặt target_effect = complete).
 const STREAK_FROM = `          'target_streak_effect', CASE WHEN v_signal->>'code' = 'campaign_media_timeout' THEN v_policy->>'target_streak_effect' ELSE 'ignore' END,\n`
-const STREAK_TO = `          'target_streak_effect', CASE WHEN v_signal->>'code' = 'campaign_media_timeout' OR v_error_code = '${CODE}'
+const STREAK_TO = `          'target_streak_effect', CASE WHEN v_signal->>'code' = 'campaign_media_timeout' OR v_error_code IN ('${CODE}', '${CODE_SEND}')
                                        THEN v_policy->>'target_streak_effect' ELSE 'ignore' END,\n`
 const EFFECT_FROM = `          'campaign_effect', CASE WHEN v_signal->>'code' IS DISTINCT FROM 'campaign_media_timeout' AND (v_policy->>'streak_threshold') IS NOT NULL\n`
 const EFFECT_TO = `          'campaign_effect', CASE WHEN v_signal->>'code' IS DISTINCT FROM 'campaign_media_timeout' AND (v_policy->>'streak_threshold') IS NOT NULL
-                                       AND v_error_code IS DISTINCT FROM '${CODE}'\n`
-// Câu của giao một phần mang mã lỗi tải tệp lên: không có "thử lại lúc …" vì người nhận này không được gửi lại.
+                                       AND v_error_code NOT IN ('${CODE}', '${CODE_SEND}')\n`
+// Câu của giao một phần mang mã mới: không có "thử lại lúc …" vì người nhận này không được gửi lại.
 const PLOG_FROM = `            ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END || v_log;\n`
 const PLOG_TO = `            ELSE 'Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ' END
-                 || CASE WHEN v_error_code = '${CODE}' THEN v_err.customer_title || ' (' || v_err.public_code || ')' ELSE v_log END;\n`
+                 || CASE WHEN v_error_code IN ('${CODE}', '${CODE_SEND}') THEN v_err.customer_title || ' (' || v_err.public_code || ')' ELSE v_log END;\n`
 const REPORT_PAIRS = [['câu dừng', STOP_FROM, STOP_TO], ['đổi mã 112', OVR_FROM, OVR_TO], ['chuỗi lỗi của giao một phần', STREAK_FROM, STREAK_TO],
   ['ngưỡng dừng của giao một phần', EFFECT_FROM, EFFECT_TO], ['câu của giao một phần', PLOG_FROM, PLOG_TO]]
 const REPORT_NEW_DEF = REPORT_PAIRS.reduce((def, [label, from, to]) => once(def, from, to, `report_v1 (${label})`), REPORT_OLD_DEF)

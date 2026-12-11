@@ -9,7 +9,7 @@
 --     err_engine_zalo_send_rejected ("Zalo báo lỗi khi gửi tin"), cùng chính sách.
 --   * Giữ nguyên: 112 sau khi đã có yêu cầu gửi (có số đo), giao một phần mà tệp đã tới rồi chữ lỗi, chữ dài / AI viết lại, 114 / 600.
 -- Thay thân aka_agent_engine_classify_signal (md5 e9942d850f7ac3b5d42992bdc0123a42 → 4af5d0ffef08dc3c313f56e70fbe2cc5) và 5 chỗ trong aka_agent_engine_report_v1
--- (md5 79de5ad3da1f41655ffd862e339aaf8a → 44d369029cabcaae432bb89d3d09d207); thêm hàm đo, 2 dòng auto_error, chép dòng chính sách NET01 của Zalo cho mỗi mã.
+-- (md5 79de5ad3da1f41655ffd862e339aaf8a → 0588de5ff58abb8cddd256a649d7337f); thêm hàm đo, 2 dòng auto_error, chép dòng chính sách NET01 của Zalo cho mỗi mã.
 -- Có hiệu lực ngay ở mọi bản app chạy engine v2. Sinh bằng: node scripts/build-v759-sql.cjs   Kiểm: scripts/campaign-outcome-engine-v759-smoke.cjs
 -- Gỡ: migrations/rollback_v759_zalo_upload_112_retry.sql. Thay thân hàm làm PostgREST nạp lại schema: apply ngoài giờ làm việc.
 BEGIN;
@@ -277,38 +277,45 @@ BEGIN
 ', '        v_error_code := coalesce(v_error_code, ''err_undefined'');
         -- V759 (anh chốt 11/12/2026): Zalo trả 112 khi nhắn người lạ / bạn bè mà không phải do chữ dài thì xử lý như lỗi tạm thời của Zalo.
         --   * Giao một phần, chữ đã tới rồi tệp bị 112: chữ đi được nên không phải nội dung quá dài (lỗi lúc tải tệp lên).
-        --   * Không có số đo hàng rào (Zalo trình duyệt, Desktop cũ, tin chỉ có chữ): Zalo đã trả lỗi nên người nhận chưa nhận gì; chữ của chiến dịch
-        --     ngắn thì lỗi lúc tải tệp lên (có tệp) hoặc khi gửi tin (chỉ có chữ).
-        -- Có số đo thì phân loại đã quyết định theo số đo; giao một phần khác (tệp đã tới rồi chữ bị 112) giữ như cũ.
+        --   * Còn lại (không có số đo, đã gửi yêu cầu gửi tin, tệp đã tới rồi chữ bị 112): chữ của chiến dịch ngắn (mẫu dài nhất ≤ 1500 ký
+        --     tự, không AI viết lại) thì không thể do chữ dài: lỗi lúc tải tệp lên khi chưa có yêu cầu gửi tin nào và có tệp, còn lại lỗi khi gửi
+        --     tin. Zalo đã trả lỗi nên người nhận chưa nhận gì ở lần gửi đó. Chữ dài / AI viết lại thì giữ "Nội dung quá dài".
         IF v_error_code = ''err_engine_zalo_112_message_too_long'' AND v_signal->>''kind'' = ''zalo_code'' AND v_signal->>''code'' = ''112''
            AND (SELECT count(*) FROM public.auto_error e WHERE e.error_code IN (''err_engine_zalo_upload_rejected'', ''err_engine_zalo_send_rejected'') AND e.is_active AND NOT e.is_delete) = 2 THEN
-          IF coalesce(v_evidence->>''partialDelivery'', '''') = ''true'' THEN
-            IF v_evidence->>''partialStage'' = ''media_after_content'' THEN
-              v_error_code := ''err_engine_zalo_upload_rejected'';
-              v_matched_by := ''v759_partial_media'';
+          IF coalesce(v_evidence->>''partialDelivery'', '''') = ''true'' AND v_evidence->>''partialStage'' = ''media_after_content'' THEN
+            v_error_code := ''err_engine_zalo_upload_rejected'';
+            v_matched_by := ''v759_partial_media'';
+          ELSE
+            v_error_code := coalesce((
+              SELECT CASE WHEN k.kind IS NULL THEN NULL
+                          WHEN coalesce(v_evidence->>''partialDelivery'', '''') = ''true'' THEN ''err_engine_zalo_send_rejected''
+                          WHEN v_signal->''media''->>''zaloRequestStarted'' = ''true'' OR v_signal->''media''->>''sequence'' = ''content_then_media''
+                               OR k.kind = ''text'' THEN ''err_engine_zalo_send_rejected''
+                          ELSE ''err_engine_zalo_upload_rejected'' END
+                FROM private.aka_agent_engine_zalo_112_short_kind(c.content, c.extra_settings, to_jsonb(c.images), v_signal->''media'' IS NOT NULL) AS k(kind)), v_error_code);
+            IF v_error_code <> ''err_engine_zalo_112_message_too_long'' THEN
+              v_matched_by := CASE WHEN coalesce(v_evidence->>''partialDelivery'', '''') = ''true'' THEN ''v759_partial_text''
+                                   WHEN v_signal->''media''->>''zaloRequestStarted'' = ''true'' THEN ''v759_short_send''
+                                   ELSE ''v759_short_text'' END;
             END IF;
-          ELSIF v_signal->''media''->>''zaloRequestStarted'' IS NULL THEN
-            v_error_code := coalesce(CASE private.aka_agent_engine_zalo_112_short_kind(c.content, c.extra_settings, to_jsonb(c.images), v_signal->''media'' IS NOT NULL)
-                                       WHEN ''media'' THEN ''err_engine_zalo_upload_rejected'' WHEN ''text'' THEN ''err_engine_zalo_send_rejected'' END, v_error_code);
-            IF v_error_code <> ''err_engine_zalo_112_message_too_long'' THEN v_matched_by := ''v759_short_text''; END IF;
           END IF;
         END IF;
 ');
   v_def := replace(v_def, '          ''target_streak_effect'', CASE WHEN v_signal->>''code'' = ''campaign_media_timeout'' THEN v_policy->>''target_streak_effect'' ELSE ''ignore'' END,
-', '          ''target_streak_effect'', CASE WHEN v_signal->>''code'' = ''campaign_media_timeout'' OR v_error_code = ''err_engine_zalo_upload_rejected''
+', '          ''target_streak_effect'', CASE WHEN v_signal->>''code'' = ''campaign_media_timeout'' OR v_error_code IN (''err_engine_zalo_upload_rejected'', ''err_engine_zalo_send_rejected'')
                                        THEN v_policy->>''target_streak_effect'' ELSE ''ignore'' END,
 ');
   v_def := replace(v_def, '          ''campaign_effect'', CASE WHEN v_signal->>''code'' IS DISTINCT FROM ''campaign_media_timeout'' AND (v_policy->>''streak_threshold'') IS NOT NULL
 ', '          ''campaign_effect'', CASE WHEN v_signal->>''code'' IS DISTINCT FROM ''campaign_media_timeout'' AND (v_policy->>''streak_threshold'') IS NOT NULL
-                                       AND v_error_code IS DISTINCT FROM ''err_engine_zalo_upload_rejected''
+                                       AND v_error_code NOT IN (''err_engine_zalo_upload_rejected'', ''err_engine_zalo_send_rejected'')
 ');
   v_def := replace(v_def, '            ELSE ''Người nhận đã nhận ảnh nhưng chưa nhận được chữ. '' END || v_log;
 ', '            ELSE ''Người nhận đã nhận ảnh nhưng chưa nhận được chữ. '' END
-                 || CASE WHEN v_error_code = ''err_engine_zalo_upload_rejected'' THEN v_err.customer_title || '' ('' || v_err.public_code || '')'' ELSE v_log END;
+                 || CASE WHEN v_error_code IN (''err_engine_zalo_upload_rejected'', ''err_engine_zalo_send_rejected'') THEN v_err.customer_title || '' ('' || v_err.public_code || '')'' ELSE v_log END;
 ');
   EXECUTE v_def;
   v_def := pg_get_functiondef('public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)'::regprocedure);
-  IF md5(v_def) IS DISTINCT FROM '44d369029cabcaae432bb89d3d09d207' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 sau khi thay không như bản sinh (md5 %)', md5(v_def); END IF;
+  IF md5(v_def) IS DISTINCT FROM '0588de5ff58abb8cddd256a649d7337f' THEN RAISE EXCEPTION 'aka_agent_engine_report_v1 sau khi thay không như bản sinh (md5 %)', md5(v_def); END IF;
 END $report$;
 
 DO $post$
@@ -332,8 +339,8 @@ DECLARE
   v_md5 text := md5(pg_get_functiondef(v_oid));
   p record;
 BEGIN
-  IF v_md5 IS DISTINCT FROM '44d369029cabcaae432bb89d3d09d207' THEN
-    RAISE EXCEPTION 'Thân report_v1 mới không như bản sinh (md5 %, cần 44d369029cabcaae432bb89d3d09d207)', coalesce(v_md5, 'không có hàm');
+  IF v_md5 IS DISTINCT FROM '0588de5ff58abb8cddd256a649d7337f' THEN
+    RAISE EXCEPTION 'Thân report_v1 mới không như bản sinh (md5 %, cần 0588de5ff58abb8cddd256a649d7337f)', coalesce(v_md5, 'không có hàm');
   END IF;
   SELECT pg_get_userbyid(proowner) AS owner, prosecdef, provolatile, proconfig, proacl::text AS acl INTO p FROM pg_proc WHERE oid = v_oid;
   IF p.owner IS DISTINCT FROM 'postgres' OR p.prosecdef IS DISTINCT FROM true OR p.provolatile IS DISTINCT FROM 'v'

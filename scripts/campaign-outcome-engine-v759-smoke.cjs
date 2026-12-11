@@ -384,11 +384,27 @@ async function enginePart(E) {
       assert.equal(r2.details.length, 0)
       assert.ok(r2.lines.includes(`⚠️ ${STOP_NOTE}`) && r2.lines.some(l => l.startsWith('⏸')), r2.lines.join('\n'))
       show(`${label}, lỗi 4 lần liền`, r2)
-      // 3. 112 sau khi đã có yêu cầu gửi (không phải bước tải lên): như trước.
+      // 3. 112 sau khi đã có yêu cầu gửi, chữ ngắn: Zalo đã trả lỗi nên người nhận chưa nhận gì; như lỗi tạm thời, câu "khi gửi tin" (anh chốt
+      //    11/12/2026 "Áp luật chữ ngắn"). Chữ dài: như trước.
       const sent = await make({ n: 5 })
-      const r3 = await run(sent, { media: () => SEND })
-      assert.deepEqual([r3.status, r3.note], ['tạm dừng', OLD_STOP_NOTE])
-      assert.deepEqual(r3.details.map(d => d.error_code), Array(4).fill('err_engine_zalo_112_message_too_long'))
+      let r3
+      for (let i = 0; i < 4; i++) {
+        r3 = await run(sent, { media: () => SEND })
+        if (i === 0) {
+          assert.deepEqual([r3.status, st(r3), r3.details.length], ['chờ xử lý', Array(5).fill('chờ xử lý'), 0], `${label} 3: ${r3.lines.join('\n')}`)
+          assert.ok(r3.lines.some(l => /^⚠️ Nhắn tin người lạ "0912000001": Zalo báo lỗi khi gửi tin; thử lại lúc .*\(Z112\)$/.test(l)), r3.lines.join('\n'))
+          assert.ok(Number(await val(`SELECT count(*) FROM public.auto_account_action_status WHERE account_id = $1 AND is_disable AND disabled_error_code = $2
+            AND date_enable BETWEEN now() + interval '4 minutes' AND now() + interval '6 minutes'`, [sent.account, CODE_SEND])) > 0, 'tạm ngưng tài khoản 5 phút')
+        }
+        if (i < 3) await unlock(sent)
+      }
+      assert.deepEqual([r3.status, r3.note, st(r3)], ['tạm dừng', STOP_NOTE_SEND, Array(5).fill('chờ xử lý')], `${label} 3: ${r3.lines.join('\n')}`)
+      assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`, [sent.campaign, CODE_SEND]), '4')
+      show(`${label}, đã gửi yêu cầu gửi tin, chữ ngắn`, r3)
+      const sentLong = await make({ n: 5, content: 'a'.repeat(1501) })
+      const r3l = await run(sentLong, { media: () => SEND })
+      assert.deepEqual([r3l.status, r3l.note], ['tạm dừng', OLD_STOP_NOTE], `${label} 3, chữ dài: ${r3l.lines.join('\n')}`)
+      assert.deepEqual(r3l.details.map(d => d.error_code), Array(4).fill('err_engine_zalo_112_message_too_long'))
       // 4. Bản app không gửi số đo hàng rào (Zalo trình duyệt, Desktop cũ), chữ ngắn: như lỗi lúc tải tệp lên (phần bổ sung).
       const nostats = await make({ n: 5 })
       let r4
@@ -398,7 +414,7 @@ async function enginePart(E) {
       }
       assert.deepEqual([r4.status, r4.note, st(r4), r4.details.length], ['tạm dừng', STOP_NOTE, Array(5).fill('chờ xử lý'), 0], `${label} 4: ${r4.lines.join('\n')}`)
       assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2`, [nostats.campaign, CODE]), '4')
-      // Mẫu chữ dài nhất trên 1.500 ký tự, chiến dịch AI viết lại, hoặc ảnh đã tới mà chữ bị 112: như trước.
+      // Mẫu chữ dài nhất trên 1.500 ký tự hoặc chiến dịch AI viết lại: như trước.
       for (const [name, opts] of [['chữ dài', { content: `${'Ngắn|'.repeat(3)}${'a'.repeat(1501)}` }],
         ['AI viết lại', { extra: { rewriteContentEachRun: true } }]]) {
         const c4 = await make({ n: 5, ...opts })
@@ -438,17 +454,38 @@ async function enginePart(E) {
       assert.deepEqual([rp.status, rp.note], ['tạm dừng', STOP_NOTE], `${label} 6: ${rp.lines.join('\n')}`)
       assert.equal(rp.calls.filter(x => x.startsWith('text:')).length, 1, 'mỗi lượt chỉ gửi chữ cho người nhận mới, không gửi lại chữ')
       show(`${label}, chữ đã tới rồi ảnh bị 112`, rp)
-      // 7. Giao một phần, ảnh đã tới rồi chữ bị 112: như cũ.
-      const part = await make({ n: 1 })
+      // 7. Giao một phần, ảnh đã tới rồi chữ ngắn bị 112: lỗi khi gửi tin; người nhận không gửi lại (đã nhận ảnh); 4 lần liền mới dừng (trước
+      //    đây dừng ngay với "Nội dung quá dài"). Chữ dài: như cũ, dừng ngay.
+      const partText = await make({ n: 5 })
+      let rq
+      for (let i = 0; i < 4; i++) {
+        rq = await run(partText, { text: () => true })
+        assert.deepEqual(rq.details.map(d => [d.status, d.error_code, d.log]).at(-1),
+          ['thất bại', CODE_SEND, `Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ${TITLE_SEND} (Z112)`], `${label} 7, lần ${i + 1}: ${rq.lines.join('\n')}`)
+        assert.equal(rq.inputs[i].status, 'hoàn thành', 'người nhận đã nhận ảnh: không gửi lại')
+        if (i < 3) { assert.equal(rq.status, 'chờ xử lý', `${label} 7, lần ${i + 1}: còn chạy`); await unlock(partText) }
+      }
+      assert.deepEqual([rq.status, rq.note], ['tạm dừng', STOP_NOTE_SEND], `${label} 7: ${rq.lines.join('\n')}`)
+      assert.equal(await val(`SELECT count(*) FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code = $2 AND delivery_state = 'partial'`,
+        [partText.campaign, CODE_SEND]), '4')
+      show(`${label}, ảnh đã tới rồi chữ ngắn bị 112`, rq)
+      // Nội dung định dạng kèm 1 ảnh gửi chữ trước: chữ (lời gọi đầu) bị 112 thì là lỗi khi gửi tin, không phải lúc tải ảnh.
+      const textFirst = await make({ n: 1, ...FORMATTED })
+      const rtf = await run(textFirst, { text: () => true })
+      assert.deepEqual([rtf.status, st(rtf), rtf.calls], ['chờ xử lý', ['chờ xử lý'], ['text:uid-0912000001']], `${label} 7, chữ trước: ${rtf.lines.join('\n')}`)
+      assert.equal(await val(`SELECT error_code FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code IS NOT NULL`, [textFirst.campaign]), CODE_SEND)
+      const part = await make({ n: 1, content: 'a'.repeat(1501) })
       const r5 = await run(part, { text: () => true })
-      assert.deepEqual(r5.details.map(d => d.error_code), ['err_engine_zalo_112_message_too_long'], `${label} giao một phần: ${r5.lines.join('\n')}`)
+      assert.deepEqual(r5.details.map(d => d.error_code), ['err_engine_zalo_112_message_too_long'], `${label} giao một phần, chữ dài: ${r5.lines.join('\n')}`)
       assert.equal(await val(`SELECT delivery_state FROM public.auto_engine_outcomes WHERE campaign_id = $1 AND error_code IS NOT NULL`, [part.campaign]), 'partial')
+      assert.equal(r5.status, 'tạm dừng', 'chữ dài: dừng ngay như cũ')
       show(`${label}, không có số đo, chữ ngắn`, r4)
     }
     await afterScenarios('sau V759')
-    pass(`sau V759: lỗi một lần thì data về hàng đợi, tạm ngưng tài khoản 5 phút ("${LOG.replace('{until}', '…')} (Z112)"), hết khoá gửi lại đủ, không trùng; 4 lần liền thì dừng với "${STOP_NOTE}", không ai bị đóng; 112 sau khi đã gửi giữ như cũ`)
-    pass(`sau V759, bản không gửi số đo: chữ ngắn thì như lỗi lúc tải tệp lên (4 lần liền dừng với câu mới, không ai bị đóng); mẫu chữ trên ${V759.SHORT_TEXT_MAX} ký tự, AI viết lại, ảnh đã tới mà chữ bị 112 thì như cũ`)
+    pass(`sau V759: lỗi một lần thì data về hàng đợi, tạm ngưng tài khoản 5 phút ("${LOG.replace('{until}', '…')} (Z112)"), hết khoá gửi lại đủ, không trùng; 4 lần liền thì dừng với "${STOP_NOTE}", không ai bị đóng`)
+    pass(`sau V759, bản không gửi số đo: chữ ngắn thì như lỗi lúc tải tệp lên (4 lần liền dừng với câu mới, không ai bị đóng); mẫu chữ trên ${V759.SHORT_TEXT_MAX} ký tự hoặc AI viết lại thì như cũ`)
     pass(`sau V759: tin chỉ có chữ, chữ ngắn thì "${TITLE_SEND}; thử lại lúc …", 4 lần liền dừng với "${STOP_NOTE_SEND}" (chữ dài như cũ); chữ đã tới rồi ảnh bị 112 thì người nhận không gửi lại, câu "Người nhận đã nhận chữ nhưng chưa nhận được ảnh. ${TITLE} (Z112)", 4 lần liền mới dừng`)
+    pass(`sau V759, luật chữ ngắn cho hai trường hợp còn lại: đã gửi yêu cầu gửi tin mà bị 112 thì "${TITLE_SEND}; thử lại lúc …", người nhận gửi lại; ảnh đã tới rồi chữ bị 112 thì "Người nhận đã nhận ảnh nhưng chưa nhận được chữ. ${TITLE_SEND} (Z112)", không gửi lại; cả hai 4 lần liền mới dừng với "${STOP_NOTE_SEND}"; chữ dài như cũ`)
 
     // ---- Gỡ -------------------------------------------------------------------------------------------------------------------------
     const cutRb = (from, to) => V759.rollback.slice(V759.rollback.indexOf(from), V759.rollback.indexOf(to))
