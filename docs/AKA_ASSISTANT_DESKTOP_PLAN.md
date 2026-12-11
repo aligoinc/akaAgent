@@ -1,0 +1,130 @@
+# Trợ lý aka trên app Desktop: phương án
+
+Ngày 11/12/2026. Trạng thái: phương án, chưa code, chưa đổi gì trên DB / API / app.
+
+Bản thiết kế (6 bảng): https://claude.ai/artifact/297cDAQZdgQybjWw6G8RaQ
+
+## 1. Anh đã chốt
+
+| # | Câu hỏi | Chốt |
+|---|---------|------|
+| 1 | Trợ lý nào | Trợ lý aka của khách, giống Web `/assistant` và tab aka của iOS (không phải aka Crm, không phải Hỏi đáp chiến dịch) |
+| 2 | Phạm vi | Đủ như Web: Trò chuyện, Hẹn lịch aka, dải "Cần bạn xử lý", ảnh / tệp đính kèm, gõ `/` gọi agent, hồ sơ doanh nghiệp, tùy chọn nhắc việc |
+| 3 | Nút Góp ý / Báo lỗi đang có | Gộp vào nút mới |
+| 4 | Cách làm khung | Viết riêng trong Desktop (không nhúng trang Web) |
+| 5 | Chi tiết khác | Theo đề xuất: số chưa đọc trên nút, bấm thông báo nổi mở khung; ở Trình duyệt / Chat / Tin nhắn Facebook nút thu thành tab mỏng mép phải |
+
+## 2. Trải nghiệm
+
+### 2.1 Nút nổi (bảng 2)
+
+- Một nút tròn 48px, góc dưới phải, cách mép 20px. Thay nút Góp ý 36px hiện tại (`CustomerFeedbackLauncher`).
+- Kéo được. Vị trí lưu ở `localStorage` theo máy. Thả gần mép thì hút về mép.
+- Trạng thái:
+  - Bình thường. Rê chuột hiện nhãn "Trợ lý aka · Ctrl+J".
+  - Số đỏ = thông báo chưa đọc + câu trả lời mới chưa xem. Tối đa "9+".
+  - Vòng quay khi aka đang làm việc. Xong việc thì vòng tắt, chấm xanh tới khi mở xem. Kèm một bong bóng nhỏ "Đã xong: …" 6 giây nếu khung đang đóng.
+  - Chuột phải (hoặc giữ lâu) mở menu: Mở Trợ lý aka, Góp ý dịch vụ, Báo lỗi – đề xuất tính năng, Đưa nút về góc phải. Bấm trái luôn mở Trợ lý.
+- Ở trang Trình duyệt, Chat, Tin nhắn Facebook: nút thu thành tab 26×64px ở mép phải, ngang 40% chiều cao, để không che nút gửi của web nhúng. Có chấm đỏ khi có tin chưa đọc. Tắt được trong Cài đặt trợ lý.
+- Tránh đè: khi thông báo nổi (`NotificationToast`) hoặc cửa sổ Quét data thu nhỏ đang hiện, nút tự nhích lên trên chúng.
+- Phím tắt Ctrl+J (Mac ⌘J) mở / đóng. Kiểm trùng phím tắt đang có trước khi chốt.
+
+### 2.2 Khung trò chuyện (bảng 1, 3, 4)
+
+- Kích thước 440×680, neo góc dưới phải, nằm trên nội dung trang (không đẩy bố cục). Màn hình thấp thì cao tối đa `100vh − 40px`.
+- Nút phóng to: khung thành cột cao hết cửa sổ ở bên phải, rộng 480px. Bấm lại để về khung nổi.
+- Đổi trang trong app: khung giữ nguyên, không mất bản nháp. Esc hoặc nút mũi tên xuống thì thu nhỏ, bản nháp và vị trí cuộn vẫn giữ.
+- Đầu khung: biểu tượng, "Trợ lý aka", hai tab Trò chuyện / Hẹn lịch, phóng to, menu ⋯ (Cài đặt trợ lý, Cuộc trò chuyện mới, Góp ý, Báo lỗi), thu nhỏ.
+- Thân khung, theo đúng loại mục của Web:
+  - Dải "Cần bạn xử lý · N" (proactive) ở trên cùng, mỗi dòng một nút hành động, thu gọn được.
+  - Lời chào + 4 câu gợi ý khi chưa có cuộc trò chuyện.
+  - Bong bóng của khách (màu chủ đạo, bên phải). Câu trả lời của aka (viền, bên trái) có nút hành động và nút "có ích / chưa đúng".
+  - Thẻ việc (work) có các bước ✓, bước đang chạy, nút Hủy.
+  - Mục thông báo (`kind: 'notice'`, V624) có nhãn THÔNG BÁO và nút của thông báo.
+  - Lỗi gửi có "Gửi lại".
+  - Nút tròn "Xuống tin mới nhất" khi đang cuộn lên trên.
+- Ô soạn:
+  - Enter gửi, Shift+Enter xuống dòng.
+  - Gõ `/` ở đầu ô: hiện danh sách agent, ↑↓ chọn, Enter gọi, Esc đóng.
+  - Khi đang trong phiên agent: thanh tím "Đang làm việc với … · bước x/y" và nút Kết thúc.
+  - Đính kèm: kẹp giấy, kéo thả vào khung, dán ảnh (Ctrl+V). Mỗi tệp một chip có tên, dung lượng, tiến độ tải, nút bỏ.
+
+### 2.3 Hẹn lịch aka (bảng 5)
+
+Danh sách lịch: tên, trạng thái, giờ chạy, lần tới, lần gần nhất (Xem). Nút Chạy ngay / Tạm dừng / Sửa, "Chạy lại lịch" cho lịch đã dừng, "+ Hẹn lịch mới". Hẹn bằng lời ở tab Trò chuyện vẫn đi qua bước xem trước như Web.
+
+### 2.4 Cài đặt trợ lý (bảng 6)
+
+Hồ sơ doanh nghiệp, công tắc nhắc việc A1–A6 (dùng cùng dữ liệu với Web / iOS), mục Nút nổi (tab mép phải, phím tắt). Góp ý / Báo lỗi nằm trong menu ⋯ và menu chuột phải của nút, mở đúng hộp thoại đang có.
+
+### 2.5 Nối với phần còn lại của app
+
+- Bấm thông báo nổi (`NotificationToast`) mở khung tại mục tương ứng thay vì chỉ mở trang Thông báo.
+- Đọc ở Trợ lý = đọc ở chuông (V624 đã làm ở DB). Số trên nút và số trên chuông là một.
+- Nút hành động trong câu trả lời / thông báo: Web dùng đường dẫn Web (`proactiveActionPath`). Desktop thêm một bảng đổi sang màn Desktop: mở chiến dịch, sửa chiến dịch, đăng nhập lại tài khoản (mở tab Trình duyệt), thêm data, mở Nhóm data, mở Thông báo, mở Nâng cấp (`useUpgradePortalStore`), trả lời khách (trang Chat). Hành động chưa có màn Desktop thì mở Web bằng trình duyệt ngoài.
+- Trùng tên: nút "Trợ lý aka" trong cột Hành động của bảng chiến dịch là Hỏi đáp chiến dịch. Đề xuất đổi tên nút đó thành "Hỏi đáp" (Desktop + Web cho thống nhất) hoặc cho nó mở Trợ lý aka kèm câu "Vì sao chiến dịch … không chạy?" điền sẵn. Cần anh chọn.
+
+## 3. Kỹ thuật
+
+### 3.1 API cho Desktop
+
+Hiện các route Trợ lý aka chỉ nhận phiên Web / iOS (`/api/aka-agent/control/v1`). Desktop đăng nhập bằng token Desktop (role `aka_agent_desktop`), không có phiên Web.
+
+Đề xuất thêm route `/api/aka-agent/desktop/v1/ai-assistant/*` ở akaAgentWebApp:
+
+- `registerAiAssistantControlRoutes` nhận `authenticate` qua `deps`, nên đăng ký thêm một lần với `authenticate` đọc token Desktop, giống `desktop-ai.routes.ts`:
+  - gọi `/auth/v1/user`, kiểm role `aka_agent_desktop` và `session_id`;
+  - gọi `aka_agent_desktop_ai_identity` lấy `staffId`, `organizationId`;
+  - dựng `ControlAuthContext` với `clientType: 'desktop'`, `session.id` = `session_id` của token, gói dịch vụ đọc như phiên Web.
+- Không dùng phiên Web native như trang Tự động hóa nhúng (`journeyWebService`) vì đăng nhập native từ chối tổ chức chỉ có gói Facebook (`capability_unavailable` khi `facebookOnlyLogin` tắt; 30/11: 129/158 tổ chức Facebook dùng Desktop).
+- Sửa chỗ đổi `clientType` → `p_client` ở 4 nơi (`aiAssistant.service.ts:129` và `:230`, `aiAssistant.agents.ts:191`, `aiAssistant.attachments.ts:156`) thành một hàm chung, thêm `'desktop'`. DB đã nhận `'desktop'` trong `p_client`.
+- Luồng trả lời trực tiếp (`stream`): Desktop gọi qua tiến trình chính rồi chuyển từng gói sang giao diện qua IPC. Nếu khó thì dùng `sync` hỏi lặp theo `aiAssistantPollDelayMs` (2s / 3s / 5s khi khung mở, 12s khi khung đóng mà còn việc).
+- Tải tệp: dùng vé tải thẳng (direct upload tickets) như Web; tiến trình chính đọc tệp và gửi.
+
+Cần kiểm khi code:
+
+- `p_session_id` có được để NULL / là id phiên của token Desktop không (bản đầu của hàm cho NULL mặc định; kiểm bản đang chạy bằng `pg_get_functiondef`).
+- Các bước dùng `clientType === 'native'` để đổi hành vi (agent trả lời nhanh, ảnh) thì Desktop đi nhánh nào (đề xuất: như Web).
+- Đường gửi đẩy APNs chỉ đi phiên iOS, không ảnh hưởng.
+
+Không cần migration DB nếu hai điểm trên đúng.
+
+### 3.2 Desktop
+
+- Hợp đồng: chép nguyên văn từ WebApp `packages/control-api/src/` sang `src/shared/`: `aiAssistant.ts` và các module Agents, AnswerActions, Attachments, BusinessProfile, Config, Form, Proactive, SalesMorning, Stream. Có smoke so md5 như `aiChat.ts`. Sửa ở WebApp trước rồi chép lại.
+- Tiến trình chính:
+  - `aiAssistantApi.ts` gọi API bằng token Desktop (cách của `aiChatImageApi.ts`, `campaignResultGroupsApi.ts`);
+  - một kênh IPC `ai-assistant:call` `{action, payload}` trả `{ok, data} | {ok: false, code, message}`;
+  - một kênh đẩy `ai-assistant:event` cho gói trả lời trực tiếp.
+  - API chưa có route (404) thì trả `ai_assistant_not_ready` và giao diện ẩn nút, Desktop vẫn chạy như cũ.
+- Giao diện:
+  - thư mục mới `components/AkaAssistant/`: `AkaAssistantLauncher`, `AkaAssistantPanel`, `AssistantChat`, `AssistantProactive`, `AssistantSchedules`, `AssistantSettings`, `AgentPicker`, `AttachmentChips`;
+  - một store `akaAssistantStore`;
+  - lấy cấu trúc và cách xử lý trạng thái từ Web, CSS viết lại theo biến màu Desktop (Desktop không có `--fs-*`, `--accent-*-text`; chữ cảnh báo dùng màu chữ thường).
+- `CustomerFeedbackLauncher`: bỏ nút, giữ hai hộp thoại, mở từ menu mới.
+- Lượng gọi API:
+  - Khung đóng, không có việc chạy: 0 lượt mới. Số trên nút lấy từ `notificationCenterStore` (đã đọc khi đăng nhập / focus / đổi trang, tối đa 1 lần / phút).
+  - Khung mở: `sync` theo `aiAssistantPollDelayMs`.
+  - Khung đóng mà còn việc chạy: 12s / lần tới khi việc xong.
+  - Cửa sổ thu nhỏ (`desktop-ui:attention`): dừng hỏi lặp.
+- Danh tính: Trợ lý biết khách qua phiên Desktop; đổi tài khoản / đăng xuất thì xoá store, đóng khung.
+
+### 3.3 Thứ tự đưa lên
+
+1. WebApp: route Desktop + hàm `client()` chung, kiểm (bài kiểm route với token Desktop giả, chạy lại bài kiểm Trợ lý aka đang có). Deploy API.
+2. Desktop: chép hợp đồng, tiến trình chính, giao diện. Build, phát hành.
+3. Desktop bản cũ không đổi gì (không gọi route mới). Web / iOS không đổi.
+4. Theo dõi tuần đầu: lượt gọi `sync` / `turn` theo `p_client = 'desktop'`, lỗi 4xx / 5xx của route mới.
+
+### 3.4 Kiểm thử
+
+- Smoke md5 hợp đồng.
+- Smoke tiến trình chính với API giả: đăng nhập, gửi câu, nhận trả lời, đính tệp, hết hạn token, API 404.
+- Smoke giao diện (Chromium + IPC giả): nút (kéo, số, vòng quay, tab mép phải, menu chuột phải), khung (mở / thu / phóng to, giữ bản nháp qua đổi trang, Esc), `/` agent, đính kèm, Hẹn lịch, Cài đặt, bấm thông báo nổi mở đúng mục, hai chủ đề sáng / tối.
+- Chạy thử trên app thật với tổ chức 1 trước khi phát hành.
+
+## 4. Cần anh chốt thêm
+
+1. Nút "Trợ lý aka" của cột Hành động (Hỏi đáp chiến dịch): đổi tên thành "Hỏi đáp", hay cho nó mở Trợ lý aka?
+2. Phím tắt Ctrl+J có được không?
+3. Có bật Trợ lý cho mọi khách ngay khi phát hành, hay dùng công tắc theo tổ chức như Web lúc đầu?
