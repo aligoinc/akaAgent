@@ -47,6 +47,9 @@ nhận gì (Zalo đã trả lỗi cho lệnh gửi; ảnh tới mà chữ lỗi 
   `private.aka_agent_engine_zalo_112_short_kind(content, extra_settings, images, có bản ghi media)` trả `media` / `text` khi không bật AI viết lại
   mỗi lượt và mẫu chữ dài nhất không quá 1.500 ký tự, NULL khi không. Mốc 1.500: đo 12/11/2026 chữ làm chú thích ảnh gửi được tới 2.157 ký tự, 112 do
   chữ dài ngắn nhất 2.341 ký tự, chữ gửi riêng 2.757 ký tự vẫn đi; hàm đo mẫu (biến như tên khách chưa điền) nên chừa khoảng cho phần điền thêm.
+  Tra lại 11/12 (nhật ký lỗi Zalo của Desktop / VPS từ 06/2026): 17 chiến dịch bị 112 ngay data đầu có chữ 2.341 – 3.591 ký tự (một chiến dịch
+  26.623), khách sửa ngắn lại là gửi được; chưa lần nào chữ dưới 2.341 ký tự bị chặn vì dài; vùng 2.300 – 2.900 lúc được lúc không. Anh chốt giữ
+  mốc 1.500.
   - Chưa có yêu cầu gửi tin nào và chắc chắn có tệp (`media`) → mã tải tệp.
   - Đã gửi yêu cầu gửi tin (`zaloRequestStarted = true`), chữ gửi trước tệp (`content_then_media`) mà chữ lỗi, tin chỉ có chữ, hoặc nội dung nâng
     cao có mục có tệp lẫn mục không (`text`) → mã thứ hai `err_engine_zalo_send_rejected` (Z112) "Zalo báo lỗi khi gửi tin", câu từng lần "Zalo báo
