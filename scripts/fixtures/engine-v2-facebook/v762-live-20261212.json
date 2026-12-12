@@ -1,0 +1,192 @@
+{
+ "readAt": "2026-12-12T02:20:00Z",
+ "note": "Đọc chỉ đọc production 12/12/2026 cho V762: block 2844 (mở ô đăng bài, bản V711), bộ cũ 27, danh mục bước, mã FB40 / FB57 và chính sách gộp ở đăng nhóm (nơi chạy desktop, ba pha), dòng facebook.error_signs.",
+ "block": {
+  "id": 2844,
+  "name": "[engine] fb_open_composer",
+  "md5": "046052b2cba1559bdd0020f52e306af4",
+  "code": "// Composer errors use the standard result contract; workflow gates publishing on opened.\nasync function waitForComposer(selector, stage) {\n  try { await page.waitForSelector(selector, { timeout: 15000 }); }\n  catch (cause) {\n    const raw = cause && cause.message ? String(cause.message) : String(cause);\n    const actionCode = input.composerActionCode;\n    if (signal.aborted || !raw.startsWith('waitForSelector timeout:') ||\n        !['fb_post_group', 'fb_post_my_profile'].includes(actionCode)) throw cause;\n    const actionResult = {\n      actionCode, statusCode: 'campaign_detail_error', errorCode: actionCode === 'fb_post_group'\n        ? 'err_fb_group_composer_editor_not_found' : 'err_fb_composer_editor_not_found',\n      inputDataId: vars.inputDataId ?? null,\n      operationState: 'not_committed', message: \"Không tìm thấy ô đăng bài\",\n      data: { error: raw, selector, stage, source: 'fb_open_composer' }\n    };\n    return { opened: false, actionResult };\n  }\n}\n// V711: đăng nhóm chỉ mở ô đăng bài khi trang đang mở là trang nhóm. Facebook có lúc chuyển sang trang khác (cảnh báo bảo mật\n// /hacked-protection/, trang chủ…); ô đăng bài ở trang đó đăng lên trang cá nhân. Chờ tối đa 10 giây cho trang nhóm, không phải thì không đăng.\nfunction isGroupPage(raw) {\n  try {\n    const url = new URL(String(raw || ''))\n    if (!/(^|\\.)facebook\\.com$/i.test(url.hostname)) return false\n    const m = url.pathname.match(/^\\/groups\\/([^/]+)/)\n    return !!m && !['feed', 'discover', 'joins', 'search', 'create', 'notifications', 'your_groups', 'requests'].includes(m[1].toLowerCase())\n  } catch { return false }\n}\nif (input.composerActionCode === 'fb_post_group') {\n  let here = page.getURL()\n  for (let i = 0; i < 20 && !isGroupPage(here); i++) {\n    await helpers.sleep(500, signal)\n    here = page.getURL()\n  }\n  if (!isGroupPage(here)) {\n    let currentPath = ''\n    try { currentPath = new URL(String(here || '')).pathname } catch {}\n    return { opened: false, actionResult: {\n      actionCode: 'fb_post_group', statusCode: 'campaign_detail_error', errorCode: 'err_fb_group_page_not_opened',\n      inputDataId: vars.inputDataId ?? null, operationState: 'not_committed', message: 'Không mở được trang nhóm, chưa đăng bài',\n      data: { currentPath, stage: 'group_page_check', source: 'fb_open_composer' }\n    } }\n  }\n}\nconst btn = await helpers.element('fb_composer_button')\r\nconst buttonFailure = await waitForComposer(btn, 'composer_button')\nif (buttonFailure) return buttonFailure\r\nawait helpers.sleep(500, signal)\r\nawait page.click(btn)\r\n// Chờ form đăng bài (//form[@method='POST']) — giống pattern cũ sleep 5s\r\nawait helpers.sleep(5000, signal)\r\nconst dialog = await helpers.element('fb_composer_dialog')\r\nconst dialogFailure = await waitForComposer(dialog, 'composer_dialog')\nif (dialogFailure) return dialogFailure\r\nreturn { opened: true }"
+ },
+ "sourceBlock": {
+  "id": 27,
+  "md5": "62b842acb7b45fdf4aad976775db3c56",
+  "name": "fb_open_composer"
+ },
+ "copy": {
+  "copied_at": "2026-11-17T09:32:47.201372+00:00",
+  "engine_block_id": 2844,
+  "engine_md5_at_copy": "62b842acb7b45fdf4aad976775db3c56",
+  "source_block_id": 27,
+  "source_md5_at_copy": "62b842acb7b45fdf4aad976775db3c56"
+ },
+ "step": {
+  "id": 1,
+  "block_id": 2844,
+  "step_kind": "result",
+  "action_code": null,
+  "commit_level": 1,
+  "send_ops": [],
+  "result_mode": "action_result",
+  "reviewed_code_md5": "046052b2cba1559bdd0020f52e306af4",
+  "note": "V560: Mở hộp đăng bài: block trả FB35 / FB40 khi không mở được (not_committed)."
+ },
+ "stepCount": 1,
+ "nodes": [
+  {
+   "wf": 321,
+   "node": "open_composer",
+   "cfg": {
+    "composerActionCode": "fb_post_group"
+   }
+  },
+  {
+   "wf": 328,
+   "node": "open_composer",
+   "cfg": {
+    "composerActionCode": "fb_post_my_profile"
+   }
+  }
+ ],
+ "fb40": {
+  "error_code": "err_fb_group_composer_editor_not_found",
+  "public_code": "FB40",
+  "error_class": "target_permanent",
+  "customer_title": "Không thấy ô đăng bài trong nhóm",
+  "customer_help": null,
+  "is_active": true,
+  "is_delete": false
+ },
+ "fb57": {
+  "error_code": "err_fb_group_page_not_opened",
+  "public_code": "FB57",
+  "error_class": "transient",
+  "customer_title": "Không mở được trang nhóm, chưa đăng bài",
+  "customer_help": "Mở tab trình duyệt của tài khoản để kiểm tra.",
+  "is_active": true,
+  "is_delete": false
+ },
+ "resolvedFb40": {
+  "after_send": {
+   "account_effect": "none",
+   "campaign_effect": "none",
+   "campaign_note_template": "Không thấy ô đăng bài trong nhóm",
+   "detail_mode": "write",
+   "detail_status_id": 51,
+   "error_class": "target_permanent",
+   "lock_action_codes": [],
+   "lock_mode": "fixed_minutes",
+   "log_template": "Không thấy ô đăng bài trong nhóm",
+   "login_effect": "none",
+   "pace_mode": "full",
+   "quota_effect": "no_count",
+   "remaining_steps": "continue",
+   "run_effect": "continue",
+   "target_effect": "complete",
+   "target_streak_effect": "ignore"
+  },
+  "before_send": {
+   "account_effect": "none",
+   "campaign_effect": "none",
+   "campaign_note_template": "Không thấy ô đăng bài trong nhóm",
+   "detail_mode": "write",
+   "detail_status_id": 51,
+   "error_class": "target_permanent",
+   "lock_action_codes": [],
+   "lock_mode": "fixed_minutes",
+   "log_template": "Không thấy ô đăng bài trong nhóm",
+   "login_effect": "none",
+   "pace_mode": "full",
+   "quota_effect": "no_count",
+   "remaining_steps": "continue",
+   "run_effect": "continue",
+   "target_effect": "complete",
+   "target_streak_effect": "ignore"
+  },
+  "in_flight": {
+   "account_effect": "none",
+   "campaign_effect": "none",
+   "campaign_note_template": "Không thấy ô đăng bài trong nhóm",
+   "detail_mode": "write",
+   "detail_status_id": 51,
+   "error_class": "target_permanent",
+   "lock_action_codes": [],
+   "lock_mode": "fixed_minutes",
+   "log_template": "Không thấy ô đăng bài trong nhóm",
+   "login_effect": "none",
+   "pace_mode": "full",
+   "quota_effect": "no_count",
+   "remaining_steps": "continue",
+   "run_effect": "continue",
+   "target_effect": "complete",
+   "target_streak_effect": "ignore"
+  }
+ },
+ "resolvedFb57": {
+  "after_send": {
+   "account_effect": "none",
+   "campaign_effect": "none",
+   "detail_mode": "write",
+   "detail_status_id": 21,
+   "error_class": "transient",
+   "lock_action_codes": [],
+   "lock_mode": "fixed_minutes",
+   "log_template": "{message}",
+   "login_effect": "none",
+   "pace_mode": "full",
+   "quota_effect": "no_count",
+   "remaining_steps": "skip",
+   "run_effect": "continue",
+   "target_effect": "requeue",
+   "target_streak_effect": "increment"
+  },
+  "before_send": {
+   "account_effect": "none",
+   "campaign_effect": "none",
+   "detail_mode": "write",
+   "detail_status_id": 21,
+   "error_class": "transient",
+   "lock_action_codes": [],
+   "lock_mode": "fixed_minutes",
+   "log_template": "{message}",
+   "login_effect": "none",
+   "pace_mode": "full",
+   "quota_effect": "no_count",
+   "remaining_steps": "skip",
+   "run_effect": "continue",
+   "target_effect": "requeue",
+   "target_streak_effect": "increment"
+  },
+  "in_flight": {
+   "account_effect": "none",
+   "campaign_effect": "none",
+   "detail_mode": "write",
+   "detail_status_id": 21,
+   "error_class": "transient",
+   "lock_action_codes": [],
+   "lock_mode": "fixed_minutes",
+   "log_template": "{message}",
+   "login_effect": "none",
+   "pace_mode": "full",
+   "quota_effect": "no_count",
+   "remaining_steps": "skip",
+   "run_effect": "continue",
+   "target_effect": "requeue",
+   "target_streak_effect": "increment"
+  }
+ },
+ "signs": {
+  "value": "[{\"code\":\"err_fb_page_inbox_customer_not_found\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Không tìm thấy khách hàng trong inbox page\"]},{\"code\":\"err_fb_page_inbox_wrong_conversation\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Không tìm thấy đúng khách hàng trong inbox page\"]},{\"code\":\"err_fb_upload_form_changed\",\"source\":\"message\",\"actions\":[],\"phases\":[\"before_send\"],\"replaces\":[],\"texts\":[\"Cần đúng 1 input file trong form đăng bài, tìm thấy 0\",\"Input trong form không nhận ảnh/video\"]},{\"code\":\"err_fb_group_cannot_post_unavailable\",\"source\":\"page\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[\"err_fb_group_composer_editor_not_found\"],\"texts\":[\"Bạn hiện không xem được nội dung này\",\"This content isn't available right now\"]},{\"code\":\"err_fb_group_cannot_post_not_member\",\"source\":\"page\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[\"err_fb_group_composer_editor_not_found\"],\"texts\":[\"Tham gia nhóm\",\"Join group\"]},{\"code\":\"err_fb_comment_box_not_found\",\"source\":\"message\",\"actions\":[\"fb_comment\"],\"phases\":[],\"replaces\":[],\"texts\":[\"waitForSelector timeout\"]},{\"code\":\"err_fb_page_inbox_identity_required\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[\"err_undefined\"],\"texts\":[\"Facebook yêu cầu xác nhận danh tính trước khi Page gửi tin\"]},{\"code\":\"err_fb_page_inbox_cannot_reply_blocked_by_user\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[\"err_undefined\"],\"texts\":[\"Page không gửi được tin cho người này nữa\"]},{\"code\":\"err_fb_page_inbox_message_box_not_found\",\"source\":\"message\",\"actions\":[\"fb_message_page_inbox_customer\"],\"phases\":[],\"replaces\":[\"err_undefined\"],\"texts\":[\"Không tìm thấy ô để nhập tin nhắn\"]},{\"code\":\"err_fb_group_post_request_failed\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook báo gặp sự cố khi đăng bài\"]},{\"code\":\"err_fb_group_post_upload_failed\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook không tải được ảnh hoặc video lên\"]},{\"code\":\"err_fb_account_access_limited\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook đang giới hạn quyền truy cập của tài khoản\"]},{\"code\":\"err_fb_messenger_recipient_cannot_access_chat\",\"source\":\"message\",\"actions\":[\"fb_message_friend\",\"fb_message_stranger\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Người này chưa đăng nhập Messenger nên chưa nhận được tin\"]},{\"code\":\"err_fb_messenger_unavailable_target_not_messageable\",\"source\":\"message\",\"actions\":[\"fb_message_friend\",\"fb_message_stranger\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook chỉ cho nhắn tin khi đã kết bạn với người này\"]},{\"code\":\"err_fb_ai_filter_unavailable\",\"source\":\"message\",\"actions\":[],\"phases\":[],\"replaces\":[],\"texts\":[\"AI lọc bài tạm thời không dùng được\"]},{\"code\":\"err_fb_group_member_post_limited\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Quản trị viên nhóm đang hạn chế tài khoản đăng bài vào nhóm này\"]},{\"code\":\"err_fb_messenger_old_chat_not_opened\",\"source\":\"message\",\"actions\":[\"fb_message_friend\",\"fb_message_stranger\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Không mở được đoạn chat cũ để gửi tin cho người này\"]},{\"code\":\"err_fb_group_post_upload_failed_while_posting\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook không tải được ảnh lên khi đang đăng, bài có thể đã lên nhóm\"]},{\"code\":\"err_fb_post_not_confirmed\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Chưa xác nhận được bài đã đăng\"]},{\"code\":\"err_fb_feature_blocked\",\"source\":\"message\",\"actions\":[\"fb_post_group\"],\"phases\":[],\"replaces\":[],\"texts\":[\"Facebook đang tạm chặn tính năng này của tài khoản\"]}]",
+  "md5": "232a73c1ec0ae61329c945fe7f297ba0"
+ },
+ "maxFb": 58,
+ "status21": "thất bại",
+ "waitNote": {
+  "def": "CREATE OR REPLACE FUNCTION public.aka_agent_engine_wait_note(p_error_code text, p_until timestamp with time zone)\n RETURNS text\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\n  SELECT '⏳ ' || coalesce(e.customer_title, e.error_name, 'Tạm chờ') ||\n    CASE WHEN p_until IS NULL THEN ''\n         -- Chờ tới 00:00 (hạn mức ngày): chiến dịch chạy lại theo giờ đã cài, nên chỉ ghi ngày (anh chốt 18/11/2026).\n         WHEN to_char(p_until AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI') = '00:00'\n           THEN ', chạy tiếp vào ngày ' || to_char(p_until AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM')\n         ELSE ', chạy tiếp lúc ' || public.aka_agent_engine_format_vn(p_until) END ||\n    CASE WHEN e.public_code IS NOT NULL THEN ' (' || e.public_code || ')' ELSE '' END\n  FROM (SELECT 1) one LEFT JOIN public.auto_error e ON e.error_code = p_error_code\n$function$\n",
+  "md5": "17e1824c9f1bdf6adddb432e0a60d484",
+  "owner": "postgres",
+  "secdef": false,
+  "volatility": "s",
+  "config": "search_path=\"\"",
+  "acl": "{postgres=X/postgres,service_role=X/postgres}"
+ }
+}

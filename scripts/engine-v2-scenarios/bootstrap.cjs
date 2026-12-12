@@ -223,6 +223,20 @@ async function bootstrap(db, notes) {
     await db.query(report)
     notes.push('V764 (Zalo từ chối lời mời kết bạn 4 data liền → tạm dừng): đã apply')
   }
+  // V762 (Facebook: khung viết bài không mở 4 nhóm liền → tài khoản nghỉ đăng nhóm 3 giờ): SCENARIO_V762=1 vá report_v1 và câu chờ dùng chung với Zalo,
+  // để kiểm Zalo chạy y như trước (chính sách mới chỉ có ở mã Facebook).
+  if (process.env.SCENARIO_V762 === '1') {
+    const V762 = require('../build-v762-sql.cjs')
+    for (const f of [V762.REPORT, V762.WAIT]) {
+      let def = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [f.sig])).rows[0].d
+      for (const [label, from, to] of f.pairs) {
+        if (def.split(from).length !== 2) throw new Error(`V762: không thấy đúng một đoạn "${label}" trong ${f.sig}`)
+        def = def.replace(from, () => to)
+      }
+      await db.query(def)
+    }
+    notes.push('V762 (nghỉ khi đủ ngưỡng, câu nghỉ FB59): đã vá report_v1 và wait_note')
+  }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.
   if (process.env.SCENARIO_V722 === '1') {
