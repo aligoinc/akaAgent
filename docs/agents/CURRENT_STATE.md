@@ -9,7 +9,7 @@ Hộp thư Page, khối 2885 (`[engine] fb_send_page_inbox_message`) và bước
 - [V776](../ENGINE_V2_FACEBOOK_PAGE_INBOX_FB24_TEXT_V776.md) 23:14:55: FB24 ghi "Thất bại" với câu mới; mã FB61 khi Page có nhiều cuộc trò chuyện cùng tên.
 - V777 23:29:17: FB23, FB24, FB61 luôn có ảnh cho khách (nút "Xem" ở Lịch sử chạy).
 
-Desktop (chưa build): tiêu đề khung xem ảnh FB23 / FB24 / FB61 lấy câu đã duyệt của mã kèm mã, như dòng kết quả.
+Desktop (đã merge `dev_3` qua #993, chưa build): tiêu đề khung xem ảnh FB23 / FB24 / FB61 lấy câu đã duyệt của mã kèm mã, như dòng kết quả.
 
 [Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) **đã gỡ khỏi akachat lúc 14:27:38 VN ngày 12/12/2026, không áp dụng lại**. [Biên nhận gỡ](../../migrations/snapshots/engine-facebook-v768/rollback-receipt.json): áp dụng từ 13:15:29, đóng nhầm 404 khách của 11 chiến dịch, đã trả về "chờ xử lý" lúc 14:33:38. Khối 2885 và bước 20 đã về V767.
 
