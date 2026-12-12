@@ -157,7 +157,7 @@ import { PARALLEL_RUN_MAIN_LANE, campaignRunLane } from '../../../packages/campa
 import { zaloClaimActionCodes } from '../../../packages/campaign-engine/src/zalo/registry'
 import { campaignParallelWaitReasonText } from '../../shared/campaignParallelRun'
 import { getAccountActionName } from '../../shared/campaignActionDescriptors'
-import { INBOX_WRONG_CONVERSATION, pageInboxVerificationMessage } from '../../shared/pageInboxResult'
+import { INBOX_SEARCH_MISS, INBOX_WRONG_CONVERSATION, PAGE_INBOX_ACTION_CODE, pageInboxVerificationMessage } from '../../shared/pageInboxResult'
 import { readCampaignParallelWait } from '../data/repositories/campaignPendingReasonRepository'
 import {
   CampaignMediaResolveError, campaignMediaErrorCode, cleanupCampaignMediaTempFiles, downloadCampaignMediaUrl, getCampaignMediaName,
@@ -535,7 +535,7 @@ interface FacebookEngineStepInfo {
   failure: (ReturnType<PageTrace['failureSignal']> & { threw: boolean; error: string | null }) | null
   sendAttempted: boolean | null
   pageState: Signal | null
-  /** Ảnh lỗi chụp sau block lỗi (lưu trên máy, mục 12). */
+  /** Ảnh lỗi lưu trên máy. FB23 chụp trước khi khối xóa ô tìm. */
   screenshotId?: string | null
   /** Chữ trên trang đọc ngay sau block lỗi / trả mã lỗi, khi có dấu hiệu `page` cho thao tác (errorSigns.ts). */
   pageTexts?: string[] | null
@@ -7127,8 +7127,30 @@ export class CampaignScheduler {
         return { key, phase: legacyStatus === 'lỗi' ? 'before_send' : 'after_send' }
       }
 
+      const captureEvidence = async (entry: FacebookEngineStepInfo, stepKey: string, blockName: string,
+        code: string | null, message: string | null): Promise<void> => {
+        if (entry.screenshotId || !page?.isConnected() || typeof page.captureJpeg !== 'function' ||
+          !screenshotAllowed(api.targetRunId, campaign.id, code)) return
+        const capture = Promise.resolve().then(() => page?.captureJpeg?.(70, 1280))
+        const jpeg = await Promise.race([capture, new Promise<null>(resolve => setTimeout(() => resolve(null), 5_000))]).catch(() => null)
+        const dom = page.isConnected() ? await readFacebookPageDom(page) : null
+        const domGzip = dom ? await gzipErrorDom(dom) : null
+        if (jpeg || domGzip) {
+          entry.screenshotId = saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id,
+            accountId: account.id, inputDataId: detail?.id ?? null, targetRunId: api.targetRunId, stepKey,
+            blockName, url: safePageUrl(page), code, message })
+        }
+      }
+
       const runtimeHelpers: BlockRuntimeHelpers = {
         ...this.createBlockRuntimeHelpers(account, campaign, detail, tracedPage, mediaTempPaths),
+        captureInboxSearchMiss: async ({ stepKey, blockName }) => {
+          if (!stepKey || blockName !== 'fb_send_page_inbox_message' || campaign.actionId !== PAGE_INBOX_MESSAGE_ACTION_ID ||
+            abort.signal.aborted || api.shouldStop()) return
+          const entry = stepsInfo.get(stepKey)
+          if (entry?.step.actionCode !== PAGE_INBOX_ACTION_CODE) return
+          await captureEvidence(entry, stepKey, blockName, INBOX_SEARCH_MISS, 'Không tìm thấy tên khách trong hộp thư Page')
+        },
         commitPoint: async (options, metadata) => {
           const stepKey = metadata.stepKey ?? metadata.nodeId ?? 'commit'
           const key = options.key ? `${stepKey}:${options.key}` : stepKey
@@ -7207,18 +7229,8 @@ export class CampaignScheduler {
           // Ảnh lỗi (mục 12.2) và DOM cả trang lúc đó (anh chốt 20/11/2026: khi tìm nguyên nhân thì lấy cả hai): chỉ khi lấy được, trong
           // trần mỗi data / mã lỗi, cùng một mã; ảnh chờ tối đa 5 giây, DOM tối đa 2 giây.
           const code = wrongConversation ? INBOX_WRONG_CONVERSATION : entry.pageState?.code ?? entry.failure?.code ?? null
-          if (page?.isConnected() && typeof page.captureJpeg === 'function' && screenshotAllowed(api.targetRunId, campaign.id, code)) {
-            const capture = Promise.resolve().then(() => page?.captureJpeg?.(70, 1280))
-            const jpeg = await Promise.race([capture, new Promise<null>(resolve => setTimeout(() => resolve(null), 5_000))]).catch(() => null)
-            const dom = page.isConnected() ? await readFacebookPageDom(page) : null
-            const domGzip = dom ? await gzipErrorDom(dom) : null
-            if (jpeg || domGzip) {
-              entry.screenshotId = saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id,
-                accountId: account.id, inputDataId: detail?.id ?? null, targetRunId: api.targetRunId, stepKey: info.stepKey,
-                blockName: info.blockName, url: safePageUrl(page), code,
-                message: wrongConversation ? 'Chưa xác minh được người nhận trên Page' : entry.failure?.message ?? null })
-            }
-          }
+          await captureEvidence(entry, info.stepKey, info.blockName, code,
+            wrongConversation ? 'Chưa xác minh được người nhận trên Page' : entry.failure?.message ?? null)
         }
         // Dấu hiệu có mặt (anh chốt 17/11): block lỗi hoặc trả mã lỗi (vd FB40 không thấy ô đăng bài) thì đọc chữ trên trang ngay lúc đó,
         // chỉ khi có dấu hiệu `page` cho thao tác; đọc lỗi thì như không có chữ.
@@ -14913,6 +14925,7 @@ export class CampaignScheduler {
         error: errMsg,
         ...(reason ? { reason } : {}),
         ...(isPageInboxMessage && out.headerCheck ? { headerCheck: out.headerCheck } : {}),
+        ...(isPageInboxTargetNotFound && reason === 'not_found' && out.searchCheck?.state ? { searchCheck: out.searchCheck } : {}),
         ...(isPageInboxTargetNotFound && out.customerName ? { customerName: out.customerName } : {}),
         ...(isPageInboxTargetNotFound && out.customerPsid ? { customerPsid: out.customerPsid } : {}),
         ...(isPageInboxTargetNotFound && out.openedName ? { openedName: out.openedName } : {})

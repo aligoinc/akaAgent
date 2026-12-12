@@ -209,6 +209,12 @@ async function main() {
     await tab('Kết quả chạy').click()
     const expected = [
       ['Không tìm thấy', 'Không tìm thấy tên khách trong hộp thư Page (FB23)'],
+      ['Không tìm thấy', 'Không tìm thấy khách trong hộp thư Page (FB23)'],
+      ['Tải chậm', 'Facebook tải kết quả quá chậm (FB23)'],
+      ['Không khớp tên', 'Không có kết quả khớp tên khách (FB23)'],
+      ['Chưa đọc được', 'Chưa đọc được kết quả tìm kiếm (FB23)'],
+      ['Trùng tên', 'Có nhiều khách trùng tên trong hộp thư Page (FB23)'],
+      ['Chưa xác minh', 'Tên hiển thị quá chung để xác minh khách (FB23)'],
       ['Chưa xác minh', 'Tiêu đề hội thoại chưa hiện tên khách (FB24)'],
       ['Chưa xác minh', 'Tên hội thoại không khớp với tên khách (FB24)'],
       ['Lỗi xác minh', 'Hội thoại chưa tải xong sau 15 giây (SYS99)'],
@@ -221,12 +227,12 @@ async function main() {
       await row.getByText(status, { exact: true }).waitFor()
       assert.ok(!/Không tồn tại/i.test(await row.innerText()))
     }
-    await shot('desktop-inbox-result-v767.png')
+    await shot('desktop-inbox-result-v768.png')
     await page.getByRole('button', { name: /Xuất Excel/ }).click()
     await page.waitForFunction(() => window.resultSmoke.state.exports.some(x => x.fileName.startsWith('campaign-history-104-')))
     const rows = await page.evaluate(() => window.resultSmoke.state.exports.at(-1).sheets[0].rows)
     assert.deepEqual(rows.map(row => [row['Trạng thái'], row['Chi tiết']]), expected)
-    ok('V767: bảng kết quả và Excel hiển thị cùng nguyên nhân cho FB23, FB24 và lỗi tải hội thoại')
+    ok('V768: bảng kết quả và Excel hiển thị cùng nguyên nhân cho FB23, FB24 và lỗi tải hội thoại')
 
     const errors = await page.evaluate(() => window.resultSmoke.state.errors)
     assert.deepEqual(errors, [])

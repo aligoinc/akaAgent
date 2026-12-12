@@ -5,7 +5,9 @@ const { startCluster } = require('../fixtures/campaign-outcome-engine/pg-fixture
 const { pageHtml, ELEMENTS } = require('./v709-smoke.cjs')
 const V730 = require('../../migrations/snapshots/fb-page-inbox-conversation-xpath-v730/apply-receipt.json')
 const elements = new Map(ELEMENTS).set('FbPageInboxConversationResult', V730.postflight_live.element.xpath)
-const V = require('../build-v767-sql.cjs')
+const V767 = require('../build-v767-sql.cjs')
+const search = process.argv.includes('--v768')
+const V = search ? require('../build-v768-sql.cjs') : V767
 const { LIVE } = require('../build-v591-sql.cjs')
 
 async function sqlPart() {
@@ -23,7 +25,8 @@ async function sqlPart() {
       INSERT INTO auto_engine_block_copies VALUES (2885, 2679);
       INSERT INTO auto_engine_block_steps VALUES (20,2885,'fb_message_page_inbox_customer',1,'${V.BLOCK.oldMd5}')`)
     await db.query("INSERT INTO auto_blocks VALUES (2679,'fb_send_page_inbox_message',$1),(2885,$2,$3)", [LIVE.block.code, V.BLOCK.name, V.OLD_CODE])
-    const messages = [...V.messages, ['err_undefined', 'Có lỗi xảy ra', 'Có lỗi xảy ra']]
+    const messages = [...V767.messages.map(([code, old, current]) => [code, search ? current : old, current]),
+      ['err_undefined', 'Có lỗi xảy ra', 'Có lỗi xảy ra']]
     for (const [code, title] of messages) {
       await db.query('INSERT INTO auto_error VALUES ($1,$2)', [code, title])
       await db.query("INSERT INTO auto_outcome_policies VALUES ($1,'v559_fb_draft',$2,$2)", [code, title])
@@ -43,12 +46,14 @@ async function sqlPart() {
     await verify(false)
     await refused(V.rollback, /block hoặc bước/)
     for (const [update, pattern] of [
-      ["INSERT INTO supabase_migrations.schema_migrations VALUES ('migration_v767_other')", /trong sổ/],
+      [`INSERT INTO supabase_migrations.schema_migrations VALUES ('migration_v${search ? 768 : 767}_other')`, /trong sổ/],
       ["UPDATE auto_blocks SET code='x' WHERE id=2885", /block hoặc bước/],
       ["UPDATE auto_blocks SET code='x' WHERE id=2679", /block hoặc bước/],
       ['UPDATE auto_engine_block_steps SET commit_level=2', /block hoặc bước/],
-      ["UPDATE auto_outcome_policies SET log_template='x' WHERE error_code='err_fb_page_inbox_wrong_conversation'", /chính sách/],
-      ["UPDATE auto_error SET customer_title='x' WHERE error_code='err_fb_page_inbox_wrong_conversation'", /mã lỗi/]
+      ...(search ? [["UPDATE auto_engine_block_steps SET reviewed_code_md5='x'", /block hoặc bước/]] : [
+        ["UPDATE auto_outcome_policies SET log_template='x' WHERE error_code='err_fb_page_inbox_wrong_conversation'", /chính sách/],
+        ["UPDATE auto_error SET customer_title='x' WHERE error_code='err_fb_page_inbox_wrong_conversation'", /mã lỗi/]
+      ])
     ]) {
       await refused(V.migration.replace('BEGIN;', `BEGIN; ${update};`), pattern)
       await verify(false)
@@ -59,7 +64,7 @@ async function sqlPart() {
     await verify(true)
     await refused(V.migration, /block hoặc bước/)
     await refused(V.rollback.replace('BEGIN;', "BEGIN; UPDATE auto_blocks SET code='x' WHERE id=2885;"), /block hoặc bước/)
-    await refused(V.rollback.replace('BEGIN;', "BEGIN; UPDATE auto_outcome_policies SET log_template='x';"), /chính sách/)
+    if (!search) await refused(V.rollback.replace('BEGIN;', "BEGIN; UPDATE auto_outcome_policies SET log_template='x';"), /chính sách/)
     await verify(true)
     await db.query('INSERT INTO supabase_migrations.schema_migrations VALUES ($1)', [V.NAME])
     await db.query(V.rollback)
@@ -128,10 +133,11 @@ async function run(pw, scenario) {
   try { result = await block(page, helpers, vars, {}, ctrl.signal, { now: () => now }) } catch (e) { error = e.message }
   const dom = await pw.evaluate(() => ({ sent: window.__sent, typed: window.__typed, opens: window.opens,
     selections: window.selections, search: document.getElementById('search').value }))
-  assert.equal(dom.selections, scenario.notFound ? 0 : 1)
+  const noSelection = scenario.notFound || (search && customer === 'Messenger User')
+  assert.equal(dom.selections, noSelection ? 0 : 1, JSON.stringify({ scenario, result, error, dom }))
   const check = vars.pageInboxHeaderCheck
   const count = scenario.successAt ? 1 : 0
-  assert.deepEqual([prepared, dom.typed.length, dom.sent.length, dom.opens, dom.search], [count, count, count, scenario.notFound ? 0 : 1, ''],
+  assert.deepEqual([prepared, dom.typed.length, dom.sent.length, dom.opens, dom.search], [count, count, count, noSelection ? 0 : 1, ''],
     JSON.stringify({ scenario, result, error, dom, times }))
   if (count) {
     assert.ok(result.ok)
@@ -141,10 +147,10 @@ async function run(pw, scenario) {
   } else if (scenario.error) assert.match(error || '', scenario.error)
   else {
     assert.equal(error, undefined)
-    assert.equal(result.reason, scenario.notFound ? 'not_found' : 'wrong_conversation')
+    assert.equal(result.reason, noSelection ? 'not_found' : 'wrong_conversation')
     assert.equal(result.ok, undefined)
   }
-  if (scenario.notFound) assert.equal(check, undefined)
+  if (noSelection) assert.equal(check, undefined)
   else {
     assert.deepEqual(Object.keys(check).sort(), ['elapsedMs', 'loading', 'reads', 'recovered', 'state'])
     assert.ok(!JSON.stringify(check).includes(customer))

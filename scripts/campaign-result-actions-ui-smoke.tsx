@@ -26,10 +26,14 @@ const campaigns = [
   { ...base, id: 103, name: 'Chiến dịch chờ cập nhật DB', actionId: 'zalo_message_phone', accountId: 41, accountName: 'Zalo CSKH',
     status: 'tạm dừng', inputDataTotalCount: 0, inputDataCompletedCount: 0, extraSettings: {} },
   { ...base, id: 104, name: 'Hộp thư Page thử', actionId: 'facebook_page_to_message', accountId: 42, accountName: 'Page thử',
-    status: 'tạm dừng', inputDataTotalCount: 7, inputDataCompletedCount: 7, extraSettings: {} }
+    status: 'tạm dừng', inputDataTotalCount: 13, inputDataCompletedCount: 13, extraSettings: {} }
 ]
 const inboxDetails = [
   { errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Không tồn tại (FB23)' },
+  ...['empty', 'loading', 'different', 'unreadable', 'ambiguous', 'generic'].map(state => ({
+    errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Không tìm thấy tên khách trong hộp thư Page (FB23)',
+    data: { reason: 'not_found', searchCheck: { state } }
+  })),
   { errorCode: 'err_fb_page_inbox_wrong_conversation', log: 'Không tìm đúng cuộc trò chuyện với khách này trên Page (FB24)', data: { reason: 'wrong_conversation', openedName: 'Messenger User' } },
   { errorCode: 'err_fb_page_inbox_wrong_conversation', log: 'Chưa xác minh được người nhận trên Page (FB24)', data: { reason: 'wrong_conversation', headerCheck: { state: 'different', loading: false } } },
   { errorCode: 'err_undefined', log: 'Có lỗi xảy ra (SYS99)', data: { error: 'Hội thoại chưa tải xong sau 15 giây' } },
@@ -37,7 +41,8 @@ const inboxDetails = [
   { errorCode: 'err_undefined', log: 'Có lỗi xảy ra (SYS99)', data: { error: 'Hội thoại đang tải lại trước khi gửi' } },
   { errorCode: 'err_undefined', log: 'Có lỗi xảy ra (SYS99)', data: { error: 'Hội thoại đang hiển thị nhiều tên' } }
 ].map((row, i) => ({ ...row, id: i + 1, campaignId: 104, createdAt: now, actionCode: 'fb_message_page_inbox_customer',
-  actionName: 'Nhắn tin khách inbox page', status: i >= 3 ? 'lỗi' : 'không tồn tại', statusPresentation: { name: i >= 3 ? 'Lỗi' : 'Không tồn tại' },
+  actionName: 'Nhắn tin khách inbox page', status: row.errorCode === 'err_undefined' ? 'lỗi' : 'không tồn tại',
+  statusPresentation: { name: row.errorCode === 'err_undefined' ? 'Lỗi' : 'Không tồn tại' },
   inputData: { id: i + 1, name: 'Khách thử ' + (i + 1), uid: String(100 + i) } }))
 const configuredCodes = (campaignId: number) => {
   const campaign = campaigns.find(item => item.id === campaignId)!
