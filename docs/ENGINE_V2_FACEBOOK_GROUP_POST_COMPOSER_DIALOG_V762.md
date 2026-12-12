@@ -12,7 +12,9 @@ App bấm được ô đăng bài của nhóm, chờ đủ 20 giây, khung viế
 - 13% còn lại là lượt lẻ: 112 lần chỉ hỏng đúng một nhóm, phần lớn nhóm kế tiếp đăng được ngay.
 - Không phải hiện chậm: lúc đăng được, khung hiện trong khoảng 1 giây sau 5 giây chờ ở khoảng 95% lượt.
 
-## Nguyên nhân: chưa biết
+## Nguyên nhân: ở phía nick Facebook, chưa biết vì sao Facebook làm vậy
+
+**Ca phân biệt (12/12/2026, đọc dữ liệu cũ):** nick "Tuấn Anh" của nhân viên 1896 đăng được 230 bài ở tài khoản 13310, từ 22:29 02/12 khung không tải được nữa. Khách xoá rồi thêm lại đúng nick đó thành tài khoản 13782 (18:21 03/12): vùng dữ liệu trình duyệt mới, đăng nhập mới, cùng chiến dịch 66063 và cùng Page. Lượt đầu tiên lúc 20:35 vẫn hỏng, 178 lượt sau đó không đăng được bài nào. Cùng máy, trong 2,5 giờ đó các tài khoản khác của nhân viên này đăng được 67 bài. Vậy không phải dữ liệu trình duyệt trong app bị hỏng, và xoá rồi thêm lại nick không chữa được. Tới 09:45 08/12 khung mới tải lại được, rồi Facebook báo giới hạn tần suất (FB02). Đây là một ca, chưa có ca thứ hai.
 
 **Cập nhật 12/12/2026, sau khi apply:** 3 bộ ảnh + DOM chụp đúng lúc lỗi của tài khoản 4030 (yêu cầu chẩn đoán 108, 3 nhóm khác nhau) giống hệt nhau. Khung "Tạo bài viết" **có mở** nhưng bên trong đứng ở "Đang tải..." (`role=status`, `data-visualcompletion=loading-state`) sau 20 giây, không hiện ô viết bài. Trang không có câu hạn chế hay báo lỗi nào. Mở lại app không hết: 34 trên 38 tài khoản hỏng từ 20 lượt liền đã mở lại app giữa chừng mà vẫn hỏng, không tài khoản nào trong số đó tự hết tới 12/12. Phần dưới viết trước khi có các ảnh này.
 
@@ -24,7 +26,7 @@ Lỗi đi theo tài khoản, không theo nhóm: cùng nhân viên, cùng lúc, t
 
 Giới hạn tần suất không đủ giải thích: 1.097 lần FB02 có lượt kế tiếp trong 48 giờ, chỉ 12 lần khung không mở.
 
-Còn hai khả năng: Facebook không cho tài khoản mở khung, hoặc dữ liệu trình duyệt của riêng tài khoản trong app bị hỏng. Cách phân biệt: cùng nick, bấm "Bạn viết gì đi" trong tab của app và trong Chrome thường. Chrome mở được thì lỗi ở dữ liệu trình duyệt trong app, khi đó câu "Lỗi ở tài khoản Facebook" phải sửa.
+Còn hai khả năng: Facebook không cho tài khoản mở khung, hoặc dữ liệu trình duyệt của riêng tài khoản trong app bị hỏng. Cách phân biệt: cùng nick, bấm "Bạn viết gì đi" trong tab của app và trong Chrome thường. (Đã loại khả năng thứ hai bằng ca nick "Tuấn Anh" ở trên.)
 
 ## Quyết định
 
