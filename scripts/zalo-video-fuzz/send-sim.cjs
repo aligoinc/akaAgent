@@ -39,18 +39,19 @@ let rngState = SEED * 2654435761 >>> 0
 const rnd = () => { rngState ^= rngState << 13; rngState >>>= 0; rngState ^= rngState >>> 17; rngState ^= rngState << 5; rngState >>>= 0; return rngState / 4294967296 }
 const pick = (table) => { let x = rnd(); for (const [name, p] of table) { if ((x -= p) < 0) return name } return 'ok' }
 const FAULT_TABLES = {
-  none: { chunk: [], fileDone: [], send: [] },
+  none: { chunk: [], fileDone: [], send: [], text127: 0 },
   // Cố ý cao hơn thực tế để đi qua mọi nhánh.
   stress: {
-    chunk: [['reset_before', 0.03], ['lost_after', 0.02]],
+    chunk: [['reset_before', 0.03], ['lost_after', 0.02], ['http_5xx', 0.04]],
     fileDone: [['early', 0.15], ['never', 0.05], ['listener_close', 0.06], ['late', 0.03]],
-    send: [['reset_before', 0.03], ['lost_after', 0.03], ['zalo_error', 0.03], ['hang_delivered', 0.02], ['hang_not', 0.02]]
+    send: [['reset_before', 0.03], ['lost_after', 0.03], ['zalo_error', 0.03], ['hang_delivered', 0.02], ['hang_not', 0.02]],
+    text127: 0.2
   },
   // Chỉ các lỗi đã thấy trên production ở bước video: tới sớm / không tới / kết nối nghe đóng / mạng đứt lúc tải lên.
   video: {
-    chunk: [['reset_before', 0.05], ['lost_after', 0.03]],
+    chunk: [['reset_before', 0.05], ['lost_after', 0.03], ['http_5xx', 0.05]],
     fileDone: [['early', 0.15], ['never', 0.05], ['listener_close', 0.08], ['late', 0.04]],
-    send: []
+    send: [], text127: 0.3
   }
 }
 // Kiểu tin: tệp gửi kèm và có chữ hay không. Ảnh đi photo_original (không chờ file_done), video mp4 / tệp khác đi asyncfile (chờ file_done).
@@ -78,8 +79,8 @@ const CONFIGS = {
   // Tên tệp trên máy có "#" sau đuôi: zca-js đọc đuôi "png#1" nên tải như tệp thường và chờ file_done.
   hash_png_text: { files: ['pic1.png#1'], text: true }
 }
-const SWITCH_CHOICES = ['', '', '{"retryInPlace":false}', '{"earlyFileDone":false}', '{"listenerCloseCut":false}',
-  '{"retryInPlace":false,"earlyFileDone":false,"listenerCloseCut":false}', '{"retryInPlace":true}', 'không phải JSON']
+const SWITCH_CHOICES = ['', '', '{"retryInPlace":false}', '{"earlyFileDone":false}', '{"listenerCloseCut":false}', '{"resendText":false}',
+  '{"retryInPlace":false,"earlyFileDone":false,"listenerCloseCut":false,"resendText":false}', '{"retryInPlace":true}', 'không phải JSON']
 const CONFIG = CONFIG_ARG === 'random' ? Object.keys(CONFIGS)[Math.floor(rnd() * Object.keys(CONFIGS).length)] : CONFIG_ARG
 const FAULTS = FAULTS_ARG === 'random' ? ['stress', 'video', 'video', 'none'][Math.floor(rnd() * 4)] : FAULTS_ARG
 const SWITCHES = SWITCHES_ARG === 'random' ? SWITCH_CHOICES[Math.floor(rnd() * SWITCH_CHOICES.length)] : SWITCHES_ARG
@@ -87,7 +88,7 @@ if (!CONFIGS[CONFIG]) throw new Error('config?')
 const FT = FAULT_TABLES[FAULTS]
 if (!FT) throw new Error('faults?')
 // Công tắc hiệu lực theo quy tắc của phương án (đọc không được / thiếu khoá = bật, chỉ false mới tắt).
-const SW = (() => { const on = { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true }
+const SW = (() => { const on = { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true, resendText: true }
   try { const v = JSON.parse(SWITCHES); if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of Object.keys(on)) if (v[k] === false) on[k] = false } catch {}
   return on })()
 
@@ -145,7 +146,7 @@ function topLevel(file, names, env = {}) {
 }
 
 async function main() {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), `videosim-${LABEL}-`))
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), `videosim-${LABEL.slice(0, 12)}-`))
   const sdk = pathToFileURL(path.join(APP, 'node_modules/zca-js/dist') + path.sep)
   const zca = await import(new URL('index.js', sdk))
   const { createContext } = await import(new URL('context.js', sdk))
@@ -174,6 +175,12 @@ async function main() {
     p.onResolve({ filter: /^(zca-js|electron)$|(supabaseClient|errorPolicyRepository|campaignRepository|services\/zaloCampaignEngagement)$/ }, a =>
       ({ path: a.path === 'zca-js' || a.path === 'electron' ? a.path : a.path.split('/').pop(), namespace: 'fixture' }))
     p.onLoad({ filter: /.*/, namespace: 'fixture' }, a => ({ contents: STUBS[a.path], loader: 'js' }))
+    // Bộ chạy Desktop dùng đồng hồ thật: rút 6 phút chờ gửi lại phần chữ còn 300 ms.
+    p.onLoad({ filter: /campaign-engine\/src\/zalo\/media\.ts$/ }, a => {
+      const source = fs.readFileSync(a.path, 'utf8')
+      if (!source.includes('ZALO_TEXT_RESEND_WAIT_MS = 360_000')) throw new Error('Không thấy ZALO_TEXT_RESEND_WAIT_MS')
+      return { contents: source.replace('ZALO_TEXT_RESEND_WAIT_MS = 360_000', 'ZALO_TEXT_RESEND_WAIT_MS = 300'), loader: 'ts' }
+    })
   } }]) }
 
   // ---------- Zalo giả ----------
@@ -200,6 +207,9 @@ async function main() {
     { status: 200, headers: { 'content-type': 'application/json' } })
   const replyError = (code, message) => new Response(JSON.stringify({ error_code: 0, data: encodeAES(secretKey, JSON.stringify({ error_code: code, error_message: message })) }),
     { status: 200, headers: { 'content-type': 'application/json' } })
+  // Máy chủ tệp (hoặc proxy của khách) trả HTTP 5xx cho yêu cầu tải lên: zca-js ném "Request failed with status code N", chưa có gì tới khách.
+  const http5xx = () => new Response('<html>error</html>', { status: [500, 502, 503, 504][Math.floor(rnd() * 4)] })
+  const textRequests = new Map(), refused127 = new Map() // uid -> số yêu cầu gửi chữ / số lần 127
   // Listener giả: đúng listen.js:217-226 (gọi hàm chờ nếu có, xoá khoá, phát upload_attachment).
   const emitFileDone = (fileId) => {
     const f = files.get(fileId)
@@ -227,6 +237,7 @@ async function main() {
     if (/\/photo_original\/upload$/.test(url.pathname)) {
       const params = JSON.parse(decodeAES(secretKey, q.get('params')))
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('photo_chunk_' + fault)
+      if (fault === 'http_5xx') return http5xx()
       if (fault === 'reset_before') throw ECONN(url)
       const photoId = String(++nextPhotoId)
       photos.set(photoId, { toid: params.toid, fileName: params.fileName })
@@ -237,6 +248,7 @@ async function main() {
     if (/\/asyncfile\/upload$/.test(url.pathname)) {
       const params = JSON.parse(decodeAES(secretKey, q.get('params')))
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('chunk_' + fault)
+      if (fault === 'http_5xx') return http5xx()
       if (fault === 'reset_before') throw ECONN(url)
       const key = `${params.toid}:${params.clientId}:${params.fileName}`
       const up = uploads.get(key) ?? { received: new Set(), total: params.totalChunk, toid: params.toid, fileName: params.fileName }
@@ -265,6 +277,7 @@ async function main() {
     // gif (zca-js: đuôi đúng "gif" viết thường): upthumb (tải ảnh thu nhỏ) rồi gửi gif một lệnh, không chờ file_done.
     if (/\/message\/upthumb$/.test(url.pathname)) {
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('upthumb_' + fault)
+      if (fault === 'http_5xx') return http5xx()
       if (fault === 'reset_before') throw ECONN(url)
       if (fault === 'lost_after') throw ECONN(url)
       return reply({ url: `https://thumb.zalo.me/${++nextPhotoId}` })
@@ -290,6 +303,12 @@ async function main() {
       const params = JSON.parse(decodeAES(secretKey, raw))
       const isPhoto = /photo_original/.test(url.pathname)
       const isFile = /asyncfile/.test(url.pathname) || isPhoto
+      // Zalo từ chối tin chữ gửi quá nhanh tới người lạ (127, đã trả lời nên chữ chắc chắn chưa tới): lõi chờ rồi gửi lại riêng phần chữ một lần.
+      if (!isFile) {
+        const attempts = (textRequests.get(params.toid) ?? 0) + 1
+        textRequests.set(params.toid, attempts)
+        if (rnd() < FT.text127) { countFault('text_127'); refused127.set(params.toid, attempts); return replyError(127, 'Không thể gửi tin nhắn') }
+      }
       const fault = pick(FT.send); if (fault !== 'ok') countFault((isFile ? 'file_' : 'text_') + fault)
       if (fault === 'reset_before') throw ECONN(url)
       if (fault === 'zalo_error') return replyError(122, 'Không thể nhận tin nhắn từ bạn.')
@@ -339,10 +358,10 @@ async function main() {
   currentExecution = () => runtime.campaignMediaExecutions.get(api) ?? null
 
   // ---------- DB thử như production ----------
-  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V732 = process.env.SCENARIO_V732 ?? '1'
+  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V732 = process.env.SCENARIO_V732 ?? '1'; process.env.SCENARIO_V769 = process.env.SCENARIO_V769 ?? '1'
   const { startCluster } = require(path.join(APP, 'scripts/fixtures/campaign-outcome-engine/pg-fixture.cjs'))
   const { bootstrap } = require(path.join(APP, 'scripts/engine-v2-scenarios/bootstrap.cjs'))
-  const { connect, stop } = startCluster({ port: PORT, label: `videosim-${LABEL}-`, timeoutMs: 1800000 })
+  const { connect, stop } = startCluster({ port: PORT, label: `videosim-${LABEL.slice(0, 12)}-`, timeoutMs: 1800000 })
   const db = await connect()
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'videosim-userdata-'))
   const notes = []
@@ -406,7 +425,7 @@ async function main() {
       zaloRuntime: () => hybrid, staffId: () => staff, engineEnabled: () => true, zaloRuntimeBlocked: () => false, acceptingWork: () => true,
       logProgress: async (c, text) => { lines.push(text) }, broadcastCampaign: async () => {}, broadcastAccounts: () => {},
       isPauseRequested: () => false, completeReleasedPause: async () => {}, saveContact: async () => {}, saveResolvedProfile: async () => {},
-      saveJoinedGroup: async () => {}, businessNow: async () => new Date(), findDataSourceWaitNote: async () => null,
+      saveJoinedGroup: async () => {}, businessNow: async () => new Date('2026-12-12T03:00:00Z'), findDataSourceWaitNote: async () => null,
       noteCampaignWait: async (c, note) => { lines.push(`⚠️ Chưa thể chạy chiến dịch: ${note}`) }
     }
     if (process.env.SIM_TRACE === '1') host.logProgress = async (c, text) => { lines.push(text); console.error('LINE', text) }
@@ -466,6 +485,7 @@ async function main() {
     const result = { label: LABEL, seed: SEED, config: CONFIG, faults: FAULTS, switches: SWITCHES, targets: TARGETS, rounds, pauses, seconds: Math.round((Date.now() - started) / 1000),
       campaign: finalCampaign, duplicates: dups.length, lostUnknownNothingDelivered: lostOan.length, successButIncomplete: wrongSuccess.length,
       summary: sum, retriesInPlace: lines.filter(l => l.startsWith('⚠️ Zalo chưa nhận xong')).length,
+      textResends: [...textRequests.values()].filter(n => n === 2).length,
       earlyFileDone: { emittedEarly: stats.earlyEmitted, used: mediaRecords.reduce((n, m) => n + (Number(m?.earlyFileDone) || 0), 0) },
       mediaRecords: { total: mediaRecords.length, withPath: mediaRecords.filter(m => /(clip|doc|pic)\d\.|\/|\\/.test(JSON.stringify(m?.files ?? []))).length,
         attemptsOver2: mediaRecords.filter(m => Number(m?.attempts) > 2).length,
@@ -474,7 +494,7 @@ async function main() {
         retrySkipped: mediaRecords.reduce((acc, m) => { const k = m?.retrySkipped; if (k) acc[k] = (acc[k] ?? 0) + 1; return acc }, {}) },
       lostWhileListenerClosed: stats.lostWhileClosed, injected: stats.fault, fileDoneModes: stats.fileDoneMode,
       dupRows: dups.map(r => ({ phone: r.phone, textN: r.textN, files: r.fileCounts, codes: r.codes })),
-      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V732/.test(n)) }
+      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V732|V769/.test(n)) }
     // ---------- Bất biến ----------
     const violations = []
     const v = (kind, detail) => violations.push({ kind, ...detail })
@@ -507,6 +527,14 @@ async function main() {
     const noFileDone = f => /\.(jpe?g|png|webp)$/i.test(f) || /\.gif$/.test(f)
     if (expectFiles.every(noFileDone) && (result.retriesInPlace || result.mediaRecords.attempts2)) v('tin chỉ có ảnh mà thử lại tại chỗ', {})
     if (stats.waitMismatch) v('app không chờ tải xong mà zca-js chờ file_done', { n: stats.waitMismatch })
+    // Gửi lại riêng phần chữ sau 127: tối đa một lần, chỉ khi lần trước đúng là 127, không bao giờ khi tắt công tắc.
+    for (const r of rows) {
+      const uid = `uid-${r.phone}`, asked = textRequests.get(uid) ?? 0, refused = refused127.get(uid) ?? 0
+      if (asked > (SW.resendText ? 2 : 1)) v('gửi phần chữ quá số lần cho phép', { phone: r.phone, asked, codes: r.codes })
+      if (asked === 2 && refused === 0) v('gửi lại phần chữ khi không có 127', { phone: r.phone, codes: r.codes })
+      if (SW.resendText && refused === 1 && asked === 1) v('bị 127 một lần mà không gửi lại phần chữ', { phone: r.phone, app: r.app, codes: r.codes })
+      if (FT.text127 && noSendFaults && asked >= 1 && refused < asked && r.app !== 'thành công') v('chữ gửi lại đã tới mà không báo thành công', { phone: r.phone, app: r.app, codes: r.codes })
+    }
     // V6A: 1 tệp zca-js không cho làm chú thích + chữ: chữ chỉ được gửi sau khi tệp đã tới (tệp trước, chữ sau), không bao giờ chữ trước.
     if (CONFIGS[CONFIG].text && expectFiles.length === 1 && !/\.(jpe?g|png|webp)$/.test(expectFiles[0])) {
       for (const r of rows) {

@@ -215,6 +215,7 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     takeContentIndex: (ctx, actionCode, count) =>
       takeEngineContentIndex(ctx.targetRunId, ctx.leaseToken, actionCode, count, { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
     businessNow: () => host.businessNow(),
+    // stepKey của lõi chỉ dùng cho hàng lệnh Fly: ở đây mỗi lời gọi gửi đúng một lần.
     sendText: async (_ctx, uid, message, threadType) => send(uid, message, [], false, threadType ?? 'user'),
     rewriteMessage: (ctx, content) => host.rewriteMessage(Number(ctx.target.id) || null, content),
     // Như resolveMediaSelection: từng tệp lần lượt (đường dẫn còn trên máy, data:, hoặc tải cloud URL 60 giây/tệp).
@@ -246,7 +247,7 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     // V10: công tắc `zalo.media_send` (thiếu dòng = bật); không chờ IO, bản cũ quá 5 phút thì đọc lại ở nền.
     mediaSendSettings: () => {
       const switches = zaloMediaSendSwitches()
-      return { retryInPlace: switches.retryInPlace, disabled: disabledZaloMediaSwitches(switches) }
+      return { retryInPlace: switches.retryInPlace, resendText: switches.resendText, disabled: disabledZaloMediaSwitches(switches) }
     },
     sendMedia: async (_ctx, input) => {
       // campaignMedia = true như dispatchZaloMessage: tệp đi qua hàng rào media (huỷ yêu cầu dở khi quá giờ). Thử lại tại chỗ (V5) do

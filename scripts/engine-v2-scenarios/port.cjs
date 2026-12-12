@@ -5,6 +5,9 @@
 const MEDIA_FAIL = process.env.SCENARIO_V687 ? Number(process.env.SCENARIO_MEDIA_FAIL ?? 0.15) : 0
 const MEDIA_REASONS = ['fetch failed', 'The operation was aborted due to timeout', 'terminated', 'HTTP 429', 'HTTP 503', 'HTTP 404']
 const UPLOAD_112 = Number(process.env.SCENARIO_UPLOAD_112 ?? 0)
+// HTTP 5xx lúc tải tệp lên, chưa có yêu cầu gửi (V769); Zalo từ chối phần chữ 127 vì gửi quá nhanh (lõi chờ rồi gửi lại riêng phần chữ một lần).
+const UPLOAD_5XX = Number(process.env.SCENARIO_UPLOAD_5XX ?? 0)
+const TEXT_127 = Number(process.env.SCENARIO_TEXT_127 ?? 0)
 // Tỉ lệ chiến dịch có nội dung kết bạn bị Zalo lọc: mọi lời mời của chiến dịch đó ra 311 (ca 27/11 → 12/12/2026, V764).
 const FRIEND_311 = Number(process.env.SCENARIO_FRIEND_311 ?? 0)
 const crypto = require('node:crypto')
@@ -181,7 +184,12 @@ function makePort(opts) {
       }
       return items.map(item => ({ name: E.campaignMediaName(item) || 'media.jpg', ref: item }))
     },
-    sendText: async (ctx, uid, message, threadType = 'user') => sendOp(ctx, 'text', messageAction, String(uid), () => {
+    sendText: async (ctx, uid, message, threadType = 'user', stepKey = 'send_content') => sendOp(ctx, 'text', messageAction, String(uid), () => {
+      if (!opts.forceOk && TEXT_127 > 0 && callRandom() < TEXT_127) {
+        note('text_127', { inputDataId: ctx.target.id, stepKey })
+        throw W.renderError(E, { code: '127', message: 'Không thể gửi tin nhắn' }, rt, 'send')
+      }
+      if (stepKey === 'send_content-retry1') note('text_resent', { inputDataId: ctx.target.id })
       const text = typeof message === 'string' ? message : message?.msg
       if (!String(text ?? '').trim()) note('empty_text_sent', { inputDataId: ctx.target.id })
       if (/#\{|\{[^}]*\|[^}]*\}/.test(String(text))) note('unrendered_template_sent', { inputDataId: ctx.target.id, text: String(text).slice(0, 120) })
@@ -195,6 +203,11 @@ function makePort(opts) {
       if (!opts.forceOk && UPLOAD_112 > 0 && callRandom() < UPLOAD_112) {
         throw Object.assign(W.renderError(E, { code: '112', message: 'Lỗi không xác định' }, rt, 'send'),
           { media: { stage: 'wait_file_done', zaloRequestStarted: false, uploads: input.files?.length ?? 1, uploadMs: 800, elapsedMs: 1200 } })
+      }
+      if (!opts.forceOk && UPLOAD_5XX > 0 && callRandom() < UPLOAD_5XX) {
+        throw Object.assign(E.zaloPortErrorFrom(Object.assign(new Error('Request failed with status code 502'), { name: 'ZcaApiError' }),
+          { operation: 'send', answered: true, notSent: true }),
+        { media: { stage: 'upload', zaloRequestStarted: false, uploads: input.files?.length ?? 1, uploadMs: 800, elapsedMs: 1200 } })
       }
       return { response: { media: input.files.length }, msgId: msgId() }
     }),
