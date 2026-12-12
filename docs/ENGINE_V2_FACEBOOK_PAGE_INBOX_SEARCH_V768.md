@@ -1,6 +1,8 @@
 # FB23 khi tìm khách trong hộp thư Page
 
-Ngày 12/12/2026, đã kiểm thử trên máy phát triển. Chưa áp dụng V768 trên akachat, chưa phát hành Desktop. [V767](ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md) vẫn là bản trên production khi đối chiếu.
+Đã áp dụng trên akachat lúc **13:15:29 giờ Việt Nam ngày 12/12/2026**. [Biên nhận](../migrations/snapshots/engine-facebook-v768/apply-receipt.json) xác nhận phiên bản `20261212061527` và MD5 câu lệnh trong sổ trùng tệp SQL. Không áp dụng lại. Chưa phát hành Desktop mới.
+
+**Giới hạn đã xác nhận trước khi áp dụng.** [V771](ENGINE_V2_FACEBOOK_PAGE_INBOX_OBSERVE_V771.md) đã ghi nhận nhiều vùng `_7znk` đang hiện trên Page thật, có trường hợp chỉ một tên khớp. Khối V768 phân loại nhiều vùng là `unreadable` ở lần đọc đó. Nếu tình trạng này kéo dài đến hết hạn, lượt sẽ ra FB23. Mã này không tăng chuỗi lỗi. V771 đã gỡ trước khi áp V768.
 
 ## Phạm vi
 
@@ -32,9 +34,9 @@ Chỉ dùng `empty` khi có thông báo không tìm thấy trong vùng kết qu�
 
 ## Nguồn và cách đưa vào sử dụng
 
-Đã đọc khối đang chạy trực tiếp trên akachat và so sánh từng byte với bản sinh V767. Khối 2885 và bước 20 cùng MD5 `bf38ca1e679545d7d8c54108634a4c99`. Workflow 327 dùng node `send_message`, không ghi đè mã. Khối 2679 có MD5 `86217720edd3c1c04495c7c061d26bea`. XPath kết quả 1555 có MD5 `692f3e443db0a332e34620b9de1abf23`.
+Trước khi áp dụng đã đọc khối trên akachat và so sánh từng byte với bản sinh [V767](ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md). Khối 2885 và bước 20 cùng MD5 `bf38ca1e679545d7d8c54108634a4c99`. Workflow 327 dùng node `send_message`, không ghi đè mã. Khối 2679 có MD5 `86217720edd3c1c04495c7c061d26bea`. XPath kết quả 1555 có MD5 `692f3e443db0a332e34620b9de1abf23`.
 
-[Migration](../migrations/migration_v768_facebook_page_inbox_search.sql) và [bản gỡ](../migrations/rollback_v768_facebook_page_inbox_search.sql) chỉ thay dữ liệu khối 2885 và mã duyệt bước 20. MD5 mới `c5d65586024ea13cc9b5dc9751f618b6`. Dừng nếu nguồn lệch. Không thay workflow, XPath, RPC, quyền, kết nối hoặc chính sách. Không yêu cầu nạp lại schema. Phần tìm kiếm cần nạp khối mới. Ảnh và câu báo chi tiết cần cả khối và Desktop mới. Chưa gửi tin trên Page thật.
+[Migration](../migrations/migration_v768_facebook_page_inbox_search.sql) và [bản gỡ](../migrations/rollback_v768_facebook_page_inbox_search.sql) chỉ thay dữ liệu khối 2885 và mã duyệt bước 20. MD5 mới `c5d65586024ea13cc9b5dc9751f618b6`. Dừng nếu nguồn lệch. Không thay workflow, XPath, RPC, quyền, kết nối hoặc chính sách. Không yêu cầu nạp lại schema. Phần tìm kiếm cần nạp khối mới. Ảnh và câu báo chi tiết cần cả khối và Desktop mới. Không gửi tin thử cho khách. Đã chạy thử trong giao dịch kết thúc ROLLBACK. Sau khi áp dụng, nội dung khối trên akachat trùng từng byte với mã do bộ sinh V768 tạo ra, bước 20 cùng checksum.
 
 ## Mẫu cũ và kiểm thử lặp
 

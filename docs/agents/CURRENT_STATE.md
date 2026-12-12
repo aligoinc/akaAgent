@@ -1,8 +1,8 @@
 # Trạng thái đã xác nhận — cập nhật 12/12/2026
 
-[V771 đo tìm kiếm Inbox Page](../ENGINE_V2_FACEBOOK_PAGE_INBOX_OBSERVE_V771.md) **đã gỡ lúc 13:12:22 VN ngày 12/12/2026** theo [biên nhận gỡ](../../migrations/snapshots/engine-facebook-v771/rollback-receipt.json). Khối 2885 và bước 20 trên akachat đã về V767 (`bf38ca1e679545d7d8c54108634a4c99`). Đã bỏ dòng sổ V771, giữ dữ liệu lịch sử. Không áp dụng lại V771. Chính sách dừng và XPath không đổi.
+[Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) **đã áp dụng trên akachat lúc 13:15:29 VN ngày 12/12/2026**. [Biên nhận](../../migrations/snapshots/engine-facebook-v768/apply-receipt.json) xác nhận sổ `20261212061527`, khối 2885 và bước 20 cùng MD5 `c5d65586024ea13cc9b5dc9751f618b6`. Không áp dụng lại. Tìm tối đa 10 giây, giữ xác minh tiêu đề V767. Nhiều vùng `_7znk` đang hiện có thể dẫn tới FB23 dù chỉ một tên khớp. Không đổi chính sách dừng. Chưa phát hành Desktop có ảnh trước khi dọn và sáu thông báo chi tiết.
 
-[Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) đã kiểm thử và build cục bộ ngày 12/12/2026. Chưa áp dụng lên akachat và chưa phát hành Desktop. Hạn tìm 10 giây, ảnh trước khi xóa ô tìm và thông báo FB23 chi tiết thuộc V768.
+[V771 đo tìm kiếm Inbox Page](../ENGINE_V2_FACEBOOK_PAGE_INBOX_OBSERVE_V771.md) **đã gỡ lúc 13:12:22 VN ngày 12/12/2026** theo [biên nhận gỡ](../../migrations/snapshots/engine-facebook-v771/rollback-receipt.json). Tại thời điểm gỡ, khối 2885 và bước 20 đã về V767 (`bf38ca1e679545d7d8c54108634a4c99`). Đã bỏ dòng sổ V771, giữ dữ liệu lịch sử. Không áp dụng lại V771. Chính sách dừng và XPath không đổi.
 
 [Inbox Page V767](../ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md) **đã áp dụng trên akachat lúc 11:25:31 VN ngày 12/12/2026**. [Biên nhận](../../migrations/snapshots/engine-facebook-v767/apply-receipt.json) xác nhận phiên bản `20261212042530` có MD5 trùng tệp SQL. Không áp dụng lại. Khối 2885 chờ xác minh tối đa 15 giây sau khi xóa ô tìm kiếm. Bước 20 khớp mã khối mới. Đã đổi mẫu mặc định FB23 và FB24, giữ XPath V730 và trạng thái DB. Bản Desktop có nhãn chi tiết và lưu thêm ảnh cùng DOM cho FB24 chưa phát hành.
 
