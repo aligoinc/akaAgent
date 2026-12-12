@@ -688,19 +688,14 @@ async function checkOptOut(port: ZaloShareCampaignPort, item: BatchItem, target:
     if (ctx.signal.aborted) throw new CancelledError('opt_out')
     // Đọc hồ sơ bị treo: như hạn share_opt_out của Desktop, chỉ người này về hàng đợi (lô báo riêng), không gửi khi chưa kiểm global ID.
     if (error instanceof DeadlineError) throw error
-    warnings.push(`Không lấy được Zalo global ID để kiểm tra từ chối nhận tin; vẫn tiếp tục xử lý target: ${errorMessage(error) || 'Lỗi không xác định'}`)
+    // Gửi dạng chia sẻ không có link từ chối nhận tin nên thiếu global ID không phải việc khách cần biết (anh chốt 12/12/2026): chỉ ghi vết.
+    port.trace?.({ type: 'share_profile_read_failed', inputDataId: item.target.id, error: errorMessage(error) })
   }
   const profilePhone = String(resolved.phone ?? '').trim()
   if (profilePhone && profilePhone !== inputPhone && await check({ phone: profilePhone }, 'SĐT hồ sơ')) return blocked()
   if (unavailable) { flush(); return { kind: 'unavailable', message: unavailable } }
   const globalId = String(resolved.globalId ?? '').trim()
-  if (!globalId) {
-    if (!warnings.some(warning => warning.includes('Không lấy được Zalo global ID'))) {
-      warnings.push('Không lấy được Zalo global ID; vẫn tiếp tục gửi, cá nhân hoá từ chối nhận tin (nếu có) dùng trang thông báo lỗi.')
-    }
-  } else if (await check({ globalId }, 'Zalo global ID')) {
-    return blocked()
-  }
+  if (globalId && await check({ globalId }, 'Zalo global ID')) return blocked()
   if (unavailable) { flush(); return { kind: 'unavailable', message: unavailable } }
   flush()
   return { kind: 'ok', target: resolved }

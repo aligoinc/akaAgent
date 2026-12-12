@@ -586,7 +586,7 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
   /**
    * Loại theo UID: như preflightZaloMessageOptOut (CS:7364-7376) + resolveZaloFriendMessageTarget. Mục tiêu dựng từ data
    * (normalizeZaloTargetFromInputData với tham số mặc định: bộ nhớ đệm của cổng từ chối nhận tin mà helper resolve dùng lại) rồi ghép
-   * hồ sơ đọc theo UID; đọc hồ sơ lỗi thì giữ mục tiêu từ data (cổng in "Không lấy được Zalo global ID…"). Không UID: Desktop tự đặt
+   * hồ sơ đọc theo UID; đọc hồ sơ lỗi thì giữ mục tiêu từ data. Không UID: Desktop tự đặt
    * mã 114 cho Nhắn tin người lạ (tín hiệu engine riêng, DB đổi ra mã).
    */
   const resolve: EngineStep = {
@@ -719,11 +719,7 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
       if (profilePhone && profilePhone !== inputPhone && await check({ phone: profilePhone }, 'SĐT hồ sơ')) return blocked()
       if (unavailable) return gateUnavailable()
       const globalId = String(target.globalId || '').trim()
-      if (!globalId) {
-        warnings.push('Không lấy được Zalo global ID; vẫn tiếp tục gửi, cá nhân hoá từ chối nhận tin (nếu có) dùng trang thông báo lỗi.')
-      } else if (await check({ globalId }, 'Zalo global ID')) {
-        return blocked()
-      }
+      if (globalId && await check({ globalId }, 'Zalo global ID')) return blocked()
       if (unavailable) return gateUnavailable()
       // Loại trừ gửi (gateSendExclusion của Desktop): sau từ chối nhận tin, trước link từ chối; chặn cả nhắn tin lẫn kết bạn.
       if (exclusionOn) {
@@ -739,6 +735,8 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
       // Như prepareZaloMessageOptOutLink: chỉ khi có global ID; người nhận đã từ chối thì chặn; tạo link lỗi thì cảnh báo và vẫn gửi
       // (cá nhân hoá từ chối nhận tin dùng trang thông báo lỗi).
       let optOutLinkId: string | null = null
+      // Thiếu global ID chỉ báo khi khách cần biết: tin sắp gửi và chiến dịch có link từ chối nhận tin (anh chốt 12/12/2026).
+      if (linkEnabled && messageOn && !globalId) warnings.push('Chưa tạo được link từ chối nhận tin cho người này, tin vẫn được gửi.')
       if (linkEnabled && globalId) {
         try {
           const prepared = await port.prepareOptOutLink(ctx, { globalId, phone: firstString(target.phone, ctx.target.phone) ?? null })
