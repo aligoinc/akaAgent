@@ -2,6 +2,8 @@
 
 Viết 12/12/2026. Chưa code, chưa đổi gì trên DB. Tài liệu Zalo đọc ngày 12/12/2026 (danh sách trang ở Phụ lục C). Phần hiện trạng đọc từ code `akaAgent`, `akaAgentWebApp` và DB production (chỉ đọc). Chưa gọi thử API nào của Zalo vì chưa có OA, Zalo App và tài khoản ZBS để thử: các chỗ chưa kiểm được em ghi rõ ở mục 1.11.
 
+Bổ sung cùng ngày (anh hỏi phương án đã đủ trang kết nối OA, trang quản lý mẫu tin, địa chỉ nhận webhook, trạng thái tin cập nhật vào kết quả gửi chưa): thêm trang "Mẫu tin ZBS" ở mục 4.5, vòng đời trạng thái tin ở mục 4.10, hai địa chỉ khai với Zalo ở mục 4.16, bảng tổng hợp mọi màn hình và thành phần ở mục 4.17.
+
 ## 0. Tóm tắt
 
 **ZBS Template Message là gì.** Đây là tên mới của ZNS: Zalo OA của doanh nghiệp gửi tin theo **mẫu đã được Zalo duyệt** tới **số điện thoại** của khách. Tin đi bằng API chính thức, trả tiền theo từng tin (mẫu thường 200 đ/tin, chưa VAT), tiền trừ vào tài khoản ZBS của khách. Zalo chỉ cho gửi tới người **đã phát sinh giao dịch với doanh nghiệp** (ngoại lệ duy nhất là mã xác thực), nên đây là kênh chăm sóc khách cũ, không phải kênh nhắn người lạ.
@@ -17,6 +19,8 @@ Viết 12/12/2026. Chưa code, chưa đổi gì trên DB. Tài liệu Zalo đọ
 5. **Mỗi dòng data mang giá trị cho từng tham số của mẫu** (tên khách, mã đơn, số tiền…): lấy từ cột file, từ cột data sẵn có, hoặc chữ cố định. App kiểm theo luật của mẫu (bắt buộc, độ dài, kiểu) ngay lúc nhập.
 6. **Chống gửi trùng là luật cứng**: mỗi dòng data chỉ gọi Zalo một lần; không rõ kết quả thì không gửi lại (gửi trùng là khách mất tiền thật và người nhận bị làm phiền).
 7. **Làm theo đợt**: đợt 0 xác minh với OA thật và anh chốt các câu ở mục 11; đợt 1 DB + API + Web (Desktop xem được chiến dịch, mở form Web nhúng); đợt 2 form Desktop riêng, iOS, Nhóm data; sau đó gửi qua UID, gửi theo sự kiện, Public API.
+
+**Các thành phần:** bảng tổng hợp mọi màn hình và thành phần (kết nối OA, mẫu tin, form chiến dịch, địa chỉ nhận webhook, trạng thái tin, kết quả, báo cáo, phần vận hành) kèm đợt làm nằm ở mục 4.17.
 
 **Phải làm trước khi code:** có một OA đã xác thực + tài khoản ZBS có tiền + Zalo App của akaBiz được Zalo duyệt quyền, rồi thử 6 việc ở mục 9 (đợt 0). Kết quả đợt 0 có thể đổi mô hình App (A sang B).
 
@@ -70,7 +74,7 @@ trả về: { "error": 0, "message": "Success",
 
 | API | Trả về |
 |---|---|
-| `GET /template/all?offset&limit≤100&status` | Danh sách mẫu của OA. Trạng thái: ENABLE, PENDING_REVIEW, REJECT, DISABLE, DELETE. |
+| `GET /template/all?offset&limit≤100&status&filterPreset` | Danh sách mẫu của OA (tên, trạng thái, chất lượng mẫu). Trạng thái: ENABLE, PENDING_REVIEW, REJECT, DISABLE, DELETE. `filterPreset = 0` (mặc định) trả mọi mẫu của OA, `= 1` chỉ trả mẫu do chính App đang gọi tạo ra. |
 | `GET /template/info/v2?template_id` | `templateName`, `status`, `reason`, `listParams` (mỗi tham số có `name`, `require`, `type`, `maxLength`, `minLength`, `acceptNull`), `listButtons`, `timeout`, `previewUrl` (link xem trước), `templateTag` (TRANSACTION / CUSTOMER_CARE / PROMOTION), `price_sdt`, `price_uid`. |
 | `GET /template/sample-data?template_id` | Bộ dữ liệu mẫu của mẫu tin. |
 | Tạo / sửa mẫu, tải ảnh | Có API nhưng Zalo ghi "đang được đánh giá lại" và khuyên tạo mẫu trong trang tài khoản ZBS. |
@@ -79,7 +83,7 @@ Kiểu tham số và độ dài tối đa: tên khách hàng 30, số điện th
 
 ### 1.5 API trạng thái, hạn mức, chất lượng
 
-- `GET /message/status?message_id&phone`: tin đã tới máy người nhận chưa, kèm `delivery_time`. Phải có `message_id` mới hỏi được.
+- `GET /message/status?message_id&phone`: trả `status` = 1 (tin đã tới máy, kèm `delivery_time`), 0 (Zalo đã nhận nhưng tin chưa tới máy), -1 (không có tin này). Phải có `message_id` mới hỏi được.
 - `GET /message/quota`: `dailyQuota`, `remainingQuota`, và hạn mức tin hậu mãi theo tháng.
 - `GET /quality`: chất lượng gửi hiện tại và 7 ngày của OA.
 - Em không thấy API đọc **số dư** tài khoản ZBS. App chỉ biết hết tiền khi gửi ra lỗi -115.
@@ -99,6 +103,7 @@ Kiểu tham số và độ dài tối đa: tên khách hàng 30, số điện th
 | `user_click_response_button` | Khách bấm nút phản hồi nhanh. |
 
 - Gửi qua SĐT **không có sự kiện "đã xem"**.
+- Sự kiện "người dùng nhận tin" mang mã OA (`sender.id`), SĐT người nhận (`recipient.id`), `app_id`, `msg_id`, `tracking_id`, `delivery_time`. Sự kiện về mẫu tin mang `oa_id`, `app_id`, `template_id`, trạng thái cũ / mới và lý do.
 
 ### 1.7 Giá và lúc Zalo tính tiền
 
@@ -139,7 +144,7 @@ Trong trang tài khoản ZBS, khách tải file CSV / XLS (tối đa 100.000 dò
 
 ### 1.11 Chỗ tài liệu chưa rõ, phải thử với OA thật
 
-1. **App của bên thứ ba có gửi được mẫu tạo trong tài khoản ZBS của khách không.** Lỗi -117 ghi "OA / App không có quyền dùng mẫu này (mẫu đăng ký với OAID / AppID khác)". Nếu mẫu gắn với AppID thì mô hình A cần thêm bước (khách chọn App của akaBiz khi tạo mẫu) hoặc phải dùng mô hình B.
+1. **App của bên thứ ba có gửi được mẫu tạo trong tài khoản ZBS của khách không.** Lỗi -117 ghi "OA / App không có quyền dùng mẫu này (mẫu đăng ký với OAID / AppID khác)". Nếu mẫu gắn với AppID thì mô hình A cần thêm bước (khách chọn App của akaBiz khi tạo mẫu) hoặc phải dùng mô hình B. Dấu hiệu thuận lợi: API danh sách mẫu có `filterPreset` phân biệt "mọi mẫu của OA" với "mẫu do App này tạo", tức App đọc được cả mẫu không do nó tạo; còn gửi được hay không thì vẫn phải thử.
 2. **Khách có phải liên kết App của akaBiz vào tài khoản ZBS của họ không.** Hướng dẫn nói người liên kết phải là admin của App, mà khách không phải admin App của akaBiz. Em hiểu là đường của bên thứ ba đi bằng quyền "Sử dụng ZBS Account đang kết nối với OA" (lỗi -1381), không cần khách liên kết App. Nhưng lỗi -136 lại ghi "Ứng dụng cần kết nối với ZBS Account", nên có thể App của akaBiz phải liên kết với một tài khoản ZBS của chính akaBiz. Cần thử.
 3. Zalo duyệt quyền cho App của akaBiz mất bao lâu, cần hồ sơ gì.
 4. Giờ cấm 22:00–07:00 áp cho loại tin nào.
@@ -178,9 +183,9 @@ Trong trang tài khoản ZBS, khách tải file CSV / XLS (tối đa 100.000 dò
 **Đợt đầu (đợt 1):**
 
 - Kết nối Zalo OA (OAuth), giữ token, hiện trạng thái kết nối, hạn mức ngày, chất lượng.
-- Đồng bộ danh sách mẫu tin của OA, xem trước mẫu, đọc tham số và đơn giá.
+- Trang "Mẫu tin ZBS": đồng bộ danh sách mẫu tin của OA, xem trạng thái, xem trước, tham số và đơn giá (chỉ xem; tạo và sửa mẫu vẫn làm trên trang của Zalo).
 - Chiến dịch "Zalo - ZBS - Gửi tin nhắn": chọn OA, chọn mẫu, gán tham số, nhập người nhận (file hoặc dán), lịch chạy, giới hạn, gửi thử, tạm dừng / chạy tiếp / xoá, thêm data.
-- Kết quả từng người (thành công, lỗi kèm lý do, "Đã nhận"), báo cáo, thông báo khi chiến dịch dừng / xong.
+- Địa chỉ webhook nhận sự kiện của Zalo; trạng thái từng tin (Zalo đã nhận, đã tới máy, chưa tới máy, lỗi kèm lý do) cập nhật vào kết quả gửi; báo cáo; thông báo khi chiến dịch dừng / xong.
 - Mặt làm việc: Web đầy đủ. Desktop bản mới thấy tài khoản Zalo OA và chiến dịch ZBS, xem kết quả, tạm dừng / chạy tiếp, mở form tạo chiến dịch là trang Web nhúng (như trang Tự động hóa).
 
 **Để sau:**
@@ -269,6 +274,15 @@ Trước khi bấm kết nối, app hiện danh sách việc khách phải có s
 - Form chỉ cho chọn mẫu ENABLE. Mẫu đang chờ duyệt / bị từ chối / bị tắt hiện mờ kèm lý do.
 - Mẫu đổi sang DISABLE / REJECT khi chiến dịch đang chờ gửi: chiến dịch tạm dừng kèm ghi chú.
 - Tạo mẫu: dẫn khách sang trang tài khoản ZBS (nút "Tạo mẫu trên Zalo"), xong quay lại bấm đồng bộ.
+
+**Trang "Mẫu tin ZBS"** (đợt 1, chỉ xem; tên nhãn là bản nháp):
+
+- Vào từ trang tài khoản Zalo OA (tab "Mẫu tin") và từ form chiến dịch ("Xem tất cả mẫu"). Không gộp vào trang "Mẫu nội dung" đang có: mẫu nội dung là chữ khách tự soạn trong akaAgent, còn mẫu tin ZBS do Zalo giữ và duyệt.
+- Danh sách theo OA, lọc theo trạng thái và loại tin, tìm theo tên / mã mẫu. Mỗi dòng: tên, mã mẫu, loại tin (Giao dịch / Chăm sóc khách hàng / Hậu mãi), trạng thái (Dùng được / Chờ duyệt / Bị từ chối / Bị tắt) kèm lý do Zalo ghi, chất lượng mẫu, đơn giá, số tham số, số chiến dịch đang chờ gửi dùng mẫu này, lần đồng bộ cuối.
+- Chi tiết một mẫu: khung xem trước (link xem trước của Zalo), danh sách tham số (tên, kiểu, bắt buộc, độ dài), các nút, thời hạn tính tiền, dữ liệu mẫu.
+- Hành động: "Đồng bộ mẫu tin", "Tạo mẫu trên Zalo" (mở trang tài khoản ZBS), "Tải file mẫu" (file Excel có sẵn cột SĐT và một cột cho mỗi tham số), "Tạo chiến dịch với mẫu này".
+- Mẫu bị tắt / bị từ chối mà có chiến dịch đang chờ gửi thì hiện cảnh báo ở cả trang này lẫn chiến dịch.
+- Không tạo, sửa, xoá mẫu trong akaAgent ở đợt này: tài liệu Zalo ghi API tạo / sửa mẫu "đang được đánh giá lại", và mẫu nào cũng phải qua Zalo duyệt, nên làm ở trang của Zalo là chắc nhất.
 
 ### 4.6 Form chiến dịch
 
@@ -364,6 +378,25 @@ ZBS là gửi API hàng loạt, một OA có thể gửi 20.000 tin mỗi ngày,
 - Đánh giá của khách (mẫu đánh giá dịch vụ) và lượt bấm nút phản hồi: lưu bảng phụ, hiện ở kết quả; đợt 1 chỉ lưu, chưa làm màn hình riêng.
 - Ước tính chi phí đã gửi của chiến dịch = số tin có "Đã nhận" trong thời hạn × đơn giá mẫu. Ghi rõ là ước tính; số chính thức ở trang tài khoản ZBS.
 
+**Vòng đời trạng thái của một tin** (lưu ở sổ lượt gửi, hiện ở kết quả từng người):
+
+```
+chờ gửi → đang gửi ─┬─► Zalo đã nhận ("thành công") ─┬─► Đã nhận (tin tới máy, có giờ nhận)
+                    │                                └─► Chưa tới máy (hết thời hạn của mẫu, Zalo không tính tiền)
+                    ├─► thất bại / không tồn tại (kèm lý do và mã)
+                    └─► không rõ ─┬─► Đã nhận (có webhook)
+                                  └─► "Chưa xác nhận được tin đã gửi, không gửi lại để tránh trùng"
+```
+
+Hai nguồn cập nhật "Đã nhận":
+
+1. **Webhook "người dùng nhận tin"** (nguồn chính): tìm lượt gửi theo `tracking_id` (dự phòng `msg_id`), ghi giờ nhận theo `delivery_time`, thêm trạng thái phụ "Đã nhận" vào dòng kết quả. Sự kiện tới trước khi bộ gửi báo lô xong thì nằm chờ trong hộp thư thô rồi được áp lại.
+2. **Hỏi lại Zalo** (dự phòng khi webhook lạc, ví dụ API Web ngừng lâu hơn 1 giờ nên Zalo thôi gọi lại): tin Zalo đã nhận mà quá 15 phút chưa có sự kiện thì bộ gửi hỏi `GET /message/status` theo lô nhỏ, tối đa 3 lần mỗi tin (sau 15 phút, sau 1 giờ, sau thời hạn của mẫu), có trần số lời gọi mỗi phút cho mỗi OA. Các con số là thiết lập, có công tắc tắt; trần lời gọi chốt sau khi đo ở đợt 0 (điểm 5 mục 1.11).
+
+Hết thời hạn của mẫu mà tin vẫn chưa tới máy: thêm trạng thái phụ "Chưa tới máy". Dòng kết quả vẫn là "thành công" (Zalo đã nhận tin), để cách tính lượt và báo cáo giống các chiến dịch khác; số tin tính tiền ước tính chỉ đếm tin "Đã nhận". Anh chốt cách ghi này ở câu 8 mục 11.
+
+Kết quả từng người hiện: trạng thái, trạng thái phụ (Đã nhận lúc … / Chưa tới máy), lý do khi lỗi, giờ gửi, mã tin của Zalo. Đầu trang kết quả của chiến dịch có các số: tổng, chờ gửi, Zalo đã nhận, đã tới máy, chưa tới máy, thất bại (chia theo lý do), chi phí ước tính. Zalo không có sự kiện "đã xem" cho tin gửi qua SĐT nên không có cột này.
+
 ### 4.11 Xử lý mã lỗi
 
 Bảng `private.auto_zbs_error_rules` (sửa bằng dữ liệu, không cần phát hành): mỗi mã lỗi Zalo ứng với mã công khai của akaAgent, câu cho khách, cách xử lý dòng data, cách xử lý chiến dịch, cách xử lý tài khoản, và loại chờ. Bảng đề xuất đầy đủ ở Phụ lục A. Mã lạ chưa có trong bảng: coi là không rõ kết quả nếu yêu cầu đã gửi đi, ghi lại nguyên văn để bổ sung.
@@ -398,6 +431,65 @@ Bảng `private.auto_zbs_error_rules` (sửa bằng dữ liệu, không cần ph
 - Mọi lời gọi của khách kiểm nhân viên / tổ chức sở hữu tài khoản OA và chiến dịch. Bảng mới bật RLS, thu quyền của `anon` / `authenticated` (quyền mặc định của schema `public` tự cấp cho các vai trò này, phải thu từng vai trò).
 - SĐT người nhận là dữ liệu của khách: không ghi vào log máy chủ; sổ lượt gửi không lưu nội dung tham số; dọn sổ lượt gửi sau 90 ngày, hộp thư webhook sau 7 ngày.
 
+### 4.16 Hai địa chỉ khai với Zalo: callback và webhook
+
+Cả hai nằm ở API Web, trên tên miền đang chạy `agent.akabiz.net` (đường dẫn dưới đây là đề xuất, chốt lúc code):
+
+| Địa chỉ | Dùng để | Ai gọi |
+|---|---|---|
+| `https://agent.akabiz.net/api/aka-agent/zalo-oa/v1/oauth/callback` | Nhận mã cấp quyền sau khi admin OA bấm "Cho phép" (mục 4.3) | Trình duyệt của khách, do Zalo chuyển về |
+| `https://agent.akabiz.net/api/aka-agent/zalo-oa/v1/webhook` | Nhận sự kiện: tin tới máy, đổi hạn mức, đổi trạng thái / chất lượng mẫu, đánh giá, bấm nút (mục 1.6) | Máy chủ Zalo |
+
+- **Mô hình A**: akaBiz khai hai địa chỉ này **một lần** trong trang cấu hình Zalo App của mình. Khách không phải khai gì và không cần biết địa chỉ này. Một địa chỉ webhook nhận sự kiện của mọi OA đã cấp quyền cho App: sự kiện nhận tin được ghép với lượt gửi theo `tracking_id`; sự kiện về hạn mức, mẫu tin được ghép theo mã OA và mã mẫu trong thân sự kiện.
+- **Mô hình B** (nếu phải làm): trang kết nối hiện hai địa chỉ kèm nút sao chép để khách dán vào Zalo App của họ; chữ ký được kiểm bằng khoá của đúng App đó (tìm theo `app_id` trong sự kiện).
+- Nếu Zalo đòi xác minh tên miền (điểm 7 mục 1.11): Web và API là cùng một ứng dụng trên `agent.akabiz.net`, nên đặt được tệp hoặc thẻ xác minh ở trang gốc.
+- Xử lý một sự kiện: kiểm chữ ký trên nguyên văn thân request → ghi vào hộp thư thô (chống lặp) → trả 200 ngay (Zalo đòi trong 2 giây) → một vòng nền áp sự kiện vào sổ lượt gửi, kết quả, hạn mức OA, mẫu tin. Phần bảo vệ ở mục 4.15.
+- Theo dõi: trang tài khoản Zalo OA hiện giờ nhận sự kiện gần nhất. OA đang gửi mà quá 30 phút không có sự kiện nào về thì báo cho akaBiz (ở mô hình A, webhook hỏng là lỗi phía akaBiz, khách không sửa được); trong lúc đó trạng thái tin vẫn được cập nhật bằng đường hỏi lại ở mục 4.10.
+
+### 4.17 Bảng tổng hợp màn hình và thành phần
+
+**Khách dùng:**
+
+| Thành phần | Có gì | Ở đâu | Đợt | Mục |
+|---|---|---|---|---|
+| Kết nối Zalo OA | Thêm tài khoản "Zalo OA", danh sách việc phải có sẵn, bấm "Kết nối OA", cho phép trên Zalo, trang báo kết quả | Web; Desktop mở trình duyệt của máy | 1 | 4.3 |
+| Trang tài khoản Zalo OA | Trạng thái kết nối, hạn mức hôm nay, chất lượng, số mẫu, giờ nhận sự kiện gần nhất, Kết nối lại, Ngắt kết nối | Web; Desktop xem trong trang Tài khoản | 1 | 4.3 |
+| Trang "Mẫu tin ZBS" | Danh sách, lọc, chi tiết, xem trước, tham số, đơn giá, đồng bộ, tải file mẫu | Web; Desktop mở trang Web nhúng | 1 | 4.5 |
+| Tạo / sửa mẫu tin | Làm trên trang của Zalo, akaAgent có nút dẫn sang | Trang của Zalo | Sau | 4.5 |
+| Form chiến dịch | Chọn OA, chọn mẫu, gán tham số, người nhận, lịch, giới hạn, tốc độ, xác nhận chi phí | Web; Desktop mở trang Web nhúng | 1 | 4.6 |
+| Nhập người nhận | File Excel / CSV hoặc dán, kiểm từng dòng theo luật của mẫu, lý do loại và cách sửa, lọc trùng | Trong form | 1 | 4.6, 4.7 |
+| Gửi thử | Gửi tới số của admin OA trước khi chạy thật | Trong form | 1 (tuỳ kết quả đợt 0) | 4.6 |
+| Quản lý chiến dịch | Danh sách, tạm dừng / chạy tiếp / xoá, sửa, thêm data, lý do đang chờ, tiến trình | Web, Desktop | 1 | 4.8, 4.13 |
+| Trạng thái tin và kết quả gửi | Từng người: thành công, Đã nhận, Chưa tới máy, thất bại kèm lý do; các số tổng của chiến dịch | Web, Desktop | 1 | 4.10 |
+| Báo cáo và chi phí ước tính | Theo chiến dịch, theo thao tác "Gửi tin ZBS" | Web, Desktop | 1 | 4.10, 4.13 |
+| Danh sách từ chối theo OA | Người chặn OA, người từ chối loại tin, số không có Zalo; xem và gỡ | Web | 1 | 4.12 |
+| Thông báo | Chiến dịch xong, bị tạm dừng, OA mất kết nối | Trung tâm thông báo sẵn có | 1 | 4.13 |
+| Đánh giá của khách, lượt bấm nút | Lưu từ webhook | Lưu ở đợt 1, màn hình ở đợt 2 | 1 / 2 | 4.10 |
+| Form Desktop riêng, iOS | Tạo và xem chiến dịch không qua trang Web nhúng | Desktop, iOS | 2 | 9 |
+| Người nhận từ Nhóm data / Google Sheet, lặp lại, chống gửi lặp N ngày | | Web, Desktop | 2 | 4.7, 4.12 |
+| Gửi qua UID, gửi theo sự kiện, Public API | | | Sau | 3 |
+
+**Máy chủ (khách không thấy):**
+
+| Thành phần | Việc | Đợt | Mục |
+|---|---|---|---|
+| Địa chỉ callback cấp quyền | Đổi mã lấy token, tạo tài khoản Zalo OA | 1 | 4.3, 4.16 |
+| Địa chỉ webhook | Nhận sự kiện của Zalo, kiểm chữ ký, trả lời trong 2 giây | 1 | 4.15, 4.16 |
+| Giữ và gia hạn token | Mã hoá, gia hạn mỗi ngày, phát hiện mất quyền | 1 | 4.4 |
+| Đồng bộ mẫu tin, hạn mức, chất lượng | Theo lịch, theo webhook, khi khách bấm | 1 | 4.5, 4.9 |
+| Bộ gửi theo lô | Nhận lô, gọi Zalo, báo lô; khung giờ, giờ cấm, tốc độ, hạn mức, hết tiền | 1 | 4.8, 4.9 |
+| Cập nhật trạng thái tin | Webhook là chính, hỏi lại Zalo là dự phòng, đối soát tin không rõ kết quả | 1 | 4.10 |
+| Xử lý mã lỗi | Bảng mã Zalo → câu cho khách + cách xử lý, sửa bằng dữ liệu | 1 | 4.11, Phụ lục A |
+| Chống gửi trùng | Sổ lượt gửi, `tracking_id` duy nhất | 1 | 4.12 |
+| Dọn dữ liệu | Sổ lượt gửi 90 ngày, hộp thư webhook 7 ngày | 1 | 4.15 |
+
+**akaBiz vận hành:**
+
+| Thành phần | Việc | Đợt | Mục |
+|---|---|---|---|
+| Công tắc | Mở theo tổ chức, tắt nhanh bộ gửi, giờ cấm, tốc độ trần | 1 | 4.14, 5 |
+| Theo dõi | OA đã kết nối, lượng gửi, tỉ lệ lỗi theo OA, mã lỗi lạ, webhook có về không | 1: script chỉ đọc; 2: trang quản trị | 9 |
+
 ## 5. Thay đổi DB dự kiến
 
 Chỉ thêm đối tượng mới, trừ ba chỗ vá nhỏ ở cuối. Số migration chọn ngay trước lúc viết (sổ đang ở khoảng V766). Mọi bản có bảng / hàm / trigger apply **ngoài giờ làm việc**, gộp lại.
@@ -409,14 +501,14 @@ Chỉ thêm đối tượng mới, trừ ba chỗ vá nhỏ ở cuối. Số mig
 | `private.auto_zalo_oa_tokens` | Token đã mã hoá, phiên bản khoá, dòng thuê gia hạn. |
 | `private.auto_zalo_oauth_states` | `state`, `code_verifier` đã mã hoá, nhân viên, tổ chức, hạn dùng. |
 | `auto_zbs_templates` | Mẫu tin theo tài khoản (mục 4.5). |
-| `auto_zbs_messages` | Sổ lượt gửi: `tracking_id` (duy nhất), dòng data, chiến dịch, tài khoản, lượt, trạng thái (đang gửi / Zalo đã nhận / đã tới máy / lỗi / không rõ), `msg_id`, giờ gửi, giờ nhận, mã lỗi. Chỉ mục theo dòng data, theo `msg_id`. Dọn sau 90 ngày. |
+| `auto_zbs_messages` | Sổ lượt gửi: `tracking_id` (duy nhất), dòng data, chiến dịch, tài khoản, lượt, trạng thái (đang gửi / Zalo đã nhận / đã tới máy / chưa tới máy / lỗi / không rõ), `msg_id`, giờ gửi, giờ nhận, mã lỗi, số lần đã hỏi lại trạng thái. Chỉ mục theo dòng data, theo `msg_id`. Dọn sau 90 ngày. |
 | `auto_zbs_campaign_state` | Trạng thái chạy của chiến dịch: chờ tới lúc nào, lý do, chuỗi lỗi, số đã gửi hôm nay. Tránh thêm cột vào `auto_campaigns`. |
 | `auto_zbs_suppressions` | Danh sách từ chối theo OA (mục 4.12). |
 | `auto_zbs_feedback` | Đánh giá và lượt bấm nút từ webhook. |
 | `private.auto_zbs_error_rules` | Bảng xử lý mã lỗi (Phụ lục A). |
 | `private.auto_zbs_webhook_events` | Hộp thư thô của webhook, chống lặp, dọn sau 7 ngày. |
-| Dữ liệu danh mục | `auto_campaign_actions` thêm `zbs_send` (`flatform_type = 'zalo_oa'`, `is_active = false`); `auto_account_actions` thêm `zbs_send`; loại data nhận là SĐT; các trạng thái kết quả của thao tác; mã lỗi công khai ZBxx trong `auto_error`; sự kiện `zbs.delivered` trong `auto_status_event_rules`. |
-| Thiết lập | `zbs.campaigns`, `zbs.runner` (bật / tắt, nhịp, cỡ lô, tốc độ trần, thời gian chờ đối soát), `zbs.quiet_hours`, `zbs.limits`. |
+| Dữ liệu danh mục | `auto_campaign_actions` thêm `zbs_send` (`flatform_type = 'zalo_oa'`, `is_active = false`); `auto_account_actions` thêm `zbs_send`; loại data nhận là SĐT; các trạng thái kết quả của thao tác; mã lỗi công khai ZBxx trong `auto_error`; sự kiện `zbs.delivered` (Đã nhận) và `zbs.undelivered` (Chưa tới máy) trong `auto_status_event_rules`. |
+| Thiết lập | `zbs.campaigns`, `zbs.runner` (bật / tắt, nhịp, cỡ lô, tốc độ trần, thời gian chờ đối soát, nhịp và trần hỏi lại trạng thái tin), `zbs.quiet_hours`, `zbs.limits`. |
 | RPC (chỉ `service_role`) | `aka_agent_zbs_control(staff, org, action, payload)` cho màn hình (tài khoản, mẫu, từ chối, trạng thái); `aka_agent_zbs_runner(action, payload)` cho bộ gửi (nhận lô, báo lô, đối soát, dọn); `aka_agent_zbs_webhook(events)`; tạo / sửa / thêm data chiến dịch ZBS theo mẫu V696 của Facebook. Desktop đi qua API Web, không gọi thẳng các RPC này. |
 | **Vá hàm đang có** | (1) hai hàm kiểm quyền tài khoản nhận `zalo_oa`; (2) hàm cổng bảo trì đầu ngày miễn `zbs_send` như đã miễn SMS (phòng xa, vì thiết kế đã không để chiến dịch ở `đang chạy`); (3) các hàm đọc dùng danh sách thao tác viết cứng mà màn hình ZBS cần (rà lúc làm). |
 
@@ -427,7 +519,7 @@ Chỉ thêm đối tượng mới, trừ ba chỗ vá nhỏ ở cuối. Số mig
 - `apps/api`: module mới `zalo-oa` (OAuth, token, đồng bộ mẫu, webhook với bộ đọc thân request riêng để giữ nguyên văn) và `zbs` (bộ gửi theo khuôn `proxyCheck.scheduler.ts`, route điều khiển, route cho Desktop dưới `/api/aka-agent/desktop/v1/zbs/*`); đăng ký plugin ở `apps/api/src/app.ts`; máy khách HTTP gọi Zalo có hạn chờ và phân loại lỗi.
 - `packages/control-api`: hợp đồng dùng chung (kiểu tài khoản OA, mẫu, cách gán tham số, mã lỗi → câu), luật kiểm tham số (dùng chung cho form và bộ gửi), năng lực mới trong `CapabilityKey`.
 - `packages/campaign-core`: dựng `template_data` từ dòng data (dùng lại bộ điền biến), kiểm file nhập cho ZBS, lý do loại dòng mới.
-- `apps/web`: trang tài khoản Zalo OA, form chiến dịch ZBS (theo cấu trúc `features/facebookForm`), kết quả, danh sách từ chối, chế độ nhúng `?embed=desktop`.
+- `apps/web`: trang tài khoản Zalo OA, trang "Mẫu tin ZBS", form chiến dịch ZBS (theo cấu trúc `features/facebookForm`), kết quả, danh sách từ chối, chế độ nhúng `?embed=desktop`.
 - `apps/mobile` (đợt 2): xem tài khoản OA, chiến dịch, kết quả; tạo chiến dịch sau.
 
 **akaAgent (Desktop):**
@@ -466,7 +558,7 @@ Chỉ thêm đối tượng mới, trừ ba chỗ vá nhỏ ở cuối. Số mig
 - **Máy Zalo giả** (máy chủ HTTP cục bộ): làm đúng API gửi, token, mẫu, hạn mức; tiêm lỗi theo mã, trả chậm, cắt kết nối trước / sau khi nhận yêu cầu, trả 5xx; đếm số tin theo `tracking_id` và theo SĐT. Bất biến: **mỗi dòng data tối đa một tin được Zalo giả nhận**, kể cả khi giết tiến trình giữa lúc gửi, hai bộ gửi cùng chạy, DB mất câu trả lời.
 - **SQL trên PostgreSQL cục bộ**: nhận lô / báo lô với hai phiên giành nhau; giờ cấm, khung giờ, qua nửa đêm (đồng hồ giả); hạn mức; chuỗi lỗi; hoàn thành; thêm data vào chiến dịch đang gửi và đã xong; apply / gỡ migration; quyền (`anon`, `authenticated`, `aka_agent_desktop` không đọc được token).
 - **Token**: hai nơi gia hạn cùng lúc (chỉ một lời gọi tới Zalo), gia hạn hỏng mạng, bị thu hồi, đồng hồ lệch.
-- **Webhook**: chữ ký đúng / sai / thân bị đổi một byte, sự kiện lặp, sự kiện tới trước khi báo lô xong, sự kiện của `tracking_id` lạ.
+- **Webhook**: chữ ký đúng / sai / thân bị đổi một byte, sự kiện lặp, sự kiện tới trước khi báo lô xong, sự kiện của `tracking_id` lạ; webhook không về thì trạng thái vẫn lên nhờ đường hỏi lại; hết thời hạn của mẫu thì thành "Chưa tới máy".
 - **Tham số**: mọi kiểu ở mục 1.4 với giá trị biên (độ dài, số, ngày, URL, ký tự tiếng Việt, emoji, ô Excel dạng số / ngày).
 - **Tải**: 100.000 dòng, đo tốc độ, số lời gọi DB, thời gian mỗi lô, chi phí trigger của `auto_campaign_details` với thân trigger production.
 - **Giao diện**: form Web bằng Playwright (chọn mẫu, gán tham số, nhập file sai, xác nhận chi phí), form nhúng trong Desktop.
@@ -488,7 +580,7 @@ Chỉ thêm đối tượng mới, trừ ba chỗ vá nhỏ ở cuối. Số mig
 
 Thứ tự đưa lên: migration (đêm) → đặt secret Fly → deploy API với bộ gửi tắt → khai callback và webhook trên Zalo for Developers → mở `zbs.campaigns` cho tổ chức 1 → kết nối OA thật, gửi development → bật bộ gửi → gửi thật vài tin → deploy Web → build Desktop → mở cho vài khách chọn trước → mở rộng.
 
-**Đợt 2:** form Desktop riêng, iOS, Nhóm data và Google Sheet làm nguồn, lặp lại, chống gửi lặp N ngày, màn hình đánh giá của khách.
+**Đợt 2:** form Desktop riêng, iOS, Nhóm data và Google Sheet làm nguồn, lặp lại, chống gửi lặp N ngày, màn hình đánh giá của khách, trang quản trị ZBS cho akaBiz.
 
 **Sau đó:** gửi qua UID, bước "Gửi ZBS" trong Quy trình tự động và Bot sự kiện, Public API gửi theo sự kiện, mô hình B, tạo mẫu trong app.
 
@@ -515,7 +607,7 @@ Thứ tự đưa lên: migration (đêm) → đặt secret Fly → deploy API v�
 5. **Bán thế nào**: kèm gói Zalo hiện có, hay sản phẩm riêng? Tài khoản Zalo OA có chiếm suất tài khoản không? Tổ chức nào thử đầu tiên?
 6. **Tiền tin nhắn**: khách trả thẳng cho Zalo, akaBiz không bán lại tin (đề xuất). Anh có định làm đại lý ZBS không?
 7. **Mặc định**: khung giờ gửi 08:00–21:00, tốc độ Vừa (5 tin/giây mỗi OA), chặn cứng 22:00–07:00. Được không?
-8. **"Đã nhận"**: ghi vào kết quả từng người (đề xuất, có công tắc tắt)?
+8. **"Đã nhận"**: ghi vào kết quả từng người (đề xuất, có công tắc tắt)? Tin Zalo đã nhận nhưng không tới máy trong thời hạn của mẫu: giữ "thành công" kèm "Chưa tới máy" (đề xuất), hay đổi thành "thất bại"?
 9. **Ô xác nhận** "Danh sách này là khách đã giao dịch với doanh nghiệp tôi": bắt buộc tích mới lưu được?
 10. **Thứ tự sau đợt 1**: gửi qua UID, gửi theo sự kiện (Quy trình tự động / Public API), Nhóm data làm nguồn: cái nào trước?
 11. **Tên**: loại chiến dịch "Zalo - ZBS - Gửi tin nhắn" (theo anh), loại tài khoản "Zalo OA", thao tác "Gửi tin ZBS". Được không?
