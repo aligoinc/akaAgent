@@ -1,6 +1,6 @@
 # V762: đăng bài nhóm, bấm ô "Bạn viết gì đi" mà khung viết bài không mở
 
-Trạng thái: **đã apply akachat 10:54:50 VN 12/12/2026** theo yêu cầu ("apply bây giờ luôn"; sổ `20261212035449`, md5 sổ = tệp, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v762/apply-receipt.json)); [PR #984](https://github.com/aligoinc/akaAgent/pull/984) vào `dev_3`, chưa merge. Đổi dữ liệu (code block 2844, md5 đã duyệt của danh mục bước 1, một dấu hiệu trong `facebook.error_signs`, mã FB59, một dòng chính sách) và hai hàm `aka_agent_engine_report_v1`, `aka_agent_engine_wait_note`. Thay hàm nên PostgREST nạp lại schema (lúc apply mất 6,7 giây); gỡ cũng vậy. Không cần build Desktop hay deploy Fly.
+Trạng thái: **đã apply akachat 10:54:50 VN 12/12/2026** theo yêu cầu ("apply bây giờ luôn"; sổ `20261212035449`, md5 sổ = tệp, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v762/apply-receipt.json)); đã merge `dev_3` qua [PR #984](https://github.com/aligoinc/akaAgent/pull/984) 12/12/2026 theo yêu cầu ("merge đi"). Đổi dữ liệu (code block 2844, md5 đã duyệt của danh mục bước 1, một dấu hiệu trong `facebook.error_signs`, mã FB59, một dòng chính sách) và hai hàm `aka_agent_engine_report_v1`, `aka_agent_engine_wait_note`. Thay hàm nên PostgREST nạp lại schema (lúc apply mất 6,7 giây); gỡ cũng vậy. Không cần build Desktop hay deploy Fly.
 
 ## Lỗi
 
