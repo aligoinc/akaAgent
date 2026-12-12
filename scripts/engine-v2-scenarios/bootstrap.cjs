@@ -157,6 +157,13 @@ async function bootstrap(db, notes) {
     await db.query(require('../build-v681-sql.cjs').migration)
     notes.push('V681 (release / close_stale theo luật dấu bộ cũ của bước nhận lượt, dọn một lần): đã apply')
   }
+  // V761 (job dọn trả chiến dịch "đang chạy" không còn ai giữ về "chờ xử lý"): SCENARIO_ORPHAN_CAMPAIGN=1 (kèm SCENARIO_ACCOUNT_HOLD=1) apply V761
+  // sau V681; kịch bản S18 trong run.cjs đổi kết quả theo biến này.
+  if (process.env.SCENARIO_ORPHAN_CAMPAIGN === '1') {
+    if (process.env.SCENARIO_ACCOUNT_HOLD !== '1') throw new Error('SCENARIO_ORPHAN_CAMPAIGN=1 cần SCENARIO_ACCOUNT_HOLD=1 (V761 dựng trên close_stale sau V681)')
+    await db.query(require('../build-v761-sql.cjs').migration)
+    notes.push('V761 (job dọn trả chiến dịch mồ côi về "chờ xử lý"): đã apply')
+  }
   // V687 (không tải được tệp của chiến dịch vì mạng thì thử lại như NET01): SCENARIO_V687=1 nạp phần dữ liệu + hàm phân loại nguyên văn và vá
   // đoạn câu dừng của report_v1 đang có; port.cjs tiêm lỗi tải tệp thật (SCENARIO_MEDIA_FAIL, mặc định 0,15 mỗi lần tải).
   if (process.env.SCENARIO_V687 === '1') {
