@@ -4,6 +4,8 @@ Viết 12/12/2026. Chưa code, chưa đổi gì trên DB. Tài liệu Zalo đọ
 
 Bổ sung cùng ngày (anh hỏi phương án đã đủ trang kết nối OA, trang quản lý mẫu tin, địa chỉ nhận webhook, trạng thái tin cập nhật vào kết quả gửi chưa): thêm trang "Mẫu tin ZBS" ở mục 4.5, vòng đời trạng thái tin ở mục 4.10, hai địa chỉ khai với Zalo ở mục 4.16, bảng tổng hợp mọi màn hình và thành phần ở mục 4.17.
 
+Bản thiết kế 7 màn theo phương án (chưa duyệt): https://claude.ai/artifact/4KPt2FpJyipt1Jtq4pLaYC (kết nối OA, trang báo đã kết nối, Mẫu tin ZBS, form chiến dịch, hộp xác nhận chi phí, kết quả gửi, vận hành ZBS cho admin).
+
 ## 0. Tóm tắt
 
 **ZBS Template Message là gì.** Đây là tên mới của ZNS: Zalo OA của doanh nghiệp gửi tin theo **mẫu đã được Zalo duyệt** tới **số điện thoại** của khách. Tin đi bằng API chính thức, trả tiền theo từng tin (mẫu thường 200 đ/tin, chưa VAT), tiền trừ vào tài khoản ZBS của khách. Zalo chỉ cho gửi tới người **đã phát sinh giao dịch với doanh nghiệp** (ngoại lệ duy nhất là mã xác thực), nên đây là kênh chăm sóc khách cũ, không phải kênh nhắn người lạ.
