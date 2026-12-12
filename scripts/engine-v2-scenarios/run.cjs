@@ -997,6 +997,16 @@ async function invariants(db, log, scope) {
     WHERE i.campaign_id = ANY($1::bigint[]) AND i.status = 'hoàn thành' AND i.note IS NOT NULL
       AND EXISTS (SELECT 1 FROM public.auto_engine_target_runs tr WHERE tr.input_data_id = i.id AND tr.close_reason = 'reported' AND tr.final_error_code IS NULL
                    AND tr.id = (SELECT max(x.id) FROM public.auto_engine_target_runs x WHERE x.input_data_id = i.id))`, [campaigns]))
+  // I16 (chỉ khi SCENARIO_V764=1) Zalo từ chối lời mời kết bạn (311) 4 data liền mà lượt vẫn chạy sang data thứ 5.
+  if (process.env.SCENARIO_V764 === '1') {
+    fail('I16', 'Zalo từ chối lời mời kết bạn quá 4 data liền trong một lượt mà không dừng', await q(`WITH r AS (
+        SELECT tr.campaign_id, tr.lease_token, tr.id, EXISTS (SELECT 1 FROM public.auto_engine_outcomes o WHERE o.target_run_id = tr.id
+                 AND o.error_code = 'err_zalo_add_friend_failed') AS z,
+               row_number() OVER (PARTITION BY tr.campaign_id, tr.lease_token ORDER BY tr.id) AS n
+          FROM public.auto_engine_target_runs tr WHERE tr.campaign_id = ANY($1::bigint[])),
+      g AS (SELECT *, n - row_number() OVER (PARTITION BY campaign_id, lease_token ORDER BY id) AS grp FROM r WHERE z)
+      SELECT campaign_id, lease_token, count(*) AS n FROM g GROUP BY campaign_id, lease_token, grp HAVING count(*) > 4`, [campaigns]))
+  }
   return { violations: v, unmatched }
 }
 

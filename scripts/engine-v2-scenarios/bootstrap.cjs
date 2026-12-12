@@ -216,6 +216,20 @@ async function bootstrap(db, notes) {
     if (applied.length > 0) await db.query(def)
     notes.push(`V759 (112 lúc tải tệp lên → thử lại như NET01): đã apply, report_v1 vá ${applied.map(([label]) => label).join(' + ') || 'không chỗ nào'}`)
   }
+  // V764 (Zalo từ chối lời mời kết bạn 311: 4 data liền thì tạm dừng): SCENARIO_V764=1 (kèm SCENARIO_V687=1 vì chỗ vá câu dừng nằm sau đoạn V687)
+  // nạp nguyên văn chính sách + câu và vá câu dừng của report_v1. port.cjs tiêm chiến dịch có nội dung bị lọc (SCENARIO_FRIEND_311, mặc định 0).
+  if (process.env.SCENARIO_V764 === '1') {
+    const V764 = require('../build-v764-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V764.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V764.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V764: không thấy đúng một đoạn "${label}" trong report_v1 (cần SCENARIO_V687=1)`)
+      report = report.replace(from, () => to)
+    }
+    await db.query('ALTER TABLE public.auto_outcome_policies ADD COLUMN IF NOT EXISTS streak_after_delivery text')
+    for (const sql of [V764.POLICY_SQL, V764.ERROR_SQL]) if ((await db.query(sql)).rowCount !== 1) throw new Error('V764: dữ liệu trên DB thử không đổi đúng 1 dòng')
+    await db.query(report)
+    notes.push('V764 (Zalo từ chối lời mời kết bạn 4 data liền → tạm dừng): đã apply')
+  }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.
   if (process.env.SCENARIO_V722 === '1') {
