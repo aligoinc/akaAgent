@@ -1,0 +1,21 @@
+{
+  "migration": "migrations/migration_v766_zalo_friend_request_word_hint.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh (12/12/2026, hộp chọn duyệt câu: \"Duyệt, thêm 2 chữ nữa\", kèm apply luôn)",
+  "apply": {
+    "at_vn": "2026-12-12 10:51:43",
+    "method": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked; chạy thử trong giao dịch huỷ trước đó",
+    "ledger_version": "20261212035143",
+    "ledger_name": "migration_v766_zalo_friend_request_word_hint",
+    "ledger_md5": "ba272942d44e2977123c88405ae8b7af",
+    "file_md5": "ba272942d44e2977123c88405ae8b7af"
+  },
+  "postcheck": {
+    "changed": "auto_error id 15, customer_help",
+    "report_v1_md5": "b480c9e46e7717ad72a3e757cac40e05 (không đổi)",
+    "policy_lint_rows": 14,
+    "postgrest_schema_reload": "không",
+    "first_real_note": "chiến dịch 74574 dừng lúc 10:51:45 VN với câu mới"
+  },
+  "rollback": "migrations/rollback_v766_zalo_friend_request_word_hint.sql (gỡ trước V764)"
+}

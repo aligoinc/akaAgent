@@ -27,6 +27,10 @@ const V601 = require('./build-v601-sql.cjs')
 const V581 = require('./build-v581-sql.cjs')
 const chain = [499, 501, 503, 504, 505, 506, 507, 508, 509, 512, 515, 517, 527, 532].reduce((m, n) => ({ ...m, [n]: require(`./build-v${n}-sql.cjs`) }), {})
 
+const V766 = { HELP: 'Hãy sửa ô "Nội dung kết bạn" (nên bỏ các chữ như "chương trình", "thông báo", "tài khoản", "chúc mừng") rồi bấm Tiếp tục.',
+  migration: fs.readFileSync(path.join(ROOT, 'migrations/migration_v766_zalo_friend_request_word_hint.sql'), 'utf8'),
+  rollback: fs.readFileSync(path.join(ROOT, 'migrations/rollback_v766_zalo_friend_request_word_hint.sql'), 'utf8') }
+
 const PORT = Number(process.env.V764_TEST_PORT || 55764)
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8')
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
@@ -138,6 +142,21 @@ async function catalogPart() {
     assert.equal(await body(), V764.REPORT_NEW_MD5)
     await expectAll(V764.NEW_POLICY, 'apply lại')
     pass('bản gỡ trả đúng thân hàm, chính sách và câu cũ; gỡ lần hai bị từ chối; apply lại sau khi gỡ được')
+
+    // V766: chỉ thêm các chữ nên bỏ vào câu dừng.
+    const others766 = async () => val(`SELECT md5(string_agg((CASE WHEN e.error_code = '${CODE}' THEN to_jsonb(e) - 'customer_help' ELSE to_jsonb(e) END - 'updated_at' - 'revision')::text, '|' ORDER BY e.id)) FROM public.auto_error e`)
+    const before766 = await dump(), policies766 = await matrix(), rest766 = await others766()
+    await db.query(V766.migration)
+    assert.equal(await val('SELECT customer_help FROM public.auto_error WHERE error_code = $1', [CODE]), V766.HELP)
+    assert.equal(await body(), V764.REPORT_NEW_MD5)
+    assert.deepEqual(await matrix(), policies766, 'V766 không đổi chính sách nào')
+    assert.equal(await others766(), rest766, 'V766 chỉ đổi một ô')
+    await assert.rejects(db.query(V766.migration), /khác bản V764/); await db.query('ROLLBACK')
+    await assert.rejects(db.query(V764.rollback)); await db.query('ROLLBACK')
+    await db.query(V766.rollback)
+    assert.equal(await dump(), before766, 'gỡ V766 trả đúng câu V764')
+    await assert.rejects(db.query(V766.rollback), /khác bản V766/); await db.query('ROLLBACK')
+    pass('V766: chỉ đổi đúng một câu, không đổi hàm hay chính sách; chạy lại, gỡ lần hai, gỡ V764 khi còn V766 đều bị từ chối; gỡ trả đúng câu V764')
   } finally { await db.end().catch(() => {}); stop() }
 }
 
@@ -363,6 +382,14 @@ async function enginePart(E) {
     assert.ok(r6.calls.includes('alias'), 'bước đổi tên có chạy')
     assert.deepEqual([r6.status, r6.note, st(r6)], ['tạm dừng', STOP_NOTE(4), done(4, 2)], r6.lines.join('\n'))
     pass('sau V764: bước đổi tên gợi nhớ của cùng data cũng lỗi thì câu dừng vẫn là câu của lỗi kết bạn')
+
+    // V766: câu dừng có các chữ nên bỏ, cách chạy như V764.
+    await db.query(V766.migration)
+    const r7 = await run(await make({ n: 6 }), { friend: always })
+    assert.deepEqual([r7.status, r7.note, st(r7)], ['tạm dừng', STOP_NOTE(4).replace(HELP, V766.HELP), done(4, 2)], r7.lines.join('\n'))
+    assert.ok(r7.note.length <= 300 && r7.lines.includes(`⚠️ ${r7.note}`) && r7.lines.includes(`❌ Kết bạn "0912000001": ${LINE}`), r7.lines.join('\n'))
+    await db.query(V766.rollback)
+    pass(`sau V766: câu dừng là "${r7.note}"`)
 
     // ---- Gỡ ------------------------------------------------------------------------------------------------------------------------------
     assert.equal(await changed(V764.POLICY_ROLLBACK_SQL), 1); assert.equal(await changed(V764.ERROR_ROLLBACK_SQL), 1)
