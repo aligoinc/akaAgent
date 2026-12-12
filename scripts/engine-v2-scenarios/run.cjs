@@ -11,7 +11,7 @@
 //   3. Chạy mọi cấu hình mẫu (150 chiến dịch thật đã che) trên đúng nơi chạy của nó, nhiều vòng, có thao tác của người dùng giữa vòng.
 //   4. Kịch bản sự cố cố định: DB sập giữa lượt, mất câu trả lời của DB, chết tiến trình trước/sau khi gửi, mất lease, hai bộ chạy,
 //      tạm dừng / đăng xuất giữa lượt, thoát app khi đang gửi, hết lượt, qua giờ dừng.
-//   5. Bất biến (mục I1–I14 trong báo cáo).
+//   5. Bất biến (mục I1–I18 trong báo cáo).
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
@@ -1007,9 +1007,9 @@ async function invariants(db, log, scope) {
       g AS (SELECT *, n - row_number() OVER (PARTITION BY campaign_id, lease_token ORDER BY id) AS grp FROM r WHERE z)
       SELECT campaign_id, lease_token, count(*) AS n FROM g GROUP BY campaign_id, lease_token, grp HAVING count(*) > 4`, [campaigns]))
   }
-  // I17 (chỉ khi SCENARIO_V765=1) danh sách sai (DAT05 / DAT06) 4 data liền mà lượt vẫn chạy sang data thứ 5 (gửi dạng chia sẻ báo cả lô nên không xét).
+  // I18 (chỉ khi SCENARIO_V765=1) danh sách sai (DAT05 / DAT06) 4 data liền mà lượt vẫn chạy sang data thứ 5 (gửi dạng chia sẻ báo cả lô nên không xét).
   if (process.env.SCENARIO_V765 === '1') {
-    fail('I17', 'Danh sách sai quá 4 data liền trong một lượt mà không dừng', await q(`WITH r AS (
+    fail('I18', 'Danh sách sai quá 4 data liền trong một lượt mà không dừng', await q(`WITH r AS (
         SELECT tr.campaign_id, tr.lease_token, tr.id, EXISTS (SELECT 1 FROM public.auto_engine_outcomes o WHERE o.target_run_id = tr.id
                  AND o.error_code IN ('err_engine_zalo_group_target_is_person', 'err_engine_zalo_uid_previous_login')) AS z,
                row_number() OVER (PARTITION BY tr.campaign_id, tr.lease_token ORDER BY tr.id) AS n
@@ -1017,6 +1017,15 @@ async function invariants(db, log, scope) {
          WHERE tr.campaign_id = ANY($1::bigint[]) AND coalesce(c.extra_settings->>'zaloMessageSendMode', '') <> 'share'),
       g AS (SELECT *, n - row_number() OVER (PARTITION BY campaign_id, lease_token ORDER BY id) AS grp FROM r WHERE z)
       SELECT campaign_id, lease_token, count(*) AS n FROM g GROUP BY campaign_id, lease_token, grp HAVING count(*) > 4`, [campaigns]))
+  }
+  // I17 (chỉ khi SCENARIO_V770=1) Zalo giới hạn đọc hồ sơ mà người nhận bị giữ / đóng, chiến dịch bị dừng vì nó, hoặc gửi cho người chưa kiểm được loại trừ.
+  if (process.env.SCENARIO_V770 === '1') {
+    fail('I17', 'Zalo giới hạn đọc hồ sơ (221) mà người nhận không về hàng đợi', await q(`SELECT o.campaign_id, o.target_run_id, o.error_code, tr.final_target_status
+        FROM public.auto_engine_outcomes o JOIN public.auto_engine_target_runs tr ON tr.id = o.target_run_id
+       WHERE o.campaign_id = ANY($1::bigint[]) AND o.signal->>'code' = 'profile_unavailable' AND o.signal->>'message' LIKE '%Vượt quá số request%'
+         AND (o.error_code <> 'err_engine_zalo_profile_limited' OR tr.final_target_status IS DISTINCT FROM 'chờ xử lý')`, [campaigns]))
+    fail('I17', 'Chiến dịch dừng vì Zalo giới hạn đọc hồ sơ', await q(`SELECT id, note FROM public.auto_campaigns WHERE id = ANY($1::bigint[]) AND status = 'tạm dừng' AND note LIKE '%(Z221)%'
+         AND note LIKE '%danh sách loại trừ%'`, [campaigns]))
   }
   return { violations: v, unmatched }
 }

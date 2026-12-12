@@ -1,0 +1,47 @@
+{
+  "migration": "migration_v768_facebook_page_inbox_search",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "pull_request": "https://github.com/aligoinc/akaAgent/pull/989",
+  "source_commit": "15a3c749d8fa3a345957162b84760b31198c9abb",
+  "dev_3_at_apply": "c62672d40bfe8a95618757cbf3987aea806be221",
+  "applied_at_vn": "2026-12-12 13:15:29.242",
+  "verified_at_vn": "2026-12-12 13:15:29.789",
+  "ledger_version": "20261212061527",
+  "ledger_rows": 1,
+  "ledger_statements_count": 1,
+  "file_md5": "ad184a426c4a3249e2de647ab1d1fe27",
+  "ledger_statements_md5": "ad184a426c4a3249e2de647ab1d1fe27",
+  "rollback_file_md5": "7f23ff08b6f17021d67ae574882c2ac4",
+  "method": "Supabase execute_sql, scripts/make-migration-ledger-apply.cjs, cập nhật dữ liệu và ghi sổ trong cùng giao dịch.",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "preflight": {
+    "checked_at_vn": "2026-12-12 13:15:06.948",
+    "ledger_rows": 0,
+    "preview_before_rollback_vn": "2026-12-12 13:15:18.875",
+    "rollback_verified_at_vn": "2026-12-12 13:15:19.481",
+    "rollback_matches_preflight": true,
+    "live_code_equals_v767": true
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "bf38ca1e679545d7d8c54108634a4c99",
+    "after_md5": "c5d65586024ea13cc9b5dc9751f618b6",
+    "live_code_equals_generated_code": true
+  },
+  "step": {
+    "id": 20,
+    "before": "bf38ca1e679545d7d8c54108634a4c99",
+    "after": "c5d65586024ea13cc9b5dc9751f618b6"
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897",
+    "element_1553_1557_md5": "0799badd4feab17977ab17740662c479",
+    "element_1555_md5": "692f3e443db0a332e34620b9de1abf23",
+    "policies_140_356_md5": "5d76b0640be6cc4114686e408ba06a15",
+    "v771_ledger_rows": 0
+  }
+}

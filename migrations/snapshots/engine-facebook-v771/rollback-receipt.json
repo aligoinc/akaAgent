@@ -1,0 +1,39 @@
+{
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "removed_migration": "migration_v771_facebook_page_inbox_observe_48h",
+  "rollback_file": "migrations/rollback_v771_facebook_page_inbox_observe_48h.sql",
+  "rollback_file_md5": "a1f87eae5931d9c63ebbb67b0582fc98",
+  "rollback_source_commit": "4bbb33a5ba24528e553f6f712eefbf8485e8c320",
+  "method": "Supabase execute_sql, thêm kiểm tra MD5 khối và đúng phiên bản, tên, checksum trong sổ trước khi gỡ.",
+  "preflight_at_vn": "2026-12-12 13:11:57.595",
+  "preview_before_rollback_vn": "2026-12-12 13:12:14.775",
+  "rollback_verified_at_vn": "2026-12-12 13:12:15.424",
+  "preview_rollback_matches_preflight": true,
+  "removed_at_vn": "2026-12-12 13:12:22.520",
+  "verified_at_vn": "2026-12-12 13:12:23.151",
+  "removed_ledger_version": "20261212060138",
+  "removed_ledger_file_md5": "bb35212ee7593cf5fc19f872eeed56bc",
+  "remaining_v771_ledger_rows": 0,
+  "v768_ledger_rows": 0,
+  "block": {
+    "id": 2885,
+    "before_md5": "592562cdbf8959e620266f931d62bc26",
+    "after_md5": "bf38ca1e679545d7d8c54108634a4c99",
+    "live_code_equals_v767": true
+  },
+  "step": {
+    "id": 20,
+    "before": "592562cdbf8959e620266f931d62bc26",
+    "after": "bf38ca1e679545d7d8c54108634a4c99"
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897",
+    "element_1553_1557_md5": "0799badd4feab17977ab17740662c479",
+    "policies_140_356_md5": "5d76b0640be6cc4114686e408ba06a15"
+  },
+  "historical_results_deleted": false,
+  "schema_reload_requested": false,
+  "do_not_reapply": true
+}

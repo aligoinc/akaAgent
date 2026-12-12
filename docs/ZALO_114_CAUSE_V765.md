@@ -72,7 +72,7 @@ Cả năm đều không tính lượt. Câu (anh duyệt nguyên văn 12/12):
   phần, không chuẩn hoá UID, không xét cùng nick, câu dừng thiếu bước tiếp theo, bỏ UID của data, bỏ nick trên Fly): bài kiểm bắt đủ 13.
 - Bộ kịch bản `SCENARIO_FACEBOOK_MIGRATIONS=1 SCENARIO_V581=1 SCENARIO_V687=1 SCENARIO_V698=1 SCENARIO_V759=1 SCENARIO_V764=1 SCENARIO_V762=1 SCENARIO_V765=1 node
   scripts/engine-v2-scenarios/run.cjs --rounds 4 --targets 30 --chaos 3 --inject 0.01 --dbchaos 0.01`: không có danh sách sai thì kết quả giống hệt lượt không có V765; thêm
-  `SCENARIO_WRONG_LIST=0.25` (seed 1, 7): 0 vi phạm mới, có bất biến I17 (không quá 4 data sai liền trong một lượt).
+  `SCENARIO_WRONG_LIST=0.25` (seed 1, 7): 0 vi phạm mới, có bất biến I18 (không quá 4 data sai liền trong một lượt).
 - Phát lại 20.461 kết quả thật của 58 chiến dịch từng gặp 114 (đọc chỉ đọc, mã người nhận đã che) qua đúng hàm mới: 6 chiến dịch dừng, cả 6 sai danh sách thật; 677 / 27 / 385 /
   42 lượt đổi câu đúng như bảng trên; không dừng chiến dịch nào đang gửi được cho đúng danh sách.
 - So ngẫu nhiên với mô hình viết độc lập: `PG_MODULE_DIR=<akaAgentChatApi> LC_ALL=C node scripts/zalo-uid-account-guard/fuzz-round.cjs --seed N --v698 --v765 --checks 2000`

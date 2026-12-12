@@ -159,7 +159,11 @@ async function main() {
         { ...sys, id: 3, errorMessage: 'Hội thoại chưa tải xong sau 15 giây' },
         { ...sys, id: 4, errorMessage: 'Lỗi kỹ thuật khác' },
         { ...base, id: 5, errorCode: 'err_fb_page_inbox_wrong_conversation', log: 'Thông báo riêng (FB24)' },
-        { ...base, id: 6, actionCode: 'fb_message_friend', errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Câu cũ' }
+        { ...base, id: 6, actionCode: 'fb_message_friend', errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Câu cũ' },
+        { ...base, id: 7, errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Không tìm thấy tên khách trong hộp thư Page (FB23)',
+          errorMessage: 'Facebook tải kết quả quá chậm' },
+        { ...base, id: 8, errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Thông báo riêng (FB23)',
+          errorMessage: 'Chưa đọc được kết quả tìm kiếm' }
       ]
       return { data, error: null }
     }
@@ -167,9 +171,11 @@ async function main() {
       const response = await handle(request)
       assert.equal(response.ok, true, JSON.stringify(response))
       const rows = response.data.items[0].results
-      assert.deepEqual(rows.map(r => r.statusPresentation?.name), ['Không tìm thấy', 'Chưa xác minh', 'Lỗi xác minh', undefined, 'Chưa xác minh', undefined])
+      assert.deepEqual(rows.map(r => r.statusPresentation?.name), ['Không tìm thấy', 'Chưa xác minh', 'Lỗi xác minh', undefined, 'Chưa xác minh', undefined,
+        'Tải chậm', 'Chưa đọc được'])
       assert.deepEqual(rows.map(r => r.log), ['Không tìm thấy tên khách trong hộp thư Page (FB23)', 'Tên hội thoại không khớp với tên khách (FB24)',
-        'Hội thoại chưa tải xong sau 15 giây (SYS99)', 'Có lỗi xảy ra (SYS99)', 'Thông báo riêng (FB24)', 'Câu cũ'])
+        'Hội thoại chưa tải xong sau 15 giây (SYS99)', 'Có lỗi xảy ra (SYS99)', 'Thông báo riêng (FB24)', 'Câu cũ',
+        'Facebook tải kết quả quá chậm (FB23)', 'Thông báo riêng (FB23)'])
       assert.equal(rows[1].status, 'không tồn tại')
     }
     rpcImpl = previousRpc

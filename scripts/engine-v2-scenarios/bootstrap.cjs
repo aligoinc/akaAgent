@@ -262,6 +262,29 @@ async function bootstrap(db, notes) {
     await db.query(report)
     notes.push('V765 (114 do danh sách sai → nói đúng nguyên nhân, 4 data liền → tạm dừng): đã apply')
   }
+  // V769 (HTTP 5xx lúc tải tệp lên, chưa có yêu cầu gửi → thử lại như NET01): SCENARIO_V769=1 vá đúng đoạn của migration vào thân report_v1 đang có.
+  // port.cjs tiêm bằng SCENARIO_UPLOAD_5XX.
+  if (process.env.SCENARIO_V769 === '1') {
+    const V769 = require('../build-v769-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V769.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V769.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V769: không thấy đúng một đoạn "${label}" trong report_v1`)
+      report = report.replace(from, () => to)
+    }
+    await db.query(report)
+    notes.push('V769 (HTTP 5xx lúc tải tệp lên → thử lại như NET01): đã apply')
+  }
+  // V770 (Zalo giới hạn đọc hồ sơ lúc kiểm loại trừ gửi → nghỉ rồi tự chạy tiếp, không giữ người nhận): SCENARIO_V770=1 (kèm SCENARIO_V759=1 và
+  // SCENARIO_V762=1) nạp mã + chính sách và thân phân loại. port.cjs tiêm chuỗi 221 (SCENARIO_PROFILE_221, mặc định 0).
+  if (process.env.SCENARIO_V770 === '1') {
+    if (process.env.SCENARIO_V759 !== '1' || process.env.SCENARIO_V762 !== '1') throw new Error('SCENARIO_V770=1 cần SCENARIO_V759=1 (thân phân loại) và SCENARIO_V762=1 (nghỉ khi đủ ngưỡng)')
+    const V770 = require('../build-v770-sql.cjs')
+    // EXC06 (V677) chưa có trong chuỗi dựng DB thử.
+    if (!(await db.query(`SELECT 1 FROM public.auto_error WHERE error_code = $1`, [V770.OLD_CODE])).rowCount) await db.query(require('../build-v677-sql.cjs').migration)
+    await db.query(V770.migration.slice(V770.migration.indexOf('INSERT INTO public.auto_error'), V770.migration.indexOf(V770.MATCH_NEW)))
+    await db.query(V770.NEW)
+    notes.push('V770 (Zalo giới hạn đọc hồ sơ lúc kiểm loại trừ → nghỉ rồi chạy tiếp): đã apply')
+  }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.
   if (process.env.SCENARIO_V722 === '1') {

@@ -5,10 +5,16 @@
 const MEDIA_FAIL = process.env.SCENARIO_V687 ? Number(process.env.SCENARIO_MEDIA_FAIL ?? 0.15) : 0
 const MEDIA_REASONS = ['fetch failed', 'The operation was aborted due to timeout', 'terminated', 'HTTP 429', 'HTTP 503', 'HTTP 404']
 const UPLOAD_112 = Number(process.env.SCENARIO_UPLOAD_112 ?? 0)
+// HTTP 5xx lúc tải tệp lên, chưa có yêu cầu gửi (V769); Zalo từ chối phần chữ 127 vì gửi quá nhanh (lõi chờ rồi gửi lại riêng phần chữ một lần).
+const UPLOAD_5XX = Number(process.env.SCENARIO_UPLOAD_5XX ?? 0)
+const TEXT_127 = Number(process.env.SCENARIO_TEXT_127 ?? 0)
 // Tỉ lệ chiến dịch có nội dung kết bạn bị Zalo lọc: mọi lời mời của chiến dịch đó ra 311 (ca 27/11 → 12/12/2026, V764).
 const FRIEND_311 = Number(process.env.SCENARIO_FRIEND_311 ?? 0)
 // Tỉ lệ chiến dịch có danh sách sai: mọi lần gửi ra 114. Nhắn nhóm = danh sách người (DAT05), nhắn người = danh sách quét bằng Zalo trước (DAT06); V765.
 const WRONG_LIST = process.env.SCENARIO_V765 ? Number(process.env.SCENARIO_WRONG_LIST ?? 0) : 0
+// Tỉ lệ chiến dịch theo UID bật loại trừ bằng Nhóm data của Zalo khác mà Zalo giới hạn đọc hồ sơ (221) vài lần liền rồi hết (ca 75214, V770).
+const PROFILE_221 = Number(process.env.SCENARIO_PROFILE_221 ?? 0)
+const PROFILE_221_TYPES = new Set(['zalo_message_group_member', 'zalo_message_friend', 'zalo_message_remarketing_customer', 'zalo_message_group_realtime', 'zalo_message_friend_recommendation'])
 const crypto = require('node:crypto')
 const W = require('./world.cjs')
 
@@ -38,6 +44,12 @@ function makePort(opts) {
   const callRandom = () => W.unitRandom(seed, 'call', campaignId, ++callSeq)
   const persona = (ident, key) => W.unitRandom(seed, 'persona', campaignId, ident, key)
   const note = (type, data) => log.events.push({ type, campaignId, ...data })
+  const limitedProfile = !opts.forceOk && PROFILE_221 > 0 && PROFILE_221_TYPES.has(entry.actionId) && W.unitRandom(seed, 'profile221', campaignId) < PROFILE_221
+  if (limitedProfile && !entry.profile221) {
+    // Nhóm data loại trừ cần Zalo global ID; chuỗi 221 dài 1–7 lần, lặp lại sau một quãng đọc được.
+    entry.profile221 = { left: 1 + Math.floor(W.unitRandom(seed, 'profile221_n', campaignId) * 7), reads: 0 }
+    entry.cfg.extraSettings.zaloSendExclusionsByAccountId = { [accountId]: { groupId: null, blocklistIds: [], dataGroupIds: [1] } }
+  }
 
   /** Lỗi hạ tầng của một lời gọi (thật × chaos, rồi tiêm thêm), hoặc null. */
   const infraError = (action, operation) => {
@@ -150,6 +162,11 @@ function makePort(opts) {
     saveFoundUser: async ctx => { ownDb('lưu danh bạ', { inputDataId: ctx.target.id }); note('save_found_user', { inputDataId: ctx.target.id }) },
     getUserProfile: async (ctx, uid) => {
       const ident = String(uid)
+      if (limitedProfile) {
+        const state = entry.profile221
+        if (state.left > 0) { state.left--; note('profile_221', { uid: ident }); throw W.renderError(E, { code: '221', message: 'Vượt quá số request cho phép' }, rt, 'read') }
+        if (++state.reads % 6 === 0) state.left = 1 + Math.floor(callRandom() * 5)
+      }
       const r = opts.forceOk ? 1 : W.unitRandom(seed, 'profile_read', campaignId, ident)
       if (r < 0.03 || wrongList) return null
       if (r < 0.05) throw W.renderError(E, { code: '114', message: 'Tham số không hợp lệ' }, rt, 'read')
@@ -191,7 +208,12 @@ function makePort(opts) {
       }
       return items.map(item => ({ name: E.campaignMediaName(item) || 'media.jpg', ref: item }))
     },
-    sendText: async (ctx, uid, message, threadType = 'user') => sendOp(ctx, 'text', messageAction, String(uid), () => {
+    sendText: async (ctx, uid, message, threadType = 'user', stepKey = 'send_content') => sendOp(ctx, 'text', messageAction, String(uid), () => {
+      if (!opts.forceOk && TEXT_127 > 0 && callRandom() < TEXT_127) {
+        note('text_127', { inputDataId: ctx.target.id, stepKey })
+        throw W.renderError(E, { code: '127', message: 'Không thể gửi tin nhắn' }, rt, 'send')
+      }
+      if (stepKey === 'send_content-retry1') note('text_resent', { inputDataId: ctx.target.id })
       const text = typeof message === 'string' ? message : message?.msg
       if (!String(text ?? '').trim()) note('empty_text_sent', { inputDataId: ctx.target.id })
       if (/#\{|\{[^}]*\|[^}]*\}/.test(String(text))) note('unrendered_template_sent', { inputDataId: ctx.target.id, text: String(text).slice(0, 120) })
@@ -205,6 +227,11 @@ function makePort(opts) {
       if (!opts.forceOk && UPLOAD_112 > 0 && callRandom() < UPLOAD_112) {
         throw Object.assign(W.renderError(E, { code: '112', message: 'Lỗi không xác định' }, rt, 'send'),
           { media: { stage: 'wait_file_done', zaloRequestStarted: false, uploads: input.files?.length ?? 1, uploadMs: 800, elapsedMs: 1200 } })
+      }
+      if (!opts.forceOk && UPLOAD_5XX > 0 && callRandom() < UPLOAD_5XX) {
+        throw Object.assign(E.zaloPortErrorFrom(Object.assign(new Error('Request failed with status code 502'), { name: 'ZcaApiError' }),
+          { operation: 'send', answered: true, notSent: true }),
+        { media: { stage: 'upload', zaloRequestStarted: false, uploads: input.files?.length ?? 1, uploadMs: 800, elapsedMs: 1200 } })
       }
       return { response: { media: input.files.length }, msgId: msgId() }
     }),
@@ -253,10 +280,13 @@ function makePort(opts) {
     sendExclusionSnapshot: async () => {
       if (entry.sample.sampleId % 17 === 0) throw new E.SendExclusionRpcError('config_invalid', 'Nhóm loại trừ đã bị xoá')
       if (callRandom() < 0.01) throw new Error('fetch failed')
+      if (limitedProfile) return { catalog: W.EXCLUSION_CATALOG, group: null, blocklistUids: [], remote: { groupName: '', blocks: [] } }
       const sel = W.object(entry.extra.zaloSendExclusionsByAccountId)[String(accountId)] || { groupId: null, blocklistIds: [] }
       return { catalog: W.EXCLUSION_CATALOG, group: sel.groupId ? W.exclusionGroup(entry.sample, accountId) : null,
         blocklistUids: sel.blocklistIds?.length ? universe.slice(0, 3).map(u => u.uid).concat(entry.blockUids || []) : [] }
     },
+    sendExclusionRemote: async (ctx, payload) => ({ blocks: [], unknown: payload.globalId ? null : 'Chưa xác định được khách để kiểm tra loại trừ.',
+      match: payload.globalId && W.unitRandom(seed, 'excluded', campaignId, payload.uid) < 0.1 ? { kind: 'data_group', id: 1, name: 'LOẠI TRỪ', note: 'Có trong Nhóm data “LOẠI TRỪ”.' } : null }),
     sendExclusionFacts: async (ctx, payload) => {
       if (callRandom() < 0.01) throw new Error('canceling statement due to statement timeout')
       const r = W.unitRandom(seed, 'facts', campaignId, payload.uid)
