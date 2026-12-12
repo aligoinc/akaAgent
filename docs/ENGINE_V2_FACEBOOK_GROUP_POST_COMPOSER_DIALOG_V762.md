@@ -1,6 +1,6 @@
 # V762: đăng bài nhóm, bấm ô "Bạn viết gì đi" mà khung viết bài không mở
 
-Trạng thái: **chưa apply, chưa merge** (12/12/2026). Đổi dữ liệu (code block 2844, md5 đã duyệt của danh mục bước 1, một dấu hiệu trong `facebook.error_signs`, mã FB59, một dòng chính sách) và hai hàm `aka_agent_engine_report_v1`, `aka_agent_engine_wait_note`. Vì thay hàm nên PostgREST nạp lại schema: **apply ngoài giờ làm việc**. Không cần build Desktop hay deploy Fly.
+Trạng thái: **đã apply akachat 10:54:50 VN 12/12/2026** theo yêu cầu ("apply bây giờ luôn"; sổ `20261212035449`, md5 sổ = tệp, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v762/apply-receipt.json)); [PR #984](https://github.com/aligoinc/akaAgent/pull/984) vào `dev_3`, chưa merge. Đổi dữ liệu (code block 2844, md5 đã duyệt của danh mục bước 1, một dấu hiệu trong `facebook.error_signs`, mã FB59, một dòng chính sách) và hai hàm `aka_agent_engine_report_v1`, `aka_agent_engine_wait_note`. Thay hàm nên PostgREST nạp lại schema (lúc apply mất 6,7 giây); gỡ cũng vậy. Không cần build Desktop hay deploy Fly.
 
 ## Lỗi
 
@@ -57,7 +57,7 @@ Nghỉ 3 giờ:
 - `aka_agent_engine_wait_note`: riêng FB59 lấy câu nghỉ ở `auto_error.noti_campaign` và nối bước tiếp theo; mã khác giữ nguyên.
 - Khách muốn chạy ngay thì bấm "Chạy lại ngay" ở tab Hành động của chiến dịch.
 
-Lượt đang mở lúc apply giữ danh sách dấu hiệu cũ nên vẫn ra FB40 như trước, tới lượt sau mới ra FB59.
+Lượt đang mở lúc apply giữ danh sách dấu hiệu cũ nên vẫn ra FB40 như trước, tới lượt sau mới ra FB59. Một lượt có thể kéo dài nhiều giờ: lúc apply chỉ tài khoản 4030 đang như vậy (lượt mở từ 04:55, còn 498 nhóm). Tạm dừng rồi chạy lại chiến dịch thì mở lượt mới.
 
 - Sinh: `node scripts/build-v762-sql.cjs` (`--check` so tệp). Nguồn kiểm: `scripts/fixtures/engine-v2-facebook/v762-live-20261212.json`, đọc production 12/12.
 - md5: block 2844 `046052b2…` → `648b0eca…`; `report_v1` `b480c9e4…` (sau V764) → `f20f38a6…`; `wait_note` `17e1824c…` → `1393f406…`. Bản khác thay `report_v1` về sau dựng từ `require('./build-v762-sql.cjs').REPORT.newDef`.
@@ -77,5 +77,8 @@ Chạy 12/12/2026, đều đạt. Cần `LC_ALL=C CHAT_REPO=<akaAgentChatApi> CH
 - `v711-smoke`, `v616-smoke`, `v617-smoke`, `error-signs-smoke`, `scenarios.cjs --seeds 3 --interrupt 0.05 --pages 2` (0 vi phạm), `campaign-outcome-engine-v764-smoke` (11 nhóm).
 - Zalo dùng chung hàm báo kết quả: bộ kịch bản sự cố không có và có `SCENARIO_V762=1` ra cùng kết quả (804 lượt, 3.786 lần gửi, 0 vi phạm mới).
 - Code mới chạy trên 4 DOM Facebook thật của khách: khung mở thì như cũ; bỏ khung khỏi trang thì ra FB59 (4030, 13782); trang có "Tham gia nhóm" vẫn FB11 (12500, 12503).
+
+- Thay thêm bốn hàm nhận lượt, báo kết quả, ghi dấu, nhả lượt bằng đúng thân production 12/12 rồi chạy lại các ca nghỉ 3 giờ: đạt (bản thử tạm, không vào repo).
+- Dữ liệu 14 ngày ghép được nhóm: không nhóm nào lần nào cũng hỏng ở tài khoản còn đăng được, nên data về hàng đợi không làm tài khoản khoẻ nghỉ lặp lại.
 
 Chưa thử: app thật với Facebook thật.
