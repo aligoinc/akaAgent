@@ -157,7 +157,7 @@ import { PARALLEL_RUN_MAIN_LANE, campaignRunLane } from '../../../packages/campa
 import { zaloClaimActionCodes } from '../../../packages/campaign-engine/src/zalo/registry'
 import { campaignParallelWaitReasonText } from '../../shared/campaignParallelRun'
 import { getAccountActionName } from '../../shared/campaignActionDescriptors'
-import { INBOX_SEARCH_MISS, INBOX_WRONG_CONVERSATION, PAGE_INBOX_ACTION_CODE, pageInboxVerificationMessage } from '../../shared/pageInboxResult'
+import { INBOX_SEARCH_MISS, INBOX_WRONG_CONVERSATION, PAGE_INBOX_ACTION_CODE, customerErrorText, pageInboxScreenshotErrorCode, pageInboxVerificationMessage } from '../../shared/pageInboxResult'
 import { readCampaignParallelWait } from '../data/repositories/campaignPendingReasonRepository'
 import {
   CampaignMediaResolveError, campaignMediaErrorCode, cleanupCampaignMediaTempFiles, downloadCampaignMediaUrl, getCampaignMediaName,
@@ -19902,6 +19902,13 @@ export class CampaignScheduler {
     const rawMessage = this.getScreenshotOutputMessage(request, fallbackMessage)
     let errorCode: string | undefined
     let message = rawMessage
+    // Hộp thư Page trả ok:false (FB23, FB24, FB61): tiêu đề ảnh dùng câu đã duyệt của mã như dòng kết quả, không dùng câu thô của khối.
+    const inboxCode = status === 'failure' ? pageInboxScreenshotErrorCode(request.blockName, output) : null
+    if (inboxCode) {
+      const policy = await this.supabase.getErrorPolicy(inboxCode).catch(() => null)
+      const text = customerErrorText(policy)
+      if (text) { errorCode = inboxCode; message = text }
+    }
 
     if (status === 'error') {
       const runtimeError = this.normalizeRuntimeError(campaign, [this.createScreenshotRunStep(request)], rawMessage)

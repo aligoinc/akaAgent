@@ -185,6 +185,8 @@ export function mapAutoErrorPolicyFromDB(row: Record<string, unknown>): AutoErro
     errorElement: (row.error_element as string | null) ?? null,
     notiRunningProcess: (row.noti_running_process as string | null) ?? null,
     notiCampaign: (row.noti_campaign as string | null) ?? null,
+    customerTitle: (row.customer_title as string | null | undefined) ?? null,
+    publicCode: (row.public_code as string | null | undefined) ?? null,
     updateStatusAccount: (row.update_status_account as string | null) ?? null,
     updateStatusCampaign: (row.update_status_campaign as string | null) ?? null,
     disableActionCodes: Array.isArray(row.disable_action_codes) ? row.disable_action_codes as string[] : [],

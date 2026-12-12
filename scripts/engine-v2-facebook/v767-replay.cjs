@@ -11,7 +11,9 @@ const { postflight_live } = require('../../migrations/snapshots/fb-page-inbox-co
 const sample = require('../fixtures/page-inbox-v767-anonymous.json')
 const { OLD_CODE } = require('../build-v767-sql.cjs')
 const search = process.argv.includes('--v768')
-const { NEW_CODE, NEW_MD5 } = search ? require('../build-v768-sql.cjs') : require('../build-v767-sql.cjs')
+const rowPick = process.argv.includes('--v773')
+const reopen = rowPick || process.argv.includes('--v772')
+const { NEW_CODE, NEW_MD5 } = require(`../build-${search ? 'v768' : rowPick ? 'v773' : reopen ? 'v772' : 'v767'}-sql.cjs`)
 const elements = new Map(ELEMENTS).set('FbPageInboxConversationResult', postflight_live.element.xpath)
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 const [oldBlock, newBlock] = [OLD_CODE, NEW_CODE].map(code => new AsyncFunction('page', 'helpers', 'vars', 'input', 'signal', 'Date', code))
@@ -191,7 +193,7 @@ async function simulate(pw, block, row, variant = {}) {
 }
 
 async function main() {
-  const seeds = process.argv.slice(2).filter(s => s !== '--v768')
+  const seeds = process.argv.slice(2).filter(s => s !== '--v768' && s !== '--v772' && s !== '--v773')
   if (seeds.length === 0 || seeds.at(-1) === '--draw') {
     if (seeds.at(-1) === '--draw') seeds.pop()
     seeds.push(randomBytes(8).toString('hex'))
@@ -214,7 +216,7 @@ async function main() {
         console.error('FAIL', row.n, row.code, name, err.message.split('\n').slice(0, 3).join(' '))
       }
     }
-    console.log(search ? 'V768' : 'V767', NEW_MD5, 'seeds', seeds.join(' '))
+    console.log(search ? 'V768' : rowPick ? 'V773' : reopen ? 'V772' : 'V767', NEW_MD5, 'seeds', seeds.join(' '))
     const original = async row => {
       await test(row, 'history', () => history(row))
       await test(row, 'old', () => simulate(pw, oldBlock, row))

@@ -1,6 +1,6 @@
 # V771 đo tìm kiếm trong hộp thư Page trên V767 (đã gỡ)
 
-V771 quan sát các chiến dịch hiện có, không tạo lượt gửi thử. V771 xây trên [V767](ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md), chưa bật [V768](ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md). Chỉ sửa mã khối 2885 và checksum của bước 20. Không đổi workflow 327, XPath, RPC, chính sách, hạn mức, cách báo lỗi hoặc lịch sử.
+V771 quan sát các chiến dịch hiện có, không tạo lượt gửi thử. V771 xây trên [V767](ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md), chưa bật [V768](ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) (V768 áp dụng sau khi gỡ V771, đã gỡ 14:27:38 cùng ngày). Chỉ sửa mã khối 2885 và checksum của bước 20. Không đổi workflow 327, XPath, RPC, chính sách, hạn mức, cách báo lỗi hoặc lịch sử.
 
 ## Trạng thái trên akachat
 

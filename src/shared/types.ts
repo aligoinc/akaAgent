@@ -469,6 +469,10 @@ export interface AutoErrorPolicy {
   errorElement?: string | null
   notiRunningProcess?: string | null
   notiCampaign?: string | null
+  /** Câu cho khách đã duyệt (engine v2). */
+  customerTitle?: string | null
+  /** Mã công khai ngắn, ví dụ FB23. */
+  publicCode?: string | null
   updateStatusAccount?: string | null
   updateStatusCampaign?: string | null
   disableActionCodes: string[]
