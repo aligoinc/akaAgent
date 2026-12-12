@@ -24,7 +24,7 @@ Lượt này: build Desktop 11.9.0 (Windows x64, macOS ARM64, macOS Intel) + App
 - **Phát hành:** đã phát hành.
   - Anh tải lên lúc 00:25:08–00:25:33 VN 13/12.
   - Feed của cả ba nền tảng trả 11.9.0. Ba bộ cài trên feed cùng số byte với bản build (chưa tải về để so sha256).
-  - App Server chưa cài lên VPS.
+  - App Server 11.9.0 đã cài lên VPS: anh báo "app server cài rồi", App Server khởi động lại 00:29–00:31 VN 13/12 (xem mục "Cài App Server lên VPS").
 
 ## Mới so với 11.8.0
 
@@ -47,6 +47,14 @@ App Server build lại vì `server-graph.cjs` cho 16 / 302 tệp của gói App 
   - Gỡ: `zalo_runtime` về `dev-a342528-20261207@sha256:10f371bf…`, `worker` về `dev-7b7f4b1-20261210@sha256:1a30a497…`.
 - **Web, Chat Web:** không deploy (lý do ở trên).
 - **Migration:** V761–V777 trên `dev_3` đều có trong sổ, md5 trùng tệp, trừ V768 (đã gỡ 12/12) và V771 (của dung688, chưa apply; không thuộc lượt này).
+
+## Cài App Server lên VPS
+
+Theo `edge_logs` từ IP VPS `103.153.72.222` (anh tự cài, chưa xem `version.txt` hay `server.log` trên VPS):
+- 00:29–00:31 VN: đợt `recover_server_zalo_running_state` (682 lượt) và nạp lại phiên `aka_agent_claim_account_operation` (1.165 lượt); 1 lỗi 5xx lúc khởi động.
+- Engine nhận lượt lại từ 00:31. 33 lượt đang chạy lúc tắt đều đóng có báo kết quả; không lượt nào mở quá 3 phút. 00:31–01:03: 69 lượt (30 phút trước đó: 98 lượt), lỗi duy nhất Z127.
+- 44 tài khoản Server ở 40 tổ chức đang "đã đăng nhập" bị hạ "chưa đăng nhập" ("Đăng nhập thất bại") lúc nạp lại phiên. 7 tài khoản có chạy chiến dịch trong 24 giờ trước, không tài khoản nào trong 3 giờ trước; phần lớn có lẽ là phiên đã chết từ trước. Khách cần quét QR lại. 01:03 VN còn 2.035 tài khoản Server đăng nhập.
+- Cùng đêm, runtime Fly khởi động lại lúc 00:26 làm 10 tài khoản trên Fly (tổ chức 2314, 2167) bị hạ tương tự.
 
 ## Kiểm
 
