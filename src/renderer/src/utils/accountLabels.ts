@@ -24,6 +24,7 @@ export const getAccountPlatformLabel = (
       : isZaloWebAccount(account)
         ? 'Zalo (trình duyệt)'
         : 'Zalo (mã QR)'
+    case 'zalo_oa': return 'Zalo OA'
     case 'email': return 'Email'
     case 'sms': return 'SMS'
     default: return account.flatformType

@@ -22,7 +22,15 @@ async function main() {
     await build({
       entryPoints: [join(ROOT, 'src/main/services/journeyWebService.ts')], bundle: true, platform: 'node', format: 'cjs',
       outfile: join(dir, 'journeyWebService.cjs'), external: ['electron'], logLevel: 'silent',
-      plugins: [{ name: 'fake-user', setup(b) { b.onResolve({ filter: /data\/currentUser$/ }, () => ({ path: fakeUser })) } }]
+      plugins: [{ name: 'fake-user-and-browser', setup(b) {
+        b.onResolve({ filter: /^electron$/ }, args => args.namespace === 'electron-test'
+          ? { path: 'electron', external: true }
+          : { path: 'electron', namespace: 'electron-test' })
+        b.onLoad({ filter: /.*/, namespace: 'electron-test' }, () => ({ contents:
+          'exports.session = require("electron").session; exports.shell = { openExternal: async url => globalThis.__external.push(url) }'
+        }))
+        b.onResolve({ filter: /data\/currentUser$/ }, () => ({ path: fakeUser }))
+      } }]
     })
     writeFileSync(join(dir, 'main.cjs'), MAIN)
     const electron = require(join(ROOT, 'node_modules/electron'))
@@ -76,7 +84,7 @@ const server = http.createServer((request, response) => {
       response.end(JSON.stringify({ status: 1, errorCode: 0, message: 'ok', data: { id: 7, organization: { id: 9 } } }))
       return
     }
-    if (url.pathname.startsWith('/automation') || url.pathname.startsWith('/campaigns')) {
+    if (url.pathname.startsWith('/zbs') || url.pathname.startsWith('/automation') || url.pathname.startsWith('/campaigns')) {
       response.setHeader('content-type', 'text/html; charset=utf-8')
       response.end(PAGE)
       return
@@ -170,6 +178,67 @@ app.whenReady().then(async () => {
     assert.equal(state.logins, 1)
     guest = automationGuest
     ok('Bot sự kiện: trang thứ hai cùng phiên, webview riêng, Quy trình vẫn sống')
+
+    // 5c. ZBS cùng cookie native. Cần cả gói Zalo và công tắc của tổ chức, trang nhúng không có token trong đường dẫn.
+    await assert.rejects(service.prepare('light', '/zbs', 'zbs'), /chưa được kích hoạt/)
+    globalThis.__journeyUser.zbsEnabled = true
+    await assert.rejects(service.prepare('light', '/zbs/new', 'zbs'), /chưa được kích hoạt/)
+    globalThis.__journeyUser.entitlements = { zalo: true }
+    const zbs = await service.prepare('light', '/zbs/new', 'zbs')
+    assert.equal(zbs.status, 'ready')
+    assert.equal(zbs.view, 'zbs')
+    assert.equal(zbs.partition, ready.partition)
+    assert.equal(zbs.url, origin + '/zbs/new?embed=desktop&theme=light')
+    await win.webContents.executeJavaScript('(()=>{const w=document.createElement("webview");w.setAttribute("allowpopups","true");w.setAttribute("partition",' + JSON.stringify(zbs.partition) + ');w.setAttribute("src",' + JSON.stringify(zbs.url) + ');document.body.appendChild(w)})()')
+    await wait(() => guest !== automationGuest && guest && !guest.isDestroyed(), 'webview ZBS gắn')
+    const zbsGuest = guest
+    await wait(async () => (await zbsGuest.executeJavaScript('document.getElementById("out")?.textContent')) === 'ok:7', 'ZBS đọc /me')
+    assert.equal(await zbsGuest.executeJavaScript('document.cookie'), '')
+    assert.ok(!automationGuest.isDestroyed() && !botGuest.isDestroyed())
+    assert.equal(state.logins, 1)
+    guest = automationGuest
+    ok('ZBS: thiếu quyền thì chặn, có quyền thì dùng một phiên native, không lộ cookie')
+
+    // Web mở cửa sổ sau khi nhận mã cấp quyền. shell được thay bằng bộ ghi trong bộ nhớ.
+    globalThis.__external = []
+    const grant = new URL('https://oauth.zaloapp.com/v4/oa/permission')
+    grant.search = new URLSearchParams({ app_id: '123', redirect_uri: origin + '/api/aka-agent/zalo-oa/v1/oauth/callback',
+      state: 'fake', code_challenge: 'challenge' }).toString()
+    const popup = url => zbsGuest.executeJavaScript('void window.open(' + JSON.stringify(url) + ', "_blank", "noopener,noreferrer")', true)
+    await popup(grant.href)
+    await wait(() => globalThis.__external.length > 0, 'mở OAuth trong trình duyệt hệ thống')
+    await popup(grant.href.replace('oauth.zaloapp.com', 'oauth.zaloapp.com.example'))
+    await popup(grant.href.replace('127.0.0.1', 'wrong.example'))
+    globalThis.__journeyUser.zbsEnabled = false
+    await popup(grant.href)
+    globalThis.__journeyUser.zbsEnabled = true
+    await popup('https://zbs.zalo.me/')
+    await wait(() => globalThis.__external.includes('https://zbs.zalo.me/'), 'mở trang ZBS')
+    assert.deepEqual(globalThis.__external, [grant.href, 'https://zbs.zalo.me/'])
+    assert.equal(zbsGuest.getURL(), zbs.url)
+    assert.equal(BrowserWindow.getAllWindows().length, 1)
+    ok('OAuth Zalo qua trình duyệt hệ thống giữ nguyên phiên nhúng, từ chối sai miền, sai callback hoặc mất quyền')
+
+    // 5d. Báo cáo dùng phiên ZBS. Phân biệt quản trị của tổ chức và quản trị akaBiz.
+    const reports = await service.prepare('light', '/zbs/reports', 'zbs')
+    assert.equal(reports.url, origin + '/zbs/reports?embed=desktop&theme=light')
+    await wait(() => zbsGuest.getURL() === reports.url && !zbsGuest.isLoading(), 'Báo cáo ZBS')
+    globalThis.__journeyUser.isAdmin = true
+    await assert.rejects(service.prepare('light', '/zbs/admin/?embed=desktop', 'zbs'), /chưa được kích hoạt/)
+    const adminBlocked = new Promise(resolve => zbsGuest.once('will-navigate', e => resolve(e.defaultPrevented)))
+    await zbsGuest.executeJavaScript('window.location.assign("/zbs/admin")')
+    assert.equal(await adminBlocked, true)
+    assert.equal(zbsGuest.getURL(), reports.url)
+    globalThis.__journeyUser.isAdminAkabiz = true
+    const admin = await service.prepare('light', '/zbs/admin', 'zbs')
+    assert.equal(admin.url, origin + '/zbs/admin?embed=desktop&theme=light')
+    await wait(() => zbsGuest.getURL() === admin.url && !zbsGuest.isLoading(), 'Vận hành ZBS')
+    globalThis.__journeyUser.isAdminAkabiz = false
+    await assert.rejects(service.reload('zbs'), /chưa được kích hoạt/)
+    await service.prepare('light', '/zbs/reports', 'zbs')
+    await wait(() => zbsGuest.getURL() === reports.url && !zbsGuest.isLoading(), 'Về báo cáo')
+    assert.equal(state.logins, 1)
+    ok('Báo cáo ZBS và kiểm quyền quản trị akaBiz khi mở, chuyển trang hoặc tải lại')
 
     // 6. Phiên hết hạn: trang đổi tiêu đề, main đăng nhập lại một lần rồi nạp lại.
     state.valid = false

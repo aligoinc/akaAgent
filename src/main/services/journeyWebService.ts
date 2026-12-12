@@ -2,7 +2,7 @@ import { BrowserWindow, session, shell, type Session, type WebContents } from 'e
 import { getCurrentUser, requireCurrentUserCredentials } from '../data/currentUser'
 import {
   JOURNEY_WEB_EXPIRED_TITLE, JOURNEY_WEB_IPC, JOURNEY_WEB_VIEWS, classifyJourneyWebOutside, journeyWebInsidePath, journeyWebUrl,
-  journeyWebViewOfPath, type JourneyWebState, type JourneyWebTheme, type JourneyWebView
+  isZbsDesktopDownload, isZbsDesktopExternal, isZbsDesktopPath, journeyWebViewOfPath, type JourneyWebState, type JourneyWebTheme, type JourneyWebView
 } from '../../shared/journeyWebDesktop'
 
 /**
@@ -96,7 +96,7 @@ export class JourneyWebService {
       this.isCurrent() && !!contents && this.contents.has(contents) && isJourneyOrigin(origin) && ['clipboard-sanitized-write', 'fullscreen'].includes(permission))
     this.browserSession.setPermissionRequestHandler((contents, permission, callback, details) =>
       callback(this.isCurrent() && this.contents.has(contents) && isJourneyOrigin(details.requestingUrl) && ['clipboard-sanitized-write', 'fullscreen'].includes(permission)))
-    // Trang nhúng không tải tệp về máy (xuất Excel… làm ở Web).
+    // Chỉ cho tải tệp mẫu và kết quả Excel do chính trang ZBS sinh.
     this.browserSession.on('will-download', this.onDownload)
     this.browserSession.webRequest.onBeforeRequest({ urls: [`${JOURNEY_WEB_ORIGIN}${CONTROL_PREFIX}/auth/*`] }, (details, callback) => {
       // Đăng nhập / đăng xuất / đổi tài khoản chỉ do main làm: form đăng nhập trong trang không được đổi nhân viên.
@@ -113,6 +113,14 @@ export class JourneyWebService {
   private isCurrent(): boolean {
     const user = getCurrentUser()
     return !this.disposed && !!user && user.staffId === this.staffId && user.organizationId === this.organizationId
+  }
+
+  private zbsEnabled(path: string): boolean {
+    const user = getCurrentUser()
+    // Trang Vận hành yêu cầu quyền quản trị akaBiz. Web và API còn kiểm lại quyền trực tiếp.
+    const admin = /^\/zbs\/admin\/?$/.test(new URL(path, JOURNEY_WEB_ORIGIN).pathname)
+    return this.isCurrent() && user?.zbsEnabled === true && user.entitlements?.zalo === true &&
+      (!admin || user.isAdminAkabiz === true)
   }
 
   /** Trang nhúng `key` (tạo ở lần mở đầu, theo giao diện lúc đó). */
@@ -149,6 +157,8 @@ export class JourneyWebService {
   /** Mở trang: đăng nhập nếu chưa có phiên; `path` là đường trong `/automation` cần mở (ví dụ một quy trình). */
   async prepare(theme: JourneyWebTheme, path?: string | null, key: JourneyWebView = 'automation'): Promise<JourneyWebState> {
     if (!this.isCurrent()) throw new Error('Phiên akaAgent đã kết thúc.')
+    if (path && isZbsDesktopPath(path) !== (key === 'zbs')) path = null
+    if (key === 'zbs' && !this.zbsEnabled(path || '/zbs')) throw new Error('Tính năng ZBS chưa được kích hoạt cho tài khoản này.')
     this.theme = theme
     const view = this.viewOf(key, theme)
     const url = journeyWebUrl(JOURNEY_WEB_ORIGIN, path, theme, view.defaultPath)
@@ -165,6 +175,7 @@ export class JourneyWebService {
   async reload(key: JourneyWebView = 'automation'): Promise<JourneyWebState> {
     if (!this.isCurrent()) throw new Error('Phiên akaAgent đã kết thúc.')
     const view = this.viewOf(key, this.theme)
+    if (key === 'zbs' && !this.zbsEnabled(view.state.url)) throw new Error('Tính năng ZBS chưa được kích hoạt cho tài khoản này.')
     this.automaticRecoveryUsed = false
     this.loggedIn = false
     await this.authenticate()
@@ -255,6 +266,7 @@ export class JourneyWebService {
     this.loggedIn = false
     void this.authenticate().then(() => {
       for (const view of this.views.values()) {
+        if (view.key === 'zbs' && !this.zbsEnabled(view.state.url)) continue
         if (view.state.status === 'ready' && view.guest && !view.guest.isDestroyed()) void view.guest.loadURL(view.state.url).catch(() => {})
       }
     })
@@ -268,6 +280,7 @@ export class JourneyWebService {
       const url = new URL(params.src)
       allowed = url.origin === JOURNEY_WEB_ORIGIN && journeyWebInsidePath(url.pathname) && url.searchParams.get('embed') === 'desktop'
       key = journeyWebViewOfPath(url.pathname)
+      if (key === 'zbs') allowed = allowed && this.zbsEnabled(url.pathname)
     } catch { allowed = false }
     const view = this.views.get(key)
     if (!this.isCurrent() || !view || view.state.status !== 'ready' || !allowed) {
@@ -302,18 +315,31 @@ export class JourneyWebService {
       const view = this.viewByContents(contents)
       if (view) view.guest = null
     })
+    const openOutside = (url: string): void => {
+      const view = this.viewByContents(contents)
+      if (!view || !this.isCurrent() || contents.isDestroyed()) return
+      const current = contents.getURL()
+      const fromZbs = view.key === 'zbs' || (isJourneyOrigin(current) && isZbsDesktopPath(new URL(current).pathname))
+      if (fromZbs && (!isJourneyOrigin(current) || !this.zbsEnabled(current) ||
+        !isZbsDesktopExternal(url, JOURNEY_WEB_ORIGIN))) return
+      openExternal(url)
+    }
     const guardNavigation = (event: Electron.Event, href: string): void => {
       let inside = false
       try {
         const url = new URL(href)
         inside = isJourneyOrigin(href) && journeyWebInsidePath(url.pathname)
+        if (inside && isZbsDesktopPath(url.pathname) && !this.zbsEnabled(url.pathname)) {
+          event.preventDefault()
+          return
+        }
       } catch { inside = false }
       if (inside && this.isCurrent()) return
       event.preventDefault()
       if (!this.isCurrent()) return
       // Link ra ngoài Tự động hóa: Desktop mở màn của chính nó (chiến dịch, nhóm data, tài khoản); còn lại mở trình duyệt.
       const target = classifyJourneyWebOutside(href, JOURNEY_WEB_ORIGIN)
-      if (target.kind === 'external') { openExternal(target.url); return }
+      if (target.kind === 'external') { openOutside(target.url); return }
       if (!this.mainWindow.isDestroyed()) this.mainWindow.webContents.send(JOURNEY_WEB_IPC.navigateOut, target)
     }
     contents.on('will-navigate', guardNavigation)
@@ -322,16 +348,17 @@ export class JourneyWebService {
       if (isJourneyOrigin(url)) {
         const parsed = new URL(url)
         const view = this.viewByContents(contents)
+        if (isZbsDesktopPath(parsed.pathname) && !this.zbsEnabled(parsed.pathname)) return { action: 'deny' }
         if (journeyWebInsidePath(parsed.pathname) && view?.guest && !view.guest.isDestroyed()) {
           // Tab mới trong Tự động hóa: mở ngay trong khung (giữ chế độ nhúng).
           void view.guest.loadURL(journeyWebUrl(JOURNEY_WEB_ORIGIN, `${parsed.pathname}${parsed.search}`, this.theme, view.defaultPath)).catch(() => {})
         } else {
           const target = classifyJourneyWebOutside(url, JOURNEY_WEB_ORIGIN)
-          if (target.kind === 'external') openExternal(target.url)
+          if (target.kind === 'external') openOutside(target.url)
           else if (!this.mainWindow.isDestroyed()) this.mainWindow.webContents.send(JOURNEY_WEB_IPC.navigateOut, target)
         }
       } else {
-        openExternal(url)
+        openOutside(url)
       }
       return { action: 'deny' }
     })
@@ -356,7 +383,10 @@ export class JourneyWebService {
     })
   }
 
-  private onDownload = (event: Electron.Event): void => {
+  private onDownload = (event: Electron.Event, item: Electron.DownloadItem, contents: WebContents): void => {
+    if (this.viewByContents(contents)?.key === 'zbs' && !contents.isDestroyed() &&
+      isJourneyOrigin(contents.getURL()) && isZbsDesktopPath(new URL(contents.getURL()).pathname) && this.zbsEnabled(contents.getURL()) &&
+      isZbsDesktopDownload(item.getURL(), item.getFilename(), JOURNEY_WEB_ORIGIN)) return
     event.preventDefault()
   }
 

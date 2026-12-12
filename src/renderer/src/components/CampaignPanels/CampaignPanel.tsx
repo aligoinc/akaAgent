@@ -1,3 +1,4 @@
+import { ZBS_ACTION, ZBS_CAMPAIGN_NAME } from '../../../../shared/zbsDesktop'
 import { ZaloTagAutoAddBanner } from './ZaloTagAutoAddBanner'
 import { useCampaignTypeVisibility } from '../../stores/campaignTypeVisibilityStore'
 import { CampaignSheetSyncCard } from '../CampaignSheetSync/CampaignSheetSyncCard'
@@ -140,6 +141,7 @@ export interface CampaignDiagnosticActionRequest {
 }
 
 interface CampaignPanelProps {
+  onOpenZbs?: (path: string) => void
   onOpenAccountSettings?: (accountId: number) => void
   diagnosticActionRequest?: CampaignDiagnosticActionRequest | null
   onDiagnosticsChanged?: () => void
@@ -1510,6 +1512,7 @@ const normalizeCampaignPlatform = (value: string | undefined | null) => {
 
 const inferCampaignPlatformFromActionId = (actionId: string) => {
   const normalized = actionId.toLowerCase()
+  if (normalized === ZBS_ACTION) return 'zalo'
   if (normalized === VOICE_CALL_ACTION_ID) return 'sms'
   if (normalized.startsWith('facebook_')) return 'facebook'
   if (normalized.startsWith('zalo_')) return 'zalo'
@@ -1910,7 +1913,7 @@ function AddInputDataToCampaignModal({
   )
 }
 
-export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionRequest, onDiagnosticsChanged, isActive, filterAccountId, accountInfoOpenRequest, randomPlanRequest, onClearFilter, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, onAskAssistant, aiChatAgents = null, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled }: CampaignPanelProps) {
+export default function CampaignPanel({ onOpenZbs, onOpenAccountSettings, diagnosticActionRequest, onDiagnosticsChanged, isActive, filterAccountId, accountInfoOpenRequest, randomPlanRequest, onClearFilter, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, onAskAssistant, aiChatAgents = null, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled }: CampaignPanelProps) {
   const [aiChatStart, setAiChatStart] = useState<{ campaign: CampaignListItem; project: AiChatProject } | null>(null)
   const aiChatAttentionState = useAiChatAttention()
   const {
@@ -2877,6 +2880,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   /** Sửa: đọc cấu hình mới nhất rồi mở form ở chế độ sửa; chiến dịch chỉ tạm dừng lúc lưu (khi có thay đổi). */
   const handleEdit = async (campaign: CampaignListItem, section?: 'schedule') => {
+    if (campaign.actionId === ZBS_ACTION) return onOpenZbs?.(`/zbs/campaigns/${campaign.id}/edit`)
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
@@ -2897,6 +2901,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   /** Xem chiến dịch: mọi trạng thái, không tạm dừng; trong form có nút "Sửa". */
   const handleView = async (campaign: CampaignListItem) => {
+    if (campaign.actionId === ZBS_ACTION) return onOpenZbs?.(`/zbs/campaigns/${campaign.id}`)
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
@@ -5979,6 +5984,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             <button className="btn btn-secondary btn-sm" onClick={() => setShowAgentForm(true)} title="Thêm bằng Agent">
               <Sparkles size={14} /><span>Thêm bằng Agent</span>
             </button>
+            {onOpenZbs && <>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenZbs('/zbs/new')} title={ZBS_CAMPAIGN_NAME}>
+                <Plus size={14} /> Thêm ZBS
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenZbs('/zbs/campaigns')} title="Quản lý và xem kết quả gửi tin ZBS">
+                Chiến dịch ZBS
+              </button>
+            </>}
             {webPostEnabled ? (
               <ListingEntryMenu onManual={() => setListingForm({ campaign: null, clone: false })}
                 onSource={() => setListingSourceForm({ campaignId: null, cloneFrom: null })} />
@@ -6323,7 +6336,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     onDelete={() => campaignDrafts.deleteDraft(draft)} />
                 }
                 const campaign = row.item
-                const actionLabel = campaign.actionName || actionById.get(campaign.actionId)?.name || campaign.actionId
+                const isZbs = campaign.actionId === ZBS_ACTION
+                const zbsPath = `/zbs/campaigns/${campaign.id}`
+                const actionLabel = isZbs ? ZBS_CAMPAIGN_NAME : campaign.actionName || actionById.get(campaign.actionId)?.name || campaign.actionId
 	                const account = accountById.get(campaign.accountId)
 	                const accountLabel = campaign.accountName || account?.name || '-'
 	                const secondaryAccount = campaign.secondaryAccountId
@@ -6388,7 +6403,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   <div
                     key={campaign.id}
                     className={`campaign-table-row ${getCampaignStatusClass(campaign.status)} ${selectedCampaignId === campaign.id ? 'selected' : ''} ${selectedIds.has(campaign.id) ? 'multi-selected' : ''}`}
-                    onClick={() => handleRowClick(campaign)}
+                    onClick={() => isZbs ? onOpenZbs?.(zbsPath) : handleRowClick(campaign)}
                     style={{ cursor: 'pointer' }}
                   >
                     <div className="campaign-col col-campaign" title={[campaign.name, actionLabel, displayedNote].filter(Boolean).join('\n')}>
@@ -6398,7 +6413,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                           aria-label={`Chọn chiến dịch ${campaign.name}`}
                           type="checkbox"
                           checked={selectedIds.has(campaign.id)}
-                          disabled={campaignSelectionBlocked || selectionLoading || bulkActionLoading}
+                          disabled={isZbs || campaignSelectionBlocked || selectionLoading || bulkActionLoading}
                           onChange={() => toggleSelectOne(campaign.id)}
                         />
                       </div>
@@ -6412,7 +6427,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             <RefreshCw size={13} aria-hidden="true" /></span>
                         })()}</div>
                         <div className="campaign-meta-line">{actionLabel}</div>
-                        {displayedNote ? <div className="campaign-note-line">{displayedNote}</div> : canCheckCampaignPendingReason(campaign) && (
+                        {displayedNote ? <div className="campaign-note-line">{displayedNote}</div> : isZbs ? (
+                          campaign.status === 'chờ xử lý' && <button className="campaign-pending-reason-button" type="button"
+                            onClick={event => { event.stopPropagation(); onOpenZbs?.(zbsPath) }}>Lý do đang chờ</button>
+                        ) : canCheckCampaignPendingReason(campaign) && (
                           <button
                             type="button"
                             className="campaign-pending-reason-button"
@@ -6433,7 +6451,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </div>
                     </div>
                     <div className="campaign-col col-toggle" onClick={e => e.stopPropagation()}>
-                      {canPauseCampaign(campaign.status) ? (
+                      {isZbs ? <button type="button" className="btn-icon campaign-control-button" title="Quản lý trạng thái trên ZBS"
+                        onClick={() => onOpenZbs?.(zbsPath)}><ListTodo size={14} /></button>
+                      : canPauseCampaign(campaign.status) ? (
                         <button className="btn-icon campaign-control-button" onClick={() => handlePause(campaign)} title="Tạm dừng chiến dịch">
                           <Pause size={14} />
                         </button>
@@ -6461,10 +6481,15 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       return <div className={`campaign-col col-limits${limitItem?.actions.length ? '' : ' is-empty'}`} onClick={limitItem?.actions.length ? event => event.stopPropagation() : undefined}>
                         <CampaignLimitCell item={limitItem} now={limitNow} nextDayStartsAt={limitProgress?.nextDayStartsAtMs ?? 0}
                           accountName={accountLabel} muted={campaign.status === 'tạm dừng'} stale={limitProgress?.stale}
-                          onOpen={() => openCampaignActionsTab(campaign)} />
+                          onOpen={() => isZbs ? onOpenZbs?.(zbsPath) : openCampaignActionsTab(campaign)} />
                       </div>
                     })()}
                     <div className="campaign-col col-actions" onClick={e => e.stopPropagation()}>
+                      {isZbs ? <>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenZbs?.(zbsPath)}>Kết quả ZBS</button>
+                        <button type="button" className="btn-icon campaign-control-button" aria-label="Thêm người nhận ZBS" title="Thêm người nhận"
+                          onClick={() => onOpenZbs?.(`${zbsPath}/add`)}><Plus size={14} /></button>
+                      </> : <>
                       {/* Nút "Hỏi đáp" (trước 11/12/2026 tên "Trợ lý aka") nằm chung cột Hành động (11/11/2026); không có agent thì chỉ còn nút Hành động. */}
                       {(() => {
                         // Desktop có nhóm agent riêng; chấm báo chỉ tính hội thoại của các agent trong menu này
@@ -6731,6 +6756,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                           document.body
                         )}
                       </div>
+                      </>}
                     </div>
 	                    <div className="campaign-col col-account" title={accountTooltip}>
 	                      <div className="campaign-two-line-cell">

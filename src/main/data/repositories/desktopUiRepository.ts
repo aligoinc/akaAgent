@@ -34,6 +34,9 @@ async function scope() {
     // `webScan`: tài khoản Website (quét data website, V618) hiện khi tổ chức bật web_scan.campaigns (chốt lúc đăng nhập); khoá `web` là Zalo Web.
     p_access: { ...entitlements, ...loadCurrentUserZaloAccountCapabilities(), chatSync: serverAccountsUseChatApi(user),
       // V738: tài khoản Website theo trang BĐS cũng là nền tảng web.
+      // Snapshot tài khoản dùng chính flatform_type. Danh sách chiến dịch kiểm tra loại thao tác riêng.
+      zalo_oa: user.zbsEnabled === true && entitlements.zalo,
+      zbs: user.zbsEnabled === true && entitlements.zalo,
       webScan: user.webScanEnabled === true || user.webPostEnabled === true }
   }
 }

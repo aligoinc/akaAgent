@@ -1,3 +1,4 @@
+import { isZbs, ZBS_PLATFORM } from '../../../shared/zbsDesktop'
 import {
   AuthAccountProduct,
   AuthChatSyncProduct,
@@ -662,6 +663,7 @@ export async function ensureCurrentUserEmailFeatureActive(): Promise<void> {
 export function getCampaignActionFeature(actionId?: string | null, flatformType?: string | null): EntitlementFeature {
   const normalizedActionId = String(actionId || '').trim()
   const normalizedPlatform = String(flatformType || '').trim().toLowerCase()
+  if (isZbs(normalizedActionId, normalizedPlatform)) return 'zalo'
   if (normalizedActionId === 'sms_send' || normalizedActionId === 'voice_call' || normalizedPlatform === 'sms') return 'sms'
   if (normalizedActionId === 'email_send' || normalizedPlatform === 'email') return 'email'
   if (ZALO_CAMPAIGN_ACTION_IDS.has(normalizedActionId) || normalizedPlatform === 'zalo') return 'zalo'
@@ -672,6 +674,7 @@ export function getCampaignActionFeature(actionId?: string | null, flatformType?
 export function getAccountActionFeature(actionCode?: string | null, flatformType?: string | null): EntitlementFeature {
   const normalizedActionCode = String(actionCode || '').trim()
   const normalizedPlatform = String(flatformType || '').trim().toLowerCase()
+  if (isZbs(normalizedActionCode, normalizedPlatform)) return 'zalo'
   if (normalizedPlatform === 'sms' || normalizedActionCode === 'sms_send' || normalizedActionCode === 'voice_call') return 'sms'
   if (normalizedPlatform === 'email' || normalizedActionCode === 'email_send') return 'email'
   if (normalizedPlatform === 'zalo' || ZALO_ACCOUNT_ACTION_CODES.has(normalizedActionCode)) return 'zalo'
@@ -708,6 +711,7 @@ export function getCampaignActionDailySendLimit(
   flatformType: string | null | undefined,
   entitlements: Partial<AuthEntitlements> | null | undefined
 ): number | null {
+  if (isZbs(actionId, flatformType)) return null // Hạn mức của OA do Zalo và bộ gửi Web kiểm tra.
   if (isWebFindDataAction(actionId)) return getCurrentUser()?.webScanLimits?.maxDaily ?? null
   if (isListingPostAction(actionId)) return getCurrentUser()?.webPostLimits?.maxDaily ?? null
   return getFeatureDailySendLimit(entitlements, getCampaignActionFeature(actionId, flatformType))
@@ -719,7 +723,7 @@ export function getAccountActionDailySendLimit(
   entitlements: Partial<AuthEntitlements> | null | undefined
 ): number | null {
   const normalizedActionCode = String(actionCode || '').trim()
-  if (normalizedActionCode === ZALO_FIND_PHONE_ACTION_CODE) return null
+  if (normalizedActionCode === ZALO_FIND_PHONE_ACTION_CODE || isZbs(actionCode, flatformType)) return null
   // Quét data website: trần theo web_scan.campaigns.limits (DB kẹt ở aka_agent_engine_action_limit), không theo gói.
   if (isWebScanActionCode(normalizedActionCode)) return getCurrentUser()?.webScanLimits?.maxDaily ?? null
   if (isListingPostAction(normalizedActionCode)) return getCurrentUser()?.webPostLimits?.maxDaily ?? null
@@ -751,6 +755,7 @@ export function canUseAccountPlatformWithEntitlements(
   if (platform === 'sms') return normalized.sms
   if (platform === 'email') return normalized.email
   if (platform === 'zalo') return normalized.zalo
+  if (platform === ZBS_PLATFORM) return normalized.zalo && getCurrentUser()?.zbsEnabled === true
   if (platform === 'facebook') return normalized.facebookCore
   return false
 }
@@ -780,12 +785,16 @@ export async function ensureCurrentUserCanUseAccountPlatform(flatformType?: stri
 }
 
 export async function canCurrentUserUseCampaignAction(actionId?: string | null, flatformType?: string | null): Promise<boolean> {
+  if (isZbs(actionId, flatformType)) return getCurrentUser()?.zbsEnabled === true && canCurrentUserUseFeature('zalo')
   if (isListingPostAction(actionId)) return isCurrentUserWebPostEnabled()
   if (isWebFindDataAction(actionId) || isWebAccountPlatform(flatformType)) return isCurrentUserWebScanEnabled()
   return canCurrentUserUseFeature(getCampaignActionFeature(actionId, flatformType))
 }
 
 export async function ensureCurrentUserCanUseCampaignAction(actionId?: string | null, flatformType?: string | null): Promise<void> {
+  if (isZbs(actionId, flatformType) && getCurrentUser()?.zbsEnabled !== true) {
+    throw new Error('Tính năng ZBS chưa được kích hoạt hoặc đã hết hạn.')
+  }
   if (isListingPostAction(actionId)) {
     if (!isCurrentUserWebPostEnabled()) throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
     return
@@ -805,6 +814,7 @@ export function canUseCampaignActionWithEntitlements(
   if (isListingPostAction(actionId)) return isCurrentUserWebPostEnabled()
   if (isWebFindDataAction(actionId) || isWebAccountPlatform(flatformType)) return isCurrentUserWebScanEnabled()
   const normalized = normalizeAuthEntitlements(entitlements)
+  if (isZbs(actionId, flatformType)) return normalized.zalo && getCurrentUser()?.zbsEnabled === true
   return normalized[getCampaignActionFeature(actionId, flatformType)]
 }
 
@@ -816,5 +826,6 @@ export function canUseAccountActionWithEntitlements(
   if (isListingPostAction(actionCode)) return isCurrentUserWebPostEnabled()
   if (isWebScanActionCode(actionCode) || isWebAccountPlatform(flatformType)) return isCurrentUserWebScanEnabled()
   const normalized = normalizeAuthEntitlements(entitlements)
+  if (isZbs(actionCode, flatformType)) return normalized.zalo && getCurrentUser()?.zbsEnabled === true
   return normalized[getAccountActionFeature(actionCode, flatformType)]
 }

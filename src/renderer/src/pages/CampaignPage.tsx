@@ -1,4 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { MessagesSquare, X } from 'lucide-react'
+import JourneysEmbed from '../components/Automation/JourneysEmbed'
+import { useCampaignStore } from '../stores/campaignStore'
+import '../styles/automationHub.css'
 import AccountPanel from '../components/CampaignPanels/AccountPanel'
 import CampaignPanel, { type CampaignDiagnosticActionRequest } from '../components/CampaignPanels/CampaignPanel'
 import LogPanel from '../components/CampaignPanels/LogPanel'
@@ -25,6 +29,20 @@ interface CampaignPageProps {
 }
 
 export default function CampaignPage({ isActive, accountOpenRequest, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, onOpenDataPage }: CampaignPageProps) {
+  // Một cửa sổ dùng chung cho OA, mẫu, form và báo cáo. Mã cấp quyền chỉ nằm trong trình duyệt của hệ điều hành.
+  const zbsScope = useAuthStore(state => state.user?.zbsEnabled && state.user.entitlements?.zalo
+    ? `${state.user.organizationId}:${state.user.staffId}` : '')
+  const [zbsRequest, setZbsRequest] = useState<{ path: string; nonce: number; scope: string } | null>(null)
+  const openZbs = useCallback((path: string) => {
+    if (zbsScope) setZbsRequest({ path, nonce: Date.now(), scope: zbsScope })
+  }, [zbsScope])
+  useEffect(() => { setZbsRequest(null) }, [zbsScope])
+  const closeZbs = () => {
+    setZbsRequest(null)
+    const store = useCampaignStore.getState()
+    void store.loadAccounts()
+    void store.loadCampaigns({ silent: true, refreshSources: true })
+  }
   const [panelWidths, setPanelWidths] = useState([250, -1, 300]) // accountW, auto, logW
   const [filterAccountId, setFilterAccountId] = useState<number | null>(null)
   const [editAccountRequest, setEditAccountRequest] = useState<{ accountId: number; requestId: number } | null>(null)
@@ -117,9 +135,23 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
 
   return (
     <div className="campaign-page" ref={containerRef}>
+      {zbsScope && zbsRequest?.scope === zbsScope && (
+        <div className="modal-overlay">
+          <section role="dialog" aria-modal="true" aria-label="Zalo OA và ZBS" className="modal"
+            style={{ width: '96vw', height: '92vh', maxWidth: 'none', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }}>
+            <div className="modal-header">
+              <strong className="modal-title">Zalo OA và ZBS</strong>
+              <button type="button" className="btn btn-ghost btn-icon" title="Đóng" aria-label="Đóng ZBS" onClick={closeZbs}><X size={16} /></button>
+            </div>
+            <JourneysEmbed isActive={isActive} view="zbs" openPath={zbsRequest} ariaLabel="Zalo OA và ZBS"
+              icon={<MessagesSquare size={16} aria-hidden="true" />} description="Chiến dịch ZBS chạy trên máy chủ. Bạn có thể tắt máy sau khi lưu." />
+          </section>
+        </div>
+      )}
       {/* Account Panel */}
       <div className="campaign-page-panel" style={{ width: panelWidths[0], minWidth: 180 }}>
         <AccountPanel
+          onOpenZbs={zbsScope ? openZbs : undefined}
           editAccountRequest={editAccountRequest}
           onAccountFormClosed={handleDiagnosticsChanged}
           onNavigateToBrowser={onNavigateToBrowser}
@@ -138,6 +170,7 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
       {/* Campaign Panel (takes remaining space) */}
       <div className="campaign-page-panel" style={{ flex: 1, minWidth: 300 }}>
         <CampaignPanel
+          onOpenZbs={zbsScope ? openZbs : undefined}
           diagnosticActionRequest={diagnosticActionRequest}
           onDiagnosticsChanged={handleDiagnosticsChanged}
           onOpenAccountSettings={accountId => setEditAccountRequest(previous => ({ accountId, requestId: (previous?.requestId ?? 0) + 1 }))}

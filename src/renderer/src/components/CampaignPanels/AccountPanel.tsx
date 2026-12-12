@@ -33,6 +33,7 @@ import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerP
 import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
 
 interface AccountPanelProps {
+  onOpenZbs?: (path: string) => void
   editAccountRequest?: { accountId: number; requestId: number } | null
   onAccountFormClosed?: () => void
   onNavigateToBrowser?: (request: { accountId: number; reloadAfterOpen?: boolean; openUrl?: string }) => void
@@ -151,7 +152,7 @@ const mapServerQrOperation = (operation: ZaloServerOperationSnapshot): ZaloLogin
 
 /** Câu cho khách của tài khoản Website theo trang (bản thiết kế "Tài khoản theo trang"). */
 /** Thứ tự nhóm loại tài khoản trên trang Tài khoản (như danh sách loại của form thêm tài khoản); Website theo trang đứng sau. */
-const ACCOUNT_TYPE_GROUP_ORDER = ['facebook', 'zalo_qr', 'zalo_web', 'zalo_server', 'email', 'sms']
+const ACCOUNT_TYPE_GROUP_ORDER = ['facebook', 'zalo_qr', 'zalo_web', 'zalo_server', 'zalo_oa', 'email', 'sms']
 
 export const WEBSITE_ACCOUNT_TEXT = {
   post: 'Đăng tin',
@@ -160,7 +161,7 @@ export const WEBSITE_ACCOUNT_TEXT = {
   empty: 'Chưa có tài khoản. Bấm nút + (Thêm tài khoản) rồi chọn trang.'
 } as const
 
-export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan }: AccountPanelProps) {
+export default function AccountPanel({ onOpenZbs, editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan }: AccountPanelProps) {
   const [randomConfig, setRandomConfig] = useState<{ account: AutoAccount; enable: boolean } | null>(null)
   const toggleRandom = async (account: AutoAccount) => {
     try {
@@ -1228,6 +1229,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   }
 
   const renderAccountCard = (account: AutoAccount) => {
+    const openInfo = () => account.flatformType === 'zalo_oa'
+      ? onOpenZbs?.(`/zbs?accountId=${account.id}`) : onOpenAccountInfo(account.id)
     const isSmsAccount = account.flatformType === 'sms'
     const showSecondaryMeta = !isSmsAccount || account.accountGroupName || account.proxyName
     const isBrowsing = account.isActive && account.status !== 'tạm dừng' && webEnrichmentIds.has(account.id)
@@ -1244,14 +1247,17 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
         className={`account-card ${visualClass} ${!account.isActive ? 'disabled' : ''}`}
         role="button"
         tabIndex={0}
-        onClick={() => onOpenAccountInfo(account.id)}
+        onClick={openInfo}
         onKeyDown={event => {
           if (event.key !== 'Enter' && event.key !== ' ') return
           event.preventDefault()
-          onOpenAccountInfo(account.id)
+          openInfo()
         }}
-        onContextMenu={(e) => handleContextMenu(e, account)}
-        title="Click để mở tab Tài khoản; nhấn chuột phải để mở menu"
+        onContextMenu={e => {
+          if (account.flatformType === 'zalo_oa') { e.preventDefault(); openInfo() }
+          else handleContextMenu(e, account)
+        }}
+        title={account.flatformType === 'zalo_oa' ? 'Quản lý Zalo OA và mẫu tin ZBS' : 'Click để mở tab Tài khoản; nhấn chuột phải để mở menu'}
       >
         <div className="account-card-info">
           <div className="account-card-name">
@@ -1328,6 +1334,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           <button className="btn btn-secondary btn-icon" onClick={() => openGroupManager()} title="Nhóm tài khoản">
             <FolderCog size={14} />
           </button>
+          {onOpenZbs && <button className="btn btn-secondary btn-sm" type="button" onClick={() => onOpenZbs('/zbs')} title="Quản lý Zalo OA và mẫu tin ZBS">Zalo OA</button>}
           <button className="btn btn-primary btn-icon" onClick={openCreateForm} title="Thêm tài khoản">
             <Plus size={14} />
           </button>
@@ -1356,6 +1363,10 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
             </div>
 
             <div className="modal-body account-form-modal-body">
+              {!editingAccount && onOpenZbs && <button type="button" className="btn btn-secondary" disabled={savingAccount}
+                onClick={() => { closeAccountForm(); onOpenZbs('/zbs') }}>
+                <ExternalLink size={14} /> Kết nối Zalo OA để gửi tin ZBS
+              </button>}
               <div className="account-form-grid">
                 <div className="stepper-form-group">
                   <label>Tên tài khoản <span className="required">*</span></label>

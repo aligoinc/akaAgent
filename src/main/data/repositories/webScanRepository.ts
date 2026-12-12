@@ -1,3 +1,4 @@
+import { ZBS_SETTING, zbsCoversOrganization } from '../../../shared/zbsDesktop'
 /**
  * Quét data website (V618): công tắc web_scan.campaigns và RPC tin đã quét / số đã hiện. Phương án docs/WEB_DATA_SCAN_PLAN.md mục 7.
  */
@@ -10,6 +11,7 @@ const SETTING_TIMEOUT_MS = 8_000
 const RPC_TIMEOUT_MS = 15_000
 
 export interface WebScanSettingSnapshot {
+  zbsSetting?: unknown
   setting: WebScanSetting
   /** Tên cookie batdongsan báo đã đăng nhập (điền ở DB sau khi thử thật; rỗng = không đoán, chỉ dựa vào hộp đăng nhập lúc chạy). */
   batdongsanLoginCookies: string[]
@@ -22,13 +24,14 @@ export async function loadWebScanSetting(force = false): Promise<WebScanSettingS
   try {
     const { data, error } = await getSupabaseClient()
       .from('auto_system_settings')
-      .select('value')
-      .eq('key', WEB_SCAN_SETTING_KEY)
+      // Cùng lượt đọc thiết lập lúc đăng nhập. Không thêm vòng hỏi riêng cho OA.
+      .select('key,value')
+      .in('key', [WEB_SCAN_SETTING_KEY, ZBS_SETTING])
       .eq('is_active', true)
       .abortSignal(AbortSignal.timeout(SETTING_TIMEOUT_MS))
-      .maybeSingle()
     if (error) throw new Error(error.message)
-    const raw = (data as { value?: string | null } | null)?.value ?? null
+    const rows = new Map((data ?? []).map(row => [row.key, row.value]))
+    const raw = rows.get(WEB_SCAN_SETTING_KEY) ?? null
     let cookies: string[] = []
     try {
       const parsed = raw ? JSON.parse(raw) : null
@@ -36,7 +39,7 @@ export async function loadWebScanSetting(force = false): Promise<WebScanSettingS
         cookies = parsed.batdongsanLoginCookies.filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
       }
     } catch { cookies = [] }
-    const value = { setting: parseWebScanSetting(raw), batdongsanLoginCookies: cookies }
+    const value = { setting: parseWebScanSetting(raw), batdongsanLoginCookies: cookies, zbsSetting: rows.get(ZBS_SETTING) }
     cached = { at: Date.now(), value }
     return value
   } catch (error) {
@@ -46,9 +49,12 @@ export async function loadWebScanSetting(force = false): Promise<WebScanSettingS
 }
 
 /** Lúc đăng nhập: tổ chức có bật quét data website không, kèm mặc định / trần giới hạn. Lỗi đọc = tắt. */
-export async function loadWebScanAccess(organizationId: number): Promise<{ enabled: boolean; limits: WebScanLimits }> {
+export async function loadWebScanAccess(organizationId: number): Promise<{ enabled: boolean; limits: WebScanLimits; zbsEnabled: boolean }> {
   const snapshot = await loadWebScanSetting(true)
-  return { enabled: webScanCoversOrganization(snapshot.setting, organizationId), limits: snapshot.setting.limits }
+  return {
+    enabled: webScanCoversOrganization(snapshot.setting, organizationId), limits: snapshot.setting.limits,
+    zbsEnabled: zbsCoversOrganization(snapshot.zbsSetting, organizationId)
+  }
 }
 
 export interface WebScanSeenResult {

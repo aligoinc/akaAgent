@@ -1159,6 +1159,7 @@ const CAMPAIGN_INPUT_DATA_REQUIREMENTS: Record<string, CampaignInputDataRequirem
   zalo_add_group_member: { field: 'phone_or_uid', label: 'SĐT hoặc UID Zalo' },
   zalo_join_group_link: { field: 'uid', label: 'Link group Zalo' },
   zalo_cancel_sent_friend_request: { field: 'uid', label: 'UID lời mời kết bạn Zalo đã gửi' },
+  zbs_send: { field: 'phone', label: 'SĐT ZBS' },
   sms_send: { field: 'phone', label: 'SĐT SMS' },
   voice_call: { field: 'phone', label: 'SĐT gọi tự động' },
   email_send: { field: 'email', label: 'email người nhận' }
@@ -3204,6 +3205,8 @@ export interface AuthUser {
    * claim kiểm lại mỗi lượt nên tắt có hiệu lực ngay cho việc chạy.
    */
   webScanEnabled?: boolean
+  /** Quyền mở màn ZBS nhúng. Không chứa thông tin cấp quyền của OA. */
+  zbsEnabled?: boolean
   /** V618: mặc định / trần giới hạn ngày và thời gian nghỉ của quét data website (web_scan.campaigns.limits). */
   webScanLimits?: import('./webScan').WebScanLimits
   /** V738: tổ chức nằm trong web_post.campaigns (tài khoản theo trang BĐS + form Đăng tin BĐS). Chốt lúc đăng nhập. */

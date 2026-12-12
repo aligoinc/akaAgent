@@ -1,3 +1,4 @@
+import { isZbs, ZBS_PLATFORM } from '../../../shared/zbsDesktop'
 import type { AuthEntitlementFeature, AuthEntitlements, CampaignAction } from '../../../shared/types'
 import { isWebAccountPlatform, isWebFindDataAction, isWebScanActionCode } from '../../../shared/webScan'
 import { isListingPostAction } from '../../../shared/listingPost'
@@ -139,6 +140,8 @@ export function canUsePlatform(
   switch (String(platform || '').trim().toLowerCase()) {
     case 'email':
       return normalized.email
+    case ZBS_PLATFORM:
+      return normalized.zalo && useAuthStore.getState().user?.zbsEnabled === true
     case 'zalo':
       return normalized.zalo
     case 'sms':
@@ -155,6 +158,7 @@ export function canUseCampaignAction(
   entitlements?: Partial<AuthEntitlements> | null
 ): boolean {
   if (!action) return false
+  if (isZbs(action.id, action.flatformType)) return canUsePlatform(ZBS_PLATFORM, entitlements)
   if (isListingPostAction(action.id)) return isWebPostEnabled()
   if (isWebFindDataAction(action.id) || isWebAccountPlatform(action.flatformType)) return isWebScanEnabled()
   const normalized = normalizeEntitlements(entitlements)
@@ -170,6 +174,7 @@ export function getCampaignActionFeature(
 ): AuthEntitlementFeature {
   const actionId = String(action?.id || '').trim()
   const flatformType = String(action?.flatformType || '').trim().toLowerCase()
+  if (isZbs(actionId, flatformType)) return 'zalo'
   if (actionId === SMS_SEND_ACTION_ID || actionId === VOICE_CALL_ACTION_ID || flatformType === 'sms') return 'sms'
   if (actionId === 'email_send' || flatformType === 'email') return 'email'
   if (ZALO_CAMPAIGN_ACTION_IDS.has(actionId) || flatformType === 'zalo') return 'zalo'
@@ -183,6 +188,7 @@ export function getAccountActionFeature(
 ): AuthEntitlementFeature {
   const normalizedActionCode = String(actionCode || '').trim()
   const normalizedPlatform = String(flatformType || '').trim().toLowerCase()
+  if (isZbs(normalizedActionCode, normalizedPlatform)) return 'zalo'
   if (normalizedPlatform === 'sms' || normalizedActionCode === SMS_SEND_ACTION_ID || normalizedActionCode === VOICE_CALL_ACTION_ID) return 'sms'
   if (normalizedPlatform === 'email' || normalizedActionCode === 'email_send') return 'email'
   if (normalizedPlatform === 'zalo' || ZALO_ACCOUNT_ACTION_CODES.has(normalizedActionCode)) return 'zalo'
@@ -203,7 +209,7 @@ export function getCampaignActionDailySendLimit(
   action: Pick<CampaignAction, 'id' | 'flatformType'> | null | undefined,
   entitlements?: Partial<AuthEntitlements> | null
 ): number | null {
-  if (!action) return null
+  if (!action || isZbs(action.id, action.flatformType)) return null
   if (isWebFindDataAction(action.id)) return useAuthStore.getState().user?.webScanLimits?.maxDaily ?? null
   return getFeatureDailySendLimit(entitlements, getCampaignActionFeature(action))
 }
@@ -214,7 +220,7 @@ export function getAccountActionDailySendLimit(
   entitlements?: Partial<AuthEntitlements> | null
 ): number | null {
   const normalizedActionCode = String(actionCode || '').trim()
-  if (normalizedActionCode === ZALO_FIND_PHONE_ACTION_CODE) return null
+  if (normalizedActionCode === ZALO_FIND_PHONE_ACTION_CODE || isZbs(actionCode, flatformType)) return null
   if (isWebScanActionCode(normalizedActionCode)) return useAuthStore.getState().user?.webScanLimits?.maxDaily ?? null
   return getFeatureDailySendLimit(entitlements, getAccountActionFeature(normalizedActionCode, flatformType))
 }

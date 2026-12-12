@@ -79,6 +79,7 @@ export function getAccountActionName(actionCode: string): string {
     case 'zalo_tag_contact': return 'Gắn tag Zalo'
     case 'zalo_change_alias': return 'Đổi tên Zalo'
     case 'email_send': return 'Gửi email'
+    case 'zbs_send': return 'Gửi tin ZBS'
     case 'sms_send': return 'Gửi SMS'
     case 'voice_call': return 'Gọi tự động qua SIM'
     default: return actionCode
@@ -297,6 +298,9 @@ function getDefaultCampaignActionDescriptors(campaign: Pick<Campaign, 'actionId'
       break
     case EMAIL_SEND_ACTION_ID:
       actions.push({ code: 'email_send', name: 'Gửi email' })
+      break
+    case 'zbs_send':
+      actions.push({ code: 'zbs_send', name: getAccountActionName('zbs_send') })
       break
     case SMS_SEND_ACTION_ID:
       actions.push({ code: 'sms_send', name: 'Gửi SMS' })

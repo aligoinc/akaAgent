@@ -1,3 +1,4 @@
+import { assertDesktopCampaignWritable, ZBS_ACTION } from '../../../shared/zbsDesktop'
 import { validateContentGroupSelection } from './groupSharingRepository'
 import { sendExclusionSaveErrorMessage } from '../../../shared/campaignSendExclusionMulti'
 import { resolveCampaignGroupMetadata } from '../../../shared/facebookGroupExport'
@@ -241,6 +242,8 @@ const ZALO_CANCEL_SENT_FRIEND_REQUEST_ACTION_ID = 'zalo_cancel_sent_friend_reque
 const SMS_SEND_ACTION_ID = 'sms_send'
 const VOICE_CALL_ACTION_ID = 'voice_call'
 const MOBILE_MANAGED_SMS_ACTION_IDS = [SMS_SEND_ACTION_ID, VOICE_CALL_ACTION_ID] as const
+// Không dời lịch, nhận hoặc dọn lượt của bộ gửi trên máy chủ. ZBS không dùng logic nội dung/giới hạn SMS.
+const EXTERNALLY_MANAGED_ACTION_IDS = [...MOBILE_MANAGED_SMS_ACTION_IDS, ZBS_ACTION] as const
 const ZALO_FRIEND_AUTO_TARGET_MODES = new Set(['all_friends', 'tagged_friends'])
 const ZALO_REMARKETING_SOURCE_ACTION_IDS = [
   ZALO_MESSAGE_PHONE_ACTION_ID,
@@ -2162,6 +2165,7 @@ async function validateSecondaryCampaignAccount(
 }
 
 export async function createCampaign(campaign: Partial<Campaign>): Promise<Campaign> {
+  assertDesktopCampaignWritable(campaign.actionId)
   const u = requireCurrentUser()
   await ensureCurrentUserCanUseCampaignAction(campaign.actionId)
   const accountId = Math.floor(Number(campaign.accountId))
@@ -2171,6 +2175,7 @@ export async function createCampaign(campaign: Partial<Campaign>): Promise<Campa
   if (!primaryAccount) {
     throw new Error('Tài khoản chiến dịch không tồn tại hoặc không phù hợp với gói hiện tại.')
   }
+  assertDesktopCampaignWritable(campaign.actionId, primaryAccount.flatformType)
   const secondaryAccountId = await validateSecondaryCampaignAccount(
     String(campaign.actionId || ''),
     primaryAccount,
@@ -2480,6 +2485,7 @@ export async function updateCampaign(id: number, updates: CampaignUpdate, requir
     if (!primaryAccount) {
       throw new Error('Tài khoản chiến dịch không tồn tại hoặc không phù hợp với gói hiện tại.')
     }
+    assertDesktopCampaignWritable(currentCampaign.actionId, primaryAccount.flatformType)
     normalizedSecondaryAccountId = await validateSecondaryCampaignAccount(
       updates.actionId ?? currentCampaign.actionId,
       primaryAccount,
@@ -2500,6 +2506,7 @@ export async function updateCampaign(id: number, updates: CampaignUpdate, requir
   } else if (smsMaterializationUpdateRequested(updates) || (requireEditReady && retrySmsInputSchedule !== undefined)) {
     targetActionId = await getCampaignActionIdForCurrentUser(id, u.staffId)
   }
+  assertDesktopCampaignWritable(targetActionId)
   const previousSmsExtraSettings = updates.extraSettings !== undefined && targetActionId === SMS_SEND_ACTION_ID
     ? await getCampaignExtraSettingsForCurrentUser(id, u.staffId)
     : undefined
@@ -2547,6 +2554,7 @@ export async function updateCampaign(id: number, updates: CampaignUpdate, requir
     .update(payload)
     .eq('id', id)
     .eq('staff_id', u.staffId)
+    .neq('action_id', ZBS_ACTION)
   if (requireEditReady) write = write.eq('is_delete', false).eq('status', 'tạm dừng')
   if (requireEditReady && expectedUpdatedAt) write = write.eq('updated_at', expectedUpdatedAt)
   const { data, error } = await write.select(CAMPAIGN_SELECT).maybeSingle()
@@ -2796,7 +2804,7 @@ export async function deleteCampaign(id: number): Promise<void> {
   const u = requireCurrentUser()
   const { data: campaign, error: fetchError } = await client()
     .from('auto_campaigns')
-    .select('id, status')
+    .select('id, status, action_id')
     .eq('id', id)
     .eq('staff_id', u.staffId)
     .eq('is_delete', false)
@@ -2804,6 +2812,7 @@ export async function deleteCampaign(id: number): Promise<void> {
 
   if (fetchError) throw new Error(`Failed to load campaign before delete: ${fetchError.message}`)
   if (!campaign) throw new Error('Không tìm thấy chiến dịch cần xoá.')
+  assertDesktopCampaignWritable(campaign.action_id)
   if (campaign.status === 'đang chạy') {
     throw new Error('Không thể xoá chiến dịch đang chạy.')
   }
@@ -2811,6 +2820,7 @@ export async function deleteCampaign(id: number): Promise<void> {
   const { error } = await client()
     .from('auto_campaigns')
     .update({ is_delete: true, updated_at: new Date().toISOString() })
+    .neq('action_id', ZBS_ACTION)
     .eq('id', id)
     .eq('staff_id', u.staffId)
 
@@ -2827,6 +2837,7 @@ export async function cloneCampaign(id: number): Promise<Campaign> {
     .single()
 
   if (errC || !origCamp) throw new Error(`Campaign not found: ${errC?.message}`)
+  assertDesktopCampaignWritable(origCamp.action_id)
   await ensureCurrentUserCanUseCampaignAction(origCamp.action_id)
   let clonedSecondaryAccountId: number | null = null
   if (origCamp.secondary_account_id !== null && origCamp.secondary_account_id !== undefined) {
@@ -3621,7 +3632,7 @@ export async function getPendingCampaigns(accountId: number, dbNow: string): Pro
     .eq('status', 'chờ xử lý')
     .eq('is_delete', false)
     .eq('provisioning_state', 'ready')
-    .not('action_id', 'in', `(${MOBILE_MANAGED_SMS_ACTION_IDS.join(',')})`)
+    .not('action_id', 'in', `(${EXTERNALLY_MANAGED_ACTION_IDS.join(',')})`)
     .lte('schedule', now.toISOString())
     .or(`daily_stop_time.is.null,daily_stop_time.gt.${currentVietnamTime}`)
     .order('schedule', { ascending: true })
@@ -3661,7 +3672,7 @@ export async function getPendingCampaignsForAccounts(
     .eq('status', 'chờ xử lý')
     .eq('is_delete', false)
     .eq('provisioning_state', 'ready')
-    .not('action_id', 'in', `(${MOBILE_MANAGED_SMS_ACTION_IDS.join(',')})`)
+    .not('action_id', 'in', `(${EXTERNALLY_MANAGED_ACTION_IDS.join(',')})`)
     .lte('schedule', now.toISOString())
     .or(`daily_stop_time.is.null,daily_stop_time.gt.${currentVietnamTime}`)
     .order('schedule', { ascending: true })
@@ -3765,7 +3776,7 @@ export async function maintainCampaignSchedules(
       .select(`*, auto_campaign_actions(name), ${accountRelation}`)
       .eq('staff_id', u.staffId)
       .eq('is_delete', false)
-      .not('action_id', 'in', `(${MOBILE_MANAGED_SMS_ACTION_IDS.join(',')})`)
+      .not('action_id', 'in', `(${EXTERNALLY_MANAGED_ACTION_IDS.join(',')})`)
       .not('schedule', 'is', null)
       .lt('schedule', todayStart.toISOString())
       .in('status', ['chờ xử lý', 'hoàn thành'])
@@ -4106,7 +4117,7 @@ async function listStaffCampaignIds(staffId: number, context: string): Promise<n
     .from('auto_campaigns')
     .select('id')
     .eq('staff_id', staffId)
-    .not('action_id', 'in', `(${MOBILE_MANAGED_SMS_ACTION_IDS.join(',')})`)
+    .not('action_id', 'in', `(${EXTERNALLY_MANAGED_ACTION_IDS.join(',')})`)
 
   if (error) {
     console.error(`Failed to list staff campaign ids for ${context}:`, error.message)
@@ -4121,7 +4132,7 @@ export async function resetRunningCampaignStatuses(staffId: number): Promise<voi
     .from('auto_campaigns')
     .update({ status: 'chờ xử lý' })
     .eq('staff_id', staffId)
-    .not('action_id', 'in', `(${MOBILE_MANAGED_SMS_ACTION_IDS.join(',')})`)
+    .not('action_id', 'in', `(${EXTERNALLY_MANAGED_ACTION_IDS.join(',')})`)
     .eq('status', 'đang chạy')
 
   if (error) console.error('Failed to reset campaign statuses:', error.message)
@@ -5530,6 +5541,7 @@ async function createCampaignInputDataBatchInternal(
     }
     await ensureCurrentUserCanUseCampaignAction(campaign.actionId)
 
+    assertDesktopCampaignWritable(campaign.actionId)
     const isSmsInputData = isMobileManagedSmsCampaignAction(campaign.actionId)
     const rowIndexOffset = isSmsInputData
       ? await countActiveCampaignInputData(campaignId)
@@ -5983,6 +5995,7 @@ export async function addCampaignInputDataRows(
   const skippedExistingCount = classification.existingIndexes.length
 
   const campaignSchedule = scheduleDate.toISOString()
+  assertDesktopCampaignWritable(campaign.actionId)
   const isSmsTarget = isMobileManagedSmsCampaignAction(campaign.actionId)
   const smsRowIndexOffset = isSmsTarget && validRows.length > 0 ? await countActiveCampaignInputData(campaignId) : 0
   const payload = validRows.map((row, rowIndex) => ({
@@ -6189,6 +6202,7 @@ export async function addCampaignInputDataToCampaign(
       continue
     }
 
+    assertDesktopCampaignWritable(target.actionId)
     const isSmsTarget = isMobileManagedSmsCampaignAction(target.actionId)
     const smsRowIndexOffset = isSmsTarget ? await countActiveCampaignInputData(target.id) : 0
     const payload = validRows.map((row, rowIndex) => {

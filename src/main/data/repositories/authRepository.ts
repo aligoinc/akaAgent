@@ -218,6 +218,7 @@ async function buildAuthUser(staffRow: StaffRow, deviceRecord: StaffDeviceColumn
     campaignEngineV2,
     facebookEngineV2,
     webScanEnabled: webScan.enabled,
+    zbsEnabled: entitlements.zalo && webScan.zbsEnabled,
     webScanLimits: webScan.limits,
     webPostEnabled: webPost.enabled,
     webPostLimits: webPost.limits,

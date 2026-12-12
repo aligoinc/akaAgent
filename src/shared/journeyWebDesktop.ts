@@ -15,22 +15,47 @@ export type JourneyWebTheme = 'light' | 'dark'
 
 /**
  * Trang Web nhúng cùng phiên (cùng phân vùng, cùng lần đăng nhập native): `automation` = thẻ Tự động hóa › Quy trình (như cũ),
- * `eventBot` = mục menu Bot sự kiện (docs/EVENT_BOT_TECH.md mục 8). Mỗi trang một webview, một đường mặc định, một tiêu đề trong câu báo.
+ * `eventBot` = mục menu Bot sự kiện (docs/EVENT_BOT_TECH.md mục 8). Zalo OA và ZBS dùng `zbs`. Mỗi trang một webview, một đường mặc định, một tiêu đề trong câu báo.
  */
-export type JourneyWebView = 'automation' | 'eventBot'
+export type JourneyWebView = 'automation' | 'eventBot' | 'zbs'
 
 export const JOURNEY_WEB_VIEWS: Record<JourneyWebView, { defaultPath: string; title: string }> = {
   automation: { defaultPath: '/automation', title: 'Tự động hóa' },
-  eventBot: { defaultPath: '/automation/event-bot', title: 'Bot sự kiện' }
+  eventBot: { defaultPath: '/automation/event-bot', title: 'Bot sự kiện' },
+  zbs: { defaultPath: '/zbs', title: 'Zalo OA và ZBS' }
 }
 
 export function journeyWebView(value: unknown): JourneyWebView {
-  return value === 'eventBot' ? 'eventBot' : 'automation'
+  return value === 'eventBot' || value === 'zbs' ? value : 'automation'
+}
+
+export function isZbsDesktopPath(path: string): boolean {
+  return /^\/zbs(?:\/(?:new|templates|reports|admin|campaigns(?:\/[1-9]\d*(?:\/(?:edit|add))?)?))?\/?$/.test(path.split(/[?#]/, 1)[0])
+}
+
+/** Cùng nguồn callback với phiên Web nhúng. Không chuyển phiên akaAgent ra trình duyệt. */
+export function isZbsDesktopExternal(href: string, origin: string): boolean {
+  try {
+    const url = new URL(href)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return false
+    if (url.hostname !== 'oauth.zaloapp.com') return /(^|\.)zalo\.(me|vn|solutions)$/.test(url.hostname)
+    const params = url.searchParams
+    return url.pathname === '/v4/oa/permission' && !url.hash &&
+      ['app_id', 'redirect_uri', 'state', 'code_challenge'].every(key => params.getAll(key).length === 1 && !!params.get(key)) &&
+      /^\d{1,24}$/.test(params.get('app_id')!) &&
+      params.get('redirect_uri') === origin + '/api/aka-agent/zalo-oa/v1/oauth/callback'
+  } catch { return false }
+}
+
+/** Chỉ tệp XLSX mà trang ZBS sinh trong phiên nhúng này. Electron vẫn hiện hộp chọn nơi lưu. */
+export function isZbsDesktopDownload(url: string, name: string, origin: string): boolean {
+  return url.startsWith('blob:' + origin + '/') && /^zbs-(?:mau-tin|ket-qua|dong-loi)\.xlsx$/.test(name)
 }
 
 /** Trang nhúng của một địa chỉ trong khung (Bot sự kiện có đường riêng, còn lại là Quy trình). */
 export function journeyWebViewOfPath(path: string): JourneyWebView {
   const pathname = path.split(/[?#]/, 1)[0]
+  if (isZbsDesktopPath(pathname)) return 'zbs'
   return pathname === '/automation/event-bot' || pathname.startsWith('/automation/event-bot/') ? 'eventBot' : 'automation'
 }
 
@@ -42,7 +67,7 @@ export interface JourneyWebState {
   /** Trang nhúng của trạng thái này; thiếu = `automation` (bản cũ chỉ có một trang). */
   view?: JourneyWebView
   partition: string
-  /** Địa chỉ webview nạp lúc dựng (đường trong `/automation`, kèm `?embed=desktop&theme=`). */
+  /** Địa chỉ webview nạp lúc dựng (đường trong `/automation` hoặc `/zbs`, kèm `?embed=desktop&theme=`). */
   url: string
   message?: string
 }
@@ -51,10 +76,10 @@ export interface JourneyWebState {
 export function journeyWebInsidePath(path: string): boolean {
   const pathname = path.split(/[?#]/, 1)[0]
   if (pathname === '/automation/from-campaigns' || pathname.startsWith('/automation/from-campaigns/')) return false
-  return pathname === '/automation' || pathname.startsWith('/automation/')
+  return isZbsDesktopPath(pathname) || pathname === '/automation' || pathname.startsWith('/automation/')
 }
 
-/** Đường an toàn để mở trong khung: chỉ `/automation…`, không giao thức, không `..`. Sai thì về đường mặc định (`/automation`). */
+/** Đường an toàn để mở trong khung: chỉ `/automation…` và các trang ZBS đã khai báo, không giao thức, không `..`. Sai thì về đường mặc định (`/automation`). */
 export function journeyWebStartPath(path: string | null | undefined, fallback = '/automation'): string {
   const value = typeof path === 'string' ? path.trim() : ''
   if (!value.startsWith('/') || value.startsWith('//') || value.includes('..') || value.length > 300 || !journeyWebInsidePath(value)) return fallback

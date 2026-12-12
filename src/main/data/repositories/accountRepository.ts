@@ -1065,6 +1065,7 @@ export async function getEligibleAccounts(): Promise<AutoAccount[]> {
   if (error) throw new Error(`Failed to get eligible accounts: ${error.message}`)
   return (data || [])
     .map(row => rememberAccountLogSnapshot(mapAccountFromDB(toDbRow(row))))
+    .filter(account => account.flatformType !== 'zalo_oa')
     .filter(account => canUseAccountWithEntitlementsAndCapabilities(
       account,
       entitlements,
@@ -1078,6 +1079,7 @@ export async function resetRunningAccountStatuses(staffId: number): Promise<void
     .update({ status: 'ch\u1edd x\u1eed l\u00fd' })
     .eq('staff_id', staffId)
     .neq('flatform_type', 'sms')
+    .neq('flatform_type', 'zalo_oa')
     .eq('status', '\u0111ang ch\u1ea1y')
 
   if (error) console.error('Failed to reset account statuses:', error.message)

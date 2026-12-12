@@ -1,0 +1,14 @@
+# Zalo OA và chiến dịch ZBS trên Desktop
+
+Đợt 1 dùng trang Web nhúng. Phương án sản phẩm ở [akaAgentWebApp](https://github.com/aligoinc/akaAgentWebApp/blob/claude/laughing-pasteur-wrhg6w/docs/ZALO_ZBS_CAMPAIGN_PLAN.md).
+
+- Chỉ hiện khi nhân viên có quyền Zalo và thiết lập `zbs.campaigns` bật cho tổ chức. Đọc cùng lượt `web_scan.campaigns` lúc đăng nhập. Giá trị ví dụ là `{"enabled":true,"organizationIds":[1]}`. Khi thiếu cờ hoặc lỗi đọc, ẩn mục này. API phải kiểm tra lại mỗi lần khách thao tác.
+- Từ Tài khoản bấm **Zalo OA** hoặc **Thêm tài khoản → Kết nối Zalo OA**. Mở cửa sổ cấp quyền bằng trình duyệt của hệ điều hành. Token OA do API giữ. Desktop chỉ dùng phiên đăng nhập native qua cookie HTTP-only như Tự động hóa.
+- Khi mở liên kết ngoài, Desktop kiểm tra lại quyền tài khoản. Cửa sổ cấp quyền phải dùng đúng `https://oauth.zaloapp.com/v4/oa/permission`, có mã App, state và thử thách PKCE. Khai callback `/api/aka-agent/zalo-oa/v1/oauth/callback` cùng nguồn với trang Web nhúng. Liên kết xem mẫu, hướng dẫn và quản lý ZBS chỉ mở ở các miền HTTPS của Zalo được trang Web chấp nhận.
+- Mở **Thêm ZBS** để chọn mẫu, nhập danh sách, xác nhận chi phí. **Chiến dịch ZBS** mở danh sách của API. Bấm một chiến dịch để xem lý do đang chờ, kết quả, chi phí, quản lý trạng thái và thêm người nhận. Đóng cửa sổ sẽ đọc lại danh sách tài khoản và chiến dịch.
+- Cửa sổ ZBS dùng `JourneyWebService` với khóa `zbs`. Chỉ ứng dụng nhúng được phép tải tệp mẫu, dòng lỗi và kết quả từ blob XLSX cùng nguồn. Đường dẫn nằm dưới `/zbs`, kèm `embed=desktop` và giao diện hiện tại.
+- Trong thanh điều hướng của cửa sổ nhúng, **Báo cáo** mở `/zbs/reports`. **Vận hành ZBS** mở `/zbs/admin` cho quản trị viên akaBiz. Quyền quản trị một tổ chức không cấp quyền này. Web và API kiểm tra lại quyền của phiên hiện tại.
+- Khi triển khai DB, hàm `aka_agent_desktop_account_snapshot` đọc `p_access.zalo_oa` và hàm `aka_agent_desktop_campaign_page` cần nhận `p_access.zbs` cho `zbs_send`, bỏ ZBS khỏi lựa chọn cập nhật hàng loạt. Cả hai phụ thuộc quyền hiện hành của tổ chức. Cửa sổ ZBS dùng API Web riêng.
+- `zalo_oa` tách khỏi nick cá nhân. Bộ lập lịch và khôi phục Desktop bỏ qua `zbs_send`. Giới hạn, mẫu, sổ gửi và việc gửi tiếp do API Web xử lý. Không nhận thêm người từ form hoặc thao tác nhân bản thông thường, vì mỗi lần thêm phải có tham số đúng mẫu và xác nhận chi phí.
+
+Kiểm tra bằng `node scripts/zbs-desktop-smoke.cjs`, `node scripts/journey-web-embed-electron-smoke.cjs`, `node scripts/campaign-result-groups-desktop-smoke.cjs`, hai lệnh TypeScript và `npm run build` trong AGENTS.md. Bài kiểm tra Electron dùng API cục bộ và thay thao tác mở trình duyệt hệ thống bằng bộ ghi trong bộ nhớ. Kiểm cả liên kết cấp quyền đúng, sai miền, sai callback và bị thu quyền giữa chừng. Cần kiểm với môi trường ZBS được cấp quyền trước khi phát hành.
