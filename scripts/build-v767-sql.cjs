@@ -15,16 +15,65 @@ const start = OLD_CODE.indexOf('  await helpers.sleep(stepMs + 4000, signal)\n\n
 const end = OLD_CODE.indexOf("  if (typeof helpers.prepareCampaignContent === 'function') {", start)
 assert.ok(start > 0 && end > start)
 const edits = [
+  [`    function firstVisible(selector) {
+      return all(selector).find(el => {
+        if (!el.isConnected || typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) return false;
+        const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+        const style = win.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      }) || null;
+    }`,
+  String.raw`    function isVisible(el) {
+      if (!el.isConnected || typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) return false;
+      const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+      const style = win.getComputedStyle(el);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    }
+
+    function firstVisible(selector) {
+      return all(selector).find(isVisible) || null;
+    }
+
+    function readHeader(selector) {
+      const names = all(selector).filter(isVisible);
+      const loading = !!firstVisible("//*[@data-pagelet='BizInboxDetailSectionWrapper']//*[@role='progressbar' or @aria-busy='true']");
+      const text = names.length === 1 ? String(names[0].innerText || '').replace(/\\s+/g, ' ').trim() : '';
+      return { ok: !!text, text, loading, ambiguous: names.length > 1 };
+    }
+
+    function changedHeader() {
+      const current = readHeader(payload.headerSelector);
+      return current.ok && !current.loading && current.text === payload.expectedName ? null : { changed: current };
+    }`],
   // Cùng một lần đọc tiêu đề và vùng tải. Vòng tải danh sách khách bên trái không liên quan.
   [`    if (action === 'readText') {
       const el = first(payload.selector);
       return { ok: !!el, text: el ? String(el.innerText || el.textContent || '').trim() : '' };
     }`,
-  `    if (action === 'readText') {
-      const el = firstVisible(payload.selector);
-      const loading = !!firstVisible("//*[@data-pagelet='BizInboxDetailSectionWrapper']//*[@role='progressbar' or @aria-busy='true']");
-      return { ok: !!el, text: el ? String(el.innerText || el.textContent || '').trim() : '', loading };
-    }`],
+  `    if (action === 'readText') return readHeader(payload.selector);`],
+  // Kiểm ngay tại chỗ thao tác. Chỉ đọc lại, không mở lại hoặc nhập lại khi đã đổi hội thoại.
+  [`    if (action === 'setMessageText') {`,
+  `    if (action === 'setMessageText' || action === 'firstAvailableInputSelector' || action === 'clickSend') {
+      const changed = changedHeader();
+      if (changed) return changed;
+    }
+
+    if (action === 'setMessageText') {`],
+  [`      await sleep(500);
+      doc.execCommand('selectAll', false, null);`,
+  `      await sleep(500);
+      const changed = changedHeader();
+      if (changed) return changed;
+      if (!el.isConnected) return { found: false };
+      doc.execCommand('selectAll', false, null);`],
+  [`      await deleteContent(el);
+      dispatchPaste(el, payload.text || '');`,
+  `      const cleared = await deleteContent(el);
+      if (cleared !== true) return cleared;
+      const changed = changedHeader();
+      if (changed) return changed;
+      if (!el.isConnected) return { found: false };
+      dispatchPaste(el, payload.text || '');`],
   [OLD_CODE.slice(start, end),
   `  // Một hạn từ khi đã xóa ô tìm kiếm. Chỉ đọc, không bấm lại kết quả hoặc mở lại trang.
   const started = Date.now()
@@ -34,6 +83,13 @@ const edits = [
   let next = started + stepMs + 4000
   let openedName = ''
   let verified = false
+  function recordHeader(header) {
+    openedName = header && header.ok === true ? normalizeInboxName(header.text) : ''
+    const generic = /^(messenger user|facebook user|người dùng facebook)$/i.test(openedName)
+    headerCheck.loading = !!(header && header.loading)
+    headerCheck.state = header && header.ambiguous ? 'ambiguous' : !openedName ? 'empty' : generic ? 'generic'
+      : isSameInboxName(openedName, customerName) ? 'match' : 'different'
+  }
   while (Date.now() < deadline) {
     throwIfCancelled()
     const delay = Math.min(next, deadline) - Date.now()
@@ -45,11 +101,7 @@ const edits = [
     headerCheck.reads++
     const now = Date.now()
     if (now > deadline) break
-    openedName = header && header.ok === true ? normalizeInboxName(header.text) : ''
-    const generic = /^(messenger user|facebook user|người dùng facebook)$/i.test(openedName)
-    headerCheck.loading = !!(header && header.loading)
-    headerCheck.state = !openedName ? 'empty' : generic ? 'generic'
-      : isSameInboxName(openedName, customerName) ? 'match' : 'different'
+    recordHeader(header)
     if (!headerCheck.loading) {
       if (headerCheck.state === 'match') {
         verified = true
@@ -64,8 +116,14 @@ const edits = [
   throwIfCancelled()
   headerCheck.elapsedMs = Date.now() - started
   headerCheck.recovered = verified && headerCheck.reads > 2
-  if (!verified) {
+  function stopUnverified(changed) {
+    if (changed) {
+      recordHeader(changed)
+      if (headerCheck.loading) throw new Error('Hội thoại đang tải lại trước khi gửi')
+    }
+    if (headerCheck.state === 'ambiguous') throw new Error('Hội thoại đang hiển thị nhiều tên')
     if (!openedName || headerCheck.state === 'match') {
+      if (changed) throw new Error('Không đọc được tên khách trong inbox page để xác minh người nhận')
       throw new Error(headerCheck.loading ? 'Hội thoại chưa tải xong sau 15 giây' : 'Không xác minh được người nhận sau 15 giây')
     }
     return {
@@ -77,8 +135,27 @@ const edits = [
       headerCheck
     }
   }
+  if (!verified) return stopUnverified()
+
+  function guardedDom(action, payload) {
+    throwIfCancelled()
+    return dom(action, { ...payload, headerSelector: headerNameXpath, expectedName: normalizeInboxName(customerName) })
+  }
 
 `],
+  ["const typed = await dom('setMessageText'", "const typed = await guardedDom('setMessageText'"],
+  ["  if (!typed || typed.found !== true) {",
+  `  throwIfCancelled()
+  if (typed && typed.changed) return stopUnverified(typed.changed)
+  if (!typed || typed.found !== true) {`],
+  ["const inputSelector = await dom('firstAvailableInputSelector'", "const inputSelector = await guardedDom('firstAvailableInputSelector'"],
+  ['    const dropSelector = String(inputSelector.selector || messageInputXpath)',
+  `    throwIfCancelled()
+    if (inputSelector && inputSelector.changed) return stopUnverified(inputSelector.changed)
+    const dropSelector = String(inputSelector.selector || messageInputXpath)`],
+  ["  const sent = await dom('clickSend', { selector: sendButtonXpath })",
+  `  const sent = await guardedDom('clickSend', { selector: sendButtonXpath })
+  if (sent && sent.changed) return stopUnverified(sent.changed)`],
   ['return { ok: true, customerName, customerPsid, imageCount: images.length }',
     'return { ok: true, customerName, customerPsid, imageCount: images.length, headerCheck }']
 ]

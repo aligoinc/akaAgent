@@ -212,7 +212,9 @@ async function main() {
       ['Chưa xác minh', 'Tiêu đề hội thoại chưa hiện tên khách (FB24)'],
       ['Chưa xác minh', 'Tên hội thoại không khớp với tên khách (FB24)'],
       ['Lỗi xác minh', 'Hội thoại chưa tải xong sau 15 giây (SYS99)'],
-      ['Lỗi xác minh', 'Chưa đọc được tên khách sau 15 giây (SYS99)']
+      ['Lỗi xác minh', 'Chưa đọc được tên khách sau 15 giây (SYS99)'],
+      ['Lỗi xác minh', 'Hội thoại đang tải lại trước khi gửi (SYS99)'],
+      ['Lỗi xác minh', 'Hội thoại đang hiển thị nhiều tên (SYS99)']
     ]
     for (const [status, log] of expected) {
       const row = page.locator('tr').filter({ hasText: log })

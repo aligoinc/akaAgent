@@ -11,6 +11,9 @@ const NAME_MISMATCH = 'Tên hội thoại không khớp với tên khách'
 const TIMEOUT = 'Không xác minh được người nhận sau 15 giây'
 const EMPTY_HEADER = 'Chưa đọc được tên khách sau 15 giây'
 const UNREADABLE = 'Chưa đọc được tên khách trong hội thoại'
+const RELOADING = 'Hội thoại đang tải lại trước khi gửi'
+const AMBIGUOUS = 'Hội thoại đang hiển thị nhiều tên'
+const VERIFICATION_ERRORS = [STILL_LOADING, EMPTY_HEADER, TIMEOUT, UNREADABLE, RELOADING, AMBIGUOUS]
 
 interface InboxResult {
   actionCode?: string | null
@@ -33,6 +36,8 @@ export function pageInboxVerificationMessage(data: Record<string, unknown>): str
   switch (data.error) {
     case 'Không đọc được tên khách trong inbox page để xác minh người nhận': return UNREADABLE
     case STILL_LOADING: return STILL_LOADING
+    case RELOADING: return RELOADING
+    case AMBIGUOUS: return AMBIGUOUS
     case TIMEOUT: return check?.state === 'empty' && Number(check.reads) > 0 ? EMPTY_HEADER : TIMEOUT
     default: return undefined
   }
@@ -57,7 +62,7 @@ export function pageInboxFailure(row: InboxResult): { label: string; log: string
     return show('Chưa xác minh', 'FB24', text, ['Không tìm đúng cuộc trò chuyện với khách này trên Page', UNVERIFIED])
   }
   // SYS99 còn dùng cho nhiều lỗi khác. Không suy diễn nguyên nhân từ mã chung.
-  if ((!errorCode || errorCode === 'err_undefined') && message && [STILL_LOADING, EMPTY_HEADER, TIMEOUT, UNREADABLE].includes(message)) {
+  if ((!errorCode || errorCode === 'err_undefined') && message && VERIFICATION_ERRORS.includes(message)) {
     return show('Lỗi xác minh', 'SYS99', message, ['Có lỗi xảy ra'])
   }
   return null

@@ -3265,6 +3265,20 @@ return { ${shape === 'sample' ? 'ok: false, evidenceSample: true, ' : ''}error: 
         assert.equal(r.lines.filter(l => l.includes('Hội thoại chưa tải xong sau 15 giây (SYS99)')).length, 1, JSON.stringify(r.lines))
       }, "vars.pageInboxHeaderCheck = { state: 'empty', elapsedMs: 15000, loading: true, reads: 10, recovered: false }; throw new Error('Hội thoại chưa tải xong sau 15 giây')")
     })
+    await check('V767: phân biệt tải lại trước khi gửi và nhiều tiêu đề, không gán thời gian chờ sai', async () => {
+      for (const [message, state, loading] of [
+        ['Hội thoại đang tải lại trước khi gửi', 'match', true],
+        ['Hội thoại đang hiển thị nhiều tên', 'ambiguous', false]
+      ]) {
+        const headerCheck = { state, loading, reads: loading ? 1 : 10, elapsedMs: loading ? 5000 : 15000, recovered: false }
+        await notFoundRun('old', async r => {
+          assert.deepEqual(r.out.map(o => [o.error_code, o.delivery_state]), [['err_undefined', 'unknown']])
+          assert.equal(r.rows[0].data.errorMessage, message)
+          assert.equal(r.lines.filter(line => line.includes(message + ' (SYS99)')).length, 1)
+          assert.ok(r.out[0].signal.screenshotId)
+        }, `vars.pageInboxHeaderCheck = ${JSON.stringify(headerCheck)}; throw new Error(${JSON.stringify(message)})`)
+      }
+    })
     globalThis.__fbTest.client.rpc = realRpc
     await db.query(`DELETE FROM public.auto_outcome_signal_rules WHERE source = 'v690'`)
 

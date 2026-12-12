@@ -41,16 +41,64 @@ BEGIN
       THEN RAISE EXCEPTION 'V767: chính sách % khác bản đã đọc', m.code; END IF;
   END LOOP;
 
-  UPDATE public.auto_blocks SET updated_at=now(), code=replace(replace(replace(code,
+  UPDATE public.auto_blocks SET updated_at=now(), code=replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(code,
+$v767$    function firstVisible(selector) {
+      return all(selector).find(el => {
+        if (!el.isConnected || typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) return false;
+        const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+        const style = win.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      }) || null;
+    }$v767$,
+$v767$    function isVisible(el) {
+      if (!el.isConnected || typeof el.getClientRects !== 'function' || el.getClientRects().length === 0) return false;
+      const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+      const style = win.getComputedStyle(el);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    }
+
+    function firstVisible(selector) {
+      return all(selector).find(isVisible) || null;
+    }
+
+    function readHeader(selector) {
+      const names = all(selector).filter(isVisible);
+      const loading = !!firstVisible("//*[@data-pagelet='BizInboxDetailSectionWrapper']//*[@role='progressbar' or @aria-busy='true']");
+      const text = names.length === 1 ? String(names[0].innerText || '').replace(/\\s+/g, ' ').trim() : '';
+      return { ok: !!text, text, loading, ambiguous: names.length > 1 };
+    }
+
+    function changedHeader() {
+      const current = readHeader(payload.headerSelector);
+      return current.ok && !current.loading && current.text === payload.expectedName ? null : { changed: current };
+    }$v767$),
 $v767$    if (action === 'readText') {
       const el = first(payload.selector);
       return { ok: !!el, text: el ? String(el.innerText || el.textContent || '').trim() : '' };
     }$v767$,
-$v767$    if (action === 'readText') {
-      const el = firstVisible(payload.selector);
-      const loading = !!firstVisible("//*[@data-pagelet='BizInboxDetailSectionWrapper']//*[@role='progressbar' or @aria-busy='true']");
-      return { ok: !!el, text: el ? String(el.innerText || el.textContent || '').trim() : '', loading };
-    }$v767$),
+$v767$    if (action === 'readText') return readHeader(payload.selector);$v767$),
+$v767$    if (action === 'setMessageText') {$v767$,
+$v767$    if (action === 'setMessageText' || action === 'firstAvailableInputSelector' || action === 'clickSend') {
+      const changed = changedHeader();
+      if (changed) return changed;
+    }
+
+    if (action === 'setMessageText') {$v767$),
+$v767$      await sleep(500);
+      doc.execCommand('selectAll', false, null);$v767$,
+$v767$      await sleep(500);
+      const changed = changedHeader();
+      if (changed) return changed;
+      if (!el.isConnected) return { found: false };
+      doc.execCommand('selectAll', false, null);$v767$),
+$v767$      await deleteContent(el);
+      dispatchPaste(el, payload.text || '');$v767$,
+$v767$      const cleared = await deleteContent(el);
+      if (cleared !== true) return cleared;
+      const changed = changedHeader();
+      if (changed) return changed;
+      if (!el.isConnected) return { found: false };
+      dispatchPaste(el, payload.text || '');$v767$),
 $v767$  await helpers.sleep(stepMs + 4000, signal)
 
   const headerMatchesCustomer = header => !!(
@@ -85,6 +133,13 @@ $v767$  // Một hạn từ khi đã xóa ô tìm kiếm. Chỉ đọc, không b
   let next = started + stepMs + 4000
   let openedName = ''
   let verified = false
+  function recordHeader(header) {
+    openedName = header && header.ok === true ? normalizeInboxName(header.text) : ''
+    const generic = /^(messenger user|facebook user|người dùng facebook)$/i.test(openedName)
+    headerCheck.loading = !!(header && header.loading)
+    headerCheck.state = header && header.ambiguous ? 'ambiguous' : !openedName ? 'empty' : generic ? 'generic'
+      : isSameInboxName(openedName, customerName) ? 'match' : 'different'
+  }
   while (Date.now() < deadline) {
     throwIfCancelled()
     const delay = Math.min(next, deadline) - Date.now()
@@ -96,11 +151,7 @@ $v767$  // Một hạn từ khi đã xóa ô tìm kiếm. Chỉ đọc, không b
     headerCheck.reads++
     const now = Date.now()
     if (now > deadline) break
-    openedName = header && header.ok === true ? normalizeInboxName(header.text) : ''
-    const generic = /^(messenger user|facebook user|người dùng facebook)$/i.test(openedName)
-    headerCheck.loading = !!(header && header.loading)
-    headerCheck.state = !openedName ? 'empty' : generic ? 'generic'
-      : isSameInboxName(openedName, customerName) ? 'match' : 'different'
+    recordHeader(header)
     if (!headerCheck.loading) {
       if (headerCheck.state === 'match') {
         verified = true
@@ -115,8 +166,14 @@ $v767$  // Một hạn từ khi đã xóa ô tìm kiếm. Chỉ đọc, không b
   throwIfCancelled()
   headerCheck.elapsedMs = Date.now() - started
   headerCheck.recovered = verified && headerCheck.reads > 2
-  if (!verified) {
+  function stopUnverified(changed) {
+    if (changed) {
+      recordHeader(changed)
+      if (headerCheck.loading) throw new Error('Hội thoại đang tải lại trước khi gửi')
+    }
+    if (headerCheck.state === 'ambiguous') throw new Error('Hội thoại đang hiển thị nhiều tên')
     if (!openedName || headerCheck.state === 'match') {
+      if (changed) throw new Error('Không đọc được tên khách trong inbox page để xác minh người nhận')
       throw new Error(headerCheck.loading ? 'Hội thoại chưa tải xong sau 15 giây' : 'Không xác minh được người nhận sau 15 giây')
     }
     return {
@@ -128,15 +185,36 @@ $v767$  // Một hạn từ khi đã xóa ô tìm kiếm. Chỉ đọc, không b
       headerCheck
     }
   }
+  if (!verified) return stopUnverified()
+
+  function guardedDom(action, payload) {
+    throwIfCancelled()
+    return dom(action, { ...payload, headerSelector: headerNameXpath, expectedName: normalizeInboxName(customerName) })
+  }
 
 $v767$),
+$v767$const typed = await dom('setMessageText'$v767$,
+$v767$const typed = await guardedDom('setMessageText'$v767$),
+$v767$  if (!typed || typed.found !== true) {$v767$,
+$v767$  throwIfCancelled()
+  if (typed && typed.changed) return stopUnverified(typed.changed)
+  if (!typed || typed.found !== true) {$v767$),
+$v767$const inputSelector = await dom('firstAvailableInputSelector'$v767$,
+$v767$const inputSelector = await guardedDom('firstAvailableInputSelector'$v767$),
+$v767$    const dropSelector = String(inputSelector.selector || messageInputXpath)$v767$,
+$v767$    throwIfCancelled()
+    if (inputSelector && inputSelector.changed) return stopUnverified(inputSelector.changed)
+    const dropSelector = String(inputSelector.selector || messageInputXpath)$v767$),
+$v767$  const sent = await dom('clickSend', { selector: sendButtonXpath })$v767$,
+$v767$  const sent = await guardedDom('clickSend', { selector: sendButtonXpath })
+  if (sent && sent.changed) return stopUnverified(sent.changed)$v767$),
 $v767$return { ok: true, customerName, customerPsid, imageCount: images.length }$v767$,
 $v767$return { ok: true, customerName, customerPsid, imageCount: images.length, headerCheck }$v767$)
     WHERE id=2885 AND md5(code)='060031f3fb3c622b00db614169865a56';
-  UPDATE public.auto_engine_block_steps SET updated_at=now(), reviewed_code_md5='abef30ab7b4099874c835953f4606fd3'
+  UPDATE public.auto_engine_block_steps SET updated_at=now(), reviewed_code_md5='bf38ca1e679545d7d8c54108634a4c99'
     WHERE id=20 AND block_id=2885 AND reviewed_code_md5='060031f3fb3c622b00db614169865a56';
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks b JOIN public.auto_engine_block_steps s ON b.id=s.block_id
-      WHERE b.id=2885 AND s.id=20 AND md5(b.code)='abef30ab7b4099874c835953f4606fd3' AND s.reviewed_code_md5=md5(b.code))
+      WHERE b.id=2885 AND s.id=20 AND md5(b.code)='bf38ca1e679545d7d8c54108634a4c99' AND s.reviewed_code_md5=md5(b.code))
     THEN RAISE EXCEPTION 'V767: hậu kiểm block hoặc bước không khớp'; END IF;
 END $patch$;
 COMMIT;
