@@ -7,7 +7,11 @@ const V730 = require('../../migrations/snapshots/fb-page-inbox-conversation-xpat
 const elements = new Map(ELEMENTS).set('FbPageInboxConversationResult', V730.postflight_live.element.xpath)
 const V767 = require('../build-v767-sql.cjs')
 const search = process.argv.includes('--v768')
-const V = search ? require('../build-v768-sql.cjs') : V767
+// --v772: chỉ phần Chromium, chạy các ca xác minh của V767 trên khối V772 (trang giả không có địa chỉ hội thoại nên không mở lại).
+// --v773: như --v772 trên khối V773. Dòng hội thoại của trang giả không ghi tên nên V773 chờ đủ 8 giây rồi mới bấm dòng duy nhất.
+const rowPick = process.argv.includes('--v773')
+const reopen = rowPick || process.argv.includes('--v772')
+const V = search ? require('../build-v768-sql.cjs') : rowPick ? require('../build-v773-sql.cjs') : reopen ? require('../build-v772-sql.cjs') : V767
 const { LIVE } = require('../build-v591-sql.cjs')
 
 async function sqlPart() {
@@ -152,7 +156,8 @@ async function run(pw, scenario) {
   }
   if (noSelection) assert.equal(check, undefined)
   else {
-    assert.deepEqual(Object.keys(check).sort(), ['elapsedMs', 'loading', 'reads', 'recovered', 'state'])
+    if (reopen && check.reopen) assert.equal(check.reopen.result, 'skipped')
+    assert.deepEqual(Object.keys(check).filter(key => !reopen || key !== 'reopen').sort(), ['elapsedMs', 'loading', 'reads', 'recovered', 'state'])
     assert.ok(!JSON.stringify(check).includes(customer))
     if (scenario.stopAt) assert.equal(check.elapsedMs, scenario.stopAt)
     if (scenario.times) assert.deepEqual(times, scenario.times)
@@ -193,6 +198,6 @@ async function chromiumPart() {
 }
 
 ;(async () => {
-  await sqlPart()
+  if (!reopen) await sqlPart()
   await chromiumPart()
 })().catch(error => { console.error(error); process.exitCode = 1 })

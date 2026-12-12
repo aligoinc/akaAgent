@@ -33,6 +33,27 @@ interface InboxResult {
   errorMessage?: string | null
 }
 
+/**
+ * Mã lỗi của lượt hộp thư Page khối trả ok:false (không ném lỗi), để dòng tiêu đề ảnh chụp dùng đúng câu đã duyệt như dòng kết quả thay câu thô của
+ * khối. Câu thô của FB23 / FB24 là chữ dấu hiệu lỗi ra mã nên không đổi trong khối được.
+ */
+export function pageInboxScreenshotErrorCode(blockName: string | null | undefined, output: Record<string, unknown> | null | undefined): string | null {
+  if (String(blockName || '').replace(/^\[engine\]\s*/, '') !== 'fb_send_page_inbox_message' || !output) return null
+  const explicit = (output.actionResult as { errorCode?: unknown } | undefined)?.errorCode
+  if (typeof explicit === 'string' && explicit.trim()) return explicit.trim()
+  if (output.reason === 'not_found') return INBOX_SEARCH_MISS
+  if (output.reason === 'wrong_conversation') return INBOX_WRONG_CONVERSATION
+  return null
+}
+
+/** Câu cho khách của mã (như dòng kết quả engine): câu đã duyệt kèm mã công khai. */
+export function customerErrorText(policy: { customerTitle?: string | null; notiRunningProcess?: string | null; publicCode?: string | null } | null): string | null {
+  const title = String(policy?.customerTitle || policy?.notiRunningProcess || '').trim()
+  if (!title) return null
+  const code = String(policy?.publicCode || '').trim()
+  return code ? `${title} (${code})` : title
+}
+
 /** Chế độ gộp chỉ đọc data.errorMessage. Dùng câu cố định, không đưa tên, nội dung chat hoặc lỗi kỹ thuật vào đó. */
 export function pageInboxVerificationMessage(data: Record<string, unknown>): string | undefined {
   if (data.reason === 'not_found') {

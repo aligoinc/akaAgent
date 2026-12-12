@@ -1,0 +1,105 @@
+{
+  "migration": "migration_v774_facebook_page_inbox_load_error",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 12/12/2026: \"apply đi\" (mã riêng FB60 anh chốt \"Làm mã riêng\", câu và không tải lại chọn qua hộp chọn)",
+  "applied_at_vn": "2026-12-12 22:31:09.116",
+  "verified_at_vn": "2026-12-12 22:31:23",
+  "ledger_version": "20261212153057",
+  "ledger_rows": 1,
+  "file_md5": "ea16cd3f1c1050c52e4855de03da451e",
+  "ledger_statements_md5": "ea16cd3f1c1050c52e4855de03da451e",
+  "rollback_file_md5": "7f4bdbe793b04056699f39a4aae2dcb0",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (như V772, V773)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "d8aae106be2ab1f2cddf924567fd773f",
+    "ledger_md5_in_transaction": "ea16cd3f1c1050c52e4855de03da451e",
+    "postflight_in_transaction": "đạt (chính sách gộp + tín hiệu FB60 / FB26 / FB46)",
+    "verified_unchanged_before_apply": "ebbb9b3f2a3882515859022f1d3b9281"
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "ebbb9b3f2a3882515859022f1d3b9281",
+    "after_md5": "d8aae106be2ab1f2cddf924567fd773f"
+  },
+  "step": {
+    "id": 20,
+    "before": "ebbb9b3f2a3882515859022f1d3b9281",
+    "after": "d8aae106be2ab1f2cddf924567fd773f"
+  },
+  "error_signs": {
+    "before_md5": "ef02da449f25993892db25ee4086319f",
+    "after_md5": "819aaddca8f24b6b4e7aab08f927f4ac"
+  },
+  "element": {
+    "id": 1860,
+    "name": "FbPageInboxThreadLoadErrorNotice",
+    "xpath_md5": "5415ff57ee1983493178c490befb99af"
+  },
+  "error_code": {
+    "id": 261,
+    "error_code": "err_fb_page_inbox_conversation_load_failed",
+    "public_code": "FB60",
+    "error_class": "target_permanent",
+    "customer_title": "Facebook báo lỗi khi mở cuộc trò chuyện với người này",
+    "customer_help": null
+  },
+  "policy": {
+    "ids": [
+      734
+    ],
+    "source": "v774",
+    "resolved_page_inbox_in_flight": {
+      "account_effect": "none",
+      "campaign_effect": "none",
+      "campaign_note_template": "Facebook báo lỗi khi mở cuộc trò chuyện với người này (FB60).",
+      "detail_mode": "write",
+      "detail_status_id": 21,
+      "error_class": "target_permanent",
+      "lock_action_codes": [],
+      "lock_mode": "fixed_minutes",
+      "log_template": "Facebook báo lỗi khi mở cuộc trò chuyện với người này",
+      "login_effect": "none",
+      "pace_mode": "full",
+      "quota_effect": "no_count",
+      "remaining_steps": "skip",
+      "run_effect": "continue",
+      "target_effect": "complete",
+      "target_streak_effect": "ignore"
+    }
+  },
+  "error_watch_known_codes": {
+    "added": "err_fb_page_inbox_conversation_load_failed",
+    "count_after": 31
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "policy_430_fb26_md5": "9d9035da62f43c00606ecc8306d50553",
+    "policy_368_fb46_md5": "4a632dfbb1b9aef4bb7a6e329ee43925",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897",
+    "elements_FbPageInbox_old_md5": "92cd8071eb413276d2e57d18b7fa6096"
+  },
+  "local_checks": [
+    "v774-smoke SQL 7 nhóm (PG17), Chromium 11 nhóm (gồm 90 ca V773, 3 bản làm hỏng), 5 DOM thật yêu cầu 109",
+    "desktop-fb-smoke 151 nhóm (có ca V774)",
+    "v773-smoke Chromium 90 ca, v767-smoke --v773 20 ca"
+  ],
+  "monitoring": {
+    "until_vn": "2026-12-12 22:42:07",
+    "page_inbox_runs": 53,
+    "delivered": 47,
+    "by_code": {
+      "ok": 47,
+      "FB23": 4,
+      "FB26": 2
+    },
+    "fb60": 0,
+    "fb46": 0,
+    "sys99": 0,
+    "note": "FB46 chỉ ~4 lượt / ngày (29 lượt / 7 ngày) nên 11 phút đầu chưa có FB60; tỉ lệ gửi được 88,7% như sau V773 (88,5%)"
+  }
+}

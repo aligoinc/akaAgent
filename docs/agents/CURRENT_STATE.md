@@ -1,6 +1,17 @@
 # Trạng thái đã xác nhận — cập nhật 12/12/2026
 
-[Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) **đã áp dụng trên akachat lúc 13:15:29 VN ngày 12/12/2026**. [Biên nhận](../../migrations/snapshots/engine-facebook-v768/apply-receipt.json) xác nhận sổ `20261212061527`, khối 2885 và bước 20 cùng MD5 `c5d65586024ea13cc9b5dc9751f618b6`. Không áp dụng lại. Tìm tối đa 10 giây, giữ xác minh tiêu đề V767. Nhiều vùng `_7znk` đang hiện có thể dẫn tới FB23 dù chỉ một tên khớp. Không đổi chính sách dừng. Chưa phát hành Desktop có ảnh trước khi dọn và sáu thông báo chi tiết.
+Hộp thư Page, khối 2885 (`[engine] fb_send_page_inbox_message`) và bước 20: bản đang chạy là [V777](../ENGINE_V2_FACEBOOK_PAGE_INBOX_ALWAYS_CAPTURE_V777.md), MD5 `0f83af6ee4520a7012111c25ca70f26d`, áp dụng lúc 23:29:17 VN ngày 12/12/2026 ([biên nhận](../../migrations/snapshots/engine-facebook-v777/apply-receipt.json)). Sửa khối này về sau thì dựng từ `require('./build-v777-sql.cjs').NEW_CODE`. Chuỗi đã áp dụng trong ngày, không áp dụng lại bản nào:
+
+- [V772](../ENGINE_V2_FACEBOOK_PAGE_INBOX_REOPEN_V772.md) 19:50:26: tìm lại bằng chữ đầu + chữ cuối, tải lại hội thoại kẹt một lần.
+- [V773](../ENGINE_V2_FACEBOOK_PAGE_INBOX_ROW_PICK_V773.md) 21:54:49: chỉ bấm dòng mang đúng tên khách.
+- [V774](../ENGINE_V2_FACEBOOK_PAGE_INBOX_LOAD_ERROR_V774.md) 22:31:09: mã FB60 khi Facebook báo lỗi mở cuộc trò chuyện.
+- [V775](../ENGINE_V2_FACEBOOK_PAGE_INBOX_FB24_EVIDENCE_V775.md) 22:58:31: ảnh FB24 thấy danh sách đã lọc.
+- [V776](../ENGINE_V2_FACEBOOK_PAGE_INBOX_FB24_TEXT_V776.md) 23:14:55: FB24 ghi "Thất bại" với câu mới; mã FB61 khi Page có nhiều cuộc trò chuyện cùng tên.
+- V777 23:29:17: FB23, FB24, FB61 luôn có ảnh cho khách (nút "Xem" ở Lịch sử chạy).
+
+Desktop (chưa build): tiêu đề khung xem ảnh FB23 / FB24 / FB61 lấy câu đã duyệt của mã kèm mã, như dòng kết quả.
+
+[Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) **đã gỡ khỏi akachat lúc 14:27:38 VN ngày 12/12/2026, không áp dụng lại**. [Biên nhận gỡ](../../migrations/snapshots/engine-facebook-v768/rollback-receipt.json): áp dụng từ 13:15:29, đóng nhầm 404 khách của 11 chiến dịch, đã trả về "chờ xử lý" lúc 14:33:38. Khối 2885 và bước 20 đã về V767.
 
 [V771 đo tìm kiếm Inbox Page](../ENGINE_V2_FACEBOOK_PAGE_INBOX_OBSERVE_V771.md) **đã gỡ lúc 13:12:22 VN ngày 12/12/2026** theo [biên nhận gỡ](../../migrations/snapshots/engine-facebook-v771/rollback-receipt.json). Tại thời điểm gỡ, khối 2885 và bước 20 đã về V767 (`bf38ca1e679545d7d8c54108634a4c99`). Đã bỏ dòng sổ V771, giữ dữ liệu lịch sử. Không áp dụng lại V771. Chính sách dừng và XPath không đổi.
 

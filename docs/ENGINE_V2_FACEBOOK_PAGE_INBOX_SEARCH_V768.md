@@ -1,6 +1,14 @@
 # FB23 khi tìm khách trong hộp thư Page
 
-Đã áp dụng trên akachat lúc **13:15:29 giờ Việt Nam ngày 12/12/2026**. [Biên nhận](../migrations/snapshots/engine-facebook-v768/apply-receipt.json) xác nhận phiên bản `20261212061527` và MD5 câu lệnh trong sổ trùng tệp SQL. Không áp dụng lại. Chưa phát hành Desktop mới.
+**Đã gỡ khỏi akachat lúc 14:27:38 giờ Việt Nam ngày 12/12/2026. Không áp dụng lại bản này.** [Biên nhận gỡ](../migrations/snapshots/engine-facebook-v768/rollback-receipt.json): khối 2885 và bước 20 về V767 (`bf38ca1e679545d7d8c54108634a4c99`), dòng sổ V768 đã xóa.
+
+- Áp dụng từ 13:15:29 tới 14:27:38 ([biên nhận](../migrations/snapshots/engine-facebook-v768/apply-receipt.json)). Trong thời gian đó tỉ lệ gửi được giảm từ khoảng 82% xuống 37%.
+- Nguyên nhân: V768 đòi đúng một vùng `_7znk` đang hiện, trong khi mỗi kết quả tìm kiếm là một vùng `_7znk` riêng (71/71 lượt đo của V771 có số vùng bằng số kết quả). Tìm ra từ hai người trở lên là ra FB23 và đóng khách.
+- 404 khách của 11 chiến dịch bị đóng nhầm, đã trả về "chờ xử lý" lúc 14:33:38.
+- Bài kiểm không bắt được vì trang giả chỉ có một vùng `_7znk`. Trang giả của [V772](../scripts/engine-v2-facebook/v772-smoke.cjs) có một vùng cho mỗi kết quả.
+- Câu báo chi tiết và hàm chụp ảnh trong Desktop (PR #989) vẫn nằm trong `dev_3`, chưa phát hành. Không có khối nào đang gọi tới.
+
+Phần dưới là mô tả lúc áp dụng, giữ để tra cứu.
 
 **Giới hạn đã xác nhận trước khi áp dụng.** [V771](ENGINE_V2_FACEBOOK_PAGE_INBOX_OBSERVE_V771.md) đã ghi nhận nhiều vùng `_7znk` đang hiện trên Page thật, có trường hợp chỉ một tên khớp. Khối V768 phân loại nhiều vùng là `unreadable` ở lần đọc đó. Nếu tình trạng này kéo dài đến hết hạn, lượt sẽ ra FB23. Mã này không tăng chuỗi lỗi. V771 đã gỡ trước khi áp V768.
 

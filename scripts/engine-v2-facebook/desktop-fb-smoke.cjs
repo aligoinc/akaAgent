@@ -36,6 +36,8 @@ const V703 = require('../build-v703-sql.cjs')
 const V711 = require('../build-v711-sql.cjs')
 const V736 = require('../build-v736-sql.cjs')
 const V762 = require('../build-v762-sql.cjs')
+const V774 = require('../build-v774-sql.cjs')
+const V776 = require('../build-v776-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -3249,8 +3251,191 @@ return { ${shape === 'sample' ? 'ok: false, evidenceSample: true, ' : ''}error: 
       assert.deepEqual(after, before)
     })
 
+    // V774 (anh chốt 12/12/2026): khung hội thoại hộp thư Page hiện "Đã xảy ra lỗi khi tải trải nghiệm của bạn" thay ô nhập tin thì khối 2885 ném câu
+    // riêng; dấu hiệu "message" đổi ra FB60, chính sách như FB26 (thất bại, không tính lượt, không cộng chuỗi, chạy tiếp). Trước V774 cùng trang ra
+    // FB46 (cộng chuỗi, 8 khách liền thì tạm dừng). Lượt mở trước lúc áp dụng (dấu hiệu cũ) mà chạy khối mới thì ra SYS99 như FB46 (không tính lượt).
+    await check('V774: 9 khách liền FB60 → chạy hết, thất bại, không tính lượt, không cộng chuỗi; trước V774 cùng trang ra FB46 và tạm dừng ở khách thứ 8', async () => {
+      await db.query(`BEGIN;\n${V774.CODES_POLICIES_SQL}\nCOMMIT;`)
+      const t = globalThis.__fbTest
+      const throwing = message => `throw new Error(${JSON.stringify(message)})`
+      const inspect = async r => {
+        const streak = await one('SELECT coalesce(max(count_consecutive_bad_targets),0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id=$1', [r.entry.campaign.id])
+        const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
+          WHERE account_id = $1 AND action_code = 'fb_message_page_inbox_customer'`, [r.entry.account.id])
+        return { out: r.out.map(o => [o.error_code, o.delivery_state]), rows: r.rows.map(d => [d.status, d.log]),
+          inputs: (await inputs(r.entry.campaign.id)).map(i => i.status), camp: r.camp.status, streak: streak.n, quota: quota.n, lines: r.lines }
+      }
+      try {
+        t.runtimeSettings = { errorSigns: normalizeSigns(JSON.parse(V774.SIGNS_AFTER_JSON)) }
+        const after = await notFoundRun('old', inspect, throwing(V774.LOAD_ERROR_MESSAGE), {}, 9)
+        assert.equal(after.out.length, 9, JSON.stringify(after.out))
+        assert.ok(after.out.every(([code]) => code === V774.FB60.code), JSON.stringify(after.out))
+        assert.ok(after.rows.length === 9 && after.rows.every(([status, log]) => status === 'thất bại' && log === `${V774.FB60.title} (FB60)`), JSON.stringify(after.rows))
+        assert.deepEqual(after.inputs, Array(9).fill('hoàn thành'))
+        assert.deepEqual([after.streak, after.quota], [0, 0], 'không cộng chuỗi, không tính lượt')
+        assert.notEqual(after.camp, 'tạm dừng')
+        assert.equal(after.lines.filter(l => l.includes(`${V774.FB60.title} (FB60)`)).length, 9, JSON.stringify(after.lines))
+
+        t.runtimeSettings = { errorSigns: normalizeSigns(JSON.parse(V774.LIVE.signs.value)) }
+        const before = await notFoundRun('old', inspect, throwing('Không tìm thấy ô để nhập tin nhắn'), {}, 9)
+        assert.ok(before.out.length === 8 && before.out.every(([code]) => code === V774.FB46.code), JSON.stringify(before.out))
+        assert.equal(before.camp, 'tạm dừng')
+        // Cùng kiểu kết quả của mã (delivery_state) như FB46 hôm nay: chỉ mã, câu và chuỗi lỗi đổi.
+        assert.deepEqual([...new Set(after.out.map(o => o[1]))], [...new Set(before.out.map(o => o[1]))])
+
+        const transitional = await notFoundRun('old', inspect, throwing(V774.LOAD_ERROR_MESSAGE), {}, 1)
+        assert.deepEqual(transitional.out.map(o => o[0]), ['err_undefined'], JSON.stringify(transitional.out))
+        assert.equal(transitional.quota, 0)
+      } finally {
+        t.runtimeSettings = null
+        await db.query(`UPDATE public.auto_outcome_policies SET is_active = false WHERE source = 'v774';
+          UPDATE public.auto_error SET is_active = false WHERE error_code = '${V774.FB60.code}'`)
+      }
+    })
+
     const wrongInbox = (header = '') => `return { error: 'Không tìm thấy đúng khách hàng trong inbox page',
       reason: 'wrong_conversation', customerName: vars.inputDataName, customerPsid: vars.inputDataUid, openedName: 'Messenger User' ${header} }`
+    // V776 (anh chốt 12/12/2026): FB24 hộp thư Page ghi "Thất bại" với câu mới thay "Không tồn tại" (mã, pha, data, chuỗi, lượt như cũ); Page có
+    // nhiều cuộc trò chuyện đúng y tên khách thì khối trả FB61 thẳng (actionResult): thất bại, không tính lượt, không cộng chuỗi, chạy tiếp.
+    await check('V776: FB24 ghi "Thất bại" với câu mới, mọi hiệu ứng như cũ; 9 khách liền FB61 → chạy hết, thất bại, không tính lượt, không cộng chuỗi; V777: FB61 kèm ok:false có ảnh cho khách, kết quả y như cũ; tiêu đề ảnh theo câu đã duyệt', async () => {
+      const t = globalThis.__fbTest
+      const fb24Before = await one(`SELECT customer_title, noti_campaign, noti_running_process FROM public.auto_error WHERE error_code = $1`, [V776.FB24.code])
+      const inspect = async r => {
+        const streak = await one('SELECT coalesce(max(count_consecutive_bad_targets),0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id=$1', [r.entry.campaign.id])
+        const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
+          WHERE account_id = $1 AND action_code = 'fb_message_page_inbox_customer'`, [r.entry.account.id])
+        const decisions = (await db.query(`SELECT decision FROM public.auto_engine_outcomes WHERE campaign_id = $1 ORDER BY created_at, result_key`,
+          [r.entry.campaign.id])).rows.map(x => x.decision)
+        return { out: r.out.map(o => [o.error_code, o.phase, o.ok, o.delivery_state]), rows: r.rows.map(d => [d.status, d.log]),
+          inputs: (await inputs(r.entry.campaign.id)).map(i => i.status), camp: r.camp.status, streak: streak.n, quota: quota.n, lines: r.lines, decisions }
+      }
+      const other = wrongInbox(`, headerCheck: { state: 'different', elapsedMs: 7000, loading: false, reads: 2, recovered: false },
+        rowPick: { rows: 1, matches: 0, clicks: 1, waitMs: 8500, single: true, opened: 'unknown' }`)
+      const duplicate = `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
+const rowPick = { rows: 2, matches: 2, clicks: 0, waitMs: 8300, single: false, opened: 'none' }
+const duplicateMessage = ${JSON.stringify(V776.FB61.title)}
+return { error: duplicateMessage, reason: 'duplicate_name', customerName, customerPsid, rowPick,
+  actionResult: { actionCode: 'fb_message_page_inbox_customer', statusCode: 'campaign_detail_failed', errorCode: ${JSON.stringify(V776.FB61.code)},
+    inputDataId: vars.inputDataId ?? null, operationState: 'not_committed', message: duplicateMessage,
+    data: { source: 'fb_send_page_inbox_message', reason: 'duplicate_name', rowPick } } }`
+      // Khối thật sinh đúng đoạn trả kết quả này (bài kiểm khối ở v776-smoke.cjs).
+      assert.ok(V776.NEW_CODE.includes("statusCode: 'campaign_detail_failed', errorCode: '" + V776.FB61.code + "'"))
+      try {
+        const before = await notFoundRun('old', inspect, other, {}, 6)
+        assert.ok(before.rows.every(([status]) => status === 'không tồn tại'), JSON.stringify(before.rows))
+        await db.query(`BEGIN;\n${V776.CODES_POLICIES_SQL}\nCOMMIT;`)
+        const after = await notFoundRun('old', inspect, other, {}, 6)
+        assert.deepEqual(after.out, before.out, 'mã, pha, kết quả giao tin như cũ')
+        assert.deepEqual([after.inputs, after.camp === 'tạm dừng', after.streak, after.quota], [before.inputs, before.camp === 'tạm dừng', 0, 0])
+        assert.ok(after.rows.length === 6 && after.rows.every(([status, log]) => status === 'thất bại' && log === `${V776.FB24.title} (FB24)`), JSON.stringify(after.rows))
+        const contrib = d => { const { log, campaignNote, ...rest } = d.contrib; return rest }
+        assert.deepEqual(after.decisions.map(contrib), before.decisions.map(contrib), 'quyết định của engine như cũ trừ câu')
+        assert.deepEqual(after.decisions.map(d => [d.result.statusId, d.result.statusCode, d.result.reportGroup, d.result.countsTowardLimit]),
+          Array(6).fill([21, 'campaign_detail_failed', 'failure', false]))
+        assert.deepEqual(before.decisions.map(d => [d.result.statusId, d.result.reportGroup, d.result.countsTowardLimit]), Array(6).fill([36, 'failure', false]))
+        assert.equal(after.lines.filter(l => l.includes(`${V776.FB24.title} (FB24)`)).length, 6, JSON.stringify(after.lines))
+
+        const dup = await notFoundRun('old', inspect, duplicate, {}, 9)
+        assert.deepEqual(dup.out, Array(9).fill([V776.FB61.code, 'before_send', false, 'not_delivered']), JSON.stringify(dup.out))
+        assert.ok(dup.rows.length === 9 && dup.rows.every(([status, log]) => status === 'thất bại' && log === `${V776.FB61.title} (FB61)`), JSON.stringify(dup.rows))
+        assert.deepEqual(dup.inputs, Array(9).fill('hoàn thành'))
+        assert.deepEqual([dup.streak, dup.quota], [0, 0], 'không cộng chuỗi, không tính lượt')
+        assert.notEqual(dup.camp, 'tạm dừng')
+        assert.equal(dup.lines.filter(l => l.includes(`${V776.FB61.title} (FB61)`)).length, 9, JSON.stringify(dup.lines))
+
+        // V777: FB61 thêm ok:false để app chụp ảnh (khách bấm "Xem" ở Lịch sử chạy): mã, trạng thái, lịch sử, chuỗi, lượt y như không có ok:false.
+        // Ảnh cho khách (dòng "📸" có nút Xem ở Lịch sử chạy) do workflow gọi onBlockScreenshot → recordBlockScreenshotEvent; trang giả không chụp
+        // được nên đếm số lần gọi.
+        const record = scheduler.recordBlockScreenshotEvent
+        let customerShots = 0
+        scheduler.recordBlockScreenshotEvent = async () => { customerShots++; return null }
+        let plain, withOk, plainShots, okShots
+        try {
+          plain = await notFoundRun('old', inspect, duplicate, {}, 3)
+          plainShots = customerShots
+          withOk = await notFoundRun('old', async r => ({ ...(await inspect(r)), engineShots: r.out.filter(o => o.signal?.screenshotId).length }),
+            duplicate.replace('return { error: duplicateMessage,', 'return { ok: false, evidenceSample: true, error: duplicateMessage,'), {}, 3)
+          okShots = customerShots - plainShots
+        } finally { scheduler.recordBlockScreenshotEvent = record }
+        const pick = x => ({ out: x.out, rows: x.rows, inputs: x.inputs, camp: x.camp, streak: x.streak, quota: x.quota,
+          lines: x.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), decisions: x.decisions.map(d => ({ result: { ...d.result, detailId: undefined, resultKey: undefined }, contrib: d.contrib })) })
+        assert.deepEqual(pick(withOk), pick(plain), 'FB61 kèm ok:false ra kết quả y như không có')
+        assert.deepEqual([plainShots, okShots], [0, 3], 'chỉ bản có ok:false mới có ảnh cho khách bấm Xem')
+        assert.equal(withOk.engineShots, 3, 'có ảnh lỗi engine kèm DOM')
+
+        // Tiêu đề khung xem ảnh (khách thấy khi bấm Xem): lượt hộp thư Page ok:false dùng câu đã duyệt của mã như dòng kết quả, không dùng câu thô.
+        // Câu của mã đọc từ DB qua đúng bộ đọc của app (mapAutoErrorPolicyFromDB); bản giả của bài kiểm trả null cho mọi mã.
+        const mappersOut = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aka-fb-mappers-')), 'mappers.cjs')
+        await build({ entryPoints: [path.join(ROOT, 'src/main/data/mappers.ts')], outfile: mappersOut, bundle: true, platform: 'node', format: 'cjs',
+          logLevel: 'error', packages: 'external',
+          plugins: [{ name: 'stub-user', setup(plugin) {
+            plugin.onResolve({ filter: /\/currentUser$/ }, () => ({ path: 'currentUser', namespace: 'stub' }))
+            plugin.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const getCurrentUser = () => null', loader: 'js' }))
+          } }] })
+        const { mapAutoErrorPolicyFromDB } = require(mappersOut)
+        const realGetErrorPolicy = facade.getErrorPolicy
+        facade.getErrorPolicy = async code => {
+          const row = await one('SELECT * FROM public.auto_error WHERE error_code = $1 AND is_active AND NOT is_delete', [code])
+          return row ? mapAutoErrorPolicyFromDB(row) : null
+        }
+        const titleOf = async code => {
+          const row = await one('SELECT customer_title, public_code FROM public.auto_error WHERE error_code = $1 AND is_active', [code])
+          return `${row.customer_title} (${row.public_code})`
+        }
+        const caption = (blockName, output, stepStatus = 'success') => scheduler.resolveBlockScreenshotRunResult(
+          { id: 1, actionId: 'facebook_page_to_message' }, { id: 1, name: 'Khách Thử' },
+          { blockName, output, stepStatus, captureReason: 'failure', captureTiming: 'after', captureOn: 'failure' })
+        const fb23 = await caption('fb_send_page_inbox_message', { ok: false, error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found' })
+        const fb24 = await caption('[engine] fb_send_page_inbox_message', { ok: false, error: 'Không tìm thấy đúng khách hàng trong inbox page', reason: 'wrong_conversation' })
+        const fb61 = await caption('fb_send_page_inbox_message', { ok: false, error: V776.FB61.title, reason: 'duplicate_name',
+          actionResult: { errorCode: V776.FB61.code } })
+        assert.deepEqual([fb23.errorCode, fb23.message], ['err_fb_page_inbox_customer_not_found', await titleOf('err_fb_page_inbox_customer_not_found')])
+        assert.deepEqual([fb24.errorCode, fb24.message], [V776.FB24.code, await titleOf(V776.FB24.code)])
+        assert.deepEqual([fb61.errorCode, fb61.message], [V776.FB61.code, `${V776.FB61.title} (FB61)`])
+        assert.ok(!/inbox page/.test(fb23.message + fb24.message + fb61.message), 'không còn câu thô của khối')
+        assert.ok(fb23.displayMessage.endsWith(`: ${fb23.message}`) && fb23.displayMessage.includes('"Khách Thử"'), fb23.displayMessage)
+        // Khối khác, lượt không rõ lý do: giữ câu thô như cũ.
+        const otherBlock = await caption('fb_send_message', { ok: false, error: 'Không gửi được', reason: 'not_found' })
+        const unknown = await caption('fb_send_page_inbox_message', { ok: false, error: 'Upload ảnh quá lâu', reason: 'upload_timeout' })
+        assert.deepEqual([otherBlock.message, otherBlock.errorCode, unknown.message, unknown.errorCode], ['Không gửi được', undefined, 'Upload ảnh quá lâu', undefined])
+        facade.getErrorPolicy = realGetErrorPolicy
+      } finally {
+        await db.query(`UPDATE public.auto_outcome_policies SET is_active = false WHERE source = 'v776';
+          UPDATE public.auto_error SET is_active = false WHERE error_code = '${V776.FB61.code}'`)
+        await db.query(`UPDATE public.auto_error SET customer_title = $2, noti_campaign = $3, noti_running_process = $4 WHERE error_code = $1`,
+          [V776.FB24.code, fb24Before.customer_title, fb24Before.noti_campaign, fb24Before.noti_running_process])
+      }
+    })
+
+    // V772: lượt lấy mẫu trả ok:false (cách duy nhất để Desktop 11.8.0 chụp hai lỗi này) không được đổi mã, pha, lịch sử, chuỗi lỗi hay tiến trình.
+    // V773: FB24 khung chat hiện người khác (không kẹt) cũng lấy mẫu, kết quả có thêm rowPick (số đo chọn dòng hội thoại).
+    await check('V772 + V773: FB23 và FB24 lấy mẫu ok:false ra kết quả y như không lấy mẫu, có ảnh và DOM, 6 lượt liền không dừng chiến dịch', async () => {
+      const miss = extra => `return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', customerName: vars.inputDataName,
+        customerPsid: vars.inputDataUid, searchRetry: { found: false, reads: 3, count: 0, noResultText: false, ms: 8400 } ${extra} }`
+      const stuck = extra => wrongInbox(`, headerCheck: { state: 'generic', elapsedMs: 30000, loading: true, reads: 17, recovered: false,
+        reopen: { result: 'failed', atMs: 7000, card: 'match', selected: 'changed', loadMs: 500, state: 'generic', loading: true, ms: 23000 } } ${extra}`)
+      const other = extra => wrongInbox(`, headerCheck: { state: 'different', elapsedMs: 7000, loading: false, reads: 2, recovered: false },
+        rowPick: { rows: 1, matches: 1, clicks: 2, waitMs: 3000, single: false, opened: 'same' } ${extra}`)
+      for (const [code, errorCode, needShot] of [[miss, 'err_fb_page_inbox_customer_not_found', false], [stuck, 'err_fb_page_inbox_wrong_conversation', true],
+        [other, 'err_fb_page_inbox_wrong_conversation', true]]) {
+        const inspect = async r => {
+          const streak = await one('SELECT coalesce(max(count_consecutive_bad_targets),0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id=$1', [r.entry.campaign.id])
+          assert.equal(streak.n, 0)
+          assert.deepEqual(r.out.map(o => [o.error_code, o.delivery_state]), Array(6).fill([errorCode, 'not_delivered']), JSON.stringify(r.out))
+          assert.deepEqual((await inputs(r.entry.campaign.id)).map(i => i.status), Array(6).fill('hoàn thành'))
+          assert.notEqual(r.camp.status, 'tạm dừng')
+          return { shape: shapeOf(r), lines: r.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), message: r.rows.map(d => d.data.errorMessage), shots: r.out.map(o => o.signal?.screenshotId).filter(Boolean) }
+        }
+        const plain = await notFoundRun('old', inspect, code(''), {}, 6)
+        const sample = await notFoundRun('old', inspect, code(', ok: false, evidenceSample: true'), {}, 6)
+        assert.deepEqual([sample.shape, sample.lines, sample.message], [plain.shape, plain.lines, plain.message])
+        if (!needShot) assert.deepEqual(plain.shots, [])
+        // Trần 5 ảnh mỗi giờ của cùng chiến dịch và mã lỗi vẫn giữ.
+        assert.equal(sample.shots.length, 5)
+        const dir = path.join(userData, 'local-data', 'engine-screenshots', new Date().toISOString().slice(0, 10))
+        for (const id of sample.shots) for (const suffix of ['.jpg', '.dom.html.gz']) assert.ok(fs.existsSync(path.join(dir, id + suffix)))
+      }
+    })
     await check('V768: FB23 lưu JPEG và DOM trước khi dọn, giữ kết quả khi thiếu bằng chứng', async () => {
       const cases = [
         ['loading', 'Facebook tải kết quả quá chậm', {}],
