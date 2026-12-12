@@ -1,6 +1,8 @@
 # Trạng thái đã xác nhận — cập nhật 12/12/2026
 
-[Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) đã kiểm thử và build cục bộ ngày 12/12/2026. Chưa áp dụng lên akachat và chưa phát hành Desktop. Khối 2885 trên akachat vẫn là V767. Hạn tìm 10 giây, ảnh trước khi xóa ô tìm và thông báo FB23 chi tiết thuộc V768.
+[V771 đo tìm kiếm Inbox Page](../ENGINE_V2_FACEBOOK_PAGE_INBOX_OBSERVE_V771.md) đã áp dụng trên akachat ngày 12/12/2026. [Biên nhận](../../migrations/snapshots/engine-facebook-v771/apply-receipt.json) ghi cửa sổ từ 2026-12-12 13:01:39.597 đến trước 2026-12-14 13:01:39.597 giờ Việt Nam. Khối 2885 giữ cách chọn V767, chỉ quan sát thêm giây 6, 8, 10 sau quyết định FB23. Không bật V768, không đổi ngưỡng dừng. Tự ngừng đo theo giờ máy khi hết cửa sổ, chưa gỡ mã quan sát. Chỉ Desktop có hàm chụp mới hỗ trợ lưu bằng chứng trước khi dọn. Đã build cục bộ, chưa phát hành Desktop.
+
+[Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) đã kiểm thử và build cục bộ ngày 12/12/2026. Chưa áp dụng lên akachat và chưa phát hành Desktop. Khối 2885 giữ cách chọn của V767, thêm quan sát V771 trong thời gian ghi trên. Hạn tìm 10 giây, ảnh trước khi xóa ô tìm và thông báo FB23 chi tiết thuộc V768.
 
 [Inbox Page V767](../ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md) **đã áp dụng trên akachat lúc 11:25:31 VN ngày 12/12/2026**. [Biên nhận](../../migrations/snapshots/engine-facebook-v767/apply-receipt.json) xác nhận phiên bản `20261212042530` có MD5 trùng tệp SQL. Không áp dụng lại. Khối 2885 chờ xác minh tối đa 15 giây sau khi xóa ô tìm kiếm. Bước 20 khớp mã khối mới. Đã đổi mẫu mặc định FB23 và FB24, giữ XPath V730 và trạng thái DB. Bản Desktop có nhãn chi tiết và lưu thêm ảnh cùng DOM cho FB24 chưa phát hành.
 

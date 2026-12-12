@@ -42,6 +42,10 @@ WITH window_start AS MATERIALIZED (
     count(*) FILTER (WHERE (first_read->>'nested')::int>0) AS nested_exact,
     count(*) FILTER (WHERE (first_read->>'fields')::int<>1) AS fields_not_one,
     count(*) FILTER (WHERE (first_read->>'roots')::int<>1) AS roots_not_one,
+    count(*) FILTER (WHERE (first_read->>'roots')::int=0) AS no_visible_root,
+    count(*) FILTER (WHERE (first_read->>'roots')::int>1 AND first_read->>'exact'='1') AS multiple_roots_one_exact,
+    count(*) FILTER (WHERE (first_read->>'exact')::int>1) AS multiple_exact,
+    max((first_read->>'roots')::int) AS max_visible_roots,
     count(*) FILTER (WHERE first_read->>'shadow'='unreadable') AS unreadable_first,
     count(*) FILTER (WHERE first_read->>'shadow'='loading') AS loading_first,
     count(*) FILTER (WHERE first_read->>'shadow'='empty') AS empty_first,
@@ -49,6 +53,9 @@ WITH window_start AS MATERIALIZED (
     count(*) FILTER (WHERE first_read->>'shadow'='different') AS different_first,
     count(*) FILTER (WHERE first_read->>'shadow'='match' AND first_read->>'selectedVisible'='false') AS selection_differs,
     count(*) FILTER (WHERE jsonb_array_length(obs->'late')=3) AS three_late_reads,
+    count(*) FILTER (WHERE EXISTS (
+      SELECT 1 FROM jsonb_array_elements(obs->'late') AS moment WHERE (moment->>'exact')::int>0
+    )) AS exact_later,
     count(*) FILTER (WHERE obs->'late' @> '[{"shadow":"match"}]'::jsonb) AS matched_later,
     count(*) FILTER (WHERE obs->>'captureAvailable'='true') AS has_capture_helper,
     count(*) FILTER (WHERE obs IS NOT NULL AND shot) AS evidence_ids

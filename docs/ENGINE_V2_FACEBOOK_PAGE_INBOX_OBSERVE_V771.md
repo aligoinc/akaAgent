@@ -2,6 +2,10 @@
 
 V771 quan sát các chiến dịch hiện có, không tạo lượt gửi thử. V771 xây trên [V767](ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md), chưa bật [V768](ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md). Chỉ sửa mã khối 2885 và checksum của bước 20. Không đổi workflow 327, XPath, RPC, chính sách, hạn mức, cách báo lỗi hoặc lịch sử.
 
+## Trạng thái trên akachat
+
+Đã bật theo [biên nhận](../migrations/snapshots/engine-facebook-v771/apply-receipt.json) từ **2026-12-12 13:01:39.597** đến trước **2026-12-14 13:01:39.597** giờ Việt Nam. Sổ `20261212060138`, MD5 khối 2885 và bước 20 `592562cdbf8959e620266f931d62bc26`. Trước khi áp dụng đã chạy thử cùng cơ chế ghi sổ trong giao dịch kết thúc ROLLBACK, xác nhận V767 và sổ không đổi. Sau khi áp dụng đã so lại toàn bộ mã và checksum, xác nhận các XPath, workflow, chính sách 140/356 và khối 2679 không đổi. Không phát hành Desktop trong lượt này.
+
 ## Cách đo
 
 - [Bộ sinh](../scripts/build-v771-sql.cjs) dựa trên V767 đã đối chiếu từng byte với khối production. [Migration](../migrations/migration_v771_facebook_page_inbox_observe_48h.sql) chèn mốc bắt đầu tính bằng mili giây theo đồng hồ DB. Kiểm tra MD5 mẫu khi chuẩn hóa duy nhất mốc đó. MD5 khối đã chèn mốc phải khớp bước 20.
@@ -20,6 +24,14 @@ Chạy [báo cáo chỉ đọc](../scripts/engine-v2-facebook/v771-observe-repor
 - `late` dành cho FB23. `matched_later` chỉ cho biết tên phù hợp xuất hiện muộn ít nhất một lần. Chưa chứng minh xác minh đúng người hay gửi thành công. `has_capture_helper` là khả năng của Desktop. `evidence_ids` chỉ đếm mã tệp đã ghi, không bảo đảm còn đủ hai tệp.
 - [Bản gỡ](../migrations/rollback_v771_facebook_page_inbox_observe_48h.sql) chỉ thực thi nếu khối và bước vẫn đúng phiên bản đã đo, trả nguyên V767 và xóa đúng dòng sổ của V771. Không tự bật V768 khi gỡ. Không áp dụng lại để gia hạn.
 
+## Kiểm tra việc ghi nhận trên production
+
+Đến 13:02:50 giờ Việt Nam ngày 12/12, 5 trong 9 lượt thành công kể từ mốc bắt đầu đã có số đo. Ba lượt có một vùng kết quả và một tên khớp. Một lượt có 2 vùng, 2 phần tử khớp. Một lượt có 36 vùng, 36 phần tử hiện, chỉ 1 tên khớp. Cả 5 đều có một ô tìm kiếm hiện và chưa có hàm chụp. Đây là số đo trước khi V767 bấm, không có ảnh hoặc DOM gốc trong biên nhận.
+
+Đến 13:03:41 đã có một lượt FB23 với đủ 4 lần đọc sau 4.040, 6.009, 8.006 và 10.007 ms. Tất cả đều hiện kết quả khác tên, không có phần tử khớp và Desktop chưa có hàm chụp. Không suy rộng nguyên nhân từ lượt này.
+
+Không được giả định chỉ có đúng một vùng `_7znk` khi tìm được khách. Điều kiện duy nhất của V768 phân loại cả hai trường hợp nhiều vùng trên thành `unreadable` ở lần đầu. Khi đọc báo cáo cần xem `multiple_roots_one_exact` và `multiple_exact` riêng vì `ambiguous_first` chỉ đếm trường hợp đã qua điều kiện duy nhất. Tương tự `exact_later` cho biết có phần tử khớp muộn, còn `matched_later` đòi đủ điều kiện V768 ở lần đọc đó. Chưa thể suy ra kết quả sau 10 giây cho các lượt V767 đã chọn được khách.
+
 ## Kiểm thử cục bộ
 
 Dùng Chrome và PostgreSQL riêng theo cấu hình bộ kiểm thử Facebook.
@@ -32,3 +44,5 @@ FB_DESKTOP_ONLY=V771 node scripts/engine-v2-facebook/desktop-fb-smoke.cjs
 ```
 
 [Kiểm thử SQL](../scripts/engine-v2-facebook/v771-sql-smoke.cjs) chạy cả chiều áp dụng và gỡ, chặn nguồn sai, thay đổi checksum và chạy lặp. [Chromium ngoại tuyến](../scripts/engine-v2-facebook/v771-observe-smoke.cjs) đối chiếu 27 tình huống với V767, gồm trùng tên, thẻ lồng, sai ô tìm, khớp muộn, thiếu hàm chụp và biên hạn. [Bộ lập lịch Desktop](../scripts/engine-v2-facebook/desktop-fb-smoke.cjs) kiểm tra hai chiến dịch mô phỏng, mỗi chiến dịch 6 FB23 liên tiếp, cùng kết quả và bộ đếm bằng 0.
+
+Ngày 12/12/2026, kiểm thử SQL, 27 ca Chromium, 149 nhóm Facebook Desktop và 346 phép kiểm tra hồi quy V767 đạt. Trang, JPEG và DOM trong bộ Desktop là mô phỏng. Hai cấu hình TypeScript đạt, build cục bộ 20,44 giây, có cảnh báo Vite về mô-đun nhập tĩnh và động. Không phát hành bộ cài.
