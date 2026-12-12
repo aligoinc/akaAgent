@@ -5,6 +5,8 @@
 const MEDIA_FAIL = process.env.SCENARIO_V687 ? Number(process.env.SCENARIO_MEDIA_FAIL ?? 0.15) : 0
 const MEDIA_REASONS = ['fetch failed', 'The operation was aborted due to timeout', 'terminated', 'HTTP 429', 'HTTP 503', 'HTTP 404']
 const UPLOAD_112 = Number(process.env.SCENARIO_UPLOAD_112 ?? 0)
+// Tỉ lệ chiến dịch có nội dung kết bạn bị Zalo lọc: mọi lời mời của chiến dịch đó ra 311 (ca 27/11 → 12/12/2026, V764).
+const FRIEND_311 = Number(process.env.SCENARIO_FRIEND_311 ?? 0)
 const crypto = require('node:crypto')
 const W = require('./world.cjs')
 
@@ -198,6 +200,9 @@ function makePort(opts) {
     }),
     sendFriendRequest: async (ctx, uid, message) => sendOp(ctx, 'friend', 'zalo_add_friend', String(uid), () => {
       if (String(message ?? '').length > 150) note('friend_message_too_long', { inputDataId: ctx.target.id, length: String(message).length })
+      if (!opts.forceOk && FRIEND_311 > 0 && W.unitRandom(seed, 'friend311', campaignId) < FRIEND_311) {
+        throw W.renderError(E, { code: '311', message: 'Yêu cầu kết bạn không thành công' }, rt, 'send')
+      }
       return { ok: 1 }
     }),
     friendStatus: async (ctx, uid) => {
