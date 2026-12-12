@@ -11,9 +11,10 @@
  */
 import type {
   BatchClaimResponse, BatchReportSuccess, ClaimContext, ClaimResponse, EngineClock, EngineDataPort, EngineEvents, GateDecision, GateSetting,
-  LocalJournal, OutcomeDecision, ProgressLevel, RawOutcome, ReportOutcome, ReportResponse, ReportSuccess, RuntimeTarget, TargetRow, TraceEvent
+  HeartbeatResponse, LocalJournal, OutcomeDecision, ProgressLevel, RawOutcome, ReportOutcome, ReportResponse, ReportSuccess, RuntimeTarget,
+  StepResume, TargetRow, TraceEvent
 } from './contracts.js'
-import { CancelledError, errorMessage, stepFailure, withDeadline } from './boundary.js'
+import { CancelledError, errorMessage, stepFailure, STEP_RESUME_LATE_MS, withDeadline } from './boundary.js'
 import { callUntilAvailable, DEFAULT_RETRY, OutcomeReporter, type OutageHandler, type RetryPolicy } from './reporter.js'
 import { paceDelayMs, type PaceSettings } from './pacing.js'
 import {
@@ -26,6 +27,8 @@ import { SEND_EXCLUSION_RUNNER_VERSION } from './zalo/sendExclusionRules.js'
 
 /** Hạn giờ cho host viết lại câu dừng chiến dịch (Facebook: một lần gọi AI đọc ảnh, như bộ cũ không có hạn riêng). */
 const REVISE_NOTE_TIMEOUT_MS = 60_000
+/** Chờ gửi nốt phần còn thiếu (StepResume): nhịp kiểm yêu cầu dừng. */
+const RESUME_CHECK_MS = 1_000
 
 export interface StepContext {
   /** Lượt chạy data (auto_engine_target_runs.id): khoá idempotency cho lệnh gửi của adapter. */
@@ -366,6 +369,22 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
   const heartbeatStop = new AbortController()
   let heartbeat: Promise<void> | null = null
 
+  /** Điều khiển từ ngoài (tạm dừng trên Web, xoá, đăng xuất): dừng sau data đang xử lý, giống Desktop hiện nay khi tạm dừng từ Web. */
+  const applyControl = (hb: HeartbeatResponse): void => {
+    const c = hb.control
+    if (c?.campaignDeleted || c?.campaignStatus === 'tạm dừng') {
+      stopAfterTarget ??= 'campaign_paused'
+      if (!c?.campaignDeleted) controlStop ??= { kind: 'campaign_paused' }
+    }
+    if (c?.accountDeleted || c?.accountStatus === 'tạm dừng' || c?.loginStatus === 'chưa đăng nhập' || c?.loginStatus === 'checkpoint') {
+      stopAfterTarget ??= 'stop_account'
+      if (!c?.accountDeleted) {
+        controlStop ??= { kind: 'account', reason: c?.loginStatus === 'chưa đăng nhập' || c?.loginStatus === 'checkpoint' ? 'logged_out' : 'paused',
+          status: c?.accountStatus ?? null }
+      }
+    }
+  }
+
   const startHeartbeat = (): void => {
     if (heartbeat) return
     heartbeat = (async () => {
@@ -382,19 +401,7 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
             unit.abort(new CancelledError('ownership_lost'))
             return
           }
-          const c = hb.control
-          // Dừng sau data đang xử lý, giống Desktop hiện nay khi tạm dừng từ Web.
-          if (c?.campaignDeleted || c?.campaignStatus === 'tạm dừng') {
-            stopAfterTarget ??= 'campaign_paused'
-            if (!c?.campaignDeleted) controlStop ??= { kind: 'campaign_paused' }
-          }
-          if (c?.accountDeleted || c?.accountStatus === 'tạm dừng' || c?.loginStatus === 'chưa đăng nhập' || c?.loginStatus === 'checkpoint') {
-            stopAfterTarget ??= 'stop_account'
-            if (!c?.accountDeleted) {
-              controlStop ??= { kind: 'account', reason: c?.loginStatus === 'chưa đăng nhập' || c?.loginStatus === 'checkpoint' ? 'logged_out' : 'paused',
-                status: c?.accountStatus ?? null }
-            }
-          }
+          applyControl(hb)
         } catch (err) {
           // DB tạm lỗi: lease còn tới hạn; lần sau thử lại. Hết hạn thì mark/report sẽ báo mất quyền.
           if (!heartbeatStop.signal.aborted) deps.events.trace({ type: 'heartbeat_failed', error: errorMessage(err) })
@@ -492,6 +499,59 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
       return isRawOutcome(raw) ? raw : stepFailure(new Error(`Bước ${step.key} trả kết quả không hợp lệ`), step.delivery)
     } catch (err) {
       return stepFailure(err, step.delivery)
+    }
+  }
+
+  /** Lượt đang dừng hoặc sẽ dừng sau data này: như điều kiện nhận data kế tiếp. */
+  const halting = (): boolean => unit.signal.aborted || ownershipLost || stopAfterTarget !== null || (cfg.shouldStopAfterTarget?.() ?? false)
+
+  /**
+   * Chờ rồi gửi nốt phần còn thiếu của bước (StepResume), giữ lease bằng nhịp tim như mọi lúc. Dừng (tạm dừng, thoát app, mất quyền), máy vừa ngủ
+   * dậy hay DB không xác nhận còn quyền: không gửi, trả kết quả ban đầu. run chỉ được gọi một lần.
+   */
+  const resumeStep = async (claim: Claimed, step: EngineStep, raw: RawOutcome, resume: StepResume): Promise<RawOutcome> => {
+    const note = (result: string): Record<string, unknown> => ({ kind: resume.kind, waitMs: resume.waitMs, result })
+    const annotate = (outcome: RawOutcome, result: string): RawOutcome => ({ ...outcome, data: { ...(outcome.data ?? {}), resume: note(result) } })
+    const skip = (reason: string): RawOutcome => {
+      deps.events.trace({ type: 'step_resume_skipped', targetRunId: claim.targetRunId, step: step.key, kind: resume.kind, reason })
+      return annotate(raw, `skipped_${reason}`)
+    }
+    let sending = false
+    try {
+      if (halting()) return skip('stopping')
+      deps.events.progress({ campaignId: cfg.campaignId, inputDataId: claim.target.id, text: resume.notice, code: null, level: 'info' })
+      deps.events.trace({ type: 'step_resume_wait', targetRunId: claim.targetRunId, step: step.key, kind: resume.kind, waitMs: resume.waitMs })
+      const startedAt = deps.clock.now()
+      const late = (): boolean => deps.clock.now() - startedAt > resume.waitMs + STEP_RESUME_LATE_MS
+      for (let left = resume.waitMs; left > 0; left -= RESUME_CHECK_MS) {
+        if (!(await deps.clock.sleep(Math.min(left, RESUME_CHECK_MS), unit.signal)) || halting()) return skip('stopping')
+        if (late()) return skip('late')
+      }
+      // Hỏi lại DB ngay trước khi gửi: lease còn của lượt này, khách chưa tạm dừng (nhịp tim 60 giây có thể chưa thấy), lượt data còn mở.
+      const hb = await callUntilAvailable('heartbeat', opts => deps.data.heartbeat(cfg.accountId, claim.leaseToken, opts), deps.clock, retry, unit.signal, outage)
+      if (!hb.ok) return skip('ownership_lost')
+      applyControl(hb)
+      if (halting()) return skip('stopping')
+      const mark = await callUntilAvailable('mark_sending', opts => deps.data.markSending(claim.targetRunId, claim.leaseToken, step.actionCode, step.key, opts),
+        deps.clock, retry, unit.signal, outage)
+      if (!mark.ok) return skip(mark.reason)
+      if (halting()) return skip('stopping')
+      if (late()) return skip('late')
+      sending = true
+      const resumed = await withDeadline(`step:${step.key}:resume`, cfg.stepTimeoutMs, unit.signal, s => resume.run(s))
+      if (!isRawOutcome(resumed)) throw new Error(`Bước ${step.key} trả kết quả không hợp lệ`)
+      deps.events.trace({ type: 'step_resume_done', targetRunId: claim.targetRunId, step: step.key, kind: resume.kind, ok: resumed.ok })
+      return annotate(resumed, resumed.ok ? 'sent' : 'failed')
+    } catch (err) {
+      if (!sending) return skip(unit.signal.aborted ? 'stopping' : 'check_failed')
+      // Đang gửi phần còn thiếu thì hết hạn / bị ngắt: không rõ phần đó đã tới. Phần đầu đã tới nên vẫn là giao một phần, không gửi lại.
+      const failure = stepFailure(err, true)
+      deps.events.trace({ type: 'step_resume_done', targetRunId: claim.targetRunId, step: step.key, kind: resume.kind, ok: false, error: errorMessage(err) })
+      return annotate(failure.ok ? raw : { ...failure, evidence: { ...(raw.evidence ?? {}), deliveryState: 'unknown' }, ...(raw.data ? { data: raw.data } : {}) }, 'failed')
+    } finally {
+      try { resume.dispose?.() } catch (err) {
+        deps.events.trace({ type: 'step_resume_dispose_failed', targetRunId: claim.targetRunId, error: errorMessage(err) })
+      }
     }
   }
 
@@ -623,6 +683,7 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
         }
       }
       raw ??= await runStep(step, ctx)
+      if (!raw.ok && raw.resume && step.delivery) raw = await resumeStep(claim, step, raw, raw.resume)
       if (raw.ok && raw.state) Object.assign(state, raw.state)
       // Bước không tạo kết quả (bỏ qua im lặng như helper Desktop): không báo DB, không tính là đã thành công.
       if (raw.ok && raw.noOutcome && !step.gate) continue

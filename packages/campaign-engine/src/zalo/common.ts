@@ -239,8 +239,8 @@ function causeMessage(error: unknown): string {
  * - câu lỗi khác: Zalo trả lời không kèm mã (answered) thì after_send; không phải câu trả lời của Zalo (hết giờ
  *   chờ, chưa có phiên…) thì thao tác đọc là chưa gửi, còn gửi thì không rõ (không biết lỗi xảy ra trước hay sau
  *   khi yêu cầu đi, như cổng Desktop trước đây; chỉ lỗi chắc chắn trước khi gửi mới được trả về hàng đợi).
- * `knownNotSent`: nơi gọi biết chắc chưa có yêu cầu gửi nào đi (lớp bọc media thấy lỗi mạng ở bước tải tệp lên trước mọi yêu cầu
- * gửi), nên lỗi đường truyền của thao tác gửi cũng là chưa gửi. Lỗi khác (mã Zalo, HTTP) không đổi.
+ * `knownNotSent`: nơi gọi biết chắc chưa có yêu cầu gửi nào đi (lớp bọc media thấy lỗi mạng hoặc HTTP 5xx ở bước tải tệp lên trước mọi
+ * yêu cầu gửi), nên lỗi đường truyền và HTTP 5xx của thao tác gửi cũng là chưa gửi. Lỗi khác (mã Zalo, HTTP 4xx) không đổi.
  * Pha before_send/in_flight để DB xếp lỗi hạ tầng (NET01, UNK01) thay vì lỗi nghiệp vụ Zalo.
  */
 export function classifyZaloError(error: unknown, operation: ZaloOperation, answered: boolean, knownNotSent = false):
@@ -260,7 +260,7 @@ export function classifyZaloError(error: unknown, operation: ZaloOperation, answ
     ?? (error as { response?: { status?: unknown } } | null)?.response?.status)
   if (Number.isInteger(status) && status >= 400 && status <= 599) {
     const signal: Signal = { kind: 'http_status', code: String(status), message }
-    if (read || status === 429) return { signal, ...notSent }
+    if (read || status === 429 || (status >= 500 && knownNotSent)) return { signal, ...notSent }
     return { signal, ...(status >= 500 ? unknown : rejected) }
   }
 

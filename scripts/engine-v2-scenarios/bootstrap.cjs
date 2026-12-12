@@ -244,6 +244,18 @@ async function bootstrap(db, notes) {
     }
     notes.push('V762 (nghỉ khi đủ ngưỡng, câu nghỉ FB59): đã vá report_v1 và wait_note')
   }
+  // V769 (HTTP 5xx lúc tải tệp lên, chưa có yêu cầu gửi → thử lại như NET01): SCENARIO_V769=1 vá đúng đoạn của migration vào thân report_v1 đang có.
+  // port.cjs tiêm bằng SCENARIO_UPLOAD_5XX.
+  if (process.env.SCENARIO_V769 === '1') {
+    const V769 = require('../build-v769-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V769.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V769.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V769: không thấy đúng một đoạn "${label}" trong report_v1`)
+      report = report.replace(from, () => to)
+    }
+    await db.query(report)
+    notes.push('V769 (HTTP 5xx lúc tải tệp lên → thử lại như NET01): đã apply')
+  }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.
   if (process.env.SCENARIO_V722 === '1') {
