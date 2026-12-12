@@ -1,0 +1,69 @@
+{
+  "migration": "migration_v771_facebook_page_inbox_observe_48h",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "source_commit": "4bbb33a5ba24528e553f6f712eefbf8485e8c320",
+  "method": "Supabase execute_sql, scripts/make-migration-ledger-apply.cjs, cập nhật dữ liệu và ghi sổ cùng giao dịch",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "applied_at_vn": "2026-12-12 13:01:39.615",
+  "verified_at_vn": "2026-12-12 13:01:46.094",
+  "window": {
+    "start_ms": 1797055299597,
+    "start_vn": "2026-12-12 13:01:39.597",
+    "end_exclusive_vn": "2026-12-14 13:01:39.597",
+    "hours": 48
+  },
+  "ledger_version": "20261212060138",
+  "ledger_rows": 1,
+  "file_md5": "bb35212ee7593cf5fc19f872eeed56bc",
+  "rollback_file_md5": "a1f87eae5931d9c63ebbb67b0582fc98",
+  "preflight": {
+    "checked_at_vn": "2026-12-12 13:00:52.717",
+    "ledger_rows": 0,
+    "trial_before_rollback_vn": "2026-12-12 13:01:11.536",
+    "rollback_verified_at_vn": "2026-12-12 13:01:12.082",
+    "rollback_matches_preflight": true
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "bf38ca1e679545d7d8c54108634a4c99",
+    "after_md5": "592562cdbf8959e620266f931d62bc26",
+    "template_md5": "e5a8e56db45d63bfc31af7a6ebf00232",
+    "live_code_equals_generated_code": true
+  },
+  "step": {
+    "id": 20,
+    "before": "bf38ca1e679545d7d8c54108634a4c99",
+    "after": "592562cdbf8959e620266f931d62bc26"
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897",
+    "element_1553_1557_md5": "0799badd4feab17977ab17740662c479",
+    "policies_140_356_md5": "5d76b0640be6cc4114686e408ba06a15",
+    "v768_ledger_rows": 0
+  },
+  "first_fb23_check": {
+    "checked_at_vn": "2026-12-12 13:03:41.980639",
+    "elapsed_ms": [
+      4040,
+      6009,
+      8006,
+      10007
+    ],
+    "exact_matches": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "observed_states": [
+      "different",
+      "different",
+      "different",
+      "different"
+    ],
+    "capture_available": false
+  }
+}

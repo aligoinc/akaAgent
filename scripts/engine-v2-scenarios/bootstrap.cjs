@@ -244,6 +244,18 @@ async function bootstrap(db, notes) {
     }
     notes.push('V762 (nghỉ khi đủ ngưỡng, câu nghỉ FB59): đã vá report_v1 và wait_note')
   }
+  // V769 (HTTP 5xx lúc tải tệp lên, chưa có yêu cầu gửi → thử lại như NET01): SCENARIO_V769=1 vá đúng đoạn của migration vào thân report_v1 đang có.
+  // port.cjs tiêm bằng SCENARIO_UPLOAD_5XX.
+  if (process.env.SCENARIO_V769 === '1') {
+    const V769 = require('../build-v769-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V769.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V769.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V769: không thấy đúng một đoạn "${label}" trong report_v1`)
+      report = report.replace(from, () => to)
+    }
+    await db.query(report)
+    notes.push('V769 (HTTP 5xx lúc tải tệp lên → thử lại như NET01): đã apply')
+  }
   // V770 (Zalo giới hạn đọc hồ sơ lúc kiểm loại trừ gửi → nghỉ rồi tự chạy tiếp, không giữ người nhận): SCENARIO_V770=1 (kèm SCENARIO_V759=1 và
   // SCENARIO_V762=1) nạp mã + chính sách và thân phân loại. port.cjs tiêm chuỗi 221 (SCENARIO_PROFILE_221, mặc định 0).
   if (process.env.SCENARIO_V770 === '1') {

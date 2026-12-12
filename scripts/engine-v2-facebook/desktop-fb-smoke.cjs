@@ -3185,7 +3185,7 @@ return { ok: true, customerName, customerPsid, imageCount: 0 }` })
     }))
     // V709 (câu 26488): block 2885 không tìm thấy khách thì ghi searchCheck; lượt lấy mẫu trả thêm ok:false để app chụp ảnh + DOM. Block giả cùng hình dạng
     // đầu ra với block production (trước / sau V709); bước gửi có cấu hình ảnh kiểu cũ lúc lỗi như node send_message của workflow 327.
-    const notFoundRun = async (shape, fn, blockCode, scenario = {}) => {
+    const notFoundRun = async (shape, fn, blockCode, scenario = {}, targets = 1) => {
       const t = globalThis.__fbTest
       t.user.entitlements.facebookFanpage = true
       const extra = shape === 'old' ? '' : `, searchCheck: { waitMs: 4000, genericName: false, now: { count: 0, visible: 0, exact: 0, looseMatch: 0, contains: 0, progressbars: 0 } }`
@@ -3196,7 +3196,7 @@ return { ${shape === 'sample' ? 'ok: false, evidenceSample: true, ' : ''}error: 
         edges: [], nodes: [{ id: 'send_message', blockId: INBOX_BLOCK_ID, blockName: 'fb_send_page_inbox_message',
           config: { screenshotCaptureOn: 'failure', screenshotCaptureTiming: 'after' } }] })
       try {
-        const entry = await makeCampaign({ actionId: 'facebook_page_to_message', ...inboxExtra, targets: 1 })
+        const entry = await makeCampaign({ actionId: 'facebook_page_to_message', ...inboxExtra, targets })
         await run(entry, scenario)
         const out = await outcomes(entry.campaign.id)
         const rows = await details(entry.campaign.id)
@@ -3222,8 +3222,67 @@ return { ${shape === 'sample' ? 'ok: false, evidenceSample: true, ' : ''}error: 
       assert.deepEqual(sample.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), old.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), 'tiến trình (trừ dòng 📸) như cũ')
     })
 
+    await check('V771: 5 FB23 liên tiếp vẫn tới lượt thứ 6, không đổi chuỗi, mã và thông báo V767', async () => {
+      const code = `await helpers.captureInboxSearchMiss()
+        return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found',
+          customerName: vars.inputDataName, customerPsid: vars.inputDataUid,
+          searchObservation: { version: 771, first: { shadow: 'unreadable', fields: 1, roots: 0 }, late: [] } }`
+      const inspect = async r => {
+        const streak = await one('SELECT coalesce(max(count_consecutive_bad_targets),0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id=$1', [r.entry.campaign.id])
+        assert.equal(streak.n, 0)
+        assert.equal(r.out.length, 6)
+        assert.ok(r.out.every(o => o.error_code === 'err_fb_page_inbox_customer_not_found' && o.delivery_state === 'not_delivered'))
+        assert.deepEqual((await inputs(r.entry.campaign.id)).map(i => i.status), Array(6).fill('hoàn thành'))
+        assert.notEqual(r.camp.status, 'tạm dừng')
+        return shapeOf(r)
+      }
+      const before = await notFoundRun('old', inspect, undefined, {}, 6)
+      const start = globalThis.__fbTest.runSteps.length
+      const after = await notFoundRun('old', async r => {
+        const steps = globalThis.__fbTest.runSteps.slice(start).filter(s => s.nodeId === 'send_message')
+        assert.equal(steps.length, 6)
+        assert.ok(steps.every(s => s.output.searchObservation?.version === 771))
+        assert.ok(r.rows.every(d => !d.data.searchObservation && !d.data.searchCheck))
+        assert.ok(r.out.some(o => o.signal?.screenshotId))
+        return inspect(r)
+      }, code, {}, 6)
+      assert.deepEqual(after, before)
+    })
+
     const wrongInbox = (header = '') => `return { error: 'Không tìm thấy đúng khách hàng trong inbox page',
       reason: 'wrong_conversation', customerName: vars.inputDataName, customerPsid: vars.inputDataUid, openedName: 'Messenger User' ${header} }`
+    await check('V768: FB23 lưu JPEG và DOM trước khi dọn, giữ kết quả khi thiếu bằng chứng', async () => {
+      const cases = [
+        ['loading', 'Facebook tải kết quả quá chậm', {}],
+        ['different', 'Không có kết quả khớp tên khách', { captureError: 'no jpeg' }],
+        ['empty', 'Không tìm thấy khách trong hộp thư Page', { domError: 'no dom' }],
+        ['generic', 'Tên hiển thị quá chung để xác minh khách', {}],
+        ['unreadable', 'Chưa đọc được kết quả tìm kiếm', { captureError: 'no jpeg', domError: 'no dom' }],
+        ['ambiguous', 'Có nhiều khách trùng tên trong hộp thư Page', {}]
+      ]
+      for (const [state, message, scenario] of cases) {
+        const code = `await helpers.captureInboxSearchMiss()
+          return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found',
+            customerName: vars.inputDataName, customerPsid: vars.inputDataUid,
+            searchCheck: { state: '${state}', count: 0, visible: 0, exact: 0, reads: 7, elapsedMs: 10000, foundAtMs: null } }`
+        await notFoundRun('old', async r => {
+          assert.deepEqual(r.out.map(o => [o.error_code, o.delivery_state]), [['err_fb_page_inbox_customer_not_found', 'not_delivered']])
+          assert.deepEqual([r.rows.map(d => d.status), r.input.status], [['không tồn tại'], 'hoàn thành'])
+          assert.equal(r.rows[0].data.errorMessage, message)
+          assert.equal(r.rows[0].data.searchCheck.state, state)
+          assert.equal(r.lines.filter(line => line.includes(message + ' (FB23)')).length, 1, JSON.stringify(r.lines))
+          const id = r.out[0].signal.screenshotId
+          assert.equal(!!id, !(scenario.domError && scenario.captureError))
+          if (!id) return
+          const dir = path.join(userData, 'local-data', 'engine-screenshots', new Date().toISOString().slice(0, 10))
+          const meta = JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8'))
+          assert.equal(meta.code, r.out[0].error_code)
+          assert.equal(meta.inputDataId, Number(r.input.id))
+          assert.equal(fs.existsSync(path.join(dir, id + '.jpg')), !scenario.captureError)
+          if (!scenario.domError) assert.equal(require('node:zlib').gunzipSync(fs.readFileSync(path.join(dir, id + '.dom.html.gz'))).toString(), FAKE_PAGE_DOM)
+        }, code, scenario)
+      }
+    })
     await check('V767: FB24 có JPEG và DOM cùng mã, giữ nguyên kết quả với block cũ và mới, FB23 không chụp', async () => {
       for (const extra of ['', ", headerCheck: { state: 'generic', elapsedMs: 15000, loading: false, reads: 10, recovered: false }"]) {
         await notFoundRun('old', async r => {

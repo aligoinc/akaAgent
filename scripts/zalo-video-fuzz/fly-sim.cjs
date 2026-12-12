@@ -36,23 +36,23 @@ let rngState = (SEED * 2654435761 + 97) >>> 0 || 1
 const rnd = () => { rngState ^= rngState << 13; rngState >>>= 0; rngState ^= rngState >>> 17; rngState ^= rngState << 5; rngState >>>= 0; return rngState / 4294967296 }
 const pick = (table) => { let x = rnd(); for (const [name, p] of table) { if ((x -= p) < 0) return name } return 'ok' }
 const FAULT_TABLES = {
-  none: { cdn: [], chunk: [], fileDone: [], send: [], core: [], recovery: 0 },
+  none: { cdn: [], chunk: [], fileDone: [], send: [], core: [], recovery: 0, text127: 0 },
   // Cố ý cao hơn thực tế để đi qua mọi nhánh, gồm các lỗi chỉ Fly có: kho tệp lỗi, Chat Core mất kết quả / runtime chưa sẵn sàng,
   // sổ khôi phục lệnh đầy (hết hạn hàng rào thành lỗi hết giờ của runtime).
   stress: {
     cdn: [['reset', 0.03], ['http500', 0.02]],
-    chunk: [['reset_before', 0.03], ['lost_after', 0.02]],
+    chunk: [['reset_before', 0.03], ['lost_after', 0.02], ['http_5xx', 0.04]],
     fileDone: [['early', 0.15], ['never', 0.05], ['listener_close', 0.06], ['late', 0.03]],
     send: [['reset_before', 0.03], ['lost_after', 0.03], ['zalo_error', 0.03], ['hang_delivered', 0.02], ['hang_not', 0.02]],
     core: [['unavailable', 0.02], ['lost', 0.02]],
-    recovery: 0.2
+    recovery: 0.2, text127: 0.2
   },
   // Chỉ các lỗi đã thấy trên production ở bước video.
   video: {
     cdn: [],
-    chunk: [['reset_before', 0.05], ['lost_after', 0.03]],
+    chunk: [['reset_before', 0.05], ['lost_after', 0.03], ['http_5xx', 0.05]],
     fileDone: [['early', 0.15], ['never', 0.05], ['listener_close', 0.08], ['late', 0.04]],
-    send: [], core: [], recovery: 0
+    send: [], core: [], recovery: 0, text127: 0.3
   }
 }
 // Kiểu tin như send-sim, tệp là URL trên kho (Zalo Server chỉ gửi được tệp có cloud URL). Có thêm vài dạng chỉ Fly gặp: URL không đuôi
@@ -79,8 +79,8 @@ const CONFIGS = {
   object_name_text: { files: [{ url: 'pic3.jpg', name: 'Ảnh sản phẩm.JPG' }], text: true },
   object_video_name_text: { files: [{ url: 'clip3.mp4', name: 'Video giới thiệu' }], text: true }
 }
-const SWITCH_CHOICES = ['', '', '{"retryInPlace":false}', '{"earlyFileDone":false}', '{"listenerCloseCut":false}',
-  '{"retryInPlace":false,"earlyFileDone":false,"listenerCloseCut":false}', '{"retryInPlace":true}', 'không phải JSON']
+const SWITCH_CHOICES = ['', '', '{"retryInPlace":false}', '{"earlyFileDone":false}', '{"listenerCloseCut":false}', '{"resendText":false}',
+  '{"retryInPlace":false,"earlyFileDone":false,"listenerCloseCut":false,"resendText":false}', '{"retryInPlace":true}', 'không phải JSON']
 // --pool: danh sách tệp của một chiến dịch Zalo Server thật (mẫu chỉ đọc production), đôi khi cố ý làm lệch: bỏ đuôi URL, viết hoa đuôi,
 // thêm ?query / #, đổi tên hiển thị khác đuôi, chen một video. Mỗi mục: { url: tên trên kho, mime, name }.
 function poolConfig() {
@@ -110,7 +110,7 @@ const SWITCHES = SWITCHES_ARG === 'random' ? SWITCH_CHOICES[Math.floor(rnd() * S
 if (!CONFIGS[CONFIG]) throw new Error('config?')
 const FT = FAULT_TABLES[FAULTS]
 if (!FT) throw new Error('faults?')
-const SW = (() => { const on = { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true }
+const SW = (() => { const on = { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true, resendText: true }
   try { const v = JSON.parse(SWITCHES); if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of Object.keys(on)) if (v[k] === false) on[k] = false } catch {}
   return on })()
 
@@ -204,6 +204,9 @@ async function main() {
     { status: 200, headers: { 'content-type': 'application/json' } })
   const replyError = (code, message) => new Response(JSON.stringify({ error_code: 0, data: M.encodeAES(secretKey, JSON.stringify({ error_code: code, error_message: message })) }),
     { status: 200, headers: { 'content-type': 'application/json' } })
+  // Máy chủ tệp (hoặc proxy của khách) trả HTTP 5xx cho yêu cầu tải lên: chưa có gì tới khách.
+  const http5xx = () => new Response('<html>error</html>', { status: [500, 502, 503, 504][Math.floor(rnd() * 4)] })
+  const textRequests = new Map(), refused127 = new Map() // uid -> số yêu cầu gửi chữ / số lần 127
   // Như listen.js của zca-js: gọi hàm chờ nếu có, xoá khoá, rồi phát upload_attachment (runtime nghe để giữ file_done sớm, V2).
   const emitFileDone = (fileId) => {
     if (!listenerOpen) { stats.lostWhileClosed++; return }
@@ -239,6 +242,7 @@ async function main() {
     if (/\/photo_original\/upload$/.test(url.pathname)) {
       const params = JSON.parse(M.decodeAES(secretKey, q.get('params')))
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('photo_chunk_' + fault)
+      if (fault === 'http_5xx') return http5xx()
       if (fault === 'reset_before') throw ECONN()
       const photoId = String(++nextPhotoId)
       photos.set(photoId, { toid: params.toid, fileName: params.fileName, ident: tagOf(init.body) })
@@ -249,6 +253,7 @@ async function main() {
     if (/\/asyncfile\/upload$/.test(url.pathname)) {
       const params = JSON.parse(M.decodeAES(secretKey, q.get('params')))
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('chunk_' + fault)
+      if (fault === 'http_5xx') return http5xx()
       if (fault === 'reset_before') throw ECONN()
       const key = `${params.toid}:${params.clientId}:${params.fileName}`
       const up = uploads.get(key) ?? { received: new Set(), total: params.totalChunk, toid: params.toid, fileName: params.fileName, ident: null }
@@ -272,6 +277,7 @@ async function main() {
     }
     if (/\/message\/upthumb$/.test(url.pathname)) {
       const fault = pick(FT.chunk); if (fault !== 'ok') countFault('upthumb_' + fault)
+      if (fault === 'http_5xx') return http5xx()
       if (fault === 'reset_before' || fault === 'lost_after') throw ECONN()
       return reply({ url: `https://thumb.zalo.me/${++nextPhotoId}` })
     }
@@ -294,6 +300,12 @@ async function main() {
       const params = JSON.parse(M.decodeAES(secretKey, body.get('params') ?? q.get('params')))
       const isPhoto = /photo_original/.test(url.pathname)
       const isFile = /asyncfile/.test(url.pathname) || isPhoto
+      // Zalo từ chối tin chữ gửi quá nhanh tới người lạ (127, đã trả lời nên chữ chắc chắn chưa tới): lõi chờ rồi gửi lại riêng phần chữ một lần.
+      if (!isFile) {
+        const attempts = (textRequests.get(params.toid) ?? 0) + 1
+        textRequests.set(params.toid, attempts)
+        if (rnd() < FT.text127) { countFault('text_127'); refused127.set(params.toid, attempts); return replyError(127, 'Không thể gửi tin nhắn') }
+      }
       const fault = pick(FT.send); if (fault !== 'ok') countFault((isFile ? 'file_' : 'text_') + fault)
       if (fault === 'reset_before') throw ECONN()
       if (fault === 'zalo_error') return replyError(122, 'Không thể nhận tin nhắn từ bạn.')
@@ -424,7 +436,7 @@ async function main() {
   }
 
   // ---------- DB thử như production ----------
-  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V732 = process.env.SCENARIO_V732 ?? '1'
+  process.env.SCENARIO_V687 = '1'; process.env.SCENARIO_V698 = '1'; process.env.SCENARIO_V732 = process.env.SCENARIO_V732 ?? '1'; process.env.SCENARIO_V769 = process.env.SCENARIO_V769 ?? '1'
   process.env.CHAT_REPO = CHAT
   const { startCluster } = require(path.join(APP, 'scripts/fixtures/campaign-outcome-engine/pg-fixture.cjs'))
   const { bootstrap } = require(path.join(APP, 'scripts/engine-v2-scenarios/bootstrap.cjs'))
@@ -565,6 +577,7 @@ async function main() {
     const result = { seed: SEED, config: CONFIG, source: CONFIGS[CONFIG].source ?? null, files: CONFIGS[CONFIG].files, faults: FAULTS, switches: SWITCHES, targets: TARGETS, rounds, pauses,
       seconds: Math.round((Date.now() - started) / 1000), campaign: finalCampaign, duplicates: dups.length, lostUnknownNothingDelivered: lostOan.length,
       summary: sum, retriesInPlace: lines.filter(l => l.startsWith('⚠️ Zalo chưa nhận xong')).length,
+      textResends: [...textRequests.values()].filter(n => n === 2).length,
       earlyFileDone: { emittedEarly: stats.earlyEmitted, used: mediaRecords.reduce((n, m) => n + (Number(m?.earlyFileDone) || 0), 0) },
       mediaRecords: { total: mediaRecords.length, attemptsOver2: mediaRecords.filter(m => Number(m?.attempts) > 2).length,
         attempts2: mediaRecords.filter(m => m?.attempts === 2).length, listenerClosed: mediaRecords.filter(m => m?.listenerClosed === true).length,
@@ -574,7 +587,7 @@ async function main() {
       mediaCommandsMaxPerTarget: Math.max(0, ...Object.values(perTargetMedia)), runtimeRuns,
       lostWhileListenerClosed: stats.lostWhileClosed, injected: stats.fault, fileDoneModes: stats.fileDoneMode, missingRuntimeMethods: [...missing],
       dupRows: dups.map(r => ({ phone: r.phone, textN: r.textN, files: r.fileCounts, codes: r.codes, order: r.order })),
-      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V732/.test(n)) }
+      sampleLines: [...new Set(lines.filter(l => /⚠️|❌|UNK01|NET01|một phần|sim/.test(l)))].slice(0, 25), notes: notes.filter(n => /V687|V698|V732|V769/.test(n)) }
     // ---------- Bất biến ----------
     const violations = []
     const v = (kind, detail) => violations.push({ kind, ...detail })
@@ -613,6 +626,14 @@ async function main() {
     const noFileDone = f => /\.(jpe?g|png|webp)$/i.test(f) || /\.gif$/.test(f)
     if (expectFiles.every(noFileDone) && (result.retriesInPlace || result.mediaRecords.attempts2)) v('tin chỉ có ảnh mà thử lại tại chỗ', {})
     if (missing.size) v('worker gọi hàm runtime chưa giả lập', { names: [...missing] })
+    // Gửi lại riêng phần chữ sau 127: tối đa một lần, chỉ khi lần trước đúng là 127, không bao giờ khi tắt công tắc.
+    for (const r of rows) {
+      const uid = `uid-${r.phone}`, asked = textRequests.get(uid) ?? 0, refused = refused127.get(uid) ?? 0
+      if (asked > (SW.resendText ? 2 : 1)) v('gửi phần chữ quá số lần cho phép', { phone: r.phone, asked, codes: r.codes })
+      if (asked === 2 && refused === 0) v('gửi lại phần chữ khi không có 127', { phone: r.phone, codes: r.codes })
+      if (SW.resendText && refused === 1 && asked === 1) v('bị 127 một lần mà không gửi lại phần chữ', { phone: r.phone, app: r.app, codes: r.codes })
+      if (FT.text127 && noSendFaults && asked >= 1 && refused < asked && r.app !== 'thành công') v('chữ gửi lại đã tới mà không báo thành công', { phone: r.phone, app: r.app, codes: r.codes })
+    }
     // V6A: 1 tệp zca-js không cho làm chú thích + chữ: chữ không bao giờ tới trước tệp.
     if (CONFIGS[CONFIG].text && expectFiles.length === 1 && !/\.(jpe?g|png|webp)$/.test(expectFiles[0])) {
       for (const r of rows) {
