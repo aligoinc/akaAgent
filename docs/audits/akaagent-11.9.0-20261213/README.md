@@ -1,6 +1,6 @@
 # Build akaAgent 11.9.0 + deploy ChatApi — 13/12/2026
 
-Yêu cầu của anh (00:0x VN 13/12): "sync code mới về rồi deploy build đi". Giữa chừng anh bảo "merge #271 luôn ko cần chờ CI".
+Yêu cầu của anh (00:0x VN 13/12): "sync code mới về rồi deploy build đi". Giữa chừng anh bảo "merge #271 luôn ko cần chờ CI". Sau khi build, anh báo "đã phát hành app rồi".
 
 Sau khi sync, phần mới so với bản đang chạy:
 - akaAgent `dev_3` (`41977527`): #982–#994. Có code app ở #987, #988, #989, #991, #993 (và lõi engine); các PR khác chỉ SQL (đã apply) hoặc tài liệu.
@@ -21,7 +21,10 @@ Lượt này: build Desktop 11.9.0 (Windows x64, macOS ARM64, macOS Intel) + App
 - **Nguồn:** worktree `release-11.9.0`, nhánh `codex/release-11.9.0` `dcf12fa5`. Commit này chỉ đổi version 11.8.0 → 11.9.0, trên nền `dev_3` `41977527` (sau #994).
 - **Thời gian build:** 00:11:37–00:19:32 VN. Đầu vào build (2.880 tệp) không đổi giữa trước và sau khi build.
 - **Nơi lưu:** bộ cài Desktop ở `dist/build-11.9.0/`, App Server ở `dist-server/`; bằng chứng ở `dist/build-11.9.0-work/`.
-- **Phát hành:** chưa. App Server chưa cài lên VPS.
+- **Phát hành:** đã phát hành.
+  - Anh tải lên lúc 00:25:08–00:25:33 VN 13/12.
+  - Feed của cả ba nền tảng trả 11.9.0. Ba bộ cài trên feed cùng số byte với bản build (chưa tải về để so sha256).
+  - App Server chưa cài lên VPS.
 
 ## Mới so với 11.8.0
 
