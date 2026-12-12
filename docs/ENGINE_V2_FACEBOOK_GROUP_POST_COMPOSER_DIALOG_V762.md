@@ -33,6 +33,7 @@ Còn hai khả năng: Facebook không cho tài khoản mở khung, hoặc dữ l
 Anh chốt 12/12/2026:
 - **Câu từng nhóm:** "Facebook không mở khung viết bài, chưa đăng bài, sẽ thử lại sau (FB59)".
 - **Câu ghi chú lúc nghỉ:** "⏳ Facebook không mở khung viết bài cho tài khoản này ở nhiều nhóm liên tiếp. Lỗi ở tài khoản Facebook, không phải do nhóm hay nội dung bài. Tạm nghỉ đăng nhóm, chạy tiếp lúc 18:30 12/12 (FB59). Mở tab trình duyệt của tài khoản, vào nhóm và bấm thử ô viết bài." Câu nói rõ lỗi từ đâu theo yêu cầu của anh; không ghi "Facebook hạn chế" vì chưa có bằng chứng.
+- **Giữ nguyên hai câu trên** sau khi xem ảnh (khung có mở nhưng đứng ở "Đang tải..."): không đổi "không mở" thành "không tải được".
 - **Xử lý:** data về hàng đợi, không tính lượt. Hỏng lẻ thì chạy tiếp. Hỏng 4 nhóm liền thì tài khoản nghỉ đăng nhóm 3 giờ, hết giờ tự thử lại 1 nhóm: được thì chạy tiếp bình thường, vẫn hỏng thì nghỉ thêm 3 giờ. Không dừng chiến dịch.
 - **Không bấm lại ngay trong nhóm đó:** với 35 tài khoản hỏng hẳn, mở lại hơn 12.000 lần cũng không được.
 
