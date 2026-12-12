@@ -2,7 +2,7 @@
 
 12/12/2026. Chỉ engine v2 (Desktop, App Server, Fly đọc từ DB), không cần build app hay deploy. **Đã apply akachat 11:59:21 VN 12/12/2026** theo
 yêu cầu ("apply luôn"; sổ `20261212045921`, md5 sổ = file `500647ac…`, không apply lại; PostgREST nạp lại schema 3,7 s, 0 lỗi 5xx do bản này;
-[biên nhận](../migrations/snapshots/zalo-114-cause-v765/apply-receipt.json)). Chưa merge.
+[biên nhận](../migrations/snapshots/zalo-114-cause-v765/apply-receipt.json)). Merge `dev_3` qua [PR #992](https://github.com/aligoinc/akaAgent/pull/992) 12/12/2026 theo yêu cầu ("Làm đi").
 
 ## Vì sao
 
