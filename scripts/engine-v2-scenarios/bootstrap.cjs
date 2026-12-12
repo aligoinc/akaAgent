@@ -244,6 +244,24 @@ async function bootstrap(db, notes) {
     }
     notes.push('V762 (nghỉ khi đủ ngưỡng, câu nghỉ FB59): đã vá report_v1 và wait_note')
   }
+  // V765 (Zalo trả 114 lúc gửi thì nói đúng nguyên nhân, 4 data liền thì tạm dừng): SCENARIO_V765=1 (kèm SCENARIO_V581=1 và SCENARIO_V764=1 vì chỗ vá câu dừng nằm
+  // sau đoạn V764) nạp hàm tra nguyên văn + dữ liệu và vá report_v1. port.cjs tiêm chiến dịch có danh sách sai (SCENARIO_WRONG_LIST, mặc định 0).
+  if (process.env.SCENARIO_V765 === '1') {
+    if (process.env.SCENARIO_V581 !== '1') throw new Error('SCENARIO_V765=1 cần SCENARIO_V581=1 (mã DAT03 / DAT04)')
+    const V765 = require('../build-v765-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V765.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V765.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V765: không thấy đúng một đoạn "${label}" trong report_v1 (cần SCENARIO_V764=1)`)
+      report = report.replace(from, () => to)
+    }
+    await db.query('CREATE TABLE IF NOT EXISTS public.org_staff (id bigint PRIMARY KEY); ALTER TABLE public.org_staff ADD COLUMN IF NOT EXISTS organization_id bigint')
+    await db.query(fs.readFileSync(path.join(ROOT, 'scripts/fixtures/zalo-114-cause/support-20261212.sql'), 'utf8'))
+    await db.query('SET check_function_bodies = on')
+    await db.query(`${V765.HELPER}; ${V765.HELPER_ACL}`)
+    await db.query(V765.DATA_SQL)
+    await db.query(report)
+    notes.push('V765 (114 do danh sách sai → nói đúng nguyên nhân, 4 data liền → tạm dừng): đã apply')
+  }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.
   if (process.env.SCENARIO_V722 === '1') {

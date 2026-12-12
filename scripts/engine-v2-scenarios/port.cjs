@@ -7,6 +7,8 @@ const MEDIA_REASONS = ['fetch failed', 'The operation was aborted due to timeout
 const UPLOAD_112 = Number(process.env.SCENARIO_UPLOAD_112 ?? 0)
 // Tỉ lệ chiến dịch có nội dung kết bạn bị Zalo lọc: mọi lời mời của chiến dịch đó ra 311 (ca 27/11 → 12/12/2026, V764).
 const FRIEND_311 = Number(process.env.SCENARIO_FRIEND_311 ?? 0)
+// Tỉ lệ chiến dịch có danh sách sai: mọi lần gửi ra 114. Nhắn nhóm = danh sách người (DAT05), nhắn người = danh sách quét bằng Zalo trước (DAT06); V765.
+const WRONG_LIST = process.env.SCENARIO_V765 ? Number(process.env.SCENARIO_WRONG_LIST ?? 0) : 0
 const crypto = require('node:crypto')
 const W = require('./world.cjs')
 
@@ -86,10 +88,18 @@ function makePort(opts) {
       throw error
     }
   }
+  const wrongList = !opts.forceOk && WRONG_LIST > 0 && W.unitRandom(seed, 'wronglist', campaignId) < WRONG_LIST
+  /** Danh sách sai: mã có trong danh bạ của tài khoản (production đã có từ lúc quét) mà Zalo hiện tại trả 114. */
+  const wrongTarget = async uid => {
+    await rpc('WITH x AS (INSERT INTO public.zalo_users(account_id, zalo_uid) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*) AS r FROM x', [accountId, String(uid)])
+    note('wrong_list_114', { uid: String(uid) })
+    return W.renderError(E, { code: '114', message: 'Tham số không hợp lệ' }, rt, 'send')
+  }
   /** Thao tác gửi theo mô hình: lỗi hạ tầng, rồi tính cách; thành công thì trả kết quả của onOk. */
   const sendOp = async (ctx, part, action, ident, onOk) => deliver(ctx, part, action, ident, async () => {
     const infra = infraError(action, 'send')
     if (infra) throw infra
+    if (wrongList && (action === messageAction || action === 'zalo_add_friend')) throw await wrongTarget(ident)
     const p = personaOf(ident, action)
     if (!p.ok) {
       if (p.kind === 'label_not_found') return onOk({ labelNotFound: true })
@@ -141,7 +151,7 @@ function makePort(opts) {
     getUserProfile: async (ctx, uid) => {
       const ident = String(uid)
       const r = opts.forceOk ? 1 : W.unitRandom(seed, 'profile_read', campaignId, ident)
-      if (r < 0.03) return null
+      if (r < 0.03 || wrongList) return null
       if (r < 0.05) throw W.renderError(E, { code: '114', message: 'Tham số không hợp lệ' }, rt, 'read')
       const infra = infraError('zalo_find_phone_user', 'read')
       if (infra) throw infra
@@ -283,7 +293,9 @@ function makePort(opts) {
         JOIN public.auto_engine_target_runs tr ON tr.input_data_id = i.id AND tr.completed_at IS NULL
         WHERE i.campaign_id = $1 AND i.status = 'đang chạy'`, [campaignId]) : []
       const rowsOf = threadId => running.filter(r => String(r.uid ?? '').replace(/^g/, '') === String(threadId).replace(/^g/, ''))
+      if (wrongList && !infra) for (const threadId of input.threadIds) await wrongTarget(threadId)
       const results = input.threadIds.map(threadId => {
+        if (wrongList) return { threadId, ok: false, errorCode: '114', errorMessage: 'Tham số không hợp lệ' }
         const p = personaOf(String(threadId).replace(/^g/, ''), messageAction)
         if (W.unitRandom(seed, 'missing', campaignId, threadId) < 0.01) return null
         return p.ok ? { threadId, ok: true, raw: { msgId: msgId() }, engagementMapped: true }

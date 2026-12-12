@@ -1007,6 +1007,17 @@ async function invariants(db, log, scope) {
       g AS (SELECT *, n - row_number() OVER (PARTITION BY campaign_id, lease_token ORDER BY id) AS grp FROM r WHERE z)
       SELECT campaign_id, lease_token, count(*) AS n FROM g GROUP BY campaign_id, lease_token, grp HAVING count(*) > 4`, [campaigns]))
   }
+  // I17 (chỉ khi SCENARIO_V765=1) danh sách sai (DAT05 / DAT06) 4 data liền mà lượt vẫn chạy sang data thứ 5 (gửi dạng chia sẻ báo cả lô nên không xét).
+  if (process.env.SCENARIO_V765 === '1') {
+    fail('I17', 'Danh sách sai quá 4 data liền trong một lượt mà không dừng', await q(`WITH r AS (
+        SELECT tr.campaign_id, tr.lease_token, tr.id, EXISTS (SELECT 1 FROM public.auto_engine_outcomes o WHERE o.target_run_id = tr.id
+                 AND o.error_code IN ('err_engine_zalo_group_target_is_person', 'err_engine_zalo_uid_previous_login')) AS z,
+               row_number() OVER (PARTITION BY tr.campaign_id, tr.lease_token ORDER BY tr.id) AS n
+          FROM public.auto_engine_target_runs tr JOIN public.auto_campaigns c ON c.id = tr.campaign_id
+         WHERE tr.campaign_id = ANY($1::bigint[]) AND coalesce(c.extra_settings->>'zaloMessageSendMode', '') <> 'share'),
+      g AS (SELECT *, n - row_number() OVER (PARTITION BY campaign_id, lease_token ORDER BY id) AS grp FROM r WHERE z)
+      SELECT campaign_id, lease_token, count(*) AS n FROM g GROUP BY campaign_id, lease_token, grp HAVING count(*) > 4`, [campaigns]))
+  }
   return { violations: v, unmatched }
 }
 

@@ -1,0 +1,36 @@
+{
+  "migration": "migrations/migration_v765_zalo_114_cause.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh (12/12/2026 11:58 VN: \"apply luôn\"; trong giờ làm việc, anh đã biết bản này thay hàm)",
+  "preflight": {
+    "checked_at_vn": "2026-12-12 11:58:17",
+    "ledger_has_v765": false,
+    "report_v1_md5_before": "f20f38a64ad542dfdbb8fd7fe45000c3",
+    "uid_account_release_md5_before": "688b6e2b7589b480a5b1aec2c5fc2398"
+  },
+  "dry_run": {
+    "method": "nguyên migration kèm dòng sổ, COMMIT cuối thay bằng câu kiểm + ROLLBACK, supabase db query --linked",
+    "result": "4,5 giây, hai hàm ra đúng md5 mới, ROLLBACK, production không đổi",
+    "note": "hai lần chạy thử đầu huỷ vì câu kiểm thêm ở cuối viết sai chữ ký hàm, không phải lỗi migration"
+  },
+  "apply": {
+    "at_vn": "2026-12-12 11:59:21 - 11:59:26",
+    "method": "node scripts/make-migration-ledger-apply.cjs (dòng sổ chèn trước COMMIT, cùng giao dịch) rồi supabase db query --linked",
+    "ledger_version": "20261212045921",
+    "ledger_name": "migration_v765_zalo_114_cause",
+    "ledger_md5": "500647ac4260512bf859f1fb174a6879",
+    "file_md5": "500647ac4260512bf859f1fb174a6879"
+  },
+  "postcheck": {
+    "report_v1_md5_after": "e23b7abdbf4991c257c07077ac1dde03",
+    "uid_account_release_md5_after": "137505627cd3f31421135caaa0ae430b",
+    "helper_acl": "chỉ postgres (report_v1 gọi)",
+    "postgrest_schema_reload": "04:59:26 UTC nhận lệnh nạp lại, truy vấn schema 3.680 ms",
+    "rest_slow_over_1s_10_giay_dau": 66,
+    "rest_5xx_do_v765": 0,
+    "rest_503": 0,
+    "report_v1_loi_http": 0,
+    "engine_11_59_21_den_12_02_13": "871 lượt, 1.862 kết quả; 8 lần Zalo trả 114 đều ở gắn tag, vẫn ra TAG01; chưa có chiến dịch nào gặp DAT05 / DAT06"
+  },
+  "rollback": "migrations/rollback_v765_zalo_114_cause.sql"
+}

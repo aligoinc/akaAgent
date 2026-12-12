@@ -4,6 +4,7 @@
 // sai lệch (khoảng trắng Unicode, đuôi _0, UID trùng chuỗi giữa tài khoản, tài khoản cùng nick, payload sai kiểu…) và so kết quả
 // của hàm DB với mô hình viết độc lập bằng JS dưới đây.
 // Chạy: PG_MODULE_DIR=<thư mục có node_modules/pg> node scripts/zalo-uid-account-guard/fuzz-round.cjs --seed 1 [--checks 600]
+// Tuỳ chọn --v765: thêm chiến dịch nhắn nhóm với hàm trả data của V765.
 // Tuỳ chọn --pool <file JSON>: mẫu UID / ghi chú thật đã che (không nằm trong repo), trộn vào dữ liệu sinh.
 'use strict'
 const fs = require('node:fs')
@@ -38,6 +39,8 @@ const UID_ACTIONS = new Set(['zalo_message_group_member', 'zalo_message_friend',
 // --v698: nạp thêm danh sách loại của V698 (thêm "Thêm thành viên vào group"); mặc định như V679.
 const V698 = args.includes('--v698') ? require('../build-v698-sql.cjs') : null
 if (V698) UID_ACTIONS.add(V698.ADD_MEMBER)
+// --v765: hàm trả data DAT04 của V765 (thêm "Nhắn tin vào nhóm", tra zalo_groups); thêm phần đổi tài khoản của chiến dịch nhắn nhóm.
+const V765 = args.includes('--v765') ? require('../build-v765-sql.cjs') : null
 
 const failures = []
 let checks = 0
@@ -678,6 +681,98 @@ async function partRollback(db) {
   }
 }
 
+// ---------- V765: chiến dịch nhắn nhóm đổi tài khoản → data giữ vì DAT04 mà nhóm thuộc Zalo của tài khoản mới thì về hàng đợi ----------
+async function partGroupRelease(db, W) {
+  const groups = []
+  for (const acc of W.accounts) for (let k = 0; k < ri(0, 15); k++) {
+    // Một ít mã nhóm trùng giữa tài khoản, một ít trùng với UID trong danh bạ (zalo_users có lẫn mã nhóm).
+    const id = chance(0.25) && groups.length ? pick(groups).zalo_group_id : chance(0.1) && W.allUids.length ? pick(W.allUids) : digits(ri(17, 19))
+    if (!groups.some(g => g.account_id === acc.id && g.zalo_group_id === id)) groups.push({ account_id: acc.id, zalo_group_id: id })
+  }
+  await db.query('INSERT INTO public.zalo_groups(account_id, zalo_group_id) SELECT account_id, zalo_group_id FROM jsonb_to_recordset($1::jsonb) x(account_id bigint, zalo_group_id text)', [JSON.stringify(groups)])
+  let campId = 900000, rowId = 90000000
+  for (let c = 0; c < 40; c++) {
+    const action = chance(0.8) ? 'zalo_message_group' : pick(['zalo_message_phone', 'zalo_join_group'])
+    const from = pick(W.accounts), to = pick(W.accounts)
+    const camp = { id: campId++, action_id: action, status: pick(['chờ xử lý', 'tạm dừng', 'hoàn thành']), is_delete: chance(0.08) }
+    const pool = [...groups.filter(g => chance(0.5) || g.account_id === to.id).map(g => g.zalo_group_id), ...W.users.filter(u => u.account_id === to.id).map(u => u.zalo_uid)]
+    const rows = []
+    for (let r = 0, n = ri(0, 60); r < n; r++) {
+      let uid = pool.length && chance(0.9) ? pick(pool) : pick([null, '', digits(18)])
+      if (uid && chance(0.12)) uid = mutateUid(uid)
+      const status = pick(['tạm dừng', 'tạm dừng', 'chờ xử lý', 'hoàn thành'])
+      rows.push({ id: rowId++, campaign_id: camp.id, uid, status, is_delete: chance(0.05),
+        note: status === 'tạm dừng' ? pick([null, 'Khách tạm dừng', `${V765.GROUP_OTHER_LOG} (DAT04)`, `${V765.GROUP_OTHER_LOG} (DAT04)`, 'Danh sách (DAT05)']) : null })
+    }
+    await db.query(`INSERT INTO public.auto_campaigns (id, name, action_id, account_id, status, staff_id, organization_id, is_delete, data_target_source_mode) OVERRIDING SYSTEM VALUE
+      VALUES ($1, 'Nhóm', $2, $3, $4, $5, $6, $7, 'direct')`, [camp.id, action, from.id, camp.status, from.staff_id, from.organization_id, camp.is_delete])
+    await db.query(`INSERT INTO public.auto_campaign_input_data (id, campaign_id, uid, status, note, is_delete) OVERRIDING SYSTEM VALUE
+      SELECT id, campaign_id, uid, status, note, is_delete FROM jsonb_populate_recordset(null::public.auto_campaign_input_data, $1::jsonb)`, [JSON.stringify(rows)])
+    const nick = sameNick(W, to.id)
+    let released = 0
+    const exp = rows.map(r => {
+      const u = normUid(r.uid)
+      const back = action === 'zalo_message_group' && from.id !== to.id && !camp.is_delete && !r.is_delete && r.status === 'tạm dừng' && /\(DAT04\)$/.test(r.note || '')
+        && u !== null && groups.some(g => nick.includes(g.account_id) && g.zalo_group_id === u)
+      if (back) released++
+      return back ? [r.id, 'chờ xử lý', null] : [r.id, r.status, r.note ?? null]
+    })
+    await db.query('UPDATE public.auto_campaigns SET account_id = $1 WHERE id = $2', [to.id, camp.id])
+    const got = (await db.query('SELECT id, status, note FROM public.auto_campaign_input_data WHERE campaign_id = $1 ORDER BY id', [camp.id])).rows.map(r => [Number(r.id), r.status, r.note ?? null])
+    checks++
+    const diff = exp.filter((e, i) => JSON.stringify(e) !== JSON.stringify(got[i]))
+    if (diff.length) fail('group_release_rows', { campaign: camp.id, action, n: diff.length, sample: diff.slice(0, 3), uids: diff.slice(0, 3).map(d => rows.find(r => r.id === d[0]).uid) })
+    checks++
+    const st = (await db.query('SELECT status FROM public.auto_campaigns WHERE id = $1', [camp.id])).rows[0].status
+    const expSt = released && camp.status === 'hoàn thành' ? 'chờ xử lý' : camp.status
+    if (st !== expSt) fail('group_release_reopen', { campaign: camp.id, exp: expSt, got: st, released })
+    hit('group_release'); if (released) hit('group_release_rows', released)
+  }
+  await partCause(db, W, groups)
+}
+
+// ---------- V765: hàm tra nguyên nhân 114, so với mô hình viết độc lập ----------
+async function partCause(db, W, groups) {
+  await db.query('ALTER TABLE public.auto_error ADD COLUMN is_active boolean DEFAULT true, ADD COLUMN is_delete boolean DEFAULT false')
+  const { rows: added } = await db.query(`INSERT INTO public.auto_error(error_code) SELECT unnest($1::text[]) ON CONFLICT (error_code) DO NOTHING RETURNING error_code`,
+    [[V765.PERSON, V765.OLD_NICK, V765.OTHER_ACCOUNT, V765.SELF]])
+  await db.query(V765.HELPER)
+  const inUsers = (u, ids) => W.users.some(z => ids(z.account_id) && (z.zalo_uid === u || z.zalo_uid === u + '_0'))
+  const model = (accId, action, campAction, uid, gid) => {
+    const u = normUid(uid), acc = W.accounts.find(a => a.id === accId)
+    if (!u || !acc || !['zalo_message_group', 'zalo_message_stranger', 'zalo_message_friend', 'zalo_add_friend'].includes(action)) return null
+    const nick = new Set(sameNick(W, accId)), orgOf = id => W.accounts.find(a => a.id === id)?.organization_id
+    if (action === 'zalo_message_group') {
+      const owners = groups.filter(g => g.zalo_group_id === u).map(g => g.account_id)
+      if (owners.some(id => nick.has(id))) return null
+      const sameOrg = id => { const a = W.accounts.find(x => x.id === id), st = W.staff.find(x => x.id === a.staff_id); return a.organization_id === acc.organization_id && st?.organization_id === acc.organization_id }
+      if (owners.some(sameOrg)) return V765.OTHER_ACCOUNT
+      return inUsers(u, id => orgOf(id) === acc.organization_id) ? V765.PERSON : null
+    }
+    const za = W.zaloAccounts.find(z => z.id === acc.zalo_account_id)?.zalo_uid
+    const link = W.chatLinks.find(l => l.auto_account_id === accId), ca = link && W.chatAccounts.find(c => c.id === link.chat_zalo_account_id)?.zalo_id
+    if ([za, ca].some(x => x && normUid(x) === u)) return V765.SELF
+    return campAction !== 'zalo_message_phone' && gid !== true && inUsers(u, id => nick.has(id)) ? V765.OLD_NICK : null
+  }
+  for (let i = 0; i < CHECKS; i++) {
+    const acc = pick(W.accounts), nick = sameNick(W, acc.id)
+    const action = pick(['zalo_message_group', 'zalo_message_group', 'zalo_message_stranger', 'zalo_message_friend', 'zalo_add_friend', 'zalo_tag_contact', null])
+    const campAction = action === 'zalo_message_group' ? action : pick(['zalo_message_group_member', 'zalo_message_friend', 'zalo_message_phone', null])
+    const selfUids = [W.zaloAccounts.find(z => z.id === acc.zalo_account_id)?.zalo_uid, ...W.chatLinks.filter(l => l.auto_account_id === acc.id).map(l => W.chatAccounts.find(c => c.id === l.chat_zalo_account_id)?.zalo_id)].filter(Boolean)
+    let uid = pick([() => pick(W.users)?.zalo_uid, () => pick(groups)?.zalo_group_id, () => pick(W.users.filter(u => nick.includes(u.account_id)))?.zalo_uid,
+      () => pick(groups.filter(g => W.accounts.find(a => a.id === g.account_id).organization_id === acc.organization_id))?.zalo_group_id, () => pick(selfUids), () => digits(18), () => null])() ?? null
+    if (uid && chance(0.15)) uid = mutateUid(uid)
+    const gid = pick([true, false, false, null]), id = chance(0.02) ? 99999999 : acc.id
+    const exp = model(id, action, campAction, uid, gid)
+    const got = (await db.query('SELECT private.aka_agent_engine_zalo_114_cause($1, $2, $3, $4, $5) AS c', [id, action, campAction, uid, gid])).rows[0].c
+    checks++; hit(`cause_${exp ? exp.replace('err_engine_zalo_', '') : 'none'}`)
+    if (got !== exp) fail('cause', { account: id, action, campAction, uid, gid, exp, got })
+  }
+  await db.query('DELETE FROM public.auto_error WHERE error_code = ANY($1)', [added.map(r => r.error_code)])
+  await db.query('ALTER TABLE public.auto_error DROP COLUMN is_active, DROP COLUMN is_delete')
+  await db.query(`DROP FUNCTION ${V765.HELPER_SIG}`)
+}
+
 // ---------- chạy ----------
 ;(async () => {
   const t0 = Date.now()
@@ -688,6 +783,10 @@ async function partRollback(db) {
     await db.query(fs.readFileSync(path.join(ROOT, 'migrations/migration_v679_zalo_uid_account_guard.sql'), 'utf8'))
     await db.query(fs.readFileSync(path.join(ROOT, 'migrations/migration_v680_notification_campaign_pause_default.sql'), 'utf8'))
     if (V698) await db.query(V698.GUARD_NEW)
+    if (V765) {
+      await db.query('CREATE TABLE public.zalo_groups (id bigserial PRIMARY KEY, account_id bigint, zalo_group_id text); CREATE UNIQUE INDEX idx_zalo_groups_account_group_id ON public.zalo_groups (account_id, zalo_group_id)')
+      await db.query(V765.RELEASE_NEW)
+    }
     const W = buildWorld()
     await load(db, W)
     console.log(`seed ${SEED}: ${W.accounts.length} tài khoản, ${W.users.length} dòng zalo_users, ${W.campaigns.length} chiến dịch, ${W.rows.length} data`)
@@ -696,6 +795,7 @@ async function partRollback(db) {
     await partSession(db, W)
     await partHoldAndRelease(db, W)
     await partB(db, W)
+    if (V765) await partGroupRelease(db, W)
     await partConcurrent(db, W, cl)
     await partRollback(db)
   } finally { await db.end(); cl.stop() }
