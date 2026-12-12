@@ -34,23 +34,25 @@ export function TiktokSourceSettings({ source, disabled, onChange }: SourceProps
   const usesKeywords = tiktokSourceUsesKeywords(source)
   // Bấm "Tìm theo từ khoá" thì chọn sẵn "Tìm tài khoản …" như bản vẽ mục 2.2 (bản chưa có nguồn này thì "Tìm video").
   const keywordSource: TiktokSeedingSource = usesKeywords ? source : TIKTOK_SOURCES_READY.includes('keyword_accounts') ? 'keyword_accounts' : 'keyword_videos'
+  // Bị khoá (sửa chiến dịch) thì nút tròn chọn / không chọn gần như giống nhau trên nền tối: làm mờ dòng không được chọn.
+  const dim = (selected: boolean) => disabled && !selected ? { opacity: 0.4 } : undefined
   return (
     <div className="stepper-form-group">
-      <label className="schedule-checkbox-label">
+      <label className="schedule-checkbox-label" style={dim(!usesKeywords)}>
         <input type="radio" name="tiktok-seeding-source" checked={!usesKeywords} disabled={disabled} onChange={() => onChange('accounts')} />
         <span>Bài mới của danh sách tài khoản</span>
       </label>
-      <div className="schedule-hint" style={{ marginLeft: 24, marginBottom: 8 }}>
+      <div className="schedule-hint" style={{ marginLeft: 24, marginBottom: 8, ...dim(!usesKeywords) }}>
         Mỗi dòng một tài khoản TikTok. App comment các video mới nhất của từng tài khoản.
       </div>
-      <label className="schedule-checkbox-label">
+      <label className="schedule-checkbox-label" style={dim(usesKeywords)}>
         <input type="radio" name="tiktok-seeding-source" checked={usesKeywords} disabled={disabled} onChange={() => onChange(keywordSource)} />
         <span>Tìm theo từ khoá</span>
       </label>
       {usesKeywords && (
         <div style={{ marginLeft: 24, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {TIKTOK_SOURCES_READY.includes('keyword_accounts') && (
-            <label className="schedule-checkbox-label">
+            <label className="schedule-checkbox-label" style={dim(source === 'keyword_accounts')}>
               <input type="radio" name="tiktok-seeding-keyword-source" checked={source === 'keyword_accounts'} disabled={disabled}
                 onChange={() => onChange('keyword_accounts')} />
               <span>Tìm tài khoản, rồi comment video mới nhất của họ</span>
@@ -61,7 +63,7 @@ export function TiktokSourceSettings({ source, disabled, onChange }: SourceProps
               App tìm tài khoản theo từng từ khoá, rồi làm như nguồn "Bài mới của danh sách tài khoản" với các tài khoản tìm được.
             </div>
           )}
-          <label className="schedule-checkbox-label">
+          <label className="schedule-checkbox-label" style={dim(source === 'keyword_videos')}>
             <input type="radio" name="tiktok-seeding-keyword-source" checked={source === 'keyword_videos'} disabled={disabled}
               onChange={() => onChange('keyword_videos')} />
             <span>Tìm video, rồi comment vào video đó</span>

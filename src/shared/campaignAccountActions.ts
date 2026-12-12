@@ -152,7 +152,9 @@ export const CAMPAIGN_ACCOUNT_ACTION_UNITS: Readonly<Record<string, string>> = {
   zalo_cancel_sent_friend_request: 'lời mời',
   email_send: 'email',
   sms_send: 'tin nhắn',
-  voice_call: 'cuộc gọi'
+  voice_call: 'cuộc gọi',
+  tiktok_comment: 'comment',
+  tiktok_like: 'tim'
 }
 
 const SOURCE_LABELS: Record<CampaignActionLimitSource, string> = {

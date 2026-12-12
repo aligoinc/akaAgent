@@ -61,6 +61,7 @@ import { isPostBumpTargetCampaign, planPostBumpMaintenanceSchedule } from '../..
 import { CampaignProgressReuse, type CampaignProgressRow } from '../campaignProgressReuse'
 import { isRefreshablePassDone } from '../../../shared/campaignRecurringPass'
 import { campaignUsesNextDayStart, resolveNextDayStartTime } from '../../../shared/campaignNextDayStart'
+import { isTiktokCommentSeedingAction, normalizeTiktokSeedingSettings, parseTiktokTargetRows } from '../../../shared/tiktok'
 import { mapCampaignConfigFromDB, mapCampaignFromDB, mapCampaignInputFromDB, mapCampaignInputDataFromDB, mapCampaignDetailFromDB, mapCampaignListItemFromDB } from '../mappers'
 import {
   getCurrentUserCredentials,
@@ -5955,7 +5956,10 @@ export async function addCampaignInputDataRows(
   const actionRow = Array.isArray((campaignRow as any).auto_campaign_actions)
     ? (campaignRow as any).auto_campaign_actions[0]
     : (campaignRow as any).auto_campaign_actions
-  if (!actionRow || actionRow.is_active !== true || actionRow.is_delete === true) {
+  // TikTok: dòng loại chiến dịch luôn `is_active = false` (bản Desktop cũ coi nền tảng lạ là Facebook), quyền dùng do tổ chức trong
+  // `tiktok.campaigns` quyết định và được kiểm ở ensureCurrentUserCanUseCampaignAction ngay dưới.
+  const isTiktokSeeding = isTiktokCommentSeedingAction(campaign.actionId)
+  if (!actionRow || (actionRow.is_active !== true && !isTiktokSeeding) || actionRow.is_delete === true) {
     throw new Error('Loại chiến dịch này đã bị tắt hoặc đã xoá, không thể thêm data.')
   }
   await ensureCurrentUserCanUseCampaignAction(campaign.actionId)
@@ -5972,7 +5976,14 @@ export async function addCampaignInputDataRows(
   const existingKeys = request.skipExistingInCampaign
     ? (await loadAppendInputDataExistingKeys(campaignId, campaign.actionId)).keys
     : new Set<string>()
-  const normalizedRows = rows.map(rawRow => normalizeAppendInputDataRow(rawRow, campaign.actionId))
+  const tiktokSource = isTiktokSeeding ? normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).source : null
+  const normalizedRows = rows.map(rawRow => {
+    const row = normalizeAppendInputDataRow(rawRow, campaign.actionId)
+    if (!tiktokSource) return row
+    // Tài khoản TikTok / từ khoá theo đúng nguồn của chiến dịch; dòng sai thành trống nên bị đếm là không hợp lệ.
+    const target = parseTiktokTargetRows(tiktokSource, row.uid || row.name).rows[0]
+    return { ...row, name: target?.name || '', uid: target?.uid || '' }
+  })
   // Cùng hàm với xem trước của form (src/shared/campaignAppendData.ts): không hợp lệ → trùng trong lượt → đã có → nhận.
   const classification = classifyAppendInputData(campaign.actionId, normalizedRows, existingKeys, {
     skipExisting: request.skipExistingInCampaign
@@ -6161,7 +6172,7 @@ export async function addCampaignInputDataToCampaign(
     }
 
     const requirement = getCampaignInputDataRequirement(target.actionId)
-    if (!requirement) {
+    if (!requirement || isTiktokCommentSeedingAction(target.actionId)) {
       results.push({
         campaignId: target.id,
         campaignName: target.name,

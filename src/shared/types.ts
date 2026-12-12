@@ -1165,7 +1165,8 @@ const CAMPAIGN_INPUT_DATA_REQUIREMENTS: Record<string, CampaignInputDataRequirem
   zalo_cancel_sent_friend_request: { field: 'uid', label: 'UID lời mời kết bạn Zalo đã gửi' },
   sms_send: { field: 'phone', label: 'SĐT SMS' },
   voice_call: { field: 'phone', label: 'SĐT gọi tự động' },
-  email_send: { field: 'email', label: 'email người nhận' }
+  email_send: { field: 'email', label: 'email người nhận' },
+  tiktok_comment_seeding: { field: 'uid', label: 'tài khoản TikTok hoặc từ khoá' }
 }
 
 export const normalizeEmailInputDataValue = (value: unknown): string => String(value ?? '').trim()

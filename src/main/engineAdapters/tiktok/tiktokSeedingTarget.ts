@@ -197,8 +197,11 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
 
   const interrupted = (): boolean => api.signal.aborted || api.shouldStop()
 
+  // Link video của từng mốc (`comment:<mã>` / `like:<mã>`): ghi vào cột link của dòng Lịch sử hành động như link bài của Facebook, cả khi lỗi.
+  const videoLinks = new Map<string, string>()
   const report = async (step: WorkflowMilestone, raw: RawOutcome): Promise<ReportSuccess> => {
-    const res = await api.reportMilestone(step, raw)
+    const link = videoLinks.get(step.key.slice(step.key.indexOf(':') + 1))
+    const res = await api.reportMilestone(step, link ? { ...raw, data: { postUrl: link, ...raw.data } } : raw)
     if ('stop' in res) throw new LeaseStop(res)
     return res
   }
@@ -320,8 +323,7 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
     const maxAgeSeconds = settings.maxVideoAgeDays > 0 ? settings.maxVideoAgeDays * 86_400 : null
     const nowSeconds = Math.floor(deps.now() / 1000)
     const queue: Candidate[] = []
-    let olderSeen = false
-    for (const candidate of candidates) {
+    for (const candidate of profileGrid ? withPinnedByOrder(candidates) : candidates) {
       if (commentedBefore.has(candidate.id)) { skip(candidate, 'Đã comment video này trong chiến dịch'); continue }
       if (profileGrid && settings.skipPinned && candidate.pinned) { skip(candidate, 'Video ghim'); continue }
       if (!profileGrid && settings.minViews > 0 && candidate.views !== null && candidate.views < settings.minViews) {
@@ -329,12 +331,8 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
       }
       const posted = tiktokIdUnixSeconds(candidate.id)
       if (maxAgeSeconds !== null && posted !== null && nowSeconds - posted > maxAgeSeconds) {
-        skip(candidate, `Đăng quá ${settings.maxVideoAgeDays} ngày`)
-        // Lưới trang tài khoản xếp mới nhất trước (trừ video ghim): gặp video quá ngày thì các video sau cũng quá.
-        if (profileGrid && !candidate.pinned) olderSeen = true
-        continue
+        skip(candidate, `Đăng quá ${settings.maxVideoAgeDays} ngày`); continue
       }
-      if (olderSeen) { skip(candidate, `Đăng quá ${settings.maxVideoAgeDays} ngày`); continue }
       queue.push(candidate)
     }
 
@@ -351,7 +349,9 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
         if (interrupted()) return true
       }
       examined += 1
-      const out = await read(TIKTOK_BLOCKS.video, { url: candidate.url, videoId: candidate.id })
+      // Bài ảnh mở bằng link /photo/ thì trang không có dữ liệu nhúng webapp.video-detail (block chờ tới hết hạn, ra TT10 oan; chạy thật
+      // 12/12/2026). Mở /video/<mã> thì TikTok trả đủ dữ liệu và vẫn hiện bài ảnh đó. Link ghi lịch sử giữ nguyên.
+      const out = await read(TIKTOK_BLOCKS.video, { url: candidate.url.replace(/\/photo\/(\d+)/, '/video/$1'), videoId: candidate.id })
       if (out.state === 'not_found' || out.state === 'private') { videoLoadFailures = 0; skip(candidate, 'Video không còn hoặc để riêng tư'); continue }
       const notReady = pageNotReady(out, TIKTOK_BLOCKS.video, 'trang video')
       if (notReady) {
@@ -367,6 +367,10 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
       const caption = str(video.desc) || candidate.caption
       const entry = { caption }
       if (video.isAd === true) { skip(candidate, 'Video quảng cáo', entry); continue }
+      // Thẻ tìm kiếm không ghi lượt xem thì xét theo số của trang video.
+      if (!profileGrid && settings.minViews > 0 && candidate.views === null && video.views !== undefined && Number(video.views) < settings.minViews) {
+        skip(candidate, `Ít hơn ${settings.minViews} lượt xem`, entry); continue
+      }
       const createTime = Number(video.createTime)
       if (maxAgeSeconds !== null && Number.isFinite(createTime) && createTime > 0 && nowSeconds - createTime > maxAgeSeconds) {
         skip(candidate, `Đăng quá ${settings.maxVideoAgeDays} ngày`, entry); continue
@@ -409,6 +413,7 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
       // Ghi dấu "sắp gửi" + ghi sổ video rồi mới bấm Đăng
       if (interrupted()) return true
       const step = commentStep(candidate.id)
+      if (candidate.url) videoLinks.set(candidate.id, candidate.url)
       attempted += 1
       const begin = await api.beginMilestone(step)
       if (begin !== 'ok') {
@@ -619,6 +624,25 @@ function readAccounts(value: unknown): string[] {
   return out
 }
 
+/** Video đăng hẹn giờ có mã tạo lúc tải lên, sớm hơn lúc đăng tới 10 ngày: lệch thứ tự trong khoảng này chưa chắc là ghim. */
+const SCHEDULED_POST_SECONDS = 10 * 86_400
+
+/**
+ * Video ghim theo thứ tự lưới trang tài khoản. Nhãn "Đã ghim" hiện sau lưới 0,2–0,5 giây (đo 12/12/2026) nên block có lúc đọc mất nhãn. Lưới
+ * xếp mới nhất trước, TikTok cho ghim tối đa 3 và luôn để ở đầu: trong 3 ô đầu, ô có nhãn hoặc cũ hơn hẳn một video phía sau là video ghim,
+ * các ô đứng trước nó cũng là video ghim.
+ */
+export function withPinnedByOrder<T extends { id: string; pinned: boolean }>(candidates: readonly T[]): T[] {
+  const times = candidates.map(c => tiktokIdUnixSeconds(c.id))
+  let pinnedCount = 0
+  for (let index = 0; index < Math.min(3, candidates.length); index += 1) {
+    const own = times[index]
+    const outOfOrder = own !== null && times.slice(index + 1).some(time => time !== null && time - own > SCHEDULED_POST_SECONDS)
+    if (candidates[index].pinned || outOfOrder) pinnedCount = index + 1
+  }
+  return candidates.map((candidate, index) => index < pinnedCount && !candidate.pinned ? { ...candidate, pinned: true } : candidate)
+}
+
 function readCandidates(value: unknown): Candidate[] {
   const out: Candidate[] = []
   const seen = new Set<string>()
@@ -645,6 +669,9 @@ export const TIKTOK_CAPTION_AI_PLAN: ReadonlyArray<readonly [string, number]> = 
 /** Nghỉ trước lần thử lại thứ 2, thứ 3… của cùng một mã (như block Facebook). */
 export const TIKTOK_CAPTION_AI_RETRY_MS: readonly number[] = [2000, 5000]
 
+/** Nói rõ đây là video: ghi "post" thì AI coi caption là bài chữ, điều kiện có chữ "video" chỉ "khớp một phần" (chạy thật 12/12/2026). */
+export const TIKTOK_CAPTION_AI_ENTITY = 'video TikTok, phần chữ dưới đây là caption của video'
+
 /** Tham số gửi AI, như block fb_prepare_seeding_iterations (lời dặn đọc [prompt], [entity_type], [content]). */
 export function tiktokCaptionAiPayload(prompt: string, caption: string): Record<string, unknown> {
   const lines = String(prompt || '').split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(Boolean)
@@ -652,8 +679,8 @@ export function tiktokCaptionAiPayload(prompt: string, caption: string): Record<
   return {
     prompt,
     criteria: traits.map((trait, index) => `${index + 1}. ${trait}`).join('\n'),
-    entity_type: 'post',
-    entityType: 'post',
+    entity_type: TIKTOK_CAPTION_AI_ENTITY,
+    entityType: TIKTOK_CAPTION_AI_ENTITY,
     content: JSON.stringify(String(caption || '')),
     contentText: String(caption || '')
   }

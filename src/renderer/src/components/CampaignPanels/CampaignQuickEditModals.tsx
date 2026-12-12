@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/types'
 import { renderContentSpinMax, splitContentVariants } from '../../../../shared/contentSpin'
 import { MAX_SMS_ADVANCED_CONTENT_ITEMS } from '../../../../shared/smsContent'
+import { TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, tiktokCommentTooLongQuestion } from '../../../../shared/tiktok'
 import { WEB_SCAN_DEFAULT_LIMITS, clampWebScanSleepSeconds, getWebScanSite } from '../../../../shared/webScan'
 import {
   IMAGE_FILE_ACCEPT,
@@ -158,7 +159,8 @@ const VOICE_CALL_AI_DISCLOSURE = 'Đây là cuộc gọi tự động sử dụn
 const VOICE_CALL_MAX_TTS_INPUT_CHARS = 4096
 
 const FIND_DATA_ACTION_IDS = new Set([FIND_DATA_GROUP_ACTION_ID, FIND_DATA_SEARCH_ACTION_ID])
-const COMMENT_SEEDING_ACTION_IDS = new Set([COMMENT_SEEDING_FEED_ACTION_ID, COMMENT_SEEDING_POST_ACTION_ID])
+// TikTok đi cùng nhánh comment seeding như form chính (nội dung ở extraSettings.commentContent), chỉ khác là không có ảnh / video.
+const COMMENT_SEEDING_ACTION_IDS = new Set([COMMENT_SEEDING_FEED_ACTION_ID, COMMENT_SEEDING_POST_ACTION_ID, TIKTOK_COMMENT_SEEDING_ACTION_ID])
 const MESSAGE_CAMPAIGN_ACTION_IDS = new Set([
   'facebook_message_friend',
   MESSAGE_UID_ACTION_ID,
@@ -187,6 +189,7 @@ const MESSAGE_CONTENT_TOGGLE_ACTION_IDS = new Set([
 const getQuickEditContentTemplateChannel = (actionId: string): ContentTemplateChannelName | undefined => {
   if (actionId === SMS_SEND_ACTION_ID) return 'sms'
   if (actionId === EMAIL_SEND_ACTION_ID) return 'email'
+  if (actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) return 'tiktok_comment'
   if (COMMENT_SEEDING_ACTION_IDS.has(actionId)) return 'facebook_comment'
   if (actionId.startsWith('zalo_message_')) return 'zalo_message'
   if (['facebook_message_friend', MESSAGE_UID_ACTION_ID, 'facebook_page_to_message'].includes(actionId)) return 'facebook_message'
@@ -218,7 +221,9 @@ const ACTION_CODE_LABELS: Record<string, string> = {
   zalo_change_alias: 'Đổi tên Zalo',
   email_send: 'Gửi email',
   sms_send: 'Gửi SMS',
-  voice_call: 'Gọi tự động qua SIM'
+  voice_call: 'Gọi tự động qua SIM',
+  tiktok_comment: 'Comment TikTok',
+  tiktok_like: 'Thả tim TikTok'
 }
 
 const ACTION_LIMIT_UNITS: Record<string, string> = {
@@ -243,7 +248,9 @@ const ACTION_LIMIT_UNITS: Record<string, string> = {
   zalo_cancel_sent_friend_request: 'lời mời',
   email_send: 'email',
   sms_send: 'tin nhắn',
-  voice_call: 'cuộc gọi'
+  voice_call: 'cuộc gọi',
+  tiktok_comment: 'comment',
+  tiktok_like: 'tim'
 }
 
 const getActionCodeLabel = (code: string) => ACTION_CODE_LABELS[code] || code
@@ -423,7 +430,7 @@ const isLimitActionVisibleForCampaign = (campaign: CampaignConfig, actionCode: s
   if (actionId === FACEBOOK_GROUP_POST_ACTION_ID && actionCode === 'fb_comment') return extra.enableComment === true
   if (COMMENT_SEEDING_ACTION_IDS.has(actionId)) {
     if (actionCode === 'fb_comment') return true
-    if (actionCode === 'fb_like_post') return extra.enablePostLike === true
+    if (actionCode === 'fb_like_post' || actionCode === 'tiktok_like') return extra.enablePostLike === true
   }
   if (actionId === NEWSFEED_INTERACTION_ACTION_ID) {
     if (actionCode === 'fb_comment') return extra.enableComment === true
@@ -810,6 +817,8 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   const accounts = useCampaignStore(state => state.accounts)
   const showAlert = useUiStore(state => state.showAlert)
   const showConfirm = useUiStore(state => state.showConfirm)
+  const tiktokCommentMaxChars = useAuthStore(state => state.user?.tiktokLimits?.commentMaxChars) ?? TIKTOK_COMMENT_PLATFORM_MAX_CHARS
+  const tiktokLengthAcceptedRef = useRef('')
   const [saving, setSaving] = useState(false)
   const saveInFlight = useRef(false)
   const saveCompletion = useCampaignSaveCompletion(campaign.id)
@@ -837,6 +846,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   const isFormattedContentEnabled = canUseFormattedContent && formData.formattedContentEnabled
   const isRichContentEditorEnabled = (isEmailCampaign && formData.emailBodyIsHtml) || isFormattedContentEnabled
   const isCommentSeedingCampaign = COMMENT_SEEDING_ACTION_IDS.has(actionId)
+  const isTiktokSeedingCampaign = actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
   const isNewsfeedInteractionCampaign = actionId === NEWSFEED_INTERACTION_ACTION_ID
   const isFacebookGroupPostCampaign = actionId === FACEBOOK_GROUP_POST_ACTION_ID
   const isFacebookJoinGroupCampaign = actionId === FACEBOOK_JOIN_GROUP_ACTION_ID
@@ -1007,7 +1017,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     }
 
     const invalidIndex = findInvalidAdvancedContentItemIndex(normalizedAdvancedContentItems, {
-      allowMediaOnly: !isMobileManagedSmsCampaign,
+      allowMediaOnly: !isMobileManagedSmsCampaign && !isTiktokSeedingCampaign,
       contentIsEmpty: isRichContentEditorEnabled ? isFormattedContentEmpty : undefined
     })
     if (invalidIndex < 0) {
@@ -1024,7 +1034,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     showAlert(
       isMobileManagedSmsCampaign
         ? `Nội dung nâng cao số ${invalidIndex + 1} chưa có nội dung SMS.`
-        : `Nội dung nâng cao số ${invalidIndex + 1} đang rỗng. Vui lòng nhập nội dung hoặc chọn media, hoặc xoá nội dung này.`,
+        : `Nội dung nâng cao số ${invalidIndex + 1} đang rỗng. Vui lòng nhập nội dung ${isTiktokSeedingCampaign ? '' : 'hoặc chọn media, '}hoặc xoá nội dung này.`,
       'error'
     )
     return false
@@ -1494,7 +1504,11 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     const isBasicContentMode = !formData.advancedContentEnabled
     const isManualAdvancedContentMode = formData.advancedContentEnabled && !isGroupSnapshotSource
     const isDataGroupContentMode = formData.advancedContentEnabled && isGroupSnapshotSource
-    const note = formData.advancedContentEnabled
+    const note = isTiktokSeedingCampaign && !isDataGroupContentMode
+      ? isManualAdvancedContentMode
+        ? 'Tạo nhiều nội dung comment thủ công, mỗi nội dung là một biến thể hoàn chỉnh.'
+        : 'Dùng một nội dung comment cho chiến dịch. Có thể nhập nhiều biến thể bằng dấu | để xoay vòng khi comment.'
+      : formData.advancedContentEnabled
       ? 'Tạo nhiều nội dung riêng, mỗi nội dung là một biến thể hoàn chỉnh với media riêng. Mỗi lượt chạy sẽ xoay vòng qua các nội dung trong danh sách.'
       : isRichContentEditorEnabled
         ? 'Dùng dấu | để phân tách các nội dung có định dạng gửi luân phiên. Nhập \\| nếu muốn hiển thị dấu |.'
@@ -1577,7 +1591,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   }
 
   const renderAdvancedContentItemMedia = (item: CampaignAdvancedContentItem) => {
-    if (isMobileManagedSmsCampaign) return null
+    if (isMobileManagedSmsCampaign || isTiktokSeedingCampaign) return null
     if (isAdvancedContentReadOnly) {
       const mediaCount = (item.mediaItems || []).length
       return mediaCount > 0
@@ -1892,6 +1906,8 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
               ? 'Vui lòng nhập nội dung tin nhắn SMS.'
               : isVoiceCallCampaign
                 ? 'Vui lòng nhập nội dung cuộc gọi tự động.'
+              : isTiktokSeedingCampaign
+                ? 'Vui lòng nhập nội dung comment.'
               : isMessageCampaign
                 ? `Vui lòng nhập nội dung tin nhắn hoặc chọn ít nhất một ${isZaloMessageCampaign ? 'file' : campaignPlatform === 'facebook' ? 'ảnh/video' : 'ảnh'}.`
                 : `Vui lòng nhập nội dung chiến dịch hoặc chọn ít nhất một ${campaignPlatform === 'facebook' ? 'ảnh/video' : 'ảnh'}.`,
@@ -1942,6 +1958,20 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     if (showCommentContent && !validateCommentMediaPool('Media comment', formData.commentImageOption, formData.commentImages)) return
     if (isCommentSeedingCampaign && !isAdvancedContentMode && !validateSelectedMedia('Media comment', formData.commentImageOption, formData.commentImages, 'image-video')) return
     if (showCommentContent && !validateSelectedMedia('Media comment', formData.commentImageOption, formData.commentImages, 'image-video')) return
+
+    // Nội dung dài hơn trần comment TikTok thì hỏi một lần như form chính, không chặn lưu.
+    if (isTiktokSeedingCampaign && !isLegacyManualAdvancedSource) {
+      const variants = isAdvancedContentMode ? normalizedAdvancedContentItems.map(item => item.content) : splitContentVariants(formData.commentContent)
+      const question = tiktokCommentTooLongQuestion(variants.map(renderContentSpinMax), tiktokCommentMaxChars)
+      const signature = JSON.stringify(variants)
+      if (question && tiktokLengthAcceptedRef.current !== signature) {
+        showConfirm(question, () => {
+          tiktokLengthAcceptedRef.current = signature
+          window.setTimeout(() => { void handleSave() }, 0)
+        }, { title: 'Nội dung comment quá dài', confirmText: 'Vẫn lưu', cancelText: 'Quay lại', variant: 'primary' })
+        return
+      }
+    }
 
     saveInFlight.current = true
     setSaving(true)
@@ -2127,7 +2157,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
             <div className="stepper-section-header static">
               <div className="stepper-section-header-left">
                 <span className="stepper-section-title">
-                  {isEmailCampaign ? 'Nội dung email' : isMessageCampaign ? 'Nội dung tin nhắn' : 'Nội dung'}
+                  {isEmailCampaign ? 'Nội dung email' : isMessageCampaign ? 'Nội dung tin nhắn' : isTiktokSeedingCampaign ? 'Nội dung comment' : 'Nội dung'}
                 </span>
               </div>
             </div>
@@ -2269,7 +2299,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
                         />
                         <span>Viết nội dung comment cho mỗi lượt chạy</span>
                       </label>
-                      {renderMediaPicker('comment')}
+                      {!isTiktokSeedingCampaign && renderMediaPicker('comment')}
                     </>
                   ) : <div className="stepper-form-group">
                     <label>{isEmailCampaign ? (formData.emailBodyIsHtml ? 'Nội dung HTML' : 'Nội dung email') : isFormattedContentEnabled ? 'Nội dung có định dạng' : isMessageCampaign ? 'Nội dung tin nhắn' : 'Nội dung chiến dịch'}</label>

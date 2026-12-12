@@ -229,7 +229,7 @@ import { TiktokCollectSection } from './TiktokCollectSection'
 import { tiktokCollectSaveIssue } from '../../../../shared/tiktokCollect'
 import {
   TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, defaultTiktokMaxVideoAgeDays, formatTiktokTargetRows,
-  normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokCommentLength, tiktokSourceChangesTargetKind, tiktokSourceUsesKeywords,
+  normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokCommentTooLongQuestion, tiktokSourceChangesTargetKind, tiktokSourceUsesKeywords,
   type TiktokSeedingSource
 } from '../../../../shared/tiktok'
 import {
@@ -6335,7 +6335,7 @@ export default function CampaignFormModal({
     showAlert(
       isMobileManagedSmsCampaign
         ? `Nội dung nâng cao số ${invalidIndex + 1} chưa có nội dung SMS.`
-        : `Nội dung nâng cao số ${invalidIndex + 1} đang rỗng. Vui lòng nhập nội dung hoặc chọn media, hoặc xoá nội dung này.`,
+        : `Nội dung nâng cao số ${invalidIndex + 1} đang rỗng. Vui lòng nhập nội dung ${isTiktokSeedingCampaign ? '' : 'hoặc chọn media, '}hoặc xoá nội dung này.`,
       'error'
     )
     return false
@@ -7883,12 +7883,11 @@ export default function CampaignFormModal({
         const variants = isAdvancedContentMode && !isAdvancedGroupSource
           ? normalizeAdvancedContentItems(formData.advancedContentItems).map(item => item.content)
           : splitContentVariants(formData.commentContent)
-        const tooLongIndex = variants.findIndex(variant => tiktokCommentLength(renderContentSpinMax(variant)) > maxChars)
+        const tooLongQuestion = tiktokCommentTooLongQuestion(variants.map(renderContentSpinMax), maxChars)
         const signature = `tiktok-length:${maxChars}:${JSON.stringify(variants)}`
-        if (tooLongIndex >= 0 && contentWarningAcceptedRef.current !== signature) {
-          const length = tiktokCommentLength(renderContentSpinMax(variants[tooLongIndex]))
+        if (tooLongQuestion && contentWarningAcceptedRef.current !== signature) {
           showConfirm(
-            `Nội dung comment thứ ${tooLongIndex + 1} dài ${length.toLocaleString('vi-VN')} ký tự, quá giới hạn ${maxChars.toLocaleString('vi-VN')} ký tự của TikTok. Phần thừa sẽ bị cắt khi comment.`,
+            tooLongQuestion,
             () => {
               contentWarningAcceptedRef.current = signature
               sharedDataConfirmedRef.current = sharedDataConfirmed
@@ -8288,7 +8287,7 @@ export default function CampaignFormModal({
     }
     const hasCommentImages = formData.commentImageOption !== 'none' && formData.commentImages.length > 0
     if (isCommentSeedingCampaign && !isAdvancedContentMode && !formData.commentContent.trim() && !hasCommentImages) {
-      showAlert('Vui lòng nhập nội dung comment hoặc chọn media comment.', 'error')
+      showAlert(isTiktokSeedingCampaign ? 'Vui lòng nhập nội dung comment.' : 'Vui lòng nhập nội dung comment hoặc chọn media comment.', 'error')
       return
     }
     if (!isDataGroupSource && !isEditingSavedCampaign && isCommentSeedingCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign) {

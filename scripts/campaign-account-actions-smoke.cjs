@@ -16,7 +16,8 @@ function load(file, imports = {}) {
 const limitsModule = load('src/shared/accountActionLimits.ts')
 const webScan = load('src/shared/webScan.ts')
 const listingPost = load('src/shared/listingPost.ts')
-const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan, './listingPost': listingPost })
+const tiktok = load('src/shared/tiktok.ts', { './tiktokCollect': load('src/shared/tiktokCollect.ts', { './phone': load('src/shared/phone.ts') }) })
+const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan, './listingPost': listingPost, './tiktok': tiktok })
 const shared = load('src/shared/campaignAccountActions.ts')
 
 let queries = []

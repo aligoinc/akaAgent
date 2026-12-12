@@ -27,6 +27,7 @@ import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlement
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
 import { LISTING_SITE_LABELS, LISTING_SITES_READY, isListingSite, type ListingSite } from '../../../../shared/listingPost'
 import { websiteLoginCheckText } from '../../../../shared/listingPostReview'
+import { tiktokCaptchaHelpText } from '../../../../shared/tiktok'
 import { WEB_SCAN_SITES, type WebScanSite } from '../../../../shared/webScan'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
@@ -1012,6 +1013,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       await loadAccounts()
       const name = site === 'tiktok' ? 'TikTok' : site && isListingSite(site) ? LISTING_SITE_LABELS[site] : 'trang'
       if (result === 'logged_in') useUiStore.getState().showAlert(websiteLoginCheckText(account.name, name, 'logged_in'), 'success')
+      else if (site === 'tiktok' && result === 'challenge') useUiStore.getState().showAlert(tiktokCaptchaHelpText(account.name), 'error')
       else useUiStore.getState().showAlert(websiteLoginCheckText(account.name, name, result), 'error')
     } catch (err: any) {
       useUiStore.getState().showAlert(`Lỗi kiểm tra: ${err.message}`, 'error')

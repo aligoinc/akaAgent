@@ -18,6 +18,8 @@ import {
 } from '../../../../shared/formattedContent'
 import { isRecentDeliveryCooldownEnabled } from '../../../../shared/campaignDeliveryCooldown'
 import { campaignRepeatIntervalLabel, readCampaignRepeat } from '../../../../shared/campaignRepeat'
+import { TIKTOK_COMMENT_SEEDING_ACTION_ID, normalizeTiktokSeedingSettings, type TiktokSeedingSource } from '../../../../shared/tiktok'
+import { TIKTOK_COLLECT_FIELDS, type TiktokCollectDestination } from '../../../../shared/tiktokCollect'
 import { normalizeAdvancedContentItems } from '../../../../shared/advancedContent'
 import { CAMPAIGN_PARALLEL_RUN_SHORT_LABEL, canShowCampaignParallelRun } from '../../../../shared/campaignParallelRun'
 import { NEXT_DAY_START_INFO_LABEL, campaignUsesNextDayStart, nextDayStartTimeFromSettings } from '../../../../shared/campaignNextDayStart'
@@ -71,8 +73,23 @@ const ACTION_CODE_LABELS: Record<string, string> = {
   zalo_join_group_link: 'Zalo - Tham gia group',
   zalo_cancel_sent_friend_request: 'Zalo - Huỷ lời mời kết bạn',
   zalo_tag_contact: 'Zalo - Gắn tag',
-  zalo_change_alias: 'Zalo - Đổi tên'
+  zalo_change_alias: 'Zalo - Đổi tên',
+  tiktok_comment: 'Comment TikTok',
+  tiktok_like: 'Thả tim TikTok'
 }
+
+// TikTok - Comment seeding: cùng chữ với form (TiktokSeedingFormSections, TiktokCollectSection).
+const TIKTOK_SOURCE_LABELS: Record<TiktokSeedingSource, string> = {
+  accounts: 'Bài mới của danh sách tài khoản',
+  keyword_accounts: 'Tìm tài khoản, rồi comment video mới nhất của họ',
+  keyword_videos: 'Tìm video, rồi comment vào video đó'
+}
+const TIKTOK_COLLECT_LABELS: ReadonlyArray<[TiktokCollectDestination, string]> = [
+  ['account', 'Tài khoản TikTok (chủ video)'],
+  ['phone', 'SĐT trong giới thiệu'],
+  ['email', 'Email trong giới thiệu'],
+  ['video', 'Link video đã comment']
+]
 
 const POST_SORT_LABELS: Record<NonNullable<CampaignExtraSettings['sortTypePost']>, string> = {
   most_relevant: 'Phù hợp nhất',
@@ -124,6 +141,7 @@ const ACTIONS_WITHOUT_MAIN_CONTENT = new Set([
   'facebook_find_data_search',
   'facebook_comment_seeding',
   'facebook_comment_seeding_post',
+  TIKTOK_COMMENT_SEEDING_ACTION_ID,
   NEWSFEED_INTERACTION_ACTION_ID,
   'facebook_join_group',
   FACEBOOK_GROUP_INVITE_ACTION_ID,
@@ -626,6 +644,30 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'AI viết lại comment', value: onOff(extra.rewriteCommentContentEachRun), hidden: !commentSettingsEnabled }
   ]
 
+  const isTiktokSeeding = actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+  const tiktok = normalizeTiktokSeedingSettings(extra.tiktokSeeding)
+  const tiktokRows: InfoRow[] = [
+    { label: 'Comment theo', value: TIKTOK_SOURCE_LABELS[tiktok.source] },
+    { label: 'Số tài khoản lấy trên mỗi từ khoá', value: tiktok.accountsPerKeyword, hidden: tiktok.source !== 'keyword_accounts' },
+    { label: tiktok.source === 'keyword_videos' ? 'Số video cần comment trên mỗi từ khoá' : 'Số video cần comment trên mỗi tài khoản', value: extra.postsPerTarget ?? '-' },
+    { label: 'Chỉ video đăng trong', value: tiktok.maxVideoAgeDays > 0 ? `${tiktok.maxVideoAgeDays} ngày` : 'Không giới hạn' },
+    { label: 'Lượt xem tối thiểu', value: tiktok.minViews.toLocaleString('vi-VN'), hidden: tiktok.source !== 'keyword_videos' },
+    { label: 'Bỏ qua video ghim', value: onOff(tiktok.skipPinned), hidden: tiktok.source === 'keyword_videos' },
+    { label: 'Thả tim video khi comment', value: onOff(extra.enablePostLike) },
+    { label: 'Caption phải chứa 1 trong các từ khoá', value: textOrDash(extra.postKeywords), fullWidth: true, hidden: !extra.isFindPostByKeywords },
+    { label: 'Ý nghĩa caption là (dùng AI)', value: textOrDash(extra.postContentAI), fullWidth: true, hidden: !extra.isFindPostByContentAI },
+    { label: 'Nội dung comment', value: extra.advancedContentEnabled ? 'Theo nội dung nâng cao ở phần Nội dung & nguồn' : textOrDash(extra.commentContent), fullWidth: true },
+    { label: 'AI viết lại comment', value: onOff(extra.rewriteCommentContentEachRun) },
+    { label: 'Lấy data đẩy vào Nhóm data', value: onOff(tiktok.collect.enabled) },
+    ...TIKTOK_COLLECT_LABELS.map(([key, label]) => ({ label, value: textOrDash(tiktok.collect.groups[key]?.groupName), hidden: !tiktok.collect.enabled || !tiktok.collect.groups[key] })),
+    {
+      label: 'Thông tin lấy thêm',
+      value: textOrDash(TIKTOK_COLLECT_FIELDS.filter(field => tiktok.collect.fields.includes(field.key)).map(field => field.label).join(', ')),
+      fullWidth: true,
+      hidden: !tiktok.collect.enabled || tiktok.collect.fields.length === 0
+    }
+  ]
+
   const groupPostRows: InfoRow[] = [
     { label: 'Đăng bài dạng chia sẻ', value: onOff(extra.enableGroupPostShareToJoinedGroups) },
     { label: 'Rời group khi chờ duyệt', value: onOff(extra.leaveGroupOnPendingApproval) },
@@ -926,17 +968,18 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
             fullWidth: usesAdvancedMainMedia,
             hidden: !actionUsesMainMedia
           },
-          { label: 'AI viết lại nội dung', value: onOff(extra.rewriteContentEachRun), hidden: isFormattedContent || (actionId === 'email_send' && extra.emailBodyIsHtml === true) },
-          ...emailRows.map(row => ({ ...row, hidden: row.hidden || !hasEmailSettings })),
-          ...sourceRows.map(row => ({ ...row, hidden: row.hidden || !hasSourceSettings }))
+          { label: 'AI viết lại nội dung', value: onOff(extra.rewriteContentEachRun), hidden: isTiktokSeeding || isFormattedContent || (actionId === 'email_send' && extra.emailBodyIsHtml === true) },
+          ...emailRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || !hasEmailSettings })),
+          ...sourceRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || !hasSourceSettings }))
         ])}
 
         {renderSection('Cài đặt hành động', [
           ...newsfeedRows.map(row => ({ ...row, hidden: row.hidden || !hasNewsfeedSettings })),
           ...commentRows.map(row => ({ ...row, hidden: row.hidden || !hasCommentSettings })),
+          ...tiktokRows.map(row => ({ ...row, hidden: row.hidden || !isTiktokSeeding })),
           ...groupPostRows.map(row => ({ ...row, hidden: row.hidden || actionId !== 'facebook_group_post' })),
           ...postBumpRows.map(row => ({ ...row, hidden: row.hidden || !hasPostBump })),
-          ...messageRows.map(row => ({ ...row, hidden: row.hidden || !hasMessageSettings }))
+          ...messageRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || !hasMessageSettings }))
         ])}
       </div>
 

@@ -369,7 +369,7 @@ Không làm đợt đầu. Kiểm Web / iOS không vỡ khi gặp tài khoản /
 
 Anh chốt 11/12: **bật bằng setting giống hệt Đăng tin BĐS** (`web_post.campaigns`): setting `tiktok.campaigns` = `{"organizationIds":[1]}` lúc đầu, mở thêm tổ chức chỉ sửa setting; không làm gói riêng, không thêm cột cờ trên bảng tổ chức. Desktop đọc lúc đăng nhập (mục 4.3), nên đổi setting có hiệu lực khi khách đăng nhập lại. (Ngày 10/12 anh trả lời "không" cho câu này ở bản 2; ngày 11/12 anh chọn setting như BĐS.)
 
-Dù vậy, loại chiến dịch vẫn phải `is_active = false` tới khi bản Desktop có TikTok phát hành (Desktop cũ coi nền tảng lạ là Facebook).
+Loại chiến dịch giữ `is_active = false` cả sau khi phát hành (Desktop cũ coi nền tảng lạ là Facebook, mà máy cũ còn trong đàn): bản Desktop có TikTok đọc riêng dòng này khi tổ chức nằm trong `tiktok.campaigns` ([campaignActionRepository.ts:98](../src/main/data/repositories/campaignActionRepository.ts:98)), như ba loại quét data website của V618. Mở cho khách chỉ là thêm tổ chức vào setting, không bật `is_active`.
 
 ## 5. Các đợt
 
@@ -430,8 +430,36 @@ Phần comment bị ẩn (`comment.status` 2) để xử lý sau cùng. Đã cod
 - **Sau khi chạy: đưa khách vào nhóm** (mục 2.11): chỉ nguồn "Bài mới của danh sách tài khoản" (data đầu vào là tài khoản TikTok); thao tác `tiktok_comment` / `tiktok_like`; nhóm đích phải là "Tài khoản TikTok". WebApp `campaignResultGroups.ts` (chép nguyên văn sang Desktop), hàm DB `private.aka_agent_journey_tiktok_group_row` + nhánh `tiktok_person` trong `aka_agent_journey_engine_group_adds` (V758 p2), `tiktok_comment_seeding` là loại "không phải người" trong `aka_agent_journey_non_person_action` và journey-core.
 - **Lặp lại sau khi chạy xong**: `tiktok_comment_seeding` vào danh sách cho đơn vị phút (WebApp `campaignRepeat.ts`, chép sang Desktop; V758 p2 vá `private.aka_agent_campaign_repeat_config`).
 - **Nội dung nâng cao**: bật cho TikTok, mỗi mục là một comment, không có ô media (mục chỉ có media là mục rỗng); cảnh báo comment dài xét từng mục. Câu chế độ nội dung đổi riêng cho TikTok.
+- Hai loại Nhóm data `tiktok_person` / `tiktok_video_url` tạo bật sẵn trong p3: Desktop đang chạy (11.7) hiện mọi loại đang bật trong ô chọn loại khi tạo / lọc Nhóm data nên mọi khách thấy ngay sau khi apply (Web lọc theo danh sách mã trong code nên không thấy). Anh chốt 11/12/2026 "Giữ như hiện tại" (không tắt sẵn).
+- **V758 p1 → p2 → p3 đã apply akachat 21:44:40–21:44:51 VN 11/12/2026** theo yêu cầu ("vậy giờ apply đi"); sổ `20261211144440` / `20261211144444` / `20261211144449`, md5 sổ = file, không apply lại; [biên nhận](../migrations/snapshots/tiktok-comment-seeding-v758/apply-receipt.json). Chưa deploy API/Web, chưa build Desktop.
 - V758: p2 vá thêm 4 hàm (md5 production đọc 11/12, `scripts/fixtures/tiktok/live-20261211/`): `aka_agent_ingest_data_group_v186_internal` nhận nền tảng `tiktok` cho `person` / `phone` / `email` / `campaign_input`, `aka_agent_campaign_repeat_config`, `aka_agent_journey_engine_group_adds`, `aka_agent_journey_non_person_action`; p3 thêm `limit_check_action_codes` `tiktok_like`, hai loại Nhóm data `tiktok_person` / `tiktok_video_url` (category_item hệ thống) và chính sách TT12 / TT13.
 - Kiểm: `runner-smoke.cjs` 104, `shared-smoke.cjs` 50, `run-form-ui-smoke.cjs` 12 ca, `v758-smoke.cjs` 21, `run-campaign-result-groups-ui-smoke.cjs` 8 (`CRG_UI_CHROMIUM=<Chrome>`), `run-campaign-repeat-ui-smoke.cjs` 8, `campaign-result-groups-desktop-smoke.cjs` 5; WebApp typecheck mọi gói + `campaignRepeat` / `campaignResultGroups` / journey-core 204 bài. `campaign-repeat-scheduler-smoke.cjs` hỏng sẵn trên `dev_3` (bản giả thiếu `handleRecurringRefreshAfterCompletion` của #784). Thả tim thật đã thử trên tài khoản thử (2 video), chưa chạy cả lượt lấy data trên TikTok thật.
+
+### 5.2d Chạy thật trong app dev (12/12/2026, anh: "nếu trước sau gì cũng phải test bằng app sao ko test luôn bằng app luôn", "Chạy luôn")
+
+App dev từ nhánh, tổ chức 1, tài khoản thử 14842; chiến dịch 75025 (theo tài khoản), 75069 (tìm video), 75083 (tìm tài khoản), 75153 (bản nhân bản). Comment và tim đều gửi lên TikTok thật.
+
+**Chạy đúng:** ba nguồn video, thả tim, lấy data vào Nhóm data (tài khoản, SĐT, email, link video), lọc caption bằng AI, AI viết lại, nội dung cơ bản và nâng cao, Thêm data, sửa, sửa nhanh nội dung và giới hạn, nhân bản (cài đặt TikTok và nội dung trùng bản gốc), giới hạn giờ, xuất Excel, mọi tab chi tiết, tắt tiếng tab.
+
+**Ngắt giữa lượt:**
+
+| Tình huống | Kết quả |
+|---|---|
+| App chết ngay lúc bấm Đăng | SYS02: data đóng, không gửi lại; video nằm trong sổ nên không comment lần hai |
+| App chết khi vừa mở video | SYS01: data về "chờ xử lý", mở lại app thì chạy tiếp và xong |
+| Bấm Tạm dừng giữa data | Xong comment đang làm (cả thả tim, đẩy data) rồi dừng; data đó đóng "hoàn thành" dù chưa đủ số video |
+
+**Lỗi tìm ra và đã sửa:**
+
+- Bài ảnh (`/photo/<mã>`) ra TT10 và khoá tài khoản 60 phút: trang này không có dữ liệu nhúng. Bộ chạy mở bằng `/video/<mã>` (TikTok vẫn hiện đúng bài ảnh); link trong lịch sử giữ `/photo/`.
+- Nhãn "Đã ghim" hiện sau lưới video 0,2–0,5 giây nên có lúc đọc mất. Khi đó video ghim cũ làm cả tài khoản bị bỏ qua "Đăng quá N ngày", hoặc video ghim bị comment. Nay mỗi video xét theo ngày của chính nó, và trong 3 ô đầu, ô cũ hơn một video phía sau quá 10 ngày là video ghim (`withPinnedByOrder`; 10 ngày vì video đăng hẹn giờ có mã tạo sớm hơn lúc đăng). Còn sót: video ghim mất nhãn mà chỉ lệch trong 10 ngày thì không phân biệt được.
+- Thẻ tìm kiếm không ghi lượt xem thì xét "Lượt xem tối thiểu" theo số của trang video.
+- Sửa nhanh "Cập nhật nội dung + media" ghi vào ô mà bộ chạy TikTok không đọc và có ô chọn ảnh; nay sửa đúng nội dung comment, không có media.
+- Mã thô `tiktok_comment` hiện cho khách ở sửa nhanh giới hạn và cột "Giới hạn lượt" (tên ngắn "Comment" / "Thả tim" ở `campaignLimitProgress.ts`, sửa ở WebApp trước rồi chép).
+
+**Giả lập phần app không thử hết** (`node scripts/tiktok/runner-fuzz.cjs --seed N --cases 20000`): bộ chạy thật trên một TikTok giả biết sự thật của từng video, cài đặt ngẫu nhiên, 1–3 lượt mỗi data trên cùng sổ video, có captcha, đăng xuất, mất mạng, mất lượt, dừng giữa chừng, TikTok từ chối / không trả lời. Hạt giống 1–11, 220.000 chiến dịch, ~413.000 comment: không comment trùng, không comment video ngoài điều kiện, không vượt số lượng / lượt còn lại, không bỏ sót ở ca sạch. `--mutants` làm hỏng mã theo 9 kiểu, bắt đủ 9.
+
+**Chưa có:** lấy danh sách tài khoản từ Nhóm data (mục 2.3) chưa code, cần một migration. **Chưa thử:** "Sau khi chạy: đưa khách vào nhóm" và lặp lại sau khi chạy xong (cần API Web của nhánh), TT03 / TT06 trên TikTok thật, nhiều tài khoản cùng lúc.
 
 ### 5.3 Câu cho khách anh duyệt (11/12/2026, anh: "Duyệt câu ngay", chốt qua hộp chọn)
 

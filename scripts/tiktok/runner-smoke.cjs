@@ -92,18 +92,20 @@ function scenario(opts = {}) {
       }
       if (name === T.TIKTOK_BLOCKS.profile) {
         return { ok: true, output: { state: 'ok', self: 'me', owner: { uniqueId: 'shop.abc' }, videos: videos.map(v => ({ id: v.id, kind: 'video',
-          username: v.username ?? 'shop.abc', url: `https://www.tiktok.com/@${v.username ?? 'shop.abc'}/video/${v.id}`, pinned: !!v.pinned,
+          username: v.username ?? 'shop.abc', url: `https://www.tiktok.com/@${v.username ?? 'shop.abc'}/${v.photo ? 'photo' : 'video'}/${v.id}`, pinned: !!v.pinned,
           views: v.views ?? 100, caption: v.gridCaption ?? '' })) } }
       }
       if (name === T.TIKTOK_BLOCKS.search) {
         return { ok: true, output: { state: 'ok', self: 'me', videos: videos.map(v => ({ id: v.id, kind: 'video', username: v.username ?? 'u1',
-          url: `https://www.tiktok.com/@${v.username ?? 'u1'}/video/${v.id}`, caption: v.desc ?? '', views: v.views ?? 100 })) } }
+          url: `https://www.tiktok.com/@${v.username ?? 'u1'}/video/${v.id}`, caption: v.desc ?? '', views: v.cardNoViews ? null : v.views ?? 100 })) } }
       }
       if (name === T.TIKTOK_BLOCKS.video) {
+        // Trang thật: bài ảnh mở bằng /photo/ không có dữ liệu nhúng, chờ tới hết hạn.
+        if (/\/photo\//.test(input.url)) return { ok: true, output: { self: 'me', timedOut: true } }
         const v = byId.get(input.videoId)
         if (!v || v.gone) return { ok: true, output: { state: 'not_found', self: 'me' } }
         return { ok: true, output: { state: 'ok', self: 'me', video: { id: v.id, desc: v.desc ?? '', createTime: v.createTime ?? null,
-          isAd: !!v.isAd, digged: !!v.digged, author: { uniqueId: v.username ?? 'shop.abc', nickname: v.nickname ?? 'Shop ABC',
+          isAd: !!v.isAd, digged: !!v.digged, views: v.views ?? 100, author: { uniqueId: v.username ?? 'shop.abc', nickname: v.nickname ?? 'Shop ABC',
             signature: v.bio ?? '', followerCount: v.followers ?? 0, videoCount: v.videoCount ?? null, bioLink: v.bioLink ?? '' } } } }
       }
       if (name === T.TIKTOK_BLOCKS.type) return { ok: true, output: { ready: true, typed: input.text } }
@@ -177,6 +179,7 @@ async function main() {
     ok('1 log bỏ qua ghim / đã comment / quá ngày', ['Video ghim', 'Đã comment video này trong chiến dịch'].every(reason =>
       s.logs[0].entries.some(e => e.reason === reason)) && s.logs[0].entries.some(e => e.reason.startsWith('Đăng quá 7 ngày')), s.logs[0])
     ok('1 data có cid', s.reports[0].raw.data.tiktok.cid === 'c1' && s.reports[0].raw.data.tiktok.videoId === fresh1, s.reports[0].raw.data)
+    ok('1 dòng kết quả có link video', s.reports[0].raw.data.postUrl === s.reports[0].raw.data.tiktok.url && /\/video\//.test(s.reports[0].raw.data.postUrl), s.reports[0].raw.data)
     ok('1 tên trong nội dung', s.calls.includes('content:Shop ABC'))
   }
 
@@ -201,6 +204,55 @@ async function main() {
     const s = scenario({ videos: [{ id: daysAgoId(1, 1) }, { id: daysAgoId(1, 2) }], sleepSeconds: 60, sleepResult: false })
     const end = await s.run()
     ok('4 dừng trong lúc nghỉ', end.done === true && s.reports.length === 1 && !s.calls.includes(`block:open_video:${daysAgoId(1, 2)}`), s.calls)
+  }
+
+  // 4b. Bài ảnh: mở bằng /video/<mã>, link ghi lịch sử vẫn là link bài ảnh
+  {
+    const a = daysAgoId(1, 1), b = daysAgoId(1, 2)
+    const s = scenario({ videos: [{ id: a, photo: true }, { id: b, photo: true }], postsPerTarget: 2 })
+    await s.run()
+    ok('4b comment được cả hai bài ảnh', s.reports.length === 2 && s.reports.every(r => r.raw.ok), s.reports)
+    ok('4b link lịch sử giữ /photo/', s.reports.every(r => /\/photo\/\d+$/.test(r.raw.data.postUrl)), s.reports.map(r => r.raw.data.postUrl))
+  }
+
+  // 4c. Trang chưa kịp hiện nhãn "Đã ghim" (chạy thật 12/12/2026): 3 video cũ đứng đầu lưới vẫn là video ghim, video mới phía sau vẫn comment được
+  {
+    const pins = [daysAgoId(150, 1), daysAgoId(130, 2), daysAgoId(620, 3)], fresh = [daysAgoId(2, 4), daysAgoId(3, 5)], old = daysAgoId(40, 6)
+    const s = scenario({ videos: [...pins, ...fresh, old].map(v => ({ id: v })), postsPerTarget: 2 })
+    await s.run()
+    ok('4c comment đủ hai video mới', s.reports.length === 2 && s.reports.every(r => r.raw.ok), s.reports.map(r => r.raw))
+    ok('4c ba video đầu ghi là video ghim', s.logs[0].entries.filter(e => e.reason === 'Video ghim').map(e => e.videoId).join() === pins.join(), s.logs[0])
+  }
+  // 4d. Video ghim trong hạn tuổi nhưng mất nhãn: bỏ qua khi tích "Bỏ qua video ghim", vẫn comment khi không tích
+  {
+    const pin = daysAgoId(20, 1), fresh = [daysAgoId(1, 2), daysAgoId(2, 3)]
+    const videos = [pin, ...fresh].map(v => ({ id: v }))
+    const on = scenario({ videos, postsPerTarget: 3, settings: { maxVideoAgeDays: 30 } })
+    await on.run()
+    ok('4d tích bỏ qua: không mở video ghim', on.reports.length === 2 && !on.calls.includes(`block:open_video:${pin}`), on.calls)
+    const off = scenario({ videos, postsPerTarget: 3, settings: { maxVideoAgeDays: 30, skipPinned: false } })
+    await off.run()
+    ok('4d không tích: comment cả video ghim', off.reports.length === 3, off.reports.length)
+  }
+  // 4f. Thẻ tìm kiếm không ghi lượt xem: xét theo số lượt xem của trang video
+  {
+    const few = daysAgoId(1, 1), many = daysAgoId(1, 2)
+    const s = scenario({ targetName: 'cà phê', targetUid: 'cà phê', postsPerTarget: 2, settings: { source: 'keyword_videos', minViews: 1000 },
+      videos: [{ id: few, views: 50, cardNoViews: true }, { id: many, views: 5000, cardNoViews: true }] })
+    await s.run()
+    ok('4f chỉ comment video đủ lượt xem', s.reports.length === 1 && s.reports[0].step.key === `comment:${many}`, s.reports.map(x => x.step.key))
+    ok('4f log ghi lý do', s.logs[0]?.entries.some(e => e.videoId === few && e.reason === 'Ít hơn 1000 lượt xem'), s.logs[0]?.entries)
+  }
+  // 4e. Suy video ghim theo thứ tự: chỉ dãy liền ở đầu, tối đa 3
+  {
+    const flags = days => T.withPinnedByOrder(days.map((d, i) => ({ id: daysAgoId(d, i + 1), pinned: false }))).map(c => c.pinned ? 1 : 0).join('')
+    ok('4e lưới thường không có ghim', flags([1, 2, 3, 4]) === '0000', flags([1, 2, 3, 4]))
+    ok('4e hai ghim', flags([90, 30, 1, 2]) === '1100', flags([90, 30, 1, 2]))
+    ok('4e tối đa ba', flags([90, 80, 70, 60, 1]) === '11100', flags([90, 80, 70, 60, 1]))
+    ok('4e ghim mới nhất đứng trước ghim cũ: cả hai là ghim', flags([0, 60, 1, 2]) === '1100', flags([0, 60, 1, 2]))
+    ok('4e video hẹn giờ (mã sớm hơn ≤ 10 ngày) không phải ghim', flags([9, 1, 3, 4]) === '0000', flags([9, 1, 3, 4]))
+    ok('4e lệch thứ tự từ ô thứ 4 không phải ghim', flags([1, 2, 3, 60, 4]) === '00000', flags([1, 2, 3, 60, 4]))
+    ok('4e danh sách một video', flags([300]) === '0', flags([300]))
   }
 
   // 5. Từ khoá caption (bỏ dấu, chữ thường)
@@ -294,6 +346,7 @@ async function main() {
     const s = scenario({ videos: [{ id: daysAgoId(1, 1) }], postsPerTarget: 1, blocks: { [T.TIKTOK_BLOCKS.submit]: () => ({ ok: true, output: { timedOut: true } }) } })
     await s.run()
     const r = s.reports[0]
+    ok('12 TT08 vẫn có link video', /\/video\//.test(r.raw.data?.postUrl || ''), r.raw)
     ok('12 TT08 in_flight', s.reports.length === 1 && errOf(r) === 'err_tiktok_comment_unknown' && r.raw.phase === 'in_flight'
       && r.raw.evidence && r.raw.evidence.deliveryState === 'unknown', r)
     ok('12 đã ghi sổ trước khi bấm', order(s.calls, `ledger:mark:${daysAgoId(1, 1)}`, 'block:comment_submit'), s.calls)
@@ -584,7 +637,7 @@ async function main() {
   ok('22 AI "match"', T.parseTiktokCaptionAiResult('{"match": true}').matched === true)
   ok('22 lỗi AI vô vọng', T.isHopelessAiError('AI lỗi 402: no credits') && !T.isHopelessAiError('AI lỗi 503'))
   const payload = T.tiktokCaptionAiPayload('- Người cần tìm quán\n- Hỏi giá', 'Caption "a"')
-  ok('22 payload AI', payload.criteria === '1. Người cần tìm quán\n2. Hỏi giá' && payload.content === JSON.stringify('Caption "a"') && payload.entity_type === 'post', payload)
+  ok('22 payload AI', payload.criteria === '1. Người cần tìm quán\n2. Hỏi giá' && payload.content === JSON.stringify('Caption "a"') && /^video TikTok/.test(payload.entity_type), payload)
 
   console.log(`\n${pass} đạt, ${fail} hỏng`)
   process.exit(fail ? 1 : 0)

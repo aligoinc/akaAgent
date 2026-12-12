@@ -11,7 +11,7 @@ import { registerSendExclusionHandlers } from './handlers/campaignSendExclusionH
 import { accountOperationRegistry } from '../services/accountOperationRegistry'
 import { devicePresence } from '../services/devicePresenceService'
 import { desktopSession } from '../data/supabaseClient'
-import { app, ipcMain, BrowserWindow, powerMonitor, session } from 'electron'
+import { app, ipcMain, BrowserWindow, powerMonitor, session, webContents as electronWebContents } from 'electron'
 import { AuthEntitlements, AuthRenewalRequired, AuthUser, IPC_EVENTS, SavedLoginCredentials, ZaloLoginQrEvent } from '../../shared/types'
 import { WebviewRegistry } from '../playwright/webviewController'
 import { PageControllerRegistry } from '../v2/runtime/pageController'
@@ -26,7 +26,8 @@ import { ZaloRealtimeGroupCampaignManager } from '../services/zaloRealtimeGroupC
 import { createDesktopEventBot } from '../services/eventBotHost'
 import { createDesktopListingReviewWatcher, createDesktopWebsiteLoginWatcher } from '../services/listingReviewHost'
 import { WebsiteLoginTabCheck } from '../services/websiteLoginTabCheck'
-import { TiktokLoginCheck } from '../services/tiktokLoginCheck'
+import { TiktokLoginCheck, tiktokChallengeScript, type TiktokChallengeState } from '../services/tiktokLoginCheck'
+import { resolveXpathByName } from '../data/repositories/elementV2Repository'
 import { createDesktopListingSourceWatcher } from '../services/listingSourceHost'
 import type { EventBotRuntime } from '../services/eventBotRuntime'
 import { EmailRuntimeService } from '../services/emailRuntimeService'
@@ -464,6 +465,17 @@ export function registerIpcHandlers(
     enabled: () => getCurrentUser()?.tiktokEnabled === true,
     getAccount: id => supabase.getAccount(id),
     cookies: accountId => session.fromPartition(`persist:account_${accountId}`).cookies,
+    readChallenge: async accountId => {
+      const tabId = webviewRegistry.getWebContentsId(accountId)
+      const tab = tabId === null ? undefined : electronWebContents.fromId(tabId)
+      if (!tab || tab.isDestroyed()) return 'unknown'
+      const script = tiktokChallengeScript(await resolveXpathByName('tiktok_captcha'))
+      // Trang treo thì không chờ mãi: coi như chưa xác định, tài khoản giữ "checkpoint".
+      return await Promise.race([
+        tab.mainFrame.executeJavaScript(script) as Promise<TiktokChallengeState>,
+        new Promise<TiktokChallengeState>(resolve => setTimeout(() => resolve('unknown'), 5_000))
+      ])
+    },
     setLoginStatus: async (account, status) => {
       await supabase.updateAccount(account.id, { loginStatus: status })
       console.log(`[TiktokLogin] Account ${account.id}: ${account.loginStatus} -> ${status}`)

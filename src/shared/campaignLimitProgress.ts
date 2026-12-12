@@ -164,7 +164,8 @@ const SHORT_NAMES: Readonly<Record<string, string>> = {
   // Đăng tin BĐS (mã thao tác = mã loại chiến dịch, tên trang đã có trong tên chiến dịch) và quét data website.
   web_post_batdongsan: 'Đăng tin', web_post_nhatot: 'Đăng tin', web_post_alonhadat: 'Đăng tin',
   web_post_cafeland: 'Đăng tin', web_post_guland: 'Đăng tin', web_post_muaban: 'Đăng tin',
-  web_nhatot_phone: 'Hiện SĐT', web_batdongsan_phone: 'Hiện SĐT', web_yellowpages_page: 'Mở trang'
+  web_nhatot_phone: 'Hiện SĐT', web_batdongsan_phone: 'Hiện SĐT', web_yellowpages_page: 'Mở trang',
+  tiktok_comment: 'Comment', tiktok_like: 'Thả tim'
 }
 
 /** Tên ngắn cho ô hẹp của danh sách; thiếu thì dùng tên đầy đủ. */

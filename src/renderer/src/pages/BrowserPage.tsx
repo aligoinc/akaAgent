@@ -434,7 +434,7 @@ export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPa
               <span className="browser-tab-label" title={`${account.name} — ${getAccountPlatformLabel(account)}`}>
                 {account.name}{account.flatformType === 'zalo' ? ' — Zalo (trình duyệt)' : ''}
               </span>
-              <span className="browser-tab-platform">{account.flatformType}</span>
+              <span className="browser-tab-platform">{account.flatformType === 'tiktok' ? 'TikTok' : account.flatformType}</span>
               {backgroundPreviews.get(account.id)?.active && <span className="browser-tab-live-dot" />}
             </div>
           ))}

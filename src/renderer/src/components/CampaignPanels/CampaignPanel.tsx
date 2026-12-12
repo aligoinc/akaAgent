@@ -467,6 +467,8 @@ const CAMPAIGN_DETAIL_TARGET_COLUMN_DEFS: Record<CampaignDetailTargetColumnKey, 
 const getCampaignDetailTargetColumns = (campaign?: Pick<CampaignListItem, 'actionId'> | null): CampaignDetailTargetColumn[] => {
   const requirement = getCampaignInputDataRequirement(campaign?.actionId)
   const keys: CampaignDetailTargetColumnKey[] = ['name']
+  // TikTok: tên và định danh của data là một (`@tài khoản` hoặc từ khoá) nên chỉ cần một cột.
+  if (campaign?.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) return keys.map(key => CAMPAIGN_DETAIL_TARGET_COLUMN_DEFS[key])
 
   switch (requirement?.field) {
     case 'phone':
@@ -1681,7 +1683,8 @@ function AddInputDataToCampaignModal({
 
   const actionOptions = useMemo(() => (
     campaignActions
-      .filter(action => !!getCampaignInputDataRequirement(action.id))
+      // TikTok chỉ nhận data nhập trong "Thêm data" của chính nó (tài khoản TikTok hoặc từ khoá), không nhận data chép từ loại khác.
+      .filter(action => !!getCampaignInputDataRequirement(action.id) && action.id !== TIKTOK_COMMENT_SEEDING_ACTION_ID)
       .map(action => ({ value: action.id, label: action.name || action.id }))
       .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   ), [campaignActions])
@@ -4849,13 +4852,15 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return
     }
     if (postSearchLogRows.length === 0) {
-      showAlert('Chưa có log tìm bài để xuất.', 'info')
+      showAlert(`Chưa có ${postSearchLogLabel.toLowerCase()} để xuất.`, 'info')
       return
     }
 
     try {
       const rows = [
-        POST_SEARCH_LOG_EXPORT_HEADERS,
+        isSelectedTiktokSeedingCampaign
+          ? POST_SEARCH_LOG_EXPORT_HEADERS.map(label => label === 'Link bài' ? 'Link video' : label === 'Nội dung bài' ? 'Caption' : label)
+          : POST_SEARCH_LOG_EXPORT_HEADERS,
         ...postSearchLogRows.map(row => [
           row.timeLabel === '-' ? '' : row.timeLabel,
           row.action,
@@ -4885,13 +4890,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         { wch: 20 }
       ]
       const workbook = utils.book_new()
-      utils.book_append_sheet(workbook, sheet, 'Log tim bai')
+      utils.book_append_sheet(workbook, sheet, isSelectedTiktokSeedingCampaign ? 'Log tim video' : 'Log tim bai')
       const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
       writeFile(workbook, `post-search-log-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
-      showAlert('Đã xuất log tìm bài ra Excel.', 'success')
+      showAlert(`Đã xuất ${postSearchLogLabel.toLowerCase()} ra Excel.`, 'success')
     } catch (err) {
       console.error('Failed to export post search log:', err)
-      showAlert('Không thể xuất file Excel log tìm bài.', 'error')
+      showAlert(`Không thể xuất file Excel ${postSearchLogLabel.toLowerCase()}.`, 'error')
     }
   }
 

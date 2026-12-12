@@ -149,6 +149,11 @@ export function tiktokProfileUrl(username: string): string {
   return `${TIKTOK_WEB_ORIGIN}/@${String(username).replace(/^@+/, '')}`
 }
 
+/** Câu báo khi bấm "Kiểm tra đăng nhập" mà tài khoản còn bị TikTok bắt giải captcha (hai câu TT01 anh duyệt 11/12/2026). */
+export function tiktokCaptchaHelpText(accountName: string): string {
+  return `❌ ${accountName}: TikTok yêu cầu giải captcha để xác minh tài khoản. Mở trình duyệt của tài khoản, giải captcha trên TikTok rồi bấm Kiểm tra đăng nhập.`
+}
+
 export type TiktokPostKind = 'video' | 'photo'
 
 export type TiktokPostRef = { username: string; postId: string; kind: TiktokPostKind }
@@ -197,6 +202,13 @@ export function normalizeTiktokCommentText(value: unknown, maxChars = TIKTOK_COM
 
 export function tiktokCommentLength(value: unknown): number {
   return Array.from(String(value ?? '')).length
+}
+
+/** Câu hỏi lúc lưu khi một nội dung comment dài hơn trần (mục 2.12); null = không có nội dung nào quá dài. `variants` đã bung spin dài nhất. */
+export function tiktokCommentTooLongQuestion(variants: readonly string[], maxChars: number): string | null {
+  const index = variants.findIndex(variant => tiktokCommentLength(variant) > maxChars)
+  if (index < 0) return null
+  return `Nội dung comment thứ ${index + 1} dài ${tiktokCommentLength(variants[index]).toLocaleString('vi-VN')} ký tự, quá giới hạn ${maxChars.toLocaleString('vi-VN')} ký tự của TikTok. Phần thừa sẽ bị cắt khi comment.`
 }
 
 // SĐT / email trong phần giới thiệu: src/shared/tiktokCollect.ts (dùng chung với phần lấy data).

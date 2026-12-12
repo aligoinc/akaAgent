@@ -97,7 +97,11 @@ export async function listCampaignRunEventsByCampaign(
     ? options.eventTypes.map(type => String(type || '').trim()).filter(Boolean)
     : []
   if (eventTypes.length > 0) {
-    query = query.in('event_type', Array.from(new Set(eventTypes)))
+    // So bằng regex thay cho `in`: có `event_type = ANY(...)` thì lớp phân quyền theo nhân viên làm Postgres ước sai và quét cả chỉ mục
+    // event_type (~9 triệu dòng với extract_post_data), quá trần 3 giây của Desktop (đo 12/12/2026). Regex không dùng được chỉ mục đó nên
+    // câu luôn đi chỉ mục theo chiến dịch.
+    const names = Array.from(new Set(eventTypes)).map(type => type.replace(/[^a-z0-9_]/gi, '\\$&'))
+    query = query.filter('event_type', 'imatch', `^(${names.join('|')})$`)
   }
 
   const latest = options.latest === true

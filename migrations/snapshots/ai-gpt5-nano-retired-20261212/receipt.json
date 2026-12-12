@@ -1,0 +1,12 @@
+{
+  "what": "Đổi gpt-5-nano sang gpt-6-luna cho ai_model 1 (openai_akabiz_write_content) và 10 (openai_read_attachment); ai_using 24 (app_ai_generate_campaign_name) đổi reasoning.effort minimal -> none vì gpt-6-luna không nhận minimal",
+  "why": "OpenAI ngừng gpt-5-nano (lịch ngừng 11/12/2026, bản thay thế ghi là gpt-6-luna): từ 00:00 VN 12/12/2026 mọi lượt gọi trả 404 'has been deprecated'; 36 tổ chức mỗi giờ lúc 08-09h. Hỏng: AI viết lại (Facebook, Zalo, TikTok gửi nguyên văn nội dung gốc), duyệt bài newsfeed, đặt tên chiến dịch, đọc ảnh thành data",
+  "approved_by_user": "\"Đổi ngay\" (hộp chọn, sau khi anh hỏi chi phí có tương đương không)",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-12-12 09:47:48",
+  "ledger": "không có dòng sổ (chỉ sửa dữ liệu, không migration)",
+  "price_per_1m_usd": { "gpt-5-nano": { "input": 0.05, "output": 0.40 }, "gpt-6-luna": { "input": 0.10, "output": 0.50 } },
+  "tested_before": "17 yêu cầu thật ngày 11/12 phát lại bằng gpt-6-luna (viết lại 11, duyệt bài 4, đặt tên 2): viết lại + duyệt bài 15/15 đạt, đặt tên đạt sau khi đổi effort (none và low đều đạt, chọn none)",
+  "verified_after": "09:47:48-09:48:50 VN: 11 lượt gọi gpt-6-luna của khách, 0 lỗi",
+  "rollback_sql": "update ai_model set model='gpt-5-nano', default_body=jsonb_set(default_body,'{model}','\"gpt-5-nano\"') where id in (1,10); update ai_using set request_options=jsonb_set(request_options,'{reasoning,effort}','\"minimal\"') where id=24; -- chỉ để tham khảo, gpt-5-nano không còn chạy"
+}
