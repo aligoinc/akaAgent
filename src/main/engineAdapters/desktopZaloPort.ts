@@ -108,8 +108,8 @@ function sendFailure(error: unknown): Error {
   if (!zaloAnswered(error) && (LOCAL_BEFORE_CALL.test(message) || LOCAL_LABEL_INPUT.test(message))) {
     return zaloPortErrorFrom(error, { phase: 'before_send' })
   }
-  // Lớp bọc media đánh dấu lỗi mạng ở bước tải tệp lên khi chưa có yêu cầu gửi nào tới Zalo: chưa gửi gì (NET01, data về hàng
-  // đợi) chứ không phải "không rõ đã tới" (UNK01). Chỉ đổi pha của lỗi đường truyền; mã Zalo, HTTP giữ nguyên.
+  // Lớp bọc media đánh dấu lỗi mạng và HTTP 5xx ở bước tải tệp lên khi chưa có yêu cầu gửi nào tới Zalo: chưa gửi gì (NET01, data về
+  // hàng đợi) chứ không phải "không rõ đã tới" (UNK01). Chỉ đổi pha của lỗi đường truyền và HTTP 5xx; mã Zalo, HTTP 4xx giữ nguyên.
   return zaloPortErrorFrom(error, { operation: 'send', answered: zaloAnswered(error), notSent: isCampaignMediaUploadNotSent(error) })
 }
 

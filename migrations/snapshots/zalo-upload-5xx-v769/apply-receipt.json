@@ -1,0 +1,20 @@
+{
+  "migration": "migration_v769_zalo_upload_http_5xx_not_sent",
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "appliedAt": "2026-12-12 12:19:57 VN",
+  "ledgerVersion": "20261212051956",
+  "ledgerMd5": "87a93479bcbf7a4ca924a7afdf7195ff",
+  "requestedBy": "anh: \"apply đi\" (12/12/2026, trưa thứ Bảy)",
+  "howApplied": "scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked -f, một giao dịch; trước đó chạy thử nguyên file rồi ROLLBACK",
+  "function": {
+    "signature": "public.aka_agent_engine_report_v1(bigint,uuid,jsonb,boolean,boolean)",
+    "md5Before": "e23b7abdbf4991c257c07077ac1dde03",
+    "md5After": "36f0ae0f584dbe97fb37e15868dc9d8b",
+    "acl": "không đổi"
+  },
+  "dataChanged": "không",
+  "postgrest": { "schemaCacheQueriedMs": 5128.7, "requestsOver1s": 179, "status5xx": 0, "status503": 0, "window": "12:17–12:20:30 VN" },
+  "after": "12:19:58–12:21:30 VN: 1.179 kết quả engine (931 thành công), không lỗi hàm; chưa có lượt HTTP 5xx nào nên chưa thấy nhánh mới chạy trên dữ liệu thật",
+  "doNotReapply": true,
+  "rollback": "migrations/rollback_v769_zalo_upload_http_5xx_not_sent.sql"
+}
