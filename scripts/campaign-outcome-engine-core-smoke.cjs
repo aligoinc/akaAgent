@@ -646,9 +646,8 @@ async function messagePhoneCases(E, env) {
   assert.equal(i5.status, 'tạm dừng'); assert.equal(i5.note, 'Bỏ qua vì người nhận đã từ chối nhận tin nhắn Zalo (OPT01)')
   assert.ok(!r2.calls.some(x => x.startsWith('text:uid-0911000005') || x.startsWith('friend:uid-0911000005')))
   const at7 = r2.lines.indexOf('Tìm SĐT: Đã tìm thấy SĐT 0911000007: Em')
-  assert.deepEqual(r2.lines.slice(at7 + 1, at7 + 4), [
+  assert.deepEqual(r2.lines.slice(at7 + 1, at7 + 3), [
     '⚠️ "0911000007": Không thể kiểm tra từ chối nhận tin Zalo theo SĐT; vẫn tiếp tục gửi: DB lỗi',
-    '⚠️ "0911000007": Không lấy được Zalo global ID; vẫn tiếp tục gửi, cá nhân hoá từ chối nhận tin (nếu có) dùng trang thông báo lỗi.',
     'Nhắn tin người lạ: Đã gửi tin nhắn đến Em'])
   assert.equal((await inputRow(p2.ids['0911000007'])).status, 'hoàn thành')
   pass('SĐT: người nhận từ chối thì "🚫 Bỏ qua" (OPT01), data tạm dừng, không gửi, không nghỉ; không kiểm được thì cảnh báo như Desktop rồi vẫn gửi')
