@@ -1,7 +1,7 @@
 # V764: Zalo từ chối lời mời kết bạn (311) 4 data liền thì tạm dừng chiến dịch
 
 12/12/2026. Chỉ engine v2 (Desktop, App Server, Fly đọc chính sách từ DB), không cần build app hay deploy. **Đã apply akachat 10:10:16 VN 12/12/2026** (sổ
-`20261212031015`, md5 sổ = tệp `d007f845…`, không apply lại; [biên nhận](../migrations/snapshots/zalo-friend-311-pause-v764/apply-receipt.json)); chưa merge. Lúc giao
+`20261212031015`, md5 sổ = tệp `d007f845…`, không apply lại; [biên nhận](../migrations/snapshots/zalo-friend-311-pause-v764/apply-receipt.json)); đã merge `dev_3` qua [#983](https://github.com/aligoinc/akaAgent/pull/983). Lúc giao
 việc là V763, đổi số vì sổ production đã có `migration_v763_app_access_first_agent_package`.
 
 ## Vì sao
@@ -62,3 +62,12 @@ lời mời hỏng sau lần thứ 4; 5.165 người không nhận được gì 
 Apply giữa giờ làm việc theo yêu cầu ("apply luôn đi"): PostgREST nạp lại schema 10,3 giây, 606 request quá 1 giây, 3 lần ghi kết quả hết hạn, 0 lỗi 503. Hai
 chiến dịch thật đầu tiên dừng đúng ở lần từ chối thứ 4 lúc 10:13 VN. Gỡ: `migrations/rollback_v764_zalo_friend_request_rejected_pause.sql` (cũng thay hàm nên
 chạy ngoài giờ làm việc). Không sửa tệp migration nữa; đổi tiếp `aka_agent_engine_report_v1` thì dựng từ thân md5 `b480c9e4…`.
+
+## V766: thêm các chữ nên bỏ vào câu dừng
+
+Sau V764, tổ chức 2589 đọc câu dừng rồi tự sửa nội dung 3 lần trong 10 phút nhưng bỏ nhầm chữ, lời mời vẫn bị từ chối. Anh duyệt nguyên câu mới
+(12/12/2026): `… Hãy sửa ô "Nội dung kết bạn" (nên bỏ các chữ như "chương trình", "thông báo", "tài khoản", "chúc mừng") rồi bấm Tiếp tục.`
+
+[V766](../migrations/migration_v766_zalo_friend_request_word_hint.sql) chỉ đổi `auto_error.customer_help` của mã 311, không thay hàm. **Đã apply akachat 10:51:43
+VN 12/12/2026** (sổ `20261212035143`, md5 sổ = tệp `ba272942…`, không apply lại; [biên nhận](../migrations/snapshots/zalo-friend-311-pause-v764/apply-receipt-v766.json)); ghi
+chú đã lưu trước đó giữ câu cũ. Muốn gỡ V764 thì gỡ V766 trước. Kiểm cùng bài `campaign-outcome-engine-v764-smoke.cjs` (nay 13 nhóm).
