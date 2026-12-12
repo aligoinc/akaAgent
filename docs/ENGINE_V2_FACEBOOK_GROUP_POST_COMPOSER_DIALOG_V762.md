@@ -14,6 +14,8 @@ App bấm được ô đăng bài của nhóm, chờ đủ 20 giây, khung viế
 
 ## Nguyên nhân: chưa biết
 
+**Cập nhật 12/12/2026, sau khi apply:** 3 bộ ảnh + DOM chụp đúng lúc lỗi của tài khoản 4030 (yêu cầu chẩn đoán 108, 3 nhóm khác nhau) giống hệt nhau. Khung "Tạo bài viết" **có mở** nhưng bên trong đứng ở "Đang tải..." (`role=status`, `data-visualcompletion=loading-state`) sau 20 giây, không hiện ô viết bài. Trang không có câu hạn chế hay báo lỗi nào. Mở lại app không hết: 34 trên 38 tài khoản hỏng từ 20 lượt liền đã mở lại app giữa chừng mà vẫn hỏng, không tài khoản nào trong số đó tự hết tới 12/12. Phần dưới viết trước khi có các ảnh này.
+
 Lỗi đi theo tài khoản, không theo nhóm: cùng nhân viên, cùng lúc, tài khoản khác thường vẫn đăng được. Chưa có ảnh hay DOM nào chụp đúng lúc khung không mở, vì block trả kết quả không kèm `ok: false`.
 
 Đã xem 4 bộ ảnh + DOM chụp sát lúc hỏng (yêu cầu chẩn đoán 104–106):
@@ -22,7 +24,7 @@ Lỗi đi theo tài khoản, không theo nhóm: cùng nhân viên, cùng lúc, t
 
 Giới hạn tần suất không đủ giải thích: 1.097 lần FB02 có lượt kế tiếp trong 48 giờ, chỉ 12 lần khung không mở.
 
-Còn hai khả năng: Facebook không cho tài khoản mở khung, hoặc dữ liệu trình duyệt của riêng tài khoản trong app bị hỏng. Cách phân biệt: cùng nick, bấm "Bạn viết gì đi" trong tab của app và trong Chrome thường.
+Còn hai khả năng: Facebook không cho tài khoản mở khung, hoặc dữ liệu trình duyệt của riêng tài khoản trong app bị hỏng. Cách phân biệt: cùng nick, bấm "Bạn viết gì đi" trong tab của app và trong Chrome thường. Chrome mở được thì lỗi ở dữ liệu trình duyệt trong app, khi đó câu "Lỗi ở tài khoản Facebook" phải sửa.
 
 ## Quyết định
 
