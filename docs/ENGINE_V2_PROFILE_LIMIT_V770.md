@@ -4,7 +4,7 @@ Ca của khách: chiến dịch 75214 "Nhắn tin thành viên nhóm" (tổ ch�
 hồ sơ Zalo của người nhận nên chưa kiểm tra được điều kiện loại trừ gửi (EXC06)", 4 người bị giữ "tạm dừng".
 
 **Tình trạng: V770 đã apply akachat 12:38 VN 12/12/2026** theo yêu cầu ("ok apply luôn đi"; sổ `20261212053807`, md5 sổ = file `527961b5…`, không apply lại; API nạp lại schema 5,1 giây,
-0 lỗi 5xx; [biên nhận](../migrations/snapshots/zalo-profile-limit-v770/apply-receipt.json)), có hiệu lực ở mọi bản app. Code chưa commit, chưa build / deploy: phần câu "global ID" nằm ở
+0 lỗi 5xx; [biên nhận](../migrations/snapshots/zalo-profile-limit-v770/apply-receipt.json)), có hiệu lực ở mọi bản app. Code merge `dev_3` qua [#991](https://github.com/aligoinc/akaAgent/pull/991) 12/12 theo yêu cầu ("mở pr rồi merge đi"), chưa build / deploy: phần câu "global ID" nằm ở
 lõi nên chờ build Desktop / App Server và chép lõi sang ChatApi rồi deploy `worker`.
 
 ## Nguyên nhân
