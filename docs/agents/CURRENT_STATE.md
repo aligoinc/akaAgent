@@ -1,6 +1,6 @@
-# Trạng thái đã xác nhận — cập nhật 14/11/2026
+# Trạng thái đã xác nhận — cập nhật 12/12/2026
 
-[Inbox Page V767](../ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md) ngày 12/12/2026 **mới build và kiểm thử cục bộ**. Chưa áp dụng thay đổi khối xác minh 2885 lên akachat, chưa phát hành Desktop. XPath mở hội thoại V730 vẫn giữ nguyên.
+[Inbox Page V767](../ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md) **đã áp dụng trên akachat lúc 11:25:31 VN ngày 12/12/2026**. [Biên nhận](../../migrations/snapshots/engine-facebook-v767/apply-receipt.json) xác nhận phiên bản `20261212042530` có MD5 trùng tệp SQL. Không áp dụng lại. Khối 2885 chờ xác minh tối đa 15 giây sau khi xóa ô tìm kiếm. Bước 20 khớp mã khối mới. Đã đổi mẫu mặc định FB23 và FB24, giữ XPath V730 và trạng thái DB. Bản Desktop có nhãn chi tiết và lưu thêm ảnh cùng DOM cho FB24 chưa phát hành.
 
 [V730 XPath mở hội thoại inbox Page](https://github.com/aligoinc/akaAgent/pull/938): **đã apply akachat 15:45:29 VN 07/12/2026** (sổ `20261207084527`, md5 sổ = file `c8194900…`, không apply lại; [biên nhận](../../migrations/snapshots/fb-page-inbox-conversation-xpath-v730/apply-receipt.json)). Element `FbPageInboxConversationResult` (id 1556) = `//*[@data-pagelet='GenericBizInboxThreadListViewBody']//*[@role='presentation']` | XPath V67 (`uiScrollableAreaContent`, giữ cho giao diện cũ): Business Inbox mới đặt mục hội thoại sau khi chọn kết quả tìm trong `GenericBizInboxThreadListViewBody`, XPath V67 khớp 0 phần tử nên block 2885 không mở được hội thoại và ra `wrong_conversation`. Chỉ đổi xpath, block / workflow giữ nguyên. Desktop nạp `auto_elements` một lần cho cả vòng đời app: app đang mở phải thoát và mở lại mới nhận XPath mới. Gỡ: `rollback_v730_facebook_page_inbox_conversation_xpath.sql`.
 

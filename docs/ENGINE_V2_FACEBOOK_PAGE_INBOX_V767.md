@@ -1,6 +1,6 @@
 # Xác minh người nhận khi nhắn tin từ hộp thư Page
 
-Ngày 12/12/2026. Đã kiểm thử và build tại máy phát triển. Chưa áp dụng V767 lên akachat, chưa phát hành Desktop. Không chạy lại khách cũ hay gửi thử tới người thật.
+Đã áp dụng V767 lên akachat lúc 11:25:31 giờ Việt Nam ngày 12/12/2026. [Biên nhận](../migrations/snapshots/engine-facebook-v767/apply-receipt.json) ghi phiên bản `20261212042530`. Không áp dụng lại. Desktop đã được kiểm thử và build cục bộ, chưa phát hành. Không chạy lại khách cũ hay gửi thử tới người thật.
 
 ## Nguyên nhân cần phân biệt
 
@@ -50,7 +50,11 @@ Tiến trình, bảng kết quả, dòng gộp và dữ liệu Excel dùng chung
 
 [Migration](../migrations/migration_v767_facebook_page_inbox_recipient.sql) cập nhật khối, mã kiểm tra bước và câu FB23/FB24 trong `auto_error` cùng hai chính sách đang hoạt động nguồn `v559_fb_draft`. Không thay dấu hiệu bắt mã, RPC, quyền, kết nối hoặc schema. [Bản gỡ](../migrations/rollback_v767_facebook_page_inbox_recipient.sql) kiểm tra phiên bản trước khi khôi phục trong cùng giao dịch. Nếu nguồn hoặc mẫu câu khác bản đã đọc thì dừng đối chiếu.
 
-Khuyến nghị cập nhật Desktop trước để các lượt FB24 có bằng chứng trên máy. Máy cũ dùng được kết quả khối mới nhưng thiếu phần hiển thị theo từng dấu hiệu. Trước khi áp dụng rộng, kiểm tra khung giữa cả khi đang tải và khi đã sẵn sàng trên Page thử được phép. Theo dõi riêng FB23, FB24, SYS99 do xác minh, tỷ lệ phục hồi sau lần đọc thứ hai và thời gian chờ. Dừng triển khai khi có gửi nhầm, gửi trùng hoặc sai cách tính lượt.
+Đã chạy thử toàn bộ giao dịch gồm cả bước ghi sổ trên akachat và xác nhận dữ liệu đã kiểm tra trở về trạng thái ban đầu sau `ROLLBACK`. Sau khi áp dụng chính thức, truy vấn độc lập xác nhận sổ có đúng một dòng V767 với MD5 trùng tệp SQL. Mã khối 2885 khớp từng byte với bản sinh tại máy. Bước 20 khớp MD5 mới. Hai chính sách 356 và 357 tăng từ phiên bản 1 lên 2. Khối 2679, workflow 327 và XPath của hai phần tử 1556, 1559 giữ nguyên.
+
+Khi nạp khối mới, Desktop hiện hành có thể chờ xác minh tối đa 15 giây. Hai mẫu mặc định trên akachat đã đổi thành “Không tìm thấy tên khách trong hộp thư Page” (FB23) và “Chưa xác minh được người nhận trên Page” (FB24). Máy dùng Desktop cũ vẫn có thể hiển thị trạng thái “Không tồn tại”. Nhãn mới, chi tiết theo từng dấu hiệu và việc lưu JPEG cùng DOM cho FB24 cần bản Desktop có thay đổi từ [PR #987](https://github.com/aligoinc/akaAgent/pull/987).
+
+Khi kiểm thử trên Page được phép, kiểm tra khung giữa cả khi đang tải và khi đã sẵn sàng. Theo dõi riêng FB23, FB24, SYS99 do xác minh, tỷ lệ phục hồi sau lần đọc thứ hai và thời gian chờ. Dừng triển khai khi có gửi nhầm, gửi trùng hoặc sai cách tính lượt.
 
 ## Kiểm chứng tại máy phát triển
 
