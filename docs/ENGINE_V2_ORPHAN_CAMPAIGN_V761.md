@@ -5,7 +5,9 @@ Migration [V761](../migrations/migration_v761_engine_orphan_running_campaign.sql
 sinh bằng `node scripts/build-v761-sql.cjs` (`--check` so file) từ định nghĩa production đọc 12/12/2026.
 md5 `205a9972…` → `1ca7ceef…`. Không cần build app, không cần deploy.
 
-**Tình trạng: chưa apply, chưa merge.**
+**Tình trạng: đã apply akachat 10:58:27 VN 12/12/2026** theo yêu cầu ("apply luôn đi rồi merge"; sổ `20261212035826`, md5 sổ = file `a733e490…`, không apply lại;
+[biên nhận](../migrations/snapshots/engine-orphan-campaign-v761/apply-receipt.json)), merge `dev_3` qua PR của nhánh `claude/engine-orphan-running-campaign-2bbf8b`.
+Job dọn từ 3,5–11 giây một lần còn 0,15–0,3 giây ngay sau khi apply; chưa có chiến dịch nào cần trả (0 sự kiện tới 11:02).
 
 ## Lỗi
 
@@ -79,11 +81,10 @@ Sau khi apply, nhóm "cần xem" của (E) phải luôn 0 quá vài phút.
   cũ có token nên bị bỏ qua; còn 25317. Apply lúc đó thì không chiến dịch nào đổi trạng thái.
 - Bộ cũ: mọi app từ 9.1.0 (bản cũ hơn không vào được DB từ V435) và App Server nhận chiến dịch qua `aka_agent_claim_campaign_runtime_v2`, luôn ghi token.
 
-## Apply
+## Theo dõi
 
-1. Kiểm sổ migration còn trống V761.
-2. Chạy thử trong giao dịch tự huỷ, rồi apply ngoài giờ làm việc (thay thân hàm làm PostgREST nạp lại schema). Migration tự dừng nếu thân hàm khác bản đã đọc.
-3. Theo dõi: `cron.job_run_details` của job 113 (lần dài nhất phải về dưới vài giây), sự kiện `orphan_campaign`, nhóm (E) của câu dò.
+`cron.job_run_details` của job 113 (lần dài nhất phải dưới vài giây), sự kiện `orphan_campaign`, nhóm (E) của câu dò. Gỡ: file gỡ ở đầu tài liệu (làm
+PostgREST nạp lại schema nên chạy ngoài giờ làm việc).
 
 ```sql
 select created_at, campaign_id, data from public.auto_engine_target_events
