@@ -1,0 +1,197 @@
+{
+ "markers_prev_files_missing": [
+  "dist/build-10.0.0-work/markers-new.json",
+  "dist/build-10.1.0-work/markers-new.json",
+  "dist/build-10.2.0-work/markers-new.json",
+  "dist/build-10.3.0-work/markers-new.json",
+  "dist/build-10.4.0-work/markers-new.json",
+  "dist/build-10.5.0-work/markers-new.json",
+  "dist/build-10.6.0-work/markers-new.json",
+  "dist/build-10.7.0-work/markers-new.json",
+  "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+  "dist/build-10.8.0-work/markers-new.json",
+  "dist/build-10.9.0-work/markers-new.json",
+  "dist/build-11.0.0-work/markers-new.json",
+  "dist/build-11.1.0-work/markers-new.json",
+  "dist/build-11.2.0-work/markers-new.json",
+  "dist/build-11.3.0-work/markers-new.json"
+ ],
+ "markers_prev_checked": 77,
+ "version": "11.9.0",
+ "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.9.0",
+ "source_branch": "codex/release-11.9.0",
+ "source_commit": "dcf12fa5dd635dedf5521629fbc13a69a54a6b45",
+ "source_base_commit": "41977527d95950e1b347bc83dbfd046fd512d364",
+ "version_overlay": [
+  "package.json",
+  "package-lock.json",
+  "version.txt"
+ ],
+ "version_note": "Commit đổi version dcf12fa5 trên nhánh codex/release-11.9.0 (nền dev_3 41977527 sau #994).",
+ "worktree_used": true,
+ "verified_at": "2026-12-12T17:20:53.130Z",
+ "source_inputs_verified": 2880,
+ "checks": {
+  "typecheck_node": "passed",
+  "typecheck_renderer": "passed",
+  "packaged_output_parity": "passed",
+  "desktop_secret_absence": "passed",
+  "source_markers": "passed",
+  "existing_installers_preserved": 24,
+  "host_native_restored": true
+ },
+ "artifacts": [
+  {
+   "id": "win",
+   "platform": "Windows x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.9.0/dist/akaAgent-Setup-11.9.0.exe",
+   "version": "11.9.0",
+   "resource_version": "11.9.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 627,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 106,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "pe_versions": {
+    "installer": {
+     "version": "11.9.0",
+     "file_version_ms": 720905,
+     "string_file_version": [
+      "11.9.0"
+     ],
+     "string_product_version": [
+      "11.9.0"
+     ],
+     "machine": "14c",
+     "authenticode_present": false
+    },
+    "app": {
+     "version": "11.9.0",
+     "file_version_ms": 720905,
+     "string_file_version": [
+      "11.9.0"
+     ],
+     "string_product_version": [
+      "11.9.0.0"
+     ],
+     "machine": "8664",
+     "authenticode_present": false
+    }
+   },
+   "installer_payload_parity": true,
+   "bytes": 154247600,
+   "sha256": "ef68e4bb3f371d632dceb81d2b57c1e2f2744a8441c6c6d393f59484d740ee9c",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.9.0/akaAgent-Setup-11.9.0.exe"
+  },
+  {
+   "id": "arm",
+   "platform": "macOS ARM64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.9.0/dist/akaAgent.dmg",
+   "version": "11.9.0",
+   "resource_version": "11.9.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 106,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "arm64",
+    "bundle_short_version": "11.9.0",
+    "bundle_version": "11.9.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 183678662,
+   "sha256": "ccba9c54b14eb0ed86d46fc6ff93d46ab3c63110cb0f3b1c7b9f9873b62c7526",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.9.0/akaAgent.dmg"
+  },
+  {
+   "id": "intel",
+   "platform": "macOS Intel x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.9.0/dist/akaAgentIntel.dmg",
+   "version": "11.9.0",
+   "resource_version": "11.9.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 106,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "x86_64",
+    "bundle_short_version": "11.9.0",
+    "bundle_version": "11.9.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 190859613,
+   "sha256": "acd3c5b01fa60beb63904eb84d5c52b05f3bfe48e056a2a189196869fb1723e8",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.9.0/akaAgentIntel.dmg"
+  }
+ ],
+ "uploaded": false,
+ "published": false,
+ "database_changed": false,
+ "app_server_built": true,
+ "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.9.0-work",
+ "app_server": {
+  "built": true,
+  "file": "dist-server/akaAgent-Zalo-Server-Internal-Setup-11.9.0.exe",
+  "bytes": 140747481,
+  "sha256": "56e22a32db29fda5f5ad462ed6e85ec6fbe3c8fa0fd558195ec255aed0278a2e",
+  "build_time_vn": "2026-12-13 00:18:40 - 00:19:32",
+  "verify": "scripts/staff-rls/verify-private-server-build.cjs đạt (dist/build-11.9.0-work/05-verify-server.log)",
+  "reason": "server-graph.cjs: 16 / 302 tệp của gói App Server đổi so với 11.7.0 (b3a443c8): lõi engine (#988 V769 + gửi lại chữ Z127, #991 V770), desktopEngineRunner / desktopZaloPort / campaignMediaExecution, campaignScheduler (hộp thư Page #987 / #989 / #993).",
+  "installed_on_vps": false
+ },
+ "deploys": {
+  "chatapi": "Lõi engine chép sang ChatApi qua aligoinc/akaAgentChatApi#271 (merge dev e6ac80c 00:23 VN 13/12, không chờ CI theo yêu cầu). Image dev-e6ac80c-20261213@sha256:53ec729a77254407979d3b8b8daec33116d853b30a73cb1de930fe7707498155 cho zalo_runtime (00:25:51–00:26:12 VN) và worker (SIGTERM Node 00:25:40, stopped 00:25:48, --skip-start 00:27:08, start 00:27:19); api giữ dev-7b7f4b1-20261210. Gồm #269 (HTTP 5xx lúc tải ảnh lên = chưa gửi, gửi lại chữ Z127), #270 (dọn sự kiện gốc runtime), #271. Lượt engine Fly đầu sau khi bật 00:28:45 (ngừng ~3 phút); 0 lệnh command_result_unknown, 0 lượt Fly treo; cleanup.deleted 2000 không lỗi ở lượt đầu; 6 tài khoản Server bị hạ chưa đăng nhập 00:34 sau khi runtime khởi động lại (5 tổ chức 2314, 1 tổ chức 2167).",
+  "web": "Không deploy: dev_1 5f0a1132 chỉ thêm phần tối ưu iOS (apps/mobile + hàm thêm của packages/control-client); máy Web chạy dev1-9c781a803cc3-20261211.",
+  "chatweb": "Không deploy: dev_1 d15a54c chỉ khác 1df3e08 đang chạy ở tài liệu."
+ },
+ "release_checks": {
+  "command": "node scripts/release-checks/run.cjs --base 0e8ad8aa",
+  "minutes": 15.1,
+  "ran": 232,
+  "passed": 224,
+  "known_failures": 4,
+  "unexplained": [
+   "post-bump-fixes-smoke",
+   "sheet-sync-rows-smoke",
+   "schedule-fixes-sim",
+   "multi-slot-v585-smoke"
+  ],
+  "note": "post-bump-fixes-smoke, sheet-sync-rows-smoke hỏng giống hệt 11.4.0 → 11.8.0. schedule-fixes-sim (2 ca weekly/monthly cont=false/stop=1) và multi-slot-v585-smoke (not_due) chạy lại trên code 11.8.0 (0ea5c80a) lúc 00:37 VN cũng hỏng y hệt: phụ thuộc giờ chạy (sau 00:00), không do bản này.",
+  "skipped_unchanged": 9,
+  "skipped_missing_data": 3
+ },
+ "migrations": "Mọi migration V761–V777 trên dev_3 có trong sổ, md5 trùng tệp, trừ V768 (đã gỡ 12/12, không apply lại) và V771 (của dung688, chưa apply, không phải phần của lượt này)."
+}
