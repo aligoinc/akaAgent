@@ -157,6 +157,13 @@ async function bootstrap(db, notes) {
     await db.query(require('../build-v681-sql.cjs').migration)
     notes.push('V681 (release / close_stale theo luật dấu bộ cũ của bước nhận lượt, dọn một lần): đã apply')
   }
+  // V761 (job dọn trả chiến dịch "đang chạy" không còn ai giữ về "chờ xử lý"): SCENARIO_ORPHAN_CAMPAIGN=1 (kèm SCENARIO_ACCOUNT_HOLD=1) apply V761
+  // sau V681; kịch bản S18 trong run.cjs đổi kết quả theo biến này.
+  if (process.env.SCENARIO_ORPHAN_CAMPAIGN === '1') {
+    if (process.env.SCENARIO_ACCOUNT_HOLD !== '1') throw new Error('SCENARIO_ORPHAN_CAMPAIGN=1 cần SCENARIO_ACCOUNT_HOLD=1 (V761 dựng trên close_stale sau V681)')
+    await db.query(require('../build-v761-sql.cjs').migration)
+    notes.push('V761 (job dọn trả chiến dịch mồ côi về "chờ xử lý"): đã apply')
+  }
   // V687 (không tải được tệp của chiến dịch vì mạng thì thử lại như NET01): SCENARIO_V687=1 nạp phần dữ liệu + hàm phân loại nguyên văn và vá
   // đoạn câu dừng của report_v1 đang có; port.cjs tiêm lỗi tải tệp thật (SCENARIO_MEDIA_FAIL, mặc định 0,15 mỗi lần tải).
   if (process.env.SCENARIO_V687 === '1') {
@@ -222,6 +229,20 @@ async function bootstrap(db, notes) {
     for (const sql of [V764.POLICY_SQL, V764.ERROR_SQL]) if ((await db.query(sql)).rowCount !== 1) throw new Error('V764: dữ liệu trên DB thử không đổi đúng 1 dòng')
     await db.query(report)
     notes.push('V764 (Zalo từ chối lời mời kết bạn 4 data liền → tạm dừng): đã apply')
+  }
+  // V762 (Facebook: khung viết bài không mở 4 nhóm liền → tài khoản nghỉ đăng nhóm 3 giờ): SCENARIO_V762=1 vá report_v1 và câu chờ dùng chung với Zalo,
+  // để kiểm Zalo chạy y như trước (chính sách mới chỉ có ở mã Facebook).
+  if (process.env.SCENARIO_V762 === '1') {
+    const V762 = require('../build-v762-sql.cjs')
+    for (const f of [V762.REPORT, V762.WAIT]) {
+      let def = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [f.sig])).rows[0].d
+      for (const [label, from, to] of f.pairs) {
+        if (def.split(from).length !== 2) throw new Error(`V762: không thấy đúng một đoạn "${label}" trong ${f.sig}`)
+        def = def.replace(from, () => to)
+      }
+      await db.query(def)
+    }
+    notes.push('V762 (nghỉ khi đủ ngưỡng, câu nghỉ FB59): đã vá report_v1 và wait_note')
   }
   // V769 (HTTP 5xx lúc tải tệp lên, chưa có yêu cầu gửi → thử lại như NET01): SCENARIO_V769=1 vá đúng đoạn của migration vào thân report_v1 đang có.
   // port.cjs tiêm bằng SCENARIO_UPLOAD_5XX.

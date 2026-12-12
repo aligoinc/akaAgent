@@ -237,7 +237,7 @@
       "last_line": 934,
       "source_sha256": "2b2cf6c60777ddb516d9e0df744dac19903884ecf14064a964b30413ce485244",
       "rebased_sha256": "fcb3f35c565ace13da50618611b695f1945b2cc76e042dc0864af10b4b9e0c0b",
-      "bytes": 23678
+      "bytes": 24242
     },
     {
       "path": "docs/agents/reference/pitfalls-03.md",

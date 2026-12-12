@@ -9,6 +9,7 @@ import {
   type CampaignRunReport, type CampaignRunReportAction, type CampaignRunReportAttention
 } from '../../../../../shared/campaignRunReport'
 import { effectivenessRate } from '../../../../../shared/campaignEffectiveness'
+import { INBOX_UNVERIFIED_FILTER_LABEL, PAGE_INBOX_ACTION_CODE } from '../../../../../shared/pageInboxResult'
 import type { CampaignListItem } from '../../../../../shared/types'
 import { GroupLegend, ReportGlyph, SegmentedBar, TimelineChart } from './CampaignRunReportCharts'
 import {
@@ -195,10 +196,12 @@ function ActionRow({ action, first, onOpenTab }: { action: CampaignRunReportActi
       <div className="rpt-chips">{action.statuses.map(status => {
         const style = GROUP_STYLE[status.group]
         const filterable = !!onOpenTab && (status.filterStatus !== null || status.key === 'pending')
+        const inboxLabel = action.code === PAGE_INBOX_ACTION_CODE && status.filterStatus === 'không tồn tại'
+          ? INBOX_UNVERIFIED_FILTER_LABEL : null
         const title = status.key === 'pending'
           ? `Mở tab Kết quả chạy lọc hành động ${action.name} (không lọc được riêng lượt chờ xác nhận)`
-          : `Mở tab Kết quả chạy lọc hành động ${action.name}, trạng thái "${status.filterStatus}". Bộ lọc trạng thái khớp cả trạng thái phụ, nên số dòng có thể nhiều hơn.`
-        const body = <><ReportGlyph icon={style.icon} tone={style.tone} size={14} /><span>{status.label}</span><strong>{n(status.count)}</strong></>
+          : `Mở tab Kết quả chạy lọc hành động ${action.name}, trạng thái "${inboxLabel ?? status.filterStatus}". Bộ lọc trạng thái khớp cả trạng thái phụ, nên số dòng có thể nhiều hơn.`
+        const body = <><ReportGlyph icon={style.icon} tone={style.tone} size={14} /><span>{inboxLabel ?? status.label}</span><strong>{n(status.count)}</strong></>
         return <span key={status.key} className="rpt-chip-wrap">
           {filterable
             ? <button type="button" className="rpt-chip" title={title} onClick={() => onOpenTab!('results', status.key === 'pending' ? null : status.filterStatus, { code: action.code ?? '', name: action.name })}>{body}</button>

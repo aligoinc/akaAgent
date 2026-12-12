@@ -282,6 +282,14 @@ async function main() {
     // V576 (đóng lượt bị bỏ dở cho đúng: mồ côi, chốt theo kết quả đã báo, hàm reset Desktop): FB_SCENARIO_ORPHAN_RUNS=1 để chạy trên DB đã có
     // V576 (nạp thân report_v1 / close_stale production 18/11 nếu DB thử khác).
     if (process.env.FB_SCENARIO_ORPHAN_RUNS === '1') await require('../fixtures/engine-v2-orphan-runs-v576/setup.cjs').applyV576(db)
+    // V761 (job dọn trả chiến dịch mồ côi về "chờ xử lý"): FB_SCENARIO_ORPHAN_CAMPAIGN=1 (kèm FB_SCENARIO_ORPHAN_RUNS=1) chạy nguyên thân mới của
+    // close_stale_v1. DB thử ở mức V576 nên thêm cột làn (V670) và hàm luật dấu bộ cũ (V681) mà thân mới dùng.
+    if (process.env.FB_SCENARIO_ORPHAN_CAMPAIGN === '1') {
+      if (process.env.FB_SCENARIO_ORPHAN_RUNS !== '1') throw new Error('FB_SCENARIO_ORPHAN_CAMPAIGN=1 cần FB_SCENARIO_ORPHAN_RUNS=1')
+      await db.query(`ALTER TABLE public.auto_engine_leases ADD COLUMN IF NOT EXISTS lane text NOT NULL DEFAULT 'main'`)
+      await db.query(require('../build-v681-sql.cjs').defs.legacy_hold)
+      await db.query(require('../build-v761-sql.cjs').NEW)
+    }
     await db.query(`CREATE OR REPLACE FUNCTION public.aka_agent_engine_action_limit(p_campaign_id bigint, p_account_id bigint, p_action_code text)
       RETURNS jsonb LANGUAGE sql STABLE AS $f$ SELECT NULL::jsonb $f$`)
     for (const b of BLOCKS) await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES ($1, $2, $3)`, [b.id, b.name, b.code])

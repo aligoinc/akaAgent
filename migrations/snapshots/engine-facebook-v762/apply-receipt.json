@@ -1,0 +1,26 @@
+{
+  "migration": "migration_v762_engine_facebook_group_post_composer_dialog",
+  "requestedBy": "anh, 12/12/2026: \"apply bây giờ luôn\" (thứ Bảy, trong giờ làm việc; đã báo trước là bản này làm PostgREST nạp lại schema)",
+  "project": "cgjbsmqtfhqvttudyjzq (akachat)",
+  "appliedAtUtc": "2026-12-12T03:54:50Z",
+  "appliedAtVn": "12/12/2026 10:54:50",
+  "method": "supabase db query --linked -f (bọc bằng scripts/make-migration-ledger-apply.cjs: dòng sổ chèn trước COMMIT, cùng giao dịch)",
+  "ledger": { "version": "20261212035449", "name": "migration_v762_engine_facebook_group_post_composer_dialog", "statementsMd5": "ce3ef1193b942a7407146cdf7c3fe35d", "fileMd5": "ce3ef1193b942a7407146cdf7c3fe35d" },
+  "dryRunBefore": "12/12/2026 10:54:29 VN trong một giao dịch rồi ROLLBACK (142 ms): mọi chốt chặn qua, câu nghỉ FB59 đúng câu đã duyệt, câu NET01 như cũ; đọc lại sau đó production nguyên trạng",
+  "postflight": {
+    "block2844Md5": { "before": "046052b2cba1559bdd0020f52e306af4", "after": "648b0eca923d33117a2dbf35c191ec82" },
+    "block27Md5": "62b842acb7b45fdf4aad976775db3c56 (không đổi)",
+    "step1ReviewedCodeMd5": "648b0eca923d33117a2dbf35c191ec82",
+    "errorSignsMd5": { "before": "232a73c1ec0ae61329c945fe7f297ba0", "after": "ef02da449f25993892db25ee4086319f" },
+    "reportV1Md5": { "before": "b480c9e46e7717ad72a3e757cac40e05", "after": "f20f38a64ad542dfdbb8fd7fe45000c3" },
+    "waitNoteMd5": { "before": "17e1824c9f1bdf6adddb432e0a60d484", "after": "1393f406f10470d6be3ed2e5ca0af6ba" },
+    "newError": { "id": 249, "public_code": "FB59", "error_code": "err_fb_group_composer_dialog_not_opened" },
+    "newPolicy": { "id": 700, "action_code": "fb_post_group", "campaign_effect": "hold", "streak_threshold": 4, "campaign_hold_minutes": 180, "source": "v762" },
+    "policyLint": "14 dòng trước và sau"
+  },
+  "edgeLogs": "REST 03:54–03:58 UTC: 0 lỗi 503, p50 49–53 ms như trước; phút 03:54 có 285 request quá 1 giây, từ 03:55 về mức thường; lỗi 5xx 0–8 mỗi phút (trước apply 1–11)",
+  "ddl": "thay hai thân hàm: PostgREST nạp lại schema 6,7 giây",
+  "firstRuns": "tới 10:56:34 VN: 1.179 kết quả engine (Zalo 916/1.129 thành công, đăng nhóm 19 bài); chưa có lượt FB59 nào. Tài khoản 4030 đang trong một lượt mở từ 04:55 nên còn dùng danh sách dấu hiệu cũ: block mới đã chạy, có ảnh lỗi, mã vẫn FB40 tới khi lượt đó kết thúc",
+  "doNotReapply": true,
+  "rollback": "migrations/rollback_v762_engine_facebook_group_post_composer_dialog.sql (cũng thay hai thân hàm: ngoài giờ làm việc)"
+}

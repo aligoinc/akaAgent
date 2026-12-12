@@ -35,6 +35,7 @@ const V683 = require('../build-v683-sql.cjs')
 const V703 = require('../build-v703-sql.cjs')
 const V711 = require('../build-v711-sql.cjs')
 const V736 = require('../build-v736-sql.cjs')
+const V762 = require('../build-v762-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -181,6 +182,8 @@ class FakePage {
     if (this.scenario.clickError?.[sel]) throw new Error(this.scenario.clickError[sel])
     this.scenario.onClick?.(sel)
     this.clicks.push(sel)
+    // V762: bấm xong Facebook chuyển sang trang khác mà cú bấm không báo lỗi.
+    if (this.scenario.urlAfterClick?.[sel]) this.url = this.scenario.urlAfterClick[sel]
     if (this.scenario.failAfterClick === sel) throw new Error('Script failed to execute')
     if (this.scenario.checkpointAfterClick === sel) { this.url = 'https://www.facebook.com/checkpoint/1501092823525282/'; throw new Error('Element not found: ' + sel) }
   }
@@ -192,7 +195,10 @@ class FakePage {
     // Câu 631: mở trang chủ mà Facebook chuyển sang trang xác minh / đăng nhập.
     this.url = this.scenario.redirectTo ?? url
   }
-  async captureJpeg() { return Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]) }
+  captureJpeg() {
+    if (this.scenario.captureError) throw new Error(this.scenario.captureError)
+    return Promise.resolve(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]))
+  }
   async press(key) { this.clicks.push('press:' + key) }
   async evaluate(code, ...args) {
     if (this.destroyed) throw new Error('Browser page is not connected')
@@ -2148,6 +2154,177 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
       assert.deepEqual([lg.inputs, lg.composerClicks], [['chờ xử lý'], 0])
     })
 
+    // V762: đăng nhóm, bấm được ô đăng bài mà ô viết bài không hiện (stage composer_dialog) → FB59 như FB57 / FB49; nhóm không có ô đăng bài vẫn FB40.
+    // Đúng code block 2844 bản V762 (và bản V711 đang chạy để so) qua bộ lập lịch thật, dòng dấu hiệu production sau / trước V762.
+    // Hai hàm: vá đúng các đoạn của V762 trên thân của DB thử (thân production chạy nguyên văn ở v762-smoke.cjs), trả lại sau nhóm ca này.
+    const defs762 = new Map()
+    for (const f of [V762.REPORT, V762.WAIT]) {
+      const def = (await one('SELECT pg_get_functiondef($1::regprocedure) AS d', [f.sig])).d
+      defs762.set(f.sig, def)
+      await db.query(f.pairs.reduce((text, [label, from, to]) => {
+        if (text.split(from).length !== 2) throw new Error(`V762: không thấy đúng một đoạn "${label}" trên DB thử`)
+        return text.replace(from, () => to)
+      }, def))
+    }
+    await db.query(`BEGIN;\n${V762.CODES_POLICIES_SQL}\nCOMMIT;`)
+    const shrink762 = code => code.split('helpers.sleep(500, signal)').join('helpers.sleep(20, signal)').split('helpers.sleep(5000, signal)').join('helpers.sleep(20, signal)')
+    const V762_CODE = shrink762(V762.NEW_CODE)
+    const V762_BEFORE_CODE = shrink762(V762.LIVE.block.code)
+    const v762Signs = normalizeSigns(JSON.parse(V762.SIGNS_AFTER_JSON))
+    const v762SignsBefore = normalizeSigns(JSON.parse(V762.LIVE.signs.value))
+    const DIALOG = '//missing-fb_composer_dialog'
+    // broken: nhóm thứ mấy (đếm theo lần bấm ô đăng bài, từ 1) mà bấm xong ô viết bài không hiện; 'all' = mọi nhóm.
+    // resume: chạy thêm một lượt cho chiến dịch đã có (entry của lượt trước) thay vì tạo mới.
+    const v762Run = async ({ broken = 'all', targets = 1, code = V762_CODE, signs = v762Signs, share = false, scenario = {}, again = null, resume = null } = {}) => {
+      const { blocks, workflows } = globalThis.__fbTest
+      const blockBefore = blocks.get(27)
+      const workflowBefore = workflows.get(WORKFLOW_ID)
+      blocks.set(27, { ...blockBefore, code })
+      workflows.set(WORKFLOW_ID, share ? v736Workflow() : v597Workflow())
+      globalThis.__fbTest.runtimeSettings = { errorSigns: signs }
+      const pageOf = list => {
+        let opened = 0
+        return { url: 'https://www.facebook.com/groups/g1/', ...scenario,
+          onClick: sel => { if (sel === ELEMENTS.fb_composer_button) opened++ },
+          get missing() { return [...(scenario.missing ?? []), ...(list === 'all' || list.includes(opened) ? [DIALOG] : [])] } }
+      }
+      try {
+        const entry = resume ?? await makeCampaign({ targets, extra: { enableComment: false, ...(share ? { enableGroupPostShareToJoinedGroups: true } : {}) } })
+        if (resume) entry.campaign = await facade.getCampaign(entry.campaign.id)
+        const { page: fake } = await run(entry, pageOf(broken))
+        const collect = async () => ({ entry, lock: await one(`SELECT is_disable, disabled_error_code, round(extract(epoch FROM date_enable - disabled_at) / 60)::int AS minutes
+            FROM public.auto_account_action_status WHERE account_id = $1 AND action_code = 'fb_post_group' AND is_disable AND date_enable > now()`, [entry.account.id]) ?? null, rows: (await details(entry.campaign.id)).map(r => [r.action_code, r.status, r.log]),
+          out: (await outcomes(entry.campaign.id)).map(o => [o.phase, o.ok, o.error_code, o.delivery_state]),
+          shots: (await outcomes(entry.campaign.id)).map(o => Boolean(o.signal?.screenshotId)),
+          inputs: (await inputs(entry.campaign.id)).map(r => r.status),
+          streak: (await one(`SELECT coalesce(max(count_consecutive_bad_targets), 0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id = $1`, [entry.campaign.id])).n,
+          quota: (await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status WHERE account_id = $1 AND action_code = 'fb_post_group'`, [entry.account.id])).n,
+          campaign: await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id]), progress: [...progress],
+          composerClicks: fake.clicks.filter(c => c === ELEMENTS.fb_composer_button).length, postClicks: fake.clicks.filter(c => c === ELEMENTS.fb_post_button).length })
+        const first = await collect()
+        if (again === null) return first
+        entry.campaign = await facade.getCampaign(entry.campaign.id)
+        await run(entry, pageOf(again))
+        return { first, second: await collect() }
+      } finally {
+        blocks.set(27, blockBefore)
+        workflows.set(WORKFLOW_ID, workflowBefore)
+        globalThis.__fbTest.runtimeSettings = undefined
+      }
+    }
+    const v762Expire = entry => db.query(`UPDATE public.auto_account_action_status SET date_enable = now() - interval '1 second' WHERE account_id = $1 AND action_code = 'fb_post_group'`, [entry.account.id])
+    const REST_NOTE_RE = /^⏳ Facebook không mở khung viết bài cho tài khoản này ở nhiều nhóm liên tiếp\. Lỗi ở tài khoản Facebook, không phải do nhóm hay nội dung bài\. Tạm nghỉ đăng nhóm, chạy tiếp (lúc \d\d:\d\d|vào ngày) \d\d\/\d\d \(FB59\)\. Mở tab trình duyệt của tài khoản, vào nhóm và bấm thử ô viết bài\.$/
+    const FB59_OUT = ['before_send', false, V762.FB59.code, 'not_delivered']
+    const FB40_OUT = ['before_send', false, V762.FB40.code, 'not_delivered']
+    const FB59_ROW = ['fb_post_group', 'thất bại', `${V762.FB59.title} (FB59)`]
+
+    await check('V762 code thật: ô viết bài hiện → đăng như trước (bấm ô đăng bài một lần, bấm Đăng, thành công)', async () => {
+      const r = await v762Run({ broken: [] })
+      assert.deepEqual(r.out, [['after_send', true, null, 'delivered']], JSON.stringify(r.out))
+      assert.deepEqual([r.inputs, r.composerClicks, r.postClicks, r.streak], [['hoàn thành'], 1, 1, 0])
+    })
+
+    await check('V762 code thật: bấm mà ô viết bài không hiện → FB59, ghi thất bại, data về hàng đợi, không bấm Đăng, không tính lượt, chuỗi +1, có ảnh lỗi, chiến dịch chạy tiếp (bản đang chạy: FB40, data đóng, không chuỗi)', async () => {
+      const before = await v762Run({ code: V762_BEFORE_CODE, signs: v762SignsBefore })
+      assert.deepEqual(before.out, [FB40_OUT], JSON.stringify(before.out))
+      assert.deepEqual([before.rows[0].slice(0, 2), before.inputs, before.streak, before.shots], [['fb_post_group', 'bỏ qua'], ['hoàn thành'], 0, [false]])
+      const r = await v762Run()
+      assert.deepEqual(r.out, [FB59_OUT], JSON.stringify(r.out))
+      assert.deepEqual(r.rows, [FB59_ROW], JSON.stringify(r.rows))
+      assert.deepEqual([r.inputs, r.composerClicks, r.postClicks, r.quota, r.streak, r.shots], [['chờ xử lý'], 1, 0, 0, 1, [true]])
+      assert.notEqual(r.campaign.status, 'tạm dừng')
+      // Dòng tiến trình cùng dạng với FB57 (mã đang xử lý như nhau).
+      await v711Run({ url: HACKED_PAGE })
+      const fb57Line = progress.find(p => p.includes('(FB57)'))
+      assert.ok(r.progress.includes(fb57Line.replace(`${V711.FB57.title} (FB57)`, `${V762.FB59.title} (FB59)`)), `${fb57Line}\n${r.progress.join('\n')}`)
+    })
+
+    await check('V762 code thật: mọi nhóm đều hỏng → sau 4 nhóm tài khoản nghỉ đăng nhóm 3 giờ, chiến dịch không dừng, data còn đủ (bản đang chạy: chạy hết danh sách); đang nghỉ thì không mở nhóm nào, ghi chú là câu anh duyệt', async () => {
+      const before = await v762Run({ targets: 6, code: V762_BEFORE_CODE, signs: v762SignsBefore })
+      assert.deepEqual([before.out.length, new Set(before.inputs), before.campaign.status === 'tạm dừng'], [6, new Set(['hoàn thành']), false])
+      const r = await v762Run({ targets: 6 })
+      assert.deepEqual(r.out, Array.from({ length: 4 }, () => FB59_OUT), JSON.stringify(r.out))
+      assert.deepEqual(r.inputs, Array.from({ length: 6 }, () => 'chờ xử lý'))
+      assert.deepEqual([r.campaign.status === 'tạm dừng', r.composerClicks, r.postClicks, r.quota], [false, 4, 0, 0])
+      assert.deepEqual([r.lock?.disabled_error_code, r.lock?.minutes], [V762.FB59.code, 180])
+      assert.equal(r.progress.some(p => p.includes('⏸') || p.includes('Dừng sau')), false, r.progress.join('\n'))
+      const rest = await v762Run({ resume: r.entry, broken: [] })
+      assert.deepEqual([rest.out.length, rest.composerClicks, rest.campaign.status], [4, 0, 'chờ xử lý'])
+      assert.match(String(rest.campaign.note), REST_NOTE_RE)
+      assert.equal(rest.progress.filter(p => p.includes('Tạm nghỉ đăng nhóm')).length, 1, rest.progress.join('\n'))
+      console.log(`  ghi chú chiến dịch: ${rest.campaign.note}`)
+      console.log(`  dòng từng nhóm: ${r.progress.find(p => p.includes('(FB59)'))}`)
+    })
+
+    await check('V762 code thật: hết giờ nghỉ → thử lại đúng 1 nhóm; vẫn hỏng thì nghỉ thêm 3 giờ; được thì đăng nốt cả danh sách, mỗi nhóm một bài', async () => {
+      const r = await v762Run({ targets: 6 })
+      await v762Expire(r.entry)
+      const again = await v762Run({ resume: r.entry })
+      assert.deepEqual([again.composerClicks, again.streak, again.lock?.minutes, again.campaign.status === 'tạm dừng'], [1, 5, 180, false])
+      await v762Expire(r.entry)
+      const done = await v762Run({ resume: r.entry, broken: [] })
+      assert.deepEqual([done.composerClicks, done.postClicks, done.streak, done.lock], [6, 6, 0, null])
+      assert.deepEqual(done.inputs, Array.from({ length: 6 }, () => 'hoàn thành'))
+      assert.equal(done.out.filter(o => o[3] === 'delivered').length, 6, 'mỗi nhóm đúng một bài')
+    })
+
+    await check('V762 code thật: hỏng xen kẽ (3 nhóm hỏng, 1 đăng được, 2 hỏng) → không dừng; mỗi nhóm thử một lần trong lượt, lượt sau đăng nốt các nhóm hỏng', async () => {
+      const { first, second } = await v762Run({ targets: 6, broken: [1, 2, 3, 5, 6], again: [] })
+      assert.deepEqual(first.out.map(o => o[2]), [V762.FB59.code, V762.FB59.code, V762.FB59.code, null, V762.FB59.code, V762.FB59.code], JSON.stringify(first.out))
+      assert.deepEqual(first.inputs, ['chờ xử lý', 'chờ xử lý', 'chờ xử lý', 'hoàn thành', 'chờ xử lý', 'chờ xử lý'])
+      assert.deepEqual([first.streak, first.campaign.status === 'tạm dừng', first.composerClicks], [2, false, 6])
+      assert.deepEqual(second.inputs, Array.from({ length: 6 }, () => 'hoàn thành'))
+      assert.equal(second.out.filter(o => o[3] === 'delivered').length, 6, 'mỗi nhóm đúng một bài')
+      assert.equal(second.streak, 0)
+    })
+
+    await check('V762 code thật: một nhóm hỏng mãi ở cuối danh sách → không lặp vô hạn: mỗi lượt thử một lần, lần thứ 4 thì nghỉ 3 giờ', async () => {
+      const r = await v762Run({ targets: 2, broken: [2], again: 'all' })
+      assert.deepEqual([r.first.inputs, r.first.streak], [['hoàn thành', 'chờ xử lý'], 1])
+      assert.deepEqual([r.second.inputs, r.second.streak, r.second.out.length, r.second.campaign.status === 'tạm dừng'], [['hoàn thành', 'chờ xử lý'], 2, 3, false])
+      for (const want of [3, 4]) {
+        const next = await v762Run({ resume: r.first.entry })
+        assert.deepEqual([next.streak, next.lock?.minutes ?? null, next.campaign.status === 'tạm dừng'], [want, want === 4 ? 180 : null, false])
+      }
+    })
+
+    await check('V762 code thật: giữ nguyên các kết quả khác (nhóm không có ô đăng bài → FB40; trang có "Tham gia nhóm" → FB11; "Bạn hiện không xem được nội dung này" → FB14): data đóng, không cộng chuỗi', async () => {
+      for (const [scenario, code] of [[{ missing: [ELEMENTS.fb_composer_button] }, V762.FB40.code], [{ pageTexts: ['Nhóm A', 'Tham gia nhóm'] }, 'err_fb_group_cannot_post_not_member'],
+        [{ pageTexts: ['Bạn hiện không xem được nội dung này'] }, 'err_fb_group_cannot_post_unavailable']]) {
+        const now = await v762Run({ targets: 5, scenario, code: V762_BEFORE_CODE, signs: v762SignsBefore })
+        const r = await v762Run({ targets: 5, scenario })
+        for (const x of [now, r]) {
+          assert.deepEqual(x.out.map(o => o[2]), Array.from({ length: 5 }, () => code), JSON.stringify(x.out))
+          assert.deepEqual([new Set(x.inputs), x.streak, x.campaign.status === 'tạm dừng'], [new Set(['hoàn thành']), 0, false], code)
+        }
+        assert.deepEqual(r.rows, now.rows, code)
+      }
+    })
+
+    await check('V762 code thật: lượt mở trước lúc apply (block mới, dấu hiệu cũ) → vẫn FB40, data đóng, không cộng chuỗi như hôm nay', async () => {
+      const r = await v762Run({ targets: 5, signs: v762SignsBefore })
+      assert.deepEqual(r.out.map(o => o[2]), Array.from({ length: 5 }, () => V762.FB40.code), JSON.stringify(r.out))
+      assert.deepEqual([new Set(r.inputs), r.streak, r.rows[0][1], r.campaign.status === 'tạm dừng'], [new Set(['hoàn thành']), 0, 'bỏ qua', false])
+    })
+
+    await check('V762 code thật: bấm xong Facebook chuyển sang trang xác minh / đăng nhập → FB04 / FB43 theo trang như hôm nay, không FB59', async () => {
+      for (const [url, code] of [[CHECKPOINT_PAGE, 'err_fb_checkpoint'], [LOGIN_PAGE, 'err_engine_fb_logged_out']]) {
+        const r = await v762Run({ scenario: { urlAfterClick: { [ELEMENTS.fb_composer_button]: url } } })
+        assert.deepEqual(r.out.map(o => [o[0], o[2]]), [['before_send', code]], JSON.stringify(r.out))
+        assert.deepEqual([r.inputs, r.postClicks], [['chờ xử lý'], 0])
+      }
+    })
+
+    await check('V762 code thật: có nhóm chia sẻ kèm → ô viết bài không hiện thì chưa chọn nhóm chia sẻ nào; nhóm sau đăng và chia sẻ như thường', async () => {
+      const r = await v762Run({ targets: 3, broken: [1], share: true })
+      console.log(`  kết quả: ${JSON.stringify(r.out)} | data: ${JSON.stringify(r.inputs)}`)
+      assert.deepEqual(r.out[0], FB59_OUT)
+      assert.ok(r.out.slice(1).every(o => o[3] === 'delivered'), JSON.stringify(r.out))
+      assert.deepEqual(r.inputs.slice(1), ['hoàn thành', 'hoàn thành'])
+    })
+
+    for (const def of defs762.values()) await db.query(def)
+
     // V737 (anh chốt 08/12/2026): đăng nhóm ra FB56 "bài có thể đã lên nhóm" (Facebook đang "Đang đăng" thì báo "Không thể tải file") mà có nhóm chia
     // sẻ kèm. Trước V737 mã thuộc lớp transient ⇒ bài chính ghi "chưa giao" ⇒ nhóm chia sẻ kèm về hàng đợi rồi đăng lại (có thể trùng bài). V737 đổi lớp
     // sang unknown_delivery (như FB30) ⇒ nhóm chia sẻ đóng UNK01, câu riêng cho Đăng bài. Đúng code block 2871 bản V703 (đường FB56 như production sau
@@ -3008,19 +3185,19 @@ return { ok: true, customerName, customerPsid, imageCount: 0 }` })
     }))
     // V709 (câu 26488): block 2885 không tìm thấy khách thì ghi searchCheck; lượt lấy mẫu trả thêm ok:false để app chụp ảnh + DOM. Block giả cùng hình dạng
     // đầu ra với block production (trước / sau V709); bước gửi có cấu hình ảnh kiểu cũ lúc lỗi như node send_message của workflow 327.
-    const notFoundRun = async (shape, fn) => {
+    const notFoundRun = async (shape, fn, blockCode, scenario = {}) => {
       const t = globalThis.__fbTest
       t.user.entitlements.facebookFanpage = true
       const extra = shape === 'old' ? '' : `, searchCheck: { waitMs: 4000, genericName: false, now: { count: 0, visible: 0, exact: 0, looseMatch: 0, contains: 0, progressbars: 0 } }`
       t.blocks.set(INBOX_BLOCK_ID, { id: INBOX_BLOCK_ID, name: 'fb_send_page_inbox_message', configSchema: [], defaultConfig: {}, isBuiltin: false,
-        code: `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
+        code: blockCode ?? `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
 return { ${shape === 'sample' ? 'ok: false, evidenceSample: true, ' : ''}error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', customerName, customerPsid${extra} }` })
       t.workflows.set(INBOX_WORKFLOW_ID, { id: INBOX_WORKFLOW_ID, name: '[engine] Nhắn khách inbox Page thử', defaultVariables: {},
         edges: [], nodes: [{ id: 'send_message', blockId: INBOX_BLOCK_ID, blockName: 'fb_send_page_inbox_message',
           config: { screenshotCaptureOn: 'failure', screenshotCaptureTiming: 'after' } }] })
       try {
         const entry = await makeCampaign({ actionId: 'facebook_page_to_message', ...inboxExtra, targets: 1 })
-        await run(entry)
+        await run(entry, scenario)
         const out = await outcomes(entry.campaign.id)
         const rows = await details(entry.campaign.id)
         return await fn({ entry, out, rows, input: (await inputs(entry.campaign.id))[0], camp: await campaignRow(entry.campaign.id),
@@ -3045,6 +3222,63 @@ return { ${shape === 'sample' ? 'ok: false, evidenceSample: true, ' : ''}error: 
       assert.deepEqual(sample.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), old.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), 'tiến trình (trừ dòng 📸) như cũ')
     })
 
+    const wrongInbox = (header = '') => `return { error: 'Không tìm thấy đúng khách hàng trong inbox page',
+      reason: 'wrong_conversation', customerName: vars.inputDataName, customerPsid: vars.inputDataUid, openedName: 'Messenger User' ${header} }`
+    await check('V767: FB24 có JPEG và DOM cùng mã, giữ nguyên kết quả với block cũ và mới, FB23 không chụp', async () => {
+      for (const extra of ['', ", headerCheck: { state: 'generic', elapsedMs: 15000, loading: false, reads: 10, recovered: false }"]) {
+        await notFoundRun('old', async r => {
+          assert.deepEqual(r.out.map(o => [o.error_code, o.delivery_state]), [['err_fb_page_inbox_wrong_conversation', 'not_delivered']], JSON.stringify(r.out))
+          assert.deepEqual([r.rows.map(d => d.status), r.input.status], [['không tồn tại'], 'hoàn thành'])
+          const id = r.out[0].signal.screenshotId
+          const dir = path.join(userData, 'local-data', 'engine-screenshots', new Date().toISOString().slice(0, 10))
+          const meta = JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8'))
+          assert.equal(meta.code, r.out[0].error_code)
+          assert.equal(meta.inputDataId, Number(r.input.id))
+          assert.ok(fs.existsSync(path.join(dir, id + '.jpg')))
+          assert.equal(require('node:zlib').gunzipSync(fs.readFileSync(path.join(dir, id + '.dom.html.gz'))).toString(), FAKE_PAGE_DOM)
+          assert.equal(r.lines.filter(l => l.includes('Tiêu đề hội thoại chưa hiện tên khách (FB24)')).length, 1, JSON.stringify(r.lines))
+          assert.equal(r.rows[0].data.errorMessage, 'Tiêu đề hội thoại chưa hiện tên khách')
+          if (extra) assert.equal(r.rows[0].data.headerCheck.state, 'generic')
+        }, wrongInbox(extra))
+      }
+      await notFoundRun('old', async r => {
+        assert.ok(!r.out[0].signal.screenshotId)
+        assert.equal(r.lines.filter(l => l.includes('Không tìm thấy tên khách trong hộp thư Page (FB23)')).length, 1, JSON.stringify(r.lines))
+      })
+    })
+    await check('V767: không chụp được ảnh và DOM vẫn có đúng một FB24, không đổi kết quả', async () => {
+      await notFoundRun('old', async r => {
+        assert.deepEqual(r.out.map(o => [o.error_code, o.delivery_state]), [['err_fb_page_inbox_wrong_conversation', 'not_delivered']])
+        assert.equal(r.rows.length, 1)
+        assert.equal(r.input.status, 'hoàn thành')
+        assert.ok(!r.out[0].signal.screenshotId)
+        assert.equal(r.lines.filter(l => l.includes('Tên hội thoại không khớp với tên khách (FB24)')).length, 1, JSON.stringify(r.lines))
+      }, wrongInbox(", headerCheck: { state: 'different', elapsedMs: 7000, loading: false, reads: 2, recovered: false }")
+        .replace('Messenger User', 'Tên khác'), { captureError: 'no jpeg', domError: 'no dom' })
+    })
+    await check('V767: SYS99 còn tải giữ kết quả chưa rõ và ghi đúng một dòng hướng tới khách', async () => {
+      await notFoundRun('old', async r => {
+        assert.deepEqual(r.out.map(o => [o.error_code, o.delivery_state]), [['err_undefined', 'unknown']], JSON.stringify(r.out))
+        assert.ok(r.out[0].signal.screenshotId)
+        assert.equal(r.rows[0].data.headerCheck.loading, true)
+        assert.equal(r.rows[0].data.errorMessage, 'Hội thoại chưa tải xong sau 15 giây')
+        assert.equal(r.lines.filter(l => l.includes('Hội thoại chưa tải xong sau 15 giây (SYS99)')).length, 1, JSON.stringify(r.lines))
+      }, "vars.pageInboxHeaderCheck = { state: 'empty', elapsedMs: 15000, loading: true, reads: 10, recovered: false }; throw new Error('Hội thoại chưa tải xong sau 15 giây')")
+    })
+    await check('V767: phân biệt tải lại trước khi gửi và nhiều tiêu đề, không gán thời gian chờ sai', async () => {
+      for (const [message, state, loading] of [
+        ['Hội thoại đang tải lại trước khi gửi', 'match', true],
+        ['Hội thoại đang hiển thị nhiều tên', 'ambiguous', false]
+      ]) {
+        const headerCheck = { state, loading, reads: loading ? 1 : 10, elapsedMs: loading ? 5000 : 15000, recovered: false }
+        await notFoundRun('old', async r => {
+          assert.deepEqual(r.out.map(o => [o.error_code, o.delivery_state]), [['err_undefined', 'unknown']])
+          assert.equal(r.rows[0].data.errorMessage, message)
+          assert.equal(r.lines.filter(line => line.includes(message + ' (SYS99)')).length, 1)
+          assert.ok(r.out[0].signal.screenshotId)
+        }, `vars.pageInboxHeaderCheck = ${JSON.stringify(headerCheck)}; throw new Error(${JSON.stringify(message)})`)
+      }
+    })
     globalThis.__fbTest.client.rpc = realRpc
     await db.query(`DELETE FROM public.auto_outcome_signal_rules WHERE source = 'v690'`)
 

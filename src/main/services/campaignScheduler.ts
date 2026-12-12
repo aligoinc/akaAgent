@@ -157,6 +157,7 @@ import { PARALLEL_RUN_MAIN_LANE, campaignRunLane } from '../../../packages/campa
 import { zaloClaimActionCodes } from '../../../packages/campaign-engine/src/zalo/registry'
 import { campaignParallelWaitReasonText } from '../../shared/campaignParallelRun'
 import { getAccountActionName } from '../../shared/campaignActionDescriptors'
+import { INBOX_WRONG_CONVERSATION, pageInboxVerificationMessage } from '../../shared/pageInboxResult'
 import { readCampaignParallelWait } from '../data/repositories/campaignPendingReasonRepository'
 import {
   CampaignMediaResolveError, campaignMediaErrorCode, cleanupCampaignMediaTempFiles, downloadCampaignMediaUrl, getCampaignMediaName,
@@ -7183,7 +7184,14 @@ export class CampaignScheduler {
         const entry = stepsInfo.get(info.stepKey)
         if (!entry) return
         const failed = !info.result.success || info.result.output?.ok === false
+        const inbox = campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID && info.blockName === 'fb_send_page_inbox_message'
+        // FB24 là kết quả nghiệp vụ. Không đổi thành ok:false vì sẽ kích hoạt thêm ảnh PNG và luồng lỗi của workflow.
+        const wrongConversation = inbox && !failed && !abort.signal.aborted &&
+          info.result.output?.ok !== true && info.result.output?.reason === 'wrong_conversation'
         if (failed) {
+          if (inbox && !info.result.success && info.vars.pageInboxHeaderCheck) {
+            info.result.output.headerCheck = info.vars.pageInboxHeaderCheck
+          }
           const message = info.result.error ?? (typeof info.result.output?.error === 'string' ? info.result.output.error : null)
           entry.failure = { ...trace.failureSignal(message ?? ''), threw: !info.result.success, error: message }
           // Lượt bị ngắt từ ngoài khi block đang chạy (helpers.sleep ném "Block bị huỷ…", block tự ném khi thấy signal): không phải lỗi trang.
@@ -7194,18 +7202,21 @@ export class CampaignScheduler {
           }
           entry.pageState = facebookPageStateSignal(safePageUrl(page))
           if (page && !page.isConnected() && !state.browserGone) state.browserGone = 'browser_gone'
+        }
+        if (failed || wrongConversation) {
           // Ảnh lỗi (mục 12.2) và DOM cả trang lúc đó (anh chốt 20/11/2026: khi tìm nguyên nhân thì lấy cả hai): chỉ khi lấy được, trong
           // trần mỗi data / mã lỗi, cùng một mã; ảnh chờ tối đa 5 giây, DOM tối đa 2 giây.
-          const code = entry.pageState?.code ?? entry.failure.code
+          const code = wrongConversation ? INBOX_WRONG_CONVERSATION : entry.pageState?.code ?? entry.failure?.code ?? null
           if (page?.isConnected() && typeof page.captureJpeg === 'function' && screenshotAllowed(api.targetRunId, campaign.id, code)) {
-            const capture = page.captureJpeg(70, 1280)
+            const capture = Promise.resolve().then(() => page?.captureJpeg?.(70, 1280))
             const jpeg = await Promise.race([capture, new Promise<null>(resolve => setTimeout(() => resolve(null), 5_000))]).catch(() => null)
             const dom = page.isConnected() ? await readFacebookPageDom(page) : null
             const domGzip = dom ? await gzipErrorDom(dom) : null
             if (jpeg || domGzip) {
               entry.screenshotId = saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id,
                 accountId: account.id, inputDataId: detail?.id ?? null, targetRunId: api.targetRunId, stepKey: info.stepKey,
-                blockName: info.blockName, url: safePageUrl(page), code, message: entry.failure.message })
+                blockName: info.blockName, url: safePageUrl(page), code,
+                message: wrongConversation ? 'Chưa xác minh được người nhận trên Page' : entry.failure?.message ?? null })
             }
           }
         }
@@ -14901,10 +14912,12 @@ export class CampaignScheduler {
       const failureData = status === 'thành công' ? undefined : {
         error: errMsg,
         ...(reason ? { reason } : {}),
+        ...(isPageInboxMessage && out.headerCheck ? { headerCheck: out.headerCheck } : {}),
         ...(isPageInboxTargetNotFound && out.customerName ? { customerName: out.customerName } : {}),
         ...(isPageInboxTargetNotFound && out.customerPsid ? { customerPsid: out.customerPsid } : {}),
         ...(isPageInboxTargetNotFound && out.openedName ? { openedName: out.openedName } : {})
       }
+      const errorMessage = isPageInboxMessage && failureData ? pageInboxVerificationMessage(failureData) : undefined
       const logText = status === 'thành công'
         ? `${actionName} thành công đến ${inputDataName}`
         : status === 'không tồn tại'
@@ -14920,7 +14933,7 @@ export class CampaignScheduler {
           status,
           errorCode,
           log: logText,
-          data: failureData,
+          data: errorMessage ? { ...failureData, errorMessage } : failureData,
           shouldCountAction: isPageInboxTargetNotFound ? false : undefined
         })
         if (status === 'thành công') await this.logCampaignProgress(campaign, `💬 ${actionName} thành công đến "${inputDataName}"`)
