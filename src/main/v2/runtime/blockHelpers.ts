@@ -16,6 +16,8 @@ export interface CampaignContentPreparationOptions {
 }
 
 export interface BlockHelpers {
+  /** Chỉ lưu bằng chứng FB23 tại máy, trước khi khối dọn ô tìm kiếm. */
+  captureInboxSearchMiss?(): Promise<void>
   prepareCampaignContent?(options?: CampaignContentPreparationOptions): Promise<PreparedCampaignContent<string>>
   /** Pause execution. Throws khi signal aborted. */
   sleep(ms: number, signal?: AbortSignal): Promise<void>
@@ -107,6 +109,7 @@ export interface BlockRuntimeMetadata {
 }
 
 export interface BlockRuntimeHelpers {
+  captureInboxSearchMiss?: (metadata: BlockRuntimeMetadata) => Promise<void>
   /** Engine v2 (Facebook): ghi dấu "sắp gửi" của mốc trước cú bấm; ném lỗi thì block dừng. */
   commitPoint?: (options: { actionCode?: string; key?: string }, metadata: BlockRuntimeMetadata) => Promise<void>
   /** Engine v2: báo block bắt đầu / xong một lần nghỉ theo cài đặt (helpers.sleep), để bộ nhận ra block treo không tính lúc nghỉ. */
@@ -488,6 +491,9 @@ export function createBlockHelpers(
     }
   }
 
+  if (runtimeHelpers.captureInboxSearchMiss && runtimeMetadata.blockName === 'fb_send_page_inbox_message') {
+    baseHelpers.captureInboxSearchMiss = () => runtimeHelpers.captureInboxSearchMiss!(runtimeMetadata)
+  }
   if (runtimeHelpers.prepareCampaignContent) {
     baseHelpers.prepareCampaignContent = options => runtimeHelpers.prepareCampaignContent!(options || {}, runtimeMetadata)
   }

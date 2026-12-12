@@ -1,9 +1,18 @@
 /** Chỉ đổi câu hiển thị. Giữ mã, giá trị lọc, trạng thái giao tin và các mẫu riêng của chính sách. */
 export const PAGE_INBOX_ACTION_CODE = 'fb_message_page_inbox_customer'
+export const INBOX_SEARCH_MISS = 'err_fb_page_inbox_customer_not_found'
 export const INBOX_WRONG_CONVERSATION = 'err_fb_page_inbox_wrong_conversation'
 export const INBOX_UNVERIFIED_FILTER_LABEL = 'Không tìm thấy / chưa xác minh'
 
 const SEARCH_MISS = 'Không tìm thấy tên khách trong hộp thư Page'
+const SEARCH_RESULTS = {
+  empty: ['Không tìm thấy', 'Không tìm thấy khách trong hộp thư Page'],
+  loading: ['Tải chậm', 'Facebook tải kết quả quá chậm'],
+  different: ['Không khớp tên', 'Không có kết quả khớp tên khách'],
+  unreadable: ['Chưa đọc được', 'Chưa đọc được kết quả tìm kiếm'],
+  generic: ['Chưa xác minh', 'Tên hiển thị quá chung để xác minh khách'],
+  ambiguous: ['Trùng tên', 'Có nhiều khách trùng tên trong hộp thư Page']
+} as const
 const UNVERIFIED = 'Chưa xác minh được người nhận trên Page'
 const STILL_LOADING = 'Hội thoại chưa tải xong sau 15 giây'
 const GENERIC_NAME = 'Tiêu đề hội thoại chưa hiện tên khách'
@@ -26,6 +35,13 @@ interface InboxResult {
 
 /** Chế độ gộp chỉ đọc data.errorMessage. Dùng câu cố định, không đưa tên, nội dung chat hoặc lỗi kỹ thuật vào đó. */
 export function pageInboxVerificationMessage(data: Record<string, unknown>): string | undefined {
+  if (data.reason === 'not_found') {
+    const state = (data.searchCheck as { state?: unknown } | undefined)?.state
+    if (typeof state === 'string' && Object.prototype.hasOwnProperty.call(SEARCH_RESULTS, state)) {
+      return SEARCH_RESULTS[state as keyof typeof SEARCH_RESULTS][1]
+    }
+    return undefined
+  }
   const check = data.headerCheck as { state?: string; loading?: boolean; elapsedMs?: number; reads?: number } | undefined
   if (data.reason === 'wrong_conversation') {
     if (check?.loading && Number(check.elapsedMs) >= 15000) return STILL_LOADING
@@ -53,10 +69,11 @@ export function pageInboxFailure(row: InboxResult): { label: string; log: string
     const title = log.endsWith(suffix) ? log.slice(0, -suffix.length) : log
     return { label, log: !title || defaults.includes(title) ? message + suffix : log }
   }
-  if (errorCode === 'err_fb_page_inbox_customer_not_found' || (!errorCode && data?.reason === 'not_found')) {
-    return show('Không tìm thấy', 'FB23', SEARCH_MISS, ['Không tồn tại', SEARCH_MISS])
-  }
   const message = (data && pageInboxVerificationMessage(data)) || row.errorMessage
+  if (errorCode === INBOX_SEARCH_MISS || (!errorCode && data?.reason === 'not_found')) {
+    const match = Object.values(SEARCH_RESULTS).find(([, text]) => text === message)
+    return show(match?.[0] ?? 'Không tìm thấy', 'FB23', match?.[1] ?? SEARCH_MISS, ['Không tồn tại', SEARCH_MISS])
+  }
   if (errorCode === INBOX_WRONG_CONVERSATION || (!errorCode && data?.reason === 'wrong_conversation')) {
     const text = message && [STILL_LOADING, GENERIC_NAME, NAME_MISMATCH].includes(message) ? message : UNVERIFIED
     return show('Chưa xác minh', 'FB24', text, ['Không tìm đúng cuộc trò chuyện với khách này trên Page', UNVERIFIED])
