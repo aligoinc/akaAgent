@@ -321,7 +321,7 @@ Giả lập A (`scripts/engine-v2-scenarios/parallel-run.cjs`):
   - job đóng lượt bị PostgreSQL huỷ vì khoá chéo thì nay thử lại như pg_cron, có đếm.
 - Mục "đã biết":
   - I1b: data trùng trong cùng lô chia sẻ.
-  - I11c: `share.ts` của lõi (có từ 12/11, không do làn) ghép nguyên câu lỗi vào dòng ⚠️ khi không lấy được global ID để kiểm từ chối nhận tin. Khách thấy được câu đó, chưa sửa.
+  - I11c: `share.ts` của lõi (có từ 12/11, không do làn) ghép nguyên câu lỗi vào dòng ⚠️ khi không lấy được global ID để kiểm từ chối nhận tin. Khách thấy được câu đó; đã sửa 12/12/2026 (bỏ dòng này, xem [V770](ENGINE_V2_PROFILE_LIMIT_V770.md)) nên bộ kiểm không còn mục I11c.
 
 Bài kiểm có sẵn hỏng trên bản gốc (không do thay đổi này): `scripts/server-rest-request-reduction-smoke.cjs` (`isWebAccountPlatform is not defined`) và phần `verifyIpcBoundary` của `scripts/campaign-pending-reason-smoke.cjs`.
 

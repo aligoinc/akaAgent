@@ -3,6 +3,15 @@
 > Chuyển từ AGENTS.md ngày 28/10/2026, dòng 877–934. Nội dung và ràng buộc được giữ; chỉ sửa đường dẫn Markdown.
 > Trạng thái “đã/chưa apply/deploy/phát hành” bên dưới là lịch sử. Đối chiếu [CURRENT_STATE](../CURRENT_STATE.md), audit mới nhất và live trước mọi thao tác. Không coi ghi chú quyền cũ là cho phép mở lại quyền.
 
+## Hướng dẫn hiện hành — 12/12/2026
+
+Mục **Page Inbox recipient header** bên dưới mô tả cơ chế đọc hai lần.
+Khi [V767](../../ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md) được áp dụng, riêng khối
+2885 có thể đọc tiếp trong hạn 15 giây sau khi xóa ô tìm kiếm. Phải khớp tên
+ở tiêu đề và khung giữa đã hết tải mới được nhập tin. Giữ riêng FB23 khi tìm,
+FB24 khi chưa xác minh và SYS99 khi thiếu tên. Không đổi mã để ép chụp ảnh.
+Khối 2679 vẫn giữ quy tắc cũ.
+
 ## Hướng dẫn hiện hành — 28/10/2026
 
 Mục **Group template snapshots** bên dưới cần thay cách gọi “dropdown” bằng

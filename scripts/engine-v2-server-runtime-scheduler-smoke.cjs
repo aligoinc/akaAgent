@@ -11,6 +11,8 @@
 //   - App Server dừng runtime giữa lượt (như stopRuntime) rồi khởi động lại: chạy tiếp, không gửi trùng
 //   - tài khoản "đang chạy" bị sót (sự cố 27/11/2026, staleRunningAccount.ts): lượt quét vẫn đưa chiến dịch engine cho DB nhận lượt, tối
 //     đa 2 phút một lần; bộ cũ / tổ chức chưa bật không chạy; DB còn giữ tài khoản thì không gửi
+//   - người lạ đã nhận ảnh mà chữ bị 127, lõi đang chờ gửi lại phần chữ (docs/ZALO_UPLOAD_5XX_TEXT_RESEND_V769.md; 6 phút rút còn 4 giây): gửi lại
+//     đúng phần chữ; lượt quét khác chen vào, tạm dừng, dừng App Server, App Server chết giữa lúc chờ đều không gửi trùng ảnh hay chữ
 // Chạy: CHAT_REPO=<thư mục có node_modules/pg> LC_ALL=C node scripts/engine-v2-server-runtime-scheduler-smoke.cjs (tự chạy lại dưới Electron)
 'use strict'
 const assert = require('node:assert/strict')
@@ -31,6 +33,7 @@ const { build } = require('esbuild')
 const { buildV667Db } = require('./fixtures/engine-v2-server/db.cjs')
 const { fakeClient } = require('./engine-v2-facebook/desktop-harness.cjs')
 const V667 = require('./build-v667-sql.cjs')
+const { ZaloApiError } = require('zca-js')
 
 let passed = 0
 let failed = 0
@@ -118,6 +121,12 @@ async function loadScheduler() {
         const name = byAbs.get(NOEXT(path.resolve(args.resolveDir, args.path)))
         return name ? { path: name, namespace: 'stub' } : undefined
       })
+      // Chờ gửi lại phần chữ: 6 phút → TEXT_RESEND_MS, để chạy được bằng đồng hồ thật.
+      plugin.onLoad({ filter: /campaign-engine[\\/]src[\\/]zalo[\\/]media\.ts$/ }, args => {
+        const source = fs.readFileSync(args.path, 'utf8')
+        if (!source.includes('ZALO_TEXT_RESEND_WAIT_MS = 360_000')) throw new Error('Không thấy ZALO_TEXT_RESEND_WAIT_MS')
+        return { contents: source.replace('ZALO_TEXT_RESEND_WAIT_MS = 360_000', `ZALO_TEXT_RESEND_WAIT_MS = ${TEXT_RESEND_MS}`), loader: 'ts' }
+      })
       plugin.onLoad({ filter: /.*/, namespace: 'stub' }, args => ({
         contents: STUBS[args.path], loader: args.path in WRAP_TARGETS || args.path === 'entry' ? 'ts' : 'js', resolveDir: ROOT }))
     } }]
@@ -126,6 +135,7 @@ async function loadScheduler() {
 }
 
 const MIN = 60_000
+const TEXT_RESEND_MS = 4000
 const ORG = 811        // tổ chức VPS bật công tắc
 const ORG_B = 812      // tổ chức VPS bật công tắc (nhân viên thứ hai cùng tiến trình)
 const ORG_OFF = 813    // tổ chức VPS chưa bật công tắc
@@ -134,6 +144,7 @@ const STAFF_B = 8121
 const STAFF_OFF = 8131
 const STAFF_STOP = 8112
 const STAFF_CRASH = 8113
+const STAFF_RESEND = 8114
 
 /** Nhiều kết nối cho client giả (PostgREST của App Server chạy song song nhiều yêu cầu); mỗi câu lấy một kết nối rảnh. */
 function makePool(clients) {
@@ -207,6 +218,11 @@ async function main() {
       getPendingCampaigns: async accountId => (await q(`SELECT * FROM public.auto_campaigns WHERE account_id = $1 AND status = 'chờ xử lý'
         AND is_delete = false AND schedule <= now() ORDER BY schedule, id`, [accountId])).map(mod.mapCampaignFromDB),
       getAccount: async id => { const r = await one('SELECT * FROM public.auto_accounts WHERE id = $1', [id]); return r ? mod.mapAccountFromDB(r) : null },
+      // Tạm dừng chiến dịch Zalo Server: đúng câu UPDATE của aka_agent_set_zalo_server_campaign_status (DB thử không có hàm này).
+      setZaloServerCampaignStatus: async (id, status) => {
+        const r = await one(`UPDATE public.auto_campaigns SET status = $2, note = NULL, updated_at = now() WHERE id = $1 AND status IN ('chờ xử lý', 'đang chạy') RETURNING id`, [id, status])
+        return r ? { ok: true } : { ok: false, reason: 'status_conflict' }
+      },
       appendCampaignLog: async (id, message) => {
         progress.push({ campaignId: Number(id), message })
         const r = await one('SELECT id, name, account_id FROM public.auto_campaigns WHERE id = $1', [id])
@@ -247,9 +263,12 @@ async function main() {
           sent.push(`find:${phone}`)
           return { uid: `uid-${phone}`, displayName: `Khách ${phone.slice(-2)}`, originalName: `Khách ${phone.slice(-2)}`, globalId: `g-${phone}`, gender: 0, raw: {} }
         },
-        sendMessageToUser: async (_accountId, uid, _message) => {
-          sent.push(`text:${uid}`)
+        sendMessageToUser: async (_accountId, uid, _message, files = []) => {
           const b = behaviors[uid.replace('uid-', '')] || {}
+          if (files.length) { sent.push(`media:${uid}`); return { message: null, attachment: files.map((_f, i) => ({ msgId: `a-${uid}-${i}` })) } }
+          // text127: số lần đầu Zalo từ chối phần chữ vì gửi quá nhanh.
+          if (b.text127 > 0) { b.text127--; sent.push(`127:${uid}`); throw new ZaloApiError('Tin nhắn bị trùng lặp hoặc gửi quá nhanh', 127) }
+          sent.push(`text:${uid}`)
           if (b.beforeReturn) await b.beforeReturn()
           return { message: { msgId: `m-${uid}-${sent.length}` }, attachment: [] }
         }
@@ -258,7 +277,7 @@ async function main() {
     const textSends = (runtimes, phone) => runtimes.reduce((n, r) => n + r.sent.filter(s => s === `text:uid-${phone}`).length, 0)
 
     // ------------------------------------------------------------------ dữ liệu
-    for (const [org, staff] of [[ORG, STAFF], [ORG, STAFF_STOP], [ORG, STAFF_CRASH], [ORG_B, STAFF_B], [ORG_OFF, STAFF_OFF]]) {
+    for (const [org, staff] of [[ORG, STAFF], [ORG, STAFF_STOP], [ORG, STAFF_CRASH], [ORG, STAFF_RESEND], [ORG_B, STAFF_B], [ORG_OFF, STAFF_OFF]]) {
       await db.query(`INSERT INTO public.org_organization (id, name, use_new_zalo_runtime) VALUES ($1, $2, false) ON CONFLICT (id) DO UPDATE SET use_new_zalo_runtime = false`,
         [org, `VPS ${org}`])
       await db.query(`INSERT INTO public.org_staff (id, organization_id, username, password, is_active) VALUES ($1, $2, $3, 'pw', true) ON CONFLICT (id) DO NOTHING`,
@@ -516,6 +535,117 @@ async function main() {
       for (const phone of phones) assert.equal(textSends([r1, r2], phone), 1, `${phone} gửi ${textSends([r1, r2], phone)} lần`)
       for (const phone of phones) assert.equal(await inputStatus(c.ids[phone]), 'hoàn thành', phone)
       assert.equal(await liveLeases(acc.id), 0, 'tiến trình mới nhả lease')
+    })
+
+    // ------------------------------------------------------------------ chờ gửi lại phần chữ bị 127 (12/12/2026)
+    const picture = name => { const file = path.join(userData, name); fs.writeFileSync(file, Buffer.alloc(2048, 7)); return file }
+    const pictures = [picture('anh-1.jpg'), picture('anh-2.jpg')]
+    const pictureCampaign = async (acc, phones, name) => {
+      const c = await makeCampaign(acc, phones, { name })
+      await db.query(`UPDATE public.auto_campaigns SET images = $2::jsonb WHERE id = $1`, [c.campaign.id, JSON.stringify(pictures)])
+      return { ...c, campaign: mod.mapCampaignFromDB(await one('SELECT * FROM public.auto_campaigns WHERE id = $1', [c.campaign.id])) }
+    }
+    const freshCampaign = async id => mod.mapCampaignFromDB(await one('SELECT * FROM public.auto_campaigns WHERE id = $1', [id]))
+    const only = (runtimes, kind, phone) => runtimes.reduce((n, r) => n + r.sent.filter(x => x === `${kind}:uid-${phone}`).length, 0)
+    const details = id => q(`SELECT status, error_code, data->'resume'->>'result' resume FROM public.auto_campaign_details
+      WHERE campaign_id = $1 AND action_code = 'zalo_message_stranger' ORDER BY id`, [id])
+    const waiting = (runtime, phone) => waitFor(() => progress.some(p => p.message.startsWith(`⏳ Khách ${phone.slice(-2)} đã nhận ảnh`)) && runtime.sent.includes(`127:uid-${phone}`),
+      20_000, `dòng chờ của ${phone}`)
+    const recover = async staff => {
+      await db.query(`SELECT public.recover_server_zalo_running_state($1, NULL, false)`, [staff])
+      if ((await one(`SELECT to_regprocedure('public.aka_agent_recover_campaign_runtime_unit_leases(bigint,text,text)') r`)).r) {
+        await db.query(`SELECT public.aka_agent_recover_campaign_runtime_unit_leases($1, 'server', 'all')`, [staff])
+      }
+    }
+    // Lần 127 không gửi lại được khoá nhắn người lạ 30 phút: cho qua để chạy tiếp người sau.
+    const unlock127 = acc => db.query(`DELETE FROM public.auto_account_action_status WHERE account_id = $1`, [acc.id])
+
+    await check('chữ bị 127 sau ảnh: hàng đợi thật chờ rồi gửi lại đúng phần chữ; lượt quét và chiến dịch khác của tài khoản chen vào không gửi gì', async () => {
+      const phones = ['0944000211', '0944000212']
+      const acc = await makeAccount(STAFF_RESEND, ORG)
+      const c = await pictureCampaign(acc, phones, 'Gửi lại chữ')
+      const other = await makeCampaign(acc, ['0944000219'], { name: 'Chiến dịch khác' })
+      const runtime = fakeRuntime({ '0944000211': { text127: 1 } })
+      const { scheduler, legacy } = makeScheduler(runtime)
+      const user = userOf(STAFF_RESEND, ORG)
+      const running = runQueue(scheduler, user, acc, [c.campaign])
+      await waiting(runtime, '0944000211')
+      const at = Date.now()
+      tickAccountIds = [acc.id]
+      for (let i = 0; i < 2; i++) await mod.runWithCurrentUser(user, () => scheduler.tick())
+      // Tiến trình khác (bộ lập lịch thứ hai) cũng không chen được: DB còn giữ tài khoản cho lượt đang chờ.
+      const intruder = fakeRuntime()
+      const second = makeScheduler(intruder)
+      await runQueue(second.scheduler, user, acc, [other.campaign])
+      assert.deepEqual(intruder.sent, [], 'tài khoản đang được giữ')
+      assert.ok(Date.now() - at < TEXT_RESEND_MS, 'mọi việc trên xảy ra trong lúc chờ')
+      assert.equal(textSends([runtime], '0944000211'), 0)
+      await running
+      assert.equal(await scheduler.waitForIdle(30_000), true)
+      for (const phone of phones) assert.deepEqual([only([runtime], 'media', phone), textSends([runtime], phone), await inputStatus(c.ids[phone])], [1, 1, 'hoàn thành'], phone)
+      assert.deepEqual(await details(c.campaign.id), [{ status: 'thành công', error_code: null, resume: 'sent' }, { status: 'thành công', error_code: null, resume: null }])
+      assert.deepEqual([legacy, second.legacy], [[], []])
+      assert.equal(await liveLeases(acc.id), 0)
+    })
+
+    for (const [label, stopIt, status] of [
+      ['khách tạm dừng (requestPauseCampaign)', async (scheduler, campaign) => { await scheduler.requestPauseCampaign(Number(campaign.id)) }, 'tạm dừng'],
+      ['App Server dừng runtime', async scheduler => { scheduler.blockZaloRuntimeForRestart(null); scheduler.stop() }, 'chờ xử lý']
+    ]) {
+      await check(`đang chờ gửi lại chữ thì ${label}: không gửi chữ, ghi như trước; chạy lại chỉ gửi người còn lại`, async () => {
+        const phones = [`09440002${status === 'tạm dừng' ? 2 : 3}1`, `09440002${status === 'tạm dừng' ? 2 : 3}2`]
+        const acc = await makeAccount(STAFF_RESEND, ORG)
+        const c = await pictureCampaign(acc, phones, 'Dừng lúc chờ')
+        const r1 = fakeRuntime({ [phones[0]]: { text127: 1 } })
+        const first = makeScheduler(r1)
+        const user = userOf(STAFF_RESEND, ORG)
+        const running = runQueue(first.scheduler, user, acc, [c.campaign])
+        await waiting(r1, phones[0])
+        const at = Date.now()
+        await mod.runWithCurrentUser(user, () => stopIt(first.scheduler, c.campaign))
+        await running
+        assert.equal(await first.scheduler.waitForIdle(30_000), true)
+        const took = Date.now() - at
+        if (status === 'chờ xử lý') assert.ok(took < 3000, `dừng ngay (${took} ms)`)
+        assert.deepEqual([only([r1], 'media', phones[0]), textSends([r1], phones[0]), only([r1], 'media', phones[1])], [1, 0, 0])
+        assert.deepEqual(await details(c.campaign.id), [{ status: 'thất bại', error_code: 'err_zalo_127_message_stranger', resume: 'skipped_stopping' }])
+        assert.deepEqual([await inputStatus(c.ids[phones[0]]), await inputStatus(c.ids[phones[1]])], ['hoàn thành', 'chờ xử lý'])
+        if (status === 'chờ xử lý') await recover(STAFF_RESEND)
+        assert.equal((await freshCampaign(c.campaign.id)).status, status)
+        assert.equal(await liveLeases(acc.id), 0)
+        await db.query(`UPDATE public.auto_campaigns SET status = 'chờ xử lý' WHERE id = $1`, [c.campaign.id])
+        await unlock127(acc)
+        const r2 = fakeRuntime()
+        const second = makeScheduler(r2)
+        await runQueue(second.scheduler, user, acc, [await freshCampaign(c.campaign.id)])
+        assert.deepEqual(r2.sent.filter(x => !x.startsWith('find:')), [`media:uid-${phones[1]}`, `text:uid-${phones[1]}`], 'chỉ người còn lại')
+        assert.deepEqual(first.legacy.concat(second.legacy), [])
+      })
+    }
+
+    await check('App Server chết giữa lúc chờ gửi lại chữ rồi khởi động lại: lượt dở đóng SYS02, người đã nhận ảnh không bị gửi lại gì', async () => {
+      const phones = ['0944000241', '0944000242']
+      const acc = await makeAccount(STAFF_RESEND, ORG)
+      const c = await pictureCampaign(acc, phones, 'Chết lúc chờ')
+      const user = userOf(STAFF_RESEND, ORG)
+      const zombie = deadableClient(baseClient)
+      const r1 = fakeRuntime({ '0944000241': { text127: 1 } })
+      const first = makeScheduler(r1)
+      void processClient.run(zombie, () => runQueue(first.scheduler, user, acc, [c.campaign]))
+      await waiting(r1, '0944000241')
+      zombie.dead = true
+      await db.query(`SELECT public.recover_server_zalo_running_state($1, $2, true)`, [STAFF_RESEND, `test:${ORG}`])
+      const run = await one(`SELECT completed_at IS NOT NULL done, final_error_code FROM public.auto_engine_target_runs WHERE campaign_id = $1`, [c.campaign.id])
+      assert.deepEqual(run, { done: true, final_error_code: 'err_engine_interrupted_while_sending' })
+      assert.deepEqual([await inputStatus(c.ids['0944000241']), await inputStatus(c.ids['0944000242'])], ['hoàn thành', 'chờ xử lý'])
+      await db.query(`UPDATE public.auto_engine_leases SET expires_at = now() - interval '1 second' WHERE account_id = $1`, [acc.id])
+      const r2 = fakeRuntime()
+      const second = makeScheduler(r2)
+      await runQueue(second.scheduler, user, acc, [await freshCampaign(c.campaign.id)])
+      assert.deepEqual(r2.sent.filter(x => !x.startsWith('find:')), ['media:uid-0944000242', 'text:uid-0944000242'])
+      // Tiến trình cũ hết thời gian chờ: hỏi lại DB không được (đã chết) nên không gửi chữ.
+      await new Promise(resolve => setTimeout(resolve, TEXT_RESEND_MS + 1500))
+      assert.equal(textSends([r1], '0944000241'), 0)
     })
 
     // ------------------------------------------------------------------ tài khoản "đang chạy" bị sót (27/11/2026)

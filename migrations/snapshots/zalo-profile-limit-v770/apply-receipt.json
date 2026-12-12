@@ -1,0 +1,38 @@
+{
+  "migration": "migrations/migration_v770_zalo_profile_limit_exclusion.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh (12/12/2026 12:37 VN: \"ok apply luôn đi\"; trong giờ làm việc, anh đã được báo bản này làm API nạp lại)",
+  "preflight": {
+    "checked_at_vn": "2026-12-12 12:37:48",
+    "ledger_has_v770": false,
+    "match_md5_before": "1fdc59611507e67bb6d0db7ea8766b67",
+    "classify_md5_before": "4af5d0ffef08dc3c313f56e70fbe2cc5",
+    "report_v1_md5": "36f0ae0f584dbe97fb37e15868dc9d8b (V769, không đụng)"
+  },
+  "dry_run": {
+    "at_vn": "2026-12-12 12:37:55 - 12:37:58",
+    "method": "nguyên migration, COMMIT cuối thay bằng ROLLBACK, supabase db query --linked",
+    "result": "chạy hết mọi bước kiểm, ROLLBACK, production không đổi"
+  },
+  "apply": {
+    "at_vn": "2026-12-12 12:38:07 - 12:38:11",
+    "method": "node scripts/make-migration-ledger-apply.cjs (dòng sổ chèn trước COMMIT, cùng giao dịch) rồi supabase db query --linked",
+    "ledger_version": "20261212053807",
+    "ledger_name": "migration_v770_zalo_profile_limit_exclusion",
+    "ledger_md5": "527961b58c3aa59664a8fd3f8c5dfd3a",
+    "file_md5": "527961b58c3aa59664a8fd3f8c5dfd3a"
+  },
+  "postcheck": {
+    "match_md5_after": "3b04a73c3dac236b3ca43d06adf0d1f8",
+    "classify_md5_after": "d5701bf01895fc11a0b7cb821b344f66",
+    "report_v1_md5_after": "36f0ae0f584dbe97fb37e15868dc9d8b",
+    "error_id": 259,
+    "policy_ids": [731, 732],
+    "postgrest_schema_reload": "05:38:10 UTC nhận lệnh nạp lại, truy vấn schema 5.104 ms",
+    "rest_slow_over_1s_10_giay_dau": 45,
+    "rest_5xx": 0,
+    "rest_503": 0,
+    "data_group_campaigns": "12:39 VN: 7 chiến dịch loại trừ bằng Nhóm data đang chờ / chạy, 0 lượt lỗi lạ; mới có 1 tin gửi thành công sau apply (chiến dịch theo SĐT), chưa có lượt nào của chiến dịch theo UID, chưa gặp Z221 thật"
+  },
+  "rollback": "migrations/rollback_v770_zalo_profile_limit_exclusion.sql"
+}

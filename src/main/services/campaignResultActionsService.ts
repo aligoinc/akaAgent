@@ -8,6 +8,7 @@ import type {
   CampaignResultActionsIpcRequest, CampaignResultActionsIpcResponses, CampaignResultActionsIpcResult, CampaignResultRecipientIpcQuery
 } from '../../shared/campaignResultActionsIpc'
 import type { Campaign } from '../../shared/types'
+import { pageInboxFailure } from '../../shared/pageInboxResult'
 import { requireCurrentUser, runWithCurrentUser } from '../data/currentUser'
 import { CampaignRunReportReadError, readCampaignRunReportCampaign } from '../data/repositories/campaignRunReportRepository'
 import {
@@ -89,12 +90,25 @@ async function readActions(campaignId: number, signal: AbortSignal): Promise<Cam
   }
 }
 
+// Áp dụng cho cả bảng gộp và Excel ngay sau khi parse, giữ nguyên status và mã lỗi để lọc và thống kê.
+function presentInboxResults(items: CampaignResultRecipient[]): CampaignResultRecipient[] {
+  for (const item of items) {
+    for (const result of item.results) {
+      const display = pageInboxFailure(result)
+      if (!display) continue
+      result.log = display.log
+      result.statusPresentation = { code: null, color: null, ...result.statusPresentation, name: display.label }
+    }
+  }
+  return items
+}
+
 async function readPage(campaignId: number, query: CampaignResultRecipientIpcQuery, page: number, pageSize: number, signal: AbortSignal): Promise<CampaignResultRecipientPage> {
   const data = await readCampaignResultRecipientsRpc(campaignId, {
     ...campaignResultRecipientRpcQuery('page', query), offset: (page - 1) * pageSize, limit: pageSize
   }, signal)
   const result = parsed(() => parseCampaignResultRecipientsRpc(data, 'page'))
-  return { items: result.items, total: result.total ?? 0, page, pageSize }
+  return { items: presentInboxResults(result.items), total: result.total ?? 0, page, pageSize }
 }
 
 async function readKeys(campaignId: number, query: CampaignResultRecipientIpcQuery, signal: AbortSignal): Promise<CampaignResultRecipientKeys> {
@@ -104,7 +118,7 @@ async function readKeys(campaignId: number, query: CampaignResultRecipientIpcQue
 
 async function readByKeys(campaignId: number, ids: number[], signal: AbortSignal): Promise<{ items: CampaignResultRecipient[] }> {
   const data = await readCampaignResultRecipientsRpc(campaignId, { mode: 'byKeys', ids }, signal)
-  return { items: parsed(() => parseCampaignResultRecipientsRpc(data, 'byKeys')).items }
+  return { items: presentInboxResults(parsed(() => parseCampaignResultRecipientsRpc(data, 'byKeys')).items) }
 }
 
 type Read<K extends keyof CampaignResultActionsIpcResponses> = (signal: AbortSignal) => Promise<CampaignResultActionsIpcResponses[K]>

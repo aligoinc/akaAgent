@@ -1,0 +1,86 @@
+{
+  "migration": "migration_v767_facebook_page_inbox_recipient",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "pull_request": "https://github.com/aligoinc/akaAgent/pull/987",
+  "source_commit": "44e9d967800fb113def11e6a0b200a8213beea64",
+  "applied_at_vn": "2026-12-12 11:25:31.927",
+  "verified_at_vn": "2026-12-12 11:25:32.703",
+  "ledger_version": "20261212042530",
+  "ledger_rows": 1,
+  "ledger_statements_count": 1,
+  "file_md5": "05ff3e48085fd1a5dcbd327dbbeb86c3",
+  "ledger_statements_md5": "05ff3e48085fd1a5dcbd327dbbeb86c3",
+  "method": "Supabase execute_sql dùng scripts/make-migration-ledger-apply.cjs để cập nhật dữ liệu và ghi sổ trong cùng giao dịch.",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "preflight": {
+    "checked_at_vn": "2026-12-12 11:23:48.573",
+    "ledger_rows": 0,
+    "preview_before_rollback_vn": "2026-12-12 11:25:18.936",
+    "rollback_verified_at_vn": "2026-12-12 11:25:19.552",
+    "rollback_matches_preflight": true
+  },
+  "block": {
+    "id": 2885,
+    "name": "[engine] fb_send_page_inbox_message",
+    "before_md5": "060031f3fb3c622b00db614169865a56",
+    "after_md5": "bf38ca1e679545d7d8c54108634a4c99",
+    "live_code_equals_generated_code": true
+  },
+  "step": {
+    "id": 20,
+    "action": "fb_message_page_inbox_customer",
+    "commit_level": 1,
+    "reviewed_code_md5_before": "060031f3fb3c622b00db614169865a56",
+    "reviewed_code_md5_after": "bf38ca1e679545d7d8c54108634a4c99"
+  },
+  "messages": [
+    {
+      "code": "FB23",
+      "error_id": 82,
+      "policy_id": 356,
+      "source": "v559_fb_draft",
+      "revision_before": 1,
+      "revision_after": 2,
+      "previous_text": "Không tồn tại",
+      "customer_title": "Không tìm thấy tên khách trong hộp thư Page",
+      "log_template": "Không tìm thấy tên khách trong hộp thư Page",
+      "campaign_note_template": "Không tìm thấy tên khách trong hộp thư Page"
+    },
+    {
+      "code": "FB24",
+      "error_id": 83,
+      "policy_id": 357,
+      "source": "v559_fb_draft",
+      "revision_before": 1,
+      "revision_after": 2,
+      "previous_text": "Không tìm đúng cuộc trò chuyện với khách này trên Page",
+      "customer_title": "Chưa xác minh được người nhận trên Page",
+      "log_template": "Chưa xác minh được người nhận trên Page",
+      "campaign_note_template": "Chưa xác minh được người nhận trên Page"
+    }
+  ],
+  "unchanged": {
+    "legacy_block_2679_code_md5": "86217720edd3c1c04495c7c061d26bea",
+    "workflow_327_row_md5": "14070ff7e764ec9e9e44d08325f52dc6",
+    "element_xpath": [
+      {
+        "id": 1556,
+        "md5": "207a57dfef88fc39c99a9a64cbf3169a",
+        "name": "FbPageInboxConversationResult"
+      },
+      {
+        "id": 1559,
+        "md5": "1d195603ccf6a30a762cca7bce29892e",
+        "name": "FbPageInboxHeaderName"
+      }
+    ]
+  },
+  "rollback": {
+    "file": "migrations/rollback_v767_facebook_page_inbox_recipient.sql",
+    "file_md5": "7f6e984682249a0364f97d7ddb5ceb52"
+  },
+  "desktop_released": false,
+  "facebook_live_send_tested": false
+}

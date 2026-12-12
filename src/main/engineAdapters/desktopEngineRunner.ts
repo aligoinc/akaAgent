@@ -95,7 +95,8 @@ function toCoreCampaign(campaign: Campaign): ZaloCampaign {
     content: campaign.content ?? '',
     extraSettings: (campaign.extraSettings ?? {}) as Record<string, unknown>,
     images: (campaign.images ?? []) as readonly unknown[],
-    dataTargetSourceMode: campaign.dataTargetSourceMode ?? null
+    dataTargetSourceMode: campaign.dataTargetSourceMode ?? null,
+    dailyStopTime: campaign.dailyStopTime ?? null
   }
 }
 

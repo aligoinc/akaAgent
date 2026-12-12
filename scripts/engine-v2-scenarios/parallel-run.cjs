@@ -71,11 +71,8 @@ const KNOWN_REASONS = new Set(['no_target', 'not_due', 'wait', 'end_unit', 'stop
   'stopped', 'maintenance_required', 'campaign_not_ready', 'data_group_hard_end', 'data_group_waiting', 'account_paused', 'entitlement_denied',
   'concurrency_limit', 'gate_unavailable', 'cooldown_scan', 'parallel_wait'])
 const KNOWN_INVARIANTS = {
-  I1b: 'E1: data trùng trong cùng lô chia sẻ, bộ cũ cũng vậy, chưa sửa',
-  I11c: 'có từ 12/11 ở lõi, không do làn: share.ts ghép nguyên câu lỗi vào dòng ⚠️ khi không lấy được global ID để kiểm từ chối nhận tin, chưa sửa'
+  I1b: 'E1: data trùng trong cùng lô chia sẻ, bộ cũ cũng vậy, chưa sửa'
 }
-/** Dòng ⚠️ của share.ts (lõi, có từ 12/11) khi không lấy được global ID: kèm nguyên câu lỗi, tách khỏi I11b để không che lỗi mới. */
-const KNOWN_GLOBAL_ID_WARNING = /Không lấy được Zalo global ID để kiểm tra từ chối nhận tin; vẫn tiếp tục xử lý target: /
 /** Lý do của hàm kết thúc lượt khi nó đặt lại data cho lượt kế tiếp (data đã gửi quay lại "chờ xử lý" là đúng). */
 const PASS_RESET_REASONS = new Set(['slot_advanced', 'repeat_scheduled', 'rerun_scheduled'])
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -648,9 +645,7 @@ async function invariants(db, log, campaigns) {
     .map(l => ({ campaignId: l.campaignId, code: l.code, text: l.text.slice(0, 140) })))
   const technical = log.lines.filter(l => campaignSet.has(l.campaignId)
     && /undefined|\[object Object\]|\berr_[a-z_]+|\bnull\b|TypeError|stack|\{(?:name|code|until|action|message)\}|\[[ax]\]/.test(l.text))
-  fail('I11b', 'Tiến trình lộ chữ kỹ thuật', technical.filter(l => !KNOWN_GLOBAL_ID_WARNING.test(l.text))
-    .map(l => ({ campaignId: l.campaignId, text: l.text.slice(0, 160) })))
-  fail('I11c', 'Tiến trình lộ câu lỗi gốc khi không lấy được global ID (share.ts)', technical.filter(l => KNOWN_GLOBAL_ID_WARNING.test(l.text))
+  fail('I11b', 'Tiến trình lộ chữ kỹ thuật', technical
     .map(l => ({ campaignId: l.campaignId, text: l.text.slice(0, 160) })))
   const reg = log.events.filter(e => e.type === 'engagement_register' && campaignSet.has(e.campaignId))
   const regRows = reg.length ? await q(`SELECT id, action_code, status FROM public.auto_campaign_details WHERE id = ANY($1::bigint[])`, [reg.map(e => e.detailId)]) : []

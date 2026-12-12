@@ -192,7 +192,7 @@ async function runtimeCases(zca) {
   assert.equal(clock.tasks.size, 0)
 }
 
-// Lỗi mạng ở bước tải tệp lên Zalo khi chưa có yêu cầu nào khác tới Zalo: lớp bọc media đánh dấu "chưa gửi" (zca-js chỉ gọi bước gửi
+// Lỗi mạng hoặc HTTP 5xx ở bước tải tệp lên Zalo khi chưa có yêu cầu nào khác tới Zalo: lớp bọc media đánh dấu "chưa gửi" (zca-js chỉ gọi bước gửi
 // sau khi tải xong) để cổng engine v2 xếp NET01 (data về hàng đợi) thay vì UNK01. Đã có yêu cầu gửi (chữ đi trước tệp), lỗi ở bước
 // gửi tệp, quá giờ, URL không đọc được: không đánh dấu (giữ "không rõ đã tới").
 async function uploadNotSentCases(zca) {
@@ -261,6 +261,28 @@ async function uploadNotSentCases(zca) {
     await sendFails.ctx.uploadCallbacks.get('1')({ fileId: '1', fileUrl: 'https://tt-files-wpa.chat.zalo.me/f1' })
     await failedSend
     assert.deepEqual(sendFails.requests, ['/api/message/asyncfile/upload', '/api/message/asyncfile/msg'])
+    // 3b. Máy chủ tệp (hoặc proxy) trả HTTP 5xx cho yêu cầu tải lên: như lỗi mạng ở cùng bước, zca-js ném "Request failed with status code N".
+    const httpError = status => new Response('<html>Internal Server Error</html>', { status })
+    for (const [type, status] of [['user', 500], ['user', 502], ['group', 503]]) {
+      const t = setup(url => { if (url.includes('/asyncfile/upload?')) return httpError(status); throw new Error(`Unexpected request ${url}`) })
+      const send = type === 'user' ? t.runtime.sendMessageToUser(1, 'recipient', '', [video], true)
+        : t.runtime.sendMessageToGroup(1, 'recipient', '', [video], true)
+      await assert.rejects(send, error => notSent(error) && error.message === `Request failed with status code ${status}`)
+      assert.deepEqual(t.requests, [`/api/${type === 'user' ? 'message' : 'group'}/asyncfile/upload`])
+    }
+    // HTTP 4xx lúc tải lên: không đổi. 5xx khi chữ đã đi trước, hoặc ở bước gửi tệp: có thể đã tới, không đánh dấu.
+    const forbidden = setup(() => httpError(413))
+    await assert.rejects(forbidden.runtime.sendMessageToUser(1, 'recipient', '', [video], true), unknown)
+    const textFirstHttp = setup((url, ok) => url.includes('/asyncfile/upload?') ? httpError(500) : ok({ msgId: 'text-2' }))
+    await assert.rejects(textFirstHttp.runtime.sendMessageToUser(1, 'recipient', 'Chào', [video], true), unknown)
+    assert.equal(textFirstHttp.requests.length, 2)
+    let httpFileId = 40
+    const sendHttp = setup((url, ok) => url.includes('/asyncfile/upload?') ? ok({ fileId: String(++httpFileId) }) : httpError(500))
+    const failedHttpSend = assert.rejects(sendHttp.runtime.sendMessageToUser(1, 'recipient', '', [video], true), unknown)
+    await waitForUploadCallback(sendHttp.ctx)
+    await sendHttp.ctx.uploadCallbacks.get('41')({ fileId: '41', fileUrl: 'https://tt-files-wpa.chat.zalo.me/f41' })
+    await failedHttpSend
+    assert.deepEqual(sendHttp.requests, ['/api/message/asyncfile/upload', '/api/message/asyncfile/msg'])
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 
   // 4. Trực tiếp với lớp bọc: tải tệp gốc từ máy chủ khác (không phải Zalo) rồi tải lên lỗi → vẫn có dấu; ảnh (photo_original) và

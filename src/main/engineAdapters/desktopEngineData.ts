@@ -4,6 +4,7 @@
  * và HTTP status để lõi phân biệt lỗi tạm thời (chờ rồi gửi bù) với lỗi cứng.
  */
 import { getSupabaseClient } from '../data/supabaseClient'
+import { PAGE_INBOX_ACTION_CODE, pageInboxFailure } from '../../shared/pageInboxResult'
 import {
   MaterializeRpcError, SendExclusionRpcError, type BatchClaimResponse, type BlockedPeople, type BatchReportResponse, type CallOptions, type ClaimContext, type ClaimResponse,
   type EngineDataPort, type FinishResponse, type HeartbeatResponse, type MarkResponse, type ReleaseResponse, type ReportOutcome,
@@ -27,9 +28,18 @@ export const desktopEngineData: EngineDataPort = {
   markSending: (targetRunId, leaseToken, actionCode, stepKey, opts) =>
     call<MarkResponse>('aka_agent_engine_mark_sending_v1',
       { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_action_code: actionCode, p_step_key: stepKey }, opts),
-  report: (targetRunId, leaseToken, outcomes: ReportOutcome[], final, opts) =>
-    call<ReportResponse>('aka_agent_engine_report_v1',
-      { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_outcomes: outcomes, p_final: final, p_dry_run: false }, opts),
+  report: async (targetRunId, leaseToken, outcomes: ReportOutcome[], final, opts) => {
+    const response = await call<ReportResponse>('aka_agent_engine_report_v1',
+      { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_outcomes: outcomes, p_final: final, p_dry_run: false }, opts)
+    if (!response.ok || !outcomes.some(o => !o.ok && o.actionCode === PAGE_INBOX_ACTION_CODE)) return response
+    // Cụ thể hóa dòng tiến trình sau khi DB quyết định mã. Không ghép dữ liệu của lượt báo lại vào kết quả cũ.
+    return { ...response, outcomes: response.outcomes.map(decision => {
+      if (decision.ok || decision.replay || decision.actionCode !== PAGE_INBOX_ACTION_CODE) return decision
+      const source = outcomes.find(o => !o.ok && o.resultKey === decision.resultKey && o.actionCode === decision.actionCode)
+      const display = source && pageInboxFailure({ ...decision, data: source.data })
+      return display ? { ...decision, log: display.log } : decision
+    }) }
+  },
   heartbeat: (accountId, leaseToken, opts) =>
     call<HeartbeatResponse>('aka_agent_engine_heartbeat_v1', { p_account_id: accountId, p_lease_token: leaseToken }, opts),
   release: (accountId, leaseToken, opts) =>
