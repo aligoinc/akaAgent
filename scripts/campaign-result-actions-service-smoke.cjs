@@ -146,6 +146,35 @@ async function main() {
     assert.ok(result.data.items[0].results.length >= 4)
     ok('keys and byKeys: exact p_query, parsed result')
 
+    // Inbox Page: bảng gộp và Excel dùng cùng nhãn. Mã SYS99 chỉ được đổi câu khi biết rõ bước lỗi.
+    const previousRpc = rpcImpl
+    rpcImpl = (_name, params) => {
+      const data = structuredClone(samples[params.p_query.mode])
+      const base = { id: 1, actionCode: 'fb_message_page_inbox_customer', status: 'không tồn tại' }
+      const sys = { ...base, status: 'lỗi', errorCode: 'err_undefined', log: 'Có lỗi xảy ra (SYS99)' }
+      data.items[0].results = [
+        { ...base, errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Không tồn tại (FB23)' },
+        { ...base, id: 2, errorCode: 'err_fb_page_inbox_wrong_conversation', log: 'Chưa xác minh được người nhận trên Page (FB24)',
+          errorMessage: 'Tên hội thoại không khớp với tên khách' },
+        { ...sys, id: 3, errorMessage: 'Hội thoại chưa tải xong sau 15 giây' },
+        { ...sys, id: 4, errorMessage: 'Lỗi kỹ thuật khác' },
+        { ...base, id: 5, errorCode: 'err_fb_page_inbox_wrong_conversation', log: 'Thông báo riêng (FB24)' },
+        { ...base, id: 6, actionCode: 'fb_message_friend', errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Câu cũ' }
+      ]
+      return { data, error: null }
+    }
+    for (const request of [{ kind: 'page', campaignId: 304, query: {}, page: 1, pageSize: 3 }, { kind: 'byKeys', campaignId: 304, ids: [1] }]) {
+      const response = await handle(request)
+      assert.equal(response.ok, true, JSON.stringify(response))
+      const rows = response.data.items[0].results
+      assert.deepEqual(rows.map(r => r.statusPresentation?.name), ['Không tìm thấy', 'Chưa xác minh', 'Lỗi xác minh', undefined, 'Chưa xác minh', undefined])
+      assert.deepEqual(rows.map(r => r.log), ['Không tìm thấy tên khách trong hộp thư Page (FB23)', 'Tên hội thoại không khớp với tên khách (FB24)',
+        'Hội thoại chưa tải xong sau 15 giây (SYS99)', 'Có lỗi xảy ra (SYS99)', 'Thông báo riêng (FB24)', 'Câu cũ'])
+      assert.equal(rows[1].status, 'không tồn tại')
+    }
+    rpcImpl = previousRpc
+    ok('V767: Inbox Page, bảng gộp và Excel, không đổi mẫu riêng, SYS99 khác hoặc hành động khác')
+
     // 3. Validation happens before any RPC.
     reset()
     const invalid = [

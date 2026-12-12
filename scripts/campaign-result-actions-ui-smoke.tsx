@@ -24,8 +24,19 @@ const campaigns = [
   { ...base, id: 102, name: 'Mời khách hội thảo', actionId: 'zalo_message_phone', accountId: 41, accountName: 'Zalo CSKH',
     status: 'đang chạy', inputDataTotalCount: 1086, inputDataCompletedCount: 393, extraSettings: reportSamples[1].extra },
   { ...base, id: 103, name: 'Chiến dịch chờ cập nhật DB', actionId: 'zalo_message_phone', accountId: 41, accountName: 'Zalo CSKH',
-    status: 'tạm dừng', inputDataTotalCount: 0, inputDataCompletedCount: 0, extraSettings: {} }
+    status: 'tạm dừng', inputDataTotalCount: 0, inputDataCompletedCount: 0, extraSettings: {} },
+  { ...base, id: 104, name: 'Hộp thư Page thử', actionId: 'facebook_page_to_message', accountId: 42, accountName: 'Page thử',
+    status: 'tạm dừng', inputDataTotalCount: 5, inputDataCompletedCount: 5, extraSettings: {} }
 ]
+const inboxDetails = [
+  { errorCode: 'err_fb_page_inbox_customer_not_found', log: 'Không tồn tại (FB23)' },
+  { errorCode: 'err_fb_page_inbox_wrong_conversation', log: 'Không tìm đúng cuộc trò chuyện với khách này trên Page (FB24)', data: { reason: 'wrong_conversation', openedName: 'Messenger User' } },
+  { errorCode: 'err_fb_page_inbox_wrong_conversation', log: 'Chưa xác minh được người nhận trên Page (FB24)', data: { reason: 'wrong_conversation', headerCheck: { state: 'different', loading: false } } },
+  { errorCode: 'err_undefined', log: 'Có lỗi xảy ra (SYS99)', data: { error: 'Hội thoại chưa tải xong sau 15 giây' } },
+  { errorCode: 'err_undefined', log: 'Có lỗi xảy ra (SYS99)', data: { error: 'Không xác minh được người nhận sau 15 giây', headerCheck: { state: 'empty', reads: 10 } } }
+].map((row, i) => ({ ...row, id: i + 1, campaignId: 104, createdAt: now, actionCode: 'fb_message_page_inbox_customer',
+  actionName: 'Nhắn tin khách inbox page', status: i >= 3 ? 'lỗi' : 'không tồn tại', statusPresentation: { name: i >= 3 ? 'Lỗi' : 'Không tồn tại' },
+  inputData: { id: i + 1, name: 'Khách thử ' + (i + 1), uid: String(100 + i) } }))
 const configuredCodes = (campaignId: number) => {
   const campaign = campaigns.find(item => item.id === campaignId)!
   return getCampaignAccountOverviewActionDescriptors({ actionId: campaign.actionId, extraSettings: campaign.extraSettings as any }).map(action => action.code)
@@ -63,6 +74,7 @@ const handlers: Record<string, any> = {
     page: 1, pageSize: 100, actionOptions: [] }),
   listCampaignInputDataPage: () => ({ items: [], total: 0 }),
   listCampaignDetailsPage: (query: any) => {
+    if (query.campaignId === 104) return { items: inboxDetails, total: inboxDetails.length }
     if (query.actionCode !== undefined && state.v3NotReady) {
       throw new Error(`Error invoking remote method 'db:list-campaign-details-page': Error: ${CAMPAIGN_RESULT_ACTIONS_NOT_READY}`)
     }
@@ -94,9 +106,11 @@ useAuthStore.setState({ user: { staffId: 41, organizationId: 1,
   entitlements: normalizeEntitlements({ zaloCore: true, facebook: true }), zaloAccountCapabilities: { qr: true, web: false, server: true } } as any })
 useCampaignStore.setState({ campaigns: campaigns as any, campaignConfigs: Object.fromEntries(campaigns.map(row => [row.id, row])) as any,
   accounts: [
+    { id: 42, name: 'Page thử', flatformType: 'facebook', isActive: true, isDelete: false, staffId: 41, organizationId: 1, loginStatus: 'đã đăng nhập', status: 'đang chạy' },
     { id: 41, name: 'Zalo CSKH', flatformType: 'zalo', isActive: true, isDelete: false, staffId: 41, organizationId: 1, loginStatus: 'đã đăng nhập', status: 'đang chạy' }
   ] as any,
-  campaignActions: [{ id: 'zalo_message_phone', name: 'Nhắn tin theo SĐT', flatformType: 'zalo', isActive: true, isDelete: false }] as any,
+  campaignActions: [{ id: 'zalo_message_phone', name: 'Nhắn tin theo SĐT', flatformType: 'zalo', isActive: true, isDelete: false },
+    { id: 'facebook_page_to_message', name: 'Nhắn tin khách inbox page', flatformType: 'facebook', isActive: true, isDelete: false }] as any,
   loadAccounts: async () => {}, loadAccountGroups: async () => {}, loadCampaignActions: async () => {}
 })
 useUiStore.setState({ showAlert: (message, type) => {
