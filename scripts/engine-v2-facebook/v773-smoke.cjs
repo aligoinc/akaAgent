@@ -109,7 +109,8 @@ function inboxHtml(world) {
     .map(id => people.find(p => p.id === id)).filter(Boolean)
   const listFiltered = () => !!picked && world.filterDelay !== 'never' && now - pickedAt >= (world.filterDelay || 0)
   const renderRows = () => {
-    const list = listFiltered() ? [{ id: '', name: world.rowName ?? picked.name, person: picked }] : recent.map(p => ({ id: p.id, name: p.name, person: p }))
+    // emptyList: Page không còn cuộc trò chuyện với người tìm ra, danh sách đã lọc trống (ảnh chẩn đoán yêu cầu 117).
+    const list = listFiltered() ? (world.emptyList ? [] : [{ id: '', name: world.rowName ?? picked.name, person: picked }]) : recent.map(p => ({ id: p.id, name: p.name, person: p }))
     const key = JSON.stringify(list.map(r => [r.id, r.name]))
     if (key === renderRows.key) return
     renderRows.key = key
@@ -187,7 +188,7 @@ async function run(tab, code, scenario) {
   tab.html = () => inboxHtml({ people, before, now, n, load: loads[Math.min(n, loads.length - 1)], search: scenario.search, crowd: scenario.crowd,
     keepUrlOnClick: scenario.keepUrlOnClick, beforeStuck: scenario.beforeStuck, rowOpens: scenario.rowOpens, brokenSearch: scenario.brokenSearch,
     filterDelay: scenario.filterDelay, recent: scenario.recent, rowName: scenario.rowName, ignoreRowClicks: scenario.ignoreRowClicks, nested: scenario.nested,
-    detail: scenario.detail })
+    detail: scenario.detail, emptyList: scenario.emptyList })
   await tab.goto(`${BASE}?asset_id=${PAGE_UID}&selected_item_id=${before}&thread_type=FB_MESSAGE`)
   const vars = { inputDataId: id, inputDataName: scenario.name || NAME, inputDataUid: '98765432101234567', pageInboxPageUid: PAGE_UID, facebookStepMs: scenario.stepMs }
   let start
