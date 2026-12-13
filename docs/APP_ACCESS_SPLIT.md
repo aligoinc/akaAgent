@@ -57,6 +57,13 @@ Giữ quyền được cấp đang vượt mức, báo overLimit và chặn cấ
 
 Tài khoản SMS tự tạo khi thêm nhân viên (`public.ensure_sms_auto_account_for_staff`, trigger sau INSERT `org_staff`): trước V731 dòng này lấy mặc định akaAgent bật, nên tổ chức tách quyền không có gói SMS (product 17) còn hạn không thêm được nhân viên từ akaChat lẫn akaAgent (`app_access_package_required`). [V731](SMS_AUTO_ACCOUNT_APP_ACCESS_V731.md) (07/12/2026, **chưa apply**): ở tổ chức tách quyền chỉ bật akaAgent khi nhân viên được dùng akaAgent và còn gói SMS còn suất, không đủ thì tạo ở trạng thái tắt; akaChat luôn tắt; tổ chức chưa tách quyền như cũ.
 
+Mua akaChat trước, thêm gói akaAgent sau: `private.app_access_initialize` chia quyền đúng một lần khi có dòng product 5 đầu tiên, nên tổ chức lúc đó chỉ có Chat bị tắt akaAgent ở mọi nhân viên và gói akaAgent thêm sau không bật lại; không ai vào được Web / Desktop ("Nhân viên chưa có quyền dùng akaAgent.", tổ chức 2637 ngày 12/12/2026). [V763](../migrations/migration_v763_app_access_first_agent_package.sql) (**đã apply 09:40:45 VN 12/12/2026**, sổ `20261212024045`, md5 sổ = tệp `2c9278af…`, không apply lại; [biên nhận](../migrations/snapshots/app-access-first-agent-v763/apply-receipt.json)): trigger `app_access_agent_package_changed` trên `org_organization_product` gọi `private.app_access_grant_first_agent`, lần đầu tổ chức loại này có gói akaAgent còn hạn, còn suất thì bật akaAgent cho `staff_admin_id`.
+
+- Một lần duy nhất, ghi dấu `payload.agentGrant` (`admin` / `already_enabled`) vào dòng `initialize`: quản trị viên tự tắt sau đó thì gia hạn hay mua thêm không bật lại.
+- Không bật cho nhân viên khác và **không bật cho tài khoản**: tài khoản Zalo đã thêm từ akaChat vẫn phải bật akaAgent từng tài khoản.
+- Lỗi hoặc khoá bị giữ quá 2 giây ở bước này chỉ ghi WARNING `app_access_first_agent_failed`, không làm hỏng lệnh ghi gói; lần ghi gói sau thử lại.
+- Không sửa hàm nào đang có. Gỡ: `migrations/rollback_v763_app_access_first_agent_package.sql` (giữ quyền đã bật). Kiểm: `PGBIN=… bash scripts/app-access-first-agent/smoke.sh`.
+
 ## Client, runtime và quyền
 
 - Desktop dùng `electronAPI.appAccess.snapshot/set` qua IPC main-frame và RPC có staff credential trong main. Web/PWA dùng `/app-access/snapshot|set` trong Control API. Chat Web proxy `/api/chat/app-access/*` tới Chat API `/api/chat/zalo/app-access/*`. Body không được chọn actor/org, không nhận revision mới.

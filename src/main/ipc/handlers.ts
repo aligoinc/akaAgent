@@ -94,6 +94,7 @@ import { registerEngineErrorReviewHandlers } from './handlers/engineErrorReviewH
 import { registerAiChatHandlers } from './handlers/aiChatHandlers'
 import { registerListingPostHandlers } from './handlers/listingPostHandlers'
 import { registerCampaignResultGroupsHandlers } from './handlers/campaignResultGroupsHandlers'
+import { registerAiAssistantHandlers } from './handlers/aiAssistantHandlers'
 import { emitAutomationUpdated, registerAutomationHandlers } from './handlers/automationHandlers'
 import {
   getCurrentUser,
@@ -213,6 +214,7 @@ export function registerIpcHandlers(
   registerAiChatHandlers(mainWindow)
   registerListingPostHandlers(mainWindow)
   registerCampaignResultGroupsHandlers(mainWindow)
+  registerAiAssistantHandlers(mainWindow)
   registerAffPartnerHandlers(mainWindow)
   registerFindDataSourcesHandlers(mainWindow)
   registerEmailPromptHandlers(mainWindow)

@@ -23,7 +23,7 @@ const SEED = Number(arg('seed', 1))
 const CASES = Number(arg('cases', 1500))
 const DUMP = arg('dump', '')
 const PORT = Number(arg('port', 55800 + (SEED % 100)))
-const KEYS = ['retryInPlace', 'earlyFileDone', 'listenerCloseCut']
+const KEYS = ['retryInPlace', 'earlyFileDone', 'listenerCloseCut', 'resendText']
 
 let state = (SEED * 2654435761) >>> 0 || 1
 const rnd = () => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 4294967296 }
@@ -58,7 +58,7 @@ function randomValue() {
 
 // Quy tắc trong phương án, viết độc lập với code: dòng có thật, đang bật; giá trị là JSON object (không mảng); khoá đúng tên = false mới tắt.
 function oracle(row) {
-  const on = { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true }
+  const on = { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true, resendText: true }
   if (!row || row.is_active !== true || row.is_secret === true) return on
   let parsed
   try { parsed = JSON.parse(row.value) } catch { return on }

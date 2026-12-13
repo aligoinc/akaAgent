@@ -70,12 +70,12 @@ export default function CampaignAssistantMenu({ onSelect, canDiagnose = false, a
   if (!legacy && agents.length === 0) return null
   return <>
     <button ref={button} type="button" className="btn-icon assistant campaign-control-button campaign-label-button campaign-cell-assistant-button"
-      aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)} title="Trợ lý aka">
-      <Sparkles size={14} /><span className="campaign-cell-button-label">Trợ lý aka</span>
+      aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)} title="Hỏi đáp chiến dịch">
+      <MessageCircleQuestion size={14} /><span className="campaign-cell-button-label">Hỏi đáp</span>
       {agentState && <span className={`ai-chat-dot ${agentState}`} title={agentState === 'pending' ? 'Đang chờ trợ lý trả lời' : 'Có câu trả lời mới'} />}
       <ChevronDown size={12} className="campaign-cell-button-chevron" />
     </button>
-    {open && createPortal(<div ref={menu} role="menu" aria-label="Trợ lý aka" className="campaign-assistant-menu" style={position}
+    {open && createPortal(<div ref={menu} role="menu" aria-label="Hỏi đáp chiến dịch" className="campaign-assistant-menu" style={position}
       onClick={event => event.stopPropagation()}>
       {legacy && canDiagnose && <button type="button" role="menuitem" onClick={() => select('diagnostics')}><Stethoscope size={15} />Chẩn đoán</button>}
       {legacy && <button type="button" role="menuitem" onClick={() => select('ask')}><MessageCircleQuestion size={15} />Hỏi AI</button>}

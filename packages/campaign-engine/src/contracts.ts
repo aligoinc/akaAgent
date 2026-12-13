@@ -42,6 +42,22 @@ export interface Evidence {
   [key: string]: unknown
 }
 
+/**
+ * Phần còn thiếu của một bước gửi đã giao một phần (album đã tới, chữ bị Zalo từ chối vì gửi quá nhanh): lõi chờ waitMs rồi gọi run đúng một
+ * lần, vẫn trong lượt data đó. Chỉ nằm trong bộ nhớ, không báo DB. Đang dừng, mất quyền, máy ngủ giữa lúc chờ: bỏ, báo kết quả ban đầu.
+ */
+export interface StepResume {
+  /** Tên ngắn cho vết và dữ liệu dòng lịch sử (data.resume.kind). */
+  kind: string
+  waitMs: number
+  /** Dòng tiến trình cho khách, in một lần lúc bắt đầu chờ. */
+  notice: string
+  /** Làm nốt phần còn thiếu; KHÔNG gửi lại phần đã tới. Kết quả thay cho kết quả ban đầu của bước. */
+  run(signal: AbortSignal): Promise<RawOutcome>
+  /** Gọi đúng một lần khi xong hoặc bỏ: nhả tài nguyên giữ trong lúc chờ. */
+  dispose?(): void
+}
+
 /** Kết quả một bước do adapter trả về. Adapter KHÔNG ném lỗi nền tảng; ngoại lệ còn lại là lỗi code. */
 export type RawOutcome =
   | {
@@ -70,6 +86,8 @@ export type RawOutcome =
        * trạng thái này; DB từ chối trạng thái lạ (status_unknown). Zalo không gửi.
        */
       statusCode?: string
+      /** Bước gửi giao được một phần mà phần còn lại gửi nốt được sau một khoảng chờ (chế độ từng data, bước delivery). */
+      resume?: StepResume
     }
 
 /** Một kết quả gửi lên aka_agent_engine_report_v1. result_key ổn định nên gửi bù là idempotent. */

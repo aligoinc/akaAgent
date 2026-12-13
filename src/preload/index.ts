@@ -30,6 +30,9 @@ import { JOURNEY_WEB_IPC, type JourneyWebOutside, type JourneyWebState, type Jou
 import {
   CAMPAIGN_RESULT_GROUPS_IPC, type CampaignResultGroupsDesktopAction, type CampaignResultGroupsIpcResult
 } from '../shared/campaignResultGroupsDesktop'
+import {
+  AI_ASSISTANT_DESKTOP_IPC, type AiAssistantDesktopRequest, type AiAssistantDesktopResult, type AiAssistantDesktopUpload
+} from '../shared/aiAssistantDesktop'
 import { CAMPAIGN_ADD_DATA_PREVIEW_IPC, type CampaignAddDataPreviewRequest, type CampaignAddDataPreviewResponse } from '../shared/campaignAppendData'
 import {
   DATA_GROUP_MEMBER_MATCHES_IPC, type DataGroupMemberMatchesIpcRequest, type DataGroupMemberMatchesIpcResponses,
@@ -322,6 +325,12 @@ const electronAPI = {
   // Khung "Sau khi chạy: đưa khách vào nhóm" và Tự động hóa › Từ chiến dịch: tiến trình chính gọi API Web bằng token phiên.
   campaignResultGroupsCall: (action: CampaignResultGroupsDesktopAction, payload?: Record<string, unknown>): Promise<CampaignResultGroupsIpcResult> =>
     ipcRenderer.invoke(CAMPAIGN_RESULT_GROUPS_IPC, action, payload),
+
+  // Trợ lý aka (docs/AKA_ASSISTANT_DESKTOP_PLAN.md): tiến trình chính gọi API Web bằng token phiên và tải tệp đính kèm lên kho.
+  aiAssistantCall: (request: AiAssistantDesktopRequest): Promise<AiAssistantDesktopResult> =>
+    ipcRenderer.invoke(AI_ASSISTANT_DESKTOP_IPC.call, request),
+  aiAssistantUpload: (upload: AiAssistantDesktopUpload): Promise<AiAssistantDesktopResult> =>
+    ipcRenderer.invoke(AI_ASSISTANT_DESKTOP_IPC.upload, upload),
 
   // Giới thiệu nhận hoa hồng (docs/AFF_PARTNER_DESKTOP.md): đọc DB chỉ khi mở hộp thoại / bấm mở trang quản lý.
   affPartnerSummary: (): Promise<AffPartnerIpcResult<AffPartnerResponse>> =>

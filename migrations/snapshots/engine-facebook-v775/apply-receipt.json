@@ -1,0 +1,62 @@
+{
+  "migration": "migration_v775_facebook_page_inbox_fb24_evidence",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 12/12/2026: \"Sửa chỗ chụp\" rồi \"Apply V775\"",
+  "applied_at_vn": "2026-12-12 22:58:31.322",
+  "verified_at_vn": "2026-12-12 22:58:32",
+  "ledger_version": "20261212155815",
+  "ledger_rows": 1,
+  "file_md5": "b5ef07fc09ee98efbdebe76b87ce9a3a",
+  "ledger_statements_md5": "b5ef07fc09ee98efbdebe76b87ce9a3a",
+  "rollback_file_md5": "5bfccfd75191e01d243826a589aa5cc2",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (như V772–V774)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "preflight": {
+    "at_vn": "2026-12-12 22:58:15",
+    "ledger_v775_rows": 0,
+    "ledger_last": "migration_v774_facebook_page_inbox_load_error",
+    "git_and_worktrees_other_v775": "không có"
+  },
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "cba7b3598aae099d2dabecb79f74c91a",
+    "step_md5_in_transaction": "cba7b3598aae099d2dabecb79f74c91a",
+    "ledger_md5_in_transaction": "b5ef07fc09ee98efbdebe76b87ce9a3a",
+    "verified_unchanged_after_rollback": "d8aae106be2ab1f2cddf924567fd773f"
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "d8aae106be2ab1f2cddf924567fd773f",
+    "after_md5": "cba7b3598aae099d2dabecb79f74c91a"
+  },
+  "step": {
+    "id": 20,
+    "before": "d8aae106be2ab1f2cddf924567fd773f",
+    "after": "cba7b3598aae099d2dabecb79f74c91a"
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "error_signs_md5": "819aaddca8f24b6b4e7aab08f927f4ac",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897"
+  },
+  "local_checks": [
+    "LC_ALL=C node scripts/engine-v2-facebook/v775-smoke.cjs: PostgreSQL 17 (từ chối nguồn lệch / chạy lặp, chạy thử ROLLBACK, áp dụng, gỡ đúng từng byte, áp dụng lại); hộp thư giả 90 ca V773 + 10 ca so với V774 + lỗi / huỷ lúc gõ lại; 5/5 bản hỏng bị bắt",
+    "FB_DESKTOP_ONLY=V77 node scripts/engine-v2-facebook/desktop-fb-smoke.cjs: V771, V772 + V773, V774 đạt"
+  ],
+  "monitoring": {
+    "window_vn": "22:58:31–23:11:07 12/12/2026 (4 lượt đọc, mỗi 3 phút)",
+    "page_inbox_runs": 61,
+    "delivered": 56,
+    "by_code": {
+      "ok": 56,
+      "err_fb_page_inbox_cannot_reply_blocked_by_user (FB26)": 3,
+      "err_fb_page_inbox_wrong_conversation (FB24)": 2
+    },
+    "sys99": 0,
+    "fb24_note": "2 lượt FB24 đều là Page có 2 cuộc trò chuyện trùng tên khách (rowPick matches 2, clicks 0), không rơi vào lượt lấy mẫu nên chưa có ảnh FB24 mới; lỗi chung 0",
+    "screenshots": "3 ảnh, đều FB26"
+  }
+}

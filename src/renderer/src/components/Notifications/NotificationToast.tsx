@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertCircle, BarChart3, CheckCircle2, Sun, X } from 'lucide-react'
 import type { NotificationListItem } from '../../../../shared/types'
 import { useNotificationCenterStore } from '../../stores/notificationCenterStore'
@@ -163,6 +163,16 @@ export default function NotificationToast({ scope, suppressed, onOpen }: Props) 
 
   useEffect(() => { if (suppressed) setItem(null) }, [suppressed])
 
+  // Nút Trợ lý aka đứng ở góc dưới phải đọc biến này để nhích lên, không bị thông báo che.
+  const toastRef = useRef<HTMLDivElement>(null)
+  const shown = !!item && !suppressed
+  useLayoutEffect(() => {
+    const element = toastRef.current
+    if (!shown || !element) return
+    document.body.style.setProperty('--nc-toast-offset', `${element.offsetHeight + 12}px`)
+    return () => { document.body.style.removeProperty('--nc-toast-offset') }
+  }, [shown, item])
+
   if (!item || suppressed) return null
   const open = () => {
     setItem(null)
@@ -171,7 +181,7 @@ export default function NotificationToast({ scope, suppressed, onOpen }: Props) 
     onOpen(item.id)
   }
   return (
-    <div className="nc-toast" role="status" aria-live="polite"
+    <div ref={toastRef} className="nc-toast" role="status" aria-live="polite"
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       <span className="nc-toast-icon"><ToastIcon eventType={item.eventType} /></span>

@@ -11,7 +11,7 @@
 //   3. Chạy mọi cấu hình mẫu (150 chiến dịch thật đã che) trên đúng nơi chạy của nó, nhiều vòng, có thao tác của người dùng giữa vòng.
 //   4. Kịch bản sự cố cố định: DB sập giữa lượt, mất câu trả lời của DB, chết tiến trình trước/sau khi gửi, mất lease, hai bộ chạy,
 //      tạm dừng / đăng xuất giữa lượt, thoát app khi đang gửi, hết lượt, qua giờ dừng.
-//   5. Bất biến (mục I1–I14 trong báo cáo).
+//   5. Bất biến (mục I1–I18 trong báo cáo).
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
@@ -795,6 +795,39 @@ async function faultScenarios(run, db, E) {
     const sentB = sendsOf(b.campaignId).filter(s => s.part === 'text').length
     ok('S15 chống gửi lặp: chiến dịch thứ hai không gửi lại số đã gửi', sentB === 0, { reason: rb.result?.reason, sentB, statusesB: await closedNotes(b.targetIds) })
   }
+  // S18: nơi chạy của chiến dịch A chết giữa lượt, lease hết hạn rồi chiến dịch B cùng tài khoản nhận lượt trước khi job dọn kịp trả A (74447 và
+  // 69406, 11/12/2026). Có V761 (SCENARIO_ORPHAN_CAMPAIGN=1): job trả A về "chờ xử lý"; chưa có: A nằm "đang chạy" (lỗ có sẵn). Cả hai: không
+  // data nào gửi hai lần, B không bị ảnh hưởng, A chạy nốt được khi nhận lượt lại.
+  {
+    const a = await mk(9060, 'desktop', 5)
+    const b = await mk(9061, 'desktop', 4)
+    await db.query(`UPDATE public.auto_campaigns SET account_id = $1, staff_id = $2 WHERE id = $3`, [a.accountId, a.staffId, b.campaignId])
+    b.accountId = a.accountId; b.staffId = a.staffId
+    let dead = false
+    const ac = new AbortController()
+    await runUnitOnce(run, a, { ...quiet, scenario: 'S18a', signal: ac.signal,
+      hooks: { afterSend: (ctx, part) => { if (part === 'text' && ctx.target.id === a.targetIds[1]) { dead = true; ac.abort(new Error('mất mạng')) } } },
+      faults: { dead: () => dead } })
+    dead = false
+    await expireLease(db, a.accountId)
+    const campStatus = async id => (await db.query(`SELECT status FROM public.auto_campaigns WHERE id = $1`, [id])).rows[0].status
+    let mid = null
+    const rb = await runUnitOnce(run, b, { ...quiet, scenario: 'S18b', hooks: { afterSend: async (ctx, part) => {
+      if (part !== 'text' || ctx.target.id !== b.targetIds[1] || mid) return
+      // B đang chạy, 20 phút đã trôi qua với A: job dọn mỗi phút.
+      await db.query(`UPDATE public.auto_engine_target_runs SET started_at = started_at - interval '20 minutes', completed_at = completed_at - interval '20 minutes' WHERE campaign_id = $1`, [a.campaignId])
+      await db.query(`UPDATE public.auto_campaigns SET updated_at = updated_at - interval '20 minutes' WHERE id = $1`, [a.campaignId])
+      const close = (await db.query(`SELECT public.aka_agent_engine_close_stale_v1(1000) AS r`)).rows[0].r
+      mid = { close, a: await campStatus(a.campaignId), b: await campStatus(b.campaignId) }
+    } } })
+    const withV761 = process.env.SCENARIO_ORPHAN_CAMPAIGN === '1'
+    const ra = await runCampaignToRest(run, a, { ...quiet, scenario: 'S18c' })
+    const perTarget = e => e.targetIds.map(id => sendsOf(e.campaignId).filter(s => s.part === 'text' && s.inputDataId === id).length)
+    ok(`S18 lease của A bị B cùng tài khoản ghi đè (${withV761 ? 'V761: job trả A về "chờ xử lý"' : 'chưa có V761: A kẹt "đang chạy", lỗ có sẵn'}); không gửi trùng`,
+      mid?.a === (withV761 ? 'chờ xử lý' : 'đang chạy') && mid?.b === 'đang chạy' && (!withV761 || mid.close.recoveredCampaigns === 1)
+        && rb.result?.reason === 'no_target' && ra.result?.reason === 'no_target' && perTarget(b).every(n => n === 1) && perTarget(a).every(n => n === 1),
+      { mid, rb: rb.result?.reason, ra: ra.result?.reason, a: perTarget(a), b: perTarget(b) })
+  }
   // S30–S31: "Lặp lại sau khi chạy xong" (V561; chỉ khi SCENARIO_CAMPAIGN_REPEAT=1): lõi thật chạy một chiến dịch lặp 1 giờ, tối đa 3 lượt,
   // trên Desktop và Fly; giữa hai lượt tua thời gian tới giờ lượt kế. Mỗi lượt gửi đúng một lần cho mỗi data, câu tiến trình có "lượt i/3",
   // lượt 3 hoàn thành "(đã chạy đủ 3 lượt)". Gửi lặp giữa các lượt là đúng cài đặt nên ghi vào nhật ký riêng, không đưa vào bất biến I1.
@@ -964,6 +997,36 @@ async function invariants(db, log, scope) {
     WHERE i.campaign_id = ANY($1::bigint[]) AND i.status = 'hoàn thành' AND i.note IS NOT NULL
       AND EXISTS (SELECT 1 FROM public.auto_engine_target_runs tr WHERE tr.input_data_id = i.id AND tr.close_reason = 'reported' AND tr.final_error_code IS NULL
                    AND tr.id = (SELECT max(x.id) FROM public.auto_engine_target_runs x WHERE x.input_data_id = i.id))`, [campaigns]))
+  // I16 (chỉ khi SCENARIO_V764=1) Zalo từ chối lời mời kết bạn (311) 4 data liền mà lượt vẫn chạy sang data thứ 5.
+  if (process.env.SCENARIO_V764 === '1') {
+    fail('I16', 'Zalo từ chối lời mời kết bạn quá 4 data liền trong một lượt mà không dừng', await q(`WITH r AS (
+        SELECT tr.campaign_id, tr.lease_token, tr.id, EXISTS (SELECT 1 FROM public.auto_engine_outcomes o WHERE o.target_run_id = tr.id
+                 AND o.error_code = 'err_zalo_add_friend_failed') AS z,
+               row_number() OVER (PARTITION BY tr.campaign_id, tr.lease_token ORDER BY tr.id) AS n
+          FROM public.auto_engine_target_runs tr WHERE tr.campaign_id = ANY($1::bigint[])),
+      g AS (SELECT *, n - row_number() OVER (PARTITION BY campaign_id, lease_token ORDER BY id) AS grp FROM r WHERE z)
+      SELECT campaign_id, lease_token, count(*) AS n FROM g GROUP BY campaign_id, lease_token, grp HAVING count(*) > 4`, [campaigns]))
+  }
+  // I18 (chỉ khi SCENARIO_V765=1) danh sách sai (DAT05 / DAT06) 4 data liền mà lượt vẫn chạy sang data thứ 5 (gửi dạng chia sẻ báo cả lô nên không xét).
+  if (process.env.SCENARIO_V765 === '1') {
+    fail('I18', 'Danh sách sai quá 4 data liền trong một lượt mà không dừng', await q(`WITH r AS (
+        SELECT tr.campaign_id, tr.lease_token, tr.id, EXISTS (SELECT 1 FROM public.auto_engine_outcomes o WHERE o.target_run_id = tr.id
+                 AND o.error_code IN ('err_engine_zalo_group_target_is_person', 'err_engine_zalo_uid_previous_login')) AS z,
+               row_number() OVER (PARTITION BY tr.campaign_id, tr.lease_token ORDER BY tr.id) AS n
+          FROM public.auto_engine_target_runs tr JOIN public.auto_campaigns c ON c.id = tr.campaign_id
+         WHERE tr.campaign_id = ANY($1::bigint[]) AND coalesce(c.extra_settings->>'zaloMessageSendMode', '') <> 'share'),
+      g AS (SELECT *, n - row_number() OVER (PARTITION BY campaign_id, lease_token ORDER BY id) AS grp FROM r WHERE z)
+      SELECT campaign_id, lease_token, count(*) AS n FROM g GROUP BY campaign_id, lease_token, grp HAVING count(*) > 4`, [campaigns]))
+  }
+  // I17 (chỉ khi SCENARIO_V770=1) Zalo giới hạn đọc hồ sơ mà người nhận bị giữ / đóng, chiến dịch bị dừng vì nó, hoặc gửi cho người chưa kiểm được loại trừ.
+  if (process.env.SCENARIO_V770 === '1') {
+    fail('I17', 'Zalo giới hạn đọc hồ sơ (221) mà người nhận không về hàng đợi', await q(`SELECT o.campaign_id, o.target_run_id, o.error_code, tr.final_target_status
+        FROM public.auto_engine_outcomes o JOIN public.auto_engine_target_runs tr ON tr.id = o.target_run_id
+       WHERE o.campaign_id = ANY($1::bigint[]) AND o.signal->>'code' = 'profile_unavailable' AND o.signal->>'message' LIKE '%Vượt quá số request%'
+         AND (o.error_code <> 'err_engine_zalo_profile_limited' OR tr.final_target_status IS DISTINCT FROM 'chờ xử lý')`, [campaigns]))
+    fail('I17', 'Chiến dịch dừng vì Zalo giới hạn đọc hồ sơ', await q(`SELECT id, note FROM public.auto_campaigns WHERE id = ANY($1::bigint[]) AND status = 'tạm dừng' AND note LIKE '%(Z221)%'
+         AND note LIKE '%danh sách loại trừ%'`, [campaigns]))
+  }
   return { violations: v, unmatched }
 }
 

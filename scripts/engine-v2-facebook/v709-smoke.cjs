@@ -214,7 +214,8 @@ async function chromiumPart() {
   } finally { await browser.close() }
 }
 
-;(async () => {
+module.exports = { pageHtml, ELEMENTS }
+if (require.main === module) (async () => {
   if (process.env.V709_ONLY !== 'chromium') await sqlPart()
   if (process.env.V709_ONLY !== 'sql') await chromiumPart()
   console.log(`\n${checks} nhóm kiểm tra đạt (migration md5 ${md5(V709.migration)}, block 2885 ${V709.BLOCK.oldMd5} → ${V709.NEW_MD5})`)

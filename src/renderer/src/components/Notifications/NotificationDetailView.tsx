@@ -146,23 +146,30 @@ function NotificationContentView({ content, format, title }: { content: Notifica
       {content.headline && content.headline !== title && <div className="nc-content-headline">{content.headline}</div>}
       {content.countedAt && <div className="nc-content-counted">Số liệu lúc {format.time(content.countedAt)}</div>}
       {content.sections.map((section, index) => (
-        <section key={`${index}:${section.title}`} className={`nc-detail-section tone-${section.tone ?? 'info'}`}>
-          {section.title && <h4>{section.title}</h4>}
-          {section.rows && section.rows.length > 0 && (
-            <dl className={section.display === 'tiles' ? 'nc-detail-rows nc-detail-tiles' : 'nc-detail-rows'}>
-              {section.rows.map((row, rowIndex) => (
-                <div key={rowIndex} className={`nc-detail-row ${row.tone ? `tone-${row.tone}` : ''}`}>
-                  <dt>{row.label}</dt>
-                  <dd>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {section.table && <ContentTable table={section.table} />}
-          {section.note && <p className="nc-detail-note">{section.note}</p>}
-        </section>
+        <NotificationContentSectionView key={`${index}:${section.title}`} section={section} />
       ))}
     </div>
+  )
+}
+
+/** Một phần nội dung của thông báo (dùng chung với Trợ lý aka). */
+export function NotificationContentSectionView({ section }: { section: NotificationContentSection }) {
+  return (
+    <section className={`nc-detail-section tone-${section.tone ?? 'info'}`}>
+      {section.title && <h4>{section.title}</h4>}
+      {section.rows && section.rows.length > 0 && (
+        <dl className={section.display === 'tiles' ? 'nc-detail-rows nc-detail-tiles' : 'nc-detail-rows'}>
+          {section.rows.map((row, rowIndex) => (
+            <div key={rowIndex} className={`nc-detail-row ${row.tone ? `tone-${row.tone}` : ''}`}>
+              <dt>{row.label}</dt>
+              <dd>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {section.table && <ContentTable table={section.table} />}
+      {section.note && <p className="nc-detail-note">{section.note}</p>}
+    </section>
   )
 }
 

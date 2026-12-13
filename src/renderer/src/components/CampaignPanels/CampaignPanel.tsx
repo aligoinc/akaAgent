@@ -116,6 +116,7 @@ import {
   type CampaignResultActionView, type CampaignResultRecipientSort
 } from '../../../../shared/campaignResultActions'
 import type { CampaignResultRecipientIpcQuery } from '../../../../shared/campaignResultActionsIpc'
+import { INBOX_UNVERIFIED_FILTER_LABEL, pageInboxFailure } from '../../../../shared/pageInboxResult'
 import { buildCampaignContentPreview } from './campaignContentPreview'
 import { getContentTemplateChannelForAction } from './contentTemplateCampaignUtils'
 import AutomationFormModal from '../Automation/AutomationFormModal'
@@ -3717,6 +3718,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   )
   const actionDetailStatusOptions = useMemo<CampaignFilterOption[]>(() => {
     const optionMap = new Map(CAMPAIGN_DETAIL_STATUS_FILTER_OPTIONS.map(option => [option.value, option]))
+    if (selectedCampaignSummary?.actionId === 'facebook_page_to_message') {
+      optionMap.set('không tồn tại', { value: 'không tồn tại', label: INBOX_UNVERIFIED_FILTER_LABEL })
+    }
     campaignDetailPageItems.forEach(detail => {
       const status = String(detail.status || '').trim()
       if (status && !optionMap.has(status)) {
@@ -3733,7 +3737,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       optionMap.set(selectedStatus, { value: selectedStatus, label: selectedStatus })
     }
     return Array.from(optionMap.values())
-  }, [actionDetailFilters.status, campaignDetailPageItems])
+  }, [actionDetailFilters.status, campaignDetailPageItems, selectedCampaignSummary?.actionId])
   const [campaignSourceSnapshot, setCampaignSourceSnapshot] = useState<{
     campaignId: number; scope: string; ids: number[]
   } | null>(null)
@@ -4307,13 +4311,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const payload = getFindDataPayload(detail)
     const postUrl = typeof detail.postUrl === 'string' ? detail.postUrl.trim() : ''
     const isFindDataDetail = isSelectedFindDataCampaign && detail.actionName === 'Tìm data'
+    const log = pageInboxFailure(detail)?.log || detail.log || '-'
     if (!isFindDataDetail && payload.total === 0 && !postUrl) {
-      return <span className="campaign-detail-log-text">{detail.log || '-'}</span>
+      return <span className="campaign-detail-log-text">{log}</span>
     }
 
     return (
       <div className="find-data-history-cell">
-        <div className="campaign-detail-log-text">{detail.log || '-'}</div>
+        <div className="campaign-detail-log-text">{log}</div>
         {postUrl && (
           <a
             className="campaign-detail-post-link"
@@ -4432,7 +4437,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (isSelectedVoiceCallCampaign) return getVoiceCallCampaignDetailTitle(detail)
     if (isSelectedSmsCampaign) return getSmsCampaignDetailTitle(detail)
     const postUrl = typeof detail.postUrl === 'string' ? detail.postUrl.trim() : ''
-    return [detail.log || '', postUrl].filter(Boolean).join('\n') || '-'
+    return [pageInboxFailure(detail)?.log || detail.log || '', postUrl].filter(Boolean).join('\n') || '-'
   }
 
   const getCampaignDetailPageQuery = (offset: number, limit: number) => {
@@ -4612,10 +4617,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           'Thời gian': detail.createdAt ? new Date(detail.createdAt).toLocaleString('vi-VN') : '',
           ...buildTargetExportFields(targetInfo, campaignDetailTargetColumns),
           'Hành động': detail.actionName || '',
-          'Trạng thái': detail.statusPresentation?.name || detail.status,
-            'Trạng thái phụ': detail.subStatusPresentation?.name || '',
+          'Trạng thái': pageInboxFailure(detail)?.label || detail.statusPresentation?.name || detail.status,
+          'Trạng thái phụ': detail.subStatusPresentation?.name || '',
           'Kích hoạt tự động hóa': (detail.triggeredAutomations || []).map(item => item.automationName).join(', '),
-          'Chi tiết': detail.log || '',
+          'Chi tiết': pageInboxFailure(detail)?.log || detail.log || '',
           'Link bài viết': detail.postUrl || '',
           ...(selectedCampaignAccount?.flatformType === 'zalo' ? {
             'Đã nhận lúc': detail.zaloEngagement?.delivered_at || '',
@@ -6500,7 +6505,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </div>
                     })()}
                     <div className="campaign-col col-actions" onClick={e => e.stopPropagation()}>
-                      {/* Nút "Trợ lý aka" nằm chung cột Hành động (11/11/2026); không có agent thì chỉ còn nút Hành động. */}
+                      {/* Nút "Hỏi đáp" (trước 11/12/2026 tên "Trợ lý aka") nằm chung cột Hành động (11/11/2026); không có agent thì chỉ còn nút Hành động. */}
                       {(() => {
                         // Desktop có nhóm agent riêng; chấm báo chỉ tính hội thoại của các agent trong menu này
                         // (hội thoại hỏi từ Web/iOS thuộc agent khác, vẫn xem được ở Hội thoại gần đây).
@@ -7537,7 +7542,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         <tbody>
                           {filteredCampaignDetails.map(a => {
                             const createdAtLabel = formatDisplayDateTime(a.createdAt)
-                            const statusLabel = a.statusPresentation?.name || getDetailStatusLabel(a.status)
+                            const statusLabel = pageInboxFailure(a)?.label || a.statusPresentation?.name || getDetailStatusLabel(a.status)
                             const detailLogTitle = getCampaignDetailLogTitle(a)
                             const smsDetail = isSelectedSmsCampaign ? getSmsCampaignDetailInfo(a) : null
                             const voiceDetail = isSelectedVoiceCallCampaign ? getVoiceCallCampaignDetailInfo(a) : null

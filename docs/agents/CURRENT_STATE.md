@@ -1,4 +1,21 @@
-# Trạng thái đã xác nhận — cập nhật 14/11/2026
+# Trạng thái đã xác nhận — cập nhật 12/12/2026
+
+Hộp thư Page, khối 2885 (`[engine] fb_send_page_inbox_message`) và bước 20: bản đang chạy là [V777](../ENGINE_V2_FACEBOOK_PAGE_INBOX_ALWAYS_CAPTURE_V777.md), MD5 `0f83af6ee4520a7012111c25ca70f26d`, áp dụng lúc 23:29:17 VN ngày 12/12/2026 ([biên nhận](../../migrations/snapshots/engine-facebook-v777/apply-receipt.json)). Sửa khối này về sau thì dựng từ `require('./build-v777-sql.cjs').NEW_CODE`. Chuỗi đã áp dụng trong ngày, không áp dụng lại bản nào:
+
+- [V772](../ENGINE_V2_FACEBOOK_PAGE_INBOX_REOPEN_V772.md) 19:50:26: tìm lại bằng chữ đầu + chữ cuối, tải lại hội thoại kẹt một lần.
+- [V773](../ENGINE_V2_FACEBOOK_PAGE_INBOX_ROW_PICK_V773.md) 21:54:49: chỉ bấm dòng mang đúng tên khách.
+- [V774](../ENGINE_V2_FACEBOOK_PAGE_INBOX_LOAD_ERROR_V774.md) 22:31:09: mã FB60 khi Facebook báo lỗi mở cuộc trò chuyện.
+- [V775](../ENGINE_V2_FACEBOOK_PAGE_INBOX_FB24_EVIDENCE_V775.md) 22:58:31: ảnh FB24 thấy danh sách đã lọc.
+- [V776](../ENGINE_V2_FACEBOOK_PAGE_INBOX_FB24_TEXT_V776.md) 23:14:55: FB24 ghi "Thất bại" với câu mới; mã FB61 khi Page có nhiều cuộc trò chuyện cùng tên.
+- V777 23:29:17: FB23, FB24, FB61 luôn có ảnh cho khách (nút "Xem" ở Lịch sử chạy).
+
+Desktop (đã merge `dev_3` qua #993, chưa build): tiêu đề khung xem ảnh FB23 / FB24 / FB61 lấy câu đã duyệt của mã kèm mã, như dòng kết quả.
+
+[Tìm kiếm Inbox Page V768](../ENGINE_V2_FACEBOOK_PAGE_INBOX_SEARCH_V768.md) **đã gỡ khỏi akachat lúc 14:27:38 VN ngày 12/12/2026, không áp dụng lại**. [Biên nhận gỡ](../../migrations/snapshots/engine-facebook-v768/rollback-receipt.json): áp dụng từ 13:15:29, đóng nhầm 404 khách của 11 chiến dịch, đã trả về "chờ xử lý" lúc 14:33:38. Khối 2885 và bước 20 đã về V767.
+
+[V771 đo tìm kiếm Inbox Page](../ENGINE_V2_FACEBOOK_PAGE_INBOX_OBSERVE_V771.md) **đã gỡ lúc 13:12:22 VN ngày 12/12/2026** theo [biên nhận gỡ](../../migrations/snapshots/engine-facebook-v771/rollback-receipt.json). Tại thời điểm gỡ, khối 2885 và bước 20 đã về V767 (`bf38ca1e679545d7d8c54108634a4c99`). Đã bỏ dòng sổ V771, giữ dữ liệu lịch sử. Không áp dụng lại V771. Chính sách dừng và XPath không đổi.
+
+[Inbox Page V767](../ENGINE_V2_FACEBOOK_PAGE_INBOX_V767.md) **đã áp dụng trên akachat lúc 11:25:31 VN ngày 12/12/2026**. [Biên nhận](../../migrations/snapshots/engine-facebook-v767/apply-receipt.json) xác nhận phiên bản `20261212042530` có MD5 trùng tệp SQL. Không áp dụng lại. Khối 2885 chờ xác minh tối đa 15 giây sau khi xóa ô tìm kiếm. Bước 20 khớp mã khối mới. Đã đổi mẫu mặc định FB23 và FB24, giữ XPath V730 và trạng thái DB. Bản Desktop có nhãn chi tiết và lưu thêm ảnh cùng DOM cho FB24 chưa phát hành.
 
 [V730 XPath mở hội thoại inbox Page](https://github.com/aligoinc/akaAgent/pull/938): **đã apply akachat 15:45:29 VN 07/12/2026** (sổ `20261207084527`, md5 sổ = file `c8194900…`, không apply lại; [biên nhận](../../migrations/snapshots/fb-page-inbox-conversation-xpath-v730/apply-receipt.json)). Element `FbPageInboxConversationResult` (id 1556) = `//*[@data-pagelet='GenericBizInboxThreadListViewBody']//*[@role='presentation']` | XPath V67 (`uiScrollableAreaContent`, giữ cho giao diện cũ): Business Inbox mới đặt mục hội thoại sau khi chọn kết quả tìm trong `GenericBizInboxThreadListViewBody`, XPath V67 khớp 0 phần tử nên block 2885 không mở được hội thoại và ra `wrong_conversation`. Chỉ đổi xpath, block / workflow giữ nguyên. Desktop nạp `auto_elements` một lần cho cả vòng đời app: app đang mở phải thoát và mở lại mới nhận XPath mới. Gỡ: `rollback_v730_facebook_page_inbox_conversation_xpath.sql`.
 
@@ -379,6 +396,7 @@ build local, SQL rollback rehearsal và kiểm thử đã chuẩn bị ngày 03/
 **Đã apply V445, V446 và hai private auth patches lúc 04:59:58–05:00:28 Việt Nam ngày 03/11/2026** trên `cgjbsmqtfhqvttudyjzq`. Trial production kết thúc ROLLBACK, đối chiếu metadata trước/sau và kiểm tra schema/ACL đạt. Ledger và bằng chứng ở [receipt apply](../audits/app-access-split/apply-receipt.json); không apply lại các bước này.
 **V447 đã apply lúc 06:07:41 Việt Nam ngày 03/11/2026**, ledger `20261102230741`; `private.app_access_policy_enabled()` trả true. Bốn tổ chức có product 5 dùng quyền riêng, 1.782 tổ chức còn lại giữ legacy. Trial ROLLBACK, hậu kiểm 55 signatures/ACL/config, quota/scope/cleanup và 14 HTTP probes đạt; [audit activation](../audits/app-access-split/ACTIVATION_20261103.md), [receipt](../audits/app-access-split/activation-receipt.json). Không apply lại; sau activation chỉ roll forward, không mở lại quyền bằng rollback cũ.
 Chat API/worker/Server runtime, Chat Web và WebApp/API đã [deploy từ repo chính lúc 05:33–05:36](../audits/app-access-split/DEPLOYMENT_20261103.md). Người dùng đã xác nhận cài Server 9.2.0; Desktop 9.2.0 ba nền tảng đã build local, chưa được agent upload/phát hành. Yêu cầu trực tiếp apply V447 sau build thay bước chờ phát hành trong quyết định trước PR; người dùng chấp nhận app cũ không hỗ trợ org có product 5 và không cần chờ mọi máy cập nhật. CRM không đổi source/deployment. Hai lỗi P2 về duplicate legacy identity và thứ tự khóa binding/account vẫn được tạm hoãn. [Kiểm chứng trước PR](../audits/app-access-split/pr-verification.json).
+**V763 đã apply 09:40:45 VN 12/12/2026** (sổ `20261212024045`, không apply lại): tổ chức mua akaChat trước, lần đầu có gói akaAgent thì tự bật akaAgent cho quản trị viên; [hợp đồng](../APP_ACCESS_SPLIT.md), [biên nhận](../../migrations/snapshots/app-access-first-agent-v763/apply-receipt.json).
 
 ## Bảo mật và tương thích hiện hành
 

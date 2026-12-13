@@ -1,0 +1,66 @@
+{
+  "migration": "migration_v773_facebook_page_inbox_row_pick",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 12/12/2026: \"Áp dụng V773 rồi theo dõi đi\"",
+  "applied_at_vn": "2026-12-12 21:54:49.669",
+  "verified_at_vn": "2026-12-12 21:54:51.026",
+  "ledger_version": "20261212145440",
+  "ledger_rows": 1,
+  "file_md5": "92ad7eb21e38fa2556d983286cbd9244",
+  "ledger_statements_md5": "92ad7eb21e38fa2556d983286cbd9244",
+  "rollback_file_md5": "0b248e2b8bbe9038b74f48f2b257e3f6",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (như V772)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "ebbb9b3f2a3882515859022f1d3b9281",
+    "ledger_md5_in_transaction": "92ad7eb21e38fa2556d983286cbd9244",
+    "verified_unchanged_before_apply": "e653b7c1a5b98a3b94acd30862a2d0fa"
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "e653b7c1a5b98a3b94acd30862a2d0fa",
+    "after_md5": "ebbb9b3f2a3882515859022f1d3b9281",
+    "live_code_equals_generated_code": true
+  },
+  "step": {
+    "id": 20,
+    "before": "e653b7c1a5b98a3b94acd30862a2d0fa",
+    "after": "ebbb9b3f2a3882515859022f1d3b9281"
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897",
+    "elements_FbPageInbox_md5": "64d1ac8cd3bd4bce1c8bb5b958288df6",
+    "policies_140_356_357_md5": "d68080d94feb53cce64d8c814211f254"
+  },
+  "monitoring": {
+    "until_vn": "2026-12-12 22:10:37",
+    "campaigns": 6,
+    "runs": 78,
+    "delivered_percent": 88.5,
+    "delivered_percent_two_hours_before": 86.0,
+    "fb24": {
+      "before_two_hours": 13,
+      "after": 2,
+      "after_reasons": {
+        "two_people_same_exact_name_not_clicked": 1,
+        "list_showed_no_rows_name_shared_by_10_people": 1
+      }
+    },
+    "fb23": {
+      "before_two_hours": 17,
+      "after": 2
+    },
+    "row_pick": {
+      "picked": 67,
+      "waited_for_slow_filter": 8,
+      "clicked_twice": 0,
+      "single_row_fallback": 0
+    },
+    "note": "Không lượt nào hỏng vì V773. 8 lượt danh sách lọc chậm hơn 3,5 giây được chọn đúng dòng; V772 đã bấm dòng đầu ở giây 3."
+  }
+}

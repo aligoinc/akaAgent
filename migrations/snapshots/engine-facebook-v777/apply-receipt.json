@@ -1,0 +1,67 @@
+{
+  "migration": "migration_v777_facebook_page_inbox_always_capture",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 12/12/2026: hỏi trừ thành công ra mọi trạng thái đã có ảnh cho khách xem chưa, chọn \"Chụp mọi lỗi\", rồi \"Apply V777\"",
+  "applied_at_vn": "2026-12-12 23:29:17",
+  "verified_at_vn": "2026-12-12 23:29:20",
+  "ledger_version": "20261212162906",
+  "ledger_rows": 1,
+  "file_md5": "76789dc919c2f8324121b911063ea256",
+  "ledger_statements_md5": "76789dc919c2f8324121b911063ea256",
+  "rollback_file_md5": "4d331e8a84161a1833a2f840bc247db6",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (như V772–V776)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "preflight": {
+    "at_vn": "2026-12-12 23:29:05",
+    "ledger_v777_rows": 0,
+    "ledger_last": "migration_v776_facebook_page_inbox_fb24_text",
+    "steps_on_block_2885": 1,
+    "git_and_worktrees_other_v777": "không có"
+  },
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "0f83af6ee4520a7012111c25ca70f26d",
+    "step_md5_in_transaction": "0f83af6ee4520a7012111c25ca70f26d",
+    "ledger_md5_in_transaction": "76789dc919c2f8324121b911063ea256",
+    "verified_unchanged_after_rollback": "e43d2545c61d468f104ba5a1c5cb3a53"
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "e43d2545c61d468f104ba5a1c5cb3a53",
+    "after_md5": "0f83af6ee4520a7012111c25ca70f26d"
+  },
+  "step": {
+    "id": 20,
+    "before": "e43d2545c61d468f104ba5a1c5cb3a53",
+    "after": "0f83af6ee4520a7012111c25ca70f26d"
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "error_signs_md5": "819aaddca8f24b6b4e7aab08f927f4ac",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897"
+  },
+  "local_checks": [
+    "LC_ALL=C node scripts/engine-v2-facebook/v777-smoke.cjs: PostgreSQL 17 (từ chối nguồn lệch / chạy lặp, chạy thử ROLLBACK, áp dụng, gỡ đúng từng byte, áp dụng lại); hộp thư giả 90 ca V773 như V776 (29 gửi được + 12 lỗi khối y hệt, 49 không gửi được chỉ thêm ok:false), 10 ca riêng, 5/5 bản hỏng bị bắt",
+    "FB_DESKTOP_ONLY=V77 node scripts/engine-v2-facebook/desktop-fb-smoke.cjs: V771, V774, V776 + V777 (FB61 kèm ok:false y như không có, có ảnh cho khách 3/3), V772 + V773 đạt"
+  ],
+  "monitoring": {
+    "window_vn": "23:29:19–23:44:45 12/12/2026 (5 lượt đọc, mỗi 3 phút)",
+    "page_inbox_runs": 60,
+    "delivered": 51,
+    "by_code": {
+      "ok": 51,
+      "err_fb_page_inbox_customer_not_found (FB23)": 7,
+      "err_fb_page_inbox_cannot_reply_blocked_by_user (FB26)": 2
+    },
+    "customer_screenshots": {
+      "FB23": "7/7 lượt có ảnh (dòng 📸, nút Xem)",
+      "FB26": "2/2"
+    },
+    "fb24_fb61": "chưa gặp lượt nào trong khung theo dõi",
+    "sys99": 0,
+    "caption_note": "tiêu đề ảnh FB23 còn câu thô của khối (\"Không tìm thấy khách hàng trong inbox page\"); sửa ở app, chờ bản Desktop mới"
+  }
+}
