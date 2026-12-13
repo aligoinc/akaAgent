@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Nhóm data cho "TikTok - Comment seeding" (V768) trên Electron ẩn, IPC giả lập: cửa sổ "Quản lý nhóm data" → "Thêm từ file data" của nhóm
+// Nhóm data cho "TikTok - Comment seeding" (V778) trên Electron ẩn, IPC giả lập: cửa sổ "Quản lý nhóm data" → "Thêm từ file data" của nhóm
 // TikTok, và form "Thêm data" → "Thêm bằng nhóm" của chiến dịch TikTok đã có.
 //   node scripts/tiktok/run-data-group-ui-smoke.cjs     (TIKTOK_DG_SHOTS=<thư mục> để chụp màn hình)
 'use strict'
@@ -192,11 +192,11 @@ async function main() {
     assert.equal(now.snapshots.length, 0)
     pass('thêm data: chiến dịch từ khoá lọc nhóm từ khoá, gõ tay vẫn như trước')
 
-    // 7. DB chưa có V768: không có "Thêm bằng nhóm".
+    // 7. DB chưa có V778: không có "Thêm bằng nhóm".
     await page.evaluate(() => window.dgSmoke.add('accounts', false))
     await targets.waitFor()
     assert.equal(await page.getByRole('button', { name: 'Thêm bằng nhóm', exact: true }).count(), 0)
-    pass('thêm data: DB chưa có V768 thì chỉ gõ tay')
+    pass('thêm data: DB chưa có V778 thì chỉ gõ tay')
     console.log(`\n${passed} ca đạt`)
   } catch (error) {
     try {

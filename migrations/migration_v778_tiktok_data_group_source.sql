@@ -1,12 +1,12 @@
--- V768: chiến dịch TikTok - Comment seeding lấy danh sách từ Nhóm data. SINH TỪ scripts/build-v768-sql.cjs, không sửa tay.
+-- V778: chiến dịch TikTok - Comment seeding lấy danh sách từ Nhóm data. SINH TỪ scripts/build-v778-sql.cjs, không sửa tay.
 -- Nguồn = pg_get_functiondef production 12/12/2026 (md5 trước → sau):
 --   bind: ce799127008afc8f72edd31ef2042a39 → 07c594fb13274d4ad33e0058bd138254
 --   preflight: 77e3d34f6abe5bfb2803a138c5daf715 → 111c88ea73e29de900d494e9d73c8945
 --   preview: 7617681f6baf14b768885934aa6f2e1e → 6cdb6ba453438206674c7d0e34208a33
---   targetKey: 2ad6c67e8bcaf7267aaa1fecf25b4415 → b0b217eb089c3dcebad1752b4d97a1ab
---   route: efa9c1cfc197ec4d6fd7d61713a146a8 → dabd220a7546a77c78b8e70603e8e6a7
---   snapshot: 204efa3c945d032b72d12ca700498a33 → 59ea8c44136679ca58e7c5beb767efe2
--- Đổi thân hàm nên PostgREST nạp lại schema: apply ngoài giờ làm việc. Cần V758 (đã apply). Gỡ: rollback_v768_tiktok_data_group_source.sql.
+--   targetKey: 2ad6c67e8bcaf7267aaa1fecf25b4415 → 8a3435cba3e63e817d1899b1af8289ab
+--   route: efa9c1cfc197ec4d6fd7d61713a146a8 → e89421b2fc0c865918beb810d1a3e0a4
+--   snapshot: 204efa3c945d032b72d12ca700498a33 → 5f7344031c39423e377d3e372342c982
+-- Đổi thân hàm nên PostgREST nạp lại schema: apply ngoài giờ làm việc. Cần V758 (đã apply). Gỡ: rollback_v778_tiktok_data_group_source.sql.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '120s';
@@ -15,60 +15,60 @@ DO $pre$
 DECLARE v_oid oid; v_acl text;
 BEGIN
   IF to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN
-    IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name = 'migration_v768_tiktok_data_group_source') THEN
-      RAISE EXCEPTION 'V768 đã có trong sổ migration, không chạy lại';
+    IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name = 'migration_v778_tiktok_data_group_source') THEN
+      RAISE EXCEPTION 'V778 đã có trong sổ migration, không chạy lại';
     END IF;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auto_campaign_actions WHERE id = 'tiktok_comment_seeding')
     OR to_regprocedure('public.aka_agent_tiktok_org_enabled(bigint)') IS NULL
     OR (SELECT ci.id FROM public.category_item ci JOIN public.category_type t ON t.id = ci.category_type_id
     WHERE t.namespace = 'common' AND t.code = 'data_type' AND ci.code = 'tiktok_person') IS NULL
-  THEN RAISE EXCEPTION 'V768: chưa apply V758'; END IF;
+  THEN RAISE EXCEPTION 'V778: chưa apply V758'; END IF;
   IF to_regprocedure('private.aka_agent_tiktok_group_target(text,text,text,text,text)') IS NOT NULL
     OR EXISTS (SELECT 1 FROM public.auto_campaign_action_data_types WHERE campaign_action_id = 'tiktok_comment_seeding')
-  THEN RAISE EXCEPTION 'V768 đã chạy (lần trước để lại?)'; END IF;
+  THEN RAISE EXCEPTION 'V778 đã chạy (lần trước để lại?)'; END IF;
   v_oid := to_regprocedure('public.aka_agent_bind_campaign_data_group_source(bigint,bigint,text,bigint,bigint,bigint)');
-  IF v_oid IS NULL THEN RAISE EXCEPTION 'V768: không có public.aka_agent_bind_campaign_data_group_source(bigint,bigint,text,bigint,bigint,bigint)'; END IF;
+  IF v_oid IS NULL THEN RAISE EXCEPTION 'V778: không có public.aka_agent_bind_campaign_data_group_source(bigint,bigint,text,bigint,bigint,bigint)'; END IF;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM 'ce799127008afc8f72edd31ef2042a39' THEN
-    RAISE EXCEPTION 'V768: bind khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778: bind khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  PERFORM set_config('aka.v768_acl_bind', v_acl, true);
+  PERFORM set_config('aka.v778_acl_bind', v_acl, true);
   v_oid := to_regprocedure('public.aka_agent_preflight_campaign_data_group_change(bigint,bigint,bigint,bigint)');
-  IF v_oid IS NULL THEN RAISE EXCEPTION 'V768: không có public.aka_agent_preflight_campaign_data_group_change(bigint,bigint,bigint,bigint)'; END IF;
+  IF v_oid IS NULL THEN RAISE EXCEPTION 'V778: không có public.aka_agent_preflight_campaign_data_group_change(bigint,bigint,bigint,bigint)'; END IF;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '77e3d34f6abe5bfb2803a138c5daf715' THEN
-    RAISE EXCEPTION 'V768: preflight khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778: preflight khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  PERFORM set_config('aka.v768_acl_preflight', v_acl, true);
+  PERFORM set_config('aka.v778_acl_preflight', v_acl, true);
   v_oid := to_regprocedure('public.aka_agent_preview_data_group_campaign_targets(bigint,bigint,bigint,text,bigint[])');
-  IF v_oid IS NULL THEN RAISE EXCEPTION 'V768: không có public.aka_agent_preview_data_group_campaign_targets(bigint,bigint,bigint,text,bigint[])'; END IF;
+  IF v_oid IS NULL THEN RAISE EXCEPTION 'V778: không có public.aka_agent_preview_data_group_campaign_targets(bigint,bigint,bigint,text,bigint[])'; END IF;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '7617681f6baf14b768885934aa6f2e1e' THEN
-    RAISE EXCEPTION 'V768: preview khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778: preview khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  PERFORM set_config('aka.v768_acl_preview', v_acl, true);
+  PERFORM set_config('aka.v778_acl_preview', v_acl, true);
   v_oid := to_regprocedure('public.aka_agent_internal_preview_data_group_target_key(bigint,bigint,bigint,bigint,text,bigint)');
-  IF v_oid IS NULL THEN RAISE EXCEPTION 'V768: không có public.aka_agent_internal_preview_data_group_target_key(bigint,bigint,bigint,bigint,text,bigint)'; END IF;
+  IF v_oid IS NULL THEN RAISE EXCEPTION 'V778: không có public.aka_agent_internal_preview_data_group_target_key(bigint,bigint,bigint,bigint,text,bigint)'; END IF;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '2ad6c67e8bcaf7267aaa1fecf25b4415' THEN
-    RAISE EXCEPTION 'V768: targetKey khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778: targetKey khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  PERFORM set_config('aka.v768_acl_targetkey', v_acl, true);
+  PERFORM set_config('aka.v778_acl_targetkey', v_acl, true);
   v_oid := to_regprocedure('public.aka_agent_internal_route_data_group_member_v186_internal(bigint,bigint,bigint,bigint)');
-  IF v_oid IS NULL THEN RAISE EXCEPTION 'V768: không có public.aka_agent_internal_route_data_group_member_v186_internal(bigint,bigint,bigint,bigint)'; END IF;
+  IF v_oid IS NULL THEN RAISE EXCEPTION 'V778: không có public.aka_agent_internal_route_data_group_member_v186_internal(bigint,bigint,bigint,bigint)'; END IF;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM 'efa9c1cfc197ec4d6fd7d61713a146a8' THEN
-    RAISE EXCEPTION 'V768: route khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778: route khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  PERFORM set_config('aka.v768_acl_route', v_acl, true);
+  PERFORM set_config('aka.v778_acl_route', v_acl, true);
   v_oid := to_regprocedure('public.aka_agent_snapshot_data_group_to_direct_campaign_v205_internal(bigint,bigint,text,bigint,bigint,timestamptz,text,text,text)');
-  IF v_oid IS NULL THEN RAISE EXCEPTION 'V768: không có public.aka_agent_snapshot_data_group_to_direct_campaign_v205_internal(bigint,bigint,text,bigint,bigint,timestamptz,text,text,text)'; END IF;
+  IF v_oid IS NULL THEN RAISE EXCEPTION 'V778: không có public.aka_agent_snapshot_data_group_to_direct_campaign_v205_internal(bigint,bigint,text,bigint,bigint,timestamptz,text,text,text)'; END IF;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '204efa3c945d032b72d12ca700498a33' THEN
-    RAISE EXCEPTION 'V768: snapshot khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778: snapshot khác bản đã đọc (%)', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  PERFORM set_config('aka.v768_acl_snapshot', v_acl, true);
+  PERFORM set_config('aka.v778_acl_snapshot', v_acl, true);
 END $pre$;
 
 -- Một thành viên Nhóm data → đích của chiến dịch TikTok - Comment seeding. Không ra dòng nào = không phù hợp.
@@ -1102,7 +1102,7 @@ BEGIN
     END;
     v_scope := 'portable';
   ELSIF v_action = 'tiktok_comment_seeding' THEN
-    -- V768: xem trước chưa có chiến dịch nên nhận cả tài khoản lẫn từ khoá.
+    -- V778: xem trước chưa có chiến dịch nên nhận cả tài khoản lẫn từ khoá.
     SELECT target.kind, target.value INTO v_target_kind, v_target_value
     FROM private.aka_agent_tiktok_group_target(
       NULL,
@@ -1375,7 +1375,7 @@ BEGIN
     v_scope := 'portable';
     v_input_uid := v_target_value;
   ELSIF v_action = 'tiktok_comment_seeding' THEN
-    -- V768: nguồn "danh sách tài khoản" nhận tài khoản, nguồn tìm theo từ khoá nhận từ khoá.
+    -- V778: nguồn "danh sách tài khoản" nhận tài khoản, nguồn tìm theo từ khoá nhận từ khoá.
     SELECT target.kind, target.value INTO v_target_kind, v_target_value
     FROM private.aka_agent_tiktok_group_target(
       COALESCE(v_campaign.extra_settings #>> '{tiktokSeeding,source}', 'accounts'),
@@ -1960,7 +1960,7 @@ BEGIN
         THEN 'facebook_post' ELSE 'facebook_comment_target' END;
       v_scope := 'portable'; v_input_uid := v_target_value;
     ELSIF v_action = 'tiktok_comment_seeding' THEN
-      -- V768: nguồn "danh sách tài khoản" nhận tài khoản, nguồn tìm theo từ khoá nhận từ khoá.
+      -- V778: nguồn "danh sách tài khoản" nhận tài khoản, nguồn tìm theo từ khoá nhận từ khoá.
       SELECT target.kind, target.value INTO v_target_kind, v_target_value
       FROM private.aka_agent_tiktok_group_target(
         COALESCE(v_campaign.extra_settings #>> '{tiktokSeeding,source}', 'accounts'),
@@ -2293,43 +2293,43 @@ DECLARE v_oid oid; v_acl text;
 BEGIN
   v_oid := 'public.aka_agent_bind_campaign_data_group_source(bigint,bigint,text,bigint,bigint,bigint)'::regprocedure;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '07c594fb13274d4ad33e0058bd138254' THEN
-    RAISE EXCEPTION 'V768 postflight: bind %', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778 postflight: bind %', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  IF v_acl IS DISTINCT FROM current_setting('aka.v768_acl_bind', true) THEN RAISE EXCEPTION 'V768 postflight: quyền / chủ sở hữu bind bị đổi'; END IF;
+  IF v_acl IS DISTINCT FROM current_setting('aka.v778_acl_bind', true) THEN RAISE EXCEPTION 'V778 postflight: quyền / chủ sở hữu bind bị đổi'; END IF;
   v_oid := 'public.aka_agent_preflight_campaign_data_group_change(bigint,bigint,bigint,bigint)'::regprocedure;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '111c88ea73e29de900d494e9d73c8945' THEN
-    RAISE EXCEPTION 'V768 postflight: preflight %', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778 postflight: preflight %', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  IF v_acl IS DISTINCT FROM current_setting('aka.v768_acl_preflight', true) THEN RAISE EXCEPTION 'V768 postflight: quyền / chủ sở hữu preflight bị đổi'; END IF;
+  IF v_acl IS DISTINCT FROM current_setting('aka.v778_acl_preflight', true) THEN RAISE EXCEPTION 'V778 postflight: quyền / chủ sở hữu preflight bị đổi'; END IF;
   v_oid := 'public.aka_agent_preview_data_group_campaign_targets(bigint,bigint,bigint,text,bigint[])'::regprocedure;
   IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '6cdb6ba453438206674c7d0e34208a33' THEN
-    RAISE EXCEPTION 'V768 postflight: preview %', md5(pg_get_functiondef(v_oid));
+    RAISE EXCEPTION 'V778 postflight: preview %', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  IF v_acl IS DISTINCT FROM current_setting('aka.v768_acl_preview', true) THEN RAISE EXCEPTION 'V768 postflight: quyền / chủ sở hữu preview bị đổi'; END IF;
+  IF v_acl IS DISTINCT FROM current_setting('aka.v778_acl_preview', true) THEN RAISE EXCEPTION 'V778 postflight: quyền / chủ sở hữu preview bị đổi'; END IF;
   v_oid := 'public.aka_agent_internal_preview_data_group_target_key(bigint,bigint,bigint,bigint,text,bigint)'::regprocedure;
-  IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM 'b0b217eb089c3dcebad1752b4d97a1ab' THEN
-    RAISE EXCEPTION 'V768 postflight: targetKey %', md5(pg_get_functiondef(v_oid));
+  IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '8a3435cba3e63e817d1899b1af8289ab' THEN
+    RAISE EXCEPTION 'V778 postflight: targetKey %', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  IF v_acl IS DISTINCT FROM current_setting('aka.v768_acl_targetkey', true) THEN RAISE EXCEPTION 'V768 postflight: quyền / chủ sở hữu targetKey bị đổi'; END IF;
+  IF v_acl IS DISTINCT FROM current_setting('aka.v778_acl_targetkey', true) THEN RAISE EXCEPTION 'V778 postflight: quyền / chủ sở hữu targetKey bị đổi'; END IF;
   v_oid := 'public.aka_agent_internal_route_data_group_member_v186_internal(bigint,bigint,bigint,bigint)'::regprocedure;
-  IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM 'dabd220a7546a77c78b8e70603e8e6a7' THEN
-    RAISE EXCEPTION 'V768 postflight: route %', md5(pg_get_functiondef(v_oid));
+  IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM 'e89421b2fc0c865918beb810d1a3e0a4' THEN
+    RAISE EXCEPTION 'V778 postflight: route %', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  IF v_acl IS DISTINCT FROM current_setting('aka.v768_acl_route', true) THEN RAISE EXCEPTION 'V768 postflight: quyền / chủ sở hữu route bị đổi'; END IF;
+  IF v_acl IS DISTINCT FROM current_setting('aka.v778_acl_route', true) THEN RAISE EXCEPTION 'V778 postflight: quyền / chủ sở hữu route bị đổi'; END IF;
   v_oid := 'public.aka_agent_snapshot_data_group_to_direct_campaign_v205_internal(bigint,bigint,text,bigint,bigint,timestamptz,text,text,text)'::regprocedure;
-  IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '59ea8c44136679ca58e7c5beb767efe2' THEN
-    RAISE EXCEPTION 'V768 postflight: snapshot %', md5(pg_get_functiondef(v_oid));
+  IF md5(pg_get_functiondef(v_oid)) IS DISTINCT FROM '5f7344031c39423e377d3e372342c982' THEN
+    RAISE EXCEPTION 'V778 postflight: snapshot %', md5(pg_get_functiondef(v_oid));
   END IF;
   SELECT coalesce(p.proacl::text, '') || '|' || pg_get_userbyid(p.proowner) INTO v_acl FROM pg_catalog.pg_proc p WHERE p.oid = v_oid;
-  IF v_acl IS DISTINCT FROM current_setting('aka.v768_acl_snapshot', true) THEN RAISE EXCEPTION 'V768 postflight: quyền / chủ sở hữu snapshot bị đổi'; END IF;
+  IF v_acl IS DISTINCT FROM current_setting('aka.v778_acl_snapshot', true) THEN RAISE EXCEPTION 'V778 postflight: quyền / chủ sở hữu snapshot bị đổi'; END IF;
   IF (SELECT count(*) FROM public.auto_campaign_action_data_types m JOIN public.category_item ci ON ci.id = m.data_type_category_item_id AND ci.is_active
       WHERE m.campaign_action_id = 'tiktok_comment_seeding' AND m.can_target AND m.is_active AND NOT m.is_delete) <> 2 THEN
-    RAISE EXCEPTION 'V768 postflight: thiếu khai báo loại dữ liệu';
+    RAISE EXCEPTION 'V778 postflight: thiếu khai báo loại dữ liệu';
   END IF;
 END $post$;
 

@@ -121,11 +121,11 @@ const person = columns(im.DATA_GROUP_TIKTOK_PERSON_ACTION, [['Tên', 'Tài kho�
 eq('nhận cột tài khoản theo tiêu đề', [person.mapping.name, person.mapping.uid, person.hasHeader], [0, 1, true])
 const words = columns(im.DATA_GROUP_TIKTOK_KEYWORD_ACTION, [['STT', 'Từ khoá'], ['1', 'quán ăn quận 7'], ['2', 'trà sữa']])
 eq('nhận cột từ khoá theo tiêu đề', [words.mapping.uid, words.hasHeader], [1, true])
-// Loại Nhóm data theo nguồn của chiến dịch; bảng khai báo trống (DB chưa có V768) thì chưa cho chọn nhóm.
+// Loại Nhóm data theo nguồn của chiến dịch; bảng khai báo trống (DB chưa có V778) thì chưa cho chọn nhóm.
 const mapped = { id: 'tiktok_comment_seeding', dataTypes: [{ dataTypeCode: 'tiktok_person', canTarget: true }, { dataTypeCode: 'tiktok_search_keyword', canTarget: true }] }
 eq('loại nhóm theo nguồn', ['accounts', 'keyword_accounts', 'keyword_videos'].map(t.tiktokGroupDataTypeCode), ['tiktok_person', 'tiktok_search_keyword', 'tiktok_search_keyword'])
 eq('thu bảng khai báo theo nguồn', t.narrowTiktokActionDataTypes(mapped, 'keyword_videos').dataTypes.map(d => d.dataTypeCode), ['tiktok_search_keyword'])
-eq('DB chưa có V768', [t.tiktokActionTakesDataGroups(mapped), t.tiktokActionTakesDataGroups({ ...mapped, dataTypes: [] })], [true, false])
+eq('DB chưa có V778', [t.tiktokActionTakesDataGroups(mapped), t.tiktokActionTakesDataGroups({ ...mapped, dataTypes: [] })], [true, false])
 require('fs').unlinkSync(outImport)
 
 require('fs').unlinkSync(outCollect)

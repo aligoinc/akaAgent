@@ -1,7 +1,7 @@
 // DB thử cho đường Nhóm data (nạp / gắn / đẩy / chép nhóm) trên PostgreSQL 17 cục bộ, không chạm DB thật.
 // Bảng, ràng buộc, trigger: bản chụp chỉ đọc migrations/snapshots/desktop-session-rls (27/10/2026), như scripts/data-group-routing/fixture.py
 // (bản Python cần pg_cron). Thân hàm: bản chụp đó, rồi nạp đè thân production đọc chỉ đọc 12/12/2026
-// (scripts/fixtures/tiktok/live-20261212: 6 hàm V768 vá + data-group-functions.json = các hàm cùng đường đã đổi sau bản chụp).
+// (scripts/fixtures/tiktok/live-20261212: 6 hàm V778 vá + data-group-functions.json = các hàm cùng đường đã đổi sau bản chụp).
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')

@@ -2682,7 +2682,7 @@ export default function CampaignFormModal({
   // Chiến dịch đích tạo kèm trong form tìm data nhận data bằng cách thêm trực tiếp: data tìm được đẩy thẳng vào danh sách data
   // của chiến dịch, chiến dịch chạy bằng Nhóm data không nhận được (V608 trả target_data_group_mode).
   const isFindDataTargetDraft = draftMode && FIND_DATA_TARGET_PICKER_SOURCE_TYPES.has(draftPickerSourceType ?? '')
-  // TikTok: DB chưa có V768 thì không hiện lựa chọn Nhóm data; chiến dịch đã lưu hoặc danh mục loại chiến dịch chưa tải xong thì giữ nguyên.
+  // TikTok: DB chưa có V778 thì không hiện lựa chọn Nhóm data; chiến dịch đã lưu hoặc danh mục loại chiến dịch chưa tải xong thì giữ nguyên.
   const tiktokActionRow = formData.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID ? campaignActions.find(action => action.id === formData.actionId) : undefined
   const canUseDataGroupSource = actionSupportsDataGroup(formData.actionId) && !isFindDataTargetDraft
     && (!tiktokActionRow || campaign?.dataTargetSourceMode === 'data_group' || tiktokActionTakesDataGroups(tiktokActionRow))

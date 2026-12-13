@@ -262,7 +262,7 @@ export function tiktokSourceChangesTargetKind(from: TiktokSeedingSource, to: Tik
   return tiktokSourceUsesKeywords(from) !== tiktokSourceUsesKeywords(to)
 }
 
-/** Loại Nhóm data mà mỗi nguồn lấy làm danh sách (mục 2.3): tài khoản hoặc từ khoá (loại mới của V768). */
+/** Loại Nhóm data mà mỗi nguồn lấy làm danh sách (mục 2.3): tài khoản hoặc từ khoá (loại mới của V778). */
 export const TIKTOK_PERSON_DATA_TYPE = 'tiktok_person' as const
 export const TIKTOK_KEYWORD_DATA_TYPE = 'tiktok_search_keyword' as const
 
@@ -278,7 +278,7 @@ export function narrowTiktokActionDataTypes<T extends { id: string; dataTypes?: 
   return { ...action, dataTypes: action.dataTypes.filter(item => item.dataTypeCode === tiktokGroupDataTypeCode(source)) }
 }
 
-/** DB đã cho chiến dịch TikTok chạy bằng Nhóm data (V768) hay chưa; chưa thì form không hiện lựa chọn này. */
+/** DB đã cho chiến dịch TikTok chạy bằng Nhóm data (V778) hay chưa; chưa thì form không hiện lựa chọn này. */
 export function tiktokActionTakesDataGroups(action: { dataTypes?: ReadonlyArray<{ dataTypeCode: string; canTarget?: boolean }> }): boolean {
   return (action.dataTypes || []).some(item => item.dataTypeCode === TIKTOK_KEYWORD_DATA_TYPE && item.canTarget !== false)
 }

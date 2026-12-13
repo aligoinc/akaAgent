@@ -17,7 +17,7 @@ const accounts = [
   { id: 32, name: 'TikTok 2', flatformType: 'tiktok', isActive: true, isDelete: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 1 },
   { id: 41, name: 'Facebook 1', flatformType: 'facebook', isActive: true, isDelete: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 1 }
 ]
-// V768: loại chiến dịch khai báo hai loại Nhóm data (tài khoản 101, từ khoá 103); `setMapped(false)` là DB chưa có V768.
+// V778: loại chiến dịch khai báo hai loại Nhóm data (tài khoản 101, từ khoá 103); `setMapped(false)` là DB chưa có V778.
 const TIKTOK_DATA_TYPES = [
   { dataTypeCategoryItemId: 101, dataTypeCode: 'tiktok_person', dataTypeName: 'TikTok · Tài khoản', automationDataType: 'facebook_uid', targetContactType: 'person', canSource: false, canTarget: true },
   { dataTypeCategoryItemId: 103, dataTypeCode: 'tiktok_search_keyword', dataTypeName: 'TikTok · Từ khoá', automationDataType: 'facebook_uid', targetContactType: 'campaign_input', canSource: false, canTarget: true }

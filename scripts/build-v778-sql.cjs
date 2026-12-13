@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// V768: chiến dịch TikTok - Comment seeding lấy danh sách từ Nhóm data (phương án docs/TIKTOK_COMMENT_SEEDING_PLAN.md mục 2.3).
-// Số migration chọn 12/12/2026 (sổ tới V766, V767 thuộc nhánh khác); KIỂM LẠI SỔ NGAY TRƯỚC KHI APPLY, trùng thì đổi VERSION rồi sinh lại.
+// V778: chiến dịch TikTok - Comment seeding lấy danh sách từ Nhóm data (phương án docs/TIKTOK_COMMENT_SEEDING_PLAN.md mục 2.3).
+// Số migration chọn 12/12/2026 là V768, đổi thành V778 ngày 13/12 vì V768–V777 đã thuộc nhánh dev_3 (sổ tới V777); KIỂM LẠI SỔ NGAY TRƯỚC KHI APPLY, trùng thì đổi VERSION rồi sinh lại.
 //
 // Một giao dịch:
 //   - loại Nhóm data mới "TikTok · Từ khoá" (tiktok_search_keyword) + hai dòng khai báo loại chiến dịch TikTok nhận "TikTok · Tài khoản" và
@@ -10,7 +10,7 @@
 //     chép nhóm vào chiến dịch nhập trực tiếp. Kiểm md5 pg_get_functiondef trước / sau, giữ chủ sở hữu + quyền.
 //
 // Thân hàm production đọc chỉ đọc 12/12/2026 ở scripts/fixtures/tiktok/live-20261212/ (md5 khớp production lúc đọc).
-// Chạy: node scripts/build-v768-sql.cjs [--check] (ghi migration + bản gỡ). Không sửa tay các file sinh ra.
+// Chạy: node scripts/build-v778-sql.cjs [--check] (ghi migration + bản gỡ). Không sửa tay các file sinh ra.
 'use strict'
 const crypto = require('node:crypto')
 const fs = require('node:fs')
@@ -21,7 +21,7 @@ const LIVE_DIR = path.join(ROOT, 'scripts/fixtures/tiktok/live-20261212')
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 const q = value => `'${String(value).replaceAll("'", "''")}'`
 
-const VERSION = 'v768'
+const VERSION = 'v778'
 const V = VERSION.toUpperCase()
 const NAMES = { up: `migration_${VERSION}_tiktok_data_group_source`, down: `rollback_${VERSION}_tiktok_data_group_source` }
 const ACTION_ID = 'tiktok_comment_seeding'

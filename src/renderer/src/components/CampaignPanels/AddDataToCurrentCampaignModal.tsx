@@ -351,7 +351,7 @@ export default function AddDataToCurrentCampaignModal({
   const scanSources = useMemo(() => getAddDataScanSources(campaign), [campaign])
   const canSnapshotDataGroup = campaign.dataTargetSourceMode !== 'data_group'
     && actionSupportsDataGroup(campaign.actionId)
-    // TikTok: DB chưa có V768 thì chưa thêm bằng nhóm được.
+    // TikTok: DB chưa có V778 thì chưa thêm bằng nhóm được.
     && (campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID || (!!campaignAction && tiktokActionTakesDataGroups(campaignAction)))
 
   // Lọc trùng với chiến dịch khác (V491/V493): "tài khoản đang chọn" = tài khoản của chiến dịch; không so với chính chiến dịch này.

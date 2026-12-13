@@ -290,7 +290,7 @@ async function main() {
     assert.deepEqual(await errors(), [])
     pass('nội dung nâng cao: bật được cho TikTok, không nhắc media')
 
-    // 12. Chạy bằng Nhóm data (V768): chỉ hiện nhóm đúng nguồn (và nhóm mọi loại), lưu chiến dịch gắn nhóm; đổi nguồn thì bỏ nhóm sai loại.
+    // 12. Chạy bằng Nhóm data (V778): chỉ hiện nhóm đúng nguồn (và nhóm mọi loại), lưu chiến dịch gắn nhóm; đổi nguồn thì bỏ nhóm sai loại.
     const picker = () => page.locator('[role="dialog"]').filter({ has: page.getByRole('button', { name: 'Chọn nhóm data', exact: true }) }).last()
     const groupNames = async () => {
       const text = await picker().innerText()
@@ -390,14 +390,14 @@ async function main() {
     assert.deepEqual(await errors(), [])
     pass('sửa chiến dịch chạy bằng nhóm: giữ nguồn và nhóm')
 
-    // 16. DB chưa có V768: form như trước, không có lựa chọn Nhóm data.
+    // 16. DB chưa có V778: form như trước, không có lựa chọn Nhóm data.
     await page.evaluate(() => window.tiktokSmoke.setMapped(false))
     await open('tiktok_comment_seeding')
     await targets().waitFor()
     assert.equal(await page.getByText('Cách thêm data vào chiến dịch', { exact: true }).count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Thêm bằng nhóm', exact: true }).count(), 0)
     await page.evaluate(() => window.tiktokSmoke.setMapped(true))
-    pass('DB chưa có V768: không hiện lựa chọn Nhóm data')
+    pass('DB chưa có V778: không hiện lựa chọn Nhóm data')
 
     console.log(`\n${cases} ca đạt`)
   } catch (error) {

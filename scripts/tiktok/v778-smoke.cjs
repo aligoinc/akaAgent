@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Kiểm V768 (chiến dịch TikTok lấy danh sách từ Nhóm data) trên PostgreSQL 17 cục bộ, không chạm DB thật:
-//   LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/tiktok/v768-smoke.cjs
+// Kiểm V778 (chiến dịch TikTok lấy danh sách từ Nhóm data) trên PostgreSQL 17 cục bộ, không chạm DB thật:
+//   LC_ALL=C CHAT_REPO=<akaAgentChatApi> node scripts/tiktok/v778-smoke.cjs
 // Nền DB: scripts/tiktok/data-group-db.cjs (bảng + thân hàm Nhóm data production), chạy thật đường tạo nhóm → nạp data → gắn vào chiến dịch →
 // đẩy thành viên → nạp thêm → xem trước → chép nhóm vào chiến dịch nhập trực tiếp.
 'use strict'
@@ -8,10 +8,10 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const { startCluster } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 const { buildSchema } = require('./data-group-db.cjs')
-const V = require('../build-v768-sql.cjs')
+const V = require('../build-v778-sql.cjs')
 
 const ROOT = path.resolve(__dirname, '../..')
-const PORT = Number(process.env.TIKTOK_V768_PORT || 55768)
+const PORT = Number(process.env.TIKTOK_V778_PORT || 55778)
 const ORG = 1
 const STAFF = 4
 const OTHER_ORG = 2
@@ -33,7 +33,7 @@ function sharedTiktok() {
 }
 
 async function main() {
-  const cluster = startCluster({ port: PORT, label: 'aka-tiktok-v768-', timeoutMs: 600_000 })
+  const cluster = startCluster({ port: PORT, label: 'aka-tiktok-v778-', timeoutMs: 600_000 })
   const db = await cluster.connect()
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0]
   const all = async (sql, params = []) => (await db.query(sql, params)).rows
@@ -111,15 +111,15 @@ async function main() {
     })
     const gAccounts = await group('TK TikTok', 'tiktok_person')
     await ingest(gAccounts, [account('@quan.a'), account('@quan_b', 'Quán B')], 'tiktok_person')
-    await check('trước V768: gắn nhóm / xem trước / chép nhóm cho chiến dịch TikTok đều bị từ chối', async () => {
+    await check('trước V778: gắn nhóm / xem trước / chép nhóm cho chiến dịch TikTok đều bị từ chối', async () => {
       const id = await campaign('accounts')
       await rejects(bind(id, gAccounts), /data_group_campaign_action_incompatible/)
       await rejects(preview(gAccounts), /data_group_campaign_action_incompatible/)
       await rejects(snapshot(id, gAccounts), /data_group_campaign_action_incompatible/)
     })
-    await check('apply V768; chạy lại bị từ chối; thân vá = md5 bộ sinh; quyền / chủ sở hữu giữ nguyên; hàm mới không ai gọi thẳng được', async () => {
+    await check('apply V778; chạy lại bị từ chối; thân vá = md5 bộ sinh; quyền / chủ sở hữu giữ nguyên; hàm mới không ai gọi thẳng được', async () => {
       await db.query(V.sql.up)
-      await rejects(db.query(V.sql.up), /V768 đã chạy/)
+      await rejects(db.query(V.sql.up), /V778 đã chạy/)
       for (const [key, item] of Object.entries(V.LIVE)) {
         assert.equal(await md5Of(item.sig), V.NEXT_MD5[key], key)
         assert.equal(await aclOf(item.sig), liveAcl[key], key)
