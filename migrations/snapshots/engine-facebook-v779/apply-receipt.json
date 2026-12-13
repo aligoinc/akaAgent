@@ -1,0 +1,42 @@
+{
+  "migration": "migration_v779_facebook_page_inbox_empty_list_not_found",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 13/12/2026: \"Làm đi\" (danh sách hội thoại trống báo như không tồn tại kèm ảnh), rồi \"Apply và mở PR\"",
+  "applied_at_vn": "2026-12-13 10:28:02",
+  "verified_at_vn": "2026-12-13 10:28:19",
+  "ledger_version": "20261213032802",
+  "ledger_rows": 1,
+  "file_md5": "d78f07c318b0e6f7c8713c013cb760eb",
+  "ledger_statements_md5": "d78f07c318b0e6f7c8713c013cb760eb",
+  "rollback_file_md5": "ccde43abdba77b9f62e81e9d5b4fbb92",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (scripts/make-migration-ledger-apply.cjs, như V772–V777)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "preflight": {
+    "at_vn": "2026-12-13 10:27:47",
+    "ledger_v779_rows": 0,
+    "ledger_last": "migration_v777_facebook_page_inbox_always_capture",
+    "steps_on_block_2885": 1,
+    "git_and_worktrees_other_v779": "không có (akaAgent, akaAgentWebApp, akaAgentChatApi, SqlServerDashboard)"
+  },
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "b9306b92d1e9460b5d68b4b5ccdf73e5",
+    "step_md5_in_transaction": "b9306b92d1e9460b5d68b4b5ccdf73e5",
+    "verified_unchanged_after_rollback": "0f83af6ee4520a7012111c25ca70f26d"
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "0f83af6ee4520a7012111c25ca70f26d",
+    "after_md5": "b9306b92d1e9460b5d68b4b5ccdf73e5"
+  },
+  "step": {
+    "id": 20,
+    "before": "0f83af6ee4520a7012111c25ca70f26d",
+    "after": "b9306b92d1e9460b5d68b4b5ccdf73e5"
+  },
+  "source_block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+  "rollback": "chạy migrations/rollback_v779_facebook_page_inbox_empty_list_not_found.sql (trả khối về V777, xoá dòng sổ)"
+}

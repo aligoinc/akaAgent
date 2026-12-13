@@ -1,6 +1,6 @@
 # V779: hộp thư Page, danh sách hội thoại trống báo như không tìm thấy khách (FB23)
 
-13/12/2026. Anh chốt "Làm đi" sau khi xem ảnh chẩn đoán yêu cầu 117 (chiến dịch 75212). Chỉ dữ liệu: đổi code khối 2885
+13/12/2026. Anh chốt "Làm đi" sau khi xem ảnh chẩn đoán yêu cầu 117 (chiến dịch 75212). **Đã apply akachat 10:28:02 VN 13/12/2026** theo yêu cầu ("Apply và mở PR"; sổ `20261213032802`, md5 sổ = file, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v779/apply-receipt.json)). Chỉ dữ liệu: đổi code khối 2885
 `[engine] fb_send_page_inbox_message` và md5 đã duyệt của bước 20. Không đổi mã lỗi, câu cho khách, chính sách hay app.
 
 - Migration: [migration_v779_facebook_page_inbox_empty_list_not_found.sql](../migrations/migration_v779_facebook_page_inbox_empty_list_not_found.sql),
