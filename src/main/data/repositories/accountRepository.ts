@@ -118,6 +118,7 @@ function getPlatformDisplayName(flatformType: string | null | undefined): string
   if (platform === 'zalo') return 'Zalo'
   if (platform === 'email') return 'Email'
   if (platform === 'web') return 'Website'
+  if (platform === 'tiktok') return 'TikTok'
   return String(flatformType || 'nền tảng').trim() || 'nền tảng'
 }
 
@@ -407,6 +408,9 @@ export async function createAccount(account: Partial<AutoAccount>): Promise<Auto
     if (!isListingSite(webSite)) throw new Error('Trang của tài khoản không hợp lệ.')
     if (!isListingPostDbReady() || u.webPostEnabled !== true) throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
   } else if (flatformType === 'web' && u.webScanEnabled !== true) {
+    throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
+  } else if (flatformType === 'tiktok' && u.tiktokEnabled !== true) {
+    // V758: tài khoản TikTok tạo ra "chưa đăng nhập"; khách đăng nhập trong tab Trình duyệt, tab chuyển trang thì app kiểm cookie phiên.
     throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
   }
   await ensureCurrentUserCanUseAccountPlatform(flatformType)

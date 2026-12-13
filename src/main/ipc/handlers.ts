@@ -11,7 +11,7 @@ import { registerSendExclusionHandlers } from './handlers/campaignSendExclusionH
 import { accountOperationRegistry } from '../services/accountOperationRegistry'
 import { devicePresence } from '../services/devicePresenceService'
 import { desktopSession } from '../data/supabaseClient'
-import { app, ipcMain, BrowserWindow, powerMonitor } from 'electron'
+import { app, ipcMain, BrowserWindow, powerMonitor, session, webContents as electronWebContents } from 'electron'
 import { AuthEntitlements, AuthRenewalRequired, AuthUser, IPC_EVENTS, SavedLoginCredentials, ZaloLoginQrEvent } from '../../shared/types'
 import { WebviewRegistry } from '../playwright/webviewController'
 import { PageControllerRegistry } from '../v2/runtime/pageController'
@@ -26,6 +26,8 @@ import { ZaloRealtimeGroupCampaignManager } from '../services/zaloRealtimeGroupC
 import { createDesktopEventBot } from '../services/eventBotHost'
 import { createDesktopListingReviewWatcher, createDesktopWebsiteLoginWatcher } from '../services/listingReviewHost'
 import { WebsiteLoginTabCheck } from '../services/websiteLoginTabCheck'
+import { TiktokLoginCheck, tiktokChallengeScript, type TiktokChallengeState } from '../services/tiktokLoginCheck'
+import { resolveXpathByName } from '../data/repositories/elementV2Repository'
 import { createDesktopListingSourceWatcher } from '../services/listingSourceHost'
 import type { EventBotRuntime } from '../services/eventBotRuntime'
 import { EmailRuntimeService } from '../services/emailRuntimeService'
@@ -460,9 +462,32 @@ export function registerIpcHandlers(
   const listingReview = createDesktopListingReviewWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
   // Đăng tin BĐS: kiểm định kỳ tài khoản Website còn đăng nhập trang không (cửa sổ ẩn, chỉ đọc).
   const websiteLogin = createDesktopWebsiteLoginWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  // V758: tài khoản TikTok kiểm bằng cookie phiên của vùng dữ liệu tài khoản (không mở trang).
+  const tiktokLogin = new TiktokLoginCheck({
+    enabled: () => getCurrentUser()?.tiktokEnabled === true,
+    getAccount: id => supabase.getAccount(id),
+    cookies: accountId => session.fromPartition(`persist:account_${accountId}`).cookies,
+    readChallenge: async accountId => {
+      const tabId = webviewRegistry.getWebContentsId(accountId)
+      const tab = tabId === null ? undefined : electronWebContents.fromId(tabId)
+      if (!tab || tab.isDestroyed()) return 'unknown'
+      const script = tiktokChallengeScript(await resolveXpathByName('tiktok_captcha'))
+      // Trang treo thì không chờ mãi: coi như chưa xác định, tài khoản giữ "checkpoint".
+      return await Promise.race([
+        tab.mainFrame.executeJavaScript(script) as Promise<TiktokChallengeState>,
+        new Promise<TiktokChallengeState>(resolve => setTimeout(() => resolve('unknown'), 5_000))
+      ])
+    },
+    setLoginStatus: async (account, status) => {
+      await supabase.updateAccount(account.id, { loginStatus: status })
+      console.log(`[TiktokLogin] Account ${account.id}: ${account.loginStatus} -> ${status}`)
+      if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED)
+    }
+  })
   ipcMain.handle(IPC_EVENTS.ACCOUNT_CHECK_WEBSITE_LOGIN, async (_, accountId: number) => {
     const account = await supabase.getAccount(Number(accountId))
     if (!account) return { result: 'unknown', site: null }
+    if (account.flatformType === 'tiktok') return { result: (await tiktokLogin.checkNow(account)).result, site: 'tiktok' }
     return websiteLogin.checkNow(account)
   })
   // Khách đăng nhập trong tab Trình duyệt của tài khoản Website: kiểm ngay khi tab chuyển trang thay vì chờ vòng 5 phút.
@@ -1664,6 +1689,7 @@ export function registerIpcHandlers(
         facebookLogin.startupBrowserRegistered(accountId, webContents)
       }
       if (platformType === 'web') websiteLoginTab.attach(accountId, webContents)
+      if (platformType === 'tiktok') tiktokLogin.attach(accountId, webContents)
       // Facebook and other browser platforms must not depend on an extra DB
       // round trip before their initial URL can load. ZaloRuntimeService still
       // verifies the account/platform server-side before attaching Web mode.
@@ -1673,6 +1699,7 @@ export function registerIpcHandlers(
     onUnregister: (accountId) => {
       facebookLogin.detachStartupBrowser(accountId)
       websiteLoginTab.cancel(accountId)
+      tiktokLogin.cancel(accountId)
       zaloRuntime.detachWebSession(accountId)
     }
   })

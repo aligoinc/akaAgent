@@ -172,7 +172,7 @@ export default function AccountContextMenu({
             </button>
           </>
         )}
-        {!isDisabled && (account.flatformType === 'facebook' || (account.flatformType === 'web' && !!account.webSite)) && (
+        {!isDisabled && (account.flatformType === 'facebook' || account.flatformType === 'tiktok' || (account.flatformType === 'web' && !!account.webSite)) && (
           <button
             className="context-menu-item"
             onClick={() => handleAction(() => onCheckLogin(account))}

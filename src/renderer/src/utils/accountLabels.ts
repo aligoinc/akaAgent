@@ -19,6 +19,7 @@ export const getAccountPlatformLabel = (
   switch (account.flatformType) {
     case 'facebook': return 'Facebook'
     case 'web': return account.webSite ? LISTING_SITE_LABELS[account.webSite] : 'Website'
+    case 'tiktok': return 'TikTok'
     case 'zalo': return isZaloServerAccount(account)
       ? 'Zalo (web) - Chạy trên server'
       : isZaloWebAccount(account)

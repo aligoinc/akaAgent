@@ -232,6 +232,19 @@ export default function ContentTemplatePreview({
           </div>
         )}
 
+        {channel === 'tiktok_comment' && (
+          <div className="ctw-preview-facebook-card comment tiktok">
+            <div className="ctw-preview-facebook-head muted">
+              <span className="ctw-preview-avatar tiktok">VD</span>
+              <div><strong>Video mẫu</strong><span>Vừa xong</span></div>
+            </div>
+            <div className="ctw-preview-comment-row">
+              <span className="ctw-preview-avatar tiktok">{initials(authorName)}</span>
+              <div className="ctw-preview-comment-bubble"><strong>{authorName}</strong>{contentNode}</div>
+            </div>
+          </div>
+        )}
+
         {channel === 'email' && (
           <div className="ctw-preview-email-card">
             <div className="ctw-preview-email-toolbar"><Mail size={16} /><strong>Thư mới</strong></div>

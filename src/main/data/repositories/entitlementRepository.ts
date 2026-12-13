@@ -21,6 +21,7 @@ import { classifyRenewalRequirement, type RenewalRequirement } from '../../../sh
 import { getVietnamDayStart } from '../../../shared/vietnamTime'
 import { getCurrentUser, requireCurrentUser } from '../currentUser'
 import { isWebAccountPlatform, isWebFindDataAction, isWebScanActionCode } from '../../../shared/webScan'
+import { isTiktokActionCode, isTiktokCommentSeedingAction, isTiktokPlatform } from '../../../shared/tiktok'
 import { isListingPostAction } from '../../../shared/listingPost'
 import { getSupabaseClient } from '../supabaseClient'
 
@@ -710,6 +711,8 @@ export function getCampaignActionDailySendLimit(
 ): number | null {
   if (isWebFindDataAction(actionId)) return getCurrentUser()?.webScanLimits?.maxDaily ?? null
   if (isListingPostAction(actionId)) return getCurrentUser()?.webPostLimits?.maxDaily ?? null
+  // V758: TikTok không theo gói; giới hạn ngày do DB (aka_agent_engine_action_limit) và khách tự đặt.
+  if (isTiktokCommentSeedingAction(actionId) || isTiktokPlatform(flatformType)) return null
   return getFeatureDailySendLimit(entitlements, getCampaignActionFeature(actionId, flatformType))
 }
 
@@ -723,6 +726,7 @@ export function getAccountActionDailySendLimit(
   // Quét data website: trần theo web_scan.campaigns.limits (DB kẹt ở aka_agent_engine_action_limit), không theo gói.
   if (isWebScanActionCode(normalizedActionCode)) return getCurrentUser()?.webScanLimits?.maxDaily ?? null
   if (isListingPostAction(normalizedActionCode)) return getCurrentUser()?.webPostLimits?.maxDaily ?? null
+  if (isTiktokActionCode(normalizedActionCode) || isTiktokPlatform(flatformType)) return null
   return getFeatureDailySendLimit(entitlements, getAccountActionFeature(normalizedActionCode, flatformType))
 }
 
@@ -736,6 +740,11 @@ export function isCurrentUserWebPostEnabled(): boolean {
   return getCurrentUser()?.webPostEnabled === true
 }
 
+/** V758: TikTok - Comment seeding (tiktok.campaigns, chốt lúc đăng nhập); không theo gói sản phẩm. */
+export function isCurrentUserTiktokEnabled(): boolean {
+  return getCurrentUser()?.tiktokEnabled === true
+}
+
 /** Nền tảng Website dùng được khi tổ chức bật quét data hoặc đăng tin. */
 function isCurrentUserWebPlatformEnabled(): boolean {
   return isCurrentUserWebScanEnabled() || isCurrentUserWebPostEnabled()
@@ -746,6 +755,7 @@ export function canUseAccountPlatformWithEntitlements(
   entitlements: Partial<AuthEntitlements> | null | undefined
 ): boolean {
   if (isWebAccountPlatform(flatformType)) return isCurrentUserWebPlatformEnabled()
+  if (isTiktokPlatform(flatformType)) return isCurrentUserTiktokEnabled()
   const normalized = normalizeAuthEntitlements(entitlements)
   const platform = String(flatformType || '').trim().toLowerCase()
   if (platform === 'sms') return normalized.sms
@@ -766,6 +776,10 @@ export async function ensureCurrentUserCanUseAccountPlatform(flatformType?: stri
     if (!isCurrentUserWebPlatformEnabled()) throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
     return
   }
+  if (isTiktokPlatform(platform)) {
+    if (!isCurrentUserTiktokEnabled()) throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
+    return
+  }
   if (platform === 'facebook') {
     const entitlements = await loadCurrentUserEffectiveEntitlements()
     if (!canUseAccountPlatformWithEntitlements(platform, entitlements)) {
@@ -781,6 +795,7 @@ export async function ensureCurrentUserCanUseAccountPlatform(flatformType?: stri
 
 export async function canCurrentUserUseCampaignAction(actionId?: string | null, flatformType?: string | null): Promise<boolean> {
   if (isListingPostAction(actionId)) return isCurrentUserWebPostEnabled()
+  if (isTiktokCommentSeedingAction(actionId) || isTiktokPlatform(flatformType)) return isCurrentUserTiktokEnabled()
   if (isWebFindDataAction(actionId) || isWebAccountPlatform(flatformType)) return isCurrentUserWebScanEnabled()
   return canCurrentUserUseFeature(getCampaignActionFeature(actionId, flatformType))
 }
@@ -788,6 +803,10 @@ export async function canCurrentUserUseCampaignAction(actionId?: string | null, 
 export async function ensureCurrentUserCanUseCampaignAction(actionId?: string | null, flatformType?: string | null): Promise<void> {
   if (isListingPostAction(actionId)) {
     if (!isCurrentUserWebPostEnabled()) throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
+    return
+  }
+  if (isTiktokCommentSeedingAction(actionId) || isTiktokPlatform(flatformType)) {
+    if (!isCurrentUserTiktokEnabled()) throw new Error('Tính năng này chưa được kích hoạt hoặc đã hết hạn.')
     return
   }
   if (isWebFindDataAction(actionId) || isWebAccountPlatform(flatformType)) {
@@ -803,6 +822,7 @@ export function canUseCampaignActionWithEntitlements(
   entitlements: Partial<AuthEntitlements> | null | undefined
 ): boolean {
   if (isListingPostAction(actionId)) return isCurrentUserWebPostEnabled()
+  if (isTiktokCommentSeedingAction(actionId) || isTiktokPlatform(flatformType)) return isCurrentUserTiktokEnabled()
   if (isWebFindDataAction(actionId) || isWebAccountPlatform(flatformType)) return isCurrentUserWebScanEnabled()
   const normalized = normalizeAuthEntitlements(entitlements)
   return normalized[getCampaignActionFeature(actionId, flatformType)]
@@ -814,6 +834,7 @@ export function canUseAccountActionWithEntitlements(
   entitlements: Partial<AuthEntitlements> | null | undefined
 ): boolean {
   if (isListingPostAction(actionCode)) return isCurrentUserWebPostEnabled()
+  if (isTiktokActionCode(actionCode) || isTiktokPlatform(flatformType)) return isCurrentUserTiktokEnabled()
   if (isWebScanActionCode(actionCode) || isWebAccountPlatform(flatformType)) return isCurrentUserWebScanEnabled()
   const normalized = normalizeAuthEntitlements(entitlements)
   return normalized[getAccountActionFeature(actionCode, flatformType)]

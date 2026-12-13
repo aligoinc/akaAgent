@@ -34,7 +34,9 @@ async function scope() {
     // `webScan`: tài khoản Website (quét data website, V618) hiện khi tổ chức bật web_scan.campaigns (chốt lúc đăng nhập); khoá `web` là Zalo Web.
     p_access: { ...entitlements, ...loadCurrentUserZaloAccountCapabilities(), chatSync: serverAccountsUseChatApi(user),
       // V738: tài khoản Website theo trang BĐS cũng là nền tảng web.
-      webScan: user.webScanEnabled === true || user.webPostEnabled === true }
+      webScan: user.webScanEnabled === true || user.webPostEnabled === true,
+      // V758: tài khoản TikTok (khoá theo flatform_type) hiện khi tổ chức bật tiktok.campaigns.
+      tiktok: user.tiktokEnabled === true }
   }
 }
 

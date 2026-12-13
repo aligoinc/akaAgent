@@ -1,6 +1,7 @@
 import type { Campaign, CampaignAction } from './types'
 import { WEB_SCAN_ACTION_CODES, WEB_SCAN_ACTION_NAMES, getWebScanSite, getWebScanSiteByActionCode } from './webScan'
 import { LISTING_POST_ACTION_NAMES, getListingSiteByActionId, listingPostActionId } from './listingPost'
+import { TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_LIKE_ACTION_CODE } from './tiktok'
 
 type CampaignActionConfiguration = Pick<Campaign, 'actionId' | 'extraSettings'>
 
@@ -81,6 +82,8 @@ export function getAccountActionName(actionCode: string): string {
     case 'email_send': return 'Gửi email'
     case 'sms_send': return 'Gửi SMS'
     case 'voice_call': return 'Gọi tự động qua SIM'
+    case TIKTOK_COMMENT_ACTION_CODE: return 'Comment TikTok'
+    case TIKTOK_LIKE_ACTION_CODE: return 'Thả tim TikTok'
     default: return actionCode
   }
 }
@@ -155,6 +158,10 @@ function isActionCheckEnabledForCampaign(campaign: CampaignActionConfiguration, 
     case 'zalo_tag_contact':
     case 'zalo_change_alias':
       return false
+    case TIKTOK_COMMENT_ACTION_CODE:
+      return campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+    case TIKTOK_LIKE_ACTION_CODE:
+      return campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID && extra.enablePostLike === true
     default:
       return true
   }
@@ -236,6 +243,10 @@ function getDefaultCampaignActionDescriptors(campaign: Pick<Campaign, 'actionId'
     case COMMENT_SEEDING_POST_ACTION_ID:
       actions.push({ code: 'fb_comment', name: 'Comment' })
       if (includeOptional || extra.enablePostLike) actions.push({ code: 'fb_like_post', name: 'Like post' })
+      break
+    case TIKTOK_COMMENT_SEEDING_ACTION_ID:
+      actions.push({ code: TIKTOK_COMMENT_ACTION_CODE, name: 'Comment TikTok' })
+      if (includeOptional || extra.enablePostLike) actions.push({ code: TIKTOK_LIKE_ACTION_CODE, name: 'Thả tim TikTok' })
       break
     case NEWSFEED_INTERACTION_ACTION_ID:
       if (includeOptional || isNewsfeedCommentConfigured(extra)) {

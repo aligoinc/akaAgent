@@ -43,6 +43,8 @@ export function setCurrentUser(user: AuthUser | null): void {
     user.webPostEnabled = _currentUser.webPostEnabled
     user.webPostLimits = _currentUser.webPostLimits
     user.webPostAutoPost = _currentUser.webPostAutoPost
+    user.tiktokEnabled = _currentUser.tiktokEnabled
+    user.tiktokLimits = _currentUser.tiktokLimits
   }
   if (
     !user ||

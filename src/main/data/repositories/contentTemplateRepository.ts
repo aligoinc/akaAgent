@@ -31,7 +31,8 @@ const SUPPORTED_CHANNEL_NAMES = [
   'facebook_post',
   'facebook_message',
   'facebook_comment',
-  'email'
+  'email',
+  'tiktok_comment'
 ] as const satisfies readonly ContentTemplateChannelName[]
 
 type ContentTypeMaps = {
@@ -62,7 +63,7 @@ function normalizeOrder(value: unknown, fallback = 100): number {
 }
 
 function maxImagesForChannel(channelName: ContentTemplateChannelName): number {
-  if (channelName === 'sms') return 0
+  if (channelName === 'sms' || channelName === 'tiktok_comment') return 0
   return 10
 }
 
@@ -275,6 +276,8 @@ function serializeChannels(
     const config = channels[channelName]
     if (!config) continue
     const id = maps.idByName.get(channelName)
+    // DB chưa có loại nội dung (Comment TikTok trước V758): kênh tắt thì bỏ qua, không chặn lưu mẫu.
+    if (!id && !config.enabled) continue
     if (!id) throw new Error(`Chưa cấu hình loại nội dung ${channelName} trong hệ thống.`)
     result[id] = {
       enabled: config.enabled,
@@ -304,6 +307,7 @@ function serializeChannelImageUrls(
     const config = channels[channelName]
     if (!config) continue
     const id = maps.idByName.get(channelName)
+    if (!id && !config.enabled) continue
     if (!id) throw new Error(`Chưa cấu hình loại nội dung ${channelName} trong hệ thống.`)
     result[id] = config.imageUrls
   }

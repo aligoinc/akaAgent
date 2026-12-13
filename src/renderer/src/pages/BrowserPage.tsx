@@ -434,7 +434,7 @@ export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPa
               <span className="browser-tab-label" title={`${account.name} — ${getAccountPlatformLabel(account)}`}>
                 {account.name}{account.flatformType === 'zalo' ? ' — Zalo (trình duyệt)' : ''}
               </span>
-              <span className="browser-tab-platform">{account.flatformType}</span>
+              <span className="browser-tab-platform">{account.flatformType === 'tiktok' ? 'TikTok' : account.flatformType}</span>
               {backgroundPreviews.get(account.id)?.active && <span className="browser-tab-live-dot" />}
             </div>
           ))}
@@ -490,7 +490,7 @@ export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPa
               allowpopups="true"
               /* V618: tab Website giữ UA thật của Electron (Cloudflare của batdongsan bắt xác minh mãi với UA giả; cửa sổ chạy ngầm cũng vậy). */
               /* @ts-ignore */
-              {...(account.flatformType === 'web' ? {} : { useragent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' })}
+              {...(account.flatformType === 'web' || account.flatformType === 'tiktok' ? {} : { useragent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' })}
             />
           ))
         )}

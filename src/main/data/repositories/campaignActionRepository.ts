@@ -7,9 +7,11 @@ import {
 } from '../../../shared/types'
 import { getSupabaseClient } from '../supabaseClient'
 import { WEB_FIND_DATA_ACTION_IDS } from '../../../shared/webScan'
+import { TIKTOK_COMMENT_SEEDING_ACTION_ID } from '../../../shared/tiktok'
 import { mapCampaignActionFromDB } from '../mappers'
 import {
   canUseCampaignActionWithEntitlements,
+  isCurrentUserTiktokEnabled,
   isCurrentUserWebScanEnabled,
   loadCurrentUserEffectiveEntitlements,
 } from './entitlementRepository'
@@ -92,6 +94,17 @@ export async function listCampaignActions(): Promise<CampaignAction[]> {
       .eq('is_delete', false)
     if (webError) console.warn('[campaign-actions] Không đọc được loại chiến dịch quét data website:', webError.message)
     for (const row of webRows || []) if (!rows.some(item => item.id === row.id)) rows.push(row)
+  }
+  // V758: "TikTok - Comment seeding" cũng chèn is_active = false; đọc riêng khi tổ chức bật tiktok.campaigns.
+  if (isCurrentUserTiktokEnabled() && !rows.some(item => item.id === TIKTOK_COMMENT_SEEDING_ACTION_ID)) {
+    const { data: ttRow, error: ttError } = await client()
+      .from('auto_campaign_actions')
+      .select('*')
+      .eq('id', TIKTOK_COMMENT_SEEDING_ACTION_ID)
+      .eq('is_delete', false)
+      .maybeSingle()
+    if (ttError) console.warn('[campaign-actions] Không đọc được loại chiến dịch TikTok:', ttError.message)
+    if (ttRow) rows.push(ttRow)
   }
   const actions = rows
     .map(row => mapCampaignActionFromDB(row))

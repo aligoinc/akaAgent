@@ -72,9 +72,11 @@ import type {
   DataProvenance
 } from '../../../../shared/types'
 import { getDataScanActionTypeCode } from '../../../../shared/dataGroupSemantics'
+import { DATA_GROUP_TIKTOK_KEYWORD_ACTION, DATA_GROUP_TIKTOK_PERSON_ACTION } from '../../../../shared/campaignImportVerification'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useUiStore } from '../../stores/uiStore'
 import { createDefaultDataGroupName } from '../../utils/dataGroupNames'
+import { isTiktokEnabled } from '../../utils/entitlements'
 import {
   createDataGroupRequestId,
   getDataGroupApi,
@@ -120,7 +122,9 @@ const IMPORT_TARGETS: ImportTarget[] = [
   { value: 'facebook_page', label: 'Facebook · Page', dataTypeCode: 'facebook_page', flatformType: 'facebook', contactType: 'page', importPlatform: 'facebook', actionId: 'facebook_message_uid' },
   { value: 'zalo_person_phone', label: 'Zalo · User theo SĐT', dataTypeCode: 'phone', flatformType: 'zalo', contactType: 'phone', importPlatform: 'zalo', actionId: 'zalo_message_phone' },
   { value: 'zalo_person_uid', label: 'Zalo · User theo UID', dataTypeCode: 'zalo_person', flatformType: 'zalo', contactType: 'person', importPlatform: 'zalo', actionId: 'data_group_zalo_person_uid' },
-  { value: 'zalo_group', label: 'Zalo · Group/link', dataTypeCode: 'zalo_group', flatformType: 'zalo', contactType: 'group', importPlatform: 'zalo', actionId: 'zalo_join_group_link' }
+  { value: 'zalo_group', label: 'Zalo · Group/link', dataTypeCode: 'zalo_group', flatformType: 'zalo', contactType: 'group', importPlatform: 'zalo', actionId: 'zalo_join_group_link' },
+  { value: 'tiktok_person', label: 'TikTok · Tài khoản', dataTypeCode: 'tiktok_person', flatformType: 'tiktok', contactType: 'person', importPlatform: 'tiktok', actionId: DATA_GROUP_TIKTOK_PERSON_ACTION },
+  { value: 'tiktok_search_keyword', label: 'TikTok · Từ khoá', dataTypeCode: 'tiktok_search_keyword', flatformType: 'tiktok', contactType: 'campaign_input', importPlatform: 'tiktok', actionId: DATA_GROUP_TIKTOK_KEYWORD_ACTION }
 ]
 
 /**
@@ -807,8 +811,10 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
   const availableImportTargets = useMemo(
     () => activeGroupDataTypeCode
       ? IMPORT_TARGETS.filter(target => target.dataTypeCode === activeGroupDataTypeCode)
-      : IMPORT_TARGETS,
-    [activeGroupDataTypeCode]
+      // Nhóm mọi loại: loại TikTok chỉ hiện với tổ chức được bật TikTok và khi danh mục đã có loại đó.
+      : IMPORT_TARGETS.filter(target => target.flatformType !== 'tiktok'
+        || (isTiktokEnabled() && dataTypeItems.some(item => item.code === target.dataTypeCode))),
+    [activeGroupDataTypeCode, dataTypeItems]
   )
   const availableScanActions = useMemo(
     () => activeGroupDataTypeCode
@@ -1786,7 +1792,7 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
     }
     const rows: DataGroupIngestRow[] = submission.rows.map(rawRow => {
       const uid = String(rawRow.uid || '').trim()
-      const looksLikeUrl = target.value !== 'zalo_person_uid'
+      const looksLikeUrl = target.value !== 'zalo_person_uid' && target.flatformType !== 'tiktok'
         && (/^https?:\/\//i.test(uid) || /(?:facebook\.com|zalo\.me|zaloapp\.com)\//i.test(uid))
       const row: DataGroupIngestRow = {
         name: String(rawRow.name || '').trim() || null,

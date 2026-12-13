@@ -27,6 +27,7 @@ import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlement
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
 import { LISTING_SITE_LABELS, LISTING_SITES_READY, isListingSite, type ListingSite } from '../../../../shared/listingPost'
 import { websiteLoginCheckText } from '../../../../shared/listingPostReview'
+import { tiktokCaptchaHelpText } from '../../../../shared/tiktok'
 import { WEB_SCAN_SITES, type WebScanSite } from '../../../../shared/webScan'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
@@ -151,7 +152,7 @@ const mapServerQrOperation = (operation: ZaloServerOperationSnapshot): ZaloLogin
 
 /** Câu cho khách của tài khoản Website theo trang (bản thiết kế "Tài khoản theo trang"). */
 /** Thứ tự nhóm loại tài khoản trên trang Tài khoản (như danh sách loại của form thêm tài khoản); Website theo trang đứng sau. */
-const ACCOUNT_TYPE_GROUP_ORDER = ['facebook', 'zalo_qr', 'zalo_web', 'zalo_server', 'email', 'sms']
+const ACCOUNT_TYPE_GROUP_ORDER = ['facebook', 'zalo_qr', 'zalo_web', 'zalo_server', 'email', 'sms', 'tiktok']
 
 export const WEBSITE_ACCOUNT_TEXT = {
   post: 'Đăng tin',
@@ -202,9 +203,11 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   const canUseWebAccount = authUser?.webScanEnabled === true
   // V738: tài khoản Website theo trang BĐS (đăng tin), theo web_post.campaigns.
   const canUseListingAccount = authUser?.webPostEnabled === true
+  // V758: tài khoản TikTok theo tiktok.campaigns.
+  const canUseTiktokAccount = authUser?.tiktokEnabled === true
   const allowedAccountPlatforms = useMemo(
-    () => ['facebook', 'zalo', 'email', 'web'].filter(platform => canUsePlatform(platform, entitlements)),
-    [entitlements, authUser?.webScanEnabled, authUser?.webPostEnabled]
+    () => ['facebook', 'zalo', 'email', 'web', 'tiktok'].filter(platform => canUsePlatform(platform, entitlements)),
+    [entitlements, authUser?.webScanEnabled, authUser?.webPostEnabled, authUser?.tiktokEnabled]
   )
   const defaultAccountPlatform = getFirstAllowedPlatform(entitlements)
   const [showForm, setShowForm] = useState(false)
@@ -684,6 +687,10 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
         useUiStore.getState().showAlert('Tính năng này chưa được kích hoạt hoặc đã hết hạn.', 'error')
         return
       }
+      if (formData.flatformType === 'tiktok' && !canUseTiktokAccount) {
+        useUiStore.getState().showAlert('Tính năng này chưa được kích hoạt hoặc đã hết hạn.', 'error')
+        return
+      }
 
       const payload = {
         name: formData.name,
@@ -700,6 +707,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       let changedZaloAccount: AutoAccount | null = null
       let createdFacebookAccount: AutoAccount | null = null
       let createdWebsiteAccount: AutoAccount | null = null
+      let createdTiktokAccount: AutoAccount | null = null
       if (editingAccount) {
         const zaloSubtypeChanged = editingAccount.flatformType === 'zalo'
           && (
@@ -784,6 +792,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           createdFacebookAccount = created
         } else if (created.flatformType === 'web' && created.webSite && isListingSite(created.webSite)) {
           createdWebsiteAccount = created
+        } else if (created.flatformType === 'tiktok') {
+          createdTiktokAccount = created
         }
       }
 
@@ -818,6 +828,16 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                 onClick: () => onNavigateToBrowser({ accountId: createdFacebookAccount.id, reloadAfterOpen: true })
               }
             }
+            : undefined
+        )
+      } else if (createdTiktokAccount) {
+        // V758: tài khoản TikTok tạo ra "chưa đăng nhập": mời khách mở tab Trình duyệt để tự đăng nhập TikTok (như trang BĐS).
+        const tiktok = createdTiktokAccount
+        useUiStore.getState().showAlert(
+          `Đã thêm tài khoản TikTok "${tiktok.name}" thành công.`,
+          'success',
+          onNavigateToBrowser
+            ? { action: { label: 'Đăng nhập TikTok', onClick: () => onNavigateToBrowser({ accountId: tiktok.id, reloadAfterOpen: true }) } }
             : undefined
         )
       } else if (createdWebsiteAccount?.webSite && isListingSite(createdWebsiteAccount.webSite)) {
@@ -961,7 +981,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   }
 
   const handleCheckLogin = async (account: AutoAccount) => {
-    if (account.flatformType === 'web') {
+    if (account.flatformType === 'web' || account.flatformType === 'tiktok') {
       await handleCheckWebsiteLogin(account)
       return
     }
@@ -991,8 +1011,9 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     try {
       const { result, site } = await window.electronAPI.checkWebsiteLogin(account.id)
       await loadAccounts()
-      const name = site && isListingSite(site) ? LISTING_SITE_LABELS[site] : 'trang'
+      const name = site === 'tiktok' ? 'TikTok' : site && isListingSite(site) ? LISTING_SITE_LABELS[site] : 'trang'
       if (result === 'logged_in') useUiStore.getState().showAlert(websiteLoginCheckText(account.name, name, 'logged_in'), 'success')
+      else if (site === 'tiktok' && result === 'challenge') useUiStore.getState().showAlert(tiktokCaptchaHelpText(account.name), 'error')
       else useUiStore.getState().showAlert(websiteLoginCheckText(account.name, name, result), 'error')
     } catch (err: any) {
       useUiStore.getState().showAlert(`Lỗi kiểm tra: ${err.message}`, 'error')
@@ -1394,6 +1415,9 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                     )}
                     {(showGeneralWebsite || websiteSites.length > 0) && (
                       <option value="web">Website</option>
+                    )}
+                    {(!editingAccount || editingAccount.flatformType === 'tiktok') && canUseTiktokAccount && (
+                      <option value="tiktok">TikTok</option>
                     )}
                   </select>
                   {formData.flatformType === 'web' && (websiteSites.length > 0 || showGeneralWebsite) && (

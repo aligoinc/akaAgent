@@ -1,6 +1,7 @@
 import { getCampaignInputDataRequirement, isValidEmailInputDataValue } from './types'
 import type { CampaignImportDataRow, CampaignImportPlatform } from './types'
 import { getVietnamMobileCarrier, normalizeVietnamMobilePhone } from './phone'
+import { TIKTOK_TARGET_REJECTION_TEXT, normalizeTiktokKeyword, normalizeTiktokUsername } from './tiktok'
 import { isZaloUidImportAction, normalizeZaloImportUid, zaloImportUidIssue } from './zaloUidImport'
 import { classifyImportPhoneFailure, importReason, importReasonFix, isExcelRoundedNumber, type ImportReasonCode } from './campaignImportReasons'
 import { formatVietnamDate, formatVietnamTime, inputDuplicateStatusLabel, type InputDuplicateItem } from './campaignInputDuplicates'
@@ -59,10 +60,15 @@ export interface ImportVerificationOptions {
   phonePolicy?: ImportPhonePolicy
 }
 
+/** Nhập file vào Nhóm data TikTok (mục 2.3 của docs/TIKTOK_COMMENT_SEEDING_PLAN.md): mỗi dòng một tài khoản hoặc một từ khoá. */
+export const DATA_GROUP_TIKTOK_PERSON_ACTION = 'data_group_tiktok_person'
+export const DATA_GROUP_TIKTOK_KEYWORD_ACTION = 'data_group_tiktok_keyword'
+const isKeywordImport = (actionId: string): boolean => actionId === 'facebook_find_data_search' || actionId === DATA_GROUP_TIKTOK_KEYWORD_ACTION
+
 export const importText = (value: unknown): string => value == null ? '' : String(value).trim()
 export const importTargetField = (platform: CampaignImportPlatform, actionId: string): 'phone' | 'uid' | 'email' => {
   if (actionId === 'zalo_add_group_member') return 'phone'
-  if (actionId === 'data_group_zalo_person_uid') return 'uid'
+  if (actionId === 'data_group_zalo_person_uid' || actionId === DATA_GROUP_TIKTOK_PERSON_ACTION || actionId === DATA_GROUP_TIKTOK_KEYWORD_ACTION) return 'uid'
   const field = getCampaignInputDataRequirement(actionId)?.field
   if (field === 'phone' || field === 'uid' || field === 'email') return field
   return platform === 'zalo' || platform === 'sms' ? 'phone' : platform === 'email' ? 'email' : 'uid'
@@ -160,8 +166,10 @@ const ALIASES: Record<ImportField, string[]> = {
   email: ['email', 'emailaddress', 'mail'],
   info1: ['info1'], info2: ['info2'], info3: ['info3'], info4: ['info4'], info5: ['info5']
 }
-const targetAliases = (actionId: string, field: ImportField): string[] => actionId === 'facebook_find_data_search'
+const targetAliases = (actionId: string, field: ImportField): string[] => isKeywordImport(actionId)
   ? ['keyword', 'keywords', 'tukhoa', 'search', 'timkiem']
+  : actionId === DATA_GROUP_TIKTOK_PERSON_ACTION
+    ? [...ALIASES[field], 'tiktok', 'taikhoan', 'taikhoantiktok', 'linktiktok', 'idtiktok', 'tiktokid', 'username', 'account']
   : actionId === 'zalo_join_group_link' || actionId === 'facebook_join_group'
     ? [...ALIASES[field], 'group', 'grouplink', 'groupurl', 'linkgroup', 'linknhom', 'linkgroupzalo'] : ALIASES[field]
 
@@ -187,7 +195,8 @@ export function detectImportColumns(table: ImportTable, platform: CampaignImport
     if (target === 'email') return isValidEmailInputDataValue(importText(value).toLowerCase())
     if (isZaloUidImportAction(actionId) || actionId === 'data_group_zalo_person_uid') return !!normalizeZaloImportUid(value)
     if (actionId === 'zalo_join_group_link') return !!normalizeImportGroupLink(value)
-    return !!importText(value) && (actionId === 'facebook_find_data_search' || !/\s/.test(importText(value)))
+    if (actionId === DATA_GROUP_TIKTOK_PERSON_ACTION) return normalizeTiktokUsername(value).ok
+    return !!importText(value) && (isKeywordImport(actionId) || !/\s/.test(importText(value)))
   }
   const aliases = targetAliases(actionId, target)
   const width = table.rows.reduce((max, row) => Math.max(max, row.length), 0)
@@ -269,10 +278,11 @@ export function imageImportRows(rows: unknown[], platform: CampaignImportPlatfor
       : actionId === 'facebook_join_group'
         ? first(row.uid, row.url, row.link, row.group, row.groupLink, row.facebookGroupLink, row.facebook_group_link,
           row.group_id, row.groupId, row.value, row.name)
-        : actionId === 'facebook_find_data_search'
+        : isKeywordImport(actionId)
           ? first(row.uid, row.keyword, row.keywords, row.search, row.query, row.tuKhoa, row['tu khoa'], row['từ khóa'], row.value, row.name)
           : first(row.uid, row.userId, row.user_id, row.url, row.link, row.groupLink, row.groupId, row.group_id,
-            row.profileUrl, row.facebookUrl, target === 'uid' ? row.value : '')
+            row.profileUrl, row.facebookUrl, ...(actionId === DATA_GROUP_TIKTOK_PERSON_ACTION ? [row.username, row.account, row.tiktok] : []),
+            target === 'uid' ? row.value : '')
     const data: ImportSourceRow['data'] = {
       name: first(row.name, row.fullname, row.fullName, row.ten, row.contactName),
       phone: first(row.phone, row.mobile, row.sdt, row.soDienThoai, target === 'phone' ? row.value : ''),
@@ -297,7 +307,7 @@ export function verifyImportRows(rows: ImportSourceRow[], options: ImportVerific
     const original = Object.fromEntries(IMPORT_FIELDS.map(field => [field, source.display?.[field] ?? importText(source.data[field])])) as CampaignImportDataRow
     let raw = source.data[target]
     let sourceField: ImportField = target
-    if (!source.errors?.[target] && !importText(raw) && (actionId === 'facebook_join_group' || actionId === 'facebook_find_data_search' || actionId === 'data_group_zalo_person_uid'
+    if (!source.errors?.[target] && !importText(raw) && (actionId === 'facebook_join_group' || isKeywordImport(actionId) || actionId === 'data_group_zalo_person_uid' || actionId === DATA_GROUP_TIKTOK_PERSON_ACTION
       || (kind === 'akabizTemplate' && ['zalo_join_group_link', 'facebook_comment_seeding_post', 'zalo_add_group_member'].includes(actionId)))) {
       raw = source.data.name
       sourceField = 'name'
@@ -348,8 +358,14 @@ export function verifyImportRows(rows: ImportSourceRow[], options: ImportVerific
         } else if (actionId === 'zalo_join_group_link') {
           normalizedValue = normalizeImportGroupLink(part)
           if (!normalizedValue && importText(part)) { reasonCode = 'GROUP_LINK_FORMAT'; reason = importReason(reasonCode).message }
-        } else if (actionId === 'facebook_find_data_search') {
+        } else if (actionId === DATA_GROUP_TIKTOK_PERSON_ACTION) {
+          const account = normalizeTiktokUsername(part)
+          if (account.ok) normalizedValue = account.username
+          else if (account.reason === 'empty') { reasonCode = 'TARGET_MISSING'; reason = importReason('TARGET_MISSING', { label: 'tài khoản TikTok' }).message }
+          else { const text = TIKTOK_TARGET_REJECTION_TEXT[account.reason]; reason = `${text.charAt(0).toUpperCase()}${text.slice(1)}.` }
+        } else if (isKeywordImport(actionId)) {
           normalizedValue = keyword(part)
+          if (actionId === DATA_GROUP_TIKTOK_KEYWORD_ACTION) normalizedValue = normalizeTiktokKeyword(normalizedValue) || ''
           if (!normalizedValue) { reasonCode = 'KEYWORD_EMPTY'; reason = importReason(reasonCode).message }
         } else {
           const uid = normalizeUid(part)
@@ -362,11 +378,11 @@ export function verifyImportRows(rows: ImportSourceRow[], options: ImportVerific
           reason = importReason('TARGET_MISSING', { label: getCampaignInputDataRequirement(actionId)?.label || 'UID' }).message
         }
         row.uid = normalizedValue
-        if (kind !== 'akabizTemplate' || isZaloUidImportAction(actionId) || ['data_group_zalo_person_uid', 'zalo_join_group_link', 'facebook_join_group', 'facebook_find_data_search', 'facebook_comment_seeding_post'].includes(actionId)) { row.phone = ''; row.email = '' }
-        if (actionId === 'facebook_find_data_search' || (actionId === 'facebook_comment_seeding_post' && kind === 'akabizTemplate')) row.name = ''
-        else if (['data_group_zalo_person_uid', 'zalo_join_group_link', 'facebook_join_group'].includes(actionId) && importText(row.name) === importText(part)) row.name = ''
+        if (kind !== 'akabizTemplate' || isZaloUidImportAction(actionId) || ['data_group_zalo_person_uid', DATA_GROUP_TIKTOK_PERSON_ACTION, DATA_GROUP_TIKTOK_KEYWORD_ACTION, 'zalo_join_group_link', 'facebook_join_group', 'facebook_find_data_search', 'facebook_comment_seeding_post'].includes(actionId)) { row.phone = ''; row.email = '' }
+        if (isKeywordImport(actionId) || (actionId === 'facebook_comment_seeding_post' && kind === 'akabizTemplate')) row.name = ''
+        else if (['data_group_zalo_person_uid', DATA_GROUP_TIKTOK_PERSON_ACTION, 'zalo_join_group_link', 'facebook_join_group'].includes(actionId) && importText(row.name) === importText(part)) row.name = ''
       }
-      key = actionId === 'facebook_find_data_search' || target === 'email' || kind === 'akabizTemplate' ? normalizedValue.toLowerCase() : normalizedValue
+      key = isKeywordImport(actionId) || target === 'email' || kind === 'akabizTemplate' ? normalizedValue.toLowerCase() : normalizedValue
       const entry: ImportVerificationEntry = {
         id: ++result.itemCount,
         location: { ...source.location, item: parts.length > 1 ? partIndex + 1 : source.location.item },
