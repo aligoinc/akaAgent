@@ -38,6 +38,7 @@ const V736 = require('../build-v736-sql.cjs')
 const V762 = require('../build-v762-sql.cjs')
 const V774 = require('../build-v774-sql.cjs')
 const V776 = require('../build-v776-sql.cjs')
+const V779 = require('../build-v779-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -3405,6 +3406,43 @@ return { error: duplicateMessage, reason: 'duplicate_name', customerName, custom
         await db.query(`UPDATE public.auto_error SET customer_title = $2, noti_campaign = $3, noti_running_process = $4 WHERE error_code = $1`,
           [V776.FB24.code, fb24Before.customer_title, fb24Before.noti_campaign, fb24Before.noti_running_process])
       }
+    })
+
+    // V779 (anh chốt 13/12/2026): tìm ra người mà danh sách hội thoại đã lọc trống thì khối báo như không tìm thấy khách (FB23) ngay ở bước chọn
+    // dòng, kèm ok:false và rowPick. Trước V779 lượt này đi tiếp tới bước đọc tên rồi ra FB24 "Thất bại". Kết quả phải y như lượt không tìm thấy
+    // ở mục "Mọi người" của V777.
+    await check('V779: danh sách hội thoại trống ra FB23 y như không tìm thấy khách ("Không tồn tại", không tính lượt, không cộng chuỗi, 6 lượt liền không dừng chiến dịch, có ảnh cho khách)', async () => {
+      const inspect = async r => {
+        const streak = await one('SELECT coalesce(max(count_consecutive_bad_targets),0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id=$1', [r.entry.campaign.id])
+        const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
+          WHERE account_id = $1 AND action_code = 'fb_message_page_inbox_customer'`, [r.entry.account.id])
+        const decisions = (await db.query(`SELECT decision FROM public.auto_engine_outcomes WHERE campaign_id = $1 ORDER BY created_at, result_key`,
+          [r.entry.campaign.id])).rows.map(x => x.decision)
+        return { out: r.out.map(o => [o.error_code, o.phase, o.ok, o.delivery_state]), rows: r.rows.map(d => [d.status, d.log.replace(/"[^"]*"/g, '"…"')]),
+          inputs: (await inputs(r.entry.campaign.id)).map(i => i.status), camp: r.camp.status, streak: streak.n, quota: quota.n,
+          lines: r.lines.map(l => l.replace(/"[^"]*"/g, '"…"')), engineShots: r.out.filter(o => o.signal?.screenshotId).length,
+          decisions: decisions.map(d => ({ result: { ...d.result, detailId: undefined, resultKey: undefined }, contrib: d.contrib })) }
+      }
+      const miss = extra => `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
+return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', customerName, customerPsid${extra}, ok: false, evidenceSample: true }`
+      // Khối thật sinh đúng câu và lý do này (bài kiểm khối ở v779-smoke.cjs).
+      assert.ok(V779.NEW_CODE.includes("return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', emptyList: true, customerName, customerPsid, ...searchExtra, ...evidenceSample() }"))
+      const record = scheduler.recordBlockScreenshotEvent
+      let customerShots = 0
+      scheduler.recordBlockScreenshotEvent = async () => { customerShots++; return null }
+      try {
+        const search = await notFoundRun('old', inspect, miss(''), {}, 6)
+        const searchShots = customerShots
+        const empty = await notFoundRun('old', inspect, miss(`, emptyList: true, rowPick: { rows: 0, matches: 0, clicks: 0, waitMs: 8000, single: false, opened: 'none' }`), {}, 6)
+        const emptyShots = customerShots - searchShots
+        assert.deepEqual(empty, search, 'danh sách trống ra kết quả y như không tìm thấy ở mục "Mọi người"')
+        assert.deepEqual(empty.out.map(o => [o[0], o[2], o[3]]), Array(6).fill(['err_fb_page_inbox_customer_not_found', false, 'not_delivered']), JSON.stringify(empty.out))
+        assert.ok(empty.rows.length === 6 && empty.rows.every(([status]) => status === 'không tồn tại'), JSON.stringify(empty.rows))
+        assert.deepEqual([empty.inputs, empty.streak, empty.quota, empty.camp === 'tạm dừng'], [Array(6).fill('hoàn thành'), 0, 0, false])
+        assert.deepEqual(empty.decisions.map(d => [d.result.statusId, d.result.reportGroup, d.result.countsTowardLimit]), Array(6).fill([36, 'failure', false]))
+        // Ảnh lỗi engine (kèm DOM) có trần 5 lần mỗi mã lỗi mỗi chiến dịch mỗi giờ.
+        assert.deepEqual([searchShots, emptyShots, empty.engineShots], [6, 6, 5], 'mỗi lượt có ảnh cho khách bấm Xem, ảnh lỗi engine tới trần')
+      } finally { scheduler.recordBlockScreenshotEvent = record }
     })
 
     // V772: lượt lấy mẫu trả ok:false (cách duy nhất để Desktop 11.8.0 chụp hai lỗi này) không được đổi mã, pha, lịch sử, chuỗi lỗi hay tiến trình.
