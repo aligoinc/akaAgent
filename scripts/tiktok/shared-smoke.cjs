@@ -101,6 +101,33 @@ eq('đọc dòng comment', c.readTiktokOwnerRecord({ tiktok: { owner: 'shop.abc'
 eq('đọc dòng thả tim (không có author)', c.readTiktokOwnerRecord({ tiktok: { owner: 'shop.abc', url: 'u' } }), null)
 eq('đọc dòng sai', c.readTiktokOwnerRecord(null), null)
 
+// Nhập file vào Nhóm data TikTok (cửa sổ "Thêm từ file data"): tài khoản chuẩn hoá @username, từ khoá bỏ trùng không phân biệt hoa thường.
+const outImport = path.join(require('os').tmpdir(), `tiktok-import-${process.pid}.cjs`)
+buildSync({ entryPoints: [path.join(__dirname, '../../src/shared/campaignImportVerification.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: outImport, logLevel: 'silent' })
+const im = require(outImport)
+const source = (data, row) => ({ data, location: { source: 'kiem.xlsx', sheet: 'Data', row, item: 1 } })
+const verifyImport = (actionId, rows, kind = 'excel') => im.verifyImportRows(rows.map((data, index) => source(data, index + 2)), { platform: 'tiktok', actionId, kind })
+const brief = result => ({ valid: result.valid.map(e => [e.row.name, e.row.uid, e.row.phone, e.row.info1]), rejected: result.rejected.map(e => e.reason), duplicates: result.duplicates.map(e => e.row.uid) })
+eq('nhập tài khoản', brief(verifyImport(im.DATA_GROUP_TIKTOK_PERSON_ACTION, [
+  { name: 'Quán A', uid: 'https://www.tiktok.com/@Quan.A?lang=vi', info1: 'VIP' }, { name: '', uid: '@quan_b', info1: '' }, { name: 'trùng', uid: 'QUAN.A', info1: '' },
+  { name: '@quan_c', uid: '', info1: '' }, { name: 'x', uid: 'https://vm.tiktok.com/ZSabc/', info1: '' }, { name: 'y', uid: 'https://facebook.com/abc', info1: '' }, { name: 'z', uid: 'quán ăn', info1: '' }])),
+{ valid: [['Quán A', '@quan.a', '', 'VIP'], ['', '@quan_b', '', ''], ['', '@quan_c', '', '']],
+  rejected: ['Link rút gọn, hãy dán link trang tài khoản.', 'Không phải link TikTok.', 'Không đọc được tài khoản TikTok.'], duplicates: ['@quan.a'] })
+eq('nhập từ khoá', brief(verifyImport(im.DATA_GROUP_TIKTOK_KEYWORD_ACTION, [
+  { name: '', uid: 'quán ăn quận 7', info1: '' }, { name: '', uid: '  QUÁN ĂN  quận 7', info1: '' }, { name: 'trà sữa', uid: '', info1: '' }])),
+{ valid: [['', 'quán ăn quận 7', '', ''], ['', 'trà sữa', '', '']], rejected: [], duplicates: ['QUÁN ĂN quận 7'] })
+const columns = (actionId, rows) => im.detectImportColumns({ rows: rows.map(row => row.map(value => ({ value, text: String(value) }))) }, 'tiktok', actionId)
+const person = columns(im.DATA_GROUP_TIKTOK_PERSON_ACTION, [['Tên', 'Tài khoản TikTok', 'Info1'], ['Quán A', '@quan.a', 'VIP'], ['Quán B', '@quan_b', '']])
+eq('nhận cột tài khoản theo tiêu đề', [person.mapping.name, person.mapping.uid, person.hasHeader], [0, 1, true])
+const words = columns(im.DATA_GROUP_TIKTOK_KEYWORD_ACTION, [['STT', 'Từ khoá'], ['1', 'quán ăn quận 7'], ['2', 'trà sữa']])
+eq('nhận cột từ khoá theo tiêu đề', [words.mapping.uid, words.hasHeader], [1, true])
+// Loại Nhóm data theo nguồn của chiến dịch; bảng khai báo trống (DB chưa có V768) thì chưa cho chọn nhóm.
+const mapped = { id: 'tiktok_comment_seeding', dataTypes: [{ dataTypeCode: 'tiktok_person', canTarget: true }, { dataTypeCode: 'tiktok_search_keyword', canTarget: true }] }
+eq('loại nhóm theo nguồn', ['accounts', 'keyword_accounts', 'keyword_videos'].map(t.tiktokGroupDataTypeCode), ['tiktok_person', 'tiktok_search_keyword', 'tiktok_search_keyword'])
+eq('thu bảng khai báo theo nguồn', t.narrowTiktokActionDataTypes(mapped, 'keyword_videos').dataTypes.map(d => d.dataTypeCode), ['tiktok_search_keyword'])
+eq('DB chưa có V768', [t.tiktokActionTakesDataGroups(mapped), t.tiktokActionTakesDataGroups({ ...mapped, dataTypes: [] })], [true, false])
+require('fs').unlinkSync(outImport)
+
 require('fs').unlinkSync(outCollect)
 require('fs').unlinkSync(out)
 console.log(`tiktok shared smoke: ${pass} đạt, ${fail} hỏng`)

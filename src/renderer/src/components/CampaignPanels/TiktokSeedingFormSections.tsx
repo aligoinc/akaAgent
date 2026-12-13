@@ -3,8 +3,8 @@
 // của CampaignFormModal. Cài đặt lưu ở extra_settings.tiktokSeeding; mỗi dòng danh sách là một data đầu vào.
 import { useMemo } from 'react'
 import {
-  TIKTOK_MAX_ACCOUNTS_PER_KEYWORD, TIKTOK_MAX_VIDEO_AGE_DAYS, parseTiktokTargetRows, tiktokSourceUsesKeywords,
-  type TiktokSeedingSettings, type TiktokSeedingSource, type TiktokTargetRejection
+  TIKTOK_MAX_ACCOUNTS_PER_KEYWORD, TIKTOK_MAX_VIDEO_AGE_DAYS, TIKTOK_TARGET_REJECTION_TEXT, parseTiktokTargetRows, tiktokSourceUsesKeywords,
+  type TiktokSeedingSettings, type TiktokSeedingSource
 } from '../../../../shared/tiktok'
 
 /** Nguồn chạy được ở bản này (form không hiện tính năng chưa chạy); "Tìm tài khoản" thêm 11/12/2026. */
@@ -14,13 +14,6 @@ const clampInt = (value: string, min: number, max: number, fallback: number): nu
   const n = Math.floor(Number(value))
   if (!Number.isFinite(n)) return fallback
   return Math.min(max, Math.max(min, n))
-}
-
-const REJECTION_TEXT: Record<TiktokTargetRejection, string> = {
-  empty: 'dòng trống',
-  short_link: 'link rút gọn, hãy dán link trang tài khoản',
-  not_tiktok: 'không phải link TikTok',
-  invalid: 'không đọc được tài khoản TikTok'
 }
 
 interface SourceProps {
@@ -99,7 +92,7 @@ export function TiktokTargetInput({ source, value, onChange }: TargetProps) {
       {parsed.rejected.length > 0 && (
         <div className="schedule-hint" data-tiktok-rejected style={{ color: 'var(--accent-error)', marginTop: 4 }}>
           {parsed.rejected.slice(0, 5).map(item => (
-            <div key={item.line}>Dòng {item.line} "{item.text.length > 60 ? `${item.text.slice(0, 60)}…` : item.text}": {REJECTION_TEXT[item.reason]}</div>
+            <div key={item.line}>Dòng {item.line} "{item.text.length > 60 ? `${item.text.slice(0, 60)}…` : item.text}": {TIKTOK_TARGET_REJECTION_TEXT[item.reason]}</div>
           ))}
           {parsed.rejected.length > 5 && <div>… và {parsed.rejected.length - 5} dòng khác</div>}
         </div>

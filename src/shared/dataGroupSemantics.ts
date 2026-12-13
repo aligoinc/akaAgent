@@ -91,6 +91,7 @@ export const getDataTypeDisplayName = (
     zalo_person: 'Zalo · User',
     zalo_group: 'Zalo · Group',
     tiktok_person: 'TikTok · Tài khoản',
+    tiktok_search_keyword: 'TikTok · Từ khoá',
     tiktok_video_url: 'TikTok · Link video'
   }
   return code ? labels[code] || code : 'Mọi loại dữ liệu'

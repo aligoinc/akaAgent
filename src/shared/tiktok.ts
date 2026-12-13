@@ -262,7 +262,36 @@ export function tiktokSourceChangesTargetKind(from: TiktokSeedingSource, to: Tik
   return tiktokSourceUsesKeywords(from) !== tiktokSourceUsesKeywords(to)
 }
 
+/** Loại Nhóm data mà mỗi nguồn lấy làm danh sách (mục 2.3): tài khoản hoặc từ khoá (loại mới của V768). */
+export const TIKTOK_PERSON_DATA_TYPE = 'tiktok_person' as const
+export const TIKTOK_KEYWORD_DATA_TYPE = 'tiktok_search_keyword' as const
+
+export function tiktokGroupDataTypeCode(source: TiktokSeedingSource): typeof TIKTOK_PERSON_DATA_TYPE | typeof TIKTOK_KEYWORD_DATA_TYPE {
+  return tiktokSourceUsesKeywords(source) ? TIKTOK_KEYWORD_DATA_TYPE : TIKTOK_PERSON_DATA_TYPE
+}
+
+/** Loại chiến dịch TikTok khai báo cả hai loại Nhóm data; form chỉ giữ loại của nguồn đang chọn. Loại chiến dịch khác giữ nguyên. */
+export function narrowTiktokActionDataTypes<T extends { id: string; dataTypes?: ReadonlyArray<{ dataTypeCode: string }> }>(
+  action: T, source: TiktokSeedingSource
+): T {
+  if (action.id !== TIKTOK_COMMENT_SEEDING_ACTION_ID || !Array.isArray(action.dataTypes)) return action
+  return { ...action, dataTypes: action.dataTypes.filter(item => item.dataTypeCode === tiktokGroupDataTypeCode(source)) }
+}
+
+/** DB đã cho chiến dịch TikTok chạy bằng Nhóm data (V768) hay chưa; chưa thì form không hiện lựa chọn này. */
+export function tiktokActionTakesDataGroups(action: { dataTypes?: ReadonlyArray<{ dataTypeCode: string; canTarget?: boolean }> }): boolean {
+  return (action.dataTypes || []).some(item => item.dataTypeCode === TIKTOK_KEYWORD_DATA_TYPE && item.canTarget !== false)
+}
+
 export type TiktokTargetRejection = TiktokUsernameRejection
+
+/** Lý do một dòng tài khoản bị loại (anh duyệt 11/12/2026), dùng ở ô nhập của form và lúc nhập file vào Nhóm data. */
+export const TIKTOK_TARGET_REJECTION_TEXT: Record<TiktokTargetRejection, string> = {
+  empty: 'dòng trống',
+  short_link: 'link rút gọn, hãy dán link trang tài khoản',
+  not_tiktok: 'không phải link TikTok',
+  invalid: 'không đọc được tài khoản TikTok'
+}
 
 export interface TiktokTargetRows {
   /** Dòng data sẽ lưu: tài khoản `@username` hoặc từ khoá (cả `name` lẫn `uid`). */

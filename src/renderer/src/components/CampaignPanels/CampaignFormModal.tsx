@@ -229,7 +229,8 @@ import { TiktokCollectSection } from './TiktokCollectSection'
 import { tiktokCollectSaveIssue } from '../../../../shared/tiktokCollect'
 import {
   TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, defaultTiktokMaxVideoAgeDays, formatTiktokTargetRows,
-  normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokCommentTooLongQuestion, tiktokSourceChangesTargetKind, tiktokSourceUsesKeywords,
+  TIKTOK_KEYWORD_DATA_TYPE, narrowTiktokActionDataTypes, normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokActionTakesDataGroups,
+  tiktokCommentTooLongQuestion, tiktokSourceChangesTargetKind, tiktokSourceUsesKeywords,
   type TiktokSeedingSource
 } from '../../../../shared/tiktok'
 import {
@@ -2681,7 +2682,10 @@ export default function CampaignFormModal({
   // Chiến dịch đích tạo kèm trong form tìm data nhận data bằng cách thêm trực tiếp: data tìm được đẩy thẳng vào danh sách data
   // của chiến dịch, chiến dịch chạy bằng Nhóm data không nhận được (V608 trả target_data_group_mode).
   const isFindDataTargetDraft = draftMode && FIND_DATA_TARGET_PICKER_SOURCE_TYPES.has(draftPickerSourceType ?? '')
+  // TikTok: DB chưa có V768 thì không hiện lựa chọn Nhóm data; chiến dịch đã lưu hoặc danh mục loại chiến dịch chưa tải xong thì giữ nguyên.
+  const tiktokActionRow = formData.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID ? campaignActions.find(action => action.id === formData.actionId) : undefined
   const canUseDataGroupSource = actionSupportsDataGroup(formData.actionId) && !isFindDataTargetDraft
+    && (!tiktokActionRow || campaign?.dataTargetSourceMode === 'data_group' || tiktokActionTakesDataGroups(tiktokActionRow))
   const isDataGroupSource = canUseDataGroupSource && formData.dataTargetSourceMode === 'data_group'
   // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): loại áp dụng, data nhập thẳng.
   const blockedOptionVisible = canUseSendExclusions && blockedTargetsVisible(formData.actionId, isDataGroupSource ? 'data_group' : 'direct')
@@ -3160,6 +3164,12 @@ export default function CampaignFormModal({
     [visibleCampaignActions, selectedActionPlatformFilter]
   )
   const selectedCampaignAction = availableCampaignActions.find(action => action.id === formData.actionId)
+  // Nhóm data chọn được theo loại data của loại chiến dịch; TikTok còn theo nguồn đang chọn (tài khoản hoặc từ khoá).
+  const tiktokSource = tiktokSeedingSettings.source
+  const dataGroupCampaignAction = useMemo(
+    () => selectedCampaignAction && narrowTiktokActionDataTypes(selectedCampaignAction, tiktokSource),
+    [selectedCampaignAction, tiktokSource]
+  )
   const selectedActionPlatform = normalizeCampaignActionPlatform(selectedCampaignAction?.flatformType)
   const usesZaloServerAccount = selectedActionPlatform === 'zalo' && formData.accountIds.some(accountId => {
     const account = accounts.find(item => item.id === accountId)
@@ -3341,11 +3351,26 @@ export default function CampaignFormModal({
       }
     })
   }
+  const dropIncompatibleDataGroupSnapshots = (action?: CampaignAction) => {
+    const compatibleSnapshots = directDataGroupSnapshots.filter(snapshot => (
+      isSemanticDataTypeCompatibleWithCampaignAction(snapshot.dataTypeCategoryItemId, action)
+    ))
+    const removedSnapshotCount = directDataGroupSnapshots.length - compatibleSnapshots.length
+    if (removedSnapshotCount === 0) return
+    setDirectDataGroupSnapshots(compatibleSnapshots)
+    showAlert(`${removedSnapshotCount} nhóm data chờ thêm không còn tương thích và đã được bỏ chọn.`, 'info')
+  }
   const handleActionChange = (actionId: string) => {
     if (isSavedDataGroupIdentityLocked) return
     const actionChanged = actionId !== formData.actionId
     const nextAction = availableCampaignActions.find(action => action.id === actionId)
     const nextPlatform = normalizeCampaignActionPlatform(nextAction?.flatformType)
+    // Mở form từ một nhóm từ khoá TikTok rồi chọn loại chiến dịch: chọn sẵn "Tìm theo từ khoá" để nhóm không bị bỏ.
+    const keywordTypeId = actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+      ? nextAction?.dataTypes?.find(item => item.dataTypeCode === TIKTOK_KEYWORD_DATA_TYPE)?.dataTypeCategoryItemId
+      : undefined
+    const startWithKeywords = actionChanged && !!keywordTypeId && getDataGroupSemanticTypeId(selectedDataGroup) === keywordTypeId
+      && !tiktokSourceUsesKeywords(tiktokSeedingSettings.source)
     const nextAccountIds = getAccountIdsForPlatform(formData.accountIds, nextPlatform || selectedActionPlatformFilter, actionId)
     if (
       actionId !== formData.actionId ||
@@ -3355,20 +3380,9 @@ export default function CampaignFormModal({
       invalidateCampaignNameAiRequest()
     }
     if (actionChanged) {
-      const compatibleSnapshots = directDataGroupSnapshots.filter(snapshot => (
-        isSemanticDataTypeCompatibleWithCampaignAction(
-          snapshot.dataTypeCategoryItemId,
-          nextAction
-        )
+      dropIncompatibleDataGroupSnapshots(nextAction && narrowTiktokActionDataTypes(
+        nextAction, startWithKeywords ? 'keyword_accounts' : tiktokSeedingSettings.source
       ))
-      const removedSnapshotCount = directDataGroupSnapshots.length - compatibleSnapshots.length
-      if (removedSnapshotCount > 0) {
-        setDirectDataGroupSnapshots(compatibleSnapshots)
-        showAlert(
-          `${removedSnapshotCount} nhóm data chờ thêm không còn tương thích và đã được bỏ chọn.`,
-          'info'
-        )
-      }
     }
     if (
       (formData.formattedContentEnabled && !supportsFormattedContent(actionId)) ||
@@ -3389,6 +3403,7 @@ export default function CampaignFormModal({
         ...compatibleState,
         actionId,
         accountIds: getAccountIdsForPlatform(prev.accountIds, nextPlatform || selectedActionPlatformFilter, actionId),
+        ...(startWithKeywords ? { tiktokSeeding: { ...normalizeTiktokSeedingSettings(prev.tiktokSeeding), source: 'keyword_accounts' as const } } : {}),
         // Quét data website: chỉ ra SĐT (đẩy Nhóm data loại SĐT / chiến dịch "Nhắn tin theo SĐT"), nghỉ mặc định 15 giây.
         ...(nextWebSite && actionChanged ? {
           webScan: prev.webScan?.site === nextWebSite ? prev.webScan : defaultWebScanCampaignSettings(nextWebSite),
@@ -3682,7 +3697,7 @@ export default function CampaignFormModal({
       !formData.actionId ||
       !formData.dataGroupId ||
       !selectedDataGroup ||
-      isDataGroupCompatibleWithCampaignAction(selectedDataGroup, selectedCampaignAction)
+      isDataGroupCompatibleWithCampaignAction(selectedDataGroup, dataGroupCampaignAction)
     ) {
       return
     }
@@ -3699,7 +3714,7 @@ export default function CampaignFormModal({
       `Nhóm “${selectedDataGroup.name}” không hỗ trợ loại dữ liệu của hành động mới và đã được bỏ chọn.`,
       'info'
     )
-  }, [formData.actionId, formData.dataGroupId, selectedCampaignAction, selectedDataGroup, showAlert])
+  }, [formData.actionId, formData.dataGroupId, dataGroupCampaignAction, selectedDataGroup, showAlert])
 
   useEffect(() => {
     if (selectedActionPlatform) {
@@ -4364,6 +4379,7 @@ export default function CampaignFormModal({
     if (next === current.source) return
     const apply = (clearTargets: boolean) => {
       if (clearTargets) setTiktokTargetsText('')
+      dropIncompatibleDataGroupSnapshots(selectedCampaignAction && narrowTiktokActionDataTypes(selectedCampaignAction, next))
       setFormData(previous => {
         const settings = normalizeTiktokSeedingSettings(previous.tiktokSeeding)
         return {
@@ -9379,6 +9395,10 @@ export default function CampaignFormModal({
       `Xoá toàn bộ data và nhóm đang chờ thêm khỏi danh sách?`,
       () => {
         setDirectDataGroupSnapshots([])
+        if (isTiktokSeedingCampaign && !isEditingSavedCampaign) {
+          setTiktokTargetsText('')
+          return
+        }
         if (isFindDataSearchCampaign && !isEditingSavedCampaign) {
           setFindDataSearchKeywordsText('')
           return
@@ -17940,13 +17960,13 @@ export default function CampaignFormModal({
                       Lưu ý: khi thêm bằng nhóm, mỗi tài khoản nhận toàn bộ data phù hợp của nhóm và không chia đều được: một khách có thể nhận tới {formData.accountIds.length} lần.
                     </div>
                   )}
-                  {!isEditingSavedCampaign && !isTiktokSeedingCampaign && (
+                  {!isEditingSavedCampaign && (!isTiktokSeedingCampaign || canUseDataGroupSource) && (
                     <div className="stepper-grid-toolbar" style={{ display: 'flex', gap: 8 }}>
                       {canUploadData ? (
                         <button className="btn btn-secondary" onClick={openDataUploadModal}>
                           <Plus size={14} /> {isCommentSeedingPostCampaign ? 'Thêm link' : 'Thêm data'}
                         </button>
-                      ) : !isFindDataSearchCampaign && !isFacebookGroupInviteCampaign && !isPagePostCampaign && !isPageInboxMessageCampaign && !isZaloMessageFriendCampaign && !isZaloMessageGroupMemberCampaign && !isZaloMessageRemarketingCustomerCampaign && !isZaloMessageFriendRecommendationCampaign && !isZaloMessageGroupCampaign && (
+                      ) : !isTiktokSeedingCampaign && !isFindDataSearchCampaign && !isFacebookGroupInviteCampaign && !isPagePostCampaign && !isPageInboxMessageCampaign && !isZaloMessageFriendCampaign && !isZaloMessageGroupMemberCampaign && !isZaloMessageRemarketingCustomerCampaign && !isZaloMessageFriendRecommendationCampaign && !isZaloMessageGroupCampaign && (
                         <button className="btn btn-secondary" onClick={addDetailRow}>
                           <Plus size={14} /> {isCommentSeedingPostCampaign ? 'Thêm link' : 'Thêm data'}
                         </button>
@@ -19433,8 +19453,9 @@ export default function CampaignFormModal({
         <DataGroupPickerModal
           selectedGroupId={dataGroupPickerMode === 'source' ? formData.dataGroupId : null}
           actionId={formData.actionId || undefined}
+          compatibleDataTypeCategoryItemId={isTiktokSeedingCampaign ? getCampaignActionSemanticTypeIds(dataGroupCampaignAction)[0] ?? null : null}
           onSelect={group => {
-            if (!isDataGroupCompatibleWithCampaignAction(group, selectedCampaignAction)) {
+            if (!isDataGroupCompatibleWithCampaignAction(group, dataGroupCampaignAction)) {
               showAlert('Nhóm data này không tương thích với loại dữ liệu của hành động đã chọn.', 'error')
               return
             }

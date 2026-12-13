@@ -410,6 +410,7 @@ export type DataTypeCategoryCode =
   | 'zalo_person'
   | 'zalo_group'
   | 'tiktok_person'
+  | 'tiktok_search_keyword'
   | 'tiktok_video_url'
 
 export interface DataTypeCategoryItem {
@@ -1111,7 +1112,8 @@ export const DATA_GROUP_PORTABLE_ACTION_IDS = [
   'facebook_page_post',
   'zalo_message_phone',
   'zalo_join_group_link',
-  'email_send'
+  'email_send',
+  'tiktok_comment_seeding'
 ] as const
 
 export const DATA_GROUP_ACCOUNT_BOUND_ACTION_IDS = [
@@ -3416,7 +3418,7 @@ export interface CampaignAssistantChatResponse {
   usage?: unknown
 }
 
-export type CampaignImportPlatform = 'facebook' | 'zalo' | 'email' | 'sms'
+export type CampaignImportPlatform = 'facebook' | 'zalo' | 'email' | 'sms' | 'tiktok'
 
 export interface CampaignImportDataRow {
   name?: string

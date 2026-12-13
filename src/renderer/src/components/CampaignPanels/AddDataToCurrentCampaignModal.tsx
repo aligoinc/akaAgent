@@ -42,7 +42,8 @@ import DataGroupPickerModal from '../DataGroups/DataGroupPickerModal'
 import CampaignDataUploadModal, { type CampaignImportDuplicateCheck, type ImportDuplicateSummary } from './CampaignDataUploadModal'
 import { TiktokTargetInput } from './TiktokSeedingFormSections'
 import {
-  TIKTOK_COMMENT_SEEDING_ACTION_ID, formatTiktokTargetRows, normalizeTiktokSeedingSettings, parseTiktokTargetRows
+  TIKTOK_COMMENT_SEEDING_ACTION_ID, formatTiktokTargetRows, normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokActionTakesDataGroups,
+  tiktokGroupDataTypeCode
 } from '../../../../shared/tiktok'
 import { CampaignAddDataDuplicateDialog, type AddDataDuplicateOutcome, type AddDataDuplicateScope } from './CampaignAddDataDuplicateDialog'
 import './CampaignAddData.css'
@@ -350,6 +351,8 @@ export default function AddDataToCurrentCampaignModal({
   const scanSources = useMemo(() => getAddDataScanSources(campaign), [campaign])
   const canSnapshotDataGroup = campaign.dataTargetSourceMode !== 'data_group'
     && actionSupportsDataGroup(campaign.actionId)
+    // TikTok: DB chưa có V768 thì chưa thêm bằng nhóm được.
+    && (campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID || (!!campaignAction && tiktokActionTakesDataGroups(campaignAction)))
 
   // Lọc trùng với chiến dịch khác (V491/V493): "tài khoản đang chọn" = tài khoản của chiến dịch; không so với chính chiến dịch này.
   const duplicateCheck = useMemo<CampaignImportDuplicateCheck | undefined>(() => account?.id && supportsInputDuplicateCheck(campaign.actionId)
@@ -378,6 +381,10 @@ export default function AddDataToCurrentCampaignModal({
   // đưa xuống bảng để bước xem trước không đọc DB theo từng phím.
   const tiktokSource = actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
     ? normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).source
+    : null
+  // Nhóm data chọn được theo nguồn của chiến dịch: nhóm tài khoản hoặc nhóm từ khoá.
+  const tiktokGroupTypeId = tiktokSource
+    ? campaignAction?.dataTypes?.find(item => item.dataTypeCode === tiktokGroupDataTypeCode(tiktokSource))?.dataTypeCategoryItemId ?? null
     : null
   const [tiktokText, setTiktokText] = useState('')
   const tiktokRows = (text: string): Partial<CampaignInputData>[] => tiktokSource
@@ -501,6 +508,7 @@ export default function AddDataToCurrentCampaignModal({
     setCheckedPhones(new Set())
     setOtherCheck(null)
     setSelectedDataGroup(group)
+    setTiktokText('')
     setShowDataGroupPicker(false)
   }
 
@@ -822,8 +830,8 @@ export default function AddDataToCurrentCampaignModal({
             {account?.name && <span className="add-current-data-campaign-name" title={account.name}>Tài khoản: <strong>{account.name}</strong></span>}
           </div>
 
-          {!tiktokSource && <div className="add-current-data-source-row">
-            {canImportData && (
+          {(!tiktokSource || canSnapshotDataGroup) && <div className="add-current-data-source-row">
+            {canImportData && !tiktokSource && (
               <button
                 className="btn btn-secondary"
                 type="button"
@@ -868,7 +876,7 @@ export default function AddDataToCurrentCampaignModal({
             ))}
           </div>}
 
-          {tiktokSource && <TiktokTargetInput source={tiktokSource} value={tiktokText} onChange={setTiktokText} />}
+          {tiktokSource && !selectedDataGroup && <TiktokTargetInput source={tiktokSource} value={tiktokText} onChange={setTiktokText} />}
 
           <div className="add-current-data-list">
             <div className="add-current-data-preview-header">
@@ -1061,6 +1069,7 @@ export default function AddDataToCurrentCampaignModal({
         <div onMouseDown={event => event.stopPropagation()}>
           <DataGroupPickerModal
             actionId={campaign.actionId}
+            compatibleDataTypeCategoryItemId={tiktokGroupTypeId}
             onClose={() => setShowDataGroupPicker(false)}
             onSelect={selectDataGroup}
           />

@@ -31,8 +31,8 @@ async function main() {
   try {
     page = await app.firstWindow(); page.setDefaultTimeout(15000)
     await page.waitForFunction(() => window.tiktokSmoke)
-    const open = (actionId, mode, extra, details, accountIds) =>
-      page.evaluate(args => window.tiktokSmoke.open(...args), [actionId, mode || 'new', extra || {}, details || [], accountIds || [31]])
+    const open = (actionId, mode, extra, details, accountIds, groupId) =>
+      page.evaluate(args => window.tiktokSmoke.open(...args), [actionId, mode || 'new', extra || {}, details || [], accountIds || [31], groupId || 0])
     const body = () => page.evaluate(() => document.body.innerText)
     const shot = async name => { if (shots) await page.screenshot({ path: join(shots, name + '.png'), fullPage: true }) }
     if (process.env.TIKTOK_FORM_EXPLORE) {
@@ -289,6 +289,115 @@ async function main() {
     assert.equal(await page.getByText(/media/i).count(), 0)
     assert.deepEqual(await errors(), [])
     pass('nội dung nâng cao: bật được cho TikTok, không nhắc media')
+
+    // 12. Chạy bằng Nhóm data (V768): chỉ hiện nhóm đúng nguồn (và nhóm mọi loại), lưu chiến dịch gắn nhóm; đổi nguồn thì bỏ nhóm sai loại.
+    const picker = () => page.locator('[role="dialog"]').filter({ has: page.getByRole('button', { name: 'Chọn nhóm data', exact: true }) }).last()
+    const groupNames = async () => {
+      const text = await picker().innerText()
+      return ['Khách TikTok', 'Từ khoá quán ăn', 'Gom chung', 'SĐT khách', 'Video hay'].filter(name => text.includes(name))
+    }
+    const pick = async name => {
+      await picker().getByText(name, { exact: true }).first().click()
+      await picker().getByRole('button', { name: 'Chọn nhóm data', exact: true }).click()
+      await picker().waitFor({ state: 'detached' })
+    }
+    await open('tiktok_comment_seeding')
+    await page.getByPlaceholder('Nhập tên chiến dịch...').fill('Chạy bằng nhóm')
+    await page.getByText('Chọn nhóm data để chạy', { exact: true }).click()
+    await page.getByRole('button', { name: /Chọn nhóm$/ }).click()
+    await picker().getByText('Khách TikTok').first().waitFor()
+    assert.deepEqual(await groupNames(), ['Khách TikTok', 'Gom chung'])
+    await shot('group-picker')
+    await pick('Khách TikTok')
+    await page.getByText(/3 data hợp lệ cho chiến dịch · TikTok · Tài khoản/).waitFor()
+    await shot('group-source')
+    await page.getByText('Tìm theo từ khoá', { exact: true }).click()
+    await page.waitForFunction(() => window.tiktokSmoke.state.alerts.length > 0)
+    assert.deepEqual(await alerts(), [{ message: 'Nhóm “Khách TikTok” không hỗ trợ loại dữ liệu của hành động mới và đã được bỏ chọn.', type: 'info' }])
+    await page.evaluate(() => { window.tiktokSmoke.state.alerts = [] })
+    await page.getByRole('button', { name: /Chọn nhóm$/ }).click()
+    await picker().getByText('Từ khoá quán ăn').first().waitFor()
+    assert.deepEqual(await groupNames(), ['Từ khoá quán ăn', 'Gom chung'])
+    await pick('Từ khoá quán ăn')
+    await page.getByText(/3 data hợp lệ cho chiến dịch · TikTok · Từ khoá/).waitFor()
+    await comment().fill('Hay quá')
+    await save()
+    assert.deepEqual(await alerts(), [])
+    created = (await calls('createCampaign'))[0][0]
+    assert.equal(created.dataTargetSourceMode, 'data_group')
+    assert.equal(created.dataGroupId, 202)
+    assert.equal(created.extraSettings.tiktokSeeding.source, 'keyword_accounts')
+    assert.deepEqual(await rowsSaved(), [])
+    assert.equal((await calls('bindCampaignDataGroupSource')).length, 1)
+    assert.deepEqual(await errors(), [])
+    pass('chạy bằng Nhóm data: chỉ nhóm đúng nguồn, đổi nguồn bỏ nhóm sai loại, lưu gắn nhóm')
+
+    // 13. "Thêm bằng nhóm" ở danh sách nhập trực tiếp: nhóm chờ thêm đi cùng danh sách gõ tay; đổi sang từ khoá thì bỏ nhóm tài khoản,
+    // nhóm mọi loại giữ lại; "Xoá hết" xoá cả ô nhập lẫn nhóm.
+    await open('tiktok_comment_seeding')
+    await page.getByPlaceholder('Nhập tên chiến dịch...').fill('Thêm bằng nhóm')
+    await targets().fill('@shop.abc')
+    for (const name of ['Khách TikTok', 'Gom chung']) {
+      await page.getByRole('button', { name: 'Thêm bằng nhóm', exact: true }).click()
+      await picker().getByText(name).first().waitFor()
+      await pick(name)
+    }
+    assert.equal(await page.getByRole('button', { name: /^Bỏ nhóm/ }).count(), 2)
+    assert.equal(await page.getByRole('button', { name: 'Thêm data', exact: true }).count(), 0)
+    await shot('append-group')
+    await page.evaluate(() => { window.tiktokSmoke.state.alerts = [] })
+    await page.getByText('Tìm theo từ khoá', { exact: true }).click()
+    assert.deepEqual(await confirms(), ['Danh sách đang nhập là tài khoản, đổi sang từ khoá sẽ xoá danh sách. Đổi?'])
+    assert.equal(await targets().inputValue(), '')
+    assert.deepEqual(await page.getByRole('button', { name: /^Bỏ nhóm/ }).evaluateAll(els => els.map(el => el.getAttribute('aria-label'))), ['Bỏ nhóm Gom chung'])
+    assert.deepEqual(await alerts(), [{ message: '1 nhóm data chờ thêm không còn tương thích và đã được bỏ chọn.', type: 'info' }])
+    await targets().fill('trà sữa')
+    await page.getByRole('button', { name: 'Xoá hết', exact: true }).click()
+    assert.equal(await targets().inputValue(), '')
+    assert.equal(await page.getByRole('button', { name: /^Bỏ nhóm/ }).count(), 0)
+    await page.getByRole('button', { name: 'Thêm bằng nhóm', exact: true }).click()
+    await picker().getByText('Từ khoá quán ăn').first().waitFor()
+    await pick('Từ khoá quán ăn')
+    await targets().fill('trà sữa')
+    await comment().fill('Hay quá')
+    await page.evaluate(() => { window.tiktokSmoke.state.alerts = [] })
+    await save()
+    assert.deepEqual(await alerts(), [])
+    created = (await calls('createCampaign'))[0][0]
+    assert.equal(created.dataTargetSourceMode, 'direct')
+    assert.equal((await calls('snapshotDataGroupToCampaign'))[0][0].groupId, 202)
+    assert.deepEqual((await calls('addCampaignInputDataRows'))[0][0].rows.map(row => row.uid), ['trà sữa'])
+    assert.deepEqual(await errors(), [])
+    pass('thêm bằng nhóm: đi cùng danh sách gõ tay, đổi nguồn bỏ nhóm sai loại, Xoá hết')
+
+    // 14. Mở form từ một nhóm từ khoá rồi chọn loại chiến dịch: chọn sẵn "Tìm theo từ khoá", nhóm giữ nguyên.
+    await open(null, 'new', {}, [], [], 202)
+    await page.getByRole('button', { name: 'TikTok', exact: true }).click()
+    await page.locator('select').first().selectOption({ label: 'TikTok - Comment seeding' })
+    await page.getByText('Comment theo', { exact: true }).first().waitFor()
+    await page.waitForTimeout(400)
+    assert.equal(await page.getByRole('radio', { name: 'Tìm tài khoản, rồi comment video mới nhất của họ' }).isChecked(), true)
+    assert.ok((await body()).includes('Từ khoá quán ăn'))
+    assert.deepEqual(await alerts(), [])
+    pass('mở form từ nhóm từ khoá: chọn sẵn "Tìm theo từ khoá"')
+
+    // 15. Sửa chiến dịch đang chạy bằng nhóm: nguồn và nhóm giữ nguyên, kể cả khi DB trả loại chiến dịch chưa khai báo.
+    await open('tiktok_comment_seeding', 'edit', { tiktokSeeding: { source: 'accounts' }, commentContent: 'Hay quá', postsPerTarget: 2 }, [], [31], 201)
+    await page.waitForTimeout(600)
+    assert.equal(await page.getByRole('radio', { name: /Chọn nhóm data để chạy/ }).isChecked(), true)
+    assert.ok((await body()).includes('Khách TikTok'))
+    assert.deepEqual(await alerts(), [])
+    assert.deepEqual(await errors(), [])
+    pass('sửa chiến dịch chạy bằng nhóm: giữ nguồn và nhóm')
+
+    // 16. DB chưa có V768: form như trước, không có lựa chọn Nhóm data.
+    await page.evaluate(() => window.tiktokSmoke.setMapped(false))
+    await open('tiktok_comment_seeding')
+    await targets().waitFor()
+    assert.equal(await page.getByText('Cách thêm data vào chiến dịch', { exact: true }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Thêm bằng nhóm', exact: true }).count(), 0)
+    await page.evaluate(() => window.tiktokSmoke.setMapped(true))
+    pass('DB chưa có V768: không hiện lựa chọn Nhóm data')
 
     console.log(`\n${cases} ca đạt`)
   } catch (error) {

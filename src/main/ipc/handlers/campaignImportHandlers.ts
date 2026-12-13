@@ -107,7 +107,7 @@ function normalizeZaloGroupInviteLink(value: unknown): string {
 
 function normalizePlatform(value: unknown): CampaignImportPlatform {
   const platform = toText(value).toLowerCase()
-  if (platform === 'zalo' || platform === 'facebook' || platform === 'email' || platform === 'sms') return platform
+  if (platform === 'zalo' || platform === 'facebook' || platform === 'email' || platform === 'sms' || platform === 'tiktok') return platform
   throw new Error('Nền tảng import không hợp lệ.')
 }
 

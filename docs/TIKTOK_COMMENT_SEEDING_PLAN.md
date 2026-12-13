@@ -113,7 +113,7 @@ Comment theo
 
 ### 2.3 Cách thêm data vào chiến dịch (giữ nguyên)
 
-"Nhập trực tiếp" / "Chọn nhóm data" như Facebook (`facebook_comment_seeding` là loại "portable", [types.ts:1093](../src/shared/types.ts:1093); thêm `tiktok_comment_seeding` vào cùng danh sách). Nhóm data chọn được theo nguồn: tài khoản → "TikTok · Tài khoản", từ khoá → "TikTok · Từ khoá" (hai loại Nhóm data mới, mục 4.1).
+"Nhập trực tiếp" / "Chọn nhóm data" như Facebook (`facebook_comment_seeding` là loại "portable", [types.ts:1093](../src/shared/types.ts:1093); thêm `tiktok_comment_seeding` vào cùng danh sách). Nhóm data chọn được theo nguồn: tài khoản → "TikTok · Tài khoản", từ khoá → "TikTok · Từ khoá" (hai loại Nhóm data mới, mục 4.1). Đã code 12/12, mục 5.2e.
 
 ### 2.4 Danh sách tài khoản TikTok / Danh sách từ khoá (giữ nguyên)
 
@@ -332,6 +332,8 @@ Phần đợt 0 còn lại:
 
 ### 4.1 DB (một nhánh migration chia phần như V618; số lấy ngay trước khi apply)
 
+V758 (p1–p3, đã apply 11/12, mục 5.2c) và V768 (Nhóm data làm nguồn, chưa apply, mục 5.2e).
+
 - **p1** (DDL ngắn): CHECK `auto_outcome_signal_rules.platform` thêm `tiktok`; bảng sổ `private.auto_tiktok_commented_videos` (chiến dịch + tài khoản + mã video, thời điểm; khoá duy nhất theo chiến dịch + tài khoản + mã video; giữ mãi) và `private.auto_tiktok_seen_accounts` (B1: chiến dịch + tài khoản TikTok của khách + tài khoản TikTok được tìm ra + thời điểm; dọn sau 90 ngày) (anh chốt 11/12, mục 1.3); 3 dòng `category_item` loại 5: `tiktok_person` "TikTok · Tài khoản", `tiktok_video_url` "TikTok · Link video", `tiktok_search_keyword` "TikTok · Từ khoá".
 - **p2** (thân hàm, sinh từ thân production bằng script, kiểm md5 trước / sau, bản gỡ, chạy thử trong giao dịch huỷ, apply ngoài giờ làm việc): nhánh `tiktok` trong `aka_agent_engine_claim_target_v1` (chỉ Desktop, tổ chức bật, trả lượt còn lại), `report_v1` (dòng "Tìm data" không mã thao tác), `action_limit` (mặc định / trần từ setting), `finish_campaign_v2`, `close_run_v1`, snapshot tài khoản Desktop, `aka_agent_campaign_drafts`, nạp Nhóm data (`aka_agent_ingest_data_group_v186_internal` hiện chỉ nhận `facebook` / `zalo` / `email` / `sms` và `web`; nền tảng khác bị bỏ im lặng); RPC Desktop đọc / ghi sổ video đã comment.
 - **p3** (dữ liệu): setting `tiktok.max_comments` (trần "Số video cần comment trên mỗi tài khoản / từ khoá", như `facebook.max_comments`); setting `tiktok.comment_max_chars` (độ dài comment tối đa, mục 2.6); setting bật cho khách `tiktok.campaigns` (mục 4.5); dòng loại nội dung `tiktok_comment` "Comment TikTok" trong `aka_crm_status` (`type = 'content_type'`, bảng dùng chung với CRM, nơi Desktop đọc danh sách kênh mẫu nội dung, [contentTemplateRepository.ts:377](../src/main/data/repositories/contentTemplateRepository.ts:377)); mã thao tác `tiktok_comment`, `tiktok_like` (`delivery`); loại chiến dịch (`allow_multiple_accounts = true`, `allow_secondary_account = false`, `limit_check_action_codes = [tiktok_comment]` như `facebook_comment_seeding`) `is_active = false` (Desktop bản cũ coi nền tảng lạ là Facebook, [campaignActionRepository.ts:85](../src/main/data/repositories/campaignActionRepository.ts:85)); `auto_campaign_action_data_types`; block + element + workflow + bước gửi mức 3; mã lỗi TT01–TT10 + chính sách; `ai_using` / `ai_prompt` cho lọc caption (Haiku 5.5, dự phòng gpt-6-luna, như V640 / V646) và viết lại comment mỗi lượt (cùng mô hình với bản viết lại comment của Facebook, **không dùng Claude**: Haiku 5.5 từng từ chối viết lại nội dung quảng cáo và trả câu từ chối).
@@ -459,7 +461,19 @@ App dev từ nhánh, tổ chức 1, tài khoản thử 14842; chiến dịch 750
 
 **Giả lập phần app không thử hết** (`node scripts/tiktok/runner-fuzz.cjs --seed N --cases 20000`): bộ chạy thật trên một TikTok giả biết sự thật của từng video, cài đặt ngẫu nhiên, 1–3 lượt mỗi data trên cùng sổ video, có captcha, đăng xuất, mất mạng, mất lượt, dừng giữa chừng, TikTok từ chối / không trả lời. Hạt giống 1–11, 220.000 chiến dịch, ~413.000 comment: không comment trùng, không comment video ngoài điều kiện, không vượt số lượng / lượt còn lại, không bỏ sót ở ca sạch. `--mutants` làm hỏng mã theo 9 kiểu, bắt đủ 9.
 
-**Chưa có:** lấy danh sách tài khoản từ Nhóm data (mục 2.3) chưa code, cần một migration. **Chưa thử:** "Sau khi chạy: đưa khách vào nhóm" và lặp lại sau khi chạy xong (cần API Web của nhánh), TT03 / TT06 trên TikTok thật, nhiều tài khoản cùng lúc.
+Lấy danh sách từ Nhóm data (mục 2.3): mục 5.2e. **Chưa thử:** "Sau khi chạy: đưa khách vào nhóm" và lặp lại sau khi chạy xong (cần API Web của nhánh), TT03 / TT06 trên TikTok thật, nhiều tài khoản cùng lúc.
+
+### 5.2e Lấy danh sách từ Nhóm data (12/12/2026, anh: "Làm tiếp")
+
+Đã code trên cùng nhánh, chưa commit; **V768 chưa apply** nên chưa thử trong app với DB thật.
+
+- [V768](../migrations/migration_v768_tiktok_data_group_source.sql) (+ [bản gỡ](../migrations/rollback_v768_tiktok_data_group_source.sql); sinh bằng `node scripts/build-v768-sql.cjs` từ thân production đọc 12/12, `--check` để so): loại Nhóm data mới `tiktok_search_keyword` "TikTok · Từ khoá", hai dòng khai báo của `tiktok_comment_seeding` (tài khoản, từ khoá), nhánh TikTok trong sáu hàm gắn nhóm / kiểm trước khi đổi nhóm / xem trước / khoá chống trùng / đẩy thành viên vào chiến dịch / chép nhóm vào danh sách. Chiến dịch chỉ nhận đúng thứ nguồn của nó cần (`tiktokSeeding.source`): tài khoản thành `@username`, từ khoá bỏ trùng không phân biệt HOA / thường; nhóm "mọi loại" thì lọc ra đúng loại. Thay thân hàm nên PostgREST nạp lại schema: apply ngoài giờ làm việc.
+- Form: ô "Cách thêm data vào chiến dịch" (Thêm trực tiếp / Chọn nhóm data để chạy) và nút "Thêm bằng nhóm" như Facebook; cửa sổ chọn nhóm chỉ hiện nhóm đúng nguồn và nhóm mọi loại; đổi nguồn thì bỏ nhóm sai loại (câu báo có sẵn); mở form từ một nhóm từ khoá thì chọn sẵn "Tìm theo từ khoá". Form "Thêm data" của chiến dịch đã có cũng có "Thêm bằng nhóm".
+- "Thêm từ file data" của Nhóm data nhận hai loại TikTok: dán danh sách, Excel / CSV; tài khoản chuẩn hoá `@username`, lý do loại dùng câu anh đã duyệt ở mục 5.3. Nhóm mọi loại chỉ hiện hai lựa chọn này với tổ chức được bật TikTok.
+- DB chưa có V768 thì form như trước (chỉ nhập trực tiếp), nên thứ tự apply / phát hành nào cũng chạy được.
+- Bộ chạy không đổi: đọc `uid` / `name` của data như khi nhập tay.
+- Chưa có: đồng bộ Google Sheet vào nhóm TikTok, form Agent. Xem trước số data của nhóm "mọi loại" tính cả tài khoản lẫn từ khoá (hàm xem trước không biết nguồn), nên có thể lớn hơn số chiến dịch nhận.
+- Kiểm: `LC_ALL=C CHAT_REPO=… node scripts/tiktok/v768-smoke.cjs` (17, PG17 với thân hàm production), `node scripts/tiktok/run-form-ui-smoke.cjs` (17 ca, 5 ca mới), `node scripts/tiktok/run-data-group-ui-smoke.cjs` (7), `node scripts/tiktok/shared-smoke.cjs` (57).
 
 ### 5.3 Câu cho khách anh duyệt (11/12/2026, anh: "Duyệt câu ngay", chốt qua hộp chọn)
 
