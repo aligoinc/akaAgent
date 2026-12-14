@@ -5434,13 +5434,14 @@ async function insertCampaignInputDataPayload(
   returnRows: boolean,
   beforeChunk?: () => void,
   rollbackOnFailure = false,
-  onProgress?: CampaignInputDataWriteProgressCallback
+  onProgress?: CampaignInputDataWriteProgressCallback,
+  chunkSize = CAMPAIGN_INPUT_DATA_INSERT_CHUNK_SIZE
 ): Promise<CampaignInputDataBatchInsertResult> {
   let insertedCount = 0
   const rows: CampaignInputData[] = []
   const insertedIds: number[] = []
   try {
-    for (const payloadChunk of chunkArray(payload, CAMPAIGN_INPUT_DATA_INSERT_CHUNK_SIZE)) {
+    for (const payloadChunk of chunkArray(payload, chunkSize)) {
       beforeChunk?.()
       if (returnRows) {
         const { data, error } = await insertWithContentRotationFallback(payloadChunk, chunk => client()
@@ -5583,7 +5584,8 @@ async function createCampaignInputDataBatchInternal(
       rollbackOnFailure,
       onProgress
         ? (processedCount) => onProgress(processedBeforeCampaign + processedCount, actions.length)
-        : undefined
+        : undefined,
+      campaign.actionId === 'zalo_message_phone' ? 1000 : CAMPAIGN_INPUT_DATA_INSERT_CHUNK_SIZE
     )
     insertedCount += result.insertedCount
     insertedRows.push(...result.rows)
@@ -6016,7 +6018,7 @@ export async function addCampaignInputDataRows(
   }))
 
   let insertedCount = 0
-  for (const chunk of chunkArray(payload, CAMPAIGN_INPUT_DATA_INSERT_CHUNK_SIZE)) {
+  for (const chunk of chunkArray(payload, campaign.actionId === 'zalo_message_phone' ? 1000 : CAMPAIGN_INPUT_DATA_INSERT_CHUNK_SIZE)) {
     const { error: insertError } = await client()
       .from('auto_campaign_input_data')
       .insert(chunk)

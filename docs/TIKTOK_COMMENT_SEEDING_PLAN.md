@@ -474,7 +474,12 @@ Lấy danh sách từ Nhóm data (mục 2.3): mục 5.2e. **Chưa thử:** TT03 
 | Lặp lại sau khi chạy xong (5 phút, 2 lượt) | 76429 | Lượt 2 chạy đúng 5 phút sau lượt 1, comment video khác (không trùng lượt 1), dừng "đã chạy đủ 2 lượt" |
 
 - **Lỗi tìm ra và đã sửa** (nhánh `claude/tiktok-live-test-fixes`): bật "Thả tim video khi comment" sau khi đã mở khung "Sau khi chạy" thì không hiện kết quả "Thả tim TikTok", vì `useMemo` các hành động đang bật thiếu `flags.enablePostLike` ([useCampaignResultGroups.ts](../src/renderer/src/components/CampaignResultGroups/useCampaignResultGroups.ts)). Web / iOS cùng thiếu nhưng không tạo chiến dịch TikTok. Ca kiểm mới trong `run-campaign-result-groups-ui-smoke.cjs` (hỏng trên mã cũ).
-- **Chưa sửa, chờ anh quyết:** một lần TT07 "Không thấy ô bình luận dưới video" ở bài ảnh của `@yummycake.works`: ảnh lỗi cho thấy khung bình luận của TikTok báo "Đã xảy ra lỗi. Vui lòng thử lại sau"; 7 phút sau chính bài đó comment được. TT07 hôm nay đóng data, nên lỗi tạm thời của TikTok làm mất người đó.
+- **Đã sửa ở V781, đã apply akachat 12:28 VN 14/12/2026 (anh chốt "làm cách 2 đi", rồi "Apply ngay"; sổ `20261214052733`, không apply lại):** một lần TT07 "Không thấy ô bình luận dưới video" ở bài ảnh của `@yummycake.works`: ảnh lỗi cho thấy khung bình luận của TikTok báo "Đã xảy ra lỗi. Vui lòng thử lại sau"; 7 phút sau chính bài đó comment được. TT07 hôm nay đóng data, nên lỗi tạm thời của TikTok làm mất người đó.
+  - Script mở khung comment nhận ra khung báo lỗi: element mới `tiktok_comment_panel_error` (`//*[contains(@class,'DivErrorContainer')]`) và chữ "Đã xảy ra lỗi" / "Something went wrong" / "Có lỗi xảy ra".
+  - Gặp khung báo lỗi thì block `[engine] tiktok_comment_type` mở lại video bằng link `/video/<mã>` (bài ảnh cũng vậy), chờ 1,5 giây rồi làm lại một lần. Vẫn lỗi thì báo như cũ (TT07). Chưa gõ gì trước lúc mở lại nên không gửi trùng.
+  - Không đổi mã lỗi, chính sách, câu cho khách. Kết quả bước có `panelError` / `panelRetry` (`recovered`, `failed`, `no_url`, `other`) để đo.
+  - [V781](../migrations/migration_v781_tiktok_comment_panel_retry.sql) chỉ dữ liệu: code khối 2974 (md5 `06af9159…` → `6b5a3b15…`) và một dòng `auto_elements`. Sinh bằng `node scripts/build-v781-sql.cjs` (`--check`). Code block V758 đóng băng ở `scripts/tiktok/blocks/v758/` (bộ sinh V758 đọc ở đó); sửa block sau này ở `scripts/tiktok/blocks/` rồi viết migration mới.
+  - Kiểm: `CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/tiktok/v781-smoke.cjs` (10: khối thật V758 và V781 trên trang giả làm theo DOM lỗi thật, cùng apply / gỡ / apply lại trên PG17).
 
 ### 5.2e Lấy danh sách từ Nhóm data (12/12/2026, anh: "Làm tiếp")
 

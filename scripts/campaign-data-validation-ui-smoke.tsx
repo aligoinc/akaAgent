@@ -1,4 +1,5 @@
 // Real campaign form with isolated IPC; the runner blocks every HTTP request.
+import { oldPhoneCustomers } from './old-phone-customers/fixture'
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import CampaignFormModal from '../src/renderer/src/components/CampaignPanels/CampaignFormModal'
@@ -12,8 +13,9 @@ const state: any = { calls: [], alerts: [], confirms: [], errors: [], insertedCo
 const accounts = [11, 12, 13, 41, 42, 43].map(id => ({ id, name: `Fixture ${id}`, flatformType: id < 40 ? 'zalo' : 'facebook', isActive: true, isDelete: false,
   isZaloServer: true, isZaloShowWeb: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 9 }))
 const handlers: Record<string, any> = {
+  oldPhoneCustomers,
   platform: 'darwin', fileExists: () => true,
-  getCampaignInputDataLimit: () => 10000,
+  getCampaignInputDataLimit: () => state.oldPhone ? 30000 : 10000,
   getAkaBizIntegrations: () => ({}), getStaffIntegrations: () => ({}),
   getSystemSetting: () => null, getSystemSettingValue: () => null,
   listDataGroups: () => ({ groups: [], total: 0 }), listAccounts: () => accounts,
@@ -53,7 +55,7 @@ function App() {
   const [generation, setGeneration] = useState(0)
   const [closed, setClosed] = useState(false)
   ;(window as any).dataValidationSmoke = { state, open: (value: any) => {
-    Object.assign(state, { calls: [], alerts: [], confirms: [], errors: [], insertedCount: value.insertedCount ?? null,
+    Object.assign(state, { oldPhone: value.oldPhone, calls: [], alerts: [], confirms: [], errors: [], insertedCount: value.insertedCount ?? null,
       acceptConfirm: value.acceptConfirm ?? true })
     setScenario(value); setClosed(false); setGeneration(value => value + 1)
   } }
