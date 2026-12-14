@@ -33,6 +33,85 @@ async function main() {
     const waitForAlert = text => page.waitForFunction(value => window.dataValidationSmoke.state.alerts.some(alert => alert.message.includes(value)), text)
     const assertNoActivation = state => assert.equal(state.calls.filter(call => call.method === 'updateCampaign' && call.args[1]?.status === 'chờ xử lý').length, 0)
 
+    // CAMPAIGN_HISTORY_SMOKE=1: nút "Từ chiến dịch cũ" / "Chọn khách hàng cũ Zalo" trong form thật mở form "Lấy data từ chiến dịch cũ".
+    if (process.env.CAMPAIGN_HISTORY_SMOKE) {
+      const history = page.getByRole('dialog', { name: 'Lấy data từ chiến dịch cũ' })
+      const historyReads = async () => (await snapshot()).calls.filter(c => c.method === 'campaignHistoryRead').map(c => c.args[0])
+      const pickAll = async label => {
+        await history.getByRole('button', { name: label }).click()
+        await page.waitForFunction(() => /Đã chọn 2$/.test(document.querySelector('[data-testid="chd-selected"]')?.textContent || ''))
+        await history.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
+        await page.getByTestId('chd-confirm').waitFor()
+        await page.getByRole('button', { name: 'Thêm vào chiến dịch', exact: true }).click()
+        await history.waitFor({ state: 'detached' })
+        await waitForAlert('Đã thêm 2 data.')
+      }
+      const writtenRows = async count => {
+        await page.waitForFunction(n => window.dataValidationSmoke.state.calls.filter(c => c.method === 'createCampaignInputDataBatch').length === n, count)
+        const state = await snapshot()
+        const accountOf = new Map(state.created.map(c => [c.id, c.accountId]))
+        return state.calls.filter(c => c.method === 'createCampaignInputDataBatch').flatMap(c => c.args[0].map(row => ({ ...row, accountId: accountOf.get(row.campaignId) })))
+      }
+
+      // 1. SĐT, một tài khoản: Nguồn khác ▾ → Từ chiến dịch cũ; data cùng tài khoản giữ UID, tài khoản khác bỏ UID.
+      await open({ formData: { actionId: 'zalo_message_phone', accountIds: [11], splitDataAcrossAccounts: false, recentDeliveryCooldownEnabled: false }, rows: [] })
+      await form.getByRole('button', { name: 'Nguồn khác' }).click()
+      await form.getByRole('button', { name: 'Từ chiến dịch cũ', exact: true }).click()
+      await history.getByText('Khách cũ 1', { exact: true }).waitFor()
+      assert.deepEqual((await historyReads()).find(r => r.mode === 'page').accountIds, [], 'SĐT: mọi tài khoản')
+      await pickAll('Chọn cả 2 data theo bộ lọc')
+      assert.equal(await page.locator('.data-scan-overlay').count(), 0)
+      await save.click()
+      const single = await writtenRows(1)
+      assert.equal(single.find(r => r.phone === '0911000001').uid, 'U11-1', 'cùng tài khoản giữ UID')
+      assert.equal(single.find(r => r.phone === '0911000002').uid || '', '', 'tài khoản khác bỏ UID')
+      console.log('PASS SĐT một tài khoản: Nguồn khác → Từ chiến dịch cũ, UID cùng tài khoản giữ, khác tài khoản bỏ')
+
+      // 2. SĐT, chia cho hai tài khoản: UID chỉ gắn khi dòng về đúng tài khoản gốc.
+      await open({ formData: { actionId: 'zalo_message_phone', accountIds: [11, 12], splitDataAcrossAccounts: true, recentDeliveryCooldownEnabled: false }, rows: [] })
+      await form.getByRole('button', { name: 'Nguồn khác' }).click()
+      await form.getByRole('button', { name: 'Từ chiến dịch cũ', exact: true }).click()
+      await history.getByText('Khách cũ 1', { exact: true }).waitFor()
+      await pickAll('Chọn cả 2 data theo bộ lọc')
+      await save.click()
+      const split = await writtenRows(2)
+      assert.equal(split.length, 2)
+      for (const row of split) {
+        const expected = row.phone === '0911000001' && row.accountId === 11 ? 'U11-1' : ''
+        assert.equal(row.uid || '', expected, `UID của ${row.phone} ở tài khoản ${row.accountId}`)
+      }
+      assert.ok(split.some(row => row.uid === 'U11-1'), 'dòng của tài khoản 11 về tài khoản 11 giữ UID')
+      console.log('PASS SĐT chia hai tài khoản: UID chỉ khi về đúng tài khoản gốc')
+
+      // 3. Nhắn tin bạn bè: cần đúng một tài khoản.
+      await open({ formData: { actionId: 'zalo_message_friend', accountIds: [11, 12], zaloFriendTargetMode: 'selected' }, rows: [] })
+      await form.getByRole('button', { name: 'Từ chiến dịch cũ', exact: true }).click()
+      await waitForAlert('Chọn một tài khoản cho chiến dịch trước.')
+      assert.equal(await history.count(), 0)
+      assert.equal((await historyReads()).length, 0)
+      await open({ formData: { actionId: 'zalo_message_friend', accountIds: [11], zaloFriendTargetMode: 'selected' }, rows: [] })
+      await form.getByRole('button', { name: 'Từ chiến dịch cũ', exact: true }).click()
+      await history.getByText('Khách cũ 1', { exact: true }).waitFor()
+      const friendRead = (await historyReads()).find(r => r.mode === 'page')
+      assert.deepEqual(friendRead.accountIds, [11])
+      assert.deepEqual(friendRead.kinds, ['zalo_message_friend'])
+      assert.equal(await history.getByTestId('chd-accounts').locator('button').isDisabled(), true)
+      await history.locator('.chd-footer').getByRole('button', { name: 'Đóng', exact: true }).click()
+      await history.waitFor({ state: 'detached' })
+      console.log('PASS bạn bè: hai tài khoản báo chọn tài khoản, một tài khoản mở form khoá tài khoản + loại')
+
+      // 4. Khách hàng cũ: "Chọn khách hàng cũ Zalo" mở form mới (theo khách), không mở cửa sổ Quét data.
+      await open({ formData: { actionId: 'zalo_message_remarketing_customer', accountIds: [11] }, rows: [] })
+      await form.getByRole('button', { name: 'Chọn khách hàng cũ Zalo' }).click()
+      await history.getByText('Khách cũ 1', { exact: true }).waitFor()
+      assert.equal(await page.locator('.data-scan-overlay').count(), 0)
+      assert.equal((await historyReads()).find(r => r.mode === 'page').groupBy, 'customer')
+      await history.getByRole('button', { name: 'Chọn cả 2 khách theo bộ lọc' }).waitFor()
+      await history.locator('.chd-footer').getByRole('button', { name: 'Đóng', exact: true }).click()
+      console.log('PASS khách hàng cũ: mở form Lấy data từ chiến dịch cũ, không mở Quét data')
+      assert.deepEqual((await snapshot()).errors, [])
+      return
+    }
     if (process.env.OLD_PHONE_SMOKE) {
       const capture = async name => {
         if (!process.env.AKA_SMOKE_SKIP_SCREENSHOT) {

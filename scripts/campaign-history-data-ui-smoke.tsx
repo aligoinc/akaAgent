@@ -67,7 +67,9 @@ function mount(target: CampaignHistoryTarget, options: Options = {}) {
       const results = Object.fromEntries(CAMPAIGN_HISTORY_RESULTS.map(r => [r, ROWS.filter(x => x.result === r).length])) as Record<typeof CAMPAIGN_HISTORY_RESULTS[number], number>
       return { ok: true, data: { mode: 'summary', results, codes: [{ code: 'UNK01', title: 'Không rõ đã gửi', count: 1 }], total: ROWS.length, campaigns: 2 } }
     }
-    if (request.mode === 'ids') return { ok: true, data: { mode: 'ids', rows, truncated: false } }
+    // Theo khách: DB trả tổng số khách khớp bộ lọc (page lẫn ids).
+    const total = customer ? { total: 37 } : {}
+    if (request.mode === 'ids') return { ok: true, data: { mode: 'ids', rows, truncated: false, ...total } }
     if (options.slowEmptySearch && !request.search) {
       await new Promise(resolve => setTimeout(resolve, options.slowEmptySearch))
       return { ok: true, data: { mode: 'page', rows: [row(77, { name: 'Dòng cũ' })], cursor: null } }
@@ -75,8 +77,8 @@ function mount(target: CampaignHistoryTarget, options: Options = {}) {
     if (request.search) return { ok: true, data: { mode: 'page', rows: rows.filter(r => r.name.includes(request.search) || r.phone.includes(request.search)), cursor: null } }
     // Trang 1: 3 dòng + con trỏ, trang 2: phần còn lại.
     return request.cursor
-      ? { ok: true, data: { mode: 'page', rows: rows.slice(3), cursor: null } }
-      : { ok: true, data: { mode: 'page', rows: rows.slice(0, 3), cursor: 'c1' } }
+      ? { ok: true, data: { mode: 'page', rows: rows.slice(3), cursor: null, ...total } }
+      : { ok: true, data: { mode: 'page', rows: rows.slice(0, 3), cursor: 'c1', ...total } }
   }
   root.render(
     <CampaignHistoryDataModal

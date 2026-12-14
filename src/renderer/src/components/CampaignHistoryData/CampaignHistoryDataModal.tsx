@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, ChevronDown, Lock, Search, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Download, Lock, Search, X } from 'lucide-react'
+import { writeFile } from 'xlsx'
 import {
   CAMPAIGN_HISTORY_ENGAGEMENTS,
   CAMPAIGN_HISTORY_KINDS,
@@ -28,6 +29,7 @@ import {
   type CampaignHistoryTarget,
 } from '../../../../shared/campaignHistoryData'
 import { CAMPAIGN_HISTORY_CANCELLED, type CampaignHistoryIpcResult } from '../../../../shared/campaignHistoryDataDesktop'
+import { createImportMatrixWorkbook } from '../../../../shared/campaignImportWorkbook'
 import './CampaignHistoryDataModal.css'
 
 export interface CampaignHistoryPickedRow {
@@ -77,6 +79,10 @@ const daysSince = (value: string | null) => {
 }
 const spanDays = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000
 const shiftDate = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+const exportTimestamp = (date = new Date()) => {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+}
 const toggle = <T,>(list: T[], value: T): T[] => (list.includes(value) ? list.filter(item => item !== value) : [...list, value])
 
 function MultiPick<T extends string | number>(props: {
@@ -145,28 +151,32 @@ function HistoryPicker({
   const [cursor, setCursor] = useState<string | null>(null)
   const [pageLoading, setPageLoading] = useState(false)
   const [selectAllLoading, setSelectAllLoading] = useState(false)
+  const [exportLoading, setExportLoading] = useState(false)
+  const [exportTruncated, setExportTruncated] = useState(false)
+  // Theo khách: DB trả tổng số khách khớp bộ lọc ngay ở trang đầu.
+  const [customerTotal, setCustomerTotal] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<Map<string, CampaignHistoryRow>>(() => new Map())
   const [truncated, setTruncated] = useState(false)
   const [step, setStep] = useState<'pick' | 'confirm'>('pick')
   const [dropUnknown, setDropUnknown] = useState(false)
-  const seq = useRef<Record<CampaignHistoryMode, number>>({ catalog: 0, summary: 0, page: 0, ids: 0 })
+  const seq = useRef<Record<string, number>>({})
   const disposed = useRef(false)
   useEffect(() => () => { disposed.current = true }, [])
 
   const byCustomer = query.groupBy === 'customer'
   const dedupePhone = config.dedupeBy === 'phone'
 
-  // Gửi một lượt; trả null khi lượt đã cũ (có lượt mới hơn cùng chế độ) hoặc bị huỷ.
-  const send = async (mode: CampaignHistoryMode, extra: Partial<CampaignHistoryRequest> = {}): Promise<CampaignHistoryResponse | null> => {
-    const id = ++seq.current[mode]
+  // Gửi một lượt; trả null khi lượt đã cũ (có lượt mới hơn cùng việc) hoặc bị huỷ.
+  const send = async (mode: CampaignHistoryMode, extra: Partial<CampaignHistoryRequest> = {}, slot: string = mode): Promise<CampaignHistoryResponse | null> => {
+    const id = (seq.current[slot] = (seq.current[slot] ?? 0) + 1)
     let result: CampaignHistoryIpcResult
     try {
       result = await read({ ...query, mode, ...extra })
     } catch {
       result = { ok: false, code: 'campaign_history_failed', message: t.error }
     }
-    if (disposed.current || id !== seq.current[mode]) return null
+    if (disposed.current || id !== seq.current[slot]) return null
     if (!result.ok) {
       if (result.code !== CAMPAIGN_HISTORY_CANCELLED) setError(result.message || t.error)
       return null
@@ -217,6 +227,8 @@ function HistoryPicker({
     setRows([])
     setCursor(null)
     setTruncated(false)
+    setExportTruncated(false)
+    setCustomerTotal(null)
     const timer = window.setTimeout(() => {
       void send('page', { limit: CAMPAIGN_HISTORY_PAGE_SIZE, cursor: null }).then(data => {
         if (!data) return
@@ -225,6 +237,7 @@ function HistoryPicker({
         setError('')
         setRows(data.rows)
         setCursor(data.cursor)
+        setCustomerTotal(typeof data.total === 'number' ? data.total : null)
       })
     }, DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
@@ -269,6 +282,50 @@ function HistoryPicker({
     setError('')
     setSelected(new Map(data.rows.filter(selectable).map(row => [row.key, row])))
     setTruncated(data.truncated)
+    if (typeof data.total === 'number') setCustomerTotal(data.total)
+  }
+
+  // Xuất Excel: mọi dòng khớp bộ lọc (chế độ ids, tối đa CAMPAIGN_HISTORY_MAX_ROWS), cột như bảng đang xem.
+  const exportExcel = async () => {
+    setExportLoading(true)
+    const data = await send('ids', {}, 'export')
+    setExportLoading(false)
+    if (!data || data.mode !== 'ids') return
+    setError('')
+    setExportTruncated(data.truncated)
+    const resultText = (row: CampaignHistoryRow) => `${t.resultLabel[row.result] ?? row.result}${row.code ? ` (${row.code})` : ''}`
+    const engagementText = (row: CampaignHistoryRow) => row.engagement.filter(item => item !== 'none').map(item => t.engagementLabel[item as CampaignHistoryEngagement]).join(', ')
+    const matrix: string[][] = byCustomer
+      ? [
+          [t.col.customer, t.col.phone, t.col.uid, t.friend, t.col.lastSent, t.col.sends, t.col.lastResult, t.col.lastCampaign, t.col.engagement],
+          ...data.rows.map(row => [
+            row.name,
+            row.phone,
+            row.uid,
+            row.isFriend === true ? t.friendYes : row.isFriend === false ? t.friendNo : '',
+            formatDateTime(row.lastAt),
+            row.sends != null ? String(row.sends) : '',
+            resultText(row),
+            (row.campaignCount ?? 1) > 1 ? `${row.campaignName} (${t.moreCampaigns((row.campaignCount ?? 1) - 1)})` : row.campaignName,
+            engagementText(row),
+          ]),
+        ]
+      : [
+          [t.col.name, t.col.phone, t.col.uid, t.col.account, t.col.campaign, t.col.kind, t.col.status, t.col.result, t.col.last, t.col.engagement],
+          ...data.rows.map(row => [
+            row.name,
+            row.phone,
+            row.uid,
+            accountName(row.accountId),
+            row.campaignName,
+            kindLabel(row.campaignKind),
+            row.dataStatus,
+            resultText(row),
+            formatDateTime(row.lastAt),
+            engagementText(row),
+          ]),
+        ]
+    writeFile(createImportMatrixWorkbook(matrix.map(line => line.map(value => String(value ?? ''))), 'Data'), `chien-dich-cu-${exportTimestamp()}.xlsx`)
   }
 
   const toggleRow = (row: CampaignHistoryRow) => {
@@ -338,7 +395,9 @@ function HistoryPicker({
   const unknownSelected = [...selected.values()].filter(row => row.result === 'unknown').length
   const kindOptions = CAMPAIGN_HISTORY_KINDS.map(kind => ({ value: kind, label: t.kindLabel[kind] }))
   const accountOptions = accounts.map(account => ({ value: account.id, label: account.deleted ? `${account.name} ${t.deletedAccount}` : account.name }))
-  const selectAllLabel = byCustomer ? (cursor ? '' : t.selectAllCustomers(rows.filter(selectable).length)) : t.selectAll(summary?.total ?? 0)
+  const selectAllLabel = byCustomer
+    ? (customerTotal != null ? t.selectAllCustomers(customerTotal) : cursor ? '' : t.selectAllCustomers(rows.filter(selectable).length))
+    : t.selectAll(summary?.total ?? 0)
 
   return (
     <div className="modal-overlay chd-overlay" style={{ zIndex }} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
@@ -570,10 +629,13 @@ function HistoryPicker({
             <>
               <span className="chd-selected" data-testid="chd-selected">{t.selected(selectedCount)}</span>
               {unknownSelected > 0 && <span className="chd-warn-inline" title={t.unknownWarning}><AlertTriangle size={13} /> {t.resultLabel.unknown}: {nf(unknownSelected)}</span>}
-              {truncated && <span className="chd-note">{t.truncated}</span>}
+              {(truncated || exportTruncated) && <span className="chd-note">{t.truncated}</span>}
               {selectedCount > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelected(new Map()); setTruncated(false) }}>{t.clear}</button>}
               {selectAllLabel && <button type="button" className="btn btn-secondary btn-sm" disabled={selectAllLoading || pageLoading} onClick={() => void selectAll()}>{selectAllLoading ? t.loading : selectAllLabel}</button>}
               <span className="chd-spacer" />
+              <button type="button" className="btn btn-secondary btn-sm" data-testid="chd-export" disabled={exportLoading || pageLoading || rows.length === 0} onClick={() => void exportExcel()}>
+                <Download size={14} /> {exportLoading ? t.loading : t.exportExcel}
+              </button>
               <button type="button" className="btn btn-secondary" onClick={onClose}>{t.cancel}</button>
               <button type="button" className="btn btn-primary" disabled={selectedCount === 0} onClick={() => { setDropUnknown(false); setStep('confirm') }}>{t.continue}</button>
             </>

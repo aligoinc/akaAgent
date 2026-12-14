@@ -7,6 +7,7 @@ const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { build } = require('esbuild')
 const { chromium } = require('playwright')
+const XLSX = require('xlsx')
 
 async function main() {
   const directory = mkdtempSync(join(tmpdir(), 'akaagent-chd-ui-'))
@@ -20,7 +21,7 @@ async function main() {
   const browser = await chromium.launch(chromiumPath ? { executablePath: chromiumPath, args: ['--no-sandbox'] } : {})
   let cases = 0
   try {
-    const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, timezoneId: 'Asia/Ho_Chi_Minh', locale: 'vi-VN' })
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true, timezoneId: 'Asia/Ho_Chi_Minh', locale: 'vi-VN' })
     await context.route(/^https?:/, route => route.abort())
     const page = await context.newPage()
     page.setDefaultTimeout(8000)
@@ -38,6 +39,16 @@ async function main() {
     const selected = page.getByTestId('chd-selected')
     const ok = name => { cases += 1; console.log(`PASS ${name}`) }
     const lastOf = async mode => (await requests()).filter(r => r.mode === mode).pop()
+    const exportSheet = async () => {
+      const before = (await requests()).filter(r => r.mode === 'ids').length
+      const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByTestId('chd-export').click()])
+      const path = join(directory, download.suggestedFilename())
+      await download.saveAs(path)
+      assert.match(download.suggestedFilename(), /^chien-dich-cu-\d{8}-\d{6}\.xlsx$/)
+      assert.equal((await requests()).filter(r => r.mode === 'ids').length, before + 1, 'xuất bằng một lượt ids')
+      const book = XLSX.readFile(path)
+      return XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, defval: '' })
+    }
 
     // 1. Nhắn tin theo SĐT: mọi tài khoản, "Có SĐT" khoá, đọc đủ bốn chế độ.
     await mount('zalo_message_phone')
@@ -70,6 +81,15 @@ async function main() {
     assert.ok(await lastOf('ids'))
     await shot('1-sdt-chon')
     ok('chọn dòng, tải thêm, chọn cả theo bộ lọc')
+
+    // 2b. Xuất Excel theo data: mọi dòng khớp bộ lọc, cột như bảng, kết quả kèm mã.
+    const dataSheet = await exportSheet()
+    assert.deepEqual(dataSheet[0], ['Tên', 'SĐT', 'UID', 'Tài khoản', 'Chiến dịch', 'Loại', 'Trạng thái data', 'Kết quả', 'Lần chạy cuối', 'Tương tác'])
+    assert.equal(dataSheet.length, 6)
+    assert.ok(dataSheet.some(line => line[7] === 'Không rõ kết quả (UNK01)'))
+    assert.ok(dataSheet.some(line => line[3] === 'Zalo B (đã xoá)'))
+    assert.equal(await selected.innerText(), 'Đã chọn 5', 'xuất không đổi lựa chọn')
+    ok('xuất Excel theo data')
 
     // 3. Xác nhận: đếm trùng, đã có, cùng / khác tài khoản, cảnh báo không rõ kết quả + bỏ.
     await dialog.getByRole('button', { name: 'Tiếp tục' }).click()
@@ -138,6 +158,14 @@ async function main() {
     assert.equal((await lastOf('page')).groupBy, 'customer')
     assert.deepEqual((await lastOf('page')).results.sort(), ['failed', 'success', 'unknown'])
     await table.getByRole('columnheader', { name: 'Khách', exact: true }).waitFor()
+    // Tổng số khách có ngay từ trang đầu (còn trang sau) nên nút chọn cả hiện luôn.
+    assert.equal((await lastOf('page')).cursor, null)
+    await dialog.getByRole('button', { name: 'Tải thêm' }).waitFor()
+    await dialog.getByRole('button', { name: 'Chọn cả 37 khách theo bộ lọc' }).waitFor()
+    const customerSheet = await exportSheet()
+    assert.deepEqual(customerSheet[0], ['Khách', 'SĐT', 'UID', 'Bạn bè', 'Gửi lần cuối', 'Số lần gửi', 'Kết quả gần nhất', 'Chiến dịch gần nhất', 'Tương tác'])
+    assert.ok(customerSheet.some(line => line[3] === 'Đang là bạn bè' && line[5] === '2'))
+    assert.ok(customerSheet.some(line => /\+1 chiến dịch khác/.test(line[7])))
     const customerFilters = page.getByTestId('chd-customer-filters')
     await customerFilters.locator('input[type="number"]').first().fill('7')
     await page.waitForFunction(() => window.chdSmoke.state.requests.some(r => r.mode === 'page' && r.minDaysSinceLast === 7))
