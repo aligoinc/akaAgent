@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { History, Lock, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, History, Lock, X } from 'lucide-react'
 import {
   OldPhonePicker,
   OLD_PHONE_LIMIT,
@@ -97,11 +97,14 @@ export function OldPhoneButton(props: Props) {
   )
 }
 
+type Pop = 'accounts' | 'dates' | 'campaigns' | null
+
 function Picker({ existing, cooldown, senders = [], split = false, onAdd, close }: Props & { close(): void }) {
   const [p] = useState(() => new OldPhonePicker(request, cooldown))
   useSyncExternalStore(p.subscribe, p.snapshot)
   const dialog = useRef<HTMLDialogElement>(null)
-  const [panel, setPanel] = useState<'scope' | 'campaigns' | 'confirm' | null>(null)
+  const [pop, setPop] = useState<Pop>(null)
+  const [confirm, setConfirm] = useState(false)
   const [dates, setDates] = useState(p.scope)
   const [ids, setIds] = useState<number[]>([])
   const [term, setTerm] = useState('')
@@ -116,23 +119,372 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
     }
   }, [p])
   useEffect(() => {
-    if (panel !== 'campaigns' || term === p.term) return
+    if (pop !== 'campaigns' || term === p.term) return
     const id = setTimeout(() => void p.find(term, p.kind), 300)
     return () => clearTimeout(id)
-  }, [p, panel, term])
+  }, [p, pop, term])
   const account = (id: number) => oldAccountName(p.accounts, id)
-  const g = p.progress,
-    total = p.page.total
-  const openScope = () => {
-    setDates(p.scope)
+  const g = p.progress
+  const total = p.page.total
+  const allChosen = !p.accounts.length || p.ids.length === p.accounts.length
+  const openAccounts = () => {
     setIds(p.ids)
-    setPanel('scope')
+    setPop('accounts')
   }
-  const preview = panel === 'confirm' ? oldPhonePreview([...p.selected.values()], existing, senders, split) : null
+  const openDates = () => {
+    setDates(p.scope)
+    setPop('dates')
+  }
+  const openCampaigns = () => {
+    setTerm('')
+    setPop('campaigns')
+    p.openCatalog()
+  }
+  const toggleAccount = (id: number) =>
+    p.setScope(p.ids.includes(id) ? p.ids.filter((i) => i !== id) : [...p.ids, id], p.scope.from, p.scope.to)
+  const preview = confirm ? oldPhonePreview([...p.selected.values()], existing, senders, split) : null
   const draft = new Set(p.draft.map((c) => c.id))
   const days = oldPhoneDays(p.scope)
   const dateLabel = p.scope.to === oldPhoneDate() ? days + ' ' + t.dateRange : oldPhoneDateRange(p.scope)
-  const cancel = () => (panel ? setPanel(null) : close())
+  const accountLabel =
+    p.reading && !p.accounts.length
+      ? p.scope.accountIds
+        ? t.accountLoading
+        : t.allAccounts
+      : (allChosen ? t.allAccounts : p.ids.map(account).join(', ')) + ' (' + p.ids.length + ')'
+  const cancel = () => (confirm ? setConfirm(false) : pop ? setPop(null) : close())
+  const percent = g?.total ? Math.min(100, Math.round((100 * g.done) / g.total)) : 0
+  const rows = p.page.rows
+  const showEmpty = !p.busy && !p.retryAfterWait && !total && !p.error && !(p.stopped && g?.capped)
+
+  const datePopover = pop === 'dates' && (
+    <div className="op-pop op-pop-dates" role="dialog" aria-label={t.dates}>
+      <div className="op-dates">
+        {(['from', 'to'] as const).map((k) => (
+          <label key={k}>
+            <span>{t[k]}</span>
+            <input
+              type="date"
+              value={dates[k]}
+              max={oldPhoneDate()}
+              onChange={(e) => setDates({ ...dates, [k]: e.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+      {!oldPhoneDays(dates) && <small role="alert">{t.invalidDates}</small>}
+      <div className="op-pop-foot">
+        <button
+          className="op-primary"
+          disabled={!oldPhoneDays(dates)}
+          onClick={() => {
+            p.setScope(p.ids, dates.from, dates.to)
+            setPop(null)
+          }}
+        >
+          {t.apply}
+        </button>
+      </div>
+    </div>
+  )
+
+  const accountPopover = pop === 'accounts' && (
+    <div className="op-pop op-pop-accounts" role="dialog" aria-label={t.accounts}>
+      <label className="op-check">
+        <input
+          type="checkbox"
+          checked={ids.length === p.accounts.length || !p.accounts.length}
+          onChange={(e) => setIds(e.target.checked ? p.accounts.map((a) => a.id) : [])}
+        />
+        {t.allAccounts}
+      </label>
+      <div className="op-wrap">
+        {p.accounts.map((a) => (
+          <button
+            key={a.id}
+            className="op-chip"
+            aria-pressed={ids.includes(a.id)}
+            onClick={() => setIds(ids.includes(a.id) ? ids.filter((i) => i !== a.id) : [...ids, a.id])}
+          >
+            {a.name}
+          </button>
+        ))}
+      </div>
+      <div className="op-pop-foot">
+        <button
+          className="op-primary"
+          disabled={!ids.length && !!p.accounts.length}
+          onClick={() => {
+            p.setScope(ids, p.scope.from, p.scope.to)
+            setPop(null)
+          }}
+        >
+          {t.apply}
+        </button>
+      </div>
+    </div>
+  )
+
+  const campaignPopover = pop === 'campaigns' && (
+    <div className="op-pop op-pop-campaigns" role="dialog" aria-label={t.campaigns}>
+      <div className="op-pop-head">
+        <label className="op-field-label">
+          <span>{t.campaignSearch}</span>
+          <input
+            autoFocus
+            type="search"
+            placeholder={t.campaignName}
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+          />
+        </label>
+        <div className="op-wrap">
+          {Object.entries(t.kinds).map(([k, label]) => (
+            <button className="op-chip" key={k} aria-pressed={p.kind === k} onClick={() => void p.find(term, k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="op-check op-shown">
+        <input
+          type="checkbox"
+          checked={!!p.catalog.rows.length && p.catalog.rows.every((c) => draft.has(c.id))}
+          onChange={(e) => p.toggleShown(e.target.checked)}
+        />
+        <b>{t.shown}</b>
+      </label>
+      <div
+        className="op-list"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) void p.find(term, p.kind, true)
+        }}
+      >
+        {p.catalog.rows.map((c) => (
+          <label key={c.id} className="op-option">
+            <input type="checkbox" checked={draft.has(c.id)} onChange={() => p.toggleCampaign(c)} />
+            <span className="op-option-text">
+              <b>{c.name}</b>
+              <small>
+                {oldCampaignKind(c.kind)} · {account(c.accountId)} · {c.status}
+              </small>
+            </span>
+            <span className="op-option-size">
+              {n(c.size)} {t.data}
+            </span>
+          </label>
+        ))}
+        {p.loadingCatalog && <div className="op-note">{t.reading(0)}</div>}
+        {p.catalogError && (
+          <div role="alert" className="op-note">
+            {p.catalogError} <button onClick={() => void p.find(term, p.kind)}>{t.retry}</button>
+          </div>
+        )}
+      </div>
+      <div className="op-pop-foot">
+        <small>
+          {t.showing(p.catalog.rows.length, p.catalog.total)}
+          {p.catalog.rows.length < p.catalog.total ? ' · ' + t.more : ''}
+        </small>
+        <button
+          className="op-primary"
+          disabled={term !== p.term || p.loadingCatalog}
+          onClick={() => {
+            p.apply()
+            setPop(null)
+          }}
+        >
+          {t.apply}
+        </button>
+      </div>
+    </div>
+  )
+
+  const campaignButton = (
+    <div className="op-anchor">
+      <button className="op-select" aria-expanded={pop === 'campaigns'} onClick={openCampaigns}>
+        <span>{p.campaigns.length ? t.chosenCampaigns(p.campaigns.length) : t.allCampaigns}</span>
+        <ChevronDown size={15} />
+      </button>
+      {campaignPopover}
+    </div>
+  )
+
+  const filters = drawer ? (
+    <section className="op-filters op-grid">
+      <div className="op-field">
+        <span className="op-field-label">{t.accounts}</span>
+        <div className="op-anchor">
+          <button className="op-select" aria-expanded={pop === 'accounts'} onClick={openAccounts}>
+            <span>{accountLabel}</span>
+            <ChevronDown size={15} />
+          </button>
+          {accountPopover}
+        </div>
+      </div>
+      <div className="op-field">
+        <span className="op-field-label">{t.campaigns}</span>
+        {campaignButton}
+      </div>
+      <div className="op-field">
+        <span className="op-field-label">{t.dates}</span>
+        <div className="op-anchor">
+          <button className="op-select" aria-expanded={pop === 'dates'} onClick={openDates}>
+            <span>{dateLabel}</span>
+            <ChevronDown size={15} />
+          </button>
+          {datePopover}
+        </div>
+      </div>
+      <div className="op-field">
+        <span className="op-field-label">{t.conditions}</span>
+        <div className="op-wrap">
+          <button className="op-chip op-locked" disabled>
+            <Lock size={13} />
+            {t.phoneOnly}
+          </button>
+          {p.cooldown > 0 && (
+            <button
+              className="op-chip"
+              disabled={p.reading}
+              aria-pressed={!!p.filter.days}
+              onClick={() => void p.show(0, { days: p.filter.days ? 0 : p.cooldown })}
+            >
+              {t.cooldown(p.cooldown)}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="op-tools">
+        <input
+          type="search"
+          placeholder={t.search}
+          disabled={p.reading}
+          value={p.filter.search}
+          onChange={(e) => void p.show(0, { search: e.target.value })}
+        />
+        {tagSelect()}
+        {senderSelect()}
+      </div>
+    </section>
+  ) : (
+    <section className="op-filters op-rows">
+      <span className="op-row-label">{t.accounts}</span>
+      <div className="op-wrap">
+        {p.accounts.map((a) => (
+          <button
+            key={a.id}
+            className="op-chip"
+            aria-pressed={p.ids.includes(a.id)}
+            disabled={p.ids.length === 1 && p.ids.includes(a.id)}
+            onClick={() => toggleAccount(a.id)}
+          >
+            {p.ids.includes(a.id) && <Check size={13} />}
+            {a.name}
+          </button>
+        ))}
+        {p.accounts.length > 0 ? (
+          <button
+            className="op-link"
+            disabled={allChosen}
+            onClick={() =>
+              p.setScope(
+                p.accounts.map((a) => a.id),
+                p.scope.from,
+                p.scope.to
+              )
+            }
+          >
+            {t.allAccounts} ({p.accounts.length})
+          </button>
+        ) : (
+          <span className="op-muted">{p.reading ? accountLabel : t.noAccounts}</span>
+        )}
+      </div>
+      <span className="op-row-label">{t.campaigns}</span>
+      <div className="op-wrap">
+        {campaignButton}
+        {p.campaigns.map((c) => (
+          <span className="op-pill" key={c.id}>
+            {c.name} · {account(c.accountId)}
+          </span>
+        ))}
+      </div>
+      <span className="op-row-label">{t.conditions}</span>
+      <div className="op-wrap">
+        <span className="op-chip op-static">{t.success}</span>
+        <div className="op-anchor">
+          <button className="op-chip" aria-expanded={pop === 'dates'} onClick={openDates}>
+            {dateLabel}
+          </button>
+          {datePopover}
+        </div>
+        {p.cooldown > 0 && (
+          <button
+            className="op-chip"
+            disabled={p.reading}
+            aria-pressed={!!p.filter.days}
+            onClick={() => void p.show(0, { days: p.filter.days ? 0 : p.cooldown })}
+          >
+            {t.cooldown(p.cooldown)}
+          </button>
+        )}
+        <button className="op-chip op-locked" disabled>
+          <Lock size={13} />
+          {t.phoneOnly}
+        </button>
+        {tagSelect()}
+        {senderSelect()}
+        <input
+          className="op-search"
+          type="search"
+          placeholder={t.search}
+          disabled={p.reading}
+          value={p.filter.search}
+          onChange={(e) => void p.show(0, { search: e.target.value })}
+        />
+      </div>
+    </section>
+  )
+
+  function tagSelect() {
+    if (!p.page.tags.length && !p.filter.tag) return null
+    return (
+      <select
+        className="op-chip-select"
+        aria-label={t.tag}
+        disabled={p.reading}
+        value={p.filter.tag}
+        onChange={(e) => void p.show(0, { tag: e.target.value })}
+      >
+        <option value="">{t.tag}</option>
+        {p.page.tags.map((tag) => (
+          <option key={tag}>{tag}</option>
+        ))}
+      </select>
+    )
+  }
+  function senderSelect() {
+    if (p.ids.length < 2) return null
+    return (
+      <select
+        className="op-chip-select"
+        aria-label={t.by}
+        disabled={p.reading}
+        value={p.filter.sender}
+        onChange={(e) => void p.show(0, { sender: Number(e.target.value) })}
+      >
+        <option value="0">{t.by}</option>
+        {p.ids.map((i) => (
+          <option key={i} value={i}>
+            {account(i)}
+          </option>
+        ))}
+      </select>
+    )
+  }
+
   return (
     <dialog
       ref={dialog}
@@ -146,7 +498,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="op-frame" inert={panel !== null}>
+      <div className="op-frame" inert={confirm}>
         <header>
           <div>
             <h2>{t.title}</h2>
@@ -154,163 +506,65 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
               {drawer ? t.subtitle : t.dest + (senders.length ? ' · ' + t.sendBy + ' ' + senders.join(', ') : '')}
             </small>
           </div>
-          <button aria-label={t.close} onClick={close}>
+          <button className="op-icon" aria-label={t.close} onClick={close}>
             <X size={16} />
           </button>
         </header>
-        <section className="op-filters">
-          <div>
-            <strong>{t.accounts}</strong>
-            <div className="op-line">
-              {!drawer &&
-                p.accounts.map((a) => (
-                  <button
-                    key={a.id}
-                    className="op-chip"
-                    aria-pressed={p.ids.includes(a.id)}
-                    disabled={p.ids.length === 1 && p.ids.includes(a.id)}
-                    onClick={() =>
-                      p.setScope(
-                        p.ids.includes(a.id) ? p.ids.filter((i) => i !== a.id) : [...p.ids, a.id],
-                        p.scope.from,
-                        p.scope.to
-                      )
-                    }
-                  >
-                    {p.ids.includes(a.id) ? '✓ ' : ''}
-                    {a.name}
-                  </button>
-                ))}
-              <button onClick={openScope}>
-                {p.reading && !p.accounts.length
-                  ? p.scope.accountIds
-                    ? t.accountLoading
-                    : t.allAccounts
-                  : (p.ids.length === p.accounts.length ? t.allAccounts : p.ids.map(account).join(', ')) +
-                    ' (' +
-                    p.ids.length +
-                    ')'}
-              </button>
-            </div>
-          </div>
-          <div>
-            <strong>{t.campaigns}</strong>
-            <div className="op-line">
-              <button
-                className="op-outline"
-                onClick={() => {
-                  setTerm('')
-                  setPanel('campaigns')
-                  p.openCatalog()
-                }}
-              >
-                {p.campaigns.length ? t.chosenCampaigns(p.campaigns.length) : t.allCampaigns} ▾
-              </button>
-              {!drawer &&
-                p.campaigns.map((c) => (
-                  <span className="op-pill" key={c.id}>
-                    {c.name} · {account(c.accountId)}
-                  </span>
-                ))}
-            </div>
-          </div>
-          <div>
-            <strong>{t.dates}</strong>
-            <button onClick={openScope}>{dateLabel}</button>
-          </div>
-          <div>
-            <strong>{t.conditions}</strong>
-            <div className="op-line">
-              {!drawer && <span>{t.success}</span>}
-              <button className="op-locked" disabled>
-                <Lock size={13} />
-                {t.phoneOnly}
-              </button>
-              {p.cooldown > 0 && (
-                <button
-                  disabled={p.reading}
-                  aria-pressed={!!p.filter.days}
-                  onClick={() => void p.show(0, { days: p.filter.days ? 0 : p.cooldown })}
-                >
-                  {t.cooldown(p.cooldown)}
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="op-search">
-            <select
-              aria-label={t.tag}
-              disabled={p.reading}
-              value={p.filter.tag}
-              onChange={(e) => void p.show(0, { tag: e.target.value })}
-            >
-              <option value="">{t.tag}</option>
-              {p.page.tags.map((tag) => (
-                <option key={tag}>{tag}</option>
-              ))}
-            </select>
-            <select
-              aria-label={t.by}
-              disabled={p.reading}
-              value={p.filter.sender}
-              onChange={(e) => void p.show(0, { sender: Number(e.target.value) })}
-            >
-              <option value="0">{t.by}</option>
-              {p.ids.map((i) => (
-                <option key={i} value={i}>
-                  {account(i)}
-                </option>
-              ))}
-            </select>
-            <input
-              type="search"
-              placeholder={t.search}
-              disabled={p.reading}
-              value={p.filter.search}
-              onChange={(e) => void p.show(0, { search: e.target.value })}
-            />
-          </div>
-        </section>
+        {pop && <div className="op-dismiss" onClick={() => setPop(null)} />}
+        {filters}
         <main>
-          {!p.retryAfterWait && !p.waiting && (
-            <progress max={g?.total || 1} value={g ? (g.more || g.capped ? g.done : g.total || 1) : undefined} />
-          )}
           {p.retryAfterWait && (
-            <div className="op-progress">
+            <div className="op-card op-card-row">
               <button onClick={() => void p.start()}>{t.retry}</button>
             </div>
           )}
-          {(p.reading || p.stopped) && (
-            <div className="op-progress" role="status">
-              <div>
-                <b>{p.waiting ? t.waiting : p.reading ? t.reading(g?.total || 0) : t.stopped}</b>{' '}
-                {g && t.progress(g.done, g.total, g.messages, g.size)}{' '}
-                {p.reading && p.etaMinutes > 0 && ' · ' + t.eta(p.etaMinutes)}
-                {!p.waiting && (
-                  <small>
-                    {p.reading ? t.info : g?.capped ? t.capacityReached : g && t.remaining(g.total - g.done)}
-                  </small>
-                )}
-              </div>
-              {p.reading ? (
+          {p.reading && (
+            <div className={p.waiting ? 'op-card op-card-row' : 'op-card'} role="status">
+              <b className="op-card-title">{p.waiting ? t.waiting : t.reading(g?.total || 0)}</b>
+              {!p.waiting && (
+                <>
+                  <div className="op-bar">
+                    <span style={{ width: percent + '%' }} />
+                  </div>
+                  <div className="op-card-meta">
+                    <span>{g ? t.progress(g.done, g.total, g.messages, g.size) : ''}</span>
+                    {p.etaMinutes > 0 && <span>{t.eta(p.etaMinutes)}</span>}
+                  </div>
+                  <small>{t.info}</small>
+                </>
+              )}
+              <div className="op-card-actions">
                 <button disabled={p.stopping} onClick={() => p.stop()}>
                   {p.stopping ? t.stopping : t.stop}
                 </button>
-              ) : (
-                <>
-                  {!g?.capped && <button onClick={() => p.resume()}>{t.resume}</button>}
-                  {!!total && (
-                    <button className="op-primary" onClick={() => p.usePartial()}>
-                      {t.use(total)}
-                    </button>
-                  )}
-                </>
-              )}
+              </div>
+            </div>
+          )}
+          {p.stopped && g && (
+            <div className="op-card" role="status">
+              <b className="op-card-title">
+                {t.stopped} {t.progress(g.done, g.total, g.messages, g.size)}
+              </b>
+              <small>{g.capped ? t.capacityReached : t.remaining(g.total - g.done)}</small>
+              <div className="op-card-actions">
+                {!g.capped && <button onClick={() => p.resume()}>{t.resume}</button>}
+                {!!total && (
+                  <button className="op-primary" onClick={() => p.usePartial()}>
+                    {t.use(total)}
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {p.error && (
-            <div role="alert">
-              {p.error} <button onClick={() => void p.start()}>{t.retry}</button>
+            <div className="op-card op-card-row op-error" role="alert">
+              <span>{p.error}</span>
+              <button onClick={() => void p.start()}>{t.retry}</button>
+            </div>
+          )}
+          {drawer && g && !p.reading && !p.stopped && (
+            <div className="op-bar op-bar-done">
+              <span style={{ width: '100%' }} />
             </div>
           )}
           {g && (
@@ -334,24 +588,28 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
               </label>
             </div>
           )}
-          {(g || !p.reading) && (
-            <div className="op-scroll">
+          {rows.length > 0 && (
+            <div className="op-table">
               <table>
                 <thead>
                   <tr>
-                    <th />
+                    <th className="op-col-check" />
                     <th>{t.name}</th>
                     <th>{t.phone}</th>
                     <th>{t.by}</th>
                     <th>{t.times}</th>
-                    <th>{t.latest}</th>
+                    {!drawer && <th>{t.latest}</th>}
                     <th>{t.last}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {p.page.rows.map((row) => (
-                    <tr key={row.phone} onClick={() => p.choose(row)}>
-                      <td>
+                  {rows.map((row) => (
+                    <tr
+                      key={row.phone}
+                      aria-selected={p.selected.has(row.phone)}
+                      onClick={() => !p.busy && p.choose(row)}
+                    >
+                      <td className="op-col-check">
                         <input
                           type="checkbox"
                           aria-label={row.phone}
@@ -362,39 +620,38 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
                         />
                       </td>
                       <td>{row.name}</td>
-                      <td>{oldPhoneDisplay(row.phone)}</td>
+                      <td className="op-nowrap">{oldPhoneDisplay(row.phone)}</td>
                       <td>{row.senderIds.map(account).join(', ')}</td>
                       <td>{row.count}</td>
-                      <td>{row.campaign}</td>
-                      <td>{oldPhoneStamp(row.lastAt)}</td>
+                      {!drawer && <td>{row.campaign}</td>}
+                      <td className="op-nowrap">{oldPhoneStamp(row.lastAt)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {!p.busy && !p.retryAfterWait && !total && !p.error && !(p.stopped && g?.capped) && (
-                <p>{p.accounts.length ? t.empty : t.noAccounts}</p>
-              )}
             </div>
           )}
-          {((drawer && (g || !p.reading)) || p.pages > 1) && (
-            <div className="op-summary">
-              {drawer && <span>{t.page(p.index + 1, p.pages)}</span>}
+          {showEmpty && <p className="op-empty">{p.accounts.length ? t.empty : t.noAccounts}</p>}
+          {rows.length > 0 && (drawer || p.pages > 1) && (
+            <div className="op-pager">
+              <span>{t.page(p.index + 1, p.pages)}</span>
               {p.pages > 1 && (
-                <div className="op-line">
+                <div className="op-wrap">
                   <button
+                    className="op-icon"
                     aria-label={t.previous}
                     disabled={p.busy || !p.index}
                     onClick={() => void p.show(p.index - 1)}
                   >
-                    ‹
+                    <ChevronLeft size={16} />
                   </button>
-                  {p.index + 1} / {p.pages}
                   <button
+                    className="op-icon"
                     aria-label={t.next}
                     disabled={p.busy || p.index + 1 === p.pages}
                     onClick={() => void p.show(p.index + 1)}
                   >
-                    ›
+                    <ChevronRight size={16} />
                   </button>
                 </div>
               )}
@@ -402,199 +659,61 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
           )}
         </main>
         <footer>
-          <b>{t.selected(p.selected.size)}</b>
+          <b className="op-count">{t.selected(p.selected.size)}</b>
           <button onClick={close}>{t.cancel}</button>
-          <button className="op-primary" disabled={!p.selected.size || p.busy} onClick={() => setPanel('confirm')}>
+          <button className="op-primary" disabled={!p.selected.size || p.busy} onClick={() => setConfirm(true)}>
             {drawer ? t.addWeb : t.add}
           </button>
         </footer>
       </div>
-      {panel && (
+      {preview && (
         <div className="op-overlay">
-          <section
-            className={panel === 'confirm' ? 'op-box op-confirm' : 'op-box'}
-            role="dialog"
-            aria-label={panel === 'scope' ? t.accounts : panel === 'campaigns' ? t.campaigns : t.add}
-          >
-            {panel === 'scope' && (
-              <>
-                <h2>{t.accounts}</h2>
-                <div className="op-line">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={ids.length === p.accounts.length || !p.accounts.length}
-                      onChange={(e) => setIds(e.target.checked ? p.accounts.map((a) => a.id) : [])}
-                    />
-                    {t.allAccounts}
-                  </label>
-                  {p.accounts.map((a) => (
-                    <button
-                      key={a.id}
-                      aria-pressed={ids.includes(a.id)}
-                      onClick={() => setIds(ids.includes(a.id) ? ids.filter((i) => i !== a.id) : [...ids, a.id])}
-                    >
-                      {a.name}
-                    </button>
+          <section className="op-box op-confirm" role="dialog" aria-label={t.add}>
+            <h2>{t.confirm(preview.rows.length)}</h2>
+            <div>
+              {t.skip(p.selected.size, preview.skipped)} {split && senders.length > 1 && t.split(senders.length)}
+            </div>
+            {split && senders.length > 1 && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t.sender}</th>
+                    <th>{t.amount}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {senders.map((s, i) => (
+                    <tr key={i}>
+                      <td>{s}</td>
+                      <td>{n(preview.counts[i])}</td>
+                    </tr>
                   ))}
-                </div>
-                <div className="op-line">
-                  {(['from', 'to'] as const).map((k) => (
-                    <label key={k}>
-                      {t[k]}{' '}
-                      <input
-                        type="date"
-                        value={dates[k]}
-                        max={oldPhoneDate()}
-                        onChange={(e) => setDates({ ...dates, [k]: e.target.value })}
-                      />
-                    </label>
-                  ))}
-                </div>
-                {!oldPhoneDays(dates) && <small role="alert">{t.invalidDates}</small>}
-                <footer>
-                  <button onClick={cancel}>{t.cancel}</button>
-                  <button
-                    className="op-primary"
-                    disabled={!oldPhoneDays(dates) || (!ids.length && !!p.accounts.length)}
-                    onClick={() => {
-                      p.setScope(ids, dates.from, dates.to)
-                      cancel()
-                    }}
-                  >
-                    {t.apply}
-                  </button>
-                </footer>
-              </>
+                  <tr>
+                    <td>
+                      <b>{t.sum}</b>
+                    </td>
+                    <td>
+                      <b>{n(preview.rows.length)}</b>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             )}
-            {panel === 'campaigns' && (
-              <>
-                <label>
-                  {t.campaignSearch}
-                  <input
-                    autoFocus
-                    type="search"
-                    placeholder={t.campaignName}
-                    value={term}
-                    onChange={(e) => setTerm(e.target.value)}
-                  />
-                </label>
-                <div className="op-line">
-                  {Object.entries(t.kinds).map(([k, label]) => (
-                    <button
-                      className="op-chip"
-                      key={k}
-                      aria-pressed={p.kind === k}
-                      onClick={() => void p.find(term, k)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={!!p.catalog.rows.length && p.catalog.rows.every((c) => draft.has(c.id))}
-                    onChange={(e) => p.toggleShown(e.target.checked)}
-                  />
-                  {t.shown}
-                </label>
-                <div
-                  className="op-scroll"
-                  onScroll={(e) => {
-                    const el = e.currentTarget
-                    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) void p.find(term, p.kind, true)
-                  }}
-                >
-                  {p.catalog.rows.map((c) => (
-                    <label key={c.id} className="op-option">
-                      <input type="checkbox" checked={draft.has(c.id)} onChange={() => p.toggleCampaign(c)} />
-                      <span>
-                        <b>{c.name}</b>
-                        <small>
-                          {oldCampaignKind(c.kind)} · {account(c.accountId)} · {c.status}
-                        </small>
-                      </span>
-                      <span>
-                        {n(c.size)} {t.data}
-                      </span>
-                    </label>
-                  ))}
-                  {p.loadingCatalog && t.reading(0)}
-                  {p.catalogError && (
-                    <div role="alert">
-                      {p.catalogError} <button onClick={() => void p.find(term, p.kind)}>{t.retry}</button>
-                    </div>
-                  )}
-                </div>
-                <footer>
-                  <small>
-                    {t.showing(p.catalog.rows.length, p.catalog.total)}
-                    {p.catalog.rows.length < p.catalog.total ? ' · ' + t.more : ''}
-                  </small>
-                  <button onClick={cancel}>{t.cancel}</button>
-                  <button
-                    className="op-primary"
-                    disabled={term !== p.term || p.loadingCatalog}
-                    onClick={() => {
-                      p.apply()
-                      cancel()
-                    }}
-                  >
-                    {t.apply}
-                  </button>
-                </footer>
-              </>
-            )}
-            {preview && (
-              <>
-                <h2>{t.confirm(preview.rows.length)}</h2>
-                <div>
-                  {t.skip(p.selected.size, preview.skipped)} {split && senders.length > 1 && t.split(senders.length)}
-                </div>
-                {split && senders.length > 1 && (
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{t.sender}</th>
-                        <th>{t.amount}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {senders.map((s, i) => (
-                        <tr key={i}>
-                          <td>{s}</td>
-                          <td>{n(preview.counts[i])}</td>
-                        </tr>
-                      ))}
-                      <tr>
-                        <td>
-                          <b>{t.sum}</b>
-                        </td>
-                        <td>
-                          <b>{n(preview.rows.length)}</b>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                )}
-                <footer>
-                  <button onClick={cancel}>{t.back}</button>
-                  <button
-                    className="op-primary"
-                    disabled={!preview.rows.length}
-                    onClick={() => {
-                      if (submitted.current) return
-                      submitted.current = true
-                      onAdd(preview.rows)
-                      close()
-                    }}
-                  >
-                    {t.accept(preview.rows.length)}
-                  </button>
-                </footer>
-              </>
-            )}
+            <footer>
+              <button onClick={() => setConfirm(false)}>{t.back}</button>
+              <button
+                className="op-primary"
+                disabled={!preview.rows.length}
+                onClick={() => {
+                  if (submitted.current) return
+                  submitted.current = true
+                  onAdd(preview.rows)
+                  close()
+                }}
+              >
+                {t.accept(preview.rows.length)}
+              </button>
+            </footer>
           </section>
         </div>
       )}
