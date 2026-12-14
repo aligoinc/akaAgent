@@ -1,6 +1,6 @@
 # Bộ lọc và sắp xếp danh sách tài khoản, danh sách chiến dịch (Desktop)
 
-Phương án (14/12/2026); anh bảo code cùng ngày, **đã code Desktop + V785 (chưa apply), tình trạng ở mục 9**. Yêu cầu của anh: lưu bộ lọc cuối của danh sách tài khoản, thêm sắp xếp cho hai danh sách,
+Phương án (14/12/2026); anh bảo code cùng ngày, **đã code Desktop; V785 đã apply production 18:21 VN 14/12/2026, tình trạng ở mục 9**. Yêu cầu của anh: lưu bộ lọc cuối của danh sách tài khoản, thêm sắp xếp cho hai danh sách,
 bộ lọc dạng ô chọn, sắp xếp dạng ô chọn; sắp xếp mặc định của tài khoản theo nền tảng → trạng thái → ngày gần nhất;
 chiến dịch sắp theo mặc định / ngày tạo / ngày chạy / ngày cập nhật, mỗi ngày có gần nhất / cũ nhất.
 
@@ -270,10 +270,14 @@ Còn chờ: anh duyệt chữ hiển thị cho khách (mục 6).
 
 Anh: "bạn hãy thực thi code theo phương án và thiết kế". Nhánh `claude/dazzling-hopper-ecx8kc`, chưa mở PR, chưa merge, chưa build Desktop.
 
-- **V785 chưa apply** ([migration](../migrations/migration_v785_desktop_campaign_page_sort.sql), [gỡ](../migrations/rollback_v785_desktop_campaign_page_sort.sql),
+- **V785 đã apply akachat 18:21:12 VN 14/12/2026** theo yêu cầu ("Có / Áp đi"; sổ `20261214112112`, không apply lại;
+  [biên nhận](../migrations/snapshots/desktop-campaign-page-sort-v785/apply-receipt.json): thân hàm `ad2f8b29…`, chủ / quyền / cấu hình giữ nguyên,
+  PostgREST nạp lại schema 4,1 giây, phút apply 0 lỗi 5xx / 503, 74 request chậm quá 1 giây, hàm trang chiến dịch 206 lượt gọi 0 lỗi;
+  sổ lưu nguyên văn file trừ ký tự xuống dòng cuối, md5 `45248334…`). App Desktop đang cài không gửi `sort` nên kết quả như cũ;
+  ô Sắp xếp chỉ có khi phát hành bản Desktop của nhánh này. ([migration](../migrations/migration_v785_desktop_campaign_page_sort.sql), [gỡ](../migrations/rollback_v785_desktop_campaign_page_sort.sql),
   sinh bằng `node scripts/build-v785-sql.cjs`, `--check` so tệp): thay thân `aka_agent_desktop_campaign_page` từ bản production đọc 14/12
   (md5 `pg_get_functiondef` `3a16a880…` → `ad2f8b29…`), kiểm md5 trước / sau, chủ / quyền / SECURITY DEFINER / STABLE / `search_path` /
-  `statement_timeout=60s` giữ nguyên; sổ đã có V785 thì dừng. Thay thân hàm làm PostgREST nạp lại schema ⇒ apply ngoài giờ làm việc, phải hỏi anh.
+  `statement_timeout=60s` giữ nguyên; sổ đã có V785 thì dừng. Thay thân hàm làm PostgREST nạp lại schema ⇒ gỡ cũng phải làm ngoài giờ.
 - Câu "Hoạt động gần nhất lấy kèm RPC hay app đọc thêm một lượt" anh chưa trả lời: em làm theo đề xuất của phương án (trả `accountActivity`
   kèm trang chiến dịch, không thêm lượt đọc). Bỏ được dễ: xoá khối `accountActivity` trong bộ sinh, cột tài khoản tự ẩn "Hoạt động…".
 - Tài khoản: [accountListView.ts](../src/shared/accountListView.ts) (luật), [AccountPanel.tsx](../src/renderer/src/components/CampaignPanels/AccountPanel.tsx)
