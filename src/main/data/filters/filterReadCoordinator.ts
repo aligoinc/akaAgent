@@ -3,6 +3,15 @@ export interface FilterReadPolicy { concurrency: number; pending: number; deadli
 export const FILTER_READ_POLICY: FilterReadPolicy = { concurrency: 2, pending: 8, deadlineMs: 65000, serverBudgetMs: 60000 }
 /** A transport deadline cannot confirm that the remote database has stopped. */
 export class FilterTransportTimeoutError extends Error {}
+/** Messages the coordinator rejects with, so callers can classify them without copying the text. */
+export const FILTER_READ_REJECT = {
+  invalid: 'Mã lượt lọc không hợp lệ.',
+  busy: 'Đang có nhiều yêu cầu đọc dữ liệu. Vui lòng thử lại.',
+  cancelled: 'Đã hủy lượt lọc dữ liệu.',
+  closed: 'Đã đóng phiên đọc dữ liệu.',
+  session: 'Phiên đăng nhập đã thay đổi.',
+  deadline: 'Truy vấn lọc quá thời gian chờ. Hãy thu hẹp điều kiện rồi thử lại.'
+} as const
 
 interface Job {
   key: string; requestId: string; controller: AbortController; startedAt: number; unconfirmedAt: number
@@ -16,14 +25,14 @@ export class FilterReadCoordinator {
   constructor(private readonly policy: FilterReadPolicy = FILTER_READ_POLICY) {}
 
   read<T>(key: string, requestId: string, run: (signal: AbortSignal) => Promise<T>, deadlineMs = this.policy.deadlineMs): Promise<T> {
-    if (!key || !requestId || key.length > 180 || requestId.length > 100) return Promise.reject(new Error('Mã lượt lọc không hợp lệ.'))
+    if (!key || !requestId || key.length > 180 || requestId.length > 100) return Promise.reject(new Error(FILTER_READ_REJECT.invalid))
     this.cancel(key)
-    if (this.queue.length >= this.policy.pending) return Promise.reject(new Error('Đang có nhiều yêu cầu đọc dữ liệu. Vui lòng thử lại.'))
+    if (this.queue.length >= this.policy.pending) return Promise.reject(new Error(FILTER_READ_REJECT.busy))
     return new Promise<T>((resolve, reject) => {
       const job: Job = {
         key, requestId, controller: new AbortController(), startedAt: 0, unconfirmedAt: 0, run,
         resolve: value => resolve(value as T), reject, settled: false, active: false,
-        timer: setTimeout(() => this.stop(job, 'Truy vấn lọc quá thời gian chờ. Hãy thu hẹp điều kiện rồi thử lại.'), Math.min(65000, Math.max(1, deadlineMs)))
+        timer: setTimeout(() => this.stop(job, FILTER_READ_REJECT.deadline), Math.min(65000, Math.max(1, deadlineMs)))
       }
       this.jobs.set(key, job); this.queue.push(job); this.pump()
     })
@@ -31,15 +40,15 @@ export class FilterReadCoordinator {
 
   cancel(key: string, requestId?: string): void {
     const job = this.jobs.get(key)
-    if (job && (!requestId || requestId === job.requestId)) this.stop(job, 'Đã hủy lượt lọc dữ liệu.')
+    if (job && (!requestId || requestId === job.requestId)) this.stop(job, FILTER_READ_REJECT.cancelled)
   }
 
   cancelOwner(owner: string): void {
-    for (const [key, job] of this.jobs) if (key.startsWith(`${owner}:`)) this.stop(job, 'Đã đóng phiên đọc dữ liệu.')
+    for (const [key, job] of this.jobs) if (key.startsWith(`${owner}:`)) this.stop(job, FILTER_READ_REJECT.closed)
   }
 
   cancelAll(): void {
-    for (const job of this.jobs.values()) this.stop(job, 'Phiên đăng nhập đã thay đổi.')
+    for (const job of this.jobs.values()) this.stop(job, FILTER_READ_REJECT.session)
   }
 
   private finish(job: Job, error?: Error, value?: unknown): void {

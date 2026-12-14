@@ -101,13 +101,22 @@ async function main() {
     // ---- 1. Công tắc -----------------------------------------------------------------------------------------
     const parse = E.parsePhoneReuseUidSetting
     assert.deepEqual(parse(null), E.PHONE_REUSE_UID_OFF, 'thiếu dòng = tắt')
-    assert.equal(parse({ value: '{"mode":"all"}', is_active: true }).mode, 'all')
-    assert.equal(parse({ value: { mode: 'all' }, is_active: false }).mode, 'off', 'dòng tắt')
-    assert.equal(parse({ value: { mode: 'all' }, is_secret: true }).mode, 'off', 'dòng bí mật coi như thiếu')
-    assert.equal(parse({ value: 'hỏng' }).mode, 'off')
-    assert.equal(parse({ value: { mode: 'orgs', organizationIds: [] } }).mode, 'off', 'orgs rỗng = tắt')
-    assert.deepEqual(parse({ value: { mode: 'orgs', organizationIds: [1, '2', 'x', -3, 1] } }), { mode: 'orgs', organizationIds: [1, 2] })
-    assert.equal(parse({ value: { mode: 'lạ' } }).mode, 'off')
+    const on = { is_active: true, is_secret: false }
+    assert.equal(parse({ value: '{"mode":"all"}', ...on }).mode, 'all')
+    assert.equal(parse({ value: { mode: 'all' }, is_active: false, is_secret: false }).mode, 'off', 'dòng tắt')
+    assert.equal(parse({ value: { mode: 'all' }, is_active: true, is_secret: true }).mode, 'off', 'dòng bí mật coi như thiếu')
+    assert.equal(parse({ value: { mode: 'all' }, is_secret: false }).mode, 'off', 'thiếu is_active = tắt')
+    assert.equal(parse({ value: { mode: 'all' }, is_active: true }).mode, 'off', 'thiếu is_secret = tắt')
+    assert.equal(parse({ value: { mode: 'all' }, is_active: 'true', is_secret: false }).mode, 'off', 'is_active chuỗi = tắt')
+    assert.equal(parse({ value: { mode: 'all' }, is_active: 'false', is_secret: false }).mode, 'off', 'is_active "false" = tắt')
+    assert.equal(parse({ value: { mode: 'all' }, is_active: true, is_secret: 'false' }).mode, 'off', 'is_secret chuỗi = tắt')
+    assert.equal(parse({ value: 'hỏng', ...on }).mode, 'off')
+    assert.equal(parse({ value: { mode: 'orgs', organizationIds: [] }, ...on }).mode, 'off', 'orgs rỗng = tắt')
+    assert.deepEqual(parse({ value: { mode: 'orgs', organizationIds: [1, '2', 'x', -3, 1] }, ...on }), { mode: 'orgs', organizationIds: [1, 2] })
+    assert.deepEqual(parse({ value: { mode: 'orgs', organizationIds: ['12', 7] }, ...on }), { mode: 'orgs', organizationIds: [12, 7] })
+    for (const bad of [[true], [[1]], [{}], ['01'], ['1e3'], [' 5'], [1.5], [null], [false], ['']])
+      assert.equal(parse({ value: { mode: 'orgs', organizationIds: bad }, ...on }).mode, 'off', `tổ chức sai kiểu: ${JSON.stringify(bad)}`)
+    assert.equal(parse({ value: { mode: 'lạ' }, ...on }).mode, 'off')
     assert.equal(E.phoneReuseUidEnabledFor({ mode: 'orgs', organizationIds: [5] }, 5), true)
     assert.equal(E.phoneReuseUidEnabledFor({ mode: 'orgs', organizationIds: [5] }, 6), false)
     assert.equal(E.phoneReuseUidEnabledFor({ mode: 'orgs', organizationIds: [5] }, null), false)
@@ -117,7 +126,8 @@ async function main() {
     pass('công tắc: thiếu / tắt / hỏng = tắt; orgs theo tổ chức; all cho mọi tổ chức')
 
     // ---- 2. Dạng UID -----------------------------------------------------------------------------------------
-    for (const phoneLike of ['0912345678', '912345678', '84912345678', '+84912345678', '849123456789', '0912 345 678', '', null, 'abc', '123456789012x'])
+    for (const phoneLike of ['0912345678', '912345678', '84912345678', '+84912345678', '849123456789', '0912 345 678', '', null, 'abc', '123456789012x',
+      '0123456789012', '0421300682321789553', 4213006823217895530, Number(UID), ['4213006823217895530'], { toString: () => UID }])
       assert.equal(E.phoneReuseUidCandidate(phoneLike), null, `không phải UID: ${phoneLike}`)
     assert.equal(E.phoneReuseUidCandidate(UID), UID)
     assert.equal(E.phoneReuseUidCandidate(`${UID}_0`), `${UID}_0`)
@@ -139,13 +149,16 @@ async function main() {
       const without = E.buildZaloMessagePhoneSteps(campaign(), makePort({ withReuse: false }).port).map(s => s.key)
       assert.deepEqual(without.slice(0, 2), ['lookup', 'opt_out'], 'nơi chạy chưa có cổng (Fly): như cũ')
       assert.deepEqual(withReuse.slice(0, 3), ['reuse_uid', 'lookup', 'opt_out'])
+      const noOwnPort = makePort().port
+      delete noOwnPort.ownZaloUid
+      assert.deepEqual(E.buildZaloMessagePhoneSteps(campaign(), noOwnPort).map(s => s.key).slice(0, 2), ['lookup', 'opt_out'], 'thiếu ownZaloUid: như cũ')
       const lookupOld = E.buildZaloMessagePhoneSteps(campaign(), makePort({ withReuse: false }).port).find(s => s.key === 'opt_out')
       assert.deepEqual(lookupOld.requires, ['lookup'], 'cổng từ chối nhận tin của bản cũ vẫn đòi Tìm SĐT')
       const member = E.buildZaloMessagePhoneSteps(campaign({}, 'zalo_message_group_member'), makePort().port).map(s => s.key)
       assert.equal(member.includes('reuse_uid'), false, 'loại theo UID không có cổng này')
       assert.deepEqual(E.zaloMessagePhoneClaimPlan(campaign()).actions[0], { code: 'zalo_find_phone_user' }, 'kế hoạch claim không đổi')
     }
-    pass('cấu trúc: thêm cổng reuse_uid trước Tìm SĐT chỉ khi cổng nơi chạy có đủ hai hàm, loại khác không đổi')
+    pass('cấu trúc: thêm cổng reuse_uid trước Tìm SĐT chỉ khi cổng nơi chạy có đủ ba hàm, loại khác không đổi')
 
     // ---- 4. Công tắc tắt → tra số ----------------------------------------------------------------------------
     {
@@ -234,6 +247,104 @@ async function main() {
       assert.equal(skip.calls.sendText.length, 0)
     }
     pass('bật mà vẫn tra số: Tìm SĐT không ra / claim bỏ qua thì không chạy cổng và không gửi, như bản cũ')
+
+    // ---- 9. Vòng chạy thật (runUnit): cổng không bao giờ chạm hạn bước, không tạo kết quả, không đốt data ----------------
+    {
+      const testClock = () => ({
+        now: () => Date.now(),
+        sleep: (ms, signal) => new Promise(resolve => {
+          if (signal?.aborted) return resolve(false)
+          if (ms !== 60000) return setImmediate(() => resolve(!signal?.aborted))
+          signal?.addEventListener('abort', () => resolve(false), { once: true })
+        })
+      })
+      const hang = () => new Promise(() => {})
+      const realRun = async (portOpts = {}, edit = () => {}, abortOn = null) => {
+        const { port, calls } = makePort(portOpts)
+        edit(port, calls)
+        const unitAbort = new AbortController()
+        if (abortOn) {
+          const original = port[abortOn]
+          port[abortOn] = (...args) => { setTimeout(() => unitAbort.abort(new Error('stop')), 30); return original ? original(...args).then(() => hang()) : hang() }
+        }
+        const reports = []
+        let claims = 0
+        const data = {
+          claimTarget: async () => (++claims === 1
+            ? { status: 'claimed', targetRunId: 11, leaseToken: 'l11', leaseExpiresAt: '', target: { id: 101, campaign_id: 1, name: 'Lan', phone: PHONE, uid: UID },
+                targetKey: null, actions: {}, campaign: { id: 1, actionId: 'zalo_message_phone', status: 'đang chạy' } }
+            : { status: 'no_target', leaseToken: 'l11', nextSchedule: null, runningTargets: 0 }),
+          markSending: async () => ({ ok: true }),
+          report: async (_id, _tok, outcomes, final) => {
+            reports.push(...outcomes.map(o => ({ stepKey: o.stepKey, actionCode: o.actionCode, ok: o.ok, phase: o.phase, signal: o.signal })))
+            const done = final || outcomes.some(o => !o.ok)
+            return { ok: true, next: done ? 'next_target' : 'next_step', pace: null, outcomes: [], target: { done, status: done ? 'hoàn thành' : null, note: null, schedule: null },
+              campaign: { effect: 'none', note: null }, account: { effect: 'none', loginEffect: 'none' }, safety: [] }
+          },
+          heartbeat: async () => ({ ok: true }),
+          release: async () => ({ ok: true })
+        }
+        const result = await E.runUnit({ data, journal: new E.MemoryJournal(), clock: testClock(), events: { progress: () => {}, trace: () => {} } }, {
+          runnerId: 'test', runtimeTarget: 'desktop', staffId: 1, accountId: 7, campaignId: 1, campaignName: 'c', accountName: 'a',
+          actions: [{ code: 'zalo_find_phone_user' }, { code: 'zalo_message_stranger' }],
+          buildSteps: () => E.buildZaloMessagePhoneSteps(campaign(), port),
+          pacing: { fullSeconds: 0 }, stepTimeoutMs: 3000, heartbeatMs: 60000
+        }, unitAbort.signal)
+        return { result, reports, calls }
+      }
+      const expectLookup = (label, r) => {
+        assert.equal(r.reports.some(x => x.stepKey === 'reuse_uid'), false, `${label}: cổng không báo kết quả`)
+        assert.equal(r.reports.some(x => x.actionCode === 'zalo_find_phone_user' && !x.ok), false, `${label}: Tìm SĐT không thất bại`)
+        assert.equal(r.calls.findUser, 1, `${label}: tra số một lần`)
+        assert.equal(r.calls.sendText.length, 1, `${label}: gửi một lần`)
+        assert.equal(r.calls.sendText[0].uid, '9999000000000000999', `${label}: gửi tới UID tra số`)
+      }
+      // a. Hồ sơ treo: cổng tự cắt trước hạn bước (3 giây, chừa 1 giây), Tìm SĐT chạy như cũ.
+      {
+        const started = Date.now()
+        const r = await realRun({}, port => { port.getUserProfile = async () => hang() })
+        expectLookup('hồ sơ treo', r)
+        assert.ok(Date.now() - started < 6000, 'cắt trước hạn bước')
+      }
+      pass('runUnit: hồ sơ treo không làm bước cổng quá hạn, tra số như cũ')
+      // b. UID của chính tài khoản không chắc chắn.
+      const ownCases = {
+        throws: port => { port.ownZaloUid = async () => { throw new Error('boom') } },
+        hangs: port => { port.ownZaloUid = async () => hang() },
+        empty: port => { port.ownZaloUid = async () => '' },
+        junk: port => { port.ownZaloUid = async () => 'abc' },
+        nullish: port => { port.ownZaloUid = async () => null },
+        missing: port => { delete port.ownZaloUid }
+      }
+      for (const [label, edit] of Object.entries(ownCases)) expectLookup(`UID tài khoản ${label}`, await realRun({}, edit))
+      pass('runUnit: không biết chắc UID của chính tài khoản (lỗi / treo / rỗng / sai dạng / thiếu cổng) thì tra số')
+      // c. Hồ sơ không đúng UID / không có global ID.
+      const profiles = { null: null, empty: {}, string: 'x', number: 42, array: [{ uid: UID, globalId: 'G' }], other: { uid: OWN, globalId: 'G', raw: {} },
+        noGlobal: { uid: UID, globalId: '', raw: {} }, blankGlobal: { uid: UID, globalId: '  ', raw: {} }, numberUid: { uid: Number(UID), globalId: 'G', raw: {} } }
+      for (const [label, value] of Object.entries(profiles)) expectLookup(`hồ sơ ${label}`, await realRun({}, port => { port.getUserProfile = async () => value }))
+      pass('runUnit: hồ sơ rỗng / sai kiểu / khác UID / thiếu global ID thì tra số')
+      // d. Đủ điều kiện: không tra số, kiểm từ chối nhận tin bằng SĐT + global ID, gửi tới UID của data.
+      {
+        const r = await realRun({})
+        assert.equal(r.calls.findUser, 0)
+        assert.equal(r.reports.some(x => x.stepKey === 'reuse_uid' || x.actionCode === 'zalo_find_phone_user'), false)
+        assert.ok(r.calls.optOut.some(i => i.phone === PHONE))
+        assert.ok(r.calls.optOut.some(i => i.globalId === 'G-UID'))
+        assert.deepEqual(r.calls.sendText.map(x => x.uid), [UID])
+      }
+      pass('runUnit: đủ điều kiện thì bỏ Tìm SĐT, gửi tới UID của data')
+      // e. Huỷ lượt giữa lúc đọc hồ sơ: giống hệt huỷ giữa lúc tra số, không gửi gì.
+      {
+        const duringProfile = await realRun({}, () => {}, 'getUserProfile')
+        const duringLookup = await realRun({ belongs: false }, () => {}, 'findUser')
+        assert.equal(duringProfile.calls.sendText.length, 0, 'huỷ lúc đọc hồ sơ: không gửi')
+        assert.equal(duringLookup.calls.sendText.length, 0)
+        const shape = r => r.reports.map(x => ({ actionCode: x.actionCode, ok: x.ok, phase: x.phase, kind: x.signal?.kind, code: x.signal?.code }))
+        assert.deepEqual(shape(duringProfile), shape(duringLookup), 'cùng kết quả huỷ')
+        assert.equal(duringProfile.reports.filter(x => !x.ok).length, 1, 'đúng một kết quả huỷ')
+      }
+      pass('runUnit: huỷ lượt lúc đọc hồ sơ ra cùng kết quả như huỷ lúc tra số')
+    }
 
     console.log(`campaign-engine-phone-reuse-uid smoke: ${checks} nhóm đạt`)
   } finally {

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, ChevronDown, Download, Lock, Search, X } from 'lucide-react'
 import { writeFile } from 'xlsx'
 import {
+  CAMPAIGN_HISTORY_BUSY_RETRIES,
+  CAMPAIGN_HISTORY_BUSY_RETRY_MS,
   CAMPAIGN_HISTORY_ENGAGEMENTS,
   CAMPAIGN_HISTORY_KINDS,
   CAMPAIGN_HISTORY_MAX_CAMPAIGNS,
@@ -13,6 +15,7 @@ import {
   campaignHistoryOpenConfig,
   campaignHistoryResultTone,
   campaignHistoryText as t,
+  campaignHistoryUidKey,
   normalizeCampaignHistoryPhone,
   planCampaignHistoryAdd,
   type CampaignHistoryAccount,
@@ -137,7 +140,7 @@ function HistoryPicker({
 }: CampaignHistoryDataModalProps) {
   const lockedAccount = target === 'zalo_message_phone' ? null : campaignAccountIds.length === 1 ? campaignAccountIds[0] : null
   const config = useMemo(() => campaignHistoryOpenConfig(target, lockedAccount), [target, lockedAccount])
-  const needsAccount = target !== 'zalo_message_phone' && !lockedAccount
+  const needsAccount = config.needsAccount
   const [query, setQuery] = useState<CampaignHistoryQuery>(config.initial)
   const [catalogSearch, setCatalogSearch] = useState('')
   const [searchText, setSearchText] = useState('')
@@ -167,18 +170,30 @@ function HistoryPicker({
   const byCustomer = query.groupBy === 'customer'
   const dedupePhone = config.dedupeBy === 'phone'
 
-  // Gửi một lượt; trả null khi lượt đã cũ (có lượt mới hơn cùng việc) hoặc bị huỷ.
+  // Ô đang quay của từng việc: lượt lỗi (không phải bị huỷ) thì tắt, không để quay mãi.
+  const loadingSetters: Record<string, (value: boolean) => void> = { catalog: setCatalogLoading, summary: setSummaryLoading, page: setPageLoading }
+
+  // Gửi một lượt; trả null khi lượt đã cũ (có lượt mới hơn cùng việc) hoặc bị huỷ. Báo bận thì tự thử lại (tối đa 2 lần, cách 1,5 giây).
   const send = async (mode: CampaignHistoryMode, extra: Partial<CampaignHistoryRequest> = {}, slot: string = mode): Promise<CampaignHistoryResponse | null> => {
     const id = (seq.current[slot] = (seq.current[slot] ?? 0) + 1)
+    const current = () => !disposed.current && id === seq.current[slot]
     let result: CampaignHistoryIpcResult
-    try {
-      result = await read({ ...query, mode, ...extra })
-    } catch {
-      result = { ok: false, code: 'campaign_history_failed', message: t.error }
+    for (let attempt = 0; ; attempt++) {
+      try {
+        result = await read({ ...query, mode, ...extra })
+      } catch {
+        result = { ok: false, code: 'campaign_history_failed', message: t.error }
+      }
+      if (!current()) return null
+      if (result.ok || result.code !== 'campaign_history_busy' || attempt >= CAMPAIGN_HISTORY_BUSY_RETRIES) break
+      await new Promise(resolve => window.setTimeout(resolve, CAMPAIGN_HISTORY_BUSY_RETRY_MS))
+      if (!current()) return null
     }
-    if (disposed.current || id !== seq.current[slot]) return null
     if (!result.ok) {
-      if (result.code !== CAMPAIGN_HISTORY_CANCELLED) setError(result.message || t.error)
+      if (result.code !== CAMPAIGN_HISTORY_CANCELLED) {
+        setError(result.message || t.error)
+        loadingSetters[slot]?.(false)
+      }
       return null
     }
     return result.data
@@ -272,7 +287,7 @@ function HistoryPicker({
   }
 
   const selectable = (row: CampaignHistoryRow) => !config.disabledResults.includes(row.result) &&
-    (dedupePhone ? !!normalizeCampaignHistoryPhone(row.phone) : !!String(row.uid || '').trim())
+    (dedupePhone ? !!normalizeCampaignHistoryPhone(row.phone) : !!campaignHistoryUidKey(row.uid))
 
   const selectAll = async () => {
     setSelectAllLoading(true)
@@ -419,6 +434,7 @@ function HistoryPicker({
               {plan.missing > 0 && <li>{t.confirmMissing(plan.missing, dedupePhone ? t.col.phone : t.col.uid)}</li>}
               {plan.duplicates > 0 && <li>{t.confirmDuplicate(plan.duplicates)}</li>}
               {plan.existing > 0 && <li>{t.confirmExisting(plan.existing)}</li>}
+              {plan.otherAccount > 0 && <li>{t.confirmOtherAccount(plan.otherAccount)}</li>}
               {dedupePhone && campaignAccountIds.length === 1 && plan.withUid > 0 && <li>{t.confirmWithUid(plan.withUid)}</li>}
               {dedupePhone && campaignAccountIds.length === 1 && plan.phoneOnly > 0 && <li>{t.confirmPhoneOnly(plan.phoneOnly)}</li>}
               <li className="chd-confirm-add"><strong>{t.confirmAdd(plan.rows.length)}</strong></li>

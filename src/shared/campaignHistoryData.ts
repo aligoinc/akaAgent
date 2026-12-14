@@ -228,6 +228,11 @@ export const campaignHistoryText = {
   needAccount: 'Chọn một tài khoản cho chiến dịch trước.',
   error: 'Không đọc được data từ chiến dịch cũ. Vui lòng thử lại.',
   notReady: 'Tính năng đang được cập nhật. Vui lòng thử lại sau.',
+  // Bốn câu dưới chờ anh duyệt chữ.
+  busy: 'Đang có nhiều lượt đọc cùng lúc. Vui lòng thử lại sau ít giây.',
+  timeout: 'Đọc data quá lâu. Hãy chọn khoảng ngày ngắn hơn hoặc ít chiến dịch hơn rồi thử lại.',
+  denied: 'Bạn không có quyền đọc data của tài khoản hoặc chiến dịch này.',
+  confirmOtherAccount: (n: number) => `Bỏ ${nf(n)} dòng thuộc tài khoản Zalo khác.`,
   kindLabel: {
     zalo_message_phone: 'Nhắn tin theo SĐT',
     zalo_message_friend: 'Nhắn tin bạn bè',
@@ -282,6 +287,8 @@ export interface CampaignHistoryOpenConfig {
   /** Ô Kết quả không chọn được. */
   disabledResults: CampaignHistoryResult[]
   dedupeBy: 'phone' | 'uid'
+  /** Bạn bè / khách hàng cũ mà chiến dịch chưa có tài khoản hợp lệ: form chỉ báo "Chọn một tài khoản…", không đọc gì. */
+  needsAccount: boolean
   initial: CampaignHistoryQuery
 }
 
@@ -290,6 +297,8 @@ export function campaignHistoryOpenConfig(
   accountId: number | null,
   now = new Date(),
 ): CampaignHistoryOpenConfig {
+  const validAccount = typeof accountId === 'number' && Number.isSafeInteger(accountId) && accountId > 0
+  const lockedAccountId = validAccount ? (accountId as number) : null
   const base: CampaignHistoryQuery = {
     accountIds: [],
     kinds: [...CAMPAIGN_HISTORY_KINDS],
@@ -317,22 +326,24 @@ export function campaignHistoryOpenConfig(
       allowGroupByCustomer: false,
       disabledResults: [],
       dedupeBy: 'phone',
+      needsAccount: false,
       initial: { ...base, requirePhone: true },
     }
   }
   if (target === 'zalo_message_friend') {
     return {
       target,
-      lockedAccountId: accountId,
+      lockedAccountId,
       lockKinds: true,
       lockRequirePhone: false,
       lockRequireUid: true,
       allowGroupByCustomer: false,
       disabledResults: ['no_zalo'],
       dedupeBy: 'uid',
+      needsAccount: lockedAccountId === null,
       initial: {
         ...base,
-        accountIds: accountId ? [accountId] : [],
+        accountIds: lockedAccountId === null ? [] : [lockedAccountId],
         kinds: ['zalo_message_friend'],
         requireUid: true,
       },
@@ -340,16 +351,17 @@ export function campaignHistoryOpenConfig(
   }
   return {
     target,
-    lockedAccountId: accountId,
+    lockedAccountId,
     lockKinds: false,
     lockRequirePhone: false,
     lockRequireUid: true,
     allowGroupByCustomer: true,
     disabledResults: ['no_zalo'],
     dedupeBy: 'uid',
+    needsAccount: lockedAccountId === null,
     initial: {
       ...base,
-      accountIds: accountId ? [accountId] : [],
+      accountIds: lockedAccountId === null ? [] : [lockedAccountId],
       results: ['success', 'failed', 'unknown'],
       requireUid: true,
       groupBy: 'customer',
@@ -357,13 +369,33 @@ export function campaignHistoryOpenConfig(
   }
 }
 
-const uniqNums = (xs: unknown, max: number) => {
+export class CampaignHistoryRequestError extends Error {
+  constructor(public code: string) {
+    super(code)
+  }
+}
+
+const requestError = (code: string) => new CampaignHistoryRequestError(code)
+
+/**
+ * Danh sách id: thiếu (undefined / null) = rỗng; phần tử phải là số nguyên dương an toàn hoặc chuỗi chữ số không có 0 đầu. Phần tử sai thì
+ * báo lỗi chứ không bỏ (bỏ một id tài khoản / chiến dịch là âm thầm đọc rộng ra mọi tài khoản / chiến dịch mới nhất).
+ */
+const strictIds = (xs: unknown, max: number, overCode?: string): number[] => {
+  if (xs === undefined || xs === null) return []
+  if (!Array.isArray(xs)) throw requestError('campaign_history_request')
   const out: number[] = []
-  if (!Array.isArray(xs)) return out
   for (const x of xs) {
-    const n = Number(x)
-    if (Number.isSafeInteger(n) && n > 0 && !out.includes(n)) out.push(n)
-    if (out.length > max) break
+    let n: number
+    if (typeof x === 'number') n = x
+    else if (typeof x === 'string' && /^[1-9][0-9]{0,15}$/.test(x)) n = Number(x)
+    else throw requestError('campaign_history_request')
+    if (!Number.isSafeInteger(n) || n <= 0) throw requestError('campaign_history_request')
+    if (!out.includes(n)) out.push(n)
+  }
+  if (out.length > max) {
+    if (overCode) throw requestError(overCode)
+    return out.slice(0, max)
   }
   return out
 }
@@ -371,42 +403,78 @@ const uniqNums = (xs: unknown, max: number) => {
 const pick = <T extends string>(xs: unknown, allowed: readonly T[]): T[] =>
   Array.isArray(xs) ? allowed.filter((a) => xs.includes(a)) : []
 
-const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
-
-export class CampaignHistoryRequestError extends Error {
-  constructor(public code: string) {
-    super(code)
-  }
+/** yyyy-mm-dd là ngày có thật (không nhận 30/02, năm 0000). */
+const isDate = (s: unknown): s is string => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s) || s.startsWith('0000')) return false
+  const t = Date.parse(`${s}T00:00:00Z`)
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s
 }
+
+/** Số lọc theo khách: trống = không lọc; số nguyên trong khoảng (số hoặc chuỗi chữ số); còn lại báo lỗi. */
+const customerNumber = (v: unknown, max: number): number | null => {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'string') {
+    if (!v.trim()) return null
+    if (!/^\d{1,4}$/.test(v)) throw requestError('campaign_history_request')
+    const n = Number(v)
+    if (n > max) throw requestError('campaign_history_request')
+    return n
+  }
+  if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max) return v
+  throw requestError('campaign_history_request')
+}
+
+/**
+ * Chữ tìm kiếm: bỏ nửa cặp surrogate lẻ, ký tự điều khiển (kể cả NUL) / ngắt dòng thành dấu cách, tối đa 100 ký tự (theo code point).
+ * Không chữ nào sau bước này làm hàm DB lỗi khi đọc jsonb.
+ */
+const cleanText = (v: unknown): string => {
+  if (typeof v !== 'string') return ''
+  let out = ''
+  for (const ch of v) {
+    const cp = ch.codePointAt(0) as number
+    if (cp >= 0xd800 && cp <= 0xdfff) continue
+    out += cp < 0x20 || cp === 0x7f || cp === 0x85 || cp === 0x2028 || cp === 0x2029 ? ' ' : ch
+  }
+  return Array.from(out.trim()).slice(0, 100).join('').trim()
+}
+
+const CUSTOMER_CURSOR = /^(0|[1-9][0-9]{0,6})$/
+const DATA_CURSOR = /^[1-9][0-9]{0,17}:[1-9][0-9]{0,17}$/
 
 /** Kiểm và chuẩn hoá yêu cầu trước khi gửi DB (API Web, tiến trình chính Desktop). */
 export function normalizeCampaignHistoryRequest(raw: unknown): CampaignHistoryRequest {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const r = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>
   const mode = r.mode
   if (mode !== 'catalog' && mode !== 'summary' && mode !== 'page' && mode !== 'ids') {
-    throw new CampaignHistoryRequestError('campaign_history_mode')
+    throw requestError('campaign_history_mode')
   }
-  if (!isDate(r.from) || !isDate(r.to)) throw new CampaignHistoryRequestError('campaign_history_dates')
+  if (!isDate(r.from) || !isDate(r.to)) throw requestError('campaign_history_dates')
   const span = (Date.parse(`${r.to}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86_400_000
-  if (span < 0 || span >= CAMPAIGN_HISTORY_MAX_DAYS) throw new CampaignHistoryRequestError('campaign_history_dates')
-  const accountIds = uniqNums(r.accountIds, 500)
-  const campaignIds = uniqNums(r.campaignIds, CAMPAIGN_HISTORY_MAX_CAMPAIGNS)
-  if (campaignIds.length > CAMPAIGN_HISTORY_MAX_CAMPAIGNS) throw new CampaignHistoryRequestError('campaign_history_campaigns')
+  if (span < 0 || span >= CAMPAIGN_HISTORY_MAX_DAYS) throw requestError('campaign_history_dates')
+  const accountIds = strictIds(r.accountIds, 500)
+  const campaignIds = strictIds(r.campaignIds, CAMPAIGN_HISTORY_MAX_CAMPAIGNS, 'campaign_history_campaigns')
   const kinds = pick(r.kinds, CAMPAIGN_HISTORY_KINDS)
-  const groupBy = r.groupBy === 'customer' ? 'customer' : 'data'
-  if (groupBy === 'customer' && accountIds.length !== 1) throw new CampaignHistoryRequestError('campaign_history_customer_account')
-  const num = (v: unknown, max: number) => {
-    if (v === null || v === undefined || v === '') return null
-    const n = Number(v)
-    return Number.isInteger(n) && n >= 0 && n <= max ? n : null
+  const groupBy: 'data' | 'customer' = r.groupBy === 'customer' ? 'customer' : 'data'
+  if (groupBy === 'customer' && accountIds.length !== 1) throw requestError('campaign_history_customer_account')
+  let limit = CAMPAIGN_HISTORY_PAGE_SIZE
+  if (mode === 'ids') limit = CAMPAIGN_HISTORY_MAX_ROWS
+  else {
+    const n =
+      typeof r.limit === 'number' && Number.isSafeInteger(r.limit)
+        ? r.limit
+        : typeof r.limit === 'string' && /^\d{1,3}$/.test(r.limit)
+          ? Number(r.limit)
+          : null
+    if (n !== null) limit = Math.min(500, Math.max(20, n))
   }
-  const limitRaw = Number(r.limit)
-  const limit =
-    mode === 'ids'
-      ? CAMPAIGN_HISTORY_MAX_ROWS
-      : Number.isInteger(limitRaw) && limitRaw >= 20 && limitRaw <= 500
-        ? limitRaw
-        : CAMPAIGN_HISTORY_PAGE_SIZE
+  let cursor: string | null = null
+  if (mode === 'page' && r.cursor !== null && r.cursor !== undefined && r.cursor !== '') {
+    if (typeof r.cursor !== 'string' || !(groupBy === 'customer' ? CUSTOMER_CURSOR : DATA_CURSOR).test(r.cursor)) {
+      throw requestError('campaign_history_cursor')
+    }
+    cursor = r.cursor
+  }
   const codes = Array.isArray(r.codes)
     ? [...new Set(r.codes.filter((c): c is string => typeof c === 'string' && /^[A-Z]{1,5}[0-9]{2,3}$/.test(c)))].slice(0, 100)
     : []
@@ -420,16 +488,16 @@ export function normalizeCampaignHistoryRequest(raw: unknown): CampaignHistoryRe
     results: pick(r.results, CAMPAIGN_HISTORY_RESULTS),
     codes,
     engagements: pick(r.engagements, CAMPAIGN_HISTORY_ENGAGEMENTS),
-    search: typeof r.search === 'string' ? r.search.trim().slice(0, 100) : '',
+    search: cleanText(r.search),
     requirePhone: r.requirePhone === true,
     requireUid: r.requireUid === true,
     groupBy,
-    minDaysSinceLast: groupBy === 'customer' ? num(r.minDaysSinceLast, 3650) : null,
-    maxSends: groupBy === 'customer' ? num(r.maxSends, 10_000) : null,
+    minDaysSinceLast: groupBy === 'customer' ? customerNumber(r.minDaysSinceLast, 3650) : null,
+    maxSends: groupBy === 'customer' ? customerNumber(r.maxSends, 10_000) : null,
     friend: groupBy === 'customer' && (r.friend === 'yes' || r.friend === 'no') ? r.friend : null,
-    cursor: typeof r.cursor === 'string' && r.cursor.length <= 200 ? r.cursor : null,
+    cursor,
     limit,
-    catalogSearch: typeof r.catalogSearch === 'string' ? r.catalogSearch.trim().slice(0, 100) : '',
+    catalogSearch: cleanText(r.catalogSearch),
   }
 }
 
@@ -438,13 +506,77 @@ export function campaignHistoryRpcPayload(req: CampaignHistoryRequest): Record<s
   return { ...req }
 }
 
-const PHONE_RE = /^0[35789][0-9]{8}$/
+// Chép nguyên văn normalizeVietnamMobilePhone của form (akaAgent src/shared/phone.ts = control-api phoneCheckNormalization.ts) để lọc trùng
+// khớp với form; file này không import gì (tên file khác nhau ở hai repo).
+const HISTORY_OLD_VN_MOBILE_PREFIX_MAP: Record<string, string> = {
+  '0162': '032',
+  '0163': '033',
+  '0164': '034',
+  '0165': '035',
+  '0166': '036',
+  '0167': '037',
+  '0168': '038',
+  '0169': '039',
+  '0120': '070',
+  '0121': '079',
+  '0122': '077',
+  '0126': '076',
+  '0128': '078',
+  '0123': '083',
+  '0124': '084',
+  '0125': '085',
+  '0127': '081',
+  '0129': '082',
+  '0186': '056',
+  '0188': '058',
+  '0199': '059',
+}
 
-export function normalizeCampaignHistoryPhone(raw: string | null | undefined): string {
-  let s = String(raw ?? '').replace(/[^0-9+]/g, '')
-  if (s.startsWith('+84')) s = `0${s.slice(3)}`
-  else if (s.startsWith('84') && s.length === 11) s = `0${s.slice(2)}`
-  return PHONE_RE.test(s) ? s : ''
+function historyPhoneInputText(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.trunc(value).toString() : ''
+  }
+  const text = String(value).trim()
+  if (/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(text)) {
+    const parsed = Number(text)
+    return Number.isFinite(parsed) ? Math.trunc(parsed).toString() : text
+  }
+  return text
+}
+
+export function normalizeCampaignHistoryPhone(raw: unknown): string {
+  let digits = historyPhoneInputText(raw).replace(/\D+/g, '')
+  if (!digits) return ''
+
+  if (digits.startsWith('0084') && digits.length >= 13) {
+    digits = `0${digits.slice(4)}`
+  } else if (digits.startsWith('84') && digits.length >= 11) {
+    digits = `0${digits.slice(2)}`
+  }
+  if (digits.length === 9 && /^[35789]/.test(digits)) {
+    digits = `0${digits}`
+  }
+  if (digits.length === 10) {
+    const mappedPrefix = HISTORY_OLD_VN_MOBILE_PREFIX_MAP[`0${digits.slice(0, 3)}`]
+    if (mappedPrefix) digits = `${mappedPrefix}${digits.slice(3)}`
+  }
+  if (digits.length === 11) {
+    const mappedPrefix = HISTORY_OLD_VN_MOBILE_PREFIX_MAP[digits.slice(0, 4)]
+    if (mappedPrefix) digits = `${mappedPrefix}${digits.slice(4)}`
+  }
+
+  return /^0[35789]\d{8}$/.test(digits) ? digits : ''
+}
+
+// Khoảng trắng như normalizeGuardUid (campaignUidAccountGuard.ts) cộng các ký tự không độ rộng U+200C, U+200D, U+2060.
+const HISTORY_UID_SPACE = new RegExp('[\\s\\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200d\\u2028\\u2029\\u202f\\u205f\\u2060\\u3000\\ufeff]+', 'g')
+
+/** UID Zalo dùng để lọc trùng / thêm vào chiến dịch: bỏ khoảng trắng, một đuôi "_0"; chỉ 5–30 chữ số. Không hợp lệ thì ''. */
+export function campaignHistoryUidKey(value: unknown): string {
+  if (typeof value !== 'string' && typeof value !== 'number') return ''
+  const cleaned = String(value).replace(HISTORY_UID_SPACE, '').replace(/_0$/, '')
+  return /^[0-9]{5,30}$/.test(cleaned) ? cleaned : ''
 }
 
 export interface CampaignHistoryPickRow {
@@ -463,6 +595,8 @@ export interface CampaignHistoryPlan {
   duplicates: number
   existing: number
   unknown: number
+  /** Chiến dịch theo UID: dòng của tài khoản Zalo khác tài khoản của chiến dịch (UID gắn theo tài khoản), bị bỏ. */
+  otherAccount: number
   withUid: number
   phoneOnly: number
   overLimit: boolean
@@ -472,6 +606,8 @@ export interface CampaignHistoryPlan {
  * Bước xác nhận: lọc trùng, bỏ dòng thiếu thông tin, bỏ dòng đã có trong chiến dịch.
  * Chiến dịch SĐT: giữ UID chỉ khi tài khoản gốc trùng tài khoản của chiến dịch (một tài khoản).
  * Chiến dịch nhiều tài khoản: giữ sourceAccountId để form quyết định sau khi chia đều (campaignHistoryUidForAccount).
+ * Chiến dịch theo UID (bạn bè, khách hàng cũ): chỉ giữ dòng của đúng tài khoản của chiến dịch.
+ * existing nhận giá trị thô của form (hàm tự chuẩn hoá SĐT / UID).
  */
 export function planCampaignHistoryAdd(
   target: CampaignHistoryTarget,
@@ -481,25 +617,37 @@ export function planCampaignHistoryAdd(
   options: { dropUnknown?: boolean } = {},
 ): CampaignHistoryPlan {
   const byPhone = target === 'zalo_message_phone'
-  const havePhones = new Set(existing.phones)
-  const haveUids = new Set(existing.uids)
+  const havePhones = new Set<string>()
+  for (const x of existing.phones) {
+    const v = normalizeCampaignHistoryPhone(x)
+    if (v) havePhones.add(v)
+  }
+  const haveUids = new Set<string>()
+  for (const x of existing.uids) {
+    const v = campaignHistoryUidKey(x)
+    if (v) haveUids.add(v)
+  }
+  const oneAccount = campaignAccountIds.length === 1 ? campaignAccountIds[0] : null
   const seen = new Set<string>()
   const rows: CampaignHistoryPlan['rows'] = []
   let missing = 0
   let duplicates = 0
   let existingCount = 0
   let unknown = 0
-  let withUid = 0
-  let phoneOnly = 0
+  let otherAccount = 0
   for (const p of picked) {
     if (p.result === 'unknown') {
       unknown += 1
       if (options.dropUnknown) continue
     }
     const phone = normalizeCampaignHistoryPhone(p.phone)
-    const uid = String(p.uid ?? '').trim()
+    const uid = campaignHistoryUidKey(p.uid)
     if (byPhone ? !phone : !uid) {
       missing += 1
+      continue
+    }
+    if (!byPhone && (oneAccount === null || p.accountId !== oneAccount)) {
+      otherAccount += 1
       continue
     }
     const key = byPhone ? phone : uid
@@ -512,25 +660,27 @@ export function planCampaignHistoryAdd(
       existingCount += 1
       continue
     }
-    let keptUid = uid
-    if (byPhone) {
-      const same = campaignAccountIds.length === 1 && campaignAccountIds[0] === p.accountId
-      if (campaignAccountIds.length === 1 && !same) keptUid = ''
-      if (campaignAccountIds.length === 1) {
-        if (keptUid) withUid += 1
-        else phoneOnly += 1
-      }
-    }
+    const keptUid = byPhone && oneAccount !== null && p.accountId !== oneAccount ? '' : uid
     rows.push({ name: String(p.name ?? '').trim(), phone, uid: keptUid, sourceAccountId: p.accountId })
   }
   const overLimit = rows.length > CAMPAIGN_HISTORY_MAX_ROWS
+  const kept = overLimit ? rows.slice(0, CAMPAIGN_HISTORY_MAX_ROWS) : rows
+  let withUid = 0
+  let phoneOnly = 0
+  if (byPhone && oneAccount !== null) {
+    for (const row of kept) {
+      if (row.uid) withUid += 1
+      else phoneOnly += 1
+    }
+  }
   return {
-    rows: overLimit ? rows.slice(0, CAMPAIGN_HISTORY_MAX_ROWS) : rows,
+    rows: kept,
     selected: picked.length,
     missing,
     duplicates,
     existing: existingCount,
     unknown,
+    otherAccount,
     withUid,
     phoneOnly,
     overLimit,
@@ -553,7 +703,124 @@ export function campaignHistoryResultTone(r: CampaignHistoryResult): 'ok' | 'war
   return 'muted'
 }
 
+// ---- Lỗi: một bảng mã cho Desktop và API Web ----------------------------------------------------------------------------
+
+/** Lượt đọc bị lượt mới cùng loại thay thế, người dùng đóng form hoặc phiên đăng nhập đổi: giao diện bỏ qua, không báo lỗi. */
+export const CAMPAIGN_HISTORY_CANCELLED = 'campaign_history_cancelled'
+
+/** Mã lỗi → HTTP status (API Web). Desktop dùng cùng mã. */
+export const CAMPAIGN_HISTORY_STATUS: Readonly<Record<string, number>> = Object.freeze({
+  campaign_history_not_ready: 503,
+  campaign_history_busy: 503,
+  campaign_history_timeout: 504,
+  campaign_history_cancelled: 499,
+  campaign_history_failed: 502,
+  campaign_history_denied: 403,
+  campaign_history_scope: 403,
+  campaign_history_account: 403,
+  campaign_history_campaign: 403,
+  campaign_history_mode: 400,
+  campaign_history_dates: 400,
+  campaign_history_campaigns: 400,
+  campaign_history_customer_account: 400,
+  campaign_history_cursor: 400,
+  campaign_history_request: 400,
+})
+
+/** Mã do hàm DB V786 ném (RAISE … USING ERRCODE 22023 / 42501). Chỉ các mã này được lấy từ câu lỗi của DB. */
+const CAMPAIGN_HISTORY_DB_CODES: readonly string[] = [
+  'campaign_history_scope',
+  'campaign_history_account',
+  'campaign_history_campaign',
+  'campaign_history_mode',
+  'campaign_history_dates',
+  'campaign_history_campaigns',
+  'campaign_history_customer_account',
+  'campaign_history_cursor',
+  'campaign_history_request',
+]
+
+export function campaignHistoryHttpStatus(code: string | null | undefined): number {
+  return (code && CAMPAIGN_HISTORY_STATUS[code]) || 502
+}
+
+/**
+ * Lỗi của hàm DB / PostgREST → mã của form. Chỉ đọc code (SQLSTATE) và đầu câu message, không đọc details / hint; không bao giờ đưa
+ * ra một tên ngoài bảng mã (ví dụ "campaign_history_v1 does not exist").
+ */
+export function campaignHistoryDbFailure(
+  error: { code?: unknown; message?: unknown } | null | undefined,
+): { code: string; status: number } {
+  const sqlState = error && typeof error === 'object' ? error.code : undefined
+  const message = error && typeof error === 'object' && typeof error.message === 'string' ? error.message : ''
+  const done = (code: string) => ({ code, status: campaignHistoryHttpStatus(code) })
+  if (sqlState === 'PGRST202' || sqlState === '42883') return done('campaign_history_not_ready')
+  const match = /^(campaign_history_[a-z]+(?:_[a-z]+)*)(?![A-Za-z0-9_])/.exec(message)
+  if (match && CAMPAIGN_HISTORY_DB_CODES.includes(match[1])) return done(match[1])
+  if (sqlState === '42501') return done('campaign_history_denied')
+  if (sqlState === '22023') return done('campaign_history_request')
+  if (sqlState === '57014') return done('campaign_history_timeout')
+  return done('campaign_history_failed')
+}
+
+/** Lượt đọc bị báo bận (hàng đợi đầy): giao diện tự thử lại sau 1,5 giây, tối đa 2 lần. */
+export const CAMPAIGN_HISTORY_BUSY_RETRY_MS = 1500
+export const CAMPAIGN_HISTORY_BUSY_RETRIES = 2
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const objArray = (v: unknown): Record<string, unknown>[] | null => (Array.isArray(v) && v.every(isObj) ? (v as Record<string, unknown>[]) : null)
+
+/** Kiểm hình dạng câu trả lời của hàm DB theo chế độ; trả bản mới chỉ có các trường đã khai, sai hình dạng thì null. */
+export function parseCampaignHistoryResponse(mode: CampaignHistoryMode, data: unknown): CampaignHistoryResponse | null {
+  if (!isObj(data)) return null
+  if (mode === 'catalog') {
+    const accounts = objArray(data.accounts)
+    const campaigns = objArray(data.campaigns)
+    if (!accounts || !campaigns || !isNum(data.campaignTotal)) return null
+    return {
+      mode,
+      accounts: accounts as unknown as CampaignHistoryAccount[],
+      campaigns: campaigns as unknown as CampaignHistoryCampaign[],
+      campaignTotal: data.campaignTotal,
+    }
+  }
+  if (mode === 'summary') {
+    if (!isObj(data.results) || !isNum(data.total) || !isNum(data.campaigns)) return null
+    const codes = objArray(data.codes)
+    if (!codes) return null
+    const results = {} as Record<CampaignHistoryResult, number>
+    for (const key of CAMPAIGN_HISTORY_RESULTS) {
+      const n = data.results[key]
+      if (!isNum(n)) return null
+      results[key] = n
+    }
+    return { mode, results, codes: codes as unknown as CampaignHistoryCodeCount[], total: data.total, campaigns: data.campaigns }
+  }
+  const rows = objArray(data.rows)
+  if (!rows) return null
+  if (data.total !== undefined && data.total !== null && !isNum(data.total)) return null
+  const total = isNum(data.total) ? { total: data.total } : {}
+  if (mode === 'page') {
+    const cursor = data.cursor === undefined ? null : data.cursor
+    if (cursor !== null && (typeof cursor !== 'string' || cursor.length > 200)) return null
+    return { mode, rows: rows as unknown as CampaignHistoryRow[], cursor, ...total }
+  }
+  if (typeof data.truncated !== 'boolean') return null
+  return { mode, rows: rows as unknown as CampaignHistoryRow[], truncated: data.truncated, ...total }
+}
+
 export function campaignHistoryErrorMessage(code: string | null | undefined): string {
   if (code === 'campaign_history_not_ready') return campaignHistoryText.notReady
+  if (code === 'campaign_history_busy') return campaignHistoryText.busy
+  if (code === 'campaign_history_timeout') return campaignHistoryText.timeout
+  if (
+    code === 'campaign_history_denied' ||
+    code === 'campaign_history_scope' ||
+    code === 'campaign_history_account' ||
+    code === 'campaign_history_campaign'
+  ) {
+    return campaignHistoryText.denied
+  }
   return campaignHistoryText.error
 }
