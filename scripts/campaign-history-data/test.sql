@@ -140,7 +140,7 @@ SELECT pg_temp.ok(jsonb_array_length(r->'rows') = 4, 'ids: requirePhone bỏ dat
 FROM (SELECT public.aka_agent_campaign_history_v1(1,3,pg_temp.req('{"mode":"ids","requirePhone":true,"results":["success","failed","unknown"]}')) r) z;
 
 -- theo khách
-SELECT pg_temp.ok(jsonb_array_length(r->'rows') = 4, 'khách: gộp theo UID trong tài khoản 1 (U1, U2, U6, U9)')
+SELECT pg_temp.ok(jsonb_array_length(r->'rows') = 4 AND (r->>'total')::int = 4, 'khách: gộp theo UID trong tài khoản 1 (U1, U2, U6, U9), có tổng số khách')
 FROM (SELECT public.aka_agent_campaign_history_v1(1,3,pg_temp.req('{"mode":"page","groupBy":"customer","accountIds":[1]}')) r) z;
 SELECT pg_temp.ok((SELECT (x->>'sends')::int = 2 AND (x->>'campaignCount')::int = 2 AND (x->>'isFriend')::boolean
     AND x->>'campaignId' = '15' AND x->'engagement' = '["replied"]'

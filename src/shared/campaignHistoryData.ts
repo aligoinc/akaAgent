@@ -127,11 +127,15 @@ export interface CampaignHistoryRow {
 export interface CampaignHistoryPage {
   rows: CampaignHistoryRow[]
   cursor: string | null
+  /** Chỉ khi xem theo khách: tổng số khách khớp bộ lọc. */
+  total?: number
 }
 
 export interface CampaignHistoryIds {
   rows: CampaignHistoryRow[]
   truncated: boolean
+  /** Chỉ khi xem theo khách: tổng số khách khớp bộ lọc. */
+  total?: number
 }
 
 export type CampaignHistoryResponse =
@@ -404,7 +408,7 @@ export function normalizeCampaignHistoryRequest(raw: unknown): CampaignHistoryRe
         ? limitRaw
         : CAMPAIGN_HISTORY_PAGE_SIZE
   const codes = Array.isArray(r.codes)
-    ? [...new Set(r.codes.filter((c): c is string => typeof c === 'string' && /^[A-Z]{2,5}[0-9]{2,3}$/.test(c)))].slice(0, 100)
+    ? [...new Set(r.codes.filter((c): c is string => typeof c === 'string' && /^[A-Z]{1,5}[0-9]{2,3}$/.test(c)))].slice(0, 100)
     : []
   return {
     mode,

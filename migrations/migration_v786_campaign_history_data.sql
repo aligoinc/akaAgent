@@ -320,6 +320,7 @@ BEGIN
     SELECT c.*, row_number() OVER (ORDER BY c.last_at DESC NULLS LAST, c.uid) rn FROM cust c
   )
   SELECT jsonb_build_object(
+    'total', (SELECT count(*) FROM numbered),
     CASE WHEN v_mode = 'ids' THEN 'truncated' ELSE 'cursor' END,
     CASE WHEN v_mode = 'ids' THEN to_jsonb((SELECT count(*) FROM numbered) > 10000)
          ELSE CASE WHEN (SELECT count(*) FROM numbered) > v_offset + v_limit THEN to_jsonb((v_offset + v_limit)::text) END END,
