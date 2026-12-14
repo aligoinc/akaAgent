@@ -3,6 +3,23 @@ export interface FilterReadPolicy { concurrency: number; pending: number; deadli
 export const FILTER_READ_POLICY: FilterReadPolicy = { concurrency: 2, pending: 8, deadlineMs: 65000, serverBudgetMs: 60000 }
 /** A transport deadline cannot confirm that the remote database has stopped. */
 export class FilterTransportTimeoutError extends Error {}
+/**
+ * The request provably never left the machine (DNS lookup or TCP connect failed), so the database never saw it and the
+ * read slot can be freed at once. Anything not matched here keeps the server budget (fail safe).
+ */
+export class FilterRequestNotSentError extends Error {}
+// postgrest-js (non-throw mode) turns a fetch rejection into { status: 0, error: { message: 'TypeError: fetch failed',
+// details: '<stack>\n\nCaused by: <name>: <message> (<cause.code>)\n<stack>', code: '' } }. undici only fails a request on a
+// connect error while it was never written. The format is guarded by a tripwire test against the installed postgrest-js.
+const NOT_SENT = /\nCaused by: (?:Error: getaddrinfo [^\n]*\((?:ENOTFOUND|EAI_AGAIN)\)|Error: connect [^\n]*\((?:ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ENETDOWN|EADDRNOTAVAIL|ETIMEDOUT)\)|ConnectTimeoutError: [^\n]*\(UND_ERR_CONNECT_TIMEOUT\)|AggregateError: [^\n]*\((?:ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ENETDOWN|EADDRNOTAVAIL|ETIMEDOUT)\))(?:\n|$)/
+export function filterRequestNeverSent(
+  result: { status?: number; error?: { message?: unknown; details?: unknown; code?: unknown } | null },
+  aborted: boolean
+): boolean {
+  return !aborted && result.status === 0 && !result.error?.code &&
+    result.error?.message === 'TypeError: fetch failed' &&
+    NOT_SENT.test(String(result.error?.details ?? ''))
+}
 /** Messages the coordinator rejects with, so callers can classify them without copying the text. */
 export const FILTER_READ_REJECT = {
   invalid: 'Mã lượt lọc không hợp lệ.',

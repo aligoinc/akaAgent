@@ -10,7 +10,7 @@ import {
 import { CAMPAIGN_HISTORY_CANCELLED, type CampaignHistoryIpcResult } from '../../../shared/campaignHistoryDataDesktop'
 import { onCurrentUserSessionChanged, requireCurrentUser } from '../currentUser'
 import { getSupabaseClient } from '../supabaseClient'
-import { FILTER_READ_REJECT, FilterReadCoordinator, FilterTransportTimeoutError } from './filterReadCoordinator'
+import { FILTER_READ_REJECT, FilterReadCoordinator, FilterRequestNotSentError, FilterTransportTimeoutError, filterRequestNeverSent } from './filterReadCoordinator'
 
 /**
  * Form "Lấy data từ chiến dịch cũ": đọc qua public.aka_agent_campaign_history_v1 (chỉ đọc). Tối đa 2 lượt cùng lúc trong
@@ -46,6 +46,8 @@ export async function readCampaignHistory(sender: number, raw: unknown): Promise
             p_request: campaignHistoryRpcPayload(request),
           })
           .abortSignal(transport.signal)
+        // Yêu cầu chưa rời máy (không phân giải tên miền / không mở được kết nối): DB không chạy gì, trả chỗ đọc ngay.
+        if (filterRequestNeverSent(result, transport.signal.aborted)) throw new FilterRequestNotSentError('transport')
         if (transport.signal.aborted || result.status === 0 || (result.error && !result.error.code)) {
           throw new FilterTransportTimeoutError('transport')
         }
@@ -65,7 +67,7 @@ export async function readCampaignHistory(sender: number, raw: unknown): Promise
     return { ok: true, data: parsed }
   } catch (error) {
     if (error instanceof CampaignHistoryRequestError) return failure(error.code)
-    if (error instanceof FilterTransportTimeoutError) return failure('campaign_history_timeout')
+    if (error instanceof FilterTransportTimeoutError || error instanceof FilterRequestNotSentError) return failure('campaign_history_timeout')
     const message = error instanceof Error ? error.message : ''
     if (message === FILTER_READ_REJECT.busy) return failure('campaign_history_busy')
     if (message === FILTER_READ_REJECT.deadline) return failure('campaign_history_timeout')

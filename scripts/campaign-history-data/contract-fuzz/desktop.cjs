@@ -181,6 +181,23 @@ async function run(r, F, opts) {
     if (startedAfter !== null && startedAfter > 300 + 400) F.add('desktop.status0_slot_held_too_long', 'slot held well past the server budget', { startedAfter })
   }
 
+  // ---- Status 0 when the request never left the machine (connect refused): timeout text, slot freed at once ------------------
+  {
+    M = fresh()
+    H.user = { staffId: 77, organizationId: 9 }
+    H.calls = []
+    const details = 'TypeError: fetch failed\n    at node:internal/deps/undici/undici:13510:13\n\nCaused by: Error: connect ECONNREFUSED 127.0.0.1:59321 (ECONNREFUSED)\nError: connect ECONNREFUSED 127.0.0.1:59321\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)'
+    H.outcome = ({ args }) => (args.p_request.mode === 'page' ? { data: null, error: { message: 'TypeError: fetch failed', details, hint: '', code: '' }, status: 0 } : { data: validData('summary'), error: null, status: 200 })
+    const t0 = Date.now()
+    const lost = await Promise.all([101, 102].map(sender => M.readCampaignHistory(sender, { mode: 'page', from: '2026-11-20', to: '2026-12-10', accountIds: [1] })))
+    for (const x of lost) if (x.ok || x.code !== 'campaign_history_timeout') F.add('desktop.not_sent_code', 'never-sent status 0 does not map to campaign_history_timeout', { res: show(x) })
+    const next = await M.readCampaignHistory(103, { mode: 'summary', from: '2026-11-20', to: '2026-12-10' })
+    const call = H.calls.find(c => c.args.p_request.mode === 'summary')
+    const startedAfter = call ? call.at - t0 : null
+    counts.slot_after_not_sent = { startedAfter, ok: next.ok }
+    if (startedAfter === null || startedAfter > 200) F.add('desktop.not_sent_slot_held', 'a request that never left the machine kept its slot', { startedAfter })
+  }
+
   // ---- Queue full → campaign_history_busy -------------------------------------------------------------------------------
   {
     M = fresh()
