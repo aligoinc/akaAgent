@@ -192,6 +192,9 @@ function merge(a: OldPhoneRow, b: OldPhoneRow): OldPhoneRow {
     tags: union(a.tags, b.tags),
   }
 }
+type Item = { packed: string; phone: string; name: string; at: number; tags: string[]; senderIds: number[] }
+// Rows parsed and ranked once per batch, so filters and pages only scan.
+type Index = { items: Item[]; tags: string[]; view?: { key: string; matches: Item[]; recent: number } }
 type Entry = {
   owner: string
   scope: string
@@ -200,6 +203,29 @@ type Entry = {
   rows: Map<string, string>
   expires: number
   bytes: number
+  index?: Index
+}
+function indexOf(entry: Entry): Index {
+  if (entry.index) return entry.index
+  const tags = new Set<string>()
+  const ranked: { item: Item; rank: string }[] = []
+  for (const packed of entry.rows.values()) {
+    const r: OldPhoneRow = JSON.parse(packed)
+    for (const label of r.tags) tags.add(label)
+    ranked.push({
+      item: {
+        packed,
+        phone: r.phone,
+        name: r.name.toLowerCase(),
+        at: Date.parse(r.lastAt),
+        tags: r.tags,
+        senderIds: r.senderIds,
+      },
+      rank: order(r),
+    })
+  }
+  ranked.sort((a, b) => (a.rank === b.rank ? 0 : a.rank > b.rank ? -1 : 1))
+  return (entry.index = { items: ranked.map((r) => r.item), tags: Array.from(tags).sort() })
 }
 const validIds = (a: number[]) =>
   Array.isArray(a) && a.every((i) => Number.isSafeInteger(i) && i > 0) && new Set(a).size === a.length
@@ -306,6 +332,7 @@ export class OldPhoneCache {
           throw new Error()
         if (this.busy.get(key) !== job || signal?.aborted) return { error: oldPhoneText.expired }
         const rows = entry?.rows ?? new Map<string, string>()
+        if (entry) entry.index = undefined
         let budget = this.sessionBytes
         for (const e of this.entries.values()) if (e.owner === owner && e !== entry) budget -= e.bytes
 
@@ -375,31 +402,39 @@ export class OldPhoneCache {
       throw new Error()
     const q = search.trim().toLowerCase(),
       digits = q.replace(/\D/g, '')
-    const since = Date.parse(entry.progress.asOf) - days * 86400000
-    const tags = new Set<string>()
-    let recent = 0
-    const matches: { row: OldPhoneRow; rank: string }[] = []
-    for (const packed of entry.rows.values()) {
-      const r: OldPhoneRow = JSON.parse(packed)
-      for (const label of r.tags) tags.add(label)
-      if (days && Date.parse(r.lastAt) >= since) {
-        recent++
-        continue
+    const index = indexOf(entry)
+    const viewKey = JSON.stringify([q, days, tag, sender])
+    if (index.view?.key !== viewKey) {
+      const since = Date.parse(entry.progress.asOf) - days * 86400000
+      let recent = 0
+      const matches: Item[] = []
+      for (const r of index.items) {
+        if (days && r.at >= since) {
+          recent++
+          continue
+        }
+        if ((tag && !r.tags.includes(tag)) || (sender && !r.senderIds.includes(sender))) continue
+        if (q && !r.name.includes(q) && !(digits && r.phone.includes(digits))) continue
+        matches.push(r)
       }
-      if ((tag && !r.tags.includes(tag)) || (sender && !r.senderIds.includes(sender))) continue
-      if (q && !r.name.toLowerCase().includes(q) && !(digits && r.phone.includes(digits))) continue
-      matches.push({ row: r, rank: order(r) })
+      index.view = { key: viewKey, matches, recent }
     }
-    matches.sort((a, b) => (a.rank === b.rank ? 0 : a.rank > b.rank ? -1 : 1))
+    const { matches, recent } = index.view
+    const row = (r: Item): OldPhoneRow => JSON.parse(r.packed)
     if (req.op === 'select')
-      return { recipients: matches.slice(0, OLD_PHONE_LIMIT).map(({ row: { phone, name } }) => ({ phone, name })) }
+      return {
+        recipients: matches.slice(0, OLD_PHONE_LIMIT).map((r) => {
+          const { phone, name } = row(r)
+          return { phone, name }
+        }),
+      }
     if (!Number.isSafeInteger(req.page) || req.page < 0) throw new Error()
     return {
       page: {
-        rows: matches.slice(req.page * 100, req.page * 100 + 100).map((r) => r.row),
+        rows: matches.slice(req.page * 100, req.page * 100 + 100).map(row),
         total: matches.length,
         recent,
-        tags: Array.from(tags).sort(),
+        tags: [...index.tags],
       },
     }
   }
@@ -466,9 +501,11 @@ export class OldPhonePicker {
   private run?: AbortController
   private lookup?: AbortController
   private query = 0
+  private searchTimer?: ReturnType<typeof setTimeout>
   private id = ''
   private paused = false
   scope: OldPhoneScope = { from: oldPhoneDate(29), to: oldPhoneDate(), campaignIds: [] }
+  private catalogScope: OldPhoneScope = this.scope
   filter: Filter
   accounts: OldPhoneAccount[] = []
   campaigns: OldPhoneCampaign[] = []
@@ -507,6 +544,7 @@ export class OldPhonePicker {
     this.listeners.forEach((cb) => cb())
   }
   dispose = () => {
+    clearTimeout(this.searchTimer)
     if (this.id) {
       const id = this.id
       this.id = ''
@@ -633,7 +671,17 @@ export class OldPhonePicker {
     this.stopped = false
     this.emit()
   }
+  // Show the typed text at once and query once typing pauses.
+  type(search: string) {
+    if (!this.progress || this.reading || (this.progress.capped && !this.progress.size)) return
+    this.filter = { ...this.filter, search }
+    this.selected.clear()
+    this.emit()
+    clearTimeout(this.searchTimer)
+    this.searchTimer = setTimeout(() => void this.show(0), 250)
+  }
   async show(page: number, change?: Partial<Filter>, fromBatch = false) {
+    clearTimeout(this.searchTimer)
     if (!this.progress || (this.reading && !fromBatch) || (this.progress.capped && !this.progress.size)) return
     if (change) {
       this.filter = { ...this.filter, ...change }
@@ -669,10 +717,11 @@ export class OldPhonePicker {
   get all() {
     return this.selected.size > 0 && this.selected.size === Math.min(this.page.total, OLD_PHONE_LIMIT)
   }
-  async select() {
+  // Rows numbered from 1 in table order. Selection keeps the 20,000 cap.
+  async select(range?: { start: number; end: number }) {
     if (this.busy || !this.progress || (this.progress.capped && !this.progress.size)) return
     this.error = ''
-    if (this.all) {
+    if (this.all && !range) {
       this.selected.clear()
       this.emit()
       return
@@ -684,7 +733,10 @@ export class OldPhonePicker {
       const res = await this.port({ op: 'select', id: this.id, filter: this.filter }, this.run?.signal)
       if (seq !== this.query) return
       if (!res.recipients || res.recipients.length > OLD_PHONE_LIMIT) this.error = res.error || oldPhoneText.failed
-      else this.selected = new Map(res.recipients.map(({ phone, name }) => [phone, { phone, name }]))
+      else {
+        const rows = range ? res.recipients.slice(range.start - 1, range.end) : res.recipients
+        this.selected = new Map(rows.map(({ phone, name }) => [phone, { phone, name }]))
+      }
     } catch {
       if (seq === this.query) this.error = oldPhoneText.failed
     } finally {
@@ -725,10 +777,21 @@ export class OldPhonePicker {
     this.scope = { ...this.scope, campaignIds: this.draft.map((c) => c.id) }
     void this.start()
   }
-  async find(search: string, kind: string, next = false) {
+  // Commit the drafts of a form that applies accounts, dates and campaigns together.
+  load(ids: number[], from: string, to: string) {
+    this.campaigns = this.draft.filter((c) => !ids.length || ids.includes(c.accountId))
+    this.setScope(ids, from, to)
+  }
+  clearDraft() {
+    this.draft = []
+    this.emit()
+  }
+  // A form may list campaigns for its draft accounts and dates before they are read.
+  async find(search: string, kind: string, next = false, scope?: OldPhoneScope) {
     if (next && (search !== this.term || this.loadingCatalog || this.catalog.rows.length >= this.catalog.total)) return
     this.lookup?.abort()
     const lookup = (this.lookup = new AbortController())
+    this.catalogScope = next ? this.catalogScope : (scope ?? this.scope)
     this.term = search
     this.kind = kind
     this.catalogError = ''
@@ -737,13 +800,13 @@ export class OldPhonePicker {
     this.emit()
     try {
       const res = await this.port(
-        { op: 'campaigns', scope: this.scope, id: this.id, search, kind, offset: this.catalog.rows.length },
+        { op: 'campaigns', scope: this.catalogScope, id: this.id, search, kind, offset: this.catalog.rows.length },
         lookup.signal
       )
       if (lookup.signal.aborted) return
       if (!res.catalog) this.catalogError = res.error || oldPhoneText.failed
       else {
-        if (!this.scope.accountIds) this.accounts = res.catalog.accounts
+        if (!this.catalogScope.accountIds) this.accounts = res.catalog.accounts
         this.catalog = { ...res.catalog, rows: [...this.catalog.rows, ...res.catalog.rows] }
       }
     } catch {

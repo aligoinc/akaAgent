@@ -1,0 +1,58 @@
+/* Only what the "Quét data" classes do not cover. */
+.old-phone-scan .data-scan-tag-filter-option,
+.old-phone-scan .data-scan-zalo-remarketing-action-option {
+  align-items: center;
+}
+.old-phone-scan-meta {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.old-phone-scan-campaigns {
+  width: max(100%, 420px);
+  max-height: min(380px, 52vh);
+}
+.old-phone-scan-campaign-search {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  gap: 6px;
+  margin: -6px -6px 6px;
+  padding: 6px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-default);
+}
+.old-phone-scan-campaign-note {
+  padding: 6px 8px 2px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.data-scan-progress.is-collapsed.old-phone-scan-status {
+  min-height: 36px;
+  max-height: none;
+  overflow: visible;
+  flex: none;
+  height: auto;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-right: 10px;
+  font-size: 12px;
+}
+.old-phone-scan-status > span:first-of-type {
+  min-width: 0;
+}
+.old-phone-scan-status .btn {
+  flex: none;
+}
+.old-phone-scan-status .btn:first-of-type {
+  margin-left: auto;
+}
+.old-phone-scan-error {
+  color: var(--accent-error);
+}
+.old-phone-scan-senders {
+  width: 100%;
+}
