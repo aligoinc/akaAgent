@@ -4,9 +4,8 @@ Người dùng yêu cầu 14/12/2026 (từ phiên SqlServerDashboard, rà mọi 
 thông báo của app và Trợ lý aka không, chốt **"Chọn a"** (dừng khi tổ chức không còn gói nào còn hạn), rồi "Hãy thực thi phương án
 này cho đến khi xong thì thôi". Ba điểm chưa chốt riêng lấy theo đề xuất: ân hạn 3 ngày, dừng email + đẩy, gói nào cũng tính.
 
-**Trạng thái: mã trên nhánh `claude/gracious-galileo-y26uuy` (bản 2: năm hàm, sau vòng kiểm thử 3 vòng sạch liền 14/12/2026). [V794](../migrations/migration_v794_notification_stop_when_expired.sql)
-CHƯA áp lên akachat; áp phải có người dùng duyệt.** Áp xong công tắc vẫn `off` (chưa đổi hành vi); bật là một bước riêng.
-Không sửa API, Web, iPhone, Desktop.
+**Trạng thái (14/12/2026): V794 bản 2 ĐÃ ÁP lên akachat 19:20:52 VN theo yêu cầu người dùng ("Áp đi sau đó pr và mege"), công
+tắc `notifications.expired_stop` ĐÃ BẬT `on` 19:21:26 VN; mã merge `dev_3`.** Biên nhận ở mục 5a. Không sửa API, Web, iPhone, Desktop.
 
 ## 1. Vì sao (đo trên akachat 14/12/2026)
 
@@ -141,6 +140,21 @@ Bộ test sẵn có của module thông báo trong akaAgentWebApp: 137 / 137.
    hạn nhận đủ (khoảng 1.100 email).
 
 Dừng khẩn cấp: `UPDATE … SET value = 'off' …` (có hiệu lực từ lượt kế tiếp).
+
+## 5a. Biên nhận áp + bật (14/12/2026)
+
+- Trước khi áp (chỉ đọc): năm hàm đúng md5 nguồn (`schedule_reports` `c72d5b23…`, `fanout` `461b803b…`, `proactive_emit`
+  `458a7ac2…`, `ai_assistant_notify` `5fe1f904…`, `ai_core_emit` `e6b45a55…`), sổ chưa có V794 (lớn nhất V793), chưa có hàm mới /
+  hai dòng cài đặt, đúng 4 hàm INSERT vào `auto_notification_deliveries`.
+- Áp bằng `apply_migration`, tên sổ = tên tệp: `20261214122052 / migration_v794_notification_stop_when_expired`; nội dung = tệp bỏ hai
+  dòng `BEGIN;` / `COMMIT;` (md5 tệp `d74e5043…`). Không áp lại.
+- Sau khi áp: năm hàm đúng md5 đích (`eb10ef5a…`, `a4cde0e7…`, `46a7e85b…`, `c6c2c0a8…`, `33a8301d…`), hàm mới md5
+  `f08c7a0e…` quyền `{postgres=X/postgres}`, công tắc `off`, ân hạn `3`.
+- Chạy thử trên production trong giao dịch tự huỷ (bật công tắc rồi huỷ): nhân viên đang bật Chào ngày mới được phép 2.632 → còn
+  1.414 theo hàm thật, cách tính độc lập (hạn muộn nhất của tổ chức) cũng 1.414, lệch 0; nhân viên tổ chức 1 bị chặn 0.
+- Bật: `notifications.expired_stop = on` lúc 19:21:26 VN. Lượt Chào ngày mới đầu tiên theo quy tắc mới: 07:00 VN 15/12/2026.
+- Theo dõi: ba buổi sáng 15–17/12 đếm Chào ngày mới theo nhóm còn hạn / hết hạn, `last_error = 'package_expired'`, lượt gửi
+  `assistant.*` của tổ chức hết hạn phải bằng 0.
 
 ## 6. Ảnh hưởng tới số liệu
 
