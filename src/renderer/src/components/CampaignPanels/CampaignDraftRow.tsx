@@ -7,12 +7,16 @@ interface Props {
   accountLabel: string
   scheduleLabel: string
   updatedLabel: string
+  /** Giá trị cột ngày theo cách sắp (mặc định: lịch gửi); rê chuột vẫn thấy lịch gửi. */
+  dateLabel?: string
+  /** Cột ngày không có giá trị (vd. "Chưa chạy"): chữ mờ như dòng chiến dịch. */
+  dateEmpty?: boolean
   opening: string | null
   onOpen: () => void
   onDelete: () => void
 }
 
-export default function CampaignDraftRow({ draft, actionLabel, accountLabel, scheduleLabel, updatedLabel, opening, onOpen, onDelete }: Props) {
+export default function CampaignDraftRow({ draft, actionLabel, accountLabel, scheduleLabel, updatedLabel, dateLabel, dateEmpty, opening, onOpen, onDelete }: Props) {
   return (
     <div className="campaign-table-row is-draft" onClick={() => { if (!opening) onOpen() }}>
       <div className="campaign-col col-campaign" title={`${draft.name}\n${actionLabel}`}>
@@ -45,7 +49,7 @@ export default function CampaignDraftRow({ draft, actionLabel, accountLabel, sch
       </div>
       <div className="campaign-col col-account" title={accountLabel}><div className="campaign-strong-line">{accountLabel}</div></div>
       <div className="campaign-col col-data-group"><span className="campaign-cell-muted">—</span></div>
-      <div className="campaign-col col-send-date" title={scheduleLabel}><div className="campaign-send-time-line">{scheduleLabel}</div></div>
+      <div className="campaign-col col-send-date" title={`Lịch gửi: ${scheduleLabel}`}><div className={`campaign-send-time-line ${dateEmpty ? 'is-empty' : ''}`}>{dateLabel ?? scheduleLabel}</div></div>
     </div>
   )
 }

@@ -1,0 +1,54 @@
+{
+  "migration": "migration_v785_desktop_campaign_page_sort",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 14/12/2026 18:19 VN: \"Có / Áp đi\" (trả lời câu hỏi apply V785 tối nay sau giờ làm việc)",
+  "applied_at_vn": "2026-12-14 18:21:12",
+  "verified_at_vn": "2026-12-14 18:21:19",
+  "ledger_version": "20261214112112",
+  "ledger_rows": 1,
+  "method": "Supabase MCP apply_migration, gửi nguyên văn file (giao dịch của file, md5 kiểm trước / sau trong file)",
+  "file_md5": "e5dadfecd2d426ba2645b6e308b596f7",
+  "ledger_statements_md5": "45248334fb5b079d24eeafd7bb0ee7fa",
+  "ledger_note": "Sổ lưu nguyên văn file, chỉ thiếu ký tự xuống dòng cuối (công cụ tự cắt): md5 file bỏ \\n cuối = 45248334fb5b079d24eeafd7bb0ee7fa, 14.851 ký tự.",
+  "rollback_file_md5": "f7a0e106e503682e740cbd296f782535",
+  "do_not_reapply": true,
+  "preflight": {
+    "at_vn": "2026-12-14 18:19:28",
+    "ledger_v785_rows": 0,
+    "ledger_last": "migration_v793_tiktok_comment_hidden",
+    "function_md5_before": "3a16a880e5906c7d4a55b19f8b4c13c7",
+    "other_branches_with_v785": "không có (git log --all chỉ có file của nhánh claude/dazzling-hopper-ecx8kc)",
+    "active_client_backends": 1
+  },
+  "function": {
+    "signature": "public.aka_agent_desktop_campaign_page(bigint,bigint,text,text,jsonb,jsonb,integer,jsonb,bigint,boolean,bigint,bigint[])",
+    "before_md5": "3a16a880e5906c7d4a55b19f8b4c13c7",
+    "after_md5": "ad2f8b2910cf4265812bb11f1d68e6ea",
+    "owner": "postgres",
+    "security_definer": true,
+    "volatility": "s",
+    "parallel": "u",
+    "config": ["search_path=pg_catalog, public", "statement_timeout=60s"],
+    "acl": "{postgres=X/postgres,service_role=X/postgres,aka_agent_desktop=X/postgres}"
+  },
+  "postgrest_schema_reload": {
+    "received_utc": "11:21:12",
+    "queried_ms": 4062.1,
+    "loaded_utc": "11:21:16"
+  },
+  "edge_logs_rest_v1": {
+    "11:20_utc": { "req": 15713, "e5xx": 0, "e503": 0, "gt1s": 1, "p50_ms": 49, "campaign_page_calls": 212, "campaign_page_err": 0, "campaign_page_p99_ms": 106 },
+    "11:21_utc": { "req": 14779, "e5xx": 0, "e503": 0, "gt1s": 74, "p50_ms": 50, "campaign_page_calls": 206, "campaign_page_err": 0, "campaign_page_p99_ms": 490 }
+  },
+  "postgres_errors_after_apply": "0 (ERROR/FATAL 11:15–11:30 UTC, bỏ permission denied: chỉ 2 dòng trước lúc apply, 11:16:53 statement timeout và 11:18:46 action_result_claim_invalid)",
+  "earlier_checks": {
+    "prod_dryrun_same": "33 nhân viên, 495 lời gọi không gửi sort giống hệt thân cũ",
+    "prod_dryrun_sort": "75.504 dòng, 12 cách sắp, mọi kiểm 0 lỗi",
+    "local_smoke": "LC_ALL=C node scripts/campaign-list-sort-v785-smoke.cjs 34 PASS",
+    "db_ui_smoke": "LC_ALL=C node scripts/run-campaign-list-sort-db-ui-smoke.cjs, 5 hạt giống × 70 bước, 10/10 nhóm"
+  },
+  "desktop_released": false,
+  "effect": "App Desktop đang cài không gửi sort nên nhận kết quả giống hệt bản cũ; ô Sắp xếp chỉ có khi phát hành bản Desktop có nhánh claude/dazzling-hopper-ecx8kc.",
+  "rollback": "migrations/rollback_v785_desktop_campaign_page_sort.sql (kiểm md5 ad2f8b29… rồi trả thân 3a16a880…); bản gỡ tự xoá dòng sổ migration_v785_desktop_campaign_page_sort trong cùng giao dịch; cũng nạp lại schema PostgREST nên làm ngoài giờ."
+}
