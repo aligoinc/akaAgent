@@ -1,7 +1,7 @@
 # Bot từ khoá cho tin nhắn TikTok
 
 > **Trạng thái:** phương án bản 2 (14/12/2026). Anh đã chốt 4 câu (mục 9); đợt 0 thử thật đạt (mục 1.5). **Anh bảo "Code đi" 14/12: đã code ở nhánh
-> `claude/tiktok-keyword-bot-42a67e` (commit `24c68cca` đã đẩy GitHub 14/12 theo yêu cầu "Commit và đẩy"; [PR #1008](https://github.com/aligoinc/akaAgent/pull/1008) vào `dev_3` mở 14/12 theo yêu cầu "Mở PR", **đã merge 16:27 VN 14/12** theo yêu cầu "Merge", `dev_3` `a1644e39`), migration V782 chưa apply; tình trạng ở mục 10.**
+> `claude/tiktok-keyword-bot-42a67e` (commit `24c68cca` đã đẩy GitHub 14/12 theo yêu cầu "Commit và đẩy"; [PR #1008](https://github.com/aligoinc/akaAgent/pull/1008) vào `dev_3` mở 14/12 theo yêu cầu "Mở PR", **đã merge 16:27 VN 14/12** theo yêu cầu "Merge", `dev_3` `a1644e39`), **V782 đã apply akachat 16:33:38 VN 14/12** (anh: "Apply V782 đi"; [biên nhận](../migrations/snapshots/keyword-bot-tiktok-v782/apply-receipt.json)), công tắc `tiktok_dm` mở cho tổ chức 1 từ 16:44:21 VN 14/12 (anh: "Bật tổ chức 1"); tình trạng ở mục 10.**
 > Anh yêu cầu 14/12/2026: "Chatbot từ khóa: Tin nhắn tiktok. Tương tự như tin nhắn fb".
 > Đọc code `dev_3` `cd3d9b96`; DB `akachat` chỉ đọc. Bot Facebook đang chạy: [KEYWORD_BOT_FACEBOOK_PLAN.md](KEYWORD_BOT_FACEBOOK_PLAN.md),
 > [KEYWORD_BOT_DB_V692.md](KEYWORD_BOT_DB_V692.md).
@@ -256,10 +256,10 @@ còn nhận tin ở phút 60.
    đủ các dòng rồi mới Enter; dán không ăn thì xoá ô (`sendKey('SelectAll')` + Backspace) rồi gõ bản gộp. **Thử thật 14:57 VN 14/12** (1 tin tới `@ke77299`, anh cho phép): máy chủ lưu
    đúng 1 tin `"Bot thử dán nhiều dòng\nDòng 2 ạ"`, giữ xuống dòng (`route.multiline = 'paste'`). **Anh xác nhận bằng ảnh phía `@ke77299`:** 14:49 chỉ có "Bot thử xuống dòng", 14:57 "Bot thử dán nhiều dòng" / "Dòng 2 ạ" hai dòng.
 2. Tin chờ của người lạ (cần tài khoản lạ, anh chốt thử ở đợt 2).
-3. Trọn đường trong app dev với tổ chức 1 (cần apply V782 + mở công tắc cho tổ chức 1).
+3. Trọn đường trong app dev với tổ chức 1 (V782 đã apply, công tắc `tiktok_dm` = `orgs [1]` từ 16:44 VN 14/12; còn chạy app dev từ `dev_3`).
 
 **Câu mới anh duyệt 14/12/2026** (hộp chọn, sau khi code): chỉ với tổ chức bật TikTok, câu mô tả trang "Bot trả lời khách bằng chữ và ảnh soạn sẵn khi câu hỏi khớp từ khoá. Mỗi bot dùng cho một hoặc
 nhiều tài khoản Facebook, TikTok; mỗi tài khoản dùng một bot. Bot chỉ trả lời khi app đang mở.", "Mọi tài khoản Facebook, TikTok của bạn đều đã có bot.", nhãn "Facebook" / "TikTok" cạnh tên tài khoản
 (tổ chức chỉ Facebook giữ nguyên câu cũ, không nhãn); câu lỗi DB `account_not_found` đổi cho cả hai kênh thành "Không tìm thấy tài khoản." (trong V782).
 
-Thứ tự đưa lên: lấy số migration → apply V782 ngoài giờ khi anh bảo (công tắc TikTok `off`) → mở `keyword_bot.channels.tiktok_dm` = `orgs [1]` → thử trọn đường bằng app dev → build Desktop → mở dần.
+Thứ tự đưa lên: ~~apply V782~~ (đã apply 16:33:38 VN 14/12 giữa giờ theo anh chọn: PostgREST nạp lại quá 8 giây, 457 request 503 trong 3 giây, xem biên nhận) → mở `keyword_bot.channels.tiktok_dm` = `orgs [1]` → thử trọn đường bằng app dev → build Desktop → mở dần.
