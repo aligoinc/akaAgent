@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Tin nhắn | TikTok</title>
+<style>body{font:14px sans-serif;margin:0;display:flex;height:100vh}#list{width:320px;overflow:auto}#main-content-messages{flex:1;display:flex;flex-direction:column}
+#msgs{flex:1;overflow:auto}[data-e2e="dm-new-input-editor"] [contenteditable]{min-height:24px;border:1px solid #ccc;padding:4px;white-space:pre-wrap}
+[data-e2e="dm-new-select-media-modal"] .dlg{position:fixed;left:30%;top:30%;background:#fff;border:1px solid #000;padding:20px}
+[data-e2e="dm-new-media-btn"] input{display:none}p{white-space:pre-wrap}</style>
+<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":{"webapp.app-context":{"user":{"uid":"__OWN__","uniqueId":"shop__ACC__","nickName":"Shop"}}}}</script>
+</head><body>
+<div id="list"><div data-e2e="dm-new-conversation-list" mode="2"></div></div>
+<div id="main-content-messages"><div data-e2e="dm-new-chatbox"></div></div>
+<div data-e2e="dm-new-select-media-modal"></div>
+<script>
+// TikTok giả "sống" cho tiktok-shop-day-electron.cjs: dữ liệu ở máy chủ giả (/__fake/*), tin mới đẩy qua websocket cục bộ như im-ws thật.
+// Như TikTok thật (đo 14/12/2026): Enter và cả Shift+Enter đều gửi; dán chữ nhiều dòng thì giữ xuống dòng; mở bằng ?u= không đánh dấu đã đọc.
+const params = new URLSearchParams(location.search)
+const ACC = '__ACC__'
+const listEl = document.querySelector('[data-e2e="dm-new-conversation-list"]')
+const box = document.querySelector('[data-e2e="dm-new-chatbox"]')
+const modal = document.querySelector('[data-e2e="dm-new-select-media-modal"]')
+const api = (p, body) => fetch('https://www.tiktok.com/__fake/' + p, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then(r => r.json())
+if (params.get('wsport')) { const ws = new WebSocket(`ws://127.0.0.1:${params.get('wsport')}/ws/v2?acc=${ACC}`); ws.binaryType = 'arraybuffer' }
+fetch('https://im-api-sg.tiktok.com/v2/message/get_by_user_init', { method: 'POST', body: 'x' }).catch(() => {})
+const uid = params.get('u')
+if (!uid) {
+  const drawList = async () => {
+    try {
+      const rows = await api('list')
+      listEl.innerHTML = rows.map(r => `<div data-e2e="dm-new-conversation-item" data-conv-id="${r.conv}" aria-selected="false"><p data-e2e="dm-new-conversation-nickname"><span>${r.name}</span></p><p>${r.preview}</p>${r.unread ? `<div data-e2e="dm-new-conversation-unread">${r.unread}</div>` : ''}</div>`).join('')
+    } catch (e) { /* mất mạng */ }
+    setTimeout(drawList, 1000)
+  }
+  drawList()
+} else {
+  let state = null
+  let editorShown = false
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  const render = () => {
+    if (!state) return
+    const sel = state.conv
+    let row = listEl.querySelector('[data-e2e="dm-new-conversation-item"]')
+    if (!row) { listEl.innerHTML = `<div data-e2e="dm-new-conversation-item" data-conv-id="${sel}" aria-selected="true"><p data-e2e="dm-new-conversation-nickname"><span>${esc(state.name)}</span></p></div>` }
+    document.getElementById('msgs').innerHTML = state.rows.map(r => `<div data-e2e="dm-new-chat-item"><a href="/@${r.own ? 'shop' + ACC : esc(state.unique)}"><span data-e2e="chat-avatar"><img alt=""></span></a>` +
+      (r.image ? '<div><img class="pic" alt=""></div>' : `<div data-e2e="dm-new-message-text"><p>${esc(r.text)}</p></div>`) +
+      `<div data-e2e="dm-warning">${r.warn || ''}</div>` + (r.id ? `<div role="button" id="more-action-icon-msg-${r.id}" data-e2e="dm-new-more-btn"></div>` : '') + '</div>').join('')
+  }
+  const showEditor = () => {
+    if (editorShown) return
+    editorShown = true
+    const bottom = document.getElementById('bottom')
+    bottom.innerHTML = `<div data-e2e="message-input-area"><div data-e2e="dm-new-input-editor"><div contenteditable="true" role="textbox" aria-label="Gửi tin nhắn..."></div></div>
+      <div role="button" aria-label="Nhấp để gửi tập tin" data-e2e="dm-new-media-btn"><div><label>📷<input type="file" multiple accept="image/*"></label></div></div></div>`
+    const ed = bottom.querySelector('[contenteditable]')
+    ed.addEventListener('paste', e => {
+      e.preventDefault()
+      const lines = (e.clipboardData.getData('text/plain') || '').split('\n')
+      lines.forEach((line, i) => { if (i > 0) document.execCommand('insertLineBreak'); if (line) document.execCommand('insertText', false, line) })
+    })
+    ed.addEventListener('keydown', async e => {
+      if (e.key !== 'Enter') return
+      e.preventDefault()
+      if (!e.isTrusted) return
+      const text = ed.innerText.replace(/\n$/, '')
+      if (!text.trim()) return
+      ed.innerHTML = ''
+      const pending = { own: true, text }
+      state.rows.push(pending); render()
+      const res = await api('send', { acc: ACC, uid, text }).catch(() => ({ failed: true }))
+      if (res.failed) pending.warn = 'Không gửi được'
+      else if (!res.hang) pending.id = res.id
+      render()
+    })
+    const input = bottom.querySelector('input[type=file]')
+    input.addEventListener('change', () => {
+      const n = input.files.length
+      if (!n) return
+      modal.innerHTML = `<div class="dlg" role="dialog"><p>Gửi tập tin</p><button type="button">Thêm</button><button type="button" id="go">Gửi (${n})</button></div>`
+      modal.querySelector('#go').addEventListener('click', async () => {
+        modal.innerHTML = ''
+        const res = await api('send', { acc: ACC, uid, images: n }).catch(() => ({ failed: true }))
+        for (let i = 0; i < n; i += 1) state.rows.push({ own: true, image: true, id: res.failed ? '' : (res.ids || [])[i], warn: res.failed ? 'Không gửi được' : '' })
+        render()
+      })
+      input.value = ''
+    })
+  }
+  const load = async () => {
+    try {
+      const next = await api('thread?acc=' + ACC + '&u=' + uid)
+      const pending = state ? state.rows.filter(r => r.own && !r.id && !r.warn) : []
+      state = next
+      for (const p of pending) if (!state.rows.some(r => r.own && r.text === p.text)) state.rows.push(p)
+      if (!document.getElementById('msgs')) {
+        box.innerHTML = `<div><p data-e2e="dm-new-chat-nickname">${esc(state.name)}</p><p data-e2e="chat-uniqueid">@${esc(state.unique)}</p></div><div data-e2e="dm-new-message-list" id="msgs"></div><div id="bottom"></div>`
+        if (state.stranger) {
+          document.getElementById('bottom').innerHTML = '<p>Người lạ muốn gửi tin nhắn cho bạn</p><button type="button">Xóa</button><button type="button" id="accept">Chấp nhận</button>'
+          document.getElementById('accept').addEventListener('click', async () => { await api('accept', { acc: ACC, uid }); setTimeout(showEditor, 400) })
+        } else setTimeout(showEditor, 100 + Math.random() * 1200)
+      }
+      render()
+    } catch (e) { /* mất mạng */ }
+    setTimeout(load, 700)
+  }
+  load()
+}
+</script></body></html>

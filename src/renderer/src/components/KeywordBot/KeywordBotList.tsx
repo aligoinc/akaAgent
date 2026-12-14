@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Copy, Plus, Search, Trash2 } from 'lucide-react'
 import {
-  KEYWORD_BOT_STATE_TEXT, KEYWORD_BOT_STATE_TONE, keywordBotTargetKey, resolveKeywordBotAccountState,
+  KEYWORD_BOT_STATE_TONE, keywordBotStateText, keywordBotTargetKey, resolveKeywordBotAccountState,
   type KeywordBotList as KeywordBotListData, type KeywordBotStates, type KeywordBotSummary
 } from '../../../../shared/keywordBot'
 import { callKeywordBot, foldKeywordSearch, keywordBotErrorMessage, useMounted, type Remote } from './keywordBotApi'
-import { KwAccountChip, KwAvatar, KwChip, KwError, KwHeader, KwLoading, KwToggle, kwConfirm, kwToast, kwToastError } from './keywordBotUi'
+import { KwAccountChip, KwAvatar, KwChip, KwError, KwHeader, KwLoading, KwPlatform, KwToggle, kwConfirm, kwToast, kwToastError, useKwShowPlatform } from './keywordBotUi'
 import type { KeywordBotTab } from './KeywordBotDetail'
 
 export const KEYWORD_BOT_NEEDS_UPDATE = 'Cập nhật app để dùng bot này.'
@@ -66,10 +66,12 @@ export function KeywordBotList({ list, states, nowMs, onReload, onOpen, onCreate
   }
 
   const ready = list.status === 'ready' ? list.data : null
+  // Tổ chức bật TikTok: bot dùng được cho cả tài khoản TikTok (V782).
+  const platforms = useKwShowPlatform() ? 'Facebook, TikTok' : 'Facebook'
   return <>
     <KwHeader
       title="Bot từ khoá"
-      description={<>Bot trả lời khách bằng chữ và ảnh soạn sẵn khi câu hỏi khớp từ khoá. Mỗi bot dùng cho một hoặc nhiều tài khoản Facebook; mỗi tài khoản dùng một bot. Bot chỉ trả lời khi app đang mở.</>}
+      description={<>Bot trả lời khách bằng chữ và ảnh soạn sẵn khi câu hỏi khớp từ khoá. Mỗi bot dùng cho một hoặc nhiều tài khoản {platforms}; mỗi tài khoản dùng một bot. Bot chỉ trả lời khi app đang mở.</>}
     >
       {ready && <button type="button" className="btn btn-primary" disabled={ready.bots.length >= ready.limits.maxBots} onClick={() => onCreate()}><Plus size={15} aria-hidden="true" />Tạo bot</button>}
     </KwHeader>
@@ -84,7 +86,8 @@ export function KeywordBotList({ list, states, nowMs, onReload, onOpen, onCreate
           <span className="kw-muted">{bots.length} bot</span>
         </div>
         {bots.map(({ bot, accountHits }) => {
-          const problems = bot.accounts.map(account => resolveKeywordBotAccountState(account, bot, states, nowMs)).filter(item => item !== null && KEYWORD_BOT_STATE_TONE[item.state] === 'red')
+          const problems = bot.accounts.map(account => ({ channel: account.channel, item: resolveKeywordBotAccountState(account, bot, states, nowMs) }))
+            .filter(entry => entry.item !== null && KEYWORD_BOT_STATE_TONE[entry.item.state] === 'red')
           return <article key={bot.id} className="kw-card kw-bot">
             <div className="kw-bot-head">
               <KwToggle checked={bot.isEnabled} label={`Bật bot ${bot.name}`} disabled={busyId === bot.id || (bot.needsUpdate && !bot.isEnabled)} onChange={() => void toggle(bot)} />
@@ -92,7 +95,7 @@ export function KeywordBotList({ list, states, nowMs, onReload, onOpen, onCreate
                 <div className="kw-row">
                   <button type="button" className="kw-bot-name" onClick={() => onOpen(bot.id)}>{bot.name}</button>
                   <KwChip tone={bot.isEnabled ? 'green' : 'muted'}>{bot.isEnabled ? 'Đang chạy' : 'Đã tắt'}</KwChip>
-                  {problems.slice(0, 1).map(item => <KwChip key={item!.state} tone="red">{KEYWORD_BOT_STATE_TEXT[item!.state]}</KwChip>)}
+                  {problems.slice(0, 1).map(entry => <KwChip key={entry.item!.state} tone="red">{keywordBotStateText(entry.item!.state, null, entry.channel)}</KwChip>)}
                 </div>
                 <span className="kw-muted">{bot.ruleCount} quy tắc ({bot.enabledRuleCount} đang bật)</span>
                 {bot.needsUpdate && <span className="kw-small kw-warn">{KEYWORD_BOT_NEEDS_UPDATE}</span>}
@@ -102,7 +105,7 @@ export function KeywordBotList({ list, states, nowMs, onReload, onOpen, onCreate
             <div className="kw-bot-accounts">
               <span className="kw-small">Áp dụng cho {bot.accounts.length} tài khoản</span>
               <div className="kw-row kw-tight">
-                {bot.accounts.slice(0, 3).map(account => <KwAccountChip key={keywordBotTargetKey(account)} name={account.name} muted={!account.isEnabled} />)}
+                {bot.accounts.slice(0, 3).map(account => <KwAccountChip key={keywordBotTargetKey(account)} name={account.name} muted={!account.isEnabled} channel={account.channel} />)}
                 {bot.accounts.length > 3 && <button type="button" className="kw-link kw-small" onClick={() => onOpen(bot.id, 'accounts')}>+{bot.accounts.length - 3} tài khoản</button>}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpen(bot.id, 'accounts')}><Plus size={13} aria-hidden="true" />Chọn tài khoản</button>
               </div>
@@ -121,12 +124,12 @@ export function KeywordBotList({ list, states, nowMs, onReload, onOpen, onCreate
       <aside className="kw-side" aria-label="Tài khoản chưa có bot">
         <section className="kw-card">
           <h2>Chưa có bot từ khoá</h2>
-          {list.data.unassignedAccounts.length === 0 && <p className="kw-small">Mọi tài khoản Facebook của bạn đều đã có bot.</p>}
+          {list.data.unassignedAccounts.length === 0 && <p className="kw-small">Mọi tài khoản {platforms} của bạn đều đã có bot.</p>}
           {list.data.unassignedAccounts.map(account => <div key={keywordBotTargetKey(account)} className="kw-row kw-nowrap">
             <KwAvatar name={account.name} size={32} />
             <span className="kw-grow kw-col kw-gap2">
-              <strong>{account.name}</strong>
-              {account.loginStatus !== 'đã đăng nhập' && <span className="kw-small">{account.loginStatus === 'checkpoint' ? KEYWORD_BOT_STATE_TEXT.checkpoint : KEYWORD_BOT_STATE_TEXT.not_logged_in}</span>}
+              <strong>{account.name}<KwPlatform channel={account.channel} /></strong>
+              {account.loginStatus !== 'đã đăng nhập' && <span className="kw-small">{keywordBotStateText(account.loginStatus === 'checkpoint' ? 'checkpoint' : 'not_logged_in', null, account.channel)}</span>}
             </span>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCreate({ accountKey: keywordBotTargetKey(account) })}>Tạo bot</button>
           </div>)}

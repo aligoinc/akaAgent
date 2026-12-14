@@ -193,7 +193,7 @@ class TargetRunner {
 
     const listening = this.session.isListenerOpen()
     if (!listening || now - this.identityAt >= KEYWORD_BOT_TIMING.identityEveryMs) {
-      const identity = await withTimeout(this.session.identity(), 5_000, 'Đọc phiên Facebook')
+      const identity = await withTimeout(this.session.identity(), 5_000, 'Đọc phiên đăng nhập')
       if (this.closed) return
       this.identityAt = now
       if (identity !== 'ok') {
@@ -263,7 +263,7 @@ class TargetRunner {
   private async listen(now: number): Promise<void> {
     let drained
     try {
-      drained = await withTimeout(this.session.drain(), KEYWORD_BOT_TIMING.drainTimeoutMs, 'Đọc trang Messenger')
+      drained = await withTimeout(this.session.drain(), KEYWORD_BOT_TIMING.drainTimeoutMs, 'Đọc trang tin nhắn')
       this.drainFailures = 0
     } catch (error) {
       if (this.closed) return
@@ -276,17 +276,21 @@ class TargetRunner {
     let url: URL | null = null
     try { url = new URL(drained.href) } catch { url = null }
     const path = url?.pathname ?? ''
-    if (/^\/checkpoint/.test(path)) {
-      await this.leavePage('checkpoint', path)
+    // Kênh tự xác định trang (TikTok: captcha nằm ngay trên trang tin nhắn); Messenger đọc từ địa chỉ.
+    const location = drained.location ?? (/^\/checkpoint/.test(path) ? 'checkpoint'
+      : /^\/(login|recover)/.test(path) ? 'not_logged_in'
+        : !url || !/(^|\.)facebook\.com$/.test(url.hostname) || !path.startsWith('/messages') ? 'elsewhere' : 'ok')
+    if (location === 'checkpoint') {
+      await this.leavePage('checkpoint', path || drained.href.slice(0, 120))
       this.reload(5 * 60_000)
       return
     }
-    if (/^\/(login|recover)/.test(path)) {
-      await this.leavePage('not_logged_in', path)
+    if (location === 'not_logged_in') {
+      await this.leavePage('not_logged_in', path || drained.href.slice(0, 120))
       this.reload(60_000)
       return
     }
-    if (!url || !/(^|\.)facebook\.com$/.test(url.hostname) || !path.startsWith('/messages')) {
+    if (location === 'elsewhere') {
       if (now - this.openedAt > 20_000) await this.failOpen(now, `Trang đang ở ${drained.href.slice(0, 120)}`)
       return
     }
@@ -303,6 +307,10 @@ class TargetRunner {
       // Gói báo tức thời (không phải gói phát lại lúc mở trang): kênh vẫn nghe được.
       if (raw.source === 'realtime-update') this.heard()
       this.handleEvent(event, now)
+    }
+    for (const item of drained.events ?? []) {
+      if (item.realtime) this.heard()
+      this.handleEvent(item.event, now)
     }
     if (drained.installed && this.state !== 'not_hearing') this.setState('running')
 
