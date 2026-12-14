@@ -196,7 +196,7 @@ function genDataset(seed, scale = 1) {
     const k = `${a.id}|${u}`
     if (seen.has(k)) continue
     seen.add(k)
-    ds.zalo_users.push({ account_id: a.id, zalo_uid: u, is_fr: r.weighted([[1, 40], [0, 30], [null, 30]]) })
+    ds.zalo_users.push({ account_id: a.id, zalo_uid: u, is_fr: r.weighted([[1, 40], [0, 30], [2, 3], [null, 30]]) })
   }
   return ds
 }
@@ -293,8 +293,46 @@ function malformed(ctx) {
     ['summary with junk cursor', m({ mode: 'summary', cursor: 'junk' })], ['catalog junk cursor', m({ mode: 'catalog', cursor: 'junk', catalogSearch: 5 })],
     ['ids customer huge offset', m({ mode: 'ids', groupBy: 'customer', accountIds: [A], cursor: '2147483647' })],
     ['customer limit max offset', m({ groupBy: 'customer', accountIds: [A], cursor: '2147483600', limit: 500 })],
+    ['request json null', null], ['request array', [1, 2]], ['request string', 'page'], ['request number', 5], ['request empty object', {}],
+    ['accountIds [0]', m({ accountIds: [0] })], ['accountIds [-1]', m({ accountIds: [-1] })], ['accountIds ["5"]', m({ accountIds: [String(A)] })],
+    ['accountIds 1e30', m({ accountIds: [1e30] })], ['accountIds nested', m({ accountIds: [[A]] })], ['accountIds bool', m({ accountIds: [true] })],
+    ['campaignIds 300 dups', m({ campaignIds: Array.from({ length: 300 }, () => ctx.campOwn) })], ['campaignIds [0]', m({ campaignIds: [0] })],
+    ['limit 20.5', m({ limit: 20.5 })], ['limit 1e400', JSON.parse('{"mode":"page","from":"2026-11-20","to":"2026-12-14","limit":1e300}')], ['limit null', m({ limit: null })], ['limit string 50', m({ limit: '50' })],
+    ['cursor empty', m({ cursor: '' })], ['cursor newline', m({ cursor: '1:2\n' })], ['cursor arabic digits', m({ cursor: '\u0663:\u0664' })],
+    ['cursor spaces', m({ cursor: ' 1:2 ' })], ['cursor negative', m({ cursor: '-1:-2' })], ['cursor array', m({ cursor: ['1:2'] })],
+    ['cursor 19 digits', m({ cursor: '9999999999999999999:1' })], ['cursor valid unknown campaign', m({ cursor: '999999999999999999:1' })],
+    ['customer cursor data-shaped', m({ groupBy: 'customer', accountIds: [A], cursor: '1:2' })], ['customer cursor 0', m({ groupBy: 'customer', accountIds: [A], cursor: '0' })],
+    ['customer cursor 999999999', m({ groupBy: 'customer', accountIds: [A], cursor: '999999999', limit: 500 })],
+    ['ids data junk cursor', m({ mode: 'ids', cursor: 'junk' })],
+    ['minDays string 5', m({ groupBy: 'customer', accountIds: [A], minDaysSinceLast: '5' })], ['minDays 3650', m({ groupBy: 'customer', accountIds: [A], minDaysSinceLast: 3650 })],
+    ['minDays 3651', m({ groupBy: 'customer', accountIds: [A], minDaysSinceLast: 3651 })], ['maxSends 10000', m({ groupBy: 'customer', accountIds: [A], maxSends: 10000 })],
+    ['maxSends 10001', m({ groupBy: 'customer', accountIds: [A], maxSends: 10001 })], ['maxSends -1', m({ groupBy: 'customer', accountIds: [A], maxSends: -1 })],
+    ['maxSends bool', m({ groupBy: 'customer', accountIds: [A], maxSends: true })], ['minDays junk in data view', m({ minDaysSinceLast: 'x', maxSends: 'y', friend: 5 })],
+    ['friend number', m({ groupBy: 'customer', accountIds: [A], friend: 1 })], ['friend object', m({ groupBy: 'customer', accountIds: [A], friend: { a: 1 } })],
+    ['groupBy object', m({ groupBy: { a: 1 } })], ['groupBy number', m({ groupBy: 1 })],
+    ['from feb 30', m({ from: '2026-02-30', to: '2026-03-05' })], ['from year 0', m({ from: '0000-01-01', to: '0000-01-05' })],
+    ['from trailing space', m({ from: '2026-11-20 ' })], ['from timestamp', m({ from: '2026-11-20T00:00:00Z' })], ['to null', m({ to: null })],
+    ['dates year 9999', m({ from: '9999-12-01', to: '9999-12-31' })],
+    ['search object', m({ search: { a: 1 } })], ['search whitespace', m({ search: ' \t\u00a0 ' })], ['search null', m({ search: null })],
+    ['catalog search array', m({ mode: 'catalog', catalogSearch: ['x'] })],
+    ['results mixed', m({ results: ['success', 'bogus', 5, null, { a: 1 }, 'success'] })], ['results nested', m({ results: [['success']] })],
+    ['engagements none+junk', m({ engagements: ['none', 'x'] })], ['codes mixed', m({ codes: ['Z122', 'z122', 122, null, 'Z122', '%', "'; --"] })],
+    ['kinds object', m({ kinds: { a: 1 } })], ['requirePhone null', m({ requirePhone: null })], ['requirePhone object', m({ requirePhone: { a: 1 } })],
+    ['mode object', m({ mode: { a: 1 } })], ['mode null', m({ mode: null })], ['mode uppercase', m({ mode: 'PAGE' })],
   ]
   return list
 }
 
-module.exports = { rng, genDataset, genRequest, malformed, NOW }
+// Expected outcome of every malformed() label: the typed error it must raise; a label that is not listed must succeed.
+const MALFORMED_ERRORS = {
+  campaign_history_campaign: ["campaignIds other staff"],
+  campaign_history_campaigns: ["campaignIds 201"],
+  campaign_history_cursor: ["cursor x:y", "cursor 1:", "cursor :", "cursor 5", "cursor overflow", "cursor 1:2:3", "cursor number", "customer cursor -5", "customer cursor abc", "customer cursor 1.5", "customer cursor huge", "customer limit max offset", "cursor newline", "cursor arabic digits", "cursor spaces", "cursor negative", "cursor array", "cursor 19 digits", "customer cursor data-shaped"],
+  campaign_history_customer_account: ["groupBy customer no account"],
+  campaign_history_dates: ["from invalid", "from text", "dates reversed", "span 120", "from infinity", "to infinity", "from -infinity", "from number", "from missing", "dates bc", "from feb 30", "from year 0", "from trailing space", "from timestamp", "to null"],
+  campaign_history_mode: ["mode unknown", "mode missing", "mode number", "request json null", "request array", "request string", "request number", "request empty object", "mode object", "mode null", "mode uppercase"],
+  campaign_history_request: ["minDays x", "minDays -1", "minDays huge", "minDays 1e12", "maxSends string", "maxSends 1.5", "accountIds [\"a\"]", "accountIds scalar", "accountIds object", "accountIds 1.5", "accountIds null elem", "campaignIds [\"x\"]", "campaignIds string", "accountIds [0]", "accountIds [-1]", "accountIds [\"5\"]", "accountIds 1e30", "accountIds nested", "accountIds bool", "campaignIds [0]", "minDays string 5", "minDays 3651", "maxSends 10001", "maxSends -1", "maxSends bool"],
+}
+const malformedExpect = (label) => { for (const [code, labels] of Object.entries(MALFORMED_ERRORS)) if (labels.includes(label)) return code; return 'ok' }
+
+module.exports = { rng, genDataset, genRequest, malformed, malformedExpect, NOW }

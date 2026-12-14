@@ -27,7 +27,7 @@ CREATE INDEX idx_campaign_details_input_data_id ON auto_campaign_details(input_d
 CREATE TABLE auto_error(id serial, error_code text, error_name text, error_class text, public_code text, customer_title text);
 CREATE TABLE auto_campaign_detail_zalo_engagement(campaign_detail_id bigint PRIMARY KEY, seen_at timestamptz,
   responded_at timestamptz, friended_at timestamptz, rejected_at timestamptz);
-CREATE TABLE zalo_users(account_id bigint, zalo_uid text, is_fr boolean);
+CREATE TABLE zalo_users(account_id bigint, zalo_uid text, is_fr integer);
 GRANT USAGE ON SCHEMA private TO aka_agent_desktop,service_role;
 \ir ../../../migrations/migration_v786_campaign_history_data.sql
 
@@ -84,4 +84,4 @@ INSERT INTO auto_campaign_input_data(id,campaign_id,name,phone,uid,status)
 INSERT INTO auto_campaign_details SELECT 18000+g,18,1,1800+g,'zalo_message_stranger','2026-12-08 10:00+07'::timestamptz + g*interval '1 minute',
   CASE WHEN g%3=0 THEN 'thất bại' ELSE 'thành công' END, CASE WHEN g%3=0 THEN 'failure' ELSE 'success' END,
   CASE WHEN g%3=0 THEN 'err_zalo_stranger_blocked' END, '{}' FROM generate_series(1,90) g;
-INSERT INTO zalo_users SELECT 1,'UX'||g, g%4=0 FROM generate_series(2,90,2) g;
+INSERT INTO zalo_users SELECT 1,'UX'||g, (g%4=0)::int FROM generate_series(2,90,2) g;

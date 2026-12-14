@@ -42,30 +42,27 @@ function normalizePhone(p) {
   return d
 }
 
-// "Missing" text: null or only whitespace (AMBIG: PG trim() only strips spaces; the model treats tab/NBSP/newline-only as missing too).
-const blank = (s) => s === null || s === undefined || String(s).replace(/[\s\u00a0\u200b\ufeff]/g, '') === ''
-const tidy = (s) => String(s).replace(/^[\s\u00a0\u200b\ufeff]+|[\s\u00a0\u200b\ufeff]+$/g, '')
+// Whitespace set of private.campaign_history_text_v1 (= normalizeGuardUid / private.aka_agent_uid_guard_norm):
+// JavaScript \s plus U+001C–U+001F, U+0085 and the zero-width space.
+const WS = '\\s\\u001c-\\u001f\\u0085\\u200b'
+const WS_ONLY = new RegExp(`^[${WS}]*$`)
+const WS_ENDS = new RegExp(`^[${WS}]+|[${WS}]+$`, 'g')
+// "Missing" text: null or only whitespace. Usable text is trimmed at both ends (inner whitespace stays).
+const blank = (s) => s === null || s === undefined || WS_ONLY.test(String(s))
+const tidy = (s) => String(s).replace(WS_ENDS, '')
 
-// History target value usable as text. AMBIG: only JSON strings / numbers count; objects, arrays, booleans and blank strings are missing.
+// History target value usable as text: only JSON strings and numbers; objects, arrays, booleans, null and blank strings are missing.
 function targetText(v) {
   if (typeof v === 'number') return String(v)
   if (typeof v === 'string' && !blank(v)) return tidy(v)
   return null
 }
-
-// "Literal" reading (MODEL=literal): what the SQL text literally does, used to look past the whitespace / JSON-type findings
-// and find the remaining differences. PG trim() strips ASCII spaces only; data#>>'{target,k}' turns any non-null JSON value into text.
-const blankL = (s) => s === null || s === undefined || String(s).replace(/^ +| +$/g, '') === ''
-const tidyL = (s) => String(s).replace(/^ +| +$/g, '')
-function jsonbText(v) {
-  if (v === null || v === undefined) return null
-  if (typeof v === 'string') return v
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
-  if (Array.isArray(v)) return '[' + v.map((x) => (typeof x === 'string' ? JSON.stringify(x) : jsonbText(x))).join(', ') + ']'
-  const keys = Object.keys(v).sort((a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0))
-  return '{' + keys.map((k) => JSON.stringify(k) + ': ' + (typeof v[k] === 'string' ? JSON.stringify(v[k]) : jsonbText(v[k]))).join(', ') + '}'
+// History target phone: a JSON string / number that holds at least one digit (= normalizes to non-empty).
+function targetPhone(v) {
+  if (typeof v !== 'number' && typeof v !== 'string') return null
+  const n = normalizePhone(String(v))
+  return n === '' ? null : n
 }
-function targetTextL(v) { const t = jsonbText(v); return t === null || t === '' ? null : t }
 
 function vnDate(tsMicros) {
   const ms = Number(tsMicros / 1000n)
@@ -123,24 +120,15 @@ class Model {
     const err = !ok && last && last.error_code != null ? this.errors.get(last.error_code) : null
     const code = ok || !err ? '' : err.public_code || ''
     const title = ok || !err ? '' : err.customer_title ?? err.error_name ?? ''
-    const L = this.opts.literal
-    const bl = L ? blankL : blank, td = L ? tidyL : tidy, tt = L ? targetTextL : targetText
     const histPick = (k) => {
-      for (const x of hist) { const v = tt(x.target ? x.target[k] : undefined); if (v !== null) return v }
+      for (const x of hist) { const v = targetText(x.target ? x.target[k] : undefined); if (v !== null) return v }
       return null
     }
-    const name = !bl(d.name) ? td(d.name) : histPick('displayName') ?? ''
-    let phone
-    if (L) {
-      // SQL: normalize_phone(coalesce(nullif(trim(data phone),''), history phone)); a data phone without digits gives ''.
-      const src = !bl(d.phone) ? td(d.phone) : histPick('phone')
-      phone = src === null ? '' : normalizePhone(src)
-    } else {
-      // AMBIG: a data phone that holds no digits is treated as missing, so the history phone is used.
-      const dp = blank(d.phone) ? '' : normalizePhone(tidy(d.phone))
-      phone = dp !== '' ? dp : normalizePhone(histPick('phone') ?? '') ?? ''
-    }
-    const uid = !bl(d.uid) ? td(d.uid) : histPick('uid') ?? ''
+    const name = !blank(d.name) ? tidy(d.name) : histPick('displayName') ?? ''
+    // Phone: the data phone when it holds a digit, else the newest history phone that holds a digit.
+    let phone = normalizePhone(d.phone ?? '') ?? ''
+    if (phone === '') for (const x of hist) { const v = targetPhone(x.target ? x.target.phone : undefined); if (v !== null) { phone = v; break } }
+    const uid = !blank(d.uid) ? tidy(d.uid) : histPick('uid') ?? ''
     const lastAtMicros = hist.length ? hist.reduce((m, x) => (micros(x.created_at) > m ? micros(x.created_at) : m), -1n) : micros(d.date_action)
     const lastSend = sends[0]
     const g = lastSend ? this.eng.get(lastSend.id) : null
@@ -166,7 +154,8 @@ class Model {
     if (!st || st.organization_id !== orgId || !(staffId > 0) || !(orgId > 0)) return { error: 'campaign_history_scope' }
     const mode = req.mode
     if (!['catalog', 'summary', 'page', 'ids'].includes(mode)) return { error: 'campaign_history_mode' }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(req.to || '')) return { error: 'campaign_history_dates' }
+    const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !v.startsWith('0000') && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v
+    if (!isDay(req.from) || !isDay(req.to)) return { error: 'campaign_history_dates' }
     const span = (Date.parse(req.to + 'T00:00:00Z') - Date.parse(req.from + 'T00:00:00Z')) / DAY_MS
     if (!(span >= 0 && span <= 119)) return { error: 'campaign_history_dates' }
     const reqAccounts = [...new Set(req.accountIds || [])]
@@ -213,20 +202,20 @@ class Model {
       if (!chosen.every((id) => inScope.has(id))) return { error: 'campaign_history_campaign' }
       camps = scoped.filter((c) => chosen.includes(c.id))
     } else {
-      // "200 chiến dịch mới nhất" = newest by created_at like the catalog. CUT=id mirrors the SQL (highest ids) to look past it.
-      camps = scoped.slice().sort(this.opts.cutById ? (a, b) => b.id - a.id : newestFirst).slice(0, 200)
+      // "200 chiến dịch mới nhất" = newest by created_at (ties: higher id), the same 200 the catalog lists without a campaign search.
+      camps = scoped.slice().sort(newestFirst).slice(0, 200)
     }
     const search = String(req.search || '').toLowerCase()
     const results = (req.results || []).filter((r) => RESULTS.includes(r))
-    const codes = req.codes || []
+    const codes = (req.codes || []).filter((c) => typeof c === 'string' && /^[A-Z]{1,5}[0-9]{2,3}$/.test(c))
     const engs = (req.engagements || []).filter((e) => ENGAGEMENTS.includes(e) || e === 'none')
     const base = []
     for (const c of camps) for (const d of this.dataByCampaign.get(c.id) || []) {
       const r = this.row(d)
       if (req.requirePhone && r.phone === '') continue
       if (req.requireUid && r.uid === '') continue
-      // AMBIG: search is case-insensitive on name, phone and UID.
-      if (search && !(r.name.toLowerCase().includes(search) || r.phone.includes(search) || (this.opts.literal ? r.uid : r.uid.toLowerCase()).includes(search))) continue
+      // Search is case-insensitive on name and UID (phone is digits).
+      if (search && !(r.name.toLowerCase().includes(search) || r.phone.includes(search) || r.uid.toLowerCase().includes(search))) continue
       if (engs.length && !(r.eng.some((e) => engs.includes(e)) || (engs.includes('none') && r.eng.length === 0))) continue
       base.push(r)
     }
@@ -236,10 +225,14 @@ class Model {
       const cc = new Map()
       for (const r of base) {
         if (r.code === '' || (results.length && !results.includes(r.result))) continue
-        if (!cc.has(r.code)) cc.set(r.code, { code: r.code, titles: new Set(), count: 0 })
-        const e = cc.get(r.code); e.count++; e.titles.add(r.codeTitle)
+        if (!cc.has(r.code)) cc.set(r.code, { code: r.code, titles: new Map(), count: 0 })
+        const e = cc.get(r.code); e.count++; e.titles.set(r.codeTitle, (e.titles.get(r.codeTitle) || 0) + 1)
       }
-      return { value: { total: base.length, campaigns: camps.length, results: res, codes: [...cc.values()] } }
+      // One public code can belong to several internal errors with different titles: show the most frequent title in the
+      // filtered rows; ties go to the smallest title in byte order (COLLATE "C").
+      const top = (m) => [...m.entries()].sort((a, b) => (b[1] - a[1]) || Buffer.compare(Buffer.from(a[0]), Buffer.from(b[0])))[0][0]
+      return { value: { total: base.length, campaigns: camps.length, results: res,
+        codes: [...cc.values()].map((e) => ({ code: e.code, count: e.count, title: top(e.titles) })) } }
     }
     const rows = base.filter((r) => (!results.length || results.includes(r.result)) && (!codes.length || codes.includes(r.code)))
     if (!customer) {
@@ -264,24 +257,20 @@ class Model {
     for (const [uid, rs] of groups) {
       const sorted = rs.slice().sort((a, b) => nullsLast(a, b) || b.dataId - a.dataId)
       const latest = sorted[0]
-      const pickSet = (k) => {
-        const withV = sorted.filter((r) => r[k] !== '')
-        if (!withV.length) return new Set([''])
-        return new Set(withV.filter((r) => nullsLast(r, withV[0]) === 0).map((r) => r[k]))
-      }
+      // Name / phone: the first non-empty value in the same order (latest lastAt first, then higher data id).
+      const pick = (k) => (sorted.find((r) => r[k] !== '') || { [k]: '' })[k]
       let lastAt = null
       for (const r of rs) if (r.lastAtMicros !== null && (lastAt === null || r.lastAtMicros > lastAt)) lastAt = r.lastAtMicros
       const fr = this.zu.has(`${acct}|${uid}`) ? this.zu.get(`${acct}|${uid}`) : null
-      const isFriend = fr === null || fr === undefined ? null : fr === 1 || fr === true
+      const isFriend = fr === null || fr === undefined ? null : fr === 1 // zalo_users.is_fr is integer: 1 = friend
       const sends = rs.reduce((s, r) => s + r.sends, 0)
       if (minDays !== null && minDays !== undefined && lastAt !== null && lastAt > now - BigInt(minDays) * 86400000000n) continue
       if (maxSends !== null && maxSends !== undefined && sends > maxSends) continue
       if (friend === 'yes' && isFriend !== true) continue
       if (friend === 'no' && isFriend === true) continue
-      out.push({ uid, latest, nameSet: pickSet('name'), phoneSet: pickSet('phone'), lastAt, sends,
+      out.push({ uid, latest, name: pick('name'), phone: pick('phone'), lastAt, sends,
         campaignCount: new Set(rs.map((r) => r.campaignId)).size, eng: [...new Set(rs.flatMap((r) => r.eng))].sort(),
-        isFriend, dataIds: rs.map((r) => r.dataId).sort((a, b) => a - b),
-        nameTie: pickSet('name').size > 1, phoneTie: pickSet('phone').size > 1 })
+        isFriend, dataIds: rs.map((r) => r.dataId).sort((a, b) => a - b) })
     }
     return { value: { customers: out, kind: 'customer' } }
   }

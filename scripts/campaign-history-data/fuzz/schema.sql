@@ -1,5 +1,5 @@
 -- Fuzz harness schema for V786 (local throwaway cluster only). Column types follow production (read 14/12/2026):
--- zalo_users.is_fr is INTEGER (0/1/NULL) in production; :zu_is_fr_type lets a run swap it for boolean.
+-- zalo_users.is_fr is INTEGER (0/1/NULL) in production.
 \set ON_ERROR_STOP 1
 CREATE ROLE aka_agent_desktop;
 CREATE ROLE aka_agent_chat_api;
@@ -29,7 +29,7 @@ CREATE TABLE public.auto_error(id serial, error_code text NOT NULL UNIQUE, error
   public_code text, customer_title text);
 CREATE TABLE public.auto_campaign_detail_zalo_engagement(campaign_detail_id bigint PRIMARY KEY, seen_at timestamptz,
   responded_at timestamptz, friended_at timestamptz, rejected_at timestamptz);
-CREATE TABLE public.zalo_users(account_id bigint NOT NULL, zalo_uid text NOT NULL, is_fr :zu_is_fr_type);
+CREATE TABLE public.zalo_users(account_id bigint NOT NULL, zalo_uid text NOT NULL, is_fr integer);
 CREATE UNIQUE INDEX idx_zalo_users_account_uid ON public.zalo_users(account_id, zalo_uid);
 GRANT USAGE ON SCHEMA private TO aka_agent_desktop, service_role;
 \ir ../../../migrations/migration_v786_campaign_history_data.sql

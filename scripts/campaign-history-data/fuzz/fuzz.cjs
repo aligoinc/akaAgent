@@ -6,19 +6,17 @@ const pgDir = process.env.PG_MODULE_DIR || '/tmp/claude-0/s/121971223991/scratch
 let pg
 try { pg = require('pg') } catch { pg = require(path.join(pgDir, 'node_modules', 'pg')) }
 const { Model, micros, normalizePhone, RESULTS } = require('./model.cjs')
-const { rng, genDataset, genRequest, malformed } = require('./gen.cjs')
+const { rng, genDataset, genRequest, malformed, malformedExpect } = require('./gen.cjs')
 const { loadReal } = require('./real.cjs')
 
 const seed = Number(process.argv[2] || 1)
 const realDir = process.argv[3] || ''
 const CASES = Number(process.env.CASES || 600)
 const MAX_PAGES = Number(process.env.MAX_PAGES || 40)
-const isFrBoolean = (process.env.ZU_IS_FR_TYPE || 'integer') === 'boolean'
 
 const findings = new Map() // signature -> {count, examples}
 let cases = 0, calls = 0
 const slow = []
-let ties = 0
 function report(sig, kind, example) {
   if (!findings.has(sig)) findings.set(sig, { sig, kind, count: 0, examples: [] })
   const f = findings.get(sig)
@@ -34,8 +32,7 @@ async function main() {
   await client.query("SET TIME ZONE 'UTC'")
   const ds = realDir ? loadReal(realDir) : genDataset(seed, Number(process.env.SCALE || 1))
   await load(client, ds)
-  const literal = process.env.MODEL === 'literal'
-  const model = new Model(ds, { literal, cutById: process.env.CUT === 'id' })
+  const model = new Model(ds)
 
   // normalize_phone cross-check (model's reimplementation vs SQL)
   const phones = new Set()
@@ -75,6 +72,10 @@ async function main() {
     if (!res.error && /^groupBy (missing|null)$/.test(label) && res.value && 'total' in res.value) {
       report(`malformed/groupBy-missing-runs-customer-view/${label}`, 'bug', { label, req: short(req), got: 'customer-view result (has total, keys are UIDs)', firstKey: res.value.rows[0] && res.value.rows[0].key })
     }
+    // every label has one expected outcome: success, or one typed error with SQLSTATE 22023 (42501 for scope errors)
+    const outcome = res.error ? res.error.message : 'ok'
+    if (outcome !== malformedExpect(label)) report(`malformed/outcome/${label}`, 'bug', { label, req: short(req), expected: malformedExpect(label), actual: res.error ? `${res.error.code} ${res.error.message}` : 'ok' })
+    if (res.error && res.error.code !== (res.error.message === 'campaign_history_campaign' ? '42501' : '22023')) report(`malformed/sqlstate/${label}`, 'bug', { label, actual: `${res.error.code} ${res.error.message}` })
     if (res.error && !/^campaign_history_/.test(res.error.message)) {
       report(`malformed/internal-error/${res.error.code}/${label}`, 'bug', { label, staff: main.id, org: main.organization_id, req: short(req), error: `${res.error.code} ${res.error.message}` })
     }
@@ -110,15 +111,13 @@ async function main() {
   }
 
   await client.end()
-  if (ties) report('customer/name-or-phone-tie (several rows share the latest lastAt; SQL orders name/phone by last_at only)', 'ambiguity', { groups: ties })
   const list = [...findings.values()].sort((a, b) => b.count - a.count)
-  const out = { seed, real: realDir || null, model: process.env.MODEL || 'intent', isFr: isFrBoolean ? 'boolean' : 'integer', cases, calls, customerNameOrPhoneTies: ties,
+  const out = { seed, real: realDir || null, cases, calls,
     slowest: slow.sort((a, b) => b.ms - a.ms).slice(0, 5), findings: list }
   const outPath = process.env.FUZZ_OUT || path.join(require('os').tmpdir(), `chd-fuzz-${realDir ? 'real' : 'syn'}-${seed}.json`)
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2))
-  console.log(`seed ${seed} ${realDir ? 'real' : 'synthetic'} is_fr=${out.isFr} model=${out.model}: cases ${cases}, db calls ${calls}, data ${ds.data.length}, details ${ds.details.length}, campaigns ${ds.campaigns.length}`)
+  console.log(`seed ${seed} ${realDir ? 'real' : 'synthetic'}: cases ${cases}, db calls ${calls}, data ${ds.data.length}, details ${ds.details.length}, campaigns ${ds.campaigns.length}`)
   console.log(`slowest: ${out.slowest.map((s) => `${s.ms}ms ${s.mode}${s.view ? '/' + s.view : ''}`).join(', ')}`)
-  console.log(`customer name/phone tie groups (nondeterministic pick): ${ties}`)
   for (const f of list) console.log(`  [${f.kind}] x${f.count} ${f.sig}\n      e.g. ${short(f.examples[0])}`)
   console.log(`findings: ${list.length} signatures; details in ${outPath}`)
   process.exit(list.some((f) => f.kind !== 'ambiguity') ? 1 : 0)
@@ -195,8 +194,7 @@ function checkSummary(got, exp, ex) {
     const g = gm.get(e.code)
     if (!g) continue
     if (g.count !== e.count) report('summary/codes.count', 'bug', { ...ex, code: e.code, expected: e.count, actual: g.count })
-    if (!e.titles.has(g.title)) report('summary/codes.title', 'bug', { ...ex, code: e.code, expected: [...e.titles], actual: g.title })
-    else if (e.titles.size > 1) report('summary/codes.title-merged (one public code, several titles; SQL shows max())', 'ambiguity', { ...ex, code: e.code, titles: [...e.titles], shown: g.title })
+    if (g.title !== e.title) report('summary/codes.title', 'bug', { ...ex, code: e.code, expected: e.title, actual: g.title })
   }
   for (let k = 1; k < (got.codes || []).length; k++) if (got.codes[k - 1].count < got.codes[k].count) report('summary/codes.order', 'bug', { ...ex })
 }
@@ -211,8 +209,7 @@ function cmpRow(g, e, ex, prefix) {
 }
 
 // Fields where the model encodes an AMBIG reading (whitespace / garbage handling) are tagged so the report separates them.
-function fieldKind(f, g, e) {
-  if (['name', 'phone', 'uid'].includes(f)) return 'ambiguity-or-bug'
+function fieldKind() {
   return 'bug'
 }
 
@@ -296,11 +293,10 @@ async function checkCustomer(client, staffId, orgId, req, first, exp, ex) {
     for (const [f, ev] of [['dataId', L.dataId], ['campaignId', L.campaignId], ['campaignName', L.campaignName], ['campaignKind', L.campaignKind],
       ['accountId', L.accountId], ['dataStatus', L.dataStatus], ['result', L.result], ['code', L.code], ['codeTitle', L.codeTitle],
       ['uid', e.uid], ['sends', e.sends], ['campaignCount', e.campaignCount], ['isFriend', e.isFriend]]) {
-      if (g[f] !== ev) report(`${req.mode}/customer/${f}`, f === 'isFriend' ? 'bug' : 'bug', { ...ex, uid: g.key, expected: ev, actual: g[f] })
+      if (g[f] !== ev) report(`${req.mode}/customer/${f}`, 'bug', { ...ex, uid: g.key, expected: ev, actual: g[f] })
     }
-    if (!e.nameSet.has(g.name)) report(`${req.mode}/customer/name`, 'ambiguity-or-bug', { ...ex, uid: g.key, expected: [...e.nameSet], actual: g.name })
-    if (!e.phoneSet.has(g.phone)) report(`${req.mode}/customer/phone`, 'ambiguity-or-bug', { ...ex, uid: g.key, expected: [...e.phoneSet], actual: g.phone })
-    if (e.nameTie || e.phoneTie) ties++
+    if (g.name !== e.name) report(`${req.mode}/customer/name`, 'bug', { ...ex, uid: g.key, expected: e.name, actual: g.name })
+    if (g.phone !== e.phone) report(`${req.mode}/customer/phone`, 'bug', { ...ex, uid: g.key, expected: e.phone, actual: g.phone })
     if ((g.lastAt == null ? null : micros(g.lastAt)) !== e.lastAt) report(`${req.mode}/customer/lastAt`, 'bug', { ...ex, uid: g.key })
     if (!eqSet(g.engagement || [], e.eng)) report(`${req.mode}/customer/engagement`, 'bug', { ...ex, uid: g.key, expected: e.eng, actual: g.engagement })
     if (JSON.stringify(g.dataIds) !== JSON.stringify(e.dataIds)) report(`${req.mode}/customer/dataIds`, 'bug', { ...ex, uid: g.key, expected: e.dataIds, actual: g.dataIds })
@@ -320,7 +316,7 @@ async function load(client, ds) {
   const types = { id: 'bigint', staff_id: 'bigint', organization_id: 'bigint', account_id: 'bigint', campaign_id: 'bigint', input_data_id: 'bigint',
     campaign_detail_id: 'bigint', product_id: 'bigint', is_delete: 'boolean', is_aka_agent_enabled: 'boolean', created_at: 'timestamptz',
     date_action: 'timestamptz', seen_at: 'timestamptz', responded_at: 'timestamptz', friended_at: 'timestamptz', rejected_at: 'timestamptz',
-    data: 'jsonb', is_fr: isFrBoolean ? 'boolean' : 'integer' }
+    data: 'jsonb', is_fr: 'integer' }
   await ins('public.org_staff', ['id', 'organization_id'], ds.staff)
   await ins('public.org_organization_product', ['organization_id', 'product_id'], ds.products)
   for (const [u, s] of ds.desktopUsers) await client.query('INSERT INTO private.aka_agent_desktop_users VALUES ($1,$2)', [u, s])
@@ -338,7 +334,7 @@ async function load(client, ds) {
   await ins('public.auto_campaign_details', ['id', 'campaign_id', 'account_id', 'input_data_id', 'action_code', 'created_at', 'status', 'report_group', 'error_code', 'data', 'is_delete'], det)
   await ins('public.auto_error', ['error_code', 'error_name', 'error_class', 'public_code', 'customer_title'], ds.errors)
   await ins('public.auto_campaign_detail_zalo_engagement', ['campaign_detail_id', 'seen_at', 'responded_at', 'friended_at', 'rejected_at'], ds.engagement)
-  const zu = ds.zalo_users.map((z) => ({ ...z, is_fr: isFrBoolean ? (z.is_fr == null ? null : z.is_fr === 1 || z.is_fr === true) : (z.is_fr === true ? 1 : z.is_fr === false ? 0 : z.is_fr) }))
+  const zu = ds.zalo_users.map((z) => ({ ...z, is_fr: z.is_fr === true ? 1 : z.is_fr === false ? 0 : z.is_fr }))
   await ins('public.zalo_users', ['account_id', 'zalo_uid', 'is_fr'], zu)
   await client.query('ANALYZE')
 }

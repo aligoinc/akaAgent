@@ -158,8 +158,10 @@ function createBackend(dataset) {
   function camps(req, sources) {
     const kinds = kindsOf(req)
     const chosen = req.campaignIds || []
+    // Like V786: the 200 newest by created_at (ties: higher id), then walked by id descending (the page cursor relies on it).
     const list = campaigns.filter(c => sources.includes(c.accountId) && kinds.includes(c.kind) && inDate(c, req) && (chosen.length === 0 || chosen.includes(c.id)))
-      .sort((a, b) => b.id - a.id).slice(0, 200)
+      .sort((a, b) => (b.createdAt < a.createdAt ? -1 : b.createdAt > a.createdAt ? 1 : b.id - a.id)).slice(0, 200)
+      .sort((a, b) => b.id - a.id)
     if (chosen.length && list.length !== chosen.length) throw new BackendError('campaign_history_campaign', 403)
     return list
   }
@@ -167,7 +169,7 @@ function createBackend(dataset) {
   const baseFilter = (req, row) => {
     const s = search(req)
     return (!req.requirePhone || row.phone !== '') && (!req.requireUid || row.uid !== '') &&
-      (s === '' || row.name.toLowerCase().includes(s) || row.phone.includes(s) || row.uid.includes(s))
+      (s === '' || row.name.toLowerCase().includes(s) || row.phone.includes(s) || row.uid.toLowerCase().includes(s))
   }
   const engFilter = (req, row) => {
     const e = req.engagements || []
@@ -202,11 +204,16 @@ function createBackend(dataset) {
       const codeMap = new Map()
       for (const x of f) {
         if (!x.code || ((req.results || []).length && !req.results.includes(x.result))) continue
-        const e = codeMap.get(x.code) || { code: x.code, title: '', count: 0 }
-        e.count += 1; if (x.codeTitle > e.title) e.title = x.codeTitle
+        const e = codeMap.get(x.code) || { code: x.code, titles: new Map(), count: 0 }
+        e.count += 1; e.titles.set(x.codeTitle, (e.titles.get(x.codeTitle) || 0) + 1)
         codeMap.set(x.code, e)
       }
-      const codes = [...codeMap.values()].sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : 1))
+      // Like V786 mode(): the most frequent title among the filtered rows, ties by smallest UTF-8 byte order.
+      const utf8 = new TextEncoder()
+      const byteCmp = (x, y) => { const p = utf8.encode(x), q = utf8.encode(y); for (let i = 0; i < Math.min(p.length, q.length); i++) if (p[i] !== q[i]) return p[i] - q[i]; return p.length - q.length }
+      const topTitle = m => [...m.entries()].sort((a, b) => (b[1] - a[1]) || byteCmp(a[0], b[0]))[0][0]
+      const codes = [...codeMap.values()].map(e => ({ code: e.code, title: topTitle(e.titles), count: e.count }))
+        .sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : 1))
       return { mode: 'summary', total: f.length, campaigns: cl.length, results, codes }
     }
     if (!customer) {
@@ -278,7 +285,7 @@ function createBackend(dataset) {
   }
   function baseFilterSearch(req, row) {
     const s = search(req)
-    return s === '' || row.name.toLowerCase().includes(s) || row.phone.includes(s) || row.uid.includes(s)
+    return s === '' || row.name.toLowerCase().includes(s) || row.phone.includes(s) || row.uid.toLowerCase().includes(s)
   }
   return { read, dataset }
 }
