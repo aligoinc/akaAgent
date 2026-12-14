@@ -42,7 +42,7 @@ customer` (đúng một tài khoản, gộp theo UID, lọc số ngày từ lầ
 
 ## Kiểm
 
-Sau kiểm thử lặp 15/12 (mục 10.1 của phương án): thêm hàm `private.campaign_history_text_v1` (bỏ khoảng trắng Unicode, inline được); `is_fr` so `= 1`; 200 chiến dịch mới nhất theo ngày tạo, đi theo id; yêu cầu sai chỉ ra `campaign_history_*` SQLSTATE 22023 (thêm `_cursor`, `_request`); preflight kiểm kiểu 47 cột.
+Sau kiểm thử lặp 14/12 (mục 10.1 của phương án): thêm hàm `private.campaign_history_text_v1` (bỏ khoảng trắng Unicode, inline được); `is_fr` so `= 1`; 200 chiến dịch mới nhất theo ngày tạo, đi theo id; yêu cầu sai chỉ ra `campaign_history_*` SQLSTATE 22023 (thêm `_cursor`, `_request`); preflight kiểm kiểu 47 cột.
 
 `sh scripts/campaign-history-data/test.sh` (PG16/17 rỗng, 114 ca; trước đây 30 ca: phạm vi, xếp kết quả, mã, con trỏ, theo khách, quyền Desktop
 / anon, chặn chạy lại, gỡ). Gỡ: `migrations/rollback_v786_campaign_history_data.sql`.

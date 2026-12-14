@@ -1,6 +1,6 @@
 # Phương án: lấy lại data từ chiến dịch cũ để chạy lại
 
-Ngày 14/12/2026. **Đã code ngày 15/12/2026 theo yêu cầu ("Làm xong hết đi"), chưa apply DB, chưa deploy / build; tình trạng ở [mục 10](#10-tình-trạng-code-15122026).** Đã chốt đủ 7 câu cùng ngày (người dùng: "1. Đồng ý… 2. Đối với
+Ngày 14/12/2026. **Đã code ngày 14/12/2026 theo yêu cầu ("Làm xong hết đi"), chưa apply DB, chưa deploy / build; tình trạng ở [mục 10](#10-tình-trạng-code-15122026).** Đã chốt đủ 7 câu cùng ngày (người dùng: "1. Đồng ý… 2. Đối với
 cùng một tài khoản thì hãy sử dụng UID… 3. Đối với chiến dịch bạn bè chỉ nhắm vào chiến dịch cũ là bạn bè thôi. 4–7 theo phương
 án của bạn… Chưa code"); quyết định ở [mục 9](#9-quyết-định-đã-chốt-14122026). Sau khi xem bản thiết kế, người dùng đổi câu 1
 ("Tạo ra form mới đi. Form này chuyên chỉ lọc data cũ từ chiến dịch - chuyên biệt"): làm **form riêng**, không thêm nguồn vào
@@ -203,7 +203,8 @@ Khi mở:
 - Bật bằng công tắc `auto_system_settings` mới (ví dụ `campaign.phone_reuse_uid`: off / orgs / all) để tắt được mà không cần phát
   hành app. Bản app cũ không biết công tắc nên vẫn tra số như hiện nay (an toàn, chỉ không tiết kiệm được).
 - Sửa ở lõi engine nên có hiệu lực ở cả Desktop, App Server (VPS) và Fly: cần build Desktop, App Server, chép lõi sang ChatApi và
-  deploy `worker`; cổng mới "UID có trong danh bạ của tài khoản" cài cho cả Desktop và Fly. Bộ chạy cũ không đổi (vẫn tra số).
+  deploy `worker`; cổng mới "UID có trong danh bạ của tài khoản" cài cho cả Desktop và Fly (Fly: ChatApi nhánh
+  `claude/sleepy-carson-14wsgo`, mục 10.2). Bộ chạy cũ không đổi (vẫn tra số).
 
 Các lớp bảo vệ khi chạy lại vẫn giữ nguyên: chống gửi lặp N ngày của chiến dịch mới, loại trừ gửi, từ chối nhận tin, kiểm người
 nhận trên toàn hệ thống (V571 bỏ qua số đã biết không có Zalo). Hộp "Đã có ở chiến dịch khác" (V491) không chạy cho data lấy từ
@@ -306,9 +307,9 @@ dịch trong 120 ngày.
 | 11 | "Agent chọn khách hàng" trên Web | Giữ nguyên, không chuyển sang form mới. |
 | 12 | Nguồn "Load khách hàng cũ từng gửi tin" | Giữ nguyên trong Nhóm data và trang "Lấy danh bạ Zalo"; chỉ chiến dịch khách hàng cũ thôi dùng. |
 
-## 10. Tình trạng code (15/12/2026)
+## 10. Tình trạng code (14/12/2026)
 
-Người dùng 15/12: "Làm xong hết đi". Nhánh `claude/sleepy-carson-14wsgo` ở akaAgent và akaAgentWebApp; chưa mở PR, chưa merge,
+Người dùng 14/12: "Làm xong hết đi". Nhánh `claude/sleepy-carson-14wsgo` ở akaAgent và akaAgentWebApp; chưa mở PR, chưa merge,
 chưa apply DB, chưa deploy API/Web, chưa build Desktop / App Server, iOS chưa làm (để sau như mục 8).
 
 | Phần | Ở đâu | Kiểm |
@@ -324,16 +325,16 @@ hai nút cùng có, không thay nhau.
 
 Còn lại / giới hạn:
 
-- Thứ tự đưa lên: apply V786 (+ V787) ngoài giờ làm việc → deploy API/Web → build Desktop + App Server. Fly (ChatApi) chưa có hai
-  hàm cổng nên trên Fly chiến dịch SĐT vẫn tra số; muốn dùng UID trên Fly phải cài cổng ở ChatApi, chép lõi, deploy `worker`.
+- Thứ tự đưa lên: apply V786 (+ V787) ngoài giờ làm việc → deploy API/Web → build Desktop + App Server → merge nhánh ChatApi
+  (sau khi akaAgent vào `dev_3`) rồi deploy `worker`. Công tắc `campaign.phone_reuse_uid` vẫn `off`, thiếu dòng cũng là tắt.
 - Chiến dịch SĐT nhiều tài khoản: tài khoản gốc của từng SĐT chỉ nhớ trong bộ nhớ form; mở lại bản nháp thì các dòng đó lưu
   không UID (an toàn, chỉ tra số).
 - Lúc chạy bằng UID, lượt nhận data vẫn cần thao tác Tìm SĐT không bị khoá / còn lượt (claim không đổi), và không trừ lượt Tìm SĐT.
 - Chưa chạy với DB thật (hàm chưa apply) và chưa chạy trong app thật.
 
-### 10.1 Kiểm thử lặp (15/12/2026)
+### 10.1 Kiểm thử lặp (14/12/2026)
 
-Người dùng 15/12 yêu cầu kiểm thử lặp tới ít nhất 3 vòng sạch (lỗi: Fable 5.2 lên phương án, Opus 5.5 sửa). Bốn bộ kiểm, mỗi bộ nhận hạt giống:
+Người dùng 14/12 yêu cầu kiểm thử lặp tới ít nhất 3 vòng sạch (lỗi: Fable 5.2 lên phương án, Opus 5.5 sửa). Bốn bộ kiểm, mỗi bộ nhận hạt giống:
 
 | Bộ | Lệnh | Kiểm gì |
 | --- | --- | --- |
@@ -352,6 +353,20 @@ Lỗi tìm ra và đã sửa:
 
 Vòng cuối: hạt giống 11, 12, 13 qua cả bốn bộ (thêm mẫu thật, Electron thật) đều 0 lỗi, không phải sửa bộ kiểm giữa chừng; mọi mẫu từng gây lỗi chạy lại sạch. Chậm nhất hàm DB 577 ms (ids, ~11 nghìn data, máy cục bộ). Kiểm thêm: `test.sh` 114 ca, Desktop smoke 20 ca, Web vitest 1.936 đạt.
 
-Chữ mới cho khách chờ anh duyệt: "Đang có nhiều lượt đọc cùng lúc. Vui lòng thử lại sau ít giây."; "Đọc data quá lâu. Hãy chọn khoảng ngày ngắn hơn hoặc ít chiến dịch hơn rồi thử lại."; "Bỏ {n} dòng thuộc tài khoản Zalo khác."; "Bạn không có quyền đọc data của tài khoản hoặc chiến dịch này."; "Thử lại"; "{n} dòng không chọn được.".
+Chữ mới cho khách anh đã duyệt 14/12/2026 ("Theo khuyến nghị của bạn"): "Đang có nhiều lượt đọc cùng lúc. Vui lòng thử lại sau ít giây."; "Đọc data quá lâu. Hãy chọn khoảng ngày ngắn hơn hoặc ít chiến dịch hơn rồi thử lại."; "Bỏ {n} dòng thuộc tài khoản Zalo khác."; "Bạn không có quyền đọc data của tài khoản hoặc chiến dịch này."; "Thử lại"; "{n} dòng không chọn được.".
 
-Chưa làm: `oldPhoneCustomers.ts` (Codex) cùng kiểu giữ chỗ đọc 60 giây khi bấm Dừng; mất mạng thật tới DB vẫn giữ chỗ đọc 60 giây (thiết kế chung của bộ điều phối).
+Các quyết định anh đồng ý cùng lúc:
+
+- Hết chỗ đọc: API trả 503, form tự thử lại 2 lần rồi mới báo.
+- Tham số sai: API trả 400, không tự sửa giá trị.
+- Engine chỉ dùng UID có sẵn khi biết UID Zalo của chính tài khoản gửi (`ownZaloUid`) và hồ sơ đọc được có Global ID; thiếu một trong hai thì tra số như cũ.
+- Ô số ngày / số lần gửi chỉ nhận chữ số, tự giữ trong khoảng cho phép.
+
+### 10.2 Hoàn thiện (14/12/2026)
+
+Anh: "Theo khuyến nghị của bạn. Hãy hoàn thiện" (Fable 5.2 lên phương án, Opus 5.5 làm):
+
+- `oldPhoneCustomers.ts` của Desktop (`src/main/data/filters/`) và Web (`apps/api/.../aka-agent-control/`) dùng bộ ngắt riêng như `campaignHistoryData.ts`: lượt đọc bị thay / huỷ / ngắt kết nối không còn giữ chỗ đọc 60 giây, chỗ được trả khi câu đọc trên DB kết thúc (bộ điều phối dùng chung với bộ lọc cột). Lỗi không có quyền (42501) nay hiện đúng câu đã có "Không thể truy cập tài khoản hoặc chiến dịch đã chọn." (trước luôn ra câu lỗi chung). Kiểm `node scripts/old-phone-customers/reader-smoke.cjs` (12; bản cũ hỏng 3), WebApp `oldPhoneCustomers.test.ts`.
+- Mất mạng mà yêu cầu chưa rời máy (không phân giải được tên miền, không mở được kết nối: ENOTFOUND, EAI_AGAIN, ECONNREFUSED, ENETUNREACH, EHOSTUNREACH, ENETDOWN, EADDRNOTAVAIL, ETIMEDOUT, UND_ERR_CONNECT_TIMEOUT) thì trả chỗ đọc ngay (`FilterRequestNotSentError` / `filterRequestNeverSent` ở cả hai bản `filterReadCoordinator.ts`), chỉ áp cho form này và form khách hàng cũ, câu cho khách không đổi. Mọi trường hợp khác (đứt sau khi đã gửi, TLS, huỷ) vẫn giữ 60 giây vì không biết DB đã chạy hay chưa; bộ lọc cột giữ nguyên. Kiểm `node scripts/column-filters/not-sent-probe.cjs` (bài báo động dùng postgrest-js thật: nâng thư viện đổi chữ lỗi thì bài hỏng), WebApp `filterReadCoordinator.test.ts`.
+- Fly: ChatApi nhánh `claude/sleepy-carson-14wsgo` (`8a20a6b`, chưa merge / deploy) chép lõi engine (`sync-campaign-engine.cjs`, khớp 71 tệp) và cài hai cổng: `CampaignEngineRepository.isZaloUidOfAccount` (một lượt đọc `zalo_users` theo chỉ mục, nhận cả hậu tố `_0`) và công tắc `campaign.phone_reuse_uid` đọc qua REST bằng khoá service role, giữ 60 giây (`phoneReuseUidSwitch.ts`). Đây là lần đầu ChatApi đọc thẳng một bảng qua REST (vai trò `aka_agent_chat_api` không đọc được `auto_system_settings`; cách khác cần migration thêm khoá vào `aka_agent_chat_aux_settings`). `npm run verify` 4.005 bài đạt. Nhánh ChatApi chỉ được vào `dev` sau khi nhánh akaAgent vào `dev_3`, không thì lần chép lõi sau bỏ mất bước dùng UID.
+- Bài `OLD_PHONE_SMOKE=1 node scripts/run-campaign-data-validation-ui-smoke.cjs` hỏng ở bước bấm "Đọc lại" (hạn 1 giây) cả trên commit trước và trên `dev_3`: lỗi có sẵn của bài kiểm, không do thay đổi này.
