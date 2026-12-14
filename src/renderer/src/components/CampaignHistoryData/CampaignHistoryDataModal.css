@@ -123,7 +123,7 @@
 .chd-note { color: var(--text-secondary); font-size: 11.5px; line-height: 1.4; }
 .chd-center { text-align: center; padding: 10px; }
 .chd-table-wrap { flex: 1; min-width: 0; overflow: auto; border: 1px solid var(--border-default); border-radius: var(--radius-md); }
-.chd-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.chd-table { min-width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; }
 .chd-table th {
   position: sticky;
   top: 0;
@@ -186,4 +186,9 @@
 .chd-warn-inline svg { color: var(--accent-warning); }
 .chd-spacer { flex: 1; }
 .chd-side .chd-input.chd-number { width: 90px; margin-bottom: 0; }
-.chd-table td { white-space: nowrap; }
+/* Cột rộng cố định (colgroup): tên dài bị cắt "…", rê chuột xem đủ, không đẩy cột khác. */
+.chd-table th, .chd-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chd-table td .chd-muted { overflow: hidden; text-overflow: ellipsis; }
+.chd-error-small { margin: 6px 0; padding: 6px 8px; font-size: 12px; }
+.chd-error-inline { margin: 0; padding: 4px 8px; font-size: 12px; }
+.chd-retry { margin-left: 8px; }

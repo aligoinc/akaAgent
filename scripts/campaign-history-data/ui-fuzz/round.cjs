@@ -33,7 +33,7 @@ const STATS = { sequences: 0, steps: 0, checks: 0, rowsCompared: 0, confirms: 0,
 // ---------------------------------------------------------------- per-sequence context
 function makeCtx(page, P, platform, seed, seqIndex, findings) {
   const r = B.rng(seed * 1000 + seqIndex * 17 + (platform === 'web' ? 5 : platform === 'electron' ? 9 : 1))
-  const ctx = { page, P, platform, seed, seqIndex, r, steps: [], findings, model: { sel: new Map(), selectAll: false, selectAllN: null } }
+  const ctx = { page, P, platform, seed, seqIndex, r, steps: [], findings, model: { sel: new Map(), truncated: false } }
   ctx.fail = async (kind, detail, opts = {}) => {
     const shot = join(SHOTS, `fail-${platform}-s${seed}-q${seqIndex}-${ctx.steps.length}-${kind}.png`)
     try { await page.screenshot({ path: shot }) } catch { /* page gone */ }
@@ -60,11 +60,22 @@ async function settle(page, quiet = 750, max = 25_000) {
 }
 
 // ---------------------------------------------------------------- model helpers
-function selectableDesktop(ctx, row) {
+// Mirrors campaignHistorySelectable (same rule on Desktop and Web): result not disabled, valid key, same account when locked.
+function selectable(ctx, row) {
   if (ctx.target !== 'zalo_message_phone' && row.result === 'no_zalo') return false
-  return ctx.target === 'zalo_message_phone' ? !!B.oraclePhone(row.phone) : !!String(row.uid || '').trim()
+  if (ctx.target === 'zalo_message_phone') return !!B.oraclePhone(row.phone)
+  const locked = ctx.accounts.length === 1 ? ctx.accounts[0] : null
+  return !!B.oracleUid(row.uid) && (locked === null || row.accountId === locked)
 }
-const selectable = (ctx, row) => (ctx.platform === 'web' ? true : selectableDesktop(ctx, row))
+// A malformed response the shared parser still accepts (row fields defaulted, extra fields dropped) counts as ok; one it rejects as an error.
+function effective(e) {
+  if (!e || e.outcome !== 'malformed') return e ? e.outcome : null
+  if (e.how === 'missing_rows' && (e.mode === 'page' || e.mode === 'ids')) return 'error'
+  if (e.how === 'missing_accounts' && e.mode === 'catalog') return 'error'
+  if (e.how === 'missing_results' && e.mode === 'summary') return 'error'
+  return 'ok'
+}
+const failed = e => ['error', 'reject'].includes(effective(e))
 
 function currentView(ctx, log) {
   const pages = log.filter(e => e.mode === 'page' && e.req)
@@ -76,19 +87,21 @@ function currentView(ctx, log) {
   let uncertain = false
   let rows = []
   let error = null
-  if (base.outcome === 'ok') rows = ctx.backend.read(base.req).rows
-  else if (base.outcome === 'malformed') uncertain = true
-  else if (base.outcome === 'error' || base.outcome === 'reject') error = base
+  const baseOutcome = effective(base)
+  if (baseOutcome === 'ok') rows = ctx.backend.read(base.req).rows
+  else if (baseOutcome === 'error' || baseOutcome === 'reject') error = base
   else if (base.outcome === 'cancelled' || base.outcome === 'aborted') uncertain = true
   let moreError = null
+  if (error) uncertain = false
   for (const m of more) {
-    if (m.outcome === 'ok') {
+    const o = effective(m)
+    if (o === 'ok') {
       const seen = new Set(rows.map(x => x.key))
       for (const x of ctx.backend.read(m.req).rows) if (!seen.has(x.key)) rows.push(x)
-    } else if (m.outcome === 'error' || m.outcome === 'reject') moreError = m
-    else if (m.outcome === 'malformed') uncertain = true
+    } else if (o === 'error' || o === 'reject') moreError = m
+    else if (o === 'cancelled' || o === 'aborted') uncertain = true
   }
-  const nextCursor = base.outcome === 'ok' ? (more.length ? (more[more.length - 1].outcome === 'ok' ? ctx.backend.read(more[more.length - 1].req).cursor : null) : ctx.backend.read(base.req).cursor) : null
+  const nextCursor = baseOutcome === 'ok' ? (more.length ? (effective(more[more.length - 1]) === 'ok' ? ctx.backend.read(more[more.length - 1].req).cursor : null) : ctx.backend.read(base.req).cursor) : null
   return { base, more, rows, error, moreError, uncertain, req: base.req, nextCursor }
 }
 
@@ -113,8 +126,8 @@ const tupleMatch = (exp, dom, customer) => customer
   ? dom.name.startsWith(exp.name) && dom.contact === exp.contact
   : dom.name === exp.name && dom.phone === exp.phone && dom.uid === exp.uid
 
-const isSelected = (ctx, row) => ctx.platform === 'web' ? (ctx.model.selectAll || ctx.model.sel.has(row.key)) : ctx.model.sel.has(row.key)
-const expectedFooterCount = ctx => (ctx.platform === 'web' && ctx.model.selectAll ? ctx.model.selectAllN : ctx.model.sel.size)
+const isSelected = (ctx, row) => ctx.model.sel.has(row.key)
+const expectedFooterCount = ctx => ctx.model.sel.size
 
 // ---------------------------------------------------------------- invariants after settle
 async function checkAll(ctx, where) {
@@ -130,6 +143,8 @@ async function checkAll(ctx, where) {
   if (st.xss) await ctx.fail('html_injection_executed', `window.__xss=${st.xss}`)
   const invalid = st.log.filter(e => e.outcome === 'invalid_request' && !ctx.invalidSeen.has(e.i))
   for (const e of invalid) { ctx.invalidSeen.add(e.i); await ctx.fail('ui_sent_invalid_request', { code: e.code, raw: e.raw }, { soft: true }) }
+  const empty = st.log.find(e => e.req && e.mode !== 'catalog' && Array.isArray(e.req.results) && e.req.results.length === 0)
+  if (empty && !ctx.flagged.has('empty_results')) { ctx.flagged.add('empty_results'); await ctx.fail('empty_results_sent', `${empty.mode} request with results [] (every Kết quả box unticked)`, { soft: true }) }
   const dialog = P.dialog(page)
   if (!(await dialog.count())) return
   const text = await dialog.innerText()
@@ -144,15 +159,15 @@ async function checkAll(ctx, where) {
   const alerts = await dialog.getByRole('alert').allInnerTexts()
   for (const mode of ['catalog', 'summary', 'page']) {
     const e = lastOf(st.log, mode)
-    if (!e || !['error', 'reject'].includes(e.outcome)) continue
+    if (!e || !failed(e)) continue
     if (e.backendError && e.code === 'campaign_history_campaign' && !ctx.flagged.has('stale_campaign_ids')) {
       ctx.flagged.add('stale_campaign_ids')
       await ctx.fail('selected_campaign_outside_scope', `UI sent campaignIds ${JSON.stringify(e.req.campaignIds)} that are no longer in the account/kind/date scope -> backend error ${e.code} on every ${mode} read`, { soft: true })
     }
-    const ok = alerts.some(a => /Vui lòng thử lại|đang được cập nhật/.test(a))
+    const ok = alerts.some(a => /Vui lòng thử lại|đang được cập nhật|Đọc data quá lâu|không có quyền đọc/.test(a))
     if (!ok && !ctx.flagged.has(`error_hidden_${mode}`)) {
       ctx.flagged.add(`error_hidden_${mode}`)
-      await ctx.fail('error_not_shown', `${mode} read failed (${e.outcome} ${e.code || ''}) but no error message is visible; alerts=${JSON.stringify(alerts)}`, { soft: true })
+      await ctx.fail('error_not_shown', `${mode} read failed (${e.outcome}${e.how ? ` ${e.how}` : ''} ${e.code || ''}) but no error message is visible; alerts=${JSON.stringify(alerts)}`, { soft: true })
     }
   }
   if (alerts.some(a => /campaign_history_|undefined|\[object/.test(a))) await ctx.fail('raw_error_text', alerts.join(' | '), { soft: true })
@@ -179,9 +194,9 @@ async function checkAll(ctx, where) {
     for (let i = 0; i < dom.length; i++) {
       const row = view.rows[i]
       if (dom[i].checked !== isSelected(ctx, row)) {
-        await ctx.fail('row_check_state', { row: i, name: row.name, shownChecked: dom[i].checked, modelSelected: isSelected(ctx, row), selectAll: ctx.model.selectAll })
+        await ctx.fail('row_check_state', { row: i, name: row.name, shownChecked: dom[i].checked, modelSelected: isSelected(ctx, row) })
       }
-      if (ctx.platform !== 'web' && dom[i].disabled !== !selectable(ctx, row)) {
+      if (dom[i].disabled !== !selectable(ctx, row)) {
         await ctx.fail('row_disabled_state', { row: i, phone: row.phone, uid: row.uid, result: row.result, shownDisabled: dom[i].disabled })
       }
     }
@@ -191,27 +206,25 @@ async function checkAll(ctx, where) {
   const enabled = dom.filter(d => !d.disabled)
   if (head && enabled.length && head.checked !== enabled.every(d => d.checked) && !ctx.flagged.has('header_state')) {
     ctx.flagged.add('header_state')
-    await ctx.fail('header_checkbox_inconsistent', { headerChecked: head.checked, rowsChecked: enabled.filter(d => d.checked).length, rows: enabled.length, selectAll: ctx.model.selectAll }, { soft: true })
+    await ctx.fail('header_checkbox_inconsistent', { headerChecked: head.checked, rowsChecked: enabled.filter(d => d.checked).length, rows: enabled.length }, { soft: true })
   }
   // 6. Footer "Đã chọn N".
   const shown = digits(await page.locator(P.selectedText).innerText())
-  if (shown !== expectedFooterCount(ctx)) await ctx.fail('selected_count', { shown, expected: expectedFooterCount(ctx), selectAll: ctx.model.selectAll })
-  // 7. Result counts equal the backend summary for the current filter.
+  if (shown !== expectedFooterCount(ctx)) await ctx.fail('selected_count', { shown, expected: expectedFooterCount(ctx) })
+  // 7. Result counts equal the backend summary for the current filter (no counts at all after a failed read).
   const s = lastOf(st.log, 'summary')
   if (s && s.req) {
-    const truth = ctx.backend.read(s.req).results
+    let truth = null
+    try { truth = ctx.backend.read(s.req).results } catch { truth = null } // backend rejects the filter: nothing to compare
     const counts = await P.resultCounts(page)
     const shownCounts = counts.filter(c => c.n !== null)
-    if (s.outcome === 'ok' && shownCounts.length) {
+    const outcome = effective(s)
+    if (truth && outcome === 'ok' && shownCounts.length) {
       const bad = shownCounts.filter(c => c.n !== truth[c.result])
       if (bad.length) await ctx.fail('result_counts', { bad: bad.map(c => ({ result: c.result, shown: c.n, expected: truth[c.result] })) })
-    } else if (['error', 'reject'].includes(s.outcome) && shownCounts.length) {
-      const bad = shownCounts.filter(c => c.n !== truth[c.result])
-      if (bad.length && !ctx.flagged.has('stale_counts')) { ctx.flagged.add('stale_counts'); await ctx.fail('stale_counts_after_error', { bad: bad.slice(0, 3).map(c => ({ result: c.result, shown: c.n, current: truth[c.result] })) }, { soft: true }) }
-    }
-    if (s.outcome === 'ok' && ctx.platform !== 'web') {
-      // Desktop also says "Chọn cả N data theo bộ lọc" with N = summary.total
-      ctx.summaryTotal = ctx.backend.read(s.req).total
+    } else if (failed(s) && shownCounts.length && !ctx.flagged.has('stale_counts')) {
+      ctx.flagged.add('stale_counts')
+      await ctx.fail('stale_counts_after_error', { shown: shownCounts.slice(0, 3).map(c => ({ result: c.result, shown: c.n, current: truth && truth[c.result] })) }, { soft: true })
     }
   }
 }
@@ -234,11 +247,9 @@ async function actRow(ctx) {
   const after = (await domRows(ctx)).map(d => d.checked)
   const flips = after.map((v, k) => (v !== before[k] ? k : -1)).filter(k => k >= 0)
   if (flips.length !== 1 || flips[0] !== i) {
-    await ctx.fail('row_click_side_effect', { clicked: i, flipped: flips.slice(0, 10), flippedCount: flips.length, selectAllBefore: ctx.model.selectAll })
+    await ctx.fail('row_click_side_effect', { clicked: i, flipped: flips.slice(0, 10), flippedCount: flips.length })
   }
-  if (ctx.platform === 'web') {
-    if (ctx.model.selectAll) { ctx.model.selectAll = false } // unreachable after the check above (sequence aborts)
-  }
+  ctx.model.truncated = false
   const m = ctx.model.sel
   if (m.has(row.key)) m.delete(row.key); else m.set(row.key, row)
   return true
@@ -250,9 +261,9 @@ async function actHeader(ctx) {
   ctx.steps.push('toggle header (page) checkbox')
   const rows = ctx.view.rows.filter(r => selectable(ctx, r))
   const m = ctx.model.sel
-  const all = ctx.platform === 'web' ? ctx.view.rows.length > 0 && ctx.view.rows.every(r => m.has(r.key)) : rows.length > 0 && rows.every(r => m.has(r.key))
+  const all = rows.length > 0 && rows.every(r => m.has(r.key))
   if (all) rows.forEach(r => m.delete(r.key)); else rows.forEach(r => m.set(r.key, r))
-  ctx.model.selectAll = false
+  ctx.model.truncated = false
   await ctx.page.locator(`${ctx.P.table} thead input`).click()
   return true
 }
@@ -271,39 +282,39 @@ async function actSelectAll(ctx) {
   const label = await btn.innerText()
   const n = digits(label)
   STATS.selectAlls++
+  // N must be the number of rows (data view) / customers (customer view) matching the current filter.
+  const st0 = await state(ctx.page)
+  const view0 = currentView(ctx, st0.log)
+  if (view0) {
+    let expected = null
+    try { expected = ctx.backend.matchCount({ ...view0.req, mode: 'ids', cursor: null }) } catch { expected = null }
+    if (expected !== null && expected !== n && !ctx.flagged.has('selectall_label')) {
+      ctx.flagged.add('selectall_label')
+      await ctx.fail('select_all_count_mismatch', { label, labelN: n, filterMatches: expected, groupBy: view0.req.groupBy, results: view0.req.results, codes: view0.req.codes })
+    }
+  }
   ctx.steps.push(`click "${label}"`)
   await btn.click()
   await markAction(ctx.page)
   await settle(ctx.page)
   const st = await state(ctx.page)
-  const view = currentView(ctx, st.log)
-  const req = view ? { ...view.req, mode: 'ids', cursor: null } : null
-  if (ctx.platform !== 'web') {
-    const e = lastOf(st.log, 'ids')
-    if (!e || e.outcome !== 'ok') { ctx.lastIdsFailed = true; return true }
-    const res = ctx.backend.read(e.req)
-    const rows = res.rows.filter(r => selectableDesktop(ctx, r))
-    ctx.model.sel = new Map(rows.map(r => [r.key, r]))
-    ctx.model.truncated = res.truncated
-    if (rows.length !== n && !ctx.flagged.has('selectall_label')) {
-      ctx.flagged.add('selectall_label')
-      const reasons = []
-      if (res.rows.length !== n) reasons.push(`label N=${n} but the filter matches ${res.rows.length} rows (summary.total counts all results incl. unticked/codes-filtered)`)
-      if (rows.length !== res.rows.length) reasons.push(`${res.rows.length - rows.length} matched rows are not selectable (invalid phone / missing UID / disabled result)`)
-      await ctx.fail('select_all_count_mismatch', { label, selected: rows.length, idsRows: res.rows.length, reasons }, { soft: true })
+  const e = lastOf(st.log, 'ids')
+  if (!e || effective(e) !== 'ok') {
+    ctx.lastIdsFailed = true
+    if (e && failed(e)) {
+      const alerts = await ctx.P.dialog(ctx.page).getByRole('alert').allInnerTexts()
+      if (!alerts.length) await ctx.fail('error_not_shown', `select-all ids read failed (${e.outcome}${e.how ? ` ${e.how}` : ''} ${e.code || ''}) but no message`, { soft: true })
     }
-    if (res.truncated && !(await ctx.P.truncatedVisible(ctx.page))) await ctx.fail('truncation_not_shown', 'ids returned truncated=true but no "Chỉ lấy 10.000 dòng" note', { soft: true })
-  } else {
-    ctx.model.selectAll = true
-    ctx.model.selectAllN = n
-    if (req) {
-      const res = ctx.backend.read(req)
-      if (res.rows.length !== n && !ctx.flagged.has('selectall_label')) {
-        ctx.flagged.add('selectall_label')
-        await ctx.fail('select_all_count_mismatch', { label, footerWillShow: n, rowsThatWouldBeAdded: res.rows.length, truncated: res.truncated,
-          note: 'Web footer shows "Đã chọn N" with N = summary.total (counts every result incl. unticked ones / ignores codes) or customer total' }, { soft: true })
-      }
-    }
+    return true
+  }
+  const res = ctx.backend.read(e.req)
+  const rows = res.rows.filter(r => selectable(ctx, r))
+  ctx.model.sel = new Map(rows.map(r => [r.key, r]))
+  ctx.model.truncated = res.truncated
+  if (res.truncated && !(await ctx.P.truncatedVisible(ctx.page))) await ctx.fail('truncation_not_shown', 'ids returned truncated=true but no "Chỉ lấy 10.000 dòng" note', { soft: true })
+  if (res.rows.length > rows.length && !(await ctx.page.locator(ctx.P.footer).innerText()).includes('dòng không chọn được') && !ctx.flagged.has('skip_note')) {
+    ctx.flagged.add('skip_note')
+    await ctx.fail('select_all_skip_not_shown', { matched: res.rows.length, selected: rows.length }, { soft: true })
   }
   return true
 }
@@ -313,7 +324,7 @@ async function actClear(ctx) {
   if (!(await btn.count())) return false
   ctx.steps.push('click "Bỏ chọn"')
   await btn.click()
-  ctx.model.sel = new Map(); ctx.model.selectAll = false
+  ctx.model.sel = new Map(); ctx.model.truncated = false
   return true
 }
 
@@ -328,7 +339,25 @@ async function toggleIn(ctx, section, what) {
   await input.click()
   return true
 }
-const actResult = ctx => toggleIn(ctx, ctx.P.resultsSection, 'result')
+// Kết quả: the only ticked box must be locked (the UI never sends results: []).
+async function actResult(ctx) {
+  const labels = ctx.page.locator(`${ctx.P.resultsSection} label`)
+  const n = await labels.count()
+  if (!n) return false
+  const i = ctx.r.int(0, n - 1)
+  const input = labels.nth(i).locator('input')
+  const states = await ctx.page.evaluate(sel => [...document.querySelectorAll(`${sel} label input`)].map(x => ({ checked: x.checked, disabled: x.disabled })), ctx.P.resultsSection)
+  const ticked = states.filter(x => x.checked)
+  if (states[i] && states[i].checked && ticked.length === 1) {
+    ctx.steps.push(`(only ticked result #${i}: must be locked)`)
+    if (!states[i].disabled && !ctx.flagged.has('last_result')) { ctx.flagged.add('last_result'); await ctx.fail('last_result_not_locked', 'the only ticked Kết quả box can be unticked', { soft: true }) }
+    return true
+  }
+  if (await input.isDisabled()) { ctx.steps.push(`(skip disabled result #${i})`); return true }
+  ctx.steps.push(`toggle result "${norm(await labels.nth(i).innerText()).slice(0, 40)}"`)
+  await input.click()
+  return true
+}
 const actEngagement = ctx => toggleIn(ctx, ctx.P.engagementSection, 'engagement')
 const actCode = async ctx => (await ctx.page.locator(`${ctx.P.codesSection} label`).count()) ? toggleIn(ctx, ctx.P.codesSection, 'code') : false
 
@@ -410,7 +439,7 @@ async function actGroupBy(ctx) {
   const current = ctx.view?.req?.groupBy
   ctx.steps.push(`click "${name}"`)
   await btn.click()
-  if ((name === 'Theo khách' && current !== 'customer') || (name === 'Theo data' && current === 'customer')) { ctx.model.sel = new Map(); ctx.model.selectAll = false }
+  if ((name === 'Theo khách' && current !== 'customer') || (name === 'Theo data' && current === 'customer')) { ctx.model.sel = new Map(); ctx.model.truncated = false }
   return true
 }
 async function actCustomer(ctx) {
@@ -480,24 +509,8 @@ async function actConfirm(ctx) {
   await markAction(page)
   await settle(page)
   const st = await state(page)
-  let picked
-  if (ctx.platform === 'web' && ctx.model.selectAll) {
-    const e = lastOf(st.log, 'ids')
-    if (!e || e.outcome !== 'ok') {
-      if (!(await page.locator(P.confirm).count())) {
-        const alerts = await P.dialog(page).getByRole('alert').allInnerTexts()
-        if (!alerts.length) await ctx.fail('error_not_shown', 'Tiếp tục -> ids read failed, no message', { soft: true })
-        ctx.steps.push('(ids read failed: stay on pick step)')
-        return 'stay'
-      }
-      return 'stay'
-    }
-    const ids = ctx.backend.read(e.req)
-    const byKey = new Map(ids.rows.map(r => [r.key, r]))
-    for (const r of ctx.model.sel.values()) if (!byKey.has(r.key)) byKey.set(r.key, r)
-    picked = [...byKey.values()]
-    ctx.pickedTruncated = ids.truncated
-  } else picked = [...ctx.model.sel.values()]
+  const picked = [...ctx.model.sel.values()]
+  ctx.pickedTruncated = ctx.model.truncated
   const confirm = page.locator(P.confirm)
   if (!(await confirm.count())) await ctx.fail('confirm_not_shown', 'confirm step did not open')
   let dropUnknown = false
@@ -654,7 +667,8 @@ async function runSequence(page, P, platform, seed, seq, findings, forms) {
       for (const [f, w] of acts) { if ((x -= w) < 0) { fn = f; break } }
       const did = await fn(ctx)
       if (!did) continue
-      if (ctx.platform === 'web' && ![actRow, actHeader, actLoadMore, actSelectAll, actClear].includes(fn)) ctx.model.selectAll = false
+      // Any filter change drops the "select all" note (selection itself stays).
+      if (![actRow, actHeader, actLoadMore, actSelectAll, actClear].includes(fn)) ctx.model.truncated = false
       STATS.steps++
       await markAction(page)
       const t = await settle(page)
@@ -665,7 +679,7 @@ async function runSequence(page, P, platform, seed, seq, findings, forms) {
     // End of sequence: confirm (if possible) or close.
     const roll = ctx.r.next()
     if (roll < 0.6) {
-      if (!ctx.model.sel.size && !ctx.model.selectAll) { await actRow(ctx); await markAction(page); await settle(page); await checkAll(ctx, 'pre-confirm') }
+      if (!ctx.model.sel.size) { await actRow(ctx); await markAction(page); await settle(page); await checkAll(ctx, 'pre-confirm') }
       const res = await actConfirm(ctx)
       if (res === 'end') return
       if (res === 'back' || res === 'stay') {
@@ -724,6 +738,33 @@ async function layoutCheck(browser, dir, platformName, P, findings) {
         console.log(`  FAIL [${platformName} layout ${w}x${h}] ${target}: ${p}`)
       }
       await page.evaluate(() => { document.querySelector('[role="dialog"]')?.closest('.modal-overlay')?.remove() })
+    }
+    // Long names must not squeeze the other columns (plan item: fixed column widths + ellipsis).
+    await page.evaluate(cfg => window.fuzz.mount(cfg), { seed: 4242, scenario: { shape: 'normal', longName: true }, now: Date.now(), faults: { delay: [5, 20] }, target: 'zalo_message_phone',
+      accounts: [11], existingPhones: [], existingUids: [] })
+    await markAction(page); await settle(page)
+    const geo = await page.evaluate(sel => {
+      const t = document.querySelector(sel)
+      if (!t) return null
+      const heads = [...t.querySelectorAll('thead th')].map(th => ({ text: (th.textContent || '').trim().slice(0, 30), w: th.getBoundingClientRect().width }))
+      const rows = [...t.querySelectorAll('tbody tr')].map(tr => tr.getBoundingClientRect().height)
+      const longRows = [...t.querySelectorAll('tbody tr')].filter(tr => (tr.textContent || '').includes('ĐĐĐĐĐĐĐĐĐĐ')).length
+      return { heads, maxRow: rows.length ? Math.max(...rows) : 0, rows: rows.length, longRows }
+    }, P.table)
+    const squeeze = []
+    if (!geo) squeeze.push('table missing')
+    else {
+      if (!geo.longRows) squeeze.push('long-name rows not rendered (harness)')
+      geo.heads.forEach((h, i) => { const min = i === 0 ? 24 : 60; if (h.w < min) squeeze.push(`column ${i} "${h.text}" width ${Math.round(h.w)} < ${min}`) })
+      if (geo.maxRow > 64) squeeze.push(`row height ${Math.round(geo.maxRow)} > 64`)
+    }
+    if (squeeze.length) {
+      const shot = join(SHOTS, `layout-${platformName}-longname-${w}x${h}.png`)
+      await page.screenshot({ path: shot })
+      for (const p of squeeze) {
+        findings.push({ platform: platformName, seed: 'layout', seq: `${w}x${h}`, step: 0, kind: 'column_squeezed', detail: p, steps: [`viewport ${w}x${h}`, 'mount zalo_message_phone longName'], shot })
+        console.log(`  FAIL [${platformName} layout ${w}x${h}] column_squeezed: ${p}`)
+      }
     }
     await context.close()
   }

@@ -12,11 +12,15 @@ import {
   CAMPAIGN_HISTORY_PAGE_SIZE,
   CAMPAIGN_HISTORY_RESULTS,
   campaignHistoryCount as nf,
+  campaignHistoryErrorMessage,
+  campaignHistoryFilterCount,
   campaignHistoryOpenConfig,
   campaignHistoryResultTone,
+  campaignHistorySelectable,
   campaignHistoryText as t,
   campaignHistoryUidKey,
   normalizeCampaignHistoryPhone,
+  parseCampaignHistoryResponse,
   planCampaignHistoryAdd,
   type CampaignHistoryAccount,
   type CampaignHistoryCampaign,
@@ -94,25 +98,27 @@ function MultiPick<T extends string | number>(props: {
   options: { value: T; label: string }[]
   value: T[]
   locked?: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onChange: (value: T[]) => void
   testId: string
 }) {
-  const [open, setOpen] = useState(false)
+  const { open, onOpenChange } = props
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const close = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false) }
+    const close = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) onOpenChange(false) }
     // Pha bắt: khung ngoài chặn mousedown nổi lên để form phía dưới không tự đóng.
     document.addEventListener('mousedown', close, true)
     return () => document.removeEventListener('mousedown', close, true)
-  }, [open])
+  }, [open, onOpenChange])
   const summary = props.value.length === 0 || props.value.length === props.options.length
     ? props.allLabel
     : props.options.filter(option => props.value.includes(option.value)).map(option => option.label).join(', ')
   return (
     <div className="chd-field chd-multi" ref={box} data-testid={props.testId}>
       <span className="chd-label">{props.label}</span>
-      <button type="button" className="chd-select" disabled={props.locked} onClick={() => setOpen(current => !current)} title={summary}>
+      <button type="button" className="chd-select" disabled={props.locked} onClick={() => onOpenChange(!open)} title={summary}>
         <span className="chd-select-text">{summary}</span>
         {props.locked ? <Lock size={13} /> : <ChevronDown size={14} />}
       </button>
@@ -135,6 +141,27 @@ export default function CampaignHistoryDataModal(props: CampaignHistoryDataModal
   return createPortal(<HistoryPicker {...props} />, document.body)
 }
 
+/** Từng việc đọc của form có trạng thái riêng: đang đọc / lỗi (câu cho khách). */
+type Slot = 'catalog' | 'summary' | 'page' | 'more' | 'ids' | 'export'
+type SlotState = { loading: boolean; error: string }
+type SendResult =
+  | { kind: 'ok'; data: CampaignHistoryResponse }
+  | { kind: 'stale' }
+  | { kind: 'error'; code: string; message: string }
+const IDLE: SlotState = { loading: false, error: '' }
+const LOADING: SlotState = { loading: true, error: '' }
+const SLOTS: Slot[] = ['catalog', 'summary', 'page', 'more', 'ids', 'export']
+const RETRY_SLOTS = ['catalog', 'summary', 'page'] as const
+type RetrySlot = (typeof RETRY_SLOTS)[number]
+
+/** Sau "Chọn cả N": số dòng khớp, số dòng chọn được, đã cắt ở 10.000 chưa (gắn với bộ lọc lúc bấm). */
+interface SelectAllInfo { key: string; matched: number; selected: number; truncated: boolean }
+
+// Cột của bảng: rộng cố định, tên dài không làm cột khác co lại.
+const DATA_COLS = [36, 200, 110, 160, 130, 200, 130, 120, 160, 130, 140]
+const CUSTOMER_COLS = [36, 220, 260, 150, 100, 160, 220, 140]
+const colsWidth = (cols: number[]) => cols.reduce((sum, width) => sum + width, 0)
+
 function HistoryPicker({
   target, campaignName, campaignAccountIds, existingPhones, existingUids, onClose, onConfirm, zIndex = 5200, read = ipcRead,
 }: CampaignHistoryDataModalProps) {
@@ -147,34 +174,35 @@ function HistoryPicker({
   const [accounts, setAccounts] = useState<CampaignHistoryAccount[]>([])
   const [campaigns, setCampaigns] = useState<CampaignHistoryCampaign[]>([])
   const [campaignTotal, setCampaignTotal] = useState(0)
-  const [catalogLoading, setCatalogLoading] = useState(false)
   const [summary, setSummary] = useState<CampaignHistorySummary | null>(null)
-  const [summaryLoading, setSummaryLoading] = useState(false)
   const [rows, setRows] = useState<CampaignHistoryRow[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
-  const [pageLoading, setPageLoading] = useState(false)
-  const [selectAllLoading, setSelectAllLoading] = useState(false)
-  const [exportLoading, setExportLoading] = useState(false)
   const [exportTruncated, setExportTruncated] = useState(false)
   // Theo khách: DB trả tổng số khách khớp bộ lọc ngay ở trang đầu.
   const [customerTotal, setCustomerTotal] = useState<number | null>(null)
-  const [error, setError] = useState('')
+  const [slots, setSlots] = useState<Record<Slot, SlotState>>(() => Object.fromEntries(SLOTS.map(slot => [slot, IDLE])) as Record<Slot, SlotState>)
+  const setSlot = (slot: Slot, value: SlotState) => setSlots(current => ({ ...current, [slot]: value }))
+  const [nonce, setNonce] = useState<Record<RetrySlot, number>>({ catalog: 0, summary: 0, page: 0 })
   const [selected, setSelected] = useState<Map<string, CampaignHistoryRow>>(() => new Map())
-  const [truncated, setTruncated] = useState(false)
+  const [selectAllInfo, setSelectAllInfo] = useState<SelectAllInfo | null>(null)
   const [step, setStep] = useState<'pick' | 'confirm'>('pick')
   const [dropUnknown, setDropUnknown] = useState(false)
+  const [openMenu, setOpenMenu] = useState<string | null>(null)
   const seq = useRef<Record<string, number>>({})
   const disposed = useRef(false)
   useEffect(() => () => { disposed.current = true }, [])
 
   const byCustomer = query.groupBy === 'customer'
   const dedupePhone = config.dedupeBy === 'phone'
+  const pageKey = JSON.stringify(query)
+  const pageKeyRef = useRef(pageKey)
+  pageKeyRef.current = pageKey
 
-  // Ô đang quay của từng việc: lượt lỗi (không phải bị huỷ) thì tắt, không để quay mãi.
-  const loadingSetters: Record<string, (value: boolean) => void> = { catalog: setCatalogLoading, summary: setSummaryLoading, page: setPageLoading }
+  // Lượt đang chạy của một việc thành cũ (bộ lọc đổi): kết quả của nó bị bỏ.
+  const invalidate = (slot: Slot) => { seq.current[slot] = (seq.current[slot] ?? 0) + 1 }
 
-  // Gửi một lượt; trả null khi lượt đã cũ (có lượt mới hơn cùng việc) hoặc bị huỷ. Báo bận thì tự thử lại (tối đa 2 lần, cách 1,5 giây).
-  const send = async (mode: CampaignHistoryMode, extra: Partial<CampaignHistoryRequest> = {}, slot: string = mode): Promise<CampaignHistoryResponse | null> => {
+  // Gửi một lượt. stale = có lượt mới hơn cùng việc / form đã đóng. Báo bận thì tự thử lại (tối đa 2 lần, cách 1,5 giây).
+  const send = async (mode: CampaignHistoryMode, extra: Partial<CampaignHistoryRequest> = {}, slot: Slot = mode): Promise<SendResult> => {
     const id = (seq.current[slot] = (seq.current[slot] ?? 0) + 1)
     const current = () => !disposed.current && id === seq.current[slot]
     let result: CampaignHistoryIpcResult
@@ -184,86 +212,139 @@ function HistoryPicker({
       } catch {
         result = { ok: false, code: 'campaign_history_failed', message: t.error }
       }
-      if (!current()) return null
+      if (!current()) return { kind: 'stale' }
       if (result.ok || result.code !== 'campaign_history_busy' || attempt >= CAMPAIGN_HISTORY_BUSY_RETRIES) break
       await new Promise(resolve => window.setTimeout(resolve, CAMPAIGN_HISTORY_BUSY_RETRY_MS))
-      if (!current()) return null
+      if (!current()) return { kind: 'stale' }
     }
     if (!result.ok) {
-      if (result.code !== CAMPAIGN_HISTORY_CANCELLED) {
-        setError(result.message || t.error)
-        loadingSetters[slot]?.(false)
-      }
-      return null
+      // Bị huỷ mà vẫn là lượt mới nhất (phiên đổi, tiến trình chính huỷ): báo lỗi chung, không để trống.
+      if (result.code === CAMPAIGN_HISTORY_CANCELLED) return { kind: 'error', code: result.code, message: t.error }
+      return { kind: 'error', code: result.code, message: result.message || campaignHistoryErrorMessage(result.code) }
     }
-    return result.data
+    const parsed = parseCampaignHistoryResponse(mode, result.data)
+    if (!parsed || parsed.mode !== mode) return { kind: 'error', code: 'campaign_history_failed', message: campaignHistoryErrorMessage('campaign_history_failed') }
+    return { kind: 'ok', data: parsed }
   }
 
   // Danh sách chiến dịch: theo tài khoản, loại, ngày, ô tìm chiến dịch.
   const catalogKey = JSON.stringify([query.accountIds, query.kinds, query.from, query.to, catalogSearch])
   useEffect(() => {
     if (needsAccount) return
-    setCatalogLoading(true)
+    invalidate('catalog')
+    setSlot('catalog', LOADING)
+    const search = catalogSearch
     const timer = window.setTimeout(() => {
-      void send('catalog', { catalogSearch }).then(data => {
-        if (!data) return
-        setCatalogLoading(false)
-        if (data.mode !== 'catalog') return
+      void send('catalog', { catalogSearch: search }).then(res => {
+        if (res.kind === 'stale') return
+        if (res.kind === 'error') {
+          setSlot('catalog', { loading: false, error: res.message })
+          setCampaigns([])
+          setCampaignTotal(0)
+          return
+        }
+        setSlot('catalog', IDLE)
+        if (res.data.mode !== 'catalog') return
+        const data = res.data
         setAccounts(data.accounts)
         setCampaigns(data.campaigns)
         setCampaignTotal(data.campaignTotal)
+        // Danh sách đầy đủ (không tìm, không bị cắt ở 200): bỏ chiến dịch đã chọn không còn trong phạm vi.
+        if (!search && data.campaignTotal <= data.campaigns.length) {
+          const inScope = new Set(data.campaigns.map(campaign => campaign.id))
+          setQuery(current => {
+            const kept = current.campaignIds.filter(id => inScope.has(id))
+            return kept.length === current.campaignIds.length ? current : { ...current, campaignIds: kept }
+          })
+        }
       })
     }, DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalogKey, needsAccount])
+  }, [catalogKey, needsAccount, nonce.catalog])
 
   // Số đếm: mọi bộ lọc trừ cách xem.
   const summaryKey = JSON.stringify({ ...query, groupBy: undefined })
   useEffect(() => {
     if (needsAccount) return
-    setSummaryLoading(true)
+    invalidate('summary')
+    setSlot('summary', LOADING)
     const timer = window.setTimeout(() => {
-      void send('summary').then(data => {
-        if (!data) return
-        setSummaryLoading(false)
-        if (data.mode === 'summary') setSummary(data)
+      void send('summary').then(res => {
+        if (res.kind === 'stale') return
+        if (res.kind === 'error') {
+          setSlot('summary', { loading: false, error: res.message })
+          setSummary(null)
+          return
+        }
+        setSlot('summary', IDLE)
+        if (res.data.mode === 'summary') setSummary(res.data)
       })
     }, DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [summaryKey, needsAccount])
+  }, [summaryKey, needsAccount, nonce.summary])
 
-  // Bảng: mọi bộ lọc.
-  const pageKey = JSON.stringify(query)
+  // Bảng: mọi bộ lọc. Đổi bộ lọc thì bỏ trang thêm và lượt "Chọn cả" đang chạy.
   useEffect(() => {
     if (needsAccount) return
-    setPageLoading(true)
+    invalidate('page')
+    invalidate('more')
+    invalidate('ids')
+    setSlots(current => ({ ...current, page: LOADING, more: IDLE, ids: IDLE }))
     setRows([])
     setCursor(null)
-    setTruncated(false)
+    setSelectAllInfo(null)
     setExportTruncated(false)
     setCustomerTotal(null)
     const timer = window.setTimeout(() => {
-      void send('page', { limit: CAMPAIGN_HISTORY_PAGE_SIZE, cursor: null }).then(data => {
-        if (!data) return
-        setPageLoading(false)
-        if (data.mode !== 'page') return
-        setError('')
-        setRows(data.rows)
-        setCursor(data.cursor)
-        setCustomerTotal(typeof data.total === 'number' ? data.total : null)
+      void send('page', { limit: CAMPAIGN_HISTORY_PAGE_SIZE, cursor: null }).then(res => {
+        if (res.kind === 'stale') return
+        if (res.kind === 'error') {
+          setSlot('page', { loading: false, error: res.message })
+          setRows([])
+          setCursor(null)
+          setCustomerTotal(null)
+          return
+        }
+        setSlot('page', IDLE)
+        if (res.data.mode !== 'page') return
+        setRows(res.data.rows)
+        setCursor(res.data.cursor)
+        setCustomerTotal(typeof res.data.total === 'number' ? res.data.total : null)
       })
     }, DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageKey, needsAccount])
+  }, [pageKey, needsAccount, nonce.page])
 
   // Ô tìm kiếm: chờ ngừng gõ.
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(current => current.search === searchText.trim() ? current : { ...current, search: searchText.trim() }), DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
   }, [searchText])
+
+  // Esc: đóng danh sách chọn đang mở, không thì đóng form (như nút X).
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (openMenu) { setOpenMenu(null); return }
+      onCloseRef.current()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [openMenu])
+
+  /** Đọc lại mọi việc đang lỗi (danh sách chiến dịch, số đếm, bảng). */
+  const retryFailed = () => setNonce(current => {
+    const next = { ...current }
+    for (const slot of RETRY_SLOTS) if (slots[slot].error) next[slot] += 1
+    return next
+  })
 
   // Đổi cách xem thì bỏ chọn (khoá dòng khác nhau giữa theo data và theo khách).
   const setGroupBy = (groupBy: 'data' | 'customer') => {
@@ -273,12 +354,14 @@ function HistoryPicker({
   }
 
   const loadMore = async () => {
-    if (!cursor || pageLoading) return
-    setPageLoading(true)
-    const data = await send('page', { limit: CAMPAIGN_HISTORY_PAGE_SIZE, cursor })
-    if (!data) return
-    setPageLoading(false)
-    if (data.mode !== 'page') return
+    if (!cursor || slots.page.loading || slots.more.loading) return
+    setSlot('more', LOADING)
+    const res = await send('page', { limit: CAMPAIGN_HISTORY_PAGE_SIZE, cursor }, 'more')
+    if (res.kind === 'stale') return
+    if (res.kind === 'error') { setSlot('more', { loading: false, error: res.message }); return }
+    setSlot('more', IDLE)
+    if (res.data.mode !== 'page') return
+    const data = res.data
     setRows(current => {
       const seen = new Set(current.map(row => row.key))
       return [...current, ...data.rows.filter(row => !seen.has(row.key))]
@@ -286,27 +369,34 @@ function HistoryPicker({
     setCursor(data.cursor)
   }
 
-  const selectable = (row: CampaignHistoryRow) => !config.disabledResults.includes(row.result) &&
-    (dedupePhone ? !!normalizeCampaignHistoryPhone(row.phone) : !!campaignHistoryUidKey(row.uid))
+  const selectable = (row: CampaignHistoryRow) => campaignHistorySelectable(config, row)
 
+  // "Chọn cả N": một lượt ids, thay toàn bộ lựa chọn bằng các dòng chọn được.
   const selectAll = async () => {
-    setSelectAllLoading(true)
-    const data = await send('ids')
-    setSelectAllLoading(false)
-    if (!data || data.mode !== 'ids') return
-    setError('')
-    setSelected(new Map(data.rows.filter(selectable).map(row => [row.key, row])))
-    setTruncated(data.truncated)
-    if (typeof data.total === 'number') setCustomerTotal(data.total)
+    if (slots.ids.loading || slots.export.loading) return
+    const key = pageKey
+    setSlot('ids', LOADING)
+    const res = await send('ids', {}, 'ids')
+    if (res.kind === 'stale') return
+    if (res.kind === 'error') { setSlot('ids', { loading: false, error: res.message }); return }
+    setSlot('ids', IDLE)
+    if (res.data.mode !== 'ids' || key !== pageKeyRef.current) return
+    const pickable = res.data.rows.filter(selectable)
+    setSelected(new Map(pickable.map(row => [row.key, row])))
+    setSelectAllInfo({ key, matched: res.data.rows.length, selected: pickable.length, truncated: res.data.truncated })
+    if (typeof res.data.total === 'number') setCustomerTotal(res.data.total)
   }
 
   // Xuất Excel: mọi dòng khớp bộ lọc (chế độ ids, tối đa CAMPAIGN_HISTORY_MAX_ROWS), cột như bảng đang xem.
   const exportExcel = async () => {
-    setExportLoading(true)
-    const data = await send('ids', {}, 'export')
-    setExportLoading(false)
-    if (!data || data.mode !== 'ids') return
-    setError('')
+    if (slots.export.loading || slots.ids.loading) return
+    setSlot('export', LOADING)
+    const res = await send('ids', {}, 'export')
+    if (res.kind === 'stale') return
+    if (res.kind === 'error') { setSlot('export', { loading: false, error: res.message }); return }
+    setSlot('export', IDLE)
+    if (res.data.mode !== 'ids') return
+    const data = res.data
     setExportTruncated(data.truncated)
     const resultText = (row: CampaignHistoryRow) => `${t.resultLabel[row.result] ?? row.result}${row.code ? ` (${row.code})` : ''}`
     const engagementText = (row: CampaignHistoryRow) => row.engagement.filter(item => item !== 'none').map(item => t.engagementLabel[item as CampaignHistoryEngagement]).join(', ')
@@ -345,6 +435,7 @@ function HistoryPicker({
 
   const toggleRow = (row: CampaignHistoryRow) => {
     if (!selectable(row)) return
+    setSelectAllInfo(null)
     setSelected(current => {
       const next = new Map(current)
       if (next.has(row.key)) next.delete(row.key)
@@ -354,11 +445,23 @@ function HistoryPicker({
   }
   const pageSelectable = rows.filter(selectable)
   const pageAllSelected = pageSelectable.length > 0 && pageSelectable.every(row => selected.has(row.key))
-  const togglePage = () => setSelected(current => {
-    const next = new Map(current)
-    if (pageAllSelected) pageSelectable.forEach(row => next.delete(row.key))
-    else pageSelectable.forEach(row => next.set(row.key, row))
-    return next
+  const togglePage = () => {
+    setSelectAllInfo(null)
+    setSelected(current => {
+      const next = new Map(current)
+      if (pageAllSelected) pageSelectable.forEach(row => next.delete(row.key))
+      else pageSelectable.forEach(row => next.set(row.key, row))
+      return next
+    })
+  }
+  const clearSelection = () => { setSelected(new Map()); setSelectAllInfo(null) }
+
+  // Kết quả: luôn còn ít nhất một ô được tick (ô cuối cùng bị khoá).
+  const tickedResults = query.results.filter(result => !config.disabledResults.includes(result))
+  const toggleResult = (result: CampaignHistoryResult) => setQuery(current => {
+    const next = toggle(current.results, result)
+    if (!next.some(item => !config.disabledResults.includes(item))) return current
+    return { ...current, results: next }
   })
 
   const setDates = (from: string, to: string, changed: 'from' | 'to') => {
@@ -387,7 +490,7 @@ function HistoryPicker({
     target,
     [...selected.values()].map(row => ({ name: row.name, phone: row.phone, uid: row.uid, accountId: row.accountId, result: row.result })),
     campaignAccountIds,
-    { phones: existingPhones.map(normalizeCampaignHistoryPhone).filter(Boolean), uids: existingUids.map(uid => String(uid || '').trim()).filter(Boolean) },
+    { phones: existingPhones, uids: existingUids },
     { dropUnknown },
   ), [step, selected, target, campaignAccountIds, existingPhones, existingUids, dropUnknown])
 
@@ -399,7 +502,7 @@ function HistoryPicker({
       for (const row of selected.values()) {
         if (dropUnknown && row.result === 'unknown') continue
         const phone = normalizeCampaignHistoryPhone(row.phone)
-        if (phone && !sourceUid.has(phone)) sourceUid.set(phone, String(row.uid || '').trim())
+        if (phone && !sourceUid.has(phone)) sourceUid.set(phone, campaignHistoryUidKey(row.uid))
       }
     }
     onConfirm(plan.rows.map(row => ({ ...row, sourceUid: dedupePhone ? sourceUid.get(row.phone) ?? '' : row.uid })))
@@ -410,9 +513,22 @@ function HistoryPicker({
   const unknownSelected = [...selected.values()].filter(row => row.result === 'unknown').length
   const kindOptions = CAMPAIGN_HISTORY_KINDS.map(kind => ({ value: kind, label: t.kindLabel[kind] }))
   const accountOptions = accounts.map(account => ({ value: account.id, label: account.deleted ? `${account.name} ${t.deletedAccount}` : account.name }))
-  const selectAllLabel = byCustomer
-    ? (customerTotal != null ? t.selectAllCustomers(customerTotal) : cursor ? '' : t.selectAllCustomers(rows.filter(selectable).length))
-    : t.selectAll(summary?.total ?? 0)
+  // N = số data (theo data) / số khách (theo khách) khớp bộ lọc.
+  const selectAllCount = byCustomer
+    ? (customerTotal != null ? customerTotal : cursor ? null : rows.length)
+    : campaignHistoryFilterCount(summary, query)
+  const selectAllLabel = selectAllCount ? (byCustomer ? t.selectAllCustomers(selectAllCount) : t.selectAll(selectAllCount)) : ''
+  const selectAllBusy = slots.page.loading || (!byCustomer && slots.summary.loading) || slots.export.loading
+  // Lý do: lý do đã tick mà số đếm không còn trả về vẫn hiện (số 0) để bỏ tick được.
+  const codeList = summary
+    ? [...summary.codes, ...query.codes.filter(code => !summary.codes.some(item => item.code === code)).map(code => ({ code, title: '', count: 0 }))]
+    : query.codes.map(code => ({ code, title: '', count: null as number | null }))
+  // Một câu lỗi chỉ hiện một lần (bảng, số đếm, danh sách chiến dịch thường báo cùng một câu).
+  const pageError = slots.page.error
+  const summaryError = slots.summary.error && slots.summary.error !== pageError ? slots.summary.error : ''
+  const catalogError = slots.catalog.error && slots.catalog.error !== pageError && slots.catalog.error !== slots.summary.error ? slots.catalog.error : ''
+  const retryButton = <button type="button" className="btn btn-secondary btn-sm chd-retry" onClick={retryFailed}>{t.retry}</button>
+  const cols = byCustomer ? CUSTOMER_COLS : DATA_COLS
 
   return (
     <div className="modal-overlay chd-overlay" style={{ zIndex }} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
@@ -456,9 +572,11 @@ function HistoryPicker({
             <div className="chd-filters">
               <MultiPick testId="chd-accounts" label={t.accounts} allLabel={lockedAccount ? accountName(lockedAccount) : t.allAccounts}
                 options={accountOptions} value={query.accountIds} locked={config.lockedAccountId !== null}
+                open={openMenu === 'accounts'} onOpenChange={open => setOpenMenu(open ? 'accounts' : null)}
                 onChange={accountIds => setQuery(current => ({ ...current, accountIds, campaignIds: [] }))} />
               <MultiPick testId="chd-kinds" label={t.kinds} allLabel={query.kinds.length === 1 ? t.kindLabel[query.kinds[0]] : kindOptions.map(o => o.label).join(', ')}
                 options={kindOptions} value={query.kinds} locked={config.lockKinds}
+                open={openMenu === 'kinds'} onOpenChange={open => setOpenMenu(open ? 'kinds' : null)}
                 onChange={kinds => setQuery(current => ({ ...current, kinds: kinds.length ? kinds : [...CAMPAIGN_HISTORY_KINDS], campaignIds: [] }))} />
               <label className="chd-field" title={t.dateHint}>
                 <span className="chd-label">{t.from}</span>
@@ -491,7 +609,8 @@ function HistoryPicker({
                     <span>{t.allCampaigns(campaignTotal)}</span>
                   </label>
                   <div className="chd-campaign-list">
-                    {catalogLoading && campaigns.length === 0 && <div className="chd-muted">{t.loading}</div>}
+                    {slots.catalog.loading && campaigns.length === 0 && <div className="chd-muted">{t.loading}</div>}
+                    {catalogError && <div className="chd-error chd-error-small" role="alert">{catalogError} {retryButton}</div>}
                     {campaigns.map(campaign => (
                       <label key={campaign.id} className="chd-check chd-campaign" title={campaign.name}>
                         <input type="checkbox" checked={query.campaignIds.includes(campaign.id)}
@@ -509,26 +628,28 @@ function HistoryPicker({
                 <section data-testid="chd-results">
                   <h4>{t.results}</h4>
                   {CAMPAIGN_HISTORY_RESULTS.map(result => {
-                    const disabled = config.disabledResults.includes(result)
+                    const off = config.disabledResults.includes(result)
+                    const last = tickedResults.length === 1 && tickedResults[0] === result
                     return (
                       <label key={result} className={`chd-check chd-tone-${campaignHistoryResultTone(result)}`}>
-                        <input type="checkbox" disabled={disabled} checked={!disabled && query.results.includes(result)}
-                          onChange={() => setQuery(current => ({ ...current, results: toggle(current.results, result) }))} />
+                        <input type="checkbox" disabled={off || last} checked={!off && query.results.includes(result)}
+                          onChange={() => toggleResult(result)} />
                         <span>{t.resultLabel[result]}</span>
-                        <span className="chd-count">{results ? nf(results[result] ?? 0) : summaryLoading ? '…' : ''}</span>
+                        <span className="chd-count">{results ? nf(results[result] ?? 0) : slots.summary.loading ? '…' : ''}</span>
                         {result === 'unknown' && <span className="chd-hint" title={t.unknownWarning}><AlertTriangle size={12} /></span>}
                       </label>
                     )
                   })}
-                  {summaryLoading && <div className="chd-muted">{t.partial}</div>}
+                  {slots.summary.loading && <div className="chd-muted">{t.partial}</div>}
+                  {summaryError && <div className="chd-error chd-error-small" role="alert">{summaryError} {retryButton}</div>}
                 </section>
                 <section data-testid="chd-codes">
                   <h4>{t.codes}</h4>
-                  {(summary?.codes ?? []).map(code => (
+                  {codeList.map(code => (
                     <label key={code.code} className="chd-check" title={code.title}>
                       <input type="checkbox" checked={query.codes.includes(code.code)} onChange={() => setQuery(current => ({ ...current, codes: toggle(current.codes, code.code) }))} />
                       <span>{code.code} {code.title}</span>
-                      <span className="chd-count">{nf(code.count)}</span>
+                      <span className="chd-count">{code.count != null ? nf(code.count) : ''}</span>
                     </label>
                   ))}
                 </section>
@@ -580,51 +701,46 @@ function HistoryPicker({
                 )}
               </aside>
               <div className="chd-table-wrap">
-                {error && <div className="chd-error" role="alert">{error}</div>}
-                <table className="chd-table" data-testid="chd-table">
+                <table className="chd-table" data-testid="chd-table" style={{ width: colsWidth(cols) }}>
+                  <colgroup>{cols.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
                   <thead>
                     <tr>
                       <th><input type="checkbox" aria-label={t.selectAll(rows.length)} checked={pageAllSelected} disabled={!pageSelectable.length} onChange={togglePage} /></th>
-                      {byCustomer ? (
-                        <>
-                          <th>{t.col.customer}</th><th>{t.col.phone} · {t.col.uid}</th><th>{t.col.lastSent}</th><th>{t.col.sends}</th>
-                          <th>{t.col.lastResult}</th><th>{t.col.lastCampaign}</th><th>{t.col.engagement}</th>
-                        </>
-                      ) : (
-                        <>
-                          <th>{t.col.name}</th><th>{t.col.phone}</th><th>{t.col.uid}</th><th>{t.col.account}</th><th>{t.col.campaign}</th>
-                          <th>{t.col.kind}</th><th>{t.col.status}</th><th>{t.col.result}</th><th>{t.col.last}</th><th>{t.col.engagement}</th>
-                        </>
-                      )}
+                      {(byCustomer
+                        ? [t.col.customer, `${t.col.phone} · ${t.col.uid}`, t.col.lastSent, t.col.sends, t.col.lastResult, t.col.lastCampaign, t.col.engagement]
+                        : [t.col.name, t.col.phone, t.col.uid, t.col.account, t.col.campaign, t.col.kind, t.col.status, t.col.result, t.col.last, t.col.engagement]
+                      ).map(header => <th key={header} title={header}>{header}</th>)}
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map(row => {
                       const can = selectable(row)
+                      const resultLine = `${t.resultLabel[row.result] ?? row.result}${row.code ? ` (${row.code})` : ''}`
                       const result = (
-                        <span className={`chd-result chd-tone-${campaignHistoryResultTone(row.result)}`} title={row.codeTitle}>
-                          {t.resultLabel[row.result] ?? row.result}{row.code ? ` (${row.code})` : ''}
-                        </span>
+                        <span className={`chd-result chd-tone-${campaignHistoryResultTone(row.result)}`}>{resultLine}</span>
                       )
+                      const resultTitle = row.codeTitle ? `${resultLine}: ${row.codeTitle}` : resultLine
                       const engagement = row.engagement.filter(item => item !== 'none').map(item => t.engagementLabel[item as CampaignHistoryEngagement]).join(', ')
                       return (
                         <tr key={row.key} className={(selected.has(row.key) ? 'selected ' : '') + (can ? '' : 'disabled')} onClick={() => toggleRow(row)}>
                           <td><input type="checkbox" checked={selected.has(row.key)} disabled={!can} onChange={() => toggleRow(row)} onClick={event => event.stopPropagation()} /></td>
                           {byCustomer ? (
                             <>
-                              <td>{row.name}{row.isFriend === true && <span className="chd-tag">{t.friendYes}</span>}</td>
-                              <td>{[row.phone, row.uid].filter(Boolean).join(' · ')}</td>
+                              <td title={row.name}>{row.name}{row.isFriend === true && <span className="chd-tag">{t.friendYes}</span>}</td>
+                              <td title={[row.phone, row.uid].filter(Boolean).join(' · ')}>{[row.phone, row.uid].filter(Boolean).join(' · ')}</td>
                               <td>{formatDateTime(row.lastAt)}{row.lastAt && <div className="chd-muted">{t.daysAgo(daysSince(row.lastAt) ?? 0)}</div>}</td>
                               <td>{row.sends != null ? nf(row.sends) : ''}</td>
-                              <td>{result}</td>
-                              <td>{row.campaignName}{(row.campaignCount ?? 1) > 1 && <div className="chd-muted">{t.moreCampaigns((row.campaignCount ?? 1) - 1)}</div>}</td>
-                              <td>{engagement}</td>
+                              <td title={resultTitle}>{result}</td>
+                              <td title={row.campaignName}>{row.campaignName}{(row.campaignCount ?? 1) > 1 && <div className="chd-muted">{t.moreCampaigns((row.campaignCount ?? 1) - 1)}</div>}</td>
+                              <td title={engagement}>{engagement}</td>
                             </>
                           ) : (
                             <>
-                              <td>{row.name}</td><td>{row.phone}</td><td className="chd-mono">{row.uid}</td><td>{accountName(row.accountId)}</td>
-                              <td>{row.campaignName}</td><td>{kindLabel(row.campaignKind)}</td><td>{row.dataStatus}</td><td>{result}</td>
-                              <td>{formatDateTime(row.lastAt)}</td><td>{engagement}</td>
+                              <td title={row.name}>{row.name}</td><td>{row.phone}</td><td className="chd-mono" title={row.uid}>{row.uid}</td>
+                              <td title={accountName(row.accountId)}>{accountName(row.accountId)}</td>
+                              <td title={row.campaignName}>{row.campaignName}</td><td>{kindLabel(row.campaignKind)}</td><td>{row.dataStatus}</td>
+                              <td title={resultTitle}>{result}</td>
+                              <td>{formatDateTime(row.lastAt)}</td><td title={engagement}>{engagement}</td>
                             </>
                           )}
                         </tr>
@@ -632,9 +748,17 @@ function HistoryPicker({
                     })}
                   </tbody>
                 </table>
-                {pageLoading && <div className="chd-muted chd-center">{t.loading}</div>}
-                {!pageLoading && rows.length === 0 && !error && <div className="chd-muted chd-center">{t.empty}</div>}
-                {!pageLoading && cursor && <div className="chd-center"><button type="button" className="btn btn-secondary btn-sm" onClick={() => void loadMore()}>{t.loadMore}</button></div>}
+                {slots.page.loading && <div className="chd-muted chd-center">{t.loading}</div>}
+                {!slots.page.loading && pageError && <div className="chd-error" role="alert">{pageError} {retryButton}</div>}
+                {!slots.page.loading && !pageError && rows.length === 0 && <div className="chd-muted chd-center">{t.empty}</div>}
+                {!slots.page.loading && !pageError && cursor && (
+                  <div className="chd-center">
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={slots.more.loading} onClick={() => void loadMore()}>
+                      {slots.more.loading ? t.loading : t.loadMore}
+                    </button>
+                    {slots.more.error && <div className="chd-error chd-error-small" role="alert">{slots.more.error}</div>}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -645,12 +769,22 @@ function HistoryPicker({
             <>
               <span className="chd-selected" data-testid="chd-selected">{t.selected(selectedCount)}</span>
               {unknownSelected > 0 && <span className="chd-warn-inline" title={t.unknownWarning}><AlertTriangle size={13} /> {t.resultLabel.unknown}: {nf(unknownSelected)}</span>}
-              {(truncated || exportTruncated) && <span className="chd-note">{t.truncated}</span>}
-              {selectedCount > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelected(new Map()); setTruncated(false) }}>{t.clear}</button>}
-              {selectAllLabel && <button type="button" className="btn btn-secondary btn-sm" disabled={selectAllLoading || pageLoading} onClick={() => void selectAll()}>{selectAllLoading ? t.loading : selectAllLabel}</button>}
+              {(selectAllInfo?.truncated || exportTruncated) && <span className="chd-note">{t.truncated}</span>}
+              {selectAllInfo && selectAllInfo.matched > selectAllInfo.selected && (
+                <span className="chd-note" data-testid="chd-skipped">{t.selectAllSkipped(selectAllInfo.matched - selectAllInfo.selected)}</span>
+              )}
+              {selectedCount > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={clearSelection}>{t.clear}</button>}
+              {selectAllLabel && (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={slots.ids.loading || selectAllBusy} onClick={() => void selectAll()}>
+                  {slots.ids.loading ? t.loading : selectAllLabel}
+                </button>
+              )}
+              {slots.ids.error && <span className="chd-error chd-error-inline" role="alert">{slots.ids.error}</span>}
               <span className="chd-spacer" />
-              <button type="button" className="btn btn-secondary btn-sm" data-testid="chd-export" disabled={exportLoading || pageLoading || rows.length === 0} onClick={() => void exportExcel()}>
-                <Download size={14} /> {exportLoading ? t.loading : t.exportExcel}
+              {slots.export.error && <span className="chd-error chd-error-inline" role="alert">{slots.export.error}</span>}
+              <button type="button" className="btn btn-secondary btn-sm" data-testid="chd-export"
+                disabled={slots.export.loading || slots.ids.loading || slots.page.loading || rows.length === 0} onClick={() => void exportExcel()}>
+                <Download size={14} /> {slots.export.loading ? t.loading : t.exportExcel}
               </button>
               <button type="button" className="btn btn-secondary" onClick={onClose}>{t.cancel}</button>
               <button type="button" className="btn btn-primary" disabled={selectedCount === 0} onClick={() => { setDropUnknown(false); setStep('confirm') }}>{t.continue}</button>

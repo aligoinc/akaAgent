@@ -81,6 +81,8 @@ function buildDataset(seed, scenario = {}) {
   // unique ids
   const seenId = new Set()
   for (const c of campaigns) { while (seenId.has(c.id)) c.id += 1; seenId.add(c.id) }
+  // Tên khách + tên chiến dịch dài 260 ký tự liền (kiểm cột bảng không bị bóp).
+  if (scenario.longName && campaigns.length) campaigns[0].name = 'Đ'.repeat(260)
   const rows = []
   let dataId = 50000
   const uidPool = []
@@ -116,6 +118,8 @@ function buildDataset(seed, scenario = {}) {
         : new Date(Math.min(now, Date.parse(c.createdAt) + r.int(0, 25) * DAY + r.int(0, 80_000) * 1000)).toISOString()
       const eng = result === 'success' && r.chance(0.5) ? r.shuffle(ENGAGEMENTS).slice(0, r.int(1, 2)).sort() : []
       const sends = result === 'pending' || result === 'closed' ? 0 : r.int(1, 3)
+      if (scenario.longName && rows.length < 3) rows.push({ dataId: 900000 + rows.length, campaignId: c.id, accountId: c.accountId, name: 'Đ'.repeat(260), phone: phoneFor(r, i), uid: String(7100000000000000000n + BigInt(i)),
+        result: 'success', code: '', codeTitle: '', dataStatus: 'hoàn thành', lastAt: new Date(Math.min(now, Date.parse(c.createdAt) + DAY)).toISOString(), eng: [], sends: 1 })
       rows.push({ dataId: i, campaignId: c.id, accountId: c.accountId, name, phone, uid, result, code, codeTitle,
         dataStatus: result === 'pending' ? 'chờ xử lý' : result === 'held' ? 'tạm dừng' : 'hoàn thành', lastAt, eng, sends })
     }
@@ -283,41 +287,68 @@ function createBackend(dataset) {
     const offset = req.cursor ? Math.max(0, parseInt(req.cursor, 10) || 0) : 0
     return { mode: 'page', total, cursor: total > offset + limit ? String(offset + limit) : null, rows: kept.slice(offset, offset + limit) }
   }
+  // Số dòng (theo data) / số khách (theo khách) khớp bộ lọc, không cắt ở 10.000.
+  function matchCount(req) {
+    validate(req)
+    const { sources } = scope(req)
+    if (req.groupBy === 'customer') return read({ ...req, mode: 'ids', cursor: null }).total
+    let n = 0
+    for (const c of camps(req, sources)) for (const row of rowsByCampaign.get(c.id) || []) if (baseFilter(req, row) && resFilter(req, row) && engFilter(req, row)) n++
+    return n
+  }
   function baseFilterSearch(req, row) {
     const s = search(req)
     return s === '' || row.name.toLowerCase().includes(s) || row.phone.includes(s) || row.uid.toLowerCase().includes(s)
   }
-  return { read, dataset }
+  return { read, matchCount, dataset }
 }
 
 /** Independent re-implementation of the confirm step (oracle). Not the product function. */
+// Đầu số di động cũ 11 số -> 10 số (như normalizeVietnamMobilePhone).
+const OLD_PREFIX = { '0162': '032', '0163': '033', '0164': '034', '0165': '035', '0166': '036', '0167': '037', '0168': '038', '0169': '039',
+  '0120': '070', '0121': '079', '0122': '077', '0126': '076', '0128': '078', '0123': '083', '0124': '084', '0125': '085', '0127': '081',
+  '0129': '082', '0186': '056', '0188': '058', '0199': '059' }
 function oraclePhone(raw) {
-  let s = String(raw == null ? '' : raw).replace(/[^0-9+]/g, '')
-  if (s.startsWith('+84')) s = '0' + s.slice(3)
-  else if (s.startsWith('84') && s.length === 11) s = '0' + s.slice(2)
-  return /^0[35789]\d{8}$/.test(s) ? s : ''
+  if (raw == null) return ''
+  let text = typeof raw === 'number' ? (Number.isFinite(raw) ? String(Math.trunc(raw)) : '') : String(raw).trim()
+  if (/^[+-]?\d+(\.\d+)?e[+-]?\d+$/i.test(text) && Number.isFinite(Number(text))) text = String(Math.trunc(Number(text)))
+  let d = text.replace(/\D+/g, '')
+  if (!d) return ''
+  if (d.startsWith('0084') && d.length >= 13) d = '0' + d.slice(4)
+  else if (d.startsWith('84') && d.length >= 11) d = '0' + d.slice(2)
+  if (d.length === 9 && /^[35789]/.test(d)) d = '0' + d
+  if (d.length === 10 && OLD_PREFIX['0' + d.slice(0, 3)]) d = OLD_PREFIX['0' + d.slice(0, 3)] + d.slice(3)
+  if (d.length === 11 && OLD_PREFIX[d.slice(0, 4)]) d = OLD_PREFIX[d.slice(0, 4)] + d.slice(4)
+  return /^0[35789]\d{8}$/.test(d) ? d : ''
+}
+// UID: bỏ khoảng trắng (kể cả không độ rộng), một đuôi "_0"; 5–30 chữ số.
+function oracleUid(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return ''
+  const s = String(raw).replace(new RegExp('[\\s\\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200d\\u2028\\u2029\\u202f\\u205f\\u2060\\u3000\\ufeff]+', 'g'), '').replace(/_0$/, '')
+  return /^[0-9]{5,30}$/.test(s) ? s : ''
 }
 function oraclePlan(target, picked, campaignAccountIds, existing, dropUnknown) {
   const byPhone = target === 'zalo_message_phone'
+  const one = campaignAccountIds.length === 1 ? campaignAccountIds[0] : null
   const haveP = new Set(existing.phones.map(oraclePhone).filter(Boolean))
-  const haveU = new Set(existing.uids.map(x => String(x || '').trim()).filter(Boolean))
+  const haveU = new Set(existing.uids.map(oracleUid).filter(Boolean))
   const seen = new Set()
   const out = []
-  let unknown = 0, missing = 0, dup = 0, ex = 0
+  let unknown = 0, missing = 0, dup = 0, ex = 0, otherAccount = 0
   for (const p of picked) {
     if (p.result === 'unknown') { unknown++; if (dropUnknown) continue }
     const phone = oraclePhone(p.phone)
-    const uid = String(p.uid || '').trim()
+    const uid = oracleUid(p.uid)
     const key = byPhone ? phone : uid
     if (!key) { missing++; continue }
+    if (!byPhone && (one === null || p.accountId !== one)) { otherAccount++; continue }
     if (seen.has(key)) { dup++; continue }
     seen.add(key)
     if (byPhone ? haveP.has(phone) : haveU.has(uid)) { ex++; continue }
-    let keptUid = uid
-    if (byPhone && campaignAccountIds.length === 1 && campaignAccountIds[0] !== p.accountId) keptUid = ''
+    const keptUid = byPhone && one !== null && one !== p.accountId ? '' : uid
     out.push({ name: String(p.name || '').trim(), phone, uid: keptUid, sourceAccountId: p.accountId })
   }
-  return { rows: out.slice(0, 10000), selected: picked.length, unknown, missing, duplicates: dup, existing: ex, overLimit: out.length > 10000 }
+  return { rows: out.slice(0, 10000), selected: picked.length, unknown, missing, duplicates: dup, existing: ex, otherAccount, overLimit: out.length > 10000 }
 }
 
-module.exports = { KINDS, RESULTS, rng, buildDataset, createBackend, BackendError, oraclePhone, oraclePlan, vnDate }
+module.exports = { KINDS, RESULTS, rng, buildDataset, createBackend, BackendError, oraclePhone, oracleUid, oraclePlan, vnDate }

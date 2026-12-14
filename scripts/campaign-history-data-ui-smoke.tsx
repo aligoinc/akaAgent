@@ -19,6 +19,14 @@ interface Options {
   notReady?: boolean
   // Lượt "page" có search rỗng trả chậm (kiểm bỏ câu trả lời cũ).
   slowEmptySearch?: number
+  // N lượt đầu của từng chế độ báo lỗi (hết giờ).
+  fail?: Partial<Record<CampaignHistoryRequest['mode'], number>>
+  // Chế độ trả phản hồi sai khuôn (trang không có rows, danh mục không có accounts, số đếm không có results).
+  malformed?: CampaignHistoryRequest['mode'][]
+  // Tên khách + tên chiến dịch dài 260 ký tự liền.
+  longName?: boolean
+  // Thêm một dòng SĐT sai (không chọn được ở chiến dịch SĐT).
+  invalidPhone?: boolean
 }
 
 const row = (i: number, patch: Partial<CampaignHistoryRow>): CampaignHistoryRow => ({
@@ -39,6 +47,8 @@ const ROWS: CampaignHistoryRow[] = [
 
 const state = {
   requests: [] as CampaignHistoryRequest[],
+  // Đặt từ bài kiểm: N lượt kế tiếp của chế độ đó báo lỗi.
+  failNext: {} as Partial<Record<CampaignHistoryRequest['mode'], number>>,
   confirmed: null as CampaignHistoryPickedRow[] | null,
   closed: 0,
 }
@@ -47,6 +57,12 @@ let root: Root | null = null
 function mount(target: CampaignHistoryTarget, options: Options = {}) {
   state.requests = []
   state.confirmed = null
+  state.failNext = { ...(options.fail ?? {}) }
+  const LONG = 'Đ'.repeat(260)
+  const base = [
+    ...ROWS.map(r => (options.longName && r.dataId === 1 ? { ...r, name: LONG, campaignName: LONG } : r)),
+    ...(options.invalidPhone ? [row(6, { phone: '12345', name: 'Khách số sai' })] : []),
+  ]
   const container = document.getElementById('root')!
   root?.unmount()
   root = createRoot(container)
@@ -55,8 +71,15 @@ function mount(target: CampaignHistoryTarget, options: Options = {}) {
     const request = normalizeCampaignHistoryRequest(raw)
     state.requests.push(request)
     if (options.notReady) return { ok: false, code: 'campaign_history_not_ready', message: campaignHistoryErrorMessage('campaign_history_not_ready') }
+    if ((state.failNext[request.mode] ?? 0) > 0) {
+      state.failNext[request.mode] = (state.failNext[request.mode] ?? 0) - 1
+      return { ok: false, code: 'campaign_history_timeout', message: campaignHistoryErrorMessage('campaign_history_timeout') }
+    }
+    if (options.malformed?.includes(request.mode)) {
+      return { ok: true, data: { mode: request.mode, cursor: null, truncated: false } as never }
+    }
     const customer = request.groupBy === 'customer'
-    const rows = ROWS.map(r => customer ? { ...r, key: r.uid, sends: 2, campaignCount: 2, isFriend: r.dataId === 1 } : r)
+    const rows = base.map(r => customer ? { ...r, key: r.uid, sends: 2, campaignCount: 2, isFriend: r.dataId === 1 } : r)
     if (request.mode === 'catalog') {
       return { ok: true, data: { mode: 'catalog', accounts: [{ id: 11, name: 'Zalo A', deleted: false }, { id: 22, name: 'Zalo B', deleted: true }],
         campaigns: [{ id: 900, name: 'Chiến dịch 900', accountId: 11, kind: 'zalo_message_phone', createdAt: '2026-12-01T00:00:00Z', size: 3, deleted: false },
@@ -64,8 +87,8 @@ function mount(target: CampaignHistoryTarget, options: Options = {}) {
         campaignTotal: 2 } }
     }
     if (request.mode === 'summary') {
-      const results = Object.fromEntries(CAMPAIGN_HISTORY_RESULTS.map(r => [r, ROWS.filter(x => x.result === r).length])) as Record<typeof CAMPAIGN_HISTORY_RESULTS[number], number>
-      return { ok: true, data: { mode: 'summary', results, codes: [{ code: 'UNK01', title: 'Không rõ đã gửi', count: 1 }], total: ROWS.length, campaigns: 2 } }
+      const results = Object.fromEntries(CAMPAIGN_HISTORY_RESULTS.map(r => [r, base.filter(x => x.result === r).length])) as Record<typeof CAMPAIGN_HISTORY_RESULTS[number], number>
+      return { ok: true, data: { mode: 'summary', results, codes: [{ code: 'UNK01', title: 'Không rõ đã gửi', count: 1 }], total: base.length, campaigns: 2 } }
     }
     // Theo khách: DB trả tổng số khách khớp bộ lọc (page lẫn ids).
     const total = customer ? { total: 37 } : {}

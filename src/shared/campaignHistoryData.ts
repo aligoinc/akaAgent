@@ -233,6 +233,9 @@ export const campaignHistoryText = {
   timeout: 'Đọc data quá lâu. Hãy chọn khoảng ngày ngắn hơn hoặc ít chiến dịch hơn rồi thử lại.',
   denied: 'Bạn không có quyền đọc data của tài khoản hoặc chiến dịch này.',
   confirmOtherAccount: (n: number) => `Bỏ ${nf(n)} dòng thuộc tài khoản Zalo khác.`,
+  // Hai câu dưới chờ anh duyệt chữ.
+  retry: 'Thử lại',
+  selectAllSkipped: (n: number) => `${nf(n)} dòng không chọn được.`,
   kindLabel: {
     zalo_message_phone: 'Nhắn tin theo SĐT',
     zalo_message_friend: 'Nhắn tin bạn bè',
@@ -769,25 +772,83 @@ export const CAMPAIGN_HISTORY_BUSY_RETRIES = 2
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-const objArray = (v: unknown): Record<string, unknown>[] | null => (Array.isArray(v) && v.every(isObj) ? (v as Record<string, unknown>[]) : null)
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+/** Một dòng của page / ids: thiếu khoá, id không phải số, kết quả lạ thì cả câu trả lời bị từ chối (null); trường khác lấy mặc định. */
+function cleanRow(v: unknown): CampaignHistoryRow | null {
+  if (!isObj(v)) return null
+  if (typeof v.key !== 'string' || !v.key) return null
+  if (!isNum(v.campaignId) || !isNum(v.accountId)) return null
+  if (typeof v.result !== 'string' || !(CAMPAIGN_HISTORY_RESULTS as readonly string[]).includes(v.result)) return null
+  const row: CampaignHistoryRow = {
+    key: v.key,
+    dataId: isNum(v.dataId) ? v.dataId : null,
+    campaignId: v.campaignId,
+    campaignName: str(v.campaignName),
+    campaignKind: str(v.campaignKind),
+    accountId: v.accountId,
+    name: str(v.name),
+    phone: str(v.phone),
+    uid: str(v.uid),
+    dataStatus: str(v.dataStatus),
+    result: v.result as CampaignHistoryResult,
+    code: str(v.code),
+    codeTitle: str(v.codeTitle),
+    lastAt: typeof v.lastAt === 'string' ? v.lastAt : null,
+    engagement: Array.isArray(v.engagement)
+      ? (v.engagement.filter((e) => typeof e === 'string' && (CAMPAIGN_HISTORY_ENGAGEMENTS as readonly string[]).includes(e)) as CampaignHistoryEngagement[])
+      : [],
+  }
+  if (isNum(v.sends)) row.sends = v.sends
+  if (isNum(v.campaignCount)) row.campaignCount = v.campaignCount
+  if (typeof v.isFriend === 'boolean' || v.isFriend === null) row.isFriend = v.isFriend
+  if (Array.isArray(v.dataIds)) row.dataIds = v.dataIds.filter(isNum)
+  return row
+}
+
+/** Áp hàm làm sạch cho cả mảng; một phần tử sai thì null. */
+function cleanList<T>(v: unknown, clean: (x: unknown) => T | null): T[] | null {
+  if (!Array.isArray(v)) return null
+  const out: T[] = []
+  for (const x of v) {
+    const item = clean(x)
+    if (item === null) return null
+    out.push(item)
+  }
+  return out
+}
+
+const cleanAccount = (v: unknown): CampaignHistoryAccount | null =>
+  isObj(v) && isNum(v.id) && typeof v.name === 'string' ? { id: v.id, name: v.name, deleted: v.deleted === true } : null
+
+const cleanCampaign = (v: unknown): CampaignHistoryCampaign | null =>
+  isObj(v) && isNum(v.id) && typeof v.name === 'string'
+    ? {
+        id: v.id,
+        name: v.name,
+        accountId: isNum(v.accountId) ? v.accountId : 0,
+        kind: str(v.kind),
+        createdAt: str(v.createdAt),
+        size: isNum(v.size) ? v.size : 0,
+        deleted: v.deleted === true,
+      }
+    : null
+
+const cleanCode = (v: unknown): CampaignHistoryCodeCount | null =>
+  isObj(v) && typeof v.code === 'string' && v.code && isNum(v.count) ? { code: v.code, title: str(v.title), count: v.count } : null
 
 /** Kiểm hình dạng câu trả lời của hàm DB theo chế độ; trả bản mới chỉ có các trường đã khai, sai hình dạng thì null. */
 export function parseCampaignHistoryResponse(mode: CampaignHistoryMode, data: unknown): CampaignHistoryResponse | null {
   if (!isObj(data)) return null
   if (mode === 'catalog') {
-    const accounts = objArray(data.accounts)
-    const campaigns = objArray(data.campaigns)
+    const accounts = cleanList(data.accounts, cleanAccount)
+    const campaigns = cleanList(data.campaigns, cleanCampaign)
     if (!accounts || !campaigns || !isNum(data.campaignTotal)) return null
-    return {
-      mode,
-      accounts: accounts as unknown as CampaignHistoryAccount[],
-      campaigns: campaigns as unknown as CampaignHistoryCampaign[],
-      campaignTotal: data.campaignTotal,
-    }
+    return { mode, accounts, campaigns, campaignTotal: data.campaignTotal }
   }
   if (mode === 'summary') {
     if (!isObj(data.results) || !isNum(data.total) || !isNum(data.campaigns)) return null
-    const codes = objArray(data.codes)
+    const codes = cleanList(data.codes, cleanCode)
     if (!codes) return null
     const results = {} as Record<CampaignHistoryResult, number>
     for (const key of CAMPAIGN_HISTORY_RESULTS) {
@@ -795,19 +856,45 @@ export function parseCampaignHistoryResponse(mode: CampaignHistoryMode, data: un
       if (!isNum(n)) return null
       results[key] = n
     }
-    return { mode, results, codes: codes as unknown as CampaignHistoryCodeCount[], total: data.total, campaigns: data.campaigns }
+    return { mode, results, codes, total: data.total, campaigns: data.campaigns }
   }
-  const rows = objArray(data.rows)
+  const rows = cleanList(data.rows, cleanRow)
   if (!rows) return null
   if (data.total !== undefined && data.total !== null && !isNum(data.total)) return null
   const total = isNum(data.total) ? { total: data.total } : {}
   if (mode === 'page') {
     const cursor = data.cursor === undefined ? null : data.cursor
     if (cursor !== null && (typeof cursor !== 'string' || cursor.length > 200)) return null
-    return { mode, rows: rows as unknown as CampaignHistoryRow[], cursor, ...total }
+    return { mode, rows, cursor, ...total }
   }
   if (typeof data.truncated !== 'boolean') return null
-  return { mode, rows: rows as unknown as CampaignHistoryRow[], truncated: data.truncated, ...total }
+  return { mode, rows, truncated: data.truncated, ...total }
+}
+
+/**
+ * Số dòng (theo data) khớp bộ lọc, tính từ số đếm: có lọc Lý do thì cộng số của các lý do đã tick (số lý do đếm trong các Kết quả
+ * đang tick); không thì cộng các Kết quả đang tick; không tick gì thì tổng. Chưa có số đếm: null.
+ */
+export function campaignHistoryFilterCount(
+  summary: CampaignHistorySummary | null | undefined,
+  query: Pick<CampaignHistoryQuery, 'results' | 'codes'>,
+): number | null {
+  if (!summary) return null
+  if (query.codes.length) {
+    return query.codes.reduce((sum, code) => sum + (summary.codes.find((c) => c.code === code)?.count ?? 0), 0)
+  }
+  if (query.results.length) return query.results.reduce((sum, r) => sum + (summary.results[r] ?? 0), 0)
+  return summary.total
+}
+
+/** Dòng chọn được: không thuộc Kết quả bị tắt; chiến dịch SĐT cần SĐT di động hợp lệ; chiến dịch UID cần UID hợp lệ của đúng tài khoản. */
+export function campaignHistorySelectable(
+  config: Pick<CampaignHistoryOpenConfig, 'disabledResults' | 'dedupeBy' | 'lockedAccountId'>,
+  row: Pick<CampaignHistoryRow, 'result' | 'phone' | 'uid' | 'accountId'>,
+): boolean {
+  if (config.disabledResults.includes(row.result)) return false
+  if (config.dedupeBy === 'phone') return !!normalizeCampaignHistoryPhone(row.phone)
+  return !!campaignHistoryUidKey(row.uid) && (config.lockedAccountId == null || row.accountId === config.lockedAccountId)
 }
 
 export function campaignHistoryErrorMessage(code: string | null | undefined): string {

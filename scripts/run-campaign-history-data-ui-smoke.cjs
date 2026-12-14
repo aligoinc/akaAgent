@@ -190,8 +190,103 @@ async function main() {
 
     // 9. DB chưa có hàm: câu "đang được cập nhật".
     await mount('zalo_message_phone', { notReady: true })
-    await page.getByText('Tính năng đang được cập nhật. Vui lòng thử lại sau.').waitFor()
+    await page.getByText('Tính năng đang được cập nhật. Vui lòng thử lại sau.').first().waitFor()
     ok('chưa có hàm: báo đang cập nhật')
+
+    // 10. Bảng đọc lỗi: không quay mãi, báo lỗi kèm "Thử lại", bấm thì đọc lại.
+    await mount('zalo_message_phone', { fail: { page: 1 } })
+    const tableAlert = page.locator('.chd-table-wrap [role="alert"]')
+    await tableAlert.waitFor()
+    assert.match(await tableAlert.innerText(), /Đọc data quá lâu/)
+    assert.equal(await page.locator('.chd-table-wrap').getByText('Đang đọc…').count(), 0)
+    assert.equal(await dialog.getByRole('button', { name: 'Tải thêm' }).count(), 0)
+    await tableAlert.getByRole('button', { name: 'Thử lại' }).click()
+    await table.getByText('Khách 1', { exact: true }).waitFor()
+    assert.equal(await tableAlert.count(), 0)
+    ok('bảng đọc lỗi: báo lỗi, Thử lại đọc lại')
+
+    // 11. Số đếm đọc lỗi: bỏ số cũ, báo lỗi, Thử lại thì có số lại.
+    await mount('zalo_message_phone')
+    const results = page.getByTestId('chd-results')
+    await results.locator('label', { hasText: 'Thành công' }).locator('.chd-count', { hasText: '4' }).waitFor()
+    await page.evaluate(() => { window.chdSmoke.state.failNext.summary = 1 })
+    await page.getByTestId('chd-codes').locator('label', { hasText: 'UNK01' }).locator('input').check()
+    await results.locator('[role="alert"]').waitFor()
+    const counts = await results.locator('.chd-count').allInnerTexts()
+    assert.ok(counts.every(text => !/\d/.test(text)), `không còn số đếm cũ: ${counts.join('|')}`)
+    assert.equal(await dialog.getByRole('button', { name: /^Chọn cả/ }).count(), 0, 'không có số thì không có nút chọn cả')
+    await results.getByRole('button', { name: 'Thử lại' }).click()
+    await results.locator('label', { hasText: 'Thành công' }).locator('.chd-count', { hasText: '4' }).waitFor()
+    assert.equal(await results.locator('[role="alert"]').count(), 0)
+    ok('số đếm đọc lỗi: bỏ số cũ, Thử lại')
+
+    // 12. Nút chọn cả theo đúng ô Kết quả / Lý do đang tick.
+    await mount('zalo_message_phone')
+    await dialog.getByRole('button', { name: 'Chọn cả 5 data theo bộ lọc' }).waitFor()
+    await results.locator('label', { hasText: 'Không rõ kết quả' }).locator('input').uncheck()
+    await dialog.getByRole('button', { name: 'Chọn cả 4 data theo bộ lọc' }).waitFor()
+    await results.locator('label', { hasText: 'Không rõ kết quả' }).locator('input').check()
+    await page.getByTestId('chd-codes').locator('label', { hasText: 'UNK01' }).locator('input').check()
+    await dialog.getByRole('button', { name: 'Chọn cả 1 data theo bộ lọc' }).waitFor()
+    ok('nút chọn cả theo Kết quả / Lý do')
+
+    // 13. Chọn cả: bỏ dòng không chọn được (SĐT sai) và báo số dòng bỏ.
+    await mount('zalo_message_phone', { invalidPhone: true })
+    await dialog.getByRole('button', { name: 'Chọn cả 6 data theo bộ lọc' }).click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="chd-selected"]').textContent === 'Đã chọn 5')
+    assert.equal(await page.getByTestId('chd-skipped').innerText(), '1 dòng không chọn được.')
+    assert.equal((await requests()).filter(r => r.mode === 'ids').length, 1)
+    await table.locator('tbody tr').nth(0).click()
+    assert.equal(await selected.innerText(), 'Đã chọn 4')
+    assert.equal(await page.getByTestId('chd-skipped').count(), 0)
+    ok('chọn cả: bỏ dòng SĐT sai và báo')
+
+    // 14. Esc: đóng danh sách chọn trước, rồi đóng form.
+    await mount('zalo_message_phone')
+    await table.getByText('Khách 1', { exact: true }).waitFor()
+    const closedBefore = await page.evaluate(() => window.chdSmoke.state.closed)
+    await page.getByTestId('chd-accounts').locator('button.chd-select').click()
+    await page.locator('.chd-menu').waitFor()
+    await page.evaluate(() => document.activeElement && document.activeElement.blur())
+    await page.keyboard.press('Escape')
+    assert.equal(await page.locator('.chd-menu').count(), 0, 'Esc đóng danh sách chọn')
+    assert.equal(await page.evaluate(() => window.chdSmoke.state.closed), closedBefore)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => window.chdSmoke.state.closed), closedBefore + 1, 'Esc lần hai đóng form')
+    ok('Esc: đóng danh sách chọn rồi đóng form')
+
+    // 15. Tên dài 260 ký tự: các cột khác giữ độ rộng, dòng không cao lên.
+    await mount('zalo_message_phone', { longName: true })
+    await table.locator('tbody tr').first().waitFor()
+    const layout = await page.evaluate(() => {
+      const heads = [...document.querySelectorAll('[data-testid="chd-table"] thead th')].map(th => Math.round(th.getBoundingClientRect().width))
+      const heights = [...document.querySelectorAll('[data-testid="chd-table"] tbody tr')].map(tr => Math.round(tr.getBoundingClientRect().height))
+      return { heads, heights }
+    })
+    assert.ok(layout.heads[0] >= 24 && layout.heads.slice(1).every(w => w >= 60), `cột bị bóp: ${layout.heads.join(',')}`)
+    assert.ok(layout.heights.every(h => h <= 64), `dòng cao: ${layout.heights.join(',')}`)
+    await shot('5-ten-dai')
+    ok('tên dài không bóp cột khác')
+
+    // 16. Ô Kết quả cuối cùng không bỏ tick được, không gửi results rỗng.
+    await mount('zalo_message_friend', { accounts: [11] })
+    await table.getByText('Khách 1', { exact: true }).waitFor()
+    for (;;) {
+      const boxes = results.locator('input[type="checkbox"]:checked:not(:disabled)')
+      if (!(await boxes.count())) break
+      await boxes.first().uncheck()
+    }
+    const ticked = results.locator('input[type="checkbox"]:checked')
+    assert.equal(await ticked.count(), 1)
+    assert.equal(await ticked.first().isDisabled(), true)
+    await page.waitForTimeout(500)
+    assert.ok((await requests()).every(r => r.results.length > 0), 'không gửi results rỗng')
+    ok('ô Kết quả cuối không bỏ tick được')
+
+    // 17. Phản hồi sai khuôn: báo lỗi chung, không vỡ form.
+    await mount('zalo_message_phone', { malformed: ['page'] })
+    await page.locator('.chd-table-wrap [role="alert"]').getByText('Không đọc được data từ chiến dịch cũ. Vui lòng thử lại.').waitFor()
+    ok('phản hồi sai khuôn: báo lỗi')
 
     assert.deepEqual(pageErrors, [])
   } finally {

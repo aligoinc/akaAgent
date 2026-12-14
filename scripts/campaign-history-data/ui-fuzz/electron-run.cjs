@@ -44,10 +44,10 @@ async function runElectron(dir, seed, findings, { SHOTS, STEPS }) {
       const shape = r0.pick(['normal', 'normal', 'tiny'])
       const backend = B.createBackend(B.buildDataset(datasetSeed, { shape, now }))
       // pre-existing data in the form: a few rows of the dataset (to check they are not added twice)
-      const preKey = x => (sc.target === 'zalo_message_phone' ? B.oraclePhone(x.phone) : x.uid.trim())
+      const preKey = x => (sc.target === 'zalo_message_phone' ? B.oraclePhone(x.phone) : B.oracleUid(x.uid))
       const preSeen = new Set()
       const pre = backend.dataset.rows.filter(x => { const k = preKey(x); if (!k || preSeen.has(k)) return false; preSeen.add(k); return true }).slice(0, 4)
-      const rows = pre.map(x => ({ name: x.name, phone: sc.target === 'zalo_message_phone' ? B.oraclePhone(x.phone) : x.phone, uid: sc.target === 'zalo_message_phone' ? '' : x.uid.trim(), status: 'chờ xử lý' }))
+      const rows = pre.map(x => ({ name: x.name, phone: sc.target === 'zalo_message_phone' ? B.oraclePhone(x.phone) : x.phone, uid: sc.target === 'zalo_message_phone' ? '' : B.oracleUid(x.uid), status: 'chờ xử lý' }))
       const ctx = R.makeCtx(page, P, 'electron', seed, i, findings)
       Object.assign(ctx, { target: sc.target, accounts: sc.accounts, backend, now, form: { phones: rows.map(x => x.phone).filter(Boolean), uids: rows.map(x => x.uid).filter(Boolean) },
         errorsSeen: 0, invalidSeen: new Set(), flagged: new Set() })
@@ -174,7 +174,7 @@ async function confirmAndVerify(ctx, sc, preRows) {
   }
   // End-to-end checks on what the form really saves.
   const byPhone = sc.target === 'zalo_message_phone'
-  const keyOf = x => (byPhone ? B.oraclePhone(x.phone) : String(x.uid || '').trim())
+  const keyOf = x => (byPhone ? B.oraclePhone(x.phone) : B.oracleUid(x.uid))
   const keys = saved.map(keyOf)
   const dup = keys.filter((k, i) => k && keys.indexOf(k) !== i)
   if (dup.length) await ctx.fail('duplicate_saved', { duplicates: [...new Set(dup)].slice(0, 5) }, { soft: true })
@@ -191,7 +191,7 @@ async function confirmAndVerify(ctx, sc, preRows) {
       const p = src.get(B.oraclePhone(row.phone))
       if (!p) continue
       const o = origin.get(B.oraclePhone(row.phone))
-      const want = o && o.accountId === row.accountId ? String(o.uid || '').trim() : ''
+      const want = o && o.accountId === row.accountId ? B.oracleUid(o.uid) : ''
       if (String(row.uid || '') !== want) { await ctx.fail('saved_uid_rule', { phone: row.phone, savedOn: row.accountId, sourceAccount: o && o.accountId, savedUid: row.uid, expectedUid: want }, { soft: true }); break }
     }
   } else {
