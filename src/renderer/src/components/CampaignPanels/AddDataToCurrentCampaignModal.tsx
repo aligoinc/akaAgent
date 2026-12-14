@@ -1,3 +1,4 @@
+import { OldPhoneButton } from './OldPhoneButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, Info, ListChecks, Plus, RefreshCw, Trash2, Upload, Users, X } from 'lucide-react'
 import { writeFile } from 'xlsx'
@@ -117,6 +118,7 @@ interface AddCampaignDataScanSource {
 }
 
 interface AddDataToCurrentCampaignModalProps {
+  initialRows?: Partial<CampaignInputData>[]
   campaign: CampaignConfig
   campaignAction?: CampaignAction
   account?: AutoAccount | null
@@ -320,6 +322,7 @@ const count = (value: number) => value.toLocaleString('vi-VN')
  * chiến dịch khác" (chỉ nhắn tin đến SĐT Zalo, khi công tắc lọc trùng mở) đối chiếu cả danh sách chờ thêm qua V491/V493.
  */
 export default function AddDataToCurrentCampaignModal({
+  initialRows,
   campaign,
   campaignAction,
   account,
@@ -330,7 +333,7 @@ export default function AddDataToCurrentCampaignModal({
 }: AddDataToCurrentCampaignModalProps) {
   const showAlert = useUiStore(state => state.showAlert)
   const authUser = useAuthStore(state => state.user)
-  const [rows, setRows] = useState<Partial<CampaignInputData>[]>([])
+  const [rows, setRows] = useState<Partial<CampaignInputData>[]>(initialRows ?? [])
   const [showDataUploadModal, setShowDataUploadModal] = useState(false)
   const [dataScanPicker, setDataScanPicker] = useState<AddCampaignDataScanSource | null>(null)
   const [showDataGroupPicker, setShowDataGroupPicker] = useState(false)
@@ -831,6 +834,9 @@ export default function AddDataToCurrentCampaignModal({
           </div>
 
           {(!tiktokSource || canSnapshotDataGroup) && <div className="add-current-data-source-row">
+            {campaign.actionId === ZALO_MESSAGE_PHONE_ACTION_ID && <OldPhoneButton disabled={submitting || !!selectedDataGroup} existing={rows} savedId={campaign.id}
+              cooldown={campaign.extraSettings?.recentDeliveryCooldownEnabled ? Number(campaign.extraSettings.recentDeliveryCooldownDays) : 0}
+              onAdd={items => appendRows(items)} />}
             {canImportData && !tiktokSource && (
               <button
                 className="btn btn-secondary"

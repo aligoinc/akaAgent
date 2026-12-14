@@ -1,0 +1,54 @@
+# Khách hàng cũ cho chiến dịch Nhắn tin theo SĐT
+
+Ngày 14/12/2026. Đã viết và kiểm cục bộ, chưa áp dụng DB hay phát hành. [Danh sách câu chữ chờ duyệt](OLD_PHONE_CUSTOMER_COPY.md).
+
+## Quyết định về RPC
+
+Đã đọc `docs/CAMPAIGN_SENT_CUSTOMER_AGENT.md` của akaAgentWebApp và đối chiếu `pg_get_functiondef` trên akachat `cgjbsmqtfhqvttudyjzq` trước khi viết SQL. Thân hàm đang dùng khớp với `scripts/sql/campaign-sent-customer-agent/migration_campaign_sent_customer_filter.sql` của WebApp. Giữ nguyên cả hai hàm và các bản vá hiện có.
+
+| Chữ ký production | MD5 trước và sau | Hợp đồng đang dùng |
+| --- | --- | --- |
+| `public.aka_agent_read_zalo_sent_customer_filter_v1(bigint,bigint,text,text,jsonb)` | `8c40cc39a2a6a96c36e59ef18fbe0bde` | postgres, STABLE, DEFINER, search_path pg_catalog và pg_temp, 55s, jit off. Chỉ postgres và service_role |
+| `private.zalo_sent_customer_rows_v1(bigint,bigint,jsonb,timestamptz,timestamptz,timestamptz,boolean)` | `716462ed3f5a3f26e67f1b0d983cf1d3` | postgres, STABLE, INVOKER, search_path pg_catalog và pg_temp, jit off, force_custom_plan. Chỉ postgres |
+
+Agent chọn khách hàng dùng UID của một tài khoản làm định danh, có độ phủ lịch sử, trạng thái khác thành công, loại trừ người từ chối, giới hạn lịch sử và tối đa 5.000 người nhận. Cấp thêm quyền Desktop hoặc thay đổi cách phân nhóm, đường đọc và giới hạn sẽ đổi hợp đồng này. V780 tạo RPC riêng để đọc nhiều tài khoản, duyệt từng chiến dịch và phân trang theo lượt đã nhắn thành công.
+
+Đã kiểm sổ `supabase_migrations.schema_migrations` và lịch sử SQL các nhánh local, remote của hai repo. V779 là số cao nhất tìm thấy lúc bắt đầu, V780 chưa dùng. Ba tên dưới đây chưa tồn tại trên production. [Migration](../migrations/migration_v780_old_phone_customers.sql) dừng nếu có tên trùng, thiếu chỉ mục hợp lệ hoặc MD5 phụ thuộc khác bản đã đối chiếu.
+
+| Chữ ký mới | MD5 đích theo pg_get_functiondef trên PG 17 |
+| --- | --- |
+| `private.old_phone_sources_v1(bigint,bigint,jsonb)` | `9e855922c51b42c95761a439ae99e1dd` |
+| `public.aka_agent_old_phone_campaigns_v1(bigint,bigint,jsonb)` | `3ad09b27766ed5aa0c0749f7c558ddc1` |
+| `public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)` | `cc213b46e9593367b5bb87bc8411d3ef` |
+
+Chủ sở hữu postgres, STABLE, SECURITY INVOKER, search_path pg_catalog và pg_temp, statement_timeout 60s, jit off. EXECUTE cho chủ sở hữu, aka_agent_desktop và service_role. Hậu kiểm cả quyền hiệu lực của anon, authenticated và aka_agent_chat_api. Phiên Desktop đối chiếu staff từ JWT, giữ RLS. API lấy staff và tổ chức từ phiên đã có quyền quản lý Zalo. Mỗi lượt đọc kiểm lại tài khoản, tổ chức và phạm vi ứng dụng.
+
+| Phụ thuộc giữ nguyên | MD5 nguồn | Quyền và thuộc tính đã đọc |
+| --- | --- | --- |
+| `public.normalize_phone(text)` | `f6ccb574895043480e6523193f7be007` | postgres, INVOKER, IMMUTABLE, pg_catalog. ACL hiện có gồm PUBLIC, postgres, anon, authenticated, service_role, aka_agent_desktop |
+| `private.aka_agent_staff_scope_for_request()` | `d417807fa9dc08cfecbd6cd0aab7df3e` | postgres, DEFINER, STABLE, pg_catalog. postgres, aka_agent_desktop, service_role, aka_agent_chat_api |
+| `public.aka_agent_app_access_separate(bigint)` | `38a487450a871d167f9df67f9a9c393e` | postgres, DEFINER, STABLE, pg_catalog, public, private. postgres, aka_agent_desktop, service_role, aka_agent_chat_api |
+
+[Fixture phụ thuộc](../scripts/old-phone-customers/dependencies.sql) chỉ dùng trong cụm kiểm thử rỗng. Khi có chỉ thị triển khai, kiểm lại sổ, nhánh, chữ ký và quyền, thực hiện ngoài giờ trong một giao dịch do có DDL làm PostgREST nạp lại schema. [Bản gỡ](../scripts/old-phone-customers/rollback.sql) kiểm lại cả ba định nghĩa và quyền trước khi gỡ, cũng chạy trong một giao dịch. Không thay đổi bảng hoặc bộ chạy.
+
+## Cách đọc và giữ kết quả
+
+- Khoảng ngày tạo chiến dịch theo giờ Việt Nam, bao gồm hai đầu. Mặc định 30 ngày, tối đa 90. Không chọn chiến dịch cụ thể sẽ lấy toàn bộ chiến dịch phù hợp, kể cả chiến dịch đã xoá. Danh mục 50 dòng mỗi trang, số data đếm theo input của từng chiến dịch.
+- Khoá phân trang theo ngày tạo và ID chiến dịch, rồi thời điểm và ID chi tiết. Dùng cùng mốc thời gian DB cho cả phiên đọc. Truy vấn chi tiết bắt đầu bằng campaign_id và trạng thái, đi qua `idx_auto_campaign_details_automation_status`. Kiểm người gửi trong phạm vi này. Chỉ lấy `zalo_message_friend` và `zalo_message_stranger` thành công, tối đa 5.000 lượt mỗi lần.
+- Lấy số từ target, dữ liệu đầu vào, hoặc liên hệ cùng tài khoản và nhân viên. UID chỉ là điều kiện nối liên hệ nội bộ khi tra bổ sung số, tên, tag. RPC và danh sách thêm vào form đều không trả UID. Chuẩn hoá SĐT Việt Nam và gộp theo số. Với dòng thiếu số hợp lệ, đếm lượt do không có khoá SĐT để đếm khách.
+- `packages/control-api/src/oldPhoneCustomers.ts` của WebApp là bản gốc. [Bản Desktop](../src/shared/oldPhoneCustomers.ts) có cùng MD5 `72ceccfc2b7446f6312c4aa6f8201d39`. Electron main và API gộp tiếp giữa các lượt, giữ tối đa 64 MiB ước tính mỗi tiến trình, hết hạn sau 10 phút từ lượt đọc gần nhất. Huỷ phiên Desktop sẽ xoá cache. API nhiều tiến trình cần đưa các yêu cầu của cùng phiên đọc về cùng tiến trình. Khi hết hạn hoặc bị thu hồi do trần bộ nhớ, người dùng có thể đọc lại.
+- Tìm kiếm, tag, tài khoản gửi, chọn tất cả và trang 100 số cùng dùng kết quả đã đọc. Chip chống gửi lặp căn cứ lần gửi gần nhất trong phạm vi đã đọc và mốc giờ DB. Dừng cho hoàn tất lượt đang chạy. Dùng kết quả một phần có thể thiếu lần nhận ở các chiến dịch chưa đọc. Kiểm soát gửi thật vẫn thuộc bộ chạy.
+- Chỉ chuyển tên và số vào form. Giữ cách chia đều và dùng chung, kiểm trùng với các dòng đã có. Cột Nguồn chỉ đánh dấu các dòng vừa thêm trong bộ nhớ form Desktop. Chiến dịch đã lưu dùng lại bước thêm người nhận để người dùng xác nhận lịch và trạng thái. Các giới hạn số dòng riêng của chiến dịch vẫn có hiệu lực khi lưu.
+- Mỗi lần chọn tối đa 20.000 số. Dữ liệu từ các nguồn trộn chung trong form, nên các đường tạo và thêm của `zalo_message_phone` dùng lô 1.000 kể cả khi kèm dòng nhập tay hoặc tải lên. Các hành động khác giữ kích thước lô cũ.
+
+## Kiểm chứng
+
+Đo production với giao dịch READ ONLY và ROLLBACK, dùng EXPLAIN ANALYZE, BUFFERS và TIMING OFF. Chọn nhân viên có nhiều chiến dịch Zalo nhắn tin nhất, khoảng 90 ngày. [Truy vấn đối chiếu](../scripts/old-phone-customers/measure.sql) lấy 5.000 lượt từ 83 chiến dịch trong 1.468 chiến dịch phù hợp, dùng chỉ mục theo campaign_id, 14.347 block đọc, 51.147 hit, 22.627,228 ms dưới trần 60 giây. Không xả cache production. Đây là phần đọc và tra thông tin, chưa tính chi phí vòng lặp PL/pgSQL, gộp JSON đầy đủ, RLS của Desktop và HTTP. Chưa thể kết luận thời gian toàn RPC khi bộ nhớ đệm hoàn toàn nguội.
+
+| Bài kiểm | Kết quả cục bộ |
+| --- | --- |
+| `sh scripts/old-phone-customers/test.sh` | PG 17 đạt. Khoảng ngày, quyền, loại, trạng thái, chiến dịch xoá, gộp số, lọc hành động, 10.003 lượt qua 1.003 chiến dịch, trùng thời gian, biên đúng 5.000, quyền và bản gỡ. Kết thúc ROLLBACK |
+| `node scripts/old-phone-customers/parity.cjs` | MD5 hai file khớp |
+| `npx tsc --noEmit -p tsconfig.node.json` và `npx tsc --noEmit -p tsconfig.web.json` | Cả hai đạt |
+| `OLD_PHONE_SMOKE=1 node scripts/run-campaign-data-validation-ui-smoke.cjs` | Electron dùng IPC giả. Mở khi chưa chọn tài khoản, đổi nguồn, lọc, dừng, tiếp tục, xác nhận, thêm 20.000 số, chia 6.667, 6.667, 6.666 và kiểm UID trống |
+| `AKA_SMOKE_SKIP_SCREENSHOT=1 node scripts/run-campaign-data-validation-ui-smoke.cjs` | 26 ca cũ đạt. Sửa kỳ vọng của test theo nhãn “link nhóm Facebook” có sẵn trong dev_3 |

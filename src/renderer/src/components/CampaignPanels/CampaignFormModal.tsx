@@ -1,3 +1,6 @@
+import AddDataToCurrentCampaignModal from './AddDataToCurrentCampaignModal'
+import { oldPhoneText } from '../../../../shared/oldPhoneCustomers'
+import { OldPhoneButton } from './OldPhoneButton'
 import { ZALO_TAG_AUTO_ADD_HINT, ZALO_TAG_AUTO_ADD_LABEL } from '../../../../shared/zaloTagAutoAdd'
 import { applyCampaignContentFixes, campaignContentSaveWarning, checkCampaignContentSyntax, expandPackedVariants, packedVariantsPrompt } from '../../../../shared/contentSyntax'
 import { useCampaignContentFormData, CampaignContentObserver } from './useCampaignContentFormData'
@@ -4411,6 +4414,7 @@ export default function CampaignFormModal({
     : details.length
   const directDataSourceSelectionCount = detailEntryCount + directDataGroupSnapshots.length
   const [deletedIds, setDeletedIds] = useState<number[]>([])
+  const [oldPhoneAppend, setOldPhoneAppend] = useState<Partial<CampaignInputData>[] | null>(null)
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [draftSourceLoadError, setDraftSourceLoadError] = useState('')
 
@@ -9519,7 +9523,12 @@ export default function CampaignFormModal({
     return uid ? [uid] : []
   }
 
-  const appendUniqueDetails = (rows: Partial<CampaignInputData>[]): number => {
+  // Keep the source badge local to this form. Draft and input rows retain their original shape.
+  const [oldPhoneRows] = useState(() => new WeakSet<Partial<CampaignInputData>>())
+  const oldPhoneCount = useMemo(() => isZaloMessagePhoneCampaign
+    ? details.reduce((count, row) => count + Number(oldPhoneRows.has(row)), 0)
+    : 0, [details, isZaloMessagePhoneCampaign, oldPhoneRows])
+  const appendUniqueDetails = (rows: Partial<CampaignInputData>[], fromOldPhone = false): number => {
     const seen = new Set(details.flatMap(getDetailDedupeKeys))
     const uniqueRows: Partial<CampaignInputData>[] = []
     for (const row of rows) {
@@ -9532,6 +9541,7 @@ export default function CampaignFormModal({
       })
     }
     if (uniqueRows.length > 0) {
+      if (fromOldPhone) uniqueRows.forEach(row => oldPhoneRows.add(row))
       setDetailsPage(Math.max(1, Math.ceil((details.length + uniqueRows.length) / CAMPAIGN_DETAILS_PAGE_SIZE)))
       setDetails(prev => [...prev, ...uniqueRows])
     }
@@ -17195,6 +17205,7 @@ export default function CampaignFormModal({
             <td>
               <input type="text" value={d.phone || ''} onChange={e => updateDetailRow(i, 'phone', e.target.value)} placeholder="SĐT..." disabled={isEditingSavedCampaign} />
             </td>
+            {oldPhoneCount > 0 && <td>{oldPhoneRows.has(d) ? oldPhoneText.short : ''}</td>}
             {isMobileManagedSmsCampaign ? (
               <>
                 <td title={formatInputDataPhoneCarrier(d)}>
@@ -17241,7 +17252,7 @@ export default function CampaignFormModal({
         </tr>
       )
     })
-  ), [visibleDetails, detailsPageStartIndex, isCommentSeedingPostCampaign, isFindDataSearchCampaign,
+  ), [visibleDetails, oldPhoneRows, oldPhoneCount, detailsPageStartIndex, isCommentSeedingPostCampaign, isFindDataSearchCampaign,
     isFacebookJoinGroupCampaign, isZaloJoinGroupLinkCampaign, isPagePostCampaign, isEditingSavedCampaign,
     isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow,
     showPageOwnerColumn, pageOwnerAssignment, pageOwnerName])
@@ -17934,6 +17945,17 @@ export default function CampaignFormModal({
                       Danh sách data đã lưu không chỉnh sửa trong form sửa chiến dịch.
                     </div>
                   )}
+                  {isEditingSavedCampaign && !viewMode && campaign && isZaloMessagePhoneCampaign && !isDataGroupSource && (
+                    <OldPhoneButton existing={details} disabled={loadingDetails || saveBusy || campaign.status === 'đang chạy'}
+                      cooldown={formData.recentDeliveryCooldownEnabled ? formData.recentDeliveryCooldownDays : 0}
+                      onAdd={setOldPhoneAppend} />
+                  )}
+                  {oldPhoneAppend && campaign && <AddDataToCurrentCampaignModal campaign={campaign} initialRows={oldPhoneAppend}
+                    account={accounts.find(a=>a.id===campaign.accountId)} campaignAction={campaignActions.find(a=>a.id===campaign.actionId)}
+                    onSubmit={request=>window.electronAPI.addCampaignInputDataRows(request)}
+                    onSnapshotDataGroup={request=>window.electronAPI.snapshotDataGroupToCampaign(request)}
+                    onRefresh={async id=>{setDetails(await window.electronAPI.listCampaignInputData(id))}}
+                    onClose={()=>setOldPhoneAppend(null)} />}
                   {showSplitDataOption && (
                     <div className="stepper-form-group" style={{ marginBottom: 12 }}>
                       <label className="schedule-checkbox-label" style={{ fontWeight: 500 }}>
@@ -17985,6 +18007,11 @@ export default function CampaignFormModal({
                           Thêm bằng nhóm
                         </button>
                       )}
+                      {isZaloMessagePhoneCampaign && !isDataGroupSource && <OldPhoneButton existing={details}
+                        senders={formData.accountIds.map(id => accounts.find(a => a.id === id)?.name || String(id))}
+                        split={showSplitDataOption && splitDataAcrossAccounts}
+                        cooldown={formData.recentDeliveryCooldownEnabled ? formData.recentDeliveryCooldownDays : 0}
+                        onAdd={rows => appendUniqueDetails(rows, true)} />}
                       {canUseOtherDataSources && (
                         <div className="campaign-other-data-source" ref={otherDataSourceDropdownRef}>
                           <button
@@ -18305,6 +18332,7 @@ export default function CampaignFormModal({
                               <th className="campaign-grid-index-col">STT</th>
                               <th>Tên</th>
                               <th>Số điện thoại</th>
+                              {oldPhoneCount > 0 && <th>{oldPhoneText.origin}</th>}
                               {isMobileManagedSmsCampaign ? (
                                 <>
                                   <th>Nhà mạng</th>
@@ -18351,6 +18379,7 @@ export default function CampaignFormModal({
                         <div className="campaign-local-data-pager">
                           <span>
                             Hiển thị {detailsPageStartIndex + 1}–{detailsPageEndIndex} / {details.length.toLocaleString('vi-VN')} data
+                            {oldPhoneCount > 0 && ' · ' + oldPhoneText.sourceTotal(oldPhoneCount)}
                           </span>
                           <div>
                             <button

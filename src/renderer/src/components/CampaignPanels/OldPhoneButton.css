@@ -1,0 +1,322 @@
+.old-phone-launch {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: #3046b5;
+  border-color: #4f63cf;
+}
+dialog.old-phone {
+  --accent: #214edc;
+  --ink: #1e293b;
+  --line: #d6dfea;
+  --light: #f7f9fc;
+  --soft: #edf3ff;
+  width: min(1224px, 96vw);
+  max-width: none;
+  height: min(790px, 94vh);
+  max-height: none;
+  padding: 0;
+  margin: auto;
+  border: 0;
+  border-radius: 16px;
+  background: white;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  box-shadow: 0 16px 60px #14294b30;
+}
+dialog.old-phone::backdrop {
+  background: #10192d66;
+}
+dialog.old-phone.op-drawer {
+  --accent: #4f46e5;
+  --soft: #eeedff;
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  width: min(820px, 100vw);
+  border-radius: 0;
+}
+.old-phone * {
+  box-sizing: border-box;
+}
+.old-phone .op-frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.old-phone :is(header, footer, .op-summary, .op-progress, .op-line, .op-search) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.old-phone :is(header, footer) {
+  padding: 15px 22px;
+  border-bottom: 1px solid var(--line);
+  background: white;
+}
+dialog.old-phone header {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.old-phone h2 {
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0;
+}
+.old-phone small {
+  display: block;
+  color: #43516a;
+  font-size: 13px;
+}
+.old-phone :is(button, select, input:not([type='checkbox'])) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  border: 1px solid #cbd5e1;
+  min-height: 36px;
+  max-width: 100%;
+}
+.old-phone :is(button, select, label, input[type='checkbox'], tbody tr) {
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.old-phone button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.old-phone button:hover:enabled,
+.old-phone button[aria-pressed='true'],
+.old-phone button.op-outline {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--soft);
+}
+.old-phone button.op-primary,
+.old-phone button.op-primary:hover:enabled,
+.old-phone button.op-locked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+.old-phone button.op-locked,
+.old-phone .op-box button[aria-pressed='true'] {
+  background: #283b91;
+  color: white;
+  opacity: 1;
+}
+.old-phone button.op-chip,
+.old-phone .op-pill {
+  border-radius: 24px;
+  min-height: 28px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.old-phone .op-pill {
+  color: #3438b0;
+  background: var(--soft);
+}
+.old-phone .op-filters {
+  display: grid;
+  gap: 10px;
+  background: var(--light);
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--line);
+  max-height: 35%;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.old-phone .op-filters > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.old-phone .op-filters strong {
+  flex: none;
+  width: 110px;
+  font-size: 13px;
+}
+.old-phone.op-desktop .op-filters {
+  grid-template-columns: auto 1fr;
+}
+.old-phone.op-desktop .op-filters > div:nth-child(-n + 2) {
+  grid-column: 1/-1;
+}
+.old-phone .op-search {
+  grid-column: 1/-1;
+}
+dialog.old-phone .op-search input {
+  width: auto;
+  flex: 1;
+  min-width: 120px;
+}
+dialog.old-phone .op-search select {
+  width: auto;
+  max-width: 30%;
+}
+.old-phone.op-drawer .op-filters {
+  grid-template-columns: 1fr 1fr;
+}
+.old-phone.op-drawer .op-filters > div:not(.op-search) {
+  display: block;
+}
+.old-phone.op-drawer .op-filters strong {
+  display: block;
+  margin-bottom: 3px;
+}
+.old-phone.op-drawer .op-filters > div:not(:nth-child(4)) button {
+  width: 100%;
+}
+.old-phone main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 22px;
+  min-height: 170px;
+  overflow: auto;
+}
+.old-phone progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.old-phone .op-summary {
+  font-size: 13px;
+  justify-content: space-between;
+}
+.old-phone .op-progress {
+  background: var(--light);
+  padding: 10px;
+  border-radius: 10px;
+}
+.old-phone .op-progress > div {
+  flex: 1;
+  min-width: 200px;
+}
+.old-phone [role='alert'] {
+  color: #aa2b24;
+}
+.old-phone .op-scroll {
+  overflow: auto;
+  min-height: 62px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.old-phone table {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  border-spacing: 0;
+}
+.old-phone th {
+  position: sticky;
+  top: 0;
+  background: #eff3f8;
+  color: #334155;
+  z-index: 1;
+}
+.old-phone th,
+.old-phone td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  max-width: 240px;
+  overflow-wrap: anywhere;
+}
+.old-phone td:is(:nth-child(3), :last-child) {
+  white-space: nowrap;
+}
+.old-phone .op-scroll tr:hover,
+.old-phone .op-option:has(:checked) {
+  background: var(--soft);
+}
+.old-phone footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  position: sticky;
+  bottom: 0;
+}
+.old-phone footer :is(small, b) {
+  margin-right: auto;
+}
+.old-phone .op-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #10192d55;
+  z-index: 5;
+}
+.old-phone .op-box {
+  background: white;
+  padding: 20px;
+  width: min(600px, 96%);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 92%;
+  overflow: auto;
+  box-shadow: 0 12px 48px #1b2a4c28;
+}
+.old-phone .op-box footer {
+  padding: 10px 0 0;
+}
+.old-phone .op-box input[type='search'] {
+  width: 100%;
+  margin-top: 4px;
+}
+.old-phone .op-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+.old-phone .op-option span:first-of-type {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .old-phone.op-drawer .op-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 40%;
+    gap: 6px;
+  }
+  .old-phone.op-drawer .op-filters strong {
+    font-size: 12px;
+  }
+  dialog.old-phone :is(button, select, input:not([type='checkbox'])) {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+  .old-phone.op-desktop .op-filters {
+    grid-template-columns: 1fr;
+  }
+  .old-phone :is(header, footer, main, .op-filters) {
+    padding: 10px 12px;
+  }
+  .old-phone button {
+    min-height: 44px;
+  }
+  .old-phone table {
+    min-width: 640px;
+  }
+  .old-phone .op-box table {
+    min-width: 0;
+  }
+  .old-phone .op-summary {
+    gap: 4px;
+  }
+}

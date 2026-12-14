@@ -573,6 +573,9 @@ const electronAPI = {
   listCampaignInputData: (campaignId: number): Promise<CampaignInputData[]> =>
     ipcRenderer.invoke(IPC_EVENTS.DB_LIST_CAMPAIGN_INPUT_DATA, campaignId),
 
+  oldPhoneCustomers: (request: import('../shared/oldPhoneCustomers').OldPhoneRequest): Promise<import('../shared/oldPhoneCustomers').OldPhoneResponse> =>
+    ipcRenderer.invoke(IPC_EVENTS.OLD_PHONE_CUSTOMERS, request),
+
   listCampaignInputDataPage: (query: CampaignInputDataPageQuery): Promise<CampaignInputDataPageResult> =>
     ipcRenderer.invoke(IPC_EVENTS.DB_LIST_CAMPAIGN_INPUT_DATA_PAGE, query),
 
