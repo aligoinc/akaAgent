@@ -143,7 +143,7 @@ Anh chốt câu 1: **lần chạy chiến dịch gần nhất của tài khoản
 
 ### 3.1 Sắp xếp
 
-Một ô chọn "Sắp xếp" và một nút chiều (↓ Gần nhất / ↑ Cũ nhất) cạnh ô "Thời gian" trên thanh lọc. Nút chiều ẩn khi chọn "Mặc định".
+Một ô chọn "Sắp xếp" và một nút chiều (↓ Gần nhất / ↑ Cũ nhất) đứng đầu thanh lọc, trước ô tìm chiến dịch (anh chốt 14/12 khi xem bản thiết kế). Nút chiều ẩn khi chọn "Mặc định".
 Đổi cách sắp hoặc chiều thì về trang 1.
 
 | Lựa chọn | Cột | Ghi chú |
