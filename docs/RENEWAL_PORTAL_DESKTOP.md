@@ -9,9 +9,11 @@ Form đăng nhập có thêm link **Lấy lại tài khoản** (`/gia-han/lay-la
 (`/gia-han/dang-ky-dung-thu`), mở bằng trình duyệt ngoài.
 
 **Lấy lại tài khoản kèm mã máy (14/12/2026, nhánh `claude/laughing-hopper-rbjjt5`, chưa phát hành bộ cài).** Tài khoản
-chưa lưu email nào không dùng được form email + SĐT của trang; CRM cho lấy lại khi khách đang ở đúng máy tài khoản
-đã từng dùng (CRM `docs/lay-lai-tai-khoan-theo-may.md`, `shared/renewal-recover-device.ts`). Desktop mở link
-`…/gia-han/lay-lai-tai-khoan#may=desktop&h=<mã v3>,<mã v2>,<mã v1>`:
+chưa lưu email nào không dùng được form email + SĐT của trang; CRM cho lấy lại khi khách đang ở đúng máy ĐANG GẮN của
+tài khoản (`org_staff.device_fingerprint_hash` / `aka_agent_device_fingerprint_hash`; máy cũ đã đổi không tính — user
+chốt 14/12/2026 "máy theo nhân viên, lấy theo thông tin máy hiện tại"; CRM `docs/lay-lai-tai-khoan-theo-may.md`,
+`shared/renewal-recover-device.ts`). Desktop mở link `…/gia-han/lay-lai-tai-khoan#may=desktop&h=<mã v3>,<mã v2>,<mã v1>`
+(mã v2 / v1 để khớp máy được gắn bằng phiên bản định danh cũ, không phải để dò lịch sử):
 
 - Bấm link → IPC `auth:recover-account-open-external` (`authHandlers.ts`); tiến trình chính đọc mã máy v3
   (`getCurrentDeviceIdentity`), v2 (`getV2DeviceIdentity`), v1 (`getLegacyDeviceIdentity`) — mã nào không đọc được
