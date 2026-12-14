@@ -1,9 +1,11 @@
--- rollback_v794_notification_stop_when_expired: trả private.aka_agent_notification_schedule_reports và
--- private.aka_agent_notification_fanout về bản trước V794 (md5 c72d5b2380e374a7c6061a6b87367269 và
--- 461b803b4ce316a214e4615679f40668), xoá private.aka_agent_notification_org_active và hai dòng cài đặt
--- notifications.expired_stop / notifications.expired_grace_days. Gỡ xong tổ chức hết hạn lại nhận thông báo như trước.
+-- rollback_v794_notification_stop_when_expired: trả năm hàm về bản trước V794 — private.aka_agent_notification_schedule_reports
+-- (md5 c72d5b2380e374a7c6061a6b87367269), private.aka_agent_notification_fanout (461b803b4ce316a214e4615679f40668),
+-- private.aka_agent_proactive_emit (458a7ac22d06de94e2f5efa68a09bcf5), private.aka_agent_ai_assistant_notify
+-- (5fe1f904c9efc35f0bc424103d6bc3d9), private.ai_core_emit (e6b45a5587909a5976564577b3628639) — rồi xoá
+-- private.aka_agent_notification_org_active và hai dòng cài đặt notifications.expired_stop / notifications.expired_grace_days.
+-- Gỡ xong tổ chức hết hạn lại nhận thông báo như trước.
 -- Muốn dừng tạm thì KHÔNG cần gỡ: UPDATE public.auto_system_settings SET value = 'off' WHERE key = 'notifications.expired_stop'.
--- Chỉ chạy được khi cả hai hàm đúng là bản sau V794; khác thì dừng, không đổi gì. Không đụng sổ migration.
+-- Chỉ chạy được khi cả năm hàm đúng là bản sau V794; khác thì dừng, không đổi gì. Không đụng sổ migration.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '60s';
@@ -38,17 +40,50 @@ $old$;
     RETURN jsonb_build_object('ok', true, 'email', 0, 'push', 0, 'skipped', 'staff_not_allowed');
   END IF;
 $new$;
+  c_emit_source_md5 constant text := '46a7e85b820acd44bc0587f7773e9d5a';
+  c_emit_target_md5 constant text := '458a7ac22d06de94e2f5efa68a09bcf5';
+  c_emit_old constant text := $old$
+         -- V794: tổ chức không còn gói nào còn hạn (quá ân hạn) thì không gửi đẩy / email của tin Trợ lý aka chủ động; tin vẫn nằm trong app.
+         AND private.aka_agent_notification_org_active(st.organization_id, v_now)
+    INTO v_allowed FROM public.org_staff st WHERE st.id = p_staff_id;
+$old$;
+  c_emit_new constant text := $new$
+    INTO v_allowed FROM public.org_staff st WHERE st.id = p_staff_id;
+$new$;
+  c_notify_source_md5 constant text := 'c6c2c0a83055e4956623a623c4d842f0';
+  c_notify_target_md5 constant text := '5fe1f904c9efc35f0bc424103d6bc3d9';
+  c_notify_old constant text := $old$
+         -- V794: tổ chức không còn gói nào còn hạn (quá ân hạn) thì không gửi đẩy / email kết quả Trợ lý aka, Hẹn lịch aka; tin vẫn nằm trong app.
+         AND private.aka_agent_notification_org_active(st.organization_id, v_now)
+    INTO v_allowed FROM public.org_staff st WHERE st.id = m.assistant_staff_id;
+$old$;
+  c_notify_new constant text := $new$
+    INTO v_allowed FROM public.org_staff st WHERE st.id = m.assistant_staff_id;
+$new$;
+  c_core_source_md5 constant text := '33a8301df20f8b22acf15c08e4ca9d6d';
+  c_core_target_md5 constant text := 'e6b45a5587909a5976564577b3628639';
+  c_core_old constant text := $old$
+         -- V794: tổ chức không còn gói nào còn hạn (quá ân hạn) thì không gửi đẩy phiếu báo Trung tâm AI; tin vẫn nằm trong app.
+         AND private.aka_agent_notification_org_active(st.organization_id, p_now)
+    INTO v_allowed FROM public.org_staff st WHERE st.id = n.staff_id;
+$old$;
+  c_core_new constant text := $new$
+    INTO v_allowed FROM public.org_staff st WHERE st.id = n.staff_id;
+$new$;
   v_item record;
   v_def text;
   v_next text;
   v_before jsonb;
   v_after jsonb;
 BEGIN
-  -- Kiểm cả hai hàm trước khi đổi bất cứ gì.
+  -- Kiểm cả năm hàm trước khi đổi bất cứ gì.
   FOR v_item IN
     SELECT * FROM (VALUES
       ('private.aka_agent_notification_schedule_reports(timestamp with time zone)', c_reports_source_md5),
-      ('private.aka_agent_notification_fanout(bigint)', c_fanout_source_md5)
+      ('private.aka_agent_notification_fanout(bigint)', c_fanout_source_md5),
+      ('private.aka_agent_proactive_emit(bigint,bigint,bigint[],text,boolean,boolean,timestamp with time zone)', c_emit_source_md5),
+      ('private.aka_agent_ai_assistant_notify(bigint)', c_notify_source_md5),
+      ('private.ai_core_emit(bigint,boolean,timestamp with time zone)', c_core_source_md5)
     ) AS t(sig, source_md5)
   LOOP
     IF to_regprocedure(v_item.sig) IS NULL THEN
@@ -63,7 +98,10 @@ BEGIN
   FOR v_item IN
     SELECT * FROM (VALUES
       ('private.aka_agent_notification_schedule_reports(timestamp with time zone)', c_reports_target_md5, c_reports_old, c_reports_new),
-      ('private.aka_agent_notification_fanout(bigint)', c_fanout_target_md5, c_fanout_old, c_fanout_new)
+      ('private.aka_agent_notification_fanout(bigint)', c_fanout_target_md5, c_fanout_old, c_fanout_new),
+      ('private.aka_agent_proactive_emit(bigint,bigint,bigint[],text,boolean,boolean,timestamp with time zone)', c_emit_target_md5, c_emit_old, c_emit_new),
+      ('private.aka_agent_ai_assistant_notify(bigint)', c_notify_target_md5, c_notify_old, c_notify_new),
+      ('private.ai_core_emit(bigint,boolean,timestamp with time zone)', c_core_target_md5, c_core_old, c_core_new)
     ) AS t(sig, target_md5, old_text, new_text)
   LOOP
     v_def := pg_get_functiondef(to_regprocedure(v_item.sig));
@@ -95,7 +133,7 @@ BEGIN
 END
 $v794_rollback$;
 
--- Hai hàm đã thôi gọi hàm mới nên xoá được.
+-- Năm hàm đã thôi gọi hàm mới nên xoá được.
 DROP FUNCTION private.aka_agent_notification_org_active(bigint, timestamp with time zone);
 DELETE FROM public.auto_system_settings WHERE key IN ('notifications.expired_stop', 'notifications.expired_grace_days');
 

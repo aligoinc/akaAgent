@@ -4,7 +4,7 @@ Người dùng yêu cầu 14/12/2026 (từ phiên SqlServerDashboard, rà mọi 
 thông báo của app và Trợ lý aka không, chốt **"Chọn a"** (dừng khi tổ chức không còn gói nào còn hạn), rồi "Hãy thực thi phương án
 này cho đến khi xong thì thôi". Ba điểm chưa chốt riêng lấy theo đề xuất: ân hạn 3 ngày, dừng email + đẩy, gói nào cũng tính.
 
-**Trạng thái: mã trên nhánh `claude/gracious-galileo-y26uuy`. [V794](../migrations/migration_v794_notification_stop_when_expired.sql)
+**Trạng thái: mã trên nhánh `claude/gracious-galileo-y26uuy` (bản 2: năm hàm, sau vòng kiểm thử 3 vòng sạch liền 14/12/2026). [V794](../migrations/migration_v794_notification_stop_when_expired.sql)
 CHƯA áp lên akachat; áp phải có người dùng duyệt.** Áp xong công tắc vẫn `off` (chưa đổi hành vi); bật là một bước riêng.
 Không sửa API, Web, iPhone, Desktop.
 
@@ -46,6 +46,24 @@ Một quy tắc: tổ chức không còn dòng gói nào (chưa xoá) có ngày 
 - Tổ chức không có dòng gói nào: bị chặn (14/12/2026 không có nhân viên nào thuộc nhóm này đang bật thông báo).
 - Không biết tổ chức (`NULL`): không chặn. Tin đã xếp hàng gửi trước lúc bật: vẫn gửi nốt.
 
+## 2b. Bản 2 (sau vòng kiểm thử 14/12/2026): thêm ba hàm Trợ lý aka
+
+Vòng kiểm thử tìm ra trên production chỉ 4 hàm INSERT vào `auto_notification_deliveries` (cộng hàm từ chối nhận chỉ chuyển
+sang `skipped`), trong đó ba hàm tự tạo lượt gửi không qua fanout nên bản 1 của V794 không chặn: `private.aka_agent_proactive_emit`
+(Trợ lý aka chủ động, đẩy + email; 7 ngày tới 14/12: 56 email / 12 người thuộc tổ chức hết hạn), `private.aka_agent_ai_assistant_notify`
+(kết quả Trợ lý aka / Hẹn lịch aka, đẩy + email kể cả lịch khách tự bật email) và `private.ai_core_emit` (phiếu Trung tâm AI, chỉ
+đẩy). Phương án do Fable 5.2 lập, Opus 5.5 thực thi (theo yêu cầu người dùng): sửa thẳng V794 (chưa áp) thay vì V795 — một công
+tắc, một lần duyệt, và gỡ V794 không để ba hàm gọi một hàm đã xoá. Mỗi hàm thêm đúng một dòng
+`AND private.aka_agent_notification_org_active(st.organization_id, <giờ>)` vào `v_allowed`; bị chặn thì như nhân viên bị khoá sẵn
+có của hàm đó: tin vẫn trong app, không lượt gửi, `email_state` / `push_state` = `none`, KHÔNG đánh dấu `package_expired` (trang
+thống kê muốn thấy lý do thì cần thêm một UPDATE mỗi hàm — chưa làm). md5 đích: emit `458a7ac2…` → `46a7e85b…`, notify `5fe1f904…`
+→ `c6c2c0a8…`, core `e6b45a55…` → `33a8301d…`; `schedule_reports` / `fanout` không đổi.
+
+Hệ quả cần biết: khách hết hạn có lịch Hẹn lịch aka bật email thôi nhận email + đẩy kết quả (tin vẫn trong hộp Trợ lý aka); Trợ lý
+aka chủ động / Hẹn lịch / Trung tâm AI của tổ chức hết hạn VẪN chạy AI và ghi tin vào app (tốn chi phí, ngoài phạm vi V794).
+Ngay trước khi áp: chạy lại truy vấn "hàm nào INSERT vào auto_notification_deliveries" (chỉ đọc) — phải đúng 4 hàm trên, md5 như
+bảng; bản vá ngoài kho dựng lại từ thân V697 / V739 sẽ xoá dòng V794.
+
 ## 3. DB (V794)
 
 Không thêm bảng, không thêm cột. Một giao dịch:
@@ -82,6 +100,34 @@ hai dòng cài đặt. Dừng tạm thì không cần gỡ: đặt công tắc v
   email Chào ngày mới còn 1.098, chặn 372. Không nhân viên tổ chức 1 nào bị chặn; không nhân viên / tin nào thiếu tổ chức.
 - Trang từ chối của API đang chạy: `GET https://agent.akabiz.net/api/aka-agent/notifications/email-opt-out` với mã sai trả trang
   400 "Link không hợp lệ hoặc đã hết hạn". Chưa thử được link thật (cần một thư thật); chưa chạy thử trên akachat (mục 5, bước 2).
+
+## 4b. Vòng kiểm thử (14/12/2026, người dùng yêu cầu: tới khi 3 vòng liền không còn vấn đề)
+
+Bộ kiểm ở `scripts/notification-expired-stop/vong/` (chỉ cụm Postgres tạm nền V739 + mã dựng thư của akaAgentWebApp; mẫu
+production đã ẩn danh nằm ngoài repo, không commit). Một vòng: `tron_vong.sh <số vòng>`.
+
+| Lớp | Nội dung | Đáp án |
+| --- | --- | --- |
+| 1 tổng hợp (`vong.py`, `vong.sh`) | 5 seed / vòng, mỗi seed ~250–400 tổ chức, ~500 nhân viên, ~1.000–1.500 tin đủ loại, 20–50 lần từ chối trước + sau khi xếp gửi; cố tình sai: email viết hoa / khoảng trắng / NBSP / trùng / dùng chung hai người, đã xác nhận ngoài danh sách nhận, hơn 5 địa chỉ, `is_deleted` NULL, `is_active` NULL, nhân viên không tổ chức, tin mang tổ chức khác nhân viên, gói không ngày hết hạn, ranh giới nửa đêm giờ VN, công tắc / ân hạn giá trị lạ, từ chối sai tổ chức / địa chỉ hỏng, máy iPhone hết phiên / thu hồi / tắt, trần email / đẩy mỗi giờ, chế độ dry_run | Viết lại theo đặc tả bằng Python, không dùng lại biểu thức SQL: lập lịch, fanout, từ chối nhận, cài đặt sau từ chối |
+| 1 mẫu production (`vong.py that`) | 2 mẫu ẩn danh (278 và 248 nhân viên: còn hạn, hết hạn, sát ân hạn, đã từ chối), email thay bằng mã băm, ngày hết hạn chỉ còn số ngày lệch | như trên |
+| 2 Trợ lý aka (`vong_tro_ly.py`) | 3 seed / vòng, 350–600 lần gọi `proactive_emit` (new / remind), `ai_assistant_notify` (lịch bật / tắt email, tắt chuông, lượt hỏi thường), `ai_core_emit` | như trên |
+| Nội dung email (`noi_dung_email.ts`) | 1.500 thư / vòng qua `NotificationWorker.buildEmail` thật, đủ 10 loại tin, chữ xấu (thẻ HTML, nháy, &, emoji, 2.000 ký tự, mục rỗng) | Tới đúng địa chỉ, tiêu đề giữ nguyên, header List-Unsubscribe one-click, link từ chối ở HTML + bản chữ giải ra đúng nhân viên / tổ chức / địa chỉ / loại / mã tin, câu "Bạn nhận email này vì…", nút đúng loại, chữ khách được thoát HTML, không undefined / NaN |
+| smoke V794 | 37 ca + 9 chốt chặn | |
+
+Chứng minh bộ kiểm bắt được lỗi: 6 đột biến lớp 1 (gỡ V794, so ngày theo UTC, quên gói đã xoá, từ chối không bỏ thư chờ, fanout
+bỏ công tắc email cài đặt, ân hạn lệch 1 ngày) cho 3–1.045 lệch; 4 đột biến lớp 2 (bỏ điều kiện ở từng hàm, gỡ V794) cho 11–60 lệch.
+
+| Vòng | Kết quả |
+| --- | --- |
+| 1 | **Lỗi thật**: ba hàm Trợ lý aka đi vòng V794 (lớp 2 với V794 bản 1: 60 lệch) → sửa (mục 2b), chạy lại: 0 lệch. Lỗi giả của bộ kiểm: mã ký base64url trong link đôi khi chứa "NaN" → bỏ link trước khi soát; chạy lại seed cũ 0 lỗi |
+| 2 | Lệnh chạy vòng để lọt biến môi trường làm phần "tổng hợp" dùng mẫu production → sửa lệnh, chạy lại: sạch |
+| 2, 3, 4 | **Sạch cả ba vòng liền**: lớp 1 tổng hợp 15 seed (~37.000 mục), mẫu production 4 lần (~5.600 mục), lớp 2 9 seed (~4.200 lần gọi), nội dung 4.500 thư, smoke PASS |
+
+Soát chỉ đọc trên production (14/12/2026): 0 thư gửi sau khi người nhận từ chối; 0 thư gửi khi kênh email / loại tin đã tắt từ
+trước; 0 thư tới địa chỉ chưa xác nhận; 0 địa chỉ lưu "bẩn" (khoảng trắng / NBSP / chữ hoa) có thể làm từ chối không bỏ được;
+nội dung 21.054 thư 14 ngày: 0 tiêu đề rỗng / sai đầu "[akaBiz]", 0 chữ "undefined / NaN / null / {{ }}", 0 thẻ HTML; 3 tiêu đề có
+hai dấu cách liền là do tên chiến dịch khách tự đặt (giữ nguyên); 5.110 thư Chào ngày mới 14 ngày tới tổ chức hết hạn (V794 chặn).
+Bộ test sẵn có của module thông báo trong akaAgentWebApp: 137 / 137.
 
 ## 5. Thứ tự đưa lên
 

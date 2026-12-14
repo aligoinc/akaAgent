@@ -16,6 +16,11 @@
 -- 3) private.aka_agent_notification_fanout: sau nhánh staff_not_allowed thêm nhánh package_expired cho mọi loại tin trừ
 --    system.verify_email và system.test: email_state / push_state = 'skipped', last_error = 'package_expired', không tạo lượt
 --    gửi. Tin vẫn nằm trong app (content_status không đổi).
+-- 3b) Ba hàm tự tạo lượt gửi không qua fanout (tìm ra ở vòng kiểm thử 14/12/2026: trên production chỉ 5 hàm INSERT vào
+--    auto_notification_deliveries): private.aka_agent_proactive_emit (Trợ lý aka chủ động, đẩy + email),
+--    private.aka_agent_ai_assistant_notify (kết quả Trợ lý aka / Hẹn lịch aka, đẩy + email kể cả lịch khách tự bật email),
+--    private.ai_core_emit (phiếu báo Trung tâm AI, chỉ đẩy): thêm cùng điều kiện vào v_allowed. Bị chặn thì như nhân viên bị
+--    khoá sẵn có của từng hàm: tin vẫn ghi trong app, không lượt gửi, email_state / push_state 'none' (không đánh dấu).
 -- 4) Hai dòng auto_system_settings: notifications.expired_stop = 'off' (áp xong CHƯA đổi hành vi; bật bằng
 --    UPDATE public.auto_system_settings SET value = 'on', updated_at = now() WHERE key = 'notifications.expired_stop';)
 --    và notifications.expired_grace_days = '3' (0 = dừng từ hôm sau ngày hết hạn; tối đa 365).
@@ -23,7 +28,7 @@
 -- Không sửa public.aka_agent_app_access_staff_allowed (còn dùng cho đăng nhập, chạy chiến dịch, quét QR).
 -- Cách dựng như V724: đọc định nghĩa đang chạy bằng pg_get_functiondef, khoá md5 bản đọc trên akachat 14/12/2026, thay đúng một
 -- chỗ ở mỗi hàm rồi chạy lại; sau khi thay kiểm md5 đích và owner / quyền / SECURITY DEFINER / volatility / search_path không
--- đổi. Chữ ký hai hàm không đổi.
+-- đổi. Chữ ký năm hàm không đổi; một hàm khác bản đã đọc thì dừng, huỷ cả giao dịch (không hàm nào bị đổi dở).
 -- Kiểm: scripts/notification-expired-stop/smoke_v794.sh (Postgres cục bộ). Gỡ: rollback_v794_notification_stop_when_expired.sql.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
@@ -104,6 +109,36 @@ $old$;
     RETURN jsonb_build_object('ok', true, 'email', 0, 'push', 0, 'skipped', 'package_expired');
   END IF;
 $new$;
+  c_emit_source_md5 constant text := '458a7ac22d06de94e2f5efa68a09bcf5';
+  c_emit_target_md5 constant text := '46a7e85b820acd44bc0587f7773e9d5a';
+  c_emit_old constant text := $old$
+    INTO v_allowed FROM public.org_staff st WHERE st.id = p_staff_id;
+$old$;
+  c_emit_new constant text := $new$
+         -- V794: tổ chức không còn gói nào còn hạn (quá ân hạn) thì không gửi đẩy / email của tin Trợ lý aka chủ động; tin vẫn nằm trong app.
+         AND private.aka_agent_notification_org_active(st.organization_id, v_now)
+    INTO v_allowed FROM public.org_staff st WHERE st.id = p_staff_id;
+$new$;
+  c_notify_source_md5 constant text := '5fe1f904c9efc35f0bc424103d6bc3d9';
+  c_notify_target_md5 constant text := 'c6c2c0a83055e4956623a623c4d842f0';
+  c_notify_old constant text := $old$
+    INTO v_allowed FROM public.org_staff st WHERE st.id = m.assistant_staff_id;
+$old$;
+  c_notify_new constant text := $new$
+         -- V794: tổ chức không còn gói nào còn hạn (quá ân hạn) thì không gửi đẩy / email kết quả Trợ lý aka, Hẹn lịch aka; tin vẫn nằm trong app.
+         AND private.aka_agent_notification_org_active(st.organization_id, v_now)
+    INTO v_allowed FROM public.org_staff st WHERE st.id = m.assistant_staff_id;
+$new$;
+  c_core_source_md5 constant text := 'e6b45a5587909a5976564577b3628639';
+  c_core_target_md5 constant text := '33a8301df20f8b22acf15c08e4ca9d6d';
+  c_core_old constant text := $old$
+    INTO v_allowed FROM public.org_staff st WHERE st.id = n.staff_id;
+$old$;
+  c_core_new constant text := $new$
+         -- V794: tổ chức không còn gói nào còn hạn (quá ân hạn) thì không gửi đẩy phiếu báo Trung tâm AI; tin vẫn nằm trong app.
+         AND private.aka_agent_notification_org_active(st.organization_id, p_now)
+    INTO v_allowed FROM public.org_staff st WHERE st.id = n.staff_id;
+$new$;
   v_helper regprocedure := to_regprocedure('private.aka_agent_notification_org_active(bigint,timestamp with time zone)');
   v_item record;
   v_def text;
@@ -119,7 +154,10 @@ BEGIN
   FOR v_item IN
     SELECT * FROM (VALUES
       ('private.aka_agent_notification_schedule_reports(timestamp with time zone)', c_reports_source_md5, c_reports_target_md5, c_reports_old, c_reports_new),
-      ('private.aka_agent_notification_fanout(bigint)', c_fanout_source_md5, c_fanout_target_md5, c_fanout_old, c_fanout_new)
+      ('private.aka_agent_notification_fanout(bigint)', c_fanout_source_md5, c_fanout_target_md5, c_fanout_old, c_fanout_new),
+      ('private.aka_agent_proactive_emit(bigint,bigint,bigint[],text,boolean,boolean,timestamp with time zone)', c_emit_source_md5, c_emit_target_md5, c_emit_old, c_emit_new),
+      ('private.aka_agent_ai_assistant_notify(bigint)', c_notify_source_md5, c_notify_target_md5, c_notify_old, c_notify_new),
+      ('private.ai_core_emit(bigint,boolean,timestamp with time zone)', c_core_source_md5, c_core_target_md5, c_core_old, c_core_new)
     ) AS t(sig, source_md5, target_md5, old_text, new_text)
   LOOP
     IF to_regprocedure(v_item.sig) IS NULL THEN
