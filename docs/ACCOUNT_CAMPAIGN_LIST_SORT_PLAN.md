@@ -6,6 +6,9 @@ chiến dịch sắp theo mặc định / ngày tạo / ngày chạy / ngày c�
 
 Anh chốt 7 câu ngày 14/12/2026 (mục 8), các mục dưới đã sửa theo câu trả lời. Chữ hiển thị cho khách (mục 6) vẫn là bản nháp, chờ anh duyệt.
 
+Bản thiết kế (14/12/2026, chờ duyệt): https://claude.ai/artifact/36Q6DpUEnr7eYgrdNb427j (trang Chiến dịch, 3 trạng thái cột tài khoản, 3 trạng thái danh sách chiến dịch; bấm thử được, dữ liệu mẫu).
+Chữ có trong bản thiết kế mà chưa có ở mục 6: "Lọc tài khoản", "Xong", "Có máy gửi", "Chưa có máy gửi", "Lọc theo {cột}".
+
 ## 1. Hiện trạng (đọc code `dev_3` `871b666` và DB production 14/12/2026, chỉ đọc)
 
 ### Danh sách tài khoản
