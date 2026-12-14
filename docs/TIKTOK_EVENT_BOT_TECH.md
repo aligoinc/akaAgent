@@ -127,7 +127,10 @@ Như `aka_agent_control_event_bot` (V672 mục 7): `access`, `accounts`, `get`, 
   trang Nhật ký và báo cáo, thêm cột comment / video. Mục menu "Bot sự kiện" hiện khi Bot sự kiện Zalo hoặc TikTok bật (anh chốt 14/12;
   Zalo tắt mới hỏi thêm TikTok).
 
-## 7. Tình trạng (14/12/2026, anh: "Chưa cần, code luôn"; chưa commit, chưa apply, chưa build)
+## 7. Tình trạng (14/12/2026)
+
+Code xong theo "Chưa cần, code luôn"; nhánh đã đẩy. **V788 + V789 đã apply akachat 16:42 VN 14/12** ([biên nhận](../migrations/snapshots/tiktok-event-bot-v788/apply-receipt.json)); chưa deploy Web, chưa build Desktop.
+
 
 | Phần | File | Kiểm |
 |---|---|---|

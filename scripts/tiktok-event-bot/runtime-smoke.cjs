@@ -191,6 +191,17 @@ test('bộ giữ sau khi máy ngủ: không đọc, không trả lời', async (
   assert.equal(h.calls.scan.length + h.calls.claim.length, 0)
 })
 
+test('chưa biết tên người dùng: link /@_/video/<mã> (TikTok tự chuyển về đúng tài khoản)', async () => {
+  const h = harness({ studio: () => ({ state: 'ok', self: { uid: '999', username: null }, comments: [cm(1, 'giá?')] }) })
+  h.env.accounts[0].selfUsername = null
+  const comments = h.runtime
+  await h.step(1); await h.step(1, 20_000)
+  h.env.queue.forEach(job => { job.selfUsername = null })
+  await h.step(1, 15_000)
+  assert.equal(h.calls.reply[0].videoUrl, 'https://www.tiktok.com/@_/video/7591559685476568327')
+  void comments
+})
+
 test('nội dung rỗng sau khi dựng: báo failed, không mở trang', async () => {
   const h = harness({ studio: studio([cm(1, 'giá?')]) })
   h.env.accounts[0].rules = []

@@ -343,12 +343,12 @@ export class TiktokEventBotRuntime {
 
   private async handleJob(job: TiktokEventBotClaimedJob): Promise<void> {
     const state = this.accounts.get(job.accountId)
-    const selfUsername = String(job.selfUsername || state?.sync.selfUsername || '').replace(/^@/, '')
+    // Chưa biết tên người dùng (auto_accounts.username trống, tài khoản chưa có comment của chính mình): TikTok tự chuyển /@_/video/<mã> về
+    // đúng tài khoản (đo 14/12/2026), chỉ mất bước "đã trả lời chưa" của block.
+    const selfUsername = String(job.selfUsername || state?.sync.selfUsername || '').replace(/^@/, '') || '_'
     let result: TiktokEventBotReplyResult
     if (!this.held.has(job.accountId) || !state) {
       result = { status: 'failed', code: 'login_required', errorMessage: 'Tài khoản không còn đăng nhập trên máy chạy bot' }
-    } else if (!selfUsername) {
-      result = { status: 'failed', code: 'no_self', errorMessage: 'Chưa đọc được tên người dùng của tài khoản' }
     } else {
       let text = ''
       try { text = this.deps.render(job.message, job).replace(/\s+/g, ' ').trim() } catch { text = '' }
