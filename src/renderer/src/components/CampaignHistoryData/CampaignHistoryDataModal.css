@@ -185,3 +185,5 @@
 .chd-warn-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); }
 .chd-warn-inline svg { color: var(--accent-warning); }
 .chd-spacer { flex: 1; }
+.chd-side .chd-input.chd-number { width: 90px; margin-bottom: 0; }
+.chd-table td { white-space: nowrap; }
