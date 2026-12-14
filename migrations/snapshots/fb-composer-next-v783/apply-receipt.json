@@ -1,0 +1,158 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "migration": "migration_v783_facebook_composer_next_xpath",
+  "applied_at_vn": "2026-12-14 14:40:50 +07:00",
+  "file_md5": "523bfa7e231ae5600e3f9f7eb6bee40d",
+  "method": "Management SQL, scripts/make-migration-ledger-apply.cjs, commit element and schema_migrations together",
+  "trial": {
+    "apply_and_verify_ledger": true,
+    "undo_xpath_verified": true,
+    "ended_with_rollback": true,
+    "restored_row_md5": "8a1d7a84fca400e87b1e527b9005367a",
+    "ledger_after_rollback": []
+  },
+  "verified": {
+    "target": {
+      "id": 1546,
+      "name": "FbComposerNextButton",
+      "xpath": "//*[@role='button' and (normalize-space(.)='Tiếp' or normalize-space(.)='Tiếp theo' or normalize-space(.)='Next')]",
+      "description": "Nút Next/Tiếp trong composer",
+      "category": "facebook",
+      "is_builtin": true,
+      "staff_id": null,
+      "organization_id": null,
+      "created_at": "2026-05-23T05:52:27.137819+00:00",
+      "updated_at": "2026-12-14T07:40:50.712682+00:00",
+      "row_md5": "ee2b508cad31e09ce953f960f880f572",
+      "meta_md5": "0882649b0035683bb61847f6efaf9913"
+    },
+    "otherButtons": {
+      "fb_post_button": "e6148b0c859063125a34867faf917753",
+      "FbComposerReelsNextButton": "a6f6cdb8f147307fd6eb27b6b1e6d8d0",
+      "FbComposerSubmitButton": "1135fe4c2209085220bde5cb0c2e3b5e"
+    },
+    "callers": {
+      "30": "4389c339487296b488aa010edb3ddcef",
+      "2672": "f279e39fa90960d939fe59803e253f33",
+      "2847": "115315d194b0a4700076fef6f98d8a5e",
+      "2881": "f279e39fa90960d939fe59803e253f33"
+    },
+    "workflows": {
+      "1": "c29504544a7900ae11ccda48f9ae6d73",
+      "2": "833f37b629c90021a8651abce91c8a30",
+      "226": "0829b08893c56fcddc99a9b9d6ca23f0",
+      "321": "4d443a308aa6fff5894f0947e1b6bea9",
+      "326": "c2995b8b37362afac9d706fe2e5d1688",
+      "328": "90b3df35ae4f35ec0b8605d82cbcc5c4"
+    },
+    "ledger": [
+      {
+        "version": "20261214074050",
+        "name": "migration_v783_facebook_composer_next_xpath",
+        "md5": "523bfa7e231ae5600e3f9f7eb6bee40d"
+      }
+    ]
+  },
+  "offline_chrome": {
+    "description": "Synthetic role=button nodes. IDs group = sharing option, next = candidate label. Test with document.evaluate, proposed = applied XPath.",
+    "cases": [
+      {
+        "label": "public",
+        "old": [
+          "group"
+        ],
+        "proposed": []
+      },
+      {
+        "label": "friends",
+        "old": [],
+        "proposed": []
+      },
+      {
+        "label": "old with post only",
+        "old": [],
+        "proposed": []
+      },
+      {
+        "label": "Next offers",
+        "old": [
+          "next"
+        ],
+        "proposed": []
+      },
+      {
+        "label": "Tiếp cận",
+        "old": [
+          "next"
+        ],
+        "proposed": []
+      },
+      {
+        "label": "Tiếp",
+        "old": [
+          "next"
+        ],
+        "proposed": [
+          "next"
+        ]
+      },
+      {
+        "label": "Next",
+        "old": [
+          "next"
+        ],
+        "proposed": [
+          "next"
+        ]
+      },
+      {
+        "label": "Tiếp theo",
+        "old": [
+          "next"
+        ],
+        "proposed": [
+          "next"
+        ]
+      },
+      {
+        "label": "share first",
+        "old": [
+          "group",
+          "next"
+        ],
+        "proposed": [
+          "next"
+        ]
+      },
+      {
+        "label": "share last",
+        "old": [
+          "next",
+          "group"
+        ],
+        "proposed": [
+          "next"
+        ]
+      },
+      {
+        "label": "nested",
+        "old": [
+          "next"
+        ],
+        "proposed": [
+          "next"
+        ]
+      },
+      {
+        "label": "English next with group",
+        "old": [
+          "next",
+          "group"
+        ],
+        "proposed": [
+          "next"
+        ]
+      }
+    ]
+  }
+}
