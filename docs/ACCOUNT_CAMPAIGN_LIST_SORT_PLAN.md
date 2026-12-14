@@ -4,7 +4,7 @@ Phương án, chưa code (14/12/2026). Yêu cầu của anh: lưu bộ lọc cu�
 bộ lọc dạng ô chọn, sắp xếp dạng ô chọn; sắp xếp mặc định của tài khoản theo nền tảng → trạng thái → ngày gần nhất;
 chiến dịch sắp theo mặc định / ngày tạo / ngày chạy / ngày cập nhật, mỗi ngày có gần nhất / cũ nhất.
 
-Câu cần anh chốt ở mục 8. Chữ hiển thị cho khách (mục 6) là bản nháp, chờ anh duyệt.
+Anh chốt 7 câu ngày 14/12/2026 (mục 8), các mục dưới đã sửa theo câu trả lời. Chữ hiển thị cho khách (mục 6) vẫn là bản nháp, chờ anh duyệt.
 
 ## 1. Hiện trạng (đọc code `dev_3` `871b666` và DB production 14/12/2026, chỉ đọc)
 
@@ -48,11 +48,11 @@ Câu cần anh chốt ở mục 8. Chữ hiển thị cho khách (mục 6) là b
 
 Thứ tự nhóm nền tảng (thay `ACCOUNT_TYPE_GROUP_ORDER`):
 
-1. Zalo (giữ 3 nhóm con liền nhau: mã QR, trình duyệt, Server; xem câu hỏi 3)
+1. Zalo (giữ 3 nhóm con liền nhau: mã QR, trình duyệt, Server; anh chốt câu 3)
 2. Facebook
 3. SMS
 4. Email
-5. BĐS: tài khoản Website theo trang đăng tin (giữ nhóm con theo trang: Batdongsan, Nhà Tốt, Alonhadat, Cafeland, Guland, Mua Bán; giữ dòng nhắc "trang chưa có tài khoản")
+5. BĐS: tài khoản Website theo trang đăng tin (giữ nhóm con theo trang: Batdongsan, Nhà Tốt, Alonhadat, Cafeland, Guland, Mua Bán; giữ dòng nhắc "trang chưa có tài khoản"; câu 3 anh không nêu riêng BĐS, em giữ theo đề xuất)
 6. Web: Website chung (quét data)
 7. TikTok (anh chưa nêu; chỉ tổ chức bật TikTok mới có, đặt cuối)
 
@@ -64,7 +64,7 @@ Trong mỗi nhóm, xếp theo bậc trạng thái rồi theo ngày:
 | 2. Đã đăng nhập, chờ chạy | `status` = chờ xử lý | |
 | 3. Đã đăng nhập, tạm dừng | `status` = tạm dừng | |
 | 4. Đã đăng nhập, khác | trạng thái chạy khác (hiện DB không có, để phòng giá trị mới) | |
-| 5. Checkpoint | `login_status` = checkpoint | đề xuất đứng đầu phần chưa đăng nhập vì khách phải xử lý trước (câu hỏi 4) |
+| 5. Checkpoint | `login_status` = checkpoint | đứng đầu phần chưa đăng nhập vì khách phải xử lý trước (anh chốt câu 4) |
 | 6. Chưa đăng nhập | còn lại | |
 | 7. Vô hiệu hóa | `is_active` = false | luôn cuối, bất kể đăng nhập |
 
@@ -78,8 +78,9 @@ Nghĩa là tài khoản vừa tạo đứng gần đầu bậc của nó, tài k
 
 ### 2.2 Bộ lọc (ô chọn)
 
-Đề xuất gộp vào một nút "Lọc" mở form nhỏ gồm các ô chọn, vì cột tài khoản hẹp (hiện 2 ô đã chiếm hết một dòng). Đổi ô nào áp dụng ngay, có nút "Bỏ lọc".
-Nút "Lọc" hiện số điều kiện đang bật, ví dụ "Lọc (2)". Nếu anh muốn giữ các ô nằm thẳng trên cột như hiện nay thì vẫn làm được, chỉ là phải xuống 2 dòng (câu hỏi 2).
+Gộp vào một nút "Lọc" mở form nhỏ gồm các ô chọn (anh chốt câu 2), vì cột tài khoản hẹp (hiện 2 ô đã chiếm hết một dòng).
+Form mở ngay dưới nút, đổi ô nào áp dụng ngay, có nút "Bỏ lọc"; bấm ra ngoài hoặc Esc thì đóng form, đóng form không bỏ lọc.
+Nút "Lọc" hiện số điều kiện đang bật, ví dụ "Lọc (2)".
 
 | Ô | Lựa chọn | Khác hiện nay |
 |---|---|---|
@@ -108,7 +109,7 @@ Như vậy bố cục danh sách không nhảy lung tung khi đổi cách xếp.
 | Tạo cũ nhất (bổ sung) | ngày tạo, cũ trước |
 | Tên A → Z (bổ sung) | tên tài khoản, không phân biệt dấu |
 
-Nếu anh muốn khi chọn mốc thời gian thì bỏ gom nền tảng / bỏ bậc trạng thái (danh sách phẳng, chỉ theo ngày) thì xem câu hỏi 2.
+Khi chọn mốc thời gian vẫn giữ gom nền tảng và bậc trạng thái, không chuyển sang danh sách phẳng (phần sau câu 2 anh không nêu riêng, em giữ theo đề xuất).
 
 Khi xếp theo hoạt động hoặc ngày tạo, thẻ tài khoản thêm một dòng nhỏ ghi mốc đang xếp: "Chạy 5 phút trước" / "Chạy 12/12" / "Chưa chạy" / "Tạo 03/11/2026",
 không thì khách không hiểu vì sao tài khoản đứng ở vị trí đó.
@@ -123,14 +124,14 @@ không thì khách không hiểu vì sao tài khoản đứng ở vị trí đó
 
 ### 2.5 "Hoạt động gần nhất" lấy từ đâu
 
-Đề xuất: **lần chạy chiến dịch gần nhất của tài khoản** = `max(last_run_at)` của các chiến dịch chưa xóa có tài khoản chính là tài khoản đó.
+Anh chốt câu 1: **lần chạy chiến dịch gần nhất của tài khoản** = `max(last_run_at)` của các chiến dịch chưa xóa có tài khoản chính là tài khoản đó.
 `last_run_at` là giờ của kết quả gần nhất nên đúng nghĩa "lần cuối tài khoản làm việc".
 
 - Lấy kèm trong RPC trang chiến dịch đang có (trường mới `accountActivity: [{ accountId, lastRunAt }]`), vì cột tài khoản nằm cùng trang Chiến dịch
   và app đã gọi RPC này mỗi 30 giây; không thêm lượt gọi mới, không thêm vòng hẹn giờ.
 - Đo 14/12 qua chỉ mục có sẵn `idx_auto_campaigns_last_run_at (staff_id, last_run_at) WHERE is_delete = false`:
   nhân viên nhiều chiến dịch nhất (1.176 chiến dịch) mất 9,9 ms / 1.186 khối; trung vị 5 chiến dịch / nhân viên nên gần như không tốn gì.
-- Không tính: chiến dịch đã xóa, lần đăng nhập, lần quét data, lần chạy bằng vai tài khoản phụ (xem câu hỏi 1).
+- Không tính: chiến dịch đã xóa, lần đăng nhập, lần quét data, lần chạy bằng vai tài khoản phụ.
 - Không chọn `updated_at` của tài khoản: nó đổi cả khi AutoCheck đổi trạng thái đăng nhập hay khách sửa tên, nên không phải "hoạt động".
 - Không chọn `max(created_at)` của lịch sử hành động: bảng 35 GB, chỉ mục theo tài khoản đều kèm mã thao tác ở giữa, phải quét theo từng thao tác.
 - DB chưa có bản mới thì app ẩn hai lựa chọn "Hoạt động…" và mặc định dùng ngày tạo (như hôm nay trong mỗi bậc).
@@ -140,6 +141,7 @@ không thì khách không hiểu vì sao tài khoản đứng ở vị trí đó
 ### 3.1 Sắp xếp
 
 Một ô chọn "Sắp xếp" và một nút chiều (↓ Gần nhất / ↑ Cũ nhất) cạnh ô "Thời gian" trên thanh lọc. Nút chiều ẩn khi chọn "Mặc định".
+Đổi cách sắp hoặc chiều thì về trang 1.
 
 | Lựa chọn | Cột | Ghi chú |
 |---|---|---|
@@ -160,8 +162,16 @@ Không làm: xếp theo tiến độ (đã gửi / tổng) hay theo số thành 
 Hiện ô "Thời gian" lọc theo lịch gửi. Khi khách chọn "Ngày tạo · Cũ nhất" mà ô Thời gian vẫn là "7 ngày" theo lịch gửi, kết quả rất khó hiểu
 (chiến dịch tạo từ tháng trước nhưng lịch gửi tuần này vẫn hiện, chiến dịch tạo hôm qua mà lịch gửi đã cũ lại không hiện).
 
-Đề xuất: ô Thời gian lọc theo đúng ngày đang sắp (Mặc định và Lịch gửi: lịch gửi; Ngày tạo: ngày tạo; Ngày chạy: lần chạy gần nhất; Ngày cập nhật: ngày cập nhật; Tên: lịch gửi),
-nút ghi rõ "Ngày tạo · 7 ngày". Câu hỏi 5.
+Anh chốt câu 5: ô Thời gian lọc theo đúng ngày đang sắp (Mặc định, Lịch gửi và Tên: lịch gửi; Ngày tạo: ngày tạo; Ngày chạy: lần chạy gần nhất; Ngày cập nhật: ngày cập nhật),
+nút ghi rõ "Ngày tạo · 7 ngày".
+
+- Đổi cách sắp giữ nguyên khoảng thời gian đang chọn, chỉ đổi cột ngày được lọc.
+- Lọc theo Ngày chạy (khác "Tất cả") thì chiến dịch chưa chạy lần nào không hiện.
+- Bản nháp: Ngày tạo và Ngày cập nhật dùng giờ lưu nháp (nháp không có ngày tạo riêng); lọc theo Ngày chạy thì nháp không hiện.
+- Giữ luật cũ của ô Thời gian cho mọi cột: ngày "đến" tính tới hết ngày hôm sau (RPC hiện cộng 2 ngày cho `dateTo`),
+  để "7 ngày" theo lịch gửi vẫn thấy chiến dịch hẹn ngày mai như hôm nay.
+- Bộ lọc không lưu mà cách sắp có lưu (câu 6): mở lại app thì ô Thời gian về "7 ngày" của ngày đang sắp. Ví dụ đang xếp "Ngày tạo · Cũ nhất"
+  thì thấy chiến dịch tạo trong 7 ngày qua, cũ trước; muốn xem cũ hơn thì chọn "Tất cả" hoặc khoảng khác. Nhãn "Ngày tạo · 7 ngày" cho khách biết đang lọc gì.
 
 ### 3.3 Cột ngày đổi theo cách sắp
 
@@ -170,15 +180,17 @@ Dữ liệu đã có sẵn trong mỗi dòng (`createdAt`, `lastRunAt`, `updated
 
 ### 3.4 Lưu lựa chọn
 
-Đề xuất lưu cách sắp và bộ lọc (Thời gian, Trạng thái, Tài khoản, Nền tảng, Loại), như phần tài khoản, khóa `aka.campaignListView.v1:<tổ chức>:<nhân viên>`.
-Không lưu: ô tìm, "Lọc theo tài khoản" mở từ menu chuột phải của tài khoản, trang đang xem.
-Thanh lọc đã có số "N chiến dịch"; thêm nút "Bỏ lọc" khi có điều kiện khác mặc định. Câu hỏi 6.
+Anh chốt câu 6: chỉ lưu cách sắp (cột + chiều), khóa `aka.campaignListView.v1:<tổ chức>:<nhân viên>`, ghi ngay khi khách đổi.
+Đọc lại gặp giá trị lạ hoặc hỏng thì về "Mặc định".
+Bộ lọc (Thời gian, Trạng thái, Tài khoản, Nền tảng, Loại), ô tìm, "Lọc theo tài khoản" mở từ menu chuột phải của tài khoản, trang đang xem: như hôm nay, mở lại app là về mặc định.
+Không làm nút "Bỏ lọc" cho chiến dịch: em đề xuất nút này vì bộ lọc được lưu, nay không lưu nên không cần.
 
 ## 4. Tóm tắt các tùy chọn em bổ sung
 
 - Tài khoản: lọc Nền tảng, lọc Nhóm tài khoản, lọc "Bị hạn chế hành động", số đếm trong từng lựa chọn, ô tìm tên / Zalo,
   sắp "Hoạt động lâu nhất", "Tạo cũ nhất", "Tên A → Z", dòng mốc thời gian trên thẻ, dòng "Đang lọc · Bỏ lọc".
-- Chiến dịch: sắp theo Lịch gửi và Tên, cột ngày đổi theo cách sắp, ô Thời gian lọc theo ngày đang sắp, lưu bộ lọc, nút "Bỏ lọc".
+- Chiến dịch: sắp theo Lịch gửi và Tên, cột ngày đổi theo cách sắp, ô Thời gian lọc theo ngày đang sắp.
+  Bỏ sau khi anh chốt: lưu bộ lọc chiến dịch, nút "Bỏ lọc" của chiến dịch.
 
 ## 5. Kỹ thuật
 
@@ -194,13 +206,13 @@ Thanh lọc đã có số "N chiến dịch"; thêm nút "Bỏ lọc" khi có đ
 - `DesktopCampaignFilters` thêm `sort?: { by: 'default' | 'created' | 'last_run' | 'updated' | 'schedule' | 'name'; dir: 'desc' | 'asc' }`;
   `validateFilters` ([desktopUiRepository.ts](../src/main/data/repositories/desktopUiRepository.ts)) chỉ nhận giá trị trong danh sách.
 - Mỗi bản nháp gửi kèm `updatedAt` trong mốc nháp.
-- [CampaignPanel.tsx](../src/renderer/src/components/CampaignPanels/CampaignPanel.tsx): ô Sắp xếp + nút chiều, nhãn ô Thời gian, cột ngày, lưu lựa chọn.
+- [CampaignPanel.tsx](../src/renderer/src/components/CampaignPanels/CampaignPanel.tsx): ô Sắp xếp + nút chiều, nhãn ô Thời gian, cột ngày, lưu cách sắp.
 
 ### Một migration DB (sửa `aka_agent_desktop_campaign_page`)
 
 - `CREATE OR REPLACE` dựng từ thân production (md5 `pg_get_functiondef` `3a16a880…`), kiểm md5 trước / sau, quyền và thuộc tính giữ nguyên.
 - `scoped` thêm `created_at`, `updated_at`, `last_run_at`, tên không dấu; `ORDER BY` của trang và của `order` chọn theo `p_filters->'sort'`
-  (giá trị lạ hoặc không gửi thì như hiện tại); ô Thời gian đổi cột theo `sort` nếu anh đồng ý câu 5.
+  (giá trị lạ hoặc không gửi thì như hiện tại); ô Thời gian đổi cột theo `sort` (câu 5), giữ luật cộng thêm ngày của `dateTo` cho mọi cột.
 - Kết quả thêm `sort` (cách sắp đã áp, để app biết DB đã hỗ trợ) và `accountActivity`.
 - Không gửi `sort` thì kết quả phải giống hệt bản hiện tại từng byte: bài kiểm chạy bản cũ và bản mới trên cùng dữ liệu rồi so.
 - Chi phí: sắp xếp trên tập chiến dịch đã đọc sẵn (≤ 1.180 dòng) không đáng kể; `accountActivity` thêm một lượt đọc chiến dịch của nhân viên (mục 2.5).
@@ -214,7 +226,8 @@ Thanh lọc đã có số "N chiến dịch"; thêm nút "Bỏ lọc" khi có đ
 | App cũ | như hôm nay | như hôm nay: app cũ không gửi `sort`, bỏ qua trường mới |
 | App mới | ô Sắp xếp chiến dịch khóa kèm câu "Cần cập nhật máy chủ" (vì kết quả không có `sort`); ẩn "Hoạt động…" ở tài khoản; mọi phần còn lại dùng được | đủ |
 
-Web / iOS không đổi (danh sách chiến dịch của Web đọc qua API Web, không qua RPC này). Câu hỏi 7.
+Web / iOS không đổi trong đợt này (anh chốt câu 7: làm Desktop trước). Khi làm Web / iOS: danh sách chiến dịch của Web đọc qua API Web,
+không qua RPC này, nên phải sửa phía API; luật nhóm / bậc / so sánh của tài khoản dùng lại được nếu chép `src/shared/accountListView.ts` sang WebApp.
 
 ## 6. Chữ hiển thị cho khách (bản nháp, chờ duyệt)
 
@@ -223,25 +236,28 @@ Web / iOS không đổi (danh sách chiến dịch của Web đọc qua API Web,
   "Tìm tài khoản", "Sắp xếp", "Hoạt động gần nhất", "Hoạt động lâu nhất", "Tạo gần nhất", "Tạo cũ nhất", "Tên A → Z",
   "Chạy {x} trước", "Chưa chạy", "Tạo {ngày}".
 - Chiến dịch: "Sắp xếp", "Mặc định", "Ngày tạo", "Ngày chạy", "Ngày cập nhật", "Lịch gửi", "Tên", "Gần nhất", "Cũ nhất", "Sớm nhất", "Muộn nhất",
-  "A → Z", "Z → A", "{Ngày tạo} · {7 ngày}", "Chạy gần nhất", "Bỏ lọc", "Cần cập nhật máy chủ để sắp xếp chiến dịch".
+  "A → Z", "Z → A", "{Ngày tạo} · {7 ngày}", "Chạy gần nhất", "Cần cập nhật máy chủ để sắp xếp chiến dịch".
 
 ## 7. Kiểm thử và thứ tự đưa lên
 
 Kiểm thử:
 - `scripts/account-list-view-smoke.cjs`: bậc trạng thái và nhóm nền tảng trên mẫu đủ loại (SMS có / không máy, Website chung, checkpoint, vô hiệu hóa, đang làm giàu lịch sử Web, bị hạn chế), đọc lựa chọn đã lưu hỏng / cũ.
 - `scripts/run-account-list-view-ui-smoke.cjs`: AccountPanel thật + IPC giả trên Chromium: lọc, đổi cách sắp, mở lại giữ lựa chọn, Bỏ lọc, DB cũ thì ẩn "Hoạt động…".
-- Bài kiểm migration trên PG17: từng cách sắp và chiều, chiến dịch chưa chạy, bản nháp, ô Thời gian, không gửi `sort` thì giống hệt bản cũ, `accountActivity` đúng với chiến dịch đã xóa / tài khoản phụ, quyền không đổi.
-- Bài giao diện danh sách chiến dịch với IPC giả: ô Sắp xếp, nút chiều, cột ngày, lưu lựa chọn, DB cũ thì khóa ô.
+- Bài kiểm migration trên PG17: từng cách sắp và chiều, chiến dịch chưa chạy, bản nháp, ô Thời gian theo từng cột (gồm luật cộng ngày của `dateTo`), không gửi `sort` thì giống hệt bản cũ, `accountActivity` đúng với chiến dịch đã xóa / tài khoản phụ, quyền không đổi.
+- Bài giao diện danh sách chiến dịch với IPC giả: ô Sắp xếp, nút chiều, về trang 1, cột ngày, nhãn ô Thời gian, mở lại giữ cách sắp mà bộ lọc về mặc định, DB cũ thì khóa ô.
 
 Thứ tự: apply migration ngoài giờ → build Desktop. Phần tài khoản không cần DB cũng có thể phát hành trước nếu anh muốn (khi đó chưa có "Hoạt động…").
 
-## 8. Câu cần anh chốt
+## 8. Anh đã chốt (14/12/2026)
 
-1. "Hoạt động gần nhất" của tài khoản = lần chạy chiến dịch gần nhất (không tính đăng nhập, quét data, chiến dịch đã xóa, chạy bằng vai tài khoản phụ). Được không?
-2. Bộ lọc tài khoản gộp vào nút "Lọc" mở form nhỏ (đề xuất) hay để các ô chọn nằm thẳng trên cột như hiện nay?
-   Và khi chọn mốc thời gian, vẫn giữ gom nền tảng + bậc trạng thái (đề xuất) hay chuyển sang danh sách phẳng chỉ theo ngày?
-3. Zalo giữ 3 nhóm con (mã QR / trình duyệt / Server) như hiện nay (đề xuất) hay gộp một nhóm "Zalo"? BĐS giữ nhóm con theo trang (đề xuất)?
-4. Checkpoint đứng đầu phần chưa đăng nhập (đề xuất), hay gộp chung với chưa đăng nhập?
-5. Chiến dịch: ô "Thời gian" lọc theo đúng ngày đang sắp (đề xuất), hay luôn lọc theo lịch gửi như hiện nay?
-6. Chiến dịch: lưu cả bộ lọc như tài khoản (đề xuất), hay chỉ lưu cách sắp?
-7. Phạm vi: chỉ Desktop đợt này (đề xuất), Web / iOS làm sau?
+| Câu | Chốt |
+|---|---|
+| 1 | "Hoạt động gần nhất" của tài khoản = lần chạy chiến dịch gần nhất, không tính đăng nhập, quét data, chiến dịch đã xóa, chạy bằng vai tài khoản phụ. |
+| 2 | Bộ lọc tài khoản gộp vào nút "Lọc" mở form nhỏ. Phần "xếp theo mốc thời gian có giữ gom nền tảng + bậc trạng thái không" anh không nêu riêng: em giữ theo đề xuất (giữ). |
+| 3 | Zalo giữ 3 nhóm con (mã QR / trình duyệt / Server). BĐS anh không nêu riêng: em giữ nhóm con theo trang như đề xuất. |
+| 4 | Checkpoint đứng đầu phần chưa đăng nhập. |
+| 5 | Ô "Thời gian" của chiến dịch lọc theo đúng ngày đang sắp. |
+| 6 | Chiến dịch chỉ lưu cách sắp, không lưu bộ lọc. Tài khoản vẫn lưu cả bộ lọc lẫn cách sắp theo yêu cầu ban đầu. |
+| 7 | Làm Desktop trước, Web / iOS sau. |
+
+Còn chờ: anh duyệt chữ hiển thị cho khách (mục 6).
