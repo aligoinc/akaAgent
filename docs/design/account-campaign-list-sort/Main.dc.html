@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trang Chiến dịch</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338ca}a:hover{color:#3730a3}
+</style>
+</helmet>
+<div style="min-height: 1100px; box-sizing: border-box; padding: 16px; background: #dfe8f2; font-family: Inter, system-ui, sans-serif; color: #0f172a; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em">Chiến dịch</h1>
+<button type="button" style="display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #4f46e5; color: #ffffff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+Thêm chiến dịch
+</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start">
+<div style="flex: 1 1 300px; max-width: 320px; min-width: 280px; height: 1000px; overflow-y: auto; border: 1px solid #c8d5e3; border-radius: 10px; background: #f5f8fc">
+<dc-import name="AccountColumn" hint-size="100%,1280px"></dc-import>
+</div>
+<div style="flex: 999 1 560px; min-width: 0; border: 1px solid #c8d5e3; border-radius: 10px; background: #f5f8fc; overflow: hidden">
+<dc-import name="CampaignList" hint-size="100%,780px"></dc-import>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

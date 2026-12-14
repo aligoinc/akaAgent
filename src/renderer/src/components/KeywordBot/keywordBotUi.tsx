@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, ArrowLeft, Check, CircleAlert, Info, X } from 'lucide-react'
 import { create } from 'zustand'
 import { useUiStore } from '../../stores/uiStore'
+import { useAuthStore } from '../../stores/authStore'
+import { keywordBotPlatformLabel } from '../../../../shared/keywordBot'
 
 export type KwTone = 'green' | 'muted' | 'amber' | 'red' | 'blue'
 
@@ -22,8 +24,20 @@ export function KwAvatar({ name, size = 28 }: { name: string; size?: number }) {
   return <span className="kw-avatar" style={style} aria-hidden="true">{initialsOf(name)}</span>
 }
 
-export function KwAccountChip({ name, muted }: { name: string; muted?: boolean }) {
-  return <span className={`kw-account-chip ${muted ? 'muted' : ''}`}><KwAvatar name={name} size={20} />{name}</span>
+/** Tổ chức bật TikTok (tiktok.campaigns): bot có thể có cả tài khoản Facebook lẫn TikTok, ghi nền tảng cạnh tên tài khoản. */
+export function useKwShowPlatform(): boolean {
+  return useAuthStore(state => state.user?.tiktokEnabled === true)
+}
+
+/** Nhãn nền tảng nhỏ cạnh tên tài khoản ("Facebook" / "TikTok"). */
+export function KwPlatform({ channel }: { channel: string }) {
+  const show = useKwShowPlatform()
+  if (!show) return null
+  return <span className="kw-platform">{keywordBotPlatformLabel(channel)}</span>
+}
+
+export function KwAccountChip({ name, muted, channel }: { name: string; muted?: boolean; channel?: string }) {
+  return <span className={`kw-account-chip ${muted ? 'muted' : ''}`}><KwAvatar name={name} size={20} />{name}{channel && <KwPlatform channel={channel} />}</span>
 }
 
 export function KwChip({ tone, children }: { tone: KwTone; children: ReactNode }) {

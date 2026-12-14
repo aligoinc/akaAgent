@@ -662,6 +662,26 @@ export class PageController {
     `)
   }
 
+  /**
+   * Phím thật (`webContents.sendInputEvent`) vào phần tử đang có tiêu điểm; `press` chỉ phát sự kiện giả lập trong trang.
+   * Gọi `focus()` phần tử trước (cửa sổ ẩn không tự đặt con trỏ). Chỉ các phím điều khiển hay dùng.
+   */
+  async sendKey(key: 'Enter' | 'Tab' | 'Escape' | 'Backspace' | 'SelectAll', opts: { shift?: boolean } = {}): Promise<void> {
+    if (!this.isConnected()) throw new Error('Browser page is not connected')
+    if (key === 'SelectAll') {
+      // Chọn hết chữ trong ô đang có tiêu điểm (Cmd+A trên Mac, Ctrl+A nơi khác).
+      const select: Array<'meta' | 'control'> = [process.platform === 'darwin' ? 'meta' : 'control']
+      this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'A', modifiers: select })
+      this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'A', modifiers: select })
+      return
+    }
+    const keyCode = key === 'Enter' ? 'Return' : key
+    const modifiers: Array<'shift'> = opts.shift ? ['shift'] : []
+    this.wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+    if (key === 'Enter') this.wc.sendInputEvent({ type: 'char', keyCode: '\r', modifiers })
+    this.wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+  }
+
   async scroll(opts: ScrollOpts): Promise<{ scrollX: number; scrollY: number }> {
     const { selector, direction, amount = 500 } = opts
     if (selector) await this.waitForSelector(selector, { timeout: 10000 }).catch(() => false)
@@ -962,6 +982,56 @@ export class PageController {
       return { fileCount: resolved.length }
     } finally {
       try { this.wc.debugger.detach() } catch {}
+    }
+  }
+
+  /**
+   * Bấm thật (chuột qua CDP, có "thao tác người dùng") vào phần tử mở hộp chọn tệp, chặn hộp của hệ thống rồi đưa tệp vào.
+   * Dùng khi trang chỉ mở hộp chọn tệp với cú bấm thật và không để sẵn ô chọn tệp trong DOM (nút gửi ảnh trong tin nhắn TikTok, đo 14/12/2026).
+   */
+  async chooseFiles(selector: string, filePaths: string[], opts: { timeoutMs?: number } = {}): Promise<{ fileCount: number }> {
+    if (!filePaths || filePaths.length === 0) return { fileCount: 0 }
+    const resolved = await this.resolveFilePaths(filePaths)
+    await this.waitForSelector(selector, { timeout: 15000 })
+    const point = await this.exec<{ x: number; y: number } | null>(`
+      var el = resolveSelector(${safeJS(selector)});
+      if (!el) return null;
+      el.scrollIntoView({ block: "center", inline: "center" });
+      var rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    `)
+    if (!point) throw new Error(`Element not found: ${selector}`)
+    const dbg = this.wc.debugger
+    let attachedHere = false
+    if (!dbg.isAttached()) {
+      dbg.attach('1.3')
+      attachedHere = true
+    }
+    let onMessage: ((event: Electron.Event, method: string, params: any) => void) | null = null
+    let timer: ReturnType<typeof setTimeout> | null = null
+    try {
+      await dbg.sendCommand('Page.enable')
+      await dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true })
+      const opened = new Promise<{ backendNodeId: number; mode: string }>((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('Không mở được hộp chọn tệp')), opts.timeoutMs ?? 8000)
+        onMessage = (_event, method, params) => { if (method === 'Page.fileChooserOpened') resolve(params) }
+        dbg.on('message', onMessage)
+      })
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'] as const) {
+        await dbg.sendCommand('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 })
+      }
+      const chooser = await opened
+      const files = chooser.mode === 'selectSingle' ? resolved.slice(0, 1) : resolved
+      await dbg.sendCommand('DOM.setFileInputFiles', { files, backendNodeId: chooser.backendNodeId })
+      return { fileCount: files.length }
+    } finally {
+      if (timer) clearTimeout(timer)
+      if (onMessage) dbg.removeListener('message', onMessage)
+      await dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => undefined)
+      if (attachedHere) {
+        try { dbg.detach() } catch { /* đã gỡ */ }
+      }
     }
   }
 

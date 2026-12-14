@@ -629,6 +629,33 @@ async function main() {
     ok('25 không comment thì không đẩy', !none.calls.some(c => c.startsWith('push:')), none.calls)
   }
 
+  // 26. TT14 (V793): TikTok trả status 2 (comment bị ẩn) → dòng thất bại TT14 sau khi gửi, vẫn kèm data video / chủ video, không in "💬 Đã comment";
+  //     video vẫn tính là đã comment (không comment thêm video khác), chủ video vẫn đẩy Nhóm data, vẫn thả tim; status 7 / 1 vẫn là thành công.
+  {
+    const vids = [{ id: daysAgoId(1, 1) }, { id: daysAgoId(1, 2) }, { id: daysAgoId(1, 3) }]
+    const statuses = [2, 7]
+    const s = scenario({ videos: vids, postsPerTarget: 2, enablePostLike: true, likeGate: { decision: 'allow', required: false, remainingDaily: 5, remainingWindow: 5 },
+      blocks: { [T.TIKTOK_BLOCKS.submit]: (input, ctx) => ({ ok: true, output: { posted: true, cid: `h${ctx.submitCount + 1}`, commentStatus: statuses[ctx.submitCount] } }) } })
+    await s.run()
+    const comments = s.reports.filter(r => r.step.actionCode === 'tiktok_comment')
+    ok('26 hai comment: đúng 2 video, không mở video thứ 3', comments.length === 2 && !s.calls.includes(`block:open_video:${daysAgoId(1, 3)}`), s.calls)
+    const hid = comments[0].raw
+    ok('26 status 2 → TT14 sau khi gửi', hid.ok === false && errOf(comments[0]) === 'err_tiktok_comment_hidden' && hid.phase === 'after_send'
+      && hid.signal.code === 'tiktok:hidden' && !hid.evidence, hid)
+    ok('26 TT14 kèm data video + chủ video + hidden', hid.data.tiktok.hidden === true && hid.data.tiktok.commentStatus === 2 && hid.data.tiktok.cid === 'h1'
+      && hid.data.tiktok.author.username === 'shop.abc' && /\/video\//.test(hid.data.postUrl), hid.data)
+    ok('26 status 7 vẫn thành công', comments[1].raw.ok === true && comments[1].raw.data.tiktok.commentStatus === 7 && !('hidden' in comments[1].raw.data.tiktok), comments[1].raw)
+    ok('26 không in "Đã comment" cho comment bị ẩn, vẫn in link', s.progress.filter(p => p.text.startsWith('💬 Đã comment')).length === 1
+      && s.progress.some(p => p.text === `🔗 https://www.tiktok.com/@shop.abc/video/${daysAgoId(1, 1)}`), s.progress)
+    ok('26 vẫn thả tim video có comment bị ẩn', s.calls.includes(`begin:like:${daysAgoId(1, 1)}`), s.calls)
+    ok('26 đẩy cả hai chủ video', s.pushed.length === 2, s.pushed)
+    ok('26 log tìm video ghi "Comment bị TikTok ẩn"', s.logs[0].entries.some(e => e.status === 'failed' && e.reason === 'Comment bị TikTok ẩn'), s.logs[0])
+    const ev = scenario({ videos: [{ id: daysAgoId(1, 1) }], postsPerTarget: 1, evidence: true,
+      blocks: { [T.TIKTOK_BLOCKS.submit]: () => ({ ok: true, output: { posted: true, cid: 'h1', commentStatus: 2 } }) } })
+    await ev.run()
+    ok('26 không chụp ảnh lỗi cho TT14', !ev.calls.some(c => c.startsWith('evidence:')), ev.calls)
+  }
+
   // 22. Hàm phụ
   ok('22 phân loại quá nhanh (vi)', T.classifyTiktokRejection('Bạn đang bình luận quá nhanh') === 'err_tiktok_comment_rate_limited')
   ok('22 phân loại khác', T.classifyTiktokRejection('') === 'err_tiktok_comment_rejected')

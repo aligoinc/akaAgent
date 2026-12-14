@@ -3,7 +3,7 @@
  * bảng nào trực tiếp. Lỗi nghiệp vụ DB trả `{ok:false, code, message}`; lỗi PostgREST ném nguyên để nơi gọi phân biệt lỗi mạng.
  */
 import { getSupabaseClient } from '../supabaseClient'
-import { KEYWORD_BOT_CHANNEL_MESSENGER, KEYWORD_BOT_RULE_FORMAT, keywordBotDbPayload, type KeywordBotCallResult } from '../../../shared/keywordBot'
+import { KEYWORD_BOT_CHANNELS, KEYWORD_BOT_RULE_FORMAT, keywordBotDbPayload, type KeywordBotCallResult } from '../../../shared/keywordBot'
 
 const RPC = 'aka_agent_desktop_keyword_bot'
 const TIMEOUT_MS = 20_000
@@ -28,7 +28,7 @@ export async function callKeywordBotRpc(
   const { data, error } = await getSupabaseClient()
     .rpc(RPC, {
       p_action: action,
-      p_payload: { ...keywordBotDbPayload(payload), client: { ...client, channels: [KEYWORD_BOT_CHANNEL_MESSENGER], ruleFormat: KEYWORD_BOT_RULE_FORMAT } }
+      p_payload: { ...keywordBotDbPayload(payload), client: { ...client, channels: [...KEYWORD_BOT_CHANNELS], ruleFormat: KEYWORD_BOT_RULE_FORMAT } }
     })
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
   if (error) throw error

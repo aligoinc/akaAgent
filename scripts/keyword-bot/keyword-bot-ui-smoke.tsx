@@ -82,6 +82,8 @@ function App() {
   states: (states: unknown) => stateListeners.forEach(cb => cb(states)),
   fail: (action: string, result: unknown) => { failNext = { action, result } },
   delay: (ms: number) => { delayMs = ms },
-  zalo: (on: boolean) => useAuthStore.setState({ user: { ...user, entitlements: { ...user.entitlements, zalo: on, zaloQr: on } } as any })
+  zalo: (on: boolean) => useAuthStore.setState({ user: { ...user, entitlements: { ...user.entitlements, zalo: on, zaloQr: on } } as any }),
+  // Tổ chức bật TikTok (tiktok.campaigns, V782).
+  tiktok: (on: boolean) => useAuthStore.setState({ user: { ...user, tiktokEnabled: on } as any })
 }
 createRoot(document.getElementById('root')!).render(<App />)

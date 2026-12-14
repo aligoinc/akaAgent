@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Tin nhắn | TikTok</title>
+<style>body{font:14px sans-serif;margin:0;display:flex;height:100vh}#list{width:320px;overflow:auto}#main-content-messages{flex:1;display:flex;flex-direction:column}
+#msgs{flex:1;overflow:auto}[data-e2e="dm-new-input-editor"] [contenteditable]{min-height:24px;border:1px solid #ccc;padding:4px;white-space:pre-wrap}
+[data-e2e="dm-new-select-media-modal"] .dlg{position:fixed;left:30%;top:30%;background:#fff;border:1px solid #000;padding:20px}
+[data-e2e="dm-new-media-btn"] input{display:none}#captcha-verify-container{position:fixed;inset:0;background:#fff}</style>
+<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":{"webapp.app-context":{"user":{"uid":"6913855099128759297","uniqueId":"kjuenn","nickName":"Kju En"}}}}</script>
+</head><body>
+<div id="list"><div data-e2e="dm-new-conversation-list" mode="2"></div></div>
+<div id="main-content-messages"><div data-e2e="dm-new-chatbox"></div></div>
+<div data-e2e="dm-new-select-media-modal"></div>
+<script>
+// Trang tin nhắn TikTok giả cho tiktok-electron-smoke.cjs: cùng data-e2e / cấu trúc đo trên TikTok thật 14/12/2026.
+const OWN = '6913855099128759297'
+const params = new URLSearchParams(location.search)
+const S = window.__SCENARIO || {}
+const listEl = document.querySelector('[data-e2e="dm-new-conversation-list"]')
+const box = document.querySelector('[data-e2e="dm-new-chatbox"]')
+const modal = document.querySelector('[data-e2e="dm-new-select-media-modal"]')
+let nextId = 7719049000000000000n + BigInt(Math.floor(Math.random() * 1e6))
+const convOf = uid => BigInt(uid) < BigInt(OWN) ? `0:1:${uid}:${OWN}` : `0:1:${OWN}:${uid}`
+window.fakeRow = (conv, name, preview, unread) => {
+  let row = listEl.querySelector(`[data-conv-id="${conv}"]`)
+  if (!row) { row = document.createElement('div'); row.setAttribute('data-e2e', 'dm-new-conversation-item'); row.setAttribute('data-conv-id', conv); row.setAttribute('aria-selected', 'false'); listEl.appendChild(row) }
+  row.innerHTML = `<p data-e2e="dm-new-conversation-nickname"><span>${name}</span></p><p>${preview}</p>` + (unread ? `<div data-e2e="dm-new-conversation-unread">${unread}</div>` : '')
+  return row
+}
+window.fakeCaptcha = on => {
+  let el = document.getElementById('captcha-verify-container')
+  if (on && !el) { el = document.createElement('div'); el.id = 'captcha-verify-container'; el.textContent = 'Kéo mảnh ghép'; document.body.appendChild(el) }
+  if (!on && el) el.remove()
+}
+// Kết nối "IM" của trang: máy chủ websocket cục bộ của bài kiểm (thay im-ws-*.tiktok.com).
+if (params.get('wsport')) { const ws = new WebSocket(`ws://127.0.0.1:${params.get('wsport')}/ws/v2`); ws.binaryType = 'arraybuffer'; window.__ws = ws }
+// Tải tin lúc mở trang (thay im-api-*.tiktok.com/v2/message/get_by_user_init).
+fetch('https://im-api-sg.tiktok.com/v2/message/get_by_user_init', { method: 'POST', body: 'x' }).catch(() => {})
+
+const uid = params.get('u')
+if (uid) {
+  const conv = S.wrongConv ? convOf('123456789') : convOf(uid)
+  const row = window.fakeRow(conv, S.name || 'Khách', '…', 0)
+  row.setAttribute('aria-selected', 'true')
+  const rows = (S.rows || []).map(r => ({ ...r }))
+  box.innerHTML = `<div><p data-e2e="dm-new-chat-nickname">${S.name || 'Khách'}</p><p data-e2e="chat-uniqueid">@${S.unique || 'khach'}</p></div>
+    <div data-e2e="dm-new-message-list" id="msgs"></div><div id="notice"></div><div data-e2e="dm-new-chat-bottom" id="bottom"></div>`
+  const msgs = document.getElementById('msgs')
+  const render = () => {
+    msgs.innerHTML = rows.map(r => `<div data-e2e="dm-new-chat-item"><a href="/@${r.own ? 'kjuenn' : (S.unique || 'khach')}"><span data-e2e="chat-avatar"><img alt=""></span></a>` +
+      (r.image ? '<div><img class="pic" alt=""></div>' : `<div data-e2e="dm-new-message-text"><p>${r.text}</p></div>`) +
+      `<div data-e2e="dm-warning">${r.warn || ''}</div>` + (r.id ? `<div role="button" id="more-action-icon-msg-${r.id}" data-e2e="dm-new-more-btn"></div>` : '') + '</div>').join('')
+  }
+  const addOwn = (item, warn) => {
+    const r = { own: true, ...item }
+    rows.push(r); render()
+    // Tin vừa gửi chưa có mã máy chủ; một lúc sau mới có (hoặc hiện cảnh báo).
+    setTimeout(() => { if (warn) { r.warn = warn; if (S.blocked) document.getElementById('notice').innerHTML = '<span>Tin nhắn này đã vi phạm Nguyên tắc Cộng đồng của chúng tôi.</span>' } else r.id = String(nextId++); render() }, 300)
+  }
+  const showEditor = () => {
+    const bottom = document.getElementById('bottom')
+    bottom.innerHTML = `<div data-e2e="message-input-area"><div data-e2e="dm-new-input-editor"><div contenteditable="true" role="textbox" aria-label="Gửi tin nhắn..."></div></div>
+      <div role="button" aria-label="Nhấp để gửi tập tin" data-e2e="dm-new-media-btn"><div><label>📷<input type="file" multiple accept="image/*"></label></div></div></div>`
+    const ed = bottom.querySelector('[contenteditable]')
+    ed.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return
+      e.preventDefault()
+      // Như Draft.js: Shift+Enter tự chèn xuống dòng ở keydown; kịch bản shiftSends: TikTok gửi luôn.
+      if (e.shiftKey && !S.shiftSends) { document.execCommand('insertLineBreak'); return }
+      window.__enters = (window.__enters || 0) + 1
+      // Ô nhập thật chỉ gửi khi phím thật; kịch bản "enter hỏng" giữ nguyên chữ.
+      if (!e.isTrusted || S.enterBroken) return
+      const text = ed.innerText.replace(/\n$/, '')
+      if (!text.trim()) return
+      ed.innerHTML = ''
+      addOwn({ text }, S.blocked ? 'Không gửi được' : '')
+    })
+    // Như Draft.js: dán chữ nhiều dòng thì tự chèn từng dòng; kịch bản pasteBroken: không nhận dán.
+    ed.addEventListener('paste', e => {
+      e.preventDefault()
+      if (S.pasteBroken) return
+      const lines = (e.clipboardData.getData('text/plain') || '').split('\n')
+      lines.forEach((line, i) => { if (i > 0) document.execCommand('insertLineBreak'); if (line) document.execCommand('insertText', false, line) })
+    })
+    const input = bottom.querySelector('input[type=file]')
+    input.addEventListener('change', () => {
+      const n = input.files.length
+      if (!n) return
+      modal.innerHTML = `<div class="dlg" role="dialog"><p>Gửi tập tin</p><button type="button" id="more">Thêm</button><button type="button" id="go">Gửi (${n})</button></div>`
+      modal.querySelector('#go').addEventListener('click', () => { modal.innerHTML = ''; for (let i = 0; i < n; i += 1) addOwn({ image: true }, '') ; window.__images = (window.__images || 0) + n })
+      input.value = ''
+    })
+  }
+  render()
+  if (S.stranger) {
+    // Yêu cầu tin nhắn của người lạ: phải Chấp nhận mới có ô nhập; acceptMiss = số cú bấm đầu bị bỏ qua.
+    let misses = S.acceptMiss || 0
+    const area = document.getElementById('bottom')
+    area.innerHTML = '<p>Khách muốn gửi tin nhắn cho bạn</p><button type="button">Xóa</button><button type="button" id="accept">Chấp nhận</button>'
+    area.querySelector('#accept').addEventListener('click', () => { if (misses > 0) { misses -= 1; return } window.__accepted = true; setTimeout(showEditor, 300) })
+  } else if (S.suspended) {
+    document.getElementById('notice').innerHTML = '<span>Tài khoản này đã bị đình chỉ và không thể nhận được tin nhắn.</span>'
+  } else {
+    setTimeout(showEditor, S.editorDelay || 50)
+  }
+}
+</script></body></html>

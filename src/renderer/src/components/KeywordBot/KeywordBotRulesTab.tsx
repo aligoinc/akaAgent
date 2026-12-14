@@ -11,7 +11,7 @@ import { charCount, evaluateKeywordRule, firstMatchingKeywordRule, type KeywordC
 import type { MediaFile } from '../../../../shared/types'
 import MediaLibraryModal from '../Media/MediaLibraryModal'
 import { callKeywordBot, isKeywordBotConflict, keywordBotErrorMessage, useMounted } from './keywordBotApi'
-import { KwChip, KwNotice, KwSaveBar, KwToggle, insertAtCursor, kwToast, kwToastError } from './keywordBotUi'
+import { KwChip, KwNotice, KwPlatform, KwSaveBar, KwToggle, insertAtCursor, kwToast, kwToastError } from './keywordBotUi'
 
 type RuleDraft = KeywordBotRule & { key: string }
 interface Draft { name: string; isEnabled: boolean; replyWhenStaffAnswered: boolean; rules: RuleDraft[] }
@@ -181,9 +181,9 @@ export function KeywordBotRulesTab({ bot, states, nowMs, onSaved, onReload, onDi
           </div>
           {accountStates.slice(0, 6).map(({ account, item }) => <div key={keywordBotTargetKey(account)} className="kw-row kw-state-line">
             <span className={`kw-dot kw-dot-${item ? KEYWORD_BOT_STATE_TONE[item.state] : 'muted'}`} aria-hidden="true" />
-            <span className="kw-grow">{account.name}</span>
+            <span className="kw-grow">{account.name}<KwPlatform channel={account.channel} /></span>
             {item && <span className={`kw-small ${KEYWORD_BOT_STATE_TONE[item.state] === 'red' ? 'kw-bad' : ''}`}>
-              {item.state === 'running' ? `trả lời sau ~${formatReplyDelay(account.waitSeconds)}` : keywordBotStateText(item.state, item.until)}
+              {item.state === 'running' ? `trả lời sau ~${formatReplyDelay(account.waitSeconds)}` : keywordBotStateText(item.state, item.until, account.channel)}
             </span>}
           </div>)}
         </div>

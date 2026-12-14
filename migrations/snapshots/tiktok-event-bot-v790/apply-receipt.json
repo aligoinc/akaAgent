@@ -1,0 +1,13 @@
+{
+  "migration": "migration_v790_tiktok_event_bot_reply_recheck",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 14/12/2026: \"Commit, PR và apply V790 đi\" (việc anh nhờ qua phiên Comment seeding: \"Bảo session sửa\" phần đọc lại status 7)",
+  "method": "supabase db query --linked -f; thân migration + INSERT supabase_migrations.schema_migrations (statements = nguyên văn file) trong cùng một giao dịch",
+  "before": { "ledger": "chưa có migration_v79x; không nhánh nào giữ V790", "block_md5": "6d3742ed7b24e122b4cb828e37795979 (V789)" },
+  "dry_run": "17:15 VN: nguyên file trong giao dịch rồi ROLLBACK, đạt (block thành 276cbfe6…); đọc lại sau đó vẫn 6d3742ed…",
+  "applied": { "version": "20261214101614", "at_vn": "2026-12-14 17:16:14", "statements_md5": "971cf2fc516e924809874267d2f32240", "file_md5": "971cf2fc516e924809874267d2f32240" },
+  "after": { "block_md5": "276cbfe601f42363d082d5b49043f37e" },
+  "postgrest": "chỉ UPDATE 1 dòng auto_blocks, không DDL; edge_logs 10:14–10:16 UTC 0 lỗi 5xx",
+  "note": "Desktop đọc block theo bộ đệm 10 phút: máy đang chạy bot dùng bản mới trong tối đa 10 phút",
+  "rollback": "migrations/rollback_v790_tiktok_event_bot_reply_recheck.sql (về code V789), rồi xoá dòng sổ"
+}

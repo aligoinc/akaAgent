@@ -59,6 +59,37 @@ INSERT INTO public.auto_media_files (id, original_name, cloud_url, mime_type, si
 `
 
 const CLIENT = { kind: 'desktop', version: '10.9.0', channels: ['facebook_messenger'], ruleFormat: 1 }
+/** App có kênh TikTok (V782). */
+const TIKTOK_CLIENT = { ...CLIENT, version: '11.9.0', channels: ['facebook_messenger', 'tiktok_dm'] }
+const read = file => fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8')
+/** Phần TikTok của V758 cần cho V782 (bảng block / element, quyền gói tiktok, tiktok.campaigns = tổ chức 1) + tài khoản TikTok thử. Chạy sau FIXTURE. */
+const TIKTOK_FIXTURE = `
+CREATE TABLE public.auto_blocks (id bigserial PRIMARY KEY, name text NOT NULL UNIQUE, description text, icon text, category text NOT NULL, kind text NOT NULL DEFAULT 'js', system_type text,
+  code text NOT NULL DEFAULT '', config_schema jsonb NOT NULL DEFAULT '[]', output_schema jsonb NOT NULL DEFAULT '[]', default_config jsonb DEFAULT '{}', is_builtin boolean NOT NULL DEFAULT false,
+  staff_id bigint, organization_id bigint, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+CREATE TABLE public.auto_elements (id bigserial PRIMARY KEY, name text NOT NULL UNIQUE, xpath text NOT NULL, description text, category text, is_builtin boolean NOT NULL DEFAULT false,
+  staff_id bigint, organization_id bigint, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+INSERT INTO public.auto_blocks (name, category, code) VALUES ('khác', 'facebook', 'return 1');
+-- V758 p2: gói akaAgent bất kỳ dùng được tài khoản TikTok (nguyên văn production 14/12/2026).
+CREATE OR REPLACE FUNCTION private.app_access_packages(p_org bigint, p_app text, p_platform text DEFAULT NULL::text)
+ RETURNS TABLE(id bigint, product_id bigint, max_accounts integer, max_staff integer)
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'public'
+AS $function$
+  SELECT p.id,p.product_id,p.max_accounts,p.max_staff FROM public.org_organization_product p
+  WHERE p.organization_id=p_org AND p.is_deleted=false
+    AND (p.expiration_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+    AND CASE p_app WHEN 'akaChat' THEN p.product_id=5 WHEN 'akaAgent' THEN
+      CASE p_platform WHEN 'zalo' THEN p.product_id IN (16,18)
+        WHEN 'facebook' THEN p.product_id IN (3,10) WHEN 'email' THEN p.product_id=13
+        WHEN 'sms' THEN p.product_id=17 WHEN 'web' THEN p.product_id IN (3,10,13,16,17,18) WHEN 'tiktok' THEN p.product_id IN (3,10,13,16,17,18) WHEN NULL THEN false
+        ELSE p_platform IS NULL AND p.product_id IN (3,10,13,16,17,18) END ELSE false END
+$function$;
+${read('migration_v758_tiktok_comment_seeding_p2.sql').match(/CREATE FUNCTION public\.aka_agent_tiktok_org_enabled[\s\S]*?END \$function\$;/)[0]}
+INSERT INTO public.auto_system_settings (key, value, is_active) VALUES ('tiktok.campaigns', '{"organizationIds":[1]}', true);
+INSERT INTO public.auto_accounts VALUES
+ (14842, 4, 1, 'TikTok thử 1', 'tiktok', 'đã đăng nhập', false, null), (14843, 4, 1, 'TikTok xoá', 'tiktok', 'đã đăng nhập', true, null),
+ (14844, 5, 1, 'TikTok của 5', 'TikTok', 'chưa đăng nhập', false, null), (14845, 7, 3, 'TikTok tổ chức 3', 'tiktok', 'đã đăng nhập', false, null);
+`
 
 /** Gọi RPC như Desktop của nhân viên `staff`; trả nguyên `{ok, data | code}`. */
 async function callRpc(conn, staff, action, payload = {}, client = CLIENT) {
@@ -75,4 +106,4 @@ async function callRpc(conn, staff, action, payload = {}, client = CLIENT) {
   }
 }
 
-module.exports = { FIXTURE, UP, DOWN, CLIENT, callRpc }
+module.exports = { FIXTURE, UP, DOWN, CLIENT, TIKTOK_CLIENT, TIKTOK_FIXTURE, callRpc }

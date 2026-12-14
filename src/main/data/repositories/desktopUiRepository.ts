@@ -20,6 +20,7 @@ import { serverAccountsUseChatApi } from '../../../shared/zaloServerOnFly'
 import { isListingPostDbReady } from './listingPostRepository'
 import { AFF_PARTNER_SETTING_KEY, parseAffPartnerAudience } from '../../../shared/affPartner'
 import { SEND_EXCLUSION_MULTI_SETTING_KEY, parseSendExclusionMultiAudience } from '../../../shared/campaignSendExclusionMulti'
+import { isDesktopCampaignSort } from '../../../shared/campaignListSort'
 
 async function scope() {
   const user = requireCurrentUser()
@@ -83,8 +84,11 @@ function validateFilters(filters: DesktopCampaignPageQuery['filters']) {
     if (ids !== undefined && (!Array.isArray(ids) || ids.length > 10_000)) throw new Error('Bộ lọc quá lớn.')
   }
   if ((filters.search?.length || 0) > 500) throw new Error('Tên tìm kiếm quá dài.')
+  if (filters.sort !== undefined && !isDesktopCampaignSort(filters.sort)) throw new Error('Cách sắp xếp không hợp lệ.')
   return filters
 }
+
+const isoOrNull = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null
 
 export async function getDesktopCampaignPage(query: DesktopCampaignPageQuery, readOptions?: unknown): Promise<DesktopCampaignPage> {
   // Không gửi/không hợp lệ = null = đếm tiến độ mọi chiến dịch của trang như trước.
@@ -94,8 +98,11 @@ export async function getDesktopCampaignPage(query: DesktopCampaignPageQuery, re
   const { data, error } = await getSupabaseClient().rpc('aka_agent_desktop_campaign_page', {
     ...await scope(), p_filters: validateFilters(query.filters), p_page: query.page,
     p_selected_id: query.selectedId ?? null, p_drafts: (query.drafts ?? []).map(draft => ({
-      id: draft.id, schedule: Number.isFinite(Date.parse(draft.schedule)) ? new Date(draft.schedule).toISOString() : null,
-      ...(typeof draft.actionId === 'string' ? { actionId: draft.actionId } : {})
+      id: draft.id, schedule: isoOrNull(draft.schedule),
+      ...(typeof draft.actionId === 'string' ? { actionId: draft.actionId } : {}),
+      // Mốc nháp cho cách sắp (V785): giờ lưu nháp cho Ngày tạo / Ngày cập nhật, tên cho Tên. DB cũ bỏ qua.
+      ...(isoOrNull(draft.updatedAt) ? { updatedAt: isoOrNull(draft.updatedAt) } : {}),
+      ...(typeof draft.name === 'string' && draft.name.trim() ? { name: draft.name.slice(0, 500) } : {})
     }))
   }).abortSignal(AbortSignal.timeout(60_000))
   if (error) throw new Error(`Không thể tải trang chiến dịch: ${error.message}`)
@@ -109,7 +116,10 @@ export async function getDesktopCampaignPage(query: DesktopCampaignPageQuery, re
     displaySettings: result.displaySettings,
     configVersion: result.configVersion, page: result.page, pageSize: 100, total: result.total, campaignTotal: result.campaignTotal, order: result.order, actionOptions: result.actionOptions, runningCampaigns: result.runningCampaigns, extraAccounts: result.extraAccounts,
     items: result.ids.flatMap(id => byId.has(id) ? [byId.get(id)!] : []),
-    selected: result.selectedId ? byId.get(result.selectedId) ?? null : null
+    selected: result.selectedId ? byId.get(result.selectedId) ?? null : null,
+    // DB đã có V785 mới trả hai trường này; thiếu thì app khoá ô Sắp xếp và ẩn "Hoạt động…" của tài khoản.
+    ...(isDesktopCampaignSort(result.sort) ? { sort: result.sort } : {}),
+    ...(Array.isArray(result.accountActivity) ? { accountActivity: result.accountActivity } : {})
   }
 }
 

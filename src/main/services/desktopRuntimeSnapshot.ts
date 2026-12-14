@@ -35,6 +35,13 @@ export interface DesktopSleepReleasePayload {
   awakeSeconds: number
 }
 
+/** Bot sự kiện TikTok (docs/TIKTOK_EVENT_BOT_TECH.md): có khoá là app đã có bot TikTok (Web dựa vào để báo "cần cập nhật app"). */
+export interface DesktopTiktokEventBotPayload {
+  state: 'stopped' | 'off' | 'idle' | 'running'
+  accounts: number[]
+  lastScanAt: string | null
+}
+
 /**
  * Bot sự kiện (docs/EVENT_BOT_TECH.md mục 8): trạng thái vòng gửi của bot trên máy này. Có khoá là app đã có bot (Web dựa vào để báo
  * "cần cập nhật app"). Đứng sau `accounts` để phần cũ của payload giữ nguyên từng byte; Web bỏ qua khoá lạ.
@@ -87,6 +94,8 @@ export interface DesktopRuntimeSnapshotPayload {
   }>
   /** Chỉ có khi app đã nối bot sự kiện (attachEventBot). */
   eventBot?: DesktopEventBotPayload
+  /** Chỉ có khi app đã nối bot sự kiện TikTok (attachTiktokEventBot); đứng sau `eventBot`. */
+  tiktokEventBot?: DesktopTiktokEventBotPayload
   /** Chỉ có khi trang Tin nhắn Facebook đã đếm được ít nhất một tài khoản trong phiên đăng nhập này. */
   facebookUnread?: DesktopFacebookUnreadEntry[]
 }
@@ -127,6 +136,7 @@ export class DesktopRuntimeSnapshot {
   private sleepHoldSource: (() => DesktopSleepHoldPayload | null) | null = null
   private sleepReleaseSource: (() => DesktopSleepReleasePayload | null) | null = null
   private eventBotSource: (() => DesktopEventBotPayload | null) | null = null
+  private tiktokEventBotSource: (() => DesktopTiktokEventBotPayload | null) | null = null
   private maintenanceWaitingSince: string | null = null
   private facebookUnread: DesktopFacebookUnreadEntry[] = []
   private lastState: DesktopSchedulerState | null = null
@@ -151,6 +161,11 @@ export class DesktopRuntimeSnapshot {
   /** Trạng thái bot sự kiện (EventBotRuntime.snapshot); lỗi thì bỏ khoá. */
   attachEventBot(source: () => DesktopEventBotPayload | null): void {
     this.eventBotSource = source
+  }
+
+  /** Trạng thái bot sự kiện TikTok (TiktokEventBotRuntime.snapshot); lỗi thì bỏ khoá. */
+  attachTiktokEventBot(source: () => DesktopTiktokEventBotPayload | null): void {
+    this.tiktokEventBotSource = source
   }
 
   /** Cổng bảo trì ngày mới đang chờ lượt chạy hôm trước settle. */
@@ -198,6 +213,8 @@ export class DesktopRuntimeSnapshot {
     try { sleepRelease = this.sleepReleaseSource?.() ?? null } catch { sleepRelease = null }
     let eventBot: DesktopEventBotPayload | null = null
     try { eventBot = this.eventBotSource?.() ?? null } catch { eventBot = null }
+    let tiktokEventBot: DesktopTiktokEventBotPayload | null = null
+    try { tiktokEventBot = this.tiktokEventBotSource?.() ?? null } catch { tiktokEventBot = null }
     const payload: DesktopRuntimeSnapshotPayload = {
       v: 1,
       scheduler: { state, since: this.lastStateSince || this.now().toISOString() },
@@ -215,7 +232,9 @@ export class DesktopRuntimeSnapshot {
         }
       }),
       ...(eventBot ? { eventBot: { state: eventBot.state, accounts: eventBot.accounts.slice(0, MAX_DESKTOP_RUNTIME_ACCOUNTS),
-        lastClaimAt: eventBot.lastClaimAt } } : {})
+        lastClaimAt: eventBot.lastClaimAt } } : {}),
+      ...(tiktokEventBot ? { tiktokEventBot: { state: tiktokEventBot.state,
+        accounts: tiktokEventBot.accounts.slice(0, MAX_DESKTOP_RUNTIME_ACCOUNTS), lastScanAt: tiktokEventBot.lastScanAt } } : {})
     }
     if (this.facebookUnread.length) {
       const withUnread = { ...payload, facebookUnread: this.facebookUnread.map(entry => ({ ...entry })) }

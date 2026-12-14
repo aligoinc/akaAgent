@@ -2,7 +2,7 @@ import FacebookRandomRunConfigModal from './FacebookRandomRunConfigModal'
 import WebEnrichmentModal from './WebEnrichmentModal'
 import { useWebEnrichmentState } from '../../hooks/useWebEnrichmentState'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { ExternalLink, FolderCog, Loader2, Play, Plus, ServerCog, X } from 'lucide-react'
+import { ExternalLink, FolderCog, Loader2, Play, Plus, Search, ServerCog, SlidersHorizontal, X } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useAuthStore } from '../../stores/authStore'
 import { AutoAccount, ZaloLoginQrEvent, EmailAccountConfig, type CampaignConfig } from '../../../../shared/types'
@@ -32,6 +32,13 @@ import { WEB_SCAN_SITES, type WebScanSite } from '../../../../shared/webScan'
 import { useZaloServerOperationState } from '../../hooks/useZaloServerOperationState'
 import type { ZaloServerOperationSnapshot } from '../../../../shared/zaloServerProtocol'
 import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
+import {
+  ACCOUNT_LIST_ACTIVITY_SORTS, ACCOUNT_LIST_LOGIN_FILTERS, ACCOUNT_LIST_PLATFORMS, ACCOUNT_LIST_RUN_FILTERS, ACCOUNT_LIST_SORTS,
+  ACCOUNT_LIST_TEXT, DEFAULT_ACCOUNT_LIST_FILTERS, DEFAULT_ACCOUNT_LIST_VIEW, accountListStorageKey, accountPlatformOf,
+  accountTimeLine, buildAccountListGroups, countActiveAccountFilters, effectiveAccountSort, matchesAccountLoginFilter,
+  matchesAccountRunFilter, parseAccountListView, serializeAccountListView,
+  type AccountListFilters, type AccountListView, type AccountLoginFilter, type AccountPlatformFilter, type AccountRunFilter, type AccountSortKey
+} from '../../../../shared/accountListView'
 
 interface AccountPanelProps {
   editAccountRequest?: { accountId: number; requestId: number } | null
@@ -43,7 +50,16 @@ interface AccountPanelProps {
 }
 
 type AccountVisualState = 'ready' | 'running' | 'blocked' | 'restricted' | 'disabled' | 'default'
-type AccountRunFilter = 'all' | 'ready' | 'running' | 'paused' | 'disabled'
+
+// Bộ lọc + cách sắp cột tài khoản lưu theo tổ chức / nhân viên trên máy này (phương án mục 2.4).
+const readAccountListView = (key: string | null): AccountListView => {
+  if (!key) return DEFAULT_ACCOUNT_LIST_VIEW
+  try { return parseAccountListView(window.localStorage.getItem(key)) } catch { return DEFAULT_ACCOUNT_LIST_VIEW }
+}
+const writeAccountListView = (key: string | null, view: AccountListView) => {
+  if (!key) return
+  try { window.localStorage.setItem(key, serializeAccountListView(view)) } catch { /* Không lưu được thì lần sau về mặc định. */ }
+}
 
 const getAccountVisualState = (account: AutoAccount): AccountVisualState => {
   if (account.status === 'đang chạy') return 'running'
@@ -242,8 +258,16 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   const [emailConfig, setEmailConfig] = useState<EmailAccountConfig>({ ...EMPTY_EMAIL_CONFIG })
   const [originalEmailConfig, setOriginalEmailConfig] = useState<EmailAccountConfig | null>(null)
   const [verifyingEmail, setVerifyingEmail] = useState(false)
-  const [loginStatusFilter, setLoginStatusFilter] = useState('all')
-  const [runStatusFilter, setRunStatusFilter] = useState<AccountRunFilter>('all')
+  const accountListKey = authUser ? accountListStorageKey(authUser.organizationId, authUser.staffId) : null
+  const [accountListView, setAccountListView] = useState<AccountListView>(() => readAccountListView(accountListKey))
+  const [accountListViewKey, setAccountListViewKey] = useState(accountListKey)
+  if (accountListViewKey !== accountListKey) {
+    setAccountListViewKey(accountListKey)
+    setAccountListView(readAccountListView(accountListKey))
+  }
+  const [accountSearch, setAccountSearch] = useState('')
+  const [accountFilterOpen, setAccountFilterOpen] = useState(false)
+  const accountFilterRef = useRef<HTMLDivElement | null>(null)
   const [webEnrichmentAccount, setWebEnrichmentAccount] = useState<AutoAccount | null>(null)
   const webEnrichmentIds = useWebEnrichmentState()
 
@@ -539,63 +563,83 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     .filter(Boolean).length
   const canChangeAccountType = !editingAccount || (editingZaloAccount && availableZaloTypeCount > 1)
 
-  const loginStatusOptions = useMemo(() => Array.from(new Set(
-    accounts
-      .filter(account => account.flatformType !== 'sms')
-      .map(account => account.loginStatus.trim())
-      .filter(Boolean)
-  )).sort((left, right) => left.localeCompare(right, 'vi')), [accounts])
+  const updateAccountListView = (next: AccountListView) => {
+    setAccountListView(next)
+    writeAccountListView(accountListKey, next)
+  }
+  const accountGroupIds = useMemo(() => new Set(accountGroups.map(group => group.id)), [accountGroups])
+  // Nhóm tài khoản đã xóa thì bỏ điều kiện nhóm.
+  const accountFilters = useMemo<AccountListFilters>(() => (
+    accountListView.filters.group !== 'all' && !accountGroupIds.has(accountListView.filters.group)
+      ? { ...accountListView.filters, group: 'all' }
+      : accountListView.filters
+  ), [accountListView.filters, accountGroupIds])
+  const setAccountFilter = (patch: Partial<AccountListFilters>) => {
+    updateAccountListView({ ...accountListView, filters: { ...accountFilters, ...patch } })
+  }
+  const clearAccountFilters = () => updateAccountListView({ ...accountListView, filters: DEFAULT_ACCOUNT_LIST_FILTERS })
+  // "Hoạt động gần nhất" = lần chạy chiến dịch gần nhất của tài khoản, đi kèm trang chiến dịch.
+  // Trang đã tải mà không có trường này là DB chưa có bản mới: ẩn hai lựa chọn "Hoạt động…".
+  const accountActivity = campaignPage?.accountActivity
+  const accountLastRunAt = useMemo(() => Array.isArray(accountActivity)
+    ? new Map(accountActivity.map(item => [item.accountId, item.lastRunAt]))
+    : null, [accountActivity])
+  const accountActivityUnsupported = campaignPage != null && !Array.isArray(accountActivity)
+  const accountSort = effectiveAccountSort(accountListView.sort, !accountActivityUnsupported)
+  const accountSortOptions = ACCOUNT_LIST_SORTS.filter(key => !accountActivityUnsupported || !ACCOUNT_LIST_ACTIVITY_SORTS.includes(key))
+  const browsingAccountIds = useMemo(() => new Set(accounts
+    .filter(account => account.isActive && account.status !== 'tạm dừng' && webEnrichmentIds.has(account.id))
+    .map(account => account.id)), [accounts, webEnrichmentIds])
 
-  const filteredAccounts = useMemo(() => accounts.filter(account => {
-    if (loginStatusFilter !== 'all') {
-      if (account.flatformType === 'sms' || account.loginStatus !== loginStatusFilter) return false
+  // Tài khoản xếp theo loại (Zalo mã QR / trình duyệt / server, Facebook, SMS, Email, Website theo trang, Website chung, TikTok),
+  // trong loại theo bậc trạng thái rồi mốc của cách sắp; tên nhóm là tên loại của form thêm tài khoản.
+  const accountTypeGroups = useMemo(() => buildAccountListGroups(accounts, { filters: accountFilters, sort: accountSort }, {
+    search: accountSearch,
+    lastRunAt: accountLastRunAt,
+    isRunning: accountId => browsingAccountIds.has(accountId)
+  }).map(group => {
+    const first = group.accounts[0]
+    const label = first.flatformType === 'web'
+      ? (first.webSite && isListingSite(first.webSite) ? LISTING_SITE_LABELS[first.webSite] : 'Website chung')
+      : getAccountPlatformLabel(first)
+    return { ...group, label }
+  }), [accounts, accountFilters, accountSort, accountSearch, accountLastRunAt, browsingAccountIds])
+  const shownAccountCount = accountTypeGroups.reduce((sum, group) => sum + group.accounts.length, 0)
+  const activeAccountFilterCount = countActiveAccountFilters(accountFilters)
+  // Số tài khoản của từng lựa chọn trong form lọc, để khách biết lọc ra gì trước khi chọn.
+  const accountFilterCounts = useMemo(() => {
+    const platform = new Map<string, number>()
+    const group = new Map<number, number>()
+    for (const account of accounts) {
+      const key = accountPlatformOf(account)
+      platform.set(key, (platform.get(key) || 0) + 1)
+      if (account.accountGroupId) group.set(account.accountGroupId, (group.get(account.accountGroupId) || 0) + 1)
     }
+    const login = new Map(ACCOUNT_LIST_LOGIN_FILTERS.map(key => [key, accounts.filter(account => matchesAccountLoginFilter(account, key)).length]))
+    const run = new Map(ACCOUNT_LIST_RUN_FILTERS.map(key => [key,
+      accounts.filter(account => matchesAccountRunFilter(account, key, browsingAccountIds.has(account.id))).length]))
+    return { platform, group, login, run }
+  }, [accounts, browsingAccountIds])
+  const accountPlatformOptions = ACCOUNT_LIST_PLATFORMS.filter(key => (accountFilterCounts.platform.get(key) || 0) > 0 || accountFilters.platform === key)
 
-    switch (runStatusFilter) {
-      case 'ready':
-        return !webEnrichmentIds.has(account.id) && getAccountVisualState(account) === 'ready'
-      case 'running':
-        return account.isActive && (account.status === 'đang chạy' || webEnrichmentIds.has(account.id))
-      case 'paused':
-        return account.isActive && account.status === 'tạm dừng'
-      case 'disabled':
-        return !account.isActive
-      default:
-        return true
+  useEffect(() => {
+    if (!accountFilterOpen) return
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!accountFilterRef.current?.contains(event.target as Node)) setAccountFilterOpen(false)
     }
-  }), [accounts, loginStatusFilter, runStatusFilter, webEnrichmentIds])
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setAccountFilterOpen(false) }
+    document.addEventListener('mousedown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountFilterOpen])
 
-  // Tài khoản xếp theo loại (Facebook, Zalo mã QR / trình duyệt / server, Email, SMS) rồi tới Website theo trang
-  // (Batdongsan, Nhà Tốt…, Website chung); tên nhóm là tên loại của form thêm tài khoản.
-  const accountTypeGroups = useMemo(() => {
-    const groups: Array<{ key: string; label: string; order: number; accounts: AutoAccount[] }> = []
-    for (const account of filteredAccounts) {
-      let key: string
-      let label: string
-      let order: number
-      if (account.flatformType === 'web') {
-        const site = account.webSite && isListingSite(account.webSite) ? account.webSite : null
-        key = site ? `web:${site}` : 'web:general'
-        label = site ? LISTING_SITE_LABELS[site] : 'Website chung'
-        order = 100 + (site ? LISTING_SITES_READY.indexOf(site) : 99)
-      } else {
-        key = account.flatformType === 'zalo'
-          ? (isZaloServerAccount(account) ? 'zalo_server' : isZaloWebAccount(account) ? 'zalo_web' : 'zalo_qr')
-          : account.flatformType
-        label = getAccountPlatformLabel(account)
-        const index = ACCOUNT_TYPE_GROUP_ORDER.indexOf(key)
-        order = index >= 0 ? index : ACCOUNT_TYPE_GROUP_ORDER.length
-      }
-      let group = groups.find(item => item.key === key)
-      if (!group) { group = { key, label, order, accounts: [] }; groups.push(group) }
-      group.accounts.push(account)
-    }
-    return groups.sort((left, right) => left.order - right.order)
-  }, [filteredAccounts])
-  // Trang đăng tin chưa có tài khoản nào: một dòng nhắc thêm (chỉ khi không lọc, không thì dễ hiểu nhầm là chưa có).
-  const emptyListingSites = useMemo(() => !canUseListingAccount || loginStatusFilter !== 'all' || runStatusFilter !== 'all' ? []
+  // Trang đăng tin chưa có tài khoản nào: một dòng nhắc thêm (chỉ khi không lọc, không tìm, không thì dễ hiểu nhầm là chưa có).
+  const emptyListingSites = useMemo(() => !canUseListingAccount || activeAccountFilterCount > 0 || accountSearch.trim() ? []
     : LISTING_SITES_READY.filter(site => !accounts.some(account => account.flatformType === 'web' && account.webSite === site)),
-  [accounts, canUseListingAccount, loginStatusFilter, runStatusFilter])
+  [accounts, canUseListingAccount, activeAccountFilterCount, accountSearch])
   // Việc tài khoản Website làm được: trang đăng tin thì Đăng tin, trang có quét data (Batdongsan, Nhà Tốt) hoặc Website chung thì Tìm data.
   const websiteCapabilityText = (account: AutoAccount) => {
     const site = account.webSite && isListingSite(account.webSite) ? account.webSite : null
@@ -1258,6 +1302,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     const runningCampaignLabel = runningCampaignNames.length > 1
       ? `${runningCampaignNames[0]} +${runningCampaignNames.length - 1}`
       : runningCampaignNames[0] || ''
+    const timeLine = accountTimeLine(account, accountSort, accountLastRunAt, Date.now())
 
     return (
       <div
@@ -1283,6 +1328,14 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
             <span className="account-tag" style={{ color: 'var(--accent-info)' }}>
               {isZaloServerAccount(account) ? 'Zalo (web)' : getAccountPlatformLabel(account)}
             </span>
+            {isSmsAccount && (
+              <span
+                className="account-card-login-status"
+                style={{ color: account.mobileDeviceId ? 'var(--accent-success)' : 'var(--accent-error)' }}
+              >
+                {account.mobileDeviceId ? ACCOUNT_LIST_TEXT.smsDevice : ACCOUNT_LIST_TEXT.smsNoDevice}
+              </span>
+            )}
             {!isSmsAccount && (
               <span
                 className="account-card-login-status"
@@ -1336,6 +1389,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
               <strong>{isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignLabel}</strong>
             </div>
           )}
+          {timeLine ? <div className="account-card-time">{timeLine}</div> : null}
         </div>
       </div>
     )
@@ -1578,37 +1632,122 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       )}
 
       {accounts.length > 0 && (
-        <div className="account-panel-filters" aria-label="Bộ lọc tài khoản">
-          <label>
-            <span>Đăng nhập</span>
-            <select value={loginStatusFilter} onChange={event => setLoginStatusFilter(event.target.value)}>
-              <option value="all">Tất cả</option>
-              {loginStatusOptions.map(status => (
-                <option key={status} value={status}>{status}</option>
-              ))}
-            </select>
+        <div className="account-list-toolbar" aria-label="Bộ lọc tài khoản">
+          <label className="account-list-search">
+            <Search size={13} aria-hidden="true" />
+            <input
+              type="search"
+              value={accountSearch}
+              placeholder={ACCOUNT_LIST_TEXT.search}
+              aria-label={ACCOUNT_LIST_TEXT.search}
+              onChange={event => setAccountSearch(event.target.value)}
+            />
           </label>
-          <label>
-            <span>Trạng thái chạy</span>
-            <select
-              value={runStatusFilter}
-              onChange={event => setRunStatusFilter(event.target.value as AccountRunFilter)}
-            >
-              <option value="all">Tất cả</option>
-              <option value="ready">Sẵn sàng chạy</option>
-              <option value="running">Đang chạy</option>
-              <option value="paused">Tạm dừng</option>
-              <option value="disabled">Vô hiệu hóa</option>
-            </select>
-          </label>
+          <div className="account-list-controls">
+            <div className="account-list-filter" ref={accountFilterRef}>
+              <button
+                type="button"
+                className={`account-list-filter-button${activeAccountFilterCount > 0 || accountFilterOpen ? ' is-active' : ''}`}
+                aria-expanded={accountFilterOpen}
+                aria-haspopup="dialog"
+                onClick={() => setAccountFilterOpen(open => !open)}
+              >
+                <SlidersHorizontal size={13} aria-hidden="true" />
+                {activeAccountFilterCount > 0 ? ACCOUNT_LIST_TEXT.filterWithCount(activeAccountFilterCount) : ACCOUNT_LIST_TEXT.filter}
+              </button>
+              {accountFilterOpen && (
+                <div className="account-list-filter-popover" role="dialog" aria-label={ACCOUNT_LIST_TEXT.filterTitle}>
+                  <div className="account-list-filter-title">{ACCOUNT_LIST_TEXT.filterTitle}</div>
+                  <label>
+                    <span>{ACCOUNT_LIST_TEXT.platform}</span>
+                    <select
+                      value={accountFilters.platform}
+                      onChange={event => setAccountFilter({ platform: event.target.value as AccountPlatformFilter })}
+                    >
+                      <option value="all">{ACCOUNT_LIST_TEXT.all} ({accounts.length})</option>
+                      {accountPlatformOptions.map(key => (
+                        <option key={key} value={key}>
+                          {ACCOUNT_LIST_TEXT.platforms[key]} ({accountFilterCounts.platform.get(key) || 0})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>{ACCOUNT_LIST_TEXT.login}</span>
+                    <select
+                      value={accountFilters.login}
+                      onChange={event => setAccountFilter({ login: event.target.value as AccountLoginFilter })}
+                    >
+                      <option value="all">{ACCOUNT_LIST_TEXT.all} ({accounts.length})</option>
+                      {(['logged', 'not_logged', 'checkpoint'] as const).map(key => (
+                        <option key={key} value={key}>{ACCOUNT_LIST_TEXT.logins[key]} ({accountFilterCounts.login.get(key) || 0})</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>{ACCOUNT_LIST_TEXT.run}</span>
+                    <select
+                      value={accountFilters.run}
+                      onChange={event => setAccountFilter({ run: event.target.value as AccountRunFilter })}
+                    >
+                      <option value="all">{ACCOUNT_LIST_TEXT.all} ({accounts.length})</option>
+                      {(['running', 'pending', 'paused', 'disabled', 'restricted'] as const).map(key => (
+                        <option key={key} value={key}>{ACCOUNT_LIST_TEXT.runs[key]} ({accountFilterCounts.run.get(key) || 0})</option>
+                      ))}
+                    </select>
+                  </label>
+                  {accountGroups.length > 0 && (
+                    <label>
+                      <span>{ACCOUNT_LIST_TEXT.group}</span>
+                      <select
+                        value={String(accountFilters.group)}
+                        onChange={event => setAccountFilter({ group: event.target.value === 'all' ? 'all' : Number(event.target.value) })}
+                      >
+                        <option value="all">{ACCOUNT_LIST_TEXT.all} ({accounts.length})</option>
+                        {accountGroups.map(group => (
+                          <option key={group.id} value={String(group.id)}>{group.name} ({accountFilterCounts.group.get(group.id) || 0})</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <div className="account-list-filter-actions">
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={clearAccountFilters} disabled={activeAccountFilterCount === 0}>
+                      {ACCOUNT_LIST_TEXT.clear}
+                    </button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setAccountFilterOpen(false)}>
+                      {ACCOUNT_LIST_TEXT.done}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <label className="account-list-sort">
+              <span>{ACCOUNT_LIST_TEXT.sort}</span>
+              <select
+                value={accountSort}
+                aria-label={ACCOUNT_LIST_TEXT.sort}
+                onChange={event => updateAccountListView({ ...accountListView, sort: event.target.value as AccountSortKey })}
+              >
+                {accountSortOptions.map(key => (
+                  <option key={key} value={key}>{ACCOUNT_LIST_TEXT.sorts[key]}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {activeAccountFilterCount > 0 && (
+            <div className="account-list-filtering">
+              <span>{ACCOUNT_LIST_TEXT.filtering(shownAccountCount, accounts.length)}</span>
+              <button type="button" onClick={clearAccountFilters}>{ACCOUNT_LIST_TEXT.clear}</button>
+            </div>
+          )}
         </div>
       )}
 
       <div className="campaign-panel-content">
         {accounts.length === 0 ? (
           <div className="empty-state"><div className="empty-state-text">Chưa có tài khoản</div></div>
-        ) : filteredAccounts.length === 0 ? (
-          <div className="empty-state"><div className="empty-state-text">Không có tài khoản phù hợp bộ lọc</div></div>
+        ) : shownAccountCount === 0 ? (
+          <div className="empty-state"><div className="empty-state-text">{ACCOUNT_LIST_TEXT.empty}</div></div>
         ) : (
           <>
             {accountTypeGroups.map(group => (
