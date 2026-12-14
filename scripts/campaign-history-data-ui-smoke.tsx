@@ -78,7 +78,7 @@ function mount(target: CampaignHistoryTarget, options: Options = {}) {
     // Trang 1: 3 dòng + con trỏ, trang 2: phần còn lại.
     return request.cursor
       ? { ok: true, data: { mode: 'page', rows: rows.slice(3), cursor: null, ...total } }
-      : { ok: true, data: { mode: 'page', rows: rows.slice(0, 3), cursor: 'c1', ...total } }
+      : { ok: true, data: { mode: 'page', rows: rows.slice(0, 3), cursor: customer ? '3' : '900:3', ...total } } // dạng con trỏ thật của V786
   }
   root.render(
     <CampaignHistoryDataModal

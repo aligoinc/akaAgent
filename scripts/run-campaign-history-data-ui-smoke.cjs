@@ -75,7 +75,7 @@ async function main() {
     assert.equal(await selected.innerText(), 'Đã chọn 2')
     await dialog.getByRole('button', { name: 'Tải thêm' }).click()
     await table.getByText('Khách 5', { exact: true }).waitFor()
-    assert.equal((await lastOf('page')).cursor, 'c1')
+    assert.equal((await lastOf('page')).cursor, '900:3')
     await dialog.getByRole('button', { name: 'Chọn cả 5 data theo bộ lọc' }).click()
     await page.waitForFunction(() => document.querySelector('[data-testid="chd-selected"]').textContent === 'Đã chọn 5')
     assert.ok(await lastOf('ids'))
