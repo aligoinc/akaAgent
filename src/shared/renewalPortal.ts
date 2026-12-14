@@ -1,5 +1,6 @@
 import { AUTH_FACEBOOK_CORE_PRODUCT_ID, AUTH_FACEBOOK_FANPAGE_PRODUCT_ID, AUTH_PRODUCT_IDS, getAuthProductById } from './authProductCatalog'
 import type { AuthRenewalKind, AuthRenewalProduct, AuthRenewalRequired } from './types'
+import { normalizePublicLinkUrl } from './appNotification'
 
 /**
  * Cổng gia hạn tự phục vụ của CRM (repo SqlServerDashboard, `shared/renewal-portal.ts`).
@@ -18,6 +19,50 @@ export const RENEWAL_PORTAL_PATHS = {
 /** Link công khai mặc định khi auto_system_settings chưa cấu hình key tương ứng. */
 export const DEFAULT_RECOVER_ACCOUNT_URL = `${RENEWAL_PORTAL_ORIGIN}${RENEWAL_PORTAL_PATHS.recover}`
 export const DEFAULT_TRIAL_SIGNUP_URL = `${RENEWAL_PORTAL_ORIGIN}${RENEWAL_PORTAL_PATHS.trialSignup}`
+
+/**
+ * Trang "Lấy lại tài khoản" của cổng CRM nhận bằng chứng máy ở PHẦN SAU DẤU # của link
+ * (`#may=desktop&h=<mã máy v3>,<v2>,<v1>`): tài khoản chưa có email được lấy lại trên đúng máy đã dùng.
+ * Phần sau dấu # không gửi lên máy chủ; trang đọc xong xoá khỏi thanh địa chỉ.
+ * Hợp đồng: SqlServerDashboard `shared/renewal-recover-device.ts`, `docs/lay-lai-tai-khoan-theo-may.md`.
+ */
+export const RECOVER_DEVICE_MAX_HASHES = 3
+const DEVICE_HASH = /^[a-f0-9]{64}$/
+
+/** Chỉ đúng trang Lấy lại tài khoản của cổng CRM mới được gắn mã máy (link do cấu hình ghi đè sang nơi khác thì không). */
+export function isRecoverAccountPortalUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return isRenewalPortalUrl(value) && url.pathname.replace(/\/+$/, '') === RENEWAL_PORTAL_PATHS.recover
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Link "Lấy lại tài khoản" tiến trình chính được mở: link http / https (kể cả link quản trị ghi đè qua
+ * `akabiz.links.recover_account` sang trang khác — như trước khi có mã máy), không kèm user:pass; khác → link mặc định.
+ */
+export function resolveRecoverAccountUrl(requested: unknown): string {
+  const normalized = normalizePublicLinkUrl(requested)
+  if (!normalized) return DEFAULT_RECOVER_ACCOUNT_URL
+  const url = new URL(normalized)
+  return url.username || url.password ? DEFAULT_RECOVER_ACCOUNT_URL : normalized
+}
+
+/**
+ * Gắn mã máy vào link Lấy lại tài khoản. Mã sai dạng bị bỏ, trùng bị gộp, tối đa 3 mã (mã đầu là mã hiện tại).
+ * Link không phải trang Lấy lại tài khoản của cổng CRM, hoặc không còn mã hợp lệ → trả nguyên link.
+ */
+export function recoverAccountUrlWithDevice(value: string, hashes: ReadonlyArray<string | null | undefined>): string {
+  if (!isRecoverAccountPortalUrl(value)) return value
+  const valid = Array.from(new Set(hashes.filter((hash): hash is string => typeof hash === 'string' && DEVICE_HASH.test(hash))))
+    .slice(0, RECOVER_DEVICE_MAX_HASHES)
+  if (valid.length === 0) return value
+  const url = new URL(value)
+  url.hash = new URLSearchParams({ may: 'desktop', h: valid.join(',') }).toString()
+  return url.toString()
+}
 
 /**
  * Tiêu đề trang Nâng cấp khi đơn đã kích hoạt xong. CRM giữ cùng hằng số

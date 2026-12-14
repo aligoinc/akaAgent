@@ -8,6 +8,27 @@ gia hạn đúng dòng `org_organization_product` khi nhận tiền; app tự đ
 Form đăng nhập có thêm link **Lấy lại tài khoản** (`/gia-han/lay-lai-tai-khoan`) và **Đăng ký dùng thử**
 (`/gia-han/dang-ky-dung-thu`), mở bằng trình duyệt ngoài.
 
+**Lấy lại tài khoản kèm mã máy (14/12/2026, nhánh `claude/laughing-hopper-rbjjt5`, chưa phát hành bộ cài).** Tài khoản
+chưa lưu email nào không dùng được form email + SĐT của trang; CRM cho lấy lại khi khách đang ở đúng máy ĐANG GẮN của
+tài khoản (`org_staff.device_fingerprint_hash` / `aka_agent_device_fingerprint_hash`; máy cũ đã đổi không tính — user
+chốt 14/12/2026 "máy theo nhân viên, lấy theo thông tin máy hiện tại"; CRM `docs/lay-lai-tai-khoan-theo-may.md`,
+`shared/renewal-recover-device.ts`). Desktop mở link `…/gia-han/lay-lai-tai-khoan#may=desktop&h=<mã v3>,<mã v2>,<mã v1>`
+(mã v2 / v1 để khớp máy được gắn bằng phiên bản định danh cũ, không phải để dò lịch sử):
+
+- Bấm link → IPC `auth:recover-account-open-external` (`authHandlers.ts`); tiến trình chính đọc mã máy v3
+  (`getCurrentDeviceIdentity`), v2 (`getV2DeviceIdentity`), v1 (`getLegacyDeviceIdentity`) — mã nào không đọc được
+  thì bỏ — ghép bằng `recoverAccountUrlWithDevice` (`src/shared/renewalPortal.ts`) rồi `shell.openExternal`.
+- Mã máy không đi qua renderer và nằm sau dấu `#` nên trình duyệt không gửi lên máy chủ; trang CRM đọc xong xoá
+  khỏi thanh địa chỉ rồi gửi trong body API khi khách bấm kiểm tra.
+- Chỉ gắn mã khi link đúng là trang Lấy lại tài khoản của cổng CRM (`isRecoverAccountPortalUrl`); link do
+  `akabiz.links.recover_account` ghi đè sang trang khác (http / https) thì mở đúng link đó, không gắn mã máy
+  (`resolveRecoverAccountUrl`; link không hợp lệ / có user:pass → link mặc định của cổng). Không đọc được mã nào → mở
+  link thường (trang hướng dẫn khách, form email + SĐT vẫn dùng được). Bản preload chưa có lệnh IPC → thẻ `<a>` tự mở
+  như trước.
+- Không đổi DB, RPC, quyền, connection. Nút **Lấy lại tên đăng nhập** (khoá khôi phục trên máy) giữ nguyên.
+- Kiểm: `CRM_REPO=<SqlServerDashboard> node scripts/renewal-portal/renewal-portal-contract-test.mjs` (có ca trang
+  CRM đọc lại đúng mã từ link Desktop). Chưa chạy trên bộ cài Windows / macOS thật.
+
 Không đổi: App Server, WebApp, câu báo của app cũ. App ≤ 9.2.0 chỉ hưởng thay đổi DB của link
 "Nâng cấp và thanh toán" (mục DB).
 
