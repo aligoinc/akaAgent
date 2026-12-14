@@ -1,6 +1,6 @@
 # Phương án: lấy lại data từ chiến dịch cũ để chạy lại
 
-Ngày 14/12/2026. **Chỉ có phương án, chưa code, chưa đổi DB.** Đã chốt đủ 7 câu cùng ngày (người dùng: "1. Đồng ý… 2. Đối với
+Ngày 14/12/2026. **Đã code ngày 15/12/2026 theo yêu cầu ("Làm xong hết đi"), chưa apply DB, chưa deploy / build; tình trạng ở [mục 10](#10-tình-trạng-code-15122026).** Đã chốt đủ 7 câu cùng ngày (người dùng: "1. Đồng ý… 2. Đối với
 cùng một tài khoản thì hãy sử dụng UID… 3. Đối với chiến dịch bạn bè chỉ nhắm vào chiến dịch cũ là bạn bè thôi. 4–7 theo phương
 án của bạn… Chưa code"); quyết định ở [mục 9](#9-quyết-định-đã-chốt-14122026). Sau khi xem bản thiết kế, người dùng đổi câu 1
 ("Tạo ra form mới đi. Form này chuyên chỉ lọc data cũ từ chiến dịch - chuyên biệt"): làm **form riêng**, không thêm nguồn vào
@@ -305,3 +305,28 @@ dịch trong 120 ngày.
 | 10 | Khách hàng cũ: cách xem mặc định | Theo khách (mỗi dòng một UID), có nút chuyển sang xem theo data. |
 | 11 | "Agent chọn khách hàng" trên Web | Giữ nguyên, không chuyển sang form mới. |
 | 12 | Nguồn "Load khách hàng cũ từng gửi tin" | Giữ nguyên trong Nhóm data và trang "Lấy danh bạ Zalo"; chỉ chiến dịch khách hàng cũ thôi dùng. |
+
+## 10. Tình trạng code (15/12/2026)
+
+Người dùng 15/12: "Làm xong hết đi". Nhánh `claude/sleepy-carson-14wsgo` ở akaAgent và akaAgentWebApp; chưa mở PR, chưa merge,
+chưa apply DB, chưa deploy API/Web, chưa build Desktop / App Server, iOS chưa làm (để sau như mục 8).
+
+| Phần | Ở đâu | Kiểm |
+| --- | --- | --- |
+| Đợt 0 + hàm đọc DB [V786](../migrations/migration_v786_campaign_history_data.sql) | [CAMPAIGN_HISTORY_DATA_V786.md](CAMPAIGN_HISTORY_DATA_V786.md): xếp kết quả theo lịch sử (ghi chú data hầu như không có mã); 200 chiến dịch / 13 nghìn data ~10 giây trên DB thật | `sh scripts/campaign-history-data/test.sh` (30 ca) |
+| Hợp đồng dùng chung | WebApp `packages/control-api/src/campaignHistoryData.ts` = akaAgent `src/shared/campaignHistoryData.ts` (cùng md5) | WebApp `campaignHistoryData.test.ts` |
+| Desktop | IPC `campaign-history:read`, `components/CampaignHistoryData/`, đường vào ở form tạo, form Agent, Thêm data (SĐT: "Nguồn khác ▾ → Từ chiến dịch cũ"; bạn bè: nút cạnh "Chọn bạn bè Zalo"; khách hàng cũ: nút "Chọn khách hàng cũ Zalo" mở form mới); Xuất Excel; nhãn "Đang là bạn bè" | `node scripts/run-campaign-history-data-ui-smoke.cjs` (10 nhóm), `CAMPAIGN_HISTORY_SMOKE=1 ELECTRON_DISABLE_SANDBOX=1 AKA_SMOKE_SKIP_SCREENSHOT=1 xvfb-run -a node scripts/run-campaign-data-validation-ui-smoke.cjs` (4 nhóm, form thật) |
+| Web / API | `POST /campaigns/history-data` (mọi loại tài khoản Zalo), `apps/web/src/features/campaignHistory/`, đường vào ở `CampaignFormPage` và `CampaignAddDataModal` | route 5 ca, modal 6 ca, form + Thêm data |
+| Engine dùng UID (mục 5.1) | `packages/campaign-engine/src/zalo/phoneReuseUid.ts`, bước `reuse_uid` trước Tìm SĐT, cổng Desktop `uidBelongsToAccount` / `phoneReuseUidEnabled`; công tắc `campaign.phone_reuse_uid` ([V787](../migrations/migration_v787_campaign_phone_reuse_uid_setting.sql), dữ liệu, đặt `off`) | `node scripts/campaign-engine-phone-reuse-uid-smoke.cjs` (8 nhóm) |
+
+Song song cùng ngày 14/12, Codex làm nút "Chọn khách hàng cũ" cho chiến dịch SĐT (V780, chỉ khách gửi thành công, chỉ lấy SĐT);
+hai nút cùng có, không thay nhau.
+
+Còn lại / giới hạn:
+
+- Thứ tự đưa lên: apply V786 (+ V787) ngoài giờ làm việc → deploy API/Web → build Desktop + App Server. Fly (ChatApi) chưa có hai
+  hàm cổng nên trên Fly chiến dịch SĐT vẫn tra số; muốn dùng UID trên Fly phải cài cổng ở ChatApi, chép lõi, deploy `worker`.
+- Chiến dịch SĐT nhiều tài khoản: tài khoản gốc của từng SĐT chỉ nhớ trong bộ nhớ form; mở lại bản nháp thì các dòng đó lưu
+  không UID (an toàn, chỉ tra số).
+- Lúc chạy bằng UID, lượt nhận data vẫn cần thao tác Tìm SĐT không bị khoá / còn lượt (claim không đổi), và không trừ lượt Tìm SĐT.
+- Chưa chạy với DB thật (hàm chưa apply) và chưa chạy trong app thật.
