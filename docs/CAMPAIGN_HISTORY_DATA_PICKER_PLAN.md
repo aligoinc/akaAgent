@@ -2,7 +2,12 @@
 
 Ngày 14/12/2026. **Chỉ có phương án, chưa code, chưa đổi DB.** Đã chốt đủ 7 câu cùng ngày (người dùng: "1. Đồng ý… 2. Đối với
 cùng một tài khoản thì hãy sử dụng UID… 3. Đối với chiến dịch bạn bè chỉ nhắm vào chiến dịch cũ là bạn bè thôi. 4–7 theo phương
-án của bạn… Chưa code"); quyết định ở [mục 8](#8-quyết-định-đã-chốt-14122026).
+án của bạn… Chưa code"); quyết định ở [mục 8](#8-quyết-định-đã-chốt-14122026). Sau khi xem bản thiết kế, người dùng đổi câu 1
+("Tạo ra form mới đi. Form này chuyên chỉ lọc data cũ từ chiến dịch - chuyên biệt"): làm **form riêng**, không thêm nguồn vào
+form "Quét data" / "Lấy danh bạ Zalo".
+
+Bản thiết kế màn hình (4 màn: chọn data cho chiến dịch SĐT, xác nhận trước khi thêm, đường vào, chiến dịch bạn bè):
+https://claude.ai/artifact/J2YbxM24hu9dK55N1fPra1 (chưa duyệt; dữ liệu trong bản vẽ là dữ liệu mẫu).
 
 Số đo lấy từ DB thật akachat (`cgjbsmqtfhqvttudyjzq`) ngày 14/12/2026 bằng truy vấn chỉ đọc, chỉ đếm, không đọc tên hay SĐT
 của khách. Code đối chiếu: akaAgent `dev_3` @ `871b666`, akaAgentWebApp `dev_1` @ `c5a21e2`.
@@ -67,11 +72,18 @@ Số đo cho thấy phần đang thiếu là phần lớn:
 - Chiến dịch nhập từ akaBiz có data "hoàn thành" mà không có dòng lịch sử nào trong akaAgent (ví dụ 4 chiến dịch nhập sáng 14/12,
   3.000 data): form không bao giờ thấy những data này.
 
-## 4. Đề xuất: nguồn mới "Data từ chiến dịch cũ"
+## 4. Đề xuất: form riêng "Lấy data từ chiến dịch cũ"
 
-Thêm một nguồn mới trong form "Lấy danh bạ Zalo", mỗi dòng là **một data của một chiến dịch** (`auto_campaign_input_data`), kèm
-kết quả chạy. Giữ nguyên nguồn "Load khách hàng cũ từng gửi tin" cho chiến dịch khách hàng cũ và "Agent chọn khách hàng" (đang
-dựa trên cách gom theo người); chỉ sửa nhãn cột "Trạng thái của người nhận…" thành "Đang là bạn bè".
+Một form (cửa sổ) riêng, chỉ để lấy lại data của chiến dịch cũ; mỗi dòng là **một data của một chiến dịch**
+(`auto_campaign_input_data`), kèm kết quả chạy. Không gắn vào form "Quét data" của Desktop (`DataScanModal.tsx`) hay "Lấy danh bạ
+Zalo" của Web (`DataPage.tsx`): hai form đó và mọi nguồn trong đó giữ nguyên, gồm "Load khách hàng cũ từng gửi tin" (chiến dịch
+khách hàng cũ) và "Agent chọn khách hàng" (đang dựa trên cách gom theo người); chỉ sửa nhãn cột "Trạng thái của người nhận…" thành
+"Đang là bạn bè". Form mới viết thành component riêng trên Desktop và Web, không dùng lại `DataScanModal` (bảng, phân trang, chọn,
+xuất Excel làm riêng theo bộ lọc của form này).
+
+Bố cục (theo bản thiết kế): đầu form ghi chiến dịch đang thêm vào; hàng bộ lọc chung (Tài khoản, Loại chiến dịch, Từ ngày, Đến ngày,
+Tìm kiếm); cột trái là Chiến dịch, Kết quả, Lý do, Tương tác; bên phải là bảng; chân form là số đã chọn, "Chọn cả N data theo bộ
+lọc", nút Tiếp tục sang bước xác nhận (4.4). Trên điện thoại cột trái xếp lên trên bảng.
 
 ### 4.1 Bộ lọc
 
@@ -134,16 +146,19 @@ lệch nhiều thì mới thêm cột kết quả có cấu trúc vào data (th�
 
 ### 4.4 Đưa data đã chọn vào chiến dịch
 
-Rút gọn trước khi thêm: bỏ dòng thiếu thông tin cần, gộp trùng, rồi báo "Bỏ M dòng không có SĐT, gộp K SĐT trùng".
+Bấm Tiếp tục thì sang bước xác nhận trong cùng form: số đã chọn, số dòng bỏ vì thiếu thông tin cần, số gộp trùng, số sẽ thêm; với
+chiến dịch SĐT tách thêm "Tên + SĐT + UID" (cùng tài khoản) và "Tên + SĐT" (tài khoản khác); có data "Không rõ kết quả" thì cảnh
+báo kèm nút bỏ các data đó. Bấm Thêm mới ghi vào chiến dịch.
 
 ## 5. Chiến dịch Nhắn tin theo SĐT
 
 Đường vào:
 
-- Desktop: thêm "Từ chiến dịch cũ" vào menu "Nguồn khác ▾" (`CampaignFormModal.tsx:17988`, hiện chỉ có "Từ những người inbox
-  fanpage") và vào "Thêm data" của chiến dịch đã tạo (`AddDataToCurrentCampaignModal.tsx`). Form Agent làm giống.
-- Web: thêm nút cạnh "Thêm người nhận" / "Thêm bằng nhóm" (`CampaignFormPage.tsx`, hiện loại này không có nút chọn data nào) và vào
-  `CampaignAddDataModal.tsx`.
+- Desktop: thêm mục "Từ chiến dịch cũ" vào menu "Nguồn khác ▾" (`CampaignFormModal.tsx:17988`, hiện chỉ có "Từ những người
+  inbox fanpage") và vào "Thêm data" của chiến dịch đã tạo (`AddDataToCurrentCampaignModal.tsx`); mục này mở form riêng ở mục 4.
+  Form Agent làm giống.
+- Web: thêm nút "Lấy từ chiến dịch cũ" cạnh "Thêm người nhận" / "Thêm bằng nhóm" (`CampaignFormPage.tsx`, hiện loại này không có
+  nút chọn data nào) và vào `CampaignAddDataModal.tsx`.
 
 Khi mở:
 
@@ -189,9 +204,9 @@ nguồn này, vì người dùng chủ động lấy lại.
 
 ## 6. Chiến dịch Nhắn tin bạn bè
 
-Đường vào: chỉ ở chế độ "Chọn bạn bè để gửi" (hai chế độ "Gửi cho tất cả bạn bè" và "theo tag" tự lấy danh sách lúc chạy). Trong
-cửa sổ "Chọn bạn bè Zalo" thêm nguồn thứ hai "Data từ chiến dịch cũ" (`allowedActions` thêm nguồn mới, ô chọn nguồn mở được vì có
-hai nguồn), và thêm vào "Thêm data".
+Đường vào: chỉ ở chế độ "Chọn bạn bè để gửi" (hai chế độ "Gửi cho tất cả bạn bè" và "theo tag" tự lấy danh sách lúc chạy). Thêm
+nút "Từ chiến dịch cũ" cạnh nút "Chọn bạn bè Zalo" (Desktop và Web) và vào "Thêm data"; nút mở cùng form riêng ở mục 4. Cửa sổ
+"Chọn bạn bè Zalo" giữ nguyên.
 
 Khi mở:
 
@@ -208,14 +223,14 @@ Khi mở:
 | Đợt | Việc | Ghi chú |
 | --- | --- | --- |
 | 0 | Kiểm luật xếp kết quả (4.3) trên DB thật: so cách theo ghi chú với cách theo lịch sử, cho engine v2, bộ chạy cũ, data nhập từ akaBiz; đo thời gian đọc trên nhân viên có nhiều chiến dịch nhất. | Chỉ đọc, không đổi gì. Quyết định cách lấy mã lỗi. |
-| 1 | Hàm DB đọc + danh mục; hợp đồng dùng chung; nguồn mới trên Desktop và Web; đường vào ở chiến dịch SĐT và bạn bè (tạo, Agent, Thêm data), quy tắc giữ UID khi cùng tài khoản (mục 5); sửa nhãn "Đang là bạn bè". | Thứ tự đưa lên: apply SQL ngoài giờ làm việc (tạo hàm làm PostgREST nạp lại schema) → deploy API/Web → build Desktop. iOS để sau. |
+| 1 | Hàm DB đọc + danh mục; hợp đồng dùng chung; form riêng "Lấy data từ chiến dịch cũ" trên Desktop và Web (component mới, có bước xác nhận); đường vào ở chiến dịch SĐT và bạn bè (tạo, Agent, Thêm data), quy tắc giữ UID khi cùng tài khoản (mục 5); sửa nhãn "Đang là bạn bè". | Thứ tự đưa lên: apply SQL ngoài giờ làm việc (tạo hàm làm PostgREST nạp lại schema) → deploy API/Web → build Desktop. iOS để sau. |
 | 2 | Engine chạy bằng UID khi cùng tài khoản (mục 5.1), sau công tắc `campaign.phone_reuse_uid`; thêm cột kết quả có cấu trúc nếu đợt 0 thấy ghi chú không tin được. | Bắt buộc để quyết định 2 có tác dụng; trước khi có đợt 2, UID được lưu nhưng engine vẫn tra số (không sai, chỉ chưa tiết kiệm). Đổi lõi engine: build Desktop, App Server, deploy `worker` Fly. |
 
 ## 8. Quyết định đã chốt (14/12/2026)
 
 | # | Câu hỏi | Chốt |
 | --- | --- | --- |
-| 1 | Nguồn mới hay sửa nguồn cũ | Thêm nguồn mới "Data từ chiến dịch cũ" (mỗi dòng một data); giữ nguồn "Load khách hàng cũ" (mỗi dòng một khách) cho chiến dịch khách hàng cũ và Agent chọn khách hàng. |
+| 1 | Nguồn mới hay sửa nguồn cũ | Form riêng "Lấy data từ chiến dịch cũ" (mỗi dòng một data), chuyên cho việc này; không thêm nguồn vào form "Quét data" / "Lấy danh bạ Zalo" (người dùng đổi sau khi xem bản thiết kế: "Tạo ra form mới đi. Form này chuyên chỉ lọc data cũ từ chiến dịch - chuyên biệt"). Form cũ và nguồn "Load khách hàng cũ" (mỗi dòng một khách) giữ nguyên cho chiến dịch khách hàng cũ và Agent chọn khách hàng. |
 | 2 | Chiến dịch SĐT: UID hay SĐT | Cùng tài khoản thì dùng UID, khác tài khoản thì dùng SĐT, vì UID của cùng một người khác nhau theo tài khoản gửi. Cách áp ở form: mục 5; cách chạy: mục 5.1 (đợt 2). |
 | 3 | Chiến dịch bạn bè lấy data từ đâu | Chỉ từ chiến dịch nhắn tin bạn bè cũ của cùng tài khoản. |
 | 4 | Phạm vi tài khoản | Chỉ tài khoản của chính nhân viên, như mọi nguồn khác. |
