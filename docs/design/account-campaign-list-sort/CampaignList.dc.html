@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Danh sách chiến dịch</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ct{border-collapse:separate;border-spacing:0;overflow:clip}
+.ct tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width: 100%; box-sizing: border-box; background: #f5f8fc; font-family: Inter, system-ui, sans-serif; color: #0f172a; font-size: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #c8d5e3; background: #e7eef7">
+<div style="position: relative">
+<button type="button" onClick="{{toggleSort}}" aria-expanded="{{sortOpen}}" disabled="{{sortDisabled}}" style="{{sortBtnStyle}}">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"></path></svg>
+<span style="color: #475569">Sắp xếp</span>
+<strong style="font-weight: 600">{{sortLabel}}</strong>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+</button>
+<sc-if value="{{sortOpen}}" hint-placeholder-val="{{ false }}">
+<div aria-label="Sắp xếp chiến dịch" style="position: absolute; top: 40px; left: 0; z-index: 5; width: 200px; display: flex; flex-direction: column; padding: 6px; border: 1px solid #c8d5e3; border-radius: 10px; background: #ffffff; box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16)">
+<sc-for list="{{sortOptions}}" as="o" hint-placeholder-count="6">
+<button type="button" onClick="{{o.pick}}" aria-pressed="{{o.selected}}" style="{{o.style}}">
+<span style="display: inline-flex; width: 16px; color: #4f46e5">
+<sc-if value="{{o.selected}}" hint-placeholder-val="{{ false }}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+</sc-if>
+</span>
+<span>{{o.label}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{showDir}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{flipDir}}" aria-label="Đổi chiều sắp xếp" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid #c8d5e3; border-radius: 6px; background: #ffffff; color: #0f172a; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">
+<sc-if value="{{dirDown}}" hint-placeholder-val="{{ true }}">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M6 14l6 6 6-6"></path></svg>
+</sc-if>
+<sc-if value="{{dirUp}}" hint-placeholder-val="{{ false }}">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M6 10l6-6 6 6"></path></svg>
+</sc-if>
+<span>{{dirLabel}}</span>
+</button>
+</sc-if>
+<label style="display: flex; align-items: center; gap: 6px; width: 200px; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid #c8d5e3; border-radius: 6px; background: #ffffff; color: #5b6b82">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap">Tìm chiến dịch</span>
+<input placeholder="Tìm chiến dịch" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 12px; color: #0f172a">
+</label>
+<div style="position: relative">
+<button type="button" onClick="{{toggleTime}}" aria-expanded="{{timeOpen}}" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid #6366f1; border-radius: 6px; background: #eef0fe; color: #0f172a; font: inherit; font-size: 12px; cursor: pointer">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#3730a3" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>
+<span style="color: #475569">Thời gian</span>
+<sc-if value="{{timeValue}}" hint-placeholder-val="{{ true }}">
+<strong style="color: #3730a3; font-weight: 600">{{timeValue}}</strong>
+</sc-if>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+</button>
+<sc-if value="{{timeOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; top: 40px; left: 0; z-index: 5; width: 200px; display: flex; flex-direction: column; padding: 6px; border: 1px solid #c8d5e3; border-radius: 10px; background: #ffffff; box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16)">
+<div style="padding: 6px 10px 4px; font-size: 11px; color: #5b6b82">Lọc theo <strong style="color: #0f172a">{{timeColumn}}</strong></div>
+<sc-for list="{{timeOptions}}" as="o" hint-placeholder-count="3">
+<button type="button" onClick="{{o.pick}}" aria-pressed="{{o.selected}}" style="{{o.style}}">{{o.label}}</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<sc-for list="{{staticFilters}}" as="f" hint-placeholder-count="4">
+<button type="button" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid #c8d5e3; border-radius: 6px; background: #ffffff; color: #334155; font: inherit; font-size: 12px; cursor: pointer">
+<span>{{f}}</span>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+</button>
+</sc-for>
+</div>
+<sc-if value="{{oldServer}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid #f5d38a; background: #fff8e6; color: #7c4a03; font-size: 12px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"></path><path d="M12 10v4.5M12 17.5v.01"></path></svg>
+<span>Cần cập nhật máy chủ để sắp xếp chiến dịch</span>
+</div>
+</sc-if>
+<table class="ct" style="width: 100%; font-size: 12px">
+<thead>
+<tr>
+<th scope="col" style="width: 38%; padding: 10px 14px; border-bottom: 1px solid #c8d5e3; background: #edf3fa; color: #475569; font-size: 11px; font-weight: 700; text-align: left">Chiến dịch</th>
+<th scope="col" style="width: 20%; padding: 10px 14px; border-bottom: 1px solid #c8d5e3; background: #edf3fa; color: #475569; font-size: 11px; font-weight: 700; text-align: left">Trạng thái</th>
+<th scope="col" style="width: 20%; padding: 10px 14px; border-bottom: 1px solid #c8d5e3; background: #edf3fa; color: #475569; font-size: 11px; font-weight: 700; text-align: left">Tài khoản</th>
+<th scope="col" style="width: 22%; padding: 10px 14px; border-bottom: 1px solid #c8d5e3; background: #edf3fa; color: #3730a3; font-size: 11px; font-weight: 700; text-align: left">{{dateHeader}}</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<tr>
+<td style="padding: 9px 14px; border-bottom: 1px solid #dbe4ef; vertical-align: top"><div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-size: 12px; font-weight: 600">{{r.name}}</strong><span style="font-size: 11px; color: #5b6b82">{{r.kind}}</span></div></td>
+<td style="padding: 9px 14px; border-bottom: 1px solid #dbe4ef; vertical-align: top"><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 3px"><span style="{{r.chipStyle}}">{{r.statusText}}</span><span style="font-size: 10px; color: #5b6b82">{{r.updatedText}}</span></div></td>
+<td style="padding: 9px 14px; border-bottom: 1px solid #dbe4ef; vertical-align: top"><div style="padding-top: 1px">{{r.account}}</div></td>
+<td title="{{r.scheduleTitle}}" style="padding: 9px 14px; border-bottom: 1px solid #dbe4ef; vertical-align: top"><div style="{{r.dateStyle}}">{{r.dateText}}</div></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 32px 14px; text-align: center; color: #5b6b82">Không có chiến dịch phù hợp bộ lọc</div>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid #c8d5e3; color: #475569">
+<span>Trang 1 · {{count}} chiến dịch</span>
+<div style="display: flex; gap: 6px">
+<button type="button" disabled style="height: 30px; padding: 0 10px; border: 1px solid #c8d5e3; border-radius: 6px; background: #ffffff; color: #64748b; font: inherit; font-size: 12px">Trang trước</button>
+<button type="button" disabled style="height: 30px; padding: 0 10px; border: 1px solid #c8d5e3; border-radius: 6px; background: #ffffff; color: #64748b; font: inherit; font-size: 12px">Trang sau</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"initialSort":{"editor":"enum","options":["default","created","last_run","updated","schedule","name"],"default":"default"},"initialDir":{"editor":"enum","options":["desc","asc"],"default":"desc"},"initialOpen":{"editor":"enum","options":["none","sort","time"],"default":"none"},"serverReady":{"editor":"boolean","default":true},"$preview":{"width":1080,"height":820}}'>
+const T = (s) => (s ? Date.parse(s + ':00+07:00') : null);
+const TODAY = Date.parse('2026-12-14T00:00:00+07:00');
+const DAY = 86400000;
+const C = [
+  { id: 5301, name: 'Chăm sóc khách cũ T12', kind: 'Zalo · Nhắn tin theo SĐT', account: 'Shop Hoa Mai', status: 'running', created: T('2026-12-01T09:10'), schedule: T('2026-12-14T08:00'), last_run: T('2026-12-14T10:25'), updated: T('2026-12-14T10:25') },
+  { id: 5342, name: 'Đăng nhóm BĐS Quận 7', kind: 'Facebook · Đăng bài vào nhóm', account: 'Nguyễn Minh Tuấn', status: 'running', created: T('2026-12-10T15:20'), schedule: T('2026-12-14T09:00'), last_run: T('2026-12-14T10:29'), updated: T('2026-12-14T10:29') },
+  { id: 5367, name: 'Mời khách hội thảo 20/12', kind: 'Zalo · Nhắn tin bạn bè', account: 'Linh Bán hàng', status: 'pending', created: T('2026-12-13T16:40'), schedule: T('2026-12-15T08:30'), last_run: null, updated: T('2026-12-13T16:45') },
+  { id: 5318, name: 'Báo giá cuối năm', kind: 'Email · Gửi email', account: 'sale@hoamai.vn', status: 'pending', created: T('2026-12-05T10:00'), schedule: T('2026-12-14T14:00'), last_run: T('2026-12-13T17:45'), updated: T('2026-12-13T17:45') },
+  { id: 5355, name: 'Nhắc lịch hẹn tuần 51', kind: 'SMS · Gửi SMS', account: 'SMS Linh', status: 'pending', created: T('2026-12-12T08:15'), schedule: T('2026-12-15T18:00'), last_run: null, updated: T('2026-12-12T08:20') },
+  { id: 5210, name: 'Kết bạn khách mới Q7', kind: 'Zalo · Kết bạn', account: 'Kho Quận 7', status: 'paused', created: T('2026-11-20T11:00'), schedule: T('2026-12-10T08:00'), last_run: T('2026-12-10T14:00'), updated: T('2026-12-12T09:30') },
+  { id: 5244, name: 'Comment dự án Sun Riverside', kind: 'Facebook · Comment seeding', account: 'Trần Thu Hà', status: 'paused', created: T('2026-11-28T10:30'), schedule: T('2026-12-11T08:00'), last_run: T('2026-12-11T09:12'), updated: T('2026-12-11T09:15') },
+  { id: 5102, name: 'Khuyến mãi Black Friday', kind: 'Zalo · Nhắn tin theo SĐT', account: 'Shop Hoa Mai', status: 'done', created: T('2026-11-15T09:00'), schedule: T('2026-11-28T08:00'), last_run: T('2026-11-29T20:10'), updated: T('2026-11-29T20:10') },
+  { id: 5329, name: 'Tin đăng nhà phố Quận 7', kind: 'BĐS · Đăng tin Batdongsan', account: 'BĐS Minh Tuấn', status: 'done', created: T('2026-12-08T14:00'), schedule: T('2026-12-13T09:00'), last_run: T('2026-12-13T09:00'), updated: T('2026-12-13T09:02') },
+  { id: 4870, name: 'Chúc mừng sinh nhật khách', kind: 'Zalo · Gửi lời chúc sinh nhật', account: 'Linh Bán hàng', status: 'done', created: T('2026-10-02T10:00'), schedule: T('2026-12-12T07:00'), last_run: T('2026-12-12T07:40'), updated: T('2026-12-12T07:40') },
+  { id: 0, name: 'Tri ân khách VIP', kind: 'Zalo · Nhắn tin bạn bè', account: 'Shop Hoa Mai', status: 'draft', created: T('2026-12-14T09:50'), schedule: T('2026-12-15T08:00'), last_run: null, updated: T('2026-12-14T09:50') }
+];
+const SORTS = [
+  { key: 'default', label: 'Mặc định', col: 'Lịch gửi', header: 'Ngày gửi' },
+  { key: 'created', label: 'Ngày tạo', col: 'Ngày tạo', header: 'Ngày tạo' },
+  { key: 'last_run', label: 'Ngày chạy', col: 'Ngày chạy', header: 'Chạy gần nhất' },
+  { key: 'updated', label: 'Ngày cập nhật', col: 'Ngày cập nhật', header: 'Cập nhật' },
+  { key: 'schedule', label: 'Lịch gửi', col: 'Lịch gửi', header: 'Ngày gửi' },
+  { key: 'name', label: 'Tên', col: 'Lịch gửi', header: 'Ngày gửi' }
+];
+const PRESETS = [{ key: '7', label: '7 ngày', days: 7 }, { key: '30', label: '30 ngày', days: 30 }, { key: 'all', label: 'Tất cả', days: 0 }];
+const DIR_LABELS = { schedule: ['Sớm nhất', 'Muộn nhất'], name: ['A → Z', 'Z → A'] };
+const STATUS = {
+  running: ['Đang chạy', 'rgba(251, 191, 36, 0.2)', '#92400e', 0],
+  pending: ['Chờ xử lý', 'rgba(59, 130, 246, 0.13)', '#1d4ed8', 1],
+  draft: ['Bản nháp', 'rgba(139, 92, 246, 0.13)', '#6d28d9', 1],
+  paused: ['Tạm dừng', 'rgba(100, 116, 139, 0.14)', '#475569', 2],
+  done: ['Hoàn thành', 'rgba(16, 185, 129, 0.15)', '#047857', 3]
+};
+const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const pad = (n) => String(n).padStart(2, '0');
+const fmt = (t, withYear) => { const d = new Date(t + 7 * 3600000); return pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1) + (withYear ? '/' + d.getUTCFullYear() : '') + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+const defaultDir = (k) => (k === 'schedule' || k === 'name' ? 'asc' : 'desc');
+const defTime = (c) => (c.status === 'paused' || c.status === 'done' ? (c.last_run ?? c.schedule) : c.schedule);
+
+class Component extends DCLogic {
+  view() {
+    const s = this.state || {};
+    const p = this.props;
+    const ready = p.serverReady ?? true;
+    const sort = ready ? (s.sort ?? p.initialSort ?? 'default') : 'default';
+    return {
+      ready,
+      sort,
+      dir: s.dir ?? p.initialDir ?? defaultDir(sort),
+      open: s.open ?? p.initialOpen ?? 'none',
+      preset: s.preset ?? '7'
+    };
+  }
+  renderVals() {
+    const v = this.view();
+    const set = (patch) => this.setState(patch);
+    const S = SORTS.find((x) => x.key === v.sort) || SORTS[0];
+    const field = ['created', 'last_run', 'updated'].includes(v.sort) ? v.sort : 'schedule';
+    const P = PRESETS.find((x) => x.key === v.preset) || PRESETS[0];
+    const from = TODAY - P.days * DAY;
+    const to = TODAY + 2 * DAY;
+    const inRange = (c) => {
+      if (P.key === 'all') return true;
+      const t = c[field];
+      return t != null && t >= from && t < to;
+    };
+    const asc = v.dir === 'asc';
+    const cmp = (a, b) => {
+      if (v.sort === 'default') return STATUS[a.status][3] - STATUS[b.status][3] || defTime(b) - defTime(a) || b.id - a.id;
+      if (v.sort === 'name') return (asc ? 1 : -1) * plain(a.name).localeCompare(plain(b.name)) || b.id - a.id;
+      const x = a[v.sort], y = b[v.sort];
+      if (x == null || y == null) return (x == null) - (y == null) || b.id - a.id;
+      return (asc ? x - y : y - x) || b.id - a.id;
+    };
+    const list = C.filter(inRange).sort(cmp);
+    const dateField = v.sort === 'created' || v.sort === 'last_run' || v.sort === 'updated' ? v.sort : 'schedule';
+    const rows = list.map((c) => {
+      const st = STATUS[c.status];
+      const t = c[dateField];
+      return {
+        name: c.name,
+        kind: c.kind,
+        account: c.account,
+        statusText: st[0],
+        chipStyle: 'padding: 2px 7px; border-radius: 8px; font-size: 10px; font-weight: 600; background: ' + st[1] + '; color: ' + st[2],
+        updatedText: 'Cập nhật ' + fmt(c.updated, false),
+        dateText: t == null ? 'Chưa chạy' : fmt(t, true),
+        dateStyle: t == null ? 'color: #5b6b82' : 'color: #0f172a; font-variant-numeric: tabular-nums',
+        scheduleTitle: 'Lịch gửi: ' + fmt(c.schedule, true)
+      };
+    });
+    const labels = DIR_LABELS[v.sort] || ['Cũ nhất', 'Gần nhất'];
+    const dirLabel = v.sort in DIR_LABELS ? (asc ? labels[0] : labels[1]) : (asc ? 'Cũ nhất' : 'Gần nhất');
+    const menuItem = (selected) => 'display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; color: #0f172a; ' + (selected ? 'background: #eef0fe; font-weight: 600' : 'background: transparent; font-weight: 500');
+    return {
+      timeOpen: v.open === 'time',
+      sortOpen: v.open === 'sort',
+      toggleTime: () => set({ open: v.open === 'time' ? 'none' : 'time' }),
+      toggleSort: () => set({ open: v.open === 'sort' ? 'none' : 'sort' }),
+      timeValue: P.key === 'all' ? '' : S.col + ' · ' + P.label,
+      timeColumn: S.col,
+      timeOptions: PRESETS.map((o) => ({ label: o.label, selected: o.key === v.preset, style: menuItem(o.key === v.preset), pick: () => set({ preset: o.key, open: 'none' }) })),
+      sortDisabled: !v.ready,
+      sortBtnStyle: 'display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; ' + (!v.ready ? 'border: 1px solid #c8d5e3; background: #eef2f7; color: #64748b; cursor: not-allowed' : v.sort !== 'default' || v.open === 'sort' ? 'border: 1px solid #6366f1; background: #eef0fe; color: #3730a3; cursor: pointer' : 'border: 1px solid #c8d5e3; background: #ffffff; color: #0f172a; cursor: pointer'),
+      sortLabel: S.label,
+      sortOptions: SORTS.map((o) => ({ label: o.label, selected: o.key === v.sort, style: menuItem(o.key === v.sort), pick: () => set({ sort: o.key, dir: defaultDir(o.key), open: 'none' }) })),
+      showDir: v.ready && v.sort !== 'default',
+      dirDown: !asc,
+      dirUp: asc,
+      dirLabel,
+      flipDir: () => set({ dir: asc ? 'desc' : 'asc' }),
+      staticFilters: ['Trạng thái', 'Tài khoản', 'Nền tảng', 'Loại'],
+      oldServer: !v.ready,
+      dateHeader: S.header,
+      rows,
+      count: rows.length,
+      empty: rows.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>
