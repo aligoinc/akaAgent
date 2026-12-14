@@ -1,7 +1,7 @@
 # Bot từ khoá cho tin nhắn TikTok
 
 > **Trạng thái:** phương án bản 2 (14/12/2026). Anh đã chốt 4 câu (mục 9); đợt 0 thử thật đạt (mục 1.5). **Anh bảo "Code đi" 14/12: đã code ở nhánh
-> `claude/tiktok-keyword-bot-42a67e` (commit `24c68cca` đã đẩy GitHub 14/12 theo yêu cầu "Commit và đẩy", chưa PR), migration V782 chưa apply; tình trạng ở mục 10.**
+> `claude/tiktok-keyword-bot-42a67e` (commit `24c68cca` đã đẩy GitHub 14/12 theo yêu cầu "Commit và đẩy"; [PR #1008](https://github.com/aligoinc/akaAgent/pull/1008) vào `dev_3` mở 14/12 theo yêu cầu "Mở PR", chưa merge), migration V782 chưa apply; tình trạng ở mục 10.**
 > Anh yêu cầu 14/12/2026: "Chatbot từ khóa: Tin nhắn tiktok. Tương tự như tin nhắn fb".
 > Đọc code `dev_3` `cd3d9b96`; DB `akachat` chỉ đọc. Bot Facebook đang chạy: [KEYWORD_BOT_FACEBOOK_PLAN.md](KEYWORD_BOT_FACEBOOK_PLAN.md),
 > [KEYWORD_BOT_DB_V692.md](KEYWORD_BOT_DB_V692.md).
@@ -211,7 +211,7 @@ Tin chờ của người lạ: anh chốt **thử sau, khi code xong** (đợt 2
 
 ## 10. Tình trạng code (14/12/2026, anh: "Code đi")
 
-Nhánh `claude/tiktok-keyword-bot-42a67e` (worktree `.claude/worktrees/tiktok-keyword-bot-42a67e`, dựng trên `dev_3` `cd3d9b96`), commit `24c68cca` đã đẩy GitHub 14/12 theo yêu cầu ("Commit và đẩy"), chưa PR. Số V782 kiểm lại 14/12 16:2x VN: sổ akachat có V780 / V781 / V783 / V784, phiên tiktok-event-bot giữ V786 / V787 ⇒ V782 còn trống; vẫn kiểm lại ngay trước khi apply.
+Nhánh `claude/tiktok-keyword-bot-42a67e` (worktree `.claude/worktrees/tiktok-keyword-bot-42a67e`, dựng trên `dev_3` `cd3d9b96`), commit `24c68cca` đã đẩy GitHub 14/12 theo yêu cầu ("Commit và đẩy"), [PR #1008](https://github.com/aligoinc/akaAgent/pull/1008) mở 14/12 (đã trộn `dev_3` mới, chạy lại bài kiểm), chưa merge. Số V782 kiểm lại 14/12 16:2x VN: sổ akachat có V780 / V781 / V783 / V784, phiên tiktok-event-bot giữ V786 / V787 ⇒ V782 còn trống; vẫn kiểm lại ngay trước khi apply.
 
 | Phần | File | Kiểm |
 |---|---|---|
