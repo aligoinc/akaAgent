@@ -1,4 +1,7 @@
 import { OldPhoneButton } from './OldPhoneButton'
+import { History as HistoryIcon } from 'lucide-react'
+import CampaignHistoryDataModal, { type CampaignHistoryPickedRow } from '../CampaignHistoryData/CampaignHistoryDataModal'
+import { campaignHistoryText, type CampaignHistoryTarget } from '../../../../shared/campaignHistoryData'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, Info, ListChecks, Plus, RefreshCw, Trash2, Upload, Users, X } from 'lucide-react'
 import { writeFile } from 'xlsx'
@@ -164,6 +167,12 @@ const canImportDataForCampaign = (campaign: CampaignConfig, action?: CampaignAct
   return action?.flatformType !== 'zalo' || campaign.actionId === ZALO_MESSAGE_PHONE_ACTION_ID
 }
 
+const getCampaignHistoryTarget = (actionId: string): CampaignHistoryTarget | null => (
+  actionId === ZALO_MESSAGE_PHONE_ACTION_ID || actionId === ZALO_MESSAGE_FRIEND_ACTION_ID || actionId === ZALO_MESSAGE_REMARKETING_CUSTOMER_ACTION_ID
+    ? actionId
+    : null
+)
+
 const getAddDataScanSources = (campaign: CampaignConfig): AddCampaignDataScanSource[] => {
   switch (campaign.actionId) {
     case FACEBOOK_GROUP_INVITE_ACTION_ID:
@@ -245,15 +254,8 @@ const getAddDataScanSources = (campaign: CampaignConfig): AddCampaignDataScanSou
         lockAccount: true
       }]
     case ZALO_MESSAGE_REMARKETING_CUSTOMER_ACTION_ID:
-      return [{
-        key: 'zalo_remarketing_customers',
-        label: 'Chọn khách hàng cũ Zalo',
-        action: 'zalo_remarketing_customers',
-        mode: 'zaloRemarketingCustomers',
-        initialStatusFilter: 'all',
-        allowedActions: ['zalo_remarketing_customers'],
-        lockAccount: true
-      }]
+      // Mở form "Lấy data từ chiến dịch cũ" (getCampaignHistoryTarget), không còn qua cửa sổ Quét data.
+      return []
     case ZALO_MESSAGE_GROUP_ACTION_ID:
       return [{
         key: 'zalo_groups',
@@ -336,6 +338,7 @@ export default function AddDataToCurrentCampaignModal({
   const [rows, setRows] = useState<Partial<CampaignInputData>[]>(initialRows ?? [])
   const [showDataUploadModal, setShowDataUploadModal] = useState(false)
   const [dataScanPicker, setDataScanPicker] = useState<AddCampaignDataScanSource | null>(null)
+  const [campaignHistoryOpen, setCampaignHistoryOpen] = useState(false)
   const [showDataGroupPicker, setShowDataGroupPicker] = useState(false)
   const [selectedDataGroup, setSelectedDataGroup] = useState<DataGroup | null>(null)
   const [campaignSchedule, setCampaignSchedule] = useState(() => {
@@ -352,6 +355,7 @@ export default function AddDataToCurrentCampaignModal({
   const importPlatform = useMemo(() => getAddDataImportPlatform(campaign, campaignAction), [campaign, campaignAction])
   const canImportData = useMemo(() => canImportDataForCampaign(campaign, campaignAction), [campaign, campaignAction])
   const scanSources = useMemo(() => getAddDataScanSources(campaign), [campaign])
+  const campaignHistoryTarget = getCampaignHistoryTarget(campaign.actionId)
   const canSnapshotDataGroup = campaign.dataTargetSourceMode !== 'data_group'
     && actionSupportsDataGroup(campaign.actionId)
     // TikTok: DB chưa có V778 thì chưa thêm bằng nhóm được.
@@ -504,6 +508,20 @@ export default function AddDataToCurrentCampaignModal({
     const repeatedNote = repeated ? ` Bỏ ${count(repeated)} data đã có trong danh sách.` : ''
     const skipped = duplicates?.skipped ? ` Bỏ qua ${count(duplicates.skipped)} số đã có ở chiến dịch khác.` : ''
     showAlert(`Đã thêm ${count(unique.length)} data vào danh sách chờ thêm.${repeatedNote}${skipped}${extraNote}`, 'success')
+  }
+
+  // Chiến dịch đã lưu có đúng một tài khoản: bước xác nhận đã áp quy tắc UID cùng tài khoản.
+  const onCampaignHistoryConfirm = (picked: CampaignHistoryPickedRow[]) => {
+    setCampaignHistoryOpen(false)
+    if (picked.length === 0) return
+    appendRows(picked.map(row => ({
+      name: row.name,
+      phone: row.phone,
+      uid: row.uid,
+      email: '',
+      note: '',
+      status: 'chờ xử lý' as CampaignInputStatus
+    })))
   }
 
   const selectDataGroup = (group: DataGroup) => {
@@ -837,6 +855,24 @@ export default function AddDataToCurrentCampaignModal({
             {campaign.actionId === ZALO_MESSAGE_PHONE_ACTION_ID && <OldPhoneButton disabled={submitting || !!selectedDataGroup} existing={rows} savedId={campaign.id}
               cooldown={campaign.extraSettings?.recentDeliveryCooldownEnabled ? Number(campaign.extraSettings.recentDeliveryCooldownDays) : 0}
               onAdd={items => appendRows(items)} />}
+            {campaignHistoryTarget && (
+              <button
+                className="btn btn-secondary"
+                type="button"
+                disabled={submitting || !!selectedDataGroup}
+                onClick={() => {
+                  if (!account?.id) {
+                    showAlert(campaignHistoryText.needAccount, 'error')
+                    return
+                  }
+                  setCampaignHistoryOpen(true)
+                }}
+              >
+                {campaignHistoryTarget === ZALO_MESSAGE_REMARKETING_CUSTOMER_ACTION_ID
+                  ? <><Users size={14} /> {campaignHistoryText.remarketingOpen}</>
+                  : <><HistoryIcon size={14} /> {campaignHistoryText.open}</>}
+              </button>
+            )}
             {canImportData && !tiktokSource && (
               <button
                 className="btn btn-secondary"
@@ -1054,6 +1090,19 @@ export default function AddDataToCurrentCampaignModal({
             onDone={finishDuplicateCheck}
           />
         </div>
+      )}
+      {campaignHistoryOpen && campaignHistoryTarget && account?.id && (
+        <CampaignHistoryDataModal
+          open
+          target={campaignHistoryTarget}
+          campaignName={campaign.name}
+          campaignAccountIds={[account.id]}
+          existingPhones={rows.map(row => String(row.phone || ''))}
+          existingUids={rows.map(row => String(row.uid || ''))}
+          zIndex={2300}
+          onClose={() => setCampaignHistoryOpen(false)}
+          onConfirm={onCampaignHistoryConfirm}
+        />
       )}
       {dataScanPicker && (account?.id || dataScanPicker.mode === 'pageInboxPhones') && (
         <div onMouseDown={event => event.stopPropagation()}>

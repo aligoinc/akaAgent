@@ -1,0 +1,17 @@
+{
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "appliedBy": "Claude (MCP apply_migration) theo yêu cầu \"Có áp đi\" lúc 22:46 VN 14/12/2026, ngoài giờ làm việc",
+  "migrations": [
+    { "name": "migration_v786_campaign_history_data", "ledgerVersion": "20261214154637", "fileMd5": "398f82c6b11c526938d133a5d0f3e84a", "ledgerMd5": "398f82c6b11c526938d133a5d0f3e84a" },
+    { "name": "migration_v787_campaign_phone_reuse_uid_setting", "ledgerVersion": "20261214154658", "fileMd5": "b6b92ceabbdf90c2b9f8da766e87e669", "ledgerMd5": "b6b92ceabbdf90c2b9f8da766e87e669" }
+  ],
+  "postCheck": {
+    "functions": ["public.aka_agent_campaign_history_v1", "private.campaign_history_read_v1", "private.campaign_history_rows_v1", "private.campaign_history_text_v1"],
+    "anonExecute": false,
+    "desktopExecute": true,
+    "setting": { "key": "campaign.phone_reuse_uid", "value": {"mode": "off", "organizationIds": []}, "is_active": true },
+    "liveCallReadOnlyRollback": "service_role, một nhân viên có chiến dịch khách hàng cũ 30 ngày: catalog 2 chiến dịch, summary 198 data, page theo khách friend=yes trả isFriend=true (is_fr integer đúng)",
+    "edgeLogs_15_44_to_15_47_UTC": { "5xx": 0, "503": 0, "slowOver1s": 6 }
+  },
+  "doNotReapply": true
+}

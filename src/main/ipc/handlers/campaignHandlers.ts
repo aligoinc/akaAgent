@@ -4,6 +4,7 @@ import { assertZaloMediaOnCreate, assertZaloMediaOnUpdate } from '../../services
 import { applyBlockedAfterUpdate, removeBlockedOnAppend } from '../../services/campaignBlockedTargetsService'
 import { uidAccountGuardApplies } from '../../../shared/campaignUidAccountGuard'
 import { readOldPhoneCustomers } from '../../data/filters/oldPhoneCustomers'
+import { readCampaignHistory } from '../../data/filters/campaignHistoryData'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { CampaignConfigSaveError } from '../../../shared/campaignConfigSave'
 import { CAMPAIGN_DRAFT_IPC, type SaveCampaignDraftRequest, type CompleteCampaignDraftRequest } from '../../../shared/campaignDrafts'
@@ -290,6 +291,7 @@ export function registerCampaignHandlers(
   })
 
   ipcMain.handle(IPC_EVENTS.OLD_PHONE_CUSTOMERS, (event, request) => readOldPhoneCustomers(event.sender.id, request))
+  ipcMain.handle(IPC_EVENTS.CAMPAIGN_HISTORY_READ, (event, request) => readCampaignHistory(event.sender.id, request))
   ipcMain.handle(IPC_EVENTS.DB_LIST_CAMPAIGN_INPUT_DATA_PAGE, async (_, query: CampaignInputDataPageQuery) => {
     return supabase.listCampaignInputDataPage(query)
   })

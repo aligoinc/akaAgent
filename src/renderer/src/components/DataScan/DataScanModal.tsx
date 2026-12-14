@@ -3807,7 +3807,7 @@ export default function DataScanModal({
             'Ngày gửi gần nhất cách hôm nay số ngày',
             'Trạng thái gửi tin gần nhất',
             'Ghi chú gửi tin gần nhất',
-            'Trạng thái của người nhận trong tin nhắn gần nhất'
+            'Đang là bạn bè'
           ]
           : [
             ...(actionDef.platform === 'zalo' ? ['Tên', ...(showZaloOriginalNameColumn ? ['Tên gốc Zalo'] : []), ...(showZaloGenderColumn ? ['Giới tính'] : []), 'Số điện thoại', 'UID'] : EXPORT_HEADERS),
@@ -4943,7 +4943,7 @@ export default function DataScanModal({
                       <ColumnFilterHeader controller={columnFilters} field="daysSinceLatest">Ngày gửi gần nhất cách hôm nay số ngày</ColumnFilterHeader>
                       <ColumnFilterHeader controller={columnFilters} field="latestStatus">Trạng thái gửi tin gần nhất</ColumnFilterHeader>
                       <ColumnFilterHeader controller={columnFilters} field="latestLog">Ghi chú gửi tin gần nhất</ColumnFilterHeader>
-                      <ColumnFilterHeader controller={columnFilters} field="recipientStatus">Trạng thái của người nhận trong tin nhắn gần nhất</ColumnFilterHeader>
+                      <ColumnFilterHeader controller={columnFilters} field="recipientStatus">Đang là bạn bè</ColumnFilterHeader>
                     </>
                   ) : (
                     <>

@@ -33,6 +33,7 @@ const steps = [
   ['Smoke V601 (ghi chú khi cả lô gửi dạng chia sẻ không ai nhận được: kèm lý do, câu anh duyệt 20/11)', ['scripts/campaign-outcome-engine-v601-smoke.cjs']],
   ['Smoke V581 (tách Z114: tag đầy TAG01, SĐT ở cột UID DAT02, gửi cho chính mình DAT03, UID của tài khoản khác DAT04)', ['scripts/campaign-outcome-engine-v581-smoke.cjs']],
   ['Smoke lõi: Fly ra cùng kết quả với Desktop (đọc hồ sơ treo, câu lỗi rỗng)', ['scripts/campaign-engine-fly-parity-smoke.cjs']],
+  ['Smoke lõi: Nhắn tin theo SĐT dùng UID có sẵn của cùng tài khoản (campaign.phone_reuse_uid)', ['scripts/campaign-engine-phone-reuse-uid-smoke.cjs']],
   ['Smoke theo dõi tương tác (nguồn, cờ chờ đăng ký, đăng ký đúng dòng, kết bạn, group không theo dõi)', ['scripts/campaign-outcome-engine-engagement-smoke.cjs']],
   ['Smoke lõi + tích hợp', ['scripts/campaign-outcome-engine-core-smoke.cjs']],
   ['Smoke gửi tệp, nội dung định dạng / nâng cao, AI', ['scripts/campaign-outcome-engine-media-smoke.cjs']],

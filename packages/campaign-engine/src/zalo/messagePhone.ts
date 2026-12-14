@@ -43,6 +43,9 @@ import {
 import { blockedPhoneActive, checkBlockedPerson, type ZaloBlockedPeoplePort } from './blockedPeople.js'
 import { checkZaloFriendBlocklist, friendBlocklistActive, validateFriendBlocklistConfig, type ZaloFriendBlocklistPort } from './friendBlocklist.js'
 import { ZALO_MESSAGE_BIRTHDAY, ZALO_MESSAGE_FRIEND_RECOMMENDATION } from './materialize.js'
+import {
+  PHONE_REUSE_UID_CHECK_TIMEOUT_MS, PHONE_REUSE_UID_MARGIN_MS, PHONE_REUSE_UID_PROFILE_TIMEOUT_MS, phoneReuseUidCandidate
+} from './phoneReuseUid.js'
 
 export const ZALO_MESSAGE_PHONE = 'zalo_message_phone'
 export const ZALO_MESSAGE_GROUP_MEMBER = 'zalo_message_group_member'
@@ -190,6 +193,16 @@ export interface ZaloMessagePhonePort extends ZaloAuxiliaryPort, ZaloSendExclusi
    * Không tra được thì ném lỗi hoặc trả false: kết quả giữ nguyên 114.
    */
   uidBelongsToOtherAccount?(ctx: StepContext, uid: string): Promise<boolean>
+  /**
+   * "Nhắn tin theo SĐT" chạy bằng UID có sẵn trong data (phoneReuseUid.ts): công tắc `campaign.phone_reuse_uid` có bật cho tổ chức của
+   * tài khoản đang gửi không (nơi chạy tự đọc và giữ bản đã đọc). Không có hàm này, ném lỗi hay quá hạn thì như tắt: tra số như cũ.
+   */
+  phoneReuseUidEnabled?(ctx: StepContext): Promise<boolean>
+  /**
+   * UID này có trong danh bạ (zalo_users) của chính tài khoản đang gửi không (UID Zalo gắn theo tài khoản đã quét ra nó). Chỉ gọi khi
+   * công tắc bật và UID đủ dạng. Không có hàm này, ném lỗi hay quá hạn thì tra số như cũ.
+   */
+  uidBelongsToAccount?(ctx: StepContext, uid: string): Promise<boolean>
   /** Kiểm danh sách từ chối nhận tin; ném lỗi khi không kiểm được. */
   isOptedOut(ctx: StepContext, identity: { phone?: string; globalId?: string }): Promise<boolean>
   /**
@@ -435,6 +448,93 @@ export function buildZaloPhoneLookupStep(port: ZaloMessagePhonePort, overrides: 
         customerLog: `Đã tìm thấy SĐT ${phone}: ${zaloTargetLabel(target)}`,
         data: { phone, target, ...attemptData },
         state: { zaloTarget: target }
+      }
+    }
+  }
+}
+
+/** Khoá trạng thái của data: người nhận đã xác định bằng UID có sẵn (bỏ bước Tìm SĐT). */
+export const PHONE_REUSE_UID_STATE = 'phoneResolvedByUid'
+
+/**
+ * "Nhắn tin theo SĐT" chạy bằng UID có sẵn trong data (phoneReuseUid.ts, kế hoạch mục 5.1). Cổng kiểm đứng trước bước Tìm SĐT, không
+ * tạo kết quả, không ghi lịch sử: đủ điều kiện (UID đủ dạng, không phải dạng SĐT, công tắc bật, UID có trong danh bạ của chính tài
+ * khoản gửi, không phải chính tài khoản, đọc được hồ sơ theo UID) thì đặt người nhận theo UID và bước Tìm SĐT bị bỏ qua; thiếu một điều
+ * kiện, lỗi hay quá hạn ở bất kỳ đâu thì không đặt gì, bước Tìm SĐT chạy như cũ (không bao giờ chặn data).
+ */
+export function buildZaloPhoneReuseUidStep(port: ZaloMessagePhonePort): EngineStep {
+  // Mọi lần hỏi có hạn riêng và không bao giờ vượt phần còn lại của hạn bước (trừ một khoảng chừa): cổng không được chạm hạn bước.
+  // Lỗi / quá hạn / hết thời gian = nghi ngờ (DOUBT): tra số như cũ. Huỷ lượt thì ném tiếp như huỷ lúc tra số.
+  const DOUBT = Symbol('phone_reuse_uid_doubt')
+  const ask = async <T>(ctx: StepContext, label: string, ms: number,
+    call: (inner: StepContext) => Promise<T>): Promise<T | typeof DOUBT> => {
+    const remaining = ctx.remainingMs ? ctx.remainingMs() - PHONE_REUSE_UID_MARGIN_MS : ms
+    const limit = Math.min(ms, remaining)
+    if (!(limit > 0)) {
+      port.trace?.({ type: `${label}_no_time`, inputDataId: ctx.target.id })
+      return DOUBT
+    }
+    try {
+      return await withDeadline(label, limit, ctx.signal, s => call({ ...ctx, signal: s }))
+    } catch (error) {
+      if (ctx.signal.aborted) throw error
+      port.trace?.({ type: `${label}_failed`, inputDataId: ctx.target.id, error: errorMessage(error) })
+      return DOUBT
+    }
+  }
+  const validOwnUid = (value: unknown): boolean =>
+    typeof value === 'string' && /^[1-9][0-9]{4,29}$/.test(value.trim().replace(/_0$/, ''))
+  return {
+    key: 'reuse_uid',
+    actionCode: FIND_PHONE,
+    actionName: NAME_FIND,
+    delivery: false,
+    gate: true,
+    run: async ctx => {
+      const pass: RawOutcome = { ok: true }
+      try {
+        const uid = phoneReuseUidCandidate(ctx.target.uid)
+        const dataPhone = String(ctx.target.phone ?? '').trim()
+        if (!uid || !dataPhone || zaloUidLooksLikePhone(uid)) return pass
+        if (!port.phoneReuseUidEnabled || !port.uidBelongsToAccount || !port.ownZaloUid) return pass
+        const enabled = await ask(ctx, 'phone_reuse_uid_setting', PHONE_REUSE_UID_CHECK_TIMEOUT_MS, c => port.phoneReuseUidEnabled!(c))
+        if (enabled !== true) return pass
+        // Phải biết chắc UID của chính tài khoản và UID của data khác nó (không tự gửi cho mình).
+        const own = await ask(ctx, 'phone_reuse_uid_own', PHONE_REUSE_UID_CHECK_TIMEOUT_MS, c => port.ownZaloUid!(c))
+        if (own === DOUBT || !validOwnUid(own)) {
+          port.trace?.({ type: 'phone_reuse_uid_own_unknown', inputDataId: ctx.target.id })
+          return pass
+        }
+        if (sameZaloUid(own as string, uid)) return pass
+        const belongs = await ask(ctx, 'phone_reuse_uid_account', PHONE_REUSE_UID_CHECK_TIMEOUT_MS, c => port.uidBelongsToAccount!(c, uid))
+        if (belongs !== true) {
+          port.trace?.({ type: 'phone_reuse_uid_not_in_account', inputDataId: ctx.target.id })
+          return pass
+        }
+        // Hồ sơ theo UID cho global ID (từ chối nhận tin, loại trừ gửi, link từ chối), như nhắn thành viên nhóm. Hồ sơ phải đúng UID của
+        // data và có global ID; không thì tra số.
+        const profile = await ask(ctx, 'phone_reuse_uid_profile', PHONE_REUSE_UID_PROFILE_TIMEOUT_MS, c => port.getUserProfile(c, uid))
+        const record = profile !== DOUBT && profile && typeof profile === 'object' && !Array.isArray(profile)
+          ? profile as unknown as Record<string, unknown>
+          : null
+        if (
+          !record
+          || typeof record.uid !== 'string' || !sameZaloUid(record.uid, uid)
+          || typeof record.globalId !== 'string' || !record.globalId.trim()
+        ) {
+          port.trace?.({ type: 'phone_reuse_uid_profile_rejected', inputDataId: ctx.target.id })
+          return pass
+        }
+        const found0 = profile as ZaloFoundUser
+        // Người nhận dựng như bước Tìm SĐT (zaloTargetFromFoundUser): SĐT của data, gửi tới đúng UID của data.
+        const found = zaloTargetFromFoundUser(dataPhone, found0)
+        const target: ZaloResolvedTarget = { ...found, uid, raw: { ...(found.raw || {}), profileUid: found0.uid, resolvedBy: 'uid' } }
+        port.trace?.({ type: 'phone_reuse_uid', inputDataId: ctx.target.id })
+        return { ok: true, state: { zaloTarget: target, [PHONE_REUSE_UID_STATE]: true } }
+      } catch (error) {
+        if (ctx.signal.aborted) throw error
+        port.trace?.({ type: 'phone_reuse_uid_failed', inputDataId: ctx.target.id, error: errorMessage(error) })
+        return pass
       }
     }
   }
@@ -1037,7 +1137,19 @@ export function buildZaloMessagePhoneSteps(campaign: ZaloMessagePhoneCampaign, p
     return [groupTarget, message, groupAkaBiz]
   }
   const akaBiz = buildAkaBizTagStep(campaign, port, { requires: ['opt_out'], contactType: 'person', actionCode: messageAction })
-  const front = uidType ? [resolve, optOut, saveProfile] : [lookup, optOut]
+  // Nhắn tin theo SĐT, nơi chạy có cổng dùng UID có sẵn (phoneReuseUid.ts): cổng kiểm trước Tìm SĐT; đã xác định bằng UID thì bỏ Tìm SĐT
+  // và cổng từ chối nhận tin chạy khi đã có người nhận (từ UID hoặc từ Tìm SĐT thành công). Nơi chạy chưa có cổng: như cũ.
+  const reuseUid = !uidType && campaign.actionId === ZALO_MESSAGE_PHONE
+    && typeof port.phoneReuseUidEnabled === 'function' && typeof port.uidBelongsToAccount === 'function'
+    && typeof port.ownZaloUid === 'function'
+  const phoneFront: EngineStep[] = reuseUid
+    ? [
+        buildZaloPhoneReuseUidStep(port),
+        { ...lookup, enabled: ctx => ctx.state[PHONE_REUSE_UID_STATE] !== true },
+        { ...optOut, requires: [], enabled: ctx => ctx.state.zaloTarget != null }
+      ]
+    : [lookup, optOut]
+  const front = uidType ? [resolve, optOut, saveProfile] : phoneFront
   // Bạn bè (workflow 266) không có bước kết bạn.
   const sends = uidType?.friendMessage ? [message] : [message, friend]
   // Sinh nhật (workflow 270) không có bước tag Zalo / đổi tên, kể cả khi extra_settings còn cờ.

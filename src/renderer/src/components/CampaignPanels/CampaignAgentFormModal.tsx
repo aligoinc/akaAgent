@@ -1,5 +1,8 @@
 import { oldPhoneText } from '../../../../shared/oldPhoneCustomers'
 import { OldPhoneButton } from './OldPhoneButton'
+import { History as HistoryIcon } from 'lucide-react'
+import CampaignHistoryDataModal, { type CampaignHistoryPickedRow } from '../CampaignHistoryData/CampaignHistoryDataModal'
+import { campaignHistoryText, campaignHistoryUidForAccount, normalizeCampaignHistoryPhone, type CampaignHistoryTarget } from '../../../../shared/campaignHistoryData'
 import { ZALO_TAG_AUTO_ADD_HINT, ZALO_TAG_AUTO_ADD_LABEL } from '../../../../shared/zaloTagAutoAdd'
 import { applyCampaignContentFixes, campaignContentSaveWarning, checkCampaignContentSyntax, expandPackedVariants, packedVariantsPrompt } from '../../../../shared/contentSyntax'
 import { useCampaignContentFormData, CampaignContentObserver } from './useCampaignContentFormData'
@@ -4203,6 +4206,9 @@ export default function CampaignAgentFormModal({
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false)
   const [isPostBumpAccountDropdownOpen, setIsPostBumpAccountDropdownOpen] = useState(false)
   const [isOtherDataSourceOpen, setIsOtherDataSourceOpen] = useState(false)
+  // Form "Lấy data từ chiến dịch cũ": đích đang mở + UID gốc của từng SĐT (chiến dịch SĐT), chỉ trong RAM.
+  const [campaignHistoryTarget, setCampaignHistoryTarget] = useState<CampaignHistoryTarget | null>(null)
+  const campaignHistoryUidMeta = useRef(new Map<string, { uid: string; sourceAccountId: number }>())
   const [isZaloAddGroupMemberGroupDropdownOpen, setIsZaloAddGroupMemberGroupDropdownOpen] = useState(false)
   const [zaloAddGroupMemberGroupSearch, setZaloAddGroupMemberGroupSearch] = useState('')
   const [isFacebookGroupInviteGroupDropdownOpen, setIsFacebookGroupInviteGroupDropdownOpen] = useState(false)
@@ -7033,7 +7039,7 @@ export default function CampaignAgentFormModal({
           } as CampaignExtraSettings,
           images: (isSourceContentMode && !isNativeGroupShareMode) || isMobileManagedSmsCampaign || isFacebookJoinGroupCampaign || isFacebookGroupInviteCampaign ? [] : formData.images
         },
-        details: (accountChunks[index] || []).map(detail => ({ ...detail })),
+        details: (accountChunks[index] || []).map(detail => applyCampaignHistoryUid({ ...detail }, accountId)),
         dataGroupSnapshots: isDataGroupSource || !canUseDataGroupSource
           ? []
           : directDataGroupSnapshots.map(snapshot => ({ ...snapshot }))
@@ -9051,6 +9057,53 @@ export default function CampaignAgentFormModal({
       setDetails(prev => [...prev, ...uniqueRows])
     }
     return uniqueRows.length
+  }
+
+  const openCampaignHistory = (target: CampaignHistoryTarget) => {
+    setIsOtherDataSourceOpen(false)
+    if (target !== 'zalo_message_phone' && formData.accountIds.length !== 1) {
+      showAlert(campaignHistoryText.needAccount, 'error')
+      return
+    }
+    setCampaignHistoryTarget(target)
+  }
+
+  const onCampaignHistoryConfirm = (rows: CampaignHistoryPickedRow[]) => {
+    const target = campaignHistoryTarget
+    setCampaignHistoryTarget(null)
+    // Chiến dịch SĐT nhiều tài khoản: UID chỉ gắn lúc lưu, khi dòng về đúng tài khoản gốc (campaignHistoryUidForAccount).
+    const byPhone = target === 'zalo_message_phone'
+    const singleAccount = formData.accountIds.length === 1
+    const newRows: Partial<CampaignInputData>[] = rows.map(row => {
+      if (byPhone && row.sourceUid) campaignHistoryUidMeta.current.set(row.phone, { uid: row.sourceUid, sourceAccountId: row.sourceAccountId })
+      return {
+        name: row.name,
+        phone: row.phone,
+        uid: byPhone && !singleAccount ? '' : row.uid,
+        email: '',
+        info1: '',
+        info2: '',
+        info3: '',
+        info4: '',
+        info5: '',
+        note: '',
+        status: 'chờ xử lý'
+      }
+    })
+    if (newRows.length === 0) return
+    const addedCount = appendUniqueDetails(newRows)
+    if (addedCount === 0) {
+      showAlert('Các data đã chọn đã có trong danh sách.', 'error')
+      return
+    }
+    showAlert(`Đã thêm ${addedCount} data.`, 'success')
+  }
+
+  const applyCampaignHistoryUid = (detail: Partial<CampaignInputData>, accountId: number): Partial<CampaignInputData> => {
+    if (!isZaloMessagePhoneCampaign || campaignHistoryUidMeta.current.size === 0) return detail
+    const meta = campaignHistoryUidMeta.current.get(normalizeCampaignHistoryPhone(detail.phone))
+    if (!meta) return detail
+    return { ...detail, uid: campaignHistoryUidForAccount(meta, accountId) }
   }
 
   const openPageInboxPhoneSource = () => {
@@ -17672,6 +17725,14 @@ export default function CampaignAgentFormModal({
                                 <Users size={14} />
                                 <span>Từ những người inbox fanpage</span>
                               </button>
+                              <button
+                                type="button"
+                                className="campaign-other-data-source-item"
+                                onClick={() => openCampaignHistory('zalo_message_phone')}
+                              >
+                                <HistoryIcon size={14} />
+                                <span>{campaignHistoryText.open}</span>
+                              </button>
                             </div>
                           )}
                         </div>
@@ -17713,6 +17774,15 @@ export default function CampaignAgentFormModal({
                           title="Chọn bạn bè từ danh sách liên hệ"
                         >
                           <Users size={14} /> {isZaloMessageFriendCampaign ? 'Chọn bạn bè Zalo' : isFacebookGroupInviteCampaign ? 'Chọn bạn bè cần mời' : 'Chọn bạn bè'}
+                        </button>
+                      )}
+                      {canPickFriends && isZaloMessageFriendCampaign && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => openCampaignHistory('zalo_message_friend')}
+                        >
+                          <HistoryIcon size={14} /> {campaignHistoryText.open}
                         </button>
                       )}
                       {canPickZaloAddGroupMemberFriends && (
@@ -17760,19 +17830,7 @@ export default function CampaignAgentFormModal({
                       {canPickZaloRemarketingCustomers && (
                         <button
                           className="btn btn-secondary"
-                          onClick={() => {
-                            if (formData.accountIds.length !== 1) {
-                              showAlert('Vui lòng chọn tài khoản gửi để load danh sách khách hàng cũ Zalo.', 'error')
-                              return
-                            }
-                            setDataScanPicker({
-                              action: 'zalo_remarketing_customers',
-                              mode: 'zaloRemarketingCustomers',
-                              initialStatusFilter: 'all',
-                              allowedActions: ['zalo_remarketing_customers'],
-                              lockAccount: true
-                            })
-                          }}
+                          onClick={() => openCampaignHistory('zalo_message_remarketing_customer')}
                           title="Chọn khách hàng cũ Zalo từ lịch sử đã từng gửi tin"
                         >
                           <Users size={14} /> Chọn khách hàng cũ Zalo
@@ -18990,6 +19048,19 @@ export default function CampaignAgentFormModal({
           />
         </div>
       </div>
+      {campaignHistoryTarget && (
+        <CampaignHistoryDataModal
+          open
+          target={campaignHistoryTarget}
+          campaignName={formData.name || selectedCampaignAction?.name || ''}
+          campaignAccountIds={formData.accountIds}
+          existingPhones={details.map(row => String(row.phone || ''))}
+          existingUids={details.map(row => String(row.uid || ''))}
+          zIndex={Math.max(3100, (modalZIndex || 3000) + 100)}
+          onClose={() => setCampaignHistoryTarget(null)}
+          onConfirm={onCampaignHistoryConfirm}
+        />
+      )}
       {dataScanPicker && (formData.accountIds.length > 0 || dataScanPicker.mode === 'pageInboxPhones') && (
         <DataScanModal
           initialAction={dataScanPicker.action}
