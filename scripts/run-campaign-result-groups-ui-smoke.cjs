@@ -103,6 +103,18 @@ async function main() {
     assert.match(await page.locator('.crg-lead').innerText(), /^Khách đạt một trong các kết quả bạn chọn sẽ tự được đưa vào nhóm khách hàng/)
     ok('loại không có khung thì ẩn; Zalo nhắn SĐT dùng câu của Web')
 
+    // 6b. TikTok: bật "Thả tim video khi comment" sau khi đã thêm dòng thì hiện thêm kết quả Thả tim (14/12/2026, thử bằng app thật).
+    await page.evaluate(() => window.crgSmoke.setActionId('tiktok_comment_seeding'))
+    await page.getByRole('button', { name: 'Thêm nhóm' }).click()
+    await page.locator('.crg-chip').first().waitFor()
+    assert.deepEqual(await page.locator('.crg-action-name').allInnerTexts(), ['Comment TikTok'])
+    await page.evaluate(() => window.crgSmoke.setEnablePostLike(true))
+    await page.waitForFunction(() => document.querySelectorAll('.crg-action-name').length === 2)
+    assert.deepEqual(await page.locator('.crg-action-name').allInnerTexts(), ['Comment TikTok', 'Thả tim TikTok'])
+    await page.getByRole('button', { name: 'Bỏ nhóm 1' }).click()
+    await page.waitForFunction(() => !document.querySelector('.crg-chip'))
+    ok('TikTok: bật Thả tim sau khi thêm dòng thì hiện kết quả Thả tim')
+
     // 7. API chưa có đường của Desktop: thêm dòng thì báo và chặn lưu cho tới khi bỏ dòng; bỏ hết thì khung ẩn.
     await setState({ notReady: true })
     await page.evaluate(() => window.crgSmoke.setActionId('sms_send'))

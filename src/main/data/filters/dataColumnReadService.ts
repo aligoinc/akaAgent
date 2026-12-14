@@ -7,7 +7,8 @@ import { mapDataGroupMember } from '../repositories/dataGroupRepository'
 import { listFilteredPageInboxContacts } from '../repositories/localAccountContactRepository'
 import { FILTER_READ_POLICY, FilterReadCoordinator, FilterTransportTimeoutError } from './filterReadCoordinator'
 
-const reads = new FilterReadCoordinator()
+export const columnReads = new FilterReadCoordinator()
+const reads = columnReads
 const unavailable = new Map<string, number>()
 onCurrentUserSessionChanged(() => { reads.cancelAll(); unavailable.clear() })
 export function cancelColumnRead(owner: string, formId?: string, requestId?: string): void {

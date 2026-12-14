@@ -21,7 +21,8 @@ const path = require('node:path')
 
 const ROOT = path.resolve(__dirname, '..')
 const LIVE_DIR = path.join(ROOT, 'scripts/fixtures/tiktok/live-20261211')
-const BLOCK_DIR = path.join(ROOT, 'scripts/tiktok/blocks')
+// Code block đã apply ở V758 đóng băng ở scripts/tiktok/blocks/v758/ (sửa block sau này ở scripts/tiktok/blocks/ rồi viết migration mới, như V781).
+const BLOCK_DIR = path.join(ROOT, 'scripts/tiktok/blocks/v758')
 const md5 = text => crypto.createHash('md5').update(text, 'utf8').digest('hex')
 
 const VERSION = 'v758'

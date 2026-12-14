@@ -34,11 +34,13 @@ const V617 = require('../build-v617-sql.cjs')
 const V683 = require('../build-v683-sql.cjs')
 const V703 = require('../build-v703-sql.cjs')
 const V711 = require('../build-v711-sql.cjs')
+const V734 = require('../build-v734-sql.cjs')
 const V736 = require('../build-v736-sql.cjs')
 const V762 = require('../build-v762-sql.cjs')
 const V774 = require('../build-v774-sql.cjs')
 const V776 = require('../build-v776-sql.cjs')
 const V779 = require('../build-v779-sql.cjs')
+const V784 = require('../build-v784-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -234,6 +236,9 @@ class FakePage {
       if (this.scenario.domHang) return this.hang()
       return this.scenario.pageDom === undefined ? FAKE_PAGE_DOM : this.scenario.pageDom
     }
+    // V734 (câu 20205): block kết bạn 2856 đọc địa chỉ trang (location.href) và dò nút bằng XPath (exists).
+    if (String(code).includes('location.href')) { this.hrefReads = (this.hrefReads ?? 0) + 1; return this.url }
+    if (String(code).includes('document.evaluate(__args[0]') && this.scenario.exists) return this.scenario.exists(String(args[0]).replace('//missing-', '')) === true
     return null
   }
 }
@@ -559,6 +564,9 @@ async function main() {
     // Comment mức 2 (dấu theo Enter) như bước comment production (V690).
     await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES ($1, 'v690_comment', '') ON CONFLICT (id) DO NOTHING`, [COMMENT2_BLOCK_ID])
     await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, step_kind, action_code, commit_level, send_ops) VALUES ($1, 'delivery', 'fb_comment', 2, '["press:Enter"]')`, [COMMENT2_BLOCK_ID])
+    // V734: bước kết bạn như bước 17 production (block 2856: mức 1, không thao tác gửi, kết quả action_result).
+    await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES (9781, 'fb_add_friend', '') ON CONFLICT (id) DO NOTHING`)
+    await db.query(`INSERT INTO public.auto_engine_block_steps (block_id, step_kind, action_code, commit_level, send_ops, result_mode) VALUES (9781, 'delivery', 'fb_add_friend', 1, '[]', 'action_result')`)
     // Nhắn khách inbox Page (V690): mốc gửi ghi dấu trước cả block (mức 1) như bước 20 production.
     await db.query(`INSERT INTO public.auto_blocks (id, name, code) VALUES ($1, 'v690_inbox', '') ON CONFLICT (id) DO NOTHING`, [INBOX_BLOCK_ID])
     await db.query(`INSERT INTO public.auto_workflows (id, name, nodes, edges) VALUES ($1, '[engine] Nhắn khách inbox Page thử', '[]', '[]')`, [INBOX_WORKFLOW_ID])
@@ -2157,6 +2165,79 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
       assert.deepEqual([lg.inputs, lg.composerClicks], [['chờ xử lý'], 0])
     })
 
+    // V734 (câu 20205, 08/12/2026): bước kết bạn mở trang cá nhân mà Facebook chuyển sang trang xác minh / đăng nhập. Đúng code block 2856
+    // production (bản trước V734) và bản V734 chạy qua bộ lập lịch Desktop thật: production ra FB22 sau khi gửi, data đóng, tài khoản vẫn đã
+    // đăng nhập (tái hiện 29/11); V734 ra FB04 / FB43 trước khi gửi, data về hàng đợi, tài khoản đổi trạng thái, dừng ngay.
+    {
+      const OLD_2856 = V734.OLD_CODE
+      const NEW_2856 = V734.NEW_CODE
+      const PROFILE = 'https://www.facebook.com/profile.php?id=100001'
+      const friendRun = async (code, scenario, targets = 1, { withMessage = false } = {}) => {
+        const t = globalThis.__fbTest
+        const originalWf = t.workflows.get(UID_WORKFLOW_ID)
+        t.blocks.set(9781, { id: 9781, name: 'fb_add_friend', configSchema: [], defaultConfig: {}, isBuiltin: false, code })
+        const friendNode = { id: 'add_friend', blockId: 9781, blockName: 'fb_add_friend', config: {} }
+        // Như workflow 324 production: nhắn tin trước (bước gửi đã giao), kết bạn sau.
+        t.workflows.set(UID_WORKFLOW_ID, withMessage
+          ? { ...uidWorkflow(), nodes: [...uidWorkflow().nodes, friendNode], edges: [{ id: 'mf', source: 'send', target: 'add_friend' }] }
+          : { id: UID_WORKFLOW_ID, name: '[engine] Nhắn tin UID', defaultVariables: {}, edges: [], nodes: [friendNode] })
+        try {
+          const entry = await makeCampaign({ actionId: 'facebook_message_uid', targets })
+          for (let i = 0; i < 20 && !scheduler.engineRunner.support(entry.account, entry.campaign).ok; i++) await new Promise(r => setTimeout(r, 100))
+          const { page: fake } = await run(entry, scenario)
+          return { entry, fake, out: (await outcomes(entry.campaign.id)).map(o => [o.action_code, o.phase, o.error_code, o.delivery_state]),
+            rows: (await details(entry.campaign.id)).map(r => [r.action_code, r.status, r.log]), inputs: (await inputs(entry.campaign.id)).map(r => r.status),
+            login: await loginStatus(entry.account.id), progress: [...progress] }
+        } finally { t.workflows.set(UID_WORKFLOW_ID, originalWf) }
+      }
+      await check('V734 câu 20205 · production: trang xác minh → FB22 sau khi gửi, data đóng, tài khoản vẫn đã đăng nhập (tái hiện lỗi)', async () => {
+        const r = await friendRun(OLD_2856, { url: CHECKPOINT_PAGE }, 2)
+        assert.deepEqual(r.out, [['fb_add_friend', 'after_send', 'err_fb_add_friend_unavailable', 'not_delivered'], ['fb_add_friend', 'after_send', 'err_fb_add_friend_unavailable', 'not_delivered']], JSON.stringify(r.out))
+        assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành'])
+        assert.equal(r.login, 'đã đăng nhập')
+      })
+      await check('V734 câu 20205 · bản V734: trang xác minh → FB04 trước khi gửi, data về hàng đợi, tài khoản checkpoint, dừng ngay (data 2 không chạy)', async () => {
+        const r = await friendRun(NEW_2856, { url: CHECKPOINT_PAGE }, 2)
+        assert.deepEqual(r.out, [['fb_add_friend', 'before_send', 'err_fb_checkpoint', 'not_delivered']], JSON.stringify(r.out))
+        assert.deepEqual(r.rows, [], 'FB04 không ghi dòng lịch sử')
+        assert.deepEqual(r.inputs, ['chờ xử lý', 'chờ xử lý'])
+        assert.equal(r.login, 'checkpoint')
+        assert.equal(r.fake.clicks.length, 0)
+      })
+      await check('V734 câu 20205 · bản V734: trang đăng nhập → FB43 trước khi gửi, data về hàng đợi, tài khoản chưa đăng nhập', async () => {
+        const r = await friendRun(NEW_2856, { url: LOGIN_PAGE })
+        assert.deepEqual(r.out, [['fb_add_friend', 'before_send', 'err_engine_fb_logged_out', 'not_delivered']], JSON.stringify(r.out))
+        assert.deepEqual(r.inputs, ['chờ xử lý'])
+        assert.equal(r.login, 'chưa đăng nhập')
+      })
+      await check('V734 câu 20205 · bản V734: trang cá nhân thật không có nút → FB22 như cũ (sau khi gửi, data đóng, không đổi trạng thái đăng nhập)', async () => {
+        const fixed = await friendRun(NEW_2856, { url: PROFILE }, 2)
+        const before = await friendRun(OLD_2856, { url: PROFILE }, 2)
+        assert.deepEqual(fixed.out, before.out, JSON.stringify([fixed.out, before.out]))
+        assert.deepEqual(fixed.rows, before.rows); assert.deepEqual(fixed.inputs, before.inputs); assert.equal(fixed.login, 'đã đăng nhập')
+        assert.deepEqual(fixed.out.map(o => o[2]), ['err_fb_add_friend_unavailable', 'err_fb_add_friend_unavailable'])
+      })
+      await check('V734 câu 20205 · bản V734: trang cá nhân thật có nút → gửi lời mời như cũ (một cú bấm mỗi data, thành công)', async () => {
+        const exists = name => name === 'fb_add_friend_button'
+        const fixed = await friendRun(NEW_2856, { url: PROFILE, exists }, 2)
+        const before = await friendRun(OLD_2856, { url: PROFILE, exists }, 2)
+        assert.deepEqual(fixed.out, before.out); assert.deepEqual(fixed.rows, before.rows); assert.deepEqual(fixed.inputs, ['hoàn thành', 'hoàn thành'])
+        assert.deepEqual(fixed.rows.map(r => r[1]), ['thành công', 'thành công'], JSON.stringify(fixed.rows))
+        assert.equal(fixed.fake.clicks.length, 2)
+      })
+      await check('V734 câu 20205 · bản V734: đã nhắn tin thành công rồi kết bạn gặp trang xác minh → FB04, data đóng (không trả về hàng đợi, không nhắn trùng), tài khoản checkpoint, dừng ngay', async () => {
+        const r = await friendRun(NEW_2856, { url: CHECKPOINT_PAGE }, 2, { withMessage: true })
+        assert.deepEqual(r.out, [['fb_message_stranger', 'after_send', null, 'delivered'], ['fb_add_friend', 'before_send', 'err_fb_checkpoint', 'not_delivered']], JSON.stringify(r.out))
+        assert.deepEqual(r.inputs, ['hoàn thành', 'chờ xử lý'], 'data đã nhắn tin không về hàng đợi; data 2 chưa chạy')
+        assert.equal(r.login, 'checkpoint')
+        assert.deepEqual(r.rows.map(row => [row[0], row[1]]), [['fb_message_stranger', 'thành công']], JSON.stringify(r.rows))
+      })
+      await check('V734 câu 20205 · bản V734: trang chuyển sang trang xác minh trong lúc dò nút → FB04 (lần đọc địa chỉ thứ hai)', async () => {
+        const r = await friendRun(NEW_2856, { url: PROFILE, exists: () => { page.url = CHECKPOINT_PAGE; return false } })
+        assert.deepEqual(r.out, [['fb_add_friend', 'before_send', 'err_fb_checkpoint', 'not_delivered']], JSON.stringify(r.out))
+        assert.deepEqual(r.inputs, ['chờ xử lý']); assert.equal(r.login, 'checkpoint'); assert.equal(r.fake.hrefReads, 2)
+      })
+    }
     // V762: đăng nhóm, bấm được ô đăng bài mà ô viết bài không hiện (stage composer_dialog) → FB59 như FB57 / FB49; nhóm không có ô đăng bài vẫn FB40.
     // Đúng code block 2844 bản V762 (và bản V711 đang chạy để so) qua bộ lập lịch thật, dòng dấu hiệu production sau / trước V762.
     // Hai hàm: vá đúng các đoạn của V762 trên thân của DB thử (thân production chạy nguyên văn ở v762-smoke.cjs), trả lại sau nhóm ca này.
@@ -2325,6 +2406,101 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
       assert.ok(r.out.slice(1).every(o => o[3] === 'delivered'), JSON.stringify(r.out))
       assert.deepEqual(r.inputs.slice(1), ['hoàn thành', 'hoàn thành'])
     })
+
+    // V784 (anh chốt 14/12/2026): đăng nhóm gặp FB02 (Facebook tạm chặn tài khoản đăng bài vào nhóm) thì tài khoản nghỉ đăng nhóm 6 giờ rồi tự thử lại,
+    // không dừng chiến dịch, không bao giờ dừng; ghi chú chiến dịch là câu chờ sẵn có. Dùng nhánh nghỉ của report_v1 (V762, đang vá ở trên) qua dòng
+    // chính sách FB02 × fb_post_group; code block 2871 bản V736 thật qua bộ lập lịch thật kèm bước chọn nhóm chia sẻ.
+    // V784_SKIP=1: không áp chính sách V784 (đối chứng bản đang chạy: các ca V784 phải hỏng vì FB02 dừng chiến dịch).
+    if (process.env.V784_SKIP !== '1') await db.query(`BEGIN;\n${V784.POLICIES_SQL}\nCOMMIT;`)
+    const v784Run = async ({ state = FB02_PAGE, targets = 3, resume = null } = {}) => {
+      const { blocks, workflows } = globalThis.__fbTest
+      const blockBefore = blocks.get(2626)
+      const workflowBefore = workflows.get(WORKFLOW_ID)
+      blocks.set(2626, { ...blockBefore, code: V736_REAL_CODE })
+      workflows.set(WORKFLOW_ID, v736Workflow())
+      globalThis.__fbTest.runtimeSettings = { errorSigns: v703Signs }
+      try {
+        const entry = resume ?? await makeCampaign({ targets, extra: { enableComment: false, enableGroupPostShareToJoinedGroups: true } })
+        if (resume) entry.campaign = await facade.getCampaign(entry.campaign.id)
+        const { page: fake } = await run(entry, { visible: name => {
+          const enabled = /^\((\w+)\)\[not\(@aria-disabled='true'\)\]$/.exec(name)
+          return enabled ? Boolean(state[enabled[1]]) && !state.disabled : Boolean(state[name])
+        } })
+        const byInput = (await db.query(`SELECT r.input_data_id::bigint AS id, o.phase, o.error_code, o.delivery_state FROM public.auto_engine_outcomes o
+          JOIN public.auto_engine_target_runs r ON r.id = o.target_run_id WHERE o.campaign_id = $1 ORDER BY o.created_at, r.input_data_id`, [entry.campaign.id])).rows
+        return { entry, progress: [...progress], clicks: fake.clicks.filter(c => c === ELEMENTS.fb_post_button).length,
+          out: byInput.map(o => [Number(o.id) === entry.ids[0] ? 'main' : 'share', o.phase, o.error_code, o.delivery_state]),
+          inputs: (await inputs(entry.campaign.id)).map(r => r.status),
+          lock: await one(`SELECT disabled_error_code, round(extract(epoch FROM date_enable - disabled_at) / 60)::int AS minutes
+            FROM public.auto_account_action_status WHERE account_id = $1 AND action_code = 'fb_post_group' AND is_disable AND date_enable > now()`, [entry.account.id]) ?? null,
+          streak: (await one(`SELECT coalesce(max(count_consecutive_bad_targets), 0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id = $1`, [entry.campaign.id])).n,
+          quota: (await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status WHERE account_id = $1 AND action_code = 'fb_post_group'`, [entry.account.id])).n,
+          campaign: await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id]) }
+      } finally {
+        blocks.set(2626, blockBefore)
+        workflows.set(WORKFLOW_ID, workflowBefore)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+    }
+    const FB02_REST_NOTE_RE = /^⏳ Facebook báo tài khoản đăng bài vào nhóm quá nhanh, chạy tiếp (lúc \d\d:\d\d|vào ngày) \d\d\/\d\d \(FB02\)$/
+    const FB02_MAIN = ['main', 'before_send', V736.FB02.code, 'not_delivered']
+    const QUIET_SHARE = ['share', 'before_send', 'err_engine_interrupted_before_send', 'not_delivered']
+
+    await check('V784 code thật: FB02, hộp còn mở, nút Đăng bấm được → tài khoản nghỉ đăng nhóm 360 phút, chiến dịch KHÔNG dừng; data + 2 nhóm chia sẻ về hàng đợi, không tính lượt, dòng FB02 như cũ', async () => {
+      const r = await v784Run()
+      assert.deepEqual(r.out, [FB02_MAIN, QUIET_SHARE, QUIET_SHARE], JSON.stringify(r.out))
+      assert.deepEqual([r.inputs, r.quota, r.clicks, r.streak], [['chờ xử lý', 'chờ xử lý', 'chờ xử lý'], 0, 1, 1])
+      assert.deepEqual([r.lock?.disabled_error_code, r.lock?.minutes], [V736.FB02.code, V784.REST_MINUTES])
+      assert.notEqual(r.campaign.status, 'tạm dừng', JSON.stringify(r.campaign))
+      assert.ok(r.progress.some(p => p.startsWith('❌ Đăng bài "Nhóm 1"') && p.includes('(FB02)')), r.progress.join('\n'))
+      assert.equal(r.progress.some(p => p.includes('⏸') || p.includes('Dừng sau')), false, r.progress.join('\n'))
+      console.log(`  dòng FB02: ${r.progress.find(p => p.includes('(FB02)'))}`)
+    })
+
+    await check('V784 code thật: đang nghỉ thì không mở nhóm nào; ghi chú chiến dịch là câu chờ sẵn có "⏳ … chạy tiếp lúc … (FB02)"', async () => {
+      const r = await v784Run()
+      const rest = await v784Run({ resume: r.entry, state: {} })
+      assert.deepEqual([rest.out.length, rest.clicks, rest.campaign.status], [3, 0, 'chờ xử lý'])
+      assert.match(String(rest.campaign.note), FB02_REST_NOTE_RE)
+      console.log(`  ghi chú chiến dịch: ${rest.campaign.note}`)
+    })
+
+    await check('V784 code thật: hết giờ nghỉ mà Facebook vẫn chặn → thử lại đúng 1 nhóm rồi nghỉ tiếp 360 phút; lặp 6 lần vẫn không dừng chiến dịch', async () => {
+      const r = await v784Run()
+      for (let i = 2; i <= 7; i++) {
+        await v762Expire(r.entry)
+        const again = await v784Run({ resume: r.entry })
+        assert.deepEqual([again.clicks, again.streak, again.lock?.minutes, again.campaign.status === 'tạm dừng'], [1, i, V784.REST_MINUTES, false], `lần ${i}`)
+        assert.deepEqual(again.inputs, ['chờ xử lý', 'chờ xử lý', 'chờ xử lý'], `lần ${i}`)
+      }
+    })
+
+    await check('V784 code thật: Facebook gỡ chặn → hết giờ nghỉ thì đăng nốt cả danh sách (bài chính + 2 nhóm chia sẻ, mỗi nhóm một bài), chuỗi về 0, hết khoá', async () => {
+      const r = await v784Run()
+      await v762Expire(r.entry)
+      const done = await v784Run({ resume: r.entry, state: {} })
+      assert.deepEqual([done.inputs, done.streak, done.lock], [['hoàn thành', 'hoàn thành', 'hoàn thành'], 0, null])
+      assert.equal(done.out.filter(o => o[3] === 'delivered').length, 3, JSON.stringify(done.out))
+      assert.equal(done.campaign.status === 'tạm dừng', false)
+    })
+
+    await check('V784 code thật: FB02 "không chắc" (nút Đăng aria-disabled / còn "Đang đăng") → data đóng như V736 nhưng tài khoản nghỉ 360 phút, không dừng chiến dịch', async () => {
+      for (const state of [{ ...FB02_PAGE, disabled: true }, { ...FB02_PAGE, GroupPostPostingNotice: true }]) {
+        const r = await v784Run({ state })
+        assert.deepEqual(r.out, [['main', 'in_flight', V736.FB02.code, 'unknown'], UNKNOWN_SHARE, UNKNOWN_SHARE], JSON.stringify(r.out))
+        assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành'])
+        assert.deepEqual([r.lock?.minutes, r.campaign.status === 'tạm dừng'], [V784.REST_MINUTES, false])
+      }
+    })
+
+    await check('V784 code thật: mã khác giữ nguyên (FB49 không tải được file: không nghỉ; hộp đóng: đăng được)', async () => {
+      const upload = await v784Run({ state: { GroupPostSubmitButtonAfterClick: true, GroupPostUploadFailedNotice: true } })
+      assert.equal(upload.out[0][2], V597.FB49.code, JSON.stringify(upload.out))
+      assert.equal(upload.lock, null)
+      const closed = await v784Run({ state: {} })
+      assert.deepEqual([closed.inputs, closed.lock], [['hoàn thành', 'hoàn thành', 'hoàn thành'], null])
+    })
+    if (process.env.V784_SKIP !== '1') await db.query(`BEGIN;\n${V784.ROLLBACK_POLICIES_SQL}\nCOMMIT;`)
 
     for (const def of defs762.values()) await db.query(def)
 

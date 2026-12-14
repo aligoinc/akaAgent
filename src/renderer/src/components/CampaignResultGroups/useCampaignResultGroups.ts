@@ -134,7 +134,7 @@ export function useCampaignResultGroups(input: UseCampaignResultGroupsInput) {
   }, [visible, cloneFromCampaignId])
 
   const enabledActionCodes = useMemo(() => campaignResultEnabledActionCodes(actionId, flags),
-    [actionId, flags.enableMessage, flags.enableAddFriend, flags.enableComment, flags.enableZaloTag, flags.enableZaloAlias])
+    [actionId, flags.enableMessage, flags.enableAddFriend, flags.enableComment, flags.enableZaloTag, flags.enableZaloAlias, flags.enablePostLike])
   const usableKeys: CampaignResultKeyFilter = useMemo(() => campaignResultUsableKeys(options.data, enabledActionCodes), [options.data, enabledActionCodes])
   const groupById = useMemo(() => new Map((groups.data ?? []).map(group => [group.id, group])), [groups.data])
   const groupTypeOf = useCallback((groupId: number) => {

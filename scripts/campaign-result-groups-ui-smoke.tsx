@@ -26,7 +26,9 @@ const catalog = [
   { actionCode: 'fb_post_group', statusValue: 'thành công', sortOrder: 1 },
   { actionCode: 'fb_post_group', statusValue: 'bỏ qua', sortOrder: 2 },
   { actionCode: 'fb_post_group', statusValue: 'thất bại', sortOrder: 3 },
-  { actionCode: 'fb_comment', statusValue: 'thành công', sortOrder: 4 }
+  { actionCode: 'fb_comment', statusValue: 'thành công', sortOrder: 4 },
+  { actionCode: 'tiktok_comment', statusValue: 'thành công', sortOrder: 5 },
+  { actionCode: 'tiktok_like', statusValue: 'thành công', sortOrder: 6 }
 ]
 
 ;(window as unknown as { electronAPI: Record<string, unknown> }).electronAPI = {
@@ -57,14 +59,15 @@ function Harness() {
   const draftValuesRef = useRef<Record<string, unknown>>({})
   const [actionId, setActionId] = useState('facebook_group_post')
   const [enableComment, setEnableComment] = useState(false)
+  const [enablePostLike, setEnablePostLike] = useState(false)
   const [tab, setTab] = useState(false)
   const rg = useCampaignFormResultGroups({
     draftPayload: undefined, draftValuesRef, actionId, accountIds: [11], accounts: [{ id: 11, name: 'fb LD' }],
-    flags: { enableComment }, allowed: true, campaignId: null, cloneFromCampaignId: null
+    flags: { enableComment, enablePostLike }, allowed: true, campaignId: null, cloneFromCampaignId: null
   })
   const smoke = (window as unknown as { crgSmoke: Record<string, unknown> }).crgSmoke
   Object.assign(smoke, {
-    setActionId, setEnableComment, setTab,
+    setActionId, setEnableComment, setEnablePostLike, setTab,
     validate: () => rg.validate(),
     visible: () => rg.visible,
     title: () => rg.title,
