@@ -47,6 +47,8 @@ const ROWS: CampaignHistoryRow[] = [
 
 const state = {
   requests: [] as CampaignHistoryRequest[],
+  // Yêu cầu bị bộ kiểm từ chối (form gửi yêu cầu sai): ghi lại để bài kiểm thấy, rồi ném lỗi như tiến trình chính.
+  rejected: [] as { raw: unknown; code: string }[],
   // Đặt từ bài kiểm: N lượt kế tiếp của chế độ đó báo lỗi.
   failNext: {} as Partial<Record<CampaignHistoryRequest['mode'], number>>,
   confirmed: null as CampaignHistoryPickedRow[] | null,
@@ -56,6 +58,7 @@ let root: Root | null = null
 
 function mount(target: CampaignHistoryTarget, options: Options = {}) {
   state.requests = []
+  state.rejected = []
   state.confirmed = null
   state.failNext = { ...(options.fail ?? {}) }
   const LONG = 'Đ'.repeat(260)
@@ -68,7 +71,11 @@ function mount(target: CampaignHistoryTarget, options: Options = {}) {
   root = createRoot(container)
   const read = async (raw: CampaignHistoryRequest): Promise<CampaignHistoryIpcResult> => {
     // Giống tiến trình chính: chuẩn hoá lại, yêu cầu sai thì ném lỗi để bài kiểm thấy.
-    const request = normalizeCampaignHistoryRequest(raw)
+    let request: CampaignHistoryRequest
+    try { request = normalizeCampaignHistoryRequest(raw) } catch (error) {
+      state.rejected.push({ raw: JSON.parse(JSON.stringify(raw)), code: String((error as { code?: string })?.code ?? error) })
+      throw error
+    }
     state.requests.push(request)
     if (options.notReady) return { ok: false, code: 'campaign_history_not_ready', message: campaignHistoryErrorMessage('campaign_history_not_ready') }
     if ((state.failNext[request.mode] ?? 0) > 0) {

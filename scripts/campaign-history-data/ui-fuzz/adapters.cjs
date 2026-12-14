@@ -26,8 +26,8 @@ const desktop = {
     const box = page.getByTestId('chd-customer-filters')
     if (!(await box.count())) return null
     return {
-      minDays: box.locator('input[type="number"]').nth(0),
-      maxSends: box.locator('input[type="number"]').nth(1),
+      minDays: box.getByTestId('chd-min-days'),
+      maxSends: box.getByTestId('chd-max-sends'),
       setFriend: async v => box.locator('label.chd-check', { hasText: v === 'yes' ? 'Đang là bạn bè' : v === 'no' ? 'Chưa là bạn bè' : 'Tất cả' }).locator('input').check(),
     }
   },

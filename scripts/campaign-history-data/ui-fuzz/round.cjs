@@ -17,6 +17,7 @@ const PLATFORM = arg('platform', 'all')
 const SEQUENCES = Number(arg('sequences', '8'))
 const STEPS = Number(arg('steps', '18'))
 const ONLY_SEQ = arg('only-seq', null)
+const WEIGHTS = Object.fromEntries(String(process.env.CHD_FUZZ_WEIGHTS || '').split(',').filter(Boolean).map(x => x.split(':')).map(([k, v]) => [k, Number(v)]))
 const WEBAPP = resolve(process.env.WEBAPP_REPO || join(__dirname, '../../../../akaAgentWebApp'))
 const SHOTS = process.env.CHD_FUZZ_SHOTS || '/tmp/claude-0/s/121971223991/scratchpad/campaign-history-ui-shots'
 const CHROMIUM = process.env.CHD_UI_CHROMIUM || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : '')
@@ -48,7 +49,23 @@ const state = page => page.evaluate(() => window.fuzz.state && { log: window.fuz
   inflight: window.fuzz.state.inflight, errors: [...(window.__fuzzErrors || [])], xss: window.__xss })
 const markAction = page => page.evaluate(() => { if (window.fuzz.state) window.fuzz.state.lastActionAt = Date.now() })
 
-async function settle(page, quiet = 750, max = 25_000) {
+async function settle(page, _quiet, max = 30_000) {
+  if (process.env.CHD_FUZZ_OLD_SETTLE) return settleOld(page)
+  const start = Date.now()
+  let prev = null
+  let stable = 0
+  for (;;) {
+    const s = await page.evaluate(() => window.FuzzCore.probe())
+    if (!s) return
+    const idle = s.inflight === 0 && s.timers === 0
+    stable = idle && prev !== null && s.epoch === prev ? stable + 1 : 0
+    prev = s.epoch
+    if (idle && stable >= 2) return
+    if (Date.now() - start > max) { settle.last = s; return 'timeout' }
+    await sleep(60)
+  }
+}
+async function settleOld(page, quiet = 750, max = 25_000) {
   const start = Date.now()
   for (;;) {
     const s = await page.evaluate(() => { const st = window.fuzz.state; return st ? { inflight: st.inflight, last: Math.max(st.lastEventAt, st.lastActionAt), now: Date.now() } : null })
@@ -448,11 +465,35 @@ async function actGroupBy(ctx) {
 async function actCustomer(ctx) {
   const c = await ctx.P.customerInputs(ctx.page)
   if (!c) return false
+  const limits = await ctx.page.evaluate(() => window.fuzz.limits || null)
+  if (!limits) { await ctx.fail('harness_or_ui_exception', 'window.fuzz.limits missing in the fixture'); return false }
   const roll = ctx.r.next()
-  if (roll < 0.35) { const v = ctx.r.pick(['', '0', '1', '7', '30', '400', '-5', '2.5']); ctx.steps.push(`min days ${JSON.stringify(v)}`); await c.minDays.fill(v) }
-  else if (roll < 0.7) { const v = ctx.r.pick(['', '0', '1', '2', '5', '99999']); ctx.steps.push(`max sends ${JSON.stringify(v)}`); await c.maxSends.fill(v) }
-  else { const v = ctx.r.pick([null, 'yes', 'no']); ctx.steps.push(`friend ${v}`); await c.setFriend(v) }
+  if (roll < 0.7) {
+    const days = roll < 0.35
+    const max = days ? limits.maxDays : limits.maxSends
+    const input = days ? c.minDays : c.maxSends
+    const v = ctx.r.pick(['', '0', '1', '7', '30', String(max), String(max + 1), '99999', '-5', '2.5', '1e3', '007', 'abc', '1.000', ' 30 ngày', '1'.repeat(25)])
+    const how = ctx.r.chance(0.5) ? 'fill' : 'type'
+    ctx.steps.push(`${days ? 'min days' : 'max sends'} ${how} ${JSON.stringify(v)}`)
+    if (how === 'fill') await input.fill(v)
+    else { await input.fill(''); if (v) await input.pressSequentially(v) }
+    const expected = B.expectedCustomerNumber(v, max)
+    ctx.pendingCustomer = { input, field: days ? 'minDaysSinceLast' : 'maxSends', typed: v, expected, text: expected === null ? '' : String(expected) }
+  } else { const v = ctx.r.pick([null, 'yes', 'no']); ctx.steps.push(`friend ${v}`); await c.setFriend(v) }
   return true
+}
+// After a number box changed and the form settled: the box shows the oracle value and the last read sent exactly it.
+async function checkCustomerNumber(ctx) {
+  const p = ctx.pendingCustomer
+  ctx.pendingCustomer = null
+  if (!p || !(await p.input.count())) return
+  const shown = await p.input.inputValue()
+  const log = await ctx.page.evaluate(() => window.fuzz.state.log.map(e => ({ mode: e.raw && e.raw.mode, groupBy: e.raw && e.raw.groupBy, minDaysSinceLast: e.raw && e.raw.minDaysSinceLast, maxSends: e.raw && e.raw.maxSends })))
+  const last = [...log].reverse().find(e => (e.mode === 'page' || e.mode === 'summary') && e.groupBy === 'customer')
+  const sent = last ? last[p.field] : undefined
+  if (shown !== p.text || (last && (sent ?? null) !== p.expected)) {
+    await ctx.fail('customer_number_mismatch', { typed: p.typed, field: p.field, expected: p.expected, shown, sent: sent === undefined ? '(no read)' : sent }, { soft: true })
+  }
 }
 
 // Load more, then immediately change a filter; sample the table while it settles (stale rows must not show).
@@ -657,6 +698,8 @@ async function runSequence(page, P, platform, seed, seq, findings, forms) {
       [actCampaign, 5], [actSearch, 5], [actCampaignSearch, 2], [actDate, 3], [c => actMulti(c, 'accounts'), 3], [c => actMulti(c, 'kinds'), 3],
       [actRequire, 2], [actGroupBy, 3], [actCustomer, 3], [quickFire, 3], [actLoadMoreThenFilter, 2],
     ]
+    // CHD_FUZZ_WEIGHTS=actCustomer:40,actGroupBy:10 overrides weights by function name (selfcheck uses it to reach rare actions).
+    for (const a of acts) if (WEIGHTS[a[0].name] !== undefined) a[1] = WEIGHTS[a[0].name]
     const total = acts.reduce((s, a) => s + a[1], 0)
     let step = 0
     while (step < STEPS) {
@@ -675,8 +718,9 @@ async function runSequence(page, P, platform, seed, seq, findings, forms) {
       STATS.steps++
       await markAction(page)
       const t = await settle(page)
-      if (t === 'timeout') await ctx.fail('never_settles', 'requests kept firing for 25s after one action', { soft: true })
+      if (t === 'timeout') await ctx.fail('never_settles', 'not idle 30s after one action: ' + JSON.stringify(settle.last), { soft: true })
       await checkAll(ctx, ctx.steps[ctx.steps.length - 1])
+      if (ctx.pendingCustomer) await checkCustomerNumber(ctx)
       if (!(await P.dialog(page).count())) return
     }
     // End of sequence: confirm (if possible) or close.

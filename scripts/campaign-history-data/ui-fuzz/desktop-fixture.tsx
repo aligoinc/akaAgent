@@ -2,7 +2,7 @@
 import { createRoot, type Root } from 'react-dom/client'
 import '../../../src/renderer/src/styles/global.css'
 import CampaignHistoryDataModal from '../../../src/renderer/src/components/CampaignHistoryData/CampaignHistoryDataModal'
-import { campaignHistoryErrorMessage, normalizeCampaignHistoryRequest } from '../../../src/shared/campaignHistoryData'
+import { CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS, CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS, campaignHistoryErrorMessage, normalizeCampaignHistoryRequest } from '../../../src/shared/campaignHistoryData'
 import { CAMPAIGN_HISTORY_CANCELLED } from '../../../src/shared/campaignHistoryDataDesktop'
 
 let root: Root | null = null
@@ -30,4 +30,4 @@ function mount(config: any) {
       onConfirm={rows => { core.state.confirmed.push(rows); unmount() }} />,
   )
 }
-w.fuzz = { mount, state: null }
+w.fuzz = { mount, state: null, limits: { maxDays: CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS, maxSends: CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS } }

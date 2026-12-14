@@ -167,7 +167,7 @@ async function main() {
     assert.ok(customerSheet.some(line => line[3] === 'Đang là bạn bè' && line[5] === '2'))
     assert.ok(customerSheet.some(line => /\+1 chiến dịch khác/.test(line[7])))
     const customerFilters = page.getByTestId('chd-customer-filters')
-    await customerFilters.locator('input[type="number"]').first().fill('7')
+    await customerFilters.getByTestId('chd-min-days').fill('7')
     await page.waitForFunction(() => window.chdSmoke.state.requests.some(r => r.mode === 'page' && r.minDaysSinceLast === 7))
     await customerFilters.getByLabel('Đang là bạn bè').check()
     await page.waitForFunction(() => window.chdSmoke.state.requests.some(r => r.mode === 'page' && r.friend === 'yes'))
@@ -287,6 +287,60 @@ async function main() {
     await mount('zalo_message_phone', { malformed: ['page'] })
     await page.locator('.chd-table-wrap [role="alert"]').getByText('Không đọc được data từ chiến dịch cũ. Vui lòng thử lại.').waitFor()
     ok('phản hồi sai khuôn: báo lỗi')
+
+    // 18. Hai ô số (theo khách): chỉ chữ số, kẹp trong khoảng; ô hiện đúng số gửi đi, không yêu cầu nào bị từ chối.
+    await mount('zalo_message_remarketing_customer', { accounts: [11] })
+    await table.getByText('Khách 2', { exact: true }).waitFor()
+    const filters = page.getByTestId('chd-customer-filters')
+    const rejected = () => page.evaluate(() => window.chdSmoke.state.rejected)
+    const NUMBER_CASES = [
+      // gõ / dán, ô "ít nhất N ngày" (tối đa 3650), ô "tối đa N lần" (tối đa 10000)
+      ['0', 0, 0], ['1', 1, 1], ['7', 7, 7], ['3650', 3650, 3650], ['3651', 3650, 3651], ['10000', 3650, 10000], ['10001', 3650, 10000],
+      ['99999', 3650, 10000], ['-5', 5, 5], ['2.5', 25, 25], ['1e3', 13, 13], ['007', 7, 7], ['abc', null, null], ['1.000', 1000, 1000],
+      [' 30 ngày', 30, 30],
+    ]
+    for (const [testId, field, column] of [['chd-min-days', 'minDaysSinceLast', 1], ['chd-max-sends', 'maxSends', 2]]) {
+      const input = filters.getByTestId(testId)
+      assert.equal(await input.getAttribute('inputmode'), 'numeric')
+      assert.equal(await input.getAttribute('type'), 'text')
+      for (const how of ['fill', 'type']) {
+        for (const line of NUMBER_CASES) {
+          const [typed, expected] = [line[0], line[column]]
+          // Về trống trước (gửi null) để mỗi giá trị là một thay đổi thật.
+          await input.fill('')
+          await page.waitForFunction(f => { const r = window.chdSmoke.state.requests.filter(x => x.mode === 'page').pop(); return r && r[f] === null }, field)
+          if (how === 'fill') await input.fill(typed)
+          else await input.pressSequentially(typed)
+          assert.equal(await input.inputValue(), expected === null ? '' : String(expected), `${testId} ${how} ${JSON.stringify(typed)}: ô hiện`)
+          if (expected === null) await page.waitForTimeout(600)
+          else await page.waitForFunction(([f, v]) => { const r = window.chdSmoke.state.requests.filter(x => x.mode === 'page').pop(); return r && r[f] === v }, [field, expected])
+          assert.equal((await lastOf('page'))[field], expected, `${testId} ${how} ${JSON.stringify(typed)}: gửi`)
+        }
+      }
+      await input.fill('')
+    }
+    assert.deepEqual(await rejected(), [], 'không yêu cầu nào bị từ chối')
+    assert.equal(await dialog.getByRole('alert').count(), 0, 'không báo lỗi')
+    ok('ô số theo khách: chỉ chữ số, kẹp khoảng, ô = số gửi')
+
+    // 19. Ô tìm kiếm tối đa 100 ký tự; ô ngày có max = hôm nay, năm 5 chữ số không được gửi.
+    await mount('zalo_message_phone')
+    await table.getByText('Khách 1', { exact: true }).waitFor()
+    assert.equal(await dialog.getByPlaceholder('Tìm tên, SĐT, UID').getAttribute('maxlength'), '100')
+    assert.equal(await page.getByTestId('chd-campaigns').locator('input[type="search"]').getAttribute('maxlength'), '100')
+    const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()))
+    const dates = page.locator('.chd-filters input[type="date"]')
+    assert.equal(await dates.nth(0).getAttribute('max'), today)
+    assert.equal(await dates.nth(1).getAttribute('max'), today)
+    const before = (await requests()).length
+    await dates.nth(1).evaluate(el => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      set.call(el, '29999-03-11'); el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await page.waitForTimeout(600)
+    assert.ok((await requests()).slice(before).every(r => r.to !== '29999-03-11'), 'năm 5 chữ số không được gửi')
+    assert.deepEqual(await rejected(), [], 'không yêu cầu nào bị từ chối')
+    ok('ô tìm kiếm 100 ký tự, ô ngày max = hôm nay, năm 5 chữ số không gửi')
 
     assert.deepEqual(pageErrors, [])
   } finally {

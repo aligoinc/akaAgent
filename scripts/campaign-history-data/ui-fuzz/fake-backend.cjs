@@ -354,4 +354,15 @@ function oraclePlan(target, picked, campaignAccountIds, existing, dropUnknown) {
   return { rows: out.slice(0, 10000), selected: picked.length, unknown, missing, duplicates: dup, existing: ex, otherAccount, overLimit: out.length > 10000 }
 }
 
-module.exports = { KINDS, RESULTS, rng, buildDataset, createBackend, BackendError, oraclePhone, oracleUid, oraclePlan, vnDate }
+// Ô số của xem theo khách (độc lập với campaignHistoryNumberInput của hợp đồng): chỉ giữ chữ số ASCII, trống = null,
+// lớn hơn max = max (so theo độ dài sau khi bỏ số 0 đầu, không qua Number để chuỗi rất dài không thành Infinity).
+function expectedCustomerNumber(text, max) {
+  const kept = String(text ?? '').split('').filter(ch => ch >= '0' && ch <= '9').join('')
+  if (kept === '') return null
+  const trimmed = kept.replace(/^0+/, '') || '0'
+  const maxText = String(max)
+  if (trimmed.length > maxText.length || (trimmed.length === maxText.length && trimmed > maxText)) return max
+  return parseInt(trimmed, 10)
+}
+
+module.exports = { KINDS, RESULTS, rng, buildDataset, createBackend, BackendError, oraclePhone, oracleUid, oraclePlan, vnDate, expectedCustomerNumber }

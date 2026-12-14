@@ -2,6 +2,28 @@
 // Bundled as an IIFE exposing window.FuzzCore (see round.cjs). Used by the Desktop, Web and Electron fixtures.
 const B = require('./fake-backend.cjs')
 
+// ---- activity tracking (installed before the app bundle loads): pending one-shot timers + DOM mutations + requests.
+const nativeSetTimeout = window.setTimeout.bind(window)
+const nativeClearTimeout = window.clearTimeout.bind(window)
+const ACT = (window.__fuzzActivity = { timers: new Map(), epoch: 0, min: 50, max: 10000, seen: {} })
+window.setTimeout = function (fn, delay, ...args) {
+  const d = Number(delay) || 0
+  const tracked = typeof fn === 'function' && d >= ACT.min && d <= ACT.max
+  let id = 0
+  id = nativeSetTimeout(function () { if (tracked && ACT.timers.delete(id)) ACT.epoch++; return typeof fn === 'function' ? fn.apply(this, args) : undefined }, delay)
+  if (tracked) { ACT.timers.set(id, d); ACT.epoch++; ACT.seen[d] = (ACT.seen[d] || 0) + 1 }
+  return id
+}
+window.clearTimeout = function (id) { if (ACT.timers.delete(id)) ACT.epoch++; return nativeClearTimeout(id) }
+new MutationObserver(() => { ACT.epoch++ }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true })
+const turn = () => new Promise(res => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); res() }; c.port2.postMessage(0) })
+async function probe() {
+  for (let i = 0; i < 3; i++) await turn()
+  await new Promise(res => nativeSetTimeout(res, 0))
+  const st = window.fuzz && window.fuzz.state
+  return st ? { inflight: st.inflight, timers: ACT.timers.size, delays: [...ACT.timers.values()], epoch: ACT.epoch } : null
+}
+
 function create(config) {
   // config: { seed, scenario, now, faults, platform: 'desktop'|'web', normalize, errorMessage, cancelledCode }
   const dataset = B.buildDataset(config.seed, { ...config.scenario, now: config.now })
@@ -17,7 +39,7 @@ function create(config) {
     const [a, b] = faults.delay || [20, 400]
     return r.int(a, b)
   }
-  const sleep = ms => new Promise(res => setTimeout(res, ms))
+  const sleep = ms => new Promise(res => nativeSetTimeout(res, ms))
 
   // Decide fault for one request. Returns null | { kind: 'error', code } | { kind: 'reject' } | { kind: 'malformed', how }
   const decide = mode => {
@@ -52,6 +74,7 @@ function create(config) {
     const entry = { i: state.log.length, at: Date.now(), raw: JSON.parse(JSON.stringify(raw)), outcome: 'pending' }
     state.log.push(entry)
     state.inflight += 1
+    ACT.epoch++
     state.lastEventAt = Date.now()
     let token = null
     try {
@@ -89,6 +112,7 @@ function create(config) {
     } finally {
       if (token && inflightByMode[entry.mode] === token) delete inflightByMode[entry.mode]
       state.inflight -= 1
+      ACT.epoch++
       entry.end = Date.now()
       state.lastEventAt = Date.now()
     }
@@ -121,4 +145,4 @@ function create(config) {
 window.addEventListener('error', e => (window.__fuzzErrors = window.__fuzzErrors || []).push(`error: ${e.message}`))
 window.addEventListener('unhandledrejection', e => (window.__fuzzErrors = window.__fuzzErrors || []).push(`unhandledrejection: ${String(e.reason && (e.reason.stack || e.reason))}`.slice(0, 500)))
 window.__fuzzErrors = window.__fuzzErrors || []
-window.FuzzCore = { create }
+window.FuzzCore = { create, probe }

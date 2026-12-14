@@ -5,19 +5,24 @@ import { writeFile } from 'xlsx'
 import {
   CAMPAIGN_HISTORY_BUSY_RETRIES,
   CAMPAIGN_HISTORY_BUSY_RETRY_MS,
+  CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS,
+  CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS,
   CAMPAIGN_HISTORY_ENGAGEMENTS,
   CAMPAIGN_HISTORY_KINDS,
   CAMPAIGN_HISTORY_MAX_CAMPAIGNS,
   CAMPAIGN_HISTORY_MAX_DAYS,
+  CAMPAIGN_HISTORY_MAX_SEARCH,
   CAMPAIGN_HISTORY_PAGE_SIZE,
   CAMPAIGN_HISTORY_RESULTS,
   campaignHistoryCount as nf,
   campaignHistoryErrorMessage,
   campaignHistoryFilterCount,
+  campaignHistoryNumberInput,
   campaignHistoryOpenConfig,
   campaignHistoryResultTone,
   campaignHistorySelectable,
   campaignHistoryText as t,
+  campaignHistoryToday,
   campaignHistoryUidKey,
   normalizeCampaignHistoryPhone,
   parseCampaignHistoryResponse,
@@ -90,6 +95,7 @@ const exportTimestamp = (date = new Date()) => {
   const pad = (value: number) => String(value).padStart(2, '0')
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
 }
+const DATE_VALUE = /^\d{4}-\d{2}-\d{2}$/
 const toggle = <T,>(list: T[], value: T): T[] => (list.includes(value) ? list.filter(item => item !== value) : [...list, value])
 
 function MultiPick<T extends string | number>(props: {
@@ -465,7 +471,8 @@ function HistoryPicker({
   })
 
   const setDates = (from: string, to: string, changed: 'from' | 'to') => {
-    if (!from || !to) return
+    // Ô ngày gõ dở (năm 5 chữ số, chưa đủ ngày) thì bỏ qua, không gửi khoảng ngày sai.
+    if (!DATE_VALUE.test(from) || !DATE_VALUE.test(to)) return
     let nextFrom = from
     let nextTo = to
     if (spanDays(nextFrom, nextTo) < 0) {
@@ -580,16 +587,16 @@ function HistoryPicker({
                 onChange={kinds => setQuery(current => ({ ...current, kinds: kinds.length ? kinds : [...CAMPAIGN_HISTORY_KINDS], campaignIds: [] }))} />
               <label className="chd-field" title={t.dateHint}>
                 <span className="chd-label">{t.from}</span>
-                <input type="date" className="chd-input" value={query.from} onChange={event => setDates(event.target.value, query.to, 'from')} />
+                <input type="date" className="chd-input" value={query.from} max={campaignHistoryToday()} onChange={event => setDates(event.target.value, query.to, 'from')} />
               </label>
               <label className="chd-field" title={t.dateHint}>
                 <span className="chd-label">{t.to}</span>
-                <input type="date" className="chd-input" value={query.to} onChange={event => setDates(query.from, event.target.value, 'to')} />
+                <input type="date" className="chd-input" value={query.to} max={campaignHistoryToday()} onChange={event => setDates(query.from, event.target.value, 'to')} />
               </label>
               <label className="chd-field chd-search">
                 <span className="chd-label">{t.search}</span>
                 <span className="chd-input-icon"><Search size={14} />
-                  <input type="search" className="chd-input" value={searchText} placeholder={t.search} onChange={event => setSearchText(event.target.value)} />
+                  <input type="search" className="chd-input" value={searchText} placeholder={t.search} maxLength={CAMPAIGN_HISTORY_MAX_SEARCH} onChange={event => setSearchText(event.target.value)} />
                 </span>
               </label>
               {config.allowGroupByCustomer && (
@@ -603,7 +610,7 @@ function HistoryPicker({
               <aside className="chd-side">
                 <section data-testid="chd-campaigns">
                   <h4>{t.campaigns}</h4>
-                  <input type="search" className="chd-input" placeholder={t.campaignSearch} value={catalogSearch} onChange={event => setCatalogSearch(event.target.value)} />
+                  <input type="search" className="chd-input" placeholder={t.campaignSearch} value={catalogSearch} maxLength={CAMPAIGN_HISTORY_MAX_SEARCH} onChange={event => setCatalogSearch(event.target.value)} />
                   <label className="chd-check">
                     <input type="checkbox" checked={query.campaignIds.length === 0} onChange={() => setQuery(current => ({ ...current, campaignIds: [] }))} />
                     <span>{t.allCampaigns(campaignTotal)}</span>
@@ -680,13 +687,21 @@ function HistoryPicker({
                   <section data-testid="chd-customer-filters">
                     <label className="chd-field">
                       <span className="chd-label">{t.minDays}</span>
-                      <span className="chd-inline"><input type="number" min={0} className="chd-input chd-number" value={query.minDaysSinceLast ?? ''}
-                        onChange={event => setQuery(current => ({ ...current, minDaysSinceLast: event.target.value === '' ? null : Math.max(0, Math.floor(Number(event.target.value))) }))} /> {t.days}</span>
+                      <span className="chd-inline"><input type="text" inputMode="numeric" pattern="[0-9]*"
+                        data-testid="chd-min-days" className="chd-input chd-number" value={query.minDaysSinceLast ?? ''}
+                        onChange={event => {
+                          const minDaysSinceLast = campaignHistoryNumberInput(event.target.value, CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS)
+                          setQuery(current => ({ ...current, minDaysSinceLast }))
+                        }} /> {t.days}</span>
                     </label>
                     <label className="chd-field">
                       <span className="chd-label">{t.maxSends}</span>
-                      <span className="chd-inline"><input type="number" min={0} className="chd-input chd-number" value={query.maxSends ?? ''}
-                        onChange={event => setQuery(current => ({ ...current, maxSends: event.target.value === '' ? null : Math.max(0, Math.floor(Number(event.target.value))) }))} /> {t.times}</span>
+                      <span className="chd-inline"><input type="text" inputMode="numeric" pattern="[0-9]*"
+                        data-testid="chd-max-sends" className="chd-input chd-number" value={query.maxSends ?? ''}
+                        onChange={event => {
+                          const maxSends = campaignHistoryNumberInput(event.target.value, CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS)
+                          setQuery(current => ({ ...current, maxSends }))
+                        }} /> {t.times}</span>
                     </label>
                     <div className="chd-field">
                       <span className="chd-label">{t.friend}</span>

@@ -9,7 +9,7 @@ import { useCampaignStore } from '../../../src/renderer/src/stores/campaignStore
 import { useAuthStore } from '../../../src/renderer/src/stores/authStore'
 import { useUiStore } from '../../../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../../../src/renderer/src/utils/entitlements'
-import { campaignHistoryErrorMessage, normalizeCampaignHistoryRequest } from '../../../src/shared/campaignHistoryData'
+import { CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS, CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS, campaignHistoryErrorMessage, normalizeCampaignHistoryRequest } from '../../../src/shared/campaignHistoryData'
 import { CAMPAIGN_HISTORY_CANCELLED } from '../../../src/shared/campaignHistoryDataDesktop'
 import '../../../src/renderer/src/styles/global.css'
 
@@ -54,6 +54,7 @@ function App() {
   const [generation, setGeneration] = useState(0)
   w.fuzz = {
     app,
+    limits: { maxDays: CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS, maxSends: CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS },
     state: app.core?.state ?? null,
     open: (value: any) => {
       Object.assign(app, { calls: [], alerts: [], created: [], submitted: [] })

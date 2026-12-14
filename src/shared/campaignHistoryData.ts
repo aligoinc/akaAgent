@@ -7,6 +7,23 @@ export const CAMPAIGN_HISTORY_MAX_ROWS = 10_000
 export const CAMPAIGN_HISTORY_PAGE_SIZE = 200
 export const CAMPAIGN_HISTORY_MAX_DAYS = 120
 export const CAMPAIGN_HISTORY_DEFAULT_DAYS = 30
+/** Ô "Đã gửi lần cuối cách hôm nay ít nhất N ngày" (xem theo khách). Khác CAMPAIGN_HISTORY_MAX_DAYS (khoảng ngày lọc). */
+export const CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS = 3650
+/** Ô "Đã gửi tối đa N lần" (xem theo khách). */
+export const CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS = 10_000
+/** Ô tìm kiếm: số ký tự (code point) tối đa được dùng để lọc. */
+export const CAMPAIGN_HISTORY_MAX_SEARCH = 100
+
+/**
+ * Ô số của form (chỉ chữ số, số nguyên 0..max): bỏ mọi ký tự không phải chữ số ASCII; không còn chữ số = trống (không lọc);
+ * lớn hơn max = max. Ô hiện đúng số này và gửi đúng số này.
+ */
+export function campaignHistoryNumberInput(raw: string, max: number): number | null {
+  const digits = String(raw ?? '').replace(/[^0-9]/g, '')
+  if (!digits) return null
+  if (digits.length > 6) return max
+  return Math.min(max, Number(digits))
+}
 
 export const CAMPAIGN_HISTORY_KINDS = [
   'zalo_message_phone',
@@ -439,7 +456,7 @@ const cleanText = (v: unknown): string => {
     if (cp >= 0xd800 && cp <= 0xdfff) continue
     out += cp < 0x20 || cp === 0x7f || cp === 0x85 || cp === 0x2028 || cp === 0x2029 ? ' ' : ch
   }
-  return Array.from(out.trim()).slice(0, 100).join('').trim()
+  return Array.from(out.trim()).slice(0, CAMPAIGN_HISTORY_MAX_SEARCH).join('').trim()
 }
 
 const CUSTOMER_CURSOR = /^(0|[1-9][0-9]{0,6})$/
@@ -495,8 +512,8 @@ export function normalizeCampaignHistoryRequest(raw: unknown): CampaignHistoryRe
     requirePhone: r.requirePhone === true,
     requireUid: r.requireUid === true,
     groupBy,
-    minDaysSinceLast: groupBy === 'customer' ? customerNumber(r.minDaysSinceLast, 3650) : null,
-    maxSends: groupBy === 'customer' ? customerNumber(r.maxSends, 10_000) : null,
+    minDaysSinceLast: groupBy === 'customer' ? customerNumber(r.minDaysSinceLast, CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS) : null,
+    maxSends: groupBy === 'customer' ? customerNumber(r.maxSends, CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS) : null,
     friend: groupBy === 'customer' && (r.friend === 'yes' || r.friend === 'no') ? r.friend : null,
     cursor,
     limit,

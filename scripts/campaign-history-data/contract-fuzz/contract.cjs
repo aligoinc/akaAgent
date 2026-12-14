@@ -96,8 +96,9 @@ function genRequest(r, realCursors) {
   set('requireUid', r.pick([true, false, 'true', 1, undefined]))
   set('groupBy', r.pick(['data', 'customer', 'customer', 'CUSTOMER', null, undefined]))
   if (req.groupBy === 'customer' && r.chance(0.7)) req.accountIds = [r.pick([1, 2, 7])]
-  set('minDaysSinceLast', r.pick([undefined, null, '', 0, 3, 3650, 3651, -1, 1.5, '7', '  ', false, true, [], [2], 1e20]))
-  set('maxSends', r.pick([undefined, null, '', 0, 2, 10000, 10001, -1, '5', false, [], true]))
+  // Boundary values come from the contract constants (GEN_LIMITS); the model below keeps its own literals (V786 SQL bounds).
+  set('minDaysSinceLast', r.pick([undefined, null, '', 0, 3, GEN_LIMITS.maxDays, GEN_LIMITS.maxDays + 1, -1, 1.5, '7', '  ', false, true, [], [2], 1e20, String(GEN_LIMITS.maxDays)]))
+  set('maxSends', r.pick([undefined, null, '', 0, 2, GEN_LIMITS.maxSends, GEN_LIMITS.maxSends + 1, -1, '5', false, [], true, String(GEN_LIMITS.maxSends)]))
   set('friend', r.pick([undefined, null, 'yes', 'no', 'YES', true]))
   set('cursor', genCursor(r, realCursors))
   set('limit', r.pick([undefined, 20, 200, 500, 19, 501, 0, -5, '100', 50.5, NaN, 1e9, '  ', true]))
@@ -196,6 +197,9 @@ function modelText(v) {
   }
   return Array.from(parts.join('').trim()).slice(0, 100).join('').trim()
 }
+
+// Set from the loaded contract in run(); defaults equal V786 so genRequest works before the contract is loaded.
+const GEN_LIMITS = { maxDays: 3650, maxSends: 10000 }
 
 function modelCustomerNumber(v, max) {
   if (v === null || v === undefined) return null
@@ -338,6 +342,29 @@ async function run(r, F, opts) {
   const C = await loadContract()
   const stats = {}
   const inc = k => { stats[k] = (stats[k] || 0) + 1 }
+  if (C.CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS !== undefined) {
+    GEN_LIMITS.maxDays = C.CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS
+    GEN_LIMITS.maxSends = C.CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS
+    // The contract constants must equal what V786 SQL enforces (stated independently here).
+    if (GEN_LIMITS.maxDays !== 3650 || GEN_LIMITS.maxSends !== 10000 || C.CAMPAIGN_HISTORY_MAX_SEARCH !== 100) {
+      F.add('contract.limits', 'customer / search limits in the contract differ from the V786 SQL bounds', { maxDays: GEN_LIMITS.maxDays, maxSends: GEN_LIMITS.maxSends, search: C.CAMPAIGN_HISTORY_MAX_SEARCH })
+    }
+  }
+  // Number boxes of the form: whatever the user types, the value the box produces is null or accepted by the strict model.
+  if (typeof C.campaignHistoryNumberInput === 'function') {
+    const parts = ['0', '7', '9', '00', '-', '.', ',', 'e', '+', ' ', 'x', 'ngày', '٣', '１', '\u0000', '😀', '99999', '1e400', '3651', '10001']
+    for (let i = 0; i < 2000; i++) {
+      let text = ''
+      for (let k = r.int(0, 10); k > 0; k--) text += r.pick(parts)
+      for (const [field, max] of [['minDaysSinceLast', 3650], ['maxSends', 10000]]) {
+        const v = C.campaignHistoryNumberInput(text, field === 'minDaysSinceLast' ? C.CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS : C.CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS)
+        let modelOk = true
+        try { modelCustomerNumber(v, max) } catch { modelOk = false }
+        if (!modelOk || (v !== null && typeof v !== 'number')) F.add('number_input.out_of_range', 'campaignHistoryNumberInput produced a value the V786 bounds reject', { text: show(text), field, v: show(v) })
+      }
+      inc('number_input_checked')
+    }
+  }
 
   // ---- 0. Byte parity of the two copies ------------------------------------------------------------------------------
   const webRepo = process.env.WEBAPP_REPO || path.resolve(ROOT, '../akaAgentWebApp')
