@@ -1,0 +1,47 @@
+{
+  "migration": "migration_v734_engine_facebook_add_friend_login_page",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 08/12/2026: \"Làm bản sửa\" (câu 20205), rồi 14/12/2026: \"Merge và apply luôn đi\"",
+  "pr": "https://github.com/aligoinc/akaAgent/pull/951",
+  "pr_merged_at_vn": "2026-12-14 13:54:40",
+  "pr_merge_commit": "8b2b03f65d54baa62b4e6cb49aff2829c29686d4",
+  "applied_at_vn": "2026-12-14 13:55:23",
+  "verified_at_vn": "2026-12-14 13:55:37",
+  "ledger_version": "20261214065522",
+  "ledger_rows": 1,
+  "file_md5": "ea88ef2c2d29a90b2abb131e64a31a90",
+  "ledger_statements_md5": "ea88ef2c2d29a90b2abb131e64a31a90",
+  "rollback_file_md5": "2c58388a8d826a0cd32a3c240623d342",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (scripts/make-migration-ledger-apply.cjs)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_build_needed": false,
+  "preflight": {
+    "at_vn": "2026-12-14 13:54:52",
+    "ledger_v734_rows": 0,
+    "ledger_last": "migration_v781_tiktok_comment_panel_retry",
+    "steps_on_block_2856": 1,
+    "other_repos_or_worktrees_with_v734": "không có (akaAgent chỉ còn tên cũ migration_v734_engine_facebook_group_post_frequency_english trong lịch sử git, đã đổi số thành V735 trước khi apply)"
+  },
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "472c2019dd3392c5797841157d5ed7ef",
+    "step_md5_in_transaction": "472c2019dd3392c5797841157d5ed7ef",
+    "legacy_block_39_in_transaction": "e8712f551ee23df11353fca29c15525a",
+    "verified_unchanged_after_rollback": "e8712f551ee23df11353fca29c15525a"
+  },
+  "block": {
+    "id": 2856,
+    "before_md5": "e8712f551ee23df11353fca29c15525a",
+    "after_md5": "472c2019dd3392c5797841157d5ed7ef",
+    "legacy_branch_crlf_kept": true
+  },
+  "step": {
+    "id": 17,
+    "before": "e8712f551ee23df11353fca29c15525a",
+    "after": "472c2019dd3392c5797841157d5ed7ef"
+  },
+  "legacy_block_39_md5_unchanged": "e8712f551ee23df11353fca29c15525a",
+  "rollback": "migrations/rollback_v734_engine_facebook_add_friend_login_page.sql (chỉ chạy khi block 2856 đang đúng md5 472c2019…)"
+}

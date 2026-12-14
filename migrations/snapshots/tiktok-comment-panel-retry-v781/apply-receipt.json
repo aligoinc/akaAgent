@@ -1,0 +1,17 @@
+{
+  "migration": "migration_v781_tiktok_comment_panel_retry",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 14/12/2026: \"Apply ngay\" (sau \"làm cách 2 đi\")",
+  "applied_at_vn": "2026-12-14 12:28 (lệnh gửi 12:27:33, xong 12:28:13; updated_at block 05:28:13 UTC)",
+  "method": "supabase db query --linked -f, file bọc bằng scripts/make-migration-ledger-apply.cjs (dòng sổ cùng giao dịch)",
+  "ledger": { "version": "20261214052733", "name": "migration_v781_tiktok_comment_panel_retry", "statements_md5": "619214337614fe1f96446427d5540398", "file_md5": "619214337614fe1f96446427d5540398" },
+  "preflight": { "block_2974_md5": "06af915984ed61e643d138d5ebddb506", "element_exists": false, "ledger_v781": 0 },
+  "postflight": {
+    "block_2974_md5": "6b5a3b151c987f524f33c510ad455bf7",
+    "element": { "id": 1861, "name": "tiktok_comment_panel_error", "xpath": "//*[contains(@class,'DivErrorContainer')]", "category": "tiktok", "is_builtin": true },
+    "other_tiktok_blocks_unchanged": { "profile_videos": "7c5d6f66", "search_videos": "fa9d2994", "like_video": "bce424d8", "search_accounts": "a542cd9b", "open_video": "7d04b005", "comment_submit": "6786a8b3" }
+  },
+  "schema_reload": "không (chỉ UPDATE auto_blocks + INSERT auto_elements)",
+  "rollback": "migrations/rollback_v781_tiktok_comment_panel_retry.sql (trả code V758, xoá element và dòng sổ)",
+  "do_not_reapply": true
+}
