@@ -79,7 +79,7 @@ Báo kết quả (sai token → `claim_lost`; báo lại → trả kết quả c
 
 | `status` vào | `code` | Việc | Bot |
 |---|---|---|---|
-| `sent`, có `replyId` | | `sent`, ghi `reply_id`, `reply_status` (trạng thái cuối: block V790 đọc lại khi TikTok trả 7 "đang xét") | `commentStatus` 2: `hidden_streak` + 1, tới 3 thì tạm dừng 24 giờ `hidden`; khác 2: `hidden_streak` = 0 |
+| `sent`, có `replyId` | | `sent`, ghi `reply_id`, `reply_status` (trạng thái cuối: block V790 đọc lại khi TikTok trả 7 "đang xét") | `commentStatus` 2: `hidden_streak` + 1, tới 3 thì tạm dừng `hidden` 6 giờ (V792; V788 là 24 giờ); khác 2: `hidden_streak` = 0 |
 | `sent`, không `replyId` | | `unknown` `no_reply_id` | |
 | `skipped` | `comment_gone` / `already_replied` | `skipped` + lý do đó | |
 | `failed` | `challenge` | `failed` | tạm dừng 60 phút `challenge` |
@@ -149,3 +149,10 @@ lúc đăng thì block chờ ~30 giây (`recheckDelayMs`), mở lại video, đ�
 [V790](../migrations/migration_v790_tiktok_event_bot_reply_recheck.sql) (số tạm; `node scripts/build-v790-sql.cjs --write`; UPDATE có kiểm md5
 code V789, không DDL; bản V789 đã apply đóng băng ở `scripts/tiktok-event-bot/v789/`). Kiểm: `reply-electron-smoke.cjs` 19 kiểm (thêm 3 ca
 7 → 1 / 2 / vẫn 7); đoạn đọc lại chạy trên TikTok thật (chỉ đọc) ra đúng `status 2` "Shark," của câu trả lời thật 16:16. **V790 đã apply akachat 17:16:14 VN 14/12** (sổ `20261214101614`, md5 sổ = file; [biên nhận](../migrations/snapshots/tiktok-event-bot-v790/apply-receipt.json)).
+
+**Nghỉ 6 giờ khi bị ẩn 3 câu liền (14/12/2026, anh: "Cố định ngắn hơn", "6 giờ"; trước là 24 giờ):**
+[V792](../migrations/migration_v792_tiktok_event_bot_hidden_pause_6h.sql) (số tạm; `node scripts/build-v792-sql.cjs --write`) thay hàm
+`aka_agent_desktop_tiktok_event_bot_report_v1` của V788 bằng CREATE OR REPLACE (kiểm md5 thân trước / sau, giữ quyền; DDL nên PostgREST nạp lại
+schema). `TIKTOK_EVENT_BOT_PAUSE_MINUTES.hidden` = 360 (bản chép WebApp đổi theo). Kiểm: `node scripts/tiktok-event-bot/v788-smoke.cjs
+--with-v792`. **V792 đã apply akachat 17:37:47 VN 14/12** (sổ `20261214103747`, md5 sổ = file; 1 lỗi 500 lúc PostgREST nạp lại schema; [biên nhận](../migrations/snapshots/tiktok-event-bot-v792/apply-receipt.json)).
+
