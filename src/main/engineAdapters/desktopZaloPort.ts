@@ -10,7 +10,8 @@ import type { ZaloOutgoingText as RuntimeOutgoingText, ZaloRuntimeService } from
 import { phoneSearchLimitScope } from '../services/zaloPhoneSearch'
 import { getZaloErrorPolicyByCode } from '../data/repositories/errorPolicyRepository'
 import { checkZaloMessageOptOut, prepareZaloMessageOptOut, updateCampaignInputData } from '../data/repositories/campaignRepository'
-import { appendZaloTagsToExistingContacts, isZaloUidOfOtherAccount } from '../data/repositories/accountContactRepository'
+import { appendZaloTagsToExistingContacts, isZaloUidOfAccount, isZaloUidOfOtherAccount } from '../data/repositories/accountContactRepository'
+import { isPhoneReuseUidEnabled } from '../services/campaignPhoneReuseUidSetting'
 import { applyAkaBizTagsToContactTargets } from '../data/repositories/contactTagRepository'
 import { engagementMessageIds } from '../../shared/zaloCampaignEngagement'
 import { abandonCampaignEngagementSend, beginCampaignEngagementSend, recordCampaignEngagementDetail, stageCampaignEngagementSource }
@@ -200,6 +201,11 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     // Chỉ gọi sau khi Zalo trả 114: UID thuộc danh bạ của tài khoản khác cùng tổ chức (DAT04). Hạn riêng 10 giây, lỗi thì lõi giữ 114.
     uidBelongsToOtherAccount: (ctx, uid) =>
       isZaloUidOfOtherAccount(host.accountId, uid, AbortSignal.any([ctx.signal, AbortSignal.timeout(Math.min(host.callTimeoutMs, 10_000))])),
+    // Nhắn tin theo SĐT chạy bằng UID có sẵn (campaign.phone_reuse_uid): công tắc theo tổ chức của tài khoản, giữ bản đọc 60 giây.
+    phoneReuseUidEnabled: () => isPhoneReuseUidEnabled(host.account.organizationId ?? null),
+    // UID có trong danh bạ của chính tài khoản gửi: một lượt đọc, hạn riêng 5 giây; lỗi thì lõi tra số như cũ.
+    uidBelongsToAccount: (ctx, uid) =>
+      isZaloUidOfAccount(host.accountId, uid, AbortSignal.any([ctx.signal, AbortSignal.timeout(Math.min(host.callTimeoutMs, 5_000))])),
     saveFoundUser: async (ctx, target, user) => {
       await host.saveContact(user)
       const inputDataId = Number(ctx.target.id)

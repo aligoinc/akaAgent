@@ -1786,6 +1786,27 @@ export async function isZaloUidOfOtherAccount(accountId: number, uid: string, si
   return owners.length > 0
 }
 
+/**
+ * UID Zalo này có trong danh bạ (zalo_users) của chính tài khoản đang gửi không. "Nhắn tin theo SĐT" chạy bằng UID có sẵn trong data chỉ
+ * khi UID thuộc đúng tài khoản gửi (UID Zalo gắn theo tài khoản đã quét ra nó). Một lượt đọc theo chỉ mục (account_id, zalo_uid); lỗi đọc
+ * thì ném để lõi tra số như cũ.
+ */
+export async function isZaloUidOfAccount(accountId: number, uid: string, signal?: AbortSignal): Promise<boolean> {
+  const normalizedAccountId = Number(accountId)
+  const target = String(uid || '').trim().replace(/_0$/, '')
+  if (!Number.isFinite(normalizedAccountId) || normalizedAccountId <= 0 || !target) return false
+  let query = client()
+    .from('zalo_users')
+    .select('account_id')
+    .eq('account_id', normalizedAccountId)
+    .in('zalo_uid', [target, `${target}_0`])
+    .limit(1)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw new Error(`Failed to look up Zalo UID in account contacts: ${error.message}`)
+  return (data || []).length > 0
+}
+
 export async function appendZaloTagsToExistingContacts(
   accountId: number,
   contactType: ContactType,
