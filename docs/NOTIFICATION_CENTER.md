@@ -81,6 +81,9 @@ Chia lượt gửi đọc cài đặt tại lúc gửi: email chỉ tới địa
 thiết bị còn hiệu lực có phiên chưa thu hồi/hết hạn; bỏ qua nhân viên không còn quyền akaAgent;
 trần push/giờ (`notifications.push.hourly_cap`, mặc định 60). `notifications.delivery_mode`
 = `dry_run` ghi lượt gửi `skipped` (`last_error_code='dry_run'`) để đối chiếu trước khi gửi thật.
+V794 (14/12/2026, [NOTIFICATION_STOP_WHEN_EXPIRED.md](NOTIFICATION_STOP_WHEN_EXPIRED.md)): khi `notifications.expired_stop` bật, tổ chức
+không còn gói nào còn hạn (quá `notifications.expired_grace_days`) không được lập Chào ngày mới / báo cáo định kỳ và không được
+chia lượt gửi email / push (`last_error = 'package_expired'`); thư xác nhận địa chỉ và thư thử vẫn đi.
 
 `aka_agent_notification_snapshot(p_kind, p_payload)` — chỉ `service_role`, chỉ đọc:
 `campaign` (đếm đối tượng theo trạng thái, kết quả theo hành động × nhóm, hôm nay/lũy kế; dòng
