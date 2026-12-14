@@ -330,3 +330,28 @@ Còn lại / giới hạn:
   không UID (an toàn, chỉ tra số).
 - Lúc chạy bằng UID, lượt nhận data vẫn cần thao tác Tìm SĐT không bị khoá / còn lượt (claim không đổi), và không trừ lượt Tìm SĐT.
 - Chưa chạy với DB thật (hàm chưa apply) và chưa chạy trong app thật.
+
+### 10.1 Kiểm thử lặp (15/12/2026)
+
+Người dùng 15/12 yêu cầu kiểm thử lặp tới ít nhất 3 vòng sạch (lỗi: Fable 5.2 lên phương án, Opus 5.5 sửa). Bốn bộ kiểm, mỗi bộ nhận hạt giống:
+
+| Bộ | Lệnh | Kiểm gì |
+| --- | --- | --- |
+| Hàm DB | `PG_MODULE_DIR=<thư mục có pg> sh scripts/campaign-history-data/fuzz/round.sh <seed> [<mẫu thật>]` | V786 trên PG16 locale ICU en-US so với mô hình độc lập; ~11 nghìn data mô phỏng + data sai lệch + ~140 yêu cầu sai kiểu; mẫu thật 5 nhân viên / 75 chiến dịch / 7.986 data đã ẩn danh (ngoài repo, lấy bằng `fuzz/real-sample-sql.cjs`, chỉ đọc) |
+| Hợp đồng, engine, Desktop | `node scripts/campaign-history-data/contract-fuzz/round.cjs --seed N` | chuẩn hoá yêu cầu, SĐT theo form, kế hoạch thêm data, bước dùng lại UID (cả `runUnit` thật), mã lỗi + chỗ đọc của Desktop |
+| API Web | WebApp `node scripts/campaign-history-fuzz/run.cjs --seed N` | 3.000 thân yêu cầu / kết quả RPC, mã HTTP, hàng đợi, huỷ / ngắt kết nối |
+| Giao diện | `node scripts/campaign-history-data/ui-fuzz/round.cjs --seed N --platform desktop|web|electron` (`selfcheck.cjs` kiểm chính bộ kiểm bằng bản cố tình hỏng) | thao tác ngẫu nhiên trên form thật, so với mô hình: data thêm vào form, số đếm, lỗi + Thử lại, Esc, bố cục 1280×720 / 1024×640 |
+
+Lỗi tìm ra và đã sửa:
+
+- **Nặng:** `zalo_users.is_fr` trên DB thật là integer, V786 so kiểu boolean nên mọi yêu cầu xem theo khách sẽ lỗi 42804 (bài kiểm cũ khai sai kiểu). Sửa `is_fr = 1`; preflight kiểm kiểu 47 cột (`campaign_history_preflight_columns`).
+- V786: thiếu `groupBy` chạy nhầm kiểu xem theo khách; tab / NBSP / chữ JSON không phải chuỗi được coi là có tên / SĐT / UID; yêu cầu sai kiểu ra lỗi nội bộ 22P02 / 22003 / 22008 (nay chỉ `campaign_history_*` SQLSTATE 22023, thêm `campaign_history_cursor`, `campaign_history_request`); 200 chiến dịch chọn theo id thay vì ngày tạo; tiêu đề lý do lấy tuỳ ý; UID tìm phân biệt hoa thường.
+- Desktop biến mọi lỗi DB thành câu chung (lỗi postgrest là object thường); đọc bị huỷ / ngắt kết nối giữ chỗ đọc ~60 giây; Web báo 400 cho lỗi mạng; bảng mã lỗi Desktop / Web lệch (nay một bảng `campaignHistoryDbFailure` trong hợp đồng); tìm kiếm có NUL / nửa emoji ra lỗi DB; con trỏ không kiểm; SĐT JS lệch DB ~23% kiểu số (nay chép đúng `normalizeVietnamMobilePhone` của form); `uid` / `uid_0` coi là hai người; mở form bạn bè / khách hàng cũ không có tài khoản thì đọc mọi tài khoản.
+- Bước dùng lại UID: đọc hồ sơ treo làm đóng data; tin hồ sơ / UID của mình không chứng minh được. Nay mọi nghi ngờ quay về Tìm SĐT, cần `ownZaloUid` hợp lệ khác UID data, `globalId` không rỗng, SĐT data không rỗng.
+- Giao diện: "Đang đọc…" đứng mãi khi lỗi, không Thử lại; số đếm cũ còn sau lỗi; "Chọn cả N" lệch số chọn được; Web giữ chiến dịch ngoài phạm vi sau khi đổi tài khoản / ngày; Esc không đóng; tên dài đẩy lệch cột; bỏ hết ô Kết quả gửi `[]`; Web cho chọn dòng không thêm được; ô số ngày / số lần gửi không giới hạn (nay chỉ nhận chữ số, giữ trong 3.650 / 10.000).
+
+Vòng cuối: hạt giống 11, 12, 13 qua cả bốn bộ (thêm mẫu thật, Electron thật) đều 0 lỗi, không phải sửa bộ kiểm giữa chừng; mọi mẫu từng gây lỗi chạy lại sạch. Chậm nhất hàm DB 577 ms (ids, ~11 nghìn data, máy cục bộ). Kiểm thêm: `test.sh` 114 ca, Desktop smoke 20 ca, Web vitest 1.936 đạt.
+
+Chữ mới cho khách chờ anh duyệt: "Đang có nhiều lượt đọc cùng lúc. Vui lòng thử lại sau ít giây."; "Đọc data quá lâu. Hãy chọn khoảng ngày ngắn hơn hoặc ít chiến dịch hơn rồi thử lại."; "Bỏ {n} dòng thuộc tài khoản Zalo khác."; "Bạn không có quyền đọc data của tài khoản hoặc chiến dịch này."; "Thử lại"; "{n} dòng không chọn được.".
+
+Chưa làm: `oldPhoneCustomers.ts` (Codex) cùng kiểu giữ chỗ đọc 60 giây khi bấm Dừng; mất mạng thật tới DB vẫn giữ chỗ đọc 60 giây (thiết kế chung của bộ điều phối).
