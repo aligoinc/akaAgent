@@ -20,7 +20,9 @@ export function collectTiktokOwners(details: readonly CampaignDetail[]): TiktokF
   const out: TiktokFoundOwner[] = []
   const byName = new Map<string, TiktokFoundOwner>()
   for (const detail of rows) {
-    if (detail.status !== 'thành công') continue
+    // TT14 (V793): comment bị TikTok ẩn ghi "thất bại" nhưng chủ video vẫn là data tìm được (cũng được đẩy Nhóm data).
+    const hiddenComment = (detail.data as { tiktok?: { hidden?: unknown } } | null | undefined)?.tiktok?.hidden === true
+    if (detail.status !== 'thành công' && !hiddenComment) continue
     const record = readTiktokOwnerRecord(detail.data)
     if (!record) continue
     const seen = byName.get(record.username)

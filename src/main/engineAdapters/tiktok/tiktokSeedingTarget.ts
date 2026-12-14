@@ -49,6 +49,8 @@ export const TIKTOK_ERRORS = {
   likeFailed: 'err_tiktok_like_failed',
   /** TT13: đã bấm thả tim mà không thấy TikTok trả lời. */
   likeUnknown: 'err_tiktok_like_unknown',
+  /** TT14 (V793): TikTok trả `comment.status` 2 lúc đăng: comment đã lên nhưng chỉ tài khoản đăng thấy (anh chốt 14/12/2026). */
+  hidden: 'err_tiktok_comment_hidden',
   /** FB53 (V640): AI lọc nội dung lỗi cả mô hình chính lẫn dự phòng; tạm dừng chiến dịch, data về hàng đợi. */
   aiUnavailable: 'err_fb_ai_filter_unavailable',
   network: 'err_network_offline',
@@ -116,12 +118,12 @@ export interface TiktokSeedingTargetDeps {
 interface Candidate { id: string; url: string; username: string; pinned: boolean; views: number | null; caption: string }
 
 class Stop {
-  constructor(readonly errorCode: string, readonly message: string | null, readonly phase: 'before_send' | 'in_flight' = 'before_send',
+  constructor(readonly errorCode: string, readonly message: string | null, readonly phase: 'before_send' | 'in_flight' | 'after_send' = 'before_send',
     readonly block: string | null = null, readonly code = 'tiktok') {}
 }
 class LeaseStop { constructor(readonly stop: WorkflowStop) {} }
 
-const NO_EVIDENCE = new Set<string>([TIKTOK_ERRORS.noVideo, TIKTOK_ERRORS.aiUnavailable, 'err_engine_cancelled', 'err_engine_interrupted_while_sending'])
+const NO_EVIDENCE = new Set<string>([TIKTOK_ERRORS.noVideo, TIKTOK_ERRORS.aiUnavailable, TIKTOK_ERRORS.hidden, 'err_engine_cancelled', 'err_engine_interrupted_while_sending'])
 
 const str = (value: unknown): string => typeof value === 'string' ? value.trim() : value == null ? '' : String(value).trim()
 const obj = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -450,9 +452,13 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
         lastCommentAt = monotonicNow()
         const cid = str(sent.cid)
         const commentStatus = Number(sent.commentStatus)
+        // TT14 (anh chốt 14/12/2026): TikTok trả status 2 lúc đăng là comment bị ẩn với người khác (chỉ tài khoản đăng thấy). Comment đã lên
+        // nên vẫn tính lượt, video vẫn ở sổ (không comment lại); dòng lịch sử "thất bại", 3 data liền thì tài khoản nghỉ comment 6 giờ.
+        // status 7 (đang xét) tới nay luôn thành công khai (đo 14/12/2026, mục 3.5) nên coi như đã comment.
+        const hidden = commentStatus === 2
         const line = `💬 Đã comment vào video của @${candidate.username}: "${shortText(text)}"`
-        log.push({ index: log.length + 1, ...logBase, status: 'success', reason: 'Đã comment' })
-        api.progress(line, 'success')
+        log.push({ index: log.length + 1, ...logBase, status: hidden ? 'failed' : 'success', reason: hidden ? 'Comment bị TikTok ẩn' : 'Đã comment' })
+        if (!hidden) api.progress(line, 'success')
         // Anh chốt 11/12: dòng tiến trình kèm link video.
         if (candidate.url) api.progress(`🔗 ${candidate.url}`, 'info')
         // Chủ video (mục 2.7): trang video có giới thiệu / người theo dõi / số video; trang tài khoản (nguồn theo tài khoản) có thêm link
@@ -468,11 +474,15 @@ export async function runTiktokSeedingTarget(deps: TiktokSeedingTargetDeps): Pro
           videoUrl: candidate.url, caption, commentText: text
         }
         owners.push(owner)
-        const res = await report(step, { ok: true, customerLog: line, data: { tiktok: {
+        const tiktokData = { tiktok: {
           videoId: candidate.id, url: candidate.url, owner: candidate.username, ownerName: authorName, cid: cid || null,
-          commentStatus: Number.isFinite(commentStatus) ? commentStatus : null, text, caption: caption.slice(0, 1000),
+          commentStatus: Number.isFinite(commentStatus) ? commentStatus : null, ...(hidden ? { hidden: true } : {}), text, caption: caption.slice(0, 1000),
           author: { username: owner.username, nickname: owner.nickname, bio: owner.bio, bioLink: owner.bioLink, followers: owner.followers,
-            videoCount: owner.videoCount } } } })
+            videoCount: owner.videoCount } } }
+        const res = hidden
+          ? await report(step, { ...(await failure(new Stop(TIKTOK_ERRORS.hidden, 'TikTok trả comment.status 2: comment chỉ tài khoản đăng thấy',
+            'after_send', TIKTOK_BLOCKS.submit, 'tiktok:hidden'))), data: tiktokData })
+          : await report(step, { ok: true, customerLog: line, data: tiktokData })
         if (res.target.done) return true
         if (likesLeft > 0 && video.digged !== true && !interrupted()) {
           likesLeft -= 1

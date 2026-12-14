@@ -190,7 +190,13 @@ async function runCase(T, seed) {
                 if (!(inGrid && blindPin(open))) bad('comment video không hợp điều kiện', { ...open, settings, captionKeywords, captionAiPrompt })
               }
             }
-            if (how === 'posted') { arrive(); lastPosted = true; sleptSince = false; return { ok: true, output: { posted: true, cid: `c${open.id}`, commentStatus: r.pick([0, 1, 2]) } } }
+            if (how === 'posted') {
+              arrive(); lastPosted = true; sleptSince = false
+              // status 2 = comment bị TikTok ẩn (TT14, V793): dòng thất bại, DB đóng data nên lượt không comment thêm video khác của data này.
+              const commentStatus = p(0.1) ? 2 : r.pick([0, 1, 7])
+              if (commentStatus === 2) faults += 1
+              return { ok: true, output: { posted: true, cid: `c${open.id}`, commentStatus } }
+            }
             if (how === 'reject') return { ok: true, output: { rejected: true, statusCode: 5, statusMsg: r.pick(REJECTS)[0] } }
             if (how === 'timeout_sent') { arrive(); return { ok: true, output: { timedOut: true } } }
             if (how === 'timeout_lost') return { ok: true, output: { timedOut: true } }
@@ -276,7 +282,9 @@ async function runCase(T, seed) {
       // Lỗi sau khi comment đã tới máy chủ thì không được báo "chưa gửi"
       for (const item of reports.filter(x => !x.ok && x.key.startsWith('comment:'))) {
         const video = world.videos.get(item.key.split(':')[1])
-        if (video?.comments && item.phase !== 'in_flight') bad('comment đã tới mà báo là chưa gửi', item)
+        // TT14 (comment bị ẩn) là lỗi sau khi gửi: báo after_send là đúng.
+        if (video?.comments && item.phase !== 'in_flight' && !(item.code === 'err_tiktok_comment_hidden' && item.phase === 'after_send')) bad('comment đã tới mà báo là chưa gửi', item)
+        if (item.code === 'err_tiktok_comment_hidden' && !video?.comments) bad('báo comment bị ẩn khi comment chưa tới', item)
       }
 
       // Ca sạch: không bỏ sót. Số comment phải bằng số video hợp lệ (tới `want`), tính lại độc lập.
