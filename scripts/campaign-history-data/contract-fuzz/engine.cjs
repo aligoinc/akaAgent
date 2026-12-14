@@ -10,7 +10,9 @@ const { spawnSync } = require('node:child_process')
 const { pathToFileURL } = require('node:url')
 const { ROOT, SCRATCH, bundle, show } = require('./lib.cjs')
 
-const TIMEOUT_MS = 40 // compiled PHONE_REUSE_UID_CHECK_TIMEOUT_MS is patched from 5 s to this for speed
+// The compiled constants are patched for speed: each question 40 ms, the step margin 20 ms (the mirror step timeout is 300 ms;
+// with the real 1 s margin the gate would never have time and always pass).
+const PATCHES = { PHONE_REUSE_UID_CHECK_TIMEOUT_MS: 40, PHONE_REUSE_UID_PROFILE_TIMEOUT_MS: 40, PHONE_REUSE_UID_MARGIN_MS: 20 }
 
 async function loadEngine() {
   // Inside the repo so the compiled ESM resolves the repo's node_modules (htmlparser2 ...).
@@ -21,10 +23,13 @@ async function loadEngine() {
   if (r.status !== 0) throw new Error('tsc: ' + (r.stdout || r.stderr))
   fs.writeFileSync(path.join(out, 'package.json'), '{"type":"module"}')
   const file = path.join(out, 'zalo/phoneReuseUid.js')
-  const src = fs.readFileSync(file, 'utf8')
-  const patched = src.replace(/PHONE_REUSE_UID_CHECK_TIMEOUT_MS = [0-9_]+/, `PHONE_REUSE_UID_CHECK_TIMEOUT_MS = ${TIMEOUT_MS}`)
-  if (patched === src) throw new Error('could not patch PHONE_REUSE_UID_CHECK_TIMEOUT_MS')
-  fs.writeFileSync(file, patched)
+  let src = fs.readFileSync(file, 'utf8')
+  for (const [name, value] of Object.entries(PATCHES)) {
+    const next = src.replace(new RegExp(`${name} = [0-9_]+`), `${name} = ${value}`)
+    if (next === src) throw new Error(`could not patch ${name}`)
+    src = next
+  }
+  fs.writeFileSync(file, src)
   return import(pathToFileURL(path.join(out, 'index.js')).href)
 }
 
@@ -58,7 +63,20 @@ function genCase(r) {
   const optBeh = behave(r, [false, false, false, true])
   const claimLookup = r.pick([undefined, undefined, undefined, { decision: 'skip', gate: 'target_check' }, { decision: 'wait', note: 'x' }])
   const claimMessage = r.pick([undefined, undefined, { decision: 'skip', gate: 'target_check' }])
-  return { uidBase, dataUid, phone, ownBeh, settingBeh, belongsBeh, profileBeh, findBeh, optBeh, claimLookup, claimMessage, abort: r.chance(0.03) }
+  const c = { uidBase, dataUid, phone, ownBeh, settingBeh, belongsBeh, profileBeh, findBeh, optBeh, claimLookup, claimMessage, abort: r.chance(0.03) }
+  if (r.chance(0.4)) {
+    // Mostly-valid case so the resolved path is exercised; then break at most one condition.
+    Object.assign(c, { dataUid: r.pick([uidBase, `${uidBase}_0`]), phone: '0912345678', ownBeh: { kind: 'value', value: OWN },
+      settingBeh: { kind: 'value', value: true }, belongsBeh: { kind: 'value', value: true }, profileBeh: { kind: 'value', value: 'same' }, claimLookup: undefined })
+    const breakOne = r.pick([null, null, 'own', 'setting', 'belongs', 'profile', 'phone', 'uid'])
+    if (breakOne === 'own') c.ownBeh = r.chance(0.3) ? { kind: 'missing' } : behave(r, [null, '', 12345, uidBase, `${uidBase}_0`, `${OWN}_0`, '0' + OWN.slice(1)])
+    if (breakOne === 'setting') c.settingBeh = r.chance(0.2) ? { kind: 'missing' } : behave(r, [false, 'true', 1, null, {}])
+    if (breakOne === 'belongs') c.belongsBeh = r.chance(0.2) ? { kind: 'missing' } : behave(r, [false, 'yes', 1, null])
+    if (breakOne === 'profile') c.profileBeh = behave(r, ['other', null, 'junk_string', 'junk_number', 'empty_obj', 'no_global', 'uid_null', 'blank_global', 'numeric_uid'])
+    if (breakOne === 'phone') c.phone = r.pick(['', '  ', null])
+    if (breakOne === 'uid') c.dataUid = r.pick(['0' + uidBase.slice(1), Number(uidBase), '84912345678', OWN])
+  }
+  return c
 }
 
 function makePort(c, log) {
@@ -71,6 +89,8 @@ function makePort(c, log) {
       case 'empty_obj': return {}
       case 'no_global': return { uid, displayName: 'Lan', raw: {} }
       case 'uid_null': return { uid: null, globalId: 'G-NULLUID', raw: {} }
+      case 'blank_global': return { uid, globalId: '   ', raw: {} }
+      case 'numeric_uid': return { uid: Number(String(uid).replace(/_0$/, '')), globalId: 'G-NUM', raw: {} }
       default: return kind
     }
   }
@@ -114,8 +134,9 @@ async function runSteps(steps, target, actions, abortEarly) {
     else {
       // runStep: the whole step runs under the step deadline; a timeout or throw becomes a failed outcome of the step's action.
       let timer
+      const started = Date.now()
       const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`step:${step.key} timeout`)), STEP_TIMEOUT_MS) })
-      try { raw = await Promise.race([step.run({ ...ctx, remainingMs: () => STEP_TIMEOUT_MS }), deadline]) } catch (error) { raw = { ok: false, thrown: String(error && error.message || error) } } finally { clearTimeout(timer) }
+      try { raw = await Promise.race([step.run({ ...ctx, remainingMs: () => STEP_TIMEOUT_MS - (Date.now() - started) }), deadline]) } catch (error) { raw = { ok: false, thrown: String(error && error.message || error) } } finally { clearTimeout(timer) }
     }
     if (raw.ok && raw.state) Object.assign(state, raw.state)
     if (raw.ok && raw.noOutcome && !step.gate) continue
@@ -125,6 +146,22 @@ async function runSteps(steps, target, actions, abortEarly) {
     if (!raw.ok) break
   }
   return { reports, state, aborted: ac.signal.aborted }
+}
+
+function settingModel(row) {
+  const off = { mode: 'off', organizationIds: [] }
+  if (!row || row.is_active !== true || row.is_secret !== false) return off
+  let v = row.value
+  if (typeof v === 'string') { try { v = JSON.parse(v) } catch { return off } }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return off
+  if (v.mode === 'all') return { mode: 'all', organizationIds: [] }
+  if (v.mode !== 'orgs' || !Array.isArray(v.organizationIds)) return off
+  const ids = []
+  for (const x of v.organizationIds) {
+    if (typeof x === 'number' && Number.isSafeInteger(x) && x > 0) { if (!ids.includes(x)) ids.push(x) }
+    else if (typeof x === 'string' && /^[1-9][0-9]{0,15}$/.test(x) && Number.isSafeInteger(Number(x))) { if (!ids.includes(Number(x))) ids.push(Number(x)) }
+  }
+  return ids.length ? { mode: 'orgs', organizationIds: ids } : off
 }
 
 async function run(r, F, opts) {
@@ -141,10 +178,14 @@ async function run(r, F, opts) {
     const t = v.trim()
     const digits = t.replace(/_0$/, '')
     const looksPhone = /^(?:84|0)?[35789]\d{8}$/.test(digits) || /^(?:84|0)\d{8,10}$/.test(digits)
-    const model = /^\d{12,25}$/.test(digits) && !looksPhone ? t : null
+    const model = /^[1-9]\d{11,24}$/.test(digits) && !looksPhone ? t : null
     inc('candidate')
-    if (got !== model) F.add('engine.candidate_model', 'phoneReuseUidCandidate differs from model (12–25 digits, optional _0, not phone-shaped)', { input: v, got, model })
+    if (got !== model) F.add('engine.candidate_model', 'phoneReuseUidCandidate differs from model (12–25 digits, no leading 0, optional _0, not phone-shaped)', { input: v, got, model })
     if (got && /^0/.test(got)) F.add('engine.candidate_leading_zero', 'a 12–25 digit value with a leading 0 is accepted as a UID candidate (real Zalo UIDs never start with 0); it costs a belongs check per data', { input: v })
+  }
+
+  for (const v of [Number('4213006823217895530'), 4213006823217895, null, undefined, ['4213006823217895530'], { uid: '4213006823217895530' }, true]) {
+    if (E.phoneReuseUidCandidate(v) !== null) F.add('engine.candidate_non_string', 'a non-string UID is accepted as a candidate', { input: show(v) })
   }
 
   // ---- 2b. parsePhoneReuseUidSetting / phoneReuseUidEnabledFor ------------------------------------------------------
@@ -163,6 +204,9 @@ async function run(r, F, opts) {
       if (raw && typeof raw === 'object' && Array.isArray(raw.organizationIds) && raw.organizationIds.includes(true)) F.add('engine.setting_true_is_org1', 'organizationIds:[true] enables organization 1 (Number(true) = 1)', { row: show(row) })
     }
     if (row && row.is_active === 'false' && s.mode !== 'off') F.add('engine.setting_is_active_string', 'is_active "false" (string) is treated as active', { row: show(row), s })
+    // Strict model: on only for is_active === true and is_secret === false; ids only safe positive numbers or ^[1-9][0-9]{0,15}$ strings.
+    const model = settingModel(row)
+    if (show(model) !== show({ mode: s.mode, organizationIds: [...s.organizationIds] })) F.add('engine.setting_model', 'parsePhoneReuseUidSetting differs from the strict model', { row: show(row), got: s, model })
     for (const org of [5, 6, 7, null, undefined, 0, '5', NaN]) {
       const on = E.phoneReuseUidEnabledFor(s, org)
       if (s.mode === 'off' && on) F.add('engine.setting_off_on', 'off but enabled', { s, org })
@@ -180,8 +224,8 @@ async function run(r, F, opts) {
     let steps
     try { steps = E.buildZaloMessagePhoneSteps(campaign(extra), port) } catch (error) { F.add('engine.build_throw', 'buildZaloMessagePhoneSteps threw', { error: String(error) }); continue }
     const hasGate = steps.some(s => s.key === 'reuse_uid')
-    const expectGate = typeof port.phoneReuseUidEnabled === 'function' && typeof port.uidBelongsToAccount === 'function'
-    if (hasGate !== expectGate) F.add('engine.gate_presence', 'reuse gate present iff both port functions exist', { hasGate, expectGate })
+    const expectGate = typeof port.phoneReuseUidEnabled === 'function' && typeof port.uidBelongsToAccount === 'function' && typeof port.ownZaloUid === 'function'
+    if (hasGate !== expectGate) F.add('engine.gate_presence', 'reuse gate present iff all three port functions exist', { hasGate, expectGate })
     const target = { id: 101, name: 'Lan', phone: c.phone, uid: c.dataUid }
     const actions = {}
     if (c.claimLookup) actions.zalo_find_phone_user = c.claimLookup
@@ -197,19 +241,31 @@ async function run(r, F, opts) {
     const settingVal = c.settingBeh.kind === 'value' ? c.settingBeh.value : undefined
     const belongsVal = c.belongsBeh.kind === 'value' ? c.belongsBeh.value : undefined
     const ownVal = c.ownBeh.kind === 'value' ? c.ownBeh.value : undefined
-    const profileOk = c.profileBeh.kind === 'value' && c.profileBeh.value !== null
+    const profileOk = c.profileBeh.kind === 'value' && c.profileBeh.value === 'same' // the only kind with uid = data UID and a globalId
     const sends = log.filter(x => x[0] === 'send' || x[0] === 'friend')
     // I1: the gate never produces an outcome / history row.
-    if (res.reports.some(x => x.key === 'reuse_uid')) F.add('engine.gate_reported', 'reuse_uid gate produced an outcome (would write a history row / close the data)', { case: show(c), reports: show(res.reports) })
+    const gateReport = res.reports.find(x => x.key === 'reuse_uid')
+    if (gateReport) {
+      // An abort during the gate rethrows like an abort during the lookup: a failed outcome that ends the data, nothing after it.
+      const abortShape = res.aborted && gateReport.ok === false && typeof gateReport.thrown === 'string' && res.reports[res.reports.length - 1] === gateReport
+      if (!abortShape) F.add('engine.gate_reported', 'reuse_uid gate produced an outcome (would write a history row / close the data)', { case: show(c), reports: show(res.reports) })
+      else inc('gate_abort')
+    }
+    if (res.aborted) {
+      const last = res.reports[res.reports.length - 1]
+      if (last && last.ok === false && last.thrown && !['reuse_uid', 'lookup'].includes(last.key) && !log.some(x => x[0] === 'send' || x[0] === 'friend')) inc('abort_other_step')
+    }
     if (res.state.phoneResolvedByUid) {
       // I2: resolution only when every condition was proven.
       const why = []
       if (!cand) why.push('candidate')
+      if (!String(c.phone ?? '').trim()) why.push('phone')
       if (settingVal !== true) why.push(`setting=${show(settingVal)}`)
       if (belongsVal !== true) why.push(`belongs=${show(belongsVal)}`)
       if (!profileOk) why.push('profile')
-      if (c.ownBeh.kind !== 'value' || c.ownBeh.kind === 'missing') why.push(`own=${c.ownBeh.kind}`)
-      else if (E.sameZaloUid(String(ownVal ?? ''), String(cand))) why.push('own_uid')
+      if (c.ownBeh.kind !== 'value') why.push(`own=${c.ownBeh.kind}`)
+      else if (typeof ownVal !== 'string' || !/^[1-9][0-9]{4,29}$/.test(ownVal.trim().replace(/_0$/, ''))) why.push('own_invalid')
+      else if (E.sameZaloUid(ownVal, String(cand))) why.push('own_uid')
       const keyWhy = why.filter(w => !w.startsWith('own='))
       if (keyWhy.length) F.add('engine.resolved_without_proof', 'data resolved by UID although a condition was not proven', { why: keyWhy, case: show(c) })
       else if (why.length) F.add(`engine.resolved_own_unknown.${c.ownBeh.kind}`, 'data resolved by UID although the "not the sender itself" check could not run (ownZaloUid missing / threw / hung); the doc says any error → normal lookup', { case: show({ dataUid: c.dataUid, own: c.ownBeh }) })
@@ -219,7 +275,7 @@ async function run(r, F, opts) {
       for (const s of sends) if (s[1] !== cand) F.add('engine.wrong_send_target', 'send went to a UID other than the data UID after UID resolution', { sent: s[1], dataUid: c.dataUid })
       // I5: profile of another user accepted.
       if (c.profileBeh.value === 'other') F.add('engine.profile_uid_mismatch', 'getUserProfile returned a different user (profile.uid ≠ data UID) and the gate still resolved: opt-out / send exclusion use that other user\'s globalId while the message goes to the data UID', { dataUid: c.dataUid, profileUid: '4999999999999999999' })
-      if (['junk_string', 'junk_number', 'empty_obj', 'uid_null'].includes(c.profileBeh.value)) F.add(`engine.profile_junk_accepted.${c.profileBeh.value}`, 'gate resolved with a junk profile (no uid / not an object): opt-out by globalId is silently skipped', { profile: c.profileBeh.value })
+      if (['junk_string', 'junk_number', 'empty_obj', 'uid_null', 'no_global', 'blank_global', 'numeric_uid'].includes(c.profileBeh.value)) F.add(`engine.profile_junk_accepted.${c.profileBeh.value}`, 'gate resolved with a junk profile (no uid / not an object): opt-out by globalId is silently skipped', { profile: c.profileBeh.value })
     } else {
       // Not resolved: normal lookup unless claim skipped / is waiting.
       const lookupExpected = !c.claimLookup && !c.abort

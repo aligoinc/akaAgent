@@ -9,6 +9,8 @@ const crypto = require('node:crypto')
 const { ROOT, bundle, startCluster, show } = require('./lib.cjs')
 
 const MOBILE_RE = /^0[35789][0-9]{8}$/
+// Old 11-digit mobile prefixes (0162 → 032 ...): a 10-digit input "162xxxxxxx" is mapped by the form and may not be by SQL (accepted).
+const OLD_PREFIX_10 = /^01(2[0-9]|6[2-9]|8[689]|99)$/
 
 async function loadContract() {
   return bundle(path.join(ROOT, 'src/shared/campaignHistoryData.ts'), 'campaignHistoryData')
@@ -123,7 +125,8 @@ function requestProblems(C, q) {
   if (!q.engagements.every(k => C.CAMPAIGN_HISTORY_ENGAGEMENTS.includes(k))) p.push('engagements')
   if (!q.codes.every(c => /^[A-Z]{1,5}[0-9]{2,3}$/.test(c)) || q.codes.length > 100) p.push('codes')
   for (const k of ['search', 'catalogSearch']) {
-    if (typeof q[k] !== 'string' || q[k].length > 100 || q[k] !== q[k].trim()) p.push(`${k}_shape`)
+    if (typeof q[k] !== 'string' || Array.from(q[k]).length > 100 || q[k] !== q[k].trim()) p.push(`${k}_shape`)
+    if (typeof q[k] === 'string' && /[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(q[k])) p.push(`${k}_control`)
     if (typeof q[k] === 'string' && q[k].includes('\u0000')) p.push(`${k}_nul`)
     if (typeof q[k] === 'string' && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(q[k])) p.push(`${k}_lone_surrogate`)
   }
@@ -136,22 +139,112 @@ function requestProblems(C, q) {
   if (q.friend !== null && q.friend !== 'yes' && q.friend !== 'no') p.push('friend')
   if (q.mode === 'ids' ? q.limit !== 10000 : !(Number.isInteger(q.limit) && q.limit >= 20 && q.limit <= 500)) p.push('limit')
   if (q.cursor !== null) {
+    if (q.mode !== 'page') p.push('cursor_outside_page')
     if (typeof q.cursor !== 'string') p.push('cursor_type')
-    else if (q.groupBy === 'customer' ? !/^-?\d{1,9}$/.test(q.cursor.trim()) : !/^\s*\d{1,18}\s*:\s*\d{1,18}\s*$/.test(q.cursor)) p.push('cursor_format')
+    else if (q.groupBy === 'customer' ? !/^(0|[1-9][0-9]{0,6})$/.test(q.cursor) : !/^[1-9][0-9]{0,17}:[1-9][0-9]{0,17}$/.test(q.cursor)) p.push('cursor_format')
   }
+  if (q.accountIds.length > 500) p.push('accountIds_len500')
+  // Payload sent to the DB: no NUL, every string well formed (jsonb text cannot hold either).
+  const payload = JSON.stringify(C.campaignHistoryRpcPayload(q))
+  if (payload.includes('\\u0000')) p.push('payload_nul')
+  const strings = []
+  const walk = v => { if (typeof v === 'string') strings.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk) }
+  walk(C.campaignHistoryRpcPayload(q))
+  if (!strings.every(x => x.isWellFormed())) p.push('payload_not_well_formed')
   return p
 }
 
-/** Strict reading of the ids contract: safe positive integers or canonical decimal strings, de-duplicated, order kept. */
-function strictIds(xs, max) {
-  if (!Array.isArray(xs)) return []
+class ModelReject extends Error { constructor(code) { super(code); this.code = code } }
+const reject = code => { throw new ModelReject(code) }
+
+/** Strict reading of the ids contract: missing = []; any element that is not a safe positive integer or a canonical decimal string
+ * rejects the whole request (dropping it would silently widen the read); de-duplicated, order kept. */
+function strictIds(xs, max, overCode) {
+  if (xs === undefined || xs === null) return []
+  if (!Array.isArray(xs)) reject('campaign_history_request')
   const out = []
   for (const x of xs) {
-    const n = typeof x === 'number' ? x : typeof x === 'string' && /^\s*[1-9]\d*\s*$/.test(x) ? Number(x) : NaN
-    if (Number.isSafeInteger(n) && n > 0 && !out.includes(n)) out.push(n)
-    if (out.length > max) break
+    let n
+    if (typeof x === 'number' && Number.isSafeInteger(x) && x > 0) n = x
+    else if (typeof x === 'string' && /^[1-9][0-9]{0,15}$/.test(x) && Number.isSafeInteger(Number(x))) n = Number(x)
+    else reject('campaign_history_request')
+    if (!out.includes(n)) out.push(n)
   }
+  if (out.length > max) return overCode ? reject(overCode) : out.slice(0, max)
   return out
+}
+
+/** Real calendar day yyyy-mm-dd, year 0001..9999. */
+function modelDate(s) {
+  if (typeof s !== 'string') return false
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  if (y < 1 || mo < 1 || mo > 12 || d < 1) return false
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+  const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1]
+  return d <= dim
+}
+
+/** Text fields: lone surrogates dropped, controls / line separators → space, trimmed, 100 code points. */
+function modelText(v) {
+  if (typeof v !== 'string') return ''
+  const parts = []
+  for (const ch of Array.from(v)) {
+    if (/^\p{Cs}$/u.test(ch)) continue
+    parts.push(/^[\u0000-\u001f\u007f\u0085\u2028\u2029]$/.test(ch) ? ' ' : ch)
+  }
+  return Array.from(parts.join('').trim()).slice(0, 100).join('').trim()
+}
+
+function modelCustomerNumber(v, max) {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'string') {
+    if (v.trim() === '') return null
+    if (/^[0-9]{1,4}$/.test(v) && Number(v) <= max) return Number(v)
+    return reject('campaign_history_request')
+  }
+  if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max) return v
+  return reject('campaign_history_request')
+}
+
+/** Independent model of normalizeCampaignHistoryRequest (plan D). Returns the expected request or { reject: code }. */
+function modelNormalize(C, raw) {
+  try {
+    const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+    if (!['catalog', 'summary', 'page', 'ids'].includes(r.mode)) reject('campaign_history_mode')
+    if (!modelDate(r.from) || !modelDate(r.to)) reject('campaign_history_dates')
+    const span = Math.round((Date.parse(`${r.to}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86400000)
+    if (!(span >= 0 && span <= 119)) reject('campaign_history_dates')
+    const accountIds = strictIds(r.accountIds, 500)
+    const campaignIds = strictIds(r.campaignIds, 200, 'campaign_history_campaigns')
+    const groupBy = r.groupBy === 'customer' ? 'customer' : 'data'
+    if (groupBy === 'customer' && accountIds.length !== 1) reject('campaign_history_customer_account')
+    let limit = 200
+    if (r.mode === 'ids') limit = 10000
+    else if (typeof r.limit === 'number' && Number.isSafeInteger(r.limit)) limit = Math.min(500, Math.max(20, r.limit))
+    else if (typeof r.limit === 'string' && /^[0-9]{1,3}$/.test(r.limit)) limit = Math.min(500, Math.max(20, Number(r.limit)))
+    let cursor = null
+    if (r.mode === 'page' && !(r.cursor === null || r.cursor === undefined || r.cursor === '')) {
+      const re = groupBy === 'customer' ? /^(0|[1-9][0-9]{0,6})$/ : /^[1-9][0-9]{0,17}:[1-9][0-9]{0,17}$/
+      if (typeof r.cursor !== 'string' || !re.test(r.cursor)) reject('campaign_history_cursor')
+      cursor = r.cursor
+    }
+    const sel = (xs, allowed) => (Array.isArray(xs) ? allowed.filter(a => xs.includes(a)) : [])
+    const kinds = sel(r.kinds, C.CAMPAIGN_HISTORY_KINDS)
+    const codes = Array.isArray(r.codes) ? [...new Set(r.codes.filter(x => typeof x === 'string' && /^[A-Z]{1,5}[0-9]{2,3}$/.test(x)))].slice(0, 100) : []
+    const minDaysSinceLast = groupBy === 'customer' ? modelCustomerNumber(r.minDaysSinceLast, 3650) : null
+    const maxSends = groupBy === 'customer' ? modelCustomerNumber(r.maxSends, 10000) : null
+    return {
+      mode: r.mode, accountIds, kinds: kinds.length ? kinds : [...C.CAMPAIGN_HISTORY_KINDS], from: r.from, to: r.to, campaignIds,
+      results: sel(r.results, C.CAMPAIGN_HISTORY_RESULTS), codes, engagements: sel(r.engagements, C.CAMPAIGN_HISTORY_ENGAGEMENTS),
+      search: modelText(r.search), requirePhone: r.requirePhone === true, requireUid: r.requireUid === true, groupBy, minDaysSinceLast, maxSends,
+      friend: groupBy === 'customer' && (r.friend === 'yes' || r.friend === 'no') ? r.friend : null, cursor, limit, catalogSearch: modelText(r.catalogSearch),
+    }
+  } catch (error) {
+    if (error instanceof ModelReject) return { reject: error.code }
+    throw error
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -194,31 +287,39 @@ function genPhone(r) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // planCampaignHistoryAdd independent model
-function modelPlan(C, target, picked, accounts, existing, dropUnknown) {
+// UID key: whitespace / zero-width / separators removed, one trailing "_0" dropped, 5–30 digits; else ''.
+const UID_STRIP = /[\s\u001c-\u001f\u0085\u00a0\u1680\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]/g
+function modelUidKey(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return ''
+  const s = String(v).replace(UID_STRIP, '')
+  const t = s.endsWith('_0') ? s.slice(0, -2) : s
+  return /^[0-9]{5,30}$/.test(t) ? t : ''
+}
+
+function modelPlan(C, target, picked, accounts, existing, dropUnknown, formPhone) {
   const byPhone = target === 'zalo_message_phone'
-  const norm = C.normalizeCampaignHistoryPhone
-  const havePhones = new Set(existing.phones)
-  const haveUids = new Set(existing.uids)
+  const havePhones = new Set([...existing.phones].map(formPhone).filter(Boolean))
+  const haveUids = new Set([...existing.uids].map(modelUidKey).filter(Boolean))
+  const one = accounts.length === 1 ? accounts[0] : null
   const seen = new Set()
   const rows = []
-  const c = { missing: 0, duplicates: 0, existing: 0, unknown: 0, withUid: 0, phoneOnly: 0 }
+  const c = { missing: 0, duplicates: 0, existing: 0, unknown: 0, otherAccount: 0, withUid: 0, phoneOnly: 0 }
   for (const p of picked) {
     if (p.result === 'unknown') { c.unknown++; if (dropUnknown) continue }
-    const phone = norm(p.phone)
-    const uid = String(p.uid ?? '').trim()
+    const phone = formPhone(p.phone)
+    const uid = modelUidKey(p.uid)
     const key = byPhone ? phone : uid
     if (!key) { c.missing++; continue }
+    if (!byPhone && (one === null || p.accountId !== one)) { c.otherAccount++; continue }
     if (seen.has(key)) { c.duplicates++; continue }
     seen.add(key)
     if ((byPhone ? havePhones : haveUids).has(key)) { c.existing++; continue }
-    let keptUid = uid
-    if (byPhone && accounts.length === 1) {
-      keptUid = accounts[0] === p.accountId ? uid : ''
-      if (keptUid) c.withUid++; else c.phoneOnly++
-    }
+    const keptUid = byPhone && one !== null && p.accountId !== one ? '' : uid
     rows.push({ name: String(p.name ?? '').trim(), phone, uid: keptUid, sourceAccountId: p.accountId })
   }
-  return { rows, ...c }
+  const kept = rows.slice(0, C.CAMPAIGN_HISTORY_MAX_ROWS)
+  if (byPhone && one !== null) for (const row of kept) { if (row.uid) c.withUid++; else c.phoneOnly++ }
+  return { rows, kept, ...c }
 }
 
 function genPick(r, uidPool, phonePool) {
@@ -226,7 +327,7 @@ function genPick(r, uidPool, phonePool) {
   return {
     name: r.pick(['An', ' Bình ', '', null, undefined, 'x'.repeat(300), '​', 12]),
     phone: r.chance(0.8) ? r.pick(phonePool) : r.pick([null, undefined, '', 'abc']),
-    uid: r.chance(0.75) ? r.pick(uidPool) : r.pick([null, undefined, '', '   ', '\t', '​', 123]),
+    uid: r.chance(0.75) ? r.pick(uidPool) : r.pick([null, undefined, '', '   ', '\t', '​', 123, 4213006823217895, '1234', 'U1', '42 13 00 68 23']),
     accountId: r.chance(0.9) ? r.pick([1, 2, 3]) : r.pick([NaN, '1', 0, null, undefined]),
     result,
   }
@@ -253,27 +354,24 @@ async function run(r, F, opts) {
   const accepted = []
   for (let i = 0; i < N; i++) {
     const raw = genRequest(r, [])
+    const model = modelNormalize(C, raw)
     let q
     try {
       q = C.normalizeCampaignHistoryRequest(raw)
     } catch (error) {
       if (!(error instanceof C.CampaignHistoryRequestError)) F.add('normalize.throw', 'normalizeCampaignHistoryRequest threw a non-contract error', { raw: show(raw), error: String(error) })
-      else inc(`reject:${error.code}`)
+      else {
+        inc(`reject:${error.code}`)
+        if (model.reject !== error.code) F.add(model.reject ? 'normalize.reject_code' : 'normalize.rejects_valid', 'normalizer rejects differently from the strict model', { raw: show(raw), got: error.code, model: show(model) })
+      }
       continue
     }
     inc('accepted')
-    for (const prob of requestProblems(C, q)) F.add(`normalize.invariant.${prob}`, `normalized request breaks invariant "${prob}"`, { raw: show(raw), out: show(q) })
-    // Model differences in id coercion (informational): actual accepts more than the strict reading.
-    if (raw && typeof raw === 'object') {
-      const strictAcc = strictIds(raw.accountIds, 500)
-      if (show(strictAcc) !== show(q.accountIds)) F.add('normalize.lenient_ids', 'accountIds coercion is more lenient than "positive integer or decimal string" (Number(true)=1, Number([5])=5, \'0x1f\'=31, \'1e3\'=1000)', { in: show(raw.accountIds), out: show(q.accountIds), strict: show(strictAcc) })
-      for (const k of ['minDaysSinceLast', 'maxSends']) {
-        const v = raw[k]
-        if (q.groupBy === 'customer' && q[k] !== null && typeof v !== 'number' && !(typeof v === 'string' && /^\s*\d+\s*$/.test(v)))
-          F.add(`normalize.lenient_${k}`, `${k} turns a non-numeric value into a filter (Number(false)=0, Number([])=0, Number('  ')=0, Number(true)=1)`, { in: show(v), out: q[k] })
-      }
-      if (raw.mode !== 'ids' && raw.accountIds && Array.isArray(raw.accountIds) && q.accountIds.length > 500) F.add('normalize.accountIds_cap', 'accountIds may exceed 500 (uniqNums keeps max+1)', { len: q.accountIds.length })
+    if (model.reject) F.add(`normalize.lenient_${model.reject.replace('campaign_history_', '')}`, 'normalizer accepts a request the strict model rejects', { raw: show(raw), out: show(q) })
+    else for (const k of Object.keys({ ...model, ...q })) {
+      if (show(model[k]) !== show(q[k])) F.add(`normalize.model.${k}`, `normalized "${k}" differs from the strict model`, { in: show(raw && raw[k]), got: show(q[k]), model: show(model[k]) })
     }
+    for (const prob of requestProblems(C, q)) F.add(`normalize.invariant.${prob}`, `normalized request breaks invariant "${prob}"`, { raw: show(raw), out: show(q) })
     accepted.push({ raw, q })
   }
 
@@ -361,10 +459,15 @@ async function run(r, F, opts) {
         }
       }
       // Directed: hand-made cursors through the normalizer to the DB.
-      for (const cursor of ['abc', '1:', '5', '18:x', '99999999999999999999:1', '2147483648', '1:2:3', ' 18 : 1810 ']) {
+      for (const cursor of ['abc', '1:', '5', '0', '9999999', '18:x', '99999999999999999999:1', '999999999999999999:999999999999999999', '1:1', '2147483648', '1:2:3', ' 18 : 1810 ']) {
         for (const groupBy of ['data', 'customer']) {
           const raw = { mode: 'page', from: '2026-11-20', to: '2026-12-10', accountIds: [1], groupBy, cursor }
-          const q = C.normalizeCampaignHistoryRequest(raw)
+          let q
+          try { q = C.normalizeCampaignHistoryRequest(raw) } catch (error) {
+            if (error.code !== 'campaign_history_cursor') F.add('cursor.reject_code', 'malformed cursor rejected with an unexpected code', { raw: show(raw), code: error.code })
+            inc('directed_cursor_rejected')
+            continue
+          }
           const res = await call(q)
           inc('directed_cursor')
           if (!res.ok && !/^campaign_history_/.test(res.message))
@@ -386,13 +489,13 @@ async function run(r, F, opts) {
       const res = await client.query('SELECT x, public.normalize_phone(x) AS n FROM unnest($1::text[]) WITH ORDINALITY u(x, i) ORDER BY i', [phones])
       for (const row of res.rows) {
         const js = C.normalizeCampaignHistoryPhone(row.x)
-        const sqlValid = MOBILE_RE.test(row.n || '') ? row.n : ''
         inc('phone_cases')
-        if (js === sqlValid) continue
-        const cls = js === '' ? 'js_drops_sql_keeps_mobile'
-          : sqlValid === '' ? (row.n ? 'js_keeps_sql_gives_other' : 'js_keeps_sql_empty')
-          : 'different_number'
-        F.add(`phone.parity.${cls}`, `normalizeCampaignHistoryPhone differs from SQL public.normalize_phone (doc: dedupe by normalize_phone) [${cls}]`, { input: row.x, js, sql: row.n })
+        // The contract follows the form (normalizeVietnamMobilePhone); SQL is compared only when it gives a mobile number.
+        if (!MOBILE_RE.test(row.n || '') || js === row.n) continue
+        const digits = String(row.x).replace(/\D+/g, '')
+        if (digits.length === 10 && /^1[0-9]{2}/.test(digits) && OLD_PREFIX_10.test(`0${digits.slice(0, 3)}`)) { inc('phone_old_prefix_10_whitelisted'); continue }
+        const cls = js === '' ? 'js_drops_sql_keeps_mobile' : 'different_number'
+        F.add(`phone.parity.${cls}`, `normalizeCampaignHistoryPhone differs from SQL public.normalize_phone where SQL gives a mobile number [${cls}]`, { input: row.x, js, sql: row.n })
       }
       await client.end()
     } finally {
@@ -400,9 +503,24 @@ async function run(r, F, opts) {
     }
   }
 
+  // ---- 2b. Phone: contract copy == form normalizeVietnamMobilePhone (src/shared/phone.ts) ----------------------------
+  const P = await bundle(path.join(ROOT, 'src/shared/phone.ts'), 'formPhone')
+  const formPhone = P.normalizeVietnamMobilePhone
+  {
+    const inputs = [...GARBAGE(), 912345678, 1623456789, '1623456789', '０９１２３４５６７８', '84 91 234 5678']
+    for (let i = 0; i < (opts.phoneCases ?? 5000); i++) inputs.push(genPhone(r))
+    for (const x of inputs) {
+      inc('phone_form_cases')
+      let js, form
+      try { js = C.normalizeCampaignHistoryPhone(x) } catch (error) { F.add('phone.contract_throw', 'normalizeCampaignHistoryPhone threw', { input: show(x), error: String(error) }); continue }
+      try { form = formPhone(x) } catch { form = '' }
+      if (js !== form) F.add('phone.form_parity', 'normalizeCampaignHistoryPhone differs from the form normalizeVietnamMobilePhone', { input: show(x), js, form })
+    }
+  }
+
   // ---- 3. planCampaignHistoryAdd -------------------------------------------------------------------------------------
   const uidBase = Array.from({ length: 40 }, () => r.digits(18))
-  const uidPool = [...uidBase, ...uidBase.slice(0, 8).map(u => `${u}_0`), ...uidBase.slice(0, 5).map(u => ` ${u} `), `${uidBase[0]}​`, 'abc', 'U1']
+  const uidPool = [...uidBase, ...uidBase.slice(0, 8).map(u => `${u}_0`), ...uidBase.slice(0, 5).map(u => ` ${u} `), `${uidBase[0]}​`, `${uidBase[1]}\u2060`, 'abc', 'U1', `${uidBase[2]}_0_0`]
   const phonePool = Array.from({ length: 60 }, () => genPhone(r))
   for (let i = 0; i < (opts.planCases ?? 1500); i++) {
     const target = r.pick(['zalo_message_phone', 'zalo_message_friend', 'zalo_message_remarketing_customer'])
@@ -410,12 +528,13 @@ async function run(r, F, opts) {
     const picked = []
     if (n > 10000) {
       // many distinct rows to cross the 10000 cap
-      for (let k = 0; k < n; k++) picked.push({ name: 'N' + k, phone: '09' + String(10000000 + k).padStart(8, '0'), uid: String(1e17 + k), accountId: r.pick([1, 2]), result: 'success' })
+      for (let k = 0; k < n; k++) picked.push({ name: 'N' + k, phone: '09' + String(10000000 + k).padStart(8, '0'), uid: `1${String(k).padStart(17, '0')}`, accountId: r.pick([1, 2]), result: 'success' })
     } else for (let k = 0; k < n; k++) picked.push(genPick(r, uidPool, phonePool))
     const accounts = r.pick([[], [1], [2], [1, 2], [3, 1]])
     const existing = {
-      phones: r.shuffle(phonePool).slice(0, r.int(0, 10)).map(C.normalizeCampaignHistoryPhone).filter(Boolean),
-      uids: r.shuffle(uidPool).slice(0, r.int(0, 10)).map(u => String(u ?? '').trim()).filter(Boolean),
+      // Raw form values: the plan normalizes them itself.
+      phones: r.shuffle(phonePool).slice(0, r.int(0, 10)),
+      uids: r.shuffle(uidPool).slice(0, r.int(0, 10)),
     }
     const dropUnknown = r.chance(0.3)
     let plan
@@ -426,19 +545,19 @@ async function run(r, F, opts) {
       continue
     }
     inc(`plan:${target}`)
-    const m = modelPlan(C, target, picked, accounts, existing, dropUnknown)
+    const m = modelPlan(C, target, picked, accounts, existing, dropUnknown, formPhone)
     const over = m.rows.length > C.CAMPAIGN_HISTORY_MAX_ROWS
-    const expRows = over ? m.rows.slice(0, C.CAMPAIGN_HISTORY_MAX_ROWS) : m.rows
-    if (show(expRows) !== show(plan.rows)) F.add('plan.rows_model', 'plan rows differ from the independent model', { target, accounts })
-    for (const k of ['missing', 'duplicates', 'existing', 'unknown', 'withUid', 'phoneOnly']) if (m[k] !== plan[k]) F.add(`plan.count.${k}`, `plan count ${k} differs from model`, { target, model: m[k], plan: plan[k] })
+    const expRows = m.kept
+    if (show(expRows) !== show(plan.rows)) F.add('plan.rows_model', 'plan rows differ from the independent model', { target, accounts, firstDiff: plan.rows.findIndex((x, i) => show(x) !== show(expRows[i])) })
+    for (const k of ['missing', 'duplicates', 'existing', 'unknown', 'otherAccount', 'withUid', 'phoneOnly']) if (m[k] !== plan[k]) F.add(`plan.count.${k}`, `plan count ${k} differs from model`, { target, model: m[k], plan: plan[k] })
     if (plan.overLimit !== over) F.add('plan.overLimit', 'overLimit flag wrong', { n: m.rows.length })
     if (plan.rows.length > C.CAMPAIGN_HISTORY_MAX_ROWS) F.add('plan.cap', 'plan exceeds 10000 rows', { n: plan.rows.length })
     const keyOf = row => (target === 'zalo_message_phone' ? row.phone : row.uid)
     const keys = plan.rows.map(keyOf)
     if (new Set(keys).size !== keys.length) F.add('plan.dup', 'plan contains duplicate keys', { target })
-    const exist = new Set(target === 'zalo_message_phone' ? existing.phones : existing.uids)
+    const exist = new Set(target === 'zalo_message_phone' ? existing.phones.map(formPhone) : existing.uids.map(modelUidKey))
     if (keys.some(k => exist.has(k))) F.add('plan.existing', 'plan re-adds a row already in the campaign', { target })
-    const counted = plan.missing + plan.duplicates + plan.existing + (dropUnknown ? plan.unknown : 0) + m.rows.length
+    const counted = plan.missing + plan.duplicates + plan.existing + plan.otherAccount + (dropUnknown ? plan.unknown : 0) + m.rows.length
     if (counted !== plan.selected) F.add('plan.accounting', 'selected != missing+duplicates+existing+dropped+added', { target, counted, selected: plan.selected })
     if (target === 'zalo_message_phone' && accounts.length === 1) {
       if (plan.withUid + plan.phoneOnly !== plan.rows.length)
@@ -457,6 +576,7 @@ async function run(r, F, opts) {
     if (target !== 'zalo_message_phone') {
       if (accounts.length === 1) for (const row of plan.rows) if (row.sourceAccountId !== accounts[0])
         F.add(`plan.${target}.foreign_uid_kept`, `UID-target plan (${target}) keeps rows whose source account differs from the campaign account (relies only on DB filter + V679 at save)`, { row: show(row), accounts })
+      if (plan.rows.some(x => x.uid !== modelUidKey(x.uid))) F.add('plan.uid_not_canonical', 'UID-target plan emits a UID that is not in canonical form', { target })
       const stripped = plan.rows.map(x => String(x.uid).replace(/_0$/, ''))
       if (new Set(stripped).size !== stripped.length) F.add('plan.uid_suffix_dup', 'UID dedupe treats "<uid>" and "<uid>_0" (same Zalo user) as different rows', { target })
       if (plan.rows.some(x => /[​‌‍﻿]/.test(x.uid))) F.add('plan.uid_zero_width', 'UID with zero-width characters counts as a valid UID (trim() does not strip U+200B)', { target })
@@ -468,8 +588,13 @@ async function run(r, F, opts) {
     const pairs = [['0912345678', '912345678'], ['0332345678', '01632345678'], ['0912345678', '0084912345678']]
     for (const [picked, existing] of pairs) {
       const plan = C.planCampaignHistoryAdd('zalo_message_phone', [{ name: 'x', phone: picked, uid: '', accountId: 1, result: 'success' }], [1],
-        { phones: [existing].map(C.normalizeCampaignHistoryPhone).filter(Boolean), uids: [] })
+        { phones: [existing], uids: [] })
       if (plan.rows.length === 1) F.add('plan.existing_format', 'existing form row in an equivalent phone format (normalize_phone would map both to the same number) is not detected; duplicate added', { picked, existing, jsExisting: C.normalizeCampaignHistoryPhone(existing) })
+    }
+    // Raw existing UIDs in other spellings ("_0", spaces, number) are detected.
+    for (const [picked, existing] of [['4213006823217895530', '4213006823217895530_0'], ['4213006823217895530_0', ' 4213006823217895530 '], ['4213006823217895', 4213006823217895]]) {
+      const plan = C.planCampaignHistoryAdd('zalo_message_friend', [{ name: 'x', phone: '', uid: picked, accountId: 1, result: 'success' }], [1], { phones: [], uids: [existing] })
+      if (plan.rows.length !== 0 || plan.existing !== 1) F.add('plan.existing_uid_format', 'existing form UID in another spelling is not detected', { picked, existing: show(existing) })
     }
   }
 
@@ -480,6 +605,10 @@ async function run(r, F, opts) {
     const now = new Date(Date.UTC(r.int(2025, 2027), r.int(0, 11), r.int(1, 28), r.int(0, 23), r.int(0, 59)))
     const cfg = C.campaignHistoryOpenConfig(target, accountId, now)
     inc('openConfig')
+    const valid = typeof accountId === 'number' && Number.isSafeInteger(accountId) && accountId > 0
+    const wantNeeds = target !== 'zalo_message_phone' && !valid
+    if (cfg.needsAccount !== wantNeeds) F.add('openConfig.needsAccount', 'needsAccount wrong (friend / remarketing without a valid account must ask for one)', { target, accountId: show(accountId), needsAccount: cfg.needsAccount })
+    if (target !== 'zalo_message_phone' && cfg.lockedAccountId !== (valid ? accountId : null)) F.add('openConfig.lockedAccountId', 'lockedAccountId wrong', { target, accountId: show(accountId), locked: cfg.lockedAccountId })
     const q = cfg.initial
     if (q.results.some(x => cfg.disabledResults.includes(x))) F.add('openConfig.disabled_ticked', 'initial results include a disabled result', { target })
     if (cfg.lockRequireUid && !q.requireUid) F.add('openConfig.uid', 'locked requireUid but initial false', { target })
@@ -491,6 +620,10 @@ async function run(r, F, opts) {
     if (q.to !== today) F.add('openConfig.today', 'initial.to is not today (VN)', { now: now.toISOString(), to: q.to })
     if (cfg.lockedAccountId !== null && target !== 'zalo_message_phone' && show(q.accountIds) !== show([cfg.lockedAccountId]))
       F.add('openConfig.lock_mismatch', 'lockedAccountId set but initial.accountIds does not contain it', { accountId, accountIds: q.accountIds })
+    if (cfg.needsAccount) {
+      if (q.accountIds.length) F.add('openConfig.needs_but_accounts', 'needsAccount config still carries accountIds', { target, accountIds: q.accountIds })
+      continue // the form only shows "Chọn một tài khoản…" and reads nothing
+    }
     try {
       const n = C.normalizeCampaignHistoryRequest({ ...q, mode: 'page' })
       if (target !== 'zalo_message_phone' && n.accountIds.length !== 1)
