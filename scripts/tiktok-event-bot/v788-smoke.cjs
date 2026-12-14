@@ -50,6 +50,9 @@ const V672 = read('migrations/migration_v672_event_bot.sql')
 const V758 = read('migrations/migration_v758_tiktok_comment_seeding_p2.sql')
 const UP = read('migrations/migration_v788_tiktok_event_bot.sql')
 const DOWN = read('migrations/rollback_v788_tiktok_event_bot.sql')
+// --with-v792: apply thêm V792 (nghỉ 6 giờ khi bị ẩn 3 câu liền, anh chốt 14/12/2026) và kiểm số giờ nghỉ.
+const WITH_V792 = process.argv.includes('--with-v792')
+const V792 = WITH_V792 ? read('migrations/migration_v792_tiktok_event_bot_hidden_pause_6h.sql') : ''
 
 const FIXTURE = `
 CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
@@ -101,6 +104,7 @@ async function main() {
     await db.query(FIXTURE)
     await db.query(UP)
     await db.query(`INSERT INTO supabase_migrations.schema_migrations VALUES ('1','migration_v788_tiktok_event_bot',null)`)
+    if (WITH_V792) await db.query(V792)
 
     const control = async (staff, org, action, payload = {}) => {
       await db.query('SET ROLE service_role')
@@ -228,6 +232,8 @@ async function main() {
     }
     let st = (await db.query('SELECT * FROM public.auto_tiktok_event_bot_settings WHERE account_id = 14842')).rows[0]
     eq([st.pause_code, st.hidden_streak], ['hidden', 0], 'mã tạm dừng hidden')
+    const hiddenHours = (new Date(st.paused_until) - Date.now()) / 3600e3
+    ok(WITH_V792 ? hiddenHours > 5.9 && hiddenHours < 6.1 : hiddenHours > 23.9 && hiddenHours < 24.1, `bị ẩn 3 câu liền: nghỉ ${WITH_V792 ? 6 : 24} giờ`)
     await comments(4, 14842, self, [c(30, { uid: '930000' })])
     await ready(14842)
     const cl3 = await claim(4, [14842])

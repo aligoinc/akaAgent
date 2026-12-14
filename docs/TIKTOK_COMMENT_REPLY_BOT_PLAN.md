@@ -123,10 +123,10 @@ giải, hoặc đi API doanh nghiệp (nguồn D).
 
 **Đo 14/12 (mục 1.1): comment cấp 1 của chủ video trên video của mình từ Electron thì công khai, nhưng câu TRẢ LỜI thật đầu tiên
 (16:16) bị giữ (`status` 2, người lạ không thấy sau 8 phút).** ⇒ Rủi ro này còn nguyên: bot chạy được nhưng câu trả lời có thể không ai
-thấy; bot đếm và tự tạm dừng 24 giờ sau 3 lần liền (nhóm câu B). Anh chốt 14/12: không tách nguyên nhân riêng; đây là cùng vấn đề "comment bị ẩn" của Comment seeding (để xử lý sau cùng), sửa ở đó thì bot hưởng theo.
+thấy; bot đếm và tự tạm dừng sau 3 lần liền (6 giờ, anh chốt 14/12). Anh chốt 14/12: không tách nguyên nhân riêng; đây là cùng vấn đề "comment bị ẩn" của Comment seeding (để xử lý sau cùng), sửa ở đó thì bot hưởng theo.
 
 Bộ chạy luôn đọc `comment.status` của câu trả lời và ghi vào nhật ký; `status: 2` ghi rõ "TikTok ẩn câu trả lời"; `7` là
-đang xét, đọc lại để chốt.
+đang xét: block đọc lại trong cùng lượt (~30 giây, tối đa 2 lần) rồi mới báo DB (V790, hợp đồng mục 7).
 
 ## 4. Đặt tính năng ở đâu
 
@@ -255,7 +255,7 @@ Còn chờ:
 
 | # | Câu | Đề xuất |
 |---|---|---|
-| 8 | Câu trả lời bị TikTok ẩn (`status: 2`) bao nhiêu lần liền thì tạm dừng bot | **3 lần liền, tạm dừng 24 giờ** (anh duyệt cùng nhóm câu B, 14/12) |
+| 8 | Câu trả lời bị TikTok ẩn (`status: 2`) bao nhiêu lần liền thì tạm dừng bot | **3 lần liền**; nghỉ lúc đầu 24 giờ (nhóm câu B), anh đổi cùng ngày 14/12: **cố định 6 giờ** (V792) |
 | 9 | Câu cho khách | **Anh duyệt cả 5 nhóm 14/12** ([danh sách](TIKTOK_EVENT_BOT_TEXTS.md)) |
 | 10 | Mục menu "Bot sự kiện" trên Web | **Hiện khi Zalo hoặc TikTok bật** (14/12) |
 

@@ -32,7 +32,7 @@ Tạm dừng (dải trạng thái):
 1. TikTok yêu cầu xác minh tài khoản. Mở tài khoản trong tab Trình duyệt của app để xác minh. (60 phút)
 2. Tài khoản TikTok chưa đăng nhập trong app. (30 phút)
 3. TikTok đang hạn chế bình luận của tài khoản. (24 giờ)
-4. TikTok ẩn 3 câu trả lời liền của bot. (24 giờ; câu 8 của phương án, đang theo đề xuất 3 lần / 24 giờ)
+4. TikTok ẩn 3 câu trả lời liền của bot. (6 giờ: anh chốt 14/12, trước là 24 giờ; V792)
 
 Câu lỗi khi lưu / mở trang:
 5. Bot sự kiện chưa mở cho tài khoản của bạn.
