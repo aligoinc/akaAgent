@@ -17,10 +17,14 @@ import { useCampaignRunLog } from '../../hooks/useCampaignRunLog'
 import { useCampaignPendingReasons } from '../../hooks/useCampaignPendingReasons'
 import { useCampaignLimitProgress, useServerClock } from '../../hooks/useCampaignLimitProgress'
 import { canCheckCampaignPendingReason } from '../../../../shared/campaignPendingReason'
-import type { DesktopCampaignFilters, DesktopCampaignSelection } from '../../../../shared/desktopUiReads'
+import type { DesktopCampaignFilters, DesktopCampaignSelection, DesktopCampaignSort, DesktopCampaignSortBy } from '../../../../shared/desktopUiReads'
+import {
+  CAMPAIGN_LIST_SORT_OPTIONS, CAMPAIGN_LIST_SORT_TEXT, DEFAULT_CAMPAIGN_LIST_SORT, campaignDraftSortDate, campaignListStorageKey, campaignSortDateField,
+  campaignSortDirLabel, campaignSortOption, defaultCampaignSortDir, parseCampaignListSort, serializeCampaignListSort
+} from '../../../../shared/campaignListSort'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown } from 'lucide-react'
+import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
 import { loadSelectedCampaignInputData } from '../../../../shared/campaignInputDataSelection'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useAuthStore } from '../../stores/authStore'
@@ -163,7 +167,7 @@ interface CampaignPanelProps {
 
 type DetailTab = 'listingPost' | 'randomRun' | 'info' | 'data' | 'actions' | 'report' | 'accountActions' | 'contentPreview' | 'automation' | 'automationActivation' | 'emailLinks' | 'runLog' | 'accountInfo' | 'foundData' | 'findDataLog' | 'postSearchLog' | 'findDataCampaigns' | 'sourceCampaigns'
 type CampaignTimePreset = 'all' | 'today' | 'yesterday' | '7_days' | '30_days' | 'this_month' | 'last_month' | '60_days' | '90_days' | 'custom'
-type CampaignFilterDropdown = 'time' | 'account' | 'status' | 'platform' | 'action'
+type CampaignFilterDropdown = 'sort' | 'time' | 'account' | 'status' | 'platform' | 'action'
 type DetailFilterDropdown = 'inputDataTime' | 'inputDataStatus' | 'inputDataOrigin' | 'inputDataSort' | 'actionsTime' | 'actionsStatus' | 'actionsSort' | 'actionsAction' | 'findDataLogScope'
 type DetailTimePreset = 'all' | 'today' | 'yesterday' | '7_days' | '30_days' | 'custom'
 type InputDataBatchStatus = Extract<CampaignInputStatus, 'chờ xử lý' | 'tạm dừng'>
@@ -1358,6 +1362,16 @@ const parseCampaignListDateToBoundary = (value: string) => {
   return date
 }
 
+const readCampaignListSort = (key: string | null): DesktopCampaignSort => {
+  if (!key) return { ...DEFAULT_CAMPAIGN_LIST_SORT }
+  try { return parseCampaignListSort(window.localStorage.getItem(key)) } catch { return { ...DEFAULT_CAMPAIGN_LIST_SORT } }
+}
+
+const writeCampaignListSort = (key: string | null, sort: DesktopCampaignSort) => {
+  if (!key) return
+  try { window.localStorage.setItem(key, serializeCampaignListSort(sort)) } catch { /* đầy bộ nhớ / bị chặn: chỉ mất phần nhớ */ }
+}
+
 const getCampaignInputDataFilterTime = (item: CampaignInputData, campaign: Campaign | null | undefined) => (
   item.dateAction || item.schedule || campaign?.schedule || ''
 )
@@ -2050,6 +2064,18 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [dateFrom, setDateFrom] = useState(defaultTimeRange.fromDate)
   const [dateTo, setDateTo] = useState(defaultTimeRange.toDate)
   const [campaignNameSearch, setCampaignNameSearch] = useState('')
+  // Cách sắp danh sách chiến dịch (câu 6: chỉ lưu cách sắp, theo tổ chức + nhân viên; bộ lọc không lưu).
+  const campaignListKey = useAuthStore(s => s.user ? campaignListStorageKey(s.user.organizationId, s.user.staffId) : null)
+  const [campaignSort, setCampaignSortState] = useState<DesktopCampaignSort>(() => readCampaignListSort(campaignListKey))
+  const [campaignSortKey, setCampaignSortKey] = useState(campaignListKey)
+  if (campaignSortKey !== campaignListKey) {
+    setCampaignSortKey(campaignListKey)
+    setCampaignSortState(readCampaignListSort(campaignListKey))
+  }
+  const setCampaignSort = (next: DesktopCampaignSort) => {
+    setCampaignSortState(next)
+    writeCampaignListSort(campaignListKey, next)
+  }
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedCampaignSearch(campaignNameSearch), 300)
     return () => clearTimeout(timer)
@@ -2061,6 +2087,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [actionFilters, setActionFilters] = useState<string[]>([])
   const pageFilters = useMemo<DesktopCampaignFilters>(() => ({
     applyDisplaySettings: true,
+    // Luôn gửi: DB có V785 sắp theo đây và trả accountActivity cho cột tài khoản; DB cũ bỏ qua.
+    sort: campaignSort,
     ...(debouncedCampaignSearch.trim() ? { search: debouncedCampaignSearch.trim() } : {}),
     ...(timePreset !== 'all' && dateFrom ? { dateFrom } : {}),
     ...(timePreset !== 'all' && dateTo ? { dateTo } : {}),
@@ -2069,8 +2097,12 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     ...(filterAccountId ? { filterAccountId } : {}),
     ...(platformFilters.length ? { platforms: platformFilters } : {}),
     ...(actionFilters.length ? { actionIds: actionFilters } : {})
-  }), [debouncedCampaignSearch, timePreset, dateFrom, dateTo, statusFilters, accountFilters, filterAccountId, platformFilters, actionFilters])
+  }), [campaignSort, debouncedCampaignSearch, timePreset, dateFrom, dateTo, statusFilters, accountFilters, filterAccountId, platformFilters, actionFilters])
   const pageFilterKey = JSON.stringify(pageFilters)
+  // DB chưa có V785 thì kết quả không có `sort`: danh sách vẫn theo thứ tự mặc định, ô Sắp xếp khoá kèm câu báo.
+  const campaignSortSupported = !campaignPage || !!campaignPage.sort
+  const effectiveCampaignSort = campaignSortSupported ? campaignSort : DEFAULT_CAMPAIGN_LIST_SORT
+  const campaignSortColumn = campaignSortOption(effectiveCampaignSort.by)
   const [inputDataFilters, setInputDataFilters] = useState<DetailFilterState>(() => createDefaultDetailFilters())
   const [inputDataOriginFilter, setInputDataOriginFilter] = useState<CampaignInputOriginFilter>('all')
   const [inputDataSearch, setInputDataSearch] = useState('')
@@ -2679,7 +2711,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       setFilterPopoverPosition(null)
       return
     }
-    const minWidth = openFilterDropdown === 'action' ? 420 : openFilterDropdown === 'time' ? 300 : 240
+    const minWidth = openFilterDropdown === 'action' ? 420 : openFilterDropdown === 'time' ? 300 : openFilterDropdown === 'sort' ? 200 : 240
     const updatePosition = () => {
       const next = getDetailPopoverPosition(
         anchor, minWidth, openFilterDropdown === 'time' ? 440 : 280
@@ -2706,7 +2738,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       document.removeEventListener('scroll', handleScroll, true)
       window.removeEventListener('resize', updatePosition)
     }
-  }, [openFilterDropdown, statusFilters, accountFilters, platformFilters, actionFilters, timePreset, dateFrom, dateTo])
+  }, [openFilterDropdown, statusFilters, accountFilters, platformFilters, actionFilters, timePreset, dateFrom, dateTo, campaignSort])
 
   useEffect(() => {
     if (!openDetailDropdown) return
@@ -3095,6 +3127,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
   useEffect(() => () => { selectionRequest.current++ }, [])
   useEffect(() => { if (selectedIds.size === 0) setAllSelection(null) }, [selectedIds])
+
+  // Chọn cách sắp mới thì về chiều hay dùng nhất của cách đó; đổi cách sắp đổi pageFilters nên trang về 1 (effect cấu hình trang).
+  const handleCampaignSortChange = (by: DesktopCampaignSortBy) => {
+    setOpenFilterDropdown(null)
+    if (by === campaignSort.by) return
+    setCampaignSort({ by, dir: defaultCampaignSortDir(by) })
+  }
 
   const handleTimePresetChange = (value: CampaignTimePreset) => {
     if (value === 'custom') {
@@ -5382,7 +5421,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       if (filterAccountId && !draft.accountIds.includes(filterAccountId)) return false
       if (searchQuery && !normalizeFilterText(draft.name).includes(searchQuery)) return false
       if (hasDateFilter) {
-        const scheduleDate = new Date(draft.schedule)
+        // Ô Thời gian lọc theo cột đang sắp (Ngày tạo / Ngày cập nhật của nháp = giờ lưu nháp; Ngày chạy thì nháp không hiện).
+        const sortDate = campaignDraftSortDate(draft, effectiveCampaignSort.by)
+        const scheduleDate = new Date(sortDate || '')
         if (Number.isNaN(scheduleDate.getTime())) return false
         if (dateStart && scheduleDate < dateStart) return false
         if (dateEnd && scheduleDate > dateEnd) return false
@@ -5396,11 +5437,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       }
       return actionFilters.length === 0 || actionFilters.includes(draft.actionId)
     })
-  }, [campaignDrafts.items, filterAccountId, campaignNameSearch, timePreset, dateFrom, dateTo,
+  }, [campaignDrafts.items, filterAccountId, campaignNameSearch, timePreset, dateFrom, dateTo, effectiveCampaignSort.by,
     statusFilters, accountFilters, platformFilters, actionFilters, actionById, accountById])
 
   const previousPageFilters = useRef(pageFilterKey)
-  const draftAnchors = JSON.stringify(filteredCampaignDrafts.map(({ id, schedule, actionId }) => ({ id, schedule, actionId })))
+  // Mốc nháp: chỉ gửi giờ lưu / tên khi cách sắp cần, để nháp tự lưu không làm tải lại trang chiến dịch ở các cách sắp khác.
+  const draftAnchors = JSON.stringify(filteredCampaignDrafts.map(({ id, schedule, actionId, updatedAt, name }) => ({
+    id, schedule, actionId,
+    ...(campaignSort.by === 'created' || campaignSort.by === 'updated' ? { updatedAt } : {}),
+    ...(campaignSort.by === 'name' ? { name } : {})
+  })))
   useEffect(() => {
     const changed = previousPageFilters.current !== pageFilterKey
     previousPageFilters.current = pageFilterKey
@@ -6039,6 +6085,55 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 onChange={toggleSelectAll}
               />
             </div>
+            <div className="report-dropdown-field campaign-filter-sort">
+              <button
+                type="button"
+                data-campaign-filter="sort"
+                className={`report-filter-button campaign-filter-inline-button ${openFilterDropdown === 'sort' ? 'active' : ''} ${effectiveCampaignSort.by !== 'default' ? 'has-value' : ''}`}
+                onClick={() => setOpenFilterDropdown(prev => prev === 'sort' ? null : 'sort')}
+                aria-expanded={openFilterDropdown === 'sort'}
+                aria-label={`${CAMPAIGN_LIST_SORT_TEXT.sort}: ${campaignSortColumn.label}`}
+                disabled={!campaignSortSupported}
+                title={campaignSortSupported ? undefined : CAMPAIGN_LIST_SORT_TEXT.serverOutdated}
+              >
+                <span className="campaign-filter-icon" aria-hidden="true"><ArrowUpDown size={12} /></span>
+                <span className="campaign-filter-trigger-copy">
+                  <span className="campaign-filter-trigger-label">{CAMPAIGN_LIST_SORT_TEXT.sort}</span>
+                  <strong>{campaignSortColumn.label}</strong>
+                </span>
+                <ChevronDown size={12} />
+              </button>
+              {openFilterDropdown === 'sort' && filterPopoverPosition && (
+                <div className="report-filter-popover campaign-sort-filter-popover" style={campaignFilterPopoverStyle} role="dialog" aria-label="Sắp xếp chiến dịch">
+                  <div className="report-option-list">
+                    {CAMPAIGN_LIST_SORT_OPTIONS.map(option => (
+                      <button
+                        key={option.by}
+                        type="button"
+                        aria-pressed={campaignSort.by === option.by}
+                        className={`report-option-button ${campaignSort.by === option.by ? 'selected' : ''}`}
+                        onClick={() => handleCampaignSortChange(option.by)}
+                      >
+                        {campaignSort.by === option.by ? <Check size={13} aria-hidden="true" /> : <span className="campaign-sort-check-space" aria-hidden="true" />}
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            {effectiveCampaignSort.by !== 'default' && (
+              <button
+                type="button"
+                className="report-filter-button campaign-filter-inline-button campaign-sort-dir-button"
+                aria-label={CAMPAIGN_LIST_SORT_TEXT.flip}
+                title={CAMPAIGN_LIST_SORT_TEXT.flip}
+                onClick={() => setCampaignSort({ by: campaignSort.by, dir: campaignSort.dir === 'asc' ? 'desc' : 'asc' })}
+              >
+                {campaignSort.dir === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}
+                <span>{campaignSortDirLabel(campaignSort)}</span>
+              </button>
+            )}
             <div className="campaign-filter-field campaign-filter-search-field">
               <div className="campaign-filter-search-box">
                 <Search size={13} />
@@ -6058,17 +6153,18 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 className={`report-filter-button campaign-filter-inline-button ${openFilterDropdown === 'time' ? 'active' : ''} ${timePreset !== 'all' ? 'has-value' : ''}`}
                 onClick={() => setOpenFilterDropdown(prev => prev === 'time' ? null : 'time')}
                 aria-expanded={openFilterDropdown === 'time'}
-                title={`Thời gian: ${campaignRangeLabel}`}
+                title={`Thời gian: ${campaignSortColumn.column} · ${campaignRangeLabel}`}
               >
                 <span className="campaign-filter-icon" aria-hidden="true">{renderCampaignFilterIcon('time')}</span>
                 <span className="campaign-filter-trigger-copy">
                   <span className="campaign-filter-trigger-label">Thời gian</span>
-                  {timePreset !== 'all' && <strong>{campaignRangeLabel}</strong>}
+                  {timePreset !== 'all' && <strong>{campaignSortColumn.column} · {campaignRangeLabel}</strong>}
                 </span>
                 <ChevronDown size={12} />
               </button>
               {openFilterDropdown === 'time' && filterPopoverPosition && (
                 <div className="report-filter-popover campaign-time-filter-popover" style={campaignFilterPopoverStyle}>
+                  <div className="campaign-time-filter-column">{CAMPAIGN_LIST_SORT_TEXT.filterBy} <strong>{campaignSortColumn.column}</strong></div>
                   <div className="report-option-list">
                     {CAMPAIGN_TIME_PRESETS.map(option => (
                       <button
@@ -6148,6 +6244,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             </div>
           </div>
         </div>
+
+        {!campaignSortSupported && (
+          <div className="campaign-sort-outdated" role="status">
+            <Info size={13} aria-hidden="true" />
+            <span>{CAMPAIGN_LIST_SORT_TEXT.serverOutdated}</span>
+          </div>
+        )}
 
         {/* Filter indicator */}
         {filterAccountId && (
@@ -6335,7 +6438,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 <div className="campaign-col col-actions">Hành động</div>
                 <div className="campaign-col col-account">Tài khoản</div>
                 <div className="campaign-col col-data-group">Nhóm data</div>
-                <div className="campaign-col col-send-date">Ngày gửi</div>
+                <div className="campaign-col col-send-date">{campaignSortColumn.header}</div>
               </div>
               {showCampaignTableLoading && (
                 <div className="campaign-table-loading-row">
@@ -6359,6 +6462,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     actionLabel={actionById.get(draft.actionId)?.name || draft.actionId}
                     accountLabel={draft.accountIds.map(id => accountById.get(id)?.name || `#${id}`).join(', ')}
                     scheduleLabel={formatCompactDateTime(draft.schedule)} updatedLabel={formatCompactDateTime(draft.updatedAt)}
+                    dateEmpty={effectiveCampaignSort.by === 'last_run'}
+                    dateLabel={effectiveCampaignSort.by === 'last_run' ? CAMPAIGN_LIST_SORT_TEXT.neverRan
+                      : formatCompactDateTime(campaignDraftSortDate(draft, effectiveCampaignSort.by))}
                     opening={campaignDrafts.opening} onOpen={() => { void campaignDrafts.openDraft(draft.id) }}
                     onDelete={() => campaignDrafts.deleteDraft(draft)} />
                 }
@@ -6385,6 +6491,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 	                const isZaloCampaign = campaignPlatform === 'zalo'
                 const scheduleTypeLabel = getCampaignListScheduleTypeLabel(campaign.scheduleType)
                 const scheduleTimeLabel = formatCompactDateTime(campaign.schedule)
+                // Cột ngày cuối đổi theo cách sắp (Ngày tạo / Chạy gần nhất / Cập nhật / Ngày gửi).
+                const sortDateValue = campaign[campaignSortDateField(effectiveCampaignSort.by)] || null
+                const sortDateLabel = !sortDateValue && effectiveCampaignSort.by === 'last_run'
+                  ? CAMPAIGN_LIST_SORT_TEXT.neverRan : formatCompactDateTime(sortDateValue)
                 const updatedLabel = formatCompactDateTime(campaign.updatedAt)
                 const progress = getCampaignInputProgress(campaign)
                 const usesDataGroup = campaign.dataTargetSourceMode === 'data_group'
@@ -6844,9 +6954,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         <span className="campaign-cell-muted">—</span>
                       )}
                     </div>
-                    <div className="campaign-col col-send-date" title={`${scheduleTypeLabel}\n${scheduleTimeLabel}`}>
+                    <div className="campaign-col col-send-date" title={`${scheduleTypeLabel}\n${CAMPAIGN_LIST_SORT_TEXT.schedule}: ${scheduleTimeLabel}`}>
                       <div className="campaign-two-line-cell">
-                        <div className="campaign-send-time-line">{scheduleTimeLabel}</div>
+                        <div className={`campaign-send-time-line ${sortDateValue ? '' : 'is-empty'}`}>{sortDateLabel}</div>
                         <div className="campaign-schedule-type-badge">{scheduleTypeLabel}</div>
                       </div>
                     </div>

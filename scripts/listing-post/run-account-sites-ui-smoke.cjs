@@ -58,10 +58,11 @@ async function main() {
       title: node.querySelector('.account-type-group-title')?.textContent,
       names: [...node.querySelectorAll('.account-card-name-text')].map(item => item.textContent)
     })))
+    // Zalo đứng đầu, rồi Facebook (docs/ACCOUNT_CAMPAIGN_LIST_SORT_PLAN.md mục 2.1, 14/12/2026).
     assert.deepEqual(groups, [
-      { title: 'Facebook', names: ['Facebook Lan', 'Facebook Hùng'] },
       { title: 'Zalo (mã QR)', names: ['Zalo Lan'] },
       { title: 'Zalo (web) - Chạy trên server', names: ['Zalo Server Lan'] },
+      { title: 'Facebook', names: ['Facebook Lan', 'Facebook Hùng'] },
       { title: 'Email', names: ['Email Lan'] },
       { title: 'Batdongsan', names: ['BDS Lan', 'BDS Hùng'] },
       { title: 'Nhà Tốt', names: ['Nhà Tốt Lan'] },
