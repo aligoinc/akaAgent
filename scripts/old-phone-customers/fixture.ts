@@ -19,6 +19,9 @@ export const oldPhoneCustomers = (body: OldPhoneRequest) => {
         total: 1,
       }
     if (body.op !== 'step') throw new Error()
+    // The UI smoke holds one step here so its Stop click always lands inside that step.
+    while ((globalThis as { oldPhoneHoldStep?: number }).oldPhoneHoldStep === body.step)
+      await new Promise((r) => setTimeout(r, 25))
     await new Promise((r) => setTimeout(r, 300))
     const rows = Array.from({ length: 5000 }, (_, i) => {
       const id = body.step * 5000 + i
