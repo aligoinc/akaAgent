@@ -82,7 +82,7 @@ function buildDataset(seed, scenario = {}) {
   const seenId = new Set()
   for (const c of campaigns) { while (seenId.has(c.id)) c.id += 1; seenId.add(c.id) }
   // Tên khách + tên chiến dịch dài 260 ký tự liền (kiểm cột bảng không bị bóp).
-  if (scenario.longName && campaigns.length) campaigns[0].name = 'Đ'.repeat(260)
+  if (scenario.longName && campaigns.length) Object.assign(campaigns[0], { name: 'Đ'.repeat(260), kind: 'zalo_message_phone', createdAt: new Date(now - 1000).toISOString(), id: Math.max(...campaigns.map(x => x.id)) + 1 })
   const rows = []
   let dataId = 50000
   const uidPool = []
@@ -118,11 +118,14 @@ function buildDataset(seed, scenario = {}) {
         : new Date(Math.min(now, Date.parse(c.createdAt) + r.int(0, 25) * DAY + r.int(0, 80_000) * 1000)).toISOString()
       const eng = result === 'success' && r.chance(0.5) ? r.shuffle(ENGAGEMENTS).slice(0, r.int(1, 2)).sort() : []
       const sends = result === 'pending' || result === 'closed' ? 0 : r.int(1, 3)
-      if (scenario.longName && rows.length < 3) rows.push({ dataId: 900000 + rows.length, campaignId: c.id, accountId: c.accountId, name: 'Đ'.repeat(260), phone: phoneFor(r, i), uid: String(7100000000000000000n + BigInt(i)),
-        result: 'success', code: '', codeTitle: '', dataStatus: 'hoàn thành', lastAt: new Date(Math.min(now, Date.parse(c.createdAt) + DAY)).toISOString(), eng: [], sends: 1 })
       rows.push({ dataId: i, campaignId: c.id, accountId: c.accountId, name, phone, uid, result, code, codeTitle,
         dataStatus: result === 'pending' ? 'chờ xử lý' : result === 'held' ? 'tạm dừng' : 'hoàn thành', lastAt, eng, sends })
     }
+  }
+  if (scenario.longName && campaigns.length) {
+    const c = campaigns[0]
+    for (let k = 0; k < 3; k++) rows.push({ dataId: 900000 + k, campaignId: c.id, accountId: c.accountId, name: 'Đ'.repeat(260), phone: phoneFor(r, 900000 + k), uid: String(7100000000000000000n + BigInt(k)),
+      result: 'success', code: '', codeTitle: '', dataStatus: 'hoàn thành', lastAt: new Date(now - 60_000 * (k + 1)).toISOString(), eng: [], sends: 1 })
   }
   const friends = {}
   for (const uid of uidPool) { const roll = r.next(); friends[uid.trim()] = roll < 0.3 ? true : roll < 0.7 ? false : null }

@@ -69,6 +69,8 @@ function selectable(ctx, row) {
 }
 // A malformed response the shared parser still accepts (row fields defaulted, extra fields dropped) counts as ok; one it rejects as an error.
 function effective(e) {
+  // The UI sent a request the server rejects (e.g. a number over the server cap): the UI receives an error.
+  if (e && e.outcome === 'invalid_request') return 'reject'
   if (!e || e.outcome !== 'malformed') return e ? e.outcome : null
   if (e.how === 'missing_rows' && (e.mode === 'page' || e.mode === 'ids')) return 'error'
   if (e.how === 'missing_accounts' && e.mode === 'catalog') return 'error'
@@ -78,12 +80,13 @@ function effective(e) {
 const failed = e => ['error', 'reject'].includes(effective(e))
 
 function currentView(ctx, log) {
-  const pages = log.filter(e => e.mode === 'page' && e.req)
+  const pages = log.filter(e => e.mode === 'page' && (e.req || e.outcome === 'invalid_request'))
   let base = null
-  for (const e of pages) if (!e.req.cursor) base = e
+  for (const e of pages) if (!(e.req || e.raw).cursor) base = e
   if (!base) return null
+  if (!base.req) return { base, more: [], rows: [], error: base, moreError: null, uncertain: false, req: base.raw, nextCursor: null }
   const key = qkey(base.req)
-  const more = pages.filter(e => e.i > base.i && e.req.cursor && qkey(e.req) === key)
+  const more = pages.filter(e => e.i > base.i && e.req && e.req.cursor && qkey(e.req) === key)
   let uncertain = false
   let rows = []
   let error = null
@@ -105,7 +108,7 @@ function currentView(ctx, log) {
   return { base, more, rows, error, moreError, uncertain, req: base.req, nextCursor }
 }
 
-const lastOf = (log, mode) => { let e = null; for (const x of log) if (x.mode === mode && x.req) e = x; return e }
+const lastOf = (log, mode) => { let e = null; for (const x of log) if (x.mode === mode && (x.req || x.outcome === 'invalid_request')) e = x; return e }
 
 async function domRows(ctx) {
   return ctx.page.evaluate(sel => [...document.querySelectorAll(`${sel} tbody tr`)].map(tr => {
@@ -213,7 +216,7 @@ async function checkAll(ctx, where) {
   if (shown !== expectedFooterCount(ctx)) await ctx.fail('selected_count', { shown, expected: expectedFooterCount(ctx) })
   // 7. Result counts equal the backend summary for the current filter (no counts at all after a failed read).
   const s = lastOf(st.log, 'summary')
-  if (s && s.req) {
+  if (s && (s.req || failed(s))) {
     let truth = null
     try { truth = ctx.backend.read(s.req).results } catch { truth = null } // backend rejects the filter: nothing to compare
     const counts = await P.resultCounts(page)

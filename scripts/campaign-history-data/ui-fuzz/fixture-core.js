@@ -58,6 +58,7 @@ function create(config) {
       let req
       try { req = config.normalize(raw) } catch (error) {
         entry.outcome = 'invalid_request'; entry.code = error && error.code
+        entry.mode = raw && typeof raw.mode === 'string' ? raw.mode : undefined
         return { error: { code: (error && error.code) || 'campaign_history_failed' } }
       }
       entry.req = req
