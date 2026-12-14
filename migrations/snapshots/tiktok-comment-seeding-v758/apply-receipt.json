@@ -1,0 +1,50 @@
+{
+  "migration": "V758 TikTok - Comment seeding (p1 bảng sổ, p2 hàm + vá 9 hàm, p3 dữ liệu)",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 11/12/2026: \"vậy giờ apply đi\" (sau khi chốt giữ hai loại Nhóm data TikTok bật sẵn)",
+  "applied_at_vn": "21:44:40–21:44:51 11/12/2026 (ngoài giờ làm việc)",
+  "method": "node scripts/make-migration-ledger-apply.cjs rồi supabase db query --linked --workdir <akaAgent> -f (mỗi phần một giao dịch, dòng sổ ghi trong cùng giao dịch), p1 → p2 → p3",
+  "do_not_reapply": true,
+  "ledger": [
+    { "version": "20261211144440", "name": "migration_v758_tiktok_comment_seeding_p1", "md5": "d7616bcaedf2797276972b7007c221a2" },
+    { "version": "20261211144444", "name": "migration_v758_tiktok_comment_seeding_p2", "md5": "055bf7c829324dedc8943d56e15142ee" },
+    { "version": "20261211144449", "name": "migration_v758_tiktok_comment_seeding_p3", "md5": "ffc9f744d5d0cfd0a505e38f7118532f" }
+  ],
+  "ledger_md5_equals_file": true,
+  "preflight": {
+    "checked_at_vn": "21:43 11/12/2026",
+    "ledger_latest": "migration_v759_zalo_upload_112_retry",
+    "v758_in_ledger": 0,
+    "nine_functions_md5_equal_read_11_12": true,
+    "dry_run": "p1+p2+p3 trong một giao dịch kết thúc bằng RAISE (tự huỷ) lúc 21:44:24 VN: 226 ms, md5 9 hàm sau = bản sinh, lint chính sách 14 trước = 14 sau, loại chiến dịch is_active false"
+  },
+  "functions_md5_after": {
+    "public.aka_agent_engine_claim_target_v1(jsonb)": "a136a39c7a5c33f1830db93a6efb9f8e",
+    "public.aka_agent_engine_finish_campaign_v2(bigint,uuid,text)": "b978be312aff681b54c5d23f9892a1d8",
+    "public.aka_agent_engine_close_run_v1(bigint,text)": "6db18d41a0a276622e4a4734a765a2be",
+    "private.app_access_packages(bigint,text,text)": "cd703da7511ee10b8a545223358eadb6",
+    "public.aka_agent_campaign_drafts(bigint,bigint,text,text,text,uuid,jsonb)": "f9ed5cb141928e1c14e50d834e1d5693",
+    "public.aka_agent_ingest_data_group_v186_internal(...)": "750746042427ab2a89a0501255f6f0ac",
+    "private.aka_agent_campaign_repeat_config(public.auto_campaigns)": "4ce9f50b0a7f30f3f4072a4cd743758d",
+    "private.aka_agent_journey_engine_group_adds(jsonb)": "607c405a0b2b9d60dfee92ecc49af779",
+    "private.aka_agent_journey_non_person_action(text)": "7c4ec7ff6e77241b23e4cafa743bc90f"
+  },
+  "data_after": {
+    "tiktok_comment_seeding_is_active": false,
+    "data_types": ["273:tiktok_person", "274:tiktok_video_url"],
+    "auto_error_TT": 12,
+    "policies_err_tiktok": 12,
+    "policy_lint_rows": 14,
+    "settings": { "tiktok.campaigns": "{\"organizationIds\":[1]}", "tiktok.max_comments": "20", "tiktok.comment_max_chars": "2200" }
+  },
+  "postgrest": {
+    "reloads": [
+      "p1 21:44:41: schema queried 2.678,6 ms (CREATE TABLE trong private vẫn làm PostgREST nạp lại, đầu file p1 ghi không nạp lại là sai)",
+      "p2 21:44:45: schema queried 799,7 ms"
+    ],
+    "edge_rest_21_42_to_21_45": "0 lỗi 5xx, 0 lỗi 503, mỗi phút 1 request quá 1 giây, p50 49–50 ms như trước"
+  },
+  "engine_after": "21:44:46–21:45:43 VN: 49 lượt engine mới (desktop 34, fly 8, server 7)",
+  "not_done": "chưa deploy API/Web, chưa build Desktop; Desktop đang chạy thấy hai loại Nhóm data TikTok (anh chốt giữ); loại chiến dịch bật sau khi phát hành Desktop",
+  "rollback": "rollback_v758_tiktok_comment_seeding_p3 → p2 → p1 (đúng thứ tự ngược)"
+}

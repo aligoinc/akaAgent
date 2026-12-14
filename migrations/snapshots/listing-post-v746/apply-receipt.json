@@ -1,0 +1,22 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "Anh: \"apply xong rồi làm phần copy từ nguồn đi\" (09/12/2026).",
+  "method": "node scripts/make-migration-ledger-apply.cjs <file> <tên> <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "migration": {
+    "name": "migration_v746_listing_post_bds_duration_wait",
+    "version": "20261209110430",
+    "applied_at_vn": "2026-12-09 18:04:30",
+    "file_md5": "d9ceeef1e21c6698b96732bc42a79789",
+    "ledger_md5": "d9ceeef1e21c6698b96732bc42a79789"
+  },
+  "data_only": "Chỉ UPDATE auto_blocks.code (1 block), không DDL, không nạp lại schema.",
+  "blocks": {
+    "[engine] web_post_batdongsan_config": {
+      "from": "9b8e5b90bc768c2100a455a10819d2aa",
+      "to": "7c98dcf2af83e34b495f0b27c3f37488"
+    }
+  },
+  "post_check": "Đọc lại sau apply: md5 sổ = file; block web_post_batdongsan_config = 7c98dcf2….",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v746_listing_post_bds_duration_wait.sql"
+}

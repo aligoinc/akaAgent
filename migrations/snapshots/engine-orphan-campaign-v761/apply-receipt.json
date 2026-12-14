@@ -1,0 +1,28 @@
+{
+  "migration": "migration_v761_engine_orphan_running_campaign",
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "ledgerVersion": "20261212035826",
+  "appliedAtVN": "2026-12-12 10:58:27",
+  "approvedBy": "Người dùng: \"apply luôn đi rồi merge\" (12/12/2026)",
+  "fileMd5": "a733e4901ce176ad08c90f32462e66f3",
+  "ledgerStatementMd5": "a733e4901ce176ad08c90f32462e66f3",
+  "function": {
+    "signature": "public.aka_agent_engine_close_stale_v1(integer)",
+    "md5Before": "205a9972f3813796fcc35661675d83b7",
+    "md5After": "1ca7ceefbb1c99d6ba6d437474b62de8",
+    "acl": "{postgres=X/postgres,service_role=X/postgres}"
+  },
+  "dryRun": {
+    "atVN": "2026-12-12 10:58:15",
+    "how": "cài hàm mới và gọi một lần trong giao dịch, rồi ROLLBACK",
+    "functionMs": 90,
+    "result": { "closedTargets": 0, "finalizedTargets": 0, "orphanTargets": 0, "recoveredCampaigns": 0, "releasedLeases": 1 }
+  },
+  "postgrest": { "schemaCacheQueryMs": 4554, "requestsOver1s": 47, "window": "10:58:20-10:58:30 VN", "errors503": 0, "errors500FromApply": 0 },
+  "job113Ms": {
+    "before": { "10:51": 11274, "10:52": 5626, "10:53": 3615, "10:54": 3514, "10:55": 4080, "10:56": 3698, "10:57": 5472, "10:58": 8157 },
+    "after": { "10:59": 151, "11:00": 304, "11:01": 247, "11:02": 188 }
+  },
+  "stuckScanAt1102VN": { "orphanCampaignsNeedLook": 0, "orphanCampaignsLegacyOrUnknown": 1, "recoveredEvents": 0 },
+  "rollback": "migrations/rollback_v761_engine_orphan_running_campaign.sql"
+}

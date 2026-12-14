@@ -1,0 +1,36 @@
+{
+  "migration": "migration_v778_tiktok_data_group_source",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 13/12/2026: \"vậy apply và deploy đi\"",
+  "ledger": { "version": "20261213144856", "statements_md5": "edde5327d1ca2aa1e2745d149f5b8d5b", "file_md5": "edde5327d1ca2aa1e2745d149f5b8d5b" },
+  "applied_at_vn": "2026-12-13 21:49:15 (Chủ nhật, ngoài giờ làm việc)",
+  "before": {
+    "ledger_top": "migration_v779_facebook_page_inbox_empty_list_not_found (V778 chưa ai giữ)",
+    "function_md5": {
+      "bind": "ce799127008afc8f72edd31ef2042a39", "preflight": "77e3d34f6abe5bfb2803a138c5daf715",
+      "preview": "7617681f6baf14b768885934aa6f2e1e", "targetKey": "2ad6c67e8bcaf7267aaa1fecf25b4415",
+      "route": "efa9c1cfc197ec4d6fd7d61713a146a8", "snapshot": "204efa3c945d032b72d12ca700498a33"
+    }
+  },
+  "dry_run": "21:48:58 VN, nguyên file trong một giao dịch rồi ROLLBACK: đạt, 70 ms; đọc lại sau đó không còn gì",
+  "after": {
+    "function_md5": {
+      "bind": "07c594fb13274d4ad33e0058bd138254", "preflight": "111c88ea73e29de900d494e9d73c8945",
+      "preview": "6cdb6ba453438206674c7d0e34208a33", "targetKey": "8a3435cba3e63e817d1899b1af8289ab",
+      "route": "e89421b2fc0c865918beb810d1a3e0a4", "snapshot": "5f7344031c39423e377d3e372342c982"
+    },
+    "category_item": { "id": 276, "code": "tiktok_search_keyword", "name": "TikTok · Từ khoá" },
+    "auto_campaign_action_data_types": ["tiktok_person (can_target)", "tiktok_search_keyword (can_target)"],
+    "private.aka_agent_tiktok_group_target": "{postgres=X/postgres}"
+  },
+  "postgrest": "nạp lại schema 14:49:15 UTC, truy vấn schema 1.742,8 ms; REST 14:47–14:49 UTC 0 lỗi 5xx, 0 lỗi 503",
+  "rollback": "migrations/rollback_v778_tiktok_data_group_source.sql (md5 06d0673b31912e1404f82bd3e14263d5), rồi xoá dòng sổ migration_v778_tiktok_data_group_source",
+  "web_deploy": {
+    "at_vn": "2026-12-13 21:54:43–21:55:09",
+    "image": "registry.fly.io/aka-agent-web-app:web-tiktok-f274a2bf-20261213@sha256:637efb55334d38cf56bececd1c6ac09dafefaf3e58e983cf33751e1c9c1f4230",
+    "source": "akaAgentWebApp commit f274a2bf (nhánh trên máy deploy/tiktok-on-9c781a80) = bản đang chạy dev_1 9c781a80 + cherry-pick 0503e49a, b12d6f61 của PR #409; KHÔNG gồm 30 commit dev_1 mới hơn (ZBS, có SQL chưa rõ đã apply)",
+    "checks": "control-api build, typecheck mọi gói, control-api vitest 102, journey-core 124, web build; /api/health 200, bundle index-B0u11XkD.js trùng bản dựng, API 0 lỗi 5xx tới 14:55 UTC",
+    "previous_image": "registry.fly.io/aka-agent-web-app:dev1-9c781a803cc3-20261211@sha256:bb5420cf8a5a25471f44074288b62c4ad8dd30b7144b290f5e936910797b004f",
+    "warning": "WebApp #409 chưa merge dev_1: lần deploy dev_1 kế tiếp sẽ bỏ phần TikTok khỏi Web"
+  }
+}

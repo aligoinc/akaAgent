@@ -28,7 +28,9 @@ const handlers: Record<string, any> = {
   listAkaBizContactTags: () => [],
   listSendExclusionGroups: () => ({ groups: [], blocklists: [], revision: 1 }),
   listCampaignInputData: () => [],
-  saveCampaignDraft: (request: any) => ({ ...request, revision: 2, updatedAt: new Date().toISOString() })
+  saveCampaignDraft: (request: any) => ({ ...request, revision: 2, updatedAt: new Date().toISOString() }),
+  // Luồng lưu khi sửa (#950) đọc lại cấu hình (bản D) trước khi ghép ba bản: trả đúng chiến dịch đang mở.
+  getCampaignConfig: (id: number) => { const current = (window as any).scheduleEndSmoke?.current; return current && current.id === id ? { ...current } : null }
 }
 window.electronAPI = new Proxy(handlers, { get(target, key: string) {
   if (key in target && typeof target[key] !== 'function') return target[key]
@@ -41,6 +43,8 @@ window.electronAPI = new Proxy(handlers, { get(target, key: string) {
 } }) as any
 // Sửa chiến dịch: form hỏi lưu xong để tạm dừng hay chạy; bài kiểm luôn chọn tạm dừng.
 ;(campaignEdit as any).chooseSaveStatus = async () => 'tạm dừng'
+// Sửa chiến dịch (#950): hộp "Lưu thay đổi" hỏi lưu xong để tạm dừng hay chạy tiếp; bài kiểm không dựng hộp nên tự chọn tạm dừng.
+campaignEdit.subscribe(() => { if (campaignEdit.getSnapshot().kind === 'save-confirm') queueMicrotask(() => campaignEdit.selectSaveStatus('tạm dừng')) })
 window.addEventListener('error', event => state.errors.push(event.message))
 window.addEventListener('unhandledrejection', event => state.errors.push(String(event.reason)))
 useUiStore.setState({ showAlert: (message: any, type: any) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
@@ -61,6 +65,7 @@ function App() {
     schedule: selection.schedule, originalSchedule: selection.schedule, content: '', status: 'tạm dừng', images: [],
     scheduleType: selection.scheduleType, scheduleWeekDays: '2,3,4', scheduleDays: '5,15', scheduleEndDate: selection.endDate,
     continueNextDay: true, refreshData: true, dataTargetSourceMode: 'direct', extraSettings: {}, isDelete: false, editVersion: 'v', editReady: true }
+  ;(window as any).scheduleEndSmoke.current = selection.mode === 'edit' ? base : null
   return <CampaignFormModal key={selection.key} onClose={() => {}} campaign={selection.mode === 'edit' ? base : null}
     lockedActionId="zalo_cancel_sent_friend_request" initialAccountIds={[11]} />
 }

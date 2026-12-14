@@ -7,7 +7,10 @@ export const FORM_AI_SECTIONS = {
   exclusions: 'campaign.send_exclusions',
   content: 'campaign.content',
   schedule: 'campaign.schedule',
-  limits: 'campaign.action_limits'
+  limits: 'campaign.action_limits',
+  // Đăng tin BĐS (V738): AI đọc dữ liệu khách gửi (chữ, tệp, ảnh) và AI điều phối.
+  listingRead: 'listing.post.read',
+  listingCoordinator: 'listing.post.coordinator'
 } as const
 export type FormAiSection = typeof FORM_AI_SECTIONS[keyof typeof FORM_AI_SECTIONS]
 export const FORM_AI_AVAILABILITY_IPC = 'campaign-form-ai:availability'

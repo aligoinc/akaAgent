@@ -30,6 +30,8 @@ import { resolveDesktopZaloAtLogin } from '../../../shared/zaloServerOnFly'
 import { loadCampaignEngineV2Enabled, loadDesktopVpsEngineEnabled } from './campaignEngineFlagRepository'
 import { loadFacebookEngineCatalog, loadFacebookEngineEnabled } from './facebookEngineRepository'
 import { loadWebScanAccess } from './webScanRepository'
+import { loadTiktokAccess } from './tiktokRepository'
+import { loadListingPostAccess } from './listingPostRepository'
 
 const client = () => getSupabaseClient()
 
@@ -186,7 +188,10 @@ async function buildAuthUser(staffRow: StaffRow, deviceRecord: StaffDeviceColumn
   const facebookEngineV2 = entitlements.facebookCore === true || entitlements.facebookFanpage === true
     ? await loadFacebookEngineEnabled() : false
   // V618: quét data website (tài khoản "Website", 3 loại chiến dịch Tìm data) theo web_scan.campaigns; không theo gói sản phẩm.
-  const webScan = await loadWebScanAccess(staffRow.organization_id)
+  // V738: đăng tin BĐS (tài khoản theo trang + form Đăng tin BĐS) theo web_post.campaigns; đọc song song với quét data.
+  // V758: TikTok - Comment seeding theo tiktok.campaigns; đọc song song.
+  const [webScan, webPost, tiktok] = await Promise.all([
+    loadWebScanAccess(staffRow.organization_id), loadListingPostAccess(), loadTiktokAccess(staffRow.organization_id)])
   // Nạp sẵn danh mục engine Facebook (workflow "[engine]", danh mục bước) để chiến dịch FB đầu tiên của phiên không phải chờ.
   if (facebookEngineV2) void loadFacebookEngineCatalog(true).catch(error => console.warn('[auth] Không nạp được danh mục engine Facebook:', error))
   const { campaignEngineV2, zaloServerOnFly } = resolveDesktopZaloAtLogin({
@@ -217,6 +222,11 @@ async function buildAuthUser(staffRow: StaffRow, deviceRecord: StaffDeviceColumn
     facebookEngineV2,
     webScanEnabled: webScan.enabled,
     webScanLimits: webScan.limits,
+    webPostEnabled: webPost.enabled,
+    webPostLimits: webPost.limits,
+    webPostAutoPost: webPost.autoPost,
+    tiktokEnabled: tiktok.enabled,
+    tiktokLimits: tiktok.limits,
     appAccess,
     chatSyncProducts,
     deviceLabel: deviceRecord.device_label || null,

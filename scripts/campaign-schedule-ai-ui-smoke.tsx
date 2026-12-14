@@ -14,6 +14,8 @@ import exclusionPage from './fixtures/send-exclusion-ui-page.json'
 const state: any = { calls: [], requests: [], pending: [], cancels: [], alerts: [], errors: [], deadlines: [] }
 // This fixture exercises AI/drafts. The status-choice dialog has its own edit-flow suite.
 campaignEdit.chooseSaveStatus = async () => 'tạm dừng'
+// Sửa chiến dịch (#950): hộp "Lưu thay đổi" hỏi lưu xong để tạm dừng hay chạy tiếp; bài này không dựng hộp nên tự chọn tạm dừng.
+campaignEdit.subscribe(() => { if (campaignEdit.getSnapshot().kind === 'save-confirm') queueMicrotask(() => campaignEdit.selectSaveStatus('tạm dừng')) })
 state.formAiRows = ['campaign.schedule', 'campaign.action_limits', 'campaign.content', 'campaign.send_exclusions', ...Object.values(FACEBOOK_AI_SECTIONS)].map(sectionId => ({ sectionId, campaignScope: 'all', campaignActionIds: [] }))
 state.metadataPending = []
 const originalTimeout = window.setTimeout.bind(window)
@@ -35,6 +37,8 @@ const handlers: Record<string, any> = {
   getAllCampaignActions: () => actions, getAllAccountActions: () => [], getCampaignActionUsage: () => [],
   listCampaignInputData: () => [detail], listCampaignInputDataPage: () => ({ items: [detail], total: 1 }),
   updateCampaign: (id: number, payload: any) => ({ ...payload, id }),
+  // Luồng lưu khi sửa (#950) đọc lại cấu hình (bản D) trước khi ghép ba bản: trả đúng chiến dịch đang mở.
+  getCampaignConfig: (id: number) => { const current = (window as any).scheduleSmoke?.current; return current && current.id === id ? { ...structuredClone(current), editVersion: 'v', editReady: true } : null },
   createCampaign: (payload: any) => ({ ...payload, id: 100 + state.calls.length }),
   saveCampaignDraft: (request: any) => {
     const form = request.payload.values.formData
@@ -124,6 +128,7 @@ function App() {
   const campaign: any = { id: 7, name: 'Lịch chạy kiểm thử', actionId: 'facebook_timeline_post', accountId: 11,
     schedule: '2026-10-14T02:00:00Z', scheduleType: 'daily', scheduleEndDate: '2026-10-21T16:59:59Z',
     content: 'Nội dung kiểm thử', status: 'tạm dừng', refreshData: true, continueNextDay: true, extraSettings: {} }
+  ;(window as any).scheduleSmoke.current = draft || newForm ? null : providedCampaign || campaign
   return closed ? <div>Đã đóng</div> : <CampaignFormModal key={generation} savedDraft={draft}
     campaign={draft ? undefined : newForm ? { ...campaign, id: undefined } : providedCampaign || campaign}
     initialSection="schedule" lockedActionId={providedCampaign?.actionId || "facebook_timeline_post"} initialAccountIds={initialAccounts} initialDetails={[detail]}

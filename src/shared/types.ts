@@ -63,6 +63,8 @@ export interface AutoAccount {
   id: number
   name: string
   flatformType: string
+  /** V738: trang BĐS của tài khoản Website (batdongsan, nhatot…); null = tài khoản Website chung (quét data). */
+  webSite?: import('./listingPost').ListingSite | null
   /** Last verified Facebook identity; retained after logout. Not unique. */
   facebookUid?: string | null
   facebookLoginManaged?: boolean
@@ -407,6 +409,9 @@ export type DataTypeCategoryCode =
   | 'facebook_page_inbox_customer'
   | 'zalo_person'
   | 'zalo_group'
+  | 'tiktok_person'
+  | 'tiktok_search_keyword'
+  | 'tiktok_video_url'
 
 export interface DataTypeCategoryItem {
   id: number
@@ -467,6 +472,10 @@ export interface AutoErrorPolicy {
   errorElement?: string | null
   notiRunningProcess?: string | null
   notiCampaign?: string | null
+  /** Câu cho khách đã duyệt (engine v2). */
+  customerTitle?: string | null
+  /** Mã công khai ngắn, ví dụ FB23. */
+  publicCode?: string | null
   updateStatusAccount?: string | null
   updateStatusCampaign?: string | null
   disableActionCodes: string[]
@@ -569,6 +578,10 @@ export interface NewsfeedMessageRequestRule {
 export interface CampaignExtraSettings {
   /** Quét data website (V618, docs/WEB_DATA_SCAN_PLAN.md): cài đặt của ba loại chiến dịch Tìm data website. */
   webScan?: import('./webScan').WebScanCampaignSettings
+  /** TikTok - Comment seeding (V758, docs/TIKTOK_COMMENT_SEEDING_PLAN.md mục 2.2 / 2.5): nguồn video và điều kiện video. */
+  tiktokSeeding?: import('./tiktok').TiktokSeedingSettings
+  /** Đăng tin BĐS (V738): trang, nhóm lưu, mã tin gốc, phần sửa riêng và cài đặt đăng của chiến dịch (nội dung tin ở auto_listing_posts). */
+  listingPost?: import('./listingPost').ListingCampaignSettings
   facebookRestBrowse?: import('./facebookRestBrowse').FacebookRestBrowseSettings
   zaloSendExclusionsByAccountId?: SendExclusionsByAccount
   runAsPage?: boolean             // Facebook: một Page quản lý cho toàn bộ lượt chạy
@@ -732,6 +745,10 @@ export interface CampaignExtraSettings {
   isFindInPost?: boolean
   sortTypePost?: 'most_relevant' | 'recent_activity' | 'new_posts'
   countPostFindData?: number
+  isFindInGroupByKeywords?: boolean
+  groupSearchKeywords?: string
+  groupSearchRecentOnly?: boolean
+  groupSearchPostYear?: string
   isFindInComment?: boolean
   sortTypeComment?: 'most_relevant' | 'all_comments' | 'newest'
   countCommentFindData?: number
@@ -1099,7 +1116,8 @@ export const DATA_GROUP_PORTABLE_ACTION_IDS = [
   'facebook_page_post',
   'zalo_message_phone',
   'zalo_join_group_link',
-  'email_send'
+  'email_send',
+  'tiktok_comment_seeding'
 ] as const
 
 export const DATA_GROUP_ACCOUNT_BOUND_ACTION_IDS = [
@@ -1153,7 +1171,8 @@ const CAMPAIGN_INPUT_DATA_REQUIREMENTS: Record<string, CampaignInputDataRequirem
   zalo_cancel_sent_friend_request: { field: 'uid', label: 'UID lời mời kết bạn Zalo đã gửi' },
   sms_send: { field: 'phone', label: 'SĐT SMS' },
   voice_call: { field: 'phone', label: 'SĐT gọi tự động' },
-  email_send: { field: 'email', label: 'email người nhận' }
+  email_send: { field: 'email', label: 'email người nhận' },
+  tiktok_comment_seeding: { field: 'uid', label: 'tài khoản TikTok hoặc từ khoá' }
 }
 
 export const normalizeEmailInputDataValue = (value: unknown): string => String(value ?? '').trim()
@@ -2749,6 +2768,8 @@ export type ContentTemplateChannelName =
   | 'facebook_message'
   | 'facebook_comment'
   | 'email'
+  /** Comment TikTok (loại nội dung V758): chỉ chữ, một dòng. Chỉ hiện khi DB đã có loại này và tổ chức bật TikTok. */
+  | 'tiktok_comment'
 
 export interface ContentTemplateVariant {
   text: string
@@ -3198,6 +3219,18 @@ export interface AuthUser {
   webScanEnabled?: boolean
   /** V618: mặc định / trần giới hạn ngày và thời gian nghỉ của quét data website (web_scan.campaigns.limits). */
   webScanLimits?: import('./webScan').WebScanLimits
+  /** V738: tổ chức nằm trong web_post.campaigns (tài khoản theo trang BĐS + form Đăng tin BĐS). Chốt lúc đăng nhập. */
+  webPostEnabled?: boolean
+  webPostLimits?: import('./listingPost').ListingPostLimits
+  /** web_post.campaigns.autoPost (V740): DB đã có bộ chạy đăng tin. */
+  webPostAutoPost?: boolean
+  /**
+   * V758: tổ chức nằm trong tiktok.campaigns (tài khoản TikTok + loại chiến dịch "TikTok - Comment seeding"). Chốt lúc đăng nhập; claim kiểm
+   * lại mỗi lượt nên tắt có hiệu lực ngay cho việc chạy.
+   */
+  tiktokEnabled?: boolean
+  /** V758: trần ô "Số video cần comment" (tiktok.max_comments) và độ dài comment (tiktok.comment_max_chars). */
+  tiktokLimits?: import('./tiktok').TiktokLimits
   /** Desktop Chat menu snapshot, fixed until the next authenticated app session. */
   chatWebEnabledAtLogin?: boolean
   /** Opaque desktop login generation; never a Chat authentication token. */
@@ -3389,7 +3422,7 @@ export interface CampaignAssistantChatResponse {
   usage?: unknown
 }
 
-export type CampaignImportPlatform = 'facebook' | 'zalo' | 'email' | 'sms'
+export type CampaignImportPlatform = 'facebook' | 'zalo' | 'email' | 'sms' | 'tiktok'
 
 export interface CampaignImportDataRow {
   name?: string
@@ -3693,6 +3726,7 @@ export const IPC_EVENTS = {
   // Account Actions
   ACCOUNT_CHECK_FB_LOGIN: 'account:check-fb-login',
   ACCOUNT_CHECK_ZALO_WEB_LOGIN: 'account:check-zalo-web-login',
+  ACCOUNT_CHECK_WEBSITE_LOGIN: 'account:check-website-login',
   ACCOUNT_LOGOUT_ZALO_WEB: 'account:logout-zalo-web',
   ACCOUNT_RELOAD_PAGE: 'account:reload-page',
   ACCOUNT_STATUS_UPDATED: 'account:status-updated',

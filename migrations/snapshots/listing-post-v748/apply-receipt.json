@@ -1,0 +1,16 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "Anh: \"tự test thật đi, dừng ở bước click đăng là được\" (09/12/2026, 19:3x VN, ngoài giờ làm việc).",
+  "method": "node scripts/make-migration-ledger-apply.cjs <file> <tên> <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "migration": {
+    "name": "migration_v748_listing_post_sources",
+    "version": "20261209123848",
+    "applied_at_vn": "2026-12-09 19:38:48",
+    "file_md5": "5a7db66348c0f41696ed58951c843023",
+    "ledger_md5": "5a7db66348c0f41696ed58951c843023"
+  },
+  "ddl": "2 bảng private.auto_listing_sources / auto_listing_source_items, 4 hàm private, hàm public.aka_agent_listing_source_v1 (chỉ aka_agent_desktop).",
+  "post_check": "Đọc lại sau apply: md5 sổ = file; 2 bảng có; hàm có; anon không gọi được, aka_agent_desktop gọi được; aka_agent_chat_api không đọc được bảng nguồn.",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v748_listing_post_sources.sql"
+}

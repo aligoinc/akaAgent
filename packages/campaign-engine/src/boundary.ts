@@ -50,6 +50,9 @@ export async function withDeadline<T>(label: string, ms: number, parent: AbortSi
   }
 }
 
+/** Chờ gửi nốt phần còn thiếu (StepResume): chậm hơn dự định quá mức này (máy vừa ngủ dậy, DB mất lâu) thì bỏ, không gửi trễ. */
+export const STEP_RESUME_LATE_MS = 120_000
+
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message || err.name
   if (typeof err === 'string') return err

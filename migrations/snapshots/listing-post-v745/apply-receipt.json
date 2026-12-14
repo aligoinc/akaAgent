@@ -1,0 +1,23 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "Anh: \"Apply V745, chạy lại\" (09/12/2026).",
+  "method": "node scripts/make-migration-ledger-apply.cjs <file> <tên> <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "migration": {
+    "name": "migration_v745_listing_post_cafeland_photos_address",
+    "version": "20261209075237",
+    "applied_at_vn": "2026-12-09 14:52:37",
+    "file_md5": "fffff5e23beccaa7677c334a90a6f1dc",
+    "ledger_md5": "fffff5e23beccaa7677c334a90a6f1dc"
+  },
+  "data_only": "Chỉ UPDATE auto_blocks.code (1 block), không DDL.",
+  "blocks": {
+    "[engine] web_post_cafeland_fill": {
+      "from": "cf26fa111eadabea39261eb2d574cf3b",
+      "to": "7ec5e2ccaf630106a12caec301ee44a2"
+    }
+  },
+  "post_check": "Đọc lại 09/12/2026: md5 sổ = file; 21 block [engine] web_post_* = bộ sinh hiện tại (V740 + V742 + V743 + V745).",
+  "rerun_after_apply": "App dev (chạy thử, dừng trước nút đăng): 72595 văn phòng (v6) và 72596 biệt thự (v7) điền xong form Cafeland, dừng đúng trước nút đăng. Không tin nào được gửi.",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v745_listing_post_cafeland_photos_address.sql"
+}

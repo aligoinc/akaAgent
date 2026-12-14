@@ -1,0 +1,23 @@
+{
+  "migration": "migrations/migration_v741_new_zalo_runtime_on_chat.sql",
+  "requested_by_user": "Chỉ viết trigger; apply đi; chọn \"Ngay bây giờ\" (giữa giờ làm việc)",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "ledger": { "version": "20261209052833", "name": "migration_v741_new_zalo_runtime_on_chat", "statements_md5": "cab86cc64238d862390698cdcec06c10" },
+  "file_md5": "cab86cc64238d862390698cdcec06c10",
+  "applied_at_utc": "2026-12-09T05:28:37Z",
+  "applied_at_vn": "2026-12-09 12:28:37",
+  "method": "supabase db query --linked -f (file bọc bằng scripts/make-migration-ledger-apply.cjs, dòng sổ trong cùng giao dịch)",
+  "dry_run": "2026-12-09 12:11 VN trong giao dịch rồi ROLLBACK: postflight đạt, bật bù 5 tổ chức; kiểm sau đó không còn trigger / hàm, cờ không đổi",
+  "postcheck": {
+    "trigger_trg_zz_new_zalo_runtime_on_chat": "O",
+    "function_md5": "e7b223691979abd4a74305a6f4f876a6",
+    "security_definer": true,
+    "anon_execute": false,
+    "backfilled_orgs": [1667, 1909, 1920, 1963, 1989],
+    "flag_true_after": 983,
+    "orgs_on_chat_path_with_flag_off": 0
+  },
+  "postgrest": { "reload_message": "05:28:37Z", "schema_cache_queried_ms": 2469.3, "pool_reinitialized": "05:28:37Z (max 70)", "requests_over_1s": "105 trong 05:28:37–05:28:38", "max_ms": 2457, "http_5xx": 0, "http_503": 0 },
+  "note": "Bể kết nối PostgREST khởi tạo lại 12:28:37 VN giữa giờ: tới hết ngày có thể khựng 2–5 giây quanh :28 / :58 mỗi giờ (db-pool-max-lifetime 1.800 giây).",
+  "rollback": "migrations/rollback_v741_new_zalo_runtime_on_chat.sql (chỉ bỏ trigger + hàm, không tắt cờ)"
+}

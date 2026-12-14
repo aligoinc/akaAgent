@@ -46,6 +46,7 @@ import {
   sanitizeFormattedContent
 } from '../../../../shared/formattedContent'
 import { useUiStore } from '../../stores/uiStore'
+import { useAuthStore } from '../../stores/authStore'
 import { refreshContentTemplateLibrary, useContentTemplateStore } from '../../stores/contentTemplateStore'
 import ContentTemplateLoadNotice from './ContentTemplateLoadNotice'
 import MediaLibraryModal from '../Media/MediaLibraryModal'
@@ -63,8 +64,12 @@ const CHANNELS = [
   'facebook_post',
   'facebook_message',
   'facebook_comment',
-  'email'
+  'email',
+  'tiktok_comment'
 ] as const satisfies readonly ContentTemplateChannelName[]
+
+/** Kênh chỉ hiện khi DB đã có loại nội dung (V758) và tổ chức bật TikTok (tiktok.campaigns, đọc lúc đăng nhập). */
+const isTiktokChannel = (name: ContentTemplateChannelName): boolean => name === 'tiktok_comment'
 
 const CHANNEL_META: Record<ContentTemplateChannelName, {
   label: string
@@ -97,6 +102,10 @@ const CHANNEL_META: Record<ContentTemplateChannelName, {
   email: {
     label: 'Email', shortLabel: 'Email', mono: '@', maxImages: 10, richCapable: true,
     description: 'Tiêu đề, nội dung và ảnh đính kèm dành riêng cho Email.'
+  },
+  tiktok_comment: {
+    label: 'Comment TikTok', shortLabel: 'Comment TikTok', mono: 'T', maxImages: 0, richCapable: false,
+    description: 'Nội dung comment TikTok, chỉ gửi chữ trên một dòng.'
   }
 }
 
@@ -165,7 +174,8 @@ const getExcelPersonalizationTokens = (
   if (
     channelName === 'facebook_post' ||
     channelName === 'facebook_message' ||
-    channelName === 'facebook_comment'
+    channelName === 'facebook_comment' ||
+    channelName === 'tiktok_comment'
   ) {
     return []
   }
@@ -193,7 +203,8 @@ const createVariantIndexRecord = (): Record<ContentTemplateChannelName, number> 
   facebook_post: 0,
   facebook_message: 0,
   facebook_comment: 0,
-  email: 0
+  email: 0,
+  tiktok_comment: 0
 })
 
 const getContentTemplateDateValue = (template: ContentTemplate): number => {
@@ -276,7 +287,8 @@ const makeEditorState = (template?: ContentTemplate | null): TemplateEditorState
     facebook_post: normalizeChannel(template?.channels.facebook_post, 'facebook_post'),
     facebook_message: normalizeChannel(template?.channels.facebook_message, 'facebook_message'),
     facebook_comment: normalizeChannel(template?.channels.facebook_comment, 'facebook_comment'),
-    email: normalizeChannel(template?.channels.email, 'email')
+    email: normalizeChannel(template?.channels.email, 'email'),
+    tiktok_comment: normalizeChannel(template?.channels.tiktok_comment, 'tiktok_comment')
   }
 })
 
@@ -486,7 +498,8 @@ function ChannelImagesEditor({
   const mediaLabel = supportsVideo ? 'media' : 'ảnh'
 
   if (maximum === 0) {
-    return <div className="ctw-no-images-note"><Info size={15} /> SMS chỉ gửi văn bản nên không đính kèm ảnh.</div>
+    return <div className="ctw-no-images-note"><Info size={15} /> {channelName === 'tiktok_comment'
+      ? 'Comment TikTok chỉ gửi chữ nên không đính kèm ảnh.' : 'SMS chỉ gửi văn bản nên không đính kèm ảnh.'}</div>
   }
 
   const handleConfirm = (items: CampaignMediaSnapshot[]) => {
@@ -863,12 +876,15 @@ export default function ContentTemplateWorkspace({
     setEditorChannel(initialChannel)
   }, [initialChannel])
 
+  const tiktokEnabled = useAuthStore(state => state.user?.tiktokEnabled === true)
   const orderedTypes = useMemo(() => {
     const byName = new Map(contentTypes.map(type => [type.name, type]))
-    return CHANNELS.map((name, index) => byName.get(name) || {
-      id: -(index + 1), name, label: CHANNEL_META[name].label, order: index + 1, isActive: true
-    }).filter(type => type.isActive).sort((a, b) => a.order - b.order)
-  }, [contentTypes])
+    return CHANNELS
+      .filter(name => !isTiktokChannel(name) || (tiktokEnabled && byName.has(name)))
+      .map((name, index) => byName.get(name) || {
+        id: -(index + 1), name, label: CHANNEL_META[name].label, order: index + 1, isActive: true
+      }).filter(type => type.isActive).sort((a, b) => a.order - b.order)
+  }, [contentTypes, tiktokEnabled])
 
   const activeGroups = useMemo(
     () => groups.filter(group => group.isActive && canManageGroup(group)).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'vi')),

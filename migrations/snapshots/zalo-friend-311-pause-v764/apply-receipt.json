@@ -1,0 +1,34 @@
+{
+  "migration": "migrations/migration_v764_zalo_friend_request_rejected_pause.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh (12/12/2026 10:09 VN: \"apply luôn đi\"; trong giờ làm việc, anh đã biết bản này thay hàm)",
+  "preflight": {
+    "checked_at_vn": "2026-12-12 10:09:51",
+    "ledger_has_v764": false,
+    "report_v1_md5_before": "6205677d49956df2eaf2cfdb5299473b"
+  },
+  "dry_run": {
+    "at_vn": "2026-12-12 10:10:00",
+    "method": "nguyên migration, COMMIT cuối thay bằng ROLLBACK, supabase db query --linked",
+    "result": "chạy hết preflight + thân + postflight trong 3,4 giây, ROLLBACK, production không đổi"
+  },
+  "apply": {
+    "at_vn": "2026-12-12 10:10:16 - 10:10:20",
+    "method": "node scripts/make-migration-ledger-apply.cjs (dòng sổ chèn trước COMMIT, cùng giao dịch) rồi supabase db query --linked",
+    "ledger_version": "20261212031015",
+    "ledger_name": "migration_v764_zalo_friend_request_rejected_pause",
+    "ledger_md5": "d007f845fd473fe988b330cf05dff5b9",
+    "file_md5": "d007f845fd473fe988b330cf05dff5b9"
+  },
+  "postcheck": {
+    "report_v1_md5_after": "b480c9e46e7717ad72a3e757cac40e05",
+    "policy_169": "increment, ngưỡng 4, pause, no_count",
+    "policy_lint_rows": "14, không thêm dòng mới",
+    "postgrest_schema_reload": "03:10:20 UTC nhận lệnh nạp lại, truy vấn schema 10.265 ms",
+    "rest_slow_over_1s_10_giay_dau": 606,
+    "rest_5xx": "3 lần aka_agent_engine_report_v1 hết hạn lúc 03:10:20-03:10:21 UTC",
+    "rest_503": 0,
+    "first_real_stops": "chiến dịch 74964, 74965 (tổ chức 1699) dừng đúng ở lần từ chối thứ 4, 10:13 VN"
+  },
+  "rollback": "migrations/rollback_v764_zalo_friend_request_rejected_pause.sql"
+}

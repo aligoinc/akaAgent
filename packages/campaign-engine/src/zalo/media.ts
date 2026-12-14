@@ -241,6 +241,24 @@ export const ZALO_MEDIA_RETRY_MARGIN_MS = 30_000
 export const ZALO_MEDIA_RETRY_ALLOWANCE_MS = ZALO_MEDIA_FENCE_TIMEOUT_MS + ZALO_MEDIA_RETRY_MARGIN_MS
 
 /**
+ * Mã Zalo 127 khi nhắn người lạ phụ thuộc khoảng cách tới tin người lạ gửi được trước đó: dưới 300 giây 8–19%, từ 360 giây gần như không còn
+ * (đo 26/11 → 12/12/2026, 348.751 lượt); gửi lại sau 5–30 phút 16/16 lượt được. Album đã tới mà chữ bị 127 thì chờ chừng này rồi gửi lại chữ.
+ */
+export const ZALO_TEXT_RESEND_WAIT_MS = 360_000
+const VN_OFFSET_MS = 7 * 3_600_000
+/** Khách cài giờ dừng trong ngày; không cài thì lượt chạy dừng 23:59 (claim: least(daily_stop_time, 23:59)). */
+const DAY_END_SECONDS = 23 * 3600 + 59 * 60
+
+/** Chờ waitMs xong vẫn còn trong giờ chạy của ngày hôm nay (giờ Việt Nam), tức gửi nốt lúc đó không rơi ra ngoài giờ khách cài. */
+export function withinDispatchDay(now: Date, waitMs: number, dailyStopTime: string | null | undefined): boolean {
+  const vn = new Date(now.getTime() + VN_OFFSET_MS)
+  const seconds = vn.getUTCHours() * 3600 + vn.getUTCMinutes() * 60 + vn.getUTCSeconds()
+  const stop = /^(\d{1,2}):(\d{2})/.exec(String(dailyStopTime ?? '').trim())
+  const cutoff = stop ? Math.min(Number(stop[1]) * 3600 + Number(stop[2]) * 60, DAY_END_SECONDS) : DAY_END_SECONDS
+  return Number.isFinite(seconds) && seconds + waitMs / 1000 < cutoff
+}
+
+/**
  * Không dùng được tệp media (không tải được, đường dẫn mất, Zalo Server chỉ có tệp trên máy…): chưa gửi gì. Mã CFG01 (tạm dừng chiến dịch
  * một lần, data về hàng đợi) trên cả hai nơi chạy, câu giữ nguyên câu của Desktop/Fly. Nơi chạy biết tệp chỉ có trên máy mà không còn thì
  * truyền mã CFG20 (err_media_local_file_missing, V575, cùng cách xử lý); mặc định CFG01.
@@ -255,7 +273,7 @@ export function mediaUnavailableError(message: string, errorCode = 'err_media_fi
 
 /**
  * Công tắc gửi tệp (V10): dòng `auto_system_settings` `zalo.media_send`, giá trị JSON như {"retryInPlace": true, "earlyFileDone": true,
- * "listenerCloseCut": true}. Thiếu dòng, dòng tắt (is_active false), giá trị đọc không được hay thiếu khoá đều là BẬT; chỉ `false` mới
+ * "listenerCloseCut": true, "resendText": true}. Thiếu dòng, dòng tắt (is_active false), giá trị đọc không được hay thiếu khoá đều là BẬT; chỉ `false` mới
  * tắt phần đó. Desktop / App Server và worker Fly đọc cùng một dòng, tối đa 5 phút một lần, chỉ khi có lượt gửi tệp.
  */
 export const ZALO_MEDIA_SEND_SETTING_KEY = 'zalo.media_send'
@@ -267,9 +285,11 @@ export interface ZaloMediaSendSwitches {
   earlyFileDone: boolean
   /** V3: kết nối nghe đóng khi đang chờ "file_done" (chưa gửi gì) thì dừng ngay, báo chưa gửi. */
   listenerCloseCut: boolean
+  /** Nhắn người lạ: tệp đã tới mà phần chữ bị Zalo từ chối 127 thì chờ ZALO_TEXT_RESEND_WAIT_MS rồi gửi lại riêng phần chữ một lần. */
+  resendText: boolean
 }
 export const ZALO_MEDIA_SEND_DEFAULT_SWITCHES: Readonly<ZaloMediaSendSwitches> = Object.freeze({
-  retryInPlace: true, earlyFileDone: true, listenerCloseCut: true
+  retryInPlace: true, earlyFileDone: true, listenerCloseCut: true, resendText: true
 })
 
 export function parseZaloMediaSendSwitches(row: { value?: unknown; is_active?: unknown } | null | undefined): ZaloMediaSendSwitches {

@@ -479,14 +479,16 @@ async function messagePhoneCases(E, env) {
     // Không truyền operation: giữ đúng cách cũ.
     assert.equal(E.zaloPortErrorFrom(err('x', { code: 'ECONNRESET' }), { phase: 'after_send' }).phase, 'after_send')
     // knownNotSent / notSent (lớp bọc media thấy lỗi mạng ở bước tải tệp lên trước mọi yêu cầu gửi): lỗi đường truyền của thao tác
-    // gửi thành chưa gửi, giữ nguyên tín hiệu errno; mã Zalo, HTTP, câu không phải lỗi đường truyền thì không đổi.
+    // gửi thành chưa gửi, giữ nguyên tín hiệu errno; HTTP 5xx cũng vậy (máy chủ tệp từ chối yêu cầu tải lên); mã Zalo, HTTP 4xx, câu không
+    // phải lỗi đường truyền thì không đổi.
     const k = (e, answered = false) => { const r = E.classifyZaloError(e, 'send', answered, true); return [r.signal.kind, r.signal.code ?? null, r.phase, r.deliveryUnknown] }
     assert.deepEqual(k(fetchFailed(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET', syscall: 'read' }))), ['errno', 'ECONNRESET', 'before_send', false])
     assert.deepEqual(k(err('request to https://tt-files-wpa.chat.zalo.me/api/message/photo_original/upload?type=2 failed, reason: read ECONNRESET',
       { code: 'ECONNRESET', type: 'system' })), ['errno', 'ECONNRESET', 'before_send', false])
     assert.deepEqual(k(fetchFailed(Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }))), ['errno', 'UND_ERR_SOCKET', 'before_send', false])
     assert.deepEqual(k(err('Người nhận chặn', { code: 122 }), true), ['zalo_code', '122', 'after_send', false])
-    assert.deepEqual(k(err('Request failed with status code 502'), true), ['http_status', '502', 'in_flight', true])
+    for (const status of ['500', '502', '503', '504']) assert.deepEqual(k(err(`Request failed with status code ${status}`), true), ['http_status', status, 'before_send', false])
+    assert.deepEqual(k(err('Request failed with status code 413'), true), ['http_status', '413', 'after_send', false])
     assert.deepEqual(k(err('Gửi tin nhắn Zalo đến người dùng quá thời gian chờ (90 giây)')), ['message_like', null, 'in_flight', true])
     const pn = E.zaloPortErrorFrom(fetchFailed(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })), { operation: 'send', notSent: true })
     assert.equal(pn.phase, 'before_send'); assert.equal(pn.evidence, undefined); assert.deepEqual(pn.signal.code, 'ECONNRESET')
@@ -646,9 +648,8 @@ async function messagePhoneCases(E, env) {
   assert.equal(i5.status, 'tạm dừng'); assert.equal(i5.note, 'Bỏ qua vì người nhận đã từ chối nhận tin nhắn Zalo (OPT01)')
   assert.ok(!r2.calls.some(x => x.startsWith('text:uid-0911000005') || x.startsWith('friend:uid-0911000005')))
   const at7 = r2.lines.indexOf('Tìm SĐT: Đã tìm thấy SĐT 0911000007: Em')
-  assert.deepEqual(r2.lines.slice(at7 + 1, at7 + 4), [
+  assert.deepEqual(r2.lines.slice(at7 + 1, at7 + 3), [
     '⚠️ "0911000007": Không thể kiểm tra từ chối nhận tin Zalo theo SĐT; vẫn tiếp tục gửi: DB lỗi',
-    '⚠️ "0911000007": Không lấy được Zalo global ID; vẫn tiếp tục gửi, cá nhân hoá từ chối nhận tin (nếu có) dùng trang thông báo lỗi.',
     'Nhắn tin người lạ: Đã gửi tin nhắn đến Em'])
   assert.equal((await inputRow(p2.ids['0911000007'])).status, 'hoàn thành')
   pass('SĐT: người nhận từ chối thì "🚫 Bỏ qua" (OPT01), data tạm dừng, không gửi, không nghỉ; không kiểm được thì cảnh báo như Desktop rồi vẫn gửi')

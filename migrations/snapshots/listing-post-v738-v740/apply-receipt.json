@@ -1,0 +1,22 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "Anh: \"ok apply rồi test bằng app thật đi, dừng ở bước click đăng tin cuối cùng là được\" (09/12/2026), chọn \"Apply ngay bây giờ\" (giữa giờ làm việc).",
+  "method": "node scripts/make-migration-ledger-apply.cjs <file> <tên> <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "migrations": [
+    { "name": "migration_v738_listing_post_p1", "version": "20261209045113", "applied_at_vn": "2026-12-09 11:51:13", "file_md5": "03376fe9bdfa2602e415e9bc18018241", "ledger_md5": "03376fe9bdfa2602e415e9bc18018241" },
+    { "name": "migration_v738_listing_post_p2", "version": "20261209045114", "applied_at_vn": "2026-12-09 11:51:14", "file_md5": "4b1230cdda7711840123ff02e876ed7f", "ledger_md5": "4b1230cdda7711840123ff02e876ed7f" },
+    { "name": "migration_v740_listing_post_runner", "version": "20261209045625", "applied_at_vn": "2026-12-09 11:56:25", "file_md5": "89d6fbe1f80b363365a358ecfdaff8e5", "ledger_md5": "89d6fbe1f80b363365a358ecfdaff8e5" }
+  ],
+  "earlier_attempts": [
+    "V740 lần 1: lock_timeout 3s (55P03) ở bước khoá, giao dịch tự huỷ, gửi lại.",
+    "V740 lần 2: \"syntax error at end of input\" khi tạo lại thân claim (IF NOT CASE … END THEN: PL/pgSQL cắt điều kiện IF ở chữ THEN đầu tiên ngoài ngoặc), giao dịch tự huỷ, không ghi gì. Sửa: CASE trong ngoặc; bài kiểm v740-smoke bật check_function_bodies; dịch thử thân mới trên production bằng hàm pg_temp trước khi gửi lại."
+  ],
+  "post_check": {
+    "claim_md5": "21a050de2ce76b9763191a03ec559dab",
+    "action_limit_md5": "199996f4e55e0da2fa1718ff0ba6c702",
+    "web_post.campaigns": { "limits": { "maxDaily": 20, "defaultDaily": 5, "minSleepSeconds": 60 }, "autoPost": true, "organizationIds": [1] },
+    "web_post_blocks": 21
+  },
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v740_listing_post_runner.sql rồi rollback_v738_listing_post_p2.sql, rollback_v738_listing_post_p1.sql (gỡ V742 trước nếu đã apply)."
+}

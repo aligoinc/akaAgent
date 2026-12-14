@@ -263,13 +263,13 @@ async function main() {
     assert.match(JSON.stringify((await details(u2b.ids[0]))[0]), /UID khách hàng cũ Zalo không hợp lệ/)
     pass('thiếu UID: DAT01 cho Nhắn tin người lạ, không gọi Zalo, không tính lượt; câu riêng của thành viên nhóm / khách cũ')
 
-    // U3: đọc hồ sơ lỗi → giữ mục tiêu từ data, cảnh báo thiếu global ID, vẫn gửi; không lưu danh bạ (không có hồ sơ).
+    // U3: đọc hồ sơ lỗi → giữ mục tiêu từ data, vẫn gửi; chiến dịch không có link từ chối nhận tin thì không in gì; không lưu danh bạ.
     const u3 = await make({ targets: [{ name: 'Minh', uid: '1003' }] })
     const r3 = await run(u3, { profile: E.zaloPortErrorFrom(err('Lỗi mạng', undefined), { operation: 'read', answered: false }) })
     assert.deepEqual(r3.calls, ['profile:1003', 'text:1003:Chào Minh'])
-    assert.ok(r3.lines.includes('⚠️ "Minh": Không lấy được Zalo global ID; vẫn tiếp tục gửi, cá nhân hoá từ chối nhận tin (nếu có) dùng trang thông báo lỗi.'))
+    assert.ok(!r3.lines.some(l => l.includes('global ID') || l.startsWith('⚠️')), r3.lines.join('\n'))
     assert.equal((await details(u3.ids[0]))[0].status, 'thành công')
-    pass('đọc hồ sơ lỗi: dùng tên/UID của data, cảnh báo thiếu global ID như Desktop, vẫn gửi; không lưu danh bạ')
+    pass('đọc hồ sơ lỗi: dùng tên/UID của data, vẫn gửi, không in dòng global ID; không lưu danh bạ')
 
     // U4: bị chặn theo global ID → không gửi, không lưu danh bạ, không tag akaBiz.
     const u4 = await make({ extra: { enableAkaBizTag: true, akaBizTagIds: [3] }, targets: [{ name: 'Hoa', uid: '1004' }] })
@@ -475,7 +475,17 @@ async function main() {
     assert.ok(rl4.lines.some(l => l.startsWith('⚠️ "Tú": Không thể tạo link từ chối nhận tin Zalo; vẫn tiếp tục gửi')), rl4.lines.join('\n'))
     assert.deepEqual(rl4.calls.filter(c => c.startsWith('text:')), [`text:4004:Chào ${E.STOP_MESSAGES_ERROR_URL}`], 'link lỗi: dùng trang thông báo lỗi')
     assert.equal((await details(l4.ids[0]))[0].data.messageOptOutSource, undefined, 'không có link thì không ghi nguồn')
-    pass('link từ chối nhận tin: link riêng / chân trang, ghi nguồn cho trigger; đã từ chối thì chặn; tạo link lỗi thì cảnh báo và dùng trang lỗi')
+    // L5: có link mà không đọc được hồ sơ (thiếu global ID): tin vẫn gửi kèm trang thông báo lỗi, khách thấy đúng một câu. Chỉ kết bạn thì không in.
+    const noProfile = () => ({ profile: E.zaloPortErrorFrom(err('Lỗi mạng', undefined), { operation: 'read', answered: false }) })
+    const l5 = await make({ extra: { zaloOptOutLinkEnabled: true }, content: 'Chào #{STOP_MESSAGES_LINK}', targets: [{ name: 'Vy', uid: '4005' }] })
+    const rl5 = await run(l5, noProfile())
+    assert.deepEqual(rl5.lines.filter(l => l.startsWith('⚠️')), ['⚠️ "Vy": Chưa tạo được link từ chối nhận tin cho người này, tin vẫn được gửi.'])
+    assert.deepEqual(rl5.calls.filter(c => c.startsWith('text:')), [`text:4005:Chào ${E.STOP_MESSAGES_ERROR_URL}`])
+    const l6 = await make({ extra: { zaloOptOutLinkEnabled: true, enableMessage: false, enableAddFriend: true }, targets: [{ name: 'An', uid: '4006' }] })
+    const rl6 = await run(l6, noProfile())
+    assert.ok(!rl6.lines.some(l => l.startsWith('⚠️')), rl6.lines.join('\n'))
+    assert.ok(rl6.calls.some(c => c.startsWith('friend:')) && !rl6.calls.some(c => c.startsWith('text:')), rl6.calls.join(','))
+    pass('link từ chối nhận tin: link riêng / chân trang, ghi nguồn cho trigger; đã từ chối thì chặn; tạo link lỗi hoặc thiếu hồ sơ thì cảnh báo và dùng trang lỗi')
   } finally {
     await db.end().catch(() => {})
     stop()

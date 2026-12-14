@@ -192,7 +192,11 @@ export class CampaignMediaExecution {
     // Both upload and delivery requests (and SDK redirects) pass this fence.
     try {
       const response = await this.fetcher(input, { ...init, signal });
-      if (kind === "upload") scope.lastUploadEndAt = now();
+      if (kind === "upload") {
+        scope.lastUploadEndAt = now();
+        // The upload server (or the account proxy) answered 5xx before any send request: like a transport failure, nothing was sent.
+        if (response.status >= 500 && !scope.zaloRequestStarted && !signal.aborted) scope.uploadFailedBeforeSend = true;
+      }
       return response;
     } catch (error) {
       // fetch rejects only on transport failure or abort; aborts (deadline, stop) keep the fence's own result.

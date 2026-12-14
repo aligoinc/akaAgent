@@ -36,7 +36,13 @@
 //         bộ lập lịch dừng khi app đang mở, nơi chạy Fly / VPS không chạy lượt nào 10 phút;
 //       - không cần làm gì: máy đang ngủ (bộ giữ máy ngủ đang giữ), tài khoản chưa sẵn sàng trên máy (ví dụ tab Facebook đóng);
 //       - chỉ đếm: tài khoản đang bận chiến dịch khác, app Desktop không online.
-//   Mã thoát 2 khi (A), nhóm "cần xem" của (B) hoặc nhóm "cần xem" của (D) có dòng.
+//   (E) Chiến dịch "đang chạy" không còn ai giữ (thêm 12/12/2026 sau ca 74447, 69406; V761): không lease engine ở làn nào, không lượt engine mở,
+//       không token bộ cũ, lần ghi cuối quá engine.stale_target_minutes phút. Qua 00:00 chiến dịch như vậy làm cổng bảo trì đầu ngày đóng với cả
+//       nhân viên. Xếp theo bên đặt "đang chạy" sau cùng, cùng luật với V761:
+//       - cần xem: engine (lần ghi cuối không muộn hơn lúc kết thúc một lượt engine của chính nó): job dọn mỗi phút của V761 phải trả về "chờ xử
+//         lý"; còn dòng quá vài phút là V761 chưa apply, job hỏng, hoặc chiến dịch còn data "đang chạy" (cột data đang chạy);
+//       - chỉ nêu: bộ cũ bản không ghi token (có thể đang chạy thật), hoặc dòng chiến dịch bị ghi lại sau lượt engine cuối: V761 không đụng.
+//   Mã thoát 2 khi (A), nhóm "cần xem" của (B), của (D) hoặc của (E) có dòng.
 //
 //   node scripts/engine-v2-stuck-accounts.cjs [--grace-minutes N] [--op-minutes N] [--run-idle-minutes N] [--idle-minutes N]
 //                                             [--recent-days N] [--all] [--json] [--print-sql] [--workdir DIR]
@@ -53,6 +59,7 @@ const SETTING_LEGACY = 'engine.legacy_stale_claim_minutes'
 const SETTING_IDLE = 'engine.account_hold_campaign_idle_hours'
 const SETTING_PHONE_LIMIT = 'zalo.phone_check.daily_limit'
 const NEWSFEED_ACTION = 'facebook_newsfeed_interaction'
+const SETTING_STALE = 'engine.stale_target_minutes'
 const ONLINE_MINUTES = 5 // presence Desktop gửi 30 giây một lần
 const HOLDER_LABEL = {
   operation: 'token thao tác tài khoản', lease: 'lease engine', open_run: 'lượt engine còn mở',
@@ -111,6 +118,7 @@ function buildSql({ graceMinutes = 3, opMinutes = 30, runIdleMinutes = 60, idleM
   SELECT s.now,
          s.now - make_interval(mins => CASE WHEN s.legacy_raw ~ '^[0-9]{1,6}$' THEN greatest(10, s.legacy_raw::integer) ELSE 30 END) AS legacy_before,
          s.now - make_interval(hours => CASE WHEN s.idle_raw ~ '^[0-9]{1,3}$' THEN greatest(1, s.idle_raw::integer) ELSE 6 END) AS alive_after,
+         s.now - make_interval(mins => CASE WHEN s.stale_raw ~ '^[0-9]{1,6}$' THEN greatest(1, s.stale_raw::integer) ELSE 10 END) AS stale_before,
          s.now - make_interval(mins => ${opMinutes}) AS op_before,
          s.now - make_interval(mins => ${ONLINE_MINUTES}) AS online_after,
          s.now - interval '2 minutes' AS d_online_after, -- (D): máy Windows ngủ rồi thức vài phút (28/11, 63678) vẫn có presence < 5 phút
@@ -120,6 +128,7 @@ function buildSql({ graceMinutes = 3, opMinutes = 30, runIdleMinutes = 60, idleM
     FROM (SELECT clock_timestamp() AS now,
                  btrim(coalesce((SELECT value FROM public.auto_system_settings WHERE key = '${SETTING_LEGACY}' AND is_active LIMIT 1), '30')) AS legacy_raw,
                  btrim(coalesce((SELECT value FROM public.auto_system_settings WHERE key = '${SETTING_IDLE}' AND is_active LIMIT 1), '6')) AS idle_raw,
+                 btrim(coalesce((SELECT value FROM public.auto_system_settings WHERE key = '${SETTING_STALE}' AND is_active LIMIT 1), '10')) AS stale_raw,
                  btrim(coalesce((SELECT value FROM public.auto_system_settings
                                   WHERE key = '${SETTING_PHONE_LIMIT}' AND is_active AND coalesce(is_secret, false) = false LIMIT 1), '600')) AS phone_raw) s
 ), running AS MATERIALIZED (
@@ -299,6 +308,26 @@ function buildSql({ graceMinutes = 3, opMinutes = 30, runIdleMinutes = 60, idleM
                                         WHERE tr.runtime_target = j.runtime AND tr.started_at > k.now - interval '10 minutes') THEN 'runner_down'
       ELSE 'nothing_holds' END AS kind
     FROM cd_judged j
+), orphan_cd AS MATERIALIZED (
+  -- (E) Cùng điều kiện với vòng chiến dịch mồ côi của public.aka_agent_engine_close_stale_v1 (V761).
+  SELECT c.id, c.account_id, c.staff_id, c.organization_id, c.action_id, c.updated_at, c.schedule, c.runtime_claim_vietnam_date,
+         a.flatform_type, coalesce(a.is_zalo_server, false) AS is_server, coalesce(a.is_zalo_show_web, false) AS is_web,
+         EXISTS (SELECT 1 FROM public.auto_engine_target_runs s
+                  WHERE s.campaign_id = c.id AND s.slot_at IS NOT NULL AND s.completed_at >= c.updated_at)
+         OR coalesce((SELECT true FROM public.auto_engine_target_runs d
+                       WHERE d.campaign_id = c.id AND d.completed_at >= c.updated_at
+                         AND d.started_at >= c.updated_at - interval '2 hours' AND d.started_at <= c.updated_at + interval '10 minutes'
+                       ORDER BY d.started_at DESC LIMIT 1), false) AS by_engine,
+         (SELECT count(*) FROM public.auto_campaign_input_data i
+           WHERE i.campaign_id = c.id AND i.status = 'đang chạy' AND coalesce(i.is_delete, false) = false) AS running_data
+    FROM k, public.auto_campaigns c
+    LEFT JOIN public.auto_accounts a ON a.id = c.account_id
+   WHERE c.status = 'đang chạy' AND coalesce(c.is_delete, false) = false
+     AND c.runtime_claim_token IS NULL AND c.runtime_unit_token IS NULL
+     AND c.action_id IS DISTINCT FROM 'sms_send' AND c.action_id IS DISTINCT FROM 'voice_call'
+     AND c.updated_at < k.stale_before
+     AND NOT EXISTS (SELECT 1 FROM public.auto_engine_leases l WHERE l.campaign_id = c.id)
+     AND NOT EXISTS (SELECT 1 FROM public.auto_engine_target_runs tr WHERE tr.campaign_id = c.id AND tr.completed_at IS NULL)
 )
 SELECT jsonb_build_object(
   'now', (SELECT now FROM k),
@@ -346,7 +375,14 @@ SELECT jsonb_build_object(
       'sleepSince', x.sleep_since, 'accountReason', x.acc_reason, 'note', nullif(x.note, '')) ORDER BY x.idle_since)
     FROM cd_classified x CROSS JOIN k WHERE x.kind NOT IN ('busy', 'app_offline')), '[]'::jsonb),
   'stalledCounted', coalesce((SELECT jsonb_agg(jsonb_build_object('campaignId', x.id, 'accountId', x.account_id, 'staffId', x.staff_id,
-      'kind', x.kind) ORDER BY x.id) FROM cd_classified x WHERE x.kind IN ('busy', 'app_offline')), '[]'::jsonb)
+      'kind', x.kind) ORDER BY x.id) FROM cd_classified x WHERE x.kind IN ('busy', 'app_offline')), '[]'::jsonb),
+  'orphanCampaigns', coalesce((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'actionId', x.action_id, 'organizationId', x.organization_id,
+      'staffId', x.staff_id, 'accountId', x.account_id, 'platform', x.flatform_type, 'server', x.is_server, 'web', x.is_web,
+      'state', CASE WHEN x.by_engine THEN 'engine' ELSE 'legacy_or_unknown' END, 'updatedAt', x.updated_at,
+      'idleMinutes', floor(extract(epoch FROM k.now - x.updated_at) / 60), 'runningData', x.running_data,
+      'blocksMaintenance', CASE WHEN x.runtime_claim_vietnam_date IS NOT NULL THEN x.runtime_claim_vietnam_date < k.vn_today
+                                ELSE coalesce(x.schedule < (k.vn_today::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'), false) END) ORDER BY x.updated_at)
+    FROM orphan_cd x CROSS JOIN k), '[]'::jsonb)
 ) AS report`
 }
 
@@ -507,6 +543,16 @@ function printReport(report, { all = false } = {}) {
     console.log('  Không cần làm gì:')
     for (const r of infoRows) console.log(`${stalledLine(r)}\n      → ${stallAdvice(r)}`)
   } else if (infoRows.length) console.log('  (--all để liệt kê cả máy đang ngủ và tài khoản chưa sẵn sàng)')
+
+  const orphans = report.orphanCampaigns || []
+  const byEngine = orphans.filter(c => c.state === 'engine')
+  const others = orphans.filter(c => c.state !== 'engine')
+  const line = c => `  ${c.id}  ${c.actionId}  tổ chức ${c.organizationId}  nhân viên ${c.staffId}  tài khoản ${c.accountId} ${kind(c)}  lần ghi cuối ${vn(c.updatedAt)} `
+    + `(${c.idleMinutes} phút)${c.runningData > 0 ? `, còn ${c.runningData} data "đang chạy"` : ''}${c.blocksMaintenance ? ', ĐANG ĐÓNG cổng bảo trì của nhân viên' : ''}`
+  console.log(`\n(E) Chiến dịch "đang chạy" không còn ai giữ: cần xem ${byEngine.length} (engine đặt, job dọn của V761 phải trả về "chờ xử lý"), `
+    + `bộ cũ hoặc chưa rõ ${others.length} (không tự dọn)`)
+  for (const c of byEngine) console.log(line(c))
+  if (others.length) { console.log('  Bộ cũ hoặc chưa rõ:'); for (const c of others) console.log(line(c)) }
 }
 
 function main() {
@@ -517,7 +563,8 @@ function main() {
   if (opt.json) console.log(JSON.stringify(report, null, 2))
   else printReport(report, opt)
   if ((report.stuck || []).length > 0 || (report.operationHeld || []).some(a => a.state === 'look')
-      || (report.stalled || []).some(r => STALL_STATE[r.kind] === 'look')) process.exitCode = 2
+      || (report.stalled || []).some(r => STALL_STATE[r.kind] === 'look')
+      || (report.orphanCampaigns || []).some(c => c.state === 'engine')) process.exitCode = 2
 }
 
 if (require.main === module) {

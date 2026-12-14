@@ -5,7 +5,7 @@ import jsQR from 'jsqr'
 import { read, writeFile } from 'xlsx'
 import { CampaignImportDataRow, CampaignImportPlatform, CampaignInputData, ContactDatasetImportSource, getCampaignInputDataRequirement } from '../../../../shared/types'
 import {
-  IMPORT_LIMIT_MESSAGE, IMPORT_MAX_ROWS, detectImportColumns, hasImportTextHeader, importLocationLabel,
+  DATA_GROUP_TIKTOK_KEYWORD_ACTION, DATA_GROUP_TIKTOK_PERSON_ACTION, IMPORT_LIMIT_MESSAGE, IMPORT_MAX_ROWS, detectImportColumns, hasImportTextHeader, importLocationLabel,
   importTargetField, mapImportTable, normalizeImportGroupLink, templateImportSchema, textImportRows, verifyImportRows,
   type ImportColumnMap, type ImportField, type ImportPhonePolicy, type ImportResultGroup, type ImportSourceKind,
   type ImportSourceRow, type ImportTable, type ImportTableSource, type ImportVerificationResult,
@@ -192,7 +192,7 @@ const checkedMessage = (next: ImportVerificationResult, found: ImportExistingEnt
 
 /** File mẫu theo loại data của chiến dịch / nhóm. */
 const sampleTarget = (target: ReturnType<typeof importTargetField>, actionId?: string | null): ImportSampleTarget =>
-  target === 'uid' ? actionId === 'zalo_join_group_link' ? 'group_link' : actionId === 'facebook_find_data_search' ? 'keyword' : 'uid' : target
+  target === 'uid' ? actionId === 'zalo_join_group_link' ? 'group_link' : actionId === 'facebook_find_data_search' || actionId === DATA_GROUP_TIKTOK_KEYWORD_ACTION ? 'keyword' : 'uid' : target
 
 const memberFilteredCount = (value: { members: MemberEntries | null }): number =>
   (value.members?.inGroup.length ?? 0) + (value.members?.otherGroups.length ?? 0)
@@ -300,7 +300,7 @@ const getFieldsForPlatform = (platform: CampaignImportPlatform, actionId: string
       ...INFO_FIELDS
     ]
   }
-  if (isFacebookFindDataSearchAction(actionId)) {
+  if (isFacebookFindDataSearchAction(actionId) || actionId === DATA_GROUP_TIKTOK_KEYWORD_ACTION) {
     return [
       { key: 'uid', label: 'Từ khóa', required: true },
       ...INFO_FIELDS
@@ -323,7 +323,7 @@ const getFieldsForPlatform = (platform: CampaignImportPlatform, actionId: string
   if (targetField === 'uid') {
     return [
       { key: 'name', label: 'Tên' },
-      { key: 'uid', label: isDataGroupZaloPersonUidAction(actionId) ? 'UID Zalo' : getCampaignInputDataRequirement(actionId)?.label || 'Uid', required: true },
+      { key: 'uid', label: isDataGroupZaloPersonUidAction(actionId) ? 'UID Zalo' : actionId === DATA_GROUP_TIKTOK_PERSON_ACTION ? 'Tài khoản TikTok' : getCampaignInputDataRequirement(actionId)?.label || 'Uid', required: true },
       ...INFO_FIELDS
     ]
   }

@@ -26,6 +26,7 @@ import * as emailSuppressionRepo from '../data/repositories/emailSuppressionRepo
 import * as dataGroupRepo from '../data/repositories/dataGroupRepository'
 import * as runtimeClockRepo from '../data/repositories/runtimeClockRepository'
 import * as findDataPushRepo from '../data/repositories/findDataPushRepository'
+import * as findDataSourcesRepo from '../data/repositories/findDataSourcesRepository'
 
 /**
  * Facade that delegates to individual repositories.
@@ -216,6 +217,16 @@ export class SupabaseService {
   /** V608: đẩy data tìm được sang chiến dịch đích qua DB; null = DB chưa có hàm (dùng cách đẩy cũ). */
   pushFindDataToLinkedCampaigns(...args: Parameters<typeof findDataPushRepo.pushFindDataToLinkedCampaigns>) {
     return findDataPushRepo.pushFindDataToLinkedCampaigns(...args)
+  }
+  /** V755: nguồn data tìm được và bài đã đọc khi tìm từ khóa trong group; null = DB chưa có hàm (bỏ qua). */
+  recordFindDataSources(...args: Parameters<typeof findDataSourcesRepo.recordFindDataSources>) {
+    return findDataSourcesRepo.recordFindDataSources(...args)
+  }
+  listFindDataSeenPostKeys(...args: Parameters<typeof findDataSourcesRepo.listFindDataSeenPostKeys>) {
+    return findDataSourcesRepo.listFindDataSeenPostKeys(...args)
+  }
+  recordFindDataSeenPostKeys(...args: Parameters<typeof findDataSourcesRepo.recordFindDataSeenPostKeys>) {
+    return findDataSourcesRepo.recordFindDataSeenPostKeys(...args)
   }
   setZaloServerCampaignStatus(id: number, status: campaignRepo.ZaloServerControlStatus) {
     return campaignRepo.setZaloServerCampaignStatus(id, status)

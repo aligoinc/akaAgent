@@ -1,0 +1,18 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "Anh: \"Apply V751\" (09/12/2026), sau khi sửa lời dặn AI đọc diện tích kèm số tầng.",
+  "method": "node scripts/make-migration-ledger-apply.cjs <file> <tên> <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "preflight": "Trước apply (chỉ đọc): sổ chưa có v751, số lớn nhất trong sổ là v750, không nhánh nào khác có file v751; lời dặn listing.post.read đúng md5 V749 0e84231e733f98f6f0033b5d834aec97, khuôn JSON đúng bản trong code.",
+  "migration": {
+    "name": "migration_v751_listing_post_read_area_floors",
+    "version": "20261209154755",
+    "applied_at_vn": "2026-12-09 22:47:55",
+    "file_md5": "656084d34ef4b652ca9c2989a98c7195",
+    "ledger_md5": "656084d34ef4b652ca9c2989a98c7195"
+  },
+  "data_only": "Chỉ UPDATE ai_form_configs.prompt_system của app_listing_post_read, không DDL, không nạp lại schema.",
+  "prompt": { "from": "0e84231e733f98f6f0033b5d834aec97", "to": "363169f5966269fd343010ab571fae56" },
+  "post_check": "Đọc lại sau apply: md5 sổ = file; lời dặn đúng md5 mới; khuôn JSON (md5 text c5b15557b2de3d427e592996407c558c) và lời dặn điều phối (4d5675fb51457f57c401563a611ac585) giữ nguyên. edge_logs 22:46–22:48 VN: 0 lỗi 5xx, p50 49 ms như trước.",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v751_listing_post_read_area_floors.sql"
+}

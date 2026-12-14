@@ -4,6 +4,7 @@ import { useCampaignStore } from '../stores/campaignStore'
 import { AutoAccount } from '../../../shared/types'
 import { mergeBrowserPreview, type BrowserPreview } from '../../../shared/browserPreview'
 import { getAccountPlatformLabel, isZaloWebAccount } from '../utils/accountLabels'
+import { LISTING_SITE_HOME_URLS } from '../../../shared/listingPost'
 
 const PLATFORM_URLS: Record<string, string> = {
   facebook: 'https://www.facebook.com',
@@ -208,7 +209,8 @@ export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPa
   }, [])
 
   const getInitialUrl = (account: AutoAccount) => {
-    if (account.flatformType === 'web') return WEB_ACCOUNT_HOME
+    // V738: tài khoản theo trang BĐS mở thẳng trang đó để khách tự đăng nhập.
+    if (account.flatformType === 'web') return account.webSite ? LISTING_SITE_HOME_URLS[account.webSite] : WEB_ACCOUNT_HOME
     return PLATFORM_URLS[account.flatformType] || 'about:blank'
   }
 
@@ -432,7 +434,7 @@ export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPa
               <span className="browser-tab-label" title={`${account.name} — ${getAccountPlatformLabel(account)}`}>
                 {account.name}{account.flatformType === 'zalo' ? ' — Zalo (trình duyệt)' : ''}
               </span>
-              <span className="browser-tab-platform">{account.flatformType}</span>
+              <span className="browser-tab-platform">{account.flatformType === 'tiktok' ? 'TikTok' : account.flatformType}</span>
               {backgroundPreviews.get(account.id)?.active && <span className="browser-tab-live-dot" />}
             </div>
           ))}
@@ -488,7 +490,7 @@ export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPa
               allowpopups="true"
               /* V618: tab Website giữ UA thật của Electron (Cloudflare của batdongsan bắt xác minh mãi với UA giả; cửa sổ chạy ngầm cũng vậy). */
               /* @ts-ignore */
-              {...(account.flatformType === 'web' ? {} : { useragent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' })}
+              {...(account.flatformType === 'web' || account.flatformType === 'tiktok' ? {} : { useragent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' })}
             />
           ))
         )}

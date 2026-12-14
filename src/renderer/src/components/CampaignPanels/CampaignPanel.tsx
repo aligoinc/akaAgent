@@ -1,6 +1,7 @@
 import { ZaloTagAutoAddBanner } from './ZaloTagAutoAddBanner'
 import { useCampaignTypeVisibility } from '../../stores/campaignTypeVisibilityStore'
 import { CampaignSheetSyncCard } from '../CampaignSheetSync/CampaignSheetSyncCard'
+import { TIKTOK_COMMENT_SEEDING_ACTION_ID, normalizeTiktokSeedingSettings } from '../../../../shared/tiktok'
 import { supportsCampaignSheetSync, campaignSheetSyncErrorMessage } from '../../../../shared/campaignSheetSync'
 import { useCampaignSheetSyncList } from '../CampaignSheetSync/useCampaignSheetSyncList'
 import { isCampaignTypeVisible } from '../../../../shared/campaignTypeVisibility'
@@ -23,6 +24,23 @@ import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp
 import { loadSelectedCampaignInputData } from '../../../../shared/campaignInputDataSelection'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useAuthStore } from '../../stores/authStore'
+import ListingPostFormModal from '../ListingPost/ListingPostFormModal'
+import ListingSourceFormModal from '../ListingPost/ListingSourceFormModal'
+import { ListingEntryMenu } from '../ListingPost/ListingEntryMenu'
+import { isListingSourceCampaignSettings } from '../../../../shared/listingSource'
+import { LISTING_SITE_HOME_URLS, getListingSiteByActionId, isListingPostAction, type ListingSite } from '../../../../shared/listingPost'
+import { ListingCampaignRowExtras, ListingCampaignTab, LISTING_CAMPAIGN_LIST_TEXT, ListingGroupHeader, groupListingRows, listingRowAction, useListingCampaignIndex } from '../ListingPost/ListingCampaignList'
+import { useBrowserOpenStore } from '../../stores/browserOpenStore'
+import {
+  FIND_DATA_SOURCE_COLUMN_LABEL,
+  FIND_DATA_SOURCES_LOOKUP_MAX,
+  findDataValueLookupKey,
+  normalizeFacebookProfileUrl,
+  type FindDataValueKind,
+  type FindDataValueSourceSummary
+} from '../../../../shared/findDataSources'
+import type { FindDataSourcesDetailData, FindDataSourcesValuesData } from '../../../../shared/findDataSourcesDesktop'
+import { FindDataSourceCell, FindDataSourcesPanel } from '../FindDataSources/FindDataSourcesPanel'
 import { useUiStore } from '../../stores/uiStore'
 import {
   CAMPAIGN_STATUSES,
@@ -63,6 +81,8 @@ import {
 } from './foundDataExport'
 import { useFoundFacebookGroupCards } from './useFoundFacebookGroupCards'
 import { buildWebScanWorkbook, collectWebScanRecords, webScanFieldColumns } from './webScanFoundData'
+import { buildTiktokOwnersWorkbook, collectTiktokOwners, tiktokFoundColumns } from './tiktokFoundData'
+import { extractTiktokBioContacts, tiktokCollectFieldValue } from '../../../../shared/tiktokCollect'
 import { getWebScanSite, isWebFindDataAction, normalizeWebScanCampaignSettings, WEB_SCAN_SITE_LABELS } from '../../../../shared/webScan'
 import { facebookGroupUrlKey } from '../../../../shared/facebookSearchGroupCard'
 import { appendFacebookGroupExportColumns, canExportFacebookGroupMetadata } from '../../../../shared/facebookGroupExport'
@@ -96,6 +116,7 @@ import {
   type CampaignResultActionView, type CampaignResultRecipientSort
 } from '../../../../shared/campaignResultActions'
 import type { CampaignResultRecipientIpcQuery } from '../../../../shared/campaignResultActionsIpc'
+import { INBOX_UNVERIFIED_FILTER_LABEL, pageInboxFailure } from '../../../../shared/pageInboxResult'
 import { buildCampaignContentPreview } from './campaignContentPreview'
 import { getContentTemplateChannelForAction } from './contentTemplateCampaignUtils'
 import AutomationFormModal from '../Automation/AutomationFormModal'
@@ -140,7 +161,7 @@ interface CampaignPanelProps {
   onDataGroupCampaignRequestHandled?: (requestId: number) => void
 }
 
-type DetailTab = 'randomRun' | 'info' | 'data' | 'actions' | 'report' | 'accountActions' | 'contentPreview' | 'automation' | 'automationActivation' | 'emailLinks' | 'runLog' | 'accountInfo' | 'foundData' | 'findDataLog' | 'postSearchLog' | 'findDataCampaigns' | 'sourceCampaigns'
+type DetailTab = 'listingPost' | 'randomRun' | 'info' | 'data' | 'actions' | 'report' | 'accountActions' | 'contentPreview' | 'automation' | 'automationActivation' | 'emailLinks' | 'runLog' | 'accountInfo' | 'foundData' | 'findDataLog' | 'postSearchLog' | 'findDataCampaigns' | 'sourceCampaigns'
 type CampaignTimePreset = 'all' | 'today' | 'yesterday' | '7_days' | '30_days' | 'this_month' | 'last_month' | '60_days' | '90_days' | 'custom'
 type CampaignFilterDropdown = 'time' | 'account' | 'status' | 'platform' | 'action'
 type DetailFilterDropdown = 'inputDataTime' | 'inputDataStatus' | 'inputDataOrigin' | 'inputDataSort' | 'actionsTime' | 'actionsStatus' | 'actionsSort' | 'actionsAction' | 'findDataLogScope'
@@ -194,6 +215,13 @@ interface CampaignActionMenuAnchorRect {
   bottom: number
 }
 
+interface FoundValueKeywords {
+  phone: Map<string, string[]>
+  uid: Map<string, string[]>
+  zalo: Map<string, string[]>
+  postLink: Map<string, string[]>
+}
+
 interface FoundDataPayload {
   phones: string[]
   linkGroupZalos: string[]
@@ -203,6 +231,7 @@ interface FoundDataPayload {
   facebookGroups: FoundFacebookGroup[]
   uidProfiles: FoundUidProfile[]
   phoneProfiles: FoundPhoneProfile[]
+  valueKeywords: FoundValueKeywords
   groupUrl: string
   total: number
 }
@@ -218,6 +247,7 @@ interface FoundUidProfile {
   name: string
   url: string
   source: string
+  searchKeyword?: string
 }
 
 interface FoundPhoneProfile {
@@ -226,6 +256,7 @@ interface FoundPhoneProfile {
   uid: string
   url: string
   source: string
+  searchKeyword?: string
 }
 
 interface FoundDataItem {
@@ -239,9 +270,53 @@ interface FoundDataItem {
   profileUrl?: string
   /** Nơi tìm ra SĐT/UID: post | comment | new_interactor | group_member. */
   source?: string
+  /** Danh sách từ khóa tìm trong group đã tìm ra data này (nếu bật tìm kiếm theo từ khóa trong group). */
+  searchKeywords?: string[]
   groupUrl: string
   createdAt?: string
   accountId?: number
+}
+
+// Loại data của tab Data tìm được → loại giá trị của bảng nguồn V755.
+const FOUND_DATA_SOURCE_VALUE_KIND: Record<FoundDataKind, FindDataValueKind> = {
+  phone: 'phone', uid: 'uid', zalo: 'zalo_group', postLink: 'post_link', facebookGroup: 'facebook_group'
+}
+
+const uniqueFoundDataSourceValues = (items: ReadonlyArray<{ kind: FoundDataKind; value: string }>): Array<{ kind: FindDataValueKind; value: string }> => {
+  const seen = new Set<string>()
+  const out: Array<{ kind: FindDataValueKind; value: string }> = []
+  for (const item of items) {
+    const kind = FOUND_DATA_SOURCE_VALUE_KIND[item.kind]
+    const value = item.value.trim()
+    const key = findDataValueLookupKey(kind, value)
+    if (!kind || !value || seen.has(key)) continue
+    seen.add(key)
+    out.push({ kind, value })
+  }
+  return out
+}
+
+/** Đọc nguồn của các data (1.000 data mỗi lời gọi). null = DB chưa có V755 hoặc đọc lỗi (giao diện bỏ qua cột nguồn). */
+const loadFoundDataValueSources = async (
+  campaignId: number,
+  values: Array<{ kind: FindDataValueKind; value: string }>,
+  includeContent: boolean
+): Promise<Map<string, FindDataValueSourceSummary> | null> => {
+  const call = window.electronAPI?.findDataSourcesCall
+  if (!call) return null
+  const byKey = new Map<string, FindDataValueSourceSummary>()
+  try {
+    for (let offset = 0; offset < values.length; offset += FIND_DATA_SOURCES_LOOKUP_MAX) {
+      const result = await call<FindDataSourcesValuesData>({
+        action: 'campaign_values', campaignId, values: values.slice(offset, offset + FIND_DATA_SOURCES_LOOKUP_MAX), includeContent
+      })
+      if (!result.ok || !result.data) return null
+      for (const item of result.data.items) byKey.set(findDataValueLookupKey(item.kind, item.value), item)
+    }
+  } catch {
+    return null
+  }
+  return byKey
 }
 
 interface FoundDataRow {
@@ -393,6 +468,8 @@ const CAMPAIGN_DETAIL_TARGET_COLUMN_DEFS: Record<CampaignDetailTargetColumnKey, 
 const getCampaignDetailTargetColumns = (campaign?: Pick<CampaignListItem, 'actionId'> | null): CampaignDetailTargetColumn[] => {
   const requirement = getCampaignInputDataRequirement(campaign?.actionId)
   const keys: CampaignDetailTargetColumnKey[] = ['name']
+  // TikTok: tên và định danh của data là một (`@tài khoản` hoặc từ khoá) nên chỉ cần một cột.
+  if (campaign?.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) return keys.map(key => CAMPAIGN_DETAIL_TARGET_COLUMN_DEFS[key])
 
   switch (requirement?.field) {
     case 'phone':
@@ -796,7 +873,7 @@ const toGroupMemberList = (value: unknown): FoundGroupMember[] => {
     members.push({
       uid,
       name: String(member.name || '').trim(),
-      url: String(member.url || '').trim()
+      url: normalizeFacebookProfileUrl(member.url, uid)
     })
   }
   return members
@@ -808,15 +885,17 @@ const toUidProfileList = (value: unknown): FoundUidProfile[] => {
   const profiles: FoundUidProfile[] = []
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
-    const profile = item as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown }
+    const profile = item as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
     const uid = String(profile.uid || '').trim()
     if (!uid || seen.has(uid)) continue
     seen.add(uid)
+    const searchKeyword = String(profile.searchKeyword || '').trim()
     profiles.push({
       uid,
       name: String(profile.name || '').trim(),
-      url: String(profile.url || '').trim(),
-      source: String(profile.source || '').trim()
+      url: normalizeFacebookProfileUrl(profile.url, uid),
+      source: String(profile.source || '').trim(),
+      ...(searchKeyword ? { searchKeyword } : {})
     })
   }
   return profiles
@@ -828,20 +907,49 @@ const toPhoneProfileList = (value: unknown): FoundPhoneProfile[] => {
   const profiles: FoundPhoneProfile[] = []
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
-    const profile = item as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown }
+    const profile = item as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
     const phone = String(profile.phone || '').trim()
     const key = phone.toLowerCase()
     if (!phone || seen.has(key)) continue
     seen.add(key)
+    const searchKeyword = String(profile.searchKeyword || '').trim()
     profiles.push({
       phone,
       name: String(profile.name || '').trim(),
       uid: String(profile.uid || '').trim(),
-      url: String(profile.url || '').trim(),
-      source: String(profile.source || '').trim()
+      url: normalizeFacebookProfileUrl(profile.url, profile.uid),
+      source: String(profile.source || '').trim(),
+      ...(searchKeyword ? { searchKeyword } : {})
     })
   }
   return profiles
+}
+
+const toValueKeywordMap = (raw: unknown, normalizeKey: (key: string) => string): Map<string, string[]> => {
+  const out = new Map<string, string[]>()
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [rawKey, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    const key = normalizeKey(rawKey)
+    if (!key) continue
+    const list = typeof rawVal === 'string'
+      ? (rawVal.trim() ? [rawVal.trim()] : [])
+      : Array.isArray(rawVal)
+        ? rawVal.map(v => String(v || '').trim()).filter(Boolean)
+        : []
+    if (list.length === 0) continue
+    out.set(key, Array.from(new Set([...(out.get(key) || []), ...list])))
+  }
+  return out
+}
+
+const toFoundValueKeywords = (raw: unknown): FoundValueKeywords => {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
+  return {
+    phone: toValueKeywordMap(obj.phone, v => v.replace(/[\s.\-()+]/g, '').toLowerCase()),
+    uid: toValueKeywordMap(obj.uid, v => v.trim().toLowerCase()),
+    zalo: toValueKeywordMap(obj.zalo, v => v.trim().toLowerCase()),
+    postLink: toValueKeywordMap(obj.postLink, v => v.trim().replace(/\/+$/g, '').toLowerCase())
+  }
 }
 
 const getFindDataPayload = (detail: CampaignDetail): FoundDataPayload => {
@@ -854,6 +962,7 @@ const getFindDataPayload = (detail: CampaignDetail): FoundDataPayload => {
   const facebookGroups = toFacebookGroupList(data.facebookGroups)
   const uidProfiles = toUidProfileList(data.uidProfiles)
   const phoneProfiles = toPhoneProfileList(data.phoneProfiles)
+  const valueKeywords = toFoundValueKeywords(data.valueKeywords)
   const groupUrl = typeof data.groupUrl === 'string' ? data.groupUrl : ''
   return {
     phones,
@@ -864,6 +973,7 @@ const getFindDataPayload = (detail: CampaignDetail): FoundDataPayload => {
     facebookGroups,
     uidProfiles,
     phoneProfiles,
+    valueKeywords,
     groupUrl,
     total: phones.length + linkGroupZalos.length + uids.length + postLinks.length + groupMembers.length + facebookGroups.length
   }
@@ -1574,7 +1684,8 @@ function AddInputDataToCampaignModal({
 
   const actionOptions = useMemo(() => (
     campaignActions
-      .filter(action => !!getCampaignInputDataRequirement(action.id))
+      // TikTok chỉ nhận data nhập trong "Thêm data" của chính nó (tài khoản TikTok hoặc từ khoá), không nhận data chép từ loại khác.
+      .filter(action => !!getCampaignInputDataRequirement(action.id) && action.id !== TIKTOK_COMMENT_SEEDING_ACTION_ID)
       .map(action => ({ value: action.id, label: action.name || action.id }))
       .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   ), [campaignActions])
@@ -1834,6 +1945,12 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   const [showForm, setShowForm] = useState(false)
   const [showAgentForm, setShowAgentForm] = useState(false)
+  // Form Đăng tin BĐS (V738): thêm mới (campaign null), xem / sửa chiến dịch đăng tin đã lưu, hoặc nhân bản tin.
+  const webPostEnabled = useAuthStore(s => s.user?.webPostEnabled === true)
+  const [listingForm, setListingForm] = useState<{ campaign: CampaignConfig | null; clone: boolean; edit?: boolean } | null>(null)
+  // Đăng tin BĐS "Copy từ nguồn": mở chiến dịch của nguồn (xem / duyệt tin), nhân bản, hoặc thêm nguồn mới.
+  const [listingSourceForm, setListingSourceForm] = useState<{ campaignId: number | null; cloneFrom: number | null } | null>(null)
+  const isListingSourceConfig = (config: CampaignConfig) => isListingSourceCampaignSettings((config.extraSettings as Record<string, unknown> | undefined)?.listingPost)
   const [showActionManager, setShowActionManager] = useState(false)
   const [showAddInputDataModal, setShowAddInputDataModal] = useState(false)
   const [addDataCampaign, setAddDataCampaign] = useState<CampaignConfig | null>(null)
@@ -1925,6 +2042,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   )
   // Tab Data tìm được của chiến dịch tìm group bằng search: xem theo group (mặc định) hoặc theo quản trị viên; đổi chiến dịch thì về group.
   const [foundDataView, setFoundDataView] = useState<'groups' | 'admins'>('groups')
+  // Nguồn data (V755) của tab Data tìm được: đọc một lần khi mở tab (tối đa 2.000 data đầu), bấm ô thì mở bảng "Nguồn data".
+  const [foundDataSources, setFoundDataSources] = useState<{ campaignId: number; byKey: Map<string, FindDataValueSourceSummary> } | null>(null)
+  const [foundSourcePanelItem, setFoundSourcePanelItem] = useState<{ campaignId: number; kind: FindDataValueKind; value: string; label: string } | null>(null)
   const defaultTimeRange = useMemo(() => getCampaignDateRange(DEFAULT_CAMPAIGN_TIME_PRESET), [])
   const [timePreset, setTimePreset] = useState<CampaignTimePreset>(DEFAULT_CAMPAIGN_TIME_PRESET)
   const [dateFrom, setDateFrom] = useState(defaultTimeRange.fromDate)
@@ -2045,6 +2165,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (detailTab === 'randomRun' && !randomRunAccount) setDetailTab('info')
   }, [detailTab, randomRunAccount])
   const selectedCampaignConfig = selectedCampaignId ? campaignConfigs[selectedCampaignId] : undefined
+  // Tab "Tin đăng" của chiến dịch đăng tin (không có ở chiến dịch Copy từ nguồn: tin nằm ở form nguồn).
+  const selectedListingSettings = (selectedCampaignConfig?.extraSettings as Record<string, any> | undefined)?.listingPost as Record<string, any> | undefined
+  const selectedListingSite = webPostEnabled && selectedCampaignSummary && isListingPostAction(selectedCampaignSummary.actionId) && selectedListingSettings?.source !== true
+    ? getListingSiteByActionId(selectedCampaignSummary.actionId) : null
+  const selectedListingPostId = Number(selectedListingSettings?.listingPostId) > 0 ? Number(selectedListingSettings?.listingPostId) : null
+  useEffect(() => {
+    if (detailTab === 'listingPost' && !selectedListingSite) setDetailTab('info')
+  }, [detailTab, selectedListingSite])
   useEffect(() => { setFoundDataView('groups') }, [selectedCampaignId])
   const selectedContentPreview = useMemo(
     () => selectedCampaignConfig ? buildCampaignContentPreview(selectedCampaignConfig) : null,
@@ -2202,9 +2330,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     })
   }, [zaloLoginAccount?.id, loadAccounts, loadCampaigns, showAlert, onDiagnosticsChanged])
 
-  // V660: dải tự thêm người được gắn tag cần cài đặt của chiến dịch nhắn tin bạn bè.
+  // V660: dải tự thêm người được gắn tag cần cài đặt của chiến dịch nhắn tin bạn bè; TikTok cần cài đặt "Lấy data" để biết có tab
+  // "Data tìm được" không.
   useEffect(() => {
-    if (!isActive || !detailDockOpen || !selectedCampaignId || selectedCampaignSummary?.actionId !== 'zalo_message_friend') return
+    if (!isActive || !detailDockOpen || !selectedCampaignId) return
+    if (selectedCampaignSummary?.actionId !== 'zalo_message_friend' && selectedCampaignSummary?.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID) return
     if (selectedCampaignConfig) return
     void loadCampaignConfig(selectedCampaignId).catch(() => {})
   }, [isActive, detailDockOpen, loadCampaignConfig, selectedCampaignSummary?.actionId, selectedCampaignConfig, selectedCampaignId])
@@ -2758,6 +2888,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId) && isListingSourceConfig(config)) { setListingSourceForm({ campaignId: config.id, cloneFrom: null }); return }
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false, edit: true }); return }
     if (!canEditCampaign(config.status)) {
       showAlert('Chiến dịch đã đổi trạng thái và không còn có thể chỉnh sửa.', 'info')
       void loadCampaigns({ silent: true })
@@ -2776,6 +2908,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId) && isListingSourceConfig(config)) { setListingSourceForm({ campaignId: config.id, cloneFrom: null }); return }
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: false }); return }
     setCampaignFormInitialActionId(undefined)
     setCampaignFormInitialDetails(undefined)
     openCampaignForm(config, 'view')
@@ -2832,6 +2966,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const signal = editSession.current.signal
     const config = await requireCampaignConfig(campaign)
     if (!config || signal.aborted) return
+    if (isListingPostAction(config.actionId) && isListingSourceConfig(config)) { setListingSourceForm({ campaignId: null, cloneFrom: config.id }); return }
+    if (isListingPostAction(config.actionId)) { setListingForm({ campaign: config, clone: true }); return }
     const cloneData: CampaignConfig = {
       ...config,
       id: 0,
@@ -3518,7 +3654,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const isSelectedMobileManagedSmsCampaign = isSelectedSmsCampaign || isSelectedVoiceCallCampaign
   const isSelectedZaloMessagePhoneCampaign = selectedCampaignSummary?.actionId === ZALO_MESSAGE_PHONE_ACTION_ID
   const isSelectedEmailClickTrackingCampaign = isSelectedEmailCampaign && selectedCampaignSummary?.relationSettings.emailCheckLinkClicks === true
-  const isSelectedCommentSeedingFeedCampaign = selectedCampaignSummary?.actionId === COMMENT_SEEDING_FEED_ACTION_ID
+  const isSelectedTiktokSeedingCampaign = selectedCampaignSummary?.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+  // Tab "Log tìm bài" dùng chung cho Comment seeding Facebook và TikTok (TikTok gọi là "Log tìm video").
+  const isSelectedCommentSeedingFeedCampaign = selectedCampaignSummary?.actionId === COMMENT_SEEDING_FEED_ACTION_ID || isSelectedTiktokSeedingCampaign
+  const postSearchLogLabel = isSelectedTiktokSeedingCampaign ? 'Log tìm video' : 'Log tìm bài'
   const relatedAutomationById = useMemo(
     () => new Map(relatedAutomations.map(automation => [automation.id, automation])),
     [relatedAutomations]
@@ -3579,6 +3718,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   )
   const actionDetailStatusOptions = useMemo<CampaignFilterOption[]>(() => {
     const optionMap = new Map(CAMPAIGN_DETAIL_STATUS_FILTER_OPTIONS.map(option => [option.value, option]))
+    if (selectedCampaignSummary?.actionId === 'facebook_page_to_message') {
+      optionMap.set('không tồn tại', { value: 'không tồn tại', label: INBOX_UNVERIFIED_FILTER_LABEL })
+    }
     campaignDetailPageItems.forEach(detail => {
       const status = String(detail.status || '').trim()
       if (status && !optionMap.has(status)) {
@@ -3595,7 +3737,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       optionMap.set(selectedStatus, { value: selectedStatus, label: selectedStatus })
     }
     return Array.from(optionMap.values())
-  }, [actionDetailFilters.status, campaignDetailPageItems])
+  }, [actionDetailFilters.status, campaignDetailPageItems, selectedCampaignSummary?.actionId])
   const [campaignSourceSnapshot, setCampaignSourceSnapshot] = useState<{
     campaignId: number; scope: string; ids: number[]
   } | null>(null)
@@ -3666,6 +3808,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     () => isSelectedWebFindDataCampaign ? collectWebScanRecords(campaignDetails) : [],
     [isSelectedWebFindDataCampaign, campaignDetails]
   )
+  // TikTok: tab "Data tìm được" chỉ khi chiến dịch bật "Lấy data đẩy vào Nhóm data" (phương án mục 2.7, 2.11).
+  const selectedTiktokCollect = useMemo(
+    () => isSelectedTiktokSeedingCampaign ? normalizeTiktokSeedingSettings(selectedCampaignConfig?.extraSettings?.tiktokSeeding).collect : null,
+    [isSelectedTiktokSeedingCampaign, selectedCampaignConfig]
+  )
+  const isSelectedTiktokCollectCampaign = selectedTiktokCollect?.enabled === true
+  const tiktokFoundOwners = useMemo(
+    () => isSelectedTiktokCollectCampaign ? collectTiktokOwners(campaignDetails) : [],
+    [isSelectedTiktokCollectCampaign, campaignDetails]
+  )
   const webFoundColumns = useMemo(
     () => selectedWebScanSite ? webScanFieldColumns(selectedWebScanSite, webFoundRecords) : [],
     [selectedWebScanSite, webFoundRecords]
@@ -3681,6 +3833,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       const memberUidSet = new Set(payload.groupMembers.map(member => member.uid))
       const uidProfileByUid = new Map(payload.uidProfiles.map(profile => [profile.uid, profile]))
       const phoneProfileByPhone = new Map(payload.phoneProfiles.map(profile => [profile.phone.toLowerCase(), profile]))
+      const mergeKeywords = (list: string[] | undefined, fallback?: string): string[] | undefined => {
+        const merged = Array.from(new Set([...(list || []), ...(fallback ? [fallback] : [])].map(v => v.trim()).filter(Boolean)))
+        return merged.length > 0 ? merged : undefined
+      }
       const uidItems: FoundDataItem[] = [
         ...[...payload.groupMembers]
           .sort((a, b) => Number(!a.name) - Number(!b.name))
@@ -3708,6 +3864,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               name: memberByUid.get(value)?.name || profile?.name || '',
               profileUrl: profile?.url || '',
               source: profile?.source || '',
+              searchKeywords: mergeKeywords(payload.valueKeywords.uid.get(value.trim().toLowerCase()), profile?.searchKeyword),
               groupUrl,
               createdAt,
               accountId
@@ -3725,6 +3882,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             name: profile?.name || '',
             profileUrl: profile?.url || '',
             source: profile?.source || '',
+            searchKeywords: mergeKeywords(payload.valueKeywords.phone.get(value.replace(/[\s.\-()+]/g, '').toLowerCase()), profile?.searchKeyword),
             groupUrl,
             createdAt,
             accountId
@@ -3735,6 +3893,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           kind: 'zalo' as const,
           label: getFoundDataKindLabel('zalo'),
           value,
+          searchKeywords: mergeKeywords(payload.valueKeywords.zalo.get(value.trim().toLowerCase())),
           groupUrl,
           createdAt,
           accountId
@@ -3745,6 +3904,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           kind: 'postLink' as const,
           label: getFoundDataKindLabel('postLink'),
           value,
+          searchKeywords: mergeKeywords(payload.valueKeywords.postLink.get(value.trim().replace(/\/+$/g, '').toLowerCase())),
           groupUrl,
           createdAt,
           accountId
@@ -3798,19 +3958,57 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     () => new Map<number, string>(JSON.parse(foundDataAccountNames) as Array<[number, string]>),
     [foundDataAccountNames]
   )
+  const foundDataSourcesByKey = foundDataSources && foundDataSources.campaignId === selectedCampaignId ? foundDataSources.byKey : null
+  const foundDataShowsSourceColumn = (foundDataSourcesByKey?.size ?? 0) > 0
+  // Chỉ đọc lại khi tập data đổi (danh sách kết quả tải lại theo nhịp lúc chiến dịch chạy nhưng thường không đổi data).
+  const foundDataSourceLookup = useMemo(() => {
+    const values = detailTab === 'foundData' && isSelectedFindDataCampaign
+      ? uniqueFoundDataSourceValues(foundDataItems).slice(0, FIND_DATA_SOURCES_LOOKUP_MAX * 2)
+      : []
+    return { values, signature: values.map(item => findDataValueLookupKey(item.kind, item.value)).join('\n') }
+  }, [detailTab, isSelectedFindDataCampaign, foundDataItems])
+  const foundDataSourceLookupRef = useRef(foundDataSourceLookup)
+  foundDataSourceLookupRef.current = foundDataSourceLookup
+  useEffect(() => {
+    const campaignId = selectedCampaignId
+    const call = window.electronAPI?.findDataSourcesCall
+    if (!call || !campaignId || detailTab !== 'foundData' || !foundDataDetailsReady || !isSelectedFindDataCampaign) return
+    const values = foundDataSourceLookupRef.current.values
+    if (values.length === 0) {
+      setFoundDataSources({ campaignId, byKey: new Map() })
+      return
+    }
+    let cancelled = false
+    void loadFoundDataValueSources(campaignId, values, false).then(byKey => {
+      if (!cancelled) setFoundDataSources({ campaignId, byKey: byKey || new Map() })
+    })
+    return () => { cancelled = true }
+  }, [selectedCampaignId, detailTab, foundDataDetailsReady, isSelectedFindDataCampaign, foundDataSourceLookup.signature])
+  const foundSourcePanelLoader = useCallback(async () => {
+    const call = window.electronAPI?.findDataSourcesCall
+    if (!call || !foundSourcePanelItem) return { ok: true as const, data: null }
+    return call<FindDataSourcesDetailData>({
+      action: 'campaign_detail', campaignId: foundSourcePanelItem.campaignId, kind: foundSourcePanelItem.kind, value: foundSourcePanelItem.value
+    })
+  }, [foundSourcePanelItem])
+
   const foundDataRows = useMemo<FoundDataRow[]>(() => foundDataItems.map(item => {
     if (item.kind !== 'facebookGroup' || !item.facebookGroup) return { item, name: item.name || '' }
     const group = applyFacebookGroupCard(item.facebookGroup, foundGroupCards?.byKey.get(facebookGroupUrlKey(item.value)))
     return { item, name: item.name || group.name || '', group: describeFacebookGroup(group) }
   }), [foundDataItems, foundGroupCards])
   const {
-    showGroupColumns: foundDataShowsGroupColumns, showAdminColumn: foundDataShowsAdminColumn, showProfileColumns: foundDataShowsProfileColumns
+    showGroupColumns: foundDataShowsGroupColumns,
+    showAdminColumn: foundDataShowsAdminColumn,
+    showProfileColumns: foundDataShowsProfileColumns,
+    showSearchKeywordColumn: foundDataShowsSearchKeywordColumn
   } = useMemo(() => ({
     showGroupColumns: foundDataItems.some(item => item.kind === 'facebookGroup'),
     // Chỉ có cột khi có group đã quét quản trị viên (chiến dịch bật "Lấy thông tin quản trị viên của group").
     showAdminColumn: foundDataItems.some(item => item.kind === 'facebookGroup' && Boolean(item.facebookGroup?.adminScan)),
     showProfileColumns: foundDataItems.some(item =>
-      (item.kind === 'phone' || item.kind === 'uid') && Boolean(item.profileUrl || item.source))
+      (item.kind === 'phone' || item.kind === 'uid') && Boolean(item.profileUrl || item.source)),
+    showSearchKeywordColumn: foundDataItems.some(item => (item.searchKeywords?.length ?? 0) > 0)
   }), [foundDataItems])
   // Các dòng bảng ghi nhớ theo dữ liệu: khung chi tiết vẽ lại nhiều lần khi chiến dịch chạy, bảng có thể hàng nghìn dòng.
   const foundDataTableRows = useMemo(() => detailTab !== 'foundData' ? [] : foundDataRows.map(({ item, name, group }) => {
@@ -3857,12 +4055,27 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         ) : <td colSpan={2} />)}
         <td className="find-data-nowrap-cell" title={accountName}>{accountName}</td>
         <td className="find-data-group-cell" title={item.groupUrl}>{item.groupUrl}</td>
+        {foundDataShowsSearchKeywordColumn && (
+          <td className="find-data-nowrap-cell" title={(item.searchKeywords || []).join(', ') || '-'}>
+            {foundDataText((item.searchKeywords || []).join(', '))}
+          </td>
+        )}
+        {foundDataShowsSourceColumn && (
+          <td className="find-data-nowrap-cell">
+            <FindDataSourceCell
+              summary={foundDataSourcesByKey?.get(findDataValueLookupKey(FOUND_DATA_SOURCE_VALUE_KIND[item.kind], item.value))}
+              onOpen={() => selectedCampaignId && setFoundSourcePanelItem({
+                campaignId: selectedCampaignId, kind: FOUND_DATA_SOURCE_VALUE_KIND[item.kind], value: item.value.trim(), label: name || item.value
+              })}
+            />
+          </td>
+        )}
         <td title={createdAtLabel} style={{ whiteSpace: 'nowrap' }}>
           {createdAtLabel}
         </td>
       </tr>
     )
-  }), [detailTab, foundDataRows, foundDataShowsGroupColumns, foundDataShowsAdminColumn, foundDataShowsProfileColumns, foundDataAccountNameById])
+  }), [detailTab, foundDataRows, foundDataShowsGroupColumns, foundDataShowsAdminColumn, foundDataShowsProfileColumns, foundDataShowsSearchKeywordColumn, foundDataAccountNameById, foundDataShowsSourceColumn, foundDataSourcesByKey, selectedCampaignId])
 
   // Cách xem "Danh sách quản trị viên": chỉ chiến dịch tìm bằng search có lấy quản trị viên (cài đặt bật, hoặc kết quả đã có quản trị viên).
   const foundDataAdminViewAvailable = isSelectedFindDataSearchCampaign && (
@@ -3879,7 +4092,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       value: item.value,
       name: item.name,
       facebookGroup,
-      keywords: item.kind === 'facebookGroup' && item.groupUrl && item.groupUrl !== '-' ? [item.groupUrl] : [],
+      keywords: item.kind === 'facebookGroup' && item.groupUrl && item.groupUrl !== '-'
+        ? [item.groupUrl]
+        : (item.searchKeywords || []),
       accountNames: accountName ? [accountName] : [],
       foundAt: item.createdAt
     }
@@ -3956,7 +4171,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   )
 
   useEffect(() => {
-    if (detailTab === 'foundData' && !isSelectedFindDataCampaign && !isSelectedWebFindDataCampaign) {
+    if (detailTab === 'foundData' && !isSelectedFindDataCampaign && !isSelectedWebFindDataCampaign && !isSelectedTiktokCollectCampaign) {
       setDetailTab('actions')
       return
     }
@@ -4096,13 +4311,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     const payload = getFindDataPayload(detail)
     const postUrl = typeof detail.postUrl === 'string' ? detail.postUrl.trim() : ''
     const isFindDataDetail = isSelectedFindDataCampaign && detail.actionName === 'Tìm data'
+    const log = pageInboxFailure(detail)?.log || detail.log || '-'
     if (!isFindDataDetail && payload.total === 0 && !postUrl) {
-      return <span className="campaign-detail-log-text">{detail.log || '-'}</span>
+      return <span className="campaign-detail-log-text">{log}</span>
     }
 
     return (
       <div className="find-data-history-cell">
-        <div className="campaign-detail-log-text">{detail.log || '-'}</div>
+        <div className="campaign-detail-log-text">{log}</div>
         {postUrl && (
           <a
             className="campaign-detail-post-link"
@@ -4221,7 +4437,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (isSelectedVoiceCallCampaign) return getVoiceCallCampaignDetailTitle(detail)
     if (isSelectedSmsCampaign) return getSmsCampaignDetailTitle(detail)
     const postUrl = typeof detail.postUrl === 'string' ? detail.postUrl.trim() : ''
-    return [detail.log || '', postUrl].filter(Boolean).join('\n') || '-'
+    return [pageInboxFailure(detail)?.log || detail.log || '', postUrl].filter(Boolean).join('\n') || '-'
   }
 
   const getCampaignDetailPageQuery = (offset: number, limit: number) => {
@@ -4401,10 +4617,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           'Thời gian': detail.createdAt ? new Date(detail.createdAt).toLocaleString('vi-VN') : '',
           ...buildTargetExportFields(targetInfo, campaignDetailTargetColumns),
           'Hành động': detail.actionName || '',
-          'Trạng thái': detail.statusPresentation?.name || detail.status,
-            'Trạng thái phụ': detail.subStatusPresentation?.name || '',
+          'Trạng thái': pageInboxFailure(detail)?.label || detail.statusPresentation?.name || detail.status,
+          'Trạng thái phụ': detail.subStatusPresentation?.name || '',
           'Kích hoạt tự động hóa': (detail.triggeredAutomations || []).map(item => item.automationName).join(', '),
-          'Chi tiết': detail.log || '',
+          'Chi tiết': pageInboxFailure(detail)?.log || detail.log || '',
           'Link bài viết': detail.postUrl || '',
           ...(selectedCampaignAccount?.flatformType === 'zalo' ? {
             'Đã nhận lúc': detail.zaloEngagement?.delivered_at || '',
@@ -4488,6 +4704,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     ).map(item => toFoundDataExportItem(item))
     setExportingFoundData(true)
     try {
+      // Cột nguồn (đủ nội dung bài) cho sheet data; không đọc được nguồn thì xuất như cũ.
+      if (!adminMode && FIND_DATA_ACTION_IDS.has(campaign.actionId)) {
+        const sources = await loadFoundDataValueSources(campaign.id, uniqueFoundDataSourceValues(selectedFoundDataItems), true)
+        if (sources && sources.size > 0) {
+          items = items.map(item => ({
+            ...item,
+            sources: item.kind === 'facebookGroup' ? null : sources.get(findDataValueLookupKey(FOUND_DATA_SOURCE_VALUE_KIND[item.kind], item.value)) || null
+          }))
+        }
+      }
       // Chiến dịch tìm bằng search: dùng thẻ nhóm trong log chạy (đã đọc khi mở tab, quá cũ thì đọc lại) để file đủ
       // dữ liệu (số bài giao diện tiếng Anh, trạng thái tham gia, bạn bè...). Không đọc được vẫn xuất phần đã có.
       let note = ''
@@ -4526,6 +4752,23 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       showAlert('Đã xuất data tìm được ra Excel.', 'success')
     } catch (err) {
       console.error('Failed to export web scan data:', err)
+      showAlert('Không thể xuất file Excel data tìm được.', 'error')
+    }
+  }
+
+  const handleExportTiktokFoundData = () => {
+    if (!selectedCampaign || !selectedTiktokCollect) return
+    if (tiktokFoundOwners.length === 0) {
+      showAlert('Chưa có data để xuất.', 'info')
+      return
+    }
+    try {
+      const workbook = buildTiktokOwnersWorkbook(tiktokFoundOwners, selectedTiktokCollect.fields, selectedTiktokCollect.infoMap)
+      const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
+      writeFile(workbook, `found-data-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
+      showAlert('Đã xuất data tìm được ra Excel.', 'success')
+    } catch (err) {
+      console.error('Failed to export TikTok found data:', err)
       showAlert('Không thể xuất file Excel data tìm được.', 'error')
     }
   }
@@ -4610,17 +4853,19 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return
     }
     if (!isSelectedCommentSeedingFeedCampaign) {
-      showAlert('Tab Log tìm bài chỉ hỗ trợ chiến dịch comment seeding group/page/profile.', 'info')
+      showAlert(`Tab ${postSearchLogLabel} chỉ hỗ trợ chiến dịch comment seeding.`, 'info')
       return
     }
     if (postSearchLogRows.length === 0) {
-      showAlert('Chưa có log tìm bài để xuất.', 'info')
+      showAlert(`Chưa có ${postSearchLogLabel.toLowerCase()} để xuất.`, 'info')
       return
     }
 
     try {
       const rows = [
-        POST_SEARCH_LOG_EXPORT_HEADERS,
+        isSelectedTiktokSeedingCampaign
+          ? POST_SEARCH_LOG_EXPORT_HEADERS.map(label => label === 'Link bài' ? 'Link video' : label === 'Nội dung bài' ? 'Caption' : label)
+          : POST_SEARCH_LOG_EXPORT_HEADERS,
         ...postSearchLogRows.map(row => [
           row.timeLabel === '-' ? '' : row.timeLabel,
           row.action,
@@ -4650,13 +4895,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         { wch: 20 }
       ]
       const workbook = utils.book_new()
-      utils.book_append_sheet(workbook, sheet, 'Log tim bai')
+      utils.book_append_sheet(workbook, sheet, isSelectedTiktokSeedingCampaign ? 'Log tim video' : 'Log tim bai')
       const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
       writeFile(workbook, `post-search-log-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
-      showAlert('Đã xuất log tìm bài ra Excel.', 'success')
+      showAlert(`Đã xuất ${postSearchLogLabel.toLowerCase()} ra Excel.`, 'success')
     } catch (err) {
       console.error('Failed to export post search log:', err)
-      showAlert('Không thể xuất file Excel log tìm bài.', 'error')
+      showAlert(`Không thể xuất file Excel ${postSearchLogLabel.toLowerCase()}.`, 'error')
     }
   }
 
@@ -4714,7 +4959,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return
     }
     if (!isSelectedCommentSeedingFeedCampaign) {
-      showAlert('Tab Log tìm bài chỉ hỗ trợ chiến dịch comment seeding group/page/profile.', 'info')
+      showAlert(`Tab ${postSearchLogLabel} chỉ hỗ trợ chiến dịch comment seeding.`, 'info')
       return
     }
     loadCampaignRunEvents(selectedCampaignId, {
@@ -5202,6 +5447,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return row ? [row] : []
     })
   }, [filteredCampaigns, filteredCampaignDrafts, showCampaignTableLoading, campaignPage, campaignPageError])
+  // Đăng tin BĐS: chiến dịch cùng một tin đứng liền nhau dưới dòng tiêu đề nhóm (bản thiết kế "Danh sách chiến dịch + kết quả chạy").
+  const listingCampaignsShown = useMemo(() => campaignTableRows.flatMap(row => row.kind === 'campaign' && isListingPostAction(row.item.actionId)
+    ? [{ id: row.item.id, status: row.item.status }] : []), [campaignTableRows])
+  const listingIndex = useListingCampaignIndex(listingCampaignsShown, webPostEnabled)
+  const campaignDisplayRows = useMemo(() => groupListingRows(campaignTableRows, row => row.kind === 'campaign' ? row.item : null, listingIndex),
+    [campaignTableRows, listingIndex])
+  const openListingBrowser = (campaign: CampaignListItem, site: ListingSite, url?: string) => {
+    if (!useBrowserOpenStore.getState().open({ accountId: campaign.accountId, openUrl: url ?? LISTING_SITE_HOME_URLS[site] })) {
+      showAlert('Chưa mở được trình duyệt của tài khoản. Vui lòng mở trang Trình duyệt.', 'error')
+    }
+  }
   // Đồng bộ Google Sheet (V662): biểu tượng cạnh tên + mục "Tắt đồng bộ Google Sheet" trong menu Hành động.
   const sheetSyncList = useCampaignSheetSyncList(useMemo(() => campaignTableRows.flatMap(row => row.kind === 'campaign'
     ? [{ id: row.item.id, actionId: row.item.actionId }] : []), [campaignTableRows]))
@@ -5763,6 +6019,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             <button className="btn btn-secondary btn-sm" onClick={() => setShowAgentForm(true)} title="Thêm bằng Agent">
               <Sparkles size={14} /><span>Thêm bằng Agent</span>
             </button>
+            {webPostEnabled ? (
+              <ListingEntryMenu onManual={() => setListingForm({ campaign: null, clone: false })}
+                onSource={() => setListingSourceForm({ campaignId: null, cloneFrom: null })} />
+            ) : null}
           </div>
         </div>
 
@@ -5920,6 +6180,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           </div>
         )}
 
+        {listingForm && <ListingPostFormModal campaign={listingForm.campaign} startAsClone={listingForm.clone} startEdit={listingForm.edit === true}
+          onSaved={() => void loadCampaigns({ silent: true })}
+          onSwitchToSource={!listingForm.campaign ? () => { setListingForm(null); setListingSourceForm({ campaignId: null, cloneFrom: null }) } : undefined}
+          onClose={() => setListingForm(null)} />}
+        {listingSourceForm && <ListingSourceFormModal campaignId={listingSourceForm.campaignId} cloneFromCampaignId={listingSourceForm.cloneFrom}
+          onSaved={() => void loadCampaigns({ silent: true })}
+          onSwitchToManual={!listingSourceForm.campaignId && !listingSourceForm.cloneFrom ? () => { setListingSourceForm(null); setListingForm({ campaign: null, clone: false }) } : undefined}
+          onClose={() => setListingSourceForm(null)} />}
         {showAgentForm && <CampaignAgentFormModal campaign={null}
           onOpenGeneralSettings={onOpenGeneralSettings} onOpenContentTemplates={onOpenContentTemplates}
           onClose={() => { setShowAgentForm(false); campaignDrafts.refresh(); void loadCampaigns({ silent: true }) }} />}
@@ -6075,7 +6343,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   <span>Đang tải danh sách chiến dịch...</span>
                 </div>
               )}
-              {campaignTableRows.map(row => {
+              {campaignDisplayRows.map(function renderCampaignDisplayRow(row): ReactNode {
+                if (row.kind === 'listing-group') {
+                  const first = row.members[0]
+                  return (
+                    <div key={`listing-group:${row.groupId}`} className="listing-group-block" data-testid="listing-group-block">
+                      <ListingGroupHeader group={row} onEdit={() => { if (first) void handleEdit(first) }} />
+                      {row.rows.map(renderCampaignDisplayRow)}
+                    </div>
+                  )
+                }
                 if (row.kind === 'draft') {
                   const draft = row.item
                   return <CampaignDraftRow key={`draft:${draft.id}`} draft={draft}
@@ -6145,6 +6422,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   ? `${dataGroupName}\nNhóm đã xoá`
                   : dataGroupName
                 const displayedNote = pendingReasons.displayedNote(campaign)
+                const listingSite = webPostEnabled && isListingPostAction(campaign.actionId) ? getListingSiteByActionId(campaign.actionId) : null
 
                 return (
                   <div
@@ -6185,6 +6463,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             {pendingReasons.checkingId === campaign.id ? 'Đang kiểm tra…' : 'Tại sao CD không chạy?'}
                           </button>
                         )}
+                        {listingSite ? (
+                          <ListingCampaignRowExtras site={listingSite} item={listingIndex.get(campaign.id)}
+                            action={listingRowAction(displayedNote, account?.loginStatus, campaign.status)}
+                            onEditFee={() => void handleEdit(campaign)}
+                            onOpenBrowser={() => openListingBrowser(campaign, listingSite)}
+                            onOpenLink={link => openListingBrowser(campaign, listingSite, link)} />
+                        ) : null}
                       </div>
                     </div>
                     <div className="campaign-col col-toggle" onClick={e => e.stopPropagation()}>
@@ -6220,7 +6505,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </div>
                     })()}
                     <div className="campaign-col col-actions" onClick={e => e.stopPropagation()}>
-                      {/* Nút "Trợ lý aka" nằm chung cột Hành động (11/11/2026); không có agent thì chỉ còn nút Hành động. */}
+                      {/* Nút "Hỏi đáp" (trước 11/12/2026 tên "Trợ lý aka") nằm chung cột Hành động (11/11/2026); không có agent thì chỉ còn nút Hành động. */}
                       {(() => {
                         // Desktop có nhóm agent riêng; chấm báo chỉ tính hội thoại của các agent trong menu này
                         // (hội thoại hỏi từ Web/iOS thuộc agent khác, vẫn xem được ở Hội thoại gần đây).
@@ -6673,6 +6958,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 >
                   Báo cáo
                 </button>
+                {selectedListingSite && (
+                  <button className={`detail-dock-tab ${detailTab === 'listingPost' ? 'active' : ''}`} onClick={() => setDetailTab('listingPost')}>
+                    {LISTING_CAMPAIGN_LIST_TEXT.tab}
+                  </button>
+                )}
                 {supportsContentPreview && (
                   <button
                     className={`detail-dock-tab ${detailTab === 'contentPreview' ? 'active' : ''}`}
@@ -6710,7 +7000,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     Link email
                   </button>
                 )}
-                {(isSelectedFindDataCampaign || isSelectedWebFindDataCampaign) && (
+                {(isSelectedFindDataCampaign || isSelectedWebFindDataCampaign || isSelectedTiktokCollectCampaign) && (
                   <button
                     className={`detail-dock-tab ${detailTab === 'foundData' ? 'active' : ''}`}
                     onClick={() => {
@@ -6718,7 +7008,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       if (selectedCampaignId) loadCampaignDetails(selectedCampaignId)
                     }}
                   >
-                    Data tìm được ({isSelectedWebFindDataCampaign ? webFoundRecords.length : foundDataItems.length})
+                    Data tìm được ({isSelectedWebFindDataCampaign ? webFoundRecords.length : isSelectedTiktokCollectCampaign ? tiktokFoundOwners.length : foundDataItems.length})
                   </button>
                 )}
                 {linkedFindDataSourceCampaignIds.length > 0 && (
@@ -6756,7 +7046,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     className={`detail-dock-tab ${detailTab === 'postSearchLog' ? 'active' : ''}`}
                     onClick={() => setDetailTab('postSearchLog')}
                   >
-                    Log tìm bài ({postSearchLogRows.length})
+                    {postSearchLogLabel} ({postSearchLogRows.length})
                   </button>
                 )}
                   </>
@@ -6776,6 +7066,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     onAddData={campaign => void handleOpenAddDataToCurrentCampaignModal(campaign)}
                   />
                 </div>
+              )}
+              {/* Tab: Tin đăng (chiến dịch đăng tin BĐS) */}
+              {detailTab === 'listingPost' && selectedListingSite && selectedCampaignSummary && (
+                <ListingCampaignTab key={selectedCampaignSummary.id} name={selectedCampaignSummary.name} site={selectedListingSite}
+                  accountName={selectedCampaignSummary.accountName || accountById.get(selectedCampaignSummary.accountId)?.name || ''}
+                  listingPostId={selectedListingPostId} item={listingIndex.get(selectedCampaignSummary.id)}
+                  onView={() => void handleView(selectedCampaignSummary)} onEdit={() => void handleEdit(selectedCampaignSummary)}
+                  onOpenLink={link => openListingBrowser(selectedCampaignSummary, selectedListingSite, link)} />
               )}
               {/* Tab: Campaign info */}
               {detailTab === 'info' && (
@@ -7244,7 +7542,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         <tbody>
                           {filteredCampaignDetails.map(a => {
                             const createdAtLabel = formatDisplayDateTime(a.createdAt)
-                            const statusLabel = a.statusPresentation?.name || getDetailStatusLabel(a.status)
+                            const statusLabel = pageInboxFailure(a)?.label || a.statusPresentation?.name || getDetailStatusLabel(a.status)
                             const detailLogTitle = getCampaignDetailLogTitle(a)
                             const smsDetail = isSelectedSmsCampaign ? getSmsCampaignDetailInfo(a) : null
                             const voiceDetail = isSelectedVoiceCallCampaign ? getVoiceCallCampaignDetailInfo(a) : null
@@ -7799,7 +8097,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         className="btn btn-secondary"
                         onClick={handleLoadPostSearchLog}
                         disabled={loadingCampaignRunEvents}
-                        title="Tải lại log tìm bài"
+                        title={`Tải lại ${postSearchLogLabel.toLowerCase()}`}
                       >
                         <RefreshCw size={14} className={loadingCampaignRunEvents ? 'spin' : ''} /> Tải lại
                       </button>
@@ -7809,7 +8107,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         className="btn btn-secondary"
                         onClick={handleExportPostSearchLog}
                         disabled={loadingCampaignRunEvents || postSearchLogRows.length === 0}
-                        title="Xuất log tìm bài ra Excel"
+                        title={`Xuất ${postSearchLogLabel.toLowerCase()} ra Excel`}
                       >
                         <Download size={14} /> Xuất Excel
                       </button>
@@ -7818,7 +8116,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   {loadingCampaignRunEvents ? (
                     <div className="find-data-log-empty text-center text-secondary">Đang tải...</div>
                   ) : postSearchLogRows.length === 0 ? (
-                    <div className="find-data-log-empty text-center text-muted">Chưa có log tìm bài</div>
+                    <div className="find-data-log-empty text-center text-muted">Chưa có {postSearchLogLabel.toLowerCase()}</div>
                   ) : (
                     <div className="find-data-log-table-shell">
                       <div
@@ -7837,8 +8135,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                               <th>Hành động</th>
                               <th>Trạng thái</th>
                               <th>STT</th>
-                              <th>Link bài</th>
-                              <th>Nội dung bài</th>
+                              <th>{isSelectedTiktokSeedingCampaign ? 'Link video' : 'Link bài'}</th>
+                              <th>{isSelectedTiktokSeedingCampaign ? 'Caption' : 'Nội dung bài'}</th>
                               <th>Keyword</th>
                               <th>Chứa keyword</th>
                               <th>Prompt gửi AI</th>
@@ -8047,7 +8345,75 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               )}
 
               {/* Tab: Found data extracted by facebook_find_data_group */}
-              {detailTab === 'foundData' && !isSelectedWebFindDataCampaign && (
+              {detailTab === 'foundData' && isSelectedTiktokCollectCampaign && selectedTiktokCollect && (
+                <>
+                  <div className="find-data-export-bar">
+                    <div className="find-data-export-options">
+                      <span>{tiktokFoundOwners.length.toLocaleString('vi-VN')} tài khoản TikTok đã comment</span>
+                    </div>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      disabled={loadingCampaignDetails || tiktokFoundOwners.length === 0}
+                      onClick={handleExportTiktokFoundData}
+                    >
+                      Xuất Excel
+                    </button>
+                  </div>
+                  {loadingCampaignDetails ? (
+                    <div className="empty-state-text">Đang tải data...</div>
+                  ) : tiktokFoundOwners.length === 0 ? (
+                    <div className="empty-state-text">Chưa có data nào.</div>
+                  ) : (
+                    <div className="stepper-grid-container">
+                      <table className="campaign-grid">
+                        <thead>
+                          <tr>
+                            <th className="campaign-grid-index-col">STT</th>
+                            <th>Tài khoản</th>
+                            <th>SĐT</th>
+                            <th>Email</th>
+                            {tiktokFoundColumns(selectedTiktokCollect.fields)
+                              .filter(column => column.key !== 'username' && column.key !== 'profileUrl')
+                              .map(column => <th key={column.key}>{column.label}</th>)}
+                            <th>Số video đã comment</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tiktokFoundOwners.slice(0, 1000).map((owner, index) => {
+                            const contacts = extractTiktokBioContacts(owner.bio)
+                            return (
+                              <tr key={owner.username}>
+                                <td className="campaign-grid-index-col">{index + 1}</td>
+                                <td><a href={`https://www.tiktok.com/@${owner.username}`} target="_blank" rel="noreferrer">@{owner.username}</a></td>
+                                <td>{contacts.phones.join(', ') || '-'}</td>
+                                <td>{contacts.emails.join(', ') || '-'}</td>
+                                {tiktokFoundColumns(selectedTiktokCollect.fields)
+                                  .filter(column => column.key !== 'username' && column.key !== 'profileUrl')
+                                  .map(column => {
+                                    const value = tiktokCollectFieldValue(owner, column.key)
+                                    return (
+                                      <td key={column.key} title={value}>
+                                        {column.key === 'videoUrl' && value
+                                          ? <a href={value} target="_blank" rel="noreferrer">{value}</a>
+                                          : (value || '-').slice(0, 200)}
+                                      </td>
+                                    )
+                                  })}
+                                <td>{owner.commentCount.toLocaleString('vi-VN')}</td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                      {tiktokFoundOwners.length > 1000 && (
+                        <div className="schedule-hint">Đang hiện 1.000 tài khoản đầu tiên; bấm Xuất Excel để lấy đủ {tiktokFoundOwners.length.toLocaleString('vi-VN')} tài khoản.</div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {detailTab === 'foundData' && !isSelectedWebFindDataCampaign && !isSelectedTiktokCollectCampaign && (
                 <>
                   {foundDataShowsViewPicker && (
                     <fieldset className="find-data-view-picker">
@@ -8175,7 +8541,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   ) : (
                     <div className="find-data-result-table-wrap">
                     <table
-                      className={`campaign-grid find-data-result-grid${foundDataShowsGroupColumns || foundDataShowsProfileColumns ? ' find-data-result-grid-wide' : ''}`}
+                      className={`campaign-grid find-data-result-grid${foundDataShowsGroupColumns || foundDataShowsProfileColumns || foundDataShowsSearchKeywordColumn ? ' find-data-result-grid-wide' : ''}`}
                       style={{ fontSize: 12 }}
                     >
                       <thead>
@@ -8205,6 +8571,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                           )}
                           <th>Tài khoản</th>
                           <th>{isSelectedFindDataSearchCampaign ? 'Từ khóa' : 'Group'}</th>
+                          {foundDataShowsSearchKeywordColumn && <th title="Từ khóa tìm kiếm trong group đã ra data này">Từ khóa tìm</th>}
+                          {foundDataShowsSourceColumn && <th title="Bài / comment / group đã ra data này; bấm để xem đủ nguồn">{FIND_DATA_SOURCE_COLUMN_LABEL}</th>}
                           <th>Thời gian</th>
                         </tr>
                       </thead>
@@ -8213,6 +8581,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </tbody>
                     </table>
                     </div>
+                  )}
+                  {foundSourcePanelItem && foundSourcePanelItem.campaignId === selectedCampaignId && (
+                    <FindDataSourcesPanel
+                      subtitle={foundSourcePanelItem.label}
+                      showCampaign={false}
+                      load={foundSourcePanelLoader}
+                      onClose={() => setFoundSourcePanelItem(null)}
+                    />
                   )}
                 </>
               )}

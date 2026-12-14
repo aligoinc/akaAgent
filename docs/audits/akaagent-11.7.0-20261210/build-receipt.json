@@ -1,0 +1,175 @@
+{
+  "markers_prev_files_missing": [
+    "dist/build-10.0.0-work/markers-new.json",
+    "dist/build-10.1.0-work/markers-new.json",
+    "dist/build-10.2.0-work/markers-new.json",
+    "dist/build-10.3.0-work/markers-new.json",
+    "dist/build-10.4.0-work/markers-new.json",
+    "dist/build-10.5.0-work/markers-new.json",
+    "dist/build-10.6.0-work/markers-new.json",
+    "dist/build-10.7.0-work/markers-new.json",
+    "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+    "dist/build-10.8.0-work/markers-new.json",
+    "dist/build-10.9.0-work/markers-new.json",
+    "dist/build-11.0.0-work/markers-new.json",
+    "dist/build-11.1.0-work/markers-new.json",
+    "dist/build-11.2.0-work/markers-new.json",
+    "dist/build-11.3.0-work/markers-new.json"
+  ],
+  "markers_prev_checked": 45,
+  "version": "11.7.0",
+  "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.7.0",
+  "source_branch": "codex/release-11.7.0",
+  "source_commit": "b3a443c8cc1208b1f69ba88ddbc99206790cfa3d",
+  "source_base_commit": "78d3b38f12f07160d64e85409ca3574672d1978f",
+  "version_overlay": [
+    "package.json",
+    "package-lock.json",
+    "version.txt"
+  ],
+  "version_note": "Commit đổi version b3a443c8 trên nhánh codex/release-11.7.0 (nền dev_3 78d3b38f sau #975).",
+  "worktree_used": true,
+  "verified_at": "2026-12-10T14:46:38.859Z",
+  "source_inputs_verified": 2781,
+  "checks": {
+    "typecheck_node": "passed",
+    "typecheck_renderer": "passed",
+    "packaged_output_parity": "passed",
+    "desktop_secret_absence": "passed",
+    "source_markers": "passed",
+    "existing_installers_preserved": 16,
+    "host_native_restored": true
+  },
+  "artifacts": [
+    {
+      "id": "win",
+      "platform": "Windows x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.7.0/dist/akaAgent-Setup-11.7.0.exe",
+      "version": "11.7.0",
+      "resource_version": "11.7.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 627,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 85,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "pe_versions": {
+        "installer": {
+          "version": "11.7.0",
+          "file_version_ms": 720903,
+          "string_file_version": [
+            "11.7.0"
+          ],
+          "string_product_version": [
+            "11.7.0"
+          ],
+          "machine": "14c",
+          "authenticode_present": false
+        },
+        "app": {
+          "version": "11.7.0",
+          "file_version_ms": 720903,
+          "string_file_version": [
+            "11.7.0"
+          ],
+          "string_product_version": [
+            "11.7.0.0"
+          ],
+          "machine": "8664",
+          "authenticode_present": false
+        }
+      },
+      "installer_payload_parity": true,
+      "bytes": 154234919,
+      "sha256": "af482c5cd1b927a7baf2289bff84b7dfb72a7d700e984aab1940b307c0b2fd87",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.7.0/akaAgent-Setup-11.7.0.exe"
+    },
+    {
+      "id": "arm",
+      "platform": "macOS ARM64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.7.0/dist/akaAgent.dmg",
+      "version": "11.7.0",
+      "resource_version": "11.7.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 85,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "arm64",
+        "bundle_short_version": "11.7.0",
+        "bundle_version": "11.7.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 183567843,
+      "sha256": "247ddce6f01c85c2b543585fc40be5c5f3957611d622cc0cb867253d932d3ed6",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.7.0/akaAgent.dmg"
+    },
+    {
+      "id": "intel",
+      "platform": "macOS Intel x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-11.7.0/dist/akaAgentIntel.dmg",
+      "version": "11.7.0",
+      "resource_version": "11.7.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 108,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 85,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "x86_64",
+        "bundle_short_version": "11.7.0",
+        "bundle_version": "11.7.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 190771360,
+      "sha256": "f4af7ede854e36826b1856cdbcfe2c554b99512a364dfb6028048259432678c2",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.7.0/akaAgentIntel.dmg"
+    }
+  ],
+  "uploaded": true,
+  "published": true,
+  "database_changed": false,
+  "app_server_built": true,
+  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-11.7.0-work",
+  "published_note": "Anh tải lên 21:56:31–21:56:43 VN 10/12/2026; feed Windows / Mac / Mac Intel trả 11.7.0, ba bộ cài trên feed cùng số byte với bản build (chưa tải về so sha256).",
+  "app_server": {
+    "file": "dist-server/akaAgent-Zalo-Server-Internal-Setup-11.7.0.exe",
+    "bytes": 140739231,
+    "sha256": "4e30cc9ce4281f51a6b7851ddbf730cca339e43d7e49bc754e0e3c69eaa9035f",
+    "private_dir": "dist-server/private/2026-12-10T14-43-56-333Z",
+    "graph_files": 301,
+    "changed_since_11_6_0": 17,
+    "vps": "Khởi động lại 21:56 VN 10/12; gọi aka_agent_engine_blocked_people_v1 (chỉ 11.7.0 gọi) từ 21:57; 0 lỗi 5xx."
+  }
+}

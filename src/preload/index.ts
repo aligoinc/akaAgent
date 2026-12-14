@@ -30,6 +30,9 @@ import { JOURNEY_WEB_IPC, type JourneyWebOutside, type JourneyWebState, type Jou
 import {
   CAMPAIGN_RESULT_GROUPS_IPC, type CampaignResultGroupsDesktopAction, type CampaignResultGroupsIpcResult
 } from '../shared/campaignResultGroupsDesktop'
+import {
+  AI_ASSISTANT_DESKTOP_IPC, type AiAssistantDesktopRequest, type AiAssistantDesktopResult, type AiAssistantDesktopUpload
+} from '../shared/aiAssistantDesktop'
 import { CAMPAIGN_ADD_DATA_PREVIEW_IPC, type CampaignAddDataPreviewRequest, type CampaignAddDataPreviewResponse } from '../shared/campaignAppendData'
 import {
   DATA_GROUP_MEMBER_MATCHES_IPC, type DataGroupMemberMatchesIpcRequest, type DataGroupMemberMatchesIpcResponses,
@@ -66,9 +69,12 @@ import { groupSharingAPI } from './groupSharingBridge'
 import { dataGroupExternalSyncAPI } from './dataGroupExternalSyncBridge'
 import type { CampaignActionUsage } from '../shared/types'
 import { AI_CHAT_IPC, type AiChatDesktopAction, type AiChatIpcResult } from '../shared/aiChatDesktop'
+import { LISTING_POST_IPC, type ListingPostIpcAction, type ListingPostIpcResult } from '../shared/listingPost'
+import { LISTING_CAPTCHA_ANSWER, LISTING_CAPTCHA_CLOSE_EVENT, LISTING_CAPTCHA_EVENT, type ListingCaptchaPrompt } from '../shared/listingPostRun'
 import type { AiChatImageUpload } from '../shared/aiChat'
 import { AFF_PARTNER_IPC, type AffPartnerIpcResult, type AffPartnerOpenPortalResult } from '../shared/affPartnerDesktop'
 import type { AffPartnerResponse } from '../shared/affPartner'
+import { FIND_DATA_SOURCES_IPC, type FindDataSourcesDesktopRequest, type FindDataSourcesIpcResult } from '../shared/findDataSourcesDesktop'
 import { CAMPAIGN_SHEET_SYNC_IPC, type CampaignSheetSyncRequest, type CampaignSheetSyncResult } from '../shared/campaignSheetSync'
 import { KEYWORD_BOT_IPC_CALL, KEYWORD_BOT_IPC_STATE, type KeywordBotCallResult, type KeywordBotStates, type KeywordBotUiAction } from '../shared/keywordBot'
 import { EMAIL_PROMPT_IPC, type EmailPromptAction, type EmailPromptIpcResult, type EmailPromptSaveRequest } from '../shared/emailPromptDesktop'
@@ -295,6 +301,23 @@ const electronAPI = {
   aiChatCall: (action: AiChatDesktopAction, payload: Record<string, unknown>): Promise<AiChatIpcResult> =>
     ipcRenderer.invoke(AI_CHAT_IPC.call, action, payload),
 
+  // Form Đăng tin BĐS (V738): tin gốc, nháp, lưu nhóm chiến dịch, AI nhập liệu.
+  listingPostCall: (action: ListingPostIpcAction, payload?: Record<string, unknown>): Promise<ListingPostIpcResult> =>
+    ipcRenderer.invoke(LISTING_POST_IPC, action, payload ?? {}),
+  // Mã an toàn khi đăng tin (Alonhadat): bộ chạy hỏi, khách gõ mã hoặc bấm Để sau (null).
+  onListingCaptcha: (callback: (prompt: ListingCaptchaPrompt) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, prompt: ListingCaptchaPrompt) => callback(prompt)
+    ipcRenderer.on(LISTING_CAPTCHA_EVENT, handler)
+    return () => ipcRenderer.removeListener(LISTING_CAPTCHA_EVENT, handler)
+  },
+  onListingCaptchaClose: (callback: (requestId: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, requestId: string) => callback(requestId)
+    ipcRenderer.on(LISTING_CAPTCHA_CLOSE_EVENT, handler)
+    return () => ipcRenderer.removeListener(LISTING_CAPTCHA_CLOSE_EVENT, handler)
+  },
+  answerListingCaptcha: (requestId: string, code: string | null): Promise<boolean> =>
+    ipcRenderer.invoke(LISTING_CAPTCHA_ANSWER, requestId, code),
+
   // Ảnh đính kèm câu hỏi của Hỏi đáp AI: tiến trình chính cất ảnh vào kho media rồi trả URL.
   aiChatUploadImage: (image: AiChatImageUpload): Promise<AiChatIpcResult> =>
     ipcRenderer.invoke(AI_CHAT_IPC.uploadImage, image),
@@ -303,11 +326,21 @@ const electronAPI = {
   campaignResultGroupsCall: (action: CampaignResultGroupsDesktopAction, payload?: Record<string, unknown>): Promise<CampaignResultGroupsIpcResult> =>
     ipcRenderer.invoke(CAMPAIGN_RESULT_GROUPS_IPC, action, payload),
 
+  // Trợ lý aka (docs/AKA_ASSISTANT_DESKTOP_PLAN.md): tiến trình chính gọi API Web bằng token phiên và tải tệp đính kèm lên kho.
+  aiAssistantCall: (request: AiAssistantDesktopRequest): Promise<AiAssistantDesktopResult> =>
+    ipcRenderer.invoke(AI_ASSISTANT_DESKTOP_IPC.call, request),
+  aiAssistantUpload: (upload: AiAssistantDesktopUpload): Promise<AiAssistantDesktopResult> =>
+    ipcRenderer.invoke(AI_ASSISTANT_DESKTOP_IPC.upload, upload),
+
   // Giới thiệu nhận hoa hồng (docs/AFF_PARTNER_DESKTOP.md): đọc DB chỉ khi mở hộp thoại / bấm mở trang quản lý.
   affPartnerSummary: (): Promise<AffPartnerIpcResult<AffPartnerResponse>> =>
     ipcRenderer.invoke(AFF_PARTNER_IPC.summary),
   affPartnerOpenPortal: (): Promise<AffPartnerIpcResult<AffPartnerOpenPortalResult>> =>
     ipcRenderer.invoke(AFF_PARTNER_IPC.openPortal),
+
+  // Nguồn data tìm được (V755): chỉ đọc khi tải trang danh sách / mở bảng "Nguồn data" / xuất Excel.
+  findDataSourcesCall: <T = unknown>(request: FindDataSourcesDesktopRequest): Promise<FindDataSourcesIpcResult<T>> =>
+    ipcRenderer.invoke(FIND_DATA_SOURCES_IPC, request),
 
   // Đồng bộ Google Sheet vào data chiến dịch (V662): một kênh, tiến trình chính gọi RPC bằng phiên Desktop.
   campaignSheetSyncCall: <T = unknown>(request: CampaignSheetSyncRequest): Promise<CampaignSheetSyncResult<T>> =>
@@ -941,6 +974,10 @@ const electronAPI = {
 
   checkZaloWebLogin: (accountId: number): Promise<{ loggedIn: boolean; status: string; reason?: string }> =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_CHECK_ZALO_WEB_LOGIN, accountId),
+
+  /** Tài khoản Website đăng tin BĐS: kiểm ngay còn đăng nhập trang không (cửa sổ ẩn, chỉ đọc). */
+  checkWebsiteLogin: (accountId: number): Promise<{ result: 'logged_in' | 'logged_out' | 'challenge' | 'unknown'; site: string | null }> =>
+    ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_CHECK_WEBSITE_LOGIN, accountId),
 
   logoutZaloWeb: (accountId: number): Promise<{ success: boolean; reason?: string }> =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_LOGOUT_ZALO_WEB, accountId),

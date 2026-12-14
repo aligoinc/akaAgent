@@ -1,0 +1,28 @@
+{
+  "applied_by": "Claude Code theo yêu cầu (\"Apply V757\"), 10/12/2026",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "method": "supabase db query --linked -f <file bọc bởi scripts/make-migration-ledger-apply.cjs> (dòng sổ chèn trong cùng giao dịch)",
+  "preflight": "20:41 VN: sổ tới V756, chưa có migration_v757_* trên production lẫn nhánh nào; 5 block đúng md5 bản V752 (2860 9f3853f9, 2863 38ef61d8, 2864 7cf9bad9, 2866 e922fd11, 2961 ec91406f); 0 dòng auto_engine_block_steps",
+  "applied": {
+    "file": "migrations/migration_v757_find_data_group_name_from_page.sql",
+    "ledger_version": "20261210134214",
+    "applied_vn": "20:42:15",
+    "md5_file": "3077392acc802c199bca5c36ea2e49b0",
+    "ddl": false
+  },
+  "postflight": {
+    "ledger_md5": "3077392acc802c199bca5c36ea2e49b0",
+    "blocks": {
+      "2860 [engine] fb_open_group_discussion": "4d02a1ae1651009dd82dad278cc17aca",
+      "2863 [engine] fb_extract_data_from_group_posts": "a62b56bc74ae4a2cdfb1b3d677601473",
+      "2864 [engine] fb_collect_group_comments": "25e1987e5db1f579de6464713c8c32b4",
+      "2866 [engine] fb_find_group_data_summary": "70f739c8a1dc40133628980a3a2763d1",
+      "2961 [engine] fb_open_group_keyword_search": "c79c054d8a5930523d3bc0d1a3789aa9"
+    },
+    "workflow_318_unchanged": true,
+    "edge_logs_20_40_to_20_42_vn": "0 lỗi 5xx, p50 49–50 ms (không nạp lại schema)"
+  },
+  "rollback": "migrations/rollback_v757_find_data_group_name_from_page.sql (trả 5 block về code V752; từ chối khi block đã bị sửa sau V757)",
+  "do_not_reapply": true,
+  "live_check": "20:44–20:47 VN 10/12: thêm lại 2 link group vào chiến dịch thử 73949 (feed, fb LD, app dev), lượt chạy ghi nguồn 30–40 với container_name 'BẤT ĐỘNG SẢN CHÍNH CHỦ TP.HCM' / 'Việc Làm Kho Vận - Giao Hàng' (trước V757 trống), nội dung bài không còn 'Ẩn bớt'; cột 'Nguồn bài' của tab Data tìm được hiện tên group"
+}

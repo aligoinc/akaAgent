@@ -1,0 +1,40 @@
+{
+  "migrations": [
+    {
+      "name": "migration_v753_zalo_blocked_phone_precheck",
+      "applied_at_vn": "2026-12-10 17:31:50",
+      "ledger_version": "20261210103150",
+      "file_md5": "8d6a93768b6e768d3af9bc71945ae14b",
+      "ledger_md5": "8d6a93768b6e768d3af9bc71945ae14b"
+    },
+    {
+      "name": "migration_v754_zalo_blocked_phone_after_lookup",
+      "applied_at_vn": "2026-12-10 17:32:02",
+      "ledger_version": "20261210103202",
+      "file_md5": "ad43da50880f5877047d0a5b460a77cf",
+      "ledger_md5": "ad43da50880f5877047d0a5b460a77cf"
+    }
+  ],
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by_user": "apply luôn đi (10/12/2026, sau khi merge #969, giữa giờ làm việc theo yêu cầu)",
+  "method": "supabase db query --linked -f, mỗi migration một giao dịch, dòng sổ chèn trước COMMIT (scripts/make-migration-ledger-apply.cjs)",
+  "dry_run": "17:31 VN: cả hai migration nối tiếp trong một giao dịch rồi ROLLBACK, 259 ms, md5 hàm đúng, RPC có, EXC07 có",
+  "preflight": "sổ chưa có V753 / V754; precheck_on md5 pg_get_functiondef ee9caad6 (bản đã đối chiếu); chưa có err_engine_blocked_by_account",
+  "postflight": {
+    "precheck_on_md5": "472c39c49e323efc0c295e68e668d917",
+    "precheck_md5": "f5341253275760dec943b0793fa06496",
+    "new_private_functions": ["aka_agent_send_exclusion_list_on", "aka_agent_blocked_phone_on", "aka_agent_blocked_phone_match"],
+    "exc07": "auto_error id 219, EXC07, 'Bỏ qua vì tài khoản đã chặn người này', target_permanent",
+    "policies_v754": 1,
+    "signal_rules_v754": 1,
+    "classify_engine_blocked_by_account": "err_engine_blocked_by_account",
+    "rpc_acl": "postgres, service_role, aka_agent_chat_api, aka_agent_desktop",
+    "policy_lint": "14 dòng, đều web_post / web_scan có sẵn, 0 dòng của V754"
+  },
+  "schema_reload": "hai lần: truy vấn schema 2.873 ms (V753) và 1.558 ms (V754), 0 lỗi 503",
+  "requests": "phút 17:31 VN 20.695 request, 3 request quá 1 giây, 0 lỗi 5xx; claim_target_v1 p50 / p95 57 / 98 ms trước, 60 / 104 ms 2 phút đầu sau, 0 lỗi 5xx; 0 lỗi Postgres liên quan trong postgres_logs",
+  "pool_phase": "PostgREST xả bể kết nối lúc nạp lại schema, đợt mở lại kết nối 30 phút một lần dời từ phút :00 / :30 sang khoảng :02 / :32",
+  "first_hits": "5 data đã đo lúc chạy thử 09/12 (chiến dịch 40415, 67595) precheck trả 'Không gửi vì tài khoản đã chặn người này.'; cả hai chiến dịch đang chờ hạn mức ngày, sẽ gặp bước lọc ở lượt kế",
+  "not_yet": "ChatApi worker (tầng 2 trên Fly), API / Web, Desktop + App Server, iOS chưa deploy / build / phát hành; tầng 1 đã chạy cho mọi bản app",
+  "rollback": "rollback_v754_zalo_blocked_phone_after_lookup.sql rồi rollback_v753_zalo_blocked_phone_precheck.sql (không apply lại V753 / V754); tắt không DDL: campaign.skip_blocked_by_account = off"
+}

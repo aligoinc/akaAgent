@@ -131,9 +131,10 @@ async function main() {
     await exportButton.waitFor()
     book = XLSX.read(await state(() => window.sortSmoke.state.exports.at(-1).bytes), { type: 'base64' })
     assert.deepEqual(book.SheetNames, ['Sheet1', 'Group Facebook'])
-    assert.deepEqual(rows(book, 'Sheet1'), [legacyHeader,
-      ['', '', '0901234567', '', '', '', '', '', ''],
-      ['', '12345678901234567890', '', '', '', '', '', '', '']])
+    // Hai loại data trong sheet: thêm cột "Loại data" ngay sau 9 cột mẫu.
+    assert.deepEqual(rows(book, 'Sheet1'), [[...legacyHeader, 'Loại data'],
+      ['', '', '0901234567', '', '', '', '', '', '', 'Số điện thoại'],
+      ['', '12345678901234567890', '', '', '', '', '', '', '', 'UID']])
     const groupRows = rows(book, 'Group Facebook')
     assert.deepEqual(groupRows, expectedGroups)
     const groupSheet = book.Sheets['Group Facebook']
@@ -184,15 +185,15 @@ async function main() {
     await page.locator('.find-data-result-grid tbody tr').first().waitFor()
     assert.deepEqual(await tableHead(), ['Loại data', 'Giá trị', 'Tên', 'Link Facebook', 'Nguồn', 'Tài khoản', 'Group', 'Thời gian'])
     assert.deepEqual((await tableRow('0901234567')).slice(0, 6), ['Số điện thoại', '0901234567', 'Người đăng',
-      'https://www.facebook.com/profile.php?id=100000000000001', 'Bài post', 'Sort account'])
+      'https://www.facebook.com/100000000000001', 'Bài post', 'Sort account'], 'link người đăng rút gọn thành facebook.com/<UID>')
     assert.deepEqual((await tableRow('100000000000009')).slice(2, 5), ['Thành viên mới', 'https://www.facebook.com/100000000000009', 'Thành viên group'])
     assert.deepEqual((await tableRow('12345678901234567890')).slice(2, 5), ['-', '-', '-'], 'nguồn lạ không hiện mã')
     await options.getByLabel('UID', { exact: true }).check()
     book = await exportBook()
-    assert.deepEqual(rows(book, 'Sheet1'), [legacyHeader,
-      ['Người đăng', '', '0901234567', '', '', '', '', '', ''],
-      ['Thành viên mới', '100000000000009', '', '', '', '', '', '', ''],
-      ['', '12345678901234567890', '', '', '', '', '', '', '']])
+    assert.deepEqual(rows(book, 'Sheet1'), [[...legacyHeader, 'Loại data'],
+      ['Người đăng', '', '0901234567', '', '', '', '', '', '', 'Số điện thoại'],
+      ['Thành viên mới', '100000000000009', '', '', '', '', '', '', '', 'UID'],
+      ['', '12345678901234567890', '', '', '', '', '', '', '', 'UID']])
     assert.equal(await cardCalls(), callsBeforePhones, 'chiến dịch tìm trong group không đọc log thẻ')
     assert.deepEqual(await state(() => window.sortSmoke.state.errors), [])
 
@@ -311,6 +312,42 @@ async function main() {
     assert.deepEqual(await state(() => window.sortSmoke.state.errors), [])
     console.log('PASS xem theo quản trị viên: radio mặc định group, bảng quản trị viên nối group, gộp group trùng giữa lượt, đếm người, ghi chú group thiếu, Excel một sheet đủ cột, đổi chiến dịch về group, khoá khi không lấy quản trị viên')
     console.log('PASS chỉ nhóm thì một sheet, chọn loại xuất, tắt hết thì khoá nút; tìm trong group: cột Link Facebook/Nguồn, mẫu Excel cũ giữ nguyên, không đọc log')
+
+    // Nguồn data (V755): DB chưa có V755 thì không có cột; có nguồn thì cột "Nguồn bài", bấm mở bảng "Nguồn data", Excel thêm cột nguồn.
+    assert.equal((await tableHead()).includes('Nguồn bài'), false)
+    const valueCalls = await state(() => (window.sortSmoke.state.sourceCalls || []).filter(call => call.action === 'campaign_values'))
+    assert.ok(valueCalls.length >= 1 && valueCalls.at(-1).campaignId === 92, 'mở tab thì đọc nguồn một lần')
+    assert.deepEqual(valueCalls.at(-1).values.map(item => item.kind).sort(), ['phone', 'uid', 'uid'].sort())
+    await state(() => { window.sortSmoke.state.sources = true; window.sortSmoke.state.sourceCalls = [] })
+    await page.locator('.detail-dock-tab').filter({ hasText: 'Thông tin' }).first().click()
+    await dataTab.click()
+    await page.waitForFunction(() => [...document.querySelectorAll('.find-data-result-grid thead th')].some(th => th.textContent.trim() === 'Nguồn bài'))
+    const phoneRow = await tableRow('0901234567')
+    assert.match(phoneRow.at(-2), /^Nhóm Hải Hậu · Cần thuê phòng gần chợ, gọi 0901234567\+1 nguồn khác$/)
+    assert.equal((await tableRow('12345678901234567890')).at(-2), '—')
+    await page.locator('.find-data-source-cell').first().click()
+    const dialog = page.getByRole('dialog', { name: 'Nguồn data' })
+    await dialog.locator('.find-data-sources-card').nth(1).waitFor()
+    const dialogText = await dialog.innerText()
+    for (const text of ['Bài viết', 'Comment', 'Nơi đăng', 'Nhóm Hải Hậu', 'Link bài', 'Người đăng', 'Nội dung bài', 'Từ khóa tìm', 'thuê phòng',
+      'Điều kiện AI', 'người cần thuê phòng', 'AI đánh giá', 'Khớp', 'Lý do AI', 'Mình cũng cần', '2 nguồn']) {
+      assert.ok(dialogText.includes(text), `bảng Nguồn data có "${text}"`)
+    }
+    assert.equal(/ai_log|logId|Sort campaign 92/.test(dialogText), false, 'không hiện mã ai_log, tab Data tìm được không lặp tên chiến dịch')
+    await dialog.getByRole('button', { name: 'Đóng' }).last().click()
+    await dialog.waitFor({ state: 'detached' })
+    const sourceBook = await exportBook()
+    const sheet = rows(sourceBook, 'Sheet1')
+    assert.deepEqual(sheet[0], [...legacyHeader, 'Loại data', 'Nơi đăng', 'Link nơi đăng', 'Link bài', 'Nội dung bài', 'Comment', 'Từ khóa tìm', 'AI đánh giá', 'Lý do AI', 'Số nơi tìm thấy'])
+    const phoneLine = sheet.find(row => row[2] === '0901234567')
+    assert.equal(phoneLine[9], 'Số điện thoại')
+    assert.deepEqual(phoneLine.slice(10), ['Nhóm Hải Hậu', 'https://www.facebook.com/groups/haihau', 'https://www.facebook.com/groups/haihau/posts/9',
+      'Cần thuê phòng gần chợ, gọi 0901234567', '', 'thuê phòng', 'Khớp', 'Người viết đang tìm phòng', 2])
+    assert.ok(sheet.filter(row => row[2] !== '0901234567' && row !== sheet[0]).every(row => row[9] === 'UID' && row.slice(10).every(cell => cell === '')))
+    const exportCall = await state(() => window.sortSmoke.state.sourceCalls.filter(call => call.action === 'campaign_values' && call.includeContent === true))
+    assert.equal(exportCall.length, 1, 'xuất Excel đọc nguồn kèm đủ nội dung')
+    assert.deepEqual(await state(() => window.sortSmoke.state.errors), [])
+    console.log('PASS nguồn data: không có V755 thì không có cột; có nguồn thì cột "Nguồn bài" (nơi đăng · đầu nội dung · +N nguồn khác), bảng "Nguồn data" đủ mục không có mã ai_log, Excel thêm 9 cột nguồn')
   } catch (error) {
     if (page) console.error(await page.evaluate(() => ({ errors: window.sortSmoke?.state.errors, text: document.body.innerText.slice(-1600) })))
     throw error

@@ -1,0 +1,22 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "Anh chọn \"Apply rồi chạy lại\" (09/12/2026), sau lượt chạy thật Copy từ nguồn.",
+  "method": "node scripts/make-migration-ledger-apply.cjs <file> <tên> <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "migration": {
+    "name": "migration_v750_listing_post_nhatot_bds_run_fixes",
+    "version": "20261209151943",
+    "applied_at_vn": "2026-12-09 22:19:43",
+    "file_md5": "96dac91970c2cab10f3f5a930a182bfd",
+    "ledger_md5": "96dac91970c2cab10f3f5a930a182bfd"
+  },
+  "data_only": "Chỉ UPDATE auto_blocks.code (4 block), không DDL, không nạp lại schema.",
+  "blocks": {
+    "[engine] web_post_batdongsan_fill": { "from": "4e36634a6f20446329df40659af1481c", "to": "51400fe51237a89097d1a5d9fa2e789d" },
+    "[engine] web_post_batdongsan_photos": { "from": "fa389b5bc847bfc5f280c508ae777a96", "to": "39cd1036e549923712378140b5691634" },
+    "[engine] web_post_nhatot_fill": { "from": "6f087330170741332ebf42fc628153df", "to": "f3f9a49bd7c0691dde60d9b539fa254b" },
+    "[engine] web_post_nhatot_precheck": { "from": "98a048d2bbc7f129888cdae4c2e2658b", "to": "8406be774b3551cf14b3014ab258cc66" }
+  },
+  "post_check": "Đọc lại sau apply: md5 sổ = file; 4 block đúng md5 mới.",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v750_listing_post_nhatot_bds_run_fixes.sql"
+}

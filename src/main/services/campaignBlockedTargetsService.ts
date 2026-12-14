@@ -1,6 +1,6 @@
 import {
   BLOCKED_TARGETS_DEADLINE_MS, BLOCKED_TARGETS_DESKTOP_RPC, BLOCKED_TARGETS_MAX_ACCOUNTS,
-  blockedTargetsApplyOnSave, blockedTargetsVisible, chunkBlockedCheckUids, collectBlockedCheckUids, mergeBlockedAccountResults,
+  BLOCKED_TARGETS_RUN_ACTIONS, blockedTargetsApplyOnSave, blockedTargetsVisible, chunkBlockedCheckUids, collectBlockedCheckUids, mergeBlockedAccountResults,
   parseBlockedApplyResult, parseBlockedCampaignResult, parseBlockedUidsResult, removeBlockedRows,
   type BlockedAccountResult, type BlockedCampaignResult
 } from '../../shared/campaignBlockedTargets'
@@ -120,6 +120,8 @@ export async function handleBlockedTargetsIpc(request: unknown): Promise<Blocked
     : []
   if (accountIds.length === 0) return { ok: false, message: 'Vui lòng chọn tài khoản.' }
   if (body.uids !== undefined && (!Array.isArray(body.uids) || body.uids.length > 100_000)) return { ok: false, message: 'Yêu cầu không hợp lệ.' }
-  const results = await checkBlockedForAccounts(accountIds, (Array.isArray(body.uids) ? body.uids : []).map(uid => ({ uid })))
+  // Loại chỉ lọc lúc chạy (Nhắn tin theo SĐT): danh sách là SĐT, không có Zalo ID; chỉ hỏi tài khoản đang chặn bao nhiêu người.
+  const runOnly = typeof body.actionId === 'string' && BLOCKED_TARGETS_RUN_ACTIONS.includes(body.actionId)
+  const results = await checkBlockedForAccounts(accountIds, (!runOnly && Array.isArray(body.uids) ? body.uids : []).map(uid => ({ uid })))
   return results ? { ok: true, data: { available: true, accounts: results, campaign: null } } : none
 }

@@ -1,0 +1,45 @@
+{
+  "fixed": [2,5,40,42,43,44,45,46],
+  "outsideLoaders": {"2":3,"5":1},
+  "groups": {
+    "OK": {
+      "data": {"status":"thành công","errorCode":null,"log":null,"reason":null,"delivery":"delivered","opened":null,"error":null},
+      "samples": [
+        [1,"xxxx xxxx"], [6,"xxxxx xấx xấx"], [7,"xxxxấx ấấxx xấxx xấxx"], [8,"xxấx xxấx"],
+        [9,"xxấx xxxxx"], [13,"xấxx xxấấxx"], [14,"xấxx xấx"], [15,"xấ xxấx"],
+        [16,"xxấx xxxấx"], [24,"xxxxấx xxấx"], [25,"xxấấx ấấx xấx ấấ"], [26,"xxx xấxx"],
+        [27,"xấxx xxxxx"], [28,"ấấ xxấx"], [29,"xxxx xấx ấấ xấx"], [31,"xxấx xxxxấx"],
+        [36,"xxxx xxx"], [37,"xxxx xxxx"], [38,"xxấx xx xx"], [39,"xxxx xxấx"],
+        [41,"xxấấxx xxấấxx"], [47,"xxx xx"], [48,"xxấx xxấ"], [49,"xx xxx"],
+        [53,"xxấx xxx"], [55,"xxấx xxấx"], [56,"ấx xấxx"], [57,"xxxx xấx"],
+        [58,"xxxxấx xxấx xấxx"], [59,"xxấx xấx"], [60,"xxxxấx xxxấx"], [61,"xx xxxxx xxxx"],
+        [62,"xxxx xxxxxx"], [63,"xxấx xxxxấx xấx xxxxx"], [65,"xxxx xx"], [66,"xxx xấx"],
+        [69,"xxxx xxx xxxxx xx"]
+      ]
+    },
+    "SYS99": {
+      "data": {"status":"lỗi","errorCode":"err_undefined","log":"Có lỗi xảy ra (SYS99)","reason":null,"delivery":"unknown","opened":null,"error":"Không đọc được tên khách trong inbox page để xác minh người nhận"},
+      "samples": [
+        [2,"xxxx xxxx xxxx"], [5,"xxấấxx xxxx"]
+      ]
+    },
+    "FB24": {
+      "data": {"status":"không tồn tại","errorCode":"err_fb_page_inbox_wrong_conversation","log":"Không tìm đúng cuộc trò chuyện với khách này trên Page (FB24)","reason":"wrong_conversation","delivery":"not_delivered","opened":"Messenger User","error":null},
+      "samples": [
+        [3,"xấxx xxxx"], [4,"xxấ xxấx"], [11,"xxxxx xxx"], [18,"xxx xxxxxx"],
+        [19,"xxxx xxxxấx xxxxx"], [20,"xxxxấx xxấx"], [21,"xxấxx xxấxx"], [22,"xxxấx xxấx"],
+        [23,"xxấx xxxxx"], [32,"ấx xxxxx"], [33,"xxxx x-xxx"], [35,"ấxx xxấxx"],
+        [42,"xxxxx xxx"], [43,"xấx xấx"], [45,"xxấ xxấ xxấx"], [46,"ấxấx xxxxx xxấx"],
+        [50,"xấ xxấx xấxx"], [67,"xxxxxxxx xxxxxx"], [68,"xxx xấấxx"]
+      ]
+    },
+    "FB23": {
+      "data": {"status":"không tồn tại","errorCode":"err_fb_page_inbox_customer_not_found","log":"Không tồn tại (FB23)","reason":"not_found","delivery":"not_delivered","opened":null,"error":null},
+      "samples": [
+        [10,"xấ xxấ xxấấxx xxxx"], [12,"xấx xxxấx xấx"], [17,"xấấx xấx xấ xx"], [30,"ấấ xxxấx xxấx"],
+        [34,"xxxxấx xxx xxxxx"], [40,"xx xxxx xx"], [44,"xxxx xxx"], [51,"xxấx xxấấxx xxấx"],
+        [52,"ấấ xxấ xấấxx xxx"], [54,"xxxx xxx xxxx xxx"], [64,"xấ xxấx xxx"]
+      ]
+    }
+  }
+}

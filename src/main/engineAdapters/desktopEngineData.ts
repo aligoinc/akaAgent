@@ -4,8 +4,9 @@
  * và HTTP status để lõi phân biệt lỗi tạm thời (chờ rồi gửi bù) với lỗi cứng.
  */
 import { getSupabaseClient } from '../data/supabaseClient'
+import { PAGE_INBOX_ACTION_CODE, pageInboxFailure } from '../../shared/pageInboxResult'
 import {
-  MaterializeRpcError, SendExclusionRpcError, type BatchClaimResponse, type BatchReportResponse, type CallOptions, type ClaimContext, type ClaimResponse,
+  MaterializeRpcError, SendExclusionRpcError, type BatchClaimResponse, type BlockedPeople, type BatchReportResponse, type CallOptions, type ClaimContext, type ClaimResponse,
   type EngineDataPort, type FinishResponse, type HeartbeatResponse, type MarkResponse, type ReleaseResponse, type ReportOutcome,
   type ReportResponse
 } from '../../../packages/campaign-engine/src/index'
@@ -27,9 +28,18 @@ export const desktopEngineData: EngineDataPort = {
   markSending: (targetRunId, leaseToken, actionCode, stepKey, opts) =>
     call<MarkResponse>('aka_agent_engine_mark_sending_v1',
       { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_action_code: actionCode, p_step_key: stepKey }, opts),
-  report: (targetRunId, leaseToken, outcomes: ReportOutcome[], final, opts) =>
-    call<ReportResponse>('aka_agent_engine_report_v1',
-      { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_outcomes: outcomes, p_final: final, p_dry_run: false }, opts),
+  report: async (targetRunId, leaseToken, outcomes: ReportOutcome[], final, opts) => {
+    const response = await call<ReportResponse>('aka_agent_engine_report_v1',
+      { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_outcomes: outcomes, p_final: final, p_dry_run: false }, opts)
+    if (!response.ok || !outcomes.some(o => !o.ok && o.actionCode === PAGE_INBOX_ACTION_CODE)) return response
+    // Cụ thể hóa dòng tiến trình sau khi DB quyết định mã. Không ghép dữ liệu của lượt báo lại vào kết quả cũ.
+    return { ...response, outcomes: response.outcomes.map(decision => {
+      if (decision.ok || decision.replay || decision.actionCode !== PAGE_INBOX_ACTION_CODE) return decision
+      const source = outcomes.find(o => !o.ok && o.resultKey === decision.resultKey && o.actionCode === decision.actionCode)
+      const display = source && pageInboxFailure({ ...decision, data: source.data })
+      return display ? { ...decision, log: display.log } : decision
+    }) }
+  },
   heartbeat: (accountId, leaseToken, opts) =>
     call<HeartbeatResponse>('aka_agent_engine_heartbeat_v1', { p_account_id: accountId, p_lease_token: leaseToken }, opts),
   release: (accountId, leaseToken, opts) =>
@@ -57,6 +67,18 @@ export async function engineSendExclusion<T>(targetRunId: number, leaseToken: st
     { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_operation: operation, p_payload: payload }, opts)
   if (result.ok !== true) throw new SendExclusionRpcError(result.reason || 'invalid_response', result.message || undefined)
   return (operation === 'snapshot' ? result.snapshot : operation === 'facts' ? result.facts : operation === 'remote' ? result.remote : result.blocklist) as T
+}
+
+/**
+ * Người tài khoản gửi đã chặn (V754, aka_agent_engine_blocked_people_v1) cho bước kiểm sau Tìm SĐT của Nhắn tin theo SĐT, xác thực bằng
+ * lease engine. DB từ chối ({ ok: false, reason }) hoặc DB chưa có V754 thì ném lỗi: lõi gửi như thường.
+ */
+export async function engineBlockedPeople(targetRunId: number, leaseToken: string, opts: CallOptions): Promise<BlockedPeople> {
+  const result = await call<{ ok?: boolean; reason?: string; enabled?: boolean; uids?: unknown; globalIds?: unknown }>(
+    'aka_agent_engine_blocked_people_v1', { p_target_run_id: targetRunId, p_lease_token: leaseToken }, opts)
+  if (result.ok !== true) throw new Error(`aka_agent_engine_blocked_people_v1: ${result.reason || 'invalid_response'}`)
+  const list = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+  return { enabled: result.enabled === true, uids: list(result.uids), globalIds: list(result.globalIds) }
 }
 
 /**

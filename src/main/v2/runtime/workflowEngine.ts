@@ -10,6 +10,22 @@ import * as blockRepo from '../../data/repositories/blockRepository'
 import * as workflowV2Repo from '../../data/repositories/workflowV2Repository'
 import * as runV2Repo from '../../data/repositories/runV2Repository'
 
+/**
+ * Biến lớn chỉ để block đọc, không cần lưu vào auto_runs.variables (bảng nhiều GB): ghi số phần tử thay vì cả danh sách.
+ * findDataSeenPostKeys: bài đã đọc khi tìm từ khóa trong group (V755, tới 5.000 khoá).
+ */
+const RUN_VARIABLES_STORED_AS_COUNT = ['findDataSeenPostKeys']
+export function compactRunVariablesForStorage(variables: Record<string, unknown>): Record<string, unknown> {
+  let out: Record<string, unknown> | null = null
+  for (const key of RUN_VARIABLES_STORED_AS_COUNT) {
+    const value = variables[key]
+    if (!Array.isArray(value)) continue
+    if (!out) out = { ...variables }
+    out[key] = { count: value.length }
+  }
+  return out ?? variables
+}
+
 export interface RunContext {
   organizationId?: number | null
   accountId?: number
@@ -208,7 +224,7 @@ export class WorkflowEngineV2 {
           campaignInputDataId: ctx.campaignInputDataId,
           accountId: ctx.accountId,
           status: 'running',
-          variables,
+          variables: compactRunVariablesForStorage(variables),
           output: {},
           startedAt: new Date().toISOString()
         })

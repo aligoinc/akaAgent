@@ -1,0 +1,46 @@
+{
+  "what": "Bật org_organization.use_new_zalo_runtime cho 2 tổ chức có Chat còn chạy bộ cũ trên Fly",
+  "requested_by_user": "Bật cờ cả hai",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_utc": "2026-12-09T04:58:29Z",
+  "applied_at_vn": "2026-12-09 11:58:29",
+  "organizations": [
+    703,
+    1783
+  ],
+  "before": {
+    "703": false,
+    "1783": false
+  },
+  "after": {
+    "703": true,
+    "1783": true
+  },
+  "sql": "update public.org_organization set use_new_zalo_runtime = true where id in (703, 1783) and use_new_zalo_runtime is not true;",
+  "precheck": {
+    "chat_orgs_active": 51,
+    "chat_orgs_flag_off_before": [
+      703,
+      1783
+    ],
+    "legacy_busy_scan": "1783: 9 tài khoản có lượt bộ cũ đang chạy (claim hôm nay, ghi trong vài phút); engine v2 chờ lượt bộ cũ tự kết thúc. 703: 0 tài khoản bị chặn.",
+    "aka_agent_zalo_server_flag_route_after": {
+      "703": true,
+      "1783": true
+    }
+  },
+  "context": "Nhân viên 2006 (tổ chức 1783) kẹt tài khoản 14139 lúc 09:12 VN 09/12: khách sửa chiến dịch 71281 trên Web (tạm dừng rồi chạy tiếp ngay) khi worker Fly bộ cũ đang nghỉ giữa hai data; releaseClaimInTransaction của ChatApi không nhả tài khoản khi dấu giữ lượt của chiến dịch đã bị xoá. Đã nhả tay 11:56:03 VN bằng release_zalo_account_runtime_operation(14139, 2006, 'server', 'chờ xử lý', <token>); chiến dịch chạy lại 11:56:08 VN.",
+  "rollback_sql": "update public.org_organization set use_new_zalo_runtime = false where id in (703, 1783);",
+  "after_check": {
+    "at_vn": "2026-12-09 12:01 và 12:11",
+    "handoff_rows": 0,
+    "logout_or_kick_logs": 0,
+    "login": {
+      "1783": "10/10 đã đăng nhập",
+      "703": "4 đã đăng nhập, 1 chưa đăng nhập (như trước)"
+    },
+    "legacy_details_10min": 7,
+    "engine_runs": 0,
+    "note": "Lượt bộ cũ đang chạy dở giữ tài khoản (legacy_busy), engine v2 nhận khi các lượt này kết thúc."
+  }
+}

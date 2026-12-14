@@ -1,0 +1,17 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "migration": "migration_v749_listing_post_read_site_facts",
+  "requested": "Apply V749 (09/12/2026)",
+  "method": "node scripts/make-migration-ledger-apply.cjs → supabase db query --linked (một giao dịch, dòng sổ ghi cùng giao dịch)",
+  "applied_at": "2026-12-09T13:43:36Z",
+  "applied_at_vn": "2026-12-09 20:43:36",
+  "ledger_version": "20261209134334",
+  "ledger_md5": "ab3cb81a398d7ee8a2fde00292fa9a6e",
+  "file_md5": "ab3cb81a398d7ee8a2fde00292fa9a6e",
+  "ddl": false,
+  "change": "ai_form_configs app_listing_post_read: prompt_system md5 8fc305514f477ad8687933822c0ce979 → 0e84231e733f98f6f0033b5d834aec97; output_schema facts.field enum thêm landArea, builtYear, builtYears, minLeaseTerm, maxOccupants",
+  "pre_check": "sổ chưa có V749; lời dặn md5 8fc30551…, khuôn md5 dcd22f61… (= khuôn V738, đã so bằng nhau)",
+  "post_check": "sổ 1 dòng md5 = file; lời dặn md5 = scripts/listing-post/prompts/read.system.md; khuôn có đủ 27 field; cấu hình điều phối md5 4d5675fb… giữ nguyên; 2 cấu hình listing.post.* đang bật",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v749_listing_post_read_site_facts.sql (rồi xoá dòng sổ nếu muốn apply lại)"
+}

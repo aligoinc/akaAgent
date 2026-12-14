@@ -31,7 +31,7 @@ import { isZaloGroupLinkError } from '../services/zaloGroupLinkError'
 import { isCampaignMediaUploadNotSent, type CampaignMediaRunOptions, type CampaignMediaRunStats } from '../services/campaignMediaExecution'
 import { zaloMediaSendSwitches, zaloMediaSendSwitchesReady } from '../services/zaloMediaSendSettings'
 import { monotonicNow } from '../../shared/monotonicNow'
-import { engineMaterialize, engineSendExclusion, engineSmsPush, takeEngineContentIndex } from './desktopEngineData'
+import { engineBlockedPeople, engineMaterialize, engineSendExclusion, engineSmsPush, takeEngineContentIndex } from './desktopEngineData'
 
 export interface DesktopZaloPortHost {
   zaloRuntime: ZaloRuntimeService
@@ -108,8 +108,8 @@ function sendFailure(error: unknown): Error {
   if (!zaloAnswered(error) && (LOCAL_BEFORE_CALL.test(message) || LOCAL_LABEL_INPUT.test(message))) {
     return zaloPortErrorFrom(error, { phase: 'before_send' })
   }
-  // Lớp bọc media đánh dấu lỗi mạng ở bước tải tệp lên khi chưa có yêu cầu gửi nào tới Zalo: chưa gửi gì (NET01, data về hàng
-  // đợi) chứ không phải "không rõ đã tới" (UNK01). Chỉ đổi pha của lỗi đường truyền; mã Zalo, HTTP giữ nguyên.
+  // Lớp bọc media đánh dấu lỗi mạng và HTTP 5xx ở bước tải tệp lên khi chưa có yêu cầu gửi nào tới Zalo: chưa gửi gì (NET01, data về
+  // hàng đợi) chứ không phải "không rõ đã tới" (UNK01). Chỉ đổi pha của lỗi đường truyền và HTTP 5xx; mã Zalo, HTTP 4xx giữ nguyên.
   return zaloPortErrorFrom(error, { operation: 'send', answered: zaloAnswered(error), notSent: isCampaignMediaUploadNotSent(error) })
 }
 
@@ -215,6 +215,7 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     takeContentIndex: (ctx, actionCode, count) =>
       takeEngineContentIndex(ctx.targetRunId, ctx.leaseToken, actionCode, count, { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
     businessNow: () => host.businessNow(),
+    // stepKey của lõi chỉ dùng cho hàng lệnh Fly: ở đây mỗi lời gọi gửi đúng một lần.
     sendText: async (_ctx, uid, message, threadType) => send(uid, message, [], false, threadType ?? 'user'),
     rewriteMessage: (ctx, content) => host.rewriteMessage(Number(ctx.target.id) || null, content),
     // Như resolveMediaSelection: từng tệp lần lượt (đường dẫn còn trên máy, data:, hoặc tải cloud URL 60 giây/tệp).
@@ -246,7 +247,7 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
     // V10: công tắc `zalo.media_send` (thiếu dòng = bật); không chờ IO, bản cũ quá 5 phút thì đọc lại ở nền.
     mediaSendSettings: () => {
       const switches = zaloMediaSendSwitches()
-      return { retryInPlace: switches.retryInPlace, disabled: disabledZaloMediaSwitches(switches) }
+      return { retryInPlace: switches.retryInPlace, resendText: switches.resendText, disabled: disabledZaloMediaSwitches(switches) }
     },
     sendMedia: async (_ctx, input) => {
       // campaignMedia = true như dispatchZaloMessage: tệp đi qua hàng rào media (huỷ yêu cầu dở khi quá giờ). Thử lại tại chỗ (V5) do
@@ -360,6 +361,8 @@ export function createDesktopZaloPort(host: DesktopZaloPortHost): DesktopZaloPor
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
     sendExclusionFacts: (ctx, payload) => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'facts', { ...payload },
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
+    // Nhắn tin theo SĐT: người tài khoản gửi đã chặn (V754), lõi đọc một lần mỗi lượt rồi so sau bước Tìm SĐT.
+    blockedPeople: ctx => engineBlockedPeople(ctx.targetRunId, ctx.leaseToken, { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),
     // Danh sách không gửi tin kiểu cũ (getZaloFriendBlocklistUidSnapshot của bộ cũ) qua RPC V504.
     friendBlocklist: ctx => engineSendExclusion(ctx.targetRunId, ctx.leaseToken, 'friend_blocklist', {},
       { signal: ctx.signal, timeoutMs: host.callTimeoutMs }),

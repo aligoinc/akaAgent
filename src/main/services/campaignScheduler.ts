@@ -44,7 +44,7 @@ import { buildMessageOptOutSource } from '../../shared/messageOptOutSource'
 import { resolveAccountActionLimitConfig } from '../../shared/accountActionLimits'
 import { BrowserWindow } from 'electron'
 import { createHash, randomUUID } from 'crypto'
-import { existsSync, unlinkSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
 import { tmpdir } from 'os'
 import { SupabaseService } from './supabase'
@@ -55,6 +55,15 @@ import { AccountActionLimitStatus, ActionLimitConfig, AkaBizIntegrationInfo, Aut
 import { formatCampaignLogMessage } from '../../shared/campaignLogFormat'
 import { readFacebookSearchGroupCardFields, type FacebookSearchGroupCardFields } from '../../shared/facebookSearchGroupCard'
 import { formatFacebookGroupAdminsLine, readFacebookGroupAdminFields, type FacebookGroupAdminFields } from '../../shared/facebookGroupAdmins'
+import { normalizeGroupSearchPostYear } from '../../shared/groupSearchKeywords'
+import {
+  buildFindDataGroupSources,
+  findDataSeenScope,
+  getGroupSearchKeywordList,
+  normalizeFindDataBlockSources,
+  normalizeFindDataSeenPostKeys,
+  type FindDataSeenScope
+} from './findDataSourceRecord'
 import { buildFindDataGroupAdminRows } from '../../shared/findDataGroupAdminRows'
 import { normalizeVietnamMobilePhone as normalizeSharedVietnamMobilePhone } from '../../shared/phone'
 import {
@@ -114,6 +123,25 @@ import type { DesktopFacebookHost, FacebookUnitSession } from '../engineAdapters
 import type { DesktopWebHost, WebUnitSession } from '../engineAdapters/web/desktopWebRunner'
 import { webScanSleepSeconds } from '../engineAdapters/web/desktopWebRunner'
 import { runWebScanTarget, WEB_SCAN_BLOCK_NAMES, type WebBlockRun } from '../engineAdapters/web/webScanTarget'
+import { clampTiktokSleepSeconds, type DesktopTiktokHost } from '../engineAdapters/tiktok/desktopTiktokRunner'
+import {
+  TIKTOK_BLOCK_NAMES, TIKTOK_CAPTION_AI_PLAN, TIKTOK_CAPTION_AI_RETRY_MS, isHopelessAiError, parseTiktokCaptionAiResult, runTiktokSeedingTarget,
+  tiktokCaptionAiPayload, type TiktokCaptionCheck, type TiktokSearchLogEntry
+} from '../engineAdapters/tiktok/tiktokSeedingTarget'
+import { loadTiktokCommented, loadTiktokSeenAccounts, markTiktokCommented, markTiktokSeenAccount } from '../data/repositories/tiktokRepository'
+import {
+  TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, isTiktokPlatform,
+  normalizeTiktokSeedingSettings
+} from '../../shared/tiktok'
+import {
+  TIKTOK_COLLECT_DATA_TYPE, TIKTOK_COLLECT_DESTINATIONS, tiktokCollectRows, type TiktokCollectDestination, type TiktokOwnerRecord
+} from '../../shared/tiktokCollect'
+import { runListingPostTarget } from '../engineAdapters/web/listingPostTarget'
+import { askListingCaptcha } from './listingCaptchaPrompt'
+import { addListingReview, getListingPost, getListingSiteSpecs } from '../data/repositories/listingPostRepository'
+import { LISTING_POST_ACTION_NAMES, LISTING_POST_DEFAULT_LIMITS, LISTING_SITE_LABELS, getListingSiteByActionId, type ListingCampaignSettings, type ListingPhoto, type ListingSite,
+  type ListingSiteSpec } from '../../shared/listingPost'
+import { LISTING_POST_BLOCK_NAMES, parseListingCampaignSettings } from '../../shared/listingPostRun'
 import { loadWebScanBlocks, loadWebScanSeen, recordWebScanSeen } from '../data/repositories/webScanRepository'
 import {
   WEB_SCAN_DEFAULT_LIMITS, getWebScanSite, isWebAccountPlatform, isWebFindDataAction, normalizeWebScanCampaignSettings, webScanInfoValues,
@@ -142,6 +170,7 @@ import { PARALLEL_RUN_MAIN_LANE, campaignRunLane } from '../../../packages/campa
 import { zaloClaimActionCodes } from '../../../packages/campaign-engine/src/zalo/registry'
 import { campaignParallelWaitReasonText } from '../../shared/campaignParallelRun'
 import { getAccountActionName } from '../../shared/campaignActionDescriptors'
+import { INBOX_SEARCH_MISS, INBOX_WRONG_CONVERSATION, PAGE_INBOX_ACTION_CODE, customerErrorText, pageInboxScreenshotErrorCode, pageInboxVerificationMessage } from '../../shared/pageInboxResult'
 import { readCampaignParallelWait } from '../data/repositories/campaignPendingReasonRepository'
 import {
   CampaignMediaResolveError, campaignMediaErrorCode, cleanupCampaignMediaTempFiles, downloadCampaignMediaUrl, getCampaignMediaName,
@@ -519,7 +548,7 @@ interface FacebookEngineStepInfo {
   failure: (ReturnType<PageTrace['failureSignal']> & { threw: boolean; error: string | null }) | null
   sendAttempted: boolean | null
   pageState: Signal | null
-  /** Ảnh lỗi chụp sau block lỗi (lưu trên máy, mục 12). */
+  /** Ảnh lỗi lưu trên máy. FB23 chụp trước khi khối xóa ô tìm. */
   screenshotId?: string | null
   /** Chữ trên trang đọc ngay sau block lỗi / trả mã lỗi, khi có dấu hiệu `page` cho thao tác (errorSigns.ts). */
   pageTexts?: string[] | null
@@ -536,6 +565,11 @@ interface FacebookEngineTargetState {
   marked: number
   /** auto_runs.id của lượt workflow (có ngay khi workflow tạo dòng lượt). */
   runId: number | null
+}
+
+/** Chạy block web theo tên; kèm chụp ảnh + DOM của trang lúc lỗi (đăng tin BĐS). */
+type WebBlockRunner = ((name: string, input: Record<string, unknown>) => Promise<WebBlockRun>) & {
+  captureEvidence(failure: { block: string; code: string; message: string | null }): Promise<string | null>
 }
 
 class CampaignRunUnitOwnershipLostError extends Error {
@@ -752,6 +786,7 @@ interface FindDataUidProfile {
   name: string
   url: string
   source: string
+  searchKeyword?: string
 }
 
 interface FindDataPhoneProfile {
@@ -760,6 +795,14 @@ interface FindDataPhoneProfile {
   uid: string
   url: string
   source: string
+  searchKeyword?: string
+}
+
+interface FindDataValueKeywords {
+  phone?: Record<string, string[]>
+  uid?: Record<string, string[]>
+  zalo?: Record<string, string[]>
+  postLink?: Record<string, string[]>
 }
 
 interface FindDataFacebookGroup extends FacebookSearchGroupCardFields, FacebookGroupAdminFields {
@@ -811,6 +854,9 @@ type FindDataTargetCampaignField =
 
 const FIND_DATA_GROUP_ACTION_ID = 'facebook_find_data_group'
 const FIND_DATA_SEARCH_ACTION_ID = 'facebook_find_data_search'
+/** Bước của node vòng lặp lỗi chỉ vì một bước trong thân vòng lỗi (câu của workflowEngine.execLoop). */
+const isLoopIterationFailure = (step: RunStepV2): boolean =>
+  step.blockName === 'loop' && /^Body iteration( #\d+)? lỗi$/.test(String(step.error ?? ''))
 /**
  * Khoá extra_settings bật loại đầu ra và khoá chứa id chiến dịch đích nội bộ, theo auto_campaign_data_link_rules (V608).
  * Chỉ dùng để bỏ qua lời gọi DB khi chiến dịch không liên kết đích nào; DB mới là nơi quyết định đích nào nhận được.
@@ -1231,7 +1277,8 @@ export class CampaignScheduler {
       },
       // Facebook / Website chỉ chạy trên Desktop.
       facebook: this.runtimeTarget === 'desktop' ? this.createFacebookEngineHost() : undefined,
-      web: this.runtimeTarget === 'desktop' ? this.createWebEngineHost() : undefined
+      web: this.runtimeTarget === 'desktop' ? this.createWebEngineHost() : undefined,
+      tiktok: this.runtimeTarget === 'desktop' ? this.createTiktokEngineHost() : undefined
     }, { runtimeTarget: this.runtimeTarget })
     if (this.runtimeTarget === 'desktop' && this.proxyRuntime) this.webEnrichment = new WebEnrichmentService({
       ready: account => this.running && !this.isAccountStartupPending?.(account)
@@ -2135,7 +2182,8 @@ export class CampaignScheduler {
           // Q21: đến lịch quá lâu mà chưa chạy được thì nói ra (bộ cũ bỏ qua im lặng).
           const waitReason = account.status === 'tạm dừng' ? 'Tài khoản đang tạm dừng'
             : !statusReady ? null
-              : account.loginStatus === 'checkpoint' ? 'Tài khoản đang bị Facebook yêu cầu xác minh (checkpoint)'
+              : account.loginStatus === 'checkpoint'
+                ? `Tài khoản đang bị ${isTiktokPlatform(account.flatformType) ? 'TikTok' : 'Facebook'} yêu cầu xác minh (checkpoint)`
                 : 'Tài khoản chưa đăng nhập'
           if (waitReason) await this.noteOverdueCampaignWaits(campaigns, waitReason, accountClock.dbNow)
           continue
@@ -2249,7 +2297,7 @@ export class CampaignScheduler {
     const observation = this.engineObservations.get(campaign.id)
     if (!observation || observation.accountId !== account.id) return null
     const label = account.flatformType === 'facebook' ? 'Facebook' : isWebAccountPlatform(account.flatformType) ? 'Website'
-      : account.isZaloShowWeb ? 'Zalo trình duyệt' : 'Zalo'
+      : isTiktokPlatform(account.flatformType) ? 'TikTok' : account.isZaloShowWeb ? 'Zalo trình duyệt' : 'Zalo'
     return engineWaitMessage(observation, Date.now(), label)
   }
 
@@ -2631,8 +2679,9 @@ export class CampaignScheduler {
       const engineSupport = this.engineRunner?.support(account, currentCampaign)
       // Danh mục engine Facebook đang nạp (ngay sau đăng nhập): chờ lượt quét sau, không để bộ cũ chạy chiến dịch của tổ chức đã bật engine.
       if (engineSupport && !engineSupport.ok && engineSupport.reason === 'catalog_loading') continue
-      // Tài khoản Website (quét data website, V618) không có bộ cũ: không chạy được bằng engine v2 thì bỏ qua, không gọi executeCampaign.
-      if (isWebAccountPlatform(account.flatformType) && !(this.engineRunner && engineSupport?.ok)) continue
+      // Tài khoản Website (quét data website, V618) và TikTok (V758) không có bộ cũ: không chạy được bằng engine v2 thì bỏ qua, không gọi
+      // executeCampaign.
+      if ((isWebAccountPlatform(account.flatformType) || isTiktokPlatform(account.flatformType)) && !(this.engineRunner && engineSupport?.ok)) continue
       if (this.engineRunner && engineSupport?.ok) {
         if (this.enginePaceHeld(currentCampaign.id)) continue
         this.runtimeCampaignByAccount.set(account.id, currentCampaign.id)
@@ -6224,11 +6273,15 @@ export class CampaignScheduler {
     return {
       enabled: () => getCurrentUser()?.webScanEnabled === true,
       limits: () => getCurrentUser()?.webScanLimits ?? WEB_SCAN_DEFAULT_LIMITS,
+      postEnabled: () => getCurrentUser()?.webPostEnabled === true && getCurrentUser()?.webPostAutoPost === true,
+      postLimits: () => getCurrentUser()?.webPostLimits ?? LISTING_POST_DEFAULT_LIMITS,
       openUnit: (account, campaign, signal) => this.openWebEngineUnit(account, campaign, signal)
     }
   }
 
   private async openWebEngineUnit(account: AutoAccount, campaign: Campaign, signal: AbortSignal): Promise<WebUnitSession> {
+    const postSite = getListingSiteByActionId(campaign.actionId)
+    if (postSite) return this.openListingPostUnit(account, campaign, postSite, signal)
     const issues: ConfigIssue[] = []
     const site = getWebScanSite(campaign.actionId) as WebScanSite
     const settings = normalizeWebScanCampaignSettings(campaign.extraSettings?.webScan, site)
@@ -6251,12 +6304,91 @@ export class CampaignScheduler {
   }
 
   /**
-   * Một từ khoá của chiến dịch quét data website: block "[engine] web_*" chạy trên trang chạy ngầm của tài khoản (cùng phiên trình duyệt
-   * với tab Trình duyệt, giữ UA thật của Electron vì Cloudflare của batdongsan chặn UA giả). Block treo (5 phút không thao tác nào) thì gỡ
-   * lời gọi đang chờ để block thoát, như engine Facebook.
+   * Chiến dịch đăng tin BĐS (web_post_<trang>, V740): block "[engine] web_post_<trang>_*" của DB trên trang chạy ngầm của tài khoản theo trang.
+   * Thiếu block (DB chưa có V740) thì lõi báo SYS03 và dừng lượt; tài khoản không phải tài khoản của trang thì CFG02.
    */
-  private async runWebEngineTarget(account: AutoAccount, campaign: Campaign, site: WebScanSite, settings: WebScanCampaignSettings,
-    blocks: ReadonlyMap<string, string>, sleepSeconds: number, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+  private async openListingPostUnit(account: AutoAccount, campaign: Campaign, site: ListingSite, signal: AbortSignal): Promise<WebUnitSession> {
+    const issues: ConfigIssue[] = []
+    const names = LISTING_POST_BLOCK_NAMES[site] || []
+    let blocks = new Map<string, string>()
+    try {
+      if (names.length) blocks = await loadWebScanBlocks(names, signal)
+    } catch (error) {
+      console.error('[CampaignEngine] failed to load listing post blocks', { campaignId: campaign.id, error })
+    }
+    if (!names.length || names.some(name => !blocks.has(name))) {
+      issues.push({ errorCode: 'err_system_block_load', publicCode: 'SYS03', scope: 'campaign', field: 'workflow',
+        message: 'Chưa tải được các bước đăng tin, vui lòng thử lại sau' })
+    }
+    if (account.webSite && account.webSite !== site) {
+      issues.push({ errorCode: 'err_campaign_config_invalid', publicCode: 'CFG02', scope: 'campaign', field: 'account',
+        message: `Tài khoản đã chọn không phải tài khoản ${LISTING_SITE_LABELS[site]}` })
+    }
+    const settings = parseListingCampaignSettings(campaign.extraSettings?.listingPost)
+    const spec = getListingSiteSpecs()[site] ?? null
+    return {
+      issues,
+      runTarget: api => this.runListingPostEngineTarget(account, campaign, site, settings, spec, blocks, api),
+      close: async () => { this.stopBackgroundPreview(account.id, campaign.id) }
+    }
+  }
+
+  /** Một tin của chiến dịch đăng tin: đọc tin gốc, tải ảnh về máy, chạy block của trang, báo kết quả (listingPostTarget.ts). */
+  private async runListingPostEngineTarget(account: AutoAccount, campaign: Campaign, site: ListingSite, settings: ListingCampaignSettings | null,
+    spec: ListingSiteSpec | null, blocks: ReadonlyMap<string, string>, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+    // Chỉ máy dev đặt biến này: điền form như thật rồi dừng trước nút đăng tin (listingPostTarget.ts stopBeforeSubmit).
+    const stopBeforeSubmit = process.env.AKA_LISTING_POST_STOP_BEFORE_SUBMIT === '1'
+    // Chỉ máy dev, khi chạy thử: script đọc form (scripts/listing-post/audit/form-audit.page.js) chạy như một block trên trang vừa điền.
+    const auditPath = stopBeforeSubmit ? process.env.AKA_LISTING_POST_AUDIT_SCRIPT || '' : ''
+    const auditBlock = '[dev] listing_post_form_audit'
+    let runBlocks = blocks
+    if (auditPath) {
+      try {
+        const script = readFileSync(auditPath, 'utf8')
+        runBlocks = new Map([...blocks, [auditBlock, `return await page.evaluate(${JSON.stringify(script)}, input.site);`]])
+      } catch (error) {
+        console.warn('[ListingPostDryRun] không đọc được script đọc form', auditPath, error instanceof Error ? error.message : error)
+      }
+    }
+    const runBlock = await this.webBlockRunner(account, campaign, runBlocks, api)
+    return runListingPostTarget({
+      api, site, settings, spec, runBlock, stopBeforeSubmit,
+      captureEvidence: runBlock.captureEvidence,
+      dryRunAudit: runBlocks.has(auditBlock) ? () => runBlock(auditBlock, { site }) : undefined,
+      onDryRunStep: (block, output) => console.info('[ListingPostDryRun]', JSON.stringify({ campaignId: campaign.id, site, block,
+        output: Object.fromEntries(Object.entries(output).map(([key, value]) => [key, typeof value === 'string' && value.length > 300 ? `${value.slice(0, 300)}…(${value.length})` : value])) })),
+      actionCode: campaign.actionId,
+      actionName: LISTING_POST_ACTION_NAMES[site],
+      askCaptcha: (request, signal) => askListingCaptcha({ ...request, campaignId: campaign.id, campaignName: campaign.name, accountName: account.name }, signal),
+      trackReview: posted => addListingReview({ accountId: account.id, campaignId: campaign.id, listingPostId: posted.listingPostId, site,
+        listingId: posted.listingId, title: posted.title, link: posted.link, siteStatus: posted.siteStatus, status: posted.unpaid ? 'unpaid' : undefined }),
+      loadListing: async id => {
+        const stored = await getListingPost(id)
+        return stored ? { id: stored.id, draft: stored.draft, media: stored.media } : null
+      },
+      preparePhotos: async (photos: readonly ListingPhoto[]) => {
+        const temp: string[] = []
+        const cleanup = () => { for (const file of temp) { try { unlinkSync(file) } catch { /* đã xoá */ } } }
+        try {
+          const paths: string[] = []
+          for (const photo of photos) {
+            paths.push(await resolveCampaignMediaSource({ name: photo.name, localPath: photo.localPath ?? undefined, cloudUrl: photo.cloudUrl ?? undefined }, temp))
+          }
+          return { paths, cleanup }
+        } catch (error) {
+          cleanup()
+          throw error
+        }
+      }
+    })
+  }
+
+  /**
+   * Chạy block web theo tên trên trang chạy ngầm của tài khoản (cùng phiên trình duyệt với tab Trình duyệt, giữ UA thật của Electron vì
+   * Cloudflare của batdongsan chặn UA giả). Block treo (5 phút không thao tác nào) thì gỡ lời gọi đang chờ để block thoát, như engine Facebook.
+   */
+  private async webBlockRunner(account: AutoAccount, campaign: Campaign, blocks: ReadonlyMap<string, string>, api: WorkflowTargetApi):
+    Promise<WebBlockRunner> {
     const page = (await this.getAutomationPage(account, campaign.id)).page
     if (!page) throw new Error('Không mở được trang chạy ngầm của tài khoản Website')
     this.startBackgroundPreview(account.id, campaign.id, page)
@@ -6296,6 +6428,30 @@ export class CampaignScheduler {
         api.signal.removeEventListener('abort', onAbort)
       }
     }
+    // Ảnh + DOM lúc lỗi (như engine Facebook, cùng kho và cùng trần: 3 lần mỗi lượt data, 5 lần mỗi mã lỗi mỗi chiến dịch mỗi giờ); ảnh chờ tối
+    // đa 5 giây, DOM tối đa 2 giây. Đường dẫn chỉ giữ origin + path (bỏ tham số).
+    const captureEvidence = async (failure: { block: string; code: string; message: string | null }): Promise<string | null> => {
+      if (!page.isConnected() || !screenshotAllowed(api.targetRunId, campaign.id, failure.code)) return null
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const jpeg = await Promise.race([page.captureJpeg(70, 1280), new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 5_000) })])
+        .catch(() => null)
+        .finally(() => { if (timer) clearTimeout(timer) })
+      const dom = page.isConnected() ? await readFacebookPageDom(page) : null
+      const domGzip = dom ? await gzipErrorDom(dom) : null
+      let url = ''
+      try { const parsed = new URL(page.getURL()); url = `${parsed.origin}${parsed.pathname}`.slice(0, 300) } catch { /* trang đã đóng */ }
+      return saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id, accountId: account.id, inputDataId,
+        targetRunId: api.targetRunId, stepKey: `web:${failure.block}`, blockName: failure.block, url, code: failure.code,
+        message: failure.message?.slice(0, 500) ?? null })
+    }
+    return Object.assign(runBlock, { captureEvidence })
+  }
+
+  /** Một từ khoá của chiến dịch quét data website: block "[engine] web_*" trên trang chạy ngầm của tài khoản. */
+  private async runWebEngineTarget(account: AutoAccount, campaign: Campaign, site: WebScanSite, settings: WebScanCampaignSettings,
+    blocks: ReadonlyMap<string, string>, sleepSeconds: number, api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+    const runBlock = await this.webBlockRunner(account, campaign, blocks, api)
+    const inputDataId = Number(api.target.id) > 0 ? Number(api.target.id) : null
     return runWebScanTarget({
       api, site, settings, sleepSeconds, runBlock,
       loadSeen: keys => loadWebScanSeen(campaign.id, site, keys, api.signal),
@@ -6312,6 +6468,202 @@ export class CampaignScheduler {
         return !api.signal.aborted
       }
     })
+  }
+
+  /** TikTok - Comment seeding (V758): tài khoản TikTok chạy bằng engine v2 khi tổ chức nằm trong tiktok.campaigns (chốt lúc đăng nhập). */
+  private createTiktokEngineHost(): DesktopTiktokHost {
+    return {
+      enabled: () => getCurrentUser()?.tiktokEnabled === true,
+      sleepSeconds: (account, campaign) => clampTiktokSleepSeconds(this.getEffectiveSleepBetweenActions(account, campaign.extraSettings?.actionLimits)),
+      openUnit: (account, campaign, signal) => this.openTiktokEngineUnit(account, campaign, signal)
+    }
+  }
+
+  private async openTiktokEngineUnit(account: AutoAccount, campaign: Campaign, signal: AbortSignal): Promise<WebUnitSession> {
+    const issues: ConfigIssue[] = []
+    let blocks = new Map<string, string>()
+    try {
+      blocks = await loadWebScanBlocks(TIKTOK_BLOCK_NAMES, signal)
+    } catch (error) {
+      console.error('[CampaignEngine] failed to load TikTok blocks', { campaignId: campaign.id, error })
+    }
+    if (TIKTOK_BLOCK_NAMES.some(name => !blocks.has(name))) {
+      issues.push({ errorCode: 'err_system_block_load', publicCode: 'SYS03', scope: 'campaign', field: 'workflow',
+        message: 'Chưa tải được các bước comment TikTok, vui lòng thử lại sau' })
+    }
+    const advancedError = this.getAdvancedContentConfigError(campaign, false)
+    if (advancedError) {
+      issues.push({ errorCode: 'err_cfg_advanced_content_invalid', publicCode: 'CFG16', scope: 'campaign', field: 'content', message: advancedError })
+    }
+    const sleepSeconds = clampTiktokSleepSeconds(this.getEffectiveSleepBetweenActions(account, campaign.extraSettings?.actionLimits))
+    return {
+      issues,
+      runTarget: api => this.runTiktokEngineTarget(account, campaign, blocks, sleepSeconds, api),
+      close: async () => { this.stopBackgroundPreview(account.id, campaign.id) }
+    }
+  }
+
+  /** Một data của chiến dịch TikTok: block "[engine] tiktok_*" trên trang chạy ngầm của tài khoản (tiktokSeedingTarget.ts). */
+  private async runTiktokEngineTarget(account: AutoAccount, campaign: Campaign, blocks: ReadonlyMap<string, string>, sleepSeconds: number,
+    api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
+    const extra = campaign.extraSettings || {}
+    const limits = getCurrentUser()?.tiktokLimits
+    const runBlock = await this.webBlockRunner(account, campaign, blocks, api)
+    const inputDataId = Number(api.target.id) > 0 ? Number(api.target.id) : null
+    const metadata: BlockRuntimeMetadata = {
+      organizationId: campaign.organizationId ?? account.organizationId ?? null, accountId: account.id, campaignId: campaign.id,
+      campaignInputDataId: inputDataId ?? undefined, blockName: 'tiktok_comment'
+    }
+    const postsPerTarget = Math.max(1, Math.min(Math.floor(Number(extra.postsPerTarget ?? extra.commentCount ?? 3)) || 1,
+      limits?.maxComments ?? TIKTOK_DEFAULT_MAX_COMMENTS))
+    // Nội dung xoay vòng theo lease engine (như Comment seeding Facebook); lời gọi hỏng thì lấy lại (chưa gõ, chưa gửi gì).
+    this.engineContentIndexTakers.set(campaign.id, async (actionCode, variantCount) => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await takeEngineContentIndex(api.targetRunId, api.leaseToken, actionCode, variantCount, { signal: api.signal, timeoutMs: 20_000 })
+        } catch (error) {
+          if (attempt >= CONTENT_INDEX_RETRY_MS.length || api.signal.aborted || error instanceof ContentIndexRefusedError
+            || !await waitOrAbort(CONTENT_INDEX_RETRY_MS[attempt], api.signal)) throw error
+        }
+      }
+    })
+    try {
+      return await runTiktokSeedingTarget({
+        api,
+        settings: normalizeTiktokSeedingSettings(extra.tiktokSeeding),
+        postsPerTarget,
+        captionKeywords: extra.isFindPostByKeywords === true ? String(extra.postKeywords || '').trim() : '',
+        captionAiPrompt: extra.isFindPostByContentAI === true ? String(extra.postContentAI || '').trim() : '',
+        commentMaxChars: limits?.commentMaxChars ?? TIKTOK_COMMENT_PLATFORM_MAX_CHARS,
+        sleepSeconds,
+        enablePostLike: extra.enablePostLike === true,
+        pushOwners: owners => this.pushTiktokOwners(account, campaign, inputDataId, api.targetRunId, owners),
+        runBlock,
+        captureEvidence: runBlock.captureEvidence,
+        loadCommented: ids => loadTiktokCommented(api.targetRunId, api.leaseToken, ids, api.signal),
+        markCommented: (videoId, url) => markTiktokCommented(api.targetRunId, api.leaseToken, videoId, url, api.signal),
+        loadSeenAccounts: usernames => loadTiktokSeenAccounts(api.targetRunId, api.leaseToken, usernames, api.signal),
+        markSeenAccount: username => markTiktokSeenAccount(api.targetRunId, api.leaseToken, username, api.signal),
+        checkCaption: caption => this.checkTiktokCaption(String(extra.postContentAI || '').trim(), caption, metadata, api.signal),
+        prepareComment: async video => (await this.prepareFacebookCampaignContent(account, campaign, null, null, {
+          kind: 'comment', actionCode: TIKTOK_COMMENT_ACTION_CODE, rewriteCode: 'fb_comment_at_position_rewrite', recipientName: video.authorName
+        }, metadata, [])).content,
+        logSearch: (entries, summary) => this.logTiktokSearch(account, campaign, inputDataId, entries, summary),
+        sleep: async ms => {
+          let left = ms
+          while (left > 0) {
+            if (api.signal.aborted || api.shouldStop()) return false
+            const chunk = Math.min(left, 500)
+            await new Promise(resolve => setTimeout(resolve, chunk))
+            left -= chunk
+          }
+          return !api.signal.aborted
+        },
+        now: () => Date.now()
+      })
+    } finally {
+      this.engineContentIndexTakers.delete(campaign.id)
+    }
+  }
+
+  /**
+   * TikTok - Comment seeding, "Lấy data đẩy vào Nhóm data" (mục 2.7): chủ các video vừa comment của một data vào Nhóm data đã chọn theo từng
+   * nơi nhận (tài khoản TikTok, SĐT / email trong giới thiệu, link video). Mỗi nơi nhận một lượt nạp kiểu "scan" (mã yêu cầu theo lượt data +
+   * nội dung, gọi lại không thêm trùng). Lỗi chỉ in cảnh báo, không đổi kết quả của data.
+   */
+  private async pushTiktokOwners(account: AutoAccount, campaign: Campaign, inputDataId: number | null, targetRunId: number,
+    owners: readonly TiktokOwnerRecord[]): Promise<void> {
+    const collect = normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).collect
+    if (!collect.enabled || owners.length === 0) return
+    const rows = tiktokCollectRows(collect, owners, {
+      sourceCampaignId: campaign.id, sourceCampaignActionId: campaign.actionId, sourceInputDataId: inputDataId
+    })
+    const noun: Record<TiktokCollectDestination, string> = { account: 'tài khoản TikTok', phone: 'SĐT', email: 'email', video: 'link video' }
+    let dataTypes: Awaited<ReturnType<typeof this.supabase.listDataTypeCategoryItems>> | null = null
+    for (const destination of TIKTOK_COLLECT_DESTINATIONS) {
+      const group = collect.groups[destination]
+      const list = rows[destination]
+      if (!group || list.length === 0) continue
+      const groupName = group.groupName || `Nhóm #${group.groupId}`
+      try {
+        dataTypes ??= await this.retryFindDataTransient(() => this.supabase.listDataTypeCategoryItems())
+        const dataTypeCategoryItemId = dataTypes.find(item => item.code === TIKTOK_COLLECT_DATA_TYPE[destination])?.id
+        if (!dataTypeCategoryItemId) throw new Error('Máy chủ chưa có loại Nhóm data này. Vui lòng thử lại sau.')
+        const ingestRows: DataGroupIngestRow[] = list.map(row => ({ ...row, contactType: row.contactType as ContactType }))
+        const payloadHash = createHash('sha256').update(JSON.stringify(ingestRows)).digest('hex')
+        const result = await this.retryFindDataTransient(() => this.supabase.ingestDataGroup({
+          requestId: ['tiktok-collect', campaign.id, inputDataId ?? 'none', targetRunId, destination, group.groupId, payloadHash.slice(0, 24), 'v1'].join(':'),
+          groupId: group.groupId,
+          kind: 'scan',
+          rows: ingestRows,
+          sourceAccountId: account.id,
+          sourceName: `Chiến dịch TikTok: ${campaign.name}`.slice(0, 255),
+          payloadHash,
+          dataTypeCategoryItemId: Number(dataTypeCategoryItemId)
+        }))
+        const added = result.insertedMembershipCount + result.reactivatedMembershipCount
+        const skipped = result.invalidCount + result.incompatibleCount + result.conflictCount
+        const detail = [`${added} mới`, result.alreadyMemberCount > 0 ? `${result.alreadyMemberCount} đã có` : '',
+          skipped > 0 ? `${skipped} không hợp lệ/không tương thích` : ''].filter(Boolean).join(' · ')
+        await this.logCampaignProgress(campaign, `✅ Đã đẩy ${ingestRows.length} ${noun[destination]} sang Nhóm data "${groupName}" (${detail}).`)
+      } catch (error) {
+        console.error(`Failed to push TikTok owners (${destination}) to Data Group ${group.groupId}:`, error)
+        await this.logCampaignProgress(campaign, `⚠️ Không thể đẩy ${noun[destination]} sang Nhóm data "${groupName}": ${describeFindDataGroupIngestError(error)}`)
+      }
+    }
+  }
+
+  /** AI lọc caption TikTok: lời dặn + mô hình của bộ lọc bài Comment seeding Facebook, thử lại rồi sang mô hình dự phòng. */
+  private async checkTiktokCaption(prompt: string, caption: string, metadata: BlockRuntimeMetadata, signal: AbortSignal): Promise<TiktokCaptionCheck> {
+    const payload = tiktokCaptionAiPayload(prompt, caption)
+    let lastError = 'AI lỗi'
+    for (const [code, tries] of TIKTOK_CAPTION_AI_PLAN) {
+      for (let attempt = 0; attempt < tries; attempt++) {
+        if (attempt > 0 && !await waitOrAbort(TIKTOK_CAPTION_AI_RETRY_MS[Math.min(attempt - 1, TIKTOK_CAPTION_AI_RETRY_MS.length - 1)], signal)) {
+          return { ok: false, error: 'Đã dừng' }
+        }
+        const result = await callAiUsing(code, payload, metadata, { signal }).catch(error => ({ ok: false as const, content: '',
+          error: error instanceof Error ? error.message : String(error) }))
+        const parsed = result.ok ? parseTiktokCaptionAiResult(result.content) : null
+        if (parsed) return { ok: true, ...parsed }
+        lastError = result.ok ? 'AI trả lời sai khuôn' : String(result.error || 'AI lỗi')
+        if (signal.aborted) return { ok: false, error: 'Đã dừng' }
+        if (isHopelessAiError(lastError)) break
+      }
+    }
+    return { ok: false, error: lastError }
+  }
+
+  /** Tab "Log tìm video" (cùng bảng / tab với "Log tìm bài" của Comment seeding Facebook). Lỗi chỉ ghi console. */
+  private async logTiktokSearch(account: AutoAccount, campaign: Campaign, inputDataId: number | null, entries: readonly TiktokSearchLogEntry[],
+    summary: string): Promise<void> {
+    const base = { campaignId: campaign.id, campaignActionId: campaign.actionId, campaignInputDataId: inputDataId, accountId: account.id,
+      isUserVisible: true }
+    const rows: CampaignRunEventInput[] = entries.map(entry => ({
+      ...base,
+      eventType: 'extract_post_data',
+      eventName: entry.reason,
+      targetType: 'video',
+      status: entry.status,
+      itemIndex: entry.index,
+      targetUrl: entry.url,
+      message: entry.reason,
+      extractedData: {
+        entity: { type: 'video', url: entry.url, name: entry.author ? `@${entry.author}` : null, uid: entry.videoId, contentText: entry.caption },
+        filters: {
+          keywordEnabled: !!entry.keyword, keyword: entry.keyword?.value ?? '', matchedKeyword: entry.keyword ? entry.keyword.matched : null,
+          aiEnabled: !!entry.ai, aiCheckResult: entry.ai?.result ?? '', aiRawResult: entry.ai?.raw ?? '', aiFinalPrompt: entry.ai?.prompt ?? '',
+          aiReason: entry.ai?.reason ?? ''
+        }
+      }
+    }))
+    rows.push({ ...base, eventType: 'comment_seeding_post_search_summary', eventName: 'Tổng kết', targetType: 'video', status: 'success',
+      message: summary, extractedData: { entity: { type: 'summary', contentText: summary } } })
+    try {
+      for (let i = 0; i < rows.length; i += 200) await campaignRunEventRepo.createCampaignRunEvents(rows.slice(i, i + 200))
+    } catch (error) {
+      console.warn('[TikTok] không ghi được Log tìm video', { campaignId: campaign.id, error: error instanceof Error ? error.message : error })
+    }
   }
 
   /**
@@ -6987,8 +7339,30 @@ export class CampaignScheduler {
         return { key, phase: legacyStatus === 'lỗi' ? 'before_send' : 'after_send' }
       }
 
+      const captureEvidence = async (entry: FacebookEngineStepInfo, stepKey: string, blockName: string,
+        code: string | null, message: string | null): Promise<void> => {
+        if (entry.screenshotId || !page?.isConnected() || typeof page.captureJpeg !== 'function' ||
+          !screenshotAllowed(api.targetRunId, campaign.id, code)) return
+        const capture = Promise.resolve().then(() => page?.captureJpeg?.(70, 1280))
+        const jpeg = await Promise.race([capture, new Promise<null>(resolve => setTimeout(() => resolve(null), 5_000))]).catch(() => null)
+        const dom = page.isConnected() ? await readFacebookPageDom(page) : null
+        const domGzip = dom ? await gzipErrorDom(dom) : null
+        if (jpeg || domGzip) {
+          entry.screenshotId = saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id,
+            accountId: account.id, inputDataId: detail?.id ?? null, targetRunId: api.targetRunId, stepKey,
+            blockName, url: safePageUrl(page), code, message })
+        }
+      }
+
       const runtimeHelpers: BlockRuntimeHelpers = {
         ...this.createBlockRuntimeHelpers(account, campaign, detail, tracedPage, mediaTempPaths),
+        captureInboxSearchMiss: async ({ stepKey, blockName }) => {
+          if (!stepKey || blockName !== 'fb_send_page_inbox_message' || campaign.actionId !== PAGE_INBOX_MESSAGE_ACTION_ID ||
+            abort.signal.aborted || api.shouldStop()) return
+          const entry = stepsInfo.get(stepKey)
+          if (entry?.step.actionCode !== PAGE_INBOX_ACTION_CODE) return
+          await captureEvidence(entry, stepKey, blockName, INBOX_SEARCH_MISS, 'Không tìm thấy tên khách trong hộp thư Page')
+        },
         commitPoint: async (options, metadata) => {
           const stepKey = metadata.stepKey ?? metadata.nodeId ?? 'commit'
           const key = options.key ? `${stepKey}:${options.key}` : stepKey
@@ -7044,7 +7418,14 @@ export class CampaignScheduler {
         const entry = stepsInfo.get(info.stepKey)
         if (!entry) return
         const failed = !info.result.success || info.result.output?.ok === false
+        const inbox = campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID && info.blockName === 'fb_send_page_inbox_message'
+        // FB24 là kết quả nghiệp vụ. Không đổi thành ok:false vì sẽ kích hoạt thêm ảnh PNG và luồng lỗi của workflow.
+        const wrongConversation = inbox && !failed && !abort.signal.aborted &&
+          info.result.output?.ok !== true && info.result.output?.reason === 'wrong_conversation'
         if (failed) {
+          if (inbox && !info.result.success && info.vars.pageInboxHeaderCheck) {
+            info.result.output.headerCheck = info.vars.pageInboxHeaderCheck
+          }
           const message = info.result.error ?? (typeof info.result.output?.error === 'string' ? info.result.output.error : null)
           entry.failure = { ...trace.failureSignal(message ?? ''), threw: !info.result.success, error: message }
           // Lượt bị ngắt từ ngoài khi block đang chạy (helpers.sleep ném "Block bị huỷ…", block tự ném khi thấy signal): không phải lỗi trang.
@@ -7055,20 +7436,13 @@ export class CampaignScheduler {
           }
           entry.pageState = facebookPageStateSignal(safePageUrl(page))
           if (page && !page.isConnected() && !state.browserGone) state.browserGone = 'browser_gone'
+        }
+        if (failed || wrongConversation) {
           // Ảnh lỗi (mục 12.2) và DOM cả trang lúc đó (anh chốt 20/11/2026: khi tìm nguyên nhân thì lấy cả hai): chỉ khi lấy được, trong
           // trần mỗi data / mã lỗi, cùng một mã; ảnh chờ tối đa 5 giây, DOM tối đa 2 giây.
-          const code = entry.pageState?.code ?? entry.failure.code
-          if (page?.isConnected() && typeof page.captureJpeg === 'function' && screenshotAllowed(api.targetRunId, campaign.id, code)) {
-            const capture = page.captureJpeg(70, 1280)
-            const jpeg = await Promise.race([capture, new Promise<null>(resolve => setTimeout(() => resolve(null), 5_000))]).catch(() => null)
-            const dom = page.isConnected() ? await readFacebookPageDom(page) : null
-            const domGzip = dom ? await gzipErrorDom(dom) : null
-            if (jpeg || domGzip) {
-              entry.screenshotId = saveErrorEvidence({ jpeg, domGzip, domChars: dom?.length ?? null }, { campaignId: campaign.id,
-                accountId: account.id, inputDataId: detail?.id ?? null, targetRunId: api.targetRunId, stepKey: info.stepKey,
-                blockName: info.blockName, url: safePageUrl(page), code, message: entry.failure.message })
-            }
-          }
+          const code = wrongConversation ? INBOX_WRONG_CONVERSATION : entry.pageState?.code ?? entry.failure?.code ?? null
+          await captureEvidence(entry, info.stepKey, info.blockName, code,
+            wrongConversation ? 'Chưa xác minh được người nhận trên Page' : entry.failure?.message ?? null)
         }
         // Dấu hiệu có mặt (anh chốt 17/11): block lỗi hoặc trả mã lỗi (vd FB40 không thấy ô đăng bài) thì đọc chữ trên trang ngay lúc đó,
         // chỉ khi có dấu hiệu `page` cho thao tác; đọc lỗi thì như không có chữ.
@@ -7234,7 +7608,11 @@ export class CampaignScheduler {
 
       // 4. Workflow lỗi ở bước không phải mốc gửi (mở trang, tìm ô nhập…) mà bước đó chưa có kết quả: báo lỗi trước khi gửi theo vết thao tác.
       if (!state.stopped && result.status === 'failed') {
-        const failure = [...result.steps].reverse().find(step => step.status === 'error')
+        const errorSteps = [...result.steps].reverse().filter(step => step.status === 'error')
+        // Tìm data trong group theo từ khóa (V752): bước trong thân vòng lặp từ khóa lỗi thì vòng lặp lỗi theo ("Body iteration #N lỗi");
+        // báo bước đó như khi không có vòng lặp. Vòng comment của đăng nhóm giữ như cũ.
+        const failure = (campaign.actionId === FIND_DATA_GROUP_ACTION_ID
+          ? errorSteps.find(step => !isLoopIterationFailure(step)) : undefined) ?? errorSteps[0]
         const key = failure?.stepKey ?? failure?.nodeId ?? '__workflow'
         if (!resolvedSteps.has(key) && !marks.has(key)) {
           const entry = failure?.stepKey ? stepsInfo.get(failure.stepKey) : undefined
@@ -12937,6 +13315,11 @@ export class CampaignScheduler {
     const findDataAdminSkipGroupKeys = findFacebookGroupAdmins
       ? Array.from((await this.getPreviouslyFoundValuesForInputData(campaign.id, detail?.id)).facebookGroups)
       : []
+    // Tìm từ khóa trong group: bài đã đọc ở các lượt trước (30 ngày, cùng điều kiện tìm) để block bỏ qua (V755). Chỉ đọc DB khi bật tìm từ khóa.
+    const groupSearchKeywordList = getGroupSearchKeywordList(campaign.actionId, extra as Record<string, unknown>)
+    const findDataSeenPostKeys = groupSearchKeywordList.length > 0
+      ? await this.loadFindDataSeenPostKeys(campaign.id, findDataSeenScope(campaign.actionId, extra as Record<string, unknown>, detail))
+      : []
 
     return {
       campaignId: campaign.id,
@@ -13040,6 +13423,18 @@ export class CampaignScheduler {
       isFindInPost: extra.isFindInPost ?? false,
       sortTypePost: extra.sortTypePost ?? 'most_relevant',
       countPostFindData: extra.countPostFindData ?? 10,
+      ...(() => {
+        const keywordList = groupSearchKeywordList
+        const enabled = keywordList.length > 0
+        return {
+          isFindInGroupByKeywords: enabled,
+          groupSearchKeywords: enabled ? keywordList.join(', ') : '',
+          groupSearchKeywordList: keywordList,
+          groupSearchRecentOnly: enabled ? (extra.groupSearchRecentOnly === true) : false,
+          groupSearchPostYear: enabled ? normalizeGroupSearchPostYear(extra.groupSearchPostYear) : 'all',
+          findDataSeenPostKeys
+        }
+      })(),
       isFindInComment: extra.isFindInComment ?? false,
       sortTypeComment: extra.sortTypeComment ?? 'most_relevant',
       countCommentFindData: extra.countCommentFindData ?? 30,
@@ -14018,6 +14413,10 @@ export class CampaignScheduler {
         facebookGroups?: unknown[]
         uidProfiles?: unknown[]
         phoneProfiles?: unknown[]
+        valueKeywords?: unknown
+        groupSearchKeywords?: unknown
+        sources?: unknown
+        seenPostKeys?: unknown
         sourceCounts?: unknown
         message?: string
         groupUrl?: string
@@ -14062,6 +14461,15 @@ export class CampaignScheduler {
       const facebookGroups = this.filterNewFacebookGroups(rawFacebookGroups, previousInputValues.facebookGroups)
       const uidProfiles = this.filterUidProfilesByUids(rawUidProfiles, uids)
       const phoneProfiles = this.filterPhoneProfilesByPhones(rawPhoneProfiles, phones)
+      const valueKeywords = this.normalizeFoundValueKeywords(out.valueKeywords, {
+        phones,
+        uids,
+        linkGroupZalos,
+        postLinks
+      })
+      const groupSearchKeywords = Array.isArray(out.groupSearchKeywords)
+        ? Array.from(new Set(out.groupSearchKeywords.map(k => String(k || '').trim()).filter(Boolean)))
+        : []
       const groupMemberNameByUid = new Map<string, string>()
       for (const member of groupMembers) {
         const key = this.normalizeUidForCompare(member.uid)
@@ -14178,6 +14586,8 @@ export class CampaignScheduler {
             facebookGroups,
             uidProfiles,
             phoneProfiles,
+            ...(valueKeywords ? { valueKeywords } : {}),
+            ...(groupSearchKeywords.length > 0 ? { groupSearchKeywords } : {}),
             counts: filteredCounts,
             rawCounts,
             duplicateCounts,
@@ -14265,6 +14675,7 @@ export class CampaignScheduler {
             ...this.getFindDataConfiguredTargetCampaignIds(findZaloGroupLinkAkaBizDesktopTargetCampaignIds, campaign.id)
           ].length > 0
         })
+        await this.recordFindDataSourcesAfterRun(campaign, accountId, detail, summaryStep, out, rawFacebookGroups)
         await this.pushFoundDataToDataGroups(campaign, accountId, detail, summaryStep, targetName, {
           phones: scanPhones,
           linkGroupZalos: scanLinkGroupZalos,
@@ -14725,10 +15136,13 @@ export class CampaignScheduler {
       const failureData = status === 'thành công' ? undefined : {
         error: errMsg,
         ...(reason ? { reason } : {}),
+        ...(isPageInboxMessage && out.headerCheck ? { headerCheck: out.headerCheck } : {}),
+        ...(isPageInboxTargetNotFound && reason === 'not_found' && out.searchCheck?.state ? { searchCheck: out.searchCheck } : {}),
         ...(isPageInboxTargetNotFound && out.customerName ? { customerName: out.customerName } : {}),
         ...(isPageInboxTargetNotFound && out.customerPsid ? { customerPsid: out.customerPsid } : {}),
         ...(isPageInboxTargetNotFound && out.openedName ? { openedName: out.openedName } : {})
       }
+      const errorMessage = isPageInboxMessage && failureData ? pageInboxVerificationMessage(failureData) : undefined
       const logText = status === 'thành công'
         ? `${actionName} thành công đến ${inputDataName}`
         : status === 'không tồn tại'
@@ -14744,7 +15158,7 @@ export class CampaignScheduler {
           status,
           errorCode,
           log: logText,
-          data: failureData,
+          data: errorMessage ? { ...failureData, errorMessage } : failureData,
           shouldCountAction: isPageInboxTargetNotFound ? false : undefined
         })
         if (status === 'thành công') await this.logCampaignProgress(campaign, `💬 ${actionName} thành công đến "${inputDataName}"`)
@@ -14847,6 +15261,59 @@ export class CampaignScheduler {
    * Gọi lại khi lỗi mạng / máy chủ tạm thời (1 s, 3 s, 9 s) cho các lệnh gửi lại an toàn của nhánh "Tìm data" (cùng mã yêu cầu thì DB
    * trả lại kết quả cũ). Lỗi khác (dữ liệu sai, xung đột mã yêu cầu, hết quyền) ném ngay.
    */
+  /** Bài đã đọc ở các lượt trước (V755). Lỗi / DB chưa có hàm thì trả rỗng: block đọc lại như chưa có phần nhớ bài. */
+  private async loadFindDataSeenPostKeys(campaignId: number, scope: FindDataSeenScope | null): Promise<string[]> {
+    if (!scope) return []
+    try {
+      return (await this.retryFindDataTransient(() => this.supabase.listFindDataSeenPostKeys({ campaignId, ...scope }))) ?? []
+    } catch (error) {
+      console.error('Failed to load find-data seen posts:', error)
+      return []
+    }
+  }
+
+  /**
+   * Ghi nguồn của data vừa tìm được (V755): bài / comment do block trả về + group / quản trị viên group (tìm bằng search), rồi bài đã đọc
+   * khi tìm từ khóa trong group. Không làm hỏng lượt chạy: lỗi chỉ ghi console, DB chưa có hàm thì bỏ qua.
+   */
+  private async recordFindDataSourcesAfterRun(
+    campaign: Campaign,
+    accountId: number,
+    detail: CampaignInputData | null,
+    summaryStep: any,
+    out: { sources?: unknown; seenPostKeys?: unknown },
+    facebookGroups: FindDataFacebookGroup[]
+  ): Promise<void> {
+    const runId = Number(summaryStep?.runId)
+    const inputDataId = Number(detail?.id)
+    const sources = [
+      ...normalizeFindDataBlockSources(out.sources),
+      ...(campaign.actionId === FIND_DATA_SEARCH_ACTION_ID ? buildFindDataGroupSources(facebookGroups) : [])
+    ]
+    try {
+      for (let offset = 0; offset < sources.length; offset += 500) {
+        const result = await this.retryFindDataTransient(() => this.supabase.recordFindDataSources({
+          campaignId: campaign.id,
+          accountId: Number.isSafeInteger(accountId) && accountId > 0 ? accountId : null,
+          inputDataId: Number.isSafeInteger(inputDataId) && inputDataId > 0 ? inputDataId : null,
+          runId: Number.isSafeInteger(runId) && runId > 0 ? runId : null,
+          sources: sources.slice(offset, offset + 500)
+        }))
+        if (result === null) return
+      }
+    } catch (error) {
+      console.error('Failed to record find-data sources:', error)
+    }
+    const scope = findDataSeenScope(campaign.actionId, campaign.extraSettings as Record<string, unknown>, detail)
+    const postKeys = normalizeFindDataSeenPostKeys(out.seenPostKeys)
+    if (!scope || postKeys.length === 0) return
+    try {
+      await this.retryFindDataTransient(() => this.supabase.recordFindDataSeenPostKeys({ campaignId: campaign.id, ...scope, postKeys }))
+    } catch (error) {
+      console.error('Failed to record find-data seen posts:', error)
+    }
+  }
+
   private async retryFindDataTransient<T>(run: () => Promise<T>): Promise<T> {
     const retryDelaysMs = [1_000, 3_000, 9_000]
     for (let attempt = 0; ; attempt += 1) {
@@ -15546,15 +16013,17 @@ export class CampaignScheduler {
     const map = new Map<string, FindDataUidProfile>()
     for (const rawProfile of rawProfiles) {
       if (!rawProfile || typeof rawProfile !== 'object') continue
-      const profile = rawProfile as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown }
+      const profile = rawProfile as { uid?: unknown; name?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
       const uid = String(profile.uid || '').trim()
       const key = this.normalizeUidForCompare(uid)
       if (!uid || !key) continue
+      const searchKeyword = String(profile.searchKeyword || '').trim()
       const nextProfile: FindDataUidProfile = {
         uid,
         name: String(profile.name || '').trim(),
         url: String(profile.url || '').trim(),
-        source: String(profile.source || '').trim()
+        source: String(profile.source || '').trim(),
+        ...(searchKeyword ? { searchKeyword } : {})
       }
       const current = map.get(key)
       map.set(key, current ? this.mergeFindDataUidProfile(current, nextProfile) : nextProfile)
@@ -15567,16 +16036,18 @@ export class CampaignScheduler {
     const map = new Map<string, FindDataPhoneProfile>()
     for (const rawProfile of rawProfiles) {
       if (!rawProfile || typeof rawProfile !== 'object') continue
-      const profile = rawProfile as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown }
+      const profile = rawProfile as { phone?: unknown; name?: unknown; uid?: unknown; url?: unknown; source?: unknown; searchKeyword?: unknown }
       const phone = String(profile.phone || '').trim()
       const key = this.normalizeExternalValueForCompare(phone)
       if (!phone || !key) continue
+      const searchKeyword = String(profile.searchKeyword || '').trim()
       const nextProfile: FindDataPhoneProfile = {
         phone,
         name: String(profile.name || '').trim(),
         uid: String(profile.uid || '').trim(),
         url: String(profile.url || '').trim(),
-        source: String(profile.source || '').trim()
+        source: String(profile.source || '').trim(),
+        ...(searchKeyword ? { searchKeyword } : {})
       }
       const current = map.get(key)
       map.set(key, current ? this.mergeFindDataPhoneProfile(current, nextProfile) : nextProfile)
@@ -15585,21 +16056,67 @@ export class CampaignScheduler {
   }
 
   private mergeFindDataUidProfile(current: FindDataUidProfile, next: FindDataUidProfile): FindDataUidProfile {
+    const searchKeyword = current.searchKeyword || next.searchKeyword
     return {
       uid: current.uid || next.uid,
       name: current.name || next.name,
       url: current.url || next.url,
-      source: current.source || next.source
+      source: current.source || next.source,
+      ...(searchKeyword ? { searchKeyword } : {})
     }
   }
 
   private mergeFindDataPhoneProfile(current: FindDataPhoneProfile, next: FindDataPhoneProfile): FindDataPhoneProfile {
+    const searchKeyword = current.searchKeyword || next.searchKeyword
     return {
       phone: current.phone || next.phone,
       name: current.name || next.name,
       uid: current.uid || next.uid,
       url: current.url || next.url,
-      source: current.source || next.source
+      source: current.source || next.source,
+      ...(searchKeyword ? { searchKeyword } : {})
+    }
+  }
+
+  private normalizeFoundValueKeywords(
+    rawValueKeywords: unknown,
+    allowed: { phones: string[]; uids: string[]; linkGroupZalos: string[]; postLinks: string[] }
+  ): FindDataValueKeywords | undefined {
+    if (!rawValueKeywords || typeof rawValueKeywords !== 'object' || Array.isArray(rawValueKeywords)) return undefined
+    const source = rawValueKeywords as Record<string, unknown>
+    const toKeywordList = (value: unknown): string[] => {
+      if (typeof value === 'string') return value.trim() ? [value.trim()] : []
+      if (!Array.isArray(value)) return []
+      return Array.from(new Set(value.map(v => String(v || '').trim()).filter(Boolean)))
+    }
+    const buildSection = (
+      rawSection: unknown,
+      allowedValues: string[],
+      normalizeKey: (value: string) => string
+    ): Record<string, string[]> | undefined => {
+      if (!rawSection || typeof rawSection !== 'object' || Array.isArray(rawSection)) return undefined
+      const allowedKeys = new Set(allowedValues.map(normalizeKey).filter(Boolean))
+      if (allowedKeys.size === 0) return undefined
+      const out: Record<string, string[]> = {}
+      for (const [rawKey, rawKw] of Object.entries(rawSection as Record<string, unknown>)) {
+        const key = normalizeKey(rawKey)
+        if (!key || !allowedKeys.has(key)) continue
+        const keywords = toKeywordList(rawKw)
+        if (keywords.length === 0) continue
+        out[key] = Array.from(new Set([...(out[key] || []), ...keywords]))
+      }
+      return Object.keys(out).length > 0 ? out : undefined
+    }
+    const phone = buildSection(source.phone, allowed.phones, v => v.replace(/[\s.\-()+]/g, '').toLowerCase())
+    const uid = buildSection(source.uid, allowed.uids, v => this.normalizeUidForCompare(v))
+    const zalo = buildSection(source.zalo, allowed.linkGroupZalos, v => this.normalizeExternalValueForCompare(v))
+    const postLink = buildSection(source.postLink, allowed.postLinks, v => this.cleanPostLinkForStorage(v).replace(/\/+$/g, '').toLowerCase())
+    if (!phone && !uid && !zalo && !postLink) return undefined
+    return {
+      ...(phone ? { phone } : {}),
+      ...(uid ? { uid } : {}),
+      ...(zalo ? { zalo } : {}),
+      ...(postLink ? { postLink } : {})
     }
   }
 
@@ -19597,6 +20114,13 @@ export class CampaignScheduler {
     const rawMessage = this.getScreenshotOutputMessage(request, fallbackMessage)
     let errorCode: string | undefined
     let message = rawMessage
+    // Hộp thư Page trả ok:false (FB23, FB24, FB61): tiêu đề ảnh dùng câu đã duyệt của mã như dòng kết quả, không dùng câu thô của khối.
+    const inboxCode = status === 'failure' ? pageInboxScreenshotErrorCode(request.blockName, output) : null
+    if (inboxCode) {
+      const policy = await this.supabase.getErrorPolicy(inboxCode).catch(() => null)
+      const text = customerErrorText(policy)
+      if (text) { errorCode = inboxCode; message = text }
+    }
 
     if (status === 'error') {
       const runtimeError = this.normalizeRuntimeError(campaign, [this.createScreenshotRunStep(request)], rawMessage)
@@ -19943,7 +20467,8 @@ export class CampaignScheduler {
   private shouldUseAdvancedCommentContent(campaign: Campaign): boolean {
     return this.isAdvancedContentEnabled(campaign) && (
       campaign.actionId === COMMENT_SEEDING_FEED_ACTION_ID ||
-      campaign.actionId === COMMENT_SEEDING_POST_ACTION_ID
+      campaign.actionId === COMMENT_SEEDING_POST_ACTION_ID ||
+      campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
     )
   }
 
@@ -19983,6 +20508,7 @@ export class CampaignScheduler {
       campaign.actionId === FIND_DATA_SEARCH_ACTION_ID ||
       campaign.actionId === COMMENT_SEEDING_FEED_ACTION_ID ||
       campaign.actionId === COMMENT_SEEDING_POST_ACTION_ID ||
+      campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID ||
       campaign.actionId === NEWSFEED_INTERACTION_ACTION_ID ||
       campaign.actionId === FACEBOOK_JOIN_GROUP_ACTION_ID ||
       campaign.actionId === FACEBOOK_GROUP_INVITE_ACTION_ID ||
@@ -20077,7 +20603,8 @@ export class CampaignScheduler {
         if (kind === 'main') {
           media = await this.resolveCampaignMediaForIndex(campaign, index, postWithBackground, mediaTempPaths,
             extra.postAsReels === true ? 1 : undefined)
-        } else if (kind === 'comment') {
+        } else if (kind === 'comment' && campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID) {
+          // TikTok: comment chỉ có chữ (form không cho chọn media), không tải media của mục nội dung nâng cao.
           media = advanced ? await this.resolveAdvancedCommentMedia(item, mediaTempPaths)
             : await this.resolveAdvancedCommentMedia({ id: 'comment', content: '', mediaItems: extra.commentImages || [],
               mediaOption: extra.commentImageOption || 'none', randomMediaCount: 1 }, mediaTempPaths)

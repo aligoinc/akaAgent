@@ -1,0 +1,22 @@
+{
+  "migration": "migration_v736_engine_facebook_group_post_frequency_requeue",
+  "requestedBy": "anh, 08/12/2026: \"Mở PR và apply\" (câu 42392 của hộp thư lỗi; anh chốt \"Cả hai về hàng đợi, điều kiện chặt\")",
+  "project": "cgjbsmqtfhqvttudyjzq (akachat)",
+  "appliedAtUtc": "2026-12-08T04:10:02Z",
+  "appliedAtVn": "08/12/2026 11:10:02",
+  "method": "supabase db query --linked -f (bọc bằng scripts/make-migration-ledger-apply.cjs: dòng sổ chèn trước COMMIT, cùng giao dịch)",
+  "ledger": { "version": "20261208041002", "name": "migration_v736_engine_facebook_group_post_frequency_requeue", "statementsMd5": "2a2029374856bc7637cd72bc2fa5a97b", "fileMd5": "2a2029374856bc7637cd72bc2fa5a97b" },
+  "dryRunBefore": "08/12/2026 11:02 VN trong một giao dịch rồi ROLLBACK: mọi chốt chặn qua; đọc lại sau đó production nguyên trạng",
+  "postflight": {
+    "block2871Md5": { "before": "9345a22bb8817271980987dbc9225aaf", "after": "264638246d3ada878627b1d8be7140a4" },
+    "block2624Md5": "e433ac1a58ac08535c53010fdc5e9ba7 (không đổi)",
+    "step4ReviewedCodeMd5": "264638246d3ada878627b1d8be7140a4",
+    "newPolicy": { "id": 596, "error_code": "err_group_post_frequency_limit", "action_code": "fb_post_group", "target_effect": "requeue", "source": "v736", "is_active": true },
+    "resolvedFb02GroupPost": "mọi pha: policy_ids [144, 277, 596, 122], target_effect requeue, quota_effect no_count, campaign_effect pause, run_effect end_unit, detail_status_id 22",
+    "resolvedFb02AddFriend": "policy_ids [144, 277, 278, 122] (không lấy dòng 596)"
+  },
+  "edgeLogs": "REST 04:09–04:10 UTC: 0 lỗi 5xx, p50 50–51 ms, p99 135–151 ms (04:07–04:08 có 10–11 lỗi 5xx trước lúc apply, không liên quan)",
+  "ddl": "không (chỉ dữ liệu, không nạp lại schema PostgREST)",
+  "doNotReapply": true,
+  "rollback": "migrations/rollback_v736_engine_facebook_group_post_frequency_requeue.sql (tắt dòng 596, không xoá; apply lại phải xoá dòng nguồn v736 đã tắt)"
+}

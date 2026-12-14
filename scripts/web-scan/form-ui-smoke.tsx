@@ -47,7 +47,9 @@ const handlers: Record<string, any> = {
   updateCampaign: (id: number, updates: any) => ({ id, ...updates, updatedAt: new Date().toISOString() }),
   createCampaignInputDataBatch: (rows: any[]) => rows.length,
   getCampaignTypeVisibility: () => ({ organizationId: 1, revision: 1, hiddenActionIds: [], updatedAt: null, canEdit: false }),
-  getCampaign: (id: number) => ({ id, status: 'chờ xử lý', updatedAt: new Date().toISOString() })
+  getCampaign: (id: number) => ({ id, status: 'chờ xử lý', updatedAt: new Date().toISOString() }),
+  // Luồng lưu khi sửa (#950) đọc lại cấu hình (bản D) trước khi ghép ba bản: trả đúng chiến dịch đang mở.
+  getCampaignConfig: (id: number) => { const current = (window as any).webScanSmoke?.current; return current && current.id === id ? structuredClone(current) : null }
 }
 window.electronAPI = new Proxy(handlers, { get(target, key: string) {
   if (key in target && typeof target[key] !== 'function') return target[key]
@@ -97,6 +99,7 @@ function App() {
   const action = WEB_ACTIONS.find(a => a.id === selection.actionId)
   const actionRow: any = action ? { ...action, flatformType: 'web', isActive: false, isDelete: false } : undefined
   const config: any = { ...base, updatedAt: '2026-11-21T00:00:00.000Z', editVersion: 1 }
+  ;(window as any).webScanSmoke.current = selection.mode === 'edit' ? config : null
   if (!closed && selection.mode === 'limit') return <CampaignLimitUpdateModal campaign={config} action={actionRow} onClose={() => setClosed(true)} />
   if (!closed && selection.mode === 'content') return <CampaignContentMediaUpdateModal campaign={config} action={actionRow} onClose={() => setClosed(true)} />
   return closed ? <p>Đã đóng</p>

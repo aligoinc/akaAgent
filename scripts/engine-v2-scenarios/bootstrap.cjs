@@ -157,6 +157,13 @@ async function bootstrap(db, notes) {
     await db.query(require('../build-v681-sql.cjs').migration)
     notes.push('V681 (release / close_stale theo luật dấu bộ cũ của bước nhận lượt, dọn một lần): đã apply')
   }
+  // V761 (job dọn trả chiến dịch "đang chạy" không còn ai giữ về "chờ xử lý"): SCENARIO_ORPHAN_CAMPAIGN=1 (kèm SCENARIO_ACCOUNT_HOLD=1) apply V761
+  // sau V681; kịch bản S18 trong run.cjs đổi kết quả theo biến này.
+  if (process.env.SCENARIO_ORPHAN_CAMPAIGN === '1') {
+    if (process.env.SCENARIO_ACCOUNT_HOLD !== '1') throw new Error('SCENARIO_ORPHAN_CAMPAIGN=1 cần SCENARIO_ACCOUNT_HOLD=1 (V761 dựng trên close_stale sau V681)')
+    await db.query(require('../build-v761-sql.cjs').migration)
+    notes.push('V761 (job dọn trả chiến dịch mồ côi về "chờ xử lý"): đã apply')
+  }
   // V687 (không tải được tệp của chiến dịch vì mạng thì thử lại như NET01): SCENARIO_V687=1 nạp phần dữ liệu + hàm phân loại nguyên văn và vá
   // đoạn câu dừng của report_v1 đang có; port.cjs tiêm lỗi tải tệp thật (SCENARIO_MEDIA_FAIL, mặc định 0,15 mỗi lần tải).
   if (process.env.SCENARIO_V687 === '1') {
@@ -191,6 +198,92 @@ async function bootstrap(db, notes) {
     if (report.split(V732.FROM).length !== 2) throw new Error('V732: không thấy đúng một đoạn câu giao một phần trong report_v1')
     await db.query(report.replace(V732.FROM, () => V732.TO))
     notes.push('V732 (câu giao một phần theo loại tệp): đã apply')
+  }
+  // V759 (Zalo trả 112 ở bước tải tệp lên thì thử lại như NET01): SCENARIO_V759=1 (kèm SCENARIO_V698=1) nạp mã + chính sách, thân phân loại
+  // nguyên văn, hàm đo chữ ngắn, và vá report_v1 ở chỗ có trong thân của DB thử (câu dừng cần đoạn V727; lượt không có số đo). port.cjs tiêm
+  // 112 lúc tải tệp lên kèm số đo hàng rào (SCENARIO_UPLOAD_112, mặc định 0).
+  if (process.env.SCENARIO_V759 === '1') {
+    if (process.env.SCENARIO_V698 !== '1') throw new Error('SCENARIO_V759=1 cần SCENARIO_V698=1 (V759 dựng trên thân phân loại V698)')
+    const V759 = require('../build-v759-sql.cjs')
+    const report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V759.REPORT_SIG])).rows[0].d
+    await db.query(V759.migration.slice(V759.migration.indexOf('INSERT INTO public.auto_error'), V759.migration.indexOf('CREATE OR REPLACE FUNCTION')))
+    await db.query(V759.NEW)
+    await db.query(V759.HELPER)
+    // Hai chỗ vá report_v1 (câu dừng, lượt không có số đo): vá chỗ nào có trong thân của DB thử.
+    let def = report
+    const applied = V759.REPORT_PAIRS.filter(([, from]) => def.split(from).length === 2)
+    for (const [, from, to] of applied) def = def.replace(from, () => to)
+    if (applied.length > 0) await db.query(def)
+    notes.push(`V759 (112 lúc tải tệp lên → thử lại như NET01): đã apply, report_v1 vá ${applied.map(([label]) => label).join(' + ') || 'không chỗ nào'}`)
+  }
+  // V764 (Zalo từ chối lời mời kết bạn 311: 4 data liền thì tạm dừng): SCENARIO_V764=1 (kèm SCENARIO_V687=1 vì chỗ vá câu dừng nằm sau đoạn V687)
+  // nạp nguyên văn chính sách + câu và vá câu dừng của report_v1. port.cjs tiêm chiến dịch có nội dung bị lọc (SCENARIO_FRIEND_311, mặc định 0).
+  if (process.env.SCENARIO_V764 === '1') {
+    const V764 = require('../build-v764-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V764.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V764.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V764: không thấy đúng một đoạn "${label}" trong report_v1 (cần SCENARIO_V687=1)`)
+      report = report.replace(from, () => to)
+    }
+    await db.query('ALTER TABLE public.auto_outcome_policies ADD COLUMN IF NOT EXISTS streak_after_delivery text')
+    for (const sql of [V764.POLICY_SQL, V764.ERROR_SQL]) if ((await db.query(sql)).rowCount !== 1) throw new Error('V764: dữ liệu trên DB thử không đổi đúng 1 dòng')
+    await db.query(report)
+    notes.push('V764 (Zalo từ chối lời mời kết bạn 4 data liền → tạm dừng): đã apply')
+  }
+  // V762 (Facebook: khung viết bài không mở 4 nhóm liền → tài khoản nghỉ đăng nhóm 3 giờ): SCENARIO_V762=1 vá report_v1 và câu chờ dùng chung với Zalo,
+  // để kiểm Zalo chạy y như trước (chính sách mới chỉ có ở mã Facebook).
+  if (process.env.SCENARIO_V762 === '1') {
+    const V762 = require('../build-v762-sql.cjs')
+    for (const f of [V762.REPORT, V762.WAIT]) {
+      let def = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [f.sig])).rows[0].d
+      for (const [label, from, to] of f.pairs) {
+        if (def.split(from).length !== 2) throw new Error(`V762: không thấy đúng một đoạn "${label}" trong ${f.sig}`)
+        def = def.replace(from, () => to)
+      }
+      await db.query(def)
+    }
+    notes.push('V762 (nghỉ khi đủ ngưỡng, câu nghỉ FB59): đã vá report_v1 và wait_note')
+  }
+  // V765 (Zalo trả 114 lúc gửi thì nói đúng nguyên nhân, 4 data liền thì tạm dừng): SCENARIO_V765=1 (kèm SCENARIO_V581=1 và SCENARIO_V764=1 vì chỗ vá câu dừng nằm
+  // sau đoạn V764) nạp hàm tra nguyên văn + dữ liệu và vá report_v1. port.cjs tiêm chiến dịch có danh sách sai (SCENARIO_WRONG_LIST, mặc định 0).
+  if (process.env.SCENARIO_V765 === '1') {
+    if (process.env.SCENARIO_V581 !== '1') throw new Error('SCENARIO_V765=1 cần SCENARIO_V581=1 (mã DAT03 / DAT04)')
+    const V765 = require('../build-v765-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V765.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V765.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V765: không thấy đúng một đoạn "${label}" trong report_v1 (cần SCENARIO_V764=1)`)
+      report = report.replace(from, () => to)
+    }
+    await db.query('CREATE TABLE IF NOT EXISTS public.org_staff (id bigint PRIMARY KEY); ALTER TABLE public.org_staff ADD COLUMN IF NOT EXISTS organization_id bigint')
+    await db.query(fs.readFileSync(path.join(ROOT, 'scripts/fixtures/zalo-114-cause/support-20261212.sql'), 'utf8'))
+    await db.query('SET check_function_bodies = on')
+    await db.query(`${V765.HELPER}; ${V765.HELPER_ACL}`)
+    await db.query(V765.DATA_SQL)
+    await db.query(report)
+    notes.push('V765 (114 do danh sách sai → nói đúng nguyên nhân, 4 data liền → tạm dừng): đã apply')
+  }
+  // V769 (HTTP 5xx lúc tải tệp lên, chưa có yêu cầu gửi → thử lại như NET01): SCENARIO_V769=1 vá đúng đoạn của migration vào thân report_v1 đang có.
+  // port.cjs tiêm bằng SCENARIO_UPLOAD_5XX.
+  if (process.env.SCENARIO_V769 === '1') {
+    const V769 = require('../build-v769-sql.cjs')
+    let report = (await db.query('SELECT pg_get_functiondef($1::regprocedure) AS d', [V769.REPORT_SIG])).rows[0].d
+    for (const [label, from, to] of V769.REPORT_PAIRS) {
+      if (report.split(from).length !== 2) throw new Error(`V769: không thấy đúng một đoạn "${label}" trong report_v1`)
+      report = report.replace(from, () => to)
+    }
+    await db.query(report)
+    notes.push('V769 (HTTP 5xx lúc tải tệp lên → thử lại như NET01): đã apply')
+  }
+  // V770 (Zalo giới hạn đọc hồ sơ lúc kiểm loại trừ gửi → nghỉ rồi tự chạy tiếp, không giữ người nhận): SCENARIO_V770=1 (kèm SCENARIO_V759=1 và
+  // SCENARIO_V762=1) nạp mã + chính sách và thân phân loại. port.cjs tiêm chuỗi 221 (SCENARIO_PROFILE_221, mặc định 0).
+  if (process.env.SCENARIO_V770 === '1') {
+    if (process.env.SCENARIO_V759 !== '1' || process.env.SCENARIO_V762 !== '1') throw new Error('SCENARIO_V770=1 cần SCENARIO_V759=1 (thân phân loại) và SCENARIO_V762=1 (nghỉ khi đủ ngưỡng)')
+    const V770 = require('../build-v770-sql.cjs')
+    // EXC06 (V677) chưa có trong chuỗi dựng DB thử.
+    if (!(await db.query(`SELECT 1 FROM public.auto_error WHERE error_code = $1`, [V770.OLD_CODE])).rowCount) await db.query(require('../build-v677-sql.cjs').migration)
+    await db.query(V770.migration.slice(V770.migration.indexOf('INSERT INTO public.auto_error'), V770.migration.indexOf(V770.MATCH_NEW)))
+    await db.query(V770.NEW)
+    notes.push('V770 (Zalo giới hạn đọc hồ sơ lúc kiểm loại trừ → nghỉ rồi chạy tiếp): đã apply')
   }
   // V722 (chiến dịch Hằng ngày bỏ tích mở lại giữa đêm chờ tới giờ X): SCENARIO_V722=1 tạo hai hàm phụ và vá thân hai hàm nhận lượt đang có
   // bằng đúng hai chỗ vá của migration (thân trong DB thử có thể khác production nên không chạy nguyên migration). Đặt cuối.

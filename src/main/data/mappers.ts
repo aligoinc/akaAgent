@@ -3,6 +3,7 @@ import { getCurrentUser } from './currentUser'
 import { serverAccountsUseChatApi } from '../../shared/zaloServerOnFly'
 import { getCampaignEditVersion } from './campaignEditVersion'
 import { mergeZaloMessageStatus } from '../../shared/zaloMessageStatusMarks'
+import { isListingSite } from '../../shared/listingPost'
 
 export function mapAccountFromDB(row: Record<string, unknown>): AutoAccount {
   const flatformType = row.flatform_type as string
@@ -23,6 +24,7 @@ export function mapAccountFromDB(row: Record<string, unknown>): AutoAccount {
     appAccess: row.app_access as AutoAccount['appAccess'],
     name: row.name as string,
     flatformType,
+    webSite: flatformType === 'web' && isListingSite(row.web_site) ? row.web_site : null,
     facebookUid: (row.facebook_uid as string | null) ?? null,
     facebookLoginManaged: row.facebook_login_managed === true,
     facebookRandomRunEnabled: row.facebook_random_run_enabled === true,
@@ -183,6 +185,8 @@ export function mapAutoErrorPolicyFromDB(row: Record<string, unknown>): AutoErro
     errorElement: (row.error_element as string | null) ?? null,
     notiRunningProcess: (row.noti_running_process as string | null) ?? null,
     notiCampaign: (row.noti_campaign as string | null) ?? null,
+    customerTitle: (row.customer_title as string | null | undefined) ?? null,
+    publicCode: (row.public_code as string | null | undefined) ?? null,
     updateStatusAccount: (row.update_status_account as string | null) ?? null,
     updateStatusCampaign: (row.update_status_campaign as string | null) ?? null,
     disableActionCodes: Array.isArray(row.disable_action_codes) ? row.disable_action_codes as string[] : [],

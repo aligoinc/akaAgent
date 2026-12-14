@@ -323,11 +323,11 @@ async function main() {
     assert.deepEqual(E.planZaloSend({ fileCount: 1, hasText: true, formatted: true, separateText: true }).calls.map(c => c.kind), ['text', 'media'])
     assert.deepEqual(['a.mp4', 'B.MOV', 'c.JPG', 'd.pdf', 'data:image/png;base64,xx', 'e.mp4?sig=1'].map(E.zaloMediaKind),
       ['video', 'video', 'image', 'file', 'image', 'video'])
-    assert.deepEqual(E.parseZaloMediaSendSwitches(null), { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true })
-    assert.deepEqual(E.parseZaloMediaSendSwitches({ value: '{"retryInPlace":false}', is_active: true }), { retryInPlace: false, earlyFileDone: true, listenerCloseCut: true })
+    assert.deepEqual(E.parseZaloMediaSendSwitches(null), { retryInPlace: true, earlyFileDone: true, listenerCloseCut: true, resendText: true })
+    assert.deepEqual(E.parseZaloMediaSendSwitches({ value: '{"retryInPlace":false}', is_active: true }), { retryInPlace: false, earlyFileDone: true, listenerCloseCut: true, resendText: true })
     assert.deepEqual(E.parseZaloMediaSendSwitches({ value: '{"retryInPlace":false}', is_active: false }).retryInPlace, true, 'dòng tắt = như thiếu dòng')
     assert.deepEqual(E.parseZaloMediaSendSwitches({ value: 'không phải JSON' }).retryInPlace, true)
-    assert.deepEqual(E.disabledZaloMediaSwitches({ retryInPlace: false, earlyFileDone: true, listenerCloseCut: false }), ['retryInPlace', 'listenerCloseCut'])
+    assert.deepEqual(E.disabledZaloMediaSwitches({ retryInPlace: false, earlyFileDone: true, listenerCloseCut: false, resendText: true }), ['retryInPlace', 'listenerCloseCut'])
     pass('V1 / V6A / V10 hàm thuần: hàng rào "chưa gửi" mang NET01, 1 tệp không phải ảnh tách tệp trước chữ, loại tệp, công tắc thiếu dòng = bật')
 
     // V6A: 1 video + chữ thường → tệp trước (không kèm chữ, T7), rồi chữ; ghi bản ghi media (V7).

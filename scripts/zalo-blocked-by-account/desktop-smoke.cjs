@@ -75,8 +75,14 @@ async function main() {
 
     // 2. Loại không áp dụng / thiếu tài khoản / theo chiến dịch.
     calls.length = 0
-    assert.deepEqual((await mod.handleBlockedTargetsIpc({ actionId: 'zalo_message_phone', accountIds: [11], uids: ['1'] })).data.available, false)
-    assert.equal(calls.length, 0, 'Nhắn tin theo SĐT chưa làm: không gọi DB')
+    assert.deepEqual((await mod.handleBlockedTargetsIpc({ actionId: 'zalo_message_group', accountIds: [11], uids: ['1'] })).data.available, false)
+    assert.equal(calls.length, 0, 'loại không có ô: không gọi DB')
+    // Nhắn tin theo SĐT (V753 / V754): chỉ lọc lúc chạy, IPC chỉ hỏi tài khoản đang chặn bao nhiêu người, không gửi danh sách SĐT.
+    const phone = await mod.handleBlockedTargetsIpc({ actionId: 'zalo_message_phone', accountIds: [11], uids: ['0911000001'] })
+    assert.equal(phone.data.available, true)
+    assert.equal(calls.length, 1)
+    assert.deepEqual(calls[0].uids, [])
+    calls.length = 0
     assert.equal((await mod.handleBlockedTargetsIpc({ actionId: 'zalo_message_friend', accountIds: [] })).ok, false)
     const byCampaign = await mod.handleBlockedTargetsIpc({ campaignId: 77 })
     assert.equal(byCampaign.data.campaign.blockedRows, 1)

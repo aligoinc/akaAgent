@@ -11,7 +11,7 @@ import { registerSendExclusionHandlers } from './handlers/campaignSendExclusionH
 import { accountOperationRegistry } from '../services/accountOperationRegistry'
 import { devicePresence } from '../services/devicePresenceService'
 import { desktopSession } from '../data/supabaseClient'
-import { app, ipcMain, BrowserWindow, powerMonitor } from 'electron'
+import { app, ipcMain, BrowserWindow, powerMonitor, session, webContents as electronWebContents } from 'electron'
 import { AuthEntitlements, AuthRenewalRequired, AuthUser, IPC_EVENTS, SavedLoginCredentials, ZaloLoginQrEvent } from '../../shared/types'
 import { WebviewRegistry } from '../playwright/webviewController'
 import { PageControllerRegistry } from '../v2/runtime/pageController'
@@ -24,6 +24,11 @@ import { registerFacebookLoginHandlers } from './handlers/facebookLoginHandlers'
 import { ZaloRuntimeService } from '../services/zaloRuntimeService'
 import { ZaloRealtimeGroupCampaignManager } from '../services/zaloRealtimeGroupCampaignManager'
 import { createDesktopEventBot } from '../services/eventBotHost'
+import { createDesktopListingReviewWatcher, createDesktopWebsiteLoginWatcher } from '../services/listingReviewHost'
+import { WebsiteLoginTabCheck } from '../services/websiteLoginTabCheck'
+import { TiktokLoginCheck, tiktokChallengeScript, type TiktokChallengeState } from '../services/tiktokLoginCheck'
+import { resolveXpathByName } from '../data/repositories/elementV2Repository'
+import { createDesktopListingSourceWatcher } from '../services/listingSourceHost'
 import type { EventBotRuntime } from '../services/eventBotRuntime'
 import { EmailRuntimeService } from '../services/emailRuntimeService'
 import { ZaloServerClient } from '../services/zaloServerClient'
@@ -81,12 +86,15 @@ import { registerBrowserRunLimitsHandlers } from './handlers/browserRunLimitsHan
 import { registerCampaignTypeVisibilityHandlers } from './handlers/campaignTypeVisibilityHandlers'
 import { registerNotificationCenterHandlers } from './handlers/notificationCenterHandlers'
 import { registerAffPartnerHandlers } from './handlers/affPartnerHandlers'
+import { registerFindDataSourcesHandlers } from './handlers/findDataSourcesHandlers'
 import { registerEmailPromptHandlers } from './handlers/emailPromptHandlers'
 import { registerKeywordBotHandlers } from './handlers/keywordBotHandlers'
 import { registerCampaignSheetSyncHandlers } from './handlers/campaignSheetSyncHandlers'
 import { registerEngineErrorReviewHandlers } from './handlers/engineErrorReviewHandlers'
 import { registerAiChatHandlers } from './handlers/aiChatHandlers'
+import { registerListingPostHandlers } from './handlers/listingPostHandlers'
 import { registerCampaignResultGroupsHandlers } from './handlers/campaignResultGroupsHandlers'
+import { registerAiAssistantHandlers } from './handlers/aiAssistantHandlers'
 import { emitAutomationUpdated, registerAutomationHandlers } from './handlers/automationHandlers'
 import {
   getCurrentUser,
@@ -204,8 +212,11 @@ export function registerIpcHandlers(
   registerCampaignTypeVisibilityHandlers(mainWindow)
   registerNotificationCenterHandlers(mainWindow)
   registerAiChatHandlers(mainWindow)
+  registerListingPostHandlers(mainWindow)
   registerCampaignResultGroupsHandlers(mainWindow)
+  registerAiAssistantHandlers(mainWindow)
   registerAffPartnerHandlers(mainWindow)
+  registerFindDataSourcesHandlers(mainWindow)
   registerEmailPromptHandlers(mainWindow)
   registerCampaignSheetSyncHandlers(mainWindow)
   registerEngineErrorReviewHandlers(mainWindow)
@@ -447,6 +458,46 @@ export function registerIpcHandlers(
   const desktopEventBot = eventBotRuntime
   desktopRuntimeSnapshot.attachEventBot(() => desktopEventBot.snapshot())
   const keywordBot = registerKeywordBotHandlers(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  // Đăng tin BĐS: đọc lại trạng thái duyệt của tin đã đăng theo lịch của DB (chỉ khi tổ chức bật đăng tin).
+  const listingReview = createDesktopListingReviewWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  // Đăng tin BĐS: kiểm định kỳ tài khoản Website còn đăng nhập trang không (cửa sổ ẩn, chỉ đọc).
+  const websiteLogin = createDesktopWebsiteLoginWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  // V758: tài khoản TikTok kiểm bằng cookie phiên của vùng dữ liệu tài khoản (không mở trang).
+  const tiktokLogin = new TiktokLoginCheck({
+    enabled: () => getCurrentUser()?.tiktokEnabled === true,
+    getAccount: id => supabase.getAccount(id),
+    cookies: accountId => session.fromPartition(`persist:account_${accountId}`).cookies,
+    readChallenge: async accountId => {
+      const tabId = webviewRegistry.getWebContentsId(accountId)
+      const tab = tabId === null ? undefined : electronWebContents.fromId(tabId)
+      if (!tab || tab.isDestroyed()) return 'unknown'
+      const script = tiktokChallengeScript(await resolveXpathByName('tiktok_captcha'))
+      // Trang treo thì không chờ mãi: coi như chưa xác định, tài khoản giữ "checkpoint".
+      return await Promise.race([
+        tab.mainFrame.executeJavaScript(script) as Promise<TiktokChallengeState>,
+        new Promise<TiktokChallengeState>(resolve => setTimeout(() => resolve('unknown'), 5_000))
+      ])
+    },
+    setLoginStatus: async (account, status) => {
+      await supabase.updateAccount(account.id, { loginStatus: status })
+      console.log(`[TiktokLogin] Account ${account.id}: ${account.loginStatus} -> ${status}`)
+      if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_EVENTS.ACCOUNT_STATUS_UPDATED)
+    }
+  })
+  ipcMain.handle(IPC_EVENTS.ACCOUNT_CHECK_WEBSITE_LOGIN, async (_, accountId: number) => {
+    const account = await supabase.getAccount(Number(accountId))
+    if (!account) return { result: 'unknown', site: null }
+    if (account.flatformType === 'tiktok') return { result: (await tiktokLogin.checkNow(account)).result, site: 'tiktok' }
+    return websiteLogin.checkNow(account)
+  })
+  // Khách đăng nhập trong tab Trình duyệt của tài khoản Website: kiểm ngay khi tab chuyển trang thay vì chờ vòng 5 phút.
+  const websiteLoginTab = new WebsiteLoginTabCheck({
+    enabled: () => getCurrentUser()?.webPostEnabled === true,
+    getAccount: id => supabase.getAccount(id),
+    checkNow: account => websiteLogin.checkNow(account)
+  })
+  // Đăng tin BĐS, Copy từ nguồn: lấy tin của nguồn theo giờ khách chọn (chỉ khi tổ chức bật đăng tin).
+  const listingSource = createDesktopListingSourceWatcher({ canStartWork: () => sleepGuard.canStartWork() })
 
   let restartRequiredActivation: Promise<void> | null = null
   let desktopZaloOwnershipRelinquished = false
@@ -890,6 +941,9 @@ export function registerIpcHandlers(
     cancelDesktopHandoffAckRetry()
     try {
       await keywordBot.runtime.stop()
+      listingReview.stop()
+      listingSource.stop()
+      websiteLogin.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
@@ -1018,6 +1072,9 @@ export function registerIpcHandlers(
         }
         syncZaloBackgroundForCurrentUser(`${reason}-entitlement-refresh`)
         keywordBot.sync()
+        listingReview.sync()
+        listingSource.sync()
+        websiteLogin.sync()
         notifyRendererUserUpdated(updatedUser)
       } else {
         setCurrentUser(updatedUser)
@@ -1376,6 +1433,9 @@ export function registerIpcHandlers(
         cancelLocalHandoffRetry()
         cancelDesktopHandoffAckRetry()
         await keywordBot.runtime.stop()
+        listingReview.stop()
+        listingSource.stop()
+        websiteLogin.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop()
@@ -1505,6 +1565,9 @@ export function registerIpcHandlers(
         startZaloRemoteClients(user, username, password)
         syncZaloBackgroundForCurrentUser('login')
         keywordBot.sync()
+        listingReview.sync()
+        listingSource.sync()
+        websiteLogin.sync()
         facebookLogin.startSession()
         void refreshSleepGuardSwitch()
         campaignScheduler.start({ initialDelayMs: CAMPAIGN_SCHEDULER_START_DELAY_MS })
@@ -1520,6 +1583,9 @@ export function registerIpcHandlers(
         cancelLocalHandoffRetry()
         cancelDesktopHandoffAckRetry()
         await keywordBot.runtime.stop()
+        listingReview.stop()
+        listingSource.stop()
+        websiteLogin.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop().catch(() => {})
@@ -1562,6 +1628,9 @@ export function registerIpcHandlers(
       cancelLocalHandoffRetry()
       cancelDesktopHandoffAckRetry()
       await keywordBot.runtime.stop()
+      listingReview.stop()
+      listingSource.stop()
+      websiteLogin.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
@@ -1619,6 +1688,8 @@ export function registerIpcHandlers(
         facebookLogin.watch(accountId)
         facebookLogin.startupBrowserRegistered(accountId, webContents)
       }
+      if (platformType === 'web') websiteLoginTab.attach(accountId, webContents)
+      if (platformType === 'tiktok') tiktokLogin.attach(accountId, webContents)
       // Facebook and other browser platforms must not depend on an extra DB
       // round trip before their initial URL can load. ZaloRuntimeService still
       // verifies the account/platform server-side before attaching Web mode.
@@ -1627,6 +1698,8 @@ export function registerIpcHandlers(
     },
     onUnregister: (accountId) => {
       facebookLogin.detachStartupBrowser(accountId)
+      websiteLoginTab.cancel(accountId)
+      tiktokLogin.cancel(accountId)
       zaloRuntime.detachWebSession(accountId)
     }
   })

@@ -345,6 +345,19 @@ async function main() {
     assert.ok(!r2d.lines.some(l => /UNK01/.test(l)))
     pass('Desktop: lỗi mạng ở bước tải tệp lên trước mọi yêu cầu gửi (lớp bọc media đánh dấu) là "chưa gửi": NET01, data về hàng đợi, không UNK01')
 
+    // D2d: máy chủ tệp (hoặc proxy) trả HTTP 500 ở bước tải tệp lên: lớp bọc media gắn cùng dấu → NET01. Không có dấu (đã có yêu cầu gửi) → UNK01.
+    const zcaHttp = status => new ZaloApiError(`Request failed with status code ${status}`)
+    for (const [phone, marked, expected] of [['0922000013', true, ['before_send', 'err_network_offline', 'not_delivered', '500', 'chờ xử lý']],
+      ['0922000014', false, ['in_flight', 'err_engine_unknown_delivery', 'unknown', '500', 'hoàn thành']]]) {
+      const f = await makeCampaign({ phones: [phone], extra, content: 'Chào #{FULL_NAME}' })
+      const r = await runWith(f, { [phone]: { name: 'Vy', textError: marked ? markUploadNotSent(zcaHttp(500)) : zcaHttp(500) } })
+      await r.run()
+      const o = (await db.query(`SELECT phase, error_code, delivery_state, signal->>'code' AS code FROM public.auto_engine_outcomes
+        WHERE input_data_id = $1 AND action_code = 'zalo_message_stranger'`, [f.ids[phone]])).rows
+      assert.deepEqual([...o.map(x => [x.phase, x.error_code, x.delivery_state, x.code]).flat(), (await inputRow(f.ids[phone])).status], expected, r.lines.join('\n'))
+    }
+    pass('Desktop: HTTP 500 ở bước tải tệp lên (lớp bọc media đánh dấu) là "chưa gửi": NET01, data về hàng đợi; không có dấu thì vẫn UNK01')
+
     // D3: tạm dừng từ Desktop khi đang chạy (yêu cầu còn trong RAM): xong data hiện tại thì dừng, hoàn tất tạm dừng, data sau giữ nguyên.
     const f3 = await makeCampaign({ phones: ['0922000006', '0922000007'], extra, content: 'Chào #{FULL_NAME}' })
     const r3 = await runWith(f3, { '0922000006': { name: 'Em', onSend: () => r3.pauses.add(f3.campaign.id) } })

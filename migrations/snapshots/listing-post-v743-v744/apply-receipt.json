@@ -1,0 +1,35 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested": "V743: anh \"Apply V743, chạy lại\" (09/12/2026). V744: V743 một mình chưa đủ (app ưu tiên bộ trường trong DB), em hỏi qua hộp chọn, anh chọn \"Apply V744, chạy lại\".",
+  "method": "node scripts/make-migration-ledger-apply.cjs <file> <tên> <file ra>, rồi supabase db query --linked -f <file ra> (một giao dịch, dòng sổ ghi trong cùng giao dịch).",
+  "migrations": [
+    {
+      "name": "migration_v743_listing_post_cafeland_rent_fields",
+      "version": "20261209071700",
+      "applied_at_vn": "2026-12-09 14:17",
+      "file_md5": "7d9116790533e94d2609cde12171246a",
+      "ledger_md5": "7d9116790533e94d2609cde12171246a",
+      "blocks": {
+        "[engine] web_post_cafeland_fill": {
+          "from": "533e0116607f4cfc6fa9711012ced313",
+          "to": "cf26fa111eadabea39261eb2d574cf3b"
+        }
+      }
+    },
+    {
+      "name": "migration_v744_listing_post_cafeland_spec",
+      "version": "20261209072142",
+      "applied_at_vn": "2026-12-09 14:21:42",
+      "file_md5": "acc905329c9bfcdfda4cbc9f586e6689",
+      "ledger_md5": "acc905329c9bfcdfda4cbc9f586e6689",
+      "specs": [
+        "cafeland"
+      ]
+    }
+  ],
+  "data_only": "Chỉ UPDATE auto_blocks.code (V743, 1 block) và private.auto_listing_site_specs (V744, dòng cafeland); không DDL.",
+  "post_check": "Đọc lại 09/12/2026: md5 sổ = file cả hai; 21 block [engine] web_post_* = bộ sinh lúc đó (V740 + V742 + V743); bộ trường 6 trang trong DB = bản trong code.",
+  "rerun_after_apply": "App dev đăng nhập lại (bộ trường đọc lúc đăng nhập), chạy thử 3 tin Cafeland: 72550 phòng trọ (v4) điền xong, dừng đúng trước nút đăng; 72551 văn phòng (v6) qua bước 3, dừng ở bước ảnh \"Không gán được nhóm cho ảnh\" (WP08); 72552 biệt thự (v7) bước địa chỉ quá 90 giây (WP05). Hai lỗi sau sửa ở V745. Không tin nào được gửi.",
+  "do_not_reapply": true,
+  "rollback": "migrations/rollback_v744_listing_post_cafeland_spec.sql, migrations/rollback_v743_listing_post_cafeland_rent_fields.sql (gỡ V745 trước nếu đã apply)."
+}

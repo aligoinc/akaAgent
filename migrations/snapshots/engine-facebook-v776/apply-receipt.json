@@ -1,0 +1,101 @@
+{
+  "migration": "migration_v776_facebook_page_inbox_fb24_text",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 12/12/2026: \"ok vậy FB24 bây giờ nên hiển thị như thế nào để khách hàng ko hỏi lại?\", chốt 4 lựa chọn qua hộp chọn, rồi \"Apply V776\"",
+  "applied_at_vn": "2026-12-12 23:14:55",
+  "verified_at_vn": "2026-12-12 23:15:03",
+  "ledger_version": "20261212161440",
+  "ledger_rows": 1,
+  "file_md5": "3e3a65ed63c38b92dedb2f53fa126d04",
+  "ledger_statements_md5": "3e3a65ed63c38b92dedb2f53fa126d04",
+  "rollback_file_md5": "babdfa58f76fbd5648d8a6ff5211cf0d",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (như V772–V775)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "preflight": {
+    "at_vn": "2026-12-12 23:14:19",
+    "ledger_v776_rows": 0,
+    "ledger_last": "migration_v775_facebook_page_inbox_fb24_evidence",
+    "fb61_rows": 0,
+    "v776_policies": 0,
+    "fb24_customer_title": "Chưa xác minh được người nhận trên Page",
+    "error_watch_md5": "b791e06ac8ed269cb8afe1bd05112fc9",
+    "git_and_worktrees_other_v776": "không có"
+  },
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "e43d2545c61d468f104ba5a1c5cb3a53",
+    "ledger_md5_in_transaction": "3e3a65ed63c38b92dedb2f53fa126d04",
+    "resolve_policy_fb61_page_inbox": "write, trạng thái 21, complete, ignore, no_count, campaign none, run continue",
+    "resolve_policy_fb24_page_inbox": "write, trạng thái 21, complete, ignore, no_count, campaign none, run continue",
+    "verified_unchanged_after_rollback": "cba7b3598aae099d2dabecb79f74c91a"
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "cba7b3598aae099d2dabecb79f74c91a",
+    "after_md5": "e43d2545c61d468f104ba5a1c5cb3a53"
+  },
+  "step": {
+    "id": 20,
+    "before": "cba7b3598aae099d2dabecb79f74c91a",
+    "after": "e43d2545c61d468f104ba5a1c5cb3a53"
+  },
+  "new_rows": {
+    "auto_error": {
+      "id": 263,
+      "error_code": "err_fb_page_inbox_duplicate_name",
+      "public_code": "FB61"
+    },
+    "auto_outcome_policies": [
+      {
+        "id": 737,
+        "error_code": "err_fb_page_inbox_duplicate_name",
+        "action_code": "fb_message_page_inbox_customer",
+        "source": "v776"
+      },
+      {
+        "id": 738,
+        "error_code": "err_fb_page_inbox_wrong_conversation",
+        "action_code": "fb_message_page_inbox_customer",
+        "source": "v776"
+      }
+    ],
+    "engine_error_watch_knownCodes_added": "err_fb_page_inbox_duplicate_name"
+  },
+  "changed_rows": {
+    "auto_error_fb24": {
+      "customer_title_before": "Chưa xác minh được người nhận trên Page",
+      "noti_before": "Chưa xác minh được đúng hội thoại khách trên Page",
+      "after": "Không mở được đúng cuộc trò chuyện của khách này trên Page nên chưa gửi"
+    }
+  },
+  "unchanged": {
+    "block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+    "error_signs_md5": "819aaddca8f24b6b4e7aab08f927f4ac",
+    "workflow_327_nodes_edges_md5": "d2bfaba2d1bbfc39d2c81e26c6028897",
+    "fb24_generic_policy": "dòng chung FB24 (action_code NULL) không đổi"
+  },
+  "local_checks": [
+    "LC_ALL=C node scripts/engine-v2-facebook/v776-smoke.cjs: PostgreSQL 17 7/7 (từ chối nguồn lệch / chạy lặp, chỉ FB61 và FB24 hộp thư Page đổi, FB61 = FB26 trừ câu, bản gỡ về đúng); hộp thư giả 90 ca V773 như V775 trừ 1 ca trùng tên ra FB61, ca khung chat là khách trước cùng tên V775 gửi nhầm / V776 không gửi, 5/5 bản hỏng bị bắt",
+    "FB_DESKTOP_ONLY=V77 node scripts/engine-v2-facebook/desktop-fb-smoke.cjs: V771, V774, V776, V772 + V773 đạt"
+  ],
+  "monitoring": {
+    "window_vn": "23:14:57–23:27:23 12/12/2026 (4 lượt đọc, mỗi 3 phút)",
+    "page_inbox_runs": 50,
+    "delivered": 43,
+    "by_code": {
+      "err_fb_page_inbox_cannot_reply_blocked_by_user": 2,
+      "err_fb_page_inbox_customer_not_found": 3,
+      "err_fb_page_inbox_duplicate_name": 2,
+      "ok": 43
+    },
+    "rows": {
+      "không tồn tại | Không tìm thấy tên khách trong hộp thư Page (FB23)": 3,
+      "thất bại | Page có nhiều cuộc trò chuyện cùng tên với khách này, chưa gửi để tránh gửi nhầm người (FB61)": 2,
+      "thất bại | Page không gửi được tin cho người này nữa (FB26)": 2
+    },
+    "sys99": 0
+  }
+}

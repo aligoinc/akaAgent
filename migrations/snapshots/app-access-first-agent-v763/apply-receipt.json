@@ -1,0 +1,22 @@
+{
+  "migration": "migrations/migration_v763_app_access_first_agent_package.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "người dùng 12/12/2026: \"sửa gốc thôi, tôi bật rồi\", rồi \"Áp ngay\" (trong giờ làm việc, đã nêu tác động nạp lại schema)",
+  "dry_run_vn": "2026-12-12 09:40:11 (giao dịch tự huỷ: thêm gói sản phẩm 16 cho tổ chức 2560 chỉ có Chat, quản trị viên tắt -> bật, staff_allowed = true, không tài khoản nào bị bật; không để lại dòng nào)",
+  "apply": {
+    "at_vn": "2026-12-12 09:40:45",
+    "ledger_version": "20261212024045",
+    "ledger_name": "migration_v763_app_access_first_agent_package",
+    "ledger_md5": "2c9278afc53b47aace8913f3e649fbd1",
+    "file_md5": "2c9278afc53b47aace8913f3e649fbd1",
+    "schema_reload": "có, 5,0 giây (09:40:45 -> 09:40:50)"
+  },
+  "functions_after": {
+    "private.app_access_grant_first_agent(bigint)": "a8110fbf009f8bbb0f81a9931570ec22",
+    "private.app_access_agent_package_changed()": "1b12b8570d74f95304e95e418a74580a",
+    "acl": "{postgres=X/postgres}"
+  },
+  "existing_orgs": { "2637": "already_enabled", "1909, 1920, 1963, 2031, 2059, 2428, 2481, 2560": "chưa có gói akaAgent, không đổi" },
+  "rollback": "migrations/rollback_v763_app_access_first_agent_package.sql",
+  "do_not_reapply": true
+}
