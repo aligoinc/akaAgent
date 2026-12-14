@@ -1,0 +1,34 @@
+{
+  "migration": "migrations/migration_v791_old_phone_batch_custom_plan.sql",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-12-14 17:37:23",
+  "requested_by": "anh: \"apply luôn bây giờ đi\" (giữa giờ làm việc)",
+  "ledger": { "version": "20261214103722", "name": "migration_v791_old_phone_batch_custom_plan", "statements_md5": "6b2782d17f6c2dd77aff44d153f29611" },
+  "file_md5": "6b2782d17f6c2dd77aff44d153f29611",
+  "dry_run": "17:37 VN, giao dịch tự huỷ: qua preflight / postflight, md5 0b43457f…, hàm production giữ 3480867c… sau khi huỷ",
+  "function": {
+    "signature": "public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)",
+    "md5_before": "3480867c84171ab50a980d998baca20c",
+    "md5_after": "0b43457f41ccae93e5104a89d110b3a4",
+    "proconfig_after": ["search_path=pg_catalog, pg_temp", "statement_timeout=60s", "jit=off", "plan_cache_mode=force_custom_plan"],
+    "acl_after": "{postgres=X/postgres,service_role=X/postgres,aka_agent_desktop=X/postgres}"
+  },
+  "postgrest": {
+    "reload_received": "10:37:24 UTC",
+    "schema_cache_queried_ms": 7556.5,
+    "minute_10_37_utc": { "requests": 19921, "over_1s": 114, "http_500": 1, "http_503": 0, "note": "2 lỗi 500 engine_report_v1 của Desktop (hết 3 giây) lúc 10:37:28; edge_logs gom 1" },
+    "second_reload": "10:37:47 UTC do phiên khác apply V792 (Bot sự kiện TikTok), không phải V791"
+  },
+  "evidence_before_apply": {
+    "cause": "Từ chiến dịch thứ 6 trong một lượt, kế hoạch chung đi idx_campaign_details_page, đọc mọi dòng kết quả rồi mới lọc",
+    "staff_1368_one_batch_auto_campaign_details_blocks": { "generic": 21356, "custom": 5176 },
+    "staff_1368_first_read_ms": 18071,
+    "equal_results": "15/15 lượt trùng từng byte (6 nhân viên 385, 645, 1239, 1849, 1368, 2362; 3 lượt mỗi người)"
+  },
+  "after_apply_cold_reads": {
+    "staff_545": "106 chiến dịch, 1.782 tin, 2,9 giây",
+    "staff_2568": "408 chiến dịch, 2.637 tin, 5,2 giây"
+  },
+  "check": "sh scripts/old-phone-customers/test-v791.sh",
+  "rollback": "migrations/rollback_v791_old_phone_batch_custom_plan.sql (gỡ V791 trước khi gỡ V780)"
+}
