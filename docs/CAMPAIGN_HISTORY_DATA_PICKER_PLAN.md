@@ -325,7 +325,7 @@ hai nút cùng có, không thay nhau.
 
 Còn lại / giới hạn:
 
-- Thứ tự đưa lên: apply V786 (+ V787) ngoài giờ làm việc → deploy API/Web → build Desktop + App Server → merge nhánh ChatApi
+- **V786 + V787 đã apply akachat 22:46 VN 14/12/2026** theo yêu cầu ("Có áp đi"; sổ `20261214154637` / `20261214154658`, md5 sổ = tệp, không apply lại; [biên nhận](../migrations/snapshots/campaign-history-v786-v787/apply-receipt.json)). Còn: deploy API/Web → build Desktop + App Server → merge nhánh ChatApi
   (sau khi akaAgent vào `dev_3`) rồi deploy `worker`. Công tắc `campaign.phone_reuse_uid` vẫn `off`, thiếu dòng cũng là tắt.
 - Chiến dịch SĐT nhiều tài khoản: tài khoản gốc của từng SĐT chỉ nhớ trong bộ nhớ form; mở lại bản nháp thì các dòng đó lưu
   không UID (an toàn, chỉ tra số).
