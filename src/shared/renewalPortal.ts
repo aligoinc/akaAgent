@@ -1,5 +1,6 @@
 import { AUTH_FACEBOOK_CORE_PRODUCT_ID, AUTH_FACEBOOK_FANPAGE_PRODUCT_ID, AUTH_PRODUCT_IDS, getAuthProductById } from './authProductCatalog'
 import type { AuthRenewalKind, AuthRenewalProduct, AuthRenewalRequired } from './types'
+import { normalizePublicLinkUrl } from './appNotification'
 
 /**
  * Cổng gia hạn tự phục vụ của CRM (repo SqlServerDashboard, `shared/renewal-portal.ts`).
@@ -36,6 +37,17 @@ export function isRecoverAccountPortalUrl(value: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Link "Lấy lại tài khoản" tiến trình chính được mở: link http / https (kể cả link quản trị ghi đè qua
+ * `akabiz.links.recover_account` sang trang khác — như trước khi có mã máy), không kèm user:pass; khác → link mặc định.
+ */
+export function resolveRecoverAccountUrl(requested: unknown): string {
+  const normalized = normalizePublicLinkUrl(requested)
+  if (!normalized) return DEFAULT_RECOVER_ACCOUNT_URL
+  const url = new URL(normalized)
+  return url.username || url.password ? DEFAULT_RECOVER_ACCOUNT_URL : normalized
 }
 
 /**

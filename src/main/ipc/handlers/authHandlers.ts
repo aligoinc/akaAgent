@@ -6,7 +6,7 @@ import { AuthUser, AuthLoginResult, AuthBootstrapResult, AuthLocalState, AuthRen
 import { acceptPolicyAndLogin, changePassword, checkRememberedDeviceLogin, checkRenewalStatus, createRenewalPortalLink, login, recoverDeviceCredentials, resetDeviceLock, updateUseTestWorkflow } from '../../data/repositories/authRepository'
 import { RenewalRequiredError } from '../../data/repositories/entitlementRepository'
 import { DesktopSessionRejected } from '../../data/desktopSession'
-import { DEFAULT_RECOVER_ACCOUNT_URL, isRecoverAccountPortalUrl, recoverAccountUrlWithDevice, renewalManualLoginUrl, toPublicRenewal, type RenewalRequirement } from '../../../shared/renewalPortal'
+import { isRecoverAccountPortalUrl, recoverAccountUrlWithDevice, renewalManualLoginUrl, resolveRecoverAccountUrl, toPublicRenewal, type RenewalRequirement } from '../../../shared/renewalPortal'
 import type { RenewalWebLink } from '../../services/renewalWebService'
 import { getCurrentUser, getCurrentUserCredentials, setCurrentUser, setCurrentUserCredentials } from '../../data/currentUser'
 import { getLocalLoginStore } from '../../services/localLoginService'
@@ -362,9 +362,14 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
   })
 
   // Link "Lấy lại tài khoản" ở màn đăng nhập: mở trang cổng CRM kèm mã máy sau dấu # để tài khoản chưa có email
-  // được lấy lại trên đúng máy đã dùng. Mã máy không đi qua renderer; link ngoài cổng CRM thì không gắn gì.
+  // được lấy lại trên đúng máy đã dùng. Mã máy không đi qua renderer. Link quản trị ghi đè sang trang khác (http / https)
+  // vẫn mở đúng link đó, không gắn mã máy; link không hợp lệ → link mặc định của cổng.
   ipcMain.handle(IPC_EVENTS.AUTH_RECOVER_ACCOUNT_OPEN_EXTERNAL, async (_, requested: unknown): Promise<{ device: boolean }> => {
-    const base = typeof requested === 'string' && isRecoverAccountPortalUrl(requested) ? requested : DEFAULT_RECOVER_ACCOUNT_URL
+    const base = resolveRecoverAccountUrl(requested)
+    if (!isRecoverAccountPortalUrl(base)) {
+      await shell.openExternal(base)
+      return { device: false }
+    }
     const read = async (get: () => Promise<{ fingerprintHash: string }>): Promise<string | null> => {
       try { return (await get()).fingerprintHash } catch { return null }
     }

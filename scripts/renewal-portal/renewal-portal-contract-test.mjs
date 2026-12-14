@@ -143,6 +143,16 @@ await test('Lấy lại tài khoản: không có mã hợp lệ hoặc link ngo�
   assert.equal(portal.isRecoverAccountPortalUrl(`${RECOVER}/`), true)
 })
 
+await test('Lấy lại tài khoản: link quản trị ghi đè (http/https) giữ nguyên, không gắn mã máy; link hỏng / có user:pass → mặc định', () => {
+  assert.equal(portal.resolveRecoverAccountUrl('https://akabiz.vn/ho-tro'), 'https://akabiz.vn/ho-tro')
+  assert.equal(portal.recoverAccountUrlWithDevice(portal.resolveRecoverAccountUrl('https://akabiz.vn/ho-tro'), [H('a')]), 'https://akabiz.vn/ho-tro')
+  assert.equal(portal.resolveRecoverAccountUrl(`${RECOVER}?src=desktop`), `${RECOVER}?src=desktop`)
+  assert.equal(portal.resolveRecoverAccountUrl('http://akabiz.vn/x'), 'http://akabiz.vn/x')
+  for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'akaagent://x', '', null, undefined, 123, 'khong-phai-link', 'https://user:pass@crm.akabiz.net/gia-han/lay-lai-tai-khoan']) {
+    assert.equal(portal.resolveRecoverAccountUrl(bad), RECOVER, String(bad))
+  }
+})
+
 if (process.env.CRM_REPO) {
   await test('trang Lấy lại tài khoản của CRM đọc được mã máy từ link Desktop', async () => {
     const result = await build({ entryPoints: [join(resolve(process.env.CRM_REPO), 'shared/renewal-recover-device.ts')], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' })

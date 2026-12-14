@@ -361,9 +361,12 @@ export default function LoginPage() {
                 rel="noopener noreferrer"
                 title="Nhận lại thông tin đăng nhập qua email; tài khoản chưa có email được xác minh bằng chính máy này"
                 onClick={event => {
-                  // Tiến trình chính mở link kèm mã máy. Lỗi (bản preload cũ, IPC hỏng) → mở link thường như trước.
+                  // Tiến trình chính mở link kèm mã máy. Bản preload chưa có lệnh này → để thẻ <a> tự mở như trước;
+                  // lỗi IPC → mở link thường.
+                  const open = window.electronAPI?.openRecoverAccount
+                  if (typeof open !== 'function') return
                   event.preventDefault()
-                  window.electronAPI.openRecoverAccount(recoverAccountUrl).catch(() => { window.open(recoverAccountUrl, '_blank', 'noopener,noreferrer') })
+                  void Promise.resolve().then(() => open(recoverAccountUrl)).catch(() => { window.open(recoverAccountUrl, '_blank', 'noopener,noreferrer') })
                 }}
               >
                 Lấy lại tài khoản

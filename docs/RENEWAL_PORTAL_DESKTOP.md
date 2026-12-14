@@ -19,8 +19,10 @@ chưa lưu email nào không dùng được form email + SĐT của trang; CRM c
 - Mã máy không đi qua renderer và nằm sau dấu `#` nên trình duyệt không gửi lên máy chủ; trang CRM đọc xong xoá
   khỏi thanh địa chỉ rồi gửi trong body API khi khách bấm kiểm tra.
 - Chỉ gắn mã khi link đúng là trang Lấy lại tài khoản của cổng CRM (`isRecoverAccountPortalUrl`); link do
-  `akabiz.links.recover_account` ghi đè sang nơi khác thì mở link mặc định của cổng. Không đọc được mã nào → mở
-  link thường (trang hướng dẫn khách, form email + SĐT vẫn dùng được).
+  `akabiz.links.recover_account` ghi đè sang trang khác (http / https) thì mở đúng link đó, không gắn mã máy
+  (`resolveRecoverAccountUrl`; link không hợp lệ / có user:pass → link mặc định của cổng). Không đọc được mã nào → mở
+  link thường (trang hướng dẫn khách, form email + SĐT vẫn dùng được). Bản preload chưa có lệnh IPC → thẻ `<a>` tự mở
+  như trước.
 - Không đổi DB, RPC, quyền, connection. Nút **Lấy lại tên đăng nhập** (khoá khôi phục trên máy) giữ nguyên.
 - Kiểm: `CRM_REPO=<SqlServerDashboard> node scripts/renewal-portal/renewal-portal-contract-test.mjs` (có ca trang
   CRM đọc lại đúng mã từ link Desktop). Chưa chạy trên bộ cài Windows / macOS thật.
