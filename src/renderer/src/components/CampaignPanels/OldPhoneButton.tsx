@@ -270,14 +270,25 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
           </div>
         </section>
         <main>
-          <progress max={g?.total || 1} value={g ? (g.more || g.capped ? g.done : g.total || 1) : undefined} />
+          {!p.retryAfterWait && (
+            <progress max={g?.total || 1} value={g ? (g.more || g.capped ? g.done : g.total || 1) : undefined} />
+          )}
+          {p.retryAfterWait && (
+            <div className="op-progress">
+              <button onClick={() => void p.start()}>{t.retry}</button>
+            </div>
+          )}
           {(p.reading || p.stopped) && (
             <div className="op-progress" role="status">
               <div>
-                <b>{p.reading ? t.reading(g?.total || 0) : t.stopped}</b>{' '}
+                <b>{p.waiting ? t.waiting : p.reading ? t.reading(g?.total || 0) : t.stopped}</b>{' '}
                 {g && t.progress(g.done, g.total, g.messages, g.size)}{' '}
                 {p.reading && p.etaMinutes > 0 && ' · ' + t.eta(p.etaMinutes)}
-                <small>{p.reading ? t.info : g?.capped ? t.capacityReached : g && t.remaining(g.total - g.done)}</small>
+                {!p.waiting && (
+                  <small>
+                    {p.reading ? t.info : g?.capped ? t.capacityReached : g && t.remaining(g.total - g.done)}
+                  </small>
+                )}
               </div>
               {p.reading ? (
                 <button disabled={p.stopping} onClick={() => p.stop()}>
@@ -304,8 +315,16 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
             <div className="op-summary">
               <span>
                 {drawer && !g.more && !g.capped
-                  ? t.webSummary(g.done, total, g.messages, g.missing, p.page.recent, p.filter.days)
-                  : t.summary(total, g.messages, g.done, p.ids.length, g.missing, p.page.recent, p.filter.days)}
+                  ? t.webSummary(g.customerCampaigns, total, g.messages, g.missing, p.page.recent, p.filter.days)
+                  : t.summary(
+                      total,
+                      g.messages,
+                      g.customerCampaigns,
+                      p.ids.length,
+                      g.missing,
+                      p.page.recent,
+                      p.filter.days
+                    )}
               </span>
               <label>
                 <input type="checkbox" disabled={p.busy || !total} checked={p.all} onChange={() => void p.select()} />
@@ -349,7 +368,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
                 ))}
               </tbody>
             </table>
-            {!p.busy && !total && !p.error && !(p.stopped && g?.capped) && (
+            {!p.busy && !p.retryAfterWait && !total && !p.error && !(p.stopped && g?.capped) && (
               <p>{p.accounts.length ? t.empty : t.noAccounts}</p>
             )}
           </div>
@@ -389,7 +408,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
       {panel && (
         <div className="op-overlay">
           <section
-            className="op-box"
+            className={panel === 'confirm' ? 'op-box op-confirm' : 'op-box'}
             role="dialog"
             aria-label={panel === 'scope' ? t.accounts : panel === 'campaigns' ? t.campaigns : t.add}
           >

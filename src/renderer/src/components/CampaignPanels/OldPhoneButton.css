@@ -320,3 +320,43 @@ dialog.old-phone .op-search select {
     gap: 4px;
   }
 }
+
+.old-phone .op-summary > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.old-phone .op-summary > label input {
+  margin: 0;
+}
+.old-phone .op-box.op-confirm {
+  height: auto;
+  gap: 0;
+}
+.old-phone .op-confirm > h2,
+.old-phone .op-confirm > div {
+  margin-bottom: 12px;
+}
+.old-phone .op-confirm > table {
+  margin: 0;
+}
+.old-phone .op-confirm > footer {
+  border-top: 0;
+  margin: 0;
+  padding-top: 12px;
+}
+
+/* The surrounding .stepper-grid-container owns horizontal scrolling on narrow windows. */
+.campaign-grid.old-phone-data th:nth-child(2) {
+  min-width: 98px;
+}
+.campaign-grid.old-phone-data .phone-number {
+  min-width: 124px;
+  width: 124px;
+  white-space: nowrap;
+}
+.campaign-grid.old-phone-data .phone-origin {
+  min-width: 116px;
+  width: 116px;
+  white-space: nowrap;
+}

@@ -51,6 +51,7 @@ BEGIN
   ASSERT r->>'total'='2' AND jsonb_array_length(r->'accounts')=2 AND r#>>'{rows,0,status}'='đã xoá';
   ASSERT aka_agent_old_phone_campaigns_v1(1,3,q||'{"kind":"deleted","search":"b"}')->>'total'='1';
   r:=aka_agent_old_phone_batch_v1(1,3,q);
+  ASSERT r->>'customerCampaigns'='2'; -- Same normalized phone, two different campaigns.
   ASSERT r->>'messages'='3' AND r->>'missing'='1' AND r->>'done'='2' AND r->>'cursor' IS NULL;
   ASSERT r#>>'{rows,0,name}'='Bao' AND r#>>'{rows,0,phone}'='0901234567' AND r#>>'{rows,0,count}'='2';
   ASSERT r#>'{rows,0,senderIds}'='[1,2]' AND r#>>'{rows,0,campaign}'='B' AND r#>>'{rows,0,tags,0}'='VIP' AND r::text NOT LIKE '%uid%';
@@ -74,6 +75,8 @@ BEGIN
   ASSERT jsonb_array_length(aka_agent_old_phone_campaigns_v1(1,3,q||'{"offset":50}')->'rows')=50;
   FOR n IN 1..3 LOOP
     r:=aka_agent_old_phone_batch_v1(1,3,q);
+    ASSERT (r->>'customerCampaigns')::int=CASE WHEN n<3 THEN 1 ELSE 2 END;
+    IF n<3 THEN ASSERT r->>'done'='0'; END IF;
     ASSERT (r->>'messages')::int=CASE WHEN n<3 THEN 5000 ELSE 3 END;
     phones:=phones||ARRAY(SELECT x->>'phone' FROM jsonb_array_elements(r->'rows') x);
     q:=q||jsonb_build_object('cursor',r->'cursor');
@@ -103,9 +106,27 @@ DO $$
 DECLARE q jsonb := '{"from":"2025-02-01","to":"2025-02-28","campaignIds":[7,1]}'; r jsonb;
 BEGIN
   r:=aka_agent_old_phone_batch_v1(1,3,q);
+  ASSERT r->>'customerCampaigns'='1';
   ASSERT r->>'messages'='5000' AND r->>'done'='1' AND r#>>'{rows,0,count}'='5000';
   r:=aka_agent_old_phone_batch_v1(1,3,q||jsonb_build_object('cursor',r->'cursor'));
+  ASSERT r->>'customerCampaigns'='2';
   ASSERT r->>'messages'='2' AND r->>'done'='2' AND r->>'cursor' IS NULL AND r->>'missing'='1';
+END $$;
+RESET ROLE;
+-- A valid phone in the lookahead row only counts when the next batch actually reads it.
+INSERT INTO auto_campaigns VALUES (1011,1,3,1,'zalo_message_phone','2025-02-15','Same name');
+INSERT INTO auto_campaign_details
+SELECT i,1011,1,NULL,'zalo_message_friend','2025-03-02','thành công',
+  CASE WHEN i=30000 THEN '{"target":{"phone":"0901234567"}}'::jsonb ELSE '{}'::jsonb END
+FROM generate_series(30000,35000) i;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE q jsonb := '{"from":"2025-02-01","to":"2025-02-28","campaignIds":[1011]}'; r jsonb;
+BEGIN
+  r:=aka_agent_old_phone_batch_v1(1,3,q);
+  ASSERT r->>'customerCampaigns'='0' AND r->>'missing'='5000';
+  r:=aka_agent_old_phone_batch_v1(1,3,q||jsonb_build_object('cursor',r->'cursor'));
+  ASSERT r->>'customerCampaigns'='1' AND r->>'done'='1' AND r->>'messages'='1';
 END $$;
 RESET ROLE;
 \ir rollback.sql

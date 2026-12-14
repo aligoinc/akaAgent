@@ -2,8 +2,14 @@ import { OldPhoneCache, type OldPhoneRequest } from '../../src/shared/oldPhoneCu
 const cache = new OldPhoneCache()
 const small = new OldPhoneCache(4096)
 let limitedId = ''
+let waitingId = ''
 const accounts = [11, 12, 13].map((id) => ({ id, name: 'Fixture ' + id }))
 export const oldPhoneCustomers = (body: OldPhoneRequest) => {
+  // Simulate an occupied cache for the first read, until the form cancels it.
+  if (body.op === 'step') {
+    waitingId ||= body.id
+    if (body.id === waitingId) return Promise.resolve({ waiting: true as const })
+  }
   if (body.op === 'step' && body.scope.from === '2025-11-01') limitedId = body.id
   return (body.id === limitedId ? small : cache).read('fake', body, async () => {
     if (body.op === 'campaigns')
@@ -31,6 +37,7 @@ export const oldPhoneCustomers = (body: OldPhoneRequest) => {
     return {
       rows,
       total: 1,
+      customerCampaigns: 1,
       done: body.step === 3 ? 1 : 0,
       missing: 0,
       messages: 5000,

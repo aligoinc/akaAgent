@@ -4,7 +4,7 @@ BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('private.old_phone_sources_v1(bigint,bigint,jsonb)','9e855922c51b42c95761a439ae99e1dd'),
     ('public.aka_agent_old_phone_campaigns_v1(bigint,bigint,jsonb)','3ad09b27766ed5aa0c0749f7c558ddc1'),
-    ('public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)','cc213b46e9593367b5bb87bc8411d3ef')
+    ('public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)','3480867c84171ab50a980d998baca20c')
   ) AS t(sig,checksum) LOOP
     SELECT * INTO STRICT p FROM pg_proc WHERE oid=to_regprocedure(f.sig);
     IF md5(pg_get_functiondef(p.oid)) IS DISTINCT FROM f.checksum OR p.prosecdef OR p.provolatile<>'s'

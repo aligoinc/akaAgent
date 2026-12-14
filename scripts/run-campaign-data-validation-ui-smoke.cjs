@@ -34,12 +34,26 @@ async function main() {
     const assertNoActivation = state => assert.equal(state.calls.filter(call => call.method === 'updateCampaign' && call.args[1]?.status === 'chờ xử lý').length, 0)
 
     if (process.env.OLD_PHONE_SMOKE) {
+      const capture = async name => {
+        if (!process.env.AKA_SMOKE_SKIP_SCREENSHOT) {
+          await page.screenshot({path:join(process.env.OLD_PHONE_SCREENSHOTS || tmpdir(), 'desktop-'+name+'.png'),scale:'css'})
+        }
+      }
       await open({oldPhone:true,formData:{actionId:'zalo_message_phone',accountIds:[],recentDeliveryCooldownEnabled:false},rows:[]})
       const button=page.getByRole('button',{name:'Chọn khách hàng cũ',exact:true})
       await button.click()
       const picker=page.locator('dialog.old-phone')
+      await picker.getByText('Đang chờ lượt đọc…').waitFor()
+      await capture('waiting')
+      await picker.getByRole('button',{name:'Dừng',exact:true}).click()
+      await picker.getByRole('button',{name:'Đọc lại',exact:true}).click({timeout:1000})
+      assert.equal(await picker.getByText('Đang dừng…').count(),0)
       await picker.getByRole('button',{name:'Dừng',exact:true}).click()
       await picker.getByText('Dùng 5.000 SĐT đã đọc').waitFor()
+      await picker.getByText(/0 \/ 1 chiến dịch/).waitFor()
+      await picker.getByText(/\(1 chiến dịch, 3 tài khoản\)/).waitFor()
+      await capture('progress')
+      assert.equal(await picker.locator('.op-summary label').evaluate(el=>getComputedStyle(el).columnGap),'8px')
       await picker.getByRole('button',{name:/Fixture 13/}).click()
       await page.waitForFunction(()=>window.dataValidationSmoke.state.calls.some(c=>c.method==='oldPhoneCustomers' && c.args[0].scope?.accountIds?.length===2))
       await picker.getByText(/Mọi chiến dịch/).click()
@@ -68,11 +82,29 @@ async function main() {
       await button.click()
       await picker.getByText('Chọn tất cả 20.000 SĐT').click()
       await picker.getByRole('button',{name:'Thêm vào chiến dịch'}).click()
-      await picker.getByText(/Data được chia đều cho 3 tài khoản gửi/).waitFor()
+      await picker.getByText(/Đã chọn 20\.000 khách\. Data được chia đều cho 3 tài khoản gửi\./).waitFor()
+      assert.equal(await picker.getByText(/bỏ 0 SĐT/).count(),0)
+      await capture('confirm')
+      const footerGap = await picker.locator('.op-confirm').evaluate(box =>
+        box.querySelector('footer button').getBoundingClientRect().top - box.querySelector('table').getBoundingClientRect().bottom)
+      assert.ok(footerGap>=0 && footerGap<=16)
       assert.deepEqual(await picker.locator('.op-box tbody tr td:last-child').allTextContents(),['6.667','6.667','6.666','20.000'])
       await picker.getByRole('button',{name:'Thêm 20.000 SĐT'}).click()
       await picker.waitFor({state:'detached'})
       await form.getByText(/20\.000 từ khách hàng cũ/).waitFor()
+      const grid = form.locator('.campaign-grid.old-phone-data')
+      await grid.locator('..').evaluate(el => el.scrollIntoView({block:'center'}))
+      await capture('form')
+      const layout = await grid.locator('tbody tr').evaluateAll(rows => rows.map(row=>{
+        const phone=row.querySelector('td:nth-child(3) input')
+        const origin=row.querySelector('td.phone-origin')
+        const range=document.createRange()
+        range.selectNodeContents(origin)
+        return {digits:phone.value.length,input:phone.clientWidth,required:phone.scrollWidth,origin:origin.clientWidth,lines:range.getClientRects().length}
+      }))
+      console.log('Desktop grid',layout.length,layout[0])
+      assert.equal(layout.length,100)
+      assert.ok(layout.every(r=>r.digits===10 && r.input>=r.required && r.lines===1))
       await save.click()
       await page.waitForFunction(()=>window.dataValidationSmoke.state.calls.filter(c=>c.method==='createCampaignInputDataBatch').length===3)
       const writes=(await snapshot()).calls.filter(c=>c.method==='createCampaignInputDataBatch').map(c=>c.args[0])

@@ -68,7 +68,8 @@ export const oldPhoneText = {
   addWeb: 'Thêm vào danh sách',
   confirm: (a: number) => `Thêm ${n(a)} SĐT vào chiến dịch?`,
   accept: (a: number) => `Thêm ${n(a)} SĐT`,
-  skip: (a: number, b: number) => `Đã chọn ${n(a)} khách, bỏ ${n(b)} SĐT đã có trong data của chiến dịch.`,
+  skip: (a: number, b: number) =>
+    b === 0 ? `Đã chọn ${n(a)} khách.` : `Đã chọn ${n(a)} khách, bỏ ${n(b)} SĐT đã có trong data của chiến dịch.`,
   split: (a: number) => `Data được chia đều cho ${n(a)} tài khoản gửi.`,
   sender: 'Tài khoản gửi',
   amount: 'Số SĐT',
@@ -83,6 +84,7 @@ export const oldPhoneText = {
   cooldown: (a: number) => `Chưa nhận tin trong ${a} ngày`,
   reading: (a: number) => (a ? `Đang đọc khách từ ${n(a)} chiến dịch…` : 'Đang đọc…'),
   info: 'Đang đọc khách hàng cũ. Bạn có thể dừng và sử dụng các SĐT đã đọc.',
+  waiting: 'Đang chờ lượt đọc…',
   stopping: 'Đang dừng…',
   eta: (a: number) => `khoảng ${n(a)} phút nữa`,
   stop: 'Dừng',
@@ -138,12 +140,14 @@ export type OldPhoneBatch = {
   asOf: string
   total: number
   done: number
+  customerCampaigns: number
   messages: number
   missing: number
 }
 type Progress = Omit<OldPhoneBatch, 'rows' | 'cursor'> & { step: number; more: boolean; size: number; capped: boolean }
 type OldPhonePage = { rows: OldPhoneRow[]; total: number; recent: number; tags: string[] }
 export type OldPhoneResponse = {
+  waiting?: true
   catalog?: OldPhoneCatalog
   progress?: Progress
   page?: OldPhonePage
@@ -220,7 +224,6 @@ const rowBytes = (packed: string) => packed.length * 2 + 160
 export class OldPhoneCache {
   private entries = new Map<string, Entry>()
   private busy = new Map<string, { owner: string }>()
-  private waiters = new Map<string, (cancelled?: boolean) => void>()
 
   constructor(
     private readonly maxBytes = OLD_PHONE_CACHE_BYTES,
@@ -245,42 +248,17 @@ export class OldPhoneCache {
     return used <= this.maxBytes
   }
 
-  private wake() {
-    for (const notify of this.waiters.values()) notify()
-  }
-
-  // Wait outside the DB coordinator. Closing a form, completing a batch or TTL expiry wakes waiters.
-  private waitForRoom(key: string, signal?: AbortSignal) {
-    return new Promise<boolean>((resolve) => {
-      const abort = () => notify(true)
-      const notify = (cancelled = false) => {
-        clearTimeout(timer)
-        this.waiters.delete(key)
-        signal?.removeEventListener('abort', abort)
-        resolve(!cancelled)
-      }
-      let until = Date.now() + ttl
-      for (const [key, e] of this.entries) if (!this.busy.has(key)) until = Math.min(until, e.expires)
-      const timer = setTimeout(notify, Math.max(1, until - Date.now()))
-      this.waiters.set(key, notify)
-      signal?.addEventListener('abort', abort, { once: true })
-    })
-  }
-
   clear() {
     this.entries.clear()
     this.busy.clear()
-    for (const notify of this.waiters.values()) notify(true)
   }
   async read(owner: string, req: OldPhoneRequest, rpc: Rpc, signal?: AbortSignal): Promise<OldPhoneResponse> {
     this.prune()
     if (!req || typeof req.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(req.id)) throw new Error()
     const key = JSON.stringify([owner, req.id])
     if (req.op === 'release') {
-      this.waiters.get(key)?.(true)
       this.entries.delete(key)
       this.busy.delete(key)
-      this.wake()
       return {}
     }
     if (req.op === 'campaigns') {
@@ -308,12 +286,8 @@ export class OldPhoneCache {
       if (entry?.progress.capped || (entry && req.step === entry.progress.step - 1)) return { progress: entry.progress }
       if ((entry?.progress.step ?? 0) !== req.step || (entry && !entry.progress.more))
         return { error: oldPhoneText.expired }
-      if (this.waiters.has(key)) throw new Error()
-      while (!this.hasRoom(owner)) {
-        if (signal?.aborted) throw new Error()
-        if (!(await this.waitForRoom(key, signal))) return {}
-        this.prune()
-      }
+      // No DB work or pending HTTP request until a full share is available.
+      if (!this.hasRoom(owner)) return { waiting: true }
       if (signal?.aborted || this.busy.has(key) || this.entries.get(key) !== entry) throw new Error()
       const job = { owner }
       this.busy.set(key, job)
@@ -324,6 +298,9 @@ export class OldPhoneCache {
           batch.rows.length > 5000 ||
           !Array.isArray(batch.accounts) ||
           !Number.isFinite(Date.parse(batch.asOf)) ||
+          !Number.isInteger(batch.customerCampaigns) ||
+          batch.customerCampaigns < 0 ||
+          batch.customerCampaigns > batch.total ||
           !Number.isInteger(batch.messages)
         )
           throw new Error()
@@ -363,6 +340,7 @@ export class OldPhoneCache {
           more: !capped && batch.cursor != null,
           asOf: batch.asOf,
           done: batch.done,
+          customerCampaigns: batch.customerCampaigns,
           total: batch.total,
           size: rows.size,
           messages: (entry?.progress.messages ?? 0) + batch.messages,
@@ -382,7 +360,6 @@ export class OldPhoneCache {
         return { progress }
       } finally {
         if (this.busy.get(key) === job) this.busy.delete(key)
-        this.wake()
       }
     }
     if (!entry) return { error: oldPhoneText.expired }
@@ -507,6 +484,8 @@ export class OldPhonePicker {
   selected = new Map<string, OldPhoneRecipient>()
   etaMinutes = 0
   reading = false
+  waiting = false
+  retryAfterWait = false
   loading = false
   stopped = false
   error = ''
@@ -534,6 +513,7 @@ export class OldPhonePicker {
       void this.port({ op: 'release', id }).catch(() => {})
     }
     this.run?.abort()
+    this.waiting = false
     this.lookup?.abort()
     this.query++
   }
@@ -555,6 +535,7 @@ export class OldPhonePicker {
     this.index = 0
     this.page = emptyPage()
     this.progress = undefined
+    this.retryAfterWait = false
     this.loading = false
     this.stopped = false
     this.paused = false
@@ -562,20 +543,42 @@ export class OldPhonePicker {
     await this.read(run)
   }
   private async read(run: AbortController) {
-    const started = Date.now(),
-      before = this.progress?.done ?? 0
+    let started = Date.now()
+    const before = this.progress?.done ?? 0
     this.etaMinutes = 0
     this.reading = true
     this.stopped = false
     this.error = ''
     this.emit()
     try {
-      do {
+      while (!run.signal.aborted) {
         const res = await this.port(
           { op: 'step', scope: this.scope, step: this.progress?.step ?? 0, id: this.id },
           run.signal
         )
         if (run.signal.aborted) return
+        if (res.waiting) {
+          this.waiting = true
+          if (this.paused) {
+            this.stop()
+            return
+          }
+          this.emit()
+          if (run.signal.aborted) return
+          // Only one request at a time. Stop and unmount cancel both the timer and any retry in flight.
+          await new Promise<void>((resolve) => {
+            const finish = () => {
+              clearTimeout(timer)
+              run.signal.removeEventListener('abort', finish)
+              resolve()
+            }
+            const timer = setTimeout(finish, 2000)
+            run.signal.addEventListener('abort', finish, { once: true })
+          })
+          started = Date.now()
+          continue
+        }
+        this.waiting = false
         if (!res.progress) {
           this.error = res.error || oldPhoneText.failed
           break
@@ -588,19 +591,31 @@ export class OldPhonePicker {
         if (res.progress.capped && !res.progress.size) this.page = emptyPage()
         else await this.show(0, undefined, true)
         if (run.signal.aborted) return
-        if (this.error || this.paused) break
-      } while (this.progress.more)
+        if (this.error || this.paused || !this.progress.more) break
+      }
     } catch {
       if (!run.signal.aborted) this.error = oldPhoneText.failed
     } finally {
       if (!run.signal.aborted) {
-        this.stopped = Boolean(this.progress?.capped || this.progress?.more || !this.progress)
+        this.waiting = false
+        this.stopped = Boolean(this.progress?.capped || this.progress?.more)
         this.reading = false
         this.emit()
       }
     }
   }
   stop() {
+    if (this.waiting) {
+      // Keep the form id for catalog filters. A fresh read will use a new id.
+      this.run?.abort()
+      void this.port({ op: 'release', id: this.id }).catch(() => {})
+      this.waiting = false
+      this.reading = false
+      this.paused = false
+      this.retryAfterWait = true
+      this.emit()
+      return
+    }
     this.paused = true
     this.emit()
   }

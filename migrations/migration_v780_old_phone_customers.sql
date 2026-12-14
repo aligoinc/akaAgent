@@ -100,6 +100,9 @@ DECLARE
   remaining int := 5000;
   total int := 0;
   done int := coalesce((cur->>'done')::int,0);
+  customer_campaigns int := coalesce((cur->>'customerCampaigns')::int,0);
+  counted boolean;
+  has_more boolean;
   result jsonb;
 BEGIN
   -- Only campaigns are date-filtered. Keep the (campaign, detail) keyset at microsecond precision.
@@ -144,8 +147,16 @@ BEGIN
       WHERE a.staff_id+0=p_staff_id AND a.organization_id+0=p_organization_id AND a.account_id=s.account_id
         AND a.contact_type='person' AND a.is_delete=false AND a.uid=s.target->>'uid' LIMIT 1
     ) ct ON true;
-    IF jsonb_array_length(part)>remaining THEN
-      part := part - remaining;
+    -- Count a source as soon as it contributes a valid phone, even across a mid-campaign cursor.
+    -- Discard the lookahead row first. Empty campaigns only advance the progress counter.
+    has_more := jsonb_array_length(part)>remaining;
+    IF has_more THEN part := part - remaining; END IF;
+    counted := coalesce(c.id=after_campaign AND (cur->>'counted')::boolean,false);
+    IF NOT counted AND EXISTS (SELECT FROM jsonb_array_elements(part) v WHERE v->>'phone' ~ '^0[35789][0-9]{8}$') THEN
+      counted := true;
+      customer_campaigns := customer_campaigns+1;
+    END IF;
+    IF has_more THEN
       next_cursor := jsonb_build_object('campaign',c.id,'created',c.created_at,'snapshot',snapshot_at,
         'at',part->-1->>'at','id',part->-1->>'id','done',done);
       parts := array_append(parts,part);
@@ -167,6 +178,9 @@ BEGIN
   IF cardinality(chosen)>0 AND total<>cardinality(chosen) THEN
     RAISE EXCEPTION 'old_phone_campaign' USING ERRCODE='42501';
   END IF;
+  IF next_cursor IS NOT NULL THEN
+    next_cursor := next_cursor || jsonb_build_object('customerCampaigns',customer_campaigns,'counted',counted);
+  END IF;
   WITH hits AS MATERIALIZED (
     SELECT x->>'phone' phone,x->>'name' AS name,(x->>'at')::timestamptz AS at,(x->>'id')::bigint AS id,
       (x->>'sender')::bigint AS sender,x->>'campaign' AS campaign,x->'tags' AS tags
@@ -180,7 +194,7 @@ BEGIN
     FROM hits WHERE phone ~ '^0[35789][0-9]{8}$' GROUP BY phone
   )
   SELECT jsonb_build_object('accounts',accounts,'total',total,'done',done,'cursor',next_cursor,
-    'asOf',snapshot_at,'messages',(SELECT count(*) FROM hits),
+    'asOf',snapshot_at,'customerCampaigns',customer_campaigns,'messages',(SELECT count(*) FROM hits),
     'missing',(SELECT count(*) FROM hits WHERE phone IS NULL OR phone !~ '^0[35789][0-9]{8}$'),
     'rows',coalesce(jsonb_agg(jsonb_build_object('phone',phone,'name',name,'count',count,'senderIds',senders,
       'lastAt',last_at,'lastId',last_id::text,'campaign',campaign,
@@ -203,7 +217,7 @@ BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('private.old_phone_sources_v1(bigint,bigint,jsonb)','9e855922c51b42c95761a439ae99e1dd'),
     ('public.aka_agent_old_phone_campaigns_v1(bigint,bigint,jsonb)','3ad09b27766ed5aa0c0749f7c558ddc1'),
-    ('public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)','cc213b46e9593367b5bb87bc8411d3ef')
+    ('public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)','3480867c84171ab50a980d998baca20c')
   ) AS t(sig,checksum) LOOP
     SELECT * INTO STRICT p FROM pg_proc WHERE oid=to_regprocedure(f.sig);
     IF md5(pg_get_functiondef(p.oid)) IS DISTINCT FROM f.checksum OR p.prosecdef OR p.provolatile<>'s'

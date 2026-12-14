@@ -16919,10 +16919,10 @@ export default function CampaignAgentFormModal({
             <td>
               <input type="text" value={d.name || ''} onChange={e => updateDetailRow(i, 'name', e.target.value)} placeholder="Tên..." disabled={isEditingSavedCampaign} />
             </td>
-            <td>
+            <td className="phone-number">
               <input type="text" value={d.phone || ''} onChange={e => updateDetailRow(i, 'phone', e.target.value)} placeholder="SĐT..." disabled={isEditingSavedCampaign} />
             </td>
-            {oldPhoneCount > 0 && <td>{oldPhoneRows.has(d) ? oldPhoneText.short : ''}</td>}
+            {oldPhoneCount > 0 && <td className="phone-origin">{oldPhoneRows.has(d) ? oldPhoneText.short : ''}</td>}
             {isMobileManagedSmsCampaign ? (
               <>
                 <td title={formatInputDataPhoneCarrier(d)}>
@@ -17942,7 +17942,7 @@ export default function CampaignAgentFormModal({
                   ) : (
                     <div className="campaign-details-grid">
                       <div className="stepper-grid-container">
-                        <table className="campaign-grid">
+                        <table className={oldPhoneCount > 0 ? 'campaign-grid old-phone-data' : 'campaign-grid'}>
                           <thead>
                           {isCommentSeedingPostCampaign || isFindDataSearchCampaign || isFacebookJoinGroupCampaign || isZaloJoinGroupLinkCampaign ? (
                             <tr>
@@ -17962,8 +17962,8 @@ export default function CampaignAgentFormModal({
                             <tr>
                               <th className="campaign-grid-index-col">STT</th>
                               <th>Tên</th>
-                              <th>Số điện thoại</th>
-                              {oldPhoneCount > 0 && <th>{oldPhoneText.origin}</th>}
+                              <th className="phone-number">Số điện thoại</th>
+                              {oldPhoneCount > 0 && <th className="phone-origin">{oldPhoneText.origin}</th>}
                               {isMobileManagedSmsCampaign ? (
                                 <>
                                   <th>Nhà mạng</th>

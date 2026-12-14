@@ -2,6 +2,8 @@
 
 Trạng thái **đã duyệt 14/12/2026**. Giữ số thứ tự của bản duyệt, kể cả các câu đã xoá. Các con số, tên, ngày và nhãn là ví dụ để thể hiện đúng cách ghép câu trong ứng dụng. Các tên chiến dịch, tài khoản, tag, trạng thái và tên người nhận thực tế do dữ liệu cung cấp.
 
+Hai câu bổ sung 51a và 87a **đã duyệt 14/12/2026**. Dùng 51a trong lúc chờ chỗ đọc. Dùng 87a khi không bỏ SĐT nào và giữ câu 87 khi có SĐT trùng. Tiến độ đếm chiến dịch đã đọc xong. Tóm tắt đếm chiến dịch đã có khách được đọc, kể cả chiến dịch đang đọc dở.
+
 Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người nhận vẫn giữ nguyên. Bản này liệt kê phần mới của Desktop, Web và iOS, gồm cả nhãn đọc màn hình.
 
 ## Mở từ danh sách người nhận
@@ -74,6 +76,7 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | STT | Nội dung |
 | --- | --- |
 | 51 | Đang đọc… |
+| 51a | Đang chờ lượt đọc… |
 | 52 | Đang đọc khách từ 1.710 chiến dịch… |
 | 53 | 150 / 1.710 chiến dịch · 18.420 lượt nhắn tin · 6.912 SĐT |
 | 54 | khoảng 2 phút nữa |
@@ -120,6 +123,7 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | 85 | Thêm vào danh sách |
 | 86 | Thêm 1.242 SĐT vào chiến dịch? |
 | 87 | Đã chọn 1.284 khách, bỏ 42 SĐT đã có trong data của chiến dịch. |
+| 87a | Đã chọn 20.000 khách. |
 | 88 | Data được chia đều cho 3 tài khoản gửi. |
 | 89 | Tài khoản gửi |
 | 90 | Số SĐT |
