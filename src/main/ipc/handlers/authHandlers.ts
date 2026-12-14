@@ -1,12 +1,12 @@
 import type { DeviceLoginSource } from '../../../shared/deviceIdentity'
-import { getCurrentDeviceIdentity, resetCompositeSelection } from '../../services/deviceIdentity'
+import { getCurrentDeviceIdentity, getLegacyDeviceIdentity, getV2DeviceIdentity, resetCompositeSelection } from '../../services/deviceIdentity'
 import { app, ipcMain, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { AuthUser, AuthLoginResult, AuthBootstrapResult, AuthLocalState, AuthRenewalRecheckResult, AuthRenewalRequired, IPC_EVENTS, LoginPreferences, SavedLoginCredentials } from '../../../shared/types'
 import { acceptPolicyAndLogin, changePassword, checkRememberedDeviceLogin, checkRenewalStatus, createRenewalPortalLink, login, recoverDeviceCredentials, resetDeviceLock, updateUseTestWorkflow } from '../../data/repositories/authRepository'
 import { RenewalRequiredError } from '../../data/repositories/entitlementRepository'
 import { DesktopSessionRejected } from '../../data/desktopSession'
-import { renewalManualLoginUrl, toPublicRenewal, type RenewalRequirement } from '../../../shared/renewalPortal'
+import { DEFAULT_RECOVER_ACCOUNT_URL, isRecoverAccountPortalUrl, recoverAccountUrlWithDevice, renewalManualLoginUrl, toPublicRenewal, type RenewalRequirement } from '../../../shared/renewalPortal'
 import type { RenewalWebLink } from '../../services/renewalWebService'
 import { getCurrentUser, getCurrentUserCredentials, setCurrentUser, setCurrentUserCredentials } from '../../data/currentUser'
 import { getLocalLoginStore } from '../../services/localLoginService'
@@ -359,6 +359,20 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
     const link = await createRenewalLink()
     await shell.openExternal(link.url)
     return { signed: link.signed }
+  })
+
+  // Link "Lấy lại tài khoản" ở màn đăng nhập: mở trang cổng CRM kèm mã máy sau dấu # để tài khoản chưa có email
+  // được lấy lại trên đúng máy đã dùng. Mã máy không đi qua renderer; link ngoài cổng CRM thì không gắn gì.
+  ipcMain.handle(IPC_EVENTS.AUTH_RECOVER_ACCOUNT_OPEN_EXTERNAL, async (_, requested: unknown): Promise<{ device: boolean }> => {
+    const base = typeof requested === 'string' && isRecoverAccountPortalUrl(requested) ? requested : DEFAULT_RECOVER_ACCOUNT_URL
+    const read = async (get: () => Promise<{ fingerprintHash: string }>): Promise<string | null> => {
+      try { return (await get()).fingerprintHash } catch { return null }
+    }
+    // Mã v3 là mã hiện tại; v2 và v1 chỉ để khớp lịch sử của bản app cũ. Không đọc được mã nào → mở link thường.
+    const hashes = [await read(() => getCurrentDeviceIdentity()), await read(getV2DeviceIdentity), await read(getLegacyDeviceIdentity)]
+    const url = recoverAccountUrlWithDevice(base, hashes)
+    await shell.openExternal(url)
+    return { device: url !== base }
   })
 
   return {

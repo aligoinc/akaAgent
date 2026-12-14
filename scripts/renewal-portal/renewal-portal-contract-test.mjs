@@ -118,7 +118,40 @@ await test('opid chỉ nhận dòng sản phẩm akaAgent của tổ chức', ()
   assert.equal(link.pickRenewalOrganizationProductId(null, 11), null)
 })
 
+// Link "Lấy lại tài khoản" kèm mã máy (tài khoản chưa có email được lấy lại trên đúng máy đã dùng).
+const H = char => char.repeat(64)
+const RECOVER = 'https://crm.akabiz.net/gia-han/lay-lai-tai-khoan'
+
+await test('Lấy lại tài khoản: gắn mã máy sau dấu #, bỏ mã sai dạng / trùng, tối đa 3 mã', () => {
+  assert.equal(portal.recoverAccountUrlWithDevice(RECOVER, [H('a'), H('b'), H('c')]), `${RECOVER}#may=desktop&h=${H('a')}%2C${H('b')}%2C${H('c')}`)
+  assert.equal(portal.recoverAccountUrlWithDevice(RECOVER, [H('a'), null, H('a'), 'sai', H('A')]), `${RECOVER}#may=desktop&h=${H('a')}`)
+  assert.equal(new URL(portal.recoverAccountUrlWithDevice(RECOVER, [H('1'), H('2'), H('3'), H('4')])).hash.split('%2C').length, 3)
+  // Phần sau dấu # không nằm trong phần gửi lên máy chủ.
+  const url = new URL(portal.recoverAccountUrlWithDevice(`${RECOVER}?src=desktop`, [H('a')]))
+  assert.equal(url.search, '?src=desktop')
+  assert.equal(url.pathname, '/gia-han/lay-lai-tai-khoan')
+})
+
+await test('Lấy lại tài khoản: không có mã hợp lệ hoặc link ngoài trang lấy lại của cổng CRM → giữ nguyên link', () => {
+  assert.equal(portal.recoverAccountUrlWithDevice(RECOVER, []), RECOVER)
+  assert.equal(portal.recoverAccountUrlWithDevice(RECOVER, [null, undefined, 'abc']), RECOVER)
+  for (const other of ['https://akabiz.vn/lay-lai', 'https://crm.akabiz.net/gia-han', 'https://crm.akabiz.net/gia-han/lay-lai-tai-khoan-khac',
+    'https://evil.example/gia-han/lay-lai-tai-khoan', 'http://crm.akabiz.net/gia-han/lay-lai-tai-khoan', 'khong-phai-link']) {
+    assert.equal(portal.isRecoverAccountPortalUrl(other), false, other)
+    assert.equal(portal.recoverAccountUrlWithDevice(other, [H('a')]), other)
+  }
+  assert.equal(portal.isRecoverAccountPortalUrl(`${RECOVER}/`), true)
+})
+
 if (process.env.CRM_REPO) {
+  await test('trang Lấy lại tài khoản của CRM đọc được mã máy từ link Desktop', async () => {
+    const result = await build({ entryPoints: [join(resolve(process.env.CRM_REPO), 'shared/renewal-recover-device.ts')], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' })
+    const crm = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
+    const url = new URL(portal.recoverAccountUrlWithDevice(RECOVER, [H('a'), H('b')]))
+    assert.deepEqual(crm.parseRecoverDeviceFragment(url.hash), { kind: 'desktop', hashes: [H('a'), H('b')] })
+    assert.equal(crm.RECOVER_DEVICE_MAX_HASHES, portal.RECOVER_DEVICE_MAX_HASHES)
+  })
+
   await test('jsonwebtoken của CRM xác minh được link', () => {
     const jwt = createRequire(join(resolve(process.env.CRM_REPO), 'package.json'))('jsonwebtoken')
     const token = new URL(signed.url).searchParams.get('t')

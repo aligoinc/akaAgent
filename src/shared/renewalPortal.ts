@@ -20,6 +20,39 @@ export const DEFAULT_RECOVER_ACCOUNT_URL = `${RENEWAL_PORTAL_ORIGIN}${RENEWAL_PO
 export const DEFAULT_TRIAL_SIGNUP_URL = `${RENEWAL_PORTAL_ORIGIN}${RENEWAL_PORTAL_PATHS.trialSignup}`
 
 /**
+ * Trang "Lấy lại tài khoản" của cổng CRM nhận bằng chứng máy ở PHẦN SAU DẤU # của link
+ * (`#may=desktop&h=<mã máy v3>,<v2>,<v1>`): tài khoản chưa có email được lấy lại trên đúng máy đã dùng.
+ * Phần sau dấu # không gửi lên máy chủ; trang đọc xong xoá khỏi thanh địa chỉ.
+ * Hợp đồng: SqlServerDashboard `shared/renewal-recover-device.ts`, `docs/lay-lai-tai-khoan-theo-may.md`.
+ */
+export const RECOVER_DEVICE_MAX_HASHES = 3
+const DEVICE_HASH = /^[a-f0-9]{64}$/
+
+/** Chỉ đúng trang Lấy lại tài khoản của cổng CRM mới được gắn mã máy (link do cấu hình ghi đè sang nơi khác thì không). */
+export function isRecoverAccountPortalUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return isRenewalPortalUrl(value) && url.pathname.replace(/\/+$/, '') === RENEWAL_PORTAL_PATHS.recover
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Gắn mã máy vào link Lấy lại tài khoản. Mã sai dạng bị bỏ, trùng bị gộp, tối đa 3 mã (mã đầu là mã hiện tại).
+ * Link không phải trang Lấy lại tài khoản của cổng CRM, hoặc không còn mã hợp lệ → trả nguyên link.
+ */
+export function recoverAccountUrlWithDevice(value: string, hashes: ReadonlyArray<string | null | undefined>): string {
+  if (!isRecoverAccountPortalUrl(value)) return value
+  const valid = Array.from(new Set(hashes.filter((hash): hash is string => typeof hash === 'string' && DEVICE_HASH.test(hash))))
+    .slice(0, RECOVER_DEVICE_MAX_HASHES)
+  if (valid.length === 0) return value
+  const url = new URL(value)
+  url.hash = new URLSearchParams({ may: 'desktop', h: valid.join(',') }).toString()
+  return url.toString()
+}
+
+/**
  * Tiêu đề trang Nâng cấp khi đơn đã kích hoạt xong. CRM giữ cùng hằng số
  * (`RENEWAL_ORDER_COMPLETED_TITLE`); đổi một bên phải đổi bên còn lại.
  */

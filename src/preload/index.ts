@@ -243,6 +243,8 @@ const electronAPI = {
   recheckRenewal: (): Promise<AuthRenewalRecheckResult> => ipcRenderer.invoke(IPC_EVENTS.AUTH_RENEWAL_RECHECK),
   cancelRenewal: (): Promise<void> => ipcRenderer.invoke(IPC_EVENTS.AUTH_RENEWAL_CANCEL),
   openRenewalExternal: (): Promise<{ signed: boolean }> => ipcRenderer.invoke(IPC_EVENTS.AUTH_RENEWAL_OPEN_EXTERNAL),
+  // Lấy lại tài khoản: tiến trình chính gắn mã máy vào link rồi mở trình duyệt; renderer không thấy mã máy.
+  openRecoverAccount: (url: string): Promise<{ device: boolean }> => ipcRenderer.invoke(IPC_EVENTS.AUTH_RECOVER_ACCOUNT_OPEN_EXTERNAL, url),
   prepareRenewalWeb: (): Promise<RenewalWebDescriptor> => ipcRenderer.invoke(IPC_EVENTS.AUTH_RENEWAL_WEB_PREPARE),
   reloadRenewalWeb: (): Promise<RenewalWebState> => ipcRenderer.invoke(IPC_EVENTS.AUTH_RENEWAL_WEB_RELOAD),
   onRenewalWebState: (callback: (state: RenewalWebState) => void): (() => void) => {

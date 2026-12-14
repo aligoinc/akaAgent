@@ -3527,6 +3527,7 @@ export const IPC_EVENTS = {
   AUTH_RENEWAL_RECHECK: 'auth:renewal-recheck',
   AUTH_RENEWAL_CANCEL: 'auth:renewal-cancel',
   AUTH_RENEWAL_OPEN_EXTERNAL: 'auth:renewal-open-external',
+  AUTH_RECOVER_ACCOUNT_OPEN_EXTERNAL: 'auth:recover-account-open-external',
   AUTH_RENEWAL_WEB_PREPARE: 'auth:renewal-web-prepare',
   AUTH_RENEWAL_WEB_RELOAD: 'auth:renewal-web-reload',
   AUTH_RENEWAL_WEB_STATE: 'auth:renewal-web-state',
