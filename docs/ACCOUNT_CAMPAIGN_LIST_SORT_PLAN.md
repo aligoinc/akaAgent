@@ -268,7 +268,7 @@ Còn chờ: anh duyệt chữ hiển thị cho khách (mục 6).
 
 ## 9. Tình trạng code (14/12/2026)
 
-Anh: "bạn hãy thực thi code theo phương án và thiết kế". Nhánh `claude/dazzling-hopper-ecx8kc`, chưa mở PR, chưa merge, chưa build Desktop.
+Anh: "bạn hãy thực thi code theo phương án và thiết kế". Nhánh `claude/dazzling-hopper-ecx8kc`, [PR #1016](https://github.com/aligoinc/akaAgent/pull/1016) vào `dev_3` mở 14/12/2026 (đã gộp `dev_3`), chưa merge, chưa build Desktop.
 
 - **V785 đã apply akachat 18:21:12 VN 14/12/2026** theo yêu cầu ("Có / Áp đi"; sổ `20261214112112`, không apply lại;
   [biên nhận](../migrations/snapshots/desktop-campaign-page-sort-v785/apply-receipt.json): thân hàm `ad2f8b29…`, chủ / quyền / cấu hình giữ nguyên,
