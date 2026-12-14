@@ -2,7 +2,7 @@
 
 Tiếp câu 42392 của hộp thư lỗi, sau V736. Anh chốt 14/12/2026 qua bốn hộp chọn: tài khoản tự nghỉ rồi tự chạy, nghỉ 6 giờ mỗi lần, không bao giờ dừng chiến dịch, ghi chú dùng câu chờ sẵn có.
 
-**Trạng thái:** nhánh `claude/fb02-account-rest`. Đã chạy thử trên production trong giao dịch rồi huỷ 14/12 (migration và bản gỡ đều qua kiểm trước / sau). **Chưa apply, chưa mở PR.**
+**Trạng thái:** nhánh `claude/fb02-account-rest`, [PR #1005](https://github.com/aligoinc/akaAgent/pull/1005) vào `dev_3`. **Đã apply akachat 15:36:59 VN 14/12/2026** theo yêu cầu ("Mở PR và apply"): sổ `20261214083653`, md5 sổ = tệp `a8cffc5d…`, không apply lại. Chỉ dữ liệu, không nạp lại schema, 0 lỗi 5xx ([biên nhận](../migrations/snapshots/engine-facebook-v784/apply-receipt.json)). Trước đó đã chạy thử trên production trong giao dịch rồi huỷ.
 
 ## Vì sao
 
