@@ -216,10 +216,11 @@ export const TIKTOK_EVENT_BOT_PAUSE_MINUTES: Record<string, number> = {
   challenge: 60,
   login_required: 30,
   restricted: 24 * 60,
-  hidden: 24 * 60,
+  // Anh chốt 14/12/2026: 6 giờ (trước 24 giờ), V792.
+  hidden: 6 * 60,
 };
 
-/** Số lần liền TikTok ẩn câu trả lời thì bot tạm dừng (câu 8 của phương án, chờ anh chốt; đang theo đề xuất). */
+/** Số lần liền TikTok ẩn câu trả lời thì bot tạm dừng (anh duyệt 14/12/2026: 3 lần, nghỉ 6 giờ). */
 export const TIKTOK_EVENT_BOT_HIDDEN_STREAK = 3;
 
 export const TIKTOK_EVENT_BOT_PAUSE_LABELS: Record<string, string> = {

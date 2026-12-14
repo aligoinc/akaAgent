@@ -1,0 +1,12 @@
+{
+  "migration": "migration_v792_tiktok_event_bot_hidden_pause_6h",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 14/12/2026: nghỉ \"Cố định ngắn hơn\", \"6 giờ\"; rồi \"Làm ngay\" (apply trong giờ làm việc, 17:37 thứ Hai)",
+  "method": "supabase db query --linked -f; thân migration + INSERT supabase_migrations.schema_migrations (statements = nguyên văn file) trong cùng một giao dịch",
+  "before": { "ledger": "tới migration_v791_old_phone_batch_custom_plan; không nhánh nào giữ V792", "report_fn_md5": "8b76f06927aae4f3065a1d4de040e817 (V788)" },
+  "dry_run": "17:37 VN: nguyên file trong giao dịch rồi ROLLBACK, đạt (hàm thành 747f54a9…); đọc lại sau đó vẫn 8b76f069…",
+  "applied": { "version": "20261214103747", "at_vn": "2026-12-14 17:37:47", "statements_md5": "79bd832068e1a54f2374187f3293de4d", "file_md5": "79bd832068e1a54f2374187f3293de4d" },
+  "after": { "report_fn_md5": "747f54a9b0c83622a1f1118f919fd87e", "aka_agent_desktop_execute": true, "anon_execute": false },
+  "postgrest": "CREATE OR REPLACE FUNCTION làm PostgREST nạp lại schema; edge_logs 10:35–10:36 UTC 0 lỗi 5xx, 10:37 UTC 1 lỗi 500 POST rpc/aka_agent_engine_report_v1, 0 lỗi 503",
+  "rollback": "migrations/rollback_v792_tiktok_event_bot_hidden_pause_6h.sql (hàm về bản V788, nghỉ 24 giờ), rồi xoá dòng sổ"
+}
