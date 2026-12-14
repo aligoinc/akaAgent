@@ -554,12 +554,15 @@ async function actConfirm(ctx) {
   }
   if (await P.dialog(page).count()) await ctx.fail('modal_not_closed_after_add', 'dialog still open after add')
   // The "form": append, and check no duplicate data ever enters it.
+  const byPhoneKey = ctx.target === 'zalo_message_phone'
+  const formKeyOf = v => (byPhoneKey ? B.oraclePhone(v) : String(v || '').trim())
+  const prior = new Set((byPhoneKey ? ctx.form.phones : ctx.form.uids).map(formKeyOf).filter(Boolean))
+  const newKeys = got.map(row => formKeyOf(byPhoneKey ? row.phone : row.uid)).filter(Boolean)
   for (const row of got) {
-    if (ctx.target === 'zalo_message_phone') ctx.form.phones.push(row.phone)
+    if (byPhoneKey) ctx.form.phones.push(row.phone)
     else ctx.form.uids.push(row.uid)
   }
-  const keys = ctx.target === 'zalo_message_phone' ? ctx.form.phones.map(B.oraclePhone).filter(Boolean) : ctx.form.uids.map(u => String(u || '').trim()).filter(Boolean)
-  if (new Set(keys).size !== keys.length) await ctx.fail('duplicate_in_form', `the same ${ctx.target === 'zalo_message_phone' ? 'phone' : 'uid'} entered the form twice across picks`)
+  if (new Set(newKeys).size !== newKeys.length || newKeys.some(k => prior.has(k))) await ctx.fail('duplicate_in_form', `the same ${ctx.target === 'zalo_message_phone' ? 'phone' : 'uid'} entered the form twice across picks`)
   return 'end'
 }
 
@@ -651,6 +654,7 @@ async function runSequence(page, P, platform, seed, seq, findings, forms) {
       for (const [f, w] of acts) { if ((x -= w) < 0) { fn = f; break } }
       const did = await fn(ctx)
       if (!did) continue
+      if (ctx.platform === 'web' && ![actRow, actHeader, actLoadMore, actSelectAll, actClear].includes(fn)) ctx.model.selectAll = false
       STATS.steps++
       await markAction(page)
       const t = await settle(page)
