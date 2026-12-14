@@ -111,5 +111,9 @@ FB_DESKTOP_ONLY=V734 node scripts/engine-v2-facebook/desktop-fb-smoke.cjs
 
 ## Apply / gỡ
 
+Đã merge `dev_3` qua [#951](https://github.com/aligoinc/akaAgent/pull/951) lúc 13:54 VN 14/12/2026 và apply akachat lúc 13:55:23 VN
+14/12/2026 theo yêu cầu ("Merge và apply luôn đi"). Sổ `20261214065522`, md5 sổ = file `ea88ef2c…`, không apply lại.
+Chạy thử trong giao dịch rồi huỷ trước khi apply. [Biên nhận](../migrations/snapshots/engine-facebook-v734/apply-receipt.json).
+
 - Apply: chạy file migration. Đây là migration chỉ dữ liệu, apply được bất cứ lúc nào. Kiểm lại sổ ngay trước khi apply.
 - Gỡ: `migrations/rollback_v734_engine_facebook_add_friend_login_page.sql`. Chỉ chạy khi block đang đúng bản V734.
