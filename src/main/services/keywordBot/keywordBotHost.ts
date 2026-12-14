@@ -9,7 +9,7 @@ import {
 } from '../../data/repositories/keywordBotRepository'
 import { monotonicNow } from '../../../shared/monotonicNow'
 import {
-  KEYWORD_BOT_RELOAD_ACTIONS, KEYWORD_BOT_UI_ACTIONS,
+  KEYWORD_BOT_RELOAD_ACTIONS, KEYWORD_BOT_UI_ACTIONS, isKeywordBotTiktok,
   type KeywordBotCallResult, type KeywordBotMedia, type KeywordBotReserveResult, type KeywordBotRunnerConfig, type KeywordBotRunnerTarget, type KeywordBotStates
 } from '../../../shared/keywordBot'
 import { cleanupCampaignMediaTempFiles, downloadCampaignMediaUrl } from '../campaignMediaSource'
@@ -18,6 +18,7 @@ import { captureKeywordBotEvidence } from './keywordBotEvidence'
 import { KeywordBotRuntime } from './keywordBotRuntime'
 import { ElectronMessengerSession, MESSENGER_LISTEN_BLOCK, MESSENGER_REPLY_BLOCK, readMessengerScripts, type MessengerBlockSource, type MessengerScripts } from './messengerSession'
 import type { LoadedKeywordBotMedia } from './keywordBotTypes'
+import { readTiktokDmListenConfig, TiktokDmSession, TIKTOK_DM_LISTEN_BLOCK, TIKTOK_DM_REPLY_BLOCK, type TiktokDmBlockSource, type TiktokDmListenConfig } from './tiktokDmSession'
 
 const BLOCK_TTL_MS = 10 * 60_000
 
@@ -40,6 +41,30 @@ function createBlockSource(): MessengerBlockSource & { invalidate(): void } {
     },
     invalidate() {
       scripts = null
+      reply = null
+    }
+  }
+}
+
+function createTiktokBlockSource(): TiktokDmBlockSource & { invalidate(): void } {
+  let listen: { at: number; value: TiktokDmListenConfig } | null = null
+  let reply: { at: number; value: string } | null = null
+  const code = async (name: string): Promise<string> => {
+    const block = await getBlockByName(name)
+    if (!block?.code) throw new Error(`Không đọc được block ${name}`)
+    return block.code
+  }
+  return {
+    async listenConfig() {
+      if (!listen || monotonicNow() - listen.at > BLOCK_TTL_MS) listen = { at: monotonicNow(), value: await readTiktokDmListenConfig(await code(TIKTOK_DM_LISTEN_BLOCK)) }
+      return listen.value
+    },
+    async replyCode() {
+      if (!reply || monotonicNow() - reply.at > BLOCK_TTL_MS) reply = { at: monotonicNow(), value: await code(TIKTOK_DM_REPLY_BLOCK) }
+      return reply.value
+    },
+    invalidate() {
+      listen = null
       reply = null
     }
   }
@@ -78,6 +103,7 @@ export function createDesktopKeywordBot(options: {
   const client: KeywordBotClientInfo = { kind: 'desktop', version: app.getVersion() }
   const runnerId = `desktop:${randomUUID()}`
   const blocks = createBlockSource()
+  const tiktokBlocks = createTiktokBlockSource()
   const lastWarnAt = new Map<string, number>()
 
   const runtime = new KeywordBotRuntime({
@@ -90,16 +116,20 @@ export function createDesktopKeywordBot(options: {
     report: payload => runKeywordBotAction('runner_report', payload as unknown as Record<string, unknown>, client),
     log: items => runKeywordBotAction('runner_log', { items, runner: runnerId }, client),
     isRpcMissing: isKeywordBotRpcMissing,
-    createSession: (target: KeywordBotRunnerTarget) => new ElectronMessengerSession(target.accountId, {
-      blocks,
-      isSessionPrepared: () => options.proxyRuntime.isAccountSessionPrepared({ id: target.accountId, proxyId: target.proxyId ?? undefined }),
-      evidence: captureKeywordBotEvidence
-    }),
+    createSession: (target: KeywordBotRunnerTarget) => {
+      const isSessionPrepared = (): boolean => options.proxyRuntime.isAccountSessionPrepared({ id: target.accountId, proxyId: target.proxyId ?? undefined })
+      return isKeywordBotTiktok(target.channel)
+        ? new TiktokDmSession(target.accountId, { blocks: tiktokBlocks, isSessionPrepared, evidence: captureKeywordBotEvidence })
+        : new ElectronMessengerSession(target.accountId, { blocks, isSessionPrepared, evidence: captureKeywordBotEvidence })
+    },
     loadMedia: loadKeywordBotMedia,
     newRequestKey: () => randomUUID(),
     onStates: options.onStates,
     warn: (kind, detail) => {
-      if (kind === 'open_failed' || kind === 'channel_silent') blocks.invalidate()
+      if (kind === 'open_failed' || kind === 'channel_silent') {
+        blocks.invalidate()
+        tiktokBlocks.invalidate()
+      }
       const key = `${kind}:${String(detail?.accountId ?? '')}`
       if (monotonicNow() - (lastWarnAt.get(key) ?? -Infinity) < 60_000) return
       lastWarnAt.set(key, monotonicNow())

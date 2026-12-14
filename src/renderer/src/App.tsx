@@ -383,8 +383,8 @@ export default function App() {
     if (!facebookMessagesKey && activePage === 'fb-messages') setActivePage('campaigns')
   }, [facebookMessagesKey, activePage])
 
-  // Bot từ khoá: chỉ hiện khi bộ chạy trong app báo tính năng được mở cho nhân viên này (V692).
-  const keywordBotSession = user && canUsePlatform('facebook', user.entitlements) ? `${user.organizationId}:${user.staffId}` : null
+  // Bot từ khoá: chỉ hiện khi bộ chạy trong app báo tính năng được mở cho nhân viên này (V692; TikTok theo tiktok.campaigns, V782).
+  const keywordBotSession = user && (canUsePlatform('facebook', user.entitlements) || user.tiktokEnabled === true) ? `${user.organizationId}:${user.staffId}` : null
   useKeywordBotStatesSubscription(keywordBotSession)
   const keywordBotEnabled = useKeywordBotStore(state => state.states?.enabled === true)
   const keywordBotKey = keywordBotSession && keywordBotEnabled ? keywordBotSession : null

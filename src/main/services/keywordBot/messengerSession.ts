@@ -47,7 +47,8 @@ export async function readMessengerScripts(code: string): Promise<MessengerScrip
   return { url, install: String(output.install), drain: String(output.drain), probe: String(output.probe) }
 }
 
-function createHiddenWindow(partition: string): BrowserWindow {
+/** `userAgent` null: giữ UA gốc của app (cửa sổ TikTok dùng như chiến dịch TikTok, không giả Chrome Windows). */
+export function createHiddenWindow(partition: string, userAgent: string | null = DEFAULT_USER_AGENT): BrowserWindow {
   const win = new BrowserWindow({
     width: 1920,
     height: 1080,
@@ -66,7 +67,7 @@ function createHiddenWindow(partition: string): BrowserWindow {
   })
   win.setMenuBarVisibility(false)
   const wc = win.webContents
-  wc.setUserAgent(DEFAULT_USER_AGENT)
+  if (userAgent) wc.setUserAgent(userAgent)
   wc.setBackgroundThrottling(false)
   wc.setAudioMuted(true)
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -78,7 +79,7 @@ function createHiddenWindow(partition: string): BrowserWindow {
 }
 
 /** Trang đưa cho block, khoá lại được: lượt đã chốt kết quả thì block chạy dở không bấm thêm gì. */
-function gatedPage(page: PageController, gate: { stopped: boolean }): PageController {
+export function gatedPage(page: PageController, gate: { stopped: boolean }): PageController {
   return new Proxy(page, {
     get(target, prop) {
       const value: unknown = Reflect.get(target, prop, target)
@@ -91,25 +92,30 @@ function gatedPage(page: PageController, gate: { stopped: boolean }): PageContro
   })
 }
 
-function destroyWindow(win: BrowserWindow | null): void {
+export function destroyWindow(win: BrowserWindow | null): void {
   if (!win || win.isDestroyed()) return
   try { win.destroy() } catch { /* đã đóng */ }
 }
 
 export class ElectronMessengerSession implements MessengerSession {
-  private readonly partition: string
-  private listener: BrowserWindow | null = null
-  private listenerReady = false
+  protected readonly partition: string
+  protected listener: BrowserWindow | null = null
+  protected listenerReady = false
   private scripts: MessengerScripts | null = null
-  private sender: BrowserWindow | null = null
+  protected sender: BrowserWindow | null = null
   private senderPage: PageController | null = null
   private senderBusy = false
   private senderIdleAt = 0
-  private destroyed = false
+  protected destroyed = false
+  /** Tên block nghe / gửi (ghi kèm ảnh lỗi); kênh khác đổi ở lớp con. */
+  protected listenBlockName = MESSENGER_LISTEN_BLOCK
+  protected replyBlockName = MESSENGER_REPLY_BLOCK
+  /** UA của cửa sổ ẩn; null = UA gốc của app. */
+  protected userAgent: string | null = DEFAULT_USER_AGENT
 
   constructor(
-    private readonly accountId: number,
-    private readonly options: {
+    protected readonly accountId: number,
+    protected readonly options: {
       blocks: MessengerBlockSource
       isSessionPrepared: () => boolean
       /** Chụp ảnh + DOM trang lúc lỗi, trả mã ảnh. */
@@ -136,7 +142,7 @@ export class ElectronMessengerSession implements MessengerSession {
     if (this.destroyed) throw new Error('Phiên đã đóng')
     const scripts = await this.options.blocks.listenScripts()
     this.scripts = scripts
-    const win = createHiddenWindow(this.partition)
+    const win = createHiddenWindow(this.partition, this.userAgent)
     this.listener = win
     win.on('closed', () => {
       if (this.listener !== win) return
@@ -151,7 +157,7 @@ export class ElectronMessengerSession implements MessengerSession {
   }
 
   /** Chạy trên khung chính, không đợi trang hết "đang tải" (trang Messenger tải tài nguyên liên tục). */
-  private async run(win: BrowserWindow, code: string): Promise<unknown> {
+  protected async run(win: BrowserWindow, code: string): Promise<unknown> {
     if (win.isDestroyed()) throw new Error('Cửa sổ Messenger đã đóng')
     const frame = win.webContents.mainFrame
     if (!frame) throw new Error('Cửa sổ Messenger chưa có trang')
@@ -195,10 +201,10 @@ export class ElectronMessengerSession implements MessengerSession {
   }
 
   async captureListener(code: string, message: string | null): Promise<void> {
-    await this.capture(this.listener, { accountId: this.accountId, step: 'listen', code, message, blockName: MESSENGER_LISTEN_BLOCK })
+    await this.capture(this.listener, { accountId: this.accountId, step: 'listen', code, message, blockName: this.listenBlockName })
   }
 
-  private async capture(win: BrowserWindow | null, input: KeywordBotEvidenceInput): Promise<string | null> {
+  protected async capture(win: BrowserWindow | null, input: KeywordBotEvidenceInput): Promise<string | null> {
     if (!this.options.evidence || !win || win.isDestroyed()) return null
     return this.options.evidence(win.webContents, input).catch(() => null)
   }
@@ -209,14 +215,14 @@ export class ElectronMessengerSession implements MessengerSession {
     const trace = Array.isArray(output.route?.trace) ? Array.from(output.route.trace as unknown[]).map(String).join(' > ') : ''
     const screenshotId = await this.capture(this.sender, {
       accountId: this.accountId, step: 'reply', code: output.reason ?? output.outcome,
-      message: [output.errorMessage, trace].filter(Boolean).join(' | ') || null, blockName: MESSENGER_REPLY_BLOCK
+      message: [output.errorMessage, trace].filter(Boolean).join(' | ') || null, blockName: this.replyBlockName
     })
     return screenshotId ? { ...output, route: { ...output.route, screenshotId } } : output
   }
 
   private openSender(): PageController {
     if (this.sender && !this.sender.isDestroyed() && this.senderPage) return this.senderPage
-    const win = createHiddenWindow(this.partition)
+    const win = createHiddenWindow(this.partition, this.userAgent)
     this.sender = win
     this.senderPage = new PageController(win.webContents)
     win.on('closed', () => {
@@ -243,7 +249,7 @@ export class ElectronMessengerSession implements MessengerSession {
       const gate = { stopped: false }
       const page = gatedPage(this.openSender(), gate)
       const aborted = new Promise<'aborted'>(resolve => signal.addEventListener('abort', () => resolve('aborted'), { once: true }))
-      const execution = new BlockExecutor().execute({ code, blockName: MESSENGER_REPLY_BLOCK }, {
+      const execution = new BlockExecutor().execute({ code, blockName: this.replyBlockName }, {
         input: { ...input }, page, vars: vars as Record<string, unknown>, signal
       })
       const raced = await Promise.race([execution, aborted])

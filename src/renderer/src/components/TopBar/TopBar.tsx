@@ -134,8 +134,8 @@ export default function TopBar({
   const canOpenCrm = user?.organizationId === 1
   const canOpenAdmin = canAccessAdmin(user)
   const canOpenFacebookMessages = canUsePlatform('facebook', user?.entitlements)
-  // Bộ chạy bot từ khoá báo tính năng được mở (V692) thì mới có mục này.
-  const canOpenKeywordBot = useKeywordBotStore(state => state.states?.enabled === true) && canOpenFacebookMessages
+  // Bộ chạy bot từ khoá báo tính năng được mở (V692; TikTok V782) thì mới có mục này.
+  const canOpenKeywordBot = useKeywordBotStore(state => state.states?.enabled === true) && (canOpenFacebookMessages || user?.tiktokEnabled === true)
   // Bot sự kiện chỉ gửi tin Zalo: hiện khi có gói Zalo (công tắc event_bot do trang Web kiểm).
   const canOpenEventBot = canUsePlatform('zalo', user?.entitlements)
   const facebookUnread = useFacebookMessagesUnreadStore(state => state.summary)

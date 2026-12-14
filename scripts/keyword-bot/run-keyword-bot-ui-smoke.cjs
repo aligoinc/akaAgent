@@ -12,7 +12,8 @@ const { build } = require('esbuild')
 const { chromium } = require('playwright')
 const { startCluster, requireFrom } = require('../fixtures/campaign-outcome-engine/pg-fixture.cjs')
 requireFrom('pg').types.setTypeParser(20, Number)
-const { FIXTURE, UP, callRpc } = require('./db-fixture.cjs')
+const { FIXTURE, UP, CLIENT, TIKTOK_CLIENT, TIKTOK_FIXTURE, callRpc } = require('./db-fixture.cjs')
+const V782 = require('../build-v782-sql.cjs')
 
 async function main() {
   const directory = mkdtempSync(join(tmpdir(), 'akaagent-keyword-bot-ui-'))
@@ -34,10 +35,11 @@ async function main() {
     await db.query(UP)
     await db.query("UPDATE public.auto_system_settings SET value = '{\"channels\":{\"facebook_messenger\":{\"audience\":\"all\"}}}' WHERE key = 'keyword_bot'")
     const rpcDb = await cluster.connect() // lời gọi của trang đổi vai trong giao dịch, bài đọc database bằng kết nối khác
+    let client = CLIENT
     let queue = Promise.resolve()
     const rpc = (action, payload) => {
       const run = queue.then(async () => {
-        try { return await callRpc(rpcDb, 4, action, payload) } catch (e) { return { ok: false, code: 'network', message: 'Không kết nối được máy chủ. Vui lòng thử lại.', detail: String(e.message) } }
+        try { return await callRpc(rpcDb, 4, action, payload, client) } catch (e) { return { ok: false, code: 'network', message: 'Không kết nối được máy chủ. Vui lòng thử lại.', detail: String(e.message) } }
       })
       queue = run.catch(() => {})
       return run
@@ -352,6 +354,53 @@ async function main() {
         if (shots) await p.screenshot({ path: join(shots, `kw-12-${dark ? 'dark' : 'light'}-${width}.png`) })
         assert.deepEqual(p.consoleErrors, []); await next.context.close()
       }
+    })
+    await test('TikTok (V782): nhãn nền tảng, câu mô tả, tạo bot cho tài khoản TikTok, câu trạng thái / lý do / lỗi theo kênh', async () => {
+      await db.query(TIKTOK_FIXTURE)
+      await db.query("INSERT INTO public.auto_elements (name, xpath, category, is_builtin) VALUES ('tiktok_captcha', '//x', 'tiktok', true)")
+      await db.query(V782.up)
+      await db.query("UPDATE public.auto_system_settings SET value = '{\"channels\":{\"facebook_messenger\":{\"audience\":\"all\"},\"tiktok_dm\":{\"audience\":\"all\"}}}' WHERE key = 'keyword_bot'")
+      client = TIKTOK_CLIENT
+      const next = await open(); const p = next.page
+      const call = (method, ...args) => p.evaluate(([name, params]) => window.kwSmoke[name](...params), [method, args])
+      await call('tiktok', true)
+      await p.locator('.app-sidebar-nav-item').filter({ hasText: 'Bot từ khoá' }).click(); await p.getByRole('heading', { name: 'Bot từ khoá', level: 1 }).waitFor()
+      assert.match(await p.locator('.kw-page').innerText(), /một hoặc nhiều tài khoản Facebook, TikTok;/)
+      const side = p.getByLabel('Tài khoản chưa có bot')
+      const tiktokRow = side.locator('.kw-row').filter({ hasText: 'TikTok thử 1' })
+      assert.match(await tiktokRow.innerText(), /TikTok thử 1\s*TikTok/)
+      // Tài khoản Facebook chưa có bot (các ca trên đã gán vài tài khoản) cũng có nhãn nền tảng.
+      const freeFb = (await db.query("SELECT a.name FROM public.auto_accounts a WHERE a.staff_id = 4 AND lower(a.flatform_type) = 'facebook' AND NOT COALESCE(a.is_delete, false) AND NOT EXISTS (SELECT 1 FROM public.auto_keyword_bot_targets t WHERE t.account_id = a.id)")).rows.map(row => row.name)
+      for (const name of freeFb) assert.match(await side.locator('.kw-row').filter({ hasText: name }).innerText(), new RegExp(name + '\\s*Facebook'))
+      assert.doesNotMatch(await side.innerText(), /TikTok xoá|TikTok của 5/)
+      await tiktokRow.getByRole('button', { name: 'Tạo bot' }).click()
+      await p.getByRole('heading', { name: 'Tạo bot từ khoá' }).waitFor()
+      assert.match(await p.locator('.kw-pick.selected').innerText(), /TikTok thử 1\s*TikTok/)
+      await p.getByRole('textbox', { name: 'Tên bot' }).fill('Bot TikTok'); await p.getByRole('radio', { name: /Mẫu gợi ý/ }).click()
+      await p.getByRole('button', { name: 'Tạo bot cho 1 tài khoản' }).click()
+      await p.getByRole('heading', { name: 'Bot TikTok', level: 1 }).waitFor()
+      assert.equal((await one("SELECT t.channel FROM public.auto_keyword_bot_targets t JOIN public.auto_keyword_bots b ON b.id = t.bot_id WHERE b.name = 'Bot TikTok'")).channel, 'tiktok_dm')
+      const bot = await one("SELECT id FROM public.auto_keyword_bots WHERE name = 'Bot TikTok'")
+      await db.query('UPDATE public.auto_keyword_bots SET is_enabled = true WHERE id = $1', [bot.id])
+      await db.query("UPDATE public.auto_keyword_bot_rules SET is_enabled = true, reply_text = 'Dạ giá đây ạ' WHERE bot_id = $1", [bot.id])
+      // Một lượt TikTok bị chặn trong nhật ký.
+      const view = (await callRpc(db, 4, 'get', { botId: bot.id }, TIKTOK_CLIENT)).data
+      const now = Date.now()
+      const r = (await callRpc(db, 4, 'runner_reserve', { accountId: 14842, channel: 'tiktok_dm', endpointKey: '', botId: bot.id, botRevision: view.revision, ruleId: view.rules[0].id,
+        questionKey: '7719047784254735873', conversationKey: '7040416799246484481', customerKey: '7040416799246484481', questionText: 'giá bao nhiêu', questionFirstAt: now - 30000,
+        questionLastAt: now - 25000, matchedKeywords: ['giá'], runner: 'ui' }, TIKTOK_CLIENT)).data
+      await callRpc(db, 4, 'runner_report', { runId: r.runId, claimToken: r.claimToken, status: 'send_failed', reasonCode: 'blocked_by_tiktok', customerName: 'KE77299', steps: [] }, TIKTOK_CLIENT)
+      await p.getByRole('button', { name: 'Danh sách bot' }).click(); await p.getByRole('button', { name: 'Bot TikTok', exact: true }).click()
+      await call('states', { ready: true, enabled: true, items: [{ accountId: 14842, channel: 'tiktok_dm', endpointKey: '', state: 'checkpoint', until: null }] })
+      await p.locator('.kw-tab').filter({ hasText: 'Tài khoản áp dụng' }).click()
+      await p.getByText('TikTok yêu cầu xác minh tài khoản').first().waitFor()
+      assert.doesNotMatch(await p.locator('.kw-page').innerText(), /Facebook yêu cầu xác minh/)
+      await p.locator('.kw-tab').filter({ hasText: 'Nhật ký chạy' }).click()
+      await p.getByText('TikTok chặn tin này vì vi phạm Nguyên tắc Cộng đồng').first().waitFor()
+      assert.equal(await p.locator('.kw-total').filter({ hasText: 'Lỗi' }).getAttribute('title'), 'TikTok báo lỗi hoặc chưa rõ đã gửi')
+      if (shots) await p.screenshot({ path: join(shots, 'kw-13-tiktok-log.png') })
+      assert.deepEqual(p.consoleErrors, []); assert.deepEqual(await call('errors'), [])
+      await next.context.close()
     })
     await test('không có lỗi trong console', async () => {
       assert.deepEqual(await smoke('errors'), []); assert.deepEqual(page.consoleErrors, [])

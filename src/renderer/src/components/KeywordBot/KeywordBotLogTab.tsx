@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import {
-  KEYWORD_LOG_OUTCOME_TEXT, KEYWORD_LOG_OUTCOME_TONE, KEYWORD_RUN_STATUS_TEXT, KEYWORD_STEP_STATUS_TEXT, keywordBotTargetKey, keywordLogOutcome, keywordReasonText,
+  KEYWORD_LOG_OUTCOME_TEXT, KEYWORD_LOG_OUTCOME_TONE, KEYWORD_RUN_STATUS_TEXT, KEYWORD_STEP_STATUS_TEXT, isKeywordBotTiktok, keywordBotTargetKey, keywordLogErrorText, keywordLogOutcome, keywordReasonText,
   type KeywordBotLogDetail, type KeywordBotLogItem, type KeywordBotLogOutcome, type KeywordBotLogPage, type KeywordBotView
 } from '../../../../shared/keywordBot'
 import { callKeywordBot, keywordBotErrorMessage, useMounted } from './keywordBotApi'
-import { KwChip, KwDialog, KwError, KwLoading, KwNotice, kwToast, kwToastError } from './keywordBotUi'
+import { KwChip, KwDialog, KwError, KwLoading, KwNotice, KwPlatform, kwToast, kwToastError } from './keywordBotUi'
 
 type Preset = 'today' | '7d' | '30d' | 'custom'
 const PRESETS: Array<{ id: Preset; label: string; days: number }> = [
@@ -16,9 +16,12 @@ const OUTCOME_HINT: Record<KeywordBotLogOutcome, string> = {
   sent: 'Bot đã trả lời khách',
   no_match: 'Không quy tắc nào khớp câu hỏi',
   skipped: 'Khớp nhưng bot không gửi (nhân viên đã trả lời, loại trừ…)',
-  error: 'Facebook báo lỗi hoặc chưa rõ đã gửi',
+  error: keywordLogErrorText(),
   pending: 'Đang xét hoặc đang gửi'
 }
+/** Bot chỉ có tài khoản TikTok thì câu lỗi ghi TikTok. */
+const outcomeHint = (key: KeywordBotLogOutcome, channels: readonly string[]): string =>
+  key === 'error' && channels.length > 0 && channels.every(channel => isKeywordBotTiktok(channel)) ? keywordLogErrorText(channels[0]) : OUTCOME_HINT[key]
 const PAGE_SIZE = 50
 const MAX_DAYS = 90
 const DAY = 86_400_000
@@ -140,7 +143,7 @@ export function KeywordBotLogTab({ bot }: { bot: KeywordBotView }) {
         <button type="button" className="kw-total" aria-pressed={outcome === ''} onClick={() => setOutcome('')}>
           <span className="kw-small">Tất cả câu hỏi</span><strong>{totals ? all.toLocaleString('vi-VN') : '…'}</strong>
         </button>
-        {OUTCOMES.map(key => <button key={key} type="button" className="kw-total" aria-pressed={outcome === key} title={OUTCOME_HINT[key]} onClick={() => setOutcome(outcome === key ? '' : key)}>
+        {OUTCOMES.map(key => <button key={key} type="button" className="kw-total" aria-pressed={outcome === key} title={outcomeHint(key, bot.accounts.map(account => account.channel))} onClick={() => setOutcome(outcome === key ? '' : key)}>
           <span><OutcomeChip outcome={key} /></span><strong>{totals ? totals[key].toLocaleString('vi-VN') : '…'}</strong>
         </button>)}
       </div>
@@ -157,11 +160,11 @@ export function KeywordBotLogTab({ bot }: { bot: KeywordBotView }) {
                 const result = keywordLogOutcome(item.status)
                 return <tr key={item.runId} className="kw-clickable" onClick={() => setSelected(item)}>
                   <td className="kw-num kw-nowrap">{stamp(item.createdAt)}</td>
-                  <td className="kw-who"><span className="kw-clamp">{item.accountName}</span></td>
+                  <td className="kw-who"><span className="kw-clamp">{item.accountName}<KwPlatform channel={item.channel} /></span></td>
                   <td className="kw-who">{item.customerName ? <span className="kw-clamp">{item.customerName}</span> : <span className="kw-small">Khách</span>}</td>
                   <td className="kw-question"><button type="button" className="kw-link kw-clamp" onClick={event => { event.stopPropagation(); setSelected(item) }}>{item.questionText?.trim() || '(không có chữ)'}</button></td>
                   <td><span className="kw-col kw-gap2 kw-start"><OutcomeChip outcome={result} />
-                    {item.reasonCode && result !== 'sent' && <span className="kw-small">{keywordReasonText(item.reasonCode)}</span>}</span></td>
+                    {item.reasonCode && result !== 'sent' && <span className="kw-small">{keywordReasonText(item.reasonCode, item.channel)}</span>}</span></td>
                   <td className="kw-why">{item.ruleName ? <strong>{item.ruleName}</strong> : <span className="kw-small">—</span>}
                     {item.matchedKeywords.length > 0 && <span className="kw-small"> · {item.matchedKeywords.join(', ')}</span>}</td>
                 </tr>
@@ -223,8 +226,8 @@ function LogDetail({ item, onClose }: { item: KeywordBotLogItem; onClose: () => 
       <dt>Kết quả</dt>
       <dd><OutcomeChip outcome={outcome} />
         {statusText && statusText !== KEYWORD_LOG_OUTCOME_TEXT[outcome] && <span className="kw-small"> {statusText}</span>}
-        {shown.reasonCode && outcome !== 'sent' && <span> · {keywordReasonText(shown.reasonCode)}</span>}
-        {shown.reasonCode && shown.status === 'partial' && <span> · {keywordReasonText(shown.reasonCode)}</span>}</dd>
+        {shown.reasonCode && outcome !== 'sent' && <span> · {keywordReasonText(shown.reasonCode, shown.channel)}</span>}
+        {shown.reasonCode && shown.status === 'partial' && <span> · {keywordReasonText(shown.reasonCode, shown.channel)}</span>}</dd>
       <dt>Quy tắc</dt>
       <dd>{shown.ruleName ? <strong>{shown.ruleName}</strong> : '—'}{shown.matchedKeywords.length > 0 && <span className="kw-small"> · khớp: {shown.matchedKeywords.join(', ')}</span>}</dd>
       {detail?.questionLastAt && <><dt>Khách nhắn cuối</dt><dd>{clock(detail.questionLastAt, true)}</dd></>}

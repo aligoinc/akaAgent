@@ -113,6 +113,7 @@ button.btn.kw-danger-outline:not(:disabled):hover { background: var(--kw-red-sof
 .kw-chip-amber { background: var(--kw-amber-soft); color: var(--kw-amber); }
 .kw-chip-blue { background: var(--kw-blue-soft); color: var(--kw-blue); }
 .kw-chip-muted { background: var(--kw-bg2); color: var(--kw-muted); }
+.kw-platform { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--kw-bg2); color: var(--kw-muted); font-size: 10.5px; font-weight: 600; line-height: 16px; white-space: nowrap; vertical-align: middle; }
 .kw-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--kw-line2); }
 .kw-dot-green { background: var(--accent-success); }
 .kw-dot-red { background: var(--accent-error); }
