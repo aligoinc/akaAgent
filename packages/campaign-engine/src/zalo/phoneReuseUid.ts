@@ -1,0 +1,64 @@
+/**
+ * "Nhắn tin theo SĐT" chạy bằng UID có sẵn trong data (docs/CAMPAIGN_HISTORY_DATA_PICKER_PLAN.md mục 5.1): data có UID không phải dạng
+ * SĐT và UID nằm trong danh bạ (zalo_users) của chính tài khoản đang gửi thì bỏ bước Tìm SĐT, xác định người nhận bằng hồ sơ đọc theo
+ * UID như nhắn thành viên nhóm. Mọi điều kiện kiểm lúc chạy; không chắc (thiếu cổng, lỗi, quá hạn, hồ sơ không ra) thì tra số như cũ.
+ *
+ * Công tắc `auto_system_settings` `campaign.phone_reuse_uid` = {"mode":"off"|"orgs"|"all","organizationIds":[...]}; thiếu dòng = tắt.
+ * Mỗi nơi chạy tự đọc công tắc (cổng phoneReuseUidEnabled) và tự tra danh bạ (cổng uidBelongsToAccount); nơi chạy chưa cài hai cổng
+ * (Fly tới khi ChatApi làm) thì như tắt.
+ */
+
+export const CAMPAIGN_PHONE_REUSE_UID_SETTING_KEY = 'campaign.phone_reuse_uid'
+/** Thời gian giữ bản công tắc đã đọc ở nơi chạy (đổi công tắc có hiệu lực sau tối đa chừng này). */
+export const CAMPAIGN_PHONE_REUSE_UID_SETTING_TTL_MS = 60_000
+/** Hạn của một lần hỏi cổng (công tắc / danh bạ): quá hạn thì tra số như cũ. */
+export const PHONE_REUSE_UID_CHECK_TIMEOUT_MS = 5_000
+
+export type PhoneReuseUidMode = 'off' | 'orgs' | 'all'
+export interface PhoneReuseUidSetting {
+  mode: PhoneReuseUidMode
+  organizationIds: readonly number[]
+}
+
+export const PHONE_REUSE_UID_OFF: PhoneReuseUidSetting = Object.freeze({ mode: 'off', organizationIds: Object.freeze([]) as readonly number[] })
+
+/** Dòng `auto_system_settings` → công tắc. Thiếu dòng, dòng tắt, giá trị hỏng hay chế độ lạ đều là tắt. */
+export function parsePhoneReuseUidSetting(row: { value?: unknown; is_active?: unknown; is_secret?: unknown } | null | undefined): PhoneReuseUidSetting {
+  if (!row || row.is_active === false || row.is_secret === true) return PHONE_REUSE_UID_OFF
+  let value: unknown = row.value
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      return PHONE_REUSE_UID_OFF
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return PHONE_REUSE_UID_OFF
+  const record = value as { mode?: unknown; organizationIds?: unknown }
+  if (record.mode === 'all') return { mode: 'all', organizationIds: [] }
+  if (record.mode !== 'orgs' || !Array.isArray(record.organizationIds)) return PHONE_REUSE_UID_OFF
+  const ids = record.organizationIds.map(Number).filter(id => Number.isSafeInteger(id) && id > 0)
+  return ids.length > 0 ? { mode: 'orgs', organizationIds: Array.from(new Set(ids)) } : PHONE_REUSE_UID_OFF
+}
+
+/** Tổ chức có được dùng không. Không biết tổ chức thì chỉ bật khi chế độ "all". */
+export function phoneReuseUidEnabledFor(setting: PhoneReuseUidSetting, organizationId: number | null | undefined): boolean {
+  if (setting.mode === 'all') return true
+  if (setting.mode !== 'orgs') return false
+  const id = Number(organizationId)
+  return Number.isSafeInteger(id) && id > 0 && setting.organizationIds.includes(id)
+}
+
+/**
+ * UID của data đủ dạng để thử: chỉ chữ số (bỏ hậu tố "_0" của Zalo), 12–25 chữ số. UID Zalo thật dài 14–19 chữ số; SĐT Việt Nam (kể cả
+ * mất số 0, kèm 84) dài 9–12 nên không lọt. Không đủ dạng thì tra số như cũ.
+ */
+export function phoneReuseUidCandidate(uid: unknown): string | null {
+  const value = String(uid ?? '').trim()
+  if (!value) return null
+  const digits = value.replace(/_0$/, '')
+  if (!/^\d{12,25}$/.test(digits)) return null
+  // Dạng SĐT (0 / 84 / +84 đầu, 9–11 chữ số): không bao giờ coi là UID.
+  if (/^(?:84|0)\d{8,10}$/.test(digits)) return null
+  return value
+}
