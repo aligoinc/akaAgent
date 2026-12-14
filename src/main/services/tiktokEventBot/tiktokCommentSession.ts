@@ -207,7 +207,7 @@ export class ElectronTiktokCommentSession implements TiktokCommentSession {
   }
 
   async reply(input: TiktokReplyInput, signal: AbortSignal): Promise<TiktokEventBotReplyResult> {
-    const vars: { phase?: string } = {}
+    const vars: { phase?: string; sent?: { replyId?: unknown; commentStatus?: unknown } } = {}
     let code: string
     try {
       code = await this.options.replyCode()
@@ -246,6 +246,11 @@ export class ElectronTiktokCommentSession implements TiktokCommentSession {
     // Block bị ngắt hoặc ném lỗi: chưa bấm Đăng thì chắc chắn chưa gửi; đã bấm thì không rõ, không gửi lại.
     const message = raced === 'aborted' ? 'Bot dừng giữa lúc trả lời' : raced.error ?? 'Block trả kết quả lạ'
     this.close()
+    // Đã gửi xong, bị ngắt lúc đọc lại trạng thái (TikTok báo "đang xét"): vẫn là đã trả lời, trạng thái theo lần đọc gần nhất.
+    if (vars.sent && str(vars.sent.replyId)) {
+      const status = Number(vars.sent.commentStatus)
+      return { status: 'sent', replyId: str(vars.sent.replyId), commentStatus: Number.isFinite(status) ? status : null }
+    }
     if (vars.phase === 'reply_commit') return { status: 'unknown', code: 'interrupted', errorMessage: message.slice(0, 300) }
     return { status: 'failed', code: raced === 'aborted' ? 'app_stopped' : 'block_error', errorMessage: message.slice(0, 300) }
   }

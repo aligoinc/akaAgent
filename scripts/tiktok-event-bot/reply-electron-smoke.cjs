@@ -1,4 +1,4 @@
-// Bot sự kiện TikTok: chạy block "[bot] tiktok_comment_reply" (đúng code V789 sinh ra) trong Electron thật trên trang video TikTok GIẢ
+// Bot sự kiện TikTok: chạy block "[bot] tiktok_comment_reply" (đúng code V790 sinh ra) trong Electron thật trên trang video TikTok GIẢ
 // (session.protocol.handle phục vụ www.tiktok.com trong một phân vùng riêng; không ra mạng). Kiểm: tìm comment ở trang 2 (cuộn), bấm
 // Trả lời đúng dòng, gõ bằng insertText, bấm Đăng; comment đã xoá; đã trả lời; trang gửi nhầm reply_id thì chốt chặn giữ lại (máy chủ giả
 // không nhận lệnh nào); TikTok từ chối; captcha.
@@ -8,10 +8,10 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const { app, BrowserWindow, session } = require('electron')
 const ROOT = path.resolve(__dirname, '../..')
-const V789 = require(path.join(ROOT, 'scripts/build-v789-sql.cjs'))
+const V790 = require(path.join(ROOT, 'scripts/build-v790-sql.cjs'))
 const V758 = require(path.join(ROOT, 'scripts/build-v758-sql.cjs'))
 const ELEMENTS = Object.fromEntries(V758.ELEMENTS.map(e => [e.name, e.xpath]))
-const CODE = V789.BLOCKS[0].code
+const CODE = V790.BLOCKS[0].code
 
 const SELF = 'kjuenn'
 const VIDEO = '7591559685476568327'
@@ -71,13 +71,16 @@ async function main() {
     if (url.hostname !== 'www.tiktok.com') return new Response('', { status: 404 })
     if (url.pathname.startsWith('/api/comment/list/')) {
       const page = Number(url.searchParams.get('cursor') || 0)
-      const rows = server.lists[page] || []
+      // Câu trả lời đã đăng hiện trong reply_comment của comment gốc (như trang thật, đo 14/12/2026), trạng thái theo server.finalStatus.
+      const rows = (server.lists[page] || []).map(c => server.reply && c.cid === server.reply.parent
+        ? { ...c, reply_comment_total: 1, reply_comment: [{ cid: server.reply.cid, text: server.reply.text, status: server.finalStatus, reply_id: c.cid, user: { unique_id: 'kjuenn' } }] } : c)
       return Response.json({ status_code: 0, comments: rows, has_more: page + 1 < server.lists.length ? 1 : 0, cursor: page + 1, total: 9 })
     }
     if (url.pathname.startsWith('/api/comment/publish/')) {
       server.publish.push(Object.fromEntries(url.searchParams))
       if (server.mode === 'reject') return Response.json({ status_code: 7, status_msg: 'Bạn đang bình luận quá nhanh. Vui lòng thử lại sau.' })
-      return Response.json({ status_code: 0, status_msg: 'Comment sent successfully', comment: { cid: '7719999', status: 1, reply_id: url.searchParams.get('reply_id') } })
+      server.reply = { cid: '7719999', parent: url.searchParams.get('reply_id'), text: url.searchParams.get('text') }
+      return Response.json({ status_code: 0, status_msg: 'Comment sent successfully', comment: { cid: '7719999', status: server.publishStatus ?? 1, reply_id: url.searchParams.get('reply_id') } })
     }
     const html = fakePage().replace('${CAPTCHA}', (server.captcha ? "document.body.insertAdjacentHTML('beforeend','<div id=\"captcha-verify-container\" style=\"width:10px;height:10px\">x</div>')" : '')
       + `;window.__mode = ${JSON.stringify(server.pageMode || '')}`)
@@ -102,6 +105,7 @@ async function main() {
     log: () => {}
   }
   const run = async input => {
+    server.reply = null
     const vars = {}
     const fn = new Function('input', 'page', 'helpers', 'signal', 'vars', `return (async () => { ${CODE} })()`)
     const out = await fn(input, page, helpers, new AbortController().signal, vars)
@@ -157,7 +161,22 @@ async function main() {
   check(r.out.outcome === 'failed' && r.out.code === 'challenge' && server.publish.length === 0, 'captcha: không bấm gì', r.out)
   server.captcha = false
 
-  // 7. Dữ liệu vào sai.
+  // 7. TikTok trả "đang xét" (7): đọc lại, chốt công khai (1) / bị giữ (2); vẫn 7 sau 2 lần thì báo 7.
+  for (const [final, expectStatus, rounds] of [[1, 1, 1], [2, 2, 1], [7, 7, 2]]) {
+    server.lists = [rows(1, 6)]
+    server.publish = []
+    server.reply = null
+    server.publishStatus = 7
+    server.finalStatus = final
+    r = await run({ ...base, videoUrl: videoUrl(), recheckDelayMs: 1000 })
+    check(r.out.outcome === 'sent' && r.out.commentStatus === expectStatus && r.out.firstStatus === 7, `đang xét rồi chốt ${final}`, r.out)
+    check(r.out.trace.filter(t => /^recheck/.test(t)).length === rounds && server.publish.length === 1, `đọc lại ${rounds} lần, gửi đúng 1 lần`, r.out.trace)
+    check(r.vars.sent && r.vars.sent.replyId === '7719999', 'vars.sent giữ kết quả đã gửi', r.vars)
+  }
+  server.publishStatus = undefined
+  server.reply = null
+
+  // 8. Dữ liệu vào sai.
   r = await run({ ...base, videoUrl: 'https://evil.example/@x/video/1' })
   check(r.out.outcome === 'failed' && r.out.code === 'invalid_input', 'link video sai', r.out)
 

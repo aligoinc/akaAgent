@@ -126,7 +126,7 @@ giải, hoặc đi API doanh nghiệp (nguồn D).
 thấy; bot đếm và tự tạm dừng 24 giờ sau 3 lần liền (nhóm câu B). Anh chốt 14/12: không tách nguyên nhân riêng; đây là cùng vấn đề "comment bị ẩn" của Comment seeding (để xử lý sau cùng), sửa ở đó thì bot hưởng theo.
 
 Bộ chạy luôn đọc `comment.status` của câu trả lời và ghi vào nhật ký; `status: 2` ghi rõ "TikTok ẩn câu trả lời"; `7` là
-đang xét, đọc lại để chốt.
+đang xét: block đọc lại trong cùng lượt (~30 giây, tối đa 2 lần) rồi mới báo DB (V790, hợp đồng mục 7).
 
 ## 4. Đặt tính năng ở đâu
 

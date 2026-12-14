@@ -8,8 +8,10 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const ROOT = path.resolve(__dirname, '..')
 const NUM = 789
-const TIKTOK_DIR = path.join(ROOT, 'scripts/tiktok/blocks')
-const BOT_DIR = path.join(ROOT, 'scripts/tiktok-event-bot/blocks')
+// Đã apply akachat 16:42 VN 14/12/2026: đọc bản đóng băng scripts/tiktok-event-bot/v789/ (gồm cả block-common.js, page-common.js lúc đó).
+// Sửa block thì sửa scripts/tiktok-event-bot/blocks/* và viết migration mới (V790 trở đi: node scripts/build-v790-sql.cjs).
+const TIKTOK_DIR = path.join(ROOT, 'scripts/tiktok-event-bot/v789')
+const BOT_DIR = path.join(ROOT, 'scripts/tiktok-event-bot/v789')
 const md5 = value => crypto.createHash('md5').update(value).digest('hex')
 const stripComments = text => text.split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n')
 const COMMON = stripComments(fs.readFileSync(path.join(TIKTOK_DIR, 'page-common.js'), 'utf8'))
@@ -92,9 +94,12 @@ const down = [
   ''
 ].join('\n')
 
-if (require.main === module) {
+if (require.main === module && process.argv.includes('--write')) {
   fs.writeFileSync(path.join(ROOT, `migrations/migration_v${NUM}_tiktok_event_bot_blocks.sql`), up)
   fs.writeFileSync(path.join(ROOT, `migrations/rollback_v${NUM}_tiktok_event_bot_blocks.sql`), down)
+}
+if (require.main === module) {
   for (const block of BLOCKS) console.log(block.name, md5(block.code), block.code.length)
+  console.log('up md5', md5(up), fs.readFileSync(path.join(ROOT, `migrations/migration_v${NUM}_tiktok_event_bot_blocks.sql`), 'utf8') === up ? '(khớp file đã apply)' : '(KHÁC file đã apply)')
 }
 module.exports = { BLOCKS, REUSED, up, down, NUM }
