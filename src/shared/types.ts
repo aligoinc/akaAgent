@@ -3614,6 +3614,7 @@ export const IPC_EVENTS = {
   // Database Campaign Input Data (việc-cần-làm thực thi)
   DB_LIST_CAMPAIGN_INPUT_DATA: 'db:list-campaign-input-data',
   OLD_PHONE_CUSTOMERS: 'db:old-phone-customers',
+  CAMPAIGN_HISTORY_READ: 'campaign-history:read',
   DB_LIST_CAMPAIGN_INPUT_DATA_PAGE: 'db:list-campaign-input-data-page',
   DB_GET_CAMPAIGN_INPUT_DATA_LIMIT: 'db:get-campaign-input-data-limit',
   DB_CREATE_CAMPAIGN_INPUT_DATA: 'db:create-campaign-input-data',

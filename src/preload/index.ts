@@ -576,6 +576,10 @@ const electronAPI = {
   oldPhoneCustomers: (request: import('../shared/oldPhoneCustomers').OldPhoneRequest): Promise<import('../shared/oldPhoneCustomers').OldPhoneResponse> =>
     ipcRenderer.invoke(IPC_EVENTS.OLD_PHONE_CUSTOMERS, request),
 
+  // Form "Lấy data từ chiến dịch cũ" (src/shared/campaignHistoryData.ts). Tiến trình chính chuẩn hoá lại yêu cầu.
+  campaignHistoryRead: (request: import('../shared/campaignHistoryData').CampaignHistoryRequest): Promise<import('../shared/campaignHistoryDataDesktop').CampaignHistoryIpcResult> =>
+    ipcRenderer.invoke(IPC_EVENTS.CAMPAIGN_HISTORY_READ, request),
+
   listCampaignInputDataPage: (query: CampaignInputDataPageQuery): Promise<CampaignInputDataPageResult> =>
     ipcRenderer.invoke(IPC_EVENTS.DB_LIST_CAMPAIGN_INPUT_DATA_PAGE, query),
 
