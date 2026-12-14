@@ -80,7 +80,8 @@ hai dòng cài đặt. Dừng tạm thì không cần gỡ: đặt công tắc v
 - **Đối chiếu chỉ đọc trên akachat** (không tạo gì): với mọi nhân viên đang bật Chào ngày mới, biểu thức của hàm mới so với một
   cách tính độc lập (hạn muộn nhất của tổ chức) lệch **0**. Với ân hạn 3: 2.632 người đang được lập tin → còn 1.414, chặn 1.218;
   email Chào ngày mới còn 1.098, chặn 372. Không nhân viên tổ chức 1 nào bị chặn; không nhân viên / tin nào thiếu tổ chức.
-- Chưa làm: gửi một thư thử để bấm link từ chối (cần phiên đăng nhập app); chạy thử trên akachat sau khi áp (mục 5, bước 2).
+- Trang từ chối của API đang chạy: `GET https://agent.akabiz.net/api/aka-agent/notifications/email-opt-out` với mã sai trả trang
+  400 "Link không hợp lệ hoặc đã hết hạn". Chưa thử được link thật (cần một thư thật); chưa chạy thử trên akachat (mục 5, bước 2).
 
 ## 5. Thứ tự đưa lên
 
