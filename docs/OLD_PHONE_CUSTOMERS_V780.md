@@ -1,6 +1,6 @@
 # Khách hàng cũ cho chiến dịch Nhắn tin theo SĐT
 
-Ngày 14/12/2026. Đã viết và kiểm cục bộ, chưa áp dụng DB hay phát hành. [Danh sách câu chữ chờ duyệt](OLD_PHONE_CUSTOMER_COPY.md).
+Ngày 14/12/2026. Đã viết và kiểm cục bộ, chưa áp dụng DB hay phát hành. [Danh sách câu chữ đã duyệt 14/12/2026](OLD_PHONE_CUSTOMER_COPY.md).
 
 ## Quyết định về RPC
 
@@ -36,7 +36,9 @@ Chủ sở hữu postgres, STABLE, SECURITY INVOKER, search_path pg_catalog và 
 - Khoảng ngày tạo chiến dịch theo giờ Việt Nam, bao gồm hai đầu. Mặc định 30 ngày, tối đa 90. Không chọn chiến dịch cụ thể sẽ lấy toàn bộ chiến dịch phù hợp, kể cả chiến dịch đã xoá. Danh mục 50 dòng mỗi trang, số data đếm theo input của từng chiến dịch.
 - Khoá phân trang theo ngày tạo và ID chiến dịch, rồi thời điểm và ID chi tiết. Dùng cùng mốc thời gian DB cho cả phiên đọc. Truy vấn chi tiết bắt đầu bằng campaign_id và trạng thái, đi qua `idx_auto_campaign_details_automation_status`. Kiểm người gửi trong phạm vi này. Chỉ lấy `zalo_message_friend` và `zalo_message_stranger` thành công, tối đa 5.000 lượt mỗi lần.
 - Lấy số từ target, dữ liệu đầu vào, hoặc liên hệ cùng tài khoản và nhân viên. UID chỉ là điều kiện nối liên hệ nội bộ khi tra bổ sung số, tên, tag. RPC và danh sách thêm vào form đều không trả UID. Chuẩn hoá SĐT Việt Nam và gộp theo số. Với dòng thiếu số hợp lệ, đếm lượt do không có khoá SĐT để đếm khách.
-- `packages/control-api/src/oldPhoneCustomers.ts` của WebApp là bản gốc. [Bản Desktop](../src/shared/oldPhoneCustomers.ts) có cùng MD5 `72ceccfc2b7446f6312c4aa6f8201d39`. Electron main và API gộp tiếp giữa các lượt, giữ tối đa 64 MiB ước tính mỗi tiến trình, hết hạn sau 10 phút từ lượt đọc gần nhất. Huỷ phiên Desktop sẽ xoá cache. API nhiều tiến trình cần đưa các yêu cầu của cùng phiên đọc về cùng tiến trình. Khi hết hạn hoặc bị thu hồi do trần bộ nhớ, người dùng có thể đọc lại.
+- `packages/control-api/src/oldPhoneCustomers.ts` của WebApp là bản gốc. [Bản Desktop](../src/shared/oldPhoneCustomers.ts) có cùng MD5 `a8f51877012efc9fe5d6e2898029635b`. Electron main giữ tối đa 64 MiB cho phiên Desktop. API dành tối đa 16 MiB mỗi phiên đăng nhập và 64 MiB mỗi tiến trình cho cache. Các form cùng phiên chia sẻ hạn mức. Đóng form hoặc đổi phạm vi sẽ giải phóng lượt cũ. Kết quả còn lại hết hạn sau 10 phút từ lượt đọc gần nhất. Huỷ phiên Desktop sẽ xoá cache. API nhiều tiến trình cần đưa các yêu cầu của cùng phiên đọc về cùng tiến trình.
+- Khi chạm trần, giữ các số đã gộp và phần vừa bộ nhớ của lượt cuối, hiện câu 104, ẩn “Đọc tiếp”. Phiên khác không bị thu hồi. Nếu chưa thể dành đủ phần cho phiên mới, yêu cầu mới chờ ngoài bộ điều phối DB.
+- Hạn mức là ước tính dung lượng cache theo chuỗi JSON và chi phí lưu khoá. Không bao gồm bộ nhớ tạm khi xử lý một lượt, HTTP hoặc toàn bộ tiến trình. Với dữ liệu mẫu ngắn, vừa và dài, Web/iOS giữ lần lượt 35.287, 29.887 và 19.044 SĐT. Desktop giữ 140.854, 119.376 và 76.109 SĐT. Mỗi lượt RPC vẫn tối đa 5.000 lượt gửi, mỗi lần thêm tối đa 20.000 số.
 - Tìm kiếm, tag, tài khoản gửi, chọn tất cả và trang 100 số cùng dùng kết quả đã đọc. Chip chống gửi lặp căn cứ lần gửi gần nhất trong phạm vi đã đọc và mốc giờ DB. Dừng cho hoàn tất lượt đang chạy. Dùng kết quả một phần có thể thiếu lần nhận ở các chiến dịch chưa đọc. Kiểm soát gửi thật vẫn thuộc bộ chạy.
 - Chỉ chuyển tên và số vào form. Giữ cách chia đều và dùng chung, kiểm trùng với các dòng đã có. Cột Nguồn chỉ đánh dấu các dòng vừa thêm trong bộ nhớ form Desktop. Chiến dịch đã lưu dùng lại bước thêm người nhận để người dùng xác nhận lịch và trạng thái. Các giới hạn số dòng riêng của chiến dịch vẫn có hiệu lực khi lưu.
 - Mỗi lần chọn tối đa 20.000 số. Dữ liệu từ các nguồn trộn chung trong form, nên các đường tạo và thêm của `zalo_message_phone` dùng lô 1.000 kể cả khi kèm dòng nhập tay hoặc tải lên. Các hành động khác giữ kích thước lô cũ.
@@ -50,5 +52,5 @@ Chủ sở hữu postgres, STABLE, SECURITY INVOKER, search_path pg_catalog và 
 | `sh scripts/old-phone-customers/test.sh` | PG 17 đạt. Khoảng ngày, quyền, loại, trạng thái, chiến dịch xoá, gộp số, lọc hành động, 10.003 lượt qua 1.003 chiến dịch, trùng thời gian, biên đúng 5.000, quyền và bản gỡ. Kết thúc ROLLBACK |
 | `node scripts/old-phone-customers/parity.cjs` | MD5 hai file khớp |
 | `npx tsc --noEmit -p tsconfig.node.json` và `npx tsc --noEmit -p tsconfig.web.json` | Cả hai đạt |
-| `OLD_PHONE_SMOKE=1 node scripts/run-campaign-data-validation-ui-smoke.cjs` | Electron dùng IPC giả. Mở khi chưa chọn tài khoản, đổi nguồn, lọc, dừng, tiếp tục, xác nhận, thêm 20.000 số, chia 6.667, 6.667, 6.666 và kiểm UID trống |
+| `OLD_PHONE_SMOKE=1 node scripts/run-campaign-data-validation-ui-smoke.cjs` | Electron dùng IPC giả. Mở khi chưa chọn tài khoản, đổi nguồn, lọc, định dạng ngày, tự dừng khi hết bộ nhớ và dùng phần đã đọc, dừng thủ công, tiếp tục, xác nhận, thêm 20.000 số, chia 6.667, 6.667, 6.666 và kiểm UID trống |
 | `AKA_SMOKE_SKIP_SCREENSHOT=1 node scripts/run-campaign-data-validation-ui-smoke.cjs` | 26 ca cũ đạt. Sửa kỳ vọng của test theo nhãn “link nhóm Facebook” có sẵn trong dev_3 |

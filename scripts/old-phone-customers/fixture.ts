@@ -1,8 +1,11 @@
 import { OldPhoneCache, type OldPhoneRequest } from '../../src/shared/oldPhoneCustomers'
 const cache = new OldPhoneCache()
+const small = new OldPhoneCache(4096)
+let limitedId = ''
 const accounts = [11, 12, 13].map((id) => ({ id, name: 'Fixture ' + id }))
-export const oldPhoneCustomers = (body: OldPhoneRequest) =>
-  cache.read('fake', body, async () => {
+export const oldPhoneCustomers = (body: OldPhoneRequest) => {
+  if (body.op === 'step' && body.scope.from === '2025-11-01') limitedId = body.id
+  return (body.id === limitedId ? small : cache).read('fake', body, async () => {
     if (body.op === 'campaigns')
       return {
         accounts,
@@ -24,6 +27,7 @@ export const oldPhoneCustomers = (body: OldPhoneRequest) =>
         tags: ['VIP'],
       }
     })
+    if (body.id === limitedId) rows[1].name = 'a'.repeat(4096)
     return {
       rows,
       total: 1,
@@ -35,3 +39,4 @@ export const oldPhoneCustomers = (body: OldPhoneRequest) =>
       asOf: '2026-12-14T01:00:00Z',
     }
   })
+}

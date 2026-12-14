@@ -22,7 +22,6 @@ export const oldPhoneText = {
   chosen: 'đã chọn',
   conditions: 'Điều kiện',
   success: 'Kết quả: Đã gửi thành công',
-  locked: 'Có SĐT (khoá)',
   phoneOnly: 'Có SĐT',
   tag: 'Tag',
   days: 'ngày',
@@ -34,9 +33,9 @@ export const oldPhoneText = {
   campaignName: 'Tên chiến dịch',
   kinds: {
     all: 'Mọi loại',
-    zalo_message_phone: 'Gửi đến SĐT',
+    zalo_message_phone: 'Nhắn tin theo SĐT',
     zalo_message_friend: 'Bạn bè',
-    other: 'Thành viên group / người lạ',
+    other: 'Loại khác',
     deleted: 'Đã xoá',
   },
   types: {
@@ -61,18 +60,16 @@ export const oldPhoneText = {
   last: 'Lần nhận cuối',
   latest: 'Chiến dịch gần nhất',
   timesShort: 'lần',
-  hint: 'Thêm vào chiến dịch chỉ lấy tên + SĐT. Tài khoản gửi tự tra SĐT như data upload.',
-  about: 'Data thêm vào gồm tên + SĐT. Tài khoản gửi tra SĐT trên Zalo trước khi nhắn, như data upload.',
   all: 'Chọn tất cả',
   none: 'Bỏ chọn tất cả',
   selected: (a: number) => `Đã chọn ${n(a)} SĐT`,
-  first: 'Chọn 20.000 SĐT đầu tiên',
+  first: 'Chọn 20.000 SĐT mới nhất',
   add: 'Thêm vào chiến dịch',
   addWeb: 'Thêm vào danh sách',
   confirm: (a: number) => `Thêm ${n(a)} SĐT vào chiến dịch?`,
   accept: (a: number) => `Thêm ${n(a)} SĐT`,
   skip: (a: number, b: number) => `Đã chọn ${n(a)} khách, bỏ ${n(b)} SĐT đã có trong data của chiến dịch.`,
-  split: (a: number) => `Chiến dịch chia đều cho ${n(a)} tài khoản như hiện nay.`,
+  split: (a: number) => `Data được chia đều cho ${n(a)} tài khoản gửi.`,
   sender: 'Tài khoản gửi',
   amount: 'Số SĐT',
   sum: 'Cộng',
@@ -85,7 +82,7 @@ export const oldPhoneText = {
   page: (a: number, b: number) => `Trang ${n(a)} / ${n(b)} · 100 SĐT mỗi trang`,
   cooldown: (a: number) => `Chưa nhận tin trong ${a} ngày`,
   reading: (a: number) => (a ? `Đang đọc khách từ ${n(a)} chiến dịch…` : 'Đang đọc…'),
-  info: 'Mỗi lượt đọc khoảng 5.000 lượt nhắn tin, mới nhất trước. SĐT đã đọc hiện ngay trong bảng; bấm Dừng thì vẫn dùng được.',
+  info: 'Đang đọc khách hàng cũ. Bạn có thể dừng và sử dụng các SĐT đã đọc.',
   stopping: 'Đang dừng…',
   eta: (a: number) => `khoảng ${n(a)} phút nữa`,
   stop: 'Dừng',
@@ -107,10 +104,10 @@ export const oldPhoneText = {
   noAccounts: 'Chưa có tài khoản Zalo.',
   retry: 'Đọc lại',
   limit: 'Mỗi lần thêm tối đa 20.000 SĐT.',
-  invalidDates: 'Chọn khoảng ngày từ 1 đến 90 ngày, đến hết hôm nay.',
+  invalidDates: 'Khoảng ngày tối đa 90 ngày và không quá hôm nay.',
   failed: 'Không thể đọc khách hàng cũ. Vui lòng thử lại.',
   expired: 'Kết quả đã hết hạn. Vui lòng đọc lại.',
-  full: 'Kết quả quá lớn. Hãy thu hẹp khoảng ngày hoặc chọn bớt chiến dịch.',
+  capacityReached: 'Đã đọc tới mức tối đa của một lần đọc. Bạn có thể dùng các SĐT đã đọc.',
   denied: 'Không thể truy cập tài khoản hoặc chiến dịch đã chọn.',
 }
 export type OldPhoneRecipient = { phone: string; name: string }
@@ -128,6 +125,7 @@ export type OldPhoneScope = { from: string; to: string; accountIds?: number[]; c
 type Filter = { search: string; days: number; tag: string; sender: number }
 export type OldPhoneRequest = { id: string } & (
   | { op: 'campaigns'; scope: OldPhoneScope; search: string; kind: string; offset: number }
+  | { op: 'release' }
   | { op: 'step'; step: number; scope: OldPhoneScope }
   | { op: 'page'; filter: Filter; page: number }
   | { op: 'select'; filter: Filter }
@@ -143,7 +141,7 @@ export type OldPhoneBatch = {
   messages: number
   missing: number
 }
-type Progress = Omit<OldPhoneBatch, 'rows' | 'cursor'> & { step: number; more: boolean; size: number }
+type Progress = Omit<OldPhoneBatch, 'rows' | 'cursor'> & { step: number; more: boolean; size: number; capped: boolean }
 type OldPhonePage = { rows: OldPhoneRow[]; total: number; recent: number; tags: string[] }
 export type OldPhoneResponse = {
   catalog?: OldPhoneCatalog
@@ -154,6 +152,10 @@ export type OldPhoneResponse = {
 }
 export type OldPhonePort = (request: OldPhoneRequest, signal?: AbortSignal) => Promise<OldPhoneResponse>
 export const oldPhoneDate = (ago = 0) => new Date(Date.now() + 7 * 3600000 - ago * 86400000).toISOString().slice(0, 10)
+export function oldPhoneDateRange({ from, to }: Pick<OldPhoneScope, 'from' | 'to'>) {
+  const format = (date: string) => date.split('-').reverse().join('/')
+  return `${format(from)} – ${format(to)}`
+}
 export function oldPhoneDays({ from, to }: Pick<OldPhoneScope, 'from' | 'to'>) {
   if (
     ![from, to].every(
@@ -187,10 +189,11 @@ function merge(a: OldPhoneRow, b: OldPhoneRow): OldPhoneRow {
   }
 }
 type Entry = {
+  owner: string
   scope: string
   progress: Progress
   cursor: unknown
-  rows: Map<string, OldPhoneRow>
+  rows: Map<string, string>
   expires: number
   bytes: number
 }
@@ -207,22 +210,79 @@ function scopeOf(s: OldPhoneScope) {
   return { from: s.from, to: s.to, accountIds: s.accountIds, campaignIds: s.campaignIds }
 }
 type Rpc = (name: string, params: object) => Promise<unknown>
-const weight = (value: unknown) => (JSON.stringify(value)?.length ?? 0) * 2 + 512
+const weight = (value: unknown) => (value == null ? 0 : JSON.stringify(value).length * 2 + 512)
 const ttl = 600_000
-// One in-process cache, partitioned by authenticated session and form. No timer, worker or polling.
+export const OLD_PHONE_CACHE_BYTES = 64 * 1024 * 1024
+export const OLD_PHONE_SESSION_BYTES = 16 * 1024 * 1024
+// Store one string per phone. Count two bytes per code unit and allow for the phone key and Map entry.
+const rowBytes = (packed: string) => packed.length * 2 + 160
+
 export class OldPhoneCache {
   private entries = new Map<string, Entry>()
-  private busy = new Set<string>()
-  constructor(private readonly maxBytes = 64 * 1024 * 1024) {}
+  private busy = new Map<string, { owner: string }>()
+  private waiters = new Map<string, (cancelled?: boolean) => void>()
+
+  constructor(
+    private readonly maxBytes = OLD_PHONE_CACHE_BYTES,
+    private readonly sessionBytes = Math.min(maxBytes, OLD_PHONE_SESSION_BYTES)
+  ) {
+    if (sessionBytes <= 0 || sessionBytes > maxBytes) throw new RangeError()
+  }
+
+  private prune() {
+    const now = Date.now()
+    for (const [key, e] of this.entries) if (e.expires <= now && !this.busy.has(key)) this.entries.delete(key)
+  }
+
+  // Reserve the whole share before an owner's first RPC. Completed reads only need their actual bytes.
+  // Multiple tabs, retries and changes of scope cannot multiply one authenticated session's share.
+  private hasRoom(owner: string) {
+    const active = new Set([owner])
+    for (const job of this.busy.values()) active.add(job.owner)
+    for (const e of this.entries.values()) if (e.progress.more) active.add(e.owner)
+    let used = active.size * this.sessionBytes
+    for (const e of this.entries.values()) if (!active.has(e.owner)) used += e.bytes
+    return used <= this.maxBytes
+  }
+
+  private wake() {
+    for (const notify of this.waiters.values()) notify()
+  }
+
+  // Wait outside the DB coordinator. Closing a form, completing a batch or TTL expiry wakes waiters.
+  private waitForRoom(key: string, signal?: AbortSignal) {
+    return new Promise<boolean>((resolve) => {
+      const abort = () => notify(true)
+      const notify = (cancelled = false) => {
+        clearTimeout(timer)
+        this.waiters.delete(key)
+        signal?.removeEventListener('abort', abort)
+        resolve(!cancelled)
+      }
+      let until = Date.now() + ttl
+      for (const [key, e] of this.entries) if (!this.busy.has(key)) until = Math.min(until, e.expires)
+      const timer = setTimeout(notify, Math.max(1, until - Date.now()))
+      this.waiters.set(key, notify)
+      signal?.addEventListener('abort', abort, { once: true })
+    })
+  }
+
   clear() {
     this.entries.clear()
     this.busy.clear()
+    for (const notify of this.waiters.values()) notify(true)
   }
-  async read(owner: string, req: OldPhoneRequest, rpc: Rpc): Promise<OldPhoneResponse> {
-    const now = Date.now()
-    for (const [key, e] of this.entries) if (e.expires <= now) this.entries.delete(key)
+  async read(owner: string, req: OldPhoneRequest, rpc: Rpc, signal?: AbortSignal): Promise<OldPhoneResponse> {
+    this.prune()
     if (!req || typeof req.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(req.id)) throw new Error()
     const key = JSON.stringify([owner, req.id])
+    if (req.op === 'release') {
+      this.waiters.get(key)?.(true)
+      this.entries.delete(key)
+      this.busy.delete(key)
+      this.wake()
+      return {}
+    }
     if (req.op === 'campaigns') {
       if (
         typeof req.search !== 'string' ||
@@ -245,11 +305,18 @@ export class OldPhoneCache {
       const scope = scopeOf(req.scope),
         signature = JSON.stringify(scope)
       if (entry && entry.scope !== signature) throw new Error()
-      if (entry && req.step === entry.progress.step - 1) return { progress: entry.progress }
+      if (entry?.progress.capped || (entry && req.step === entry.progress.step - 1)) return { progress: entry.progress }
       if ((entry?.progress.step ?? 0) !== req.step || (entry && !entry.progress.more))
         return { error: oldPhoneText.expired }
-      if (this.busy.has(key)) throw new Error()
-      this.busy.add(key)
+      if (this.waiters.has(key)) throw new Error()
+      while (!this.hasRoom(owner)) {
+        if (signal?.aborted) throw new Error()
+        if (!(await this.waitForRoom(key, signal))) return {}
+        this.prune()
+      }
+      if (signal?.aborted || this.busy.has(key) || this.entries.get(key) !== entry) throw new Error()
+      const job = { owner }
+      this.busy.set(key, job)
       try {
         const batch = (await rpc('aka_agent_old_phone_batch_v1', { ...scope, cursor: entry?.cursor })) as OldPhoneBatch
         if (
@@ -260,36 +327,40 @@ export class OldPhoneCache {
           !Number.isInteger(batch.messages)
         )
           throw new Error()
-        if (entry && this.entries.get(key) !== entry) return { error: oldPhoneText.expired }
-        const rows = entry?.rows ?? new Map<string, OldPhoneRow>()
-        let bytes =
-          (entry?.bytes ?? weight(signature)) +
-          weight(batch.accounts) -
-          (entry ? weight(entry.progress.accounts) : 0) +
-          weight(batch.cursor) -
-          (entry ? weight(entry.cursor) : 0)
-        const changes = batch.rows.map((row) => {
-          const prior = rows.get(row.phone)
-          const merged = prior ? merge(prior, row) : row
-          bytes += weight(merged) - (prior ? weight(prior) : 0)
-          return merged
-        })
-        if (bytes > this.maxBytes) return { error: oldPhoneText.full }
-        let used = bytes
-        for (const item of this.entries.values()) if (item !== entry) used += item.bytes
-        for (const [other, item] of this.entries) {
-          if (used <= this.maxBytes) break
-          if (other !== key && !this.busy.has(other)) {
-            this.entries.delete(other)
-            used -= item.bytes
+        if (this.busy.get(key) !== job || signal?.aborted) return { error: oldPhoneText.expired }
+        const rows = entry?.rows ?? new Map<string, string>()
+        let budget = this.sessionBytes
+        for (const e of this.entries.values()) if (e.owner === owner && e !== entry) budget -= e.bytes
+
+        const baseline = entry
+          ? entry.bytes - weight(entry.progress.accounts) - weight(entry.cursor)
+          : weight(signature) + weight(key)
+        let bytes = baseline + weight(batch.accounts) + weight(batch.cursor)
+        let capped = bytes > budget
+        const accounts = capped ? (entry?.progress.accounts ?? []) : batch.accounts
+        if (capped) bytes = baseline + weight(accounts)
+
+        // SQL orders a batch newest first. Keep the prefix that fits, including when the first batch is large.
+        if (!capped) {
+          for (const row of batch.rows) {
+            const prior = rows.get(row.phone)
+            const packed = JSON.stringify(prior ? merge(JSON.parse(prior), row) : row)
+            const next = bytes + rowBytes(packed) - (prior ? rowBytes(prior) : 0)
+            if (next > budget) {
+              capped = true
+              break
+            }
+            rows.set(row.phone, packed)
+            bytes = next
           }
+          if (batch.cursor != null && bytes >= budget) capped = true
+          if (capped) bytes -= weight(batch.cursor)
         }
-        if (used > this.maxBytes) return { error: oldPhoneText.full }
-        for (const row of changes) rows.set(row.phone, row)
         const progress: Progress = {
-          accounts: batch.accounts,
+          accounts,
           step: req.step + 1,
-          more: batch.cursor != null,
+          capped,
+          more: !capped && batch.cursor != null,
           asOf: batch.asOf,
           done: batch.done,
           total: batch.total,
@@ -297,18 +368,21 @@ export class OldPhoneCache {
           messages: (entry?.progress.messages ?? 0) + batch.messages,
           missing: (entry?.progress.missing ?? 0) + batch.missing,
         }
-        this.entries.delete(key)
-        this.entries.set(key, {
-          scope: signature,
-          progress,
-          cursor: batch.cursor,
-          rows,
-          bytes,
-          expires: Date.now() + ttl,
-        })
+        if (bytes <= budget) {
+          this.entries.set(key, {
+            owner,
+            scope: signature,
+            progress,
+            cursor: capped ? null : batch.cursor,
+            rows,
+            bytes,
+            expires: Date.now() + ttl,
+          })
+        }
         return { progress }
       } finally {
-        this.busy.delete(key)
+        if (this.busy.get(key) === job) this.busy.delete(key)
+        this.wake()
       }
     }
     if (!entry) return { error: oldPhoneText.expired }
@@ -328,7 +402,8 @@ export class OldPhoneCache {
     const tags = new Set<string>()
     let recent = 0
     const matches: { row: OldPhoneRow; rank: string }[] = []
-    for (const r of entry.rows.values()) {
+    for (const packed of entry.rows.values()) {
+      const r: OldPhoneRow = JSON.parse(packed)
       for (const label of r.tags) tags.add(label)
       if (days && Date.parse(r.lastAt) >= since) {
         recent++
@@ -453,6 +528,11 @@ export class OldPhonePicker {
     this.listeners.forEach((cb) => cb())
   }
   dispose = () => {
+    if (this.id) {
+      const id = this.id
+      this.id = ''
+      void this.port({ op: 'release', id }).catch(() => {})
+    }
     this.run?.abort()
     this.lookup?.abort()
     this.query++
@@ -505,7 +585,8 @@ export class OldPhonePicker {
         this.etaMinutes =
           more && done > before ? Math.ceil(((Date.now() - started) * (total - done)) / (done - before) / 60000) : 0
         if (!this.scope.accountIds) this.accounts = res.progress.accounts
-        await this.show(0, undefined, true)
+        if (res.progress.capped && !res.progress.size) this.page = emptyPage()
+        else await this.show(0, undefined, true)
         if (run.signal.aborted) return
         if (this.error || this.paused) break
       } while (this.progress.more)
@@ -513,7 +594,7 @@ export class OldPhonePicker {
       if (!run.signal.aborted) this.error = oldPhoneText.failed
     } finally {
       if (!run.signal.aborted) {
-        this.stopped = Boolean(this.progress?.more || !this.progress)
+        this.stopped = Boolean(this.progress?.capped || this.progress?.more || !this.progress)
         this.reading = false
         this.emit()
       }
@@ -527,7 +608,7 @@ export class OldPhonePicker {
     return this.reading && this.paused
   }
   resume() {
-    if (!this.busy && this.run && this.stopped) {
+    if (!this.busy && this.run && this.stopped && !this.progress?.capped) {
       this.selected.clear()
       this.paused = false
       void this.read(this.run)
@@ -538,7 +619,7 @@ export class OldPhonePicker {
     this.emit()
   }
   async show(page: number, change?: Partial<Filter>, fromBatch = false) {
-    if (!this.progress || (this.reading && !fromBatch)) return
+    if (!this.progress || (this.reading && !fromBatch) || (this.progress.capped && !this.progress.size)) return
     if (change) {
       this.filter = { ...this.filter, ...change }
       this.selected.clear()
@@ -574,7 +655,7 @@ export class OldPhonePicker {
     return this.selected.size > 0 && this.selected.size === Math.min(this.page.total, OLD_PHONE_LIMIT)
   }
   async select() {
-    if (this.busy || !this.progress) return
+    if (this.busy || !this.progress || (this.progress.capped && !this.progress.size)) return
     this.error = ''
     if (this.all) {
       this.selected.clear()

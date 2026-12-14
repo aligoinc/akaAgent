@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  OLD_PHONE_CACHE_BYTES,
   OldPhoneCache,
   oldPhoneText,
   type OldPhoneRequest,
@@ -10,7 +11,7 @@ import { getSupabaseClient } from '../supabaseClient'
 import { columnReads } from './dataColumnReadService'
 import { FilterTransportTimeoutError } from './filterReadCoordinator'
 
-const cache = new OldPhoneCache()
+const cache = new OldPhoneCache(OLD_PHONE_CACHE_BYTES, OLD_PHONE_CACHE_BYTES)
 let session = 0
 onCurrentUserSessionChanged(() => {
   session++

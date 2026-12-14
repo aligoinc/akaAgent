@@ -7,6 +7,7 @@ import {
   oldPhoneText as t,
   oldPhoneCount as n,
   oldPhoneDate,
+  oldPhoneDateRange,
   oldPhoneDays,
   oldPhoneDisplay,
   oldPhoneStamp,
@@ -130,7 +131,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
   const preview = panel === 'confirm' ? oldPhonePreview([...p.selected.values()], existing, senders, split) : null
   const draft = new Set(p.draft.map((c) => c.id))
   const days = oldPhoneDays(p.scope)
-  const dateLabel = p.scope.to === oldPhoneDate() ? days + ' ' + t.dateRange : p.scope.from + ' – ' + p.scope.to
+  const dateLabel = p.scope.to === oldPhoneDate() ? days + ' ' + t.dateRange : oldPhoneDateRange(p.scope)
   const cancel = () => (panel ? setPanel(null) : close())
   return (
     <dialog
@@ -221,7 +222,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
               {!drawer && <span>{t.success}</span>}
               <button className="op-locked" disabled>
                 <Lock size={13} />
-                {drawer ? t.locked : t.phoneOnly}
+                {t.phoneOnly}
               </button>
               {p.cooldown > 0 && (
                 <button
@@ -269,14 +270,14 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
           </div>
         </section>
         <main>
-          <progress max={g?.total || 1} value={g ? (g.more ? g.done : g.total || 1) : undefined} />
+          <progress max={g?.total || 1} value={g ? (g.more || g.capped ? g.done : g.total || 1) : undefined} />
           {(p.reading || p.stopped) && (
             <div className="op-progress" role="status">
               <div>
                 <b>{p.reading ? t.reading(g?.total || 0) : t.stopped}</b>{' '}
                 {g && t.progress(g.done, g.total, g.messages, g.size)}{' '}
                 {p.reading && p.etaMinutes > 0 && ' · ' + t.eta(p.etaMinutes)}
-                <small>{p.reading ? t.info : g && t.remaining(g.total - g.done)}</small>
+                <small>{p.reading ? t.info : g?.capped ? t.capacityReached : g && t.remaining(g.total - g.done)}</small>
               </div>
               {p.reading ? (
                 <button disabled={p.stopping} onClick={() => p.stop()}>
@@ -284,7 +285,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
                 </button>
               ) : (
                 <>
-                  <button onClick={() => p.resume()}>{t.resume}</button>
+                  {!g?.capped && <button onClick={() => p.resume()}>{t.resume}</button>}
                   {!!total && (
                     <button className="op-primary" onClick={() => p.usePartial()}>
                       {t.use(total)}
@@ -302,7 +303,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
           {g && (
             <div className="op-summary">
               <span>
-                {drawer && !g.more
+                {drawer && !g.more && !g.capped
                   ? t.webSummary(g.done, total, g.messages, g.missing, p.page.recent, p.filter.days)
                   : t.summary(total, g.messages, g.done, p.ids.length, g.missing, p.page.recent, p.filter.days)}
               </span>
@@ -348,26 +349,34 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
                 ))}
               </tbody>
             </table>
-            {!p.busy && !total && !p.error && <p>{p.accounts.length ? t.empty : t.noAccounts}</p>}
-          </div>
-          <div className="op-summary">
-            <small>{drawer ? t.page(p.index + 1, p.pages) : t.hint}</small>
-            {p.pages > 1 && (
-              <div className="op-line">
-                <button aria-label={t.previous} disabled={p.busy || !p.index} onClick={() => void p.show(p.index - 1)}>
-                  ‹
-                </button>
-                {p.index + 1} / {p.pages}
-                <button
-                  aria-label={t.next}
-                  disabled={p.busy || p.index + 1 === p.pages}
-                  onClick={() => void p.show(p.index + 1)}
-                >
-                  ›
-                </button>
-              </div>
+            {!p.busy && !total && !p.error && !(p.stopped && g?.capped) && (
+              <p>{p.accounts.length ? t.empty : t.noAccounts}</p>
             )}
           </div>
+          {(drawer || p.pages > 1) && (
+            <div className="op-summary">
+              {drawer && <span>{t.page(p.index + 1, p.pages)}</span>}
+              {p.pages > 1 && (
+                <div className="op-line">
+                  <button
+                    aria-label={t.previous}
+                    disabled={p.busy || !p.index}
+                    onClick={() => void p.show(p.index - 1)}
+                  >
+                    ‹
+                  </button>
+                  {p.index + 1} / {p.pages}
+                  <button
+                    aria-label={t.next}
+                    disabled={p.busy || p.index + 1 === p.pages}
+                    onClick={() => void p.show(p.index + 1)}
+                  >
+                    ›
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </main>
         <footer>
           <b>{t.selected(p.selected.size)}</b>
@@ -546,7 +555,6 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
                     </tbody>
                   </table>
                 )}
-                <small>{t.about}</small>
                 <footer>
                   <button onClick={cancel}>{t.back}</button>
                   <button

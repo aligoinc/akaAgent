@@ -1,6 +1,6 @@
-# Câu chữ chờ duyệt cho Chọn khách hàng cũ
+# Câu chữ cho Chọn khách hàng cũ
 
-Bản 14/12/2026. Tất cả các dòng dưới đây đều **chờ anh duyệt**. Anh có thể góp ý theo số thứ tự. Các con số, tên, ngày và nhãn là ví dụ để thể hiện đúng cách ghép câu trong ứng dụng. Các tên chiến dịch, tài khoản, tag, trạng thái và tên người nhận thực tế do dữ liệu cung cấp.
+Trạng thái **đã duyệt 14/12/2026**. Giữ số thứ tự của bản duyệt, kể cả các câu đã xoá. Các con số, tên, ngày và nhãn là ví dụ để thể hiện đúng cách ghép câu trong ứng dụng. Các tên chiến dịch, tài khoản, tag, trạng thái và tên người nhận thực tế do dữ liệu cung cấp.
 
 Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người nhận vẫn giữ nguyên. Bản này liệt kê phần mới của Desktop, Web và iOS, gồm cả nhãn đọc màn hình.
 
@@ -33,11 +33,11 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | 18 | Đến ngày |
 | 19 | 30 ngày gần nhất (tối đa 90 ngày) |
 | 20 | 30 ngày |
-| 21 | 2026-11-01 – 2026-11-30 |
+| 21 | 01/11/2026 – 30/11/2026 |
 | 22 | Điều kiện |
 | 23 | Kết quả: Đã gửi thành công |
 | 24 | Có SĐT |
-| 25 | Có SĐT (khoá) |
+| 25 | **Đã xoá**. Giữ biểu tượng ổ khoá và câu 24. |
 | 26 | Chưa nhận tin trong 7 ngày |
 | 27 | Tag |
 
@@ -52,9 +52,9 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | 32 | Tìm chiến dịch |
 | 33 | Tên chiến dịch |
 | 34 | Mọi loại |
-| 35 | Gửi đến SĐT |
+| 35 | Nhắn tin theo SĐT |
 | 36 | Bạn bè |
-| 37 | Thành viên group / người lạ |
+| 37 | Loại khác |
 | 38 | Đã xoá |
 | 39 | Thành viên group |
 | 40 | Sinh nhật |
@@ -62,7 +62,7 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | 42 | Group |
 | 43 | Gợi ý kết bạn |
 | 44 | Tất cả chiến dịch đang hiện |
-| 45 | Gửi đến SĐT · Lan · đã xoá |
+| 45 | Nhắn tin theo SĐT · Lan · đã xoá |
 | 46 | 1.200 data |
 | 47 | Hiện 50 / 1.710 chiến dịch · cuộn để tải thêm |
 | 48 | Hiện 8 / 8 chiến dịch |
@@ -77,7 +77,7 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | 52 | Đang đọc khách từ 1.710 chiến dịch… |
 | 53 | 150 / 1.710 chiến dịch · 18.420 lượt nhắn tin · 6.912 SĐT |
 | 54 | khoảng 2 phút nữa |
-| 55 | Mỗi lượt đọc khoảng 5.000 lượt nhắn tin, mới nhất trước. SĐT đã đọc hiện ngay trong bảng; bấm Dừng thì vẫn dùng được. |
+| 55 | Đang đọc khách hàng cũ. Bạn có thể dừng và sử dụng các SĐT đã đọc. |
 | 56 | Dừng |
 | 57 | Đang dừng… |
 | 58 | Đã dừng ở 150 / 1.710 chiến dịch · 18.420 lượt nhắn tin · 6.912 SĐT |
@@ -105,7 +105,7 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | 75 | Trang trước |
 | 76 | Trang sau |
 | 77 | Trang 2 / 13 · 100 SĐT mỗi trang |
-| 78 | Thêm vào chiến dịch chỉ lấy tên + SĐT. Tài khoản gửi tự tra SĐT như data upload. |
+| 78 | **Đã xoá** dòng hướng dẫn dưới bảng khách trên Desktop và Web. |
 
 ## Chọn và xác nhận
 
@@ -113,19 +113,19 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | --- | --- |
 | 79 | Chọn tất cả |
 | 80 | Chọn tất cả 1.284 SĐT |
-| 81 | Chọn 20.000 SĐT đầu tiên |
+| 81 | Chọn 20.000 SĐT mới nhất |
 | 82 | Bỏ chọn tất cả |
 | 83 | Đã chọn 1.284 SĐT |
 | 84 | Thêm vào chiến dịch |
 | 85 | Thêm vào danh sách |
 | 86 | Thêm 1.242 SĐT vào chiến dịch? |
 | 87 | Đã chọn 1.284 khách, bỏ 42 SĐT đã có trong data của chiến dịch. |
-| 88 | Chiến dịch chia đều cho 3 tài khoản như hiện nay. |
+| 88 | Data được chia đều cho 3 tài khoản gửi. |
 | 89 | Tài khoản gửi |
 | 90 | Số SĐT |
 | 91 | Lan · 414 SĐT |
 | 92 | Cộng |
-| 93 | Data thêm vào gồm tên + SĐT. Tài khoản gửi tra SĐT trên Zalo trước khi nhắn, như data upload. |
+| 93 | **Đã xoá** dòng cuối hộp xác nhận trên Desktop, Web và iOS. |
 | 94 | Thêm 1.242 SĐT |
 | 95 | Quay lại |
 | 96 | Đóng |
@@ -138,16 +138,19 @@ Các thông báo sẵn có của luồng lưu, lịch chạy và thêm người 
 | 98 | Không có khách hàng phù hợp. |
 | 99 | Chưa có tài khoản Zalo. |
 | 100 | Mỗi lần thêm tối đa 20.000 SĐT. |
-| 101 | Chọn khoảng ngày từ 1 đến 90 ngày, đến hết hôm nay. |
+| 101 | Khoảng ngày tối đa 90 ngày và không quá hôm nay. |
 | 102 | Không thể đọc khách hàng cũ. Vui lòng thử lại. |
 | 103 | Kết quả đã hết hạn. Vui lòng đọc lại. |
-| 104 | Kết quả quá lớn. Hãy thu hẹp khoảng ngày hoặc chọn bớt chiến dịch. |
+| 104 | Đã đọc tới mức tối đa của một lần đọc. Bạn có thể dùng các SĐT đã đọc. |
 | 105 | Không thể truy cập tài khoản hoặc chiến dịch đã chọn. |
 | 106 | Đọc lại |
 
-## Điểm cần lưu ý khi duyệt
+## Ghi chú triển khai
+
+- Câu 21 chỉ đổi cách hiển thị. Giữ giá trị `yyyy-mm-dd` khi gửi yêu cầu.
+- Câu 104 là thông báo dừng khi chạm trần bộ nhớ. Vẫn có thể tìm, lọc và dùng các SĐT đã giữ. Ẩn “Đọc tiếp” và giữ nguyên cách dừng thủ công ở các câu 56–61.
 
 - “Ẩn … lượt không có SĐT” đếm lượt nhắn thiếu số hợp lệ. Nhiều lượt có thể thuộc cùng một khách. Dùng chữ “lượt” để tránh báo sai số người.
-- “Chọn 20.000 SĐT đầu tiên” xuất hiện khi bộ lọc có hơn 20.000 số. Ứng dụng xếp lần nhận mới nhất lên trước.
+- “Chọn 20.000 SĐT mới nhất” xuất hiện khi bộ lọc có hơn 20.000 số. Ứng dụng xếp lần nhận mới nhất lên trước.
 - Thời gian còn lại là ước tính dựa trên số chiến dịch đã đọc xong trong đợt hiện tại.
 - Nhãn Nguồn chỉ hiện với dòng vừa thêm ở form Desktop. Không ghi thêm trường vào dữ liệu người nhận.
