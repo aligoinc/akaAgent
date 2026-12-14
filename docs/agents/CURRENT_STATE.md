@@ -1,5 +1,7 @@
 # Trạng thái đã xác nhận — cập nhật 12/12/2026
 
+[V780 chọn khách hàng cũ theo SĐT](../OLD_PHONE_CUSTOMERS_V780.md) đã áp dụng trên akachat lúc 15:17:02 VN ngày 14/12/2026, sổ `20261214081702`. Đã kiểm ba hàm, quyền và phạm vi nhân viên, tổ chức với hai vai trò gọi. Không áp dụng lại. Chưa triển khai API, Web hay phát hành ứng dụng trong đợt này.
+
 Hộp thư Page, khối 2885 (`[engine] fb_send_page_inbox_message`) và bước 20: bản đang chạy là [V777](../ENGINE_V2_FACEBOOK_PAGE_INBOX_ALWAYS_CAPTURE_V777.md), MD5 `0f83af6ee4520a7012111c25ca70f26d`, áp dụng lúc 23:29:17 VN ngày 12/12/2026 ([biên nhận](../../migrations/snapshots/engine-facebook-v777/apply-receipt.json)). Sửa khối này về sau thì dựng từ `require('./build-v777-sql.cjs').NEW_CODE`. Chuỗi đã áp dụng trong ngày, không áp dụng lại bản nào:
 
 - [V772](../ENGINE_V2_FACEBOOK_PAGE_INBOX_REOPEN_V772.md) 19:50:26: tìm lại bằng chữ đầu + chữ cuối, tải lại hội thoại kẹt một lần.

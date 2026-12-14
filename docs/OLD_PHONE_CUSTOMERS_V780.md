@@ -1,6 +1,13 @@
 # Khách hàng cũ cho chiến dịch Nhắn tin theo SĐT
 
-Ngày 14/12/2026. Đã viết và kiểm cục bộ, chưa áp dụng DB hay phát hành. [Danh sách câu chữ đã duyệt 14/12/2026](OLD_PHONE_CUSTOMER_COPY.md).
+Ngày 14/12/2026. Đã áp dụng DB trên akachat. Chưa phát hành ứng dụng trong đợt này. [Danh sách câu chữ đã duyệt 14/12/2026](OLD_PHONE_CUSTOMER_COPY.md).
+
+## Biên nhận V780
+
+- Sổ production `cgjbsmqtfhqvttudyjzq` ghi `20261214081702 / migration_v780_old_phone_customers`, lúc 15:17:02 giờ Việt Nam ngày 14/12/2026. Đã áp dụng riêng [V780](../migrations/migration_v780_old_phone_customers.sql) trong giờ làm việc theo xác nhận của chủ dự án sau khi thông báo tác động nạp lại schema PostgREST. Không áp dụng lại.
+- SHA-256 của file SQL từ `a4c1ab51` là `d20c13a807950a9df5ca5a0cd2cd5c636bc5845ad698695079db7de0e9c284f0`. Ba hàm đều mới. Hậu kiểm `pg_get_functiondef`, chủ sở hữu, quyền, chế độ và cấu hình khớp bảng bên dưới. Năm hàm hiện có giữ nguyên định nghĩa và thuộc tính.
+- Giao dịch chỉ đọc trên production kết thúc bằng `ROLLBACK`. Cả `service_role` và `aka_agent_desktop` đọc danh mục và cùng một chiến dịch, mỗi vai trò trả 4 lượt thành công, 4 SĐT hợp lệ, 1 chiến dịch có khách, 1 chiến dịch hoàn tất, không có trường UID. Cả hai từ chối sai tổ chức và 91 ngày. Desktop từ chối sai nhân viên. Đã kiểm quyền hiệu lực của 5 vai trò trên cả 3 hàm. Chỉ lưu số đếm.
+- Kiểm tra trực tiếp tại DB. Không chạy chiến dịch, gửi tin, triển khai API hoặc Web hay phát hành ứng dụng.
 
 ## Quyết định về RPC
 
@@ -13,15 +20,15 @@ Ngày 14/12/2026. Đã viết và kiểm cục bộ, chưa áp dụng DB hay ph�
 
 Agent chọn khách hàng dùng UID của một tài khoản làm định danh, có độ phủ lịch sử, trạng thái khác thành công, loại trừ người từ chối, giới hạn lịch sử và tối đa 5.000 người nhận. Cấp thêm quyền Desktop hoặc thay đổi cách phân nhóm, đường đọc và giới hạn sẽ đổi hợp đồng này. V780 tạo RPC riêng để đọc nhiều tài khoản, duyệt từng chiến dịch và phân trang theo lượt đã nhắn thành công.
 
-Đã kiểm sổ `supabase_migrations.schema_migrations` và lịch sử SQL các nhánh local, remote của hai repo. V779 là số cao nhất tìm thấy lúc bắt đầu, V780 chưa dùng. Ba tên dưới đây chưa tồn tại trên production. [Migration](../migrations/migration_v780_old_phone_customers.sql) dừng nếu có tên trùng, thiếu chỉ mục hợp lệ hoặc MD5 phụ thuộc khác bản đã đối chiếu.
+Đã kiểm sổ `supabase_migrations.schema_migrations` và lịch sử SQL các nhánh local, remote của hai repo. V779 là số cao nhất tìm thấy lúc bắt đầu, V780 chưa dùng tại thời điểm kiểm trước khi áp dụng. Cả ba tên dưới đây đều chưa tồn tại trên production lúc đó. [Migration](../migrations/migration_v780_old_phone_customers.sql) dừng nếu có tên trùng, thiếu chỉ mục hợp lệ hoặc MD5 phụ thuộc khác bản đã đối chiếu.
 
-| Chữ ký mới | MD5 đích theo pg_get_functiondef trên PG 17 |
+| Chữ ký mới | MD5 đích và thực tế theo pg_get_functiondef trên PG 17 |
 | --- | --- |
 | `private.old_phone_sources_v1(bigint,bigint,jsonb)` | `9e855922c51b42c95761a439ae99e1dd` |
 | `public.aka_agent_old_phone_campaigns_v1(bigint,bigint,jsonb)` | `3ad09b27766ed5aa0c0749f7c558ddc1` |
 | `public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)` | `3480867c84171ab50a980d998baca20c` |
 
-Khi rà lại ngày 14/12/2026, V780 và ba chữ ký mới vẫn chưa có trên production. MD5 của bản cục bộ trước khi sửa bộ đếm trong `public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)` là `cc213b46e9593367b5bb87bc8411d3ef`. MD5 mới ở bảng trên. Chỉ thay đổi thân hàm đọc theo lượt, cập nhật kiểm tra sau khi tạo và kiểm tra trước khi gỡ. Quyền, chủ sở hữu và thời hạn giữ nguyên.
+Trước khi áp dụng, ba chữ ký mới chưa có MD5 nguồn trên production. MD5 của bản cục bộ trước khi sửa bộ đếm trong `public.aka_agent_old_phone_batch_v1(bigint,bigint,jsonb)` là `cc213b46e9593367b5bb87bc8411d3ef`. MD5 mới ở bảng trên. Chỉ thay đổi thân hàm đọc theo lượt, cập nhật kiểm tra sau khi tạo và kiểm tra trước khi gỡ. Quyền, chủ sở hữu và thời hạn giữ nguyên.
 
 Chủ sở hữu postgres, STABLE, SECURITY INVOKER, search_path pg_catalog và pg_temp, statement_timeout 60s, jit off. EXECUTE cho chủ sở hữu, aka_agent_desktop và service_role. Hậu kiểm cả quyền hiệu lực của anon, authenticated và aka_agent_chat_api. Phiên Desktop đối chiếu staff từ JWT, giữ RLS. API lấy staff và tổ chức từ phiên đã có quyền quản lý Zalo. Mỗi lượt đọc kiểm lại tài khoản, tổ chức và phạm vi ứng dụng.
 
@@ -31,7 +38,7 @@ Chủ sở hữu postgres, STABLE, SECURITY INVOKER, search_path pg_catalog và 
 | `private.aka_agent_staff_scope_for_request()` | `d417807fa9dc08cfecbd6cd0aab7df3e` | postgres, DEFINER, STABLE, pg_catalog. postgres, aka_agent_desktop, service_role, aka_agent_chat_api |
 | `public.aka_agent_app_access_separate(bigint)` | `38a487450a871d167f9df67f9a9c393e` | postgres, DEFINER, STABLE, pg_catalog, public, private. postgres, aka_agent_desktop, service_role, aka_agent_chat_api |
 
-[Fixture phụ thuộc](../scripts/old-phone-customers/dependencies.sql) chỉ dùng trong cụm kiểm thử rỗng. Khi có chỉ thị triển khai, kiểm lại sổ, nhánh, chữ ký và quyền, thực hiện ngoài giờ trong một giao dịch do có DDL làm PostgREST nạp lại schema. [Bản gỡ](../scripts/old-phone-customers/rollback.sql) kiểm lại cả ba định nghĩa và quyền trước khi gỡ, cũng chạy trong một giao dịch. Không thay đổi bảng hoặc bộ chạy.
+[Fixture phụ thuộc](../scripts/old-phone-customers/dependencies.sql) chỉ dùng trong cụm kiểm thử rỗng. [Bản gỡ](../scripts/old-phone-customers/rollback.sql) kiểm lại cả ba định nghĩa và quyền trước khi gỡ, cũng chạy trong một giao dịch. Không thay đổi bảng hoặc bộ chạy.
 
 ## Cách đọc và giữ kết quả
 
