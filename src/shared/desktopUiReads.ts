@@ -150,8 +150,18 @@ export function normalizeDesktopCampaignPageReadOptions(value: unknown): Desktop
   return seconds > 0 ? { progress, recountSeconds: seconds } : null
 }
 
+export type DesktopCampaignSortBy = 'default' | 'created' | 'last_run' | 'updated' | 'schedule' | 'name'
+export type DesktopCampaignSortDir = 'desc' | 'asc'
+export interface DesktopCampaignSort { by: DesktopCampaignSortBy; dir: DesktopCampaignSortDir }
+export const DESKTOP_CAMPAIGN_SORT_BYS: readonly DesktopCampaignSortBy[] = ['default', 'created', 'last_run', 'updated', 'schedule', 'name']
+export const DESKTOP_CAMPAIGN_SORT_DIRS: readonly DesktopCampaignSortDir[] = ['desc', 'asc']
+/** Lần chạy chiến dịch gần nhất của từng tài khoản (DB đã có bản sắp xếp mới trả). */
+export interface DesktopAccountActivity { accountId: number; lastRunAt: string | null }
+
 export interface DesktopCampaignFilters {
   applyDisplaySettings?: boolean
+  /** Không gửi = thứ tự mặc định như DB cũ. */
+  sort?: DesktopCampaignSort
   search?: string
   dateFrom?: string
   dateTo?: string
@@ -165,7 +175,7 @@ export interface DesktopCampaignPageQuery {
   filters: DesktopCampaignFilters
   page: number
   selectedId?: number | null
-  drafts?: Array<{ id: string; schedule: string; actionId?: string }>
+  drafts?: Array<{ id: string; schedule: string; actionId?: string; updatedAt?: string }>
 }
 export interface DesktopCampaignPage {
   displaySettings?: CampaignTypeVisibilitySnapshot
@@ -180,6 +190,10 @@ export interface DesktopCampaignPage {
   campaignTotal: number
   page: number
   pageSize: number
+  /** Cách sắp DB đã áp; không có = DB chưa có bản sắp xếp mới. */
+  sort?: DesktopCampaignSort
+  /** Không có = DB chưa có bản mới. */
+  accountActivity?: DesktopAccountActivity[]
 }
 export interface DesktopCampaignSelectionQuery {
   filters: DesktopCampaignFilters

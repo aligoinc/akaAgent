@@ -9107,6 +9107,179 @@ td.report-account-col span {
   border-color: var(--accent-primary);
 }
 
+/* Thanh lọc / sắp xếp cột tài khoản (docs/ACCOUNT_CAMPAIGN_LIST_SORT_PLAN.md mục 2) */
+.account-list-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-tertiary);
+  flex-shrink: 0;
+}
+
+.account-list-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-tertiary);
+}
+
+.account-list-search:focus-within {
+  border-color: var(--accent-primary);
+}
+
+.account-list-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 12px;
+}
+
+.account-list-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.account-list-filter {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.account-list-filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.account-list-filter-button.is-active {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary-hover);
+}
+
+.account-list-filter-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+}
+
+.account-list-filter-title {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.account-list-filter-popover label,
+.account-list-sort {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.account-list-sort {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-list-sort span {
+  white-space: nowrap;
+}
+
+.account-list-filter-popover select,
+.account-list-sort select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 12px;
+}
+
+.account-list-filter-popover select:focus,
+.account-list-sort select:focus {
+  border-color: var(--accent-primary);
+}
+
+.account-list-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.account-list-filtering {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-primary-muted, rgba(99, 102, 241, 0.1));
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.account-list-filtering button {
+  border: 0;
+  background: transparent;
+  color: var(--accent-primary-hover);
+  font-family: var(--font-family);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.account-card .account-card-time {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
 /* =========== ACCOUNT CARD (single-column table) =========== */
 .account-card {
   --account-card-accent: var(--border-default);
