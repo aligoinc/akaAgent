@@ -1,0 +1,17 @@
+{
+  "migration": "migration_v793_tiktok_comment_hidden",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-12-14 17:40:25",
+  "ledger_version": "20261214104025",
+  "ledger_statements_md5": "e444490963808a5345513909367f95a0",
+  "file_md5": "e444490963808a5345513909367f95a0",
+  "requested_by": "anh (\"Apply V791\"); số V791 / V792 đã có trong sổ (old_phone_batch_custom_plan, tiktok_event_bot_hidden_pause_6h) nên đổi sang V793 trước khi apply",
+  "dry_run": "chạy nguyên migration trong giao dịch tự huỷ lúc 17:39 VN: mã TT14 + chính sách tạo đúng, aka_agent_engine_resolve_policy(err_tiktok_comment_hidden, tiktok_comment, after_send) = write / count / increment / 3 / complete / hold 360",
+  "postcheck": {
+    "auto_error": {"id": 274, "public_code": "TT14", "customer_title": "Comment bị TikTok ẩn", "is_active": true},
+    "auto_outcome_policies": {"id": 741, "source": "v793", "quota_effect": "count", "streak_threshold": 3, "campaign_effect": "hold", "campaign_hold_minutes": 360, "is_active": true}
+  },
+  "schema_reload": "không (chỉ dữ liệu)",
+  "rollback": "migrations/rollback_v793_tiktok_comment_hidden.sql (tắt is_active mã + chính sách, xoá dòng sổ)",
+  "note": "Bộ chạy phát TT14 chưa có trong bản Desktop nào; tới khi phát hành, comment status 2 vẫn ghi như cũ."
+}
