@@ -1,0 +1,197 @@
+# Phương án: lấy lại data từ chiến dịch cũ để chạy lại
+
+Ngày 14/12/2026. **Chỉ có phương án, chưa code, chưa đổi DB.** Các câu chờ chốt ở [mục 8](#8-câu-hỏi-chờ-chốt).
+
+Số đo lấy từ DB thật akachat (`cgjbsmqtfhqvttudyjzq`) ngày 14/12/2026 bằng truy vấn chỉ đọc, chỉ đếm, không đọc tên hay SĐT
+của khách. Code đối chiếu: akaAgent `dev_3` @ `871b666`, akaAgentWebApp `dev_1` @ `c5a21e2`.
+
+## 1. Yêu cầu
+
+1. Đánh giá form "Lấy danh bạ Zalo", nguồn **"Zalo - Load khách hàng cũ từng gửi tin"**, theo mục đích: người dùng lặp lại data
+   của các chiến dịch cũ thật chi tiết, lọc được theo **tài khoản**, **hành động**, **chiến dịch**, và theo **trạng thái chạy của
+   từng data**, để lấy data cũ chạy lại.
+2. Thêm lựa chọn mở form này trong chiến dịch **Zalo - Nhắn tin, kết bạn đến SĐT** (`zalo_message_phone`). Theo ghi chú việc:
+   - không giới hạn tài khoản (lấy được data của mọi tài khoản);
+   - tự đặt bộ lọc SĐT; chọn là chọn SĐT;
+   - data cùng tài khoản với chiến dịch thì lấy UID + SĐT, khác tài khoản thì chỉ lấy SĐT.
+3. Thêm cho chiến dịch **Zalo - Gửi tin nhắn đến bạn bè** (`zalo_message_friend`): tự điền tài khoản và hành động rồi khoá lại,
+   khách chỉ chọn data trong đúng loại hành động này.
+
+## 2. Form hiện tại làm được gì
+
+Form có ở cả Desktop (`src/renderer/src/components/DataScan/DataScanModal.tsx`) và Web
+(`akaAgentWebApp/apps/web/src/features/DataPage.tsx`). Hai bản giống nhau về bộ lọc.
+
+| Phần | Hiện có |
+| --- | --- |
+| Tài khoản | Chọn **một** tài khoản Zalo, bắt buộc. Web chỉ cho tài khoản Zalo Server (`aka-agent-control.columnFilters.ts:88`, `requireCapability('zaloServer')`); Desktop cho mọi loại. |
+| Hành động | "Chọn hành động gửi tin nhắn": tick nhiều trong 3 loại chiến dịch Nhắn tin theo SĐT, Nhắn tin bạn bè, Nhắn tin thành viên nhóm (`DataScanModal.tsx:78`). Hàm DB nhận thêm 2 loại app không gửi. |
+| Thời gian | Từ ngày / Đến ngày theo giờ ghi lượt gửi, mặc định 7 ngày gần nhất. |
+| Tag | Tag Zalo, Tag akaBiz (có "Chưa gắn tag"). |
+| Lọc cột | Tên, Tên gốc Zalo, SĐT, UID, Tag, Tên group, Hành động gần nhất, Số tin đã gửi, Ngày gửi gần nhất, Số ngày từ lần gửi gần nhất, Trạng thái gửi tin gần nhất (chữ tự do), Ghi chú gửi tin gần nhất, "Trạng thái của người nhận trong tin nhắn gần nhất". |
+| Đọc ở đâu | `aka_agent_read_filtered_remarketing_v1` (thân V600). Web khi không lọc cột thì đọc thẳng bảng (`aka-agent-control.remarketing.ts`). |
+
+Cách hàm đọc (V600, dòng 37–141):
+
+- Chỉ đọc **lượt nhắn tin** trong `auto_campaign_details` (`action_code` là `zalo_message_stranger` hoặc `zalo_message_friend`).
+- **Gom mỗi khách một dòng theo UID**, trong một tài khoản; dòng hiện kết quả của lượt gửi gần nhất và số lần đã gửi.
+- Chiến dịch gần nhất có trong dữ liệu trả về (`latestCampaignId`, `latestCampaignName`) nhưng không hiện, không lọc được.
+- "Trạng thái của người nhận trong tin nhắn gần nhất" thật ra là **hiện có phải bạn bè không** (`zalo_users.is_fr`), không liên
+  quan tin nhắn (V600 dòng 98). Nhãn đang sai nghĩa.
+
+Đường vào hiện nay: chỉ chiến dịch **Nhắn tin, kết bạn đến khách hàng cũ** (`zalo_message_remarketing_customer`) mở nguồn này
+(nút "Chọn khách hàng cũ Zalo", khoá hành động và tài khoản; đó là màn hình trong ảnh chụp). Chiến dịch Nhắn tin theo SĐT không có
+đường vào; chiến dịch Nhắn tin bạn bè chỉ có "Chọn bạn bè Zalo" (nguồn `zalo_friends`, khoá tài khoản và hành động).
+
+## 3. Đánh giá theo từng tiêu chí
+
+**Kết luận: chưa đạt.** Form được làm cho việc "gửi lại cho người tài khoản này từng nhắn", không phải "lấy lại data của chiến
+dịch cũ". Thiếu nặng nhất là lọc theo chiến dịch và trạng thái chạy của từng data.
+
+| Tiêu chí | Đạt? | Chi tiết |
+| --- | --- | --- |
+| Theo tài khoản | Một phần | Chỉ một tài khoản mỗi lần. 846/1.253 nhân viên chạy chiến dịch nhắn tin Zalo trong 60 ngày dùng từ 2 tài khoản (p90 5, nhiều nhất 58). Trên Web, chỉ tài khoản Zalo Server dùng được, trong khi 41% chiến dịch Nhắn tin theo SĐT 60 ngày chạy bằng Zalo QR hoặc Zalo trình duyệt (5.268/12.782). |
+| Theo hành động | Một phần | Có 3 loại chiến dịch. Nhưng chỉ tính bước **nhắn tin**: chiến dịch chỉ kết bạn (73 chiến dịch SĐT / 60 ngày) không có trong danh sách, kết quả kết bạn của 4.499 chiến dịch vừa nhắn vừa kết bạn không lọc được, kết quả bước Tìm SĐT không có. |
+| Theo chiến dịch | Không | Không có bộ lọc chiến dịch. Mỗi nhân viên có trung vị 5, p90 22, nhiều nhất 510 chiến dịch nhắn tin Zalo trong 60 ngày. Vì gom theo người, một khách có ở 3 chiến dịch chỉ hiện chiến dịch cuối. |
+| Trạng thái chạy từng data | Không | Chỉ thấy data **đã có lượt nhắn tin** (thành công hay thất bại, dạng chữ tự do). Không thấy: data chưa chạy, data bị giữ (loại trừ, chống gửi lặp, nằm trong Nhóm data loại trừ), data hỏng ở bước Tìm SĐT (số không có Zalo), data đóng mà chưa chạy, data nhập từ akaBiz. Không có mã lỗi để lọc (Z122, Z216…), không lọc được tương tác (đã xem, đã phản hồi, đồng ý kết bạn). |
+| Đúng đơn vị để chạy lại | Không | Dòng là UID của một tài khoản. UID khác nhau theo tài khoản gửi, nên không dùng được cho chiến dịch chạy bằng tài khoản khác; data không có UID (Tìm SĐT hỏng) bị bỏ. Lọc trùng của form so theo UID, không theo SĐT. |
+
+Số đo cho thấy phần đang thiếu là phần lớn:
+
+- 300 chiến dịch Nhắn tin theo SĐT mới nhất (một phần còn đang chạy): 86.510 data "chờ xử lý", 18.286 xong không ghi chú,
+  6.790 "Không tồn tại (Z216)", 4.257 "Người nhận chặn tin nhắn từ người lạ (Z122)", khoảng 250 data bị giữ vì loại trừ, chống
+  gửi lặp hoặc Nhóm data. Form chỉ thấy được nhóm thành công và Z122.
+- Khoảng một ngày lịch sử gần nhất: Tìm SĐT "không tồn tại" 32.890 lượt; nhắn người lạ thất bại 27.368 / 99.580 lượt.
+- Chiến dịch nhập từ akaBiz có data "hoàn thành" mà không có dòng lịch sử nào trong akaAgent (ví dụ 4 chiến dịch nhập sáng 14/12,
+  3.000 data): form không bao giờ thấy những data này.
+
+## 4. Đề xuất: nguồn mới "Data từ chiến dịch cũ"
+
+Thêm một nguồn mới trong form "Lấy danh bạ Zalo", mỗi dòng là **một data của một chiến dịch** (`auto_campaign_input_data`), kèm
+kết quả chạy. Giữ nguyên nguồn "Load khách hàng cũ từng gửi tin" cho chiến dịch khách hàng cũ và "Agent chọn khách hàng" (đang
+dựa trên cách gom theo người); chỉ sửa nhãn cột "Trạng thái của người nhận…" thành "Đang là bạn bè".
+
+### 4.1 Bộ lọc
+
+| Bộ lọc | Cách chọn | Ghi chú |
+| --- | --- | --- |
+| Tài khoản | Nhiều, mặc định tất cả tài khoản Zalo của nhân viên (cả QR, trình duyệt, Server; tài khoản đã xoá ghi "(đã xoá)") | Đọc lịch sử chỉ cần DB nên Web cũng mở cho tài khoản không phải Server. |
+| Loại chiến dịch | Nhiều: Nhắn tin theo SĐT, Nhắn tin bạn bè, Nhắn tin thành viên nhóm, khách hàng cũ, đề xuất Zalo, group thời gian thực | |
+| Thời gian | Từ ngày / Đến ngày, mặc định 30 ngày; tính theo ngày tạo chiến dịch | Thời gian giới hạn danh sách chiến dịch, không phải từng lượt gửi. |
+| Chiến dịch | Chọn nhiều, có ô tìm; mỗi dòng: tên · tài khoản · ngày tạo · số data | Danh sách lọc theo ba bộ lọc trên. |
+| Kết quả | Ô chọn có số đếm: Chưa chạy · Đang giữ lại · Thành công · Không có Zalo · Thất bại · Không rõ kết quả · Đóng khi chưa chạy | Cách xếp ở 4.3. |
+| Lý do | Chọn nhiều theo mã công khai có trong kết quả đang lọc, ví dụ "Z122 Người nhận chặn tin nhắn từ người lạ (4.257)" | Câu lấy từ `auto_error.customer_title`. |
+| Tương tác | Đã xem · Đã phản hồi · Đồng ý kết bạn · Từ chối kết bạn · Chưa có | Từ `auto_campaign_detail_zalo_engagement`; lượt gửi trong 06/10–12/11/2026 không có dữ liệu (theo dõi tương tác tắt). |
+| Có SĐT / có UID | Ô chọn | Khoá theo chế độ mở (4.4). |
+| Tìm kiếm, Tag Zalo, Tag akaBiz | Như hiện nay | Tag Zalo gắn theo tài khoản nên chỉ bật khi chọn đúng một tài khoản. |
+
+Cột bảng: Tên · SĐT · UID · Tài khoản · Chiến dịch · Loại · Trạng thái data · Kết quả (kèm mã) · Lần chạy cuối · Tương tác.
+Xuất Excel đủ các cột này.
+
+### 4.2 Hàm đọc trong DB
+
+Một hàm chỉ đọc mới, ví dụ `aka_agent_read_campaign_history_data_v1(p_staff_id, p_organization_id, p_auth_username,
+p_auth_password, p_query)`, `SECURITY DEFINER`, quyền cho `aka_agent_desktop` và `service_role`, trần 60 giây, ba chế độ:
+
+- `catalog`: danh sách chiến dịch theo tài khoản, loại, thời gian, kèm số data theo từng nhóm kết quả (cho bộ lọc Chiến dịch và
+  số đếm của ô Kết quả);
+- `page`: một trang data (100–500 dòng, con trỏ `(campaign_id, id)`);
+- `ids`: lấy hết data đã chọn để đưa vào chiến dịch (trần 10.000 dòng mỗi lần, như nhập file).
+
+Đọc theo `campaign_id` (đã có chỉ mục), chỉ trong chiến dịch của chính nhân viên, chưa xoá. Số đo để chọn trần: mỗi chiến dịch
+SĐT có trung vị 210 data, p90 794, nhiều nhất 9.065; nhân viên nhiều nhất 510 chiến dịch trong 60 ngày. Phải chọn tối đa khoảng
+200 chiến dịch mỗi lần đọc, và đo thời gian trên nhân viên lớn nhất trước khi chốt.
+
+Hợp đồng bộ lọc và kết quả viết ở WebApp `packages/control-api` rồi chép nguyên văn sang akaAgent `src/shared` (như các hợp đồng
+dùng chung khác).
+
+### 4.3 Xếp kết quả từng data
+
+Tính trong DB, không đọc chữ trên giao diện:
+
+| Nhóm | Khi nào |
+| --- | --- |
+| Chưa chạy | Data "chờ xử lý" hoặc "đang chạy". |
+| Đang giữ lại | Data "tạm dừng" (loại trừ gửi, chống gửi lặp, có trong Nhóm data loại trừ, mã 161…). |
+| Thành công | Lượt nhắn tin hoặc kết bạn cuối cùng thành công. |
+| Không có Zalo | Bước Tìm SĐT trả "không tồn tại" (Z216, Z219). |
+| Thất bại | Có lượt hỏng với mã lỗi khác (Z122, Z114…). |
+| Không rõ kết quả | Mã nhóm không rõ đã gửi (UNK01, SYS02…): khách có thể đã nhận. |
+| Đóng khi chưa chạy | Data "hoàn thành" mà không có dòng lịch sử nào (hết ngày kết thúc, dừng đột ngột, nhập từ akaBiz). |
+
+Hai cách lấy mã lỗi, phải chọn ở đợt 0 (mục 7):
+
+- **Theo lịch sử**: lượt cuối của từng bước trong `auto_campaign_details` theo `input_data_id` (có chỉ mục), mã lấy từ
+  `error_code` → `auto_error.public_code`. Đúng nhất, nhưng lọc theo kết quả trên vài chục nghìn data thì phải tra lịch sử cho
+  từng data (đọc nguội khoảng 0,75 ms mỗi dòng), dễ chạm trần 60 giây.
+- **Theo ghi chú của data**: engine v2 ghi câu kèm mã ở cuối ghi chú, ví dụ "Không tồn tại (Z216)"; theo mẫu đọc 14/12, data thành
+  công thì ghi chú trống. Rẻ hơn nhiều, nhưng ghi chú có thể bị ghi đè, và chưa biết bộ chạy cũ ghi thế nào.
+
+Đề xuất: lọc nhanh theo trạng thái + ghi chú, rồi tra lịch sử cho trang đang xem để hiện mã chính xác; nếu đợt 0 cho thấy hai cách
+lệch nhiều thì mới thêm cột kết quả có cấu trúc vào data (thêm cột vào bảng lớn, đổi hàm báo kết quả của engine: việc lớn hơn).
+
+### 4.4 Đưa data đã chọn vào chiến dịch
+
+Rút gọn trước khi thêm: bỏ dòng thiếu thông tin cần, gộp trùng, rồi báo "Bỏ M dòng không có SĐT, gộp K SĐT trùng".
+
+## 5. Chiến dịch Nhắn tin theo SĐT
+
+Đường vào:
+
+- Desktop: thêm "Từ chiến dịch cũ" vào menu "Nguồn khác ▾" (`CampaignFormModal.tsx:17988`, hiện chỉ có "Từ những người inbox
+  fanpage") và vào "Thêm data" của chiến dịch đã tạo (`AddDataToCurrentCampaignModal.tsx`). Form Agent làm giống.
+- Web: thêm nút cạnh "Thêm người nhận" / "Thêm bằng nhóm" (`CampaignFormPage.tsx`, hiện loại này không có nút chọn data nào) và vào
+  `CampaignAddDataModal.tsx`.
+
+Khi mở:
+
+- Tài khoản: tất cả tài khoản Zalo của nhân viên, không khoá, không giới hạn.
+- "Có SĐT" bật sẵn và khoá; dòng không có SĐT (data của chiến dịch nhắn bạn bè, thành viên nhóm theo UID) không chọn được.
+- Lọc trùng theo SĐT đã chuẩn hoá (`normalize_phone`), không theo UID.
+- Chọn là chọn SĐT: data được thêm vào với tên + SĐT. UID chỉ giữ khi data đến từ **chính tài khoản của chiến dịch** và chiến dịch
+  chỉ có một tài khoản. Chiến dịch có nhiều tài khoản thì data được chia đều cho các tài khoản (mặc định của loại này), nên không
+  biết trước data về tài khoản nào: chỉ lấy SĐT (câu hỏi 2).
+
+Lưu ý quan trọng: **hiện nay UID trong data của chiến dịch SĐT không được dùng.** Bước Tìm SĐT của engine luôn tra lại số
+(`packages/campaign-engine/src/zalo/messagePhone.ts:399`), không đọc UID có sẵn. Muốn UID giúp được (bỏ bước tra số, đỡ đụng giới
+hạn tra số của Zalo, mã 221) thì phải sửa engine ở đợt 2 (mục 7), cần build Desktop, App Server và deploy worker Fly.
+
+Các lớp bảo vệ khi chạy lại vẫn giữ nguyên: chống gửi lặp N ngày của chiến dịch mới, loại trừ gửi, từ chối nhận tin, kiểm người
+nhận trên toàn hệ thống (V571 bỏ qua số đã biết không có Zalo). Hộp "Đã có ở chiến dịch khác" (V491) không chạy cho data lấy từ
+nguồn này, vì người dùng chủ động lấy lại.
+
+## 6. Chiến dịch Nhắn tin bạn bè
+
+Đường vào: chỉ ở chế độ "Chọn bạn bè để gửi" (hai chế độ "Gửi cho tất cả bạn bè" và "theo tag" tự lấy danh sách lúc chạy). Trong
+cửa sổ "Chọn bạn bè Zalo" thêm nguồn thứ hai "Data từ chiến dịch cũ" (`allowedActions` thêm nguồn mới, ô chọn nguồn mở được vì có
+hai nguồn), và thêm vào "Thêm data".
+
+Khi mở:
+
+- Tài khoản: tài khoản của chiến dịch, điền sẵn và khoá. Chiến dịch có nhiều tài khoản thì phải chọn một trước (như nút "Chọn
+  khách hàng cũ Zalo" hiện nay).
+- Loại chiến dịch: Nhắn tin bạn bè, điền sẵn và khoá; người dùng chỉ chọn trong chiến dịch nhắn bạn bè của tài khoản đó.
+- "Có UID" bật sẵn và khoá; lọc trùng theo UID; chọn là chọn UID (+ tên, SĐT nếu có).
+- Kiểm UID đúng tài khoản lúc lưu (V679) vẫn chạy, nên UID của tài khoản khác không lọt vào được.
+
+## 7. Chia đợt
+
+| Đợt | Việc | Ghi chú |
+| --- | --- | --- |
+| 0 | Kiểm luật xếp kết quả (4.3) trên DB thật: so cách theo ghi chú với cách theo lịch sử, cho engine v2, bộ chạy cũ, data nhập từ akaBiz; đo thời gian đọc trên nhân viên có nhiều chiến dịch nhất. | Chỉ đọc, không đổi gì. Quyết định cách lấy mã lỗi. |
+| 1 | Hàm DB đọc + danh mục; hợp đồng dùng chung; nguồn mới trên Desktop và Web; đường vào ở chiến dịch SĐT và bạn bè (tạo, Agent, Thêm data); sửa nhãn "Đang là bạn bè". | Thứ tự đưa lên: apply SQL ngoài giờ làm việc (tạo hàm làm PostgREST nạp lại schema) → deploy API/Web → build Desktop. iOS để sau. |
+| 2 (tuỳ chọn) | Engine dùng UID cùng tài khoản để bỏ bước Tìm SĐT; thêm cột kết quả có cấu trúc nếu đợt 0 thấy ghi chú không tin được. | Đổi lõi engine: Desktop, App Server, Fly. |
+
+## 8. Câu hỏi chờ chốt
+
+1. **Nguồn mới hay sửa nguồn cũ?** Đề xuất: thêm nguồn mới "Data từ chiến dịch cũ" (mỗi dòng một data), giữ nguồn "Load khách
+   hàng cũ" (mỗi dòng một khách) cho chiến dịch khách hàng cũ và Agent chọn khách hàng.
+2. **Chiến dịch SĐT nhiều tài khoản:** đề xuất chỉ giữ UID khi chiến dịch có đúng một tài khoản và data đến từ tài khoản đó; còn
+   lại chỉ lấy SĐT. Có cần lấy UID khi đợt 2 chưa làm không (lúc đó UID chưa được dùng khi chạy)?
+3. **Chiến dịch bạn bè:** khoá đúng loại Nhắn tin bạn bè như yêu cầu, hay cho thêm data nhắn người lạ của cùng tài khoản (UID cũng
+   dùng được)? Đề xuất: khoá như yêu cầu.
+4. **Phạm vi tài khoản:** chỉ tài khoản của chính nhân viên, hay quản lý xem được data của nhân viên khác trong tổ chức? Đề xuất:
+   chỉ của chính nhân viên, như mọi nguồn khác.
+5. **Ô Kết quả tick sẵn:** đề xuất tick tất cả trừ "Không có Zalo"; nhóm "Không rõ kết quả" hiện cảnh báo khách có thể đã nhận.
+6. **Trần:** tối đa 200 chiến dịch mỗi lần đọc và 10.000 data mỗi lần thêm có được không?
+7. **Web có cho tài khoản Zalo QR / trình duyệt** dùng nguồn này không (chỉ đọc DB, không cần máy chạy)? Đề xuất: có.
