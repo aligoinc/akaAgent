@@ -461,7 +461,20 @@ App dev từ nhánh, tổ chức 1, tài khoản thử 14842; chiến dịch 750
 
 **Giả lập phần app không thử hết** (`node scripts/tiktok/runner-fuzz.cjs --seed N --cases 20000`): bộ chạy thật trên một TikTok giả biết sự thật của từng video, cài đặt ngẫu nhiên, 1–3 lượt mỗi data trên cùng sổ video, có captcha, đăng xuất, mất mạng, mất lượt, dừng giữa chừng, TikTok từ chối / không trả lời. Hạt giống 1–11, 220.000 chiến dịch, ~413.000 comment: không comment trùng, không comment video ngoài điều kiện, không vượt số lượng / lượt còn lại, không bỏ sót ở ca sạch. `--mutants` làm hỏng mã theo 9 kiểu, bắt đủ 9.
 
-Lấy danh sách từ Nhóm data (mục 2.3): mục 5.2e. **Chưa thử:** "Sau khi chạy: đưa khách vào nhóm" và lặp lại sau khi chạy xong (cần API Web của nhánh), TT03 / TT06 trên TikTok thật, nhiều tài khoản cùng lúc.
+Lấy danh sách từ Nhóm data (mục 2.3): mục 5.2e. **Chưa thử:** TT03 / TT06 trên TikTok thật, nhiều tài khoản cùng lúc.
+
+**Thử lại bằng app dev 14/12/2026** (anh: "test thử thật đi"; `dev_3` `e0a6c851` + bản sửa dưới, DB đã có V758 + V778, API Web đã deploy; tổ chức 1, tài khoản thử 14842; comment / tim gửi lên TikTok thật):
+
+| Phần | Chiến dịch | Kết quả |
+|---|---|---|
+| Nhóm data "TikTok · Tài khoản" làm nguồn | 76423 | Nhập file: link chuẩn hoá `@username`, trùng không phân biệt HOA / thường, dòng sai bị loại; cửa sổ chọn nhóm chỉ hiện nhóm mọi loại + nhóm tài khoản TikTok; 4 data vào chiến dịch; thêm tài khoản vào nhóm khi chiến dịch đang chạy thì được đồng bộ vào và comment; hết data thì "Chờ data mới" |
+| Nhóm data "TikTok · Từ khoá" làm nguồn | 76435 | Bỏ từ khoá trùng không phân biệt HOA / thường; mỗi từ khoá tìm 1 video và comment; khung "Sau khi chạy" ẩn đúng |
+| "Thêm bằng nhóm" (nhập trực tiếp) | 76436 (đã xoá) | Lưu thì DB thêm 5 tài khoản của nhóm + tài khoản nhập tay |
+| Sau khi chạy: đưa khách vào nhóm | 76423 | Tạo nhóm đích ngay trong form; 3 tài khoản comment thành công vào nhóm sau 2–3 phút, kèm tên hiển thị; TT05 / TT07 không vào; form xem lại ghi "đã đưa 3 khách vào nhóm" |
+| Lặp lại sau khi chạy xong (5 phút, 2 lượt) | 76429 | Lượt 2 chạy đúng 5 phút sau lượt 1, comment video khác (không trùng lượt 1), dừng "đã chạy đủ 2 lượt" |
+
+- **Lỗi tìm ra và đã sửa** (nhánh `claude/tiktok-live-test-fixes`): bật "Thả tim video khi comment" sau khi đã mở khung "Sau khi chạy" thì không hiện kết quả "Thả tim TikTok", vì `useMemo` các hành động đang bật thiếu `flags.enablePostLike` ([useCampaignResultGroups.ts](../src/renderer/src/components/CampaignResultGroups/useCampaignResultGroups.ts)). Web / iOS cùng thiếu nhưng không tạo chiến dịch TikTok. Ca kiểm mới trong `run-campaign-result-groups-ui-smoke.cjs` (hỏng trên mã cũ).
+- **Chưa sửa, chờ anh quyết:** một lần TT07 "Không thấy ô bình luận dưới video" ở bài ảnh của `@yummycake.works`: ảnh lỗi cho thấy khung bình luận của TikTok báo "Đã xảy ra lỗi. Vui lòng thử lại sau"; 7 phút sau chính bài đó comment được. TT07 hôm nay đóng data, nên lỗi tạm thời của TikTok làm mất người đó.
 
 ### 5.2e Lấy danh sách từ Nhóm data (12/12/2026, anh: "Làm tiếp")
 
