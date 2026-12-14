@@ -1,6 +1,8 @@
 # Phương án: lấy lại data từ chiến dịch cũ để chạy lại
 
-Ngày 14/12/2026. **Chỉ có phương án, chưa code, chưa đổi DB.** Các câu chờ chốt ở [mục 8](#8-câu-hỏi-chờ-chốt).
+Ngày 14/12/2026. **Chỉ có phương án, chưa code, chưa đổi DB.** Đã chốt đủ 7 câu cùng ngày (người dùng: "1. Đồng ý… 2. Đối với
+cùng một tài khoản thì hãy sử dụng UID… 3. Đối với chiến dịch bạn bè chỉ nhắm vào chiến dịch cũ là bạn bè thôi. 4–7 theo phương
+án của bạn… Chưa code"); quyết định ở [mục 8](#8-quyết-định-đã-chốt-14122026).
 
 Số đo lấy từ DB thật akachat (`cgjbsmqtfhqvttudyjzq`) ngày 14/12/2026 bằng truy vấn chỉ đọc, chỉ đếm, không đọc tên hay SĐT
 của khách. Code đối chiếu: akaAgent `dev_3` @ `871b666`, akaAgentWebApp `dev_1` @ `c5a21e2`.
@@ -148,13 +150,38 @@ Khi mở:
 - Tài khoản: tất cả tài khoản Zalo của nhân viên, không khoá, không giới hạn.
 - "Có SĐT" bật sẵn và khoá; dòng không có SĐT (data của chiến dịch nhắn bạn bè, thành viên nhóm theo UID) không chọn được.
 - Lọc trùng theo SĐT đã chuẩn hoá (`normalize_phone`), không theo UID.
-- Chọn là chọn SĐT: data được thêm vào với tên + SĐT. UID chỉ giữ khi data đến từ **chính tài khoản của chiến dịch** và chiến dịch
-  chỉ có một tài khoản. Chiến dịch có nhiều tài khoản thì data được chia đều cho các tài khoản (mặc định của loại này), nên không
-  biết trước data về tài khoản nào: chỉ lấy SĐT (câu hỏi 2).
+- Chọn là chọn SĐT. Mỗi dòng đã chọn nhớ tài khoản gốc (tài khoản đã chạy data đó) trong form, chưa ghi DB.
+- **Cùng tài khoản thì dùng UID, khác tài khoản thì dùng SĐT** (chốt 14/12, câu 2): UID của cùng một người khác nhau theo tài
+  khoản gửi.
+  - Chiến dịch một tài khoản: dòng có tài khoản gốc trùng tài khoản của chiến dịch thì thêm tên + SĐT + UID; dòng của tài khoản
+    khác chỉ thêm tên + SĐT.
+  - Chiến dịch nhiều tài khoản (mặc định chia đều data cho các tài khoản): chia đều như hiện nay trước, rồi dòng nào được chia về
+    đúng tài khoản gốc của nó thì giữ UID, còn lại bỏ UID. Không đổi cách chia để giữ UID, vì chia đều là mặc định đã chốt
+    11/11/2026. (Chi tiết này chọn theo đề xuất; muốn ưu tiên giao data về đúng tài khoản cũ để dùng UID nhiều hơn thì đổi
+    được, đổi lại các tài khoản nhận số data không đều.)
+  - Đổi tài khoản của chiến dịch sau khi đã chọn data: form tính lại UID theo quy tắc trên lúc lưu.
 
-Lưu ý quan trọng: **hiện nay UID trong data của chiến dịch SĐT không được dùng.** Bước Tìm SĐT của engine luôn tra lại số
-(`packages/campaign-engine/src/zalo/messagePhone.ts:399`), không đọc UID có sẵn. Muốn UID giúp được (bỏ bước tra số, đỡ đụng giới
-hạn tra số của Zalo, mã 221) thì phải sửa engine ở đợt 2 (mục 7), cần build Desktop, App Server và deploy worker Fly.
+### 5.1 Chạy bằng UID khi cùng tài khoản
+
+**Hiện nay UID trong data của chiến dịch SĐT không được dùng.** Bước Tìm SĐT của engine luôn tra lại số
+(`packages/campaign-engine/src/zalo/messagePhone.ts:399`), không đọc UID có sẵn. Muốn quyết định 2 có tác dụng thì phải sửa engine
+(đợt 2, mục 7). Đề xuất:
+
+- Data của chiến dịch SĐT có UID, UID không phải dạng SĐT, và **UID có trong danh bạ của chính tài khoản đang gửi**
+  (`zalo_users (account_id, zalo_uid)`, như cách V679 kiểm UID đúng tài khoản) thì bỏ bước Tìm SĐT, đi bước "xác định người nhận
+  theo UID" mà chiến dịch nhắn thành viên nhóm đang dùng (đọc hồ sơ Zalo để lấy global ID cho từ chối nhận tin, loại trừ gửi, link
+  từ chối). Không thoả một điều kiện nào thì tra số như cũ.
+- Kiểm ở lúc chạy, không tin dữ liệu trong data: data có UID của tài khoản cũ (chiến dịch bị đổi tài khoản, file tải lên có cột UID
+  sai) thì tự về tra số, không gửi nhầm UID.
+- Đọc danh bạ lỗi hoặc quá hạn thì tra số như cũ (không chặn data).
+- Lợi ích: không tốn lượt Tìm SĐT và không đụng giới hạn tra số của Zalo (mã 221, khoảng 40 lượt / 60 phút mỗi tài khoản). Đọc hồ
+  sơ cũng có giới hạn riêng của Zalo (mã 221 lúc đọc hồ sơ), đã được xử lý từ V770 (tạm nghỉ rồi tự chạy tiếp).
+- Hệ quả cần biết: lịch sử của data chạy bằng UID không có dòng "Tìm SĐT". Data đã tra số thành công rồi bị trả về hàng đợi (bước
+  Tìm SĐT ghi UID ngược vào data, `desktopZaloPort.ts:203`) cũng sẽ đi đường UID ở lần chạy lại, tức bớt một lượt tra số.
+- Bật bằng công tắc `auto_system_settings` mới (ví dụ `campaign.phone_reuse_uid`: off / orgs / all) để tắt được mà không cần phát
+  hành app. Bản app cũ không biết công tắc nên vẫn tra số như hiện nay (an toàn, chỉ không tiết kiệm được).
+- Sửa ở lõi engine nên có hiệu lực ở cả Desktop, App Server (VPS) và Fly: cần build Desktop, App Server, chép lõi sang ChatApi và
+  deploy `worker`; cổng mới "UID có trong danh bạ của tài khoản" cài cho cả Desktop và Fly. Bộ chạy cũ không đổi (vẫn tra số).
 
 Các lớp bảo vệ khi chạy lại vẫn giữ nguyên: chống gửi lặp N ngày của chiến dịch mới, loại trừ gửi, từ chối nhận tin, kiểm người
 nhận trên toàn hệ thống (V571 bỏ qua số đã biết không có Zalo). Hộp "Đã có ở chiến dịch khác" (V491) không chạy cho data lấy từ
@@ -170,7 +197,9 @@ Khi mở:
 
 - Tài khoản: tài khoản của chiến dịch, điền sẵn và khoá. Chiến dịch có nhiều tài khoản thì phải chọn một trước (như nút "Chọn
   khách hàng cũ Zalo" hiện nay).
-- Loại chiến dịch: Nhắn tin bạn bè, điền sẵn và khoá; người dùng chỉ chọn trong chiến dịch nhắn bạn bè của tài khoản đó.
+- Loại chiến dịch: Nhắn tin bạn bè, điền sẵn và khoá; người dùng chỉ chọn trong chiến dịch nhắn bạn bè của tài khoản đó (chốt
+  14/12, câu 3: không lấy data nhắn người lạ của cùng tài khoản). Gồm cả chiến dịch "Gửi cho tất cả bạn bè" / "theo tag", vì các
+  chiến dịch này cũng tạo data cho từng người lúc bắt đầu lượt chạy.
 - "Có UID" bật sẵn và khoá; lọc trùng theo UID; chọn là chọn UID (+ tên, SĐT nếu có).
 - Kiểm UID đúng tài khoản lúc lưu (V679) vẫn chạy, nên UID của tài khoản khác không lọt vào được.
 
@@ -179,19 +208,17 @@ Khi mở:
 | Đợt | Việc | Ghi chú |
 | --- | --- | --- |
 | 0 | Kiểm luật xếp kết quả (4.3) trên DB thật: so cách theo ghi chú với cách theo lịch sử, cho engine v2, bộ chạy cũ, data nhập từ akaBiz; đo thời gian đọc trên nhân viên có nhiều chiến dịch nhất. | Chỉ đọc, không đổi gì. Quyết định cách lấy mã lỗi. |
-| 1 | Hàm DB đọc + danh mục; hợp đồng dùng chung; nguồn mới trên Desktop và Web; đường vào ở chiến dịch SĐT và bạn bè (tạo, Agent, Thêm data); sửa nhãn "Đang là bạn bè". | Thứ tự đưa lên: apply SQL ngoài giờ làm việc (tạo hàm làm PostgREST nạp lại schema) → deploy API/Web → build Desktop. iOS để sau. |
-| 2 (tuỳ chọn) | Engine dùng UID cùng tài khoản để bỏ bước Tìm SĐT; thêm cột kết quả có cấu trúc nếu đợt 0 thấy ghi chú không tin được. | Đổi lõi engine: Desktop, App Server, Fly. |
+| 1 | Hàm DB đọc + danh mục; hợp đồng dùng chung; nguồn mới trên Desktop và Web; đường vào ở chiến dịch SĐT và bạn bè (tạo, Agent, Thêm data), quy tắc giữ UID khi cùng tài khoản (mục 5); sửa nhãn "Đang là bạn bè". | Thứ tự đưa lên: apply SQL ngoài giờ làm việc (tạo hàm làm PostgREST nạp lại schema) → deploy API/Web → build Desktop. iOS để sau. |
+| 2 | Engine chạy bằng UID khi cùng tài khoản (mục 5.1), sau công tắc `campaign.phone_reuse_uid`; thêm cột kết quả có cấu trúc nếu đợt 0 thấy ghi chú không tin được. | Bắt buộc để quyết định 2 có tác dụng; trước khi có đợt 2, UID được lưu nhưng engine vẫn tra số (không sai, chỉ chưa tiết kiệm). Đổi lõi engine: build Desktop, App Server, deploy `worker` Fly. |
 
-## 8. Câu hỏi chờ chốt
+## 8. Quyết định đã chốt (14/12/2026)
 
-1. **Nguồn mới hay sửa nguồn cũ?** Đề xuất: thêm nguồn mới "Data từ chiến dịch cũ" (mỗi dòng một data), giữ nguồn "Load khách
-   hàng cũ" (mỗi dòng một khách) cho chiến dịch khách hàng cũ và Agent chọn khách hàng.
-2. **Chiến dịch SĐT nhiều tài khoản:** đề xuất chỉ giữ UID khi chiến dịch có đúng một tài khoản và data đến từ tài khoản đó; còn
-   lại chỉ lấy SĐT. Có cần lấy UID khi đợt 2 chưa làm không (lúc đó UID chưa được dùng khi chạy)?
-3. **Chiến dịch bạn bè:** khoá đúng loại Nhắn tin bạn bè như yêu cầu, hay cho thêm data nhắn người lạ của cùng tài khoản (UID cũng
-   dùng được)? Đề xuất: khoá như yêu cầu.
-4. **Phạm vi tài khoản:** chỉ tài khoản của chính nhân viên, hay quản lý xem được data của nhân viên khác trong tổ chức? Đề xuất:
-   chỉ của chính nhân viên, như mọi nguồn khác.
-5. **Ô Kết quả tick sẵn:** đề xuất tick tất cả trừ "Không có Zalo"; nhóm "Không rõ kết quả" hiện cảnh báo khách có thể đã nhận.
-6. **Trần:** tối đa 200 chiến dịch mỗi lần đọc và 10.000 data mỗi lần thêm có được không?
-7. **Web có cho tài khoản Zalo QR / trình duyệt** dùng nguồn này không (chỉ đọc DB, không cần máy chạy)? Đề xuất: có.
+| # | Câu hỏi | Chốt |
+| --- | --- | --- |
+| 1 | Nguồn mới hay sửa nguồn cũ | Thêm nguồn mới "Data từ chiến dịch cũ" (mỗi dòng một data); giữ nguồn "Load khách hàng cũ" (mỗi dòng một khách) cho chiến dịch khách hàng cũ và Agent chọn khách hàng. |
+| 2 | Chiến dịch SĐT: UID hay SĐT | Cùng tài khoản thì dùng UID, khác tài khoản thì dùng SĐT, vì UID của cùng một người khác nhau theo tài khoản gửi. Cách áp ở form: mục 5; cách chạy: mục 5.1 (đợt 2). |
+| 3 | Chiến dịch bạn bè lấy data từ đâu | Chỉ từ chiến dịch nhắn tin bạn bè cũ của cùng tài khoản. |
+| 4 | Phạm vi tài khoản | Chỉ tài khoản của chính nhân viên, như mọi nguồn khác. |
+| 5 | Ô Kết quả tick sẵn | Tất cả trừ "Không có Zalo"; nhóm "Không rõ kết quả" hiện cảnh báo khách có thể đã nhận. |
+| 6 | Trần | Tối đa 200 chiến dịch mỗi lần đọc, 10.000 data mỗi lần thêm. |
+| 7 | Web cho tài khoản Zalo QR / trình duyệt | Có (nguồn này chỉ đọc DB, không cần máy đang chạy). |
