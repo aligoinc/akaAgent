@@ -301,10 +301,7 @@ dịch trong 120 ngày.
 | 6 | Trần | Tối đa 200 chiến dịch mỗi lần đọc, 10.000 data mỗi lần thêm. |
 | 7 | Web cho tài khoản Zalo QR / trình duyệt | Có (nguồn này chỉ đọc DB, không cần máy đang chạy). |
 | 8 | Chiến dịch khách hàng cũ | Dùng form mới thay cho cửa sổ chọn khách hiện tại (người dùng 14/12: "Sử dụng form này trong chiến dịch gửi tin nhắn đến khách hàng cũ - từng nhắn tin - thay cho form hiện tại"). Cách làm: mục 7. |
-
-Đề xuất cho chiến dịch khách hàng cũ, chưa chốt (bản thiết kế vẽ theo các đề xuất này):
-
-1. Kết quả tick sẵn: Thành công, Thất bại, Không rõ kết quả (các nhóm đã từng gửi tin).
-2. Mặc định xem theo khách, có nút chuyển sang xem theo data.
-3. "Agent chọn khách hàng" trên Web giữ nguyên, không chuyển sang form mới.
-4. Nguồn "Load khách hàng cũ từng gửi tin" trong Nhóm data và trang dữ liệu giữ nguyên.
+| 9 | Khách hàng cũ: ô Kết quả tick sẵn | Thành công, Thất bại, Không rõ kết quả (các nhóm đã từng gửi tin). Người dùng 14/12: "Đồng ý cả 4 đề xuất, chốt luôn" (câu 9–12). |
+| 10 | Khách hàng cũ: cách xem mặc định | Theo khách (mỗi dòng một UID), có nút chuyển sang xem theo data. |
+| 11 | "Agent chọn khách hàng" trên Web | Giữ nguyên, không chuyển sang form mới. |
+| 12 | Nguồn "Load khách hàng cũ từng gửi tin" | Giữ nguyên trong Nhóm data và trang "Lấy danh bạ Zalo"; chỉ chiến dịch khách hàng cũ thôi dùng. |
