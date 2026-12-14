@@ -183,7 +183,9 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
                 ))}
               <button onClick={openScope}>
                 {p.reading && !p.accounts.length
-                  ? t.accountLoading
+                  ? p.scope.accountIds
+                    ? t.accountLoading
+                    : t.allAccounts
                   : (p.ids.length === p.accounts.length ? t.allAccounts : p.ids.map(account).join(', ')) +
                     ' (' +
                     p.ids.length +
@@ -270,7 +272,7 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
           </div>
         </section>
         <main>
-          {!p.retryAfterWait && (
+          {!p.retryAfterWait && !p.waiting && (
             <progress max={g?.total || 1} value={g ? (g.more || g.capped ? g.done : g.total || 1) : undefined} />
           )}
           {p.retryAfterWait && (
@@ -332,47 +334,49 @@ function Picker({ existing, cooldown, senders = [], split = false, onAdd, close 
               </label>
             </div>
           )}
-          <div className="op-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th />
-                  <th>{t.name}</th>
-                  <th>{t.phone}</th>
-                  <th>{t.by}</th>
-                  <th>{t.times}</th>
-                  <th>{t.latest}</th>
-                  <th>{t.last}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.page.rows.map((row) => (
-                  <tr key={row.phone} onClick={() => p.choose(row)}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={row.phone}
-                        checked={p.selected.has(row.phone)}
-                        disabled={p.busy}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => p.choose(row)}
-                      />
-                    </td>
-                    <td>{row.name}</td>
-                    <td>{oldPhoneDisplay(row.phone)}</td>
-                    <td>{row.senderIds.map(account).join(', ')}</td>
-                    <td>{row.count}</td>
-                    <td>{row.campaign}</td>
-                    <td>{oldPhoneStamp(row.lastAt)}</td>
+          {(g || !p.reading) && (
+            <div className="op-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th />
+                    <th>{t.name}</th>
+                    <th>{t.phone}</th>
+                    <th>{t.by}</th>
+                    <th>{t.times}</th>
+                    <th>{t.latest}</th>
+                    <th>{t.last}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {!p.busy && !p.retryAfterWait && !total && !p.error && !(p.stopped && g?.capped) && (
-              <p>{p.accounts.length ? t.empty : t.noAccounts}</p>
-            )}
-          </div>
-          {(drawer || p.pages > 1) && (
+                </thead>
+                <tbody>
+                  {p.page.rows.map((row) => (
+                    <tr key={row.phone} onClick={() => p.choose(row)}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={row.phone}
+                          checked={p.selected.has(row.phone)}
+                          disabled={p.busy}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => p.choose(row)}
+                        />
+                      </td>
+                      <td>{row.name}</td>
+                      <td>{oldPhoneDisplay(row.phone)}</td>
+                      <td>{row.senderIds.map(account).join(', ')}</td>
+                      <td>{row.count}</td>
+                      <td>{row.campaign}</td>
+                      <td>{oldPhoneStamp(row.lastAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!p.busy && !p.retryAfterWait && !total && !p.error && !(p.stopped && g?.capped) && (
+                <p>{p.accounts.length ? t.empty : t.noAccounts}</p>
+              )}
+            </div>
+          )}
+          {((drawer && (g || !p.reading)) || p.pages > 1) && (
             <div className="op-summary">
               {drawer && <span>{t.page(p.index + 1, p.pages)}</span>}
               {p.pages > 1 && (
