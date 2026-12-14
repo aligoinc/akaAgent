@@ -1,4 +1,6 @@
-// Bot sự kiện TikTok: trả lời MỘT comment trên video của chính tài khoản. input: videoUrl, commentId, text (một dòng), selfUsername, waitMs.
+// Bot sự kiện TikTok: trả lời MỘT comment trên video của chính tài khoản. input: videoUrl, commentId, text (một dòng), selfUsername, waitMs,
+// recheckDelayMs (mặc định 30 giây). TikTok trả "đang xét" (status 7) thì đọc lại tối đa 2 lần để chốt 1 (công khai) / 2 (bị giữ).
+// vars.sent: đã gửi xong (replyId, commentStatus) để bộ chạy vẫn báo "đã trả lời" nếu block bị ngắt lúc đọc lại.
 // Trả { outcome: 'sent'|'skipped'|'failed'|'unknown', code, replyId, commentStatus, errorMessage, trace }. vars.phase: 'reply_commit' từ lúc
 // bấm Đăng (bộ chạy: block bị ngắt sau mốc này thì "chưa rõ", không gửi lại).
 const text = String(input.text || '').replace(/\s+/g, ' ').trim();
@@ -64,7 +66,31 @@ while (Date.now() - started < 20000) {
       if (parsed.replyId && parsed.replyId !== '0' && parsed.replyId !== commentId) {
         return done('unknown', 'reply_target_mismatch', { errorMessage: 'TikTok ghi trả lời cho comment khác: ' + parsed.replyId });
       }
-      return done('sent', null, { replyId: parsed.cid, commentStatus: parsed.commentStatus });
+      vars.sent = { replyId: parsed.cid, commentStatus: parsed.commentStatus };
+      if (parsed.commentStatus === 1 || parsed.commentStatus === 2) return done('sent', null, { replyId: parsed.cid, commentStatus: parsed.commentStatus });
+      // "Đang xét" (7) hoặc không rõ: chờ rồi mở lại video, đọc trạng thái câu trả lời trong danh sách comment của trang.
+      const delay = Math.max(1000, Number(input.recheckDelayMs) || 30000);
+      let finalStatus = parsed.commentStatus;
+      for (let round = 1; round <= 2; round++) {
+        await helpers.sleep(delay, signal);
+        await page.open(videoUrl, waitMs);
+        await page.evaluate(__PAGE_HOOK__, sel, commentId);
+        const again = await evaluateReady(__PAGE_OPEN__, waitMs, sel);
+        let seen = { state: 'none' };
+        if (again.state === 'ok') {
+          for (let i = 0; i < 8; i++) {
+            seen = await evaluateReady(__PAGE_RECHECK__, 6000, sel, commentId, parsed.cid);
+            if (seen.state !== 'more') break;
+            await page.evaluate("const rows = document.querySelectorAll('[data-e2e=\"comment-level-1\"]'); const last = rows[rows.length - 1]; let n = last; while (n && n !== document.body) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 10) { n.scrollTop = n.scrollHeight; break; } n = n.parentElement; } return true;");
+            await helpers.sleep(1200, signal);
+          }
+        }
+        trace.push('recheck' + round + ':' + (seen.state === 'found' ? seen.status : seen.state || again.state || 'timeout'));
+        if (seen.state === 'found' && seen.status != null) finalStatus = seen.status;
+        if (finalStatus === 1 || finalStatus === 2) break;
+      }
+      vars.sent = { replyId: parsed.cid, commentStatus: finalStatus };
+      return done('sent', null, { replyId: parsed.cid, commentStatus: finalStatus, firstStatus: parsed.commentStatus });
     }
     const msg = String(parsed.statusMsg || '');
     const restricted = /hạn chế|bị cấm|restricted|banned|suspended|tạm thời không thể bình luận|can'?t comment|cannot comment|unable to comment|violat/i.test(msg);

@@ -79,7 +79,7 @@ Báo kết quả (sai token → `claim_lost`; báo lại → trả kết quả c
 
 | `status` vào | `code` | Việc | Bot |
 |---|---|---|---|
-| `sent`, có `replyId` | | `sent`, ghi `reply_id`, `reply_status` | `commentStatus` 2: `hidden_streak` + 1, tới 3 thì tạm dừng 24 giờ `hidden`; khác 2: `hidden_streak` = 0 |
+| `sent`, có `replyId` | | `sent`, ghi `reply_id`, `reply_status` (trạng thái cuối: block V790 đọc lại khi TikTok trả 7 "đang xét") | `commentStatus` 2: `hidden_streak` + 1, tới 3 thì tạm dừng 24 giờ `hidden`; khác 2: `hidden_streak` = 0 |
 | `sent`, không `replyId` | | `unknown` `no_reply_id` | |
 | `skipped` | `comment_gone` / `already_replied` | `skipped` + lý do đó | |
 | `failed` | `challenge` | `failed` | tạm dừng 60 phút `challenge` |
@@ -141,3 +141,11 @@ Code xong theo "Chưa cần, code luôn"; nhánh đã đẩy. **V788 + V789 đã
 
 Chưa làm / chưa đo: chưa trả lời thật lần nào bằng block (anh để sau); `/tiktokstudio/api/web/user` không có tên người dùng nên tên lấy từ
 `auto_accounts.username` hoặc comment của chính tài khoản; Studio chỉ lấy 20 comment mỗi trang, cuộn tối đa 10 trang mỗi lần đọc.
+
+**Đọc lại câu trả lời "đang xét" (14/12/2026, anh: "Bảo session sửa"; anh giữ "ẩn 3 lần liền thì dừng 24 giờ")**: TikTok trả `status: 7`
+lúc đăng thì block chờ ~30 giây (`recheckDelayMs`), mở lại video, đọc câu trả lời trong `reply_comment` của comment gốc ở
+`/api/comment/list/` (hoặc danh sách trả lời đã tải), tối đa 2 lần; báo DB trạng thái cuối nên bộ đếm ẩn tính đúng. Vẫn 7 sau 2 lần thì báo
+7 (DB coi như không bị ẩn, như cũ). Bị ngắt trong lúc đọc lại thì bộ chạy vẫn báo `sent` (`vars.sent`). Chỉ đổi block:
+[V790](../migrations/migration_v790_tiktok_event_bot_reply_recheck.sql) (số tạm; `node scripts/build-v790-sql.cjs --write`; UPDATE có kiểm md5
+code V789, không DDL; bản V789 đã apply đóng băng ở `scripts/tiktok-event-bot/v789/`). Kiểm: `reply-electron-smoke.cjs` 19 kiểm (thêm 3 ca
+7 → 1 / 2 / vẫn 7); đoạn đọc lại chạy trên TikTok thật (chỉ đọc) ra đúng `status 2` "Shark," của câu trả lời thật 16:16. **V790 đã apply akachat 17:16:14 VN 14/12** (sổ `20261214101614`, md5 sổ = file; [biên nhận](../migrations/snapshots/tiktok-event-bot-v790/apply-receipt.json)).
