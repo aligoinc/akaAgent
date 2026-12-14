@@ -157,8 +157,8 @@
    "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.0.0/akaAgentIntel.dmg"
   }
  ],
- "uploaded": false,
- "published": false,
+ "uploaded": true,
+ "published": true,
  "database_changed": false,
  "app_server_built": false,
  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.0.0-work",
@@ -211,5 +211,6 @@
    "server-rest-smoke": "harness missing isTiktokPlatform (#997); patched copy 19/19"
   },
   "skipped_missing_data": 3
- }
+ },
+ "published_note": "Anh tải lên 19:57:12-19:57:28 VN 14/12; version_win/mac/mac_intel.txt = 12.0.0; content-length trùng bản build."
 }

@@ -22,7 +22,9 @@ Lượt này: build Desktop 12.0.0 (Windows x64, macOS ARM64, macOS Intel), depl
 - **Thời gian build:** 19:49:13–19:54:17 VN. Đầu vào build (3.064 tệp) không đổi giữa trước và sau khi build.
 - **Nơi lưu:** bộ cài ở `dist/build-12.0.0/`; bằng chứng ở `dist/build-12.0.0-work/`.
 - **Số phiên bản:** bộ cập nhật so từng phần bằng số (`compareVersions` trong `src/main/services/updater.ts`), nên 12.0.0 > 11.9.0 với mọi bản đang cài.
-- **Phát hành:** chưa (anh tự tải lên).
+- **Phát hành:** đã phát hành.
+  - Anh tải lên lúc 19:57:12–19:57:28 VN 14/12, rồi báo "đã phát hành".
+  - Feed của cả ba nền tảng trả 12.0.0. Ba bộ cài trên feed cùng số byte với bản build (chưa tải về để so sha256).
 
 ## Mới so với 11.9.0
 
