@@ -565,13 +565,13 @@ async function actConfirm(ctx) {
 
 async function closeVia(ctx, how) {
   const { page, P } = ctx
-  const before = (await state(page)).closed
+  const isOpen = async () => (await P.dialog(page).count()) > 0
   if (how === 'escape') {
     ctx.steps.push('press Escape')
     await P.dialog(page).click({ position: { x: 20, y: 10 } }).catch(() => {})
     await page.keyboard.press('Escape')
     await sleep(300)
-    if ((await state(page)).closed === before) {
+    if (await isOpen()) {
       if (!ctx.flagged.has('escape')) { ctx.flagged.add('escape'); await ctx.fail('escape_does_not_close', 'Escape left the dialog open', { soft: true }) }
       how = 'x'
     } else return
@@ -581,8 +581,8 @@ async function closeVia(ctx, how) {
     if (await b.count()) { ctx.steps.push('click footer "Đóng"'); await b.click() } else how = 'x'
   }
   if (how === 'x') { ctx.steps.push('click X'); await page.locator(P.closeX).click() }
-  await sleep(200)
-  if ((await state(page)).closed === before) await ctx.fail('close_failed', `close via ${how} did not close`)
+  await sleep(300)
+  if (await isOpen()) await ctx.fail('close_failed', `close via ${how} did not close`)
 }
 
 // ---------------------------------------------------------------- scenarios

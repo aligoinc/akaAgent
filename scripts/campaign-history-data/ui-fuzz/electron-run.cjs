@@ -44,7 +44,9 @@ async function runElectron(dir, seed, findings, { SHOTS, STEPS }) {
       const shape = r0.pick(['normal', 'normal', 'tiny'])
       const backend = B.createBackend(B.buildDataset(datasetSeed, { shape, now }))
       // pre-existing data in the form: a few rows of the dataset (to check they are not added twice)
-      const pre = backend.dataset.rows.filter(x => (sc.target === 'zalo_message_phone' ? B.oraclePhone(x.phone) : x.uid.trim())).slice(0, 4)
+      const preKey = x => (sc.target === 'zalo_message_phone' ? B.oraclePhone(x.phone) : x.uid.trim())
+      const preSeen = new Set()
+      const pre = backend.dataset.rows.filter(x => { const k = preKey(x); if (!k || preSeen.has(k)) return false; preSeen.add(k); return true }).slice(0, 4)
       const rows = pre.map(x => ({ name: x.name, phone: sc.target === 'zalo_message_phone' ? B.oraclePhone(x.phone) : x.phone, uid: sc.target === 'zalo_message_phone' ? '' : x.uid.trim(), status: 'chờ xử lý' }))
       const ctx = R.makeCtx(page, P, 'electron', seed, i, findings)
       Object.assign(ctx, { target: sc.target, accounts: sc.accounts, backend, now, form: { phones: rows.map(x => x.phone).filter(Boolean), uids: rows.map(x => x.uid).filter(Boolean) },
@@ -156,7 +158,7 @@ async function confirmAndVerify(ctx, sc, preRows) {
     if (!sub.length) await ctx.fail('adddata_not_submitted', 'onSubmit not called')
     saved = sub[0].rows.map(x => ({ ...x, accountId: sc.accounts[0] }))
   } else {
-    const label = sc.kind === 'agent' ? /Tạo chiến dịch|Lưu chiến dịch/ : /^Tạo chiến dịch$/
+    const label = /^Tạo chiến dịch$/
     const save = page.locator('.campaign-full-modal').getByRole('button', { name: label }).first()
     ctx.steps.push('click "Tạo chiến dịch"')
     await save.click()
@@ -196,6 +198,7 @@ async function confirmAndVerify(ctx, sc, preRows) {
     for (const row of saved) if (!String(row.uid || '').trim()) { await ctx.fail('saved_without_uid', { row }, { soft: true }); break }
   }
   ctx.steps.push(`verified ${saved.length} saved rows`)
+  console.log(`  [electron] ${ctx.scenarioLabel}: saved ${saved.length} rows (pre ${preRows.length} + added ${plan.rows.length}) verified`)
 }
 
 module.exports = { runElectron }
