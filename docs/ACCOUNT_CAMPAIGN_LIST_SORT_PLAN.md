@@ -295,5 +295,21 @@ Kiểm (14/12, đều đạt):
   `run-campaign-run-report-ui-smoke.cjs` hỏng sẵn (bản giả `xlsx` thiếu `SSF`).
 - Hai typecheck sạch, `NODE_OPTIONS=--max-old-space-size=8192 npm run build` đạt.
 
+Kiểm thêm (anh: "Kiểm thử - cả trên giao diện", 14/12, đều đạt):
+- Chạy thử V785 trên dữ liệu thật production, không apply: `node scripts/campaign-list-sort-v785-prod-dryrun.cjs <same|sort|activity|time>` in câu SQL
+  dựng thân mới thành hàm `pg_temp` trong giao dịch REPEATABLE READ, gọi cả thân production lẫn thân mới trên nhân viên thật rồi ROLLBACK
+  (không ghi bảng, không đổi hàm, không nạp lại schema). Kết quả: `same` 33 nhân viên / 495 lời gọi không gửi `sort` giống hệt thân cũ;
+  `sort` 75.504 dòng qua 12 cách sắp × chiều, không trùng / sót / sai thứ tự, "Mặc định" bằng thứ tự cũ, ô Thời gian khớp; `accountActivity` khớp
+  cách tính độc lập; thời gian thân mới ≈ thân cũ (sắp theo Tên chậm hơn 1,5–2 lần, vẫn ≤ 40 ms).
+- Giao diện nối DB thật: `LC_ALL=C node scripts/run-campaign-list-sort-db-ui-smoke.cjs [--seed N] [--walk 60]` (trang Chiến dịch thật + cột tài khoản
+  trên Chromium; mỗi lần đọc trang đi qua mã thật của `desktopUiRepository.ts` rồi hàm SQL thật trên PostgreSQL cục bộ dưới vai `aka_agent_desktop`;
+  280 chiến dịch có trùng giờ / trùng tên / chưa chạy / tài khoản phụ / đã xoá, 5 bản nháp gồm loại bị ẩn): thân production → apply V785 → gỡ, so mô hình JS
+  độc lập sau mỗi bước (thứ tự id repository trả, dòng trên bảng + cột ngày, phân trang, bộ lọc gửi đi, cột tài khoản). Hạt giống 1–4 và 785,
+  mỗi lượt 70 bước ngẫu nhiên: 10/10 nhóm đạt, ~150 lần so mô hình mỗi lượt, không lỗi trang. Làm hỏng cố ý để kiểm chính bài kiểm:
+  đảo thứ tự id khi trùng giờ trong SQL (`DB_UI_MUTANT=sql-tie`) và cho nháp dùng lịch gửi khi sắp theo Ngày tạo đều bị bắt.
+  Thư viện cụm PG dùng chung: `scripts/campaign-list-sort-pg.cjs`.
+- Hành vi có sẵn từ trước (không do tính năng này, không sửa): còn bản nháp của loại bị ẩn (ví dụ email) mà danh sách ra 0 dòng thì bảng hiện khung
+  rỗng thay vì câu "Không có chiến dịch phù hợp bộ lọc", vì phía máy vẫn đếm nháp đó.
+
 Chưa làm: chạy trên Electron thật với DB thật, Web / iOS (câu 7), anh duyệt chữ cho khách (mục 6).
 

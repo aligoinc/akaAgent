@@ -11,49 +11,15 @@
 'use strict'
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const os = require('node:os')
 const path = require('node:path')
-const { spawnSync } = require('node:child_process')
 const V785 = require('./build-v785-sql.cjs')
+const { SCHEMA, startPg, lit } = require('./campaign-list-sort-pg.cjs')
 
 const ROOT = path.resolve(__dirname, '..')
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined }
 const SEED = Number(arg('--seed') || 785)
-const BIN = process.env.AKA_TEST_PG_BIN || ['/usr/lib/postgresql/17/bin', '/usr/lib/postgresql/16/bin', '/opt/homebrew/opt/postgresql@17/bin', '/opt/homebrew/opt/postgresql@16/bin']
-  .find(dir => fs.existsSync(path.join(dir, 'initdb')))
-if (!BIN) throw new Error('Không thấy PostgreSQL (đặt AKA_TEST_PG_BIN)')
-const PORT = 55000 + Math.floor(Math.random() * 900)
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aka-v785-'))
-const env = { ...process.env, LC_ALL: 'C', LANG: 'C' }
-const asRoot = typeof process.getuid === 'function' && process.getuid() === 0
-if (asRoot) fs.chmodSync(temp, 0o777)
-const quote = a => `'${String(a).replace(/'/g, `'\\''`)}'`
-const pgRun = (cmd, args) => {
-  const r = asRoot
-    ? spawnSync('su', ['postgres', '-s', '/bin/sh', '-c', [path.join(BIN, cmd), ...args].map(quote).join(' ')], { encoding: 'utf8', env })
-    : spawnSync(path.join(BIN, cmd), args, { encoding: 'utf8', env })
-  if (r.status !== 0) throw new Error(r.stderr || r.stdout)
-  return r.stdout
-}
-let started = false
-const stop = () => {
-  if (!started) return
-  started = false
-  try { pgRun('pg_ctl', ['-D', path.join(temp, 'db'), '-m', 'immediate', '-w', 'stop']) } catch { /* đã dừng */ }
-  if (!process.argv.includes('--keep')) fs.rmSync(temp, { recursive: true, force: true })
-}
-process.on('exit', stop)
-const watchdog = setTimeout(() => { console.error('TIMEOUT'); stop(); process.exit(2) }, 300000)
-watchdog.unref()
-
-const sql = (text, { fail = false } = {}) => {
-  const r = spawnSync(path.join(BIN, 'psql'), ['-X', '-h', temp, '-p', String(PORT), '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atq'],
-    { input: text, encoding: 'utf8', env, maxBuffer: 256 * 1024 * 1024 })
-  if (fail) { assert.notEqual(r.status, 0, 'lệnh phải lỗi'); return r.stderr }
-  if (r.status !== 0) throw new Error(r.stderr)
-  return r.stdout.replace(/\n$/, '')
-}
-const lit = s => `'${String(s).replace(/'/g, "''")}'`
+let sql = () => { throw new Error('PostgreSQL chưa khởi động') }
+let stop = () => {}
 
 let checks = 0
 const check = (name, fn) => { fn(); checks++; console.log('PASS', name) }
@@ -105,36 +71,6 @@ const DRAFTS = [
   { id: 'draft-d', schedule: iso(BASE + 5 * DAY), actionId: 'email_send', name: '  ' }
 ]
 
-const SCHEMA = `
-CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; CREATE ROLE aka_agent_desktop;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon,authenticated,service_role;
-CREATE SCHEMA private; CREATE SCHEMA auth;
-CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}') $$;
-CREATE TABLE org_organization(id bigint PRIMARY KEY);
-CREATE TABLE org_staff(id bigint PRIMARY KEY,organization_id bigint,username text,password text,is_active boolean DEFAULT true);
-CREATE TABLE auto_campaign_actions(id text PRIMARY KEY,name text,flatform_type text,is_active boolean DEFAULT true,is_delete boolean DEFAULT false);
-CREATE TABLE auto_accounts(id bigint PRIMARY KEY,staff_id bigint,organization_id bigint,name text,flatform_type text,
-  is_zalo_show_web boolean DEFAULT false,is_zalo_server boolean DEFAULT false,is_delete boolean DEFAULT false);
-CREATE TABLE auto_campaigns(id bigint PRIMARY KEY,staff_id bigint,organization_id bigint,account_id bigint,secondary_account_id bigint,
-  action_id text,name text NOT NULL,status text DEFAULT 'chờ xử lý',is_delete boolean DEFAULT false,schedule timestamptz,
-  last_run_at timestamptz,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
-CREATE INDEX auto_campaigns_staff_id_idx ON auto_campaigns(staff_id);
-CREATE INDEX idx_auto_campaigns_last_run_at ON auto_campaigns(staff_id,last_run_at) WHERE is_delete=false;
-CREATE FUNCTION public.aka_agent_desktop_campaign_config_version(c public.auto_campaigns) RETURNS text LANGUAGE sql STABLE AS $$ SELECT md5(c.id::text) $$;
-CREATE FUNCTION private.aka_agent_campaign_visibility_snapshot(bigint,bigint) RETURNS jsonb LANGUAGE sql STABLE
-  AS $$ SELECT '{"hiddenActionIds":["email_send"],"revision":3}'::jsonb $$;
-CREATE OR REPLACE FUNCTION public.auto_assert_automation_identity(p_staff_id bigint, p_organization_id bigint, p_auth_username text, p_auth_password text)
- RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'public' AS $function$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.org_staff s WHERE s.id=p_staff_id AND s.organization_id=p_organization_id AND s.is_active
-    AND s.username=p_auth_username AND s.password=p_auth_password) THEN RAISE EXCEPTION 'automation_auth_invalid'; END IF;
-END $function$;
-GRANT USAGE ON SCHEMA public, private, auth TO aka_agent_desktop, service_role;
-INSERT INTO org_organization VALUES (1);
-INSERT INTO org_staff VALUES (11,1,'a','pw',true),(12,1,'b','pw',true),(13,1,'c','pw',true);
-INSERT INTO auto_campaign_actions(id,name,flatform_type) VALUES ('facebook_group_post','Đăng nhóm','facebook'),('facebook_page_post','Đăng fanpage','facebook'),
-  ('zalo_message_phone','Nhắn SĐT','zalo'),('zalo_message_friend','Nhắn bạn bè','zalo'),('sms_send','SMS','sms'),('email_send','Email','email');
-`
 const seedSql = () => [
   `INSERT INTO auto_accounts(id,staff_id,organization_id,name,flatform_type,is_zalo_server,is_zalo_show_web,is_delete) VALUES ${ACCOUNTS.map(a =>
     `(${a[0]},${a[1]},${a[2]},'Acc ${a[0]}','${a[3]}',${a[4]},${a[5]},${a[6]})`).join(',')};`,
@@ -216,9 +152,9 @@ const fullOrder = opts => {
 }
 
 function main() {
-  pgRun('initdb', ['-D', path.join(temp, 'db'), '-A', 'trust', '-U', 'postgres', '--encoding=UTF8', '--locale=C'])
-  pgRun('pg_ctl', ['-D', path.join(temp, 'db'), '-l', path.join(temp, 'pg.log'), '-o', `-h '' -k ${temp} -p ${PORT} -c timezone=UTC`, '-w', 'start'])
-  started = true
+  const pg = startPg({ label: 'aka-v785' })
+  sql = pg.sql
+  stop = pg.stop
   sql(SCHEMA)
   sql(V785.OLD + ';\n' + grantLive)
   sql(seedSql())
