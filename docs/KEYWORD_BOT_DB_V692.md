@@ -47,3 +47,13 @@ Sửa code block `[bot] fb_messenger_reply` cho tin chờ của người lạ (m
 
 Đã apply 30/11 (V692 rồi V693), không apply lại. Gỡ: V693 trước, V692 sau
 (xoá bot, nhật ký). Tắt nhanh không DDL: `audience` = `off` (bộ chạy đọc lại mỗi 10 phút; xin gửi bị từ chối ngay).
+
+## V782: kênh tin nhắn TikTok (`tiktok_dm`; **đã apply akachat 16:33:38 VN 14/12/2026**, sổ `20261214093338`, md5 sổ = file `cd3b21fc…`, không apply lại; [biên nhận](../migrations/snapshots/keyword-bot-tiktok-v782/apply-receipt.json))
+
+[Phương án](KEYWORD_BOT_TIKTOK_PLAN.md) mục 10. Sinh bằng `node scripts/build-v782-sql.cjs`. CHECK `auto_keyword_bot_targets_channel_check` thêm `tiktok_dm` (DDL ⇒ PostgREST nạp lại schema, apply ngoài
+giờ); `private.aka_agent_keyword_bot_channels` mở `tiktok_dm` khi công tắc kênh mở **và** `public.aka_agent_tiktok_org_enabled(org)` **và** còn gói akaAgent (V758: gói nào cũng dùng được
+tài khoản TikTok); `_owned_account` nhận tài khoản `flatform_type = 'tiktok'`. Trước khi thay, kiểm md5 hai hàm đúng bản V692; bản gỡ trả lại nguyên văn V692 (còn tài khoản TikTok trong bot thì
+dừng, tắt bằng công tắc). Công tắc thêm `"tiktok_dm":{"audience":"off"}`, không đụng kênh Facebook. Block `[bot] tiktok_dm_listen` (cấu hình nghe: địa chỉ websocket / tải tin, số lệnh đẩy, số
+trường gói, script đọc trang + đối chiếu) và `[bot] tiktok_dm_reply`; element `TiktokDm*` (category `tiktok`), dùng lại `tiktok_captcha`. Lý do mới trong nhật ký: `blocked_by_tiktok`,
+`recipient_suspended`, `cannot_message` (DB không kiểm mã lý do). Câu lỗi `account_not_found` đổi cho cả hai kênh thành "Không tìm thấy tài khoản." (anh duyệt 14/12). App cũ gửi `channels: ['facebook_messenger']` nên không thấy / không lưu đè nơi áp dụng TikTok.
+Kiểm: `LC_ALL=C node scripts/keyword-bot/v782-smoke.cjs`.

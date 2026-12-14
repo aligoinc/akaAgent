@@ -2,16 +2,23 @@ import type {
   KeywordBotLogInput, KeywordBotLogStep, KeywordBotMedia, KeywordBotReportInput, KeywordBotReserveResult, KeywordBotRunnerConfig,
   KeywordBotRunnerTarget, KeywordBotStates
 } from '../../../shared/keywordBot'
-import type { MessengerRawItem } from './keywordBotGather'
+import type { MessengerEvent, MessengerRawItem } from './keywordBotGather'
 
 export type MessengerIdentity = 'ok' | 'not_logged_in' | 'page' | 'session_not_ready'
+
+/** Trang nghe đang đứng ở đâu (kênh tự xác định; Messenger thì bộ chạy đọc từ địa chỉ). */
+export type ListenerLocation = 'ok' | 'checkpoint' | 'not_logged_in' | 'elsewhere'
 
 export interface MessengerDrain {
   href: string
   ready: string
   installed: boolean
   packets: number
+  /** Gói kênh Messenger, bộ chạy tự đọc. */
   items: MessengerRawItem[]
+  /** Kênh khác (TikTok): cửa sổ nghe đã đổi gói thành sự kiện. */
+  events?: Array<{ event: MessengerEvent; realtime: boolean }>
+  location?: ListenerLocation
 }
 
 export interface MessengerProbe {
@@ -39,7 +46,7 @@ export interface MessengerSendOutput {
   errorMessage?: string | null
 }
 
-/** Trang Messenger của một tài khoản: một cửa sổ nghe (không điều hướng) và một cửa sổ gửi mở khi cần. */
+/** Trang tin nhắn của một tài khoản (Messenger, TikTok): một cửa sổ nghe (không điều hướng) và một cửa sổ gửi mở khi cần. */
 export interface MessengerSession {
   identity(): Promise<MessengerIdentity>
   /** Lỗi thì ném; cửa sổ còn để nơi gọi chụp rồi `closeListener`. */

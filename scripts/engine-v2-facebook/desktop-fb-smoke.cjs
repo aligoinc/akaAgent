@@ -40,6 +40,7 @@ const V762 = require('../build-v762-sql.cjs')
 const V774 = require('../build-v774-sql.cjs')
 const V776 = require('../build-v776-sql.cjs')
 const V779 = require('../build-v779-sql.cjs')
+const V784 = require('../build-v784-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -2405,6 +2406,101 @@ return { commented: true, commentUrl: '', position: item.position, text: 'Bình 
       assert.ok(r.out.slice(1).every(o => o[3] === 'delivered'), JSON.stringify(r.out))
       assert.deepEqual(r.inputs.slice(1), ['hoàn thành', 'hoàn thành'])
     })
+
+    // V784 (anh chốt 14/12/2026): đăng nhóm gặp FB02 (Facebook tạm chặn tài khoản đăng bài vào nhóm) thì tài khoản nghỉ đăng nhóm 6 giờ rồi tự thử lại,
+    // không dừng chiến dịch, không bao giờ dừng; ghi chú chiến dịch là câu chờ sẵn có. Dùng nhánh nghỉ của report_v1 (V762, đang vá ở trên) qua dòng
+    // chính sách FB02 × fb_post_group; code block 2871 bản V736 thật qua bộ lập lịch thật kèm bước chọn nhóm chia sẻ.
+    // V784_SKIP=1: không áp chính sách V784 (đối chứng bản đang chạy: các ca V784 phải hỏng vì FB02 dừng chiến dịch).
+    if (process.env.V784_SKIP !== '1') await db.query(`BEGIN;\n${V784.POLICIES_SQL}\nCOMMIT;`)
+    const v784Run = async ({ state = FB02_PAGE, targets = 3, resume = null } = {}) => {
+      const { blocks, workflows } = globalThis.__fbTest
+      const blockBefore = blocks.get(2626)
+      const workflowBefore = workflows.get(WORKFLOW_ID)
+      blocks.set(2626, { ...blockBefore, code: V736_REAL_CODE })
+      workflows.set(WORKFLOW_ID, v736Workflow())
+      globalThis.__fbTest.runtimeSettings = { errorSigns: v703Signs }
+      try {
+        const entry = resume ?? await makeCampaign({ targets, extra: { enableComment: false, enableGroupPostShareToJoinedGroups: true } })
+        if (resume) entry.campaign = await facade.getCampaign(entry.campaign.id)
+        const { page: fake } = await run(entry, { visible: name => {
+          const enabled = /^\((\w+)\)\[not\(@aria-disabled='true'\)\]$/.exec(name)
+          return enabled ? Boolean(state[enabled[1]]) && !state.disabled : Boolean(state[name])
+        } })
+        const byInput = (await db.query(`SELECT r.input_data_id::bigint AS id, o.phase, o.error_code, o.delivery_state FROM public.auto_engine_outcomes o
+          JOIN public.auto_engine_target_runs r ON r.id = o.target_run_id WHERE o.campaign_id = $1 ORDER BY o.created_at, r.input_data_id`, [entry.campaign.id])).rows
+        return { entry, progress: [...progress], clicks: fake.clicks.filter(c => c === ELEMENTS.fb_post_button).length,
+          out: byInput.map(o => [Number(o.id) === entry.ids[0] ? 'main' : 'share', o.phase, o.error_code, o.delivery_state]),
+          inputs: (await inputs(entry.campaign.id)).map(r => r.status),
+          lock: await one(`SELECT disabled_error_code, round(extract(epoch FROM date_enable - disabled_at) / 60)::int AS minutes
+            FROM public.auto_account_action_status WHERE account_id = $1 AND action_code = 'fb_post_group' AND is_disable AND date_enable > now()`, [entry.account.id]) ?? null,
+          streak: (await one(`SELECT coalesce(max(count_consecutive_bad_targets), 0)::int AS n FROM public.auto_campaign_error_state WHERE campaign_id = $1`, [entry.campaign.id])).n,
+          quota: (await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status WHERE account_id = $1 AND action_code = 'fb_post_group'`, [entry.account.id])).n,
+          campaign: await one(`SELECT status, note FROM public.auto_campaigns WHERE id = $1`, [entry.campaign.id]) }
+      } finally {
+        blocks.set(2626, blockBefore)
+        workflows.set(WORKFLOW_ID, workflowBefore)
+        globalThis.__fbTest.runtimeSettings = null
+      }
+    }
+    const FB02_REST_NOTE_RE = /^⏳ Facebook báo tài khoản đăng bài vào nhóm quá nhanh, chạy tiếp (lúc \d\d:\d\d|vào ngày) \d\d\/\d\d \(FB02\)$/
+    const FB02_MAIN = ['main', 'before_send', V736.FB02.code, 'not_delivered']
+    const QUIET_SHARE = ['share', 'before_send', 'err_engine_interrupted_before_send', 'not_delivered']
+
+    await check('V784 code thật: FB02, hộp còn mở, nút Đăng bấm được → tài khoản nghỉ đăng nhóm 360 phút, chiến dịch KHÔNG dừng; data + 2 nhóm chia sẻ về hàng đợi, không tính lượt, dòng FB02 như cũ', async () => {
+      const r = await v784Run()
+      assert.deepEqual(r.out, [FB02_MAIN, QUIET_SHARE, QUIET_SHARE], JSON.stringify(r.out))
+      assert.deepEqual([r.inputs, r.quota, r.clicks, r.streak], [['chờ xử lý', 'chờ xử lý', 'chờ xử lý'], 0, 1, 1])
+      assert.deepEqual([r.lock?.disabled_error_code, r.lock?.minutes], [V736.FB02.code, V784.REST_MINUTES])
+      assert.notEqual(r.campaign.status, 'tạm dừng', JSON.stringify(r.campaign))
+      assert.ok(r.progress.some(p => p.startsWith('❌ Đăng bài "Nhóm 1"') && p.includes('(FB02)')), r.progress.join('\n'))
+      assert.equal(r.progress.some(p => p.includes('⏸') || p.includes('Dừng sau')), false, r.progress.join('\n'))
+      console.log(`  dòng FB02: ${r.progress.find(p => p.includes('(FB02)'))}`)
+    })
+
+    await check('V784 code thật: đang nghỉ thì không mở nhóm nào; ghi chú chiến dịch là câu chờ sẵn có "⏳ … chạy tiếp lúc … (FB02)"', async () => {
+      const r = await v784Run()
+      const rest = await v784Run({ resume: r.entry, state: {} })
+      assert.deepEqual([rest.out.length, rest.clicks, rest.campaign.status], [3, 0, 'chờ xử lý'])
+      assert.match(String(rest.campaign.note), FB02_REST_NOTE_RE)
+      console.log(`  ghi chú chiến dịch: ${rest.campaign.note}`)
+    })
+
+    await check('V784 code thật: hết giờ nghỉ mà Facebook vẫn chặn → thử lại đúng 1 nhóm rồi nghỉ tiếp 360 phút; lặp 6 lần vẫn không dừng chiến dịch', async () => {
+      const r = await v784Run()
+      for (let i = 2; i <= 7; i++) {
+        await v762Expire(r.entry)
+        const again = await v784Run({ resume: r.entry })
+        assert.deepEqual([again.clicks, again.streak, again.lock?.minutes, again.campaign.status === 'tạm dừng'], [1, i, V784.REST_MINUTES, false], `lần ${i}`)
+        assert.deepEqual(again.inputs, ['chờ xử lý', 'chờ xử lý', 'chờ xử lý'], `lần ${i}`)
+      }
+    })
+
+    await check('V784 code thật: Facebook gỡ chặn → hết giờ nghỉ thì đăng nốt cả danh sách (bài chính + 2 nhóm chia sẻ, mỗi nhóm một bài), chuỗi về 0, hết khoá', async () => {
+      const r = await v784Run()
+      await v762Expire(r.entry)
+      const done = await v784Run({ resume: r.entry, state: {} })
+      assert.deepEqual([done.inputs, done.streak, done.lock], [['hoàn thành', 'hoàn thành', 'hoàn thành'], 0, null])
+      assert.equal(done.out.filter(o => o[3] === 'delivered').length, 3, JSON.stringify(done.out))
+      assert.equal(done.campaign.status === 'tạm dừng', false)
+    })
+
+    await check('V784 code thật: FB02 "không chắc" (nút Đăng aria-disabled / còn "Đang đăng") → data đóng như V736 nhưng tài khoản nghỉ 360 phút, không dừng chiến dịch', async () => {
+      for (const state of [{ ...FB02_PAGE, disabled: true }, { ...FB02_PAGE, GroupPostPostingNotice: true }]) {
+        const r = await v784Run({ state })
+        assert.deepEqual(r.out, [['main', 'in_flight', V736.FB02.code, 'unknown'], UNKNOWN_SHARE, UNKNOWN_SHARE], JSON.stringify(r.out))
+        assert.deepEqual(r.inputs, ['hoàn thành', 'hoàn thành', 'hoàn thành'])
+        assert.deepEqual([r.lock?.minutes, r.campaign.status === 'tạm dừng'], [V784.REST_MINUTES, false])
+      }
+    })
+
+    await check('V784 code thật: mã khác giữ nguyên (FB49 không tải được file: không nghỉ; hộp đóng: đăng được)', async () => {
+      const upload = await v784Run({ state: { GroupPostSubmitButtonAfterClick: true, GroupPostUploadFailedNotice: true } })
+      assert.equal(upload.out[0][2], V597.FB49.code, JSON.stringify(upload.out))
+      assert.equal(upload.lock, null)
+      const closed = await v784Run({ state: {} })
+      assert.deepEqual([closed.inputs, closed.lock], [['hoàn thành', 'hoàn thành', 'hoàn thành'], null])
+    })
+    if (process.env.V784_SKIP !== '1') await db.query(`BEGIN;\n${V784.ROLLBACK_POLICIES_SQL}\nCOMMIT;`)
 
     for (const def of defs762.values()) await db.query(def)
 

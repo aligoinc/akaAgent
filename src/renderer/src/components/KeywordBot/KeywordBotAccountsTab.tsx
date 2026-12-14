@@ -6,7 +6,7 @@ import {
   type KeywordBotAccount, type KeywordBotAccountOption, type KeywordBotAccountsResult, type KeywordBotExclusion, type KeywordBotStates, type KeywordBotView
 } from '../../../../shared/keywordBot'
 import { callKeywordBot, foldKeywordSearch, isKeywordBotConflict, keywordBotErrorMessage, useMounted, type Remote } from './keywordBotApi'
-import { KwAvatar, KwChip, KwDialog, KwError, KwLoading, KwNotice, KwSaveBar, KwToggle, kwConfirm, kwToast, kwToastError } from './keywordBotUi'
+import { KwAvatar, KwChip, KwDialog, KwError, KwLoading, KwNotice, KwPlatform, KwSaveBar, KwToggle, kwConfirm, kwToast, kwToastError } from './keywordBotUi'
 import { KeywordAccountGrid, keywordAccountEffects } from './KeywordBotCreate'
 
 /** Một dòng đang sửa: tài khoản đã có (`saved`) hoặc vừa chọn thêm (`option`, chưa lưu). */
@@ -168,10 +168,10 @@ export function KeywordBotAccountsTab({ bot, states, nowMs, onSaved, onReload, o
                   <span className="kw-row kw-nowrap">
                     <KwAvatar name={row.name} size={30} />
                     <span className="kw-col kw-gap2">
-                      <strong>{row.name}</strong>
+                      <strong>{row.name}<KwPlatform channel={row.channel} /></strong>
                       {row.option && <span className="kw-small kw-warn">Mới thêm, chưa lưu{row.option.botId && row.option.botId !== bot.id ? ` · chuyển từ “${row.option.botName ?? ''}”` : ''}</span>}
                       {item && <span className="kw-row kw-tight">
-                        <KwChip tone={KEYWORD_BOT_STATE_TONE[item.state]}>{keywordBotStateText(item.state, item.until)}</KwChip>
+                        <KwChip tone={KEYWORD_BOT_STATE_TONE[item.state]}>{keywordBotStateText(item.state, item.until, row.channel)}</KwChip>
                         {item.state === 'restricted' && <button type="button" className="btn btn-secondary btn-sm" disabled={resuming === row.key} onClick={() => void resume(row)}>Chạy lại ngay</button>}
                       </span>}
                     </span>

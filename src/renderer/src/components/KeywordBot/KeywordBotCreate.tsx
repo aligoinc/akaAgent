@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import {
-  KEYWORD_BOT_STATE_TEXT, keywordBotTargetKey, keywordRulePayload, keywordTemplateRules, type KeywordBotAccountOption, type KeywordBotAccountsResult,
+  keywordBotStateText, keywordBotTargetKey, keywordRulePayload, keywordTemplateRules, type KeywordBotAccountOption, type KeywordBotAccountsResult,
   type KeywordBotSummary, type KeywordBotView
 } from '../../../../shared/keywordBot'
 import { callKeywordBot, foldKeywordSearch, keywordBotErrorMessage, useMounted, type Remote } from './keywordBotApi'
-import { KwAvatar, KwChip, KwError, KwHeader, KwLoading, KwNotice, KwOptionCard, kwConfirm, kwToast } from './keywordBotUi'
+import { KwAvatar, KwChip, KwError, KwHeader, KwLoading, KwNotice, KwOptionCard, KwPlatform, kwConfirm, kwToast } from './keywordBotUi'
 
 type Filter = 'all' | 'free' | 'other'
 const FILTERS: Array<{ key: Filter; label: string }> = [
@@ -17,8 +17,8 @@ export function keywordAccountEffects(chosen: readonly KeywordBotAccountOption[]
   return chosen.filter(account => account.botId && account.botId !== currentBotId).map(account => `${account.name} chuyển từ bot “${account.botName ?? ''}”`)
 }
 
-export const accountLoginNote = (loginStatus: string | null): string | null =>
-  loginStatus === 'đã đăng nhập' ? null : loginStatus === 'checkpoint' ? KEYWORD_BOT_STATE_TEXT.checkpoint : KEYWORD_BOT_STATE_TEXT.not_logged_in
+export const accountLoginNote = (loginStatus: string | null, channel?: string): string | null =>
+  loginStatus === 'đã đăng nhập' ? null : keywordBotStateText(loginStatus === 'checkpoint' ? 'checkpoint' : 'not_logged_in', null, channel)
 
 /** Tạo bot: tên, tài khoản áp dụng, cách bắt đầu. Bot mới mặc định tắt để thêm quy tắc trước. */
 export function KeywordBotCreate({ bots, initialCopyBotId, initialAccountKey, onBack, onCreated }: {
@@ -121,7 +121,7 @@ export function KeywordBotCreate({ bots, initialCopyBotId, initialAccountKey, on
           <div className={`kw-picked ${chosen.length ? 'has' : ''}`}>
             <span className="kw-picked-label">{chosen.length ? `Đã chọn ${chosen.length}:` : 'Chưa chọn tài khoản nào'}</span>
             {chosen.map(option => <span key={keywordBotTargetKey(option)} className="kw-keyword">
-              {option.name}
+              {option.name}<KwPlatform channel={option.channel} />
               <button type="button" aria-label={`Bỏ chọn ${option.name}`} onClick={() => toggle(keywordBotTargetKey(option))}><X aria-hidden="true" /></button>
             </span>)}
             {chosen.length > 0 && <button type="button" className="btn btn-ghost btn-sm kw-right" onClick={() => setPicked(new Set())}>Bỏ chọn tất cả</button>}
@@ -197,12 +197,12 @@ export function KeywordAccountGrid({ options, picked, currentBotId, onToggle }: 
       const isPicked = picked.has(key)
       const own = currentBotId !== null && option.botId === currentBotId
       const other = Boolean(option.botId) && !own
-      const login = accountLoginNote(option.loginStatus)
+      const login = accountLoginNote(option.loginStatus, option.channel)
       return <label key={key} className={`kw-pick ${isPicked ? 'selected' : ''}`}>
         <input type="checkbox" checked={isPicked} onChange={() => onToggle(key)} />
         <KwAvatar name={option.name} size={34} />
         <span className="kw-pick-body">
-          <strong>{option.name}</strong>
+          <strong>{option.name}<KwPlatform channel={option.channel} /></strong>
           <KwChip tone={other ? 'amber' : 'green'}>{own ? 'Vừa bỏ khỏi bot này' : other ? `Đang dùng “${option.botName ?? ''}”` : 'Chưa có bot'}</KwChip>
           {other && <span className={`kw-small ${isPicked ? 'kw-warn' : ''}`}>{currentBotId === null && isPicked ? 'Sẽ chuyển sang bot này' : 'Chọn thì chuyển sang bot này'}</span>}
           {login && <span className="kw-small">{login}</span>}

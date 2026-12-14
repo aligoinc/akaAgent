@@ -24,6 +24,7 @@ import { registerFacebookLoginHandlers } from './handlers/facebookLoginHandlers'
 import { ZaloRuntimeService } from '../services/zaloRuntimeService'
 import { ZaloRealtimeGroupCampaignManager } from '../services/zaloRealtimeGroupCampaignManager'
 import { createDesktopEventBot } from '../services/eventBotHost'
+import { createDesktopTiktokEventBot } from '../services/tiktokEventBot/tiktokEventBotHost'
 import { createDesktopListingReviewWatcher, createDesktopWebsiteLoginWatcher } from '../services/listingReviewHost'
 import { WebsiteLoginTabCheck } from '../services/websiteLoginTabCheck'
 import { TiktokLoginCheck, tiktokChallengeScript, type TiktokChallengeState } from '../services/tiktokLoginCheck'
@@ -462,6 +463,9 @@ export function registerIpcHandlers(
   const listingReview = createDesktopListingReviewWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
   // Đăng tin BĐS: kiểm định kỳ tài khoản Website còn đăng nhập trang không (cửa sổ ẩn, chỉ đọc).
   const websiteLogin = createDesktopWebsiteLoginWatcher(mainWindow, { proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  // Bot sự kiện TikTok: tự trả lời comment mới trên video của tài khoản TikTok (docs/TIKTOK_EVENT_BOT_TECH.md).
+  const tiktokEventBot = createDesktopTiktokEventBot({ proxyRuntime, canStartWork: () => sleepGuard.canStartWork() })
+  desktopRuntimeSnapshot.attachTiktokEventBot(() => tiktokEventBot.runtime.snapshot())
   // V758: tài khoản TikTok kiểm bằng cookie phiên của vùng dữ liệu tài khoản (không mở trang).
   const tiktokLogin = new TiktokLoginCheck({
     enabled: () => getCurrentUser()?.tiktokEnabled === true,
@@ -944,6 +948,7 @@ export function registerIpcHandlers(
       listingReview.stop()
       listingSource.stop()
       websiteLogin.stop()
+      tiktokEventBot.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()
@@ -1075,6 +1080,7 @@ export function registerIpcHandlers(
         listingReview.sync()
         listingSource.sync()
         websiteLogin.sync()
+        tiktokEventBot.sync()
         notifyRendererUserUpdated(updatedUser)
       } else {
         setCurrentUser(updatedUser)
@@ -1381,6 +1387,7 @@ export function registerIpcHandlers(
     sleepGuard.noteResume()
     if (!getCurrentUser()) return
     keywordBot.runtime.onResume()
+    tiktokEventBot.runtime.onResume()
     void (async () => {
       try {
         await runScheduleMaintenance('resume')
@@ -1436,6 +1443,7 @@ export function registerIpcHandlers(
         listingReview.stop()
         listingSource.stop()
         websiteLogin.stop()
+        tiktokEventBot.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop()
@@ -1568,6 +1576,7 @@ export function registerIpcHandlers(
         listingReview.sync()
         listingSource.sync()
         websiteLogin.sync()
+        tiktokEventBot.sync()
         facebookLogin.startSession()
         void refreshSleepGuardSwitch()
         campaignScheduler.start({ initialDelayMs: CAMPAIGN_SCHEDULER_START_DELAY_MS })
@@ -1586,6 +1595,7 @@ export function registerIpcHandlers(
         listingReview.stop()
         listingSource.stop()
         websiteLogin.stop()
+        tiktokEventBot.stop()
         contactLoader.stopAll()
         campaignScheduler.stop()
         await automationProcessor.stop().catch(() => {})
@@ -1631,6 +1641,7 @@ export function registerIpcHandlers(
       listingReview.stop()
       listingSource.stop()
       websiteLogin.stop()
+      tiktokEventBot.stop()
       contactLoader.stopAll()
       campaignScheduler.stop()
       await automationProcessor.stop()

@@ -1,0 +1,31 @@
+{
+  "migrations": ["migration_v788_tiktok_event_bot", "migration_v789_tiktok_event_bot_blocks"],
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 14/12/2026: \"apply đi\"; hỏi lại vì đang giờ làm việc (16:39 thứ Hai, luật DDL ngoài giờ anh chốt 03/12), anh chọn \"Apply ngay bây giờ\"",
+  "method": "supabase db query --linked -f (Management API); thân migration + INSERT supabase_migrations.schema_migrations (statements = nguyên văn file) trong cùng một giao dịch",
+  "before": {
+    "ledger_top": "migration_v782_keyword_bot_tiktok, migration_v784_engine_facebook_group_post_frequency_rest (V785–V787 nhánh khác giữ: claude/dazzling-hopper-ecx8kc, claude/sleepy-carson-14wsgo)",
+    "function_md5_same_as_test_fixture": {
+      "private.aka_agent_event_bot_access": "2967498d5dd5750ba0645993df5d17ef",
+      "private.aka_agent_event_bot_config": "a64b2c47a4a7577b2007e36187823f89",
+      "private.aka_agent_event_bot_desktop_staff": "b5812a98de1c86cd2f7b03067d10463b",
+      "public.aka_agent_tiktok_org_enabled": "fc02830df45293b09d233dacec6b617e"
+    }
+  },
+  "dry_run": "16:41:50–16:42 VN: từng file trong một giao dịch rồi ROLLBACK, đạt (V788 tạo 21 hàm, V789 1 block); đọc lại sau đó 0 hàm, 0 bảng, 0 job, 0 block",
+  "applied": [
+    { "name": "migration_v788_tiktok_event_bot", "version": "20261214094215", "at_vn": "2026-12-14 16:42:15", "statements_md5": "bfe65f10569db96395859df7846f41b7", "file_md5": "bfe65f10569db96395859df7846f41b7" },
+    { "name": "migration_v789_tiktok_event_bot_blocks", "version": "20261214094223", "at_vn": "2026-12-14 16:42:23", "statements_md5": "e7c575aa738018d331d0a14581e34c61", "file_md5": "e7c575aa738018d331d0a14581e34c61" }
+  ],
+  "after": {
+    "tables": ["auto_tiktok_event_bot_settings", "auto_tiktok_event_bot_rules", "auto_tiktok_event_bot_jobs", "auto_tiktok_event_bot_exclusions"],
+    "rls": true, "service_role_select_jobs": false, "functions": 21, "cron": "jobid 169, * * * * *, active",
+    "privileges": { "aka_agent_desktop claim": true, "service_role control": true, "anon control": false },
+    "block_md5": "6d3742ed7b24e122b4cb828e37795979",
+    "control_rpc_staff4_org1": "access enabled=true; accounts = [14842 TikTok thử 1, botEnabled false, username null]",
+    "maintenance": "{expired 0, runnerLost 0, deleted 0}"
+  },
+  "postgrest": "edge_logs 09:38–09:41 UTC 0 lỗi 5xx; 09:42 UTC 2 lỗi 500 lúc nạp lại schema (09:42:15.9 POST rpc/aka_agent_cleanup_account_operation, 09:42:17.4 POST rpc/aka_agent_engine_report_v1), 0 lỗi 503; postgres_logs không có ERROR",
+  "note": "auto_accounts.username của 14842 trống trên production: bộ chạy dùng link /@_/video/<mã> khi chưa biết tên (TikTok tự chuyển về đúng tài khoản, đo 14/12)",
+  "rollback": "rollback_v789_tiktok_event_bot_blocks.sql rồi rollback_v788_tiktok_event_bot.sql, xoá 2 dòng sổ"
+}

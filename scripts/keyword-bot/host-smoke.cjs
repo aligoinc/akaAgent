@@ -39,7 +39,7 @@ async function main() {
   await test('phần gửi đi: kèm app, kênh, bản quy tắc; payload của trang không ghi đè được; chữ hỏng được dọn', async () => {
     await call('get', { botId: 5, client: { kind: 'x', channels: ['zalo'], ruleFormat: 99 }, t: 'a\u0000b\ud83dc😀' })
     const [name, args] = G.calls.at(-1); assert.equal(name, 'aka_agent_desktop_keyword_bot'); assert.equal(args.p_action, 'get')
-    assert.deepEqual(args.p_payload, { botId: 5, t: 'abc😀', client: { kind: 'desktop', version: '10.9.9', channels: ['facebook_messenger'], ruleFormat: 1 } })
+    assert.deepEqual(args.p_payload, { botId: 5, t: 'abc😀', client: { kind: 'desktop', version: '10.9.9', channels: ['facebook_messenger', 'tiktok_dm'], ruleFormat: 1 } })
     for (const bad of [null, [], 'x', 5]) { await call('list', bad); assert.deepEqual(Object.keys(G.calls.at(-1)[1].p_payload), ['client']) }
   })
   await test('câu lỗi: DB chưa có hàm, mất mạng, trả lạ, lỗi nghiệp vụ', async () => {
@@ -47,7 +47,7 @@ async function main() {
     for (const r of [async () => ({ data: null, error: { code: '', message: 'fetch failed' } }), async () => { throw new Error('x') }, async () => ({ data: 'lạ', error: null }), async () => ({ data: null, error: null }), async () => ({ data: { ok: 'yes' }, error: null })]) { G.rpc = r; assert.equal((await call('list')).code, 'network') }
     G.rpc = async () => ({ data: { ok: false, code: 'name_taken', message: 'Đã có bot dùng tên này.' }, error: null }); assert.deepEqual(await call('create', {}), { ok: false, code: 'name_taken', message: 'Đã có bot dùng tên này.' })
   })
-  await test('gói Facebook: có thì chạy (đọc cấu hình một lần), hết gói / đăng xuất thì dừng; lưu bot thì đọc lại; đọc trang thì không', async () => {
+  await test('gói Facebook hoặc bật TikTok: có thì chạy (đọc cấu hình một lần), hết gói / đăng xuất thì dừng; lưu bot thì đọc lại; đọc trang thì không', async () => {
     const configs = () => G.calls.filter(c => c[1].p_action === 'runner_config').length
     G.rpc = async action => ({ data: { ok: true, data: action === 'runner_config' ? { now: new Date().toISOString(), channels: ['facebook_messenger'], bots: [], targets: [] } : {} }, error: null })
     const before = configs(); bot.sync(); await new Promise(r => setTimeout(r, 1500)); assert.equal(configs(), before + 1); assert.equal((await call('states')).data.enabled, true)
@@ -55,6 +55,8 @@ async function main() {
     for (const a of ['create', 'save', 'save_accounts', 'set_enabled', 'delete', 'resume']) { const n = configs(); await call(a, {}); await new Promise(r => setTimeout(r, 30)); assert.equal(configs(), n + 1, a) }
     G.user = { entitlements: { zalo: true } }; bot.sync(); await new Promise(r => setTimeout(r, 50)); const n = configs(); await new Promise(r => setTimeout(r, 1500)); assert.equal(configs(), n); assert.deepEqual((await call('states')).data, { ready: false, enabled: false, items: [] })
     G.user = { entitlements: { facebookFanpage: true } }; bot.sync(); await new Promise(r => setTimeout(r, 100)); assert.equal(configs(), n + 1); await bot.runtime.stop()
+    // Tổ chức chỉ bật TikTok (tiktok.campaigns, V782): không gói Facebook vẫn chạy bộ chạy; DB quyết kênh nào mở.
+    G.user = { entitlements: { zalo: true }, tiktokEnabled: true }; bot.sync(); await new Promise(r => setTimeout(r, 100)); assert.equal(configs(), n + 2); await bot.runtime.stop()
     assert.ok(G.sent.every(([c, s]) => c === 'keyword-bot:state' && typeof s.enabled === 'boolean'))
   })
   console.log(`\n${pass} đạt, ${failures.length} hỏng`); process.exit(failures.length ? 1 : 0)

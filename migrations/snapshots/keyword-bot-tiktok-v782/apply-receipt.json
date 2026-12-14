@@ -1,0 +1,27 @@
+{
+  "migration": "migration_v782_keyword_bot_tiktok",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 14/12/2026: \"Apply V782 đi\"; được báo trước tác động apply giữa giờ (khựng, nhịp 30 phút, có thể 503 nếu nạp lại quá 8 giây) và chọn \"Apply ngay bây giờ\"",
+  "ledger": { "version": "20261214093338", "statements_md5": "cd3b21fc3a042a721c8e8c68bbd77de9", "file_md5": "cd3b21fc3a042a721c8e8c68bbd77de9" },
+  "applied_at_vn": "2026-12-14 16:33:38 (thứ Hai, giờ đông khách)",
+  "how": "MCP execute_sql, một khối DO: file gửi với mọi dấu \\ đổi thành @@BS@@ rồi replace(…, '@@BS@@', chr(92)); kiểm md5 = file trước khi chạy; bỏ hai dòng BEGIN; / COMMIT; rồi EXECUTE; INSERT sổ statements = ARRAY[file]. Không chạy thử trên production (giữa giờ, đã kiểm cục bộ v782-smoke 13/13).",
+  "before": {
+    "ledger_v78x": ["migration_v780_old_phone_customers", "migration_v781_tiktok_comment_panel_retry", "migration_v783_facebook_composer_next_xpath", "migration_v784_engine_facebook_group_post_frequency_rest"],
+    "function_md5": { "channels": "4481f2b903a4ca354537a92d8c0f19df", "owned_account": "f3a594d1c31d9c563f4350836ee1eba0", "error_message": "845fe1d7a02af0ede79c33b505dc064a" },
+    "check": "CHECK ((channel = 'facebook_messenger'::text))",
+    "setting": "{\"channels\":{\"facebook_messenger\":{\"audience\":\"all\",\"organizationIds\":[]}}}",
+    "targets": { "facebook_messenger": 13 }
+  },
+  "after": {
+    "function_md5": { "channels": "201920f17d9c005040535e12a3d7010a", "owned_account": "6619deb03a54508b9129f2a4954aef56", "error_message": "b93f287ef58a251f1819c0f38c414f29" },
+    "function_acl": "{postgres=X/postgres} (cả ba, giữ như trước)",
+    "check": "CHECK ((channel = ANY (ARRAY['facebook_messenger'::text, 'tiktok_dm'::text])))",
+    "setting": "{\"channels\": {\"tiktok_dm\": {\"audience\": \"off\", \"organizationIds\": []}, \"facebook_messenger\": {\"audience\": \"all\", \"organizationIds\": []}}}",
+    "blocks_md5": { "[bot] tiktok_dm_listen": "0f87a70afb1a69cd1e4da1917bfcf3a0", "[bot] tiktok_dm_reply": "92676aa7218e5d08b44df5e266e31c06" },
+    "elements": 7,
+    "channels_org1_staff4": ["facebook_messenger"]
+  },
+  "postgrest": "nhận lệnh nạp lại 09:33:38 UTC; truy vấn schema quá trần (57014) lúc 09:33:47 ⇒ PGRST002, 457 request trả 503 trong 09:33:47–09:33:50 UTC; 3 RPC engine (claim_target, report, claim_account_operation) 500 vì quá giờ trong 09:33:42–46; 5xx cả nửa phút 09:33:30–09:34:00 = 493; từ 09:34 về ~1 lỗi / 30 giây",
+  "impact": "err_network_offline của engine 7 lượt phút 16:33 và 4 lượt phút 16:34 VN (trước đó 0–3 / phút); không chiến dịch nào sang lỗi; 2 chiến dịch Zalo tạm dừng quanh lúc đó, không ghi chú lỗi (74729 lúc 16:33:36 trước khi nạp lại, 50068 lúc 16:33:56)",
+  "rollback": "migrations/rollback_v782_keyword_bot_tiktok.sql (dừng nếu còn nơi áp dụng tiktok_dm; tắt nhanh không DDL: keyword_bot.channels.tiktok_dm.audience = off), rồi xoá dòng sổ migration_v782_keyword_bot_tiktok"
+}

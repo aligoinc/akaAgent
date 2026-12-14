@@ -1,0 +1,24 @@
+{
+  "migration": "migration_v784_engine_facebook_group_post_frequency_rest",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 14/12/2026: \"Mở PR và apply\"",
+  "applied_at_utc": "2026-12-14T08:36:59Z",
+  "applied_at_vn": "2026-12-14 15:36:59",
+  "method": "supabase db query --linked với tệp bọc từ scripts/make-migration-ledger-apply.cjs (migration nguyên văn + dòng sổ trong cùng giao dịch)",
+  "ledger": { "version": "20261214083653", "name": "migration_v784_engine_facebook_group_post_frequency_rest", "statements_md5": "a8cffc5d21221cf9e288b25709c35971" },
+  "file_md5": "a8cffc5d21221cf9e288b25709c35971",
+  "preflight_read_at_utc": "2026-12-14T08:36:44Z",
+  "dry_run": "14/12 trước khi apply: migration và bản gỡ chạy trong một giao dịch rồi ROLLBACK trên production, đều qua kiểm trước / sau",
+  "after": {
+    "policy_596": { "campaign_effect": "hold", "streak_threshold": 1, "campaign_hold_minutes": 360, "target_effect": "requeue", "revision": 2, "is_active": true },
+    "resolved_fb02_fb_post_group": "9/9 tổ hợp pha × trạng thái ra hold / 1 / 360 / requeue",
+    "resolved_fb02_fb_add_friend": "không đổi (policy_ids 144, 277, 278, 122; pause)",
+    "report_v1_md5": "36f0ae0f584dbe97fb37e15868dc9d8b (không đổi)",
+    "wait_note_md5": "1393f406f10470d6be3ed2e5ca0af6ba (không đổi)",
+    "policy_lint_rows": 14,
+    "fb02_locks_at_apply": 0
+  },
+  "edge_logs_08_33_to_08_37_utc": "0 lỗi 5xx; request > 1 giây 1–8 mỗi phút như trước",
+  "schema_reload": "không (chỉ UPDATE một dòng dữ liệu)",
+  "rollback": "migrations/rollback_v784_engine_facebook_group_post_frequency_rest.sql (gỡ V784 trước V736)"
+}

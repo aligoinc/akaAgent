@@ -9,7 +9,20 @@ import { renderContentSpin, renderContentSpinNonEmpty } from './contentSpin'
 import { charCount, cleanKeywordReply, cleanKeywordText, type KeywordCondition } from './keywordBotMatch'
 
 export const KEYWORD_BOT_CHANNEL_MESSENGER = 'facebook_messenger'
-export type KeywordBotChannel = typeof KEYWORD_BOT_CHANNEL_MESSENGER
+/** Tin nhắn TikTok (V782; docs/KEYWORD_BOT_TIKTOK_PLAN.md). */
+export const KEYWORD_BOT_CHANNEL_TIKTOK = 'tiktok_dm'
+export type KeywordBotChannel = typeof KEYWORD_BOT_CHANNEL_MESSENGER | typeof KEYWORD_BOT_CHANNEL_TIKTOK
+/** Các kênh app này chạy được; gửi kèm mọi lượt gọi DB, DB chỉ giao kênh đang mở cho nhân viên. */
+export const KEYWORD_BOT_CHANNELS: readonly KeywordBotChannel[] = [KEYWORD_BOT_CHANNEL_MESSENGER, KEYWORD_BOT_CHANNEL_TIKTOK]
+
+export function isKeywordBotTiktok(channel: string | null | undefined): boolean {
+  return channel === KEYWORD_BOT_CHANNEL_TIKTOK
+}
+
+/** Tên nền tảng ghi cạnh tên tài khoản khi nhân viên có hơn một kênh. */
+export function keywordBotPlatformLabel(channel: string | null | undefined): string {
+  return isKeywordBotTiktok(channel) ? 'TikTok' : 'Facebook'
+}
 /** Bản khuôn quy tắc cao nhất app này hiểu; DB không giao bot có quy tắc cao hơn. */
 export const KEYWORD_BOT_RULE_FORMAT = 1
 
@@ -301,9 +314,19 @@ export function formatKeywordBotTime(value: string | number | Date): string {
   return `${two(shifted.getUTCHours())}:${two(shifted.getUTCMinutes())} ${two(shifted.getUTCDate())}/${two(shifted.getUTCMonth() + 1)}`
 }
 
-export function keywordBotStateText(state: KeywordBotAccountState, until?: string | null): string {
-  if (state === 'restricted' && until) return `Facebook hạn chế nhắn tin, chạy lại lúc ${formatKeywordBotTime(until)}`
-  return KEYWORD_BOT_STATE_TEXT[state]
+/** Câu trạng thái riêng của tài khoản TikTok (anh duyệt 14/12/2026); câu không có ở đây dùng chung với Facebook. */
+export const KEYWORD_BOT_TIKTOK_STATE_TEXT: Partial<Record<KeywordBotAccountState, string>> = {
+  starting: 'Đang mở Tin nhắn TikTok',
+  not_logged_in: 'Chưa đăng nhập TikTok',
+  checkpoint: 'TikTok yêu cầu xác minh tài khoản',
+  restricted: 'TikTok hạn chế nhắn tin',
+  open_failed: 'Không mở được Tin nhắn TikTok'
+}
+
+export function keywordBotStateText(state: KeywordBotAccountState, until?: string | null, channel?: string | null): string {
+  const tiktok = isKeywordBotTiktok(channel)
+  if (state === 'restricted' && until) return `${tiktok ? 'TikTok' : 'Facebook'} hạn chế nhắn tin, chạy lại lúc ${formatKeywordBotTime(until)}`
+  return (tiktok ? KEYWORD_BOT_TIKTOK_STATE_TEXT[state] : undefined) ?? KEYWORD_BOT_STATE_TEXT[state]
 }
 
 /** Trạng thái một tài khoản trên trang: công tắc của bot / tài khoản và tạm dừng do DB trả, phần còn lại do bộ chạy. */
@@ -507,9 +530,25 @@ export const KEYWORD_REASON_TEXT: Record<string, string> = {
   app_stopped: 'App dừng khi đang gửi'
 }
 
-export function keywordReasonText(code: string | null | undefined): string {
+/** Lý do riêng của tài khoản TikTok (anh duyệt 14/12/2026); mã không có ở đây dùng chung với Facebook. */
+export const KEYWORD_TIKTOK_REASON_TEXT: Record<string, string> = {
+  account_paused: 'TikTok hạn chế nhắn tin',
+  send_failed: 'TikTok báo lỗi khi gửi',
+  blocked_by_tiktok: 'TikTok chặn tin này vì vi phạm Nguyên tắc Cộng đồng',
+  recipient_suspended: 'Tài khoản của khách đã bị đình chỉ',
+  cannot_message: 'TikTok không cho nhắn tin cho người này'
+}
+
+export function keywordReasonText(code: string | null | undefined, channel?: string | null): string {
   if (!code) return ''
-  return Object.prototype.hasOwnProperty.call(KEYWORD_REASON_TEXT, code) ? KEYWORD_REASON_TEXT[code] : 'Có lỗi xảy ra'
+  const has = (map: Record<string, string>): boolean => Object.prototype.hasOwnProperty.call(map, code)
+  if (isKeywordBotTiktok(channel) && has(KEYWORD_TIKTOK_REASON_TEXT)) return KEYWORD_TIKTOK_REASON_TEXT[code]
+  return has(KEYWORD_REASON_TEXT) ? KEYWORD_REASON_TEXT[code] : 'Có lỗi xảy ra'
+}
+
+/** Cột "Lỗi" của Nhật ký chạy. */
+export function keywordLogErrorText(channel?: string | null): string {
+  return isKeywordBotTiktok(channel) ? 'TikTok báo lỗi hoặc chưa rõ đã gửi' : 'Facebook báo lỗi hoặc chưa rõ đã gửi'
 }
 
 export const KEYWORD_STEP_STATUS_TEXT: Record<string, string> = {

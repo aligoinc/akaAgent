@@ -9,9 +9,12 @@ const hasFacebookEntitlement = (): boolean => {
   return entitlements?.facebookCore === true || entitlements?.facebookFanpage === true
 }
 
+/** Có gói Facebook hoặc tổ chức bật TikTok (tiktok.campaigns, chốt lúc đăng nhập). DB vẫn quyết kênh nào mở cho nhân viên. */
+const canUseKeywordBot = (): boolean => hasFacebookEntitlement() || getCurrentUser()?.tiktokEnabled === true
+
 /**
  * Bot từ khoá (V692): một kênh `keyword-bot:call` nhận `{ action, payload }` cho trang cài đặt, trả `KeywordBotCallResult`, không ném lỗi; bộ chạy
- * báo trạng thái từng tài khoản qua `keyword-bot:state`. `sync()` bật / tắt bộ chạy theo phiên và gói Facebook.
+ * báo trạng thái từng tài khoản qua `keyword-bot:state`. `sync()` bật / tắt bộ chạy theo phiên, gói Facebook và cờ TikTok.
  */
 export function registerKeywordBotHandlers(mainWindow: BrowserWindow, options: {
   proxyRuntime: Pick<ProxyRuntimeService, 'isAccountSessionPrepared'>
@@ -19,7 +22,7 @@ export function registerKeywordBotHandlers(mainWindow: BrowserWindow, options: {
 }): DesktopKeywordBot & { sync(): void } {
   const bot = createDesktopKeywordBot({
     ...options,
-    active: hasFacebookEntitlement,
+    active: canUseKeywordBot,
     onStates: (states: KeywordBotStates) => {
       try {
         if (!mainWindow.isDestroyed()) mainWindow.webContents.send(KEYWORD_BOT_IPC_STATE, states)
@@ -39,7 +42,7 @@ export function registerKeywordBotHandlers(mainWindow: BrowserWindow, options: {
   return {
     ...bot,
     sync() {
-      if (hasFacebookEntitlement()) bot.runtime.start()
+      if (canUseKeywordBot()) bot.runtime.start()
       else void bot.runtime.stop()
     }
   }
