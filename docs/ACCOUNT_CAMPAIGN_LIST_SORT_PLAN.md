@@ -1,6 +1,6 @@
 # Bộ lọc và sắp xếp danh sách tài khoản, danh sách chiến dịch (Desktop)
 
-Phương án, chưa code (14/12/2026). Yêu cầu của anh: lưu bộ lọc cuối của danh sách tài khoản, thêm sắp xếp cho hai danh sách,
+Phương án (14/12/2026); anh bảo code cùng ngày, **đã code Desktop + V785 (chưa apply), tình trạng ở mục 9**. Yêu cầu của anh: lưu bộ lọc cuối của danh sách tài khoản, thêm sắp xếp cho hai danh sách,
 bộ lọc dạng ô chọn, sắp xếp dạng ô chọn; sắp xếp mặc định của tài khoản theo nền tảng → trạng thái → ngày gần nhất;
 chiến dịch sắp theo mặc định / ngày tạo / ngày chạy / ngày cập nhật, mỗi ngày có gần nhất / cũ nhất.
 
@@ -265,3 +265,35 @@ Thứ tự: apply migration ngoài giờ → build Desktop. Phần tài khoản 
 | 7 | Làm Desktop trước, Web / iOS sau. |
 
 Còn chờ: anh duyệt chữ hiển thị cho khách (mục 6).
+
+## 9. Tình trạng code (14/12/2026)
+
+Anh: "bạn hãy thực thi code theo phương án và thiết kế". Nhánh `claude/dazzling-hopper-ecx8kc`, chưa mở PR, chưa merge, chưa build Desktop.
+
+- **V785 chưa apply** ([migration](../migrations/migration_v785_desktop_campaign_page_sort.sql), [gỡ](../migrations/rollback_v785_desktop_campaign_page_sort.sql),
+  sinh bằng `node scripts/build-v785-sql.cjs`, `--check` so tệp): thay thân `aka_agent_desktop_campaign_page` từ bản production đọc 14/12
+  (md5 `pg_get_functiondef` `3a16a880…` → `ad2f8b29…`), kiểm md5 trước / sau, chủ / quyền / SECURITY DEFINER / STABLE / `search_path` /
+  `statement_timeout=60s` giữ nguyên; sổ đã có V785 thì dừng. Thay thân hàm làm PostgREST nạp lại schema ⇒ apply ngoài giờ làm việc, phải hỏi anh.
+- Câu "Hoạt động gần nhất lấy kèm RPC hay app đọc thêm một lượt" anh chưa trả lời: em làm theo đề xuất của phương án (trả `accountActivity`
+  kèm trang chiến dịch, không thêm lượt đọc). Bỏ được dễ: xoá khối `accountActivity` trong bộ sinh, cột tài khoản tự ẩn "Hoạt động…".
+- Tài khoản: [accountListView.ts](../src/shared/accountListView.ts) (luật), [AccountPanel.tsx](../src/renderer/src/components/CampaignPanels/AccountPanel.tsx)
+  (ô tìm, nút "Lọc", ô "Sắp xếp", dòng mốc trên thẻ), lưu `localStorage` `aka.accountListView.v1:<tổ chức>:<nhân viên>`.
+- Chiến dịch: [campaignListSort.ts](../src/shared/campaignListSort.ts) (chữ, chiều mặc định, cột ngày, đọc / ghi), [CampaignPanel.tsx](../src/renderer/src/components/CampaignPanels/CampaignPanel.tsx)
+  (ô Sắp xếp trước ô tìm, nút chiều, ô Thời gian "Lọc theo {cột}", cột ngày, câu "Cần cập nhật máy chủ…" khi DB cũ), lưu `aka.campaignListView.v1:<tổ chức>:<nhân viên>`;
+  [desktopUiRepository.ts](../src/main/data/repositories/desktopUiRepository.ts) kiểm `sort`, gửi giờ lưu / tên nháp, chuyển `sort` + `accountActivity` về renderer.
+- Thứ tự nhóm tài khoản đổi (Zalo đầu): bài kiểm cũ `scripts/listing-post/run-account-sites-ui-smoke.cjs` đã sửa theo.
+
+Kiểm (14/12, đều đạt):
+- `node scripts/account-list-view-smoke.cjs` 11/11.
+- `node scripts/campaign-list-sort-v785-smoke.cjs` 34/34 (PG16, cụm tạm, chạy bằng root thì tự `su postgres`): thân cũ dựng ra đúng md5 production;
+  app mới gọi thân cũ (gửi `sort`, nháp có giờ lưu / tên) ra giống hệt không gửi; không gửi `sort` thì 32 lời gọi giống hệt bản cũ từng byte;
+  12 cách sắp × chiều đúng mô hình JS độc lập qua đủ trang; ô Thời gian theo cột; chọn nhiều không đổi; `accountActivity`; 1.200 chiến dịch ~7–10 ms; gỡ trả đúng thân cũ.
+- `node scripts/run-account-list-view-ui-smoke.cjs` 11/11, `node scripts/run-campaign-list-sort-ui-smoke.cjs` 12/12 (Chromium của Playwright, IPC giả;
+  `ACCOUNT_UI_SHOTS` / `SORT_UI_SHOTS=<thư mục>` để chụp).
+- Không hỏng thêm: `listing-post/run-account-sites-ui-smoke.cjs` 9/9, `listing-post/run-campaign-list-ui-smoke.cjs` 5/5, `run-campaign-result-actions-ui-smoke.cjs` 12/12;
+  `run-campaign-pending-reason-ui-smoke.cjs` hỏng ở bước chụp màn hình cửa sổ ẩn y như bản trước khi sửa; `run-campaign-engagement-ui-smoke.cjs`,
+  `run-campaign-run-report-ui-smoke.cjs` hỏng sẵn (bản giả `xlsx` thiếu `SSF`).
+- Hai typecheck sạch, `NODE_OPTIONS=--max-old-space-size=8192 npm run build` đạt.
+
+Chưa làm: chạy trên Electron thật với DB thật, Web / iOS (câu 7), anh duyệt chữ cho khách (mục 6).
+

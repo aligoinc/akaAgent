@@ -28277,3 +28277,69 @@ body.theme-light .campaign-table-row:not(.is-draft) .col-actions { --cell-action
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Sắp xếp danh sách chiến dịch (docs/ACCOUNT_CAMPAIGN_LIST_SORT_PLAN.md mục 3): ô Sắp xếp + nút chiều đứng trước ô tìm. */
+.campaign-sort-filter-popover {
+  position: fixed;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.campaign-sort-filter-popover .report-option-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.campaign-sort-check-space {
+  display: inline-block;
+  width: 13px;
+  flex-shrink: 0;
+}
+
+.campaign-filter-inline-button.campaign-sort-dir-button {
+  border-style: solid;
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.campaign-filter-inline-button.campaign-sort-dir-button svg {
+  color: var(--accent-primary);
+}
+
+.campaign-filter-inline-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.campaign-time-filter-column {
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.campaign-time-filter-column strong {
+  color: var(--text-primary);
+}
+
+.campaign-sort-outdated {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-default);
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--text-primary);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.campaign-sort-outdated svg {
+  flex-shrink: 0;
+  color: var(--accent-warning);
+}
+
+.campaign-send-time-line.is-empty {
+  color: var(--text-secondary);
+}

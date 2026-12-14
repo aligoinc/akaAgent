@@ -230,6 +230,24 @@ function main() {
   })
   const baseline = many(BATTERY)
   assert.equal(baseline.length, BATTERY.length)
+  // App mới trên DB cũ: luôn gửi sort, nháp kèm giờ lưu + tên. Thân cũ phải bỏ qua các khóa đó, ra đúng như không gửi.
+  check('app mới gọi thân cũ (gửi sort, nháp có giờ lưu / tên): giống hệt không gửi, không có sort / accountActivity', () => {
+    const richDrafts = DRAFTS.map((d, i) => ({ ...d, updatedAt: `2026-12-1${i % 4}T03:00:00Z`, name: `Nháp ${i}` }))
+    const pairs = [
+      [call({ filters: { sort: { by: 'created', dir: 'asc' } }, drafts: richDrafts }), call({ drafts: DRAFTS })],
+      [call({ filters: { sort: { by: 'name', dir: 'desc' }, applyDisplaySettings: true }, drafts: richDrafts, page: 2 }),
+        call({ filters: { applyDisplaySettings: true }, drafts: DRAFTS, page: 2 })],
+      [call({ filters: { sort: { by: 'last_run', dir: 'desc' }, dateFrom: '2026-12-07', dateTo: '2026-12-14' } }),
+        call({ filters: { dateFrom: '2026-12-07', dateTo: '2026-12-14' } })],
+      [call({ selection: true, filters: { sort: { by: 'updated', dir: 'asc' } } }), call({ selection: true })]
+    ]
+    const rows = many(pairs.flat())
+    for (let i = 0; i < pairs.length; i++) {
+      assert.equal(rows[i * 2], rows[i * 2 + 1], `cặp ${i} khác`)
+      const parsed = JSON.parse(rows[i * 2])
+      assert.equal('sort' in parsed || 'accountActivity' in parsed, false)
+    }
+  })
 
   // Thời gian chạy thân cũ (nhân viên 13: 1.200 chiến dịch).
   const time = (c, n = 15) => Number(sql(`DO $t$ DECLARE t0 timestamptz; v jsonb; BEGIN

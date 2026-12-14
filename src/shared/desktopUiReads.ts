@@ -175,7 +175,7 @@ export interface DesktopCampaignPageQuery {
   filters: DesktopCampaignFilters
   page: number
   selectedId?: number | null
-  drafts?: Array<{ id: string; schedule: string; actionId?: string; updatedAt?: string }>
+  drafts?: Array<{ id: string; schedule: string; actionId?: string; updatedAt?: string; name?: string }>
 }
 export interface DesktopCampaignPage {
   displaySettings?: CampaignTypeVisibilitySnapshot
