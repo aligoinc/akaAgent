@@ -27947,6 +27947,24 @@ body.theme-light .campaign-table-row:not(.is-draft) .col-actions { --cell-action
   font-weight: 600;
 }
 
+/* Nhãn nền tảng khi trang Tin nhắn có cả Facebook lẫn TikTok. */
+.fb-messages-platform {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  vertical-align: middle;
+}
+
+.fb-messages-picker-row .fb-messages-platform {
+  flex: none;
+}
+
 .fb-messages-account-status {
   font-size: 11px;
   color: var(--text-tertiary);

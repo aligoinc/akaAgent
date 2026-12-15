@@ -2,13 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeft, ListChecks, MessageCircle, RefreshCw } from 'lucide-react'
 import type { AutoAccount } from '../../../shared/types'
 import {
-  FACEBOOK_MESSAGES_URL,
-  FACEBOOK_UNREAD_COUNT_SCRIPT,
   facebookMessagesSelectionKey,
   formatFacebookUnreadBadge,
+  messagesPageTitle,
+  messagesPlatformLabel,
+  messagesPlatformsText,
+  messagesUrlFor,
   normalizeFacebookUnreadCount,
   parseFacebookMessagesSelection,
-  summarizeFacebookUnread
+  summarizeFacebookUnread,
+  unreadCountScriptFor,
+  type MessagesPlatform,
+  type MessagesScope
 } from '../../../shared/facebookMessages'
 import { useAuthStore } from '../stores/authStore'
 import { useCampaignStore } from '../stores/campaignStore'
@@ -16,12 +21,13 @@ import { useFacebookMessagesUnreadStore } from '../stores/facebookMessagesUnread
 import FacebookMessagesAccountPicker from '../components/FacebookMessages/FacebookMessagesAccountPicker'
 import {
   accountInitials,
-  isFacebookMessagesAccount,
   isLoggedIn,
-  loginStatusLabel
+  loginStatusLabel,
+  messagesAccountPlatform
 } from '../components/FacebookMessages/facebookMessagesView'
 
-// Cùng UA với tab Trình duyệt để Facebook thấy cùng một trình duyệt trên cùng phiên.
+// Cùng UA với tab Trình duyệt để Facebook thấy cùng một trình duyệt trên cùng phiên. Tab Trình duyệt của tài khoản
+// TikTok giữ UA gốc của app (như chiến dịch và bot TikTok) nên webview TikTok cũng không đặt UA.
 const FACEBOOK_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 // Chỉ hỏi tiến trình chính (không gọi DB) cho tài khoản chưa có phiên sẵn sàng.
 const SESSION_READY_POLL_MS = 3000
@@ -33,6 +39,8 @@ const UNREAD_BACKGROUND_POLL_MS = 30000
 
 interface Props {
   isActive: boolean
+  /** Nền tảng có gói: Facebook theo gói Facebook, TikTok theo `tiktok.campaigns` (AuthUser.tiktokEnabled). */
+  scope: MessagesScope
   onOpenInBrowser: (accountId: number) => void
 }
 
@@ -54,7 +62,7 @@ function writeSelection(key: string | null, ids: number[]): void {
   }
 }
 
-export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Props) {
+export default function FacebookMessagesPage({ isActive, scope, onOpenInBrowser }: Props) {
   const user = useAuthStore(state => state.user)
   const accounts = useCampaignStore(state => state.accounts)
   const storageKey = user ? facebookMessagesSelectionKey(user.organizationId, user.staffId) : null
@@ -70,7 +78,22 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
   const listenerCleanups = useRef(new Map<number, () => void>())
   const refCallbacks = useRef(new Map<number, (element: Electron.WebviewTag | null) => void>())
 
-  const facebookAccounts = useMemo(() => accounts.filter(isFacebookMessagesAccount), [accounts])
+  const scopeFacebook = scope.facebook
+  const scopeTiktok = scope.tiktok
+  const pageTitle = messagesPageTitle(scope)
+  const showPlatform = scopeFacebook && scopeTiktok
+  const platformById = useMemo(() => {
+    const map = new Map<number, MessagesPlatform>()
+    for (const account of accounts) {
+      const platform = messagesAccountPlatform(account, { facebook: scopeFacebook, tiktok: scopeTiktok })
+      if (platform) map.set(account.id, platform)
+    }
+    return map
+  }, [accounts, scopeFacebook, scopeTiktok])
+  const platformByIdRef = useRef(platformById)
+  platformByIdRef.current = platformById
+  const platformOf = (account: AutoAccount): MessagesPlatform => platformById.get(account.id) ?? 'facebook'
+  const facebookAccounts = useMemo(() => accounts.filter(account => platformById.has(account.id)), [accounts, platformById])
   const selectedAccounts = useMemo(
     () => facebookAccounts.filter(account => selectedIds.includes(account.id)),
     [facebookAccounts, selectedIds]
@@ -180,7 +203,8 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
     if (!element || countingIds.current.has(accountId)) return
     countingIds.current.add(accountId)
     try {
-      const count = normalizeFacebookUnreadCount(await element.executeJavaScript(FACEBOOK_UNREAD_COUNT_SCRIPT))
+      const script = unreadCountScriptFor(platformByIdRef.current.get(accountId) ?? 'facebook')
+      const count = normalizeFacebookUnreadCount(await element.executeJavaScript(script))
       // Đang ở trang khác / đang tải: giữ số cũ.
       if (count === null || webviews.current.get(accountId) !== element) return
       setUnreadById(previous => (
@@ -206,9 +230,9 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
   // thì không cộng vào tổng.
   const setUnreadSummary = useFacebookMessagesUnreadStore(state => state.setSummary)
   const unreadSummary = useMemo(() => summarizeFacebookUnread(
-    selectedAccounts.map(account => ({ id: account.id, name: account.name, loggedIn: isLoggedIn(account) })),
+    selectedAccounts.map(account => ({ id: account.id, name: account.name, loggedIn: isLoggedIn(account), platform: platformById.get(account.id) })),
     unreadById
-  ), [selectedAccounts, unreadById])
+  ), [selectedAccounts, unreadById, platformById])
   useEffect(() => { setUnreadSummary(unreadSummary) }, [setUnreadSummary, unreadSummary])
   useEffect(() => () => setUnreadSummary(null), [setUnreadSummary])
 
@@ -219,7 +243,7 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
   }, [])
 
   // Messenger của tài khoản không xem phải mất focus: Facebook chỉ báo "Đã xem" khi
-  // trang đang có focus.
+  // trang đang có focus. TikTok báo "Đã xem" khi bấm mở một đoạn chat, không theo focus.
   useEffect(() => {
     webviews.current.forEach((element, accountId) => {
       if (!isActive || accountId !== activeId) {
@@ -245,7 +269,8 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
     try { getActiveWebview()?.reload() } catch { /* chưa sẵn sàng */ }
   }
   const handleGoHome = () => {
-    getActiveWebview()?.loadURL(FACEBOOK_MESSAGES_URL).catch(() => {})
+    if (!activeAccount) return
+    getActiveWebview()?.loadURL(messagesUrlFor(platformOf(activeAccount))).catch(() => {})
   }
 
   const totalUnread = unreadSummary.total
@@ -279,7 +304,7 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
         <div className="fb-messages-account-list">
           {selectedAccounts.length === 0 ? (
             <div className="fb-messages-account-empty">
-              {facebookAccounts.length === 0 ? 'Chưa có tài khoản Facebook nào.' : 'Chưa chọn tài khoản nào.'}
+              {facebookAccounts.length === 0 ? `Chưa có tài khoản ${messagesPlatformsText(scope)} nào.` : 'Chưa chọn tài khoản nào.'}
             </div>
           ) : selectedAccounts.map(account => {
             const status = rowStatus(account)
@@ -294,7 +319,10 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
               >
                 <span className="fb-messages-avatar">{accountInitials(account.name)}</span>
                 <span className="fb-messages-account-text">
-                  <span className="fb-messages-account-name">{account.name}</span>
+                  <span className="fb-messages-account-name">
+                    {account.name}
+                    {showPlatform && <span className="fb-messages-platform">{messagesPlatformLabel(platformOf(account))}</span>}
+                  </span>
                   <span className={`fb-messages-account-status ${status.warning ? 'is-warning' : ''}`}>{status.text}</span>
                 </span>
                 {unread > 0 && <span className="fb-messages-unread-badge">{formatFacebookUnreadBadge(unread)}</span>}
@@ -306,7 +334,10 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
 
       <section className="fb-messages-main">
         <div className="fb-messages-toolbar">
-          <span className="fb-messages-toolbar-name">{activeAccount?.name ?? ''}</span>
+          <span className="fb-messages-toolbar-name">
+            {activeAccount?.name ?? ''}
+            {activeAccount && showPlatform && <span className="fb-messages-platform">{messagesPlatformLabel(platformOf(activeAccount))}</span>}
+          </span>
           <button
             className="btn-icon"
             onClick={handleGoBack}
@@ -326,25 +357,27 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
         </div>
 
         <div className="fb-messages-webview-container">
-          {mountedAccounts.map(account => (
-            <webview
-              key={account.id}
-              ref={getWebviewRef(account.id) as any}
-              src={FACEBOOK_MESSAGES_URL}
-              partition={`persist:account_${account.id}`}
-              className="fb-messages-webview"
-              style={{ zIndex: account.id === activeId ? 2 : 1 }}
-              /* @ts-ignore */
-              allowpopups="true"
-              /* @ts-ignore */
-              useragent={FACEBOOK_USER_AGENT}
-            />
-          ))}
+          {mountedAccounts.map(account => {
+            const platform = platformOf(account)
+            return (
+              <webview
+                key={account.id}
+                ref={getWebviewRef(account.id) as any}
+                src={messagesUrlFor(platform)}
+                partition={`persist:account_${account.id}`}
+                className="fb-messages-webview"
+                style={{ zIndex: account.id === activeId ? 2 : 1 }}
+                /* @ts-ignore */
+                allowpopups="true"
+                {...(platform === 'facebook' ? { useragent: FACEBOOK_USER_AGENT } : {})}
+              />
+            )
+          })}
 
           {!activeMounted && (
             <div className="fb-messages-overlay">
               {facebookAccounts.length === 0 ? (
-                <div className="fb-messages-overlay-text">Chưa có tài khoản Facebook nào. Hãy thêm tài khoản ở trang Chiến dịch.</div>
+                <div className="fb-messages-overlay-text">Chưa có tài khoản {messagesPlatformsText(scope)} nào. Hãy thêm tài khoản ở trang Chiến dịch.</div>
               ) : !activeAccount ? (
                 <>
                   <div className="fb-messages-overlay-text">Chọn tài khoản để xem tin nhắn</div>
@@ -370,7 +403,10 @@ export default function FacebookMessagesPage({ isActive, onOpenInBrowser }: Prop
 
       {pickerOpen && (
         <FacebookMessagesAccountPicker
+          title={pageTitle}
+          scope={scope}
           accounts={facebookAccounts}
+          platformLabelOf={showPlatform ? account => messagesPlatformLabel(platformOf(account)) : undefined}
           selectedIds={selectedIds}
           onSave={handleSaveSelection}
           onClose={() => setPickerOpen(false)}

@@ -30,18 +30,21 @@ const handlers: Record<string, any> = {
   }
 })
 
+// ?scope=both / ?scope=tiktok: tên mục theo gói (Facebook + TikTok = "Tin nhắn", chỉ TikTok = "Tin nhắn TikTok").
+const scope = new URLSearchParams(window.location.search).get('scope') || 'facebook'
 useAuthStore.setState({
   user: {
     staffId: 4, organizationId: 1, username: 'demo', name: 'Nguyễn Văn Demo', fullName: 'Nguyễn Văn Demo', phone: '0900000000',
     organizationName: 'Cửa hàng Demo', isAdmin: true, isAdminAkabiz: false,
-    entitlements: { facebookCore: true, facebookFanpage: false, email: false, zalo: false, sms: false },
+    entitlements: { facebookCore: scope !== 'tiktok', facebookFanpage: false, email: false, zalo: false, sms: false },
+    tiktokEnabled: scope !== 'facebook',
     accountProducts: []
   } as any
 })
 
 ;(window as any).menuSmoke = {
   errors,
-  setSummary(accounts: { id: number; name: string; loggedIn: boolean }[], unread: [number, number][]) {
+  setSummary(accounts: { id: number; name: string; loggedIn: boolean; platform?: 'facebook' | 'tiktok' }[], unread: [number, number][]) {
     useFacebookMessagesUnreadStore.getState().setSummary(summarizeFacebookUnread(accounts, new Map(unread)))
   },
   clearSummary() {

@@ -174,6 +174,33 @@ async function main() {
     const errors = await page.evaluate(() => window.menuSmoke.errors)
     assert.deepEqual(errors, [])
     ok('không có lỗi trang')
+
+    // 10. Tên mục theo gói (anh chốt 15/12/2026): có cả TikTok thì "Tin nhắn", chỉ TikTok thì "Tin nhắn TikTok".
+    for (const [scope, title] of [['both', 'Tin nhắn'], ['tiktok', 'Tin nhắn TikTok']]) {
+      const other = await context.newPage()
+      other.setDefaultTimeout(10000)
+      await other.goto(`file://${join(directory, 'index.html')}?scope=${scope}`)
+      await other.waitForFunction(() => window.menuSmoke)
+      await other.evaluate(() => document.body.classList.add('theme-light'))
+      const scoped = other.locator('.app-sidebar-nav-item').filter({ has: other.locator('.app-sidebar-nav-item-label, span', { hasText: new RegExp(`^${title}$`) }) }).first()
+      await scoped.waitFor()
+      assert.equal(await scoped.getAttribute('title'), title)
+      assert.equal(await other.locator('.app-sidebar-nav-item[title="Tin nhắn Facebook"]').count(), 0)
+      await other.evaluate(() => window.menuSmoke.setSummary([
+        { id: 1, name: 'fb LD', loggedIn: true, platform: 'facebook' },
+        { id: 2, name: 'tt kjuenn', loggedIn: true, platform: 'tiktok' }
+      ], [[1, 2], [2, 3]]))
+      await other.waitForFunction(() => document.querySelector('.app-sidebar-icon-badge')?.textContent === '5')
+      assert.equal(await scoped.getAttribute('aria-label'), `${title}, 5 đoạn chat chưa đọc`)
+      await scoped.hover()
+      const scopedTip = other.locator('#app-sidebar-fb-messages-tooltip')
+      await other.waitForFunction(() => Number(getComputedStyle(document.getElementById('app-sidebar-fb-messages-tooltip')).opacity) === 1)
+      assert.equal(await scopedTip.locator('.fb-messages-nav-tooltip-title').innerText(), title)
+      if (shots) await other.screenshot({ path: join(shots, `fb-menu-scope-${scope}.png`) })
+      assert.deepEqual(await other.evaluate(() => window.menuSmoke.errors), [])
+      await other.close()
+      ok(`tên mục theo gói: ${scope} = "${title}"`)
+    }
   } finally {
     await browser.close()
     rmSync(directory, { recursive: true, force: true })
