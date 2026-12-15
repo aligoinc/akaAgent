@@ -28,7 +28,10 @@ Yêu cầu của anh: "sync code mới đi, xem coi còn cái nào trên máy l�
   - Bộ cài Desktop ở `dist/build-12.1.0/`.
   - App Server ở `dist-server/`; bản gốc và `verification.json` ở `dist-server/private/2026-12-15T12-25-55-493Z/`.
   - Bằng chứng ở `dist/build-12.1.0-work/`.
-- **Phát hành:** chưa. Anh tự tải bộ cài Desktop lên. App Server chưa cài VPS.
+- **Phát hành:** Desktop đã phát hành.
+  - Anh tải lên lúc 20:09:15–20:09:29 VN 15/12, rồi báo "đã phát hành".
+  - Feed của cả ba nền tảng trả 12.1.0. Ba bộ cài trên feed cùng số byte với bản build (chưa tải về để so sha256).
+  - App Server chưa cài VPS.
 
 ## Mới so với 12.0.0
 

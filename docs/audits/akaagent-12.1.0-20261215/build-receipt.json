@@ -157,8 +157,8 @@
    "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.1.0/akaAgentIntel.dmg"
   }
  ],
- "uploaded": false,
- "published": false,
+ "uploaded": true,
+ "published": true,
  "database_changed": false,
  "app_server_built": true,
  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.1.0-work",
@@ -209,5 +209,6 @@
   "unexplained_explained": 4,
   "skipped_unchanged": 21,
   "skipped_missing_data": 3
- }
+ },
+ "published_note": "Anh tải lên 20:09:15-20:09:29 VN 15/12; version_win/mac/mac_intel.txt = 12.1.0; content-length trùng bản build."
 }
