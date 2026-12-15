@@ -96,7 +96,7 @@ function inboxHtml(world) {
 <div data-pagelet="GenericBizInboxThreadListViewBody"><div id="results"></div><div id="rows"></div><div role="progressbar">Danh sách còn tải</div></div>
 <div role="button" aria-label="Đóng" id="close">x</div>
 <div data-pagelet="BizInboxDetailViewHeaderSectionWrapper" id="head"></div>
-<div data-pagelet="BizInboxDetailSectionWrapper">${world.detail == null ? '<div id="pane"></div><div role="textbox" contenteditable="true" id="box"></div><div role="button" id="send">Gửi</div>' : '<div id="pane" hidden></div>' + world.detail}</div>
+<div data-pagelet="BizInboxDetailSectionWrapper">${world.detail == null ? '<div id="pane"></div><div role="textbox" contenteditable="true" id="box"></div><div role="button" id="send">Gửi</div>' : '<div id="pane" hidden></div>' + world.detail}${world.postDetail ? '<div data-pagelet="BizP13NInboxFBPostDetailView"><div class="uiScrollableAreaContent" id="postComments">' + Array.from({ length: world.postDetail }, (_, i) => '<div role="presentation" data-comment="' + i + '"><span>' + (i ? 'Người Bình Luận ' + i : NAME) + '</span><div>Hay quá</div></div>').join('') + '</div></div>' : ''}</div>
 <div data-pagelet="BusinessCometInboxContextCardInnerContainer"><div role="heading" aria-level="3" id="card"></div><div role="heading" aria-level="3">Giới thiệu</div></div>
 <script>(() => {
   const world = ${JSON.stringify(world)}, people = world.people, w = world.load
@@ -105,23 +105,39 @@ function inboxHtml(world) {
   let picked = null, filtered = false, current = null, now = world.now, selectedAt = now, searches = 0, searchedAt = now
   let pickedAt = null, ignored = 0, rowsNow = []
   // Danh sách đầy đủ: khách vừa nhắn (đang mở) trên cùng. Lọc xong (sau filterDelay ms kể từ lúc bấm kết quả) còn một dòng không mang mã.
+  const POST = { id: '900000000000001', name: 'Ưu đãi đặc biệt cho khách hàng thân thiết, đăng ký ngay hôm nay để nhận quà tặng và tư vấn miễn phí', comment: true }
+  const OTHER = { id: '900000000000002', channel: 'WHATSAPP' }
   const recent = (world.recent || [world.before, ...people.map(p => p.id).filter(id => id !== world.before)])
     .map(id => people.find(p => p.id === id)).filter(Boolean)
   const listFiltered = () => !!picked && world.filterDelay !== 'never' && now - pickedAt >= (world.filterDelay || 0)
   const renderRows = () => {
     // emptyList: Page không còn cuộc trò chuyện với người tìm ra, danh sách đã lọc trống (ảnh chẩn đoán yêu cầu 117).
-    const list = listFiltered() ? (world.emptyList ? [] : [{ id: '', name: world.rowName ?? picked.name, person: picked }]) : recent.map(p => ({ id: p.id, name: p.name, person: p }))
-    const key = JSON.stringify(list.map(r => [r.id, r.name]))
+    // sections (ảnh chẩn đoán yêu cầu 120): danh sách đã lọc chia mục; messenger dòng Messenger cùng tên (dòng thứ hai trở đi là người khác trùng tên),
+    // comments dòng bình luận dưới bài viết cùng tên khách. Bấm dòng bình luận mở bài viết của Page, không phải hội thoại Messenger.
+    const sec = listFiltered() && !world.emptyList && world.sections
+    const messengerRows = !sec ? [] : Array.from({ length: sec.messenger ?? 1 }, (_, i) => ({ id: '', name: world.rowName ?? picked.name, person: i ? { id: '10000000000009' + i, name: picked.name } : picked }))
+    const commentRows = !sec ? [] : Array.from({ length: sec.comments || 0 }, () => ({ id: '', name: picked.name, person: POST }))
+    // other: mục khác (ví dụ WhatsApp) có hội thoại cùng tên khách; bấm vào mở hội thoại kênh đó.
+    const otherRows = !sec?.other ? [] : Array.from({ length: sec.other.count || 1 }, () => ({ id: '', name: picked.name, person: { ...OTHER, name: picked.name } }))
+    const list = sec ? messengerRows.concat(otherRows, commentRows)
+      : listFiltered() ? (world.emptyList ? [] : [{ id: '', name: world.rowName ?? picked.name, person: picked }]) : recent.map(p => ({ id: p.id, name: p.name, person: p }))
+    const key = JSON.stringify(list.map(r => [r.id, r.name, r.person.id]))
     if (key === renderRows.key) return
     renderRows.key = key
     rowsNow = list
-    $('rows').innerHTML = list.map((r, i) => '<div role="presentation" data-i="' + i + '"' + (r.id ? ' data-maiba-contact-id="' + r.id + '"' : ' class="_at41"') + '><div>'
-      + (world.nested ? '<div role="presentation"><span></span></div>' : '<span></span>') + '</div><div>Tin gần nhất</div></div>').join('')
-    Array.from($('rows').children).forEach((el, i) => { el.querySelector('span').textContent = list[i].name })
+    const rowHtml = (r, i) => '<div role="presentation" data-i="' + i + '"' + (r.id ? ' data-maiba-contact-id="' + r.id + '"' : ' class="_at41"') + '><div>'
+      + (world.nested ? '<div role="presentation"><span></span></div>' : '<span></span>') + '</div><div>Tin gần nhất</div></div>'
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    const section = (label, part, from) => part.length ? '<div><div>' + esc(label) + '</div>' + part.map((r, i) => rowHtml(r, from + i)).join('') + '</div>' : ''
+    $('rows').innerHTML = !sec ? list.map(rowHtml).join('')
+      : section(sec.messengerLabel || 'CUỘC TRÒ CHUYỆN TRÊN MESSENGER', messengerRows, 0)
+        + section(sec.other?.label || '', otherRows, messengerRows.length)
+        + section(sec.commentLabel || 'Bài viết & bình luận trên Facebook', commentRows, messengerRows.length + otherRows.length)
+    Array.from($('rows').querySelectorAll('[data-i]')).forEach(el => { el.querySelector('span').textContent = list[Number(el.dataset.i)].name })
   }
   const setUrl = person => {
     if (w.keepUrl || (world.n === 0 && world.keepUrlOnClick && current)) return
-    const q = new URLSearchParams({ asset_id: w.assetId || '${PAGE_UID}', mailbox_id: '${PAGE_UID}', selected_item_id: person.id, thread_type: w.threadType || 'FB_MESSAGE' })
+    const q = new URLSearchParams({ asset_id: w.assetId || '${PAGE_UID}', mailbox_id: '${PAGE_UID}', selected_item_id: person.id, thread_type: w.threadType || (person.comment ? 'FB_COMMENT' : person.channel || 'FB_MESSAGE') })
     history.replaceState(null, '', '/latest/inbox/all?' + q)
   }
   const select = person => { setUrl(person); current = person; selectedAt = now; paint() }
@@ -167,6 +183,7 @@ function inboxHtml(world) {
     search.value = picked.name; $('results').innerHTML = ''; filtered = true; pickedAt = now; renderRows()
   })
   $('close').addEventListener('click', () => window.__log('close'))
+  $('postComments')?.addEventListener('click', () => window.__log('post-comment'))
   $('box')?.addEventListener('paste', e => window.__log('type:' + current.id + ':' + e.clipboardData.getData('text/plain')))
   $('send')?.addEventListener('click', () => window.__log('send:' + current.id))
   window.__tick = t => { now = t; paint(); render() }
@@ -188,7 +205,7 @@ async function run(tab, code, scenario) {
   tab.html = () => inboxHtml({ people, before, now, n, load: loads[Math.min(n, loads.length - 1)], search: scenario.search, crowd: scenario.crowd,
     keepUrlOnClick: scenario.keepUrlOnClick, beforeStuck: scenario.beforeStuck, rowOpens: scenario.rowOpens, brokenSearch: scenario.brokenSearch,
     filterDelay: scenario.filterDelay, recent: scenario.recent, rowName: scenario.rowName, ignoreRowClicks: scenario.ignoreRowClicks, nested: scenario.nested,
-    detail: scenario.detail, emptyList: scenario.emptyList })
+    detail: scenario.detail, emptyList: scenario.emptyList, sections: scenario.sections, postDetail: scenario.postDetail })
   await tab.goto(`${BASE}?asset_id=${PAGE_UID}&selected_item_id=${before}&thread_type=FB_MESSAGE`)
   const vars = { inputDataId: id, inputDataName: scenario.name || NAME, inputDataUid: '98765432101234567', pageInboxPageUid: PAGE_UID, facebookStepMs: scenario.stepMs }
   let start

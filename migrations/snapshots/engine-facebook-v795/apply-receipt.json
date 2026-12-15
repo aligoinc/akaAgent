@@ -1,0 +1,42 @@
+{
+  "migration": "migration_v795_facebook_page_inbox_messenger_section",
+  "project": "akachat",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 15/12/2026: \"Làm đi\" (chỉ chọn dòng Messenger), \"Làm cả hai\" (chỉ bỏ mục bình luận / Instagram / WhatsApp + thử trên Page Flyby thật), rồi \"Apply và mở PR\"",
+  "applied_at_vn": "2026-12-15 15:42:56",
+  "verified_at_vn": "2026-12-15 15:43:02",
+  "ledger_version": "20261215084251",
+  "ledger_rows": 1,
+  "file_md5": "35728d17ae453ba59087e5838c96125b",
+  "ledger_statements_md5": "35728d17ae453ba59087e5838c96125b",
+  "rollback_file_md5": "fd8c6b90638380052446a58157a758ab",
+  "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (scripts/make-migration-ledger-apply.cjs, như V772–V779)",
+  "schema_reload_requested": false,
+  "do_not_reapply": true,
+  "desktop_released": false,
+  "preflight": {
+    "at_vn": "2026-12-15 15:42:46",
+    "ledger_v795_rows": 0,
+    "ledger_v796_plus": null,
+    "steps_on_block_2885": 1,
+    "git_and_worktrees_other_v795": "không có (akaAgent, akaAgentWebApp, akaAgentChatApi, SqlServerDashboard)"
+  },
+  "dry_run": {
+    "rolled_back": true,
+    "block_md5_in_transaction": "6d8d4815553de21bb222ac009328b96e",
+    "step_md5_in_transaction": "6d8d4815553de21bb222ac009328b96e",
+    "verified_unchanged_after_rollback": "b9306b92d1e9460b5d68b4b5ccdf73e5"
+  },
+  "block": {
+    "id": 2885,
+    "before_md5": "b9306b92d1e9460b5d68b4b5ccdf73e5",
+    "after_md5": "6d8d4815553de21bb222ac009328b96e"
+  },
+  "step": {
+    "id": 20,
+    "before": "b9306b92d1e9460b5d68b4b5ccdf73e5",
+    "after": "6d8d4815553de21bb222ac009328b96e"
+  },
+  "source_block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+  "rollback": "chạy migrations/rollback_v795_facebook_page_inbox_messenger_section.sql (trả khối về V779, xoá dòng sổ)"
+}
