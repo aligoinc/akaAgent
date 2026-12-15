@@ -167,7 +167,7 @@ function inboxHtml(world) {
     if (filtered && search.value) return
     filtered = false
     $('clear').style.display = search.value ? 'block' : 'none'
-    const q = fold(search.value), mode = world.search?.[Math.min(searches, world.search.length) - 1] || 'ok'
+    const q = fold(search.value), modes = w.search || world.search, mode = modes?.[Math.min(searches, modes.length) - 1] || 'ok'
     const late = mode === 'late' && now - searchedAt < 5500
     $('results').innerHTML = !q || mode === 'blank' || late ? '' : mode === 'none' ? '<span class="x1">Không tìm thấy kết quả</span>'
       : people.filter(p => mode === 'others' ? p.id !== '${B.id}' : found(p, q) || (world.crowd && p !== people[0]))
@@ -195,6 +195,7 @@ function inboxHtml(world) {
 }
 
 // times: giờ giả (ms) kể từ lúc khối xoá xong ô tìm kiếm. loads[0]: trang đang mở; loads[1]: trang sau khi mở lại.
+// loads[i].search: cách ô tìm kiếm trả lời ở riêng lần tải đó (thay scenario.search; số lần tìm tính lại từ đầu mỗi lần tải trang).
 async function run(tab, code, scenario) {
   const { id = 77, people = PEOPLE, before = A.id, loads = [{}], nav = {}, abortAt, abortOnNavigate, on, epoch = Date.UTC(2026, 11, 20) } = scenario
   const block = new (Object.getPrototypeOf(async function () {}).constructor)('page', 'helpers', 'vars', 'input', 'signal', 'Date', code)
