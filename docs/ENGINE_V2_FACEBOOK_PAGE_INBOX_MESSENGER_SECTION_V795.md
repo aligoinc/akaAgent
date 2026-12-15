@@ -64,6 +64,11 @@ người. 12/20 khách FB61 ngày 15/12 đã được chiến dịch khác của
 - Chạy `pickConversationRow` của V779 và V795 trên 22 DOM thật (yêu cầu 110, 117, 120, 121 và 5 DOM FB46; ngoài repo vì có tên khách):
   4 DOM FB61 → V795 bấm đúng 1 dòng Messenger; 6 DOM chỉ bình luận → V795 0 dòng (bỏ 1 dòng bình luận, 32–43 dòng ngoài danh sách);
   danh sách trống và danh sách chưa lọc như V779 (trừ 1 DOM có 42 dòng ngoài danh sách).
+- Thử trên Page Flyby thật 15/12/2026 (tài khoản thử, chỉ đọc: chạy luật chọn dòng của V779 và V795 không bấm, sau 1 / 3 / 8 giây): tiêu đề mục hiện
+  cùng lúc với dòng ngay giây đầu. Người có 1 cuộc trò chuyện Messenger + 1 bình luận: V779 2 dòng, V795 1 dòng (bỏ 1), chọn dòng dưới
+  "CUỘC TRÒ CHUYỆN TRÊN MESSENGER". Người chỉ có bình luận: V779 1 dòng đúng tên (sẽ bấm, mở bài viết, ra FB24), V795 0 dòng (bỏ 1), đi đường
+  FB23. Trên Flyby dòng bình luận dưới bài của Page lấy tiêu đề bài làm tên (không trùng tên khách), dòng bình luận dưới ảnh lấy tên người bình
+  luận như ảnh của khách.
 - Chạy thử trên production trong giao dịch tự huỷ 15/12/2026: khối và bước ra đúng md5 mới, khối gốc 2679 không đổi; đọc lại sau đó vẫn là V779.
 
 ## Áp dụng, gỡ, theo dõi
