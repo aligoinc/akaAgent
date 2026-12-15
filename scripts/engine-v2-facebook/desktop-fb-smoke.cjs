@@ -42,6 +42,7 @@ const V776 = require('../build-v776-sql.cjs')
 const V779 = require('../build-v779-sql.cjs')
 const V784 = require('../build-v784-sql.cjs')
 const V797 = require('../build-v797-sql.cjs')
+const V798 = require('../build-v798-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
 // FB_DESKTOP_ONLY=<chữ trong tên ca>: chỉ chạy các ca có tên chứa chữ đó (soạn / dò một ca); để trống thì chạy hết.
@@ -3624,7 +3625,7 @@ return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not
 
     // V797 (anh chốt 15/12/2026): ô tìm kiếm hộp thư Page không hiện gì kể cả sau khi tải lại hộp thư thì khối trả FB62 thẳng (actionResult): khách
     // về hàng đợi hẹn 30 phút, không ghi dòng lịch sử, không tính lượt, cộng chuỗi; 4 khách liền thì tạm dừng chiến dịch kèm câu bước tiếp theo.
-    await check('V797: 4 khách liền FB62 → khách về hàng đợi hẹn 30 phút, không dòng lịch sử, không tính lượt, chiến dịch tạm dừng với câu đã duyệt; 1 FB62 xen giữa khách gửi được thì không dừng', async () => {
+    await check('V797 + V798: 4 khách liền FB62 → khách về hàng đợi hẹn 30 phút, không dòng lịch sử, không tính lượt, chiến dịch tạm dừng với câu đã duyệt; 1 FB62 xen giữa khách gửi được thì không dừng', async () => {
       const stuck = `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
 const reload = { result: 'stuck', reads: 2, count: 0, noResultText: false, ms: 21000 }
 const stuckMessage = ${JSON.stringify(V797.FB62.title)}
@@ -3643,7 +3644,8 @@ return { ok: false, evidenceSample: true, error: stuckMessage, reason: 'search_n
         return { out: r.out.map(o => [o.error_code, o.phase, o.ok, o.delivery_state]), details: r.rows.length, inputs: rows, camp: r.camp, streak: streak.n,
           quota: quota.n, lines: r.lines, shots: r.out.filter(o => o.signal?.screenshotId).length }
       }
-      await db.query(`BEGIN;\n${V797.CODES_POLICIES_SQL}\nCOMMIT;`)
+      // Như production: mã + chính sách V797, câu bước tiếp theo đổi ở V798.
+      await db.query(`BEGIN;\n${V797.CODES_POLICIES_SQL}\n${V798.UPDATE_SQL}\nCOMMIT;`)
       try {
         const started = Date.now()
         const r = await notFoundRun('old', inspect, stuck, {}, 6)
@@ -3651,7 +3653,7 @@ return { ok: false, evidenceSample: true, error: stuckMessage, reason: 'search_n
         assert.equal(r.details, 0, 'không ghi dòng lịch sử')
         assert.equal(r.quota, 0, 'không tính lượt')
         assert.equal(r.camp.status, 'tạm dừng')
-        assert.equal(r.camp.note, `Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): ${V797.FB62.title} (FB62). ${V797.FB62.help}`)
+        assert.equal(r.camp.note, `Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): ${V797.FB62.title} (FB62). ${V798.NEW_HELP}`)
         assert.deepEqual(r.inputs.map(i => i.status), Array(6).fill('chờ xử lý'), 'không đóng khách nào')
         for (const i of r.inputs.slice(0, 4)) {
           const wait = new Date(i.schedule).getTime() - started

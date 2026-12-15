@@ -108,3 +108,12 @@ Dựng lại trên hộp thư Page thật bằng một khung con cùng trang (ch
 Tức là cửa sổ chạy ngầm quá thấp (bề cao, không phải bề rộng): khung Instagram chiếm hết chỗ của cột trái, danh sách kết quả không có chỗ để hiện.
 Windows tự thu cửa sổ ẩn về cỡ vùng làm việc của màn hình (máy 1080p ra 1920×1040), nên máy màn hình nhỏ hoặc phóng to chữ nhiều thì cửa sổ thấp.
 Tải lại trang không đổi cỡ cửa sổ nên V797 không chữa được.
+
+## V798: đổi câu bước tiếp theo của FB62
+
+Biết nguyên nhân rồi thì câu "tắt hẳn app, mở lại rồi bấm Tiếp tục" không còn đúng. Anh chốt 15/12/2026 qua hộp chọn câu mới, chỉ bảo khách xem:
+"Vui lòng xem ảnh lỗi ở tab Lịch sử chạy và hộp thư Page trong tab Trình duyệt của tài khoản." Tiêu đề FB62, chính sách, khối không đổi.
+[migration_v798_facebook_page_inbox_fb62_help.sql](../migrations/migration_v798_facebook_page_inbox_fb62_help.sql) (`node scripts/build-v798-sql.cjs`),
+**đã apply akachat 16:52:23 VN 15/12/2026** (sổ `20261215095223`, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v798/apply-receipt.json)).
+Ghi chú đang hiện ở 77118 đổi theo lúc 16:52:26, chiến dịch vẫn tạm dừng. Kiểm `v798-smoke.cjs` (5) và ca V797 + V798 của `desktop-fb-smoke.cjs`.
+
