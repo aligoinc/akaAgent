@@ -31,7 +31,14 @@ Yêu cầu của anh: "sync code mới đi, xem coi còn cái nào trên máy l�
 - **Phát hành:** Desktop đã phát hành.
   - Anh tải lên lúc 20:09:15–20:09:29 VN 15/12, rồi báo "đã phát hành".
   - Feed của cả ba nền tảng trả 12.1.0. Ba bộ cài trên feed cùng số byte với bản build (chưa tải về để so sha256).
-  - App Server chưa cài VPS.
+  - App Server 12.1.0 chạy trên VPS từ 20:09 VN 15/12 (anh cài, báo "app server cài rồi"). Kiểm bằng `edge_logs` của IP VPS:
+    - Tiến trình cũ dừng 20:08 (326 lượt `recover_server_zalo_running_state`); tiến trình mới nối lại tài khoản 20:09–20:12 (~1.140 lượt `aka_agent_claim_account_operation`).
+    - Từ 20:10 có lượt đọc công tắc `campaign.phone_reuse_uid`, chỉ bản 12.1.0 mới đọc.
+    - 0 lỗi 5xx; số request sau đó (3.100–4.500 / phút) như trước khi cài.
+  - Engine `server` ngừng đúng phút 20:09, chạy lại từ 20:10. Chỉ 1 lượt RUN01 lúc chuyển, 0 lượt mở quá 3 phút.
+  - Lúc nạp lại phiên (20:10:24–20:12:45), 37 tài khoản Server / 31 tổ chức bị hạ "chưa đăng nhập" ("Đăng nhập thất bại"):
+    - Chỉ 3 tài khoản có chạy chiến dịch trong 24 giờ trước: 10048 (tổ chức 1845), 11162 (tổ chức 2077, 2 chiến dịch đang chờ), 13561 (tổ chức 355, 1 chiến dịch đang chờ). Khách cần quét QR lại.
+    - Giống lần cài 11.9.0 (13/12: 44 tài khoản / 40 tổ chức, 7 có chạy trong 24 giờ).
 
 ## Mới so với 12.0.0
 
