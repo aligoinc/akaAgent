@@ -89,9 +89,25 @@ const PEOPLE = [A, B, C]
 const M = { ...B, middle: true }
 const M2 = { ...D, middle: true }
 const S = { id: B.id, name: 'Khách Nhắn' }
+// Bản ghi cuộc trò chuyện trong mã trang (theo Page thật 15/12): thẻ script JSON chứa chuỗi JSON của các lời gọi deleteThenInsertThread, mỗi lời gọi
+// 90 tham số, tham số 7 là mã người, tham số 63 là số trong mã cuộc trò chuyện (t_...). shape đổi vị trí / kiểu để thử khi Facebook đổi dạng.
+function threadScripts(records, shape) {
+  if (!records || !records.length) return ''
+  const call = ([uid, thread]) => {
+    const args = Array.from({ length: 90 }, () => [9])
+    args[0] = [19, '1765432100000']; args[3] = 'Tin gần nhất'; args[20] = true; args[30] = 0
+    args[shape === 'moved' ? 5 : 7] = [19, uid]
+    if (thread) args[shape === 'moved' ? 70 : 63] = shape === 'plain' ? thread : [19, thread]
+    return [5, 'deleteThenInsertThread', ...args]
+  }
+  const payload = JSON.stringify({ name: null, step: [1, [1, [4, 0, 1, [5, 'truncateTablesForSyncGroup', [9]]], ...records.map(call)]] })
+  const filler = 'x'.repeat(shape === 'short' ? 0 : 10)
+  const box = { require: [['ScheduledServerJS', 'handle', null, [{ __bbox: { require: [['RelayPrefetchedStreamCache', 'next', [], ['adp', { __bbox: { result: { data: { viewer: { lightspeed_web_request: { payload, filler } } } } } }]]] } }]]] }
+  return '<script type="application/json" data-sjs>' + JSON.stringify({ require: [] }) + '</script><script type="application/json" data-sjs>' + JSON.stringify(box).replace(/</g, '\\u003C') + '</script>'
+}
 // Mọi thứ phụ thuộc thời gian do bài kiểm gọi __tick(giờ giả) trước mỗi lần khối đọc trang.
 function inboxHtml(world) {
-  return `<!doctype html><html><head><meta charset="utf-8"></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8">${threadScripts(world.pageThreads, world.threadShape)}</head><body>
 <i class="img sp_eC3AlU9C1ar_1_5x sx_122ae6" id="searchBtn">?</i><input placeholder="Tìm kiếm" id="search"><div aria-label="Xóa" id="clear" style="display:none">x</div>
 <div data-pagelet="GenericBizInboxThreadListViewBody"><div id="results"></div><div id="rows"></div><div role="progressbar">Danh sách còn tải</div></div>
 <div role="button" aria-label="Đóng" id="close">x</div>
@@ -134,6 +150,17 @@ function inboxHtml(world) {
         + section(sec.other?.label || '', otherRows, messengerRows.length)
         + section(sec.commentLabel || 'Bài viết & bình luận trên Facebook', commentRows, messengerRows.length + otherRows.length)
     Array.from($('rows').querySelectorAll('[data-i]')).forEach(el => { el.querySelector('span').textContent = list[Number(el.dataset.i)].name })
+    // Trang thật gắn dữ liệu của dòng đã lọc vào phần tử: mã người nằm ở customerComm.target_id, hai tầng phía trên dòng.
+    Array.from($('rows').querySelectorAll('[data-i]')).forEach(el => attach(el, 2, { customerComm: { target_id: uidShown(list[Number(el.dataset.i)].person.id, Number(el.dataset.i)) } }))
+  }
+  // uidMode: none không gắn dữ liệu, same mọi phần tử cùng một mã, bad mã không phải số, deep dữ liệu nằm quá sâu.
+  const uidShown = (id, i) => world.uidMode === 'same' ? '${B.id}' : world.uidMode === 'bad' ? 'u' + id : world.uidMode === 'swap' ? (i === 0 ? '${D.id}' : i === 1 ? '${B.id}' : id) : id
+  const attach = (el, level, props) => {
+    if (world.uidMode === 'none') return
+    let fiber = { memoizedProps: props, return: null }
+    for (let i = 0; i < (world.uidMode === 'deep' ? 12 : level); i++) fiber = { memoizedProps: i % 2 ? null : {}, return: fiber }
+    el['__reactFiber$bai-kiem'] = fiber
+    el['__reactProps$bai-kiem'] = {}
   }
   const setUrl = person => {
     if (w.keepUrl || (world.n === 0 && world.keepUrlOnClick && current)) return
@@ -172,6 +199,8 @@ function inboxHtml(world) {
     $('results').innerHTML = !q || mode === 'blank' || late ? '' : mode === 'none' ? '<span class="x1">Không tìm thấy kết quả</span>'
       : people.filter(p => mode === 'others' ? p.id !== '${B.id}' : found(p, q) || (world.crowd && p !== people[0]))
         .map(p => '<div class="_7znk" data-id="' + p.id + '"' + (p.hidden ? ' style="display:none"' : '') + '><div><span>' + p.name + '</span>' + (p.twice ? '<span>' + p.name + '</span>' : '') + '</div></div>').join('')
+    // Trang thật gắn dữ liệu của từng người vào khung kết quả: mã người nằm ở entry.messengerThreadID, một tầng phía trên khung.
+    Array.from($('results').querySelectorAll('._7znk')).forEach((el, i) => attach(el, 1, { entry: { messengerThreadID: uidShown(el.dataset.id, i) } }))
   }
   search.addEventListener('input', () => { if (search.value) { searches++; searchedAt = now; window.__log('search') } render() })
   $('clear').addEventListener('click', () => { search.value = ''; picked = null; pickedAt = null; render(); renderRows() })
@@ -206,9 +235,24 @@ async function run(tab, code, scenario) {
   tab.html = () => inboxHtml({ people, before, now, n, load: loads[Math.min(n, loads.length - 1)], search: scenario.search, crowd: scenario.crowd,
     keepUrlOnClick: scenario.keepUrlOnClick, beforeStuck: scenario.beforeStuck, rowOpens: scenario.rowOpens, brokenSearch: scenario.brokenSearch,
     filterDelay: scenario.filterDelay, recent: scenario.recent, rowName: scenario.rowName, ignoreRowClicks: scenario.ignoreRowClicks, nested: scenario.nested,
-    detail: scenario.detail, emptyList: scenario.emptyList, sections: scenario.sections, postDetail: scenario.postDetail })
+    detail: scenario.detail, emptyList: scenario.emptyList, sections: scenario.sections, postDetail: scenario.postDetail,
+    uidMode: scenario.uidMode, pageThreads: scenario.pageThreads, threadShape: scenario.threadShape })
+  // threads: { mã người: số của mã cuộc trò chuyện | null (mã trang không có bản ghi của người đó) | 'http' | 'hang' }. Mã trang tải theo một người còn có
+  // bản ghi của những người khác (đầu danh sách), như Page thật.
+  const fetches = []
+  tab.fetchHtml = !scenario.threads ? null : url => {
+    const uid = new URL(url).searchParams.get('selected_item_id')
+    fetches.push(uid)
+    const spec = scenario.threads[uid]
+    if (spec === 'http') return { status: 500, body: 'lỗi' }
+    if (spec === 'hang' || spec === undefined) return null
+    const others = Object.entries(scenario.threads).filter(([id, thread]) => id !== uid && /^[0-9]+$/.test(String(thread)))
+    return { status: 200, body: '<!doctype html><html><head>' + threadScripts((spec ? [[uid, spec]] : []).concat(others), scenario.threadShape) + '</head><body></body></html>' }
+  }
   await tab.goto(`${BASE}?asset_id=${PAGE_UID}&selected_item_id=${before}&thread_type=FB_MESSAGE`)
   const vars = { inputDataId: id, inputDataName: scenario.name || NAME, inputDataUid: '98765432101234567', pageInboxPageUid: PAGE_UID, facebookStepMs: scenario.stepMs }
+  if (scenario.thread) vars.inputDataConversationId = scenario.thread
+  if (scenario.sendSameName !== undefined) vars.pageInboxSendSameName = scenario.sendSameName
   let start
   const elapsed = () => start === undefined ? -1 : now - start
   const tick = () => tab.evaluate(t => window.__tick && window.__tick(t), now)
@@ -247,6 +291,7 @@ async function run(tab, code, scenario) {
       const action = args[0]?.action
       actions.push(action)
       if (action === 'pickConversationRow' && scenario.abortOnPick && actions.filter(a => a === action).length >= scenario.abortOnPick) ctrl.abort()
+      if (scenario.abortOnAction && action === scenario.abortOnAction) ctrl.abort()
       await tick()
       if (action === 'readText') reads.push(elapsed())
       if (on?.[action]) await tab.evaluate(person => window.__switch(person), on[action])
@@ -274,10 +319,13 @@ async function run(tab, code, scenario) {
   assert.ok(Date.now() - realNow < 60000)
   await pending // Lượt bị huỷ thoát ngay, trang vẫn tải nốt.
   const check = vars.pageInboxHeaderCheck
-  return { result, error, log, shots, navigations, reads, check, reopen: check?.reopen, retry: result?.searchRetry, pick: result?.rowPick,
+  const out = { result, error, log, shots, navigations, reads, check, reopen: check?.reopen, retry: result?.searchRetry, pick: result?.rowPick, fetches,
     rowClicks: log.filter(l => l === 'row').length,
     sent: log.filter(l => l.startsWith('send:')), typed: log.filter(l => l.startsWith('type:')), picks: log.filter(l => l.startsWith('pick:')),
     searches: log.filter(l => l === 'search').length, searchText: await tab.evaluate(() => document.getElementById('search')?.value ?? null) }
+  // Danh sách lệnh trong trang chỉ để bài kiểm mới hỏi; không đếm khi so nguyên kết quả giữa hai bản khối (mỗi bản gọi lệnh khác nhau).
+  Object.defineProperty(out, 'actions', { value: actions, enumerable: false })
+  return out
 }
 
 const stuck = (more = {}) => ({ ready: null, ...more })
@@ -448,8 +496,13 @@ async function runCase(tab, code, [label, scenario, ...checks]) {
 async function openTab(browser) {
   const tab = await browser.newPage()
   await tab.exposeFunction('__log', text => tab.log(text))
-  await tab.route('**/*', route => route.request().url().startsWith(BASE) && route.request().resourceType() === 'document'
-    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: tab.html() }) : route.abort())
+  await tab.route('**/*', route => {
+    const request = route.request()
+    if (!request.url().startsWith(BASE)) return route.abort()
+    if (request.resourceType() === 'document') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: tab.html() })
+    const answer = request.resourceType() === 'fetch' && tab.fetchHtml ? tab.fetchHtml(request.url()) : null
+    return answer ? route.fulfill({ status: answer.status, contentType: 'text/html; charset=utf-8', body: answer.body }) : route.abort()
+  })
   return tab
 }
 
@@ -546,7 +599,7 @@ async function chromiumPart() {
   } finally { await Promise.race([browser.close(), new Promise(resolve => setTimeout(resolve, 5000))]) }
 }
 
-module.exports = { inboxHtml, CASES, run, runCase, openTab, elements, sentTo, notSent, untouched, A, B, C, NAME, BASE }
+module.exports = { inboxHtml, CASES, run, runCase, openTab, elements, sentTo, notSent, untouched, A, B, C, D, M, M2, PEOPLE, NAME, BASE, PAGE_UID }
 if (require.main === module) (async () => {
   if (!only || only === 'sql') await sqlPart()
   if (only !== 'sql') await chromiumPart()

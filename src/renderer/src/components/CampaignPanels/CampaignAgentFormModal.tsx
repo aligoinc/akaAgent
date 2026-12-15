@@ -123,7 +123,9 @@ import { getVietnamMobileCarrier, getVietnamMobileCarrierLabel, normalizeVietnam
 import {
   PAGE_INBOX_ALL_UNREACHABLE_MESSAGE,
   pageInboxUnreachableSkippedNote,
-  splitReachablePageInboxCustomers
+  splitReachablePageInboxCustomers,
+  PAGE_INBOX_SEND_SAME_NAME_LABEL,
+  PAGE_INBOX_SEND_SAME_NAME_HINT
 } from '../../../../shared/pageInboxCustomerName'
 import {
   IMAGE_FILE_ACCEPT,
@@ -2163,6 +2165,7 @@ export default function CampaignAgentFormModal({
     zaloFriendBlocklistName: campaign?.extraSettings?.zaloFriendBlocklistName || '',
     pageInboxPageUid: campaign?.extraSettings?.pageInboxPageUid || '',
     pageInboxPageName: campaign?.extraSettings?.pageInboxPageName || '',
+    pageInboxSendSameName: campaign?.extraSettings?.pageInboxSendSameName === true,
     // Nguồn đăng bài (timeline post)
     groupPostShareFromPost: campaign?.extraSettings?.groupPostShareFromPost ?? false,
     groupPostShareCaption: campaign?.extraSettings?.groupPostShareCaption || '',
@@ -6924,6 +6927,7 @@ export default function CampaignAgentFormModal({
               : 0,
             pageInboxPageUid: isPageInboxMessageCampaign ? formData.pageInboxPageUid : '',
             pageInboxPageName: isPageInboxMessageCampaign ? formData.pageInboxPageName : '',
+            ...(isPageInboxMessageCampaign ? { pageInboxSendSameName: formData.pageInboxSendSameName === true } : {}),
             groupPostShareFromPost: isNativeGroupShareMode,
             groupPostShareCaption: isFacebookGroupPostCampaign ? formData.groupPostShareCaption : '',
             copyContentFromSource: isSourceContentMode && !isNativeGroupShareMode,
@@ -17669,6 +17673,19 @@ export default function CampaignAgentFormModal({
                           {campaignDataSplitDedupeNotice(splitDataPreview.removed).replace('Đã bỏ', 'Sẽ bỏ')}
                         </div>
                       )}
+                    </div>
+                  )}
+                  {isPageInboxMessageCampaign && (
+                    <div className="stepper-form-group" style={{ marginBottom: 12 }}>
+                      <label className="schedule-checkbox-label" style={{ fontWeight: 500 }}>
+                        <input
+                          type="checkbox"
+                          checked={formData.pageInboxSendSameName === true}
+                          onChange={e => setFormData(p => ({ ...p, pageInboxSendSameName: e.target.checked }))}
+                        />
+                        <span>{PAGE_INBOX_SEND_SAME_NAME_LABEL}</span>
+                      </label>
+                      <div className="text-muted" style={{ marginTop: 4, fontSize: 12 }}>{PAGE_INBOX_SEND_SAME_NAME_HINT}</div>
                     </div>
                   )}
                   {!isEditingSavedCampaign && formData.accountIds.length > 1 && hasPendingDirectDataGroupSnapshots && (

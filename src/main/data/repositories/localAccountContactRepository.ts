@@ -368,6 +368,29 @@ export function getLatestPageInboxMessageAt(accountId: number, pageUid: string):
   }
 }
 
+/**
+ * Số trong mã cuộc trò chuyện (`t_<số>`) của một khách inbox Page, lưu lúc quét trên máy này. Khối gửi tin dùng số này để nhận đúng người khi
+ * Page có nhiều người trùng tên. Mã khách (PSID) riêng theo từng tài khoản nên chỉ tra đúng tài khoản của chiến dịch. Không có thì trả ''.
+ */
+export function getPageInboxConversationNumber(accountId: number, pageUid: string, customerUid: string): string {
+  const uid = normalizeText(customerUid)
+  const page = normalizeText(pageUid)
+  if (!Number.isSafeInteger(accountId) || !uid || !page) return ''
+  const db = openDb()
+  try {
+    const row = db.prepare(`
+      SELECT json_extract(extra_data, '$.conversationId') AS conversation_id
+      FROM auto_account_contacts
+      WHERE account_id = ? AND contact_type = ? AND uid = ?
+        AND json_extract(extra_data, '$.pageUid') = ?
+    `).get(accountId, PAGE_INBOX_CONTACT_TYPE, uid, page) as { conversation_id: unknown } | undefined
+    const match = /^t_([0-9]{10,20})$/.exec(String(row?.conversation_id || '').trim())
+    return match ? match[1] : ''
+  } finally {
+    db.close()
+  }
+}
+
 /** Candidate filtered reader. Activated only after all backend source gates pass. */
 export async function listFilteredPageInboxContacts(
   accountId: number, query: PageInboxContactListQuery, signal: AbortSignal
