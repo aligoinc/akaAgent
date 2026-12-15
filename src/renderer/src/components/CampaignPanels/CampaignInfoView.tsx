@@ -22,6 +22,7 @@ import { TIKTOK_COMMENT_SEEDING_ACTION_ID, normalizeTiktokSeedingSettings, type 
 import { TIKTOK_COLLECT_FIELDS, type TiktokCollectDestination } from '../../../../shared/tiktokCollect'
 import { normalizeAdvancedContentItems } from '../../../../shared/advancedContent'
 import { CAMPAIGN_PARALLEL_RUN_SHORT_LABEL, canShowCampaignParallelRun } from '../../../../shared/campaignParallelRun'
+import { PAGE_INBOX_SEND_SAME_NAME_LABEL } from '../../../../shared/pageInboxCustomerName'
 import { NEXT_DAY_START_INFO_LABEL, campaignUsesNextDayStart, nextDayStartTimeFromSettings } from '../../../../shared/campaignNextDayStart'
 import { formatGroupSearchPostYearLabel, parseGroupSearchKeywords } from '../../../../shared/groupSearchKeywords'
 import { useAuthStore } from '../../stores/authStore'
@@ -730,7 +731,8 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'Trạng thái gửi Sms', value: formatExternalSmsStatuses(extra.externalSmsStatuses), hidden: !extra.externalSmsEnabled },
     { label: 'Nội dung Sms', value: textOrDash(extra.externalSmsContent), fullWidth: true, hidden: !extra.externalSmsEnabled },
     { label: 'Page inbox', value: textOrDash(extra.pageInboxPageName || extra.pageInboxPageUid), hidden: actionId !== 'facebook_page_to_message' && !extra.pageInboxPageUid },
-    { label: 'Page UID', value: textOrDash(extra.pageInboxPageUid), hidden: actionId !== 'facebook_page_to_message' && !extra.pageInboxPageUid }
+    { label: 'Page UID', value: textOrDash(extra.pageInboxPageUid), hidden: actionId !== 'facebook_page_to_message' && !extra.pageInboxPageUid },
+    { label: PAGE_INBOX_SEND_SAME_NAME_LABEL, value: extra.pageInboxSendSameName === true ? 'Có' : 'Không', hidden: actionId !== 'facebook_page_to_message' }
   ]
 
   const newsfeedRows: InfoRow[] = [

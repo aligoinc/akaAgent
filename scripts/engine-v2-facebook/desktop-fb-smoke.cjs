@@ -39,6 +39,7 @@ const V736 = require('../build-v736-sql.cjs')
 const V762 = require('../build-v762-sql.cjs')
 const V774 = require('../build-v774-sql.cjs')
 const V776 = require('../build-v776-sql.cjs')
+const V799 = require('../build-v799-sql.cjs')
 const V779 = require('../build-v779-sql.cjs')
 const V784 = require('../build-v784-sql.cjs')
 const V797 = require('../build-v797-sql.cjs')
@@ -84,6 +85,11 @@ module.exports = electron`,
     updateRunStep: async (id, patch) => { Object.assign(globalThis.__fbTest.runSteps[id - 1], patch) } }`,
   elementV2Repository: `module.exports = { resolveXpathByName: async name => globalThis.__fbTest.elements[name] || ('//missing-' + name) }`,
   facebookPageIdentityRepository: `module.exports = { validateCampaignPageIdentity: async () => undefined }`,
+  // Kho khách inbox Page trên máy (SQLite): bài kiểm trả số của mã cuộc trò chuyện; mặc định như máy không đọc được kho.
+  localAccountContactRepository: `module.exports = { getPageInboxConversationNumber: (accountId, pageUid, customerUid) => {
+    const t = globalThis.__fbTest; (t.conversationReads = t.conversationReads || []).push([accountId, pageUid, customerUid])
+    if (!t.conversationNumber) throw new Error('Không mở được kho khách trên máy')
+    return t.conversationNumber(accountId, pageUid, customerUid) } }`,
   // Thiết lập chạy của FB: bài kiểm đặt ngưỡng block treo nhỏ; còn lại dùng bản thật (đọc auto_system_settings qua client giả).
   fbwrap: `export * from ${JSON.stringify(REPO_FILE)}
 import * as real from ${JSON.stringify(REPO_FILE)}
@@ -106,7 +112,7 @@ async function loadScheduler() {
     banner: { js: `require = require('node:module').createRequire(${JSON.stringify(path.join(ROOT, 'package.json'))});` },
     plugins: [{ name: 'fb-desktop-fixture', setup(plugin) {
       plugin.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'stub' }))
-      plugin.onResolve({ filter: /(\/supabaseClient|\/currentUser|repositories\/(workflowV2Repository|blockRepository|runV2Repository|elementV2Repository|facebookPageIdentityRepository))$/ },
+      plugin.onResolve({ filter: /(\/supabaseClient|\/currentUser|repositories\/(workflowV2Repository|blockRepository|runV2Repository|elementV2Repository|facebookPageIdentityRepository|localAccountContactRepository))$/ },
         args => ({ path: args.path.split('/').pop(), namespace: 'stub' }))
       plugin.onResolve({ filter: /repositories\/facebookEngineRepository$/ }, args =>
         args.namespace === 'stub' ? undefined : ({ path: 'fbwrap', namespace: 'stub' }))
@@ -3677,6 +3683,87 @@ ${stuck}`
         await db.query(`UPDATE public.auto_outcome_policies SET is_active = false WHERE source = 'v797';
           UPDATE public.auto_error SET is_active = false WHERE error_code = '${V797.FB62.code}'`)
       }
+    })
+
+    // V796 (anh chốt 15/12/2026): Page có nhiều người trùng tên thì khối nhận đúng khách bằng số trong mã cuộc trò chuyện (t_...) app lưu lúc quét
+    // ở kho khách trên máy. Bộ lập lịch đưa số đó vào lượt qua biến inputDataConversationId; kho không có / không đọc được / giá trị sai dạng thì
+    // không có biến và lượt chạy y như trước.
+    await check('V796: lượt hộp thư Page mang số của mã cuộc trò chuyện khi kho trên máy có; không có, lỗi đọc hay sai dạng thì không có biến, kết quả y như cũ', async () => {
+      const t = globalThis.__fbTest
+      const code = `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
+return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', customerName, customerPsid,
+  seenThread: vars.inputDataConversationId ?? null, hasThread: 'inputDataConversationId' in vars }`
+      const once = async source => {
+        const start = t.runSteps.length
+        t.conversationReads = []
+        t.conversationNumber = source
+        try {
+          return await notFoundRun('old', async r => {
+            const steps = t.runSteps.slice(start).filter(s => s.nodeId === 'send_message')
+            const data = await inputs(r.entry.campaign.id)
+            const uids = (await db.query('SELECT uid FROM public.auto_campaign_input_data WHERE campaign_id = $1 ORDER BY id', [r.entry.campaign.id])).rows
+            return { seen: steps.map(s => [s.output.seenThread, s.output.hasThread]), reads: t.conversationReads, account: r.entry.account.id,
+              uids: uids.map(i => String(i.uid)), shape: { outs: r.out.map(o => [o.action_code, o.phase, o.ok, o.error_code, o.delivery_state]),
+                rows: r.rows.map(d => [d.status, String(d.log).replace(/"[^"]*"/g, '"…"')]), inputs: data.map(i => i.status), camp: r.camp.status } }
+          }, code, {}, 2)
+        } finally { delete t.conversationNumber }
+      }
+      const found = await once(() => '3100000000000001')
+      assert.deepEqual(found.seen, [['3100000000000001', true], ['3100000000000001', true]], JSON.stringify(found.seen))
+      assert.deepEqual(found.reads, found.uids.map(uid => [found.account, '900', uid]), 'tra đúng tài khoản, Page và mã khách của từng data')
+      const missing = await once(() => '')
+      const broken = await once(null)
+      const invalid = await once(() => 't_3100000000000001')
+      const short = await once(() => '12345')
+      const wrongType = await once(() => 3100000000000001)
+      for (const [label, r] of Object.entries({ missing, broken, invalid, short, wrongType })) {
+        assert.deepEqual(r.seen, [[null, false], [null, false]], label + ': ' + JSON.stringify(r.seen))
+        assert.deepEqual(r.shape, found.shape, label + ': kết quả lượt không đổi')
+        assert.equal(r.reads.length, 2, label)
+      }
+      // Loại chiến dịch khác không đọc kho khách inbox Page.
+      t.conversationReads = []
+      t.conversationNumber = () => '3100000000000001'
+      try {
+        const entry = await makeCampaign({ targets: 1 })
+        await run(entry)
+        assert.deepEqual(t.conversationReads, [])
+      } finally { delete t.conversationNumber }
+    })
+
+    // V799 (anh chốt 15/12/2026): chiến dịch có ô "Vẫn gửi khi Page có nhiều người trùng tên với khách" (extra_settings.pageInboxSendSameName).
+    // Bộ lập lịch đưa lựa chọn vào lượt bằng biến pageInboxSendSameName, luôn là true / false; chiến dịch chưa có cài đặt là false (không tích).
+    await check('V799: lượt hộp thư Page mang lựa chọn của ô "Vẫn gửi khi trùng tên" (true / false); chiến dịch chưa có cài đặt hay giá trị lạ là false; kết quả lượt không đổi', async () => {
+      const t = globalThis.__fbTest
+      const code = `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
+return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', customerName, customerPsid,
+  seenSameName: vars.pageInboxSendSameName ?? null, hasSameName: 'pageInboxSendSameName' in vars }`
+      const once = async (...setting) => {
+        const saved = inboxExtra.extra
+        if (setting.length) inboxExtra.extra = { ...saved, pageInboxSendSameName: setting[0] }
+        const start = t.runSteps.length
+        try {
+          return await notFoundRun('old', async r => ({
+            seen: t.runSteps.slice(start).filter(s => s.nodeId === 'send_message').map(s => [s.output.seenSameName, s.output.hasSameName]),
+            shape: { outs: r.out.map(o => [o.action_code, o.phase, o.ok, o.error_code, o.delivery_state]),
+              rows: r.rows.map(d => [d.status, String(d.log).replace(/"[^"]*"/g, '"…"')]), input: r.input.status, camp: r.camp.status } }), code, {}, 1)
+        } finally { inboxExtra.extra = saved }
+      }
+      const ticked = await once(true)
+      assert.deepEqual(ticked.seen, [[true, true]], JSON.stringify(ticked.seen))
+      const unticked = await once(false)
+      assert.deepEqual(unticked.seen, [[false, true]])
+      const legacy = await once()
+      assert.deepEqual(legacy.seen, [[false, true]], 'chiến dịch chưa có cài đặt: không tích')
+      for (const odd of ['true', 1, null]) {
+        const r = await once(odd)
+        assert.deepEqual(r.seen, [[false, true]], 'giá trị lạ: ' + JSON.stringify(odd))
+        assert.deepEqual(r.shape, ticked.shape)
+      }
+      assert.deepEqual([unticked.shape, legacy.shape], [ticked.shape, ticked.shape], 'biến không đổi kết quả lượt')
+      // Khối thật (V799) đọc đúng biến này và trả mã trùng tên có sẵn (bài kiểm khối ở v799-smoke.cjs; chính sách FB61 ở ca V776).
+      assert.ok(V799.NEW_CODE.includes('const sameNameBlocked = vars.pageInboxSendSameName === false'))
+      assert.ok(V799.NEW_CODE.split("statusCode: 'campaign_detail_failed', errorCode: '" + V776.FB61.code + "'").length === 3)
     })
 
     // V772: lượt lấy mẫu trả ok:false (cách duy nhất để Desktop 11.8.0 chụp hai lỗi này) không được đổi mã, pha, lịch sử, chuỗi lỗi hay tiến trình.

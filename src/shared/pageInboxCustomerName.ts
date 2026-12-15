@@ -44,3 +44,9 @@ export const pageInboxUnreachableSkippedNote = (count: number): string =>
 
 export const PAGE_INBOX_ALL_UNREACHABLE_MESSAGE =
   'Các khách đã chọn có tài khoản Facebook không còn tồn tại hoặc bị lỗi nên không thêm vào chiến dịch.'
+
+// Ô chọn của chiến dịch "Nhắn tin khách inbox page" (`extraSettings.pageInboxSendSameName`; anh duyệt câu 15/12/2026).
+// Không tích: ô tìm kiếm của hộp thư Page ra từ 2 người trùng nguyên tên với khách mà app không xác định được ai là khách thì không gửi
+// (mã trùng tên FB61, từ V799). Tích: bấm người đầu như trước. Bản app chưa có ô này chạy như trước.
+export const PAGE_INBOX_SEND_SAME_NAME_LABEL = 'Vẫn gửi khi Page có nhiều người trùng tên với khách'
+export const PAGE_INBOX_SEND_SAME_NAME_HINT = 'Tin có thể đến nhầm người cùng tên.'

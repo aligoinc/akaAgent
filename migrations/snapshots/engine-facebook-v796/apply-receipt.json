@@ -1,0 +1,68 @@
+{
+ "migration": "migration_v796_facebook_page_inbox_same_name",
+ "project": "akachat",
+ "project_ref": "cgjbsmqtfhqvttudyjzq",
+ "requested_by": "anh, 15/12/2026: \"thôi vậy cứ code đi, ko có ảnh hưởng lớn thì cứ làm đi, lỗi thì cũng về như hiện tại thôi mà đúng ko\", rồi \"ok apply rồi thử đi\" (apply + chạy thử trong app dev trên Page Flyby, gửi thật 2 tin cho cặp khách trùng tên)",
+ "applied_at_vn": "2026-12-15 16:53:38",
+ "ledger_version": "20261215095337",
+ "ledger_rows": 1,
+ "file_md5": "046dd9b50cfd78871d888ebba99803ef",
+ "ledger_statements_md5": "046dd9b50cfd78871d888ebba99803ef",
+ "rollback_file_md5": "e09327d8d667ffebdcee7d573a65c1ad",
+ "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (scripts/make-migration-ledger-apply.cjs, như V772–V797)",
+ "schema_reload_requested": false,
+ "do_not_reapply": true,
+ "preflight": {
+  "at_vn": "2026-12-15 16:53:30",
+  "block_2885_md5": "e8614bb1674ffece15dc8355acdd72f0",
+  "ledger_v796_rows": 0,
+  "ledger_v796_plus": [
+   "migration_v797_facebook_page_inbox_search_reload",
+   "migration_v798_facebook_page_inbox_fb62_help (vào sổ 16:52:23, chỉ đổi câu của FB62, không đụng khối 2885)"
+  ],
+  "dry_run": "16:5x VN: chạy nguyên migration trong giao dịch tự huỷ trên production, qua mọi chốt, khối và bước 20 ra f30be95b…; đọc lại sau đó vẫn là bản V797",
+  "smoke_before_apply": "v796-smoke trọn bộ trên nền V797: 55 nhóm đạt, 17/17 bản làm hỏng bị bắt, 240 lượt ca cũ chạy như V797 từng bước; v797-smoke 35 đạt; desktop-fb-smoke 168 đạt"
+ },
+ "after": {
+  "block_2885_md5": "f30be95b7623693a23012d2d4c56af81",
+  "step_20_md5": "f30be95b7623693a23012d2d4c56af81",
+  "source_block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+  "new_error_codes": "không có",
+  "policies_changed": "không có"
+ },
+ "rollback_order": "Gỡ V796 trước V797 / V795 (bản gỡ V797 từ chối khi khối khác bản V797).",
+ "live_run_flyby": {
+  "what": "App dev chạy từ nhánh claude/page-inbox-same-name (có biến inputDataConversationId), nhân viên thử của tổ chức 1, tài khoản fb LD (135), Page Flyby. Chiến dịch 77688 nhân bản từ chiến dịch thử 12359 của anh: nội dung \"hi\", bỏ 3 ảnh, 2 khách là cặp trùng nguyên tên trong kho khách trên máy.",
+  "result": [
+   {
+    "at_vn": "16:56:55",
+    "customer": "khách có số cuộc trò chuyện …4320 (người đứng THỨ HAI ở kết quả tìm kiếm)",
+    "sameName": {"search": {"people": 2, "checked": 2, "matched": true, "ms": 2851, "source": "fetch"}},
+    "rowPick_rows": 1,
+    "header": "match",
+    "status": "thành công"
+   },
+   {
+    "at_vn": "16:57:51",
+    "customer": "khách có số cuộc trò chuyện …3263 (người đứng đầu)",
+    "sameName": {"search": {"people": 2, "checked": 1, "matched": true, "ms": 1, "source": "known"}},
+    "rowPick_rows": 1,
+    "header": "match",
+    "status": "thành công"
+   }
+  ],
+  "checked_on_facebook": "Hộp thư Flyby (trình duyệt trong app Claude, chỉ đọc): hai cuộc trò chuyện cùng tên đứng đầu danh sách, một cuộc có tin cuối \"hi\" lúc 16:56 và bản ghi chứa số …4320, cuộc kia \"hi\" lúc 16:57 và bản ghi chứa số …3263. Mỗi người nhận đúng tin của mình. Bản V797 sẽ bấm người đầu ở lượt 16:56, tức cả hai tin vào cùng một người.",
+  "cleanup": "Chiến dịch 77688 hoàn thành, không còn lease / lượt mở / token; app dev đã tắt; tab Flyby đã đóng."
+ },
+ "production_after_apply": {
+  "window_vn": "16:53:38–17:01:31",
+  "customer_runs": 65,
+  "sent": 65,
+  "errors": 0,
+  "campaigns_paused": 0,
+  "runs_with_same_name_people": 15,
+  "campaigns": 10,
+  "people_distribution": {"2": 6, "3": 1, "4": 3, "5": 2, "15": 1, "17": 1, "21": 1},
+  "note": "Cả 15 lượt đều skip no_thread (bản app của khách chưa có biến), nên vẫn bấm người đầu như V797. Đây là lần đầu đo được: khoảng 1/4 lượt gửi đang gặp từ 2 người trùng nguyên tên ở kết quả tìm kiếm. 3 lượt có 15–21 người, vượt mức 6 người khối chịu đối chiếu."
+ }
+}

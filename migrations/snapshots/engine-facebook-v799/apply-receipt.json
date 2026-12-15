@@ -1,0 +1,72 @@
+{
+ "migration": "migration_v799_facebook_page_inbox_same_name_stop",
+ "project": "akachat",
+ "project_ref": "cgjbsmqtfhqvttudyjzq",
+ "requested_by": "anh, 15/12/2026: \"ok chuyển mã đó lên bước tìm đầu và cái này sẽ có 1 checkbox để cho khách tích chọn xem có cho gửi người cùng tên ko\", \"Cách 2, app cũ giữ\", rồi \"Apply rồi thử\" (apply + chạy thử trong app dev trên Page Flyby theo cách không gửi tin nào)",
+ "applied_at_vn": "2026-12-15 18:51:21",
+ "ledger_version": "20261215115108",
+ "ledger_rows": 1,
+ "file_md5": "e3d8be0ba548480c7499d64bcc37a26a",
+ "ledger_statements_md5": "e3d8be0ba548480c7499d64bcc37a26a",
+ "rollback_file_md5": "4285cbc03fabe116e7c077aab21029b4",
+ "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (scripts/make-migration-ledger-apply.cjs, như V772–V797)",
+ "schema_reload_requested": false,
+ "do_not_reapply": true,
+ "preflight": {
+  "at_vn": "2026-12-15 18:51:09",
+  "block_2885_md5": "f30be95b7623693a23012d2d4c56af81",
+  "step_20_md5": "f30be95b7623693a23012d2d4c56af81",
+  "ledger_v799_rows": 0,
+  "ledger_v795_plus": ["v795", "v797", "v798", "v796"],
+  "fb61": "auto_error id 263, đang bật",
+  "dry_run": "18:48 VN: chạy nguyên migration trong giao dịch tự huỷ trên production, qua mọi chốt, khối và bước 20 ra 4362d7db…; đọc lại sau đó vẫn là bản V796",
+  "checks_before_apply": "v799-smoke 39 nhóm đạt (447 lượt ca cũ, 25 ca mới, 12/12 bản làm hỏng bị bắt); v799-fuzz hạt giống 11 / 12 / 13 × 150 kịch bản đạt, 5/5 bản làm hỏng bị bắt; desktop-fb-smoke 169 nhóm đạt; v796-smoke, v797-smoke đạt; giao diện form 12 ca đạt; hai typecheck 0 lỗi; electron-vite build đạt"
+ },
+ "after": {
+  "block_2885_md5": "4362d7db35535a24229d74ccb8fd4c6b",
+  "step_20_md5": "4362d7db35535a24229d74ccb8fd4c6b",
+  "source_block_2679_md5": "86217720edd3c1c04495c7c061d26bea",
+  "new_error_codes": "không có (dùng FB61 có sẵn từ V776)",
+  "policies_changed": "không có"
+ },
+ "production_after_apply": {
+  "window_vn": "18:51:21–18:56:26",
+  "customer_runs": 36,
+  "campaigns": 9,
+  "sent": 35,
+  "fb23": 1,
+  "runs_with_2plus_same_name": 8,
+  "runs_stopped_fb61": 0,
+  "runs_carrying_flag": 0,
+  "note": "Chưa bản app nào của khách đưa biến pageInboxSendSameName nên mọi lượt chạy như V796; nhịp khoảng 7 lượt / phút như trước apply."
+ },
+ "rollback_order": "Gỡ V799 trước V796 (bản gỡ V796 từ chối khi khối khác bản V796).",
+ "live_run_flyby": {
+  "what": "App dev chạy từ nhánh claude/page-inbox-same-name (có ô chọn và biến pageInboxSendSameName), nhân viên thử của tổ chức 1, tài khoản fb LD (135), Page Flyby, chiến dịch thử 77688, nội dung \"hi\", ô không tích. Khách thử mang mã giả nên app không có số của khách. Không gửi tin nào.",
+  "result": [
+   {
+    "at_vn": "18:51:37",
+    "customer": "tên không có trên Page",
+    "run": 8404018,
+    "run_variable_pageInboxSendSameName": false,
+    "outcome": "FB23 (err_fb_page_inbox_customer_not_found), như cũ"
+   },
+   {
+    "at_vn": "18:52:38",
+    "customer": "tên có 2 người trùng nguyên tên trên Page (cặp của lượt thử V796)",
+    "run": 8404031,
+    "run_variable_pageInboxSendSameName": false,
+    "outcome": "FB61 (err_fb_page_inbox_duplicate_name)",
+    "stage": "search",
+    "operationState": "not_committed",
+    "sameName": {"search": {"people": 2, "skip": "no_thread", "stopped": true}},
+    "block_ms": 4065,
+    "detail": "thất bại, không tính lượt, không cộng chuỗi (streak ignore), chiến dịch chạy tiếp tới hoàn thành"
+   }
+  ],
+  "inbox_check": "18:53:34 VN, sau khi tải lại hộp thư Flyby: tin mới nhất của Page vẫn là hai tin \"hi\" lúc 16:56 / 16:57 (lượt thử V796); không có tin nào sau đó. Ngay trước lượt 18:52 ô tìm kiếm hiện đúng 2 người trùng tên.",
+  "form_check": "Xem chiến dịch: ô hiện, không tích. Sửa: tích + \"Lưu, để tạm dừng\" thì extra_settings.pageInboxSendSameName = true; mở lại thấy ô đang tích, bỏ tích + lưu thì = false.",
+  "cleanup": "Chiến dịch 77688 tạm dừng, 0 dòng khách, ô không tích, không lease / dấu giữ lượt; app dev đã tắt; tab trình duyệt đã đóng."
+ },
+ "not_done": "Code Desktop (ô chọn + biến) chưa commit, chưa build. Tới khi có bản Desktop mới, luật không gửi khi trùng tên chưa có hiệu lực với khách."
+}

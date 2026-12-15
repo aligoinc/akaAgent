@@ -725,6 +725,7 @@ export interface CampaignExtraSettings {
   zaloRealtimeEndDate?: string | null
   pageInboxPageUid?: string                // facebook_page_to_message: Page ID dùng để mở Business Inbox
   pageInboxPageName?: string               // facebook_page_to_message: tên page hiển thị/log
+  pageInboxSendSameName?: boolean          // facebook_page_to_message: ô "Vẫn gửi khi Page có nhiều người trùng tên với khách"; không tích thì trùng tên không xác định được là không gửi (V799)
   // Đăng bài lên trang cá nhân — tuỳ chọn nguồn
   copyContentFromSource?: boolean          // Copy nội dung gần nhất từ link nguồn và nối thêm vào nội dung nhập
   includeSourceImages?: boolean            // Lấy kèm hình ảnh từ link nguồn (đi kèm copyContentFromSource)
