@@ -46,7 +46,7 @@ import { AFF_PARTNER_MENU_LABEL } from '../../../../shared/affPartner'
 import { UPGRADE_PORTAL_MENU_CAPTION, UPGRADE_PORTAL_MENU_LABEL } from '../../../../shared/upgradePortal'
 import { useUpgradePortalStore } from '../../stores/upgradePortalStore'
 import { ENGINE_ERROR_REVIEW_MENU_LABEL } from '../../../../shared/engineErrorReview'
-import { facebookUnreadMenuLabel, formatFacebookUnreadBadge } from '../../../../shared/facebookMessages'
+import { facebookUnreadMenuLabel, formatFacebookUnreadBadge, messagesPageTitle } from '../../../../shared/facebookMessages'
 import { useFacebookMessagesUnreadStore } from '../../stores/facebookMessagesUnreadStore'
 import { useKeywordBotStore } from '../../stores/keywordBotStore'
 import FacebookMessagesNavTooltip from '../FacebookMessages/FacebookMessagesNavTooltip'
@@ -133,9 +133,13 @@ export default function TopBar({
   const canOpenChat = user?.chatWebEnabledAtLogin === true
   const canOpenCrm = user?.organizationId === 1
   const canOpenAdmin = canAccessAdmin(user)
-  const canOpenFacebookMessages = canUsePlatform('facebook', user?.entitlements)
+  const hasFacebook = canUsePlatform('facebook', user?.entitlements)
+  const hasTiktok = user?.tiktokEnabled === true
+  // Trang Tin nhắn: tên theo gói (anh chốt 15/12/2026): chỉ Facebook / chỉ TikTok / cả hai = "Tin nhắn".
+  const canOpenFacebookMessages = hasFacebook || hasTiktok
+  const messagesTitle = messagesPageTitle({ facebook: hasFacebook, tiktok: hasTiktok })
   // Bộ chạy bot từ khoá báo tính năng được mở (V692; TikTok V782) thì mới có mục này.
-  const canOpenKeywordBot = useKeywordBotStore(state => state.states?.enabled === true) && (canOpenFacebookMessages || user?.tiktokEnabled === true)
+  const canOpenKeywordBot = useKeywordBotStore(state => state.states?.enabled === true) && (hasFacebook || hasTiktok)
   // Bot sự kiện chỉ gửi tin Zalo: hiện khi có gói Zalo (công tắc event_bot do trang Web kiểm).
   const canOpenEventBot = canUsePlatform('zalo', user?.entitlements)
   const facebookUnread = useFacebookMessagesUnreadStore(state => state.summary)
@@ -183,15 +187,15 @@ export default function TopBar({
       },
       ...(canOpenFacebookMessages ? [{
         key: 'fb-messages',
-        label: 'Tin nhắn Facebook',
+        label: messagesTitle,
         icon: <MessageCircle size={18} />,
         active: activePage === 'fb-messages',
         onClick: () => onPageChange('fb-messages'),
         badge: facebookUnread && facebookUnread.total > 0 ? formatFacebookUnreadBadge(facebookUnread.total) : undefined,
-        ariaLabel: facebookUnreadMenuLabel(facebookUnread?.total ?? 0),
-        // Đang ở trang Tin nhắn Facebook thì cột trái của trang đã có số từng tài khoản: không hiện ô.
+        ariaLabel: facebookUnreadMenuLabel(facebookUnread?.total ?? 0, messagesTitle),
+        // Đang ở trang Tin nhắn thì cột trái của trang đã có số từng tài khoản: không hiện ô.
         tooltip: facebookUnread && facebookUnread.accounts.length > 0 && activePage !== 'fb-messages'
-          ? <FacebookMessagesNavTooltip id="app-sidebar-fb-messages-tooltip" summary={facebookUnread} />
+          ? <FacebookMessagesNavTooltip id="app-sidebar-fb-messages-tooltip" title={messagesTitle} summary={facebookUnread} />
           : undefined
       }] : []),
       {
@@ -292,6 +296,7 @@ export default function TopBar({
     canOpenKeywordBot,
     canOpenEventBot,
     facebookUnread,
+    messagesTitle,
     canOpenWorkflowEditor,
     canOpenChat,
     canOpenCrm,

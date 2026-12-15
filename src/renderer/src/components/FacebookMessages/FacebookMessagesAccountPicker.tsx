@@ -1,16 +1,22 @@
 import { useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import type { AutoAccount } from '../../../../shared/types'
+import { messagesPlatformsText, type MessagesScope } from '../../../../shared/facebookMessages'
 import { accountInitials, loginStatusLabel } from './facebookMessagesView'
 
 interface Props {
+  /** "Tin nhắn Facebook" / "Tin nhắn TikTok" / "Tin nhắn" theo gói. */
+  title: string
+  scope: MessagesScope
   accounts: AutoAccount[]
+  /** Có cả Facebook lẫn TikTok thì ghi nền tảng cạnh tên. */
+  platformLabelOf?: (account: AutoAccount) => string
   selectedIds: number[]
   onSave: (ids: number[]) => void
   onClose: () => void
 }
 
-export default function FacebookMessagesAccountPicker({ accounts, selectedIds, onSave, onClose }: Props) {
+export default function FacebookMessagesAccountPicker({ title, scope, accounts, platformLabelOf, selectedIds, onSave, onClose }: Props) {
   const [draft, setDraft] = useState<Set<number>>(() => new Set(selectedIds))
   const [search, setSearch] = useState('')
 
@@ -40,13 +46,15 @@ export default function FacebookMessagesAccountPicker({ accounts, selectedIds, o
     <div className="modal-overlay" style={{ zIndex: 2000 }} onMouseDown={event => {
       if (event.target === event.currentTarget) onClose()
     }}>
-      <div className="fb-messages-picker" role="dialog" aria-modal="true" aria-label="Chọn tài khoản hiện ở Tin nhắn Facebook">
+      <div className="fb-messages-picker" role="dialog" aria-modal="true" aria-label={`Chọn tài khoản hiện ở ${title}`}>
         <div className="fb-messages-picker-header">
-          <div className="fb-messages-picker-title">Chọn tài khoản hiện ở Tin nhắn Facebook</div>
+          <div className="fb-messages-picker-title">Chọn tài khoản hiện ở {title}</div>
           <button className="btn-icon" onClick={onClose} aria-label="Đóng"><X size={18} /></button>
         </div>
         <div className="fb-messages-picker-note">
-          Tài khoản được chọn sẽ mở Messenger chạy ngầm để đếm tin chưa đọc. Chọn càng nhiều, máy càng tốn RAM.
+          {scope.tiktok
+            ? 'Tài khoản được chọn sẽ mở trang tin nhắn chạy ngầm để đếm tin chưa đọc. Chọn càng nhiều, máy càng tốn RAM.'
+            : 'Tài khoản được chọn sẽ mở Messenger chạy ngầm để đếm tin chưa đọc. Chọn càng nhiều, máy càng tốn RAM.'}
         </div>
         <div className="fb-messages-picker-search">
           <Search size={14} className="fb-messages-picker-search-icon" />
@@ -61,7 +69,7 @@ export default function FacebookMessagesAccountPicker({ accounts, selectedIds, o
         </div>
         <div className="fb-messages-picker-list">
           {accounts.length === 0 ? (
-            <div className="fb-messages-picker-empty">Chưa có tài khoản Facebook nào. Hãy thêm tài khoản ở trang Chiến dịch.</div>
+            <div className="fb-messages-picker-empty">Chưa có tài khoản {messagesPlatformsText(scope)} nào. Hãy thêm tài khoản ở trang Chiến dịch.</div>
           ) : filtered.length === 0 ? (
             <div className="fb-messages-picker-empty">Không tìm thấy tài khoản.</div>
           ) : filtered.map(account => (
@@ -69,6 +77,7 @@ export default function FacebookMessagesAccountPicker({ accounts, selectedIds, o
               <input type="checkbox" checked={draft.has(account.id)} onChange={() => toggle(account.id)} />
               <span className="fb-messages-avatar is-small">{accountInitials(account.name)}</span>
               <span className="fb-messages-picker-name" title={account.name}>{account.name}</span>
+              {platformLabelOf && <span className="fb-messages-platform">{platformLabelOf(account)}</span>}
               <span className="fb-messages-picker-status">{loginStatusLabel(account.loginStatus)}</span>
             </label>
           ))}

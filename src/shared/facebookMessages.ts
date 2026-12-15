@@ -1,12 +1,43 @@
 /**
- * Trang "Tin nhắn Facebook": gom Messenger của nhiều tài khoản Facebook vào một chỗ.
+ * Trang "Tin nhắn": gom tin nhắn của nhiều tài khoản Facebook (Messenger) và TikTok vào một chỗ.
  *
- * Mỗi tài khoản được chọn có một <webview> riêng mở facebook.com/messages, dùng chung
- * phân vùng `persist:account_<id>` (cookie, proxy) với tab Trình duyệt. Webview này
+ * Mỗi tài khoản được chọn có một <webview> riêng mở facebook.com/messages hoặc tiktok.com/messages,
+ * dùng chung phân vùng `persist:account_<id>` (cookie, proxy) với tab Trình duyệt. Webview này
  * KHÔNG đăng ký vào WebviewRegistry nên chiến dịch không bao giờ chạy trên nó.
+ *
+ * Tên trang / mục menu theo gói (anh chốt 15/12/2026): chỉ Facebook thì "Tin nhắn Facebook" như cũ,
+ * chỉ TikTok thì "Tin nhắn TikTok", có cả hai thì "Tin nhắn".
  */
 
 export const FACEBOOK_MESSAGES_URL = 'https://www.facebook.com/messages/'
+/** Danh sách đoạn chat; không kèm `?u=` nên không mở đoạn chat nào (không báo "Đã xem"). */
+export const TIKTOK_MESSAGES_URL = 'https://www.tiktok.com/messages'
+
+export type MessagesPlatform = 'facebook' | 'tiktok'
+
+export interface MessagesScope {
+  facebook: boolean
+  tiktok: boolean
+}
+
+export function messagesPageTitle(scope: MessagesScope): string {
+  if (scope.facebook && scope.tiktok) return 'Tin nhắn'
+  return scope.tiktok ? 'Tin nhắn TikTok' : 'Tin nhắn Facebook'
+}
+
+export function messagesPlatformLabel(platform: MessagesPlatform): string {
+  return platform === 'tiktok' ? 'TikTok' : 'Facebook'
+}
+
+export function messagesUrlFor(platform: MessagesPlatform): string {
+  return platform === 'tiktok' ? TIKTOK_MESSAGES_URL : FACEBOOK_MESSAGES_URL
+}
+
+/** Tên nền tảng của các tài khoản trong phạm vi, dùng trong câu "Chưa có tài khoản … nào". */
+export function messagesPlatformsText(scope: MessagesScope): string {
+  if (scope.facebook && scope.tiktok) return 'Facebook, TikTok'
+  return scope.tiktok ? 'TikTok' : 'Facebook'
+}
 
 /** Danh sách tài khoản được chọn lưu trên máy, theo tổ chức + nhân viên. */
 export const FACEBOOK_MESSAGES_SELECTION_KEY_PREFIX = 'aka.fbMessages.selectedAccountIds.v1'
@@ -61,6 +92,25 @@ export const FACEBOOK_UNREAD_COUNT_SCRIPT = String.raw`(() => {
   return threads.size > 0 ? unread.size : null;
 })()`
 
+/**
+ * Đếm số đoạn chat chưa đọc trong danh sách của tiktok.com/messages: mỗi dòng
+ * `[data-e2e=dm-new-conversation-item]` có ô số `[data-e2e=dm-new-conversation-unread]` khi còn tin chưa đọc
+ * (đo trên trang thật 14/12/2026, cũng là cách bot từ khoá TikTok dò tin bị hụt). Trả về null khi trang
+ * chưa có danh sách (đang tải, đang ở trang khác, chưa đăng nhập). Chỉ đọc DOM.
+ */
+export const TIKTOK_UNREAD_COUNT_SCRIPT = String.raw`(() => {
+  if (!document.querySelector('[data-e2e="dm-new-conversation-list"]')) return null;
+  let unread = 0;
+  for (const row of document.querySelectorAll('[data-e2e="dm-new-conversation-item"]')) {
+    if (row.querySelector('[data-e2e="dm-new-conversation-unread"]')) unread += 1;
+  }
+  return unread;
+})()`
+
+export function unreadCountScriptFor(platform: MessagesPlatform): string {
+  return platform === 'tiktok' ? TIKTOK_UNREAD_COUNT_SCRIPT : FACEBOOK_UNREAD_COUNT_SCRIPT
+}
+
 export function normalizeFacebookUnreadCount(value: unknown): number | null {
   const count = typeof value === 'number' ? value : Number.NaN
   return Number.isSafeInteger(count) && count >= 0 ? count : null
@@ -80,6 +130,8 @@ export type FacebookUnreadAccountState = 'counted' | 'loading' | 'logged_out'
 export interface FacebookUnreadAccountSummary {
   id: number
   name: string
+  /** Bỏ trống = Facebook (bản trước chỉ có Facebook). */
+  platform?: MessagesPlatform
   state: FacebookUnreadAccountState
   unread: number
 }
@@ -93,6 +145,7 @@ export interface FacebookUnreadAccountInput {
   id: number
   name: string
   loggedIn: boolean
+  platform?: MessagesPlatform
 }
 
 export function summarizeFacebookUnread(
@@ -102,21 +155,22 @@ export function summarizeFacebookUnread(
   let total = 0
   const rows = accounts.map((account): FacebookUnreadAccountSummary => {
     const name = String(account.name || '').trim() || `Tài khoản ${account.id}`
-    if (!account.loggedIn) return { id: account.id, name, state: 'logged_out', unread: 0 }
+    const base = account.platform === 'tiktok' ? { id: account.id, name, platform: 'tiktok' as const } : { id: account.id, name }
+    if (!account.loggedIn) return { ...base, state: 'logged_out', unread: 0 }
     const unread = unreadById.get(account.id)
-    if (unread === undefined) return { id: account.id, name, state: 'loading', unread: 0 }
+    if (unread === undefined) return { ...base, state: 'loading', unread: 0 }
     total += unread
-    return { id: account.id, name, state: 'counted', unread }
+    return { ...base, state: 'counted', unread }
   })
   return { total, accounts: rows }
 }
 
 /** Nhãn đọc cho trình đọc màn hình của mục menu. */
-export function facebookUnreadMenuLabel(total: number): string {
-  if (total <= 0) return 'Tin nhắn Facebook'
+export function facebookUnreadMenuLabel(total: number, title = 'Tin nhắn Facebook'): string {
+  if (total <= 0) return title
   return total > 99
-    ? 'Tin nhắn Facebook, hơn 99 đoạn chat chưa đọc'
-    : `Tin nhắn Facebook, ${total} đoạn chat chưa đọc`
+    ? `${title}, hơn 99 đoạn chat chưa đọc`
+    : `${title}, ${total} đoạn chat chưa đọc`
 }
 
 /** Số tài khoản hiện trong ô rê chuột; quá số này thì ghi "+N tài khoản khác". */

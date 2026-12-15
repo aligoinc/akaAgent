@@ -1,6 +1,6 @@
 import CampaignEditDialogs from './components/CampaignPanels/CampaignEditDialogs'
 import { useDesktopUiPolling } from './hooks/useDesktopUiPolling'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TopBar, { type AppPage } from './components/TopBar/TopBar'
 import AppUtilityTopbar from './components/TopBar/AppUtilityTopbar'
 import CampaignPage from './pages/CampaignPage'
@@ -110,8 +110,14 @@ export default function App() {
   const [crmOpenedStaffKey, setCrmOpenedStaffKey] = useState<string | null>(null)
   const chatSessionId = user?.chatWebEnabledAtLogin ? user.chatWebSessionId : undefined
   const crmStaffKey = user?.organizationId === 1 ? `${user.organizationId}:${user.staffId}` : undefined
-  // Trang Tin nhắn Facebook giữ webview Messenger chạy ngầm để đếm tin chưa đọc; dựng lại theo nhân viên.
-  const facebookMessagesKey = user && canUsePlatform('facebook', user.entitlements) ? `${user.organizationId}:${user.staffId}` : undefined
+  // Trang Tin nhắn (Facebook + TikTok theo gói) giữ webview tin nhắn chạy ngầm để đếm tin chưa đọc; dựng lại theo nhân viên + phạm vi.
+  const messagesScope = useMemo(() => ({
+    facebook: Boolean(user && canUsePlatform('facebook', user.entitlements)),
+    tiktok: user?.tiktokEnabled === true
+  }), [user])
+  const facebookMessagesKey = user && (messagesScope.facebook || messagesScope.tiktok)
+    ? `${user.organizationId}:${user.staffId}:${messagesScope.facebook ? 'f' : ''}${messagesScope.tiktok ? 't' : ''}`
+    : undefined
   const handlePageChange = useCallback((page: AppPage) => {
     if (page === 'admin' && !canOpenAdmin) return
     if (page === 'staff-management' && !canOpenStaffManagement) return
@@ -717,6 +723,7 @@ export default function App() {
               <FacebookMessagesPage
                 key={facebookMessagesKey}
                 isActive={activePage === 'fb-messages'}
+                scope={messagesScope}
                 onOpenInBrowser={(accountId) => requestOpenBrowser({ accountId })}
               />
             </div>

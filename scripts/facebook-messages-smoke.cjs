@@ -108,6 +108,28 @@ async function main() {
     assert.equal(shared.facebookUnreadMenuLabel(100), 'Tin nhắn Facebook, hơn 99 đoạn chat chưa đọc')
   })
 
+  await check('tên trang / menu theo gói (anh chốt 15/12/2026)', () => {
+    assert.equal(shared.messagesPageTitle({ facebook: true, tiktok: false }), 'Tin nhắn Facebook')
+    assert.equal(shared.messagesPageTitle({ facebook: false, tiktok: true }), 'Tin nhắn TikTok')
+    assert.equal(shared.messagesPageTitle({ facebook: true, tiktok: true }), 'Tin nhắn')
+    assert.equal(shared.messagesPlatformsText({ facebook: true, tiktok: true }), 'Facebook, TikTok')
+    assert.equal(shared.messagesPlatformsText({ facebook: false, tiktok: true }), 'TikTok')
+    assert.equal(shared.facebookUnreadMenuLabel(3, 'Tin nhắn'), 'Tin nhắn, 3 đoạn chat chưa đọc')
+    assert.equal(shared.messagesUrlFor('tiktok'), 'https://www.tiktok.com/messages')
+    assert.equal(shared.messagesUrlFor('facebook'), 'https://www.facebook.com/messages/')
+    assert.equal(shared.unreadCountScriptFor('tiktok'), shared.TIKTOK_UNREAD_COUNT_SCRIPT)
+  })
+
+  await check('tổng gộp Facebook + TikTok, dòng TikTok mang nền tảng', () => {
+    const summary = shared.summarizeFacebookUnread([
+      { id: 1, name: 'fb LD', loggedIn: true, platform: 'facebook' },
+      { id: 2, name: 'tt kjuenn', loggedIn: true, platform: 'tiktok' }
+    ], new Map([[1, 2], [2, 3]]))
+    assert.equal(summary.total, 5)
+    assert.equal(summary.accounts[0].platform, undefined)
+    assert.equal(summary.accounts[1].platform, 'tiktok')
+  })
+
   await check('script đếm là JS hợp lệ (regex còn dấu \\)', () => {
     assert.ok(shared.FACEBOOK_UNREAD_COUNT_SCRIPT.includes('/^\\/messages\\/(e2ee\\/)?t\\/?$/'))
     // eslint-disable-next-line no-new-func
@@ -137,6 +159,20 @@ async function main() {
       await check('trang khác (không có danh sách đoạn chat): null để giữ số cũ', async () => {
         await page.setContent('<body><a href="/messages/t/">Đoạn chat</a><a href="/thichmon/">Trang cá nhân</a></body>')
         assert.equal(await run(), null)
+      })
+
+      const runTiktok = () => page.evaluate(script => (0, eval)(script), shared.TIKTOK_UNREAD_COUNT_SCRIPT)
+      const ttRow = (conv, name, unread) => `<div data-e2e="dm-new-conversation-item" data-conv-id="${conv}" aria-selected="false"><p data-e2e="dm-new-conversation-nickname"><span>${name}</span></p><p>xin chào</p>${unread ? `<div data-e2e="dm-new-conversation-unread">${unread}</div>` : ''}</div>`
+      await check('trang TikTok giả: đếm đoạn chat có ô số chưa đọc', async () => {
+        await page.setContent(`<body><div data-e2e="dm-new-conversation-list" mode="2">${ttRow('0:1:1:2', 'A', 3)}${ttRow('0:1:1:3', 'B', 0)}${ttRow('0:1:1:4', 'C', 1)}</div></body>`)
+        assert.equal(await runTiktok(), 2)
+      })
+
+      await check('trang TikTok giả: danh sách trống 0, chưa có danh sách null', async () => {
+        await page.setContent('<body><div data-e2e="dm-new-conversation-list" mode="2"></div></body>')
+        assert.equal(await runTiktok(), 0)
+        await page.setContent('<body><div>Đăng nhập vào TikTok</div></body>')
+        assert.equal(await runTiktok(), null)
       })
 
       await check('giao diện tiếng Anh: "Unread message:"', async () => {

@@ -19,10 +19,11 @@ export const useFacebookMessagesUnreadStore = create<FacebookMessagesUnreadState
     const summaryKey = summary ? JSON.stringify(summary) : ''
     if (summaryKey === get().summaryKey) return
     set({ summary, summaryKey })
-    // Gửi kèm heartbeat có sẵn cho Trợ lý aka (V700); chỉ tài khoản đã đếm được, không thêm request.
+    // Gửi kèm heartbeat có sẵn cho Trợ lý aka (V700); chỉ tài khoản Facebook đã đếm được (Trợ lý aka đọc
+    // số này là "đoạn Messenger chưa đọc"), không thêm request.
     try {
       window.electronAPI?.reportFacebookUnread?.((summary?.accounts || [])
-        .filter(account => account.state === 'counted')
+        .filter(account => account.state === 'counted' && account.platform !== 'tiktok')
         .map(account => ({ accountId: account.id, count: account.unread })))
     } catch { /* chỉ để Trợ lý aka gợi ý; lỗi thì bỏ */ }
   }
