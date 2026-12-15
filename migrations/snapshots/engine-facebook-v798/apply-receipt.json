@@ -1,0 +1,29 @@
+{
+ "migration": "migration_v798_facebook_page_inbox_fb62_help",
+ "project": "akachat",
+ "project_ref": "cgjbsmqtfhqvttudyjzq",
+ "requested_by": "anh, 15/12/2026: \"vậy ko cần gỡ nhưng cần edit lại câu đúng ko?\", rồi chọn câu qua hộp chọn (\"Xem ảnh + Trình duyệt\")",
+ "applied_at_vn": "2026-12-15 16:52:23",
+ "ledger_version": "20261215095223",
+ "ledger_rows": 1,
+ "file_md5": "3e9f1d4e25e85c18b72c2d4fe9740a9a",
+ "ledger_statements_md5": "3e9f1d4e25e85c18b72c2d4fe9740a9a",
+ "rollback_file_md5": "6bdad9b5c0ea136a5d5d901215d48451",
+ "method": "supabase db query --linked, sửa dữ liệu và ghi sổ trong cùng giao dịch (scripts/make-migration-ledger-apply.cjs)",
+ "schema_reload_requested": false,
+ "do_not_reapply": true,
+ "change": {
+  "auto_error_id": 277,
+  "code": "err_fb_page_inbox_search_not_responding",
+  "public_code": "FB62",
+  "customer_help_before": "Vui lòng mở tab Trình duyệt của tài khoản, vào hộp thư Page và thử tìm tên một khách; tìm được thì tắt hẳn app, mở lại rồi bấm Tiếp tục.",
+  "customer_help_after": "Vui lòng xem ảnh lỗi ở tab Lịch sử chạy và hộp thư Page trong tab Trình duyệt của tài khoản."
+ },
+ "reason": "Nguyên nhân ca 77118 là cửa sổ chạy ngầm quá thấp (638×438) chứ không phải trang kẹt: tắt mở lại app không chữa được, nên bỏ câu hướng dẫn, chỉ bảo khách xem ảnh và hộp thư.",
+ "note_77118": {
+  "done_at_vn": "2026-12-15 16:52:26",
+  "status": "tạm dừng (giữ nguyên)",
+  "before": "Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Hộp thư Page trên máy không tìm được khách (FB62). Vui lòng mở tab Trình duyệt của tài khoản, vào hộp thư Page và thử tìm tên một khách; tìm được thì tắt hẳn app, mở lại rồi bấm Tiếp tục.",
+  "after": "Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Hộp thư Page trên máy không tìm được khách (FB62). Vui lòng xem ảnh lỗi ở tab Lịch sử chạy và hộp thư Page trong tab Trình duyệt của tài khoản."
+ }
+}
