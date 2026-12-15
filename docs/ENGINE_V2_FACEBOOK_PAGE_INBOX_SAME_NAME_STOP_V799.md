@@ -4,7 +4,7 @@ Ngày 15/12/2026. Nhánh `claude/page-inbox-same-name`. Dựng trên [V796](ENGI
 
 **Trạng thái: V799 đã apply akachat 18:51:21 VN 15/12/2026 theo yêu cầu ("Apply rồi thử"; sổ `20261215115108`, md5 sổ = tệp `e3d8be0b…`, không
 apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v799/apply-receipt.json)). Đã thử trên Page Flyby bằng app dev, không gửi tin nào.
-Code Desktop (ô chọn + biến) chưa commit, chưa build: tới khi có bản Desktop mới, mọi lượt của khách chạy như V796.**
+Code Desktop (ô chọn + biến) merge `dev_3` qua [PR #1027](https://github.com/aligoinc/akaAgent/pull/1027) 15/12/2026 theo yêu cầu, chưa build: tới khi có bản Desktop mới, mọi lượt của khách chạy như V796.**
 
 ## Vì sao
 

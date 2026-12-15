@@ -68,5 +68,5 @@
   "form_check": "Xem chiến dịch: ô hiện, không tích. Sửa: tích + \"Lưu, để tạm dừng\" thì extra_settings.pageInboxSendSameName = true; mở lại thấy ô đang tích, bỏ tích + lưu thì = false.",
   "cleanup": "Chiến dịch 77688 tạm dừng, 0 dòng khách, ô không tích, không lease / dấu giữ lượt; app dev đã tắt; tab trình duyệt đã đóng."
  },
- "not_done": "Code Desktop (ô chọn + biến) chưa commit, chưa build. Tới khi có bản Desktop mới, luật không gửi khi trùng tên chưa có hiệu lực với khách."
+ "not_done": "Code Desktop (ô chọn + biến) merge dev_3 qua PR #1027 ngày 15/12/2026, chưa build. Tới khi có bản Desktop mới, luật không gửi khi trùng tên chưa có hiệu lực với khách."
 }

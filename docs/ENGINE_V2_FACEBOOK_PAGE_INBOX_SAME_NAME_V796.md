@@ -4,7 +4,7 @@
 "cứ code đi, không có ảnh hưởng lớn thì cứ làm đi, lỗi thì cũng về như hiện tại".
 **Migration đã apply akachat 16:53:38 VN 15/12/2026** theo yêu cầu ("ok apply rồi thử đi"; sổ `20261215095337`, md5 sổ = tệp `046dd9b5…`, không apply lại;
 [biên nhận](../migrations/snapshots/engine-facebook-v796/apply-receipt.json)); đã chạy thử trọn đường trong app dev trên Page Flyby (mục dưới).
-**Chưa commit, chưa build Desktop** (khách chỉ được nhận đúng người khi có bản Desktop mới). Hai phần:
+**Merge `dev_3` qua [PR #1027](https://github.com/aligoinc/akaAgent/pull/1027) 15/12/2026 theo yêu cầu, chưa build Desktop** (khách chỉ được nhận đúng người khi có bản Desktop mới). Hai phần:
 
 - Migration chỉ dữ liệu: đổi code khối 2885 `[engine] fb_send_page_inbox_message` và md5 đã duyệt của bước 20. Không đổi mã lỗi, câu cho khách hay
   chính sách. [migration_v796_facebook_page_inbox_same_name.sql](../migrations/migration_v796_facebook_page_inbox_same_name.sql), bản gỡ
