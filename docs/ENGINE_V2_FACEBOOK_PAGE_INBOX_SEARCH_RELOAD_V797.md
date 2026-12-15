@@ -3,7 +3,7 @@
 15/12/2026. Anh bảo "Làm V796" sau ca chiến dịch 77118, rồi chốt qua hộp chọn: câu cho khách "Hộp thư Page trên máy không tìm được khách" (anh bỏ
 đuôi "nên chưa gửi được"), câu bước tiếp theo dùng lại câu B (câu ghi chú khi tạm dừng 77118), 4 khách liền thì tạm dừng chiến dịch.
 Số V796 đã có phiên "Xử lý người cùng tên gửi tin khách hàng" giữ (cùng sửa khối 2885, xem "Cùng sửa khối 2885") nên bản này là V797.
-**Chưa apply, chưa mở PR.** Chỉ dữ liệu: đổi code khối 2885 `[engine] fb_send_page_inbox_message`, md5 đã duyệt của bước 20, thêm mã FB62 + một dòng
+**Đã apply akachat 16:22:03 VN 15/12/2026** theo yêu cầu ("apply rồi mở lại mấy data bị miss của khách đó rồi cho chiến dịch chạy lại thử"; sổ `20261215092203`, md5 sổ = tệp `202a3ef1…`, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v797/apply-receipt.json)). 501 khách 77118 bị đóng nhầm FB23 đã về "chờ xử lý" lúc 16:22:36, 77118 chạy lại lúc 16:22:47. Chưa mở PR. Chỉ dữ liệu: đổi code khối 2885 `[engine] fb_send_page_inbox_message`, md5 đã duyệt của bước 20, thêm mã FB62 + một dòng
 chính sách, thêm FB62 vào `engine.error_watch.knownCodes`. Không đổi app (Desktop đọc khối từ DB mỗi lượt).
 
 - Migration: [migration_v797_facebook_page_inbox_search_reload.sql](../migrations/migration_v797_facebook_page_inbox_search_reload.sql),
@@ -83,3 +83,12 @@ về đúng V795, tắt FB62 và chính sách, bỏ FB62 khỏi `knownCodes`, xo
 
 Theo dõi theo chiến dịch trước / sau giờ apply: `scripts/engine-v2-facebook/v797-report.sql` (chỉ đọc; FB62 đếm ở `auto_engine_outcomes` vì không có
 dòng lịch sử; cột `tai_lai_*` là số lượt đã tải lại và kết quả). Từng lượt: `auto_run_steps` khối 2885 node `send_message`, `output->'searchReload'`.
+
+## Chạy lại 77118 sau khi apply (15/12/2026)
+
+16:22:47 VN chạy lại 77118 (501 khách đã về "chờ xử lý"). 4 lượt đầu (16:22:55–16:25): bước mở hộp thư tải trang mới (9,8 giây, trước đó 1 ms
+vì dùng lại trang cũ), khối tải lại hộp thư thêm một lần (16 giây, đọc 3 lần) mà ô tìm kiếm vẫn không hiện gì, nên cả 4 ra FB62. Chiến dịch tự tạm
+dừng đúng câu đã duyệt; 4 khách về "chờ xử lý" hẹn 30 phút, không dòng lịch sử, không tính lượt. Kết luận: lỗi không do trang hộp thư cũ, tải lại
+không chữa được; ô tìm kiếm hỏng ở máy / tài khoản này. V797 chỉ giữ được khách không bị đóng nhầm. Ảnh 4 lượt còn trên máy khách
+(mã ảnh trong biên nhận).
+
