@@ -1,12 +1,12 @@
-# V795: hộp thư Page, chỉ chọn dòng dưới mục "Cuộc trò chuyện trên Messenger"
+# V795: hộp thư Page, bỏ dòng dưới mục bình luận khi chọn cuộc trò chuyện
 
-15/12/2026. Anh chốt "Làm đi" sau khi xem ảnh + DOM chẩn đoán yêu cầu 120 (máy nhân viên 318) và 121 (máy nhân viên 2651).
+15/12/2026. Anh chốt "Làm đi", rồi "Làm cả hai" (đổi cách lọc cho an toàn với giao diện tiếng Anh + thử trên Page thật), sau khi xem ảnh + DOM chẩn đoán yêu cầu 120 (máy nhân viên 318) và 121 (máy nhân viên 2651).
 **Chưa apply.** Chỉ dữ liệu: đổi code khối 2885 `[engine] fb_send_page_inbox_message` và md5 đã duyệt của bước 20. Không đổi mã lỗi, câu cho
 khách, chính sách hay app.
 
 - Migration: [migration_v795_facebook_page_inbox_messenger_section.sql](../migrations/migration_v795_facebook_page_inbox_messenger_section.sql),
   bản gỡ `rollback_v795_…`, sinh bằng `node scripts/build-v795-sql.cjs` (`--check` so với tệp), dựng trên V779 đang chạy.
-- md5 khối 2885 / bước 20: `b9306b92…` (V779) → `dd976b0abdf83b00d82bcf233bc6be2b`. Khối bộ cũ 2679 không đổi.
+- md5 khối 2885 / bước 20: `b9306b92…` (V779) → `6d8d4815553de21bb222ac009328b96e`. Khối bộ cũ 2679 không đổi.
 - Sửa khối này về sau thì dựng từ `require('./build-v795-sql.cjs').NEW_CODE`.
 
 ## Vấn đề
@@ -32,8 +32,10 @@ tiêu đề mục (mỗi dòng nằm một mình trong khung cha). Dòng đã l�
 Trong `pickConversationRow` (chạy trong trang):
 1. Chỉ lấy dòng nằm trong `GenericBizInboxThreadListViewBody` (không có khung đó thì như cũ).
 2. Mỗi dòng lấy tiêu đề mục là phần tử có chữ đầu tiên đứng trước nó trong khung cha (không tính phần tử chứa dòng).
-   Có dòng mang tiêu đề mục thì chỉ giữ dòng có tiêu đề chứa "messenger" (không phân biệt hoa thường). Không dòng nào có tiêu đề mục thì giữ mọi
-   dòng như trước.
+   Bỏ dòng có tiêu đề mục chứa "bình luận", "comment", "instagram" hoặc "whatsapp" (không phân biệt hoa thường). Dòng không có tiêu đề mục
+   (danh sách chưa lọc) và dòng dưới mục không nhận ra giữ như trước. Chỉ bỏ mục nhận ra chắc: nếu Facebook đổi chữ tiêu đề hay tài khoản dùng
+   giao diện tiếng Anh, tệ nhất là như V779 (FB61 / FB24, không gửi), không bỏ hết dòng thành FB23 cho mọi khách. Bản đầu (chỉ giữ mục có chữ
+   "messenger") đã đổi vì rủi ro đó.
 3. Trả thêm `skipped` (dòng ở mục khác) và `outside` (khớp đường dẫn mà ngoài danh sách); khối ghi vào `rowPick.otherSection` / `rowPick.outsideList`.
 
 Hệ quả:
@@ -55,8 +57,9 @@ người. 12/20 khách FB61 ngày 15/12 đã được chiến dịch khác của
 
 - `CHROMIUM_PATH=<Chrome> LC_ALL=C node scripts/engine-v2-facebook/v795-smoke.cjs`: PostgreSQL 17 (nguyên văn migration / bản gỡ, từ chối nguồn
   lệch, áp lại); Chromium hộp thư giả của bài kiểm V773 (tuỳ chọn mới `sections`, `postDetail`): 90 ca V773 + 5 ca V779 y như V779 từng bước;
-  9 ca mới (1 Messenger + 1/3 bình luận gửi được, chỉ bình luận ra FB23 có chụp ảnh, 2 Messenger trùng tên vẫn FB61, bài viết ở khung giữa không
-  bị đếm hay bấm); 6 bản làm hỏng đều bị bắt.
+  14 ca mới (1 Messenger + 1/3 bình luận gửi được, chỉ bình luận ra FB23 có chụp ảnh, 2 Messenger trùng tên vẫn FB61, bài viết ở khung giữa
+  không bị đếm hay bấm, tiêu đề tiếng Anh "Chats" / "Posts and comments", tiêu đề viết hoa, Messenger + WhatsApp cùng tên gửi vào Messenger, chỉ
+  WhatsApp ra FB23, mục lạ giữ như V779); 9 bản làm hỏng đều bị bắt.
 - Chạy lại `v779-smoke.cjs` phần Chromium (hộp thư giả thêm tuỳ chọn, mặc định không đổi): đạt.
 - Chạy `pickConversationRow` của V779 và V795 trên 22 DOM thật (yêu cầu 110, 117, 120, 121 và 5 DOM FB46; ngoài repo vì có tên khách):
   4 DOM FB61 → V795 bấm đúng 1 dòng Messenger; 6 DOM chỉ bình luận → V795 0 dòng (bỏ 1 dòng bình luận, 32–43 dòng ngoài danh sách);
