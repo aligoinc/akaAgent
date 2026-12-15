@@ -92,3 +92,19 @@ dừng đúng câu đã duyệt; 4 khách về "chờ xử lý" hẹn 30 phút, 
 không chữa được; ô tìm kiếm hỏng ở máy / tài khoản này. V797 chỉ giữ được khách không bị đóng nhầm. Ảnh 4 lượt còn trên máy khách
 (mã ảnh trong biên nhận).
 
+
+## Nguyên nhân thật (yêu cầu chẩn đoán 123, thử trên Page Flyby 15/12/2026)
+
+Ảnh + DOM 4 lượt FB62 (yêu cầu 123): cửa sổ chạy ngầm của máy này chỉ 638×438 (app tạo 1920×1080; máy khác chụp ra 1280×693, tức 1920×1040 thu
+nhỏ), ô tìm kiếm có tên khách, cột trái vẫn là khung "Kết nối với Instagram" và danh sách chưa lọc, không có mục "Mọi người". `aria-expanded="false"`
+và không có `listbox` là bình thường: trên máy rộng kết quả hiện ngay trong cột trái (mục "Mọi người"), ô tìm kiếm vẫn `aria-expanded="false"`.
+
+Dựng lại trên hộp thư Page thật bằng một khung con cùng trang (chỉ gõ tìm, không bấm gì trên tài khoản):
+- 638×438 và 1280×438: gõ tên khách có thật thì không hiện gì, không "Mọi người", không "Không tìm thấy kết quả" (đúng như máy khách).
+- 1280×693 và 638×693: hiện "Mọi người" và tìm ra khách.
+- 638×438 mà ẩn khung "Kết nối với Instagram" (CSS `display: none`, tạm trên trang thử): hiện "Mọi người" và tìm ra khách.
+- Thu nhỏ trang (`zoom`) không có tác dụng.
+
+Tức là cửa sổ chạy ngầm quá thấp (bề cao, không phải bề rộng): khung Instagram chiếm hết chỗ của cột trái, danh sách kết quả không có chỗ để hiện.
+Windows tự thu cửa sổ ẩn về cỡ vùng làm việc của màn hình (máy 1080p ra 1920×1040), nên máy màn hình nhỏ hoặc phóng to chữ nhiều thì cửa sổ thấp.
+Tải lại trang không đổi cỡ cửa sổ nên V797 không chữa được.
