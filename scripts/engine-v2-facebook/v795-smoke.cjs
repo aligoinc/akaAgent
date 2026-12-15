@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Kiểm V795 (anh chốt 15/12/2026 "Làm đi"): danh sách hội thoại đã lọc chia mục thì chỉ xét dòng dưới mục "Cuộc trò chuyện trên Messenger"; chỉ lấy
-// dòng nằm trong danh sách hội thoại (không lấy bình luận trong bài viết đang mở ở khung giữa). Không chạm DB thật, không vào Facebook.
+// Kiểm V795 (anh chốt 15/12/2026 "Làm đi", "Làm cả hai"): danh sách hội thoại đã lọc chia mục thì bỏ dòng dưới mục bình luận; chỉ lấy
+// dòng nằm trong danh sách hội thoại (không lấy bình luận trong bài viết đang mở ở khung giữa). Chỉ bỏ mục nhận ra chắc là bình luận /
+// Instagram / WhatsApp; mục lạ giữ như V779. Không chạm DB thật, không vào Facebook.
 // A. PostgreSQL 17 cục bộ: nguyên văn migration / bản gỡ (như bài kiểm V779).
 // B. Chromium, hộp thư giả của bài kiểm V773 (thêm mục, bài viết ở khung giữa theo ảnh chẩn đoán yêu cầu 120):
 //    mọi ca V773 + ca V779 như V779 từng bước; một dòng Messenger kèm dòng bình luận cùng tên thì gửi được (V779 báo FB61);
@@ -190,6 +191,28 @@ async function chromiumPart() {
         assert.deepEqual(steps(now), steps(base))
         assert.equal(now.result.rowPick.outsideList, 40)
       }],
+      ['tiêu đề mục lạ ("Chats", "Posts and comments"): 1 Messenger + 1 bình luận gửi được',
+        { sections: { messenger: 1, comments: 1, messengerLabel: 'Chats', commentLabel: 'Posts and comments' } }, (old, now) => {
+          fb61(old)
+          sent(now)
+          assert.equal(now.result.rowPick.otherSection, 1)
+        }],
+      ['tiêu đề bình luận viết hoa, chỉ bình luận: FB23', { sections: { messenger: 0, comments: 1, commentLabel: 'BÀI VIẾT & BÌNH LUẬN TRÊN FACEBOOK' } },
+        (old, now, sc) => notFound(now, sc)],
+      ['Messenger + WhatsApp cùng tên: gửi vào Messenger', { sections: { messenger: 1, other: { label: 'Cuộc trò chuyện trên WhatsApp' } } }, (old, now) => {
+        fb61(old)
+        sent(now)
+        assert.equal(now.result.rowPick.otherSection, 1)
+      }],
+      ['chỉ WhatsApp cùng tên: FB23, không mở hội thoại WhatsApp', { sections: { messenger: 0, other: { label: 'Cuộc trò chuyện trên WhatsApp' } } },
+        (old, now, sc) => {
+          assert.ok(old.rowClicks >= 1, 'V779 bấm dòng WhatsApp')
+          notFound(now, sc)
+        }],
+      ['mục lạ không nhận ra: giữ như V779', { sections: { messenger: 0, other: { label: 'Mục mới của Facebook' } } }, (old, now) => {
+        assert.deepEqual([plain(now.result), steps(now)], [old.result, steps(old)])
+        assert.equal(now.result.rowPick.otherSection, 0)
+      }],
       ['gửi được', {}, (old, now) => {
         assert.deepEqual([plain(now.result), steps(now), now.searchText], [old.result, steps(old), old.searchText])
         sent(now)
@@ -204,8 +227,11 @@ async function chromiumPart() {
     }
 
     const MUTATIONS = [
-      ['không lọc theo mục', '      const rows = sectioned ? topRows.filter((row, i) => /messenger/i.test(labels[i])) : topRows;', '      const rows = topRows;'],
-      ['giữ mục bình luận, bỏ mục Messenger', '/messenger/i.test(labels[i])', '!/messenger/i.test(labels[i])'],
+      ['không lọc theo mục', "      const rows = topRows.filter((row, i) => !/bình luận|comment|instagram|whatsapp/.test(labels[i].normalize('NFC').toLocaleLowerCase()));", '      const rows = topRows;'],
+      ['chỉ giữ mục có chữ messenger', "!/bình luận|comment|instagram|whatsapp/.test(labels[i].normalize('NFC').toLocaleLowerCase())", "!labels[i] || /messenger/i.test(labels[i])"],
+      ['không nhận ra "bình luận"', '/bình luận|comment|instagram|whatsapp/', '/comment|instagram|whatsapp/'],
+      ['không nhận ra WhatsApp', '/bình luận|comment|instagram|whatsapp/', '/bình luận|comment|instagram/'],
+      ['không đổi chữ thường', "labels[i].normalize('NFC').toLocaleLowerCase()", "labels[i].normalize('NFC')"],
       ['không đọc được tiêu đề mục', '          if (text) return text;', "          if (text) return '';"],
       ['lấy cả bình luận trong bài viết', '      const scoped = listBody ? found.filter(el => listBody.contains(el)) : found;', '      const scoped = found;'],
       ['không ghi số dòng ở mục khác', '    rowPick.otherSection = Number(picked.skipped) || 0\n', ''],

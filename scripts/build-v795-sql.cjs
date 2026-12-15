@@ -4,9 +4,9 @@
 // - khách có 1 cuộc trò chuyện Messenger và từng bình luận dưới bài: thấy 2–4 dòng đúng tên nên báo FB61 "trùng tên", không gửi (113 lượt 12–15/12);
 // - khách chỉ có bình luận: danh sách còn 1 dòng, khối bấm vào, mở ra bài viết (ô nhập là "Bình luận dưới tên <Page>"), so tên không khớp nên FB24.
 // Thêm: khung giữa đang mở bài viết thì đường dẫn tìm dòng khớp cả 32–43 bình luận trong bài (BizP13NInboxFBPostDetailView).
-// V795: chỉ lấy dòng nằm trong danh sách hội thoại; danh sách có tiêu đề mục thì chỉ xét dòng dưới mục Messenger. Khách có 1 dòng Messenger thì
-// gửi như thường; khách chỉ có bình luận thì danh sách Messenger trống, đi đường V779 (FB23 "Không tồn tại", có ảnh). Danh sách không có tiêu đề
-// mục (chưa lọc) giữ y như trước. Bước so tên khung chat vẫn là chốt cuối trước khi gửi.
+// V795: chỉ lấy dòng nằm trong danh sách hội thoại; bỏ dòng dưới mục bình luận / Instagram / WhatsApp (chỉ bỏ mục nhận ra chắc, mục lạ giữ
+// như trước để giao diện tiếng Anh hay tiêu đề đổi chữ không làm mất hết dòng). Khách có 1 dòng Messenger thì gửi như thường; khách chỉ có bình
+// luận thì không còn dòng, đi đường V779 (FB23 "Không tồn tại", có ảnh). Bước so tên khung chat vẫn là chốt cuối trước khi gửi.
 'use strict'
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')
@@ -30,8 +30,8 @@ const edits = [
       const scoped = listBody ? found.filter(el => listBody.contains(el)) : found;
       const topRows = scoped.filter(row => !scoped.some(other => other !== row && other.contains(row)));
       // Danh sách đã lọc chia mục ("Cuộc trò chuyện trên Messenger", "Bài viết & bình luận trên Facebook"): tiêu đề mục là phần tử có chữ đứng đầu
-      // khung cha của các dòng. Có tiêu đề mục thì chỉ xét dòng dưới mục Messenger: dòng bình luận dưới bài viết mở ra bài viết, không nhắn tin được.
-      // Không có tiêu đề mục (danh sách chưa lọc) thì xét mọi dòng như trước.
+      // khung cha của các dòng. Bỏ dòng dưới mục bình luận / Instagram / WhatsApp: mở ra bài viết hoặc hội thoại kênh khác, không nhắn Messenger được.
+      // Mục khác và danh sách không có tiêu đề mục (chưa lọc) giữ như trước: tiêu đề đổi chữ thì tệ nhất như cũ, không bỏ hết dòng.
       const sectionOf = row => {
         for (const child of Array.from(row.parentElement ? row.parentElement.children : [])) {
           if (child === row) break;
@@ -42,8 +42,7 @@ const edits = [
         return '';
       };
       const labels = topRows.map(sectionOf);
-      const sectioned = labels.some(Boolean);
-      const rows = sectioned ? topRows.filter((row, i) => /messenger/i.test(labels[i])) : topRows;
+      const rows = topRows.filter((row, i) => !/bình luận|comment|instagram|whatsapp/.test(labels[i].normalize('NFC').toLocaleLowerCase()));
       const skipped = topRows.length - rows.length;
       const outside = found.length - scoped.length;`],
   [`      if (!target) return { ok: false, rows: rows.length, matches: named.length, itemBefore };`,

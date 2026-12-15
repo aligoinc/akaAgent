@@ -27,8 +27,8 @@ $v795$      const found = all(payload.selector).filter(isVisible);
       const scoped = listBody ? found.filter(el => listBody.contains(el)) : found;
       const topRows = scoped.filter(row => !scoped.some(other => other !== row && other.contains(row)));
       // Danh sách đã lọc chia mục ("Cuộc trò chuyện trên Messenger", "Bài viết & bình luận trên Facebook"): tiêu đề mục là phần tử có chữ đứng đầu
-      // khung cha của các dòng. Có tiêu đề mục thì chỉ xét dòng dưới mục Messenger: dòng bình luận dưới bài viết mở ra bài viết, không nhắn tin được.
-      // Không có tiêu đề mục (danh sách chưa lọc) thì xét mọi dòng như trước.
+      // khung cha của các dòng. Bỏ dòng dưới mục bình luận / Instagram / WhatsApp: mở ra bài viết hoặc hội thoại kênh khác, không nhắn Messenger được.
+      // Mục khác và danh sách không có tiêu đề mục (chưa lọc) giữ như trước: tiêu đề đổi chữ thì tệ nhất như cũ, không bỏ hết dòng.
       const sectionOf = row => {
         for (const child of Array.from(row.parentElement ? row.parentElement.children : [])) {
           if (child === row) break;
@@ -39,8 +39,7 @@ $v795$      const found = all(payload.selector).filter(isVisible);
         return '';
       };
       const labels = topRows.map(sectionOf);
-      const sectioned = labels.some(Boolean);
-      const rows = sectioned ? topRows.filter((row, i) => /messenger/i.test(labels[i])) : topRows;
+      const rows = topRows.filter((row, i) => !/bình luận|comment|instagram|whatsapp/.test(labels[i].normalize('NFC').toLocaleLowerCase()));
       const skipped = topRows.length - rows.length;
       const outside = found.length - scoped.length;$v795$),
 $v795$      if (!target) return { ok: false, rows: rows.length, matches: named.length, itemBefore };$v795$,
@@ -54,10 +53,10 @@ $v795$    rowPick.matches = Number(picked.matches) || 0
     rowPick.otherSection = Number(picked.skipped) || 0
     rowPick.outsideList = Number(picked.outside) || 0$v795$)
     WHERE id=2885 AND md5(code)='b9306b92d1e9460b5d68b4b5ccdf73e5';
-  UPDATE public.auto_engine_block_steps SET updated_at=now(), reviewed_code_md5='dd976b0abdf83b00d82bcf233bc6be2b'
+  UPDATE public.auto_engine_block_steps SET updated_at=now(), reviewed_code_md5='6d8d4815553de21bb222ac009328b96e'
     WHERE id=20 AND block_id=2885 AND reviewed_code_md5='b9306b92d1e9460b5d68b4b5ccdf73e5';
   IF NOT EXISTS (SELECT 1 FROM public.auto_blocks b JOIN public.auto_engine_block_steps s ON b.id=s.block_id
-      WHERE b.id=2885 AND s.id=20 AND md5(b.code)='dd976b0abdf83b00d82bcf233bc6be2b' AND s.reviewed_code_md5=md5(b.code))
+      WHERE b.id=2885 AND s.id=20 AND md5(b.code)='6d8d4815553de21bb222ac009328b96e' AND s.reviewed_code_md5=md5(b.code))
     THEN RAISE EXCEPTION 'V795: hậu kiểm block hoặc bước không khớp'; END IF;
 END $patch$;
 COMMIT;

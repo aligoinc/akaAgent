@@ -106,6 +106,7 @@ function inboxHtml(world) {
   let pickedAt = null, ignored = 0, rowsNow = []
   // Danh sách đầy đủ: khách vừa nhắn (đang mở) trên cùng. Lọc xong (sau filterDelay ms kể từ lúc bấm kết quả) còn một dòng không mang mã.
   const POST = { id: '900000000000001', name: 'Ưu đãi đặc biệt cho khách hàng thân thiết, đăng ký ngay hôm nay để nhận quà tặng và tư vấn miễn phí', comment: true }
+  const OTHER = { id: '900000000000002', channel: 'WHATSAPP' }
   const recent = (world.recent || [world.before, ...people.map(p => p.id).filter(id => id !== world.before)])
     .map(id => people.find(p => p.id === id)).filter(Boolean)
   const listFiltered = () => !!picked && world.filterDelay !== 'never' && now - pickedAt >= (world.filterDelay || 0)
@@ -116,7 +117,9 @@ function inboxHtml(world) {
     const sec = listFiltered() && !world.emptyList && world.sections
     const messengerRows = !sec ? [] : Array.from({ length: sec.messenger ?? 1 }, (_, i) => ({ id: '', name: world.rowName ?? picked.name, person: i ? { id: '10000000000009' + i, name: picked.name } : picked }))
     const commentRows = !sec ? [] : Array.from({ length: sec.comments || 0 }, () => ({ id: '', name: picked.name, person: POST }))
-    const list = sec ? messengerRows.concat(commentRows)
+    // other: mục khác (ví dụ WhatsApp) có hội thoại cùng tên khách; bấm vào mở hội thoại kênh đó.
+    const otherRows = !sec?.other ? [] : Array.from({ length: sec.other.count || 1 }, () => ({ id: '', name: picked.name, person: { ...OTHER, name: picked.name } }))
+    const list = sec ? messengerRows.concat(otherRows, commentRows)
       : listFiltered() ? (world.emptyList ? [] : [{ id: '', name: world.rowName ?? picked.name, person: picked }]) : recent.map(p => ({ id: p.id, name: p.name, person: p }))
     const key = JSON.stringify(list.map(r => [r.id, r.name, r.person.id]))
     if (key === renderRows.key) return
@@ -124,14 +127,17 @@ function inboxHtml(world) {
     rowsNow = list
     const rowHtml = (r, i) => '<div role="presentation" data-i="' + i + '"' + (r.id ? ' data-maiba-contact-id="' + r.id + '"' : ' class="_at41"') + '><div>'
       + (world.nested ? '<div role="presentation"><span></span></div>' : '<span></span>') + '</div><div>Tin gần nhất</div></div>'
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    const section = (label, part, from) => part.length ? '<div><div>' + esc(label) + '</div>' + part.map((r, i) => rowHtml(r, from + i)).join('') + '</div>' : ''
     $('rows').innerHTML = !sec ? list.map(rowHtml).join('')
-      : (messengerRows.length ? '<div><div>CUỘC TRÒ CHUYỆN TRÊN MESSENGER</div>' + messengerRows.map(rowHtml).join('') + '</div>' : '')
-        + (commentRows.length ? '<div><div>Bài viết &amp; bình luận trên Facebook</div>' + commentRows.map((r, i) => rowHtml(r, messengerRows.length + i)).join('') + '</div>' : '')
+      : section(sec.messengerLabel || 'CUỘC TRÒ CHUYỆN TRÊN MESSENGER', messengerRows, 0)
+        + section(sec.other?.label || '', otherRows, messengerRows.length)
+        + section(sec.commentLabel || 'Bài viết & bình luận trên Facebook', commentRows, messengerRows.length + otherRows.length)
     Array.from($('rows').querySelectorAll('[data-i]')).forEach(el => { el.querySelector('span').textContent = list[Number(el.dataset.i)].name })
   }
   const setUrl = person => {
     if (w.keepUrl || (world.n === 0 && world.keepUrlOnClick && current)) return
-    const q = new URLSearchParams({ asset_id: w.assetId || '${PAGE_UID}', mailbox_id: '${PAGE_UID}', selected_item_id: person.id, thread_type: w.threadType || (person.comment ? 'FB_COMMENT' : 'FB_MESSAGE') })
+    const q = new URLSearchParams({ asset_id: w.assetId || '${PAGE_UID}', mailbox_id: '${PAGE_UID}', selected_item_id: person.id, thread_type: w.threadType || (person.comment ? 'FB_COMMENT' : person.channel || 'FB_MESSAGE') })
     history.replaceState(null, '', '/latest/inbox/all?' + q)
   }
   const select = person => { setUrl(person); current = person; selectedAt = now; paint() }
