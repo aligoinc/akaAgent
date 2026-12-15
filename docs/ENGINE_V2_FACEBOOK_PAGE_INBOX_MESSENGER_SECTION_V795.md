@@ -1,7 +1,7 @@
 # V795: hộp thư Page, bỏ dòng dưới mục bình luận khi chọn cuộc trò chuyện
 
 15/12/2026. Anh chốt "Làm đi", rồi "Làm cả hai" (đổi cách lọc cho an toàn với giao diện tiếng Anh + thử trên Page thật), sau khi xem ảnh + DOM chẩn đoán yêu cầu 120 (máy nhân viên 318) và 121 (máy nhân viên 2651).
-**Chưa apply.** Chỉ dữ liệu: đổi code khối 2885 `[engine] fb_send_page_inbox_message` và md5 đã duyệt của bước 20. Không đổi mã lỗi, câu cho
+**Đã apply akachat 15:42:56 VN 15/12/2026** theo yêu cầu ("Apply và mở PR"; sổ `20261215084251`, md5 sổ = tệp `35728d17…`, không apply lại; [biên nhận](../migrations/snapshots/engine-facebook-v795/apply-receipt.json)). Chỉ dữ liệu: đổi code khối 2885 `[engine] fb_send_page_inbox_message` và md5 đã duyệt của bước 20. Không đổi mã lỗi, câu cho
 khách, chính sách hay app.
 
 - Migration: [migration_v795_facebook_page_inbox_messenger_section.sql](../migrations/migration_v795_facebook_page_inbox_messenger_section.sql),
@@ -76,7 +76,7 @@ người. 12/20 khách FB61 ngày 15/12 đã được chiến dịch khác của
 Chỉ dữ liệu (UPDATE `auto_blocks` + `auto_engine_block_steps`), không làm PostgREST nạp lại schema: áp dụng giờ nào cũng được.
 Desktop đọc code khối từ DB mỗi lượt, có hiệu lực ngay với mọi bản app chạy engine. Gỡ: chạy bản gỡ (trả khối về đúng V779, xoá dòng sổ).
 
-Theo dõi (`auto_run_steps` của khối 2885, `output->'rowPick'`):
+Theo dõi theo chiến dịch, trước / sau giờ apply: `scripts/engine-v2-facebook/v795-report.sql` (chỉ đọc). Từng lượt (`auto_run_steps` của khối 2885, `output->'rowPick'`):
 - `otherSection > 0` mà gửi được: khách có dòng bình luận cùng tên trước đây ra FB61.
 - `otherSection > 0` và `emptyList = true`: khách chỉ có bình luận, ra FB23.
 - FB61 (`err_fb_page_inbox_duplicate_name`) và FB24 có tiêu đề chữ dài (`length(openedName)` > 100) phải giảm hẳn.
