@@ -1,0 +1,208 @@
+{
+ "markers_prev_files_missing": [
+  "dist/build-10.0.0-work/markers-new.json",
+  "dist/build-10.1.0-work/markers-new.json",
+  "dist/build-10.2.0-work/markers-new.json",
+  "dist/build-10.3.0-work/markers-new.json",
+  "dist/build-10.4.0-work/markers-new.json",
+  "dist/build-10.5.0-work/markers-new.json",
+  "dist/build-10.6.0-work/markers-new.json",
+  "dist/build-10.7.0-work/markers-new.json",
+  "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+  "dist/build-10.8.0-work/markers-new.json",
+  "dist/build-10.9.0-work/markers-new.json",
+  "dist/build-11.0.0-work/markers-new.json",
+  "dist/build-11.1.0-work/markers-new.json",
+  "dist/build-11.2.0-work/markers-new.json",
+  "dist/build-11.3.0-work/markers-new.json"
+ ],
+ "markers_prev_checked": 126,
+ "version": "12.1.0",
+ "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.1.0",
+ "source_branch": "codex/release-12.1.0",
+ "source_commit": "bdaeb4f0ffdea2a2b5d9cc3242bc7661e8a6a855",
+ "source_base_commit": "9b48f7281b26980061823b949dfdc93331ef249b",
+ "version_overlay": [
+  "package.json",
+  "package-lock.json",
+  "version.txt"
+ ],
+ "version_note": "Commit đổi version bdaeb4f0 trên nhánh codex/release-12.1.0 (nền dev_3 9b48f728 sau #1027).",
+ "worktree_used": true,
+ "verified_at": "2026-12-15T12:29:22.242Z",
+ "source_inputs_verified": 3120,
+ "checks": {
+  "typecheck_node": "passed",
+  "typecheck_renderer": "passed",
+  "packaged_output_parity": "passed",
+  "desktop_secret_absence": "passed",
+  "source_markers": "passed",
+  "existing_installers_preserved": 34,
+  "host_native_restored": true
+ },
+ "artifacts": [
+  {
+   "id": "win",
+   "platform": "Windows x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.1.0/dist/akaAgent-Setup-12.1.0.exe",
+   "version": "12.1.0",
+   "resource_version": "12.1.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 627,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 156,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "pe_versions": {
+    "installer": {
+     "version": "12.1.0",
+     "file_version_ms": 786433,
+     "string_file_version": [
+      "12.1.0"
+     ],
+     "string_product_version": [
+      "12.1.0"
+     ],
+     "machine": "14c",
+     "authenticode_present": false
+    },
+    "app": {
+     "version": "12.1.0",
+     "file_version_ms": 786433,
+     "string_file_version": [
+      "12.1.0"
+     ],
+     "string_product_version": [
+      "12.1.0.0"
+     ],
+     "machine": "8664",
+     "authenticode_present": false
+    }
+   },
+   "installer_payload_parity": true,
+   "bytes": 154274233,
+   "sha256": "cd4d787237c7c8e593d99ff82f33145f2fde5fea8358dc3a773f9107d1903cc2",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.1.0/akaAgent-Setup-12.1.0.exe"
+  },
+  {
+   "id": "arm",
+   "platform": "macOS ARM64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.1.0/dist/akaAgent.dmg",
+   "version": "12.1.0",
+   "resource_version": "12.1.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 156,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "arm64",
+    "bundle_short_version": "12.1.0",
+    "bundle_version": "12.1.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 183756469,
+   "sha256": "87e3bcbd5c5057fc589b1a2549a671c99d5520122503ad2c94e0271fcb672475",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.1.0/akaAgent.dmg"
+  },
+  {
+   "id": "intel",
+   "platform": "macOS Intel x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.1.0/dist/akaAgentIntel.dmg",
+   "version": "12.1.0",
+   "resource_version": "12.1.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 156,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "x86_64",
+    "bundle_short_version": "12.1.0",
+    "bundle_version": "12.1.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 190960035,
+   "sha256": "7befa1c1354bfadccda481798defdb009fc0b9392a4397a6e0c484733ccfdeca",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.1.0/akaAgentIntel.dmg"
+  }
+ ],
+ "uploaded": false,
+ "published": false,
+ "database_changed": false,
+ "app_server_built": true,
+ "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.1.0-work",
+ "app_server": {
+  "file": "dist-server/akaAgent-Zalo-Server-Internal-Setup-12.1.0.exe",
+  "bytes": 140755930,
+  "sha256": "85f6f36aaf0ebd35ef5041ce614eb205328d41ec436c0df715c03dc5f8922cca",
+  "built_vn": "2026-12-15 19:25:55 - 19:27:20",
+  "private_dir": "dist-server/private/2026-12-15T12-25-55-493Z",
+  "verify": "scripts/staff-rls/verify-private-server-build.cjs exit 0",
+  "installed_on_vps": false,
+  "why": "#1021 đổi lõi engine (Nhắn tin theo SĐT dùng lại UID, sau công tắc campaign.phone_reuse_uid đang off), cùng tệp gói Server của #1020, #1027"
+ },
+ "deploys": {
+  "chat_web": {
+   "commit": "e33ec2a",
+   "image": "registry.fly.io/aka-agent-chat-web:chatweb-e33ec2a-20261215@sha256:aa366aa13e5973da01abd9a2d3ac35716ae67283953b139abb412aaec54e1af4",
+   "time_vn": "2026-12-15 19:29:41 - 19:30:17",
+   "rollback": "chatweb-c461efa-20261214@sha256:c989eb1603b730bb97dc719a841d18e6967538c4ec6f167807a1c31ae0071d8e"
+  },
+  "chatapi_api": {
+   "commit": "4ebe06d",
+   "image": "registry.fly.io/aka-agent-chat-api:dev-4ebe06d-20261215@sha256:f1d6f51b6995e072883bb334512d532e989698f8bb9ac84d1e18a55a3101be2b",
+   "time_vn": "2026-12-15 19:30:30 - 19:30:47",
+   "rollback": "dev-5dde892-20261214@sha256:93e6a9d506e5669fb4ff34c2258df4a10e57da550a544aa92dc50ddf6b4401e8"
+  },
+  "chatapi_worker": {
+   "commit": "4ebe06d",
+   "image": "same as chatapi_api",
+   "time_vn": "SIGTERM 19:31:00, stopped 19:31:11, started 19:31:24",
+   "rollback": "dev-e6ac80c-20261213@sha256:53ec729a77254407979d3b8b8daec33116d853b30a73cb1de930fe7707498155"
+  },
+  "web": {
+   "status": "not deployed",
+   "why": "dev_1 51a7c7bd không dựng được: tệp JS chính 2.104.360 byte vượt trần precache 2 MiB; bản sửa tách react/react-dom chờ anh cho mở PR"
+  }
+ },
+ "release_checks": {
+  "command": "scripts/release-checks/run.cjs --base 55838862",
+  "minutes": 9.2,
+  "passed": 212,
+  "known_failures": 4,
+  "unexplained_explained": 4,
+  "skipped_unchanged": 21,
+  "skipped_missing_data": 3
+ }
+}
