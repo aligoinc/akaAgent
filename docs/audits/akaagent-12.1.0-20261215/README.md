@@ -1,4 +1,4 @@
-# Build akaAgent 12.1.0 + App Server, deploy ChatApi `api` / `worker`, Chat Web — 15/12/2026
+# Build akaAgent 12.1.0 + App Server, deploy Web/API, ChatApi `api` / `worker`, Chat Web — 15/12/2026
 
 Yêu cầu của anh: "sync code mới đi, xem coi còn cái nào trên máy làm hôm nay chưa commit, merge ko? nếu ko thì deploy build đi" (19:09 VN 15/12).
 
@@ -66,17 +66,21 @@ Yêu cầu của anh: "sync code mới đi, xem coi còn cái nào trên máy l�
     - Lúc dừng `worker` có 3 lượt RUN01 (19:31:04).
     - 1 lượt nhắn người lạ đã ở bước gửi nên ghi "không rõ đã gửi", như các lần đổi `worker` trước.
   - Gỡ: `api` về `dev-5dde892-20261214`, `worker` về `dev-e6ac80c-20261213`.
-- **Web/API: chưa deploy.**
-  - `dev_1` `51a7c7bd` (#422) không dựng được: tệp JS chính 2.104.360 byte vượt trần precache 2 MiB của PWA.
-  - Bản Web đang chạy (`web-fae8557c-20261214-pwa3m`, deploy 00:01 VN 15/12, không phải lượt này) cũng có tệp chính 2.104.358 byte trong precache, tức lúc dựng đã nới trần mà không commit.
-  - Bản sửa tách `react` / `react-dom` thành chunk riêng (cách làm như #321, #377): tệp chính còn 1.917.404 byte.
-    - Dựng có PWA đạt.
-    - `vite preview` tải mọi chunk 200, trang dựng lên.
-    - Nằm chưa commit ở worktree `../akaAgentWebApp-react-chunk` (nhánh `claude/web-react-chunk`), chờ anh cho mở PR.
-  - Kiểm `dev_1` (không tính bản sửa):
+- **Web/API** (`aka-agent-web-app`, máy `48ee749f357398`):
+  - `dev_1` `51a7c7bd` (#422) ban đầu không dựng được: tệp JS chính 2.104.360 byte vượt trần precache 2 MiB của PWA.
+  - Bản Web chạy trước đó (`web-fae8557c-20261214-pwa3m`, deploy 00:01 VN 15/12, không phải lượt này) cũng có tệp chính 2.104.358 byte trong precache, tức lúc dựng đã nới trần mà không commit.
+  - Sửa ở [aligoinc/akaAgentWebApp#423](https://github.com/aligoinc/akaAgentWebApp/pull/423): tách `react` / `react-dom` thành chunk riêng, cách làm như #321, #377.
+    - Tệp chính còn 1.917.404 byte; `vite preview` tải đủ chunk, trang dựng lên.
+    - Merge `dev_1` 20:05:38 VN theo yêu cầu ("Mở PR, merge, deploy"; `beb6fe39`).
+  - Kiểm `dev_1` trước bản sửa (bản sửa chỉ đổi cách chia chunk lúc dựng):
     - Typecheck control-api / campaign-core / api / web đạt.
     - Test control-api 1.282, api 3.397 (19 bỏ qua).
     - Test web: 1.947 đạt, 4 hỏng ở `CampaignsPage.test.tsx` lúc máy đang build; chạy lại riêng tệp đó 113/113 đạt.
+  - Image `web-beb6fe39-20261215@sha256:92b8ea77532ad3935001e12c31b8e8926ac739b33d6127e7819fcb863784fb9e`, dựng trên máy dựng Fly từ `git archive`.
+  - Deploy 20:08:54–20:09:22 VN (v182), health 200.
+    - Trang thật tải đủ chunk 200; tệp chính 1.917.404 byte; service worker giữ cả tệp chính lẫn chunk `react`.
+    - Log API sau deploy 0 lỗi 5xx.
+  - Gỡ: `web-fae8557c-20261214-pwa3m@sha256:08e1efcdf9a42271cb7e01b508c4dbe93faaa421a349e885bb271c3e9fd018a1` (v181).
 
 ## Kiểm
 

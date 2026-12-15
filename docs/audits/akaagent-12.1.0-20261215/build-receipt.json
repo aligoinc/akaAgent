@@ -192,8 +192,13 @@
    "rollback": "dev-e6ac80c-20261213@sha256:53ec729a77254407979d3b8b8daec33116d853b30a73cb1de930fe7707498155"
   },
   "web": {
-   "status": "not deployed",
-   "why": "dev_1 51a7c7bd không dựng được: tệp JS chính 2.104.360 byte vượt trần precache 2 MiB; bản sửa tách react/react-dom chờ anh cho mở PR"
+   "commit": "beb6fe39",
+   "fix_pr": "aligoinc/akaAgentWebApp#423",
+   "image": "registry.fly.io/aka-agent-web-app:web-beb6fe39-20261215@sha256:92b8ea77532ad3935001e12c31b8e8926ac739b33d6127e7819fcb863784fb9e",
+   "time_vn": "2026-12-15 20:08:54 - 20:09:22",
+   "release": "v182",
+   "index_js_bytes": 1917404,
+   "rollback": "web-fae8557c-20261214-pwa3m@sha256:08e1efcdf9a42271cb7e01b508c4dbe93faaa421a349e885bb271c3e9fd018a1"
   }
  },
  "release_checks": {
