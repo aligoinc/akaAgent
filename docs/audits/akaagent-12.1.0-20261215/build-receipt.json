@@ -169,8 +169,23 @@
   "built_vn": "2026-12-15 19:25:55 - 19:27:20",
   "private_dir": "dist-server/private/2026-12-15T12-25-55-493Z",
   "verify": "scripts/staff-rls/verify-private-server-build.cjs exit 0",
-  "installed_on_vps": false,
-  "why": "#1021 đổi lõi engine (Nhắn tin theo SĐT dùng lại UID, sau công tắc campaign.phone_reuse_uid đang off), cùng tệp gói Server của #1020, #1027"
+  "installed_on_vps": true,
+  "why": "#1021 đổi lõi engine (Nhắn tin theo SĐT dùng lại UID, sau công tắc campaign.phone_reuse_uid đang off), cùng tệp gói Server của #1020, #1027",
+  "vps": {
+   "running_since_vn": "2026-12-15 20:09",
+   "old_process_stopped_vn": "20:08",
+   "evidence": "edge_logs IP VPS: recover_server_zalo_running_state 20:08, claim_account_operation 20:09-20:12, đọc campaign.phone_reuse_uid từ 20:10; 0 lỗi 5xx",
+   "engine_server": "ngừng 20:09, chạy lại 20:10; 1 RUN01; 0 lượt mở quá 3 phút",
+   "logged_out_on_reload": {
+    "accounts": 37,
+    "organizations": 31,
+    "active_24h": [
+     10048,
+     11162,
+     13561
+    ]
+   }
+  }
  },
  "deploys": {
   "chat_web": {
