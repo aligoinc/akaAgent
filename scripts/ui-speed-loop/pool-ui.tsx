@@ -32,7 +32,7 @@ window.electronAPI = new Proxy(handlers, { get(target, key: string) {
 
 useThemeStore.setState({ theme: 'light' } as any)
 document.body.classList.add('theme-light')
-useAuthStore.setState({ user: { staffId: 41, organizationId: 1, name: 'Người thử', organizationName: 'Tổ chức thử', chatWebEnabledAtLogin: true, entitlements: normalizeEntitlements({ facebookCore: true, zalo: true, sms: true, email: true } as any), tiktokEnabled: true,
+useAuthStore.setState({ user: { staffId: 41, organizationId: 1, name: 'Người thử', organizationName: 'Tổ chức thử', chatWebEnabledAtLogin: true, entitlements: normalizeEntitlements({ facebookCore: true, zalo: true, sms: true, email: true } as any), tiktokEnabled: true, webPostEnabled: true,
   zaloAccountCapabilities: { qr: true, web: true, server: true } } as any })
 useCampaignStore.setState({
   accounts: POOL.accounts as any,

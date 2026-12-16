@@ -6503,7 +6503,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     <div className="campaign-new-top">
       <CampaignTopRow onCreate={() => openCreateForm('quick')} onCreateFull={() => openCreateForm('full')} onCreateAgent={() => setShowAgentForm(true)}
         onReload={handleReloadCampaigns} reloading={showCampaignTableLoading} onManageActions={canManageCampaignActions ? () => setShowActionManager(true) : undefined}
-        listingMenu={webPostEnabled ? <ListingEntryMenu onManual={() => setListingForm({ campaign: null, clone: false })} onSource={() => setListingSourceForm({ campaignId: null, cloneFrom: null })} /> : undefined} />
+        listing={webPostEnabled ? { onManual: () => setListingForm({ campaign: null, clone: false }), onSource: () => setListingSourceForm({ campaignId: null, cloneFrom: null }) } : undefined} />
       {renderToday?.(todayActions)}
       {accountStrip}
       <div className="campaign-status-tabs">

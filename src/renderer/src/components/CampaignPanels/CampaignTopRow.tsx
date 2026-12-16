@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, FileText, Plus, RefreshCw, Search, Settings2, Sparkles, Zap } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, ClipboardCopy, FileText, PenLine, Plus, RefreshCw, Search, Settings2, Sparkles, Zap } from 'lucide-react'
 import CampaignActionMenu from './CampaignActionMenu'
 import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
 
@@ -10,15 +10,15 @@ interface CampaignTopRowProps {
   onReload: () => void
   reloading: boolean
   onManageActions?: () => void
-  /** Menu "Đăng tin BĐS" (chỉ tổ chức được mở). */
-  listingMenu?: ReactNode
+  /** Hai cách đăng tin BĐS, nằm trong menu mũi tên của nút Tạo chiến dịch (chỉ tổ chức được mở). */
+  listing?: { onManual: () => void; onSource: () => void }
 }
 
 export const PALETTE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '⌘ K' : 'Ctrl K'
 export const CREATE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '⌘N' : 'Ctrl N'
 
 /** Hàng đầu trang Chiến dịch (giao diện mới): ô tìm / gõ việc + nút Tạo chiến dịch. */
-export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, onReload, reloading, onManageActions, listingMenu }: CampaignTopRowProps) {
+export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, onReload, reloading, onManageActions, listing }: CampaignTopRowProps) {
   const showPalette = useCommandPaletteStore(state => state.show)
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -52,21 +52,23 @@ export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, 
       <button type="button" className="btn btn-secondary btn-icon campaign-top-icon" onClick={onReload} disabled={reloading} title="Tải lại danh sách" aria-label="Tải lại danh sách">
         <RefreshCw size={15} className={reloading ? 'spin' : ''} />
       </button>
-      {listingMenu}
       <div className="campaign-create-group">
         <button type="button" className="btn btn-primary campaign-create-main" onClick={onCreate} title={`Tạo chiến dịch (${CREATE_KEY_LABEL})`}><Plus size={16} aria-hidden="true" /> Tạo chiến dịch</button>
         <button type="button" ref={caretRef} className="btn btn-primary campaign-create-more" aria-label="Cách tạo khác" title="Cách tạo khác" aria-haspopup="menu" aria-expanded={!!menu}
           onClick={event => {
             if (menu) { setMenu(null); return }
             const rect = event.currentTarget.getBoundingClientRect()
-            setMenu({ top: rect.bottom + 6, left: Math.max(8, rect.right - 250) })
+            setMenu({ top: rect.bottom + 6, left: Math.max(8, rect.right - 260) })
           }}><ChevronDown size={14} aria-hidden="true" /></button>
       </div>
-      {menu && <CampaignActionMenu ref={menuRef} style={{ ...menu, width: 250 }} groups={[{ key: 'create', items: [
+      {menu && <CampaignActionMenu ref={menuRef} style={{ ...menu, width: 260, maxHeight: `calc(100vh - ${Math.round(menu.top) + 8}px)`, overflowY: 'auto' }} groups={[{ key: 'create', items: [
         { key: 'quick', label: 'Tạo nhanh', icon: <Zap size={14} />, onSelect: pick(onCreate) },
         { key: 'full', label: 'Mở form đầy đủ', icon: <FileText size={14} />, onSelect: pick(onCreateFull) },
         { key: 'agent', label: 'Thêm bằng Agent', icon: <Sparkles size={14} />, onSelect: pick(onCreateAgent) }
-      ] }]} />}
+      ] }, ...(listing ? [{ key: 'listing', heading: 'Đăng tin BĐS', items: [
+        { key: 'listing-manual', label: 'Nhập tin', title: 'Nhập một tin, aka điền giúp và đăng lên nhiều trang.', icon: <PenLine size={14} />, onSelect: pick(listing.onManual) },
+        { key: 'listing-source', label: 'Copy từ nguồn', title: 'Dán link trang tin của bạn, mỗi ngày aka lấy tin mới.', icon: <ClipboardCopy size={14} />, onSelect: pick(listing.onSource) }
+      ] }] : [])]} />}
     </div>
   )
 }

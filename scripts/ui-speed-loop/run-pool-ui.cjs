@@ -129,6 +129,20 @@ async function main() {
     const mac = seed % 2 === 1
     book.check(`ui.shortcutLabel: nhãn phím tắt không theo máy ${mac ? 'Mac' : 'Windows'}`, mac ? keyLabels.kbd === '⌘ K' && keyLabels.create === 'Tạo chiến dịch (⌘N)'
       : keyLabels.kbd === 'Ctrl K' && keyLabels.create === 'Tạo chiến dịch (Ctrl N)', keyLabels)
+    // Đăng tin BĐS nằm trong menu mũi tên của nút Tạo chiến dịch (anh yêu cầu 16/12), không còn nút riêng.
+    book.check('ui.listingButton: giao diện mới còn nút Đăng tin BĐS riêng', await page.locator('.campaign-new-top .listing-entry-menu').count() === 0, {})
+    await page.locator('.campaign-create-more').click()
+    const createMenu = await page.$$eval('.campaign-action-menu [role="menuitem"], .campaign-action-menu-heading', nodes => nodes.map(node => node.textContent.trim()))
+    book.check('ui.createMenu: menu Tạo chiến dịch thiếu mục Đăng tin BĐS', JSON.stringify(createMenu) === JSON.stringify(['Tạo nhanh', 'Mở form đầy đủ', 'Thêm bằng Agent', 'Đăng tin BĐS', 'Nhập tin', 'Copy từ nguồn']), { createMenu })
+    const manualClicked = await page.locator('.campaign-action-menu [data-menu-key="listing-manual"]').click({ timeout: 3000 }).then(() => true, () => false)
+    if (!manualClicked) await page.keyboard.press('Escape')
+    const listingOpened = manualClicked && await page.locator('.listing-post-modal').waitFor({ timeout: 8000 }).then(() => true, () => false)
+    book.check('ui.createMenu: bấm Nhập tin không mở form Đăng tin BĐS', listingOpened && await page.locator('.campaign-action-menu').count() === 0, { listingOpened })
+    if (listingOpened) {
+      await page.locator('.listing-post-modal [aria-label="Đóng"], .listing-post-modal .modal-close, .listing-post-modal button:has-text("Đóng")').first().click().catch(() => {})
+      await page.locator('.listing-post-modal').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    }
+    book.check('ui.createMenu: form Đăng tin BĐS không đóng được', await page.locator('.listing-post-modal').count() === 0, {})
     // 2. Cần xử lý
     const accountById = new Map(accountList.map(a => [a.id, a]))
     const expectAttention = campaigns.filter(c => campaignShortReason(c, accountById.get(c.accountId), Date.now())?.needsAction).length

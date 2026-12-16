@@ -52,6 +52,8 @@ export function makePoolHandlers(state: any) {
     listAccounts: () => POOL.accounts, listZaloFriendBlocklists: () => [], listZaloFriendBlocklistPage: () => ({ contacts: [], total: 0 }), listAkaBizContactTags: () => [],
     listSendExclusionGroups: () => ({ groups: [], blocklists: [], revision: 1 }), listCampaignInputData: () => [],
     createCampaignInputDataBatch: (request: any) => { state.creates.push({ rows: request }); return 0 },
+    // Đăng tin BĐS: chỉ mục nhóm tin rỗng (bản thử không có chiến dịch đăng tin).
+    listingPostCall: () => ({ ok: true, data: [] }),
     saveCampaignDraft: (request: any) => ({ ...request, revision: 2, updatedAt: new Date().toISOString() }),
     webEnrichment: new Proxy({}, { get: (_target, key: string) => key.startsWith('on') ? () => () => {} : async () => key === 'state' ? [] : null }),
     onCampaignEventsBatch: (callback: any) => { state.batchListeners.push(callback); return () => { state.batchListeners = state.batchListeners.filter((item: any) => item !== callback) } }

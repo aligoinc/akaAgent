@@ -24,7 +24,7 @@ const user = {
   staffId: 41, organizationId: 1, name: 'Người thử', username: TEST_USERNAME, organizationName: 'Tổ chức thử', isAdminAkabiz: false, isAdmin: true,
   useTestWorkflow: false, isZaloServer: false, isZaloShowWeb: false, zaloAccountCapabilities: { qr: true, web: true, server: true },
   entitlements: normalizeEntitlements({ facebookCore: true, zalo: true, sms: true, email: true } as any), accountProducts: [], isChatSync: false,
-  campaignEngineV2: true, tiktokEnabled: true
+  campaignEngineV2: true, tiktokEnabled: true, webPostEnabled: true
 }
 const loginOptions = { rememberLogin: false, autoLogin: false, startupEnabled: false }
 let signedIn = false
