@@ -95,11 +95,11 @@ interface SidebarNavItem {
 
 /** Nhóm mục của menu giao diện mới (theo việc khách làm); mục không có quyền thì không nằm trong danh sách nên nhóm tự ngắn lại. */
 const NAV_GROUPS: Array<{ label: string; keys: string[] }> = [
-  { label: 'Hằng ngày', keys: ['campaigns', 'fb-messages', 'reports', 'chat', 'crm'] },
+  { label: 'Hằng ngày', keys: ['campaigns', 'accounts', 'fb-messages', 'reports', 'chat', 'crm'] },
   { label: 'Data', keys: ['data-scan', 'data-groups'] },
   { label: 'Nội dung', keys: ['content-templates', 'media'] },
   { label: 'Tự động', keys: ['automations', 'event-bot', 'keyword-bot'] },
-  { label: 'Thiết bị', keys: ['accounts', 'browsers', 'proxy'] },
+  { label: 'Thiết bị', keys: ['browsers', 'proxy'] },
   { label: 'Quản trị', keys: ['workflow-editor', 'admin'] }
 ]
 
