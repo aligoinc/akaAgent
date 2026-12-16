@@ -99,8 +99,9 @@ export interface PaletteItem {
 }
 
 export const PALETTE_CREATE_ITEMS: readonly PaletteItem[] = [
-  { key: 'create:quick', kind: 'create', group: 'Việc', label: 'Tạo chiến dịch', sub: 'Tạo nhanh', createView: 'quick' },
-  { key: 'create:full', kind: 'create', group: 'Việc', label: 'Tạo chiến dịch bằng form đầy đủ', createView: 'full' }
+  // Tạo chiến dịch mặc định mở form đầy đủ (anh yêu cầu 16/12/2026); Tạo nhanh là cách phụ.
+  { key: 'create:full', kind: 'create', group: 'Việc', label: 'Tạo chiến dịch', sub: 'Form đầy đủ', createView: 'full' },
+  { key: 'create:quick', kind: 'create', group: 'Việc', label: 'Tạo nhanh chiến dịch', sub: 'Dán danh sách, chọn tài khoản', createView: 'quick' }
 ]
 
 /**

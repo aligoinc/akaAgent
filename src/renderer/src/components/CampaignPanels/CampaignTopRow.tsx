@@ -4,8 +4,10 @@ import CampaignActionMenu, { isKeyboardClick } from './CampaignActionMenu'
 import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
 
 interface CampaignTopRowProps {
+  /** Nút "Tạo chiến dịch" và Ctrl N: mở form đầy đủ (anh yêu cầu 16/12/2026). */
   onCreate: () => void
-  onCreateFull: () => void
+  /** Tạo nhanh: cách phụ trong menu mũi tên. */
+  onCreateQuick: () => void
   onCreateAgent: () => void
   onReload: () => void
   reloading: boolean
@@ -18,7 +20,7 @@ export const PALETTE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '�
 export const CREATE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '⌘N' : 'Ctrl N'
 
 /** Hàng đầu trang Chiến dịch (giao diện mới): ô tìm / gõ việc + nút Tạo chiến dịch. */
-export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, onReload, reloading, onManageActions, listing }: CampaignTopRowProps) {
+export default function CampaignTopRow({ onCreate, onCreateQuick, onCreateAgent, onReload, reloading, onManageActions, listing }: CampaignTopRowProps) {
   const showPalette = useCommandPaletteStore(state => state.show)
   const [menu, setMenu] = useState<{ top: number; left: number; keyboard: boolean } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -62,8 +64,8 @@ export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, 
           }}><ChevronDown size={14} aria-hidden="true" /></button>
       </div>
       {menu && <CampaignActionMenu ref={menuRef} onClose={() => setMenu(null)} openedByKeyboard={menu.keyboard} style={{ top: menu.top, left: menu.left, width: 260, maxHeight: `calc(100vh - ${Math.round(menu.top) + 8}px)`, overflowY: 'auto' }} groups={[{ key: 'create', items: [
-        { key: 'quick', label: 'Tạo nhanh', icon: <Zap size={14} />, onSelect: pick(onCreate) },
-        { key: 'full', label: 'Mở form đầy đủ', icon: <FileText size={14} />, onSelect: pick(onCreateFull) },
+        { key: 'full', label: 'Mở form đầy đủ', icon: <FileText size={14} />, onSelect: pick(onCreate) },
+        { key: 'quick', label: 'Tạo nhanh', icon: <Zap size={14} />, onSelect: pick(onCreateQuick) },
         { key: 'agent', label: 'Thêm bằng Agent', icon: <Sparkles size={14} />, onSelect: pick(onCreateAgent) }
       ] }, ...(listing ? [{ key: 'listing', heading: 'Đăng tin BĐS', items: [
         { key: 'listing-manual', label: 'Nhập tin', title: 'Nhập một tin, aka điền giúp và đăng lên nhiều trang.', icon: <PenLine size={14} />, onSelect: pick(listing.onManual) },

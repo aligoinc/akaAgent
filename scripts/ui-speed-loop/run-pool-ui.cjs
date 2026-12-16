@@ -96,7 +96,7 @@ async function main() {
   fs.writeFileSync(path.join(directory, 'pool.js'), `window.electronAPI = { platform: '${platform}' }; window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
   fs.writeFileSync(path.join(directory, 'index.html'), `<!doctype html><html lang="vi" data-theme="light"><meta charset="utf-8"><link rel="stylesheet" href="${entry}.css"><body><div id="root"></div><script src="pool.js"></script><script src="${entry}.js"></script></body></html>`)
   if (args['build-only']) {
-    // Chỉ dựng tệp cho cửa sổ thử (Electron, thao tác tay / Codex): Ctrl N, Tạo nhanh mở form thật như app.
+    // Chỉ dựng tệp cho cửa sổ thử (Electron, thao tác tay / Codex): Ctrl N (form đầy đủ), Tạo nhanh mở form thật như app.
     // `platform` đặt trước bundle như preload của app (nhãn ⌘ K tính lúc nạp module).
     fs.writeFileSync(path.join(directory, 'pool.js'), `window.__DESK__ = true; window.electronAPI = { platform: 'darwin' }; window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
     fs.cpSync(directory, args['build-only'], { recursive: true })
@@ -149,7 +149,7 @@ async function main() {
     book.check('ui.listingButton: giao diện mới còn nút Đăng tin BĐS riêng', await page.locator('.campaign-new-top .listing-entry-menu').count() === 0, {})
     await page.locator('.campaign-create-more').click()
     const createMenu = await page.$$eval('.campaign-action-menu [role="menuitem"], .campaign-action-menu-heading', nodes => nodes.map(node => node.textContent.trim()))
-    book.check('ui.createMenu: menu Tạo chiến dịch thiếu mục Đăng tin BĐS', JSON.stringify(createMenu) === JSON.stringify(['Tạo nhanh', 'Mở form đầy đủ', 'Thêm bằng Agent', 'Đăng tin BĐS', 'Nhập tin', 'Copy từ nguồn']), { createMenu })
+    book.check('ui.createMenu: menu Tạo chiến dịch sai mục / sai thứ tự (form đầy đủ đứng đầu, rồi Tạo nhanh, Agent, Đăng tin BĐS)', JSON.stringify(createMenu) === JSON.stringify(['Mở form đầy đủ', 'Tạo nhanh', 'Thêm bằng Agent', 'Đăng tin BĐS', 'Nhập tin', 'Copy từ nguồn']), { createMenu })
     const manualClicked = await page.locator('.campaign-action-menu [data-menu-key="listing-manual"]').click({ timeout: 3000 }).then(() => true, () => false)
     if (!manualClicked) await page.keyboard.press('Escape')
     const listingOpened = manualClicked && await page.locator('.listing-post-modal').waitFor({ timeout: 8000 }).then(() => true, () => false)
@@ -159,6 +159,29 @@ async function main() {
       await page.locator('.listing-post-modal').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
     }
     book.check('ui.createMenu: form Đăng tin BĐS không đóng được', await page.locator('.listing-post-modal').count() === 0, {})
+    // Tạo chiến dịch mặc định là form đầy đủ (anh yêu cầu 16/12): nút chính và Ctrl N / ⌘N mở form đầy đủ; Tạo nhanh chỉ ở menu mũi tên.
+    const formOverlay = page.locator('.campaign-form-modal-overlay')
+    const openedView = async open => {
+      await open()
+      const view = await Promise.race([
+        page.locator('.campaign-form-modal-overlay .stepper-layout').waitFor({ timeout: 12000 }).then(() => 'full'),
+        page.locator('.campaign-form-modal-overlay .quick-view').waitFor({ timeout: 12000 }).then(() => 'quick')
+      ]).catch(() => 'none')
+      // Form đầy đủ: nút X "Đóng"; màn Tạo nhanh: nút "← Chiến dịch".
+      await formOverlay.locator('.quick-back, .modal-header [aria-label="Đóng"]').first().click().catch(() => {})
+      await formOverlay.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+      return view
+    }
+    const viaButton = await openedView(() => page.locator('.campaign-create-main').click())
+    book.check('ui.createDefault: nút Tạo chiến dịch không mở form đầy đủ', viaButton === 'full', { viaButton })
+    // Trang thử gắn phím tắt vào bảng lệnh thật nhưng chỉ ghi lại kiểu form được yêu cầu (cửa sổ thử --build-only mới mở form).
+    const createsBefore = await page.evaluate(() => window.smoke.state.creates.length)
+    await page.keyboard.press(mac ? 'Meta+n' : 'Control+n')
+    const viaKey = await page.waitForFunction(count => window.smoke.state.creates.length > count && window.smoke.state.creates.at(-1), createsBefore, { timeout: 5000 }).then(handle => handle.jsonValue(), () => 'none')
+    book.check(`ui.createDefault: ${mac ? '⌘N' : 'Ctrl N'} không mở form đầy đủ`, viaKey === 'full', { viaKey })
+    const viaQuick = await openedView(async () => { await page.locator('.campaign-create-more').click(); await page.locator('.campaign-action-menu [data-menu-key="quick"]').click() })
+    book.check('ui.createDefault: mục Tạo nhanh của menu mũi tên không mở Tạo nhanh', viaQuick === 'quick', { viaQuick })
+    book.check('ui.createDefault: form tạo chiến dịch không đóng được', await formOverlay.count() === 0, {})
     // 2. Cần xử lý
     const accountById = new Map(accountList.map(a => [a.id, a]))
     const expectAttention = campaigns.filter(c => campaignShortReason(c, accountById.get(c.accountId), Date.now())?.needsAction).length

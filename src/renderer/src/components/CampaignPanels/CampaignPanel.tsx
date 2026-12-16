@@ -6536,7 +6536,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
   const newLayoutTop = isNewLayout ? (
     <div className="campaign-new-top">
-      <CampaignTopRow onCreate={() => openCreateForm('quick')} onCreateFull={() => openCreateForm('full')} onCreateAgent={() => setShowAgentForm(true)}
+      <CampaignTopRow onCreate={() => openCreateForm('full')} onCreateQuick={() => openCreateForm('quick')} onCreateAgent={() => setShowAgentForm(true)}
         onReload={handleReloadCampaigns} reloading={showCampaignTableLoading} onManageActions={canManageCampaignActions ? () => setShowActionManager(true) : undefined}
         listing={webPostEnabled ? { onManual: () => setListingForm({ campaign: null, clone: false }), onSource: () => setListingSourceForm({ campaignId: null, cloneFrom: null }) } : undefined} />
       {renderToday?.(todayActions)}

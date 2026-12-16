@@ -77,7 +77,7 @@ export default function CommandPalette({ screens, onCreate, onOpenAccount, onSho
         else state.show()
       } else if (key === 'n' && !useCommandPaletteStore.getState().open && !dialogOpen()) {
         event.preventDefault()
-        onCreate('quick')
+        onCreate('full')
       }
     }
     window.addEventListener('keydown', onKey)

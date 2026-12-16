@@ -223,7 +223,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await palette.getByRole('option', { name: /Zalo Lan/ }).click()
   assert.deepEqual((await st()).accountsOpened, [103])
   await page.keyboard.press('Control+n')
-  assert.deepEqual((await st()).creates, ['quick'])
+  assert.deepEqual((await st()).creates, ['full'], 'Ctrl N mở form đầy đủ (anh yêu cầu 16/12/2026)')
   // 6c. Báo thành công ngắn = dòng nhỏ tự tắt; báo lỗi vẫn là hộp, Esc đóng hộp trên cùng (xác nhận trước, rồi báo)
   await page.evaluate(() => window.smoke.ui.getState().showAlert('Đã lưu chiến dịch.', 'success'))
   await page.locator('.app-toast', { hasText: 'Đã lưu chiến dịch.' }).waitFor()
@@ -238,7 +238,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   assert.equal((await st()).confirmed, undefined, 'Esc không chạy nút xác nhận')
   pass('báo thành công ngắn thành dòng nhỏ; Esc đóng từng hộp một từ trên xuống, không bấm Đồng ý')
 
-  pass('bảng lệnh: tạm dừng theo câu gõ (có Hoàn tác), không có kết quả, Esc, mở chiến dịch / màn hình / tài khoản, Ctrl N tạo nhanh')
+  pass('bảng lệnh: tạm dừng theo câu gõ (có Hoàn tác), không có kết quả, Esc, mở chiến dịch / màn hình / tài khoản, Ctrl N mở form đầy đủ')
 
   // 7. Tài khoản
   await page.locator('.campaign-chip', { hasText: 'Zalo Lan' }).click()
