@@ -111,3 +111,30 @@ Hành vi đổi kèm theo: "0909 123 456 7" (thừa một số, cách bằng d�
 
 Kiểm lại sau khi sửa: phần lõi 1–15 (3 mẫu data) sạch; giao diện 1–11 sạch; 13 bài kiểm có sẵn đạt (bài ô dán thêm mục 8, 22 dòng); typecheck hai phía đạt.
 Vòng 5 có lỗi nên đếm lại từ vòng 6.
+
+## Vòng 6 (16/12): sạch
+
+Phần lõi hạt giống 16 (mẫu 3), 17 (mẫu 2), 18 (mẫu 1) × 5.000; phần nền 16, 17, 18; giao diện 12, 13, 14. Không có lỗi.
+
+## Vòng 7 (16/12): sạch
+
+Mẫu data thật thứ tư: 4.000 dòng tên + SĐT khác (lấy mẫu ngẫu nhiên lại), 597 ghi chú chiến dịch khác nhau kèm trạng thái (85 ghi chú chưa có ở mẫu cũ). Phần lõi hạt giống 19, 20, 21 × 5.000; phần nền 19, 20, 21; giao diện 15, 16, 17. Không có lỗi.
+
+## Vòng 8 (16/12): sạch
+
+Cỡ mẫu lớn hơn, trộn cả bốn mẫu data: phần lõi hạt giống 22–25 × 8.000 (1,0–1,2 triệu phép kiểm mỗi hạt giống); phần nền 22, 23, 24 × 800 (~28 nghìn phép kiểm mỗi hạt giống); giao diện 18–21. Không có lỗi.
+
+Vòng 6, 7, 8 sạch liền: dừng vòng lặp tự động. Bản build cuối (sau mọi bản sửa) dựng được.
+
+## Kết quả
+
+| | |
+|---|---|
+| Lỗi tìm ra và đã sửa | 11 (vòng 1: 7, vòng 2: 1, vòng 3: 1, vòng 5: 2), đều ở giao diện / `src/shared`, không cần sửa tiến trình chính |
+| Mốc git | `43935b44f` (vòng 1), `a4fed1622` (vòng 2), `2bc5fffc2` (vòng 3), `397a44fa1` (vòng 5), mốc ghi nhật ký cuối |
+| Câu mới cho khách | "Không rõ" (trạng thái lạ / rỗng), "Mọi ngày trong tuần", "Mọi ngày trong tháng", "N ngày mỗi tháng"; dùng lại "Chưa có máy gửi" |
+| Chờ anh quyết | số trần đầu dòng không dấu khi dòng không còn chữ khác ("1322 (0370 001 002)"): tên hay số thứ tự (vòng 5) |
+| Chưa làm | chạy app thật bằng Codex Computer Use: tài khoản `dung` đang gắn với máy khác (MacBook-Pro-cua-akabiz-2, đang mở app), Mac mini này không đăng nhập được; đổi máy trong DB chờ anh duyệt |
+
+Thấy khi đọc code, bộ kiểm chưa bắt (chỉ ghi, chưa sửa), thêm vào danh sách vòng 1:
+11. Ô dán: "0909123456 18.07.2024 Lan" (ngày viết bằng dấu chấm đứng ngay sau SĐT) và "100. 1322 0909123456" vẫn bị báo sai như trước.
