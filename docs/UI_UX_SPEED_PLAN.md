@@ -8,7 +8,7 @@ Bản vẽ đầy đủ (dữ liệu mẫu): https://claude.ai/artifact/NB9xXEGb
 
 ## 0. Tình trạng (16/12/2026)
 
-Đã code cả 5 đợt trên nhánh `claude/ui-ux-x10-dev3` (worktree `.claude/worktrees/ui-ux-x10-dev3`), chưa commit, chưa build bộ cài, chưa chạy trên Electron thật. Không đổi DB, không migration, không thêm vòng đọc định kỳ, không sửa bộ chạy / giới hạn / lịch / engine. Codex làm `src/main` + `src/preload` theo [hợp đồng](ui-ux-x10/API_CONTRACT.md) và [phương án phần nền](ui-ux-x10/PLAN_backend_dot1_2.md); Claude làm hợp đồng, `src/shared`, giao diện và kiểm thử. Chín câu ở mục 8 lấy theo đề xuất (anh: "Hãy làm hết tất cả các đợt, hoàn thiện 100%").
+Đã code cả 5 đợt trên nhánh `claude/ui-ux-x10-dev3`, nay `akaagent_v2` (worktree `.claude/worktrees/ui-ux-x10-dev3`), chưa commit, chưa build bộ cài, chưa chạy trên Electron thật. Không đổi DB, không migration, không thêm vòng đọc định kỳ, không sửa bộ chạy / giới hạn / lịch / engine. Codex làm `src/main` + `src/preload` theo [hợp đồng](ui-ux-x10/API_CONTRACT.md) và [phương án phần nền](ui-ux-x10/PLAN_backend_dot1_2.md); Claude làm hợp đồng, `src/shared`, giao diện và kiểm thử. Chín câu ở mục 8 lấy theo đề xuất (anh: "Hãy làm hết tất cả các đợt, hoàn thiện 100%").
 
 Đợt 1 (A):
 - A1: gói giao diện tải ngay lúc mở app 20,1 MB → 4,1 MB (đo bản build 16/12: tệp chính và CSS, không tính phần tải khi mở). Monaco của Cài đặt Workflow (7,3 MB), hai form chiến dịch (form thường 1,5 MB), Quét data, Nhóm data, Thêm data tải khi mở; form tải sẵn lúc rảnh.

@@ -1,6 +1,6 @@
 # Vòng kiểm thử phương án tốc độ và giao diện (docs/UI_UX_SPEED_PLAN.md)
 
-Bắt đầu 16/12/2026, nhánh `claude/ui-ux-x10-dev3-loop` (mốc trước vòng lặp: `2216cc181`).
+Bắt đầu 16/12/2026, nhánh `claude/ui-ux-x10-dev3-loop`, nay đổi tên `akaagent_v2` (mốc trước vòng lặp: `2216cc181`).
 Yêu cầu: lặp "lấy mẫu ngẫu nhiên → kiểm → sửa → kiểm lại mẫu cũ" tới khi 3 vòng liền không còn lỗi.
 Phương án sửa: agent mô hình cao hơn viết; Claude code giao diện / `src/shared` / bài kiểm, Codex chỉ code tiến trình chính.
 
@@ -204,6 +204,10 @@ Giao diện cũ vẫn còn nguyên ("Dùng giao diện cũ" ở menu tài khoả
 
 Bộ kiểm: giao diện chạy xen kẽ như Windows (hạt giống chẵn: "Ctrl K", "Ctrl N") và Mac (lẻ); trước đó mọi vòng sau lỗi 13 chỉ kiểm như Mac. Hạt giống 90–93: sạch.
 
+## Số điện thoại trong bài kiểm (16/12, trước khi đẩy GitHub)
+
+16 số điện thoại trong bài kiểm ô dán, tài liệu lỗi và hai dòng chú thích của `src/shared/quickPaste.ts` lấy từ mẫu data khách thật. Trước khi đẩy, em viết lại lịch sử 19 commit để thay chúng bằng số giả cùng dạng (giữ đầu số nhà mạng, độ dài, dấu cách / chấm / ngoặc, chữ số toàn khổ), nên mã commit trong bảng trên đã đổi theo. Bài kiểm ô dán, phần lõi (hạt giống 100–101) và typecheck chạy lại đều đạt. Nhánh trước khi che giữ ở máy: `backup/ui-ux-x10-dev3-loop-truoc-che-so` (không đẩy).
+
 ## Kết quả
 
 Dừng sau vòng 16: vòng 14, 15, 16 sạch liền (lần trước dừng ở vòng 8, mẫu mới ở vòng 9, 10, 13 lại tìm thêm lỗi).
@@ -211,7 +215,7 @@ Dừng sau vòng 16: vòng 14, 15, 16 sạch liền (lần trước dừng ở v
 | | |
 |---|---|
 | Lỗi tìm ra và đã sửa | 14: vòng 1: 7, vòng 2: 1, vòng 3: 1, vòng 5: 2, vòng 9: 1 (cột Tiến độ tràn ngang ở cửa sổ 1024px), vòng 10: 1 (Codex trên màn hình thật: nút ghi "Ctrl N" trên Mac), vòng 13: 1 (ô dán, số thứ tự trước SĐT kiểu +84). Đều ở giao diện / `src/shared`, không sửa tiến trình chính, không đổi DB |
-| Mốc git | `43935b44f`, `a4fed1622`, `2bc5fffc2`, `397a44fa1`, `2d842fbd7`, `f90c236d2`, `17b1c7109` (bản sửa); `3eb39ef85`, `5f702a59c` (cửa sổ thử, bản giả); các mốc nhật ký |
+| Mốc git | `2ae461727`, `bf5b0154e`, `0ceb4a438`, `b3ee684d9`, `9988dd44d`, `2f1dbd879`, `7c7a10223` (bản sửa); `f6267bd33`, `dcb64e8e4` (cửa sổ thử, bản giả); các mốc nhật ký |
 | Bấm thử trên màn hình thật | Codex (Computer Use) trên bản chạy thử cả app (App.tsx thật, máy chủ giả trong trang, tài khoản `test` / `123` chỉ có ở đó, 100 chiến dịch thật đã che): lần 3 làm hết 7 bước, tìm 1 lỗi app (lỗi 13) và 1 lỗ của bản giả |
 | Câu mới cho khách | "Không rõ" (trạng thái lạ / rỗng), "Mọi ngày trong tuần", "Mọi ngày trong tháng", "N ngày mỗi tháng"; dùng lại "Chưa có máy gửi" |
 | Số trần đầu dòng ("1322 0909…") | giữ là số thứ tự, tên để trống (16/12 anh để em quyết vì là khách dán; mẫu 77.840 dòng data thật chỉ 77 dòng (0,1%) có tên toàn số 1–4 chữ số) |
