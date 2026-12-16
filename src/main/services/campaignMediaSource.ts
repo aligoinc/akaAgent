@@ -101,35 +101,40 @@ export function getMediaDownloadExtension(url: string, contentType: string, medi
   return getRuntimeMediaDownloadExtensionForMimeType(contentType) || '.bin'
 }
 
-export async function downloadCampaignMediaUrl(url: string, mediaName: string, mediaTempPaths: string[] = []): Promise<string> {
+export async function downloadCampaignMediaUrl(url: string, mediaName: string, mediaTempPaths: string[] = [], signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted()
+  const timeout = AbortSignal.timeout(60000)
   try {
     const response = await fetch(url, {
       method: 'GET',
       redirect: 'follow',
-      signal: AbortSignal.timeout(60000)
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const contentType = response.headers.get('content-type') || 'application/octet-stream'
     const buf = Buffer.from(await response.arrayBuffer())
+    signal?.throwIfAborted()
     const ext = getMediaDownloadExtension(url, contentType, mediaName)
     const tempPath = join(tmpdir(), `campaign-media-${Date.now()}-${Math.floor(Math.random() * 1e6)}${ext}`)
     writeFileSync(tempPath, buf)
     mediaTempPaths.push(tempPath)
     return tempPath
   } catch (err) {
+    signal?.throwIfAborted()
     const message = err instanceof Error ? err.message : String(err)
     throw new CampaignMediaResolveError(mediaName, `cloud URL không tải được (${message})`, 'download_failed')
   }
 }
 
-export async function resolveCampaignMediaSource(item: CampaignMediaInput, mediaTempPaths: string[] = []): Promise<string> {
+export async function resolveCampaignMediaSource(item: CampaignMediaInput, mediaTempPaths: string[] = [], signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted()
   const mediaName = getCampaignMediaName(item)
 
   if (typeof item === 'string') {
     const value = item.trim()
     if (!value) throw new CampaignMediaResolveError(mediaName, 'không có local path hoặc cloud URL hợp lệ')
     if (value.startsWith('data:')) return value
-    if (/^https?:\/\//i.test(value)) return downloadCampaignMediaUrl(value, mediaName, mediaTempPaths)
+    if (/^https?:\/\//i.test(value)) return downloadCampaignMediaUrl(value, mediaName, mediaTempPaths, signal)
     if (existsSync(value)) return value
     throw new CampaignMediaResolveError(mediaName, 'local path không tồn tại và không có cloud URL fallback', 'local_missing')
   }
@@ -143,7 +148,7 @@ export async function resolveCampaignMediaSource(item: CampaignMediaInput, media
   const cloudUrl = String(item?.cloudUrl || '').trim()
   if (cloudUrl) {
     try {
-      return await downloadCampaignMediaUrl(cloudUrl, mediaName, mediaTempPaths)
+      return await downloadCampaignMediaUrl(cloudUrl, mediaName, mediaTempPaths, signal)
     } catch (err) {
       if (isCampaignMediaResolveError(err)) {
         throw new CampaignMediaResolveError(mediaName, `${localMissingReason} và ${err.reason}`, err.failure)

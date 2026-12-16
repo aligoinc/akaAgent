@@ -1,30 +1,33 @@
 /**
- * TikTok - Comment seeding (V758): công tắc tiktok.campaigns + giới hạn, và RPC sổ video đã comment (xác thực bằng lease engine).
- * Phương án docs/TIKTOK_COMMENT_SEEDING_PLAN.md.
+ * TikTok: quyền theo tổ chức, giới hạn và các sổ của chiến dịch (xác thực bằng lease engine).
  */
 import { getSupabaseClient } from '../supabaseClient'
+import { requireCurrentUser } from '../currentUser'
 import {
   parseTiktokLimits, parseTiktokSetting, tiktokCoversOrganization, TIKTOK_CAMPAIGNS_SETTING_KEY, TIKTOK_COMMENT_MAX_CHARS_SETTING_KEY,
   TIKTOK_MAX_COMMENTS_SETTING_KEY, type TiktokLimits
 } from '../../../shared/tiktok'
+import { TIKTOK_MESSAGE_MAX_CHARS_SETTING_KEY } from '../../../shared/tiktokMessage'
 
 const SETTING_TIMEOUT_MS = 8_000
 const RPC_TIMEOUT_MS = 15_000
 
-/** Lúc đăng nhập: tổ chức có bật TikTok - Comment seeding không, kèm trần số video / độ dài comment. Lỗi đọc = tắt. */
+/** Lúc đăng nhập: quyền dùng TikTok, trần số video, độ dài comment và tin nhắn. Lỗi đọc = tắt. */
 export async function loadTiktokAccess(organizationId: number): Promise<{ enabled: boolean; limits: TiktokLimits }> {
   try {
     const { data, error } = await getSupabaseClient()
       .from('auto_system_settings')
       .select('key,value')
-      .in('key', [TIKTOK_CAMPAIGNS_SETTING_KEY, TIKTOK_MAX_COMMENTS_SETTING_KEY, TIKTOK_COMMENT_MAX_CHARS_SETTING_KEY])
+      .in('key', [TIKTOK_CAMPAIGNS_SETTING_KEY, TIKTOK_MAX_COMMENTS_SETTING_KEY, TIKTOK_COMMENT_MAX_CHARS_SETTING_KEY, TIKTOK_MESSAGE_MAX_CHARS_SETTING_KEY])
       .eq('is_active', true)
       .abortSignal(AbortSignal.timeout(SETTING_TIMEOUT_MS))
     if (error) throw new Error(error.message)
     const byKey = new Map(((data || []) as Array<{ key: string; value: string | null }>).map(row => [row.key, row.value]))
     return {
       enabled: tiktokCoversOrganization(parseTiktokSetting(byKey.get(TIKTOK_CAMPAIGNS_SETTING_KEY) ?? null), organizationId),
-      limits: parseTiktokLimits(byKey.get(TIKTOK_MAX_COMMENTS_SETTING_KEY), byKey.get(TIKTOK_COMMENT_MAX_CHARS_SETTING_KEY))
+      limits: parseTiktokLimits(
+        byKey.get(TIKTOK_MAX_COMMENTS_SETTING_KEY), byKey.get(TIKTOK_COMMENT_MAX_CHARS_SETTING_KEY), byKey.get(TIKTOK_MESSAGE_MAX_CHARS_SETTING_KEY)
+      )
     }
   } catch (error) {
     console.warn('[auth] Không đọc được thiết lập TikTok:', error)
@@ -36,7 +39,7 @@ const withTimeout = (signal?: AbortSignal) => signal ? AbortSignal.any([signal, 
 
 export class TiktokLedgerRefusedError extends Error {
   constructor(readonly reason: string) {
-    super(`Sổ video TikTok từ chối: ${reason}`)
+    super(`Sổ TikTok từ chối: ${reason}`)
     this.name = 'TiktokLedgerRefusedError'
   }
 }
@@ -93,4 +96,30 @@ export async function markTiktokSeenAccount(targetRunId: number, leaseToken: str
   if (error) throw new Error(`aka_agent_tiktok_seen_account_mark_v1: ${error.message}`)
   const result = (data || {}) as { ok?: boolean; reason?: string }
   if (result.ok !== true) throw new TiktokLedgerRefusedError(String(result.reason || 'unknown'))
+}
+
+/** V800: đối chiếu theo uid số (không theo @username / đường dẫn video). Một lượt chỉ cần tra một người. */
+export async function wasTiktokMessaged(targetRunId: number, leaseToken: string, uid: string, signal: AbortSignal): Promise<boolean> {
+  requireCurrentUser()
+  const { data, error } = await getSupabaseClient()
+    .rpc('aka_agent_tiktok_messaged_v1', { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_recipient_uids: [uid] })
+    .abortSignal(withTimeout(signal))
+  if (error) throw new Error(error.message)
+  const result = data as { ok?: boolean; code?: string; messaged?: unknown } | null
+  if (result?.ok !== true || !Array.isArray(result.messaged) || result.messaged.some(id => id !== uid)) {
+    throw new TiktokLedgerRefusedError(result?.code || 'invalid_response')
+  }
+  return result.messaged.includes(uid)
+}
+
+/** Sau dấu sắp gửi, hoàn tất ghi sổ trong hạn RPC kể cả khi dừng lượt. Bộ chạy kiểm lại tín hiệu dừng trước Enter. */
+export async function markTiktokMessaged(targetRunId: number, leaseToken: string, uid: string, username: string): Promise<{ existed: boolean }> {
+  requireCurrentUser()
+  const { data, error } = await getSupabaseClient()
+    .rpc('aka_agent_tiktok_message_mark_v1', { p_target_run_id: targetRunId, p_lease_token: leaseToken, p_recipient_uid: uid, p_username: username })
+    .abortSignal(withTimeout())
+  if (error) throw new Error(error.message)
+  const result = data as { ok?: boolean; code?: string; existed?: boolean } | null
+  if (result?.ok !== true || typeof result.existed !== 'boolean') throw new TiktokLedgerRefusedError(result?.code || 'invalid_response')
+  return { existed: result.existed }
 }

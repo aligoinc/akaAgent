@@ -154,6 +154,7 @@ export const CAMPAIGN_ACCOUNT_ACTION_UNITS: Readonly<Record<string, string>> = {
   sms_send: 'tin nhắn',
   voice_call: 'cuộc gọi',
   tiktok_comment: 'comment',
+  tiktok_message: 'tin nhắn',
   tiktok_like: 'tim'
 }
 

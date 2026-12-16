@@ -65,11 +65,12 @@ const CHANNELS = [
   'facebook_message',
   'facebook_comment',
   'email',
-  'tiktok_comment'
+  'tiktok_comment',
+  'tiktok_message'
 ] as const satisfies readonly ContentTemplateChannelName[]
 
 /** Kênh chỉ hiện khi DB đã có loại nội dung (V758) và tổ chức bật TikTok (tiktok.campaigns, đọc lúc đăng nhập). */
-const isTiktokChannel = (name: ContentTemplateChannelName): boolean => name === 'tiktok_comment'
+const isTiktokChannel = (name: ContentTemplateChannelName): boolean => name === 'tiktok_comment' || name === 'tiktok_message'
 
 const CHANNEL_META: Record<ContentTemplateChannelName, {
   label: string
@@ -106,6 +107,10 @@ const CHANNEL_META: Record<ContentTemplateChannelName, {
   tiktok_comment: {
     label: 'Comment TikTok', shortLabel: 'Comment TikTok', mono: 'T', maxImages: 0, richCapable: false,
     description: 'Nội dung comment TikTok, chỉ gửi chữ trên một dòng.'
+  },
+  tiktok_message: {
+    label: 'Tin nhắn TikTok', shortLabel: 'Tin nhắn TikTok', mono: 'T', maxImages: 9, richCapable: false,
+    description: 'Tin nhắn TikTok dạng văn bản thường, kèm tối đa 9 ảnh.'
   }
 }
 
@@ -175,7 +180,8 @@ const getExcelPersonalizationTokens = (
     channelName === 'facebook_post' ||
     channelName === 'facebook_message' ||
     channelName === 'facebook_comment' ||
-    channelName === 'tiktok_comment'
+    channelName === 'tiktok_comment' ||
+    channelName === 'tiktok_message'
   ) {
     return []
   }
@@ -204,7 +210,8 @@ const createVariantIndexRecord = (): Record<ContentTemplateChannelName, number> 
   facebook_message: 0,
   facebook_comment: 0,
   email: 0,
-  tiktok_comment: 0
+  tiktok_comment: 0,
+  tiktok_message: 0
 })
 
 const getContentTemplateDateValue = (template: ContentTemplate): number => {
@@ -288,7 +295,8 @@ const makeEditorState = (template?: ContentTemplate | null): TemplateEditorState
     facebook_message: normalizeChannel(template?.channels.facebook_message, 'facebook_message'),
     facebook_comment: normalizeChannel(template?.channels.facebook_comment, 'facebook_comment'),
     email: normalizeChannel(template?.channels.email, 'email'),
-    tiktok_comment: normalizeChannel(template?.channels.tiktok_comment, 'tiktok_comment')
+    tiktok_comment: normalizeChannel(template?.channels.tiktok_comment, 'tiktok_comment'),
+    tiktok_message: normalizeChannel(template?.channels.tiktok_message, 'tiktok_message')
   }
 })
 

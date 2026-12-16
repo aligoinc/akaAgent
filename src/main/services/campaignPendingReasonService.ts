@@ -168,6 +168,9 @@ export async function inspectPendingCampaign(
   // Tài khoản "đang chạy" vì làn riêng của máy này: hàng đợi chính vẫn nhận chiến dịch.
   const runningForLane = account.status === 'đang chạy' && (parallelLane || parallel?.accountHasLaneRun === true)
   if (account.status !== 'chờ xử lý' && !runningForLane || accountState.hasOperation) return finish('Tài khoản đang bận, chưa thể chạy chiến dịch.')
+  if (account.flatformType === 'tiktok' && account.loginStatus === 'checkpoint') {
+    return finish('TikTok yêu cầu xác minh tài khoản. Mở trình duyệt của tài khoản, giải captcha rồi bấm Kiểm tra đăng nhập.')
+  }
   if (account.loginStatus !== 'đã đăng nhập') return finish('Tài khoản chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.')
   const readiness = runtime.readinessReason(account, campaign)
   if (readiness) return finish(readiness)
@@ -175,11 +178,14 @@ export async function inspectPendingCampaign(
   if (engine) return finish(engine)
 
   const action = await reads.readPendingReasonAction(campaign.actionId, signal)
-  if (!action || isChatManaged && (!action.isActive || action.isDelete || action.flatformType !== 'zalo')) {
+  const tiktok = campaign.actionId === 'tiktok_comment_seeding' || campaign.actionId === 'tiktok_message'
+  if (!action || isChatManaged && (!action.isActive || action.isDelete || action.flatformType !== 'zalo')
+    || tiktok && (action.isDelete || action.flatformType !== 'tiktok' || account.flatformType !== 'tiktok')) {
     return finish('Loại chiến dịch chưa có cấu hình chạy hợp lệ.')
   }
-  // Quét data website (V618) và đăng tin BĐS (V740) chạy bằng engine, không qua workflow (loại chiến dịch để workflow_id NULL).
-  const requiresWorkflow = !mobileManaged(campaign) && !isChatManaged && !isWebFindDataAction(campaign.actionId) && !isListingPostAction(campaign.actionId)
+  // Các loại chạy trực tiếp bằng engine (website, đăng tin BĐS, TikTok) để workflow_id NULL.
+  const requiresWorkflow = !mobileManaged(campaign) && !isChatManaged && !isWebFindDataAction(campaign.actionId)
+    && !isListingPostAction(campaign.actionId) && !tiktok
   const configuration = runtime.configurationReason(campaign, action, requiresWorkflow)
   if (configuration) return finish(configuration)
   if (requiresWorkflow) {

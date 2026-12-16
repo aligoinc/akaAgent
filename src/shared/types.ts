@@ -580,6 +580,9 @@ export interface CampaignExtraSettings {
   webScan?: import('./webScan').WebScanCampaignSettings
   /** TikTok - Comment seeding (V758, docs/TIKTOK_COMMENT_SEEDING_PLAN.md mục 2.2 / 2.5): nguồn video và điều kiện video. */
   tiktokSeeding?: import('./tiktok').TiktokSeedingSettings
+  /** TikTok - Nhắn tin dùng content và images của chiến dịch. */
+  tiktokMessage?: { version: 1 }
+  splitDataAcrossAccounts?: boolean
   /** Đăng tin BĐS (V738): trang, nhóm lưu, mã tin gốc, phần sửa riêng và cài đặt đăng của chiến dịch (nội dung tin ở auto_listing_posts). */
   listingPost?: import('./listingPost').ListingCampaignSettings
   facebookRestBrowse?: import('./facebookRestBrowse').FacebookRestBrowseSettings
@@ -1118,7 +1121,8 @@ export const DATA_GROUP_PORTABLE_ACTION_IDS = [
   'zalo_message_phone',
   'zalo_join_group_link',
   'email_send',
-  'tiktok_comment_seeding'
+  'tiktok_comment_seeding',
+  'tiktok_message'
 ] as const
 
 export const DATA_GROUP_ACCOUNT_BOUND_ACTION_IDS = [
@@ -1173,7 +1177,8 @@ const CAMPAIGN_INPUT_DATA_REQUIREMENTS: Record<string, CampaignInputDataRequirem
   sms_send: { field: 'phone', label: 'SĐT SMS' },
   voice_call: { field: 'phone', label: 'SĐT gọi tự động' },
   email_send: { field: 'email', label: 'email người nhận' },
-  tiktok_comment_seeding: { field: 'uid', label: 'tài khoản TikTok hoặc từ khoá' }
+  tiktok_comment_seeding: { field: 'uid', label: 'tài khoản TikTok hoặc từ khoá' },
+  tiktok_message: { field: 'uid', label: 'tài khoản hoặc link video TikTok' }
 }
 
 export const normalizeEmailInputDataValue = (value: unknown): string => String(value ?? '').trim()
@@ -2771,6 +2776,7 @@ export type ContentTemplateChannelName =
   | 'email'
   /** Comment TikTok (loại nội dung V758): chỉ chữ, một dòng. Chỉ hiện khi DB đã có loại này và tổ chức bật TikTok. */
   | 'tiktok_comment'
+  | 'tiktok_message'
 
 export interface ContentTemplateVariant {
   text: string
@@ -3226,11 +3232,11 @@ export interface AuthUser {
   /** web_post.campaigns.autoPost (V740): DB đã có bộ chạy đăng tin. */
   webPostAutoPost?: boolean
   /**
-   * V758: tổ chức nằm trong tiktok.campaigns (tài khoản TikTok + loại chiến dịch "TikTok - Comment seeding"). Chốt lúc đăng nhập; claim kiểm
+   * Tổ chức nằm trong tiktok.campaigns (tài khoản và chiến dịch TikTok). Chốt lúc đăng nhập; claim kiểm
    * lại mỗi lượt nên tắt có hiệu lực ngay cho việc chạy.
    */
   tiktokEnabled?: boolean
-  /** V758: trần ô "Số video cần comment" (tiktok.max_comments) và độ dài comment (tiktok.comment_max_chars). */
+  /** Trần số video cần comment, độ dài comment và tin nhắn TikTok. */
   tiktokLimits?: import('./tiktok').TiktokLimits
   /** Desktop Chat menu snapshot, fixed until the next authenticated app session. */
   chatWebEnabledAtLogin?: boolean

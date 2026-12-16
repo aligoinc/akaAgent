@@ -20,8 +20,8 @@ export const TIKTOK_COMMENT_PLATFORM_MAX_CHARS = 2200
 
 export const TIKTOK_WEB_ORIGIN = 'https://www.tiktok.com'
 
-/** Mã thao tác TikTok (V758): "Comment TikTok", "Thả tim TikTok". */
-export const TIKTOK_ACTION_CODES: readonly string[] = [TIKTOK_COMMENT_ACTION_CODE, TIKTOK_LIKE_ACTION_CODE]
+/** Mã thao tác TikTok dùng để kiểm quyền khi không có thông tin nền tảng. */
+export const TIKTOK_ACTION_CODES: readonly string[] = [TIKTOK_COMMENT_ACTION_CODE, TIKTOK_LIKE_ACTION_CODE, 'tiktok_message']
 
 export function isTiktokActionCode(code: string | null | undefined): boolean {
   return TIKTOK_ACTION_CODES.includes(String(code || '').trim())
@@ -35,6 +35,8 @@ export interface TiktokLimits {
   maxComments: number
   /** Độ dài comment tối đa (ký tự Unicode) để form hỏi "Sửa giúp / Vẫn lưu" và bộ chạy cắt bớt. */
   commentMaxChars: number
+  /** Giá trị tạm khi chưa có tiktok.message_max_chars. */
+  messageMaxChars: number
 }
 
 export interface TiktokSetting {
@@ -62,14 +64,15 @@ export function tiktokCoversOrganization(setting: TiktokSetting, organizationId:
   return setting.mode === 'all' || setting.organizationIds.includes(Number(organizationId))
 }
 
-export function parseTiktokLimits(maxComments: unknown, commentMaxChars: unknown): TiktokLimits {
+export function parseTiktokLimits(maxComments: unknown, commentMaxChars: unknown, messageMaxChars?: unknown): TiktokLimits {
   const toInt = (value: unknown, min: number, max: number, fallback: number) => {
     const num = Number(typeof value === 'string' ? value.trim() : value)
     return Number.isSafeInteger(num) && num >= min && num <= max ? num : fallback
   }
   return {
     maxComments: toInt(maxComments, 1, 500, TIKTOK_DEFAULT_MAX_COMMENTS),
-    commentMaxChars: toInt(commentMaxChars, 1, TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_PLATFORM_MAX_CHARS)
+    commentMaxChars: toInt(commentMaxChars, 1, TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_PLATFORM_MAX_CHARS),
+    messageMaxChars: toInt(messageMaxChars, 1, Number.MAX_SAFE_INTEGER, 1000)
   }
 }
 
@@ -110,7 +113,7 @@ function cleanUsername(raw: string): string | null {
   return value
 }
 
-function parseTiktokUrl(raw: string): URL | null {
+export function parseTiktokUrl(raw: string): URL | null {
   const text = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`
   try {
     const url = new URL(text)

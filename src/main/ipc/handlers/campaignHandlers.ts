@@ -1,6 +1,7 @@
 import { assertCampaignContentSyntax, changedCampaignContentFields, getContentSyntaxGuardMode, touchesCampaignContent } from '../../services/contentSyntaxGuard'
 import { guardAccountChange, guardAppendRows, guardResume } from '../../services/campaignUidAccountGuardService'
 import { assertZaloMediaOnCreate, assertZaloMediaOnUpdate } from '../../services/zaloMediaFormGuard'
+import { assertTiktokMessageContent } from '../../services/tiktokMessageFormGuard'
 import { applyBlockedAfterUpdate, removeBlockedOnAppend } from '../../services/campaignBlockedTargetsService'
 import { uidAccountGuardApplies } from '../../../shared/campaignUidAccountGuard'
 import { readOldPhoneCustomers } from '../../data/filters/oldPhoneCustomers'
@@ -65,15 +66,15 @@ async function assertCanUpdateCampaignFromRenderer(
   supabase: SupabaseService,
   id: number,
   updates: Partial<Campaign>
-): Promise<void> {
+): Promise<Campaign> {
   const campaign = await supabase.getCampaign(id)
   if (!campaign) {
     throw new Error('Không tìm thấy chiến dịch.')
   }
 
   if (isStatusOnlyCampaignUpdate(updates)) {
-    if (updates.status === 'tạm dừng' && canPauseCampaign(campaign.status)) return
-    if (updates.status === 'chờ xử lý' && canResumeCampaign(campaign.status)) return
+    if (updates.status === 'tạm dừng' && canPauseCampaign(campaign.status)) return campaign
+    if (updates.status === 'chờ xử lý' && canResumeCampaign(campaign.status)) return campaign
 
     if (updates.status === 'tạm dừng') {
       throw new Error('Chỉ có thể tạm dừng chiến dịch khi trạng thái là "chờ xử lý" hoặc "đang chạy".')
@@ -95,6 +96,7 @@ async function assertCanUpdateCampaignFromRenderer(
   if (!canEditCampaign(campaign.status)) {
     throw new Error('Chỉ có thể sửa chiến dịch khi trạng thái là "chờ xử lý" hoặc "tạm dừng".')
   }
+  return campaign
 }
 
 export function registerCampaignHandlers(
@@ -155,6 +157,7 @@ export function registerCampaignHandlers(
   }
 
   ipcMain.handle(IPC_EVENTS.DB_CREATE_CAMPAIGN, async (_, campaignData) => {
+    assertTiktokMessageContent(campaignData)
     // Nội dung sai cú pháp biến / ngoặc không được lưu (docs/CONTENT_SYNTAX_GUARD_PLAN.md). Chỉ đường lưu từ giao diện.
     assertCampaignContentSyntax({
       actionId: campaignData?.actionId, content: campaignData?.content, extraSettings: campaignData?.extraSettings
@@ -185,7 +188,7 @@ export function registerCampaignHandlers(
       )
       return campaign
     }
-    await assertCanUpdateCampaignFromRenderer(supabase, id, payload)
+    const current = await assertCanUpdateCampaignFromRenderer(supabase, id, payload)
     let ready: Awaited<ReturnType<SupabaseService['getCampaignConfig']>> | undefined
     if (requireEditReady === true) {
       ready = await supabase.getCampaignConfig(id)
@@ -201,6 +204,7 @@ export function registerCampaignHandlers(
         expectedUpdatedAt = ready.updatedAt
       }
     }
+    assertTiktokMessageContent(payload, ready ?? current)
     // Chỉ kiểm các ô nội dung lần lưu này thật sự đổi: chiến dịch cũ đang lỗi vẫn sửa được lịch, giới hạn.
     if (getContentSyntaxGuardMode() === 'block' && touchesCampaignContent(payload)) {
       const before = ready !== undefined ? ready : await supabase.getCampaignConfig(id).catch(() => null)

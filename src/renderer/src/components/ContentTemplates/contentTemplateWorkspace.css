@@ -2721,6 +2721,7 @@ body.theme-light .ctw-workspace {
 }
 
 .ctw-preview-phone.facebook_message .ctw-preview-phone-bar,
+.ctw-preview-phone.tiktok_message .ctw-preview-phone-bar,
 .ctw-preview-phone.sms .ctw-preview-phone-bar {
   justify-content: flex-start;
   color: #111827;
@@ -2945,13 +2946,17 @@ body.theme-light .ctw-workspace {
 }
 
 /* Comment TikTok (V758) */
-.ctw-preview-avatar.tiktok {
+.ctw-preview-avatar.tiktok,
+.ctw-preview-avatar.tiktok_message {
   background: linear-gradient(135deg, #111827, #fe2c55);
 }
 
 .ctw-channel-badge.tiktok_comment,
 .ctw-channel-rail-item.tiktok_comment .ctw-channel-mono,
-.ctw-channel-hero-icon.tiktok_comment {
+.ctw-channel-hero-icon.tiktok_comment,
+.ctw-channel-badge.tiktok_message,
+.ctw-channel-rail-item.tiktok_message .ctw-channel-mono,
+.ctw-channel-hero-icon.tiktok_message {
   color: #e11d48;
   background: color-mix(in srgb, #e11d48 12%, transparent);
 }

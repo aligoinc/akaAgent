@@ -220,6 +220,8 @@ export function outcomeProgress(campaignId: number, inputDataId: number | null, 
   context: { actionName: string; targetLabel: string }): ProgressLine | null {
   const code = decision.publicCode
   if (decision.errorCode === CANCELLED_ERROR_CODE || decision.errorCode === NO_HISTORY_ERROR_CODE) return null
+  // Hai lý do bỏ qua này chỉ ghi chú data. afterTarget in một dòng "Bỏ qua" theo skippedNote.
+  if (decision.errorCode === 'err_tiktok_message_self' || decision.errorCode === 'err_tiktok_message_duplicate') return null
   if (decision.errorCode && SKIP_GATE_ERROR_CODES.has(decision.errorCode)) {
     return line(campaignId, inputDataId, `🚫 Bỏ qua "${context.targetLabel}": ${withCode(decision.log, code)}`, 'info', code)
   }

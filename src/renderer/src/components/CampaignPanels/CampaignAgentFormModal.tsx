@@ -586,7 +586,8 @@ const getAdvancedContentCampaignLabel = (channelName: ContentTemplateChannelName
     facebook_message: 'Tin nhắn Facebook',
     facebook_comment: 'Comment Facebook',
     email: 'Email',
-    tiktok_comment: 'Comment TikTok'
+    tiktok_comment: 'Comment TikTok',
+    tiktok_message: 'Tin nhắn TikTok'
   }
   return labels[channelName]
 }
@@ -598,7 +599,8 @@ const CONTENT_TEMPLATE_PREVIEW_CHANNEL_ORDER: readonly ContentTemplateChannelNam
   'facebook_message',
   'facebook_comment',
   'email',
-  'tiktok_comment'
+  'tiktok_comment',
+  'tiktok_message'
 ]
 
 const FACEBOOK_CONTENT_TEMPLATE_CHANNELS: readonly ContentTemplateChannelName[] = [
