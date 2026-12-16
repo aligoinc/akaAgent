@@ -10095,9 +10095,19 @@ button.btn-icon.campaign-control-button.assistant {
   flex-shrink: 0;
 }
 
-.campaign-action-menu-item:hover:not(:disabled) {
+.campaign-action-menu-item:hover:not(:disabled),
+.campaign-action-menu-item:focus-visible {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+/* Menu mở bằng chuột giữ con trỏ ở khung menu (để mũi tên dùng được ngay): không vẽ viền quanh khung. */
+.campaign-action-menu:focus { outline: none; }
+
+/* Chọn bằng bàn phím: vạch màu bên trái thay viền quanh mục (mục chạm hai mép menu). */
+.campaign-action-menu-item:focus-visible {
+  outline: none;
+  box-shadow: inset 3px 0 0 var(--border-active);
 }
 
 .campaign-action-menu-item.danger:hover:not(:disabled) {
@@ -28729,9 +28739,28 @@ body:not(.theme-light) .campaign-row2-note.is-warn { color: #fcd34d; }
   .campaign-row2-date { align-self: start; }
   .campaign-table2-header > div:nth-child(6) { display: none; }
 }
-/* Danh sách hẹp (dưới 800px: khung chi tiết mở, cửa sổ ~1024px): thẻ ba tầng như Web khi hẹp. Tên + Hành động ở trên; Trạng thái, Giới hạn
-   lượt ở giữa; Tài khoản, Ngày gửi ở dưới. Không còn hàng tiêu đề cột, mỗi ô tự có nhãn nhỏ. */
+/* Danh sách 601–800px (laptop 1280 / 1366 khi khung Tiến trình mở): bảng bốn cột như kiểu gọn của Web (Chiến dịch, Trạng thái,
+   Hành động, Tài khoản; ngày gửi dưới tài khoản); "Giới hạn lượt" là dòng thứ hai của hàng, chạy từ cột Trạng thái tới mép phải;
+   bỏ dòng giờ cập nhật. Dòng thấp còn khoảng một nửa thẻ ba tầng. */
 @container campaign-list (max-width: 800px) {
+  .campaign-table2-header, .campaign-row2 { grid-template-columns: minmax(140px, 1.5fr) minmax(150px, 1fr) 122px minmax(116px, 1fr); }
+  .campaign-table2-header > div:nth-child(3) { display: none; }
+  .campaign-row2 { grid-template-areas: "name status act account" "name status act date" "name limits limits limits"; grid-template-rows: auto 1fr auto; row-gap: 6px; }
+  .campaign-row2-updated { display: none; }
+  .campaign-row2-limits { padding-top: 6px; border-top: 1px dashed var(--c2-card-line); gap: 10px; align-items: flex-start; }
+  .campaign-row2-limits.is-empty { display: none; }
+  .campaign-row2-limits::before { content: 'Giới hạn lượt'; flex: none; padding-top: 1px; color: var(--text-tertiary); font-size: 11.5px; white-space: nowrap; }
+  .campaign-row2-limits .campaign-limit-cell { flex: 1; min-width: 0; }
+  /* Mỗi hành động một dòng như Web: tên, thanh hôm nay (không kéo hết dòng), đã chạy / giới hạn, số trong giờ. */
+  .campaign-row2-limits .campaign-limit-row { grid-template-columns: minmax(40px, 96px) minmax(60px, 140px) auto auto; justify-content: start; column-gap: 8px; }
+}
+/* Danh sách hẹp (dưới 600px: khung chi tiết mở, cửa sổ ~1024px): thẻ ba tầng như thẻ gọn của Web. Tên + Hành động ở trên; Trạng thái,
+   Giới hạn lượt ở giữa; Tài khoản, Ngày gửi ở dưới. Không còn hàng tiêu đề cột, mỗi ô tự có nhãn nhỏ. */
+@container campaign-list (max-width: 600px) {
+  .campaign-row2-updated { display: block; }
+  .campaign-row2-limits { gap: 3px; padding-top: 7px; }
+  .campaign-row2-limits .campaign-limit-cell { flex: none; }
+  .campaign-row2-limits .campaign-limit-row { grid-template-columns: minmax(30px, 58px) minmax(16px, 1fr) auto auto; justify-content: normal; column-gap: 5px; }
   .campaign-table2-header { display: none; }
   .campaign-row2 {
     grid-template-columns: minmax(158px, 1fr) minmax(0, 1fr) 122px;
@@ -28746,7 +28775,7 @@ body:not(.theme-light) .campaign-row2-note.is-warn { color: #fcd34d; }
   .campaign-row2-account::before { content: 'Tài khoản'; }
   .campaign-row2-date::before { content: 'Ngày gửi'; }
   .campaign-row2-limits { flex-direction: column; align-items: stretch; gap: 3px; }
-  .campaign-row2-limits::before { content: 'Giới hạn lượt · hôm nay · trong giờ'; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .campaign-row2-limits::before { content: 'Giới hạn lượt · hôm nay · trong giờ'; padding-top: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @container campaign-list (max-width: 360px) {
   .campaign-row2 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "status" "limits" "account" "date" "act"; }

@@ -4,7 +4,7 @@
 // Hàm thuần, chỉ dùng dữ liệu danh sách đang có; không gọi DB. Kiểm: scripts/ui-speed-fe/row-view-smoke.cjs.
 import { campaignLimitActionView, formatCampaignLimitTime, type CampaignLimitAction, type CampaignLimitProgressItem } from './campaignLimitProgress'
 import { CAMPAIGN_REPORT_AUXILIARY_ACTION_CODES } from './campaignRunReport'
-import { campaignNoteText, campaignShortReason, normalizeCampaignStatus, type CampaignShortReason } from './campaignShortReason'
+import { campaignNoteText, campaignShortReason, normalizeCampaignStatus, normalizeLoginStatus, type CampaignShortReason } from './campaignShortReason'
 import type { AutoAccount, CampaignListItem } from './types'
 
 /** run vàng, wait xanh dương, paused đỏ nhạt (khách tự dừng), bad đỏ (lỗi, bị dừng, đang kẹt), done xanh lá, idle xám. */
@@ -98,7 +98,8 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
   const noteText = campaignNoteText(note)
   const status = normalizeCampaignStatus(campaign.status)
   const live = status === 'chờ xử lý' || status === 'đang chạy'
-  const loginLost = live && !!account?.loginStatus && account.loginStatus !== 'đã đăng nhập' && account.flatformType !== 'sms'
+  const login = normalizeLoginStatus(account?.loginStatus)
+  const loginLost = live && !!login && login !== 'đã đăng nhập' && account?.flatformType !== 'sms'
   const limits = live ? limitText(limit, nowMs, nextDayStartsAtMs) : null
 
   let statusWord = ''
@@ -185,10 +186,12 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
     statusIcon = 'busy'
   }
   // Dòng dưới tên: lý do ngắn do app tự dựng; không có thì ghi chú của bộ chạy (câu đủ ở ô rê chuột). Chiến dịch đã xong
-  // và chiến dịch khách tự dừng không cần dòng này (nhãn trạng thái đã nói đủ).
+  // chỉ hiện ghi chú của bộ chạy, chữ xám ("Chiến dịch đã hết ngày kết thúc"), như Web; chiến dịch khách tự dừng không có
+  // dòng này (nhãn trạng thái đã nói đủ).
   let hint = ''
   let hintTone: CampaignRowView['hintTone'] = 'muted'
-  if (status !== 'hoàn thành' && statusTone !== 'paused') {
+  if (status === 'hoàn thành') hint = noteText
+  else if (statusTone !== 'paused') {
     hint = reason && !reason.fromNote ? reason.text : noteText || reason?.text || ''
     hintTone = statusTone === 'bad' || reason?.tone === 'danger' ? 'bad' : reason?.tone === 'warn' ? 'warn' : 'muted'
   }

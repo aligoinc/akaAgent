@@ -32,9 +32,14 @@ function formatRunAt(ms: number, nowMs: number): string {
 const LIMIT_NOTE = /đạt giới hạn|đủ lượt|giới hạn (?:ngày|giờ|lượt)|hết lượt/i
 const WAIT_UNTIL_NOTE = /chạy tiếp lúc\s+(\d{1,2}:\d{2}(?:\s+\d{1,2}\/\d{1,2}(?:\/\d{4})?)?)/i
 
-/** Trạng thái chiến dịch đã chuẩn hoá (cắt khoảng trắng, chữ thường); không phải chữ thì rỗng. */
+/** Trạng thái chiến dịch đã chuẩn hoá (dấu dựng sẵn NFC như Web, cắt khoảng trắng, chữ thường); không phải chữ thì rỗng. */
 export function normalizeCampaignStatus(value: unknown): string {
-  return typeof value === 'string' ? value.trim().toLocaleLowerCase('vi') : ''
+  return typeof value === 'string' ? value.normalize('NFC').trim().toLocaleLowerCase('vi') : ''
+}
+
+/** Trạng thái đăng nhập đã chuẩn hoá như Web (accountLoginStatus.ts): NFC, cắt khoảng trắng, chữ thường; không phải chữ thì rỗng. */
+export function normalizeLoginStatus(value: unknown): string {
+  return typeof value === 'string' ? value.normalize('NFC').trim().toLocaleLowerCase('vi') : ''
 }
 
 /** Ghi chú của chiến dịch (chỉ nhận chữ, bỏ ký tự ẩn). */
@@ -67,8 +72,9 @@ export function campaignShortReason(campaign: ReasonCampaign, account: ReasonAcc
       // Không có trường máy gửi (danh sách lần trước đọc từ máy) thì chưa biết, không báo.
       if (account.mobileDeviceId === null || account.mobileDeviceId === '') return { text: ACCOUNT_LIST_TEXT.smsNoDevice, tone: 'warn', needsAction: true }
     } else {
-      if (account.loginStatus === 'checkpoint') return { text: 'Tài khoản cần xác minh', tone: 'danger', needsAction: true }
-      if (account.loginStatus && account.loginStatus !== 'đã đăng nhập') return { text: 'Mất đăng nhập', tone: 'danger', needsAction: true }
+      const login = normalizeLoginStatus(account.loginStatus)
+      if (login.includes('checkpoint')) return { text: 'Tài khoản cần xác minh', tone: 'danger', needsAction: true }
+      if (login && login !== 'đã đăng nhập') return { text: 'Mất đăng nhập', tone: 'danger', needsAction: true }
     }
     if (account.isActive === false || account.status === 'tạm dừng') return { text: 'Tài khoản đang tạm dừng', tone: 'warn', needsAction: true }
   }

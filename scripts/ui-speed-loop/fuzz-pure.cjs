@@ -166,7 +166,8 @@ function checkReasonAndRow(now) {
     // Màu như Web (anh chốt 16/12/2026): khách tự dừng đỏ nhạt, bị hệ thống dừng đỏ đậm; không bao giờ xám như bản nháp.
     if (status === 'tạm dừng') book.check('row.pausedTone: tạm dừng không phải màu đỏ', noteText ? view.statusTone === 'bad' && view.hintTone === 'bad' && view.hint.length > 0 : view.statusTone === 'paused' && view.hint === '', exRow)
     if (live) book.check('row.liveToggle: chiến dịch đang chờ / chạy không có nút Tạm dừng cạnh trạng thái', view.toggle === 'pause', exRow)
-    if (status === 'hoàn thành') book.check('row.doneHint: chiến dịch xong vẫn có dòng lý do / nút dừng', view.hint === '' && view.toggle === 'none' && view.statusTone === 'done', exRow)
+    // Chiến dịch xong: chỉ ghi chú của bộ chạy, chữ xám (như Web, 16/12/2026), không lý do do app dựng, không nút dừng.
+    if (status === 'hoàn thành') book.check('row.doneHint: chiến dịch xong có dòng lý do khác ghi chú / có nút dừng', view.hint === noteText && view.hintTone === 'muted' && view.toggle === 'none' && view.statusTone === 'done', exRow)
     const iconOf = { run: ['play'], wait: ['clock'], paused: ['pause'], done: ['check'], bad: ['alert'], idle: ['none', 'busy'] }
     book.check('row.icon: biểu tượng không khớp màu trạng thái', (iconOf[view.statusTone] || []).includes(view.statusIcon), exRow)
     if (live && reason?.tone === 'danger') book.check('row.stuck: lý do khẩn mà dòng không đỏ', view.statusTone === 'bad', exRow)

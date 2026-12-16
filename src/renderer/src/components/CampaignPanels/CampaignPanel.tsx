@@ -144,7 +144,7 @@ import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
 import { clampCampaignPane, useUiLayoutStore, type UiLayout } from '../../stores/uiLayoutStore'
 import { useCampaignTodayStore } from '../../stores/campaignTodayStore'
 import { campaignRowView, sumTodayLimits, type CampaignRowMainAction } from '../../../../shared/campaignRowView'
-import CampaignActionMenu, { type CampaignMenuGroup } from './CampaignActionMenu'
+import CampaignActionMenu, { isKeyboardClick, type CampaignMenuGroup } from './CampaignActionMenu'
 import CampaignListRow, { CampaignDraftListRow, type CampaignListRowHandlers, type CampaignRowLoginTone } from './CampaignListRow'
 import CampaignOverviewTab, { type CampaignOverviewEdit } from './CampaignOverviewTab'
 import CampaignTopRow from './CampaignTopRow'
@@ -1569,6 +1569,13 @@ const getCampaignActionMenuPosition = (
   const spaceBelow = Math.max(0, viewportHeight - anchor.bottom - CAMPAIGN_ACTION_MENU_GAP - CAMPAIGN_ACTION_MENU_MARGIN)
   const spaceAbove = Math.max(0, anchor.top - CAMPAIGN_ACTION_MENU_GAP - minTop)
   const opensAbove = expectedHeight > spaceBelow && spaceAbove > spaceBelow
+  if (expectedHeight <= viewportMenuHeight && expectedHeight > (opensAbove ? spaceAbove : spaceBelow)) {
+    // Không phía nào của nút đủ chỗ mà cả màn đủ cao: dời menu cho vừa màn (có thể che nút, như menu của hệ điều hành)
+    // thay vì bắt cuộn trong menu mới thấy các mục cuối (Xoá chiến dịch, tài khoản).
+    const preferredTop = opensAbove ? anchor.top - CAMPAIGN_ACTION_MENU_GAP - expectedHeight : anchor.bottom + CAMPAIGN_ACTION_MENU_GAP
+    const top = Math.max(minTop, Math.min(preferredTop, viewportHeight - expectedHeight - CAMPAIGN_ACTION_MENU_MARGIN))
+    return { top, left, maxHeight: viewportMenuHeight }
+  }
   const availableHeight = Math.min(
     viewportMenuHeight,
     Math.max(CAMPAIGN_ACTION_MENU_MIN_MAX_HEIGHT, opensAbove ? spaceAbove : spaceBelow)
@@ -2298,6 +2305,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const filterPanelRef = useRef<HTMLDivElement>(null)
   const inputDataActionMenuRef = useRef<HTMLDivElement>(null)
   const campaignActionMenuAnchorRef = useRef<CampaignActionMenuAnchorRect | null>(null)
+  const campaignActionMenuByKeyboardRef = useRef(false)
   const campaignActionMenuRef = useRef<HTMLDivElement | null>(null)
   const initialCampaignLoadSettledRef = useRef(false)
   const handledNavigationRequestRef = useRef<number | null>(null)
@@ -3546,6 +3554,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       ? { top: event.clientY, bottom: event.clientY, left: event.clientX, right: event.clientX + CAMPAIGN_ACTION_MENU_WIDTH }
       : getCampaignActionMenuAnchorRect(event.currentTarget.getBoundingClientRect())
     campaignActionMenuAnchorRef.current = anchor
+    campaignActionMenuByKeyboardRef.current = !fromPointer && isKeyboardClick(event)
     setCampaignActionMenuPosition(getCampaignActionMenuPosition(anchor))
     setOpenCampaignActionMenuId(campaignId)
   }
@@ -3836,7 +3845,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
 
   const getAccountLoginStatusClass = (status: string) => {
-    const normalized = status.trim().toLowerCase()
+    const normalized = status.normalize('NFC').trim().toLowerCase()
     if (normalized === 'đã đăng nhập') return 'is-success'
     if (!normalized || normalized === '-') return 'is-muted'
     if (normalized.includes('checkpoint')) return 'is-warning'
@@ -6391,7 +6400,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
   const menuCampaign = openCampaignActionMenuId ? campaigns.find(campaign => campaign.id === openCampaignActionMenuId) : undefined
   const campaignActionMenu = menuCampaign && campaignActionMenuPosition
-    ? <CampaignActionMenu ref={campaignActionMenuRef} groups={campaignMenuGroups(menuCampaign)} style={campaignActionMenuPosition} />
+    ? <CampaignActionMenu ref={campaignActionMenuRef} groups={campaignMenuGroups(menuCampaign)} style={campaignActionMenuPosition} onClose={closeCampaignActionMenu} openedByKeyboard={campaignActionMenuByKeyboardRef.current} />
     : null
 
   /** Các tab chi tiết theo chiến dịch đang chọn; giao diện cũ xếp một hàng, giao diện mới gom năm nhóm. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ClipboardCopy, FileText, PenLine, Plus, RefreshCw, Search, Settings2, Sparkles, Zap } from 'lucide-react'
-import CampaignActionMenu from './CampaignActionMenu'
+import CampaignActionMenu, { isKeyboardClick } from './CampaignActionMenu'
 import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
 
 interface CampaignTopRowProps {
@@ -20,7 +20,7 @@ export const CREATE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '⌘
 /** Hàng đầu trang Chiến dịch (giao diện mới): ô tìm / gõ việc + nút Tạo chiến dịch. */
 export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, onReload, reloading, onManageActions, listing }: CampaignTopRowProps) {
   const showPalette = useCommandPaletteStore(state => state.show)
-  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null)
+  const [menu, setMenu] = useState<{ top: number; left: number; keyboard: boolean } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const caretRef = useRef<HTMLButtonElement>(null)
 
@@ -58,10 +58,10 @@ export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, 
           onClick={event => {
             if (menu) { setMenu(null); return }
             const rect = event.currentTarget.getBoundingClientRect()
-            setMenu({ top: rect.bottom + 6, left: Math.max(8, rect.right - 260) })
+            setMenu({ top: rect.bottom + 6, left: Math.max(8, rect.right - 260), keyboard: isKeyboardClick(event) })
           }}><ChevronDown size={14} aria-hidden="true" /></button>
       </div>
-      {menu && <CampaignActionMenu ref={menuRef} style={{ ...menu, width: 260, maxHeight: `calc(100vh - ${Math.round(menu.top) + 8}px)`, overflowY: 'auto' }} groups={[{ key: 'create', items: [
+      {menu && <CampaignActionMenu ref={menuRef} onClose={() => setMenu(null)} openedByKeyboard={menu.keyboard} style={{ top: menu.top, left: menu.left, width: 260, maxHeight: `calc(100vh - ${Math.round(menu.top) + 8}px)`, overflowY: 'auto' }} groups={[{ key: 'create', items: [
         { key: 'quick', label: 'Tạo nhanh', icon: <Zap size={14} />, onSelect: pick(onCreate) },
         { key: 'full', label: 'Mở form đầy đủ', icon: <FileText size={14} />, onSelect: pick(onCreateFull) },
         { key: 'agent', label: 'Thêm bằng Agent', icon: <Sparkles size={14} />, onSelect: pick(onCreateAgent) }

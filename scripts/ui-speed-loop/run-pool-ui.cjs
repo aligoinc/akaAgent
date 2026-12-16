@@ -14,7 +14,10 @@ const { chromium } = require('playwright')
 const { load, rng, issueBook, BAD_TEXT } = require('./lib.cjs')
 // Dòng là thẻ như danh sách Web (16/12/2026): rộng tới ~4 tầng chữ ở cột Tài khoản, hẹp (khung chi tiết mở) là thẻ ba tầng.
 const ROW_MAX_WIDE = 170
-const ROW_MAX_NARROW = 300
+/** Thẻ ba tầng (cửa sổ 1024px): cao nhất khi tên 2 dòng, ghi chú 2 dòng và có nút việc cần làm ("Mở trình duyệt"), ~304px. */
+const ROW_MAX_NARROW = 320
+/** Danh sách 601–800px (laptop 1280 / 1366 khi khung Tiến trình mở): bảng bốn cột như Web, dòng thấp hơn thẻ ba tầng nhiều. */
+const ROW_MAX_FOUR = 190
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((out, item, index, all) => item.startsWith('--') ? [...out, [item.slice(2), all[index + 1]]] : out, []))
 const seed = Number(args.seed || 1)
@@ -193,6 +196,51 @@ async function main() {
       book.check('palette.verbOnly: gõ một từ mà có mục làm việc trên chiến dịch không ai chọn', verbs.length === 0, { word, verbs: verbs.slice(0, 3), first: items[0]?.label })
     }
     await page.keyboard.press('Escape')
+
+    // 3b. laptop 1280px: danh sách 601–800px là bảng bốn cột (Giới hạn lượt thành dòng thứ hai), không phải thẻ ba tầng.
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.waitForTimeout(400)
+    // Dòng ngoài màn chưa được vẽ (content-visibility): cuộn qua cả danh sách, đo các dòng đang hiện ở mỗi lần cuộn.
+    const four = await page.evaluate(async () => {
+      const container = [...document.querySelectorAll('*')].find(el => getComputedStyle(el).containerName === 'campaign-list')
+      const scroller = document.querySelector('.campaign-table-scroll') || container
+      const seen = new Map()
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const header = document.querySelector('.campaign-table2-header')
+      const box = (node, sel) => node.querySelector(sel)?.getBoundingClientRect()
+      const meet = (a, b) => a && b && a.width && b.width && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+      const measure = node => {
+        const cells = ['.campaign-row2-name', '.campaign-row2-status', '.campaign-row2-limits', '.campaign-row2-act', '.campaign-row2-account', '.campaign-row2-date'].map(sel => box(node, sel))
+        let clash = ''
+        for (let i = 0; i < cells.length && !clash; i += 1) for (let j = i + 1; j < cells.length && !clash; j += 1) if (meet(cells[i], cells[j])) clash = `ô ${i} đè ô ${j}`
+        return { id: Number(node.getAttribute('data-campaign-id')), h: node.getBoundingClientRect().height, over: node.scrollWidth - node.clientWidth, clash }
+      }
+      for (let step = 0; step < 200; step += 1) {
+        for (const node of document.querySelectorAll('.campaign-row2')) {
+          const r = node.getBoundingClientRect()
+          if (r.top >= 0 && r.bottom <= innerHeight) seen.set(node.getAttribute('data-campaign-id'), measure(node))
+        }
+        if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) break
+        scroller.scrollTop += Math.max(60, scroller.clientHeight * 0.6)
+        await frame()
+      }
+      scroller.scrollTop = 0
+      await frame()
+      return {
+        width: Math.round(container?.getBoundingClientRect().width || 0), headerShown: !!header && getComputedStyle(header).display !== 'none',
+        headerCells: header ? [...header.children].filter(cell => getComputedStyle(cell).display !== 'none').map(cell => cell.textContent.trim().slice(0, 20)) : [],
+        rows: [...seen.values()]
+      }
+    })
+    book.check('ui.four.coverage: cuộn không đo được đủ dòng ở laptop 1280px', four.rows.length >= campaigns.length * 0.9, { measured: four.rows.length, campaigns: campaigns.length })
+    book.check('ui.four.layout: laptop 1280px mà danh sách không phải bảng bốn cột', four.width > 600 && four.width <= 800 && four.headerShown && four.headerCells.length === 4, { width: four.width, headerCells: four.headerCells })
+    for (const row of four.rows) {
+      const campaign = campaigns.find(c => c.id === row.id) || {}
+      book.check(`ui.four.height: dòng cao bất thường ở laptop 1280px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= ROW_MAX_FOUR, { id: row.id, h: row.h, corrupt: campaign.corrupt || null })
+      book.check(`ui.four.clash: các ô trong dòng đè nhau ở laptop 1280px${campaign.corrupt ? ' (sai lệch)' : ''}`, !row.clash, { id: row.id, clash: row.clash })
+      book.check(`ui.four.overflow: dòng tràn ngang ở laptop 1280px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.over <= 1, { id: row.id, over: row.over })
+    }
+    if (shots) await page.screenshot({ path: path.join(shots, `pool-s${seed}-1280.png`) })
 
     // 4. màn hẹp
     await page.setViewportSize({ width: 1024, height: 700 })

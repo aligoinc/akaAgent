@@ -223,3 +223,27 @@ Dừng sau vòng 16: vòng 14, 15, 16 sạch liền (lần trước dừng ở v
 
 Thấy khi đọc code, bộ kiểm chưa bắt (chỉ ghi, chưa sửa), thêm vào danh sách vòng 1:
 11. Ô dán: "0909123456 18.07.2024 Lan" (ngày viết bằng dấu chấm đứng ngay sau SĐT) và "100. 1322 0909123456" vẫn bị báo sai như trước.
+
+## Kiểm đối chiếu Web và menu Hành động (16/12, anh: "Kiểm thử xem đúng chưa / Menu tối ưu hóa chưa")
+
+Bài mới `scripts/ui-speed-loop/web-parity.cjs`: chạy `runStatusView.ts` thật của WebApp và `campaignRowView` của Desktop trên data mẫu cộng data sai lệch cố ý (trạng thái viết hoa / thừa dấu cách / tổ hợp dấu kiểu NFD / lạ, ghi chú rỗng / toàn khoảng trắng, trạng thái đăng nhập viết khác), so màu, chữ, nút dừng / chạy tiếp, ghi chú; bài hỏng khi luật nút của Web đổi. Hạt giống 1–6, 0 lỗi; khác có chủ ý: "Bị dừng" (đỏ đậm), "Đang kẹt", trạng thái lạ ghi "Không rõ".
+
+| Lỗi tìm ra | Sửa |
+|---|---|
+| Trạng thái kiểu NFD ("tạm dừng" tổ hợp dấu) thành xám, mất nút chạy tiếp | `normalizeCampaignStatus` chuẩn hoá NFC |
+| Chiến dịch hoàn thành mà có ghi chú (vd "Chiến dịch đã hết ngày kết thúc"): Web hiện, Desktop ẩn | Desktop hiện ghi chú màu nhạt |
+| Trạng thái đăng nhập viết khác hoa thường / dấu: Desktop báo nhầm "Mất đăng nhập" | `normalizeLoginStatus` (NFC, bỏ khoảng trắng, chữ thường) |
+
+Menu Hành động của dòng: đủ mục của Web và thêm (Vì sao chưa chạy?, Hỏi đáp, nhóm data, Google Sheet), gom 6 nhóm.
+
+| | Trước | Sau |
+|---|---|---|
+| Menu ở laptop 1280×720 | lăn bên trong (13–14 mục, 541–590px) ở mọi dòng; 1440×900 và 1920×1080 cũng lăn ở dòng đầu | dời lên / xuống cho vừa màn, không lăn ở cả ba cỡ |
+| Bàn phím | mũi tên không vào menu; Esc / Tab để mất chỗ đang chọn | Enter mở và chọn mục đầu; mũi tên / Home / End (vòng lại), bỏ qua mục bị khoá; Tab / Esc đóng và trả về nút Hành động |
+| Mở bằng chuột sau khi dùng bàn phím | mục đầu có viền chọn | không viền, mũi tên vẫn dùng được |
+
+Danh sách ở laptop 1280 / 1366 khi mở khung Tiến trình (danh sách rộng 606–800px): trước đó thẻ ba tầng (trung bình 220px / dòng, thấy khoảng 1 chiến dịch); nay bảng 4 cột như kiểu gọn của Web (Web dùng ở 680–945px): trung bình 111px, cao nhất 160px, không ô đè, không tràn ngang ở 606 / 610 / 614 / 692 / 792 / 800px. Thẻ ba tầng chỉ dưới 600px. Bài trang Chiến dịch thêm nhóm `ui.four.*` ở 1280×720, cuộn qua cả 100 dòng; nới `ui.narrow.height` 300 → 320px (thẻ có tên 2 dòng + ghi chú 2 dòng + nút "Mở trình duyệt" cao 304px, hạt giống 120).
+
+Chạy lại: `run-pool-ui` hạt giống 113–122 (2 bộ data) 0 lỗi; `fuzz-pure` 101–103, 123 0 lỗi; `run-new-layout-smoke` 13 nhóm; `run-ui-speed-smoke` 10; `run-quick-create-smoke` 12; `command-palette-smoke`, `row-view-smoke`, `short-reason-smoke` đạt; typecheck sạch. `run-campaign-run-report-ui-smoke.cjs` hỏng sẵn (bản giả `xlsx` thiếu `SSF`, như `run-campaign-data-sort-ui-smoke.cjs`), không do thay đổi này.
+
+Menu trái (chỉ đo, chưa sửa): danh sách mục cao 692px; cửa sổ 1280×720 thấy tới "Media" (485px), 1366×768 533px, 1440×900 665px; các mục Tự động hoá trở xuống phải lăn.
