@@ -14,6 +14,7 @@ import { AiChatTab } from '../AiChat/AiChatTab'
 import type { AiChatGuideHost } from '../AiChat/AiChatGuide'
 import type { AiChatGuideControlKind, AiChatGuidePage } from '../../../../shared/aiChatGuide'
 import { useAiChatAttention } from '../AiChat/aiChatStore'
+import { useUiLayoutStore } from '../../stores/uiLayoutStore'
 
 interface LogPanelProps {
   assistantOpenRequest?: CampaignAssistantOpenRequest | null
@@ -24,7 +25,7 @@ interface LogPanelProps {
   onDiagnosticAction?: (campaign: CampaignListItem, action: CampaignPanelAction) => void
   /** Nút "Mở trang" của Hỏi đáp chiến dịch: trang Chiến dịch mở đúng màn (Thông tin tài khoản, Nhóm data, Quét data, Mẫu nội dung, Nâng cấp). */
   onOpenPage?: (page: AiChatGuidePage, campaign: CampaignListItem) => void
-  /** Giao diện mới: khung bên phải, hai tab trên cùng, mỗi dòng có tên chiến dịch bấm được. */
+  /** Giao diện mới: nằm trong khung bên phải (CampaignSidePane giữ ba mục), mỗi dòng có tên chiến dịch bấm được. */
   layout?: 'new' | 'classic'
   onOpenCampaign?: (campaignId: number) => void
 }
@@ -100,7 +101,12 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
   const clearLogs = useCampaignLogStore(state => state.clear)
   const campaigns = useCampaignStore(state => state.campaigns)
   const accounts = useCampaignStore(state => state.accounts)
-  const [activeTab, setActiveTab] = useState<LogPanelTab>('progress')
+  const [classicTab, setClassicTab] = useState<LogPanelTab>('progress')
+  // Giao diện mới: mục đang xem do khung bên phải giữ; đang ở Chi tiết hoặc khung thu gọn thì coi như không ai xem (hội thoại không tính là đã đọc).
+  const sideLogView = useUiLayoutStore(state => state.sideLogView)
+  const sideShown = useUiLayoutStore(state => !state.sideCollapsed && state.sideView !== 'detail')
+  const activeTab = isNewLayout ? sideLogView : classicTab
+  const shown = isActive && (!isNewLayout || sideShown)
   const [filterAccountId, setFilterAccountId] = useState<number | null>(null)
   const [assistantCampaignSnapshot, setAssistantCampaignSnapshot] = useState<CampaignListItem | null>(null)
   const [assistantSelection, setAssistantSelection] = useState<CampaignAssistantOpenRequest | null>(null)
@@ -122,8 +128,9 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
   useEffect(() => {
     if (!assistantOpenRequest?.campaignId) return
     setAssistantSelection(assistantOpenRequest)
-    setActiveTab('assistant')
-  }, [assistantOpenRequest])
+    if (isNewLayout) useUiLayoutStore.getState().openSide('assistant')
+    else setClassicTab('assistant')
+  }, [assistantOpenRequest, isNewLayout])
 
   useEffect(() => {
     const current = campaigns.find(row => row.id === assistantCampaignId)
@@ -263,27 +270,14 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
       ))}
     </select>
   )
-  const newLayoutHead = isNewLayout ? (
-    <>
-      <div className="log-pane-tabs" role="tablist" aria-label="Khung bên phải">
-        <button type="button" role="tab" aria-selected={activeTab === 'progress'} className={activeTab === 'progress' ? 'is-active' : ''} onClick={() => setActiveTab('progress')}>Tiến trình</button>
-        <button type="button" role="tab" aria-selected={activeTab === 'assistant'} className={activeTab === 'assistant' ? 'is-active' : ''} onClick={() => setActiveTab('assistant')}>
-          Trợ lý
-          {aiChatUnread > 0
-            ? <span className="ai-chat-dot" title={`${aiChatUnread} hội thoại có kết quả mới`} />
-            : aiChatPending && <span className="ai-chat-dot pending" title="Đang chờ trợ lý trả lời" />}
-        </button>
-      </div>
-      {activeTab === 'progress' ? (
-        <div className="log-pane-tools">
-          <button type="button" aria-pressed={!onlyProblems} className={`campaign-chip${onlyProblems ? '' : ' is-active'}`} onClick={() => setOnlyProblems(false)}>Tất cả</button>
-          <button type="button" aria-pressed={onlyProblems} className={`campaign-chip${onlyProblems ? ' is-active' : ''}`} onClick={() => setOnlyProblems(true)}>Chỉ lỗi</button>
-          {accountFilter}
-          <button type="button" className="btn btn-ghost btn-icon" onClick={clearLogs} title="Xoá các dòng đang hiện" aria-label="Xoá các dòng đang hiện"><Trash2 size={14} /></button>
-        </div>
-      ) : <div className="log-pane-context" title={assistantTitle}>{assistantTitle}</div>}
-    </>
-  ) : null
+  const newLayoutHead = !isNewLayout ? null : activeTab === 'progress' ? (
+    <div className="log-pane-tools">
+      <button type="button" aria-pressed={!onlyProblems} className={`campaign-chip${onlyProblems ? '' : ' is-active'}`} onClick={() => setOnlyProblems(false)}>Tất cả</button>
+      <button type="button" aria-pressed={onlyProblems} className={`campaign-chip${onlyProblems ? ' is-active' : ''}`} onClick={() => setOnlyProblems(true)}>Chỉ lỗi</button>
+      {accountFilter}
+      <button type="button" className="btn btn-ghost btn-icon" onClick={clearLogs} title="Xoá các dòng đang hiện" aria-label="Xoá các dòng đang hiện"><Trash2 size={14} /></button>
+    </div>
+  ) : <div className="log-pane-context" title={assistantTitle}>{assistantTitle}</div>
 
   return (
     <div className={`campaign-panel${isNewLayout ? ' log-pane' : ''}`}>
@@ -375,7 +369,7 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
         <button
           type="button"
           className={`log-panel-tab ${activeTab === 'progress' ? 'active' : ''}`}
-          onClick={() => setActiveTab('progress')}
+          onClick={() => setClassicTab('progress')}
         >
           <Activity size={14} />
           <span>Tiến trình</span>
@@ -383,7 +377,7 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
         <button
           type="button"
           className={`log-panel-tab ${activeTab === 'assistant' ? 'active' : ''}`}
-          onClick={() => setActiveTab('assistant')}
+          onClick={() => setClassicTab('assistant')}
         >
           <Sparkles size={14} />
           <span>Trợ lý</span>
@@ -429,12 +423,12 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
           : <CampaignAssistantTab key={assistantCampaignId} campaign={assistantCampaign} />
       )}
       {showAiChat && <div className="ai-chat-host" hidden={activeTab !== 'assistant'}>
-        <AiChatTab request={aiChatRequest} active={isActive && activeTab === 'assistant'} onThreadChange={setAiChatThread} guide={guideHost} />
+        <AiChatTab request={aiChatRequest} active={shown && activeTab === 'assistant'} onThreadChange={setAiChatThread} guide={guideHost} />
       </div>}
       {assistantMode === 'diagnostics' && !showAiChat && <div className="campaign-diagnostics-panel" hidden={activeTab !== 'assistant'}>
         {assistantCampaign && /^(facebook|zalo|email)_/.test(assistantCampaign.actionId)
           ? <CampaignDiagnosticsTab key={assistantCampaign.id} campaignId={assistantCampaign.id} accountId={assistantCampaign.accountId}
-              active={isActive && activeTab === 'assistant'} revision={diagnosticsRevision} openRequestId={assistantSelection?.requestId}
+              active={shown && activeTab === 'assistant'} revision={diagnosticsRevision} openRequestId={assistantSelection?.requestId}
               accountConfigVersion={diagnosticAccount?.flatformType === 'facebook'
                 ? `${diagnosticAccount.id}:${diagnosticAccount.facebookRandomRunEnabled}:${diagnosticAccount.facebookRandomRunRevision}` : ''}
               campaignStatus={diagnosticCampaignStatus} onResume={handleDiagnosticResume}

@@ -3,31 +3,34 @@ import { useShallow } from 'zustand/react/shallow'
 import { PanelLeftOpen, Play, X } from 'lucide-react'
 import { countAccountPanelGroups } from '../../../../shared/accountListView'
 import { useCampaignStore } from '../../stores/campaignStore'
-import { clampAccountPanel, useUiLayoutStore } from '../../stores/uiLayoutStore'
+import { CAMPAIGN_PANE_MIN, CAMPAIGN_SIDE_RAIL_WIDTH, clampAccountPanel, useUiLayoutStore } from '../../stores/uiLayoutStore'
 
 /** Trang hẹp hơn mức này thì không đủ chỗ cho tài khoản (180) + danh sách (420) + khung phải (300): khung tài khoản mở đè lên danh sách. */
 const DOCK_MIN_SHELL_WIDTH = 936
 /** Phần của danh sách, khung phải và các khe; khung tài khoản chỉ được dùng phần còn lại. */
 const RESERVED_WIDTH = 756
+/** Khung phải thu gọn còn dải nút thì nhường lại từng này cho hai khung kia. */
+const SIDE_RAIL_SAVING = CAMPAIGN_PANE_MIN - CAMPAIGN_SIDE_RAIL_WIDTH
 /** Bấm vào các lớp nổi này (hộp thoại, menu mở từ khung tài khoản) không tính là bấm ra ngoài. */
 const FLOATING = '.modal-overlay, .context-menu, [role="menu"], [role="dialog"], [role="alertdialog"], .report-filter-popover, .app-toast-host, .app-sidebar'
 
 /** Trang Chiến dịch đủ rộng để đặt khung tài khoản cạnh danh sách hay không. */
 export function useAccountPaneDockable(shellRef: RefObject<HTMLElement | null>, enabled: boolean): boolean {
   const [dockable, setDockable] = useState(true)
+  const sideCollapsed = useUiLayoutStore(state => state.sideCollapsed)
   useLayoutEffect(() => {
     const shell = shellRef.current
     if (!shell || !enabled) return
     const read = () => {
       const width = shell.getBoundingClientRect().width
       // Trang đang ẩn thì bề rộng là 0: giữ kết quả cũ.
-      if (width > 0) setDockable(width >= DOCK_MIN_SHELL_WIDTH)
+      if (width > 0) setDockable(width >= DOCK_MIN_SHELL_WIDTH - (sideCollapsed ? SIDE_RAIL_SAVING : 0))
     }
     read()
     const observer = new ResizeObserver(read)
     observer.observe(shell)
     return () => observer.disconnect()
-  }, [shellRef, enabled])
+  }, [shellRef, enabled, sideCollapsed])
   return dockable
 }
 
@@ -40,8 +43,8 @@ interface CampaignAccountPaneProps {
 
 /** Khung tài khoản bên trái của giao diện mới: mặc định hiện, ẩn / hiện được, kéo mép phải để đổi bề rộng. */
 export default function CampaignAccountPane({ isActive, dockable, children }: CampaignAccountPaneProps) {
-  const { shown, width, drawerOpen, setWidth, setDrawerOpen } = useUiLayoutStore(useShallow(state => ({
-    shown: state.accountPanelShown, width: state.accountPanelWidth, drawerOpen: state.accountsOpen,
+  const { shown, width, drawerOpen, sideCollapsed, setWidth, setDrawerOpen } = useUiLayoutStore(useShallow(state => ({
+    shown: state.accountPanelShown, width: state.accountPanelWidth, drawerOpen: state.accountsOpen, sideCollapsed: state.sideCollapsed,
     setWidth: state.setAccountPanelWidth, setDrawerOpen: state.setAccountsOpen
   })))
   const paneRef = useRef<HTMLElement>(null)
@@ -77,6 +80,7 @@ export default function CampaignAccountPane({ isActive, dockable, children }: Ca
     return () => { document.removeEventListener('mousedown', onMouseDown); document.removeEventListener('keydown', onKeyDown) }
   }, [drawer, isActive, setDrawerOpen])
 
+  const reserved = RESERVED_WIDTH - (sideCollapsed ? SIDE_RAIL_SAVING : 0)
   // Trong lúc kéo chỉ đổi biến CSS của khung (không vẽ lại trang); thả tay mới lưu.
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     const pane = paneRef.current
@@ -84,7 +88,7 @@ export default function CampaignAccountPane({ isActive, dockable, children }: Ca
     event.preventDefault()
     const startX = event.clientX
     const startWidth = pane.getBoundingClientRect().width
-    const room = (pane.parentElement?.getBoundingClientRect().width ?? Infinity) - RESERVED_WIDTH
+    const room = (pane.parentElement?.getBoundingClientRect().width ?? Infinity) - reserved
     const widthAt = (clientX: number) => clampAccountPanel(Math.min(startWidth + clientX - startX, room))
     const move = (moveEvent: PointerEvent) => pane.style.setProperty('--account-pane-width', `${widthAt(moveEvent.clientX)}px`)
     const finish = (upEvent: PointerEvent) => {
@@ -112,7 +116,7 @@ export default function CampaignAccountPane({ isActive, dockable, children }: Ca
 
   return <>
     <section ref={paneRef} className={`campaign-account-pane${docked ? ' is-docked' : drawer ? ' is-drawer' : ' is-hidden'}`} aria-label="Tài khoản" aria-hidden={!visible}
-      style={width === null ? undefined : { ['--account-pane-width' as string]: `${width}px` }}>
+      style={{ ['--account-pane-reserved' as string]: `${reserved}px`, ...(width === null ? {} : { ['--account-pane-width' as string]: `${width}px` }) }}>
       {children}
     </section>
     {docked && <div className="campaign-account-resize" role="separator" aria-orientation="vertical" aria-label="Đổi bề rộng khung tài khoản" tabIndex={0}

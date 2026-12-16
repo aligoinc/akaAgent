@@ -22,6 +22,8 @@ Bản vẽ đầy đủ (dữ liệu mẫu): https://claude.ai/artifact/NB9xXEGb
 
 Đợt 3 (C): giao diện mới là mặc định, nút "Dùng giao diện cũ" ở menu tài khoản (`uiLayoutStore`, khoá `aka.ui.layout.v1`). Bảng 4 cột (`CampaignListRow`, `src/shared/campaignRowView.ts`), khung tài khoản bên trái ẩn / hiện và kéo được (`CampaignAccountPane`, 16/12/2026 thay hàng nút tài khoản), một nút chính theo trạng thái + "Thêm" / chuột phải (`CampaignActionMenu`), chi tiết bên phải 5 mục (Tổng quan, Data, Kết quả, Nội dung, Nhật ký; `CampaignOverviewTab`), chưa chọn gì thì Tiến trình chung lọc được "Chỉ lỗi", menu trái có chữ chia nhóm, nhớ độ rộng / ngăn / mục.
 
+Khung bên phải trang Chiến dịch (16/12/2026, theo yêu cầu anh "tương tự như phiên bản web"): ba mục ngang hàng Chi tiết · Tiến trình · Trợ lý, Mở rộng / Thu nhỏ, thu gọn thành dải nút và nhớ lại (`CampaignSidePane`). Trước đó khung chi tiết thay chỗ khung Tiến trình / Trợ lý, muốn quay lại phải bấm Đóng.
+
 Đợt 4 (D): Tạo nhanh 5 loại theo mục D.1 (`CampaignQuickView`): 4 phần + tốc độ gửi + khi nào chạy + ô riêng của loại + "Thêm khi cần", dán danh sách tự nhận số (`src/shared/quickPaste.ts`), điền theo chiến dịch gần nhất cùng loại, "Làm lại như lần trước", nháp trên máy (`lib/quickCreateDraft.ts`), "Mở form đầy đủ" mang theo dữ liệu đã nhập. Tạo nhanh gọi đúng phần kiểm tra và lưu của form đầy đủ. Form đầy đủ báo lỗi kiểu mới: thanh "Còn N chỗ cần sửa" + lỗi dưới từng mục (`CampaignFormIssues`). Form Agent giữ nguyên.
 
 Đợt 5 (E + F):

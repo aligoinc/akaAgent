@@ -12,11 +12,12 @@ import { useCampaignStore } from '../../src/renderer/src/stores/campaignStore'
 import { useUiStore } from '../../src/renderer/src/stores/uiStore'
 import { useAuthStore } from '../../src/renderer/src/stores/authStore'
 import { useUiLayoutStore } from '../../src/renderer/src/stores/uiLayoutStore'
+import { aiChatAttention } from '../../src/renderer/src/components/AiChat/aiChatStore'
 import { useThemeStore } from '../../src/renderer/src/stores/themeStore'
 import { normalizeEntitlements } from '../../src/renderer/src/utils/entitlements'
 import '../../src/renderer/src/styles/global.css'
 
-const state: any = { creates: [], accountsOpened: [], errors: [], updates: [], deleted: [], opened: [], pages: [], browser: [], pageCalls: [], dataCalls: [], detailCalls: [], reportCalls: 0, commits: 0, clipboard: [], batchListeners: [] }
+const state: any = { creates: [], accountsOpened: [], errors: [], updates: [], deleted: [], opened: [], pages: [], browser: [], pageCalls: [], dataCalls: [], detailCalls: [], reportCalls: 0, commits: 0, clipboard: [], batchListeners: [], aiCalls: [], aiMessages: [], aiUnread: false }
 window.addEventListener('error', event => state.errors.push(String(event.message)))
 window.addEventListener('unhandledrejection', event => state.errors.push(String(event.reason?.message || event.reason)))
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { state.clipboard.push(text) } } })
@@ -44,7 +45,33 @@ const limits: any[] = [
 ]
 const runReport = { usesInputData: true, inputs: { completedOutcomes: [{ outcome: 'success', count: 36 }, { outcome: 'failure', count: 5 }] }, results: { groups: { success: 36, failure: 5 } } }
 
+// Hỏi đáp chiến dịch: một agent, một hội thoại của chiến dịch 1 (bài kiểm khung bên phải).
+const aiThread = () => {
+  const last = state.aiMessages.at(-1)
+  return { id: 7, projectId: 2, projectCode: 'hoi-dap-chien-dich-desktop', projectName: 'Hỏi đáp chiến dịch', name: last?.question ?? '', firstQuestion: state.aiMessages[0]?.question ?? '', campaignId: 1, campaignName: 'Nhắn khách cũ, nhánh Long Biên',
+    accountId: 101, accountName: 'Zalo Hoa', status: 'đang mở', source: 'desktop', revision: state.aiMessages.length + (state.aiUnread ? 10 : 0), messageCount: state.aiMessages.length, lastMessageSeq: state.aiMessages.length, lastMessageStatus: last?.status ?? null,
+    lastMessageAt: new Date().toISOString(), lastReadSeq: state.aiUnread ? 0 : state.aiMessages.length, unread: state.aiUnread, createdAt: new Date().toISOString() }
+}
+const aiChat = (action: string, payload: any): any => {
+  state.aiCalls.push(action)
+  const serverTime = new Date().toISOString()
+  if (action === 'agents') return { enabled: true, serverTime, limits: { maxQuestionLength: 4000, maxPendingPerStaff: 3, maxQuestionsPerDay: 50 }, groups: [{ id: 2, code: 'akaagent-desktop', name: 'akaAgent Desktop', description: '', projects: [{
+    id: 2, code: 'hoi-dap-chien-dich-desktop', name: 'Hỏi đáp chiến dịch', description: 'Trả lời câu hỏi về một chiến dịch.', defaultQuestion: '', suggestedQuestions: ['Vì sao chiến dịch chưa chạy?'], intakeSchema: [],
+    appliesTo: { platforms: [], actionIds: [] }, requiresCampaign: true, timeoutSeconds: 1200, version: 2 }] }] }
+  if (action === 'open' || action === 'ask') {
+    state.aiMessages.push({ id: 70 + state.aiMessages.length, threadId: 7, seq: state.aiMessages.length + 1, requestId: payload.requestId, question: payload.question, images: [], status: 'chờ câu trả lời', threadRev: state.aiMessages.length + 1,
+      progressNote: null, answer: null, answerJson: null, askedAt: serverTime, queuedAt: serverTime, startedAt: null, answeredAt: null, completedAt: null, deadlineAt: at(20), errorCode: null, errorMessage: null, rating: null })
+    return { changed: true, full: true, revision: state.aiMessages.length, thread: aiThread(), messages: state.aiMessages, hasMore: false, serverTime }
+  }
+  if (action === 'sync') return { changed: false, revision: aiThread().revision, lastReadSeq: state.aiMessages.length, serverTime }
+  if (action === 'sync_pending') return { items: state.aiMessages.length ? [aiThread()] : [], serverTime }
+  if (action === 'threads') return { items: state.aiMessages.length ? [aiThread()] : [], nextCursor: null, serverTime }
+  if (action === 'mark_read') { state.aiUnread = false; return { ok: true, lastReadSeq: state.aiMessages.length } }
+  throw new Error(`action chưa giả lập: ${action}`)
+}
+
 const handlers: Record<string, any> = {
+  aiChatCall: (action: string, payload: any) => ({ ok: true, data: aiChat(action, payload) }),
   platform: 'darwin',
   listCampaignDrafts: () => ({ items: [], total: 0 }), listAutomations: () => ({ items: [], total: 0, pageSize: 100 }), listAutomationExecutions: () => ({ items: [], total: 0, overallTotal: 0, pageSize: 100 }),
   listCampaignAutomationDetails: () => ({ items: [], total: 0, overallTotal: 0, pageSize: 100 }),
@@ -130,6 +157,8 @@ function App() {
 }
 let seq = 0
 ;(window as any).smoke = { state, campaigns, ui: useUiStore,
+  // Trợ lý đã trả lời câu cuối, khách chưa xem (như lượt đọc định kỳ 15 giây thấy câu trả lời).
+  aiAnswered: () => { const last = state.aiMessages.at(-1); Object.assign(last, { status: 'hoàn thành', answer: 'Chiến dịch đang chạy bình thường.', answeredAt: at(0), completedAt: at(0) }); state.aiUnread = true; return aiChatAttention.refresh() },
   pushLogs: (rows: Array<[string, number]>) => { for (const listener of state.batchListeners) listener({ logs: rows.map(([message, campaignId]) => ({ timestamp: new Date().toISOString(), message: `${message}${message.endsWith('#') ? ++seq : ''}`,
     accountId: campaigns.find(row => row.id === campaignId)?.accountId, campaignId, campaignName: campaigns.find(row => row.id === campaignId)?.name })), droppedLogs: 0, logUpdatedIds: [], statusSignals: [] }) } }
 createRoot(document.getElementById('root')!).render(<App />)

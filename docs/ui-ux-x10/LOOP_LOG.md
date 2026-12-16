@@ -263,3 +263,19 @@ Anh yêu cầu: khung tài khoản tương tự Web, mặc định hiện, khác
 Lỗi tìm ra khi làm và đã sửa: khung chi tiết bị cắt mép phải ở cửa sổ dưới ~1180px (cột danh sách tối thiểu 420 + khung 62% rộng hơn trang); menu ⋮ của tài khoản cuối khung lật lên che nút; laptop 1280px danh sách còn 538px rơi về thẻ ba tầng (nay bảng bốn cột tới 521px, nút Hành động chỉ còn biểu tượng). `run-pool-ui` đo cả dòng chưa vẽ ở 1024px nên báo oan, nay cuộn qua danh sách rồi mới đo. `run-account-list-view-ui-smoke.cjs` hỏng sẵn trên `dev_3` (đọc ô tìm trước khi trang dựng lại xong), đã sửa chỗ chờ.
 
 Kiểm: `run-pool-ui` hạt giống 130–133 (2 bộ data) 0 lỗi; `run-new-layout-smoke` 13 nhóm (khung tài khoản là một nhóm riêng); `run-quick-create-smoke` 12; `run-ui-speed-smoke` 10; `account-list-view-smoke` 12; `run-account-list-view-ui-smoke` 11; `run-account-sites-ui-smoke` 9; cả app với máy chủ giả: ẩn / hiện, sang trang khác rồi quay lại, mở lại app. Giao diện cũ: 707 phần tử của trang Chiến dịch trùng vị trí, cỡ, màu với trước khi sửa. Chưa chạy với tài khoản thật.
+
+## Khung bên phải như Web (16/12/2026)
+
+Anh yêu cầu (kèm 2 ảnh chụp Web): khung thông tin chiến dịch tương tự Web, thu nhỏ / mở rộng được, ba tab ngang hàng. Tên và thứ tự lấy theo Web: Chi tiết · Tiến trình · Trợ lý.
+
+| | Trước | Sau |
+|---|---|---|
+| Chi tiết và Tiến trình / Trợ lý | hai khung thay chỗ nhau, phải bấm Đóng mới về Tiến trình | ba mục trên một hàng, bấm qua lại, giữ nguyên tab con, bộ lọc và chỗ đang cuộn, không đọc lại |
+| Mở rộng | chỉ có ở khung chi tiết | cả ba mục |
+| Thu gọn | không có | còn dải 72px gồm ba nút có chữ, danh sách rộng thêm, máy nhớ |
+| Có dòng mới / Trợ lý trả lời khi đang xem mục khác | không báo | chấm ở mục đó, khung không tự mở |
+| Mở thông tin một tài khoản khác khi đang chọn chiến dịch | đầu khung vẫn mang tên và các mục của chiến dịch đang chọn | mang tên tài khoản, có nút "Quay lại chiến dịch …" |
+| Thanh lọc Kết quả / Data khi khung hẹp | mỗi ô một hàng (cao ~330px ở cửa sổ 1180) | chia cột đều, ô tìm một hàng (~190px) |
+| 5 nhóm của Chi tiết ở khung 316–338px | "Nhật ký" rơi xuống hàng hai | một hàng |
+
+Kiểm: `run-new-layout-smoke` 15 nhóm (thêm khung phải và hỏi Trợ lý); đo 135 trạng thái (cửa sổ 1000–2560px × mục × mở rộng / thu gọn / kéo rộng hai khung, có chấm báo) 0 lỗi tràn hay cắt nút; `run-pool-ui` hạt giống 140–142 0 lỗi; `run-quick-create-smoke` 12; `run-ui-speed-smoke` 10; `command-palette-smoke`, `row-view-smoke`, `scripts/ui-speed/*`, `account-list-view-smoke`, `run-account-list-view-ui-smoke`, `run-account-sites-ui-smoke` đạt; typecheck sạch. Giao diện cũ: 935 phần tử giống hệt trước / sau. Chưa chạy với tài khoản thật.

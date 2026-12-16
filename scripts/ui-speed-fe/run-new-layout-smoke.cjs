@@ -6,7 +6,13 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await page.waitForFunction(() => !!window.smoke && document.querySelectorAll('.campaign-row2').length === 7)
   const st = () => page.evaluate(() => window.smoke.state)
   const row = name => page.locator('.campaign-row2', { hasText: name })
+  const side = page.locator('.campaign-side-pane')
   const pane = page.locator('.campaign-detail-dock.is-pane')
+  const sideTab = name => side.locator('.campaign-side-tabs [role="tab"]', { hasText: name })
+  const activeSideTab = () => side.locator('.campaign-side-tabs [aria-selected="true"]').innerText()
+  /** Về mục Tiến trình (trước 16/12/2026 là nút "Đóng chi tiết"). */
+  const toProgress0 = async () => { await side.locator('.campaign-side-rail-item', { hasText: 'Tiến trình' }).click() }
+  const toProgress = async () => { await sideTab('Tiến trình').click(); await pane.waitFor({ state: 'hidden' }) }
 
   // 1. Dòng: sáu ô như danh sách Web (tên + nền tảng + loại, trạng thái, giới hạn lượt, Hành động, tài khoản, ngày gửi)
   const tone = name => row(name).evaluate(el => [...el.classList].find(c => c.startsWith('tone-')))
@@ -96,13 +102,74 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await shot('n04-data')
   await pane.getByRole('tab', { name: 'Nhật ký' }).click()
   await pane.getByRole('tab', { name: 'Tổng quan' }).click()
-  await pane.getByRole('button', { name: 'Phóng to khung chi tiết' }).click()
-  assert.ok((await pane.boundingBox()).width > 1000)
-  await pane.getByRole('button', { name: 'Thu nhỏ khung chi tiết' }).click()
-  await pane.getByRole('button', { name: 'Đóng chi tiết' }).click()
-  await page.locator('.campaign-side-pane .log-pane-tabs').waitFor()
-  assert.equal(await pane.count(), 0)
-  pass('bấm dòng mở chi tiết ở nhóm Kết quả / tab Kết quả chạy (cả khi đổi dòng), đọc đúng chiến dịch, khung tự nới; Tổng quan, 5 mục, phóng to, đóng về Tiến trình')
+  pass('bấm dòng mở chi tiết ở nhóm Kết quả / tab Kết quả chạy (cả khi đổi dòng), đọc đúng chiến dịch, khung tự nới; Tổng quan, 5 mục')
+
+  // 4b. Khung bên phải tổ chức như Web: ba mục ngang hàng, Mở rộng / Thu nhỏ, thu gọn thành dải nút và nhớ lại (anh yêu cầu 16/12/2026).
+  assert.deepEqual(await side.locator('.campaign-side-tabs [role="tab"]').allInnerTexts(), ['Chi tiết', 'Tiến trình', 'Trợ lý'])
+  assert.equal(await activeSideTab(), 'Chi tiết')
+  const tabsTop = await side.locator('.campaign-side-tabs [role="tab"]').evaluateAll(items => [...new Set(items.map(item => Math.round(item.getBoundingClientRect().top)))])
+  assert.equal(tabsTop.length, 1, 'ba mục phải cùng một hàng')
+  await shot('n11-khung-phai-chi-tiet')
+  // Sang mục khác rồi quay lại: chiến dịch, tab con và chỗ đang cuộn còn nguyên, không đọc lại.
+  await pane.getByRole('tab', { name: 'Kết quả' }).click()
+  await pane.getByText('Người nhận chặn tin nhắn từ người lạ (Z122)').first().waitFor()
+  const readsBefore = (await st()).detailCalls.length
+  await page.evaluate(() => { document.querySelector('.campaign-detail-dock.is-pane .detail-dock-tab-content').dataset.mark = '1' })
+  await toProgress()
+  assert.equal(await activeSideTab(), 'Tiến trình')
+  await side.locator('.log-pane-tools').waitFor()
+  await shot('n11b-khung-phai-tien-trinh')
+  await sideTab('Trợ lý').click()
+  assert.equal(await activeSideTab(), 'Trợ lý')
+  assert.equal(await side.locator('.log-pane-tools').count(), 0)
+  await sideTab('Chi tiết').click()
+  await pane.locator('.campaign-detail-head', { hasText: 'Nhắn khách cũ, nhánh Long Biên' }).waitFor()
+  await pane.locator('.campaign-detail-subtabs button.is-active', { hasText: 'Kết quả chạy' }).waitFor()
+  assert.equal(await page.evaluate(() => document.querySelector('.campaign-detail-dock.is-pane .detail-dock-tab-content').dataset.mark), '1', 'đổi mục mà khung chi tiết bị dựng lại')
+  await page.waitForTimeout(300)
+  assert.equal((await st()).detailCalls.length, readsBefore, 'đổi mục rồi quay lại không được đọc lại kết quả chạy')
+  // Mở rộng dùng được ở cả ba mục.
+  for (const name of ['Chi tiết', 'Tiến trình']) {
+    await sideTab(name).click()
+    await side.getByRole('button', { name: 'Mở rộng khung bên phải' }).click()
+    assert.ok((await side.boundingBox()).width > 1000, `Mở rộng ở ${name} chưa ra cả trang`)
+    assert.equal(await page.locator('.campaign-account-pane').evaluate(item => getComputedStyle(item).visibility), 'hidden')
+    if (name === 'Chi tiết') await shot('n11c-khung-phai-mo-rong')
+    await side.getByRole('button', { name: 'Thu nhỏ khung bên phải' }).click()
+    assert.ok((await side.boundingBox()).width < 800)
+  }
+  // Thu gọn: còn dải 72px, danh sách rộng ra, máy nhớ; bấm mục nào mở lại ở mục đó.
+  const listBefore = (await page.locator('.campaign-table-scroll').boundingBox()).width
+  await side.getByRole('button', { name: 'Thu gọn khung bên phải' }).click()
+  assert.equal(Math.round((await side.boundingBox()).width), 72)
+  assert.ok((await page.locator('.campaign-table-scroll').boundingBox()).width > listBefore + 200, 'thu gọn mà danh sách không rộng ra')
+  assert.equal(await page.evaluate(() => localStorage.getItem('aka.ui.campaignSideCollapsed.v1')), '1')
+  assert.equal(await page.evaluate(() => document.activeElement.title), 'Mở khung bên phải', 'thu gọn xong con trỏ bàn phím phải ở nút mở lại')
+  assert.deepEqual(await side.locator('.campaign-side-rail-item').allInnerTexts(), ['Chi tiết', 'Tiến trình', 'Trợ lý'])
+  assert.equal(await side.locator('.campaign-side-dot').count(), 0)
+  await page.evaluate(() => window.smoke.pushLogs([['✅ Đã gửi tin cho khách #', 1]]))
+  await side.locator('.campaign-side-rail-item', { hasText: 'Tiến trình' }).getByTitle('Có hoạt động mới').waitFor()
+  assert.equal(Math.round((await side.boundingBox()).width), 72, 'hoạt động mới không được tự mở khung')
+  await page.waitForTimeout(250)
+  await shot('n11d-khung-phai-thu-gon')
+  // Chọn chiến dịch lúc đang thu gọn: khung tự mở để xem, nhưng lần mở app sau vẫn thu gọn như khách đã chọn.
+  await row('Kết bạn khách mới').locator('.campaign-row2-text > strong').click()
+  await pane.locator('.campaign-detail-head', { hasText: 'Kết bạn khách mới' }).waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('aka.ui.campaignSideCollapsed.v1')), '1')
+  assert.equal(await sideTab('Tiến trình').getByTitle('Có hoạt động mới').count(), 1)
+  // Bấm lại dòng đang chọn là bỏ chọn: khung về Tiến trình, chấm báo tắt; mục Chi tiết khi chưa chọn có câu hướng dẫn.
+  await row('Kết bạn khách mới').locator('.campaign-row2-text > strong').click()
+  await page.waitForFunction(() => document.querySelector('.campaign-side-tabs [aria-selected="true"]')?.textContent === 'Tiến trình')
+  assert.equal(await side.locator('.campaign-side-dot').count(), 0)
+  await sideTab('Chi tiết').click()
+  await pane.getByText('Chọn một chiến dịch để xem chi tiết.').waitFor()
+  await side.getByRole('button', { name: 'Thu gọn khung bên phải' }).click()
+  await side.locator('.campaign-side-rail-item', { hasText: 'Tiến trình' }).click()
+  assert.equal(await activeSideTab(), 'Tiến trình')
+  assert.equal(await page.evaluate(() => localStorage.getItem('aka.ui.campaignSideCollapsed.v1')), '0')
+  await side.getByRole('button', { name: 'Xoá các dòng đang hiện' }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.log-row2').length === 0)
+  pass('khung bên phải như Web: ba mục ngang hàng giữ nguyên nội dung, Mở rộng / Thu nhỏ, thu gọn thành dải nút và nhớ lại, chấm báo hoạt động mới')
 
   // 5. Menu: nút "Hành động" (như Web) và chuột phải
   await row('Nhắn khách cũ').getByRole('button', { name: /^Hành động của / }).click()
@@ -210,8 +277,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await palette.getByRole('option', { name: /Kết bạn khách mới/ }).waitFor()
   await paletteInput.press('Enter')
   await page.locator('.campaign-row2.is-selected', { hasText: 'Kết bạn khách mới' }).waitFor()
-  await page.getByRole('button', { name: 'Đóng chi tiết' }).click()
-  await page.locator('.campaign-side-pane .log-pane-tabs').waitFor()
+  await toProgress()
   await page.keyboard.press('Control+k')
   await paletteInput.fill('bao cao')
   await paletteInput.press('ArrowDown')
@@ -281,8 +347,13 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await rowsAre(7)
   await card('Hộp thư cửa hàng').dblclick()
   await pane.locator('.campaign-detail-head', { hasText: 'Hộp thư cửa hàng' }).waitFor()
+  // Đang chọn một chiến dịch của tài khoản khác: khung chỉ nói về tài khoản vừa mở, có nút quay lại đúng chiến dịch.
+  assert.equal(await pane.locator('.campaign-detail-groups').count(), 0, 'thông tin tài khoản khác không được mang các mục của chiến dịch đang chọn')
+  await pane.getByRole('button', { name: 'Quay lại chiến dịch Kết bạn khách mới' }).click()
+  await pane.locator('.campaign-detail-head', { hasText: 'Kết bạn khách mới' }).waitFor()
+  await pane.locator('.campaign-detail-groups').waitFor()
   assert.equal(await card('Hộp thư cửa hàng').getAttribute('aria-pressed'), 'true', 'bấm đúp vẫn giữ lọc theo tài khoản')
-  await pane.getByRole('button', { name: 'Đóng chi tiết' }).click()
+  await toProgress()
   await all.click()
   await rowsAre(7)
   // Việc cần làm trên thẻ, chiến dịch đang chạy, menu.
@@ -292,7 +363,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   assert.equal(await page.locator('.campaign-row2').count(), 7, 'nút trên thẻ không được lọc chiến dịch')
   await card('Zalo Hoa').locator('button.account-card-running-campaign').click()
   assert.equal((await st()).opened.at(-1), 1, 'bấm tên chiến dịch đang chạy phải mở đúng chiến dịch đó')
-  await pane.getByRole('button', { name: 'Đóng chi tiết' }).click()
+  await toProgress()
   const openedBefore = (await st()).opened.length
   const more = card('fb An').getByRole('button', { name: 'Thao tác với fb An' })
   await more.click()
@@ -376,13 +447,33 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await page.locator('.log-row2-name', { hasText: 'Nhắn thành viên nhóm Lan' }).click()
   await pane.locator('.campaign-detail-head', { hasText: 'Nhắn thành viên nhóm Lan' }).waitFor()
   assert.equal((await st()).opened.at(-1), 3)
-  await pane.getByRole('button', { name: 'Đóng chi tiết' }).click()
+  await toProgress()
   const before = (await st()).commits
   for (let i = 0; i < 10; i++) { await page.evaluate(() => window.smoke.pushLogs([['📝 Dòng #', 1]])); await page.waitForTimeout(60) }
   await page.waitForTimeout(500)
   const rowsTouched = await page.evaluate(() => window.smoke.state.commits)
   assert.ok(rowsTouched - before <= 6, `trang vẽ lại ${rowsTouched - before} lần cho 10 dòng`)
   pass('Tiến trình: tên chiến dịch bấm được, lọc chỉ lỗi, vẽ theo lô')
+
+  // 8b. Hỏi đáp về một chiến dịch: khung tự mở mục Trợ lý, kể cả đang thu gọn; chấm báo lúc đang chờ và lúc có câu trả lời chưa xem.
+  await side.getByRole('button', { name: 'Thu gọn khung bên phải' }).click()
+  await row('Nhắn khách cũ').locator('.campaign-row2-more').click()
+  await page.getByRole('menuitem', { name: 'Hỏi đáp về chiến dịch' }).click()
+  await page.getByRole('button', { name: 'Khi nào gửi xong?' }).click()
+  await page.getByRole('button', { name: 'Gửi câu hỏi' }).click()
+  await page.waitForFunction(() => document.querySelector('.campaign-side-tabs [aria-selected="true"]')?.textContent.startsWith('Trợ lý'))
+  await side.getByText('Khi nào gửi xong?').first().waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('aka.ui.campaignSideCollapsed.v1')), '1', 'tự mở vì hỏi Trợ lý thì không ghi đè lựa chọn thu gọn')
+  await shot('n12-tro-ly')
+  await side.getByRole('button', { name: 'Thu gọn khung bên phải' }).click()
+  await side.locator('.campaign-side-rail-item', { hasText: 'Trợ lý' }).getByTitle('Đang chờ trợ lý trả lời').waitFor()
+  await page.evaluate(() => window.smoke.aiAnswered())
+  await side.locator('.campaign-side-rail-item', { hasText: 'Trợ lý' }).getByTitle('Trợ lý có kết quả mới').waitFor()
+  const marksBefore = await page.evaluate(() => window.smoke.state.aiCalls.filter(item => item === 'mark_read').length)
+  await page.waitForTimeout(1200)
+  assert.equal(await page.evaluate(() => window.smoke.state.aiCalls.filter(item => item === 'mark_read').length), marksBefore, 'khung đang thu gọn thì không được tính là khách đã xem câu trả lời')
+  await toProgress0()
+  pass('hỏi Trợ lý: khung tự mở đúng mục cả khi đang thu gọn, chấm chờ trả lời / có kết quả mới, thu gọn thì không tính là đã xem')
 
   // 9. Cửa sổ hẹp
   await page.setViewportSize({ width: 1180, height: 720 })
@@ -424,7 +515,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await page.getByRole('button', { name: 'Bỏ lọc theo tài khoản fb An' }).click()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.waitForFunction(() => document.querySelector('.campaign-account-pane').classList.contains('is-docked'))
-  await pane.getByRole('button', { name: 'Đóng chi tiết' }).click()
+  await toProgress()
   pass('cửa sổ 1180px: không tràn ngang, danh sách vẫn đọc được khi mở bảng')
 
   // 10. Menu thu gọn, nền tối, giao diện cũ

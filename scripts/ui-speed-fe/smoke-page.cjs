@@ -43,7 +43,9 @@ async function withSmokePage(entry, viewport, run) {
     }
     throw error
   } finally {
-    await browser.close()
+    // Có lượt Playwright treo mãi ở bước đóng dù Chromium đã thoát và mọi ca đã xong (gặp 2 lần ngày 16/12/2026): chờ tối đa 10 giây.
+    const closed = await Promise.race([browser.close().then(() => true), new Promise(resolve => setTimeout(resolve, 10_000, false))])
+    if (!closed) setTimeout(() => process.exit(process.exitCode ?? 0), 500)
     rmSync(directory, { recursive: true, force: true })
   }
   console.log(`Đạt ${passed} nhóm`)

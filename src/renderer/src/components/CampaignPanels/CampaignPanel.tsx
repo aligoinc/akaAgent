@@ -24,7 +24,7 @@ import {
 } from '../../../../shared/campaignListSort'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown, ArrowUp, ArrowDown, Loader2, Maximize2, Minimize2 } from 'lucide-react'
+import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown, ArrowUp, ArrowDown, Loader2 } from 'lucide-react'
 import { loadSelectedCampaignInputData } from '../../../../shared/campaignInputDataSelection'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -142,6 +142,7 @@ import { campaignRepeatIntervalLabel, readCampaignRepeat } from '../../../../sha
 import { showToast } from '../../stores/toastStore'
 import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
 import { clampCampaignPane, useUiLayoutStore, type UiLayout } from '../../stores/uiLayoutStore'
+import CampaignSidePane from './CampaignSidePane'
 import { useCampaignTodayStore } from '../../stores/campaignTodayStore'
 import { campaignRowView, sumTodayLimits, type CampaignRowMainAction } from '../../../../shared/campaignRowView'
 import CampaignActionMenu, { isKeyboardClick, type CampaignMenuGroup } from './CampaignActionMenu'
@@ -184,7 +185,7 @@ interface CampaignPanelProps {
   renderToday?: (actions: CampaignTodayActions) => ReactNode
   /** Nút "Tài khoản" khi khung tài khoản bên trái đang ẩn (giao diện mới). */
   accountStrip?: ReactNode
-  /** Khung Tiến trình / Trợ lý, hiện bên phải khi không mở chi tiết (giao diện mới). */
+  /** Tiến trình / Trợ lý: hai mục nằm cạnh Chi tiết trong khung bên phải (giao diện mới). */
   sidePane?: ReactNode
 }
 
@@ -2093,7 +2094,22 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   selectedCampaignIdRef.current = selectedCampaignId
   const navigationLoadRequestedRef = useRef<number | null>(null)
   const [navigationLoadCompletedRequestId, setNavigationLoadCompletedRequestId] = useState<number | null>(null)
-  const [detailDockOpen, setDetailDockOpen] = useState(true)
+  const [classicDockOpen, setClassicDockOpen] = useState(true)
+  // Giao diện mới: "khung chi tiết đang mở" = khung bên phải đang hiện mục Chi tiết.
+  const { sideDetailShown, sideCollapsed, sideExpanded } = useUiLayoutStore(useShallow(state => ({
+    sideDetailShown: state.sideView === 'detail' && !state.sideCollapsed, sideCollapsed: state.sideCollapsed, sideExpanded: state.sideExpanded
+  })))
+  const detailDockOpen = isNewLayout ? sideDetailShown : classicDockOpen
+  const setDetailDockOpen = (open: boolean) => {
+    if (!isNewLayout) setClassicDockOpen(open)
+    else if (open) useUiLayoutStore.getState().openSide('detail')
+    else useUiLayoutStore.getState().leaveSideDetail()
+  }
+  // Lần dựng đầu (mở app, đăng nhập lại) chưa chọn gì, và lúc chiến dịch đang xem bị bỏ chọn hay xoá: khung về Tiến trình.
+  // Khách tự bấm mục Chi tiết khi chưa chọn chiến dịch thì vẫn ở đó và thấy câu hướng dẫn.
+  useLayoutEffect(() => {
+    if (isNewLayout && selectedCampaignId === null) useUiLayoutStore.getState().leaveSideDetail()
+  }, [isNewLayout, selectedCampaignId])
   // Chiến dịch vừa bấm Xoá ở giao diện mới: ẩn khỏi danh sách trong lúc còn Hoàn tác được.
   const [pendingDeleteIds, setPendingDeleteIds] = useState<number[]>([])
   const pendingDeleteTimers = useRef(new Map<number, { timer: number; campaign: CampaignListItem }>())
@@ -2153,7 +2169,6 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [zaloLoginStarting, setZaloLoginStarting] = useState(false)
   const [detailDockHeight, setDetailDockHeight] = useState<number | null>(null)
   // Giao diện mới
-  const [paneExpanded, setPaneExpanded] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [attentionOnly, setAttentionOnly] = useState(false)
   const statusCountsRef = useRef<{ key: string; counts: Partial<Record<CampaignStatusTab, number>> }>({ key: '', counts: {} })
@@ -3194,7 +3209,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
 
   const handleRowClick = (campaign: CampaignListItem) => {
-    // Giao diện mới: đang mở khung Tiến trình / Trợ lý mà bấm lại đúng dòng thì mở chi tiết, không phải bỏ chọn.
+    // Giao diện mới: đang xem Tiến trình / Trợ lý mà bấm lại đúng dòng thì mở chi tiết, không phải bỏ chọn.
     const shown = !isNewLayout || detailDockOpen
     const nextSelectedId = selectedCampaignId === campaign.id && shown ? null : campaign.id
     setAccountInfoAccountId(campaign.accountId ?? null)
@@ -3202,7 +3217,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (nextSelectedId) {
       setDetailTab(openTab)
     }
-    if (!detailDockOpen) setDetailDockOpen(true)
+    // Giao diện mới: bỏ chọn thì khung bên phải về Tiến trình (như Web), không mở lại.
+    if (!detailDockOpen && (nextSelectedId || !isNewLayout)) setDetailDockOpen(true)
   }
 
   // Bấm dừng / chạy tiếp: đổi ngay trên dòng thành "Đang dừng…", có kết quả thì chốt, lỗi thì trả về như cũ (phương án tốc độ A6).
@@ -5456,7 +5472,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const handleAskAssistant = (campaign: CampaignListItem, mode: CampaignAssistantMode, aiChat?: CampaignAssistantOpenRequest['aiChat']) => {
     setAccountInfoAccountId(campaign.accountId ?? null)
     setSelectedCampaignId(campaign.id)
-    if (isNewLayout) setDetailDockOpen(false)
+    if (isNewLayout) useUiLayoutStore.getState().openSide('assistant')
     onAskAssistant?.(campaign.id, mode, aiChat)
   }
 
@@ -6452,8 +6468,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const selectDetailTab = (item: DetailTabItem) => { setDetailTab(item.key); item.onSelect?.() }
 
   // ----- Giao diện mới -----
-  const detailPaneShown = isNewLayout && detailDockOpen
-    && (!!selectedCampaignSummary || (detailTab === 'accountInfo' && !!accountInfoAccount) || (detailTab === 'randomRun' && !!randomRunAccount))
+  const detailPaneReady = isNewLayout && (!!selectedCampaignSummary || (detailTab === 'accountInfo' && !!accountInfoAccount) || (detailTab === 'randomRun' && !!randomRunAccount))
+  const detailPaneShown = detailPaneReady && detailDockOpen
   const widePane = detailPaneShown && WIDE_DETAIL_TABS.has(detailTab)
   // Chưa kéo lần nào: khung hẹp tự co 380 → 300px để danh sách còn đủ 620px (dòng 4 cột). CSS luôn chừa cho danh sách ít nhất 420px.
   const paneWidth = widePane ? `${Math.max(campaignPaneWidth ?? 380, campaignWidePaneWidth ?? Math.min(760, Math.round(window.innerWidth * 0.46)))}px`
@@ -6651,22 +6667,24 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     </div>
   ) : null
 
-  const closeDetailPane = () => { setDetailDockOpen(false); setPaneExpanded(false); setSelectedCampaignId(null) }
-  const newLayoutDetailHeader = isNewLayout ? (
+  // Mở thông tin của một tài khoản khác lúc còn chọn chiến dịch: khung nói về tài khoản đó, không mang tên và các mục của chiến dịch.
+  const accountOnly = isNewLayout && detailTab === 'accountInfo' && !!accountInfoAccount && selectedCampaignSummary?.accountId !== accountInfoAccount.id
+  const headCampaign = accountOnly ? null : selectedCampaignSummary
+  const newLayoutDetailHeader = detailPaneReady ? (
     <div className="campaign-detail-head">
       <div>
-        <strong title={selectedCampaignSummary?.name}>{selectedCampaignSummary ? selectedCampaignSummary.name : accountInfoAccount?.name || 'Tài khoản'}</strong>
-        <span>{selectedCampaignSummary ? campaignMetaText(selectedCampaignSummary) : 'Thông tin tài khoản'}</span>
+        <strong title={headCampaign?.name ?? accountInfoAccount?.name}>{headCampaign ? headCampaign.name : accountInfoAccount?.name || 'Tài khoản'}</strong>
+        <span>{headCampaign ? campaignMetaText(headCampaign) : 'Thông tin tài khoản'}</span>
+        {accountOnly && selectedCampaignSummary && (
+          <button type="button" className="link-button campaign-detail-back" title={selectedCampaignSummary.name}
+            onClick={() => { setAccountInfoAccountId(selectedCampaignSummary.accountId ?? null); setDetailTab(openTab) }}>Quay lại chiến dịch {selectedCampaignSummary.name}</button>
+        )}
       </div>
-      <button type="button" className="btn-icon" aria-label={paneExpanded ? 'Thu nhỏ khung chi tiết' : 'Phóng to khung chi tiết'} title={paneExpanded ? 'Thu nhỏ' : 'Phóng to cả trang'} onClick={() => setPaneExpanded(value => !value)}>
-        {paneExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-      </button>
-      <button type="button" className="btn-icon" aria-label="Đóng chi tiết" title="Đóng, quay lại Tiến trình" onClick={closeDetailPane}><X size={16} /></button>
     </div>
   ) : null
   const detailGroup = detailTabItems.find(item => item.key === detailTab)?.group ?? 'overview'
   const detailGroupItems = detailTabItems.filter(item => item.group === detailGroup)
-  const newLayoutDetailTabs = isNewLayout ? (
+  const newLayoutDetailTabs = isNewLayout && !accountOnly ? (
     <>
       {selectedCampaignSummary && (
         <div className="campaign-detail-groups" role="tablist" aria-label="Chi tiết chiến dịch">
@@ -6737,7 +6755,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
 
   return (
-    <div className={`campaign-panel${isNewLayout ? ` layout-new${listSize}` : ''}`} style={isNewLayout ? { '--campaign-pane-width': paneWidth } as CSSProperties : undefined}>
+    <div className={`campaign-panel${isNewLayout ? ` layout-new${listSize}${sideCollapsed ? ' is-side-collapsed' : ''}` : ''}`} style={isNewLayout ? { '--campaign-pane-width': paneWidth } as CSSProperties : undefined}>
       {dataGroupSyncReopenCampaign && (
         <DataGroupSyncReopenDialog
           key={dataGroupSyncReopenCampaign.id}
@@ -7399,16 +7417,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           )}
         </div>
 
-        {isNewLayout && (
-          <>
-            <div className="campaign-pane-resize" role="separator" aria-orientation="vertical" aria-label="Đổi bề rộng khung bên phải" title="Kéo để đổi bề rộng" onPointerDown={handlePaneResizeStart} />
-            <div className="campaign-side-pane" hidden={detailPaneShown}>{sidePane}</div>
-          </>
+        {isNewLayout && !sideCollapsed && !sideExpanded && (
+          <div className="campaign-pane-resize" role="separator" aria-orientation="vertical" aria-label="Đổi bề rộng khung bên phải" title="Kéo để đổi bề rộng" onPointerDown={handlePaneResizeStart} />
         )}
 
-        {/* Chi tiết: khung dưới bảng (giao diện cũ) hoặc khung bên phải (giao diện mới) */}
-        {(!isNewLayout || detailPaneShown) && <div
-          className={`campaign-detail-dock ${detailDockOpen ? 'is-open' : 'is-collapsed'}${isNewLayout ? ' is-pane' : ''}${isNewLayout && paneExpanded ? ' is-expanded' : ''}`}
+        {/* Chi tiết: khung dưới bảng (giao diện cũ) hoặc mục Chi tiết của khung bên phải (giao diện mới) */}
+        <CampaignSidePane enabled={isNewLayout} assistantEnabled={!!aiChatAgents} activity={sidePane}>
+        <div
+          className={`campaign-detail-dock ${isNewLayout || detailDockOpen ? 'is-open' : 'is-collapsed'}${isNewLayout ? ' is-pane' : ''}`}
           ref={detailDockRef}
           style={!isNewLayout && detailDockOpen && detailDockHeight !== null ? { height: detailDockHeight, flexBasis: detailDockHeight } : undefined}
         >
@@ -7440,7 +7456,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           </div>
           )}
 
-          {detailDockOpen && (
+          {(isNewLayout || detailDockOpen) && (
             <div className="detail-dock-body">
               {!selectedCampaignSummary && detailTab !== 'accountInfo' && detailTab !== 'randomRun' ? (
                 <div className="campaign-detail-empty-state">Chọn một chiến dịch để xem chi tiết.</div>
@@ -7448,7 +7464,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 <>
               {/* Tabs */}
               <ZaloTagAutoAddBanner
-                campaign={selectedCampaignConfig}
+                campaign={accountOnly ? undefined : selectedCampaignConfig}
                 onChanged={() => {
                   if (!selectedCampaignId) return
                   void loadCampaignConfig(selectedCampaignId, { force: true }).catch(() => {})
@@ -9012,7 +9028,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               )}
             </div>
           )}
-        </div>}
+        </div>
+        </CampaignSidePane>
       </div>
       {campaignActionMenu}
     </div>

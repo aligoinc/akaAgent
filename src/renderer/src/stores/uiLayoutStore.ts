@@ -9,6 +9,11 @@ const WIDE_PANE_KEY = 'aka.ui.campaignWidePane.v1'
 const MENU_KEY = 'aka.ui.menuCollapsed.v1'
 const ACCOUNT_PANEL_KEY = 'aka.ui.accountPanel.v1'
 const ACCOUNT_PANEL_WIDTH_KEY = 'aka.ui.accountPanelWidth.v1'
+const SIDE_COLLAPSED_KEY = 'aka.ui.campaignSideCollapsed.v1'
+/** Ba mục của khung bên phải trang Chiến dịch (như Web): Chi tiết · Tiến trình · Trợ lý. */
+export type CampaignSideView = 'detail' | 'progress' | 'assistant'
+/** Bề rộng khung bên phải khi thu gọn thành dải nút (khớp CSS). */
+export const CAMPAIGN_SIDE_RAIL_WIDTH = 72
 export const CAMPAIGN_PANE_MIN = 300
 export const CAMPAIGN_PANE_MAX = 900
 /** Khung tài khoản bên trái: cùng giới hạn với Web và giao diện cũ. */
@@ -38,6 +43,19 @@ interface UiLayoutState {
   /** Bề rộng riêng khi khung đang hiện bảng (Data, Kết quả…); null = tự tính theo cửa sổ. */
   campaignWidePaneWidth: number | null
   setCampaignWidePaneWidth: (width: number, save?: boolean) => void
+  /** Mục đang xem ở khung bên phải (giao diện mới). Chỉ giữ trong lần mở app này. */
+  sideView: CampaignSideView
+  /** Mục gần nhất giữa Tiến trình và Trợ lý, để khung đó giữ nguyên nội dung lúc khách sang Chi tiết. */
+  sideLogView: Exclude<CampaignSideView, 'detail'>
+  /** Khung bên phải thu gọn còn dải nút. Khách tự thu gọn / mở thì máy nhớ; tự mở vì chọn chiến dịch hay hỏi Trợ lý thì không ghi nhớ. */
+  sideCollapsed: boolean
+  /** Phóng khung ra cả trang, danh sách tạm bị che. Không lưu. */
+  sideExpanded: boolean
+  openSide: (view: CampaignSideView, remember?: boolean) => void
+  collapseSide: () => void
+  setSideExpanded: (expanded: boolean) => void
+  /** Không còn chiến dịch nào được chọn: khung về Tiến trình, không tự mở hay đóng khung. */
+  leaveSideDetail: () => void
   /** Khung tài khoản bên trái trang Chiến dịch (giao diện mới): mặc định hiện, khách ẩn / hiện và máy nhớ lại. */
   accountPanelShown: boolean
   setAccountPanelShown: (shown: boolean) => void
@@ -53,7 +71,7 @@ interface UiLayoutState {
 
 export const useUiLayoutStore = create<UiLayoutState>((set) => ({
   layout: read(LAYOUT_KEY) === 'classic' ? 'classic' : 'new',
-  setLayout: layout => { write(LAYOUT_KEY, layout); set({ layout, accountsOpen: false }) },
+  setLayout: layout => { write(LAYOUT_KEY, layout); set({ layout, accountsOpen: false, sideExpanded: false }) },
   menuCollapsed: read(MENU_KEY) === '1',
   setMenuCollapsed: menuCollapsed => { write(MENU_KEY, menuCollapsed ? '1' : '0'); set({ menuCollapsed }) },
   campaignPaneWidth: Number(read(PANE_KEY)) > 0 ? clampCampaignPane(Number(read(PANE_KEY))) : null,
@@ -68,6 +86,17 @@ export const useUiLayoutStore = create<UiLayoutState>((set) => ({
     if (save) write(WIDE_PANE_KEY, String(campaignWidePaneWidth))
     set({ campaignWidePaneWidth })
   },
+  sideView: 'progress',
+  sideLogView: 'progress',
+  sideCollapsed: read(SIDE_COLLAPSED_KEY) === '1',
+  sideExpanded: false,
+  openSide: (sideView, remember = false) => {
+    if (remember) write(SIDE_COLLAPSED_KEY, '0')
+    set(sideView === 'detail' ? { sideView, sideCollapsed: false } : { sideView, sideLogView: sideView, sideCollapsed: false })
+  },
+  collapseSide: () => { write(SIDE_COLLAPSED_KEY, '1'); set({ sideCollapsed: true, sideExpanded: false }) },
+  setSideExpanded: sideExpanded => set({ sideExpanded }),
+  leaveSideDetail: () => set(state => state.sideView === 'detail' ? { sideView: 'progress', sideLogView: 'progress', sideExpanded: false } : state),
   accountPanelShown: read(ACCOUNT_PANEL_KEY) !== '0',
   setAccountPanelShown: accountPanelShown => { write(ACCOUNT_PANEL_KEY, accountPanelShown ? '1' : '0'); set({ accountPanelShown }) },
   accountPanelWidth: Number(read(ACCOUNT_PANEL_WIDTH_KEY)) > 0 ? clampAccountPanel(Number(read(ACCOUNT_PANEL_WIDTH_KEY))) : null,
