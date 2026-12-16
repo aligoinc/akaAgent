@@ -126,6 +126,33 @@ Cỡ mẫu lớn hơn, trộn cả bốn mẫu data: phần lõi hạt giống 2
 
 Vòng 6, 7, 8 sạch liền: dừng vòng lặp tự động. Bản build cuối (sau mọi bản sửa) dựng được.
 
+## Vòng 9 (16/12): lỗi
+
+Chạy lại giao diện với tổ hợp hạt giống / mẫu data chưa dùng (hạt giống 7 trên mẫu 1).
+
+| # | Lỗi | Ví dụ | Sửa |
+|---|---|---|---|
+| 12 | Cột Tiến độ làm dòng chiến dịch tràn ngang ở cửa sổ 1024px | ca sai cố ý "1000000000/1000000000" tràn 57px; số thật lớn ("12345/64000") cạnh "Tạm dừng" cũng vượt cột 116px | số xuống dòng dưới chữ trạng thái khi cột hẹp, số quá dài cắt "…" (`fixes/08_tien_do_tran_ngang.md`) |
+
+Kiểm lại sau khi sửa: giao diện 25 mẫu (hạt giống 1–24 trên cả bốn mẫu data) sạch; 3 bài kiểm giao diện có sẵn đạt.
+
+## Vòng 10–12 (16/12)
+
+Phần lõi hạt giống 26–35 × 5.000 (0,95–1,17 triệu phép kiểm mỗi hạt giống), phần nền 26–32, giao diện 25–36 trên cả bốn mẫu data: không có lỗi app.
+Bộ kiểm bắt nhầm hai lần ở thẻ "Hôm nay": tên chiến dịch thật của khách có link ("… https://zalo.me/g/…"); bộ kiểm thẻ chưa bỏ qua tên khách tự đặt như bộ kiểm dòng. Đã sửa bộ kiểm, chạy lại 12 mẫu giao diện: sạch.
+
+### Bấm thử bằng Codex (Computer Use) trên màn hình Mac mini
+
+App thật cần đăng nhập tài khoản thật (production); anh ở ngoài nên không đăng nhập được, và em không tạo tài khoản mật khẩu "123" trên hệ thống thật. Thay vào đó: cả app (App.tsx thật, màn đăng nhập, trang Chiến dịch, Tạo nhanh, bảng lệnh) chạy với máy chủ giả trong trang, không mạng (`run-pool-ui.cjs --build-only <thư mục> --app full`); tài khoản `test` / `123` chỉ có ở máy chủ giả; 100 chiến dịch thật đã che tên chiến dịch, tài khoản, số trong ghi chú. Cửa sổ chạy bằng bản Electron đổi tên (akaAgentThu) vì máy có Electron của dự án khác cùng mã ứng dụng.
+
+Lượt 1: Codex đọc đúng trang Chiến dịch (menu, thẻ Hôm nay, 9 việc Cần xử lý kèm nút, hàng tài khoản, 8 dòng đầu; không có "null", "undefined", chữ chồng). Dừng ở bảng lệnh vì công cụ của Codex gõ rơi dấu tiếng Việt ("báo cáo" → "bo co") rồi báo lỗi `input_required` (lỗi của công cụ, không phải app).
+
+| # | Lỗi | Ví dụ | Sửa |
+|---|---|---|---|
+| 13 | Nút "Tạo chiến dịch" ghi "(Ctrl N)" trên máy Mac, trong khi ô tìm ghi "⌘ K" và chân bảng lệnh ghi "⌘N" | chữ gợi ý của nút | `CREATE_KEY_LABEL` theo máy (`fixes/09_nhan_phim_tat_mac.md`); bộ kiểm thêm `ui.shortcutLabel` |
+
+Vòng 10 có lỗi app (lỗi 13, do Codex bắt) nên đếm lại từ vòng 13.
+
 ## Kết quả
 
 | | |
