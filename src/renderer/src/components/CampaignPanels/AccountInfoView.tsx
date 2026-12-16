@@ -13,6 +13,8 @@ interface AccountInfoViewProps {
   campaign?: Pick<CampaignListItem, 'id' | 'name'>
   mode?: AccountInfoViewMode
   onClose?: () => void
+  /** Đầu khung bên ngoài đã ghi tên tài khoản và "Thông tin tài khoản" (giao diện mới): chỉ giữ nút làm mới. */
+  hideTitle?: boolean
 }
 
 const formatDateTime = (value?: string | null) => {
@@ -67,7 +69,7 @@ const getVoiceCallCapability = (account: AutoAccount) => {
   return { label: 'Chưa cài APK phù hợp', detail: capability.blockedReason || 'Thiết bị chưa sẵn sàng.' }
 }
 
-export default function AccountInfoView({ account, campaign, mode = 'modal', onClose }: AccountInfoViewProps) {
+export default function AccountInfoView({ account, campaign, mode = 'modal', onClose, hideTitle = false }: AccountInfoViewProps) {
   const [rows, setRows] = useState<AccountActionOverview[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -146,11 +148,11 @@ export default function AccountInfoView({ account, campaign, mode = 'modal', onC
 
   return (
     <>
-      <div className={isModal ? 'modal-header' : 'account-info-dock-header'}>
-        <div>
+      <div className={isModal ? 'modal-header' : `account-info-dock-header${hideTitle ? ' is-actions-only' : ''}`}>
+        {!(hideTitle && !isModal) && <div>
           <div className={isModal ? 'modal-title' : 'account-info-dock-title'}>{campaign ? 'Hành động của tài khoản' : 'Thông tin tài khoản'}</div>
           <div className="account-info-subtitle">{account.name}{campaign ? ` · ${campaign.name}` : ''}</div>
-        </div>
+        </div>}
         <div className="account-info-header-actions">
           <button
             className="btn btn-ghost btn-icon"

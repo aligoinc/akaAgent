@@ -320,3 +320,27 @@ Anh chọn cho Codex điều khiển máy tính trên cửa sổ chạy thử (d
 - Codex báo ghi chú lặp "Dừng sau 4 data lỗi liên tiếp: …" ở một chiến dịch Hoàn thành: là data sai lệch cố ý do bài kiểm chèn vào (hạt giống 150), app hiện nguyên ghi chú như thiết kế.
 - Bấm đúp tài khoản (lần bấm đầu lọc danh sách theo tài khoản đó) rồi bấm "Quay lại chiến dịch …": khung về chiến dịch cũ nhưng danh sách vẫn lọc theo tài khoản, chiến dịch đang xem không có trong danh sách. Anh chốt theo đề xuất: nút trả bộ lọc về như trước lúc bấm đúp (không giữ, cũng không bỏ hết lọc), rồi đưa dòng của chiến dịch vào tầm nhìn; khách tự đổi bộ lọc trong lúc xem thông tin thì giữ lựa chọn đó. Đã sửa (`AccountPanel` ghi bộ lọc trước lần bấm đầu, `CampaignPage` chuyển theo yêu cầu mở thông tin, `CampaignPanel` trả lại khi bấm nút). Khi đưa dòng vào tầm nhìn sau lúc danh sách vẽ lại phải kiểm thêm vài khung hình: dòng dùng `content-visibility: auto`, dòng mới vẽ tạm cao 92px, khung hình sau mới có chiều cao thật và đẩy dòng đang xem xuống.
 - Kiểm: bài `run-new-layout-smoke` thêm 3 ca (từ Tất cả chiến dịch; từ bộ lọc Zalo Hoa; khách tự bấm Tất cả trong lúc xem thông tin), bỏ bước trả bộ lọc thì bài hỏng; `run-pool-ui` hạt giống 150 / 151 1066 / 1068 phép kiểm, 0 lỗi; giao diện cũ so với bản trước 0 dòng khác; bấm thử trong cửa sổ chạy thử (1280×800, 100 chiến dịch mẫu): từ Tất cả chiến dịch quay lại đủ 100 dòng, dòng đang xem hiện trọn; từ bộ lọc TK zalo 999 quay lại đúng bộ lọc đó.
+
+### Sửa các chỗ cắt chữ / tràn còn lại (16/12/2026, anh: "gặp thêm lỗi thì cập nhật xử lý, sau đó kiểm thử")
+
+Đo lại trong cửa sổ chạy thử (1280×800, khung tài khoản và khung bên phải cùng mở, 100 chiến dịch mẫu), rồi sửa:
+
+| Chỗ | Trước | Sửa |
+|---|---|---|
+| Dải trạng thái | Thiếu chỗ thì mục cuối bị cắt ("Ho…"), thanh cuộn ẩn, chuột thường không cuộn được | Thiếu chỗ thì có hai nút mũi tên (giữ chỗ cố định, nút ở đầu / cuối thì mờ), vệt mờ ở phía còn mục, con lăn dọc cuộn ngang, bấm mục khuất một phần thì cuộn cho hiện trọn |
+| Ghi chú lỗi trên dòng (vd FB02) | Cắt ở hai dòng mà chữ rê chuột chỉ có "Đã bị dừng, xem lý do" khi ghi chú hiện đúng nguyên văn | Chữ rê chuột luôn có trọn ghi chú, kèm dòng tóm tắt hôm nay |
+| Bấm đúp thẻ tài khoản | Bôi đen chữ của thẻ | Không bôi đen (chỉ ở khung tài khoản giao diện mới) |
+| Thông tin tài khoản của tài khoản khác | Đầu khung và bên trong cùng ghi "Thông tin tài khoản" + tên | Bên trong chỉ còn nút làm mới |
+| Kết quả chạy rộng hơn khung | Cuộn ngang kéo cả thanh lọc và dòng chuyển trang đi | Chỉ bảng cuộn, thanh lọc và dòng chuyển trang đứng yên |
+| Ô tìm ở khung mở rộng | 170px, cắt chữ gợi ý (cần 225px) | Ít nhất 270px, giãn tới 460px |
+| Tạo nhanh buổi tối | Giờ dừng bật sẵn (theo loại) mà đã qua giờ bắt đầu: "Chạy chiến dịch" bị chặn với câu "Các chỗ này nằm ở form đầy đủ", trong khi ô giờ dừng nằm ngay trên Tạo nhanh | Tạo nhanh tự báo ở mục Lịch chạy: "giờ dừng mỗi ngày (X) phải sau giờ bắt đầu (Y). Đặt giờ dừng muộn hơn, bỏ tích … hoặc chọn 8:00 sáng mai." (câu mới cho khách, chờ anh duyệt) |
+
+Cách tìm ra lỗi Tạo nhanh: bài `run-quick-create-smoke` hỏng sau 20:30 (giờ dừng mặc định), hỏng y hệt trên mã trước đợt sửa này. Bài kiểm nay đặt giờ dừng 00:00 để kiểm câu báo rồi bỏ giờ dừng, chạy được ở mọi giờ.
+
+Kiểm:
+- `run-pool-ui` thêm nhóm 3d (`ui.tabs.arrows`, `ui.tabs.reach`, `ui.note.title`, `ui.hscroll.bar`); hạt giống 150 / 151 / 153: 1075 / 1079 / 1077 phép kiểm, 0 lỗi. Bỏ từng bản sửa thì cả 4 loại báo lỗi.
+- `run-new-layout-smoke` thêm hai ca: bấm đúp không bôi đen, không lặp tiêu đề; 15 nhóm đạt. Bỏ từng bản sửa thì hỏng đúng ca đó.
+- `run-quick-create-smoke` thêm ca giờ dừng; 13 nhóm đạt. Bỏ bản sửa thì hỏng.
+- `run-ui-speed-smoke`, `command-palette-smoke`, `row-view-smoke`, `short-reason-smoke`, `quick-paste-smoke`: đạt.
+- Giao diện cũ: so với bản trước chạy cùng lúc, 0 dòng khác. Chạy hai bản ở hai thời điểm khác nhau thì lệch 36 dòng chỉ vì giờ (sau 21:00 giờ hẹn kèm ngày mai).
+- Bấm thử trong cửa sổ chạy thử: cả 7 chỗ trên chạy đúng.

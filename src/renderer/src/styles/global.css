@@ -28494,6 +28494,20 @@ body.theme-light .campaign-page-shell.is-new { background: #eef2f8; }
 /* Nút nổi Trợ lý aka ở góc dưới phải (vị trí mặc định) nằm đè lên góc dưới của khung bên phải: chừa chỗ để nút Gửi của Trợ lý và nút chuyển
    trang cuối bảng Chi tiết / dòng cuối Tiến trình không nằm dưới nút nổi (cuộn hết thì phần cuối nằm trên nút). */
 body:has(.aka-assistant-launcher.is-corner:not(.is-open)) .campaign-side-pane .assistant-chat-input { padding-right: 72px; }
+/* Bảng rộng hơn khung (Kết quả chạy, Data): cuộn ngang chỉ kéo bảng, thanh lọc và dòng chuyển trang đứng yên. */
+.campaign-side-pane .detail-dock-tab-content > .detail-export-bar,
+.campaign-side-pane .detail-dock-tab-content > .detail-filter-bar,
+.campaign-side-pane .detail-dock-tab-content > .campaign-input-data-pager { position: sticky; left: 0; }
+/* Khung mở rộng: ô tìm đủ chỗ cho chữ gợi ý; thiếu chỗ thì xuống dòng riêng. */
+.campaign-side-pane.is-expanded .campaign-data-filter-fields > .campaign-input-data-search { flex: 1 0 auto; min-width: 270px; max-width: 460px; }
+.account-info-dock-header.is-actions-only { justify-content: flex-end; padding: 4px 10px; border-bottom: 0; }
+/* Dải trạng thái hẹp hơn các mục: nút mũi tên và vệt mờ ở phía còn mục bị khuất. */
+.campaign-status-tabs > [role="tablist"].has-more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+.campaign-status-tabs > [role="tablist"].has-more-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent); }
+.campaign-status-tabs > [role="tablist"].has-more-left.has-more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 22px), transparent); }
+.campaign-status-more { flex: none; width: 24px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-secondary); cursor: pointer; }
+.campaign-status-more:hover:not(:disabled) { background: var(--bg-hover, var(--bg-tertiary)); color: var(--text-primary); }
+.campaign-status-more:disabled { opacity: 0.3; cursor: default; }
 body:has(.aka-assistant-launcher.is-corner:not(.is-open)) .campaign-side-pane .detail-dock-tab-content,
 body:has(.aka-assistant-launcher.is-corner:not(.is-open)) .campaign-side-pane .log-panel-content { padding-bottom: 64px; }
 .campaign-side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }

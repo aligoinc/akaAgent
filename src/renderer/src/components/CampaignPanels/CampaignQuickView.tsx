@@ -3,6 +3,7 @@ import { ArrowLeft, Check, FileSpreadsheet, FolderOpen, History, Plus, Sparkles,
 import type { AutoAccount, CampaignConfig, CampaignInputData, CampaignMediaInput } from '../../../../shared/types'
 import { splitContentVariants, serializeContentVariants } from '../../../../shared/contentSpin'
 import { formatScheduleVietnam } from '../../../../shared/campaignScheduleAi'
+import { getDailyTimeSlotMinutes } from '../../../../shared/campaignTimeSlots'
 import { parseQuickPaste, type QuickPasteResult } from '../../../../shared/quickPaste'
 import type { CampaignImportPlatform } from '../../../../shared/types'
 import type { FacebookRestBrowseSettings } from '../../../../shared/facebookRestBrowse'
@@ -452,6 +453,13 @@ export default function CampaignQuickView({ bridge }: { bridge: CampaignQuickVie
     if (!(mainLimit.dailyLimit > 0)) list.push({ section: 'speed', text: `Tốc độ gửi: nhập số ${text!.noun} tối đa mỗi ngày, ví dụ 30.` })
     if (!(mainLimit.rateLimitCount > 0)) list.push({ section: 'speed', text: `Tốc độ gửi: nhập số ${text!.noun} tối đa mỗi 65 phút, ví dụ 9.` })
     if (!(form.sleepBetweenActions >= 0)) list.push({ section: 'speed', text: `Tốc độ gửi: nhập số giây nghỉ giữa 2 ${text!.noun}, ví dụ 30.` })
+    // Ô giờ dừng nằm ngay trên màn này: báo ở đây (tạo nhanh buổi tối với giờ dừng mặc định), không đẩy khách sang form đầy đủ.
+    if (form.useDailyStopTime) {
+      const start = timeOf(form.schedule), stop = getDailyTimeSlotMinutes(form.dailyStopTime), startMinutes = getDailyTimeSlotMinutes(start)
+      if (stop !== null && startMinutes !== null && stop <= startMinutes) {
+        list.push({ section: 'when', text: `Lịch chạy: giờ dừng mỗi ngày (${form.dailyStopTime}) phải sau giờ bắt đầu (${start}). Đặt giờ dừng muộn hơn, bỏ tích "Dừng mỗi ngày lúc" hoặc chọn 8:00 sáng mai.` })
+      }
+    }
     return list
   }, [kind, text, form, hasTargets, filledVariants.length, variants, mainLimit])
 

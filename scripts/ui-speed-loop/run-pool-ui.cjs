@@ -301,6 +301,47 @@ async function main() {
     }
     await page.evaluate(() => { document.querySelector('.campaign-table-scroll').scrollTop = 0 })
 
+    // 3d. Những chỗ cắt chữ / tràn mà Codex thấy khi bấm thử (16/12/2026), laptop 1280px.
+    // Dải trạng thái không đủ chỗ thì có hai nút mũi tên, bấm nút sau tới hết dải thì thấy trọn mục cuối.
+    const strip = await page.evaluate(() => {
+      const list = document.querySelector('.campaign-status-tabs > [role="tablist"]')
+      return list && { overflow: list.scrollWidth > list.clientWidth + 1, arrows: document.querySelectorAll('.campaign-status-more').length }
+    })
+    if (strip) {
+      book.check('ui.tabs.arrows: dải trạng thái bị khuất mục mà không có nút mũi tên (hoặc đủ chỗ mà vẫn có)', strip.overflow ? strip.arrows === 2 : strip.arrows === 0, strip)
+      if (strip.overflow) {
+        for (let i = 0; i < 6; i++) {
+          const next = page.locator('.campaign-status-more[aria-label="Xem thêm mục trạng thái"]:not([disabled])')
+          if (!(await next.count())) break
+          await next.click(); await page.waitForTimeout(450)
+        }
+        const last = await page.evaluate(() => { const list = document.querySelector('.campaign-status-tabs > [role="tablist"]'), v = list.getBoundingClientRect(), b = list.lastElementChild.getBoundingClientRect(); return b.left >= v.left - 1 && b.right <= v.right + 1 })
+        book.check('ui.tabs.reach: bấm nút mũi tên tới hết mà mục trạng thái cuối vẫn khuất', last, {})
+        await page.evaluate(() => { document.querySelector('.campaign-status-tabs > [role="tablist"]').scrollLeft = 0 })
+      }
+    }
+    // Ghi chú trên dòng bị cắt (hai dòng) thì rê chuột phải đọc được trọn ghi chú.
+    const clippedNotes = await page.evaluate(() => [...document.querySelectorAll('.campaign-row2-note')].filter(n => n.scrollHeight > n.clientHeight + 2)
+      .map(n => ({ id: n.closest('[data-campaign-id]')?.getAttribute('data-campaign-id'), ok: (n.getAttribute('title') || '').includes(n.textContent.trim()) })))
+    for (const note of clippedNotes) book.check('ui.note.title: ghi chú bị cắt mà chữ rê chuột không có trọn ghi chú', note.ok, note)
+    // Kết quả chạy rộng hơn khung: cuộn ngang tới cuối, thanh lọc và dòng chuyển trang vẫn nằm trong khung.
+    const pickMid = await pickRow(Math.floor(campaigns.length / 3))
+    if (pickMid) {
+      await page.mouse.click(pickMid.x, pickMid.y); await page.waitForTimeout(900)
+      const wide = await page.evaluate(() => {
+        const content = document.querySelector('.campaign-side-pane .detail-dock-tab-content')
+        if (!content || content.scrollWidth <= content.clientWidth + 1) return null
+        content.scrollLeft = content.scrollWidth
+        const v = content.getBoundingClientRect()
+        return [...content.querySelectorAll(':scope > .detail-export-bar, :scope > .campaign-input-data-pager')].map(el => { const b = el.getBoundingClientRect(); return { cls: String(el.className).slice(0, 40), inside: b.left >= v.left - 1 && b.right <= v.right + 1 } })
+      })
+      for (const item of wide || []) book.check('ui.hscroll.bar: cuộn ngang bảng kéo luôn thanh lọc / dòng chuyển trang ra khỏi khung', item.inside, item)
+      await page.evaluate(() => { const c = document.querySelector('.campaign-side-pane .detail-dock-tab-content'); if (c) c.scrollLeft = 0 })
+      const again = await page.evaluate(() => { const name = document.querySelector('.campaign-row2.is-selected .campaign-row2-text > strong')?.getBoundingClientRect(); return name && { x: name.left + 8, y: name.top + name.height / 2 } })
+      if (again) { await page.mouse.click(again.x, again.y); await page.waitForTimeout(300) }
+    }
+    await page.evaluate(() => { document.querySelector('.campaign-table-scroll').scrollTop = 0 })
+
     // 4. màn hẹp
     await page.setViewportSize({ width: 1024, height: 700 })
     await page.waitForTimeout(400)

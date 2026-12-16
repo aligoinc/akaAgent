@@ -6489,6 +6489,41 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   // Chọn chiến dịch làm khung chi tiết mở ra hoặc rộng ra: danh sách hẹp lại (có khi thành thẻ cao hơn) nên dòng vừa chọn có thể bị đẩy
   // khỏi tầm nhìn. Đưa dòng đó vào lại, chỉ khi chiến dịch đang hiện chi tiết đổi; dòng đang thấy trọn thì không cuộn. Chỉ cuộn danh sách:
   // scrollIntoView cuộn cả các khung cha (kể cả khung gốc của app, overflow hidden), làm cả trang dịch lên.
+  // Dải trạng thái hẹp hơn các mục (khung tài khoản và khung bên phải cùng mở): cuộn ngang được bằng con lăn, có nút mũi tên ở phía
+  // còn mục bị khuất, bấm mục bị khuất một phần thì cuộn cho hiện trọn. Thanh cuộn của dải vẫn ẩn.
+  const [statusTabsEl, setStatusTabsEl] = useState<HTMLDivElement | null>(null)
+  // Thiếu chỗ thì luôn hiện cả hai nút (nút ở đầu / cuối dải thì mờ), để bề rộng dải không đổi khi cuộn.
+  const [statusTabsMore, setStatusTabsMore] = useState({ overflow: false, left: false, right: false })
+  const hasDraftTab = campaignDrafts.items.length > 0
+  useEffect(() => {
+    const el = statusTabsEl
+    if (!el) return
+    const update = () => {
+      const overflow = el.scrollWidth > el.clientWidth + 1
+      const left = overflow && el.scrollLeft > 1, right = overflow && el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+      setStatusTabsMore(prev => prev.overflow === overflow && prev.left === left && prev.right === right ? prev : { overflow, left, right })
+    }
+    const wheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 1 || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+      event.preventDefault()
+      el.scrollLeft += event.deltaY
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    Array.from(el.children).forEach(child => observer.observe(child))
+    el.addEventListener('scroll', update, { passive: true })
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => { observer.disconnect(); el.removeEventListener('scroll', update); el.removeEventListener('wheel', wheel) }
+  }, [statusTabsEl, hasDraftTab])
+  const scrollStatusTabs = (direction: 1 | -1) => statusTabsEl?.scrollBy({ left: direction * Math.max(80, statusTabsEl.clientWidth * 0.6), behavior: 'smooth' })
+  const revealStatusTab = (tab: HTMLElement) => {
+    const strip = tab.parentElement
+    if (!strip) return
+    const view = strip.getBoundingClientRect(), box = tab.getBoundingClientRect()
+    if (box.left < view.left) strip.scrollBy({ left: box.left - view.left - 24, behavior: 'smooth' })
+    else if (box.right > view.right) strip.scrollBy({ left: box.right - view.right + 24, behavior: 'smooth' })
+  }
   const shownSelectionRef = useRef<number | null>(null)
   /** Cuộn danh sách vừa đủ để dòng của chiến dịch hiện trọn; trả false khi danh sách chưa có dòng đó. */
   const revealCampaignRow = (id: number): boolean => {
@@ -6622,14 +6657,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       {renderToday?.(todayActions)}
       {accountStrip}
       <div className="campaign-status-tabs">
-        <div role="tablist" aria-label="Lọc theo trạng thái">
+        {statusTabsMore.overflow && <button type="button" className="campaign-status-more" aria-label="Xem các mục trạng thái phía trước" title="Xem các mục phía trước" disabled={!statusTabsMore.left} onClick={() => scrollStatusTabs(-1)}><ChevronLeft size={15} aria-hidden="true" /></button>}
+        <div role="tablist" aria-label="Lọc theo trạng thái" ref={setStatusTabsEl} className={`${statusTabsMore.left ? 'has-more-left' : ''}${statusTabsMore.right ? ' has-more-right' : ''}`.trim() || undefined}>
           {CAMPAIGN_STATUS_TABS.filter(tab => tab.key !== 'draft' || campaignDrafts.items.length > 0).map(tab => (
             <button key={tab.key} type="button" role="tab" aria-selected={statusTab === tab.key} className={`campaign-status-tab${statusTab === tab.key ? ' is-active' : ''}${tab.key === 'attention' && statusCounts.attention ? ' is-bad' : ''}`}
-              title={tab.key === 'attention' ? 'Chiến dịch mất đăng nhập, bị dừng hoặc hết data trong trang đang xem' : undefined} onClick={() => pickStatusTab(tab.key)}>
+              title={tab.key === 'attention' ? 'Chiến dịch mất đăng nhập, bị dừng hoặc hết data trong trang đang xem' : undefined} onClick={event => { revealStatusTab(event.currentTarget); pickStatusTab(tab.key) }}>
               {tab.label}{statusCounts[tab.key] !== undefined && <span>{statusCounts[tab.key]}</span>}
             </button>
           ))}
         </div>
+        {statusTabsMore.overflow && <button type="button" className="campaign-status-more" aria-label="Xem thêm mục trạng thái" title="Xem thêm mục" disabled={!statusTabsMore.right} onClick={() => scrollStatusTabs(1)}><ChevronRight size={15} aria-hidden="true" /></button>}
         <button type="button" className={`btn btn-ghost btn-sm campaign-filter-toggle${activeFilterCount ? ' has-value' : ''}`} title="Bộ lọc" aria-expanded={showFilters} onClick={() => setShowFilters(value => !value)}>
           <SlidersHorizontal size={13} aria-hidden="true" /> Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           <span className="campaign-filter-range">{timePreset === 'all' ? 'mọi ngày' : timePreset === 'custom' ? 'khoảng ngày đã chọn' : (CAMPAIGN_TIME_PRESETS.find(option => option.value === timePreset)?.label ?? '').toLowerCase()}</span>
@@ -6682,7 +6719,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         statusWord={view.statusWord} statusTone={view.statusTone} statusIcon={view.statusIcon} toggle={view.toggle}
         done={progress.completed} total={progress.total} percent={progress.percentage} updatedLabel={formatCompactDateTime(campaign.updatedAt)}
         hint={checking ? 'Đang kiểm tra vì sao chưa chạy…' : view.hint} hintTone={checking ? 'muted' : view.hintTone}
-        hintTitle={[view.hint !== fullNote ? fullNote : '', view.todayText].filter(Boolean).join('\n') || view.hint}
+        hintTitle={[fullNote || view.hint, view.todayText].filter((line, index, lines) => line && lines.indexOf(line) === index).join('\n')}
         limitItem={limitItem} limitNow={limitItem ? limitNow : 0} limitNextDay={limitProgress?.nextDayStartsAtMs ?? 0} limitStale={!!limitProgress?.stale}
         accountName={campaign.accountName || account?.name || '-'}
         secondaryAccountName={campaign.secondaryAccountName || (campaign.secondaryAccountId ? accountById.get(campaign.secondaryAccountId)?.name || `#${campaign.secondaryAccountId}` : '')}
@@ -8760,7 +8797,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               }
                 {detailTab === 'accountInfo' && (
                 accountInfoAccount ? (
-                  <AccountInfoView key={accountInfoAccount.id} account={accountInfoAccount} mode="dock" />
+                  <AccountInfoView key={accountInfoAccount.id} account={accountInfoAccount} mode="dock" hideTitle={accountOnly} />
                 ) : (
                   <div className="text-center text-muted" style={{ padding: 16, fontSize: 12 }}>
                     Không tìm thấy tài khoản

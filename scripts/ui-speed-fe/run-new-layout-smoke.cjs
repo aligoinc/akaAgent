@@ -352,6 +352,9 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await pane.locator('.campaign-detail-head', { hasText: 'Hộp thư cửa hàng' }).waitFor()
   // Đang chọn một chiến dịch của tài khoản khác: khung chỉ nói về tài khoản vừa mở, có nút quay lại đúng chiến dịch.
   assert.equal(await pane.locator('.campaign-detail-groups').count(), 0, 'thông tin tài khoản khác không được mang các mục của chiến dịch đang chọn')
+  assert.equal(await page.evaluate(() => String(window.getSelection())), '', 'bấm đúp thẻ tài khoản không được bôi đen chữ')
+  assert.equal(await pane.locator('.account-info-dock-title').count(), 0, 'đầu khung đã ghi Thông tin tài khoản, bên trong không lặp lại')
+  await pane.locator('.account-info-header-actions button[title="Làm mới"]').waitFor()
   assert.equal(await card('Hộp thư cửa hàng').getAttribute('aria-pressed'), 'true', 'bấm đúp lọc theo tài khoản đó trong lúc xem thông tin')
   // "Quay lại chiến dịch …" trả bộ lọc về như trước lúc bấm đúp (anh chốt 16/12/2026): chiến dịch đang xem có lại trong danh sách.
   const backTo = name => pane.getByRole('button', { name: `Quay lại chiến dịch ${name}` })

@@ -1392,6 +1392,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           if (side && event.detail === 1) filterBeforeClickRef.current = { accountId: account.id, filterAccountId: side.filterAccountId }
           if (!side || event.detail < 2) activate()
         }}
+        onMouseDown={side ? event => { if (event.detail > 1) event.preventDefault() } : undefined}
         onDoubleClick={side ? () => {
           const before = filterBeforeClickRef.current?.accountId === account.id ? filterBeforeClickRef.current.filterAccountId : side.filterAccountId
           onFilterCampaigns?.(account.id)

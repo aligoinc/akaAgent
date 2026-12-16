@@ -99,6 +99,20 @@ withSmokePage('quick-create-smoke.tsx', { width: 1440, height: 960 }, async ({ p
   await page.getByText('2 khách dùng được').waitFor()
   pass('nháp trên máy: đóng giữ nháp, mở lại đúng chỗ cũ')
 
+  // 8b. Giờ dừng mỗi ngày không sau giờ bắt đầu (tạo nhanh buổi tối với giờ dừng bật sẵn): báo ngay trên màn này, ở mục Lịch chạy,
+  // không đẩy sang form đầy đủ, không tạo gì. Đặt giờ dừng 00:00 để luôn trước giờ bắt đầu, bất kể giờ chạy bài kiểm.
+  const stopBox = page.getByRole('checkbox', { name: 'Dừng mỗi ngày lúc' })
+  if (!(await stopBox.isChecked())) await stopBox.check()
+  await page.getByLabel('Giờ dừng mỗi ngày').fill('00:00')
+  await page.getByRole('button', { name: 'Chạy chiến dịch' }).click()
+  const issueBox = page.locator('.quick-issues')
+  await issueBox.getByText(/giờ dừng mỗi ngày \(00:00\) phải sau giờ bắt đầu/).waitFor()
+  assert.equal(await issueBox.getByText('Các chỗ này nằm ở form đầy đủ', { exact: false }).count(), 0, 'giờ dừng có ô ngay trên Tạo nhanh, không được bảo sang form đầy đủ')
+  assert.equal((await smokeState()).created.length, 0, 'giờ dừng sai thì chưa tạo chiến dịch')
+  // Bỏ giờ dừng: bài kiểm chạy được ở mọi giờ trong ngày.
+  await stopBox.uncheck()
+  pass('giờ dừng không sau giờ bắt đầu: báo ngay ở mục Lịch chạy của Tạo nhanh')
+
   // 9. Chạy: tạo chiến dịch đúng loại / tài khoản / nội dung, 2 khách.
   await page.getByRole('button', { name: 'Chạy chiến dịch' }).click()
   await page.waitForFunction(() => window.smoke.state.created.length > 0 || window.smoke.state.alerts.length > 0, null, { timeout: 15000 })
