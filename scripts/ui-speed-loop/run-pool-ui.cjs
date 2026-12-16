@@ -84,7 +84,8 @@ async function main() {
     define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': entry === 'full-app' ? JSON.stringify(`file://${directory}/components/x/smoke.js`) : '"file:///smoke"', 'import.meta.env': '{"BASE_URL":"/"}' },
     loader: { '.png': 'dataurl', '.svg': 'dataurl', '.xlsx': 'dataurl', '.jpg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl', '.mp3': 'dataurl', '.wav': 'dataurl' }, logLevel: 'error' })
   if (entry === 'full-app') fs.cpSync(path.join(__dirname, '..', '..', 'src', 'renderer', 'src', 'assets'), path.join(directory, 'assets'), { recursive: true })
-  fs.writeFileSync(path.join(directory, 'pool.js'), `window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
+  // `platform` đặt trước bundle như preload của app (nhãn phím tắt ⌘ K / ⌘N tính lúc nạp module).
+  fs.writeFileSync(path.join(directory, 'pool.js'), `window.electronAPI = { platform: 'darwin' }; window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
   fs.writeFileSync(path.join(directory, 'index.html'), `<!doctype html><html lang="vi" data-theme="light"><meta charset="utf-8"><link rel="stylesheet" href="${entry}.css"><body><div id="root"></div><script src="pool.js"></script><script src="${entry}.js"></script></body></html>`)
   if (args['build-only']) {
     // Chỉ dựng tệp cho cửa sổ thử (Electron, thao tác tay / Codex): Ctrl N, Tạo nhanh mở form thật như app.
@@ -121,13 +122,18 @@ async function main() {
       book.check(`ui.row.height: dòng cao bất thường${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= 110, { ...ex, h: row.h })
       book.check(`ui.row.overflow: dòng tràn ngang${campaign.corrupt ? ' (sai lệch)' : ''}`, row.over <= 1, { ...ex, over: row.over })
     }
+    // Nhãn phím tắt theo máy (trang chạy như máy Mac): ô tìm ⌘ K, nút Tạo chiến dịch ⌘N.
+    const keyLabels = await page.evaluate(() => ({ kbd: document.querySelector('.campaign-top-row kbd, kbd')?.textContent || '', create: document.querySelector('.campaign-create-main')?.getAttribute('title') || '' }))
+    book.check('ui.shortcutLabel: nhãn phím tắt không theo máy Mac', keyLabels.kbd === '⌘ K' && keyLabels.create === 'Tạo chiến dịch (⌘N)', keyLabels)
     // 2. Cần xử lý
     const accountById = new Map(accountList.map(a => [a.id, a]))
     const expectAttention = campaigns.filter(c => campaignShortReason(c, accountById.get(c.accountId), Date.now())?.needsAction).length
     const badge = await page.$eval('.campaign-today-card-badge', node => Number(node.textContent)).catch(() => 0)
     book.check('ui.attention: số Cần xử lý khác số chiến dịch cần xử lý', badge === expectAttention, { badge, expectAttention })
-    // Ghi chú do bộ chạy ghi (có thể có chữ kỹ thuật cũ) không tính: chỉ xét phần giao diện tự dựng.
-    const notes = campaigns.map(c => typeof c.note === 'string' ? c.note.trim() : '').filter(Boolean).sort((a, b) => b.length - a.length)
+    // Ghi chú do bộ chạy ghi (có thể có chữ kỹ thuật cũ) và tên chiến dịch / tài khoản khách tự đặt (có thể có link) không tính:
+    // chỉ xét phần giao diện tự dựng, như bộ kiểm dòng ở trên.
+    const notes = [...campaigns.map(c => typeof c.note === 'string' ? c.note.trim() : ''), ...campaigns.map(c => typeof c.name === 'string' ? c.name.trim() : ''),
+      ...accountList.map(a => typeof a.name === 'string' ? a.name.trim() : '')].filter(Boolean).sort((a, b) => b.length - a.length)
     const todayText = notes.reduce((text, note) => text.split(note).join(''), await page.$eval('.campaign-today-card', node => node.innerText).catch(() => ''))
     const mixed = await page.$$eval('.campaign-today-card li span', nodes => nodes.map(node => node.textContent || '')).catch(() => [])
     for (const line of mixed) book.check('ui.todayMixed: lý do không lấy từ ghi chú mà vẫn ghép ghi chú', !/^(Mất đăng nhập|Tài khoản cần xác minh|Tài khoản đang tạm dừng|Chưa có máy gửi|Đã chạy hết data): /.test(line), { line: line.slice(0, 160) })

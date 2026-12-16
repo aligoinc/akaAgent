@@ -15,6 +15,7 @@ interface CampaignTopRowProps {
 }
 
 export const PALETTE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '⌘ K' : 'Ctrl K'
+export const CREATE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '⌘N' : 'Ctrl N'
 
 /** Hàng đầu trang Chiến dịch (giao diện mới): ô tìm / gõ việc + nút Tạo chiến dịch. */
 export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, onReload, reloading, onManageActions, listingMenu }: CampaignTopRowProps) {
@@ -53,7 +54,7 @@ export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, 
       </button>
       {listingMenu}
       <div className="campaign-create-group">
-        <button type="button" className="btn btn-primary campaign-create-main" onClick={onCreate} title="Tạo chiến dịch (Ctrl N)"><Plus size={16} aria-hidden="true" /> Tạo chiến dịch</button>
+        <button type="button" className="btn btn-primary campaign-create-main" onClick={onCreate} title={`Tạo chiến dịch (${CREATE_KEY_LABEL})`}><Plus size={16} aria-hidden="true" /> Tạo chiến dịch</button>
         <button type="button" ref={caretRef} className="btn btn-primary campaign-create-more" aria-label="Cách tạo khác" title="Cách tạo khác" aria-haspopup="menu" aria-expanded={!!menu}
           onClick={event => {
             if (menu) { setMenu(null); return }
