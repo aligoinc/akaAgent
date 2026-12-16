@@ -34,6 +34,7 @@ Lịch sử và hợp đồng chi tiết ở `docs/agents/`; phải đọc phầ
 - Giữ giới hạn hiện hành: anon đã bị thu hồi trong phạm vi akaAgent; token Desktop bị giới hạn theo staff, không đọc AI key, không ghi định nghĩa block/workflow. Bootstrap/updater có ngoại lệ hẹp; xem CURRENT_STATE.
 - Kiểm tra quyền của **tất cả caller/role**, kể cả HTTP phụ và `aka_agent_chat_api`; BYPASSRLS không thay SELECT/EXECUTE. Giữ ACL entrypoint chưa đủ nếu helper/view thiếu quyền.
 - Không mở rộng SELECT/EXECUTE hoặc SECURITY DEFINER để che lỗi thiếu quyền; sửa đúng luồng, giữ guard hiện có.
+- **Không viết Supabase Edge Function** (user chốt 16/12/2026). Không tạo Edge Function mới, không sửa code Edge Function đang có (`supabase/functions/*`), không deploy Edge Function (`supabase functions deploy`, công cụ MCP `deploy_edge_function`), không đặt secret cho Edge Function (`create_edge_function_secret`). Việc cần chạy phía máy chủ thì làm trong server của repo (API / worker trên Fly, server dashboard) hoặc hàm DB / migration theo quy tắc DB đang có. Đọc code / log Edge Function để điều tra vẫn được. Edge Function đang chạy giữ nguyên (vd `ai-chat-agent`, `aka-agent-desktop-session`, `send-email`, `email-open`, `email-click` trong `supabase/functions/`); việc nào chỉ làm được bằng cách sửa một Edge Function đang chạy thì dừng và báo user, không tự sửa. Quy tắc này đứng trên mọi ghi chú, tài liệu (`docs/`) và skill cũ có hướng dẫn viết, sửa hoặc deploy Edge Function.
 
 ## Connection và timeout
 
