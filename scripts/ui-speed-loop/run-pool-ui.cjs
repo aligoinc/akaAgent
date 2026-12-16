@@ -122,8 +122,9 @@ async function main() {
       await page.fill('.command-palette input', campaign.name)
       await page.waitForTimeout(60)
       const items = await optionLabels()
-      const sameName = campaigns.filter(c => c.name === campaign.name).length
-      book.check('palette.exactName: gõ đúng tên mà mục đầu không phải chiến dịch đó', items[0]?.label === campaign.name || (sameName > 1 && items[0]?.label === campaign.name), { query: campaign.name, first: items.slice(0, 3).map(i => i.label) })
+      // Tên giống hệt khi đọc (một tên lưu dấu tách rời NFD, một tên dựng sẵn NFC) là cùng tên.
+      const nfc = text => String(text || '').normalize('NFC')
+      book.check('palette.exactName: gõ đúng tên mà mục đầu không phải chiến dịch đó', nfc(items[0]?.label) === nfc(campaign.name), { query: campaign.name, first: items.slice(0, 3).map(i => i.label) })
     }
     for (const word of ['dừng', 'Dũng', 'sửa', 'Sữa', 'mở', 'xem', 'tạm dừng', 'chạy tiếp', 'dung']) {
       await openPalette()

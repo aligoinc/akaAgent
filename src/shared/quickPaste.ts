@@ -59,7 +59,8 @@ function dropStrayBrackets(value: string): string {
     }
   }
   for (const open of stack) drop.add(open.index)
-  return drop.size ? [...text].filter((_char, index) => !drop.has(index)).join('') : text
+  // Vị trí đếm theo đơn vị UTF-16 (như vòng lặp trên): tách bằng split('') để emoji (cặp thay thế) không làm lệch vị trí.
+  return drop.size ? text.split('').filter((_char, index) => !drop.has(index)).join('') : text
 }
 
 const cleanName = (value: string): string => {

@@ -96,7 +96,8 @@ for (const [line, name, value] of [
   ['0901234567 - 0907654321 Lan', 'Lan', '0901234567, 0907654321'],
   ['84\t0909123456\tLan', 'Lan', '0909123456'],
   ['4 - •Cộng Đồng Cư Dân 0901 000 020', '•Cộng Đồng Cư Dân', '0901 000 020'],
-  ['Lan 02838123456 0909123456', 'Lan', '02838123456, 0909123456']
+  ['Lan 02838123456 0909123456', 'Lan', '02838123456, 0909123456'],
+  ['Hội Bánh 🇻🇳 ((+84) 901000021)', 'Hội Bánh 🇻🇳', '(+84) 901000021']
 ]) {
   const got = splitQuickPasteLine(line, 'phone')
   check(`tách "${line.replace(/[\u00a0\u200b\t]/g, '·')}"`, got.name === name && got.value === value && got.found, got)

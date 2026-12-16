@@ -62,3 +62,15 @@ Thấy khi đọc code, bộ kiểm chưa bắt (chỉ ghi lại, chưa sửa):
 8. Thông báo nhỏ bị đẩy ra khỏi danh sách vẫn giữ hẹn giờ tới khi hết (vô hại).
 9. Xoá khung tiến trình không huỷ hẹn giờ vẽ (vô hại).
 10. Hẹn giờ đọc lại trang chiến dịch (`campaignPageDueAt`) dùng giờ máy: có từ trước nhánh này.
+
+## Vòng 2 (16/12)
+
+Phần lõi hạt giống 4, 5, 6 × 4.000 (~1 triệu phép kiểm mỗi hạt giống); giao diện 3, 4; phần nền 4, 5, 6 × 400.
+
+| # | Lỗi | Ví dụ | Sửa |
+|---|---|---|---|
+| 8 | Ô dán: tên có emoji cờ mà SĐT nằm trong hai lớp ngoặc thì tên còn "(" | "Hội Bánh 🇻🇳 ((+84) 901000021)" → tên "Hội Bánh 🇻🇳 (" | `dropStrayBrackets` đếm vị trí theo UTF-16 ở cả hai chỗ (trước đó một chỗ đếm theo ký tự, emoji làm lệch) |
+
+Không phải lỗi app: bảng lệnh có hai chiến dịch "Đá cắt" trông giống hệt, một tên lưu dấu tách rời (NFD), một dựng sẵn (NFC); app hiện cả hai đúng, bộ kiểm so chuỗi chặt quá (đã so theo NFC).
+
+Kiểm lại sau khi sửa: phần lõi 1–6, giao diện 1–4 sạch; 4 bài kiểm ô dán / lý do / dòng / bảng lệnh đạt; typecheck giao diện đạt.
