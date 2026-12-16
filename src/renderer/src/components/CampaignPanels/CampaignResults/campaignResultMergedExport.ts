@@ -1,4 +1,3 @@
-import { utils, writeFile } from 'xlsx'
 import {
   CAMPAIGN_RESULT_RECIPIENT_BATCH_SIZE, CAMPAIGN_RESULT_RECIPIENTS_TOO_MANY, CAMPAIGN_RESULT_RECIPIENTS_UNAVAILABLE, campaignResultMergedFileName,
   campaignResultMergedSheets, type CampaignResultActionOption, type CampaignResultRecipient
@@ -6,7 +5,7 @@ import {
 import type { CampaignResultRecipientIpcQuery } from '../../../../../shared/campaignResultActionsIpc'
 
 export class CampaignResultExportCancelled extends Error {
-  constructor() { super('Đã hủy xuất Excel.'); this.name = 'CampaignResultExportCancelled' }
+  constructor() { super('Đã huỷ xuất Excel.'); this.name = 'CampaignResultExportCancelled' }
 }
 
 /**
@@ -50,6 +49,8 @@ export async function exportCampaignResultsMerged(input: {
   const sheets = campaignResultMergedSheets({
     actionCode: input.actionId, platform: input.platform, options: input.options, recipients, formatTime: input.formatTime
   })
+  // Thư viện Excel chỉ tải khi xuất, không nằm trong gói mở app.
+  const { utils, writeFile } = await import('xlsx')
   const book = utils.book_new()
   for (const sheet of sheets) utils.book_append_sheet(book, utils.json_to_sheet(sheet.rows), sheet.name)
   writeFile(book, campaignResultMergedFileName(input.campaignId))

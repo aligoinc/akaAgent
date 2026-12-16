@@ -53,8 +53,8 @@ function SourceCard({ source, showCampaign }: { source: FindDataSource; showCamp
   }
   if (isPostLike && source.postContent) fields.push(['Nội dung bài', source.postContent])
   if (source.kind === 'comment' && source.commentContent) fields.push(['Comment', source.commentContent])
-  if (source.searchKeyword) fields.push(['Từ khóa tìm', source.searchKeyword])
-  if (isPostLike && source.keywordFilter) fields.push(['Bộ lọc từ khóa', source.keywordFilter])
+  if (source.searchKeyword) fields.push(['Từ khoá tìm', source.searchKeyword])
+  if (isPostLike && source.keywordFilter) fields.push(['Bộ lọc từ khoá', source.keywordFilter])
   if (isPostLike && source.aiPrompt) fields.push(['Điều kiện AI', source.aiPrompt])
   if (isPostLike && ai) {
     fields.push(['AI đánh giá', <span key="ai" className={`find-data-sources-ai ${source.aiMatched ? 'is-match' : 'is-miss'}`}>{ai}</span>])

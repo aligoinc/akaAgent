@@ -52,7 +52,7 @@ export default function CampaignAgentDataImportModal({ draftId, request, platfor
     accountIds={accountIds} showDatasetName={false} initialSource={source} duplicateCheck={duplicateCheck} sheetSync={sheetSync} onClose={close} onInsert={() => {}}
     contextSlot={<p className="text-muted">{file ? `File ${index + 1}/${request!.files.length}: ${file.name}. ` : ''}
       {mode === 'replace' ? 'Khi bấm chèn, danh sách hiện tại sẽ được thay bằng dữ liệu hợp lệ bên dưới.' : 'Kiểm tra dữ liệu trước khi chèn vào chiến dịch.'}</p>}
-    submitLabel={mode === 'replace' ? 'Thay danh sách bằng dữ liệu này' : 'Chèn xuống chi tiết'}
+    submitLabel={mode === 'replace' ? 'Thay danh sách bằng dữ liệu này' : 'Thêm vào chiến dịch'}
     readImageText={async (url, name) => {
       const own = generation.current, match = /^data:([^;]+);base64,(.+)$/.exec(url)
       if (!match) throw new Error('Ảnh không hợp lệ.')

@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerIpcHandlers } from './ipc/handlers'
+import { attachCampaignEventsBatcher } from './services/campaignEventsBatcher'
 
 let mainWindow: BrowserWindow | null = null
 let quitRequested = false
@@ -83,6 +84,7 @@ function createWindow(): BrowserWindow {
     }
   })
 
+  attachCampaignEventsBatcher(window)
   window.on('ready-to-show', () => {
     window.maximize()
     window.show()

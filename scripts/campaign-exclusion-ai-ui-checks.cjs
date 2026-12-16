@@ -44,7 +44,7 @@ module.exports = async page => {
     await page.evaluate(theme => document.body.classList.toggle('theme-light', theme === 'light'), theme)
     await editor.screenshot({ path: join(output, `new-group-${theme}.png`) })
   }
-  await editor.getByRole('button', { name: 'Hủy', exact: true }).click()
+  await editor.getByRole('button', { name: 'Huỷ', exact: true }).click()
   assert.deepEqual(await saves(), [])
   await send(); await resolve(patch); await editor.waitFor()
   await editor.getByRole('button', { name: 'Lưu nhóm', exact: true }).click()
@@ -66,7 +66,7 @@ module.exports = async page => {
   await resolve(patch); assert.equal(await editor.count(), 0)
   await panel.getByRole('button', { name: 'Đóng nhập điều kiện AI' }).click()
   await open(); await send()
-  await panel.getByRole('button', { name: 'Hủy yêu cầu' }).click()
+  await panel.getByRole('button', { name: 'Huỷ yêu cầu' }).click()
   await resolve(patch); assert.equal(await editor.count(), 0)
   await panel.getByRole('button', { name: 'Đóng nhập điều kiện AI' }).click()
   await send(); await page.evaluate(() => window.scheduleSmoke.expire()); await panel.getByRole('alert').waitFor()

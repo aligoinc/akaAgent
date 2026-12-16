@@ -116,7 +116,7 @@ function PolicyConsentModal({ busy, errorMessage, onAccept, onCancel }: PolicyCo
 
         <div className="modal-footer">
           <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>
-            Hủy
+            Huỷ
           </button>
           <button type="button" className="btn btn-primary" onClick={() => { void handleAccept() }} disabled={!agreed || busy}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <FileCheck2 size={14} />}
@@ -192,7 +192,7 @@ function DeviceChangeUsernameModal({ initialUsername, onContinue, onCancel }: {
           </div>
         </div>
         <div className="modal-footer">
-          <button type="button" className="btn btn-ghost" onClick={onCancel}>Hủy</button>
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>Huỷ</button>
           <button type="submit" className="btn btn-primary" disabled={!username.trim()}>Tiếp tục</button>
         </div>
       </form>
@@ -276,7 +276,7 @@ export default function LoginPage() {
       } catch (error) {
         useUiStore.getState().showAlert(error instanceof Error ? error.message : 'Đổi máy tính thất bại.', 'error')
       }
-    }, { title: 'Đổi máy tính', confirmText: 'Xác nhận đổi máy', cancelText: 'Hủy', variant: 'primary' })
+    }, { title: 'Đổi máy tính', confirmText: 'Xác nhận đổi máy', cancelText: 'Huỷ', variant: 'primary' })
   }
 
   const recoverDisabled = loggingIn || recoveringCredentials || resettingDevice

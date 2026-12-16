@@ -302,7 +302,7 @@ const getFieldsForPlatform = (platform: CampaignImportPlatform, actionId: string
   }
   if (isFacebookFindDataSearchAction(actionId) || actionId === DATA_GROUP_TIKTOK_KEYWORD_ACTION) {
     return [
-      { key: 'uid', label: 'Từ khóa', required: true },
+      { key: 'uid', label: 'Từ khoá', required: true },
       ...INFO_FIELDS
     ]
   }
@@ -338,7 +338,7 @@ const getFieldsForPlatform = (platform: CampaignImportPlatform, actionId: string
 export default function CampaignDataUploadModal({
   platform, actionId, actionName, accountIds, onClose, onInsert, onSubmitRows, contextSlot,
   title = 'Upload dữ liệu', datasetNameLabel = 'Tên nhóm dữ liệu', showDatasetName = true,
-  layout = 'default', submitLabel = 'Chèn xuống chi tiết', initialSource, readImageText, duplicateCheck, destination, sheetSync
+  layout = 'default', submitLabel = 'Thêm vào chiến dịch', initialSource, readImageText, duplicateCheck, destination, sheetSync
 }: CampaignDataUploadModalProps) {
   const showAlert = useUiStore(state => state.showAlert)
   // Nhóm data: "thêm vào nhóm" thay cho "chèn"; lựa chọn 2 là tài khoản gắn với nhóm.
@@ -1153,14 +1153,14 @@ export default function CampaignDataUploadModal({
       </div>}
       {contextSlot}
       <div className="campaign-import-tabs" role="tablist" aria-label="Nguồn nhập dữ liệu">{([
-        ['textbox', 'Form txt'], ['image', 'Ảnh'], ['sheet', 'Link sheet'], ['akabizTemplate', 'Từ template Excel akaBiz'], ['excel', 'File Excel/CSV của khách hàng']
+        ['textbox', 'Dán danh sách'], ['image', 'Ảnh'], ['sheet', 'Link sheet'], ['akabizTemplate', 'Từ template Excel akaBiz'], ['excel', 'File Excel/CSV của khách hàng']
       ] as [ImportTab, string][]).map(([tab, label]) => <button type="button" id={`campaign-import-tab-${tab}`} role="tab" aria-selected={activeTab === tab} aria-controls="campaign-import-tab-panel"
         key={tab} className={`campaign-import-tab${activeTab === tab ? ' active' : ''}`} disabled={busy} onClick={() => changeTab(tab)}>{label}</button>)}</div>
       <div id="campaign-import-tab-panel" className="campaign-import-tab-panel" role="tabpanel" aria-labelledby={`campaign-import-tab-${activeTab}`}>
         {activeTab === 'textbox' && <>
-          <label className="campaign-import-label" htmlFor="campaign-import-textbox">Form: Copy vào hoặc tải từ file txt</label>
+          <label className="campaign-import-label" htmlFor="campaign-import-textbox">Dán danh sách hoặc tải file .txt</label>
           <textarea id="campaign-import-textbox" className="campaign-import-textarea" value={textContent} disabled={busy} autoFocus={!showDatasetName} onChange={event => { setTxtFileName(''); updateText(event.target.value) }} />
-          <div className="campaign-import-hint">{importTargetField(platform, actionId) === 'phone' ? 'Mỗi SĐT cách nhau bằng xuống dòng, dấu phẩy hoặc dấu chấm phẩy. Form txt lấy tất cả SĐT hợp lệ.' : 'Mỗi dữ liệu cách nhau bằng xuống dòng hoặc dấu phẩy.'} Dán nhiều cột từ Excel để chọn cột bên dưới.</div>
+          <div className="campaign-import-hint">{importTargetField(platform, actionId) === 'phone' ? 'Mỗi SĐT cách nhau bằng xuống dòng, dấu phẩy hoặc dấu chấm phẩy. App lấy mọi SĐT hợp lệ.' : 'Mỗi dữ liệu cách nhau bằng xuống dòng hoặc dấu phẩy.'} Dán nhiều cột từ Excel để chọn cột bên dưới.</div>
           <label className="btn btn-secondary campaign-import-file-button"><Upload size={14} /> Tải file txt<input type="file" accept=".txt" hidden disabled={busy} onChange={event => { void readTextFile(event.target.files?.[0]); event.currentTarget.value = '' }} /></label>
           {txtFileName && <div className="text-muted campaign-import-file-name">{txtFileName}</div>}
           {textContent.trim() && !sources.textbox && <label className="campaign-import-skip-header"><input type="checkbox" checked={textSkipHeader} disabled={busy} onChange={event => {
@@ -1195,7 +1195,7 @@ export default function CampaignDataUploadModal({
             <button type="button" className="campaign-import-template-file-picker" disabled={busy} onClick={() => templateFileInputRef.current?.click()} aria-label={templateFile ? `Chọn file khác thay cho ${templateFile.name}` : 'Chọn file Excel/CSV theo template akaBiz'}>
               <span className="campaign-import-template-file-icon"><Upload size={20} /></span><span className="campaign-import-template-file-copy"><span className="campaign-import-template-file-title">{templateFile?.name || 'Chọn file Excel/CSV'}</span><span className="campaign-import-template-file-meta">Hỗ trợ .xlsx, .xls và .csv</span></span>
             </button>
-            {templateFile && <button className="campaign-import-template-file-remove" disabled={busy} title="Xóa file đã chọn" aria-label="Xóa file Excel template đã chọn" onClick={() => {
+            {templateFile && <button className="campaign-import-template-file-remove" disabled={busy} title="Xoá file đã chọn" aria-label="Xoá file Excel template đã chọn" onClick={() => {
               invalidateFormattedPreview(); setFiles(current => ({ ...current, akabizTemplate: undefined })); setSources(current => ({ ...current, akabizTemplate: undefined })); setTemplateStatus('idle'); setTemplateError('')
             }}><X size={16} /></button>}
           </div>
@@ -1312,7 +1312,7 @@ export default function CampaignDataUploadModal({
             : <span>Đối chiếu dữ liệu tải lên từ <strong>{inputDuplicateWindowStart(dupDays)}</strong> đến hôm nay.</span>}
           <span className="campaign-import-dedup-note">{toGroup
             ? 'Chỉ đối chiếu với chiến dịch “Zalo - Nhắn tin, kết bạn đến SĐT”.'
-            : 'Chỉ đối chiếu chiến dịch cùng loại.'} Chiến dịch đã xóa chỉ tính các số đã chạy.{duplicateCheck.excludeCampaignId ? ' Không tính chính chiến dịch này.' : ''}</span>
+            : 'Chỉ đối chiếu chiến dịch cùng loại.'} Chiến dịch đã xoá chỉ tính các số đã chạy.{duplicateCheck.excludeCampaignId ? ' Không tính chính chiến dịch này.' : ''}</span>
         </div>}
         {/* Chưa có đối chiếu nhóm (công tắc tắt, DB chưa sẵn sàng): nói đúng điều hàm nạp của DB làm với data đã có trong nhóm. */}
         {toGroup && memberCheck && !memberUi && !memberSettingLoading && <span className="campaign-import-dedup-note">{destination?.skipsExistingMembers
@@ -1336,7 +1336,7 @@ export default function CampaignDataUploadModal({
       {dupProgress && <div className="campaign-import-dedup-progress" role="status">
         <div className="campaign-import-dedup-progress-head">
           <span>{dupProgress.stage === 'members' ? 'Đang đối chiếu với data đã có trong nhóm' : 'Đang đối chiếu với dữ liệu đã tải lên'} <strong>{dupProgress.done.toLocaleString('vi-VN')}/{dupProgress.total.toLocaleString('vi-VN')}</strong> {dupProgress.stage === 'members' ? unit : 'số'}…</span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={cancelDuplicateCheck}>Hủy kiểm tra</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={cancelDuplicateCheck}>Huỷ kiểm tra</button>
         </div>
         <div className="campaign-import-dedup-progress-bar" role="progressbar" aria-label="Tiến độ đối chiếu" aria-valuemin={0} aria-valuemax={dupProgress.total} aria-valuenow={dupProgress.done}>
           <span style={{ width: `${dupProgress.total ? Math.round(100 * dupProgress.done / dupProgress.total) : 0}%` }} />
@@ -1398,7 +1398,7 @@ export default function CampaignDataUploadModal({
           {showExistingDetails && (() => {
             const item = (entry as ImportExistingEntry).existing, latest = item.latest
             return <>
-              <td>{latest.campaignDeleted ? `${latest.campaignName} (đã xóa)` : latest.campaignName}{item.campaignCount > 1 ? ` · +${item.campaignCount - 1} chiến dịch` : ''}</td>
+              <td>{latest.campaignDeleted ? `${latest.campaignName} (đã xoá)` : latest.campaignName}{item.campaignCount > 1 ? ` · +${item.campaignCount - 1} chiến dịch` : ''}</td>
               <td>{latest.accountName}</td>
               <td>{formatVietnamDate(latest.uploadedAt)}</td>
               <td><span className="campaign-import-status-pill">{inputDuplicateStatusLabel(latest)}</span></td>
@@ -1419,7 +1419,7 @@ export default function CampaignDataUploadModal({
       </div></div>}
     </div>
     <div className="modal-footer"><span className="campaign-import-submit-hint">{submitHint}</span>
-      <button className="btn btn-ghost" onClick={onClose} disabled={closeDisabled}>Hủy</button><button className="btn btn-primary" onClick={() => void handleInsert()} disabled={busy || memberSettingLoading || !report?.valid.length || report.limitExceeded || !formattedImportSource || Boolean(dupFailure)}>
+      <button className="btn btn-ghost" onClick={onClose} disabled={closeDisabled}>Huỷ</button><button className="btn btn-primary" onClick={() => void handleInsert()} disabled={busy || memberSettingLoading || !report?.valid.length || report.limitExceeded || !formattedImportSource || Boolean(dupFailure)}>
         {saving ? <><RefreshCw size={14} className="spin" /> {savingLabel}</> : submitLabel}
       </button></div>
   </div></div>, document.body)}

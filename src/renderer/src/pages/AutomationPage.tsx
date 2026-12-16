@@ -522,21 +522,21 @@ export default function AutomationPage({ isActive, allowCreate = true, embedded 
   const requestDelete = (automation: Automation) => {
     setRowMenuId(null)
     useUiStore.getState().showConfirm(
-      `Xóa tự động hóa “${automation.name}”? Dữ liệu lịch sử vẫn được giữ để đối soát.`,
+      `Xoá tự động hóa “${automation.name}”? Dữ liệu lịch sử vẫn được giữ để đối soát.`,
       async () => {
         setBusyAction('delete')
         try {
           await getAutomationApi().deleteAutomation(automation.id)
-          useUiStore.getState().showAlert('Đã xóa tự động hóa.', 'success')
+          useUiStore.getState().showAlert('Đã xoá tự động hóa.', 'success')
           if (selectedId === automation.id) setSelectedId(null)
           await loadAutomations(true)
         } catch (deleteError) {
-          useUiStore.getState().showAlert(formatError(deleteError, 'Không thể xóa tự động hóa.'), 'error')
+          useUiStore.getState().showAlert(formatError(deleteError, 'Không thể xoá tự động hóa.'), 'error')
         } finally {
           setBusyAction(null)
         }
       },
-      { title: 'Xóa tự động hóa', confirmText: 'Xóa', variant: 'danger' }
+      { title: 'Xoá tự động hóa', confirmText: 'Xoá', variant: 'danger' }
     )
   }
 
@@ -651,7 +651,7 @@ export default function AutomationPage({ isActive, allowCreate = true, embedded 
             <CircleAlert size={17} />
             <span>
               <strong>Chưa tải được cấu hình tạo mới.</strong>
-              <small>{optionsError} Chức năng thêm tự động hóa tạm thời bị khóa.</small>
+              <small>{optionsError} Chức năng thêm tự động hóa tạm thời bị khoá.</small>
             </span>
             <button type="button" className="automation-button" onClick={() => void loadOptions()} disabled={optionsLoading}>
               {optionsLoading ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
@@ -728,7 +728,7 @@ export default function AutomationPage({ isActive, allowCreate = true, embedded 
             />
           </label>
           <button type="button" className="automation-button automation-clear-filter" onClick={clearFilters} disabled={!hasFilters && !searchDraft}>
-            <FilterX size={15} /> Xóa lọc
+            <FilterX size={15} /> Xoá lọc
           </button>
         </div>
 
@@ -750,9 +750,9 @@ export default function AutomationPage({ isActive, allowCreate = true, embedded 
             <div className="automation-state-panel">
               <Zap size={30} />
               <strong>{hasFilters ? 'Không có kết quả phù hợp' : 'Chưa có tự động hóa'}</strong>
-              <p>{hasFilters ? 'Thử thay đổi hoặc xóa bộ lọc hiện tại.' : 'Tạo quy tắc đầu tiên để chuyển dữ liệu đến chiến dịch, Nhóm data, hoặc cả hai.'}</p>
+              <p>{hasFilters ? 'Thử thay đổi hoặc xoá bộ lọc hiện tại.' : 'Tạo quy tắc đầu tiên để chuyển dữ liệu đến chiến dịch, Nhóm data, hoặc cả hai.'}</p>
               {hasFilters ? (
-                <button type="button" className="automation-button" onClick={clearFilters}><FilterX size={15} /> Xóa bộ lọc</button>
+                <button type="button" className="automation-button" onClick={clearFilters}><FilterX size={15} /> Xoá bộ lọc</button>
               ) : (
                 allowCreate ? <button type="button" className="automation-button is-primary" onClick={() => setModal({ mode: 'create', automation: null })} disabled={!optionsLoaded || optionsLoading}>
                   <Plus size={15} /> Thêm tự động hóa
@@ -889,7 +889,7 @@ export default function AutomationPage({ isActive, allowCreate = true, embedded 
                               <button type="button" onClick={() => void setActive(automation, !automation.isActive)} role="menuitem">
                                 {automation.isActive ? <Pause size={14} /> : <Play size={14} />} {automation.isActive ? 'Dừng' : 'Chạy'}
                               </button>
-                              <button type="button" className="is-danger" onClick={() => requestDelete(automation)} role="menuitem"><Trash2 size={14} /> Xóa</button>
+                              <button type="button" className="is-danger" onClick={() => requestDelete(automation)} role="menuitem"><Trash2 size={14} /> Xoá</button>
                             </div>
                           )}
                         </td>
@@ -991,7 +991,7 @@ export default function AutomationPage({ isActive, allowCreate = true, embedded 
                       <th>Dữ liệu</th>
                       <th>Kết quả A</th>
                       <th>Thời điểm kích hoạt</th>
-                      <th>Input chiến dịch đích</th>
+                      <th>Data của chiến dịch đích</th>
                       <th>Kết quả chiến dịch đích</th>
                       <th>Nhóm data</th>
                       <th>Trạng thái</th>
@@ -1027,7 +1027,7 @@ export default function AutomationPage({ isActive, allowCreate = true, embedded 
                           <td><strong>{formatDateTime(detail.scheduledAt)}</strong><small>Kích hoạt: {formatDateTime(detail.triggeredAt)}</small></td>
                           <td>
                             <strong>{hasCampaignDestination ? (detail.targetInputDataId ? `#${detail.targetInputDataId}` : 'Chưa tạo') : 'Không áp dụng'}</strong>
-                            <small>{hasCampaignDestination ? 'Input chiến dịch đích' : 'Chỉ chuyển vào Nhóm data'}</small>
+                            <small>{hasCampaignDestination ? 'Data của chiến dịch đích' : 'Chỉ chuyển vào Nhóm data'}</small>
                           </td>
                           <td>
                             <strong>{hasCampaignDestination ? (detail.targetResultStatus || 'Chưa có kết quả') : 'Không áp dụng'}</strong>

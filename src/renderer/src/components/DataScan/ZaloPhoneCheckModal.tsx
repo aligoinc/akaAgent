@@ -241,7 +241,7 @@ export default function ZaloPhoneCheckModal({ onClose, initialAccountId }: { onC
         <h3>Lưu các dòng đã chọn vào nhóm</h3><p>Nhóm Zalo UID chỉ nhận dòng Có Zalo và giữ tài khoản đã kiểm tra.</p>
         <button className="btn btn-primary" disabled={saving} onClick={() => void pickGroup('phone')}>Nhóm SĐT</button>
         <button className="btn btn-secondary" disabled={saving} onClick={() => void pickGroup('zalo_person')}>Nhóm Zalo UID</button>
-        <button className="btn btn-ghost" disabled={saving} onClick={() => setChooseType(false)}>Hủy</button>
+        <button className="btn btn-ghost" disabled={saving} onClick={() => setChooseType(false)}>Huỷ</button>
       </div></div>}
     </section>
     {upload && <CampaignDataUploadModal platform="zalo" actionId="zalo_message_phone" accountIds={[]} showDatasetName={false}

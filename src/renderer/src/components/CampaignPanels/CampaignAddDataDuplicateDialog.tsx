@@ -217,12 +217,12 @@ export function CampaignAddDataDuplicateDialog({ actionId, campaignId, account, 
             {daysInvalid
               ? <span className="campaign-import-dedup-field-error" role="alert">Số ngày phải từ 1 đến {dayLimit}.</span>
               : <span>Đối chiếu dữ liệu tải lên từ <strong>{inputDuplicateWindowStart(days)}</strong> đến hôm nay.</span>}
-            <span className="campaign-import-dedup-note">Chỉ đối chiếu chiến dịch cùng loại. Chiến dịch đã xóa chỉ tính các số đã chạy.</span>
+            <span className="campaign-import-dedup-note">Chỉ đối chiếu chiến dịch cùng loại. Chiến dịch đã xoá chỉ tính các số đã chạy.</span>
           </fieldset>
           {progress && <div className="campaign-import-dedup-progress" role="status">
             <div className="campaign-import-dedup-progress-head">
               <span>Đang đối chiếu với dữ liệu đã tải lên <strong>{number(progress.done)}/{number(progress.total)}</strong> số…</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={cancelRun}>Hủy kiểm tra</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={cancelRun}>Huỷ kiểm tra</button>
             </div>
             <div className="campaign-import-dedup-progress-bar" role="progressbar" aria-label="Tiến độ đối chiếu" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
               <span style={{ width: `${progress.total ? Math.round(100 * progress.done / progress.total) : 0}%` }} />
@@ -234,7 +234,7 @@ export function CampaignAddDataDuplicateDialog({ actionId, campaignId, account, 
           </div>}
         </div>
         <div className="modal-footer add-current-data-footer">
-          <span className="add-current-data-summary">{running ? 'Hủy thì không có số nào bị bỏ.' : 'Bước này chưa bỏ số nào khỏi danh sách.'}</span>
+          <span className="add-current-data-summary">{running ? 'Huỷ thì không có số nào bị bỏ.' : 'Bước này chưa bỏ số nào khỏi danh sách.'}</span>
           <div className="add-current-data-footer-actions">
             <button type="button" className="btn btn-ghost" onClick={close} disabled={running}>Huỷ</button>
             <button type="button" className="btn btn-primary" onClick={() => void run()} disabled={running || blocked}>
@@ -262,7 +262,7 @@ export function CampaignAddDataDuplicateDialog({ actionId, campaignId, account, 
                   const latest = existing.latest
                   return <tr key={`${index}-${existing.phone}`}>
                     <td>{row.phone}</td>
-                    <td>{latest.campaignDeleted ? `${latest.campaignName} (đã xóa)` : latest.campaignName}{existing.campaignCount > 1 ? ` · +${existing.campaignCount - 1} chiến dịch` : ''}</td>
+                    <td>{latest.campaignDeleted ? `${latest.campaignName} (đã xoá)` : latest.campaignName}{existing.campaignCount > 1 ? ` · +${existing.campaignCount - 1} chiến dịch` : ''}</td>
                     <td>{latest.accountName}</td>
                     <td>{formatVietnamDate(latest.uploadedAt)}</td>
                     <td><span className="campaign-import-status-pill">{inputDuplicateStatusLabel(latest)}</span></td>

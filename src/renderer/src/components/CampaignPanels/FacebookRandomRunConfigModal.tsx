@@ -106,7 +106,7 @@ export default function FacebookRandomRunConfigModal({ account, enableAfterSave,
             <td><div className="random-row-actions">{([-1, 1] as const).map(delta => <button key={delta} className="btn-icon" aria-label={delta < 0 ? `Chuyển dòng ${index + 1} lên` : `Chuyển dòng ${index + 1} xuống`} disabled={busy || index + delta < 0 || index + delta >= config.rules.length} onClick={() => {
               const rules = [...config.rules]; [rules[index], rules[index + delta]] = [rules[index + delta], rules[index]]; update({ ...config, rules })
             }}>{delta < 0 ? <ArrowUp size={14}/> : <ArrowDown size={14}/>}</button>)}
-              <button className="btn-icon" aria-label={`Xóa dòng ${index + 1}`} disabled={busy} onClick={() => update({ ...config, rules: config.rules.filter((_, i) => i !== index) })}><Trash2 size={14}/></button></div></td></tr>)}
+              <button className="btn-icon" aria-label={`Xoá dòng ${index + 1}`} disabled={busy} onClick={() => update({ ...config, rules: config.rules.filter((_, i) => i !== index) })}><Trash2 size={14}/></button></div></td></tr>)}
         </tbody></table>
           <button className="btn btn-secondary btn-sm" disabled={!config || busy || !actions.length || config.rules.length >= 100} onClick={() => { if (config && actions[0]) update({ ...config, rules: [...config.rules, { campaignActionId: actions[0].id, quantity: 1, unit: randomRuleUnit(actions[0].id) }] }) }}><Plus size={14}/>Thêm loại chiến dịch</button>
         </div>}

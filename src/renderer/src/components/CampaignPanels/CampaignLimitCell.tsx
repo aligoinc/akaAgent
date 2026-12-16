@@ -24,7 +24,7 @@ const minuteCeil = (ms: number) => Math.ceil(ms / 60_000) * 60_000
 
 /** Dòng giải thích dưới thanh tiến độ của một hành động (trống khi đang chạy bình thường). */
 export function campaignLimitActionNote(action: CampaignLimitAction, view: CampaignLimitActionView, now: number): { tone: 'lock' | 'wait' | 'done'; text: string } | null {
-  if (view.state === 'locked') return { tone: 'lock', text: view.resumeAt !== null ? `Tạm khóa · mở lại ${formatCampaignLimitTime(minuteCeil(view.resumeAt), now)}` : 'Tạm khóa · chưa có giờ mở lại' }
+  if (view.state === 'locked') return { tone: 'lock', text: view.resumeAt !== null ? `Tạm khoá · mở lại ${formatCampaignLimitTime(minuteCeil(view.resumeAt), now)}` : 'Tạm khoá · chưa có giờ mở lại' }
   if (view.state === 'day') return { tone: 'done', text: view.resumeAt !== null ? `Đủ lượt hôm nay · lượt mới từ ${formatCampaignLimitTime(view.resumeAt, now)}` : 'Đủ lượt hôm nay' }
   if (view.state === 'window') return { tone: 'wait', text: view.resumeAt !== null ? `Nghỉ theo giờ · chạy tiếp khoảng ${formatCampaignLimitTime(minuteCeil(view.resumeAt), now)}` : 'Nghỉ theo giờ' }
   return null

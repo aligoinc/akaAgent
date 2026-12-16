@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { X, AlertTriangle, HelpCircle } from 'lucide-react'
 import { useUiStore } from '../../stores/uiStore'
+import { useEscapeToClose } from '../../lib/escapeStack'
 
 export default function ConfirmModal() {
   const { confirm, closeConfirm } = useUiStore()
   const [busy, setBusy] = useState(false)
+  // Esc = đóng như dấu X (không chạy nút bên trái), bỏ qua khi đang làm.
+  useEscapeToClose(() => { if (!busy) closeConfirm() }, confirm.isOpen)
   if (!confirm.isOpen) return null
 
   const handleConfirm = async () => {

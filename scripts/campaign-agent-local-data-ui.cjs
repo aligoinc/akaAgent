@@ -3,7 +3,7 @@ module.exports=async({page,app,input,name,send,reply,idle,artifacts})=>{
  const modal=page.locator('.campaign-import-modal'),attach=page.locator('.agent-input-actions input[type=file]')
  const importReply=mode=>reply([{section:'data',patch:{fields:{},rows:[],tags:[],dataMode:null,importMode:mode}}])
  const check=async()=>{await modal.waitFor();await modal.getByRole('button',{name:'Kiểm tra dữ liệu',exact:true}).click();await modal.getByRole('button',{name:/^Dữ liệu hợp lệ có thể sử dụng:/}).waitFor()}
- const insert=async(mode='append')=>{await modal.getByRole('button',{name:mode==='replace'?'Thay danh sách bằng dữ liệu này':'Chèn xuống chi tiết',exact:true}).click();await modal.waitFor({state:'hidden'});await idle()}
+ const insert=async(mode='append')=>{await modal.getByRole('button',{name:mode==='replace'?'Thay danh sách bằng dữ liệu này':'Thêm vào chiến dịch',exact:true}).click();await modal.waitFor({state:'hidden'});await idle()}
  const capture=async()=>{await send('Kiểm tra tên và lịch');const r=await page.evaluate(()=>window.agentSmoke.state.requests.at(-1));await reply([]);await idle();return r}
  await page.evaluate(()=>window.agentSmoke.open('zalo_message_phone',11));await input.waitFor();await name.fill('Import local')
  // A contact in campaign copy is not an import request, including pasted/scoped content.
@@ -247,7 +247,7 @@ module.exports=async({page,app,input,name,send,reply,idle,artifacts})=>{
    assert(!JSON.stringify(csvDraft.payload.values.agentChat).includes('khách VIP'))
    await page.evaluate(()=>window.agentSmoke.openDraft(window.agentSmoke.state.saved));await input.waitFor();await idle()
    await page.getByRole('button',{name:'Mở Upload dữ liệu',exact:true}).last().click();await check()
-   await modal.getByRole('button',{name:'Hủy',exact:true}).click();await idle()
+   await modal.getByRole('button',{name:'Huỷ',exact:true}).click();await idle()
    const reopened=await capture();assert.equal(reopened.snapshot.data.count,2)
    assert(!JSON.stringify(reopened).includes('khách VIP'));assert(!JSON.stringify(reopened).includes('0908888888'))
  }
@@ -270,7 +270,7 @@ module.exports=async({page,app,input,name,send,reply,idle,artifacts})=>{
  await importReply('append');await check()
  assert(await input.isDisabled(),'chat cannot send while import review is open')
  assert((await modal.locator('.campaign-import-result-counts, .campaign-import-results').innerText()).includes('120'))
- await modal.getByRole('button',{name:'Hủy',exact:true}).click();await idle()
+ await modal.getByRole('button',{name:'Huỷ',exact:true}).click();await idle()
  assert.equal((await capture()).snapshot.data.count,0,'cancel preview never inserts rows')
  await page.getByRole('button',{name:'Mở Upload dữ liệu',exact:true}).last().click();await check();await insert()
  request=await capture();assert.equal(request.snapshot.data.count,120);assert.deepEqual(request.snapshot.data.rows,[])

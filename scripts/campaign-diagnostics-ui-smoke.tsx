@@ -1,6 +1,9 @@
 import React from 'react'
 import { root } from './campaign-pending-reason-ui-smoke'
 import CampaignPage from '../src/renderer/src/pages/CampaignPage'
+import { useUiLayoutStore } from '../src/renderer/src/stores/uiLayoutStore'
+// Bài kiểm viết cho bố cục cũ của trang Chiến dịch (giao diện mới có bài riêng ở scripts/ui-speed-fe).
+useUiLayoutStore.setState({ layout: 'classic' })
 import { DIAGNOSTICS_MODEL } from '../src/shared/campaignDiagnostics'
 import { useCampaignStore } from '../src/renderer/src/stores/campaignStore'
 import { useUiStore } from '../src/renderer/src/stores/uiStore'

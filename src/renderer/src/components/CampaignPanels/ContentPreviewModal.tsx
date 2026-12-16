@@ -1,5 +1,6 @@
 import { appendStopMessagesFooter, buildStopMessagesLink, STOP_MESSAGES_PREVIEW_ID, STOP_MESSAGES_LINK_TOKEN } from '../../../../shared/zaloMessageOptOut'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { useEscapeToClose } from '../../lib/escapeStack'
 import { FileText, Image, Mail, MessageCircle, Paperclip, Send, Share2, ThumbsUp, Video, X } from 'lucide-react'
 import { renderContentSpin, renderContentSpinMax, splitContentVariants } from '../../../../shared/contentSpin'
 import {
@@ -143,6 +144,7 @@ const getInitials = (name: string) => name
   .toUpperCase() || 'MA'
 
 export default function ContentPreviewModal({ data, onClose }: ContentPreviewModalProps) {
+  useEscapeToClose(onClose)
   const isRichText = data.contentFormat === 'rich_text'
   const variants = useMemo(() => {
     if (Array.isArray(data.variants) && data.variants.length > 0) return data.variants

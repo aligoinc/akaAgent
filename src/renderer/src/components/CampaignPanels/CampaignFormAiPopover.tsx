@@ -248,7 +248,7 @@ export default function CampaignFormAiPopover<Patch>({ disabled, authScope, zInd
       </div>}
       {undone && <div className="campaign-schedule-ai-hint" role="status">Đã hoàn tác, các ô trở lại như trước.</div>}
       <div className="campaign-schedule-ai-actions">
-        {busy && <button type="button" className="btn btn-ghost" onClick={cancel}>Hủy yêu cầu</button>}
+        {busy && <button type="button" className="btn btn-ghost" onClick={cancel}>Huỷ yêu cầu</button>}
         {!busy && result?.undo && result.changes.length > 0 && <button type="button" className="btn btn-ghost" onClick={undoResult}>Hoàn tác</button>}
         {!busy && result && <button type="button" className="btn btn-ghost" onClick={() => { setResult(null); closePopover() }}>Xong</button>}
         <button type="button" className="btn btn-primary" disabled={busy || disabled || !description.trim()} onClick={() => { void generate() }}>

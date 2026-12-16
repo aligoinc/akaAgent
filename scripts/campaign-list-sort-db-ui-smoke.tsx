@@ -4,6 +4,9 @@
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import CampaignPage from '../src/renderer/src/pages/CampaignPage'
+import { useUiLayoutStore } from '../src/renderer/src/stores/uiLayoutStore'
+// Bài kiểm viết cho bố cục cũ của trang Chiến dịch (giao diện mới có bài riêng ở scripts/ui-speed-fe).
+useUiLayoutStore.setState({ layout: 'classic' })
 import { useCampaignStore } from '../src/renderer/src/stores/campaignStore'
 import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useDesktopUiPolling } from '../src/renderer/src/hooks/useDesktopUiPolling'

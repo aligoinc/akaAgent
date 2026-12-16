@@ -99,8 +99,8 @@ export function InputDuplicateAccountPicker({ accounts, selectedIds, onClose, on
         </div>
       </div>
       <div className="modal-footer">
-        <span className="campaign-import-submit-hint">Tài khoản đã xóa không hiển thị. Lựa chọn được nhớ cho lần tải sau trên máy này.</span>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>Hủy</button>
+        <span className="campaign-import-submit-hint">Tài khoản đã xoá không hiển thị. Lựa chọn được nhớ cho lần tải sau trên máy này.</span>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Huỷ</button>
         <button type="button" className="btn btn-primary" disabled={count === 0}
           onClick={() => onSave(accounts.filter(account => selected.has(account.id)).map(account => account.id))}>
           {count === 0 ? 'Chọn ít nhất 1 tài khoản' : `Xong · ${count} tài khoản`}

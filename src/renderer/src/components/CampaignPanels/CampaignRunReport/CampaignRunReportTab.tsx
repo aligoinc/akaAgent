@@ -17,7 +17,6 @@ import {
   formatReportRate, presentGroups, reportKpis, reportStaleMessage, segmentsAria, timelineRange, timelineSingleSentence, timelineTitle,
   type ReportTone
 } from './campaignRunReportModel'
-import { downloadCampaignReport } from './campaignRunReportExcel'
 import './CampaignRunReportTab.css'
 
 export type CampaignReportDrillTarget = 'data' | 'results'
@@ -343,10 +342,11 @@ export function CampaignRunReportTab({ campaign, active, sessionKey = '', onOpen
   const data = view?.data ?? null
   const loading = !view || view.loading
   const refresh = () => { setExportError(''); setRevision(value => value + 1) }
-  const exportExcel = () => {
+  const exportExcel = async () => {
     if (!data) return
     setExportError('')
     try {
+      const { downloadCampaignReport } = await import('./campaignRunReportExcel')
       downloadCampaignReport(data, campaign)
     } catch (reason) {
       setExportError(reason instanceof Error ? reason.message : 'Không xuất được file Excel.')

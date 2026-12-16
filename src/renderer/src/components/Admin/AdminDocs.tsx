@@ -15,7 +15,7 @@ function DocForm({ doc, onClose, onSaved }: { doc?: AdminApiDoc; onClose: () => 
       <label>Thứ tự<input required type="number" step="1" min={-2147483648} max={2147483647} value={input.sortOrder} onChange={e => setInput({ ...input, sortOrder: Number(e.target.value) })} /></label>
       <label className="admin-check"><input type="checkbox" checked={input.isActive} onChange={e => setInput({ ...input, isActive: e.target.checked })} /> Bật tài liệu</label>
       <ErrorNote error={action.error} />
-      <footer><button type="button" className="btn btn-secondary" disabled={action.busy} onClick={onClose}>Hủy</button><button className="btn btn-primary" disabled={action.busy}>{action.busy ? 'Đang lưu…' : 'Lưu'}</button></footer>
+      <footer><button type="button" className="btn btn-secondary" disabled={action.busy} onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={action.busy}>{action.busy ? 'Đang lưu…' : 'Lưu'}</button></footer>
     </form>
   </Modal>
 }
@@ -84,13 +84,13 @@ export function AdminDocs() {
       <aside className="admin-doc-list" aria-label="Mục lục tài liệu API">
         {rows.map(row => <div className={`admin-doc-item ${selected?.id === row.id ? 'selected' : ''}`} key={row.id}>
           <button className="admin-doc-select" aria-pressed={selected?.id === row.id} onClick={() => setSelectedId(row.id)}><Globe size={16} /><span>{row.name}<small>{row.description || row.url}{!row.isActive ? ' · Đã tắt' : ''}</small></span></button>
-          <div className="admin-row-actions"><button className="btn-icon" title={`Sửa ${row.name}`} aria-label={`Sửa ${row.name}`} onClick={() => setForm(row)}><Pencil size={13} /></button><button className="btn-icon" title={`Xóa ${row.name}`} aria-label={`Xóa ${row.name}`} onClick={() => setDeleting(row)}><Trash2 size={13} /></button></div>
+          <div className="admin-row-actions"><button className="btn-icon" title={`Sửa ${row.name}`} aria-label={`Sửa ${row.name}`} onClick={() => setForm(row)}><Pencil size={13} /></button><button className="btn-icon" title={`Xoá ${row.name}`} aria-label={`Xoá ${row.name}`} onClick={() => setDeleting(row)}><Trash2 size={13} /></button></div>
         </div>)}
         {!rows.length && <Empty busy={query.busy}>Chưa có tài liệu. Bấm Thêm để tạo mục đầu tiên.</Empty>}
       </aside>
       {selected?.isActive && !form && !deleting && !query.busy ? <DocBrowser key={`${selected.id}:${selected.version}`} doc={selected} /> : <Empty busy={query.busy}>{selected && !selected.isActive ? 'Tài liệu đang tắt. Chọn Sửa để bật lại.' : 'Chọn một tài liệu trong mục lục.'}</Empty>}
     </div>
     {form && <DocForm doc={form === 'new' ? undefined : form} onClose={() => setForm(null)} onSaved={saved} />}
-    {deleting && <Modal title="Xóa tài liệu API" busy={action.busy} onClose={() => setDeleting(null)}><p>Xóa mục “{deleting.name}” khỏi danh sách?</p><ErrorNote error={action.error} /><div className="admin-footer"><button className="btn btn-secondary" disabled={action.busy} onClick={() => setDeleting(null)}>Hủy</button><button className="btn btn-danger" disabled={action.busy} onClick={() => void action.run(async () => { await api().deleteDoc(deleting.id, deleting.version); setDeleting(null); setSelectedId(null); await query.reload() })}>Xóa</button></div></Modal>}
+    {deleting && <Modal title="Xoá tài liệu API" busy={action.busy} onClose={() => setDeleting(null)}><p>Xoá mục “{deleting.name}” khỏi danh sách?</p><ErrorNote error={action.error} /><div className="admin-footer"><button className="btn btn-secondary" disabled={action.busy} onClick={() => setDeleting(null)}>Huỷ</button><button className="btn btn-danger" disabled={action.busy} onClick={() => void action.run(async () => { await api().deleteDoc(deleting.id, deleting.version); setDeleting(null); setSelectedId(null); await query.reload() })}>Xoá</button></div></Modal>}
   </section>
 }

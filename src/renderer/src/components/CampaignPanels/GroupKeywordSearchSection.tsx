@@ -74,12 +74,12 @@ export default function GroupKeywordSearchSection({
             data-agent-filled={agentChanged?.('isFindInGroupByKeywords')}
             onChange={e => onToggleEnabled(e.target.checked)}
           />
-          <span style={{ fontWeight: 600 }}>Tìm kiếm bài viết theo từ khóa trong group</span>
+          <span style={{ fontWeight: 600 }}>Tìm kiếm bài viết theo từ khoá trong group</span>
         </label>
         <div className="schedule-hint" style={{ marginLeft: 24 }}>
           {disabledByNewInteractors
             ? 'Không dùng đồng thời với "Những người tương tác mới". Bỏ chọn "Những người tương tác mới" ở bước Cấu hình tìm kiếm để bật tính năng này.'
-            : 'Vào từng group, lần lượt nhập từng từ khóa vào ô tìm kiếm của group trên Facebook rồi mới quét bài viết và bình luận trả về.'}
+            : 'Vào từng group, lần lượt nhập từng từ khoá vào ô tìm kiếm của group trên Facebook rồi mới quét bài viết và bình luận trả về.'}
         </div>
       </div>
 
@@ -88,11 +88,11 @@ export default function GroupKeywordSearchSection({
           <div className="stepper-form-group" style={{ marginBottom: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
               <label style={{ marginBottom: 0 }}>
-                Danh sách từ khóa tìm trong group <span style={{ color: 'var(--accent-error, #ef4444)' }}>*</span>
+                Danh sách từ khoá tìm trong group <span style={{ color: 'var(--accent-error, #ef4444)' }}>*</span>
               </label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                 <span style={{ color: keywords.length > 0 && keywords.length <= GROUP_SEARCH_KEYWORD_MAX ? 'var(--accent-primary, #3b82f6)' : 'var(--accent-error, #ef4444)', fontWeight: 600 }}>
-                  {keywords.length > GROUP_SEARCH_KEYWORD_MAX ? `${keywords.length}/${GROUP_SEARCH_KEYWORD_MAX} từ khóa` : `${keywords.length} từ khóa hợp lệ`}
+                  {keywords.length > GROUP_SEARCH_KEYWORD_MAX ? `${keywords.length}/${GROUP_SEARCH_KEYWORD_MAX} từ khoá` : `${keywords.length} từ khoá hợp lệ`}
                 </span>
                 {keywords.length > 0 && (
                   <button
@@ -120,19 +120,19 @@ export default function GroupKeywordSearchSection({
               data-agent-field="groupSearchKeywords"
               data-agent-filled={agentChanged?.('groupSearchKeywords')}
               onChange={e => onChangeKeywordsText(e.target.value)}
-              placeholder="Nhập các từ khóa cần tìm trong group, cách nhau bằng dấu phẩy (,), chấm phẩy (;) hoặc xuống dòng, tối đa 20 từ khóa&#10;Ví dụ: cần mua căn hộ, tìm nguồn sỉ, báo giá thi công"
+              placeholder="Nhập các từ khoá cần tìm trong group, cách nhau bằng dấu phẩy (,), chấm phẩy (;) hoặc xuống dòng, tối đa 20 từ khoá&#10;Ví dụ: cần mua căn hộ, tìm nguồn sỉ, báo giá thi công"
             />
             {keywords.length === 0 ? (
               <div className="schedule-hint" style={{ color: 'var(--accent-error, #ef4444)', marginTop: 4 }}>
-                Vui lòng nhập ít nhất 1 từ khóa khi bật tìm kiếm trong group.
+                Vui lòng nhập ít nhất 1 từ khoá khi bật tìm kiếm trong group.
               </div>
             ) : keywords.length > GROUP_SEARCH_KEYWORD_MAX ? (
               <div className="schedule-hint" style={{ color: 'var(--accent-error, #ef4444)', marginTop: 4 }}>
-                Chỉ nhập tối đa {GROUP_SEARCH_KEYWORD_MAX} từ khóa (đang có {keywords.length}).
+                Chỉ nhập tối đa {GROUP_SEARCH_KEYWORD_MAX} từ khoá (đang có {keywords.length}).
               </div>
             ) : (
               <div className="schedule-hint" style={{ marginTop: 4 }}>
-                Phân tách bằng dấu phẩy (,), chấm phẩy (;) hoặc xuống dòng, tối đa {GROUP_SEARCH_KEYWORD_MAX} từ khóa. Tối đa {keywords.length} từ khóa × {safeMaxPosts} bài = {keywords.length * safeMaxPosts} bài / group (tự bỏ bài trùng giữa các từ khóa).
+                Phân tách bằng dấu phẩy (,), chấm phẩy (;) hoặc xuống dòng, tối đa {GROUP_SEARCH_KEYWORD_MAX} từ khoá. Tối đa {keywords.length} từ khoá × {safeMaxPosts} bài = {keywords.length * safeMaxPosts} bài / group (tự bỏ bài trùng giữa các từ khoá).
               </div>
             )}
             {keywords.length > 0 && (
@@ -157,7 +157,7 @@ export default function GroupKeywordSearchSection({
                     <button
                       type="button"
                       onClick={() => handleRemoveKeyword(index)}
-                      title="Xóa từ khóa"
+                      title="Xoá từ khoá"
                       style={{
                         border: 'none',
                         background: 'transparent',

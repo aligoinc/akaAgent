@@ -17,11 +17,11 @@ async function main(){
   const shot=async(target,path)=>{try{mkdirSync('/tmp/akaagent-edit-ui',{recursive:true});await target.screenshot({path,timeout:3000})}catch{}}
   const row=page.locator('.campaign-table-row').filter({has:page.getByText('Chiến dịch 91',{exact:true})})
   const open=async(label)=> { await row.getByRole('button',{name:'Hành động',exact:true}).click(); await page.getByText(label,{exact:true}).click() }
-  await open('Cập nhật giới hạn gửi')
+  await open('Sửa giới hạn gửi')
   const gate=page.getByRole('dialog',{name:'Tạm dừng để sửa chiến dịch',exact:true})
   await gate.getByRole('button',{name:'Không',exact:true}).click()
   assert.equal(await page.evaluate(()=>window.editSmoke.state.pauses),0)
-  await open('Cập nhật giới hạn gửi');await gate.getByRole('button',{name:'Có',exact:true}).click()
+  await open('Sửa giới hạn gửi');await gate.getByRole('button',{name:'Có',exact:true}).click()
   await gate.getByText('Đang chờ chiến dịch tạm dừng…',{exact:true}).waitFor()
   assert.equal(await page.getByText('Giới hạn hành động',{exact:true}).count(),0)
   await page.evaluate(()=>window.editSmoke.ready())
@@ -103,7 +103,7 @@ async function main(){
   await nameInput.fill(originalName+' (huỷ)')
   await footer.getByRole('button',{name:'Lưu chiến dịch',exact:true}).click()
   await saveDialog.getByRole('button',{name:'Lưu, để tạm dừng',exact:true}).click()
-  await saveDialog.getByRole('button',{name:'Hủy chờ',exact:true}).click()
+  await saveDialog.getByRole('button',{name:'Huỷ chờ',exact:true}).click()
   await page.evaluate(()=>window.editSmoke.ready())
   await footer.getByRole('button',{name:'Huỷ',exact:true}).click()
   const resumeAsk=page.getByText('Chiến dịch đang tạm dừng. Bạn có muốn cho chiến dịch chạy tiếp không?',{exact:true})

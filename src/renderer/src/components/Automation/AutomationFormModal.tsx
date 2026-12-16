@@ -1629,7 +1629,7 @@ export default function AutomationFormModal({
         </div>
 
         <footer className="automation-form-footer">
-          <button type="button" className="automation-button" onClick={onClose} disabled={saving}>Hủy</button>
+          <button type="button" className="automation-button" onClick={onClose} disabled={saving}>Huỷ</button>
           <div>
             {step > 1 && (
               <button type="button" className="automation-button" onClick={() => moveToStep(step - 1)} disabled={saving}>

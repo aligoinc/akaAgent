@@ -24,7 +24,7 @@ async function main() {
     page.setDefaultTimeout(12000)
     await page.waitForFunction(() => !!window.pendingSmoke)
     const row = id => page.locator('.campaign-table-row').filter({ has: page.getByText(`Chiến dịch ${id}`, { exact: true }) })
-    const button = id => row(id).getByRole('button', { name: 'Tại sao CD không chạy?', exact: true })
+    const button = id => row(id).getByRole('button', { name: 'Vì sao chưa chạy?', exact: true })
     const note = id => row(id).locator('.campaign-note-line')
     const checks = () => page.evaluate(() => window.pendingSmoke.state.calls.filter(c => c.method === 'checkCampaignPendingReason').length)
     const release = () => page.evaluate(() => window.pendingSmoke.release())

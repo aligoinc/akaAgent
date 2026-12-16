@@ -5,33 +5,26 @@ import TopBar, { type AppPage } from './components/TopBar/TopBar'
 import AppUtilityTopbar from './components/TopBar/AppUtilityTopbar'
 import CampaignPage from './pages/CampaignPage'
 import BrowserPage, { type BrowserOpenRequest } from './pages/BrowserPage'
-import EffectivenessReportsHub from './components/EffectivenessReports/EffectivenessReportsHub'
 import type { EffectivenessNavigation } from './components/EffectivenessReports/effectivenessApi'
-import AutomationHub from './pages/AutomationHub'
-import EventBotPage from './pages/EventBotPage'
-import KeywordBotPage from './pages/KeywordBotPage'
 import { useAutomationNavStore } from './stores/automationNavStore'
-import ContentTemplatePage from './pages/ContentTemplatePage'
 import LoginPage from './pages/LoginPage'
 import RenewalPage from './pages/RenewalPage'
-import WorkflowEditorV2 from './components/v2/WorkflowEditorV2'
 import { useThemeStore } from './stores/themeStore'
 import { useCampaignStore } from './stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from './stores/authStore'
 import { useUiStore } from './stores/uiStore'
+import { useUiLayoutStore } from './stores/uiLayoutStore'
 import AlertModal from './components/CampaignPanels/AlertModal'
+import ToastHost from './components/Toast/ToastHost'
+import CommandPalette, { type PaletteScreen } from './components/CommandPalette/CommandPalette'
+import StartupSnapshotPreview, { useStartupSnapshot } from './components/StartupSnapshot/StartupSnapshotPreview'
+import { useUiSnapshotSync } from './lib/uiSnapshotSync'
+import { lazyModal, whenIdle } from './lib/lazyModal'
+import KeepAlivePage from './lib/KeepAlivePage'
 import ConfirmModal from './components/CampaignPanels/ConfirmModal'
 import UpdateModal from './components/UpdateModal/UpdateModal'
-import DataScanModal from './components/DataScan/DataScanModal'
-import DataGroupManagerModal from './components/DataScan/DataGroupManagerModal'
-import GeneralSettingsModal, { type GeneralSettingsMenu, type GeneralSettingsOpenOptions, type OpenGeneralSettings } from './components/Settings/GeneralSettingsModal'
-import ContentTemplateManagerModal from './components/Settings/ContentTemplateManagerModal'
-import ChangePasswordModal from './components/Settings/ChangePasswordModal'
-import AffPartnerModal from './components/AffPartner/AffPartnerModal'
-import EngineErrorReviewModal from './components/EngineErrorReview/EngineErrorReviewModal'
-import AccountProfileModal from './components/Settings/AccountProfileModal'
-import MediaLibraryModal from './components/Media/MediaLibraryModal'
-import ProxyManagerModal from './components/CampaignPanels/ProxyManagerModal'
+import type { GeneralSettingsMenu, GeneralSettingsOpenOptions, OpenGeneralSettings } from './components/Settings/GeneralSettingsModal'
 import CustomerFeedbackLauncher from './components/CustomerFeedback/CustomerFeedbackLauncher'
 import AkaAssistantHost from './components/AkaAssistant/AkaAssistantHost'
 import { assistantDesktopRoute } from './components/AkaAssistant/desktopRoutes'
@@ -44,7 +37,7 @@ import EmailPromptHost from './components/EmailPrompt/EmailPromptHost'
 import ListingCaptchaHost from './components/ListingPost/ListingCaptchaHost'
 import UpgradePortalHost from './components/UpgradePortal/UpgradePortalHost'
 import { useRenewalReminderStore } from './stores/renewalReminderStore'
-import NotificationsPage, { type NotificationSelectRequest } from './pages/NotificationsPage'
+import type { NotificationSelectRequest } from './pages/NotificationsPage'
 import type { NotificationTarget } from './components/Notifications/notificationTargets'
 import { useNotificationUnreadSync } from './stores/notificationCenterStore'
 import NotificationToast from './components/Notifications/NotificationToast'
@@ -61,6 +54,25 @@ const ChatPage = lazy(() => import('./pages/ChatPage'))
 const CrmPage = lazy(() => import('./pages/CrmPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 const StaffManagementPage = lazy(() => import('./pages/StaffManagementPage'))
+// Trình soạn Workflow (chỉ admin akaBiz) kéo theo Monaco ~9 MB: tách khỏi gói chính.
+const WorkflowEditorV2 = lazy(() => import('./components/v2/WorkflowEditorV2'))
+// Các màn và cửa sổ dưới đây chỉ tải khi mở lần đầu, mở app chỉ cần trang Chiến dịch.
+const EffectivenessReportsHub = lazy(() => import('./components/EffectivenessReports/EffectivenessReportsHub'))
+const AutomationHub = lazy(() => import('./pages/AutomationHub'))
+const EventBotPage = lazy(() => import('./pages/EventBotPage'))
+const KeywordBotPage = lazy(() => import('./pages/KeywordBotPage'))
+const ContentTemplatePage = lazy(() => import('./pages/ContentTemplatePage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const DataScanModal = lazyModal(() => import('./components/DataScan/DataScanModal'))
+const DataGroupManagerModal = lazyModal(() => import('./components/DataScan/DataGroupManagerModal'))
+const GeneralSettingsModal = lazyModal(() => import('./components/Settings/GeneralSettingsModal'))
+const ContentTemplateManagerModal = lazyModal(() => import('./components/Settings/ContentTemplateManagerModal'))
+const AffPartnerModal = lazyModal(() => import('./components/AffPartner/AffPartnerModal'))
+const EngineErrorReviewModal = lazyModal(() => import('./components/EngineErrorReview/EngineErrorReviewModal'))
+const AccountProfileModal = lazyModal(() => import('./components/Settings/AccountProfileModal'))
+const ChangePasswordModal = lazyModal(() => import('./components/Settings/ChangePasswordModal'))
+const MediaLibraryModal = lazyModal(() => import('./components/Media/MediaLibraryModal'))
+const ProxyManagerModal = lazyModal(() => import('./components/CampaignPanels/ProxyManagerModal'))
 
 interface UpdateInfo {
   localVersion: string
@@ -84,6 +96,9 @@ export default function App() {
     handleRenewalRequired
   } = useAuthStore()
   const { theme } = useThemeStore()
+  // Danh sách lần trước: hiện ngay trong lúc tự đăng nhập, lưu lại sau khi có dữ liệu mới (mục A4 của phương án tốc độ).
+  const startupSnapshot = useStartupSnapshot(initializing)
+  useUiSnapshotSync(!!user)
   const {
     accounts,
     proxies,
@@ -95,7 +110,7 @@ export default function App() {
     loadCampaigns,
     loadCampaignActions,
     upsertCampaign
-  } = useCampaignStore()
+  } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, proxies: state.proxies, loadAccounts: state.loadAccounts, loadProxies: state.loadProxies, createProxy: state.createProxy, updateProxy: state.updateProxy, deleteProxy: state.deleteProxy, loadCampaigns: state.loadCampaigns, loadCampaignActions: state.loadCampaignActions, upsertCampaign: state.upsertCampaign })))
   const canOpenWorkflowEditor = !!user?.isAdminAkabiz
   const canOpenAdmin = canAccessAdmin(user)
   const canOpenStaffManagement = canManageStaff(user)
@@ -390,6 +405,9 @@ export default function App() {
   }, [facebookMessagesKey, activePage])
 
   // Bot từ khoá: chỉ hiện khi bộ chạy trong app báo tính năng được mở cho nhân viên này (V692; TikTok theo tiktok.campaigns, V782).
+  // Hai cửa sổ hay mở nhất tải sẵn khi app đã rảnh, để lần mở đầu không phải chờ.
+  const signedIn = !!user
+  useEffect(() => signedIn ? whenIdle(() => { DataScanModal.preload(); DataGroupManagerModal.preload() }, 12_000) : undefined, [signedIn])
   const keywordBotSession = user && (canUsePlatform('facebook', user.entitlements) || user.tiktokEnabled === true) ? `${user.organizationId}:${user.staffId}` : null
   useKeywordBotStatesSubscription(keywordBotSession)
   const keywordBotEnabled = useKeywordBotStore(state => state.states?.enabled === true)
@@ -468,15 +486,13 @@ export default function App() {
     }
   }, [])
 
-  // The public system setting controls the startup prompt before auth bootstrap.
+  // Hỏi phiên bản mới và đăng nhập cùng lúc. Bản mới thuộc loại phải hỏi lúc mở app thì tiến trình chính giữ mọi việc chạy
+  // nền lại cho tới khi khách trả lời bảng (startupUpdateContinue), xem docs/ui-ux-x10/API_CONTRACT.md mục 3.
   useEffect(() => {
     if (startupUpdateCheckStarted.current) return
     startupUpdateCheckStarted.current = true
-
-    void (async () => {
-      const openedUpdatePrompt = await handleCheckForUpdate('startup')
-      if (!openedUpdatePrompt) startAuthBootstrap()
-    })()
+    void handleCheckForUpdate('startup')
+    startAuthBootstrap()
   }, [handleCheckForUpdate, startAuthBootstrap])
 
   useEffect(() => {
@@ -488,6 +504,7 @@ export default function App() {
 
   const handleCloseUpdateModal = useCallback(() => {
     setShowUpdateModal(false)
+    void window.electronAPI?.startupUpdateContinue?.().catch(err => console.warn('Startup update continue failed:', err))
     startAuthBootstrap()
   }, [startAuthBootstrap])
 
@@ -507,6 +524,12 @@ export default function App() {
     setGeneralSettingsRequest(null)
     generalSettingsRequest?.onClose?.()
   }
+
+  /** Mục "Tài khoản" của menu mới: trang Chiến dịch + bảng tài khoản. */
+  const openAccounts = useCallback(() => {
+    handlePageChange('campaigns')
+    useUiLayoutStore.getState().setAccountsOpen(true)
+  }, [handlePageChange])
 
   const openProxyManager = () => {
     void loadAccounts()
@@ -567,13 +590,48 @@ export default function App() {
     }
   }, [platformClass])
 
+  // Bảng lệnh Ctrl K: các màn hình mở được (chỉ màn hình khách đang có quyền, giống menu bên trái).
+  const paletteScreens = useMemo<PaletteScreen[]>(() => {
+    const items: PaletteScreen[] = [
+      { key: 'campaigns', label: 'Chiến dịch', keywords: 'chien dich danh sach', run: () => handlePageChange('campaigns') },
+      { key: 'accounts', label: 'Tài khoản', keywords: 'tai khoan zalo facebook nick', run: openAccounts },
+      { key: 'browsers', label: 'Trình duyệt', keywords: 'trinh duyet dang nhap', run: () => handlePageChange('browsers') },
+      { key: 'data-scan', label: 'Quét data', keywords: 'quet data tim khach kiem tra sdt', run: () => setShowDataScan(true) },
+      { key: 'data-groups', label: 'Nhóm data', keywords: 'nhom data danh sach khach', run: () => { setDataGroupInitialId(null); setShowDataGroups(true) } },
+      { key: 'content-templates', label: 'Mẫu nội dung', keywords: 'mau noi dung tin nhan', run: () => handlePageChange('content-templates') },
+      { key: 'media', label: 'Media', keywords: 'anh video thu vien', run: () => setShowMediaLibrary(true) },
+      { key: 'automations', label: 'Tự động hóa', keywords: 'tu dong hoa quy trinh', run: () => handlePageChange('automations') },
+      { key: 'reports', label: 'Báo cáo', keywords: 'bao cao hieu qua ket qua', run: () => handlePageChange('reports') },
+      { key: 'notifications', label: 'Thông báo', keywords: 'thong bao chuong', run: () => openNotifications() },
+      { key: 'settings', label: 'Cài đặt chung', keywords: 'cai dat thiet lap', run: () => openGeneralSettings() }
+    ]
+    if (facebookMessagesKey) items.push({ key: 'fb-messages', label: 'Tin nhắn', keywords: 'tin nhan messenger facebook tiktok', run: () => handlePageChange('fb-messages') })
+    if (canOpenEventBot) items.push({ key: 'event-bot', label: 'Bot sự kiện', keywords: 'bot su kien sinh nhat tag', run: () => handlePageChange('event-bot') })
+    if (keywordBotKey) items.push({ key: 'keyword-bot', label: 'Bot từ khoá', keywords: 'bot tu khoa tra loi', run: () => handlePageChange('keyword-bot') })
+    if (chatSessionId) items.push({ key: 'chat', label: 'akaChat', keywords: 'chat hop thu', run: () => handlePageChange('chat') })
+    return items
+  }, [handlePageChange, openAccounts, openNotifications, facebookMessagesKey, canOpenEventBot, keywordBotKey, chatSessionId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const paletteCreate = useCallback((view: 'quick' | 'full') => {
+    setActivePage('campaigns')
+    setDataGroupCampaignRequest({ requestId: ++dataGroupCampaignRequestSeq.current, mode: 'create', view })
+  }, [])
+  const paletteOpenAccount = useCallback((accountId: number) => {
+    setActivePage('campaigns')
+    setAccountOpenRequest({ accountId, requestId: ++accountOpenRequestSeq.current })
+  }, [])
+  const paletteShowCampaigns = useCallback(() => setActivePage('campaigns'), [])
+
   if (initializing) {
     return (
       <div className={`app-layout ${platformClass}`} style={{ alignItems: 'center', justifyContent: 'center' }}>
         <div className="app-window-drag-frame" aria-hidden="true" />
-        <div style={{ color: 'var(--text-secondary, #aaa)', fontSize: 13 }}>
-          {checkingUpdate ? 'Đang kiểm tra cập nhật…' : 'Đang khởi tạo…'}
-        </div>
+        {startupSnapshot ? (
+          <StartupSnapshotPreview snapshot={startupSnapshot} statusText="Đang đăng nhập…" />
+        ) : (
+          <div style={{ color: 'var(--text-secondary, #aaa)', fontSize: 13 }}>
+            Đang đăng nhập…
+          </div>
+        )}
         <AlertModal />
         <ConfirmModal />
         <CampaignEditDialogs />
@@ -637,6 +695,7 @@ export default function App() {
             setDataGroupInitialId(null)
             setShowDataGroups(true)
           }}
+          onOpenAccounts={openAccounts}
           onOpenAccountInfo={() => setShowAccountProfile(true)}
           onOpenGeneralSettings={() => openGeneralSettings()}
           onOpenChangePassword={() => setShowChangePassword(true)}
@@ -676,13 +735,15 @@ export default function App() {
           )}
           {activePage === 'notifications' && (
             <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              <NotificationsPage
-                key={`${user.organizationId}:${user.staffId}`}
-                selectRequest={notificationSelectRequest}
-                onOpenTarget={openNotificationTarget}
-                scope={`${user.organizationId}:${user.staffId}`}
-                chatAvailable={!!chatSessionId}
-              />
+              <Suspense fallback={<div className="empty-state" role="status">Đang mở Thông báo…</div>}>
+                <NotificationsPage
+                  key={`${user.organizationId}:${user.staffId}`}
+                  selectRequest={notificationSelectRequest}
+                  onOpenTarget={openNotificationTarget}
+                  scope={`${user.organizationId}:${user.staffId}`}
+                  chatAvailable={!!chatSessionId}
+                />
+              </Suspense>
             </div>
           )}
           <div style={{ display: activePage === 'campaigns' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
@@ -700,6 +761,8 @@ export default function App() {
                 setShowContentTemplates(true)
               }}
               onOpenDataPage={page => navigateFromReport({ kind: page })}
+              onOpenCampaign={campaignId => navigateFromReport({ kind: 'campaign', campaignId })}
+              onOpenAssistantPath={openAssistantPath}
             />
           </div>
 
@@ -730,36 +793,40 @@ export default function App() {
           )}
 
           {keywordBotKey && (
-            <div style={{ display: activePage === 'keyword-bot' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <KeepAlivePage active={activePage === 'keyword-bot'} name="Bot từ khoá">
               <KeywordBotPage key={keywordBotKey} isActive={activePage === 'keyword-bot'} />
-            </div>
+            </KeepAlivePage>
           )}
 
-          <div style={{ display: activePage === 'reports' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <KeepAlivePage active={activePage === 'reports'} name="Báo cáo">
             <EffectivenessReportsHub isActive={activePage === 'reports'} onNavigate={navigateFromReport} />
-          </div>
+          </KeepAlivePage>
 
-          <div style={{ display: activePage === 'automations' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <KeepAlivePage active={activePage === 'automations'} name="Tự động hóa">
             <AutomationHub isActive={activePage === 'automations'} onNewCampaign={openNewCampaignForm} />
-          </div>
+          </KeepAlivePage>
 
-          <div style={{ display: activePage === 'event-bot' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <KeepAlivePage active={activePage === 'event-bot'} name="Bot sự kiện">
             <EventBotPage isActive={activePage === 'event-bot'} />
-          </div>
+          </KeepAlivePage>
 
-          <div style={{ display: activePage === 'content-templates' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <KeepAlivePage active={activePage === 'content-templates'} name="Mẫu nội dung">
             <ContentTemplatePage isActive={activePage === 'content-templates'} />
-          </div>
+          </KeepAlivePage>
 
           {/* Conditional render thay display:none để ReactFlow measure container đúng khi mount */}
           {activePage === 'workflow-editor' && canOpenWorkflowEditor && (
             <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              <WorkflowEditorV2 />
+              <Suspense fallback={<div className="empty-state" role="status">Đang mở Cài đặt Workflow…</div>}>
+                <WorkflowEditorV2 />
+              </Suspense>
             </div>
           )}
         </div>
       </div>
 
+      <ToastHost />
+      <CommandPalette screens={paletteScreens} onCreate={paletteCreate} onOpenAccount={paletteOpenAccount} onShowCampaigns={paletteShowCampaigns} />
       <AlertModal />
       <ConfirmModal />
       <CampaignEditDialogs />

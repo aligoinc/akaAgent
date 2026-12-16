@@ -62,7 +62,7 @@ check('Facebook: chỉ ô đổi giá trị, nhãn gọn, bỏ khoá ngoài box'
     { label: 'Lọc nội dung bài viết bằng AI', before: 'Tắt', after: 'Bật' },
     { label: 'Mô tả nội dung bài viết cần tìm', before: '(trống)', after: 'Người cần thuê trọ. · Loại bỏ: môi giới.' }
   ])
-  assert.deepEqual(aka.describeFacebookAiChanges('keywords', { keywords: ['a'] }, { keywords: ['a', 'b'] }), [{ label: 'Danh sách từ khóa', before: 'a', after: 'a, b' }])
+  assert.deepEqual(aka.describeFacebookAiChanges('keywords', { keywords: ['a'] }, { keywords: ['a', 'b'] }), [{ label: 'Danh sách từ khoá', before: 'a', after: 'a, b' }])
   assert.deepEqual(aka.describeFacebookAiChanges('general', { accountIds: [11] }, { accountIds: [12] }), [{ label: 'Tài khoản chính', before: '1 tài khoản', after: '1 tài khoản' }])
   assert.deepEqual(aka.describeFacebookAiChanges('search', {}, {}), [])
 })

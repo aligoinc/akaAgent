@@ -124,7 +124,7 @@ export function CampaignSheetSyncCard({ campaignId, campaignName, onChanged }: P
           await run({ action: 'save', syncId: source.id, expectedRevision: source.revision, config, everyHours: source.everyHours,
             endDate: source.endDate, splitMode: source.splitMode, sheetValues: campaignSheetSyncValues(report) }, 'Đã kết nối lại Sheet.')
         },
-        { title: 'Kết nối lại Google Sheet', confirmText: 'Kết nối lại', cancelText: 'Hủy' }
+        { title: 'Kết nối lại Google Sheet', confirmText: 'Kết nối lại', cancelText: 'Huỷ' }
       )
     } catch (error) {
       setBusy(false)
@@ -178,7 +178,7 @@ export function CampaignSheetSyncCard({ campaignId, campaignName, onChanged }: P
           <input className="stepper-input" type="date" min={minDate} max={maxDate} value={endDate} onChange={event => setEndDate(event.target.value)} />
         </label>
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={saveSchedule}>{active && source.isEnabled ? 'Lưu' : 'Bật lại'}</button>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => setEditing(false)}>Hủy</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => setEditing(false)}>Huỷ</button>
       </div>}
       {!editing && <div className="campaign-sheet-sync-actions">
         {active && source.isEnabled && <button type="button" className="btn btn-secondary btn-sm" disabled={busy}

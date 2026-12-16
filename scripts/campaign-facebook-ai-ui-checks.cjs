@@ -36,12 +36,12 @@ module.exports = async page => {
   let sent=await request(searchTitle)
   assert.equal(sent.current.countCommentFindData,20);assert.equal(sent.current.commentKeywords,'cần mua')
   await resolve(searchTitle,{})
-  const keywords='Danh sách từ khóa'
+  const keywords='Danh sách từ khoá'
   sent=await request(keywords)
   assert.equal(sent.kind,'keywords')
   await resolve(keywords,{keywords:['mua căn hộ','cần nhà quận 7']})
   assert.deepEqual((await request(keywords)).current.keywords,['mua căn hộ','cần nhà quận 7'])
-  await panel(keywords).getByRole('button',{name:'Hủy yêu cầu'}).click()
+  await panel(keywords).getByRole('button',{name:'Huỷ yêu cầu'}).click()
   await page.evaluate(()=>window.scheduleSmoke.resolve({ok:true,patch:{keywords:['STALE']}}))
   await panel(keywords).getByRole('button',{name:`Đóng AI ${keywords}`}).click()
   assert.deepEqual((await request(keywords)).current.keywords,['mua căn hộ','cần nhà quận 7'])
@@ -58,7 +58,7 @@ module.exports = async page => {
   sent=await request(general)
   assert.equal(sent.current.name,'Tên từ AI');assert.deepEqual(sent.current.accountIds,[12]);assert.equal(sent.current.runAsPageUid,'page-b')
   await resolve(general,{})
-  const comment='Kiêm comment'
+  const comment='Comment sau khi đăng'
   await request(comment)
   await resolve(comment,{enableComment:true,commentGroupMode:'pending_only',commentType:'others',commentCount:3,commentContent:'Xin chào | Chào bạn'})
   sent=await request(comment);assert.equal(sent.current.commentCount,3);assert.equal(sent.current.commentContent,'Xin chào | Chào bạn')

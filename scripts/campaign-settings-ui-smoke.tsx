@@ -8,6 +8,7 @@ import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const accounts = [12, 11].map(id => ({ id, name: `Zalo ${id}`, flatformType: 'zalo', isActive: true, isDelete: false,
   isZaloServer: false, isZaloShowWeb: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 9 }))
@@ -61,6 +62,7 @@ useAuthStore.setState({ user: { staffId: 7, organizationId: 9, entitlements: nor
 useCampaignStore.setState({ accounts: accounts as any, campaignActions: [{ id: 'zalo_message_friend', name: 'Gửi tin nhắn bạn bè', flatformType: 'zalo', isActive: true, isDelete: false }] as any,
   campaigns: [], loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 
 function App() {
   const [mode, setMode] = useState('new')

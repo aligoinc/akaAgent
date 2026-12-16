@@ -168,7 +168,7 @@ async function main() {
     await generate('chạy lúc 23:59'); await resolveAi({ startTime: '23:59', useDailyStopTime: false })
     await done(); await save.click()
     await page.waitForFunction(() => window.scheduleSmoke.state.alerts.some(item => item.message.includes('23:59')))
-    await generate('hủy thử'); await panel.getByRole('button', { name: 'Hủy yêu cầu' }).click()
+    await generate('hủy thử'); await panel.getByRole('button', { name: 'Huỷ yêu cầu' }).click()
     assert(await save.isEnabled()); await resolveAi({ startTime: '01:00' }); assert.equal(await startTime.inputValue(), '23:59')
     await generate('lỗi thử'); await page.evaluate(() => window.scheduleSmoke.reject()); await panel.getByRole('alert').waitFor()
     assert(await save.isEnabled()); assert(!(await panel.innerText()).includes('raw provider'))

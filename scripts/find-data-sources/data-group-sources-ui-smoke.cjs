@@ -106,7 +106,7 @@ async function main() {
     await dialog.locator('.find-data-sources-card').nth(2).waitFor()
     const text = await dialog.innerText()
     for (const part of ['An · 3 nguồn', 'Comment', 'Bài viết', 'Chiến dịch', 'Tìm data nhóm BĐS', 'Nơi đăng', 'Nhóm BĐS Quận 7', 'Link bài',
-      'Người comment', 'Nội dung bài', 'Mình cần mua, gọi 0901234567', 'Từ khóa tìm', 'căn hộ', 'Bộ lọc từ khóa', 'Điều kiện AI',
+      'Người comment', 'Nội dung bài', 'Mình cần mua, gọi 0901234567', 'Từ khoá tìm', 'căn hộ', 'Bộ lọc từ khoá', 'Điều kiện AI',
       'người cần mua nhà', 'AI đánh giá', 'Không khớp', 'Lý do AI', 'Người viết đang bán']) {
       assert.ok(text.includes(part), `bảng có "${part}"`)
     }

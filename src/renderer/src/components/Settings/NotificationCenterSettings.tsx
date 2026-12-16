@@ -699,7 +699,7 @@ export default function NotificationCenterSettings({ legacyContent, onBusyChange
                       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelAddEmail() }
                     }} />
                   <button type="button" className="btn btn-primary btn-sm" onClick={addEmail}>Thêm</button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={cancelAddEmail}>Hủy</button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={cancelAddEmail}>Huỷ</button>
                 </div>
               ) : (
                 <button type="button" className="btn btn-secondary btn-sm nc-add-button" onClick={() => setAddingEmail(true)}

@@ -290,7 +290,7 @@ export function CampaignResultGroupRow({ item, options, onReplaced, disabled, sh
   return <div className={`crg-row crg-row-existing tone-${view.tone}`}>
     <div className="crg-row-head">
       <strong>{item.groupName}</strong><span className="crg-hint">{typeText(item.groupType)}</span>
-      {item.groupDeleted && <span className="crg-badge crg-badge-warn">Nhóm đã xóa</span>}
+      {item.groupDeleted && <span className="crg-badge crg-badge-warn">Nhóm đã xoá</span>}
       <span className="crg-row-tools">
         {(view.canPause || view.canResume) && <button type="button" role="switch" aria-checked={on} aria-label={`Đồng bộ vào nhóm ${item.groupName}`}
           className={`crg-switch${on ? ' on' : ''}`} disabled={disabled || busy || !canToggle}
@@ -302,7 +302,7 @@ export function CampaignResultGroupRow({ item, options, onReplaced, disabled, sh
       </span>
     </div>
     {showCampaign && <p className="crg-campaign">Từ chiến dịch{' '}
-      {item.campaignDeleted ? <span>{item.campaignName || `#${item.campaignId}`} (đã xóa)</span>
+      {item.campaignDeleted ? <span>{item.campaignName || `#${item.campaignId}`} (đã xoá)</span>
         : <button type="button" className="crg-link" onClick={() => openCampaign(item.campaignId)}>{item.campaignName || `#${item.campaignId}`}</button>}
       {item.accountName ? <span className="crg-hint"> · {item.accountName}</span> : null}</p>}
     <p className="crg-summary">{campaignResultKeysSummary(item.keys, options)}</p>
@@ -316,7 +316,7 @@ export function CampaignResultGroupRow({ item, options, onReplaced, disabled, sh
       <div className="crg-resume-actions">
         <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void run('resume', false)}>Chỉ kết quả từ bây giờ</button>
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void run('resume', true)}>Đưa cả các {noun} đó vào nhóm</button>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setAskResume(false)}>Hủy</button>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setAskResume(false)}>Huỷ</button>
       </div>
     </div>}
   </div>

@@ -2078,7 +2078,7 @@ export default function MediaLibraryModal({
                       if (selectedGroupId || ungroupedSelected) selectGroup(null)
                     }}
                   >
-                    Xóa tất cả
+                    Xoá tất cả
                   </button>
                   <small>Tìm thấy {filteredFiles.length} media</small>
                 </div>

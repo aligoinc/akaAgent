@@ -16,7 +16,7 @@ function Chips({ label, values, onChange, orange = false }: {
     onChange(next); setText('')
   }
   return <div className={`web-enrichment-chips ${orange ? 'orange' : ''}`}>
-    {values.map(value => <span key={value}>{value}<button type="button" aria-label={`Xóa ${value}`} onClick={() => onChange(values.filter(x => x !== value))}><X size={12}/></button></span>)}
+    {values.map(value => <span key={value}>{value}<button type="button" aria-label={`Xoá ${value}`} onClick={() => onChange(values.filter(x => x !== value))}><X size={12}/></button></span>)}
     <input aria-label={label} value={text} placeholder="Nhập và nhấn Enter hoặc dấu phẩy" onChange={e => setText(e.target.value)}
       onBlur={add} onKeyDown={e => {
         // Leave the draft to the IME, but stop Enter from submitting the form.
@@ -101,11 +101,11 @@ export default function WebEnrichmentModal({ account, onClose }: { account: Auto
         <fieldset disabled={saving}>
           <section><label htmlFor="web-industry"><b>1</b>Mô tả lĩnh vực khách hàng <em>*</em></label>
             <textarea id="web-industry" rows={3} maxLength={8000} placeholder="Mô tả lĩnh vực, sản phẩm hoặc dịch vụ của khách hàng…" value={config.industry} onChange={e => patch({ industry: e.target.value })}/></section>
-          <section><label><b>2</b>Từ khóa thường tìm kiếm trên Google <em>*</em><small>{config.keywords.length} từ khóa</small></label>
-            <Chips label="Từ khóa Google" values={config.keywords} onChange={keywords => patch({ keywords })}/><p className="web-enrichment-hint">Nhập tối thiểu 3 từ khóa khác nhau.</p></section>
+          <section><label><b>2</b>Từ khoá thường tìm kiếm trên Google <em>*</em><small>{config.keywords.length} từ khoá</small></label>
+            <Chips label="Từ khoá Google" values={config.keywords} onChange={keywords => patch({ keywords })}/><p className="web-enrichment-hint">Nhập tối thiểu 3 từ khoá khác nhau.</p></section>
           <section><label htmlFor="web-url"><b>3</b>Website thường xuyên truy cập <em>*</em><small>{config.websites.length}/3 website</small></label>
             <div className="web-enrichment-websites">{config.websites.map((value, i) => <div key={value}><span className={`website-icon color-${i}`}>{value.replace(/^https?:\/\//, '').charAt(0).toUpperCase()}</span>
-              <span className="website-url" title={value}>{value}</span><button type="button" aria-label={`Xóa website ${i + 1}`} onClick={() => patch({ websites: config.websites.filter(x => x !== value) })}><X size={14}/></button></div>)}</div>
+              <span className="website-url" title={value}>{value}</span><button type="button" aria-label={`Xoá website ${i + 1}`} onClick={() => patch({ websites: config.websites.filter(x => x !== value) })}><X size={14}/></button></div>)}</div>
             <div className="web-enrichment-add"><input id="web-url" value={url} placeholder="Nhập địa chỉ website" onChange={e => setUrl(e.target.value)} onKeyDown={e => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
                 if (e.key === 'Enter') e.preventDefault()
@@ -123,14 +123,14 @@ export default function WebEnrichmentModal({ account, onClose }: { account: Auto
             <div className="web-enrichment-presets">{[15, 30, 45, 60, 90].map(n => <button key={n} type="button" aria-pressed={config.minutesPerSession === n} onClick={() => patch({ minutesPerSession: n })}>{n} phút</button>)}</div></div></section>
           <section><label htmlFor="web-time"><b>6</b>Khung giờ hay lướt <em>*</em><small>Giờ Việt Nam</small></label>
             <div className="web-enrichment-add"><input id="web-time" type="time" value={time} onChange={e => setTime(e.target.value)}/><button type="button" onClick={addTime}><Plus size={14}/>Thêm giờ</button></div>
-            <div className="web-enrichment-chips times">{config.slots.map(slot => <span key={slot}>{slot}<button type="button" aria-label={`Xóa giờ ${slot}`} onClick={() => patch({ slots: config.slots.filter(x => x !== slot) })}><X size={12}/></button></span>)}</div>
+            <div className="web-enrichment-chips times">{config.slots.map(slot => <span key={slot}>{slot}<button type="button" aria-label={`Xoá giờ ${slot}`} onClick={() => patch({ slots: config.slots.filter(x => x !== slot) })}><X size={12}/></button></span>)}</div>
             {hasWebEnrichmentOverlap(config.slots, config.minutesPerSession) && <p className="web-enrichment-warning" role="status">{WEB_ENRICHMENT_OVERLAP}</p>}</section>
           <section><label htmlFor="web-stop">Ngày dừng <small>Không bắt buộc</small></label><input id="web-stop" type="date" value={config.stopDate ?? ''} onChange={e => patch({ stopDate: e.target.value || null })}/><p className="web-enrichment-hint">Chạy đến hết ngày đã chọn theo giờ Việt Nam.</p></section>
           <div className="web-enrichment-note"><Info size={16}/><p><strong>Cơ chế hoạt động</strong>{WEB_ENRICHMENT_NOTE}</p></div>
         </fieldset>}
         {error && <div role="alert" className="web-enrichment-error">{error}<button type="button" disabled={saving || loading} onClick={() => void load()}>Tải lại cài đặt</button></div>}
       </div>
-      <footer><button type="button" disabled={saving} onClick={onClose}>Hủy</button><button type="submit" className="primary" disabled={!loaded || loading || saving}>{saving && <Loader2 size={14} className="spin"/>}{saving ? 'Đang lưu…' : 'Lưu cài đặt'}</button></footer>
+      <footer><button type="button" disabled={saving} onClick={onClose}>Huỷ</button><button type="submit" className="primary" disabled={!loaded || loading || saving}>{saving && <Loader2 size={14} className="spin"/>}{saving ? 'Đang lưu…' : 'Lưu cài đặt'}</button></footer>
     </form>
   </div>
 }

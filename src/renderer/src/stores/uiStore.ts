@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useToastStore } from './toastStore'
 
 export type AlertType = 'success' | 'error' | 'info'
 export type ConfirmVariant = 'danger' | 'primary'
@@ -56,9 +57,16 @@ interface UiState {
 
 export const useUiStore = create<UiState>((set) => ({
   alert: { isOpen: false, type: 'info', message: '', action: null, extraAction: null },
-  showAlert: (message, type = 'info', options) => set({ alert: {
-    isOpen: true, type, message, action: options?.action ?? null, extraAction: options?.extraAction ?? null
-  } }),
+  showAlert: (message, type = 'info', options) => {
+    // Báo thành công ngắn, không kèm nút: dòng nhỏ tự tắt ở góc dưới, không chặn thao tác (phương án tốc độ, mục E).
+    // Câu dài / nhiều dòng hoặc có nút thì vẫn là hộp để khách đọc kỹ.
+    const toasts = useToastStore.getState()
+    if (type === 'success' && !options?.action && !options?.extraAction && toasts.hosts > 0 && message.length <= 200 && !message.includes('\n')) {
+      toasts.show({ tone: 'ok', message })
+      return
+    }
+    set({ alert: { isOpen: true, type, message, action: options?.action ?? null, extraAction: options?.extraAction ?? null } })
+  },
   closeAlert: () => set((state) => ({ alert: { ...state.alert, isOpen: false, action: null, extraAction: null } })),
 
   confirm: {

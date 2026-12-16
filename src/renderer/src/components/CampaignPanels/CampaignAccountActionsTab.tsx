@@ -32,7 +32,7 @@ interface CampaignAccountActionsTabProps {
   live?: CampaignActionsLive | null
   onCount?(campaignId: number, count: number | null): void
   onActionsChanged?(accountId: number): void
-  /** Mở cửa sổ "Cập nhật giới hạn gửi" của chiến dịch (vắng thì không hiện nút). */
+  /** Mở cửa sổ "Sửa giới hạn gửi" của chiến dịch (vắng thì không hiện nút). */
   onEditLimits?(): void
 }
 
@@ -94,7 +94,7 @@ function bannerOf(
   }, now, nextDayStartsAt)
   const blocker = resume.blocked ? rows.find(row => row.code === resume.actionCode) : null
   const limitDetail = blocker
-    ? resume.state === 'locked' ? `${blocker.name} đang bị khóa${blocker.disabledReason ? `: ${blocker.disabledReason.replace(/[\s.]+$/, '')}.` : '.'}`
+    ? resume.state === 'locked' ? `${blocker.name} đang bị khoá${blocker.disabledReason ? `: ${blocker.disabledReason.replace(/[\s.]+$/, '')}.` : '.'}`
       : resume.state === 'day' ? `Đã đủ lượt ${blocker.name} hôm nay. Chiến dịch chạy lại theo lịch gửi sau khi có lượt mới.`
         : `Đang chờ lượt ${blocker.name} trong giờ.`
     : ''
@@ -264,7 +264,7 @@ export default function CampaignAccountActionsTab({ campaign, accountGroupName, 
               <StatusChip view={actionView} />
               {resume && <strong className="campaign-actions-reopen">{resume}</strong>}
               {actionView.state === 'locked' && row.disabledReason && <small className="campaign-actions-reason" title={row.disabledReason}>{row.disabledReason}</small>}
-              {actionView.state === 'locked' && row.lockedAt && <small>Khóa từ {formatCampaignLimitTime(Date.parse(row.lockedAt), now)}</small>}
+              {actionView.state === 'locked' && row.lockedAt && <small>Khoá từ {formatCampaignLimitTime(Date.parse(row.lockedAt), now)}</small>}
               {row.lastRunAt && <small>Lượt gần nhất {formatCampaignLimitTime(Date.parse(row.lastRunAt), now)}</small>}
               {row.disabled && <button type="button" className="btn btn-secondary btn-sm account-info-run-now-btn" disabled={!!enablingCode || loading}
                 onClick={() => void enableNow(row.code)} title="Bật lại hành động này ngay"><RotateCcw size={13} className={spinning ? 'spin' : ''} aria-hidden="true" /><span>{spinning ? 'Đang mở...' : 'Chạy lại ngay'}</span></button>}

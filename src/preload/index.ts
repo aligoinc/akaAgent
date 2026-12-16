@@ -87,6 +87,10 @@ import { CAMPAIGN_SUPPORT_IPC, type CampaignSupportConversation, type CampaignSu
 import { CAMPAIGN_DRAFT_IPC, type CampaignDraft, type CampaignDraftPage, type SaveCampaignDraftRequest,
   type CompleteCampaignDraftRequest } from '../shared/campaignDrafts'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import {
+  CAMPAIGN_EVENTS_BATCH, UI_SNAPSHOT_IPC, UPDATE_STARTUP_CONTINUE_IPC,
+  type CampaignEventsBatch, type UiSnapshotRequest, type UiSnapshotResponse
+} from '../shared/uiSpeed'
 import type { PageInboxScanOptions, PageInboxScanInfo } from '../shared/types'
 import { existsSync } from 'fs'
 import { AKABIZ_AUTO_SYNC_IPC, type AkaBizAutoSyncConnectResult, type AkaBizAutoSyncProgress, type AkaBizAutoSyncReport, type AkaBizAutoSyncResult, type AkaBizAutoSyncSettings } from '../shared/akaBizAutoSync'
@@ -100,9 +104,27 @@ import type { CampaignLimitProgressResult } from '../shared/campaignLimitProgres
 
 export type ElectronAPI = typeof electronAPI
 
+function onCampaignEventsBatch(callback: (batch: CampaignEventsBatch) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, batch: CampaignEventsBatch) => callback(batch)
+  ipcRenderer.on(CAMPAIGN_EVENTS_BATCH, handler)
+  return () => ipcRenderer.removeListener(CAMPAIGN_EVENTS_BATCH, handler)
+}
 
+function onCampaignEvent<T>(channel: string, callback: (payload: T) => void, replay: (batch: CampaignEventsBatch) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, payload: T) => callback(payload)
+  ipcRenderer.on(channel, handler)
+  const unsubscribe = onCampaignEventsBatch(replay)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+    unsubscribe()
+  }
+}
 
 const electronAPI = {
+  uiSnapshot: async (request: UiSnapshotRequest): Promise<UiSnapshotResponse> => {
+    try { return await ipcRenderer.invoke(UI_SNAPSHOT_IPC, request) }
+    catch { return { ok: false, code: 'io_error', message: 'Không truy cập được danh sách đã lưu.' } }
+  },
   getBrowserRunLimits: (): Promise<BrowserRunLimits> => ipcRenderer.invoke(BROWSER_RUN_LIMITS_IPC.get),
   getCampaignTypeVisibility: (includeCatalog = false): Promise<CampaignTypeVisibilityResult> => ipcRenderer.invoke(CAMPAIGN_TYPE_VISIBILITY_IPC.get, includeCatalog),
   patchCampaignTypeVisibility: (changes: CampaignVisibilityChange[]): Promise<CampaignTypeVisibilityResult> => ipcRenderer.invoke(CAMPAIGN_TYPE_VISIBILITY_IPC.patch, changes),
@@ -783,11 +805,11 @@ const electronAPI = {
   getDesktopCampaignConfig: (id: number): Promise<CampaignConfig | null> => ipcRenderer.invoke(DESKTOP_UI_IPC.campaignConfig, id),
   getDesktopCampaignLogs: (id: number, query?: CampaignHistoryQuery): Promise<CampaignHistoryPage | null> => ipcRenderer.invoke(DESKTOP_UI_IPC.campaignLogs, id, query),
   getDesktopCampaignLog: (id: number): Promise<CampaignLogSnapshot | null> => ipcRenderer.invoke(DESKTOP_UI_IPC.campaignLog, id),
-  onCampaignLogUpdated: (callback: (payload: { id: number }) => void): (() => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, payload: { id: number }) => callback(payload)
-    ipcRenderer.on(IPC_EVENTS.CAMPAIGN_LOG_UPDATED, handler)
-    return () => ipcRenderer.removeListener(IPC_EVENTS.CAMPAIGN_LOG_UPDATED, handler)
-  },
+  onCampaignEventsBatch,
+  onCampaignLogUpdated: (callback: (payload: { id: number }) => void): (() => void) =>
+    onCampaignEvent(IPC_EVENTS.CAMPAIGN_LOG_UPDATED, callback, batch => {
+      for (const id of batch.logUpdatedIds) callback({ id })
+    }),
   webEnrichment: {
     get: (accountId: number): Promise<WebEnrichmentSettings> => ipcRenderer.invoke(WEB_ENRICHMENT_IPC, 'get', accountId),
     save: (accountId: number, settings: WebEnrichmentSettings): Promise<WebEnrichmentSettings> => ipcRenderer.invoke(WEB_ENRICHMENT_IPC, 'save', accountId, settings),
@@ -942,18 +964,16 @@ const electronAPI = {
   },
 
   // Campaign Log (real-time)
-  onCampaignLog: (callback: (log: CampaignLogEntry) => void): () => void => {
-    const handler = (_event: Electron.IpcRendererEvent, log: CampaignLogEntry) => callback(log)
-    ipcRenderer.on(IPC_EVENTS.CAMPAIGN_LOG, handler)
-    return () => ipcRenderer.removeListener(IPC_EVENTS.CAMPAIGN_LOG, handler)
-  },
+  onCampaignLog: (callback: (log: CampaignLogEntry) => void): () => void =>
+    onCampaignEvent(IPC_EVENTS.CAMPAIGN_LOG, callback, batch => {
+      for (const log of batch.logs) callback(log)
+    }),
 
   // Campaign Status (real-time)
-  onCampaignStatusUpdated: (callback: (campaign: CampaignSummaryRefreshSignal) => void): () => void => {
-    const handler = (_event: Electron.IpcRendererEvent, campaign: CampaignSummaryRefreshSignal) => callback(campaign)
-    ipcRenderer.on(IPC_EVENTS.CAMPAIGN_STATUS_UPDATED, handler)
-    return () => ipcRenderer.removeListener(IPC_EVENTS.CAMPAIGN_STATUS_UPDATED, handler)
-  },
+  onCampaignStatusUpdated: (callback: (campaign: CampaignSummaryRefreshSignal) => void): () => void =>
+    onCampaignEvent(IPC_EVENTS.CAMPAIGN_STATUS_UPDATED, callback, batch => {
+      for (const signal of batch.statusSignals) callback(signal)
+    }),
 
   onCampaignBrowserSelect: (
     callback: (payload: { accountId: number; campaignId?: number; context?: 'campaign' | 'contact-scan' }) => void
@@ -1351,6 +1371,9 @@ const electronAPI = {
     remoteVersion: string
     error?: string
   }> => ipcRenderer.invoke(IPC_EVENTS.UPDATE_CHECK, isStartupCheck),
+
+  startupUpdateContinue: (): Promise<void> =>
+    ipcRenderer.invoke(UPDATE_STARTUP_CONTINUE_IPC),
 
   downloadAndInstallUpdate: (): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke(IPC_EVENTS.UPDATE_DOWNLOAD_INSTALL),

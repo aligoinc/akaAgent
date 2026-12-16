@@ -9,6 +9,7 @@ import { useAuthStore } from '../../src/renderer/src/stores/authStore'
 import { useUiStore } from '../../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../../src/renderer/src/utils/entitlements'
 import '../../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from '../fixtures/form-issues-as-alerts'
 
 const state: any = { calls: [], alerts: [], errors: [], campaigns: new Map(), bundles: [], binds: [], nextId: 60313, failBindOnce: false }
 const dataGroup = { id: 7356, name: 'BĐS Hà Nội', color: '#2563eb', sortOrder: 1, revision: 3, dataTypeCategoryItemId: 38,
@@ -91,6 +92,7 @@ useUiStore.setState({
   showAlert: (message: string, type?: string) => { state.alerts.push({ message, type }) },
   showConfirm: (_message: string, confirm: () => void) => { void confirm() }
 } as any)
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 
 // Nháp đã lưu giống form của khách 2481: chiến dịch tìm data chạy bằng Nhóm data, UID tìm được đẩy sang chiến dịch nhắn UID tạo kèm.
 // `targetMode`: 'data_group' = đích tạo kèm chọn chạy bằng Nhóm data (cách khách đã làm), 'direct' = đích nhập data trực tiếp.

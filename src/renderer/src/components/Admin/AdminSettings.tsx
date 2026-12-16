@@ -36,7 +36,7 @@ function SettingForm({ setting, onClose, onSaved }: { setting: AdminSetting; onC
         : <textarea aria-label="Giá trị" rows={8} spellCheck={false} value={value} onChange={e => changeValue(e.target.value)} />}</label>
       {setting.isSecret && <button type="button" className="btn btn-secondary" disabled={action.busy} onClick={reveal}>{visible ? <EyeOff size={14} /> : <Eye size={14} />}{visible ? 'Ẩn giá trị' : 'Hiện giá trị'}</button>}
       <p className="admin-muted">{setting.isActive ? 'Cấu hình đang bật.' : 'Cấu hình đang tắt.'}{setting.isSecret && changed && !value ? ' Giá trị mới đang để rỗng.' : ''}</p>
-      <ErrorNote error={action.error} /><footer><button type="button" className="btn btn-secondary" disabled={action.busy} onClick={onClose}>Hủy</button><button className="btn btn-primary" disabled={action.busy}>{action.busy ? 'Đang lưu…' : 'Lưu'}</button></footer>
+      <ErrorNote error={action.error} /><footer><button type="button" className="btn btn-secondary" disabled={action.busy} onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={action.busy}>{action.busy ? 'Đang lưu…' : 'Lưu'}</button></footer>
     </form>
   </Modal>
 }

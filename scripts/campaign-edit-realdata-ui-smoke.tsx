@@ -75,7 +75,7 @@ useAuthStore.setState({ user: { staffId: 41, organizationId: 1,
 const actionNames: Record<string, string> = {
   zalo_message_phone: 'Zalo - Nhắn tin, kết bạn đến SĐT', zalo_message_group_member: 'Zalo - Nhắn tin thành viên nhóm',
   zalo_message_group: 'Zalo - Nhắn tin group', zalo_message_friend: 'Zalo - Nhắn tin bạn bè',
-  zalo_cancel_sent_friend_request: 'Zalo - Hủy lời mời kết bạn', sms_send: 'SMS - Gửi tin nhắn' }
+  zalo_cancel_sent_friend_request: 'Zalo - Huỷ lời mời kết bạn', sms_send: 'SMS - Gửi tin nhắn' }
 useCampaignStore.setState({ accountCatalogVersion: 'real-edit',
   accounts: [
     { id: 41, name: 'zl QN', flatformType: 'zalo', status: 'chờ xử lý', loginStatus: 'đã đăng nhập', isActive: true, isDelete: false, staffId: 41, organizationId: 1 },

@@ -3,9 +3,11 @@ import type { DesktopCampaignPage, DesktopCampaignPageQuery } from '../../../sha
 import { useDesktopPollingStore } from './desktopPollingStore'
 import { CampaignConfigSaveError } from '../../../shared/campaignConfigSave'
 import { create } from 'zustand'
-import { AddCampaignInputDataRowsRequest, AddCampaignInputDataRowsResult, AddCampaignInputDataToCampaignRequest, AddCampaignInputDataToCampaignResult, AutoAccount, AutoAccountGroup, AutoProxy, BulkDeleteCampaignInputDataResult, BulkUpdateCampaignInputDataStatusResult, Campaign, CampaignAction, CampaignConfig, CampaignUpdate, CampaignInput, CampaignInputData, CampaignInputDataPageQuery, CampaignInputStatus, CampaignDetail, CampaignDetailPageQuery, CampaignListItem, CampaignRelationSummary, CampaignRunEvent, CampaignRunEventListOptions, CampaignLogEntry, CampaignSummaryRefreshSignal, EmailCampaignLinkTrackingSummary } from '../../../shared/types'
+import { AddCampaignInputDataRowsRequest, AddCampaignInputDataRowsResult, AddCampaignInputDataToCampaignRequest, AddCampaignInputDataToCampaignResult, AutoAccount, AutoAccountGroup, AutoProxy, BulkDeleteCampaignInputDataResult, BulkUpdateCampaignInputDataStatusResult, Campaign, CampaignAction, CampaignConfig, CampaignUpdate, CampaignInput, CampaignInputData, CampaignInputDataPageQuery, CampaignInputDataPageResult, CampaignInputStatus, CampaignDetail, CampaignDetailPageQuery, CampaignDetailPageResult, CampaignListItem, CampaignRelationSummary, CampaignRunEvent, CampaignRunEventListOptions, CampaignSummaryRefreshSignal, EmailCampaignLinkTrackingSummary } from '../../../shared/types'
 import { useAuthStore } from './authStore'
+import { useCampaignLogStore } from './campaignLogStore'
 import { acceptCampaignVisibility } from './campaignTypeVisibilityStore'
+import { PageCache, pageCacheKey } from '../lib/pageCache'
 
 interface CampaignStore {
   // Accounts
@@ -87,8 +89,12 @@ interface CampaignStore {
   campaignInputData: CampaignInputData[]
   campaignInputDataTotal: number
   loadingCampaignInputData: boolean
+  /** Dòng đang hiện là của đúng câu hỏi đang đọc (lấy từ trang vừa xem): giữ trên màn trong lúc đọc lại. */
+  campaignInputDataCached: boolean
   loadCampaignInputData: (campaignId: number, query?: Omit<CampaignInputDataPageQuery, 'campaignId'>) => Promise<void>
   refreshCampaignInputData: (campaignId: number) => Promise<void>
+  /** Nạp trước trang đầu của mục đang mở khi rê chuột vào một dòng chiến dịch (mỗi trang tối đa một lần mỗi phút). */
+  prefetchCampaignPage: (kind: 'data' | 'result', campaignId: number, query: Omit<CampaignInputDataPageQuery, 'campaignId'> | Omit<CampaignDetailPageQuery, 'campaignId'>) => Promise<void>
   createCampaignInputData: (data: Partial<CampaignInputData>) => Promise<CampaignInputData>
   createCampaignInputDataBatch: (
     actions: Partial<CampaignInputData>[],
@@ -108,6 +114,7 @@ interface CampaignStore {
   campaignDetailPageItems: CampaignDetail[]
   campaignDetailPageTotal: number
   loadingCampaignDetailPage: boolean
+  campaignDetailPageCached: boolean
   /** Lỗi của lượt đọc trang kết quả gần nhất (null = đạt); tab Kết quả chạy chỉ hiện khi đang lọc theo hành động. */
   campaignDetailPageError: string | null
   loadCampaignDetailPage: (campaignId: number, query?: Omit<CampaignDetailPageQuery, 'campaignId'>) => Promise<void>
@@ -129,9 +136,6 @@ interface CampaignStore {
   loadCampaignRelationSummaries: (campaignIds: number[]) => Promise<void>
 
   // Logs
-  logs: CampaignLogEntry[]
-  addLog: (log: CampaignLogEntry) => void
-  clearLogs: () => void
 
 }
 
@@ -213,6 +217,12 @@ const campaignCatalogLoads = new Map<string, Promise<void>>()
 let campaignDetailPageRequestVersion = 0
 let campaignInputDataRequestVersion = 0
 let activeCampaignInputDataQuery: CampaignInputDataPageQuery | null = null
+// Trang Data / Kết quả vừa xem: mở lại thì hiện ngay, vẫn đọc lại bản mới. Nạp trước lúc rê chuột còn mới thì khỏi đọc lần hai.
+const inputDataPages = new PageCache<CampaignInputDataPageResult>(16)
+const detailPages = new PageCache<CampaignDetailPageResult>(16)
+const PREFETCH_FRESH_MS = 10_000
+const PREFETCH_REPEAT_MS = 60_000
+const prefetchedAt = new Map<string, number>()
 let storeSessionEpoch = 0
 
 const getStoreAuthScopeKey = (): string | null => {
@@ -911,6 +921,9 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     campaignDetailPageRequestVersion += 1
     campaignInputDataRequestVersion += 1
     activeCampaignInputDataQuery = null
+    inputDataPages.clear()
+    detailPages.clear()
+    prefetchedAt.clear()
     set({
       accounts: [],
       accountCatalogVersion: undefined,
@@ -944,11 +957,13 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
       campaignInputData: [],
       campaignInputDataTotal: 0,
       loadingCampaignInputData: false,
+      campaignInputDataCached: false,
       campaignDetails: [],
       loadingCampaignDetails: false,
       campaignDetailPageItems: [],
       campaignDetailPageTotal: 0,
       loadingCampaignDetailPage: false,
+      campaignDetailPageCached: false,
       campaignDetailPageError: null,
       emailCampaignLinkTrackings: [],
       emailCampaignLinkTrackingCampaignId: null,
@@ -956,9 +971,9 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
       campaignRunEvents: [],
       loadingCampaignRunEvents: false,
       campaignRelationSummaries: [],
-      loadingCampaignRelationSummaries: false,
-      logs: []
+      loadingCampaignRelationSummaries: false
     })
+    useCampaignLogStore.getState().clear()
   },
 
   // =========== SELECTION ===========
@@ -1012,6 +1027,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   campaignInputData: [],
   campaignInputDataTotal: 0,
   loadingCampaignInputData: false,
+  campaignInputDataCached: false,
 
   loadCampaignInputData: async (campaignId, query = {}) => {
     if (!window.electronAPI) return
@@ -1023,9 +1039,20 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
       ...query
     }
     activeCampaignInputDataQuery = resolvedQuery
+    const pageKey = pageCacheKey(campaignId, resolvedQuery)
+    const cached = inputDataPages.get(pageKey)
+    set(cached
+      ? { campaignInputDataCached: true, campaignInputData: cached.value.items, campaignInputDataTotal: cached.value.total }
+      : { campaignInputDataCached: false })
+    if (cached && Date.now() - (prefetchedAt.get(`data:${pageKey}`) ?? 0) < PREFETCH_FRESH_MS) {
+      prefetchedAt.delete(`data:${pageKey}`)
+      set({ loadingCampaignInputData: false })
+      return
+    }
     set({ loadingCampaignInputData: true })
     try {
       const page = await window.electronAPI.listCampaignInputDataPage(resolvedQuery)
+      inputDataPages.set(pageKey, page)
       if (requestVersion === campaignInputDataRequestVersion) {
         set({ campaignInputData: page.items, campaignInputDataTotal: page.total })
       }
@@ -1041,7 +1068,28 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     }
   },
 
+  prefetchCampaignPage: async (kind, campaignId, query) => {
+    if (!window.electronAPI) return
+    const resolvedQuery = { campaignId, offset: 0, limit: 100, ...query }
+    const key = pageCacheKey(campaignId, resolvedQuery)
+    const stamp = `${kind}:${key}`
+    const pages = kind === 'data' ? inputDataPages : detailPages
+    const cached = pages.get(key)
+    if (cached && Date.now() - cached.at < PREFETCH_REPEAT_MS) return
+    if (prefetchedAt.size > 200) prefetchedAt.clear()
+    const requestEpoch = storeSessionEpoch
+    try {
+      const page = kind === 'data'
+        ? await window.electronAPI.listCampaignInputDataPage(resolvedQuery as CampaignInputDataPageQuery)
+        : await window.electronAPI.listCampaignDetailsPage(resolvedQuery as CampaignDetailPageQuery)
+      if (storeSessionEpoch !== requestEpoch) return
+      pages.set(key, page as any)
+      prefetchedAt.set(stamp, Date.now())
+    } catch { /* Nạp trước hỏng thì lúc mở vẫn đọc như thường. */ }
+  },
+
   refreshCampaignInputData: async (campaignId) => {
+    inputDataPages.drop(`${campaignId}:`)
     const activeQuery = activeCampaignInputDataQuery
     const { campaignId: _campaignId, ...query } = activeQuery?.campaignId === campaignId
       ? activeQuery
@@ -1052,6 +1100,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   createCampaignInputData: async (data) => {
     if (!window.electronAPI) throw new Error('API not available')
     const action = await window.electronAPI.createCampaignInputData(data)
+    inputDataPages.clear()
     const { selectedCampaignId } = get()
     if (selectedCampaignId) {
       const activeQuery = activeCampaignInputDataQuery
@@ -1066,6 +1115,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   createCampaignInputDataBatch: async (actions, progressRequestId) => {
     if (!window.electronAPI) throw new Error('API not available')
     const insertedCount = await window.electronAPI.createCampaignInputDataBatch(actions, progressRequestId)
+    inputDataPages.clear()
     const { selectedCampaignId } = get()
     if (selectedCampaignId) {
       const activeQuery = activeCampaignInputDataQuery
@@ -1080,6 +1130,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   updateCampaignInputData: async (id, updates) => {
     if (!window.electronAPI) return
     await window.electronAPI.updateCampaignInputData(id, updates)
+    inputDataPages.clear()
     const { selectedCampaignId } = get()
     if (selectedCampaignId) {
       const activeQuery = activeCampaignInputDataQuery
@@ -1093,6 +1144,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   bulkUpdateCampaignInputDataStatus: async (campaignId, ids, status) => {
     if (!window.electronAPI) throw new Error('API not available')
     const result = await window.electronAPI.bulkUpdateCampaignInputDataStatus(campaignId, ids, status)
+    inputDataPages.clear()
     const activeQuery = activeCampaignInputDataQuery
     const { campaignId: _campaignId, ...query } = activeQuery?.campaignId === campaignId
       ? activeQuery
@@ -1104,6 +1156,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   addCampaignInputDataToCampaign: async (request) => {
     if (!window.electronAPI) throw new Error('API not available')
     const result = await window.electronAPI.addCampaignInputDataToCampaign(request)
+    inputDataPages.clear()
     await get().loadCampaigns()
     const { selectedCampaignId } = get()
     if (selectedCampaignId) {
@@ -1119,6 +1172,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   addCampaignInputDataRows: async (request) => {
     if (!window.electronAPI) throw new Error('API not available')
     const result = await window.electronAPI.addCampaignInputDataRows(request)
+    inputDataPages.clear()
     await get().loadCampaigns()
     const { selectedCampaignId } = get()
     if (selectedCampaignId) {
@@ -1134,6 +1188,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   deleteCampaignInputData: async (id) => {
     if (!window.electronAPI) return
     await window.electronAPI.deleteCampaignInputData(id)
+    inputDataPages.clear()
     const { selectedCampaignId } = get()
     if (selectedCampaignId) {
       const activeQuery = activeCampaignInputDataQuery
@@ -1147,6 +1202,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   deleteCampaignInputDataBatch: async (ids) => {
     if (!window.electronAPI) throw new Error('API not available')
     const result = await window.electronAPI.deleteCampaignInputDataBatch(ids)
+    inputDataPages.clear()
     const { selectedCampaignId } = get()
     if (selectedCampaignId) {
       const activeQuery = activeCampaignInputDataQuery
@@ -1164,6 +1220,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   campaignDetailPageItems: [],
   campaignDetailPageTotal: 0,
   loadingCampaignDetailPage: false,
+  campaignDetailPageCached: false,
   campaignDetailPageError: null,
 
   loadCampaignDetails: async (campaignId) => {
@@ -1182,14 +1239,21 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   loadCampaignDetailPage: async (campaignId, query = {}) => {
     if (!window.electronAPI) return
     const requestVersion = ++campaignDetailPageRequestVersion
+    const resolvedQuery: CampaignDetailPageQuery = { campaignId, offset: 0, limit: 100, ...query }
+    const pageKey = pageCacheKey(campaignId, resolvedQuery)
+    const cached = detailPages.get(pageKey)
+    set(cached
+      ? { campaignDetailPageCached: true, campaignDetailPageItems: cached.value.items, campaignDetailPageTotal: cached.value.total, campaignDetailPageError: null }
+      : { campaignDetailPageCached: false })
+    if (cached && Date.now() - (prefetchedAt.get(`result:${pageKey}`) ?? 0) < PREFETCH_FRESH_MS) {
+      prefetchedAt.delete(`result:${pageKey}`)
+      set({ loadingCampaignDetailPage: false })
+      return
+    }
     set({ loadingCampaignDetailPage: true })
     try {
-      const page = await window.electronAPI.listCampaignDetailsPage({
-        campaignId,
-        offset: 0,
-        limit: 100,
-        ...query
-      })
+      const page = await window.electronAPI.listCampaignDetailsPage(resolvedQuery)
+      detailPages.set(pageKey, page)
       if (requestVersion === campaignDetailPageRequestVersion) {
         set({ campaignDetailPageItems: page.items, campaignDetailPageTotal: page.total, campaignDetailPageError: null })
       }
@@ -1275,16 +1339,6 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     }
   },
 
-  // =========== LOGS ===========
-  logs: [],
-
-  addLog: (log) => {
-    set(state => ({
-      logs: [...state.logs, log].slice(-500) // Keep last 500 logs
-    }))
-  },
-
-  clearLogs: () => set({ logs: [] }),
 }))
 
 useAuthStore.subscribe((state, previousState) => {

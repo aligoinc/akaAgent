@@ -104,7 +104,7 @@ export default function FacebookImportModal({ accountGroupId, proxyId, onClose }
           <textarea id="facebook-import-text" className="stepper-input facebook-import-input" autoComplete="off" spellCheck={false} autoFocus
             disabled={busy} value={text} onChange={event => { changeInput(); setText(event.target.value); setFileRows(null); setFileName('') }}
             placeholder="UID|PASSWORD|2FA_SECRET"/>
-          <p className="facebook-login-note">Nhập khóa 2FA gốc, không nhập mã OTP sáu số. Tài khoản chỉ được thêm sau khi đăng nhập thành công.</p>
+          <p className="facebook-login-note">Nhập khoá 2FA gốc, không nhập mã OTP sáu số. Tài khoản chỉ được thêm sau khi đăng nhập thành công.</p>
           <details className="facebook-import-help">
             <summary>Xem thêm định dạng nhập</summary>
             <div>

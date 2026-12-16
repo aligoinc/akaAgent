@@ -566,7 +566,7 @@ export function AssistantChat({ stream, onOpenSchedule, mediaPath = null, comman
     </div>}
     <AssistantAttachmentTray attachments={attachments} />
     {menuOpen && <div className="assistant-command-menu" role="listbox" id="assistant-command-menu" aria-label="Chọn agent">
-      {!menuAgents.length && <p className="assistant-command-empty">Không có agent nào khớp “/{query}”. Xóa bớt chữ để xem cả danh sách.</p>}
+      {!menuAgents.length && <p className="assistant-command-empty">Không có agent nào khớp “/{query}”. Xoá bớt chữ để xem cả danh sách.</p>}
       {menuSections.map(section => <div key={section.title} className="assistant-command-section" role="group" aria-label={section.title}>
         <p className="assistant-command-title">{section.title}</p>
         {section.agents.map(agent => {

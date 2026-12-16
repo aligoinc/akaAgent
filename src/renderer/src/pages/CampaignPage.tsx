@@ -2,6 +2,10 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import AccountPanel from '../components/CampaignPanels/AccountPanel'
 import CampaignPanel, { type CampaignDiagnosticActionRequest } from '../components/CampaignPanels/CampaignPanel'
 import LogPanel from '../components/CampaignPanels/LogPanel'
+import CampaignTodayBar from '../components/CampaignToday/CampaignTodayBar'
+import CampaignTodayCard from '../components/CampaignToday/CampaignTodayCard'
+import CampaignAccountStrip from '../components/CampaignPanels/CampaignAccountStrip'
+import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import type { OpenGeneralSettings } from '../components/Settings/GeneralSettingsModal'
 import type { ContentTemplateChannelName, DataGroupCampaignNavigationRequest } from '../../../shared/types'
 import type { CampaignAssistantMode, CampaignAssistantOpenRequest } from '../../../shared/campaignSupport'
@@ -22,9 +26,13 @@ interface CampaignPageProps {
   onDataGroupCampaignRequestHandled?: (requestId: number) => void
   /** Mở hộp Nhóm data hoặc Quét data (nút "Mở trang" của Hỏi đáp chiến dịch). */
   onOpenDataPage?: (page: 'dataGroups' | 'dataScan') => void
+  /** Mở một chiến dịch (nút "Mở chiến dịch" của khối Cần xử lý). */
+  onOpenCampaign?: (campaignId: number) => void
+  /** Đường dẫn của nút trong tin chủ động (như Trợ lý aka). */
+  onOpenAssistantPath?: (path: string) => void
 }
 
-export default function CampaignPage({ isActive, accountOpenRequest, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, onOpenDataPage }: CampaignPageProps) {
+export default function CampaignPage({ isActive, accountOpenRequest, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, onOpenDataPage, onOpenCampaign, onOpenAssistantPath }: CampaignPageProps) {
   const [panelWidths, setPanelWidths] = useState([250, -1, 300]) // accountW, auto, logW
   const [filterAccountId, setFilterAccountId] = useState<number | null>(null)
   const [editAccountRequest, setEditAccountRequest] = useState<{ accountId: number; requestId: number } | null>(null)
@@ -115,18 +123,58 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
     useUpgradePortalStore.getState().open({ from: 'menu' })
   }, [handleOpenAccountInfo, onOpenDataPage, onOpenContentTemplates])
 
+  const layout = useUiLayoutStore(state => state.layout)
+  const isNewLayout = layout === 'new'
+  const accountPanel = (
+    <AccountPanel
+      quickActions={isNewLayout}
+      editAccountRequest={editAccountRequest}
+      onAccountFormClosed={handleDiagnosticsChanged}
+      onNavigateToBrowser={onNavigateToBrowser}
+      onFilterCampaigns={handleFilterCampaigns}
+      onOpenAccountInfo={handleOpenAccountInfo}
+      onOpenRandomPlan={accountId => setRandomPlanRequest(old => ({ accountId, requestId: (old?.requestId ?? 0) + 1 }))}
+    />
+  )
+  const logPanel = (
+    <LogPanel layout={layout} onOpenCampaign={onOpenCampaign} assistantOpenRequest={assistantOpenRequest} isActive={isActive} diagnosticsRevision={diagnosticsRevision} aiChatEnabled={!!aiChatAgents}
+      onDiagnosticAction={(campaign, action) => setDiagnosticActionRequest({ campaign, action, requestId: crypto.randomUUID() })}
+      onOpenPage={handleOpenGuidePage} />
+  )
+  const campaignPanel = (
+    <CampaignPanel
+      layout={layout}
+      renderToday={onOpenAssistantPath ? actions => <CampaignTodayCard isActive={isActive} onOpenCampaign={actions.open} onAction={actions.run} onOpenPath={onOpenAssistantPath} /> : undefined}
+      accountStrip={isNewLayout ? <CampaignAccountStrip isActive={isActive} filterAccountId={filterAccountId} onFilter={handleFilterCampaigns} panel={accountPanel} /> : undefined}
+      sidePane={isNewLayout ? logPanel : undefined}
+      diagnosticActionRequest={diagnosticActionRequest}
+      onDiagnosticsChanged={handleDiagnosticsChanged}
+      onOpenAccountSettings={accountId => setEditAccountRequest(previous => ({ accountId, requestId: (previous?.requestId ?? 0) + 1 }))}
+      isActive={isActive}
+      filterAccountId={filterAccountId}
+      onClearFilter={() => setFilterAccountId(null)}
+      onNavigateToBrowser={onNavigateToBrowser}
+      onOpenGeneralSettings={onOpenGeneralSettings}
+      onOpenContentTemplates={onOpenContentTemplates}
+      onAskAssistant={handleAskAssistant}
+      aiChatAgents={aiChatAgents}
+      accountInfoOpenRequest={accountInfoOpenRequest}
+      randomPlanRequest={randomPlanRequest}
+      dataGroupCampaignRequest={dataGroupCampaignRequest}
+      onDataGroupCampaignRequestHandled={onDataGroupCampaignRequestHandled}
+    />
+  )
+
+  // Giao diện mới: Hôm nay + tài khoản + danh sách bên trái, chi tiết / tiến trình bên phải (CampaignPanel tự chia cột).
+  if (isNewLayout) return <div className="campaign-page-shell is-new" key="new">{campaignPanel}</div>
+
   return (
+    <div className="campaign-page-shell" key="classic">
+    {onOpenCampaign && onOpenAssistantPath && <CampaignTodayBar isActive={isActive} onOpenCampaign={onOpenCampaign} onOpenPath={onOpenAssistantPath} />}
     <div className="campaign-page" ref={containerRef}>
       {/* Account Panel */}
       <div className="campaign-page-panel" style={{ width: panelWidths[0], minWidth: 180 }}>
-        <AccountPanel
-          editAccountRequest={editAccountRequest}
-          onAccountFormClosed={handleDiagnosticsChanged}
-          onNavigateToBrowser={onNavigateToBrowser}
-          onFilterCampaigns={handleFilterCampaigns}
-          onOpenAccountInfo={handleOpenAccountInfo}
-          onOpenRandomPlan={accountId => setRandomPlanRequest(old => ({ accountId, requestId: (old?.requestId ?? 0) + 1 }))}
-        />
+        {accountPanel}
       </div>
 
       {/* Resize Handle 1 */}
@@ -137,23 +185,7 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
 
       {/* Campaign Panel (takes remaining space) */}
       <div className="campaign-page-panel" style={{ flex: 1, minWidth: 300 }}>
-        <CampaignPanel
-          diagnosticActionRequest={diagnosticActionRequest}
-          onDiagnosticsChanged={handleDiagnosticsChanged}
-          onOpenAccountSettings={accountId => setEditAccountRequest(previous => ({ accountId, requestId: (previous?.requestId ?? 0) + 1 }))}
-          isActive={isActive}
-          filterAccountId={filterAccountId}
-          onClearFilter={() => setFilterAccountId(null)}
-          onNavigateToBrowser={onNavigateToBrowser}
-          onOpenGeneralSettings={onOpenGeneralSettings}
-          onOpenContentTemplates={onOpenContentTemplates}
-          onAskAssistant={handleAskAssistant}
-          aiChatAgents={aiChatAgents}
-          accountInfoOpenRequest={accountInfoOpenRequest}
-          randomPlanRequest={randomPlanRequest}
-          dataGroupCampaignRequest={dataGroupCampaignRequest}
-          onDataGroupCampaignRequestHandled={onDataGroupCampaignRequestHandled}
-        />
+        {campaignPanel}
       </div>
 
       {/* Resize Handle 2 */}
@@ -164,10 +196,9 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
 
       {/* Log Panel */}
       <div className="campaign-page-panel" style={{ width: panelWidths[2], minWidth: 200 }}>
-        <LogPanel assistantOpenRequest={assistantOpenRequest} isActive={isActive} diagnosticsRevision={diagnosticsRevision} aiChatEnabled={!!aiChatAgents}
-          onDiagnosticAction={(campaign, action) => setDiagnosticActionRequest({ campaign, action, requestId: crypto.randomUUID() })}
-          onOpenPage={handleOpenGuidePage} />
+        {logPanel}
       </div>
+    </div>
     </div>
   )
 }

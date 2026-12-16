@@ -78,7 +78,7 @@ export default function BlockCrudModal({ open, initialBlock, onClose }: Props) {
 
   const onDelete = async () => {
     if (busyRef.current || !initialBlock || initialBlock.isBuiltin) return
-    if (!confirm(`Xóa block "${initialBlock.name}"? Workflow đang dùng sẽ bị broken.`)) return
+    if (!confirm(`Xoá block "${initialBlock.name}"? Workflow đang dùng sẽ bị broken.`)) return
     busyRef.current = true
     setBusy(true)
     try {
@@ -86,7 +86,7 @@ export default function BlockCrudModal({ open, initialBlock, onClose }: Props) {
       removeBlock(initialBlock.id)
       onClose()
     } catch (err: any) {
-      alert('Lỗi xóa: ' + err.message)
+      alert('Lỗi xoá: ' + err.message)
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -131,10 +131,10 @@ export default function BlockCrudModal({ open, initialBlock, onClose }: Props) {
           </div>
           <div style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid var(--border, #2a2a35)' }}>
             {initialBlock && !initialBlock.isBuiltin && (
-              <button className="btn btn-sm" onClick={onDelete} disabled={busy} style={{ background: '#ef4444' }}>Xóa</button>
+              <button className="btn btn-sm" onClick={onDelete} disabled={busy} style={{ background: '#ef4444' }}>Xoá</button>
             )}
             <div style={{ flex: 1 }} />
-            <button className="btn btn-sm btn-ghost" onClick={onClose} disabled={busy}>Hủy</button>
+            <button className="btn btn-sm btn-ghost" onClick={onClose} disabled={busy}>Huỷ</button>
             <button className="btn btn-sm" onClick={onSave} disabled={busy}>{busy ? 'Đang lưu...' : 'Lưu'}</button>
           </div>
         </div>

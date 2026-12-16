@@ -68,7 +68,7 @@ async function main() {
     // Thông báo "Đã kiểm tra…" của cửa sổ: đóng như khách.
     const notice = page.locator('#root .modal-overlay')
     if (await notice.count()) { await notice.locator('.btn-icon').first().click(); await notice.waitFor({ state: 'detached' }) }
-    await page.getByRole('button', { name: /Chèn xuống chi tiết/ }).click()
+    await page.getByRole('button', { name: /Thêm vào chiến dịch/ }).click()
     await page.waitForFunction(() => window.sheetSmoke.state.submission)
     const submission = (await state()).submission
     assert.equal(submission.rows.length, 2)

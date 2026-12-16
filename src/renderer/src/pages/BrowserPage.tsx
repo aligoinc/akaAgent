@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react'
 import { useCampaignStore } from '../stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { AutoAccount } from '../../../shared/types'
 import { mergeBrowserPreview, type BrowserPreview } from '../../../shared/browserPreview'
 import { getAccountPlatformLabel, isZaloWebAccount } from '../utils/accountLabels'
@@ -47,7 +48,7 @@ interface BrowserPageProps {
 }
 
 export default function BrowserPage({ openRequest, onRequestHandled }: BrowserPageProps) {
-  const { accounts, loadingAccounts, loadAccounts } = useCampaignStore()
+  const { accounts, loadingAccounts, loadAccounts } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, loadingAccounts: state.loadingAccounts, loadAccounts: state.loadAccounts })))
   const [activeAccountId, setActiveAccountId] = useState<number | null>(null)
   const [preparedProxyByAccountId, setPreparedProxyByAccountId] = useState<Map<number, number | null>>(new Map())
   const [accountsLoadAttempted, setAccountsLoadAttempted] = useState(false)

@@ -14,20 +14,20 @@ module.exports=async page=>{
  const source=page.getByPlaceholder('https://www.facebook.com/xyz/posts/12345',{exact:true})
  const caption=page.getByLabel('Nội dung kèm bài chia sẻ (không bắt buộc)',{exact:true})
  const hiddenOptions=async()=>{
-  for(const label of [/Tự động THAM GIA GROUP/,/mỗi lần đăng thì chia sẻ thêm cho 3 nhóm/,'Kiêm comment','Kiêm up tin']) {
+  for(const label of [/Tự động THAM GIA GROUP/,/mỗi lần đăng thì chia sẻ thêm cho 3 nhóm/,'Comment sau khi đăng','Up lại bài sau khi đăng']) {
    assert.equal(await page.getByLabel(label,{exact:typeof label==='string'}).count(),0,`hidden: ${label}`)
   }
-  for(const title of ['Kiêm comment','Kiêm up tin']) {
+  for(const title of ['Comment sau khi đăng','Up lại bài sau khi đăng']) {
    assert.equal(await page.locator('.stepper-section-title, .stepper-step-title').getByText(title,{exact:true}).count(),0)
    assert.equal(await page.getByText(title,{exact:true}).count(),0,'no orphan section/sidebar title')
   }
  }
  const restoredOptions=async()=>{
-  for(const label of [/Tự động THAM GIA GROUP/,/mỗi lần đăng thì chia sẻ thêm cho 3 nhóm/,'Kiêm comment','Kiêm up tin']) {
+  for(const label of [/Tự động THAM GIA GROUP/,/mỗi lần đăng thì chia sẻ thêm cho 3 nhóm/,'Comment sau khi đăng','Up lại bài sau khi đăng']) {
    const option=page.getByLabel(label,{exact:typeof label==='string'})
    assert(await option.isEnabled());assert(await option.isChecked(),`retained: ${label}`)
   }
-  for(const title of ['Kiêm comment','Kiêm up tin']) {
+  for(const title of ['Comment sau khi đăng','Up lại bài sau khi đăng']) {
    assert.equal(await page.locator('.stepper-section-title').filter({hasText:title}).count(),1)
    assert.equal(await page.locator('.stepper-step-title').filter({hasText:title}).count(),1)
   }

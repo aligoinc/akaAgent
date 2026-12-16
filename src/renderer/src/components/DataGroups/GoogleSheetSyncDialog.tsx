@@ -137,6 +137,6 @@ export default function GoogleSheetSyncDialog({ group, source, api, onClose, onS
       </section>}
     </div>
     <footer className="sheet-sync-form-footer"><button type="button" className="btn" disabled={!!busy || !connected} onClick={() => void run(false)}>{busy === 'preview' && <LoaderCircle size={14} className="spin" />}Chạy thử ngay</button><span />
-      <button type="button" className="btn" disabled={!!busy} onClick={onClose}>Hủy</button><button type="button" className="btn btn-primary" disabled={!!busy || !connected || !options.length} onClick={() => void run(true)}>{busy === 'save' && <LoaderCircle size={14} className="spin" />}Lưu nguồn đồng bộ</button></footer>
+      <button type="button" className="btn" disabled={!!busy} onClick={onClose}>Huỷ</button><button type="button" className="btn btn-primary" disabled={!!busy || !connected || !options.length} onClick={() => void run(true)}>{busy === 'save' && <LoaderCircle size={14} className="spin" />}Lưu nguồn đồng bộ</button></footer>
   </DataGroupFormDialog>
 }

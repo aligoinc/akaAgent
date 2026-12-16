@@ -10,6 +10,7 @@ import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import { campaignEdit } from '../src/renderer/src/components/CampaignPanels/campaignEdit'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const ACTION_ID = 'facebook_page_to_message'
 const accounts = [21].map(id => ({ id, name: `Facebook ${id}`, flatformType: 'facebook', isActive: true, isDelete: false,
@@ -48,6 +49,7 @@ campaignEdit.subscribe(() => { if (campaignEdit.getSnapshot().kind === 'save-con
 window.addEventListener('error', event => state.errors.push(event.message))
 window.addEventListener('unhandledrejection', event => state.errors.push(String(event.reason)))
 useUiStore.setState({ showAlert: (message: any, type: any) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 // Gán người dùng trước rồi mới gán danh sách tài khoản / loại chiến dịch: đổi người dùng làm campaignStore xoá dữ liệu cũ.
 useAuthStore.setState({ user: { staffId: 7, organizationId: 9, campaignEngineV2: true,
   entitlements: normalizeEntitlements({ facebook: true, facebookFanpage: true }) } as any })

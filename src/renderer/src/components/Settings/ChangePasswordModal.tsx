@@ -82,7 +82,7 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
 
         <div className="modal-footer">
           <button type="button" className="btn btn-ghost" onClick={handleClose} disabled={busy}>
-            Hủy
+            Huỷ
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy || !newPassword || !oldPassword}>
             {busy ? 'Đang lưu...' : 'Xác nhận'}

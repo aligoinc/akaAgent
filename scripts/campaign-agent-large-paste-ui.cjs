@@ -84,7 +84,7 @@ module.exports = async ({page, app, input, reply, idle, artifacts}) => {
     await reply([{section:'data',patch:{fields:{},rows:[],tags:[],dataMode:null,importMode:'append'}}])
     const modal=page.locator('.campaign-import-modal'); await modal.waitFor()
     await modal.getByRole('button',{name:'Kiểm tra dữ liệu',exact:true}).click()
-    await modal.getByRole('button',{name:'Chèn xuống chi tiết',exact:true}).click(); await modal.waitFor({state:'hidden'}); await idle()
+    await modal.getByRole('button',{name:'Thêm vào chiến dịch',exact:true}).click(); await modal.waitFor({state:'hidden'}); await idle()
     await page.getByRole('button',{name:'Lưu nháp',exact:true}).click(); await page.getByText('Đã đóng',{exact:true}).waitFor()
     assert.deepEqual(await page.evaluate(() => window.agentSmoke.state.saved.payload.values.details.map(row=>row.phone)),phones)
   }

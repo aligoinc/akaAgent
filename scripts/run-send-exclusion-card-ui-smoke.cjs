@@ -202,7 +202,7 @@ async function main() {
     assert.match(await dialog.textContent(), /Đã gửi 100\.000\+ khách/)
     await dialog.getByRole('button', {name: 'Tạm dừng', exact: true}).click()
     await page.waitForFunction(() => window.cardSmoke.calls.some(c => Array.isArray(c) && c[0] === 'lists' && c[1].status === 'tạm dừng'))
-    await dialog.getByRole('button', {name: 'Hủy'}).click()
+    await dialog.getByRole('button', {name: 'Huỷ'}).click()
     ok('chiến dịch đã gửi: số chưa đếm được / 100.000+, lọc trạng thái gửi xuống DB')
 
     // Hẹp.

@@ -489,7 +489,7 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
         .join('\n\n———\n\n')
       : campaign.content
   const advancedContentSourceLabel = extra.advancedContentSource === 'group_snapshot'
-    ? 'Nhóm mẫu nội dung (snapshot chỉ đọc)'
+    ? 'Nhóm mẫu nội dung (bản chép chỉ đọc)'
     : 'Nâng cao'
   const advancedItemSourceSummary = advancedContentItems
     .map((item, index) => item.sourceTemplateName
@@ -615,7 +615,7 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
   ]
 
   const commentRows: InfoRow[] = [
-    { label: 'Kiêm comment', value: onOff(groupPostCommentEnabled), hidden: !isFacebookGroupPostAction },
+    { label: 'Comment sau khi đăng', value: onOff(groupPostCommentEnabled), hidden: !isFacebookGroupPostAction },
     { label: 'Group được comment', value: formatCommentGroupMode(extra.commentGroupMode), hidden: !groupPostCommentEnabled },
     { label: 'Post được comment', value: formatCommentType(extra.commentType), hidden: !commentSettingsEnabled },
     { label: 'Số comment / bài tối đa', value: extra.commentCount ?? '-', hidden: !commentSettingsEnabled },
@@ -623,7 +623,7 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'Like bài post khi comment', value: onOff(extra.enablePostLike), hidden: !isCommentSeedingAction },
     { label: 'Sắp xếp bài post', value: POST_SORT_LABELS[extra.commentPostSort ?? 'recent_activity'], hidden: actionId !== 'facebook_comment_seeding' },
     { label: 'Chỉ comment vào bài mới nhất', value: onOff(extra.commentOnlyLatestPost), hidden: actionId !== 'facebook_comment_seeding' },
-    { label: 'Lọc từ khóa bài viết', value: extra.isFindPostByKeywords ? textOrDash(extra.postKeywords) : 'Tắt', fullWidth: true, hidden: actionId !== 'facebook_comment_seeding' || (!extra.isFindPostByKeywords && !extra.postKeywords) },
+    { label: 'Lọc từ khoá bài viết', value: extra.isFindPostByKeywords ? textOrDash(extra.postKeywords) : 'Tắt', fullWidth: true, hidden: actionId !== 'facebook_comment_seeding' || (!extra.isFindPostByKeywords && !extra.postKeywords) },
     { label: 'Lọc AI bài viết', value: extra.isFindPostByContentAI ? textOrDash(extra.postContentAI) : 'Tắt', fullWidth: true, hidden: actionId !== 'facebook_comment_seeding' || (!extra.isFindPostByContentAI && !extra.postContentAI) },
     {
       label: 'Nội dung comment',
@@ -690,9 +690,9 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'Khoảng cách mỗi lần up', value: `${extra.postBumpIntervalMinutes ?? '-'} phút`, hidden: !extra.enablePostBump },
     { label: 'Cách tạo chiến dịch up tin', value: formatPostBumpMode(extra.postBumpMode), hidden: !extra.enablePostBump },
     { label: 'Chiến dịch nhận link', value: formatCampaignRefs(extra.postBumpTargetCampaignIds, campaigns), hidden: !extra.enablePostBump || extra.postBumpMode !== 'select' },
-    { label: 'Tài khoản tạo campaign up tin', value: formatAccountRefs(extra.postBumpAccountIds, accounts), hidden: !extra.enablePostBump || extra.postBumpMode === 'select' },
+    { label: 'Tài khoản tạo chiến dịch up tin', value: formatAccountRefs(extra.postBumpAccountIds, accounts), hidden: !extra.enablePostBump || extra.postBumpMode === 'select' },
     { label: 'Nội dung up tin', value: textOrDash(extra.postBumpContent), fullWidth: true, hidden: !extra.enablePostBump || !extra.postBumpContent },
-    { label: 'Vòng chia target hiện tại', value: extra.postBumpRotationIndex ?? '-', hidden: !extra.enablePostBump || extra.postBumpRotationIndex === undefined }
+    { label: 'Vòng chia data hiện tại', value: extra.postBumpRotationIndex ?? '-', hidden: !extra.enablePostBump || extra.postBumpRotationIndex === undefined }
   ]
 
   const messageRows: InfoRow[] = [
@@ -746,7 +746,7 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'AI tạo comment', value: onOff(extra.newsfeedCommentUseAI), hidden: !extra.enableComment },
     { label: 'Nội dung comment', value: textOrDash(extra.newsfeedCommentContent), fullWidth: true, hidden: !extra.enableComment },
     { label: 'Kiểm tra tin nhắn chờ', value: onOff(extra.newsfeedCheckMessageRequests) },
-    { label: 'Phản hồi tin nhắn chờ theo từ khóa', value: onOff(extra.newsfeedReplyMessageRequests), hidden: !extra.newsfeedCheckMessageRequests },
+    { label: 'Phản hồi tin nhắn chờ theo từ khoá', value: onOff(extra.newsfeedReplyMessageRequests), hidden: !extra.newsfeedCheckMessageRequests },
     ...(extra.newsfeedMessageRequestRules || []).map((rule, index) => ({
       label: `Phản hồi tin nhắn chờ ${index + 1}`,
       value: <><strong>{textOrDash(rule.keyword)}</strong><div style={{ whiteSpace: 'pre-wrap' }}>{textOrDash(rule.replyContent)}</div></>,
@@ -762,22 +762,22 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'Chế độ theo đuổi mục tiêu', value: onOff(extra.findDataGoalModeEnabled), hidden: !extra.findDataGoalModeEnabled },
     { label: 'Ưu tiên mục tiêu', value: extra.findDataGoalPriority ? FIND_DATA_GOAL_PRIORITY_LABELS[extra.findDataGoalPriority] : '-', hidden: !extra.findDataGoalModeEnabled },
     { label: 'Số lượng mục tiêu/ngày', value: extra.findDataGoalDailyLimit ?? 30, hidden: !extra.findDataGoalModeEnabled },
-    { label: 'Tìm trong group theo từ khóa', value: 'Bật', hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
-    { label: 'Từ khóa tìm trong group', value: formatActionCodeChips(parseGroupSearchKeywords(extra.groupSearchKeywords)), fullWidth: true, hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
+    { label: 'Tìm trong group theo từ khoá', value: 'Bật', hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
+    { label: 'Từ khoá tìm trong group', value: formatActionCodeChips(parseGroupSearchKeywords(extra.groupSearchKeywords)), fullWidth: true, hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
     { label: 'Mới đây nhất (tìm trong group)', value: onOff(extra.groupSearchRecentOnly), hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
     { label: 'Ngày đăng (tìm trong group)', value: formatGroupSearchPostYearLabel(extra.groupSearchPostYear), hidden: actionId !== 'facebook_find_data_group' || !extra.isFindInGroupByKeywords },
     { label: 'Sort bài post', value: POST_SORT_LABELS[extra.sortTypePost || 'most_relevant'], hidden: (!extra.isFindInPost && !extra.isFindNewInteractors) || (actionId === 'facebook_find_data_group' && Boolean(extra.isFindInGroupByKeywords)) },
-    { label: actionId === 'facebook_find_data_group' && extra.isFindInGroupByKeywords ? 'Số post tối đa / từ khóa trong group' : 'Số post tối đa / group', value: extra.countPostFindData ?? '-', hidden: !extra.isFindInPost && !extra.isFindInComment && !extra.isFindPostLink && !extra.isFindNewInteractors },
+    { label: actionId === 'facebook_find_data_group' && extra.isFindInGroupByKeywords ? 'Số post tối đa / từ khoá trong group' : 'Số post tối đa / group', value: extra.countPostFindData ?? '-', hidden: !extra.isFindInPost && !extra.isFindInComment && !extra.isFindPostLink && !extra.isFindNewInteractors },
     { label: 'Sort comment', value: COMMENT_SORT_LABELS[extra.sortTypeComment || 'most_relevant'], hidden: !extra.isFindInComment && !extra.isFindNewInteractors },
     { label: 'Số comment tối đa / post', value: extra.countCommentFindData ?? '-', hidden: !extra.isFindInComment && !extra.isFindNewInteractors },
     { label: 'Số thành viên group tối đa', value: extra.countGroupMemberFindData ?? '-', hidden: !extra.isFindInGroupMembers },
-    { label: 'Số post search tối đa / từ khóa', value: extra.countSearchPostFindData ?? '-', hidden: actionId !== 'facebook_find_data_search' || !extra.isFindInPost },
+    { label: 'Số post search tối đa / từ khoá', value: extra.countSearchPostFindData ?? '-', hidden: actionId !== 'facebook_find_data_search' || !extra.isFindInPost },
     { label: 'Bài viết mới đây', value: onOff(extra.searchPostRecentOnly), hidden: actionId !== 'facebook_find_data_search' || !extra.isFindInPost },
     { label: 'Bài viết đã xem', value: onOff(extra.searchPostSeenOnly), hidden: actionId !== 'facebook_find_data_search' || !extra.isFindInPost },
     { label: 'Ngày đăng search', value: SEARCH_POST_DATE_FILTER_LABELS[extra.searchPostDateFilter || 'all'], hidden: actionId !== 'facebook_find_data_search' || !extra.isFindInPost },
     { label: 'Bài viết của', value: SEARCH_POST_AUTHOR_FILTER_LABELS[extra.searchPostAuthorFilter || 'all'], hidden: actionId !== 'facebook_find_data_search' || !extra.isFindInPost },
     { label: 'Vị trí được gắn thẻ', value: SEARCH_POST_TAGGED_LOCATION_LABELS[extra.searchPostTaggedLocation || 'all'], hidden: actionId !== 'facebook_find_data_search' || !extra.isFindInPost },
-    { label: 'Số group search tối đa / từ khóa', value: extra.countSearchGroupFindData ?? '-', hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup },
+    { label: 'Số group search tối đa / từ khoá', value: extra.countSearchGroupFindData ?? '-', hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup },
     { label: 'Tỉnh/Thành phố group', value: textOrDash(extra.searchGroupCity), hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup || !extra.searchGroupCity },
     { label: 'Group gần tôi', value: onOff(extra.searchGroupNearMe), hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup },
     { label: 'Chỉ group công khai', value: onOff(extra.searchGroupPublicOnly), hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup },
@@ -785,22 +785,22 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     { label: 'Thành viên tối thiểu', value: extra.minSearchGroupMembers ?? 0, hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup },
     { label: 'Bài đăng tối thiểu/ngày', value: extra.minSearchGroupPostsPerDay ?? 0, hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup },
     { label: 'Lấy thông tin quản trị viên group', value: onOff(extra.isFindFacebookGroupAdmins), hidden: actionId !== 'facebook_find_data_search' || !extra.isFindFacebookGroup },
-    { label: 'Lọc từ khóa bài viết', value: extra.isFindPostByKeywords ? textOrDash(extra.postKeywords) : 'Tắt', fullWidth: true, hidden: !extra.isFindPostByKeywords && !extra.postKeywords },
+    { label: 'Lọc từ khoá bài viết', value: extra.isFindPostByKeywords ? textOrDash(extra.postKeywords) : 'Tắt', fullWidth: true, hidden: !extra.isFindPostByKeywords && !extra.postKeywords },
     { label: 'Lọc AI bài viết', value: extra.isFindPostByContentAI ? textOrDash(extra.postContentAI) : 'Tắt', fullWidth: true, hidden: !extra.isFindPostByContentAI && !extra.postContentAI },
-    { label: 'Lọc từ khóa comment', value: extra.isFindCommentByKeywords ? textOrDash(extra.commentKeywords) : 'Tắt', fullWidth: true, hidden: !extra.isFindCommentByKeywords && !extra.commentKeywords },
+    { label: 'Lọc từ khoá comment', value: extra.isFindCommentByKeywords ? textOrDash(extra.commentKeywords) : 'Tắt', fullWidth: true, hidden: !extra.isFindCommentByKeywords && !extra.commentKeywords },
     { label: 'Lọc AI comment', value: extra.isFindCommentByContentAI ? textOrDash(extra.commentContentAI) : 'Tắt', fullWidth: true, hidden: !extra.isFindCommentByContentAI && !extra.commentContentAI },
-    { label: 'Đẩy UID sang campaign', value: formatCampaignRefs(extra.findUidTargetCampaignIds, campaigns), hidden: !extra.findUidTargetCampaignIds?.length },
-    { label: 'Đẩy link post sang campaign', value: formatCampaignRefs(extra.findPostLinkTargetCampaignIds, campaigns), hidden: !extra.findPostLinkTargetCampaignIds?.length },
+    { label: 'Đẩy UID sang chiến dịch', value: formatCampaignRefs(extra.findUidTargetCampaignIds, campaigns), hidden: !extra.findUidTargetCampaignIds?.length },
+    { label: 'Đẩy link post sang chiến dịch', value: formatCampaignRefs(extra.findPostLinkTargetCampaignIds, campaigns), hidden: !extra.findPostLinkTargetCampaignIds?.length },
     { label: 'Đẩy SĐT sang SMS', value: textOrDash(getNumberList(extra.findPhoneSmsTargetCampaignIds).join(', ')), hidden: !extra.findPhoneSmsTargetCampaignIds?.length },
     { label: 'Đẩy SĐT sang Zalo Web', value: textOrDash(getNumberList(extra.findPhoneZaloWebTargetCampaignIds).join(', ')), hidden: !extra.findPhoneZaloWebTargetCampaignIds?.length },
     { label: 'Đẩy SĐT sang Zalo phone', value: formatCampaignRefs(extra.findPhoneZaloMessagePhoneTargetCampaignIds, campaigns), hidden: !extra.findPhoneZaloMessagePhoneTargetCampaignIds?.length },
     { label: 'Đẩy link Zalo sang Zalo Web', value: textOrDash(getNumberList(extra.findZaloGroupLinkWebTargetCampaignIds).join(', ')), hidden: !extra.findZaloGroupLinkWebTargetCampaignIds?.length },
-    { label: 'Đẩy link Zalo sang campaign tham gia group', value: formatCampaignRefs(extra.findZaloGroupLinkJoinTargetCampaignIds, campaigns), hidden: !extra.findZaloGroupLinkJoinTargetCampaignIds?.length },
+    { label: 'Đẩy link Zalo sang chiến dịch tham gia group', value: formatCampaignRefs(extra.findZaloGroupLinkJoinTargetCampaignIds, campaigns), hidden: !extra.findZaloGroupLinkJoinTargetCampaignIds?.length },
     { label: 'Đẩy SĐT sang akaBiz Desktop', value: textOrDash(getNumberList(extra.findPhoneAkaBizDesktopTargetCampaignIds).join(', ')), hidden: !extra.findPhoneAkaBizDesktopTargetCampaignIds?.length },
     { label: 'Đẩy link Zalo sang akaBiz Desktop', value: textOrDash(getNumberList(extra.findZaloGroupLinkAkaBizDesktopTargetCampaignIds).join(', ')), hidden: !extra.findZaloGroupLinkAkaBizDesktopTargetCampaignIds?.length },
-    { label: 'Đẩy group sang campaign đăng bài', value: formatCampaignRefs(extra.findFacebookGroupPostTargetCampaignIds, campaigns), hidden: !extra.findFacebookGroupPostTargetCampaignIds?.length },
-    { label: 'Đẩy group sang campaign comment seeding', value: formatCampaignRefs(extra.findFacebookGroupCommentTargetCampaignIds, campaigns), hidden: !extra.findFacebookGroupCommentTargetCampaignIds?.length },
-    { label: 'Đẩy group sang campaign tham gia group', value: formatCampaignRefs(extra.findFacebookGroupJoinTargetCampaignIds, campaigns), hidden: !extra.findFacebookGroupJoinTargetCampaignIds?.length },
+    { label: 'Đẩy group sang chiến dịch đăng bài', value: formatCampaignRefs(extra.findFacebookGroupPostTargetCampaignIds, campaigns), hidden: !extra.findFacebookGroupPostTargetCampaignIds?.length },
+    { label: 'Đẩy group sang chiến dịch comment seeding', value: formatCampaignRefs(extra.findFacebookGroupCommentTargetCampaignIds, campaigns), hidden: !extra.findFacebookGroupCommentTargetCampaignIds?.length },
+    { label: 'Đẩy group sang chiến dịch tham gia group', value: formatCampaignRefs(extra.findFacebookGroupJoinTargetCampaignIds, campaigns), hidden: !extra.findFacebookGroupJoinTargetCampaignIds?.length },
     { label: 'Đẩy SĐT sang Nhóm data', value: textOrDash(extra.findDataTargetDataGroups?.phone?.groupName), hidden: !extra.findDataTargetDataGroups?.phone },
     { label: 'Đẩy link group Zalo sang Nhóm data', value: textOrDash(extra.findDataTargetDataGroups?.zalo_group_link?.groupName), hidden: !extra.findDataTargetDataGroups?.zalo_group_link },
     { label: 'Đẩy UID Facebook sang Nhóm data', value: textOrDash(extra.findDataTargetDataGroups?.facebook_uid?.groupName), hidden: !extra.findDataTargetDataGroups?.facebook_uid },
@@ -864,17 +864,17 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
             hidden: campaign.dataTargetSourceMode !== 'data_group'
           },
           {
-            label: 'Target phù hợp duy nhất',
+            label: 'Data phù hợp (không trùng)',
             value: dataGroupStats?.uniqueCompatibleTargetCount ?? '-',
             hidden: campaign.dataTargetSourceMode !== 'data_group'
           },
           {
-            label: 'Campaign input đã tạo (toàn kỳ)',
+            label: 'Data đã thêm vào chiến dịch (từ đầu)',
             value: dataGroupStats?.campaignInputCount ?? '-',
             hidden: campaign.dataTargetSourceMode !== 'data_group'
           },
           {
-            label: 'Input mới (lần ingest gần nhất)',
+            label: 'Data mới (lần nạp gần nhất)',
             value: dataGroupStats?.insertedInputCount ?? '-',
             hidden: campaign.dataTargetSourceMode !== 'data_group'
           },
@@ -938,7 +938,7 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
             hidden: !extra.advancedContentEnabled
           },
           {
-            label: 'Nhóm snapshot',
+            label: 'Nhóm mẫu đã chép',
             value: extra.advancedContentGroupSnapshot
               ? `${extra.advancedContentGroupSnapshot.groupName} (#${extra.advancedContentGroupSnapshot.groupId}) · ${extra.advancedContentGroupSnapshot.templateCount} mẫu · ${extra.advancedContentGroupSnapshot.itemCount} nội dung · ${formatDateTime(extra.advancedContentGroupSnapshot.capturedAt)}`
               : '-',

@@ -22,14 +22,13 @@ import {
   CAMPAIGN_LIST_SORT_OPTIONS, CAMPAIGN_LIST_SORT_TEXT, DEFAULT_CAMPAIGN_LIST_SORT, campaignDraftSortDate, campaignListStorageKey, campaignSortDateField,
   campaignSortDirLabel, campaignSortOption, defaultCampaignSortDir, parseCampaignListSort, serializeCampaignListSort
 } from '../../../../shared/campaignListSort'
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
+import { Plus, Trash2, Edit3, RefreshCw, Settings2, Copy, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pause, Play, X, Download, Check, Search, Sparkles, Eye, LogIn, Info, History, Merge, CalendarDays, CircleDot, Monitor, Hash, AtSign, ListTodo, Upload, Users, SlidersHorizontal, FileText, Zap, Layers, FolderOpen, ArrowUpDown, ArrowUp, ArrowDown, Loader2, Maximize2, Minimize2 } from 'lucide-react'
 import { loadSelectedCampaignInputData } from '../../../../shared/campaignInputDataSelection'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../../stores/authStore'
-import ListingPostFormModal from '../ListingPost/ListingPostFormModal'
-import ListingSourceFormModal from '../ListingPost/ListingSourceFormModal'
 import { ListingEntryMenu } from '../ListingPost/ListingEntryMenu'
 import { isListingSourceCampaignSettings } from '../../../../shared/listingSource'
 import { LISTING_SITE_HOME_URLS, getListingSiteByActionId, isListingPostAction, type ListingSite } from '../../../../shared/listingPost'
@@ -77,21 +76,28 @@ import {
 } from '../../../../shared/types'
 import type { CampaignDraftSummary } from '../../../../shared/campaignDrafts'
 import { getVietnamMobileCarrier, getVietnamMobileCarrierLabel } from '../../../../shared/phone'
-import { utils, writeFile } from 'xlsx'
 import {
-  applyFacebookGroupCard, applyFacebookGroupCards, buildFoundDataWorkbook, buildFoundGroupAdminList, buildFoundGroupAdminWorkbook,
+  applyFacebookGroupCard, applyFacebookGroupCards, buildFoundGroupAdminList,
   describeFacebookGroup, needsFacebookGroupCard, needsFacebookGroupCards, toFacebookGroupList,
   type FacebookGroupDisplay, type FoundDataExportItem, type FoundDataKind, type FoundFacebookGroup
-} from './foundDataExport'
+} from './foundDataModel'
 import { useFoundFacebookGroupCards } from './useFoundFacebookGroupCards'
-import { buildWebScanWorkbook, collectWebScanRecords, webScanFieldColumns } from './webScanFoundData'
-import { buildTiktokOwnersWorkbook, collectTiktokOwners, tiktokFoundColumns } from './tiktokFoundData'
+import { collectWebScanRecords, webScanFieldColumns } from './webScanFoundModel'
+import { collectTiktokOwners, tiktokFoundColumns } from './tiktokFoundModel'
 import { extractTiktokBioContacts, tiktokCollectFieldValue } from '../../../../shared/tiktokCollect'
 import { getWebScanSite, isWebFindDataAction, normalizeWebScanCampaignSettings, WEB_SCAN_SITE_LABELS } from '../../../../shared/webScan'
 import { facebookGroupUrlKey } from '../../../../shared/facebookSearchGroupCard'
 import { appendFacebookGroupExportColumns, canExportFacebookGroupMetadata } from '../../../../shared/facebookGroupExport'
-import CampaignFormModal from './CampaignFormModal'
-import CampaignAgentFormModal from './CampaignAgentFormModal'
+import { lazyModal, whenIdle } from '../../lib/lazyModal'
+// Hai form lớn (~1 MB mỗi form) chỉ tải khi mở, tải sẵn lúc rảnh.
+const CampaignFormModal = lazyModal(() => import('./CampaignFormModal'))
+const CampaignAgentFormModal = lazyModal(() => import('./CampaignAgentFormModal'))
+const AddDataToCurrentCampaignModal = lazyModal(() => import('./AddDataToCurrentCampaignModal'))
+const CampaignContentMediaUpdateModal = lazyModal(() => import('./CampaignQuickEditModals').then(module => ({ default: module.CampaignContentMediaUpdateModal })))
+const CampaignLimitUpdateModal = lazyModal(() => import('./CampaignQuickEditModals').then(module => ({ default: module.CampaignLimitUpdateModal })))
+const AutomationFormModal = lazyModal(() => import('../Automation/AutomationFormModal'))
+const ListingPostFormModal = lazyModal(() => import('../ListingPost/ListingPostFormModal'))
+const ListingSourceFormModal = lazyModal(() => import('../ListingPost/ListingSourceFormModal'))
 import { isAgentDraft } from '../../../../shared/campaignAgent'
 import CampaignDraftRow from './CampaignDraftRow'
 import CampaignAssistantMenu from './CampaignAssistantMenu'
@@ -101,7 +107,6 @@ import { AI_CHAT_DESKTOP_GROUP } from '../../../../shared/aiChatDesktop'
 import { AiChatStartModal } from '../AiChat/AiChatStartModal'
 import { aiChatAttention, useAiChatAttention } from '../AiChat/aiChatStore'
 import { useCampaignDrafts } from './useCampaignDrafts'
-import { CampaignContentMediaUpdateModal, CampaignLimitUpdateModal } from './CampaignQuickEditModals'
 import ActionManagerModal from './ActionManagerModal'
 import AccountInfoView from './AccountInfoView'
 import AccountInfoModal from './AccountInfoModal'
@@ -123,16 +128,26 @@ import type { CampaignResultRecipientIpcQuery } from '../../../../shared/campaig
 import { INBOX_UNVERIFIED_FILTER_LABEL, pageInboxFailure } from '../../../../shared/pageInboxResult'
 import { buildCampaignContentPreview } from './campaignContentPreview'
 import { getContentTemplateChannelForAction } from './contentTemplateCampaignUtils'
-import AutomationFormModal from '../Automation/AutomationFormModal'
 import { formatAutomationTriggerLabel } from '../Automation/automationDisplay'
 import type { OpenGeneralSettings } from '../Settings/GeneralSettingsModal'
 import { canUsePlatform } from '../../utils/entitlements'
 import { isZaloWebAccount } from '../../utils/accountLabels'
 import { createDataGroupRequestId } from '../DataGroups/dataGroupApi'
-import AddDataToCurrentCampaignModal, { isAddDataSupportedForCampaign } from './AddDataToCurrentCampaignModal'
+import { isAddDataSupportedForCampaign } from './addDataSupport'
 import { uidAccountGuardApplies } from '../../../../shared/campaignUidAccountGuard'
 import { checkUidAccountGuard, showUidAccountGuard } from '../../lib/uidAccountGuardPrompt'
 import { DataGroupSyncReopenDialog } from './DataGroupSyncFields'
+import { campaignShortReason } from '../../../../shared/campaignShortReason'
+import { campaignRepeatIntervalLabel, readCampaignRepeat } from '../../../../shared/campaignRepeat'
+import { showToast } from '../../stores/toastStore'
+import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
+import { clampCampaignPane, useUiLayoutStore, type UiLayout } from '../../stores/uiLayoutStore'
+import { useCampaignTodayStore } from '../../stores/campaignTodayStore'
+import { campaignRowView, sumTodayLimits, type CampaignRowMainAction } from '../../../../shared/campaignRowView'
+import CampaignActionMenu, { type CampaignMenuGroup } from './CampaignActionMenu'
+import CampaignListRow, { CampaignDraftListRow, type CampaignListRowHandlers } from './CampaignListRow'
+import CampaignOverviewTab, { type CampaignOverviewEdit } from './CampaignOverviewTab'
+import CampaignTopRow from './CampaignTopRow'
 
 /**
  * Việc mở màn của chiến dịch từ panel bên phải: các mục của Chẩn đoán (`DiagnosticAction`, cũng là danh mục AI của Chẩn đoán nên không
@@ -163,9 +178,48 @@ interface CampaignPanelProps {
   aiChatAgents?: AiChatAgents | null
   dataGroupCampaignRequest?: DataGroupCampaignNavigationRequest | null
   onDataGroupCampaignRequestHandled?: (requestId: number) => void
+  /** Giao diện mới (4 cột, chi tiết bên phải) hoặc giao diện cũ; hai kiểu dùng chung toàn bộ dữ liệu và lệnh. */
+  layout?: UiLayout
+  /** Thẻ Hôm nay / Cần xử lý (giao diện mới). */
+  renderToday?: (actions: CampaignTodayActions) => ReactNode
+  /** Hàng nút tài khoản (giao diện mới). */
+  accountStrip?: ReactNode
+  /** Khung Tiến trình / Trợ lý, hiện bên phải khi không mở chi tiết (giao diện mới). */
+  sidePane?: ReactNode
 }
 
-type DetailTab = 'listingPost' | 'randomRun' | 'info' | 'data' | 'actions' | 'report' | 'accountActions' | 'contentPreview' | 'automation' | 'automationActivation' | 'emailLinks' | 'runLog' | 'accountInfo' | 'foundData' | 'findDataLog' | 'postSearchLog' | 'findDataCampaigns' | 'sourceCampaigns'
+export interface CampaignTodayActions {
+  open: (campaign: CampaignListItem) => void
+  run: (campaign: CampaignListItem, action: CampaignRowMainAction | 'addData') => void
+}
+
+/** Năm nhóm của khung chi tiết giao diện mới. */
+type DetailGroup = 'overview' | 'data' | 'results' | 'content' | 'log'
+const DETAIL_GROUPS: Array<{ key: DetailGroup; label: string }> = [
+  { key: 'overview', label: 'Tổng quan' }, { key: 'data', label: 'Data' }, { key: 'results', label: 'Kết quả' },
+  { key: 'content', label: 'Nội dung' }, { key: 'log', label: 'Nhật ký' }
+]
+/** Các tab chủ yếu là bảng rộng: khung bên phải tự nới khi mở. */
+const WIDE_DETAIL_TABS: ReadonlySet<DetailTab> = new Set<DetailTab>(['data', 'actions', 'report', 'foundData', 'findDataLog', 'postSearchLog', 'findDataCampaigns', 'sourceCampaigns', 'automationActivation', 'emailLinks', 'listingPost', 'accountActions', 'randomRun'])
+interface DetailTabItem { key: DetailTab; group: DetailGroup; label: string; short?: string; onSelect?: () => void; onHover?: () => void }
+
+type CampaignStatusTab = 'all' | 'attention' | 'đang chạy' | 'chờ xử lý' | 'tạm dừng' | 'hoàn thành' | 'draft'
+/** Thời gian còn bấm Hoàn tác sau khi xoá một chiến dịch (giao diện mới). */
+const CAMPAIGN_DELETE_UNDO_MS = 8000
+
+const CAMPAIGN_STATUS_TABS: Array<{ key: CampaignStatusTab; label: string }> = [
+  { key: 'all', label: 'Tất cả' }, { key: 'attention', label: 'Cần xử lý' }, { key: 'đang chạy', label: 'Đang chạy' },
+  { key: 'chờ xử lý', label: 'Chờ chạy' }, { key: 'tạm dừng', label: 'Tạm dừng' }, { key: 'hoàn thành', label: 'Hoàn thành' }, { key: 'draft', label: 'Bản nháp' }
+]
+const PLATFORM_PREFIX: Record<string, string> = { zalo: 'Zalo', facebook: 'Facebook', sms: 'SMS', email: 'Email', tiktok: 'TikTok', web: 'Website' }
+/** "Zalo, nhắn tin theo SĐT"; tên loại đã có tên nền tảng thì giữ nguyên. */
+const campaignTypeText = (platform: string, actionLabel: string): string => {
+  const prefix = PLATFORM_PREFIX[platform]
+  if (!prefix || actionLabel.toLowerCase().includes(prefix.toLowerCase())) return actionLabel
+  return `${prefix}, ${actionLabel.charAt(0).toLowerCase()}${actionLabel.slice(1)}`
+}
+
+type DetailTab = 'overview' | 'listingPost' | 'randomRun' | 'info' | 'data' | 'actions' | 'report' | 'accountActions' | 'contentPreview' | 'automation' | 'automationActivation' | 'emailLinks' | 'runLog' | 'accountInfo' | 'foundData' | 'findDataLog' | 'postSearchLog' | 'findDataCampaigns' | 'sourceCampaigns'
 type CampaignTimePreset = 'all' | 'today' | 'yesterday' | '7_days' | '30_days' | 'this_month' | 'last_month' | '60_days' | '90_days' | 'custom'
 type CampaignFilterDropdown = 'sort' | 'time' | 'account' | 'status' | 'platform' | 'action'
 type DetailFilterDropdown = 'inputDataTime' | 'inputDataStatus' | 'inputDataOrigin' | 'inputDataSort' | 'actionsTime' | 'actionsStatus' | 'actionsSort' | 'actionsAction' | 'findDataLogScope'
@@ -733,6 +787,8 @@ const COMMENT_SEEDING_POST_ACTION_ID = 'facebook_comment_seeding_post'
 const ZALO_MESSAGE_PHONE_ACTION_ID = 'zalo_message_phone'
 const CAMPAIGN_INPUT_DATA_PAGE_SIZE = 100
 const CAMPAIGN_DETAIL_PAGE_SIZE = 100
+/** Rê chuột đủ lâu mới nạp trước, lướt ngang qua thì không đọc gì. */
+const HOVER_PREFETCH_DELAY_MS = 250
 const POST_SEARCH_LOG_EVENT_TYPES = ['extract_post_data', 'comment_seeding_post_search_summary']
 const FIND_DATA_TARGET_FIELDS = [
   'findUidTargetCampaignIds',
@@ -1930,15 +1986,28 @@ function AddInputDataToCampaignModal({
   )
 }
 
-export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionRequest, onDiagnosticsChanged, isActive, filterAccountId, accountInfoOpenRequest, randomPlanRequest, onClearFilter, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, onAskAssistant, aiChatAgents = null, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled }: CampaignPanelProps) {
+export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionRequest, onDiagnosticsChanged, isActive, filterAccountId, accountInfoOpenRequest, randomPlanRequest, onClearFilter, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, onAskAssistant, aiChatAgents = null, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, layout = 'classic', renderToday, accountStrip, sidePane }: CampaignPanelProps) {
+  const isNewLayout = layout === 'new'
+  const homeTab: DetailTab = isNewLayout ? 'overview' : 'info'
+  const listTopRef = useRef<HTMLDivElement>(null)
+  const [listNarrow, setListNarrow] = useState(false)
+  useLayoutEffect(() => {
+    const element = listTopRef.current
+    if (!element || !isNewLayout) return
+    const read = () => setListNarrow(element.getBoundingClientRect().width < 620)
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [isNewLayout])
   const [aiChatStart, setAiChatStart] = useState<{ campaign: CampaignListItem; project: AiChatProject } | null>(null)
   const aiChatAttentionState = useAiChatAttention()
   const {
     accounts, campaigns, campaignActions, campaignPage, campaignPageError, campaignPageResultKey, campaignSourcesRevision, campaignCatalog, loadCampaignCatalog, configureCampaignPage, setCampaignPageActive,
     campaignConfigs, campaignLogs, loadingCampaignConfigIds, loadingCampaignLogIds,
-    campaignInputData, campaignInputDataTotal, loadingCampaignInputData,
+    campaignInputData, campaignInputDataTotal, loadingCampaignInputData, campaignInputDataCached,
     campaignDetails, loadingCampaignDetails,
-    campaignDetailPageItems, campaignDetailPageTotal, loadingCampaignDetailPage, campaignDetailPageError,
+    campaignDetailPageItems, campaignDetailPageTotal, loadingCampaignDetailPage, campaignDetailPageCached, campaignDetailPageError,
     emailCampaignLinkTrackings, emailCampaignLinkTrackingCampaignId, loadingEmailCampaignLinkTrackings,
     campaignRunEvents, loadingCampaignRunEvents,
     campaignRelationSummaries, loadingCampaignRelationSummaries,
@@ -1947,7 +2016,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     bulkUpdateCampaignStatus, bulkDeleteCampaigns,
     bulkUpdateCampaignInputDataStatus, addCampaignInputDataToCampaign, addCampaignInputDataRows,
     loadCampaignInputData, refreshCampaignInputData, loadCampaignDetails, loadCampaignDetailPage, loadEmailCampaignLinkTrackings, loadCampaignRunEvents, loadCampaignRelationSummaries
-  } = useCampaignStore()
+  } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, campaigns: state.campaigns, campaignActions: state.campaignActions, campaignPage: state.campaignPage, campaignPageError: state.campaignPageError, campaignPageResultKey: state.campaignPageResultKey, campaignSourcesRevision: state.campaignSourcesRevision, campaignCatalog: state.campaignCatalog, loadCampaignCatalog: state.loadCampaignCatalog, configureCampaignPage: state.configureCampaignPage, setCampaignPageActive: state.setCampaignPageActive, campaignConfigs: state.campaignConfigs, campaignLogs: state.campaignLogs, loadingCampaignConfigIds: state.loadingCampaignConfigIds, loadingCampaignLogIds: state.loadingCampaignLogIds, campaignInputData: state.campaignInputData, campaignInputDataTotal: state.campaignInputDataTotal, loadingCampaignInputData: state.loadingCampaignInputData, campaignInputDataCached: state.campaignInputDataCached, campaignDetails: state.campaignDetails, loadingCampaignDetails: state.loadingCampaignDetails, campaignDetailPageItems: state.campaignDetailPageItems, campaignDetailPageTotal: state.campaignDetailPageTotal, loadingCampaignDetailPage: state.loadingCampaignDetailPage, campaignDetailPageCached: state.campaignDetailPageCached, campaignDetailPageError: state.campaignDetailPageError, emailCampaignLinkTrackings: state.emailCampaignLinkTrackings, emailCampaignLinkTrackingCampaignId: state.emailCampaignLinkTrackingCampaignId, loadingEmailCampaignLinkTrackings: state.loadingEmailCampaignLinkTrackings, campaignRunEvents: state.campaignRunEvents, loadingCampaignRunEvents: state.loadingCampaignRunEvents, campaignRelationSummaries: state.campaignRelationSummaries, loadingCampaignRelationSummaries: state.loadingCampaignRelationSummaries, loadCampaigns: state.loadCampaigns, loadCampaignConfig: state.loadCampaignConfig, loadCampaignActions: state.loadCampaignActions, loadAccounts: state.loadAccounts, updateCampaign: state.updateCampaign, deleteCampaign: state.deleteCampaign, bulkUpdateCampaignStatus: state.bulkUpdateCampaignStatus, bulkDeleteCampaigns: state.bulkDeleteCampaigns, bulkUpdateCampaignInputDataStatus: state.bulkUpdateCampaignInputDataStatus, addCampaignInputDataToCampaign: state.addCampaignInputDataToCampaign, addCampaignInputDataRows: state.addCampaignInputDataRows, loadCampaignInputData: state.loadCampaignInputData, refreshCampaignInputData: state.refreshCampaignInputData, loadCampaignDetails: state.loadCampaignDetails, loadCampaignDetailPage: state.loadCampaignDetailPage, loadEmailCampaignLinkTrackings: state.loadEmailCampaignLinkTrackings, loadCampaignRunEvents: state.loadCampaignRunEvents, loadCampaignRelationSummaries: state.loadCampaignRelationSummaries })))
   const { snapshot: campaignVisibility } = useCampaignTypeVisibility()
   const campaignSourceScope = useAuthStore(s => s.user ? `${s.user.organizationId}:${s.user.staffId}` : null)
   const pendingReasons = useCampaignPendingReasons(campaigns, campaignSourceScope)
@@ -1989,22 +2058,31 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [campaignFormNotice, setCampaignFormNotice] = useState<string | undefined>(undefined)
   const [campaignFormPausedByForm, setCampaignFormPausedByForm] = useState(false)
   const [campaignFormKey, setCampaignFormKey] = useState(0)
+  // Tạo nhanh (docs/UI_UX_SPEED_PLAN.md mục D): nút Tạo chiến dịch mở "quick", mục Form đầy đủ mở "full".
+  const [campaignFormView, setCampaignFormView] = useState<'quick' | 'full'>('full')
   const [cloneFromId, setCloneFromId] = useState<number | undefined>(undefined)
   const [campaignFormInitialActionId, setCampaignFormInitialActionId] = useState<string | undefined>(undefined)
   const [campaignFormInitialDetails, setCampaignFormInitialDetails] = useState<Partial<CampaignInputData>[] | undefined>(undefined)
   const [campaignFormInitialDataGroup, setCampaignFormInitialDataGroup] = useState<DataGroup | undefined>(undefined)
   const [campaignFormModalZIndex, setCampaignFormModalZIndex] = useState<number | undefined>(undefined)
   const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null)
+  const selectedCampaignIdRef = useRef<number | null>(null)
+  selectedCampaignIdRef.current = selectedCampaignId
   const navigationLoadRequestedRef = useRef<number | null>(null)
   const [navigationLoadCompletedRequestId, setNavigationLoadCompletedRequestId] = useState<number | null>(null)
   const [detailDockOpen, setDetailDockOpen] = useState(true)
-  const [detailTab, setDetailTab] = useState<DetailTab>('info')
+  // Chiến dịch vừa bấm Xoá ở giao diện mới: ẩn khỏi danh sách trong lúc còn Hoàn tác được.
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<number[]>([])
+  const pendingDeleteTimers = useRef(new Map<number, { timer: number; campaign: CampaignListItem }>())
+  const [detailTab, setDetailTab] = useState<DetailTab>(homeTab)
   // Tab Báo cáo giữ nguyên số đã tải khi chuyển qua tab khác của cùng chiến dịch (như Web); đổi chiến dịch/đóng khung thì tải lại.
   const [reportCampaignId, setReportCampaignId] = useState<number | null>(null)
   // Mục menu "Xem báo cáo chi tiết" dựng lại tab Báo cáo (đọc số mới) như Web.
   const [reportOpenRevision, setReportOpenRevision] = useState(0)
   const [randomPlanAccountId, setRandomPlanAccountId] = useState<number | null>(null)
   const randomPlanAccount = accounts.find(account => account.id === randomPlanAccountId)
+  // Tải sẵn form chiến dịch lúc rảnh để lần bấm "Thêm chiến dịch" đầu tiên không phải chờ.
+  useEffect(() => whenIdle(() => { CampaignFormModal.preload() }, 6000), [])
   useEffect(() => {
     if (!randomPlanRequest) return
     setRandomPlanAccountId(randomPlanRequest.accountId)
@@ -2051,6 +2129,27 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [zaloLoginEvent, setZaloLoginEvent] = useState<ZaloLoginQrEvent | null>(null)
   const [zaloLoginStarting, setZaloLoginStarting] = useState(false)
   const [detailDockHeight, setDetailDockHeight] = useState<number | null>(null)
+  // Giao diện mới
+  const [paneExpanded, setPaneExpanded] = useState(false)
+  const [showFilters, setShowFilters] = useState(false)
+  const [attentionOnly, setAttentionOnly] = useState(false)
+  const statusCountsRef = useRef<{ key: string; counts: Partial<Record<CampaignStatusTab, number>> }>({ key: '', counts: {} })
+  const { campaignPaneWidth, campaignWidePaneWidth } = useUiLayoutStore(useShallow(state => ({ campaignPaneWidth: state.campaignPaneWidth, campaignWidePaneWidth: state.campaignWidePaneWidth })))
+  // Dòng chiến dịch nhận một bộ lệnh không đổi qua các lần vẽ (gọi bản mới nhất qua ref) nên chỉ dòng có thay đổi mới vẽ lại.
+  const rowActionsRef = useRef<(CampaignListRowHandlers & { main: (campaign: CampaignListItem, action: CampaignRowMainAction | 'addData') => void }) | null>(null)
+  const rowHandlers = useMemo<CampaignListRowHandlers>(() => ({
+    open: campaign => rowActionsRef.current?.open(campaign),
+    hover: campaign => rowActionsRef.current?.hover(campaign),
+    hoverEnd: () => rowActionsRef.current?.hoverEnd(),
+    toggleSelect: campaign => rowActionsRef.current?.toggleSelect(campaign),
+    main: (campaign, action) => rowActionsRef.current?.main(campaign, action),
+    menu: (campaign, event, fromPointer) => rowActionsRef.current?.menu(campaign, event, fromPointer),
+    limits: campaign => rowActionsRef.current?.limits(campaign)
+  }), [])
+  const todayActions = useMemo<CampaignTodayActions>(() => ({
+    open: campaign => { const run = rowActionsRef.current; if (run && useCampaignStore.getState().selectedCampaignId !== campaign.id) run.open(campaign) },
+    run: (campaign, action) => rowActionsRef.current?.main(campaign, action)
+  }), [])
   const [foundDataExportKinds, setFoundDataExportKinds] = useState<Set<FoundDataKind>>(
     () => new Set(FOUND_DATA_EXPORT_OPTIONS.map(option => option.kind))
   )
@@ -2194,7 +2293,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     ? accounts.find(account => account.id === selectedCampaignSummary.accountId && account.facebookRandomRunEnabled)
     : undefined
   useEffect(() => {
-    if (detailTab === 'randomRun' && !randomRunAccount) setDetailTab('info')
+    if (detailTab === 'randomRun' && !randomRunAccount) setDetailTab(homeTab)
   }, [detailTab, randomRunAccount])
   const selectedCampaignConfig = selectedCampaignId ? campaignConfigs[selectedCampaignId] : undefined
   // Tab "Tin đăng" của chiến dịch đăng tin (không có ở chiến dịch Copy từ nguồn: tin nằm ở form nguồn).
@@ -2203,7 +2302,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     ? getListingSiteByActionId(selectedCampaignSummary.actionId) : null
   const selectedListingPostId = Number(selectedListingSettings?.listingPostId) > 0 ? Number(selectedListingSettings?.listingPostId) : null
   useEffect(() => {
-    if (detailTab === 'listingPost' && !selectedListingSite) setDetailTab('info')
+    if (detailTab === 'listingPost' && !selectedListingSite) setDetailTab(homeTab)
   }, [detailTab, selectedListingSite])
   useEffect(() => { setFoundDataView('groups') }, [selectedCampaignId])
   const selectedContentPreview = useMemo(
@@ -2225,6 +2324,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       setCampaignFormInitialActionId(undefined)
       setCampaignFormInitialDetails(undefined)
       setCampaignFormInitialDataGroup(request.group ?? undefined)
+      setCampaignFormView(request.view === 'quick' && !request.group ? 'quick' : 'full')
+      setCampaignFormKey(key => key + 1)
       setCampaignFormModalZIndex(3800)
       setShowForm(true)
       onDataGroupCampaignRequestHandled?.(request.requestId)
@@ -2268,7 +2369,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       }
       setAccountInfoAccountId(campaign.accountId ?? null)
       setSelectedCampaignId(campaign.id)
-      setDetailTab('info')
+      setDetailTab(homeTab)
       setDetailDockOpen(true)
       onDataGroupCampaignRequestHandled?.(request.requestId)
       return
@@ -2372,7 +2473,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }, [isActive, detailDockOpen, loadCampaignConfig, selectedCampaignSummary?.actionId, selectedCampaignConfig, selectedCampaignId])
 
   useEffect(() => {
-    if (!isActive || !detailDockOpen || !selectedCampaignId || (detailTab !== 'info' && detailTab !== 'contentPreview')) return
+    if (!isActive || !detailDockOpen || !selectedCampaignId || (detailTab !== 'info' && detailTab !== 'overview' && detailTab !== 'contentPreview')) return
     if (selectedCampaignConfig) return
     void loadCampaignConfig(selectedCampaignId).catch(err => {
       console.error('Failed to load selected campaign config:', err)
@@ -2380,7 +2481,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }, [isActive, detailDockOpen, detailTab, loadCampaignConfig, selectedCampaignConfig, selectedCampaignId])
 
   useEffect(() => {
-    if (detailTab === 'contentPreview' && !supportsContentPreview) setDetailTab('info')
+    if (detailTab === 'contentPreview' && !supportsContentPreview) setDetailTab(homeTab)
   }, [detailTab, supportsContentPreview])
 
   const loadOlderHistory = useCampaignRunLog(selectedCampaignId, isActive && detailDockOpen && detailTab === 'runLog')
@@ -2389,49 +2490,54 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (detailTab === 'report' && selectedCampaignId) setReportCampaignId(selectedCampaignId)
   }, [detailTab, selectedCampaignId])
 
+  // Câu hỏi của hai tab đọc theo trang; lượt nạp trước khi rê chuột dùng đúng câu này nên lúc mở tab lấy được trang đã nạp.
+  const inputDataPageQuery = (page: number) => {
+    const dateStart = inputDataFilters.timePreset === 'all'
+      ? null
+      : parseDateInputBoundary(inputDataFilters.dateFrom, 'start')
+    const dateEnd = inputDataFilters.timePreset === 'all'
+      ? null
+      : parseDateInputBoundary(inputDataFilters.dateTo, 'end')
+    return {
+      sort: inputDataSort,
+      search: debouncedInputDataSearch.trim() || undefined,
+      status: inputDataFilters.status as CampaignInputStatus | '',
+      originFilter: inputDataOriginFilter,
+      dateFrom: dateStart?.toISOString() || null,
+      dateTo: dateEnd?.toISOString() || null,
+      offset: (page - 1) * CAMPAIGN_INPUT_DATA_PAGE_SIZE,
+      limit: CAMPAIGN_INPUT_DATA_PAGE_SIZE
+    }
+  }
+  // Nạp trước khi rê chuột (phương án tốc độ A7): dòng chiến dịch nạp cấu hình, nút tab nạp trang đầu. Mỗi trang tối đa một lần mỗi phút.
+  const hoverTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
+  const hoverPrefetch = (run: () => void) => {
+    window.clearTimeout(hoverTimer.current)
+    hoverTimer.current = window.setTimeout(run, HOVER_PREFETCH_DELAY_MS)
+  }
+  const cancelHoverPrefetch = () => window.clearTimeout(hoverTimer.current)
+  const prefetchCampaignConfig = (campaignId: number) => hoverPrefetch(() => {
+    const state = useCampaignStore.getState()
+    if (!state.campaignConfigs[campaignId] && !state.loadingCampaignConfigIds[campaignId]) void state.loadCampaignConfig(campaignId).catch(() => {})
+  })
+  const prefetchDetailTab = (tab: DetailTab) => {
+    if (!selectedCampaignId || tab === detailTab) return
+    if (tab === 'data') hoverPrefetch(() => void useCampaignStore.getState().prefetchCampaignPage('data', selectedCampaignId, inputDataPageQuery(1)))
+    else if (tab === 'actions' && !resultMerged) hoverPrefetch(() => void useCampaignStore.getState().prefetchCampaignPage('result', selectedCampaignId, getCampaignDetailPageQuery(0, CAMPAIGN_DETAIL_PAGE_SIZE)))
+  }
+
   // Load only the data needed by the active campaign detail tab.
   useEffect(() => {
     if (!selectedCampaignId) return
     if (detailTab === 'data') {
-      const dateStart = inputDataFilters.timePreset === 'all'
-        ? null
-        : parseDateInputBoundary(inputDataFilters.dateFrom, 'start')
-      const dateEnd = inputDataFilters.timePreset === 'all'
-        ? null
-        : parseDateInputBoundary(inputDataFilters.dateTo, 'end')
-      loadCampaignInputData(selectedCampaignId, {
-        sort: inputDataSort,
-        search: debouncedInputDataSearch.trim() || undefined,
-        status: inputDataFilters.status as CampaignInputStatus | '',
-        originFilter: inputDataOriginFilter,
-        dateFrom: dateStart?.toISOString() || null,
-        dateTo: dateEnd?.toISOString() || null,
-        offset: (inputDataPage - 1) * CAMPAIGN_INPUT_DATA_PAGE_SIZE,
-        limit: CAMPAIGN_INPUT_DATA_PAGE_SIZE
-      })
+      loadCampaignInputData(selectedCampaignId, inputDataPageQuery(inputDataPage))
       return
     }
     if (detailTab === 'actions') {
       // Chế độ gộp tự đọc theo trang của nó (CampaignResultMergedView), không đọc danh sách kết quả.
       if (resultMerged) return
-      const dateStart = actionDetailFilters.timePreset === 'all'
-        ? null
-        : parseDateInputBoundary(actionDetailFilters.dateFrom, 'start')
-      const dateEnd = actionDetailFilters.timePreset === 'all'
-        ? null
-        : parseDateInputBoundary(actionDetailFilters.dateTo, 'end')
-      loadCampaignDetailPage(selectedCampaignId, {
-        sort: actionDetailSort,
-        search: debouncedActionDetailSearch.trim() || undefined,
-        status: actionDetailFilters.status,
-        engagementFilter: actionDetailFilters.engagementFilter,
-        dateFrom: dateStart?.toISOString() || null,
-        dateTo: dateEnd?.toISOString() || null,
-        offset: (actionDetailPage - 1) * CAMPAIGN_DETAIL_PAGE_SIZE,
-        limit: CAMPAIGN_DETAIL_PAGE_SIZE,
-        // "Tất cả" không gửi khóa này nên đọc đúng hàm v2 như trước.
-        ...(resultActionCode === undefined ? {} : { actionCode: resultActionCode })
-      })
+      loadCampaignDetailPage(selectedCampaignId, getCampaignDetailPageQuery((actionDetailPage - 1) * CAMPAIGN_DETAIL_PAGE_SIZE, CAMPAIGN_DETAIL_PAGE_SIZE))
       return
     }
     if (detailTab === 'foundData') {
@@ -2801,7 +2907,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
     const handleDocumentMouseDown = (event: MouseEvent) => {
       const target = event.target
-      if (!(target instanceof Element) || !target.closest('.campaign-action-dropdown, .campaign-action-menu')) {
+      if (!(target instanceof Element) || !target.closest('.campaign-action-dropdown, .campaign-action-menu, .campaign-row2-more')) {
         closeOpenCampaignActionMenu()
       }
     }
@@ -2973,23 +3079,48 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     else onOpenAccountSettings?.(account.id)
   }
 
+  const runDelete = async (campaign: CampaignListItem) => {
+    try {
+      await deleteCampaign(campaign.id)
+      if (selectedCampaignIdRef.current === campaign.id) setSelectedCampaignId(null)
+    } catch (err) {
+      showAlert(formatIpcErrorMessage(err, 'Không thể xoá chiến dịch.'), 'error')
+    } finally {
+      setPendingDeleteIds(ids => ids.filter(id => id !== campaign.id))
+    }
+  }
+
   const handleDelete = (campaign: CampaignListItem) => {
     if (!canDeleteCampaign(campaign.status)) {
       showAlert('Không thể xoá chiến dịch đang chạy.', 'info')
       return
     }
+    // Giao diện mới: không hỏi trước. Dòng ẩn ngay, 8 giây sau mới xoá thật, bấm Hoàn tác thì giữ lại.
+    // Không xoá rồi khôi phục: xoá chiến dịch còn đóng nguồn Nhóm data ở DB, khôi phục không trả lại được.
+    if (isNewLayout) {
+      if (pendingDeleteIds.includes(campaign.id)) return
+      setPendingDeleteIds(ids => [...ids, campaign.id])
+      if (selectedCampaignIdRef.current === campaign.id) setSelectedCampaignId(null)
+      let undone = false
+      const timer = window.setTimeout(() => {
+        pendingDeleteTimers.current.delete(campaign.id)
+        if (!undone) void runDelete(campaign)
+      }, CAMPAIGN_DELETE_UNDO_MS)
+      pendingDeleteTimers.current.set(campaign.id, { timer, campaign })
+      showToast({
+        tone: 'ok', message: `Đã xoá "${campaign.name}".`, actionLabel: 'Hoàn tác', durationMs: CAMPAIGN_DELETE_UNDO_MS,
+        onAction: () => {
+          undone = true
+          window.clearTimeout(timer)
+          pendingDeleteTimers.current.delete(campaign.id)
+          setPendingDeleteIds(ids => ids.filter(id => id !== campaign.id))
+        }
+      })
+      return
+    }
     useUiStore.getState().showConfirm(
       `Xoá chiến dịch "${campaign.name}"?`,
-      async () => {
-        try {
-          await deleteCampaign(campaign.id)
-          if (selectedCampaignId === campaign.id) {
-            setSelectedCampaignId(null)
-          }
-        } catch (err) {
-          showAlert(formatIpcErrorMessage(err, 'Không thể xoá chiến dịch.'), 'error')
-        }
-      },
+      () => runDelete(campaign),
       { title: 'Xoá chiến dịch', confirmText: 'Xoá', variant: 'danger' }
     )
   }
@@ -3017,9 +3148,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     closeCampaignActionMenu()
     try {
       await navigator.clipboard.writeText(String(campaignId))
-      showAlert(`Đã sao chép ID chiến dịch ${campaignId}.`, 'success')
+      showToast({ tone: 'ok', message: `Đã chép mã chiến dịch ${campaignId}.` })
     } catch {
-      showAlert(`Không thể sao chép ID chiến dịch ${campaignId}. Vui lòng thử lại.`, 'error')
+      showAlert(`Chưa chép được mã chiến dịch ${campaignId}. Vui lòng thử lại.`, 'error')
     }
   }
 
@@ -3036,24 +3167,61 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
 
   const handleRowClick = (campaign: CampaignListItem) => {
-    const nextSelectedId = selectedCampaignId === campaign.id ? null : campaign.id
+    // Giao diện mới: đang mở khung Tiến trình / Trợ lý mà bấm lại đúng dòng thì mở chi tiết, không phải bỏ chọn.
+    const shown = !isNewLayout || detailDockOpen
+    const nextSelectedId = selectedCampaignId === campaign.id && shown ? null : campaign.id
     setAccountInfoAccountId(campaign.accountId ?? null)
     setSelectedCampaignId(nextSelectedId)
     if (nextSelectedId) {
-      setDetailTab('info')
+      setDetailTab(homeTab)
     }
     if (!detailDockOpen) setDetailDockOpen(true)
   }
 
-  const handlePause = async (campaign: CampaignListItem) => {
+  // Bấm dừng / chạy tiếp: đổi ngay trên dòng thành "Đang dừng…", có kết quả thì chốt, lỗi thì trả về như cũ (phương án tốc độ A6).
+  const [controlPending, setControlPending] = useState<Record<number, 'pausing' | 'resuming'>>({})
+  const setPending = (id: number, value: 'pausing' | 'resuming' | null) => setControlPending(previous => {
+    const next = { ...previous }
+    if (value) next[id] = value
+    else delete next[id]
+    return next
+  })
+  const pauseFromRow = async (campaign: CampaignListItem) => {
+    if (controlPending[campaign.id]) return
+    setPending(campaign.id, 'pausing')
+    try {
+      if (await handlePause(campaign)) {
+        showToast({ tone: 'ok', message: `Đã tạm dừng "${campaign.name}".`, actionLabel: 'Hoàn tác',
+          onAction: async () => { await handleResume({ ...campaign, status: 'tạm dừng' }) } })
+      }
+    } finally {
+      setPending(campaign.id, null)
+    }
+  }
+  const resumeFromRow = async (campaign: CampaignListItem) => {
+    if (controlPending[campaign.id]) return
+    setPending(campaign.id, 'resuming')
+    try {
+      if (await handleResume(campaign)) {
+        showToast({ tone: 'ok', message: `Đã cho "${campaign.name}" chạy tiếp.`, actionLabel: 'Hoàn tác',
+          onAction: async () => { await handlePause({ ...campaign, status: 'chờ xử lý' }) } })
+      }
+    } finally {
+      setPending(campaign.id, null)
+    }
+  }
+
+  const handlePause = async (campaign: CampaignListItem): Promise<boolean> => {
     if (!canPauseCampaign(campaign.status)) {
       showAlert('Chỉ có thể tạm dừng chiến dịch khi trạng thái là "chờ xử lý" hoặc "đang chạy".', 'info')
-      return
+      return false
     }
     try {
       await updateCampaign(campaign.id, { status: 'tạm dừng' })
+      return true
     } catch (err) {
       showAlert(formatIpcErrorMessage(err, 'Không thể tạm dừng chiến dịch.'), 'error')
+      return false
     }
   }
 
@@ -3354,13 +3522,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     || 'error'
   )
 
-  const handleCampaignActionMenuToggle = (campaignId: number, event: ReactMouseEvent<HTMLButtonElement>) => {
-    if (openCampaignActionMenuId === campaignId) {
+  const handleCampaignActionMenuToggle = (campaignId: number, event: ReactMouseEvent<HTMLElement>, fromPointer = false) => {
+    if (openCampaignActionMenuId === campaignId && !fromPointer) {
       closeCampaignActionMenu()
       return
     }
 
-    const anchor = getCampaignActionMenuAnchorRect(event.currentTarget.getBoundingClientRect())
+    // Bấm chuột phải: menu mở ngay tại con trỏ (mép trái của menu ở con trỏ).
+    const anchor = fromPointer
+      ? { top: event.clientY, bottom: event.clientY, left: event.clientX, right: event.clientX + CAMPAIGN_ACTION_MENU_WIDTH }
+      : getCampaignActionMenuAnchorRect(event.currentTarget.getBoundingClientRect())
     campaignActionMenuAnchorRef.current = anchor
     setCampaignActionMenuPosition(getCampaignActionMenuPosition(anchor))
     setOpenCampaignActionMenuId(campaignId)
@@ -4227,11 +4398,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       return
     }
     if (detailTab === 'findDataCampaigns' && linkedFindDataSourceCampaignIds.length === 0) {
-      setDetailTab('info')
+      setDetailTab(homeTab)
       return
     }
     if (detailTab === 'sourceCampaigns' && linkedFindDataTargetCampaignIds.length === 0) {
-      setDetailTab('info')
+      setDetailTab(homeTab)
     }
   }, [detailTab, isSelectedFindDataCampaign, isSelectedWebFindDataCampaign, isSelectedEmailClickTrackingCampaign, isSelectedCommentSeedingFeedCampaign, linkedFindDataSourceCampaignIds.length, linkedFindDataTargetCampaignIds.length])
 
@@ -4452,7 +4623,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   <strong>{summary.campaignName || `#${summary.campaignId}`}</strong>
                 </td>
                 <td title={accountLabel}>{accountLabel}</td>
-                <td title={`${summary.pendingInputCount} data input đang chờ xử lý`}>
+                <td title={`${summary.pendingInputCount} data đang chờ xử lý`}>
                   <span className="campaign-relation-count pending">{summary.pendingInputCount}</span>
                 </td>
                 <td>
@@ -4671,6 +4842,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           } : {})
         }
       })
+      const { utils, writeFile } = await import('xlsx')
       const sheet = utils.json_to_sheet(appendFacebookGroupExportColumns(rows, details.map(detail => detail.facebookGroupMetadata)))
       sheet['!cols'] = isSelectedMobileManagedSmsCampaign
         ? [
@@ -4765,6 +4937,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           note = ' Chưa đọc được log chạy nên một số cột thêm của nhóm có thể trống.'
         }
       }
+      const [{ writeFile }, { buildFoundDataWorkbook, buildFoundGroupAdminWorkbook }] = await Promise.all([import('xlsx'), import('./foundDataExport')])
       const workbook = adminMode ? buildFoundGroupAdminWorkbook(items) : buildFoundDataWorkbook(items, campaign.actionId)
       const name = sanitizeFileSegment(campaign.name || `campaign-${campaign.id}`)
       writeFile(workbook, `${adminMode ? 'found-group-admins' : 'found-data'}-${campaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
@@ -4777,7 +4950,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
   }
 
-  const handleExportWebFoundData = () => {
+  const handleExportWebFoundData = async () => {
     if (!selectedCampaign || !selectedWebScanSite) return
     if (webFoundRecords.length === 0) {
       showAlert('Chưa có data để xuất.', 'info')
@@ -4785,6 +4958,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
     try {
       const settings = normalizeWebScanCampaignSettings(selectedCampaignConfig?.extraSettings?.webScan, selectedWebScanSite)
+      const [{ writeFile }, { buildWebScanWorkbook }] = await Promise.all([import('xlsx'), import('./webScanFoundData')])
       const workbook = buildWebScanWorkbook(selectedWebScanSite, webFoundRecords, settings.infoMap)
       const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
       writeFile(workbook, `found-data-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
@@ -4795,13 +4969,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
   }
 
-  const handleExportTiktokFoundData = () => {
+  const handleExportTiktokFoundData = async () => {
     if (!selectedCampaign || !selectedTiktokCollect) return
     if (tiktokFoundOwners.length === 0) {
       showAlert('Chưa có data để xuất.', 'info')
       return
     }
     try {
+      const [{ writeFile }, { buildTiktokOwnersWorkbook }] = await Promise.all([import('xlsx'), import('./tiktokFoundData')])
       const workbook = buildTiktokOwnersWorkbook(tiktokFoundOwners, selectedTiktokCollect.fields, selectedTiktokCollect.infoMap)
       const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
       writeFile(workbook, `found-data-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
@@ -4812,7 +4987,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
   }
 
-  const handleExportFindDataLog = () => {
+  const handleExportFindDataLog = async () => {
     if (!selectedCampaign) {
       showAlert('Vui lòng chọn chiến dịch trước.', 'error')
       return
@@ -4854,6 +5029,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           row.aiMeaningCheck === '-' ? '' : row.aiMeaningCheck
         ])
       ]
+      const { utils, writeFile } = await import('xlsx')
       const sheet = utils.aoa_to_sheet(rows)
       sheet['!cols'] = [
         { wch: 22 },
@@ -4886,7 +5062,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
   }
 
-  const handleExportPostSearchLog = () => {
+  const handleExportPostSearchLog = async () => {
     if (!selectedCampaign) {
       showAlert('Vui lòng chọn chiến dịch trước.', 'error')
       return
@@ -4919,6 +5095,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           row.aiMeaningCheck === '-' ? '' : row.aiMeaningCheck
         ])
       ]
+      const { utils, writeFile } = await import('xlsx')
       const sheet = utils.aoa_to_sheet(rows)
       sheet['!cols'] = [
         { wch: 22 },
@@ -5071,6 +5248,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             formatCampaignInputOrigin(item)
           ])
         ]
+      const { utils, writeFile } = await import('xlsx')
       const sheet = utils.aoa_to_sheet(rows)
       sheet['!cols'] = isSelectedMobileManagedSmsCampaign
         ? [
@@ -5111,7 +5289,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
   }
 
-  const handleExportRelatedAutomations = () => {
+  const handleExportRelatedAutomations = async () => {
     if (!selectedCampaign || relatedAutomations.length === 0) {
       showAlert('Chưa có tự động hóa liên quan để xuất.', 'info')
       return
@@ -5136,6 +5314,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       ].filter(Boolean).join(' + '),
       'Cập nhật': automation.updatedAt || ''
     }))
+    const { utils, writeFile } = await import('xlsx')
     const workbook = utils.book_new()
     utils.book_append_sheet(workbook, utils.json_to_sheet(rows), 'Tự động hóa')
     const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
@@ -5232,6 +5411,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           || execution.targetContactGroupName
           || ''
       }))
+      const { utils, writeFile } = await import('xlsx')
       const workbook = utils.book_new()
       utils.book_append_sheet(workbook, utils.json_to_sheet(rows), 'Kích hoạt TĐH')
       const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
@@ -5248,6 +5428,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const handleAskAssistant = (campaign: CampaignListItem, mode: CampaignAssistantMode, aiChat?: CampaignAssistantOpenRequest['aiChat']) => {
     setAccountInfoAccountId(campaign.accountId ?? null)
     setSelectedCampaignId(campaign.id)
+    if (isNewLayout) setDetailDockOpen(false)
     onAskAssistant?.(campaign.id, mode, aiChat)
   }
 
@@ -5408,8 +5589,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
   const filteredCampaigns = useMemo(() => {
     const pageIds = new Set(campaignPage?.items.map(row => row.id) || [])
-    return campaigns.filter(row => pageIds.has(row.id)).sort(compareCampaignListOrder)
-  }, [campaigns, campaignPage])
+    return campaigns.filter(row => pageIds.has(row.id) && !pendingDeleteIds.includes(row.id)).sort(compareCampaignListOrder)
+  }, [campaigns, campaignPage, pendingDeleteIds])
 
   const filteredCampaignDrafts = useMemo(() => {
     if (statusFilters.length > 0 && !statusFilters.includes('draft')) return []
@@ -5475,7 +5656,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       || `ID: ${filterAccountId}`
     : null
 
-  const emptyCampaignText = campaigns.length === 0 && campaignDrafts.items.length === 0
+  const emptyCampaignText = attentionOnly ? 'Không còn việc nào cần xử lý trong danh sách này.' : campaigns.length === 0 && campaignDrafts.items.length === 0
     ? 'Chưa có chiến dịch'
     : 'Không có chiến dịch phù hợp bộ lọc'
 
@@ -5497,8 +5678,19 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const listingCampaignsShown = useMemo(() => campaignTableRows.flatMap(row => row.kind === 'campaign' && isListingPostAction(row.item.actionId)
     ? [{ id: row.item.id, status: row.item.status }] : []), [campaignTableRows])
   const listingIndex = useListingCampaignIndex(listingCampaignsShown, webPostEnabled)
-  const campaignDisplayRows = useMemo(() => groupListingRows(campaignTableRows, row => row.kind === 'campaign' ? row.item : null, listingIndex),
-    [campaignTableRows, listingIndex])
+  // "Cần xử lý": mất đăng nhập, bị dừng, hết data (tính trên máy theo danh sách đang có) cộng chiến dịch được Trợ lý aka nhắc.
+  const proactiveCampaignIds = useCampaignTodayStore(state => state.proactiveCampaignIds)
+  const attentionIds = useMemo(() => {
+    const ids = new Set<number>()
+    if (!isNewLayout) return ids
+    for (const campaign of filteredCampaigns) {
+      if (proactiveCampaignIds.has(campaign.id) || campaignShortReason(campaign, accountById.get(campaign.accountId))?.needsAction) ids.add(campaign.id)
+    }
+    return ids
+  }, [isNewLayout, filteredCampaigns, accountById, proactiveCampaignIds])
+  const campaignDisplayRows = useMemo(() => groupListingRows(
+    attentionOnly ? campaignTableRows.filter(row => row.kind === 'campaign' && attentionIds.has(row.item.id)) : campaignTableRows,
+    row => row.kind === 'campaign' ? row.item : null, listingIndex), [campaignTableRows, listingIndex, attentionOnly, attentionIds])
   const openListingBrowser = (campaign: CampaignListItem, site: ListingSite, url?: string) => {
     if (!useBrowserOpenStore.getState().open({ accountId: campaign.accountId, openUrl: url ?? LISTING_SITE_HOME_URLS[site] })) {
       showAlert('Chưa mở được trình duyệt của tài khoản. Vui lòng mở trang Trình duyệt.', 'error')
@@ -5543,6 +5735,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const selectedCampaignLimitLive = useMemo(() => selectedCampaignLimitItem && limitProgress ? {
     item: selectedCampaignLimitItem, checkedAtMs: limitProgress.checkedAtMs, nextDayStartsAtMs: limitProgress.nextDayStartsAtMs, clockOffsetMs: limitProgress.clockOffsetMs
   } : null, [selectedCampaignLimitItem, limitProgress])
+  // Tổng lượt hôm nay cho thẻ "Hôm nay": cộng từ cột giới hạn lượt đã đọc, chỉ khi danh sách không lọc.
+  const listUnfiltered = !pageFilters.search && !pageFilters.statuses && !pageFilters.accountIds && !pageFilters.filterAccountId && !pageFilters.platforms && !pageFilters.actionIds && timePreset === DEFAULT_CAMPAIGN_TIME_PRESET && campaignPageNumber === 1
+  useEffect(() => {
+    if (!isNewLayout || !limitProgress?.ready || !listUnfiltered || campaignQueryPending) return
+    const totals = sumTodayLimits(limitProgress.byCampaign.values(), Date.now() + limitProgress.clockOffsetMs, limitProgress.nextDayStartsAtMs)
+    useCampaignTodayStore.getState().setLimits(totals ? { ...totals, partial: (campaignPage?.campaignTotal ?? 0) > 100 } : null)
+  }, [isNewLayout, limitProgress, listUnfiltered, campaignQueryPending, campaignPage?.campaignTotal])
   const openCampaignActionsTab = (campaign: CampaignListItem) => {
     setAccountInfoAccountId(campaign.accountId ?? null)
     setSelectedCampaignId(campaign.id)
@@ -5843,8 +6042,633 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     )
   }
 
+  // Việc chọn trong bảng lệnh Ctrl K cho một chiến dịch: làm bằng đúng nút trên dòng (tạm dừng / chạy tiếp có Hoàn tác).
+  const paletteRequest = useCommandPaletteStore(state => state.campaignRequest)
+  useEffect(() => {
+    if (!paletteRequest) return
+    useCommandPaletteStore.getState().clearCampaignRequest(paletteRequest.seq)
+    const campaign = campaigns.find(item => item.id === paletteRequest.campaignId)
+    if (!campaign) return
+    if (paletteRequest.verb === 'pause') { void pauseFromRow(campaign); return }
+    if (paletteRequest.verb === 'resume') { void resumeFromRow(campaign); return }
+    if (paletteRequest.verb === 'edit') { if (canEditCampaign(campaign.status)) void handleEdit(campaign); return }
+    if (paletteRequest.verb === 'clone') { void handleClone(campaign); return }
+    setAccountInfoAccountId(campaign.accountId ?? null)
+    setSelectedCampaignId(campaign.id)
+    setDetailTab(homeTab)
+    setDetailDockOpen(true)
+    window.requestAnimationFrame(() => document.querySelector(`[data-campaign-id="${campaign.id}"]`)?.scrollIntoView({ block: 'nearest' }))
+  }, [paletteRequest]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openCreateForm = (view: 'quick' | 'full' = 'full') => {
+    setEditingCampaign(null)
+    setCloneFromId(undefined)
+    setCampaignFormInitialActionId(undefined)
+    setCampaignFormInitialDetails(undefined)
+    setCampaignFormView(view)
+    setCampaignFormKey(key => key + 1)
+    setShowForm(true)
+  }
+
+  // ----- Phần dùng chung của hai giao diện -----
+  const selectAllCheckbox = (
+    <input
+      className="campaign-list-select-checkbox"
+      aria-label="Chọn tất cả chiến dịch"
+      type="checkbox"
+      checked={!showCampaignTableLoading && allFilteredSelected}
+      disabled={campaignSelectionBlocked || selectionLoading || bulkActionLoading || filteredCampaigns.length === 0}
+      ref={el => { if (el) el.indeterminate = !showCampaignTableLoading && selectedIds.size > 0 && !allFilteredSelected }}
+      onChange={toggleSelectAll}
+    />
+  )
+  const campaignPager = (
+    <div className="campaign-filter-pager" aria-label="Phân trang chiến dịch">
+      <span aria-live="polite">
+        {campaignPage?.total ?? 0} chiến dịch{(campaignPage?.total ?? 0) > (campaignPage?.campaignTotal ?? 0) ? ' / bản nháp' : ''} · {campaignPageNumber}/{Math.max(1, Math.ceil((campaignPage?.total || 0) / 100))}
+        {selectionLoading ? ' · Đang đọc lựa chọn...' : ''}
+      </span>
+      <button type="button" className="btn btn-ghost btn-icon" aria-label="Trang chiến dịch trước" disabled={showCampaignTableLoading || campaignPageNumber <= 1 || bulkActionLoading} onClick={() => setCampaignPageNumber(page => page - 1)}><ChevronLeft size={14} /></button>
+      <button type="button" className="btn btn-ghost btn-icon" aria-label="Trang chiến dịch sau" disabled={showCampaignTableLoading || !!campaignPageError || campaignPageNumber >= Math.ceil((campaignPage?.total || 0) / 100) || bulkActionLoading} onClick={() => setCampaignPageNumber(page => page + 1)}><ChevronRight size={14} /></button>
+    </div>
+  )
+  const campaignFilterPanel = (
+    <div className="campaign-list-filter-panel" ref={filterPanelRef}>
+      <div className="campaign-filter-row campaign-filter-compact-row">
+        {!isNewLayout && <div className="campaign-filter-selection">{selectAllCheckbox}</div>}
+        <div className="report-dropdown-field campaign-filter-sort">
+          <button
+            type="button"
+            data-campaign-filter="sort"
+            className={`report-filter-button campaign-filter-inline-button ${openFilterDropdown === 'sort' ? 'active' : ''} ${effectiveCampaignSort.by !== 'default' ? 'has-value' : ''}`}
+            onClick={() => setOpenFilterDropdown(prev => prev === 'sort' ? null : 'sort')}
+            aria-expanded={openFilterDropdown === 'sort'}
+            aria-label={`${CAMPAIGN_LIST_SORT_TEXT.sort}: ${campaignSortColumn.label}`}
+            disabled={!campaignSortSupported}
+            title={campaignSortSupported ? undefined : CAMPAIGN_LIST_SORT_TEXT.serverOutdated}
+          >
+            <span className="campaign-filter-icon" aria-hidden="true"><ArrowUpDown size={12} /></span>
+            <span className="campaign-filter-trigger-copy">
+              <span className="campaign-filter-trigger-label">{CAMPAIGN_LIST_SORT_TEXT.sort}</span>
+              <strong>{campaignSortColumn.label}</strong>
+            </span>
+            <ChevronDown size={12} />
+          </button>
+          {openFilterDropdown === 'sort' && filterPopoverPosition && (
+            <div className="report-filter-popover campaign-sort-filter-popover" style={campaignFilterPopoverStyle} role="dialog" aria-label="Sắp xếp chiến dịch">
+              <div className="report-option-list">
+                {CAMPAIGN_LIST_SORT_OPTIONS.map(option => (
+                  <button
+                    key={option.by}
+                    type="button"
+                    aria-pressed={campaignSort.by === option.by}
+                    className={`report-option-button ${campaignSort.by === option.by ? 'selected' : ''}`}
+                    onClick={() => handleCampaignSortChange(option.by)}
+                  >
+                    {campaignSort.by === option.by ? <Check size={13} aria-hidden="true" /> : <span className="campaign-sort-check-space" aria-hidden="true" />}
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        {effectiveCampaignSort.by !== 'default' && (
+          <button
+            type="button"
+            className="report-filter-button campaign-filter-inline-button campaign-sort-dir-button"
+            aria-label={CAMPAIGN_LIST_SORT_TEXT.flip}
+            title={CAMPAIGN_LIST_SORT_TEXT.flip}
+            onClick={() => setCampaignSort({ by: campaignSort.by, dir: campaignSort.dir === 'asc' ? 'desc' : 'asc' })}
+          >
+            {campaignSort.dir === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}
+            <span>{campaignSortDirLabel(campaignSort)}</span>
+          </button>
+        )}
+        <div className="campaign-filter-field campaign-filter-search-field">
+          <div className="campaign-filter-search-box">
+            <Search size={13} />
+            <input
+              value={campaignNameSearch}
+              onChange={event => setCampaignNameSearch(event.target.value)}
+              placeholder="Tìm chiến dịch"
+              aria-label="Tìm chiến dịch"
+            />
+          </div>
+        </div>
+        <div className="report-dropdown-field campaign-filter-time-preset">
+          <button
+            type="button"
+            data-campaign-filter="time"
+            className={`report-filter-button campaign-filter-inline-button ${openFilterDropdown === 'time' ? 'active' : ''} ${timePreset !== 'all' ? 'has-value' : ''}`}
+            onClick={() => setOpenFilterDropdown(prev => prev === 'time' ? null : 'time')}
+            aria-expanded={openFilterDropdown === 'time'}
+            title={`Thời gian: ${campaignSortColumn.column} · ${campaignRangeLabel}`}
+          >
+            <span className="campaign-filter-icon" aria-hidden="true">{renderCampaignFilterIcon('time')}</span>
+            <span className="campaign-filter-trigger-copy">
+              <span className="campaign-filter-trigger-label">Thời gian</span>
+              {timePreset !== 'all' && <strong>{campaignSortColumn.column} · {campaignRangeLabel}</strong>}
+            </span>
+            <ChevronDown size={12} />
+          </button>
+          {openFilterDropdown === 'time' && filterPopoverPosition && (
+            <div className="report-filter-popover campaign-time-filter-popover" style={campaignFilterPopoverStyle}>
+              <div className="campaign-time-filter-column">{CAMPAIGN_LIST_SORT_TEXT.filterBy} <strong>{campaignSortColumn.column}</strong></div>
+              <div className="report-option-list">
+                {CAMPAIGN_TIME_PRESETS.map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`report-option-button ${timePreset === option.value ? 'selected' : ''}`}
+                    onClick={() => handleTimePresetChange(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {timePreset === 'custom' && (
+                <div className="report-date-grid">
+                  <label>
+                    <span>Từ ngày</span>
+                    <input
+                      type="date"
+                      value={dateFrom}
+                      onChange={event => setDateFrom(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span>Đến ngày</span>
+                    <input
+                      type="date"
+                      value={dateTo}
+                      onChange={event => setDateTo(event.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        {renderMultiSelectFilter(
+          'status',
+          'Trạng thái',
+          CAMPAIGN_STATUS_FILTER_OPTIONS,
+          statusFilters,
+          value => setStatusFilters(prev => toggleStringValue(prev, value)),
+          () => setStatusFilters([])
+        )}
+        {renderMultiSelectFilter(
+          'account',
+          'Tài khoản',
+          accountFilterOptions,
+          accountFilters,
+          value => setAccountFilters(prev => toggleStringValue(prev, value)),
+          () => setAccountFilters([])
+        )}
+        {renderMultiSelectFilter(
+          'platform',
+          'Nền tảng',
+          campaignPlatformOptions,
+          platformFilters,
+          value => setPlatformFilters(prev => toggleStringValue(prev, value)),
+          () => setPlatformFilters([])
+        )}
+        {renderMultiSelectFilter(
+          'action',
+          'Loại',
+          actionFilterOptions,
+          actionFilters,
+          value => setActionFilters(prev => toggleStringValue(prev, value)),
+          () => setActionFilters([]),
+          true
+        )}
+        {!isNewLayout && campaignPager}
+      </div>
+    </div>
+  )
+  const classicHeader = (
+    <div className="campaign-panel-header campaign-list-header">
+      <span className="campaign-panel-title">Chiến dịch <span className="campaign-list-count">{campaignPage?.total ?? 0}</span></span>
+      <div style={{ display: 'flex', gap: 4 }}>
+        {canManageCampaignActions && (
+          <button className="btn btn-ghost btn-icon" onClick={() => setShowActionManager(true)} title="Quản lý Hành động">
+            <Settings2 size={14} />
+          </button>
+        )}
+        <button
+          className="btn btn-ghost btn-icon"
+          onClick={handleReloadCampaigns}
+          disabled={showCampaignTableLoading}
+          title="Làm mới"
+        >
+          <RefreshCw size={14} />
+        </button>
+        <button
+          className="btn btn-primary btn-sm"
+          onClick={() => openCreateForm('full')}
+          title="Thêm chiến dịch"
+        >
+          <Plus size={14} />
+          <span>Thêm chiến dịch</span>
+        </button>
+        <button className="btn btn-secondary btn-sm" onClick={() => setShowAgentForm(true)} title="Thêm bằng Agent">
+          <Sparkles size={14} /><span>Thêm bằng Agent</span>
+        </button>
+        {webPostEnabled ? (
+          <ListingEntryMenu onManual={() => setListingForm({ campaign: null, clone: false })}
+            onSource={() => setListingSourceForm({ campaignId: null, cloneFrom: null })} />
+        ) : null}
+      </div>
+    </div>
+  )
+
+  /** Trạng thái nhận data từ Nhóm data của một chiến dịch (cột Nhóm data, menu thao tác, mục Tổng quan). */
+  function describeDataGroupSource(campaign: CampaignListItem) {
+    const usesDataGroup = campaign.dataTargetSourceMode === 'data_group'
+    const status = usesDataGroup ? getCampaignDataGroupSourceStatus(campaign) : undefined
+    const stopped = status === 'stopped'
+    const loading = status === 'loading'
+    const baselining = status === 'baselining'
+    const receiving = status === 'active' || baselining
+    const blockReason = stopped ? getCampaignDataGroupReactivateBlockReason(campaign) : null
+    const name = campaign.dataGroupName?.trim() || 'Nhóm data'
+    return {
+      usesDataGroup, stopped, loading, baselining, failed: status === 'error', blockReason,
+      toggleDisabled: loading || baselining || !!blockReason,
+      badgeLabel: stopped ? 'Dừng nhận' : receiving ? 'Đang nhận' : loading ? 'Đang xử lý' : 'Không xác định',
+      badgeClass: stopped ? 'is-stopped' : receiving ? 'is-active' : loading ? 'is-loading' : 'is-error',
+      name, title: campaign.dataGroupIsDelete ? `${name}\nNhóm đã xoá` : name
+    }
+  }
+
+  const campaignPlatformOf = (campaign: CampaignListItem) => normalizeCampaignPlatform(actionById.get(campaign.actionId)?.flatformType)
+    || normalizeCampaignPlatform(accountById.get(campaign.accountId)?.flatformType)
+    || inferCampaignPlatformFromActionId(campaign.actionId)
+  const aiProjectsOf = (campaign: CampaignListItem) => aiChatAgents
+    ? aiChatProjectsForCampaign(aiChatAgents, AI_CHAT_DESKTOP_GROUP, { platform: campaign.actionId.split('_')[0], actionId: campaign.actionId }) : []
+  const aiStateOf = (campaign: CampaignListItem, projects: AiChatProject[]): 'pending' | 'unread' | null => {
+    const threads = aiChatAttentionState.items.filter(thread => thread.campaignId === campaign.id && projects.some(project => project.id === thread.projectId))
+    return threads.some(thread => thread.pending) ? 'pending' : threads.some(thread => thread.unread) ? 'unread' : null
+  }
+
+  /** Menu thao tác của một chiến dịch: xem / sửa, data, hỏi vì sao, tài khoản, xoá. */
+  const campaignMenuGroups = (campaign: CampaignListItem): CampaignMenuGroup[] => {
+    const account = accountById.get(campaign.accountId)
+    const accountLabel = campaign.accountName || account?.name || ''
+    const editable = canEditCampaign(campaign.status)
+    const lockedTitle = 'Chiến dịch đã hoàn thành, không sửa được nữa. Nhân bản để chạy lại.'
+    const source = describeDataGroupSource(campaign)
+    const pick = (run: () => void) => () => { closeCampaignActionMenu(); run() }
+    const checking = pendingReasons.checkingId !== null
+    const aiProjects = isNewLayout ? aiProjectsOf(campaign) : []
+    return [
+      { key: 'run', items: [
+        canPauseCampaign(campaign.status) && { key: 'pause', label: 'Tạm dừng', icon: <Pause size={14} />, onSelect: pick(() => void pauseFromRow(campaign)) },
+        canResumeCampaign(campaign.status) && { key: 'resume', label: 'Chạy tiếp', icon: <Play size={14} />, onSelect: pick(() => void resumeFromRow(campaign)) }
+      ] },
+      { key: 'edit', items: [
+        { key: 'view', label: 'Xem chiến dịch', icon: <Eye size={14} />, onSelect: pick(() => void handleView(campaign)) },
+        { key: 'edit', label: 'Sửa', icon: <Edit3 size={14} />, disabled: !editable, title: editable ? undefined : lockedTitle, onSelect: pick(() => void handleEdit(campaign)) },
+        { key: 'clone', label: 'Nhân bản', icon: <Copy size={14} />, onSelect: pick(() => void handleClone(campaign)) },
+        { key: 'copyId', label: 'Chép mã chiến dịch', icon: <Hash size={14} />, title: `Mã ${campaign.id}, gửi cho hỗ trợ khi cần`, onSelect: () => void handleCopyCampaignId(campaign.id) }
+      ] },
+      { key: 'data', items: [
+        !source.usesDataGroup && { key: 'addData', label: 'Thêm data', icon: <Plus size={14} />, onSelect: pick(() => void handleOpenAddDataToCurrentCampaignModal(campaign)) },
+        source.usesDataGroup && {
+          key: 'dataGroup',
+          label: source.loading ? 'Đang tải nguồn data…' : source.failed ? 'Thử tải lại trạng thái nguồn data' : source.stopped ? 'Nhận lại data mới từ nhóm' : 'Dừng nhận data mới từ nhóm',
+          icon: source.failed ? <RefreshCw size={14} /> : source.stopped ? <Play size={14} /> : <Pause size={14} />,
+          disabled: source.toggleDisabled,
+          title: source.blockReason || (source.failed ? 'Thử tải lại trạng thái nhận data từ nhóm' : source.baselining ? 'Nhóm data đang nạp dữ liệu ban đầu' : undefined),
+          onSelect: event => void handleToggleCampaignDataGroupSource(campaign, event)
+        },
+        sheetSyncList.items.get(campaign.id)?.isEnabled && { key: 'sheetSync', label: 'Tắt đồng bộ Google Sheet', icon: <RefreshCw size={14} />, onSelect: () => handleStopCampaignSheetSync(campaign) },
+        { key: 'limits', label: 'Sửa giới hạn gửi', icon: <SlidersHorizontal size={14} />, disabled: !editable, title: editable ? undefined : lockedTitle, onSelect: pick(() => void handleOpenLimitUpdate(campaign)) },
+        { key: 'content', label: 'Sửa nội dung và ảnh', icon: <FileText size={14} />, disabled: !editable, title: editable ? undefined : lockedTitle, onSelect: pick(() => void handleOpenContentMediaUpdate(campaign)) }
+      ] },
+      { key: 'ask', items: [
+        canCheckCampaignPendingReason(campaign) && { key: 'why', label: 'Vì sao chưa chạy?', icon: <Search size={14} />, disabled: checking, onSelect: pick(() => void pendingReasons.check(campaign)) },
+        ...aiProjects.map(project => ({ key: `ask:${project.id}`, label: aiProjects.length > 1 ? project.name : 'Hỏi đáp về chiến dịch', icon: <Sparkles size={14} />, onSelect: pick(() => handleAskAiAgent(campaign, project)) })),
+        { key: 'report', label: 'Báo cáo chi tiết', icon: <Layers size={14} />, onSelect: pick(() => { setReportOpenRevision(value => value + 1); openCampaignDetailTab(campaign, 'report') }) },
+        { key: 'runLog', label: 'Lịch sử chạy', icon: <History size={14} />, onSelect: pick(() => openCampaignDetailTab(campaign, 'runLog')) }
+      ] },
+      { key: 'account', heading: accountLabel ? `Tài khoản ${accountLabel}` : 'Tài khoản', items: [
+        campaignPlatformOf(campaign) === 'zalo' && { key: 'zaloLogin', label: 'Đăng nhập lại Zalo', icon: <LogIn size={14} />, onSelect: () => void handleZaloLogin(campaign, account) },
+        { key: 'accountInfo', label: 'Thông tin tài khoản', icon: <Info size={14} />, onSelect: pick(() => openCampaignDetailTab(campaign, 'accountInfo')) },
+        { key: 'accountLimits', label: 'Giới hạn của tài khoản', icon: <ListTodo size={14} />, onSelect: pick(() => {
+          if (!account) { showAlert('Chưa tải được tài khoản. Vui lòng kiểm tra lại.', 'info'); return }
+          setCampaignAccountActions({ account, campaign })
+        }) }
+      ] },
+      { key: 'delete', items: [
+        { key: 'delete', label: 'Xoá chiến dịch', icon: <Trash2 size={14} />, danger: true, disabled: !canDeleteCampaign(campaign.status),
+          title: canDeleteCampaign(campaign.status) ? undefined : 'Chiến dịch đang chạy nên chưa xoá được. Bấm Tạm dừng, chờ dừng xong rồi xoá.', onSelect: pick(() => handleDelete(campaign)) }
+      ] }
+    ]
+  }
+  const menuCampaign = openCampaignActionMenuId ? campaigns.find(campaign => campaign.id === openCampaignActionMenuId) : undefined
+  const campaignActionMenu = menuCampaign && campaignActionMenuPosition
+    ? <CampaignActionMenu ref={campaignActionMenuRef} groups={campaignMenuGroups(menuCampaign)} style={campaignActionMenuPosition} />
+    : null
+
+  /** Các tab chi tiết theo chiến dịch đang chọn; giao diện cũ xếp một hàng, giao diện mới gom năm nhóm. */
+  const detailTabItems: DetailTabItem[] = []
+  if (selectedCampaignSummary) {
+    detailTabItems.push({ key: 'overview', group: 'overview', label: 'Tổng quan' }, { key: 'info', group: 'overview', label: 'Thông tin', short: 'Cài đặt' })
+  }
+  detailTabItems.push({ key: 'accountInfo', group: 'overview', label: 'Tài khoản' })
+  if (selectedCampaignSummary) {
+    const actionCount = accountActionsCount?.campaignId === selectedCampaignSummary.id && accountActionsCount.count !== null ? ` (${accountActionsCount.count})` : ''
+    detailTabItems.push({ key: 'accountActions', group: 'overview', label: `Hành động${actionCount}`, short: 'Giới hạn' })
+  }
+  if (randomRunAccount) detailTabItems.push({ key: 'randomRun', group: 'overview', label: 'Chạy ngẫu nhiên' })
+  if (selectedCampaignSummary) {
+    detailTabItems.push(
+      { key: 'data', group: 'data', label: `Data ban đầu (${campaignInputDataTotal})`, onHover: () => prefetchDetailTab('data') },
+      { key: 'actions', group: 'results', label: `Kết quả chạy (${campaignDetailPageTotal})`, onHover: () => prefetchDetailTab('actions'), onSelect: () => {
+        // Đổi sang tab này thì effect tự đọc trang kết quả; bấm lại đúng tab đang mở mới là "Tải lại".
+        if (!selectedCampaignId) return
+        if (detailTab === 'actions') handleLoadCampaignDetails()
+        else resultActions.reload()
+      } },
+      { key: 'report', group: 'results', label: 'Báo cáo' }
+    )
+    if (selectedListingSite) detailTabItems.push({ key: 'listingPost', group: 'content', label: LISTING_CAMPAIGN_LIST_TEXT.tab })
+    if (supportsContentPreview) detailTabItems.push({ key: 'contentPreview', group: 'content', label: `Preview nội dung${selectedContentPreview ? ` (${selectedContentPreview.items.length})` : ''}`, short: 'Xem trước nội dung' })
+    detailTabItems.push(
+      { key: 'automation', group: 'overview', label: `Tự động hóa (${relatedAutomations.length})`, onSelect: () => setAutomationDetailRefreshRevision(value => value + 1) },
+      { key: 'automationActivation', group: 'results', label: `Lịch sử kích hoạt TĐH (${relatedAutomationExecutionOverallTotal})`, short: `Lần tự động hóa đã chạy (${relatedAutomationExecutionOverallTotal})`, onSelect: () => setAutomationDetailRefreshRevision(value => value + 1) }
+    )
+    if (isSelectedEmailClickTrackingCampaign) detailTabItems.push({ key: 'emailLinks', group: 'results', label: 'Link email', onSelect: () => { if (selectedCampaignId) loadEmailCampaignLinkTrackings(selectedCampaignId) } })
+    if (isSelectedFindDataCampaign || isSelectedWebFindDataCampaign || isSelectedTiktokCollectCampaign) detailTabItems.push({
+      key: 'foundData', group: 'data',
+      label: `Data tìm được (${isSelectedWebFindDataCampaign ? webFoundRecords.length : isSelectedTiktokCollectCampaign ? tiktokFoundOwners.length : foundDataItems.length})`,
+      onSelect: () => { if (selectedCampaignId) loadCampaignDetails(selectedCampaignId) }
+    })
+    if (linkedFindDataSourceCampaignIds.length > 0) detailTabItems.push({ key: 'findDataCampaigns', group: 'data', label: `Chiến dịch tìm data (${linkedFindDataSourceCampaignIds.length})` })
+    if (linkedFindDataTargetCampaignIds.length > 0) detailTabItems.push({ key: 'sourceCampaigns', group: 'data', label: `Chiến dịch nguồn (${linkedFindDataTargetCampaignIds.length})` })
+    detailTabItems.push({ key: 'runLog', group: 'log', label: `Lịch sử chạy${selectedCampaignLog ? ` (${runLogEntries.length})` : ''}` })
+    if (isSelectedFindDataCampaign) detailTabItems.push({ key: 'findDataLog', group: 'log', label: `Log tìm data (${findDataLogRows.length})` })
+    if (isSelectedCommentSeedingFeedCampaign) detailTabItems.push({ key: 'postSearchLog', group: 'log', label: `${postSearchLogLabel} (${postSearchLogRows.length})` })
+  }
+  const selectDetailTab = (item: DetailTabItem) => { setDetailTab(item.key); item.onSelect?.() }
+
+  // ----- Giao diện mới -----
+  const detailPaneShown = isNewLayout && detailDockOpen
+    && (!!selectedCampaignSummary || (detailTab === 'accountInfo' && !!accountInfoAccount) || (detailTab === 'randomRun' && !!randomRunAccount))
+  const widePane = detailPaneShown && WIDE_DETAIL_TABS.has(detailTab)
+  const paneWidth = widePane ? Math.max(campaignPaneWidth, campaignWidePaneWidth ?? Math.min(760, Math.round(window.innerWidth * 0.46))) : campaignPaneWidth
+  const handlePaneResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const startX = event.clientX
+    const startWidth = paneWidth
+    const apply = (clientX: number, save: boolean) => {
+      const store = useUiLayoutStore.getState()
+      const next = clampCampaignPane(startWidth + startX - clientX)
+      if (widePane) store.setCampaignWidePaneWidth(next, save)
+      else store.setCampaignPaneWidth(next, save)
+    }
+    const move = (moveEvent: PointerEvent) => apply(moveEvent.clientX, false)
+    const up = (upEvent: PointerEvent) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      apply(upEvent.clientX, true)
+    }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const rowViewOf = (campaign: CampaignListItem) => campaignRowView({
+    campaign, account: accountById.get(campaign.accountId), note: pendingReasons.displayedNote(campaign),
+    limit: limitProgress?.ready && campaign.status !== 'hoàn thành' ? limitProgress.byCampaign.get(campaign.id) : null,
+    nextDayStartsAtMs: limitProgress?.nextDayStartsAtMs ?? 0, pending: controlPending[campaign.id] ?? null, nowMs: limitNow
+  })
+  const campaignMetaText = (campaign: CampaignListItem) => {
+    const actionLabel = campaign.actionName || actionById.get(campaign.actionId)?.name || campaign.actionId
+    const accountLabel = campaign.accountName || accountById.get(campaign.accountId)?.name
+    return [campaignTypeText(campaignPlatformOf(campaign), actionLabel), accountLabel].filter(Boolean).join(' · ')
+  }
+  const runCampaignMain = (campaign: CampaignListItem, action: CampaignRowMainAction | 'addData') => {
+    if (action === 'pause') { void pauseFromRow(campaign); return }
+    if (action === 'resume') { void resumeFromRow(campaign); return }
+    if (action === 'clone') { void handleClone(campaign); return }
+    if (action === 'addData') { void handleOpenAddDataToCurrentCampaignModal(campaign); return }
+    if (action !== 'login') return
+    const account = accountById.get(campaign.accountId)
+    if (account?.flatformType === 'zalo') { void handleZaloLogin(campaign, account); return }
+    if (account && onNavigateToBrowser && ['facebook', 'web', 'tiktok'].includes(String(account.flatformType))) { onNavigateToBrowser({ accountId: account.id }); return }
+    if (account) onOpenAccountSettings?.(account.id)
+    else showAlert('Chưa tải được tài khoản của chiến dịch. Bấm Tải lại danh sách rồi thử lại.', 'info')
+  }
+  rowActionsRef.current = {
+    open: handleRowClick,
+    hover: campaign => prefetchCampaignConfig(campaign.id),
+    hoverEnd: cancelHoverPrefetch,
+    toggleSelect: campaign => toggleSelectOne(campaign.id),
+    main: runCampaignMain,
+    menu: (campaign, event, fromPointer) => handleCampaignActionMenuToggle(campaign.id, event, fromPointer),
+    limits: openCampaignActionsTab
+  }
+
+  const statusTab: CampaignStatusTab | null = attentionOnly ? 'attention' : statusFilters.length === 0 ? 'all'
+    : statusFilters.length === 1 ? (statusFilters[0] as CampaignStatusTab) : null
+  const pickStatusTab = (key: CampaignStatusTab) => {
+    setAttentionOnly(key === 'attention')
+    setStatusFilters(key === 'all' || key === 'attention' ? [] : [key])
+  }
+  // Số trên tab chỉ hiện khi biết chắc: "Tất cả" theo DB; từng trạng thái khi cả danh sách nằm gọn trong một trang.
+  const statusCountKey = JSON.stringify({ ...pageFilters, statuses: undefined, sort: undefined })
+  if (campaignPage && !campaignQueryPending && !statusFilters.length) {
+    const counts: Partial<Record<CampaignStatusTab, number>> = { all: campaignPage.total }
+    if (campaignPage.total <= campaignPage.order.length) {
+      for (const key of ['đang chạy', 'chờ xử lý', 'tạm dừng', 'hoàn thành'] as const) counts[key] = filteredCampaigns.filter(campaign => campaign.status === key).length
+      counts.draft = filteredCampaignDrafts.length
+    }
+    counts.attention = filteredCampaigns.filter(campaign => attentionIds.has(campaign.id)).length
+    statusCountsRef.current = { key: statusCountKey, counts }
+  }
+  const statusCounts = statusCountsRef.current.key === statusCountKey ? statusCountsRef.current.counts : {}
+  const activeFilterCount = [campaignNameSearch.trim() !== '', timePreset !== DEFAULT_CAMPAIGN_TIME_PRESET, statusFilters.length > 1, accountFilters.length > 0, platformFilters.length > 0,
+    actionFilters.length > 0, effectiveCampaignSort.by !== 'default'].filter(Boolean).length
+  const clearAllFilters = () => {
+    setCampaignNameSearch(''); handleTimePresetChange(DEFAULT_CAMPAIGN_TIME_PRESET); setStatusFilters([]); setAccountFilters([]); setPlatformFilters([]); setActionFilters([])
+    setCampaignSort(DEFAULT_CAMPAIGN_LIST_SORT)
+  }
+  const newLayoutTop = isNewLayout ? (
+    <div className="campaign-new-top">
+      <CampaignTopRow onCreate={() => openCreateForm('quick')} onCreateFull={() => openCreateForm('full')} onCreateAgent={() => setShowAgentForm(true)}
+        onReload={handleReloadCampaigns} reloading={showCampaignTableLoading} onManageActions={canManageCampaignActions ? () => setShowActionManager(true) : undefined}
+        listingMenu={webPostEnabled ? <ListingEntryMenu onManual={() => setListingForm({ campaign: null, clone: false })} onSource={() => setListingSourceForm({ campaignId: null, cloneFrom: null })} /> : undefined} />
+      {renderToday?.(todayActions)}
+      {accountStrip}
+      <div className="campaign-status-tabs">
+        <div role="tablist" aria-label="Lọc theo trạng thái">
+          {CAMPAIGN_STATUS_TABS.filter(tab => tab.key !== 'draft' || campaignDrafts.items.length > 0).map(tab => (
+            <button key={tab.key} type="button" role="tab" aria-selected={statusTab === tab.key} className={`campaign-status-tab${statusTab === tab.key ? ' is-active' : ''}${tab.key === 'attention' && statusCounts.attention ? ' is-bad' : ''}`}
+              title={tab.key === 'attention' ? 'Chiến dịch mất đăng nhập, bị dừng hoặc hết data trong trang đang xem' : undefined} onClick={() => pickStatusTab(tab.key)}>
+              {tab.label}{statusCounts[tab.key] !== undefined && <span>{statusCounts[tab.key]}</span>}
+            </button>
+          ))}
+        </div>
+        <button type="button" className={`btn btn-ghost btn-sm campaign-filter-toggle${activeFilterCount ? ' has-value' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(value => !value)}>
+          <SlidersHorizontal size={13} aria-hidden="true" /> Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          <span className="campaign-filter-range">{timePreset === 'all' ? 'mọi ngày' : timePreset === 'custom' ? 'khoảng ngày đã chọn' : (CAMPAIGN_TIME_PRESETS.find(option => option.value === timePreset)?.label ?? '').toLowerCase()}</span>
+        </button>
+        {activeFilterCount > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={clearAllFilters}>Bỏ lọc</button>}
+        {(campaignPage?.total ?? 0) > 100 && campaignPager}
+      </div>
+    </div>
+  ) : null
+
+  const renderNewRow = (row: (typeof campaignDisplayRows)[number]): ReactNode => {
+    if (row.kind === 'listing-group') {
+      const first = row.members[0]
+      return (
+        <div key={`listing-group:${row.groupId}`} className="listing-group-block" data-testid="listing-group-block">
+          <ListingGroupHeader group={row} onEdit={() => { if (first) void handleEdit(first) }} />
+          {row.rows.map(renderNewRow)}
+        </div>
+      )
+    }
+    if (row.kind === 'draft') {
+      const draft = row.item
+      const meta = [actionById.get(draft.actionId)?.name || draft.actionId, draft.accountIds.map(id => accountById.get(id)?.name || `#${id}`).join(', ')].filter(Boolean).join(' · ')
+      return <CampaignDraftListRow key={`draft:${draft.id}`} draft={draft} meta={meta} updatedLabel={formatCompactDateTime(draft.updatedAt)} opening={campaignDrafts.opening}
+        onOpen={() => { void campaignDrafts.openDraft(draft.id) }} onDelete={() => campaignDrafts.deleteDraft(draft)} />
+    }
+    const campaign = row.item
+    const view = rowViewOf(campaign)
+    const note = pendingReasons.checkingId === campaign.id ? 'Đang kiểm tra vì sao chưa chạy…' : pendingReasons.displayedNote(campaign) || ''
+    const progress = getCampaignInputProgress(campaign)
+    const sync = sheetSyncList.items.get(campaign.id)
+    const aiProjects = aiProjectsOf(campaign)
+    const listingSite = webPostEnabled && isListingPostAction(campaign.actionId) ? getListingSiteByActionId(campaign.actionId) : null
+    return (
+      <CampaignListRow key={campaign.id} campaign={campaign} meta={campaignMetaText(campaign)} selected={selectedCampaignId === campaign.id && detailPaneShown}
+        checked={selectedIds.has(campaign.id)} selectDisabled={campaignSelectionBlocked || selectionLoading || bulkActionLoading}
+        statusWord={view.statusWord} statusTone={view.statusTone} done={progress.completed} total={progress.total} percent={progress.percentage}
+        todayText={view.todayText} todayTone={view.todayTone} todayTitle={[view.todayText, note, `Cập nhật ${formatCompactDateTime(campaign.updatedAt)}`].filter(Boolean).join('\n')}
+        note={campaign.status === 'hoàn thành' ? '' : note}
+        mainAction={view.mainAction} mainLabel={view.mainLabel} mainUrgent={view.mainUrgent} busy={!!controlPending[campaign.id]} menuOpen={openCampaignActionMenuId === campaign.id}
+        chatDot={aiStateOf(campaign, aiProjects)} sheetSync={sync ? (sync.status === 'error' || sync.status === 'retry' ? 'error' : 'ok') : null} sheetSyncHours={sync?.everyHours ?? 0}
+        handlers={rowHandlers}
+        extras={listingSite ? (
+          <ListingCampaignRowExtras site={listingSite} item={listingIndex.get(campaign.id)} action={listingRowAction(note || null, accountById.get(campaign.accountId)?.loginStatus, campaign.status)}
+            onEditFee={() => void handleEdit(campaign)} onOpenBrowser={() => openListingBrowser(campaign, listingSite)} onOpenLink={link => openListingBrowser(campaign, listingSite, link)} />
+        ) : undefined} />
+    )
+  }
+  const newLayoutTable = isNewLayout ? (
+    <div className="campaign-table2">
+      <div className="campaign-table2-header">
+        <div><label className="campaign-row2-check">{selectAllCheckbox}</label>Chiến dịch</div>
+        <div>Tiến độ</div>
+        <div title="Lượt đã chạy hôm nay so với giới hạn ngày, hoặc lý do đang chờ">Hôm nay</div>
+        <div>Thao tác</div>
+      </div>
+      {showCampaignTableLoading && <div className="campaign-table-loading-row"><RefreshCw size={15} className="spin" /><span>Đang tải danh sách chiến dịch...</span></div>}
+      {campaignDisplayRows.map(renderNewRow)}
+      {campaignDrafts.loading && <div className="campaign-table-loading-row" role="status"><RefreshCw size={15} className="spin" /><span>Đang tải bản nháp...</span></div>}
+      {campaignDrafts.error && <div className="campaign-table-loading-row" role="alert">
+        <span>Không tải được bản nháp: {campaignDrafts.error}</span>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={campaignDrafts.refresh}>Thử lại</button>
+      </div>}
+      {!showCampaignTableLoading && <p className="campaign-table2-hint">Bấm chuột phải vào chiến dịch cũng mở menu thao tác.</p>}
+    </div>
+  ) : null
+
+  const closeDetailPane = () => { setDetailDockOpen(false); setPaneExpanded(false); setSelectedCampaignId(null) }
+  const newLayoutDetailHeader = isNewLayout ? (
+    <div className="campaign-detail-head">
+      <div>
+        <strong title={selectedCampaignSummary?.name}>{selectedCampaignSummary ? selectedCampaignSummary.name : accountInfoAccount?.name || 'Tài khoản'}</strong>
+        <span>{selectedCampaignSummary ? campaignMetaText(selectedCampaignSummary) : 'Thông tin tài khoản'}</span>
+      </div>
+      <button type="button" className="btn-icon" aria-label={paneExpanded ? 'Thu nhỏ khung chi tiết' : 'Phóng to khung chi tiết'} title={paneExpanded ? 'Thu nhỏ' : 'Phóng to cả trang'} onClick={() => setPaneExpanded(value => !value)}>
+        {paneExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+      </button>
+      <button type="button" className="btn-icon" aria-label="Đóng chi tiết" title="Đóng, quay lại Tiến trình" onClick={closeDetailPane}><X size={16} /></button>
+    </div>
+  ) : null
+  const detailGroup = detailTabItems.find(item => item.key === detailTab)?.group ?? 'overview'
+  const detailGroupItems = detailTabItems.filter(item => item.group === detailGroup)
+  const newLayoutDetailTabs = isNewLayout ? (
+    <>
+      {selectedCampaignSummary && (
+        <div className="campaign-detail-groups" role="tablist" aria-label="Chi tiết chiến dịch">
+          {DETAIL_GROUPS.map(group => {
+            const first = detailTabItems.find(item => item.group === group.key)
+            return first && (
+              <button key={group.key} type="button" role="tab" aria-selected={detailGroup === group.key} className={detailGroup === group.key ? 'is-active' : ''}
+                onMouseEnter={first.onHover} onMouseLeave={first.onHover ? cancelHoverPrefetch : undefined}
+                onClick={() => { if (detailGroup !== group.key) selectDetailTab(first) }}>{group.label}</button>
+            )
+          })}
+        </div>
+      )}
+      {detailGroupItems.length > 1 && (
+        <div className="campaign-detail-subtabs">
+          {detailGroupItems.map(item => (
+            <button key={item.key} type="button" aria-pressed={detailTab === item.key} className={detailTab === item.key ? 'is-active' : ''} onMouseEnter={item.onHover} onMouseLeave={item.onHover ? cancelHoverPrefetch : undefined}
+              onClick={() => selectDetailTab(item)}>{item.short || item.label}</button>
+          ))}
+        </div>
+      )}
+    </>
+  ) : null
+
+  const renderOverview = (campaign: CampaignListItem) => {
+    const account = accountById.get(campaign.accountId) ?? null
+    const note = pendingReasons.displayedNote(campaign) || null
+    const view = rowViewOf(campaign)
+    const progress = getCampaignInputProgress(campaign)
+    const source = describeDataGroupSource(campaign)
+    const editable = canEditCampaign(campaign.status)
+    const remaining = Math.max(0, progress.total - progress.completed)
+    const repeat = readCampaignRepeat(selectedCampaignConfig?.extraSettings as Record<string, unknown> | undefined)
+    const after = [
+      repeat.enabled ? `Tự chạy lại sau ${campaignRepeatIntervalLabel(repeat.every ?? 1, repeat.unit ?? 'day')}` : '',
+      relatedAutomations.length ? `${relatedAutomations.length} tự động hóa` : ''
+    ].filter(Boolean).join(', ') || 'Không làm gì thêm'
+    const edit = (part: CampaignOverviewEdit) => {
+      if (part === 'data') setDetailTab('data')
+      else if (part === 'after') { setDetailTab('automation'); setAutomationDetailRefreshRevision(value => value + 1) }
+      else if (part === 'limits') void handleOpenLimitUpdate(campaign)
+      else void handleEdit(campaign, part === 'schedule' ? 'schedule' : undefined)
+    }
+    const login = account?.flatformType === 'sms' ? '' : account?.loginStatus === 'đã đăng nhập' ? 'đang đăng nhập' : account?.loginStatus === 'checkpoint' ? 'cần xác minh' : account?.loginStatus ? 'mất đăng nhập' : ''
+    return (
+      <CampaignOverviewTab campaign={campaign} config={selectedCampaignConfig ?? null} configFailed={!selectedCampaignConfig && !loadingCampaignConfigIds[campaign.id]}
+        account={account} accountLabel={campaign.accountName || account?.name || '—'} accountState={login} view={view} note={note}
+        limitItem={limitProgress?.ready ? limitProgress.byCampaign.get(campaign.id) : null}
+        dataText={source.usesDataGroup
+          ? `Nhóm data "${source.name}", ${source.stopped ? 'đã dừng nhận data mới' : 'đang nhận data mới'}`
+          : progress.total > 0 ? `${progress.total} data, còn ${remaining} chưa chạy` : 'Chưa có data'}
+        afterText={after} active={isActive && detailPaneShown && detailTab === 'overview'} sessionKey={campaignSourceScope || ''}
+        done={progress.completed} total={progress.total} canEdit={editable} onEdit={edit}
+        onOpenReport={() => { setReportOpenRevision(value => value + 1); setDetailTab('report') }}
+        onOpenLimits={() => setDetailTab('accountActions')}
+        onRetryConfig={() => void loadCampaignConfig(campaign.id, { force: true }).catch(() => {})}
+        action={(
+          <>
+            {view.mainUrgent && view.mainAction !== 'none' && <button type="button" className="btn btn-secondary btn-sm" disabled={!!controlPending[campaign.id]} onClick={() => runCampaignMain(campaign, view.mainAction)}>{view.mainLabel}</button>}
+            {!note && canCheckCampaignPendingReason(campaign) && (
+              <button type="button" className="link-button" disabled={pendingReasons.checkingId !== null} onClick={() => void pendingReasons.check(campaign)}>
+                {pendingReasons.checkingId === campaign.id ? 'Đang kiểm tra…' : 'Vì sao chưa chạy?'}
+              </button>
+            )}
+          </>
+        )} />
+    )
+  }
+
   return (
-    <div className="campaign-panel" style={{ display: 'flex', flexDirection: 'column' }}>
+    <div className={`campaign-panel${isNewLayout ? ` layout-new${listNarrow ? ' is-list-narrow' : ''}` : ''}`} style={isNewLayout ? { '--campaign-pane-width': `${paneWidth}px` } as CSSProperties : undefined}>
       {dataGroupSyncReopenCampaign && (
         <DataGroupSyncReopenDialog
           key={dataGroupSyncReopenCampaign.id}
@@ -6031,219 +6855,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           </div>
         </div>
       )}
-      <div className="campaign-panel-top">
-        <div className="campaign-panel-header campaign-list-header">
-          <span className="campaign-panel-title">Chiến dịch <span className="campaign-list-count">{campaignPage?.total ?? 0}</span></span>
-          <div style={{ display: 'flex', gap: 4 }}>
-            {canManageCampaignActions && (
-              <button className="btn btn-ghost btn-icon" onClick={() => setShowActionManager(true)} title="Quản lý Hành động">
-                <Settings2 size={14} />
-              </button>
-            )}
-            <button
-              className="btn btn-ghost btn-icon"
-              onClick={handleReloadCampaigns}
-              disabled={showCampaignTableLoading}
-              title="Làm mới"
-            >
-              <RefreshCw size={14} />
-            </button>
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={() => {
-                setEditingCampaign(null)
-                setCloneFromId(undefined)
-                setCampaignFormInitialActionId(undefined)
-                setCampaignFormInitialDetails(undefined)
-                setShowForm(true)
-              }}
-              title="Thêm chiến dịch"
-            >
-              <Plus size={14} />
-              <span>Thêm chiến dịch</span>
-            </button>
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowAgentForm(true)} title="Thêm bằng Agent">
-              <Sparkles size={14} /><span>Thêm bằng Agent</span>
-            </button>
-            {webPostEnabled ? (
-              <ListingEntryMenu onManual={() => setListingForm({ campaign: null, clone: false })}
-                onSource={() => setListingSourceForm({ campaignId: null, cloneFrom: null })} />
-            ) : null}
-          </div>
-        </div>
+      <div className="campaign-panel-top" ref={listTopRef}>
+        {isNewLayout ? newLayoutTop : classicHeader}
 
-        <div className="campaign-list-filter-panel" ref={filterPanelRef}>
-          <div className="campaign-filter-row campaign-filter-compact-row">
-            <div className="campaign-filter-selection">
-              <input
-                className="campaign-list-select-checkbox"
-                aria-label="Chọn tất cả chiến dịch"
-                type="checkbox"
-                checked={!showCampaignTableLoading && allFilteredSelected}
-                disabled={campaignSelectionBlocked || selectionLoading || bulkActionLoading || filteredCampaigns.length === 0}
-                ref={el => { if (el) el.indeterminate = !showCampaignTableLoading && selectedIds.size > 0 && !allFilteredSelected }}
-                onChange={toggleSelectAll}
-              />
-            </div>
-            <div className="report-dropdown-field campaign-filter-sort">
-              <button
-                type="button"
-                data-campaign-filter="sort"
-                className={`report-filter-button campaign-filter-inline-button ${openFilterDropdown === 'sort' ? 'active' : ''} ${effectiveCampaignSort.by !== 'default' ? 'has-value' : ''}`}
-                onClick={() => setOpenFilterDropdown(prev => prev === 'sort' ? null : 'sort')}
-                aria-expanded={openFilterDropdown === 'sort'}
-                aria-label={`${CAMPAIGN_LIST_SORT_TEXT.sort}: ${campaignSortColumn.label}`}
-                disabled={!campaignSortSupported}
-                title={campaignSortSupported ? undefined : CAMPAIGN_LIST_SORT_TEXT.serverOutdated}
-              >
-                <span className="campaign-filter-icon" aria-hidden="true"><ArrowUpDown size={12} /></span>
-                <span className="campaign-filter-trigger-copy">
-                  <span className="campaign-filter-trigger-label">{CAMPAIGN_LIST_SORT_TEXT.sort}</span>
-                  <strong>{campaignSortColumn.label}</strong>
-                </span>
-                <ChevronDown size={12} />
-              </button>
-              {openFilterDropdown === 'sort' && filterPopoverPosition && (
-                <div className="report-filter-popover campaign-sort-filter-popover" style={campaignFilterPopoverStyle} role="dialog" aria-label="Sắp xếp chiến dịch">
-                  <div className="report-option-list">
-                    {CAMPAIGN_LIST_SORT_OPTIONS.map(option => (
-                      <button
-                        key={option.by}
-                        type="button"
-                        aria-pressed={campaignSort.by === option.by}
-                        className={`report-option-button ${campaignSort.by === option.by ? 'selected' : ''}`}
-                        onClick={() => handleCampaignSortChange(option.by)}
-                      >
-                        {campaignSort.by === option.by ? <Check size={13} aria-hidden="true" /> : <span className="campaign-sort-check-space" aria-hidden="true" />}
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-            {effectiveCampaignSort.by !== 'default' && (
-              <button
-                type="button"
-                className="report-filter-button campaign-filter-inline-button campaign-sort-dir-button"
-                aria-label={CAMPAIGN_LIST_SORT_TEXT.flip}
-                title={CAMPAIGN_LIST_SORT_TEXT.flip}
-                onClick={() => setCampaignSort({ by: campaignSort.by, dir: campaignSort.dir === 'asc' ? 'desc' : 'asc' })}
-              >
-                {campaignSort.dir === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />}
-                <span>{campaignSortDirLabel(campaignSort)}</span>
-              </button>
-            )}
-            <div className="campaign-filter-field campaign-filter-search-field">
-              <div className="campaign-filter-search-box">
-                <Search size={13} />
-                <input
-                  value={campaignNameSearch}
-                  onChange={event => setCampaignNameSearch(event.target.value)}
-                  placeholder="Tìm chiến dịch"
-                  aria-label="Tìm chiến dịch"
-                />
-              </div>
-            </div>
-
-            <div className="report-dropdown-field campaign-filter-time-preset">
-              <button
-                type="button"
-                data-campaign-filter="time"
-                className={`report-filter-button campaign-filter-inline-button ${openFilterDropdown === 'time' ? 'active' : ''} ${timePreset !== 'all' ? 'has-value' : ''}`}
-                onClick={() => setOpenFilterDropdown(prev => prev === 'time' ? null : 'time')}
-                aria-expanded={openFilterDropdown === 'time'}
-                title={`Thời gian: ${campaignSortColumn.column} · ${campaignRangeLabel}`}
-              >
-                <span className="campaign-filter-icon" aria-hidden="true">{renderCampaignFilterIcon('time')}</span>
-                <span className="campaign-filter-trigger-copy">
-                  <span className="campaign-filter-trigger-label">Thời gian</span>
-                  {timePreset !== 'all' && <strong>{campaignSortColumn.column} · {campaignRangeLabel}</strong>}
-                </span>
-                <ChevronDown size={12} />
-              </button>
-              {openFilterDropdown === 'time' && filterPopoverPosition && (
-                <div className="report-filter-popover campaign-time-filter-popover" style={campaignFilterPopoverStyle}>
-                  <div className="campaign-time-filter-column">{CAMPAIGN_LIST_SORT_TEXT.filterBy} <strong>{campaignSortColumn.column}</strong></div>
-                  <div className="report-option-list">
-                    {CAMPAIGN_TIME_PRESETS.map(option => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        className={`report-option-button ${timePreset === option.value ? 'selected' : ''}`}
-                        onClick={() => handleTimePresetChange(option.value)}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                  {timePreset === 'custom' && (
-                    <div className="report-date-grid">
-                      <label>
-                        <span>Từ ngày</span>
-                        <input
-                          type="date"
-                          value={dateFrom}
-                          onChange={event => setDateFrom(event.target.value)}
-                        />
-                      </label>
-                      <label>
-                        <span>Đến ngày</span>
-                        <input
-                          type="date"
-                          value={dateTo}
-                          onChange={event => setDateTo(event.target.value)}
-                        />
-                      </label>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {renderMultiSelectFilter(
-              'status',
-              'Trạng thái',
-              CAMPAIGN_STATUS_FILTER_OPTIONS,
-              statusFilters,
-              value => setStatusFilters(prev => toggleStringValue(prev, value)),
-              () => setStatusFilters([])
-            )}
-            {renderMultiSelectFilter(
-              'account',
-              'Tài khoản',
-              accountFilterOptions,
-              accountFilters,
-              value => setAccountFilters(prev => toggleStringValue(prev, value)),
-              () => setAccountFilters([])
-            )}
-            {renderMultiSelectFilter(
-              'platform',
-              'Nền tảng',
-              campaignPlatformOptions,
-              platformFilters,
-              value => setPlatformFilters(prev => toggleStringValue(prev, value)),
-              () => setPlatformFilters([])
-            )}
-            {renderMultiSelectFilter(
-              'action',
-              'Loại',
-              actionFilterOptions,
-              actionFilters,
-              value => setActionFilters(prev => toggleStringValue(prev, value)),
-              () => setActionFilters([]),
-              true
-            )}
-            <div className="campaign-filter-pager" aria-label="Phân trang chiến dịch">
-              <span aria-live="polite">
-                {campaignPage?.total ?? 0} chiến dịch{(campaignPage?.total ?? 0) > (campaignPage?.campaignTotal ?? 0) ? ' / bản nháp' : ''} · {campaignPageNumber}/{Math.max(1, Math.ceil((campaignPage?.total || 0) / 100))}
-                {selectionLoading ? ' · Đang đọc lựa chọn...' : ''}
-              </span>
-              <button type="button" className="btn btn-ghost btn-icon" aria-label="Trang chiến dịch trước" disabled={showCampaignTableLoading || campaignPageNumber <= 1 || bulkActionLoading} onClick={() => setCampaignPageNumber(page => page - 1)}><ChevronLeft size={14} /></button>
-              <button type="button" className="btn btn-ghost btn-icon" aria-label="Trang chiến dịch sau" disabled={showCampaignTableLoading || !!campaignPageError || campaignPageNumber >= Math.ceil((campaignPage?.total || 0) / 100) || bulkActionLoading} onClick={() => setCampaignPageNumber(page => page + 1)}><ChevronRight size={14} /></button>
-            </div>
-          </div>
-        </div>
+        {(!isNewLayout || showFilters) && campaignFilterPanel}
 
         {!campaignSortSupported && (
           <div className="campaign-sort-outdated" role="status">
@@ -6253,7 +6868,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         )}
 
         {/* Filter indicator */}
-        {filterAccountId && (
+        {filterAccountId && !isNewLayout && (
           <div className="campaign-filter-bar">
             <span>Lọc theo: <strong>{filterAccountName}</strong></span>
             <button className="btn-icon" onClick={onClearFilter} title="Bỏ lọc">
@@ -6319,6 +6934,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             initialMode={editingCampaign?.id && !cloneFromId ? campaignFormMode : 'edit'}
             initialNotice={campaignFormNotice}
             initialPausedByForm={campaignFormPausedByForm}
+            initialView={!editingCampaign && !cloneFromId ? campaignFormView : 'full'}
             onReloadCampaign={(config, options) => openCampaignForm(config, options.mode, options)}
             campaign={editingCampaign}
             cloneFromId={cloneFromId}
@@ -6338,6 +6954,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               setCampaignFormMode('edit')
               setCampaignFormNotice(undefined)
               setCampaignFormPausedByForm(false)
+              setCampaignFormView('full')
               setCloneFromId(undefined)
               setCampaignFormInitialActionId(undefined)
               setCampaignFormInitialDetails(undefined)
@@ -6424,9 +7041,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         {/* Campaign Table */}
         <div className="campaign-panel-content campaign-table-scroll" style={{ flex: 1, minHeight: 0 }}>
           {campaignPageError ? (<div className="campaign-table-loading-row" role="alert"><span>{campaignPageError}</span><button className="btn btn-secondary btn-sm" onClick={handleReloadCampaigns}>Thử lại</button></div>) : !showCampaignTableLoading && !campaignDrafts.loading && !campaignDrafts.error
-            && filteredCampaigns.length === 0 && filteredCampaignDrafts.length === 0 ? (
+            && (attentionOnly ? campaignDisplayRows.length === 0 : filteredCampaigns.length === 0 && filteredCampaignDrafts.length === 0) ? (
             <div className="empty-state"><div className="empty-state-text">{emptyCampaignText}</div></div>
-          ) : (
+          ) : isNewLayout ? newLayoutTable : (
             <div className="campaign-table">
               <div className="campaign-table-header">
                 <div className="campaign-col col-campaign">
@@ -6497,41 +7114,13 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   ? CAMPAIGN_LIST_SORT_TEXT.neverRan : formatCompactDateTime(sortDateValue)
                 const updatedLabel = formatCompactDateTime(campaign.updatedAt)
                 const progress = getCampaignInputProgress(campaign)
-                const usesDataGroup = campaign.dataTargetSourceMode === 'data_group'
-                const dataGroupSourceStatus = usesDataGroup
-                  ? getCampaignDataGroupSourceStatus(campaign)
-                  : undefined
-                const isDataGroupSourceStopped = dataGroupSourceStatus === 'stopped'
-                const isDataGroupSourceLoading = dataGroupSourceStatus === 'loading'
-                const isDataGroupSourceBaselining = dataGroupSourceStatus === 'baselining'
-                const hasDataGroupSourceError = dataGroupSourceStatus === 'error'
-                const dataGroupSourceBadgeLabel = isDataGroupSourceStopped
-                  ? 'Dừng nhận'
-                  : dataGroupSourceStatus === 'active' || isDataGroupSourceBaselining
-                    ? 'Đang nhận'
-                    : isDataGroupSourceLoading
-                      ? 'Đang xử lý'
-                      : 'Không xác định'
-                const dataGroupSourceBadgeClass = isDataGroupSourceStopped
-                  ? 'is-stopped'
-                  : dataGroupSourceStatus === 'active' || isDataGroupSourceBaselining
-                    ? 'is-active'
-                    : isDataGroupSourceLoading
-                      ? 'is-loading'
-                      : 'is-error'
-                const dataGroupSourceReactivateBlockReason = isDataGroupSourceStopped
-                  ? getCampaignDataGroupReactivateBlockReason(campaign)
-                  : null
-                const dataGroupSourceToggleDisabled = (
-                  isDataGroupSourceLoading
-                  || isDataGroupSourceBaselining
-                  || !!dataGroupSourceReactivateBlockReason
-                )
-                const dataGroupName = campaign.dataGroupName?.trim() || 'Nhóm data'
-                const dataGroupTitle = campaign.dataGroupIsDelete
-                  ? `${dataGroupName}\nNhóm đã xoá`
-                  : dataGroupName
+                const {
+                  usesDataGroup, stopped: isDataGroupSourceStopped, loading: isDataGroupSourceLoading, baselining: isDataGroupSourceBaselining,
+                  failed: hasDataGroupSourceError, badgeLabel: dataGroupSourceBadgeLabel, badgeClass: dataGroupSourceBadgeClass,
+                  blockReason: dataGroupSourceReactivateBlockReason, toggleDisabled: dataGroupSourceToggleDisabled, name: dataGroupName, title: dataGroupTitle
+                } = describeDataGroupSource(campaign)
                 const displayedNote = pendingReasons.displayedNote(campaign)
+                const shortReason = campaignShortReason(campaign, account, limitNow)
                 const listingSite = webPostEnabled && isListingPostAction(campaign.actionId) ? getListingSiteByActionId(campaign.actionId) : null
 
                 return (
@@ -6539,6 +7128,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     key={campaign.id}
                     className={`campaign-table-row ${getCampaignStatusClass(campaign.status)} ${selectedCampaignId === campaign.id ? 'selected' : ''} ${selectedIds.has(campaign.id) ? 'multi-selected' : ''}`}
                     onClick={() => handleRowClick(campaign)}
+                    onMouseEnter={() => prefetchCampaignConfig(campaign.id)}
+                    onMouseLeave={cancelHoverPrefetch}
                     style={{ cursor: 'pointer' }}
                   >
                     <div className="campaign-col col-campaign" title={[campaign.name, actionLabel, displayedNote].filter(Boolean).join('\n')}>
@@ -6562,6 +7153,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             <RefreshCw size={13} aria-hidden="true" /></span>
                         })()}</div>
                         <div className="campaign-meta-line">{actionLabel}</div>
+                        {shortReason && !(shortReason.fromNote && displayedNote) && <span className={`campaign-short-reason tone-${shortReason.tone}`} title={shortReason.text}>{shortReason.text}</span>}
                         {displayedNote ? <div className="campaign-note-line">{displayedNote}</div> : canCheckCampaignPendingReason(campaign) && (
                           <button
                             type="button"
@@ -6570,7 +7162,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             onClick={event => { event.stopPropagation(); void pendingReasons.check(campaign) }}
                           >
                             <Search size={12} aria-hidden="true" />
-                            {pendingReasons.checkingId === campaign.id ? 'Đang kiểm tra…' : 'Tại sao CD không chạy?'}
+                            {pendingReasons.checkingId === campaign.id ? 'Đang kiểm tra…' : 'Vì sao chưa chạy?'}
                           </button>
                         )}
                         {listingSite ? (
@@ -6583,12 +7175,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </div>
                     </div>
                     <div className="campaign-col col-toggle" onClick={e => e.stopPropagation()}>
-                      {canPauseCampaign(campaign.status) ? (
-                        <button className="btn-icon campaign-control-button" onClick={() => handlePause(campaign)} title="Tạm dừng chiến dịch">
+                      {controlPending[campaign.id] ? (
+                        <button className="btn-icon campaign-control-button" disabled title={controlPending[campaign.id] === 'pausing' ? 'Đang dừng…' : 'Đang chạy tiếp…'}>
+                          <Loader2 size={14} className="spin" />
+                        </button>
+                      ) : canPauseCampaign(campaign.status) ? (
+                        <button className="btn-icon campaign-control-button" onClick={() => void pauseFromRow(campaign)} title="Tạm dừng chiến dịch">
                           <Pause size={14} />
                         </button>
                       ) : canResumeCampaign(campaign.status) ? (
-                        <button className="btn-icon campaign-control-button" onClick={() => handleResume(campaign)} title="Tiếp tục chiến dịch">
+                        <button className="btn-icon campaign-control-button" onClick={() => void resumeFromRow(campaign)} title="Tiếp tục chiến dịch">
                           <Play size={14} />
                         </button>
                       ) : (
@@ -6597,7 +7193,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     </div>
                     <div className="campaign-col col-progress" title={`${campaign.status}\n${progress.completed}/${progress.total}\nCập nhật ${updatedLabel}`}>
                       <div className="campaign-status-stack">
-                        <span className="status-badge">{campaign.status}</span>
+                        <span className={`status-badge${controlPending[campaign.id] ? ' is-pending-control' : ''}`}>
+                          {controlPending[campaign.id] === 'pausing' ? 'Đang dừng…' : controlPending[campaign.id] === 'resuming' ? 'Đang chạy tiếp…' : campaign.status}
+                        </span>
                         <div className="campaign-progress-count">{progress.completed}/{progress.total}</div>
                         <div className="campaign-progress-track" aria-label={`Tiến độ ${progress.completed}/${progress.total}`}>
                           <span className="campaign-progress-fill" style={{ width: `${progress.percentage}%` }} />
@@ -6638,248 +7236,6 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                           <span className="campaign-cell-button-label">Hành động</span>
                           <ChevronDown size={12} className="campaign-cell-button-chevron" />
                         </button>
-                        {openCampaignActionMenuId === campaign.id && campaignActionMenuPosition && createPortal(
-                          <div ref={campaignActionMenuRef} className="campaign-action-menu" style={campaignActionMenuPosition} role="menu">
-                            {canPauseCampaign(campaign.status) ? (
-                              <button
-                                type="button"
-                                className="campaign-action-menu-item"
-                                onClick={() => {
-                                  closeCampaignActionMenu()
-                                  handlePause(campaign)
-                                }}
-                                role="menuitem"
-                              >
-                                <Pause size={14} />
-                                <span>Dừng chiến dịch</span>
-                              </button>
-                            ) : canResumeCampaign(campaign.status) ? (
-                              <button
-                                type="button"
-                                className="campaign-action-menu-item"
-                                onClick={() => {
-                                  closeCampaignActionMenu()
-                                  handleResume(campaign)
-                                }}
-                                role="menuitem"
-                              >
-                                <Play size={14} />
-                                <span>Tiếp tục chạy</span>
-                              </button>
-                            ) : null}
-                            {(canPauseCampaign(campaign.status) || canResumeCampaign(campaign.status)) && (
-                              <div className="campaign-action-menu-separator" />
-                            )}
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                void handleView(campaign)
-                              }}
-                              title="Xem chiến dịch"
-                              role="menuitem"
-                            >
-                              <Eye size={14} />
-                              <span>Xem chiến dịch</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                handleEdit(campaign)
-                              }}
-                              disabled={!canEditCampaign(campaign.status)}
-                              title={canEditCampaign(campaign.status) ? 'Sửa chiến dịch' : 'Chiến dịch đã hoàn thành không thể sửa'}
-                              role="menuitem"
-                            >
-                              <Edit3 size={14} />
-                              <span>Sửa</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                handleClone(campaign)
-                              }}
-                              role="menuitem"
-                            >
-                              <Copy size={14} />
-                              <span>Nhân bản</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => void handleCopyCampaignId(campaign.id)}
-                              role="menuitem"
-                            >
-                              <Copy size={14} />
-                              <span>Lấy ID chiến dịch</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                handleOpenLimitUpdate(campaign)
-                              }}
-                              disabled={!canEditCampaign(campaign.status)}
-                              title={canEditCampaign(campaign.status) ? 'Cập nhật giới hạn gửi' : 'Chiến dịch đã hoàn thành không thể cập nhật'}
-                              role="menuitem"
-                            >
-                              <SlidersHorizontal size={14} />
-                              <span>Cập nhật giới hạn gửi</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                handleOpenContentMediaUpdate(campaign)
-                              }}
-                              disabled={!canEditCampaign(campaign.status)}
-                              title={canEditCampaign(campaign.status) ? 'Cập nhật nội dung + media' : 'Chiến dịch đã hoàn thành không thể cập nhật'}
-                              role="menuitem"
-                            >
-                              <FileText size={14} />
-                              <span>Cập nhật nội dung + media</span>
-                            </button>
-                            {sheetSyncList.items.get(campaign.id)?.isEnabled && (
-                              <button
-                                type="button"
-                                className="campaign-action-menu-item"
-                                onClick={() => handleStopCampaignSheetSync(campaign)}
-                                role="menuitem"
-                              >
-                                <RefreshCw size={14} />
-                                <span>Tắt đồng bộ Google Sheet</span>
-                              </button>
-                            )}
-                            {campaign.dataTargetSourceMode !== 'data_group' ? (
-                              <button
-                                type="button"
-                                className="campaign-action-menu-item"
-                                onClick={() => handleOpenAddDataToCurrentCampaignModal(campaign)}
-                                role="menuitem"
-                              >
-                                <Plus size={14} />
-                                <span>Thêm data</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="campaign-action-menu-item"
-                                onClick={event => void handleToggleCampaignDataGroupSource(campaign, event)}
-                                disabled={dataGroupSourceToggleDisabled}
-                                title={dataGroupSourceReactivateBlockReason
-                                  || (hasDataGroupSourceError
-                                    ? 'Thử tải lại trạng thái nhận data từ nhóm'
-                                    : isDataGroupSourceBaselining
-                                      ? 'Nhóm data đang nạp dữ liệu ban đầu'
-                                      : undefined)}
-                                role="menuitem"
-                              >
-                                {hasDataGroupSourceError
-                                  ? <RefreshCw size={14} />
-                                  : isDataGroupSourceStopped
-                                    ? <Play size={14} />
-                                    : <Pause size={14} />}
-                                <span>
-                                  {isDataGroupSourceLoading
-                                    ? 'Đang tải nguồn data...'
-                                    : hasDataGroupSourceError
-                                      ? 'Thử tải lại trạng thái nguồn data'
-                                      : isDataGroupSourceStopped
-                                        ? 'Nhận data mới trở lại'
-                                        : 'Dừng nhận data mới'}
-                                </span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                setReportOpenRevision(value => value + 1)
-                                openCampaignDetailTab(campaign, 'report')
-                              }}
-                              role="menuitem"
-                            >
-                              <Eye size={14} />
-                              <span>Xem báo cáo chi tiết</span>
-                            </button>
-                            <div className="campaign-action-menu-separator" />
-                            {isZaloCampaign && (
-                              <button
-                                type="button"
-                                className="campaign-action-menu-item"
-                                onClick={() => handleZaloLogin(campaign, account)}
-                                role="menuitem"
-                              >
-                                <LogIn size={14} />
-                                <span>Đăng nhập lại Zalo</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                openCampaignDetailTab(campaign, 'accountInfo')
-                              }}
-                              role="menuitem"
-                            >
-                              <Info size={14} />
-                              <span>Thông tin tài khoản</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                if (!account) {
-                                  showAlert('Chưa tải được tài khoản. Vui lòng kiểm tra lại.', 'info')
-                                  return
-                                }
-                                setCampaignAccountActions({ account, campaign })
-                              }}
-                              role="menuitem"
-                            >
-                              <ListTodo size={14} />
-                              <span>Hành động của tài khoản</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                openCampaignDetailTab(campaign, 'runLog')
-                              }}
-                              role="menuitem"
-                            >
-                              <History size={14} />
-                              <span>Lịch sử chạy</span>
-                            </button>
-                            <div className="campaign-action-menu-separator" />
-                            <button
-                              type="button"
-                              className="campaign-action-menu-item danger"
-                              onClick={() => {
-                                setOpenCampaignActionMenuId(null)
-                                handleDelete(campaign)
-                              }}
-                              disabled={!canDeleteCampaign(campaign.status)}
-                              title={canDeleteCampaign(campaign.status) ? 'Xoá chiến dịch' : 'Không thể xoá chiến dịch đang chạy'}
-                              role="menuitem"
-                            >
-                              <Trash2 size={14} />
-                              <span>Xoá</span>
-                            </button>
-                          </div>,
-                          document.body
-                        )}
                       </div>
                     </div>
 	                    <div className="campaign-col col-account" title={accountTooltip}>
@@ -6974,13 +7330,20 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
           )}
         </div>
 
-        {/* Bottom Detail Dock */}
-        <div
-          className={`campaign-detail-dock ${detailDockOpen ? 'is-open' : 'is-collapsed'}`}
+        {isNewLayout && (
+          <>
+            <div className="campaign-pane-resize" role="separator" aria-orientation="vertical" aria-label="Đổi bề rộng khung bên phải" title="Kéo để đổi bề rộng" onPointerDown={handlePaneResizeStart} />
+            <div className="campaign-side-pane" hidden={detailPaneShown}>{sidePane}</div>
+          </>
+        )}
+
+        {/* Chi tiết: khung dưới bảng (giao diện cũ) hoặc khung bên phải (giao diện mới) */}
+        {(!isNewLayout || detailPaneShown) && <div
+          className={`campaign-detail-dock ${detailDockOpen ? 'is-open' : 'is-collapsed'}${isNewLayout ? ' is-pane' : ''}${isNewLayout && paneExpanded ? ' is-expanded' : ''}`}
           ref={detailDockRef}
-          style={detailDockOpen && detailDockHeight !== null ? { height: detailDockHeight, flexBasis: detailDockHeight } : undefined}
+          style={!isNewLayout && detailDockOpen && detailDockHeight !== null ? { height: detailDockHeight, flexBasis: detailDockHeight } : undefined}
         >
-          {detailDockOpen && (
+          {!isNewLayout && detailDockOpen && (
             <div
               className="detail-dock-resize-handle"
               onPointerDown={handleDetailDockResizeStart}
@@ -6989,6 +7352,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               title="Kéo để thay đổi chiều cao"
             />
           )}
+          {isNewLayout ? newLayoutDetailHeader : (
           <div className="detail-dock-header" onClick={() => setDetailDockOpen(!detailDockOpen)}>
             <span className="detail-dock-title">
               {detailTab === 'randomRun'
@@ -7005,6 +7369,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               {detailDockOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
             </button>
           </div>
+          )}
 
           {detailDockOpen && (
             <div className="detail-dock-body">
@@ -7021,147 +7386,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   void loadCampaigns({ silent: true })
                 }}
               />
-              <div className="detail-dock-tabs">
-                {selectedCampaignSummary && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'info' ? 'active' : ''}`}
-                    onClick={() => setDetailTab('info')}
-                  >
-                    Thông tin
-                  </button>
-                )}
-                <button
-                  className={`detail-dock-tab ${detailTab === 'accountInfo' ? 'active' : ''}`}
-                  onClick={() => setDetailTab('accountInfo')}
-                >
-                  Tài khoản
-                </button>
-                {selectedCampaignSummary && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'accountActions' ? 'active' : ''}`}
-                    onClick={() => setDetailTab('accountActions')}
-                  >
-                    Hành động{accountActionsCount?.campaignId === selectedCampaignSummary.id && accountActionsCount.count !== null ? ` (${accountActionsCount.count})` : ''}
-                  </button>
-                )}
-                {randomRunAccount && <button className={`detail-dock-tab ${detailTab === 'randomRun' ? 'active' : ''}`} onClick={() => setDetailTab('randomRun')}>Chạy ngẫu nhiên</button>}
-                {selectedCampaignSummary && (
-                  <>
-                <button
-                  className={`detail-dock-tab ${detailTab === 'data' ? 'active' : ''}`}
-                  onClick={() => setDetailTab('data')}
-                >
-                  Data ban đầu ({campaignInputDataTotal})
-                </button>
-                <button
-                  className={`detail-dock-tab ${detailTab === 'actions' ? 'active' : ''}`}
-                  onClick={() => {
-                    setDetailTab('actions')
-                    if (selectedCampaignId) handleLoadCampaignDetails()
-                  }}
-                >
-                  Kết quả chạy ({campaignDetailPageTotal})
-                </button>
-                <button
-                  className={`detail-dock-tab ${detailTab === 'report' ? 'active' : ''}`}
-                  onClick={() => setDetailTab('report')}
-                >
-                  Báo cáo
-                </button>
-                {selectedListingSite && (
-                  <button className={`detail-dock-tab ${detailTab === 'listingPost' ? 'active' : ''}`} onClick={() => setDetailTab('listingPost')}>
-                    {LISTING_CAMPAIGN_LIST_TEXT.tab}
-                  </button>
-                )}
-                {supportsContentPreview && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'contentPreview' ? 'active' : ''}`}
-                    onClick={() => setDetailTab('contentPreview')}
-                  >
-                    Preview nội dung{selectedContentPreview ? ` (${selectedContentPreview.items.length})` : ''}
-                  </button>
-                )}
-                <button
-                  className={`detail-dock-tab ${detailTab === 'automation' ? 'active' : ''}`}
-                  onClick={() => {
-                    setDetailTab('automation')
-                    setAutomationDetailRefreshRevision(value => value + 1)
-                  }}
-                >
-                  Tự động hóa ({relatedAutomations.length})
-                </button>
-                <button
-                  className={`detail-dock-tab ${detailTab === 'automationActivation' ? 'active' : ''}`}
-                  onClick={() => {
-                    setDetailTab('automationActivation')
-                    setAutomationDetailRefreshRevision(value => value + 1)
-                  }}
-                >
-                  Lịch sử kích hoạt TĐH ({relatedAutomationExecutionOverallTotal})
-                </button>
-                {isSelectedEmailClickTrackingCampaign && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'emailLinks' ? 'active' : ''}`}
-                    onClick={() => {
-                      setDetailTab('emailLinks')
-                      if (selectedCampaignId) loadEmailCampaignLinkTrackings(selectedCampaignId)
-                    }}
-                  >
-                    Link email
-                  </button>
-                )}
-                {(isSelectedFindDataCampaign || isSelectedWebFindDataCampaign || isSelectedTiktokCollectCampaign) && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'foundData' ? 'active' : ''}`}
-                    onClick={() => {
-                      setDetailTab('foundData')
-                      if (selectedCampaignId) loadCampaignDetails(selectedCampaignId)
-                    }}
-                  >
-                    Data tìm được ({isSelectedWebFindDataCampaign ? webFoundRecords.length : isSelectedTiktokCollectCampaign ? tiktokFoundOwners.length : foundDataItems.length})
-                  </button>
-                )}
-                {linkedFindDataSourceCampaignIds.length > 0 && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'findDataCampaigns' ? 'active' : ''}`}
-                    onClick={() => setDetailTab('findDataCampaigns')}
-                  >
-                    Chiến dịch tìm data ({linkedFindDataSourceCampaignIds.length})
-                  </button>
-                )}
-                {linkedFindDataTargetCampaignIds.length > 0 && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'sourceCampaigns' ? 'active' : ''}`}
-                    onClick={() => setDetailTab('sourceCampaigns')}
-                  >
-                    Chiến dịch nguồn ({linkedFindDataTargetCampaignIds.length})
-                  </button>
-                )}
-                <button
-                  className={`detail-dock-tab ${detailTab === 'runLog' ? 'active' : ''}`}
-                  onClick={() => setDetailTab('runLog')}
-                >
-                  Lịch sử chạy{selectedCampaignLog ? ` (${runLogEntries.length})` : ''}
-                </button>
-                {isSelectedFindDataCampaign && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'findDataLog' ? 'active' : ''}`}
-                    onClick={() => setDetailTab('findDataLog')}
-                  >
-                    Log tìm data ({findDataLogRows.length})
-                  </button>
-                )}
-                {isSelectedCommentSeedingFeedCampaign && (
-                  <button
-                    className={`detail-dock-tab ${detailTab === 'postSearchLog' ? 'active' : ''}`}
-                    onClick={() => setDetailTab('postSearchLog')}
-                  >
-                    {postSearchLogLabel} ({postSearchLogRows.length})
-                  </button>
-                )}
-                  </>
-                )}
-              </div>
+              {isNewLayout ? newLayoutDetailTabs : (
+                <div className="detail-dock-tabs">
+                  {detailTabItems.filter(item => item.key !== 'overview').map(item => (
+                    <button key={item.key} className={`detail-dock-tab ${detailTab === item.key ? 'active' : ''}`}
+                      onMouseEnter={item.onHover} onMouseLeave={item.onHover ? cancelHoverPrefetch : undefined}
+                      onClick={() => selectDetailTab(item)}>
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className={`detail-dock-tab-content ${detailTab === 'findDataLog' || detailTab === 'postSearchLog' ? 'find-data-log-tab-content' : detailTab === 'foundData' ? 'find-data-result-tab-content' : ''}`}>
               {/* Tab: Báo cáo (V487 qua IPC report:campaign-run); giữ đã tải khi chuyển tab trong cùng chiến dịch */}
@@ -7185,6 +7420,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                   onView={() => void handleView(selectedCampaignSummary)} onEdit={() => void handleEdit(selectedCampaignSummary)}
                   onOpenLink={link => openListingBrowser(selectedCampaignSummary, selectedListingSite, link)} />
               )}
+              {detailTab === 'overview' && selectedCampaignSummary && renderOverview(selectedCampaignSummary)}
               {/* Tab: Campaign info */}
               {detailTab === 'info' && (
                 selectedCampaignConfig ? (
@@ -7302,7 +7538,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         <button
                           className="btn btn-secondary btn-sm"
                           onClick={() => handleInputDataBatchStatus('chờ xử lý')}
-                          title="Tiếp tục hoặc chạy lại đúng input đã chọn"
+                          title="Tiếp tục hoặc chạy lại đúng data đã chọn"
                         >
                           <Play size={12} /> Tiếp tục / chạy lại
                         </button>
@@ -7346,7 +7582,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       </div>
                     </div>
                   </div>
-                  {loadingCampaignInputData ? (
+                  {loadingCampaignInputData && !campaignInputDataCached ? (
                     <div className="text-center text-secondary" style={{ padding: 16 }}>Đang tải...</div>
                   ) : campaignInputData.length === 0 ? (
                     <div className="text-center text-muted" style={{ padding: 16, fontSize: 12 }}>
@@ -7460,7 +7696,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                     </table>
                   )}
                   <div className="campaign-input-data-pager">
-                    <span>Hiển thị {inputDataRangeStart}–{inputDataRangeEnd} / {campaignInputDataTotal} input</span>
+                    <span>Hiển thị {inputDataRangeStart}–{inputDataRangeEnd} / {campaignInputDataTotal} data</span>
                     <div>
                       <button type="button" className="btn-icon" onClick={() => setInputDataPage(page => Math.max(1, page - 1))} disabled={inputDataPage <= 1 || loadingCampaignInputData}><ChevronDown size={14} style={{ transform: 'rotate(90deg)' }} /></button>
                       <span>Trang {inputDataPage}/{inputDataPageCount}</span>
@@ -7553,8 +7789,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                           <RefreshCw size={14} className={(resultMerged ? mergedResultState.loading : loadingCampaignDetailPage) ? 'spin' : ''} /> Tải lại
                         </button>
                         {resultMerged && exportingCampaignDetails ? (
-                          <button className="btn btn-secondary" onClick={handleExportCampaignDetails} title="Hủy xuất Excel">
-                            <X size={14} /> Hủy xuất
+                          <button className="btn btn-secondary" onClick={handleExportCampaignDetails} title="Huỷ xuất Excel">
+                            <X size={14} /> Huỷ xuất
                           </button>
                         ) : (
                           <button
@@ -7593,7 +7829,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                       formatTime={formatDisplayDateTime}
                     />
                   ) : <>
-                    {loadingCampaignDetailPage ? (
+                    {loadingCampaignDetailPage && !campaignDetailPageCached ? (
                       <div className="text-center text-secondary" style={{ padding: 16 }}>Đang tải...</div>
                     ) : resultActionCode !== undefined && campaignDetailPageError ? (
                       <div className="result-action-error" role="alert">
@@ -8634,7 +8870,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                                 <th className="find-data-number-cell" title="Số bài viết mỗi ngày Facebook hiển thị">Bài/ngày</th>
                                 <th title="Nhóm công khai hay riêng tư">Riêng tư</th>
                                 <th title="Tài khoản tìm đã tham gia nhóm chưa">Tham gia</th>
-                                <th>Từ khóa</th>
+                                <th>Từ khoá</th>
                                 <th>Tài khoản</th>
                                 <th>Thời gian</th>
                               </tr>
@@ -8680,8 +8916,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             </>
                           )}
                           <th>Tài khoản</th>
-                          <th>{isSelectedFindDataSearchCampaign ? 'Từ khóa' : 'Group'}</th>
-                          {foundDataShowsSearchKeywordColumn && <th title="Từ khóa tìm kiếm trong group đã ra data này">Từ khóa tìm</th>}
+                          <th>{isSelectedFindDataSearchCampaign ? 'Từ khoá' : 'Group'}</th>
+                          {foundDataShowsSearchKeywordColumn && <th title="Từ khoá tìm kiếm trong group đã ra data này">Từ khoá tìm</th>}
                           {foundDataShowsSourceColumn && <th title="Bài / comment / group đã ra data này; bấm để xem đủ nguồn">{FIND_DATA_SOURCE_COLUMN_LABEL}</th>}
                           <th>Thời gian</th>
                         </tr>
@@ -8707,8 +8943,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
               )}
             </div>
           )}
-        </div>
+        </div>}
       </div>
+      {campaignActionMenu}
     </div>
   )
 }

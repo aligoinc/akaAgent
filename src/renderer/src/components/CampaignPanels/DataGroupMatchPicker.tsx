@@ -78,7 +78,7 @@ export function DataGroupMatchPicker({ load, selectedIds, onClose, onSave }: Pro
       <div className="modal-body input-dup-picker-body">
         <p id="data-group-match-picker-desc" className="text-muted" style={{ margin: 0 }}>
           Data đã có trong các nhóm được chọn sẽ không được thêm vào nhóm đang nhập. Chỉ hiện nhóm data của chính bạn.
-          {partial ? ' Bạn có nhiều nhóm hơn danh sách này; để đối chiếu với mọi nhóm, bấm Hủy và giữ lựa chọn “tất cả”.' : ''}
+          {partial ? ' Bạn có nhiều nhóm hơn danh sách này; để đối chiếu với mọi nhóm, bấm Huỷ và giữ lựa chọn “tất cả”.' : ''}
         </p>
         <label className="input-dup-picker-search">
           <Search size={16} aria-hidden="true" />
@@ -112,8 +112,8 @@ export function DataGroupMatchPicker({ load, selectedIds, onClose, onSave }: Pro
         </span>}
       </div>
       <div className="modal-footer">
-        <span className="campaign-import-submit-hint">Nhóm được người khác chia sẻ và nhóm đã xóa không hiển thị.</span>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>Hủy</button>
+        <span className="campaign-import-submit-hint">Nhóm được người khác chia sẻ và nhóm đã xoá không hiển thị.</span>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Huỷ</button>
         <button type="button" className="btn btn-primary" disabled={!options || count === 0 || tooMany}
           onClick={() => onSave(all ? null : picked.map(group => group.id), picked.map(group => group.name))}>
           {!options ? 'Đang tải…' : count === 0 ? 'Chọn ít nhất 1 nhóm' : all ? `Xong · tất cả ${count} nhóm` : `Xong · ${count} nhóm`}

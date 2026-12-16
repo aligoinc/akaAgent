@@ -87,7 +87,7 @@ async function main() {
     await dataTab.click()
     await note.filter({ hasText: 'Chưa đọc được log chạy' }).waitFor()
     assert.deepEqual(await tableHead(), ['Loại data', 'Giá trị', 'Tên', 'Thành viên', 'Bài/ngày', 'Riêng tư', 'Tham gia',
-      'Bài chưa đọc', 'Tham gia từ', 'Bạn bè trong nhóm', 'Tài khoản', 'Từ khóa', 'Thời gian'])
+      'Bài chưa đọc', 'Tham gia từ', 'Bạn bè trong nhóm', 'Tài khoản', 'Từ khoá', 'Thời gian'])
     const englishUrl = 'https://www.facebook.com/groups/english'
     const englishTime = (await tableRow(englishUrl)).at(-1)
     assert.deepEqual(await tableRow(englishUrl), ['Link group Facebook', englishUrl, 'Nhóm tiếng Anh', '7.500', '-', 'Công khai',
@@ -238,7 +238,7 @@ async function main() {
     await page.locator('.find-data-admin-grid tbody tr').first().waitFor()
     assert.equal(await page.locator('.find-data-export-options').count(), 0, 'xem theo quản trị viên thì ẩn ô chọn loại data')
     assert.deepEqual(await tableHead(), ['Quản trị viên', 'UID', 'Số điện thoại', 'Email', 'Trang cá nhân', 'Group', 'Thành viên', 'Bài/ngày',
-      'Riêng tư', 'Tham gia', 'Từ khóa', 'Tài khoản', 'Thời gian'])
+      'Riêng tư', 'Tham gia', 'Từ khoá', 'Tài khoản', 'Thời gian'])
     const adminRows = await state(() => [...document.querySelectorAll('.find-data-admin-grid tbody tr')]
       .map(tr => [...tr.querySelectorAll('td')].slice(0, 11).map(td => td.innerText.trim())))
     assert.deepEqual(adminRows, [
@@ -329,7 +329,7 @@ async function main() {
     const dialog = page.getByRole('dialog', { name: 'Nguồn data' })
     await dialog.locator('.find-data-sources-card').nth(1).waitFor()
     const dialogText = await dialog.innerText()
-    for (const text of ['Bài viết', 'Comment', 'Nơi đăng', 'Nhóm Hải Hậu', 'Link bài', 'Người đăng', 'Nội dung bài', 'Từ khóa tìm', 'thuê phòng',
+    for (const text of ['Bài viết', 'Comment', 'Nơi đăng', 'Nhóm Hải Hậu', 'Link bài', 'Người đăng', 'Nội dung bài', 'Từ khoá tìm', 'thuê phòng',
       'Điều kiện AI', 'người cần thuê phòng', 'AI đánh giá', 'Khớp', 'Lý do AI', 'Mình cũng cần', '2 nguồn']) {
       assert.ok(dialogText.includes(text), `bảng Nguồn data có "${text}"`)
     }

@@ -40,15 +40,15 @@ export default function NewsfeedMessageRequestSettings({ value, onChange }: Prop
               newsfeedReplyMessageRequests: event.target.checked,
               ...(event.target.checked && rules.length === 0 ? { newsfeedMessageRequestRules: [createRule()] } : {})
             })} />
-          <span>Phản hồi tin nhắn chờ theo từ khóa</span>
+          <span>Phản hồi tin nhắn chờ theo từ khoá</span>
         </label>
         {replyEnabled && (
           <div className="newsfeed-message-request-rules">
-            <p className="schedule-hint">Mỗi dòng gồm một từ khóa hoặc cụm từ và nội dung phản hồi tương ứng.</p>
+            <p className="schedule-hint">Mỗi dòng gồm một từ khoá hoặc cụm từ và nội dung phản hồi tương ứng.</p>
             {rules.map((rule, index) => (
               <div className="newsfeed-message-request-rule" key={rule.id}>
                 <div className="stepper-form-group">
-                  <label htmlFor={`${id}-keyword-${rule.id}`}>Từ khóa {index + 1}</label>
+                  <label htmlFor={`${id}-keyword-${rule.id}`}>Từ khoá {index + 1}</label>
                   <input id={`${id}-keyword-${rule.id}`} type="text" className="stepper-input"
                     value={rule.keyword} disabled={!enabled} placeholder="Ví dụ: giá bao nhiêu"
                     onChange={event => updateRule(rule.id, { keyword: event.target.value })} />
@@ -60,7 +60,7 @@ export default function NewsfeedMessageRequestSettings({ value, onChange }: Prop
                     onChange={event => updateRule(rule.id, { replyContent: event.target.value })} />
                 </div>
                 <button type="button" className="newsfeed-message-request-remove" disabled={!enabled}
-                  aria-label={`Xóa phản hồi ${index + 1}`} title="Xóa phản hồi"
+                  aria-label={`Xoá phản hồi ${index + 1}`} title="Xoá phản hồi"
                   onClick={() => onChange({ newsfeedMessageRequestRules: rules.filter(item => item.id !== rule.id) })}>
                   <Trash2 size={16} />
                 </button>
@@ -68,7 +68,7 @@ export default function NewsfeedMessageRequestSettings({ value, onChange }: Prop
             ))}
             <button type="button" className="btn btn-secondary btn-sm newsfeed-message-request-add" disabled={!enabled}
               onClick={() => onChange({ newsfeedMessageRequestRules: [...rules, createRule()] })}>
-              <Plus size={16} /> Thêm phản hồi theo từ khóa
+              <Plus size={16} /> Thêm phản hồi theo từ khoá
             </button>
           </div>
         )}

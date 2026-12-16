@@ -225,6 +225,6 @@ export function CampaignResultMergedView({ campaignId, actionId, platform, activ
         <button type="button" className="btn-icon" aria-label="Trang sau" onClick={() => setPage(value => Math.min(pageCount, value + 1))} disabled={currentPage >= pageCount || pending}><ChevronDown size={14} style={{ transform: 'rotate(-90deg)' }} /></button>
       </div>
     </div>}
-    <p className="crm-footnote">Lượt của data đã xóa khỏi danh sách chỉ có ở chế độ Tất cả.</p>
+    <p className="crm-footnote">Lượt của data đã xoá khỏi danh sách chỉ có ở chế độ Tất cả.</p>
   </div>
 }

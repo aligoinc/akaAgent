@@ -372,7 +372,7 @@ export default function CampaignAgentSendExclusions({ agentDraft, onAgentAsk, on
         </fieldset>
         {saveError && <div role="alert" className="exclusion-error">{saveError} <button type="button" className="exclusion-link" disabled={saving} title="Thay nội dung đang sửa bằng bản nhóm đã lưu" onClick={() => void reloadGroup()}>Tải lại nhóm</button></div>}
         </div>
-        <footer><span className={`exclusion-footnote ${draftError ? 'invalid' : ''}`}>{draftError || 'Nhóm đã sẵn sàng để lưu.'}</span><button type="button" disabled={saving} onClick={() => closeDraft()}>Hủy</button><button type="button" className="exclusion-primary" disabled={saving || !!draftError} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu nhóm'}</button></footer>
+        <footer><span className={`exclusion-footnote ${draftError ? 'invalid' : ''}`}>{draftError || 'Nhóm đã sẵn sàng để lưu.'}</span><button type="button" disabled={saving} onClick={() => closeDraft()}>Huỷ</button><button type="button" className="exclusion-primary" disabled={saving || !!draftError} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu nhóm'}</button></footer>
       </div>
     </div>, document.body)}
   </section>

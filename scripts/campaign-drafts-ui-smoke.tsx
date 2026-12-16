@@ -8,6 +8,7 @@ import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const state: any = { calls: [], saved: null, errors: [], alerts: [], nextCampaignId: 100 }
 const original: any = {
@@ -88,6 +89,7 @@ useUiStore.setState({
   showAlert: (message, type) => { state.alerts.push({ message, type }); document.getElementById('smoke-alert')!.textContent = message },
   showConfirm: (_message, confirm) => { void confirm() }
 })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 
 function App() {
   const [mode, setMode] = useState('saved')

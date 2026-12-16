@@ -70,7 +70,10 @@ async function main() {
     assert.deepEqual(await coveredControls(), [], 'nút nổi không được đè nút / ô nhập của app')
     await page.locator('.aka-assistant-badge').waitFor()
     assert.equal(await page.locator('.aka-assistant-badge').innerText(), '2')
-    assert.deepEqual((await state()).calls, ['GET /ai-assistant/stream'], 'khung đóng: chỉ một lượt đọc hộp')
+    // Khối "Cần xử lý" của trang Chiến dịch (phương án tốc độ, mục B) đọc tin chủ động một lần khi mở trang.
+    const callsClosed = (await state()).calls
+    assert.deepEqual(callsClosed.filter(call => call !== 'GET /ai-assistant/proactive'), ['GET /ai-assistant/stream'], 'khung đóng: chỉ một lượt đọc hộp')
+    assert.ok(callsClosed.filter(call => call === 'GET /ai-assistant/proactive').length <= 1, 'Cần xử lý đọc tin chủ động tối đa một lần')
     await shot('01-trang-chien-dich')
     ok('trang Chiến dịch: nút góc phải không đè nút nào, số chưa đọc 2')
 

@@ -10,12 +10,17 @@ import { isRecoverAccountPortalUrl, recoverAccountUrlWithDevice, renewalManualLo
 import type { RenewalWebLink } from '../../services/renewalWebService'
 import { getCurrentUser, getCurrentUserCredentials, setCurrentUser, setCurrentUserCredentials } from '../../data/currentUser'
 import { getLocalLoginStore } from '../../services/localLoginService'
+import type { StartupUpdateGate } from '../../services/startupUpdateGate'
+import type { UiSnapshotStore } from '../../services/uiSnapshotStore'
 import { getDeviceChangeRequests } from '../../services/deviceChangeService'
 import { devicePresence } from '../../services/devicePresenceService'
 import { resumeDesktopCampaignEngagement } from '../../services/zaloCampaignEngagement'
 
 export interface AuthLoginContext { user: AuthUser; username: string; password: string; automatic: boolean }
 interface AuthLifecycleHooks {
+  uiSnapshots?: Pick<UiSnapshotStore, 'switchUser' | 'logout' | 'forgetLogin'>
+  startupUpdateGate?: Pick<StartupUpdateGate, 'wait'>
+  startupShutdown?: AbortSignal
   afterLogin?: (context: AuthLoginContext) => Promise<void> | void
   beforeLogout?: () => Promise<void> | void
   afterPasswordChange?: (context: { oldPassword: string; newPassword: string }) => Promise<void> | void
@@ -47,6 +52,25 @@ export interface AuthRenewalControl {
 export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewalControl {
   const store = getLocalLoginStore()
   let generation = 0
+  let startupWait: AbortController | undefined
+  function nextGeneration(): number {
+    // Release loginRunning through runLogin's own finally, even when a prompt has no deadline.
+    startupWait?.abort()
+    return ++generation
+  }
+  async function updateLoginOptions(updates: Partial<LoginPreferences>, credentials?: SavedLoginCredentials | null): Promise<AuthLocalState> {
+    startupWait?.abort()
+    const state = await store.updateOptions(updates, credentials)
+    if (updates.rememberLogin === false) await hooks.uiSnapshots?.forgetLogin()
+    return state
+  }
+  async function finishLogout(): Promise<void> {
+    const user = getCurrentUser()
+    devicePresence.stop()
+    setCurrentUserCredentials(null)
+    setCurrentUser(null)
+    if (user) await hooks.uiSnapshots?.logout(user)
+  }
   let pendingPolicy: { credentials: SavedLoginCredentials; source: DeviceLoginSource } | null = null
   let pendingRenewal: PendingRenewal | null = null
   let renewalSequence = 0
@@ -99,20 +123,27 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
     }
     catch { return 'Chưa cập nhật được thiết lập khởi động cùng máy tính.' }
   }
-  async function runLogin(credentials: SavedLoginCredentials, source: DeviceLoginSource, accept = false): Promise<AuthLoginResult> {
+  async function runLogin(
+    credentials: SavedLoginCredentials,
+    source: DeviceLoginSource,
+    action: 'login' | 'bootstrap' | 'acceptPolicy' = 'login'
+  ): Promise<AuthLoginResult> {
     if (loginRunning) throw new Error('Đang xử lý đăng nhập. Vui lòng chờ.')
     loginRunning = true
     const automatic = source === 'automatic'
     const expected = generation
     const revision = store.getRevision()
     const assertCurrent = () => {
-      if (generation !== expected || (automatic && revision !== store.getRevision())) throw new Error('Đăng nhập tự động đã được hủy theo lựa chọn mới.')
+      const waitCancelled = startupWait && (startupWait.signal.aborted || hooks.startupShutdown?.aborted)
+      if (generation !== expected || (automatic && revision !== store.getRevision()) || waitCancelled) {
+        throw new Error('Đăng nhập tự động đã được hủy theo lựa chọn mới.')
+      }
     }
     try {
       assertCurrent()
       let result: AuthLoginResult
       try {
-        result = accept
+        result = action === 'acceptPolicy'
           ? await acceptPolicyAndLogin(credentials.username, credentials.password, assertCurrent, source)
           : await login(credentials.username, credentials.password, assertCurrent, source)
       } catch (error) {
@@ -135,9 +166,23 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
       rememberedChecked = true
       if (result.status === 'policy_required') { pendingPolicy = { credentials: { ...credentials }, source }; return result }
       pendingPolicy = null
+      // Policy acceptance and renewal can reuse the automatic source. Only bootstrap waits.
+      if (action === 'bootstrap' && hooks.startupUpdateGate) {
+        startupWait = new AbortController()
+        const signal = hooks.startupShutdown
+          ? AbortSignal.any([startupWait.signal, hooks.startupShutdown])
+          : startupWait.signal
+        await hooks.startupUpdateGate.wait(signal)
+        assertCurrent()
+        startupWait = undefined
+      }
       const user = result.user
       user.chatWebEnabledAtLogin = false
       user.chatWebSessionId = undefined
+      const previous = getCurrentUser()
+      if (previous && (previous.organizationId !== user.organizationId || previous.staffId !== user.staffId)) {
+        hooks.uiSnapshots?.switchUser()
+      }
       setCurrentUser(user)
       setCurrentUserCredentials(credentials)
       try {
@@ -160,15 +205,16 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
         // A cancelled login may already have started services in afterLogin.
         // Finish their cleanup before permitting another authentication attempt.
         try { await hooks.beforeLogout?.() } catch { console.warn('[Auth] Không hoàn tất cleanup đăng nhập đã hủy.') }
-        devicePresence.stop()
-        setCurrentUserCredentials(null)
-        setCurrentUser(null)
+        await finishLogout()
         throw error
       }
     } catch (error) {
       if (!getCurrentUser()) setCurrentUser(null)
       throw error
-    } finally { loginRunning = false }
+    } finally {
+      startupWait = undefined
+      loginRunning = false
+    }
   }
   ipcMain.handle(IPC_EVENTS.AUTH_BOOTSTRAP, () => {
     if (bootstrapCompleted || getCurrentUser()) {
@@ -200,7 +246,7 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
         }
       } catch (error) { return { ...bootSnapshot(), errorMessage: error instanceof Error ? error.message : 'Không xác minh được thông tin ghi nhớ.' } }
       try {
-        const result = await runLogin(credentials, 'automatic')
+        const result = await runLogin(credentials, 'automatic', 'bootstrap')
         if (result.status === 'manual_login_required') return { ...bootSnapshot(), ...result.loginState }
         if (result.status === 'policy_required') return { ...bootSnapshot(), policyAcceptanceRequired: true }
         if (result.status === 'renewal_required') return { ...bootSnapshot(), renewal: result.renewal }
@@ -209,30 +255,30 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
     })().finally(() => { bootstrapCompleted = true })
   })
   ipcMain.handle(IPC_EVENTS.AUTH_LOGIN, async (_, username: string, password: string, options?: Partial<LoginPreferences>) => {
-    generation++; pendingPolicy = null; recoveredCredentials = null
+    nextGeneration(); pendingPolicy = null; recoveredCredentials = null
     renewalEpoch++; setPendingRenewal(null)
-    await store.updateOptions(options ?? {})
+    await updateLoginOptions(options ?? {})
     return runLogin({ username: (username || '').trim(), password: password || '' }, 'manual')
   })
   ipcMain.handle(IPC_EVENTS.AUTH_LOGIN_REMEMBERED, async (_, username: string, options?: Partial<LoginPreferences>) => {
-    generation++; pendingPolicy = null
+    nextGeneration(); pendingPolicy = null
     renewalEpoch++; setPendingRenewal(null)
     await store.initialize()
     const credentials = recoveredCredentials ?? store.getCredentials()
     if (!credentials || credentials.username !== username?.trim()) throw new Error('Vui lòng nhập mật khẩu cho tài khoản này.')
     const source = recoveredCredentials ? 'recovery' : 'remembered'
     recoveredCredentials = null
-    await store.updateOptions(options ?? {})
+    await updateLoginOptions(options ?? {})
     return runLogin(credentials, source)
   })
   ipcMain.handle(IPC_EVENTS.AUTH_ACCEPT_POLICY_AND_LOGIN, async () => {
     if (!pendingPolicy) throw new Error('Không còn yêu cầu xác nhận chính sách. Vui lòng đăng nhập lại.')
-    return runLogin({ ...pendingPolicy.credentials }, pendingPolicy.source, true)
+    return runLogin({ ...pendingPolicy.credentials }, pendingPolicy.source, 'acceptPolicy')
   })
-  ipcMain.handle(IPC_EVENTS.AUTH_CANCEL_PENDING_LOGIN, () => { generation++; pendingPolicy = null; recoveredCredentials = null })
+  ipcMain.handle(IPC_EVENTS.AUTH_CANCEL_PENDING_LOGIN, () => { nextGeneration(); pendingPolicy = null; recoveredCredentials = null })
   const updateOptions = async (updates: Partial<LoginPreferences>): Promise<AuthBootstrapResult> => {
     if (updates.rememberLogin === false) recoveredCredentials = null
-    const state = await store.updateOptions(updates, getCurrentUserCredentials())
+    const state = await updateLoginOptions(updates, getCurrentUserCredentials())
     if (Object.prototype.hasOwnProperty.call(updates, 'startupEnabled')) state.warningMessage = [state.warningMessage, syncStartup()].filter(Boolean).join('\n') || null
     return { user: null, ...withRecovery(state) }
   }
@@ -240,7 +286,7 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
   ipcMain.handle(IPC_EVENTS.AUTH_REVOKE_REMEMBERED_LOGIN, () => updateOptions({ rememberLogin: false, autoLogin: false }))
   ipcMain.handle(IPC_EVENTS.AUTH_RECOVER_DEVICE_CREDENTIALS, async () => {
     if (loginRunning || getCurrentUser()) throw new Error('Chỉ lấy lại thông tin trên màn hình đăng nhập.')
-    const expected = ++generation
+    const expected = nextGeneration()
     pendingPolicy = null; recoveredCredentials = null
     const revision = store.getRevision()
     await store.initialize()
@@ -260,10 +306,10 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
     return withRecovery(store.snapshot())
   })
   ipcMain.handle(IPC_EVENTS.AUTH_LOGOUT, async () => {
-    generation++; pendingPolicy = null; recoveredCredentials = null
+    nextGeneration(); pendingPolicy = null; recoveredCredentials = null
     renewalEpoch++; setPendingRenewal(null); authenticatedSource = null
     try { await hooks.beforeLogout?.() } catch { console.warn('[Auth] Không hoàn tất cleanup đăng xuất.') }
-    devicePresence.stop(); setCurrentUserCredentials(null); setCurrentUser(null)
+    await finishLogout()
     return { success: true }
   })
   ipcMain.handle(IPC_EVENTS.AUTH_ME, () => getCurrentUser())
@@ -275,7 +321,7 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
     return result
   })
   ipcMain.handle(IPC_EVENTS.AUTH_RESET_DEVICE_LOCK_BY_USERNAME, async (_, username: string) => {
-    generation++; pendingPolicy = null; recoveredCredentials = null
+    nextGeneration(); pendingPolicy = null; recoveredCredentials = null
     const result = await getDeviceChangeRequests().reset(username, 'login')
     if (result.success) await resetCompositeSelection()
     return result
@@ -339,7 +385,7 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
       if (!(error instanceof DesktopSessionRejected)) throw error
     }
     if (loginRunning) throw new Error('Đang xử lý đăng nhập. Vui lòng chờ.')
-    generation++; pendingPolicy = null; recoveredCredentials = null
+    nextGeneration(); pendingPolicy = null; recoveredCredentials = null
     try {
       return await runLogin({ ...pending.credentials }, pending.source)
     } catch (error) {
@@ -351,7 +397,7 @@ export function registerAuthHandlers(hooks: AuthLifecycleHooks = {}): AuthRenewa
   })
 
   ipcMain.handle(IPC_EVENTS.AUTH_RENEWAL_CANCEL, () => {
-    generation++; renewalEpoch++; pendingPolicy = null
+    nextGeneration(); renewalEpoch++; pendingPolicy = null
     setPendingRenewal(null)
   })
 

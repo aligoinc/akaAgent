@@ -74,6 +74,7 @@ import type {
 import { getDataScanActionTypeCode } from '../../../../shared/dataGroupSemantics'
 import { DATA_GROUP_TIKTOK_KEYWORD_ACTION, DATA_GROUP_TIKTOK_PERSON_ACTION } from '../../../../shared/campaignImportVerification'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useUiStore } from '../../stores/uiStore'
 import { createDefaultDataGroupName } from '../../utils/dataGroupNames'
 import { isTiktokEnabled } from '../../utils/entitlements'
@@ -115,7 +116,7 @@ interface ImportTarget {
 const IMPORT_TARGETS: ImportTarget[] = [
   { value: 'phone', label: 'Số điện thoại', dataTypeCode: 'phone', flatformType: null, contactType: 'phone', importPlatform: 'zalo', actionId: 'zalo_message_phone' },
   { value: 'email', label: 'Email', dataTypeCode: 'email', flatformType: 'email', contactType: 'email', importPlatform: 'email', actionId: 'email_send' },
-  { value: 'facebook_search_keyword', label: 'Facebook · Từ khóa tìm kiếm', dataTypeCode: 'facebook_search_keyword', flatformType: 'facebook', contactType: 'campaign_input', importPlatform: 'facebook', actionId: 'facebook_find_data_search' },
+  { value: 'facebook_search_keyword', label: 'Facebook · Từ khoá tìm kiếm', dataTypeCode: 'facebook_search_keyword', flatformType: 'facebook', contactType: 'campaign_input', importPlatform: 'facebook', actionId: 'facebook_find_data_search' },
   { value: 'facebook_post_url', label: 'Facebook · Link bài viết', dataTypeCode: 'facebook_post_url', flatformType: 'facebook', contactType: 'campaign_input', importPlatform: 'facebook', actionId: 'facebook_comment_seeding_post' },
   { value: 'facebook_person', label: 'Facebook · User', dataTypeCode: 'facebook_person', flatformType: 'facebook', contactType: 'person', importPlatform: 'facebook', actionId: 'facebook_message_uid' },
   { value: 'facebook_group', label: 'Facebook · Group', dataTypeCode: 'facebook_group', flatformType: 'facebook', contactType: 'group', importPlatform: 'facebook', actionId: 'facebook_join_group' },
@@ -552,7 +553,7 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
   } = props
   const [fullscreen, setFullscreen] = useState(false)
   const refreshInFlightRef = useRef({ groups: false, members: false })
-  const { accounts, loadAccounts, updateCampaign } = useCampaignStore()
+  const { accounts, loadAccounts, updateCampaign } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, loadAccounts: state.loadAccounts, updateCampaign: state.updateCampaign })))
   const showAlert = useUiStore(state => state.showAlert)
   const showConfirm = useUiStore(state => state.showConfirm)
 
@@ -2393,7 +2394,7 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
                         title={availableImportTargets.length === 0 ? 'Loại nhóm này chưa hỗ trợ thêm từ file' : undefined}
                       >
                         <span className="is-file"><FileSpreadsheet size={17} /></span>
-                        <span><strong>Thêm từ file data</strong><small>Form txt, Excel/CSV hoặc file khách hàng</small></span>
+                        <span><strong>Thêm từ file data</strong><small>Dán danh sách, Excel/CSV hoặc file khách hàng</small></span>
                       </button>
                       <button
                         type="button"
@@ -2648,7 +2649,7 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
                     <section className="data-group-info-section">
                       <h4><History size={13} /> Lịch sử thêm data</h4>
                       <div className="data-group-info-history">
-                        {panelData.history.length === 0 ? <small>Chưa có lịch sử ingest.</small> : panelData.history.slice(0, 6).map(item => (
+                        {panelData.history.length === 0 ? <small>Chưa có lịch sử nạp data.</small> : panelData.history.slice(0, 6).map(item => (
                           <article key={item.id}>
                             <span className="data-group-info-history-dot" />
                             <div><strong>{getSourceKindLabel(item.kind)}</strong><p>{item.sourceName || (item.isTargetGroup ? 'Từ tự động hóa' : 'Không có tên nguồn')}</p><small>{formatPanelDate(item.createdAt, true)}{getHistoryResultCount(item.result) > 0 ? ` · ${formatCount(getHistoryResultCount(item.result))} data` : ''}</small></div>

@@ -6,6 +6,7 @@ import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const actions = ['facebook_group_post', 'facebook_comment_seeding', 'facebook_message_uid', 'facebook_comment_seeding_post', 'facebook_message_friend'].map(id => ({
   id, name: id, flatformType: 'facebook', isActive: true, isDelete: false, allowMultipleAccounts: true,
@@ -42,6 +43,7 @@ useAuthStore.setState({ user: { staffId: 7, organizationId: 9, entitlements: nor
 useCampaignStore.setState({ accounts: [account] as any, campaignActions: actions as any, campaigns: [],
   loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 
 function App() {
   const [options, setOptions] = useState<any>({ mode: 'new', actionId: 'facebook_group_post', generation: 0 })

@@ -9,6 +9,7 @@ import { useUiStore } from '../../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../../src/renderer/src/utils/entitlements'
 import { campaignEdit } from '../../src/renderer/src/components/CampaignPanels/campaignEdit'
 import '../../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from '../fixtures/form-issues-as-alerts'
 
 const ACTION = 'zalo_join_group_link'
 const accounts = [11].map(id => ({ id, name: `Zalo ${id}`, flatformType: 'zalo', isActive: true, isDelete: false,
@@ -52,6 +53,7 @@ window.electronAPI = new Proxy(handlers, { get(target, key: string) {
 window.addEventListener('error', event => state.errors.push(event.message))
 window.addEventListener('unhandledrejection', event => state.errors.push(String(event.reason)))
 useUiStore.setState({ showAlert: (message: any, type: any) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 useAuthStore.setState({ user: { staffId: 7, organizationId: 9, campaignEngineV2: true,
   entitlements: normalizeEntitlements({ zalo: true }), zaloAccountCapabilities: { qr: true, web: true, server: true } } as any })
 useCampaignStore.setState({ accounts: accounts as any, campaignActions: actions as any,

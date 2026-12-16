@@ -55,6 +55,7 @@ import { registerCampaignAccountActionsHandlers } from './handlers/campaignAccou
 import { registerAccountHandlers, type AccountZaloOperationController } from './handlers/accountHandlers'
 import { registerAccountContactHandlers } from './handlers/accountContactHandlers'
 import { registerAuthHandlers, type AuthRenewalControl } from './handlers/authHandlers'
+import { registerUiSnapshotHandlers } from './handlers/uiSnapshotHandlers'
 import { registerRenewalWebHandlers } from './handlers/renewalWebHandlers'
 import { registerRenewalReminderHandlers } from './handlers/renewalReminderHandlers'
 import { createUpgradePortalWebControl } from './handlers/upgradePortalHandlers'
@@ -70,6 +71,7 @@ import { readStaffAccess } from '../data/repositories/staffManagementRepository'
 import { registerGroupSharingHandlers } from './handlers/groupSharingHandlers'
 import { registerDataGroupExternalSyncHandlers } from './handlers/dataGroupExternalSyncHandlers'
 import { registerUpdateHandlers } from './handlers/updateHandlers'
+import { StartupUpdateGate } from '../services/startupUpdateGate'
 import { registerV2Handlers } from './handlers/v2Handlers'
 import { registerAiHandlers } from './handlers/aiHandlers'
 import { registerCampaignSupportHandlers } from './handlers/campaignSupportHandlers'
@@ -198,6 +200,10 @@ export function registerIpcHandlers(
   mainWindow: BrowserWindow,
   options: IpcHandlerRuntimeOptions = {}
 ): void {
+  const uiSnapshots = registerUiSnapshotHandlers(mainWindow)
+  const startupUpdateGate = new StartupUpdateGate()
+  const startupShutdown = new AbortController()
+  mainWindow.once('closed', () => startupShutdown.abort())
   const chatWeb = registerChatWebHandlers(mainWindow)
   const journeyWeb = registerJourneyWebHandlers(mainWindow)
   const crmWeb = registerCrmWebHandlers(mainWindow)
@@ -972,6 +978,7 @@ export function registerIpcHandlers(
       devicePresence.stop()
       setCurrentUserCredentials(null)
       setCurrentUser(null)
+      await uiSnapshots.logout(user)
       notifyRendererSessionExpired(reason === 'token' ? 'Phiên truy cập dữ liệu không còn hợp lệ. Vui lòng đăng nhập lại.' : undefined)
       if (renewalCredentials) {
         // Tổ chức hết gói: kiểm lại bằng endpoint đăng nhập rồi mở màn Gia hạn.
@@ -1411,6 +1418,7 @@ export function registerIpcHandlers(
   let quitCleanupStarted = false
   let quitCleanupCompleted = false
   app.on('before-quit', (event) => {
+    startupShutdown.abort()
     campaignSupport.stop()
     campaignDiagnostics.stop()
     campaignFormAi.stop()
@@ -1515,6 +1523,9 @@ export function registerIpcHandlers(
 
   // Register domain handlers
   const renewalControl = registerAuthHandlers({
+    uiSnapshots,
+    startupUpdateGate,
+    startupShutdown: startupShutdown.signal,
     notifyRenewalRequired: (renewal: AuthRenewalRequired) => {
       try {
         if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_EVENTS.AUTH_RENEWAL_REQUIRED, renewal)
@@ -1679,7 +1690,7 @@ export function registerIpcHandlers(
     // Form "Nâng cấp và mua gói": dùng chung webview với cửa sổ "Gia hạn gói" (docs/UPGRADE_PORTAL_DESKTOP.md).
     createUpgradePortalWebControl(refreshEntitlementsForRenewal)
   )
-  registerUpdateHandlers(mainWindow)
+  registerUpdateHandlers(mainWindow, startupUpdateGate)
   registerAiHandlers()
   registerAkaBizIntegrationHandlers()
   registerCampaignImportHandlers()

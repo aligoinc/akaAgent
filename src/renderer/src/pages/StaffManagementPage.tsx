@@ -6,7 +6,7 @@ import { useAuthStore } from '../stores/authStore'
 import '../components/StaffManagement/staffManagement.css'
 
 const api = () => window.electronAPI.staffManagement
-const statusLabels = { active: 'Đang hoạt động', locked: 'Tạm khóa', expired: 'Hết hạn' }
+const statusLabels = { active: 'Đang hoạt động', locked: 'Tạm khoá', expired: 'Hết hạn' }
 const date = (value: string | null) => value ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value)) : '—'
 const versionTargets = (rows: ManagedStaff[]) => rows.map(row => ({ id: row.id, expectedVersion: row.version }))
 const groupName = (row: StaffGroup, organizationName: string) => row.parentId === null ? organizationName : row.name
@@ -199,7 +199,7 @@ function StaffEditor({ editor, data, onClose, onSaved }: { editor: Editor; data:
               <span className="sm-status-option-body"><i className="sm-status-dot" /><span><strong>{active ? statusLabels.active : statusLabels.locked}</strong><small>{active ? 'Được đăng nhập và chạy tác vụ khi còn hạn sử dụng' : 'Không đăng nhập được, dữ liệu vẫn giữ nguyên'}</small></span><span className="sm-radio-check"><Check size={12} /></span></span>
             </label>)}
           </fieldset>
-          <div className="sm-note"><Info size={14} /><span>Hết hạn được tính tự động. Không thể tự khóa hoặc khóa admin hoạt động cuối cùng.</span></div>
+          <div className="sm-note"><Info size={14} /><span>Hết hạn được tính tự động. Không thể tự khoá hoặc khoá admin hoạt động cuối cùng.</span></div>
         </>}
         {editor.kind === 'device' && <>
           {devices ? <ul className="sm-device-list">{devices.map(row => <li key={row.id}>
@@ -215,7 +215,7 @@ function StaffEditor({ editor, data, onClose, onSaved }: { editor: Editor; data:
       </div>
       <footer>
         <span>{editor.kind === 'staff' && !existingStaff ? 'Kiểm tra trùng SĐT và số lượng nhân viên trước khi lưu' : ''}</span>
-        <button type="button" disabled={busy} onClick={onClose}>Hủy</button>
+        <button type="button" disabled={busy} onClick={onClose}>Huỷ</button>
         <button className="sm-primary" type="submit" disabled={busy || (editor.kind === 'device' && !devices)}>
           {busy ? 'Đang xử lý…' : retryOnly ? 'Thử lại cùng yêu cầu' : editor.kind === 'device' ? 'Xác nhận đổi máy' : editor.kind === 'status' ? 'Cập nhật trạng thái' : 'Lưu'}
         </button>
@@ -370,7 +370,7 @@ export default function StaffManagementPage() {
             : 'Toàn tổ chức'}</span>
           <div className="sm-heading-actions">
             <label className="sm-search"><Search size={14} /><input aria-label="Tìm nhân viên" placeholder="Tìm tên, số điện thoại, tên đăng nhập…" value={search} maxLength={200} onChange={event => { setSecrets({}); secretRequests.current.clear(); setSearch(event.target.value) }} />
-              {search && <button type="button" className="sm-icon sm-search-clear" aria-label="Xóa ô tìm" onClick={() => setSearch('')}><X size={13} /></button>}
+              {search && <button type="button" className="sm-icon sm-search-clear" aria-label="Xoá ô tìm" onClick={() => setSearch('')}><X size={13} /></button>}
             </label>
             <button className="sm-primary" disabled={!data || loading || quotaFull || !data.groups.length} title={quotaFull ? 'Đã dùng hết số lượng nhân viên' : !data?.groups.length ? 'Hãy thêm phòng ban trước' : undefined} onClick={() => openEditor({ kind: 'staff', groupId: selectedGroup?.id })}><Plus size={14} />Thêm nhân viên</button>
           </div>
@@ -389,7 +389,7 @@ export default function StaffManagementPage() {
         </div>
         <div className="sm-table-scroll">
           <table className="sm-staff-table">
-            <caption className="sm-sr-only">Danh sách nhân viên. Dùng các nút ở cuối dòng để sửa, khóa hoặc đổi máy; đánh dấu nhiều dòng để thao tác cùng lúc.</caption>
+            <caption className="sm-sr-only">Danh sách nhân viên. Dùng các nút ở cuối dòng để sửa, khoá hoặc đổi máy; đánh dấu nhiều dòng để thao tác cùng lúc.</caption>
             <thead><tr>
               <th className="sm-check-cell" scope="col"><label className="sm-cell-check"><input ref={selectAll} aria-label="Chọn tất cả nhân viên trên trang" type="checkbox" disabled={loading || !rows.length} checked={rows.length > 0 && selected.size === rows.length} onChange={event => setSelected(new Set(event.target.checked ? rows.map(row => row.id) : []))} /></label></th>
               <th scope="col">Nhân viên</th>
@@ -434,13 +434,13 @@ export default function StaffManagementPage() {
                   </td>
                   <td className="sm-actions-cell"><div className="sm-actions">
                     <button className="sm-icon" aria-label={`Sửa nhân viên ${row.name}`} title="Sửa thông tin" disabled={loading} onClick={() => openEditor({ kind: 'staff', row })}><Pencil size={14} /></button>
-                    <button className="sm-icon" aria-label={`${row.isActive ? 'Khóa' : 'Mở khóa'} ${row.name}`} title={row.isActive ? 'Tạm khóa' : 'Mở khóa'} disabled={loading} onClick={() => openEditor({ kind: 'status', rows: [row] })}>{row.isActive ? <Lock size={14} /> : <LockOpen size={14} />}</button>
+                    <button className="sm-icon" aria-label={`${row.isActive ? 'Khoá' : 'Mở khoá'} ${row.name}`} title={row.isActive ? 'Tạm khoá' : 'Mở khoá'} disabled={loading} onClick={() => openEditor({ kind: 'status', rows: [row] })}>{row.isActive ? <Lock size={14} /> : <LockOpen size={14} />}</button>
                     <button className="sm-icon" aria-label={`Đổi máy ${row.name}`} title="Đổi máy" disabled={loading} onClick={() => openEditor({ kind: 'device', rows: [row] })}><Monitor size={14} /></button>
                   </div></td>
                 </tr>
               })}
               {(loading || !rows.length) && <tr className="sm-empty-row"><td colSpan={columnCount} className="sm-empty" role="status">{loading ? 'Đang tải nhân viên…' : filtered
-                ? <><span>Không có nhân viên phù hợp.</span><button className="sm-text-button" onClick={clearFilters}>Xóa tìm kiếm và bộ lọc</button></>
+                ? <><span>Không có nhân viên phù hợp.</span><button className="sm-text-button" onClick={clearFilters}>Xoá tìm kiếm và bộ lọc</button></>
                 : <span>Chưa có nhân viên nào. Bấm “Thêm nhân viên” để tạo tài khoản đăng nhập.</span>}</td></tr>}
             </tbody>
           </table>

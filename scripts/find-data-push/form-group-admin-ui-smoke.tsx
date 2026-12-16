@@ -8,6 +8,7 @@ import { useAuthStore } from '../../src/renderer/src/stores/authStore'
 import { useUiStore } from '../../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../../src/renderer/src/utils/entitlements'
 import '../../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from '../fixtures/form-issues-as-alerts'
 
 const TYPES = [
   { id: 38, code: 'facebook_person', name: 'User Facebook', isActive: true },
@@ -83,6 +84,7 @@ useUiStore.setState({
   showAlert: (message: string, type?: string) => { state.alerts.push({ message, type }) },
   showConfirm: (_message: string, confirm: () => void) => { void confirm() }
 } as any)
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 
 function draft(admins: boolean) {
   return {

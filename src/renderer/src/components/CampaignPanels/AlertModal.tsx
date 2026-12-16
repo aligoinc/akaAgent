@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useEscapeToClose } from '../../lib/escapeStack'
 import { X, AlertCircle, CheckCircle, Info, Loader2 } from 'lucide-react'
 import { useUiStore, type AlertAction } from '../../stores/uiStore'
 import { useAuthStore } from '../../stores/authStore'
@@ -18,6 +19,7 @@ export default function AlertModal() {
     pendingController.current = null
     setPendingAction(null)
   }, [alert.isOpen, alert.extraAction, pendingAction])
+  useEscapeToClose(() => { pendingController.current?.abort(); closeAlert() }, alert.isOpen)
   if (!alert.isOpen) return null
 
   const busy = pendingAction !== null && pendingAction === alert.extraAction

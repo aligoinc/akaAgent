@@ -532,7 +532,7 @@ export default function GeneralSettingsModal({ initialMenu = 'akabiz', initialAc
           </div>
           {akabizTagForm.id && (
             <button type="button" className="btn btn-ghost" onClick={resetAkaBizTagForm} disabled={akabizTagBusy}>
-              Hủy sửa
+              Huỷ sửa
             </button>
           )}
         </div>
@@ -795,7 +795,7 @@ export default function GeneralSettingsModal({ initialMenu = 'akabiz', initialAc
                             onClick={() => handleCancelEdit(card, integration)}
                             disabled={busy}
                           >
-                            Hủy
+                            Huỷ
                           </button>
                         )}
                       </div>

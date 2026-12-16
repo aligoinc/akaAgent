@@ -66,7 +66,7 @@ export function ListingEditScopeModal({ group, accountName, onPick, onClose }: P
         </div>
         <div className="listing-post-footer">
           <div className="listing-post-blockers" />
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Hủy</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Huỷ</button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => onPick(scope)}>
             {scope === 'one' ? 'Sửa chiến dịch này' : `Sửa cả ${total} chiến dịch`}
           </button>

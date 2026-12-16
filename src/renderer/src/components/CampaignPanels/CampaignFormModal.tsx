@@ -66,11 +66,16 @@ import { useCampaignAccountActionSnapshot } from './useCampaignAccountActionSnap
 import CampaignAccountPicker from './CampaignAccountPicker'
 import { buildCampaignAccountActionScopes, canSelectAccountForCampaignAction, getCampaignAccountPickerActionDescriptors } from '../../../../shared/campaignAccountActionSnapshot'
 import { normalizePositiveActionLimit, resolveAccountActionLimitConfig } from '../../../../shared/accountActionLimits'
+import { CampaignFormIssueBar, CampaignFormSectionIssues, countIssuesBySection, sameFormIssues, type CampaignFormIssue, type CampaignFormIssueFix, type CampaignFormIssueSink } from './CampaignFormIssues'
 import CampaignSaveControls, { waitForNextBrowserPaint, type CampaignSaveControlsHandle } from './CampaignSaveControls'
+import CampaignQuickView, { isQuickKind, QUICK_KINDS, type CampaignQuickViewBridge, type QuickExtraKey, type QuickForm } from './CampaignQuickView'
+import { clearQuickCreateDraft, readQuickCreateDraft, writeQuickCreateDraft } from '../../lib/quickCreateDraft'
+import { getAccountActionName } from '../../../../shared/campaignActionDescriptors'
 import { useState, useEffect, useMemo, useRef, useId, useCallback, type ChangeEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Plus, Trash2, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, Calendar, Image, Users, Sparkles, RefreshCw, FileText, FolderOpen, FolderPlus, FolderCog, Save, Search, Settings2, Heart, MessageCircle, Loader2, Eye, Edit3, ListChecks, Braces, Copy, LayoutGrid, List, Rows3, Shuffle, Share2, ThumbsUp, AlertTriangle } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { refreshContentTemplateLibrary, useContentTemplateStore } from '../../stores/contentTemplateStore'
 import ContentTemplateLoadNotice from '../ContentTemplates/ContentTemplateLoadNotice'
 import {
@@ -514,6 +519,8 @@ interface CampaignFormModalProps {
   initialNotice?: string
   /** Chiến dịch đã được form trước (cùng lần sửa) tạm dừng: đóng form mà chưa lưu thì hỏi cho chạy tiếp. */
   initialPausedByForm?: boolean
+  /** "quick": mở màn Tạo nhanh (docs/UI_UX_SPEED_PLAN.md mục D); chỉ áp dụng khi tạo mới, không nháp DB, không khoá loại. */
+  initialView?: 'quick' | 'full'
   /** Nạp lại form theo cấu hình mới (dựng lại form). Không có thì form chỉ báo lỗi. */
   onReloadCampaign?: (config: CampaignConfig, options: { mode: 'view' | 'edit'; notice?: string; pausedByForm?: boolean }) => void
   onClose: () => void
@@ -1744,7 +1751,7 @@ const ALL_STEPS: StepDef[] = [
     fields: [
       { key: 'sleepBetweenActions', label: 'Nghỉ giữa 2 lần' },
       { key: 'dailyLimit', label: 'Giới hạn trong ngày (đến 24h)' },
-      { key: 'rateLimitCount', label: 'Giới hạn trong giờ' }
+      { key: 'rateLimitCount', label: 'Giới hạn theo khung giờ' }
     ]
   },
   {
@@ -1758,8 +1765,8 @@ const ALL_STEPS: StepDef[] = [
     id: 'extra',
     title: 'Cài đặt thêm',
     fields: [
-      { key: 'enableComment', label: 'Kiêm comment' },
-      { key: 'enablePostBump', label: 'Kiêm up tin' }
+      { key: 'enableComment', label: 'Comment sau khi đăng' },
+      { key: 'enablePostBump', label: 'Up lại bài sau khi đăng' }
     ]
   }
 ]
@@ -1834,14 +1841,14 @@ const getFindDataSourceStep = (label: string): StepDef => ({
 
 const GROUP_POST_COMMENT_STEP: StepDef = {
   id: 'groupComment',
-  title: 'Kiêm comment',
-  fields: [{ key: 'enableComment', label: 'Kiêm comment' }]
+  title: 'Comment sau khi đăng',
+  fields: [{ key: 'enableComment', label: 'Comment sau khi đăng' }]
 }
 
 const GROUP_POST_BUMP_STEP: StepDef = {
   id: 'postBump',
-  title: 'Kiêm up tin',
-  fields: [{ key: 'enablePostBump', label: 'Kiêm up tin' }]
+  title: 'Up lại bài sau khi đăng',
+  fields: [{ key: 'enablePostBump', label: 'Up lại bài sau khi đăng' }]
 }
 
 export default function CampaignFormModal({
@@ -1866,11 +1873,19 @@ export default function CampaignFormModal({
   initialMode = 'edit',
   initialNotice,
   initialPausedByForm = false,
+  initialView = 'full',
   onReloadCampaign,
   onClose
 }: CampaignFormModalProps) {
   const [persistentDraft, setPersistentDraft] = useState(savedDraft)
-  const [draftPayload] = useState(() => restoreCampaignDraftSchedule(savedDraft?.payload))
+  // Tạo nhanh: nháp trên máy của nhân viên (src/renderer/src/lib/quickCreateDraft.ts), chỉ khi tạo mới hoàn toàn.
+  const quickEligible = initialView === 'quick' && !draftMode && !providedCampaign && !providedCloneFromId && !lockedActionId && !initialDataGroup && !savedDraft
+  const [quickDraftScope] = useState(() => {
+    const user = useAuthStore.getState().user
+    return user ? `${user.organizationId}:${user.staffId}` : null
+  })
+  const [quickLocalDraft] = useState(() => quickEligible ? readQuickCreateDraft(quickDraftScope) : null)
+  const [draftPayload] = useState(() => restoreCampaignDraftSchedule(savedDraft?.payload ?? quickLocalDraft?.payload))
   const cloneFromId = providedCloneFromId ?? draftPayload?.cloneSourceCampaignId
   const draftValuesRef = useRef<Record<string, unknown>>({})
   const draftIdRef = useRef(savedDraft?.id || crypto.randomUUID())
@@ -1878,12 +1893,18 @@ export default function CampaignFormModal({
   const editSession = useCampaignEditSession(campaign?.id)
   const saveCompletion = useCampaignSaveCompletion(campaign?.id)
   const restoredDraftAction = (draftPayload?.values.formData as { actionId?: string } | undefined)?.actionId
+  const [formView, setFormView] = useState<'quick' | 'full'>(
+    quickEligible && (!restoredDraftAction || isQuickKind(restoredDraftAction)) ? 'quick' : 'full'
+  )
+  const [quickPasteText, setQuickPasteText] = useCampaignDraftField<string>(draftPayload, draftValuesRef, 'quickPasteText', '')
+  const [quickDraftSavedAt, setQuickDraftSavedAt] = useState<string | null>(quickLocalDraft?.savedAt ?? null)
+  const keepQuickDraftRef = useRef(false)
 
   const {
     accounts, accountCatalogVersion, loadingAccounts, accountGroups, campaignActions, campaignCatalog: campaigns, loadAccountGroups, loadCampaigns, loadCampaignCatalog,
     createCampaign, updateCampaign,
     createCampaignInputData
-  } = useCampaignStore()
+  } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, accountCatalogVersion: state.accountCatalogVersion, loadingAccounts: state.loadingAccounts, accountGroups: state.accountGroups, campaignActions: state.campaignActions, campaignCatalog: state.campaignCatalog, loadAccountGroups: state.loadAccountGroups, loadCampaigns: state.loadCampaigns, loadCampaignCatalog: state.loadCampaignCatalog, createCampaign: state.createCampaign, updateCampaign: state.updateCampaign, createCampaignInputData: state.createCampaignInputData })))
   const authUser = useAuthStore(state => state.user)
   // Công tắc hiển thị "Gửi lặp lại sau mỗi x phút" (cùng công tắc với Web, đọc một lần khi đăng nhập).
   const zaloShareRepeatFeatureEnabled = useDesktopPollingStore(state => state.settings.zaloShareRepeatEnabled === true)
@@ -1895,7 +1916,15 @@ export default function CampaignFormModal({
   const sendExclusionMultiAudience = useDesktopPollingStore(state => state.settings.sendExclusionMultiAudience)
   const sendExclusionMultiFeatureVisible = sendExclusionMultiVisible(sendExclusionMultiAudience, authUser?.isAdminAkabiz === true)
   const formAiAvailability = useFormAiAvailability(`${authUser?.organizationId}:${authUser?.staffId}:${campaign?.id}:${draftIdRef.current}`)
-  const { showAlert, showConfirm, alert: uiAlert, confirm: uiConfirm } = useUiStore()
+  const { showAlert: showUiAlert, showConfirm, alert: uiAlert, confirm: uiConfirm } = useUiStore()
+  // Lúc quét form để lưu, câu báo của từng chỗ đi vào danh sách "Còn N chỗ cần sửa" thay vì bật hộp thoại (scanFormIssues).
+  const formIssueSinkRef = useRef<CampaignFormIssueSink | null>(null)
+  const showAlert = useCallback<typeof showUiAlert>((message, type, options) => {
+    if (formIssueSinkRef.current) formIssueSinkRef.current.push(message)
+    else showUiAlert(message, type, options)
+  }, [showUiAlert])
+  const [saveIssues, setSaveIssues] = useState<CampaignFormIssue[]>([])
+  const [saveIssueRevision, setSaveIssueRevision] = useState(0)
   const entitlements = authUser?.entitlements
   const canUseZaloQrAccount = authUser?.zaloAccountCapabilities?.qr === true
   const canUseEmailFeature = !!entitlements?.email
@@ -3872,7 +3901,7 @@ export default function CampaignFormModal({
   const visibleLimitFields: StepDef['fields'] = [
     ...(canUseSleepBetweenActions ? [{ key: 'sleepBetweenActions', label: 'Nghỉ giữa 2 lần' }] : []),
     { key: 'dailyLimit', label: 'Giới hạn trong ngày (đến 24h)' },
-    { key: 'rateLimitCount', label: 'Giới hạn trong giờ' }
+    { key: 'rateLimitCount', label: 'Giới hạn theo khung giờ' }
   ]
   const applyVisibleStepFields = (steps: StepDef[]): StepDef[] => steps.flatMap(step => {
     if (step.id === 'general') {
@@ -4039,8 +4068,8 @@ export default function CampaignFormModal({
       }
       const detailsStep: StepDef = {
         ...ALL_STEPS.find(s => s.id === 'details')!,
-        title: isFindDataSearchCampaign ? 'Danh sách từ khóa' : 'Danh sách group',
-        fields: [{ key: 'details', label: isFindDataSearchCampaign ? 'Từ khóa' : 'Group' }]
+        title: isFindDataSearchCampaign ? 'Danh sách từ khoá' : 'Danh sách group',
+        fields: [{ key: 'details', label: isFindDataSearchCampaign ? 'Từ khoá' : 'Group' }]
       }
       return [
         generalStep,
@@ -5240,7 +5269,7 @@ export default function CampaignFormModal({
       setExternalCampaigns(prev => ({ ...prev, [kind]: rows }))
       setExternalCampaignLoaded(prev => ({ ...prev, [kind]: true }))
     } catch (err) {
-      showAlert(formatIpcErrorMessage(err, 'Không thể tải danh sách campaign akaBiz.'), 'error')
+      showAlert(formatIpcErrorMessage(err, 'Không thể tải danh sách chiến dịch akaBiz.'), 'error')
       if (kind === 'desktopZaloPhone' || kind === 'desktopZaloGroupLink') {
         setDesktopIntegrationInvalid(true)
       }
@@ -5516,6 +5545,12 @@ export default function CampaignFormModal({
     }
   }
 
+  const issueCounts = countIssuesBySection(saveIssues)
+  // Lưu ý (vẫn lưu được): hiện số vàng cạnh tên mục để khách mở ra xem, nội dung nằm sẵn trong mục đó.
+  const sectionNotices: Record<string, number> = {
+    content: zaloMediaCheck.warnings.length,
+    limits: showZaloStrangerMediaPacingWarning ? 1 : 0
+  }
   const getStepCompletion = (step: StepDef) => {
     const completed = step.fields.filter(f => isFieldComplete(f.key)).length
     return { completed, total: step.fields.length }
@@ -6327,16 +6362,23 @@ export default function CampaignFormModal({
     return false
   }
 
+  /** Nội dung nâng cao có chỗ sai: lúc quét form thì gắn nút mở cửa sổ vào câu báo, không tự mở đè lên danh sách chỗ cần sửa. */
+  const openAdvancedContentForFix = () => {
+    const open = () => setManualAdvancedContentModalOpen(true)
+    if (formIssueSinkRef.current) formIssueSinkRef.current.setFix({ label: 'Mở nội dung nâng cao', run: open })
+    else open()
+  }
+
   const validateAdvancedContentItems = (): boolean => {
     if (!isAdvancedContentMode) return true
     if (advancedContentSourceMode === 'group') return true
     if (normalizedAdvancedContentItems.length === 0) {
-      setManualAdvancedContentModalOpen(true)
+      openAdvancedContentForFix()
       showAlert('Vui lòng thêm ít nhất 1 nội dung nâng cao hoặc chuyển về chế độ Cơ bản.', 'error')
       return false
     }
     if (isSmsCampaign && normalizedAdvancedContentItems.length > MAX_SMS_ADVANCED_CONTENT_ITEMS) {
-      setManualAdvancedContentModalOpen(true)
+      openAdvancedContentForFix()
       showAlert(`Nội dung nâng cao SMS chỉ được tối đa ${MAX_SMS_ADVANCED_CONTENT_ITEMS} mục.`, 'error')
       return false
     }
@@ -6352,7 +6394,7 @@ export default function CampaignFormModal({
           !resolveLegacyManualEmailSubject(item).trim()
         ))
         if (missingSubjectIndex >= 0) {
-          setManualAdvancedContentModalOpen(true)
+          openAdvancedContentForFix()
           showAlert(`Vui lòng nhập tiêu đề email cho nội dung nâng cao số ${missingSubjectIndex + 1}.`, 'error')
           return false
         }
@@ -6360,7 +6402,7 @@ export default function CampaignFormModal({
       return true
     }
 
-    setManualAdvancedContentModalOpen(true)
+    openAdvancedContentForFix()
     showAlert(
       isMobileManagedSmsCampaign
         ? `Nội dung nâng cao số ${invalidIndex + 1} chưa có nội dung SMS.`
@@ -6383,7 +6425,7 @@ export default function CampaignFormModal({
         item.mediaOption || 'none',
         item.mediaItems || []
       )) {
-        if (!isAdvancedGroupSource) setManualAdvancedContentModalOpen(true)
+        if (!isAdvancedGroupSource) openAdvancedContentForFix()
         return false
       }
       if (!validateSelectedImages(
@@ -6392,7 +6434,7 @@ export default function CampaignFormModal({
         item.mediaItems || [],
         getMediaSelectionMode({ kind: 'advanced', itemId: item.id })
       )) {
-        if (!isAdvancedGroupSource) setManualAdvancedContentModalOpen(true)
+        if (!isAdvancedGroupSource) openAdvancedContentForFix()
         return false
       }
     }
@@ -6545,26 +6587,26 @@ export default function CampaignFormModal({
       return null
     }
     if (!window.electronAPI?.listContentTemplates || !window.electronAPI?.listContentTemplateGroups) {
-      showAlert('Kho mẫu nội dung chưa sẵn sàng. Snapshot cũ của chiến dịch chưa bị thay đổi.', 'error')
+      showAlert('Kho mẫu nội dung chưa sẵn sàng. Bản chép cũ của chiến dịch chưa bị thay đổi.', 'error')
       return null
     }
 
     try {
       const library = await loadContentTemplates(true)
       if (!library) {
-        showAlert('Chưa tải được nhóm và mẫu mới nhất. Vui lòng thử lại; snapshot đã lưu được giữ nguyên.', 'error')
+        showAlert('Chưa tải được nhóm và mẫu mới nhất. Vui lòng thử lại; bản chép đã lưu được giữ nguyên.', 'error')
         return null
       }
       const { templates: latestTemplates, groups: latestGroups } = library
 
       const latestGroup = latestGroups.find(group => group.id === groupId && !group.isDelete)
       if (!latestGroup) {
-        showAlert('Nhóm mẫu đã bị xoá hoặc không còn truy cập được. Snapshot cũ của chiến dịch được giữ nguyên.', 'error')
+        showAlert('Nhóm mẫu đã bị xoá hoặc không còn truy cập được. Bản chép cũ của chiến dịch được giữ nguyên.', 'error')
         return null
       }
       if (latestGroup.isActive === false) {
         showAlert(
-          `Nhóm “${latestGroup.name}” đã ngừng hoạt động nên không thể tạo hoặc cập nhật snapshot mới. Snapshot đã lưu trước đó vẫn được giữ nguyên và có thể tiếp tục sử dụng.`,
+          `Nhóm “${latestGroup.name}” đã ngừng hoạt động nên không thể tạo hoặc cập nhật bản chép mới. Bản chép đã lưu trước đó vẫn được giữ nguyên và có thể tiếp tục sử dụng.`,
           'error'
         )
         return null
@@ -6617,7 +6659,7 @@ export default function CampaignFormModal({
       }
     } catch (err) {
       showAlert(
-        `${formatIpcErrorMessage(err, 'Không thể tải lại kho mẫu nội dung.')} Snapshot cũ của chiến dịch chưa bị thay đổi.`,
+        `${formatIpcErrorMessage(err, 'Không thể tải lại kho mẫu nội dung.')} Bản chép cũ của chiến dịch chưa bị thay đổi.`,
         'error'
       )
       return null
@@ -7437,6 +7479,1057 @@ export default function CampaignFormModal({
     }, { title: 'Chiến dịch đang tạm dừng', confirmText: 'Chạy tiếp', cancelText: 'Để tạm dừng', variant: 'primary', onCancel: onClose })
   }
 
+  /** Đặt sẵn tên chiến dịch theo loại và ngày, khách đổi lúc nào cũng được. */
+  const fillDefaultCampaignName = () => {
+    const today = formatScheduleVietnam(new Date()).slice(0, 10).split('-')
+    const name = `${selectedCampaignAction?.name || 'Chiến dịch'} ${today[2]}/${today[1]}`
+    setFormData(current => current.name.trim() ? current : { ...current, name })
+  }
+  // ----- Tạo nhanh: tự lưu nháp trên máy (không ghi DB), đặt tên mặc định, loại khác thì sang form đầy đủ.
+  const quickHasInput = (): boolean => !!formData.actionId || details.length > 0 || !!quickPasteText.trim()
+    || !!contentStore.getContent().trim() || directDataGroupSnapshots.length > 0
+  useEffect(() => {
+    if (formView !== 'quick' || saveBusy) return
+    const save = () => {
+      if (!quickHasInput()) return
+      const at = writeQuickCreateDraft(quickDraftScope, collectPersistentDraftPayload())
+      if (at) setQuickDraftSavedAt(at)
+    }
+    let timer = window.setTimeout(save, 1500)
+    const unsubscribe = contentStore.subscribe(() => { window.clearTimeout(timer); timer = window.setTimeout(save, 1500) })
+    return () => { window.clearTimeout(timer); unsubscribe() }
+  }, [formView, saveBusy, formData, details, quickPasteText, directDataGroupSnapshots]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    if (initialView === 'quick' && !keepQuickDraftRef.current) clearQuickCreateDraft(quickDraftScope)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (formView !== 'quick' || !formData.actionId) return
+    if (!isQuickKind(formData.actionId)) { setFormView('full'); return }
+    if (!formData.name.trim()) fillDefaultCampaignName()
+  }, [formView, formData.actionId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const closeQuick = () => {
+    if (saveBusy) return
+    if (!quickHasInput()) { onClose(); return }
+    const at = writeQuickCreateDraft(quickDraftScope, collectPersistentDraftPayload())
+    if (!at) {
+      showConfirm('Danh sách quá dài nên nháp không lưu được trên máy. Đóng thì mất phần đã nhập.', onClose,
+        { title: 'Đóng form tạo chiến dịch?', confirmText: 'Đóng', cancelText: 'Ở lại', variant: 'danger' })
+      return
+    }
+    setQuickDraftSavedAt(at)
+    showConfirm(`Chiến dịch chưa chạy. Nháp đã lưu lúc ${formatScheduleVietnam(new Date(at)).slice(11, 16)}, lần sau bấm Tạo chiến dịch sẽ mở lại đúng chỗ này.`,
+      () => { keepQuickDraftRef.current = true; onClose() },
+      {
+        title: 'Đóng form tạo chiến dịch?', confirmText: 'Đóng, giữ nháp', cancelText: 'Bỏ nháp', variant: 'primary',
+        onCancel: () => { keepQuickDraftRef.current = false; clearQuickCreateDraft(quickDraftScope); onClose() }
+      })
+  }
+
+  /** Giờ dừng không nằm sau giờ chạy: gợi ý một giờ dừng hợp lệ để khách bấm là xong. */
+  const suggestDailyStopTimeFix = (): CampaignFormIssueFix | undefined => {
+    const runMinutes = getDailyTimeSlotMinutes(usesMultiDailyTimeSlots
+      ? parseDailyTimeSlots(formData.multiDailyTimeSlots).slots.at(-1) || ''
+      : getDateTimeLocalTime(formData.schedule))
+    const time = runMinutes === null ? null : runMinutes < 20 * 60 ? '20:00' : runMinutes < 22 * 60 + 30 ? '23:00' : null
+    return time
+      ? { label: `Đặt ${time}`, run: () => setFormData(current => ({ ...current, useDailyStopTime: true, dailyStopTime: time })) }
+      : { label: 'Bỏ giờ dừng', run: () => setFormData(current => ({ ...current, useDailyStopTime: false })) }
+  }
+
+  /**
+   * Kiểm tra cả form một lượt và gom mọi chỗ cần sửa (mỗi khối `check` báo chỗ sai đầu tiên của khối đó), thay vì dừng ở chỗ sai đầu tiên.
+   * Câu báo và điều kiện giữ nguyên như trước; chỉ khác chỗ hiện. `silent`: quét lại khi khách đang sửa, không mở cửa sổ, không đổi form.
+   */
+  const scanFormIssues = (silent = false) => {
+    const issues: CampaignFormIssue[] = []
+    const check = (section: string, run: () => unknown, fix?: CampaignFormIssueFix) => {
+      const start = issues.length
+      let pendingFix = fix
+      formIssueSinkRef.current = {
+        silent,
+        push: message => {
+          if (!issues.some(issue => issue.section === section && issue.message === message)) issues.push({ section, message, fix: pendingFix })
+        },
+        setFix: next => {
+          pendingFix = next
+          for (const issue of issues.slice(start)) issue.fix ??= next
+        }
+      }
+      try { run() } finally { formIssueSinkRef.current = null }
+    }
+    check('sendExclusions', () => {
+      if (canUseSendExclusions && zaloPendingBlocklistAccountId !== null && zaloTagAccountIds.includes(zaloPendingBlocklistAccountId)) showAlert(PENDING_BLOCKLIST_MESSAGE, 'error')
+    })
+    check('actionOptions', () => {
+      if (supportsAkaBizContactTags && formData.enableAkaBizTag && (akaBizContactTagsLoading || akaBizContactTagsError)) {
+        showAlert(akaBizContactTagsLoading ? 'Tag akaBiz đang tải. Vui lòng chờ tải xong.' : 'Vui lòng tải lại tag akaBiz trước khi lưu chiến dịch.', 'error')
+        return
+      }
+    })
+    check('actionOptions', () => {
+      if (supportsZaloAuxiliaryActions && formData.enableZaloTag) {
+        for (const accountId of zaloTagAccountIds) {
+          const tagSettings = resolveZaloAccountTagSettings({ zaloTagSettingsByAccountId }, accountId)
+          const accountName = accounts.find(account => account.id === accountId)?.name || String(accountId)
+          if (!tagSettings?.zaloTagId) {
+            showAlert(`Vui lòng chọn tag Zalo cần gắn cho tài khoản ${accountName}.`, 'error')
+            return
+          }
+          if (formData.zaloTagSkipIfHasSelectedTags && tagSettings.zaloTagSkipTagIds.length === 0) {
+            showAlert(`Vui lòng chọn ít nhất một tag trong điều kiện không gắn tag cho tài khoản ${accountName}.`, 'error')
+            return
+          }
+        }
+      }
+    })
+    check('general', () => {
+      if (!formData.actionId) showAlert('Chọn loại chiến dịch cần tạo.', 'error')
+      if (!formData.name.trim()) showAlert('Nhập tên chiến dịch.', 'error')
+      if (formData.accountIds.length === 0) showAlert('Chọn ít nhất một tài khoản để chạy chiến dịch.', 'error')
+    }, !formData.name.trim() && formData.actionId ? { label: 'Đặt tên giúp', run: fillDefaultCampaignName } : undefined)
+    check(isTiktokSeedingCampaign ? 'tiktokVideoSearch' : isCommentSeedingFeedCampaign ? 'commentPostSearch' : 'findDataConditions', () => {
+      if (isFindDataCampaign || isCommentSeedingFeedCampaign || isTiktokSeedingCampaign) {
+        const aiFilterFindData = isFindDataCampaign ? normalizeFindDataFlagState(formData, { isSearchCampaign: isFindDataSearchCampaign }) : null
+        const aiFilterError = campaignAiFilterSaveError({
+          postApplies: isCommentSeedingFeedCampaign || isTiktokSeedingCampaign || Boolean(aiFilterFindData && (aiFilterFindData.isFindInPost || aiFilterFindData.isFindInComment || aiFilterFindData.isFindPostLink)),
+          isFindPostByContentAI: formData.isFindPostByContentAI,
+          postContentAI: formData.postContentAI,
+          commentApplies: Boolean(aiFilterFindData?.isFindInComment),
+          isFindCommentByContentAI: formData.isFindCommentByContentAI,
+          commentContentAI: formData.commentContentAI
+        })
+        if (aiFilterError) {
+          showAlert(aiFilterError.message, 'error')
+          return
+        }
+      }
+    })
+    check('tiktokCollect', () => {
+      if (isTiktokSeedingCampaign) {
+        const collectIssue = tiktokCollectSaveIssue(tiktokSeedingSettings.collect)
+        if (collectIssue) {
+          showAlert(collectIssue, 'error')
+          return
+        }
+      }
+    })
+    check('resultGroups', () => {
+      if (showResultGroupsSection) {
+        const resultGroupsError = resultGroups.validate()
+        if (resultGroupsError) {
+          showAlert(`${resultGroups.title}: ${resultGroupsError}`, 'error')
+          return
+        }
+      }
+    })
+    check('general', () => {
+      if (cloneFromId && !cloneAccountCatalogReady) {
+        showAlert('Chưa tải xong danh sách tài khoản. Vui lòng tải lại danh sách trước khi lưu chiến dịch.', 'error')
+        return
+      }
+    })
+    check('general', () => {
+      if (formData.accountIds.some(id => !accounts.some(account => account.id === id))) {
+        showAlert('Tài khoản đã chọn không còn khả dụng. Vui lòng chọn lại tài khoản.', 'error')
+        return
+      }
+    })
+    check('deliveryCooldown', () => {
+      if (
+        recentDeliveryCooldownActive &&
+        (!Number.isInteger(formData.recentDeliveryCooldownDays) ||
+          formData.recentDeliveryCooldownDays < MIN_RECENT_DELIVERY_COOLDOWN_DAYS ||
+          formData.recentDeliveryCooldownDays > MAX_RECENT_DELIVERY_COOLDOWN_DAYS)
+      ) {
+        showAlert(`Số ngày không gửi/đăng lặp phải là số nguyên từ ${MIN_RECENT_DELIVERY_COOLDOWN_DAYS} đến ${MAX_RECENT_DELIVERY_COOLDOWN_DAYS}.`, 'error')
+        return
+      }
+    })
+    check('dataTargetSource', () => {
+      if (isDataGroupSource && (!Number.isSafeInteger(formData.dataGroupId) || Number(formData.dataGroupId) <= 0)) {
+        showAlert('Vui lòng chọn Nhóm data cho chiến dịch.', 'error')
+        return
+      }
+    })
+    check('general', () => {
+      if (isEmailCampaign && !canUseEmailFeature) {
+        showAlert('Tính năng Email chưa được kích hoạt hoặc đã hết hạn.', 'error')
+        return
+      }
+    })
+    check('general', () => {
+      if (formData.actionId && !canUseCampaignAction(selectedCampaignAction, entitlements)) {
+        showAlert('Tính năng này chưa được kích hoạt hoặc đã hết hạn.', 'error')
+        return
+      }
+    })
+    check('general', () => {
+      if (requiresSingleAccount && formData.accountIds.length > 1) {
+        showAlert(
+          'Hành động chiến dịch này chỉ hỗ trợ chọn 1 tài khoản.',
+          'error'
+        )
+        return
+      }
+    })
+    if (runsAsPage) {
+      check('general', () => {
+        try { validateFacebookPageIdentitySettings(formData.actionId, formData, formData.secondaryAccountId) }
+        catch (error) { showAlert(formatIpcErrorMessage(error, 'Không thể kiểm tra Page đã chọn.'), 'error') }
+      })
+    }
+    check('general', () => {
+      if (formData.secondaryAccountId !== null) {
+        if (!allowsSecondaryAccount) {
+          showAlert('Hành động chiến dịch này không hỗ trợ tài khoản phụ.', 'error')
+          return
+        }
+        if (formData.accountIds.length > 1) {
+          showAlert('Khi chọn tài khoản phụ, vui lòng chỉ chọn 1 tài khoản chính.', 'error')
+          return
+        }
+
+        const primaryAccount = accounts.find(account => account.id === formData.accountIds[0])
+        const secondaryAccount = accounts.find(account => account.id === formData.secondaryAccountId)
+        if (!primaryAccount || !secondaryAccount) {
+          showAlert('Tài khoản chính hoặc tài khoản phụ không còn tồn tại. Vui lòng chọn lại.', 'error')
+          return
+        }
+        if (primaryAccount.id === secondaryAccount.id) {
+          showAlert('Tài khoản phụ phải khác tài khoản chính.', 'error')
+          return
+        }
+        if (
+          normalizeCampaignActionPlatform(primaryAccount.flatformType) !== selectedActionPlatform ||
+          normalizeCampaignActionPlatform(secondaryAccount.flatformType) !== selectedActionPlatform
+        ) {
+          showAlert('Tài khoản phụ phải cùng nền tảng với tài khoản chính và chiến dịch.', 'error')
+          return
+        }
+        if (
+          selectedActionPlatform === 'zalo' &&
+          (
+            isZaloWebAccount(primaryAccount) !== isZaloWebAccount(secondaryAccount) ||
+            isZaloServerAccount(primaryAccount) !== isZaloServerAccount(secondaryAccount)
+          )
+        ) {
+          showAlert('Tài khoản phụ Zalo phải cùng loại QR local, Trình duyệt hoặc Server với tài khoản chính.', 'error')
+          return
+        }
+      }
+    })
+    check('general', () => {
+      if (selectedActionPlatform) {
+        const invalidAccount = formData.accountIds
+          .map(id => accounts.find(account => account.id === id))
+          .find(account => account && account.flatformType !== selectedActionPlatform)
+        if (invalidAccount) {
+          showAlert('Tài khoản đã chọn không đúng nền tảng của chiến dịch.', 'error')
+          return
+        }
+      }
+    })
+    check('actionOptions', () => {
+      if (isZaloAddGroupMemberCampaign) {
+        if (formData.accountIds.length > 1) {
+          showAlert('Chiến dịch thêm thành viên group Zalo chỉ hỗ trợ chọn 1 tài khoản.', 'error')
+          return
+        }
+        if (!normalizeZaloRealtimeGroupId(formData.zaloAddGroupMemberTargetGroupId)) {
+          showAlert('Vui lòng chọn group Zalo cần thêm thành viên.', 'error')
+          return
+        }
+      }
+    })
+    check('actionOptions', () => {
+      if (isFacebookGroupInviteCampaign) {
+        if (formData.accountIds.length > 1) {
+          showAlert('Chiến dịch mời vào group chỉ hỗ trợ chọn 1 tài khoản Facebook.', 'error')
+          return
+        }
+        if (!normalizeFacebookGroupInviteGroupUrl(formData.facebookGroupInviteTargetGroupUrl || formData.facebookGroupInviteTargetGroupUid)) {
+          showAlert('Vui lòng chọn group nhận lời mời.', 'error')
+          return
+        }
+      }
+    })
+    check('actionOptions', () => {
+      if (isZaloMessagePhoneCampaign || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign) {
+        if (!formData.enableMessage && !formData.enableAddFriend) {
+          showAlert('Vui lòng chọn ít nhất nhắn tin hoặc kết bạn.', 'error')
+          return
+        }
+        if (friendRequestMessageMaxLength > 150) {
+          showAlert('Nội dung kết bạn không được quá 150 ký tự.', 'error')
+          return
+        }
+        if (supportsAkaBizContactTags && formData.enableAkaBizTag && getCampaignIdList(formData.akaBizTagIds).length === 0) {
+          showAlert('Vui lòng chọn tag akaBiz cần gắn.', 'error')
+          return
+        }
+        if (!isZaloShareMessageMode && formData.enableZaloAlias && !formData.zaloAliasTemplate.trim()) {
+          showAlert('Vui lòng nhập template đổi tên Zalo.', 'error')
+          return
+        }
+        if (supportsExternalSmsPush) {
+          if (usesInternalSmsPush && formData.internalSmsEnabled) {
+            if (getCampaignIdList(formData.internalSmsAccountIds).length === 0) {
+              showAlert('Vui lòng chọn ít nhất một tài khoản Sms.', 'error')
+              return
+            }
+            if (!formData.internalSmsContent.trim()) {
+              showAlert('Vui lòng nhập nội dung Sms.', 'error')
+              return
+            }
+            if (formData.internalSmsStatuses.length === 0) {
+              showAlert('Vui lòng chọn ít nhất một trạng thái để gửi tin nhắn Sms.', 'error')
+              return
+            }
+          } else if (!usesInternalSmsPush && formData.externalSmsEnabled) {
+            if (!hasSmsIntegration) {
+              showAlert('Vui lòng tích hợp akaBiz Sms trước khi gửi tin nhắn Sms.', 'error')
+              return
+            }
+            if (getCampaignIdList(formData.externalSmsShopIds).length === 0) {
+              showAlert('Vui lòng chọn ít nhất một tài khoản akaBiz Sms.', 'error')
+              return
+            }
+            if (!formData.externalSmsContent.trim()) {
+              showAlert('Vui lòng nhập nội dung Sms.', 'error')
+              return
+            }
+            if (formData.externalSmsStatuses.length === 0) {
+              showAlert('Vui lòng chọn ít nhất một trạng thái để gửi tin nhắn Sms.', 'error')
+              return
+            }
+          }
+        }
+        if (isZaloMessageFriendRecommendationCampaign && normalizeZaloFriendRecommendationCount(formData.zaloFriendRecommendationCount) < 1) {
+          showAlert('Vui lòng nhập số lượng đề xuất lớn hơn 0.', 'error')
+          return
+        }
+      }
+    })
+    check('actionOptions', () => {
+      if (isZaloMessageGroupRealtimeCampaign) {
+        if (getZaloRealtimeTriggersForSave().length === 0) {
+          showAlert('Vui lòng chọn ít nhất một loại data theo thời gian thực cần nhận.', 'error')
+          return
+        }
+        if (getZaloRealtimeGroupIdsForSave().length === 0) {
+          showAlert('Vui lòng chọn ít nhất một group Zalo để nhận data theo thời gian thực.', 'error')
+          return
+        }
+        if (!formData.zaloRealtimeEndDate) {
+          showAlert('Vui lòng chọn ngày kết thúc không nhận data nữa.', 'error')
+          return
+        }
+      }
+    })
+    check('actionOptions', () => {
+      if (isZaloMessageFriendCampaign) {
+        if (formData.zaloFriendTargetMode === 'tagged_friends' && normalizeZaloTagIdList(formData.zaloFriendSourceTagIds).length === 0) {
+          showAlert('Vui lòng chọn tag nguồn Zalo để lấy danh sách bạn bè.', 'error')
+          return
+        }
+        if (!canUseSendExclusions && formData.zaloFriendBlocklistEnabled && (zaloFriendBlocklistsLoading || zaloFriendBlocklistsError)) {
+          showAlert(zaloFriendBlocklistsLoading ? 'Danh sách không gửi tin đang tải. Vui lòng chờ tải xong.' : 'Vui lòng tải lại danh sách không gửi tin trước khi lưu chiến dịch.', 'error')
+          return
+        }
+        if (!canUseSendExclusions && formData.zaloFriendBlocklistEnabled && !selectedZaloFriendBlocklist) {
+          showAlert('Vui lòng chọn danh sách không gửi tin Zalo.', 'error')
+          return
+        }
+        if (supportsAkaBizContactTags && formData.enableAkaBizTag && getCampaignIdList(formData.akaBizTagIds).length === 0) {
+          showAlert('Vui lòng chọn tag akaBiz cần gắn.', 'error')
+          return
+        }
+        if (!isZaloShareMessageMode && formData.enableZaloAlias && !formData.zaloAliasTemplate.trim()) {
+          showAlert('Vui lòng nhập template đổi tên Zalo.', 'error')
+          return
+        }
+      }
+    })
+    check('actionOptions', () => {
+      if (isZaloMessageGroupCampaign && supportsAkaBizContactTags && formData.enableAkaBizTag && getCampaignIdList(formData.akaBizTagIds).length === 0) {
+        showAlert('Vui lòng chọn tag akaBiz cần gắn.', 'error')
+        return
+      }
+    })
+    check('actionOptions', () => {
+      if (isZaloCancelSentFriendRequestCampaign && normalizeZaloCancelFriendRequestLimit(formData.zaloCancelFriendRequestLimit) < 1) {
+        showAlert('Vui lòng nhập số lời mời cần huỷ lớn hơn 0.', 'error')
+        return
+      }
+    })
+    check('content', () => {
+      if (!isSourceContentMode && !isMobileManagedSmsCampaign && showContentSection && !isFacebookJoinGroupCampaign && !isAdvancedContentMode && !validateSelectedImages(
+        isEmailCampaign ? 'Tệp đính kèm' : 'Media',
+        formData.imageOption,
+        formData.images,
+        getMediaSelectionMode('post')
+      )) {
+        return
+      }
+    })
+    check('content', () => {
+      if (!validateAdvancedContentItems()) {
+        return
+      }
+    })
+    check('content', () => {
+      if (!validateAdvancedContentMedia()) {
+        return
+      }
+    })
+    check('content', () => {
+      if (!validateReelsMedia()) {
+        return
+      }
+    })
+    const shouldValidateBasicCommentMedia =
+      (isCommentSeedingCampaign && !isAdvancedContentMode) ||
+      (isFacebookGroupPostCampaign && !isNativeGroupShareMode && !isGroupPostAnonymousMode && formData.enableComment)
+    check(isFacebookGroupPostCampaign ? 'groupComment' : 'content', () => {
+      if (shouldValidateBasicCommentMedia) {
+        if (!validateCommentMediaPool('Media comment', formData.commentImageOption, formData.commentImages)) return
+        if (!validateSelectedImages('Media comment', formData.commentImageOption, formData.commentImages, 'image-video')) return
+      }
+    })
+    check('facebookRestBrowse', () => {
+      if (canUseFacebookRestBrowse) {
+        const error = validateFacebookRestBrowse(formData.facebookRestBrowse)
+        if (error) { showAlert(error, 'error'); return }
+      }
+    })
+    check('newsfeedSettings', () => {
+      if (isNewsfeedInteractionCampaign) {
+        const timeMinutes = Math.floor(Number(formData.newsfeedTimeMinutes))
+        const likeLimit = Math.floor(Number(formData.newsfeedLikeLimit))
+        const commentLimit = Math.floor(Number(formData.newsfeedCommentLimit))
+        if (!Number.isFinite(timeMinutes) || timeMinutes <= 0) {
+          showAlert('Vui lòng nhập thời gian lướt newsfeed lớn hơn 0 phút.', 'error')
+          return
+        }
+        if (!formData.enablePostLike && !formData.enableComment) {
+          showAlert('Vui lòng chọn ít nhất một hành động like hoặc comment cho chiến dịch lướt newsfeed.', 'error')
+          return
+        }
+        if (formData.enablePostLike && !formData.newsfeedLikeKind.trim()) {
+          showAlert('Vui lòng nhập tính chất bài viết cần like.', 'error')
+          return
+        }
+        if (formData.enablePostLike && (!Number.isFinite(likeLimit) || likeLimit <= 0)) {
+          showAlert('Vui lòng nhập số like tối đa lớn hơn 0.', 'error')
+          return
+        }
+        if (formData.enableComment && !formData.newsfeedCommentKind.trim()) {
+          showAlert('Vui lòng nhập tính chất bài viết cần comment.', 'error')
+          return
+        }
+        if (formData.enableComment && (!Number.isFinite(commentLimit) || commentLimit <= 0)) {
+          showAlert('Vui lòng nhập số comment tối đa lớn hơn 0.', 'error')
+          return
+        }
+        if (formData.enableComment && !formData.newsfeedCommentUseAI && !formData.newsfeedCommentContent.trim()) {
+          showAlert('Vui lòng nhập nội dung comment hoặc bật AI tạo nội dung comment.', 'error')
+          return
+        }
+        if (formData.newsfeedCheckMessageRequests && formData.newsfeedReplyMessageRequests) {
+          if (formData.newsfeedMessageRequestRules.length === 0) {
+            showAlert('Vui lòng thêm ít nhất một phản hồi theo từ khoá cho tin nhắn chờ.', 'error')
+            return
+          }
+          const incompleteIndex = formData.newsfeedMessageRequestRules.findIndex(rule => !rule.keyword.trim() || !rule.replyContent.trim())
+          if (incompleteIndex >= 0) {
+            showAlert(`Vui lòng nhập đủ từ khoá và nội dung phản hồi tin nhắn chờ ở dòng ${incompleteIndex + 1}.`, 'error')
+            return
+          }
+        }
+      }
+    })
+    check('content', () => {
+      if (isNativeGroupShareMode) {
+        const shareLinkError = validateGroupPostShareLinks(formData.sourceLinks)
+        if (shareLinkError) { showAlert(shareLinkError, 'error'); return }
+      }
+    })
+    check('content', () => {
+      if (requiresSourceLinks && !hasSourceLinks) {
+        showAlert('Vui lòng nhập ít nhất một uid/link nguồn để copy hoặc chia sẻ nội dung.', 'error')
+        return
+      }
+    })
+    check('content', () => {
+      if (usesSourceContentAiPrompt && !hasSourceContentAiPrompt) {
+        showAlert('Vui lòng nhập lời nhắc AI để edit nội dung nguồn.', 'error')
+        return
+      }
+    })
+    check('content', () => {
+      if (isEmailCampaign && !isAdvancedContentMode && !formData.emailSubject.trim()) {
+        showAlert('Vui lòng nhập tiêu đề email.', 'error')
+        return
+      }
+    })
+    // Biến / ngoặc viết dở làm nhiều mẫu bị gộp vào một tin hoặc bị gửi nguyên văn: không cho lưu.
+    const syntaxInput = {
+      actionId: formData.actionId,
+      content: isAdvancedContentMode ? undefined : formData.content,
+      extraSettings: {
+        formattedContentEnabled: formData.formattedContentEnabled,
+        emailBodyIsHtml: formData.emailBodyIsHtml,
+        emailSubject: isEmailCampaign && !isAdvancedContentMode ? formData.emailSubject : undefined,
+        advancedContentItems: isAdvancedContentMode && !isAdvancedGroupSource ? formData.advancedContentItems : undefined,
+        friendRequestMessage: formData.friendRequestMessage,
+        zaloAliasTemplate: formData.zaloAliasTemplate,
+        internalSmsContent: formData.internalSmsContent,
+        externalSmsContent: formData.externalSmsContent,
+        commentContent: formData.commentContent,
+        postBumpContent: formData.postBumpContent,
+        newsfeedCommentContent: formData.newsfeedCommentContent,
+        // Cách gửi quyết định biến có được điền không và có cần nhắc độ dài, AI viết lại.
+        zaloMessageSendMode: isZaloShareMessageMode ? 'share' : 'normal',
+        rewriteContentEachRun: formData.rewriteContentEachRun,
+        rewriteCommentContentEachRun: formData.rewriteCommentContentEachRun,
+        enableAddFriend: formData.actionId.startsWith('zalo_') && formData.enableAddFriend
+          && !(isZaloMessageFriendCampaign || isZaloMessageBirthdayCampaign || isZaloMessageGroupCampaign),
+        enableZaloAlias: formData.enableZaloAlias && (isZaloMessagePhoneCampaign || (isZaloMessageFriendCampaign && !isZaloShareMessageMode)
+          || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign
+          || isZaloMessageFriendRecommendationCampaign)
+      },
+      // Data nhập thẳng lúc tạo: báo dòng thiếu thông tin mà biến trong nội dung cần.
+      inputRows: !isEditingSavedCampaign && !isDataGroupSource && !hideDetailsSection
+        ? details as Array<Record<string, unknown>> : undefined
+    }
+    const syntaxMode = useDesktopPollingStore.getState().settings.contentSyntaxGuard ?? 'block'
+    check('content', () => {
+      const syntaxVerdict = checkCampaignContentSyntax(syntaxInput, syntaxMode)
+      if (!syntaxVerdict.ok) showAlert(syntaxVerdict.message, 'error')
+      // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8): không cho lưu video / tệp khác.
+      const zaloMediaBlock = zaloMediaSaveBlock()
+      if (zaloMediaBlock) showAlert(zaloMediaBlock, 'error')
+    })
+    const issuesBeforeContentReview = issues.length
+    check('content', () => {
+      if (requiresMainContentOrMedia && !isAdvancedGroupSource && !hasMainContentText && !hasSelectedMainMedia) {
+        showAlert(
+          isEmailCampaign
+            ? 'Vui lòng nhập nội dung email hoặc chọn ít nhất một tệp đính kèm.'
+          : isSmsCampaign
+            ? 'Vui lòng nhập nội dung tin nhắn SMS.'
+          : isVoiceCallCampaign
+            ? 'Vui lòng nhập nội dung cuộc gọi tự động.'
+          : isMessageCampaign
+            ? `Vui lòng nhập nội dung tin nhắn hoặc chọn ít nhất một ${isZaloMessageCampaign ? 'file' : selectedActionPlatform === 'facebook' ? 'ảnh/video' : 'ảnh'}.`
+            : `Vui lòng nhập nội dung chiến dịch hoặc chọn ít nhất một ${selectedActionPlatform === 'facebook' ? 'ảnh/video' : 'ảnh'}.`,
+          'error'
+        )
+        return
+      }
+    })
+    check('content', () => {
+      if (isVoiceCallCampaign) {
+        const ttsInputLength = `${VOICE_CALL_AI_DISCLOSURE} ${renderContentSpinMax(formData.content)}`.trim().length
+        if (ttsInputLength > VOICE_CALL_MAX_TTS_INPUT_CHARS) {
+          showAlert(`Nội dung cuộc gọi sau khi thêm thông báo giọng nói AI không được vượt quá ${VOICE_CALL_MAX_TTS_INPUT_CHARS.toLocaleString('vi-VN')} ký tự.`, 'error')
+          return
+        }
+      }
+    })
+    const postBackgroundError = getPostBackgroundValidationError()
+    check('content', () => {
+      if (postBackgroundError) {
+        if (isAdvancedContentMode && advancedContentSourceMode === 'manual') {
+          openAdvancedContentForFix()
+        }
+        showAlert(postBackgroundError, 'error')
+        return
+      }
+    })
+    check('schedule', () => {
+      if (usesZaloShareRepeat && parseZaloShareRepeatMinutes(formData.zaloShareRepeatAfterMinutes) === null) {
+        showAlert(ZALO_SHARE_REPEAT_MINUTES_ERROR, 'error')
+        return
+      }
+    })
+    check('schedule', () => {
+      if (campaignRepeatActive) {
+        const repeatError = campaignRepeatError(
+          { unit: campaignRepeatUnit, every: campaignRepeatEvery, maxRuns: campaignRepeatMaxRuns },
+          campaignRepeatSupportedUnits,
+          recentDeliveryCooldownActive
+            ? { recentDeliveryCooldownEnabled: true, recentDeliveryCooldownDays: formData.recentDeliveryCooldownDays }
+            : {}
+        ) ?? (formData.repeatEndDate && formData.repeatEndDate < String(formData.schedule || '').slice(0, 10)
+          ? 'Ngày kết thúc phải từ ngày chạy trở đi.'
+          : null)
+        if (repeatError) {
+          showAlert(repeatError, 'error')
+          return
+        }
+      }
+    })
+    // Hàng ngày không tích "hôm sau tiếp tục": giờ chạy tiếp ở ngày mới phải hợp lệ, sớm hơn 23:59 và trước giờ dừng (nếu bật).
+    check('schedule', () => {
+      if (
+        formData.scheduleType === 'daily' && !formData.continueNextDay && !isMobileManagedSmsCampaign &&
+        supportsNextDayStart(formData.actionId)
+      ) {
+        const nextDayStartProblem = nextDayStartError(
+          formData.nextDayStartTime,
+          formData.useDailyStopTime ? (formData.dailyStopTime || DEFAULT_DAILY_STOP_TIME) : null
+        )
+        if (nextDayStartProblem) {
+          showAlert(nextDayStartProblem, 'error')
+          return
+        }
+      }
+    })
+    // Lịch tuần / tháng luôn phải có ngày kết thúc (tới ngày đó chiến dịch dừng hẳn): chặn ô trống, ngày trước ngày chạy, ngày đã qua.
+    check('schedule', () => {
+      if (!isMobileManagedSmsCampaign && !isZaloMessageGroupRealtimeCampaign && formData.scheduleType !== 'daily') {
+        const scheduleEndProblem = scheduleEndError({
+          date: formData.scheduleEndDate || '',
+          runDate: String(formData.schedule || '').slice(0, 10),
+          today: formatScheduleVietnam(new Date()).slice(0, 10)
+        })
+        if (scheduleEndProblem) {
+          showAlert(scheduleEndProblem, 'error')
+          return
+        }
+      }
+    })
+    // Ngày kết thúc đồng bộ Nhóm data: bắt buộc khi tích, từ hôm nay tới hôm nay + 365 (không so với ngày kết thúc chiến dịch).
+    const dataGroupSyncChoice = resolveDataGroupSyncChoice(formData, {
+      scheduleType: formData.scheduleType,
+      scheduleEndDate: formData.scheduleEndDate
+    })
+    check('dataTargetSource', () => {
+      if (isDataGroupSource) {
+        const dataGroupSyncProblem = dataGroupSyncChoiceError(dataGroupSyncChoice)
+        if (dataGroupSyncProblem) {
+          showAlert(dataGroupSyncProblem, 'error')
+          return
+        }
+      }
+    })
+    let validatedMultiDailyTimeSlots = null as string[] | null
+    check('schedule', () => {
+      if (usesMultiDailyTimeSlots) {
+        const { slots, invalidItems } = parseDailyTimeSlots(formData.multiDailyTimeSlots)
+        if (invalidItems.length > 0) {
+          showAlert(`Khung giờ không hợp lệ: ${invalidItems.join(', ')}. Vui lòng nhập dạng hh:mm, ví dụ 09:00, 10:30.`, 'error')
+          return
+        }
+        if (slots.length < 2) {
+          showAlert('Vui lòng nhập ít nhất 2 khung giờ chạy trong ngày.', 'error')
+          return
+        }
+        validatedMultiDailyTimeSlots = slots
+      }
+    })
+    check('schedule', () => {
+      if (!isMobileManagedSmsCampaign) {
+        const latestRunTime = validatedMultiDailyTimeSlots
+          ? validatedMultiDailyTimeSlots[validatedMultiDailyTimeSlots.length - 1]
+          : getDateTimeLocalTime(formData.schedule)
+        if (getDailyTimeSlotMinutes(latestRunTime) === 23 * 60 + 59) {
+          showAlert('23:59 là thời gian hệ thống dừng nhận lượt mới để cập nhật lịch ngày mới. Vui lòng chọn giờ chạy sớm hơn.', 'error')
+          return
+        }
+      }
+    })
+    check('schedule', () => {
+      if (!isMobileManagedSmsCampaign && formData.useDailyStopTime) {
+        const stopTimeMinutes = getDailyTimeSlotMinutes(formData.dailyStopTime)
+        if (stopTimeMinutes === null) {
+          showAlert('Vui lòng chọn giờ dừng chạy.', 'error')
+          return
+        }
+
+        const latestRunTime = validatedMultiDailyTimeSlots
+          ? validatedMultiDailyTimeSlots[validatedMultiDailyTimeSlots.length - 1]
+          : getDateTimeLocalTime(formData.schedule)
+        const latestRunTimeMinutes = getDailyTimeSlotMinutes(latestRunTime)
+        if (latestRunTimeMinutes === null) {
+          showAlert('Vui lòng chọn ngày và giờ chạy trước.', 'error')
+          return
+        }
+        if (stopTimeMinutes <= latestRunTimeMinutes) {
+          showAlert(
+            validatedMultiDailyTimeSlots
+              ? `Giờ dừng chạy trong ngày phải sau khung giờ chạy cuối cùng (${latestRunTime}).`
+              : `Giờ dừng chạy trong ngày phải sau giờ chạy (${latestRunTime}).`,
+            'error'
+          )
+          return
+        }
+      }
+    }, suggestDailyStopTimeFix())
+    check('content', () => {
+      if (isWebFindDataCampaign && webScanSite && !isEditingSavedCampaign) {
+        const badLinks = invalidWebScanLinks(webScanSite, webScanKeywordsText)
+        if (badLinks.length > 0) {
+          showAlert(`Link không phải trang ngành / trang tìm kiếm của Trang Vàng: ${badLinks.slice(0, 3).join(', ')}`, 'error')
+          return
+        }
+      }
+    })
+    const detailRowsForSave = isTiktokSeedingCampaign && !isEditingSavedCampaign
+      ? tiktokTargetRows
+      : isWebFindDataCampaign && !isEditingSavedCampaign
+      ? webScanKeywordRows
+      : isFindDataSearchCampaign && !isEditingSavedCampaign
+      ? findDataSearchKeywordRows
+      : details
+    const normalizedDetails = isEditingSavedCampaign ? details : normalizeCampaignInputDataForSave(detailRowsForSave)
+    // Chia đều cho từ 2 tài khoản: bỏ dòng trùng trước để một người không rơi vào hai tài khoản.
+    const splitsDetailsForSave = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
+      !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
+      splitDataAcrossAccounts && formData.accountIds.length > 1 && !isPagePostCampaign
+    const validDetails = splitsDetailsForSave
+      ? dedupeCampaignDataForSplit(formData.actionId, normalizedDetails).rows
+      : normalizedDetails
+    const findDataRerunHours = Math.floor(Number(formData.findDataRerunAfterHours))
+    check('schedule', () => {
+      if (!isDataGroupSource && canUseRerunAfterCompletion && !showCampaignRepeat && formData.findDataRerunEnabled && (!Number.isFinite(findDataRerunHours) || findDataRerunHours < 1)) {
+        showAlert('Vui lòng nhập số giờ chạy lại lớn hơn hoặc bằng 1.', 'error')
+        return
+      }
+    })
+    check('content', () => {
+      if (isFindDataCampaign) {
+        if (!formData.isFindPhone && !formData.isFindLinkGroupZalo && !formData.isFindUid && !formData.isFindPostLink && !formData.isFindFacebookGroup) {
+          showAlert('Vui lòng chọn ít nhất một loại data cần tìm.', 'error')
+          return
+        }
+        const normalizedFindData = normalizeFindDataFlagState(formData, { isSearchCampaign: isFindDataSearchCampaign })
+        if (!normalizedFindData.isFindInPost && !normalizedFindData.isFindInComment && !normalizedFindData.isFindNewInteractors && !normalizedFindData.isFindInGroupMembers && !normalizedFindData.isFindFacebookGroup) {
+          showAlert(
+            isFindDataSearchCampaign
+              ? 'Vui lòng chọn ít nhất một nơi tìm: Bài post, Comment hoặc Group Facebook.'
+              : 'Vui lòng chọn ít nhất một nơi tìm: Bài post, Comment, Những người tương tác mới hoặc Thành viên group mới.',
+            'error'
+          )
+          return
+        }
+        if (!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !normalizedFindData.isFindNewInteractors && (normalizedFindData.isFindInPost || normalizedFindData.isFindInComment || normalizedFindData.isFindPostLink)) {
+          const groupKeywordCount = parseGroupSearchKeywords(formData.groupSearchKeywords).length
+          if (groupKeywordCount === 0) {
+            showAlert('Vui lòng nhập ít nhất 1 từ khoá tìm kiếm trong group.', 'error')
+            return
+          }
+          if (groupKeywordCount > GROUP_SEARCH_KEYWORD_MAX) {
+            showAlert(`Chỉ nhập tối đa ${GROUP_SEARCH_KEYWORD_MAX} từ khoá tìm kiếm trong group (đang có ${groupKeywordCount}).`, 'error')
+            return
+          }
+        }
+        const requiredDataGroupDestinations: Array<{
+          kind: FindDataGroupDestinationKind
+          label: string
+          enabled: boolean
+        }> = [
+          { kind: 'phone', label: 'SĐT', enabled: normalizedFindData.isFindPhone && findDataTargetDataGroupEnabled.phone },
+          { kind: 'zalo_group_link', label: 'link group Zalo', enabled: normalizedFindData.isFindLinkGroupZalo && findDataTargetDataGroupEnabled.zalo_group_link },
+          { kind: 'facebook_uid', label: 'UID Facebook', enabled: normalizedFindData.isFindUid && findDataTargetDataGroupEnabled.facebook_uid },
+          { kind: 'post_link', label: 'link bài post', enabled: normalizedFindData.isFindPostLink && findDataTargetDataGroupEnabled.post_link },
+          {
+            kind: 'facebook_group',
+            label: 'group Facebook',
+            enabled: isFindDataSearchCampaign
+              && normalizedFindData.isFindFacebookGroup
+              && findDataTargetDataGroupEnabled.facebook_group
+          },
+          {
+            kind: 'facebook_group_admin_uid',
+            label: 'UID quản trị viên',
+            enabled: isFindDataSearchCampaign && normalizedFindData.isFindFacebookGroup
+              && formData.isFindFacebookGroupAdmins === true && findDataTargetDataGroupEnabled.facebook_group_admin_uid
+          },
+          {
+            kind: 'facebook_group_admin_phone',
+            label: 'SĐT quản trị viên',
+            enabled: isFindDataSearchCampaign && normalizedFindData.isFindFacebookGroup
+              && formData.isFindFacebookGroupAdmins === true && findDataTargetDataGroupEnabled.facebook_group_admin_phone
+          }
+        ]
+        for (const item of requiredDataGroupDestinations) {
+          if (!item.enabled) continue
+          const groupId = Number(formData.findDataTargetDataGroups[item.kind]?.groupId)
+          if (!Number.isSafeInteger(groupId) || groupId <= 0) {
+            showAlert(`Vui lòng chọn Nhóm data nhận ${item.label}.`, 'error')
+            return
+          }
+
+          const resolvedGroup = findDataTargetDataGroupDetails[item.kind]
+          if (!resolvedGroup || resolvedGroup.id !== groupId) {
+            if (resolvedFindDataTargetDataGroupIdsKey !== findDataTargetDataGroupIdsKey) {
+              if (failedFindDataTargetDataGroupIdsKey === findDataTargetDataGroupIdsKey) {
+                if (!silent) setFindDataTargetDataGroupHydrationRetry(previous => previous + 1)
+                showAlert(`Không thể kiểm tra Nhóm data nhận ${item.label}. Hệ thống đang tải lại, vui lòng thử lưu lại.`, 'info')
+              } else {
+                showAlert(`Đang kiểm tra Nhóm data nhận ${item.label}. Vui lòng thử lưu lại.`, 'info')
+              }
+              return
+            }
+            if (!silent) setFindDataTargetDataGroup(item.kind, null)
+            showAlert(`Nhóm data nhận ${item.label} không còn hoạt động. Vui lòng chọn nhóm khác.`, 'error')
+            return
+          }
+
+          const targetActionId = FIND_DATA_GROUP_DESTINATION_CONFIG[item.kind].actionId
+          const targetAction = campaignActions.find(action => action.id === targetActionId)
+          if (!isDataGroupCompatibleWithCampaignAction(resolvedGroup, targetAction)) {
+            if (!silent) setFindDataTargetDataGroup(item.kind, null)
+            showAlert(`Nhóm data nhận ${item.label} không còn tương thích với loại dữ liệu. Vui lòng chọn nhóm khác.`, 'error')
+            return
+          }
+        }
+        if (formData.isFindUid && handleFoundUidData && formData.findUidTargetCampaignIds.length === 0 && !isDraftAutoLinkedFindUid) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch nhận UID.', 'error')
+          return
+        }
+        if (formData.isFindPostLink && handleFoundPostLinkData && formData.findPostLinkTargetCampaignIds.length === 0 && !isDraftAutoLinkedPostLink) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch nhận link bài post.', 'error')
+          return
+        }
+        if (isFindDataSearchCampaign && formData.isFindFacebookGroup && handleFoundFacebookGroupPostData && formData.findFacebookGroupPostTargetCampaignIds.length === 0 && !isDraftAutoLinkedFacebookGroupPost) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch đăng bài vào group để nhận group Facebook.', 'error')
+          return
+        }
+        if (isFindDataSearchCampaign && formData.isFindFacebookGroup && handleFoundFacebookGroupCommentData && formData.findFacebookGroupCommentTargetCampaignIds.length === 0 && !isDraftAutoLinkedFacebookGroupComment) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch comment seeding để nhận group Facebook.', 'error')
+          return
+        }
+        if (isFindDataSearchCampaign && formData.isFindFacebookGroup && handleFoundFacebookGroupJoinData && formData.findFacebookGroupJoinTargetCampaignIds.length === 0 && !isDraftAutoLinkedFacebookGroupJoin) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch tham gia group để nhận group Facebook.', 'error')
+          return
+        }
+        if (formData.isFindPhone && handleFoundPhoneSmsData) {
+          if (!hasSmsIntegration) {
+            showAlert('Vui lòng tích hợp akaBiz Sms trước khi đẩy SĐT.', 'error')
+            return
+          }
+          if (formData.findPhoneSmsTargetCampaignIds.length === 0) {
+            showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Sms nhận SĐT.', 'error')
+            return
+          }
+        }
+        if (formData.isFindPhone && handleFoundPhoneZaloWebData) {
+          if (!hasZaloWebIntegration) {
+            showAlert('Vui lòng tích hợp akaBiz Zalo Web trước khi đẩy SĐT.', 'error')
+            return
+          }
+          if (formData.findPhoneZaloWebTargetCampaignIds.length === 0) {
+            showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Zalo Web nhận SĐT.', 'error')
+            return
+          }
+        }
+        if (formData.isFindPhone && canUseZaloFeature && handleFoundPhoneZaloMessagePhoneData && formData.findPhoneZaloMessagePhoneTargetCampaignIds.length === 0) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch Zalo phone nhận SĐT.', 'error')
+          return
+        }
+        if (formData.isFindLinkGroupZalo && handleFoundZaloGroupLinkWebData) {
+          if (!hasZaloWebIntegration) {
+            showAlert('Vui lòng tích hợp akaBiz Zalo Web trước khi đẩy link group Zalo.', 'error')
+            return
+          }
+          if (formData.findZaloGroupLinkWebTargetCampaignIds.length === 0) {
+            showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Zalo Web nhận link group Zalo.', 'error')
+            return
+          }
+        }
+        if (formData.isFindLinkGroupZalo && canUseZaloFeature && handleFoundZaloGroupLinkJoinData && formData.findZaloGroupLinkJoinTargetCampaignIds.length === 0) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch Zalo tham gia group nhận link group Zalo.', 'error')
+          return
+        }
+        if (formData.isFindPhone && handleFoundPhoneAkaBizDesktopData) {
+          if (!hasAkaBizDesktopIntegration) {
+            showAlert('Vui lòng tích hợp akaBiz Desktop trước khi đẩy SĐT.', 'error')
+            return
+          }
+          if (formData.findPhoneAkaBizDesktopTargetCampaignIds.length === 0) {
+            showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Desktop nhận SĐT.', 'error')
+            return
+          }
+        }
+        if (formData.isFindLinkGroupZalo && handleFoundZaloGroupLinkAkaBizDesktopData) {
+          if (!hasAkaBizDesktopIntegration) {
+            showAlert('Vui lòng tích hợp akaBiz Desktop trước khi đẩy link group Zalo.', 'error')
+            return
+          }
+          if (formData.findZaloGroupLinkAkaBizDesktopTargetCampaignIds.length === 0) {
+            showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Desktop nhận link group Zalo.', 'error')
+            return
+          }
+        }
+        if (!isDataGroupSource && !isEditingSavedCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
+          showAlert(isFindDataSearchCampaign ? 'Vui lòng thêm ít nhất một từ khoá vào danh sách data.' : 'Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
+          return
+        }
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && formData.actionId === 'facebook_group_post' && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign) {
+        showAlert('Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
+        return
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && isFacebookJoinGroupCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign) {
+        showAlert('Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
+        return
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && isFacebookGroupInviteCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
+        showAlert('Vui lòng chọn ít nhất một bạn bè cần mời.', 'error')
+        return
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && isZaloAddGroupMemberCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
+        showAlert('Vui lòng thêm ít nhất một SĐT hoặc UID Zalo vào danh sách data.', 'error')
+        return
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && isPagePostCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
+        showAlert('Vui lòng chọn ít nhất một fanpage.', 'error')
+        return
+      }
+    })
+    check('actionOptions', () => {
+      if (isMessageUidCampaign && !formData.enableMessage && !formData.enableAddFriend) {
+        showAlert('Vui lòng chọn ít nhất một hành động nhắn tin hoặc kết bạn.', 'error')
+        return
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && isMessageCampaign && !hideDetailsSection && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData) {
+        showAlert(
+          isMessageUidCampaign
+            ? 'Vui lòng thêm ít nhất một UID vào danh sách data.'
+            : isPageInboxMessageCampaign
+              ? 'Vui lòng chọn ít nhất một khách inbox Page.'
+            : isPhoneInputCampaign
+              ? 'Vui lòng thêm ít nhất một SĐT hợp lệ vào danh sách data.'
+            : isZaloMessageFriendCampaign
+              ? 'Vui lòng chọn ít nhất một bạn bè Zalo.'
+            : isZaloMessageGroupMemberCampaign
+              ? 'Vui lòng thêm ít nhất một UID Zalo hoặc chọn thành viên group.'
+            : isZaloMessageRemarketingCustomerCampaign
+              ? 'Vui lòng chọn ít nhất một khách hàng cũ Zalo.'
+            : isZaloMessageGroupCampaign
+              ? 'Vui lòng chọn ít nhất một group Zalo.'
+            : isEmailCampaign
+              ? 'Vui lòng thêm ít nhất một email hợp lệ vào danh sách data.'
+            : 'Vui lòng thêm ít nhất một bạn bè vào danh sách data.',
+          'error'
+        )
+        return
+      }
+    })
+    check('details', () => {
+      if (isPageInboxMessageCampaign && !String(formData.pageInboxPageUid || '').trim()) {
+        showAlert('Vui lòng chọn khách inbox Page từ form Quét data để xác định Page cần gửi tin.', 'error')
+        return
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && isSuggestedFriendsUidCampaign && normalizeSuggestedFriendsCount(formData.suggestedFriendsCount) < 1) {
+        showAlert('Vui lòng nhập số lượng đề xuất lớn hơn 0.', 'error')
+        return
+      }
+    })
+    const hasCommentImages = formData.commentImageOption !== 'none' && formData.commentImages.length > 0
+    check('content', () => {
+      if (isCommentSeedingCampaign && !isAdvancedContentMode && !formData.commentContent.trim() && !hasCommentImages) {
+        showAlert(isTiktokSeedingCampaign ? 'Vui lòng nhập nội dung comment.' : 'Vui lòng nhập nội dung comment hoặc chọn media comment.', 'error')
+        return
+      }
+    })
+    check('details', () => {
+      if (!isDataGroupSource && !isEditingSavedCampaign && isCommentSeedingCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign) {
+        showAlert(
+          isCommentSeedingPostCampaign
+            ? 'Vui lòng thêm ít nhất một link bài post vào danh sách mục tiêu.'
+            : 'Vui lòng thêm ít nhất một group/page/profile vào danh sách mục tiêu.',
+          'error'
+        )
+        return
+      }
+    })
+    check('postBump', () => {
+      if (isFacebookGroupPostCampaign && !isNativeGroupShareMode && !isGroupPostAnonymousMode && formData.enablePostBump) {
+        if (formData.postBumpMode === 'select' && formData.postBumpTargetCampaignIds.length === 0) {
+          showAlert('Vui lòng chọn ít nhất một chiến dịch comment vào bài post để up tin.', 'error')
+          return
+        }
+        if (formData.postBumpMode === 'create') {
+          if (validPostBumpAccountIds.length === 0) {
+            showAlert('Vui lòng chọn ít nhất một tài khoản để tạo chiến dịch up tin.', 'error')
+            return
+          }
+          if (!formData.postBumpContent.trim()) {
+            showAlert('Vui lòng nhập nội dung up tin.', 'error')
+            return
+          }
+        }
+      }
+
+    })
+    check('details', () => {
+      if (splitsDetailsForSave && validDetails.length > 0 && validDetails.length < formData.accountIds.length) {
+        showAlert(campaignDataSplitTooFewMessage(validDetails.length, formData.accountIds.length), 'error')
+        return
+      }
+    })
+    return { issues, issuesBeforeContentReview, syntaxInput, syntaxMode, dataGroupSyncChoice, splitsDetailsForSave, validDetails }
+  }
+
+  const issueSectionTitle = (section: string) => section === 'sendExclusions'
+    ? 'Loại trừ gửi' : STEPS.find(step => step.id === section)?.title || 'Cài đặt chung'
+  const orderFormIssues = (issues: CampaignFormIssue[]) => {
+    const order = (section: string) => {
+      const index = STEPS.findIndex(step => step.id === section)
+      return index < 0 ? STEPS.length : index
+    }
+    return issues.map((issue, index) => ({ issue, index }))
+      .sort((a, b) => order(a.issue.section) - order(b.issue.section) || a.index - b.index).map(item => item.issue)
+  }
+  const goToFormIssue = (section: string) => {
+    setCollapsedSections(prev => prev[section] ? { ...prev, [section]: false } : prev)
+    setActiveStep(section)
+    window.requestAnimationFrame(() => {
+      const element = sectionRefs.current[section] || sectionRefs.current['general']
+      element?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+  const reportFormIssues = (issues: CampaignFormIssue[]) => {
+    const ordered = orderFormIssues(issues)
+    setSaveIssues(ordered)
+    setSaveIssueRevision(value => value + 1)
+    goToFormIssue(ordered[0].section)
+  }
+  const clearFormIssues = () => setSaveIssues(current => current.length ? [] : current)
+  // Đang hiện danh sách chỗ cần sửa: khách sửa tới đâu thì gỡ câu báo tới đó (quét lại 0,4 giây sau lần đổi cuối, chỉ ở máy).
+  useEffect(() => {
+    if (saveIssues.length === 0 || saveBusy) return
+    let timer = 0
+    const schedule = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        const next = orderFormIssues([...scanFormIssues(true).issues, ...saveIssues.filter(issue => issue.server)])
+        setSaveIssues(current => sameFormIssues(current, next) ? current : next)
+      }, 400)
+    }
+    schedule()
+    const unsubscribe = contentStore.subscribe(schedule)
+    return () => { window.clearTimeout(timer); unsubscribe() }
+  })
+
   const handleSave = async () => {
     const saveSignal = saveCompletion.session.current.signal
     const sharedDataConfirmed = sharedDataConfirmedRef.current
@@ -7453,11 +8546,9 @@ export default function CampaignFormModal({
     }
     if (formAiBusy || generalSettingsOpen || exclusionEditing) return
     if (savingCampaign || viewMode) return
-    if (canUseSendExclusions) {
-      if (zaloPendingBlocklistAccountId !== null && zaloTagAccountIds.includes(zaloPendingBlocklistAccountId)) {
-        showAlert(PENDING_BLOCKLIST_MESSAGE, 'error')
-        return
-      }
+    // Đợt 1: mọi kiểm tra tại chỗ, gom một lần. Phần phải hỏi máy chủ chỉ chạy khi chỗ khác đã đúng.
+    const { issues, issuesBeforeContentReview, syntaxInput, syntaxMode, dataGroupSyncChoice, splitsDetailsForSave, validDetails } = scanFormIssues()
+    if (issues.length === 0 && canUseSendExclusions) {
       try {
         if (sendExclusionMultiFeatureVisible) await verifySendExclusionsBeforeSave(zaloTagAccountIds, zaloSendExclusionsByAccountId)
         else try {
@@ -7477,878 +8568,75 @@ export default function CampaignFormModal({
           // danh sách của đúng Zalo nên báo "không còn tồn tại" sai. Kiểm lại bằng danh sách mới (mọi Zalo của nhân viên) trước khi báo lỗi.
           try { await verifySendExclusionsBeforeSave(zaloTagAccountIds, zaloSendExclusionsByAccountId) } catch { throw legacyError }
         }
-      } catch (error) { showAlert(error instanceof Error ? error.message : 'Không thể xác minh loại trừ gửi.', 'error'); return }
+      } catch (error) { issues.push({ section: 'sendExclusions', server: true, message: error instanceof Error ? error.message : 'Không thể xác minh loại trừ gửi.' }) }
     }
-    if (supportsAkaBizContactTags && formData.enableAkaBizTag && (akaBizContactTagsLoading || akaBizContactTagsError)) {
-      showAlert(akaBizContactTagsLoading ? 'Tag akaBiz đang tải. Vui lòng chờ tải xong.' : 'Vui lòng tải lại tag akaBiz trước khi lưu chiến dịch.', 'error')
-      return
-    }
-    if (supportsZaloAuxiliaryActions && formData.enableZaloTag) {
-      for (const accountId of zaloTagAccountIds) {
-        const tagSettings = resolveZaloAccountTagSettings({ zaloTagSettingsByAccountId }, accountId)
-        const accountName = accounts.find(account => account.id === accountId)?.name || String(accountId)
-        if (!tagSettings?.zaloTagId) {
-          showAlert(`Vui lòng chọn tag Zalo cần gắn cho tài khoản ${accountName}.`, 'error')
-          return
-        }
-        if (formData.zaloTagSkipIfHasSelectedTags && tagSettings.zaloTagSkipTagIds.length === 0) {
-          showAlert(`Vui lòng chọn ít nhất một tag trong điều kiện không gắn tag cho tài khoản ${accountName}.`, 'error')
-          return
-        }
-      }
-    }
-    if (!formData.name.trim() || !formData.actionId || formData.accountIds.length === 0) {
-      showAlert('Vui lòng nhập Tên, Hành động và Tài khoản.', 'error')
-      return
-    }
-    if (isFindDataCampaign || isCommentSeedingFeedCampaign || isTiktokSeedingCampaign) {
-      const aiFilterFindData = isFindDataCampaign ? normalizeFindDataFlagState(formData, { isSearchCampaign: isFindDataSearchCampaign }) : null
-      const aiFilterError = campaignAiFilterSaveError({
-        postApplies: isCommentSeedingFeedCampaign || isTiktokSeedingCampaign || Boolean(aiFilterFindData && (aiFilterFindData.isFindInPost || aiFilterFindData.isFindInComment || aiFilterFindData.isFindPostLink)),
-        isFindPostByContentAI: formData.isFindPostByContentAI,
-        postContentAI: formData.postContentAI,
-        commentApplies: Boolean(aiFilterFindData?.isFindInComment),
-        isFindCommentByContentAI: formData.isFindCommentByContentAI,
-        commentContentAI: formData.commentContentAI
-      })
-      if (aiFilterError) {
-        const aiFilterSection = isTiktokSeedingCampaign ? 'tiktokVideoSearch' : isCommentSeedingFeedCampaign ? 'commentPostSearch' : 'findDataConditions'
-        setCollapsedSections(prev => ({ ...prev, [aiFilterSection]: false }))
-        sectionRefs.current[aiFilterSection]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        showAlert(aiFilterError.message, 'error')
-        return
-      }
-    }
-    if (isTiktokSeedingCampaign) {
-      const collectIssue = tiktokCollectSaveIssue(tiktokSeedingSettings.collect)
-      if (collectIssue) {
-        setCollapsedSections(prev => ({ ...prev, tiktokCollect: false }))
-        sectionRefs.current['tiktokCollect']?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        showAlert(collectIssue, 'error')
-        return
-      }
-    }
-    if (showResultGroupsSection) {
-      const resultGroupsError = resultGroups.validate()
-      if (resultGroupsError) {
-        setCollapsedSections(prev => ({ ...prev, resultGroups: false }))
-        sectionRefs.current['resultGroups']?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        showAlert(`${resultGroups.title}: ${resultGroupsError}`, 'error')
-        return
-      }
-    }
-    if (cloneFromId && !cloneAccountCatalogReady) {
-      showAlert('Chưa tải xong danh sách tài khoản. Vui lòng tải lại danh sách trước khi lưu chiến dịch.', 'error')
-      return
-    }
-    if (formData.accountIds.some(id => !accounts.some(account => account.id === id))) {
-      showAlert('Tài khoản đã chọn không còn khả dụng. Vui lòng chọn lại tài khoản.', 'error')
-      return
-    }
-    if (
-      recentDeliveryCooldownActive &&
-      (!Number.isInteger(formData.recentDeliveryCooldownDays) ||
-        formData.recentDeliveryCooldownDays < MIN_RECENT_DELIVERY_COOLDOWN_DAYS ||
-        formData.recentDeliveryCooldownDays > MAX_RECENT_DELIVERY_COOLDOWN_DAYS)
-    ) {
-      showAlert(`Số ngày không gửi/đăng lặp phải là số nguyên từ ${MIN_RECENT_DELIVERY_COOLDOWN_DAYS} đến ${MAX_RECENT_DELIVERY_COOLDOWN_DAYS}.`, 'error')
-      return
-    }
-    if (isDataGroupSource && (!Number.isSafeInteger(formData.dataGroupId) || Number(formData.dataGroupId) <= 0)) {
-      showAlert('Vui lòng chọn Nhóm data cho chiến dịch.', 'error')
-      return
-    }
-    if (isEmailCampaign && !canUseEmailFeature) {
-      showAlert('Tính năng Email chưa được kích hoạt hoặc đã hết hạn.', 'error')
-      return
-    }
-    if (!canUseCampaignAction(selectedCampaignAction, entitlements)) {
-      showAlert('Tính năng này chưa được kích hoạt hoặc đã hết hạn.', 'error')
-      return
-    }
-    if (requiresSingleAccount && formData.accountIds.length !== 1) {
-      showAlert(
-        'Hành động chiến dịch này chỉ hỗ trợ chọn 1 tài khoản.',
-        'error'
-      )
-      return
-    }
-    if (runsAsPage) {
+    if (issues.length === 0 && runsAsPage) {
       try {
-        validateFacebookPageIdentitySettings(formData.actionId, formData, formData.secondaryAccountId)
         const pages = await window.electronAPI.listContacts(formData.accountIds[0], 'page')
         if (!pages.some(page => !page.isDelete && page.uid === formData.runAsPageUid && page.name === formData.runAsPageName)) {
           throw new Error('Page đã chọn không còn trong danh sách của tài khoản. Vui lòng tải lại và chọn Page.')
         }
       } catch (error) {
-        showAlert(formatIpcErrorMessage(error, 'Không thể kiểm tra Page đã chọn.'), 'error')
+        issues.push({ section: 'general', server: true, message: formatIpcErrorMessage(error, 'Không thể kiểm tra Page đã chọn.') })
+      }
+    }
+    if (saveSignal.aborted) return
+    // Sửa chiến dịch mà chưa đổi gì: báo ngay, không hỏi cảnh báo / xác nhận về phần khách không đụng tới (lỗi chặn ở trên vẫn
+    // báo; so lại ở bước ghi).
+    if (issuesBeforeContentReview === 0 && isEditingSavedCampaign && campaign?.id) {
+      const editNow = await buildEditSnapshot().catch(() => null)
+      const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : pinSavedScheduleEnd(editNow))
+      if (saveSignal.aborted) return
+      if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
+        !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {
+        showAlert('Chưa có thay đổi nào để lưu.', 'info')
         return
       }
     }
-    if (formData.secondaryAccountId !== null) {
-      if (!allowsSecondaryAccount) {
-        showAlert('Hành động chiến dịch này không hỗ trợ tài khoản phụ.', 'error')
-        return
-      }
-      if (formData.accountIds.length !== 1) {
-        showAlert('Khi chọn tài khoản phụ, vui lòng chỉ chọn 1 tài khoản chính.', 'error')
-        return
-      }
-
-      const primaryAccount = accounts.find(account => account.id === formData.accountIds[0])
-      const secondaryAccount = accounts.find(account => account.id === formData.secondaryAccountId)
-      if (!primaryAccount || !secondaryAccount) {
-        showAlert('Tài khoản chính hoặc tài khoản phụ không còn tồn tại. Vui lòng chọn lại.', 'error')
-        return
-      }
-      if (primaryAccount.id === secondaryAccount.id) {
-        showAlert('Tài khoản phụ phải khác tài khoản chính.', 'error')
-        return
-      }
-      if (
-        normalizeCampaignActionPlatform(primaryAccount.flatformType) !== selectedActionPlatform ||
-        normalizeCampaignActionPlatform(secondaryAccount.flatformType) !== selectedActionPlatform
-      ) {
-        showAlert('Tài khoản phụ phải cùng nền tảng với tài khoản chính và chiến dịch.', 'error')
-        return
-      }
-      if (
-        selectedActionPlatform === 'zalo' &&
-        (
-          isZaloWebAccount(primaryAccount) !== isZaloWebAccount(secondaryAccount) ||
-          isZaloServerAccount(primaryAccount) !== isZaloServerAccount(secondaryAccount)
-        )
-      ) {
-        showAlert('Tài khoản phụ Zalo phải cùng loại QR local, Trình duyệt hoặc Server với tài khoản chính.', 'error')
-        return
-      }
-    }
-    if (selectedActionPlatform) {
-      const invalidAccount = formData.accountIds
-        .map(id => accounts.find(account => account.id === id))
-        .find(account => account && account.flatformType !== selectedActionPlatform)
-      if (invalidAccount) {
-        showAlert('Tài khoản đã chọn không đúng nền tảng của chiến dịch.', 'error')
-        return
-      }
-    }
-    if (isZaloAddGroupMemberCampaign) {
-      if (formData.accountIds.length !== 1) {
-        showAlert('Chiến dịch thêm thành viên group Zalo chỉ hỗ trợ chọn 1 tài khoản.', 'error')
-        return
-      }
-      if (!normalizeZaloRealtimeGroupId(formData.zaloAddGroupMemberTargetGroupId)) {
-        showAlert('Vui lòng chọn group Zalo cần thêm thành viên.', 'error')
-        return
-      }
-    }
-    if (isFacebookGroupInviteCampaign) {
-      if (formData.accountIds.length !== 1) {
-        showAlert('Chiến dịch mời vào group chỉ hỗ trợ chọn 1 tài khoản Facebook.', 'error')
-        return
-      }
-      if (!normalizeFacebookGroupInviteGroupUrl(formData.facebookGroupInviteTargetGroupUrl || formData.facebookGroupInviteTargetGroupUid)) {
-        showAlert('Vui lòng chọn group nhận lời mời.', 'error')
-        return
-      }
-    }
-    if (isZaloMessagePhoneCampaign || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign) {
-      if (!formData.enableMessage && !formData.enableAddFriend) {
-        showAlert('Vui lòng chọn ít nhất nhắn tin hoặc kết bạn.', 'error')
-        return
-      }
-      if (friendRequestMessageMaxLength > 150) {
-        showAlert('Nội dung kết bạn không được quá 150 ký tự.', 'error')
-        return
-      }
-      if (supportsAkaBizContactTags && formData.enableAkaBizTag && getCampaignIdList(formData.akaBizTagIds).length === 0) {
-        showAlert('Vui lòng chọn tag akaBiz cần gắn.', 'error')
-        return
-      }
-      if (!isZaloShareMessageMode && formData.enableZaloAlias && !formData.zaloAliasTemplate.trim()) {
-        showAlert('Vui lòng nhập template đổi tên Zalo.', 'error')
-        return
-      }
-      if (supportsExternalSmsPush) {
-        if (usesInternalSmsPush && formData.internalSmsEnabled) {
-          if (getCampaignIdList(formData.internalSmsAccountIds).length === 0) {
-            showAlert('Vui lòng chọn ít nhất một tài khoản Sms.', 'error')
-            return
-          }
-          if (!formData.internalSmsContent.trim()) {
-            showAlert('Vui lòng nhập nội dung Sms.', 'error')
-            return
-          }
-          if (formData.internalSmsStatuses.length === 0) {
-            showAlert('Vui lòng chọn ít nhất một trạng thái để gửi tin nhắn Sms.', 'error')
-            return
-          }
-        } else if (!usesInternalSmsPush && formData.externalSmsEnabled) {
-          if (!hasSmsIntegration) {
-            showAlert('Vui lòng tích hợp akaBiz Sms trước khi gửi tin nhắn Sms.', 'error')
-            return
-          }
-          if (getCampaignIdList(formData.externalSmsShopIds).length === 0) {
-            showAlert('Vui lòng chọn ít nhất một tài khoản akaBiz Sms.', 'error')
-            return
-          }
-          if (!formData.externalSmsContent.trim()) {
-            showAlert('Vui lòng nhập nội dung Sms.', 'error')
-            return
-          }
-          if (formData.externalSmsStatuses.length === 0) {
-            showAlert('Vui lòng chọn ít nhất một trạng thái để gửi tin nhắn Sms.', 'error')
-            return
-          }
-        }
-      }
-      if (isZaloMessageFriendRecommendationCampaign && normalizeZaloFriendRecommendationCount(formData.zaloFriendRecommendationCount) < 1) {
-        showAlert('Vui lòng nhập số lượng đề xuất lớn hơn 0.', 'error')
-        return
-      }
-    }
-    if (isZaloMessageGroupRealtimeCampaign) {
-      if (getZaloRealtimeTriggersForSave().length === 0) {
-        showAlert('Vui lòng chọn ít nhất một loại data theo thời gian thực cần nhận.', 'error')
-        return
-      }
-      if (getZaloRealtimeGroupIdsForSave().length === 0) {
-        showAlert('Vui lòng chọn ít nhất một group Zalo để nhận data theo thời gian thực.', 'error')
-        return
-      }
-      if (!formData.zaloRealtimeEndDate) {
-        showAlert('Vui lòng chọn ngày kết thúc không nhận data nữa.', 'error')
-        return
-      }
-    }
-    if (isZaloMessageFriendCampaign) {
-      if (formData.zaloFriendTargetMode === 'tagged_friends' && normalizeZaloTagIdList(formData.zaloFriendSourceTagIds).length === 0) {
-        showAlert('Vui lòng chọn tag nguồn Zalo để lấy danh sách bạn bè.', 'error')
-        return
-      }
-      if (!canUseSendExclusions && formData.zaloFriendBlocklistEnabled && (zaloFriendBlocklistsLoading || zaloFriendBlocklistsError)) {
-        showAlert(zaloFriendBlocklistsLoading ? 'Danh sách không gửi tin đang tải. Vui lòng chờ tải xong.' : 'Vui lòng tải lại danh sách không gửi tin trước khi lưu chiến dịch.', 'error')
-        return
-      }
-      if (!canUseSendExclusions && formData.zaloFriendBlocklistEnabled && !selectedZaloFriendBlocklist) {
-        showAlert('Vui lòng chọn danh sách không gửi tin Zalo.', 'error')
-        return
-      }
-      if (supportsAkaBizContactTags && formData.enableAkaBizTag && getCampaignIdList(formData.akaBizTagIds).length === 0) {
-        showAlert('Vui lòng chọn tag akaBiz cần gắn.', 'error')
-        return
-      }
-      if (!isZaloShareMessageMode && formData.enableZaloAlias && !formData.zaloAliasTemplate.trim()) {
-        showAlert('Vui lòng nhập template đổi tên Zalo.', 'error')
-        return
-      }
-    }
-    if (isZaloMessageGroupCampaign && supportsAkaBizContactTags && formData.enableAkaBizTag && getCampaignIdList(formData.akaBizTagIds).length === 0) {
-      showAlert('Vui lòng chọn tag akaBiz cần gắn.', 'error')
+    if (issues.length > 0) {
+      reportFormIssues(issues)
       return
     }
-    if (isZaloCancelSentFriendRequestCampaign && normalizeZaloCancelFriendRequestLimit(formData.zaloCancelFriendRequestLimit) < 1) {
-      showAlert('Vui lòng nhập số lời mời cần huỷ lớn hơn 0.', 'error')
+    clearFormIssues()
+    // Dấu ngăn mẫu bị vô hiệu, mẩu vài chữ do dấu | trang trí, biến akaBiz cũ: hỏi một lần, không chặn lưu.
+    const contentWarning = campaignContentSaveWarning(syntaxInput, syntaxMode)
+    if (contentWarning && contentWarningAcceptedRef.current !== contentWarning.signature) {
+      const saveAnyway = () => {
+        contentWarningAcceptedRef.current = contentWarning.signature
+        sharedDataConfirmedRef.current = sharedDataConfirmed
+        window.setTimeout(() => { void handleSave() }, 0)
+      }
+      if (Object.keys(contentWarning.fixes).length > 0) {
+        showConfirm(contentWarning.message, () => {
+          setFormData(current => applyCampaignContentFixes(current, contentWarning.fixes))
+          showAlert('Đã sửa nội dung. Vui lòng xem lại rồi lưu.', 'success')
+        }, { title: contentWarning.title, confirmText: contentWarning.fixText, cancelText: contentWarning.keepText, variant: 'primary', onCancel: saveAnyway })
+      } else {
+        showConfirm(contentWarning.message, saveAnyway, { title: contentWarning.title, confirmText: contentWarning.keepText, cancelText: contentWarning.backText, variant: 'primary' })
+      }
       return
     }
-    if (!isSourceContentMode && !isMobileManagedSmsCampaign && showContentSection && !isFacebookJoinGroupCampaign && !isAdvancedContentMode && !validateSelectedImages(
-      isEmailCampaign ? 'Tệp đính kèm' : 'Media',
-      formData.imageOption,
-      formData.images,
-      getMediaSelectionMode('post')
-    )) {
-      return
-    }
-    if (!validateAdvancedContentItems()) {
-      return
-    }
-    if (!validateAdvancedContentMedia()) {
-      return
-    }
-    if (!validateReelsMedia()) {
-      return
-    }
-    const shouldValidateBasicCommentMedia =
-      (isCommentSeedingCampaign && !isAdvancedContentMode) ||
-      (isFacebookGroupPostCampaign && !isNativeGroupShareMode && !isGroupPostAnonymousMode && formData.enableComment)
-    if (shouldValidateBasicCommentMedia) {
-      if (!validateCommentMediaPool('Media comment', formData.commentImageOption, formData.commentImages)) return
-      if (!validateSelectedImages('Media comment', formData.commentImageOption, formData.commentImages, 'image-video')) return
-    }
-    if (canUseFacebookRestBrowse) {
-      const error = validateFacebookRestBrowse(formData.facebookRestBrowse)
-      if (error) { showAlert(error, 'error'); return }
-    }
-    if (isNewsfeedInteractionCampaign) {
-      const timeMinutes = Math.floor(Number(formData.newsfeedTimeMinutes))
-      const likeLimit = Math.floor(Number(formData.newsfeedLikeLimit))
-      const commentLimit = Math.floor(Number(formData.newsfeedCommentLimit))
-      if (!Number.isFinite(timeMinutes) || timeMinutes <= 0) {
-        showAlert('Vui lòng nhập thời gian lướt newsfeed lớn hơn 0 phút.', 'error')
-        return
-      }
-      if (!formData.enablePostLike && !formData.enableComment) {
-        showAlert('Vui lòng chọn ít nhất một hành động like hoặc comment cho chiến dịch lướt newsfeed.', 'error')
-        return
-      }
-      if (formData.enablePostLike && !formData.newsfeedLikeKind.trim()) {
-        showAlert('Vui lòng nhập tính chất bài viết cần like.', 'error')
-        return
-      }
-      if (formData.enablePostLike && (!Number.isFinite(likeLimit) || likeLimit <= 0)) {
-        showAlert('Vui lòng nhập số like tối đa lớn hơn 0.', 'error')
-        return
-      }
-      if (formData.enableComment && !formData.newsfeedCommentKind.trim()) {
-        showAlert('Vui lòng nhập tính chất bài viết cần comment.', 'error')
-        return
-      }
-      if (formData.enableComment && (!Number.isFinite(commentLimit) || commentLimit <= 0)) {
-        showAlert('Vui lòng nhập số comment tối đa lớn hơn 0.', 'error')
-        return
-      }
-      if (formData.enableComment && !formData.newsfeedCommentUseAI && !formData.newsfeedCommentContent.trim()) {
-        showAlert('Vui lòng nhập nội dung comment hoặc bật AI tạo nội dung comment.', 'error')
-        return
-      }
-      if (formData.newsfeedCheckMessageRequests && formData.newsfeedReplyMessageRequests) {
-        if (formData.newsfeedMessageRequestRules.length === 0) {
-          showAlert('Vui lòng thêm ít nhất một phản hồi theo từ khóa cho tin nhắn chờ.', 'error')
-          return
-        }
-        const incompleteIndex = formData.newsfeedMessageRequestRules.findIndex(rule => !rule.keyword.trim() || !rule.replyContent.trim())
-        if (incompleteIndex >= 0) {
-          showAlert(`Vui lòng nhập đủ từ khóa và nội dung phản hồi tin nhắn chờ ở dòng ${incompleteIndex + 1}.`, 'error')
-          return
-        }
-      }
-    }
-    if (isNativeGroupShareMode) {
-      const shareLinkError = validateGroupPostShareLinks(formData.sourceLinks)
-      if (shareLinkError) { showAlert(shareLinkError, 'error'); return }
-    }
-    if (requiresSourceLinks && !hasSourceLinks) {
-      showAlert('Vui lòng nhập ít nhất một uid/link nguồn để copy hoặc chia sẻ nội dung.', 'error')
-      return
-    }
-    if (usesSourceContentAiPrompt && !hasSourceContentAiPrompt) {
-      showAlert('Vui lòng nhập lời nhắc AI để edit nội dung nguồn.', 'error')
-      return
-    }
-    if (isEmailCampaign && !isAdvancedContentMode && !formData.emailSubject.trim()) {
-      showAlert('Vui lòng nhập tiêu đề email.', 'error')
-      return
-    }
-    {
-      // Biến / ngoặc viết dở làm nhiều mẫu bị gộp vào một tin hoặc bị gửi nguyên văn: không cho lưu.
-      const syntaxInput = {
-        actionId: formData.actionId,
-        content: isAdvancedContentMode ? undefined : formData.content,
-        extraSettings: {
-          formattedContentEnabled: formData.formattedContentEnabled,
-          emailBodyIsHtml: formData.emailBodyIsHtml,
-          emailSubject: isEmailCampaign && !isAdvancedContentMode ? formData.emailSubject : undefined,
-          advancedContentItems: isAdvancedContentMode && !isAdvancedGroupSource ? formData.advancedContentItems : undefined,
-          friendRequestMessage: formData.friendRequestMessage,
-          zaloAliasTemplate: formData.zaloAliasTemplate,
-          internalSmsContent: formData.internalSmsContent,
-          externalSmsContent: formData.externalSmsContent,
-          commentContent: formData.commentContent,
-          postBumpContent: formData.postBumpContent,
-          newsfeedCommentContent: formData.newsfeedCommentContent,
-          // Cách gửi quyết định biến có được điền không và có cần nhắc độ dài, AI viết lại.
-          zaloMessageSendMode: isZaloShareMessageMode ? 'share' : 'normal',
-          rewriteContentEachRun: formData.rewriteContentEachRun,
-          rewriteCommentContentEachRun: formData.rewriteCommentContentEachRun,
-          enableAddFriend: formData.actionId.startsWith('zalo_') && formData.enableAddFriend
-            && !(isZaloMessageFriendCampaign || isZaloMessageBirthdayCampaign || isZaloMessageGroupCampaign),
-          enableZaloAlias: formData.enableZaloAlias && (isZaloMessagePhoneCampaign || (isZaloMessageFriendCampaign && !isZaloShareMessageMode)
-            || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign
-            || isZaloMessageFriendRecommendationCampaign)
-        },
-        // Data nhập thẳng lúc tạo: báo dòng thiếu thông tin mà biến trong nội dung cần.
-        inputRows: !isEditingSavedCampaign && !isDataGroupSource && !hideDetailsSection
-          ? details as Array<Record<string, unknown>> : undefined
-      }
-      const syntaxMode = useDesktopPollingStore.getState().settings.contentSyntaxGuard ?? 'block'
-      const syntaxVerdict = checkCampaignContentSyntax(syntaxInput, syntaxMode)
-      if (!syntaxVerdict.ok) { showAlert(syntaxVerdict.message, 'error'); return }
-      // Tài khoản Zalo trình duyệt chỉ gửi được ảnh (V8): không cho lưu video / tệp khác.
-      const zaloMediaBlock = zaloMediaSaveBlock()
-      if (zaloMediaBlock) { showAlert(zaloMediaBlock, 'error'); return }
-      // Sửa chiến dịch mà chưa đổi gì: báo ngay, không hỏi cảnh báo / xác nhận về phần khách không đụng tới (lỗi chặn ở trên vẫn
-      // báo; so lại ở bước ghi).
-      if (isEditingSavedCampaign && campaign?.id) {
-        const editNow = await buildEditSnapshot().catch(() => null)
-        const baseline = editBaselineRef.current ?? (editTouchedRef.current ? null : pinSavedScheduleEnd(editNow))
-        if (saveSignal.aborted) return
-        if (baseline && editNow && !campaignEditPayloadChanged(baseline.payload, editNow.payload) &&
-          !campaignEditPayloadChanged(baseline.aux, editNow.aux)) {
-          showAlert('Chưa có thay đổi nào để lưu.', 'info')
-          return
-        }
-      }
-      // Dấu ngăn mẫu bị vô hiệu, mẩu vài chữ do dấu | trang trí, biến akaBiz cũ: hỏi một lần, không chặn lưu.
-      const contentWarning = campaignContentSaveWarning(syntaxInput, syntaxMode)
-      if (contentWarning && contentWarningAcceptedRef.current !== contentWarning.signature) {
-        const saveAnyway = () => {
-          contentWarningAcceptedRef.current = contentWarning.signature
-          sharedDataConfirmedRef.current = sharedDataConfirmed
-          window.setTimeout(() => { void handleSave() }, 0)
-        }
-        if (Object.keys(contentWarning.fixes).length > 0) {
-          showConfirm(contentWarning.message, () => {
-            setFormData(current => applyCampaignContentFixes(current, contentWarning.fixes))
-            showAlert('Đã sửa nội dung. Vui lòng xem lại rồi lưu.', 'success')
-          }, { title: contentWarning.title, confirmText: contentWarning.fixText, cancelText: contentWarning.keepText, variant: 'primary', onCancel: saveAnyway })
-        } else {
-          showConfirm(contentWarning.message, saveAnyway, { title: contentWarning.title, confirmText: contentWarning.keepText, cancelText: contentWarning.backText, variant: 'primary' })
-        }
-        return
-      }
-      // TikTok: nội dung dài hơn trần comment (setting tiktok.comment_max_chars) thì hỏi một lần, không chặn lưu (mục 2.12).
-      if (isTiktokSeedingCampaign) {
-        const maxChars = authUser?.tiktokLimits?.commentMaxChars ?? TIKTOK_COMMENT_PLATFORM_MAX_CHARS
-        // Nội dung nâng cao: mỗi mục là một comment; cơ bản: mỗi biến thể "|" là một comment.
-        const variants = isAdvancedContentMode && !isAdvancedGroupSource
-          ? normalizeAdvancedContentItems(formData.advancedContentItems).map(item => item.content)
-          : splitContentVariants(formData.commentContent)
-        const tooLongQuestion = tiktokCommentTooLongQuestion(variants.map(renderContentSpinMax), maxChars)
-        const signature = `tiktok-length:${maxChars}:${JSON.stringify(variants)}`
-        if (tooLongQuestion && contentWarningAcceptedRef.current !== signature) {
-          showConfirm(
-            tooLongQuestion,
-            () => {
-              contentWarningAcceptedRef.current = signature
-              sharedDataConfirmedRef.current = sharedDataConfirmed
-              window.setTimeout(() => { void handleSave() }, 0)
-            },
-            { title: 'Nội dung comment quá dài', confirmText: 'Vẫn lưu', cancelText: 'Quay lại', variant: 'primary' }
-          )
-          return
-        }
-      }
-    }
-    if (requiresMainContentOrMedia && !isAdvancedGroupSource && !hasMainContentText && !hasSelectedMainMedia) {
-      showAlert(
-        isEmailCampaign
-          ? 'Vui lòng nhập nội dung email hoặc chọn ít nhất một tệp đính kèm.'
-        : isSmsCampaign
-          ? 'Vui lòng nhập nội dung tin nhắn SMS.'
-        : isVoiceCallCampaign
-          ? 'Vui lòng nhập nội dung cuộc gọi tự động.'
-        : isMessageCampaign
-          ? `Vui lòng nhập nội dung tin nhắn hoặc chọn ít nhất một ${isZaloMessageCampaign ? 'file' : selectedActionPlatform === 'facebook' ? 'ảnh/video' : 'ảnh'}.`
-          : `Vui lòng nhập nội dung chiến dịch hoặc chọn ít nhất một ${selectedActionPlatform === 'facebook' ? 'ảnh/video' : 'ảnh'}.`,
-        'error'
-      )
-      return
-    }
-    if (isVoiceCallCampaign) {
-      const ttsInputLength = `${VOICE_CALL_AI_DISCLOSURE} ${renderContentSpinMax(formData.content)}`.trim().length
-      if (ttsInputLength > VOICE_CALL_MAX_TTS_INPUT_CHARS) {
-        showAlert(`Nội dung cuộc gọi sau khi thêm thông báo giọng nói AI không được vượt quá ${VOICE_CALL_MAX_TTS_INPUT_CHARS.toLocaleString('vi-VN')} ký tự.`, 'error')
-        return
-      }
-    }
-    const postBackgroundError = getPostBackgroundValidationError()
-    if (postBackgroundError) {
-      if (isAdvancedContentMode && advancedContentSourceMode === 'manual') {
-        setManualAdvancedContentModalOpen(true)
-      }
-      showAlert(postBackgroundError, 'error')
-      return
-    }
-    if (usesZaloShareRepeat && parseZaloShareRepeatMinutes(formData.zaloShareRepeatAfterMinutes) === null) {
-      showAlert(ZALO_SHARE_REPEAT_MINUTES_ERROR, 'error')
-      return
-    }
-    if (campaignRepeatActive) {
-      const repeatError = campaignRepeatError(
-        { unit: campaignRepeatUnit, every: campaignRepeatEvery, maxRuns: campaignRepeatMaxRuns },
-        campaignRepeatSupportedUnits,
-        recentDeliveryCooldownActive
-          ? { recentDeliveryCooldownEnabled: true, recentDeliveryCooldownDays: formData.recentDeliveryCooldownDays }
-          : {}
-      ) ?? (formData.repeatEndDate && formData.repeatEndDate < String(formData.schedule || '').slice(0, 10)
-        ? 'Ngày kết thúc phải từ ngày chạy trở đi.'
-        : null)
-      if (repeatError) {
-        showAlert(repeatError, 'error')
-        return
-      }
-    }
-    // Hàng ngày không tích "hôm sau tiếp tục": giờ chạy tiếp ở ngày mới phải hợp lệ, sớm hơn 23:59 và trước giờ dừng (nếu bật).
-    if (
-      formData.scheduleType === 'daily' && !formData.continueNextDay && !isMobileManagedSmsCampaign &&
-      supportsNextDayStart(formData.actionId)
-    ) {
-      const nextDayStartProblem = nextDayStartError(
-        formData.nextDayStartTime,
-        formData.useDailyStopTime ? (formData.dailyStopTime || DEFAULT_DAILY_STOP_TIME) : null
-      )
-      if (nextDayStartProblem) {
-        showAlert(nextDayStartProblem, 'error')
-        return
-      }
-    }
-    // Lịch tuần / tháng luôn phải có ngày kết thúc (tới ngày đó chiến dịch dừng hẳn): chặn ô trống, ngày trước ngày chạy, ngày đã qua.
-    if (!isMobileManagedSmsCampaign && !isZaloMessageGroupRealtimeCampaign && formData.scheduleType !== 'daily') {
-      const scheduleEndProblem = scheduleEndError({
-        date: formData.scheduleEndDate || '',
-        runDate: String(formData.schedule || '').slice(0, 10),
-        today: formatScheduleVietnam(new Date()).slice(0, 10)
-      })
-      if (scheduleEndProblem) {
-        showAlert(scheduleEndProblem, 'error')
-        return
-      }
-    }
-    // Ngày kết thúc đồng bộ Nhóm data: bắt buộc khi tích, từ hôm nay tới hôm nay + 365 (không so với ngày kết thúc chiến dịch).
-    const dataGroupSyncChoice = resolveDataGroupSyncChoice(formData, {
-      scheduleType: formData.scheduleType,
-      scheduleEndDate: formData.scheduleEndDate
-    })
-    if (isDataGroupSource) {
-      const dataGroupSyncProblem = dataGroupSyncChoiceError(dataGroupSyncChoice)
-      if (dataGroupSyncProblem) {
-        showAlert(dataGroupSyncProblem, 'error')
-        return
-      }
-    }
-    let validatedMultiDailyTimeSlots: string[] | null = null
-    if (usesMultiDailyTimeSlots) {
-      const { slots, invalidItems } = parseDailyTimeSlots(formData.multiDailyTimeSlots)
-      if (invalidItems.length > 0) {
-        showAlert(`Khung giờ không hợp lệ: ${invalidItems.join(', ')}. Vui lòng nhập dạng hh:mm, ví dụ 09:00, 10:30.`, 'error')
-        return
-      }
-      if (slots.length < 2) {
-        showAlert('Vui lòng nhập ít nhất 2 khung giờ chạy trong ngày.', 'error')
-        return
-      }
-      validatedMultiDailyTimeSlots = slots
-    }
-    if (!isMobileManagedSmsCampaign) {
-      const latestRunTime = validatedMultiDailyTimeSlots
-        ? validatedMultiDailyTimeSlots[validatedMultiDailyTimeSlots.length - 1]
-        : getDateTimeLocalTime(formData.schedule)
-      if (getDailyTimeSlotMinutes(latestRunTime) === 23 * 60 + 59) {
-        showAlert('23:59 là thời gian hệ thống dừng nhận lượt mới để cập nhật lịch ngày mới. Vui lòng chọn giờ chạy sớm hơn.', 'error')
-        return
-      }
-    }
-    if (!isMobileManagedSmsCampaign && formData.useDailyStopTime) {
-      const stopTimeMinutes = getDailyTimeSlotMinutes(formData.dailyStopTime)
-      if (stopTimeMinutes === null) {
-        showAlert('Vui lòng chọn giờ dừng chạy.', 'error')
-        return
-      }
-
-      const latestRunTime = validatedMultiDailyTimeSlots
-        ? validatedMultiDailyTimeSlots[validatedMultiDailyTimeSlots.length - 1]
-        : getDateTimeLocalTime(formData.schedule)
-      const latestRunTimeMinutes = getDailyTimeSlotMinutes(latestRunTime)
-      if (latestRunTimeMinutes === null) {
-        showAlert('Vui lòng chọn ngày và giờ chạy trước.', 'error')
-        return
-      }
-      if (stopTimeMinutes <= latestRunTimeMinutes) {
-        showAlert(
-          validatedMultiDailyTimeSlots
-            ? `Giờ dừng chạy trong ngày phải sau khung giờ chạy cuối cùng (${latestRunTime}).`
-            : `Giờ dừng chạy trong ngày phải sau giờ chạy (${latestRunTime}).`,
-          'error'
+    // TikTok: nội dung dài hơn trần comment (setting tiktok.comment_max_chars) thì hỏi một lần, không chặn lưu (mục 2.12).
+    if (isTiktokSeedingCampaign) {
+      const maxChars = authUser?.tiktokLimits?.commentMaxChars ?? TIKTOK_COMMENT_PLATFORM_MAX_CHARS
+      // Nội dung nâng cao: mỗi mục là một comment; cơ bản: mỗi biến thể "|" là một comment.
+      const variants = isAdvancedContentMode && !isAdvancedGroupSource
+        ? normalizeAdvancedContentItems(formData.advancedContentItems).map(item => item.content)
+        : splitContentVariants(formData.commentContent)
+      const tooLongQuestion = tiktokCommentTooLongQuestion(variants.map(renderContentSpinMax), maxChars)
+      const signature = `tiktok-length:${maxChars}:${JSON.stringify(variants)}`
+      if (tooLongQuestion && contentWarningAcceptedRef.current !== signature) {
+        showConfirm(
+          tooLongQuestion,
+          () => {
+            contentWarningAcceptedRef.current = signature
+            sharedDataConfirmedRef.current = sharedDataConfirmed
+            window.setTimeout(() => { void handleSave() }, 0)
+          },
+          { title: 'Nội dung comment quá dài', confirmText: 'Vẫn lưu', cancelText: 'Quay lại', variant: 'primary' }
         )
         return
       }
-    }
-    if (isWebFindDataCampaign && webScanSite && !isEditingSavedCampaign) {
-      const badLinks = invalidWebScanLinks(webScanSite, webScanKeywordsText)
-      if (badLinks.length > 0) {
-        showAlert(`Link không phải trang ngành / trang tìm kiếm của Trang Vàng: ${badLinks.slice(0, 3).join(', ')}`, 'error')
-        return
-      }
-    }
-    const detailRowsForSave = isTiktokSeedingCampaign && !isEditingSavedCampaign
-      ? tiktokTargetRows
-      : isWebFindDataCampaign && !isEditingSavedCampaign
-      ? webScanKeywordRows
-      : isFindDataSearchCampaign && !isEditingSavedCampaign
-      ? findDataSearchKeywordRows
-      : details
-    const normalizedDetails = isEditingSavedCampaign ? details : normalizeCampaignInputDataForSave(detailRowsForSave)
-    // Chia đều cho từ 2 tài khoản: bỏ dòng trùng trước để một người không rơi vào hai tài khoản.
-    const splitsDetailsForSave = !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
-      !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData &&
-      splitDataAcrossAccounts && formData.accountIds.length > 1 && !isPagePostCampaign
-    const validDetails = splitsDetailsForSave
-      ? dedupeCampaignDataForSplit(formData.actionId, normalizedDetails).rows
-      : normalizedDetails
-    const findDataRerunHours = Math.floor(Number(formData.findDataRerunAfterHours))
-    if (!isDataGroupSource && canUseRerunAfterCompletion && !showCampaignRepeat && formData.findDataRerunEnabled && (!Number.isFinite(findDataRerunHours) || findDataRerunHours < 1)) {
-      showAlert('Vui lòng nhập số giờ chạy lại lớn hơn hoặc bằng 1.', 'error')
-      return
-    }
-    if (isFindDataCampaign) {
-      if (!formData.isFindPhone && !formData.isFindLinkGroupZalo && !formData.isFindUid && !formData.isFindPostLink && !formData.isFindFacebookGroup) {
-        showAlert('Vui lòng chọn ít nhất một loại data cần tìm.', 'error')
-        return
-      }
-      const normalizedFindData = normalizeFindDataFlagState(formData, { isSearchCampaign: isFindDataSearchCampaign })
-      if (!normalizedFindData.isFindInPost && !normalizedFindData.isFindInComment && !normalizedFindData.isFindNewInteractors && !normalizedFindData.isFindInGroupMembers && !normalizedFindData.isFindFacebookGroup) {
-        showAlert(
-          isFindDataSearchCampaign
-            ? 'Vui lòng chọn ít nhất một nơi tìm: Bài post, Comment hoặc Group Facebook.'
-            : 'Vui lòng chọn ít nhất một nơi tìm: Bài post, Comment, Những người tương tác mới hoặc Thành viên group mới.',
-          'error'
-        )
-        return
-      }
-      if (!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !normalizedFindData.isFindNewInteractors && (normalizedFindData.isFindInPost || normalizedFindData.isFindInComment || normalizedFindData.isFindPostLink)) {
-        const groupKeywordCount = parseGroupSearchKeywords(formData.groupSearchKeywords).length
-        if (groupKeywordCount === 0) {
-          showAlert('Vui lòng nhập ít nhất 1 từ khóa tìm kiếm trong group.', 'error')
-          return
-        }
-        if (groupKeywordCount > GROUP_SEARCH_KEYWORD_MAX) {
-          showAlert(`Chỉ nhập tối đa ${GROUP_SEARCH_KEYWORD_MAX} từ khóa tìm kiếm trong group (đang có ${groupKeywordCount}).`, 'error')
-          return
-        }
-      }
-      const requiredDataGroupDestinations: Array<{
-        kind: FindDataGroupDestinationKind
-        label: string
-        enabled: boolean
-      }> = [
-        { kind: 'phone', label: 'SĐT', enabled: normalizedFindData.isFindPhone && findDataTargetDataGroupEnabled.phone },
-        { kind: 'zalo_group_link', label: 'link group Zalo', enabled: normalizedFindData.isFindLinkGroupZalo && findDataTargetDataGroupEnabled.zalo_group_link },
-        { kind: 'facebook_uid', label: 'UID Facebook', enabled: normalizedFindData.isFindUid && findDataTargetDataGroupEnabled.facebook_uid },
-        { kind: 'post_link', label: 'link bài post', enabled: normalizedFindData.isFindPostLink && findDataTargetDataGroupEnabled.post_link },
-        {
-          kind: 'facebook_group',
-          label: 'group Facebook',
-          enabled: isFindDataSearchCampaign
-            && normalizedFindData.isFindFacebookGroup
-            && findDataTargetDataGroupEnabled.facebook_group
-        },
-        {
-          kind: 'facebook_group_admin_uid',
-          label: 'UID quản trị viên',
-          enabled: isFindDataSearchCampaign && normalizedFindData.isFindFacebookGroup
-            && formData.isFindFacebookGroupAdmins === true && findDataTargetDataGroupEnabled.facebook_group_admin_uid
-        },
-        {
-          kind: 'facebook_group_admin_phone',
-          label: 'SĐT quản trị viên',
-          enabled: isFindDataSearchCampaign && normalizedFindData.isFindFacebookGroup
-            && formData.isFindFacebookGroupAdmins === true && findDataTargetDataGroupEnabled.facebook_group_admin_phone
-        }
-      ]
-      for (const item of requiredDataGroupDestinations) {
-        if (!item.enabled) continue
-        const groupId = Number(formData.findDataTargetDataGroups[item.kind]?.groupId)
-        if (!Number.isSafeInteger(groupId) || groupId <= 0) {
-          showAlert(`Vui lòng chọn Nhóm data nhận ${item.label}.`, 'error')
-          return
-        }
-
-        const resolvedGroup = findDataTargetDataGroupDetails[item.kind]
-        if (!resolvedGroup || resolvedGroup.id !== groupId) {
-          if (resolvedFindDataTargetDataGroupIdsKey !== findDataTargetDataGroupIdsKey) {
-            if (failedFindDataTargetDataGroupIdsKey === findDataTargetDataGroupIdsKey) {
-              setFindDataTargetDataGroupHydrationRetry(previous => previous + 1)
-              showAlert(`Không thể kiểm tra Nhóm data nhận ${item.label}. Hệ thống đang tải lại, vui lòng thử lưu lại.`, 'info')
-            } else {
-              showAlert(`Đang kiểm tra Nhóm data nhận ${item.label}. Vui lòng thử lưu lại.`, 'info')
-            }
-            return
-          }
-          setFindDataTargetDataGroup(item.kind, null)
-          showAlert(`Nhóm data nhận ${item.label} không còn hoạt động. Vui lòng chọn nhóm khác.`, 'error')
-          return
-        }
-
-        const targetActionId = FIND_DATA_GROUP_DESTINATION_CONFIG[item.kind].actionId
-        const targetAction = campaignActions.find(action => action.id === targetActionId)
-        if (!isDataGroupCompatibleWithCampaignAction(resolvedGroup, targetAction)) {
-          setFindDataTargetDataGroup(item.kind, null)
-          showAlert(`Nhóm data nhận ${item.label} không còn tương thích với loại dữ liệu. Vui lòng chọn nhóm khác.`, 'error')
-          return
-        }
-      }
-      if (formData.isFindUid && handleFoundUidData && formData.findUidTargetCampaignIds.length === 0 && !isDraftAutoLinkedFindUid) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch nhận UID.', 'error')
-        return
-      }
-      if (formData.isFindPostLink && handleFoundPostLinkData && formData.findPostLinkTargetCampaignIds.length === 0 && !isDraftAutoLinkedPostLink) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch nhận link bài post.', 'error')
-        return
-      }
-      if (isFindDataSearchCampaign && formData.isFindFacebookGroup && handleFoundFacebookGroupPostData && formData.findFacebookGroupPostTargetCampaignIds.length === 0 && !isDraftAutoLinkedFacebookGroupPost) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch đăng bài vào group để nhận group Facebook.', 'error')
-        return
-      }
-      if (isFindDataSearchCampaign && formData.isFindFacebookGroup && handleFoundFacebookGroupCommentData && formData.findFacebookGroupCommentTargetCampaignIds.length === 0 && !isDraftAutoLinkedFacebookGroupComment) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch comment seeding để nhận group Facebook.', 'error')
-        return
-      }
-      if (isFindDataSearchCampaign && formData.isFindFacebookGroup && handleFoundFacebookGroupJoinData && formData.findFacebookGroupJoinTargetCampaignIds.length === 0 && !isDraftAutoLinkedFacebookGroupJoin) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch tham gia group để nhận group Facebook.', 'error')
-        return
-      }
-      if (formData.isFindPhone && handleFoundPhoneSmsData) {
-        if (!hasSmsIntegration) {
-          showAlert('Vui lòng tích hợp akaBiz Sms trước khi đẩy SĐT.', 'error')
-          return
-        }
-        if (formData.findPhoneSmsTargetCampaignIds.length === 0) {
-          showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Sms nhận SĐT.', 'error')
-          return
-        }
-      }
-      if (formData.isFindPhone && handleFoundPhoneZaloWebData) {
-        if (!hasZaloWebIntegration) {
-          showAlert('Vui lòng tích hợp akaBiz Zalo Web trước khi đẩy SĐT.', 'error')
-          return
-        }
-        if (formData.findPhoneZaloWebTargetCampaignIds.length === 0) {
-          showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Zalo Web nhận SĐT.', 'error')
-          return
-        }
-      }
-      if (formData.isFindPhone && canUseZaloFeature && handleFoundPhoneZaloMessagePhoneData && formData.findPhoneZaloMessagePhoneTargetCampaignIds.length === 0) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch Zalo phone nhận SĐT.', 'error')
-        return
-      }
-      if (formData.isFindLinkGroupZalo && handleFoundZaloGroupLinkWebData) {
-        if (!hasZaloWebIntegration) {
-          showAlert('Vui lòng tích hợp akaBiz Zalo Web trước khi đẩy link group Zalo.', 'error')
-          return
-        }
-        if (formData.findZaloGroupLinkWebTargetCampaignIds.length === 0) {
-          showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Zalo Web nhận link group Zalo.', 'error')
-          return
-        }
-      }
-      if (formData.isFindLinkGroupZalo && canUseZaloFeature && handleFoundZaloGroupLinkJoinData && formData.findZaloGroupLinkJoinTargetCampaignIds.length === 0) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch Zalo tham gia group nhận link group Zalo.', 'error')
-        return
-      }
-      if (formData.isFindPhone && handleFoundPhoneAkaBizDesktopData) {
-        if (!hasAkaBizDesktopIntegration) {
-          showAlert('Vui lòng tích hợp akaBiz Desktop trước khi đẩy SĐT.', 'error')
-          return
-        }
-        if (formData.findPhoneAkaBizDesktopTargetCampaignIds.length === 0) {
-          showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Desktop nhận SĐT.', 'error')
-          return
-        }
-      }
-      if (formData.isFindLinkGroupZalo && handleFoundZaloGroupLinkAkaBizDesktopData) {
-        if (!hasAkaBizDesktopIntegration) {
-          showAlert('Vui lòng tích hợp akaBiz Desktop trước khi đẩy link group Zalo.', 'error')
-          return
-        }
-        if (formData.findZaloGroupLinkAkaBizDesktopTargetCampaignIds.length === 0) {
-          showAlert('Vui lòng chọn ít nhất một chiến dịch akaBiz Desktop nhận link group Zalo.', 'error')
-          return
-        }
-      }
-      if (!isDataGroupSource && !isEditingSavedCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
-        showAlert(isFindDataSearchCampaign ? 'Vui lòng thêm ít nhất một từ khóa vào danh sách data.' : 'Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
-        return
-      }
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && formData.actionId === 'facebook_group_post' && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign) {
-      showAlert('Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
-      return
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && isFacebookJoinGroupCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign) {
-      showAlert('Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
-      return
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && isFacebookGroupInviteCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
-      showAlert('Vui lòng chọn ít nhất một bạn bè cần mời.', 'error')
-      return
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && isZaloAddGroupMemberCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
-      showAlert('Vui lòng thêm ít nhất một SĐT hoặc UID Zalo vào danh sách data.', 'error')
-      return
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && isPagePostCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
-      showAlert('Vui lòng chọn ít nhất một fanpage.', 'error')
-      return
-    }
-    if (isMessageUidCampaign && !formData.enableMessage && !formData.enableAddFriend) {
-      showAlert('Vui lòng chọn ít nhất một hành động nhắn tin hoặc kết bạn.', 'error')
-      return
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && isMessageCampaign && !hideDetailsSection && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign && !isDraftTargetFromFindData) {
-      showAlert(
-        isMessageUidCampaign
-          ? 'Vui lòng thêm ít nhất một UID vào danh sách data.'
-          : isPageInboxMessageCampaign
-            ? 'Vui lòng chọn ít nhất một khách inbox Page.'
-          : isPhoneInputCampaign
-            ? 'Vui lòng thêm ít nhất một SĐT hợp lệ vào danh sách data.'
-          : isZaloMessageFriendCampaign
-            ? 'Vui lòng chọn ít nhất một bạn bè Zalo.'
-          : isZaloMessageGroupMemberCampaign
-            ? 'Vui lòng thêm ít nhất một UID Zalo hoặc chọn thành viên group.'
-          : isZaloMessageRemarketingCustomerCampaign
-            ? 'Vui lòng chọn ít nhất một khách hàng cũ Zalo.'
-          : isZaloMessageGroupCampaign
-            ? 'Vui lòng chọn ít nhất một group Zalo.'
-          : isEmailCampaign
-            ? 'Vui lòng thêm ít nhất một email hợp lệ vào danh sách data.'
-          : 'Vui lòng thêm ít nhất một bạn bè vào danh sách data.',
-        'error'
-      )
-      return
-    }
-    if (isPageInboxMessageCampaign && !String(formData.pageInboxPageUid || '').trim()) {
-      showAlert('Vui lòng chọn khách inbox Page từ form Quét data để xác định Page cần gửi tin.', 'error')
-      return
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && isSuggestedFriendsUidCampaign && normalizeSuggestedFriendsCount(formData.suggestedFriendsCount) < 1) {
-      showAlert('Vui lòng nhập số lượng đề xuất lớn hơn 0.', 'error')
-      return
-    }
-    const hasCommentImages = formData.commentImageOption !== 'none' && formData.commentImages.length > 0
-    if (isCommentSeedingCampaign && !isAdvancedContentMode && !formData.commentContent.trim() && !hasCommentImages) {
-      showAlert(isTiktokSeedingCampaign ? 'Vui lòng nhập nội dung comment.' : 'Vui lòng nhập nội dung comment hoặc chọn media comment.', 'error')
-      return
-    }
-    if (!isDataGroupSource && !isEditingSavedCampaign && isCommentSeedingCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots && !hasSelectedFindDataSourceCampaign) {
-      showAlert(
-        isCommentSeedingPostCampaign
-          ? 'Vui lòng thêm ít nhất một link bài post vào danh sách mục tiêu.'
-          : 'Vui lòng thêm ít nhất một group/page/profile vào danh sách mục tiêu.',
-        'error'
-      )
-      return
-    }
-    if (isFacebookGroupPostCampaign && !isNativeGroupShareMode && !isGroupPostAnonymousMode && formData.enablePostBump) {
-      if (formData.postBumpMode === 'select' && formData.postBumpTargetCampaignIds.length === 0) {
-        showAlert('Vui lòng chọn ít nhất một chiến dịch comment vào bài post để up tin.', 'error')
-        return
-      }
-      if (formData.postBumpMode === 'create') {
-        if (validPostBumpAccountIds.length === 0) {
-          showAlert('Vui lòng chọn ít nhất một tài khoản để tạo chiến dịch up tin.', 'error')
-          return
-        }
-        if (!formData.postBumpContent.trim()) {
-          showAlert('Vui lòng nhập nội dung up tin.', 'error')
-          return
-        }
-      }
-    }
-
-    if (splitsDetailsForSave && validDetails.length > 0 && validDetails.length < formData.accountIds.length) {
-      showAlert(campaignDataSplitTooFewMessage(validDetails.length, formData.accountIds.length), 'error')
-      return
     }
     // Loại nên chia đều mà đang để mọi tài khoản gửi cả danh sách: hỏi lại một lần trước khi tạo.
     if (!sharedDataConfirmed && !isDataGroupSource && !isEditingSavedCampaign && !isSimpleCampaign && !hideDetailsSection &&
@@ -8817,7 +9105,7 @@ export default function CampaignFormModal({
           if (campaignPayload.dataTargetSourceMode === 'direct' && dataGroupSnapshots.length > 0) {
             const campaignSchedule = String(campaignPayload.schedule || savedCampaign.schedule || '').trim()
             if (!campaignSchedule) {
-              throw new Error('Không thể xác định lịch chạy để thêm snapshot Nhóm data.')
+              throw new Error('Không thể xác định lịch chạy để lấy data từ Nhóm data.')
             }
             let materializedInputCount = 0
             const writeOperationCount = dataGroupSnapshots.length + (campaignDetails.length > 0 ? 1 : 0)
@@ -9139,7 +9427,7 @@ export default function CampaignFormModal({
               )
               if (!preflight.allowed) {
                 const reason = preflight.reason === 'canonical_inputs_exist'
-                  ? `Chiến dịch đã có ${preflight.canonicalCount} canonical input nên không thể đổi Nhóm data.`
+                  ? `Chiến dịch đã có ${preflight.canonicalCount} data nên không thể đổi Nhóm data.`
                   : preflight.reason === 'campaign_creation_bundle_immutable'
                     ? 'Chiến dịch thuộc bundle đã tạo nên không thể đổi Nhóm data.'
                     : preflight.reason === 'campaign_action_incompatible'
@@ -9337,7 +9625,7 @@ export default function CampaignFormModal({
               })
             } catch (error) {
               console.error('Failed to mark campaign draft converted:', error)
-              showAlert('Chiến dịch đã tạo thành công, nhưng chưa cập nhật được bản nháp. Bạn có thể xóa nháp còn lại trong danh sách.', 'info')
+              showAlert('Chiến dịch đã tạo thành công, nhưng chưa cập nhật được bản nháp. Bạn có thể xoá nháp còn lại trong danh sách.', 'info')
               onClose()
               return
             }
@@ -9355,7 +9643,7 @@ export default function CampaignFormModal({
           }
           showAlert(
             emptySnapshotCampaigns.length > 0
-              ? `Lưu chiến dịch thành công. Giữ tạm dừng ${emptySnapshotCampaigns.length} campaign con chưa có data phù hợp: ${emptySnapshotCampaignNames}${additionalEmptySnapshotCount > 0 ? ` và ${additionalEmptySnapshotCount} campaign khác` : ''}. Các campaign con còn lại vẫn được kích hoạt.`
+              ? `Lưu chiến dịch thành công. Giữ tạm dừng ${emptySnapshotCampaigns.length} chiến dịch con chưa có data phù hợp: ${emptySnapshotCampaignNames}${additionalEmptySnapshotCount > 0 ? ` và ${additionalEmptySnapshotCount} campaign khác` : ''}. Các chiến dịch con còn lại vẫn được kích hoạt.`
               : `Lưu chiến dịch thành công!${blockedRemovedTotal > 0 ? ` ${describeBlockedRemoved(blockedRemovedTotal)}` : ''}`,
             'success'
           )
@@ -9641,7 +9929,7 @@ export default function CampaignFormModal({
     if (isFindDataSearchCampaign) {
       const addedCount = appendFindDataSearchKeywords(rows.map(row => row.uid))
       showAlert(
-        addedCount > 0 ? `Đã thêm ${addedCount} từ khóa.` : 'Không có từ khóa hợp lệ để chèn.',
+        addedCount > 0 ? `Đã thêm ${addedCount} từ khoá.` : 'Không có từ khoá hợp lệ để chèn.',
         addedCount > 0 ? 'success' : 'error'
       )
       return
@@ -9686,7 +9974,7 @@ export default function CampaignFormModal({
     showAlert(
       alreadySelected
         ? `Nhóm "${groupName}" đã có trong danh sách chờ thêm.`
-        : `Đã chọn nhóm "${groupName}". Data phù hợp sẽ được DB thêm khi lưu chiến dịch.`,
+        : `Đã chọn nhóm "${groupName}". Data phù hợp sẽ được thêm khi lưu chiến dịch.`,
       'info'
     )
   }
@@ -10837,7 +11125,7 @@ export default function CampaignFormModal({
                               className="btn-icon text-error action-btn"
                               style={{ display: 'inline-flex' }}
                               onClick={() => removeImage(idx)}
-                              title="Xóa"
+                              title="Xoá"
                             >
                               <Trash2 size={14} />
                             </button>
@@ -12415,7 +12703,7 @@ export default function CampaignFormModal({
                   <span className="find-data-source-option-title">Những người tương tác mới</span>
                   <span className="find-data-source-option-description">
                     {groupKeywordSearchActive
-                      ? 'Không dùng đồng thời với "Tìm kiếm bài viết theo từ khóa trong group" ở bước Điều kiện chạy.'
+                      ? 'Không dùng đồng thời với "Tìm kiếm bài viết theo từ khoá trong group" ở bước Điều kiện chạy.'
                       : 'Là những người đăng bài hoặc comment trong 1 phiên chạy mới hoặc trong 1 ngày'}
                   </span>
                 </span>
@@ -13923,9 +14211,9 @@ export default function CampaignFormModal({
             <div className={(!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !formData.isFindNewInteractors) ? 'stepper-form-group' : 'stepper-form-group half'}>
               <label>
                 {isFindDataSearchCampaign
-                  ? 'Số post tối đa / từ khóa'
+                  ? 'Số post tối đa / từ khoá'
                   : (formData.isFindInGroupByKeywords && !formData.isFindNewInteractors)
-                    ? 'Số post tối đa / từ khóa trong 1 group'
+                    ? 'Số post tối đa / từ khoá trong 1 group'
                     : 'Số post tối đa trong 1 group'}
               </label>
               <input
@@ -14050,7 +14338,7 @@ export default function CampaignFormModal({
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>Group Facebook</div>
           <div className="stepper-form-row">
             <div className="stepper-form-group third">
-              <label>Số group tối đa / từ khóa</label>
+              <label>Số group tối đa / từ khoá</label>
               <input
                 type="number"
                 min={1}
@@ -14439,7 +14727,7 @@ export default function CampaignFormModal({
           </div>
           <div className="stepper-form-group action-limit-hour-group">
             <div className="action-limit-label-row">
-              <label htmlFor={`action-limit-hour-${actionCode}`}>Giới hạn trong giờ ({actionRateLimitMinutesLabel} phút)</label>
+              <label htmlFor={`action-limit-hour-${actionCode}`}>Trong mỗi {actionRateLimitMinutesLabel} phút gửi tối đa</label>
               <button
                 type="button"
                 className="action-limit-minute-toggle"
@@ -14496,7 +14784,7 @@ export default function CampaignFormModal({
             checked={formData.enableComment}
             onChange={e => setFormData(p => ({ ...p, enableComment: e.target.checked }))}
           />
-          <span>Kiêm comment</span>
+          <span>Comment sau khi đăng</span>
         </label>
       </div>
 
@@ -14639,7 +14927,7 @@ export default function CampaignFormModal({
               setFormData(p => ({ ...p, enablePostBump: e.target.checked }))
             }}
           />
-          <span>Kiêm up tin</span>
+          <span>Up lại bài sau khi đăng</span>
         </label>
         {!isNativeGroupShareMode && showPostBumpVideoWarning && (
           <span className="campaign-manual-content-warning" style={{ marginTop: 6 }}>
@@ -15317,7 +15605,7 @@ export default function CampaignFormModal({
       savedAdvancedGroupSnapshot?.groupId === candidate.groupId
 
     const warning = isInactiveCandidate
-      ? 'Nhóm này đã ngừng hoạt động nên không thể tạo hoặc cập nhật snapshot mới. Snapshot đã lưu trước đó (nếu có) vẫn dùng được.'
+      ? 'Nhóm này đã ngừng hoạt động nên không thể tạo hoặc cập nhật bản chép mới. Bản chép đã lưu trước đó (nếu có) vẫn dùng được.'
       : hasZeroCompatibleItems
         ? (channel
             ? `Không thể dùng nhóm này cho chiến dịch ${getAdvancedContentCampaignLabel(channel)} vì nhóm chưa có mẫu ${getContentTemplateChannelLabel(channel)}.`
@@ -15334,7 +15622,7 @@ export default function CampaignFormModal({
             <span className="campaign-advanced-source-card-icon"><FolderOpen size={17} /></span>
             <div className="campaign-advanced-source-card-copy">
               <strong>Nhóm mẫu nội dung</strong>
-              <span>Chọn nhóm mẫu có sẵn để tạo snapshot nội dung cho chiến dịch.</span>
+              <span>Chọn nhóm mẫu có sẵn để chép nội dung vào chiến dịch.</span>
             </div>
           </div>
 
@@ -15386,7 +15674,7 @@ export default function CampaignFormModal({
                 {preserveSavedGroupSnapshotOnSave && savedAdvancedGroupSnapshot && (
                   <div className="campaign-advanced-saved-snapshot">
                     <Check size={14} />
-                    <span>Snapshot đang dùng: <strong>{savedAdvancedGroupSnapshot.groupName}</strong> · {savedAdvancedGroupSnapshot.templateCount} mẫu · {savedAdvancedGroupSnapshot.itemCount} nội dung · {new Date(savedAdvancedGroupSnapshot.capturedAt).toLocaleString('vi-VN')}</span>
+                    <span>Bản chép đang dùng: <strong>{savedAdvancedGroupSnapshot.groupName}</strong> · {savedAdvancedGroupSnapshot.templateCount} mẫu · {savedAdvancedGroupSnapshot.itemCount} nội dung · {new Date(savedAdvancedGroupSnapshot.capturedAt).toLocaleString('vi-VN')}</span>
                   </div>
                 )}
 
@@ -15418,7 +15706,7 @@ export default function CampaignFormModal({
                       {candidate.skippedTemplateCount > 0 && <span>Bỏ qua {candidate.skippedTemplateCount} mẫu</span>}
                       {isPendingCandidate && <span className="active">Đã chọn</span>}
                       {pendingCandidateNeedsAttention && <span className="error">Cần xử lý trước khi lưu</span>}
-                      {!isPendingCandidate && isSavedCandidate && <span className="active">Snapshot hiện tại</span>}
+                      {!isPendingCandidate && isSavedCandidate && <span className="active">Bản chép hiện tại</span>}
                     </div>
 
                     <div className={`campaign-advanced-group-summary-detail${warning ? ' error' : ''}`}>
@@ -15471,7 +15759,7 @@ export default function CampaignFormModal({
             ? 'Tạo nhiều nội dung comment thủ công, mỗi nội dung là một biến thể hoàn chỉnh.'
             : 'Tạo nhiều nội dung thủ công, mỗi nội dung là một biến thể hoàn chỉnh với media riêng.'
         : isDataGroupMode
-          ? 'Dùng snapshot từ một nhóm mẫu có sẵn. Mỗi lượt chạy sẽ xoay vòng qua các nội dung phù hợp trong nhóm.'
+          ? 'Dùng bản chép từ một nhóm mẫu có sẵn. Mỗi lượt chạy sẽ xoay vòng qua các nội dung phù hợp trong nhóm.'
           : isRichContentEditorEnabled
             ? 'Dùng dấu | để phân tách các nội dung có định dạng gửi luân phiên. Nhập \\| nếu muốn hiển thị dấu |.'
             : isSmsCampaign
@@ -15662,7 +15950,7 @@ export default function CampaignFormModal({
                             className="btn-icon text-error action-btn"
                             onClick={() => removeAdvancedContentMedia(item.id, mediaIndex)}
                             disabled={mediaBlocked}
-                            title="Xóa media"
+                            title="Xoá media"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -16989,7 +17277,7 @@ export default function CampaignFormModal({
     const groupExceedsSmsSnapshotLimit = isSmsCampaign && !!groupCandidate && groupCandidate.variantCount > MAX_SMS_ADVANCED_CONTENT_ITEMS
     const groupCanBeUsed = !!groupCandidate && !groupIsInactive && !groupHasNoCompatibleItems && !groupExceedsSmsSnapshotLimit
     const invalidGroupMessage = groupIsInactive
-      ? 'Nhóm này đã ngừng hoạt động nên chưa thể dùng cho snapshot mới.'
+      ? 'Nhóm này đã ngừng hoạt động nên chưa thể dùng cho bản chép mới.'
       : groupHasNoCompatibleItems
         ? `Nhóm chưa có mẫu ${advancedContentTargetChannel ? getContentTemplateChannelLabel(advancedContentTargetChannel) : ''} phù hợp với chiến dịch.`
         : groupExceedsSmsSnapshotLimit
@@ -17088,7 +17376,7 @@ export default function CampaignFormModal({
                   )}
 
                   <section className="campaign-group-picker-v2-section">
-                    <div className="campaign-group-picker-v2-section-heading"><div><strong>MẪU TRONG NHÓM</strong><span>Chỉ mẫu có nội dung đúng kênh mới được đưa vào snapshot.</span></div><span>{templates.length} mẫu</span></div>
+                    <div className="campaign-group-picker-v2-section-heading"><div><strong>MẪU TRONG NHÓM</strong><span>Chỉ mẫu có nội dung đúng kênh mới được đưa vào bản chép.</span></div><span>{templates.length} mẫu</span></div>
                     <div className="campaign-group-picker-v2-template-list">
                       {templates.map((template, index) => {
                         const resolved = advancedContentTargetChannel
@@ -17115,7 +17403,7 @@ export default function CampaignFormModal({
                   </section>
 
                   <section className="campaign-group-picker-v2-rotation">
-                    <div><RefreshCw size={16} /><span><strong>Cách phân phối nội dung</strong><small>Xoay vòng tự động theo thứ tự mẫu và biến thể trong snapshot.</small></span></div>
+                    <div><RefreshCw size={16} /><span><strong>Cách phân phối nội dung</strong><small>Xoay vòng tự động theo thứ tự mẫu và biến thể trong bản chép.</small></span></div>
                     <span>Tuần tự</span>
                   </section>
                 </>
@@ -17226,7 +17514,7 @@ export default function CampaignFormModal({
               type="text"
               value={d.uid || ''}
               onChange={e => updateDetailRow(i, 'uid', e.target.value)}
-              placeholder={isWebFindDataCampaign ? 'Từ khoá' : isFindDataSearchCampaign ? 'Nhập từ khóa search...' : isFacebookJoinGroupCampaign ? 'Dán link hoặc UID group...' : isZaloJoinGroupLinkCampaign ? 'Dán link group Zalo...' : 'Dán link bài post...'}
+              placeholder={isWebFindDataCampaign ? 'Từ khoá' : isFindDataSearchCampaign ? 'Nhập từ khoá search...' : isFacebookJoinGroupCampaign ? 'Dán link hoặc UID group...' : isZaloJoinGroupLinkCampaign ? 'Dán link group Zalo...' : 'Dán link bài post...'}
               disabled={isEditingSavedCampaign}
             />
           </td>
@@ -17314,15 +17602,158 @@ export default function CampaignFormModal({
     isMobileManagedSmsCampaign, isZaloAddGroupMemberCampaign, isZaloMessagePhoneCampaign, updateDetailRow, removeDetailRow,
     showPageOwnerColumn, pageOwnerAssignment, pageOwnerName])
 
+  const quickPickScan = (picker: Parameters<typeof setDataScanPicker>[0]) => () => {
+    if (formData.accountIds.length === 0) { showAlert('Chọn tài khoản trước rồi mới chọn data.', 'error'); return }
+    setDataScanPicker(picker)
+  }
+  const quickKind = isQuickKind(formData.actionId) ? formData.actionId : null
+  const quickBridge: CampaignQuickViewBridge | null = formView !== 'quick' ? null : {
+    form: formData as unknown as QuickForm,
+    patch: values => setFormData(previous => ({ ...previous, ...values }) as typeof previous),
+    contentStore,
+    kinds: QUICK_KINDS.filter(id => availableCampaignActions.some(action => action.id === id))
+      .map(id => ({ id, name: availableCampaignActions.find(action => action.id === id)?.name || id })),
+    onKindChange: handleActionChange,
+    accounts: selectableAccounts,
+    accountTodayCount: accountId => {
+      const code = generalLimitActionCodes.find(item => /message|post_group|comment/.test(item)) || generalLimitActionCodes[0]
+      const state = code ? accountActionSnapshot.byAccount.get(accountId)?.get(code) : undefined
+      return state ? state.dailyActionCount : null
+    },
+    toggleAccount: (accountId, checked) => {
+      if (checked && isSingleAccountSelection) selectSingleAccount(accountId)
+      else toggleSelectableAccount(accountId, checked)
+    },
+    singleAccountOnly: isSingleAccountSelection,
+    details,
+    setDetails: update => setDetails(previous => update(previous)),
+    dataGroupSnapshots: directDataGroupSnapshots,
+    removeDataGroupSnapshot: groupId => setDirectDataGroupSnapshots(previous => previous.filter(item => item.groupId !== groupId)),
+    pasteText: quickPasteText,
+    setPasteText: setQuickPasteText,
+    importPlatform: dataUploadPlatform,
+    pick: {
+      ...(canUseDataGroupSource ? { dataGroup: () => { setDataGroupPickerMode('append'); setDataGroupPickerOpen(true) } } : {}),
+      ...(quickKind === 'zalo_message_phone' ? { history: () => openCampaignHistory('zalo_message_phone'), excel: openDataUploadModal } : {}),
+      ...(quickKind === 'facebook_group_post' ? { excel: openDataUploadModal } : {}),
+      ...(quickKind === 'facebook_group_post' || quickKind === 'facebook_comment_seeding'
+        ? { groups: quickPickScan({ action: 'facebook_groups', mode: 'groups', initialStatusFilter: 'all' }) } : {}),
+      ...(quickKind === 'zalo_message_group_member'
+        ? { groupMembers: quickPickScan({ action: 'zalo_group_members', mode: 'users', initialStatusFilter: 'all', allowedActions: ['zalo_group_members'], lockAccount: true }) } : {}),
+      ...(quickKind === 'zalo_message_friend' && formData.zaloFriendTargetMode === 'selected'
+        ? { friends: quickPickScan({ action: 'zalo_friends', mode: 'friends', initialStatusFilter: 'active', allowedActions: ['zalo_friends'], lockAccount: true }) } : {})
+    },
+    openTemplatePicker: target => openContentTemplatePicker(target),
+    aiWrite: target => { void handleAiContentAction(target, 'multi') },
+    renderImages: target => renderImagePicker(target),
+    renderFormattedEditor: () => renderCampaignContentTextarea(false),
+    renderExtra: (key: QuickExtraKey) => {
+      if (key === 'alias') return (
+        <input className="stepper-input" value={formData.zaloAliasTemplate} placeholder={defaultZaloAliasTemplate} aria-label="Mẫu tên gợi nhớ"
+          onChange={event => setFormData(previous => ({ ...previous, zaloAliasTemplate: event.target.value }))} />
+      )
+      if (key === 'zaloTag') return renderZaloTagSkipOptions()
+      if (key === 'shareMode') return renderZaloMessageShareModeOption()
+      if (key === 'postBump') return renderPostBumpSettings()
+      if (key === 'repeat') return renderCampaignRepeatSection() || <div className="quick-hint">Chỉ dùng được với lịch hằng ngày và danh sách nhập trực tiếp.</div>
+      if (key === 'groupPostComment') return renderGroupPostCommentSettings()
+      if (key === 'moreAccounts') return <div className="quick-hint">Chọn thêm tài khoản ở mục 1. Danh sách được chia đều cho các tài khoản đã chọn.</div>
+      if (key === 'aiPostFilter') return (
+        <textarea className="stepper-textarea" rows={2} value={formData.postContentAI} aria-label="Mô tả bài cần comment"
+          placeholder="Mô tả bài cần comment, ví dụ: người đăng đang cần tìm phòng trọ"
+          onChange={event => setFormData(previous => ({ ...previous, postContentAI: event.target.value }))} />
+      )
+      if (key === 'cooldown') return (
+        <div className="quick-inline">
+          <input type="number" min={1} className="stepper-input quick-number" value={formData.recentDeliveryCooldownDays} aria-label="Số ngày gần nhất"
+            onChange={event => setFormData(previous => ({ ...previous, recentDeliveryCooldownDays: Number(event.target.value) }))} />
+          <span>ngày gần nhất</span>
+        </div>
+      )
+      if (key === 'page') return supportsRunAsPage ? (
+        <FacebookPageIdentitySettings
+          accountId={formData.accountIds.length === 1 ? formData.accountIds[0] : null}
+          multipleAccounts={formData.accountIds.length > 1}
+          enabled={runsAsPage}
+          pageUid={formData.runAsPageUid}
+          pageName={formData.runAsPageName}
+          onToggle={enabled => setFormData(previous => ({ ...previous, runAsPage: enabled, secondaryAccountId: enabled ? null : previous.secondaryAccountId, runAsPageUid: '', runAsPageName: '' }))}
+          onSelect={(uid, name) => setFormData(previous => ({ ...previous, runAsPageUid: uid, runAsPageName: name }))}
+        />
+      ) : null
+      if (key === 'weekly') return (
+        <div className="quick-weekly">
+          <div className="quick-chips">
+            {WEEKDAYS.map(day => {
+              const on = (formData.scheduleWeekDays || '').split(',').includes(day.value)
+              return <button key={day.value} type="button" className={`quick-chip${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggleWeekDay(day.value)}>{day.label}</button>
+            })}
+          </div>
+          <label className="quick-check"><span>Dừng hẳn sau ngày</span>
+            <input type="date" className="stepper-input" value={formData.scheduleEndDate || ''} aria-label="Ngày kết thúc"
+              onChange={event => setFormData(previous => ({ ...previous, scheduleEndDate: event.target.value }))} /></label>
+        </div>
+      )
+      if (key === 'friendTarget') return (
+        <div className="quick-friend-target">
+          <div className="quick-chips" role="radiogroup" aria-label="Gửi cho bạn bè nào">
+            {ZALO_FRIEND_TARGET_MODES.map(mode => (
+              <button key={mode.value} type="button" role="radio" aria-checked={formData.zaloFriendTargetMode === mode.value}
+                className={`quick-chip${formData.zaloFriendTargetMode === mode.value ? ' is-on' : ''}`}
+                onClick={() => setFormData(previous => ({
+                  ...previous, zaloFriendTargetMode: mode.value,
+                  zaloFriendSourceTagIds: mode.value === 'tagged_friends' ? previous.zaloFriendSourceTagIds : [],
+                  zaloFriendSourceTagNames: mode.value === 'tagged_friends' ? previous.zaloFriendSourceTagNames : []
+                }))}>
+                {mode.value === 'all_friends' ? 'Tất cả bạn bè' : mode.value === 'tagged_friends' ? 'Theo tag' : 'Chọn từng người'}
+              </button>
+            ))}
+          </div>
+          {formData.zaloFriendTargetMode === 'tagged_friends' && renderZaloTagMultiSelector({
+            label: 'Tag nguồn',
+            values: formData.zaloFriendSourceTagIds,
+            onChange: (ids, names) => setFormData(previous => ({ ...previous, zaloFriendSourceTagIds: ids, zaloFriendSourceTagNames: names })),
+            emptyHint: 'Bấm “Tải tag” để lấy tag từ Zalo.'
+          })}
+        </div>
+      )
+      return null
+    },
+    limitCodes: generalLimitActionCodes,
+    limitLabel: code => getAccountActionName(code),
+    getLimit: getDisplayedActionLimit,
+    setLimit: (code, key, value) => updateActionLimit(code, key, value),
+    canUseCooldown: canUseRecentDeliveryCooldown,
+    showCooldownAllAccounts: isZaloMessagePhoneCampaign && selectedCampaignAction?.showStaffDeliveryCooldown === true,
+    issues: saveIssues,
+    issueTitle: issueSectionTitle,
+    saving: saveBusy,
+    renderSaveControls: (label, onSave) => (
+      <div className="quick-run-save">
+        <CampaignSaveControls saveDisabled={formAiBusy} starting={saveStarting} saving={savingCampaign} ref={saveControlsRef}
+          idleLabel={label} onSave={onSave} onCancel={closeQuick} onStartingChange={setSaveStarting} />
+      </div>
+    ),
+    save: handleSave,
+    saveDraft: () => { void handleSavePersistentDraft() },
+    openFull: () => setFormView('full'),
+    close: closeQuick,
+    draftSavedAt: quickDraftSavedAt ? formatScheduleVietnam(new Date(quickDraftSavedAt)).slice(11, 16) : null
+  }
+
   return createPortal(
     <div className="modal-overlay campaign-form-modal-overlay" style={modalZIndex ? { zIndex: modalZIndex } : undefined}>
-      <div className="campaign-full-modal stepper-modal" inert={generalSettingsOpen || undefined}>
+      <div className={`campaign-full-modal stepper-modal${quickBridge ? ' is-quick' : ''}`} inert={generalSettingsOpen || undefined}>
+        {quickBridge ? <CampaignQuickView bridge={quickBridge} /> : <>
         {/* Header */}
         <div className="modal-header">
           <span className="modal-title">
             {persistentDraft ? 'Nháp chiến dịch' : draftMode ? 'Thêm chiến dịch' : viewMode ? 'Xem chiến dịch' : campaign && campaign.id ? 'Sửa chiến dịch' : campaign ? 'Nhân bản chiến dịch' : 'Thêm chiến dịch'}
           </span>
-          <button className="btn-icon" onClick={requestClose} disabled={saveBusy} aria-label="Đóng">
+          {quickEligible && (!formData.actionId || isQuickKind(formData.actionId)) && (
+            <button type="button" className="btn btn-secondary btn-sm campaign-form-quick-back" onClick={() => setFormView('quick')} disabled={saveBusy}>Về Tạo nhanh</button>
+          )}
+          <button className="btn-icon" onClick={quickEligible ? closeQuick : requestClose} disabled={saveBusy} aria-label="Đóng">
             <X size={18} />
           </button>
         </div>
@@ -17337,6 +17768,8 @@ export default function CampaignFormModal({
           </div>
         )}
 
+        <CampaignFormIssueBar issues={saveIssues} titleOf={issueSectionTitle} onGo={goToFormIssue} revision={saveIssueRevision} />
+        <CampaignFormSectionIssues issues={saveIssues} sectionRefs={sectionRefs} onFix={fix => fix.run()} />
         {/* Keep editors mounted while saving so validation alerts preserve their UI state. */}
           <div {...modeGuard} className={`stepper-layout${modeGuard.className ? ` ${modeGuard.className}` : ''}`} inert={saveBusy || formAiBusy || saveCompletion.pending || enteringEdit || undefined} aria-busy={saveBusy || formAiBusy}>
           {/* Left Sidebar - Stepper Navigation */}
@@ -17345,19 +17778,23 @@ export default function CampaignFormModal({
               const { completed, total } = getStepCompletion(step)
               const isComplete = completed === total
               const isActive = activeStep === step.id
+              const issueCount = issueCounts[step.id] || 0
+              const noticeCount = sectionNotices[step.id] || 0
 
               return (
                 <div
                   key={step.id}
-                  className={`stepper-step ${isActive ? 'active' : ''} ${isComplete ? 'complete' : ''}`}
+                  className={`stepper-step ${isActive ? 'active' : ''} ${isComplete ? 'complete' : ''}${issueCount ? ' has-issue' : ''}`}
                   onClick={() => scrollToSection(step.id)}
                 >
                   <div className="stepper-step-header">
-                    <div className={`stepper-number ${isComplete ? 'complete' : ''}`}>
-                      {isComplete ? <Check size={14} /> : stepIndex + 1}
+                    <div className={`stepper-number ${isComplete && !issueCount ? 'complete' : ''}`}>
+                      {issueCount ? '!' : isComplete ? <Check size={14} /> : stepIndex + 1}
                     </div>
                     <span className="stepper-step-title">{step.title}</span>
-                    <span className="stepper-step-count">{completed} / {total}</span>
+                    {issueCount ? <span className="stepper-step-issue">{issueCount} lỗi</span>
+                      : noticeCount ? <span className="stepper-step-notice">{noticeCount} lưu ý</span>
+                        : <span className="stepper-step-count">{completed} / {total}</span>}
                   </div>
                   <div className="stepper-step-fields">
                     {step.fields.map(field => (
@@ -17370,6 +17807,9 @@ export default function CampaignFormModal({
                 </div>
               )
             })}
+            {(saveIssues.length > 0 || Object.values(sectionNotices).some(Boolean)) && (
+              <div className="stepper-sidebar-note">Số đỏ là chỗ phải sửa. Số vàng là lưu ý, vẫn lưu được.</div>
+            )}
           </div>
 
           {/* Right Content */}
@@ -17949,7 +18389,7 @@ export default function CampaignFormModal({
                     {isTiktokSeedingCampaign
                       ? (tiktokUsesKeywords ? 'Danh sách từ khoá' : 'Danh sách tài khoản TikTok')
                       : isFindDataSearchCampaign || isWebFindDataCampaign
-                      ? 'Danh sách từ khóa'
+                      ? 'Danh sách từ khoá'
                       : isFindDataGroupCampaign
                         ? 'Danh sách group'
                         : isFacebookJoinGroupCampaign
@@ -17984,7 +18424,7 @@ export default function CampaignFormModal({
                                                       ? 'Danh sách UID'
                                                       : 'Danh sách data'}
                   </span>
-                  {isFindDataSearchCampaign && renderFacebookAi('keywords', 'Danh sách từ khóa')}
+                  {isFindDataSearchCampaign && renderFacebookAi('keywords', 'Danh sách từ khoá')}
                   {detailEntryCount > 0 && (
                     <span className="stepper-section-badge">{detailEntryCount}</span>
                   )}
@@ -18071,7 +18511,7 @@ export default function CampaignFormModal({
                             setDataGroupPickerMode('append')
                             setDataGroupPickerOpen(true)
                           }}
-                          title="Chọn Nhóm data; DB sẽ thêm snapshot phù hợp khi lưu chiến dịch"
+                          title="Chọn Nhóm data; data phù hợp được thêm khi lưu chiến dịch"
                         >
                           <FolderOpen size={14} />
                           Thêm bằng nhóm
@@ -18373,7 +18813,7 @@ export default function CampaignFormModal({
                     <WebScanKeywordInput site={webScanSite} value={webScanKeywordsText} onChange={setWebScanKeywordsText} />
                   ) : isFindDataSearchCampaign && !isEditingSavedCampaign ? (
                     <div className="stepper-form-group">
-                      <label>Từ khóa search</label>
+                      <label>Từ khoá search</label>
                       <textarea
                         className="stepper-textarea"
                         value={findDataSearchKeywordsText}
@@ -18390,7 +18830,7 @@ export default function CampaignFormModal({
                           {isCommentSeedingPostCampaign || isFindDataSearchCampaign || isFacebookJoinGroupCampaign || isZaloJoinGroupLinkCampaign || isWebFindDataCampaign ? (
                             <tr>
                               <th className="campaign-grid-index-col">STT</th>
-                              <th>{isFindDataSearchCampaign || isWebFindDataCampaign ? 'Từ khóa' : isFacebookJoinGroupCampaign ? 'Group URL/UID' : isZaloJoinGroupLinkCampaign ? 'Link group Zalo' : 'Link bài post'}</th>
+                              <th>{isFindDataSearchCampaign || isWebFindDataCampaign ? 'Từ khoá' : isFacebookJoinGroupCampaign ? 'Group URL/UID' : isZaloJoinGroupLinkCampaign ? 'Link group Zalo' : 'Link bài post'}</th>
                               {!isEditingSavedCampaign && <th style={{ width: 40 }}></th>}
                             </tr>
                           ) : isPagePostCampaign ? (
@@ -18611,6 +19051,7 @@ export default function CampaignFormModal({
               </div>
             )}
 
+            {canUseSendExclusions && <div ref={el => { sectionRefs.current['sendExclusions'] = el }}>
             {canUseSendExclusions && sendExclusionMultiFeatureVisible && <CampaignSendExclusionsCard
               accounts={zaloTagAccountIds.map(id => ({id, name: accounts.find(a => a.id === id)?.name || String(id)}))}
               value={zaloSendExclusionsByAccountId} onChange={setZaloSendExclusionsByAccountId} campaignId={campaign?.id || null}
@@ -18642,6 +19083,7 @@ export default function CampaignFormModal({
               onManage={onOpenGeneralSettings ? () => handleOpenGeneralSettings('zaloBlocklists') : undefined}
               blockedOption={renderBlockedOption()}
             />}
+            </div>}
             {/* Nội dung */}
             {showContentSection && <CampaignContentObserver store={contentStore}>{() => (<div
               className={`stepper-section${isMessageCampaign && !isZaloShareMessageMode ? ' has-message-personalization' : ''}`}
@@ -18785,8 +19227,8 @@ export default function CampaignFormModal({
                 >
                   <div className="stepper-section-header-left">
                     <span className="stepper-section-num">{getSectionNumber('groupComment')}</span>
-                    <span className="stepper-section-title">Kiêm comment</span>
-                    {renderFacebookAi('groupComment', 'Kiêm comment')}
+                    <span className="stepper-section-title">Comment sau khi đăng</span>
+                    {renderFacebookAi('groupComment', 'Comment sau khi đăng')}
                   </div>
                   {collapsedSections['groupComment'] ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
                 </div>
@@ -18810,7 +19252,7 @@ export default function CampaignFormModal({
                 >
                   <div className="stepper-section-header-left">
                     <span className="stepper-section-num">{getSectionNumber('postBump')}</span>
-                    <span className="stepper-section-title">Kiêm up tin</span>
+                    <span className="stepper-section-title">Up lại bài sau khi đăng</span>
                   </div>
                   {collapsedSections['postBump'] ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
                 </div>
@@ -19485,6 +19927,7 @@ export default function CampaignFormModal({
             onStartingChange={setSaveStarting}
           />
         </div>}
+        </>}
       </div>
       {pagePickerOpen && isPagePostCampaign && (
         <PagePickerModal

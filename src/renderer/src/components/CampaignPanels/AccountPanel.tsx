@@ -4,6 +4,8 @@ import { useWebEnrichmentState } from '../../hooks/useWebEnrichmentState'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { ExternalLink, FolderCog, Loader2, Play, Plus, Search, ServerCog, SlidersHorizontal, X } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { useUiLayoutStore } from '../../stores/uiLayoutStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../../stores/authStore'
 import { AutoAccount, ZaloLoginQrEvent, EmailAccountConfig, type CampaignConfig } from '../../../../shared/types'
 
@@ -47,6 +49,8 @@ interface AccountPanelProps {
   onFilterCampaigns?: (accountId: number | null) => void
   onOpenRandomPlan: (accountId: number) => void
   onOpenAccountInfo: (accountId: number) => void
+  /** Bảng nổi của giao diện mới: mỗi dòng có sẵn một nút hay dùng nhất ở bên phải. */
+  quickActions?: boolean
 }
 
 type AccountVisualState = 'ready' | 'running' | 'blocked' | 'restricted' | 'disabled' | 'default'
@@ -177,7 +181,7 @@ export const WEBSITE_ACCOUNT_TEXT = {
   empty: 'Chưa có tài khoản. Bấm nút + (Thêm tài khoản) rồi chọn trang.'
 } as const
 
-export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan }: AccountPanelProps) {
+export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan, quickActions = false }: AccountPanelProps) {
   const [randomConfig, setRandomConfig] = useState<{ account: AutoAccount; enable: boolean } | null>(null)
   const toggleRandom = async (account: AutoAccount) => {
     try {
@@ -204,7 +208,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     createProxy,
     updateProxy,
     deleteProxy
-  } = useCampaignStore()
+  } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, campaignPage: state.campaignPage, accountGroups: state.accountGroups, proxies: state.proxies, loadAccounts: state.loadAccounts, loadAccountGroups: state.loadAccountGroups, loadProxies: state.loadProxies, createAccount: state.createAccount, updateAccount: state.updateAccount, deleteAccount: state.deleteAccount, createAccountGroup: state.createAccountGroup, updateAccountGroup: state.updateAccountGroup, deleteAccountGroup: state.deleteAccountGroup, createProxy: state.createProxy, updateProxy: state.updateProxy, deleteProxy: state.deleteProxy })))
   const authUser = useAuthStore(state => state.user)
   const entitlements = authUser?.entitlements
   const zaloAccountCapabilities = authUser?.zaloAccountCapabilities
@@ -1292,6 +1296,21 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     }
   }
 
+  /** Mất đăng nhập: nút đăng nhập. Còn lại: lọc chiến dịch của tài khoản rồi đóng bảng. */
+  const renderQuickAction = (account: AutoAccount) => {
+    const lost = account.loginStatus !== 'đã đăng nhập'
+    if (account.flatformType === 'web') return null
+    const viaBrowser = account.flatformType === 'facebook' || account.flatformType === 'tiktok' || account.isZaloShowWeb
+    const login = lost && viaBrowser ? { label: 'Mở trình duyệt', run: () => handleViewBrowser(account.id) }
+      : lost && account.flatformType === 'zalo' ? { label: 'Quét mã QR', run: () => void handleZaloLogin(account) }
+        : lost && account.flatformType === 'email' ? { label: 'Sửa tài khoản', run: () => void handleEdit(account) } : null
+    const action = login || { label: 'Xem chiến dịch', run: () => { handleFilterCampaigns(account.id); useUiLayoutStore.getState().setAccountsOpen(false) } }
+    return (
+      <button type="button" className={`btn btn-sm btn-secondary account-card-quick${login ? ' is-urgent' : ''}`}
+        onClick={event => { event.stopPropagation(); action.run() }} onKeyDown={event => event.stopPropagation()}>{action.label}</button>
+    )
+  }
+
   const renderAccountCard = (account: AutoAccount) => {
     const isSmsAccount = account.flatformType === 'sms'
     const showSecondaryMeta = !isSmsAccount || account.accountGroupName || account.proxyName
@@ -1345,7 +1364,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                     : getLoginColor(account.loginStatus)
                 }}
               >
-                {account.flatformType === 'web' && !account.webSite ? WEBSITE_ACCOUNT_TEXT.noLogin : account.loginStatus}
+                {account.flatformType === 'web' && !account.webSite ? WEBSITE_ACCOUNT_TEXT.noLogin
+                  : account.loginStatus === 'checkpoint' ? 'cần xác minh' : account.loginStatus}
               </span>
             )}
           </div>
@@ -1356,7 +1376,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
             <div className="account-card-meta">
               {!isSmsAccount && (
                 <span className="account-card-status">
-                  {isBrowsing ? 'đang chạy' : account.isActive ? account.status : 'vô hiệu hóa'}
+                  {isBrowsing ? 'đang chạy' : !account.isActive ? 'vô hiệu hóa' : account.status === 'chờ xử lý' ? 'sẵn sàng' : account.status}
                 </span>
               )}
               {account.hasDisabledActions && account.isActive && (
@@ -1391,6 +1411,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           )}
           {timeLine ? <div className="account-card-time">{timeLine}</div> : null}
         </div>
+        {quickActions && account.isActive && !isSmsAccount && renderQuickAction(account)}
       </div>
     )
   }

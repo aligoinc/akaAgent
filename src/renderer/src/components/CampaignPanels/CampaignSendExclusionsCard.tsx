@@ -141,7 +141,7 @@ function ListPicker<T extends { id: number; name: string }>({ title, subtitle, i
   }, 0)
   return <Modal title={title} subtitle={subtitle} onClose={onClose} wide footer={<>
     <span className="exclusion-footnote"><b>Đã chọn {picked.length}</b>{picked.length > 0 && ` · ${vn(total)}${partialTotal ? '+' : ''}`}{picked.length >= max && ` (tối đa ${max})`}</span>
-    <button type="button" onClick={onClose}>Hủy</button>
+    <button type="button" onClick={onClose}>Huỷ</button>
     <button type="button" className="exclusion-primary" onClick={() => onDone(picked, picked.map(id => known.get(id)).filter((item): item is T => !!item))}>Xong</button>
   </>}>
     <div className="sx-picker-tools">
@@ -281,7 +281,7 @@ function GroupEditor({ page, draft: initial, loadOptions, options, onSaved, onCl
   const ctx = (accountId: number) => ({ catalog, options: options[accountId] ?? [] })
   return <Modal title={draft.id ? 'Sửa nhóm điều kiện' : 'Khách theo điều kiện ở Zalo'} onClose={onClose} busy={saving} wide footer={<>
     <span className={`exclusion-footnote ${firstError ? 'invalid' : ''}`}>{firstError || 'Nhóm đã sẵn sàng để lưu.'}</span>
-    <button type="button" disabled={saving} onClick={onClose}>Hủy</button>
+    <button type="button" disabled={saving} onClick={onClose}>Huỷ</button>
     <button type="button" className="exclusion-primary" disabled={saving || !!firstError} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu và dùng'}</button>
   </>}>
     <fieldset disabled={saving} className="sx-editor">
@@ -581,7 +581,7 @@ function BlocklistPicker({ initial, lists, onDone, onClose }: { initial: number[
   const byAccount = useMemo(() => Array.from(new Set(lists.map(l => l.accountName))), [lists])
   return <Modal title="Không gửi cho khách trong danh sách bạn bè/Zalo ID" subtitle="Chọn được danh sách của mọi Zalo của bạn." onClose={onClose} footer={<>
     <span className="exclusion-footnote"><b>Đã chọn {picked.length}</b></span>
-    <button type="button" onClick={onClose}>Hủy</button><button type="button" className="exclusion-primary" onClick={() => onDone(picked)}>Xong</button>
+    <button type="button" onClick={onClose}>Huỷ</button><button type="button" className="exclusion-primary" onClick={() => onDone(picked)}>Xong</button>
   </>}>
     {byAccount.map(name => <div key={name} className="sx-pick-list"><p className="sx-group-label">{name}</p>
       {lists.filter(l => l.accountName === name).map(list => <label className={`sx-pick ${picked.includes(list.id) ? 'selected' : ''}`} key={list.id}>
@@ -604,7 +604,7 @@ function GroupPicker({ page, options, loadOptions, selectedId, onPick, onCreate,
     return () => { alive = false }
   }, [])
   return <Modal title="Chọn nhóm điều kiện" subtitle="Nhóm điều kiện xét khách ở một hoặc nhiều Zalo của bạn." onClose={onClose} wide footer={<>
-    <span className="exclusion-footnote" /><button type="button" onClick={onClose}>Hủy</button>
+    <span className="exclusion-footnote" /><button type="button" onClick={onClose}>Huỷ</button>
     <button type="button" className="exclusion-primary" onClick={onCreate}><Plus size={14} />Tạo nhóm mới</button>
   </>}>
     <div className="sx-pick-list">{page.groups.map(group => <button type="button" key={group.id} className={`sx-pick sx-pick-button ${selectedId === group.id ? 'selected' : ''}`} onClick={() => onPick(group.id)}>

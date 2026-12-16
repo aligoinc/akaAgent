@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, FileText, Plus, RefreshCw, Search, Settings2, Sparkles, Zap } from 'lucide-react'
+import CampaignActionMenu from './CampaignActionMenu'
+import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
+
+interface CampaignTopRowProps {
+  onCreate: () => void
+  onCreateFull: () => void
+  onCreateAgent: () => void
+  onReload: () => void
+  reloading: boolean
+  onManageActions?: () => void
+  /** Menu "Đăng tin BĐS" (chỉ tổ chức được mở). */
+  listingMenu?: ReactNode
+}
+
+export const PALETTE_KEY_LABEL = window.electronAPI?.platform === 'darwin' ? '⌘ K' : 'Ctrl K'
+
+/** Hàng đầu trang Chiến dịch (giao diện mới): ô tìm / gõ việc + nút Tạo chiến dịch. */
+export default function CampaignTopRow({ onCreate, onCreateFull, onCreateAgent, onReload, reloading, onManageActions, listingMenu }: CampaignTopRowProps) {
+  const showPalette = useCommandPaletteStore(state => state.show)
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const caretRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!menu) return
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key !== 'Escape' : menuRef.current?.contains(event.target as Node) || caretRef.current?.contains(event.target as Node)) return
+      setMenu(null)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+      window.removeEventListener('resize', close)
+    }
+  }, [menu])
+
+  const pick = (run: () => void) => () => { setMenu(null); run() }
+  return (
+    <div className="campaign-top-row">
+      <button type="button" className="campaign-search-button" onClick={() => showPalette()} aria-keyshortcuts="Control+K Meta+K">
+        <Search size={15} aria-hidden="true" />
+        <span>Tìm chiến dịch, tài khoản, màn hình hoặc gõ việc muốn làm</span>
+        <kbd>{PALETTE_KEY_LABEL}</kbd>
+      </button>
+      {onManageActions && <button type="button" className="btn btn-secondary btn-icon campaign-top-icon" onClick={onManageActions} title="Quản lý Hành động" aria-label="Quản lý Hành động"><Settings2 size={15} /></button>}
+      <button type="button" className="btn btn-secondary btn-icon campaign-top-icon" onClick={onReload} disabled={reloading} title="Tải lại danh sách" aria-label="Tải lại danh sách">
+        <RefreshCw size={15} className={reloading ? 'spin' : ''} />
+      </button>
+      {listingMenu}
+      <div className="campaign-create-group">
+        <button type="button" className="btn btn-primary campaign-create-main" onClick={onCreate} title="Tạo chiến dịch (Ctrl N)"><Plus size={16} aria-hidden="true" /> Tạo chiến dịch</button>
+        <button type="button" ref={caretRef} className="btn btn-primary campaign-create-more" aria-label="Cách tạo khác" title="Cách tạo khác" aria-haspopup="menu" aria-expanded={!!menu}
+          onClick={event => {
+            if (menu) { setMenu(null); return }
+            const rect = event.currentTarget.getBoundingClientRect()
+            setMenu({ top: rect.bottom + 6, left: Math.max(8, rect.right - 250) })
+          }}><ChevronDown size={14} aria-hidden="true" /></button>
+      </div>
+      {menu && <CampaignActionMenu ref={menuRef} style={{ ...menu, width: 250 }} groups={[{ key: 'create', items: [
+        { key: 'quick', label: 'Tạo nhanh', icon: <Zap size={14} />, onSelect: pick(onCreate) },
+        { key: 'full', label: 'Mở form đầy đủ', icon: <FileText size={14} />, onSelect: pick(onCreateFull) },
+        { key: 'agent', label: 'Thêm bằng Agent', icon: <Sparkles size={14} />, onSelect: pick(onCreateAgent) }
+      ] }]} />}
+    </div>
+  )
+}

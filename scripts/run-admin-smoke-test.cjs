@@ -152,7 +152,7 @@ async function main() {
     await dialog().getByRole('button', { name: 'Lưu', exact: true }).click()
     await dialog().waitFor({ state: 'detached' })
     await page.getByRole('button', { name: 'Xóa API thêm mới', exact: true }).click()
-    await dialog().getByRole('button', { name: 'Xóa', exact: true }).click()
+    await dialog().getByRole('button', { name: 'Xoá', exact: true }).click()
     await dialog().waitFor({ state: 'detached' })
     assert(!(await state()).docs.some(doc => doc.name==='API thêm mới'))
     console.log('PASS document add/edit/disable/delete and duplicate-click mutex')
@@ -175,7 +175,7 @@ async function main() {
     assert(bounds.x > 100 && bounds.y > 20, 'Dialog must be centered, not pinned at screen origin')
     await dialog().getByRole('button', { name: 'Ẩn giá trị' }).click()
     assert.equal(await dialog().getByLabel('Giá trị', { exact: true }).inputValue(), '')
-    await dialog().getByRole('button', { name: 'Hủy', exact: true }).click()
+    await dialog().getByRole('button', { name: 'Huỷ', exact: true }).click()
     console.log('PASS secret masking, explicit reveal, hidden-state clearing and description-only save')
 
     // A late reveal must not replace a new value, including an intentional empty value.
@@ -214,8 +214,8 @@ async function main() {
     await dialog().getByRole('button', { name: 'Lưu thông báo' }).click()
     await dialog().waitFor({ state: 'detached' })
     assert.equal(JSON.parse((await state()).staff.raw_value).message, 'Thông báo cho khách hàng')
-    await page.getByRole('row').filter({ hasText: 'customer-fixture' }).getByRole('button', { name: 'Xóa', exact: true }).click()
-    await dialog().getByRole('button', { name: 'Xóa nội dung' }).click()
+    await page.getByRole('row').filter({ hasText: 'customer-fixture' }).getByRole('button', { name: 'Xoá', exact: true }).click()
+    await dialog().getByRole('button', { name: 'Xoá nội dung' }).click()
     await dialog().waitFor({ state: 'detached' })
     assert.equal((await state()).staff.raw_value, '')
     console.log('PASS cross-organization staff lookup, notification save and clearing without deletion')

@@ -8,6 +8,7 @@ import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { useContentTemplateStore } from '../src/renderer/src/stores/contentTemplateStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const state: any = { calls: [], errors: [], alerts: [], fail: false, hold: false, releases: [],
   groups: [{ id: 31, name: 'Chăm sóc', order: 1, isActive: true, isDelete: false, templateCount: null }],
@@ -48,6 +49,7 @@ useAuthStore.setState({ user: { staffId: 7, organizationId: 9, entitlements: nor
 useCampaignStore.setState({ accounts: accounts as any, campaignActions: [{ id: 'zalo_message_friend', name: 'Gửi tin nhắn bạn bè', flatformType: 'zalo', isActive: true, isDelete: false }] as any,
   campaigns: [], loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 
 function App() {
   const [mode, setMode] = useState('basic')

@@ -3,7 +3,6 @@
  * main), gộp kết quả vào form theo từng ô (src/shared/listingPost.ts applyListingAiTurnResult), thêm ảnh AI xếp là ảnh để đăng vào thư viện media.
  */
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import { read, utils } from 'xlsx'
 import {
   LISTING_AI_MAX_IMAGES_PER_TURN, LISTING_AI_MAX_SOURCE_CHARS, LISTING_FIELDS, LISTING_LINK_MAX_PER_TURN, applyListingAiTurnResult,
   extractListingLinks, listingAnswerValue, listingLinkRefusal, listingLinkSite, listingLinkSourceName, listingLinkSourceText, listingMessageWithoutLinks,
@@ -59,6 +58,7 @@ function fileDataUrl(file: File): Promise<string> {
 
 async function fileText(file: File): Promise<string> {
   if (TEXT_FILE.test(file.name)) return await file.text()
+  const { read, utils } = await import('xlsx')
   const workbook = read(await file.arrayBuffer(), { type: 'array' })
   return workbook.SheetNames.map(name => {
     const csv = utils.sheet_to_csv(workbook.Sheets[name], { blankrows: false })

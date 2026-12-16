@@ -53,7 +53,7 @@ export function CampaignEffectivenessTab(props: EffectivenessTabProps) {
     if (!rows.length) { showAlert('Chưa có dữ liệu để xuất.', 'info'); return }
     try {
       const sheet = utils.json_to_sheet(rows.map(row => ({
-        'Chiến dịch': row.name, 'Loại': row.actionName, 'Tài khoản': row.accountName, 'Trạng thái': row.isDeleted ? `${row.status} (đã xóa)` : row.status,
+        'Chiến dịch': row.name, 'Loại': row.actionName, 'Tài khoản': row.accountName, 'Trạng thái': row.isDeleted ? `${row.status} (đã xoá)` : row.status,
         'Lượt tiếp cận': row.reached, 'Đã xem': row.seen, 'Tương tác': row.interacted, 'Bạn mới': row.friended,
         'Đã thực hiện': row.counts.success, 'Chưa thực hiện được': row.counts.failure + row.counts.skipped,
         'Lần chạy đầu': formatDate(row.firstAt), 'Lần chạy gần nhất': formatDate(row.lastAt)
@@ -91,7 +91,7 @@ export function CampaignEffectivenessTab(props: EffectivenessTabProps) {
             {header('interacted', 'Tương tác')}{header('friended', 'Bạn mới')}{header('lastAt', 'Lần chạy gần nhất')}</tr></thead>
           <tbody>{rows.map(row => <tr key={row.campaignId}>
             <td><button type="button" className="eff-link" onClick={() => setSelected(row)}>{row.name}</button>
-              <small>{row.actionName}{row.isDeleted ? ' · đã xóa' : ''}</small></td>
+              <small>{row.actionName}{row.isDeleted ? ' · đã xoá' : ''}</small></td>
             <td>{row.accountName || '—'}</td>
             <td className="is-num">{formatEffectivenessNumber(row.counts.success)}</td>
             <td className="is-num">{metricCell(row.reached, row.counts.success === 0)}</td>
@@ -137,7 +137,7 @@ function CampaignDetail(props: EffectivenessTabProps & { row: CampaignEffectiven
   return <div className="eff-tab">
     <div className="eff-detail-head">
       <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}><ArrowLeft size={14} />Tất cả chiến dịch</button>
-      <div><h3>{row.name}</h3><span>{row.actionName} · {row.accountName || 'Tài khoản đã xóa'}</span></div>
+      <div><h3>{row.name}</h3><span>{row.actionName} · {row.accountName || 'Tài khoản đã xoá'}</span></div>
       <div className="eff-detail-actions">
         {!row.isDeleted && <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate({ kind: 'campaign', campaignId: row.campaignId })}>
           <ExternalLink size={14} />Mở chiến dịch</button>}

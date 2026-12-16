@@ -683,7 +683,7 @@ export function CampaignLimitUpdateModal({ campaign, action, onClose }: Campaign
 
   return createPortal(
     <QuickEditShell
-      title="Cập nhật giới hạn gửi"
+      title="Sửa giới hạn gửi"
       icon={<SlidersHorizontal size={18} />}
       saving={saving}
       completionPending={saveCompletion.pending}
@@ -1410,7 +1410,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
                           type="button"
                           className="btn-icon text-error action-btn"
                           onClick={() => removeMedia(target, index)}
-                          title="Xóa"
+                          title="Xoá"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1547,7 +1547,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
         </div>
         <div className="campaign-content-mode-note">
           {isGroupSnapshotSource
-            ? `Nhóm mẫu nội dung “${extra.advancedContentGroupSnapshot?.groupName || '-'}” là snapshot chỉ đọc. Hãy mở form sửa đầy đủ để đổi hoặc cập nhật nhóm.`
+            ? `Nhóm mẫu nội dung “${extra.advancedContentGroupSnapshot?.groupName || '-'}” là bản chép chỉ đọc. Hãy mở form sửa đầy đủ để đổi hoặc cập nhật nhóm.`
             : isLegacyManualAdvancedSource
               ? 'Nội dung nâng cao chỉ đọc trong sửa nhanh. Hãy mở form sửa đầy đủ để thay đổi nội dung.'
               : note}
@@ -1728,7 +1728,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
                             type="button"
                             className="btn-icon text-error action-btn"
                             onClick={() => removeAdvancedContentMedia(item.id, index)}
-                            title="Xóa media"
+                            title="Xoá media"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1749,7 +1749,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     <div className="campaign-advanced-content-editor">
       <div className="campaign-advanced-content-header">
         <div>
-          <strong>{isGroupSnapshotSource ? 'Snapshot nội dung từ nhóm mẫu' : isLegacyManualAdvancedSource ? 'Nội dung nâng cao (chỉ đọc)' : 'Nội dung nâng cao'}</strong>
+          <strong>{isGroupSnapshotSource ? 'Bản chép nội dung từ nhóm mẫu' : isLegacyManualAdvancedSource ? 'Nội dung nâng cao (chỉ đọc)' : 'Nội dung nâng cao'}</strong>
           <span className="campaign-advanced-content-count">{normalizedAdvancedContentItems.length} nội dung</span>
         </div>
       </div>
@@ -1810,7 +1810,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
                   type="button"
                   className="btn-icon text-error"
                   onClick={() => removeAdvancedContentItem(item.id)}
-                  title="Xóa nội dung"
+                  title="Xoá nội dung"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -2127,7 +2127,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   return createPortal(
     <>
       <QuickEditShell
-        title="Cập nhật nội dung + media"
+        title="Sửa nội dung và ảnh"
         icon={<FileText size={18} />}
         saving={saving}
       completionPending={saveCompletion.pending}

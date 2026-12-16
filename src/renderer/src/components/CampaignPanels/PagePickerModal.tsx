@@ -173,7 +173,7 @@ export default function PagePickerModal({ accounts, pagesByAccount, failedAccoun
             Đã chọn {total} Page{total > 0 ? ` · ${selectedByAccount.filter(entry => entry.count > 0).map(entry => `${nameOf(entry.id)} ${entry.count}`).join(', ')}` : ''}
           </span>
           <span style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Hủy</button>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>Huỷ</button>
             <button type="button" className="btn btn-primary" disabled={total === 0}
               onClick={() => onConfirm(Array.from(selected).map(uid => contactByUid.get(uid)).filter((c): c is AutoAccountContact => !!c))}>
               Thêm {total} Page

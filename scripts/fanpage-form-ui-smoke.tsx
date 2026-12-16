@@ -8,6 +8,7 @@ import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 // Bộ kiểm ngẫu nhiên (scripts/fanpage-fuzz/ui-fuzz.cjs) đặt window.__FANPAGE_FIXTURE__ = { accounts, pages } trước khi trang chạy;
 // pages[id] = 'error' thì đọc danh sách Page của nick đó báo lỗi.
@@ -59,6 +60,7 @@ useUiStore.setState({
   showAlert: (message: any, type: any) => { state.alerts.push({ message, type }) },
   showConfirm: (message: any, onConfirm: any, options: any) => { state.confirms.push({ message, options, onConfirm, onCancel: options?.onCancel }) }
 })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 useAuthStore.setState({ user: { staffId: 7, organizationId: 9, campaignEngineV2: true,
   entitlements: normalizeEntitlements({ facebookCore: true, facebookFanpage: true } as any) } as any })
 useCampaignStore.setState({ accounts: accounts as any, campaignActions: actions as any,

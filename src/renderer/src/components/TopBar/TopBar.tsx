@@ -15,6 +15,7 @@ import {
   Images,
   Info,
   KeyRound,
+  LayoutPanelLeft,
   Layers,
   LogOut,
   Monitor,
@@ -50,6 +51,7 @@ import { facebookUnreadMenuLabel, formatFacebookUnreadBadge, messagesPageTitle }
 import { useFacebookMessagesUnreadStore } from '../../stores/facebookMessagesUnreadStore'
 import { useKeywordBotStore } from '../../stores/keywordBotStore'
 import FacebookMessagesNavTooltip from '../FacebookMessages/FacebookMessagesNavTooltip'
+import { useUiLayoutStore } from '../../stores/uiLayoutStore'
 
 const appIconUrl = new URL('../../assets/app-icon.png', import.meta.url).href
 
@@ -62,6 +64,8 @@ interface TopBarProps {
   onOpenMediaLibrary: () => void
   onOpenProxyManager: () => void
   onOpenDataGroups: () => void
+  /** Giao diện mới: mở trang Chiến dịch kèm bảng tài khoản. */
+  onOpenAccounts?: () => void
   onOpenAccountInfo: () => void
   onOpenGeneralSettings: () => void
   onOpenChangePassword: () => void
@@ -89,6 +93,16 @@ interface SidebarNavItem {
   tooltip?: ReactNode
 }
 
+/** Nhóm mục của menu giao diện mới (theo việc khách làm); mục không có quyền thì không nằm trong danh sách nên nhóm tự ngắn lại. */
+const NAV_GROUPS: Array<{ label: string; keys: string[] }> = [
+  { label: 'Hằng ngày', keys: ['campaigns', 'fb-messages', 'reports', 'chat', 'crm'] },
+  { label: 'Data', keys: ['data-scan', 'data-groups'] },
+  { label: 'Nội dung', keys: ['content-templates', 'media'] },
+  { label: 'Tự động', keys: ['automations', 'event-bot', 'keyword-bot'] },
+  { label: 'Thiết bị', keys: ['accounts', 'browsers', 'proxy'] },
+  { label: 'Quản trị', keys: ['workflow-editor', 'admin'] }
+]
+
 /** Ô rê chuột của mục menu là position: fixed (danh sách mục lăn được nên ô absolute bị cắt): đặt toạ độ theo mục lúc rê chuột / chọn. */
 function placeNavTooltip(event: { currentTarget: HTMLElement }) {
   const rect = event.currentTarget.getBoundingClientRect()
@@ -112,6 +126,7 @@ export default function TopBar({
   onOpenMediaLibrary,
   onOpenProxyManager,
   onOpenDataGroups,
+  onOpenAccounts,
   onOpenAccountInfo,
   onOpenGeneralSettings,
   onOpenChangePassword,
@@ -125,7 +140,14 @@ export default function TopBar({
 }: TopBarProps) {
   const { theme, toggleTheme } = useThemeStore()
   const { user, logout, resetDeviceLock, resettingDevice } = useAuthStore()
-  const [sidebarExpanded, setSidebarExpanded] = useState(false)
+  const layout = useUiLayoutStore(state => state.layout)
+  const setLayout = useUiLayoutStore(state => state.setLayout)
+  const menuCollapsed = useUiLayoutStore(state => state.menuCollapsed)
+  const setMenuCollapsed = useUiLayoutStore(state => state.setMenuCollapsed)
+  const isNewLayout = layout === 'new'
+  const [classicExpanded, setClassicExpanded] = useState(false)
+  const sidebarExpanded = isNewLayout ? !menuCollapsed : classicExpanded
+  const toggleSidebar = () => { if (isNewLayout) setMenuCollapsed(!menuCollapsed); else setClassicExpanded(expanded => !expanded) }
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const isAdminAkabiz = !!user?.isAdminAkabiz
@@ -309,6 +331,25 @@ export default function TopBar({
 
   const closeAccountMenu = () => setAccountMenuOpen(false)
 
+  const navGroups = useMemo<Array<{ label: string; items: SidebarNavItem[] }>>(() => {
+    if (!isNewLayout) return [{ label: '', items: navItems }]
+    const byKey = new Map(navItems.map(item => [item.key, item]))
+    if (onOpenAccounts) byKey.set('accounts', { key: 'accounts', label: 'Tài khoản', icon: <Users size={18} />, onClick: onOpenAccounts })
+    const groups = NAV_GROUPS.map(group => ({ label: group.label, items: group.keys.flatMap(key => { const item = byKey.get(key); byKey.delete(key); return item ? [item] : [] }) }))
+    // Mục mới chưa xếp nhóm vẫn phải hiện.
+    if (byKey.size > 0) groups.push({ label: 'Khác', items: [...byKey.values()] })
+    return groups.filter(group => group.items.length > 0)
+  }, [isNewLayout, navItems, onOpenAccounts])
+
+  const switchLayout = () => {
+    closeAccountMenu()
+    if (document.querySelector('.modal-overlay')) {
+      useUiStore.getState().showAlert('Đóng form hoặc hộp thoại đang mở rồi đổi giao diện.', 'info')
+      return
+    }
+    setLayout(isNewLayout ? 'classic' : 'new')
+  }
+
   const handleLogout = () => {
     closeAccountMenu()
     useUiStore.getState().showConfirm(
@@ -337,7 +378,7 @@ export default function TopBar({
           useUiStore.getState().showAlert(err?.message || 'Đổi máy tính thất bại', 'error')
         }
       },
-      { title: 'Đổi máy tính', confirmText: 'Xác nhận đổi máy', cancelText: 'Hủy', variant: 'primary' }
+      { title: 'Đổi máy tính', confirmText: 'Xác nhận đổi máy', cancelText: 'Huỷ', variant: 'primary' }
     )
   }
 
@@ -362,7 +403,7 @@ export default function TopBar({
   }
 
   return (
-    <aside className={`app-sidebar ${sidebarExpanded ? 'is-expanded' : 'is-collapsed'}`}>
+    <aside className={`app-sidebar ${sidebarExpanded ? 'is-expanded' : 'is-collapsed'}${isNewLayout ? ' is-new' : ''}`}>
       <div className="app-sidebar-header">
         <div className="app-sidebar-brand" title="akaBiz">
           <span className="app-sidebar-logo">
@@ -373,7 +414,7 @@ export default function TopBar({
         <button
           type="button"
           className="app-sidebar-toggle"
-          onClick={() => setSidebarExpanded(expanded => !expanded)}
+          onClick={toggleSidebar}
           title={sidebarExpanded ? 'Thu gọn menu' : 'Mở rộng menu'}
           aria-label={sidebarExpanded ? 'Thu gọn menu' : 'Mở rộng menu'}
           aria-expanded={sidebarExpanded}
@@ -389,7 +430,9 @@ export default function TopBar({
       />
 
       <nav className="app-sidebar-nav" aria-label="Điều hướng chính">
-        {navItems.map(item => {
+        {navGroups.map(group => [
+          isNewLayout && <div key={`group:${group.label}`} className="app-sidebar-group" aria-hidden="true"><span>{group.label}</span></div>,
+          ...group.items.map(item => {
           const button = (
             <button
               key={item.key}
@@ -416,10 +459,16 @@ export default function TopBar({
               {item.tooltip}
             </div>
           )
-        })}
+        })])}
       </nav>
 
       <div className="app-sidebar-footer" ref={accountMenuRef}>
+        {isNewLayout && (
+          <button type="button" className="app-sidebar-nav-item" onClick={handleOpenGeneralSettings} title="Cài đặt">
+            <span className="app-sidebar-item-icon"><SlidersHorizontal size={18} /></span>
+            <span className="app-sidebar-label">Cài đặt</span>
+          </button>
+        )}
         <button
           type="button"
           className={`app-sidebar-account-button ${accountMenuOpen ? 'active' : ''}`}
@@ -434,8 +483,9 @@ export default function TopBar({
           </span>
           <span className="app-sidebar-label app-sidebar-account-copy">
             <strong>{user?.name || 'Tài khoản'}</strong>
-            <span>{user?.organizationName || 'akaBiz'}</span>
+            <span>{isNewLayout ? `bản ${currentVersion || '...'}` : user?.organizationName || 'akaBiz'}</span>
           </span>
+          {isNewLayout && availableUpdateVersion && <span className="app-update-available-dot" title={updateButtonLabel} />}
           <ChevronRight size={15} className="app-sidebar-account-chevron" />
         </button>
 
@@ -497,6 +547,10 @@ export default function TopBar({
               {isAdminAkabiz && <button type="button" className="app-sidebar-flyout-item" role="menuitem" onClick={() => { setAccountMenuOpen(false); onOpenEngineErrorReview() }}>
                 <SearchX size={16} /><span>{ENGINE_ERROR_REVIEW_MENU_LABEL}</span>
               </button>}
+              <button type="button" className="app-sidebar-flyout-item" onClick={switchLayout} role="menuitem">
+                <LayoutPanelLeft size={16} />
+                <span>{isNewLayout ? 'Dùng giao diện cũ' : 'Dùng giao diện mới'}</span>
+              </button>
               <button type="button" className="app-sidebar-flyout-item" onClick={handleOpenChangePassword} role="menuitem">
                 <KeyRound size={16} />
                 <span>Đổi mật khẩu</span>

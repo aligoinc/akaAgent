@@ -7,7 +7,11 @@ import TopBar, { type AppPage } from '../src/renderer/src/components/TopBar/TopB
 import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useFacebookMessagesUnreadStore } from '../src/renderer/src/stores/facebookMessagesUnreadStore'
 import { summarizeFacebookUnread } from '../src/shared/facebookMessages'
+import { useUiLayoutStore } from '../src/renderer/src/stores/uiLayoutStore'
 import '../src/renderer/src/styles/global.css'
+
+// Bài kiểm viết cho menu cũ (mặc định thu gọn); menu giao diện mới mở rộng sẵn.
+useUiLayoutStore.setState({ layout: 'classic' })
 
 const errors: string[] = []
 window.addEventListener('error', event => errors.push(String(event.message)))

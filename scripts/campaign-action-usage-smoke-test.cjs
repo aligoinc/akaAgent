@@ -290,7 +290,7 @@ async function main() {
         assert.deepEqual(await run('usageFixture.calls[0].scopes[0].actionCodes'),['fb_post_group','fb_comment'],
           'group-post scope reads posting and the separate daily comment limit, with no unused like count');
         for (const commentEnabled of [true,false,true]) {
-          await run('(()=>{const input=Array.from(document.querySelectorAll("label.schedule-checkbox-label")).find(label=>label.textContent.trim()==="Kiêm comment").querySelector("input");if(input.checked!=='+commentEnabled+') input.click();})()');
+          await run('(()=>{const input=Array.from(document.querySelectorAll("label.schedule-checkbox-label")).find(label=>label.textContent.trim()==="Comment sau khi đăng").querySelector("input");if(input.checked!=='+commentEnabled+') input.click();})()');
           await run('document.querySelector(".stepper-input[aria-disabled]").click()');
           await wait('document.querySelectorAll(".campaign-account-picker-row").length===2');
           assert.deepEqual(await run('Array.from(document.querySelectorAll(".campaign-account-picker thead tr:nth-child(2) th")).map(cell=>cell.textContent)'),

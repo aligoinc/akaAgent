@@ -31,7 +31,7 @@ async function main(){
    await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:229,nativeVirtualKeyCode:229,text:'\r',unmodifiedText:'\r'})
    await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:229,nativeVirtualKeyCode:229})
   }
-  for(const [label,word] of [['Từ khóa Google','bóng đá'],['Sở thích ngoài công việc','nhiếp ảnh']]){
+  for(const [label,word] of [['Từ khoá Google','bóng đá'],['Sở thích ngoài công việc','nhiếp ảnh']]){
    const input=page.getByLabel(label,{exact:true}),chips=input.locator('..').locator(':scope > span')
    for(const key of ['Enter',',']){
     await input.focus()
@@ -61,7 +61,7 @@ async function main(){
    // Ordinary spaces and blur still preserve the whole phrase.
    await input.fill(word);await page.locator('#web-industry').focus()
    assert.deepEqual(await chips.allTextContents(),[word])
-   await input.locator('..').getByRole('button',{name:`Xóa ${word}`,exact:true}).click()
+   await input.locator('..').getByRole('button',{name:`Xoá ${word}`,exact:true}).click()
   }
   const urlInput=page.locator('#web-url'),urls=page.locator('.website-url')
   await urlInput.focus()
@@ -82,11 +82,11 @@ async function main(){
   assert.deepEqual(await urls.allTextContents(),[`https://${completeUrl}/`],'add the complete URL exactly once')
   assert.equal(await urlInput.inputValue(),'')
   assert.equal(await page.evaluate(()=>window.webUi.state.saved.length),0,'adding a URL must not submit the settings')
-  await page.getByRole('button',{name:'Xóa website 1',exact:true}).click()
+  await page.getByRole('button',{name:'Xoá website 1',exact:true}).click()
   await cdp.detach()
   await toggle.check();await save.click();await page.getByRole('alert').getByText('Vui lòng mô tả lĩnh vực khách hàng.').waitFor()
   await page.locator('#web-industry').fill('Thiết kế nội thất và tư vấn không gian sống.')
-  const keywords=page.getByLabel('Từ khóa Google');await keywords.fill('nội thất, phòng khách, NỘI THẤT');await keywords.press('Enter')
+  const keywords=page.getByLabel('Từ khoá Google');await keywords.fill('nội thất, phòng khách, NỘI THẤT');await keywords.press('Enter')
   await save.click();await page.getByRole('alert').getByText('Cần ít nhất 3 từ khóa khác nhau.').waitFor()
   await keywords.fill('bàn ghế');await keywords.press('Enter')
   assert.equal(await page.locator('.web-enrichment-chips').first().locator('span').count(),3)
@@ -103,7 +103,7 @@ async function main(){
   await page.locator('#web-time').fill('12:00');await page.getByRole('button',{name:'Thêm giờ',exact:true}).click()
   assert.deepEqual(await page.locator('.times>span').allTextContents(),['12:00'],'adding the default time again must not duplicate it')
   await page.getByRole('button',{name:'45 phút',exact:true}).click()
-  await page.getByRole('button',{name:'Xóa giờ 12:00',exact:true}).click()
+  await page.getByRole('button',{name:'Xoá giờ 12:00',exact:true}).click()
   for(const time of ['09:00','08:30','08:00','08:30']){await page.locator('#web-time').fill(time);await page.getByRole('button',{name:'Thêm giờ',exact:true}).click()}
   assert.deepEqual(await page.locator('.times>span').allTextContents(),['08:00','08:30','09:00'])
   assert.equal(await page.locator('#web-time').inputValue(),'12:00','return to the default input after adding a custom time')
@@ -126,7 +126,7 @@ async function main(){
   await page.evaluate(()=>{window.webUi.state.failLoad=true;window.webUi.show()});await page.getByRole('alert').waitFor()
   await page.evaluate(()=>{window.webUi.state.failLoad=false});await page.getByRole('button',{name:'Tải lại cài đặt'}).click();await page.locator('#web-minutes').waitFor()
   assert.equal(await page.locator('#web-time').inputValue(),'12:00')
-  await page.getByRole('button',{name:'Hủy',exact:true}).click()
+  await page.getByRole('button',{name:'Huỷ',exact:true}).click()
   await page.evaluate(()=>{window.webUi.state.settings.config.slots=[];window.webUi.show()});await page.locator('#web-time').waitFor()
   assert.equal(await page.locator('#web-time').inputValue(),'12:00')
   assert.deepEqual(await page.locator('.times>span').allTextContents(),[],'the input default must not add a slot to an existing empty draft')

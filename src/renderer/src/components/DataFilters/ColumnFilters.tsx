@@ -50,7 +50,7 @@ export function useColumnFilters(source: DataTableSource, scope: string, onApply
     }
     if(version!==generation.current)throw new Error('Đã hủy lượt lọc dữ liệu.')
     setAvailable(result.available)
-    if (!result.available && filters.filters.length) throw new Error('Backend bộ lọc chưa được cập nhật. Hãy xóa điều kiện hoặc cập nhật backend.')
+    if (!result.available && filters.filters.length) throw new Error('Backend bộ lọc chưa được cập nhật. Hãy xoá điều kiện hoặc cập nhật backend.')
     if(!result.available&&fallback){
       const legacy=await fallback()
       if(version!==generation.current)throw new Error('Đã hủy lượt lọc dữ liệu.')
@@ -114,7 +114,7 @@ function FilterEditor({controller,options}: {controller:ColumnFilterController;o
     </>:<label>{column.kind==='date'?'Ngày (giờ Việt Nam)':op==='in'?'Mỗi giá trị một dòng hoặc ngăn cách bằng dấu phẩy':'Giá trị'}{op==='in'?<textarea value={value} onChange={e=>setValue(e.target.value)}/>:<input type={column.kind==='date'?'date':column.kind==='number'?'number':'text'} step="any" value={value} onChange={e=>setValue(e.target.value)}/>}</label>)}
     {op==='between'&&<label>Đến{column.kind==='date'?' hết ngày':''}<input type={column.kind==='date'?'date':'number'} step="any" value={to} onChange={e=>setTo(e.target.value)}/></label>}
     {error&&<p role="alert" className="column-filter-error">{error}</p>}
-    <div className="column-filter-actions"><button type="button" onClick={()=>{controller.remove(column.id);editing.anchor.focus()}}>Xóa điều kiện</button><button type="submit" className="btn-primary">Áp dụng</button></div>
+    <div className="column-filter-actions"><button type="button" onClick={()=>{controller.remove(column.id);editing.anchor.focus()}}>Xoá điều kiện</button><button type="submit" className="btn-primary">Áp dụng</button></div>
   </form></div>,document.body)
 }
 export function ColumnFilterBar({controller,options={}}:{controller:ColumnFilterController;options?:ColumnFilterOptions}) {
@@ -126,7 +126,7 @@ export function ColumnFilterBar({controller,options={}}:{controller:ColumnFilter
         const values=Array.isArray(filter.value)?filter.value.map(v=>catalog.find(o=>o.value===v)?.label||v).join(', '):column.kind==='date'?dateLabel(filter.value):String(filter.value??'')
         const summary=`${column.label}: ${labels[filter.op]} ${values}${filter.to!==undefined?` → ${column.kind==='date'?dateLabel(filter.to,true):filter.to}`:''}`
         return <span key={filter.field} className="column-filter-chip"><button type="button" title={summary} onClick={e=>controller.edit(filter.field,e.currentTarget)}>{summary}</button><button type="button" aria-label={`Bỏ điều kiện ${column.label}`} onClick={()=>controller.remove(filter.field)}><X size={12}/></button></span>
-      })}<button type="button" className="column-filter-clear" onClick={()=>controller.replace([])}>Xóa lọc cột</button>
+      })}<button type="button" className="column-filter-clear" onClick={()=>controller.replace([])}>Xoá lọc cột</button>
     </>}
     {controller.editor&&<FilterEditor key={`${controller.editor.field}:${JSON.stringify(controller.filters)}`} controller={controller} options={options}/>}
   </div>

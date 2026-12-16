@@ -97,7 +97,7 @@ const CHANNEL_META: Record<ContentTemplateChannelName, {
   },
   facebook_comment: {
     label: 'Comment Facebook', shortLabel: 'Comment Facebook', mono: 'f', maxImages: 10, richCapable: false,
-    description: 'Chọn tối đa 10 ảnh/video; campaign sẽ chọn ngẫu nhiên một media cho mỗi comment.'
+    description: 'Chọn tối đa 10 ảnh/video; chiến dịch sẽ chọn ngẫu nhiên một media cho mỗi comment.'
   },
   email: {
     label: 'Email', shortLabel: 'Email', mono: '@', maxImages: 10, richCapable: true,
@@ -449,7 +449,7 @@ function GroupManagerDialog({
           <section className="ctw-group-form-card">
             <div className="ctw-section-heading">
               <div><strong>{form.id ? 'Sửa nhóm' : 'Thêm nhóm mới'}</strong><span>Quản lý các nhóm thuộc kho riêng của bạn.</span></div>
-              {form.id && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>Hủy sửa</button>}
+              {form.id && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>Huỷ sửa</button>}
             </div>
             <div className="ctw-form-field"><label>Tên nhóm <span>*</span></label><input className="stepper-input" value={form.name} onChange={event => setForm(previous => ({ ...previous, name: event.target.value }))} disabled={busy} /></div>
             <div className="ctw-form-field"><label>Mô tả</label><textarea className="stepper-textarea" rows={4} value={form.description} onChange={event => setForm(previous => ({ ...previous, description: event.target.value }))} disabled={busy} /></div>
@@ -1356,7 +1356,7 @@ export default function ContentTemplateWorkspace({
       <header className="ctw-editor-header compact-composer">
         <div className="ctw-editor-heading"><button type="button" className="btn-icon" onClick={closeEditor} title="Quay lại"><ArrowLeft size={19} /></button><div className="ctw-editor-title-field"><span>Mẫu nội dung / Soạn nội dung đa kênh</span><input value={editor.name} onChange={event => setEditor(previous => ({ ...previous, name: event.target.value }))} placeholder="Tên mẫu nội dung" disabled={busy} /></div></div>
         <div className="ctw-editor-group-field"><span>Nhóm</span><select className="stepper-select" value={editor.groupId ?? ''} onChange={event => setEditor(previous => ({ ...previous, groupId: event.target.value ? Number(event.target.value) : null }))} disabled={busy}><option value="">Không chọn nhóm</option>{activeGroups.map(group => <option value={group.id} key={group.id}>{group.name}</option>)}{editor.groupId !== null && !activeGroups.some(group => group.id === editor.groupId) && <option value={editor.groupId}>{groups.find(group => group.id === editor.groupId)?.name || 'Nhóm ngừng hoạt động'}</option>}</select><button type="button" className="btn-icon" onClick={() => setGroupDialogOpen(true)} title="Quản lý nhóm"><FolderCog size={16} /></button></div>
-        <div className="ctw-header-actions"><button type="button" className="btn btn-ghost" onClick={closeEditor} disabled={busy}>Hủy</button><button type="button" className="btn btn-primary" onClick={() => void saveTemplate()} disabled={busy}>{busy ? <Loader2 size={16} className="ctw-spin" /> : <Save size={16} />}{busy ? 'Đang lưu...' : 'Lưu nội dung'}</button>{modal && onClose && <button type="button" className="btn-icon ctw-close" onClick={onClose} title="Đóng"><X size={19} /></button>}</div>
+        <div className="ctw-header-actions"><button type="button" className="btn btn-ghost" onClick={closeEditor} disabled={busy}>Huỷ</button><button type="button" className="btn btn-primary" onClick={() => void saveTemplate()} disabled={busy}>{busy ? <Loader2 size={16} className="ctw-spin" /> : <Save size={16} />}{busy ? 'Đang lưu...' : 'Lưu nội dung'}</button>{modal && onClose && <button type="button" className="btn-icon ctw-close" onClick={onClose} title="Đóng"><X size={19} /></button>}</div>
       </header>
       <div className="ctw-composer-layout">
         <aside className="ctw-channel-rail">

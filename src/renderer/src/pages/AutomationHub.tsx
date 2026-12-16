@@ -16,7 +16,8 @@ import '../styles/automationHub.css'
  */
 export default function AutomationHub({ isActive, onNewCampaign }: { isActive: boolean; onNewCampaign: () => void }) {
   const request = useAutomationNavStore(state => state.request)
-  const [tab, setTab] = useState<AutomationTab>('journeys')
+  // Màn dựng lúc mở lần đầu: lời mở thẳng một thẻ (từ form chiến dịch) đã nằm sẵn trong kho, không mở thẻ Quy trình thừa.
+  const [tab, setTab] = useState<AutomationTab>(() => request?.tab ?? 'journeys')
   const [opened, setOpened] = useState<Record<AutomationTab, boolean>>({ journeys: false, campaigns: false, legacy: false })
   const [hasLegacy, setHasLegacy] = useState(false)
   const [journeyOpen, setJourneyOpen] = useState<{ path: string; nonce: number } | null>(null)

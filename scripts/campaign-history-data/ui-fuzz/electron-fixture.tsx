@@ -12,6 +12,7 @@ import { normalizeEntitlements } from '../../../src/renderer/src/utils/entitleme
 import { CAMPAIGN_HISTORY_CUSTOMER_MAX_DAYS, CAMPAIGN_HISTORY_CUSTOMER_MAX_SENDS, campaignHistoryErrorMessage, normalizeCampaignHistoryRequest } from '../../../src/shared/campaignHistoryData'
 import { CAMPAIGN_HISTORY_CANCELLED } from '../../../src/shared/campaignHistoryDataDesktop'
 import '../../../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from '../../fixtures/form-issues-as-alerts'
 
 const w = window as any
 const app: any = { calls: [], alerts: [], created: [], submitted: [], nextId: 100, core: null }
@@ -48,6 +49,7 @@ useCampaignStore.setState({ accounts: accounts as any,
     isActive: true, isDelete: false, allowMultipleAccounts: true })) as any,
   campaigns: [], loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useUiStore.setState({ showAlert: (message: string, type: string) => { app.alerts.push({ message, type }) }, showConfirm: (_m: string, confirm: () => void) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => app.alerts.push({ message, type: 'error' }))
 
 function App() {
   const [scenario, setScenario] = useState<any>(null)

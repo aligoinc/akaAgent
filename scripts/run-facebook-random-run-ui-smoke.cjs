@@ -31,7 +31,7 @@ async function main(){
   await page.getByText('data',{exact:true}).waitFor()
   await page.getByRole('button',{name:'Thêm loại chiến dịch',exact:true}).click()
   assert.equal(await page.getByLabel('Loại chiến dịch dòng 4').inputValue(),'facebook_group_post')
-  await page.getByLabel('Xóa dòng 4',{exact:true}).click()
+  await page.getByLabel('Xoá dòng 4',{exact:true}).click()
   await page.getByLabel('Chỉ tiêu dòng 2').fill('0');await page.getByRole('button',{name:'Lưu cấu hình',exact:true}).click();await page.getByRole('alert').waitFor()
   assert.equal(await page.evaluate(()=>window.randomUi.state.saves.length),0)
   await page.getByLabel('Chỉ tiêu dòng 2').fill('8');await page.evaluate(()=>{window.randomUi.state.failSave=true})

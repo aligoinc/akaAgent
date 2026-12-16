@@ -9,6 +9,7 @@ import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const accounts = [11].map(id => ({ id, name: `Zalo ${id}`, flatformType: 'zalo', isActive: true, isDelete: false,
   isZaloServer: false, isZaloShowWeb: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 9 }))
@@ -44,6 +45,7 @@ const actions = ['zalo_message_phone', 'zalo_message_friend', 'zalo_message_grou
 useCampaignStore.setState({ accounts: accounts as any, campaignActions: actions.map(id => ({ id, name: id, flatformType: 'zalo', isActive: true, isDelete: false })) as any,
   campaigns: [], loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 useDesktopPollingStore.setState({ settings: { campaigns: 30, accounts: 30 } } as any)
 
 const media = (n: number) => Array.from({ length: n }, (_, i) => `https://media.example/${i + 1}.jpg`)

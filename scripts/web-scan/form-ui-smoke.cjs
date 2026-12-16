@@ -169,7 +169,7 @@ async function main() {
     assert.deepEqual(await errors(), [])
     pass('sửa chiến dịch: đọc lại từ khoá, số trang, nghỉ, giới hạn')
 
-    // 7. Sửa nhanh: "Cập nhật giới hạn gửi" kẹp nghỉ theo mức của DB; "Cập nhật nội dung + media" không có ô nội dung cho chiến dịch web.
+    // 7. Sửa nhanh: "Sửa giới hạn gửi" kẹp nghỉ theo mức của DB; "Sửa nội dung và ảnh" không có ô nội dung cho chiến dịch web.
     const quickExtra = { webScan: { site: 'batdongsan' }, actionLimits: { sleepBetweenActions: 20, enabledActionCodes: ['web_batdongsan_phone'],
       byActionCode: { web_batdongsan_phone: { dailyLimit: 60, rateLimitCount: 60, rateLimitMinutes: 65 } } } }
     await open('web_find_data_batdongsan', 'limit', quickExtra)
@@ -183,7 +183,7 @@ async function main() {
     assert.equal(limitUpdate.extraSettings.actionLimits.sleepBetweenActions, 10)
     assert.equal(limitUpdate.extraSettings.webScan.site, 'batdongsan', 'giữ cài đặt quét')
     await open('web_find_data_batdongsan', 'content', quickExtra)
-    await page.getByText('Cập nhật nội dung + media').waitFor()
+    await page.getByText('Sửa nội dung và ảnh').waitFor()
     assert.equal(await page.locator('textarea').count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Lưu', exact: true }).isDisabled(), true)
     await shot('quick-content')

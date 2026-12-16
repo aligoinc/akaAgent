@@ -79,6 +79,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useId, type ChangeEv
 import { createPortal } from 'react-dom'
 import { X, Plus, Trash2, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, Calendar, Image, Users, Sparkles, RefreshCw, FileText, FolderOpen, FolderPlus, FolderCog, Save, Search, Settings2, Heart, MessageCircle, Loader2, Eye, Edit3, ListChecks, Braces, Copy, LayoutGrid, List, Rows3, Shuffle, Share2, ThumbsUp, AlertTriangle } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { refreshContentTemplateLibrary, useContentTemplateStore } from '../../stores/contentTemplateStore'
 import ContentTemplateLoadNotice from '../ContentTemplates/ContentTemplateLoadNotice'
 import {
@@ -1784,7 +1785,7 @@ export default function CampaignAgentFormModal({
     accounts, accountCatalogVersion, loadingAccounts, accountGroups, campaignActions, campaignCatalog: campaigns, loadAccountGroups, loadCampaigns, loadCampaignCatalog,
     createCampaign, updateCampaign,
     createCampaignInputData
-  } = useCampaignStore()
+  } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, accountCatalogVersion: state.accountCatalogVersion, loadingAccounts: state.loadingAccounts, accountGroups: state.accountGroups, campaignActions: state.campaignActions, campaignCatalog: state.campaignCatalog, loadAccountGroups: state.loadAccountGroups, loadCampaigns: state.loadCampaigns, loadCampaignCatalog: state.loadCampaignCatalog, createCampaign: state.createCampaign, updateCampaign: state.updateCampaign, createCampaignInputData: state.createCampaignInputData })))
   const authUser = useAuthStore(state => state.user)
   // Công tắc hiển thị "Gửi lặp lại sau mỗi x phút" (cùng công tắc với Web, đọc một lần khi đăng nhập).
   const zaloShareRepeatFeatureEnabled = useDesktopPollingStore(state => state.settings.zaloShareRepeatEnabled === true)
@@ -3855,8 +3856,8 @@ export default function CampaignAgentFormModal({
       }
       const detailsStep: StepDef = {
         ...ALL_STEPS.find(s => s.id === 'details')!,
-        title: isFindDataSearchCampaign ? 'Danh sách từ khóa' : 'Danh sách group',
-        fields: [{ key: 'details', label: isFindDataSearchCampaign ? 'Từ khóa' : 'Group' }]
+        title: isFindDataSearchCampaign ? 'Danh sách từ khoá' : 'Danh sách group',
+        fields: [{ key: 'details', label: isFindDataSearchCampaign ? 'Từ khoá' : 'Group' }]
       }
       return [
         generalStep,
@@ -5006,7 +5007,7 @@ export default function CampaignAgentFormModal({
       setExternalCampaigns(prev => ({ ...prev, [kind]: rows }))
       setExternalCampaignLoaded(prev => ({ ...prev, [kind]: true }))
     } catch (err) {
-      showAlert(formatIpcErrorMessage(err, 'Không thể tải danh sách campaign akaBiz.'), 'error')
+      showAlert(formatIpcErrorMessage(err, 'Không thể tải danh sách chiến dịch akaBiz.'), 'error')
       if (kind === 'desktopZaloPhone' || kind === 'desktopZaloGroupLink') {
         setDesktopIntegrationInvalid(true)
       }
@@ -6297,26 +6298,26 @@ export default function CampaignAgentFormModal({
       return null
     }
     if (!window.electronAPI?.listContentTemplates || !window.electronAPI?.listContentTemplateGroups) {
-      showAlert('Kho mẫu nội dung chưa sẵn sàng. Snapshot cũ của chiến dịch chưa bị thay đổi.', 'error')
+      showAlert('Kho mẫu nội dung chưa sẵn sàng. Bản chép cũ của chiến dịch chưa bị thay đổi.', 'error')
       return null
     }
 
     try {
       const library = await loadContentTemplates(true)
       if (!library) {
-        showAlert('Chưa tải được nhóm và mẫu mới nhất. Vui lòng thử lại; snapshot đã lưu được giữ nguyên.', 'error')
+        showAlert('Chưa tải được nhóm và mẫu mới nhất. Vui lòng thử lại; bản chép đã lưu được giữ nguyên.', 'error')
         return null
       }
       const { templates: latestTemplates, groups: latestGroups } = library
 
       const latestGroup = latestGroups.find(group => group.id === groupId && !group.isDelete)
       if (!latestGroup) {
-        showAlert('Nhóm mẫu đã bị xoá hoặc không còn truy cập được. Snapshot cũ của chiến dịch được giữ nguyên.', 'error')
+        showAlert('Nhóm mẫu đã bị xoá hoặc không còn truy cập được. Bản chép cũ của chiến dịch được giữ nguyên.', 'error')
         return null
       }
       if (latestGroup.isActive === false) {
         showAlert(
-          `Nhóm “${latestGroup.name}” đã ngừng hoạt động nên không thể tạo hoặc cập nhật snapshot mới. Snapshot đã lưu trước đó vẫn được giữ nguyên và có thể tiếp tục sử dụng.`,
+          `Nhóm “${latestGroup.name}” đã ngừng hoạt động nên không thể tạo hoặc cập nhật bản chép mới. Bản chép đã lưu trước đó vẫn được giữ nguyên và có thể tiếp tục sử dụng.`,
           'error'
         )
         return null
@@ -6369,7 +6370,7 @@ export default function CampaignAgentFormModal({
       }
     } catch (err) {
       showAlert(
-        `${formatIpcErrorMessage(err, 'Không thể tải lại kho mẫu nội dung.')} Snapshot cũ của chiến dịch chưa bị thay đổi.`,
+        `${formatIpcErrorMessage(err, 'Không thể tải lại kho mẫu nội dung.')} Bản chép cũ của chiến dịch chưa bị thay đổi.`,
         'error'
       )
       return null
@@ -7465,12 +7466,12 @@ export default function CampaignAgentFormModal({
       }
       if (formData.newsfeedCheckMessageRequests && formData.newsfeedReplyMessageRequests) {
         if (formData.newsfeedMessageRequestRules.length === 0) {
-          showAlert('Vui lòng thêm ít nhất một phản hồi theo từ khóa cho tin nhắn chờ.', 'error')
+          showAlert('Vui lòng thêm ít nhất một phản hồi theo từ khoá cho tin nhắn chờ.', 'error')
           return
         }
         const incompleteIndex = formData.newsfeedMessageRequestRules.findIndex(rule => !rule.keyword.trim() || !rule.replyContent.trim())
         if (incompleteIndex >= 0) {
-          showAlert(`Vui lòng nhập đủ từ khóa và nội dung phản hồi tin nhắn chờ ở dòng ${incompleteIndex + 1}.`, 'error')
+          showAlert(`Vui lòng nhập đủ từ khoá và nội dung phản hồi tin nhắn chờ ở dòng ${incompleteIndex + 1}.`, 'error')
           return
         }
       }
@@ -7715,11 +7716,11 @@ export default function CampaignAgentFormModal({
       if (!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !normalizedFindData.isFindNewInteractors && (normalizedFindData.isFindInPost || normalizedFindData.isFindInComment || normalizedFindData.isFindPostLink)) {
         const groupKeywordCount = parseGroupSearchKeywords(formData.groupSearchKeywords).length
         if (groupKeywordCount === 0) {
-          showAlert('Vui lòng nhập ít nhất 1 từ khóa tìm kiếm trong group.', 'error')
+          showAlert('Vui lòng nhập ít nhất 1 từ khoá tìm kiếm trong group.', 'error')
           return
         }
         if (groupKeywordCount > GROUP_SEARCH_KEYWORD_MAX) {
-          showAlert(`Chỉ nhập tối đa ${GROUP_SEARCH_KEYWORD_MAX} từ khóa tìm kiếm trong group (đang có ${groupKeywordCount}).`, 'error')
+          showAlert(`Chỉ nhập tối đa ${GROUP_SEARCH_KEYWORD_MAX} từ khoá tìm kiếm trong group (đang có ${groupKeywordCount}).`, 'error')
           return
         }
       }
@@ -7863,7 +7864,7 @@ export default function CampaignAgentFormModal({
         }
       }
       if (!isDataGroupSource && !isEditingSavedCampaign && validDetails.length === 0 && !hasPendingDirectDataGroupSnapshots) {
-        showAlert(isFindDataSearchCampaign ? 'Vui lòng thêm ít nhất một từ khóa vào danh sách data.' : 'Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
+        showAlert(isFindDataSearchCampaign ? 'Vui lòng thêm ít nhất một từ khoá vào danh sách data.' : 'Vui lòng thêm ít nhất một group vào danh sách data.', 'error')
         return
       }
     }
@@ -8378,7 +8379,7 @@ export default function CampaignAgentFormModal({
           if (campaignPayload.dataTargetSourceMode === 'direct' && dataGroupSnapshots.length > 0) {
             const campaignSchedule = String(campaignPayload.schedule || savedCampaign.schedule || '').trim()
             if (!campaignSchedule) {
-              throw new Error('Không thể xác định lịch chạy để thêm snapshot Nhóm data.')
+              throw new Error('Không thể xác định lịch chạy để lấy data từ Nhóm data.')
             }
             let materializedInputCount = 0
             const writeOperationCount = dataGroupSnapshots.length + (campaignDetails.length > 0 ? 1 : 0)
@@ -8700,7 +8701,7 @@ export default function CampaignAgentFormModal({
               )
               if (!preflight.allowed) {
                 const reason = preflight.reason === 'canonical_inputs_exist'
-                  ? `Chiến dịch đã có ${preflight.canonicalCount} canonical input nên không thể đổi Nhóm data.`
+                  ? `Chiến dịch đã có ${preflight.canonicalCount} data nên không thể đổi Nhóm data.`
                   : preflight.reason === 'campaign_creation_bundle_immutable'
                     ? 'Chiến dịch thuộc bundle đã tạo nên không thể đổi Nhóm data.'
                     : preflight.reason === 'campaign_action_incompatible'
@@ -8891,7 +8892,7 @@ export default function CampaignAgentFormModal({
               })
             } catch (error) {
               console.error('Failed to mark campaign draft converted:', error)
-              showAlert('Chiến dịch đã tạo thành công, nhưng chưa cập nhật được bản nháp. Bạn có thể xóa nháp còn lại trong danh sách.', 'info')
+              showAlert('Chiến dịch đã tạo thành công, nhưng chưa cập nhật được bản nháp. Bạn có thể xoá nháp còn lại trong danh sách.', 'info')
               onClose()
               return
             }
@@ -8904,7 +8905,7 @@ export default function CampaignAgentFormModal({
           const additionalEmptySnapshotCount = Math.max(0, emptySnapshotCampaigns.length - 3)
           showAlert(
             emptySnapshotCampaigns.length > 0
-              ? `Lưu chiến dịch thành công. Giữ tạm dừng ${emptySnapshotCampaigns.length} campaign con chưa có data phù hợp: ${emptySnapshotCampaignNames}${additionalEmptySnapshotCount > 0 ? ` và ${additionalEmptySnapshotCount} campaign khác` : ''}. Các campaign con còn lại vẫn được kích hoạt.`
+              ? `Lưu chiến dịch thành công. Giữ tạm dừng ${emptySnapshotCampaigns.length} chiến dịch con chưa có data phù hợp: ${emptySnapshotCampaignNames}${additionalEmptySnapshotCount > 0 ? ` và ${additionalEmptySnapshotCount} campaign khác` : ''}. Các chiến dịch con còn lại vẫn được kích hoạt.`
               : `Lưu chiến dịch thành công!${blockedRemovedTotal > 0 ? ` ${describeBlockedRemoved(blockedRemovedTotal)}` : ''}`,
             'success'
           )
@@ -9146,7 +9147,7 @@ export default function CampaignAgentFormModal({
     if (isFindDataSearchCampaign) {
       const addedCount = appendFindDataSearchKeywords(rows.map(row => row.uid))
       showAlert(
-        addedCount > 0 ? `Đã thêm ${addedCount} từ khóa.` : 'Không có từ khóa hợp lệ để chèn.',
+        addedCount > 0 ? `Đã thêm ${addedCount} từ khoá.` : 'Không có từ khoá hợp lệ để chèn.',
         addedCount > 0 ? 'success' : 'error'
       )
       return
@@ -9191,7 +9192,7 @@ export default function CampaignAgentFormModal({
     showAlert(
       alreadySelected
         ? `Nhóm "${groupName}" đã có trong danh sách chờ thêm.`
-        : `Đã chọn nhóm "${groupName}". Data phù hợp sẽ được DB thêm khi lưu chiến dịch.`,
+        : `Đã chọn nhóm "${groupName}". Data phù hợp sẽ được thêm khi lưu chiến dịch.`,
       'info'
     )
   }
@@ -10347,7 +10348,7 @@ export default function CampaignAgentFormModal({
                               className="btn-icon text-error action-btn"
                               style={{ display: 'inline-flex' }}
                               onClick={() => removeImage(idx)}
-                              title="Xóa"
+                              title="Xoá"
                             >
                               <Trash2 size={14} />
                             </button>
@@ -11925,7 +11926,7 @@ export default function CampaignAgentFormModal({
                   <span className="find-data-source-option-title">Những người tương tác mới</span>
                   <span className="find-data-source-option-description">
                     {groupKeywordSearchActive
-                      ? 'Không dùng đồng thời với "Tìm kiếm bài viết theo từ khóa trong group" ở bước Điều kiện chạy.'
+                      ? 'Không dùng đồng thời với "Tìm kiếm bài viết theo từ khoá trong group" ở bước Điều kiện chạy.'
                       : 'Là những người đăng bài hoặc comment trong 1 phiên chạy mới hoặc trong 1 ngày'}
                   </span>
                 </span>
@@ -13431,9 +13432,9 @@ export default function CampaignAgentFormModal({
             <div className={(!isFindDataSearchCampaign && formData.isFindInGroupByKeywords && !formData.isFindNewInteractors) ? 'stepper-form-group' : 'stepper-form-group half'}>
               <label>
                 {isFindDataSearchCampaign
-                  ? 'Số post tối đa / từ khóa'
+                  ? 'Số post tối đa / từ khoá'
                   : (formData.isFindInGroupByKeywords && !formData.isFindNewInteractors)
-                    ? 'Số post tối đa / từ khóa trong 1 group'
+                    ? 'Số post tối đa / từ khoá trong 1 group'
                     : 'Số post tối đa trong 1 group'}
               </label>
               <input
@@ -13558,7 +13559,7 @@ export default function CampaignAgentFormModal({
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>Group Facebook</div>
           <div className="stepper-form-row">
             <div className="stepper-form-group third">
-              <label>Số group tối đa / từ khóa</label>
+              <label>Số group tối đa / từ khoá</label>
               <input
                 type="number"
                 min={1}
@@ -14825,7 +14826,7 @@ export default function CampaignAgentFormModal({
       savedAdvancedGroupSnapshot?.groupId === candidate.groupId
 
     const warning = isInactiveCandidate
-      ? 'Nhóm này đã ngừng hoạt động nên không thể tạo hoặc cập nhật snapshot mới. Snapshot đã lưu trước đó (nếu có) vẫn dùng được.'
+      ? 'Nhóm này đã ngừng hoạt động nên không thể tạo hoặc cập nhật bản chép mới. Bản chép đã lưu trước đó (nếu có) vẫn dùng được.'
       : hasZeroCompatibleItems
         ? (channel
             ? `Không thể dùng nhóm này cho chiến dịch ${getAdvancedContentCampaignLabel(channel)} vì nhóm chưa có mẫu ${getContentTemplateChannelLabel(channel)}.`
@@ -14842,7 +14843,7 @@ export default function CampaignAgentFormModal({
             <span className="campaign-advanced-source-card-icon"><FolderOpen size={17} /></span>
             <div className="campaign-advanced-source-card-copy">
               <strong>Nhóm mẫu nội dung</strong>
-              <span>Chọn nhóm mẫu có sẵn để tạo snapshot nội dung cho chiến dịch.</span>
+              <span>Chọn nhóm mẫu có sẵn để chép nội dung vào chiến dịch.</span>
             </div>
           </div>
 
@@ -14894,7 +14895,7 @@ export default function CampaignAgentFormModal({
                 {preserveSavedGroupSnapshotOnSave && savedAdvancedGroupSnapshot && (
                   <div className="campaign-advanced-saved-snapshot">
                     <Check size={14} />
-                    <span>Snapshot đang dùng: <strong>{savedAdvancedGroupSnapshot.groupName}</strong> · {savedAdvancedGroupSnapshot.templateCount} mẫu · {savedAdvancedGroupSnapshot.itemCount} nội dung · {new Date(savedAdvancedGroupSnapshot.capturedAt).toLocaleString('vi-VN')}</span>
+                    <span>Bản chép đang dùng: <strong>{savedAdvancedGroupSnapshot.groupName}</strong> · {savedAdvancedGroupSnapshot.templateCount} mẫu · {savedAdvancedGroupSnapshot.itemCount} nội dung · {new Date(savedAdvancedGroupSnapshot.capturedAt).toLocaleString('vi-VN')}</span>
                   </div>
                 )}
 
@@ -14926,7 +14927,7 @@ export default function CampaignAgentFormModal({
                       {candidate.skippedTemplateCount > 0 && <span>Bỏ qua {candidate.skippedTemplateCount} mẫu</span>}
                       {isPendingCandidate && <span className="active">Đã chọn</span>}
                       {pendingCandidateNeedsAttention && <span className="error">Cần xử lý trước khi lưu</span>}
-                      {!isPendingCandidate && isSavedCandidate && <span className="active">Snapshot hiện tại</span>}
+                      {!isPendingCandidate && isSavedCandidate && <span className="active">Bản chép hiện tại</span>}
                     </div>
 
                     <div className={`campaign-advanced-group-summary-detail${warning ? ' error' : ''}`}>
@@ -14977,7 +14978,7 @@ export default function CampaignAgentFormModal({
           ? 'Tạo nhiều nội dung SMS thủ công, mỗi nội dung là một biến thể hoàn chỉnh.'
           : 'Tạo nhiều nội dung thủ công, mỗi nội dung là một biến thể hoàn chỉnh với media riêng.'
         : isDataGroupMode
-          ? 'Dùng snapshot từ một nhóm mẫu có sẵn. Mỗi lượt chạy sẽ xoay vòng qua các nội dung phù hợp trong nhóm.'
+          ? 'Dùng bản chép từ một nhóm mẫu có sẵn. Mỗi lượt chạy sẽ xoay vòng qua các nội dung phù hợp trong nhóm.'
           : isRichContentEditorEnabled
             ? 'Dùng dấu | để phân tách các nội dung có định dạng gửi luân phiên. Nhập \\| nếu muốn hiển thị dấu |.'
             : isSmsCampaign
@@ -15166,7 +15167,7 @@ export default function CampaignAgentFormModal({
                             className="btn-icon text-error action-btn"
                             onClick={() => removeAdvancedContentMedia(item.id, mediaIndex)}
                             disabled={mediaBlocked}
-                            title="Xóa media"
+                            title="Xoá media"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -16490,7 +16491,7 @@ export default function CampaignAgentFormModal({
     const groupExceedsSmsSnapshotLimit = isSmsCampaign && !!groupCandidate && groupCandidate.variantCount > MAX_SMS_ADVANCED_CONTENT_ITEMS
     const groupCanBeUsed = !!groupCandidate && !groupIsInactive && !groupHasNoCompatibleItems && !groupExceedsSmsSnapshotLimit
     const invalidGroupMessage = groupIsInactive
-      ? 'Nhóm này đã ngừng hoạt động nên chưa thể dùng cho snapshot mới.'
+      ? 'Nhóm này đã ngừng hoạt động nên chưa thể dùng cho bản chép mới.'
       : groupHasNoCompatibleItems
         ? `Nhóm chưa có mẫu ${advancedContentTargetChannel ? getContentTemplateChannelLabel(advancedContentTargetChannel) : ''} phù hợp với chiến dịch.`
         : groupExceedsSmsSnapshotLimit
@@ -16589,7 +16590,7 @@ export default function CampaignAgentFormModal({
                   )}
 
                   <section className="campaign-group-picker-v2-section">
-                    <div className="campaign-group-picker-v2-section-heading"><div><strong>MẪU TRONG NHÓM</strong><span>Chỉ mẫu có nội dung đúng kênh mới được đưa vào snapshot.</span></div><span>{templates.length} mẫu</span></div>
+                    <div className="campaign-group-picker-v2-section-heading"><div><strong>MẪU TRONG NHÓM</strong><span>Chỉ mẫu có nội dung đúng kênh mới được đưa vào bản chép.</span></div><span>{templates.length} mẫu</span></div>
                     <div className="campaign-group-picker-v2-template-list">
                       {templates.map((template, index) => {
                         const resolved = advancedContentTargetChannel
@@ -16616,7 +16617,7 @@ export default function CampaignAgentFormModal({
                   </section>
 
                   <section className="campaign-group-picker-v2-rotation">
-                    <div><RefreshCw size={16} /><span><strong>Cách phân phối nội dung</strong><small>Xoay vòng tự động theo thứ tự mẫu và biến thể trong snapshot.</small></span></div>
+                    <div><RefreshCw size={16} /><span><strong>Cách phân phối nội dung</strong><small>Xoay vòng tự động theo thứ tự mẫu và biến thể trong bản chép.</small></span></div>
                     <span>Tuần tự</span>
                   </section>
                 </>
@@ -16836,7 +16837,7 @@ export default function CampaignAgentFormModal({
           if (entry.patch.campaignLinks.postBumpTargetCampaignIds) { next.postBumpMode = 'select'; next.enablePostBump = entry.patch.campaignLinks.postBumpTargetCampaignIds.length > 0 }
         }
         if (entry.patch.directSource) {
-          if (!snapshot.directDataEditable) throw new Error('Nguồn data đang khóa. Chưa áp dụng thay đổi.')
+          if (!snapshot.directDataEditable) throw new Error('Nguồn data đang khoá. Chưa áp dụng thay đổi.')
           next.dataTargetSourceMode = 'direct'; next.dataGroupId = null
         }
         if (entry.patch.dataGroup) {
@@ -16904,7 +16905,7 @@ export default function CampaignAgentFormModal({
       const snapshot = buildAgentSnapshot()
       if (request.actionId !== formData.actionId || !agentDirectDataAllowed(snapshot)) { showAlert('Hãy chọn đúng loại chiến dịch và nguồn nhập trực tiếp trước khi mở dữ liệu.', 'error'); return }
       if (directDataGroupSnapshots.length && (request.mode === 'replace' || isDataGroupSource)) { showAlert(AGENT_PENDING_GROUP_REPLACE_MESSAGE, 'error'); return }
-      if (isSavedDataGroupIdentityLocked && isDataGroupSource) { showAlert('Nguồn nhóm data hiện tại đang khóa.', 'error'); return }
+      if (isSavedDataGroupIdentityLocked && isDataGroupSource) { showAlert('Nguồn nhóm data hiện tại đang khoá.', 'error'); return }
       if (!formData.accountIds.length) { showAlert('Hãy chọn tài khoản trên form rồi mở lại Upload dữ liệu.', 'error'); return }
       setAgentDataImport(request); setIsDataUploadModalOpen(true)
     },
@@ -16922,7 +16923,7 @@ export default function CampaignAgentFormModal({
     },
     label: key => AGENT_CAMPAIGN_LINKS[key]?.label || ALL_STEPS.flatMap(step => step.fields).find(field => field.key === key)?.label || ({
       agentExclusionDraft: 'Nháp nhóm loại trừ (cần Lưu nhóm)', manualAdvancedContentItems: 'Nội dung nâng cao thủ công', savedGroupAdvancedContentItems: 'Nội dung nhóm mẫu',
-      findDataSearchKeywordsText: 'Từ khóa tìm kiếm', editedRateLimitMinuteActions: 'Khoảng thời gian giới hạn',
+      findDataSearchKeywordsText: 'Từ khoá tìm kiếm', editedRateLimitMinuteActions: 'Khoảng thời gian giới hạn',
       selectedDataGroupName: 'Tên nhóm data', zaloTagSettingsByAccountId: 'Tag Zalo', actionLimitsByCode: 'Hạn mức theo hành động',
       scheduleWeekDays: 'Các thứ trong tuần', scheduleDays: 'Các ngày trong tháng', scheduleEndDate: 'Ngày kết thúc',
       dailyStopTime: 'Giờ dừng mỗi ngày', useDailyStopTime: 'Dừng theo giờ', multiDailyTimeSlots: 'Các khung giờ chạy', multiDailyTimeSlotsEnabled: 'Nhiều khung giờ',
@@ -16955,7 +16956,7 @@ export default function CampaignAgentFormModal({
               type="text"
               value={d.uid || ''}
               onChange={e => updateDetailRow(i, 'uid', e.target.value)}
-              placeholder={isFindDataSearchCampaign ? 'Nhập từ khóa search...' : isFacebookJoinGroupCampaign ? 'Dán link hoặc UID group...' : isZaloJoinGroupLinkCampaign ? 'Dán link group Zalo...' : 'Dán link bài post...'}
+              placeholder={isFindDataSearchCampaign ? 'Nhập từ khoá search...' : isFacebookJoinGroupCampaign ? 'Dán link hoặc UID group...' : isZaloJoinGroupLinkCampaign ? 'Dán link group Zalo...' : 'Dán link bài post...'}
               disabled={isEditingSavedCampaign}
             />
           </td>
@@ -17600,7 +17601,7 @@ export default function CampaignAgentFormModal({
                   <span className="stepper-section-num">{getSectionNumber('details')}</span>
                   <span className="stepper-section-title">
                     {isFindDataSearchCampaign
-                      ? 'Danh sách từ khóa'
+                      ? 'Danh sách từ khoá'
                       : isFindDataGroupCampaign
                         ? 'Danh sách group'
                         : isFacebookJoinGroupCampaign
@@ -17635,7 +17636,7 @@ export default function CampaignAgentFormModal({
                                                       ? 'Danh sách UID'
                                                       : 'Danh sách data'}
                   </span>
-                  {isFindDataSearchCampaign && renderFacebookAi('keywords', 'Danh sách từ khóa')}
+                  {isFindDataSearchCampaign && renderFacebookAi('keywords', 'Danh sách từ khoá')}
                   {detailEntryCount > 0 && (
                     <span className="stepper-section-badge">{detailEntryCount}</span>
                   )}
@@ -17712,7 +17713,7 @@ export default function CampaignAgentFormModal({
                             setDataGroupPickerMode('append')
                             setDataGroupPickerOpen(true)
                           }}
-                          title="Chọn Nhóm data; DB sẽ thêm snapshot phù hợp khi lưu chiến dịch"
+                          title="Chọn Nhóm data; data phù hợp được thêm khi lưu chiến dịch"
                         >
                           <FolderOpen size={14} />
                           Thêm bằng nhóm
@@ -18005,7 +18006,7 @@ export default function CampaignAgentFormModal({
 
                   {isFindDataSearchCampaign && !isEditingSavedCampaign ? (
                     <div className="stepper-form-group">
-                      <label>Từ khóa search</label>
+                      <label>Từ khoá search</label>
                       <textarea
                         className="stepper-textarea"
                         value={findDataSearchKeywordsText}
@@ -18022,7 +18023,7 @@ export default function CampaignAgentFormModal({
                           {isCommentSeedingPostCampaign || isFindDataSearchCampaign || isFacebookJoinGroupCampaign || isZaloJoinGroupLinkCampaign ? (
                             <tr>
                               <th className="campaign-grid-index-col">STT</th>
-                              <th>{isFindDataSearchCampaign ? 'Từ khóa' : isFacebookJoinGroupCampaign ? 'Group URL/UID' : isZaloJoinGroupLinkCampaign ? 'Link group Zalo' : 'Link bài post'}</th>
+                              <th>{isFindDataSearchCampaign ? 'Từ khoá' : isFacebookJoinGroupCampaign ? 'Group URL/UID' : isZaloJoinGroupLinkCampaign ? 'Link group Zalo' : 'Link bài post'}</th>
                               {!isEditingSavedCampaign && <th style={{ width: 40 }}></th>}
                             </tr>
                           ) : isPagePostCampaign ? (
@@ -19128,7 +19129,7 @@ export default function CampaignAgentFormModal({
             if (agentDataImport && agentDataImport.actionId !== formData.actionId) throw new Error('Loại chiến dịch đã thay đổi. Hãy mở lại dữ liệu.')
             if (agentDataImport && !agentDirectDataAllowed(buildAgentSnapshot())) throw new Error(AGENT_AUTOMATIC_DATA_MESSAGE)
             if (mode === 'replace' && directDataGroupSnapshots.length || isDataGroupSource && directDataGroupSnapshots.length) throw new Error(AGENT_PENDING_GROUP_REPLACE_MESSAGE)
-            if (isDataGroupSource && isSavedDataGroupIdentityLocked) throw new Error('Nguồn nhóm data hiện tại đang khóa.')
+            if (isDataGroupSource && isSavedDataGroupIdentityLocked) throw new Error('Nguồn nhóm data hiện tại đang khoá.')
             if (mode === 'replace') {
               if (isFindDataSearchCampaign) setFindDataSearchKeywordsText(formatFindDataSearchKeywordsText(rows))
               else setDetails(rows.map(row => ({ ...row, phoneCarrier: inferInputDataPhoneCarrier(row.phone, row.phoneCarrier) })))

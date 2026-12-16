@@ -11,6 +11,7 @@ import { useUiStore } from '../../src/renderer/src/stores/uiStore'
 import { useContentTemplateStore } from '../../src/renderer/src/stores/contentTemplateStore'
 import { normalizeEntitlements } from '../../src/renderer/src/utils/entitlements'
 import '../../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from '../fixtures/form-issues-as-alerts'
 
 const accounts = [
   { id: 31, name: 'TikTok 1', flatformType: 'tiktok', isActive: true, isDelete: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 1 },
@@ -108,6 +109,7 @@ useCampaignStore.setState({ accounts: accounts as any,
   campaigns: [], campaignCatalog: [] as any, loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useContentTemplateStore.setState({ templates: templates as any, groups: [], contentTypes: [], templatesLoaded: true, groupsLoaded: true, loading: false } as any)
 useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ message, type }) }, showConfirm: (message, confirm) => { state.confirms.push(message); void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 useDesktopPollingStore.setState({ settings: { campaigns: 30, accounts: 30 } } as any)
 
 function App() {

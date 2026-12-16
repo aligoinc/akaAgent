@@ -53,12 +53,12 @@ async function main() {
     assert.deepEqual(await progressReads(), ['91,92,93,94'], 'one read for the visible page')
     assert.match(await listRow(91).locator('.col-progress').innerText(), /Cập nhật \d{2}:\d{2}/)
     const cell91 = await listRow(91).locator('.col-limits').innerText()
-    for (const text of ['Nhắn tin', '12/20', 'Tạm khóa · mở lại 10:18', 'Kết bạn', '40/40', 'Đủ lượt hôm nay · lượt mới từ 00:00 11/11'])
+    for (const text of ['Nhắn tin', '12/20', 'Tạm khoá · mở lại 10:18', 'Kết bạn', '40/40', 'Đủ lượt hôm nay · lượt mới từ 00:00 11/11'])
       assert(cell91.includes(text), `list cell shows ${text}`)
     const cell92 = await listRow(92).locator('.col-limits').innerText()
     assert(cell92.includes('6/6') && cell92.includes('Nghỉ theo giờ · chạy tiếp khoảng 10:05'), `hour-full cell: ${cell92}`)
     assert.equal(await listRow(94).locator('.campaign-limit-cell.is-muted').count(), 1, 'paused campaign is muted')
-    assert((await listRow(94).locator('.col-limits').innerText()).includes('Tạm khóa'), 'locks stay visible on paused campaigns')
+    assert((await listRow(94).locator('.col-limits').innerText()).includes('Tạm khoá'), 'locks stay visible on paused campaigns')
     assert.match(await listRow(91).locator('.campaign-limit-row').first().getAttribute('title'), /Lượt tính theo tài khoản: hôm nay tài khoản này còn chạy 1 chiến dịch khác/)
     for (const width of [1600, 1280]) {
       await page.setViewportSize({ width, height: 1000 })
@@ -82,11 +82,11 @@ async function main() {
 
     const banner = await view.locator('.campaign-actions-banner').innerText()
     assert(banner.includes('Chạy tiếp sớm nhất khoảng 10:18'), banner)
-    assert(banner.includes('Nhắn tin người lạ đang bị khóa: Facebook tạm hạn chế nhắn tin cho người lạ'), banner)
+    assert(banner.includes('Nhắn tin người lạ đang bị khoá: Facebook tạm hạn chế nhắn tin cho người lạ'), banner)
     assert(banner.includes('các hành động đó cũng đang bị chặn'), banner)
     assert.equal(await view.locator('.campaign-actions-banner.is-lock').count(), 1)
     const locked = await card('Nhắn tin người lạ').innerText()
-    for (const text of ['Bị giới hạn', 'Mở lại 10:18', 'Facebook tạm hạn chế nhắn tin cho người lạ', 'Khóa từ 09:51', 'Lượt gần nhất 09:50', 'Chạy lại ngay',
+    for (const text of ['Bị giới hạn', 'Mở lại 10:18', 'Facebook tạm hạn chế nhắn tin cho người lạ', 'Khoá từ 09:51', 'Lượt gần nhất 09:50', 'Chạy lại ngay',
       '12/20 tin nhắn', 'Còn 8 tin nhắn · Theo nhóm Nhóm CSKH · chiến dịch cài 30', 'TRONG GIỜ (65 PHÚT)', '6/6 tin nhắn', 'Giờ từng lượt rời khung:',
       'Thành công 9', 'Thất bại 3', 'Lỗi 2', '2 lượt không tính vào giới hạn', 'Lượt tính giới hạn: chiến dịch này 8 · “Chiến dịch tháng 11” 4'])
       assert(locked.includes(text), `locked card shows ${text}`)
@@ -134,7 +134,7 @@ async function main() {
     const waiting = await card('Nhắn tin người lạ').innerText()
     assert(waiting.includes('Nghỉ theo giờ') && waiting.includes('Chạy tiếp khoảng 10:05') && !waiting.includes('Chạy lại ngay'), waiting)
     assert((await view.locator('.campaign-actions-banner').innerText()).includes('Chạy tiếp sớm nhất khoảng 10:05'))
-    await page.waitForFunction(() => !document.querySelector('.campaign-table-row .col-limits')?.innerText.includes('Tạm khóa'))
+    await page.waitForFunction(() => !document.querySelector('.campaign-table-row .col-limits')?.innerText.includes('Tạm khoá'))
     assert((await listRow(91).locator('.col-limits').innerText()).includes('Nghỉ theo giờ · chạy tiếp khoảng 10:05'))
 
     // --- Làm mới tab / lỗi / thử lại: giữ thẻ cũ khi lỗi ---

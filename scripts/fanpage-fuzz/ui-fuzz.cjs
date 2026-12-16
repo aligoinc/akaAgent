@@ -163,7 +163,7 @@ async function main() {
           if (footer !== footerWant) problems.push({ what: 'hộp chọn: dòng đếm sai', footer, footerWant, ...where })
           stats.selected += chosen.size
           if (!chosen.size) {
-            await picker.getByRole('button', { name: 'Hủy' }).click()
+            await picker.getByRole('button', { name: 'Huỷ' }).click()
             await picker.waitFor({ state: 'detached' })
           } else {
             await picker.getByRole('button', { name: `Thêm ${chosen.size} Page` }).click()

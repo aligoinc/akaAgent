@@ -907,8 +907,8 @@ export default function ReportPage({ isActive }: ReportPageProps) {
                       <th>Tài khoản</th>
                       <th>Chiến dịch</th>
                       <th>Hành động</th>
-                      <th>Target</th>
-                      <th>UID/Link target</th>
+                      <th>Gửi tới</th>
+                      <th>UID / link</th>
                       <th>SĐT</th>
                       <th>Email</th>
                       <th>Trạng thái</th>

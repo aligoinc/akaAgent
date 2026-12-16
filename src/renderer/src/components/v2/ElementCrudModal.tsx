@@ -54,15 +54,15 @@ export default function ElementCrudModal({ open, onClose }: Props) {
 
   const onDelete = async (el: ElementDef) => {
     if (busyRef.current) return
-    if (el.isBuiltin) { alert('Không xóa được element built-in'); return }
-    if (!confirm(`Xóa element "${el.name}"?`)) return
+    if (el.isBuiltin) { alert('Không xoá được element built-in'); return }
+    if (!confirm(`Xoá element "${el.name}"?`)) return
     busyRef.current = true
     setBusy(true)
     try {
       await window.electronAPI.v2.deleteElement(el.id)
       removeElement(el.id)
     } catch (err: any) {
-      alert('Lỗi xóa: ' + err.message)
+      alert('Lỗi xoá: ' + err.message)
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -100,7 +100,7 @@ export default function ElementCrudModal({ open, onClose }: Props) {
                   {el.category && <span style={{ fontSize: 10, color: '#888' }}>· {el.category}</span>}
                   <div style={{ flex: 1 }} />
                   {!el.isBuiltin && (
-                    <button className="btn btn-sm btn-ghost" onClick={(ev) => { ev.stopPropagation(); onDelete(el) }} disabled={busy}>Xóa</button>
+                    <button className="btn btn-sm btn-ghost" onClick={(ev) => { ev.stopPropagation(); onDelete(el) }} disabled={busy}>Xoá</button>
                   )}
                 </div>
                 <div style={{ fontFamily: 'monospace', fontSize: 11, color: '#888', wordBreak: 'break-all', marginTop: 4 }}>{el.xpath}</div>
@@ -128,7 +128,7 @@ export default function ElementCrudModal({ open, onClose }: Props) {
                 <input value={editing.category ?? ''} onChange={e => setEditing({ ...editing, category: e.target.value })} placeholder="facebook | common | custom" style={fieldStyle} />
               </Field>
               <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-                <button className="btn btn-sm btn-ghost" onClick={() => setEditing(null)} disabled={busy}>Hủy</button>
+                <button className="btn btn-sm btn-ghost" onClick={() => setEditing(null)} disabled={busy}>Huỷ</button>
                 <button className="btn btn-sm" onClick={onSave} disabled={busy}>{busy ? 'Đang lưu...' : 'Lưu'}</button>
               </div>
             </div>

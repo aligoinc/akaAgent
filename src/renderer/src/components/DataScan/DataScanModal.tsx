@@ -9,6 +9,7 @@ import { AccountContactListQuery, AkaBizContactTag, AutoAccountContact, AutoAcco
 import { normalizeVietnamMobilePhone } from '../../../../shared/phone'
 import { getContactTypeForDataTypeCode, getDataScanActionTypeCode, getDataTypeDisplayName, inferDataTypeCodeFromContact, isDataGroupTypeCompatible } from '../../../../shared/dataGroupSemantics'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useUiStore } from '../../stores/uiStore'
 import DataGroupManagerModal from './DataGroupManagerModal'
 import ZaloPhoneCheckModal from './ZaloPhoneCheckModal'
@@ -1007,7 +1008,7 @@ export default function DataScanModal({
   onClose,
   onSelect
 }: DataScanModalProps) {
-  const { accounts, loadAccounts } = useCampaignStore()
+  const { accounts, loadAccounts } = useCampaignStore(useShallow(state => ({ accounts: state.accounts, loadAccounts: state.loadAccounts })))
   const entitlements = useAuthStore(state => state.user?.entitlements)
   const showAlert = useUiStore(state => state.showAlert)
   const showConfirm = useUiStore(state => state.showConfirm)

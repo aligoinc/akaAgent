@@ -61,7 +61,7 @@ module.exports = async function checkLimitsUi(page) {
   assert.equal(await section.locator('#action-limit-day-fb_post_my_profile').inputValue(), '20')
   for (const mode of ['cancel', 'timeout', 'error']) {
     await generate(mode)
-    if (mode === 'cancel') await panel.getByRole('button', { name: 'Hủy yêu cầu' }).click()
+    if (mode === 'cancel') await panel.getByRole('button', { name: 'Huỷ yêu cầu' }).click()
     else if (mode === 'timeout') await page.evaluate(() => window.scheduleSmoke.expire())
     else await page.evaluate(() => window.scheduleSmoke.reject())
     if (mode !== 'error') await resolveAi({ ok: true, patch: { actions: [{ actionCode: 'fb_post_my_profile', dailyLimit: 1 }] } })

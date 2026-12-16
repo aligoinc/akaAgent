@@ -42,7 +42,7 @@ export function CampaignSheetSyncFormNote({ draft, disabled, onChange }: Props) 
         </label>
         <button type="button" className="btn btn-primary btn-sm" disabled={disabled || Boolean(error)}
           onClick={() => { onChange({ ...draft, everyHours: hours, endDate }); setEditing(false) }}>Xong</button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>Hủy</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>Huỷ</button>
         {error && <span className="campaign-sheet-sync-error" role="alert">{error}</span>}
       </div>}
     </div>

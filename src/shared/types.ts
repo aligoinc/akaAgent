@@ -2101,6 +2101,8 @@ export interface DataGroupCampaignNavigationRequest {
   campaignId?: number
   group?: DataGroup
   openFormIfEditable?: boolean
+  /** Chỉ với mode 'create' không kèm nhóm: mở Tạo nhanh (Ctrl N, bảng lệnh) thay cho form đầy đủ. */
+  view?: 'quick' | 'full'
 }
 
 export interface DataProvenance {

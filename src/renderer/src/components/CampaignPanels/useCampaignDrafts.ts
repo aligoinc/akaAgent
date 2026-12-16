@@ -67,7 +67,7 @@ export function useCampaignDrafts(isActive: boolean) {
 
   const deleteDraft = (item: CampaignDraftSummary): void => {
     const started = generation.current
-    const message = `Xóa bản nháp “${item.name}”?`
+    const message = `Xoá bản nháp “${item.name}”?`
 
     showConfirm(message, async () => {
       if (generation.current !== started) return

@@ -50,7 +50,7 @@ export function CampaignEditDialogView<T extends EditableCampaign>({ flow }: { f
           <button type="button" data-primary-focus className="btn btn-secondary" onClick={() => flow.selectSaveStatus('tạm dừng')}>Tạm dừng</button>
           <button type="button" className="btn btn-primary" onClick={() => flow.selectSaveStatus('chờ xử lý')}>Chờ xử lý</button>
         </> : <>
-          <button type="button" data-primary-focus className="btn btn-ghost" onClick={flow.cancel}>{state.kind === 'confirm' ? 'Không' : 'Hủy chờ'}</button>
+          <button type="button" data-primary-focus className="btn btn-ghost" onClick={flow.cancel}>{state.kind === 'confirm' ? 'Không' : 'Huỷ chờ'}</button>
           {state.kind === 'confirm' && <button type="button" className="btn btn-primary" onClick={() => void flow.confirmPause()}>Có</button>}
           {state.kind === 'error' && <button type="button" className="btn btn-primary" onClick={flow.retry}>Thử lại</button>}
           {state.kind === 'waiting' && <button type="button" className="btn btn-secondary" onClick={flow.refresh}>Kiểm tra lại</button>}

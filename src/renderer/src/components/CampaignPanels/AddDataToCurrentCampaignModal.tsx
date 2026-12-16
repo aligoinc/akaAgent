@@ -36,6 +36,7 @@ import {
 } from '../../../../shared/campaignInputDuplicates'
 import { pendingRowsExportMatrix } from '../../../../shared/campaignImportVerification'
 import { createImportMatrixWorkbook } from '../../../../shared/campaignImportWorkbook'
+import { isAddDataSupportedForCampaign } from './addDataSupport'
 import { useUiStore } from '../../stores/uiStore'
 import { uidAccountGuardApplies } from '../../../../shared/campaignUidAccountGuard'
 import { checkUidAccountGuard, showUidAccountGuard } from '../../lib/uidAccountGuardPrompt'
@@ -68,17 +69,10 @@ const COMMENT_SEEDING_FEED_ACTION_ID = 'facebook_comment_seeding'
 const ZALO_MESSAGE_PHONE_ACTION_ID = 'zalo_message_phone'
 const ZALO_MESSAGE_FRIEND_ACTION_ID = 'zalo_message_friend'
 const ZALO_MESSAGE_GROUP_MEMBER_ACTION_ID = 'zalo_message_group_member'
-const ZALO_MESSAGE_GROUP_REALTIME_ACTION_ID = 'zalo_message_group_realtime'
 const ZALO_MESSAGE_REMARKETING_CUSTOMER_ACTION_ID = 'zalo_message_remarketing_customer'
 const ZALO_MESSAGE_GROUP_ACTION_ID = 'zalo_message_group'
 const ZALO_ADD_GROUP_MEMBER_ACTION_ID = 'zalo_add_group_member'
 const ZALO_JOIN_GROUP_LINK_ACTION_ID = 'zalo_join_group_link'
-const ZALO_CANCEL_SENT_FRIEND_REQUEST_ACTION_ID = 'zalo_cancel_sent_friend_request'
-const ADD_DATA_UNSUPPORTED_ACTION_IDS = new Set([
-  ZALO_MESSAGE_GROUP_REALTIME_ACTION_ID,
-  ZALO_CANCEL_SENT_FRIEND_REQUEST_ACTION_ID
-])
-
 type InputDataBatchStatus = Extract<CampaignInputStatus, 'chờ xử lý' | 'tạm dừng'>
 
 const formatIpcErrorMessage = (err: unknown, fallback: string): string => {
@@ -138,12 +132,6 @@ interface AddDataToCurrentCampaignModalProps {
   onRefresh: (campaignId: number) => Promise<void>
   onClose: () => void
 }
-
-export const isAddDataSupportedForCampaign = (campaign?: Pick<CampaignListItem, 'actionId'> | null): boolean => (
-  !!campaign &&
-  !!getCampaignInputDataRequirement(campaign.actionId) &&
-  !ADD_DATA_UNSUPPORTED_ACTION_IDS.has(campaign.actionId)
-)
 
 const getAddDataImportPlatform = (campaign: CampaignConfig, action?: CampaignAction): CampaignImportPlatform => {
   if (campaign.actionId === SMS_SEND_ACTION_ID || campaign.actionId === VOICE_CALL_ACTION_ID) return 'sms'

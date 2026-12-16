@@ -154,7 +154,7 @@ function WorkflowMetaModal({ workflow, onClose, onSave }: {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid var(--border, #2a2a35)', justifyContent: 'flex-end' }}>
-          <button className="btn btn-sm btn-ghost" onClick={onClose} disabled={saving}>Hủy</button>
+          <button className="btn btn-sm btn-ghost" onClick={onClose} disabled={saving}>Huỷ</button>
           <button className="btn btn-sm" disabled={saving} onClick={async () => {
             let varsSchema, defaultVars
             try { varsSchema = JSON.parse(varsSchemaJson) } catch { alert('variables_schema không hợp lệ'); return }

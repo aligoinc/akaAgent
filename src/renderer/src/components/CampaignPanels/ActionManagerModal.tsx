@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Edit3, Plus, Save, Trash2, X } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useUiStore } from '../../stores/uiStore'
 import { useAuthStore } from '../../stores/authStore'
 import { AutoAccountAction, CampaignAction } from '../../../../shared/types'
@@ -57,7 +58,7 @@ export default function ActionManagerModal({ onClose }: ActionManagerModalProps)
     createCampaignAction,
     updateCampaignAction,
     deleteCampaignAction
-  } = useCampaignStore()
+  } = useCampaignStore(useShallow(state => ({ allCampaignActions: state.allCampaignActions, loadAllCampaignActions: state.loadAllCampaignActions, createCampaignAction: state.createCampaignAction, updateCampaignAction: state.updateCampaignAction, deleteCampaignAction: state.deleteCampaignAction })))
   const user = useAuthStore(state => state.user)
   const updateUseTestWorkflow = useAuthStore(state => state.updateUseTestWorkflow)
 
@@ -231,7 +232,7 @@ export default function ActionManagerModal({ onClose }: ActionManagerModalProps)
           <div className="action-manager-mode-bar">
             <div className="action-manager-mode-copy">
               <strong>Chạy bằng workflow test</strong>
-              <span>Khi bật, campaign của tài khoản admin hiện tại sẽ dùng workflow test.</span>
+              <span>Khi bật, chiến dịch của tài khoản admin hiện tại sẽ dùng workflow test.</span>
             </div>
             <label className="action-manager-mode-toggle">
               <input

@@ -139,7 +139,7 @@ function AffPartnerDetails({ summary, onCopy }: { summary: AffPartnerActive; onC
       {partner.status !== 'active' && (
         <div className="aff-partner-notice aff-partner-notice-warning">
           {partner.status === 'banned'
-            ? 'Mã giới thiệu của anh/chị đang bị khóa. Anh/chị liên hệ akaBiz để được hỗ trợ.'
+            ? 'Mã giới thiệu của anh/chị đang bị khoá. Anh/chị liên hệ akaBiz để được hỗ trợ.'
             : 'Mã giới thiệu của anh/chị đang tạm dừng, lượt giới thiệu mới chưa được tính hoa hồng.'}
         </div>
       )}

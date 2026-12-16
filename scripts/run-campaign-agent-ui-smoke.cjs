@@ -389,7 +389,7 @@ try{
  const withoutAccount=await validateLatest();assert(withoutAccount.snapshot.sections.includes('exclusions'));assert.equal(withoutAccount.snapshot.exclusions,undefined)
  await reply([{section:'general',patch:{accountIds:[11]}},optionEntry({enableMessage:true}),{section:'exclusions',accountId:11,patch:{name:'Loại trừ mới',matchMode:'or',rules:[{fieldId:1,operatorId:1,value:'friend',isEnabled:true,sortOrder:10}]}}]);await idle()
  await page.getByRole('textbox',{name:'Tên nhóm',exact:true}).waitFor();assert.equal(await page.getByRole('textbox',{name:'Tên nhóm',exact:true}).inputValue(),'Loại trừ mới')
- await page.locator('.exclusion-modal').getByRole('button',{name:'Hủy',exact:true}).click()
+ await page.locator('.exclusion-modal').getByRole('button',{name:'Huỷ',exact:true}).click()
  // Changing action keeps old source settings for undo, but they cannot block the new editor.
  for(const [sourceAction,sourceAccount,section,sourceFields,targetAction,targetAccount] of [
    ['zalo_message_friend',11,'options',{zaloMessageSendMode:'share'},'email_send',21],
@@ -467,7 +467,7 @@ try{
      await page.getByRole('button',{name:'Thêm data',exact:true}).click()
      const upload=page.locator('.campaign-import-modal');await upload.locator('#campaign-import-textbox').fill('123456789012345')
      await upload.getByRole('button',{name:'Kiểm tra dữ liệu',exact:true}).click()
-     await upload.getByRole('button',{name:'Chèn xuống chi tiết',exact:true}).click();await upload.waitFor({state:'hidden'})
+     await upload.getByRole('button',{name:'Thêm vào chiến dịch',exact:true}).click();await upload.waitFor({state:'hidden'})
    }
    const savesBefore=await page.evaluate(()=>window.agentSmoke.state.calls.filter(c=>c.method==='createCampaign').length)
    await page.getByRole('button',{name:'Tạo chiến dịch',exact:true}).click()

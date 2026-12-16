@@ -8,6 +8,7 @@ import { useAuthStore } from '../src/renderer/src/stores/authStore'
 import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const state: any = { calls: [], alerts: [], confirms: [], errors: [], insertedCount: null, nextId: 100, created: [] }
 // "Lấy data từ chiến dịch cũ": hai data, một của tài khoản 11 (có trong chiến dịch), một của tài khoản 22 (khác).
@@ -67,6 +68,7 @@ useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ messag
   state.confirms.push({ message, title: options?.title })
   if (state.acceptConfirm !== false) void confirm()
 } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 
 function App() {
   const [scenario, setScenario] = useState<any>({})

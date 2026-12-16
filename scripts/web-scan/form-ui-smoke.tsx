@@ -14,6 +14,7 @@ import { buildWebScanWorkbook, collectWebScanRecords, webScanFieldColumns } from
 import { normalizeWebScanCampaignSettings } from '../../src/shared/webScan'
 import { utils } from 'xlsx'
 import '../../src/renderer/src/styles/global.css'
+import { mirrorFormIssuesAsAlerts } from '../fixtures/form-issues-as-alerts'
 
 const accounts = [
   { id: 21, name: 'Website 1', flatformType: 'web', isActive: true, isDelete: false, status: 'chờ xử lý', loginStatus: 'đã đăng nhập', staffId: 7, organizationId: 1 },
@@ -70,6 +71,7 @@ useCampaignStore.setState({ accounts: accounts as any,
     { id: 'zalo_message_phone', name: 'Nhắn tin theo SĐT', flatformType: 'zalo', isActive: true, isDelete: false }] as any,
   campaigns: [], campaignCatalog: catalog as any, loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 useDesktopPollingStore.setState({ settings: { campaigns: 30, accounts: 30 } } as any)
 
 // Bảng / Excel của tab "Data tìm được": dựng từ dòng Lịch sử hành động giống lượt thật (mỗi lần dùng một dòng, dòng "Tìm data" có data dùng lại).

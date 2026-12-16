@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Activity, ListFilter, Sparkles, Trash2, X } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
+import { CAMPAIGN_LOG_KEEP, startCampaignLogFeed, useCampaignLogStore, type CampaignLogRow } from '../../stores/campaignLogStore'
 import CampaignAssistantTab from './CampaignAssistantTab'
 import CampaignSupportTab from './CampaignSupportTab'
 import CampaignDiagnosticsTab from './CampaignDiagnosticsTab'
@@ -23,12 +24,82 @@ interface LogPanelProps {
   onDiagnosticAction?: (campaign: CampaignListItem, action: CampaignPanelAction) => void
   /** Nút "Mở trang" của Hỏi đáp chiến dịch: trang Chiến dịch mở đúng màn (Thông tin tài khoản, Nhóm data, Quét data, Mẫu nội dung, Nâng cấp). */
   onOpenPage?: (page: AiChatGuidePage, campaign: CampaignListItem) => void
+  /** Giao diện mới: khung bên phải, hai tab trên cùng, mỗi dòng có tên chiến dịch bấm được. */
+  layout?: 'new' | 'classic'
+  onOpenCampaign?: (campaignId: number) => void
 }
 
 type LogPanelTab = 'progress' | 'assistant'
 
-export default function LogPanel({ assistantOpenRequest, isActive = true, diagnosticsRevision = 0, aiChatEnabled = false, onDiagnosticAction, onOpenPage }: LogPanelProps) {
-  const { logs, addLog, clearLogs, campaigns, accounts } = useCampaignStore()
+const logTimeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+
+function formatLogTime(timestamp: string): string {
+  const date = new Date(timestamp)
+  return Number.isNaN(date.getTime()) ? '' : logTimeFormat.format(date)
+}
+
+type LogTone = 'bad' | 'warn' | 'ok' | 'info'
+/** Màu của dòng theo ký hiệu đầu câu (bộ ký hiệu thống nhất của tiến trình). */
+const logTone = (message: string): LogTone => message.startsWith('❌') ? 'bad' : message.startsWith('⚠') || message.startsWith('⏸') ? 'warn' : message.startsWith('✅') ? 'ok' : 'info'
+
+const LogPaneRow = memo(function LogPaneRow({ log, onPreview, onOpenCampaign }: {
+  log: CampaignLogRow
+  onPreview: (filePath: string, title?: string) => void
+  onOpenCampaign?: (campaignId: number) => void
+}) {
+  const action = log.action?.type === 'block_screenshot_preview' && log.action.filePath ? log.action : null
+  return (
+    <div className={`log-row2 tone-${logTone(log.message)}`}>
+      <span className="log-row2-time">{formatLogTime(log.timestamp)}</span>
+      <span className="log-row2-dot" aria-hidden="true" />
+      <div>
+        {log.campaignName && (
+          <button type="button" className="log-row2-name" title={log.accountName ? `${log.campaignName} · ${log.accountName}` : log.campaignName}
+            disabled={!log.campaignId || !onOpenCampaign} onClick={() => { if (log.campaignId) onOpenCampaign?.(log.campaignId) }}>{log.campaignName}</button>
+        )}
+        <span className="log-row2-message">{log.message}</span>
+        {action && <button type="button" className="link-button" onClick={() => onPreview(action.filePath, action.title || log.message)}>Xem ảnh</button>}
+      </div>
+    </div>
+  )
+})
+
+// Dòng đã vẽ không vẽ lại khi có dòng mới (khoá theo số thứ tự, không theo vị trí).
+const LogRow = memo(function LogRow({ log, onPreview }: {
+  log: CampaignLogRow
+  onPreview: (filePath: string, title?: string) => void
+}) {
+  const action = log.action?.type === 'block_screenshot_preview' && log.action.filePath ? log.action : null
+  return (
+    <div className="log-entry">
+      <div className="log-meta">
+        <span className="log-time">{formatLogTime(log.timestamp)}</span>
+        {log.source === 'server' && (
+          <span className="log-source-server" title="Log từ akaAgent Zalo Server">SERVER</span>
+        )}
+      </div>
+      <span className="log-message">{log.message}</span>
+      {action && (
+        <button
+          type="button"
+          className="log-entry-action"
+          onClick={() => onPreview(action.filePath, action.title || log.message)}
+          title="Xem ảnh screenshot"
+        >
+          Xem
+        </button>
+      )}
+    </div>
+  )
+})
+
+export default function LogPanel({ assistantOpenRequest, isActive = true, diagnosticsRevision = 0, aiChatEnabled = false, onDiagnosticAction, onOpenPage, layout = 'classic', onOpenCampaign }: LogPanelProps) {
+  const isNewLayout = layout === 'new'
+  const [onlyProblems, setOnlyProblems] = useState(false)
+  const logs = useCampaignLogStore(state => state.logs)
+  const clearLogs = useCampaignLogStore(state => state.clear)
+  const campaigns = useCampaignStore(state => state.campaigns)
+  const accounts = useCampaignStore(state => state.accounts)
   const [activeTab, setActiveTab] = useState<LogPanelTab>('progress')
   const [filterAccountId, setFilterAccountId] = useState<number | null>(null)
   const [assistantCampaignSnapshot, setAssistantCampaignSnapshot] = useState<CampaignListItem | null>(null)
@@ -46,13 +117,7 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
     ? { key: assistantSelection.requestId, ...assistantSelection.aiChat } : null, [assistantSelection])
   const [screenshotPreviewError, setScreenshotPreviewError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!window.electronAPI) return
-    const unsubscribe = window.electronAPI.onCampaignLog((log) => {
-      addLog(log)
-    })
-    return () => unsubscribe()
-  }, [addLog])
+  useEffect(() => startCampaignLogFeed(), [])
 
   useEffect(() => {
     if (!assistantOpenRequest?.campaignId) return
@@ -158,11 +223,11 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
   }, [accounts, logs])
 
   const filteredLogs = useMemo(() => {
-    const visibleLogs = filterAccountId === null
+    const visibleLogs = filterAccountId === null && !onlyProblems
       ? [...logs]
-      : logs.filter(log => log.accountId === filterAccountId)
+      : logs.filter(log => (filterAccountId === null || log.accountId === filterAccountId) && (!onlyProblems || ['bad', 'warn'].includes(logTone(log.message))))
     return visibleLogs.reverse()
-  }, [filterAccountId, logs])
+  }, [filterAccountId, logs, onlyProblems])
 
   useEffect(() => {
     if (filterAccountId !== null && !accountOptions.some(account => account.id === filterAccountId)) {
@@ -170,7 +235,7 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
     }
   }, [accountOptions, filterAccountId])
 
-  const handlePreviewScreenshot = async (filePath: string, title?: string) => {
+  const handlePreviewScreenshot = useCallback(async (filePath: string, title?: string) => {
     if (!filePath || !window.electronAPI?.readBlockScreenshotDataUrl) return
     setScreenshotPreviewError(null)
     try {
@@ -182,10 +247,47 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
     } catch {
       setScreenshotPreviewError('Không thể tải ảnh screenshot.')
     }
-  }
+  }, [])
+
+  const assistantTitle = showAiChat ? (aiChatThread ? aiChatThread.campaignName || aiChatThread.projectName : 'Hội thoại của bạn') : assistantCampaign?.name || 'Chưa chọn chiến dịch'
+  const accountFilter = (
+    <select
+      value={filterAccountId ?? ''}
+      onChange={event => setFilterAccountId(event.target.value ? Number(event.target.value) : null)}
+      aria-label="Lọc tiến trình theo tài khoản"
+      title="Lọc tiến trình theo tài khoản"
+    >
+      <option value="">Tất cả tài khoản</option>
+      {accountOptions.map(account => (
+        <option key={account.id} value={account.id}>{account.name}</option>
+      ))}
+    </select>
+  )
+  const newLayoutHead = isNewLayout ? (
+    <>
+      <div className="log-pane-tabs" role="tablist" aria-label="Khung bên phải">
+        <button type="button" role="tab" aria-selected={activeTab === 'progress'} className={activeTab === 'progress' ? 'is-active' : ''} onClick={() => setActiveTab('progress')}>Tiến trình</button>
+        <button type="button" role="tab" aria-selected={activeTab === 'assistant'} className={activeTab === 'assistant' ? 'is-active' : ''} onClick={() => setActiveTab('assistant')}>
+          Trợ lý
+          {aiChatUnread > 0
+            ? <span className="ai-chat-dot" title={`${aiChatUnread} hội thoại có kết quả mới`} />
+            : aiChatPending && <span className="ai-chat-dot pending" title="Đang chờ trợ lý trả lời" />}
+        </button>
+      </div>
+      {activeTab === 'progress' ? (
+        <div className="log-pane-tools">
+          <button type="button" aria-pressed={!onlyProblems} className={`campaign-chip${onlyProblems ? '' : ' is-active'}`} onClick={() => setOnlyProblems(false)}>Tất cả</button>
+          <button type="button" aria-pressed={onlyProblems} className={`campaign-chip${onlyProblems ? ' is-active' : ''}`} onClick={() => setOnlyProblems(true)}>Chỉ lỗi</button>
+          {accountFilter}
+          <button type="button" className="btn btn-ghost btn-icon" onClick={clearLogs} title="Xoá các dòng đang hiện" aria-label="Xoá các dòng đang hiện"><Trash2 size={14} /></button>
+        </div>
+      ) : <div className="log-pane-context" title={assistantTitle}>{assistantTitle}</div>}
+    </>
+  ) : null
 
   return (
-    <div className="campaign-panel">
+    <div className={`campaign-panel${isNewLayout ? ' log-pane' : ''}`}>
+      {newLayoutHead}
       {screenshotPreview && (
         <div
           className="modal-overlay"
@@ -252,7 +354,7 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
           </div>
         </div>
       )}
-      <div className={`campaign-panel-header log-panel-header${activeTab === 'assistant' ? ' log-panel-header-assistant' : ''}`}>
+      {!isNewLayout && <div className={`campaign-panel-header log-panel-header${activeTab === 'assistant' ? ' log-panel-header-assistant' : ''}`}>
         <span className="campaign-panel-title">{activeTab === 'assistant' ? (showAiChat ? 'Hỏi đáp' : assistantMode === 'diagnostics' ? 'Chẩn đoán' : assistantMode === 'ask' ? 'Hỏi AI' : 'Trợ lý AI') : 'Tiến trình'}</span>
         {activeTab === 'progress' ? (
           <button className="btn btn-ghost btn-icon" onClick={clearLogs} title="Xoá log">
@@ -267,9 +369,9 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
             <span className="log-panel-campaign-name">{assistantCampaign?.name || 'Chưa chọn chiến dịch'}</span>
           </span>
         )}
-      </div>
+      </div>}
 
-      <div className="log-panel-tabs">
+      {!isNewLayout && <div className="log-panel-tabs">
         <button
           type="button"
           className={`log-panel-tab ${activeTab === 'progress' ? 'active' : ''}`}
@@ -289,22 +391,12 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
             ? <span className="ai-chat-dot" title={`${aiChatUnread} hội thoại có kết quả mới`} />
             : aiChatPending && <span className="ai-chat-dot pending" title="Đang chờ trợ lý trả lời" />}
         </button>
-      </div>
+      </div>}
 
-      {activeTab === 'progress' && (
+      {!isNewLayout && activeTab === 'progress' && (
         <div className="log-panel-filter">
           <ListFilter size={14} aria-hidden="true" />
-          <select
-            value={filterAccountId ?? ''}
-            onChange={event => setFilterAccountId(event.target.value ? Number(event.target.value) : null)}
-            aria-label="Lọc tiến trình theo tài khoản"
-            title="Lọc tiến trình theo tài khoản"
-          >
-            <option value="">Tất cả tài khoản</option>
-            {accountOptions.map(account => (
-              <option key={account.id} value={account.id}>{account.name}</option>
-            ))}
-          </select>
+          {accountFilter}
         </div>
       )}
 
@@ -316,36 +408,18 @@ export default function LogPanel({ assistantOpenRequest, isActive = true, diagno
           {filteredLogs.length === 0 ? (
             <div className="empty-state">
               <div className="empty-state-text">
-                {logs.length === 0 ? 'Chưa có log nào' : 'Không có log của tài khoản này'}
+                {logs.length === 0 ? 'Dòng mới sẽ hiện ở đây khi có chiến dịch chạy trên máy này.' : onlyProblems ? 'Không có dòng lỗi nào.' : 'Tài khoản này chưa có dòng nào.'}
               </div>
             </div>
+          ) : isNewLayout ? (
+            <>
+              {filteredLogs.map(log => <LogPaneRow key={log.seq} log={log} onPreview={handlePreviewScreenshot} onOpenCampaign={onOpenCampaign} />)}
+              <p className="log-pane-hint">Giữ {CAMPAIGN_LOG_KEEP} dòng gần nhất của máy này. Lịch sử đầy đủ nằm ở mục Nhật ký của từng chiến dịch.</p>
+            </>
           ) : (
-            filteredLogs.map((log, i) => {
-              const action = log.action?.type === 'block_screenshot_preview' && log.action.filePath
-                ? log.action
-                : null
-              return (
-                <div key={i} className="log-entry">
-                  <div className="log-meta">
-                    <span className="log-time">{new Date(log.timestamp).toLocaleTimeString('vi-VN')}</span>
-                    {log.source === 'server' && (
-                      <span className="log-source-server" title="Log từ akaAgent Zalo Server">SERVER</span>
-                    )}
-                  </div>
-                  <span className="log-message">{log.message}</span>
-                  {action && (
-                    <button
-                      type="button"
-                      className="log-entry-action"
-                      onClick={() => handlePreviewScreenshot(action.filePath, action.title || log.message)}
-                      title="Xem ảnh screenshot"
-                    >
-                      Xem
-                    </button>
-                  )}
-                </div>
-              )
-            })
+            filteredLogs.map(log => (
+              <LogRow key={log.seq} log={log} onPreview={handlePreviewScreenshot} />
+            ))
           )}
         </div>
       ) : assistantMode === 'diagnostics' || showAiChat ? null : (

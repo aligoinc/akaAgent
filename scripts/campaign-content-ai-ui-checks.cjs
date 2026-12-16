@@ -17,7 +17,7 @@ module.exports = async page => {
   await resolve({ edits: [{ index: 0, content: 'Chào {{name}}', emailSubject: null }], additions: [{ sourceIndex: 0, content: 'Xin chào {{name}}', emailSubject: null }] })
   await panel.waitFor({ state: 'detached' })
   assert.deepEqual((await request()).items, [{ content: 'Chào {{name}}', emailSubject: null }, { content: 'Xin chào {{name}}', emailSubject: null }])
-  await panel.getByRole('button', { name: 'Hủy yêu cầu' }).click()
+  await panel.getByRole('button', { name: 'Huỷ yêu cầu' }).click()
   await resolve({ edits: [{ index: 0, content: 'STALE', emailSubject: null }], additions: [] })
   await panel.getByRole('button', { name: 'Đóng nhập nội dung AI' }).click()
   assert.equal((await request()).items[0].content, 'Chào {{name}}')

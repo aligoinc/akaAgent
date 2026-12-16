@@ -110,7 +110,7 @@ function TargetChecklist({ options, selected, onChange, loading, error, onReload
           )
         })}
         {!loading && !error && filtered.length > shown.length && (
-          <p className="nc-picker-empty">Đang hiện {shown.length}/{filtered.length}. Nhập từ khóa để thu hẹp danh sách.</p>
+          <p className="nc-picker-empty">Đang hiện {shown.length}/{filtered.length}. Nhập từ khoá để thu hẹp danh sách.</p>
         )}
       </div>
       {hint && <p className="nc-hint">{hint}</p>}

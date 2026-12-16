@@ -10,6 +10,7 @@ import { useUiStore } from '../src/renderer/src/stores/uiStore'
 import { normalizeEntitlements } from '../src/renderer/src/utils/entitlements'
 import '../src/renderer/src/styles/global.css'
 import exclusionPage from './fixtures/send-exclusion-ui-page.json'
+import { mirrorFormIssuesAsAlerts } from './fixtures/form-issues-as-alerts'
 
 const state: any = { calls: [], requests: [], pending: [], cancels: [], alerts: [], errors: [], deadlines: [] }
 // This fixture exercises AI/drafts. The status-choice dialog has its own edit-flow suite.
@@ -73,6 +74,7 @@ useAuthStore.setState({ user: { staffId: 7, organizationId: 9, entitlements: nor
 useCampaignStore.setState({ accounts: [account], campaignActions: actions as any, campaigns: [],
   loadCampaigns: async () => {}, loadAccountGroups: async () => {}, loadAccounts: async () => {}, loadCampaignActions: async () => {} })
 useUiStore.setState({ showAlert: (message, type) => { state.alerts.push({ message, type }) }, showConfirm: (_message, confirm) => { void confirm() } })
+mirrorFormIssuesAsAlerts(message => state.alerts.push({ message, type: 'error' }))
 function App() {
   const [generation, setGeneration] = useState(0), [closed, setClosed] = useState(false)
   const [draft, setDraft] = useState<any>(), [newForm, setNewForm] = useState(false)

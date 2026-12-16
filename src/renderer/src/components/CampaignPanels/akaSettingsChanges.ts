@@ -47,7 +47,7 @@ export function describeFacebookAiChanges(kind: FacebookAiKind, current: Faceboo
     const before: FacebookAiValue | undefined = current[key]
     if (JSON.stringify(before ?? null) === JSON.stringify(after ?? null)) continue
     const options = { choices: Boolean(field.choices), idsUnit: field.type === 'ids' ? 'tài khoản' : undefined }
-    const label = key === 'keywords' ? 'Danh sách từ khóa' : fieldLabel(field.label)
+    const label = key === 'keywords' ? 'Danh sách từ khoá' : fieldLabel(field.label)
     const beforeText = formatAkaSettingsValue(before, options)
     const afterText = formatAkaSettingsValue(after, options)
     if (beforeText !== afterText || key === 'accountIds') changes.push({ label, before: beforeText, after: afterText })

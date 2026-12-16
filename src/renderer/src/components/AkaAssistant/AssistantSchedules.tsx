@@ -140,7 +140,7 @@ function ScheduleForm({ schedule, template, list, nowMs, onDone, onCancel }: {
     {limitMessage && !error && <p className="assistant-inline-error" role="alert">{limitMessage}</p>}
     {error && <p className="assistant-inline-error" role="alert">{error}</p>}
     <div className="assistant-form-actions">
-      <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>Hủy</button>
+      <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>Huỷ</button>
       <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Đang lưu…' : schedule ? 'Lưu thay đổi' : 'Lưu lịch'}</button>
     </div>
   </form>
@@ -255,11 +255,11 @@ export function AssistantSchedules({ scope, active, view, onView, revision, onRu
     } finally { setBusyId(null) }
   }
   const remove = (schedule: AiSchedule) => showConfirm(
-    `Xóa lịch “${schedule.name}”? Trợ lý sẽ không chạy lịch này nữa. Các kết quả đã có vẫn giữ trong cuộc trò chuyện.`,
+    `Xoá lịch “${schedule.name}”? Trợ lý sẽ không chạy lịch này nữa. Các kết quả đã có vẫn giữ trong cuộc trò chuyện.`,
     async () => {
       const removed = await act(schedule, () => controlApi.aiAssistant.deleteSchedule(schedule.id))
       if (removed) setUndo(removed)
-    }, { title: 'Xóa hẹn lịch', confirmText: 'Xóa lịch', variant: 'danger' })
+    }, { title: 'Xoá hẹn lịch', confirmText: 'Xoá lịch', variant: 'danger' })
   const runNow = async (schedule: AiSchedule) => {
     setBusyId(schedule.id)
     try {
@@ -297,7 +297,7 @@ export function AssistantSchedules({ scope, active, view, onView, revision, onRu
       </div>
     </div>
     {list && !list.enabled && <p className="assistant-banner" role="status">Hẹn lịch aka đang tạm tắt. Các lịch đã đặt được giữ nguyên và sẽ chạy lại khi tính năng bật.</p>}
-    {undo && <p className="assistant-banner" role="status">Đã xóa lịch “{undo.name}”.
+    {undo && <p className="assistant-banner" role="status">Đã xoá lịch “{undo.name}”.
       <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { const restored = await act(undo, () => controlApi.aiAssistant.scheduleAction(undo.id, 'restore')); if (restored) setUndo(null) }}>Hoàn tác</button>
     </p>}
     {status === 'error' && !list && <div className="assistant-bubble assistant-bubble-error" role="alert"><AlertCircle size={16} aria-hidden="true" /><div><p>{error}</p><button type="button" className="btn btn-secondary btn-sm" onClick={load}>Thử lại</button></div></div>}
@@ -337,7 +337,7 @@ export function AssistantSchedules({ scope, active, view, onView, revision, onRu
               onClick={() => void act(schedule, () => controlApi.aiAssistant.scheduleAction(schedule.id, 'resume'), 'Đã bật lại lịch.')}><Play size={13} aria-hidden="true" /> Bật lại</button>
             : <button type="button" className="btn btn-secondary btn-sm" disabled={busyId === schedule.id}
               onClick={() => void act(schedule, () => controlApi.aiAssistant.scheduleAction(schedule.id, 'pause'), 'Đã tạm dừng lịch.')}><Pause size={13} aria-hidden="true" /> Tạm dừng</button>}
-          <button type="button" className="btn btn-ghost btn-sm" disabled={busyId === schedule.id} onClick={() => remove(schedule)} aria-label={`Xóa lịch ${schedule.name}`}><Trash2 size={13} aria-hidden="true" /> Xóa</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busyId === schedule.id} onClick={() => remove(schedule)} aria-label={`Xoá lịch ${schedule.name}`}><Trash2 size={13} aria-hidden="true" /> Xoá</button>
         </div>
       </li>)}
     </ul>}
