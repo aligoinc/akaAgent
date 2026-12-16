@@ -1,0 +1,229 @@
+{
+ "markers_prev_files_missing": [
+  "dist/build-10.0.0-work/markers-new.json",
+  "dist/build-10.1.0-work/markers-new.json",
+  "dist/build-10.2.0-work/markers-new.json",
+  "dist/build-10.3.0-work/markers-new.json",
+  "dist/build-10.4.0-work/markers-new.json",
+  "dist/build-10.5.0-work/markers-new.json",
+  "dist/build-10.6.0-work/markers-new.json",
+  "dist/build-10.7.0-work/markers-new.json",
+  "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+  "dist/build-10.8.0-work/markers-new.json",
+  "dist/build-10.9.0-work/markers-new.json",
+  "dist/build-11.0.0-work/markers-new.json",
+  "dist/build-11.1.0-work/markers-new.json",
+  "dist/build-11.2.0-work/markers-new.json",
+  "dist/build-11.3.0-work/markers-new.json"
+ ],
+ "markers_prev_checked": 142,
+ "version": "12.2.0",
+ "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.2.0",
+ "source_branch": "codex/release-12.2.0",
+ "source_commit": "ab36772f40568ae16fec01a89ebc0255aeb76012",
+ "source_base_commit": "5419aa6a7131b6feb809448b82292499e8350d59",
+ "version_overlay": [
+  "package.json",
+  "package-lock.json",
+  "version.txt"
+ ],
+ "version_note": "Commit đổi version ab36772f trên nhánh codex/release-12.2.0 (nền dev_3 5419aa6a sau #1035).",
+ "worktree_used": true,
+ "verified_at": "2026-12-16T12:23:34.850Z",
+ "source_inputs_verified": 3158,
+ "checks": {
+  "typecheck_node": "passed",
+  "typecheck_renderer": "passed",
+  "packaged_output_parity": "passed",
+  "desktop_secret_absence": "passed",
+  "source_markers": "passed",
+  "existing_installers_preserved": 38,
+  "host_native_restored": true
+ },
+ "artifacts": [
+  {
+   "id": "win",
+   "platform": "Windows x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.2.0/dist/akaAgent-Setup-12.2.0.exe",
+   "version": "12.2.0",
+   "resource_version": "12.2.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 627,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 171,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "pe_versions": {
+    "installer": {
+     "version": "12.2.0",
+     "file_version_ms": 786434,
+     "string_file_version": [
+      "12.2.0"
+     ],
+     "string_product_version": [
+      "12.2.0"
+     ],
+     "machine": "14c",
+     "authenticode_present": false
+    },
+    "app": {
+     "version": "12.2.0",
+     "file_version_ms": 786434,
+     "string_file_version": [
+      "12.2.0"
+     ],
+     "string_product_version": [
+      "12.2.0.0"
+     ],
+     "machine": "8664",
+     "authenticode_present": false
+    }
+   },
+   "installer_payload_parity": true,
+   "bytes": 154326371,
+   "sha256": "20af0a70558b85f04111b06513b7f6511d9108aded8055230c77ae77cbf766a0",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.2.0/akaAgent-Setup-12.2.0.exe"
+  },
+  {
+   "id": "arm",
+   "platform": "macOS ARM64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.2.0/dist/akaAgent.dmg",
+   "version": "12.2.0",
+   "resource_version": "12.2.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 171,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "arm64",
+    "bundle_short_version": "12.2.0",
+    "bundle_version": "12.2.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 183789417,
+   "sha256": "c14d3ce52bd335d72bc8dc1efbfbf749b2fd3d49ce1ce752f573fe82516adb1f",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.2.0/akaAgent.dmg"
+  },
+  {
+   "id": "intel",
+   "platform": "macOS Intel x64",
+   "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.2.0/dist/akaAgentIntel.dmg",
+   "version": "12.2.0",
+   "resource_version": "12.2.0",
+   "main": "./out/main/index.js",
+   "packaged_output_files": 108,
+   "credential_scan_files": 631,
+   "credential_checks": {
+    "server_private_resource_absent": true,
+    "service_role_jwt_absent": true,
+    "supabase_secret_token_absent": true,
+    "previous_anon_absent": true
+   },
+   "source_markers_checked": 171,
+   "new_markers_absent_in_1050": true,
+   "windows_execution_tested": false,
+   "native_modules_checked": 2,
+   "mac_checks": {
+    "architecture": "x86_64",
+    "bundle_short_version": "12.2.0",
+    "bundle_version": "12.2.0",
+    "signature": "ad-hoc verified",
+    "native_sqlite_load": true,
+    "dmg_checksum": true,
+    "mounted_payload_parity": true,
+    "apple_notarized": false
+   },
+   "bytes": 190962683,
+   "sha256": "062e8b0be839a253b413fbaf2cd24a92e5b748e2d9108867070718bd25a3a2de",
+   "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.2.0/akaAgentIntel.dmg"
+  }
+ ],
+ "uploaded": false,
+ "published": false,
+ "database_changed": false,
+ "app_server_built": true,
+ "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.2.0-work",
+ "app_server": {
+  "file": "akaAgent-Zalo-Server-Internal-Setup-12.2.0.exe",
+  "bytes": 140748282,
+  "sha256": "a1d5b2b39768d9e9462ebf28f5a3fdf1331b71ba96d519c252dd6be248a1de27",
+  "built_vn": "2026-12-16 19:19:30 - 19:20:45",
+  "private_dir": "dist-server/private/2026-12-16T12-19-30-688Z",
+  "verify_private_server_build": "passed",
+  "installed_on_vps": false,
+  "changed_files_since_12_1_0": 24,
+  "note": "Không tệp nào chạm đường gửi Zalo Server: TikTok (#1032, #1034), hộp thư Page (#1031) chỉ chạy trên Desktop; công tắc máy chủ (#1033) App Server không đọc, vẫn nối cloud."
+ },
+ "deploys": {
+  "chatapi_api": {
+   "commit": "b5f73dd",
+   "image": "registry.fly.io/aka-agent-chat-api:dev-b5f73dd-20261216@sha256:677b9f5e3932617bde440bce20188f07e9d51d606941ea176649dfd35aa42f92",
+   "time_vn": "2026-12-16 19:20:51 - 19:21:08",
+   "rollback": "dev-4ebe06d-20261215@sha256:f1d6f51b6995e072883bb334512d532e989698f8bb9ac84d1e18a55a3101be2b"
+  },
+  "chatapi_worker": {
+   "commit": "b5f73dd",
+   "image": "same as chatapi_api",
+   "time_vn": "SIGTERM 19:21:25, stopped 19:21:33, started 19:21:44",
+   "rollback": "dev-4ebe06d-20261215@sha256:f1d6f51b6995e072883bb334512d532e989698f8bb9ac84d1e18a55a3101be2b"
+  },
+  "chatapi_zalo_runtime": {
+   "kept": "dev-e6ac80c-20261213",
+   "reason": "runtime-protocol / zalo-zca-adapter / apps/zalo-server-runtime không đổi"
+  },
+  "chat_web": {
+   "kept": "chatweb-e33ec2a-20261215",
+   "reason": "dev_1 4253990 chỉ đổi AGENTS.md / CLAUDE.md"
+  },
+  "web": {
+   "commit": "7d73e140",
+   "image": "registry.fly.io/aka-agent-web-app:web-7d73e140-20261216@sha256:3735c7701c990bb153c6b45466d9f23fec14f894a9b40e9d753de42fe01b5e0a",
+   "time_vn": "2026-12-16 19:21:52 - 19:22:28",
+   "release": "v185",
+   "index_js_bytes": 1917404,
+   "rollback": "web-beb6fe39-20261215-233455 (v184)"
+  }
+ },
+ "release_checks": {
+  "command": "scripts/release-checks/run.cjs --base bdaeb4f0",
+  "minutes": 13.7,
+  "passed": 220,
+  "known_failures": 4,
+  "unexplained": 9,
+  "unexplained_explained": 9,
+  "skipped_unchanged": 8,
+  "skipped_missing_data": 3,
+  "notes": {
+   "same_as_12_1_0": [
+    "server-rest-smoke (bản chép 19/19)",
+    "post-bump-fixes-smoke",
+    "sheet-sync-rows-smoke",
+    "schedule-fixes-sim"
+   ],
+   "fb-v684-smoke": "chạy riêng 25/25 (chập chờn khi máy bận)",
+   "session-clock-skew-smoke": "bản chép của bộ kiểm chưa khai ./serverTarget (#1033); khai thêm thì 15/15",
+   "account-actions-smoke": "bài kiểm chưa khai ./tiktokMessage (#1032); bản chép đạt",
+   "limit-progress-smoke": "bài kiểm chưa khai ./tiktokMessage (#1032); bản chép đạt",
+   "repeat-scheduler-smoke": "src/shared/campaignRepeat.ts khác bản WebApp (#1032 thêm tiktok_message); bỏ bước so WebApp thì 28/28"
+  }
+ }
+}
