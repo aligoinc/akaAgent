@@ -50,7 +50,7 @@ function App() {
   return (
     <div style={{ height: '100vh', display: 'flex' }}>
       <TopBar activePage={page} onPageChange={next => { state.pages.push(next); setPage(next) }} onOpenDataScan={noop} onOpenMediaLibrary={noop} onOpenProxyManager={noop} onOpenDataGroups={noop}
-        onOpenAccounts={() => { setPage('campaigns'); useUiLayoutStore.getState().setAccountsOpen(true) }} onOpenAccountInfo={noop} onOpenGeneralSettings={noop} onOpenChangePassword={noop} onOpenAffPartner={noop}
+        onOpenAccounts={() => { setPage('campaigns'); useUiLayoutStore.getState().showAccounts() }} onOpenAccountInfo={noop} onOpenGeneralSettings={noop} onOpenChangePassword={noop} onOpenAffPartner={noop}
         onOpenEngineErrorReview={noop} onOpenNotifications={noop} currentVersion="12.2.0" checkingUpdate={false} onCheckUpdate={noop} />
       <div className="app-main">
         <div style={{ display: page === 'campaigns' ? 'flex' : 'none', flex: 1, minWidth: 0 }}>

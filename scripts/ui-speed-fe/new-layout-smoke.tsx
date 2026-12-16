@@ -67,6 +67,7 @@ const handlers: Record<string, any> = {
   effectivenessReport: (request: any) => request.kind === 'overview' ? { ok: true, data: { totals: { success: 64, failure: 5 }, message: { responded: 14 } } } : { ok: false, code: 'x', message: 'x' },
   aiAssistantCall: () => ({ ok: false, status: 404, code: 'not_found', message: '' }),
   getCampaignLog: () => '',
+  getAccountActionOverview: () => [],
   listCampaignInputDataPage: (query: any) => {
     state.dataCalls.push(structuredClone(query))
     const rows = Array.from({ length: 12 }, (_item, index) => ({ id: index + 1, campaignId: query.campaignId, name: `Khách ${index + 1}`, phone: `09000000${String(index).padStart(2, '0')}`, uid: '', email: '', note: index === 3 ? 'Số không có Zalo' : null,
@@ -111,7 +112,7 @@ function App() {
   return (
     <div style={{ height: '100vh', display: 'flex' }}>
       <TopBar activePage={page} onPageChange={next => { state.pages.push(next); setPage(next) }} onOpenDataScan={noop} onOpenMediaLibrary={noop} onOpenProxyManager={noop} onOpenDataGroups={noop}
-        onOpenAccounts={() => { setPage('campaigns'); useUiLayoutStore.getState().setAccountsOpen(true) }} onOpenAccountInfo={noop} onOpenGeneralSettings={noop} onOpenChangePassword={noop} onOpenAffPartner={noop}
+        onOpenAccounts={() => { setPage('campaigns'); useUiLayoutStore.getState().showAccounts() }} onOpenAccountInfo={noop} onOpenGeneralSettings={noop} onOpenChangePassword={noop} onOpenAffPartner={noop}
         onOpenEngineErrorReview={noop} onOpenNotifications={noop} currentVersion="12.2.0" checkingUpdate={false} onCheckUpdate={noop} />
       <div className="app-main">
         <div style={{ display: page === 'campaigns' ? 'flex' : 'none', flex: 1, minWidth: 0 }}>

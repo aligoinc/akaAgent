@@ -2,6 +2,7 @@
 // DB cũ chưa trả accountActivity (docs/ACCOUNT_CAMPAIGN_LIST_SORT_PLAN.md mục 2). Không kết nối production.
 // Chạy bằng scripts/run-account-list-view-ui-smoke.cjs.
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import AccountPanel from '../src/renderer/src/components/CampaignPanels/AccountPanel'
 import { useCampaignStore } from '../src/renderer/src/stores/campaignStore'
@@ -57,7 +58,8 @@ load(true)
 let remount: () => void = () => {}
 function App() {
   const [generation, setGeneration] = useState(0)
-  remount = () => setGeneration(value => value + 1)
+  // Dựng lại ngay trong lời gọi: bài kiểm đọc trang liền sau đó, không được thấy bản cũ.
+  remount = () => flushSync(() => setGeneration(value => value + 1))
   return (
     <div style={{ width: 420, height: 980, display: 'flex' }}>
       <AccountPanel key={generation} onOpenRandomPlan={() => {}} onOpenAccountInfo={() => {}} />

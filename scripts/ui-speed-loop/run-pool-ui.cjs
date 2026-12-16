@@ -16,7 +16,7 @@ const { load, rng, issueBook, BAD_TEXT } = require('./lib.cjs')
 const ROW_MAX_WIDE = 170
 /** Thẻ ba tầng (cửa sổ 1024px): cao nhất khi tên 2 dòng, ghi chú 2 dòng và có nút việc cần làm ("Mở trình duyệt"), ~304px. */
 const ROW_MAX_NARROW = 320
-/** Danh sách 601–800px (laptop 1280 / 1366 khi khung Tiến trình mở): bảng bốn cột như Web, dòng thấp hơn thẻ ba tầng nhiều. */
+/** Danh sách 521–800px (laptop 1280 / 1366 khi khung Tiến trình mở): bảng bốn cột như Web, dòng thấp hơn thẻ ba tầng nhiều. */
 const ROW_MAX_FOUR = 190
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((out, item, index, all) => item.startsWith('--') ? [...out, [item.slice(2), all[index + 1]]] : out, []))
@@ -220,11 +220,11 @@ async function main() {
     }
     await page.keyboard.press('Escape')
 
-    // 3b. laptop 1280px: danh sách 601–800px là bảng bốn cột (Giới hạn lượt thành dòng thứ hai), không phải thẻ ba tầng.
+    // 3b. laptop 1280px (hiện cả khung Tài khoản): danh sách 521–800px là bảng bốn cột (Giới hạn lượt thành dòng thứ hai), không phải thẻ ba tầng.
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.waitForTimeout(400)
     // Dòng ngoài màn chưa được vẽ (content-visibility): cuộn qua cả danh sách, đo các dòng đang hiện ở mỗi lần cuộn.
-    const four = await page.evaluate(async () => {
+    const measureRows = () => page.evaluate(async () => {
       const container = [...document.querySelectorAll('*')].find(el => getComputedStyle(el).containerName === 'campaign-list')
       const scroller = document.querySelector('.campaign-table-scroll') || container
       const seen = new Map()
@@ -255,8 +255,9 @@ async function main() {
         rows: [...seen.values()]
       }
     })
+    const four = await measureRows()
     book.check('ui.four.coverage: cuộn không đo được đủ dòng ở laptop 1280px', four.rows.length >= campaigns.length * 0.9, { measured: four.rows.length, campaigns: campaigns.length })
-    book.check('ui.four.layout: laptop 1280px mà danh sách không phải bảng bốn cột', four.width > 600 && four.width <= 800 && four.headerShown && four.headerCells.length === 4, { width: four.width, headerCells: four.headerCells })
+    book.check('ui.four.layout: laptop 1280px mà danh sách không phải bảng bốn cột', four.width > 520 && four.width <= 800 && four.headerShown && four.headerCells.length === 4, { width: four.width, headerCells: four.headerCells })
     for (const row of four.rows) {
       const campaign = campaigns.find(c => c.id === row.id) || {}
       book.check(`ui.four.height: dòng cao bất thường ở laptop 1280px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= ROW_MAX_FOUR, { id: row.id, h: row.h, corrupt: campaign.corrupt || null })
@@ -268,14 +269,8 @@ async function main() {
     // 4. màn hẹp
     await page.setViewportSize({ width: 1024, height: 700 })
     await page.waitForTimeout(400)
-    const narrow = await page.$$eval('.campaign-row2', nodes => nodes.map(node => ({ id: Number(node.getAttribute('data-campaign-id')), over: node.scrollWidth - node.clientWidth, h: node.getBoundingClientRect().height,
-      clash: (() => {
-        const box = sel => node.querySelector(sel)?.getBoundingClientRect()
-        const meet = (a, b) => a && b && a.width && b.width && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
-        const cells = ['.campaign-row2-name', '.campaign-row2-status', '.campaign-row2-limits', '.campaign-row2-act', '.campaign-row2-account', '.campaign-row2-date'].map(box)
-        for (let i = 0; i < cells.length; i += 1) for (let j = i + 1; j < cells.length; j += 1) if (meet(cells[i], cells[j])) return `ô ${i} đè ô ${j}`
-        return ''
-      })() })))
+    const narrow = (await measureRows()).rows
+    book.check('ui.narrow.coverage: cuộn không đo được đủ dòng ở cửa sổ 1024px', narrow.length >= campaigns.length * 0.8, { measured: narrow.length, campaigns: campaigns.length })
     for (const row of narrow) {
       const campaign = campaigns.find(c => c.id === row.id) || {}
       book.check(`ui.narrow.overflow: dòng tràn ngang ở cửa sổ 1024px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.over <= 1, { id: row.id, corrupt: campaign.corrupt || null, over: row.over, name: (campaign.name || '').slice(0, 60) })

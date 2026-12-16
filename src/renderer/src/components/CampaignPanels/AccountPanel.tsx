@@ -2,9 +2,8 @@ import FacebookRandomRunConfigModal from './FacebookRandomRunConfigModal'
 import WebEnrichmentModal from './WebEnrichmentModal'
 import { useWebEnrichmentState } from '../../hooks/useWebEnrichmentState'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { ExternalLink, FolderCog, Loader2, Play, Plus, Search, ServerCog, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronsLeft, ExternalLink, FolderCog, Layers, Loader2, MoreVertical, Play, Plus, Search, ServerCog, SlidersHorizontal, X } from 'lucide-react'
 import { useCampaignStore } from '../../stores/campaignStore'
-import { useUiLayoutStore } from '../../stores/uiLayoutStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '../../stores/authStore'
 import { AutoAccount, ZaloLoginQrEvent, EmailAccountConfig, type CampaignConfig } from '../../../../shared/types'
@@ -37,7 +36,7 @@ import { campaignHasLocalOnlyMedia } from './localCampaignMedia'
 import {
   ACCOUNT_LIST_ACTIVITY_SORTS, ACCOUNT_LIST_LOGIN_FILTERS, ACCOUNT_LIST_PLATFORMS, ACCOUNT_LIST_RUN_FILTERS, ACCOUNT_LIST_SORTS,
   ACCOUNT_LIST_TEXT, DEFAULT_ACCOUNT_LIST_FILTERS, DEFAULT_ACCOUNT_LIST_VIEW, accountListStorageKey, accountPlatformOf,
-  accountTimeLine, buildAccountListGroups, countActiveAccountFilters, effectiveAccountSort, matchesAccountLoginFilter,
+  accountTimeLine, buildAccountListGroups, countActiveAccountFilters, effectiveAccountSort, isAccountLoggedIn, matchesAccountLoginFilter,
   matchesAccountRunFilter, parseAccountListView, serializeAccountListView,
   type AccountListFilters, type AccountListView, type AccountLoginFilter, type AccountPlatformFilter, type AccountRunFilter, type AccountSortKey
 } from '../../../../shared/accountListView'
@@ -49,8 +48,17 @@ interface AccountPanelProps {
   onFilterCampaigns?: (accountId: number | null) => void
   onOpenRandomPlan: (accountId: number) => void
   onOpenAccountInfo: (accountId: number) => void
-  /** Bảng nổi của giao diện mới: mỗi dòng có sẵn một nút hay dùng nhất ở bên phải. */
-  quickActions?: boolean
+  /**
+   * Khung bên trái của giao diện mới (như panel Tài khoản của Web): bấm tài khoản để lọc chiến dịch, bấm đúp xem thông tin,
+   * nút ⋮ mở menu, nút việc cần làm trên thẻ. Tìm, lọc, sắp xếp và cách xếp nhóm giữ nguyên như giao diện cũ. Không truyền = giao diện cũ.
+   */
+  side?: AccountPanelSide
+}
+
+export interface AccountPanelSide {
+  filterAccountId: number | null
+  onCollapse: () => void
+  onOpenCampaign?: (campaignId: number) => void
 }
 
 type AccountVisualState = 'ready' | 'running' | 'blocked' | 'restricted' | 'disabled' | 'default'
@@ -181,7 +189,7 @@ export const WEBSITE_ACCOUNT_TEXT = {
   empty: 'Chưa có tài khoản. Bấm nút + (Thêm tài khoản) rồi chọn trang.'
 } as const
 
-export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan, quickActions = false }: AccountPanelProps) {
+export default function AccountPanel({ editAccountRequest, onAccountFormClosed, onNavigateToBrowser, onFilterCampaigns, onOpenAccountInfo, onOpenRandomPlan, side }: AccountPanelProps) {
   const [randomConfig, setRandomConfig] = useState<{ account: AutoAccount; enable: boolean } | null>(null)
   const toggleRandom = async (account: AutoAccount) => {
     try {
@@ -653,14 +661,14 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     return parts.join(' · ')
   }
 
-  const runningCampaignNamesByAccountId = useMemo(() => {
-    const namesByAccountId = new Map<number, string[]>()
+  const runningCampaignsByAccountId = useMemo(() => {
+    const byAccountId = new Map<number, { id: number; name: string }[]>()
     ;(campaignPage?.runningCampaigns || []).forEach(campaign => {
-      const names = namesByAccountId.get(campaign.accountId) || []
-      if (!names.includes(campaign.name)) names.push(campaign.name)
-      namesByAccountId.set(campaign.accountId, names)
+      const items = byAccountId.get(campaign.accountId) || []
+      if (!items.some(item => item.name === campaign.name)) items.push({ id: campaign.id, name: campaign.name })
+      byAccountId.set(campaign.accountId, items)
     })
-    return namesByAccountId
+    return byAccountId
   }, [campaignPage])
 
   // Website: chọn trang ở lưới "Trang" ngay dưới (Batdongsan, Nhà Tốt… hoặc Website chung chỉ để tìm data).
@@ -1296,57 +1304,110 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
     }
   }
 
-  /** Mất đăng nhập: nút đăng nhập. Còn lại: lọc chiến dịch của tài khoản rồi đóng bảng. */
+  /** Việc cần làm ngay trên thẻ của khung bên trái (như Web): mở lại, đăng nhập, tiếp tục. Không có việc gì thì không có nút. */
+  const [quickBusyId, setQuickBusyId] = useState<number | null>(null)
   const renderQuickAction = (account: AutoAccount) => {
-    const lost = account.loginStatus !== 'đã đăng nhập'
-    if (account.flatformType === 'web') return null
-    const viaBrowser = account.flatformType === 'facebook' || account.flatformType === 'tiktok' || account.isZaloShowWeb
-    const login = lost && viaBrowser ? { label: 'Mở trình duyệt', run: () => handleViewBrowser(account.id) }
-      : lost && account.flatformType === 'zalo' ? { label: 'Quét mã QR', run: () => void handleZaloLogin(account) }
-        : lost && account.flatformType === 'email' ? { label: 'Sửa tài khoản', run: () => void handleEdit(account) } : null
-    const action = login || { label: 'Xem chiến dịch', run: () => { handleFilterCampaigns(account.id); useUiLayoutStore.getState().setAccountsOpen(false) } }
+    const viaBrowser = account.flatformType === 'facebook' || account.flatformType === 'tiktok' || isZaloWebAccount(account)
+    const lost = account.flatformType !== 'sms' && account.flatformType !== 'web' && account.loginStatus !== 'đã đăng nhập'
+    const action = !account.isActive ? { label: 'Mở lại', run: () => handleEnable(account) }
+      : lost && viaBrowser ? { label: 'Mở trình duyệt', run: () => handleViewBrowser(account.id) }
+        : lost && account.flatformType === 'zalo' ? { label: 'Quét mã QR', run: () => handleZaloLogin(account) }
+          : lost && account.flatformType === 'email' ? { label: 'Sửa tài khoản', run: () => handleEdit(account) }
+            : account.status === 'tạm dừng' && account.flatformType !== 'sms' ? { label: 'Tiếp tục', run: () => handleResume(account) } : null
+    if (!action) return null
+    const run = async () => {
+      setQuickBusyId(account.id)
+      try { await action.run() } catch (error) {
+        useUiStore.getState().showAlert(getErrorMessage(error, 'Không đổi được trạng thái tài khoản.'), 'error')
+      } finally { setQuickBusyId(null) }
+    }
     return (
-      <button type="button" className={`btn btn-sm btn-secondary account-card-quick${login ? ' is-urgent' : ''}`}
-        onClick={event => { event.stopPropagation(); action.run() }} onKeyDown={event => event.stopPropagation()}>{action.label}</button>
+      <button type="button" className={`btn btn-sm btn-secondary account-card-quick${lost && account.isActive ? ' is-urgent' : ''}`} disabled={quickBusyId === account.id}
+        onClick={event => { event.stopPropagation(); void run() }} onKeyDown={event => event.stopPropagation()}>{action.label}</button>
     )
+  }
+
+  /** Bấm một tài khoản ở khung bên trái: lọc chiến dịch của tài khoản đó, bấm lại để bỏ lọc. */
+  const toggleCampaignFilter = (accountId: number) => onFilterCampaigns?.(side?.filterAccountId === accountId ? null : accountId)
+  const openCardMenu = (event: React.MouseEvent<HTMLButtonElement>, account: AutoAccount) => {
+    event.stopPropagation()
+    if (contextMenu?.account.id === account.id) { setContextMenu(null); return }
+    const rect = event.currentTarget.getBoundingClientRect()
+    // Mở sang bên phải nút: hết chỗ phía dưới thì menu lật lên mà vẫn không che nút.
+    setContextMenu({ account, position: { x: rect.right + 4, y: rect.top } })
+  }
+  /** Mũi tên lên / xuống đi qua "Tất cả chiến dịch" và các tài khoản. */
+  const moveCardFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!side || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-account-nav]')]
+    const current = items.findIndex(item => item === event.target || item.contains(event.target as Node))
+    const next = items[current + (event.key === 'ArrowDown' ? 1 : -1)]
+    if (!next) return
+    event.preventDefault()
+    next.focus()
   }
 
   const renderAccountCard = (account: AutoAccount) => {
     const isSmsAccount = account.flatformType === 'sms'
-    const showSecondaryMeta = !isSmsAccount || account.accountGroupName || account.proxyName
+    const showSecondaryMeta = account.accountGroupName || account.proxyName || (side ? account.hasDisabledActions && account.isActive : !isSmsAccount)
     const isBrowsing = account.isActive && account.status !== 'tạm dừng' && webEnrichmentIds.has(account.id)
-    const visualState = isBrowsing ? 'running' : getAccountVisualState(account)
+    const runningCampaigns = runningCampaignsByAccountId.get(account.id) || []
+    // Khung bên trái xét như Web: có chiến dịch đang chạy là đang chạy, SMS chưa có máy gửi là việc cần xử lý.
+    const visualState = isBrowsing || (side && runningCampaigns.length > 0) ? 'running'
+      : side && isSmsAccount && account.isActive && !account.mobileDeviceId ? 'blocked' : getAccountVisualState(account)
+    const statusText = isBrowsing || (side && visualState === 'running') ? 'đang chạy' : !account.isActive ? 'vô hiệu hóa' : account.status === 'chờ xử lý' ? 'sẵn sàng' : account.status
+    // Tên loại đã có ở tiêu đề nhóm nên thẻ của khung bên trái gom đăng nhập + trạng thái vào một dòng; mất đăng nhập thì không ghi "sẵn sàng".
+    const showStatusInline = side && !(statusText === 'sẵn sàng' && !isAccountLoggedIn(account))
     const visualClass = `status-${visualState}`
-    const runningCampaignNames = runningCampaignNamesByAccountId.get(account.id) || []
+    const runningCampaignNames = runningCampaigns.map(campaign => campaign.name)
     const runningCampaignLabel = runningCampaignNames.length > 1
       ? `${runningCampaignNames[0]} +${runningCampaignNames.length - 1}`
       : runningCampaignNames[0] || ''
     const timeLine = accountTimeLine(account, accountSort, accountLastRunAt, Date.now())
+    const selected = side?.filterAccountId === account.id
+    const activate = () => side ? toggleCampaignFilter(account.id) : onOpenAccountInfo(account.id)
+    const runningTitle = `Đang chạy: ${isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignNames.join(', ')}`
+    const runningContent = <>
+      <Play size={10} fill="currentColor" aria-hidden="true" />
+      <strong>{isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignLabel}</strong>
+    </>
+    const openRunning = side?.onOpenCampaign && !isBrowsing && runningCampaigns[0]
 
     return (
       <div
         key={account.id}
-        className={`account-card ${visualClass} ${!account.isActive ? 'disabled' : ''}`}
+        className={`account-card ${visualClass} ${!account.isActive ? 'disabled' : ''}${selected ? ' is-selected' : ''}`}
         role="button"
         tabIndex={0}
-        onClick={() => onOpenAccountInfo(account.id)}
+        data-account-nav={side ? account.id : undefined}
+        aria-pressed={side ? selected : undefined}
+        // Bấm đúp luôn lọc theo tài khoản này và mở Thông tin tài khoản (cú bấm thứ hai không bỏ lọc).
+        onClick={event => { if (!side || event.detail < 2) activate() }}
+        onDoubleClick={side ? () => { onFilterCampaigns?.(account.id); onOpenAccountInfo(account.id) } : undefined}
         onKeyDown={event => {
           if (event.key !== 'Enter' && event.key !== ' ') return
           event.preventDefault()
-          onOpenAccountInfo(account.id)
+          activate()
         }}
         onContextMenu={(e) => handleContextMenu(e, account)}
-        title="Click để mở tab Tài khoản; nhấn chuột phải để mở menu"
+        title={side ? 'Bấm để xem chiến dịch của tài khoản này; bấm đúp để xem thông tin; chuột phải để mở menu' : 'Click để mở tab Tài khoản; nhấn chuột phải để mở menu'}
       >
         <div className="account-card-info">
           <div className="account-card-name">
             <span className="account-status-dot" aria-hidden="true" />
             <span className="account-card-name-text" title={account.name}>{account.name}</span>
+            {side && (
+              <button type="button" className="account-card-menu" aria-label={`Thao tác với ${account.name}`} aria-haspopup="menu" aria-expanded={contextMenu?.account.id === account.id} title="Thao tác"
+                onMouseDown={event => { if (contextMenu?.account.id === account.id) event.stopPropagation() }}
+                onClick={event => openCardMenu(event, account)} onDoubleClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+                <MoreVertical size={14} aria-hidden="true" />
+              </button>
+            )}
           </div>
           <div className="account-card-meta">
-            <span className="account-tag" style={{ color: 'var(--accent-info)' }}>
+            {!side && <span className="account-tag" style={{ color: 'var(--accent-info)' }}>
               {isZaloServerAccount(account) ? 'Zalo (web)' : getAccountPlatformLabel(account)}
-            </span>
+            </span>}
             {isSmsAccount && (
               <span
                 className="account-card-login-status"
@@ -1368,17 +1429,14 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                   : account.loginStatus === 'checkpoint' ? 'cần xác minh' : account.loginStatus}
               </span>
             )}
+            {showStatusInline && <span className="account-card-status">{statusText}</span>}
           </div>
           {account.flatformType === 'web' && websiteCapabilityText(account) ? (
             <div className="account-card-capability">{websiteCapabilityText(account)}</div>
           ) : null}
           {showSecondaryMeta && (
             <div className="account-card-meta">
-              {!isSmsAccount && (
-                <span className="account-card-status">
-                  {isBrowsing ? 'đang chạy' : !account.isActive ? 'vô hiệu hóa' : account.status === 'chờ xử lý' ? 'sẵn sàng' : account.status}
-                </span>
-              )}
+              {!side && !isSmsAccount && <span className="account-card-status">{statusText}</span>}
               {account.hasDisabledActions && account.isActive && (
                 <span className="account-restricted-tag">hạn chế hành động</span>
               )}
@@ -1400,18 +1458,16 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
               <ExternalLink size={12} /> Mở trình duyệt
             </button>
           )}
-          {(isBrowsing || runningCampaignNames.length > 0) && (
-            <div
-              className="account-card-running-campaign"
-              title={`Đang chạy: ${isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignNames.join(', ')}`}
-            >
-              <Play size={10} fill="currentColor" aria-hidden="true" />
-              <strong>{isBrowsing ? 'Làm giàu lịch sử Web' : runningCampaignLabel}</strong>
-            </div>
-          )}
+          {(isBrowsing || runningCampaignNames.length > 0) && (openRunning ? (
+            <button type="button" className="account-card-running-campaign" title={`${runningTitle}. Bấm để mở chiến dịch.`}
+              onClick={event => { event.stopPropagation(); side?.onOpenCampaign?.(openRunning.id) }}
+              onDoubleClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>{runningContent}</button>
+          ) : (
+            <div className="account-card-running-campaign" title={runningTitle}>{runningContent}</div>
+          ))}
           {timeLine ? <div className="account-card-time">{timeLine}</div> : null}
+          {side && renderQuickAction(account)}
         </div>
-        {quickActions && account.isActive && !isSmsAccount && renderQuickAction(account)}
       </div>
     )
   }
@@ -1419,7 +1475,7 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   return (
     <div className="campaign-panel">
       <div className="campaign-panel-header">
-        <span className="campaign-panel-title">Tài khoản</span>
+        <span className="campaign-panel-title">Tài khoản{side && accounts.length > 0 ? <span className="account-panel-count">{accounts.length}</span> : null}</span>
         <div className="campaign-panel-header-actions">
           <button className="btn btn-secondary btn-icon" onClick={() => openGroupManager()} title="Nhóm tài khoản">
             <FolderCog size={14} />
@@ -1427,6 +1483,11 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           <button className="btn btn-primary btn-icon" onClick={openCreateForm} title="Thêm tài khoản">
             <Plus size={14} />
           </button>
+          {side && (
+            <button type="button" className="btn btn-ghost btn-icon account-panel-collapse" onClick={side.onCollapse} aria-label="Ẩn khung tài khoản" title="Ẩn khung tài khoản">
+              <ChevronsLeft size={15} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -1764,7 +1825,12 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
         </div>
       )}
 
-      <div className="campaign-panel-content">
+      <div className="campaign-panel-content" onKeyDown={side ? moveCardFocus : undefined}>
+        {side && accounts.length > 0 && (
+          <button type="button" className="account-panel-all" data-account-nav="all" aria-pressed={side.filterAccountId === null} onClick={() => onFilterCampaigns?.(null)}>
+            <Layers size={14} aria-hidden="true" /> Tất cả chiến dịch
+          </button>
+        )}
         {accounts.length === 0 ? (
           <div className="empty-state"><div className="empty-state-text">Chưa có tài khoản</div></div>
         ) : shownAccountCount === 0 ? (

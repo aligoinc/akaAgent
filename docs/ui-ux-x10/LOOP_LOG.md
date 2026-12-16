@@ -247,3 +247,19 @@ Danh sách ở laptop 1280 / 1366 khi mở khung Tiến trình (danh sách rộn
 Chạy lại: `run-pool-ui` hạt giống 113–122 (2 bộ data) 0 lỗi; `fuzz-pure` 101–103, 123 0 lỗi; `run-new-layout-smoke` 13 nhóm; `run-ui-speed-smoke` 10; `run-quick-create-smoke` 12; `command-palette-smoke`, `row-view-smoke`, `short-reason-smoke` đạt; typecheck sạch. `run-campaign-run-report-ui-smoke.cjs` hỏng sẵn (bản giả `xlsx` thiếu `SSF`, như `run-campaign-data-sort-ui-smoke.cjs`), không do thay đổi này.
 
 Menu trái (chỉ đo, chưa sửa): danh sách mục cao 692px; cửa sổ 1280×720 thấy tới "Media" (485px), 1366×768 533px, 1440×900 665px; các mục Tự động hoá trở xuống phải lăn.
+
+## Khung tài khoản bên trái như Web (16/12/2026)
+
+Anh yêu cầu: khung tài khoản tương tự Web, mặc định hiện, khách ẩn / hiện và kéo thu hẹp được; "Giữ bộ lọc - sắp xếp tài khoản như bản chính đang dùng". Lấy từ Web phần khung (cột trái, ẩn / hiện, kéo bề rộng, bấm tài khoản để lọc chiến dịch, nút "Tài khoản N ▶ n đang chạy…" khi ẩn); tìm kiếm, Lọc, Sắp xếp và nhóm theo loại giữ nguyên. Thay hàng nút tài khoản + bảng nổi cũ.
+
+| Cửa sổ | Khung tài khoản | Danh sách | Khung phải |
+|---|---|---|---|
+| 1000 / 1100 | đang đóng, bấm nút thì mở đè lên danh sách | 472 / 572 | 300 |
+| 1180 | 210 | 438 | 300 |
+| 1280 | 210 | 538 | 300 |
+| 1366 / 1400 / 1440 | 214 / 248 / 250 | 620 | 300–338 |
+| 1920 | 250 | 1058 | 380 |
+
+Lỗi tìm ra khi làm và đã sửa: khung chi tiết bị cắt mép phải ở cửa sổ dưới ~1180px (cột danh sách tối thiểu 420 + khung 62% rộng hơn trang); menu ⋮ của tài khoản cuối khung lật lên che nút; laptop 1280px danh sách còn 538px rơi về thẻ ba tầng (nay bảng bốn cột tới 521px, nút Hành động chỉ còn biểu tượng). `run-pool-ui` đo cả dòng chưa vẽ ở 1024px nên báo oan, nay cuộn qua danh sách rồi mới đo. `run-account-list-view-ui-smoke.cjs` hỏng sẵn trên `dev_3` (đọc ô tìm trước khi trang dựng lại xong), đã sửa chỗ chờ.
+
+Kiểm: `run-pool-ui` hạt giống 130–133 (2 bộ data) 0 lỗi; `run-new-layout-smoke` 13 nhóm (khung tài khoản là một nhóm riêng); `run-quick-create-smoke` 12; `run-ui-speed-smoke` 10; `account-list-view-smoke` 12; `run-account-list-view-ui-smoke` 11; `run-account-sites-ui-smoke` 9; cả app với máy chủ giả: ẩn / hiện, sang trang khác rồi quay lại, mở lại app. Giao diện cũ: 707 phần tử của trang Chiến dịch trùng vị trí, cỡ, màu với trước khi sửa. Chưa chạy với tài khoản thật.

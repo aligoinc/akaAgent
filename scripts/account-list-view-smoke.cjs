@@ -152,6 +152,21 @@ async function main() {
     assert.equal(m.accountTimeLine(byId.get(8), 'activity_desc', null, NOW), 'Tạo 03/11/2026')
   })
 
+  check('tình trạng trên nút Tài khoản: đang chạy → vô hiệu hóa → cần xử lý → tạm dừng → sẵn sàng, mỗi tài khoản đúng một nhóm', () => {
+    const zalo = extra => ({ ...base, id: 900, name: 'x', flatformType: 'zalo', ...extra })
+    assert.equal(m.accountPanelGroupOf(zalo({})), 'ready')
+    assert.equal(m.accountPanelGroupOf(zalo({}), true), 'running')
+    assert.equal(m.accountPanelGroupOf(zalo({ status: 'đang chạy', isActive: false })), 'running')
+    assert.equal(m.accountPanelGroupOf(zalo({ isActive: false, loginStatus: 'chưa đăng nhập' })), 'disabled')
+    assert.equal(m.accountPanelGroupOf(zalo({ loginStatus: 'checkpoint', status: 'tạm dừng' })), 'attention')
+    assert.equal(m.accountPanelGroupOf(zalo({ status: 'tạm dừng' })), 'paused')
+    assert.equal(m.accountPanelGroupOf(zalo({ flatformType: 'sms', loginStatus: 'chưa đăng nhập' })), 'attention')
+    assert.equal(m.accountPanelGroupOf(zalo({ flatformType: 'sms', loginStatus: 'chưa đăng nhập', mobileDeviceId: 'm1' })), 'ready')
+    const counts = m.countAccountPanelGroups(accounts, id => id === 2)
+    assert.equal(Object.values(counts).reduce((sum, value) => sum + value, 0), accounts.length)
+    assert.ok(counts.running >= 2)
+  })
+
   check('đọc lựa chọn đã lưu: hỏng / lạ về mặc định, nhóm đã xóa bỏ điều kiện', () => {
     assert.deepEqual(m.parseAccountListView(null), m.DEFAULT_ACCOUNT_LIST_VIEW)
     assert.deepEqual(m.parseAccountListView('{hỏng'), m.DEFAULT_ACCOUNT_LIST_VIEW)

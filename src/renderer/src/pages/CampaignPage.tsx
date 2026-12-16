@@ -4,7 +4,7 @@ import CampaignPanel, { type CampaignDiagnosticActionRequest } from '../componen
 import LogPanel from '../components/CampaignPanels/LogPanel'
 import CampaignTodayBar from '../components/CampaignToday/CampaignTodayBar'
 import CampaignTodayCard from '../components/CampaignToday/CampaignTodayCard'
-import CampaignAccountStrip from '../components/CampaignPanels/CampaignAccountStrip'
+import CampaignAccountPane, { CampaignAccountToggle, useAccountPaneDockable } from '../components/CampaignPanels/CampaignAccountPane'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import type { OpenGeneralSettings } from '../components/Settings/GeneralSettingsModal'
 import type { ContentTemplateChannelName, DataGroupCampaignNavigationRequest } from '../../../shared/types'
@@ -125,13 +125,21 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
 
   const layout = useUiLayoutStore(state => state.layout)
   const isNewLayout = layout === 'new'
+  const shellRef = useRef<HTMLDivElement>(null)
+  const accountPaneDockable = useAccountPaneDockable(shellRef, isNewLayout)
+  const hideAccountPane = () => {
+    const store = useUiLayoutStore.getState()
+    if (accountPaneDockable) store.setAccountPanelShown(false)
+    store.setAccountsOpen(false)
+    window.requestAnimationFrame(() => shellRef.current?.querySelector<HTMLElement>('.campaign-account-toggle')?.focus())
+  }
   const accountPanel = (
     <AccountPanel
-      quickActions={isNewLayout}
+      side={isNewLayout ? { filterAccountId, onCollapse: hideAccountPane, onOpenCampaign } : undefined}
       editAccountRequest={editAccountRequest}
       onAccountFormClosed={handleDiagnosticsChanged}
       onNavigateToBrowser={onNavigateToBrowser}
-      onFilterCampaigns={handleFilterCampaigns}
+      onFilterCampaigns={isNewLayout ? accountId => { handleFilterCampaigns(accountId); useUiLayoutStore.getState().setAccountsOpen(false) } : handleFilterCampaigns}
       onOpenAccountInfo={handleOpenAccountInfo}
       onOpenRandomPlan={accountId => setRandomPlanRequest(old => ({ accountId, requestId: (old?.requestId ?? 0) + 1 }))}
     />
@@ -145,7 +153,7 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
     <CampaignPanel
       layout={layout}
       renderToday={onOpenAssistantPath ? actions => <CampaignTodayCard isActive={isActive} onOpenCampaign={actions.open} onAction={actions.run} onOpenPath={onOpenAssistantPath} /> : undefined}
-      accountStrip={isNewLayout ? <CampaignAccountStrip isActive={isActive} filterAccountId={filterAccountId} onFilter={handleFilterCampaigns} panel={accountPanel} /> : undefined}
+      accountStrip={isNewLayout ? <CampaignAccountToggle dockable={accountPaneDockable} filterAccountId={filterAccountId} onClearFilter={() => setFilterAccountId(null)} /> : undefined}
       sidePane={isNewLayout ? logPanel : undefined}
       diagnosticActionRequest={diagnosticActionRequest}
       onDiagnosticsChanged={handleDiagnosticsChanged}
@@ -165,8 +173,13 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
     />
   )
 
-  // Giao diện mới: Hôm nay + tài khoản + danh sách bên trái, chi tiết / tiến trình bên phải (CampaignPanel tự chia cột).
-  if (isNewLayout) return <div className="campaign-page-shell is-new" key="new">{campaignPanel}</div>
+  // Giao diện mới: khung tài khoản (ẩn / hiện, kéo được), rồi danh sách, rồi chi tiết / tiến trình (CampaignPanel tự chia hai cột sau).
+  if (isNewLayout) return (
+    <div className="campaign-page-shell is-new" key="new" ref={shellRef}>
+      <CampaignAccountPane isActive={isActive} dockable={accountPaneDockable}>{accountPanel}</CampaignAccountPane>
+      {campaignPanel}
+    </div>
+  )
 
   return (
     <div className="campaign-page-shell" key="classic">

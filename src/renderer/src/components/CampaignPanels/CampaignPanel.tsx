@@ -182,7 +182,7 @@ interface CampaignPanelProps {
   layout?: UiLayout
   /** Thẻ Hôm nay / Cần xử lý (giao diện mới). */
   renderToday?: (actions: CampaignTodayActions) => ReactNode
-  /** Hàng nút tài khoản (giao diện mới). */
+  /** Nút "Tài khoản" khi khung tài khoản bên trái đang ẩn (giao diện mới). */
   accountStrip?: ReactNode
   /** Khung Tiến trình / Trợ lý, hiện bên phải khi không mở chi tiết (giao diện mới). */
   sidePane?: ReactNode
@@ -2009,11 +2009,15 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   /** Tab mở ra khi bấm vào một chiến dịch: giao diện mới vào thẳng "Kết quả chạy" (nhóm Kết quả), giao diện cũ giữ tab Thông tin. */
   const openTab: DetailTab = isNewLayout ? 'actions' : homeTab
   const listTopRef = useRef<HTMLDivElement>(null)
-  const [listNarrow, setListNarrow] = useState(false)
+  /** Bề rộng phần danh sách: dưới 620px đổi cả phần đầu trang, dưới 720px chỉ thu gọn hàng tab để không che "Hoàn thành". */
+  const [listSize, setListSize] = useState<'' | ' is-list-tight' | ' is-list-tight is-list-narrow'>('')
   useLayoutEffect(() => {
     const element = listTopRef.current
     if (!element || !isNewLayout) return
-    const read = () => setListNarrow(element.getBoundingClientRect().width < 620)
+    const read = () => {
+      const { width } = element.getBoundingClientRect()
+      if (width > 0) setListSize(width < 620 ? ' is-list-tight is-list-narrow' : width < 720 ? ' is-list-tight' : '')
+    }
     read()
     const observer = new ResizeObserver(read)
     observer.observe(element)
@@ -6451,14 +6455,19 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const detailPaneShown = isNewLayout && detailDockOpen
     && (!!selectedCampaignSummary || (detailTab === 'accountInfo' && !!accountInfoAccount) || (detailTab === 'randomRun' && !!randomRunAccount))
   const widePane = detailPaneShown && WIDE_DETAIL_TABS.has(detailTab)
-  const paneWidth = widePane ? Math.max(campaignPaneWidth, campaignWidePaneWidth ?? Math.min(760, Math.round(window.innerWidth * 0.46))) : campaignPaneWidth
+  // Chưa kéo lần nào: khung hẹp tự co 380 → 300px để danh sách còn đủ 620px (dòng 4 cột). CSS luôn chừa cho danh sách ít nhất 420px.
+  const paneWidth = widePane ? `${Math.max(campaignPaneWidth ?? 380, campaignWidePaneWidth ?? Math.min(760, Math.round(window.innerWidth * 0.46)))}px`
+    : campaignPaneWidth !== null ? `${campaignPaneWidth}px` : 'clamp(300px, calc(100% - 628px), 380px)'
   const handlePaneResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
     const startX = event.clientX
-    const startWidth = paneWidth
+    // Bề rộng thật đang hiện (có thể nhỏ hơn số đã lưu khi cửa sổ hẹp), để khung đi theo đúng con trỏ.
+    const columns = getComputedStyle(event.currentTarget.closest('.campaign-panel.layout-new')!).gridTemplateColumns.split(' ').map(parseFloat)
+    const startWidth = columns[2]
+    const room = columns[0] + columns[1] + columns[2] - 428
     const apply = (clientX: number, save: boolean) => {
       const store = useUiLayoutStore.getState()
-      const next = clampCampaignPane(startWidth + startX - clientX)
+      const next = clampCampaignPane(Math.min(startWidth + startX - clientX, room))
       if (widePane) store.setCampaignWidePaneWidth(next, save)
       else store.setCampaignPaneWidth(next, save)
     }
@@ -6550,7 +6559,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
             </button>
           ))}
         </div>
-        <button type="button" className={`btn btn-ghost btn-sm campaign-filter-toggle${activeFilterCount ? ' has-value' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(value => !value)}>
+        <button type="button" className={`btn btn-ghost btn-sm campaign-filter-toggle${activeFilterCount ? ' has-value' : ''}`} title="Bộ lọc" aria-expanded={showFilters} onClick={() => setShowFilters(value => !value)}>
           <SlidersHorizontal size={13} aria-hidden="true" /> Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           <span className="campaign-filter-range">{timePreset === 'all' ? 'mọi ngày' : timePreset === 'custom' ? 'khoảng ngày đã chọn' : (CAMPAIGN_TIME_PRESETS.find(option => option.value === timePreset)?.label ?? '').toLowerCase()}</span>
         </button>
@@ -6728,7 +6737,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }
 
   return (
-    <div className={`campaign-panel${isNewLayout ? ` layout-new${listNarrow ? ' is-list-narrow' : ''}` : ''}`} style={isNewLayout ? { '--campaign-pane-width': `${paneWidth}px` } as CSSProperties : undefined}>
+    <div className={`campaign-panel${isNewLayout ? ` layout-new${listSize}` : ''}`} style={isNewLayout ? { '--campaign-pane-width': paneWidth } as CSSProperties : undefined}>
       {dataGroupSyncReopenCampaign && (
         <DataGroupSyncReopenDialog
           key={dataGroupSyncReopenCampaign.id}

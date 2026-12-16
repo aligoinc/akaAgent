@@ -162,6 +162,27 @@ export function matchesAccountRunFilter(account: AccountListItem, filter: Accoun
   }
 }
 
+export type AccountPanelGroup = 'running' | 'ready' | 'attention' | 'paused' | 'disabled'
+
+/**
+ * Tình trạng của tài khoản trên nút "Tài khoản" khi khung tài khoản đang ẩn. Thứ tự xét như Web
+ * (akaAgentWebApp packages/campaign-core/src/accountPanel.ts): đang chạy → vô hiệu hóa → cần xử lý (chưa đăng nhập,
+ * chưa có máy gửi) → tạm dừng → sẵn sàng. `running` gồm cả tài khoản đang có chiến dịch chạy.
+ */
+export function accountPanelGroupOf(account: AccountListItem, running = false): AccountPanelGroup {
+  if (running || account.status === 'đang chạy') return 'running'
+  if (!account.isActive) return 'disabled'
+  if (!isAccountLoggedIn(account)) return 'attention'
+  if (account.status === 'tạm dừng') return 'paused'
+  return 'ready'
+}
+
+export function countAccountPanelGroups(accounts: readonly AccountListItem[], isRunning: (accountId: number) => boolean = () => false): Record<AccountPanelGroup, number> {
+  const counts: Record<AccountPanelGroup, number> = { running: 0, ready: 0, attention: 0, paused: 0, disabled: 0 }
+  for (const account of accounts) counts[accountPanelGroupOf(account, isRunning(account.id))] += 1
+  return counts
+}
+
 /** Bỏ dấu, chữ thường: dùng cho tìm kiếm và xếp theo tên. */
 export function plainAccountText(value: string | null | undefined): string {
   return String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()

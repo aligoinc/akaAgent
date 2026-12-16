@@ -525,10 +525,10 @@ export default function App() {
     generalSettingsRequest?.onClose?.()
   }
 
-  /** Mục "Tài khoản" của menu mới: trang Chiến dịch + bảng tài khoản. */
+  /** Mục "Tài khoản" của menu mới: trang Chiến dịch + khung tài khoản bên trái (hiện lại nếu đang ẩn). */
   const openAccounts = useCallback(() => {
     handlePageChange('campaigns')
-    useUiLayoutStore.getState().setAccountsOpen(true)
+    useUiLayoutStore.getState().showAccounts()
   }, [handlePageChange])
 
   const openProxyManager = () => {
