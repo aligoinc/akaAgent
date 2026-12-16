@@ -36,6 +36,11 @@ const UNICODE_SPACE = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g
  * Số dính liền sau dấu ("1.5 sao", "2:30", "1.1.2024", "12-05") là tên. Phía sau phải còn chữ ("1322: 0909…" thì 1322 là tên).
  */
 const NAME_NUMBERING = /^(?:\(?\d{1,4}\)\s*|\d{1,4}[.:](?:\s+|(?=[^\s\d]))|\d{1,4}\s?[-–—]\s+)(?=\S)/u
+/**
+ * Mẩu chỉ là số thứ tự (đứng trước SĐT ở đầu dòng): "12", "12.", "(12)". Không nhận "1322:" ("tên: SĐT", tên là "1322");
+ * trong một cụm số không bao giờ có dấu ":" nên luật này trùng luật cũ ở ca "12. 0934…".
+ */
+const LINE_NUMBER = /^\(?\d{1,4}[.)\-]?\s*$/
 /** Cột số thứ tự tách bằng tab (chép từ Excel): "1⇥Lan⇥0909…". */
 const TAB_NUMBERING = /^\(?\d{1,4}[.)]?\t+/
 
@@ -191,8 +196,11 @@ export function splitQuickPasteLine(line: string, target: 'phone' | 'uid' | 'ema
       }
       phones.push(...split.phones)
       // Mẩu số trước SĐT ở đầu dòng là số thứ tự ("12. 0930 001 012 Lan"), giữa dòng là một phần của tên ("Phòng 302 0967…").
-      const numbering = start === 0 && split.keepFrom > 0 && /^\(?\d{1,4}[.):\-]?\s*$/.test(run.slice(0, split.keepFrom))
-      cuts.push([numbering ? start : start + split.keepFrom, start + split.keepTo])
+      // Số viết "+84" bắt đầu một cụm riêng ("12. (+84 901…)"): phần trước cụm SĐT đầu tiên chỉ là số thì cũng là số thứ tự,
+      // trừ khi dòng đã bỏ cột số thứ tự tách bằng tab ("8⇥1322⇥0944…": "1322" là cột tên).
+      const numbering = (start === 0 && split.keepFrom > 0 && LINE_NUMBER.test(run.slice(0, split.keepFrom)))
+        || (!tabNumbering && cuts.length === 0 && start > 0 && split.keepFrom === 0 && LINE_NUMBER.test(prepared.slice(0, start).replace(/\(\s*$/, '')))
+      cuts.push([numbering ? 0 : start + split.keepFrom, start + split.keepTo])
     }
     let rest = prepared
     for (const [from, to] of [...cuts].reverse()) rest = `${rest.slice(0, from)} ${rest.slice(to)}`
