@@ -369,23 +369,57 @@ export function getLatestPageInboxMessageAt(accountId: number, pageUid: string):
 }
 
 /**
- * Số trong mã cuộc trò chuyện (`t_<số>`) của một khách inbox Page, lưu lúc quét trên máy này. Khối gửi tin dùng số này để nhận đúng người khi
- * Page có nhiều người trùng tên. Mã khách (PSID) riêng theo từng tài khoản nên chỉ tra đúng tài khoản của chiến dịch. Không có thì trả ''.
+ * Số của mã cuộc trò chuyện lấy từ đâu, hoặc vì sao không có (ghi vào biến của lượt để tra về sau, không hiện cho khách):
+ * - account: bản ghi của chính tài khoản đang chạy; machine: tài khoản khác cùng tổ chức đã quét khách này của cùng Page trên máy này.
+ * - conflict: các tài khoản khác cho ra số khác nhau nên không dùng số nào. bad_thread: có khách của Page này nhưng mã trống hoặc sai dạng.
+ * - other_page: khách chỉ có ở Page khác. no_customer: kho không có khách này. empty_store: kho chưa có khách nào. no_input: thiếu tài khoản / Page / mã khách.
  */
-export function getPageInboxConversationNumber(accountId: number, pageUid: string, customerUid: string): string {
+export type PageInboxConversationLookup = 'account' | 'machine' | 'conflict' | 'bad_thread' | 'other_page' | 'no_customer' | 'empty_store' | 'no_input'
+
+/**
+ * Số trong mã cuộc trò chuyện (`t_<số>`) của một khách inbox Page, lưu lúc quét trên máy này. Khối gửi tin dùng số này để nhận đúng người khi
+ * Page có nhiều người trùng tên. Mã khách (PSID) và mã cuộc trò chuyện là của Page, không phải của tài khoản quét, nên chiến dịch nhân bản sang
+ * tài khoản chưa quét vẫn dùng được bản của tài khoản khác: xem tài khoản đang chạy trước, không có mới xem các tài khoản cùng tổ chức.
+ */
+export function findPageInboxConversation(
+  accountId: number, pageUid: string, customerUid: string
+): { number: string; lookup: PageInboxConversationLookup } {
   const uid = normalizeText(customerUid)
   const page = normalizeText(pageUid)
-  if (!Number.isSafeInteger(accountId) || !uid || !page) return ''
+  if (!Number.isSafeInteger(accountId) || !uid || !page) return { number: '', lookup: 'no_input' }
   const db = openDb()
   try {
-    const row = db.prepare(`
-      SELECT json_extract(extra_data, '$.conversationId') AS conversation_id
-      FROM auto_account_contacts
-      WHERE account_id = ? AND contact_type = ? AND uid = ?
-        AND json_extract(extra_data, '$.pageUid') = ?
-    `).get(accountId, PAGE_INBOX_CONTACT_TYPE, uid, page) as { conversation_id: unknown } | undefined
-    const match = /^t_([0-9]{10,20})$/.exec(String(row?.conversation_id || '').trim())
-    return match ? match[1] : ''
+    // Đi từng tài khoản qua chỉ mục duy nhất (account_id, contact_type, uid): kho lớn vẫn chỉ vài lần tra, không quét bảng.
+    const rows = db.prepare(`
+      WITH RECURSIVE accounts(id) AS (
+        SELECT min(account_id) FROM auto_account_contacts
+        UNION ALL
+        SELECT (SELECT min(account_id) FROM auto_account_contacts WHERE account_id > accounts.id) FROM accounts WHERE accounts.id IS NOT NULL
+      )
+      SELECT contact.account_id, contact.organization_id,
+        json_extract(contact.extra_data, '$.pageUid') AS page_uid,
+        json_extract(contact.extra_data, '$.conversationId') AS conversation_id
+      FROM accounts
+      JOIN auto_account_contacts AS contact ON contact.account_id = accounts.id AND contact.contact_type = ? AND contact.uid = ?
+    `).all(PAGE_INBOX_CONTACT_TYPE, uid) as Array<{ account_id: number; organization_id: number | null; page_uid: unknown; conversation_id: unknown }>
+    if (!rows.length) {
+      return { number: '', lookup: db.prepare('SELECT 1 FROM auto_account_contacts WHERE contact_type = ? LIMIT 1').get(PAGE_INBOX_CONTACT_TYPE) ? 'no_customer' : 'empty_store' }
+    }
+    const numberOf = (row: { conversation_id: unknown }): string => /^t_([0-9]{10,20})$/.exec(String(row.conversation_id || '').trim())?.[1] || ''
+    const ofPage = (row: { page_uid: unknown }): boolean => normalizeText(row.page_uid) === page
+
+    const own = rows.find(row => row.account_id === accountId)
+    const ownNumber = own && ofPage(own) ? numberOf(own) : ''
+    if (ownNumber) return { number: ownNumber, lookup: 'account' }
+
+    // Máy dùng cho nhiều tổ chức thì không lấy dữ liệu tổ chức khác đã quét.
+    const organizationId = requireCurrentUser().organizationId
+    const usable = rows.filter(row => row === own || Number(row.organization_id) === organizationId)
+    const samePage = usable.filter(ofPage)
+    const numbers = new Set(samePage.map(numberOf).filter(Boolean))
+    if (numbers.size === 1) return { number: [...numbers][0], lookup: 'machine' }
+    if (numbers.size > 1) return { number: '', lookup: 'conflict' }
+    return { number: '', lookup: samePage.length ? 'bad_thread' : usable.length ? 'other_page' : 'no_customer' }
   } finally {
     db.close()
   }
