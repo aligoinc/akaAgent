@@ -153,6 +153,32 @@ Lượt 1: Codex đọc đúng trang Chiến dịch (menu, thẻ Hôm nay, 9 vi�
 
 Vòng 10 có lỗi app (lỗi 13, do Codex bắt) nên đếm lại từ vòng 13.
 
+## Vòng 13 (16/12): lỗi
+
+Phần lõi hạt giống 40–49, phần nền 40–45, giao diện 40–51. Một lỗi ở hạt giống 49 (mẫu data 3):
+
+| # | Lỗi | Ví dụ | Sửa |
+|---|---|---|---|
+| 14 | Ô dán: số thứ tự đầu dòng bị lấy làm tên khi SĐT viết kiểu +84 | "1322 (+84 900 001 008)" ra tên "1322" (cùng dòng viết "0370 001 002" ra tên rỗng); "12. (+84 900 001 008)" ra tên "12" | phần trước cụm SĐT đầu tiên chỉ là số thứ tự thì bỏ, trừ "1322:" và dòng đã bỏ cột STT bằng tab (`fixes/10_so_thu_tu_so_84.md`) |
+
+Chạy lại sau khi sửa: lần đầu hỏng 2 mẫu cũ (hạt giống 22, 26: "8⇥1322⇥0944…", cột "1322" là tên sau khi đã bỏ cột STT), sửa tiếp; lần hai 34 mẫu phần lõi cũ (hạt giống 13–35, 40–49) sạch; bài kiểm ô dán thêm 10 ca (bản cũ hỏng 3), bài kiểm Tạo nhanh đạt.
+
+## Vòng 14–16 (16/12): sạch
+
+| Vòng | Phần lõi (× 5.000) | Phần nền (× 500) | Giao diện |
+|---|---|---|---|
+| 14 | hạt giống 60–63, 0,97–1,16 triệu phép kiểm mỗi hạt giống, 0 lỗi | 60, 61: 0 lỗi | 60–63 trên bốn mẫu data: 0 lỗi |
+| 15 | 70–73: 0 lỗi | 70, 71: 0 lỗi | 70–73: 0 lỗi |
+| 16 | 80–83: 0 lỗi | 80, 81: 0 lỗi | 80–83: 0 lỗi |
+
+### Bấm thử bằng Codex lần 2, lần 3
+
+Lần 2 (gõ chữ không dấu): công cụ của Codex chặn cả việc gõ chữ không dấu vào app này (`input_required`), phím tắt thì chạy (⌘K mở bảng lệnh, nút "Tạo chiến dịch" đã ghi "(⌘N)"). Lần 3 chỉ dùng chuột và phím tắt; danh sách khách giả chép sẵn vào bộ nhớ tạm để dán. Các câu gõ trong bảng lệnh em tự kiểm qua CDP: "bao cao" / "báo cáo" ra "Báo cáo"; "dung" không ra lệnh tạm dừng; "tam dung uu dai" ra "Tạm dừng: Ưu đãi …"; "form day du" ra "Tạo chiến dịch bằng form đầy đủ".
+
+### Ghi lại, không sửa (tìm khi xem, bộ kiểm chưa bắt)
+
+- Bảng lệnh: gõ "tao nhanh" không ra lệnh "Tạo chiến dịch" dù lệnh hiện chữ "Tạo nhanh" bên cạnh (từ khoá của lệnh tạo chỉ có "tao them chien dich moi", không gồm chữ phụ).
+
 ## Kết quả
 
 | | |
