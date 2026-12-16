@@ -1,11 +1,17 @@
-// Chữ trên một dòng của danh sách chiến dịch ở giao diện mới (4 cột): trạng thái, "Hôm nay", nút chính.
+// Chữ trên một dòng của danh sách chiến dịch ở giao diện mới: trạng thái, dòng lý do dưới tên, nút dừng / chạy tiếp, nút chính.
+// Màu theo quy ước của Web (anh chốt 16/12/2026 "tương tự như phiên bản web"): đang chạy vàng, chờ chạy xanh dương, tạm dừng đỏ
+// nhạt, hoàn thành xanh lá, lỗi / bị hệ thống dừng / đang kẹt đỏ đậm.
 // Hàm thuần, chỉ dùng dữ liệu danh sách đang có; không gọi DB. Kiểm: scripts/ui-speed-fe/row-view-smoke.cjs.
 import { campaignLimitActionView, formatCampaignLimitTime, type CampaignLimitAction, type CampaignLimitProgressItem } from './campaignLimitProgress'
 import { CAMPAIGN_REPORT_AUXILIARY_ACTION_CODES } from './campaignRunReport'
 import { campaignNoteText, campaignShortReason, normalizeCampaignStatus, type CampaignShortReason } from './campaignShortReason'
 import type { AutoAccount, CampaignListItem } from './types'
 
-export type CampaignRowTone = 'run' | 'bad' | 'wait' | 'idle' | 'done'
+/** run vàng, wait xanh dương, paused đỏ nhạt (khách tự dừng), bad đỏ (lỗi, bị dừng, đang kẹt), done xanh lá, idle xám. */
+export type CampaignRowTone = 'run' | 'bad' | 'wait' | 'paused' | 'idle' | 'done'
+/** Biểu tượng trên nhãn trạng thái, để không phân biệt chỉ bằng màu (như Web). */
+export type CampaignRowIcon = 'play' | 'clock' | 'pause' | 'check' | 'alert' | 'busy' | 'none'
+export type CampaignRowToggle = 'pause' | 'resume' | 'none'
 export type CampaignRowMainAction = 'pause' | 'resume' | 'login' | 'clone' | 'none'
 
 type RowCampaign = Pick<CampaignListItem, 'status' | 'note' | 'schedule' | 'inputDataCompletedCount' | 'inputDataTotalCount' | 'dataTargetSourceMode' | 'completedAt' | 'lastRunAt'>
@@ -14,6 +20,12 @@ type RowAccount = Pick<AutoAccount, 'loginStatus' | 'status' | 'isActive' | 'fla
 export interface CampaignRowView {
   statusWord: string
   statusTone: CampaignRowTone
+  statusIcon: CampaignRowIcon
+  /** Nút dừng / chạy tiếp cạnh nhãn trạng thái. */
+  toggle: CampaignRowToggle
+  /** Một dòng dưới tên chiến dịch: lý do đang chờ / bị dừng; rỗng khi không có gì cần nói. */
+  hint: string
+  hintTone: 'bad' | 'warn' | 'muted'
   todayText: string
   todayTone: 'normal' | 'bad' | 'muted'
   mainAction: CampaignRowMainAction
@@ -91,6 +103,8 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
 
   let statusWord = ''
   let statusTone: CampaignRowTone = 'idle'
+  let statusIcon: CampaignRowIcon = 'none'
+  let toggle: CampaignRowToggle = 'none'
   let todayText = ''
   let todayTone: CampaignRowView['todayTone'] = 'normal'
   let mainAction: CampaignRowMainAction = 'none'
@@ -103,11 +117,14 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
       const running = status === 'đang chạy'
       statusWord = running ? 'Đang chạy' : 'Chờ chạy'
       statusTone = running ? 'run' : 'wait'
+      statusIcon = running ? 'play' : 'clock'
+      toggle = 'pause'
       mainAction = 'pause'
       mainLabel = 'Tạm dừng'
       if (reason?.tone === 'danger') {
         statusWord = 'Đang kẹt'
         statusTone = 'bad'
+        statusIcon = 'alert'
         todayText = reason.text
         todayTone = 'bad'
       } else if (reason && !reason.fromNote) {
@@ -126,8 +143,11 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
       break
     }
     case 'tạm dừng':
+      // Khách tự dừng: đỏ nhạt như Web; bị hệ thống dừng (có ghi chú lý do): đỏ đậm vì cần khách xử lý.
       statusWord = noteText ? 'Bị dừng' : 'Tạm dừng'
-      statusTone = noteText ? 'bad' : 'idle'
+      statusTone = noteText ? 'bad' : 'paused'
+      statusIcon = noteText ? 'alert' : 'pause'
+      toggle = 'resume'
       // Lý do đủ nằm ở dòng ghi chú dưới tên chiến dịch.
       todayText = noteText ? 'Đã bị dừng, xem lý do' : 'Bạn đã tạm dừng'
       todayTone = noteText ? 'bad' : 'muted'
@@ -138,6 +158,7 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
     case 'hoàn thành': {
       statusWord = 'Hoàn thành'
       statusTone = 'done'
+      statusIcon = 'check'
       const doneAt = Date.parse(campaign.completedAt || campaign.lastRunAt || '')
       todayText = Number.isFinite(doneAt) ? `Xong ${formatDayWord(doneAt, nowMs)}` : 'Đã xong'
       todayTone = 'muted'
@@ -148,6 +169,7 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
     case 'lỗi':
       statusWord = 'Lỗi'
       statusTone = 'bad'
+      statusIcon = 'alert'
       todayText = 'Chiến dịch gặp lỗi'
       todayTone = 'bad'
       mainAction = 'clone'
@@ -160,8 +182,17 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
   if (pending) {
     statusWord = pending === 'pausing' ? 'Đang dừng…' : 'Đang chạy tiếp…'
     statusTone = 'idle'
+    statusIcon = 'busy'
   }
-  return { statusWord, statusTone, todayText, todayTone, mainAction, mainLabel, mainUrgent, reason }
+  // Dòng dưới tên: lý do ngắn do app tự dựng; không có thì ghi chú của bộ chạy (câu đủ ở ô rê chuột). Chiến dịch đã xong
+  // và chiến dịch khách tự dừng không cần dòng này (nhãn trạng thái đã nói đủ).
+  let hint = ''
+  let hintTone: CampaignRowView['hintTone'] = 'muted'
+  if (status !== 'hoàn thành' && statusTone !== 'paused') {
+    hint = reason && !reason.fromNote ? reason.text : noteText || reason?.text || ''
+    hintTone = statusTone === 'bad' || reason?.tone === 'danger' ? 'bad' : reason?.tone === 'warn' ? 'warn' : 'muted'
+  }
+  return { statusWord, statusTone, statusIcon, toggle, hint, hintTone, todayText, todayTone, mainAction, mainLabel, mainUrgent, reason }
 }
 
 /** Cộng lượt hôm nay của các chiến dịch: mỗi (tài khoản, hành động) đếm một lần vì lượt tính theo tài khoản. */

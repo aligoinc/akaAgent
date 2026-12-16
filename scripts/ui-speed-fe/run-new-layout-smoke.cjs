@@ -8,15 +8,35 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   const row = name => page.locator('.campaign-row2', { hasText: name })
   const pane = page.locator('.campaign-detail-dock.is-pane')
 
-  // 1. Dòng
-  await row('Nhắn khách cũ').locator('.campaign-row2-today', { hasText: '18/60 tin' }).waitFor()
-  assert.match(await row('Nhắn khách cũ').innerText(), /Zalo, nhắn tin theo SĐT · Zalo Hoa/)
-  assert.match(await row('Đăng nhóm').locator('.campaign-row2-today').innerText(), /^Chạy lúc \d\d:\d\d/)
+  // 1. Dòng: sáu ô như danh sách Web (tên + nền tảng + loại, trạng thái, giới hạn lượt, Hành động, tài khoản, ngày gửi)
+  const tone = name => row(name).evaluate(el => [...el.classList].find(c => c.startsWith('tone-')))
+  await row('Nhắn khách cũ').locator('.campaign-limit-day', { hasText: '18/60' }).waitFor()
+  assert.equal(await row('Nhắn khách cũ').locator('.campaign-row2-platform').innerText(), 'Zalo')
+  assert.equal(await row('Nhắn khách cũ').locator('.campaign-row2-account strong').innerText(), 'Zalo Hoa')
+  assert.equal(await tone('Nhắn khách cũ'), 'tone-run')
+  assert.equal(await row('Nhắn khách cũ').locator('.campaign-row2-pill').innerText(), 'Đang chạy')
+  await row('Nhắn khách cũ').getByRole('button', { name: 'Tạm dừng Nhắn khách cũ, nhánh Long Biên' }).waitFor()
+  assert.equal(await row('Nhắn khách cũ').locator('.campaign-row2-count').innerText(), '41/100')
+  assert.match(await row('Nhắn khách cũ').locator('.campaign-row2-updated').innerText(), /^Cập nhật \d\d:\d\d \d\d\/\d\d\/\d{4}$/)
+  assert.equal(await tone('Đăng nhóm'), 'tone-wait')
+  assert.equal(await row('Đăng nhóm').locator('.campaign-row2-platform').innerText(), 'FB')
   await row('thành viên nhóm Lan').getByRole('button', { name: 'Đăng nhập', exact: true }).waitFor()
-  assert.equal(await row('Kết bạn khách mới').locator('.campaign-row2-today').innerText(), 'Đã bị dừng, xem lý do')
+  assert.equal(await row('thành viên nhóm Lan').locator('.campaign-row2-login').innerText(), 'Chưa đăng nhập')
+  // Tạm dừng màu đỏ như Web (anh chốt 16/12/2026): bị hệ thống dừng đỏ đậm kèm lý do, khách tự dừng đỏ nhạt.
+  assert.equal(await tone('Kết bạn khách mới'), 'tone-bad')
   assert.match(await row('Kết bạn khách mới').locator('.campaign-row2-note').innerText(), /^Dừng sau 4 data lỗi/)
-  await row('Email giới thiệu').getByRole('button', { name: 'Nhân bản' }).waitFor()
-  pass('mỗi dòng 4 cột: tên + loại + tài khoản, tiến độ, hôm nay, một nút chính đúng trạng thái')
+  await row('Kết bạn khách mới').getByRole('button', { name: 'Chạy tiếp Kết bạn khách mới' }).waitFor()
+  assert.equal(await tone('SMS tháng 12'), 'tone-paused')
+  assert.equal(await row('SMS tháng 12').locator('.campaign-row2-pill').innerText(), 'Tạm dừng')
+  assert.equal(await row('SMS tháng 12').locator('.campaign-row2-note').count(), 0)
+  const pausedTint = await row('SMS tháng 12').evaluate(el => getComputedStyle(el).borderLeftColor)
+  const draftLike = await row('Email giới thiệu').evaluate(el => getComputedStyle(el).borderLeftColor)
+  assert.notEqual(pausedTint, draftLike)
+  assert.equal(await tone('Email giới thiệu'), 'tone-done')
+  assert.equal(await row('Email giới thiệu').locator('.campaign-row2-toggle').count(), 0)
+  await row('Email giới thiệu').getByRole('button', { name: 'Hành động của Email giới thiệu quý 4' }).waitFor()
+  assert.match(await row('Email giới thiệu').locator('.campaign-row2-date').innerText(), /\d\d\/\d\d\/\d{4}/)
+  pass('mỗi dòng 6 ô như Web: màu theo trạng thái, tạm dừng đỏ, nút dừng / chạy tiếp cạnh trạng thái, giới hạn lượt, tài khoản, ngày gửi')
 
   // 2. Thẻ Hôm nay
   await page.locator('.campaign-today-card-main', { hasText: '31 / 150 lượt đã chạy' }).waitFor()
@@ -37,7 +57,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   pass('tab trạng thái: Cần xử lý lọc trên máy, các tab khác hỏi máy chủ đúng trạng thái')
 
   // 4. Chi tiết bên phải
-  await row('Nhắn khách cũ').click()
+  await row('Nhắn khách cũ').locator('.campaign-row2-text > strong').click()
   await pane.locator('.campaign-detail-head', { hasText: 'Nhắn khách cũ, nhánh Long Biên' }).waitFor()
   await pane.locator('.campaign-overview-tiles', { hasText: '36' }).waitFor()
   assert.equal((await st()).reportCalls, 1, 'đọc số thành công đúng một lần')
@@ -65,8 +85,8 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   assert.equal(await pane.count(), 0)
   pass('bấm dòng mở chi tiết: Tổng quan, 5 mục, khung tự nới khi có bảng, phóng to, đóng về Tiến trình')
 
-  // 5. Menu: nút "…" và chuột phải
-  await row('Nhắn khách cũ').getByRole('button', { name: /Thao tác khác/ }).click()
+  // 5. Menu: nút "Hành động" (như Web) và chuột phải
+  await row('Nhắn khách cũ').getByRole('button', { name: /^Hành động của / }).click()
   const menu = page.locator('.campaign-action-menu')
   await menu.waitFor()
   const labels = await menu.locator('[role="menuitem"]').allInnerTexts()
@@ -80,21 +100,25 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await page.waitForFunction(() => window.smoke.state.clipboard[0] === '1')
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' }).catch(() => {})
+  // Dòng thẻ cao hơn nên dòng cuối phải cuộn mới thấy: cuộn trước rồi mới bấm, vì menu tự đóng khi danh sách cuộn.
+  await row('Nhận data từ nhóm').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(250)
   await row('Nhận data từ nhóm').click({ button: 'right', position: { x: 160, y: 20 } })
   await menu.waitFor()
   const groupLabels = await menu.locator('[role="menuitem"]').allInnerTexts()
   assert.ok(groupLabels.includes('Dừng nhận data mới từ nhóm'), String(groupLabels)); assert.ok(!groupLabels.includes('Thêm data'))
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !document.querySelector('.campaign-action-menu'))
-  pass('menu "…" và bấm chuột phải: cùng một menu, nằm gọn trong cửa sổ, chiến dịch dùng Nhóm data có mục riêng')
+  pass('menu "Hành động" và bấm chuột phải: cùng một menu, nằm gọn trong cửa sổ, chiến dịch dùng Nhóm data có mục riêng')
 
-  // 6. Nút chính
-  await row('Đăng nhóm').getByRole('button', { name: 'Tạm dừng', exact: true }).click()
+  // 6. Nút dừng / chạy tiếp cạnh chữ trạng thái (như Web)
+  await row('Đăng nhóm').getByRole('button', { name: /^Tạm dừng Đăng nhóm/ }).click()
   await page.locator('.app-toast', { hasText: 'Đã tạm dừng' }).waitFor()
-  await row('Đăng nhóm').getByRole('button', { name: 'Chạy tiếp', exact: true }).waitFor()
+  await row('Đăng nhóm').getByRole('button', { name: /^Chạy tiếp Đăng nhóm/ }).waitFor()
+  assert.equal(await row('Đăng nhóm').evaluate(el => [...el.classList].find(c => c.startsWith('tone-'))), 'tone-paused')
   await page.locator('.app-toast').getByRole('button', { name: 'Hoàn tác' }).click()
-  await row('Đăng nhóm').getByRole('button', { name: 'Tạm dừng', exact: true }).waitFor()
-  pass('nút Tạm dừng trên dòng, Hoàn tác cho chạy tiếp')
+  await row('Đăng nhóm').getByRole('button', { name: /^Tạm dừng Đăng nhóm/ }).waitFor()
+  pass('nút Tạm dừng cạnh trạng thái, dòng chuyển đỏ nhạt; Hoàn tác cho chạy tiếp')
 
   // 6b. Bảng lệnh Ctrl K / Ctrl N
   const palette = page.locator('.command-palette')
@@ -108,9 +132,9 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await paletteInput.press('Enter')
   await palette.waitFor({ state: 'detached' })
   await page.locator('.app-toast', { hasText: 'Đã tạm dừng "Đăng nhóm' }).waitFor()
-  await row('Đăng nhóm').getByRole('button', { name: 'Chạy tiếp', exact: true }).waitFor()
+  await row('Đăng nhóm').getByRole('button', { name: /^Chạy tiếp Đăng nhóm/ }).waitFor()
   await page.locator('.app-toast', { hasText: 'Đã tạm dừng "Đăng nhóm' }).getByRole('button', { name: 'Hoàn tác' }).click()
-  await row('Đăng nhóm').getByRole('button', { name: 'Tạm dừng', exact: true }).waitFor()
+  await row('Đăng nhóm').getByRole('button', { name: /^Tạm dừng Đăng nhóm/ }).waitFor()
   await page.keyboard.press('Control+k')
   await paletteInput.fill('chạy tiếp đăng nhóm')
   await palette.getByText('Không thấy kết quả', { exact: false }).waitFor()
@@ -211,7 +235,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
 
   // 9. Cửa sổ hẹp
   await page.setViewportSize({ width: 1180, height: 720 })
-  await row('Nhắn khách cũ').click()
+  await row('Nhắn khách cũ').locator('.campaign-row2-text > strong').click()
   await pane.getByRole('tab', { name: 'Kết quả' }).click()
   await page.waitForTimeout(250)
   await shot('n08-hep')
@@ -219,8 +243,14 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   assert.ok(overflow <= 0, `tràn ngang ${overflow}px`)
   assert.ok(await row('Nhắn khách cũ').locator('strong').first().isVisible())
   assert.equal((await page.locator('.campaign-status-tabs').boundingBox()).height, 42, 'tab trạng thái phải nằm trên một dòng')
-  const clash = await page.evaluate(() => [...document.querySelectorAll('.campaign-row2')].some(item => { const a = item.querySelector('.campaign-row2-progress-line span:last-child, .campaign-row2-progress-line').getBoundingClientRect(), b = item.querySelector('.campaign-row2-more').getBoundingClientRect(); return a.right > b.left }))
-  assert.equal(clash, false, 'số tiến độ đè nút "…"')
+  const clash = await page.evaluate(() => [...document.querySelectorAll('.campaign-row2')].map(item => {
+    const box = sel => item.querySelector(sel)?.getBoundingClientRect()
+    const meet = (a, b) => a && b && a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    const cells = ['.campaign-row2-name', '.campaign-row2-status', '.campaign-row2-limits', '.campaign-row2-act', '.campaign-row2-account', '.campaign-row2-date'].map(box)
+    for (let i = 0; i < cells.length; i += 1) for (let j = i + 1; j < cells.length; j += 1) if (meet(cells[i], cells[j])) return `${item.dataset.campaignId}: ô ${i} đè ô ${j}`
+    return meet(box('.campaign-row2-pill'), box('.campaign-row2-toggle')) ? `${item.dataset.campaignId}: chữ trạng thái đè nút dừng` : ''
+  }).filter(Boolean))
+  assert.deepEqual(clash, [], 'các ô trong dòng đè nhau')
   await page.setViewportSize({ width: 1440, height: 900 })
   await pane.getByRole('button', { name: 'Đóng chi tiết' }).click()
   pass('cửa sổ 1180px: không tràn ngang, danh sách vẫn đọc được khi mở bảng')

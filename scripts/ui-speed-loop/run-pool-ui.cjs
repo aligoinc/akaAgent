@@ -12,6 +12,9 @@ const { pathToFileURL } = require('node:url')
 const { build } = require('esbuild')
 const { chromium } = require('playwright')
 const { load, rng, issueBook, BAD_TEXT } = require('./lib.cjs')
+// Dòng là thẻ như danh sách Web (16/12/2026): rộng tới ~4 tầng chữ ở cột Tài khoản, hẹp (khung chi tiết mở) là thẻ ba tầng.
+const ROW_MAX_WIDE = 170
+const ROW_MAX_NARROW = 300
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((out, item, index, all) => item.startsWith('--') ? [...out, [item.slice(2), all[index + 1]]] : out, []))
 const seed = Number(args.seed || 1)
@@ -114,14 +117,24 @@ async function main() {
 
     // 1. dòng
     const rows = await page.$$eval('.campaign-row2', nodes => nodes.map(node => ({ id: Number(node.getAttribute('data-campaign-id')), text: node.innerText, h: node.getBoundingClientRect().height,
-      today: node.querySelector('.campaign-row2-today')?.innerText ?? null, over: node.scrollWidth - node.clientWidth })))
+      over: node.scrollWidth - node.clientWidth, tone: [...node.classList].find(c => c.startsWith('tone-')) || '',
+      clash: (() => {
+        const box = sel => node.querySelector(sel)?.getBoundingClientRect()
+        const meet = (a, b) => a && b && a.width && b.width && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+        const cells = ['.campaign-row2-name', '.campaign-row2-status', '.campaign-row2-limits', '.campaign-row2-act', '.campaign-row2-account', '.campaign-row2-date'].map(box)
+        for (let i = 0; i < cells.length; i += 1) for (let j = i + 1; j < cells.length; j += 1) if (meet(cells[i], cells[j])) return `ô ${i} đè ô ${j}`
+        return meet(box('.campaign-row2-pill'), box('.campaign-row2-toggle')) ? 'chữ trạng thái đè nút dừng' : ''
+      })() })))
     book.check('ui.rowCount: số dòng khác số chiến dịch', rows.length === campaigns.length, { rows: rows.length, campaigns: campaigns.length })
     for (const row of rows) {
       const campaign = campaigns.find(c => c.id === row.id) || {}
       const ex = { id: row.id, corrupt: campaign.corrupt || null, status: campaign.status, text: row.text.slice(0, 220) }
       const visible = row.text.replace(campaign.name || '', '').replace(campaign.note || '', '')
       book.check(`ui.row.badText: chữ hỏng trên dòng${campaign.corrupt ? ' (sai lệch)' : ''}`, !BAD_TEXT.test(visible), ex)
-      book.check(`ui.row.height: dòng cao bất thường${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= 110, { ...ex, h: row.h })
+      book.check(`ui.row.height: dòng cao bất thường${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= ROW_MAX_WIDE, { ...ex, h: row.h })
+      book.check(`ui.row.clash: các ô trong dòng đè nhau${campaign.corrupt ? ' (sai lệch)' : ''}`, !row.clash, { ...ex, clash: row.clash })
+      // Màu như Web (anh chốt 16/12/2026): tạm dừng đỏ nhạt (tự dừng) hoặc đỏ đậm (bị dừng), không xám như bản nháp.
+      if (campaign.status === 'tạm dừng') book.check('ui.row.pausedTone: chiến dịch tạm dừng không có màu đỏ', row.tone === 'tone-paused' || row.tone === 'tone-bad', { ...ex, tone: row.tone })
       book.check(`ui.row.overflow: dòng tràn ngang${campaign.corrupt ? ' (sai lệch)' : ''}`, row.over <= 1, { ...ex, over: row.over })
     }
     // Nhãn phím tắt theo máy (trang chạy như máy Mac): ô tìm ⌘ K, nút Tạo chiến dịch ⌘N.
@@ -184,11 +197,19 @@ async function main() {
     // 4. màn hẹp
     await page.setViewportSize({ width: 1024, height: 700 })
     await page.waitForTimeout(400)
-    const narrow = await page.$$eval('.campaign-row2', nodes => nodes.map(node => ({ id: Number(node.getAttribute('data-campaign-id')), over: node.scrollWidth - node.clientWidth, h: node.getBoundingClientRect().height })))
+    const narrow = await page.$$eval('.campaign-row2', nodes => nodes.map(node => ({ id: Number(node.getAttribute('data-campaign-id')), over: node.scrollWidth - node.clientWidth, h: node.getBoundingClientRect().height,
+      clash: (() => {
+        const box = sel => node.querySelector(sel)?.getBoundingClientRect()
+        const meet = (a, b) => a && b && a.width && b.width && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+        const cells = ['.campaign-row2-name', '.campaign-row2-status', '.campaign-row2-limits', '.campaign-row2-act', '.campaign-row2-account', '.campaign-row2-date'].map(box)
+        for (let i = 0; i < cells.length; i += 1) for (let j = i + 1; j < cells.length; j += 1) if (meet(cells[i], cells[j])) return `ô ${i} đè ô ${j}`
+        return ''
+      })() })))
     for (const row of narrow) {
       const campaign = campaigns.find(c => c.id === row.id) || {}
       book.check(`ui.narrow.overflow: dòng tràn ngang ở cửa sổ 1024px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.over <= 1, { id: row.id, corrupt: campaign.corrupt || null, over: row.over, name: (campaign.name || '').slice(0, 60) })
-      book.check(`ui.narrow.height: dòng cao bất thường ở cửa sổ 1024px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= 130, { id: row.id, h: row.h })
+      book.check(`ui.narrow.height: dòng cao bất thường ở cửa sổ 1024px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= ROW_MAX_NARROW, { id: row.id, h: row.h })
+      book.check(`ui.narrow.clash: các ô trong dòng đè nhau ở cửa sổ 1024px${campaign.corrupt ? ' (sai lệch)' : ''}`, !row.clash, { id: row.id, clash: row.clash })
     }
     const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     book.check('ui.narrow.page: cả trang tràn ngang ở 1024px', pageOverflow <= 1, { pageOverflow })

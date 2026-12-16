@@ -162,7 +162,13 @@ function checkReasonAndRow(now) {
       const doneAt = Date.parse(campaign.completedAt || campaign.lastRunAt || '')
       book.check('row.done: chữ "Xong …" sai ngày', view.mainAction === 'clone' && view.todayText === (Number.isFinite(doneAt) ? `Xong ${expDayWord(doneAt, now)}` : 'Đã xong'), exRow)
     }
-    if (status === 'tạm dừng') book.check('row.paused: chiến dịch tạm dừng không có nút Chạy tiếp', view.mainAction === 'resume', exRow)
+    if (status === 'tạm dừng') book.check('row.paused: chiến dịch tạm dừng không có nút Chạy tiếp', view.mainAction === 'resume' && view.toggle === 'resume', exRow)
+    // Màu như Web (anh chốt 16/12/2026): khách tự dừng đỏ nhạt, bị hệ thống dừng đỏ đậm; không bao giờ xám như bản nháp.
+    if (status === 'tạm dừng') book.check('row.pausedTone: tạm dừng không phải màu đỏ', noteText ? view.statusTone === 'bad' && view.hintTone === 'bad' && view.hint.length > 0 : view.statusTone === 'paused' && view.hint === '', exRow)
+    if (live) book.check('row.liveToggle: chiến dịch đang chờ / chạy không có nút Tạm dừng cạnh trạng thái', view.toggle === 'pause', exRow)
+    if (status === 'hoàn thành') book.check('row.doneHint: chiến dịch xong vẫn có dòng lý do / nút dừng', view.hint === '' && view.toggle === 'none' && view.statusTone === 'done', exRow)
+    const iconOf = { run: ['play'], wait: ['clock'], paused: ['pause'], done: ['check'], bad: ['alert'], idle: ['none', 'busy'] }
+    book.check('row.icon: biểu tượng không khớp màu trạng thái', (iconOf[view.statusTone] || []).includes(view.statusIcon), exRow)
     if (live && reason?.tone === 'danger') book.check('row.stuck: lý do khẩn mà dòng không đỏ', view.statusTone === 'bad', exRow)
   } else {
     book.check('row.pending: chữ đang dừng / đang chạy tiếp', view.statusWord === (pending === 'pausing' ? 'Đang dừng…' : 'Đang chạy tiếp…'), exRow)

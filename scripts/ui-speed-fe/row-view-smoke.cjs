@@ -59,8 +59,11 @@ check('cần xác minh', view.mainLabel === 'Xác minh', view)
 // Tạm dừng: bị hệ thống dừng (có ghi chú) khác khách tự dừng.
 view = campaignRowView({ campaign: { ...base, status: 'tạm dừng', note: 'Dừng sau 4 data lỗi liên tiếp' }, account: ok, note: 'Dừng sau 4 data lỗi liên tiếp', nowMs: now })
 check('bị dừng', view.statusWord === 'Bị dừng' && view.statusTone === 'bad' && view.mainLabel === 'Chạy tiếp' && view.mainUrgent, view)
+check('bị dừng: dòng lý do đỏ là ghi chú, nút chạy tiếp, biểu tượng cảnh báo', view.hint === 'Dừng sau 4 data lỗi liên tiếp' && view.hintTone === 'bad' && view.toggle === 'resume' && view.statusIcon === 'alert', view)
 view = campaignRowView({ campaign: { ...base, status: 'tạm dừng' }, account: ok, nowMs: now })
 check('tự tạm dừng', view.statusWord === 'Tạm dừng' && view.todayText === 'Bạn đã tạm dừng' && !view.mainUrgent, view)
+// Anh chốt 16/12/2026: tạm dừng màu đỏ nhạt như Web, không xám như bản nháp.
+check('tự tạm dừng: tông đỏ nhạt, biểu tượng tạm dừng, không có dòng lý do', view.statusTone === 'paused' && view.statusIcon === 'pause' && view.toggle === 'resume' && view.hint === '', view)
 
 // Hoàn thành: "Xong hôm qua", nút Nhân bản.
 view = campaignRowView({ campaign: { ...base, status: 'hoàn thành', completedAt: '2026-12-15T10:00:00.000Z' }, account: ok, nowMs: now })

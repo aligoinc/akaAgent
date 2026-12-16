@@ -145,7 +145,7 @@ import { clampCampaignPane, useUiLayoutStore, type UiLayout } from '../../stores
 import { useCampaignTodayStore } from '../../stores/campaignTodayStore'
 import { campaignRowView, sumTodayLimits, type CampaignRowMainAction } from '../../../../shared/campaignRowView'
 import CampaignActionMenu, { type CampaignMenuGroup } from './CampaignActionMenu'
-import CampaignListRow, { CampaignDraftListRow, type CampaignListRowHandlers } from './CampaignListRow'
+import CampaignListRow, { CampaignDraftListRow, type CampaignListRowHandlers, type CampaignRowLoginTone } from './CampaignListRow'
 import CampaignOverviewTab, { type CampaignOverviewEdit } from './CampaignOverviewTab'
 import CampaignTopRow from './CampaignTopRow'
 
@@ -206,6 +206,16 @@ interface DetailTabItem { key: DetailTab; group: DetailGroup; label: string; sho
 type CampaignStatusTab = 'all' | 'attention' | 'đang chạy' | 'chờ xử lý' | 'tạm dừng' | 'hoàn thành' | 'draft'
 /** Thời gian còn bấm Hoàn tác sau khi xoá một chiến dịch (giao diện mới). */
 const CAMPAIGN_DELETE_UNDO_MS = 8000
+const NO_AI_PROJECTS: AiChatProject[] = []
+/** Nhãn nền tảng ở dòng chiến dịch (giao diện mới), như nhãn "FB" của Web. */
+const PLATFORM_MARK: Record<string, string> = { zalo: 'Zalo', facebook: 'FB', sms: 'SMS', email: 'Email', tiktok: 'TikTok', web: 'Web' }
+/** "Zalo - Nhắn tin theo SĐT" → "Nhắn tin theo SĐT" khi dòng đã có nhãn nền tảng. */
+const actionLabelWithoutPlatform = (label: string, platform: string): string => {
+  const prefix = PLATFORM_PREFIX[platform]
+  if (!prefix) return label
+  const match = label.match(new RegExp(`^\\s*${prefix}\\s*[-–:,]\\s*(.+)$`, 'i'))
+  return match ? `${match[1].charAt(0).toLocaleUpperCase('vi')}${match[1].slice(1)}` : label
+}
 
 const CAMPAIGN_STATUS_TABS: Array<{ key: CampaignStatusTab; label: string }> = [
   { key: 'all', label: 'Tất cả' }, { key: 'attention', label: 'Cần xử lý' }, { key: 'đang chạy', label: 'Đang chạy' },
@@ -2136,6 +2146,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const statusCountsRef = useRef<{ key: string; counts: Partial<Record<CampaignStatusTab, number>> }>({ key: '', counts: {} })
   const { campaignPaneWidth, campaignWidePaneWidth } = useUiLayoutStore(useShallow(state => ({ campaignPaneWidth: state.campaignPaneWidth, campaignWidePaneWidth: state.campaignWidePaneWidth })))
   // Dòng chiến dịch nhận một bộ lệnh không đổi qua các lần vẽ (gọi bản mới nhất qua ref) nên chỉ dòng có thay đổi mới vẽ lại.
+  const aiProjectsCacheRef = useRef<{ agents: unknown; byAction: Map<string, AiChatProject[]> }>({ agents: null, byAction: new Map() })
   const rowActionsRef = useRef<(CampaignListRowHandlers & { main: (campaign: CampaignListItem, action: CampaignRowMainAction | 'addData') => void }) | null>(null)
   const rowHandlers = useMemo<CampaignListRowHandlers>(() => ({
     open: campaign => rowActionsRef.current?.open(campaign),
@@ -2144,7 +2155,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     toggleSelect: campaign => rowActionsRef.current?.toggleSelect(campaign),
     main: (campaign, action) => rowActionsRef.current?.main(campaign, action),
     menu: (campaign, event, fromPointer) => rowActionsRef.current?.menu(campaign, event, fromPointer),
-    limits: campaign => rowActionsRef.current?.limits(campaign)
+    limits: campaign => rowActionsRef.current?.limits(campaign),
+    ask: (campaign, project) => rowActionsRef.current?.ask(campaign, project),
+    askLegacy: (campaign, mode) => rowActionsRef.current?.askLegacy(campaign, mode)
   }), [])
   const todayActions = useMemo<CampaignTodayActions>(() => ({
     open: campaign => { const run = rowActionsRef.current; if (run && useCampaignStore.getState().selectedCampaignId !== campaign.id) run.open(campaign) },
@@ -6305,8 +6318,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const campaignPlatformOf = (campaign: CampaignListItem) => normalizeCampaignPlatform(actionById.get(campaign.actionId)?.flatformType)
     || normalizeCampaignPlatform(accountById.get(campaign.accountId)?.flatformType)
     || inferCampaignPlatformFromActionId(campaign.actionId)
-  const aiProjectsOf = (campaign: CampaignListItem) => aiChatAgents
-    ? aiChatProjectsForCampaign(aiChatAgents, AI_CHAT_DESKTOP_GROUP, { platform: campaign.actionId.split('_')[0], actionId: campaign.actionId }) : []
+  const aiProjectsOf = (campaign: CampaignListItem): AiChatProject[] => {
+    if (!aiChatAgents) return NO_AI_PROJECTS
+    // Giữ nguyên mảng theo loại chiến dịch để dòng (memo) không phải vẽ lại mỗi lần trang vẽ.
+    const cache = aiProjectsCacheRef.current.agents === aiChatAgents ? aiProjectsCacheRef.current : (aiProjectsCacheRef.current = { agents: aiChatAgents, byAction: new Map() })
+    let projects = cache.byAction.get(campaign.actionId)
+    if (!projects) {
+      projects = aiChatProjectsForCampaign(aiChatAgents, AI_CHAT_DESKTOP_GROUP, { platform: campaign.actionId.split('_')[0], actionId: campaign.actionId })
+      cache.byAction.set(campaign.actionId, projects)
+    }
+    return projects
+  }
   const aiStateOf = (campaign: CampaignListItem, projects: AiChatProject[]): 'pending' | 'unread' | null => {
     const threads = aiChatAttentionState.items.filter(thread => thread.campaignId === campaign.id && projects.some(project => project.id === thread.projectId))
     return threads.some(thread => thread.pending) ? 'pending' : threads.some(thread => thread.unread) ? 'unread' : null
@@ -6472,7 +6494,9 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     toggleSelect: campaign => toggleSelectOne(campaign.id),
     main: runCampaignMain,
     menu: (campaign, event, fromPointer) => handleCampaignActionMenuToggle(campaign.id, event, fromPointer),
-    limits: openCampaignActionsTab
+    limits: openCampaignActionsTab,
+    ask: handleAskAiAgent,
+    askLegacy: (campaign, mode) => handleAskAssistant(campaign, mode)
   }
 
   const statusTab: CampaignStatusTab | null = attentionOnly ? 'attention' : statusFilters.length === 0 ? 'all'
@@ -6537,28 +6561,51 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
     if (row.kind === 'draft') {
       const draft = row.item
-      const meta = [actionById.get(draft.actionId)?.name || draft.actionId, draft.accountIds.map(id => accountById.get(id)?.name || `#${id}`).join(', ')].filter(Boolean).join(' · ')
-      return <CampaignDraftListRow key={`draft:${draft.id}`} draft={draft} meta={meta} updatedLabel={formatCompactDateTime(draft.updatedAt)} opening={campaignDrafts.opening}
-        onOpen={() => { void campaignDrafts.openDraft(draft.id) }} onDelete={() => campaignDrafts.deleteDraft(draft)} />
+      return <CampaignDraftListRow key={`draft:${draft.id}`} draft={draft} actionLabel={actionById.get(draft.actionId)?.name || draft.actionId}
+        accountLabel={draft.accountIds.map(id => accountById.get(id)?.name || `#${id}`).join(', ')} updatedLabel={formatCompactDateTime(draft.updatedAt)}
+        opening={campaignDrafts.opening} onOpen={() => { void campaignDrafts.openDraft(draft.id) }} onDelete={() => campaignDrafts.deleteDraft(draft)} />
     }
     const campaign = row.item
     const view = rowViewOf(campaign)
-    const note = pendingReasons.checkingId === campaign.id ? 'Đang kiểm tra vì sao chưa chạy…' : pendingReasons.displayedNote(campaign) || ''
+    const checking = pendingReasons.checkingId === campaign.id
+    const fullNote = pendingReasons.displayedNote(campaign) || ''
     const progress = getCampaignInputProgress(campaign)
     const sync = sheetSyncList.items.get(campaign.id)
     const aiProjects = aiProjectsOf(campaign)
+    const account = accountById.get(campaign.accountId)
+    const platform = campaignPlatformOf(campaign)
+    const isSms = platform === 'sms' || account?.flatformType === 'sms'
+    const loginStatus = isSms ? '' : (account?.loginStatus || '')
+    const loginClass = loginStatus ? getAccountLoginStatusClass(loginStatus) : 'is-muted'
+    const limitItem = limitProgress?.ready && campaign.status !== 'hoàn thành' ? limitProgress.byCampaign.get(campaign.id) ?? null : null
+    const sortDateValue = campaign[campaignSortDateField(effectiveCampaignSort.by)] || null
     const listingSite = webPostEnabled && isListingPostAction(campaign.actionId) ? getListingSiteByActionId(campaign.actionId) : null
+    const actionLabel = campaign.actionName || actionById.get(campaign.actionId)?.name || campaign.actionId
+    const platformLabel = PLATFORM_MARK[platform] || ''
     return (
-      <CampaignListRow key={campaign.id} campaign={campaign} meta={campaignMetaText(campaign)} selected={selectedCampaignId === campaign.id && detailPaneShown}
+      <CampaignListRow key={campaign.id} campaign={campaign} platformKey={platform} platformLabel={platformLabel}
+        actionLabel={platformLabel ? actionLabelWithoutPlatform(actionLabel, platform) : actionLabel}
+        onServer={!!account?.isZaloServer && platform === 'zalo'}
+        selected={selectedCampaignId === campaign.id && detailPaneShown}
         checked={selectedIds.has(campaign.id)} selectDisabled={campaignSelectionBlocked || selectionLoading || bulkActionLoading}
-        statusWord={view.statusWord} statusTone={view.statusTone} done={progress.completed} total={progress.total} percent={progress.percentage}
-        todayText={view.todayText} todayTone={view.todayTone} todayTitle={[view.todayText, note, `Cập nhật ${formatCompactDateTime(campaign.updatedAt)}`].filter(Boolean).join('\n')}
-        note={campaign.status === 'hoàn thành' ? '' : note}
-        mainAction={view.mainAction} mainLabel={view.mainLabel} mainUrgent={view.mainUrgent} busy={!!controlPending[campaign.id]} menuOpen={openCampaignActionMenuId === campaign.id}
-        chatDot={aiStateOf(campaign, aiProjects)} sheetSync={sync ? (sync.status === 'error' || sync.status === 'retry' ? 'error' : 'ok') : null} sheetSyncHours={sync?.everyHours ?? 0}
+        statusWord={view.statusWord} statusTone={view.statusTone} statusIcon={view.statusIcon} toggle={view.toggle}
+        done={progress.completed} total={progress.total} percent={progress.percentage} updatedLabel={formatCompactDateTime(campaign.updatedAt)}
+        hint={checking ? 'Đang kiểm tra vì sao chưa chạy…' : view.hint} hintTone={checking ? 'muted' : view.hintTone}
+        hintTitle={[view.hint !== fullNote ? fullNote : '', view.todayText].filter(Boolean).join('\n') || view.hint}
+        limitItem={limitItem} limitNow={limitItem ? limitNow : 0} limitNextDay={limitProgress?.nextDayStartsAtMs ?? 0} limitStale={!!limitProgress?.stale}
+        accountName={campaign.accountName || account?.name || '-'}
+        secondaryAccountName={campaign.secondaryAccountName || (campaign.secondaryAccountId ? accountById.get(campaign.secondaryAccountId)?.name || `#${campaign.secondaryAccountId}` : '')}
+        loginStatus={loginStatus} loginTone={loginClass.replace('is-', '') as CampaignRowLoginTone}
+        loginLabel={view.mainAction === 'login' ? view.mainLabel : ''}
+        dateLabel={!sortDateValue && effectiveCampaignSort.by === 'last_run' ? CAMPAIGN_LIST_SORT_TEXT.neverRan : formatCompactDateTime(sortDateValue)}
+        dateEmpty={!sortDateValue} dateTitle={`${getCampaignListScheduleTypeLabel(campaign.scheduleType)}\n${CAMPAIGN_LIST_SORT_TEXT.schedule}: ${formatCompactDateTime(campaign.schedule)}`}
+        scheduleTypeLabel={getCampaignListScheduleTypeLabel(campaign.scheduleType)}
+        busy={!!controlPending[campaign.id]} menuOpen={openCampaignActionMenuId === campaign.id}
+        aiProjects={aiProjects} chatDot={aiStateOf(campaign, aiProjects)}
+        sheetSync={sync ? (sync.status === 'error' || sync.status === 'retry' ? 'error' : 'ok') : null} sheetSyncHours={sync?.everyHours ?? 0}
         handlers={rowHandlers}
         extras={listingSite ? (
-          <ListingCampaignRowExtras site={listingSite} item={listingIndex.get(campaign.id)} action={listingRowAction(note || null, accountById.get(campaign.accountId)?.loginStatus, campaign.status)}
+          <ListingCampaignRowExtras site={listingSite} item={listingIndex.get(campaign.id)} action={listingRowAction(fullNote || null, account?.loginStatus, campaign.status)}
             onEditFee={() => void handleEdit(campaign)} onOpenBrowser={() => openListingBrowser(campaign, listingSite)} onOpenLink={link => openListingBrowser(campaign, listingSite, link)} />
         ) : undefined} />
     )
@@ -6567,9 +6614,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     <div className="campaign-table2">
       <div className="campaign-table2-header">
         <div><label className="campaign-row2-check">{selectAllCheckbox}</label>Chiến dịch</div>
-        <div>Tiến độ</div>
-        <div title="Lượt đã chạy hôm nay so với giới hạn ngày, hoặc lý do đang chờ">Hôm nay</div>
-        <div>Thao tác</div>
+        <div>Trạng thái</div>
+        <div title="Số lượt mỗi hành động đã chạy hôm nay so với giới hạn ngày, và số lượt trong khung giờ gần nhất">Giới hạn lượt<small>hôm nay · trong giờ</small></div>
+        <div>Hành động</div>
+        <div>Tài khoản</div>
+        <div>{campaignSortColumn.header}</div>
       </div>
       {showCampaignTableLoading && <div className="campaign-table-loading-row"><RefreshCw size={15} className="spin" /><span>Đang tải danh sách chiến dịch...</span></div>}
       {campaignDisplayRows.map(renderNewRow)}
