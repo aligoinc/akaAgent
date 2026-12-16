@@ -169,7 +169,9 @@ interface CampaignPanelProps {
   isActive: boolean
   filterAccountId?: number | null
   randomPlanRequest?: { accountId: number; requestId: number } | null
-  accountInfoOpenRequest?: { accountId: number; requestId: number } | null
+  /** returnFilter: bộ lọc tài khoản trước khi mở (bấm đúp thẻ tài khoản), nút "Quay lại chiến dịch …" trả về bộ lọc này. */
+  accountInfoOpenRequest?: { accountId: number; requestId: number; returnFilter?: { filterAccountId: number | null } } | null
+  onRestoreAccountFilter?: (accountId: number | null) => void
   onClearFilter?: () => void
   onNavigateToBrowser?: (request: { accountId: number; reloadAfterOpen?: boolean }) => void
   onOpenGeneralSettings?: OpenGeneralSettings
@@ -2004,7 +2006,7 @@ function AddInputDataToCampaignModal({
   )
 }
 
-export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionRequest, onDiagnosticsChanged, isActive, filterAccountId, accountInfoOpenRequest, randomPlanRequest, onClearFilter, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, onAskAssistant, aiChatAgents = null, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, layout = 'classic', renderToday, accountStrip, sidePane }: CampaignPanelProps) {
+export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionRequest, onDiagnosticsChanged, isActive, filterAccountId, accountInfoOpenRequest, onRestoreAccountFilter, randomPlanRequest, onClearFilter, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, onAskAssistant, aiChatAgents = null, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, layout = 'classic', renderToday, accountStrip, sidePane }: CampaignPanelProps) {
   const isNewLayout = layout === 'new'
   const homeTab: DetailTab = isNewLayout ? 'overview' : 'info'
   /** Tab mở ra khi bấm vào một chiến dịch: giao diện mới vào thẳng "Kết quả chạy" (nhóm Kết quả), giao diện cũ giữ tab Thông tin. */
@@ -2445,8 +2447,12 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     showAlert
   ])
 
+  // Bộ lọc để trả về khi bấm "Quay lại chiến dịch …" (chỉ khi mở thông tin bằng bấm đúp thẻ tài khoản, xem accountInfoOpenRequest).
+  const accountInfoReturnRef = useRef<{ accountId: number; filterAccountId: number | null } | null>(null)
   useEffect(() => {
     if (!accountInfoOpenRequest) return
+    accountInfoReturnRef.current = accountInfoOpenRequest.returnFilter
+      ? { accountId: accountInfoOpenRequest.accountId, filterAccountId: accountInfoOpenRequest.returnFilter.filterAccountId } : null
     setAccountInfoAccountId(accountInfoOpenRequest.accountId)
     setDetailTab('accountInfo')
     setDetailDockOpen(true)
@@ -6484,20 +6490,41 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   // khỏi tầm nhìn. Đưa dòng đó vào lại, chỉ khi chiến dịch đang hiện chi tiết đổi; dòng đang thấy trọn thì không cuộn. Chỉ cuộn danh sách:
   // scrollIntoView cuộn cả các khung cha (kể cả khung gốc của app, overflow hidden), làm cả trang dịch lên.
   const shownSelectionRef = useRef<number | null>(null)
+  /** Cuộn danh sách vừa đủ để dòng của chiến dịch hiện trọn; trả false khi danh sách chưa có dòng đó. */
+  const revealCampaignRow = (id: number): boolean => {
+    const scroller = document.querySelector<HTMLElement>('.campaign-table-scroll')
+    const row = scroller?.querySelector<HTMLElement>(`[data-campaign-id="${id}"]`)
+    if (!scroller || !row) return false
+    const view = scroller.getBoundingClientRect(), box = row.getBoundingClientRect()
+    if (box.top < view.top) scroller.scrollTop -= view.top - box.top
+    else if (box.bottom > view.bottom) scroller.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top)
+    return true
+  }
+  // Dòng chiến dịch dùng content-visibility: auto. Danh sách vừa vẽ lại thì các dòng chưa đo đều tạm cao 92px, tới lần vẽ sau mới có
+  // chiều cao thật và đẩy dòng đang xem đi. Nên kiểm lại thêm vài khung hình, mỗi lần chỉ cuộn khi dòng chưa hiện trọn.
+  const revealCampaignRowSoon = (id: number, onFound?: () => void) => {
+    let frames = 0, handle = 0
+    const step = () => {
+      if (revealCampaignRow(id)) onFound?.()
+      if (++frames < 4) handle = window.requestAnimationFrame(step)
+    }
+    handle = window.requestAnimationFrame(step)
+    return () => window.cancelAnimationFrame(handle)
+  }
   useEffect(() => {
     const id = detailPaneShown ? selectedCampaignId : null
     if (id === shownSelectionRef.current) return
     shownSelectionRef.current = id
-    if (id === null) return
-    window.requestAnimationFrame(() => {
-      const scroller = document.querySelector<HTMLElement>('.campaign-table-scroll')
-      const row = scroller?.querySelector<HTMLElement>(`[data-campaign-id="${id}"]`)
-      if (!scroller || !row) return
-      const view = scroller.getBoundingClientRect(), box = row.getBoundingClientRect()
-      if (box.top < view.top) scroller.scrollTop -= view.top - box.top
-      else if (box.bottom > view.bottom) scroller.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top)
-    })
+    if (id !== null) revealCampaignRowSoon(id)
   }, [detailPaneShown, selectedCampaignId])
+  // "Quay lại chiến dịch …" đổi bộ lọc: danh sách đọc lại xong mới có dòng của chiến dịch đang xem để đưa vào tầm nhìn.
+  const [revealSelectionRequest, setRevealSelectionRequest] = useState(0)
+  const revealedRequestRef = useRef(0)
+  useEffect(() => {
+    if (revealSelectionRequest === revealedRequestRef.current || campaignListPending || selectedCampaignId === null) return
+    const request = revealSelectionRequest
+    return revealCampaignRowSoon(selectedCampaignId, () => { revealedRequestRef.current = request })
+  }, [revealSelectionRequest, campaignListPending, campaignDisplayRows, selectedCampaignId])
   const widePane = detailPaneShown && WIDE_DETAIL_TABS.has(detailTab)
   // Chưa kéo lần nào: khung hẹp tự co 380 → 300px để danh sách còn đủ 620px (dòng 4 cột). CSS luôn chừa cho danh sách ít nhất 420px.
   const paneWidth = widePane ? `${Math.max(campaignPaneWidth ?? 380, campaignWidePaneWidth ?? Math.min(760, Math.round(window.innerWidth * 0.46)))}px`
@@ -6705,7 +6732,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         <span>{headCampaign ? campaignMetaText(headCampaign) : 'Thông tin tài khoản'}</span>
         {accountOnly && selectedCampaignSummary && (
           <button type="button" className="link-button campaign-detail-back" title={selectedCampaignSummary.name}
-            onClick={() => { setAccountInfoAccountId(selectedCampaignSummary.accountId ?? null); setDetailTab(openTab) }}>Quay lại chiến dịch {selectedCampaignSummary.name}</button>
+            onClick={() => {
+              // Trả bộ lọc về như trước lúc bấm đúp tài khoản (lần bấm đầu đã lọc theo tài khoản đó), nếu khách chưa tự đổi bộ lọc sau đó.
+              const back = accountInfoReturnRef.current
+              accountInfoReturnRef.current = null
+              if (back && back.accountId === accountInfoAccount?.id && filterAccountId === back.accountId && back.filterAccountId !== filterAccountId) {
+                onRestoreAccountFilter?.(back.filterAccountId)
+                setRevealSelectionRequest(value => value + 1)
+              }
+              setAccountInfoAccountId(selectedCampaignSummary.accountId ?? null); setDetailTab(openTab)
+            }}>Quay lại chiến dịch {selectedCampaignSummary.name}</button>
         )}
       </div>
     </div>

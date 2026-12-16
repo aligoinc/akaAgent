@@ -39,7 +39,7 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
   const [diagnosticsRevision, setDiagnosticsRevision] = useState(0)
   const [diagnosticActionRequest, setDiagnosticActionRequest] = useState<CampaignDiagnosticActionRequest | null>(null)
   const [randomPlanRequest, setRandomPlanRequest] = useState<{ accountId: number; requestId: number } | null>(null)
-  const [accountInfoOpenRequest, setAccountInfoOpenRequest] = useState<{ accountId: number; requestId: number } | null>(null)
+  const [accountInfoOpenRequest, setAccountInfoOpenRequest] = useState<{ accountId: number; requestId: number; returnFilter?: { filterAccountId: number | null } } | null>(null)
   const [assistantOpenRequest, setAssistantOpenRequest] = useState<CampaignAssistantOpenRequest | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef<{ index: number; startX: number; startWidths: number[] } | null>(null)
@@ -83,10 +83,11 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
     setFilterAccountId(accountId)
   }, [])
 
-  const handleOpenAccountInfo = useCallback((accountId: number) => {
+  const handleOpenAccountInfo = useCallback((accountId: number, returnFilter?: { filterAccountId: number | null }) => {
     setAccountInfoOpenRequest(previous => ({
       accountId,
-      requestId: (previous?.requestId ?? 0) + 1
+      requestId: (previous?.requestId ?? 0) + 1,
+      ...(returnFilter ? { returnFilter } : {})
     }))
   }, [])
 
@@ -167,6 +168,7 @@ export default function CampaignPage({ isActive, accountOpenRequest, onNavigateT
       onAskAssistant={handleAskAssistant}
       aiChatAgents={aiChatAgents}
       accountInfoOpenRequest={accountInfoOpenRequest}
+      onRestoreAccountFilter={setFilterAccountId}
       randomPlanRequest={randomPlanRequest}
       dataGroupCampaignRequest={dataGroupCampaignRequest}
       onDataGroupCampaignRequestHandled={onDataGroupCampaignRequestHandled}

@@ -47,7 +47,11 @@ interface AccountPanelProps {
   onNavigateToBrowser?: (request: { accountId: number; reloadAfterOpen?: boolean; openUrl?: string }) => void
   onFilterCampaigns?: (accountId: number | null) => void
   onOpenRandomPlan: (accountId: number) => void
-  onOpenAccountInfo: (accountId: number) => void
+  /**
+   * returnFilter: bấm đúp ở khung bên trái (lần bấm đầu đã lọc theo tài khoản này) mang bộ lọc trước lần bấm đó, để nút
+   * "Quay lại chiến dịch …" trả danh sách về như cũ. Không có = mở từ chỗ khác, không đổi bộ lọc khi quay lại.
+   */
+  onOpenAccountInfo: (accountId: number, returnFilter?: { filterAccountId: number | null }) => void
   /**
    * Khung bên trái của giao diện mới (như panel Tài khoản của Web): bấm tài khoản để lọc chiến dịch, bấm đúp xem thông tin,
    * nút ⋮ mở menu, nút việc cần làm trên thẻ. Tìm, lọc, sắp xếp và cách xếp nhóm giữ nguyên như giao diện cũ. Không truyền = giao diện cũ.
@@ -256,6 +260,8 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   const [zaloQrExpiresAt, setZaloQrExpiresAt] = useState<number | null>(null)
   const [zaloQrRemainingSeconds, setZaloQrRemainingSeconds] = useState<number | null>(null)
   const trackedServerQrOperationIdRef = useRef<string | null>(null)
+  /** Bộ lọc trước lần bấm đầu của một cú bấm đúp vào thẻ tài khoản (lần bấm đầu đổi bộ lọc trước khi biết là bấm đúp). */
+  const filterBeforeClickRef = useRef<{ accountId: number; filterAccountId: number | null } | null>(null)
   const handledServerQrOperationIdsRef = useRef<Set<string>>(new Set())
   const previousServerStartedAtRef = useRef<string | null>(null)
   const [formData, setFormData] = useState({
@@ -1382,8 +1388,15 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
         data-account-nav={side ? account.id : undefined}
         aria-pressed={side ? selected : undefined}
         // Bấm đúp luôn lọc theo tài khoản này và mở Thông tin tài khoản (cú bấm thứ hai không bỏ lọc).
-        onClick={event => { if (!side || event.detail < 2) activate() }}
-        onDoubleClick={side ? () => { onFilterCampaigns?.(account.id); onOpenAccountInfo(account.id) } : undefined}
+        onClick={event => {
+          if (side && event.detail === 1) filterBeforeClickRef.current = { accountId: account.id, filterAccountId: side.filterAccountId }
+          if (!side || event.detail < 2) activate()
+        }}
+        onDoubleClick={side ? () => {
+          const before = filterBeforeClickRef.current?.accountId === account.id ? filterBeforeClickRef.current.filterAccountId : side.filterAccountId
+          onFilterCampaigns?.(account.id)
+          onOpenAccountInfo(account.id, { filterAccountId: before })
+        } : undefined}
         onKeyDown={event => {
           if (event.key !== 'Enter' && event.key !== ' ') return
           event.preventDefault()
