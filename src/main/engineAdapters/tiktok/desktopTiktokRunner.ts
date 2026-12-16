@@ -1,18 +1,20 @@
 /**
- * Chiến dịch "TikTok - Comment seeding" trên engine v2, Desktop (phương án docs/TIKTOK_COMMENT_SEEDING_PLAN.md mục 4.3). Lõi chạy chế độ
- * workflow (giữ lease, nhận từng data, nhật ký, chỉ thị của DB); mỗi data chạy runTiktokSeedingTarget trong phiên do bộ lập lịch mở (trang chạy
+ * Chiến dịch Comment seeding và Nhắn tin TikTok trên engine v2, Desktop. Lõi chạy chế độ
+ * workflow (giữ lease, nhận từng data, nhật ký, chỉ thị của DB); mỗi data chạy trong phiên do bộ lập lịch mở (trang chạy
  * ngầm của tài khoản TikTok + block "[engine] tiktok_*" đọc từ DB).
  *
  * Bật theo tổ chức (tiktok.campaigns, đọc lúc đăng nhập); claim kiểm lại mỗi lượt (V758: tổ chức không bật thì not_enabled). Không có bộ cũ:
  * chiến dịch TikTok không chạy được bằng engine v2 thì bộ lập lịch bỏ qua (không có workflow cho executeCampaign).
  */
 import type { AutoAccount, Campaign } from '../../../shared/types'
+import { TIKTOK_COMMENT_ACTION_CODE, TIKTOK_LIKE_ACTION_CODE, isTiktokPlatform } from '../../../shared/tiktok'
 import {
-  TIKTOK_COMMENT_ACTION_CODE, TIKTOK_LIKE_ACTION_CODE, isTiktokCommentSeedingAction, isTiktokPlatform
-} from '../../../shared/tiktok'
+  isTiktokCampaignAction, isTiktokMessageAction, TIKTOK_MESSAGE_ACTION_CODE, TIKTOK_MESSAGE_ACTION_NAME
+} from '../../../shared/tiktokMessage'
 import type { TargetRow, V2Support, WorkflowTargetApi } from '../../../../packages/campaign-engine/src/index'
 import type { WebUnitSession } from '../web/desktopWebRunner'
 import { TIKTOK_COMMENT_ACTION_NAME, TIKTOK_LIKE_ACTION_NAME } from './tiktokSeedingTarget'
+import { tiktokMessageLabel } from './tiktokMessageTarget'
 
 /** Nghỉ tối thiểu giữa hai comment / hai data của TikTok (giây), kể cả khi chiến dịch đặt thấp hơn. */
 export const TIKTOK_MIN_SLEEP_SECONDS = 30
@@ -32,7 +34,7 @@ export function tiktokEngineSupport(host: DesktopTiktokHost | undefined, disable
   campaign: Campaign): V2Support {
   if (!host?.enabled()) return { ok: false, reason: 'tiktok_off' }
   if (disabled.has(campaign.id)) return { ok: false, reason: 'not_enabled' }
-  if (!isTiktokCommentSeedingAction(campaign.actionId)) return { ok: false, reason: 'not_tiktok' }
+  if (!isTiktokAccount(account) || !isTiktokCampaignAction(campaign.actionId)) return { ok: false, reason: 'not_tiktok' }
   if (campaign.accountId !== account.id) return { ok: false, reason: 'account_mismatch' }
   return { ok: true }
 }
@@ -52,25 +54,30 @@ export function clampTiktokSleepSeconds(value: unknown): number {
 }
 
 /**
- * Thao tác cho claim: "Comment TikTok" bắt buộc (khoá + hạn mức, DB trả số lượt còn lại, V758); bật "Thả tim video khi comment" thì thêm
+ * Nhắn tin chỉ claim thao tác tiktok_message. Với Comment seeding, "Comment TikTok" bắt buộc; bật "Thả tim video khi comment" thì thêm
  * "Thả tim TikTok" không bắt buộc: hết lượt / bị khoá thì DB vẫn giao data, bộ chạy chỉ không thả tim.
  */
-export function tiktokClaimActions(campaign: Pick<Campaign, 'extraSettings'>): Array<{ code: string; required?: boolean }> {
+export function tiktokClaimActions(campaign: Pick<Campaign, 'actionId' | 'extraSettings'>): Array<{ code: string; required?: boolean }> {
+  if (isTiktokMessageAction(campaign.actionId)) return [{ code: TIKTOK_MESSAGE_ACTION_CODE }]
   const actions: Array<{ code: string; required?: boolean }> = [{ code: TIKTOK_COMMENT_ACTION_CODE }]
   if (campaign.extraSettings?.enablePostLike === true) actions.push({ code: TIKTOK_LIKE_ACTION_CODE, required: false })
   return actions
 }
 
 /** Cấu hình runUnit cho chiến dịch TikTok (phần riêng; phần chung do DesktopEngineRunner gắn). */
-export function tiktokUnitConfig(session: WebUnitSession, sleepSeconds: number, campaign: Pick<Campaign, 'extraSettings'>) {
+export function tiktokUnitConfig(session: WebUnitSession, sleepSeconds: number, campaign: Pick<Campaign, 'actionId' | 'extraSettings'>) {
   return {
-    targetLabel: tiktokTargetLabel,
+    targetLabel: isTiktokMessageAction(campaign.actionId) ? tiktokMessageLabel : tiktokTargetLabel,
     actionName: (code: string) => code === TIKTOK_COMMENT_ACTION_CODE ? TIKTOK_COMMENT_ACTION_NAME
+      : code === TIKTOK_MESSAGE_ACTION_CODE ? TIKTOK_MESSAGE_ACTION_NAME
       : code === TIKTOK_LIKE_ACTION_CODE ? TIKTOK_LIKE_ACTION_NAME : code,
     actions: tiktokClaimActions(campaign),
     buildSteps: () => [],
     validateCampaign: () => session.issues,
-    workflow: { runTarget: (api: WorkflowTargetApi) => session.runTarget(api) },
+    workflow: {
+      ...(isTiktokMessageAction(campaign.actionId) ? { finalMilestone: true } : {}),
+      runTarget: (api: WorkflowTargetApi) => session.runTarget(api)
+    },
     pacing: { fullSeconds: clampTiktokSleepSeconds(sleepSeconds) }
   }
 }

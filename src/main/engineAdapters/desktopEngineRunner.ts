@@ -86,7 +86,7 @@ export interface DesktopEngineHost {
   facebook?: DesktopFacebookHost
   /** Quét data website (V618): tài khoản Website chỉ chạy bằng engine v2, không có bộ cũ. */
   web?: DesktopWebHost
-  /** TikTok - Comment seeding (V758): tài khoản TikTok chỉ chạy bằng engine v2, không có bộ cũ. */
+  /** Comment seeding và Nhắn tin TikTok chỉ chạy bằng engine v2 trên Desktop. */
   tiktok?: DesktopTiktokHost
 }
 
@@ -417,12 +417,12 @@ export class DesktopEngineRunner {
   }
 
   /**
-   * Chiến dịch TikTok - Comment seeding (V758): như quét data website, mỗi data một tài khoản TikTok / một từ khoá, chạy trên trang chạy ngầm
+   * Chiến dịch TikTok: mỗi data một tài khoản, một từ khoá hoặc một link video, chạy trên trang chạy ngầm
    * của tài khoản TikTok bằng block "[engine] tiktok_*" của DB.
    */
   private runTiktok(account: AutoAccount, campaign: Campaign): Promise<UnitResult | null> {
     const tiktok = this.host.tiktok
-    if (!tiktok) return Promise.resolve(null)
+    if (!tiktok || !tiktokEngineSupport(tiktok, this.tiktokDisabled, account, campaign).ok) return Promise.resolve(null)
     return this.runSessionUnit(account, campaign, 'tiktok', this.tiktokDisabled, signal => tiktok.openUnit(account, campaign, signal),
       session => tiktokUnitConfig(session, tiktok.sleepSeconds(account, campaign), campaign))
   }

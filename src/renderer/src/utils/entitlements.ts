@@ -1,6 +1,7 @@
 import type { AuthEntitlementFeature, AuthEntitlements, CampaignAction } from '../../../shared/types'
 import { isWebAccountPlatform, isWebFindDataAction, isWebScanActionCode } from '../../../shared/webScan'
-import { isTiktokActionCode, isTiktokCommentSeedingAction, isTiktokPlatform } from '../../../shared/tiktok'
+import { isTiktokActionCode, isTiktokPlatform } from '../../../shared/tiktok'
+import { isTiktokCampaignAction } from '../../../shared/tiktokMessage'
 import { isListingPostAction } from '../../../shared/listingPost'
 import { useAuthStore } from '../stores/authStore'
 
@@ -163,7 +164,7 @@ export function canUseCampaignAction(
 ): boolean {
   if (!action) return false
   if (isListingPostAction(action.id)) return isWebPostEnabled()
-  if (isTiktokCommentSeedingAction(action.id) || isTiktokPlatform(action.flatformType)) return isTiktokEnabled()
+  if (isTiktokCampaignAction(action.id) || isTiktokPlatform(action.flatformType)) return isTiktokEnabled()
   if (isWebFindDataAction(action.id) || isWebAccountPlatform(action.flatformType)) return isWebScanEnabled()
   const normalized = normalizeEntitlements(entitlements)
   if (action.id === SMS_SEND_ACTION_ID || action.id === VOICE_CALL_ACTION_ID || action.flatformType === 'sms') return normalized.sms
@@ -213,7 +214,7 @@ export function getCampaignActionDailySendLimit(
 ): number | null {
   if (!action) return null
   if (isWebFindDataAction(action.id)) return useAuthStore.getState().user?.webScanLimits?.maxDaily ?? null
-  if (isTiktokCommentSeedingAction(action.id) || isTiktokPlatform(action.flatformType)) return null
+  if (isTiktokCampaignAction(action.id) || isTiktokPlatform(action.flatformType)) return null
   return getFeatureDailySendLimit(entitlements, getCampaignActionFeature(action))
 }
 

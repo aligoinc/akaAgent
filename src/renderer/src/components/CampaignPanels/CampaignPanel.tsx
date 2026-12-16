@@ -537,11 +537,22 @@ const buildTargetExportFields = (
   columns.map(column => [column.label, exportTargetValue(targetInfo[column.key])])
 )
 
+// TikTok - Nhắn tin: bộ chạy ghi người nhận đọc được lúc chạy ở data.tiktok (chủ video có thể đã đổi tên so với link nhập).
+const readTiktokMessageRecipient = (data: unknown): string => {
+  const tiktok = data && typeof data === 'object' ? (data as Record<string, unknown>).tiktok : null
+  if (!tiktok || typeof tiktok !== 'object') return ''
+  const username = readDetailText((tiktok as Record<string, unknown>).username)
+  if (!username) return ''
+  const nickname = readDetailText((tiktok as Record<string, unknown>).nickname)
+  return `@${username.replace(/^@/, '')}${nickname ? ` (${nickname})` : ''}`
+}
+
 const getCampaignDetailTargetInfo = (detail: CampaignDetail): CampaignDetailTargetInfo => {
   const inputData = detail.inputData
   const data = detail.data
   return {
     name: displayTargetValue(
+      readTiktokMessageRecipient(data) ||
       readDetailText(inputData?.name) ||
       readNestedDetailDataText(data, 'targetName', 'name', 'displayName', 'originalName', 'zaloName', 'profileName', 'groupName', 'pageName')
     ),
@@ -1698,8 +1709,8 @@ function AddInputDataToCampaignModal({
 
   const actionOptions = useMemo(() => (
     campaignActions
-      // TikTok chỉ nhận data nhập trong "Thêm data" của chính nó (tài khoản TikTok hoặc từ khoá), không nhận data chép từ loại khác.
-      .filter(action => !!getCampaignInputDataRequirement(action.id) && action.id !== TIKTOK_COMMENT_SEEDING_ACTION_ID)
+      // TikTok chỉ nhận data nhập trong "Thêm data" của chính nó (tài khoản / video TikTok hoặc từ khoá), không nhận data chép từ loại khác.
+      .filter(action => !!getCampaignInputDataRequirement(action.id) && action.id !== TIKTOK_COMMENT_SEEDING_ACTION_ID && action.id !== 'tiktok_message')
       .map(action => ({ value: action.id, label: action.name || action.id }))
       .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   ), [campaignActions])

@@ -50,6 +50,7 @@ export const getContentTemplateChannelForAction = (actionId?: string | null): Co
   if (FACEBOOK_MESSAGE_TEMPLATE_ACTIONS.has(normalized)) return 'facebook_message'
   if (FACEBOOK_COMMENT_TEMPLATE_ACTIONS.has(normalized)) return 'facebook_comment'
   if (normalized === 'tiktok_comment_seeding') return 'tiktok_comment'
+  if (normalized === 'tiktok_message') return 'tiktok_message'
   return null
 }
 
@@ -94,7 +95,8 @@ export const getContentTemplateChannelLabel = (channelName: ContentTemplateChann
     facebook_message: 'Tin nhắn Facebook',
     facebook_comment: 'Comment Facebook',
     email: 'Email',
-    tiktok_comment: 'Comment TikTok'
+    tiktok_comment: 'Comment TikTok',
+    tiktok_message: 'Tin nhắn TikTok'
   }
   return labels[channelName]
 }

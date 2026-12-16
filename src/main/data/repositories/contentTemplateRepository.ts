@@ -1,4 +1,5 @@
 import { listSharedContentRows } from './groupSharingRepository'
+import { TIKTOK_MESSAGE_CONTENT_CHANNEL, TIKTOK_MESSAGE_MAX_IMAGES } from '../../../shared/tiktokMessage'
 import {
   ContentTemplate,
   ContentTemplateChannelConfig,
@@ -32,7 +33,8 @@ const SUPPORTED_CHANNEL_NAMES = [
   'facebook_message',
   'facebook_comment',
   'email',
-  'tiktok_comment'
+  'tiktok_comment',
+  TIKTOK_MESSAGE_CONTENT_CHANNEL
 ] as const satisfies readonly ContentTemplateChannelName[]
 
 type ContentTypeMaps = {
@@ -64,6 +66,7 @@ function normalizeOrder(value: unknown, fallback = 100): number {
 
 function maxImagesForChannel(channelName: ContentTemplateChannelName): number {
   if (channelName === 'sms' || channelName === 'tiktok_comment') return 0
+  if (channelName === TIKTOK_MESSAGE_CONTENT_CHANNEL) return TIKTOK_MESSAGE_MAX_IMAGES
   return 10
 }
 
@@ -93,6 +96,7 @@ function normalizeImageUrls(value: unknown, channelName: ContentTemplateChannelN
 
   const maximum = maxImagesForChannel(channelName)
   if (urls.length > maximum) {
+    if (channelName === TIKTOK_MESSAGE_CONTENT_CHANNEL) throw new Error(`TikTok cho gửi tối đa ${maximum} ảnh mỗi lần.`)
     if (maximum === 0) throw new Error('Kênh SMS không hỗ trợ media.')
     throw new Error(`Kênh ${channelName} chỉ được dùng tối đa ${maximum} media.`)
   }

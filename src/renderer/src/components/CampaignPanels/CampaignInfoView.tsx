@@ -76,7 +76,8 @@ const ACTION_CODE_LABELS: Record<string, string> = {
   zalo_tag_contact: 'Zalo - Gắn tag',
   zalo_change_alias: 'Zalo - Đổi tên',
   tiktok_comment: 'Comment TikTok',
-  tiktok_like: 'Thả tim TikTok'
+  tiktok_like: 'Thả tim TikTok',
+  tiktok_message: 'Nhắn tin TikTok'
 }
 
 // TikTok - Comment seeding: cùng chữ với form (TiktokSeedingFormSections, TiktokCollectSection).

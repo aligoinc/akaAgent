@@ -4,7 +4,7 @@
  * mọi tài khoản nhận cả danh sách.
  *
  * Mặc định theo loại data (chốt 11/11/2026): chỉ chia sẵn khi data là thứ tài khoản nào cũng dùng được và
- * mỗi người chỉ nên nhận một lần (SĐT, email, UID/link profile Facebook). Các loại Facebook theo link nhóm,
+ * mỗi người chỉ nên nhận một lần (SĐT, email, UID/link profile Facebook, người nhận tin TikTok). Các loại Facebook theo link nhóm,
  * link bài, từ khoá, Page giữ mặc định dùng chung vì khách cố ý cho nhiều tài khoản chạy cùng danh sách.
  * Data gắn với một tài khoản (bạn bè Facebook) không được chia.
  *
@@ -19,7 +19,7 @@
 export type CampaignDataSplitMode = 'split' | 'shared' | 'never'
 
 export const CAMPAIGN_DATA_SPLIT_DEFAULT_ACTIONS: readonly string[] = [
-  'zalo_message_phone', 'sms_send', 'voice_call', 'email_send', 'facebook_message_uid'
+  'zalo_message_phone', 'sms_send', 'voice_call', 'email_send', 'facebook_message_uid', 'tiktok_message'
 ]
 export const CAMPAIGN_DATA_SPLIT_NEVER_ACTIONS: readonly string[] = ['facebook_message_friend']
 

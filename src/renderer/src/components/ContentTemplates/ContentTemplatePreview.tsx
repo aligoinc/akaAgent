@@ -154,7 +154,7 @@ export default function ContentTemplatePreview({
   const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || 'KH'
   const authorName = senderName || 'Nguyễn Minh Anh'
 
-  const chatPreview = channel === 'sms' || channel === 'zalo_message' || channel === 'facebook_message'
+  const chatPreview = channel === 'sms' || channel === 'zalo_message' || channel === 'facebook_message' || channel === 'tiktok_message'
 
   return (
     <div className="ctw-preview-panel">

@@ -45,6 +45,8 @@ import { createDataGroupRequestId } from '../DataGroups/dataGroupApi'
 import DataGroupPickerModal from '../DataGroups/DataGroupPickerModal'
 import CampaignDataUploadModal, { type CampaignImportDuplicateCheck, type ImportDuplicateSummary } from './CampaignDataUploadModal'
 import { TiktokTargetInput } from './TiktokSeedingFormSections'
+import { TiktokMessageTargetInput, parseTiktokMessageTargetInput } from './TiktokMessageFormSections'
+import { TIKTOK_MESSAGE_ACTION_ID } from '../../../../shared/tiktokMessage'
 import {
   TIKTOK_COMMENT_SEEDING_ACTION_ID, formatTiktokTargetRows, normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokActionTakesDataGroups,
   tiktokGroupDataTypeCode
@@ -156,7 +158,7 @@ const canImportDataForCampaign = (campaign: CampaignConfig, action?: CampaignAct
   if (!isAddDataSupportedForCampaign(campaign)) return false
   if (campaign.actionId === FACEBOOK_PAGE_INBOX_MESSAGE_ACTION_ID) return false
   // TikTok: gõ / dán thẳng danh sách trong cửa sổ này, cùng ô với form tạo chiến dịch.
-  if (campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) return false
+  if (campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID || campaign.actionId === TIKTOK_MESSAGE_ACTION_ID) return false
   if ([
     FACEBOOK_GROUP_INVITE_ACTION_ID,
     ZALO_MESSAGE_FRIEND_ACTION_ID,
@@ -360,6 +362,7 @@ export default function AddDataToCurrentCampaignModal({
     && actionSupportsDataGroup(campaign.actionId)
     // TikTok: DB chưa có V778 thì chưa thêm bằng nhóm được.
     && (campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID || (!!campaignAction && tiktokActionTakesDataGroups(campaignAction)))
+    && (campaign.actionId !== TIKTOK_MESSAGE_ACTION_ID || (campaignAction?.dataTypes || []).some(item => item.canTarget !== false))
 
   // Lọc trùng với chiến dịch khác (V491/V493): "tài khoản đang chọn" = tài khoản của chiến dịch; không so với chính chiến dịch này.
   const duplicateCheck = useMemo<CampaignImportDuplicateCheck | undefined>(() => account?.id && supportsInputDuplicateCheck(campaign.actionId)
@@ -393,19 +396,24 @@ export default function AddDataToCurrentCampaignModal({
   const tiktokGroupTypeId = tiktokSource
     ? campaignAction?.dataTypes?.find(item => item.dataTypeCode === tiktokGroupDataTypeCode(tiktokSource))?.dataTypeCategoryItemId ?? null
     : null
+  // TikTok - Nhắn tin: cùng ô nhập với form tạo (link tài khoản hoặc link video).
+  const isTiktokMessage = actionId === TIKTOK_MESSAGE_ACTION_ID
+  const usesTiktokText = !!tiktokSource || isTiktokMessage
   const [tiktokText, setTiktokText] = useState('')
   const tiktokRows = (text: string): Partial<CampaignInputData>[] => tiktokSource
     ? parseTiktokTargetRows(tiktokSource, text).rows.map(row => ({ name: row.name, uid: row.uid, phone: '', email: '', note: '', status: 'chờ xử lý' as CampaignInputStatus }))
-    : []
+    : isTiktokMessage
+      ? parseTiktokMessageTargetInput(text).rows.map(row => ({ name: row.name, uid: row.uid, phone: '', email: '', note: '', status: 'chờ xử lý' as CampaignInputStatus }))
+      : []
   useEffect(() => {
-    if (!tiktokSource) return
+    if (!usesTiktokText) return
     const timer = window.setTimeout(() => {
       const next = tiktokRows(tiktokText)
       setRows(current => formatTiktokTargetRows(current) === formatTiktokTargetRows(next) ? current : next)
     }, 500)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tiktokText, tiktokSource])
+  }, [tiktokText, tiktokSource, usesTiktokText])
 
   // Dòng 1 "Trong chiến dịch này": xem trước data đã có (chỉ đọc). Kết quả nhớ theo khóa trong phiên form, xóa dòng không gọi lại.
   const previewEnabled = Boolean(requirement)
@@ -534,9 +542,18 @@ export default function AddDataToCurrentCampaignModal({
   }
 
   const removeRow = (index: number) => {
-    const next = rows.filter((_, rowIndex) => rowIndex !== index)
-    setRows(next)
-    if (tiktokSource) setTiktokText(formatTiktokTargetRows(next))
+    const removed = rows[index]
+    if (usesTiktokText) {
+      // Bảng xem trước cập nhật sau 500 ms: bỏ đúng dòng đó khỏi ô nhập hiện tại, không dựng lại ô nhập từ bảng cũ
+      // (dựng lại thì mất link khách vừa dán mà bảng chưa kịp hiện).
+      if (!removed?.uid) return
+      const keep = tiktokText.split(/\r?\n/).filter(line => tiktokRows(line).every(row => row.uid !== removed.uid))
+      const nextText = keep.join('\n')
+      setTiktokText(nextText)
+      setRows(tiktokRows(nextText))
+      return
+    }
+    setRows(rows.filter((_, rowIndex) => rowIndex !== index))
   }
 
   const clearRows = () => {
@@ -681,7 +698,7 @@ export default function AddDataToCurrentCampaignModal({
       return
     }
     // Bấm Thêm ngay sau khi gõ: lấy đúng ô nhập, không chờ bảng cập nhật.
-    const submitRows = tiktokSource ? tiktokRows(tiktokText) : rows
+    const submitRows = usesTiktokText ? tiktokRows(tiktokText) : rows
     if (submitRows.length === 0 && !selectedDataGroup) {
       showAlert('Vui lòng thêm ít nhất một data.', 'error')
       return
@@ -782,7 +799,7 @@ export default function AddDataToCurrentCampaignModal({
   const hasRows = rows.length > 0 && !selectedDataGroup
   const showPhone = requirement?.field === 'phone' || requirement?.field === 'phone_or_uid' || rows.some(row => !!row.phone)
   // TikTok: tên và định danh là một (`@tài khoản` hoặc từ khoá) nên bảng chỉ cần cột Tên.
-  const showUid = tiktokSource ? false : requirement?.field === 'uid' || requirement?.field === 'phone_or_uid' || rows.some(row => !!row.uid)
+  const showUid = tiktokSource ? false : isTiktokMessage ? true : requirement?.field === 'uid' || requirement?.field === 'phone_or_uid' || rows.some(row => !!row.uid)
   const showEmail = requirement?.field === 'email' || rows.some(row => !!row.email)
   const showCheckColumn = previewReady && existingCount > 0
   const visibleRows = rows.map((row, index) => ({ row, index, existing: existingFlags[index] }))
@@ -851,7 +868,7 @@ export default function AddDataToCurrentCampaignModal({
             {account?.name && <span className="add-current-data-campaign-name" title={account.name}>Tài khoản: <strong>{account.name}</strong></span>}
           </div>
 
-          {(!tiktokSource || canSnapshotDataGroup) && <div className="add-current-data-source-row">
+          {(!usesTiktokText || canSnapshotDataGroup) && <div className="add-current-data-source-row">
             {campaign.actionId === ZALO_MESSAGE_PHONE_ACTION_ID && <OldPhoneButton disabled={submitting || !!selectedDataGroup} existing={rows} savedId={campaign.id}
               cooldown={campaign.extraSettings?.recentDeliveryCooldownEnabled ? Number(campaign.extraSettings.recentDeliveryCooldownDays) : 0}
               onAdd={items => appendRows(items)} />}
@@ -873,7 +890,7 @@ export default function AddDataToCurrentCampaignModal({
                   : <><HistoryIcon size={14} /> {campaignHistoryText.open}</>}
               </button>
             )}
-            {canImportData && !tiktokSource && (
+            {canImportData && !usesTiktokText && (
               <button
                 className="btn btn-secondary"
                 type="button"
@@ -919,6 +936,7 @@ export default function AddDataToCurrentCampaignModal({
           </div>}
 
           {tiktokSource && !selectedDataGroup && <TiktokTargetInput source={tiktokSource} value={tiktokText} onChange={setTiktokText} />}
+          {isTiktokMessage && !selectedDataGroup && <TiktokMessageTargetInput value={tiktokText} onChange={setTiktokText} disabled={submitting} />}
 
           <div className="add-current-data-list">
             <div className="add-current-data-preview-header">
@@ -997,7 +1015,7 @@ export default function AddDataToCurrentCampaignModal({
                   </button>
                 </div>
               ) : rows.length === 0 ? (
-                <div className="text-muted add-input-data-empty">{tiktokSource ? 'Chưa có data nào.' : 'Chưa có data nào. Hãy nhập/import, chọn data hoặc thêm bằng nhóm.'}</div>
+                <div className="text-muted add-input-data-empty">{usesTiktokText ? 'Chưa có data nào.' : 'Chưa có data nào. Hãy nhập/import, chọn data hoặc thêm bằng nhóm.'}</div>
               ) : (
                 <table className="campaign-grid">
                   <thead>

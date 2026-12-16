@@ -234,6 +234,8 @@ import { useCampaignFormResultGroups, CampaignResultGroupSaveError } from '../Ca
 import { WebScanFieldSettings, WebScanKeywordInput, WebScanSearchSettings, formatWebScanKeywordRows, invalidWebScanLinks, parseWebScanKeywordRows } from './WebScanFormSections'
 import { TiktokSourceSettings, TiktokTargetInput, TiktokVideoSearchSettings } from './TiktokSeedingFormSections'
 import { TiktokCollectSection } from './TiktokCollectSection'
+import { TiktokMessageNoDuplicateNote, TiktokMessageTargetInput, parseTiktokMessageTargetInput } from './TiktokMessageFormSections'
+import { TIKTOK_MESSAGE_ACTION_ID, TIKTOK_MESSAGE_MAX_IMAGES, tiktokMessageTooLongQuestion } from '../../../../shared/tiktokMessage'
 import { tiktokCollectSaveIssue } from '../../../../shared/tiktokCollect'
 import {
   TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, defaultTiktokMaxVideoAgeDays, formatTiktokTargetRows,
@@ -606,7 +608,8 @@ const getAdvancedContentCampaignLabel = (channelName: ContentTemplateChannelName
     facebook_message: 'Tin nhắn Facebook',
     facebook_comment: 'Comment Facebook',
     email: 'Email',
-    tiktok_comment: 'Comment TikTok'
+    tiktok_comment: 'Comment TikTok',
+    tiktok_message: 'Tin nhắn TikTok'
   }
   return labels[channelName]
 }
@@ -672,7 +675,8 @@ const ACTION_CODE_LABELS: Record<string, string> = {
   sms_send: 'Gửi SMS',
   voice_call: 'Gọi tự động qua SIM',
   tiktok_comment: 'Comment TikTok',
-  tiktok_like: 'Thả tim TikTok'
+  tiktok_like: 'Thả tim TikTok',
+  tiktok_message: 'Nhắn tin TikTok'
 }
 
 const getActionCodeLabel = (code: string) => ACTION_CODE_LABELS[code] || code
@@ -701,7 +705,8 @@ const ACTION_LIMIT_UNITS: Record<string, string> = {
   sms_send: 'tin nhắn',
   voice_call: 'cuộc gọi',
   tiktok_comment: 'comment',
-  tiktok_like: 'tim'
+  tiktok_like: 'tim',
+  tiktok_message: 'tin nhắn'
 }
 
 const getActionLimitUnit = (code: string) => ACTION_LIMIT_UNITS[code] || 'lượt'
@@ -1092,7 +1097,9 @@ const MESSAGE_CAMPAIGN_ACTIONS = new Set([
   ZALO_MESSAGE_GROUP_ACTION_ID,
   EMAIL_SEND_ACTION_ID,
   SMS_SEND_ACTION_ID,
-  VOICE_CALL_ACTION_ID
+  VOICE_CALL_ACTION_ID,
+  // TikTok - Nhắn tin (docs/tiktok-dm-campaign/design.md): nhánh nhắn tin của form, danh sách người nhận nhập ở TiktokMessageTargetInput.
+  TIKTOK_MESSAGE_ACTION_ID
 ])
 const ZALO_REALTIME_TRIGGER_OPTIONS: Array<{ value: ZaloRealtimeTrigger; label: string }> = [
   { value: 'join', label: 'Nhắn tin, kết bạn đến những người THAM GIA vào group theo thời gian thực' },
@@ -2693,8 +2700,11 @@ export default function CampaignFormModal({
   const isFindDataTargetDraft = draftMode && FIND_DATA_TARGET_PICKER_SOURCE_TYPES.has(draftPickerSourceType ?? '')
   // TikTok: DB chưa có V778 thì không hiện lựa chọn Nhóm data; chiến dịch đã lưu hoặc danh mục loại chiến dịch chưa tải xong thì giữ nguyên.
   const tiktokActionRow = formData.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID ? campaignActions.find(action => action.id === formData.actionId) : undefined
+  // TikTok - Nhắn tin: DB chưa khai loại dữ liệu nhận (V800 p3) thì chưa cho chọn Nhóm data.
+  const tiktokMessageActionRow = formData.actionId === TIKTOK_MESSAGE_ACTION_ID ? campaignActions.find(action => action.id === formData.actionId) : undefined
   const canUseDataGroupSource = actionSupportsDataGroup(formData.actionId) && !isFindDataTargetDraft
     && (!tiktokActionRow || campaign?.dataTargetSourceMode === 'data_group' || tiktokActionTakesDataGroups(tiktokActionRow))
+    && (!tiktokMessageActionRow || campaign?.dataTargetSourceMode === 'data_group' || (tiktokMessageActionRow.dataTypes || []).some(item => item.canTarget !== false))
   const isDataGroupSource = canUseDataGroupSource && formData.dataTargetSourceMode === 'data_group'
   // Ô "Không gửi tin đến Zalo đã bị tài khoản chặn" (V729): loại áp dụng, data nhập thẳng.
   const blockedOptionVisible = canUseSendExclusions && blockedTargetsVisible(formData.actionId, isDataGroupSource ? 'data_group' : 'direct')
@@ -2772,6 +2782,7 @@ export default function CampaignFormModal({
   const isCommentSeedingPostCampaign = COMMENT_SEEDING_POST_ACTIONS.has(formData.actionId)
   // TikTok - Comment seeding (V758): nhánh comment seeding của form + ba phần riêng (TiktokSeedingFormSections), mục 2.0 của phương án.
   const isTiktokSeedingCampaign = formData.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+  const isTiktokMessageCampaign = formData.actionId === TIKTOK_MESSAGE_ACTION_ID
   const tiktokSeedingSettings = normalizeTiktokSeedingSettings(formData.tiktokSeeding)
   const tiktokUsesKeywords = tiktokSourceUsesKeywords(tiktokSeedingSettings.source)
   const seedingMaxComments = isTiktokSeedingCampaign ? (authUser?.tiktokLimits?.maxComments ?? TIKTOK_DEFAULT_MAX_COMMENTS) : facebookMaxComments
@@ -2822,7 +2833,8 @@ export default function CampaignFormModal({
     flags: { enableMessage: formData.enableMessage, enableAddFriend: formData.enableAddFriend, enableComment: formData.enableComment,
       enableZaloTag: formData.enableZaloTag, enableZaloAlias: formData.enableZaloAlias, enablePostLike: formData.enablePostLike },
     // TikTok: chỉ khi lấy video theo danh sách tài khoản (khách là chính tài khoản trong danh sách); từ khoá / link video thì không có khung.
-    allowed: !draftMode && (!isTiktokSeedingCampaign || tiktokSeedingSettings.source === 'accounts'),
+    // TikTok - Nhắn tin: API Web chưa nhận loại này cho nhóm theo kết quả, chưa hiện khung.
+    allowed: !draftMode && !isTiktokMessageCampaign && (!isTiktokSeedingCampaign || tiktokSeedingSettings.source === 'accounts'),
     campaignId: isEditingSavedCampaign ? campaign?.id ?? null : null,
     cloneFromCampaignId: cloneFromId && !savedDraft ? cloneFromId : null
   })
@@ -2865,7 +2877,7 @@ export default function CampaignFormModal({
   const canPickUidData = isMessageUidCampaign && !isSuggestedFriendsUidCampaign
   const canPickPageInboxCustomers = isPageInboxMessageCampaign
   const canUseOtherDataSources = isZaloMessagePhoneCampaign && !isEditingSavedCampaign
-  const canUploadData = !isMessageFriendCampaign && !isFacebookGroupInviteCampaign && !isSuggestedFriendsUidCampaign && !isPagePostCampaign && !isPageInboxMessageCampaign && !isZaloMessageFriendCampaign && !isZaloMessageBirthdayCampaign && !isZaloMessageGroupRealtimeCampaign && !isZaloMessageRemarketingCustomerCampaign && !isZaloMessageFriendRecommendationCampaign && !isZaloMessageGroupCampaign && !isZaloCancelSentFriendRequestCampaign && !isTiktokSeedingCampaign
+  const canUploadData = !isMessageFriendCampaign && !isFacebookGroupInviteCampaign && !isSuggestedFriendsUidCampaign && !isPagePostCampaign && !isPageInboxMessageCampaign && !isZaloMessageFriendCampaign && !isZaloMessageBirthdayCampaign && !isZaloMessageGroupRealtimeCampaign && !isZaloMessageRemarketingCustomerCampaign && !isZaloMessageFriendRecommendationCampaign && !isZaloMessageGroupCampaign && !isZaloCancelSentFriendRequestCampaign && !isTiktokSeedingCampaign && !isTiktokMessageCampaign
   const showActionOptionsSection = isMessageUidCampaign || isFacebookGroupInviteCampaign || isZaloMessagePhoneCampaign || isZaloMessageFriendCampaign || isZaloMessageGroupMemberCampaign || isZaloMessageGroupRealtimeCampaign || isZaloMessageRemarketingCustomerCampaign || isZaloMessageFriendRecommendationCampaign || isZaloMessageGroupCampaign || isZaloAddGroupMemberCampaign || isZaloCancelSentFriendRequestCampaign
   const supportsZaloAuxiliaryActions = isZaloMessagePhoneCampaign ||
     (isZaloMessageFriendCampaign && !isZaloShareMessageMode) || isZaloMessageGroupMemberCampaign ||
@@ -2976,7 +2988,8 @@ export default function CampaignFormModal({
   const savedGroupSnapshotMatchesTargetChannel = savedAdvancedContentTargetChannel !== null &&
     savedAdvancedContentTargetChannel === advancedContentTargetChannel
   // TikTok: nội dung nâng cao chỉ có chữ (comment TikTok không gửi kèm media), bộ chạy đọc như Comment seeding Facebook.
-  const canUseAdvancedContentMode = canShowContentSection && !isVoiceCallCampaign && advancedContentTargetChannel !== null
+  // TikTok - Nhắn tin: bộ chạy chỉ đọc nội dung chính + ảnh (api-contract), không có nội dung nâng cao.
+  const canUseAdvancedContentMode = canShowContentSection && !isVoiceCallCampaign && !isTiktokMessageCampaign && advancedContentTargetChannel !== null
   const isAdvancedContentMode = canUseAdvancedContentMode && formData.advancedContentEnabled && !isSourceContentMode
   const isAdvancedGroupSource = isAdvancedContentMode && advancedContentSourceMode === 'group'
   const isManualAdvancedSource = isAdvancedContentMode && advancedContentSourceMode === 'manual'
@@ -4100,7 +4113,7 @@ export default function CampaignFormModal({
                 ]
                 : [
                   { key: 'content', label: 'Nội dung tin nhắn' },
-                  ...(isMobileManagedSmsCampaign ? [] : [{ key: 'images', label: 'Media' }])
+                  ...(isMobileManagedSmsCampaign ? [] : [{ key: 'images', label: isTiktokMessageCampaign ? 'Ảnh' : 'Media' }])
                 ]
             }
           }
@@ -4114,7 +4127,9 @@ export default function CampaignFormModal({
           if (s.id === 'details') {
             return {
               ...s,
-              title: isZaloMessageFriendCampaign
+              title: isTiktokMessageCampaign
+                ? 'Danh sách người nhận TikTok'
+                : isZaloMessageFriendCampaign
                 ? 'Danh sách bạn bè Zalo'
                 : isZaloMessageGroupMemberCampaign
                   ? 'Danh sách thành viên group/người lạ Zalo'
@@ -4135,7 +4150,9 @@ export default function CampaignFormModal({
                     : 'Danh sách UID',
               fields: [{
                 key: 'details',
-                label: isZaloMessageFriendCampaign
+                label: isTiktokMessageCampaign
+                  ? 'Tài khoản / video TikTok'
+                  : isZaloMessageFriendCampaign
                   ? 'Bạn bè Zalo'
                   : isZaloMessageGroupMemberCampaign
                     ? 'Thành viên group/người lạ Zalo'
@@ -4344,6 +4361,8 @@ export default function CampaignFormModal({
   }, [details, isEditingSavedCampaign, blockedOptionSplit, formData.actionId])
   const sharedDataConfirmedRef = useRef(false)
   const contentWarningAcceptedRef = useRef<string | null>(null)
+  // Câu hỏi độ dài tin TikTok ghi nhớ riêng: dùng chung với cảnh báo cú pháp thì hai hộp hỏi luân phiên mãi.
+  const tiktokMessageLengthAcceptedRef = useRef('')
   const pageAssignmentAcceptedRef = useRef<string | null>(null)
   const [detailsPage, setDetailsPage] = useState(1)
   const detailsPageCount = Math.max(1, Math.ceil(details.length / CAMPAIGN_DETAILS_PAGE_SIZE))
@@ -4411,8 +4430,23 @@ export default function CampaignFormModal({
       ? 'Danh sách đang nhập là tài khoản, đổi sang từ khoá sẽ xoá danh sách. Đổi?'
       : 'Danh sách đang nhập là từ khoá, đổi sang tài khoản sẽ xoá danh sách. Đổi?', () => apply(true), { confirmText: 'Đổi', variant: 'primary' })
   }
+  // TikTok - Nhắn tin: mỗi dòng một link tài khoản hoặc link video (app nhắn cho chủ video), bỏ trùng như lúc lưu.
+  const [tiktokMessageTargetsText, setTiktokMessageTargetsText] = useCampaignDraftField(draftPayload, draftValuesRef, 'tiktokMessageTargetsText', () =>
+    initialActionId === TIKTOK_MESSAGE_ACTION_ID ? formatTiktokTargetRows(normalizeInitialDetails(initialDetails)) : ''
+  )
+  const tiktokMessageTargetParse = useMemo(
+    () => isTiktokMessageCampaign ? parseTiktokMessageTargetInput(tiktokMessageTargetsText) : null,
+    [isTiktokMessageCampaign, tiktokMessageTargetsText]
+  )
+  const tiktokMessageTargetRows = useMemo<Partial<CampaignInputData>[]>(
+    () => (tiktokMessageTargetParse?.rows || [])
+      .map(row => ({ name: row.name, phone: '', uid: row.uid, email: '', note: '', status: 'chờ xử lý' })),
+    [tiktokMessageTargetParse]
+  )
   const detailEntryCount = isTiktokSeedingCampaign && !isEditingSavedCampaign
     ? tiktokTargetRows.length
+    : isTiktokMessageCampaign && !isEditingSavedCampaign
+    ? tiktokMessageTargetRows.length
     : isWebFindDataCampaign && !isEditingSavedCampaign
     ? webScanKeywordRows.length
     : isFindDataSearchCampaign && !isEditingSavedCampaign
@@ -5358,6 +5392,7 @@ export default function CampaignFormModal({
         }
         if (getWebScanSite(formData.actionId)) setWebScanKeywordsText(formatWebScanKeywordRows(normalizedDetails))
         if (formData.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) setTiktokTargetsText(formatTiktokTargetRows(normalizedDetails))
+        if (formData.actionId === TIKTOK_MESSAGE_ACTION_ID) setTiktokMessageTargetsText(formatTiktokTargetRows(normalizedDetails))
         setDeletedIds([])
         return
       }
@@ -5375,6 +5410,7 @@ export default function CampaignFormModal({
             }
             if (getWebScanSite(formData.actionId)) setWebScanKeywordsText(formatWebScanKeywordRows(clonedDetails))
             if (formData.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) setTiktokTargetsText(formatTiktokTargetRows(clonedDetails))
+            if (formData.actionId === TIKTOK_MESSAGE_ACTION_ID) setTiktokMessageTargetsText(formatTiktokTargetRows(clonedDetails))
           } else {
             setDetails(existingDetails)
             if (FIND_DATA_SEARCH_ACTIONS.has(formData.actionId)) {
@@ -5382,6 +5418,7 @@ export default function CampaignFormModal({
             }
             if (getWebScanSite(formData.actionId)) setWebScanKeywordsText(formatWebScanKeywordRows(existingDetails))
             if (formData.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) setTiktokTargetsText(formatTiktokTargetRows(existingDetails))
+            if (formData.actionId === TIKTOK_MESSAGE_ACTION_ID) setTiktokMessageTargetsText(formatTiktokTargetRows(existingDetails))
             setDeletedIds([])
           }
         } catch (err) {
@@ -6991,7 +7028,7 @@ export default function CampaignFormModal({
             runAsPageName: runsAsPage ? formData.runAsPageName : '',
             sharePost: isSourceContentMode && supportsSourceSharePost ? formData.sharePost : false,
             postWithBackground: isNativeGroupShareMode ? formData.postWithBackground : formattedContentForSave ? false : isPostBackgroundActive,
-            rewriteContentEachRun: isSavingGroupSnapshot || isMobileManagedSmsCampaign || formattedContentForSave || emailBodyIsHtmlForSave
+            rewriteContentEachRun: isSavingGroupSnapshot || isMobileManagedSmsCampaign || isTiktokMessageCampaign || formattedContentForSave || emailBodyIsHtmlForSave
               ? false
               : manualDraftForSave.rewriteContentEachRun,
             formattedContentEnabled: formattedContentForSave,
@@ -7196,6 +7233,7 @@ export default function CampaignFormModal({
             // Quét data website (V618): cài đặt của loại chiến dịch (trang, tỉnh, số trang, trường lấy thêm, Info1–5).
             webScan: isWebFindDataCampaign && webScanSettings ? webScanSettings : undefined,
             tiktokSeeding: isTiktokSeedingCampaign ? tiktokSeedingSettings : undefined,
+            tiktokMessage: isTiktokMessageCampaign ? { version: 1 as const } : undefined,
             isFindUid: normalizedFindData.isFindUid,
             isFindPostLink: normalizedFindData.isFindPostLink,
             isFindFacebookGroup: isFindDataSearchCampaign ? normalizedFindData.isFindFacebookGroup : false,
@@ -7928,6 +7966,32 @@ export default function CampaignFormModal({
           return
         }
       }
+      // TikTok - Nhắn tin: tin dài hơn trần (setting tiktok.message_max_chars) thì hỏi một lần, không chặn lưu.
+      if (isTiktokMessageCampaign) {
+        const maxChars = authUser?.tiktokLimits?.messageMaxChars ?? 1000
+        const variants = splitContentVariants(formData.content)
+        const tooLongQuestion = tiktokMessageTooLongQuestion(variants.map(renderContentSpinMax), maxChars)
+        const signature = `tiktok-message-length:${maxChars}:${JSON.stringify(variants)}`
+        if (tooLongQuestion && tiktokMessageLengthAcceptedRef.current !== signature) {
+          showConfirm(
+            tooLongQuestion,
+            () => {
+              tiktokMessageLengthAcceptedRef.current = signature
+              sharedDataConfirmedRef.current = sharedDataConfirmed
+              window.setTimeout(() => { void handleSave() }, 0)
+            },
+            { title: 'Tin nhắn quá dài', confirmText: 'Vẫn lưu', cancelText: 'Quay lại', variant: 'primary' }
+          )
+          return
+        }
+      }
+    }
+    if (isTiktokMessageCampaign && formData.imageOption !== 'none') {
+      const imageCount = formData.imageOption === 'all' ? formData.images.length : Math.min(formData.images.length, formData.randomImageCount)
+      if (imageCount > TIKTOK_MESSAGE_MAX_IMAGES) {
+        showAlert(`TikTok cho gửi tối đa ${TIKTOK_MESSAGE_MAX_IMAGES} ảnh mỗi lần.`, 'error')
+        return
+      }
     }
     if (requiresMainContentOrMedia && !isAdvancedGroupSource && !hasMainContentText && !hasSelectedMainMedia) {
       showAlert(
@@ -8072,6 +8136,8 @@ export default function CampaignFormModal({
     }
     const detailRowsForSave = isTiktokSeedingCampaign && !isEditingSavedCampaign
       ? tiktokTargetRows
+      : isTiktokMessageCampaign && !isEditingSavedCampaign
+      ? tiktokMessageTargetRows
       : isWebFindDataCampaign && !isEditingSavedCampaign
       ? webScanKeywordRows
       : isFindDataSearchCampaign && !isEditingSavedCampaign
@@ -8288,6 +8354,8 @@ export default function CampaignFormModal({
       showAlert(
         isMessageUidCampaign
           ? 'Vui lòng thêm ít nhất một UID vào danh sách data.'
+          : isTiktokMessageCampaign
+            ? 'Vui lòng thêm ít nhất một link tài khoản hoặc link video TikTok.'
           : isPageInboxMessageCampaign
             ? 'Vui lòng chọn ít nhất một khách inbox Page.'
           : isPhoneInputCampaign
@@ -9411,6 +9479,10 @@ export default function CampaignFormModal({
         setDirectDataGroupSnapshots([])
         if (isTiktokSeedingCampaign && !isEditingSavedCampaign) {
           setTiktokTargetsText('')
+          return
+        }
+        if (isTiktokMessageCampaign && !isEditingSavedCampaign) {
+          setTiktokMessageTargetsText('')
           return
         }
         if (isFindDataSearchCampaign && !isEditingSavedCampaign) {
@@ -15048,7 +15120,7 @@ export default function CampaignFormModal({
       )}
       {showHint && renderSmsContentMeta()}
       {showHint && !isRichContentEditorEnabled && renderCampaignContentHint()}
-      {showHint && !isMobileManagedSmsCampaign && !isFacebookJoinGroupCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
+      {showHint && !isMobileManagedSmsCampaign && !isTiktokMessageCampaign && !isFacebookJoinGroupCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
     </>
   )
 
@@ -17948,6 +18020,8 @@ export default function CampaignFormModal({
                   <span className="stepper-section-title">
                     {isTiktokSeedingCampaign
                       ? (tiktokUsesKeywords ? 'Danh sách từ khoá' : 'Danh sách tài khoản TikTok')
+                      : isTiktokMessageCampaign
+                      ? 'Danh sách người nhận TikTok'
                       : isFindDataSearchCampaign || isWebFindDataCampaign
                       ? 'Danh sách từ khóa'
                       : isFindDataGroupCampaign
@@ -18058,7 +18132,7 @@ export default function CampaignFormModal({
                         <button className="btn btn-secondary" onClick={openDataUploadModal}>
                           <Plus size={14} /> {isCommentSeedingPostCampaign ? 'Thêm link' : 'Thêm data'}
                         </button>
-                      ) : !isTiktokSeedingCampaign && !isFindDataSearchCampaign && !isFacebookGroupInviteCampaign && !isPagePostCampaign && !isPageInboxMessageCampaign && !isZaloMessageFriendCampaign && !isZaloMessageGroupMemberCampaign && !isZaloMessageRemarketingCustomerCampaign && !isZaloMessageFriendRecommendationCampaign && !isZaloMessageGroupCampaign && (
+                      ) : !isTiktokSeedingCampaign && !isTiktokMessageCampaign && !isFindDataSearchCampaign && !isFacebookGroupInviteCampaign && !isPagePostCampaign && !isPageInboxMessageCampaign && !isZaloMessageFriendCampaign && !isZaloMessageGroupMemberCampaign && !isZaloMessageRemarketingCustomerCampaign && !isZaloMessageFriendRecommendationCampaign && !isZaloMessageGroupCampaign && (
                         <button className="btn btn-secondary" onClick={addDetailRow}>
                           <Plus size={14} /> {isCommentSeedingPostCampaign ? 'Thêm link' : 'Thêm data'}
                         </button>
@@ -18369,6 +18443,11 @@ export default function CampaignFormModal({
 
                   {isTiktokSeedingCampaign && !isEditingSavedCampaign ? (
                     <TiktokTargetInput source={tiktokSeedingSettings.source} value={tiktokTargetsText} onChange={setTiktokTargetsText} />
+                  ) : isTiktokMessageCampaign && !isEditingSavedCampaign ? (
+                    <>
+                      <TiktokMessageTargetInput value={tiktokMessageTargetsText} onChange={setTiktokMessageTargetsText} />
+                      <TiktokMessageNoDuplicateNote />
+                    </>
                   ) : isWebFindDataCampaign && webScanSite && !isEditingSavedCampaign ? (
                     <WebScanKeywordInput site={webScanSite} value={webScanKeywordsText} onChange={setWebScanKeywordsText} />
                   ) : isFindDataSearchCampaign && !isEditingSavedCampaign ? (
@@ -18732,7 +18811,7 @@ export default function CampaignFormModal({
                             <>
                               {renderAdvancedContentEditor()}
                               {renderSmsContentMeta(false)}
-                              {!isMobileManagedSmsCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
+                              {!isMobileManagedSmsCampaign && !isTiktokMessageCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
                               {renderZaloOptOutLinkOption()}
                               {renderZaloMediaNotices()}
                             </>
@@ -18751,7 +18830,7 @@ export default function CampaignFormModal({
                                   </div>
                                   {renderSmsContentMeta()}
                                   {!isRichContentEditorEnabled && renderCampaignContentHint()}
-                                  {!isMobileManagedSmsCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
+                                  {!isMobileManagedSmsCampaign && !isTiktokMessageCampaign && !isRichContentEditorEnabled && renderRewriteContentEachRunOption()}
                                   {renderZaloOptOutLinkOption()}
                                 </div>
                               ) : (
