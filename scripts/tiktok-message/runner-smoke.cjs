@@ -21,7 +21,7 @@ const self = { uid: '7040416799246484482', username: 'sender' }
 const video = 'https://www.tiktok.com/@shopabc/video/7350000000000000000'
 const gate = { decision: 'allow', required: true, remainingWindow: 9, remainingDaily: 30 }
 const duplicate = 'Đã nhắn người này trong chiến dịch.'
-const myself = 'Đây là chính tài khoản đang gửi.'
+const myself = 'Không gửi cho chính tài khoản đang gửi.'
 let pass = 0
 async function scenario(opts = {}) {
   const controller = new AbortController()
@@ -45,6 +45,7 @@ async function scenario(opts = {}) {
   }
   const end = await runTiktokMessageTarget({
     api,
+    allowRepeat: opts.allowRepeat,
     async runBlock(name, input) {
       const key = name === B.images && input.phase === 'prepare' ? 'prepareImages' : Object.keys(B).find(k => B[k] === name)
       calls.push(key)
@@ -483,6 +484,24 @@ async function main() {
   assert.equal(long.raw.data.tiktok.sentText, long.inputs.type.text)
   assert.ok(long.progress[0].endsWith('😀…"'))
   await assert.rejects(scenario({ reportError: Error('report failed') }), /report failed/)
+  // Ô "Không nhắn lại người đã nhắn trong chiến dịch" tắt: người đã có trong sổ vẫn được nhắn lại; bật (mặc định) thì bỏ qua.
+  {
+    const book = new Set([recipient.uid])
+    const blocked = await scenario({ book })
+    assert.equal(blocked.end.skippedNote, duplicate)
+    assert.ok(!blocked.calls.includes('submit'))
+    const again = await scenario({ book, allowRepeat: true })
+    assert.equal(again.raw.ok, true, JSON.stringify(again.raw))
+    assert.ok(again.calls.includes('submit') && !again.calls.includes('lookup'))
+    // Sổ báo đã có ngay lúc ghi (lượt khác vừa ghi): tắt ô thì vẫn gửi, bật ô thì bỏ qua.
+    const raced = await scenario({ receipt: { existed: true }, allowRepeat: true })
+    assert.equal(raced.raw.ok, true)
+    assert.equal((await scenario({ receipt: { existed: true } })).end.skippedNote, duplicate)
+    // Sổ trả kết quả lạ: luôn coi là không rõ, không gửi.
+    const odd = await scenario({ receipt: {}, allowRepeat: true })
+    assert.ok(!odd.calls.includes('submit'))
+    pass += 5
+  }
   await engineRound()
   await engineRound({ abortReportAt: 1 })
   await engineRound({ abortReportAt: 2 })

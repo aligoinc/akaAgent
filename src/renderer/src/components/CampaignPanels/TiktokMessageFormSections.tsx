@@ -55,13 +55,15 @@ export function TiktokMessageTargetInput({ value, onChange, disabled }: TargetPr
   )
 }
 
-/** Dòng cố định dưới danh sách: luật không nhắn trùng của bộ chạy (sổ đã nhắn theo chiến dịch + tài khoản gửi + người nhận đã đọc ra). */
-export function TiktokMessageNoDuplicateNote() {
+/** Ô "Không nhắn lại người đã nhắn trong chiến dịch" (bật sẵn). Bật: mỗi tài khoản nhắn mỗi người một lần trong chiến dịch,
+ *  kể cả link tài khoản và link video cùng một chủ. Tắt: người đã nhắn vẫn được nhắn lại khi khách thêm lại data. */
+export function TiktokMessageSkipMessagedOption({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
   return (
-    <div className="schedule-hint" data-tiktok-message-no-duplicate style={{ marginTop: 8 }}>
-      Không nhắn trùng: mỗi tài khoản nhắn mỗi người một lần trong chiến dịch, kể cả khi nhiều video cùng một chủ.
-      Chạy nhiều tài khoản thì danh sách link được chia cho từng tài khoản, nên hai tài khoản vẫn có thể nhắn cùng một người
-      nếu link tài khoản và link video của người đó rơi vào hai phần khác nhau.
+    <div className="stepper-form-group" style={{ marginTop: 8 }}>
+      <label className="schedule-checkbox-label">
+        <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} data-tiktok-message-skip-messaged />
+        <span>Không nhắn lại người đã nhắn trong chiến dịch</span>
+      </label>
     </div>
   )
 }

@@ -99,4 +99,13 @@ save({ actionId, images: Array(9).fill(image) })
 save({ content: '' }, { actionId, images: [image] })
 save({ images: [] }, { actionId, content: 'Xin chào' })
 save({ actionId: 'tiktok_comment_seeding', images: [] })
+// Ô "Không nhắn lại người đã nhắn trong chiến dịch": chưa có cài đặt = bật, chỉ false mới tắt.
+{
+  const { tiktokMessageSkipMessaged: skip } = t
+  assert.equal(skip(undefined), true)
+  assert.equal(skip({}), true)
+  assert.equal(skip({ tiktokMessage: { version: 1 } }), true)
+  assert.equal(skip({ tiktokMessage: { version: 1, skipMessaged: 'false' } }), true)
+  assert.equal(skip({ tiktokMessage: { version: 1, skipMessaged: false } }), false)
+}
 console.log('TikTok - Nhắn tin: chuẩn hoá, giới hạn, chia data, nhóm kết quả và kiểm khi lưu đạt.')

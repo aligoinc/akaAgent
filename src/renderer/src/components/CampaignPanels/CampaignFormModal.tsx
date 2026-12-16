@@ -234,8 +234,8 @@ import { useCampaignFormResultGroups, CampaignResultGroupSaveError } from '../Ca
 import { WebScanFieldSettings, WebScanKeywordInput, WebScanSearchSettings, formatWebScanKeywordRows, invalidWebScanLinks, parseWebScanKeywordRows } from './WebScanFormSections'
 import { TiktokSourceSettings, TiktokTargetInput, TiktokVideoSearchSettings } from './TiktokSeedingFormSections'
 import { TiktokCollectSection } from './TiktokCollectSection'
-import { TiktokMessageNoDuplicateNote, TiktokMessageTargetInput, parseTiktokMessageTargetInput } from './TiktokMessageFormSections'
-import { TIKTOK_MESSAGE_ACTION_ID, TIKTOK_MESSAGE_MAX_IMAGES, tiktokMessageTooLongQuestion } from '../../../../shared/tiktokMessage'
+import { TiktokMessageSkipMessagedOption, TiktokMessageTargetInput, parseTiktokMessageTargetInput } from './TiktokMessageFormSections'
+import { TIKTOK_MESSAGE_ACTION_ID, TIKTOK_MESSAGE_MAX_IMAGES, tiktokMessageSkipMessaged, tiktokMessageTooLongQuestion } from '../../../../shared/tiktokMessage'
 import { tiktokCollectSaveIssue } from '../../../../shared/tiktokCollect'
 import {
   TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, defaultTiktokMaxVideoAgeDays, formatTiktokTargetRows,
@@ -2331,7 +2331,8 @@ export default function CampaignFormModal({
       ...(campaign?.extraSettings?.findDataTargetDataGroups || {})
     } as FindDataTargetDataGroups,
     webScan: (initialWebScanSite ? normalizeWebScanCampaignSettings(campaign?.extraSettings?.webScan, initialWebScanSite) : null) as WebScanCampaignSettings | null,
-    tiktokSeeding: normalizeTiktokSeedingSettings(campaign?.extraSettings?.tiktokSeeding)
+    tiktokSeeding: normalizeTiktokSeedingSettings(campaign?.extraSettings?.tiktokSeeding),
+    tiktokMessageSkipMessaged: tiktokMessageSkipMessaged(campaign?.extraSettings)
   })
   const [preservedScheduleSnapshot] = useState(() => draftPayload ? draftPayload.preservedSchedule
     : preserveCampaignSchedule(formData, cloneFromId ? undefined : campaign?.schedule, campaign?.scheduleEndDate))
@@ -7233,7 +7234,7 @@ export default function CampaignFormModal({
             // Quét data website (V618): cài đặt của loại chiến dịch (trang, tỉnh, số trang, trường lấy thêm, Info1–5).
             webScan: isWebFindDataCampaign && webScanSettings ? webScanSettings : undefined,
             tiktokSeeding: isTiktokSeedingCampaign ? tiktokSeedingSettings : undefined,
-            tiktokMessage: isTiktokMessageCampaign ? { version: 1 as const } : undefined,
+            tiktokMessage: isTiktokMessageCampaign ? { version: 1 as const, skipMessaged: formData.tiktokMessageSkipMessaged !== false } : undefined,
             isFindUid: normalizedFindData.isFindUid,
             isFindPostLink: normalizedFindData.isFindPostLink,
             isFindFacebookGroup: isFindDataSearchCampaign ? normalizedFindData.isFindFacebookGroup : false,
@@ -18444,10 +18445,7 @@ export default function CampaignFormModal({
                   {isTiktokSeedingCampaign && !isEditingSavedCampaign ? (
                     <TiktokTargetInput source={tiktokSeedingSettings.source} value={tiktokTargetsText} onChange={setTiktokTargetsText} />
                   ) : isTiktokMessageCampaign && !isEditingSavedCampaign ? (
-                    <>
-                      <TiktokMessageTargetInput value={tiktokMessageTargetsText} onChange={setTiktokMessageTargetsText} />
-                      <TiktokMessageNoDuplicateNote />
-                    </>
+                    <TiktokMessageTargetInput value={tiktokMessageTargetsText} onChange={setTiktokMessageTargetsText} />
                   ) : isWebFindDataCampaign && webScanSite && !isEditingSavedCampaign ? (
                     <WebScanKeywordInput site={webScanSite} value={webScanKeywordsText} onChange={setWebScanKeywordsText} />
                   ) : isFindDataSearchCampaign && !isEditingSavedCampaign ? (
@@ -18561,6 +18559,12 @@ export default function CampaignFormModal({
                         </div>
                       )}
                     </div>
+                  )}
+                  {isTiktokMessageCampaign && (
+                    <TiktokMessageSkipMessagedOption
+                      checked={formData.tiktokMessageSkipMessaged !== false}
+                      onChange={value => setFormData(previous => ({ ...previous, tiktokMessageSkipMessaged: value }))}
+                    />
                   )}
                 </div>
               )}

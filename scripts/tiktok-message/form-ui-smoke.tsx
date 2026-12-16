@@ -24,7 +24,7 @@ const MESSAGE_DATA_TYPES = [
 ]
 const SEEDING_ACTION = { id: 'tiktok_comment_seeding', name: 'TikTok - Comment seeding', flatformType: 'tiktok', isActive: false, isDelete: false,
   limitCheckActionCodes: ['tiktok_comment'], allowMultipleAccounts: true, dataTypes: [] }
-const tiktokAction = (mapped: boolean) => ({ id: 'tiktok_message', name: 'TikTok - Nhắn tin', flatformType: 'tiktok', isActive: false, isDelete: false,
+const tiktokAction = (mapped: boolean) => ({ id: 'tiktok_message', name: 'TikTok - Gửi tin nhắn đến tài khoản', flatformType: 'tiktok', isActive: false, isDelete: false,
   limitCheckActionCodes: ['tiktok_message'], allowMultipleAccounts: true, dataTypes: mapped ? MESSAGE_DATA_TYPES : [] })
 const FACEBOOK_ACTION = { id: 'facebook_comment_seeding', name: 'Comment seeding', flatformType: 'facebook', isActive: true, isDelete: false }
 const dataGroup = (id: number, name: string, typeId: number | null, code: string | null, typeName: string | null) => ({ id, name, color: '#6366f1', sortOrder: id, revision: 1,

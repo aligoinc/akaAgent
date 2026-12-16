@@ -163,6 +163,29 @@ async function main() {
     for (const key of ['p1', 'p2', 'p3']) await db.query(sql[key])
     await verify(db, true, meta)
     pass('Gỡ p3–p1 khôi phục nguyên trạng, cài lại thành công')
+    // V803: câu cho khách theo kiểu Zalo / Facebook (chỉ dữ liệu). Áp, từ chối chạy lại, gỡ về câu V800, áp lại.
+    const v803 = read('migration_v803_tiktok_message_texts')
+    const texts = async () => (await db.query(`SELECT e.error_code, e.customer_title, e.error_name, e.noti_campaign,
+      (SELECT array_agg(DISTINCT p.log_template) FROM public.auto_outcome_policies p WHERE p.error_code = e.error_code) logs,
+      (SELECT array_agg(DISTINCT p.campaign_note_template) FROM public.auto_outcome_policies p WHERE p.error_code = e.error_code) notes
+      FROM public.auto_error e WHERE e.error_code LIKE 'err_tiktok_message%' ORDER BY 1`)).rows
+    const before = JSON.stringify(await texts())
+    await db.query(v803)
+    const after = await texts()
+    for (const [code, pub, , to] of require('../build-v803-sql.cjs').TEXTS) {
+      const row = after.find(r => r.error_code === code)
+      assert.deepEqual([row.customer_title, row.error_name, row.noti_campaign], [to, to, to], code)
+      assert.deepEqual(row.logs, [to], code)
+      assert.deepEqual(row.notes, [pub ? `${to} (${pub}).` : null], code)
+    }
+    assert.equal(after.find(r => r.error_code === 'err_tiktok_message_partial').customer_title, 'Đã gửi chữ, chưa gửi được ảnh')
+    assert.equal(await value(db, "SELECT name FROM public.auto_campaign_actions WHERE id = 'tiktok_message'"), 'TikTok - Gửi tin nhắn đến tài khoản')
+    await rejects(db, v803, /không còn đúng câu cũ/)
+    await db.query(read('rollback_v803_tiktok_message_texts'))
+    assert.equal(JSON.stringify(await texts()), before)
+    assert.equal(await value(db, "SELECT name FROM public.auto_campaign_actions WHERE id = 'tiktok_message'"), 'TikTok - Nhắn tin')
+    await db.query(v803)
+    pass('V803: đổi đúng 8 câu (auto_error + chính sách) và tên loại chiến dịch, TT21 giữ nguyên, không chạy lại, gỡ về câu V800')
   } finally {
     try { await db?.end() } finally { cluster.stop() }
   }

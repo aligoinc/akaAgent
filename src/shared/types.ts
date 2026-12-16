@@ -581,7 +581,7 @@ export interface CampaignExtraSettings {
   /** TikTok - Comment seeding (V758, docs/TIKTOK_COMMENT_SEEDING_PLAN.md mục 2.2 / 2.5): nguồn video và điều kiện video. */
   tiktokSeeding?: import('./tiktok').TiktokSeedingSettings
   /** TikTok - Nhắn tin dùng content và images của chiến dịch. */
-  tiktokMessage?: { version: 1 }
+  tiktokMessage?: { version: 1; skipMessaged?: boolean }
   splitDataAcrossAccounts?: boolean
   /** Đăng tin BĐS (V738): trang, nhóm lưu, mã tin gốc, phần sửa riêng và cài đặt đăng của chiến dịch (nội dung tin ở auto_listing_posts). */
   listingPost?: import('./listingPost').ListingCampaignSettings
