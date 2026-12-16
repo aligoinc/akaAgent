@@ -31,7 +31,7 @@ const campaigns = picked.map((real, index) => {
   if (acc.id && !accounts.has(acc.id)) {
     accounts.set(acc.id, { id: acc.id, name: acc.name || `TK ${acc.id}`, flatformType: acc.type, loginStatus: acc.login, status: acc.status || 'chờ xử lý', isActive: acc.active !== false,
       isDelete: false, isZaloShowWeb: !!acc.web, isZaloServer: !!acc.server, webSite: acc.site || null, staffId: 41, organizationId: 1,
-      mobileDeviceId: acc.type === 'sms' ? (R.chance(0.5) ? 'device-1' : null) : null })
+      mobileDeviceId: acc.type === 'sms' ? ('device' in acc && R.chance(0.5) ? acc.device : R.pick(['device-1', null])) : null })
   }
   const total = real.status === 'hoàn thành' ? R.int(1, 3000) : R.int(0, 3000)
   const row = {
@@ -109,8 +109,12 @@ async function main() {
     const expectAttention = campaigns.filter(c => campaignShortReason(c, accountById.get(c.accountId), Date.now())?.needsAction).length
     const badge = await page.$eval('.campaign-today-card-badge', node => Number(node.textContent)).catch(() => 0)
     book.check('ui.attention: số Cần xử lý khác số chiến dịch cần xử lý', badge === expectAttention, { badge, expectAttention })
-    const todayText = await page.$eval('.campaign-today-card', node => node.innerText).catch(() => '')
-    book.check('ui.todayCard: chữ hỏng ở thẻ Hôm nay', !BAD_TEXT.test(todayText), { todayText: todayText.slice(0, 300) })
+    // Ghi chú do bộ chạy ghi (có thể có chữ kỹ thuật cũ) không tính: chỉ xét phần giao diện tự dựng.
+    const notes = campaigns.map(c => typeof c.note === 'string' ? c.note.trim() : '').filter(Boolean).sort((a, b) => b.length - a.length)
+    const todayText = notes.reduce((text, note) => text.split(note).join(''), await page.$eval('.campaign-today-card', node => node.innerText).catch(() => ''))
+    const mixed = await page.$$eval('.campaign-today-card li span', nodes => nodes.map(node => node.textContent || '')).catch(() => [])
+    for (const line of mixed) book.check('ui.todayMixed: lý do không lấy từ ghi chú mà vẫn ghép ghi chú', !/^(Mất đăng nhập|Tài khoản cần xác minh|Tài khoản đang tạm dừng|Chưa có máy gửi|Đã chạy hết data): /.test(line), { line: line.slice(0, 160) })
+    book.check('ui.todayCard: chữ hỏng ở thẻ Hôm nay', !BAD_TEXT.test(todayText), { todayText: todayText.slice(0, 300), bad: (todayText.match(BAD_TEXT) || [])[0], around: todayText.slice(Math.max(0, todayText.search(BAD_TEXT) - 120), todayText.search(BAD_TEXT) + 80) })
 
     // 3. bảng lệnh: gõ đúng tên chiến dịch phải ra chiến dịch đó đầu tiên; gõ riêng động từ không được đặt việc lên đầu
     const optionLabels = async () => page.$$eval('.command-palette-item', nodes => nodes.map(node => ({ label: node.querySelector('.command-palette-label')?.textContent || '', group: '' })))

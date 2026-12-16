@@ -57,7 +57,13 @@ function useTodayNumbers(active: boolean, focusKey: number): TodayNumbers | null
   return numbers
 }
 
-export interface CampaignAttentionRow { campaign: CampaignListItem; account: AutoAccount | undefined; text: string }
+export interface CampaignAttentionRow {
+  campaign: CampaignListItem
+  account: AutoAccount | undefined
+  text: string
+  /** Lý do lấy từ ghi chú của chiến dịch: dòng hiện kèm ghi chú (lý do khác thì kèm tên tài khoản). */
+  fromNote: boolean
+}
 
 /** Số hôm nay + việc cần xử lý, dùng chung cho thanh của giao diện cũ và thẻ của giao diện mới. */
 export function useCampaignToday(isActive: boolean) {
@@ -79,7 +85,7 @@ export function useCampaignToday(isActive: boolean) {
     for (const campaign of campaigns) {
       const account = accountById.get(campaign.accountId)
       const reason = campaignShortReason(campaign, account, now)
-      if (reason?.needsAction) rows.push({ campaign, account, text: reason.text })
+      if (reason?.needsAction) rows.push({ campaign, account, text: reason.text, fromNote: !!reason.fromNote })
     }
     return rows
   }, [campaigns, accounts])

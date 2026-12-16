@@ -86,7 +86,7 @@ function makeCase(now) {
     lastRunAt: R.chance(0.7) ? iso(now - R.int(0, 9 * 24 * 60) * 60_000) : null
   }
   let account = { loginStatus: acc.login, status: acc.status || 'chờ xử lý', isActive: acc.active !== false, flatformType: acc.type,
-    mobileDeviceId: acc.type === 'sms' ? R.pick(['device-1', 'device-1', null, undefined, '']) : null }
+    mobileDeviceId: acc.type === 'sms' ? ('device' in acc && R.chance(0.5) ? acc.device : R.pick(['device-1', 'device-1', null, undefined, ''])) : null }
   let corrupt = false
   if (R.chance(0.15)) {
     corrupt = true

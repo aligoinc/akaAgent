@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { showToast } from '../../stores/toastStore'
 import { useCampaignTodayStore } from '../../stores/campaignTodayStore'
 import { campaignRowView, type CampaignRowMainAction } from '../../../../shared/campaignRowView'
+import { campaignNoteText } from '../../../../shared/campaignShortReason'
 import type { CampaignListItem } from '../../../../shared/types'
 import { AssistantNavigationProvider } from '../AkaAssistant/navigation'
 import { ProactiveButtons } from '../AkaAssistant/AssistantProactive'
@@ -69,7 +70,8 @@ export default function CampaignTodayCard({ isActive, onOpenCampaign, onAction, 
               ))}
               {localShown.map(row => {
                 const action = localAction(row)
-                const note = row.campaign.note?.trim()
+                // Chỉ kèm ghi chú khi lý do lấy từ ghi chú ("Đã bị dừng, xem lý do: …"); "Mất đăng nhập" kèm tên tài khoản cần đăng nhập.
+                const note = row.fromNote ? campaignNoteText(row.campaign.note) : ''
                 const why = note ? `${row.text}: ${note}` : row.account ? `${row.text} · ${row.account.name}` : row.text
                 return (
                   <li key={`c:${row.campaign.id}`}>

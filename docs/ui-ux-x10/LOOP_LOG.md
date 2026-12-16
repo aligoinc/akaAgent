@@ -74,3 +74,17 @@ Phần lõi hạt giống 4, 5, 6 × 4.000 (~1 triệu phép kiểm mỗi hạt 
 Không phải lỗi app: bảng lệnh có hai chiến dịch "Đá cắt" trông giống hệt, một tên lưu dấu tách rời (NFD), một dựng sẵn (NFC); app hiện cả hai đúng, bộ kiểm so chuỗi chặt quá (đã so theo NFC).
 
 Kiểm lại sau khi sửa: phần lõi 1–6, giao diện 1–4 sạch; 4 bài kiểm ô dán / lý do / dòng / bảng lệnh đạt; typecheck giao diện đạt.
+
+## Vòng 3 (16/12)
+
+Mẫu data thật mới: 1.500 chiến dịch khác lấy ngẫu nhiên từ DB (chỉ đọc, tạo trong 120 ngày, 110 trùng mẫu cũ), kèm đủ trường tài khoản (máy gửi SMS thật). Phần lõi hạt giống 7, 8, 9 × 4.000 sạch; phần nền 7, 8, 9 × 400 sạch; giao diện 5 sạch, 6 có lỗi:
+
+| # | Lỗi | Ví dụ | Sửa |
+|---|---|---|---|
+| 9 | Ô "Cần xử lý" ghép ghi chú vào mọi lý do, kể cả lý do không lấy từ ghi chú; ghi chú không phải chữ làm lỗi cả thẻ | "Mất đăng nhập: ⏳ Đạt giới hạn trong ngày, chạy tiếp vào ngày 16/12 (LIM01)" | chỉ ghép ghi chú khi lý do lấy từ ghi chú ("Đã bị dừng, xem lý do: …"), lý do khác kèm tên tài khoản; đọc ghi chú bằng `campaignNoteText` |
+
+Không sửa ở giao diện (ghi lại): ghi chú do bộ chạy cũ ghi có chữ kỹ thuật ("Dừng sau 5 data lỗi/thất bại liên tiếp (ngưỡng 4): waitForSelector timeout: //*[@role='dialog']…"), giao diện hiện nguyên như giao diện cũ.
+Bộ kiểm: thẻ "Hôm nay" chỉ xét phần giao diện tự dựng (bỏ ghi chú khi kiểm chữ hỏng), thêm kiểm lý do không lấy từ ghi chú thì không ghép ghi chú.
+
+Kiểm lại sau khi sửa: giao diện 1–6 sạch; 4 bài kiểm giao diện có sẵn đạt; typecheck giao diện đạt.
+Vòng 1–3 đều tìm ra lỗi, nên chưa có vòng sạch nào.
