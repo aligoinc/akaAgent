@@ -187,13 +187,16 @@ Lần 3 (16/12, chỉ chuột + phím tắt): Codex làm hết 7 bước trên m
 
 ## Kết quả
 
+Dừng sau vòng 16: vòng 14, 15, 16 sạch liền (lần trước dừng ở vòng 8, mẫu mới ở vòng 9, 10, 13 lại tìm thêm lỗi).
+
 | | |
 |---|---|
-| Lỗi tìm ra và đã sửa | 11 (vòng 1: 7, vòng 2: 1, vòng 3: 1, vòng 5: 2), đều ở giao diện / `src/shared`, không cần sửa tiến trình chính |
-| Mốc git | `43935b44f` (vòng 1), `a4fed1622` (vòng 2), `2bc5fffc2` (vòng 3), `397a44fa1` (vòng 5), mốc ghi nhật ký cuối |
+| Lỗi tìm ra và đã sửa | 14: vòng 1: 7, vòng 2: 1, vòng 3: 1, vòng 5: 2, vòng 9: 1 (cột Tiến độ tràn ngang ở cửa sổ 1024px), vòng 10: 1 (Codex trên màn hình thật: nút ghi "Ctrl N" trên Mac), vòng 13: 1 (ô dán, số thứ tự trước SĐT kiểu +84). Đều ở giao diện / `src/shared`, không sửa tiến trình chính, không đổi DB |
+| Mốc git | `43935b44f`, `a4fed1622`, `2bc5fffc2`, `397a44fa1`, `2d842fbd7`, `f90c236d2`, `17b1c7109` (bản sửa); `3eb39ef85`, `5f702a59c` (cửa sổ thử, bản giả); các mốc nhật ký |
+| Bấm thử trên màn hình thật | Codex (Computer Use) trên bản chạy thử cả app (App.tsx thật, máy chủ giả trong trang, tài khoản `test` / `123` chỉ có ở đó, 100 chiến dịch thật đã che): lần 3 làm hết 7 bước, tìm 1 lỗi app (lỗi 13) và 1 lỗ của bản giả |
 | Câu mới cho khách | "Không rõ" (trạng thái lạ / rỗng), "Mọi ngày trong tuần", "Mọi ngày trong tháng", "N ngày mỗi tháng"; dùng lại "Chưa có máy gửi" |
 | Chờ anh quyết | số trần đầu dòng không dấu khi dòng không còn chữ khác ("1322 (0370 001 002)"): tên hay số thứ tự (vòng 5) |
-| Chưa làm | chạy app thật bằng Codex Computer Use: tài khoản `dung` đang gắn với máy khác (MacBook-Pro-cua-akabiz-2, đang mở app), Mac mini này không đăng nhập được; đổi máy trong DB chờ anh duyệt |
+| Chưa làm | chạy app thật đăng nhập tài khoản thật (production): anh ở ngoài, em không nhập mật khẩu thật và không tạo tài khoản mật khẩu "123" trên hệ thống thật |
 
 Thấy khi đọc code, bộ kiểm chưa bắt (chỉ ghi, chưa sửa), thêm vào danh sách vòng 1:
 11. Ô dán: "0909123456 18.07.2024 Lan" (ngày viết bằng dấu chấm đứng ngay sau SĐT) và "100. 1322 0909123456" vẫn bị báo sai như trước.
