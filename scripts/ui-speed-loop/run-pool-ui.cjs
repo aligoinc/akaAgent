@@ -3,6 +3,7 @@
  * lấy ngẫu nhiên (cộng ca sai cố ý). Component thật, IPC giả, không mạng.
  *
  *   node scripts/ui-speed-loop/run-pool-ui.cjs --seed 1 --pool <thư mục data ngoài repo> [--out báo-cáo.json] [--shots <thư mục>]
+ *   … --build-only <thư mục ra> [--app full]   chỉ dựng tệp cho cửa sổ thử (thao tác tay / Codex); full = cả app, đăng nhập test / 123
  * UI_SPEED_CHROMIUM=<Chrome> nếu chưa có Chromium của Playwright.
  */
 const fs = require('node:fs')
@@ -48,7 +49,7 @@ const campaigns = picked.map((real, index) => {
     if (kind === 'note') row.note = R.pick([`${'Dừng sau 4 data lỗi liên tiếp: '.repeat(40)}`, '​', '⏳ chạy tiếp lúc 25:99 40/13 (LIM02)'])
     if (kind === 'name') row.name = R.pick([`${row.name} ${'🙂'.repeat(60)}`, 'x'.repeat(400), '', '<b>đậm</b> & "trích"'])
     if (kind === 'schedule') row.schedule = R.pick(['abc', null, '9999-12-31T23:59:59Z'])
-    if (kind === 'count') { row.inputDataTotalCount = R.pick([-3, 0, 1e9]); row.inputDataCompletedCount = R.pick([5, -1, 2e9]) }
+    if (kind === 'count') { row.inputDataTotalCount = R.pick([-3, 0, 1e9, 64000, 99999]); row.inputDataCompletedCount = R.pick([5, -1, 2e9, 12345, 99998]) }
     if (kind === 'account') row.accountId = 999_999
     row.corrupt = kind
   }
@@ -72,11 +73,19 @@ async function launch() {
 
 async function main() {
   const directory = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'akaagent-pool-ui-'))
-  await build({ entryPoints: [path.join(__dirname, 'pool-ui.tsx')], outdir: directory, bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', target: 'chrome120',
-    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"file:///smoke"', 'import.meta.env': '{"BASE_URL":"/"}' },
-    loader: { '.png': 'dataurl', '.svg': 'dataurl', '.xlsx': 'dataurl' }, logLevel: 'error' })
+  // --app full (chỉ với --build-only): cả app (App.tsx, màn đăng nhập, máy chủ giả có tài khoản test/123), xem full-app.tsx.
+  const entry = args.app === 'full' ? 'full-app' : 'pool-ui'
+  // Monaco và web worker không chạy được trong trang thử: thay bằng hàm rỗng (như run-aka-assistant-desktop-app-ui-smoke.cjs).
+  const stubMonaco = { name: 'stub-monaco', setup(b) {
+    b.onResolve({ filter: /monacoSetup$|\?worker$/ }, item => ({ path: item.path, namespace: 'stub' }))
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export default function W(){}; export function initMonaco(){}', loader: 'js' }))
+  } }
+  await build({ entryPoints: [path.join(__dirname, `${entry}.tsx`)], outdir: directory, bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', target: 'chrome120', plugins: [stubMonaco],
+    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': entry === 'full-app' ? JSON.stringify(`file://${directory}/components/x/smoke.js`) : '"file:///smoke"', 'import.meta.env': '{"BASE_URL":"/"}' },
+    loader: { '.png': 'dataurl', '.svg': 'dataurl', '.xlsx': 'dataurl', '.jpg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl', '.mp3': 'dataurl', '.wav': 'dataurl' }, logLevel: 'error' })
+  if (entry === 'full-app') fs.cpSync(path.join(__dirname, '..', '..', 'src', 'renderer', 'src', 'assets'), path.join(directory, 'assets'), { recursive: true })
   fs.writeFileSync(path.join(directory, 'pool.js'), `window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
-  fs.writeFileSync(path.join(directory, 'index.html'), '<!doctype html><html lang="vi"><meta charset="utf-8"><link rel="stylesheet" href="pool-ui.css"><body><div id="root"></div><script src="pool.js"></script><script src="pool-ui.js"></script></body></html>')
+  fs.writeFileSync(path.join(directory, 'index.html'), `<!doctype html><html lang="vi" data-theme="light"><meta charset="utf-8"><link rel="stylesheet" href="${entry}.css"><body><div id="root"></div><script src="pool.js"></script><script src="${entry}.js"></script></body></html>`)
   if (args['build-only']) {
     // Chỉ dựng tệp cho cửa sổ thử (Electron, thao tác tay / Codex): Ctrl N, Tạo nhanh mở form thật như app.
     // `platform` đặt trước bundle như preload của app (nhãn ⌘ K tính lúc nạp module).
