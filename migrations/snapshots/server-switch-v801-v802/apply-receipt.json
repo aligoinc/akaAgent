@@ -1,0 +1,46 @@
+{
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh: \"apply bây giờ luôn\" (16/12/2026, giữa giờ làm việc theo yêu cầu)",
+  "renumbered": "viết là V800 / V801; V800 đã thuộc migration_v800_tiktok_message_p1–p3 (apply 15:51 VN 16/12 bởi phiên khác) nên đổi thành V801 / V802 trước khi apply; bước kiểm sổ trong file cũng chặn đúng chỗ này",
+  "method": "node scripts/make-migration-ledger-apply.cjs → supabase db query --linked --workdir <akaAgent> -f (dòng sổ chèn trước COMMIT, cùng giao dịch)",
+  "dry_run": "cả hai file chạy trên production trong giao dịch kết thúc ROLLBACK trước khi apply (V802 lần đầu hỏng hậu kiểm vì mã kiểm hàm chạy trước request tính trước khi đổi số — ghi chú trong thân hàm đổi V801→V802; tính lại 6b06975c… trên DB thử Viettel, chạy thử lại đạt); sau chạy thử production không đổi (hook ecfc0149…)",
+  "steps": [
+    {
+      "migration": "migrations/migration_v801_desktop_server_target.sql",
+      "applied_at_utc": "2026-12-16T09:15:10Z–09:15:13Z",
+      "ledger": { "version": "20261216091510", "name": "migration_v801_desktop_server_target", "md5_statements_1": "0d21db9a2e1d22da52032bca75f6fad4", "md5_file": "0d21db9a2e1d22da52032bca75f6fad4" },
+      "postflight": { "public.aka_agent_desktop_server_target()": { "md5": "f4a68a37b4856e5ef94eb3088080176d", "acl": "{postgres=X/postgres,anon=X/postgres,service_role=X/postgres}" } }
+    },
+    {
+      "data": "INSERT auto_system_settings desktop.server.target = cloud (ON CONFLICT DO NOTHING)",
+      "applied_at_utc": "2026-12-16T09:15:16Z",
+      "why": "thử trên máy ảo Windows: không có dòng thì mỗi lần mở app bản mới hỏi thêm Viettel sau 30 giây"
+    },
+    {
+      "migration": "migrations/migration_v802_server_lock.sql",
+      "applied_at_utc": "2026-12-16T09:15:21Z–09:15:24Z",
+      "ledger": { "version": "20261216091521", "name": "migration_v802_server_lock", "md5_statements_1": "cd93f6ea3b7ee219d8a481d253408f9d", "md5_file": "cd93f6ea3b7ee219d8a481d253408f9d" },
+      "postflight": {
+        "public.aka_agent_block_denied_ip_request()": { "md5_before": "ecfc014981c5058f9cd84e0e8e504bed", "md5": "6b06975c52414d1eaedef12e856d4fde", "acl": "{postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres,aka_agent_desktop=X/postgres}" },
+        "private.aka_server_is_locked()": { "acl": "{postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres,aka_agent_desktop=X/postgres}", "value": false },
+        "private.aka_server_lock(text) / unlock(text)": { "acl": "{postgres=X/postgres}" },
+        "database_config": "app.settings.jwt_exp=3600 (không có default_transaction_read_only)",
+        "cron_active": 57
+      }
+    }
+  ],
+  "http_after_apply_09_15_34Z": {
+    "aka_agent_desktop_server_target": "200 {\"value\": \"cloud\"}",
+    "aka_agent_desktop_startup_policy": "200",
+    "aka_agent_desktop_login_content": "200",
+    "aka_agent_get_runtime_clock": "200 (request thường không bị chặn)"
+  },
+  "edge_logs_rest_v1": {
+    "09:15:00–09:15:10Z": "3.384 request, p50 51 ms, 0 lỗi",
+    "09:15:10–09:15:20Z (V801, PostgREST nạp lại schema)": "3.037 request, 580 quá 1 giây, p50 212 ms, 2 lỗi 500 aka_agent_engine_report_v1 (Desktop gửi bù từ nhật ký engine)",
+    "09:15:20–09:15:30Z (V802)": "4.274 request, 35 quá 1 giây, 0 lỗi",
+    "09:15:30Z trở đi": "bình thường (p50 ~54 ms), 0 lỗi 5xx, 0 lỗi 503"
+  },
+  "not_changed": "chưa khoá máy chủ; công tắc Desktop = cloud; Desktop có công tắc chưa build / phát hành; nhánh chưa commit",
+  "rollback": "migrations/rollback/rollback_v802_server_lock.sql rồi migrations/rollback/rollback_v801_desktop_server_target.sql (dòng desktop.server.target là dữ liệu, xoá tay nếu cần)"
+}

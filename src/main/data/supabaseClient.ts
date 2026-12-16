@@ -8,10 +8,13 @@ import { DesktopSessionManager } from './desktopSession'
 import { createDesktopSessionTransport } from './desktopSessionTransport'
 import { SEND_EXCLUSION_RUNNER_HEADER, SEND_EXCLUSION_RUNNER_VERSION } from '../../shared/campaignSendExclusion'
 import { createLimitedFetch, resolveServerDbMaxConcurrency, type RequestLimiterStats } from './serverRequestLimiter'
+import { resolveSupabaseUrl } from './serverTarget'
 
 dotenv.config({ path: join(process.cwd(), '.env') })
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://cgjbsmqtfhqvttudyjzq.supabase.co'
+// Desktop: địa chỉ theo công tắc máy chủ (serverTarget.ts, đọc lúc mở app). Có SUPABASE_URL thì dùng nguyên giá trị đó.
+const SERVER_URL_FROM_ENVIRONMENT = Boolean(process.env.SUPABASE_URL)
+const SUPABASE_URL = resolveSupabaseUrl(process.env.SUPABASE_URL)
 // This identifies the project only. Database access requires the user's login JWT.
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_cxvej8Ts6st_I5grW-bBuQ_tmfFtsaA'
 
@@ -43,9 +46,36 @@ async function desktopFetch(input: string | URL | Request, init?: RequestInit): 
   }
   request.signal.throwIfAborted()
   // No retry/fallback: a failed/uncertain write is returned to its existing caller.
-  const response = await fetch(new Request(request, { headers }))
+  let response: Response
+  try {
+    response = await fetch(new Request(request, { headers }))
+  } catch (error) {
+    if (!request.signal.aborted) noteServerTrouble()
+    throw error
+  }
+  if (response.status >= 500) noteServerTrouble()
   if (token && response.status === 401) await noteExpiredToken(response, token)
   return response
+}
+
+let serverTroubleListener: (() => void) | null = null
+
+/** Chỉ báo cho công tắc máy chủ kiểm lại (có giãn cách ở bên nghe); không đổi kết quả trả cho bên gọi. */
+function noteServerTrouble(): void {
+  try { serverTroubleListener?.() } catch { /* Bên nghe lỗi không được ảnh hưởng request. */ }
+}
+
+export function onDesktopServerTrouble(listener: (() => void) | null): void {
+  serverTroubleListener = listener
+}
+
+/** Công tắc máy chủ chỉ áp cho Desktop không đặt SUPABASE_URL (dev / App Server đặt thì giữ nguyên). */
+export function isDesktopServerSwitchAvailable(): boolean {
+  return !SERVER_URL_FROM_ENVIRONMENT && !serverSecret
+}
+
+export function getSupabasePublishableKey(): string {
+  return SUPABASE_PUBLISHABLE_KEY
 }
 
 /** The caller still gets this 401; only the next request renews first. */
