@@ -102,6 +102,34 @@ for (const [line, name, value] of [
   const got = splitQuickPasteLine(line, 'phone')
   check(`tách "${line.replace(/[\u00a0\u200b\t]/g, '·')}"`, got.name === name && got.value === value && got.found, got)
 }
+// 8. Vòng kiểm thử 5 (16/12/2026): tên thật bắt đầu bằng số đi sát SĐT. Số trần đầu dòng (không dấu) vẫn là số thứ tự như cũ.
+for (const [line, name, value] of [
+  ['1. 0850 001 007 1/1/2024 Vw Anh Phương Tk Touareg', '1/1/2024 Vw Anh Phương Tk Touareg', '0850 001 007'],
+  ['0084930001013 / 0340.001.001 29/05 Anh Quang Lợi', '29/05 Anh Quang Lợi', '0084930001013, 0340.001.001'],
+  ['(0919) 677 768 / 84970001016 1322', '1322', '(0919) 677 768, 84970001016'],
+  ['21 - 1/1/2024 Vw Anh Phương 0540 001 004', '1/1/2024 Vw Anh Phương', '0540 001 004'],
+  ['7. 18/07/2024 Vw Quang Anh 0910001009', '18/07/2024 Vw Quang Anh', '0910001009'],
+  ['30 - 1322 (+84) 550001005', '1322', '(+84) 550001005'],
+  ['8) 17/06/2026 Honghaile Lead Vp 0910.001.010', '17/06/2026 Honghaile Lead Vp', '0910.001.010'],
+  ['9. \uFF10\uFF19\uFF13\uFF10\uFF10\uFF10\uFF11\uFF10\uFF11\uFF14 18/07/2024 Vw', '18/07/2024 Vw', '0930001014'],
+  ['12 0909123456 Chị Lan', 'Chị Lan', '0909123456'],
+  ['12 0909123456', '', '0909123456'],
+  ['3. 0909123456', '', '0909123456'],
+  ['1322: 0909123456', '1322', '0909123456'],
+  ['1322 - 0909123456', '1322', '0909123456'],
+  ['7. 1322 0909123456', '1322', '0909123456'],
+  ['Lan 0909123456 1322', 'Lan 1322', '0909123456'],
+  ['0909123456 0912345678 29/05 Anh', '29/05 Anh', '0909123456, 0912345678'],
+  ['2:30 Chị Lan 0909123456', '2:30 Chị Lan', '0909123456'],
+  ['1.5 sao 0909123456', '1.5 sao', '0909123456'],
+  ['1.1.2024 Lan 0909123456', '1.1.2024 Lan', '0909123456'],
+  ['12-05 Lan 0909123456', '12-05 Lan', '0909123456'],
+  ['35 0901 000 016 Lan', 'Lan', '0901 000 016'],
+  ['Nhà số 84 0909123456', 'Nhà số', '84 0909123456']
+]) {
+  const got = splitQuickPasteLine(line, 'phone')
+  check(`tách "${line.replace(/[\u00a0\u200b\t]/g, '·')}"`, got.name === name && got.value === value && got.found, got)
+}
 const odd = parseQuickPaste('Chị Lan 0909\u00a0123\u00a0456\nAnh Minh ０９１２３４５６７８\nCô Hà 0987\u200b654\u200b321', 'zalo', 'zalo_message_phone')
 check('dấu cách cứng / toàn khổ / ký tự ẩn: 3 số, giữ tên', odd.validCount === 3 && odd.rows.map(row => row.name).join('|') === 'Chị Lan|Anh Minh|Cô Hà', odd.rows)
 

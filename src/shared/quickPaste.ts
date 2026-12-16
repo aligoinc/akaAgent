@@ -31,8 +31,11 @@ const SEPARATORS = new RegExp(`^[\\s,;:|/\\-–—\\t.${ZERO_WIDTH}]+|[\\s,;:|/\
 const FULLWIDTH = /[\uFF10-\uFF19\uFF0B\uFF08\uFF09]/g
 const ZERO_WIDTH_NEAR_DIGIT = new RegExp(`[${ZERO_WIDTH}]+(?=[\\d+()])|(?<=[\\d+()])[${ZERO_WIDTH}]+`, 'g')
 const UNICODE_SPACE = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g
-/** Số thứ tự đầu dòng trước tên: "1) Lan", "2. Minh", "3: Hà", "4 - Hoa", "5 - ♥Hội…". Ngay sau phải là chữ / ký hiệu, không phải số. */
-const NAME_NUMBERING = /^(?:\(?\d{1,4}\)|\d{1,4}[.:]|\d{1,4}\s?[-–—](?=\s))\s*(?=[^\s\d])/u
+/**
+ * Số thứ tự đầu dòng trước tên: "1) Lan", "2. Minh", "3: Hà", "4 - Hoa", "5 - ♥Hội…", "7. 18/07/2024 Vw", "21 - 1/1/2024".
+ * Số dính liền sau dấu ("1.5 sao", "2:30", "1.1.2024", "12-05") là tên. Phía sau phải còn chữ ("1322: 0909…" thì 1322 là tên).
+ */
+const NAME_NUMBERING = /^(?:\(?\d{1,4}\)\s*|\d{1,4}[.:](?:\s+|(?=[^\s\d]))|\d{1,4}\s?[-–—]\s+)(?=\S)/u
 /** Cột số thứ tự tách bằng tab (chép từ Excel): "1⇥Lan⇥0909…". */
 const TAB_NUMBERING = /^\(?\d{1,4}[.)]?\t+/
 
@@ -85,11 +88,13 @@ function trimPhoneParens(value: string): string {
 const isPhone = (piece: string): boolean => normalizeImportPhone(piece).value !== ''
 
 /**
- * Tách một cụm số thành các SĐT dùng được. Mẩu số đứng đầu không thuộc SĐT nào (số phòng, năm sinh, số thứ tự) không nằm trong SĐT:
- * `keepFrom` là vị trí (trong cụm) từ đó trở đi là SĐT, phần trước trả về tên. null khi không tách được, khi đó dùng cách cũ.
- * Ca mơ hồ: "Nhà số 84 0909123456" thì "84 0909…" là SĐT viết kiểu +84 (tên còn "Nhà số"); "Kiot 0 909123456" đọc là 0909123456.
+ * Tách một cụm số thành các SĐT dùng được. Mẩu số đứng đầu / đứng cuối không thuộc SĐT nào (số thứ tự, số phòng, năm sinh, "1" của "1/1/2024")
+ * ở lại làm tên: chỉ đoạn [keepFrom, keepTo) của cụm là SĐT. Chọn cách chia nhiều SĐT nhất, rồi nhiều số viết kiểu 0… / 84… nhất,
+ * rồi ít chữ số thừa nhất. null khi không tách được, khi đó dùng cách cũ.
+ * Ca mơ hồ: "Nhà số 84 0909123456" thì "84 0909…" là SĐT viết kiểu +84 (tên còn "Nhà số"); "Kiot 0 909123456" đọc là 0909123456;
+ * "0909 123 456 7" (thừa một số, cách bằng dấu cách) đọc là SĐT 0909123456, tên "7".
  */
-function splitValidPhones(run: string): { phones: string[]; keepFrom: number } | null {
+function splitValidPhones(run: string): { phones: string[]; keepFrom: number; keepTo: number } | null {
   const atoms: Array<{ start: number; end: number }> = []
   for (const match of run.matchAll(/[^\s.\-]+/g)) {
     const atom = { start: match.index ?? 0, end: (match.index ?? 0) + match[0].length }
@@ -97,29 +102,47 @@ function splitValidPhones(run: string): { phones: string[]; keepFrom: number } |
     else atoms.push(atom)
   }
   if (atoms.length === 0 || atoms.length > 40) return null
-  const memo = new Map<number, string[] | null>()
-  const cover = (from: number): string[] | null => {
-    if (from === atoms.length) return []
-    if (memo.has(from)) return memo.get(from) ?? null
-    let found: string[] | null = null
+  /** `next`: mẩu đầu tiên sau SĐT cuối; `plain`: số SĐT viết kiểu thường (0… / 84…). */
+  type Cover = { phones: string[]; plain: number; next: number }
+  const memo = new Map<number, Cover>()
+  const cover = (from: number): Cover => {
+    const cached = memo.get(from)
+    if (cached) return cached
+    let best: Cover = { phones: [], plain: 0, next: from }
     for (let to = from; to < Math.min(atoms.length, from + 8); to++) {
       const piece = run.slice(atoms[from].start, atoms[to].end)
       const digits = digitCount(piece)
       if (digits > 15) break
       if (digits < 9 || !isPhone(piece)) continue
       const tail = cover(to + 1)
-      if (tail) { found = [trimPhoneParens(piece), ...tail]; break }
+      const plain = tail.plain + (/^\D*(?:0|84)/.test(piece) ? 1 : 0)
+      const count = tail.phones.length + 1
+      if (count > best.phones.length || (count === best.phones.length && (plain > best.plain || (plain === best.plain && tail.next > best.next)))) {
+        best = { phones: [trimPhoneParens(piece), ...tail.phones], plain, next: tail.next }
+      }
     }
-    memo.set(from, found)
-    return found
+    memo.set(from, best)
+    return best
   }
+  /** Mẩu thừa được phép: tối đa 6 chữ số, không có dấu + (dài hơn là SĐT gõ hỏng, để bộ kiểm báo sai). */
+  const loose = (text: string): boolean => digitCount(text) <= 6 && !text.includes('+')
+  let pick: { phones: string[]; keepFrom: number; keepTo: number; plain: number; lost: number } | null = null
   for (let skip = 0; skip < Math.min(4, atoms.length); skip++) {
     const prefix = run.slice(0, atoms[skip].start)
-    if (skip > 0 && (digitCount(prefix) > 6 || prefix.includes('+'))) break
-    const phones = cover(skip)
-    if (phones) return { phones, keepFrom: atoms[skip].start }
+    if (skip > 0 && !loose(prefix)) break
+    const found = cover(skip)
+    if (found.phones.length === 0) continue
+    const keepTo = atoms[found.next - 1].end
+    const tail = run.slice(keepTo)
+    // Mẩu cuối phải cách SĐT bằng khoảng trắng: "0909.123.456.7" là số gõ thừa, không phải SĐT + tên.
+    if (found.next < atoms.length && !(loose(tail) && /^\s/.test(tail))) continue
+    const lost = digitCount(prefix) + digitCount(tail)
+    if (!pick || found.phones.length > pick.phones.length
+      || (found.phones.length === pick.phones.length && (found.plain > pick.plain || (found.plain === pick.plain && lost < pick.lost)))) {
+      pick = { phones: found.phones, keepFrom: atoms[skip].start, keepTo, plain: found.plain, lost }
+    }
   }
-  return null
+  return pick && { phones: pick.phones, keepFrom: pick.keepFrom, keepTo: pick.keepTo }
 }
 /**
  * Một cụm số có thể là nhiều SĐT viết liền ("0901234567 0907654321"): cắt theo khoảng trắng, gom từng mẩu tới khi
@@ -169,7 +192,7 @@ export function splitQuickPasteLine(line: string, target: 'phone' | 'uid' | 'ema
       phones.push(...split.phones)
       // Mẩu số trước SĐT ở đầu dòng là số thứ tự ("12. 0930 001 012 Lan"), giữa dòng là một phần của tên ("Phòng 302 0967…").
       const numbering = start === 0 && split.keepFrom > 0 && /^\(?\d{1,4}[.):\-]?\s*$/.test(run.slice(0, split.keepFrom))
-      cuts.push([numbering ? start : start + split.keepFrom, start + run.length])
+      cuts.push([numbering ? start : start + split.keepFrom, start + split.keepTo])
     }
     let rest = prepared
     for (const [from, to] of [...cuts].reverse()) rest = `${rest.slice(0, from)} ${rest.slice(to)}`

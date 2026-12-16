@@ -88,3 +88,26 @@ Bộ kiểm: thẻ "Hôm nay" chỉ xét phần giao diện tự dựng (bỏ gh
 
 Kiểm lại sau khi sửa: giao diện 1–6 sạch; 4 bài kiểm giao diện có sẵn đạt; typecheck giao diện đạt.
 Vòng 1–3 đều tìm ra lỗi, nên chưa có vòng sạch nào.
+
+## Vòng 4 (16/12): sạch
+
+Phần lõi hạt giống 10, 11 (mẫu chiến dịch mới) và 12 (mẫu cũ) × 4.000; phần nền 10, 11, 12 × 400; giao diện 7, 8 (mẫu mới), 9 (mẫu cũ). Không có lỗi.
+
+## Vòng 5 (16/12)
+
+Mẫu tên + SĐT thật mới: 4.000 dòng data lấy ngẫu nhiên từ DB (chỉ đọc), có nhiều tên bắt đầu bằng số (tên kiểu ghi chú CRM: "1322", "1/1/2024 Vw …", "29/05 Anh …"). Phần lõi hạt giống 13, 14, 15 × 5.000; phần nền 13, 14, 15 sạch; giao diện 10, 11 sạch.
+
+| # | Lỗi | Ví dụ (SĐT đã thay giả) | Sửa |
+|---|---|---|---|
+| 10 | Mẩu số của tên dính vào cụm SĐT làm mất SĐT / cắt tên | "1. 0850 001 007 1/1/2024 Vw…" → mất SĐT; "0084930001013 / 0340.001.001 29/05 Anh…" → mất SĐT thứ hai, tên "05 Anh…" | mẩu số thừa ở cuối cụm (≤ 6 chữ số, cách SĐT bằng khoảng trắng) ở lại làm tên; chọn cách chia nhiều SĐT nhất, rồi nhiều số viết kiểu 0… / 84… nhất, rồi ít số thừa nhất |
+| 11 | Số thứ tự trước tên bắt đầu bằng số không được bỏ | "21 - 1/1/2024 …", "7. 18/07/2024 …", "8) 17/06/2026 …" → tên còn "21 - ", "7. ", "8 " | `NAME_NUMBERING` nhận số thứ tự có khoảng trắng rồi tới số; số dính liền sau dấu ("1.5 sao", "2:30", "1.1.2024", "12-05") vẫn là tên |
+
+Phương án: agent mô hình cao hơn viết (`docs/ui-ux-x10/fixes/07_o_dan_ten_co_so.md`). Em làm phần A và B; phần C (số trần đầu dòng không có dấu là tên hay số thứ tự) giữ như cũ là số thứ tự, chờ anh quyết:
+- "1322 (0370 001 002)", "1322 0909123456", "1322⇥0909123456" → tên rỗng (tên khách thật là "1322" thì mất).
+- Nếu đổi thành "là tên khi dòng không còn chữ nào khác", thì bảng Excel hai cột STT + SĐT (không có cột tên) ra tên "1", "2", "3"… và có thể lọt vào lời chào.
+Bộ kiểm ghi đáp án theo cách hiện tại cho ba mẫu đó.
+
+Hành vi đổi kèm theo: "0909 123 456 7" (thừa một số, cách bằng dấu cách) trước bị báo sai, nay nhận SĐT 0909123456, tên "7".
+
+Kiểm lại sau khi sửa: phần lõi 1–15 (3 mẫu data) sạch; giao diện 1–11 sạch; 13 bài kiểm có sẵn đạt (bài ô dán thêm mục 8, 22 dòng); typecheck hai phía đạt.
+Vòng 5 có lỗi nên đếm lại từ vòng 6.

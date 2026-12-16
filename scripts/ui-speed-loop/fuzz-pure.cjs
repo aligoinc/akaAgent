@@ -283,7 +283,10 @@ function makePasteLine(index) {
     ['tên (SĐT)', `${name} (${ph})`, name], ['chỉ SĐT', `${ph}`, ''], ['tên | SĐT', `${name} | ${ph}`, name], ['STT⇥SĐT⇥tên', `${i}\t${ph}\t${name}`, name],
     ['STT - tên SĐT', `${i} - ${name} ${ph}`, name], ['SĐT / SĐT tên', `${ph} / ${phoneVariant(phone2)} ${name}`, name, [phone2]]
   ]
-  const [template, line, expectName, extra = []] = R.pick(templates)
+  const [template, line, pickedName, extra = []] = R.pick(templates)
+  // Tên chỉ gồm số (tối đa 4 chữ số) đứng trần đầu dòng ngay trước SĐT: app đọc là số thứ tự, tên rỗng (ca mơ hồ, chờ anh quyết).
+  const bareNumber = /^\d{1,4}$/.test(name) && ['tên SĐT', 'tên⇥SĐT', 'tên (SĐT)'].includes(template)
+  const expectName = bareNumber ? '' : pickedName
   return { line, phone, extraPhones: extra, name: expectName, template, digitName: DIGIT_NAMES.includes(name) }
 }
 
