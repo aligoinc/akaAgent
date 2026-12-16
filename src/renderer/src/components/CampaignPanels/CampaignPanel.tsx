@@ -2006,6 +2006,8 @@ function AddInputDataToCampaignModal({
 export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionRequest, onDiagnosticsChanged, isActive, filterAccountId, accountInfoOpenRequest, randomPlanRequest, onClearFilter, onNavigateToBrowser, onOpenGeneralSettings, onOpenContentTemplates, onAskAssistant, aiChatAgents = null, dataGroupCampaignRequest, onDataGroupCampaignRequestHandled, layout = 'classic', renderToday, accountStrip, sidePane }: CampaignPanelProps) {
   const isNewLayout = layout === 'new'
   const homeTab: DetailTab = isNewLayout ? 'overview' : 'info'
+  /** Tab mở ra khi bấm vào một chiến dịch: giao diện mới vào thẳng "Kết quả chạy" (nhóm Kết quả), giao diện cũ giữ tab Thông tin. */
+  const openTab: DetailTab = isNewLayout ? 'actions' : homeTab
   const listTopRef = useRef<HTMLDivElement>(null)
   const [listNarrow, setListNarrow] = useState(false)
   useLayoutEffect(() => {
@@ -2390,7 +2392,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       }
       setAccountInfoAccountId(campaign.accountId ?? null)
       setSelectedCampaignId(campaign.id)
-      setDetailTab(homeTab)
+      setDetailTab(openTab)
       setDetailDockOpen(true)
       onDataGroupCampaignRequestHandled?.(request.requestId)
       return
@@ -3194,7 +3196,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     setAccountInfoAccountId(campaign.accountId ?? null)
     setSelectedCampaignId(nextSelectedId)
     if (nextSelectedId) {
-      setDetailTab(homeTab)
+      setDetailTab(openTab)
     }
     if (!detailDockOpen) setDetailDockOpen(true)
   }
@@ -6077,7 +6079,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     if (paletteRequest.verb === 'clone') { void handleClone(campaign); return }
     setAccountInfoAccountId(campaign.accountId ?? null)
     setSelectedCampaignId(campaign.id)
-    setDetailTab(homeTab)
+    setDetailTab(openTab)
     setDetailDockOpen(true)
     window.requestAnimationFrame(() => document.querySelector(`[data-campaign-id="${campaign.id}"]`)?.scrollIntoView({ block: 'nearest' }))
   }, [paletteRequest]) // eslint-disable-line react-hooks/exhaustive-deps

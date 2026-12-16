@@ -56,9 +56,31 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await page.waitForFunction(() => document.querySelectorAll('.campaign-row2').length === 7)
   pass('tab trạng thái: Cần xử lý lọc trên máy, các tab khác hỏi máy chủ đúng trạng thái')
 
-  // 4. Chi tiết bên phải
+  // 4. Chi tiết bên phải: bấm dòng mở thẳng nhóm "Kết quả", tab "Kết quả chạy" (anh yêu cầu 16/12/2026).
+  const sidePaneWidth = (await page.locator('.campaign-side-pane').boundingBox()).width
+  const detailCallsBefore = (await st()).detailCalls.length
   await row('Nhắn khách cũ').locator('.campaign-row2-text > strong').click()
   await pane.locator('.campaign-detail-head', { hasText: 'Nhắn khách cũ, nhánh Long Biên' }).waitFor()
+  await pane.locator('.campaign-detail-subtabs button.is-active', { hasText: 'Kết quả chạy' }).waitFor()
+  assert.equal(await pane.locator('.campaign-detail-groups [role="tab"][aria-selected="true"]').innerText(), 'Kết quả')
+  await page.waitForFunction(count => window.smoke.state.detailCalls.length > count, detailCallsBefore)
+  assert.equal((await st()).detailCalls.at(-1).campaignId, 1, 'đọc kết quả chạy của đúng chiến dịch vừa bấm')
+  await pane.getByText('Người nhận chặn tin nhắn từ người lạ (Z122)').first().waitFor()
+  const wide = (await pane.boundingBox()).width
+  assert.ok(wide > sidePaneWidth + 150, `khung không nới khi mở bảng kết quả: ${sidePaneWidth} → ${wide}`)
+  await page.waitForTimeout(300)
+  await shot('n03-ket-qua')
+  // Bấm dòng khác khi khung đang mở: vẫn vào Kết quả chạy, dù đang đứng ở nhóm khác.
+  await pane.getByRole('tab', { name: 'Data' }).click()
+  await row('Kết bạn khách mới').locator('.campaign-row2-text > strong').click()
+  await pane.locator('.campaign-detail-head', { hasText: 'Kết bạn khách mới' }).waitFor()
+  await pane.locator('.campaign-detail-subtabs button.is-active', { hasText: 'Kết quả chạy' }).waitFor()
+  await page.waitForFunction(() => window.smoke.state.detailCalls.at(-1)?.campaignId === 4)
+  await row('Nhắn khách cũ').locator('.campaign-row2-text > strong').click()
+  await pane.locator('.campaign-detail-head', { hasText: 'Nhắn khách cũ, nhánh Long Biên' }).waitFor()
+  await pane.locator('.campaign-detail-subtabs button.is-active', { hasText: 'Kết quả chạy' }).waitFor()
+  // Tổng quan vẫn mở được và đọc số thành công đúng một lần.
+  await pane.getByRole('tab', { name: 'Tổng quan' }).click()
   await pane.locator('.campaign-overview-tiles', { hasText: '36' }).waitFor()
   assert.equal((await st()).reportCalls, 1, 'đọc số thành công đúng một lần')
   const overview = await pane.locator('.campaign-overview').innerText()
@@ -66,12 +88,9 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   assert.match(overview, /Hằng ngày, .* tới 20:30/); assert.match(overview, /100 data, còn 59 chưa chạy/)
   await shot('n02-chi-tiet')
   const narrow = (await pane.boundingBox()).width
+  assert.ok(wide > narrow + 150, `khung không thu lại ở Tổng quan: ${wide} → ${narrow}`)
   await pane.getByRole('tab', { name: 'Kết quả' }).click()
   await pane.locator('.campaign-detail-subtabs button', { hasText: 'Báo cáo' }).waitFor()
-  const wide = (await pane.boundingBox()).width
-  assert.ok(wide > narrow + 150, `khung không nới khi mở bảng: ${narrow} → ${wide}`)
-  await page.waitForTimeout(300)
-  await shot('n03-ket-qua')
   await pane.getByRole('tab', { name: 'Data' }).click()
   await page.waitForTimeout(300)
   await shot('n04-data')
@@ -83,7 +102,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await pane.getByRole('button', { name: 'Đóng chi tiết' }).click()
   await page.locator('.campaign-side-pane .log-pane-tabs').waitFor()
   assert.equal(await pane.count(), 0)
-  pass('bấm dòng mở chi tiết: Tổng quan, 5 mục, khung tự nới khi có bảng, phóng to, đóng về Tiến trình')
+  pass('bấm dòng mở chi tiết ở nhóm Kết quả / tab Kết quả chạy (cả khi đổi dòng), đọc đúng chiến dịch, khung tự nới; Tổng quan, 5 mục, phóng to, đóng về Tiến trình')
 
   // 5. Menu: nút "Hành động" (như Web) và chuột phải
   await row('Nhắn khách cũ').getByRole('button', { name: /^Hành động của / }).click()
