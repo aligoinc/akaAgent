@@ -180,9 +180,10 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   await accounts.waitFor()
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !document.querySelector('.campaign-accounts-popover.is-open'))
-  // Menu trái: Tài khoản nằm ngay dưới Chiến dịch (anh yêu cầu 16/12).
+  // Menu trái: Tài khoản rồi Trình duyệt nằm ngay dưới Chiến dịch (anh yêu cầu 16/12).
   const navOrder = await page.$$eval('.app-sidebar-nav-item', items => items.map(item => item.textContent.trim()))
-  assert.equal(navOrder[navOrder.indexOf('Chiến dịch') + 1], 'Tài khoản', `Tài khoản không nằm ngay dưới Chiến dịch: ${navOrder.join(' | ')}`)
+  const afterCampaigns = navOrder.slice(navOrder.indexOf('Chiến dịch') + 1, navOrder.indexOf('Chiến dịch') + 3)
+  assert.deepEqual(afterCampaigns, ['Tài khoản', 'Trình duyệt'], `Tài khoản, Trình duyệt không nằm ngay dưới Chiến dịch: ${navOrder.join(' | ')}`)
   await page.locator('.app-sidebar-nav-item', { hasText: 'Tài khoản' }).first().click()
   await accounts.waitFor()
   await accounts.getByRole('button', { name: 'Đóng danh sách tài khoản' }).click()
