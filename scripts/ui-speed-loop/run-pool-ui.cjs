@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+/* Vòng kiểm thử giao diện của phương án tốc độ: trang Chiến dịch (giao diện mới) + bảng lệnh + màn hẹp, với 100 chiến dịch thật
+ * lấy ngẫu nhiên (cộng ca sai cố ý). Component thật, IPC giả, không mạng.
+ *
+ *   node scripts/ui-speed-loop/run-pool-ui.cjs --seed 1 --pool <thư mục data ngoài repo> [--out báo-cáo.json] [--shots <thư mục>]
+ * UI_SPEED_CHROMIUM=<Chrome> nếu chưa có Chromium của Playwright.
+ */
+const fs = require('node:fs')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { build } = require('esbuild')
+const { chromium } = require('playwright')
+const { load, rng, issueBook, BAD_TEXT } = require('./lib.cjs')
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((out, item, index, all) => item.startsWith('--') ? [...out, [item.slice(2), all[index + 1]]] : out, []))
+const seed = Number(args.seed || 1)
+const R = rng(seed * 7919 + 13)
+const read = name => JSON.parse(fs.readFileSync(path.join(args.pool, `${name}.json`), 'utf8'))
+const realCampaigns = read('campaigns')
+const actions = read('campaign_actions')
+const book = issueBook()
+const { campaignShortReason } = load('src/shared/campaignShortReason.ts')
+
+// ---------------------------------------------------------------- dựng data
+const now = Date.now()
+const iso = ms => new Date(ms).toISOString()
+const picked = R.shuffle(realCampaigns).slice(0, 100)
+const accounts = new Map()
+const campaigns = picked.map((real, index) => {
+  const acc = real.acc || {}
+  if (acc.id && !accounts.has(acc.id)) {
+    accounts.set(acc.id, { id: acc.id, name: acc.name || `TK ${acc.id}`, flatformType: acc.type, loginStatus: acc.login, status: acc.status || 'chờ xử lý', isActive: acc.active !== false,
+      isDelete: false, isZaloShowWeb: !!acc.web, isZaloServer: !!acc.server, webSite: acc.site || null, staffId: 41, organizationId: 1,
+      mobileDeviceId: acc.type === 'sms' ? (R.chance(0.5) ? 'device-1' : null) : null })
+  }
+  const total = real.status === 'hoàn thành' ? R.int(1, 3000) : R.int(0, 3000)
+  const row = {
+    id: 1000 + index, name: real.name || '', actionId: real.action, status: real.status, note: real.note, schedule: real.schedule, originalSchedule: real.originalSchedule,
+    dailyStopTime: real.dailyStopTime, scheduleType: real.scheduleType || 'daily', scheduleWeekDays: real.weekDays, scheduleDays: real.days, scheduleEndDate: real.endDate,
+    completedAt: real.completedAt, lastRunAt: real.lastRunAt, dataTargetSourceMode: real.mode || 'direct', accountId: acc.id, accountName: acc.name,
+    inputDataTotalCount: total, inputDataCompletedCount: real.status === 'hoàn thành' ? total : R.int(0, total), staffId: 41, organizationId: 1, isDelete: false,
+    relationSettings: {}, content: 'x', images: [], updatedAt: iso(now - R.int(0, 3600_000)), createdAt: iso(now - 30 * 86_400_000),
+    extraSettings: { actionLimits: real.limits || {}, nextDayStartTime: real.nextDay || undefined }, continueNextDay: real.cont === true
+  }
+  if (R.chance(0.1)) {
+    const kind = R.pick(['status', 'note', 'name', 'schedule', 'count', 'account'])
+    if (kind === 'status') row.status = R.pick(['', 'lỗi', 'đang xử lý', 'ĐANG CHẠY'])
+    if (kind === 'note') row.note = R.pick([`${'Dừng sau 4 data lỗi liên tiếp: '.repeat(40)}`, '​', '⏳ chạy tiếp lúc 25:99 40/13 (LIM02)'])
+    if (kind === 'name') row.name = R.pick([`${row.name} ${'🙂'.repeat(60)}`, 'x'.repeat(400), '', '<b>đậm</b> & "trích"'])
+    if (kind === 'schedule') row.schedule = R.pick(['abc', null, '9999-12-31T23:59:59Z'])
+    if (kind === 'count') { row.inputDataTotalCount = R.pick([-3, 0, 1e9]); row.inputDataCompletedCount = R.pick([5, -1, 2e9]) }
+    if (kind === 'account') row.accountId = 999_999
+    row.corrupt = kind
+  }
+  return row
+})
+const accountList = [...accounts.values()]
+const makeLimit = campaign => {
+  const dayLimit = Number(campaign.extraSettings.actionLimits?.dailyLimit) || R.int(10, 200)
+  return { campaignId: campaign.id, accountId: campaign.accountId, resumeKnown: true, skippableCodes: [],
+    actions: [{ code: R.pick(['zalo_message_stranger', 'fb_post_group', 'zalo_find_user', 'fb_comment']), name: 'x', limited: true, dayUsed: R.int(0, dayLimit + 5), dayLimit,
+      windowLimit: 30, windowMinutes: 65, windowUsed: 3, windowTimes: [], windowAtLeast: false, locked: false, lockedUntil: null, lockReason: null, sharedCampaigns: 0 }] }
+}
+const limits = campaigns.filter(c => ['chờ xử lý', 'đang chạy'].includes(c.status) && c.accountId && R.chance(0.8)).map(makeLimit)
+
+// ---------------------------------------------------------------- chạy trang
+async function launch() {
+  const executablePath = process.env.UI_SPEED_CHROMIUM
+  try { return await chromium.launch({ ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] }) }
+  catch (error) { if (executablePath) throw error; return await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] }) }
+}
+
+async function main() {
+  const directory = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'akaagent-pool-ui-'))
+  await build({ entryPoints: [path.join(__dirname, 'pool-ui.tsx')], outdir: directory, bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', target: 'chrome120',
+    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"file:///smoke"', 'import.meta.env': '{"BASE_URL":"/"}' },
+    loader: { '.png': 'dataurl', '.svg': 'dataurl', '.xlsx': 'dataurl' }, logLevel: 'error' })
+  fs.writeFileSync(path.join(directory, 'pool.js'), `window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
+  fs.writeFileSync(path.join(directory, 'index.html'), '<!doctype html><html lang="vi"><meta charset="utf-8"><link rel="stylesheet" href="pool-ui.css"><body><div id="root"></div><script src="pool.js"></script><script src="pool-ui.js"></script></body></html>')
+  const browser = await launch()
+  const shots = args.shots
+  if (shots) fs.mkdirSync(shots, { recursive: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    page.setDefaultTimeout(15000)
+    const pageErrors = []
+    page.on('pageerror', error => pageErrors.push(error.message))
+    page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) pageErrors.push(`console: ${message.text().slice(0, 300)}`) })
+    await page.route(/^https?:/, route => route.abort())
+    await page.goto(pathToFileURL(path.join(directory, 'index.html')).href)
+    await page.waitForFunction(n => !!window.smoke && document.querySelectorAll('.campaign-row2').length >= n, campaigns.length, { timeout: 20000 })
+    await page.waitForTimeout(600)
+    if (shots) await page.screenshot({ path: path.join(shots, `pool-s${seed}-rong.png`) })
+
+    // 1. dòng
+    const rows = await page.$$eval('.campaign-row2', nodes => nodes.map(node => ({ id: Number(node.getAttribute('data-campaign-id')), text: node.innerText, h: node.getBoundingClientRect().height,
+      today: node.querySelector('.campaign-row2-today')?.innerText ?? null, over: node.scrollWidth - node.clientWidth })))
+    book.check('ui.rowCount: số dòng khác số chiến dịch', rows.length === campaigns.length, { rows: rows.length, campaigns: campaigns.length })
+    for (const row of rows) {
+      const campaign = campaigns.find(c => c.id === row.id) || {}
+      const ex = { id: row.id, corrupt: campaign.corrupt || null, status: campaign.status, text: row.text.slice(0, 220) }
+      const visible = row.text.replace(campaign.name || '', '').replace(campaign.note || '', '')
+      book.check(`ui.row.badText: chữ hỏng trên dòng${campaign.corrupt ? ' (sai lệch)' : ''}`, !BAD_TEXT.test(visible), ex)
+      book.check(`ui.row.height: dòng cao bất thường${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= 110, { ...ex, h: row.h })
+      book.check(`ui.row.overflow: dòng tràn ngang${campaign.corrupt ? ' (sai lệch)' : ''}`, row.over <= 1, { ...ex, over: row.over })
+    }
+    // 2. Cần xử lý
+    const accountById = new Map(accountList.map(a => [a.id, a]))
+    const expectAttention = campaigns.filter(c => campaignShortReason(c, accountById.get(c.accountId), Date.now())?.needsAction).length
+    const badge = await page.$eval('.campaign-today-card-badge', node => Number(node.textContent)).catch(() => 0)
+    book.check('ui.attention: số Cần xử lý khác số chiến dịch cần xử lý', badge === expectAttention, { badge, expectAttention })
+    const todayText = await page.$eval('.campaign-today-card', node => node.innerText).catch(() => '')
+    book.check('ui.todayCard: chữ hỏng ở thẻ Hôm nay', !BAD_TEXT.test(todayText), { todayText: todayText.slice(0, 300) })
+
+    // 3. bảng lệnh: gõ đúng tên chiến dịch phải ra chiến dịch đó đầu tiên; gõ riêng động từ không được đặt việc lên đầu
+    const optionLabels = async () => page.$$eval('.command-palette-item', nodes => nodes.map(node => ({ label: node.querySelector('.command-palette-label')?.textContent || '', group: '' })))
+    const openPalette = async () => { if (!(await page.$('.command-palette'))) await page.keyboard.press('Control+k'); await page.waitForSelector('.command-palette input') }
+    const named = R.shuffle(campaigns.filter(c => c.name && c.name.trim().length >= 3 && !c.corrupt)).slice(0, 15)
+    const verbNamed = campaigns.filter(c => /^(dừng|dung|tạm dừng|sửa|sua|mở|mo|xem|nhân bản|chạy tiếp|tiếp tục)\s/i.test(c.name || ''))
+    for (const campaign of [...named, ...verbNamed.slice(0, 5)]) {
+      await openPalette()
+      await page.fill('.command-palette input', campaign.name)
+      await page.waitForTimeout(60)
+      const items = await optionLabels()
+      const sameName = campaigns.filter(c => c.name === campaign.name).length
+      book.check('palette.exactName: gõ đúng tên mà mục đầu không phải chiến dịch đó', items[0]?.label === campaign.name || (sameName > 1 && items[0]?.label === campaign.name), { query: campaign.name, first: items.slice(0, 3).map(i => i.label) })
+    }
+    for (const word of ['dừng', 'Dũng', 'sửa', 'Sữa', 'mở', 'xem', 'tạm dừng', 'chạy tiếp', 'dung']) {
+      await openPalette()
+      await page.fill('.command-palette input', word)
+      await page.waitForTimeout(60)
+      const items = await optionLabels()
+      const verbs = items.map(item => item.label).filter(label => /^(Tạm dừng|Chạy tiếp|Sửa|Nhân bản): /.test(label))
+      book.check('palette.verbOnly: gõ một từ mà có mục làm việc trên chiến dịch không ai chọn', verbs.length === 0, { word, verbs: verbs.slice(0, 3), first: items[0]?.label })
+    }
+    await page.keyboard.press('Escape')
+
+    // 4. màn hẹp
+    await page.setViewportSize({ width: 1024, height: 700 })
+    await page.waitForTimeout(400)
+    const narrow = await page.$$eval('.campaign-row2', nodes => nodes.map(node => ({ id: Number(node.getAttribute('data-campaign-id')), over: node.scrollWidth - node.clientWidth, h: node.getBoundingClientRect().height })))
+    for (const row of narrow) {
+      const campaign = campaigns.find(c => c.id === row.id) || {}
+      book.check(`ui.narrow.overflow: dòng tràn ngang ở cửa sổ 1024px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.over <= 1, { id: row.id, corrupt: campaign.corrupt || null, over: row.over, name: (campaign.name || '').slice(0, 60) })
+      book.check(`ui.narrow.height: dòng cao bất thường ở cửa sổ 1024px${campaign.corrupt ? ' (sai lệch)' : ''}`, row.h <= 130, { id: row.id, h: row.h })
+    }
+    const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    book.check('ui.narrow.page: cả trang tràn ngang ở 1024px', pageOverflow <= 1, { pageOverflow })
+    if (shots) await page.screenshot({ path: path.join(shots, `pool-s${seed}-hep.png`) })
+
+    // 5. lỗi trang
+    const state = await page.evaluate(() => window.smoke.state.errors)
+    book.check('ui.errors: lỗi JS trên trang', pageErrors.length === 0 && state.length === 0, { pageErrors: pageErrors.slice(0, 5), state: state.slice(0, 5) })
+  } finally {
+    await browser.close()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+  const issues = book.list()
+  if (args.out) fs.writeFileSync(args.out, JSON.stringify({ seed, checks: book.checks, issues }, null, 2))
+  console.log(`Giao diện, hạt giống ${seed}: ${book.checks} phép kiểm, ${issues.length} loại lỗi`)
+  for (const issue of issues) console.log(`  ${String(issue.count).padStart(6)}  ${issue.kind}`)
+  process.exit(issues.length ? 1 : 0)
+}
+main().catch(error => { console.error(error); process.exit(2) })

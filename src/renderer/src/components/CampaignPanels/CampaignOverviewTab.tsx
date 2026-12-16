@@ -4,6 +4,7 @@ import type { AutoAccount, CampaignConfig, CampaignListItem } from '../../../../
 import type { CampaignLimitProgressItem } from '../../../../shared/campaignLimitProgress'
 import { mainLimitAction, type CampaignRowView } from '../../../../shared/campaignRowView'
 import { describeCampaignLimits, describeCampaignSchedule } from '../../../../shared/campaignOverviewText'
+import { monotonicNow } from '../../../../shared/monotonicNow'
 
 export type CampaignOverviewEdit = 'account' | 'schedule' | 'limits' | 'data' | 'after'
 
@@ -22,7 +23,7 @@ function useResultCounts(campaign: CampaignListItem, active: boolean, sessionKey
   useEffect(() => {
     if (!active || large) return
     const cached = countsCache.get(key)
-    if (cached && Date.now() - cached.at < COUNTS_TTL_MS) { setState({ key, value: cached.value }); return }
+    if (cached && monotonicNow() - cached.at < COUNTS_TTL_MS) { setState({ key, value: cached.value }); return }
     let disposed = false
     const timer = window.setTimeout(() => {
       void window.electronAPI.campaignRunReport({ campaignId: campaign.id }).then(result => {
@@ -34,7 +35,7 @@ function useResultCounts(campaign: CampaignListItem, active: boolean, sessionKey
           ? { success: outcome('success'), failed: outcome('failure') }
           : { success: report.results.groups.success, failed: report.results.groups.failure }
         if (countsCache.size > 60) countsCache.clear()
-        countsCache.set(key, { at: Date.now(), value })
+        countsCache.set(key, { at: monotonicNow(), value })
         setState({ key, value })
       }, () => { if (!disposed) setState({ key, value: null }) })
     }, COUNTS_DWELL_MS)

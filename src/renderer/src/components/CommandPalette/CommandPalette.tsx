@@ -5,9 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useCampaignStore } from '../../stores/campaignStore'
 import { useCommandPaletteStore } from '../../stores/commandPaletteStore'
 import { getAccountPlatformLabel } from '../../utils/accountLabels'
-import {
-  PALETTE_TEXT, PALETTE_VERBS, paletteVerbAllowed, parsePaletteQuery, rankPalette, type PaletteVerb
-} from '../../../../shared/commandPalette'
+import { PALETTE_TEXT, buildPaletteItems, type PaletteItem, type PaletteVerb } from '../../../../shared/commandPalette'
 import type { AutoAccount, CampaignListItem } from '../../../../shared/types'
 import './commandPalette.css'
 
@@ -96,43 +94,29 @@ export default function CommandPalette({ screens, onCreate, onOpenAccount, onSho
 
   const entries = useMemo<PaletteEntry[]>(() => {
     if (!open) return []
-    const result: PaletteEntry[] = []
     const accountName = new Map(accounts.map(account => [account.id, account.name]))
     const campaignSub = (campaign: CampaignListItem) => [STATUS_WORDS[campaign.status] || campaign.status, campaign.accountId ? accountName.get(campaign.accountId) : '']
       .filter(Boolean).join(' · ')
     const runCampaign = (verb: PaletteVerb, campaignId: number) => () => { onShowCampaigns(); requestCampaign(verb, campaignId) }
-
-    const { verb, rest } = parsePaletteQuery(query)
-    if (verb && verb !== 'open') {
-      const label = PALETTE_VERBS.find(entry => entry.verb === verb)?.label || ''
-      const allowed = campaigns.filter(campaign => paletteVerbAllowed(verb, campaign.status))
-      for (const campaign of rankPalette(allowed, rest, campaign => ({ text: campaign.name, keywords: campaignSub(campaign) }), 6)) {
-        result.push({ key: `verb:${campaign.id}`, group: 'Việc', label: `${label}: ${campaign.name}`, sub: campaignSub(campaign), icon: VERB_ICONS[verb], run: runCampaign(verb, campaign.id) })
+    const items = buildPaletteItems(query, {
+      campaigns: campaigns.map(campaign => ({ id: campaign.id, name: campaign.name, status: campaign.status, sub: campaignSub(campaign) })),
+      accounts: accounts.map(account => ({
+        id: account.id, name: account.name, isActive: account.isActive, keywords: getAccountPlatformLabel(account),
+        sub: [getAccountPlatformLabel(account), LOGIN_WORDS[account.loginStatus] || account.loginStatus].filter(Boolean).join(' · ')
+      })),
+      screens
+    })
+    const screenRun = new Map(screens.map(screen => [screen.key, screen.run]))
+    const toEntry = (item: PaletteItem): PaletteEntry => {
+      switch (item.kind) {
+        case 'verb': return { ...item, icon: VERB_ICONS[item.verb!], run: runCampaign(item.verb!, item.campaignId!) }
+        case 'create': return { ...item, icon: item.createView === 'full' ? <FileText size={15} /> : <Zap size={15} />, run: () => { close(); onCreate(item.createView!) } }
+        case 'campaign': return { ...item, icon: <Megaphone size={15} />, run: runCampaign('open', item.campaignId!) }
+        case 'account': return { ...item, icon: <User size={15} />, run: () => { close(); onOpenAccount(item.accountId!) } }
+        default: return { ...item, icon: <LayoutGrid size={15} />, run: () => { close(); screenRun.get(item.screenKey!)?.() } }
       }
     }
-    const search = verb === 'open' ? rest : query
-    const creates: PaletteEntry[] = [
-      { key: 'create:quick', group: 'Việc', label: 'Tạo chiến dịch', sub: 'Tạo nhanh', icon: <Zap size={15} />, run: () => { close(); onCreate('quick') } },
-      { key: 'create:full', group: 'Việc', label: 'Tạo chiến dịch bằng form đầy đủ', icon: <FileText size={15} />, run: () => { close(); onCreate('full') } }
-    ]
-    result.push(...rankPalette(creates, search, entry => ({ text: entry.label, keywords: 'tao them chien dich moi' }), 2))
-    for (const campaign of rankPalette(campaigns, search, campaign => ({ text: campaign.name, keywords: `${campaign.id}` }), search ? 8 : 5)) {
-      result.push({ key: `campaign:${campaign.id}`, group: 'Chiến dịch', label: campaign.name, sub: campaignSub(campaign), icon: <Megaphone size={15} />, run: runCampaign('open', campaign.id) })
-    }
-    if (search) {
-      const live = accounts.filter(account => account.isActive !== false)
-      for (const account of rankPalette(live, search, account => ({ text: account.name, keywords: getAccountPlatformLabel(account) }), 5)) {
-        const login = LOGIN_WORDS[account.loginStatus] || account.loginStatus
-        result.push({
-          key: `account:${account.id}`, group: 'Tài khoản', label: account.name, sub: [getAccountPlatformLabel(account), login].filter(Boolean).join(' · '),
-          icon: <User size={15} />, run: () => { close(); onOpenAccount(account.id) }
-        })
-      }
-    }
-    for (const screen of rankPalette(screens, search, screen => ({ text: screen.label, keywords: screen.keywords }), search ? 5 : 8)) {
-      result.push({ key: `screen:${screen.key}`, group: 'Màn hình', label: screen.label, icon: <LayoutGrid size={15} />, run: () => { close(); screen.run() } })
-    }
-    return result
+    return items.map(toEntry)
   }, [open, query, campaigns, accounts, screens, onCreate, onOpenAccount, onShowCampaigns, close, requestCampaign])
 
   useEffect(() => { setActive(0) }, [query])

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { CampaignLogEntry } from '../../../shared/types'
 import { CAMPAIGN_EVENTS_BATCH_INTERVAL_MS, type CampaignEventsBatch } from '../../../shared/uiSpeed'
+import { monotonicNow } from '../../../shared/monotonicNow'
 
 /** Dòng tiến trình kèm số thứ tự để làm khoá ổn định khi vẽ. */
 export interface CampaignLogRow extends CampaignLogEntry {
@@ -27,11 +28,12 @@ export const useCampaignLogStore = create<CampaignLogState>(set => ({
 let seq = 0
 let pending: CampaignLogRow[] = []
 let flushTimer: ReturnType<typeof setTimeout> | null = null
-let lastFlushAt = 0
+// Đo bằng đồng hồ đơn điệu: giờ máy bị chỉnh lùi không làm khung tiến trình đứng (vòng kiểm thử 16/12/2026).
+let lastFlushAt = Number.NEGATIVE_INFINITY
 
 function flush(): void {
   flushTimer = null
-  lastFlushAt = Date.now()
+  lastFlushAt = monotonicNow()
   if (pending.length === 0) return
   const incoming = pending
   pending = []
@@ -49,7 +51,7 @@ export function appendCampaignLogs(entries: CampaignLogEntry[]): void {
   for (const entry of entries) pending.push({ ...entry, seq: ++seq })
   if (pending.length > CAMPAIGN_LOG_KEEP) pending = pending.slice(-CAMPAIGN_LOG_KEEP)
   if (flushTimer) return
-  const wait = Math.max(0, lastFlushAt + CAMPAIGN_EVENTS_BATCH_INTERVAL_MS - Date.now())
+  const wait = Math.min(CAMPAIGN_EVENTS_BATCH_INTERVAL_MS, Math.max(0, lastFlushAt + CAMPAIGN_EVENTS_BATCH_INTERVAL_MS - monotonicNow()))
   flushTimer = setTimeout(flush, wait)
 }
 

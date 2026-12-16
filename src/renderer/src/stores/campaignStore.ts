@@ -2,6 +2,7 @@ import { readCampaignHistory, type CampaignHistorySnapshot } from '../../../shar
 import type { DesktopCampaignPage, DesktopCampaignPageQuery } from '../../../shared/desktopUiReads'
 import { useDesktopPollingStore } from './desktopPollingStore'
 import { CampaignConfigSaveError } from '../../../shared/campaignConfigSave'
+import { monotonicNow } from '../../../shared/monotonicNow'
 import { create } from 'zustand'
 import { AddCampaignInputDataRowsRequest, AddCampaignInputDataRowsResult, AddCampaignInputDataToCampaignRequest, AddCampaignInputDataToCampaignResult, AutoAccount, AutoAccountGroup, AutoProxy, BulkDeleteCampaignInputDataResult, BulkUpdateCampaignInputDataStatusResult, Campaign, CampaignAction, CampaignConfig, CampaignUpdate, CampaignInput, CampaignInputData, CampaignInputDataPageQuery, CampaignInputDataPageResult, CampaignInputStatus, CampaignDetail, CampaignDetailPageQuery, CampaignDetailPageResult, CampaignListItem, CampaignRelationSummary, CampaignRunEvent, CampaignRunEventListOptions, CampaignSummaryRefreshSignal, EmailCampaignLinkTrackingSummary } from '../../../shared/types'
 import { useAuthStore } from './authStore'
@@ -1044,7 +1045,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     set(cached
       ? { campaignInputDataCached: true, campaignInputData: cached.value.items, campaignInputDataTotal: cached.value.total }
       : { campaignInputDataCached: false })
-    if (cached && Date.now() - (prefetchedAt.get(`data:${pageKey}`) ?? 0) < PREFETCH_FRESH_MS) {
+    if (cached && monotonicNow() - (prefetchedAt.get(`data:${pageKey}`) ?? Number.NEGATIVE_INFINITY) < PREFETCH_FRESH_MS) {
       prefetchedAt.delete(`data:${pageKey}`)
       set({ loadingCampaignInputData: false })
       return
@@ -1075,7 +1076,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     const stamp = `${kind}:${key}`
     const pages = kind === 'data' ? inputDataPages : detailPages
     const cached = pages.get(key)
-    if (cached && Date.now() - cached.at < PREFETCH_REPEAT_MS) return
+    if (cached && monotonicNow() - cached.at < PREFETCH_REPEAT_MS) return
     if (prefetchedAt.size > 200) prefetchedAt.clear()
     const requestEpoch = storeSessionEpoch
     try {
@@ -1084,7 +1085,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
         : await window.electronAPI.listCampaignDetailsPage(resolvedQuery as CampaignDetailPageQuery)
       if (storeSessionEpoch !== requestEpoch) return
       pages.set(key, page as any)
-      prefetchedAt.set(stamp, Date.now())
+      prefetchedAt.set(stamp, monotonicNow())
     } catch { /* Nạp trước hỏng thì lúc mở vẫn đọc như thường. */ }
   },
 
@@ -1245,7 +1246,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     set(cached
       ? { campaignDetailPageCached: true, campaignDetailPageItems: cached.value.items, campaignDetailPageTotal: cached.value.total, campaignDetailPageError: null }
       : { campaignDetailPageCached: false })
-    if (cached && Date.now() - (prefetchedAt.get(`result:${pageKey}`) ?? 0) < PREFETCH_FRESH_MS) {
+    if (cached && monotonicNow() - (prefetchedAt.get(`result:${pageKey}`) ?? Number.NEGATIVE_INFINITY) < PREFETCH_FRESH_MS) {
       prefetchedAt.delete(`result:${pageKey}`)
       set({ loadingCampaignDetailPage: false })
       return

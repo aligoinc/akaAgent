@@ -88,5 +88,27 @@ check('bỏ trang ít dùng nhất', cache.get('5:b') === undefined && cache.get
 cache.drop('5:')
 check('bỏ theo chiến dịch', cache.get('5:a') === undefined && cache.get('6:c')?.value === 3)
 
+// Vòng kiểm thử 16/12/2026: trạng thái lạ, lịch tuần / tháng đọc như bộ chạy.
+for (const status of ['', null, undefined, 0]) {
+  const odd = campaignRowView({ campaign: { ...base, status }, account: ok, nowMs: now })
+  check(`trạng thái ${JSON.stringify(status)} hiện "Không rõ"`, odd.statusWord === 'Không rõ' && odd.mainAction === 'none', odd)
+}
+check('" tạm dừng " là tạm dừng', campaignRowView({ campaign: { ...base, status: ' tạm dừng ' }, account: ok, nowMs: now }).mainAction === 'resume')
+check('"ĐANG CHẠY" là đang chạy', campaignRowView({ campaign: { ...base, status: 'ĐANG CHẠY' }, account: ok, nowMs: now }).statusWord === 'Đang chạy')
+check('"đang xử lý" hiện nguyên chữ', campaignRowView({ campaign: { ...base, status: 'đang xử lý' }, account: ok, nowMs: now }).statusWord === 'Đang xử lý')
+check('ghi chú là số không lỗi', typeof campaignRowView({ campaign: { ...base, status: 'tạm dừng', note: 123 }, account: ok, note: 123, nowMs: now }).statusWord === 'string')
+const { describeCampaignSchedule } = load('src/shared/campaignOverviewText.ts')
+const sched = (type, value) => describeCampaignSchedule({ scheduleType: type, scheduleWeekDays: type === 'weekly' ? value : undefined, scheduleDays: type === 'monthly' ? value : undefined, schedule: '2026-12-16T01:00:00Z', extraSettings: {} })
+const allMonth = Array.from({ length: 31 }, (_x, i) => String(i + 1).padStart(2, '0')).join(', ')
+for (const [type, value, start] of [
+  ['weekly', '3,4,5,6,8,7,2', 'Mọi ngày trong tuần'], ['weekly', '8,2,2,4', 'Thứ 2, thứ 4, chủ nhật'], ['weekly', '9,0,abc', 'Theo tuần'],
+  ['monthly', allMonth, 'Mọi ngày trong tháng'], ['monthly', '1,2,3,4,5,6,7,8,9,10,11,12,13,14,1,5,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31', 'Ngày 1–14, 16–31 mỗi tháng'],
+  ['monthly', '1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31', '16 ngày mỗi tháng'], ['monthly', '05,1', 'Ngày 1, 5 mỗi tháng'], ['monthly', ', , ,', 'Theo tháng']
+]) {
+  const text = sched(type, value)
+  check(`lịch ${type} "${value.slice(0, 20)}" → ${start}`, text.startsWith(start), text)
+}
+check('giờ dừng 25:61 bị bỏ', !describeCampaignSchedule({ scheduleType: 'daily', schedule: '2026-12-16T01:00:00Z', dailyStopTime: '25:61', extraSettings: {} }).includes('25:61'))
+
 console.log(failed ? `\n${failed} lỗi` : '\nĐạt hết')
 process.exit(failed ? 1 : 0)

@@ -2,7 +2,7 @@
 // Hàm thuần, chỉ dùng dữ liệu danh sách đang có; không gọi DB. Kiểm: scripts/ui-speed-fe/row-view-smoke.cjs.
 import { campaignLimitActionView, formatCampaignLimitTime, type CampaignLimitAction, type CampaignLimitProgressItem } from './campaignLimitProgress'
 import { CAMPAIGN_REPORT_AUXILIARY_ACTION_CODES } from './campaignRunReport'
-import { campaignShortReason, type CampaignShortReason } from './campaignShortReason'
+import { campaignNoteText, campaignShortReason, normalizeCampaignStatus, type CampaignShortReason } from './campaignShortReason'
 import type { AutoAccount, CampaignListItem } from './types'
 
 export type CampaignRowTone = 'run' | 'bad' | 'wait' | 'idle' | 'done'
@@ -83,12 +83,13 @@ export interface CampaignRowViewInput {
 
 export function campaignRowView({ campaign, account, note, limit, nextDayStartsAtMs = 0, pending, nowMs = Date.now() }: CampaignRowViewInput): CampaignRowView {
   const reason = campaignShortReason(campaign, account, nowMs)
-  const noteText = (note || '').trim()
-  const live = campaign.status === 'chờ xử lý' || campaign.status === 'đang chạy'
+  const noteText = campaignNoteText(note)
+  const status = normalizeCampaignStatus(campaign.status)
+  const live = status === 'chờ xử lý' || status === 'đang chạy'
   const loginLost = live && !!account?.loginStatus && account.loginStatus !== 'đã đăng nhập' && account.flatformType !== 'sms'
   const limits = live ? limitText(limit, nowMs, nextDayStartsAtMs) : null
 
-  let statusWord: string = campaign.status
+  let statusWord = ''
   let statusTone: CampaignRowTone = 'idle'
   let todayText = ''
   let todayTone: CampaignRowView['todayTone'] = 'normal'
@@ -96,10 +97,10 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
   let mainLabel = ''
   let mainUrgent = false
 
-  switch (campaign.status) {
+  switch (status) {
     case 'đang chạy':
     case 'chờ xử lý': {
-      const running = campaign.status === 'đang chạy'
+      const running = status === 'đang chạy'
       statusWord = running ? 'Đang chạy' : 'Chờ chạy'
       statusTone = running ? 'run' : 'wait'
       mainAction = 'pause'
@@ -152,6 +153,9 @@ export function campaignRowView({ campaign, account, note, limit, nextDayStartsA
       mainAction = 'clone'
       mainLabel = 'Nhân bản'
       break
+    default:
+      // Trạng thái khác (data lạ): hiện nguyên chữ, không có nút chính.
+      statusWord = status ? `${status.charAt(0).toLocaleUpperCase('vi')}${status.slice(1, 30)}` : 'Không rõ'
   }
   if (pending) {
     statusWord = pending === 'pausing' ? 'Đang dừng…' : 'Đang chạy tiếp…'

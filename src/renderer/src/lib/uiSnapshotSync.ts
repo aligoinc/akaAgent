@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useCampaignStore } from '../stores/campaignStore'
 import { pickUiSnapshotAccount, UI_SNAPSHOT_SAVE_INTERVAL_MS } from '../../../shared/uiSpeed'
 import type { DesktopCampaignPageQuery } from '../../../shared/desktopUiReads'
+import { monotonicNow } from '../../../shared/monotonicNow'
 
 /** Trang đầu, không lọc (chỉ cho phép đổi cách sắp): đây là trang khách thấy khi mở app. */
 function isDefaultFirstPage(query: DesktopCampaignPageQuery | null): boolean {
@@ -19,12 +20,12 @@ export function useUiSnapshotSync(enabled: boolean): void {
     const api = window.electronAPI
     if (!enabled || !api?.uiSnapshot) return
     let timer: ReturnType<typeof setTimeout> | null = null
-    let lastSentAt = 0
+    let lastSentAt = Number.NEGATIVE_INFINITY
     const send = () => {
       timer = null
       const state = useCampaignStore.getState()
       if (!state.campaignPage || !isDefaultFirstPage(state.campaignPageQuery) || state.accounts.length === 0) return
-      lastSentAt = Date.now()
+      lastSentAt = monotonicNow()
       void api.uiSnapshot({ action: 'save', data: {
         campaignPage: state.campaignPage,
         accounts: state.accounts.map(account => pickUiSnapshotAccount(account))
@@ -32,7 +33,7 @@ export function useUiSnapshotSync(enabled: boolean): void {
     }
     const schedule = () => {
       if (timer) return
-      timer = setTimeout(send, Math.max(1500, lastSentAt + UI_SNAPSHOT_SAVE_INTERVAL_MS - Date.now()))
+      timer = setTimeout(send, Math.min(UI_SNAPSHOT_SAVE_INTERVAL_MS, Math.max(1500, lastSentAt + UI_SNAPSHOT_SAVE_INTERVAL_MS - monotonicNow())))
     }
     const unsubscribe = useCampaignStore.subscribe((state, previous) => {
       if (state.campaignPage !== previous.campaignPage || state.accounts !== previous.accounts) schedule()

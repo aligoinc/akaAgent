@@ -78,5 +78,31 @@ check('quá 10.000 dòng', many.tooMany === true && many.rows.length === 0, { to
 const empty = parseQuickPaste('  \n\n', 'zalo', 'zalo_message_phone')
 check('ô trống', empty.lineCount === 0 && empty.validCount === 0 && !empty.tooMany, empty)
 
+// 7. Vòng kiểm thử 16/12/2026: dấu cách cứng, ký tự ẩn, chữ số toàn khổ, số thứ tự, số trong tên, ngoặc.
+for (const [line, name, value] of [
+  ['Đỗ Đức Dũng - 0901\u00a0000\u00a0013', 'Đỗ Đức Dũng', '0901 000 013'],
+  ['13\tThành\t0901\u00a0000\u00a0014', 'Thành', '0901 000 014'],
+  ['Chị Lan 0909\u200b123\u200b456', 'Chị Lan', '0909123456'],
+  ['Chị Lan ０９０９１２３４５６', 'Chị Lan', '0909123456'],
+  ['1) Kieu Lan 0901.000.012', 'Kieu Lan', '0901.000.012'],
+  ['12. 0901 000 015 Chị Lan', 'Chị Lan', '0901 000 015'],
+  ['12.0901000015 Lan', 'Lan', '0901000015'],
+  ['Phòng 302 0901 000 016', 'Phòng 302', '0901 000 016'],
+  ['Chị Mai 85 84901000017', 'Chị Mai 85', '84901000017'],
+  ['Anh Tuấn 1990 (0909 123 456)', 'Anh Tuấn 1990', '0909 123 456'],
+  ['Hạnh Mai (+84901000018)', 'Hạnh Mai', '+84901000018'],
+  ['(+84) 901000019 Nguyen Van A', 'Nguyen Van A', '(+84) 901000019'],
+  ['Shop (Hà Nội) 0909123456', 'Shop (Hà Nội)', '0909123456'],
+  ['0901234567 - 0907654321 Lan', 'Lan', '0901234567, 0907654321'],
+  ['84\t0909123456\tLan', 'Lan', '0909123456'],
+  ['4 - •Cộng Đồng Cư Dân 0901 000 020', '•Cộng Đồng Cư Dân', '0901 000 020'],
+  ['Lan 02838123456 0909123456', 'Lan', '02838123456, 0909123456']
+]) {
+  const got = splitQuickPasteLine(line, 'phone')
+  check(`tách "${line.replace(/[\u00a0\u200b\t]/g, '·')}"`, got.name === name && got.value === value && got.found, got)
+}
+const odd = parseQuickPaste('Chị Lan 0909\u00a0123\u00a0456\nAnh Minh ０９１２３４５６７８\nCô Hà 0987\u200b654\u200b321', 'zalo', 'zalo_message_phone')
+check('dấu cách cứng / toàn khổ / ký tự ẩn: 3 số, giữ tên', odd.validCount === 3 && odd.rows.map(row => row.name).join('|') === 'Chị Lan|Anh Minh|Cô Hà', odd.rows)
+
 console.log(failed ? `\n${failed} lỗi` : '\nĐạt hết')
 process.exit(failed ? 1 : 0)

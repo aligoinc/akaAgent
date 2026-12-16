@@ -30,6 +30,16 @@ const cases = [
   ['đang chạy bình thường', { ...base, status: 'đang chạy' }, ok, null],
   ['không có tài khoản', base, null, null],
   ['lịch hỏng', { ...base, schedule: 'abc' }, ok, null],
+  // Vòng kiểm thử 16/12/2026: SMS theo máy gửi, ghi chú lạ, giờ chạy tiếp vô lý.
+  ['SMS có máy gửi', base, { ...ok, loginStatus: 'chưa đăng nhập', flatformType: 'sms', mobileDeviceId: 'x' }, null],
+  ['SMS không có máy gửi', base, { ...ok, loginStatus: 'chưa đăng nhập', flatformType: 'sms', mobileDeviceId: null }, 'Chưa có máy gửi'],
+  ['SMS chưa biết máy gửi', base, { ...ok, loginStatus: 'chưa đăng nhập', flatformType: 'sms' }, null],
+  ['SMS tài khoản tạm dừng', base, { ...ok, loginStatus: 'chưa đăng nhập', flatformType: 'sms', mobileDeviceId: 'x', status: 'tạm dừng' }, 'Tài khoản đang tạm dừng'],
+  ['ghi chú là số', { ...base, note: 123 }, ok, null],
+  ['giờ chạy tiếp vô lý', { ...base, note: '⏳ chạy tiếp lúc 25:99 40/13' }, ok, null],
+  ['giờ 24:00', { ...base, note: 'chạy tiếp lúc 24:00' }, ok, null],
+  ['ghi chú chỉ ký tự ẩn', { ...base, status: 'tạm dừng', note: '\u200b' }, ok, 'Bạn đã tạm dừng'],
+  ['trạng thái có khoảng trắng', { ...base, status: ' tạm dừng ' }, ok, 'Bạn đã tạm dừng'],
 ]
 let failed = 0
 for (const [name, campaign, account, expected] of cases) {
@@ -38,7 +48,9 @@ for (const [name, campaign, account, expected] of cases) {
   if (!pass) failed++
   console.log(`${pass ? 'PASS' : 'FAIL'} ${name}: ${got}${pass ? '' : ` (cần ${expected})`}`)
 }
+const sms = campaignShortReason(base, { ...ok, flatformType: 'sms', mobileDeviceId: '' }, now)
+if (!(sms?.needsAction && sms.tone === 'warn')) { failed++; console.log('FAIL SMS thiếu máy gửi phải cần xử lý, màu vàng') }
 const needs = campaignShortReason({ ...base, status: 'tạm dừng', note: 'x' }, ok, now)
 if (!needs?.needsAction) { failed++; console.log('FAIL dừng do hệ thống phải cần xử lý') }
-console.log(failed ? `${failed} ca hỏng` : `Đạt ${cases.length + 1} ca`)
+console.log(failed ? `${failed} ca hỏng` : `Đạt ${cases.length + 2} ca`)
 process.exit(failed ? 1 : 0)

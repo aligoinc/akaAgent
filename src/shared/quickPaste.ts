@@ -1,5 +1,5 @@
 import {
-  IMPORT_MAX_ROWS, importTargetField, verifyImportRows,
+  IMPORT_MAX_ROWS, importTargetField, normalizeImportPhone, verifyImportRows,
   type ImportSourceRow, type ImportVerificationResult
 } from './campaignImportVerification'
 import type { CampaignImportDataRow, CampaignImportPlatform } from './types'
@@ -22,14 +22,104 @@ export interface QuickPasteResult {
 
 export const QUICK_PASTE_SOURCE = 'Dán danh sách'
 
-/** Cụm có từ 9 chữ số trở lên, cho phép dấu cách / chấm / gạch giữa các số (0909 123 456, +84.909.123.456). */
-const PHONE_CANDIDATE = /(?:\+?\d[\d .\-()]{7,}\d)/g
+/** Cụm có từ 9 chữ số trở lên, cho phép dấu cách / chấm / gạch / ngoặc giữa các số (0909 123 456, (+84) 909.123.456). Tab là ranh giới cột. */
+const PHONE_RUN = /\(?\+?\d(?:[\d .\-()]*\d)?\)?/g
 const LINK_CANDIDATE = /(?:https?:\/\/|www\.|(?:m\.|mbasic\.|web\.)?facebook\.com\/|fb\.com\/|zalo\.me\/)\S+/i
-const SEPARATORS = /^[\s,;:|\-–—\t.]+|[\s,;:|\-–—\t.]+$/g
+const ZERO_WIDTH = '\u200B-\u200D\u2060\uFEFF\u00AD\u200E\u200F'
+const SEPARATORS = new RegExp(`^[\\s,;:|/\\-–—\\t.${ZERO_WIDTH}]+|[\\s,;:|/\\-–—\\t.${ZERO_WIDTH}]+$`, 'g')
+/** Chép từ Excel / web hay có dấu cách cứng, chữ số toàn khổ, ký tự ẩn giữa các số. */
+const FULLWIDTH = /[\uFF10-\uFF19\uFF0B\uFF08\uFF09]/g
+const ZERO_WIDTH_NEAR_DIGIT = new RegExp(`[${ZERO_WIDTH}]+(?=[\\d+()])|(?<=[\\d+()])[${ZERO_WIDTH}]+`, 'g')
+const UNICODE_SPACE = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g
+/** Số thứ tự đầu dòng trước tên: "1) Lan", "2. Minh", "3: Hà", "4 - Hoa", "5 - ♥Hội…". Ngay sau phải là chữ / ký hiệu, không phải số. */
+const NAME_NUMBERING = /^(?:\(?\d{1,4}\)|\d{1,4}[.:]|\d{1,4}\s?[-–—](?=\s))\s*(?=[^\s\d])/u
+/** Cột số thứ tự tách bằng tab (chép từ Excel): "1⇥Lan⇥0909…". */
+const TAB_NUMBERING = /^\(?\d{1,4}[.)]?\t+/
 
-const cleanName = (value: string): string => value.replace(/\s+/g, ' ').replace(SEPARATORS, '').trim()
 const digitCount = (value: string): number => value.replace(/\D/g, '').length
 
+function prepareLine(text: string): string {
+  return text.replace(FULLWIDTH, char => String.fromCharCode(char.charCodeAt(0) - 0xFEE0))
+    .replace(ZERO_WIDTH_NEAR_DIGIT, '').replace(UNICODE_SPACE, ' ')
+}
+
+/** Bỏ cặp ngoặc rỗng và ngoặc lẻ (không có cặp); giữ ngoặc có cặp như "Shop (Hà Nội)". */
+function dropStrayBrackets(value: string): string {
+  let text = value
+  for (let previous = ''; previous !== text;) { previous = text; text = text.replace(/\(\s*\)|\[\s*\]|\{\s*\}|<\s*>/g, ' ') }
+  const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
+  const stack: Array<{ char: string; index: number }> = []
+  const drop = new Set<number>()
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (char === '(' || char === '[' || char === '{') stack.push({ char, index })
+    else if (pairs[char]) {
+      if (stack.length && stack[stack.length - 1].char === pairs[char]) stack.pop()
+      else drop.add(index)
+    }
+  }
+  for (const open of stack) drop.add(open.index)
+  return drop.size ? [...text].filter((_char, index) => !drop.has(index)).join('') : text
+}
+
+const cleanName = (value: string): string => {
+  const text = dropStrayBrackets(value.replace(/\s+/g, ' ')).replace(/\s+/g, ' ')
+  return text.replace(SEPARATORS, '').trim()
+}
+
+/** Bỏ ngoặc bọc ngoài / ngoặc lẻ ở hai đầu một SĐT: "(+84370001003)" → "+84370001003". */
+function trimPhoneParens(value: string): string {
+  let text = value.trim()
+  for (let previous = ''; previous !== text;) {
+    previous = text
+    if (/^\([^()]*\)$/.test(text)) text = text.slice(1, -1).trim()
+    const open = (text.match(/\(/g) || []).length
+    const close = (text.match(/\)/g) || []).length
+    if (open > close && text.startsWith('(')) text = text.slice(1).trim()
+    if (close > open && text.endsWith(')')) text = text.slice(0, -1).trim()
+  }
+  return text
+}
+
+const isPhone = (piece: string): boolean => normalizeImportPhone(piece).value !== ''
+
+/**
+ * Tách một cụm số thành các SĐT dùng được. Mẩu số đứng đầu không thuộc SĐT nào (số phòng, năm sinh, số thứ tự) không nằm trong SĐT:
+ * `keepFrom` là vị trí (trong cụm) từ đó trở đi là SĐT, phần trước trả về tên. null khi không tách được, khi đó dùng cách cũ.
+ * Ca mơ hồ: "Nhà số 84 0909123456" thì "84 0909…" là SĐT viết kiểu +84 (tên còn "Nhà số"); "Kiot 0 909123456" đọc là 0909123456.
+ */
+function splitValidPhones(run: string): { phones: string[]; keepFrom: number } | null {
+  const atoms: Array<{ start: number; end: number }> = []
+  for (const match of run.matchAll(/[^\s.\-]+/g)) {
+    const atom = { start: match.index ?? 0, end: (match.index ?? 0) + match[0].length }
+    if (!/\d/.test(match[0]) && atoms.length) atoms[atoms.length - 1].end = atom.end
+    else atoms.push(atom)
+  }
+  if (atoms.length === 0 || atoms.length > 40) return null
+  const memo = new Map<number, string[] | null>()
+  const cover = (from: number): string[] | null => {
+    if (from === atoms.length) return []
+    if (memo.has(from)) return memo.get(from) ?? null
+    let found: string[] | null = null
+    for (let to = from; to < Math.min(atoms.length, from + 8); to++) {
+      const piece = run.slice(atoms[from].start, atoms[to].end)
+      const digits = digitCount(piece)
+      if (digits > 15) break
+      if (digits < 9 || !isPhone(piece)) continue
+      const tail = cover(to + 1)
+      if (tail) { found = [trimPhoneParens(piece), ...tail]; break }
+    }
+    memo.set(from, found)
+    return found
+  }
+  for (let skip = 0; skip < Math.min(4, atoms.length); skip++) {
+    const prefix = run.slice(0, atoms[skip].start)
+    if (skip > 0 && (digitCount(prefix) > 6 || prefix.includes('+'))) break
+    const phones = cover(skip)
+    if (phones) return { phones, keepFrom: atoms[skip].start }
+  }
+  return null
+}
 /**
  * Một cụm số có thể là nhiều SĐT viết liền ("0901234567 0907654321"): cắt theo khoảng trắng, gom từng mẩu tới khi
  * đủ một số (10 chữ số, hoặc 11 khi bắt đầu bằng 84), cụm sau bắt đầu bằng 0 / + thì sang số mới.
@@ -59,11 +149,30 @@ export function splitQuickPasteLine(line: string, target: 'phone' | 'uid' | 'ema
   const text = line.trim()
   if (!text) return { name: '', value: '', found: false }
   if (target === 'phone') {
-    const runs = (text.match(PHONE_CANDIDATE) || []).filter(part => digitCount(part) >= 9)
+    let prepared = prepareLine(text).trim()
+    const tabNumbering = prepared.match(TAB_NUMBERING)
+    if (tabNumbering && digitCount(prepared.slice(tabNumbering[0].length)) >= 9) prepared = prepared.slice(tabNumbering[0].length)
+    const runs = [...prepared.matchAll(PHONE_RUN)].filter(match => digitCount(match[0]) >= 9)
     if (runs.length === 0) return { name: '', value: text, found: false }
-    let rest = text
-    for (const run of runs) rest = rest.replace(run, ' ')
-    const phones = runs.flatMap(splitPhoneRun)
+    const phones: string[] = []
+    const cuts: Array<[number, number]> = []
+    for (const match of runs) {
+      const run = match[0]
+      const start = match.index ?? 0
+      const split = splitValidPhones(run)
+      if (!split) {
+        phones.push(...splitPhoneRun(run))
+        cuts.push([start, start + run.length])
+        continue
+      }
+      phones.push(...split.phones)
+      // Mẩu số trước SĐT ở đầu dòng là số thứ tự ("12. 0930 001 012 Lan"), giữa dòng là một phần của tên ("Phòng 302 0967…").
+      const numbering = start === 0 && split.keepFrom > 0 && /^\(?\d{1,4}[.):\-]?\s*$/.test(run.slice(0, split.keepFrom))
+      cuts.push([numbering ? start : start + split.keepFrom, start + run.length])
+    }
+    let rest = prepared
+    for (const [from, to] of [...cuts].reverse()) rest = `${rest.slice(0, from)} ${rest.slice(to)}`
+    rest = rest.trimStart().replace(NAME_NUMBERING, '')
     return { name: cleanName(rest), value: phones.join(', '), found: true }
   }
   if (target === 'email') {

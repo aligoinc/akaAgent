@@ -4,6 +4,7 @@ import { useCampaignStore } from '../../stores/campaignStore'
 import { useCampaignTodayStore } from '../../stores/campaignTodayStore'
 import { campaignShortReason } from '../../../../shared/campaignShortReason'
 import { buildVietnamReportRange } from '../../../../shared/campaignEffectiveness'
+import { monotonicNow } from '../../../../shared/monotonicNow'
 import { effectivenessRequest } from '../EffectivenessReports/effectivenessApi'
 import { useProactiveState } from '../AkaAssistant/AssistantProactive'
 import type { AutoAccount, CampaignListItem } from '../../../../shared/types'
@@ -29,10 +30,10 @@ function useWindowFocusKey(enabled: boolean): number {
 /** Khoá chỉ đổi khi `key` đổi và đã qua `minMs` từ lần đổi trước. */
 function useThrottledKey(key: number, minMs: number): number {
   const [throttled, setThrottled] = useState(key)
-  const lastAt = useRef(Date.now())
+  const lastAt = useRef(monotonicNow())
   useEffect(() => {
-    if (key === throttled || Date.now() - lastAt.current < minMs) return
-    lastAt.current = Date.now()
+    if (key === throttled || monotonicNow() - lastAt.current < minMs) return
+    lastAt.current = monotonicNow()
     setThrottled(key)
   }, [key, throttled, minMs])
   return throttled
@@ -40,18 +41,18 @@ function useThrottledKey(key: number, minMs: number): number {
 
 function useTodayNumbers(active: boolean, focusKey: number): TodayNumbers | null {
   const [numbers, setNumbers] = useState<TodayNumbers | null>(null)
-  const lastReadAt = useRef(0)
+  const lastReadAt = useRef(Number.NEGATIVE_INFINITY)
   const seq = useRef(0)
   useEffect(() => {
-    if (!active || Date.now() - lastReadAt.current < TODAY_MIN_REFRESH_MS) return
-    lastReadAt.current = Date.now()
+    if (!active || monotonicNow() - lastReadAt.current < TODAY_MIN_REFRESH_MS) return
+    lastReadAt.current = monotonicNow()
     const mine = ++seq.current
     const range = buildVietnamReportRange('today')
     void effectivenessRequest({ kind: 'overview', query: { startIso: range.startIso, endIso: range.endIso } })
       .then(overview => {
         if (mine !== seq.current) return
         setNumbers({ success: overview.totals.success, failure: overview.totals.failure, responded: overview.message.responded, readAt: Date.now() })
-      }, () => { if (mine === seq.current) lastReadAt.current = 0 })
+      }, () => { if (mine === seq.current) lastReadAt.current = Number.NEGATIVE_INFINITY })
   }, [active, focusKey])
   return numbers
 }

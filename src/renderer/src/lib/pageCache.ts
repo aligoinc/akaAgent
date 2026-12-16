@@ -4,6 +4,9 @@
  * Cách dùng ở `campaignStore`: mở lại trang đã xem thì hiện ngay bản đang giữ rồi vẫn đọc lại bản mới, nên số liệu không bị cũ hơn
  * trước. Riêng trang vừa nạp trước lúc rê chuột (`freshMs`) thì không đọc lại lần nữa.
  */
+import { monotonicNow } from '../../../shared/monotonicNow'
+
+/** `at` là mốc đồng hồ đơn điệu (monotonicNow), chỉ để so khoảng thời gian. */
 export interface PageCacheEntry<T> { value: T; at: number }
 
 export class PageCache<T> {
@@ -21,7 +24,7 @@ export class PageCache<T> {
 
   set(key: string, value: T): void {
     this.entries.delete(key)
-    this.entries.set(key, { value, at: Date.now() })
+    this.entries.set(key, { value, at: monotonicNow() })
     while (this.entries.size > this.limit) {
       const oldest = this.entries.keys().next().value
       if (oldest === undefined) break
