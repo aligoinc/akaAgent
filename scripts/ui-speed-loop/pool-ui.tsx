@@ -64,6 +64,13 @@ const handlers: Record<string, any> = {
     return { items: rows, total: rows.length }
   },
   listCampaignDetailsByCampaign: () => [], listCampaignInputs: () => [],
+  // Form Tạo nhanh / form đầy đủ (cửa sổ thử, __DESK__): như scripts/ui-speed-fe/quick-create-smoke.tsx.
+  fileExists: () => true, getCampaignInputDataLimit: () => 10000, getAkaBizIntegrations: () => ({}), getStaffIntegrations: () => ({}),
+  getEmailNotificationSettings: () => ({ recipientEmails: [], dailyReportTime: '18:00' }), listDataGroups: () => ({ groups: [], total: 0 }),
+  listAccounts: () => POOL.accounts, listZaloFriendBlocklists: () => [], listZaloFriendBlocklistPage: () => ({ contacts: [], total: 0 }), listAkaBizContactTags: () => [],
+  listSendExclusionGroups: () => ({ groups: [], blocklists: [], revision: 1 }), listCampaignInputData: () => [],
+  createCampaignInputDataBatch: (request: any) => { state.creates.push({ rows: request }); return 0 },
+  saveCampaignDraft: (request: any) => ({ ...request, revision: 2, updatedAt: new Date().toISOString() }),
   webEnrichment: new Proxy({}, { get: (_target, key: string) => key.startsWith('on') ? () => () => {} : async () => key === 'state' ? [] : null }),
   onCampaignEventsBatch: (callback: any) => { state.batchListeners.push(callback); return () => { state.batchListeners = state.batchListeners.filter((item: any) => item !== callback) } }
 }
@@ -81,8 +88,10 @@ useAuthStore.setState({ user: { staffId: 41, organizationId: 1, name: 'Dung Đ�
 useCampaignStore.setState({
   accounts: POOL.accounts as any,
   campaignActions: POOL.actions.map(([id, name, flatformType]: string[]) => ({ id, name, flatformType, isActive: true, isDelete: false })) as any,
-  loadAccounts: async () => {}, loadAccountGroups: async () => {}, loadCampaignActions: async () => {}
-})
+  loadAccounts: async () => {}, loadAccountGroups: async () => {}, loadCampaignActions: async () => {},
+  // Không ghi gì: chỉ ghi lại chiến dịch form định tạo (cửa sổ thử).
+  createCampaign: async (data: any) => { (state.created ||= []).push(data); return { ...data, id: 990_000 + state.created.length, log: '', isDelete: false } }
+} as any)
 
 function App() {
   const [page, setPage] = useState<AppPage>('campaigns')
@@ -104,7 +113,7 @@ function App() {
       </div>
       <AlertModal /><ConfirmModal /><ToastHost />
       <CommandPalette screens={[{ key: 'reports', label: 'Báo cáo', keywords: 'bao cao hieu qua', run: () => { state.pages.push('reports') } }]}
-        onCreate={view => { state.creates.push(view) }} onOpenAccount={id => { state.accountsOpened.push(id) }} onShowCampaigns={() => setPage('campaigns')} />
+        onCreate={view => { state.creates.push(view); if ((window as any).__DESK__) setRequest({ requestId: Date.now(), mode: 'create', view }) }} onOpenAccount={id => { state.accountsOpened.push(id) }} onShowCampaigns={() => setPage('campaigns')} />
     </div>
   )
 }

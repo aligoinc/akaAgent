@@ -77,6 +77,14 @@ async function main() {
     loader: { '.png': 'dataurl', '.svg': 'dataurl', '.xlsx': 'dataurl' }, logLevel: 'error' })
   fs.writeFileSync(path.join(directory, 'pool.js'), `window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
   fs.writeFileSync(path.join(directory, 'index.html'), '<!doctype html><html lang="vi"><meta charset="utf-8"><link rel="stylesheet" href="pool-ui.css"><body><div id="root"></div><script src="pool.js"></script><script src="pool-ui.js"></script></body></html>')
+  if (args['build-only']) {
+    // Chỉ dựng tệp cho cửa sổ thử (Electron, thao tác tay / Codex): Ctrl N, Tạo nhanh mở form thật như app.
+    // `platform` đặt trước bundle như preload của app (nhãn ⌘ K tính lúc nạp module).
+    fs.writeFileSync(path.join(directory, 'pool.js'), `window.__DESK__ = true; window.electronAPI = { platform: 'darwin' }; window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
+    fs.cpSync(directory, args['build-only'], { recursive: true })
+    console.log(`Đã dựng ${campaigns.length} chiến dịch vào ${args['build-only']}`)
+    return
+  }
   const browser = await launch()
   const shots = args.shots
   if (shots) fs.mkdirSync(shots, { recursive: true })
