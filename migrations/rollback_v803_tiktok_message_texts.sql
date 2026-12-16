@@ -112,5 +112,8 @@ BEGIN
   IF EXISTS (SELECT FROM public.auto_outcome_policies WHERE error_code = 'err_tiktok_message_duplicate' AND log_template = 'Bỏ qua vì đã nhắn người này trong chiến dịch') THEN
     RAISE EXCEPTION 'V803: còn chính sách % mang câu cũ', 'err_tiktok_message_duplicate';
   END IF;
+  UPDATE public.auto_campaign_actions SET name = 'TikTok - Nhắn tin' WHERE id = 'tiktok_message' AND name = 'TikTok - Gửi tin nhắn đến tài khoản';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'V803: tên loại chiến dịch tiktok_message không còn đúng tên cũ'; END IF;
 END $v803$;
 COMMIT;

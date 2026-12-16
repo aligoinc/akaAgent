@@ -179,11 +179,13 @@ async function main() {
       assert.deepEqual(row.notes, [pub ? `${to} (${pub}).` : null], code)
     }
     assert.equal(after.find(r => r.error_code === 'err_tiktok_message_partial').customer_title, 'Đã gửi chữ, chưa gửi được ảnh')
+    assert.equal(await value(db, "SELECT name FROM public.auto_campaign_actions WHERE id = 'tiktok_message'"), 'TikTok - Gửi tin nhắn đến tài khoản')
     await rejects(db, v803, /không còn đúng câu cũ/)
     await db.query(read('rollback_v803_tiktok_message_texts'))
     assert.equal(JSON.stringify(await texts()), before)
+    assert.equal(await value(db, "SELECT name FROM public.auto_campaign_actions WHERE id = 'tiktok_message'"), 'TikTok - Nhắn tin')
     await db.query(v803)
-    pass('V803: đổi đúng 8 câu (auto_error + chính sách), TT21 giữ nguyên, không chạy lại, gỡ về câu V800')
+    pass('V803: đổi đúng 8 câu (auto_error + chính sách) và tên loại chiến dịch, TT21 giữ nguyên, không chạy lại, gỡ về câu V800')
   } finally {
     try { await db?.end() } finally { cluster.stop() }
   }
