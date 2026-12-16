@@ -4,7 +4,8 @@
 "cứ code đi, không có ảnh hưởng lớn thì cứ làm đi, lỗi thì cũng về như hiện tại".
 **Migration đã apply akachat 16:53:38 VN 15/12/2026** theo yêu cầu ("ok apply rồi thử đi"; sổ `20261215095337`, md5 sổ = tệp `046dd9b5…`, không apply lại;
 [biên nhận](../migrations/snapshots/engine-facebook-v796/apply-receipt.json)); đã chạy thử trọn đường trong app dev trên Page Flyby (mục dưới).
-**Merge `dev_3` qua [PR #1027](https://github.com/aligoinc/akaAgent/pull/1027) 15/12/2026 theo yêu cầu, chưa build Desktop** (khách chỉ được nhận đúng người khi có bản Desktop mới). Hai phần:
+**Merge `dev_3` qua [PR #1027](https://github.com/aligoinc/akaAgent/pull/1027) 15/12/2026 theo yêu cầu, có từ Desktop 12.1.0** (phát hành tối 15/12). Từ 16/12 cách tìm mã
+đổi (mục "Tìm mã theo mọi tài khoản trên máy" dưới), cần bản Desktop sau 12.1.0. Hai phần:
 
 - Migration chỉ dữ liệu: đổi code khối 2885 `[engine] fb_send_page_inbox_message` và md5 đã duyệt của bước 20. Không đổi mã lỗi, câu cho khách hay
   chính sách. [migration_v796_facebook_page_inbox_same_name.sql](../migrations/migration_v796_facebook_page_inbox_same_name.sql), bản gỡ
@@ -13,8 +14,8 @@
   md5 khối 2885 / bước 20: `e8614bb1…` (V797) → `f30be95b7623693a23012d2d4c56af81`. Khối bộ cũ 2679 không đổi.
   Sửa khối này về sau thì dựng từ `require('./build-v796-sql.cjs').NEW_CODE`.
 - Desktop: bộ lập lịch đưa biến `inputDataConversationId` vào lượt gửi hộp thư Page
-  ([campaignScheduler.ts](../src/main/services/campaignScheduler.ts) `readPageInboxConversationNumber`,
-  [localAccountContactRepository.ts](../src/main/data/repositories/localAccountContactRepository.ts) `getPageInboxConversationNumber`).
+  ([campaignScheduler.ts](../src/main/services/campaignScheduler.ts) `readPageInboxConversation`,
+  [localAccountContactRepository.ts](../src/main/data/repositories/localAccountContactRepository.ts) `findPageInboxConversation`).
 
 Hai phần độc lập về thứ tự: khối mới gặp lượt không có biến thì chạy y như V797; app mới gặp khối cũ thì biến không ai đọc.
 Chỉ khi có cả hai (V796 đã apply và máy chạy bản Desktop có biến) thì phần nhận đúng người mới hoạt động.
@@ -67,8 +68,31 @@ Bước mới chỉ đọc trang: không mở cuộc trò chuyện, không bấm
 `sameName` (theo từng chỗ: `search`, `retry`, `reload`, `rows`) gồm số người (`people`), số người đã xem (`checked`), số người không lấy được bản ghi
 (`unread`), có khớp không (`matched`), lý do bỏ qua (`skip`), thời gian (`ms`); không có tên hay mã.
 
-Desktop: `getPageInboxConversationNumber(accountId, pageUid, PSID)` tra đúng tài khoản của chiến dịch qua chỉ mục duy nhất có sẵn (không quét
-bảng); kho không mở được, không có khách hoặc giá trị sai dạng thì không có biến. Loại chiến dịch khác không đọc kho.
+Desktop: bản 12.1.0 chỉ tra đúng tài khoản của chiến dịch; kho không mở được, không có khách hoặc giá trị sai dạng thì không có biến. Loại chiến
+dịch khác không đọc kho.
+
+## Tìm mã theo mọi tài khoản trên máy (16/12/2026, anh: "ok sửa đi")
+
+Kiểm sau khi khách lên 12.1.0: nhân viên duy nhất chạy loại này bằng bản mới lúc đó có 1.280 lượt mà **0 lượt có mã**, cả 22 lượt trùng tên đều
+`skip: no_thread`. Khách quét danh sách bằng vài tài khoản rồi nhân bản chiến dịch sang tài khoản khác (18 tài khoản, cùng tổ chức): khoảng 91%
+người nhận xuất hiện lần đầu ở tài khoản khác với tài khoản đang chạy, mà kho lại tra đúng tài khoản đang chạy. Khoảng 9% còn lại đúng tài khoản
+mà vẫn không có mã, chưa biết vì sao vì hàm cũ nuốt mọi lý do.
+
+Mã khách (PSID) và mã cuộc trò chuyện là của Page, không phải của tài khoản quét: kho máy thử có 2.012 cặp (Page, khách), 153 khách quét bằng từ hai
+tài khoản đều ra cùng một mã, 0 cặp lệch. `findPageInboxConversation(accountId, pageUid, PSID)` vì vậy:
+
+1. Có bản ghi đúng mã của chính tài khoản đang chạy thì dùng, như trước.
+2. Không có thì xem mọi tài khoản **cùng tổ chức** đã quét khách này của cùng Page trên máy; tất cả ra một mã thì dùng mã đó.
+3. Các tài khoản ra mã khác nhau thì coi như không có mã, lượt chạy như cũ (xét ô "Vẫn gửi khi Page có nhiều người trùng tên").
+
+Không thêm chỉ mục hay đổi kho của khách: đi từng tài khoản qua chỉ mục duy nhất có sẵn, khoảng 1 ms mỗi data ở kho 30.000 khách.
+
+Lượt hộp thư Page nào cũng có thêm biến `inputDataConversationLookup` (lưu ở `auto_runs.variables`, khối không đọc, khách không thấy): `account` /
+`machine` là nơi lấy được mã; `conflict`, `bad_thread`, `other_page`, `no_customer`, `empty_store`, `no_input`, `read_error[:<mã lỗi>]` là lý do không
+có. Không ghi câu lỗi vì câu có đường dẫn trên máy khách. Theo dõi sau khi phát hành:
+`scripts/engine-v2-facebook/page-inbox-conversation-lookup-report.sql` (chỉ đọc, 2 giờ gần nhất).
+
+Không migration, không đổi khối, câu cho khách hay mã lỗi. Khách không phải quét lại; vẫn phải là máy đã quét danh sách.
 
 ## Chỗ khác với bản đang chạy ngoài ý "lỗi thì như hiện tại"
 
@@ -100,7 +124,8 @@ Trước đó (cùng ngày): số `t_` trong bản ghi khớp kho trên máy 7/7
   PostgreSQL 17 (nguyên văn migration / bản gỡ; V796 từ chối khi khối còn ở V779 hoặc V795; gỡ V797 / V795 khi còn V796 bị từ chối); Chromium hộp
   thư giả của bài kiểm V773 (thêm mã người gắn vào phần tử, mã trang có bản ghi, trả lời yêu cầu tải mã trang): 90 ca V773 + 5 ca V779 + 11 ca V795
   + 14 ca V797, mỗi ca chạy không có số và có số (240 lượt) đều như V797 từng bước; 36 ca trùng tên mới; 17 bản làm hỏng đều bị bắt.
-- `node scripts/page-inbox-conversation-number-smoke.cjs` (10 nhóm, kho SQLite tạm, tự chạy bằng Electron).
+- `node scripts/page-inbox-conversation-number-smoke.cjs` (16 nhóm, kho SQLite tạm, tự chạy bằng Electron; có so với bản tính độc lập trên kho ngẫu nhiên
+  và đo kho 30.000 khách).
 - `FB_DESKTOP_ONLY=V796 CHAT_REPO=… LC_ALL=C node scripts/engine-v2-facebook/desktop-fb-smoke.cjs`: bộ lập lịch thật đưa số vào lượt khi kho có;
   kho không có, lỗi đọc hay giá trị sai dạng thì không có biến và kết quả lượt không đổi; loại chiến dịch khác không đọc kho.
 - Chạy lại `v773`–`v779`, `v795` (dùng chung hộp thư giả), `campaign-engine-desktop-smoke.cjs`, `engine-v2-server-runtime-scheduler-smoke.cjs`,
@@ -147,7 +172,7 @@ bước tìm kiếm đã bấm một người cụ thể trước đó.
 
 ## Giới hạn
 
-- Kho khách chỉ có trên máy đã quét, theo đúng tài khoản đã quét. Chiến dịch chạy trên máy khác, hoặc khách bị xoá hẳn khỏi kho, thì như bản đang chạy.
+- Kho khách chỉ có trên máy đã quét (12.1.0: theo đúng tài khoản đã quét; bản sau: mọi tài khoản cùng tổ chức trên máy). Chiến dịch chạy trên máy khác, hoặc khách bị xoá hẳn khỏi kho, thì như bản đang chạy.
   Khách đã quét từ trước không phải quét lại: bước quét lưu mã cuộc trò chuyện từ bản đầu tiên của tính năng (`eb7b5629`, 25/05/2026) và bỏ qua
   khách không có mã (`mapPageInboxConversation`); kho trên máy thử 15/12: 2.318 / 2.318 khách có mã, kể cả lô quét 25/05.
 - Mỗi người trùng tên chưa đọc tốn một lần tải mã trang (khoảng 1,5 giây); trang giữ lại bản đã đọc tới khi tải lại.
