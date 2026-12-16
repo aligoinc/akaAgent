@@ -52,7 +52,7 @@ const CampaignListRow = memo(function CampaignListRow(props: CampaignListRowProp
   const { campaign, handlers } = props
   return (
     <div
-      className={`campaign-row2${props.selected ? ' is-selected' : ''}${props.checked ? ' is-checked' : ''}`}
+      className={`campaign-row2 tone-${props.statusTone}${props.selected ? ' is-selected' : ''}${props.checked ? ' is-checked' : ''}`}
       data-campaign-id={campaign.id}
       tabIndex={0}
       onClick={() => handlers.open(campaign)}
