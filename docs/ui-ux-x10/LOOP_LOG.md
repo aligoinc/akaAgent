@@ -309,3 +309,13 @@ Nguyên nhân và cách sửa:
 Bài kiểm: `run-new-layout-smoke` thêm ca chấm Trợ lý tắt sau khi đọc (máy chủ giả trả lời chậm 600 ms; bỏ bản sửa 3 thì hỏng), sửa hai chỗ bài kiểm vô tình dựa vào lỗi 1 (cuộn tới dòng trước khi mở menu); `run-pool-ui` thêm ca bấm dòng giữa danh sách ở laptop 1280px (bỏ bản sửa 1 thì hỏng) và kiểm không khung nào ngoài danh sách bị cuộn. Kết quả: `run-new-layout-smoke` 15 nhóm đạt, `run-pool-ui` hạt giống 150–151 0 lỗi, typecheck sạch, giao diện cũ giống hệt trước khi sửa.
 
 Thấy mà chưa sửa: thanh tab trạng thái bị cắt khi khung phải rộng ra 538px (cuộn ngang được, có từ khi khung tự nới); bảng Kết quả chạy khi mở rộng có thanh cuộn ngang; sau khi bấm đúp tài khoản còn một dấu chọn chữ trong thẻ tài khoản; tiêu đề "Thông tin tài khoản" lặp hai lần trong khung.
+
+### Codex bấm lại cùng luồng trên cửa sổ chạy thử (16/12/2026)
+
+Anh chọn cho Codex điều khiển máy tính trên cửa sổ chạy thử (data mẫu đã che). Codex làm 14 bước trong 5 phút, 35 lệnh công cụ đạt, 1 lệnh lỗi (`keyNotFound("Space")`: công cụ của Codex không có phím Space; Space đã thử qua CDP ở trên, chạy đúng). Đối chiếu dữ liệu gốc của công cụ (`codex_tool_calls.py`):
+
+- Bốn lỗi đã sửa đều đạt: bấm dòng sát đáy và giữa danh sách thì danh sách không nhảy, dòng hiện trọn; đọc câu trả lời thì chấm đỏ ở nút Trợ lý và nút Hỏi đáp trên dòng tắt; nút tròn không che nút Gửi và nút chuyển trang.
+- Thu gọn, Mở rộng / Thu nhỏ, bàn phím (Tab, Enter), Thông tin tài khoản: đạt.
+- Codex báo dòng chiến dịch "mất màu chọn" sau khi sang Tiến trình rồi Thu nhỏ: đúng thiết kế (dòng chỉ tô khi khung đang hiện Chi tiết của nó, `selected={selectedCampaignId === campaign.id && detailPaneShown}`).
+- Codex báo ghi chú lặp "Dừng sau 4 data lỗi liên tiếp: …" ở một chiến dịch Hoàn thành: là data sai lệch cố ý do bài kiểm chèn vào (hạt giống 150), app hiện nguyên ghi chú như thiết kế.
+- Chờ anh quyết: bấm đúp tài khoản (lần bấm đầu lọc danh sách theo tài khoản đó) rồi bấm "Quay lại chiến dịch …" thì khung phải về chiến dịch cũ nhưng danh sách vẫn lọc theo tài khoản, nên chiến dịch đang xem không có trong danh sách.
