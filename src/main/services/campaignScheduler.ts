@@ -129,7 +129,7 @@ import {
   tiktokCaptionAiPayload, type TiktokCaptionCheck, type TiktokSearchLogEntry
 } from '../engineAdapters/tiktok/tiktokSeedingTarget'
 import { runTiktokMessageTarget, TIKTOK_MESSAGE_BLOCK_NAMES } from '../engineAdapters/tiktok/tiktokMessageTarget'
-import { isTiktokMessageAction, TIKTOK_MESSAGE_ACTION_CODE } from '../../shared/tiktokMessage'
+import { isTiktokMessageAction, TIKTOK_MESSAGE_ACTION_CODE, tiktokMessageSkipMessaged } from '../../shared/tiktokMessage'
 import { assertTiktokMessageContent } from './tiktokMessageFormGuard'
 import {
   loadTiktokCommented, loadTiktokSeenAccounts, markTiktokCommented, markTiktokSeenAccount, markTiktokMessaged, wasTiktokMessaged
@@ -6554,6 +6554,7 @@ export class CampaignScheduler {
       if (message) {
         return await runTiktokMessageTarget({
           api, runBlock,
+          allowRepeat: !tiktokMessageSkipMessaged(extra),
           wasMessaged: uid => wasTiktokMessaged(api.targetRunId, api.leaseToken, uid, api.signal),
           markMessaged: (uid, username) => markTiktokMessaged(api.targetRunId, api.leaseToken, uid, username),
           prepareMessage: recipientName => this.prepareFacebookCampaignContent(account, campaign, null, null,

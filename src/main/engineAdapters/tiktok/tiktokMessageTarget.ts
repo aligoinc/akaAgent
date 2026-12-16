@@ -36,6 +36,8 @@ export const TIKTOK_MESSAGE_ERRORS = {
 export interface TiktokMessageTargetDeps {
   api: WorkflowTargetApi
   runBlock(name: string, input: Record<string, unknown>): Promise<WebBlockRun>
+  /** Ô "Không nhắn lại người đã nhắn trong chiến dịch" đang tắt: người đã có trong sổ vẫn được nhắn lại (data trùng khách tự thêm). */
+  allowRepeat?: boolean
   wasMessaged(uid: string): Promise<boolean>
   markMessaged(uid: string, username: string): Promise<{ existed: boolean }>
   /** Xoay vòng theo lease, spin, thay tên và giải ảnh về tệp trên máy trước khi gõ. */
@@ -94,7 +96,7 @@ export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Pro
   // Mất biên nhận sau cú bấm nào cũng là TT18. TT21 cần biết chắc chữ đi và ảnh chưa gửi được.
   const interrupted = (): RawOutcome => failure(errors.unknown, 'in_flight')
   const skip = (reason: 'self' | 'duplicate'): RawOutcome => {
-    skippedNote = reason === 'self' ? 'Đây là chính tài khoản đang gửi.' : 'Đã nhắn người này trong chiến dịch.'
+    skippedNote = reason === 'self' ? 'Không gửi cho chính tài khoản đang gửi.' : 'Đã nhắn người này trong chiến dịch.'
     // Một kết quả detail_mode=suppress để DB chốt data và ghi note, kể cả khi trùng ngay lúc ghi sổ.
     return failure(errors[reason])
   }
@@ -131,7 +133,7 @@ export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Pro
     }
     recipients.set(api.target, `@${username}`)
     if (recipientUid === str(self.uid) || username === handle(self.username)) return skip('self')
-    if (await deps.wasMessaged(recipientUid)) return skip('duplicate')
+    if (!deps.allowRepeat && await deps.wasMessaged(recipientUid)) return skip('duplicate')
     if (stopped()) return stop()
 
     const chat = await read(blocks.open, { uid: recipientUid })
@@ -164,8 +166,8 @@ export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Pro
     if (begin !== 'ok') return 'stop' in begin ? begin : stop()
     marked = true
     const receipt = await deps.markMessaged(recipientUid, username)
-    if (receipt.existed === true) return skip('duplicate')
-    if (receipt.existed !== false || stopped()) return interrupted()
+    if (receipt.existed === true && !deps.allowRepeat) return skip('duplicate')
+    if (typeof receipt.existed !== 'boolean' || stopped()) return interrupted()
 
     if (text) {
       const submitted = await deps.runBlock(blocks.submit, { text })

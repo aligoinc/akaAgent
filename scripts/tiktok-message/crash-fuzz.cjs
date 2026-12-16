@@ -5,6 +5,7 @@
 //   node scripts/tiktok-message/crash-fuzz.cjs [--seed 1] [--cases 2000] [--mutants]
 // Luật kiểm viết từ thiết kế, không dùng hàm của bộ chạy:
 //   K1 mỗi người nhận nhận tối đa một lần chữ và một lần ảnh (không gửi trùng), kể cả qua nhiều data trỏ cùng một người;
+//      khi tắt ô "Không nhắn lại người đã nhắn" (allowRepeat, ~30% chiến dịch) thì mỗi DATA gửi tối đa một lần;
 //   K2 người đã nhận gì thì có trong sổ đã nhắn;
 //   K3 mọi data cuối cùng đều đóng (không lặp mãi), trong giới hạn số lần mở lại app;
 //   K4 data đóng "đã gửi" thì người đó thật sự đã nhận đủ chữ / ảnh của tin.
@@ -73,6 +74,10 @@ async function runCase(T, seed, log) {
 
   // ---- TikTok giả (sự thật) ----
   const delivered = new Map() // uid -> { text, images }
+  const allowRepeat = r.chance(0.3)
+  const byTarget = new Map() // data -> { text, images }
+  let currentTarget = 0
+  const gotTarget = () => { if (!byTarget.has(currentTarget)) byTarget.set(currentTarget, { text: 0, images: 0 }); return byTarget.get(currentTarget) }
   const got = uid => { if (!delivered.has(uid)) delivered.set(uid, { text: 0, images: 0 }); return delivered.get(uid) }
 
   // ---- DB giả ----
@@ -87,9 +92,13 @@ async function runCase(T, seed, log) {
     }
   }
   const dbFault = () => r.chance(0.03)
+  // Tắt cứng (mất điện / tắt máy, ~một nửa số lần app tắt): sau đó không còn lời gọi DB nào tới được, DB phải dựa vào dấu "sắp gửi".
+  let dead = false
+  const alive = () => { if (dead) { const e = new Error('app đã tắt'); e.name = 'AbortError'; throw e } }
   const fetchFailed = () => { const e = new Error('fetch failed'); return e }
   const data = {
     async claimTarget(ctx) {
+      alive()
       if (dbFault()) throw fetchFailed()
       if (!db.lease || db.lease.ended) { closeStale(); db.lease = { token: 'lease-' + db.nextRun, ended: false } }
       const open = new Set([...db.runs.values()].filter(x => !x.closed).map(x => x.targetId))
@@ -102,6 +111,7 @@ async function runCase(T, seed, log) {
         actions: { [ACTION]: { decision: 'allow', required: true, remainingDaily: 30, remainingWindow: 9 } } }
     },
     async markSending(runId, lease, actionCode, stepKey) {
+      alive()
       const run = db.runs.get(runId)
       if (!run || run.closed) return { ok: false, reason: 'lease_invalid' }
       if (dbFault()) { if (r.chance(0.5)) run.marked.add(stepKey); throw fetchFailed() }
@@ -109,6 +119,7 @@ async function runCase(T, seed, log) {
       return { ok: true }
     },
     async report(runId, lease, outcomes, final) {
+      alive()
       const run = db.runs.get(runId)
       if (!run) return { ok: false, reason: 'target_run_not_found' }
       const key = outcomes.map(o => o.resultKey).join(',')
@@ -139,8 +150,8 @@ async function runCase(T, seed, log) {
       if (dbFault()) throw fetchFailed()
       return response
     },
-    async heartbeat() { return { ok: true } },
-    async release() { if (db.lease) db.lease.ended = true; return { ok: true } }
+    async heartbeat() { alive(); return { ok: true } },
+    async release() { alive(); if (db.lease) db.lease.ended = true; return { ok: true } }
   }
   // Sổ đã nhắn: như V800 (bỏ qua bản ghi của lượt đã chốt TT20 về hàng đợi).
   const ledgerHas = uid => {
@@ -151,16 +162,25 @@ async function runCase(T, seed, log) {
   }
 
   // ---- Một lần chạy app (một unit) ----
-  const journal = new T.MemoryJournal()
+  const disk = new T.MemoryJournal()
+  // Nhật ký trên máy: tắt cứng thì không ghi / xoá thêm được gì (phần đã ghi trước đó còn nguyên cho lần mở sau).
+  const journal = {
+    append: async e => { alive(); return disk.append(e) },
+    update: async e => { alive(); return disk.update(e) },
+    remove: async id => { alive(); return disk.remove(id) },
+    pending: async () => disk.pending()
+  }
   let crashes = 0
   const maxRestarts = 40
   for (let restart = 0; restart < maxRestarts; restart++) {
     const pending = [...db.status.values()].some(s => s === 'pending') || (await journal.pending()).length
     if (!pending) break
     const controller = new AbortController()
+    dead = false
+    const hard = r.chance(0.5)
     const crashAt = r.chance(0.35) ? r.int(1, 14) : -1
     let tick = 0
-    const point = () => { if (++tick === crashAt) { crashes++; controller.abort(); throw new Crash('app tắt') } }
+    const point = () => { if (++tick === crashAt) { crashes++; dead = hard; controller.abort(); throw new Crash('app tắt') } }
     let vars = {}
     let lastRecipient = null
     const runBlock = async (name, input) => {
@@ -192,8 +212,8 @@ async function runCase(T, seed, log) {
       if (kind === 'images') vars.prepared = false
       const outcome = r.pick(['sent', 'sent', 'sent', 'sent', 'unknown_delivered', 'unknown_lost', 'rate_limited', 'blocked', 'crash_after', 'throw_after'])
       const deliver = ['sent', 'unknown_delivered', 'crash_after', 'throw_after'].includes(outcome)
-      if (deliver) { if (kind === 'text') got(p.uid).text++; else got(p.uid).images++ }
-      if (outcome === 'crash_after') { crashes++; controller.abort(); throw new Crash('app tắt sau cú gửi') }
+      if (deliver) { if (kind === 'text') { got(p.uid).text++; gotTarget().text++ } else { got(p.uid).images++; gotTarget().images++ } }
+      if (outcome === 'crash_after') { crashes++; dead = hard; controller.abort(); throw new Crash('app tắt sau cú gửi') }
       if (outcome === 'throw_after') return { ok: false, error: 'Trang web không phản hồi' }
       const n = kind === 'images' ? (input.files || []).length : 1
       if (outcome === 'sent') return { ok: true, output: { status: 'sent', sent: n } }
@@ -203,11 +223,12 @@ async function runCase(T, seed, log) {
       }
       return { ok: true, output: { status: 'unknown', sent: 0 } }
     }
-    const session = { issues: [], runTarget: api => T.runTiktokMessageTarget({
-      api, runBlock: async (n, i) => { try { return await runBlock(n, i) } catch (e) { if (e instanceof Crash) throw e; throw e } },
-      wasMessaged: async uid => { point(); if (dbFault()) throw fetchFailed(); return ledgerHas(uid) },
+    const session = { issues: [], runTarget: api => (currentTarget = api.target.id, T.runTiktokMessageTarget({
+      api, allowRepeat, runBlock: async (n, i) => { try { return await runBlock(n, i) } catch (e) { if (e instanceof Crash) throw e; throw e } },
+      wasMessaged: async uid => { point(); alive(); if (dbFault()) throw fetchFailed(); return ledgerHas(uid) },
       markMessaged: async (uid, username) => {
         point()
+        alive()
         const run = db.runs.get(api.targetRunId)
         if (!run || run.closed) throw new Error('Sổ TikTok từ chối: lease_invalid')
         const existed = ledgerHas(uid)
@@ -217,7 +238,7 @@ async function runCase(T, seed, log) {
         return { existed }
       },
       prepareMessage: async name => { point(); return { content: text.replace('#{FULL_NAME}', name), media: [...media] } }
-    }) }
+    })) }
     const config = T.tiktokUnitConfig(session, 30, { actionId: ACTION, extraSettings: {} })
     const clock = { now: Date.now, sleep: async (ms, signal) => !(signal && signal.aborted) }
     try {
@@ -234,8 +255,11 @@ async function runCase(T, seed, log) {
   // ---- Kiểm ----
   const problems = []
   for (const [uid, d] of delivered) {
-    if (d.text > 1 || d.images > 1) problems.push(`K1 gửi trùng cho ${uid}: chữ ${d.text}, lần ảnh ${d.images}`)
+    if (!allowRepeat && (d.text > 1 || d.images > 1)) problems.push(`K1 gửi trùng cho ${uid}: chữ ${d.text}, lần ảnh ${d.images}`)
     if ((d.text || d.images) && !db.ledger.has(uid)) problems.push(`K2 ${uid} đã nhận tin mà sổ không có`)
+  }
+  for (const [id, d] of byTarget) {
+    if (d.text > 1 || d.images > 1) problems.push(`K1 data ${id} gửi hai lần: chữ ${d.text}, lần ảnh ${d.images}`)
   }
   for (const t of targets) {
     if (db.status.get(t.id) !== 'done') problems.push(`K3 data ${t.id} chưa đóng sau ${maxRestarts} lần mở app`)
@@ -244,7 +268,7 @@ async function runCase(T, seed, log) {
     if (run.closeReason !== 'reported' || run.finalCode !== null) continue
     const target = targets.find(t => t.id === run.targetId)
     const person = target.owner || people.find(p => '@' + p.username === target.uid)
-    const d = delivered.get(person?.uid) || { text: 0, images: 0 }
+    const d = (allowRepeat ? byTarget.get(run.targetId) : delivered.get(person?.uid)) || { text: 0, images: 0 }
     if ((text && d.text !== 1) || (media.length && d.images !== 1)) problems.push(`K4 data ${run.targetId} báo đã gửi mà ${person?.uid} nhận chữ ${d.text}, ảnh ${d.images}`)
   }
   if (problems.length && log) log({ seed, people, targets: targets.map(t => t.uid), media: media.length, text: !!text, delivered: [...delivered], final: [...db.final], problems })
@@ -254,12 +278,14 @@ async function runCase(T, seed, log) {
 // Mỗi bản gỡ hết một tầng bảo vệ (bộ chạy có hai lớp: kiểm sổ trước khi mở chat và khi ghi sổ, nên gỡ một lớp không đủ).
 const MUTANTS = {
   'bỏ cả hai lần kiểm sổ đã nhắn': s => s
-    .replace("if (await deps.wasMessaged(recipientUid)) return skip('duplicate')", '')
-    .replace("if (receipt.existed === true) return skip('duplicate')", '')
-    .replace('receipt.existed !== false || stopped()', 'stopped()'),
+    .replace("if (!deps.allowRepeat && await deps.wasMessaged(recipientUid)) return skip('duplicate')", '')
+    .replace("if (receipt.existed === true && !deps.allowRepeat) return skip('duplicate')", '')
+    .replace("typeof receipt.existed !== 'boolean' || stopped()", 'stopped()'),
   'không ghi dấu sắp gửi và không ghi sổ': s => s
     .replace('const begin = await api.beginMilestone(step)', "const begin = 'ok' as const")
     .replace('const receipt = await deps.markMessaged(recipientUid, username)', 'const receipt = { existed: false }'),
+  'tắt ô thì không ghi dấu sắp gửi (app tắt sau cú gửi là gửi lại cùng data)': s => s
+    .replace('const begin = await api.beginMilestone(step)', "const begin = deps.allowRepeat ? 'ok' as const : await api.beginMilestone(step)"),
   'tin mơ hồ sau Enter coi như bị giới hạn (về hàng đợi, sổ cho ghi lại)': s => s
     .replace("if (status !== 'sent') return interrupted()", "if (status !== 'sent') return failure(errors.rateLimited, 'after_send')")
 }

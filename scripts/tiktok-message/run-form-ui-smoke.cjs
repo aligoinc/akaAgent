@@ -107,7 +107,7 @@ async function main() {
     assert.equal(created.actionId, 'tiktok_message')
     assert.equal(created.accountId, 31)
     assert.equal(created.content, 'Chào #{FULL_NAME}, shop gửi bạn ưu đãi|Chào bạn, mời ghé shop')
-    assert.deepEqual(created.extraSettings.tiktokMessage, { version: 1 })
+    assert.deepEqual(created.extraSettings.tiktokMessage, { version: 1, skipMessaged: true })
     assert.equal(created.extraSettings.rewriteContentEachRun, false)
     assert.equal(created.extraSettings.advancedContentEnabled, false)
     assert.equal(Number(created.extraSettings.actionLimits.sleepBetweenActions), 30)
@@ -147,6 +147,20 @@ async function main() {
     assert.ok(asked.some(m => /Tin nhắn thứ 1 dài 149 ký tự, vượt giới hạn 100 ký tự/.test(m)), JSON.stringify(asked))
     assert.equal((await calls('createCampaign')).length, 1)
     pass('tin quá dài: hỏi một lần (149 > 100 ký tự), không chặn lưu')
+
+    // 5b. Ô "Không nhắn lại người đã nhắn trong chiến dịch": bật sẵn; bỏ tích thì lưu skipMessaged false.
+    await open('tiktok_message')
+    await newCampaign('Cho nhắn lại')
+    await targets().fill('@son.handmade.hn')
+    await content().fill('Chào bạn')
+    const skipBox = page.locator('[data-tiktok-message-skip-messaged]')
+    assert.equal(await skipBox.isChecked(), true)
+    assert.ok((await body()).includes('Không nhắn lại người đã nhắn trong chiến dịch'))
+    await skipBox.uncheck()
+    await save()
+    const repeatCampaign = (await calls('createCampaign'))[0][0]
+    assert.deepEqual(repeatCampaign.extraSettings.tiktokMessage, { version: 1, skipMessaged: false })
+    pass('ô không nhắn lại: bật sẵn, bỏ tích thì lưu skipMessaged false')
 
     // 6. Không có nội dung nâng cao, không có "Viết nội dung cho mỗi lượt chạy".
     await open('tiktok_message')
@@ -242,6 +256,13 @@ async function main() {
     assert.equal(updated.content, 'Chào bạn, shop có ưu đãi')
     assert.deepEqual(await errors(), [])
     pass('sửa chiến dịch đã lưu: hiện người nhận đã lưu, lưu nội dung mới')
+
+    // 13. Sửa chiến dịch đã tắt ô: ô hiện đúng trạng thái đã lưu (không tích).
+    await open('tiktok_message', 'edit', { tiktokMessage: { version: 1, skipMessaged: false }, __campaign: { content: 'Chào bạn' } },
+      [{ id: 6, campaignId: 9, uid: '@son.handmade.hn', name: '@son.handmade.hn', status: 'chờ xử lý', isDelete: false }])
+    await page.waitForTimeout(600)
+    assert.equal(await page.locator('[data-tiktok-message-skip-messaged]').isChecked(), false)
+    pass('sửa chiến dịch: ô không nhắn lại hiện đúng trạng thái đã lưu')
 
     console.log(`\n${cases} ca đạt`)
   } catch (error) {

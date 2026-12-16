@@ -14,6 +14,13 @@ export function isTiktokMessageAction(actionId: string | null | undefined): bool
   return String(actionId ?? '').trim() === TIKTOK_MESSAGE_ACTION_ID
 }
 
+/** Ô "Không nhắn lại người đã nhắn trong chiến dịch" (anh chốt 16/12/2026: bật sẵn; tắt thì thêm data trùng vẫn gửi lại).
+ *  Chưa có cài đặt hoặc khác `false` = bật. */
+export function tiktokMessageSkipMessaged(extraSettings: unknown): boolean {
+  const settings = (extraSettings as { tiktokMessage?: unknown } | null | undefined)?.tiktokMessage
+  return !(settings && typeof settings === 'object' && (settings as { skipMessaged?: unknown }).skipMessaged === false)
+}
+
 export function isTiktokCampaignAction(actionId: string | null | undefined): boolean {
   return isTiktokCommentSeedingAction(actionId) || isTiktokMessageAction(actionId)
 }
