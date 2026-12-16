@@ -84,8 +84,10 @@ async function main() {
     define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': entry === 'full-app' ? JSON.stringify(`file://${directory}/components/x/smoke.js`) : '"file:///smoke"', 'import.meta.env': '{"BASE_URL":"/"}' },
     loader: { '.png': 'dataurl', '.svg': 'dataurl', '.xlsx': 'dataurl', '.jpg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl', '.mp3': 'dataurl', '.wav': 'dataurl' }, logLevel: 'error' })
   if (entry === 'full-app') fs.cpSync(path.join(__dirname, '..', '..', 'src', 'renderer', 'src', 'assets'), path.join(directory, 'assets'), { recursive: true })
-  // `platform` đặt trước bundle như preload của app (nhãn phím tắt ⌘ K / ⌘N tính lúc nạp module).
-  fs.writeFileSync(path.join(directory, 'pool.js'), `window.electronAPI = { platform: 'darwin' }; window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
+  // `platform` đặt trước bundle như preload của app (nhãn phím tắt tính lúc nạp module): hạt giống lẻ như máy Mac, chẵn như Windows;
+  // cửa sổ thử (--build-only) luôn như Mac vì chạy trên Mac mini.
+  const platform = args['build-only'] || seed % 2 === 1 ? 'darwin' : 'win32'
+  fs.writeFileSync(path.join(directory, 'pool.js'), `window.electronAPI = { platform: '${platform}' }; window.__POOL__ = ${JSON.stringify({ campaigns, accounts: accountList, limits, actions })};`)
   fs.writeFileSync(path.join(directory, 'index.html'), `<!doctype html><html lang="vi" data-theme="light"><meta charset="utf-8"><link rel="stylesheet" href="${entry}.css"><body><div id="root"></div><script src="pool.js"></script><script src="${entry}.js"></script></body></html>`)
   if (args['build-only']) {
     // Chỉ dựng tệp cho cửa sổ thử (Electron, thao tác tay / Codex): Ctrl N, Tạo nhanh mở form thật như app.
@@ -124,7 +126,9 @@ async function main() {
     }
     // Nhãn phím tắt theo máy (trang chạy như máy Mac): ô tìm ⌘ K, nút Tạo chiến dịch ⌘N.
     const keyLabels = await page.evaluate(() => ({ kbd: document.querySelector('.campaign-top-row kbd, kbd')?.textContent || '', create: document.querySelector('.campaign-create-main')?.getAttribute('title') || '' }))
-    book.check('ui.shortcutLabel: nhãn phím tắt không theo máy Mac', keyLabels.kbd === '⌘ K' && keyLabels.create === 'Tạo chiến dịch (⌘N)', keyLabels)
+    const mac = seed % 2 === 1
+    book.check(`ui.shortcutLabel: nhãn phím tắt không theo máy ${mac ? 'Mac' : 'Windows'}`, mac ? keyLabels.kbd === '⌘ K' && keyLabels.create === 'Tạo chiến dịch (⌘N)'
+      : keyLabels.kbd === 'Ctrl K' && keyLabels.create === 'Tạo chiến dịch (Ctrl N)', keyLabels)
     // 2. Cần xử lý
     const accountById = new Map(accountList.map(a => [a.id, a]))
     const expectAttention = campaigns.filter(c => campaignShortReason(c, accountById.get(c.accountId), Date.now())?.needsAction).length

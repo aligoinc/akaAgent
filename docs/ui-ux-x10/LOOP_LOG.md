@@ -185,6 +185,25 @@ Lần 3 (16/12, chỉ chuột + phím tắt): Codex làm hết 7 bước trên m
 - Tạo nhanh: tiêu đề khung là "Tạo chiến dịch", còn bảng lệnh gọi là "Tạo nhanh" (Codex lần 3).
 - Bảng lệnh: gõ "tao nhanh" không ra lệnh "Tạo chiến dịch" dù lệnh hiện chữ "Tạo nhanh" bên cạnh (từ khoá của lệnh tạo chỉ có "tao them chien dich moi", không gồm chữ phụ).
 
+## Rà giao diện mới đủ chức năng như giao diện cũ (16/12, đọc code)
+
+So trang Chiến dịch giao diện mới với giao diện cũ và với code gốc trước đợt tối ưu (`dev_3`, cha của `2216cc181`):
+
+| Phần | Kết quả |
+|---|---|
+| Đầu trang | đủ: Quản lý hành động, Làm mới, Tạo chiến dịch (+ form đầy đủ, Agent), Đăng tin BĐS; lọc (trạng thái, bộ lọc, thời gian), sắp xếp, chuyển trang (hiện khi > 100 chiến dịch) |
+| Menu thao tác của chiến dịch | dùng chung cho hai giao diện; có đủ 17 mục của menu gốc (Dừng / Tiếp tục, Xem, Sửa, Nhân bản, Lấy mã, Giới hạn gửi, Nội dung + media, Tắt Google Sheet, Thêm data, Dừng / nhận lại data nhóm, Báo cáo, Đăng nhập lại Zalo, Thông tin tài khoản, Hành động của tài khoản, Lịch sử chạy, Xoá), thêm "Vì sao chưa chạy?" và "Hỏi đáp" |
+| Chi tiết chiến dịch | đủ 18 tab của bản gốc (gom 5 nhóm), thêm "Tổng quan" |
+| Chọn nhiều chiến dịch | thanh Tiếp tục / Tạm dừng / Xoá dùng chung |
+| Tài khoản | hàng tài khoản; "+N tài khoản khác" mở đúng khung tài khoản của giao diện cũ |
+| Tiến trình / Trợ lý | đủ hai thẻ, lọc tài khoản, xoá dòng; thêm "Chỉ lỗi" |
+| Menu trái | gom nhóm; mục chưa xếp nhóm hiện ở "Khác", không sót trang nào |
+| Cột của bảng cũ | thông tin chuyển chỗ: tài khoản + đăng nhập ở dòng phụ và hàng tài khoản; Nhóm data và nút dừng / nhận data trong menu; giới hạn lượt chi tiết ở tab "Hành động" |
+
+Giao diện cũ vẫn còn nguyên ("Dùng giao diện cũ" ở menu tài khoản).
+
+Bộ kiểm: giao diện chạy xen kẽ như Windows (hạt giống chẵn: "Ctrl K", "Ctrl N") và Mac (lẻ); trước đó mọi vòng sau lỗi 13 chỉ kiểm như Mac. Hạt giống 90–93: sạch.
+
 ## Kết quả
 
 Dừng sau vòng 16: vòng 14, 15, 16 sạch liền (lần trước dừng ở vòng 8, mẫu mới ở vòng 9, 10, 13 lại tìm thêm lỗi).
