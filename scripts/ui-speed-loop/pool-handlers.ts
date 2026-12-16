@@ -27,6 +27,8 @@ export function makePoolHandlers(state: any) {
     getCampaignLimitProgress: () => ({ ready: true, checkedAt: new Date().toISOString(), nextDayStartsAt: at(600), items: limits }),
     campaignRunReport: () => { state.reportCalls++; return { ok: true, data: runReport } },
     updateCampaign: async (id: number, updates: any) => { state.updates.push({ id, ...updates }); await new Promise(resolve => setTimeout(resolve, 150)); const row = campaigns.find(item => item.id === id); if (row && updates.status) { row.status = updates.status; row.note = null } return { ok: true } },
+    // Form đầy đủ lọc loại chiến dịch theo cấu hình hiển thị của tổ chức: không ẩn loại nào.
+    getCampaignTypeVisibility: async () => ({ organizationId: 1, revision: 1, hiddenActionIds: [], updatedAt: at(-60), canEdit: false }),
     deleteCampaign: async (id: number) => { state.deleted.push(id); const row = campaigns.find(item => item.id === id); if (row) row.isDelete = true; return true },
     effectivenessReport: (request: any) => request.kind === 'overview' ? { ok: true, data: { totals: { success: 64, failure: 5 }, message: { responded: 14 } } } : { ok: false, code: 'x', message: 'x' },
     aiAssistantCall: () => ({ ok: false, status: 404, code: 'not_found', message: '' }),

@@ -175,8 +175,14 @@ Chạy lại sau khi sửa: lần đầu hỏng 2 mẫu cũ (hạt giống 22, 2
 
 Lần 2 (gõ chữ không dấu): công cụ của Codex chặn cả việc gõ chữ không dấu vào app này (`input_required`), phím tắt thì chạy (⌘K mở bảng lệnh, nút "Tạo chiến dịch" đã ghi "(⌘N)"). Lần 3 chỉ dùng chuột và phím tắt; danh sách khách giả chép sẵn vào bộ nhớ tạm để dán. Các câu gõ trong bảng lệnh em tự kiểm qua CDP: "bao cao" / "báo cáo" ra "Báo cáo"; "dung" không ra lệnh tạm dừng; "tam dung uu dai" ra "Tạm dừng: Ưu đãi …"; "form day du" ra "Tạo chiến dịch bằng form đầy đủ".
 
+Lần 3 (16/12, chỉ chuột + phím tắt): Codex làm hết 7 bước trên màn hình thật, không lỗi công cụ, không hộp lỗi app.
+- Đạt: ⌘K mở / mũi tên / Esc đóng bảng lệnh; ⌘N mở Tạo nhanh, chọn "Zalo: nhắn theo SĐT", dán 5 dòng giả (⌘V) ra "5 khách dùng được"; bấm "Chạy chiến dịch" khi chưa có nội dung ra "Còn 2 chỗ cần sửa trước khi chạy", bấm mục thì cuộn tới ô nội dung; Esc hỏi "Đóng form tạo chiến dịch?", "Bỏ nháp" đóng form; mở chi tiết chiến dịch; Tạm dừng + "Hoàn tác" (bản giả ghi đúng hai lần đổi trạng thái); lọc "Cần xử lý" ra đúng 9 chiến dịch; đổi qua giao diện cũ rồi về giao diện mới.
+- Form đầy đủ báo "Cấu hình hiển thị không hợp lệ." / "Chưa có hành động cho nền tảng này": lỗ của bản giả (thiếu `getCampaignTypeVisibility`), không phải lỗi app. Đã thêm vào `pool-handlers.ts`; mở lại qua CDP: đủ danh sách hành động, không còn chữ lỗi.
+- Đúng thiết kế, không sửa: Esc không đóng form đầy đủ và khung chi tiết (phương án: form không đăng ký Esc để khỏi mất phần đang nhập); ghi chú "⏳ Zalo chặn…" mất sau Tạm dừng + Hoàn tác (đổi trạng thái xoá ghi chú như DB thật, bộ chạy ghi lại ở lượt sau).
+
 ### Ghi lại, không sửa (tìm khi xem, bộ kiểm chưa bắt)
 
+- Tạo nhanh: tiêu đề khung là "Tạo chiến dịch", còn bảng lệnh gọi là "Tạo nhanh" (Codex lần 3).
 - Bảng lệnh: gõ "tao nhanh" không ra lệnh "Tạo chiến dịch" dù lệnh hiện chữ "Tạo nhanh" bên cạnh (từ khoá của lệnh tạo chỉ có "tao them chien dich moi", không gồm chữ phụ).
 
 ## Kết quả
