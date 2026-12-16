@@ -157,8 +157,8 @@
    "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.2.0/akaAgentIntel.dmg"
   }
  ],
- "uploaded": false,
- "published": false,
+ "uploaded": true,
+ "published": true,
  "database_changed": false,
  "app_server_built": true,
  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.2.0-work",
@@ -169,9 +169,26 @@
   "built_vn": "2026-12-16 19:19:30 - 19:20:45",
   "private_dir": "dist-server/private/2026-12-16T12-19-30-688Z",
   "verify_private_server_build": "passed",
-  "installed_on_vps": false,
+  "installed_on_vps": true,
   "changed_files_since_12_1_0": 24,
-  "note": "Không tệp nào chạm đường gửi Zalo Server: TikTok (#1032, #1034), hộp thư Page (#1031) chỉ chạy trên Desktop; công tắc máy chủ (#1033) App Server không đọc, vẫn nối cloud."
+  "note": "Không tệp nào chạm đường gửi Zalo Server: TikTok (#1032, #1034), hộp thư Page (#1031) chỉ chạy trên Desktop; công tắc máy chủ (#1033) App Server không đọc, vẫn nối cloud.",
+  "vps": {
+   "restart_vn": "2026-12-16 19:54",
+   "reconnect_vn": "19:55-19:57",
+   "evidence": "edge_logs IP VPS: recover_server_zalo_running_state 19:54, claim_account_operation 19:55-19:57; 0 lỗi 5xx",
+   "engine_server": "chạy lại 19:55; 1 RUN01; 0 lượt mở quá 3 phút",
+   "logged_out_on_reload": {
+    "accounts": 25,
+    "organizations": 24,
+    "active_24h": [
+     7770,
+     8434,
+     12600,
+     10811,
+     11349
+    ]
+   }
+  }
  },
  "deploys": {
   "chatapi_api": {
@@ -225,5 +242,6 @@
    "limit-progress-smoke": "bài kiểm chưa khai ./tiktokMessage (#1032); bản chép đạt",
    "repeat-scheduler-smoke": "src/shared/campaignRepeat.ts khác bản WebApp (#1032 thêm tiktok_message); bỏ bước so WebApp thì 28/28"
   }
- }
+ },
+ "published_note": "Anh báo \"đã phát hành app desktop và server rồi\". Feed win / mac / mac intel trả 12.2.0, bộ cài tải lên 12:52:45–12:52:59 GMT 16/12, content-length trùng bản build."
 }

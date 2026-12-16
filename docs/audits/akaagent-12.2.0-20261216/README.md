@@ -26,7 +26,11 @@ Yêu cầu của anh: "deploy build hết đi" (19:10 VN 16/12), sau khi rà vi�
   - Bộ cài Desktop ở `dist/build-12.2.0/`.
   - App Server ở `dist-server/`; bản gốc và `verification.json` ở `dist-server/private/2026-12-16T12-19-30-688Z/`.
   - Bằng chứng ở `dist/build-12.2.0-work/`.
-- **Phát hành:** chưa. Anh tự tải bộ cài lên và cài App Server lên VPS.
+- **Phát hành:** Desktop đã phát hành, App Server đã cài VPS (anh báo "đã phát hành app desktop và server rồi").
+  - Bộ cài Desktop tải lên lúc 19:52:45–19:52:59 VN 16/12. Feed cả ba nền tảng trả 12.2.0, ba bộ cài trên feed cùng số byte với bản build (chưa tải về để so sha256).
+  - App Server trên VPS khởi động lại lúc 19:54 VN (328 lượt `recover_server_zalo_running_state` của tiến trình cũ), tiến trình mới nối lại tài khoản 19:55–19:57 (~1.130 lượt `aka_agent_claim_account_operation`). 0 lỗi 5xx; số request sau đó (3.500–5.000 / phút) như trước khi cài. Bản 12.2.0 không có hành vi mới nào trên Zalo Server để đối chiếu, nên chỉ kiểm được lần khởi động lại khớp giờ anh cài.
+  - Engine `server` chạy lại từ 19:55, 1 lượt RUN01 lúc chuyển, 0 lượt mở quá 3 phút.
+  - Lúc nạp lại phiên, 25 tài khoản Server / 24 tổ chức bị hạ "chưa đăng nhập" ("Đăng nhập thất bại"). 5 tài khoản có chạy chiến dịch trong 24 giờ trước, khách cần quét QR lại: 7770 (tổ chức 1512, 1 chiến dịch đang chờ), 8434 (tổ chức 1616, 1 chiến dịch đang chờ), 12600 (tổ chức 1137, 1 chiến dịch đang chờ), 10811 (tổ chức 1533), 11349 (tổ chức 1837).
 
 ## Mới so với 12.1.0
 
