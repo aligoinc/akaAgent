@@ -1,0 +1,143 @@
+{
+ "migration": "migration_v803_tiktok_message_texts",
+ "project_ref": "cgjbsmqtfhqvttudyjzq",
+ "applied_at_utc": "2026-12-16T09:30:09Z..09:30:11Z",
+ "applied_at_vn": "16:30:09–16:30:11 VN 16/12/2026",
+ "requested_by": "anh: \"apply V803 rồi merge đi\"",
+ "ledger_version": "20261216093005",
+ "ledger_md5": "cbbc6ae26105c7686123653a53e8b32a",
+ "file_md5": "cbbc6ae26105c7686123653a53e8b32a",
+ "kind": "chỉ dữ liệu (auto_error, auto_outcome_policies, auto_campaign_actions.name); PostgREST không nạp lại schema",
+ "preflight": "sổ chưa có migration_v803_%; không nhánh / worktree nào khác dùng số V803; chạy thử production trong giao dịch tự huỷ đạt trước đó",
+ "after": {
+  "action_name": "TikTok - Gửi tin nhắn đến tài khoản",
+  "errors": [
+   {
+    "code": "err_tiktok_message_blocked",
+    "name": "TikTok từ chối tin nhắn này",
+    "noti": "TikTok từ chối tin nhắn này",
+    "pub": "TT17",
+    "title": "TikTok từ chối tin nhắn này"
+   },
+   {
+    "code": "err_tiktok_message_box_not_found",
+    "name": "Không mở được khung tin nhắn với người này nên chưa gửi",
+    "noti": "Không mở được khung tin nhắn với người này nên chưa gửi",
+    "pub": "TT19",
+    "title": "Không mở được khung tin nhắn với người này nên chưa gửi"
+   },
+   {
+    "code": "err_tiktok_message_duplicate",
+    "name": "Bỏ qua vì đã nhắn người này trong chiến dịch",
+    "noti": "Bỏ qua vì đã nhắn người này trong chiến dịch",
+    "pub": null,
+    "title": "Bỏ qua vì đã nhắn người này trong chiến dịch"
+   },
+   {
+    "code": "err_tiktok_message_not_allowed",
+    "name": "Người nhận không nhận tin nhắn từ tài khoản này",
+    "noti": "Người nhận không nhận tin nhắn từ tài khoản này",
+    "pub": "TT15",
+    "title": "Người nhận không nhận tin nhắn từ tài khoản này"
+   },
+   {
+    "code": "err_tiktok_message_partial",
+    "name": "Đã gửi chữ, chưa gửi được ảnh",
+    "noti": "Đã gửi chữ, chưa gửi được ảnh",
+    "pub": "TT21",
+    "title": "Đã gửi chữ, chưa gửi được ảnh"
+   },
+   {
+    "code": "err_tiktok_message_partial_rate_limited",
+    "name": "Đã gửi chữ, chưa gửi được ảnh",
+    "noti": "Đã gửi chữ, chưa gửi được ảnh",
+    "pub": "TT21",
+    "title": "Đã gửi chữ, chưa gửi được ảnh"
+   },
+   {
+    "code": "err_tiktok_message_rate_limited",
+    "name": "TikTok đang hạn chế nhắn tin của tài khoản",
+    "noti": "TikTok đang hạn chế nhắn tin của tài khoản",
+    "pub": "TT20",
+    "title": "TikTok đang hạn chế nhắn tin của tài khoản"
+   },
+   {
+    "code": "err_tiktok_message_recipient_suspended",
+    "name": "Tài khoản TikTok của người nhận đã bị đình chỉ",
+    "noti": "Tài khoản TikTok của người nhận đã bị đình chỉ",
+    "pub": "TT16",
+    "title": "Tài khoản TikTok của người nhận đã bị đình chỉ"
+   },
+   {
+    "code": "err_tiktok_message_self",
+    "name": "Không gửi cho chính tài khoản đang gửi",
+    "noti": "Không gửi cho chính tài khoản đang gửi",
+    "pub": null,
+    "title": "Không gửi cho chính tài khoản đang gửi"
+   },
+   {
+    "code": "err_tiktok_message_unknown",
+    "name": "Không xác nhận được tin đã tới; không gửi lại để tránh trùng",
+    "noti": "Không xác nhận được tin đã tới; không gửi lại để tránh trùng",
+    "pub": "TT18",
+    "title": "Không xác nhận được tin đã tới; không gửi lại để tránh trùng"
+   }
+  ],
+  "policies": [
+   {
+    "code": "err_tiktok_message_blocked",
+    "log": "TikTok từ chối tin nhắn này",
+    "note": "TikTok từ chối tin nhắn này (TT17)."
+   },
+   {
+    "code": "err_tiktok_message_box_not_found",
+    "log": "Không mở được khung tin nhắn với người này nên chưa gửi",
+    "note": "Không mở được khung tin nhắn với người này nên chưa gửi (TT19)."
+   },
+   {
+    "code": "err_tiktok_message_duplicate",
+    "log": "Bỏ qua vì đã nhắn người này trong chiến dịch",
+    "note": null
+   },
+   {
+    "code": "err_tiktok_message_not_allowed",
+    "log": "Người nhận không nhận tin nhắn từ tài khoản này",
+    "note": "Người nhận không nhận tin nhắn từ tài khoản này (TT15)."
+   },
+   {
+    "code": "err_tiktok_message_partial",
+    "log": "Đã gửi chữ, chưa gửi được ảnh",
+    "note": "Đã gửi chữ, chưa gửi được ảnh (TT21)."
+   },
+   {
+    "code": "err_tiktok_message_partial_rate_limited",
+    "log": "Đã gửi chữ, chưa gửi được ảnh",
+    "note": "Đã gửi chữ, chưa gửi được ảnh (TT21)."
+   },
+   {
+    "code": "err_tiktok_message_rate_limited",
+    "log": "TikTok đang hạn chế nhắn tin của tài khoản",
+    "note": "TikTok đang hạn chế nhắn tin của tài khoản (TT20)."
+   },
+   {
+    "code": "err_tiktok_message_recipient_suspended",
+    "log": "Tài khoản TikTok của người nhận đã bị đình chỉ",
+    "note": "Tài khoản TikTok của người nhận đã bị đình chỉ (TT16)."
+   },
+   {
+    "code": "err_tiktok_message_self",
+    "log": "Không gửi cho chính tài khoản đang gửi",
+    "note": null
+   },
+   {
+    "code": "err_tiktok_message_unknown",
+    "log": "Không xác nhận được tin đã tới; không gửi lại để tránh trùng",
+    "note": "Không xác nhận được tin đã tới; không gửi lại để tránh trùng (TT18)."
+   }
+  ],
+  "policy_lint_rows": 22,
+  "policy_lint_note": "22 dòng có sẵn từ trước, không do V800/V803"
+ },
+ "rollback": "migrations/rollback_v803_tiktok_message_texts.sql (trả câu + tên V800)",
+ "do_not_reapply": true
+}
