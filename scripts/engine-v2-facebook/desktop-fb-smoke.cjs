@@ -86,11 +86,13 @@ module.exports = electron`,
     updateRunStep: async (id, patch) => { Object.assign(globalThis.__fbTest.runSteps[id - 1], patch) } }`,
   elementV2Repository: `module.exports = { resolveXpathByName: async name => globalThis.__fbTest.elements[name] || ('//missing-' + name) }`,
   facebookPageIdentityRepository: `module.exports = { validateCampaignPageIdentity: async () => undefined }`,
-  // Kho khách inbox Page trên máy (SQLite): bài kiểm trả số của mã cuộc trò chuyện; mặc định như máy không đọc được kho.
-  localAccountContactRepository: `module.exports = { getPageInboxConversationNumber: (accountId, pageUid, customerUid) => {
+  // Kho khách inbox Page trên máy (SQLite): bài kiểm trả số của mã cuộc trò chuyện (chuỗi = số của chính tài khoản, hoặc cả { number, lookup });
+  // mặc định như máy không đọc được kho.
+  localAccountContactRepository: `module.exports = { findPageInboxConversation: (accountId, pageUid, customerUid) => {
     const t = globalThis.__fbTest; (t.conversationReads = t.conversationReads || []).push([accountId, pageUid, customerUid])
     if (!t.conversationNumber) throw new Error('Không mở được kho khách trên máy')
-    return t.conversationNumber(accountId, pageUid, customerUid) } }`,
+    const found = t.conversationNumber(accountId, pageUid, customerUid)
+    return found && typeof found === 'object' ? found : { number: found, lookup: found ? 'account' : 'no_customer' } } }`,
   // Thiết lập chạy của FB: bài kiểm đặt ngưỡng block treo nhỏ; còn lại dùng bản thật (đọc auto_system_settings qua client giả).
   fbwrap: `export * from ${JSON.stringify(REPO_FILE)}
 import * as real from ${JSON.stringify(REPO_FILE)}
@@ -3694,7 +3696,7 @@ ${stuck}`
       const t = globalThis.__fbTest
       const code = `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
 return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not_found', customerName, customerPsid,
-  seenThread: vars.inputDataConversationId ?? null, hasThread: 'inputDataConversationId' in vars }`
+  seenThread: vars.inputDataConversationId ?? null, hasThread: 'inputDataConversationId' in vars, seenLookup: vars.inputDataConversationLookup ?? null }`
       const once = async source => {
         const start = t.runSteps.length
         t.conversationReads = []
@@ -3704,7 +3706,9 @@ return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not
             const steps = t.runSteps.slice(start).filter(s => s.nodeId === 'send_message')
             const data = await inputs(r.entry.campaign.id)
             const uids = (await db.query('SELECT uid FROM public.auto_campaign_input_data WHERE campaign_id = $1 ORDER BY id', [r.entry.campaign.id])).rows
-            return { seen: steps.map(s => [s.output.seenThread, s.output.hasThread]), reads: t.conversationReads, account: r.entry.account.id,
+            return { seen: steps.map(s => [s.output.seenThread, s.output.hasThread]), lookups: steps.map(s => s.output.seenLookup),
+              stored: t.runs.slice(-2).map(x => [x.variables?.inputDataConversationLookup, x.variables?.inputDataConversationId ?? null]),
+              reads: t.conversationReads, account: r.entry.account.id,
               uids: uids.map(i => String(i.uid)), shape: { outs: r.out.map(o => [o.action_code, o.phase, o.ok, o.error_code, o.delivery_state]),
                 rows: r.rows.map(d => [d.status, String(d.log).replace(/"[^"]*"/g, '"…"')]), inputs: data.map(i => i.status), camp: r.camp.status } }
           }, code, {}, 2)
@@ -3718,18 +3722,33 @@ return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not
       const invalid = await once(() => 't_3100000000000001')
       const short = await once(() => '12345')
       const wrongType = await once(() => 3100000000000001)
-      for (const [label, r] of Object.entries({ missing, broken, invalid, short, wrongType })) {
+      const conflict = await once(() => ({ number: '', lookup: 'conflict' }))
+      const locked = await once(() => { throw Object.assign(new Error('database is locked: /Users/ai-do/aka_agent_local.db'), { code: 'SQLITE_BUSY' }) })
+      const oddCode = await once(() => { throw Object.assign(new Error('x'), { code: 'đường dẫn /Users/ai-do' }) })
+      const lookups = { missing: 'no_customer', broken: 'read_error', invalid: 'bad_thread', short: 'bad_thread', wrongType: 'bad_thread', conflict: 'conflict',
+        locked: 'read_error:SQLITE_BUSY', oddCode: 'read_error' }
+      for (const [label, r] of Object.entries({ missing, broken, invalid, short, wrongType, conflict, locked, oddCode })) {
         assert.deepEqual(r.seen, [[null, false], [null, false]], label + ': ' + JSON.stringify(r.seen))
         assert.deepEqual(r.shape, found.shape, label + ': kết quả lượt không đổi')
         assert.equal(r.reads.length, 2, label)
+        // Lý do không có số nằm trong biến của lượt (auto_runs.variables), không kèm câu lỗi hay đường dẫn trên máy khách.
+        assert.deepEqual(r.lookups, [lookups[label], lookups[label]], label)
+        assert.deepEqual(r.stored, [[lookups[label], null], [lookups[label], null]], label)
       }
+      // Chiến dịch nhân bản sang tài khoản chưa quét: kho trả số do tài khoản khác quét thì lượt mang số đó như thường.
+      const cloned = await once(() => ({ number: '3100000000000001', lookup: 'machine' }))
+      assert.deepEqual([cloned.seen, cloned.lookups, cloned.shape], [found.seen, ['machine', 'machine'], found.shape])
+      assert.deepEqual(cloned.stored, [['machine', '3100000000000001'], ['machine', '3100000000000001']])
+      assert.deepEqual(found.lookups, ['account', 'account'])
       // Loại chiến dịch khác không đọc kho khách inbox Page.
       t.conversationReads = []
       t.conversationNumber = () => '3100000000000001'
       try {
         const entry = await makeCampaign({ targets: 1 })
+        const before = t.runs.length
         await run(entry)
         assert.deepEqual(t.conversationReads, [])
+        assert.ok(t.runs.slice(before).every(x => !('inputDataConversationLookup' in (x.variables || {}))))
       } finally { delete t.conversationNumber }
     })
 

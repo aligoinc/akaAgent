@@ -13173,9 +13173,9 @@ export class CampaignScheduler {
     skippedLimitActionCodes: Set<string> = new Set()
   ): Promise<Record<string, unknown>> {
     const extra = campaign.extraSettings || {}
-    const pageInboxConversationNumber = campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID && detail?.uid
-      ? await this.readPageInboxConversationNumber(accountId, extra.pageInboxPageUid, detail.uid)
-      : ''
+    const pageInboxConversation = campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID
+      ? await this.readPageInboxConversation(accountId, extra.pageInboxPageUid, detail?.uid)
+      : null
     const nativeGroupShare = isNativeGroupPostShare(campaign.actionId, extra)
     const deferredContent = this.campaignContentPreparationRuns.has(campaign.id)
     if (deferredContent) this.campaignContentMediaPaths.set(campaign.id, mediaTempPaths)
@@ -13452,7 +13452,9 @@ export class CampaignScheduler {
       pageInboxPageUid: extra.pageInboxPageUid || '',
       pageInboxPageName: extra.pageInboxPageName || '',
       // Mã cuộc trò chuyện của khách (lưu lúc quét): khối gửi dùng để nhận đúng người khi Page có nhiều người trùng tên. Không có thì khối chạy như cũ.
-      ...(pageInboxConversationNumber ? { inputDataConversationId: pageInboxConversationNumber } : {}),
+      ...(pageInboxConversation?.number ? { inputDataConversationId: pageInboxConversation.number } : {}),
+      // Lấy mã đó từ đâu, hoặc vì sao không có. Khối không đọc; chỉ để tra về sau trong auto_runs.variables.
+      ...(pageInboxConversation ? { inputDataConversationLookup: pageInboxConversation.lookup } : {}),
       // Ô "Vẫn gửi khi Page có nhiều người trùng tên với khách" của chiến dịch. Khối gửi (V799): không tích mà ô tìm kiếm ra nhiều người trùng
       // nguyên tên, không xác định được ai là khách, thì không gửi (FB61). Bản app không đưa biến này thì khối chạy như trước.
       ...(campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID ? { pageInboxSendSameName: extra.pageInboxSendSameName === true } : {}),
@@ -13552,15 +13554,17 @@ export class CampaignScheduler {
 
   /**
    * Hộp thư Page: số trong mã cuộc trò chuyện `t_…` của khách, lưu ở kho khách trên máy lúc quét. Kho chỉ có trên máy đã quét và nạp
-   * SQLite nên chỉ nạp khi cần; không đọc được thì trả '' và khối gửi chạy như trước.
+   * SQLite nên chỉ nạp khi cần; không có thì khối gửi chạy như trước. `lookup` là nơi lấy được số hoặc lý do không có.
    */
-  private async readPageInboxConversationNumber(accountId: number, pageUid: unknown, customerUid: unknown): Promise<string> {
+  private async readPageInboxConversation(accountId: number, pageUid: unknown, customerUid: unknown): Promise<{ number: string; lookup: string }> {
     try {
       const repo = await import('../data/repositories/localAccountContactRepository')
-      const value = repo.getPageInboxConversationNumber(accountId, String(pageUid || ''), String(customerUid || ''))
-      return typeof value === 'string' && /^[0-9]{10,20}$/.test(value) ? value : ''
-    } catch {
-      return ''
+      const found = repo.findPageInboxConversation(accountId, String(pageUid || ''), String(customerUid || ''))
+      return typeof found.number === 'string' && (found.number === '' || /^[0-9]{10,20}$/.test(found.number)) ? found : { number: '', lookup: 'bad_thread' }
+    } catch (error) {
+      // Chỉ giữ mã lỗi (SQLITE_BUSY, ERR_DLOPEN_FAILED…), không chép câu lỗi vì có đường dẫn trên máy khách.
+      const code = String((error as { code?: unknown } | null)?.code || '')
+      return { number: '', lookup: /^[A-Z][A-Z0-9_]{1,40}$/.test(code) ? `read_error:${code}` : 'read_error' }
     }
   }
 
