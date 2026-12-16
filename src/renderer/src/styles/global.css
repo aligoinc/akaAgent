@@ -28491,6 +28491,11 @@ body.theme-light .campaign-page-shell.is-new { background: #eef2f8; }
 /* Khung bên phải (CampaignSidePane), tổ chức như Web: hàng nút Chi tiết · Tiến trình · Trợ lý rồi tới nội dung của mục đang xem. */
 .campaign-side-pane { grid-column: 3; grid-row: 1 / -1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-secondary); border: 1px solid var(--border-default); border-radius: 10px; }
 .campaign-side-pane.is-expanded { grid-column: 1 / -1; z-index: 30; box-shadow: var(--shadow-lg); }
+/* Nút nổi Trợ lý aka ở góc dưới phải (vị trí mặc định) nằm đè lên góc dưới của khung bên phải: chừa chỗ để nút Gửi của Trợ lý và nút chuyển
+   trang cuối bảng Chi tiết / dòng cuối Tiến trình không nằm dưới nút nổi (cuộn hết thì phần cuối nằm trên nút). */
+body:has(.aka-assistant-launcher.is-corner:not(.is-open)) .campaign-side-pane .assistant-chat-input { padding-right: 72px; }
+body:has(.aka-assistant-launcher.is-corner:not(.is-open)) .campaign-side-pane .detail-dock-tab-content,
+body:has(.aka-assistant-launcher.is-corner:not(.is-open)) .campaign-side-pane .log-panel-content { padding-bottom: 64px; }
 .campaign-side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .campaign-side-body[hidden] { display: none; }
 .campaign-side-body > .campaign-panel { height: 100%; border-radius: 0; }

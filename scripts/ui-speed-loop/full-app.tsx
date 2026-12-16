@@ -19,6 +19,71 @@ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { wri
 window.open = ((url?: string | URL) => { state.browser.push(String(url)); return null }) as typeof window.open
 
 const { POOL, handlers } = makePoolHandlers(state)
+const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+
+// Hỏi đáp chiến dịch giả: một agent của nhóm Desktop, mỗi chiến dịch một hội thoại; câu hỏi được trả lời sau 8 giây như bộ trả lời thật.
+state.aiCalls = []
+const threads = new Map<number, { id: number; campaignId: number | null; messages: any[]; unread: boolean }>()
+const campaignOf = (id: number | null) => POOL.campaigns.find((row: any) => row.id === id)
+const threadView = (thread: { id: number; campaignId: number | null; messages: any[]; unread: boolean }) => {
+  const last = thread.messages.at(-1)
+  const campaign = campaignOf(thread.campaignId)
+  return { id: thread.id, projectId: 2, projectCode: 'hoi-dap-chien-dich-desktop', projectName: 'Hỏi đáp chiến dịch', name: last?.question ?? '', firstQuestion: thread.messages[0]?.question ?? '',
+    campaignId: thread.campaignId, campaignName: campaign?.name ?? null, accountId: campaign?.accountId ?? null, accountName: null, status: 'đang mở', source: 'desktop',
+    revision: thread.messages.length * 2 + thread.messages.filter(item => item.status === 'hoàn thành').length, messageCount: thread.messages.length, lastMessageSeq: thread.messages.length,
+    lastMessageStatus: last?.status ?? null, lastMessageAt: last?.askedAt ?? at(0), lastReadSeq: thread.unread ? thread.messages.length - 1 : thread.messages.length, unread: thread.unread, createdAt: thread.messages[0]?.askedAt ?? at(0) }
+}
+const ask = (thread: { id: number; campaignId: number | null; messages: any[]; unread: boolean }, payload: any) => {
+  const askedAt = at(0)
+  const message = { id: 700 + thread.id * 50 + thread.messages.length, threadId: thread.id, seq: thread.messages.length + 1, requestId: payload.requestId, question: payload.question, images: [], status: 'chờ câu trả lời',
+    threadRev: thread.messages.length + 1, progressNote: null, answer: null, answerJson: null, askedAt, queuedAt: askedAt, startedAt: null, answeredAt: null, completedAt: null, deadlineAt: at(20),
+    errorCode: null, errorMessage: null, rating: null }
+  thread.messages.push(message)
+  setTimeout(() => {
+    const campaign = campaignOf(thread.campaignId)
+    Object.assign(message, { status: 'hoàn thành', answer: `Chiến dịch "${campaign?.name ?? ''}" đang ở trạng thái ${campaign?.status ?? 'không rõ'}. Đây là câu trả lời của bản chạy thử.`, answeredAt: at(0), completedAt: at(0) })
+    thread.unread = true
+  }, 8000)
+}
+const messagesOf = (thread: any) => ({ changed: true, full: true, revision: threadView(thread).revision, thread: threadView(thread), messages: thread.messages, hasMore: false, serverTime: at(0) })
+const aiChat = (action: string, payload: any): any => {
+  state.aiCalls.push(action)
+  const serverTime = at(0)
+  if (action === 'agents') return { enabled: true, serverTime, limits: { maxQuestionLength: 4000, maxPendingPerStaff: 3, maxQuestionsPerDay: 50 }, groups: [{ id: 2, code: 'akaagent-desktop', name: 'akaAgent Desktop', description: '', projects: [{
+    id: 2, code: 'hoi-dap-chien-dich-desktop', name: 'Hỏi đáp chiến dịch', description: 'Trả lời câu hỏi về một chiến dịch.', defaultQuestion: '', suggestedQuestions: ['Vì sao chiến dịch chưa chạy?', 'Khi nào gửi xong?'], intakeSchema: [],
+    appliesTo: { platforms: [], actionIds: [] }, requiresCampaign: true, timeoutSeconds: 1200, version: 2 }] }] }
+  if (action === 'open') {
+    const thread = { id: threads.size + 1, campaignId: payload.campaignId ?? null, messages: [] as any[], unread: false }
+    threads.set(thread.id, thread)
+    ask(thread, payload)
+    return messagesOf(thread)
+  }
+  const thread = threads.get(Number(payload.threadId))
+  if (action === 'ask' && thread) { ask(thread, payload); return messagesOf(thread) }
+  if (action === 'sync' && thread) return messagesOf(thread)
+  if (action === 'messages') return { messages: [], hasMore: false, serverTime }
+  if (action === 'cancel' && thread) { const item = thread.messages.find(row => row.id === payload.messageId); if (item && item.status !== 'hoàn thành') item.status = 'đã hủy'; return messagesOf(thread) }
+  if ((action === 'rate' || action === 'retry') && thread) return messagesOf(thread)
+  if (action === 'sync_pending' || action === 'threads') {
+    const items = [...threads.values()].filter(item => !payload.campaignId || item.campaignId === payload.campaignId).map(threadView).reverse()
+    return action === 'threads' ? { items, nextCursor: null, serverTime } : { items, serverTime }
+  }
+  if (action === 'mark_read' && thread) { thread.unread = false; return { ok: true, lastReadSeq: thread.messages.length } }
+  if (action === 'mark_read') return { ok: true, lastReadSeq: 0 }
+  throw new Error(`action chưa giả lập: ${action}`)
+}
+
+// Tiến trình: hai chiến dịch đang chạy có dòng mới đều đặn (như máy chạy chiến dịch gửi về), sau khi đăng nhập.
+let seq = 0
+const pushLogs = (rows: Array<[string, number]>) => { for (const listener of state.batchListeners) listener({ logs: rows.map(([message, campaignId]) => ({ timestamp: new Date().toISOString(),
+  message: `${message}${message.endsWith('#') ? ++seq : ''}`, accountId: campaignOf(campaignId)?.accountId, campaignId, campaignName: campaignOf(campaignId)?.name })), droppedLogs: 0, logUpdatedIds: [], statusSignals: [] }) }
+setInterval(() => {
+  if (!signedIn) return
+  const running = POOL.campaigns.filter((row: any) => row.status === 'đang chạy' && !row.isDelete)
+  if (!running.length) return
+  const campaign = running[seq % running.length]
+  pushLogs([[seq % 5 === 4 ? '❌ Không gửi được cho khách #' : '✅ Đã gửi tin cho khách #', campaign.id]])
+}, 5000)
 
 const user = {
   staffId: 41, organizationId: 1, name: 'Người thử', username: TEST_USERNAME, organizationName: 'Tổ chức thử', isAdminAkabiz: false, isAdmin: true,
@@ -51,9 +116,10 @@ const auth: Record<string, (...args: any[]) => unknown> = {
   getDesktopAccountSnapshot: () => ({ version: 'v1', catalog: POOL.accounts, states: POOL.accounts }),
   listAccounts: () => POOL.accounts,
   listCampaignActions: () => POOL.actions.map(([id, name, flatformType]: string[]) => ({ id, name, flatformType, isActive: true, isDelete: false })),
-  aiChatCall: () => ({ ok: false, code: 'ai_chat_not_ready', message: '' }),
+  aiChatCall: (action: string, payload: any) => ({ ok: true, data: aiChat(action, payload ?? {}) }),
   emailPromptCall: () => ({ ok: false, code: 'not_installed', message: '' }),
   keywordBotCall: () => ({ ok: false, code: 'not_installed', message: '' }),
+  aiChatUploadImage: () => ({ ok: false, code: 'ai_chat_images_not_ready', message: '' }),
   createCampaign: (data: any) => { state.created.push(data); return { ...data, id: 990_000 + state.created.length, log: '', isDelete: false } }
 }
 const all: Record<string, any> = { ...handlers, ...auth }
@@ -81,5 +147,5 @@ const stub = (path: string): any => new Proxy(function () {}, {
   }
 })
 ;(window as any).electronAPI = stub('')
-;(window as any).smoke = { state, campaigns: POOL.campaigns }
+;(window as any).smoke = { state, campaigns: POOL.campaigns, pushLogs }
 createRoot(document.getElementById('root')!).render(<App />)

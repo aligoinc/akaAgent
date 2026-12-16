@@ -266,6 +266,41 @@ async function main() {
     }
     if (shots) await page.screenshot({ path: path.join(shots, `pool-s${seed}-1280.png`) })
 
+    // 3c. Bấm một dòng giữa danh sách (laptop 1280px, khung phải mở rộng ra Chi tiết): danh sách không nhảy về đầu, dòng vừa bấm nằm trọn
+    // trong tầm nhìn, và không khung nào khác bị cuộn (trước 16/12/2026: chọn chiến dịch làm danh sách bị gỡ một khung hình, vùng cuộn về 0).
+    // Cuộn danh sách rồi bấm chuột tại chỗ: lệnh bấm của Playwright tự cuộn cả khung cha để thấy phần tử, làm lệch phép đo.
+    const pickRow = index => page.evaluate(i => {
+      const scroller = document.querySelector('.campaign-table-scroll'), row = document.querySelectorAll('.campaign-row2')[i]
+      if (!row) return null
+      scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 60
+      const name = row.querySelector('.campaign-row2-text > strong').getBoundingClientRect()
+      return { x: name.left + 8, y: name.top + name.height / 2, top: scroller.scrollTop }
+    }, index)
+    const outerScrolled = () => page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('*')]
+      .filter(el => el && el.scrollTop > 0 && !el.matches('.campaign-table-scroll') && !el.closest('.campaign-side-pane'))
+      .map(el => `${String(el.className || el.tagName).slice(0, 40)}|${el.parentElement ? String(el.parentElement.className).slice(0, 40) : ''}|${(el.textContent || '').trim().slice(0, 30)}=${Math.round(el.scrollTop)}`))
+    for (const index of [Math.floor(campaigns.length / 2), campaigns.length - 3]) {
+      const at = await pickRow(index)
+      if (!at) continue
+      const outerBefore = await outerScrolled()
+      await page.waitForTimeout(150)
+      await page.mouse.click(at.x, at.y)
+      await page.waitForTimeout(700)
+      const after = await page.evaluate(() => {
+        const scroller = document.querySelector('.campaign-table-scroll'), selected = document.querySelector('.campaign-row2.is-selected')
+        const a = scroller.getBoundingClientRect(), b = selected?.getBoundingClientRect()
+        return { top: scroller.scrollTop, visible: !!b && b.top >= a.top - 1 && b.bottom <= a.bottom + 1 }
+      })
+      const outer = await outerScrolled()
+      book.check('ui.select.scroll: bấm dòng giữa danh sách mà danh sách nhảy về đầu', !(at.top > 200 && after.top < 50), { index, before: at.top, after: after.top })
+      book.check('ui.select.visible: dòng vừa bấm không nằm trọn trong tầm nhìn', after.visible, { index, before: at.top, after: after.top })
+      book.check('ui.select.outer: chọn chiến dịch làm cuộn khung khác ngoài danh sách', outer.every(item => outerBefore.includes(item)), { index, outer, outerBefore })
+      // Bấm lại dòng đang chọn để bỏ chọn.
+      const again = await page.evaluate(() => { const name = document.querySelector('.campaign-row2.is-selected .campaign-row2-text > strong')?.getBoundingClientRect(); return name && { x: name.left + 8, y: name.top + name.height / 2 } })
+      if (again) { await page.mouse.click(again.x, again.y); await page.waitForTimeout(300) }
+    }
+    await page.evaluate(() => { document.querySelector('.campaign-table-scroll').scrollTop = 0 })
+
     // 4. màn hẹp
     await page.setViewportSize({ width: 1024, height: 700 })
     await page.waitForTimeout(400)

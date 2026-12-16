@@ -6,11 +6,23 @@ import { aiChatTransport } from './aiChatTransport'
 
 const AGENTS_MAX_AGE_MS = 10 * 60_000
 
+// refresh() của bộ theo dõi dùng chung lượt đọc đang chạy, nên một thay đổi xảy ra sau khi lượt đó bắt đầu (đánh dấu đã đọc, có câu trả lời)
+// sẽ nhận dữ liệu cũ, và không có lượt đọc nào sau đó khi không còn câu chờ (chấm "có câu trả lời mới" đứng mãi). Đếm số lượt đọc đã mở để biết
+// refresh() có mở lượt mới không (refreshAiChatAttention).
+let attentionReadsStarted = 0
 /**
  * Hội thoại còn câu chờ hoặc có kết quả chưa xem của nhân viên đang đăng nhập (chấm báo ở tab Trợ lý và nút Trợ lý
  * của chiến dịch). Một bộ điều khiển cho cả trang: mọi nơi dùng chung một request.
  */
-export const aiChatAttention = new AiChatAttentionController({ transport: aiChatTransport })
+export const aiChatAttention = new AiChatAttentionController({
+  transport: { ...aiChatTransport, pending: signal => { attentionReadsStarted++; return aiChatTransport.pending(signal) } }
+})
+/** Đọc lại chấm báo sau một thay đổi: refresh() trả lượt đang dở (bắt đầu trước thay đổi) thì chờ lượt đó xong rồi đọc thêm một lượt. */
+export function refreshAiChatAttention(): void {
+  const started = attentionReadsStarted
+  const loading = aiChatAttention.refresh()
+  if (attentionReadsStarted === started) void loading.then(() => aiChatAttention.refresh())
+}
 
 const visible = () => document.visibilityState === 'visible'
 
@@ -95,7 +107,7 @@ export function useAiChatAttention(owner?: { scopeKey: string; enabled: boolean 
 export function useAiChatThread(active: boolean): { controller: AiChatThreadController; state: AiChatControllerState } {
   const [controller] = useState(() => new AiChatThreadController({
     transport: aiChatTransport,
-    onPendingChanged: () => { void aiChatAttention.refresh() }
+    onPendingChanged: refreshAiChatAttention
   }))
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   useEffect(() => {

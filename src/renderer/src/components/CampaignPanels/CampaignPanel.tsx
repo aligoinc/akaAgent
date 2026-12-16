@@ -105,7 +105,7 @@ import type { CampaignAssistantMode, CampaignAssistantOpenRequest } from '../../
 import { aiChatProjectsForCampaign, type AiChatAgents, type AiChatProject, type AiChatSnapshot } from '../../../../shared/aiChat'
 import { AI_CHAT_DESKTOP_GROUP } from '../../../../shared/aiChatDesktop'
 import { AiChatStartModal } from '../AiChat/AiChatStartModal'
-import { aiChatAttention, useAiChatAttention } from '../AiChat/aiChatStore'
+import { refreshAiChatAttention, useAiChatAttention } from '../AiChat/aiChatStore'
 import { useCampaignDrafts } from './useCampaignDrafts'
 import ActionManagerModal from './ActionManagerModal'
 import AccountInfoView from './AccountInfoView'
@@ -5485,7 +5485,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const handleAiChatOpened = (campaign: CampaignListItem, snapshot: AiChatSnapshot) => {
     setAiChatStart(null)
     handleAskAssistant(campaign, 'agent', { snapshot })
-    void aiChatAttention.refresh()
+    refreshAiChatAttention()
   }
 
   // Bấm một số ở tab Báo cáo: mở Data ban đầu/Kết quả chạy đã lọc đúng trạng thái trên toàn thời gian (null = bỏ lọc).
@@ -5705,7 +5705,17 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     : 'Không có chiến dịch phù hợp bộ lọc'
 
   const campaignQueryPending = campaignPageResultKey !== JSON.stringify({ filters: pageFilters, page: campaignPageNumber, selectedId: selectedCampaignId, drafts: JSON.parse(draftAnchors) })
-  const showCampaignTableLoading = !campaignPageError && (showInitialCampaignLoading || showManualCampaignLoading || campaignQueryPending)
+  // Chỉ đổi chiến dịch đang chọn thì danh sách vẫn là danh sách cũ: giữ các dòng trên màn. Gỡ dòng dù một khung hình là vùng cuộn mất chiều cao
+  // và nhảy về đầu, dòng vừa bấm trôi khỏi màn (kho chiến dịch cập nhật mốc ngay sau lần vẽ đó, xem configureCampaignPage).
+  const campaignListPending = useMemo(() => {
+    try {
+      const { selectedId: _selectedId, ...result } = JSON.parse(campaignPageResultKey || '{}')
+      return JSON.stringify(result) !== JSON.stringify({ filters: pageFilters, page: campaignPageNumber, drafts: JSON.parse(draftAnchors) })
+    } catch {
+      return true
+    }
+  }, [campaignPageResultKey, pageFilters, campaignPageNumber, draftAnchors])
+  const showCampaignTableLoading = !campaignPageError && (showInitialCampaignLoading || showManualCampaignLoading || campaignListPending)
   const campaignSelectionBlocked = showCampaignTableLoading || !!campaignPageError || campaignNameSearch.trim() !== debouncedCampaignSearch.trim()
   const campaignTableRows = useMemo(() => {
     if (showCampaignTableLoading || campaignPageError) return []
@@ -6470,6 +6480,24 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   // ----- Giao diện mới -----
   const detailPaneReady = isNewLayout && (!!selectedCampaignSummary || (detailTab === 'accountInfo' && !!accountInfoAccount) || (detailTab === 'randomRun' && !!randomRunAccount))
   const detailPaneShown = detailPaneReady && detailDockOpen
+  // Chọn chiến dịch làm khung chi tiết mở ra hoặc rộng ra: danh sách hẹp lại (có khi thành thẻ cao hơn) nên dòng vừa chọn có thể bị đẩy
+  // khỏi tầm nhìn. Đưa dòng đó vào lại, chỉ khi chiến dịch đang hiện chi tiết đổi; dòng đang thấy trọn thì không cuộn. Chỉ cuộn danh sách:
+  // scrollIntoView cuộn cả các khung cha (kể cả khung gốc của app, overflow hidden), làm cả trang dịch lên.
+  const shownSelectionRef = useRef<number | null>(null)
+  useEffect(() => {
+    const id = detailPaneShown ? selectedCampaignId : null
+    if (id === shownSelectionRef.current) return
+    shownSelectionRef.current = id
+    if (id === null) return
+    window.requestAnimationFrame(() => {
+      const scroller = document.querySelector<HTMLElement>('.campaign-table-scroll')
+      const row = scroller?.querySelector<HTMLElement>(`[data-campaign-id="${id}"]`)
+      if (!scroller || !row) return
+      const view = scroller.getBoundingClientRect(), box = row.getBoundingClientRect()
+      if (box.top < view.top) scroller.scrollTop -= view.top - box.top
+      else if (box.bottom > view.bottom) scroller.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top)
+    })
+  }, [detailPaneShown, selectedCampaignId])
   const widePane = detailPaneShown && WIDE_DETAIL_TABS.has(detailTab)
   // Chưa kéo lần nào: khung hẹp tự co 380 → 300px để danh sách còn đủ 620px (dòng 4 cột). CSS luôn chừa cho danh sách ít nhất 420px.
   const paneWidth = widePane ? `${Math.max(campaignPaneWidth ?? 380, campaignWidePaneWidth ?? Math.min(760, Math.round(window.innerWidth * 0.46)))}px`

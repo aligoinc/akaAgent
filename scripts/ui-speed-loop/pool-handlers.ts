@@ -32,6 +32,8 @@ export function makePoolHandlers(state: any) {
     deleteCampaign: async (id: number) => { state.deleted.push(id); const row = campaigns.find(item => item.id === id); if (row) row.isDelete = true; return true },
     effectivenessReport: (request: any) => request.kind === 'overview' ? { ok: true, data: { totals: { success: 64, failure: 5 }, message: { responded: 14 } } } : { ok: false, code: 'x', message: 'x' },
     aiAssistantCall: () => ({ ok: false, status: 404, code: 'not_found', message: '' }),
+    // Thông tin tài khoản (bấm đúp tài khoản ở khung trái): bảng thao tác của tài khoản.
+    getAccountActionOverview: () => [],
     getCampaignLog: () => '',
     listCampaignInputDataPage: (query: any) => {
       state.dataCalls.push(structuredClone(query))

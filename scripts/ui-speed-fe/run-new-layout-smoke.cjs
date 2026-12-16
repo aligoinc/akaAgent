@@ -172,6 +172,9 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   pass('khung bên phải như Web: ba mục ngang hàng giữ nguyên nội dung, Mở rộng / Thu nhỏ, thu gọn thành dải nút và nhớ lại, chấm báo hoạt động mới')
 
   // 5. Menu: nút "Hành động" (như Web) và chuột phải
+  // Bỏ chọn chiến dịch giữ nguyên chỗ cuộn của danh sách (16/12/2026): cuộn tới dòng trước, vì menu tự đóng khi danh sách cuộn và sự kiện
+  // cuộn của lệnh bấm tới sau khi menu đã mở.
+  await row('Nhắn khách cũ').scrollIntoViewIfNeeded(); await page.waitForTimeout(250)
   await row('Nhắn khách cũ').getByRole('button', { name: /^Hành động của / }).click()
   const menu = page.locator('.campaign-action-menu')
   await menu.waitFor()
@@ -457,6 +460,7 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
 
   // 8b. Hỏi đáp về một chiến dịch: khung tự mở mục Trợ lý, kể cả đang thu gọn; chấm báo lúc đang chờ và lúc có câu trả lời chưa xem.
   await side.getByRole('button', { name: 'Thu gọn khung bên phải' }).click()
+  await row('Nhắn khách cũ').scrollIntoViewIfNeeded(); await page.waitForTimeout(250)
   await row('Nhắn khách cũ').locator('.campaign-row2-more').click()
   await page.getByRole('menuitem', { name: 'Hỏi đáp về chiến dịch' }).click()
   await page.getByRole('button', { name: 'Khi nào gửi xong?' }).click()
@@ -472,8 +476,17 @@ withSmokePage('new-layout-smoke.tsx', { width: 1440, height: 900 }, async ({ pag
   const marksBefore = await page.evaluate(() => window.smoke.state.aiCalls.filter(item => item === 'mark_read').length)
   await page.waitForTimeout(1200)
   assert.equal(await page.evaluate(() => window.smoke.state.aiCalls.filter(item => item === 'mark_read').length), marksBefore, 'khung đang thu gọn thì không được tính là khách đã xem câu trả lời')
+  // Mở Trợ lý xem câu trả lời khi lượt đọc chấm báo trước đó còn dở (trả lời chậm): chấm phải tắt sau khi đánh dấu đã đọc (trước 16/12/2026
+  // lượt đọc dở trả dữ liệu cũ nên chấm "có kết quả mới" đứng mãi).
+  await page.evaluate(() => { window.smoke.state.aiPendingDelay = 600; window.smoke.aiAnswered() })
+  await side.locator('.campaign-side-rail-item', { hasText: 'Trợ lý' }).click()
+  await page.waitForFunction(count => window.smoke.state.aiCalls.filter(item => item === 'mark_read').length > count, marksBefore)
+  await page.waitForFunction(() => !document.querySelector('.campaign-side-pane .campaign-side-dot'), undefined, { timeout: 5000 })
+    .catch(() => { throw new Error('đã xem câu trả lời mà chấm "có kết quả mới" của Trợ lý vẫn còn') })
+  await page.evaluate(() => { window.smoke.state.aiPendingDelay = 0 })
+  await side.getByRole('button', { name: 'Thu gọn khung bên phải' }).click()
   await toProgress0()
-  pass('hỏi Trợ lý: khung tự mở đúng mục cả khi đang thu gọn, chấm chờ trả lời / có kết quả mới, thu gọn thì không tính là đã xem')
+  pass('hỏi Trợ lý: khung tự mở đúng mục cả khi đang thu gọn, chấm chờ trả lời / có kết quả mới, thu gọn thì không tính là đã xem, xem xong chấm tắt')
 
   // 9. Cửa sổ hẹp
   await page.setViewportSize({ width: 1180, height: 720 })

@@ -63,7 +63,9 @@ const aiChat = (action: string, payload: any): any => {
       progressNote: null, answer: null, answerJson: null, askedAt: serverTime, queuedAt: serverTime, startedAt: null, answeredAt: null, completedAt: null, deadlineAt: at(20), errorCode: null, errorMessage: null, rating: null })
     return { changed: true, full: true, revision: state.aiMessages.length, thread: aiThread(), messages: state.aiMessages, hasMore: false, serverTime }
   }
-  if (action === 'sync') return { changed: false, revision: aiThread().revision, lastReadSeq: state.aiMessages.length, serverTime }
+  // Hội thoại đổi (có câu trả lời, đánh dấu đã đọc) thì trả cả hội thoại, như máy chủ thật.
+  if (action === 'sync') return payload.afterRevision === aiThread().revision ? { changed: false, revision: aiThread().revision, lastReadSeq: aiThread().lastReadSeq, serverTime }
+    : { changed: true, full: true, revision: aiThread().revision, thread: aiThread(), messages: state.aiMessages, hasMore: false, serverTime }
   if (action === 'sync_pending') return { items: state.aiMessages.length ? [aiThread()] : [], serverTime }
   if (action === 'threads') return { items: state.aiMessages.length ? [aiThread()] : [], nextCursor: null, serverTime }
   if (action === 'mark_read') { state.aiUnread = false; return { ok: true, lastReadSeq: state.aiMessages.length } }
@@ -71,7 +73,10 @@ const aiChat = (action: string, payload: any): any => {
 }
 
 const handlers: Record<string, any> = {
-  aiChatCall: (action: string, payload: any) => ({ ok: true, data: aiChat(action, payload) }),
+  // state.aiPendingDelay: lượt đọc chấm báo (sync_pending) trả lời chậm, để dựng lại lúc khách đánh dấu đã đọc trong khi lượt đọc trước còn dở.
+  aiChatCall: (action: string, payload: any) => action === 'sync_pending' && state.aiPendingDelay
+    ? new Promise(resolve => { const data = aiChat(action, payload); setTimeout(() => resolve({ ok: true, data }), state.aiPendingDelay) })
+    : ({ ok: true, data: aiChat(action, payload) }),
   platform: 'darwin',
   listCampaignDrafts: () => ({ items: [], total: 0 }), listAutomations: () => ({ items: [], total: 0, pageSize: 100 }), listAutomationExecutions: () => ({ items: [], total: 0, overallTotal: 0, pageSize: 100 }),
   listCampaignAutomationDetails: () => ({ items: [], total: 0, overallTotal: 0, pageSize: 100 }),

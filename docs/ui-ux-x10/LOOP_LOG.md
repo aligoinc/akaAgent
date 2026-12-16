@@ -279,3 +279,33 @@ Anh yêu cầu (kèm 2 ảnh chụp Web): khung thông tin chiến dịch tươn
 | 5 nhóm của Chi tiết ở khung 316–338px | "Nhật ký" rơi xuống hàng hai | một hàng |
 
 Kiểm: `run-new-layout-smoke` 15 nhóm (thêm khung phải và hỏi Trợ lý); đo 135 trạng thái (cửa sổ 1000–2560px × mục × mở rộng / thu gọn / kéo rộng hai khung, có chấm báo) 0 lỗi tràn hay cắt nút; `run-pool-ui` hạt giống 140–142 0 lỗi; `run-quick-create-smoke` 12; `run-ui-speed-smoke` 10; `command-palette-smoke`, `row-view-smoke`, `scripts/ui-speed/*`, `account-list-view-smoke`, `run-account-list-view-ui-smoke`, `run-account-sites-ui-smoke` đạt; typecheck sạch. Giao diện cũ: 935 phần tử giống hệt trước / sau. Chưa chạy với tài khoản thật.
+
+## Thử khung bên phải bằng tay trong cửa sổ app (16/12/2026)
+
+Anh yêu cầu: "Mở app thật và test trực tiếp. Xem luồng có hoạt động đúng như vậy hay không", dùng tài khoản test. Cửa sổ thử chạy cả app (màn đăng nhập, App.tsx) với máy chủ giả trong trang, tài khoản `test` / `123`, data mẫu đã che; bấm chuột và gõ phím thật qua CDP. Máy chủ giả thêm Hỏi đáp (trả lời sau 8 giây) và dòng tiến trình mỗi 5 giây.
+
+| Luồng | Kết quả |
+|---|---|
+| Mở lại app: khung nhớ thu gọn | đạt |
+| Thu gọn, có dòng mới: chấm ở nút Tiến trình, khung không tự mở | đạt |
+| Bấm chiến dịch khi đang thu gọn: mở Chi tiết, nhóm Kết quả / Kết quả chạy, lần mở app sau vẫn thu gọn | đạt |
+| Bấm một chiến dịch giữa danh sách | **lỗi 1**: danh sách nhảy về đầu, dòng vừa bấm trôi khỏi màn (có từ trước, cả giao diện cũ) |
+| Bấm chiến dịch khi khung đang thu gọn / hẹp: khung rộng ra, danh sách hẹp lại | **lỗi 2**: dòng vừa bấm bị đẩy xuống dưới đáy |
+| Mở rộng ở Chi tiết, đổi sang Tiến trình vẫn mở rộng, Thu nhỏ, bấm lại dòng để bỏ chọn | đạt |
+| Hỏi đáp từ dòng: khung tự mở Trợ lý, chấm chờ trả lời, câu trả lời về thì chấm "có kết quả mới" | đạt |
+| Xem câu trả lời | **lỗi 3**: chấm "có kết quả mới" ở nút Trợ lý và nút Hỏi đáp trên dòng không tắt |
+| Nút nổi Trợ lý aka ở góc dưới phải | **lỗi 4**: che nút Gửi của Trợ lý và nút chuyển trang cuối bảng Chi tiết |
+| Hỏi tiếp bằng Enter, sang Tiến trình chờ, quay lại đọc | đạt sau khi sửa lỗi 3 |
+| Bấm đúp tài khoản ở khung trái: Thông tin tài khoản, nút "Quay lại chiến dịch …" | đạt (trang thử thiếu IPC `getAccountActionOverview`, đã thêm vào trang thử) |
+| Cửa sổ 1180×760, 1280×800, 1920×1080 | không tràn ngang, ba mục một hàng |
+| Bàn phím: Tab giữa các nút, Enter / Space mở rộng, thu nhỏ, thu gọn, mở lại; con trỏ chuyển đúng nút | đạt |
+
+Nguyên nhân và cách sửa:
+1. Đổi chiến dịch đang chọn làm khoá câu hỏi trang đổi, kho chiến dịch bỏ qua lần đọc lại nhưng cập nhật mốc sau lần vẽ, nên danh sách bị gỡ một khung hình và vùng cuộn về 0. Nay chỉ coi danh sách là "đang tải" khi bộ lọc / trang / nháp đổi (`campaignListPending` ở `CampaignPanel.tsx`).
+2. Khi chiến dịch đang hiện chi tiết đổi, cuộn danh sách vừa đủ để dòng đó hiện trọn. Không dùng `scrollIntoView`: lệnh này cuộn cả khung gốc của app (bài kiểm bắt được cả trang dịch lên 25px).
+3. `refresh()` của bộ theo dõi chấm báo (`src/shared/aiChat.ts`, chép từ WebApp, không sửa) trả lượt đọc đang dở nếu có, nên đánh dấu đã đọc trong lúc đó nhận dữ liệu cũ, và không còn câu chờ thì không có lượt đọc nào sau đó. `refreshAiChatAttention` (aiChatStore.ts) đếm số lượt đọc đã mở; lượt trả về bắt đầu trước thay đổi thì đọc thêm một lượt.
+4. Khi nút nổi ở vị trí mặc định, chừa 72px bên phải ô gõ câu hỏi và 64px cuối vùng cuộn của Chi tiết / Tiến trình trong khung phải.
+
+Bài kiểm: `run-new-layout-smoke` thêm ca chấm Trợ lý tắt sau khi đọc (máy chủ giả trả lời chậm 600 ms; bỏ bản sửa 3 thì hỏng), sửa hai chỗ bài kiểm vô tình dựa vào lỗi 1 (cuộn tới dòng trước khi mở menu); `run-pool-ui` thêm ca bấm dòng giữa danh sách ở laptop 1280px (bỏ bản sửa 1 thì hỏng) và kiểm không khung nào ngoài danh sách bị cuộn. Kết quả: `run-new-layout-smoke` 15 nhóm đạt, `run-pool-ui` hạt giống 150–151 0 lỗi, typecheck sạch, giao diện cũ giống hệt trước khi sửa.
+
+Thấy mà chưa sửa: thanh tab trạng thái bị cắt khi khung phải rộng ra 538px (cuộn ngang được, có từ khi khung tự nới); bảng Kết quả chạy khi mở rộng có thanh cuộn ngang; sau khi bấm đúp tài khoản còn một dấu chọn chữ trong thẻ tài khoản; tiêu đề "Thông tin tài khoản" lặp hai lần trong khung.
