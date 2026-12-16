@@ -73,6 +73,8 @@ dịch khác không đọc kho.
 
 ## Tìm mã theo mọi tài khoản trên máy (16/12/2026, anh: "ok sửa đi")
 
+Merge `dev_3` qua [PR #1031](https://github.com/aligoinc/akaAgent/pull/1031) 16/12/2026 theo yêu cầu, chưa build Desktop.
+
 Kiểm sau khi khách lên 12.1.0: nhân viên duy nhất chạy loại này bằng bản mới lúc đó có 1.280 lượt mà **0 lượt có mã**, cả 22 lượt trùng tên đều
 `skip: no_thread`. Khách quét danh sách bằng vài tài khoản rồi nhân bản chiến dịch sang tài khoản khác (18 tài khoản, cùng tổ chức): khoảng 91%
 người nhận xuất hiện lần đầu ở tài khoản khác với tài khoản đang chạy, mà kho lại tra đúng tài khoản đang chạy. Khoảng 9% còn lại đúng tài khoản
