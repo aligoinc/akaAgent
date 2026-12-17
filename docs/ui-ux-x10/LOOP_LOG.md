@@ -1,6 +1,6 @@
 # Vòng kiểm thử phương án tốc độ và giao diện (docs/UI_UX_SPEED_PLAN.md)
 
-Bắt đầu 16/12/2026, nhánh `claude/ui-ux-x10-dev3-loop`, nay đổi tên `akaagent_v2` (mốc trước vòng lặp: `2216cc181`).
+Bắt đầu 16/12/2026, nhánh `claude/ui-ux-x10-dev3-loop`, đổi tên `akaagent_v2` ngày 16/12 rồi `dev_v2` ngày 17/12 (mốc trước vòng lặp: `2216cc181`).
 Yêu cầu: lặp "lấy mẫu ngẫu nhiên → kiểm → sửa → kiểm lại mẫu cũ" tới khi 3 vòng liền không còn lỗi.
 Phương án sửa: agent mô hình cao hơn viết; Claude code giao diện / `src/shared` / bài kiểm, Codex chỉ code tiến trình chính.
 
