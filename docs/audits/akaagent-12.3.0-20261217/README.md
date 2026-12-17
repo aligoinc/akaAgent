@@ -17,7 +17,7 @@ Yêu cầu của anh: "deploy rồi build luôn đi" (khoảng 18:45 VN 17/12), 
 - **Thời gian build:** 20:18:09–20:21:51 VN. Đầu vào build (3.244 tệp) không đổi giữa trước và sau khi build.
 - **Nơi lưu:** bộ cài ở `dist/build-12.3.0/` (có `SHA256SUMS`), bằng chứng ở `dist/build-12.3.0-work/`.
 - **Không build App Server:** từ 12.2.0, phần dùng chung với App Server chỉ đổi đường TikTok Tìm kiếm (`campaignScheduler.ts`, `campaignRepository.ts`, `campaignActionRepository.ts`, #1040). TikTok chỉ chạy trên Desktop; đường Zalo Server không đổi.
-- **Chưa phát hành.**
+- **Phát hành:** anh báo "đã phát hành". Feed Windows, Mac, Mac Intel trả 12.3.0; bộ cài tải lên akabiz.net lúc 20:25:22–20:25:45 VN 17/12, số byte trùng bộ cài lần 2 (154.793.242 / 183.977.416 / 191.115.779) và khác lần 1 (chưa tải về để so sha256).
 
 ## Mới so với 12.2.0
 

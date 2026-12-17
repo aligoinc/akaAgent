@@ -158,7 +158,7 @@
     }
   ],
   "uploaded": false,
-  "published": false,
+  "published": true,
   "database_changed": false,
   "app_server_built": false,
   "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.3.0-work",
@@ -221,5 +221,15 @@
       "passed": 203,
       "unlisted_failed": 11
     }
+  },
+  "publish": {
+    "feed": {
+      "version_win.txt": "12.3.0",
+      "version_mac.txt": "12.3.0",
+      "version_mac_intel.txt": "12.3.0"
+    },
+    "uploaded_gmt": "2026-12-17 13:25:22-13:25:45",
+    "content_length_matches": "round 2",
+    "sha256_downloaded": false
   }
 }
