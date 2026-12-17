@@ -9,6 +9,7 @@ import { getSupabaseClient } from '../supabaseClient'
 import { WEB_FIND_DATA_ACTION_IDS } from '../../../shared/webScan'
 import { TIKTOK_COMMENT_SEEDING_ACTION_ID } from '../../../shared/tiktok'
 import { TIKTOK_MESSAGE_ACTION_ID } from '../../../shared/tiktokMessage'
+import { TIKTOK_SEARCH_ACTION_ID } from '../../../shared/tiktokSearch'
 import { mapCampaignActionFromDB } from '../mappers'
 import {
   canUseCampaignActionWithEntitlements,
@@ -96,12 +97,12 @@ export async function listCampaignActions(): Promise<CampaignAction[]> {
     if (webError) console.warn('[campaign-actions] Không đọc được loại chiến dịch quét data website:', webError.message)
     for (const row of webRows || []) if (!rows.some(item => item.id === row.id)) rows.push(row)
   }
-  // Hai loại TikTok để is_active = false cho Desktop cũ. Đọc chung khi tổ chức bật tiktok.campaigns.
+  // Các loại TikTok để is_active = false cho Desktop cũ. Đọc chung khi tổ chức bật tiktok.campaigns.
   if (isCurrentUserTiktokEnabled()) {
     const { data: ttRows, error: ttError } = await client()
       .from('auto_campaign_actions')
       .select('*')
-      .in('id', [TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_MESSAGE_ACTION_ID])
+      .in('id', [TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_MESSAGE_ACTION_ID, TIKTOK_SEARCH_ACTION_ID])
       .eq('is_delete', false)
     if (ttError) console.warn('[campaign-actions] Không đọc được loại chiến dịch TikTok:', ttError.message)
     for (const row of ttRows || []) if (!rows.some(item => item.id === row.id)) rows.push(row)

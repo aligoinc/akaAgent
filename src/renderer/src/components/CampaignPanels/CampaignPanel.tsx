@@ -83,7 +83,7 @@ import {
 } from './foundDataModel'
 import { useFoundFacebookGroupCards } from './useFoundFacebookGroupCards'
 import { collectWebScanRecords, webScanFieldColumns } from './webScanFoundModel'
-import { collectTiktokOwners, tiktokFoundColumns } from './tiktokFoundModel'
+import { TIKTOK_SEARCH_FOUND_COLUMNS, collectTiktokOwners, collectTiktokSearchFound, tiktokFoundColumns, tiktokSearchFoundValue } from './tiktokFoundModel'
 import { extractTiktokBioContacts, tiktokCollectFieldValue } from '../../../../shared/tiktokCollect'
 import { getWebScanSite, isWebFindDataAction, normalizeWebScanCampaignSettings, WEB_SCAN_SITE_LABELS } from '../../../../shared/webScan'
 import { facebookGroupUrlKey } from '../../../../shared/facebookSearchGroupCard'
@@ -3926,9 +3926,14 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const isSelectedZaloMessagePhoneCampaign = selectedCampaignSummary?.actionId === ZALO_MESSAGE_PHONE_ACTION_ID
   const isSelectedEmailClickTrackingCampaign = isSelectedEmailCampaign && selectedCampaignSummary?.relationSettings.emailCheckLinkClicks === true
   const isSelectedTiktokSeedingCampaign = selectedCampaignSummary?.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
-  // Tab "Log tìm bài" dùng chung cho Comment seeding Facebook và TikTok (TikTok gọi là "Log tìm video").
-  const isSelectedCommentSeedingFeedCampaign = selectedCampaignSummary?.actionId === COMMENT_SEEDING_FEED_ACTION_ID || isSelectedTiktokSeedingCampaign
-  const postSearchLogLabel = isSelectedTiktokSeedingCampaign ? 'Log tìm video' : 'Log tìm bài'
+  const isSelectedTiktokSearchCampaign = selectedCampaignSummary?.actionId === 'tiktok_search'
+  // Tab "Log tìm bài" dùng chung cho Comment seeding Facebook, Comment seeding TikTok ("Log tìm video") và Tìm kiếm TikTok
+  // ("Log tìm kiếm": cả tài khoản lẫn video).
+  const isSelectedCommentSeedingFeedCampaign = selectedCampaignSummary?.actionId === COMMENT_SEEDING_FEED_ACTION_ID
+    || isSelectedTiktokSeedingCampaign || isSelectedTiktokSearchCampaign
+  const postSearchLogLabel = isSelectedTiktokSearchCampaign ? 'Log tìm kiếm' : isSelectedTiktokSeedingCampaign ? 'Log tìm video' : 'Log tìm bài'
+  const postSearchLogLinkLabel = isSelectedTiktokSearchCampaign ? 'Link' : isSelectedTiktokSeedingCampaign ? 'Link video' : 'Link bài'
+  const postSearchLogContentLabel = isSelectedTiktokSearchCampaign ? 'Caption / giới thiệu' : isSelectedTiktokSeedingCampaign ? 'Caption' : 'Nội dung bài'
   const relatedAutomationById = useMemo(
     () => new Map(relatedAutomations.map(automation => [automation.id, automation])),
     [relatedAutomations]
@@ -4085,6 +4090,11 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     [isSelectedTiktokSeedingCampaign, selectedCampaignConfig]
   )
   const isSelectedTiktokCollectCampaign = selectedTiktokCollect?.enabled === true
+  // TikTok - Tìm kiếm & tương tác: tab "Data tìm được" luôn có (anh chốt 17/12/2026, như Tìm kiếm data Facebook).
+  const tiktokSearchFound = useMemo(
+    () => isSelectedTiktokSearchCampaign ? collectTiktokSearchFound(campaignDetails) : [],
+    [isSelectedTiktokSearchCampaign, campaignDetails]
+  )
   const tiktokFoundOwners = useMemo(
     () => isSelectedTiktokCollectCampaign ? collectTiktokOwners(campaignDetails) : [],
     [isSelectedTiktokCollectCampaign, campaignDetails]
@@ -4442,7 +4452,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   )
 
   useEffect(() => {
-    if (detailTab === 'foundData' && !isSelectedFindDataCampaign && !isSelectedWebFindDataCampaign && !isSelectedTiktokCollectCampaign) {
+    if (detailTab === 'foundData' && !isSelectedFindDataCampaign && !isSelectedWebFindDataCampaign && !isSelectedTiktokCollectCampaign && !isSelectedTiktokSearchCampaign) {
       setDetailTab('actions')
       return
     }
@@ -5030,6 +5040,24 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     }
   }
 
+  const handleExportTiktokSearchFound = async () => {
+    if (!selectedCampaign) return
+    if (tiktokSearchFound.length === 0) {
+      showAlert('Chưa có data để xuất.', 'info')
+      return
+    }
+    try {
+      const [{ writeFile }, { buildTiktokSearchFoundWorkbook }] = await Promise.all([import('xlsx'), import('./tiktokFoundData')])
+      const workbook = buildTiktokSearchFoundWorkbook(tiktokSearchFound)
+      const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
+      writeFile(workbook, `found-data-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
+      showAlert('Đã xuất data tìm được ra Excel.', 'success')
+    } catch (err) {
+      console.error('Failed to export TikTok search found data:', err)
+      showAlert('Không thể xuất file Excel data tìm được.', 'error')
+    }
+  }
+
   const handleExportTiktokFoundData = async () => {
     if (!selectedCampaign || !selectedTiktokCollect) return
     if (tiktokFoundOwners.length === 0) {
@@ -5139,9 +5167,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
 
     try {
       const rows = [
-        isSelectedTiktokSeedingCampaign
-          ? POST_SEARCH_LOG_EXPORT_HEADERS.map(label => label === 'Link bài' ? 'Link video' : label === 'Nội dung bài' ? 'Caption' : label)
-          : POST_SEARCH_LOG_EXPORT_HEADERS,
+        POST_SEARCH_LOG_EXPORT_HEADERS.map(label => label === 'Link bài' ? postSearchLogLinkLabel : label === 'Nội dung bài' ? postSearchLogContentLabel : label),
         ...postSearchLogRows.map(row => [
           row.timeLabel === '-' ? '' : row.timeLabel,
           row.action,
@@ -5172,7 +5198,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         { wch: 20 }
       ]
       const workbook = utils.book_new()
-      utils.book_append_sheet(workbook, sheet, isSelectedTiktokSeedingCampaign ? 'Log tim video' : 'Log tim bai')
+      utils.book_append_sheet(workbook, sheet, isSelectedTiktokSearchCampaign ? 'Log tim kiem' : isSelectedTiktokSeedingCampaign ? 'Log tim video' : 'Log tim bai')
       const name = sanitizeFileSegment(selectedCampaign.name || `campaign-${selectedCampaign.id}`)
       writeFile(workbook, `post-search-log-${selectedCampaign.id}-${name}-${formatExportTimestamp()}.xlsx`)
       showAlert(`Đã xuất ${postSearchLogLabel.toLowerCase()} ra Excel.`, 'success')
@@ -6481,9 +6507,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       { key: 'automationActivation', group: 'results', label: `Lịch sử kích hoạt TĐH (${relatedAutomationExecutionOverallTotal})`, short: `Lần tự động hóa đã chạy (${relatedAutomationExecutionOverallTotal})`, onSelect: () => setAutomationDetailRefreshRevision(value => value + 1) }
     )
     if (isSelectedEmailClickTrackingCampaign) detailTabItems.push({ key: 'emailLinks', group: 'results', label: 'Link email', onSelect: () => { if (selectedCampaignId) loadEmailCampaignLinkTrackings(selectedCampaignId) } })
-    if (isSelectedFindDataCampaign || isSelectedWebFindDataCampaign || isSelectedTiktokCollectCampaign) detailTabItems.push({
+    if (isSelectedFindDataCampaign || isSelectedWebFindDataCampaign || isSelectedTiktokCollectCampaign || isSelectedTiktokSearchCampaign) detailTabItems.push({
       key: 'foundData', group: 'data',
-      label: `Data tìm được (${isSelectedWebFindDataCampaign ? webFoundRecords.length : isSelectedTiktokCollectCampaign ? tiktokFoundOwners.length : foundDataItems.length})`,
+      label: `Data tìm được (${isSelectedWebFindDataCampaign ? webFoundRecords.length : isSelectedTiktokCollectCampaign ? tiktokFoundOwners.length
+        : isSelectedTiktokSearchCampaign ? tiktokSearchFound.length : foundDataItems.length})`,
       onSelect: () => { if (selectedCampaignId) loadCampaignDetails(selectedCampaignId) }
     })
     if (linkedFindDataSourceCampaignIds.length > 0) detailTabItems.push({ key: 'findDataCampaigns', group: 'data', label: `Chiến dịch tìm data (${linkedFindDataSourceCampaignIds.length})` })
@@ -8678,8 +8705,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                               <th>Hành động</th>
                               <th>Trạng thái</th>
                               <th>STT</th>
-                              <th>{isSelectedTiktokSeedingCampaign ? 'Link video' : 'Link bài'}</th>
-                              <th>{isSelectedTiktokSeedingCampaign ? 'Caption' : 'Nội dung bài'}</th>
+                              <th>{postSearchLogLinkLabel}</th>
+                              <th>{postSearchLogContentLabel}</th>
                               <th>Keyword</th>
                               <th>Chứa keyword</th>
                               <th>Prompt gửi AI</th>
@@ -8956,7 +8983,74 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                 </>
               )}
 
-              {detailTab === 'foundData' && !isSelectedWebFindDataCampaign && !isSelectedTiktokCollectCampaign && (
+              {/* Tab: Data tìm được của TikTok - Tìm kiếm & tương tác (tài khoản + video, mỗi kết quả một dòng) */}
+              {detailTab === 'foundData' && isSelectedTiktokSearchCampaign && (
+                <>
+                  <div className="find-data-export-bar">
+                    <div className="find-data-export-options">
+                      <span data-tiktok-search-found-count>
+                        {`${tiktokSearchFound.filter(row => row.kind === 'account').length.toLocaleString('vi-VN')} tài khoản, ${tiktokSearchFound.filter(row => row.kind === 'video').length.toLocaleString('vi-VN')} video tìm được`}
+                      </span>
+                    </div>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      disabled={loadingCampaignDetails || tiktokSearchFound.length === 0}
+                      onClick={handleExportTiktokSearchFound}
+                    >
+                      Xuất Excel
+                    </button>
+                  </div>
+                  {loadingCampaignDetails ? (
+                    <div className="empty-state-text">Đang tải data...</div>
+                  ) : tiktokSearchFound.length === 0 ? (
+                    <div className="empty-state-text">Chưa có data nào.</div>
+                  ) : (
+                    <div className="stepper-grid-container">
+                      <table className="campaign-grid" data-tiktok-search-found>
+                        <thead>
+                          <tr>
+                            <th className="campaign-grid-index-col">STT</th>
+                            {TIKTOK_SEARCH_FOUND_COLUMNS.filter(column => column.key !== 'profileUrl' && column.key !== 'videoCount')
+                              .map(column => <th key={column.key}>{column.key === 'username' ? 'Tài khoản' : column.label}</th>)}
+                            <th>SĐT</th>
+                            <th>Email</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tiktokSearchFound.slice(0, 1000).map((row, index) => {
+                            const contacts = extractTiktokBioContacts(row.bio)
+                            return (
+                              <tr key={`${row.kind}:${row.videoUrl || row.username}`}>
+                                <td className="campaign-grid-index-col">{index + 1}</td>
+                                {TIKTOK_SEARCH_FOUND_COLUMNS.filter(column => column.key !== 'profileUrl' && column.key !== 'videoCount').map(column => {
+                                  const value = tiktokSearchFoundValue(row, column.key)
+                                  if (column.key === 'username') {
+                                    return <td key={column.key}><a href={`https://www.tiktok.com/@${row.username}`} target="_blank" rel="noreferrer">@{row.username}</a></td>
+                                  }
+                                  return (
+                                    <td key={column.key} title={value}>
+                                      {(column.key === 'videoUrl' || column.key === 'bioLink') && value
+                                        ? <a href={value.split(' ')[0]} target="_blank" rel="noreferrer">{value}</a>
+                                        : (value || '-').slice(0, 200)}
+                                    </td>
+                                  )
+                                })}
+                                <td>{contacts.phones.join(', ') || '-'}</td>
+                                <td>{contacts.emails.join(', ') || '-'}</td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                      {tiktokSearchFound.length > 1000 && (
+                        <div className="schedule-hint">Đang hiện 1.000 kết quả đầu tiên; bấm Xuất Excel để lấy đủ {tiktokSearchFound.length.toLocaleString('vi-VN')} kết quả.</div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {detailTab === 'foundData' && !isSelectedWebFindDataCampaign && !isSelectedTiktokCollectCampaign && !isSelectedTiktokSearchCampaign && (
                 <>
                   {foundDataShowsViewPicker && (
                     <fieldset className="find-data-view-picker">

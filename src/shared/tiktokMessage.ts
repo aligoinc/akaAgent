@@ -22,7 +22,8 @@ export function tiktokMessageSkipMessaged(extraSettings: unknown): boolean {
 }
 
 export function isTiktokCampaignAction(actionId: string | null | undefined): boolean {
-  return isTiktokCommentSeedingAction(actionId) || isTiktokMessageAction(actionId)
+  // 'tiktok_search' = TIKTOK_SEARCH_ACTION_ID (tiktokSearch.ts import file này, viết thẳng để tránh vòng import).
+  return isTiktokCommentSeedingAction(actionId) || isTiktokMessageAction(actionId) || String(actionId ?? '').trim() === 'tiktok_search'
 }
 
 export type TiktokMessageTargetKind = 'account' | 'video'

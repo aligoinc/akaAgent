@@ -41,6 +41,7 @@ import {
 import { FOUND_FACEBOOK_GROUP_CARDS_IPC, type FoundFacebookGroupCardsRequest, type FoundFacebookGroupCardsResult } from '../shared/foundFacebookGroupCardsIpc'
 import { CAMPAIGN_DIAGNOSTICS_IPC, type CampaignDiagnosticsRequest, type CampaignDiagnosticsAiRequest, type CampaignDiagnosticsSnapshot, type CampaignDiagnosticsAiResult } from '../shared/campaignDiagnostics'
 import { CAMPAIGN_SCHEDULE_AI_IPC, type ScheduleAiRequest, type ScheduleAiResult } from '../shared/campaignScheduleAi'
+import { TIKTOK_KEYWORDS_AI_IPC, type TiktokKeywordsAiRequest, type TiktokKeywordsAiResult } from '../shared/tiktokSearchKeywordsAi'
 import { CAMPAIGN_LIMITS_AI_IPC, type LimitsAiRequest, type LimitsAiResult } from '../shared/campaignLimitsAi'
 import { FORM_AI_AVAILABILITY_IPC, type FormAiAvailability } from '../shared/campaignFormAiConfig'
 import { FACEBOOK_RANDOM_RUN_IPC, type FacebookRandomConfig, type FacebookRandomSettings, type FacebookRandomDay, type FacebookRandomReadQuery } from '../shared/facebookRandomRun'
@@ -548,6 +549,8 @@ const electronAPI = {
   cancelCampaignExclusionAi: (requestId: string): Promise<void> => ipcRenderer.invoke(CAMPAIGN_EXCLUSION_AI_IPC.cancel, requestId),
   generateCampaignScheduleAi: (request: ScheduleAiRequest): Promise<ScheduleAiResult> => ipcRenderer.invoke(CAMPAIGN_SCHEDULE_AI_IPC.generate, request),
   cancelCampaignScheduleAi: (requestId: string): Promise<void> => ipcRenderer.invoke(CAMPAIGN_SCHEDULE_AI_IPC.cancel, requestId),
+  generateTiktokSearchKeywordsAi: (request: TiktokKeywordsAiRequest): Promise<TiktokKeywordsAiResult> => ipcRenderer.invoke(TIKTOK_KEYWORDS_AI_IPC.generate, request),
+  cancelTiktokSearchKeywordsAi: (requestId: string): Promise<void> => ipcRenderer.invoke(TIKTOK_KEYWORDS_AI_IPC.cancel, requestId),
   generateCampaignFacebookAi: (request: FacebookAiRequest): Promise<FacebookAiResult> => ipcRenderer.invoke(FACEBOOK_AI_IPC.generate, request),
   generateCampaignAgent: (request: AgentRequest): Promise<AgentResult> => ipcRenderer.invoke(AGENT_IPC.generate, request),
   storeCampaignAgentData: (draftId: string, files: AgentDataUpload[]): Promise<AgentDataFile[]> => ipcRenderer.invoke(AGENT_DATA_IPC.store, { draftId, files }),

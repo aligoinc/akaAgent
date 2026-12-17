@@ -11,6 +11,8 @@ import { TIKTOK_COMMENT_ACTION_CODE, TIKTOK_LIKE_ACTION_CODE, isTiktokPlatform }
 import {
   isTiktokCampaignAction, isTiktokMessageAction, TIKTOK_MESSAGE_ACTION_CODE, TIKTOK_MESSAGE_ACTION_NAME
 } from '../../../shared/tiktokMessage'
+import { isTiktokSearchAction, normalizeTiktokSearchSettings, tiktokSearchClaimActions, tiktokSearchCommentActive, tiktokSearchMessageActive,
+  TIKTOK_SEARCH_RESULT_NAME } from '../../../shared/tiktokSearch'
 import type { TargetRow, V2Support, WorkflowTargetApi } from '../../../../packages/campaign-engine/src/index'
 import type { WebUnitSession } from '../web/desktopWebRunner'
 import { TIKTOK_COMMENT_ACTION_NAME, TIKTOK_LIKE_ACTION_NAME } from './tiktokSeedingTarget'
@@ -59,9 +61,29 @@ export function clampTiktokSleepSeconds(value: unknown): number {
  */
 export function tiktokClaimActions(campaign: Pick<Campaign, 'actionId' | 'extraSettings'>): Array<{ code: string; required?: boolean }> {
   if (isTiktokMessageAction(campaign.actionId)) return [{ code: TIKTOK_MESSAGE_ACTION_CODE }]
+  if (isTiktokSearchAction(campaign.actionId)) {
+    return tiktokSearchClaimActions(normalizeTiktokSearchSettings(campaign.extraSettings?.tiktokSearch), campaign.extraSettings?.enablePostLike === true).actions
+  }
   const actions: Array<{ code: string; required?: boolean }> = [{ code: TIKTOK_COMMENT_ACTION_CODE }]
   if (campaign.extraSettings?.enablePostLike === true) actions.push({ code: TIKTOK_LIKE_ACTION_CODE, required: false })
   return actions
+}
+
+/**
+ * "TikTok - Tìm kiếm & tương tác": bật cả comment lẫn nhắn tin thì cần ít nhất một bên còn lượt (anh chốt 17/12/2026: một bên hết lượt thì chạy
+ * bên còn lượt). Không bật comment / nhắn tin (chỉ đẩy Nhóm data) thì kết quả không gắn thao tác, ghi tên TIKTOK_SEARCH_RESULT_NAME.
+ */
+function tiktokSearchUnitExtras(campaign: Pick<Campaign, 'actionId' | 'extraSettings'>): { requireAny?: string[] } {
+  if (!isTiktokSearchAction(campaign.actionId)) return {}
+  const settings = normalizeTiktokSearchSettings(campaign.extraSettings?.tiktokSearch)
+  const claim = tiktokSearchClaimActions(settings, campaign.extraSettings?.enablePostLike === true)
+  return claim.requireAny ? { requireAny: claim.requireAny } : {}
+}
+
+function tiktokSearchResultName(campaign: Pick<Campaign, 'actionId' | 'extraSettings'>): string | undefined {
+  if (!isTiktokSearchAction(campaign.actionId)) return undefined
+  const settings = normalizeTiktokSearchSettings(campaign.extraSettings?.tiktokSearch)
+  return tiktokSearchCommentActive(settings) || tiktokSearchMessageActive(settings) ? undefined : TIKTOK_SEARCH_RESULT_NAME
 }
 
 /** Cấu hình runUnit cho chiến dịch TikTok (phần riêng; phần chung do DesktopEngineRunner gắn). */
@@ -72,10 +94,12 @@ export function tiktokUnitConfig(session: WebUnitSession, sleepSeconds: number, 
       : code === TIKTOK_MESSAGE_ACTION_CODE ? TIKTOK_MESSAGE_ACTION_NAME
       : code === TIKTOK_LIKE_ACTION_CODE ? TIKTOK_LIKE_ACTION_NAME : code,
     actions: tiktokClaimActions(campaign),
+    ...tiktokSearchUnitExtras(campaign),
     buildSteps: () => [],
     validateCampaign: () => session.issues,
     workflow: {
       ...(isTiktokMessageAction(campaign.actionId) ? { finalMilestone: true } : {}),
+      ...(tiktokSearchResultName(campaign) ? { resultName: tiktokSearchResultName(campaign) } : {}),
       runTarget: (api: WorkflowTargetApi) => session.runTarget(api)
     },
     pacing: { fullSeconds: clampTiktokSleepSeconds(sleepSeconds) }

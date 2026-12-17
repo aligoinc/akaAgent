@@ -17,6 +17,7 @@ import { renderContentSpinMax, splitContentVariants } from '../../../../shared/c
 import { MAX_SMS_ADVANCED_CONTENT_ITEMS } from '../../../../shared/smsContent'
 import { TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, tiktokCommentTooLongQuestion } from '../../../../shared/tiktok'
 import { TIKTOK_MESSAGE_ACTION_ID, TIKTOK_MESSAGE_MAX_IMAGES, tiktokMessageTooLongQuestion } from '../../../../shared/tiktokMessage'
+import { TIKTOK_SEARCH_ACTION_ID, normalizeTiktokSearchSettings, tiktokSearchCommentActive } from '../../../../shared/tiktokSearch'
 import { WEB_SCAN_DEFAULT_LIMITS, clampWebScanSleepSeconds, getWebScanSite } from '../../../../shared/webScan'
 import {
   IMAGE_FILE_ACCEPT,
@@ -192,7 +193,7 @@ const getQuickEditContentTemplateChannel = (actionId: string): ContentTemplateCh
   if (actionId === SMS_SEND_ACTION_ID) return 'sms'
   if (actionId === EMAIL_SEND_ACTION_ID) return 'email'
   if (actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) return 'tiktok_comment'
-  if (actionId === 'tiktok_message') return 'tiktok_message'
+  if (actionId === 'tiktok_message' || actionId === TIKTOK_SEARCH_ACTION_ID) return 'tiktok_message'
   if (COMMENT_SEEDING_ACTION_IDS.has(actionId)) return 'facebook_comment'
   if (actionId.startsWith('zalo_message_')) return 'zalo_message'
   if (['facebook_message_friend', MESSAGE_UID_ACTION_ID, 'facebook_page_to_message'].includes(actionId)) return 'facebook_message'
@@ -853,7 +854,10 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   const isCommentSeedingCampaign = COMMENT_SEEDING_ACTION_IDS.has(actionId)
   const isTiktokSeedingCampaign = actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
   // TikTok - Nhắn tin: bộ chạy chỉ đọc nội dung chính + ảnh, không có nội dung nâng cao / viết lại mỗi lượt (như form chính).
-  const isTiktokMessageCampaign = actionId === TIKTOK_MESSAGE_ACTION_ID
+  // TikTok - Tìm kiếm & tương tác: Kiêm nhắn tin sửa như "TikTok - Nhắn tin", Kiêm comment sửa ở khung nội dung comment (không ảnh).
+  const isTiktokSearchCampaign = actionId === TIKTOK_SEARCH_ACTION_ID
+  const tiktokSearchSettings = isTiktokSearchCampaign ? normalizeTiktokSearchSettings(extra.tiktokSearch) : null
+  const isTiktokMessageCampaign = actionId === TIKTOK_MESSAGE_ACTION_ID || isTiktokSearchCampaign
   const tiktokMessageMaxChars = useAuthStore(state => state.user?.tiktokLimits?.messageMaxChars) ?? 1000
   const isNewsfeedInteractionCampaign = actionId === NEWSFEED_INTERACTION_ACTION_ID
   const isFacebookGroupPostCampaign = actionId === FACEBOOK_GROUP_POST_ACTION_ID
@@ -886,7 +890,8 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     }
     return 'image'
   }
-  const isMessageCampaign = MESSAGE_CAMPAIGN_ACTION_IDS.has(actionId)
+  // Tìm kiếm TikTok: ô nội dung chính chỉ hiện khi bật Kiêm nhắn tin, nên cũng là "Nội dung tin nhắn" như TikTok - Nhắn tin.
+  const isMessageCampaign = MESSAGE_CAMPAIGN_ACTION_IDS.has(actionId) || isTiktokSearchCampaign
   const isToggleableMessageContentCampaign = MESSAGE_CONTENT_TOGGLE_ACTION_IDS.has(actionId)
   const hasMessageEnabled = extra.enableMessage !== false
   const isPostBumpCreateMode = (extra.postBumpMode || 'create') === 'create'
@@ -902,7 +907,8 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     actionId !== ZALO_ADD_GROUP_MEMBER_ACTION_ID &&
     actionId !== ZALO_JOIN_GROUP_LINK_ACTION_ID &&
     actionId !== ZALO_CANCEL_SENT_FRIEND_REQUEST_ACTION_ID &&
-    (!isToggleableMessageContentCampaign || hasMessageEnabled)
+    (!isToggleableMessageContentCampaign || hasMessageEnabled) &&
+    (!tiktokSearchSettings || tiktokSearchSettings.message)
   const isPostBackgroundCampaign = actionId === 'facebook_timeline_post' || actionId === PAGE_POST_ACTION_ID || actionId === FACEBOOK_GROUP_POST_ACTION_ID
   const isPostBackgroundDisabled =
     (actionId === PAGE_POST_ACTION_ID && pagePostMode === 'api') ||
@@ -913,7 +919,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   const canUsePostBackground = isPostBackgroundCampaign && !isPostBackgroundDisabled
   const isPostBackgroundActive = canUsePostBackground && formData.postWithBackground && !isFormattedContentEnabled
   const showMainMedia = showMainContentSection && !isCommentSeedingCampaign && !isMobileManagedSmsCampaign && !isFacebookJoinGroupCampaign && !isFacebookGroupInviteCampaign
-  const showCommentContent = isFacebookGroupPostCampaign && extra.enableComment === true
+  const showCommentContent = (isFacebookGroupPostCampaign && extra.enableComment === true) || (!!tiktokSearchSettings && tiktokSearchCommentActive(tiktokSearchSettings))
   const showPostBumpContent = isFacebookGroupPostCampaign && extra.enablePostBump === true
   const showNewsfeedCommentContent = isNewsfeedInteractionCampaign && extra.enableComment === true
   const showFriendRequestMessage = (
@@ -1933,7 +1939,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     }
     const hasSelectedCommentMedia = formData.commentImageOption !== 'none' && formData.commentImages.length > 0
     if (showCommentContent && !formData.commentContent.trim() && !hasSelectedCommentMedia) {
-      showAlert('Vui lòng nhập nội dung comment hoặc chọn media comment.', 'error')
+      showAlert(isTiktokSearchCampaign ? 'Vui lòng nhập nội dung comment.' : 'Vui lòng nhập nội dung comment hoặc chọn media comment.', 'error')
       return
     }
     if (showPostBumpContent && isPostBumpCreateMode && !formData.postBumpContent.trim()) {
@@ -1968,8 +1974,8 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
     if (showCommentContent && !validateSelectedMedia('Media comment', formData.commentImageOption, formData.commentImages, 'image-video')) return
 
     // Nội dung dài hơn trần comment TikTok thì hỏi một lần như form chính, không chặn lưu.
-    if (isTiktokSeedingCampaign && !isLegacyManualAdvancedSource) {
-      const variants = isAdvancedContentMode ? normalizedAdvancedContentItems.map(item => item.content) : splitContentVariants(formData.commentContent)
+    if ((isTiktokSeedingCampaign || (isTiktokSearchCampaign && showCommentContent)) && !isLegacyManualAdvancedSource) {
+      const variants = isAdvancedContentMode && !isTiktokSearchCampaign ? normalizedAdvancedContentItems.map(item => item.content) : splitContentVariants(formData.commentContent)
       const question = tiktokCommentTooLongQuestion(variants.map(renderContentSpinMax), tiktokCommentMaxChars)
       const signature = JSON.stringify(variants)
       if (question && tiktokLengthAcceptedRef.current !== signature) {
@@ -2389,7 +2395,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
                 />
                 <span>Viết nội dung comment cho mỗi lượt chạy</span>
               </label>
-              {renderMediaPicker('comment')}
+              {!isTiktokSearchCampaign && renderMediaPicker('comment')}
             </div>
           </div>
         )}

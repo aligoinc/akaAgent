@@ -17,14 +17,25 @@ const DESTINATION_TEXT: Record<TiktokCollectDestination, { label: string; typeLa
   video: { label: 'Link video đã comment', typeLabel: 'TikTok · Link video', defaultName: 'Video TikTok đã comment' }
 }
 
+/** Chữ riêng của chiến dịch "TikTok - Tìm kiếm & tương tác" (câu anh duyệt 17/12/2026): chỉ hai nơi nhận tài khoản / link video. */
+export interface TiktokCollectTexts {
+  title: string
+  hint?: string
+  destinations: readonly TiktokCollectDestination[]
+  labels: Partial<Record<TiktokCollectDestination, { label: string; hint?: string }>>
+}
+
 interface Props {
   settings: TiktokCollectSettings
   disabled?: boolean
   onChange: (next: TiktokCollectSettings) => void
   onNotice?: (message: string, kind: 'success' | 'error') => void
+  texts?: TiktokCollectTexts
 }
 
-export function TiktokCollectSection({ settings, disabled, onChange, onNotice }: Props) {
+export function TiktokCollectSection({ settings, disabled, onChange, onNotice, texts }: Props) {
+  const destinations = texts?.destinations ?? TIKTOK_COLLECT_DESTINATIONS
+  const labelOf = (destination: TiktokCollectDestination) => texts?.labels[destination]?.label ?? DESTINATION_TEXT[destination].label
   const [types, setTypes] = useState<DataTypeCategoryItem[] | null>(null)
   const [picker, setPicker] = useState<TiktokCollectDestination | null>(null)
   const [creator, setCreator] = useState<TiktokCollectDestination | null>(null)
@@ -51,7 +62,7 @@ export function TiktokCollectSection({ settings, disabled, onChange, onNotice }:
     onChange({ ...settings, fields: TIKTOK_COLLECT_FIELDS.map(item => item.key).filter(key => fields.includes(key)) })
   }
   const issue = tiktokCollectSaveIssue(settings)
-  const missingType = settings.enabled && types !== null && TIKTOK_COLLECT_DESTINATIONS.some(destination => !typeId(destination))
+  const missingType = settings.enabled && types !== null && destinations.some(destination => !typeId(destination))
 
   return (
     <>
@@ -59,21 +70,24 @@ export function TiktokCollectSection({ settings, disabled, onChange, onNotice }:
         <label className="schedule-checkbox-label">
           <input type="checkbox" checked={settings.enabled} disabled={disabled}
             onChange={event => onChange({ ...settings, enabled: event.target.checked })} />
-          <span>Đẩy chủ các video đã comment vào Nhóm data</span>
+          <span>{texts ? texts.title : 'Đẩy chủ các video đã comment vào Nhóm data'}</span>
         </label>
-        <div className="schedule-hint" style={{ marginLeft: 24 }}>
-          SĐT và email chỉ có khi chủ tài khoản tự ghi trong phần giới thiệu.
-        </div>
+        {(texts ? texts.hint : 'SĐT và email chỉ có khi chủ tài khoản tự ghi trong phần giới thiệu.') && (
+          <div className="schedule-hint" style={{ marginLeft: 24 }}>
+            {texts ? texts.hint : 'SĐT và email chỉ có khi chủ tài khoản tự ghi trong phần giới thiệu.'}
+          </div>
+        )}
       </div>
       {settings.enabled && (
         <>
           {missingType && <div className="schedule-hint">Máy chủ chưa có loại Nhóm data TikTok. Vui lòng thử lại sau.</div>}
-          {TIKTOK_COLLECT_DESTINATIONS.map(destination => {
+          {destinations.map(destination => {
             const group = settings.groups[destination]
-            const text = DESTINATION_TEXT[destination]
+            const hint = texts?.labels[destination]?.hint
             return (
               <div className="stepper-form-group" key={destination} data-tiktok-collect={destination}>
-                <label className="stepper-label">{text.label}</label>
+                <label className="stepper-label">{labelOf(destination)}</label>
+                {hint && <div className="schedule-hint" style={{ marginBottom: 4 }}>{hint}</div>}
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span className="schedule-hint" style={{ margin: 0 }}>{group ? `Nhóm "${group.groupName || `#${group.groupId}`}"` : 'Không đẩy'}</span>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || !typeId(destination)}
@@ -137,7 +151,7 @@ export function TiktokCollectSection({ settings, disabled, onChange, onNotice }:
         <QuickCreateDataGroupDialog
           dataTypeCode={TIKTOK_COLLECT_DATA_TYPE[creator] as DataTypeCategoryCode}
           typeLabel={DESTINATION_TEXT[creator].typeLabel}
-          subtitle={`Cho ô "${DESTINATION_TEXT[creator].label}"`}
+          subtitle={`Cho ô "${labelOf(creator)}"`}
           defaultName={`${DESTINATION_TEXT[creator].defaultName} ${new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`}
           onCreated={group => {
             setGroup(creator, group)
