@@ -14,6 +14,8 @@ import { generateCampaignSchedule } from '../../services/campaignScheduleAiServi
 import { withRequestDeadline } from '../../services/requestDeadline'
 import { CAMPAIGN_LIMITS_AI_IPC, LIMITS_AI_MESSAGES, validateLimitsAiRequest } from '../../../shared/campaignLimitsAi'
 import { generateCampaignLimits } from '../../services/campaignLimitsAiService'
+import { TIKTOK_KEYWORDS_AI_IPC, TIKTOK_KEYWORDS_AI_MESSAGES, validateTiktokKeywordsAiRequest } from '../../../shared/tiktokSearchKeywordsAi'
+import { generateTiktokSearchKeywords } from '../../services/campaignTiktokKeywordsAiService'
 import { CAMPAIGN_FORM_AI_TIMEOUT, type CampaignFormAiResult } from '../../../shared/campaignFormAi'
 import { FORM_AI_AVAILABILITY_IPC } from '../../../shared/campaignFormAiConfig'
 import { listFormAiAvailability } from '../../data/repositories/aiRepository'
@@ -76,6 +78,7 @@ export function registerCampaignFormAiHandlers(window: BrowserWindow): { stop: (
   register(CAMPAIGN_CONTENT_AI_IPC, validateContentAiRequest, generateCampaignContent, CONTENT_AI_MESSAGES)
   register(CAMPAIGN_EXCLUSION_AI_IPC, validateExclusionAiRequest, generateCampaignExclusion, EXCLUSION_AI_MESSAGES)
   register(FACEBOOK_AI_IPC, validateFacebookAiRequest, generateCampaignFacebook, FACEBOOK_AI_MESSAGES)
+  register(TIKTOK_KEYWORDS_AI_IPC, validateTiktokKeywordsAiRequest, generateTiktokSearchKeywords, TIKTOK_KEYWORDS_AI_MESSAGES)
   register(AGENT_IPC, validateAgentRequest, generateCampaignAgent, AGENT_MESSAGES)
   register({ generate: AGENT_DATA_IPC.read, cancel: AGENT_DATA_IPC.cancel }, input => {
     if (!isAgentRecord(input) || !agentUuid(input.requestId) || !agentUuid(input.draftId) || !validAgentDataFiles([input.file])) throw new Error(AGENT_MESSAGES.invalid)

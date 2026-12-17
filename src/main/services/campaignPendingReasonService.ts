@@ -178,7 +178,7 @@ export async function inspectPendingCampaign(
   if (engine) return finish(engine)
 
   const action = await reads.readPendingReasonAction(campaign.actionId, signal)
-  const tiktok = campaign.actionId === 'tiktok_comment_seeding' || campaign.actionId === 'tiktok_message'
+  const tiktok = campaign.actionId === 'tiktok_comment_seeding' || campaign.actionId === 'tiktok_message' || campaign.actionId === 'tiktok_search'
   if (!action || isChatManaged && (!action.isActive || action.isDelete || action.flatformType !== 'zalo')
     || tiktok && (action.isDelete || action.flatformType !== 'tiktok' || account.flatformType !== 'tiktok')) {
     return finish('Loại chiến dịch chưa có cấu hình chạy hợp lệ.')

@@ -3,6 +3,9 @@ import { WEB_SCAN_ACTION_CODES, WEB_SCAN_ACTION_NAMES, getWebScanSite, getWebSca
 import { LISTING_POST_ACTION_NAMES, getListingSiteByActionId, listingPostActionId } from './listingPost'
 import { TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_LIKE_ACTION_CODE } from './tiktok'
 import { TIKTOK_MESSAGE_ACTION_CODE, TIKTOK_MESSAGE_ACTION_ID, TIKTOK_MESSAGE_ACTION_NAME } from './tiktokMessage'
+import {
+  TIKTOK_SEARCH_ACTION_ID, normalizeTiktokSearchSettings, tiktokSearchCommentActive, tiktokSearchMessageActive
+} from './tiktokSearch'
 
 type CampaignActionConfiguration = Pick<Campaign, 'actionId' | 'extraSettings'>
 
@@ -98,7 +101,7 @@ export function getPostActionCode(campaign: Campaign): string | null {
 }
 
 export function getMessageActionCode(campaign: Campaign): string {
-  if (campaign.actionId === TIKTOK_MESSAGE_ACTION_ID) return TIKTOK_MESSAGE_ACTION_CODE
+  if (campaign.actionId === TIKTOK_MESSAGE_ACTION_ID || campaign.actionId === TIKTOK_SEARCH_ACTION_ID) return TIKTOK_MESSAGE_ACTION_CODE
   if (campaign.actionId === MESSAGE_UID_ACTION_ID) return 'fb_message_stranger'
   if (campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID) return 'fb_message_page_inbox_customer'
   return 'fb_message_friend'
@@ -163,10 +166,14 @@ function isActionCheckEnabledForCampaign(campaign: CampaignActionConfiguration, 
       return false
     case TIKTOK_COMMENT_ACTION_CODE:
       return campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+        || (campaign.actionId === TIKTOK_SEARCH_ACTION_ID && tiktokSearchCommentActive(normalizeTiktokSearchSettings(extra.tiktokSearch)))
     case TIKTOK_LIKE_ACTION_CODE:
-      return campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID && extra.enablePostLike === true
+      return (campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+        || (campaign.actionId === TIKTOK_SEARCH_ACTION_ID && tiktokSearchCommentActive(normalizeTiktokSearchSettings(extra.tiktokSearch))))
+        && extra.enablePostLike === true
     case TIKTOK_MESSAGE_ACTION_CODE:
       return campaign.actionId === TIKTOK_MESSAGE_ACTION_ID
+        || (campaign.actionId === TIKTOK_SEARCH_ACTION_ID && tiktokSearchMessageActive(normalizeTiktokSearchSettings(extra.tiktokSearch)))
     default:
       return true
   }
@@ -256,6 +263,14 @@ function getDefaultCampaignActionDescriptors(campaign: Pick<Campaign, 'actionId'
       actions.push({ code: TIKTOK_COMMENT_ACTION_CODE, name: 'Comment TikTok' })
       if (includeOptional || extra.enablePostLike) actions.push({ code: TIKTOK_LIKE_ACTION_CODE, name: 'Thả tim TikTok' })
       break
+    case TIKTOK_SEARCH_ACTION_ID: {
+      const search = normalizeTiktokSearchSettings(extra.tiktokSearch)
+      const comment = tiktokSearchCommentActive(search)
+      if (includeOptional || comment) actions.push({ code: TIKTOK_COMMENT_ACTION_CODE, name: 'Comment TikTok' })
+      if (includeOptional || (comment && extra.enablePostLike)) actions.push({ code: TIKTOK_LIKE_ACTION_CODE, name: 'Thả tim TikTok' })
+      if (includeOptional || tiktokSearchMessageActive(search)) actions.push({ code: TIKTOK_MESSAGE_ACTION_CODE, name: TIKTOK_MESSAGE_ACTION_NAME })
+      break
+    }
     case NEWSFEED_INTERACTION_ACTION_ID:
       if (includeOptional || isNewsfeedCommentConfigured(extra)) {
         actions.push({ code: 'fb_comment', name: 'Comment' })
