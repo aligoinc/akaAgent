@@ -1,0 +1,19 @@
+{
+  "incident": "Facebook không nhận ảnh / video khi đăng bài 14/12/2026 ~11:00–13:16 VN (lỗi cuối 13:16:44). Đăng nhóm có ảnh gần như không lên (11:00–11:30: 53/348 lượt), kèm đăng trang cá nhân và Page. Mọi bản app 10.9.0–11.9.0; Zalo dùng cùng ảnh vẫn gửi được, tự hết mà bên mình không sửa gì ⇒ nghi phía Facebook, chưa xác nhận bằng ảnh lỗi.",
+  "impact": {
+    "fb49_err_fb_group_post_upload_failed": "99 data, về hàng đợi (tự chạy lại)",
+    "fb56_err_fb_group_post_upload_failed_while_posting": "268 data / 78 chiến dịch bị đóng, không gửi lại (bài có thể đã lên nhóm). Để nguyên.",
+    "auto_paused": "Chiến dịch tự tạm dừng do 4 data lỗi liên tiếp với ghi chú Facebook không tải ảnh; 13:57 còn 60 chiến dịch / 33 tổ chức."
+  },
+  "recovery_check": "13:20–13:50 VN: đăng nhóm 87% (bài có ảnh 132/158), 0 lỗi tải ảnh.",
+  "actions": [
+    {
+      "at": "2026-12-14T07:10:50Z",
+      "who": "Claude theo lệnh người dùng ('Chạy lại cho khách')",
+      "what": "UPDATE auto_campaigns SET status='chờ xử lý', note=NULL, updated_at=clock_timestamp() — đúng câu UPDATE của nút Tiếp tục (aka_agent_set_desktop_campaign_status_v2). Chỉ chiến dịch đang 'tạm dừng', có lượt FB49/FB56 từ 10:30 VN, ghi chú về lỗi tải ảnh, không claim / unit token, tài khoản bật + chưa xoá, nhân viên bật. Mọi chiến dịch đều đã chạy trong sáng nay (07:00–13:02) nên chạy lại lúc 14:10 vẫn trong giờ quen; 76040 có giờ dừng 12:00 nên không chạy hôm nay, tự chạy theo lịch ngày mai.",
+      "campaigns": [75076,69367,71414,74429,65826,76372,76031,65827,76364,58899,75479,76276,76036,76338,62005,74624,76041,74302,69702,75913,75924,68201,74543,71842,75986,69496,76105,76037,74242,66848,76401,74809,65973,76182,76040,76224,74546,75877,76422,76032,75245,75349,76258,67112,73252,75198,71349,70004,74269,65988,76030,76187]
+    }
+  ],
+  "not_touched": "Chiến dịch tạm dừng không ghi chú (khách tự dừng: 66168, 66235, 67111, 75232), 67184 (dừng vì FB42 lúc 13:22, sau sự cố), 75807 / 76409 (dừng vì FB02 tần suất, sau sự cố). 8 chiến dịch trong 60 cái đếm lúc 13:57 đã được khách tự bấm Tiếp tục trước 14:10. Chuỗi data lỗi liền (auto_campaign_error_state) không đặt lại, như nút Tiếp tục: data đầu tiên hỏng lại thì chiến dịch dừng tiếp.",
+  "undo": "UPDATE auto_campaigns SET status='tạm dừng' WHERE id IN (...) AND status='chờ xử lý' AND runtime_claim_token IS NULL AND runtime_unit_token IS NULL; (ghi chú cũ không lưu lại)"
+}
