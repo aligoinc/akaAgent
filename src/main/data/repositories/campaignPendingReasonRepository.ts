@@ -12,9 +12,12 @@ const accountFields = 'id,name,flatform_type,status,login_status,is_active,is_de
 export async function readPendingReasonCampaign(id: number, signal: AbortSignal): Promise<{ campaign: Campaign; hasClaim: boolean } | null> {
   signal.throwIfAborted()
   const user = requireCurrentUser()
-  const { data, error } = await getSupabaseClient().from('auto_campaigns').select(campaignFields)
+  const read = (fields: string) => getSupabaseClient().from('auto_campaigns').select(fields)
     .eq('id', id).eq('staff_id', user.staffId)
     .or(`organization_id.is.null,organization_id.eq.${user.organizationId}`).abortSignal(signal).maybeSingle()
+  let result = await read(campaignFields + ',run_priority,parallel_run_enabled')
+  if (result.error?.code === '42703' || result.error?.code === 'PGRST204') result = await read(campaignFields)
+  const { data, error } = result as unknown as { data: Record<string, unknown> | null; error: unknown }
   if (error) throw error
   if (!data) return null
   return { campaign: mapCampaignFromDB({ ...data, log: '' }), hasClaim: !!(data.runtime_claim_token || data.runtime_unit_token) }
@@ -51,18 +54,31 @@ export async function readPendingReasonAction(id: string, signal: AbortSignal): 
 }
 
 /** excludeCampaignIds: "Chạy cùng lúc" (V670), chiến dịch đang chạy ở làn riêng không chặn chiến dịch của hàng đợi chính. */
-export async function readBusyCampaign(campaign: Campaign, signal: AbortSignal, excludeCampaignIds: readonly number[] = []): Promise<string | null> {
+export function readBusyCampaign(campaign: Campaign, signal: AbortSignal, excludeCampaignIds?: readonly number[]): Promise<string | null>
+export function readBusyCampaign(campaign: Campaign, signal: AbortSignal, excludeCampaignIds: readonly number[],
+  comparePriority: boolean): Promise<string | { higherPriority: string } | null>
+export async function readBusyCampaign(campaign: Campaign, signal: AbortSignal, excludeCampaignIds: readonly number[] = [],
+  comparePriority = false): Promise<string | { higherPriority: string } | null> {
   signal.throwIfAborted()
   const user = requireCurrentUser()
-  let query = getSupabaseClient().from('auto_campaigns').select('id,name')
-    .eq('account_id', campaign.accountId).eq('staff_id', user.staffId).neq('id', campaign.id)
-    .or(`organization_id.is.null,organization_id.eq.${user.organizationId}`)
-    .or('status.eq.đang chạy,runtime_claim_token.not.is.null,runtime_unit_token.not.is.null')
-  const excluded = excludeCampaignIds.filter(id => Number.isSafeInteger(id) && id > 0)
-  if (excluded.length > 0) query = query.not('id', 'in', `(${excluded.join(',')})`)
-  const { data, error } = await query.order('id').limit(1).abortSignal(signal)
-  if (error) throw error
-  return data?.[0]?.name || null
+  const read = (columns: string) => {
+    let query = getSupabaseClient().from('auto_campaigns').select(columns)
+      .eq('account_id', campaign.accountId).eq('staff_id', user.staffId).neq('id', campaign.id)
+      .or(`organization_id.is.null,organization_id.eq.${user.organizationId}`)
+      .or('status.eq.đang chạy,runtime_claim_token.not.is.null,runtime_unit_token.not.is.null')
+    const excluded = excludeCampaignIds.filter(id => Number.isSafeInteger(id) && id > 0)
+    if (excluded.length > 0) query = query.not('id', 'in', `(${excluded.join(',')})`)
+    return query.order('id').limit(1).abortSignal(signal)
+  }
+  let result = await read(comparePriority ? 'id,name,status,is_delete,run_priority,parallel_run_enabled' : 'id,name')
+  if (comparePriority && (result.error?.code === '42703' || result.error?.code === 'PGRST204')) result = await read('id,name')
+  if (result.error) throw result.error
+  const row = result.data?.[0] as unknown as Record<string, unknown> | undefined
+  if (!row?.name) return null
+  if (comparePriority && row.status === 'đang chạy' && row.is_delete !== true
+    && !campaign.parallelRunEnabled && row.parallel_run_enabled !== true
+    && Number(row.run_priority) > (campaign.runPriority ?? 0)) return { higherPriority: String(row.name) }
+  return String(row.name)
 }
 
 export interface CampaignParallelWaitRead {

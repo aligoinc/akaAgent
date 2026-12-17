@@ -23,6 +23,10 @@ import AccountInfoModal from './AccountInfoModal'
 import AccountGroupAssignModal from './AccountGroupAssignModal'
 import AccountGroupManagerModal from './AccountGroupManagerModal'
 import ProxyManagerModal from './ProxyManagerModal'
+import ProxySearchSelect from './ProxySearchSelect'
+import { AccountLoadTags } from '../AccountLoad/AccountLoadTags'
+import { useAccountCampaignLoad } from '../../hooks/useAccountCampaignLoad'
+import { ACCOUNT_LOAD_FREE_LABEL, ACCOUNT_LOAD_OVERLAP_FILTER, accountLoadKind, accountOverlapCount } from '../../../../shared/accountCampaignLoadView'
 import { useUiStore } from '../../stores/uiStore'
 import { canUsePlatform, getFirstAllowedPlatform } from '../../utils/entitlements'
 import { getAccountPlatformLabel, isZaloServerAccount, isZaloWebAccount } from '../../utils/accountLabels'
@@ -565,7 +569,6 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   }
 
   const formAccountGroups = accountGroups.filter(group => group.flatformType === formData.flatformType && group.isActive)
-  const activeProxies = proxies.filter(proxy => proxy.isActive && !proxy.isDelete)
   const formAccountType = formData.flatformType === 'zalo'
     ? (formData.isZaloServer ? 'zalo_server' : formData.isZaloShowWeb ? 'zalo_web' : 'zalo_qr')
     : formData.flatformType
@@ -587,6 +590,36 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   }
   const accountGroupIds = useMemo(() => new Set(accountGroups.map(group => group.id)), [accountGroups])
   // Nhóm tài khoản đã xóa thì bỏ điều kiện nhóm.
+  // Số chiến dịch của từng nick (nick trống, nick trùng). Đọc lại khi trạng thái chiến dịch trên trang đổi, tối đa 1 lượt/phút.
+  const campaignLoadScope = authUser ? `${authUser.organizationId}:${authUser.staffId}` : null
+  const campaignLoadRevision = useMemo(() => campaignPage
+    ? `${campaignPage.campaignTotal}|${campaignPage.items.map(item => `${item.id}:${item.status}`).join(',')}|${campaignPage.runningCampaigns.map(item => item.id).join(',')}`
+    : '', [campaignPage])
+  const [campaignLoadForce, setCampaignLoadForce] = useState(0)
+  const campaignLoad = useAccountCampaignLoad(accounts.map(account => account.id), {
+    scope: campaignLoadScope, revision: campaignLoadRevision, force: campaignLoadForce
+  })
+  const [loadFilter, setLoadFilter] = useState<'all' | 'free' | 'overlap'>('all')
+  const effectiveLoadFilter = campaignLoad ? loadFilter : 'all'
+  const loadCounts = useMemo(() => {
+    let free = 0
+    let overlap = 0
+    if (campaignLoad) for (const account of accounts) {
+      const load = campaignLoad.get(account.id)
+      if (!load) continue
+      // Khớp nhãn: nick cần đăng nhập lại không ghi "Chưa có chiến dịch" nên cũng không vào bộ lọc này.
+      if (accountLoadKind(load) === 'free' && isAccountLoggedIn(account)) free += 1
+      if (accountOverlapCount(load) > 0) overlap += 1
+    }
+    return { free, overlap }
+  }, [accounts, campaignLoad])
+  const matchesLoadFilter = (account: AutoAccount) => {
+    if (effectiveLoadFilter === 'all' || !campaignLoad) return true
+    const load = campaignLoad.get(account.id)
+    if (!load) return false
+    return effectiveLoadFilter === 'free' ? accountLoadKind(load) === 'free' && isAccountLoggedIn(account) : accountOverlapCount(load) > 0
+  }
+
   const accountFilters = useMemo<AccountListFilters>(() => (
     accountListView.filters.group !== 'all' && !accountGroupIds.has(accountListView.filters.group)
       ? { ...accountListView.filters, group: 'all' }
@@ -595,7 +628,10 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
   const setAccountFilter = (patch: Partial<AccountListFilters>) => {
     updateAccountListView({ ...accountListView, filters: { ...accountFilters, ...patch } })
   }
-  const clearAccountFilters = () => updateAccountListView({ ...accountListView, filters: DEFAULT_ACCOUNT_LIST_FILTERS })
+  const clearAccountFilters = () => {
+    setLoadFilter('all')
+    updateAccountListView({ ...accountListView, filters: DEFAULT_ACCOUNT_LIST_FILTERS })
+  }
   // "Hoạt động gần nhất" = lần chạy chiến dịch gần nhất của tài khoản, đi kèm trang chiến dịch.
   // Trang đã tải mà không có trường này là DB chưa có bản mới: ẩn hai lựa chọn "Hoạt động…".
   const accountActivity = campaignPage?.accountActivity
@@ -621,9 +657,11 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
       ? (first.webSite && isListingSite(first.webSite) ? LISTING_SITE_LABELS[first.webSite] : 'Website chung')
       : getAccountPlatformLabel(first)
     return { ...group, label }
-  }), [accounts, accountFilters, accountSort, accountSearch, accountLastRunAt, browsingAccountIds])
+  }).map(group => effectiveLoadFilter === 'all' ? group : { ...group, accounts: group.accounts.filter(matchesLoadFilter) })
+    .filter(group => group.accounts.length > 0),
+  [accounts, accountFilters, accountSort, accountSearch, accountLastRunAt, browsingAccountIds, campaignLoad, effectiveLoadFilter])
   const shownAccountCount = accountTypeGroups.reduce((sum, group) => sum + group.accounts.length, 0)
-  const activeAccountFilterCount = countActiveAccountFilters(accountFilters)
+  const activeAccountFilterCount = countActiveAccountFilters(accountFilters) + (effectiveLoadFilter !== 'all' ? 1 : 0)
   // Số tài khoản của từng lựa chọn trong form lọc, để khách biết lọc ra gì trước khi chọn.
   const accountFilterCounts = useMemo(() => {
     const platform = new Map<string, number>()
@@ -1479,6 +1517,13 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
           ) : (
             <div className="account-card-running-campaign" title={runningTitle}>{runningContent}</div>
           ))}
+          {campaignLoad?.has(account.id) && (
+            <div className="account-card-load">
+              <AccountLoadTags load={campaignLoad.get(account.id)} needsLogin={!isAccountLoggedIn(account)}
+                hideBusyCount={isBrowsing || runningCampaignNames.length > 0}
+                onOpenCampaign={side?.onOpenCampaign ? id => side.onOpenCampaign?.(id) : undefined} />
+            </div>
+          )}
           {timeLine ? <div className="account-card-time">{timeLine}</div> : null}
           {side && renderQuickAction(account)}
         </div>
@@ -1633,23 +1678,22 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                 </div>
 
                 <div className="stepper-form-group">
-                  <label>Proxy</label>
+                  <label htmlFor="account-form-proxy">Proxy</label>
                   <div className="account-form-inline-field">
-                    <select
-                      value={formData.proxyId ?? ''}
-                      onChange={e => setFormData(prev => ({
-                        ...prev,
-                        proxyId: e.target.value ? Number(e.target.value) : null
-                      }))}
-                      className="stepper-input"
-                    >
-                      <option value="">Không dùng proxy</option>
-                      {activeProxies.map(proxy => (
-                        <option key={proxy.id} value={proxy.id}>
-                          {proxy.name} ({proxy.protocol}://{proxy.host}:{proxy.port}){proxy.staffId !== undefined && authUser?.staffId !== undefined && proxy.staffId !== authUser.staffId ? ' · đồng nghiệp thêm' : ''}
-                        </option>
-                      ))}
-                    </select>
+                    <ProxySearchSelect
+                      id="account-form-proxy"
+                      proxies={proxies}
+                      value={formData.proxyId}
+                      onChange={proxyId => setFormData(prev => ({ ...prev, proxyId }))}
+                      currentStaffId={authUser?.staffId}
+                      current={editingAccount?.proxyId ? {
+                        id: editingAccount.proxyId,
+                        name: editingAccount.proxyName,
+                        protocol: editingAccount.proxyProtocol,
+                        host: editingAccount.proxyHost,
+                        port: editingAccount.proxyPort
+                      } : null}
+                    />
                     <button
                       className="btn btn-secondary btn-icon"
                       onClick={() => openProxyManager(formData.flatformType)}
@@ -1792,6 +1836,16 @@ export default function AccountPanel({ editAccountRequest, onAccountFormClosed, 
                       ))}
                     </select>
                   </label>
+                  {campaignLoad && (
+                    <label>
+                      <span>Chiến dịch</span>
+                      <select value={effectiveLoadFilter} onChange={event => setLoadFilter(event.target.value as 'all' | 'free' | 'overlap')}>
+                        <option value="all">{ACCOUNT_LIST_TEXT.all} ({accounts.length})</option>
+                        <option value="free">{ACCOUNT_LOAD_FREE_LABEL} ({loadCounts.free})</option>
+                        <option value="overlap">{ACCOUNT_LOAD_OVERLAP_FILTER} ({loadCounts.overlap})</option>
+                      </select>
+                    </label>
+                  )}
                   {accountGroups.length > 0 && (
                     <label>
                       <span>{ACCOUNT_LIST_TEXT.group}</span>

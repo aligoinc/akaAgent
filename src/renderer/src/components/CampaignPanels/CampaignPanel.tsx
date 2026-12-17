@@ -16,6 +16,9 @@ import { engagementDisplay, engagementApplicable, type EngagementFilter } from '
 import { useCampaignRunLog } from '../../hooks/useCampaignRunLog'
 import { useCampaignPendingReasons } from '../../hooks/useCampaignPendingReasons'
 import { useCampaignLimitProgress, useServerClock } from '../../hooks/useCampaignLimitProgress'
+import { setStoredRunPriority, useRunPriorityMeta, type RunPriorityValue } from '../../hooks/useAccountCampaignLoad'
+import { RUN_PRIORITY_MENU, RUN_PRIORITY_SAVED, runPriorityApplies } from '../../../../shared/accountCampaignLoadView'
+import { RunPriorityDialog, RunPriorityTag } from '../RunPriority/RunPriority'
 import { canCheckCampaignPendingReason } from '../../../../shared/campaignPendingReason'
 import type { DesktopCampaignFilters, DesktopCampaignSelection, DesktopCampaignSort, DesktopCampaignSortBy } from '../../../../shared/desktopUiReads'
 import {
@@ -149,6 +152,8 @@ import CampaignActionMenu, { isKeyboardClick, type CampaignMenuGroup } from './C
 import CampaignListRow, { CampaignDraftListRow, type CampaignListRowHandlers, type CampaignRowLoginTone } from './CampaignListRow'
 import CampaignOverviewTab, { type CampaignOverviewEdit } from './CampaignOverviewTab'
 import CampaignTopRow from './CampaignTopRow'
+import RangeSelectBar, { type RangeSelectRange } from '../RangeSelect/RangeSelectBar'
+import { RANGE_SELECTION_MAX_ROWS, addRangeToSelection, rangeSelectionMessage, rangeUnselectMessage, removeRangeFromSelection } from '../../../../shared/rangeSelection'
 
 /**
  * Việc mở màn của chiến dịch từ panel bên phải: các mục của Chẩn đoán (`DiagnosticAction`, cũng là danh mục AI của Chẩn đoán nên không
@@ -2077,6 +2082,20 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const handledDiagnosticAction = useRef<string | null>(null)
   const [diagnosticAccount, setDiagnosticAccount] = useState<AutoAccount | null>(null)
   const [campaignAccountActions, setCampaignAccountActions] = useState<{ account: AutoAccount; campaign: CampaignListItem } | null>(null)
+  // "Mức ưu tiên" (V807): mức của từng chiến dịch đọc kèm lượt tình trạng nick (AccountPanel), danh sách không đọc thêm.
+  const runPriorityMeta = useRunPriorityMeta(campaignSourceScope)
+  const [priorityCampaign, setPriorityCampaign] = useState<CampaignListItem | null>(null)
+  const runPriorityOf = (campaign: CampaignListItem): RunPriorityValue => runPriorityMeta?.priorities.get(campaign.id) ?? 0
+  const canSetRunPriority = (campaign: CampaignListItem) => Boolean(runPriorityMeta?.enabled)
+    && runPriorityApplies(campaign.actionId) && canEditCampaign(campaign.status)
+  const saveRunPriority = async (campaign: CampaignListItem, runPriority: RunPriorityValue) => {
+    const result = await window.electronAPI.setCampaignRunPriority({ campaignId: campaign.id, runPriority })
+      .catch(() => ({ ok: false as const, code: 'failed' as const, message: 'Chưa đổi được mức ưu tiên. Vui lòng thử lại.' }))
+    if (!result.ok) { showAlert(result.message || 'Chưa đổi được mức ưu tiên. Vui lòng thử lại.', 'error'); return }
+    setStoredRunPriority(campaignSourceScope, campaign.id, runPriority)
+    setPriorityCampaign(null)
+    showAlert(RUN_PRIORITY_SAVED, 'success')
+  }
   // Tab "Hành động": số hành động của chiến dịch đã tải và tín hiệu tải lại khi modal Hành động của tài khoản đóng.
   const [accountActionsCount, setAccountActionsCount] = useState<{ campaignId: number; count: number | null } | null>(null)
   const [accountActionsRevision, setAccountActionsRevision] = useState(0)
@@ -2148,6 +2167,10 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   const [debouncedCampaignSearch, setDebouncedCampaignSearch] = useState('')
 
   const [selectedInputDataIds, setSelectedInputDataIds] = useState<Set<number>>(new Set())
+  const selectedInputDataIdsRef = useRef(selectedInputDataIds)
+  selectedInputDataIdsRef.current = selectedInputDataIds
+  // Chọn theo khoảng STT: tăng mỗi lần lựa chọn bị xoá vì đổi chiến dịch / bộ lọc, để bỏ kết quả của lượt đọc trang đang chạy dở.
+  const inputDataSelectionEpochRef = useRef(0)
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
   const [inputDataActionLoading, setInputDataActionLoading] = useState(false)
   const [openInputDataActionMenu, setOpenInputDataActionMenu] = useState(false)
@@ -3046,6 +3069,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
   }, [accountFilterOptions, accountFilters])
 
   useEffect(() => {
+    inputDataSelectionEpochRef.current += 1
     setSelectedInputDataIds(new Set())
     setOpenInputDataActionMenu(false)
   }, [
@@ -3514,6 +3538,62 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
       })
       return next
     })
+  }
+
+  // Chọn theo khoảng STT (docs/TIM_KIEM_UU_TIEN_CHIEN_DICH_PLAN.md mục 4): STT theo bộ lọc + cách sắp xếp đang xem, chạy liên tục
+  // qua các trang. Khoảng ngoài trang đang xem thì đọc thêm các trang đó bằng đúng đường đọc trang (500 dòng mỗi lượt).
+  const inputDataRangeScope = JSON.stringify([
+    selectedCampaignId, inputDataSort, debouncedInputDataSearch.trim(), inputDataFilters.status, inputDataFilters.timePreset,
+    inputDataFilters.dateFrom, inputDataFilters.dateTo, inputDataOriginFilter
+  ])
+  const inputDataRangeScopeRef = useRef(inputDataRangeScope)
+  inputDataRangeScopeRef.current = inputDataRangeScope
+  const readInputDataRangeIds = async (range: RangeSelectRange): Promise<number[] | null> => {
+    if (!selectedCampaignId) return null
+    const campaignId = selectedCampaignId
+    const scope = inputDataRangeScope
+    const epoch = inputDataSelectionEpochRef.current
+    const pageStart = (inputDataPage - 1) * CAMPAIGN_INPUT_DATA_PAGE_SIZE + 1
+    const pageEnd = pageStart + campaignInputData.length - 1
+    if (!loadingCampaignInputData && campaignInputData.length > 0 && range.start >= pageStart && range.end <= pageEnd) {
+      return campaignInputData.slice(range.start - pageStart, range.end - pageStart + 1).map(row => row.id)
+    }
+    const base = inputDataPageQuery(1)
+    const ids: number[] = []
+    for (let offset = range.start - 1; offset < range.end; offset += 500) {
+      const limit = Math.min(500, range.end - offset)
+      const page = await window.electronAPI.listCampaignInputDataPage({ ...base, campaignId, offset, limit })
+      if (epoch !== inputDataSelectionEpochRef.current || scope !== inputDataRangeScopeRef.current) return null
+      ids.push(...page.items.map(row => row.id))
+      // Danh sách ngắn lại trong lúc đọc (chiến dịch đang chạy): không còn dòng phía sau.
+      if (page.items.length < limit) break
+    }
+    return ids
+  }
+
+  const handleInputDataRange = async (mode: 'add' | 'remove', range: RangeSelectRange) => {
+    if (mode === 'remove' && selectedInputDataIdsRef.current.size === 0) {
+      showAlert(rangeUnselectMessage(0), 'success')
+      return
+    }
+    let ids: number[] | null
+    try {
+      ids = await readInputDataRangeIds(range)
+    } catch (err) {
+      showAlert(formatIpcErrorMessage(err, 'Không thể đọc data để chọn theo khoảng.'), 'error')
+      return
+    }
+    if (!ids) return
+    const span = { start: 1, end: ids.length }
+    if (mode === 'add') {
+      const result = addRangeToSelection(ids, span, selectedInputDataIdsRef.current, id => id)
+      setSelectedInputDataIds(result.next)
+      showAlert(rangeSelectionMessage(new Set(ids).size, result.skipped), 'success')
+    } else {
+      const result = removeRangeFromSelection(ids, span, selectedInputDataIdsRef.current, id => id)
+      setSelectedInputDataIds(result.next)
+      showAlert(rangeUnselectMessage(result.removed), 'success')
+    }
   }
 
   const handleInputDataBatchStatus = async (status: InputDataBatchStatus) => {
@@ -6431,7 +6511,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
     return [
       { key: 'run', items: [
         canPauseCampaign(campaign.status) && { key: 'pause', label: 'Tạm dừng', icon: <Pause size={14} />, onSelect: pick(() => void pauseFromRow(campaign)) },
-        canResumeCampaign(campaign.status) && { key: 'resume', label: 'Chạy tiếp', icon: <Play size={14} />, onSelect: pick(() => void resumeFromRow(campaign)) }
+        canResumeCampaign(campaign.status) && { key: 'resume', label: 'Chạy tiếp', icon: <Play size={14} />, onSelect: pick(() => void resumeFromRow(campaign)) },
+        canSetRunPriority(campaign) && { key: 'runPriority', label: RUN_PRIORITY_MENU, icon: <ArrowUpDown size={14} />, onSelect: pick(() => setPriorityCampaign(campaign)) }
       ] },
       { key: 'edit', items: [
         { key: 'view', label: 'Xem chiến dịch', icon: <Eye size={14} />, onSelect: pick(() => void handleView(campaign)) },
@@ -6769,6 +6850,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         busy={!!controlPending[campaign.id]} menuOpen={openCampaignActionMenuId === campaign.id}
         aiProjects={aiProjects} chatDot={aiStateOf(campaign, aiProjects)}
         sheetSync={sync ? (sync.status === 'error' || sync.status === 'retry' ? 'error' : 'ok') : null} sheetSyncHours={sync?.everyHours ?? 0}
+        runPriority={runPriorityOf(campaign)}
         handlers={rowHandlers}
         extras={listingSite ? (
           <ListingCampaignRowExtras site={listingSite} item={listingIndex.get(campaign.id)} action={listingRowAction(fullNote || null, account?.loginStatus, campaign.status)}
@@ -7146,6 +7228,8 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
         {diagnosticAccount && <AccountInfoView account={diagnosticAccount} mode="modal" onClose={() => {
           setDiagnosticAccount(null); onDiagnosticsChanged?.()
         }} />}
+        {priorityCampaign && <RunPriorityDialog campaignName={priorityCampaign.name} value={runPriorityOf(priorityCampaign)}
+          onClose={() => setPriorityCampaign(null)} onSave={value => saveRunPriority(priorityCampaign, value)} />}
         {campaignAccountActions && <AccountInfoModal account={campaignAccountActions.account} campaign={campaignAccountActions.campaign}
           onClose={() => { setCampaignAccountActions(null); setAccountActionsRevision(value => value + 1); setLimitProgressForce(value => value + 1); onDiagnosticsChanged?.() }} />}
         {diagnosticFacebookAccount && <FacebookCredentialsModal account={diagnosticFacebookAccount} onClose={() => {
@@ -7378,7 +7462,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                             title={failed ? 'Đồng bộ Google Sheet đang lỗi. Mở chi tiết chiến dịch, tab Data để xem.' : `Đồng bộ Google Sheet mỗi ${sync.everyHours} giờ`}>
                             <RefreshCw size={13} aria-hidden="true" /></span>
                         })()}</div>
-                        <div className="campaign-meta-line">{actionLabel}</div>
+                        <div className="campaign-meta-line">{runPriorityOf(campaign) !== 0 && <><RunPriorityTag value={runPriorityOf(campaign)} />{' '}</>}{actionLabel}</div>
                         {shortReason && !(shortReason.fromNote && displayedNote) && <span className={`campaign-short-reason tone-${shortReason.tone}`} title={shortReason.text}>{shortReason.text}</span>}
                         {displayedNote ? <div className="campaign-note-line">{displayedNote}</div> : canCheckCampaignPendingReason(campaign) && (
                           <button
@@ -7826,6 +7910,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                               onChange={toggleSelectAllInputData}
                             />
                           </th>
+                          <th className="campaign-grid-index-col">STT</th>
 	                          <th style={{ minWidth: 120, whiteSpace: 'nowrap' }}>Tên</th>
 	                          {isSelectedMobileManagedSmsCampaign ? (
 	                            <>
@@ -7856,7 +7941,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredCampaignInputData.map(d => (
+                        {filteredCampaignInputData.map((d, rowIndex) => (
                           <tr key={d.id} className={selectedInputDataIds.has(d.id) ? 'input-data-selected-row' : ''}>
                             <td>
                               <input
@@ -7865,6 +7950,7 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                                 onChange={() => toggleSelectInputData(d.id)}
                               />
                             </td>
+                            <td className="campaign-grid-index-col">{(inputDataPage - 1) * CAMPAIGN_INPUT_DATA_PAGE_SIZE + rowIndex + 1}</td>
 	                            <td title={d.name || '-'} style={{ minWidth: 120 }}>{d.name || '-'}</td>
 	                            {isSelectedMobileManagedSmsCampaign ? (
 	                              <>
@@ -7918,6 +8004,16 @@ export default function CampaignPanel({ onOpenAccountSettings, diagnosticActionR
                         ))}
                       </tbody>
                     </table>
+                  )}
+                  {campaignInputDataTotal > 0 && (
+                    <RangeSelectBar
+                      className="campaign-input-data-range"
+                      total={campaignInputDataTotal}
+                      maxRows={RANGE_SELECTION_MAX_ROWS}
+                      selectedCount={selectedInputDataIds.size}
+                      onAdd={range => handleInputDataRange('add', range)}
+                      onRemove={range => handleInputDataRange('remove', range)}
+                    />
                   )}
                   <div className="campaign-input-data-pager">
                     <span>Hiển thị {inputDataRangeStart}–{inputDataRangeEnd} / {campaignInputDataTotal} data</span>

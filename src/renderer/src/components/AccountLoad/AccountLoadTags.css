@@ -1,0 +1,77 @@
+/* Nhãn số chiến dịch của nick (mục 5 và 2 của docs/TIM_KIEM_UU_TIEN_CHIEN_DICH_PLAN.md ở akaAgentWebApp). */
+.account-load { position: relative; min-width: 0; display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.account-load-label { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.account-load-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 999px; background: var(--accent-success); }
+.account-load-label.is-between .account-load-dot { background: var(--accent-info); }
+.account-load-label.is-paused .account-load-dot { background: var(--text-tertiary); }
+/* "Chưa có chiến dịch": chữ mờ, chấm rỗng, không dùng màu cảnh báo. */
+.account-load-label.is-free { color: var(--text-tertiary); }
+.account-load-label.is-free .account-load-dot { border: 1.5px solid currentColor; background: transparent; }
+.account-load-overlap {
+  padding: 1px 7px;
+  color: color-mix(in srgb, var(--accent-warning) 72%, var(--text-primary));
+  border: 1px solid color-mix(in srgb, var(--accent-warning) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-warning) 14%, transparent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.account-load-overlap:hover, .account-load-overlap[aria-expanded="true"] { border-color: var(--accent-warning); }
+.account-load-overlap:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.account-load-popover {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(280px, 80vw);
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  cursor: default;
+}
+.account-load-campaign {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  padding: 5px 7px;
+  color: var(--text-primary);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+button.account-load-campaign { cursor: pointer; }
+button.account-load-campaign:hover, button.account-load-campaign:focus-visible { background: var(--bg-hover); outline: none; }
+.account-load-campaign-name { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.account-load-campaign-meta, .account-load-more { color: var(--text-secondary); font-size: 11px; }
+.account-load-more { padding: 4px 7px 2px; }
+
+/* Khung nhắc nick trùng trong form chiến dịch. */
+.account-overlap-note {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  color: color-mix(in srgb, var(--accent-warning) 60%, var(--text-primary));
+  border: 1px solid color-mix(in srgb, var(--accent-warning) 40%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-warning) 10%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.account-overlap-note p { margin: 0; }
+.account-overlap-note .account-overlap-hint { color: var(--text-secondary); }
+
+/* Dòng nhãn trong thẻ nick của khung tài khoản và trong ô chọn nick của form. */
+.account-card-load { margin-top: 3px; min-width: 0; }
+.campaign-account-picker-load { min-width: 0; padding: 0 0 4px 26px; }
+.account-load-select-free { align-self: flex-start; }

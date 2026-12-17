@@ -100,7 +100,12 @@ import { IPC_EVENTS_V2, BlockDef, WorkflowDef, ElementDef, RunStepV2, BlockResul
 import type { ZaloServerOperationStateSnapshot } from '../shared/zaloServerProtocol'
 
 import { CAMPAIGN_PENDING_REASON_IPC, type CampaignPendingReasonResult } from '../shared/campaignPendingReason'
-import { CAMPAIGN_ACCOUNT_ACTIONS_IPC, CAMPAIGN_LIMIT_PROGRESS_IPC, type CampaignAccountActionsResult } from '../shared/campaignAccountActions'
+import type { AccountCampaignLoadRequest } from '../shared/accountCampaignLoad'
+import {
+  CAMPAIGN_SET_RUN_PRIORITY_IPC, type CampaignPriorityRequest, type CampaignPriorityResult,
+  ACCOUNT_CAMPAIGN_LOAD_IPC, CAMPAIGN_ACCOUNT_ACTIONS_IPC, CAMPAIGN_LIMIT_PROGRESS_IPC,
+  type AccountCampaignLoadResult, type CampaignAccountActionsResult
+} from '../shared/campaignAccountActions'
 import type { CampaignLimitProgressResult } from '../shared/campaignLimitProgress'
 
 export type ElectronAPI = typeof electronAPI
@@ -1016,6 +1021,12 @@ const electronAPI = {
 
   reloadAccountPage: (accountId: number, flatformType: string): Promise<{ success: boolean; reason?: string }> =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_RELOAD_PAGE, accountId, flatformType),
+
+  setCampaignRunPriority: (input: CampaignPriorityRequest): Promise<CampaignPriorityResult> =>
+    ipcRenderer.invoke(CAMPAIGN_SET_RUN_PRIORITY_IPC, input),
+
+  getAccountCampaignLoad: (input: AccountCampaignLoadRequest): Promise<AccountCampaignLoadResult> =>
+    ipcRenderer.invoke(ACCOUNT_CAMPAIGN_LOAD_IPC, input),
 
   getAccountActionOverview: (accountId: number, actionCodes?: string[]): Promise<AccountActionOverview[]> =>
     ipcRenderer.invoke(IPC_EVENTS.ACCOUNT_ACTION_OVERVIEW, accountId, actionCodes),

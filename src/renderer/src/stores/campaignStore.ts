@@ -6,6 +6,7 @@ import { monotonicNow } from '../../../shared/monotonicNow'
 import { create } from 'zustand'
 import { AddCampaignInputDataRowsRequest, AddCampaignInputDataRowsResult, AddCampaignInputDataToCampaignRequest, AddCampaignInputDataToCampaignResult, AutoAccount, AutoAccountGroup, AutoProxy, BulkDeleteCampaignInputDataResult, BulkUpdateCampaignInputDataStatusResult, Campaign, CampaignAction, CampaignConfig, CampaignUpdate, CampaignInput, CampaignInputData, CampaignInputDataPageQuery, CampaignInputDataPageResult, CampaignInputStatus, CampaignDetail, CampaignDetailPageQuery, CampaignDetailPageResult, CampaignListItem, CampaignRelationSummary, CampaignRunEvent, CampaignRunEventListOptions, CampaignSummaryRefreshSignal, EmailCampaignLinkTrackingSummary } from '../../../shared/types'
 import { useAuthStore } from './authStore'
+import { setStoredRunPriority } from '../hooks/useAccountCampaignLoad'
 import { useCampaignLogStore } from './campaignLogStore'
 import { acceptCampaignVisibility } from './campaignTypeVisibilityStore'
 import { PageCache, pageCacheKey } from '../lib/pageCache'
@@ -229,6 +230,17 @@ let storeSessionEpoch = 0
 const getStoreAuthScopeKey = (): string | null => {
   const user = useAuthStore.getState().user
   return user ? `${user.organizationId}:${user.staffId}` : null
+}
+
+/**
+ * Mức ưu tiên (V807) vừa lưu qua form: danh sách chiến dịch đọc nhãn từ bản giữ chung của lượt tình trạng nick, nên đổi
+ * ngay ở đó thay vì chờ lượt đọc sau (tối đa 1 lượt/phút, chỉ khi trạng thái chiến dịch đổi). Không gửi mức thì giữ nguyên.
+ */
+function rememberSavedRunPriority(campaignId: unknown, runPriority: unknown) {
+  if (typeof campaignId !== 'number' || !(runPriority === -1 || runPriority === 0 || runPriority === 1)) return
+  const user = useAuthStore.getState().user
+  if (!user) return
+  setStoredRunPriority(`${user.organizationId}:${user.staffId}`, campaignId, runPriority)
 }
 
 export const useCampaignStore = create<CampaignStore>((set, get) => ({
@@ -740,6 +752,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     if (!window.electronAPI) throw new Error('API not available')
     const campaign = await window.electronAPI.createCampaign(data)
     campaignSourcesInvalidationVersion++
+    rememberSavedRunPriority(campaign?.id, (data as { runPriority?: unknown }).runPriority)
     if (options?.refresh !== false) await get().loadCampaigns()
     return campaign
   },
@@ -748,6 +761,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     if (!window.electronAPI) return
     const result = await window.electronAPI.updateCampaign(id, updates, options?.requireEditReady, options?.expectedUpdatedAt, options?.retrySmsInputSchedule, options?.expectedEditVersion)
     if ('extraSettings' in updates || 'actionId' in updates) campaignSourcesInvalidationVersion++
+    rememberSavedRunPriority(id, (updates as { runPriority?: unknown }).runPriority)
     set(state => {
       const campaignConfigs = { ...state.campaignConfigs }
       const campaignLogs = { ...state.campaignLogs }

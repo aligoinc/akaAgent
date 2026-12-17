@@ -1,0 +1,128 @@
+/* Ô chọn proxy có tìm (form thêm / sửa tài khoản). Ô nổi nằm ở body, trên form tài khoản (z-index 1000). */
+.proxy-search-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.proxy-search-select-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.proxy-search-select-trigger:focus-visible {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(124, 92, 252, 0.1);
+}
+
+.proxy-search-select-trigger > svg {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  transition: transform 0.2s;
+}
+
+.proxy-search-select-trigger > svg.is-open {
+  transform: rotate(180deg);
+}
+
+.proxy-search-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proxy-search-select-note {
+  color: var(--text-secondary);
+}
+
+.proxy-search-select-popover {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.proxy-search-select-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+
+.proxy-search-select-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 6px 10px;
+}
+
+.proxy-search-select-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+}
+
+.proxy-search-select-heading {
+  padding: 6px 12px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.proxy-search-select-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.proxy-search-select-option.is-active {
+  background: var(--bg-hover);
+}
+
+.proxy-search-select-option.is-selected .proxy-search-select-option-name {
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.proxy-search-select-option-name,
+.proxy-search-select-option-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proxy-search-select-option-detail {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.proxy-search-select-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

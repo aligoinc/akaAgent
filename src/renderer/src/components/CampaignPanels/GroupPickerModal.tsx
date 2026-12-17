@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react'
 import { X, Search, Check } from 'lucide-react'
+import RangeSelectBar, { type RangeSelectRange } from '../RangeSelect/RangeSelectBar'
+import { addRangeToSelection, rangeSelectionMessage, rangeUnselectMessage, removeRangeFromSelection } from '../../../../shared/rangeSelection'
+import { useUiStore } from '../../stores/uiStore'
 
 interface Contact {
   id: number
@@ -60,6 +63,19 @@ export default function GroupPickerModal({ accountId, onClose, onSelect }: Group
     } else {
       setSelectedIds(new Set(filtered.map(c => c.id)))
     }
+  }
+
+  // Chọn theo khoảng STT (docs/TIM_KIEM_UU_TIEN_CHIEN_DICH_PLAN.md mục 4): STT theo danh sách đang hiện (sau ô tìm).
+  const showAlert = useUiStore(state => state.showAlert)
+  const selectRange = (range: RangeSelectRange) => {
+    const result = addRangeToSelection(filtered, range, selectedIds, c => c.id)
+    setSelectedIds(result.next)
+    showAlert(rangeSelectionMessage(range.end - range.start + 1 - result.skipped, result.skipped), 'success')
+  }
+  const unselectRange = (range: RangeSelectRange) => {
+    const result = removeRangeFromSelection(filtered, range, selectedIds, c => c.id)
+    setSelectedIds(result.next)
+    showAlert(rangeUnselectMessage(result.removed), 'success')
   }
 
   const handleConfirm = () => {
@@ -134,6 +150,12 @@ export default function GroupPickerModal({ accountId, onClose, onSelect }: Group
           <span>{selectedIds.size} đã chọn</span>
         </div>
 
+        {!loading && filtered.length > 0 && (
+          <div style={{ padding: '0 20px', borderBottom: '1px solid var(--border-default)' }}>
+            <RangeSelectBar className="picker-range" total={filtered.length} onAdd={selectRange} onRemove={unselectRange} />
+          </div>
+        )}
+
         {/* List */}
         <div style={{
           flex: 1,
@@ -153,7 +175,7 @@ export default function GroupPickerModal({ accountId, onClose, onSelect }: Group
                 : 'Không tìm thấy kết quả.'}
             </div>
           ) : (
-            filtered.map(c => (
+            filtered.map((c, index) => (
               <div
                 key={c.id}
                 onClick={() => toggleSelect(c.id)}
@@ -169,6 +191,7 @@ export default function GroupPickerModal({ accountId, onClose, onSelect }: Group
                   background: selectedIds.has(c.id) ? 'var(--bg-accent-subtle)' : 'transparent'
                 }}
               >
+                <span className="range-select-stt">{index + 1}</span>
                 <div style={{
                   width: 20,
                   height: 20,

@@ -111,3 +111,53 @@
   font-size: 13px;
   text-align: center;
 }
+
+/* Ô tìm tài khoản (từ 9 nick). Menu thả xuống giữ chiều cao cũ: ô tìm chiếm chỗ đầu, bảng cuộn phần còn lại. */
+.account-select-menu:has(> .campaign-account-picker-wrap) {
+  display: flex;
+  flex-direction: column;
+}
+
+.campaign-account-picker-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.campaign-account-picker-wrap > .campaign-account-picker-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.campaign-account-picker-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-primary);
+}
+
+.campaign-account-picker-search input {
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 30px;
+  font-size: 13px;
+}
+
+.campaign-account-picker-hidden-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.campaign-account-picker-no-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+}

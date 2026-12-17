@@ -1,4 +1,5 @@
 import { memo, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { RunPriorityTag } from '../RunPriority/RunPriority'
 import { AlertCircle, Check, ChevronDown, Clock, ListTodo, Loader2, LogIn, Pause, PencilLine, Play, RefreshCw, Server, Trash2 } from 'lucide-react'
 import type { CampaignListItem } from '../../../../shared/types'
 import type { CampaignRowIcon, CampaignRowMainAction, CampaignRowTone, CampaignRowToggle } from '../../../../shared/campaignRowView'
@@ -71,6 +72,8 @@ interface CampaignListRowProps {
   chatDot: 'pending' | 'unread' | null
   sheetSync: 'ok' | 'error' | null
   sheetSyncHours: number
+  /** Mức ưu tiên (V807): Cao / Thấp hiện nhãn cạnh loại chiến dịch, Bình thường không hiện gì. */
+  runPriority?: -1 | 0 | 1
   handlers: CampaignListRowHandlers
   /** Phần thêm của chiến dịch đăng tin. */
   extras?: ReactNode
@@ -128,6 +131,7 @@ const CampaignListRow = memo(function CampaignListRow(props: CampaignListRowProp
             {props.platformLabel && <span className={`campaign-row2-platform is-${props.platformKey}`}>{props.platformLabel}</span>}
             {props.onServer && <span className="campaign-row2-runtime" title="Chạy trên máy chủ akaBiz, không cần mở app"><Server size={10} aria-hidden="true" />Máy chủ</span>}
             <span className="campaign-row2-action">{props.actionLabel}</span>
+            <RunPriorityTag value={props.runPriority} />
           </span>
           {props.hint && <span className={`campaign-row2-note is-${props.hintTone}`} title={props.hintTitle}>{props.hint}</span>}
           {props.extras}

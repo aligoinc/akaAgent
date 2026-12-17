@@ -101,7 +101,7 @@ export function pendingCampaignInputReason(campaign: Campaign, inputs: reads.Pen
 
 export async function inspectPendingCampaign(
   campaignId: number, runtime: PendingReasonRuntime, signal: AbortSignal
-): Promise<CampaignPendingReasonResult> {
+): Promise<CampaignPendingReasonResult & { code?: 'waiting_higher_priority' }> {
   const observed = await reads.readPendingReasonCampaign(campaignId, signal)
   const result = (message: string | null, version = ''): CampaignPendingReasonResult => ({ campaignId, message, version })
   if (!observed || !canCheckCampaignPendingReason(observed.campaign)) return result(null)
@@ -157,7 +157,13 @@ export async function inspectPendingCampaign(
   const parallel = runtime.parallelRun?.(account, campaign)
   const parallelLane = parallel?.lane === true
   // Chiến dịch ở làn riêng không chờ chiến dịch khác của tài khoản; chiến dịch của hàng đợi chính không chờ chiến dịch ở làn riêng.
-  const otherCampaign = parallelLane ? null : await reads.readBusyCampaign(campaign, signal, parallel?.laneCampaignIds ?? [])
+  const otherCampaign = parallelLane ? null : await reads.readBusyCampaign(campaign, signal, parallel?.laneCampaignIds ?? [],
+    account.flatformType !== 'sms' && !account.facebookRandomRunEnabled
+    && campaign.actionId !== 'sms_send' && campaign.actionId !== 'voice_call')
+  if (otherCampaign && typeof otherCampaign !== 'string') {
+    const checked = await finish(`Đang chờ chiến dịch ưu tiên cao hơn: ${otherCampaign.higherPriority}`)
+    return checked.message ? { ...checked, code: 'waiting_higher_priority' } : checked
+  }
   if (otherCampaign) return finish(`Tài khoản đang bận chạy chiến dịch “${otherCampaign}”. Chiến dịch này đang chờ đến lượt.`)
   if (observed.hasClaim) return finish('Đang chờ hoàn tất lượt chạy hoặc tác vụ trước của tài khoản.')
   const busyOptions = parallelLane ? { parallelLane: true } : undefined

@@ -354,6 +354,8 @@ export interface AutoProxy {
   usageCount?: number
   staffId?: number
   organizationId?: number
+  /** Ghi chú (nhập trên Web, V511). Desktop chỉ đọc để tìm, không ghi. */
+  note?: string | null
   createdAt?: string
   updatedAt?: string
 }
@@ -842,6 +844,7 @@ export interface Campaign {
    * chạy bằng engine v2 trên tài khoản Zalo. Đọc theo bản ghi đầy đủ; DB chưa có cột thì false.
    */
   parallelRunEnabled?: boolean
+  runPriority: -1 | 0 | 1
   log: string
   note?: string | null
   content?: string
@@ -884,7 +887,9 @@ export interface Campaign {
  * The potentially large append-only log is deliberately loaded through
  * `getCampaignLog` instead of travelling with the configuration payload.
  */
-export type CampaignConfig = Omit<Campaign, 'log'> & {
+export type CampaignConfig = Omit<Campaign, 'log' | 'runPriority'> & {
+  /** Nháp cũ có thể chưa chọn mức. Campaign đọc từ DB luôn có giá trị. */
+  runPriority?: Campaign['runPriority']
   /** Backend-confirmed paused status. Runtime claims do not gate editing. */
   editReady?: boolean
   /** Main-process configuration fingerprint for saving; ignores log/runtime timestamps. */
