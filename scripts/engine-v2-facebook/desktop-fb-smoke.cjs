@@ -43,6 +43,7 @@ const V799 = require('../build-v799-sql.cjs')
 const V779 = require('../build-v779-sql.cjs')
 const V784 = require('../build-v784-sql.cjs')
 const V797 = require('../build-v797-sql.cjs')
+const V804 = require('../build-v804-sql.cjs')
 const V798 = require('../build-v798-sql.cjs')
 const PORT = Number(process.env.FB_DESKTOP_TEST_PORT || 55555)
 let checks = 0, failed = 0
@@ -3631,9 +3632,10 @@ return { error: 'Không tìm thấy khách hàng trong inbox page', reason: 'not
       } finally { scheduler.recordBlockScreenshotEvent = record }
     })
 
-    // V797 (anh chốt 15/12/2026): ô tìm kiếm hộp thư Page không hiện gì kể cả sau khi tải lại hộp thư thì khối trả FB62 thẳng (actionResult): khách
-    // về hàng đợi hẹn 30 phút, không ghi dòng lịch sử, không tính lượt, cộng chuỗi; 4 khách liền thì tạm dừng chiến dịch kèm câu bước tiếp theo.
-    await check('V797 + V798: 4 khách liền FB62 → khách về hàng đợi hẹn 30 phút, không dòng lịch sử, không tính lượt, chiến dịch tạm dừng với câu đã duyệt; 1 FB62 xen giữa khách gửi được thì không dừng', async () => {
+    // V797 (anh chốt 15/12/2026): ô tìm kiếm hộp thư Page không hiện gì kể cả sau khi tải lại hộp thư thì khối trả FB62 thẳng (actionResult).
+    // V804 (anh chốt 17/12/2026): khách tên quá ngắn / chữ đặc biệt mà Facebook không tìm ra cũng ra FB62, nên FB62 bỏ qua khách như FB61: đóng data,
+    // ghi "Thất bại" với câu đã duyệt, không tính lượt, không cộng chuỗi, chạy tiếp, không dừng chiến dịch dù nhiều khách liền.
+    await check('V797 + V798 + V804: 6 khách liền FB62 → mỗi khách đóng, ghi "thất bại" với câu đã duyệt, không tính lượt, không cộng chuỗi, chiến dịch chạy hết tới hoàn thành; 1 FB62 xen giữa khách gửi được cũng chỉ đóng đúng khách đó', async () => {
       const stuck = `const customerName = String(vars.inputDataName || ''), customerPsid = String(vars.inputDataUid || '')
 const reload = { result: 'stuck', reads: 2, count: 0, noResultText: false, ms: 21000 }
 const stuckMessage = ${JSON.stringify(V797.FB62.title)}
@@ -3649,32 +3651,26 @@ return { ok: false, evidenceSample: true, error: stuckMessage, reason: 'search_n
         const quota = await one(`SELECT coalesce(max(count_action_in_day), 0)::int AS n FROM public.auto_account_action_status
           WHERE account_id = $1 AND action_code = 'fb_message_page_inbox_customer'`, [r.entry.account.id])
         const rows = (await db.query(`SELECT status, schedule, note FROM public.auto_campaign_input_data WHERE campaign_id = $1 ORDER BY id`, [r.entry.campaign.id])).rows
-        return { out: r.out.map(o => [o.error_code, o.phase, o.ok, o.delivery_state]), details: r.rows.length, inputs: rows, camp: r.camp, streak: streak.n,
-          quota: quota.n, lines: r.lines, shots: r.out.filter(o => o.signal?.screenshotId).length }
+        return { out: r.out.map(o => [o.error_code, o.phase, o.ok, o.delivery_state]), details: r.rows.map(d => [d.status, d.log]), inputs: rows, camp: r.camp,
+          streak: streak.n, quota: quota.n, lines: r.lines, shots: r.out.filter(o => o.signal?.screenshotId).length }
       }
-      // Như production: mã + chính sách V797, câu bước tiếp theo đổi ở V798.
-      await db.query(`BEGIN;\n${V797.CODES_POLICIES_SQL}\n${V798.UPDATE_SQL}\nCOMMIT;`)
+      // Như production: mã + chính sách V797, câu bước tiếp theo đổi ở V798, chính sách bỏ qua khách ở V804.
+      await db.query(`BEGIN;\n${V797.CODES_POLICIES_SQL}\n${V798.UPDATE_SQL}\n${V804.UPDATE_SQL}\nCOMMIT;`)
       try {
-        const started = Date.now()
+        const want = `${V797.FB62.title} (FB62)`
         const r = await notFoundRun('old', inspect, stuck, {}, 6)
-        assert.deepEqual(r.out, Array(4).fill([V797.FB62.code, 'before_send', false, 'not_delivered']), JSON.stringify(r.out))
-        assert.equal(r.details, 0, 'không ghi dòng lịch sử')
+        assert.deepEqual(r.out, Array(6).fill([V797.FB62.code, 'before_send', false, 'not_delivered']), JSON.stringify(r.out))
+        assert.deepEqual(r.details, Array(6).fill(['thất bại', want]), JSON.stringify(r.details))
         assert.equal(r.quota, 0, 'không tính lượt')
-        assert.equal(r.camp.status, 'tạm dừng')
-        assert.equal(r.camp.note, `Dừng sau 4 data lỗi/thất bại liên tiếp (ngưỡng 4): ${V797.FB62.title} (FB62). ${V798.NEW_HELP}`)
-        assert.deepEqual(r.inputs.map(i => i.status), Array(6).fill('chờ xử lý'), 'không đóng khách nào')
-        for (const i of r.inputs.slice(0, 4)) {
-          const wait = new Date(i.schedule).getTime() - started
-          assert.ok(wait > 29 * 60000 && wait < 31 * 60000, 'hẹn thử lại sau 30 phút: ' + i.schedule)
-          assert.equal(i.note, `${V797.FB62.title} (FB62)`)
-        }
-        assert.deepEqual(r.inputs.slice(4).map(i => i.note ?? null), [null, null], 'khách sau chưa chạy')
-        assert.equal(r.lines.filter(l => l.startsWith('⚠️ Nhắn tin') && l.endsWith(`${V797.FB62.title} (FB62)`)).length, 4, JSON.stringify(r.lines))
-        assert.ok(r.lines.includes(`⚠️ ${r.camp.note}`), 'dòng tiến trình lúc dừng đúng câu ghi chú')
-        assert.ok(r.lines.some(l => l.includes('đã được tạm dừng')), JSON.stringify(r.lines))
+        assert.equal(r.streak, 0, 'không cộng chuỗi')
+        assert.notEqual(r.camp.status, 'tạm dừng', JSON.stringify(r.camp))
+        assert.ok(!String(r.camp.note ?? '').includes('Dừng sau'), JSON.stringify(r.camp))
+        assert.deepEqual(r.inputs.map(i => [i.status, i.note]), Array(6).fill(['hoàn thành', want]), 'đóng mọi khách, không hẹn lại')
+        assert.equal(r.lines.filter(l => l.endsWith(want)).length, 6, JSON.stringify(r.lines))
+        assert.ok(!r.lines.some(l => l.includes('đã được tạm dừng')), JSON.stringify(r.lines))
         assert.ok(r.shots >= 4, 'có ảnh lỗi engine kèm DOM')
 
-        // Kẹt thoáng qua: khách 2 FB62, khách còn lại gửi được (bản giả gửi thành công) thì chuỗi về 0, chiến dịch chạy tiếp, khách 2 hẹn lại.
+        // Khách tên ngắn lẫn giữa khách gửi được: chỉ khách đó đóng với câu FB62, các khách còn lại gửi, không còn ai chờ.
         const mixed = `if (vars.inputDataName !== 'Nhóm 2') return { ok: true, sent: true, customerName: vars.inputDataName, customerPsid: vars.inputDataUid,
   actionResult: { actionCode: 'fb_message_page_inbox_customer', statusCode: 'campaign_detail_success', inputDataId: vars.inputDataId ?? null,
     operationState: 'committed', message: 'Đã gửi', data: { source: 'fb_send_page_inbox_message' } } }
@@ -3682,7 +3678,8 @@ ${stuck}`
         const m = await notFoundRun('old', inspect, mixed, {}, 6)
         assert.equal(m.out.filter(o => o[0] === V797.FB62.code).length, 1, JSON.stringify(m.out))
         assert.notEqual(m.camp.status, 'tạm dừng')
-        assert.equal(m.inputs.filter(i => i.status === 'chờ xử lý').length, 1, JSON.stringify(m.inputs))
+        assert.deepEqual(m.inputs.filter(i => i.status !== 'hoàn thành'), [], JSON.stringify(m.inputs))
+        assert.equal(m.inputs.filter(i => i.note === want).length, 1, JSON.stringify(m.inputs))
       } finally {
         await db.query(`UPDATE public.auto_outcome_policies SET is_active = false WHERE source = 'v797';
           UPDATE public.auto_error SET is_active = false WHERE error_code = '${V797.FB62.code}'`)
