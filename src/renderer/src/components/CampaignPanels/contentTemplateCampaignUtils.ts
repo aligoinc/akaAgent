@@ -51,6 +51,8 @@ export const getContentTemplateChannelForAction = (actionId?: string | null): Co
   if (FACEBOOK_COMMENT_TEMPLATE_ACTIONS.has(normalized)) return 'facebook_comment'
   if (normalized === 'tiktok_comment_seeding') return 'tiktok_comment'
   if (normalized === 'tiktok_message') return 'tiktok_message'
+  // TikTok - Tìm kiếm & tương tác: nội dung chính là tin nhắn; comment dùng kênh Comment TikTok (CampaignFormModal).
+  if (normalized === 'tiktok_search') return 'tiktok_message'
   return null
 }
 

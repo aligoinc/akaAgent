@@ -584,6 +584,8 @@ export interface CampaignExtraSettings {
   tiktokSeeding?: import('./tiktok').TiktokSeedingSettings
   /** TikTok - Nhắn tin dùng content và images của chiến dịch. */
   tiktokMessage?: { version: 1; skipMessaged?: boolean }
+  /** TikTok - Tìm kiếm & tương tác (docs/TIKTOK_SEARCH_CAMPAIGN_PLAN.md): nguồn, điều kiện tìm, kiêm comment / nhắn tin / Nhóm data. */
+  tiktokSearch?: import('./tiktokSearch').TiktokSearchSettings
   splitDataAcrossAccounts?: boolean
   /** Đăng tin BĐS (V738): trang, nhóm lưu, mã tin gốc, phần sửa riêng và cài đặt đăng của chiến dịch (nội dung tin ở auto_listing_posts). */
   listingPost?: import('./listingPost').ListingCampaignSettings
@@ -1127,7 +1129,8 @@ export const DATA_GROUP_PORTABLE_ACTION_IDS = [
   'zalo_join_group_link',
   'email_send',
   'tiktok_comment_seeding',
-  'tiktok_message'
+  'tiktok_message',
+  'tiktok_search'
 ] as const
 
 export const DATA_GROUP_ACCOUNT_BOUND_ACTION_IDS = [
@@ -1183,7 +1186,8 @@ const CAMPAIGN_INPUT_DATA_REQUIREMENTS: Record<string, CampaignInputDataRequirem
   voice_call: { field: 'phone', label: 'SĐT gọi tự động' },
   email_send: { field: 'email', label: 'email người nhận' },
   tiktok_comment_seeding: { field: 'uid', label: 'tài khoản TikTok hoặc từ khoá' },
-  tiktok_message: { field: 'uid', label: 'tài khoản hoặc link video TikTok' }
+  tiktok_message: { field: 'uid', label: 'tài khoản hoặc link video TikTok' },
+  tiktok_search: { field: 'uid', label: 'từ khoá hoặc link TikTok' }
 }
 
 export const normalizeEmailInputDataValue = (value: unknown): string => String(value ?? '').trim()

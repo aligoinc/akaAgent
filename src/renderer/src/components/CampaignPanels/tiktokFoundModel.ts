@@ -5,6 +5,7 @@ import {
   tiktokCollectInfoValues, type TiktokCollectField, type TiktokCollectInfoMap, type TiktokOwnerRecord
 } from '../../../../shared/tiktokCollect'
 import type { CampaignDetail } from '../../../../shared/types'
+import { readTiktokSearchFound, type TiktokSearchFoundRecord } from '../../../../shared/tiktokSearch'
 
 export interface TiktokFoundOwner extends TiktokOwnerRecord {
   foundAt?: string
@@ -41,3 +42,51 @@ export function collectTiktokOwners(details: readonly CampaignDetail[]): TiktokF
 export function tiktokFoundColumns(fields: readonly TiktokCollectField[]): ReadonlyArray<{ key: TiktokCollectField; label: string }> {
   return TIKTOK_COLLECT_FIELDS.filter(field => fields.includes(field.key))
 }
+
+// --- "TikTok - Tìm kiếm & tương tác": mọi tài khoản / video tìm được (data.tiktok.found của dòng "Tìm kiếm TikTok"), như Tìm kiếm data Facebook.
+
+export interface TiktokSearchFoundRow extends TiktokSearchFoundRecord {
+  foundAt?: string
+  accountId?: number
+}
+
+/** Kết quả tìm được theo thứ tự tìm (dòng cũ trước), bỏ trùng: video theo link, tài khoản theo tên tài khoản. */
+export function collectTiktokSearchFound(details: readonly CampaignDetail[]): TiktokSearchFoundRow[] {
+  const rows = [...details].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || a.id - b.id)
+  const out: TiktokSearchFoundRow[] = []
+  const seen = new Set<string>()
+  for (const detail of rows) {
+    for (const record of readTiktokSearchFound(detail.data)) {
+      const key = record.kind === 'video' ? `v:${record.videoUrl || record.username}` : `a:${record.username}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ ...record, foundAt: detail.createdAt, accountId: detail.accountId })
+    }
+  }
+  return out
+}
+
+export type TiktokSearchFoundColumnKey = 'kind' | 'keyword' | TiktokCollectField
+/** Cột của bảng và file Excel (sau 9 cột mẫu nhập Nhóm data). */
+export const TIKTOK_SEARCH_FOUND_COLUMNS: ReadonlyArray<{ key: TiktokSearchFoundColumnKey; label: string }> = [
+  { key: 'kind', label: 'Loại' },
+  { key: 'keyword', label: 'Từ khoá' },
+  { key: 'nickname', label: 'Tên hiển thị' },
+  { key: 'username', label: '@username' },
+  { key: 'profileUrl', label: 'Link tài khoản' },
+  { key: 'bio', label: 'Giới thiệu' },
+  { key: 'bioLink', label: 'Link trong giới thiệu' },
+  { key: 'followers', label: 'Người theo dõi' },
+  { key: 'videoCount', label: 'Số video' },
+  { key: 'videoUrl', label: 'Link video' },
+  { key: 'caption', label: 'Caption' }
+]
+
+export function tiktokSearchFoundValue(row: TiktokSearchFoundRecord, key: TiktokSearchFoundColumnKey): string {
+  if (key === 'kind') return row.kind === 'video' ? 'Video' : 'Tài khoản'
+  if (key === 'keyword') return row.keyword
+  return tiktokCollectFieldValue(row, key)
+}
+
+/** Info1–Info5 của file Excel (mẫu nhập Nhóm data): @username, link tài khoản, người theo dõi, link video, từ khoá. */
+export const TIKTOK_SEARCH_FOUND_INFO: readonly TiktokSearchFoundColumnKey[] = ['username', 'profileUrl', 'followers', 'videoUrl', 'keyword']

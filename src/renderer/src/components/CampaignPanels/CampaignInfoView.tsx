@@ -20,6 +20,10 @@ import { isRecentDeliveryCooldownEnabled } from '../../../../shared/campaignDeli
 import { campaignRepeatIntervalLabel, readCampaignRepeat } from '../../../../shared/campaignRepeat'
 import { TIKTOK_COMMENT_SEEDING_ACTION_ID, normalizeTiktokSeedingSettings, type TiktokSeedingSource } from '../../../../shared/tiktok'
 import { TIKTOK_COLLECT_FIELDS, type TiktokCollectDestination } from '../../../../shared/tiktokCollect'
+import {
+  TIKTOK_SEARCH_ACTION_ID, normalizeTiktokSearchSettings, tiktokSearchAiFilterActive, tiktokSearchCommentActive, tiktokSearchCommentLabel,
+  tiktokSearchHasVideos, tiktokSearchMessageTargetText
+} from '../../../../shared/tiktokSearch'
 import { normalizeAdvancedContentItems } from '../../../../shared/advancedContent'
 import { CAMPAIGN_PARALLEL_RUN_SHORT_LABEL, canShowCampaignParallelRun } from '../../../../shared/campaignParallelRun'
 import { PAGE_INBOX_SEND_SAME_NAME_LABEL } from '../../../../shared/pageInboxCustomerName'
@@ -670,6 +674,37 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
     }
   ]
 
+  // "TikTok - Tìm kiếm & tương tác": cùng chữ với form (TiktokSearchFormSections, CampaignFormModal).
+  const isTiktokSearch = actionId === TIKTOK_SEARCH_ACTION_ID
+  const tiktokSearch = normalizeTiktokSearchSettings(extra.tiktokSearch)
+  const tiktokSearchKeywords = tiktokSearch.source === 'keywords'
+  const tiktokSearchVideos = tiktokSearchHasVideos(tiktokSearch)
+  const tiktokSearchComment = tiktokSearchCommentActive(tiktokSearch)
+  const tiktokSearchRows: InfoRow[] = [
+    { label: 'Nguồn', value: tiktokSearchKeywords ? 'Tìm theo từ khoá' : 'Link có sẵn' },
+    { label: 'Tìm gì', value: [tiktokSearch.findAccounts ? 'Tài khoản' : '', tiktokSearch.findVideos ? 'Video' : ''].filter(Boolean).join(', ') || '-',
+      hidden: !tiktokSearchKeywords },
+    { label: 'Tìm thêm theo gợi ý của TikTok', value: tiktokSearch.suggestCount > 0 ? tiktokSearch.suggestCount : 'Tắt', hidden: !tiktokSearchKeywords },
+    { label: 'Số tài khoản lấy trên mỗi từ khoá', value: tiktokSearch.accountsPerKeyword, hidden: !tiktokSearchKeywords || !tiktokSearch.findAccounts },
+    { label: 'Người theo dõi tối thiểu', value: tiktokSearch.minFollowers.toLocaleString('vi-VN'), hidden: !tiktokSearchKeywords || !tiktokSearch.findAccounts },
+    { label: 'Số video lấy trên mỗi từ khoá', value: tiktokSearch.videosPerKeyword, hidden: !tiktokSearchKeywords || !tiktokSearch.findVideos },
+    { label: 'Lượt xem tối thiểu', value: tiktokSearch.minViews.toLocaleString('vi-VN'), hidden: !tiktokSearchKeywords || !tiktokSearch.findVideos },
+    { label: 'Chỉ video đăng trong', value: tiktokSearch.maxVideoAgeDays > 0 ? `${tiktokSearch.maxVideoAgeDays} ngày` : 'Không giới hạn',
+      hidden: !tiktokSearchVideos },
+    { label: 'Caption phải chứa 1 trong các từ khoá', value: textOrDash(tiktokSearch.captionKeywords), fullWidth: true,
+      hidden: !tiktokSearchVideos || !tiktokSearch.captionKeywords },
+    { label: 'Mô tả khách hàng', value: textOrDash(tiktokSearch.description), fullWidth: true, hidden: !tiktokSearch.description },
+    { label: 'Bỏ kết quả không đúng mô tả (dùng AI)', value: onOff(tiktokSearchAiFilterActive(tiktokSearch)), hidden: !tiktokSearch.description },
+    { label: 'Kiêm comment', value: tiktokSearchComment ? tiktokSearchCommentLabel(tiktokSearch) : 'Tắt', hidden: !tiktokSearchVideos },
+    { label: 'Nội dung comment', value: textOrDash(extra.commentContent), fullWidth: true, hidden: !tiktokSearchComment },
+    { label: 'Thả tim video khi comment', value: onOff(extra.enablePostLike), hidden: !tiktokSearchComment },
+    { label: 'Kiêm nhắn tin', value: tiktokSearch.message ? `Nhắn tin cho ${tiktokSearchMessageTargetText(tiktokSearch)}` : 'Tắt' },
+    { label: 'Đẩy kết quả tìm được vào Nhóm data', value: onOff(tiktokSearch.collect.enabled) },
+    ...([['account', 'Nhóm data tài khoản'], ['video', 'Nhóm data link video']] as const).map(([key, label]) => ({
+      label, value: textOrDash(tiktokSearch.collect.groups[key]?.groupName), hidden: !tiktokSearch.collect.enabled || !tiktokSearch.collect.groups[key]
+    }))
+  ]
+
   const groupPostRows: InfoRow[] = [
     { label: 'Đăng bài dạng chia sẻ', value: onOff(extra.enableGroupPostShareToJoinedGroups) },
     { label: 'Rời group khi chờ duyệt', value: onOff(extra.leaveGroupOnPendingApproval) },
@@ -958,31 +993,33 @@ export default function CampaignInfoView({ campaign, account, action, campaigns,
             fullWidth: true,
             hidden: !extra.advancedContentEnabled || actionId !== 'email_send'
           },
-          { label: 'Nội dung chính', value: textOrDash(displayCampaignContent), fullWidth: true },
+          { label: isTiktokSearch ? 'Nội dung tin nhắn' : 'Nội dung chính', value: textOrDash(displayCampaignContent), fullWidth: true,
+            hidden: isTiktokSearch && !tiktokSearch.message },
           {
             label: usesAdvancedMainMedia ? 'Media theo nội dung nâng cao' : 'Media bài đăng',
             value: usesAdvancedMainMedia ? advancedMainMediaItemsSummary : formatImageSummary(campaign.images),
             fullWidth: usesAdvancedMainMedia,
-            hidden: !actionUsesMainMedia
+            hidden: !actionUsesMainMedia || (isTiktokSearch && !tiktokSearch.message)
           },
           {
             label: usesAdvancedMainMedia ? 'Cách dùng media theo nội dung' : 'Cách dùng media',
             value: usesAdvancedMainMedia ? advancedMainMediaOptionSummary : formatImageOption(extra, campaign.images),
             fullWidth: usesAdvancedMainMedia,
-            hidden: !actionUsesMainMedia
+            hidden: !actionUsesMainMedia || (isTiktokSearch && !tiktokSearch.message)
           },
-          { label: 'AI viết lại nội dung', value: onOff(extra.rewriteContentEachRun), hidden: isTiktokSeeding || isFormattedContent || (actionId === 'email_send' && extra.emailBodyIsHtml === true) },
-          ...emailRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || !hasEmailSettings })),
-          ...sourceRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || !hasSourceSettings }))
+          { label: 'AI viết lại nội dung', value: onOff(extra.rewriteContentEachRun), hidden: isTiktokSeeding || isTiktokSearch || isFormattedContent || (actionId === 'email_send' && extra.emailBodyIsHtml === true) },
+          ...emailRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || isTiktokSearch || !hasEmailSettings })),
+          ...sourceRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || isTiktokSearch || !hasSourceSettings }))
         ])}
 
         {renderSection('Cài đặt hành động', [
           ...newsfeedRows.map(row => ({ ...row, hidden: row.hidden || !hasNewsfeedSettings })),
           ...commentRows.map(row => ({ ...row, hidden: row.hidden || !hasCommentSettings })),
           ...tiktokRows.map(row => ({ ...row, hidden: row.hidden || !isTiktokSeeding })),
+          ...tiktokSearchRows.map(row => ({ ...row, hidden: row.hidden || !isTiktokSearch })),
           ...groupPostRows.map(row => ({ ...row, hidden: row.hidden || actionId !== 'facebook_group_post' })),
           ...postBumpRows.map(row => ({ ...row, hidden: row.hidden || !hasPostBump })),
-          ...messageRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || !hasMessageSettings }))
+          ...messageRows.map(row => ({ ...row, hidden: row.hidden || isTiktokSeeding || isTiktokSearch || !hasMessageSettings }))
         ])}
       </div>
 

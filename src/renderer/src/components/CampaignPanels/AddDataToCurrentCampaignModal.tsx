@@ -48,6 +48,7 @@ import CampaignDataUploadModal, { type CampaignImportDuplicateCheck, type Import
 import { TiktokTargetInput } from './TiktokSeedingFormSections'
 import { TiktokMessageTargetInput, parseTiktokMessageTargetInput } from './TiktokMessageFormSections'
 import { TIKTOK_MESSAGE_ACTION_ID } from '../../../../shared/tiktokMessage'
+import { TIKTOK_SEARCH_ACTION_ID, normalizeTiktokSearchSettings, parseTiktokSearchRows } from '../../../../shared/tiktokSearch'
 import {
   TIKTOK_COMMENT_SEEDING_ACTION_ID, formatTiktokTargetRows, normalizeTiktokSeedingSettings, parseTiktokTargetRows, tiktokActionTakesDataGroups,
   tiktokGroupDataTypeCode
@@ -146,7 +147,7 @@ const canImportDataForCampaign = (campaign: CampaignConfig, action?: CampaignAct
   if (!isAddDataSupportedForCampaign(campaign)) return false
   if (campaign.actionId === FACEBOOK_PAGE_INBOX_MESSAGE_ACTION_ID) return false
   // TikTok: gõ / dán thẳng danh sách trong cửa sổ này, cùng ô với form tạo chiến dịch.
-  if (campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID || campaign.actionId === TIKTOK_MESSAGE_ACTION_ID) return false
+  if (campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID || campaign.actionId === TIKTOK_MESSAGE_ACTION_ID || campaign.actionId === TIKTOK_SEARCH_ACTION_ID) return false
   if ([
     FACEBOOK_GROUP_INVITE_ACTION_ID,
     ZALO_MESSAGE_FRIEND_ACTION_ID,
@@ -350,7 +351,7 @@ export default function AddDataToCurrentCampaignModal({
     && actionSupportsDataGroup(campaign.actionId)
     // TikTok: DB chưa có V778 thì chưa thêm bằng nhóm được.
     && (campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID || (!!campaignAction && tiktokActionTakesDataGroups(campaignAction)))
-    && (campaign.actionId !== TIKTOK_MESSAGE_ACTION_ID || (campaignAction?.dataTypes || []).some(item => item.canTarget !== false))
+    && ((campaign.actionId !== TIKTOK_MESSAGE_ACTION_ID && campaign.actionId !== TIKTOK_SEARCH_ACTION_ID) || (campaignAction?.dataTypes || []).some(item => item.canTarget !== false))
 
   // Lọc trùng với chiến dịch khác (V491/V493): "tài khoản đang chọn" = tài khoản của chiến dịch; không so với chính chiến dịch này.
   const duplicateCheck = useMemo<CampaignImportDuplicateCheck | undefined>(() => account?.id && supportsInputDuplicateCheck(campaign.actionId)
@@ -381,18 +382,24 @@ export default function AddDataToCurrentCampaignModal({
     ? normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).source
     : null
   // Nhóm data chọn được theo nguồn của chiến dịch: nhóm tài khoản hoặc nhóm từ khoá.
+  // TikTok - Tìm kiếm & tương tác: ô nhập theo nguồn của chiến dịch (link tài khoản / video, hoặc từ khoá).
+  const tiktokSearchSource = actionId === TIKTOK_SEARCH_ACTION_ID ? normalizeTiktokSearchSettings(campaign.extraSettings?.tiktokSearch).source : null
   const tiktokGroupTypeId = tiktokSource
     ? campaignAction?.dataTypes?.find(item => item.dataTypeCode === tiktokGroupDataTypeCode(tiktokSource))?.dataTypeCategoryItemId ?? null
-    : null
+    : tiktokSearchSource === 'keywords'
+      ? campaignAction?.dataTypes?.find(item => item.dataTypeCode === tiktokGroupDataTypeCode('keyword_videos'))?.dataTypeCategoryItemId ?? null
+      : null
   // TikTok - Nhắn tin: cùng ô nhập với form tạo (link tài khoản hoặc link video).
   const isTiktokMessage = actionId === TIKTOK_MESSAGE_ACTION_ID
-  const usesTiktokText = !!tiktokSource || isTiktokMessage
+  const usesTiktokText = !!tiktokSource || isTiktokMessage || !!tiktokSearchSource
   const [tiktokText, setTiktokText] = useState('')
   const tiktokRows = (text: string): Partial<CampaignInputData>[] => tiktokSource
     ? parseTiktokTargetRows(tiktokSource, text).rows.map(row => ({ name: row.name, uid: row.uid, phone: '', email: '', note: '', status: 'chờ xử lý' as CampaignInputStatus }))
     : isTiktokMessage
       ? parseTiktokMessageTargetInput(text).rows.map(row => ({ name: row.name, uid: row.uid, phone: '', email: '', note: '', status: 'chờ xử lý' as CampaignInputStatus }))
-      : []
+      : tiktokSearchSource
+        ? parseTiktokSearchRows(tiktokSearchSource, text).rows.map(row => ({ name: row.name, uid: row.uid, phone: '', email: '', note: '', status: 'chờ xử lý' as CampaignInputStatus }))
+        : []
   useEffect(() => {
     if (!usesTiktokText) return
     const timer = window.setTimeout(() => {
@@ -401,7 +408,7 @@ export default function AddDataToCurrentCampaignModal({
     }, 500)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tiktokText, tiktokSource, usesTiktokText])
+  }, [tiktokText, tiktokSource, tiktokSearchSource, usesTiktokText])
 
   // Dòng 1 "Trong chiến dịch này": xem trước data đã có (chỉ đọc). Kết quả nhớ theo khóa trong phiên form, xóa dòng không gọi lại.
   const previewEnabled = Boolean(requirement)
@@ -787,7 +794,7 @@ export default function AddDataToCurrentCampaignModal({
   const hasRows = rows.length > 0 && !selectedDataGroup
   const showPhone = requirement?.field === 'phone' || requirement?.field === 'phone_or_uid' || rows.some(row => !!row.phone)
   // TikTok: tên và định danh là một (`@tài khoản` hoặc từ khoá) nên bảng chỉ cần cột Tên.
-  const showUid = tiktokSource ? false : isTiktokMessage ? true : requirement?.field === 'uid' || requirement?.field === 'phone_or_uid' || rows.some(row => !!row.uid)
+  const showUid = tiktokSource || tiktokSearchSource === 'keywords' ? false : isTiktokMessage || tiktokSearchSource === 'links' ? true : requirement?.field === 'uid' || requirement?.field === 'phone_or_uid' || rows.some(row => !!row.uid)
   const showEmail = requirement?.field === 'email' || rows.some(row => !!row.email)
   const showCheckColumn = previewReady && existingCount > 0
   const visibleRows = rows.map((row, index) => ({ row, index, existing: existingFlags[index] }))
@@ -925,6 +932,8 @@ export default function AddDataToCurrentCampaignModal({
 
           {tiktokSource && !selectedDataGroup && <TiktokTargetInput source={tiktokSource} value={tiktokText} onChange={setTiktokText} />}
           {isTiktokMessage && !selectedDataGroup && <TiktokMessageTargetInput value={tiktokText} onChange={setTiktokText} disabled={submitting} />}
+          {tiktokSearchSource === 'links' && !selectedDataGroup && <TiktokMessageTargetInput value={tiktokText} onChange={setTiktokText} disabled={submitting} />}
+          {tiktokSearchSource === 'keywords' && !selectedDataGroup && <TiktokTargetInput source="keyword_videos" value={tiktokText} onChange={setTiktokText} />}
 
           <div className="add-current-data-list">
             <div className="add-current-data-preview-header">

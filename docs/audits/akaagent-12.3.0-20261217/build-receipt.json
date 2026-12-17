@@ -1,0 +1,235 @@
+{
+  "markers_prev_files_missing": [
+    "dist/build-10.0.0-work/markers-new.json",
+    "dist/build-10.1.0-work/markers-new.json",
+    "dist/build-10.2.0-work/markers-new.json",
+    "dist/build-10.3.0-work/markers-new.json",
+    "dist/build-10.4.0-work/markers-new.json",
+    "dist/build-10.5.0-work/markers-new.json",
+    "dist/build-10.6.0-work/markers-new.json",
+    "dist/build-10.7.0-work/markers-new.json",
+    "dist/build-10.8.0-work/r1-581826a0/markers-new.json",
+    "dist/build-10.8.0-work/markers-new.json",
+    "dist/build-10.9.0-work/markers-new.json",
+    "dist/build-11.0.0-work/markers-new.json",
+    "dist/build-11.1.0-work/markers-new.json",
+    "dist/build-11.2.0-work/markers-new.json",
+    "dist/build-11.3.0-work/markers-new.json"
+  ],
+  "markers_prev_checked": 157,
+  "version": "12.3.0",
+  "source_root": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.3.0",
+  "source_branch": "codex/release-12.3.0",
+  "source_commit": "016f3c6e5edf7619b1c335d0fa71ee59b4e7686c",
+  "source_base_commit": "b19ef50ea11cd3876f586c68396a74956add5a82",
+  "version_overlay": [
+    "package.json",
+    "package-lock.json",
+    "version.txt"
+  ],
+  "version_note": "Lần 2: commit đổi version ef730685 + bản sửa cột Giới hạn lượt TikTok Tìm kiếm 016f3c6e (cherry-pick từ claude/limit-progress-tiktok-search 7f1ff8cd) trên nhánh codex/release-12.3.0 (nền dev_v2 b19ef50e sau #1041).",
+  "worktree_used": true,
+  "verified_at": "2026-12-17T13:23:27.972Z",
+  "source_inputs_verified": 3244,
+  "checks": {
+    "typecheck_node": "passed",
+    "typecheck_renderer": "passed",
+    "packaged_output_parity": "passed",
+    "desktop_secret_absence": "passed",
+    "source_markers": "passed",
+    "existing_installers_preserved": 45,
+    "host_native_restored": true
+  },
+  "artifacts": [
+    {
+      "id": "win",
+      "platform": "Windows x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.3.0/dist/akaAgent-Setup-12.3.0.exe",
+      "version": "12.3.0",
+      "resource_version": "12.3.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 183,
+      "credential_scan_files": 627,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 211,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "pe_versions": {
+        "installer": {
+          "version": "12.3.0",
+          "file_version_ms": 786435,
+          "string_file_version": [
+            "12.3.0"
+          ],
+          "string_product_version": [
+            "12.3.0"
+          ],
+          "machine": "14c",
+          "authenticode_present": false
+        },
+        "app": {
+          "version": "12.3.0",
+          "file_version_ms": 786435,
+          "string_file_version": [
+            "12.3.0"
+          ],
+          "string_product_version": [
+            "12.3.0.0"
+          ],
+          "machine": "8664",
+          "authenticode_present": false
+        }
+      },
+      "installer_payload_parity": true,
+      "bytes": 154793242,
+      "sha256": "dabdf1f268f3ba32787c6b74137b35939880b755d5902bc6f00dd83fbe5eae26",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.3.0/akaAgent-Setup-12.3.0.exe"
+    },
+    {
+      "id": "arm",
+      "platform": "macOS ARM64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.3.0/dist/akaAgent.dmg",
+      "version": "12.3.0",
+      "resource_version": "12.3.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 183,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 211,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "arm64",
+        "bundle_short_version": "12.3.0",
+        "bundle_version": "12.3.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 183977416,
+      "sha256": "05a0ab1a043f119a36902d47819ca75143517d17a4c8cea88321f6e848f4e569",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.3.0/akaAgent.dmg"
+    },
+    {
+      "id": "intel",
+      "platform": "macOS Intel x64",
+      "path": "/Users/lequangnhut/Repos/akaAgent/.claude/worktrees/release-12.3.0/dist/akaAgentIntel.dmg",
+      "version": "12.3.0",
+      "resource_version": "12.3.0",
+      "main": "./out/main/index.js",
+      "packaged_output_files": 183,
+      "credential_scan_files": 631,
+      "credential_checks": {
+        "server_private_resource_absent": true,
+        "service_role_jwt_absent": true,
+        "supabase_secret_token_absent": true,
+        "previous_anon_absent": true
+      },
+      "source_markers_checked": 211,
+      "new_markers_absent_in_1050": true,
+      "windows_execution_tested": false,
+      "native_modules_checked": 2,
+      "mac_checks": {
+        "architecture": "x86_64",
+        "bundle_short_version": "12.3.0",
+        "bundle_version": "12.3.0",
+        "signature": "ad-hoc verified",
+        "native_sqlite_load": true,
+        "dmg_checksum": true,
+        "mounted_payload_parity": true,
+        "apple_notarized": false
+      },
+      "bytes": 191115779,
+      "sha256": "0ee2ef8b8e2f841cb9ce5fba9879838997caed32781d81d95f2b0d2dd7a3a3e1",
+      "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.3.0/akaAgentIntel.dmg"
+    }
+  ],
+  "uploaded": false,
+  "published": true,
+  "database_changed": false,
+  "app_server_built": false,
+  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.3.0-work",
+  "source_branch_base": "dev_v2 b19ef50e (sau #1041)",
+  "app_server_note": "Không build: phần dùng chung với App Server chỉ đổi đường TikTok Tìm kiếm (#1040), đường Zalo Server không đổi.",
+  "deploys": {
+    "chatapi_api": {
+      "source": "dev 4eb49db",
+      "image": "dev-4eb49db-20261217@sha256:abdf67659386c4eee8953a2ce9b0ce993ff5ec08abad5c1afc7220de32085cee",
+      "time_vn": "2026-12-17 19:03:32-19:03:51",
+      "rollback": "dev-b2c1bee-20261217@sha256:a64fc5969295c83c2a0402200430754376418ca7a247d0a1461d6e2d7da7852b",
+      "verify": "4201 passed, 53 skipped"
+    },
+    "chatapi_worker": {
+      "image": "dev-4eb49db-20261217@sha256:abdf67659386c4eee8953a2ce9b0ce993ff5ec08abad5c1afc7220de32085cee",
+      "sigterm_vn": "19:04:04",
+      "stopped_vn": "19:04:13",
+      "started_vn": "19:04:30",
+      "rollback": "dev-b2ec9cc-20261217@sha256:8b74cbd0ad2e2e51195d4a233fcd0eab47ec0fb3c776d96b29dca6297a908120"
+    },
+    "chatapi_zalo_runtime": "unchanged dev-e6ac80c-20261213",
+    "chat_web": {
+      "source": "dev_1 064067e",
+      "image": "chatweb-064067e-20261217@sha256:c2c7330d741479282e24ee114572130bd81de5e6eb22cf33c3a1b360ff45f7f5",
+      "time_vn": "2026-12-17 19:04:35-19:05:26",
+      "tests": "1081 passed",
+      "rollback": "chatweb-4253990-20261217-111301@sha256:067907022f42d8d91e0b630587a31182827a66600ecf0ce42492fc2683e7ab94"
+    },
+    "web": "not deployed (dev_1 only iOS #428 + docs after v185 7d73e140)"
+  },
+  "markers_renamed": [
+    "#997 Stop -> Stop$1/Stop2 do bundle đổi tên",
+    "#975 \"từ khóa\" -> \"từ khoá\" (dung688 sửa chính tả)"
+  ],
+  "build_round": 2,
+  "round1": {
+    "source_commit": "ef730685",
+    "archived": "dist/build-12.3.0-r1-ef730685",
+    "sha256": {
+      "win": "b942a6f0b12858f728891d0978bf7645d4ee825e94fd34de4816c727cdf07288",
+      "arm": "7f3754dba59c130f1c5ab95bb7e0a752c37b737c7486c306b9137b475a2c56d3",
+      "intel": "b86bc8853048e2b0895fea49e0a1ae6d52ef95234ce02a776dec829f95766c1e"
+    },
+    "reason_rebuilt": "LIMIT_PROGRESS_EXTRA_KEYS thiếu tiktokSearch (#1040)",
+    "published": false
+  },
+  "fix": {
+    "commit_release": "016f3c6e",
+    "commit_branch": "claude/limit-progress-tiktok-search 7f1ff8cd",
+    "pushed": false
+  },
+  "release_checks": {
+    "base": "ab36772f",
+    "minutes": 14.9,
+    "passed": 205,
+    "known_failed": 4,
+    "unlisted_failed": 9,
+    "all_explained": true,
+    "round1": {
+      "passed": 203,
+      "unlisted_failed": 11
+    }
+  },
+  "publish": {
+    "feed": {
+      "version_win.txt": "12.3.0",
+      "version_mac.txt": "12.3.0",
+      "version_mac_intel.txt": "12.3.0"
+    },
+    "uploaded_gmt": "2026-12-17 13:25:22-13:25:45",
+    "content_length_matches": "round 2",
+    "sha256_downloaded": false
+  }
+}

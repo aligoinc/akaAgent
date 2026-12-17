@@ -47,7 +47,7 @@ export const CAMPAIGN_REPEAT_SHARE_ACTIONS: readonly string[] = ['zalo_message_f
  */
 export const CAMPAIGN_REPEAT_FIND_DATA_ACTIONS: readonly string[] = [
   'facebook_find_data_group', 'facebook_find_data_search', 'facebook_comment_seeding', 'facebook_newsfeed_interaction',
-  'tiktok_comment_seeding', 'tiktok_message',
+  'tiktok_comment_seeding', 'tiktok_message', 'tiktok_search',
 ]
 /** Loại chạy được mà không cần data trong danh sách (không có data vẫn lặp). */
 export const CAMPAIGN_REPEAT_NO_DATA_ACTIONS: readonly string[] = ['facebook_timeline_post', 'facebook_newsfeed_interaction']

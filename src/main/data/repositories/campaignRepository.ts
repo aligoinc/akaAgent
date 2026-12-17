@@ -63,6 +63,7 @@ import { isRefreshablePassDone } from '../../../shared/campaignRecurringPass'
 import { campaignUsesNextDayStart, resolveNextDayStartTime } from '../../../shared/campaignNextDayStart'
 import { isTiktokCommentSeedingAction, isTiktokPlatform, normalizeTiktokSeedingSettings, parseTiktokTargetRows } from '../../../shared/tiktok'
 import { isTiktokCampaignAction, isTiktokMessageAction, normalizeTiktokMessageTarget } from '../../../shared/tiktokMessage'
+import { isTiktokSearchAction, normalizeTiktokSearchSettings, parseTiktokSearchRows } from '../../../shared/tiktokSearch'
 import { mapCampaignConfigFromDB, mapCampaignFromDB, mapCampaignInputFromDB, mapCampaignInputDataFromDB, mapCampaignDetailFromDB, mapCampaignListItemFromDB } from '../mappers'
 import {
   getCurrentUserCredentials,
@@ -2185,7 +2186,8 @@ export async function createCampaign(campaign: Partial<Campaign>): Promise<Campa
   const primaryAccount = Number.isSafeInteger(accountId) && accountId > 0
     ? await accountRepo.getAccount(accountId)
     : null
-  if (!primaryAccount || isTiktokMessageAction(campaign.actionId) && !isTiktokPlatform(primaryAccount.flatformType)) {
+  if (!primaryAccount || (isTiktokMessageAction(campaign.actionId) || isTiktokSearchAction(campaign.actionId))
+    && !isTiktokPlatform(primaryAccount.flatformType)) {
     throw new Error('Tài khoản chiến dịch không tồn tại hoặc không phù hợp với gói hiện tại.')
   }
   const secondaryAccountId = await validateSecondaryCampaignAccount(
@@ -2495,7 +2497,8 @@ export async function updateCampaign(id: number, updates: CampaignUpdate, requir
     const primaryAccount = Number.isSafeInteger(nextAccountId) && nextAccountId > 0
       ? await accountRepo.getAccount(nextAccountId)
       : null
-    if (!primaryAccount || isTiktokMessageAction(updates.actionId ?? currentCampaign.actionId) && !isTiktokPlatform(primaryAccount.flatformType)) {
+    const nextActionId = updates.actionId ?? currentCampaign.actionId
+    if (!primaryAccount || (isTiktokMessageAction(nextActionId) || isTiktokSearchAction(nextActionId)) && !isTiktokPlatform(primaryAccount.flatformType)) {
       throw new Error('Tài khoản chiến dịch không tồn tại hoặc không phù hợp với gói hiện tại.')
     }
     normalizedSecondaryAccountId = await validateSecondaryCampaignAccount(
@@ -6013,6 +6016,11 @@ export async function addCampaignInputDataRows(
     if (isTiktokMessageAction(campaign.actionId)) {
       const parsed = normalizeTiktokMessageTarget(row.uid)
       return { ...row, name: parsed.ok ? parsed.target.name : '', uid: parsed.ok ? parsed.target.uid : '' }
+    }
+    if (isTiktokSearchAction(campaign.actionId)) {
+      // Từ khoá hoặc link theo đúng nguồn của chiến dịch; dòng sai thành trống nên bị đếm là không hợp lệ.
+      const target = parseTiktokSearchRows(normalizeTiktokSearchSettings(campaign.extraSettings?.tiktokSearch).source, row.uid || row.name).rows[0]
+      return { ...row, name: target?.name || '', uid: target?.uid || '' }
     }
     if (!tiktokSource) return row
     // Tài khoản TikTok / từ khoá theo đúng nguồn của chiến dịch; dòng sai thành trống nên bị đếm là không hợp lệ.

@@ -71,14 +71,27 @@ class PageFailure {
   constructor(readonly code: string) {}
 }
 
-export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Promise<WorkflowTargetEnd> {
-  const { api } = deps
+/** Kết quả gửi tin cho một người (chưa báo DB). marked = đã ghi dấu "sắp gửi" (phải báo đúng mốc đó). */
+export interface TiktokMessageDelivery {
+  result: RawOutcome | WorkflowStop
+  marked: boolean
+  skippedNote?: string
+  recipientUid: string
+  username: string
+  nickname: string
+  text: string
+  images: number
+}
+
+/**
+ * Gửi tin cho một người nhận (tài khoản hoặc chủ video), dùng chung cho "TikTok - Gửi tin nhắn" và Kiêm nhắn tin của "TikTok - Tìm kiếm &
+ * tương tác". Chỉ bấm gửi sau khi api.beginMilestone(step) trả 'ok'. Không báo DB: nơi gọi báo đúng một lần theo step.
+ */
+export async function deliverTiktokMessage(deps: Omit<TiktokMessageTargetDeps, 'api'>, api: WorkflowTargetApi,
+  target: ReturnType<typeof normalizeTiktokMessageTarget>, step: WorkflowMilestone,
+  onRecipient?: (label: string) => void): Promise<TiktokMessageDelivery> {
   const stopped = (): boolean => api.signal.aborted || api.shouldStop()
   const stop = (): WorkflowStop => ({ stop: true, reason: api.signal.aborted ? 'cancelled' : 'stopped' })
-  const target = normalizeTiktokMessageTarget(api.target.uid)
-  const gate = api.actions[TIKTOK_MESSAGE_ACTION_CODE]
-  if (stopped() || gate?.decision !== 'allow' || gate.remainingDaily === 0 || gate.remainingWindow === 0) return stop()
-
   let recipientUid = ''
   let username = ''
   let nickname = ''
@@ -131,7 +144,7 @@ export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Pro
     if (resolved.state !== 'ok' || !/^[1-9]\d{0,24}$/.test(recipientUid) || !/^[a-z0-9_.]{2,24}$/.test(username)) {
       return failure(TIKTOK_ERRORS.pageError)
     }
-    recipients.set(api.target, `@${username}`)
+    onRecipient?.(`@${username}`)
     if (recipientUid === str(self.uid) || username === handle(self.username)) return skip('self')
     if (!deps.allowRepeat && await deps.wasMessaged(recipientUid)) return skip('duplicate')
     if (stopped()) return stop()
@@ -210,9 +223,9 @@ export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Pro
     result = await deliver()
   } catch (error) {
     if (marked) result = interrupted()
-    else if (stopped()) return stop()
+    else if (stopped()) result = stop()
     else if (error instanceof PageFailure) result = failure(error.code)
-    else if (obj(error).reason === 'lease_invalid') return { stop: true, reason: 'ownership_lost' }
+    else if (obj(error).reason === 'lease_invalid') result = { stop: true, reason: 'ownership_lost' }
     else if (isCampaignMediaResolveError(error)) result = failure(campaignMediaErrorCode(error))
     else {
       const message = error instanceof Error ? error.message : String(error)
@@ -220,6 +233,18 @@ export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Pro
         ? TIKTOK_ERRORS.network : TIKTOK_ERRORS.undefined)
     }
   }
+  return { result, marked, skippedNote, recipientUid, username, nickname, text, images }
+}
+
+export async function runTiktokMessageTarget(deps: TiktokMessageTargetDeps): Promise<WorkflowTargetEnd> {
+  const { api } = deps
+  const target = normalizeTiktokMessageTarget(api.target.uid)
+  const gate = api.actions[TIKTOK_MESSAGE_ACTION_CODE]
+  if (api.signal.aborted || api.shouldStop() || gate?.decision !== 'allow' || gate.remainingDaily === 0 || gate.remainingWindow === 0) {
+    return { stop: true, reason: api.signal.aborted ? 'cancelled' : 'stopped' }
+  }
+  const sent = await deliverTiktokMessage(deps, api, target, step, label => recipients.set(api.target, label))
+  const { result, skippedNote, recipientUid, username, nickname, text, images } = sent
   if ('stop' in result) return result
   const delivery = result.ok ? 'sent' : isPartial(result.signal.errorCode) ? 'partial'
     : result.signal.errorCode === errors.unknown ? 'unknown' : undefined

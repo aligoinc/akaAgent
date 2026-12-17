@@ -1,0 +1,27 @@
+{
+  "migration": "V805 TikTok - Tìm kiếm & tương tác",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "requested_by": "anh, 17/12/2026 ~18:05 VN: \"apply luôn bây giờ đi\" (giữa giờ, thay lịch 21:03 đã hẹn)",
+  "method": "scripts/make-migration-ledger-apply.cjs + supabase db query --linked (dòng sổ trong cùng giao dịch)",
+  "preflight_18_05_vn": {
+    "ledger_latest": "migration_v804_facebook_page_inbox_fb62_skip",
+    "v805_in_ledger": 0,
+    "tiktok_search_action": 0,
+    "functions_md5_match_before": "11/11"
+  },
+  "applied": [
+    { "part": "p1", "ledger_version": "20261217110636", "name": "migration_v805_tiktok_search_p1", "file_md5": "c1480db16a5214105f38f6f966b48089", "ledger_md5": "c1480db16a5214105f38f6f966b48089", "at_vn": "18:06:36" },
+    { "part": "p2", "ledger_version": "20261217110641", "name": "migration_v805_tiktok_search_p2", "file_md5": "79fc9473fe6133992bb6d13660c21c7a", "ledger_md5": "79fc9473fe6133992bb6d13660c21c7a", "at_vn": "18:06:41" }
+  ],
+  "postflight": {
+    "functions_md5_match_after": "11/11",
+    "tiktok_search_action": { "is_active": false, "flatform_type": "tiktok", "limit_check_action_codes": ["tiktok_comment", "tiktok_like", "tiktok_message"] },
+    "v805_policies": 17,
+    "ai_form_config_app_tiktok_search_keywords": 1,
+    "postgrest_schema_cache_queried_ms": 4943.1,
+    "edge_5xx_by_minute_utc": { "11:04": 1, "11:05": 7, "11:06": 13, "11:07": 7, "11:08": 0, "11:09": 0 },
+    "edge_over_1s_by_minute_utc": { "11:04": 22, "11:05": 66, "11:06": 149, "11:07": 60, "11:08": 16, "11:09": 18 },
+    "note_5xx": "Mọi lỗi 5xx là rpc/aka_agent_claim_account_operation hết trần 3 giây của Desktop, bắt đầu 11:04:58 / 11:05:22 UTC (trước lúc apply 11:06:36), 4 IP; 0 lỗi 503, không PGRST002."
+  },
+  "rollback": "migrations/rollback_v805_tiktok_search_p2.sql rồi rollback_v805_tiktok_search_p1.sql (r2 từ chối khi đã có chiến dịch tiktok_search)"
+}

@@ -129,6 +129,8 @@ import {
   tiktokCaptionAiPayload, type TiktokCaptionCheck, type TiktokSearchLogEntry
 } from '../engineAdapters/tiktok/tiktokSeedingTarget'
 import { runTiktokMessageTarget, TIKTOK_MESSAGE_BLOCK_NAMES } from '../engineAdapters/tiktok/tiktokMessageTarget'
+import { runTiktokSearchTarget, TIKTOK_SEARCH_AI_ENTITY, TIKTOK_SEARCH_BLOCK_NAMES, type TiktokSearchAiKind } from '../engineAdapters/tiktok/tiktokSearchTarget'
+import { isTiktokSearchAction, normalizeTiktokSearchSettings } from '../../shared/tiktokSearch'
 import { isTiktokMessageAction, TIKTOK_MESSAGE_ACTION_CODE, tiktokMessageSkipMessaged } from '../../shared/tiktokMessage'
 import { assertTiktokMessageContent } from './tiktokMessageFormGuard'
 import {
@@ -575,6 +577,8 @@ interface FacebookEngineTargetState {
 /** Chạy block web theo tên; kèm chụp ảnh + DOM của trang lúc lỗi (đăng tin BĐS). */
 type WebBlockRunner = ((name: string, input: Record<string, unknown>) => Promise<WebBlockRun>) & {
   captureEvidence(failure: { block: string; code: string; message: string | null }): Promise<string | null>
+  /** Bộ vars mới cho các bước nhắn tin TikTok (một người nhận một bộ). */
+  resetMessageVars(): void
 }
 
 class CampaignRunUnitOwnershipLostError extends Error {
@@ -6428,7 +6432,9 @@ export class CampaignScheduler {
     const hangMs = 5 * 60_000
     const inputDataId = Number(api.target.id) > 0 ? Number(api.target.id) : null
     // Các bước nhắn tin cùng kiểm tra đúng cặp uid người gửi và người nhận đã mở. Không chia sẻ sang data sau.
-    const messageVars = isTiktokMessageAction(campaign.actionId) ? { campaignId: campaign.id, inputDataId } : null
+    // "TikTok - Tìm kiếm & tương tác" nhắn nhiều người trong một data: mỗi người nhận một bộ vars mới (resetMessageVars), vì các bước nhắn tin
+    // chỉ cho gõ / gửi một lần trên mỗi bộ vars.
+    let messageVars = isTiktokMessageAction(campaign.actionId) || isTiktokSearchAction(campaign.actionId) ? { campaignId: campaign.id, inputDataId } : null
     const runBlock = async (name: string, input: Record<string, unknown>): Promise<WebBlockRun> => {
       const code = blocks.get(name)
       if (!code) return { ok: false, error: `Thiếu bước ${name}` }
@@ -6476,7 +6482,8 @@ export class CampaignScheduler {
         targetRunId: api.targetRunId, stepKey: `web:${failure.block}`, blockName: failure.block, url, code: failure.code,
         message: failure.message?.slice(0, 500) ?? null })
     }
-    return Object.assign(runBlock, { captureEvidence })
+    const resetMessageVars = (): void => { if (messageVars) messageVars = { campaignId: campaign.id, inputDataId } }
+    return Object.assign(runBlock, { captureEvidence, resetMessageVars })
   }
 
   /** Một từ khoá của chiến dịch quét data website: block "[engine] web_*" trên trang chạy ngầm của tài khoản. */
@@ -6514,7 +6521,8 @@ export class CampaignScheduler {
   private async openTiktokEngineUnit(account: AutoAccount, campaign: Campaign, signal: AbortSignal): Promise<WebUnitSession> {
     const issues: ConfigIssue[] = []
     const message = isTiktokMessageAction(campaign.actionId)
-    const names = message ? TIKTOK_MESSAGE_BLOCK_NAMES : TIKTOK_BLOCK_NAMES
+    const search = isTiktokSearchAction(campaign.actionId)
+    const names = message ? TIKTOK_MESSAGE_BLOCK_NAMES : search ? TIKTOK_SEARCH_BLOCK_NAMES : TIKTOK_BLOCK_NAMES
     let blocks = new Map<string, string>()
     try {
       blocks = await loadWebScanBlocks(names, signal)
@@ -6523,9 +6531,9 @@ export class CampaignScheduler {
     }
     if (names.some(name => !blocks.has(name))) {
       issues.push({ errorCode: 'err_system_block_load', publicCode: 'SYS03', scope: 'campaign', field: 'workflow',
-        message: `Chưa tải được các bước ${message ? 'nhắn tin' : 'comment'} TikTok, vui lòng thử lại sau` })
+        message: `Chưa tải được các bước ${message ? 'nhắn tin' : search ? 'tìm kiếm' : 'comment'} TikTok, vui lòng thử lại sau` })
     }
-    if (message) {
+    if (message || search) {
       try {
         assertTiktokMessageContent(campaign)
       } catch (error) {
@@ -6534,7 +6542,7 @@ export class CampaignScheduler {
       }
     }
     // Tin nhắn TikTok chỉ dùng content và images, kể cả khi đổi loại từ form có nội dung nâng cao.
-    const activeCampaign = message && campaign.extraSettings?.advancedContentEnabled
+    const activeCampaign = (message || search) && campaign.extraSettings?.advancedContentEnabled
       ? { ...campaign, extraSettings: { ...campaign.extraSettings, advancedContentEnabled: false } }
       : campaign
     const advancedError = this.getAdvancedContentConfigError(activeCampaign, false)
@@ -6576,6 +6584,42 @@ export class CampaignScheduler {
       }
     })
     try {
+      if (isTiktokSearchAction(campaign.actionId)) {
+        const settings = normalizeTiktokSearchSettings(extra.tiktokSearch)
+        return await runTiktokSearchTarget({
+          api, settings,
+          commentMaxChars: limits?.commentMaxChars ?? TIKTOK_COMMENT_PLATFORM_MAX_CHARS,
+          sleepSeconds,
+          enablePostLike: extra.enablePostLike === true,
+          runBlock,
+          resetMessageVars: runBlock.resetMessageVars,
+          captureEvidence: runBlock.captureEvidence,
+          loadCommented: ids => loadTiktokCommented(api.targetRunId, api.leaseToken, ids, api.signal),
+          markCommented: (videoId, url) => markTiktokCommented(api.targetRunId, api.leaseToken, videoId, url, api.signal),
+          wasMessaged: uid => wasTiktokMessaged(api.targetRunId, api.leaseToken, uid, api.signal),
+          markMessaged: (uid, username) => markTiktokMessaged(api.targetRunId, api.leaseToken, uid, username),
+          prepareMessage: recipientName => this.prepareFacebookCampaignContent(account, campaign, null, null,
+            { kind: 'main', actionCode: TIKTOK_MESSAGE_ACTION_CODE, recipientName },
+            { ...metadata, blockName: TIKTOK_MESSAGE_ACTION_CODE }, mediaTempPaths, api.signal),
+          prepareComment: async video => (await this.prepareFacebookCampaignContent(account, campaign, null, null, {
+            kind: 'comment', actionCode: TIKTOK_COMMENT_ACTION_CODE, rewriteCode: 'fb_comment_at_position_rewrite', recipientName: video.authorName
+          }, metadata, [])).content,
+          checkText: (kind, text) => this.checkTiktokSearchText(settings.description, kind, text, metadata, api.signal),
+          pushOwners: owners => this.pushTiktokOwners(account, campaign, inputDataId, api.targetRunId, owners),
+          logSearch: (entries, summary) => this.logTiktokSearch(account, campaign, inputDataId, entries, summary),
+          sleep: async ms => {
+            let left = ms
+            while (left > 0) {
+              if (api.signal.aborted || api.shouldStop()) return false
+              const chunk = Math.min(left, 500)
+              await new Promise(resolve => setTimeout(resolve, chunk))
+              left -= chunk
+            }
+            return !api.signal.aborted
+          },
+          now: () => Date.now()
+        })
+      }
       if (message) {
         return await runTiktokMessageTarget({
           api, runBlock,
@@ -6632,7 +6676,9 @@ export class CampaignScheduler {
    */
   private async pushTiktokOwners(account: AutoAccount, campaign: Campaign, inputDataId: number | null, targetRunId: number,
     owners: readonly TiktokOwnerRecord[]): Promise<void> {
-    const collect = normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).collect
+    const collect = isTiktokSearchAction(campaign.actionId)
+      ? normalizeTiktokSearchSettings(campaign.extraSettings?.tiktokSearch).collect
+      : normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).collect
     if (!collect.enabled || owners.length === 0) return
     const rows = tiktokCollectRows(collect, owners, {
       sourceCampaignId: campaign.id, sourceCampaignActionId: campaign.actionId, sourceInputDataId: inputDataId
@@ -6693,7 +6739,29 @@ export class CampaignScheduler {
     return { ok: false, error: lastError }
   }
 
-  /** Tab "Log tìm video" (cùng bảng / tab với "Log tìm bài" của Comment seeding Facebook). Lỗi chỉ ghi console. */
+  /** "TikTok - Tìm kiếm & tương tác": AI so caption / giới thiệu tài khoản với câu mô tả (cùng lời dặn, mô hình, thử lại như lọc caption). */
+  private async checkTiktokSearchText(description: string, kind: TiktokSearchAiKind, text: string, metadata: BlockRuntimeMetadata,
+    signal: AbortSignal): Promise<TiktokCaptionCheck> {
+    const payload = { ...tiktokCaptionAiPayload(description, text), entity_type: TIKTOK_SEARCH_AI_ENTITY[kind], entityType: TIKTOK_SEARCH_AI_ENTITY[kind] }
+    let lastError = 'AI lỗi'
+    for (const [code, tries] of TIKTOK_CAPTION_AI_PLAN) {
+      for (let attempt = 0; attempt < tries; attempt++) {
+        if (attempt > 0 && !await waitOrAbort(TIKTOK_CAPTION_AI_RETRY_MS[Math.min(attempt - 1, TIKTOK_CAPTION_AI_RETRY_MS.length - 1)], signal)) {
+          return { ok: false, error: 'Đã dừng' }
+        }
+        const result = await callAiUsing(code, payload, metadata, { signal }).catch(error => ({ ok: false as const, content: '',
+          error: error instanceof Error ? error.message : String(error) }))
+        const parsed = result.ok ? parseTiktokCaptionAiResult(result.content) : null
+        if (parsed) return { ok: true, ...parsed }
+        lastError = result.ok ? 'AI trả lời sai khuôn' : String(result.error || 'AI lỗi')
+        if (signal.aborted) return { ok: false, error: 'Đã dừng' }
+        if (isHopelessAiError(lastError)) break
+      }
+    }
+    return { ok: false, error: lastError }
+  }
+
+  /** Tab "Log tìm video" / "Log tìm kiếm" (cùng bảng / tab với "Log tìm bài" của Comment seeding Facebook). Lỗi chỉ ghi console. */
   private async logTiktokSearch(account: AutoAccount, campaign: Campaign, inputDataId: number | null, entries: readonly TiktokSearchLogEntry[],
     summary: string): Promise<void> {
     const base = { campaignId: campaign.id, campaignActionId: campaign.actionId, campaignInputDataId: inputDataId, accountId: account.id,
@@ -6708,7 +6776,9 @@ export class CampaignScheduler {
       targetUrl: entry.url,
       message: entry.reason,
       extractedData: {
-        entity: { type: 'video', url: entry.url, name: entry.author ? `@${entry.author}` : null, uid: entry.videoId, contentText: entry.caption },
+        // Tìm kiếm TikTok ghi cả tài khoản (không có mã video).
+        entity: { type: entry.videoId ? 'video' : 'account', url: entry.url, name: entry.author ? `@${entry.author}` : null, uid: entry.videoId,
+          contentText: entry.caption },
         filters: {
           keywordEnabled: !!entry.keyword, keyword: entry.keyword?.value ?? '', matchedKeyword: entry.keyword ? entry.keyword.matched : null,
           aiEnabled: !!entry.ai, aiCheckResult: entry.ai?.result ?? '', aiRawResult: entry.ai?.raw ?? '', aiFinalPrompt: entry.ai?.prompt ?? '',
@@ -20689,7 +20759,7 @@ export class CampaignScheduler {
         if (kind === 'main') {
           media = await this.resolveCampaignMediaForIndex(campaign, index, postWithBackground, mediaTempPaths,
             extra.postAsReels === true ? 1 : undefined, workflowSignal)
-        } else if (kind === 'comment' && campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID) {
+        } else if (kind === 'comment' && campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID && !isTiktokSearchAction(campaign.actionId)) {
           // TikTok: comment chỉ có chữ (form không cho chọn media), không tải media của mục nội dung nâng cao.
           media = advanced ? await this.resolveAdvancedCommentMedia(item, mediaTempPaths)
             : await this.resolveAdvancedCommentMedia({ id: 'comment', content: '', mediaItems: extra.commentImages || [],

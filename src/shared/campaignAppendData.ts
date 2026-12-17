@@ -8,6 +8,7 @@
 import { getCampaignInputDataRequirement, isCampaignInputDataValidForAction, type CampaignInputData } from './types'
 import { normalizeVietnamMobilePhone } from './phone'
 import { isTiktokMessageAction, normalizeTiktokMessageTarget } from './tiktokMessage'
+import { isTiktokSearchAction } from './tiktokSearch'
 
 export type AppendInputIdentity = Pick<CampaignInputData, 'phone' | 'uid' | 'email'>
 
@@ -18,7 +19,9 @@ export function normalizeAppendInputIdentity(row: Partial<AppendInputIdentity>, 
   const requirement = getCampaignInputDataRequirement(actionId)
   const normalizePhone = requirement?.field === 'phone' || requirement?.field === 'phone_or_uid'
     || actionId === 'sms_send' || actionId === 'voice_call'
-  const tiktok = isTiktokMessageAction(actionId) ? normalizeTiktokMessageTarget(row.uid) : null
+  // TikTok - Tìm kiếm: dòng link chuẩn hoá như Nhắn tin; dòng từ khoá (không phải link / @) giữ nguyên.
+  const searchLink = isTiktokSearchAction(actionId) && /^\s*(?:@|https?:\/\/|(?:www\.)?tiktok\.com\/)/i.test(text(row.uid))
+  const tiktok = isTiktokMessageAction(actionId) || searchLink ? normalizeTiktokMessageTarget(row.uid) : null
   return {
     phone: normalizePhone ? normalizeVietnamMobilePhone(row.phone) : text(row.phone),
     uid: tiktok ? (tiktok.ok ? tiktok.target.uid : '') : text(row.uid),
