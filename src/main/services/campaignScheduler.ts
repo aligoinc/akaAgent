@@ -128,7 +128,12 @@ import {
   TIKTOK_BLOCK_NAMES, TIKTOK_CAPTION_AI_PLAN, TIKTOK_CAPTION_AI_RETRY_MS, isHopelessAiError, parseTiktokCaptionAiResult, runTiktokSeedingTarget,
   tiktokCaptionAiPayload, type TiktokCaptionCheck, type TiktokSearchLogEntry
 } from '../engineAdapters/tiktok/tiktokSeedingTarget'
-import { loadTiktokCommented, loadTiktokSeenAccounts, markTiktokCommented, markTiktokSeenAccount } from '../data/repositories/tiktokRepository'
+import { runTiktokMessageTarget, TIKTOK_MESSAGE_BLOCK_NAMES } from '../engineAdapters/tiktok/tiktokMessageTarget'
+import { isTiktokMessageAction, TIKTOK_MESSAGE_ACTION_CODE, tiktokMessageSkipMessaged } from '../../shared/tiktokMessage'
+import { assertTiktokMessageContent } from './tiktokMessageFormGuard'
+import {
+  loadTiktokCommented, loadTiktokSeenAccounts, markTiktokCommented, markTiktokSeenAccount, markTiktokMessaged, wasTiktokMessaged
+} from '../data/repositories/tiktokRepository'
 import {
   TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_DEFAULT_MAX_COMMENTS, isTiktokPlatform,
   normalizeTiktokSeedingSettings
@@ -6397,6 +6402,8 @@ export class CampaignScheduler {
     const executor = new BlockExecutor()
     const hangMs = 5 * 60_000
     const inputDataId = Number(api.target.id) > 0 ? Number(api.target.id) : null
+    // Các bước nhắn tin cùng kiểm tra đúng cặp uid người gửi và người nhận đã mở. Không chia sẻ sang data sau.
+    const messageVars = isTiktokMessageAction(campaign.actionId) ? { campaignId: campaign.id, inputDataId } : null
     const runBlock = async (name: string, input: Record<string, unknown>): Promise<WebBlockRun> => {
       const code = blocks.get(name)
       if (!code) return { ok: false, error: `Thiếu bước ${name}` }
@@ -6420,7 +6427,7 @@ export class CampaignScheduler {
       }, 15_000)
       try {
         const result = await executor.execute({ code, blockName: name, timeoutMs: 10 * 60_000 },
-          { input: { waitMs: 30_000, ...input }, page: traced, vars: { campaignId: campaign.id, inputDataId }, signal: abort.signal })
+          { input: { waitMs: 30_000, ...input }, page: traced, vars: messageVars ?? { campaignId: campaign.id, inputDataId }, signal: abort.signal })
         return result.success ? { ok: true, output: (result.output || {}) as Record<string, unknown> }
           : { ok: false, error: result.error || 'Bước quét lỗi không rõ', ...(hung ? { hang: true } : {}) }
       } finally {
@@ -6470,7 +6477,7 @@ export class CampaignScheduler {
     })
   }
 
-  /** TikTok - Comment seeding (V758): tài khoản TikTok chạy bằng engine v2 khi tổ chức nằm trong tiktok.campaigns (chốt lúc đăng nhập). */
+  /** Tài khoản TikTok chạy bằng engine v2 khi tổ chức nằm trong tiktok.campaigns (chốt lúc đăng nhập). */
   private createTiktokEngineHost(): DesktopTiktokHost {
     return {
       enabled: () => getCurrentUser()?.tiktokEnabled === true,
@@ -6481,38 +6488,54 @@ export class CampaignScheduler {
 
   private async openTiktokEngineUnit(account: AutoAccount, campaign: Campaign, signal: AbortSignal): Promise<WebUnitSession> {
     const issues: ConfigIssue[] = []
+    const message = isTiktokMessageAction(campaign.actionId)
+    const names = message ? TIKTOK_MESSAGE_BLOCK_NAMES : TIKTOK_BLOCK_NAMES
     let blocks = new Map<string, string>()
     try {
-      blocks = await loadWebScanBlocks(TIKTOK_BLOCK_NAMES, signal)
+      blocks = await loadWebScanBlocks(names, signal)
     } catch (error) {
       console.error('[CampaignEngine] failed to load TikTok blocks', { campaignId: campaign.id, error })
     }
-    if (TIKTOK_BLOCK_NAMES.some(name => !blocks.has(name))) {
+    if (names.some(name => !blocks.has(name))) {
       issues.push({ errorCode: 'err_system_block_load', publicCode: 'SYS03', scope: 'campaign', field: 'workflow',
-        message: 'Chưa tải được các bước comment TikTok, vui lòng thử lại sau' })
+        message: `Chưa tải được các bước ${message ? 'nhắn tin' : 'comment'} TikTok, vui lòng thử lại sau` })
     }
-    const advancedError = this.getAdvancedContentConfigError(campaign, false)
+    if (message) {
+      try {
+        assertTiktokMessageContent(campaign)
+      } catch (error) {
+        issues.push({ errorCode: 'err_campaign_config_invalid', publicCode: 'CFG02', scope: 'campaign', field: 'content',
+          message: error instanceof Error ? error.message : 'Vui lòng kiểm tra nội dung tin nhắn TikTok.' })
+      }
+    }
+    // Tin nhắn TikTok chỉ dùng content và images, kể cả khi đổi loại từ form có nội dung nâng cao.
+    const activeCampaign = message && campaign.extraSettings?.advancedContentEnabled
+      ? { ...campaign, extraSettings: { ...campaign.extraSettings, advancedContentEnabled: false } }
+      : campaign
+    const advancedError = this.getAdvancedContentConfigError(activeCampaign, false)
     if (advancedError) {
       issues.push({ errorCode: 'err_cfg_advanced_content_invalid', publicCode: 'CFG16', scope: 'campaign', field: 'content', message: advancedError })
     }
     const sleepSeconds = clampTiktokSleepSeconds(this.getEffectiveSleepBetweenActions(account, campaign.extraSettings?.actionLimits))
     return {
       issues,
-      runTarget: api => this.runTiktokEngineTarget(account, campaign, blocks, sleepSeconds, api),
+      runTarget: api => this.runTiktokEngineTarget(account, activeCampaign, blocks, sleepSeconds, api),
       close: async () => { this.stopBackgroundPreview(account.id, campaign.id) }
     }
   }
 
-  /** Một data của chiến dịch TikTok: block "[engine] tiktok_*" trên trang chạy ngầm của tài khoản (tiktokSeedingTarget.ts). */
+  /** Một data của chiến dịch TikTok: block "[engine] tiktok_*" trên trang chạy ngầm của tài khoản. */
   private async runTiktokEngineTarget(account: AutoAccount, campaign: Campaign, blocks: ReadonlyMap<string, string>, sleepSeconds: number,
     api: WorkflowTargetApi): Promise<WorkflowTargetEnd> {
     const extra = campaign.extraSettings || {}
     const limits = getCurrentUser()?.tiktokLimits
     const runBlock = await this.webBlockRunner(account, campaign, blocks, api)
+    const message = isTiktokMessageAction(campaign.actionId)
+    const mediaTempPaths: string[] = []
     const inputDataId = Number(api.target.id) > 0 ? Number(api.target.id) : null
     const metadata: BlockRuntimeMetadata = {
       organizationId: campaign.organizationId ?? account.organizationId ?? null, accountId: account.id, campaignId: campaign.id,
-      campaignInputDataId: inputDataId ?? undefined, blockName: 'tiktok_comment'
+      campaignInputDataId: inputDataId ?? undefined, blockName: message ? TIKTOK_MESSAGE_ACTION_CODE : TIKTOK_COMMENT_ACTION_CODE
     }
     const postsPerTarget = Math.max(1, Math.min(Math.floor(Number(extra.postsPerTarget ?? extra.commentCount ?? 3)) || 1,
       limits?.maxComments ?? TIKTOK_DEFAULT_MAX_COMMENTS))
@@ -6528,6 +6551,16 @@ export class CampaignScheduler {
       }
     })
     try {
+      if (message) {
+        return await runTiktokMessageTarget({
+          api, runBlock,
+          allowRepeat: !tiktokMessageSkipMessaged(extra),
+          wasMessaged: uid => wasTiktokMessaged(api.targetRunId, api.leaseToken, uid, api.signal),
+          markMessaged: (uid, username) => markTiktokMessaged(api.targetRunId, api.leaseToken, uid, username),
+          prepareMessage: recipientName => this.prepareFacebookCampaignContent(account, campaign, null, null,
+            { kind: 'main', actionCode: TIKTOK_MESSAGE_ACTION_CODE, recipientName }, metadata, mediaTempPaths, api.signal)
+        })
+      }
       return await runTiktokSeedingTarget({
         api,
         settings: normalizeTiktokSeedingSettings(extra.tiktokSeeding),
@@ -6563,6 +6596,7 @@ export class CampaignScheduler {
       })
     } finally {
       this.engineContentIndexTakers.delete(campaign.id)
+      if (mediaTempPaths.length) this.cleanupCampaignMediaTempFiles(mediaTempPaths)
     }
   }
 
@@ -13140,9 +13174,9 @@ export class CampaignScheduler {
     skippedLimitActionCodes: Set<string> = new Set()
   ): Promise<Record<string, unknown>> {
     const extra = campaign.extraSettings || {}
-    const pageInboxConversationNumber = campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID && detail?.uid
-      ? await this.readPageInboxConversationNumber(accountId, extra.pageInboxPageUid, detail.uid)
-      : ''
+    const pageInboxConversation = campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID
+      ? await this.readPageInboxConversation(accountId, extra.pageInboxPageUid, detail?.uid)
+      : null
     const nativeGroupShare = isNativeGroupPostShare(campaign.actionId, extra)
     const deferredContent = this.campaignContentPreparationRuns.has(campaign.id)
     if (deferredContent) this.campaignContentMediaPaths.set(campaign.id, mediaTempPaths)
@@ -13419,7 +13453,9 @@ export class CampaignScheduler {
       pageInboxPageUid: extra.pageInboxPageUid || '',
       pageInboxPageName: extra.pageInboxPageName || '',
       // Mã cuộc trò chuyện của khách (lưu lúc quét): khối gửi dùng để nhận đúng người khi Page có nhiều người trùng tên. Không có thì khối chạy như cũ.
-      ...(pageInboxConversationNumber ? { inputDataConversationId: pageInboxConversationNumber } : {}),
+      ...(pageInboxConversation?.number ? { inputDataConversationId: pageInboxConversation.number } : {}),
+      // Lấy mã đó từ đâu, hoặc vì sao không có. Khối không đọc; chỉ để tra về sau trong auto_runs.variables.
+      ...(pageInboxConversation ? { inputDataConversationLookup: pageInboxConversation.lookup } : {}),
       // Ô "Vẫn gửi khi Page có nhiều người trùng tên với khách" của chiến dịch. Khối gửi (V799): không tích mà ô tìm kiếm ra nhiều người trùng
       // nguyên tên, không xác định được ai là khách, thì không gửi (FB61). Bản app không đưa biến này thì khối chạy như trước.
       ...(campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID ? { pageInboxSendSameName: extra.pageInboxSendSameName === true } : {}),
@@ -13519,15 +13555,17 @@ export class CampaignScheduler {
 
   /**
    * Hộp thư Page: số trong mã cuộc trò chuyện `t_…` của khách, lưu ở kho khách trên máy lúc quét. Kho chỉ có trên máy đã quét và nạp
-   * SQLite nên chỉ nạp khi cần; không đọc được thì trả '' và khối gửi chạy như trước.
+   * SQLite nên chỉ nạp khi cần; không có thì khối gửi chạy như trước. `lookup` là nơi lấy được số hoặc lý do không có.
    */
-  private async readPageInboxConversationNumber(accountId: number, pageUid: unknown, customerUid: unknown): Promise<string> {
+  private async readPageInboxConversation(accountId: number, pageUid: unknown, customerUid: unknown): Promise<{ number: string; lookup: string }> {
     try {
       const repo = await import('../data/repositories/localAccountContactRepository')
-      const value = repo.getPageInboxConversationNumber(accountId, String(pageUid || ''), String(customerUid || ''))
-      return typeof value === 'string' && /^[0-9]{10,20}$/.test(value) ? value : ''
-    } catch {
-      return ''
+      const found = repo.findPageInboxConversation(accountId, String(pageUid || ''), String(customerUid || ''))
+      return typeof found.number === 'string' && (found.number === '' || /^[0-9]{10,20}$/.test(found.number)) ? found : { number: '', lookup: 'bad_thread' }
+    } catch (error) {
+      // Chỉ giữ mã lỗi (SQLITE_BUSY, ERR_DLOPEN_FAILED…), không chép câu lỗi vì có đường dẫn trên máy khách.
+      const code = String((error as { code?: unknown } | null)?.code || '')
+      return { number: '', lookup: /^[A-Z][A-Z0-9_]{1,40}$/.test(code) ? `read_error:${code}` : 'read_error' }
     }
   }
 
@@ -20593,7 +20631,8 @@ export class CampaignScheduler {
   private async prepareSelectedCampaignContent<C>(
     account: AutoAccount, campaign: Campaign, actionCode: string, inputDataId: number | null,
     prepare: (variant: CampaignContentVariant<string>, index: number) => Promise<Omit<PreparedCampaignContent<string, C>, 'variantIndex'>>,
-    kind: CampaignContentPreparationOptions['kind'] = 'main', mediaTempPaths: string[] = this.campaignContentMediaPaths.get(campaign.id) || []
+    kind: CampaignContentPreparationOptions['kind'] = 'main', mediaTempPaths: string[] = this.campaignContentMediaPaths.get(campaign.id) || [],
+    workflowSignal?: AbortSignal
   ): Promise<PreparedCampaignContent<string, C>> {
     const extra = campaign.extraSettings || {}
     const advanced = kind === 'comment' ? this.shouldUseAdvancedCommentContent(campaign)
@@ -20603,7 +20642,7 @@ export class CampaignScheduler {
     const variants = kind === 'main' && this.isFormattedContentCampaign(campaign)
       ? splitFormattedContentVariants(raw) : splitSharedContentVariants(raw, { trim: false }).filter(text => text.trim())
     const count = advanced ? getAdvancedContentItems(extra).length : variants.length
-    const signal = this.activeV2Aborts.get(campaign.id)?.signal
+    const signal = workflowSignal ?? this.activeV2Aborts.get(campaign.id)?.signal
     return prepareCampaignContent({
       variantCount: count,
       signal,
@@ -20624,7 +20663,7 @@ export class CampaignScheduler {
         let media: string[] = []
         if (kind === 'main') {
           media = await this.resolveCampaignMediaForIndex(campaign, index, postWithBackground, mediaTempPaths,
-            extra.postAsReels === true ? 1 : undefined)
+            extra.postAsReels === true ? 1 : undefined, workflowSignal)
         } else if (kind === 'comment' && campaign.actionId !== TIKTOK_COMMENT_SEEDING_ACTION_ID) {
           // TikTok: comment chỉ có chữ (form không cho chọn media), không tải media của mục nội dung nâng cao.
           media = advanced ? await this.resolveAdvancedCommentMedia(item, mediaTempPaths)
@@ -20651,13 +20690,13 @@ export class CampaignScheduler {
 
   private async prepareFacebookCampaignContent(
     account: AutoAccount, campaign: Campaign, detail: CampaignInputData | null, page: PageController | null,
-    options: CampaignContentPreparationOptions, metadata: BlockRuntimeMetadata, mediaTempPaths: string[]
+    options: CampaignContentPreparationOptions, metadata: BlockRuntimeMetadata, mediaTempPaths: string[], workflowSignal?: AbortSignal
   ): Promise<PreparedCampaignContent<string>> {
     const kind = options.kind || 'main'
     const actionCode = options.actionCode || (kind === 'comment' || kind === 'newsfeed_comment' ? 'fb_comment'
       : this.getPostActionCode(campaign) || this.getMessageActionCode(campaign))
     return this.prepareSelectedCampaignContent(account, campaign, actionCode, detail?.id ?? null, async variant => {
-      const signal = this.activeV2Aborts.get(campaign.id)?.signal
+      const signal = workflowSignal ?? this.activeV2Aborts.get(campaign.id)?.signal
       const extra = campaign.extraSettings || {}
       const formatted = kind === 'main' && this.isFormattedContentCampaign(campaign)
       const ai = async (code: string, content: string, question = content): Promise<string> => {
@@ -20712,7 +20751,7 @@ export class CampaignScheduler {
         content = await ai(options.rewriteCode, content)
       }
       return { content, media: [...variant.media, ...(options.sourceMedia || [])], subject: variant.subject }
-    }, kind, mediaTempPaths)
+    }, kind, mediaTempPaths, workflowSignal)
   }
 
   private getRawCampaignContentForIndex(campaign: Campaign, index: number): string {
@@ -20792,7 +20831,8 @@ export class CampaignScheduler {
     index: number,
     postWithBackground: boolean,
     mediaTempPaths: string[] = [],
-    randomMediaCountOverride?: number
+    randomMediaCountOverride?: number,
+    signal?: AbortSignal
   ): Promise<string[]> {
     if (postWithBackground) return []
 
@@ -20803,7 +20843,8 @@ export class CampaignScheduler {
         advancedItem.mediaItems || [],
         advancedItem.mediaOption || 'none',
         randomMediaCountOverride ?? (advancedItem.randomMediaCount || 3),
-        mediaTempPaths
+        mediaTempPaths,
+        signal
       )
     }
 
@@ -20812,7 +20853,8 @@ export class CampaignScheduler {
       campaign.images || [],
       extra.imageOption || 'all',
       randomMediaCountOverride ?? (extra.randomImageCount || 3),
-      mediaTempPaths
+      mediaTempPaths,
+      signal
     )
   }
 
@@ -21089,7 +21131,8 @@ export class CampaignScheduler {
     availableMedia: CampaignMediaInput[],
     option: 'none' | 'all' | 'random',
     randomCount: number,
-    mediaTempPaths: string[] = []
+    mediaTempPaths: string[] = [],
+    signal?: AbortSignal
   ): Promise<string[]> {
     if (option === 'none') return []
     const declaredMedia = (Array.isArray(availableMedia) ? availableMedia : [])
@@ -21103,7 +21146,7 @@ export class CampaignScheduler {
     const resolved: string[] = []
 
     for (const item of candidates) {
-      resolved.push(await this.resolveCampaignMediaSource(item, mediaTempPaths))
+      resolved.push(await this.resolveCampaignMediaSource(item, mediaTempPaths, signal))
     }
 
     return resolved
@@ -21119,8 +21162,8 @@ export class CampaignScheduler {
   }
 
   // Một bản dùng chung với engine v2 (campaignMediaSource.ts).
-  private async resolveCampaignMediaSource(item: CampaignMediaInput, mediaTempPaths: string[] = []): Promise<string> {
-    return resolveCampaignMediaSource(item, mediaTempPaths)
+  private async resolveCampaignMediaSource(item: CampaignMediaInput, mediaTempPaths: string[] = [], signal?: AbortSignal): Promise<string> {
+    return resolveCampaignMediaSource(item, mediaTempPaths, signal)
   }
 
   private async downloadCampaignMediaUrl(url: string, mediaName: string, mediaTempPaths: string[] = []): Promise<string> {

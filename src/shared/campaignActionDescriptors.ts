@@ -2,6 +2,7 @@ import type { Campaign, CampaignAction } from './types'
 import { WEB_SCAN_ACTION_CODES, WEB_SCAN_ACTION_NAMES, getWebScanSite, getWebScanSiteByActionCode } from './webScan'
 import { LISTING_POST_ACTION_NAMES, getListingSiteByActionId, listingPostActionId } from './listingPost'
 import { TIKTOK_COMMENT_ACTION_CODE, TIKTOK_COMMENT_SEEDING_ACTION_ID, TIKTOK_LIKE_ACTION_CODE } from './tiktok'
+import { TIKTOK_MESSAGE_ACTION_CODE, TIKTOK_MESSAGE_ACTION_ID, TIKTOK_MESSAGE_ACTION_NAME } from './tiktokMessage'
 
 type CampaignActionConfiguration = Pick<Campaign, 'actionId' | 'extraSettings'>
 
@@ -84,6 +85,7 @@ export function getAccountActionName(actionCode: string): string {
     case 'voice_call': return 'Gọi tự động qua SIM'
     case TIKTOK_COMMENT_ACTION_CODE: return 'Comment TikTok'
     case TIKTOK_LIKE_ACTION_CODE: return 'Thả tim TikTok'
+    case TIKTOK_MESSAGE_ACTION_CODE: return TIKTOK_MESSAGE_ACTION_NAME
     default: return actionCode
   }
 }
@@ -96,6 +98,7 @@ export function getPostActionCode(campaign: Campaign): string | null {
 }
 
 export function getMessageActionCode(campaign: Campaign): string {
+  if (campaign.actionId === TIKTOK_MESSAGE_ACTION_ID) return TIKTOK_MESSAGE_ACTION_CODE
   if (campaign.actionId === MESSAGE_UID_ACTION_ID) return 'fb_message_stranger'
   if (campaign.actionId === PAGE_INBOX_MESSAGE_ACTION_ID) return 'fb_message_page_inbox_customer'
   return 'fb_message_friend'
@@ -162,6 +165,8 @@ function isActionCheckEnabledForCampaign(campaign: CampaignActionConfiguration, 
       return campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
     case TIKTOK_LIKE_ACTION_CODE:
       return campaign.actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID && extra.enablePostLike === true
+    case TIKTOK_MESSAGE_ACTION_CODE:
+      return campaign.actionId === TIKTOK_MESSAGE_ACTION_ID
     default:
       return true
   }
@@ -243,6 +248,9 @@ function getDefaultCampaignActionDescriptors(campaign: Pick<Campaign, 'actionId'
     case COMMENT_SEEDING_POST_ACTION_ID:
       actions.push({ code: 'fb_comment', name: 'Comment' })
       if (includeOptional || extra.enablePostLike) actions.push({ code: 'fb_like_post', name: 'Like post' })
+      break
+    case TIKTOK_MESSAGE_ACTION_ID:
+      actions.push({ code: TIKTOK_MESSAGE_ACTION_CODE, name: TIKTOK_MESSAGE_ACTION_NAME })
       break
     case TIKTOK_COMMENT_SEEDING_ACTION_ID:
       actions.push({ code: TIKTOK_COMMENT_ACTION_CODE, name: 'Comment TikTok' })

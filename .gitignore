@@ -39,3 +39,4 @@ migrations/snapshots/staff-self-access/before.json
 migrations/snapshots/staff-self-access/full-before.json
 migrations/snapshots/staff-self-access/full-after.json
 migrations/snapshots/desktop-account-ownership/before.json
+.handoff/

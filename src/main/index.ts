@@ -1,8 +1,11 @@
+// Phải đứng đầu: chọn máy chủ dữ liệu (cloud / Viettel) trước khi các module khác tạo kết nối.
+import './data/serverTargetBootstrap'
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerIpcHandlers } from './ipc/handlers'
 import { attachCampaignEventsBatcher } from './services/campaignEventsBatcher'
+import { startDesktopServerSwitch } from './services/desktopServerSwitch'
 
 let mainWindow: BrowserWindow | null = null
 let quitRequested = false
@@ -141,6 +144,7 @@ if (gotSingleInstanceLock) {
       console.error('FAILED TO REGISTER IPC HANDLERS:', error)
     }
     loadRenderer(mainWindow)
+    startDesktopServerSwitch(() => mainWindow)
 
     app.on('activate', () => {
       if (quitRequested || focusMainWindow()) {

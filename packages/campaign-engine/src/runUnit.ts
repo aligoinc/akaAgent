@@ -156,7 +156,7 @@ export interface WorkflowTargetApi {
    * WorkflowStop = mất lease (dừng ngay, không bấm).
    */
   beginMilestone(step: WorkflowMilestone): Promise<'ok' | { refused: string } | WorkflowStop>
-  /** Báo kết quả một mốc (chưa chốt data). Trả quyết định của DB, hoặc WorkflowStop khi mất lease / DB từ chối. */
+  /** Báo kết quả một mốc (chốt luôn nếu workflow.finalMilestone). Trả quyết định của DB, hoặc WorkflowStop khi mất lease / DB từ chối. */
   reportMilestone(step: WorkflowMilestone, raw: RawOutcome): Promise<ReportSuccess | WorkflowStop>
   /** Báo nhiều mốc của cùng một block trong một lần (mời vào nhóm theo lô, chia sẻ vào nhiều nhóm). */
   reportMilestones(entries: ReadonlyArray<{ step: WorkflowMilestone; raw: RawOutcome }>): Promise<ReportSuccess | WorkflowStop>
@@ -191,6 +191,8 @@ export type WorkflowTargetEnd = { done: true; skippedNote?: string | null } | Wo
 
 /** Chế độ workflow (Facebook): chạy workflow từ DB cho mỗi data / mỗi mốc lịch thay cho các bước TypeScript. */
 export interface WorkflowUnitConfig {
+  /** Workflow chỉ có một kết quả cho mỗi data. Ghi kết quả và chốt data trong cùng báo cáo, kể cả khi gửi bù. */
+  finalMilestone?: boolean
   /** Loại không có dòng data (trang cá nhân, newsfeed): nhận lượt theo lịch (claim mode campaign_slot), mỗi mốc lịch một lượt. */
   slotMode?: boolean
   /**
@@ -865,6 +867,7 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
     const fallbackStep = (key: string): WorkflowMilestone =>
       firstAction || !resultName ? { key, actionCode: firstAction } : { key, actionCode: '', actionName: resultName }
     let reported = 0
+    let finalReportStarted = false
     let closed: ReportSuccess | null = null
     let stopped: WorkflowStop | null = null
     /** Mốc đã ghi dấu "sắp gửi" mà chưa báo kết quả (block đang chạy, hoặc nơi chạy quên báo). */
@@ -881,7 +884,9 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
         return closed
       }
       const quiet = new Set(entries.filter(e => e.step.quietOk).map(e => resultKey(claim, e.step.key)))
-      const res = handleResponse(claim, await send(claim, entries.map(e => toReport(claim, e.step, e.raw)), false), quiet)
+      const outcomes = entries.map(e => toReport(claim, e.step, e.raw))
+      finalReportStarted = workflow.finalMilestone === true
+      const res = handleResponse(claim, await send(claim, outcomes, finalReportStarted), quiet)
       if (!('ok' in res)) { stopped = asStop(res); return stopped }
       for (const e of entries) openMarks.delete(e.step.key)
       reported += entries.length
@@ -1044,6 +1049,12 @@ export async function runUnit(deps: UnitDeps, cfg: UnitConfig, signal: AbortSign
       return stopped && !end.stop ? stopped : end
     }
     if (stopped && stopped.reason === 'report_rejected') return stopped
+    // Nếu bị ngắt khi báo mốc cuối, nhật ký sẽ gửi bù chính kết quả đó. Không báo đè cùng resultKey
+    // bằng “không rõ đã gửi”, hoặc chốt data bằng một kết quả “đã dừng” trước khi gửi bù.
+    if (finalReportStarted) {
+      if (crashed) throw crashed
+      return stopped ?? { stop: true, reason: 'error', detail: { error: 'final_report_incomplete' } }
+    }
 
     // DB chưa chốt data: chốt ở đây. Mốc đã ghi dấu mà chưa có kết quả thì không rõ đã gửi chưa (block bị ngắt giữa chừng, cửa sổ ẩn chết,
     // nơi chạy lỗi): báo "không rõ kết quả", data đóng, không gửi lại. Chưa có mốc nào: dừng giữa chừng thì "đã dừng" (về hàng đợi),

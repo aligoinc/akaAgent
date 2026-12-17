@@ -16,6 +16,7 @@ import type {
 import { renderContentSpinMax, splitContentVariants } from '../../../../shared/contentSpin'
 import { MAX_SMS_ADVANCED_CONTENT_ITEMS } from '../../../../shared/smsContent'
 import { TIKTOK_COMMENT_PLATFORM_MAX_CHARS, TIKTOK_COMMENT_SEEDING_ACTION_ID, tiktokCommentTooLongQuestion } from '../../../../shared/tiktok'
+import { TIKTOK_MESSAGE_ACTION_ID, TIKTOK_MESSAGE_MAX_IMAGES, tiktokMessageTooLongQuestion } from '../../../../shared/tiktokMessage'
 import { WEB_SCAN_DEFAULT_LIMITS, clampWebScanSleepSeconds, getWebScanSite } from '../../../../shared/webScan'
 import {
   IMAGE_FILE_ACCEPT,
@@ -175,7 +176,8 @@ const MESSAGE_CAMPAIGN_ACTION_IDS = new Set([
   ZALO_MESSAGE_GROUP_ACTION_ID,
   EMAIL_SEND_ACTION_ID,
   SMS_SEND_ACTION_ID,
-  VOICE_CALL_ACTION_ID
+  VOICE_CALL_ACTION_ID,
+  TIKTOK_MESSAGE_ACTION_ID
 ])
 const MESSAGE_CONTENT_TOGGLE_ACTION_IDS = new Set([
   MESSAGE_UID_ACTION_ID,
@@ -190,6 +192,7 @@ const getQuickEditContentTemplateChannel = (actionId: string): ContentTemplateCh
   if (actionId === SMS_SEND_ACTION_ID) return 'sms'
   if (actionId === EMAIL_SEND_ACTION_ID) return 'email'
   if (actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID) return 'tiktok_comment'
+  if (actionId === 'tiktok_message') return 'tiktok_message'
   if (COMMENT_SEEDING_ACTION_IDS.has(actionId)) return 'facebook_comment'
   if (actionId.startsWith('zalo_message_')) return 'zalo_message'
   if (['facebook_message_friend', MESSAGE_UID_ACTION_ID, 'facebook_page_to_message'].includes(actionId)) return 'facebook_message'
@@ -223,7 +226,8 @@ const ACTION_CODE_LABELS: Record<string, string> = {
   sms_send: 'Gửi SMS',
   voice_call: 'Gọi tự động qua SIM',
   tiktok_comment: 'Comment TikTok',
-  tiktok_like: 'Thả tim TikTok'
+  tiktok_like: 'Thả tim TikTok',
+  tiktok_message: 'Nhắn tin TikTok'
 }
 
 const ACTION_LIMIT_UNITS: Record<string, string> = {
@@ -250,7 +254,8 @@ const ACTION_LIMIT_UNITS: Record<string, string> = {
   sms_send: 'tin nhắn',
   voice_call: 'cuộc gọi',
   tiktok_comment: 'comment',
-  tiktok_like: 'tim'
+  tiktok_like: 'tim',
+  tiktok_message: 'tin nhắn'
 }
 
 const getActionCodeLabel = (code: string) => ACTION_CODE_LABELS[code] || code
@@ -847,6 +852,9 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   const isRichContentEditorEnabled = (isEmailCampaign && formData.emailBodyIsHtml) || isFormattedContentEnabled
   const isCommentSeedingCampaign = COMMENT_SEEDING_ACTION_IDS.has(actionId)
   const isTiktokSeedingCampaign = actionId === TIKTOK_COMMENT_SEEDING_ACTION_ID
+  // TikTok - Nhắn tin: bộ chạy chỉ đọc nội dung chính + ảnh, không có nội dung nâng cao / viết lại mỗi lượt (như form chính).
+  const isTiktokMessageCampaign = actionId === TIKTOK_MESSAGE_ACTION_ID
+  const tiktokMessageMaxChars = useAuthStore(state => state.user?.tiktokLimits?.messageMaxChars) ?? 1000
   const isNewsfeedInteractionCampaign = actionId === NEWSFEED_INTERACTION_ACTION_ID
   const isFacebookGroupPostCampaign = actionId === FACEBOOK_GROUP_POST_ACTION_ID
   const isFacebookJoinGroupCampaign = actionId === FACEBOOK_JOIN_GROUP_ACTION_ID
@@ -918,7 +926,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
   const canEditStopMessagesLink = showMainContentSection && supportsStopMessagesLink(actionId, formData.zaloMessageSendMode)
   const hasAnyEditableField = canEditStopMessagesLink || (!isLegacyManualAdvancedSource && showMainContentSection) || showCommentContent || showPostBumpContent || showNewsfeedCommentContent || showFriendRequestMessage
   const normalizedAdvancedContentItems = normalizeAdvancedContentItems(formData.advancedContentItems)
-  const canUseAdvancedContentMode = showMainContentSection && !isVoiceCallCampaign && contentTemplateChannel !== undefined
+  const canUseAdvancedContentMode = showMainContentSection && !isVoiceCallCampaign && !isTiktokMessageCampaign && contentTemplateChannel !== undefined
   const isAdvancedContentMode = canUseAdvancedContentMode && formData.advancedContentEnabled
   const getAdvancedEmailSubject = (item: CampaignAdvancedContentItem): string => (
     item.emailSubject == null && !isGroupSnapshotSource
@@ -1972,6 +1980,24 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
         return
       }
     }
+    if (isTiktokMessageCampaign && showMainContentSection) {
+      const imageCount = formData.imageOption === 'none' ? 0
+        : formData.imageOption === 'all' ? formData.images.length : Math.min(formData.images.length, formData.randomImageCount)
+      if (imageCount > TIKTOK_MESSAGE_MAX_IMAGES) {
+        showAlert(`TikTok cho gửi tối đa ${TIKTOK_MESSAGE_MAX_IMAGES} ảnh mỗi lần.`, 'error')
+        return
+      }
+      const variants = splitContentVariants(formData.content)
+      const question = tiktokMessageTooLongQuestion(variants.map(renderContentSpinMax), tiktokMessageMaxChars)
+      const signature = `tiktok-message:${tiktokMessageMaxChars}:${JSON.stringify(variants)}`
+      if (question && tiktokLengthAcceptedRef.current !== signature) {
+        showConfirm(question, () => {
+          tiktokLengthAcceptedRef.current = signature
+          window.setTimeout(() => { void handleSave() }, 0)
+        }, { title: 'Tin nhắn quá dài', confirmText: 'Vẫn lưu', cancelText: 'Quay lại', variant: 'primary' })
+        return
+      }
+    }
 
     saveInFlight.current = true
     setSaving(true)
@@ -2020,7 +2046,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
           ? (advancedItemsForSave || []).map(item => ({ ...item, randomMediaCount: 1 }))
           : advancedItemsForSave
         nextExtraSettings.formattedContentEnabled = isFormattedContentEnabled
-        nextExtraSettings.rewriteContentEachRun = isMobileManagedSmsCampaign || isFormattedContentEnabled || (isEmailCampaign && formData.emailBodyIsHtml)
+        nextExtraSettings.rewriteContentEachRun = isMobileManagedSmsCampaign || isTiktokMessageCampaign || isFormattedContentEnabled || (isEmailCampaign && formData.emailBodyIsHtml)
           ? false
           : formData.rewriteContentEachRun
         nextExtraSettings.imageOption = (isMobileManagedSmsCampaign || isFacebookJoinGroupCampaign || isFacebookGroupInviteCampaign || isPostBackgroundActive) ? 'none' : formData.imageOption
@@ -2320,7 +2346,7 @@ export function CampaignContentMediaUpdateModal({ campaign, action, onOpenConten
 
                   {renderSmsContentOptions()}
 
-                  {!isCommentSeedingCampaign && !isMobileManagedSmsCampaign && !isRichContentEditorEnabled && (
+                  {!isCommentSeedingCampaign && !isMobileManagedSmsCampaign && !isTiktokMessageCampaign && !isRichContentEditorEnabled && (
                     <label className="schedule-checkbox-label campaign-rewrite-run-toggle">
                       <input
                         type="checkbox"

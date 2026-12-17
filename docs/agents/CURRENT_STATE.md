@@ -1,4 +1,6 @@
-# Trạng thái đã xác nhận — cập nhật 14/12/2026
+# Trạng thái đã xác nhận — cập nhật 16/12/2026
+
+[V801 + V802: công tắc máy chủ Desktop và khoá / mở khoá máy chủ](../DESKTOP_SERVER_SWITCH.md) (chuyển Supabase sang máy tự vận hành ở Việt Nam) **đã áp dụng trên akachat lúc 16:15:10–16:15:24 VN ngày 16/12/2026**, sổ `20261216091510` / `20261216091521`, không áp dụng lại. Thêm một ngoại lệ đọc trước đăng nhập: RPC `aka_agent_desktop_server_target` (anon + service_role, chỉ trả `cloud` / `viettel`); dòng `desktop.server.target` = `cloud`. Hàm chạy trước request `aka_agent_block_denied_ip_request` nay có md5 `6b06975c…` (thêm khối khoá máy chủ ở đầu): sửa hàm này về sau dựng từ bản này. Máy chủ chưa khoá (`private.aka_server_is_locked()` = false). Desktop có công tắc chưa build / phát hành. [Biên nhận](../../migrations/snapshots/server-switch-v801-v802/apply-receipt.json).
 
 [V783 sửa nút Tiếp trong khung đăng bài Facebook](../FACEBOOK_COMPOSER_NEXT_V783.md) **đã áp dụng trên akachat lúc 14:40:50 VN ngày 14/12/2026**. Element `FbComposerNextButton` (#1546) chỉ khớp toàn bộ nhãn Tiếp, Tiếp theo hoặc Next. Thoát hẳn app và mở lại để nạp XPath. [Biên nhận](../../migrations/snapshots/fb-composer-next-v783/apply-receipt.json). Không áp dụng lại.
 

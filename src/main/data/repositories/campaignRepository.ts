@@ -61,7 +61,8 @@ import { isPostBumpTargetCampaign, planPostBumpMaintenanceSchedule } from '../..
 import { CampaignProgressReuse, type CampaignProgressRow } from '../campaignProgressReuse'
 import { isRefreshablePassDone } from '../../../shared/campaignRecurringPass'
 import { campaignUsesNextDayStart, resolveNextDayStartTime } from '../../../shared/campaignNextDayStart'
-import { isTiktokCommentSeedingAction, normalizeTiktokSeedingSettings, parseTiktokTargetRows } from '../../../shared/tiktok'
+import { isTiktokCommentSeedingAction, isTiktokPlatform, normalizeTiktokSeedingSettings, parseTiktokTargetRows } from '../../../shared/tiktok'
+import { isTiktokCampaignAction, isTiktokMessageAction, normalizeTiktokMessageTarget } from '../../../shared/tiktokMessage'
 import { mapCampaignConfigFromDB, mapCampaignFromDB, mapCampaignInputFromDB, mapCampaignInputDataFromDB, mapCampaignDetailFromDB, mapCampaignListItemFromDB } from '../mappers'
 import {
   getCurrentUserCredentials,
@@ -2169,7 +2170,7 @@ export async function createCampaign(campaign: Partial<Campaign>): Promise<Campa
   const primaryAccount = Number.isSafeInteger(accountId) && accountId > 0
     ? await accountRepo.getAccount(accountId)
     : null
-  if (!primaryAccount) {
+  if (!primaryAccount || isTiktokMessageAction(campaign.actionId) && !isTiktokPlatform(primaryAccount.flatformType)) {
     throw new Error('Tài khoản chiến dịch không tồn tại hoặc không phù hợp với gói hiện tại.')
   }
   const secondaryAccountId = await validateSecondaryCampaignAccount(
@@ -2478,7 +2479,7 @@ export async function updateCampaign(id: number, updates: CampaignUpdate, requir
     const primaryAccount = Number.isSafeInteger(nextAccountId) && nextAccountId > 0
       ? await accountRepo.getAccount(nextAccountId)
       : null
-    if (!primaryAccount) {
+    if (!primaryAccount || isTiktokMessageAction(updates.actionId ?? currentCampaign.actionId) && !isTiktokPlatform(primaryAccount.flatformType)) {
       throw new Error('Tài khoản chiến dịch không tồn tại hoặc không phù hợp với gói hiện tại.')
     }
     normalizedSecondaryAccountId = await validateSecondaryCampaignAccount(
@@ -5961,7 +5962,7 @@ export async function addCampaignInputDataRows(
   // TikTok: dòng loại chiến dịch luôn `is_active = false` (bản Desktop cũ coi nền tảng lạ là Facebook), quyền dùng do tổ chức trong
   // `tiktok.campaigns` quyết định và được kiểm ở ensureCurrentUserCanUseCampaignAction ngay dưới.
   const isTiktokSeeding = isTiktokCommentSeedingAction(campaign.actionId)
-  if (!actionRow || (actionRow.is_active !== true && !isTiktokSeeding) || actionRow.is_delete === true) {
+  if (!actionRow || (actionRow.is_active !== true && !isTiktokCampaignAction(campaign.actionId)) || actionRow.is_delete === true) {
     throw new Error('Loại chiến dịch này đã bị tắt hoặc đã xoá, không thể thêm data.')
   }
   await ensureCurrentUserCanUseCampaignAction(campaign.actionId)
@@ -5981,6 +5982,10 @@ export async function addCampaignInputDataRows(
   const tiktokSource = isTiktokSeeding ? normalizeTiktokSeedingSettings(campaign.extraSettings?.tiktokSeeding).source : null
   const normalizedRows = rows.map(rawRow => {
     const row = normalizeAppendInputDataRow(rawRow, campaign.actionId)
+    if (isTiktokMessageAction(campaign.actionId)) {
+      const parsed = normalizeTiktokMessageTarget(row.uid)
+      return { ...row, name: parsed.ok ? parsed.target.name : '', uid: parsed.ok ? parsed.target.uid : '' }
+    }
     if (!tiktokSource) return row
     // Tài khoản TikTok / từ khoá theo đúng nguồn của chiến dịch; dòng sai thành trống nên bị đếm là không hợp lệ.
     const target = parseTiktokTargetRows(tiktokSource, row.uid || row.name).rows[0]
@@ -6174,7 +6179,7 @@ export async function addCampaignInputDataToCampaign(
     }
 
     const requirement = getCampaignInputDataRequirement(target.actionId)
-    if (!requirement || isTiktokCommentSeedingAction(target.actionId)) {
+    if (!requirement || isTiktokCampaignAction(target.actionId)) {
       results.push({
         campaignId: target.id,
         campaignName: target.name,

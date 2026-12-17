@@ -7,6 +7,7 @@
  */
 import { getCampaignInputDataRequirement, isCampaignInputDataValidForAction, type CampaignInputData } from './types'
 import { normalizeVietnamMobilePhone } from './phone'
+import { isTiktokMessageAction, normalizeTiktokMessageTarget } from './tiktokMessage'
 
 export type AppendInputIdentity = Pick<CampaignInputData, 'phone' | 'uid' | 'email'>
 
@@ -17,9 +18,10 @@ export function normalizeAppendInputIdentity(row: Partial<AppendInputIdentity>, 
   const requirement = getCampaignInputDataRequirement(actionId)
   const normalizePhone = requirement?.field === 'phone' || requirement?.field === 'phone_or_uid'
     || actionId === 'sms_send' || actionId === 'voice_call'
+  const tiktok = isTiktokMessageAction(actionId) ? normalizeTiktokMessageTarget(row.uid) : null
   return {
     phone: normalizePhone ? normalizeVietnamMobilePhone(row.phone) : text(row.phone),
-    uid: text(row.uid),
+    uid: tiktok ? (tiktok.ok ? tiktok.target.uid : '') : text(row.uid),
     email: actionId === 'email_send' ? text(row.email).toLowerCase() : text(row.email)
   }
 }

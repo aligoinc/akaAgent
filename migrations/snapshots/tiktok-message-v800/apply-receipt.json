@@ -1,0 +1,28 @@
+{
+  "project": "cgjbsmqtfhqvttudyjzq (akachat)",
+  "requestedBy": "anh, 16/12/2026: \"Apply ngay\" (giữa giờ, đã nói trước tác động)",
+  "method": "supabase db query --linked -f (bọc bằng scripts/make-migration-ledger-apply.cjs, dòng sổ trong cùng giao dịch)",
+  "applied": [
+    { "name": "migration_v800_tiktok_message_p1", "version": "20261216085132", "atVN": "2026-12-16 15:51:41", "md5": "2daa368ec110ec000334146dbd35c49f" },
+    { "name": "migration_v800_tiktok_message_p2", "version": "20261216085134", "atVN": "2026-12-16 15:51:44", "md5": "951dd50bc8516fc914372204acb48fb9" },
+    { "name": "migration_v800_tiktok_message_p3", "version": "20261216085135", "atVN": "2026-12-16 15:51:48", "md5": "2e461bd28210e69753292d5de0d66a71" }
+  ],
+  "ledgerMd5EqualsFile": true,
+  "postCheck": {
+    "table": "private.auto_tiktok_messaged_users",
+    "rpc": ["aka_agent_tiktok_messaged_v1(bigint,uuid,text[])", "aka_agent_tiktok_message_mark_v1(bigint,uuid,text,text)"],
+    "action": { "id": "tiktok_message", "is_active": false, "workflow_id": null },
+    "blocks": 5,
+    "publicCodes": "TT15–TT21",
+    "setting": "tiktok.message_max_chars = 1000 (tạm)",
+    "policyLintRowsFromV800": 0
+  },
+  "impact": {
+    "schemaReload": "PostgREST queried schema 10,2 s (08:51:53 UTC) và 10,6 s (08:52:06 UTC), không PGRST002",
+    "edge5xx": "1 lỗi 500 rpc/aka_agent_engine_report_v1 lúc 15:51:43 VN, 0 lỗi 503",
+    "slow": "~980 request quá 1 giây trong 15:51:43–15:52:05 VN, p50 về ~60 ms từ 15:52:05",
+    "engineNetworkErrors": 0
+  },
+  "rollback": "migrations/rollback_v800_tiktok_message_p3.sql → p2 → p1 (đúng thứ tự ngược)",
+  "notReapply": true
+}

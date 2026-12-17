@@ -344,3 +344,13 @@ Kiểm:
 - `run-ui-speed-smoke`, `command-palette-smoke`, `row-view-smoke`, `short-reason-smoke`, `quick-paste-smoke`: đạt.
 - Giao diện cũ: so với bản trước chạy cùng lúc, 0 dòng khác. Chạy hai bản ở hai thời điểm khác nhau thì lệch 36 dòng chỉ vì giờ (sau 21:00 giờ hẹn kèm ngày mai).
 - Bấm thử trong cửa sổ chạy thử: cả 7 chỗ trên chạy đúng.
+
+### Gộp `dev_3` vào nhánh (17/12/2026)
+
+`dev_3` có 20 commit mới (16/12, tới `2478a7914`): phát hành 12.2.0, chiến dịch TikTok - Gửi tin nhắn đến tài khoản (V800, V803), chuyển máy chủ sang Việt Nam (V801–V802), hộp thư Page dùng mã cuộc trò chuyện do tài khoản khác trên máy quét. 10 tệp hai bên cùng sửa, 2 tệp xung đột:
+
+- `src/main/index.ts`: hai dòng import cạnh nhau, giữ cả hai.
+- `CampaignFormModal.tsx`: `dev_3` thêm 4 luật TikTok - Nhắn tin vào chỗ kiểm cũ khi bấm Lưu; nhánh đã dời chỗ kiểm đó vào `scanFormIssues`. Chuyển sang: quá 9 ảnh thành `check('content', …)` chặn lưu; tin quá dài hỏi một lần đặt cạnh câu hỏi TikTok comment; danh sách người nhận lúc lưu ở `detailRowsForSave`; câu khi chưa có người nhận ở `check('details', …)`. Soát từng dòng `dev_3` thêm: không sót.
+- `scripts/tiktok-message/form-ui-smoke.tsx` (bài của `dev_3`): chờ hộp báo lỗi, thêm `mirrorFormIssuesAsAlerts` để đọc thanh "Còn N chỗ cần sửa".
+
+Kiểm trên nhánh đã gộp: typecheck, dựng app đạt; TikTok - Nhắn tin form 14 ca, bộ chạy 123 ca, khối trang đạt; chuyển máy chủ 20 nhóm + 2 kịch bản Electron; hộp thư Page 16 nhóm; bài kiểm backend của nhánh (gom tiến trình, danh sách lần trước, cổng cập nhật); 7 bài giao diện của nhánh; `run-pool-ui` hạt giống 150 / 151 / 153: 0 lỗi. Chưa thử chung trên app thật: bảng nhắc cập nhật lúc mở app và thông báo chuyển máy chủ có thể cùng hiện.

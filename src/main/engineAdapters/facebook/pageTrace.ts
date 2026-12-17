@@ -47,12 +47,13 @@ export const PAGE_TRACE_OPS: Readonly<Record<string, string>> = {
   waitForSelector: 'wait', $: 'query', $$: 'queryAll', click: 'click', type: 'type', focus: 'focus', paste: 'paste',
   insertText: 'insertText', fill: 'fill', hover: 'hover', press: 'press', scroll: 'scroll', select: 'select',
   getText: 'getText', getValue: 'getValue', getAttribute: 'getAttribute', screenshot: 'screenshot', evaluate: 'evaluate',
-  apiCall: 'api', getCookieHeader: 'cookie', downloadUrl: 'download', uploadFile: 'upload', dropFile: 'drop', dropFileDeep: 'dropDeep'
+  apiCall: 'api', getCookieHeader: 'cookie', downloadUrl: 'download', uploadFile: 'upload', chooseFiles: 'chooseFiles',
+  dropFile: 'drop', dropFileDeep: 'dropDeep'
 }
 
 /** Thao tác nhận selector ở tham số đầu. */
 const SELECTOR_OPS = new Set(['waitForSelector', '$', '$$', 'click', 'type', 'focus', 'paste', 'fill', 'hover', 'select', 'getText',
-  'getValue', 'getAttribute', 'uploadFile', 'dropFile', 'dropFileDeep'])
+  'getValue', 'getAttribute', 'uploadFile', 'chooseFiles', 'dropFile', 'dropFileDeep'])
 
 /**
  * Lỗi chứng minh thao tác chưa tác động gì lên trang (không tìm thấy phần tử, trang đã đóng…). Thao tác gửi lỗi kiểu này thì chắc chắn
