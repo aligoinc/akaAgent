@@ -22,8 +22,8 @@ Tham số: `$ARGUMENTS` (để trống là bình thường).
 - `wait --interval 3600`: hỏi database mỗi giờ, có báo cáo mới thì in ra rồi **thoát mã 0**; `--once` hỏi một lần (không có thì mã 2); lỗi database
   5 lần liền thì mã 3.
 
-Không có tệp này hoặc tệp chưa có lệnh `skip` (checkout cũ hơn `dev_3`) thì lấy bản trên `dev_3`:
-`git fetch -q origin dev_3 && git show origin/dev_3:scripts/engine-v2-facebook/error-watch-inbox.cjs > "$TMPDIR/error-watch-inbox.cjs"`, rồi chạy
+Không có tệp này hoặc tệp chưa có lệnh `skip` (checkout cũ hơn `dev_v2`) thì lấy bản trên `dev_v2`:
+`git fetch -q origin dev_v2 && git show origin/dev_v2:scripts/engine-v2-facebook/error-watch-inbox.cjs > "$TMPDIR/error-watch-inbox.cjs"`, rồi chạy
 `AKA_SUPABASE_WORKDIR="$(git worktree list --porcelain | sed -n '1s/^worktree //p')" node "$TMPDIR/error-watch-inbox.cjs" …`.
 
 ## Khi bắt đầu
@@ -48,7 +48,7 @@ Không có tệp này hoặc tệp chưa có lệnh `skip` (checkout cũ hơn `d
    `select:mcp__ccd_session__start_session`): khởi tạo theo yêu cầu của anh (`user_asked`), `context` = `fresh`, worktree riêng, tiêu đề
    `Sửa ca lỗi câu <mã> (<mã lỗi>)`. Không tự điều tra ca trong session này, kể cả khi lệnh `/xu-ly-loi` đã mở ra hướng dẫn điều tra.
 2. Lời giao việc cho session con, đủ để nó làm một mình:
-   - "Chạy `/xu-ly-loi <mã>`. Nếu chưa có lệnh này, đọc `git show origin/dev_3:.claude/commands/xu-ly-loi.md` rồi làm theo với mã câu <mã>."
+   - "Chạy `/xu-ly-loi <mã>`. Nếu chưa có lệnh này, đọc `git show origin/dev_v2:.claude/commands/xu-ly-loi.md` rồi làm theo với mã câu <mã>."
    - Tóm tắt báo cáo và câu hỏi cho anh (chép từ `list`, chỉ mã, không tên người, không SĐT).
    - "Chỉ đọc production cho tới khi anh duyệt; merge, apply, bật công tắc chỉ khi anh bảo."
 3. Chạy `fixing <mã>`, rồi báo anh một dòng kèm đường dẫn tới session con. Không làm việc của ca đó ở session này.

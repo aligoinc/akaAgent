@@ -10,7 +10,7 @@ Bổ sung, không thay thế câu nào trong vùng bảo toàn bên dưới.
 **Build bộ cài phát hành.** Làm theo biên nhận gần nhất trong
 `docs/audits/akaagent-<ver>-*/` ([9.4.0](../../audits/akaagent-9.4.0-20261106/README.md),
 [9.5.0](../../audits/akaagent-9.5.0-20261110/README.md)): nhánh `codex/release-<ver>` từ
-`origin/dev_3`, commit chỉ đổi `package.json`, `package-lock.json`, `version.txt`; hai typecheck và
+`origin/dev_v2` (trước 17/12/2026 là `dev_3`), commit chỉ đổi `package.json`, `package-lock.json`, `version.txt`; hai typecheck và
 smoke phù hợp; `build:win` → `build:mac` → `build:mac:intel`. Ghi manifest checksum đầu vào build
 trước/sau khi build (làm bù sau build là không được). Hậu kiểm tối thiểu: `version.txt` trong
 `resources/` của cả ba bản (updater đọc file này) và version ASAR/PE/Info.plist; kiến trúc executable
@@ -33,7 +33,7 @@ host) ngay trước build, vì `scripts/staff-rls/verify-private-server-build.cj
 Dựng đồ thị bằng esbuild thì renderer Server vào từ `src/server/renderer/index.ts`.
 
 **Build trong worktree (13/11/2026, 9.6.0).** `git worktree add .claude/worktrees/release-<ver> -b codex/release-<ver>
-origin/dev_3`, commit version, rồi `npm ci` (~15 giây; postinstall dựng `better-sqlite3` cho Electron arm64). Script build chỉ dọn
+origin/dev_v2`, commit version, rồi `npm ci` (~15 giây; postinstall dựng `better-sqlite3` cho Electron arm64). Script build chỉ dọn
 `dist/`/`dist-server/` của chính worktree, không đụng bộ cài trong repo chính. Bộ kiểm App Server đọc
 `dist-server/private/verification-before.json` của checkout đang build, nên tạo file này trong worktree ngay trước
 `build:server:win:private`. Xong thì chép bộ cài sang `dist/build-<ver>/` và `dist-server/` của repo chính. Script hậu kiểm Desktop
