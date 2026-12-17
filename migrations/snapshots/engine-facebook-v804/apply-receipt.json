@@ -1,0 +1,29 @@
+{
+  "migration": "migration_v804_facebook_page_inbox_fb62_skip",
+  "project_ref": "cgjbsmqtfhqvttudyjzq",
+  "applied_at_vn": "2026-12-17 10:14:00",
+  "ledger_version": "20261217031356",
+  "file_md5": "7f91f95b4f81566fdbc7f5a4219fb14f",
+  "ledger_md5": "7f91f95b4f81566fdbc7f5a4219fb14f",
+  "approved_by": "anh, 17/12/2026: \"Apply luôn\" (cách xử lý chốt qua hộp chọn: bỏ qua khách, ghi Thất bại, không dừng chiến dịch)",
+  "how": "node scripts/make-migration-ledger-apply.cjs → supabase db query --linked (một giao dịch, dòng sổ ghi cùng giao dịch)",
+  "dry_run": "17/12/2026 ~10:05 VN trên production trong giao dịch tự huỷ, kèm câu sửa dữ liệu 77857 / 77861: kiểm trước / sau đạt; xác nhận sau đó production không đổi",
+  "after": {
+    "policy_744": { "revision": 2, "target_effect": "complete", "detail_mode": "write", "detail_status_id": 21, "target_streak_effect": "ignore",
+      "streak_threshold": null, "campaign_effect": "none", "pace_mode": "full", "quota_effect": "no_count" },
+    "resolved_fb62_equals_fb61_except": ["log_template", "campaign_note_template", "error_class"],
+    "policy_lint_rows": 22,
+    "block_2885_md5": "4362d7db35535a24229d74ccb8fd4c6b"
+  },
+  "data_fix": {
+    "at_vn": "2026-12-17 10:14:17",
+    "approved_by": "anh, 17/12/2026 qua hộp chọn: \"Em đóng 3 khách, cho hoàn thành\"",
+    "input_data_closed": [24270309, 24271608, 24271771],
+    "input_data_note": "Hộp thư Page trên máy không tìm được khách (FB62)",
+    "campaigns_completed": [77857, 77861],
+    "campaign_note_before": "Dừng sau 5 / 4 data lỗi/thất bại liên tiếp (ngưỡng 4): Hộp thư Page trên máy không tìm được khách (FB62). …",
+    "error_state_streak_reset_to": 0,
+    "no_detail_rows_written": "3 khách không có dòng lịch sử (FB62 trước V804 không ghi dòng); ghi chú data đủ để khách thấy"
+  },
+  "rollback": "migrations/rollback_v804_facebook_page_inbox_fb62_skip.sql (gỡ V804 trước V798 / V797; dữ liệu 77857 / 77861 không tự trả lại)"
+}
