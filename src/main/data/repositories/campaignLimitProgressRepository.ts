@@ -15,7 +15,7 @@ export const LIMIT_PROGRESS_DESKTOP_RPC = 'aka_agent_read_campaign_limit_progres
 export const LIMIT_PROGRESS_EXTRA_KEYS = [
   'enableMessage', 'enableAddFriend', 'enableZaloTag', 'enableZaloAlias', 'zaloMessageSendMode',
   'enableComment', 'enablePostLike', 'newsfeedLikeKind', 'newsfeedLikeLimit', 'newsfeedCommentKind',
-  'newsfeedCommentLimit', 'groupPostShareFromPost'
+  'newsfeedCommentLimit', 'groupPostShareFromPost', 'tiktokSearch'
 ] as const
 
 export type LimitRow = Record<string, unknown>
