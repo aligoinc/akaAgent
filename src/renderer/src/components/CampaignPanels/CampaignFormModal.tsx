@@ -7621,11 +7621,16 @@ export default function CampaignFormModal({
         }
       }
     })
+    // Mỗi câu một lần kiểm: nút sửa của một lần kiểm gắn cho mọi câu của nó, "Đặt tên giúp" chỉ thuộc câu thiếu tên.
     check('general', () => {
       if (!formData.actionId) showAlert('Chọn loại chiến dịch cần tạo.', 'error')
+    })
+    check('general', () => {
       if (!formData.name.trim()) showAlert('Nhập tên chiến dịch.', 'error')
-      if (formData.accountIds.length === 0) showAlert('Chọn ít nhất một tài khoản để chạy chiến dịch.', 'error')
     }, !formData.name.trim() && formData.actionId ? { label: 'Đặt tên giúp', run: fillDefaultCampaignName } : undefined)
+    check('general', () => {
+      if (formData.accountIds.length === 0) showAlert('Chọn ít nhất một tài khoản để chạy chiến dịch.', 'error')
+    })
     check(isTiktokSeedingCampaign ? 'tiktokVideoSearch' : isCommentSeedingFeedCampaign ? 'commentPostSearch' : 'findDataConditions', () => {
       if (isFindDataCampaign || isCommentSeedingFeedCampaign || isTiktokSeedingCampaign) {
         const aiFilterFindData = isFindDataCampaign ? normalizeFindDataFlagState(formData, { isSearchCampaign: isFindDataSearchCampaign }) : null

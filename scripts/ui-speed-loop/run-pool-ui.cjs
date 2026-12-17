@@ -25,6 +25,8 @@ const R = rng(seed * 7919 + 13)
 const read = name => JSON.parse(fs.readFileSync(path.join(args.pool, `${name}.json`), 'utf8'))
 const realCampaigns = read('campaigns')
 const actions = read('campaign_actions')
+// Data xuất trước 16/12/2026 chưa có loại TikTok - Gửi tin nhắn (V800): thêm cho bước kiểm form của loại này.
+if (!actions.some(action => action[0] === 'tiktok_message')) actions.push(['tiktok_message', 'TikTok - Gửi tin nhắn đến tài khoản', 'tiktok'])
 const book = issueBook()
 const { campaignShortReason } = load('src/shared/campaignShortReason.ts')
 
@@ -174,6 +176,29 @@ async function main() {
     }
     const viaButton = await openedView(() => page.locator('.campaign-create-main').click())
     book.check('ui.createDefault: nút Tạo chiến dịch không mở form đầy đủ', viaButton === 'full', { viaButton })
+    // Form đầy đủ, TikTok - Gửi tin nhắn (gộp từ dev_3 17/12): bấm Lưu khi chưa điền thì 4 luật của loại này lên thanh "Còn N chỗ cần sửa";
+    // nút sửa của mỗi câu chỉ đi với câu của nó ("Đặt tên giúp" chỉ ở câu thiếu tên, không ở câu thiếu tài khoản).
+    await page.locator('.campaign-create-main').click()
+    await page.locator('.campaign-form-modal-overlay .stepper-layout').waitFor({ timeout: 12000 }).catch(() => {})
+    await formOverlay.locator('button', { hasText: /^TikTok$/ }).first().click().catch(() => {})
+    await formOverlay.locator('select').filter({ has: page.locator('option', { hasText: 'TikTok - Gửi tin nhắn đến tài khoản' }) }).first()
+      .selectOption({ label: 'TikTok - Gửi tin nhắn đến tài khoản' }).catch(() => {})
+    await page.waitForTimeout(500)
+    await formOverlay.locator('.modal-footer button, button', { hasText: 'Lưu chiến dịch' }).first().click().catch(() => {})
+    await page.locator('.campaign-form-issue-bar').waitFor({ timeout: 5000 }).catch(() => {})
+    const tiktokIssues = await page.evaluate(() => [...document.querySelectorAll('.campaign-form-section-issues li')].map(li => ({
+      message: li.querySelector('span')?.textContent || '', fix: li.querySelector('button')?.textContent || ''
+    })))
+    const tiktokMessages = tiktokIssues.map(issue => issue.message)
+    book.check('ui.tiktokMessageForm: thiếu câu báo của TikTok - Gửi tin nhắn khi lưu form trống', ['Nhập tên chiến dịch.', 'Chọn ít nhất một tài khoản để chạy chiến dịch.',
+      'Vui lòng thêm ít nhất một link tài khoản hoặc link video TikTok.', 'Vui lòng nhập nội dung tin nhắn hoặc chọn ít nhất một ảnh.'].every(message => tiktokMessages.includes(message)), { tiktokIssues })
+    book.check('ui.formIssueFix: nút sửa gắn nhầm câu báo (chỉ câu thiếu tên có "Đặt tên giúp")',
+      tiktokIssues.filter(issue => issue.fix === 'Đặt tên giúp').map(issue => issue.message).join('|') === 'Nhập tên chiến dịch.', { tiktokIssues })
+    await formOverlay.locator('.modal-header [aria-label="Đóng"]').first().click().catch(() => {})
+    const discard = page.locator('button', { hasText: /^(Đóng không lưu|Bỏ thay đổi|Không lưu|Thoát)$/ })
+    if (await discard.count()) await discard.first().click().catch(() => {})
+    await formOverlay.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    book.check('ui.tiktokMessageForm: form TikTok - Gửi tin nhắn không đóng được', await formOverlay.count() === 0, {})
     // Trang thử gắn phím tắt vào bảng lệnh thật nhưng chỉ ghi lại kiểu form được yêu cầu (cửa sổ thử --build-only mới mở form).
     const createsBefore = await page.evaluate(() => window.smoke.state.creates.length)
     await page.keyboard.press(mac ? 'Meta+n' : 'Control+n')

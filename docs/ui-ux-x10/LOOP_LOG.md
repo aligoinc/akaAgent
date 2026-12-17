@@ -354,3 +354,12 @@ Kiểm:
 - `scripts/tiktok-message/form-ui-smoke.tsx` (bài của `dev_3`): chờ hộp báo lỗi, thêm `mirrorFormIssuesAsAlerts` để đọc thanh "Còn N chỗ cần sửa".
 
 Kiểm trên nhánh đã gộp: typecheck, dựng app đạt; TikTok - Nhắn tin form 14 ca, bộ chạy 123 ca, khối trang đạt; chuyển máy chủ 20 nhóm + 2 kịch bản Electron; hộp thư Page 16 nhóm; bài kiểm backend của nhánh (gom tiến trình, danh sách lần trước, cổng cập nhật); 7 bài giao diện của nhánh; `run-pool-ui` hạt giống 150 / 151 / 153: 0 lỗi. Chưa thử chung trên app thật: bảng nhắc cập nhật lúc mở app và thông báo chuyển máy chủ có thể cùng hiện.
+
+### Kiểm thử lại trên giao diện sau khi gộp (17/12/2026)
+
+Theo yêu cầu "kiểm thử trực tiếp trên giao diện, mở app với code mới": mở app thật (bản dựng từ nhánh đã gộp) và cửa sổ chạy thử (data giả, thêm 5 chiến dịch TikTok - Gửi tin nhắn), bấm thử từng bước luồng tạo chiến dịch TikTok - Gửi tin nhắn.
+
+- Lỗi 15 (có từ đợt 4, không do gộp): form đầy đủ bấm Lưu khi thiếu cả tên lẫn tài khoản thì câu "Chọn ít nhất một tài khoản…" cũng có nút "Đặt tên giúp". Nguyên nhân: một lần kiểm (`check('general', …)`) gộp ba câu, nút sửa truyền vào gắn cho mọi câu của lần kiểm. Sửa: tách ba câu thành ba lần kiểm, nút chỉ đi với câu thiếu tên.
+- `run-pool-ui.cjs` thêm bước mở form đầy đủ, chọn TikTok - Gửi tin nhắn, lưu khi trống: phải có đủ 4 câu báo của loại này và "Đặt tên giúp" chỉ ở câu thiếu tên (code cũ hỏng đúng bước này). Data xuất trước 16/12 chưa có loại này thì bộ kiểm tự thêm.
+- Máy chủ giả của cửa sổ thử (`pool-handlers.ts`) trả "đã lưu 0 dòng" cho lệnh lưu data nên lưu chiến dịch luôn báo "Không lưu đủ data": nay trả đúng số dòng. Sau đó luồng chạy trọn: 4 câu báo, "Đặt tên giúp", chọn tài khoản, dán 4 dòng (1 link sai, 1 link trùng) ra 2 người nhận, hỏi "Tin nhắn quá dài" (1.439 / 1.000 ký tự), "Vẫn lưu" lưu xong, ô "Không nhắn lại người đã nhắn" bật sẵn.
+- Kiểm lại: typecheck; form TikTok - Nhắn tin 14 ca; 3 bài giao diện của nhánh; `run-pool-ui` data gốc hạt giống 150 / 151 / 153 và data có TikTok 150 / 151 / 153: 0 lỗi.

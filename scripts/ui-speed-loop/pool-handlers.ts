@@ -53,7 +53,8 @@ export function makePoolHandlers(state: any) {
     getEmailNotificationSettings: () => ({ recipientEmails: [], dailyReportTime: '18:00' }), listDataGroups: () => ({ groups: [], total: 0 }),
     listAccounts: () => POOL.accounts, listZaloFriendBlocklists: () => [], listZaloFriendBlocklistPage: () => ({ contacts: [], total: 0 }), listAkaBizContactTags: () => [],
     listSendExclusionGroups: () => ({ groups: [], blocklists: [], revision: 1 }), listCampaignInputData: () => [],
-    createCampaignInputDataBatch: (request: any) => { state.creates.push({ rows: request }); return 0 },
+    // Trả đủ số dòng như máy chủ thật, để lưu chiến dịch trong cửa sổ thử đi trọn tới lúc xong (trước trả 0: báo "Không lưu đủ data").
+    createCampaignInputDataBatch: (rows: any) => { state.creates.push({ rows }); return Array.isArray(rows) ? rows.length : 0 },
     // Đăng tin BĐS: chỉ mục nhóm tin rỗng (bản thử không có chiến dịch đăng tin).
     listingPostCall: () => ({ ok: true, data: [] }),
     saveCampaignDraft: (request: any) => ({ ...request, revision: 2, updatedAt: new Date().toISOString() }),
