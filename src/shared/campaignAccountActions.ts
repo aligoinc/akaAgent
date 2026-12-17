@@ -15,6 +15,17 @@ export const CAMPAIGN_ACCOUNT_ACTIONS_UNAVAILABLE = 'Chưa tải được hành 
 /** Cột "Giới hạn lượt" của danh sách: một lượt đọc cho các chiến dịch đang hiện (<= CAMPAIGN_LIMIT_PROGRESS_MAX_IDS). */
 export const CAMPAIGN_LIMIT_PROGRESS_IPC = 'campaign:limit-progress'
 
+export const CAMPAIGN_SET_RUN_PRIORITY_IPC = 'campaign:set-run-priority'
+export interface CampaignPriorityRequest { campaignId: number; runPriority: -1 | 0 | 1 }
+export type CampaignPriorityResult =
+  | { ok: true }
+  | { ok: false; code: 'disabled' | 'not_found' | 'invalid' | 'not_ready' | 'failed'; message: string }
+
+export const ACCOUNT_CAMPAIGN_LOAD_IPC = 'account:campaign-load'
+export type AccountCampaignLoadResult =
+  | { ok: true; data: import('./accountCampaignLoad').AccountCampaignLoad }
+  | { ok: false; code: 'not_ready' | 'invalid_request' | 'failed'; message: string }
+
 /** Nơi lấy giới hạn: nhóm tài khoản, cài đặt của chiến dịch hoặc mặc định hệ thống. */
 export type CampaignActionLimitSource = 'group' | 'campaign' | 'default'
 

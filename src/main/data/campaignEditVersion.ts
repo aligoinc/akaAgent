@@ -11,7 +11,10 @@ const fields = [
 ] as const
 
 export function getCampaignEditVersion(row: Record<string, unknown>): string {
-  const snapshot = JSON.stringify(fields.map(field => row[field] ?? null), (_key, value) => {
+  const values = fields.map(field => row[field] ?? null)
+  // Đổi nhanh ở phiên khác phải chặn bản lưu cũ. Giữ nguyên dấu kiểm của bản trước V807 khi mức là 0.
+  if (row.run_priority === 1 || row.run_priority === -1) values.push(row.run_priority)
+  const snapshot = JSON.stringify(values, (_key, value) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value
     return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
   })

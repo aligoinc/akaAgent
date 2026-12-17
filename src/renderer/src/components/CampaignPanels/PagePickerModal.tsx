@@ -6,6 +6,9 @@ import { createPortal } from 'react-dom'
 import { Search, X } from 'lucide-react'
 import type { AutoAccountContact } from '../../../../shared/types'
 import { assignPagesToAccounts, pageContactKeys } from '../../../../shared/facebookPagePost'
+import RangeSelectBar, { type RangeSelectRange } from '../RangeSelect/RangeSelectBar'
+import { addRangeToSelection, rangeSelectionMessage, rangeUnselectMessage, removeRangeFromSelection } from '../../../../shared/rangeSelection'
+import { useUiStore } from '../../stores/uiStore'
 
 export interface PagePickerAccount {
   id: number
@@ -70,6 +73,25 @@ export default function PagePickerModal({ accounts, pagesByAccount, failedAccoun
     else next.add(uid)
     return next
   })
+  // Chọn theo khoảng STT (docs/TIM_KIEM_UU_TIEN_CHIEN_DICH_PLAN.md mục 4): STT chạy liên tục qua các nick đang hiện, theo ô tìm và nút lọc nick.
+  // Page đã có trong danh sách data không chọn được: bỏ qua và báo.
+  const showAlert = useUiStore(state => state.showAlert)
+  const visibleRows = accountIds.filter(id => filter === 'all' || filter === id).flatMap(id => {
+    const list = pagesByAccount.get(id)
+    if (!list || list.length === 0 || failedAccountIds?.has(id)) return []
+    return (groups.get(id) || []).filter(matches)
+  })
+  const sttByUid = new Map(visibleRows.map((row, index) => [row.uid, index + 1]))
+  const selectRange = (range: RangeSelectRange) => {
+    const result = addRangeToSelection(visibleRows, range, selected, row => row.uid, row => !existingUids.has(row.uid))
+    setSelected(result.next)
+    showAlert(rangeSelectionMessage(range.end - range.start + 1 - result.skipped, result.skipped), 'success')
+  }
+  const unselectRange = (range: RangeSelectRange) => {
+    const result = removeRangeFromSelection(visibleRows, range, selected, row => row.uid)
+    setSelected(result.next)
+    showAlert(rangeUnselectMessage(result.removed), 'success')
+  }
   const selectedByAccount = accountIds.map(id => ({ id, count: (groups.get(id) || []).filter(row => selected.has(row.uid)).length }))
   const total = selected.size
 
@@ -99,6 +121,9 @@ export default function PagePickerModal({ accounts, pagesByAccount, failedAccoun
               </button>
             ))}
           </div>
+          {visibleRows.length > 0 && (
+            <RangeSelectBar className="picker-range" total={visibleRows.length} onAdd={selectRange} onRemove={unselectRange} />
+          )}
           {accountIds.filter(id => filter === 'all' || filter === id).map(id => {
             const loaded = pagesByAccount.has(id)
             const scanned = (pagesByAccount.get(id) || []).length > 0
@@ -152,6 +177,7 @@ export default function PagePickerModal({ accounts, pagesByAccount, failedAccoun
                   return (
                     <label key={row.uid} className="schedule-checkbox-label"
                       style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderTop: '1px solid var(--border-subtle, transparent)' }}>
+                      <span className="range-select-stt">{sttByUid.get(row.uid)}</span>
                       <input type="checkbox" checked={exists || selected.has(row.uid)} disabled={exists} onChange={() => toggle(row.uid)} />
                       <span style={{ display: 'flex', flexDirection: 'column' }}>
                         <span>{row.name}</span>

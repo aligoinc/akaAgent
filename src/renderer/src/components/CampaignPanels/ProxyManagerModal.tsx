@@ -3,6 +3,9 @@ import { Loader2, Plus, Save, TestTube2, Trash2, X } from 'lucide-react'
 import { AutoAccount, AutoProxy, ProxyProtocol, ProxyTestResult } from '../../../../shared/types'
 import { useAuthStore } from '../../stores/authStore'
 import { useUiStore } from '../../stores/uiStore'
+import { ACCOUNT_SEARCH_MIN_ITEMS } from '../../../../shared/rangeSelection'
+import { isColleagueProxy as isProxyAddedByColleague, proxyMatchesSearch } from './proxySearch'
+import './ProxyManagerModal.css'
 
 interface ProxyManagerModalProps {
   proxies: AutoProxy[]
@@ -86,6 +89,9 @@ export default function ProxyManagerModal({
   const [error, setError] = useState<string | null>(null)
   const testResultRef = useRef<HTMLDivElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
+  // Ô tìm danh sách proxy (từ 9 proxy). Chỉ lọc phần danh sách bên trái; proxy đang sửa và nội dung đang sửa giữ nguyên.
+  const [proxyQuery, setProxyQuery] = useState('')
+  const proxySearchRef = useRef<HTMLInputElement>(null)
 
   const selectedProxy = useMemo(
     () => proxies.find(proxy => proxy.id === selectedProxyId) || null,
@@ -94,9 +100,16 @@ export default function ProxyManagerModal({
   const isEditing = Boolean(selectedProxy)
   // V511: proxy dùng chung trong tổ chức; phần mềm chỉ sửa/xoá proxy do chính mình thêm.
   const currentStaffId = useAuthStore(state => state.user?.staffId)
-  const isColleagueProxy = (proxy: AutoProxy | null) =>
-    !!proxy && proxy.staffId !== undefined && currentStaffId !== undefined && proxy.staffId !== currentStaffId
+  const isColleagueProxy = (proxy: AutoProxy | null) => isProxyAddedByColleague(proxy, currentStaffId)
   const selectedReadOnly = isColleagueProxy(selectedProxy)
+  const showProxySearch = proxies.length >= ACCOUNT_SEARCH_MIN_ITEMS
+  const visibleProxies = showProxySearch && proxyQuery.trim()
+    ? proxies.filter(proxy => proxyMatchesSearch(proxy, proxyQuery, isColleagueProxy(proxy)))
+    : proxies
+  const clearProxySearch = () => {
+    setProxyQuery('')
+    proxySearchRef.current?.focus()
+  }
 
   const usageByProxyId = useMemo(() => {
     const map = new Map<number, number>()
@@ -278,11 +291,41 @@ export default function ProxyManagerModal({
                 Proxy mới
               </button>
             </div>
+            {showProxySearch && (
+              <div className="proxy-list-search">
+                <input
+                  ref={proxySearchRef}
+                  type="search"
+                  className="stepper-input"
+                  value={proxyQuery}
+                  onChange={event => setProxyQuery(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape' && proxyQuery) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setProxyQuery('')
+                    }
+                  }}
+                  placeholder="Tìm proxy theo tên, địa chỉ, ghi chú"
+                  aria-label="Tìm proxy theo tên, địa chỉ, ghi chú"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {proxyQuery.trim() && visibleProxies.length > 0 && (
+                  <span className="proxy-list-search-count" role="status">Đang hiện {visibleProxies.length}/{proxies.length} proxy</span>
+                )}
+              </div>
+            )}
             <div className="proxy-list">
               {proxies.length === 0 ? (
                 <div className="text-muted proxy-empty">Chưa có proxy</div>
+              ) : visibleProxies.length === 0 ? (
+                <div className="text-muted proxy-empty proxy-empty-search" role="status">
+                  <span>Không tìm thấy proxy nào khớp.</span>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={clearProxySearch}>Xoá tìm kiếm</button>
+                </div>
               ) : (
-                proxies.map(proxy => {
+                visibleProxies.map(proxy => {
                   const usageCount = usageByProxyId.get(proxy.id) || proxy.usageCount || 0
                   return (
                     <button

@@ -51,6 +51,8 @@ import { registerZaloTagAutoAddHandlers } from './handlers/zaloTagAutoAddHandler
 import { registerCampaignDiagnosticsHandlers } from './handlers/campaignDiagnosticsHandlers'
 import { registerCampaignFormAiHandlers } from './handlers/campaignFormAiHandlers'
 import { registerCampaignPendingReasonHandlers } from './handlers/campaignPendingReasonHandlers'
+import { registerCampaignRunPriorityHandlers } from './handlers/campaignRunPriorityHandlers'
+import { registerAccountCampaignLoadHandlers } from './handlers/accountCampaignLoadHandlers'
 import { registerCampaignAccountActionsHandlers } from './handlers/campaignAccountActionsHandlers'
 import { registerAccountHandlers, type AccountZaloOperationController } from './handlers/accountHandlers'
 import { registerAccountContactHandlers } from './handlers/accountContactHandlers'
@@ -1727,6 +1729,8 @@ export function registerIpcHandlers(
   })
   registerCampaignPendingReasonHandlers(mainWindow, campaignScheduler)
   registerCampaignAccountActionsHandlers(mainWindow)
+  registerAccountCampaignLoadHandlers(mainWindow)
+  registerCampaignRunPriorityHandlers(mainWindow)
   registerZaloTagAutoAddHandlers()
   registerCampaignHandlers(supabase, {
     requestCampaignStatus: async (campaignId, status) => {

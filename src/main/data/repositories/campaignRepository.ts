@@ -173,6 +173,7 @@ const CAMPAIGN_CONFIG_SELECT = [
  */
 const CAMPAIGN_CONFIG_PARALLEL_SELECT = `${CAMPAIGN_CONFIG_SELECT}, parallel_run_enabled`
 const PARALLEL_RUN_COLUMN_RECHECK_MS = 10 * 60_000
+let runPriorityColumnMissingUntil = 0
 let parallelRunColumnMissingUntil = 0
 function isMissingParallelRunColumn(error: { code?: string; message?: string } | null | undefined): boolean {
   return !!error && error.code === '42703' && /parallel_run_enabled/.test(String(error.message || ''))
@@ -304,6 +305,7 @@ const RESTRICTED_CAMPAIGN_CONFIG_UPDATE_KEYS = new Set<keyof Campaign>([
   'continueNextDay',
   'refreshData',
   'parallelRunEnabled',
+  'runPriority',
   'content',
   'extraSettings',
   'images'
@@ -1283,10 +1285,17 @@ export async function getCampaignConfig(id: number): Promise<CampaignConfig | nu
     .eq('is_delete', false)
     .maybeSingle()
   const withParallelRun = Date.now() >= parallelRunColumnMissingUntil
-  let { data, error } = await readConfig(withParallelRun ? CAMPAIGN_CONFIG_PARALLEL_SELECT : CAMPAIGN_CONFIG_SELECT)
+  const read = async (fields: string) => {
+    if (Date.now() < runPriorityColumnMissingUntil) return readConfig(fields)
+    const result = await readConfig(fields + ',run_priority')
+    if (!result.error || !['42703', 'PGRST204'].includes(result.error.code) || !result.error.message.includes('run_priority')) return result
+    runPriorityColumnMissingUntil = Date.now() + PARALLEL_RUN_COLUMN_RECHECK_MS
+    return readConfig(fields)
+  }
+  let { data, error } = await read(withParallelRun ? CAMPAIGN_CONFIG_PARALLEL_SELECT : CAMPAIGN_CONFIG_SELECT)
   if (withParallelRun && isMissingParallelRunColumn(error)) {
     parallelRunColumnMissingUntil = Date.now() + PARALLEL_RUN_COLUMN_RECHECK_MS
-    ;({ data, error } = await readConfig(CAMPAIGN_CONFIG_SELECT))
+    ;({ data, error } = await read(CAMPAIGN_CONFIG_SELECT))
   }
 
   if (error) throw new Error(`Failed to load campaign configuration: ${error.message}`)
@@ -2163,6 +2172,12 @@ async function validateSecondaryCampaignAccount(
   return secondaryAccountId
 }
 
+function campaignPriority(value: unknown, mobile: boolean): -1 | 0 | 1 {
+  if (mobile) return 0
+  if (value === -1 || value === 0 || value === 1) return value
+  throw new Error('Mức ưu tiên không hợp lệ.')
+}
+
 export async function createCampaign(campaign: Partial<Campaign>): Promise<Campaign> {
   const u = requireCurrentUser()
   await ensureCurrentUserCanUseCampaignAction(campaign.actionId)
@@ -2227,6 +2242,7 @@ export async function createCampaign(campaign: Partial<Campaign>): Promise<Campa
     schedule_week_days: isSmsCampaign ? null : (campaign.scheduleWeekDays || null),
     continue_next_day: isSmsCampaign ? true : (campaign.continueNextDay ?? false),
     refresh_data: isSmsCampaign ? true : (campaign.refreshData ?? false),
+    ...(campaign.runPriority !== undefined ? { run_priority: campaignPriority(campaign.runPriority, isSmsCampaign) } : {}),
     // "Chạy cùng lúc" (V670): chỉ gửi khi khách tích (form chỉ hiện ô khi loại được bật, tức DB đã có cột); không tích thì để mặc định false.
     ...(campaign.parallelRunEnabled === true ? { parallel_run_enabled: true } : {}),
     content: campaign.content || '',
@@ -2521,6 +2537,7 @@ export async function updateCampaign(id: number, updates: CampaignUpdate, requir
   if (updates.scheduleWeekDays !== undefined) payload.schedule_week_days = isSmsCampaign ? null : updates.scheduleWeekDays
   if (updates.continueNextDay !== undefined) payload.continue_next_day = isSmsCampaign ? true : updates.continueNextDay
   if (updates.refreshData !== undefined) payload.refresh_data = isSmsCampaign ? true : updates.refreshData
+  if (updates.runPriority !== undefined) payload.run_priority = campaignPriority(updates.runPriority, isSmsCampaign)
   // "Chạy cùng lúc" (V670): form chỉ gửi khi ô đang hiện (loại được bật, DB đã có cột).
   if (updates.parallelRunEnabled !== undefined) payload.parallel_run_enabled = updates.parallelRunEnabled === true
   if (updates.content !== undefined) payload.content = updates.content
@@ -2867,6 +2884,8 @@ export async function cloneCampaign(id: number): Promise<Campaign> {
       schedule_week_days: origCamp.schedule_week_days,
       continue_next_day: origCamp.continue_next_day,
       refresh_data: origCamp.refresh_data,
+      ...(origCamp.run_priority !== undefined
+        ? { run_priority: campaignPriority(origCamp.run_priority, isMobileManagedSmsCampaignAction(origCamp.action_id)) } : {}),
       // "Chạy cùng lúc" (V670): bản gốc đọc bằng `*`; chỉ chép khi đã tích, để DB chưa có cột vẫn nhân bản được.
       ...(origCamp.parallel_run_enabled === true ? { parallel_run_enabled: true } : {}),
       content: origCamp.content,
@@ -3607,7 +3626,9 @@ export async function checkDailyMaintenanceBarrier(
   }
 }
 
-export async function getPendingCampaigns(accountId: number, dbNow: string): Promise<Campaign[]> {
+// SQL đã xếp theo schedule, created_at, id. Sort ổn định để giữ cả phần lẻ micro giây.
+// Khi có ứng viên làn riêng, scheduler tách làn trước rồi mới xếp hàng chính.
+export async function getPendingCampaigns(accountId: number, dbNow: string, prioritize = true): Promise<Campaign[]> {
   const u = requireCurrentUser()
   const now = parseDatabaseNow(dbNow)
   const currentVietnamTime = formatVietnamTimeForQuery(now)
@@ -3631,7 +3652,11 @@ export async function getPendingCampaigns(accountId: number, dbNow: string): Pro
     .order('id', { ascending: true })
 
   if (error) throw new Error(`Failed to get pending campaigns: ${error.message}`)
-  return (data || []).map(row => mapCampaignFromDB(row))
+  const pending = (data || []).map(row => mapCampaignFromDB(row))
+  if (prioritize && !pending.some(c => c.parallelRunEnabled)) {
+    pending.sort((a, b) => (b.runPriority ?? 0) - (a.runPriority ?? 0))
+  }
+  return pending
 }
 
 // Below the PostgREST max_rows (1000) so a full page is detectable as possibly truncated.
@@ -3677,6 +3702,9 @@ export async function getPendingCampaignsForAccounts(
   for (const row of rows) {
     const campaign = mapCampaignFromDB(row)
     byAccount.get(campaign.accountId)?.push(campaign)
+  }
+  for (const pending of byAccount.values()) {
+    if (!pending.some(c => c.parallelRunEnabled)) pending.sort((a, b) => (b.runPriority ?? 0) - (a.runPriority ?? 0))
   }
   return byAccount
 }

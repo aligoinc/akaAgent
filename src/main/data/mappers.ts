@@ -103,6 +103,7 @@ export function mapProxyFromDB(row: Record<string, unknown>): AutoProxy {
     usageCount: (row.usage_count as number | null | undefined) ?? 0,
     staffId: row.staff_id as number | undefined,
     organizationId: row.organization_id as number | undefined,
+    note: typeof row.note === 'string' ? row.note : null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string
   }
@@ -229,6 +230,7 @@ export function mapCampaignFromDB(row: Record<string, unknown>): Campaign {
     continueNextDay: (row.continue_next_day as boolean) ?? false,
     refreshData: (row.refresh_data as boolean) ?? false,
     parallelRunEnabled: row.parallel_run_enabled === true,
+    runPriority: row.run_priority === 1 || row.run_priority === -1 ? row.run_priority : 0,
     content: (row.content as string) || '',
     extraSettings: (row.extra_settings as Campaign['extraSettings']) || {},
     images: (row.images as Campaign['images']) || [],

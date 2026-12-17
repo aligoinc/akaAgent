@@ -1,0 +1,36 @@
+{
+  "project": "cgjbsmqtfhqvttudyjzq (akachat)",
+  "requestedBy": "user, 17/12/2026: \"1- run sql\"",
+  "renumbered": "Viết là V805 / V806; đổi thành V806 / V807 trước khi apply vì migration_v805_tiktok_search_p1/p2 đã vào sổ lúc 18:06 VN 17/12/2026.",
+  "preflight": {
+    "checkedAtVn": "2026-12-17 21:47",
+    "create_control_campaign_v2_md5": "532953944687fe2ee6a50612f97418ec",
+    "update_control_campaign_atomic_md5": "5e2c0fdaee6a786a05e3724fa2ea35e4",
+    "ledgerFreeFromV806": true
+  },
+  "applied": [
+    { "name": "migration_v806_account_campaign_load", "ledgerVersion": "20261217145342", "fileMd5": "e00df4932292bd4d900808c40c11f447", "ledgerMd5": "e00df4932292bd4d900808c40c11f447", "via": "MCP apply_migration" },
+    { "name": "migration_v807_run_priority_p1", "ledgerVersion": "20261217145413", "fileMd5": "690e0116cf87363d4d6168894b4dbdad", "ledgerMd5": "690e0116cf87363d4d6168894b4dbdad", "via": "MCP apply_migration" },
+    { "name": "migration_v807_run_priority_p2_index", "ledgerVersion": "20261217145437", "fileMd5": "eae3bd6b226e206d3e5cad801b81cb73", "ledgerMd5": "eae3bd6b226e206d3e5cad801b81cb73", "via": "MCP execute_sql (CREATE INDEX CONCURRENTLY, một câu) rồi INSERT dòng sổ" },
+    { "name": "migration_v807_run_priority_p3", "ledgerVersion": "20261217145530", "fileMd5": "701c7993df12a1f25bfedd356f113892", "ledgerMd5": "701c7993df12a1f25bfedd356f113892", "via": "MCP apply_migration" }
+  ],
+  "postCheck": {
+    "functionsMd5": {
+      "private.aka_agent_account_campaign_load_core": "e9ac9daaed538d592bf19694eb2f8397",
+      "public.aka_agent_control_account_campaign_load": "5756201d6cbc61e3e7b2a0b57a88f982",
+      "public.aka_agent_desktop_account_campaign_load": "60098ebbaada67b890b126a73755c3c7",
+      "private.aka_agent_run_priority_enabled": "99a3a75faf9d3846b067d5f6b1ffbab7",
+      "public.aka_agent_control_set_campaign_run_priority": "afb269e117291dd7500abd520d624862",
+      "public.create_control_campaign_v2": "19d07ff5ef65592a477cd02c2eb9801c",
+      "public.update_control_campaign_atomic": "795cd0bbade68ee498066e51b73fff0f"
+    },
+    "column": "auto_campaigns.run_priority smallint NOT NULL DEFAULT 0, CHECK đã VALIDATE",
+    "index": "idx_auto_campaigns_run_priority hợp lệ, 8 kB",
+    "desktopColumnPrivilege": "INSERT, UPDATE run_priority cho aka_agent_desktop",
+    "setting": "campaign.run_priority = {\"audience\":\"off\"}",
+    "rowsWithPriority": 0,
+    "sampleCall": "aka_agent_control_account_campaign_load (nhân viên nội bộ 4, giao dịch chỉ đọc) trả đúng khuôn, runPriorityEnabled false",
+    "api": "14:48–14:55 UTC: 0 lỗi 5xx, 0 lỗi 503; PostgREST nạp lại schema 4 lần, 0,8–2,5 giây; một dòng 'Thread killed by timeout manager' lúc 14:54:39 UTC"
+  },
+  "applyOnce": "Không apply lại. Gỡ theo thứ tự rollback_v807_run_priority.sql rồi rollback_v806_account_campaign_load.sql."
+}

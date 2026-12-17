@@ -63,7 +63,13 @@ import { useCampaignDraftField } from './useCampaignDraftField'
 import FacebookPageIdentitySettings from './FacebookPageIdentitySettings'
 import { supportsFacebookPageIdentity, validateFacebookPageIdentitySettings } from '../../../../shared/facebookPageIdentity'
 import { useCampaignAccountActionSnapshot } from './useCampaignAccountActionSnapshot'
-import CampaignAccountPicker from './CampaignAccountPicker'
+import CampaignAccountPicker, { CampaignAccountSelectAllButton, accountPickerSearchActive, visibleAccountPickerIds,
+  type CampaignAccountPickerGroup } from './CampaignAccountPicker'
+import { AccountOverlapNote } from '../AccountLoad/AccountLoadTags'
+import { useAccountCampaignLoad, useRunPriorityMeta } from '../../hooks/useAccountCampaignLoad'
+import { RunPriorityField } from '../RunPriority/RunPriority'
+import { isAccountLoggedIn } from '../../../../shared/accountListView'
+import { ACCOUNT_LOAD_SELECT_FREE, accountLoadKind, accountOverlapForCampaign, runPriorityApplies } from '../../../../shared/accountCampaignLoadView'
 import { buildCampaignAccountActionScopes, canSelectAccountForCampaignAction, getCampaignAccountPickerActionDescriptors } from '../../../../shared/campaignAccountActionSnapshot'
 import { normalizePositiveActionLimit, resolveAccountActionLimitConfig } from '../../../../shared/accountActionLimits'
 import { CampaignFormIssueBar, CampaignFormSectionIssues, countIssuesBySection, sameFormIssues, type CampaignFormIssue, type CampaignFormIssueFix, type CampaignFormIssueSink } from './CampaignFormIssues'
@@ -155,6 +161,7 @@ import MediaPreviewHover from '../Media/MediaPreviewHover'
 import { isImageMediaSource, isVideoMediaSource } from '../Media/mediaImage'
 import { assignPagesToAccounts, normalizePageUid, pageContactKeys } from '../../../../shared/facebookPagePost'
 import PagePickerModal from './PagePickerModal'
+import RangeTrimBar, { useRangeTrim } from '../RangeSelect/RangeTrimBar'
 import { resolvePagePostAssignment } from './pagePostAssignment'
 import EmailHtmlEditor, { type EmailHtmlEditorHandle } from './EmailHtmlEditor'
 import {
@@ -2122,6 +2129,8 @@ export default function CampaignFormModal({
     refreshData: campaign?.refreshData ?? true,
     // "Chạy cùng lúc" (V670): ô chỉ hiện khi loại được akaBiz bật và tổ chức bật engine v2 (canShowCampaignParallelRun).
     parallelRunEnabled: campaign?.parallelRunEnabled === true,
+    // Mức ưu tiên (V807): giá trị đang lưu; ô chỉ hiện khi DB báo bật (useRunPriorityMeta), ô ẩn thì không gửi.
+    runPriority: (campaign?.runPriority === 1 || campaign?.runPriority === -1 ? campaign.runPriority : 0) as -1 | 0 | 1,
     sleepBetweenActions: initialSleepBetweenActions,
     multiDailyTimeSlotsEnabled: campaign?.extraSettings?.multiDailyTimeSlotsEnabled ?? false,
     multiDailyTimeSlots: normalizeDailyTimeSlotsText(campaign?.extraSettings?.multiDailyTimeSlots),
@@ -3321,13 +3330,19 @@ export default function CampaignFormModal({
 
     return { byGroup, ungrouped }
   }, [selectableAccounts, selectableAccountGroups])
+  const accountPickerGroups = useMemo<CampaignAccountPickerGroup[]>(() => [
+    ...selectableAccountGroups.map(group => ({
+      key: String(group.id), name: group.name,
+      accounts: groupedSelectableAccounts.byGroup.get(group.id) || []
+    })),
+    { key: 'ungrouped', name: 'Chưa có nhóm', accounts: groupedSelectableAccounts.ungrouped }
+  ], [selectableAccountGroups, groupedSelectableAccounts])
   const isSingleAccountSelection = Boolean(
     (campaign && campaign.id) ||
     requiresSingleAccount ||
     formData.secondaryAccountId !== null
   )
   const selectedAccountIdsSet = useMemo(() => new Set(formData.accountIds), [formData.accountIds])
-  const selectedAllSelectableAccounts = selectableAccounts.length > 0 && selectableAccounts.every(account => selectedAccountIdsSet.has(account.id))
   const selectedPostBumpAccountIdsSet = useMemo(
     () => new Set(formData.postBumpAccountIds || []),
     [formData.postBumpAccountIds]
@@ -4484,6 +4499,8 @@ export default function CampaignFormModal({
     : details.length
   const directDataSourceSelectionCount = detailEntryCount + directDataGroupSnapshots.length
   const [deletedIds, setDeletedIds] = useState<number[]>([])
+  // "Chỉ giữ" / "Xoá" theo khoảng STT trong danh sách người nhận (docs/TIM_KIEM_UU_TIEN_CHIEN_DICH_PLAN.md mục 4), có Hoàn tác.
+  const trimDetailRows = useRangeTrim({ rows: details, setRows: setDetails, deletedIds, setDeletedIds, onChanged: () => setDetailsPage(1) })
   const [oldPhoneAppend, setOldPhoneAppend] = useState<Partial<CampaignInputData>[] | null>(null)
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [draftSourceLoadError, setDraftSourceLoadError] = useState('')
@@ -4510,6 +4527,47 @@ export default function CampaignFormModal({
   const [activeStep, setActiveStep] = useState('general')
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({})
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false)
+  // Ô tìm của bộ chọn tài khoản (từ 9 nick): form giữ chữ tìm để nút "Chọn tất cả" chỉ áp cho nick đang hiện.
+  // Đóng danh sách là xoá chữ tìm, nên khi danh sách đóng nút luôn áp cho mọi nick như trước.
+  const [accountPickerQuery, setAccountPickerQuery] = useState('')
+  useEffect(() => {
+    if (!isAccountDropdownOpen) setAccountPickerQuery('')
+  }, [isAccountDropdownOpen])
+  const accountPickerSearching = isAccountDropdownOpen && accountPickerSearchActive(accountPickerGroups, accountPickerQuery)
+  const accountPickerVisibleIds = useMemo(
+    () => visibleAccountPickerIds(accountPickerGroups, accountPickerQuery),
+    [accountPickerGroups, accountPickerQuery]
+  )
+  // Số chiến dịch của từng nick (nick trống, nick trùng): đọc lúc mở form và khi danh sách nick chọn được đổi.
+  // Sửa chiến dịch thì không tính chính nó; nhân bản thì tính cả chiến dịch gốc. Chỉ nhắc, không chặn lưu.
+  const campaignLoad = useAccountCampaignLoad(selectableAccounts.map(account => account.id), {
+    scope: authUser ? `${authUser.organizationId}:${authUser.staffId}` : null,
+    excludeCampaignId: isEditingSavedCampaign ? campaign?.id ?? null : null
+  })
+  // "Mức ưu tiên" (V807): DB báo bật cho phiên này (đọc kèm lượt tình trạng nick) và loại chiến dịch không phải SMS / gọi tự động.
+  const runPriorityMeta = useRunPriorityMeta(authUser ? `${authUser.organizationId}:${authUser.staffId}` : null)
+  const showRunPriority = Boolean(runPriorityMeta?.enabled) && runPriorityApplies(formData.actionId)
+  const accountOverlaps = useMemo(() => {
+    if (!campaignLoad || !formData.actionId) return []
+    const parallelRun = showParallelRun && formData.parallelRunEnabled === true
+    return formData.accountIds.flatMap(id => {
+      const load = campaignLoad.get(id)
+      const overlap = load ? accountOverlapForCampaign(load, formData.actionId, parallelRun) : null
+      if (!overlap) return []
+      return [{ accountName: accounts.find(account => account.id === id)?.name || `#${id}`, ...overlap }]
+    })
+  }, [campaignLoad, formData.actionId, formData.accountIds, formData.parallelRunEnabled, showParallelRun, accounts])
+  const freeAccountIds = useMemo(() => !campaignLoad ? [] : selectableAccounts
+    .filter(account => {
+      const load = campaignLoad.get(account.id)
+      return account.isActive && isAccountLoggedIn(account) && !!load && accountLoadKind(load) === 'free'
+    })
+    .map(account => account.id), [campaignLoad, selectableAccounts])
+  const selectFreeAccounts = () => {
+    if (isSavedDataGroupIdentityLocked || isSingleAccountSelection || freeAccountIds.length === 0) return
+    invalidateCampaignNameAiRequest()
+    setFormData(prev => ({ ...prev, accountIds: Array.from(new Set([...prev.accountIds, ...freeAccountIds])) }))
+  }
   const [isPostBumpAccountDropdownOpen, setIsPostBumpAccountDropdownOpen] = useState(false)
   const [isOtherDataSourceOpen, setIsOtherDataSourceOpen] = useState(false)
   // Form "Lấy data từ chiến dịch cũ": đích đang mở + UID gốc của từng SĐT (chiến dịch SĐT), chỉ trong RAM.
@@ -7063,6 +7121,8 @@ export default function CampaignFormModal({
             ? true
             : (isMobileManagedSmsCampaign ? true : (isZaloMessageGroupRealtimeCampaign ? false : formData.refreshData)),
           ...(showParallelRun ? { parallelRunEnabled: formData.parallelRunEnabled === true } : {}),
+          // Mức ưu tiên (V807): chỉ khi ô đang hiện; không gửi thì tạo mới = 0, sửa giữ nguyên.
+          ...(showRunPriority ? { runPriority: formData.runPriority === 1 || formData.runPriority === -1 ? formData.runPriority : 0 } : {}),
           content: contentForSave,
           extraSettings: {
             facebookRestBrowse: canUseFacebookRestBrowse ? { ...formData.facebookRestBrowse } : undefined,
@@ -17939,22 +17999,24 @@ export default function CampaignFormModal({
                         {allowsSecondaryAccount || runsAsPage ? 'Tài khoản chính' : 'Tài khoản'} <span className="required">*</span>
                       </label>
                       {selectableAccounts.length > 0 && !isSingleAccountSelection && !isSavedDataGroupIdentityLocked && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          style={{ padding: '2px 8px', fontSize: '12px', height: 'auto' }}
-                          onClick={() => {
+                        <CampaignAccountSelectAllButton
+                          allIds={selectableAccounts.map(a => a.id)}
+                          visibleIds={accountPickerVisibleIds}
+                          selectedIds={selectedAccountIdsSet}
+                          searching={accountPickerSearching}
+                          onChange={next => {
                             invalidateCampaignNameAiRequest()
-                            setFormData(p => ({
-                              ...p,
-                              accountIds: selectedAllSelectableAccounts ? [] : selectableAccounts.map(a => a.id)
-                            }))
+                            setFormData(p => ({ ...p, accountIds: next(p.accountIds) }))
                           }}
-                        >
-                          {selectedAllSelectableAccounts ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
-                        </button>
+                        />
                       )}
                     </div>
+                    {freeAccountIds.length > 0 && !isSingleAccountSelection && !isSavedDataGroupIdentityLocked && (
+                      <button type="button" className="btn btn-secondary btn-sm account-load-select-free" onClick={selectFreeAccounts}
+                        title="Thêm các nick đang bật, đã đăng nhập và chưa có chiến dịch nào vào danh sách đã chọn">
+                        {ACCOUNT_LOAD_SELECT_FREE} ({freeAccountIds.length})
+                      </button>
+                    )}
                     <div style={{ position: 'relative' }}>
                       <div
                         className="stepper-input"
@@ -17966,9 +18028,23 @@ export default function CampaignFormModal({
                           opacity: isSavedDataGroupIdentityLocked ? 0.65 : 1,
                           backgroundColor: isAccountDropdownOpen ? 'var(--bg-secondary)' : 'var(--bg-primary)'
                         }}
+                        role="button"
+                        tabIndex={isSavedDataGroupIdentityLocked ? -1 : 0}
+                        aria-haspopup="true"
+                        aria-expanded={isAccountDropdownOpen && !isSavedDataGroupIdentityLocked}
                         aria-disabled={isSavedDataGroupIdentityLocked}
                         onClick={() => {
                           if (!isSavedDataGroupIdentityLocked) setIsAccountDropdownOpen(!isAccountDropdownOpen)
+                        }}
+                        onKeyDown={event => {
+                          if (isSavedDataGroupIdentityLocked) return
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            setIsAccountDropdownOpen(!isAccountDropdownOpen)
+                          } else if (event.key === 'Escape' && isAccountDropdownOpen) {
+                            event.preventDefault()
+                            setIsAccountDropdownOpen(false)
+                          }
                         }}
                       >
                         <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 8 }}>
@@ -17988,15 +18064,20 @@ export default function CampaignFormModal({
                       </div>
 
                       {isAccountDropdownOpen && !isSavedDataGroupIdentityLocked && (
-                        <div className="account-select-menu">
+                        <div
+                          className="account-select-menu"
+                          onKeyDown={event => {
+                            // Esc trong danh sách (ô tìm đã trống): đóng danh sách, trả con trỏ về ô chọn tài khoản.
+                            if (event.key !== 'Escape' || event.defaultPrevented) return
+                            event.preventDefault()
+                            setIsAccountDropdownOpen(false)
+                            accountDropdownRef.current?.querySelector<HTMLElement>('[role="button"][aria-haspopup]')?.focus()
+                          }}
+                        >
                           <CampaignAccountPicker
-                            groups={[
-                              ...selectableAccountGroups.map(group => ({
-                                key: String(group.id), name: group.name,
-                                accounts: groupedSelectableAccounts.byGroup.get(group.id) || []
-                              })),
-                              { key: 'ungrouped', name: 'Chưa có nhóm', accounts: groupedSelectableAccounts.ungrouped }
-                            ]}
+                            groups={accountPickerGroups}
+                            query={accountPickerQuery}
+                            onQueryChange={setAccountPickerQuery}
                             actions={accountPickerActions}
                             byAccount={accountActionSnapshot.byAccount}
                             status={accountActionSnapshot.status}
@@ -18008,12 +18089,14 @@ export default function CampaignFormModal({
                             }}
                             onToggleGroup={toggleSelectableAccounts}
                             getLoginStatusClass={getAccountLoginStatusClass}
+                            campaignLoad={campaignLoad}
                             emptyMessage={actionPlatformForAccountSelection
                               ? 'Chưa có tài khoản phù hợp với nền tảng chiến dịch' : 'Chưa có tài khoản nào'}
                           />
                         </div>
                       )}
                     </div>
+                    <AccountOverlapNote items={accountOverlaps} />
                   </div>
 
                   {supportsRunAsPage && <FacebookPageIdentitySettings
@@ -18972,6 +19055,9 @@ export default function CampaignFormModal({
                           <div>Mỗi nick chỉ đăng Page nó quản lý. Lưu xong, mỗi nick có Page là một chiến dịch.</div>
                         </div>
                       )}
+                      {!isEditingSavedCampaign && details.length > 0 && (
+                        <RangeTrimBar className="campaign-details-range" total={details.length} disabled={loadingDetails || saveBusy} onTrim={trimDetailRows} />
+                      )}
                       {details.length > 0 && (
                         <div className="campaign-local-data-pager">
                           <span>
@@ -19541,6 +19627,13 @@ export default function CampaignFormModal({
                       </label>
                       <p className="schedule-hint">{CAMPAIGN_PARALLEL_RUN_HINT}</p>
                     </div>
+                  )}
+
+                  {showRunPriority && !isMobileManagedSmsCampaign && (
+                    <RunPriorityField
+                      value={formData.runPriority === 1 || formData.runPriority === -1 ? formData.runPriority : 0}
+                      onChange={runPriority => setFormData(p => ({ ...p, runPriority }))}
+                    />
                   )}
 
                   {!isMobileManagedSmsCampaign && <div className="stepper-form-group" style={{ maxWidth: 320 }}>

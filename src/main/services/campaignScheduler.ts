@@ -2523,7 +2523,7 @@ export class CampaignScheduler {
             })) candidates.push(candidate)
           }
         } else {
-          for (const candidate of await this.supabase.getPendingCampaigns(account.id, clock.dbNow)) {
+          for (const candidate of await this.supabase.getPendingCampaigns(account.id, clock.dbNow, false)) {
             if (!this.running) return
             if (types.has(candidate.actionId) && !await this.randomCampaignBlockedReason(currentAccount, candidate)) candidates.push(candidate)
           }
@@ -2651,7 +2651,30 @@ export class CampaignScheduler {
       return
     }
     let completedCampaignId: number | undefined
-    for (const campaign of campaigns) {
+    const attempted = new Set<number>()
+    const order = (rows: Campaign[]) => rows.sort((a, b) => (b.runPriority ?? 0) - (a.runPriority ?? 0))
+    let queue = order([...campaigns])
+    let refresh = false
+    while (this.running) {
+      if (refresh) {
+        refresh = false
+        if (this.startWorkGate?.() === false || !this.shouldProcessAccountForRuntime(account)) break
+        const { dbNow } = await this.getReadyRuntimeClock()
+        const pending = await this.supabase.getPendingCampaigns(account.id, dbNow)
+        const fresh: Campaign[] = []
+        for (const item of pending) {
+          if (attempted.has(item.id) || item.accountId !== account.id) continue
+          if (await this.finalizeDataGroupCampaignAtHardEnd(item, new Date(dbNow))) continue
+          if (!this.isRealtimeCampaignDisabledForRuntime(account, item)) fresh.push(item)
+        }
+        // Làn riêng vẫn do tick điều phối, không khởi chạy thêm từ hàng chính.
+        await this.takeParallelRunLanes(account, fresh)
+        queue = order(fresh)
+      }
+      const campaign = queue.shift()
+      if (!campaign || !this.running) break
+      if (attempted.has(campaign.id)) continue
+      attempted.add(campaign.id)
       // Máy vừa ngủ dậy chưa có người dùng: không bắt đầu chiến dịch tiếp theo trong hàng đợi (lượt sau của tick chạy lại).
       if (this.startWorkGate?.() === false) break
       const liveAccount = account.flatformType === 'facebook' ? await this.supabase.getAccount(account.id) : null
@@ -2671,7 +2694,7 @@ export class CampaignScheduler {
       const businessNow = new Date(runtimeClock.dbNow)
       if (!Number.isFinite(businessNow.getTime())) throw new Error('DB runtime clock is invalid')
       if (
-        !currentCampaign ||
+        !currentCampaign || currentCampaign.accountId !== account.id ||
         this.isRealtimeCampaignDisabledForRuntime(account, currentCampaign) ||
         currentCampaign.status !== 'chờ xử lý' ||
         currentCampaign.isDelete ||
@@ -2693,6 +2716,7 @@ export class CampaignScheduler {
         let engineResult: Awaited<ReturnType<DesktopEngineRunner['run']>> = null
         try {
           engineResult = await this.engineRunner.run(account, currentCampaign)
+          refresh = true
           if (engineResult?.reason === 'maintenance_required' && this.running) {
             // Như daily_maintenance_required của bản cũ: lịch còn là ngày cũ (chiến dịch tạm dừng qua đêm rồi chạy tiếp…).
             // Chạy lại bảo trì lịch ngày mới rồi thử lại đúng một lần với dòng vừa đọc lại.
@@ -2739,6 +2763,7 @@ export class CampaignScheduler {
       let outcome: Awaited<ReturnType<typeof this.executeCampaign>>
       try {
         outcome = await this.executeCampaign(account, currentCampaign)
+        refresh = true
       } finally {
         this.legacyRunAccounts.delete(account.id)
         if (this.runtimeCampaignByAccount.get(account.id) === currentCampaign.id) this.runtimeCampaignByAccount.delete(account.id)

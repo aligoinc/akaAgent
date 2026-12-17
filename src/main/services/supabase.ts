@@ -359,7 +359,9 @@ export class SupabaseService {
   checkDailyMaintenanceBarrier(runtimeTarget: campaignRepo.CampaignRuntimeTarget, vietnamDateKey: string) {
     return campaignRepo.checkDailyMaintenanceBarrier(runtimeTarget, vietnamDateKey)
   }
-  getPendingCampaigns(accountId: number, dbNow: string) { return campaignRepo.getPendingCampaigns(accountId, dbNow) }
+  getPendingCampaigns(accountId: number, dbNow: string, prioritize = true) {
+    return campaignRepo.getPendingCampaigns(accountId, dbNow, prioritize)
+  }
   getPendingCampaignsForAccounts(accountIds: number[], dbNow: string) {
     return campaignRepo.getPendingCampaignsForAccounts(accountIds, dbNow)
   }

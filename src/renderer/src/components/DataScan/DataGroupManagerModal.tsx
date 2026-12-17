@@ -1,4 +1,6 @@
 import { ColumnFilterHeader, ColumnFilterBar, useColumnFilters } from '../DataFilters/ColumnFilters'
+import RangeSelectBar, { type RangeSelectRange } from '../RangeSelect/RangeSelectBar'
+import { RANGE_SELECTION_MAX_ROWS, addRangeToSelection, rangeSelectionMessage, rangeUnselectMessage, removeRangeFromSelection } from '../../../../shared/rangeSelection'
 import { appendFacebookGroupExportColumns } from '../../../../shared/facebookGroupExport'
 import {
   FIND_DATA_SOURCE_COLUMN_LABEL,
@@ -657,6 +659,8 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
   const [memberTotal, setMemberTotal] = useState(0)
   const [membersLoading, setMembersLoading] = useState(false)
   const [selectedMembershipIds, setSelectedMembershipIds] = useState<Set<number>>(new Set())
+  const selectedMembershipIdsRef = useRef(selectedMembershipIds)
+  selectedMembershipIdsRef.current = selectedMembershipIds
   const [selectingAllMembers, setSelectingAllMembers] = useState(false)
   const [seenAccounts, setSeenAccounts] = useState<AccountFilterOption[]>([])
   const [datasetOptions, setDatasetOptions] = useState<DatasetFilterOption[]>([])
@@ -1082,7 +1086,7 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
   // Đổi nhóm thì bỏ cột; trang đầu của nhóm mới có nguồn thì cột hiện lại (trong một nhóm, trang không có nguồn vẫn giữ cột).
   useEffect(() => { setSourceColumnGroupId(null) }, [activeGroupId])
   const showSourceColumn = sourceColumnGroupId !== null && sourceColumnGroupId === activeGroupId
-  const memberTableColumns = showSourceColumn ? 13 : 12
+  const memberTableColumns = showSourceColumn ? 14 : 13
   const sourcePanelLoader = useCallback(async () => {
     const call = window.electronAPI?.findDataSourcesCall
     if (!call || !activeGroupId || !sourcePanelMember) return { ok: true as const, data: null }
@@ -1520,6 +1524,57 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
         loadSeq === memberSelectionLoadSeqRef.current
         && selectionScope === memberSelectionScopeRef.current
       ) setSelectingAllMembers(false)
+    }
+  }
+
+  // Chọn theo khoảng STT (docs/TIM_KIEM_UU_TIEN_CHIEN_DICH_PLAN.md mục 4): dùng lại đường "Chọn tất cả" (đọc mã theo bộ lọc đang xem,
+  // đúng thứ tự trang) nhưng chỉ đọc đúng khoảng; bản backend cũ không nhận khoảng thì đọc đủ mã rồi cắt lấy khoảng.
+  const readMemberRangeIds = async (range: RangeSelectRange): Promise<number[] | null> => {
+    if (!memberQuery) return null
+    const pageStart = (memberPage - 1) * MEMBER_PAGE_SIZE + 1
+    const pageEnd = pageStart + members.length - 1
+    if (!membersLoading && members.length > 0 && range.start >= pageStart && range.end <= pageEnd) {
+      return members.slice(range.start - pageStart, range.end - pageStart + 1).map(member => member.id)
+    }
+    const api = getDataGroupApi()
+    if (!api) return null
+    const loadSeq = ++memberSelectionLoadSeqRef.current
+    const selectionScope = memberSelectionScopeKey
+    setSelectingAllMembers(true)
+    try {
+      const rangeQuery = { ...memberQuery, offset: range.start - 1, limit: range.end - range.start + 1 }
+      const fullQuery = { ...memberQuery, offset: undefined, limit: undefined }
+      const result = await columnFilters.read(rangeQuery, undefined, 'ids', () => api.listDataGroupMemberIds(fullQuery))
+      if (loadSeq !== memberSelectionLoadSeqRef.current || selectionScope !== memberSelectionScopeRef.current) return null
+      return result.available === false ? result.ids.slice(range.start - 1, range.end) : result.ids
+    } finally {
+      if (loadSeq === memberSelectionLoadSeqRef.current && selectionScope === memberSelectionScopeRef.current) setSelectingAllMembers(false)
+    }
+  }
+
+  const handleMemberRange = async (mode: 'add' | 'remove', range: RangeSelectRange) => {
+    if (mode === 'remove' && selectedMembershipIdsRef.current.size === 0) {
+      showAlert(rangeUnselectMessage(0), 'success')
+      return
+    }
+    let ids: number[] | null
+    try {
+      ids = await readMemberRangeIds(range)
+    } catch (err: any) {
+      console.error('Failed to select data-group members by range:', err)
+      if (!String(err?.message).includes('Đã hủy lượt lọc')) showAlert(err?.message || 'Không thể đọc data để chọn theo khoảng.', 'error')
+      return
+    }
+    if (!ids) return
+    const span = { start: 1, end: ids.length }
+    if (mode === 'add') {
+      const result = addRangeToSelection(ids, span, selectedMembershipIdsRef.current, id => id)
+      setSelectedMembershipIds(result.next)
+      showAlert(rangeSelectionMessage(new Set(ids).size, result.skipped), 'success')
+    } else {
+      const result = removeRangeFromSelection(ids, span, selectedMembershipIdsRef.current, id => id)
+      setSelectedMembershipIds(result.next)
+      showAlert(rangeUnselectMessage(result.removed), 'success')
     }
   }
 
@@ -2427,6 +2482,7 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
                         title={selectingAllMembers ? 'Đang chọn toàn bộ data...' : 'Chọn toàn bộ data phù hợp bộ lọc'}
                       />
                     </th>
+                    <th className="is-stt">STT</th>
                     <ColumnFilterHeader controller={columnFilters} field="name">Tên</ColumnFilterHeader>
                     <ColumnFilterHeader controller={columnFilters} field="displayName">Tên hiển thị</ColumnFilterHeader>
                     <ColumnFilterHeader controller={columnFilters} field="uid">UID</ColumnFilterHeader>
@@ -2448,13 +2504,14 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
                     <tr><td colSpan={memberTableColumns}><div className="data-group-manager-table-empty"><LoaderCircle size={24} className="spin" /><span>Đang tải data trong nhóm...</span></div></td></tr>
                   ) : members.length === 0 ? (
                     <tr><td colSpan={memberTableColumns}><div className="data-group-manager-table-empty"><Database size={36} /><span>Không có data phù hợp với bộ lọc.</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => setAddMenuOpen(true)}><Plus size={13} /> Thêm data vào nhóm</button></div></td></tr>
-                  ) : members.map(member => {
+                  ) : members.map((member, memberIndex) => {
                     const account = getAccountDisplay(member)
                     const status = getMemberStatus(member)
                     const selected = selectedMembershipIds.has(member.id)
                     return (
                       <tr key={member.id} className={selected ? 'is-selected' : ''}>
                         <td className="is-checkbox"><input type="checkbox" checked={selected} onChange={() => toggleMember(member.id)} disabled={selectingAllMembers || memberSearchPending || membersLoading} aria-label={`Chọn ${member.name || 'data'}`} /></td>
+                        <td className="is-stt">{formatCount((memberPage - 1) * MEMBER_PAGE_SIZE + memberIndex + 1)}</td>
                         <td className="is-name" title={(member.provenance || []).length > 0 ? `${member.name || member.email || 'Data'} · ${getMemberSourceText(member)}` : member.name || member.email || undefined}>
                           {(member.provenance || []).length > 0 ? (
                             <button type="button" className="data-group-manager-name-button" onClick={() => setProvenanceMember(member)}>
@@ -2504,6 +2561,16 @@ export default function DataGroupManagerModal(props: DataGroupManagerModalProps)
               </table>
             </div>
 
+            {activeGroupId && memberTotal > 0 && (
+              <RangeSelectBar
+                className="data-group-member-range"
+                total={memberTotal}
+                maxRows={RANGE_SELECTION_MAX_ROWS}
+                busy={membersLoading || selectingAllMembers || memberSearchPending}
+                onAdd={range => handleMemberRange('add', range)}
+                onRemove={range => handleMemberRange('remove', range)}
+              />
+            )}
             <div className="data-group-manager-member-pager">
               <span>Hiển thị {formatCount(memberRangeStart)}–{formatCount(memberRangeEnd)} / {formatCount(memberTotal)} data</span>
               <button type="button" className="btn-icon data-group-manager-list-refresh" onClick={() => void refreshList('members')} disabled={!activeGroupId || membersLoading || memberSearchPending || selectingAllMembers || busyAction !== null} title="Làm mới danh sách data" aria-label="Làm mới danh sách data" aria-busy={membersLoading}>
