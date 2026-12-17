@@ -19,7 +19,10 @@ const limitsModule = load('src/shared/accountActionLimits.ts')
 const webScan = load('src/shared/webScan.ts')
 const listingPost = load('src/shared/listingPost.ts')
 const tiktok = load('src/shared/tiktok.ts', { './tiktokCollect': load('src/shared/tiktokCollect.ts', { './phone': load('src/shared/phone.ts') }) })
-const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan, './listingPost': listingPost, './tiktok': tiktok })
+const tiktokCollect = load('src/shared/tiktokCollect.ts', { './phone': load('src/shared/phone.ts') })
+const tiktokMessage = load('src/shared/tiktokMessage.ts', { './tiktok': tiktok })
+const tiktokSearch = load('src/shared/tiktokSearch.ts', { './tiktok': tiktok, './tiktokCollect': tiktokCollect, './tiktokMessage': tiktokMessage })
+const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan, './listingPost': listingPost, './tiktok': tiktok, './tiktokMessage': tiktokMessage, './tiktokSearch': tiktokSearch })
 const limitShared = load('src/shared/campaignLimitProgress.ts')
 const shared = load('src/shared/campaignAccountActions.ts')
 
@@ -145,7 +148,7 @@ async function repository() {
   assert.deepEqual(rpcCalls, [{ name: 'aka_agent_read_campaign_limit_progress', args: {
     p_staff_id: 9, p_organization_id: 1, p_auth_username: 'nv9', p_auth_password: 'pw9', p_campaign_ids: [101, 102],
     p_extra_keys: ['enableMessage', 'enableAddFriend', 'enableZaloTag', 'enableZaloAlias', 'zaloMessageSendMode', 'enableComment', 'enablePostLike',
-      'newsfeedLikeKind', 'newsfeedLikeLimit', 'newsfeedCommentKind', 'newsfeedCommentLimit', 'groupPostShareFromPost'],
+      'newsfeedLikeKind', 'newsfeedLikeLimit', 'newsfeedCommentKind', 'newsfeedCommentLimit', 'groupPostShareFromPost', 'tiktokSearch'],
     p_detail: true } }])
   assert.equal(parsed.checkedAt, NOW)
   assert.equal(parsed.today, '2026-11-10')

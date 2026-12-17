@@ -17,7 +17,10 @@ const limitsModule = load('src/shared/accountActionLimits.ts')
 const webScan = load('src/shared/webScan.ts')
 const listingPost = load('src/shared/listingPost.ts')
 const tiktok = load('src/shared/tiktok.ts', { './tiktokCollect': load('src/shared/tiktokCollect.ts', { './phone': load('src/shared/phone.ts') }) })
-const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan, './listingPost': listingPost, './tiktok': tiktok })
+const tiktokCollect = load('src/shared/tiktokCollect.ts', { './phone': load('src/shared/phone.ts') })
+const tiktokMessage = load('src/shared/tiktokMessage.ts', { './tiktok': tiktok })
+const tiktokSearch = load('src/shared/tiktokSearch.ts', { './tiktok': tiktok, './tiktokCollect': tiktokCollect, './tiktokMessage': tiktokMessage })
+const descriptors = load('src/shared/campaignActionDescriptors.ts', { './webScan': webScan, './listingPost': listingPost, './tiktok': tiktok, './tiktokMessage': tiktokMessage, './tiktokSearch': tiktokSearch })
 const shared = load('src/shared/campaignAccountActions.ts')
 
 let queries = []
