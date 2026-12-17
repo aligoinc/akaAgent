@@ -14,8 +14,8 @@ Lịch sử và hợp đồng chi tiết ở `docs/agents/`; phải đọc phầ
 
 ## Git và phạm vi công việc
 
-- Repo: `https://github.com/aligoinc/akaAgent`; PR target **`dev_3`**.
-- Trước task mới, fetch remote và đồng bộ nền `dev_3` bằng fast-forward/rebase phù hợp; giữ thay đổi chưa commit, không reset/ghi đè công việc khác.
+- Repo: `https://github.com/aligoinc/akaAgent`; PR target **`dev_v2`** (từ 17/12/2026; `dev_3` là nhánh cũ).
+- Trước task mới, fetch remote và đồng bộ nền `dev_v2` bằng fast-forward/rebase phù hợp; giữ thay đổi chưa commit, không reset/ghi đè công việc khác.
 - Giữ nguyên chức năng, định dạng dữ liệu, query/timeout và quyết định người dùng ngoài phạm vi được yêu cầu.
 - Phân biệt sửa source, build local, phát hành bộ cài, deploy service và apply DB. Hoàn tất một bước không có nghĩa các bước khác đã chạy.
 - Không tự apply lại migration đã live hoặc rollback mở quyền. Merge PR không phải chỉ thị deploy/apply.

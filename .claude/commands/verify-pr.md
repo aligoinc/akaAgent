@@ -1,5 +1,5 @@
 ---
-description: Pre-PR check — typecheck + electron-vite build + git status. Chạy trước khi push branch và mở PR vào dev_3.
+description: Pre-PR check — typecheck + electron-vite build + git status. Chạy trước khi push branch và mở PR vào dev_v2.
 ---
 
 Chạy theo thứ tự:
@@ -20,7 +20,7 @@ Chạy theo thứ tự:
 3. **Git status check**:
    ```bash
    git status --short
-   git log --oneline origin/dev_3..HEAD
+   git log --oneline origin/dev_v2..HEAD
    ```
    - Verify không có file uncommitted không liên quan
    - List commits sẽ vào PR

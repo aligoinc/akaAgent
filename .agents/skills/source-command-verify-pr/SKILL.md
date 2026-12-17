@@ -1,11 +1,11 @@
 ---
 name: "source-command-verify-pr"
-description: "Kiểm tra trước push/PR vào dev_3: phạm vi Git, tài liệu, typecheck và build khi có thay đổi code/build; có nhánh riêng cho thay đổi chỉ tài liệu."
+description: "Kiểm tra trước push/PR vào dev_v2: phạm vi Git, tài liệu, typecheck và build khi có thay đổi code/build; có nhánh riêng cho thay đổi chỉ tài liệu."
 ---
 
 # source-command-verify-pr
 
-Dùng khi user yêu cầu `verify-pr` hoặc trước push/PR vào `dev_3` theo AGENTS.md.
+Dùng khi user yêu cầu `verify-pr` hoặc trước push/PR vào `dev_v2` theo AGENTS.md.
 Đọc [AGENTS.md](../../../AGENTS.md) và [quy trình tài liệu](../../../docs/agents/MAINTENANCE.md) hiện hành.
 
 ## Command Template
@@ -35,7 +35,7 @@ Chạy theo thứ tự, ghi `SKIP — chỉ tài liệu` cho bước 1–2 khi �
 3. **Git status check**:
    ```bash
    git status --short
-   git log --oneline origin/dev_3..HEAD
+   git log --oneline origin/dev_v2..HEAD
    ```
    - Kiểm tra cả diff sẽ đưa vào PR; không đưa file/commit không liên quan vào PR.
    - Giữ nguyên công việc chưa commit có sẵn; không dọn/reset để làm sạch status.
