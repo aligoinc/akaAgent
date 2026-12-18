@@ -602,13 +602,12 @@ export class ZaloChatApiClient {
 
   public async getGroupMembersByLink(
     accountId: number,
-    link: string,
-    proxyUrl?: string
+    link: string
   ): Promise<ZaloGroupMembersResult> {
     return this.requireGroupMembersResult(await this.executeDataScanQuery<unknown>(
       accountId,
       'get_group_members_by_link',
-      { link, ...(proxyUrl ? { proxyUrl } : {}) }
+      { link }
     ))
   }
 

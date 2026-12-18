@@ -1615,8 +1615,7 @@ export class ContactLoader {
           targetName: resolvedGroupName,
           targetUid: resultGroupId,
           sourceLink: resolvedGroupLink,
-          joinOutcome: result.joinOutcome,
-          usedProxy: result.usedProxy === true
+          joinOutcome: result.joinOutcome
         }
       }
 
@@ -1680,8 +1679,7 @@ export class ContactLoader {
           datasetId,
           stopped: true,
           zaloGroupId: resultGroupId,
-          zaloGroupName: this.stringValue(result.group.name) || undefined,
-          usedProxy: result.usedProxy === true
+          zaloGroupName: this.stringValue(result.group.name) || undefined
         }, loadState.runKey)
       }
 
@@ -1719,8 +1717,7 @@ export class ContactLoader {
           datasetId,
           stopped: true,
           zaloGroupId: resultGroupId,
-          zaloGroupName: this.stringValue(result.group.name) || undefined,
-          usedProxy: result.usedProxy === true
+          zaloGroupName: this.stringValue(result.group.name) || undefined
         }, loadState.runKey)
       }
 
@@ -1734,8 +1731,7 @@ export class ContactLoader {
         count: saved,
         datasetId,
         zaloGroupId: resultGroupId,
-        zaloGroupName: this.stringValue(result.group.name) || undefined,
-        usedProxy: result.usedProxy === true
+        zaloGroupName: this.stringValue(result.group.name) || undefined
       }, loadState.runKey)
     } catch (err: any) {
       const stopped = this.isLoadCancelled(accountId, variables) || loadState.controller.signal.aborted

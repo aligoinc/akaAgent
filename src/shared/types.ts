@@ -1798,7 +1798,6 @@ export interface ContactLoadResult {
   maxGroupMembers?: number
   zaloGroupId?: string
   zaloGroupName?: string
-  usedProxy?: boolean
 }
 
 export type ZaloGroupMemberScanMode = 'joined_group' | 'group_link'
