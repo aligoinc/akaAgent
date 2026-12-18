@@ -157,8 +157,8 @@
    "archived_path": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.4.0/akaAgentIntel.dmg"
   }
  ],
- "uploaded": false,
- "published": false,
+ "uploaded": true,
+ "published": true,
  "database_changed": false,
  "app_server_built": true,
  "private_evidence": "/Users/lequangnhut/Repos/akaAgent/dist/build-12.4.0-work",
@@ -191,6 +191,16 @@
    "src/shared/tiktokSearch.ts",
    "src/shared/types.ts"
   ],
-  "installed_on_vps": false
+  "installed_on_vps": true,
+  "vps": {
+   "restart_vn": "2026-12-18 20:53",
+   "reconnect_vn": "20:54-20:56",
+   "engine_server": "chạy đều lại từ 20:55",
+   "errors_5xx": 2,
+   "logged_out_on_reload": {
+    "accounts": 22,
+    "organizations": 20
+   }
+  }
  }
 }

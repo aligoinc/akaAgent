@@ -15,7 +15,9 @@ Yêu cầu của anh: "deploy và build đi" (20:19 VN 18/12).
 - **Thời gian build:** 20:35:50–20:40:38 VN. Đầu vào build (3.284 tệp) không đổi giữa trước và sau khi build.
 - **Nơi lưu:** Desktop ở `dist/build-12.4.0/` (có `SHA256SUMS`), App Server ở `dist-server/`, bằng chứng ở `dist/build-12.4.0-work/`.
 - **App Server phải build lại:** 21/316 tệp của gói Server đổi từ 12.2.0 (bản trước của App Server). Phần chạy trên đường Zalo Server là #1043 (`campaignScheduler.ts`: thứ tự ưu tiên, đọc lại hàng đợi sau mỗi chiến dịch) và #1045 (`zaloRuntimeService.ts`: bỏ proxy dự phòng).
-- **Chưa phát hành, chưa cài VPS** lúc viết biên nhận.
+- **Phát hành Desktop:** anh báo "đã phát hành app desktop và server rồi". Feed Windows, Mac, Mac Intel trả 12.4.0 (kiểm 21:27 VN); bộ cài tải lên akabiz.net lúc 20:52:00–20:52:15 VN 18/12, số byte trùng bản build (chưa tải về để so sha256).
+- **App Server trên VPS:** khởi động lại 20:53 VN, nạp lại phiên 20:54–20:56, engine `server` chạy đều lại từ 20:55. Trong lúc nạp phiên có 2 lỗi 500 (`aka_agent_claim_account_operation` hết 8 giây), sau đó 0 lỗi 5xx; kiểm 21:30 VN không có lượt nào mở quá 3 phút. Chưa xem `version.txt` trên máy VPS.
+  - 22 tài khoản / 20 tổ chức vừa mất đăng nhập ở lần nạp lại phiên, khách phải quét QR lại: 4046, 4726, 6084, 6097, 6436, 7109, 7189, 8834, 8843, 9059, 9884, 10112, 10899, 10990, 11056, 11251, 11305, 11435, 11504, 12097, 15665, 15690. Trong đó 11504 (tổ chức 2086) và 15665 (1972) đang có chiến dịch chờ. 286 tài khoản khác cũng nạp phiên không được nhưng đã đăng xuất từ trước.
 
 ## Mới so với 12.3.0
 
