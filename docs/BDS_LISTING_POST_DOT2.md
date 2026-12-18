@@ -161,7 +161,7 @@ migration dừng nếu thân đang chạy khác bản đó (một migration khá
 ## 8. Thứ tự đưa lên
 
 1. Apply V738 p1 → p2 → V740 **ngoài giờ làm việc** (thêm cột, tạo / thay hàm: PostgREST nạp lại schema). V740 đặt `autoPost = true`, công tắc
-   `web_post.campaigns` vẫn chỉ tổ chức 1.
+   `web_post.campaigns` vẫn chỉ tổ chức 1 (mở mọi tổ chức từ 09:10 VN 12/12/2026).
 2. Build Desktop, thử với tổ chức 1: tài khoản Batdongsan / Nhà Tốt thật, chạy tới trước nút gửi; rồi đăng thật một tin mỗi trang (hỏi anh trước),
    sửa script đọc kết quả theo trang thật.
 3. Mở cho tổ chức khác bằng `web_post.campaigns` (`organizationIds` hoặc `mode: all`), không cần migration. Tắt tự đăng mà vẫn cho lưu tin:

@@ -1,0 +1,15 @@
+{
+  "what": "Mở Đăng tin BĐS cho mọi tổ chức: auto_system_settings id 256 web_post.campaigns thêm \"mode\": \"all\" (giữ limits, autoPost, organizationIds [1])",
+  "request": "Người dùng 12/12/2026: \"mở cho toàn bộ đi\"",
+  "project": "cgjbsmqtfhqvttudyjzq",
+  "appliedAtVn": "2026-12-12 09:10:06",
+  "before": { "limits": { "maxDaily": 20, "defaultDaily": 5, "minSleepSeconds": 60 }, "autoPost": true, "organizationIds": [1] },
+  "after": { "mode": "all", "limits": { "maxDaily": 20, "defaultDaily": 5, "minSleepSeconds": 60 }, "autoPost": true, "organizationIds": [1] },
+  "ddl": false,
+  "precheck": "simulate-rollback.sql (DO tự huỷ): 4 nhân viên của 4 tổ chức (2 tách quyền 2136 / 1989, 2 chưa tách quyền 408 / 132) dưới vai aka_agent_desktop: access enabled + 6 bộ trường, tạo tài khoản Website, tin gốc, chiến dịch web_post_nhatot, source due, review due đều đạt; không sót dòng nào",
+  "postcheck": { "orgsEnabled": 2544, "orgsTotal": 2544 },
+  "takesEffect": "Desktop từ 11.6.0, sau khi nhân viên đăng nhập lại (AuthUser.webPostEnabled chốt lúc đăng nhập); cổng nhận lượt của DB có hiệu lực ngay",
+  "notChanged": ["web_scan.campaigns (chỉ tổ chức 1)", "tiktok.campaigns (chỉ tổ chức 1)"],
+  "knownRisk": "Lúc bật chưa có tin nào đăng thành công bằng chính app (0 kết quả thành công ở web_post_*; mọi lượt của tổ chức 1 là chạy thử dừng trước nút đăng); tin thật 08-09/12 đăng bằng script thử",
+  "rollback": "update public.auto_system_settings set value = (value::jsonb - 'mode')::text, updated_at = now() where id = 256 and key = 'web_post.campaigns';"
+}

@@ -109,5 +109,598 @@
       "chat.read": "82 lượt, TB 6,7 ms",
       "totalExecMs": 3919
     }
+  },
+  "monitoring20261113": {
+    "measuredAtVN": "2026-11-13 09:17–09:35 (chỉ đọc: pg_stat_statements, edge_logs, postgres_logs, postgrest_logs, pg_stat_activity)",
+    "windowVN": "2026-11-12 18:02:06 → 2026-11-13 09:17:53 (54.947 s)",
+    "switch": {
+      "value": "true",
+      "updated_at": "2026-11-12T11:02:06.56172+00:00"
+    },
+    "functionProsrcMd5": "dd6cf2bd1f75998521d98ee46d8fff0e",
+    "pgssDeltaSinceEnable": {
+      "note": "Chat = hiệu với enable_before 18:01:56; Desktop/service_role mới có từ lúc bật (stats_since 11:02–11:09 UTC 12/11); anon không đổi (máy < 9.1.0, từ tháng 10)",
+      "aka_agent_desktop": {
+        "register": {
+          "calls": 1355,
+          "ms": 14342.5,
+          "meanMs": 10.58,
+          "blkPerCall": 436
+        },
+        "record": {
+          "calls": 177,
+          "ms": 730.8,
+          "meanMs": 4.13,
+          "blkPerCall": 162
+        },
+        "read": {
+          "calls": 591,
+          "ms": 3240.9,
+          "meanMs": 5.48,
+          "blkPerCall": 471
+        }
+      },
+      "service_role": {
+        "register": {
+          "calls": 11624,
+          "ms": 106116.8,
+          "meanMs": 9.13,
+          "blkPerCall": 428
+        },
+        "record": {
+          "calls": 1492,
+          "ms": 6287.2,
+          "meanMs": 4.21,
+          "blkPerCall": 173
+        },
+        "read": {
+          "calls": 2236,
+          "ms": 12476.4,
+          "meanMs": 5.58,
+          "blkPerCall": 683
+        }
+      },
+      "aka_agent_chat_api": {
+        "register": {
+          "calls": 729,
+          "ms": 6511.6,
+          "meanMs": 8.93,
+          "blkPerCall": 338
+        },
+        "record": {
+          "calls": 79,
+          "ms": 338.5,
+          "meanMs": 4.28,
+          "blkPerCall": 133
+        },
+        "read": {
+          "calls": 292,
+          "ms": 2336.7,
+          "meanMs": 8.0,
+          "blkPerCall": 2109
+        }
+      },
+      "total": {
+        "calls": 18575,
+        "ms": 152381.4,
+        "avgCores": 0.0028,
+        "meanMs": 8.2
+      },
+      "october_v341_anon_register": {
+        "meanMs": 169.6,
+        "blkPerCall": 44095
+      }
+    },
+    "edgeLogsSinceEnable": {
+      "restRequests": 16918782,
+      "engagementRequests": 18158,
+      "share": "0.107%",
+      "register": 13554,
+      "record": 1768,
+      "read": 2836,
+      "fromVps": 15945,
+      "ips": 162,
+      "non200": 0,
+      "p50Ms": 52,
+      "p99Ms": 163,
+      "over1s": 15,
+      "over1sNote": "cả 15 lượt rơi đúng các phút PostgREST thay pool (18:48, 19:18, 19:48, 20:18, 20:48, 07:33, 08:03, 08:33, 09:03–09:04) trừ 1 lượt 21:06"
+    },
+    "postgresLogs": "không có dòng ERROR/quá giờ/chờ khóa nào nhắc campaign_engagement (event_message, parsed.query, parsed.context)",
+    "restVsDayBeforeVN": {
+      "note": "p50/p95/p99/request>1s theo giờ; trước = 11→12/11 (công tắc tắt), sau = 12→13/11",
+      "18": {
+        "after": [
+          45,
+          86,
+          123,
+          455
+        ],
+        "before": [
+          47,
+          99,
+          160,
+          135
+        ]
+      },
+      "19": {
+        "after": [
+          46,
+          89,
+          126,
+          413
+        ],
+        "before": [
+          47,
+          98,
+          157,
+          139
+        ]
+      },
+      "20": {
+        "after": [
+          46,
+          90,
+          126,
+          314
+        ],
+        "before": [
+          46,
+          95,
+          142,
+          169
+        ]
+      },
+      "21": {
+        "after": [
+          45,
+          85,
+          114,
+          225
+        ],
+        "before": [
+          47,
+          91,
+          128,
+          149
+        ]
+      },
+      "22": {
+        "after": [
+          46,
+          86,
+          131,
+          144
+        ],
+        "before": [
+          47,
+          89,
+          113,
+          34
+        ],
+        "ddl": "V511 p1–p3, V513"
+      },
+      "23": {
+        "after": [
+          44,
+          74,
+          98,
+          70
+        ],
+        "before": [
+          45,
+          86,
+          106,
+          53
+        ]
+      },
+      "07": {
+        "after": [
+          41,
+          84,
+          134,
+          551
+        ],
+        "before": [
+          41,
+          72,
+          102,
+          125
+        ]
+      },
+      "08": {
+        "after": [
+          44,
+          99,
+          174,
+          1119
+        ],
+        "before": [
+          45,
+          123,
+          285,
+          1110
+        ]
+      },
+      "over1sNote": "phần request > 1 s nằm trong các phút PostgREST thay pool; nhịp các phút này đổi theo lần nạp lại schema cuối nên hai ngày không cùng phút"
+    },
+    "vpsSwitchReadsPerHourVN": {
+      "12 18": 53,
+      "12 19": 58,
+      "12 20": 60,
+      "12 21": 58,
+      "12 22": 56,
+      "12 23": 49,
+      "13 00": 12,
+      "13 01": 57,
+      "13 02": 34,
+      "13 05": 35,
+      "13 06": 57,
+      "13 07": 59,
+      "13 08": 60
+    },
+    "engagementTable": {
+      "rowsTotal": 107484,
+      "rowsSinceEnable": 17821,
+      "byType": {
+        "message": 13198,
+        "friend_request": 4623
+      },
+      "staffs": 332,
+      "orgs": 324,
+      "accounts": 690,
+      "marks": {
+        "seen": 1345,
+        "responded": 247,
+        "reacted": 67,
+        "friended": 125
+      },
+      "busiestHourVN": {
+        "13 08": 4615
+      },
+      "totalSize": "66 MB (heap 26 MB)",
+      "bytesPerRow": 645,
+      "dead": 1158,
+      "pendingMarkers": {
+        "n": 169,
+        "fromBeforeEnable": 163,
+        "oldest": "2026-10-06T02:46:51Z",
+        "partialIndex": "104 kB"
+      }
+    },
+    "postgrestPoolRecycle": {
+      "cause": "mỗi lần nạp lại schema PostgREST tạo lại cả pool 70 kết nối (postgrest_logs: Connection Pool initialized with a maximum size of 70 connections), cả pool hết tuổi thọ 30 phút cùng lúc",
+      "lastReloadVN": "2026-11-12 23:03:47 (V514)",
+      "authBackendStart0925VN": "67/71 kết nối authenticator có backend_start 09:03",
+      "sample0933VN": {
+        "window": "09:33:17–09:34:29, 340 mẫu pg_stat_activity",
+        "recycled": "65 kết nối backend_start 09:33:50–09:33:59, 2 kết nối 09:34:00–09:34:09",
+        "before": "active ≤13, CPU ~2, LWLock ~0",
+        "peak_09_33_55_to_09_34_10": "active 60–65, CPU 11–23, LWLock:LockManager ~11, authenticator active 50–58, idle in transaction tới 51",
+        "recovered": "giảm dần tới 09:34:30",
+        "engagementShareOfDbTime": "0.8% (129 lượt, 4.940 ms / 593.770 ms; đăng ký VPS 80 lượt TB 48 ms)"
+      },
+      "over1s_20261112_07_18VN": {
+        "total": 48856,
+        "inBurstMinutes": 46353,
+        "burstMinutes": 43
+      }
+    }
+  },
+  "monitoringNoon20261113": {
+    "measuredAtVN": "2026-11-13 12:05–12:15 (chỉ đọc: pg_stat_statements, edge_logs, postgres_logs, postgrest_logs, pg_stat_activity)",
+    "windowVN": "2026-11-13 09:17:53 → 12:08:29 (10.236 s, gồm cao điểm sáng)",
+    "switch": {
+      "value": "true",
+      "updated_at": "2026-11-12T11:02:06.56172+00:00"
+    },
+    "functionProsrcMd5": "dd6cf2bd1f75998521d98ee46d8fff0e",
+    "ledgerLast": "20261112160346 migration_v514_status_system_group_guard (không có DDL mới từ sáng)",
+    "pgssDeltaWindow": {
+      "note": "cửa sổ = số hiện tại − mốc enable_before 18:01:56 (chỉ Chat có mốc) − số buổi sáng; buffer/lượt suy từ blkPerCall buổi sáng đã làm tròn nên lệch ±1",
+      "aka_agent_desktop": {
+        "register": {
+          "calls": 3623,
+          "ms": 51669.2,
+          "meanMs": 14.26,
+          "blkPerCall": 323
+        },
+        "record": {
+          "calls": 449,
+          "ms": 4035.4,
+          "meanMs": 8.99,
+          "blkPerCall": 162
+        },
+        "read": {
+          "calls": 2004,
+          "ms": 16813.5,
+          "meanMs": 8.39,
+          "blkPerCall": 276
+        }
+      },
+      "service_role": {
+        "register": {
+          "calls": 12580,
+          "ms": 188736.8,
+          "meanMs": 15.0,
+          "blkPerCall": 385
+        },
+        "record": {
+          "calls": 2133,
+          "ms": 18969.0,
+          "meanMs": 8.89,
+          "blkPerCall": 116
+        },
+        "read": {
+          "calls": 684,
+          "ms": 4039.2,
+          "meanMs": 5.91,
+          "blkPerCall": 117
+        }
+      },
+      "aka_agent_chat_api": {
+        "register": {
+          "calls": 1136,
+          "ms": 12927.8,
+          "meanMs": 11.38,
+          "blkPerCall": 318
+        },
+        "record": {
+          "calls": 146,
+          "ms": 691.4,
+          "meanMs": 4.74,
+          "blkPerCall": 90
+        },
+        "read": {
+          "calls": 0
+        }
+      },
+      "total": {
+        "calls": 22755,
+        "ms": 297882.3,
+        "avgCores": 0.029,
+        "meanMs": 13.1
+      },
+      "maxExecMsSinceEnable": {
+        "service_role.register": 2767.4,
+        "aka_agent_desktop.register": 2394.5,
+        "service_role.record": 1120.4
+      },
+      "sinceEnableTotal": {
+        "calls": 41330,
+        "ms": 450263.7,
+        "avgCores": 0.0069
+      }
+    },
+    "edgeLogsEngagement09_12VN": {
+      "perHour": {
+        "09": {
+          "vps": 5623,
+          "desktop": 1119
+        },
+        "10": {
+          "vps": 5595,
+          "desktop": 2078
+        },
+        "11": {
+          "vps": 4858,
+          "desktop": 2753
+        },
+        "12 (tới 12:10)": {
+          "vps": 858,
+          "desktop": 305
+        }
+      },
+      "total": 23189,
+      "shareOfRest09_11": "0,23%",
+      "non200": 0,
+      "over1s": 47,
+      "maxMs": 6541,
+      "vpsRegisterP50ByHour": {
+        "09": 61,
+        "10": 149,
+        "11": 132
+      },
+      "restP50ByHour": {
+        "09": 52,
+        "10": 108,
+        "11": 111
+      }
+    },
+    "vpsSwitchReads": {
+      "perHourVN": {
+        "13 08": 60,
+        "13 09": 60,
+        "13 10": 59,
+        "13 11": 59
+      },
+      "afterYesterdayStall1141": 30,
+      "lastReadVN": "12:10:19"
+    },
+    "postgresLogs": "không có lỗi/quá giờ/chờ khóa nào của hàm tương tác; 45 câu quá giờ 09–12 VN (9/11/25) là auto_campaign_details, contacts, auto_account_contacts, auto_run_steps…",
+    "restVsDaysBeforeVN": {
+      "note": "[p50, p95, p99, request > 1 s, 5xx] theo giờ VN",
+      "11/11": {
+        "09": [
+          52,
+          351,
+          741,
+          14877,
+          19
+        ],
+        "10": [
+          187,
+          793,
+          1377,
+          95699,
+          4
+        ],
+        "11": [
+          160,
+          686,
+          911,
+          20977,
+          8
+        ]
+      },
+      "12/11": {
+        "09": [
+          59,
+          341,
+          579,
+          4838,
+          80
+        ],
+        "10": [
+          60,
+          315,
+          547,
+          8000,
+          9
+        ],
+        "11": [
+          55,
+          289,
+          591,
+          5936,
+          10
+        ],
+        "note": "09 giờ có sự cố DB chỉ đọc 09:06–09:26"
+      },
+      "13/11": {
+        "09": [
+          52,
+          225,
+          452,
+          4347,
+          9
+        ],
+        "10": [
+          108,
+          409,
+          594,
+          5921,
+          10
+        ],
+        "11": [
+          111,
+          466,
+          669,
+          5930,
+          21
+        ]
+      },
+      "envoyUpstreamP50": {
+        "12/11": {
+          "09": 20,
+          "10": 20,
+          "11": 13
+        },
+        "13/11": {
+          "09": 11,
+          "10": 72,
+          "11": 76
+        }
+      },
+      "writeActionResult10_12VN": {
+        "11/11": 73324,
+        "12/11": 57821,
+        "13/11": 81492
+      },
+      "vpsRequests": {
+        "12/11": {
+          "10": 858433,
+          "11": 876174
+        },
+        "13/11": {
+          "10": 1195569,
+          "11": 1182357
+        }
+      }
+    },
+    "over1s09_12VN": {
+      "total": 16198,
+      "inPoolRecycleMinutes": 13505,
+      "recycleMinutes": "12 phút :03/:04/:33/:34",
+      "burst0945": "09:45:30–09:45:35: 1.181 lượt > 1 s (2 là tương tác, 38 contacts); cron CRM reconcile_aka_order_org_status chạy 09:45:00–09:45:19 (18.976 ms); chưa xác định nguồn"
+    },
+    "postgrestPool": "lần nạp schema cuối vẫn 12/11 23:03:47; lúc 12:08 có 61 kết nối authenticator backend_start 12:03, 4 lúc 12:04",
+    "engagementTable": {
+      "rowsTotal": 132947,
+      "rowsSinceEnable": 43284,
+      "byType": {
+        "message": 32717,
+        "friend_request": 10567
+      },
+      "staffs": 441,
+      "orgs": 430,
+      "accounts": 1068,
+      "marks": {
+        "seen": 3408,
+        "responded": 649,
+        "reacted": 206,
+        "friended": 322
+      },
+      "rowsByHourVN_sentAt": {
+        "13 07": 1860,
+        "13 08": 4615,
+        "13 09": 7980,
+        "13 10": 9232,
+        "13 11": 9630,
+        "13 12 (tới 12:08)": 1398
+      },
+      "totalSize": "77 MB (heap 27 MB)",
+      "bytesPerRow": 605,
+      "dead": 912,
+      "lastAutovacuumVN": "2026-11-13 09:56:03",
+      "pendingMarkers": {
+        "n": 177,
+        "fromBeforeEnable": 163
+      }
+    }
+  },
+  "trackingWindow168": {
+    "changedAtVN": "2026-11-13 17:02:34.441",
+    "request": "người dùng chọn \"Đổi ngay\" (nâng hạn theo dõi lên 7 ngày)",
+    "method": "supabase db query --linked -f (một giao dịch): guard md5(prosrc) aka_agent_campaign_engagement_batch = dd6cf2bd1f75998521d98ee46d8fff0e, rồi UPDATE auto_system_settings SET value='168', updated_at=now() WHERE id=63 AND key='zalo.campaign_engagement.tracking_window_hours' AND value='48' AND is_active AND NOT is_secret",
+    "before": {
+      "value": "48",
+      "updated_at": "2026-10-02T16:26:02.117234+00:00"
+    },
+    "after": {
+      "value": "168",
+      "updated_at": "2026-11-13T10:02:34.441304+00:00"
+    },
+    "revisionUnchanged": "2026-11-12T11:02:06.56172+00:00",
+    "maxRegisteredDetailAtChange": 14066318,
+    "verification17_02_55VN": {
+      "registeredAfterChange": {
+        "vps": {
+          "message": 13
+        },
+        "desktop": {
+          "message": 3
+        },
+        "chat": {
+          "message": 2
+        },
+        "allHours": 168
+      },
+      "registeredBeforeChangeSince16_30VN": {
+        "hours": 48,
+        "n": 2291
+      },
+      "restEngagementCallsSinceChange": {
+        "n": 12,
+        "non200": 0
+      },
+      "postgresLogErrors": 0
+    },
+    "notChanged": [
+      "lượt đăng ký trước 17:02:34 giữ hạn 48 giờ",
+      "App Server VPS: bộ nhớ ~73 nghìn lượt nên thực tế ~1 ngày",
+      "chữ 48 giờ (~11 chỗ) và EFFECTIVENESS_TRACKING_WINDOW_MS trong báo cáo Web/iOS/Desktop/email"
+    ],
+    "rollback": "UPDATE auto_system_settings SET value='48', updated_at=now() WHERE id=63 AND value='168'; lượt đăng ký trong lúc để 168 giữ hạn 168 giờ"
   }
 }

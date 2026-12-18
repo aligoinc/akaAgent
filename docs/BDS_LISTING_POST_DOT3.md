@@ -9,7 +9,7 @@ không đăng" (không bấm Đăng tin / Lưu nháp / Thanh toán, xoá nháp t
 - Code trên nhánh `claude/bds-listing-post`, **chưa mở PR, chưa merge**.
 - **V738 + V740 đã apply akachat 11:51–11:56 VN 09/12/2026** theo yêu cầu ("ok apply rồi test bằng app thật đi"; sổ `20261209045113` /
   `…045114` / `…045625`, md5 sổ = file, không apply lại; biên nhận `migrations/snapshots/listing-post-v738-v740/apply-receipt.json`). Công tắc
-  `web_post.campaigns` chỉ tổ chức 1. **V742 (sửa 7 block sau khi chạy thử bằng app thật, mục 13) đã apply akachat 13:36:53 VN 09/12/2026**
+  `web_post.campaigns` chỉ tổ chức 1 (mở mọi tổ chức từ 09:10 VN 12/12/2026). **V742 (sửa 7 block sau khi chạy thử bằng app thật, mục 13) đã apply akachat 13:36:53 VN 09/12/2026**
   theo yêu cầu ("Apply V742, chạy lại"; sổ `20261209063653`, md5 sổ = file `079d2e7c…`, không apply lại; biên nhận
   `migrations/snapshots/listing-post-v742/apply-receipt.json`). **V743 (block) + V744 (bộ trường) Cafeland: ô bắt buộc của tin cho thuê, mục 13.1,
   đã apply akachat 14:17 / 14:21:42 VN 09/12/2026** theo yêu cầu ("Apply V743, chạy lại"; V744 hỏi thêm, anh chọn "Apply V744, chạy lại"; sổ
