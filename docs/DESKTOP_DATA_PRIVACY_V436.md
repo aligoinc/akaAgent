@@ -31,6 +31,8 @@ thực hiện full scan nặng để sửa dữ liệu liên hệ; guard giữ t
 
 **Chưa thu hồi** đọc `media.storage.secret_access_key` và
 `zalo.group_link.ginfo_proxy_url`: app hiện tại dùng trực tiếp cho upload/scan.
+(Cập nhật 18/12/2026: app không còn đọc `zalo.group_link.ginfo_proxy_url`, đã bỏ
+proxy dự phòng khi quét link group Zalo; dòng setting trên DB giữ nguyên.)
 Muốn giấu các giá trị này cần chuyển luồng sang backend và cập nhật app sau.
 Không suy từ V436 rằng mọi secret cấu hình đều đã được giấu.
 

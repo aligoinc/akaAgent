@@ -76,7 +76,7 @@ async function testIdempotentQueryAndDedicatedScope(): Promise<void> {
   }
 
   try {
-    const source = new ZaloChatContactScanSource(enabledClient(), { getSystemSettingValue: async () => null })
+    const source = new ZaloChatContactScanSource(enabledClient(), { getZaloErrorPolicyByCode: async () => null })
     const result = await source.getAllFriendsPage(71, 500, 2, message => progressMessages.push(message))
     assert.deepEqual(result, [{ userId: 'friend-1' }])
     assert.ok(requestIds.length >= 3)
@@ -245,22 +245,61 @@ async function testFailedPollCancelsAcceptedOperation(): Promise<void> {
   }
 }
 
-async function testLegacyProxySettingNormalization(): Promise<void> {
-  let receivedProxyUrl: string | undefined
-  const source = new ZaloChatContactScanSource(
-    {
-      getGroupMembersByLink: async (_accountId, _link, proxyUrl) => {
-        receivedProxyUrl = proxyUrl
-        return { group: { groupId: 'group-1' }, members: [] }
-      }
-    } as unknown as ZaloChatApiClient,
-    {
-      getSystemSettingValue: async () => '127.0.0.1:8080:user:p:a:ss'
+// Bỏ proxy dự phòng cho quét link nhóm (18/12/2026): chỉ gửi link, không đọc setting proxy, không gửi proxyUrl.
+async function testGroupLinkScanSendsOnlyLink(): Promise<void> {
+  const originalFetch = globalThis.fetch
+  const settingReads: string[] = []
+  let requestId = ''
+  let receivedQueryType = ''
+  let receivedPayload: unknown
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input))
+    if (url.pathname === '/api/chat/desktop/data-scan-session') {
+      return response({
+        token: 'scan-token',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        staffId: '7',
+        organizationId: '9'
+      })
     }
-  )
+    if (url.pathname === '/api/chat/zalo/accounts/71/data-scan-queries') {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      requestId = String(body.requestId)
+      receivedQueryType = String(body.queryType)
+      receivedPayload = body.payload
+      return response({
+        requestId,
+        autoAccountId: '71',
+        queryType: body.queryType,
+        status: 'succeeded',
+        result: {
+          group: { groupId: 'group-1', name: 'Nhóm link' },
+          members: [{ zaloGroupId: 'group-1', zaloUid: 'member-1', rawPayload: { id: 'member-1' } }]
+        }
+      })
+    }
+    throw new Error(`Unexpected request ${url.pathname}`)
+  }
 
-  await source.getGroupMembersByLink(71, 'https://zalo.me/g/example')
-  assert.equal(receivedProxyUrl, 'http://user:p%3Aa%3Ass@127.0.0.1:8080')
+  try {
+    // Setting cũ vẫn còn trên DB: kể cả khi đọc được, bộ quét không được dùng tới nó.
+    const supabase = {
+      getZaloErrorPolicyByCode: async () => null,
+      getSystemSettingValue: async (key: string) => {
+        settingReads.push(key)
+        return '127.0.0.1:8080:user:pass'
+      }
+    } as unknown as ConstructorParameters<typeof ZaloChatContactScanSource>[1]
+    const source = new ZaloChatContactScanSource(enabledClient(), supabase)
+    const result = await source.getGroupMembersByLink(71, 'https://zalo.me/g/example')
+    assert.equal(receivedQueryType, 'get_group_members_by_link')
+    assert.deepEqual(receivedPayload, { link: 'https://zalo.me/g/example' })
+    assert.deepEqual(settingReads, [])
+    assert.deepEqual(result.members.map(member => member.zaloUid), ['member-1'])
+    assert.equal('usedProxy' in result, false)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 }
 
 async function testSuccessfulStartResetsConsecutiveFailureBudget(): Promise<void> {
@@ -375,7 +414,7 @@ async function main(): Promise<void> {
   await testListLabelsUsesChatDataScanRoute()
   await testCancelUsesCurrentRequestId()
   await testFailedPollCancelsAcceptedOperation()
-  await testLegacyProxySettingNormalization()
+  await testGroupLinkScanSendsOnlyLink()
   await testSuccessfulStartResetsConsecutiveFailureBudget()
   await testGroupMembershipMetadataIsPreserved()
   console.log('Zalo Chat Data Scan smoke test passed')

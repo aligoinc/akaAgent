@@ -397,7 +397,6 @@ export interface ZaloGroupMembersResult {
    * the member IDs and all member-profile batches completed successfully.
    */
   memberSnapshotComplete?: boolean
-  usedProxy?: boolean
   joinOutcome?: ZaloJoinGroupLinkOutcome
 }
 
@@ -430,7 +429,6 @@ export interface ZaloAddGroupMemberResult {
 
 const ZALO_GROUP_MEMBER_PROFILE_BATCH_SIZE = 300
 const ZALO_GROUP_LINK_MAX_MEMBER_PAGES = 500
-const ZALO_GROUP_LINK_GINFO_PROXY_SETTING_KEY = 'zalo.group_link.ginfo_proxy_url'
 const ZALO_LISTENER_READY_TIMEOUT_MS = 20_000
 const ZALO_LISTENER_REFRESH_AFTER_MS = 30 * 60 * 1000
 const ZALO_MESSAGE_SEND_TIMEOUT_MS = 90_000
@@ -1462,10 +1460,10 @@ export class ZaloRuntimeService {
       api,
       normalizedLink,
       joinResult?.outcome === 'pending_approval'
-        ? 'Tài khoản đã gửi yêu cầu tham gia group Zalo và chưa được duyệt. Vui lòng cấu hình proxy fallback cho quét link group Zalo.'
+        ? 'Tài khoản đã gửi yêu cầu tham gia group Zalo và chưa được duyệt. Vui lòng quét lại sau khi được duyệt.'
         : joinError
-          ? 'Không tham gia được group Zalo từ link. Vui lòng cấu hình proxy fallback cho quét link group Zalo.'
-          : 'Không lấy được danh sách thành viên group Zalo sau khi tham gia. Vui lòng cấu hình proxy fallback cho quét link group Zalo.'
+          ? 'Không tham gia được group Zalo từ link.'
+          : 'Không lấy được danh sách thành viên group Zalo sau khi tham gia.'
     )
     if (joinResult) {
       return this.withGroupLinkJoinMetadata(
@@ -1574,29 +1572,21 @@ export class ZaloRuntimeService {
     return collected
   }
 
+  // ginfo chỉ đi bằng kết nối của chính tài khoản (proxy riêng nếu có), không thử proxy nào khác: proxy dự phòng
+  // cho quét link nhóm bị bỏ ngày 18/12/2026 vì Zalo thấy phiên của tài khoản từ một IP lạ.
   private async getGroupMembersByLinkFallback(
     api: API,
     link: string,
-    messageIfMissingProxy: string
+    failureMessage: string
   ): Promise<ZaloGroupMembersResult> {
-    const proxyUrl = await this.getGroupLinkGinfoProxyUrl()
-    if (proxyUrl) {
-      try {
-        const proxied = await this.getGroupMembersByLinkWithProxy(api, link, proxyUrl)
-        if (proxied.members.length > 0) return proxied
-      } catch (err) {
-        console.warn('[ZaloRuntime] Failed to scan Zalo group link members with proxy, trying direct ginfo:', {
-          link,
-          message: this.getErrorMessage(err)
-        })
-      }
-    }
-
     try {
       return await this.getGroupMembersByLinkDirect(api, link)
     } catch (err) {
-      if (!proxyUrl) throw new Error(messageIfMissingProxy)
-      throw err
+      console.warn('[ZaloRuntime] Failed to scan Zalo group link members with ginfo:', {
+        link,
+        message: this.getErrorMessage(err)
+      })
+      throw new Error(failureMessage)
     }
   }
 
@@ -3256,89 +3246,11 @@ export class ZaloRuntimeService {
     return { group, members }
   }
 
-  private async getGroupMembersByLinkWithProxy(
-    api: API,
-    link: string,
-    proxyUrl: string
-  ): Promise<ZaloGroupMembersResult> {
-    const collected = await this.collectGroupLinkMemberPages(api, link, async (memberPage) => (
-      this.getGroupLinkInfoWithProxyPage(api, link, memberPage, proxyUrl)
-    ))
-    return { ...collected, usedProxy: true }
-  }
-
-  private async getGroupLinkInfoWithProxyPage(
-    api: API,
-    link: string,
-    memberPage: number,
-    proxyUrl: string
-  ): Promise<Record<string, unknown>> {
-    const customApi = api as API & {
-      akaGetGroupLinkInfoWithProxy?: (payload: {
-        link: string
-        memberPage: number
-        proxyUrl: string
-      }) => Promise<unknown>
-    }
-
-    if (typeof customApi.akaGetGroupLinkInfoWithProxy !== 'function') {
-      api.custom<Promise<unknown>, { link: string; memberPage: number; proxyUrl: string }>(
-        'akaGetGroupLinkInfoWithProxy',
-        async ({ ctx, utils, props }) => {
-          const serviceURL = utils.makeURL(`${api.zpwServiceMap.group[0]}/api/group/link/ginfo`)
-          const encryptedParams = utils.encodeAES(JSON.stringify({
-            link: props.link,
-            avatar_size: 120,
-            member_avatar_size: 120,
-            mpage: props.memberPage
-          }))
-          if (!encryptedParams) throw new ZaloApiError('Không chuẩn bị được yêu cầu lấy thông tin link group Zalo')
-
-          const url = utils.makeURL(serviceURL, { params: encryptedParams })
-          const [{ default: nodeFetch }, proxyAgentMod] = await Promise.all([
-            import('node-fetch'),
-            import('proxy-agent')
-          ])
-          const agent = new proxyAgentMod.ProxyAgent({ getProxyForUrl: () => props.proxyUrl })
-          const origin = new URL(url).origin
-          const response = await nodeFetch(url, {
-            method: 'GET',
-            agent,
-            headers: {
-              Accept: 'application/json, text/plain, */*',
-              'Accept-Encoding': 'gzip, deflate, br, zstd',
-              'Accept-Language': 'en-US,en;q=0.9',
-              'content-type': 'application/x-www-form-urlencoded',
-              Cookie: await ctx.cookie.getCookieString(origin),
-              Origin: 'https://chat.zalo.me',
-              Referer: 'https://chat.zalo.me/',
-              'User-Agent': ctx.userAgent
-            }
-          })
-          return utils.resolve(response as unknown as Response)
-        }
-      )
-    }
-
-    const requestGinfoWithProxy = customApi.akaGetGroupLinkInfoWithProxy
-    if (typeof requestGinfoWithProxy !== 'function') {
-      throw new Error('Không khởi tạo được tác vụ lấy thông tin link group Zalo qua proxy')
-    }
-    return normalizeRecord(await requestGinfoWithProxy({ link, memberPage, proxyUrl }))
-  }
-
   private getCurrentMembersFromGroupLinkPage(group: Record<string, unknown>): Record<string, unknown>[] {
     const members = Array.isArray(group.currentMems) ? group.currentMems : []
     return members
       .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item))
       .map(member => normalizeRecord(member))
-  }
-
-  private async getGroupLinkGinfoProxyUrl(): Promise<string | null> {
-    const rawValue = await this.supabase
-      .getSystemSettingValue(ZALO_GROUP_LINK_GINFO_PROXY_SETTING_KEY)
-      .catch(() => '')
-    return normalizeProxyUrl(rawValue)
   }
 
   private mapZaloGroupMember(
@@ -3606,23 +3518,6 @@ function normalizeZaloGroupLink(value: unknown): string {
   } catch {
     return ''
   }
-}
-
-function normalizeProxyUrl(value: unknown): string | null {
-  const raw = String(value || '').trim()
-  if (!raw) return null
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) return raw
-
-  const parts = raw.split(':')
-  if (parts.length >= 4) {
-    const [host, port, username, ...passwordParts] = parts
-    const password = passwordParts.join(':')
-    if (host && port && username) {
-      return `http://${encodeURIComponent(username)}:${encodeURIComponent(password)}@${host}:${port}`
-    }
-  }
-
-  return `http://${raw}`
 }
 
 function mergeGroupLinkPage(

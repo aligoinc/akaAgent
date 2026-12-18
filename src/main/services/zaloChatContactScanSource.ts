@@ -11,30 +11,11 @@ import type {
 import type { ZaloContactScanSource } from './zaloContactScanSource'
 import type { ZaloChatApiClient } from './zaloChatApiClient'
 
-const GROUP_LINK_PROXY_SETTING_KEY = 'zalo.group_link.ginfo_proxy_url'
-
-function normalizeProxyUrl(value: unknown): string | undefined {
-  const raw = String(value || '').trim()
-  if (!raw) return undefined
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) return raw
-
-  const parts = raw.split(':')
-  if (parts.length >= 4) {
-    const [host, port, username, ...passwordParts] = parts
-    const password = passwordParts.join(':')
-    if (host && port && username) {
-      return `http://${encodeURIComponent(username)}:${encodeURIComponent(password)}@${host}:${port}`
-    }
-  }
-
-  return `http://${raw}`
-}
-
 /** Chat-backed read source; ContactLoader remains the scan orchestrator/writer. */
 export class ZaloChatContactScanSource implements ZaloContactScanSource {
   public constructor(
     private readonly chatApi: ZaloChatApiClient,
-    private readonly supabase: Pick<SupabaseService, 'getSystemSettingValue' | 'getZaloErrorPolicyByCode'>
+    private readonly supabase: Pick<SupabaseService, 'getZaloErrorPolicyByCode'>
   ) {}
 
   public async findUserByPhone(accountId: number, phone: string, signal?: AbortSignal) {
@@ -81,14 +62,12 @@ export class ZaloChatContactScanSource implements ZaloContactScanSource {
     return this.chatApi.getJoinedGroupMembers(accountId, groupId)
   }
 
-  public async getGroupMembersByLink(
+  // Chỉ gửi link: Chat API quét bằng kết nối của chính tài khoản, không qua proxy dự phòng (bỏ 18/12/2026).
+  public getGroupMembersByLink(
     accountId: number,
     link: string
   ): Promise<ZaloGroupMembersResult> {
-    const proxyUrl = normalizeProxyUrl(await this.supabase
-      .getSystemSettingValue(GROUP_LINK_PROXY_SETTING_KEY)
-      .catch(() => ''))
-    return this.chatApi.getGroupMembersByLink(accountId, link, proxyUrl)
+    return this.chatApi.getGroupMembersByLink(accountId, link)
   }
 
   public cancelActiveQuery(accountId: number): Promise<void> {
